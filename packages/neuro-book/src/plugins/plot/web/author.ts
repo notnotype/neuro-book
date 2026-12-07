@@ -6,7 +6,8 @@
 
 import type {DelegatedRemoteAccess} from "@notnotype/nb-runtime/plugins";
 
-import type {CanonResult} from "nbook/plugins/canon/shared/contracts";
+import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contracts";
+import type {CanonInput, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
 
 import type {BinderNode, ChapterItem} from "@notnotype/nb-canon/schema";
 
@@ -63,8 +64,12 @@ export interface AuthorOutputs {
     readonly experience: AuthorPage<AuthorExperienceItem> & {readonly uncast: number};
 }
 
+/** 仅允许只读的 canon 远程方法（所有写入一律经 `CanonReads.write` 走窗口协调层）。 */
+export type CanonReadOnlyMethod = "object" | "entry" | "findEntries" | "status" | "preview" | "changes";
+
 export interface PlotAuthorClient {
     call<M extends PlotAuthorMethod>(method: M, input: PlotAuthorInput<M>): Promise<CanonResult<AuthorOutputs[M]>>;
+    canonRead<M extends CanonReadOnlyMethod>(method: M, input: CanonInput<M>): Promise<CanonResult<CanonOutputs[M]>>;
 }
 
 type Raw = {readonly ok: true; readonly value: unknown} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
@@ -78,6 +83,11 @@ export function createPlotAuthorClient(access: () => DelegatedRemoteAccess): Plo
             if (raw.ok) return {ok: true, value: raw.value as never};
             const inner = (raw.detail as {readonly code?: unknown} | undefined)?.code;
             return {ok: false, failure: {code: typeof inner === "string" ? inner : raw.code, ...(raw.detail === undefined ? {} : {detail: raw.detail})}};
+        },
+        canonRead: async (method, input) => {
+            const invoke = access().use(canonWorldContract)[method] as (input: unknown) => Promise<RemoteRaw>;
+            const raw = await invoke(input);
+            return fromRemote<CanonOutputs[typeof method]>(raw);
         },
     };
 }

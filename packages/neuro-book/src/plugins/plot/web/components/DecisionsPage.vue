@@ -1,17 +1,28 @@
 <script setup lang="ts">
 /**
- * 待定与约束页占位壳（S4 接入统一侧栏入口；S5 替换为完整可写 DecisionsPage + DecisionPopover）。
+ * 「待定与约束」完整可写页（docs/specs/plot/author-ui.md 输出 14–15）：
+ * - 分段切换：待定（按到期紧迫度排序，已到期标警告色）/ 已定（展示结论、理由、约束清单与挂点）/ 已放弃与被取代 / 全部；
+ * - 页头 `+ 新建待定` 弹窗；
+ * - 行内点击操作打开快照绑定的 `DecisionPopover`，受保护状态转换携带 `authorConfirm: {previewVersion}` 经宿主签发。
  */
-import {computed} from "vue";
+import {computed, shallowRef} from "vue";
 
-import {Badge, SegmentedControl} from "@notnotype/nb-ui/components";
+import type {Decision} from "@notnotype/nb-canon/schema";
+import {Badge, Button, Dialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
-import type {AuthorDecisionSegment} from "../../core/author/decisions";
+import type {AuthorDecisionItem, AuthorDecisionSegment} from "../../core/author/decisions";
 import type {AuthorOutputs, PlotAuthorClient} from "../author";
+import {chapterIndex, chapterLabel} from "../labels";
+import {pagedNames} from "../page-shell";
 import type {DecisionsPageState} from "../pages";
 import {usePlotText} from "../text";
+import {formatCanonFailure, useBoundPopover} from "../write-queue";
+import type {PopoverSnapshot} from "../write-queue";
+import DecisionPopover from "./DecisionPopover.vue";
+import type {DecisionAction, DecisionPopoverTarget} from "./DecisionPopover.vue";
 import ReadFailure from "./ReadFailure.vue";
 
 const props = defineProps<{
@@ -22,18 +33,168 @@ const props = defineProps<{
 }>();
 
 const text = usePlotText();
+const port = useText();
 const state = props.state;
 const PageHead = props.reads.PageHead;
+const position = props.reads.usePosition(() => state.position);
+const chaptersRead = props.reads.useRead("chapters", () => ({}));
+const chapterItems = computed(() => chaptersRead.value?.data?.items ?? []);
+const chapters = computed(() => chapterIndex(chapterItems.value));
+const mode = computed(() => (state.planned ? "planned" as const : "actual" as const));
+
 type Page = AuthorOutputs["decisions"];
-const list = props.reads.useExternalList<{readonly segment: AuthorDecisionSegment}, Page>(
+const list = props.reads.useExternalList<{readonly position?: NonNullable<typeof position.value>["position"]; readonly segment: AuthorDecisionSegment}, Page>(
     "decisions",
-    () => ({segment: state.segment}),
+    () => (position.value === null ? null : {position: position.value.position, segment: state.segment}),
     (input, cursor, limit) => props.client.call("decisions", {...input, ...(cursor === undefined ? {} : {cursor}), limit}),
     100,
 );
 const data = computed(() => list.state.value?.data);
-const SEGMENTS = {pending: "decisions.segments.pending", decided: "decisions.segments.decided", closed: "decisions.segments.closed", all: "decisions.segments.all"} as const;
-const segments = computed(() => (["pending", "decided", "closed", "all"] as const).map((value) => ({value, label: text(SEGMENTS[value]), count: data.value?.counts[value] ?? 0})));
+const items = computed(() => list.state.value?.items ?? []);
+const names = computed(() => pagedNames(list.state.value));
+const nameOf = (id: string): string => names.value[id]?.name ?? id;
+
+const SEGMENTS = {
+    pending: "decisions.segments.pending",
+    decided: "decisions.segments.decided",
+    closed: "decisions.segments.closed",
+    all: "decisions.segments.all",
+} as const;
+const segments = computed(() => (["pending", "decided", "closed", "all"] as const).map((value) => ({
+    value,
+    label: text(SEGMENTS[value]),
+    count: data.value?.counts[value] ?? 0,
+})));
+
+const statusLabel = (item: AuthorDecisionItem): string => text(`decisions.status.${item.status}`);
+const statusTone = (item: AuthorDecisionItem): "danger" | "warning" | "success" | "neutral" => {
+    if (item.status === "pending") return item.overdue ? "danger" : "warning";
+    if (item.status === "decided") return "success";
+    return "neutral";
+};
+const dueText = (item: AuthorDecisionItem): string | null => {
+    if (item.due === null) return null;
+    const ch = chapterLabel(item.due, chapters.value, text);
+    return item.overdue ? text("decisions.overdueAt", {chapter: ch}) : text("decisions.dueAt", {chapter: ch});
+};
+
+const blockedReason = computed(() => {
+    const reason = props.reads.writeBlocked.value;
+    return reason === null ? "" : port.t(reason);
+});
+const canWrite = computed(() => blockedReason.value === "");
+
+const currentSnapshot = computed<PopoverSnapshot | null>(() => {
+    const stamp = data.value;
+    if (stamp === undefined || position.value === null) return null;
+    return {
+        version: stamp.version,
+        inputDigest: stamp.inputDigest,
+        line: stamp.line,
+        position: state.position,
+        mode: mode.value,
+    };
+});
+
+const popover = useBoundPopover<DecisionPopoverTarget>(
+    () => currentSnapshot.value,
+    (target) => items.value.some((item) => item.id === target.item.id),
+);
+
+const openAction = (item: AuthorDecisionItem, initialAction: DecisionAction, event: MouseEvent): void => {
+    const snap = currentSnapshot.value;
+    if (snap === null) return;
+    popover.show({item, initialAction}, event.currentTarget instanceof HTMLElement ? event.currentTarget : null, snap);
+};
+
+const recheckPopover = (): void => {
+    const snap = currentSnapshot.value;
+    const prev = popover.target.value;
+    if (snap === null || prev === null) return;
+    const found = items.value.find((item) => item.id === prev.item.id);
+    if (found === undefined) {
+        popover.close();
+        return;
+    }
+    popover.rebind(snap, {...prev, item: found});
+};
+
+/* ---------- 新建待定对话框 ---------- */
+const NONE = "__none__";
+const createOpen = shallowRef(false);
+const createSaving = shallowRef(false);
+const createError = shallowRef("");
+const createText = shallowRef("");
+const createDue = shallowRef(NONE);
+const createCandidates = shallowRef("");
+const createAbout = shallowRef<string[]>([]);
+const pickAbout = shallowRef(NONE);
+const entryOptions = shallowRef<readonly {readonly id: string; readonly name: string; readonly kind: string}[]>([]);
+
+const openCreate = async (): Promise<void> => {
+    if (!canWrite.value) return;
+    createText.value = "";
+    createDue.value = NONE;
+    createCandidates.value = "";
+    createAbout.value = [];
+    pickAbout.value = NONE;
+    createError.value = "";
+    createOpen.value = true;
+    const res = await props.client.canonRead("findEntries", {query: "", limit: 200, ...(position.value === null ? {} : {position: position.value.position})});
+    if (res.ok) entryOptions.value = res.value.items.map((item) => ({id: item.id, name: item.name, kind: item.kind}));
+};
+
+const dueOptions = computed(() => [
+    {value: NONE, label: text("decisions.dueNone")},
+    ...chapterItems.value.map((ch) => ({value: ch.id, label: ch.title ? `${text("chapter.of", {index: ch.index})} · ${ch.title}` : text("chapter.of", {index: ch.index})})),
+]);
+const aboutOptions = computed(() => [
+    {value: NONE, label: text("decisions.aboutNone")},
+    ...entryOptions.value.filter((item) => !createAbout.value.includes(item.id)).map((item) => ({value: item.id, label: `${item.name} (${item.kind})`})),
+]);
+const entryNameOf = (id: string): string => entryOptions.value.find((e) => e.id === id)?.name ?? nameOf(id);
+
+const submitCreate = async (): Promise<void> => {
+    if (createSaving.value || !canWrite.value) return;
+    const trimmed = createText.value.trim();
+    if (trimmed === "") {
+        createError.value = text("decisions.textRequired");
+        return;
+    }
+    const baseVersion = props.reads.version.value ?? data.value?.version;
+    if (baseVersion === null || baseVersion === undefined) return;
+    const cands = createCandidates.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    const decision: Decision = {
+        id: "tmp:dec",
+        text: trimmed,
+        status: "pending",
+        about: createAbout.value.map((id) => ({kind: "entry" as const, id})),
+        ...(createDue.value === NONE ? {} : {due: createDue.value}),
+        ...(cands.length === 0 ? {} : {candidates: cands}),
+        hints: [],
+    };
+    createSaving.value = true;
+    createError.value = "";
+    try {
+        const res = await props.reads.write("publish", {
+            request: {
+                requestId: `dec-create-${crypto.randomUUID()}`,
+                by: {kind: "author"},
+                what: "creative",
+                baseVersion,
+                title: text("decisions.createdTitle", {text: trimmed.slice(0, 24)}),
+                puts: [{ref: {kind: "decision", id: "tmp:dec"}, after: decision}],
+            },
+        });
+        if (!res.ok) {
+            createError.value = formatCanonFailure(res.failure);
+            return;
+        }
+        createOpen.value = false;
+    } finally {
+        createSaving.value = false;
+    }
+};
 </script>
 
 <template>
@@ -45,17 +206,137 @@ const segments = computed(() => (["pending", "decided", "closed", "all"] as cons
                 <ReadFailure v-if="list.state.value?.error" class="mb-4" :failure="list.state.value.error" @retry="props.reads.retry()" />
                 <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
                 <template v-else-if="list.state.value.data !== undefined">
-                    <SegmentedControl class="mb-4" size="sm" wrap :aria-label="text('decisions.segments.label')" :options="segments" :model-value="state.segment" @update:model-value="(value) => (state.segment = value as AuthorDecisionSegment)" />
-                    <p v-if="list.state.value.items.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("decisions.empty") }}</p>
-                    <ul v-else class="divide-y divide-[var(--divider)] border-y border-[var(--divider)] text-[length:var(--text-sm)]">
-                        <li v-for="item in list.state.value.items" :key="item.id" class="flex items-center gap-3 py-2.5" :data-decision-row="item.id">
-                            <Badge size="sm" :tone="item.status === 'pending' ? (item.overdue ? 'danger' : 'warning') : item.status === 'decided' ? 'success' : 'neutral'">{{ item.status }}</Badge>
-                            <span class="min-w-0 flex-1 truncate text-[var(--text-main)]">{{ item.text }}</span>
-                            <span v-if="item.conclusion" class="truncate text-[length:var(--text-xs)] text-[var(--text-secondary)]">{{ item.conclusion }}</span>
+                    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <SegmentedControl size="sm" wrap :aria-label="text('decisions.segments.label')" :options="segments" :model-value="state.segment" @update:model-value="(value) => (state.segment = value as AuthorDecisionSegment)" />
+                        <Button size="sm" variant="secondary" :disabled="!canWrite" :title="blockedReason || undefined" data-decisions-create @click="openCreate">
+                            <span class="i-lucide-plus size-3.5" aria-hidden="true" />
+                            <span>{{ text("decisions.create") }}</span>
+                        </Button>
+                    </div>
+                    <p v-if="items.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("decisions.empty") }}</p>
+                    <ul v-else class="divide-y divide-[var(--divider)] border-y border-[var(--divider)] text-[length:var(--text-sm)]" data-decisions-list>
+                        <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5 py-3" :data-decision-row="item.id" :data-decision-status="item.status">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <Badge size="sm" :tone="statusTone(item)">{{ statusLabel(item) }}</Badge>
+                                <span v-if="item.status === 'pending' && dueText(item) !== null" class="tabular-nums text-[length:var(--text-xs)]" :class="item.overdue ? 'font-medium text-[var(--status-danger)]' : 'text-[var(--status-warning)]'" data-decision-due>
+                                    {{ dueText(item) }}
+                                </span>
+                                <span class="min-w-0 flex-1 font-medium text-[var(--text-main)]">{{ item.text }}</span>
+                                <div v-if="item.status !== 'superseded'" class="flex shrink-0 items-center gap-1">
+                                    <Button
+                                        v-if="item.status === 'pending'"
+                                        size="sm"
+                                        variant="secondary"
+                                        :data-decision-decide="item.id"
+                                        @click="openAction(item, 'decide', $event)"
+                                    >{{ text("decisions.actionDecide") }}</Button>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        :data-decision-manage="item.id"
+                                        @click="openAction(item, item.status === 'pending' ? 'edit-pending' : item.status === 'decided' ? 'edit-decided' : 'reopen', $event)"
+                                    >{{ text(item.status === "dropped" ? "decisions.actionReopen" : "decisions.actionManage") }}</Button>
+                                </div>
+                            </div>
+
+                            <p v-if="item.conclusion" class="text-[var(--text-main)]" data-decision-conclusion-text>{{ item.conclusion }}</p>
+                            <p v-if="item.reason" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">{{ item.reason }}</p>
+                            <ul v-if="item.constraints.length > 0" class="flex flex-wrap gap-1.5" data-decision-constraints-list>
+                                <li v-for="(c, idx) in item.constraints" :key="idx">
+                                    <Badge size="sm" tone="neutral">{{ c }}</Badge>
+                                </li>
+                            </ul>
+                            <p v-if="item.status === 'pending' && item.candidates.length > 0" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                                <span class="text-[var(--text-muted)]">{{ text("decisions.candidatesHeading") }}</span>{{ item.candidates.join(text("fmt.listSemi")) }}
+                            </p>
+                            <p v-if="item.status === 'pending' && item.suggestion !== null" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                                <span class="text-[var(--text-muted)]">{{ text("decisions.suggestionHeading") }}</span>{{ item.suggestion.conclusion }}
+                            </p>
+                            <p v-if="item.status === 'superseded' && item.supersededBy !== null" class="text-[length:var(--text-xs)] text-[var(--text-muted)]">
+                                {{ text("decisions.supersededBy", {id: item.supersededBy}) }}
+                            </p>
+                            <div v-if="item.about.length > 0" class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
+                                <template v-for="(about, idx) in item.about" :key="idx">
+                                    <button
+                                        v-if="about.kind === 'entry'"
+                                        type="button"
+                                        class="text-[var(--accent-main)] hover:underline nb-ui-focus-ring"
+                                        @click="props.open(about.id)"
+                                    >{{ nameOf(about.id) }}</button>
+                                    <button
+                                        v-else-if="about.kind === 'address'"
+                                        type="button"
+                                        class="text-[var(--accent-main)] hover:underline nb-ui-focus-ring"
+                                        @click="props.open(about.entry)"
+                                    >{{ nameOf(about.entry) }}.{{ about.path }}</button>
+                                    <span v-else-if="about.kind === 'chapter'" class="text-[var(--text-muted)]">{{ chapterLabel(about.id, chapters, text) }}</span>
+                                    <span v-else class="text-[var(--text-muted)]">{{ about.id }}</span>
+                                </template>
+                            </div>
                         </li>
                     </ul>
+                    <Button v-if="list.state.value.more" class="mt-3" size="sm" variant="ghost" @click="list.more()">{{ text("page.moreUnknown") }}</Button>
                 </template>
             </template>
         </div>
+
+        <DecisionPopover
+            :open="popover.open.value"
+            :anchor="popover.anchor.value"
+            :target="popover.target.value"
+            :snapshot="popover.snapshot.value"
+            :stale="popover.stale.value"
+            :blocked-reason="blockedReason"
+            :chapters="chapterItems"
+            :reads="props.reads"
+            :client="props.client"
+            @update:open="(v: boolean) => { if (!v) popover.close(); }"
+            @saving="(v: boolean) => { popover.saving.value = v; }"
+            @recheck="recheckPopover"
+        />
+
+        <Dialog
+            :open="createOpen"
+            size="md"
+            :title="text('decisions.createTitle')"
+            :busy="createSaving"
+            :close-on-request="!createSaving"
+            @update:open="(v: boolean) => (createOpen = v)"
+        >
+            <div class="flex flex-col gap-3 text-[length:var(--text-sm)]" data-decisions-create-dialog>
+                <Field :label="text('decisions.textLabel')">
+                    <Input size="sm" :disabled="createSaving" :placeholder="text('decisions.textPlaceholder')" :model-value="createText" data-decisions-create-text @update:model-value="(v: string) => (createText = v)" />
+                </Field>
+                <Field :label="text('decisions.dueLabel')">
+                    <Select size="sm" :disabled="createSaving" :options="dueOptions" :model-value="createDue" data-decisions-create-due @update:model-value="(v: string) => (createDue = v)" />
+                </Field>
+                <Field :label="text('decisions.candidatesLabel')">
+                    <textarea
+                        v-model="createCandidates"
+                        rows="3"
+                        :disabled="createSaving"
+                        class="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
+                    />
+                </Field>
+                <div class="flex flex-col gap-1.5 text-[length:var(--text-xs)]">
+                    <span class="font-medium text-[var(--text-secondary)]">{{ text("decisions.aboutLabel") }}</span>
+                    <div v-if="createAbout.length > 0" class="flex flex-wrap gap-1">
+                        <Badge v-for="id in createAbout" :key="id" size="sm" tone="neutral">
+                            {{ entryNameOf(id) }}
+                            <button type="button" class="ml-1 opacity-70 hover:opacity-100" @click="createAbout = createAbout.filter((x) => x !== id)">×</button>
+                        </Badge>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <Select class="min-w-0 flex-1" size="sm" :disabled="createSaving" :options="aboutOptions" :model-value="pickAbout" @update:model-value="(v: string) => (pickAbout = v)" />
+                        <Button size="sm" variant="secondary" :disabled="createSaving || pickAbout === NONE" @click="() => { if (pickAbout !== NONE) { createAbout = [...createAbout, pickAbout]; pickAbout = NONE; } }">{{ text("decisions.aboutAdd") }}</Button>
+                    </div>
+                </div>
+                <p v-if="createError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ createError }}</p>
+            </div>
+            <template #footer="{cancel}">
+                <Button variant="ghost" :disabled="createSaving" @click="cancel()">{{ text("decisions.cancel") }}</Button>
+                <Button :disabled="createSaving" data-decisions-create-submit @click="submitCreate">{{ text("decisions.save") }}</Button>
+            </template>
+        </Dialog>
     </div>
 </template>
