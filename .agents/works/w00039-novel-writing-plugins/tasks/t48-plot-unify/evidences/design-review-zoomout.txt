@@ -1,0 +1,70 @@
+**结论：`incorrect`（置信度 0.98）。统一「故事」侧栏、双树和 `eval` `canon` 的产品方向成立；冻结稿不能直接作为实施合同。** 应先补齐存量迁移、作者授权和因果还原三个阻断项。不需要重开已经拍板的交互设计。
+
+以下 `plan.md`、`specs.diff`、`task-readme.md` 均指冻结副本；其余路径相对仓库根目录。反例来自源码推演，未运行测试、性能测量或浏览器验收，未修改文件。
+
+## 五问结论
+
+1. **解决的是真问题吗？** 是。原来的分割有历史原因：t31 把作者界面分批交付，t53 首版 `canon` 明确不碰剧情（`t31-author-ui-v1/plan.md:7`、`t53-canon-eval-object/README.md:12`）；把这种分割永久保留，没有记录。开发者批准的是共用编排入口、双树、可写总览和目标方案乙（`task-readme.md:34–39`），不是改掉世界引擎与剧情插件的分界。ADR 0041 当时已实测全放插件会漏临时 ID 替换和还原依赖；这个理由仍然成立（`docs/adr/0041-world-engine-kernel-mechanisms-plot-plugin-semantics.md:16–29`）。
+2. **有更简单的做法吗？** 有。复用现有 `.binder` 解析、安放全序、项目内 `CanonProject.snapshot()` 和按预算分页；让一个项目内快照交付工作台需要的卷章与拍摘要，而不是让浏览器拼两次 RPC，也不另造卷章真相源（`packages/neuro-book/src/plugins/canon/backend/binder.ts:46–65`、`docs/specs/canon/model.md:157`、`packages/neuro-book/src/plugins/canon/shared/contracts.ts:557–576`、`packages/neuro-book/src/plugins/plot/backend/results.ts:19–34`）。没有发现必须引入通用图编辑器或额外存储。
+3. **有 YAGNI 或提前优化吗？** 双树、缩进大纲和轻量 SVG 都是已确认需求，不是预留。没有必要把它们绑定到「任意插件都可向 `canon` 增方法」或「内置剧情插件可实时停用」：前者超出目前两个明确的供给方，后者当前产品明确拒绝（`plan.md:73–80`、`specs.diff:47`、`packages/neuro-book/src/plugin-platform/backend/inventory.ts:342–351`）。全书结果的字节上限则不是优化，是已有传输合同。
+4. **会锁定数据或公开接口吗？** 会。`rel` v1 可读不等于 `att` 已迁移；将整图、完整补丁和开放方法名写成公开合同，也会使后续分页、冲突处理和降级变成兼容问题（`specs.diff:42–47,372,621`）。建议先锁定作者和 Agent 真正共用的行为、稳定 ID 和有界读取形状，不锁定内部图布局或任意插件扩展权。
+5. **遗漏了哪些架构取舍？** 主要是：哪一层证明作者确认、补偿能否恢复非法图、受限视图怎样处理新引用、什么构成同代读取、旧作品和旧布局如何切换。以下按影响排序。
+
+### 1. 为存量作品定义 `att → rel` 和已存版式的迁移
+**阻断 · 正确性 / 兼容性 · P1 · 置信度 0.99**｜`specs.diff:621`；`plan.md:184–188`
+
+冻结稿删除 `nbook.plot.attitude`、切换全部消费者，但只明确迁移样本。真实作品的追加日志会原样重放；未登记的 `att` 会保留原值并报 `component-unknown`，不会变成 `rel.关系`。旧作品里的态度、起因和称呼因此不会出现在切换后的关系页或简报里（`docs/adr/0039-world-engine-segmented-revision-log.md:27–34`、`packages/nb-canon/src/world/world.ts:1040–1065`、`docs/specs/canon/components.md:114–125`）。只重命名历史补丁地址也不够：同一对象若已分别在两张表有行，合表后旧 `listAdd` 会撞同一个行 ID（`packages/nb-canon/src/model/apply.ts:320–336`）。同样，版式在启用模块时复制到实例，改默认 `boardLayout` 不会去掉旧作品已存的 `<Fields>`（`docs/specs/canon/components.md:155`、`packages/nb-canon/src/render/entry.ts:98–104`）。没有找到可以不迁移真实作品的记录。应先定可回退的迁移合同，覆盖初值、历史补丁、引用地址、还原与自定义版式；用一部未改造的旧作品验证，而非只用改好的样本。
+
+### 2. 让可信宿主证明作者确实确认了原请求
+**阻断 · 安全 / 不变量 · P1 · 置信度 0.99**｜`specs.diff:254`；`plan.md:94–103`
+
+路由确定的 `RemoteConsumer.location` 只能证明请求来自浏览器，不能证明作者看过并确认了这份修改；调用方携带的 `authorConfirm` 也不能证明这件事。现行合同恰好要求宿主先向作者展示原修改，再签请求（`packages/nb-runtime/src/remote/router.ts:110`、`docs/specs/canon/revisions.md:114–121`）。而且现有 `eval` 经批准后按服务端权限无沙箱运行，所查启动路径没有单独的 OS 用户隔离；`0o600` 不隔离同一用户，不能支持冻结稿「服务端 Agent 无法伪造」的保证（`docs/specs/agent/eval.md:139`、`packages/neuro-book/src/plugins/agent/backend/eval/kernels.ts:75–85`、`packages/neuro-book/src/server/projects/manager.ts:554–586`）。新密钥还放在 ADR 要求提交的 `world/` 下（`docs/adr/0039-world-engine-segmented-revision-log.md:50`）。应将签发绑定到宿主掌控的确认动作和该次请求；若还要抵抗已获准的无沙箱执行，签发能力必须在其权限之外。密钥另须有明确的提交排除、备份与恢复规则，不能用「不进日志」代替。
+
+### 3. 让补偿发布也维护因果 DAG
+**阻断 · 不变量 · P1 · 置信度 0.99**｜`specs.diff:182`；`plan.md:56–62`
+
+已有两个互不属于兑现组的拍 A、B。R 删除 `A → B`，随后 S 添加 `B → A`；两次正常发布都无环。还原 R 时，S 既不改同一个对象，也不引用 R **新建**的对象，现行 `dependsOn` 不会把 S 列为依赖。补偿会恢复 `A → B`、保留 `B → A`，且 `revert` 和 `previewRevert` 都走跳过普通校验的补偿路径（`packages/nb-canon/src/world/world.ts:340–401,596–600,918–954`）。登记 `refs` 不能解决这个反例。应让普通发布与补偿预览、发布共用候选图不变量，并定义无法单独还原时如何回报；安放倒置仍保持非阻断。
+
+### 4. 用同一份有界快照驱动故事编排
+**重要 · 正确性 / 性能 · P1 · 置信度 0.99**｜`specs.diff:372`；`plan.md:93–99,128,324`
+
+`workshop` 承诺同输入的卷章与整张因果图，但其消费方 `CanonReadView.chapters` 只有章 ID，计划只把 `groups` 接到 `chapters()`；当前刷新比较扁平章表，读取戳也不含组名和层级。只改卷名而不改章序，就能走到无版本推进、无章表差别的路径；两次 RPC 在同一轮返回，也不证明取的是同一份输入（`packages/nb-canon/src/service/reads.ts:130,331–346`、`packages/nb-canon/src/service/service.ts:1548–1572`、`packages/neuro-book/src/plugins/canon/web/world.ts:238–257,294–301`）。全量合同另有硬上限：即便按计划改成摘要，只要还带完整 `text`，1,000 条各 1 KiB 的文字就已超过 960 KiB，未计结构和边（`packages/nb-canon/src/core/schema.ts:229–242`、`packages/neuro-book/src/plugins/canon/shared/contracts.ts:40–47`）。建议把卷章元数据纳入同一快照及失效机制，图和拍流走有界摘要，详情按 ID 读；把有界行为写进合同，不靠样本刚好装得下。
+
+### 5. 在受限读取出口投影因果端点和卷章
+**重要 · 不变量 · P1 · 置信度 0.98**｜`specs.diff:182,230–234`；`plan.md:57–65,111`
+
+新边只看目标在全局是否存在，读侧却有世界线和位置上限。若第 1 章的 A 指向第 3 章的 B（安放倒置按稿允许），上限在第 1 章的 `changes` 会过滤 B 那一行，但 `changeItem` 会把 A 的完整对象连同新 `causedBy` 原样返回。同理，向受限 `chapters()` 无条件透传宿主 `groups` 会绕过现有章项过滤（`packages/nb-canon/src/service/service.ts:910–929`、`packages/nb-canon/src/service/reads.ts:625–628`）。应明确不可见端点是裁掉还是用不暴露端点的占位表示，卷章树递归裁切；同时定义撤销、未排章和筛选掉的前因怎样影响「未接因／无根／悬尾」。不要让三个调用方各按当前屏幕上的节点算一遍。
+
+### 6. 接通受保护决策的还原确认
+**重要 · 正确性 · P1 · 置信度 0.99**｜`specs.diff:254`；`plan.md:101–103`
+
+冻结稿为 `revert` 增加确认签发，但现有还原界面收到 `preview.needed` 就进入 `blocked`，不给确认按钮；已有依赖的路径也没有用最终 `withDependents: true` 和提交标题预览并展示实际补偿，再请求授权（`packages/neuro-book/src/plugins/canon/web/revert.ts:148–174,197–231`）。因此按稿接完远程签发，作者可以新拍板，却仍不能从改动记录还原这次拍板。应让还原界面确认最终补偿内容，依赖或内容变了就重新预览；提交沿用现有 `requestId` / `outcome` 恢复规则（`docs/specs/canon/revisions.md:121`、`packages/neuro-book/src/plugins/canon/web/world.ts:485–491`）。
+
+### 7. 用同一份有效方法表驱动 `eval`、Profile 和文档
+**重要 · 正确性 / 生命周期 · P1 · 置信度 0.98**｜`specs.diff:47`；`plan.md:73–80`
+
+运行侧 `all()`、Profile 的 `catalog()` / `methodsOf()`、文档的 `evalMethods()` 并不共用一份有效表；Profile 又先按提供插件分组，再在组内合并对象。仅按稿放开归属并在执行侧排除冲突，设置仍可能列出被排除的方法；即使没有冲突，来自两个插件的 `canon` 也会显示成两行，违背现行「全局对象一行」合同（`packages/neuro-book/src/plugins/agent/backend/tools.ts:84–125,141–146,182–189`、`packages/neuro-book/src/plugins/agent/web/profile-view.ts:527–559`、`docs/specs/agent/profile-settings.md:80–81`）。文档还只在启动时生成（`packages/neuro-book/src/plugins/agent/backend/plugin.ts:165–170`）。建议对象所有者显式接受扩展来源，让所有消费者使用同一份冲突裁决后的表；按现行启动语义写启停合同，不把入口撤回等同于声明、会话与文档同步撤回。
+
+### 8. 让伏笔节点能写入、读回并重新定位
+**重要 · 正确性 · P2 · 置信度 0.98**｜`specs.diff:433`；`plan.md:127–138`
+
+账本承诺新增和编辑未排章节点，但当前索引直接跳过非章计划；按稿只改 `ledger.ts` 的 `next` / `unplanned`，保存成功的节点仍进不了账本。现有节点行也只给角色、章和是否已写：同章有两处同角色标注时，浮层无法由该结果确定该改哪条讲述（`packages/neuro-book/src/plugins/plot/core/foreshadowing.ts:105–114`、`packages/neuro-book/src/plugins/plot/core/author/ledger.ts:32–35,61–76`）。应保留安放与讲述的区别，读回可用于编辑的属主和讲述标识，并明确未排章回收是否算「已有打算」、兑现继承的节点应编辑哪一端。
+
+### 9. 让缺模块的人物页也符合五核心分页合同
+**重要 · 正确性 · P2 · 置信度 0.99**｜`specs.diff:460`；`plan.md:148–150,162`
+
+「固定五核心分页」与「在已有模块后插入目标分页」不是同一件事。现有「龙套」和「基本」预设不带关系，剧情插件只给「主要角色」追加知情；数据分页从条目已启用的命名空间枚举。因此按稿新建一个普通人物，即使「目标」「经历」都出现，仍没有「关系」「知道什么」（`packages/neuro-book/src/plugins/canon/shared/components.ts:282–290`、`packages/neuro-book/src/plugins/plot/plugin.ts:21–25`、`packages/neuro-book/src/plugins/canon/web/components/entry-page/EntryPageHost.vue:230–259`）。应明确未启用时如何显示并按需启用这两页；若五页只适用于主要角色，需在合同中明确，而不能只验星瑕样本。
+
+### 10. 保留被隐藏目标下面的可见条目
+**建议 · 兼容性 · P2 · 置信度 0.97**｜`specs.diff:234`；`plan.md:63–65`
+
+内核允许任何活条目充当父级，默认树按父 ID 逐层展开。已有作品里若把一个普通设定放在某个目标下面，直接按种类跳过中间节点后，普通设定也无法从树上到达，尽管它的种类不在 `excludeKinds` 中（`packages/nb-canon/src/world/world.ts:1609–1620`、`packages/nb-canon/src/service/service.ts:1038–1078`）。应明确过滤的是节点还是整支；若只隐藏目标，保留通向可见后代的路径，并让墓碑、`hasChildren` 和分页使用同一个投影。
+
+### 11. 从已存布局中退役旧剧情侧栏
+**建议 · 生命周期 · P2 · 置信度 0.99**｜`specs.diff:333`；`plan.md:155–160`
+
+只删 `nbook.plot.sidebar` 的声明，有旧布局的窗口仍会保留一个失效侧栏占位。工作台区分「暂时缺席」和「永久取代」；现有 `replaces` 只能点名自己插件的旧视图，`nbook.canon.entries` 不能直接声明取代 `nbook.plot.sidebar`（`docs/specs/workbench/views.md:125,143`、`packages/neuro-book/src/plugins/workbench/shared/views.ts:123–125`、`packages/neuro-book/src/plugins/workbench/web/components/WorkbenchShell.vue:1320`）。应明确跨插件退役的布局迁移，或明确接受并说明旧布局的恢复行为；不必为此放宽通用贡献点的所有权。
+
+**未发现问题的方面：** 没有发现需要撤回双树交互、另建 `plot` 全局对象、改变 `nbook.plot → nbook.canon` 依赖方向，或把卷章结构编辑搬进故事编排的依据。
+
+**合计：** 阻断 3 项，重要 6 项，建议 2 项。有效发现：1–11。

@@ -140,7 +140,7 @@ owners:
 
 ### eval 里的 canon 对象
 
-15. **对象。** 插件描述登记 eval 的全局对象 `canon`（[`agent.eval`](../agent/eval.md)）。六个方法各声明 `returns` 与 `errors`，交回的值照声明。说明（`docs://eval/canon.md`）写：读了就改、只打印要用的那一截、键的写法、位置与写回、剧情里的变化用 `canon_write`、失败后先 `canon.history` 核对，并给查一批、建一批、按条件改、改主文字一句四段例子。
+15. **对象。** 插件描述登记 eval 的全局对象 `canon`（[`agent.eval`](../agent/eval.md)），并声明 `extensible: true`（[`agent.contributions`](../agent/contributions.md) 输出 25，planned），允许剧情插件按启动登记集往 `canon` 上追加剧情语义高阶方法。每个方法各声明 `returns` 与 `errors`，交回的值照声明。说明（`docs://eval/canon.md`）按本次启动登记集汇总所有贡献到 `canon` 的有效方法与签名，并写明读了就改、只打印要用的那一截、键的写法、位置与写回、因果编排、失败后先 `canon.history` 核对及示例。
 16. **找世界与位置。** 同输出 1；`at` 同工具的读取位置（缺省最新一章末尾，同条目页的“在看”）。
 17. **字段的键与值。** 键是“模块.字段”：字段写显示名，与同一模块里别的字段的显示名或 id 相同时写 id。模块写显示名，与登记的别的模块的显示名或命名空间相同时写命名空间（按整张登记表，各条目、各方法同一个模块的键一样）（planned）。显示名是空的、两头有空白、含 `.`、`[`、`]` 时也写 id 或命名空间（地址按这几个字符切）。`edit` 的 `field` 照输出 7 解析，读到的键原样写回总落在同一个字段上。值是读取位置上的值，没有值是 null；引用是 `{ref, name}`（`query` 只有 `ref`），写回时只留 `ref`。列表是元素的数组，元素带 `id`，子字段按 id（planned）。语义档的值照读到的给，起点之后还有没归纳的事件时另在 `unreduced` 里写起点与条数（这时改它是剧情里的变化）（planned）。值不完整的字段另列在 `incomplete`（planned）。
 18. **`query`。** 参数 `name`（名字或别名包含，不分大小写）、`kind`（一个或几个种类）、`under`（某个条目的全部子孙）、`module`（带着这个模块）、`include`（`fields`：`true` 或要的键；`text`）、`at`、`limit`（至多 2000）。不给 `limit` 时至多 500 条（planned）。按树序交回这个位置上没删除的条目：id、名字、种类、上级、别名、出场了没有；带字段时另有简介、`fields`、`unreduced`；带主文字时 `text` 是按块的给 Agent 的渲染（同 `canon_read`）。出错的块带 `error`（planned）。另交回版本、位置、总条数与有没有超过 `limit`（`truncated`）。对象在里面一页页读世界服务的 `entries`（[`canon.project`](project.md)）。取的中途世界变了抛 `cursor-stale`（planned）。
@@ -154,6 +154,12 @@ owners:
     - `ids`：新建条目的代号（没写的是 `#第几项`）到 id；`impact`：后面还有几条记录改过同一处；另有让几条剧情变更套不上、待处理的增减（planned）。`notes`：交回的主文字里不写入的值（planned）。
     - `preview: true` 走 `previewEntries`：同一份方案，不发布、不比读取戳，`version` 照旧。
 23. **`revert`。** 参数 `revision`、`withDependents`，同输出 13。
+23a. **`chapters`**（planned）。读活页夹的章序与卷/分组层级（复用世界服务 `chapters`，含扁平 `chapters`、层级 `groups` 与版本串）。
+23b. **`changes`**（planned）。按章、前史、未排章、剧情线、涉及条目、性质、状态、模式或因果状态（`unlinked` / `rootless` / `dangling` / `inverted`）查询剧情变更与计划；交回版本串、位置、每条变更的安放、文字、性质、状态、`causedBy`、`standalone`、`cast`、`lines`、`marks`、`told`、`patches`、`links` 与在完整有效图上算出的因果提示（互斥分类未接因/无根/悬尾，及早于前因的倒置）。
+23c. **`writeChanges`**（planned）。原子批量新建、修改或撤销剧情变更与计划（1 到 50 项，参数 `title`、`why?`、`version`、`ops`、`requestId?`、`preview?`）：统一覆盖前史、章内拍、未排章灵感池、因果连线 `causedBy`、`standalone` 标记、`cast`、`lines`、`patches`、`marks`、`told`、`links`（兑现、替代、拆出）与同批 `tmp:` 临时 id 互引。`version` 为基线世界版本号（供对象乐观锁校验）；可选 `requestId` 支持跨 eval 调用重试幂等与查结局（未传时按 `invocation` 派生）；成功返回修订号、新版本、`idMap` 与受预算约束的 `impact` 摘要（拿不到完整影响时以显式标记说明，不以空数组冒充）。
+23d. **`decisions`**（planned）。按状态（`pending` / `decided` / `superseded` / `dropped`）或挂点对象查询决策，返回当前世界版本串与各决策的要定的事、到期章、候选、建议、结论、理由、约束、挂点与标注。
+23e. **`writeDecisions`**（planned）。批量新建待定决策、修改待定决策（要定的事、候选、到期章、挂点）或提交/更新作者未确认建议 `suggestion`（参数 `title`、`why?`、`version`、`ops`、`requestId?`、`preview?`）；不带作者授权不可直接转 `decided` 或修改已定决策（`author-source-required`）。
+23f. **剧情插件追加的编排方法**（planned）。`nbook.plot` 随启动登记集向 `canon` 追加 6 个高阶编排方法（全部经 `projectsKey` 取得与释放会话项目租约，同输出 1；读方法 `defaultForAll: true`，写方法按常规写审批）：`foreshadowing`（读伏笔账本）、`secrets`（读谁知道什么与有效知情）、`goals`（读人物目标与对称冲突、前提诊断）、`writeGoal`（以人物视角创建/更新/删除/推进隐藏在条目树外的 `目标` 条目及冲突/前提/隐秘绑定，支持 `version` 与可选 `requestId`）、`writeForeshadow`（创建/更新伏笔含关联设定 `相关` 与敏感 `物件`，以及在指定事件/计划上增删改 `nbook.plot.node` 节点，支持 `version` 与可选 `requestId`）、`writeSecret`（创建/更新知识点、设人物初始知情或在变更上增改知情补丁与 `presentLearns` / `reveal` 标注，支持 `version` 与可选 `requestId`）。
 24. **版本。** `query`、`get`、`edit` 交回的 `version` 是同一种版本串（同输出 2）。`edit` 交回的是发布后的读取戳（[`canon.project`](project.md) 的 `editEntries`），同一段代码里连着几次 `edit` 带上一次交回的就行；`edit` 成功以后，之前读到的作废，带它写照输出 9 拒收。
 25. **失败。** 抛 `ToolCallError`（[`agent.eval`](../agent/eval.md) 输出 8），码与工具同一套，另有 `cursor-stale`。`details` 是 `{code, item?, problems?}`：`item` 是第几项（从 1 数），`problems` 是内核列出的问题（码、说明、路径，对得上项时另带第几项 `item`）。`problems` 至多 20 条，多的在说明里写“另有 N 条”（planned）。说明里“该怎么改”不提对象没有的东西：读过之后变了写“重新 get 或 query”，几笔累出来的数写“这是剧情里的变化，用 `canon_write` 的 `intent: "story"` 记一笔，或告诉作者”。不完整的值、剧情里加进来的元素也这样写（planned）。
 26. **结果文字。** `query`、`get` 是一行摘要（`query` 写条数，两个都写位置与版本）；`edit` 开头写修订号与版本：嵌套调用的日志只存结果文字的前 2 KB（[`agent.eval`](../agent/eval.md)），排障时看得到修订号。
@@ -190,6 +196,7 @@ owners:
 
 4. **代码里批量改。** 主创的会话里一段 eval 代码先读 `docs://eval/canon.md`，用 `canon.edit` 建一个组织与它下面三个带数值初值的人物，`canon.query` 按种类读这批、带字段，按值挑出几个再 `canon.edit` 加别名；连着几次 `edit` 都带上一次交回的 `version`，不重读。代码里每次写入各问一次审批（已知限制），作者在树与条目页看得到结果，卡片里有代码的输出。
 5. **写回同作者。** 第 2 章里剧情改过的字段，在缺省位置用 `canon.edit` 改：写回第 2 章那一笔，`wroteTo` 写出章与变更的文字；`at: "initial"` 时改的是初值；预览不发布。
+6. **因果编排与轻决策**（planned）。在 eval 代码里先调 `canon.chapters()` 拿到卷章结构，用 `canon.writeChanges` 一次批建人物前史事件与第 2 章承接计划（`causedBy` 引用同批 `tmp:` id）、同时建一条未排章灵感与一条 `standalone: true` 的日常拍；调 `canon.changes({causal: "unlinked"})` 确认独立拍不进未接因列表；用 `canon.writeDecisions` 建一条带到期章的待定决策并提 `suggestion`，试图不带作者授权直接转 `decided` 抛 `ToolCallError`（码 `author-source-required`）；再调 `canon.writeGoal` / `canon.goals`、`canon.writeForeshadow` / `canon.foreshadowing`、`canon.writeSecret` / `canon.secrets` 验证剧情高阶读写端到端一致。
 
 Smoke：在应用里让写作助手“给星瑕加别名小瑕、把性格改成沉默”，看条目页与改动记录（真实模型的验收留到人物闭环）。
 
