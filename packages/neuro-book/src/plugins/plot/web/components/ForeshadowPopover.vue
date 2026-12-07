@@ -428,12 +428,12 @@ const deleteNode = async (): Promise<void> => {
                 <span class="truncate text-[var(--text-muted)]">{{ labelOf(props.target.row.id) }}</span>
             </div>
 
-            <div v-if="props.stale" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--status-warning)]" data-popover-stale>
+            <div v-if="props.stale" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--status-warning)]" data-popover-stale>
                 <span>{{ text("decisions.staleNotice") }}</span>
                 <Button size="sm" variant="ghost" @click="emit('recheck')">{{ text("decisions.recheck") }}</Button>
             </div>
 
-            <p v-if="readOnly" role="status" class="rounded-[var(--radius-control)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--text-secondary)]" data-popover-readonly>{{ props.blockedReason }}</p>
+            <p v-if="readOnly" role="status" class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--text-secondary)]" data-popover-readonly>{{ props.blockedReason }}</p>
 
             <template v-if="props.target.kind === 'entry'">
                 <div class="grid grid-cols-2 gap-2">

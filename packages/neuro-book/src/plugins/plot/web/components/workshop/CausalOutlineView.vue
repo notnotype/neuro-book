@@ -162,8 +162,8 @@ const causeChoices = (anchor: WorkshopBeat) => {
                 :data-beat-standalone="row.beat.standalone ? 'true' : 'false'"
             >
                 <div
-                    class="flex items-center gap-2 py-2 pr-2 transition-colors hover:bg-[var(--surface-hover)]"
-                    :class="row.beat.id === props.selectedId ? 'bg-[var(--surface-selected)]' : ''"
+                    class="flex items-center gap-2 py-2 pr-2 transition-colors hover:bg-[var(--bg-hover)]"
+                    :class="row.beat.id === props.selectedId ? 'bg-[var(--accent-bg)]' : ''"
                     :style="{paddingLeft: `${10 + row.depth * 22}px`}"
                 >
                     <button
@@ -202,7 +202,7 @@ const causeChoices = (anchor: WorkshopBeat) => {
                         v-for="inv in row.beat.causal.inversions"
                         :key="inv.causeId"
                         type="button"
-                        class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[var(--status-danger)] hover:bg-[var(--surface-secondary)] nb-ui-focus-ring"
+                        class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[var(--status-danger)] hover:bg-[var(--bg-subtle)] nb-ui-focus-ring"
                         :data-inversion-badge="`${row.beat.id}:${inv.causeId}`"
                         @click.stop="emit('fix-inversion', row.beat, inv.causeId, anchorOf($event))"
                     >
@@ -248,7 +248,7 @@ const causeChoices = (anchor: WorkshopBeat) => {
                 <!-- 行内快捷键编辑条（Enter / Tab / Shift+Tab 触发，Esc 退出并回焦原行） -->
                 <form
                     v-if="activeDraft?.anchorId === row.beat.id"
-                    class="flex flex-wrap items-center gap-1.5 bg-[var(--surface-secondary)] py-1.5 pr-2"
+                    class="flex flex-wrap items-center gap-1.5 bg-[var(--bg-subtle)] py-1.5 pr-2"
                     :style="{paddingLeft: `${10 + (row.depth + (activeDraft.kind === 'effect' ? 1 : 0)) * 22}px`}"
                     :data-outline-inline-form="activeDraft.kind"
                     @submit.prevent="void submitDraft(row.beat)"

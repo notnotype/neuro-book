@@ -104,7 +104,7 @@ const editField = (field: string): void => {
                 <button
                     :ref="keep('层级')"
                     type="button"
-                    class="inline-flex items-center gap-2 rounded-[var(--radius-control)] px-2 py-1 text-[var(--text-main)] transition-colors hover:bg-[var(--surface-hover)] disabled:pointer-events-none disabled:opacity-60 nb-ui-focus-ring"
+                    class="inline-flex items-center gap-2 rounded-[var(--radius-control)] px-2 py-1 text-[var(--text-main)] transition-colors hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-60 nb-ui-focus-ring"
                     :disabled="blocked"
                     :title="blockedTitle"
                     data-plotline-level
@@ -153,7 +153,7 @@ const editField = (field: string): void => {
                 <button
                     :ref="keep('主题')"
                     type="button"
-                    class="max-w-full rounded-[var(--radius-control)] px-1.5 py-0.5 text-left transition-colors hover:bg-[var(--surface-hover)] disabled:pointer-events-none disabled:opacity-60 nb-ui-focus-ring"
+                    class="max-w-full rounded-[var(--radius-control)] px-1.5 py-0.5 text-left transition-colors hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-60 nb-ui-focus-ring"
                     :class="theme === null ? 'text-[var(--text-muted)]' : 'text-[var(--text-main)]'"
                     :disabled="blocked"
                     :title="blockedTitle"
@@ -168,7 +168,7 @@ const editField = (field: string): void => {
                 <button
                     :ref="keep('简介')"
                     type="button"
-                    class="w-full whitespace-pre-wrap rounded-[var(--radius-control)] px-1.5 py-1 text-left leading-relaxed transition-colors hover:bg-[var(--surface-hover)] disabled:pointer-events-none disabled:opacity-60 nb-ui-focus-ring"
+                    class="w-full whitespace-pre-wrap rounded-[var(--radius-control)] px-1.5 py-1 text-left leading-relaxed transition-colors hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-60 nb-ui-focus-ring"
                     :class="summary === null ? 'text-[var(--text-muted)]' : 'text-[var(--text-main)]'"
                     :disabled="blocked"
                     :title="blockedTitle"

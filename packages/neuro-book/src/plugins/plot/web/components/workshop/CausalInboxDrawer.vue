@@ -77,7 +77,7 @@ const placeText = (beat: WorkshopBeat): string => {
                 :key="beat.id"
                 class="flex flex-col gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-2 transition-colors"
                 :class="[
-                    beat.id === props.selectedId ? 'border-[var(--accent-main)] bg-[var(--surface-selected)]' : 'border-[var(--divider)]',
+                    beat.id === props.selectedId ? 'border-[var(--accent-main)] bg-[var(--accent-bg)]' : 'border-[var(--divider)]',
                     activeBucket === 'unlinked' ? 'border-dashed' : '',
                 ]"
                 :data-inbox-item="beat.id"

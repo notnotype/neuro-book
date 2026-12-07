@@ -261,10 +261,10 @@ const submitCreate = async (): Promise<void> => {
                 <ReadFailure v-if="failure !== null" class="mb-4" :failure="failure" @retry="props.reads.retry()" />
                 <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
                 <template v-else-if="list.state.value.data !== undefined">
-                    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                        <div class="flex flex-wrap items-center gap-3">
-                            <Select class="w-48" size="sm" :aria-label="text('goals.holderLabel')" :options="holders" :model-value="holder ?? ALL" @update:model-value="(value: string) => (state.holder = value === ALL ? null : value)" />
-                            <label class="flex items-center gap-1.5 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                    <div class="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3">
+                        <div class="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+                            <Select class="w-48 min-w-0 max-w-full" size="sm" :aria-label="text('goals.holderLabel')" :options="holders" :model-value="holder ?? ALL" @update:model-value="(value: string) => (state.holder = value === ALL ? null : value)" />
+                            <label class="flex min-w-0 flex-wrap items-center gap-1.5 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
                                 <Switch size="sm" :model-value="state.finished" :aria-label="text('goals.finished')" @update:model-value="(value: boolean) => (state.finished = value)" />{{ text("goals.finished") }}
                             </label>
                         </div>
@@ -297,11 +297,11 @@ const submitCreate = async (): Promise<void> => {
         >
             <div v-if="popover.target.value !== null" class="flex flex-col gap-3 text-[length:var(--text-xs)]" data-goal-popover>
                 <p class="text-[length:var(--text-sm)] font-medium text-[var(--text-main)]">{{ text("charGoals.editTitle") }}</p>
-                <div v-if="popover.stale.value" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--status-warning)]">
+                <div v-if="popover.stale.value" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--status-warning)]">
                     <span>{{ text("decisions.staleNotice") }}</span>
                     <Button size="sm" variant="ghost" @click="recheckPopover">{{ text("decisions.recheck") }}</Button>
                 </div>
-                <p v-if="!canWrite" role="status" class="rounded-[var(--radius-control)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--text-secondary)]">{{ blockedReason }}</p>
+                <p v-if="!canWrite" role="status" class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--text-secondary)]">{{ blockedReason }}</p>
                 <Field :label="text('charGoals.nameLabel')">
                     <Input size="sm" :disabled="!canWrite || popover.saving.value" :model-value="editName" data-goal-edit-name @update:model-value="(v: string) => (editName = v)" />
                 </Field>

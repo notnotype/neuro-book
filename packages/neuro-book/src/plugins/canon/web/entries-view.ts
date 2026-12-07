@@ -343,8 +343,8 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                         class: [
                             "flex h-7 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[length:var(--text-sm)] transition-colors nb-ui-focus-ring",
                             isActive
-                                ? "bg-[var(--surface-active)] font-medium text-[var(--text-main)]"
-                                : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-main)]",
+                                ? "bg-[var(--accent-bg)] font-medium text-[var(--text-main)]"
+                                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]",
                         ],
                         "data-sidebar-item": item.id,
                         "data-active": isActive ? "true" : undefined,

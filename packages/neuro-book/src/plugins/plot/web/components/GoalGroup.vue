@@ -59,7 +59,7 @@ const anchorOf = (event: MouseEvent): HTMLElement | null => (event.currentTarget
                 <button
                     v-if="props.interactive"
                     type="button"
-                    class="shrink-0 rounded-[var(--radius-control)] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
+                    class="shrink-0 rounded-[var(--radius-control)] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
                     :aria-label="text('goals.edit')"
                     :title="text('goals.edit')"
                     :data-goal-edit="goal.id"

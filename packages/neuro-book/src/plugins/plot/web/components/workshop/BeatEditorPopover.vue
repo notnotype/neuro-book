@@ -340,7 +340,7 @@ const displayError = computed(() => localError.value || props.error);
                 </h3>
                 <button
                     type="button"
-                    class="rounded px-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
+                    class="rounded px-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
                     :aria-label="text('edit.cancel')"
                     @click="emit('update:open', false)"
                 >×</button>
@@ -363,7 +363,7 @@ const displayError = computed(() => localError.value || props.error);
                     v-model="beatText"
                     rows="3"
                     :placeholder="text('workshop.textPlaceholder')"
-                    class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-control,var(--divider))] bg-[var(--surface-primary,var(--bg-base))] px-2.5 py-1.5 text-[length:var(--text-sm)] text-[var(--text-main)] nb-ui-focus-ring"
+                    class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[length:var(--text-sm)] text-[var(--text-main)] nb-ui-focus-ring"
                     data-beat-text-input
                 />
             </label>
@@ -384,7 +384,7 @@ const displayError = computed(() => localError.value || props.error);
                 <Select size="sm" :options="placementOptions" :model-value="carrierKey" data-beat-placement-select @update:model-value="(v: string) => {carrierKey = v; confirmWrittenMove = false;}" />
             </label>
 
-            <p v-if="confirmWrittenMove" class="rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--status-warning)]" data-written-move-warning>
+            <p v-if="confirmWrittenMove" class="rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--status-warning)]" data-written-move-warning>
                 {{ text("workshop.moveWrittenWarning") }}
             </p>
 
@@ -433,7 +433,7 @@ const displayError = computed(() => localError.value || props.error);
                     <Button size="sm" variant="ghost" :disabled="mergeCandidateOptions.length <= 1" data-beat-open-merge @click="openMerge">{{ text("workshop.mergePlan") }}</Button>
                 </div>
 
-                <div v-if="subAction === 'split'" class="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--surface-secondary)] p-2" data-split-panel>
+                <div v-if="subAction === 'split'" class="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-2" data-split-panel>
                     <label class="flex flex-col gap-1">
                         <span class="text-[var(--text-muted)]">{{ text("workshop.splitSecondLabel") }}</span>
                         <Input size="sm" :model-value="splitSecondText" :placeholder="text('workshop.splitPlaceholder')" data-split-second-input @update:model-value="(v: string) => (splitSecondText = v)" />
@@ -441,7 +441,7 @@ const displayError = computed(() => localError.value || props.error);
                     <Button size="sm" variant="secondary" :disabled="!props.canWrite || props.busy || props.stale" data-split-submit @click="submitSplit">{{ text("workshop.splitConfirm") }}</Button>
                 </div>
 
-                <div v-if="subAction === 'merge'" class="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--surface-secondary)] p-2" data-merge-panel>
+                <div v-if="subAction === 'merge'" class="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-2" data-merge-panel>
                     <label class="flex flex-col gap-1">
                         <span class="text-[var(--text-muted)]">{{ text("workshop.mergeWithLabel") }}</span>
                         <Select size="sm" :options="mergeCandidateOptions" :model-value="mergeOtherId" data-merge-target-select @update:model-value="(v: string) => (mergeOtherId = v)" />

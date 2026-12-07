@@ -70,13 +70,13 @@ const placeText = (beat: WorkshopBeat | null): string => {
                 </div>
                 <button
                     type="button"
-                    class="rounded px-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
+                    class="rounded px-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
                     :aria-label="text('edit.cancel')"
                     @click="emit('update:open', false)"
                 >×</button>
             </div>
 
-            <div class="flex flex-col gap-1 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--surface-secondary)] px-2.5 py-2">
+            <div class="flex flex-col gap-1 rounded-[var(--radius-control)] border border-[var(--divider)] bg-[var(--bg-subtle)] px-2.5 py-2">
                 <p class="truncate text-[var(--text-main)]">
                     <span class="tabular-nums text-[var(--text-muted)]">{{ placeText(props.target.beat) }} · </span>
                     {{ shortBeatTitle(props.target.beat.text, 26) }}

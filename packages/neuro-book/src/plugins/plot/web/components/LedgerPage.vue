@@ -288,7 +288,7 @@ const submitCreate = async (): Promise<void> => {
                                     <button type="button" class="font-medium text-[var(--accent-main)] hover:underline nb-ui-focus-ring" @click="props.open(row.id)">{{ nameOf(row.id) }}</button>
                                     <span class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ importance(row) }}</span>
                                 </div>
-                                <button type="button" class="rounded-[var(--radius-control)] p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring" :aria-label="text('ledger.editEntry')" :data-ledger-edit="row.id" @click="openEntryPopover(row, $event)">
+                                <button type="button" class="rounded-[var(--radius-control)] p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring" :aria-label="text('ledger.editEntry')" :data-ledger-edit="row.id" @click="openEntryPopover(row, $event)">
                                     <span class="i-lucide-sliders-horizontal size-3.5" aria-hidden="true" />
                                 </button>
                             </div>
@@ -373,7 +373,7 @@ const submitCreate = async (): Promise<void> => {
                                             </Badge>
                                             <button
                                                 type="button"
-                                                class="rounded-[var(--radius-control)] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
+                                                class="rounded-[var(--radius-control)] p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
                                                 :aria-label="text('ledger.editEntry')"
                                                 :title="text('ledger.editEntry')"
                                                 :data-ledger-edit="row.id"

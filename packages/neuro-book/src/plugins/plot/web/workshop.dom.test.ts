@@ -133,11 +133,13 @@ describe("双树故事编排工作台", () => {
         // 切到第 2 章：有未接因 -> 自动展开局部因果
         await wrapper.find('[data-carrier-node="chapter:2"]').trigger("click");
         expect(wrapper.find('[data-plot-page="workshop"]').attributes("data-local-causal-open")).toBe("true");
+        expect(wrapper.find("[data-local-causal-pane]").exists()).toBe(true);
         expect(wrapper.find(`[data-beat-id="${id2a}"]`).attributes("data-beat-unlinked")).toBe("true");
         // 手动关闭局部因果后应记住本标签选择
         await wrapper.find("[data-toggle-local-causal]").trigger("click");
         expect(state.localCausalManual).toBe(false);
         expect(wrapper.find('[data-plot-page="workshop"]').attributes("data-local-causal-open")).toBe("false");
+        expect(wrapper.find("[data-local-causal-pane]").exists()).toBe(false);
 
         // 点击跳转章节正文（standIn 无正文文件命令实现时返回 no-file 轻提示）
         await wrapper.find('[data-open-chapter="1"]').trigger("click");

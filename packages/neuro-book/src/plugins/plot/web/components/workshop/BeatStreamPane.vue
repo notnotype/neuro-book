@@ -103,8 +103,8 @@ const beatOrderText = (beat: WorkshopBeat): string => {
             <li
                 v-for="beat in props.beats"
                 :key="beat.id"
-                class="flex flex-col gap-1.5 px-2.5 py-2.5 transition-colors hover:bg-[var(--surface-hover)]"
-                :class="beat.id === props.selectedId ? 'bg-[var(--surface-selected)]' : ''"
+                class="flex flex-col gap-1.5 px-2.5 py-2.5 transition-colors hover:bg-[var(--bg-hover)]"
+                :class="beat.id === props.selectedId ? 'bg-[var(--accent-bg)]' : ''"
                 :data-beat-id="beat.id"
                 :data-workshop-beat="beat.id"
                 :data-beat-inverted="beat.causal.inversions.length > 0 ? 'true' : 'false'"
@@ -112,9 +112,9 @@ const beatOrderText = (beat: WorkshopBeat): string => {
                 :data-beat-standalone="beat.standalone ? 'true' : 'false'"
                 @click="emit('select', beat.id)"
             >
-                <div class="flex items-start gap-2.5">
+                <div class="flex flex-wrap items-start gap-x-2.5 gap-y-1.5">
                     <span
-                        class="mt-1 flex w-8 shrink-0 items-center gap-1 text-[11px] tabular-nums text-[var(--text-muted)]"
+                        class="mt-1 flex min-w-11 shrink-0 items-center gap-1 text-[11px] tabular-nums text-[var(--text-muted)]"
                         :title="beat.causal.inbox === 'unlinked' ? text('workshop.unlinked') : undefined"
                     >
                         <span
@@ -140,7 +140,7 @@ const beatOrderText = (beat: WorkshopBeat): string => {
                         <span>{{ beatOrderText(beat) }}</span>
                     </span>
 
-                    <div class="min-w-0 flex-1">
+                    <div class="min-w-[min(100%,10rem)] flex-1">
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span v-if="props.showPlaceBadge" class="text-[11px] tabular-nums text-[var(--text-muted)]">{{ placeText(beat) }}</span>
                             <span
@@ -201,7 +201,7 @@ const beatOrderText = (beat: WorkshopBeat): string => {
                                 v-for="inv in beat.causal.inversions"
                                 :key="inv.causeId"
                                 type="button"
-                                class="inline-flex cursor-pointer items-center gap-1 rounded px-1 text-[var(--status-danger)] hover:bg-[var(--surface-secondary)] nb-ui-focus-ring"
+                                class="inline-flex cursor-pointer items-center gap-1 rounded px-1 text-[var(--status-danger)] hover:bg-[var(--bg-subtle)] nb-ui-focus-ring"
                                 :data-inversion-badge="`${beat.id}:${inv.causeId}`"
                                 @click.stop="emit('fix-inversion', beat, inv.causeId, anchorOf($event))"
                             >
@@ -211,7 +211,7 @@ const beatOrderText = (beat: WorkshopBeat): string => {
                         </div>
                     </div>
 
-                    <div class="flex shrink-0 items-center gap-1">
+                    <div class="ml-auto flex shrink-0 items-center gap-1">
                         <Button
                             v-if="beat.causedBy.length === 0"
                             size="sm"

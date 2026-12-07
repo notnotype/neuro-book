@@ -77,7 +77,7 @@ const confirmable = computed(() => (props.phase === "ready" || props.phase === "
                     <li v-if="props.moreDependents > 0" class="text-[var(--text-muted)]">{{ text("revert.moreDependents", {count: props.moreDependents}) }}</li>
                 </ul>
             </template>
-            <div v-if="(props.phase === 'ready' || props.phase === 'dependents') && props.needed.length > 0" class="mt-1 flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--surface-secondary)] p-2.5" data-revert-author-confirm>
+            <div v-if="(props.phase === 'ready' || props.phase === 'dependents') && props.needed.length > 0" class="mt-1 flex flex-col gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] p-2.5" data-revert-author-confirm>
                 <p class="font-medium text-[var(--text-main)]">{{ text("revert.authorConfirmHeading") }}</p>
                 <ul class="m-0 list-disc pl-5 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
                     <li v-for="(item, index) in props.needed" :key="`${item.decision}:${item.transition}:${index}`">{{ item.decision }} · {{ item.transition }}</li>

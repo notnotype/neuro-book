@@ -405,16 +405,16 @@ const savePlan = async (): Promise<void> => {
         <div v-if="props.target !== null" class="flex flex-col gap-3 text-[length:var(--text-xs)]" data-knowing-popover>
             <p class="text-[length:var(--text-sm)] font-medium text-[var(--text-main)]">{{ popoverLabel }}</p>
 
-            <div v-if="props.stale" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--status-warning)]" data-popover-stale>
+            <div v-if="props.stale" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--status-warning)]" data-popover-stale>
                 <span>{{ text("decisions.staleNotice") }}</span>
                 <Button size="sm" variant="ghost" @click="emit('recheck')">{{ text("decisions.recheck") }}</Button>
             </div>
 
-            <p v-if="readOnly" role="status" class="rounded-[var(--radius-control)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--text-secondary)]" data-popover-readonly>{{ props.blockedReason }}</p>
+            <p v-if="readOnly" role="status" class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--text-secondary)]" data-popover-readonly>{{ props.blockedReason }}</p>
 
             <template v-if="props.target.kind === 'cell'">
-                <p v-if="needsLazyEnable" class="rounded-[var(--radius-control)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--text-secondary)]" data-knowing-lazy-hint>{{ text("secrets.lazyEnableHint") }}</p>
-                <p v-if="isDerived" class="rounded-[var(--radius-control)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--text-secondary)]" data-knowing-derived-hint>{{ text("secrets.derivedHint") }}</p>
+                <p v-if="needsLazyEnable" class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--text-secondary)]" data-knowing-lazy-hint>{{ text("secrets.lazyEnableHint") }}</p>
+                <p v-if="isDerived" class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--text-secondary)]" data-knowing-derived-hint>{{ text("secrets.derivedHint") }}</p>
 
                 <Field v-if="hasChapterPos" :label="text('secrets.scopeLabel')">
                     <Select size="sm" :disabled="readOnly || saving" :options="scopeOptions" :model-value="writeScope" data-knowing-scope @update:model-value="(v: string) => (writeScope = v as 'story' | 'initial')" />
@@ -466,7 +466,7 @@ const savePlan = async (): Promise<void> => {
                             v-model="decisionCandidates"
                             rows="2"
                             :disabled="readOnly || saving"
-                            class="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
+                            class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
                         />
                     </Field>
                 </template>

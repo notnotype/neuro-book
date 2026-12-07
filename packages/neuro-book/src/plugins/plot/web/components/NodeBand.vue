@@ -106,7 +106,7 @@ const onNodeClick = (node: ScheduledLedgerNode | SimpleNode, event: MouseEvent):
             <button
                 v-if="props.interactive"
                 type="button"
-                class="flex h-7 min-w-7 cursor-pointer flex-col items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-subtle)] px-1 text-[length:var(--text-xs)] leading-none text-[var(--text-muted)] transition-colors hover:border-[var(--text-secondary)] hover:text-[var(--text-main)] nb-ui-focus-ring"
+                class="flex h-7 min-w-7 cursor-pointer flex-col items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-color)] px-1 text-[length:var(--text-xs)] leading-none text-[var(--text-muted)] transition-colors hover:border-[var(--text-secondary)] hover:text-[var(--text-main)] nb-ui-focus-ring"
                 :aria-label="unscheduledLabel(node)"
                 :title="unscheduledLabel(node)"
                 data-unscheduled-node
@@ -117,7 +117,7 @@ const onNodeClick = (node: ScheduledLedgerNode | SimpleNode, event: MouseEvent):
             </button>
             <span
                 v-else
-                class="flex h-7 min-w-7 flex-col items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-subtle)] px-1 text-[length:var(--text-xs)] leading-none text-[var(--text-muted)]"
+                class="flex h-7 min-w-7 flex-col items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-color)] px-1 text-[length:var(--text-xs)] leading-none text-[var(--text-muted)]"
                 :aria-label="unscheduledLabel(node)"
                 :title="unscheduledLabel(node)"
                 data-unscheduled-node
@@ -129,7 +129,7 @@ const onNodeClick = (node: ScheduledLedgerNode | SimpleNode, event: MouseEvent):
         <li v-if="props.interactive" class="flex items-center">
             <button
                 type="button"
-                class="flex h-7 w-6 cursor-pointer items-center justify-center rounded-[var(--radius-control)] border border-dashed border-transparent text-[var(--text-muted)] transition-colors hover:border-[var(--divider)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-main)] disabled:cursor-not-allowed disabled:opacity-45 nb-ui-focus-ring"
+                class="flex h-7 w-6 cursor-pointer items-center justify-center rounded-[var(--radius-control)] border border-dashed border-transparent text-[var(--text-muted)] transition-colors hover:border-[var(--divider)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)] disabled:cursor-not-allowed disabled:opacity-45 nb-ui-focus-ring"
                 :disabled="props.addDisabled"
                 :aria-label="text('ledger.addNode')"
                 :title="props.addTitle ?? text('ledger.addNode')"

@@ -127,7 +127,7 @@ const applyLinkCause = (): void => {
                     <button
                         v-if="props.selected?.id === item.beat.id && props.canWrite"
                         type="button"
-                        class="shrink-0 rounded px-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--status-danger)] nb-ui-focus-ring"
+                        class="shrink-0 rounded px-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--status-danger)] nb-ui-focus-ring"
                         :aria-label="text('workshop.removeCause')"
                         :title="text('workshop.removeCause')"
                         @click="emit('unlink-cause', item.beat, item.cause.id)"

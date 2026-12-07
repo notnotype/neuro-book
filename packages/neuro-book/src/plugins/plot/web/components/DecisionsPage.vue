@@ -315,7 +315,7 @@ const submitCreate = async (): Promise<void> => {
                         v-model="createCandidates"
                         rows="3"
                         :disabled="createSaving"
-                        class="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
+                        class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
                     />
                 </Field>
                 <div class="flex flex-col gap-1.5 text-[length:var(--text-xs)]">

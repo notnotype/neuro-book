@@ -268,6 +268,7 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
     color: var(--text-secondary);
 }
 .module-list__rel-table {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -334,13 +335,16 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
     display: flex;
     justify-content: flex-end;
 }
-@media (max-width: 480px) {
+@container (max-width: 480px) {
     .module-list__rel-head {
         display: none;
     }
     .module-list__rel-row {
         grid-template-columns: minmax(0, 1fr) 2rem;
         align-items: start;
+    }
+    .module-list__rel-cell {
+        grid-column: 1;
     }
     .module-list__rel-actions {
         grid-row: 1;

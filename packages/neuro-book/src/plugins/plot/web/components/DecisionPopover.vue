@@ -284,12 +284,12 @@ const submit = async (): Promise<void> => {
                 @update:model-value="(v) => (action = v as DecisionAction)"
             />
 
-            <div v-if="isStale" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--status-warning)]" data-decision-confirm-stale>
+            <div v-if="isStale" role="status" class="flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--status-warning)]" data-decision-confirm-stale>
                 <span>{{ text(needsAuthorConfirm ? "decisions.authorConfirmStale" : "decisions.staleNotice") }}</span>
                 <Button size="sm" variant="ghost" @click="handleRecheck">{{ text("decisions.recheck") }}</Button>
             </div>
 
-            <p v-if="readOnly" role="status" class="rounded-[var(--radius-control)] bg-[var(--surface-secondary)] px-2 py-1.5 text-[var(--text-secondary)]" data-popover-readonly>{{ props.blockedReason }}</p>
+            <p v-if="readOnly" role="status" class="rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--text-secondary)]" data-popover-readonly>{{ props.blockedReason }}</p>
 
             <template v-if="action === 'edit-pending'">
                 <Field :label="text('decisions.textLabel')">
@@ -303,7 +303,7 @@ const submit = async (): Promise<void> => {
                         v-model="editCandidates"
                         rows="3"
                         :disabled="readOnly || saving"
-                        class="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
+                        class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
                     />
                 </Field>
             </template>
@@ -324,7 +324,7 @@ const submit = async (): Promise<void> => {
                         rows="2"
                         :disabled="readOnly || saving"
                         data-decision-constraints
-                        class="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
+                        class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
                     />
                 </Field>
             </template>
@@ -350,12 +350,12 @@ const submit = async (): Promise<void> => {
                         v-model="constraints"
                         rows="2"
                         :disabled="readOnly || saving"
-                        class="w-full rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
+                        class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--panel-surface)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text-main)] nb-ui-focus-ring"
                     />
                 </Field>
             </template>
 
-            <div v-if="needsAuthorConfirm" class="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--surface-secondary)] p-2" data-decision-author-confirm>
+            <div v-if="needsAuthorConfirm" class="flex flex-col gap-1.5 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] p-2" data-decision-author-confirm>
                 <p class="text-[var(--text-secondary)]">{{ text("decisions.authorConfirmNotice") }}</p>
                 <label class="flex cursor-pointer items-center gap-2 text-[var(--text-main)]">
                     <input

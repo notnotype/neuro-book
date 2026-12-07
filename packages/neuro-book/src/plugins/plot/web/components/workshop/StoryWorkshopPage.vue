@@ -40,6 +40,7 @@ import CausalOutlineView from "./CausalOutlineView.vue";
 import type {InlineDraft} from "./CausalOutlineView.vue";
 import InversionFixPopover from "./InversionFixPopover.vue";
 import type {InversionFixTarget} from "./InversionFixPopover.vue";
+import LocalCausalPane from "./LocalCausalPane.vue";
 import {carrierFilterFromKey, carrierKeyOfBeat, placementAfter, placementBefore, shortBeatTitle} from "./workshop-model";
 
 const props = defineProps<{
@@ -1030,7 +1031,7 @@ const loadMore = (): void => {
                 <template v-else>
                     <div
                         v-if="isNarrow && narrowLeftOpen"
-                        class="mb-4 rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--surface-secondary)] p-3"
+                        class="mb-4 rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-3"
                         data-narrow-left-drawer
                     >
                         <CarrierTreePane
@@ -1103,7 +1104,7 @@ const loadMore = (): void => {
 
                         <div
                             v-if="localCausalOpen"
-                            :class="isNarrow ? 'rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--surface-secondary)] p-3' : 'sticky top-2 max-h-[calc(100vh-140px)] overflow-y-auto border-l border-[var(--divider)] pl-4'"
+                            :class="isNarrow ? 'rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-subtle)] p-3' : 'sticky top-2 max-h-[calc(100vh-140px)] overflow-y-auto border-l border-[var(--divider)] pl-4'"
                         >
                             <LocalCausalPane
                                 :beats="streamBeats"
@@ -1251,7 +1252,7 @@ const loadMore = (): void => {
                         v-model="newLineBrief"
                         rows="2"
                         :disabled="createLineSaving"
-                        class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-control,var(--divider))] bg-[var(--surface-primary,var(--bg-base))] px-2.5 py-1.5 text-[length:var(--text-sm)] text-[var(--text-main)] nb-ui-focus-ring"
+                        class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[length:var(--text-sm)] text-[var(--text-main)] nb-ui-focus-ring"
                     />
                 </Field>
                 <div class="flex items-center justify-end gap-2 pt-1">

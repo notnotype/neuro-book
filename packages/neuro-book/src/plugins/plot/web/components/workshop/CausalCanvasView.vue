@@ -60,7 +60,7 @@ const onEdgeFix = (fromId: string, toId: string, event: Event): void => {
 </script>
 
 <template>
-    <div class="w-full overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--surface-secondary)]" data-causal-canvas>
+    <div class="w-full overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--divider)] bg-[var(--bg-subtle)]" data-causal-canvas>
         <p v-if="layout.nodes.length === 0" class="py-12 text-center text-[length:var(--text-sm)] text-[var(--text-muted)]">
             {{ text("workshop.canvasEmpty") }}
         </p>
@@ -95,7 +95,7 @@ const onEdgeFix = (fromId: string, toId: string, event: Event): void => {
                     >
                         <polygon
                             :points="`${edge.mx},${edge.my - 10} ${edge.mx + 10},${edge.my} ${edge.mx},${edge.my + 10} ${edge.mx - 10},${edge.my}`"
-                            fill="var(--surface-primary, var(--bg-base))"
+                            fill="var(--bg-panel)"
                             stroke="var(--status-danger)"
                             stroke-width="1.5"
                         />
@@ -132,7 +132,7 @@ const onEdgeFix = (fromId: string, toId: string, event: Event): void => {
                         :width="node.width"
                         :height="node.height"
                         rx="6"
-                        :fill="node.beat.id === props.selectedId ? 'var(--surface-selected)' : 'var(--surface-primary, var(--bg-base))'"
+                        :fill="node.beat.id === props.selectedId ? 'var(--accent-bg)' : 'var(--bg-panel)'"
                         :stroke="node.beat.causal.inversions.length > 0 ? 'var(--status-danger)' : node.beat.id === props.selectedId ? 'var(--accent-main)' : 'var(--divider)'"
                         :stroke-width="node.beat.id === props.selectedId || node.beat.causal.inversions.length > 0 ? 1.5 : 1"
                         :stroke-dasharray="node.beat.causal.inbox === 'unlinked' ? '4 3' : undefined"

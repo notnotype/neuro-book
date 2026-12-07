@@ -99,7 +99,7 @@ const cell = (row: SecretRow, person: string): {readonly degree: string; readonl
                         <button
                             v-if="props.interactive"
                             type="button"
-                            class="cursor-pointer rounded-[var(--radius-control)] px-1 py-0.5 text-left transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
+                            class="cursor-pointer rounded-[var(--radius-control)] px-1 py-0.5 text-left transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)] nb-ui-focus-ring"
                             :data-secret-cell="`${row.point}:${person}`"
                             @click="emit('edit-cell', row, person, anchorOf($event))"
                         >{{ text("fmt.labeled", {label: nameOf(person), value: cell(row, person).belief === null ? cell(row, person).degree : text("fmt.withNote", {text: cell(row, person).degree, note: cell(row, person).belief ?? ""})}) }}</button>
@@ -111,7 +111,7 @@ const cell = (row: SecretRow, person: string): {readonly degree: string; readonl
                 <button
                     v-if="props.interactive"
                     type="button"
-                    class="mt-1 block w-full cursor-pointer rounded-[var(--radius-control)] px-1 py-0.5 text-left transition-colors hover:bg-[var(--surface-hover)] nb-ui-focus-ring"
+                    class="mt-1 block w-full cursor-pointer rounded-[var(--radius-control)] px-1 py-0.5 text-left transition-colors hover:bg-[var(--bg-hover)] nb-ui-focus-ring"
                     :data-secret-plan="row.point"
                     @click="emit('edit-plan', row, anchorOf($event))"
                 >
@@ -149,7 +149,7 @@ const cell = (row: SecretRow, person: string): {readonly degree: string; readonl
                         <button
                             v-if="props.interactive"
                             type="button"
-                            class="w-full cursor-pointer rounded-[var(--radius-control)] px-1.5 py-1 text-left transition-colors hover:bg-[var(--surface-hover)] nb-ui-focus-ring"
+                            class="w-full cursor-pointer rounded-[var(--radius-control)] px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-hover)] nb-ui-focus-ring"
                             :aria-label="text('secrets.editCellLabel', {person: nameOf(person), secret: nameOf(row.point)})"
                             :data-secret-cell="`${row.point}:${person}`"
                             @click="emit('edit-cell', row, person, anchorOf($event))"
@@ -168,7 +168,7 @@ const cell = (row: SecretRow, person: string): {readonly degree: string; readonl
                         <button
                             v-if="props.interactive"
                             type="button"
-                            class="w-full cursor-pointer rounded-[var(--radius-control)] px-1.5 py-1 text-left transition-colors hover:bg-[var(--surface-hover)] nb-ui-focus-ring"
+                            class="w-full cursor-pointer rounded-[var(--radius-control)] px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-hover)] nb-ui-focus-ring"
                             :aria-label="text('secrets.editPlanLabel', {secret: nameOf(row.point)})"
                             :data-secret-plan="row.point"
                             @click="emit('edit-plan', row, anchorOf($event))"

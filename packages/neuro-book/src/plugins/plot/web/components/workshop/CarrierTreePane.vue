@@ -33,14 +33,14 @@ const chapterCount = (id: string) => props.counts.byChapter[id];
 
 <template>
     <nav class="flex flex-col gap-0.5 text-[length:var(--text-xs)]" :aria-label="text('workshop.carrierTree')" data-carrier-tree>
-        <p v-if="props.chapterNotice !== ''" role="status" class="mb-1.5 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--surface-secondary)] px-2 py-1 text-[var(--status-warning)]" data-chapter-notice>
+        <p v-if="props.chapterNotice !== ''" role="status" class="mb-1.5 rounded-[var(--radius-control)] border border-[var(--status-warning)] bg-[var(--bg-subtle)] px-2 py-1 text-[var(--status-warning)]" data-chapter-notice>
             {{ props.chapterNotice }}
         </p>
 
         <button
             type="button"
-            class="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 text-left transition-colors hover:bg-[var(--surface-hover)] nb-ui-focus-ring"
-            :class="isActive(null) ? 'bg-[var(--surface-selected)] font-medium text-[var(--text-main)]' : 'text-[var(--text-secondary)]'"
+            class="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 text-left transition-colors hover:bg-[var(--bg-hover)] nb-ui-focus-ring"
+            :class="isActive(null) ? 'bg-[var(--accent-bg)] font-medium text-[var(--text-main)]' : 'text-[var(--text-secondary)]'"
             :aria-current="isActive(null) ? 'true' : undefined"
             data-carrier-node="all"
             @click="emit('select', null)"
@@ -54,8 +54,8 @@ const chapterCount = (id: string) => props.counts.byChapter[id];
 
         <button
             type="button"
-            class="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 text-left transition-colors hover:bg-[var(--surface-hover)] nb-ui-focus-ring"
-            :class="isActive('prehistory') ? 'bg-[var(--surface-selected)] font-medium text-[var(--text-main)]' : 'text-[var(--text-secondary)]'"
+            class="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 text-left transition-colors hover:bg-[var(--bg-hover)] nb-ui-focus-ring"
+            :class="isActive('prehistory') ? 'bg-[var(--accent-bg)] font-medium text-[var(--text-main)]' : 'text-[var(--text-secondary)]'"
             :aria-current="isActive('prehistory') ? 'true' : undefined"
             data-carrier-node="prehistory"
             @click="emit('select', 'prehistory')"
@@ -81,8 +81,8 @@ const chapterCount = (id: string) => props.counts.byChapter[id];
             </div>
             <div
                 v-else-if="row.chapter !== undefined"
-                class="group flex h-8 items-center gap-1 rounded-[var(--radius-control)] pr-1 transition-colors hover:bg-[var(--surface-hover)]"
-                :class="isActive(row.key) ? 'bg-[var(--surface-selected)] text-[var(--text-main)]' : 'text-[var(--text-secondary)]'"
+                class="group flex h-8 items-center gap-1 rounded-[var(--radius-control)] pr-1 transition-colors hover:bg-[var(--bg-hover)]"
+                :class="isActive(row.key) ? 'bg-[var(--accent-bg)] text-[var(--text-main)]' : 'text-[var(--text-secondary)]'"
                 :style="{paddingLeft: `${8 + row.depth * 12}px`}"
             >
                 <button
@@ -113,7 +113,7 @@ const chapterCount = (id: string) => props.counts.byChapter[id];
                 </button>
                 <button
                     type="button"
-                    class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] opacity-70 transition-opacity hover:bg-[var(--surface-secondary)] hover:text-[var(--text-main)] hover:opacity-100 nb-ui-focus-ring"
+                    class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-[var(--text-muted)] opacity-70 transition-opacity hover:bg-[var(--bg-subtle)] hover:text-[var(--text-main)] hover:opacity-100 nb-ui-focus-ring"
                     :aria-label="text('workshop.openChapter')"
                     :title="text('workshop.openChapter')"
                     :data-open-chapter="row.chapter.id"
@@ -128,8 +128,8 @@ const chapterCount = (id: string) => props.counts.byChapter[id];
 
         <button
             type="button"
-            class="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 text-left transition-colors hover:bg-[var(--surface-hover)] nb-ui-focus-ring"
-            :class="isActive('unscheduled') ? 'bg-[var(--surface-selected)] font-medium text-[var(--text-main)]' : 'text-[var(--text-secondary)]'"
+            class="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 text-left transition-colors hover:bg-[var(--bg-hover)] nb-ui-focus-ring"
+            :class="isActive('unscheduled') ? 'bg-[var(--accent-bg)] font-medium text-[var(--text-main)]' : 'text-[var(--text-secondary)]'"
             :aria-current="isActive('unscheduled') ? 'true' : undefined"
             data-carrier-node="unscheduled"
             @click="emit('select', 'unscheduled')"
@@ -144,8 +144,8 @@ const chapterCount = (id: string) => props.counts.byChapter[id];
         <button
             v-if="props.counts.orphaned > 0"
             type="button"
-            class="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 text-left transition-colors hover:bg-[var(--surface-hover)] nb-ui-focus-ring"
-            :class="isActive('orphaned') ? 'bg-[var(--surface-selected)] font-medium text-[var(--status-warning)]' : 'text-[var(--status-warning)]'"
+            class="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 text-left transition-colors hover:bg-[var(--bg-hover)] nb-ui-focus-ring"
+            :class="isActive('orphaned') ? 'bg-[var(--accent-bg)] font-medium text-[var(--status-warning)]' : 'text-[var(--status-warning)]'"
             :aria-current="isActive('orphaned') ? 'true' : undefined"
             data-carrier-node="orphaned"
             @click="emit('select', 'orphaned')"
