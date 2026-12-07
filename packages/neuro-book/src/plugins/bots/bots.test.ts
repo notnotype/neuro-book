@@ -2587,6 +2587,46 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             expect(count(system, personaMarker)).toBe(1);
         });
 
+        test("bots 输出 3（fork 的地址）：bot 主对话的 fork 没有归属：bot:// 得 no-owner-root；bots:// 读得到人设，写记忆得 permission-denied（写授权只认 bot-<bot id> 这个会话 id，memory.md 输出 2），记忆目录原样", async () => {
+            const {main, w, dir} = await botWith({});
+            expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
+            const forked = await main.fork({commandId: crypto.randomUUID()});
+            if (!forked.ok) throw new Error(JSON.stringify(forked));
+            const fork = w.service.session(forked.value.sessionId);
+            // approvalMode 随 fork 带过来（yolo 下不问）：写走到执行，看到的是写授权自己的结果，不是审批的拒绝。
+            expect((await fork.snapshot()).settings).toMatchObject({approvalMode: "yolo"});
+
+            await say(fork, "读 bot 的人设", {tool: "read", args: {path: "bot://persona.md"}}, "好");
+            expect(await lastResult(fork)).toMatchObject({status: "error", text: expect.stringContaining("no-owner-root")});
+            await say(fork, "按全局地址读", {tool: "read", args: {path: "bots://lyra/persona.md"}}, "好");
+            expect(await lastResult(fork)).toMatchObject({status: "ok", text: expect.stringContaining("忆星书庭")});
+            await say(fork, "写一条记忆", {tool: "write", args: {path: "bots://lyra/memory/note.md", content: "n"}}, "好");
+            expect(await lastResult(fork)).toMatchObject({status: "error", text: expect.stringContaining("permission-denied")});
+            expect(await readdir(join(dir, "memory"))).toEqual([]);
+        });
+
+        test("bots 验收 11（用户改过人设）：bot 主对话的 fork 在 /reload 前沿用 fork 时快照里的人设，/reload 之后读不到那份、换成岗位自带的人设", async () => {
+            const marker = "自写的角色-甲";
+            const {main, w, dir} = await botWith({"persona.md": `${marker}：只在这个 bot 里。\n`});
+            const forked = await main.fork({commandId: crypto.randomUUID()});
+            if (!forked.ok) throw new Error(JSON.stringify(forked));
+            const fork = w.service.session(forked.value.sessionId);
+            // fork 之后用户又改了人设：fork 沿用日志里的快照，不读磁盘。
+            await writeFile(join(dir, "persona.md"), "自写的角色-乙：fork 之后才写的。\n");
+
+            const inherited = await systemOf(fork);
+            expect(inherited).toContain(marker);
+            expect(inherited).not.toContain("自写的角色-乙");
+            expect(inherited).not.toContain("<lyra_persona>");
+
+            expect(await fork.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+            const cleared = await systemOf(fork);
+            expect(cleared).not.toContain(marker);
+            expect(cleared).not.toContain("自写的角色-乙");
+            expect(cleared).toContain("<lyra_persona>");
+            expect(cleared).toContain(await PERSONA());
+        });
+
         test("bots 验收 9：书里的会话（有主项目）：有 meta_thinking、meta_daily、meta_format、lyra_persona（内容是预设的人设文件）与 project://，有 writing；没有 meta_memory、槽 persona、slot-unplaced，bot:// 得 no-owner-root；没有主项目时没有 writing 与“书的文件在 project://”", async () => {
             const {w} = await botWith({});
             const created = await w.service.create({profile: COMPANION_PROFILE, project: "book-1"});
