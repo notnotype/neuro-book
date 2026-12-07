@@ -21,6 +21,12 @@ updated: 2026-12-07
 - nb-agent-ui 的对话记录现在跳过所有扩展事件（`kernel-transcript.ts` 的 `isExtensionEvent`）：命令写进会话的结果目前在界面上看不到，要补一种显示。
 - 参照：pi 的 `registerCommand(name, {description, getArgumentCompletions?, handler(args, ctx)})`。`ctx` 只在命令里有新建、分叉、跳转分支、压缩、`waitForIdle`（放在事件处理函数里会死锁）；`sendMessage` 写自定义消息（`display`、`triggerTurn`、投递方式 steer、followUp、nextTurn），`appendEntry` 写不进模型上下文的状态。
 
+## 开发者的决定（2026-12-07）
+
+1. 命令挂在 Agent 扩展上：`defineExtension` 里登记，只有装了这个扩展的会话才有这条命令；命令能读扩展状态、写扩展自己的事件。插件经现有的 `agent.extensions` 贡献。
+2. 现在写死在宿主里的 `/compact`、`/new`、`/fork`、`/rename`、`/model`、`/plan`、`/mode`、`/reload`、`/clear` 一起迁过来，变成内置扩展登记的命令，只留一条执行路径；bot 会话能用哪些命令也由同一套规则决定。
+3. 第一版只给插件（含内置），用户级 Profile、用户扩展里不能写命令；用户要时写本地插件。
+
 ## 下一步
 
-先和开发者定方向（命令挂在扩展上还是插件上、`ctx` 给哪些能力、宿主命令要不要迁过来），再写 Spec 草稿与计划。这件事碰到内核时序与日志格式，审查按“快速审查”：Opus 先审，omp `@review` 在后台。
+方向已定（见上）。下一步写 Spec 草稿与计划：命令的声明形状、`ctx` 的能力（会话指令、写扩展事件、调模型、等空闲）、运行中执行时与单写者队列的先后、结果在对话里怎么显示、浏览器怎么拿到可用命令的清单；先跑真实探针，把命令和运行、压缩、回退交错时的路径列全，再定稿。这件事碰到内核时序与日志格式，审查按“快速审查”：Opus 先审，omp `@review` 在后台。
