@@ -256,6 +256,17 @@ owners:
 133. **两者的前提。** 有运行在跑（含运行不再取输入时）或叶子上有暂停的运行（输出 36）时，`reload`、`clear` 得 `running`（`detail` 带那次运行的 `runId`），不写日志，也不推迟到下一个边界；会话只读得 `read-only`。两者按 `commandId` 幂等（[`session.md`](session.md) 输出 17），不按发出者区分（输出 108）。
 134. **日志与重放。** 重取的结果只在日志里：`reloaded`、`contextCleared` 引出的反应批里扩展写下的片（`<扩展 id>/stateSet`）。打开会话、`fork` 与回退都按日志归约，不再调用 `load`（[`extensions.md`](extensions.md) 输出 11），同一个叶子算出的请求与写下时相同。`load` 抛错或超时时这个扩展的片不变（仍是上一份快照），写 `extensionFailed`（`extensions.md` 输出 13），指令照样成功。反应批写失败时句柄进损坏状态，交回 `log-broken`，同“不承诺”里受理批写下、反应批写失败的已知限制。
 
+
+斜杠命令（planned；声明、登记与 `ctx` 见 [`extensions.md`](extensions.md) 输出 35–40）：
+
+135. **执行。** `runSlashCommand({commandId, name, argsText})` 按顺序：同一个 `commandId` 还在执行时等同一个结果，参数不同得 `command-id-conflict`；在单写者队列之外等装上与重新装配做完；本会话登记的命令里没有这个名字得 `unknown-slash-command`；会话只读得 `read-only`，句柄坏了得 `log-broken`，已关闭得 `session-closed`；同一个会话已有命令在执行得 `slash-command-busy`（`detail` 带它的名字）；记下此刻的叶子，在队列之外调 `run`。成功值是 `{value: JSON | null, scheduled: "now" | "next-boundary" | null}`：`value` 是 `run` 交回的 `value`，`scheduled` 是收集到的写入什么时候写（没有写入时为 null）。命令本身不写日志事件；它调的会话指令照各自的规则受理与写入。
+136. **命令的写入。** `run` 期间的 `emit`、`set` 先收集，`run` 成功交回后作为一个写入批写入；`run` 抛错、超时或交回 `reject` 时都不写。没声明的事件或片、值不能被 JSON 如实表示时整批不写，得 `slash-command-invalid-output`。没写幂等键的 `emit` 依次带 `${commandId}:e${序号}`。写入前，记下的叶子已不在当前路径上（别处回退或切了分支）时整批不写，得 `leaf-changed`。空闲时（含叶子上有暂停的运行）排进队列立刻写，`scheduled: "now"`；有运行在进行（含只压缩的运行、等审批）时放进收件箱，到下一个边界写，`scheduled: "next-boundary"`，与 [`extensions.md`](extensions.md) 输出 20 的外部事实同一条收件箱，收口时照输出 140 写出；写出那一刻叶子已换掉时丢弃，写诊断 `late-result-dropped`。
+137. **不等在途的命令。** 命令的处理函数不在任何队列项里执行，所以它等自己调的会话指令不会卡住。重新装配、摘下扩展、关闭会话与句柄坏都不等在途的命令：它们触发命令的 `signal`；之后命令的会话指令照各自的规则失败或受理；命令所在的扩展已被撤回时收集的写入不写，得 `extension-revoked`。时限到时同样触发 `signal`，得 `slash-command-timeout`，已经受理的会话指令不撤回。
+138. **幂等。** 已收口的命令结果在打开会话的进程里留最近 128 条，同一个 `commandId` 重发交回同一个结果（`replayed: true`）。进程重启之后不认得这个 `commandId`，命令会重新执行：它调的会话指令用派生的 `commandId`，已受理过的照 [`session.md`](session.md) 输出 17 交回第一次的结果，没写幂等键的 `emit` 按自动键不重复写；处理函数自己的外部副作用可能重复（已知限制）。
+139. **交回的失败。** `run` 抛错得 `slash-command-threw`（另写诊断，带扩展 id 与英文 `message`）；交回 `{reject: {code, text?}}` 得 `slash-command-rejected`，`detail` 原样带 `code` 与 `text`。命令失败不写 `extensionFailed`：发起者当场拿到结果。
+140. **收件箱在收口时写出。** 运行收口（任何 `runEnded`，含只压缩的运行）时，收件箱里还没写出的外部事实与命令的写入，在收口批之后按到达顺序接着写出，各自一个写入批，不等下一次运行；关闭会话时先写出再关。写出时句柄已坏的不写，写诊断 `late-result-dropped`。
+141. **快照里的命令。** 快照带 `slashCommands: {name, extension, plugin, description, argsHint?}[]`：本会话登记成功的命令（已按 `sessions` 过滤、去重），按名字排。重新装配、换 Profile 之后跟着变。
+
 ## 状态与转换
 
 | 运行状态 | 事件 | 下一状态 |
@@ -279,6 +290,7 @@ owners:
 - `invoke` 从父调用开始执行起可用，到父调用的执行交回为止；嵌套调用的结果都写在父调用的 `toolResult` 之前（输出 100）。
 - （planned）门只在单写者的受理批、收口批、建会话的那一批与打开会话时的恢复批里改（输出 117）：停止受理到收口之间到达的带唤起的提醒，由收口批先关门再判唤起，不会开运行；用户的话在收口批里真的开起运行才开门。
 - （planned）提醒从受理到取走一直待发，取走与这一边界的插话同一批；`removeNotice` 与取走在同一个队列里排，先到的生效。
+- （planned）斜杠命令的处理函数在队列之外执行；它的写入是一个写入批，空闲时排进队列，运行中进收件箱；收件箱在每个边界与收口之后写出（输出 135–140）。
 - `reload`、`clear` 的受理批与它引出的重取在单写者队列的同一项里写完：之后受理的指令与下一次运行看到的都是新快照；重取期间到达的指令等这一项做完（输出 131、132）。
 - （planned）到期在单写者队列里占一项：按注入时钟计时，事项先被结算（应答、`settlePending`、中止、关闭）时不再写；到点那一项再查一遍事项还在等才写（输出 125、127）。过期的运行的判定与询问的判定在同一个队列项里，不会一边过期一边写出新的 `interactionRequested`。
 
@@ -310,6 +322,14 @@ owners:
 | `notice-budget` | 会话待发的提醒到了条数或合计上限 | 自己留着内容（例如交给 `wait`），或撤回过时的 |
 | `notice-not-found` | 要撤回或取消的提醒不在待发里 | 重新读快照 |
 | `notice-taken` | 这条提醒已经随一次请求取走 | 不用再撤 |
+| `unknown-slash-command` | （planned）本会话没有登记这个命令（输出 135） | 重新读快照的命令清单 |
+| `slash-command-busy` | （planned）这个会话已有命令在执行 | 等它完成再执行 |
+| `slash-command-threw` | （planned）命令的处理函数抛错 | 按诊断修命令；用户可以再执行一次 |
+| `slash-command-rejected` | （planned）命令拒绝执行；`detail` 带命令给的 `code` 与 `text` | 显示 `text` |
+| `slash-command-invalid-output` | （planned）命令写的事件或片没声明，或值不是 JSON | 修命令 |
+| `slash-command-timeout` | （planned）命令超过时限，已受理的会话指令不撤回 | 读快照看已经生效了什么 |
+| `leaf-changed` | （planned）命令执行期间对话被回退或切了分支，命令的写入没写 | 在新的位置再执行一次 |
+| `extension-revoked` | （planned）命令所在的扩展执行期间被撤回，写入没写 | 插件回来后再执行 |
 
 运行以 `error` 结束时 `runEnded.error.code` 的内核码见 `runErrorCodes`（`profile-failed`、`tools-missing`、`result-missing`、`no-model`、`empty-reply`、`internal` 等）；内核造的工具结果的码见 `toolResultCodes`（planned：加 `expired`、`expired-run`，输出 125、126）。
 
@@ -348,4 +368,4 @@ Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（`bun run test:ll
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；缓冲区条目的状态与放行（输出 103–110 及相关改动）见 [提案：输入缓冲区](../../proposals/agent-input-buffer-states.md)（2026-11-18 接受）与 [ADR 0055](../../adr/0055-input-buffer-entry-states.md)；提醒、唤起与门（输出 112–118 及相关改动）见 [提案：统一后台任务](../../proposals/unified-background-tasks.md)（2026-11-19 接受）与 [ADR 0056](../../adr/0056-background-work-providers-and-session-notices.md)；重发、费用累计与适配器的传输见 [w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md)（已实现，开发者 2026-11-04 批准） 说明、`setGeneratedMeta` 与关闭时放掉日志见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。解析失败带 `role`、`provider`：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)的“模型不可用的提示卡”，开发者 2026-11-16 确认（t36 决定 1、9）。；嵌套调用的 `waitingForUser`（输出 90、98 的 planned 部分）依据 [w00033 t03 计划](../../../.agents/works/w00033-page-agent/tasks/t03-ui-guide/plan.md)（开发者 2026-11-26 确认）；宿主来源的字段、来源行与等用户的期限（输出 121–127 及相关改动，planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 6、7 小节与 2026-11-30 的决策记录、[w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)；t17 修的内核原有缺陷（输出 30、36、38、52、53、57，状态与转换表下的说明与两条已知限制）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master；回执的取法由主 Agent 依据输出 30、33 定，处理表在该 Task 的 evidences）；日志坏了之后的扩展、撤回与预览（输出 128–130、验收 21、22）与 fork 撞到已有目标（输出 37 按 `session.md` 输出 31 判断的一句、失败表的 `session-busy` 与 `log-corrupt` 一行）依据 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md) 第 6、7 条的方案，开发者 2026-11-30 选推荐，2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`；重取开场与清空上下文（输出 131–134、两条术语、验收 23）依据开发者 2026-11-30 对 [w00043 t22](../../../.agents/works/w00043-neurobot/tasks/t22-reload-and-clear/README.md) 的决定（`/reload` 所有会话可用、bot 的 `/clear` 留在同一条主对话），做法见该 Task 的计划；开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`；审批钩子的 `cause`（输出 17、39、94、96、97 里的相关句）依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)，开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；缓冲区条目的状态与放行（输出 103–110 及相关改动）见 [提案：输入缓冲区](../../proposals/agent-input-buffer-states.md)（2026-11-18 接受）与 [ADR 0055](../../adr/0055-input-buffer-entry-states.md)；提醒、唤起与门（输出 112–118 及相关改动）见 [提案：统一后台任务](../../proposals/unified-background-tasks.md)（2026-11-19 接受）与 [ADR 0056](../../adr/0056-background-work-providers-and-session-notices.md)；重发、费用累计与适配器的传输见 [w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md)（已实现，开发者 2026-11-04 批准） 说明、`setGeneratedMeta` 与关闭时放掉日志见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。解析失败带 `role`、`provider`：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)的“模型不可用的提示卡”，开发者 2026-11-16 确认（t36 决定 1、9）。；嵌套调用的 `waitingForUser`（输出 90、98 的 planned 部分）依据 [w00033 t03 计划](../../../.agents/works/w00033-page-agent/tasks/t03-ui-guide/plan.md)（开发者 2026-11-26 确认）；宿主来源的字段、来源行与等用户的期限（输出 121–127 及相关改动，planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 6、7 小节与 2026-11-30 的决策记录、[w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)；t17 修的内核原有缺陷（输出 30、36、38、52、53、57，状态与转换表下的说明与两条已知限制）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master；回执的取法由主 Agent 依据输出 30、33 定，处理表在该 Task 的 evidences）；日志坏了之后的扩展、撤回与预览（输出 128–130、验收 21、22）与 fork 撞到已有目标（输出 37 按 `session.md` 输出 31 判断的一句、失败表的 `session-busy` 与 `log-corrupt` 一行）依据 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md) 第 6、7 条的方案，开发者 2026-11-30 选推荐，2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`；重取开场与清空上下文（输出 131–134、两条术语、验收 23）依据开发者 2026-11-30 对 [w00043 t22](../../../.agents/works/w00043-neurobot/tasks/t22-reload-and-clear/README.md) 的决定（`/reload` 所有会话可用、bot 的 `/clear` 留在同一条主对话），做法见该 Task 的计划；开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`；审批钩子的 `cause`（输出 17、39、94、96、97 里的相关句）依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)，开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。；输出 135–141 依据 [w00032 t47](../../../.agents/works/w00032-agent-integration/tasks/t47-agent-slash-commands/README.md)（开发者 2026-12-07 定，探针见同目录 `evidences/probes-slice0.txt`）
