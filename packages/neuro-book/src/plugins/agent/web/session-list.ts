@@ -75,16 +75,14 @@ export function createSessionList(options: {
      * 子会话挂在父会话下（conversation.md 输出 3 的子会话部分）：个数与“子代理等你处理”按未过滤的会话算；过滤命中子会话时把它的祖先一并
      * 交进来、标 `dimmed`；父会话的时间取自身与后代中最新的，跟着最新的子代理排到前面。
      */
-    const roots = computed(() => {
-        const ids = new Set(entries.value.map((entry) => entry.id));
-        return entries.value
-            .filter((entry) => !entry.archived && (entry.parent === undefined || !ids.has(entry.parent)))
+    const roots = computed(() =>
+        entries.value
+            .filter((entry) => !entry.archived && entry.parent === undefined)
             .sort((a, b) => b.lastActivityAt - a.lastActivityAt)
             .map((entry) => {
                 const icon = profileById.value.get(entry.profile)?.icon;
                 return {id: entry.id, title: entry.title ?? "", ...(icon === undefined ? {} : {icon})};
-            });
-    });
+            }));
 
     const items = computed<readonly AgentSessionListItem[]>(() => {
         const activity = new Map(options.activity().map((item) => [item.id, item.state]));
@@ -94,9 +92,13 @@ export function createSessionList(options: {
         const children = new Map<string, string[]>();
         for (const entry of all) if (entry.parent !== undefined && byId.has(entry.parent)) children.set(entry.parent, [...(children.get(entry.parent) ?? []), entry.id]);
         const descendants = (id: string, seen = new Set<string>()): string[] => (children.get(id) ?? []).filter((child) => !seen.has(child) && seen.add(child)).flatMap((child) => [child, ...descendants(child, seen)]);
+        // 服务端按归档状态和作品范围取列表，可能只返回树的一部分（conversation.md 输出 38）。
+        const hidden = new Set(all
+            .filter((entry) => entry.parent !== undefined && !byId.has(entry.parent))
+            .flatMap((entry) => [entry.id, ...descendants(entry.id)]));
         const matches = (entry: SessionIndexEntry) => (selectedProfiles.value.size === 0 || selectedProfiles.value.has(entry.profile))
             && (needle === "" || `${entry.title ?? ""}\n${entry.description ?? ""}`.toLowerCase().includes(needle));
-        const matched = new Set(all.filter(matches).map((entry) => entry.id));
+        const matched = new Set(all.filter((entry) => !hidden.has(entry.id) && matches(entry)).map((entry) => entry.id));
         // 命中的会话的祖先也列出（弱化）：子会话不会脱离父会话单独出现。
         const listed = new Set(matched);
         for (const id of matched) {
@@ -122,7 +124,7 @@ export function createSessionList(options: {
                     ...(profile?.icon === undefined ? {} : {icon: profile.icon}),
                     iconTitle: profile?.name ?? entry.profile,
                     ...(entry.archived ? {archived: true} : {}),
-                    ...(entry.parent !== undefined && byId.has(entry.parent) ? {parentId: entry.parent} : {}),
+                    ...(entry.parent === undefined ? {} : {parentId: entry.parent}),
                     ...(kids === 0 ? {} : {childCount: kids}),
                     // 与会话行自己的状态同一个口径：留着只有用户能放行的话也算等你处理（conversation.md 输出 48）。
                     ...(below.some((id) => listStatus(activity.get(id)) === "waiting") ? {childWaiting: true} : {}),
@@ -208,7 +210,7 @@ export function createRecentSessions(options: {
             latestOf.set(root.id, Math.max(latestOf.get(root.id) ?? 0, entry.lastActivityAt));
         }
         return entries.value
-            .filter((entry) => !entry.archived && (entry.parent === undefined || !byId.has(entry.parent)))
+            .filter((entry) => !entry.archived && entry.parent === undefined)
             .map((entry): RecentSession => ({id: entry.id, title: entry.title ?? "", at: latestOf.get(entry.id) ?? entry.lastActivityAt}))
             .sort((a, b) => b.at - a.at);
     });
