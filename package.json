@@ -49,6 +49,7 @@
     "packages/nb-site-server",
     "packages/nb-site-contract-tests",
     "packages/nb-site-web",
+    "packages/nb-site-novels-web",
     "packages/neuro-book",
     "packages/neuro-book-legacy"
   ],

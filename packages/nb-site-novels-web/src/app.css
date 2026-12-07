@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@import "@notnotype/nb-ui/tailwind.css";
+@import "./styles/novels.css";
+@source "./**/*.vue";
+@source "./**/*.ts";
+@source not "./**/*.test.ts";
+
+@layer base {
+    html, body {
+        min-height: 100%;
+    }
+
+    body {
+        margin: 0;
+        background: var(--bg-main);
+        color: var(--text-main);
+        font-family: var(--font-ui);
+        font-size: var(--text-sm);
+    }
+}

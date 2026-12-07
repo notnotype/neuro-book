@@ -1,0 +1,39 @@
+{
+    "name": "@notnotype/nb-site-novels-web",
+    "version": "0.1.0",
+    "private": true,
+    "description": "官方小说站前端（novels.neurobook.net）：Vue 3、Vite、Tailwind 与 nb-ui；仅经 nb-site-novels-contract/constants 认识后端接口",
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "exports": {
+        "./package.json": "./package.json"
+    },
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview",
+        "test": "bun test && vitest run",
+        "test:dom": "vitest run",
+        "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc --noEmit -p tsconfig.tests.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tests.tsbuildinfo"
+    },
+    "dependencies": {
+        "@notnotype/nb-site-novels-contract": "workspace:*",
+        "@notnotype/nb-ui": "workspace:*",
+        "vue": "^3.5.24",
+        "vue-router": "^5.1.0"
+    },
+    "devDependencies": {
+        "@notnotype/neuro-book-test-support": "workspace:*",
+        "@tailwindcss/vite": "^4.3.3",
+        "@types/bun": "^1.3.14",
+        "@types/node": "^26.1.0",
+        "@vitejs/plugin-vue": "^6.0.7",
+        "@vue/test-utils": "^2.4.11",
+        "happy-dom": "^20.10.6",
+        "tailwindcss": "^4.3.3",
+        "typescript": "^6.0.3",
+        "vite": "^8.1.4",
+        "vitest": "^4.1.2",
+        "vue-tsc": "^3.3.7"
+    }
+}

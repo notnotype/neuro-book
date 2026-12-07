@@ -79,6 +79,8 @@ export const CATALOG_DIRECTORIES: ReadonlyArray<CatalogDirectory> = [
     {path: "packages/nb-site-web/src/locales", source: "zh-CN"},
     // 管理面板的目录（命名空间 nb-site-admin）跟着管理面板的块按需加载，见 packages/nb-site-web/src/pages/admin/text.ts。
     {path: "packages/nb-site-web/src/pages/admin/locales", source: "zh-CN"},
+    // 官方小说站前端的目录（命名空间 nb-site-novels），见 packages/nb-site-novels-web/src/text.ts。
+    {path: "packages/nb-site-novels-web/src/locales", source: "zh-CN"},
 ];
 
 // 只读的旧应用与历史记录不检查（同 test-conventions.ts）。

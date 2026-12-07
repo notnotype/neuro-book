@@ -165,6 +165,7 @@ export const novelsPath = {
     workToc: (workId: string) => `/works/${encodeURIComponent(workId)}/toc`,
     workCover: (workId: string) => `/works/${encodeURIComponent(workId)}/cover`,
     workUnlistedRotate: (workId: string) => `/works/${encodeURIComponent(workId)}/unlisted-token/rotate`,
+    workVolumes: (workId: string) => `/works/${encodeURIComponent(workId)}/volumes`,
     volume: (volumeId: string) => `/volumes/${encodeURIComponent(volumeId)}`,
     workVolumesOrder: (workId: string) => `/works/${encodeURIComponent(workId)}/volumes/order`,
     workChapters: (workId: string) => `/works/${encodeURIComponent(workId)}/chapters`,

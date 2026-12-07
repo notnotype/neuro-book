@@ -50,7 +50,7 @@ const NOVELS = "@notnotype/nb-site-novels";
 const MARKDOWN_CORE = "@notnotype/nb-markdown-core";
 const SERVER = "@notnotype/nb-site-server";
 const WEB = "@notnotype/nb-site-web";
-
+const NOVELS_WEB = "@notnotype/nb-site-novels-web";
 const CONTRACT_RULE: DependencyRule = {dependencies: [], devDependencies: [TEST_SUPPORT], thirdParty: ["typebox"]};
 
 /** 不许本包依赖合同测试包；前端包只许在开发依赖里（镜像的构建脚本要找到它的产物），源码导入它由“前端包”一组拦。 */
@@ -66,7 +66,7 @@ const ALLOWED: Readonly<Record<string, DependencyRule>> = {
     [NOVELS]: {dependencies: [NOVELS_CONTRACT, IDENTITY_CONTRACT, RATE_LIMIT, MARKDOWN_CORE], devDependencies: [TEST_SUPPORT]},
     [SERVER]: {
         dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, "@notnotype/nb-flock"],
-        devDependencies: [TEST_SUPPORT, WEB],
+        devDependencies: [TEST_SUPPORT, WEB, NOVELS_WEB],
     },
 };
 /** 经包名解析清单，不按相对路径读兄弟包：包挪了目录也照样找得到。 */
@@ -197,8 +197,7 @@ describe("夹具目录", () => {
 });
 
 /** 前端包（含子路径）以外的说明符都放行；相对导入不出本包。 */
-const NO_WEB_IMPORT = {packages: [/^(?!@notnotype\/nb-site-web(?:\/|$))/u], within: join(import.meta.dir, "..")};
-
+const NO_WEB_IMPORT = {packages: [/^(?!@notnotype\/nb-site-(?:web|novels-web)(?:\/|$))/u], within: join(import.meta.dir, "..")};
 /** `src/` 下全部 `.ts`，连同测试文件：测试里导入前端包同样会把它拉进本包的依赖图。 */
 function allSources(): string[] {
     return readdirSync(import.meta.dir, {withFileTypes: true, recursive: true})
@@ -223,10 +222,12 @@ describe("前端包", () => {
         const file = join(import.meta.dir, "web.ts");
         const offending = (text: string): string[] => webImports([file], () => text);
         expect(offending(`import {x} from "${WEB}";`)).toEqual([`web.ts: ${WEB}`]);
+        expect(offending(`import {x} from "${NOVELS_WEB}";`)).toEqual([`web.ts: ${NOVELS_WEB}`]);
         expect(offending(`const page = await import("${WEB}/dist/index.html");`)).toEqual([`web.ts: ${WEB}/dist/index.html`]);
         expect(offending(`import "${WEB}/package.json";`)).toEqual([`web.ts: ${WEB}/package.json`]);
         const sibling = `${".."}/../nb-site-web/src/main`;
         expect(offending(`import {x} from "${WEB}-extras"; import {y} from "${sibling}";`)).toEqual([`web.ts: ${sibling}`]);
         expect(offending(`const dir = import.meta.resolve("${WEB}/package.json");`)).toEqual([]);
+        expect(offending(`const dir = import.meta.resolve("${NOVELS_WEB}/package.json");`)).toEqual([]);
     });
 });

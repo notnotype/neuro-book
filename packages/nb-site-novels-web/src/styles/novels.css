@@ -1,0 +1,295 @@
+/*
+ * 官方小说站语义样式：全部消费 nbook 主题变量与排版/动效 token，不在业务组件写字面 hex 与 cubic-bezier。
+ */
+
+@layer components {
+    /* 书房沉浸阅读纸面与书脊 */
+    .novels-paper-sheet {
+        background: var(--bg-panel);
+        color: var(--page-ink, var(--text-main));
+        border: var(--border-w) solid var(--border-subtle, var(--border-color));
+        border-radius: 4px;
+        box-shadow:
+            0 1px 2px color-mix(in srgb, var(--text-main) 6%, transparent),
+            4px 4px 0 -1px var(--bg-panel),
+            4px 4px 0 0 var(--border-subtle, var(--border-color)),
+            8px 8px 0 -1px var(--bg-surface, var(--bg-main)),
+            8px 8px 0 0 color-mix(in srgb, var(--border-color) 70%, transparent);
+    }
+
+    .novels-study-backdrop {
+        background:
+            radial-gradient(ellipse 68% 42% at 50% 0%, color-mix(in srgb, var(--bg-panel) 55%, transparent), transparent 72%),
+            var(--bg-main);
+    }
+
+    /* 正文排版与 NeuroBook 方言块样式（I5） */
+    .novels-prose {
+        font-family: var(--font-serif, Georgia, "Noto Serif SC", serif);
+        line-height: 1.92;
+        color: var(--page-ink, var(--text-main));
+        text-align: justify;
+        text-justify: inter-ideograph;
+        overflow-wrap: break-word;
+    }
+
+    .novels-prose p {
+        margin: 0 0 1.05em;
+    }
+
+    .novels-prose p:last-child {
+        margin-bottom: 0;
+    }
+
+    .novels-prose h1,
+    .novels-prose h2,
+    .novels-prose h3,
+    .novels-prose h4 {
+        font-weight: 600;
+        line-height: 1.4;
+        margin: 1.4em 0 0.6em;
+        color: var(--text-main);
+    }
+
+    .novels-prose blockquote {
+        margin: 0.9em 0;
+        padding: 0.5em 1em;
+        border-left: 3px solid var(--border-color);
+        color: var(--text-secondary);
+        background: color-mix(in srgb, var(--bg-surface, var(--bg-main)) 60%, transparent);
+    }
+
+    .novels-prose pre {
+        margin: 0.9em 0;
+        padding: 0.75em 1em;
+        border-radius: var(--radius-control);
+        background: var(--bg-surface, var(--bg-main));
+        border: var(--border-w) solid var(--border-color);
+        overflow-x: auto;
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+        line-height: 1.6;
+        text-align: left;
+    }
+
+    .novels-prose code {
+        font-family: var(--font-mono);
+        font-size: 0.9em;
+        padding: 0.08em 0.32em;
+        border-radius: 3px;
+        background: color-mix(in srgb, var(--bg-surface, var(--bg-main)) 85%, transparent);
+    }
+
+    .novels-prose pre code {
+        padding: 0;
+        background: transparent;
+    }
+
+    .novels-prose table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0.9em 0;
+        font-size: 0.92em;
+        text-align: left;
+    }
+
+    .novels-prose th,
+    .novels-prose td {
+        padding: 0.45em 0.65em;
+        border: var(--border-w) solid var(--border-color);
+    }
+
+    .novels-prose th {
+        background: var(--bg-surface, var(--bg-main));
+        font-weight: 600;
+    }
+
+    .novels-prose mark {
+        background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+        color: inherit;
+        padding: 0 0.14em;
+        border-radius: 2px;
+    }
+
+    .novels-prose u {
+        text-underline-offset: 0.2em;
+    }
+
+    .novels-prose ruby rt {
+        font-size: 0.62em;
+        color: var(--text-secondary);
+    }
+
+    .novels-prose .nb-align[data-align="left"] {
+        text-align: left;
+    }
+
+    .novels-prose .nb-align[data-align="center"] {
+        text-align: center;
+    }
+
+    .novels-prose .nb-align[data-align="right"] {
+        text-align: right;
+    }
+
+    .novels-prose .nb-callout {
+        margin: 1em 0;
+        padding: 0.75em 1em;
+        border-left: 3px solid var(--accent-primary);
+        border-radius: 0 var(--radius-control) var(--radius-control) 0;
+        background: color-mix(in srgb, var(--accent-primary) 8%, var(--bg-panel));
+    }
+
+    .novels-prose .nb-callout-title {
+        font-family: var(--font-ui);
+        font-weight: 600;
+        font-size: 0.92em;
+        margin-bottom: 0.35em;
+        color: var(--text-main);
+    }
+
+    .novels-prose .nb-callout[data-callout="warning"],
+    .novels-prose .nb-callout[data-callout="caution"] {
+        border-left-color: var(--color-warning, var(--accent-primary));
+        background: color-mix(in srgb, var(--color-warning, var(--accent-primary)) 10%, var(--bg-panel));
+    }
+
+    .novels-prose .nb-callout[data-callout="danger"] {
+        border-left-color: var(--color-danger);
+        background: color-mix(in srgb, var(--color-danger) 10%, var(--bg-panel));
+    }
+
+    .novels-prose .nb-bilingual {
+        display: grid;
+        gap: 0.35em;
+        padding: 0.6em 0.85em;
+        margin: 0.8em 0;
+        border: var(--border-w) solid var(--border-color);
+        border-radius: var(--radius-control);
+        background: color-mix(in srgb, var(--bg-surface, var(--bg-main)) 45%, transparent);
+    }
+
+    .novels-prose .nb-bilingual-trans {
+        color: var(--text-secondary);
+        font-size: 0.94em;
+    }
+
+    .novels-prose .nb-footnote-ref {
+        font-family: var(--font-ui);
+        font-size: 0.74em;
+        color: var(--accent-primary);
+        margin-left: 0.12em;
+    }
+
+    .novels-prose .nb-footnote-def {
+        margin: 0.6em 0;
+        padding-top: 0.45em;
+        border-top: var(--border-w) dashed var(--border-color);
+        font-size: 0.88em;
+        color: var(--text-secondary);
+    }
+
+    .novels-prose .nb-math-inline,
+    .novels-prose .nb-math-block {
+        font-family: var(--font-mono);
+        font-size: 0.92em;
+        color: var(--text-main);
+    }
+
+    .novels-prose .nb-math-block {
+        display: block;
+        margin: 0.8em 0;
+        padding: 0.65em 0.9em;
+        text-align: center;
+        background: var(--bg-surface, var(--bg-main));
+        border-radius: var(--radius-control);
+    }
+
+    .novels-prose .nb-image-fallback {
+        display: inline-block;
+        padding: 0.1em 0.45em;
+        border: var(--border-w) dashed var(--border-color);
+        border-radius: var(--radius-control);
+        font-family: var(--font-ui);
+        font-size: 0.85em;
+        color: var(--text-secondary);
+    }
+
+    .novels-prose li[data-checked] {
+        list-style: none;
+        position: relative;
+        padding-left: 1.35em;
+    }
+
+    .novels-prose li[data-checked="true"]::before {
+        content: "☑";
+        position: absolute;
+        left: 0;
+        color: var(--accent-primary);
+    }
+
+    .novels-prose li[data-checked="false"]::before {
+        content: "☐";
+        position: absolute;
+        left: 0;
+        color: var(--text-muted);
+    }
+
+    /* 动效：仅动 transform / opacity，尊重 prefers-reduced-motion */
+    .novels-page-enter-active,
+    .novels-page-leave-active {
+        transition:
+            opacity var(--motion-normal, 180ms) var(--ease-layout, ease-out),
+            transform var(--motion-normal, 180ms) var(--ease-layout, ease-out);
+    }
+
+    .novels-page-enter-from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    .novels-page-leave-to {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    .novels-turn-forward-enter-active,
+    .novels-turn-forward-leave-active,
+    .novels-turn-backward-enter-active,
+    .novels-turn-backward-leave-active {
+        transition:
+            opacity var(--motion-fast, 140ms) var(--ease-layout, ease-out),
+            transform var(--motion-fast, 140ms) var(--ease-layout, ease-out);
+    }
+
+    .novels-turn-forward-enter-from {
+        opacity: 0;
+        transform: translateX(14px);
+    }
+
+    .novels-turn-forward-leave-to {
+        opacity: 0;
+        transform: translateX(-10px);
+    }
+
+    .novels-turn-backward-enter-from {
+        opacity: 0;
+        transform: translateX(-14px);
+    }
+
+    .novels-turn-backward-leave-to {
+        opacity: 0;
+        transform: translateX(10px);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .novels-page-enter-active,
+        .novels-page-leave-active,
+        .novels-turn-forward-enter-active,
+        .novels-turn-forward-leave-active,
+        .novels-turn-backward-enter-active,
+        .novels-turn-backward-leave-active {
+            transition: none;
+        }
+    }
+}

@@ -1,0 +1,330 @@
+import {
+    NOVELS_API_PREFIX,
+    NOVELS_AUTH_PATHS,
+    NOVELS_AUTH_PREFIX,
+    NOVELS_ERROR_CODES,
+    novelsPath,
+    type AdminAuditLogListResponse,
+    type AdminCommentListResponse,
+    type AdminRemoveCommentRequest,
+    type AdminRemoveWorkRequest,
+    type AdminRestoreWorkRequest,
+    type AdminWorkListResponse,
+    type ChapterDraftResponse,
+    type CommentListResponse,
+    type CommentRepliesResponse,
+    type CreateChapterRequest,
+    type CreateParagraphCommentRequest,
+    type CreateVolumeRequest,
+    type CreateWorkOrChapterCommentRequest,
+    type CreateWorkRequest,
+    type CreatedCommentResponse,
+    type DeleteVolumeRequest,
+    type HiddenCommentListResponse,
+    type ImportCommitRequest,
+    type ImportCommitResponse,
+    type ImportItemContentResponse,
+    type ImportPreviewResponse,
+    type MoveChapterRequest,
+    type NovelsErrorCode,
+    type NovelsMetaResponse,
+    type ParagraphCountsResponse,
+    type PublicChapterResponse,
+    type PublishChapterRequest,
+    type PublishChapterResponse,
+    type ReorderChaptersRequest,
+    type ReorderVolumesRequest,
+    type RevisionDetail,
+    type RevisionListResponse,
+    type RollbackRevisionRequest,
+    type SaveChapterDraftRequest,
+    type TocChapterItem,
+    type TocMutationResponse,
+    type TocResponse,
+    type UnlistedTokenRotateResponse,
+    type UnpublishChapterResponse,
+    type UpdateVolumeRequest,
+    type UpdateWorkRequest,
+    type VolumeMutationResponse,
+    type WorkDetail,
+    type WorkListResponse,
+} from "@notnotype/nb-site-novels-contract/constants";
+
+export interface SessionUser {
+    readonly id: number;
+    readonly username: string;
+    readonly displayName: string;
+    readonly role: "user" | "admin";
+}
+
+export type NovelsApiFailure =
+    | {
+          readonly kind: "code";
+          readonly code: NovelsErrorCode;
+          readonly status: number;
+          readonly retryAfterSeconds?: number;
+          readonly details?: Record<string, unknown>;
+      }
+    | {readonly kind: "network"; readonly status?: number}
+    | {readonly kind: "aborted"};
+
+export type ApiResult<T> = {readonly ok: true; readonly value: T} | {readonly ok: false; readonly failure: NovelsApiFailure};
+
+export interface NovelsApiHooks {
+    readonly onUnauthenticated?: () => boolean | void;
+    readonly onConsentRequired?: () => boolean | void;
+    readonly onAccountBanned?: () => boolean | void;
+    readonly onUnavailable?: () => boolean | void;
+}
+
+export interface RequestOptions {
+    readonly signal?: AbortSignal;
+    readonly localHandles?: ReadonlySet<NovelsErrorCode>;
+}
+
+const KNOWN_CODES = new Set<string>(NOVELS_ERROR_CODES);
+
+function isKnownErrorCode(value: unknown): value is NovelsErrorCode {
+    return typeof value === "string" && KNOWN_CODES.has(value);
+}
+
+export function parseRetryAfter(header: string | null): number | undefined {
+    if (!header) return undefined;
+    const secs = Number(header.trim());
+    if (Number.isFinite(secs) && secs >= 0) return Math.ceil(secs);
+    const ms = Date.parse(header);
+    if (!Number.isNaN(ms)) return Math.max(0, Math.ceil((ms - Date.now()) / 1000));
+    return undefined;
+}
+
+export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks = {}) {
+    async function request<T>(
+        method: string,
+        path: string,
+        options: {
+            body?: unknown;
+            formData?: FormData;
+            query?: Record<string, string | number | boolean | undefined | null>;
+            signal?: AbortSignal;
+            localHandles?: ReadonlySet<NovelsErrorCode>;
+            absolutePath?: boolean;
+        } = {},
+    ): Promise<ApiResult<T>> {
+        const base = options.absolutePath ? path : `${NOVELS_API_PREFIX}${path}`;
+        const params = new URLSearchParams();
+        if (options.query) {
+            for (const [k, v] of Object.entries(options.query)) {
+                if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
+            }
+        }
+        const qs = params.toString();
+        const url = qs ? `${base}?${qs}` : base;
+
+        const headers = new Headers();
+        let body: BodyInit | undefined;
+        if (options.formData) {
+            body = options.formData;
+        } else if (options.body !== undefined) {
+            headers.set("Content-Type", "application/json; charset=utf-8");
+            body = JSON.stringify(options.body);
+        }
+
+        let response: Response;
+        try {
+            response = await fetchImpl(url, {
+                method,
+                headers,
+                body,
+                credentials: "same-origin",
+                signal: options.signal,
+            });
+        } catch (err) {
+            if (err instanceof DOMException && err.name === "AbortError") {
+                return {ok: false, failure: {kind: "aborted"}};
+            }
+            return {ok: false, failure: {kind: "network"}};
+        }
+
+        if (response.status === 204) {
+            return {ok: true, value: undefined as T};
+        }
+
+        let payload: unknown = null;
+        try {
+            const ct = response.headers.get("Content-Type") ?? "";
+            if (ct.includes("application/json")) {
+                payload = await response.json();
+            }
+        } catch {
+            payload = null;
+        }
+
+        if (response.ok) {
+            return {ok: true, value: payload as T};
+        }
+
+        const errObj =
+            payload !== null && typeof payload === "object" && "error" in payload && typeof (payload as {error: unknown}).error === "object"
+                ? ((payload as {error: Record<string, unknown>}).error ?? null)
+                : null;
+        const rawCode = errObj?.code ?? (payload !== null && typeof payload === "object" ? (payload as Record<string, unknown>).code : undefined);
+
+        if (isKnownErrorCode(rawCode)) {
+            const retryAfterSeconds = parseRetryAfter(response.headers.get("Retry-After"));
+            const details =
+                errObj?.details && typeof errObj.details === "object"
+                    ? (errObj.details as Record<string, unknown>)
+                    : undefined;
+            const failure: NovelsApiFailure = {
+                kind: "code",
+                code: rawCode,
+                status: response.status,
+                retryAfterSeconds,
+                details,
+            };
+            const handledLocally = options.localHandles?.has(rawCode) ?? false;
+            if (!handledLocally) {
+                if (rawCode === "unauthenticated") hooks.onUnauthenticated?.();
+                else if (rawCode === "consent_required") hooks.onConsentRequired?.();
+                else if (rawCode === "account_banned") hooks.onAccountBanned?.();
+                else if (rawCode === "unavailable") hooks.onUnavailable?.();
+            }
+            return {ok: false, failure};
+        }
+
+        return {ok: false, failure: {kind: "network", status: response.status}};
+    }
+
+    return {
+        meta: (signal?: AbortSignal) => request<NovelsMetaResponse>("GET", novelsPath.meta(), {signal}),
+        me: (options?: RequestOptions) => request<{readonly user: SessionUser}>("GET", novelsPath.me(), options),
+        logout: () => request<void>("POST", `${NOVELS_AUTH_PREFIX}${NOVELS_AUTH_PATHS.logout}`, {absolutePath: true}),
+
+        listPublicWorks: (
+            query: {
+                q?: string;
+                tag?: string;
+                serialStatus?: string;
+                aiDisclosure?: string;
+                sort?: "updated" | "newest" | "words";
+                cursor?: string;
+                limit?: number;
+            },
+            signal?: AbortSignal,
+        ) => request<WorkListResponse>("GET", novelsPath.works(), {query, signal}),
+
+        getWork: (workId: string, signal?: AbortSignal) => request<WorkDetail>("GET", novelsPath.work(workId), {signal}),
+        listStudioWorks: (query: {cursor?: string; limit?: number} = {}, signal?: AbortSignal) =>
+            request<WorkListResponse>("GET", novelsPath.studioWorks(), {query, signal}),
+        createWork: (body: CreateWorkRequest) => request<WorkDetail>("POST", novelsPath.works(), {body}),
+        updateWork: (workId: string, body: UpdateWorkRequest) => request<WorkDetail>("PATCH", novelsPath.work(workId), {body}),
+        deleteWork: (workId: string) => request<void>("DELETE", novelsPath.work(workId)),
+
+        uploadCover: (workId: string, file: File) => {
+            const formData = new FormData();
+            formData.append("file", file);
+            return request<WorkDetail>("PUT", novelsPath.workCover(workId), {formData});
+        },
+        deleteCover: (workId: string) => request<void>("DELETE", novelsPath.workCover(workId)),
+        rotateUnlistedToken: (workId: string) => request<UnlistedTokenRotateResponse>("POST", novelsPath.workUnlistedRotate(workId)),
+
+        getWorkToc: (workId: string, includeDrafts = false, signal?: AbortSignal) =>
+            request<TocResponse>("GET", novelsPath.workToc(workId), {
+                query: includeDrafts ? {includeDrafts: "1"} : undefined,
+                signal,
+            }),
+        createVolume: (workId: string, body: CreateVolumeRequest) =>
+            request<VolumeMutationResponse>("POST", novelsPath.workVolumes(workId), {body}),
+        updateVolume: (volumeId: string, body: UpdateVolumeRequest) =>
+            request<VolumeMutationResponse>("PATCH", novelsPath.volume(volumeId), {body}),
+        deleteVolume: (volumeId: string, body: DeleteVolumeRequest) =>
+            request<TocMutationResponse>("DELETE", novelsPath.volume(volumeId), {body}),
+        reorderVolumes: (workId: string, body: ReorderVolumesRequest) =>
+            request<TocMutationResponse>("PUT", novelsPath.workVolumesOrder(workId), {body}),
+
+        createChapter: (workId: string, body: CreateChapterRequest) =>
+            request<TocChapterItem>("POST", novelsPath.workChapters(workId), {body}),
+        deleteChapter: (chapterId: string) => request<void>("DELETE", novelsPath.chapter(chapterId)),
+        reorderChapters: (workId: string, body: ReorderChaptersRequest) =>
+            request<TocMutationResponse>("PUT", novelsPath.workChaptersOrder(workId), {body}),
+        moveChapter: (chapterId: string, body: MoveChapterRequest) =>
+            request<TocMutationResponse>("PATCH", novelsPath.chapterMove(chapterId), {body}),
+
+        getChapterPublished: (chapterId: string, signal?: AbortSignal) =>
+            request<PublicChapterResponse>("GET", novelsPath.chapter(chapterId), {signal}),
+        getChapterDraft: (chapterId: string, signal?: AbortSignal) =>
+            request<ChapterDraftResponse>("GET", novelsPath.chapterDraft(chapterId), {signal}),
+        saveChapterDraft: (chapterId: string, body: SaveChapterDraftRequest) =>
+            request<ChapterDraftResponse>("PUT", novelsPath.chapterDraft(chapterId), {body}),
+        publishChapter: (chapterId: string, body: PublishChapterRequest) =>
+            request<PublishChapterResponse>("POST", novelsPath.chapterPublish(chapterId), {body}),
+        unpublishChapter: (chapterId: string) =>
+            request<UnpublishChapterResponse>("POST", novelsPath.chapterUnpublish(chapterId)),
+
+        listChapterRevisions: (chapterId: string) =>
+            request<RevisionListResponse>("GET", novelsPath.chapterRevisions(chapterId)),
+        getChapterRevision: (chapterId: string, revisionId: string) =>
+            request<RevisionDetail>("GET", novelsPath.chapterRevision(chapterId, revisionId)),
+        rollbackChapter: (chapterId: string, revisionId: string, body: RollbackRevisionRequest) =>
+            request<PublishChapterResponse>("POST", novelsPath.chapterRollback(chapterId, revisionId), {body}),
+
+        previewImport: (workId: string, files: readonly File[]) => {
+            const formData = new FormData();
+            for (const f of files) formData.append("files", f);
+            return request<ImportPreviewResponse>("POST", novelsPath.workImportsPreview(workId), {formData});
+        },
+        getImportItemContent: (workId: string, importId: string, itemId: string) =>
+            request<ImportItemContentResponse>("GET", novelsPath.workImportItem(workId, importId, itemId)),
+        commitImport: (workId: string, importId: string, body: ImportCommitRequest) =>
+            request<ImportCommitResponse>("POST", novelsPath.workImportCommit(workId, importId), {body}),
+        cancelImport: (workId: string, importId: string) =>
+            request<void>("DELETE", novelsPath.workImport(workId, importId)),
+
+        listWorkComments: (workId: string, cursor?: string, signal?: AbortSignal) =>
+            request<CommentListResponse>("GET", novelsPath.workComments(workId), {query: {cursor}, signal}),
+        postWorkComment: (workId: string, body: CreateWorkOrChapterCommentRequest) =>
+            request<CreatedCommentResponse>("POST", novelsPath.workComments(workId), {body}),
+
+        listChapterComments: (chapterId: string, query: {detached?: boolean; cursor?: string} = {}, signal?: AbortSignal) =>
+            request<CommentListResponse>("GET", novelsPath.chapterComments(chapterId), {
+                query: {detached: query.detached ? "1" : undefined, cursor: query.cursor},
+                signal,
+            }),
+        postChapterComment: (chapterId: string, body: CreateWorkOrChapterCommentRequest) =>
+            request<CreatedCommentResponse>("POST", novelsPath.chapterComments(chapterId), {body}),
+
+        getParagraphCounts: (chapterId: string, signal?: AbortSignal) =>
+            request<ParagraphCountsResponse>("GET", novelsPath.chapterParagraphCounts(chapterId), {signal}),
+        listParagraphComments: (chapterId: string, paragraphKey: string, cursor?: string, signal?: AbortSignal) =>
+            request<CommentListResponse>("GET", novelsPath.paragraphComments(chapterId, paragraphKey), {query: {cursor}, signal}),
+        postParagraphComment: (chapterId: string, paragraphKey: string, body: CreateParagraphCommentRequest) =>
+            request<CreatedCommentResponse>("POST", novelsPath.paragraphComments(chapterId, paragraphKey), {body}),
+
+        listCommentReplies: (commentId: string, cursor?: string) =>
+            request<CommentRepliesResponse>("GET", novelsPath.commentReplies(commentId), {query: {cursor}}),
+        deleteComment: (commentId: string) => request<void>("DELETE", novelsPath.comment(commentId)),
+        pinComment: (commentId: string) => request<void>("POST", novelsPath.commentPin(commentId)),
+        unpinComment: (commentId: string) => request<void>("DELETE", novelsPath.commentPin(commentId)),
+        hideComment: (commentId: string) => request<void>("POST", novelsPath.commentHide(commentId)),
+        unhideComment: (commentId: string) => request<void>("DELETE", novelsPath.commentHide(commentId)),
+        listHiddenComments: (workId: string, cursor?: string) =>
+            request<HiddenCommentListResponse>("GET", novelsPath.studioWorkHiddenComments(workId), {query: {cursor}}),
+
+        listAdminWorks: (query: {visibility?: string; q?: string; cursor?: string} = {}) =>
+            request<AdminWorkListResponse>("GET", novelsPath.adminWorks(), {query}),
+        adminRemoveWork: (workId: string, body: AdminRemoveWorkRequest) =>
+            request<WorkDetail>("POST", novelsPath.adminWorkRemove(workId), {body}),
+        adminRestoreWork: (workId: string, body: AdminRestoreWorkRequest) =>
+            request<WorkDetail>("POST", novelsPath.adminWorkRestore(workId), {body}),
+
+        listAdminComments: (query: {workId?: string; status?: "all" | "active" | "removed"; q?: string; cursor?: string} = {}) =>
+            request<AdminCommentListResponse>("GET", novelsPath.adminComments(), {query}),
+        adminRemoveComment: (commentId: string, body: AdminRemoveCommentRequest) =>
+            request<void>("POST", novelsPath.adminCommentRemove(commentId), {body}),
+        adminRestoreComment: (commentId: string) => request<void>("POST", novelsPath.adminCommentRestore(commentId)),
+        listAdminAuditLogs: (query: {action?: string; cursor?: string} = {}) =>
+            request<AdminAuditLogListResponse>("GET", novelsPath.adminAuditLogs(), {query}),
+    };
+}
+
+export type NovelsApiClient = ReturnType<typeof createNovelsApi>;
