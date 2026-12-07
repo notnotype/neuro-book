@@ -15,7 +15,7 @@ updated: 2026-12-07
 
 ## 当前状态
 
-2026-12-07 已完成第 3 轮静态稿（`NovelsStudioR3`、`NovelsImportDialogR3`、`NovelsReaderR3`，共 21 个 Lab 场景，提交 `00d06a1d7` 快进合入 `master`）、串行类型/单测/架构验证、`r3-v1`/`r3-v2` 截图零溢出审计与像素级零位移核对，并发布第 3 轮评审板 `review` v3（`r3/` 共 43 张 WebP，1.40 MiB），等待开发者答复（5 题：分页单页/对开、章扉左齐/居中，及融合工作台、导入弹窗、阅读页入场与抽屉定稿确认）。
+2026-12-07 已收到并确认第 3 轮评审板 `review` v3 的 4/5 题答复（`20261207T105908563Z-52b828df`）：`reader-paged-layout`、`reader-folio-style`（批注要求两种都支持、用户可选）、`r3-import-zero-shift-confirm`、`r3-reader-entry-drawer-confirm` 均已定稿；仅剩 **`r3-studio-fused-confirm`**（融合创作工作台与全零位移状态轨）处于 `open` 未作答状态，等待开发者确认后即可收尾关闭 `t05`（或按意见补改）。
 
 ## 已定决策
 
@@ -46,6 +46,13 @@ updated: 2026-12-07
     - **纸面排版精修**：微调纸面材质/边线层次、章标题版式、段首距与行距韵律、页边装饰与页眉页脚书房感，仍消费 `nbook` 主题 token 与零硬编码 hex。
 14. **文档与 Skill 反思回写**：会话批准（2026-12-07）三项并落库——`Banner.md` 修正 `error` → `danger` 与退役说明、`ui-development-spec.md` 第 8 节新增条件提示零位移自检项、`.agents/skills/design-review/SKILL.md` 补强多轮发布显式 `--title`。
 
+第 3 轮评审板答复（开发者 2026-12-07，`review` v3，答复 `20261207T105908563Z-52b828df`）：
+
+15. **横排分页桌面默认形态（`reader-paged-layout`）**：采用 **B 宽屏双页对开（`paged-spread`）**；默认阅读模式仍为连续滚动，切入横排分页后在宽屏（`>=1160px`）默认双页对开，展开段评抽屉或窄屏自动退回单页居中（390px 永远单页），单页模式保留在阅读设置里可随时切换。
+16. **阅读页章扉版式（`reader-folio-style`）**：**两种都支持、用户可在阅读设置中切换，默认 B 居中典籍章扉（`centered`）**（开发者批注：「这两种应该都支持，用户可选」）；滚动与分页首叶共用所选章扉（居中细线章号 + 菱纹 vs 左齐 `CH. N`）。
+17. **宽屏导入核对 Dialog 零位移方案（`r3-import-zero-shift-confirm`）**：确认定稿（`true`）——采用 `size="xl"` 宽屏 `Dialog`，彻底去除条件插拔 `Banner`，无异常、GB18030 乱码告警、超 200 章禁直发与 `409 toc_conflict` 统一复用固定 `36px` 顶轨与底栏状态槽；390px 窄屏底栏折行不截断。
+18. **阅读页纸面精修、动效与零位移段评抽屉（`r3-reader-entry-drawer-confirm`）**：确认定稿（`true`）——详情展纸入场、切章与翻页过渡仅驱动 `transform` / `opacity` 并尊重 `prefers-reduced-motion`；`nbook` token 书房纸面、`28×28` 去框页边数字（双页对称落左右外页白）、双细线作者手笺、`--bg-sidebar` 停靠抽屉及 `409 revision_outdated` 常驻 `44px` 底部状态槽。
+
 ## 下一步
 
-等待开发者答复 `review` v3（游标起点 `20261207T083444378Z-c13c7a24`）；收到答复后记录定稿决策、确认答复并按结论收尾 `t05`（或补改少量细节）。
+等待开发者确认第 3 轮剩余 1 题 **`r3-studio-fused-confirm`**（融合创作工作台与全零位移状态轨，面板或会话确认均可；游标 `20261207T105908563Z-52b828df`）；若同意定稿则补录/确认、关闭 `review` 产物与 `t05`，进入后续实现任务（`t02`–`t04`/`t06`）。
