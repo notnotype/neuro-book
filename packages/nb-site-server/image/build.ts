@@ -61,9 +61,13 @@ if (webExitCode !== 0) {
     console.error(`nb-site-web build exited with ${String(webExitCode)}`);
     process.exit(1);
 }
-// 进程启动时同样要求有它（`NB_SITE_WEB_DIR` 的 `no_index`）；在这里先查，免得打出一个起不来的镜像。
+// 进程启动时同样要求有 `index.html`（`NB_SITE_WEB_DIR` 的 `no_index`）且核对 `legal-manifest.json`（输出 15）；在这里先查，免得打出一个起不来的镜像。
 if (!(await stat(join(WEB_OUT_DIR, "index.html")).then((info) => info.isFile(), () => false))) {
     console.error("nb-site-web build did not produce index.html");
+    process.exit(1);
+}
+if (!(await stat(join(WEB_OUT_DIR, "legal-manifest.json")).then((info) => info.isFile(), () => false))) {
+    console.error("nb-site-web build did not produce legal-manifest.json");
     process.exit(1);
 }
 console.log(`built nb-site-web into ${WEB_OUT_DIR}`);

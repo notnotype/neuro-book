@@ -237,7 +237,8 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[], option
     const rawWebDir = present(env.NB_SITE_WEB_DIR);
     const webDir = rawWebDir === undefined ? undefined : parseWebDir(rawWebDir);
     if (webDir?.ok === false) problems.push({name: "NB_SITE_WEB_DIR", problem: webDir.problem});
-    const rawNovelsWebDir = present(env.NB_SITE_NOVELS_WEB_DIR);
+    // 仅当小说站启用（`novelsUrl` 有效）时解析 `NB_SITE_NOVELS_WEB_DIR`：未启用小说站时残留该变量不影响 serve/migrate/backup。
+    const rawNovelsWebDir = novelsUrl !== undefined ? present(env.NB_SITE_NOVELS_WEB_DIR) : undefined;
     const novelsWebDir = rawNovelsWebDir === undefined ? undefined : parseWebDir(rawNovelsWebDir);
     if (novelsWebDir?.ok === false) problems.push({name: "NB_SITE_NOVELS_WEB_DIR", problem: novelsWebDir.problem});
 
@@ -248,11 +249,19 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[], option
         else problems.push(...result.problems);
     }
 
-    if (options.checkLegalManifest === true && webDir?.ok === true) {
-        const manifestProblem = checkLegalManifest(webDir.value, present(env.NB_SITE_IDENTITY_TERMS_VERSION));
-        if (manifestProblem !== undefined) problems.push(manifestProblem);
+    if (options.checkLegalManifest === true) {
+        const identityConfig = moduleConfigs.get("identity") as {readonly termsVersion?: unknown} | undefined;
+        const expectedTermsVersion =
+            typeof identityConfig?.termsVersion === "string" ? identityConfig.termsVersion : present(env.NB_SITE_IDENTITY_TERMS_VERSION);
+        if (webDir?.ok === true) {
+            const manifestProblem = checkLegalManifest(webDir.value, expectedTermsVersion, "NB_SITE_WEB_DIR");
+            if (manifestProblem !== undefined) problems.push(manifestProblem);
+        }
+        if (novelsWebDir?.ok === true) {
+            const manifestProblem = checkLegalManifest(novelsWebDir.value, expectedTermsVersion, "NB_SITE_NOVELS_WEB_DIR");
+            if (manifestProblem !== undefined) problems.push(manifestProblem);
+        }
     }
-
     if (problems.length > 0) return {ok: false, problems};
     return {
         ok: true,

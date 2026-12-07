@@ -87,14 +87,14 @@ owners:
 13. **prompt 与 max_age。** `prompt=consent` 总显示确认页；`prompt=login`，或现有会话自建立以来经过的秒数超过 `max_age` 时，要求重新登录（输出 4）；`prompt=none` 时不显示任何页面：没有会话跳回 `login_required`，需要确认跳回 `consent_required`，缺站点同意跳回 `interaction_required`。`prompt` 的其它值，或 `none` 与别的值同时出现，跳回 `invalid_request`。
 14. **确认页的接口。** `GET oauth/authorization` 带确认页地址上的 `request`，回客户端名字、客户端回调地址的主机名（带非缺省端口时连同端口）、要的范围（`openid`、`profile`、`email` 的数组）。`POST oauth/authorization` 同意时回带授权码的跳回地址，拒绝时回带 `access_denied` 的跳回地址；页面把浏览器带去这个地址。`request` 被篡改或超过 10 分钟时两者都回 `authorization_expired`；这期间客户端被停用回 `client_not_found`，客户端的回调地址被改得不再匹配回 `redirect_uri_invalid`，同意与拒绝都这样，不给跳回地址。确认标识只代表这次授权请求，不绑定会话：同意或拒绝按提交时的会话算，有效期内可以再次提交（再次同意时再发一个授权码，前一个不作废，各自照输出 6 只能换一次）。
 15. **已给的授权。** `GET me/grants` 列出自己的授权，每项有 id、客户端名字、范围、给出的时间；免确认的客户端不在列表里。`DELETE me/grants/:id` 撤销一项，效果见输出 8；撤销之后这个客户端的下一次授权请求重新显示确认页。不是自己的或不存在的 id 回 `not_found`。客户端登记后被改成免确认时，它的授权不再列出、按 id 撤销也回 `not_found`，改回要确认后重新出现；停用的客户端的授权照常列出。列表按给出的先后倒序。
-16. **客户端列表与改动。** `GET admin/oauth-clients` 用 [`site.admin`](admin.md) 的分页参数与响应形状、列表稳定规则（输出 9、10），每项有数字 id（审计记录的对象 id）、客户端 id、名字、回调地址、种类、是否免确认、是否停用、登记时间；不含密钥。改动与换密钥的地址用客户端 id，没有这个客户端回 `not_found`。`PATCH admin/oauth-clients/:id` 可改名字、回调地址（规则同登记，按客户端的种类）、是否免确认、是否停用。对公开客户端换密钥回 `client_public`。
+16. **客户端列表与改动。** `GET admin/oauth-clients` 用 [`site.admin`](admin.md) 的分页参数与响应形状、列表稳定规则（输出 9、10），每项有数字 id（审计记录的对象 id）、客户端 id、名字、回调地址、种类、是否免确认、是否启用一方派生会话检验（`firstPartySessionIntrospect`）、是否停用、登记时间；不含密钥。改动与换密钥的地址用客户端 id，没有这个客户端回 `not_found`。`PATCH admin/oauth-clients/:id` 可改名字、回调地址（规则同登记，按客户端的种类）、是否免确认、是否启用一方派生会话检验、是否停用。对公开客户端换密钥或开启一方派生会话检验回 `client_public`。
 17. **公钥。** 公钥地址列出验 id_token 要用的公钥；重启服务后签名用的钥不变，之前签发、没到期的 id_token 仍能用公钥地址里的钥验过。换了会话密钥（`NB_SITE_SESSION_SECRET`）再启动时改用一把新钥签名，旧钥的公钥仍列在公钥地址 30 天，之前签发、没到期的 id_token 照样验得过。第一次启动时账号模块要在库里建签名钥：这时库被进程外占着写超过等锁上限，启动以 `start_failed` 失败，放开后重启即可。
 18. **一方派生会话检验端点与独立能力开关。** 机密客户端另具备与 `skipConsent` 完全独立的布尔能力 `firstPartySessionIntrospect`（缺省 `false`，不从 `skipConsent` 推导；公开客户端开启回 409 `client_public`）。具备该能力且未停用的机密客户端完成授权码换码时，令牌响应 JSON 额外携带绑定该次授权与该客户端的不透明派生会话凭证 `grant_id`（最长有效 14 天，库内只存哈希）；该客户端可持 `client_secret_basic` 调 `POST /api/identity/v1/oauth/first-party/session-check`（请求体仅传 `{"grantId": 字符串}`，拒收 `userId` 等多余字段）与 `POST /api/identity/v1/oauth/first-party/session-revoke`（客户端登出时幂等撤销本客户端名下的 `grantId`）：
     - 校验通过（归属本客户端、`grantId` 有效且未撤权、账号未封禁且满足当前 `termsVersion` 同意门槛）回 200 `{"active": true, "user": {"id": 数字, "username": 字符串, "displayName": 字符串, "role": "user" | "admin"}}`；
     - 账号缺最新条款同意回 200 `{"active": false, "reason": "consent_required"}`；
-    - 凭证不存在、不属于本客户端、已过期、已被撤权或账号已封禁回 200 `{"active": false, "reason": "revoked" | "banned" | "expired"}`（不向错误客户端泄漏凭证存在性）；
+    - 凭证不存在、不属于本客户端、已过期（过 24 小时宽限期清理后行已删除，同样回 `revoked`）、已被撤权或账号已封禁回 200 `{"active": false, "reason": "revoked" | "banned" | "expired"}`（不向错误客户端泄漏凭证存在性）；
     - 缺少/无效凭据、客户端不存在、已停用或机密客户端密钥不对回 401 `invalid_credentials`（带 `WWW-Authenticate: Basic`）；未停用的公开客户端或未授予 `firstPartySessionIntrospect` 能力的机密客户端回 403 `forbidden`；同进程函数桥与跨进程 HTTPS 调用走同一处理链与鉴权逻辑；
-    - 撤权传播：账号被封禁、改角色、管理员重置密码、用户自己改密码、管理员结束全部会话、`create-admin`、撤销该客户端授权、该客户端被停用或关闭 `firstPartySessionIntrospect` 能力时，对应 `grantId` 在同一写事务内立即吊销（客户端换密钥不吊销已有 `grantId`，仅拒绝旧密钥）；账号中心退出单次会话或单次会话自然到期不连锁吊销一方 `grantId`；回退到不识别一方表的旧版本期间发生的撤权不会自动写入一方凭证表，恢复升级后需重新登录或撤销。
+    - 撤权传播：账号被封禁、改角色、管理员重置密码、用户自己改密码、管理员结束全部会话、`create-admin`、撤销该客户端授权、该客户端被停用或关闭 `firstPartySessionIntrospect` 能力时，对应 `grantId` 在同一写事务内立即吊销（客户端换密钥不吊销已有 `grantId`，仅拒绝旧密钥）；账号中心退出单次会话或单次会话自然到期不连锁吊销一方 `grantId`；回退到不识别一方表的旧版本期间发生的撤权不会自动写入一方凭证表，恢复升级前须按部署文档清空 `identity_first_party_grant`。
 
 ## 状态与转换
 
@@ -127,7 +127,7 @@ owners:
 | `authorization_expired` | 410 | 这次授权请求过期或被篡改 | 回到客户端重新发起 |
 | `client_not_found` | 404；授权端点带到错误页时是查询参数 | 没有这个客户端，或它已停用 | 无 |
 | `redirect_uri_invalid` | 400；授权端点带到错误页时是查询参数 | 登记或改动时：回调地址不合规则；授权与确认时：与登记的都不匹配 | 改地址 |
-| `client_public` | 409 | 公开客户端没有密钥 | 无 |
+| `client_public` | 409 | 公开客户端没有密钥，也不能开启 `firstPartySessionIntrospect` | 无 |
 
 其余码同 [`site.accounts`](accounts.md)。
 

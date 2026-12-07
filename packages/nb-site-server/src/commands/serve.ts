@@ -77,7 +77,7 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
     const probes = new Map<string, Database>();
     const created: Created[] = [];
     const scheduler = new JobScheduler();
-    // finally 里、排空之后（`jobs.ts` 的文件头）。不放在第 10 步的 await 之后：停止可能在监听之前就到了。
+    // 停止信号一到就不再起新的定时任务；正在跑的任务等它自己收尾，放在 finally 里、排空之后（`jobs.ts` 的文件头）。不放在第 10 步的 await 之后：停止可能在监听之前就到了。
     void stop.whenRequested.then(() => scheduler.stopAccepting());
     let server: Server<undefined> | undefined;
     // 问身份与一方派生会话检验转接属于这一次运行（`whoami.ts`）：建实例时还没接上，建完全部实例才接上，收口时在 `close()` 之前断开。

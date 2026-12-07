@@ -202,7 +202,7 @@ describe("换码签发 grant_id 与并发撤权窗口（输出 18、B1）", () =
         expect("grant_id" in nonFpJson).toBe(false);
     });
 
-    it("并发撤权（换码前读水位后、调库前发生封禁）：拦下换码、撤掉刚发令牌且不写 grant", async () => {
+    it("并发撤权（换码前读水位后、调库前发生用户级撤权）：拦下换码且不写 grant", async () => {
         let onBeforeExchange: (() => Promise<void>) | undefined;
         identity = await createTestIdentity("identity-fp-race-before", {
             overrides: {
@@ -218,7 +218,7 @@ describe("换码签发 grant_id 与并发撤权窗口（输出 18、B1）", () =
         const {cookie} = await identity.issue(alice);
         const authGrant = await authorize(identity, cookie, client);
 
-        // 在读水位之后、auth.handler 之前撤掉用户（例如并发改密/封禁）
+        // 在读水位之后、auth.handler 之前封禁用户
         onBeforeExchange = async () => {
             const res = await api(identity!, root, "POST", `${IDENTITY_PATHS.adminUsers}/${alice}/ban`);
             expect(res.status).toBe(200);
@@ -230,9 +230,39 @@ describe("换码签发 grant_id 与并发撤权窗口（输出 18、B1）", () =
         expect(grantCount).toBe(0);
     });
 
-    it("并发撤权（库返回 200 后、写 grant 前发生改密/关闭一方能力）：回 400 invalid_grant、仅撤销刚发令牌且不写 grant", async () => {
+    it("并发撤权（库返回 200 后、写 grant 前发生用户级改密/封禁）：严格命中水位逻辑、回 {error: invalid_grant}、撤销刚发令牌且不写 grant（I1）", async () => {
         let onAfterExchange: (() => Promise<void>) | undefined;
-        identity = await createTestIdentity("identity-fp-race-after", {
+        identity = await createTestIdentity("identity-fp-race-after-user", {
+            overrides: {
+                afterTokenExchange: async () => {
+                    if (onAfterExchange !== undefined) await onAfterExchange();
+                },
+            },
+        });
+        const root = await adminCookie(identity);
+        const created = await createClient(identity, root, {firstPartySessionIntrospect: true});
+        const client: TestClient = {clientId: created.client.clientId, clientSecret: created.clientSecret!};
+        const alice = await addOAuthUser(identity, "alice", {password: "initial-pass-123", ...CONSENTED});
+        const {cookie} = await identity.issue(alice);
+        const authGrant = await authorize(identity, cookie, client);
+
+        // 模拟“认领码并落库 access_token 后、签发 grant 前”发生用户级撤权（改密：用户未封禁、客户端仍启用，仅靠水位与撤令牌拦下）
+        onAfterExchange = async () => {
+            const res = await api(identity!, root, "POST", `${IDENTITY_PATHS.adminUsers}/${alice}/reset-password`);
+            expect(res.status).toBe(200);
+        };
+        const res = await exchangeMounted(identity, client, authGrant);
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({error: "invalid_grant"});
+        const grantCount = await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_grant`).get()!.n);
+        expect(grantCount).toBe(0);
+        const activeTokens = await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM "oauthAccessToken" WHERE "revoked" IS NULL`).get()!.n);
+        expect(activeTokens).toBe(0);
+    });
+
+    it("并发撤权（库返回 200 后、写 grant 前关闭一方能力）：回 400 invalid_grant、仅撤销刚发令牌且不写 grant", async () => {
+        let onAfterExchange: (() => Promise<void>) | undefined;
+        identity = await createTestIdentity("identity-fp-race-after-client", {
             overrides: {
                 afterTokenExchange: async () => {
                     if (onAfterExchange !== undefined) await onAfterExchange();
@@ -256,7 +286,6 @@ describe("换码签发 grant_id 与并发撤权窗口（输出 18、B1）", () =
         expect(await res.json()).toEqual({error: "invalid_grant"});
         const grantCount = await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_grant`).get()!.n);
         expect(grantCount).toBe(0);
-        // 刚发出的那枚 access_token 也已被撤销
         const activeTokens = await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM "oauthAccessToken" WHERE "revoked" IS NULL`).get()!.n);
         expect(activeTokens).toBe(0);
     });

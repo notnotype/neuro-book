@@ -227,9 +227,9 @@ export interface SiteModule<C = unknown> {
      */
     prepareBackupCopy?(copy: Database): undefined;
     /**
-     * 备份命令在写好并通过 `quick_check` 的只读库副本上同步调用，返回需要随本次备份一起入池的对象文件相对路径
-     * （相对 `<数据目录>/<模块名>/`，POSIX `/` 分隔、无 `..`/前导 `/`）。入口会将每个文件硬链接到
-     * `<数据目录>/backups/_blobs/<模块名>/<相对路径>`（跨文件系统时原子复制回退），并在本次备份目录写出
+     * 备份命令在写好并通过 `quick_check` 的只读库副本上同步调用，返回需要随本次备份一起入池的不可变对象文件相对路径
+     * （相对 `<数据目录>/blobs/<模块名>/`，POSIX `/` 分隔、无 `..`/前导 `/`；同一相对路径对应的文件内容必须不可变，例如按内容哈希命名）。
+     * 入口会将每个文件硬链接到 `<数据目录>/backups/_blobs/<模块名>/<相对路径>`（跨文件系统时原子复制回退），并在本次备份目录写出
      * `<模块名>.blobs.json` 清单；不声明此方法的模块不会触发任何 `_blobs/` 创建。
      */
     backupBlobs?(dataDir: string, copy: Database): readonly string[];

@@ -1,6 +1,6 @@
 import {Database} from "bun:sqlite";
 import {afterEach, describe, expect, it} from "bun:test";
-import {chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync} from "node:fs";
+import {chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync} from "node:fs";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -162,7 +162,7 @@ const dummyIdentityModule: SiteModule<Record<string, never>> = {
 };
 
 describe("按配置启用模块（isEnabled）、三主机名路由与模块命令拦截", () => {
-    it("未设 NB_SITE_NOVELS_URL 时 novels 模块被跳过：配置不报错、不建锁/库、命令返回 module_disabled", async () => {
+    it("未设 NB_SITE_NOVELS_URL 时 novels 模块被跳过：配置不报错（含忽略残留 NB_SITE_NOVELS_WEB_DIR）、不建锁/库、命令返回 module_disabled", async () => {
         const root = await makeTempDir("opt-in");
         const dataDir = join(root, "data");
         mkdirSync(dataDir);
@@ -171,6 +171,7 @@ describe("按配置启用模块（isEnabled）、三主机名路由与模块命�
         const env: Env = {
             NB_SITE_URL: "https://account.test",
             NB_SITE_DATA_DIR: dataDir,
+            NB_SITE_NOVELS_WEB_DIR: join(root, "does-not-exist"),
         };
 
         expect(activeModules(env, modules).map((m) => m.name)).toEqual(["identity"]);
@@ -295,6 +296,19 @@ describe("legal-manifest.json 启动核对（仅 serve，不含 migrate/backup�
         expect(serveRes.failure?.code).toBe("config_invalid");
         expect(serveRes.failure?.fields?.problems).toEqual([{name: "NB_SITE_IDENTITY_TERMS_VERSION", problem: "legal_version_mismatch"}]);
 
+        // 小说站产物目录（NB_SITE_NOVELS_WEB_DIR）同样核对 legal-manifest.json（I4）
+        const novelsBadEnv: Env = {
+            NB_SITE_URL: "https://account.test",
+            NB_SITE_NOVELS_URL: "https://novels.test",
+            NB_SITE_DATA_DIR: dataDir,
+            NB_SITE_WEB_DIR: valid,
+            NB_SITE_NOVELS_WEB_DIR: badJson,
+            NB_SITE_IDENTITY_TERMS_VERSION: "2026-12-01",
+        };
+        const novelsServeRes = await serve(novelsBadEnv, [dummyIdentityModule, optInNovelsModule()], log, makeStopController().stop);
+        expect(novelsServeRes.failure?.code).toBe("config_invalid");
+        expect(novelsServeRes.failure?.fields?.problems).toEqual([{name: "NB_SITE_NOVELS_WEB_DIR", problem: "bad_format"}]);
+
         const migrateRes = await migrate(env, [dummyIdentityModule], log, makeStopController().stop);
         expect(migrateRes.failure).toBeUndefined();
     });
@@ -412,7 +426,7 @@ describe("有序备份（identity 严格最后）与 _blobs 对象硬链接池 +
         const log2 = makeLogger();
         expect((await migrate(envWithNovels, modules, log2.log, makeStopController().stop)).failure).toBeUndefined();
 
-        const blobDir = join(dataDir, "novels", "covers", "aa");
+        const blobDir = join(dataDir, "blobs", "novels", "covers", "aa");
         mkdirSync(blobDir, {recursive: true});
         const fileA = join(blobDir, "a.webp");
         const fileB = join(blobDir, "b.webp");
@@ -451,7 +465,10 @@ describe("有序备份（identity 严格最后）与 _blobs 对象硬链接池 +
         expect(existsSync(poolA)).toBe(true);
         expect(existsSync(poolB)).toBe(false);
 
-        // 4. 损坏已保留备份的清单后再备份（keep=2）：中止 GC 并报 prune_failed，绝不误删 poolA
+        // 4. 删掉库里对 a.webp 的引用（使其仅被旧快照引用），再损坏旧快照清单后备份（keep=2）：中止 GC 并报 prune_failed，绝不误删 poolA（I8）
+        const novelsDbDropA = new Database(join(dataDir, "novels.db"), {readwrite: true});
+        novelsDbDropA.query(`DELETE FROM files WHERE rel = ?`).run("covers/aa/a.webp");
+        novelsDbDropA.close();
         const keptDirs = readdirSync(join(dataDir, "backups")).filter((name) => /^\d{8}T\d{9}Z$/u.test(name));
         expect(keptDirs).toHaveLength(1);
         writeFileSync(join(dataDir, "backups", keptDirs[0]!, "novels.blobs.json"), "{corrupt");
@@ -461,7 +478,21 @@ describe("有序备份（identity 严格最后）与 _blobs 对象硬链接池 +
         expect(corruptRes.failure?.fields?.reason).toBe("prune_failed");
         expect(existsSync(poolA)).toBe(true);
 
-        // 5. 源文件为符号链接时拒绝备份并报 blob_failed
+        // 5. 池中残缺孤儿对象（未被任何留存快照引用且大小不符）会自动重建并成功入池（I7）
+        const orphanDir = join(dataDir, "backups", "_blobs", "novels", "covers", "aa");
+        mkdirSync(orphanDir, {recursive: true});
+        writeFileSync(join(orphanDir, "c.webp"), "bad");
+        writeFileSync(join(blobDir, "c.webp"), "good-content-c");
+        rmSync(join(dataDir, "backups", keptDirs[0]!), {recursive: true, force: true});
+        const novelsDbC = new Database(join(dataDir, "novels.db"), {readwrite: true});
+        novelsDbC.query(`INSERT INTO files (rel) VALUES (?)`).run("covers/aa/c.webp");
+        novelsDbC.close();
+        waitNextMillisecond();
+        const healRes = await backup(envWithNovels, modules, makeLogger().log, makeStopController().stop);
+        expect(healRes.failure).toBeUndefined();
+        expect(readFileSync(join(orphanDir, "c.webp"), "utf8")).toBe("good-content-c");
+
+        // 6. 源文件为符号链接时拒绝备份并报 blob_failed
         const outside = join(root, "secret.txt");
         writeFileSync(outside, "outside-secret");
         symlinkSync(outside, join(blobDir, "link.webp"));
@@ -472,6 +503,5 @@ describe("有序备份（identity 严格最后）与 _blobs 对象硬链接池 +
         const symlinkRes = await backup(envWithNovels, modules, makeLogger().log, makeStopController().stop);
         expect(symlinkRes.failure?.code).toBe("backup_failed");
         expect(symlinkRes.failure?.fields?.reason).toBe("blob_failed");
-        chmodSync(blobDir, 0o700);
     });
 });

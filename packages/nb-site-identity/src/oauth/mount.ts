@@ -30,7 +30,7 @@ import type {Sessions} from "../session";
 import type {SocialCallback} from "../social/callback";
 import {authorizeErrorRedirect, libraryAuthorizeParams, rejectedAuthorizeParameter, requestedMaxAgeSeconds} from "./authorize-request";
 import {checkClientAndRedirect} from "./clients";
-import {bestEffortRevokeIssuedToken, issueFirstPartyGrantForAccessToken, readRevocationWatermark} from "./first-party";
+import {bestEffortRevokeIssuedToken, issueFirstPartyGrantForAccessToken, needsFirstPartyGrantIssuance, readRevocationWatermark} from "./first-party";
 import {errorPageLocation, rewriteLibraryLocation, singleParam, type LibraryLocationOptions} from "./library-location";
 const FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
 
@@ -219,14 +219,28 @@ function tokenEndpoint(options: OAuthMountOptions): Handler {
         }
         const accessToken = (parsed as {access_token: string}).access_token;
         if (options.afterTokenExchange !== undefined) await options.afterTokenExchange();
+        // 先只读判断是否一方客户端，避免第三方客户端换码多争一次账号库写锁。
+        let shouldIssue: boolean;
+        try {
+            shouldIssue = await conn.read((tx) => needsFirstPartyGrantIssuance(tx, accessToken, watermark, log));
+        } catch (error) {
+            if (isDbUnavailable(error)) {
+                c.header("Cache-Control", "no-store");
+                return respondFailure(c, failureFor(error, log));
+            }
+            throw error;
+        }
+        if (!shouldIssue) {
+            return noStore(new Response(rawText, response));
+        }
         let outcome;
         try {
             outcome = await conn.write((tx) => issueFirstPartyGrantForAccessToken(tx, accessToken, watermark, clock.now()));
         } catch (error) {
             if (isDbUnavailable(error)) {
-                await bestEffortRevokeIssuedToken(conn, accessToken, clock.now());
+                await bestEffortRevokeIssuedToken(conn, accessToken, clock.now(), log);
                 c.header("Cache-Control", "no-store");
-                return respondFailure(c, failureResponse("unavailable"));
+                return respondFailure(c, failureFor(error, log));
             }
             throw error;
         }

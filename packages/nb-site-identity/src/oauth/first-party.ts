@@ -40,8 +40,7 @@ const GRANT_HASH_DOMAIN = "nb-site-identity/first-party-grant/v1\0";
 
 /** `Authorization: Basic ...` 方案前缀，按 RFC 7235 不区分大小写且允许多个空格（与库 `decodeBasicCredentials` 一致）。 */
 const BASIC_SCHEME = /^Basic +(.*)$/iu;
-const STRICT_BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
-
+const BASE64_CHARS = /^[A-Za-z0-9+/]+={0,2}$/u;
 export function hashFirstPartyGrant(grantId: string): string {
     return createHash("sha256").update(GRANT_HASH_DOMAIN, "utf8").update(grantId, "utf8").digest("base64url");
 }
@@ -71,7 +70,7 @@ export function parseFirstPartyBasicAuth(header: string | null | undefined): {re
     const match = BASIC_SCHEME.exec(header);
     if (match === null) return null;
     const encoded = match[1] ?? "";
-    if (encoded === "" || encoded.length % 4 !== 0 || !STRICT_BASE64.test(encoded)) return null;
+    if (encoded === "" || encoded.length % 4 === 1 || !BASE64_CHARS.test(encoded)) return null;
     const decoded = Buffer.from(encoded, "base64").toString("utf8");
     const colon = decoded.indexOf(":");
     if (colon <= 0) return null;
@@ -258,8 +257,58 @@ export type FirstPartyGrantIssueOutcome =
     | {readonly kind: "rejected"; readonly oauthError: "invalid_grant" | "invalid_client"; readonly status: 400 | 401};
 
 /**
+ * 授权码换码返回 200 后，先用只读事务判断本次换码是否涉及一方客户端（当前具一方能力，或 `watermark` 之后发生过
+ * 针对该用户/客户端的撤权水位记录且客户端存在）：
+ * - 纯第三方客户端且无一方撤权记录：直接返回 `false`，避免为第三方换码额外争抢账号库写锁（`BEGIN IMMEDIATE`）；
+ * - 查不到刚发的令牌行（异常情况）：记录告警并放行，避免无端破坏第三方流程。
+ */
+export function needsFirstPartyGrantIssuance(
+    tx: IdentityTx,
+    accessToken: string,
+    watermark: number,
+    log: Pick<IdentityLog, "warn">,
+): boolean {
+    const tokenHash = hashLibraryOpaqueToken(accessToken);
+    const tokenRow = tx
+        .query<IssuedTokenRow, [string]>(
+            `SELECT "id" AS id, "clientId" AS clientId, "userId" AS userId, "authorizationCodeId" AS authorizationCodeId, "revoked" AS revoked
+               FROM "oauthAccessToken"
+              WHERE "token" = ?`,
+        )
+        .get(tokenHash);
+    if (tokenRow === null || tokenRow.userId === null) {
+        log.warn("identity.oauth_first_party_token_missing", "issued access token row was not found when checking first-party grant eligibility", {});
+        return false;
+    }
+    const client = tx
+        .query<{tokenEndpointAuthMethod: string | null; introspect: number; hasFirstPartyRow: number}, [string]>(
+            `SELECT o."tokenEndpointAuthMethod" AS tokenEndpointAuthMethod,
+                    COALESCE(fp.introspect, 0) AS introspect,
+                    CASE WHEN fp.client_id IS NOT NULL THEN 1 ELSE 0 END AS hasFirstPartyRow
+               FROM "oauthClient" o
+               LEFT JOIN identity_first_party_client fp ON fp.client_id = o."clientId"
+              WHERE o."clientId" = ?`,
+        )
+        .get(tokenRow.clientId);
+    if (client === null) return false;
+    if (client.introspect === 1 && client.tokenEndpointAuthMethod !== "none") return true;
+    // 曾配置过一方能力且在换码窗口内刚被关闭/停用的客户端仍需进写事务拦截。
+    if (client.hasFirstPartyRow === 1) {
+        const racedClient = tx
+            .query<{hit: number}, [number, string]>(
+                `SELECT 1 AS hit FROM identity_first_party_revocation_log
+                  WHERE id > ? AND client_id = ?
+                  LIMIT 1`,
+            )
+            .get(watermark, tokenRow.clientId);
+        if (racedClient !== null) return true;
+    }
+    return false;
+}
+
+/**
  * 授权码换码返回 200 后，根据刚落库的 `oauthAccessToken` 权威行决定是否为一方客户端签发 `grant_id`：
- * - 非一方客户端（`introspect !== 1`）：返回 `not_applicable`，外部保持库的 200 响应逐字节不变；
+ * - 非一方客户端（`introspect !== 1` 且无换码窗口内针对该客户端的撤权记录）：返回 `not_applicable`，外部保持库的 200 响应逐字节不变；
  * - 一方客户端：在同一写事务内核对令牌行未撤、客户端未停用/机密/仍具能力、用户未封禁，且 `watermark` 之后无针对该用户或
  *   该客户端的撤权水位记录；全部通过才插入 `identity_first_party_grant` 并返回 `grantId`；
  * - 若并发窗口内发生了撤权/封禁/停用/取消能力：在同一事务内仅撤掉刚发的这一枚访问令牌并返回 `rejected`。
@@ -292,24 +341,32 @@ export function issueFirstPartyGrantForAccessToken(
         .get(tokenRow.userId, tokenRow.clientId);
     if (state === null) return {kind: "not_applicable"};
 
-    // 判断本次是否原本属于一方客户端（含换码期间刚被关闭能力/停用的情况：若有近期客户端撤权记录且令牌刚发出，也应拦下）。
-    const racedRevocation = tx
-        .query<{hit: number}, [number, number, string, number, string]>(
+    const isFirstPartyNow = state.introspect === 1 && state.tokenEndpointAuthMethod !== "none";
+    const racedClient = tx
+        .query<{hit: number}, [number, string]>(
             `SELECT 1 AS hit FROM identity_first_party_revocation_log
-              WHERE id > ?
-                AND (
-                    (user_id = ? AND client_id IS NULL)
-                    OR (user_id IS NULL AND client_id = ?)
-                    OR (user_id = ? AND client_id = ?)
-                )
+              WHERE id > ? AND user_id IS NULL AND client_id = ?
               LIMIT 1`,
         )
-        .get(watermark, tokenRow.userId, tokenRow.clientId, tokenRow.userId, tokenRow.clientId);
-
-    const isFirstPartyNow = state.introspect === 1 && state.tokenEndpointAuthMethod !== "none";
-    if (!isFirstPartyNow && racedRevocation === null) {
+        .get(watermark, tokenRow.clientId);
+    // 既非当前一方客户端，又未在换码窗口内被撤掉一方客户端能力：按第三方原样放行。
+    if (!isFirstPartyNow && racedClient === null) {
         return {kind: "not_applicable"};
     }
+
+    const racedRevocation =
+        racedClient ??
+        tx
+            .query<{hit: number}, [number, number, number, string]>(
+                `SELECT 1 AS hit FROM identity_first_party_revocation_log
+                  WHERE id > ?
+                    AND (
+                        (user_id = ? AND client_id IS NULL)
+                        OR (user_id = ? AND client_id = ?)
+                    )
+                  LIMIT 1`,
+            )
+            .get(watermark, tokenRow.userId, tokenRow.userId, tokenRow.clientId);
 
     if (state.disabled === 1) {
         revokeAccessTokenById(tx, tokenRow.id, nowMs);
@@ -330,25 +387,30 @@ export function issueFirstPartyGrantForAccessToken(
     return {kind: "issued", grantId};
 }
 
-/** 换码插 grant 遇库不可用时尽力撤销刚发令牌（失败不抛出，保留外层 503）。 */
-export async function bestEffortRevokeIssuedToken(conn: IdentityConnection, accessToken: string, nowMs: number): Promise<void> {
+/** 换码插 grant 遇库不可用时尽力撤销刚发令牌（撤销失败记 warn 且不抛出，保留外层 503）。 */
+export async function bestEffortRevokeIssuedToken(
+    conn: IdentityConnection,
+    accessToken: string,
+    nowMs: number,
+    log: Pick<IdentityLog, "warn">,
+): Promise<void> {
     const tokenHash = hashLibraryOpaqueToken(accessToken);
     try {
         await conn.write((tx) => {
             const row = tx.query<{id: number}, [string]>(`SELECT "id" AS id FROM "oauthAccessToken" WHERE "token" = ?`).get(tokenHash);
             if (row !== null) revokeAccessTokenById(tx, row.id, nowMs);
         });
-    } catch {
-        // 库已不可用时静默放弃，由外层返回 503 并记错误日志。
+    } catch (error) {
+        log.warn("identity.oauth_first_party_revoke_rollback_failed", "failed to revoke access token after first-party grant issuance failed", {
+            errorType: error instanceof Error ? error.name : typeof error,
+        });
     }
 }
 
-/** 供 `requireSameOrigin` 判断是否为一方机器接口（精确路径 + POST）。 */
+/** 供 `requireSameOrigin` 判断是否为一方机器接口（精确路径 + POST；挂载在 `IDENTITY_API_PREFIX` 下）。 */
 export function isFirstPartyMachineRequest(method: string, path: string): boolean {
     if (method !== "POST") return false;
     return (
-        path === IDENTITY_PATHS.oauthFirstPartySessionCheck ||
-        path === IDENTITY_PATHS.oauthFirstPartySessionRevoke ||
         path === `${IDENTITY_API_PREFIX}${IDENTITY_PATHS.oauthFirstPartySessionCheck}` ||
         path === `${IDENTITY_API_PREFIX}${IDENTITY_PATHS.oauthFirstPartySessionRevoke}`
     );

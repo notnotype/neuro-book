@@ -63,7 +63,7 @@ docker compose run --rm --no-deps site create-admin <用户名>
 
 改之前打包 `/etc/nginx`；放好配置后 `nginx -t` 通过再 `systemctl reload nginx`，不通过就恢复。
 
-## 升级与换回
+## 升级、条款升版与换回
 
 ```sh
 cd /srv/nb-site
@@ -72,7 +72,10 @@ docker compose exec -T site bun --no-env-file /app/server.js backup < /dev/null 
 docker compose up -d && docker compose ps
 ```
 
-换回上一版：`NB_SITE_IMAGE` 改回上一个标签再 `docker compose up -d`。只换程序、不回滚数据库；相邻版本可互换（`site.operations` 输出 7），跨了几个版本时先在备份副本上试。
+- **条款升版**：调整 `NB_SITE_IDENTITY_TERMS_VERSION` 时必须同步部署重新构建的前端产物镜像。`serve` 启动时核对 `NB_SITE_WEB_DIR` 与 `NB_SITE_NOVELS_WEB_DIR` 中的 `legal-manifest.json`，与环境变量不一致会以 `legal_version_mismatch` 拒绝启动。
+- **备份与异地拷贝**：带对象存储的模块（如小说站封面）会把对象文件硬链接入 `<数据目录>/backups/_blobs/<模块名>/`，并在每次快照目录写入 `<模块名>.blobs.json`。异地备份须连同 `backups/<时间>/` 与 `backups/_blobs/` 一起拷贝；还原时在空的数据目录里放回 `<模块>.db`，并按 `<模块>.blobs.json` 把对象从 `_blobs/<模块名>/` 拷回 `<数据目录>/blobs/<模块名>/` 后再启动。
+- **换回上一版**：`NB_SITE_IMAGE` 改回上一个标签再 `docker compose up -d`。只换程序、不回滚数据库；相邻版本可互换（`site.operations` 输出 7），跨了几个版本时先在备份副本上试。
+- **涉及一方派生会话（`identity_first_party_grant`）的降级后重升注意**：旧版程序在撤权时不感知 `identity_first_party_grant`。若曾从含 `0005_first_party_session` 的版本临时回退到旧版并发生过撤权，重新升回新版前先停服务并执行 `DELETE FROM identity_first_party_grant;`（清空既有派生会话凭证，避免旧版期间撤销的账号在新版恢复后仍被判有效）。
 
 ## 再绑一个域名
 
