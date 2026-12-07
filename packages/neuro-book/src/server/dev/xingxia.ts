@@ -33,6 +33,7 @@ import {BUILTIN_TAG_DECLARATIONS} from "../../plugins/canon/shared/tags";
 import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
 import {writePlotSample} from "./xingxia-plot";
+import {STORY_CHAPTERS, storyBinderManifest, writeStorySample} from "./xingxia-story";
 import {writeModuleSample} from "./xingxia-modules";
 import {writeTagSample} from "./xingxia-tags";
 
@@ -176,6 +177,8 @@ export interface CanonSampleOptions {
     /** 另带登记标签的样例（`xingxia-tags.ts`）：星瑕主文字末尾的进度条与次数点。 */
     readonly tags?: boolean;
     /** 另带技能、物品栏与关系（`xingxia-modules.ts`）：星瑕加上这三个模块并填好。 */
+    /** 另带因果与分卷（`xingxia-story.ts`）：两章计划章、两卷分组与剧情变更的前因；要和 `plot` 一起用。 */
+    readonly story?: boolean;
     readonly modules?: boolean;
     /** 作品 id；不给时新生成。开发样例的目录被删以后按登记表里的 id 重建，用它。 */
     readonly projectId?: string;
@@ -195,9 +198,14 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
     const binder = join(target, BINDER_DIR);
     await mkdir(binder, {recursive: true});
     const fileOf = (chapter: {readonly id: string; readonly title: string}): string => join(binder, `${chapter.id.padStart(5, "0")}-${titleOf(chapter.title)}.md`);
+    if (options.story === true && options.plot !== true) throw new Error("因果样本（story）要和剧情数据（plot）一起用");
     for (const chapter of sample.chapters) await writeFile(fileOf(chapter), chapter.text);
-    const nextId = Math.max(...sample.chapters.map((chapter) => Number(chapter.id))) + 1;
-    await writeFile(join(binder, BINDER_MANIFEST), `<binder nextId="${String(nextId)}">${sample.chapters.map((chapter) => `<chapter id="${chapter.id}"/>`).join("")}</binder>\n`);
+    const extra = options.story === true ? STORY_CHAPTERS : [];
+    for (const chapter of extra) await writeFile(fileOf(chapter), "");
+    const nextId = Math.max(...[...sample.chapters, ...extra].map((chapter) => Number(chapter.id))) + 1;
+    await writeFile(join(binder, BINDER_MANIFEST), options.story === true
+        ? storyBinderManifest(sample.chapters.map((chapter) => chapter.id), nextId)
+        : `<binder nextId="${String(nextId)}">${sample.chapters.map((chapter) => `<chapter id="${chapter.id}"/>`).join("")}</binder>\n`);
 
     const problems: string[] = [];
     const host = createWorldHost(target, (input) => {
@@ -234,6 +242,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
             ids.learn(result.ids, result.revision.id);
         }
         if (options.plot === true) await writePlotSample(service, nameIndex(service), changeIndex(service));
+        if (options.story === true) await writeStorySample(service, changeIndex(service));
         if (options.tags === true) await writeTagSample(service, nameIndex(service));
         if (options.modules === true) await writeModuleSample(service, nameIndex(service));
         await service.idle();
