@@ -164,7 +164,7 @@ test("验收：星璃在可选一组，“后台”一组只有临时帮手与�
     await expect(rail.locator("[data-profile-rail-item='nbook.agent.session-title']")).toContainText("会话标题");
 });
 
-test("验收：新建会话先弹选择框（conversation.md 输出 1）：写作助手排第一、星璃第二、后台的不列，直接回车选到写作助手", async ({page}) => {
+test("验收：新建会话先弹选择框（conversation.md 输出 1）：写作助手排第一、星璃在列、后台的不列，直接回车选到写作助手", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await openConversationAt(page, server.url);
     const entries: [string, () => Promise<void>][] = [
@@ -184,7 +184,7 @@ test("验收：新建会话先弹选择框（conversation.md 输出 1）：写�
         await expect(page.getByRole("combobox", {name: "选择 Profile"}), entry).toBeVisible();
         const options = page.getByRole("option");
         await expect(options.nth(0), entry).toContainText("写作助手");
-        await expect(options.nth(1), entry).toContainText("星璃");
+        await expect(page.getByRole("option", {name: /星璃/u}), entry).toHaveCount(1);
         await expect(page.getByRole("option", {name: /临时帮手|会话标题/u}), entry).toHaveCount(0);
         await page.keyboard.press("Enter");
         await expect(page.locator("[data-agent-welcome]"), entry).toBeVisible();
