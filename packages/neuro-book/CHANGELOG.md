@@ -27,7 +27,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 - 归档父对话后，子代理会话不会单独出现在会话面板、侧栏和首页的最近对话中（[#273](https://github.com/notnotype/neuro-book/issues/273)，[#274](https://github.com/notnotype/neuro-book/pull/274) by [@Danieldexter](https://github.com/Danieldexter)）。
 - 连续打开大型 Agent 上下文或审批预览时，服务会限制预览缓存占用。缓存已满时，新预览返回容量错误，之前打开的预览仍可在五分钟有效期内读取（[#279](https://github.com/notnotype/neuro-book/issues/279)，[#281](https://github.com/notnotype/neuro-book/pull/281) by [@Danieldexter](https://github.com/Danieldexter)）。
-- 修复资源管理器展开和收起目录时子项短暂盖住相邻行的问题，保留滑动和淡入淡出动画（[#271](https://github.com/notnotype/neuro-book/pull/271) by [@sevenfate](https://github.com/sevenfate)，移植到现在的树由 [@Danieldexter](https://github.com/Danieldexter) 完成）。
+- 修复资源管理器展开和收起目录时子项短暂盖住相邻行的问题，保留滑动和淡入淡出动画；几处目录同时开合（例如“全部收起”）时直接换，不放动画。设定树同样（[#271](https://github.com/notnotype/neuro-book/pull/271) by [@sevenfate](https://github.com/sevenfate)，移植到现在的树由 [@Danieldexter](https://github.com/Danieldexter) 完成）。
 
 ## [0.19.2] - 2026-12-02
 
