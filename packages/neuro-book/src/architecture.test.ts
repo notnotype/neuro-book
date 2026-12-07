@@ -538,11 +538,12 @@ describe("统计插件的边界", () => {
 });
 
 /**
- * 取书只经 `shared/book-ref.ts`（docs/specs/canon/agent-tools.md 输出 27、28；t34 计划“取书只在一处”）：设定与剧情插件给 Agent 的工具与
- * eval 方法，不自己读会话所属的作品（`session.project`）、不自己取项目租约（`.acquire(`）。各写一份，失败码、文字与租约的释放就会各走各的。
+ * 取书只经 `shared/book-ref.ts`（docs/specs/canon/agent-tools.md 输出 27、28；t34 计划“取书只在一处”）：设定与剧情插件的后端（给 Agent 的
+ * 工具与 eval 方法在其中），不自己读会话所属的作品（`session.project`）、不自己取项目租约（`.acquire(`）。各写一份，失败码、文字与租约的
+ * 释放就会各走各的。会话对象原样交给 `withBook`，调用方不解构它。
  * 这是文本扫描：拦得住照抄一份的写法，拦不住换个名字绕开。
  */
-const BOOK_AGENT_DIRECTORIES = ["plugins/canon/backend", "plugins/plot/backend"];
+const BOOK_BACKEND_DIRECTORIES = ["plugins/canon/backend", "plugins/plot/backend"];
 const BOOK_ACCESS = /\bsession\.project\b|\.acquire\(/u;
 
 /** 去掉块注释与行注释（注释里提到这两种写法不算）。字符串里的 `//` 会被误当注释，只会少报、不会多报。 */
@@ -552,9 +553,9 @@ function directBookAccess(file: string, text: string): string[] {
     return withoutComments(text).split("\n").flatMap((line, index) => (BOOK_ACCESS.test(line) ? [`${file}:${String(index + 1)}：${line.trim()}`] : []));
 }
 
-/** 这些目录里以 `agent-` 开头的非测试源文件（目录不存在时为空：剧情插件的 Agent 方法还没落地）。 */
-function bookAgentFiles(): string[] {
-    return BOOK_AGENT_DIRECTORIES.flatMap((directory) => {
+/** 这些目录里的非测试源文件，不只 `agent-*.ts`：世界服务、远程节点等别的文件里读会话所属的作品或自取租约，同样是各写一份（目录不存在时为空）。 */
+function bookBackendFiles(): string[] {
+    return BOOK_BACKEND_DIRECTORIES.flatMap((directory) => {
         let names: string[];
         try {
             names = readdirSync(join(SRC, directory));
@@ -562,16 +563,17 @@ function bookAgentFiles(): string[] {
             if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
             throw error;
         }
-        return names.filter((name) => /^agent-.*\.ts$/u.test(name) && !name.endsWith(".test.ts")).map((name) => `${directory}/${name}`);
+        return names.filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => `${directory}/${name}`);
     });
 }
 
 describe("取书只经 book-ref", () => {
-    const files = bookAgentFiles();
+    const files = bookBackendFiles();
     const accessOf = (file: string): string[] => directBookAccess(file, readFileSync(join(SRC, file), "utf8"));
 
-    it("设定与剧情插件的 Agent 源文件里没有直接取书的写法（session.project、.acquire(）", () => {
-        expect(files.length).toBeGreaterThan(3);
+    it("设定与剧情插件的后端源文件里没有直接取书的写法（session.project、.acquire(）", () => {
+        // 范围含 agent-*.ts 与同目录的别的源文件（remote.ts、world-host.ts 等）。
+        expect(files).toEqual(expect.arrayContaining(["plugins/canon/backend/agent-core.ts", "plugins/canon/backend/agent-tools.ts", "plugins/canon/backend/remote.ts", "plugins/plot/backend/server.ts"]));
         expect(files.flatMap(accessOf)).toEqual([]);
     });
 

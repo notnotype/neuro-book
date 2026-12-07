@@ -125,7 +125,7 @@ const book = (name: string, title: string | null): Book => ({id: randomUUID(), n
 type Outcome = {readonly ok: true; readonly book: BookRef; readonly lease: ProjectLease} | {readonly ok: false; readonly code: string; readonly text: string};
 
 function call(projects: ProjectsService | null, sessionProject: string | undefined, given: unknown, signal: AbortSignal = new AbortController().signal): Promise<Outcome> {
-    return withBook<Outcome>(projects, sessionProject, given, signal, async (found, lease) => ({ok: true, book: found, lease}), (code, text) => ({ok: false, code, text}));
+    return withBook<Outcome>(projects, {project: sessionProject}, given, signal, async (found, lease) => ({ok: true, book: found, lease}), (code, text) => ({ok: false, code, text}));
 }
 
 function failure(outcome: Outcome): {readonly code: string; readonly text: string} {
@@ -327,7 +327,7 @@ describe("租约的释放与取消", () => {
     it("成功：交给 run 的租约在 run 结束后释放一次", async () => {
         const fake = new FakeProjects([xingxia]);
         let releasedDuringRun = -1;
-        const result = await withBook(fake, xingxia.id, undefined, new AbortController().signal, async () => {
+        const result = await withBook(fake, {project: xingxia.id}, undefined, new AbortController().signal, async () => {
             releasedDuringRun = fake.leases[0]!.released;
             return "done";
         }, () => "failed");
@@ -339,7 +339,7 @@ describe("租约的释放与取消", () => {
     it("run 抛错：原样抛出，租约照样释放一次", async () => {
         const fake = new FakeProjects([xingxia]);
         const boom = new Error("世界服务挂了");
-        await expect(withBook(fake, xingxia.id, undefined, new AbortController().signal, async () => {
+        await expect(withBook(fake, {project: xingxia.id}, undefined, new AbortController().signal, async () => {
             throw boom;
         }, () => "failed")).rejects.toBe(boom);
         expect(fake.leases.map((entry) => entry.released)).toEqual([1]);
@@ -350,7 +350,7 @@ describe("租约的释放与取消", () => {
         const controller = new AbortController();
         fake.onAcquired = () => controller.abort();
         let ran = false;
-        const outcome = await withBook<Outcome>(fake, xingxia.id, undefined, controller.signal, async (found, lease) => {
+        const outcome = await withBook<Outcome>(fake, {project: xingxia.id}, undefined, controller.signal, async (found, lease) => {
             ran = true;
             return {ok: true, book: found, lease};
         }, (code, text) => ({ok: false, code, text}));

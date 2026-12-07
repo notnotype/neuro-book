@@ -73,6 +73,14 @@ async function registeredText(projects: ProjectsService | null): Promise<string>
 const isAddress = (given: string): boolean => given.startsWith("project://") || given.startsWith("projects://");
 
 /**
+ * 会话里与取书有关的一项：会话所属的作品（会话头里的项目 id，没有则缺省）。工具实现的 `create(session)` 收到的会话对象本身就带它，
+ * 原样交给 `withBook`；读它的只有 `withBook`（架构测试拦别处读 `session.project`），所以调用方不解构、不转手。
+ */
+export interface BookSession {
+    readonly project?: string | undefined;
+}
+
+/**
  * 找到这次调用的书、取它的项目租约、运行 `run`、释放租约。失败交 `fail(code, text)` 包成调用方自己的结果。
  *
  * 先后：没写 `project` 又没有所属作品为 `no-project`；没有项目登记为 `project-unavailable`；写了但写错（空串、非字符串）与写了地址
@@ -83,12 +91,13 @@ const isAddress = (given: string): boolean => given.startsWith("project://") || 
  */
 export async function withBook<R>(
     projects: ProjectsService | null,
-    sessionProject: string | undefined,
+    session: BookSession,
     given: unknown,
     signal: AbortSignal,
     run: (book: BookRef, lease: ProjectLease) => Promise<R>,
     fail: (code: BookFailureCode, text: string) => R,
 ): Promise<R> {
+    const sessionProject = session.project;
     const explicit = given !== undefined;
     if (!explicit && sessionProject === undefined) {
         return fail("no-project", `这个会话没有所属的作品。要在 project 参数里写哪本书：作品的短名。${await registeredText(projects)}`);

@@ -15,7 +15,7 @@ import {tagRegistryFromRead} from "@notnotype/nb-canon/grammar";
 import type {TagRegistry} from "@notnotype/nb-canon/grammar";
 
 import {withBook} from "nbook/shared/book-ref";
-import type {BookRef} from "nbook/shared/book-ref";
+import type {BookRef, BookSession} from "nbook/shared/book-ref";
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {canonWorldContract, fromRemote} from "../shared/contracts";
@@ -44,7 +44,7 @@ export type Call = <M extends CanonMethod>(method: M, input: CanonInput<M>) => P
  * 找这次调用的书、取项目租约、调世界、释放（输出 1、27、28）。取哪本书、失败的码与文字、租约的获取与释放都在 `book-ref` 里，工具与
  * 方法的实现不读会话所属的作品、不自己取租约（架构测试守着）；这里只在它之上建设定的世界客户端，并给成功的结果文字标作品（输出 29）。
  *
- * 会话所属的作品只在这里（`session` 参数的解构）读一次，原样交给 `withBook`；别处读它，架构测试会拦。
+ * 会话对象原样交给 `withBook`，会话所属的作品只在那里读；这里与别处读 `session.project`，架构测试会拦。
  *
  * `effect` 决定标不标：读取的成功结果只在调用写了 `project` 时标，读取失败不标；写入与还原的回话无论写没写都标，成功与世界侧失败都标。
  * 漏写 `project` 的写入会静默落到会话所属的作品，回话里的作品名是模型唯一的线索，而漏写时最先露出来的常是失败（落到的那本书里
@@ -52,13 +52,13 @@ export type Call = <M extends CanonMethod>(method: M, input: CanonInput<M>) => P
  */
 export async function withWorld(
     services: Pick<CanonAgentServices, "projects" | "remote">,
-    {project: sessionProject}: {readonly project?: string | undefined},
+    session: BookSession,
     args: Readonly<Record<string, unknown>>,
     signal: AbortSignal,
     effect: "read" | "write",
     run: (call: Call) => Promise<ToolResult>,
 ): Promise<ToolResult> {
-    return withBook<ToolResult>(services.projects, sessionProject, args["project"], signal, async (book, lease) => {
+    return withBook<ToolResult>(services.projects, session, args["project"], signal, async (book, lease) => {
         const client = services.remote.use(canonWorldContract).at({project: lease.id}) as unknown as Record<string, (input: unknown, options: {signal: AbortSignal}) => Promise<RemoteRaw>>;
         const call: Call = async (method, input) => fromRemote(await client[method]!(input, {signal}));
         return marked(book, effect, await run(call));
