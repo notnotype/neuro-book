@@ -22,6 +22,7 @@ import type {OwnedProcessLease} from "@notnotype/owned-process";
 import {readServerConfig} from "../server/config";
 import {queryNeuroBook} from "../server/instance";
 import type {InstanceInfo} from "../server/instance";
+import {STATE_MIGRATION_EXIT} from "../server/state-migrations/exit-codes";
 import {RUN_FORM_ENV} from "../shared/run-form";
 import {at, stopDeadlineMs, systemClock} from "./deadline";
 import type {DeadlineClock} from "./deadline";
@@ -29,6 +30,14 @@ import {drainInto, rotatingLog} from "./rotating-log";
 
 /** 输出文件的上限（输出 7）。 */
 const OUTPUT_LIMIT_BYTES = 10 * 1024 * 1024;
+/**
+ * 服务端以状态迁移的专用退出码结束时给用户的说明（输出 5）：凭退出码判断，不读服务端输出的文字。78 修好后“重试”会接着整理，
+ * 79 要装回更高的版本。
+ */
+const MIGRATION_EXIT_DETAIL: Readonly<Record<number, string>> = {
+    [STATE_MIGRATION_EXIT.failed]: "升级后第一次启动要整理已有的数据，这一步没有完成。原因记在日志目录的 state-migrations.log 里；处理后点“重试”会接着整理。",
+    [STATE_MIGRATION_EXIT.newer]: "这份数据已经被更新版本的 NeuroBook 整理过，当前版本读不了。请装回不低于那个版本的 NeuroBook；版本号记在日志目录的 state-migrations.log 里。",
+};
 /** 结束进程树之后，过了这么久还没报告结束就写一条诊断（继续等）。 */
 const FORCED_WAIT_REPORT_MS = 10_000;
 const READY_POLL_MS = 100;
@@ -133,6 +142,9 @@ export function startOwnedServer(options: OwnedServerOptions): OwnedServer {
                 // 自己退出了：看看状态根上是不是别人的实例（被抢先认领）。
                 const after = await queryNeuroBook(options.stateRoot);
                 if (after.state === "running" && after.instance.pid !== pid) return {kind: "taken", instance: after.instance};
+                // 状态迁移没有放行：服务端从没监听过端口，不去探测端口占用。
+                const migrationDetail = outcome.exitCode === null ? undefined : MIGRATION_EXIT_DETAIL[outcome.exitCode];
+                if (migrationDetail !== undefined) return {kind: "failed", exitCode: outcome.exitCode, detail: migrationDetail};
                 const busy = options.ports === undefined ? [] : await busyPorts([options.ports.http, options.ports.rpc]);
                 if (busy.length > 0) return {kind: "failed", exitCode: outcome.exitCode, detail: `端口 ${busy.join("、")} 被别的程序占用，服务端没能启动`};
                 return {kind: "failed", exitCode: outcome.exitCode, detail: "服务端在就绪前退出"};

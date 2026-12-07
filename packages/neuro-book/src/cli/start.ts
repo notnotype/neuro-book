@@ -13,7 +13,8 @@ import {productPlugins} from "nbook/manifest";
 import {readServerConfig, ServerConfigError} from "nbook/server/config";
 import {claimNeuroBook, queryNeuroBook} from "nbook/server/instance";
 import type {InstanceInfo, StateRootClaim} from "nbook/server/instance";
-import {claimReport, runServerProcess} from "nbook/server/process";
+import {runServerProcess} from "nbook/server/process";
+import {claimReport} from "nbook/server/state-startup";
 import {desktopReach} from "nbook/shared/desktop";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 import {RESUME_PATH} from "nbook/shared/resume-path";
@@ -152,9 +153,11 @@ async function serve(claim: StateRootClaim, context: StartContext, options: Star
             if (url !== null) void openBrowser(url, context, options);
         },
         onStopped: (exitCode) => context.output.hint(exitCode === 0 ? "NeuroBook 已停止。" : `NeuroBook 已停止（退出码 ${String(exitCode)}，详情见 ${join(context.stateRoot, "logs")}）。`),
+        // 进程的退出码由 runServerProcess 定（迁移没有放行时是 78 或 79，cli.md 输出 8），这里只写结果对象。
         onStartupFailed: ({message, causes}) => {
             const first = causes.find((cause) => cause.message !== null)?.message ?? message;
-            context.output.failure(new CliFailure("startup-failed", `服务端启动失败：${first}（详情见上面的致命诊断与 ${join(context.stateRoot, "logs")}）`, 1, {stateRoot: context.stateRoot, causes}));
+            const lead = causes[0]?.source === "state-migration" ? "数据整理没有完成" : "服务端启动失败";
+            context.output.failure(new CliFailure("startup-failed", `${lead}：${first}（详情见上面的致命诊断与 ${join(context.stateRoot, "logs")}）`, 1, {stateRoot: context.stateRoot, causes}));
         },
     });
 }

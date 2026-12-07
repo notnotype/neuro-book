@@ -43,6 +43,9 @@ import type {RootsMessage} from "nbook/plugins/files/shared/contracts";
 import {createPluginPackages, pluginPackagesKey} from "nbook/plugin-platform/backend/packages";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
+import {migrateStateRoot} from "nbook/server/state-migrations/runner";
+import {filesUnder, FIXTURES, FIXTURE_SOURCES, RESIDUE_MOVED} from "nbook/server/state-migrations/testing/upgrade-fixtures";
+
 import {createBot} from "./backend/create";
 import {locateBuiltinBots} from "./backend/builtin-root";
 import {BUSY_RETRY_MS, MainConversations} from "./backend/main";
@@ -96,7 +99,7 @@ type BotsClient = ReturnType<typeof useBots>;
 async function open(path: string, locate: () => string | null = () => BUILTIN, extra: {readonly plugins?: PluginDefinition[]; readonly capabilities?: HostCapability[]; readonly settings?: Readonly<Record<string, unknown>>} = {}): Promise<{readonly w: AgentWorld; readonly client: BotsClient; readonly bots: string}> {
     const w = await agentWorld(path, {plugins: [storageBackendPlugin, definitionAt("server", descriptor, createBotsBackendPlugin(locate)), ...(extra.plugins ?? [])], userSettings: {...localModelSettings(endpoint.baseUrl), ...(extra.settings ?? {})}, ...(extra.capabilities === undefined ? {} : {capabilities: extra.capabilities})});
     worlds.push(w);
-    return {w, client: await clientIn(w), bots: join(w.stateRoot, "user", "bots")};
+    return {w, client: await clientIn(w), bots: join(w.stateRoot, "bots")};
 }
 
 /** 在世界 `w` 里再开一个窗口，交回它的 `nbook.bots/bots` 客户端。 */
@@ -411,7 +414,7 @@ describe("bot 与主对话", () => {
 
     test("bot 输出 5：改名之后、写记录之前退出的现场补写记录、不再复制；暂存目录有凭据或空的删掉，别的不动", async () => {
         const path = fresh();
-        const bots = join(path, "state", "user", "bots");
+        const bots = join(path, "state", "bots");
         await mkdir(bots, {recursive: true});
         // 用真实的建 bot 步骤留下现场：记录写不下（进程在这一步之前退出）。
         const versionOne = await builtinCopy(async (directory) => writeFile(join(directory, "lyra", "persona.md"), "第一版人设"));
@@ -435,7 +438,7 @@ describe("bot 与主对话", () => {
 
     test("bot 输出 5：bot 目录在、记录不在、又没有读得懂且对得上的凭据：不登记、不覆盖、写 bots.directory-unknown", async () => {
         const path = fresh();
-        const bots = join(path, "state", "user", "bots");
+        const bots = join(path, "state", "bots");
         await mkdir(join(bots, "lyra"), {recursive: true});
         await writeFile(join(bots, "lyra", "persona.md"), "别人的东西");
         // 凭据读不懂、凭据里的 bot id 对不上目录名：同样不登记。
@@ -486,6 +489,84 @@ describe("bot 与主对话", () => {
         expect(events(w, "bots.preset-invalid")[0]?.data).toMatchObject({plugin: "example.botpack", preset: "example.botpack.escape"});
     });
 
+    test("bot 验收 8、memory 验收 7：状态根是旧布局（bot 目录在 user/bots，含改过的人设与记忆、一个墓碑、一个 avatar-user.png 目录残留）：迁移 0001 之后起真实插件，list 有 lyra，bots://lyra/persona.md 与记忆读得到且逐字节不变，头像路由 200，墓碑不进 list，user/bots 不在、插件没在旧位置建空容器", async () => {
+        const path = fresh();
+        const state = join(path, "state");
+        // 用真实插件造出这些数据（缺省 bot、第二个 bot 与它的墓碑），再把容器整个挪回旧位置，就是 v0.19.2 留下的布局。
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        const second = ok(await first.client.create({preset: DEFAULT_PRESET, name: "星璃"})).botId;
+        ok(await first.client.remove({botId: second}));
+        await close(first.w);
+        await mkdir(join(state, "user"), {recursive: true});
+        await rename(join(state, "bots"), join(state, "user", "bots"));
+        const legacy = join(state, "user", "bots");
+        await writeFile(join(legacy, "lyra", "persona.md"), "旧版人设：唯一标记 legacy-persona-7f3a");
+        await mkdir(join(legacy, "lyra", "memory"), {recursive: true});
+        await writeFile(join(legacy, "lyra", "memory", "old.md"), "旧版记忆：唯一标记 legacy-memory-9c1d");
+        await mkdir(join(legacy, "lyra", "avatar-user.png"));
+        await writeFile(join(legacy, "lyra", "avatar-user.png", "kept.txt"), "目录残留里的文件");
+        const before = {
+            avatar: await readFile(join(legacy, "lyra", "avatar.webp")),
+            tombstone: (await readdir(join(legacy, `.removed-${second}`))).sort(),
+        };
+
+        const migrated = await migrateStateRoot({stateRoot: state, version: "9.9.9", report: () => undefined});
+        expect(migrated).toMatchObject({ok: true, applied: ["0001-bots-out-of-user"]});
+
+        const http = httpRoutes();
+        const {w, client, bots} = await open(path, undefined, {plugins: [http.plugin]});
+        await waitUntil("读到记录", async () => ok(await client.list({})).length === 1);
+        expect(ok(await client.list({})).map((bot) => bot.id)).toEqual(["lyra"]);
+        const files = (await w.window(`legacy-${String((counter += 1))}`)).remote.use(schemesFilesContract);
+        const persona = await files.read({scheme: "bots", path: "lyra/persona.md"});
+        expect(persona.ok && persona.value.text).toBe("旧版人设：唯一标记 legacy-persona-7f3a");
+        const memory = await files.read({scheme: "bots", path: "lyra/memory/old.md"});
+        expect(memory.ok && memory.value.text).toBe("旧版记忆：唯一标记 legacy-memory-9c1d");
+        const avatar = await http.request("/avatar/lyra");
+        expect(avatar.status).toBe(200);
+        expect(new Uint8Array(await avatar.arrayBuffer())).toEqual(new Uint8Array(before.avatar));
+        // 墓碑仍是墓碑：不进 list、不挂 bots://，内容原样随目录搬过来。
+        expect((await http.request(`/avatar/${second}`)).status).toBe(404);
+        expect((await readdir(join(bots, `.removed-${second}`))).sort()).toEqual(before.tombstone);
+        expect(await readdir(join(bots, "lyra", "avatar-user-png.moved"))).toEqual(["kept.txt"]);
+        // 旧位置：迁移搬走了、插件也没在那里建一个空的容器。
+        expect(await readdir(join(state, "user"))).not.toContain("bots");
+    });
+
+    for (const source of FIXTURE_SOURCES) {
+        test(`bot 验收 8、memory 验收 7（上一版夹具 ${source}，没有 SQLite 记录）：迁移 0001 之后起真实插件，缺省 bot 由创建凭据补上记录，list 只有 lyra，人设与记忆逐字节是夹具里的，头像路由 200，墓碑不进 list 也不挂头像，残留目录已改名`, async () => {
+            const path = fresh();
+            const state = join(path, "state");
+            await cp(join(FIXTURES, source, "user"), join(state, "user"), {recursive: true});
+            const fixture = await filesUnder(join(FIXTURES, source, "user", "bots"));
+            const tombstones = [...new Set([...fixture.keys()].filter((name) => name.startsWith(".removed-")).map((name) => name.split("/")[0]!))];
+            const text = (name: string): string => fixture.get(name)?.toString("utf8") ?? "";
+
+            expect(await migrateStateRoot({stateRoot: state, version: "9.9.9", report: () => undefined})).toMatchObject({ok: true, applied: ["0001-bots-out-of-user"]});
+            const http = httpRoutes();
+            const {w, client, bots} = await open(path, undefined, {plugins: [http.plugin]});
+            await waitUntil("记录补上", async () => ok(await client.list({})).length === 1);
+            expect(ok(await client.list({})).map((bot) => bot.id)).toEqual(["lyra"]);
+            const files = (await w.window(`fixture-${String((counter += 1))}`)).remote.use(schemesFilesContract);
+            const persona = await files.read({scheme: "bots", path: "lyra/persona.md"});
+            expect(persona.ok && persona.value.text).toBe(text("lyra/persona.md"));
+            const memory = await files.read({scheme: "bots", path: "lyra/memory/legacy-note.md"});
+            expect(memory.ok && memory.value.text).toBe(text("lyra/memory/legacy-note.md"));
+            const avatar = await http.request("/avatar/lyra");
+            expect(avatar.status).toBe(200);
+            expect(Buffer.from(await avatar.arrayBuffer()).equals(fixture.get("lyra/avatar.webp")!)).toBe(true);
+            // 墓碑仍是墓碑：目录原样在、不进 list、没有头像。
+            for (const tombstone of tombstones) {
+                expect((await http.request(`/avatar/${tombstone.slice(".removed-".length)}`)).status).toBe(404);
+                expect((await readdir(join(bots, tombstone))).length).toBeGreaterThan(0);
+            }
+            expect(tombstones.length).toBe(source === "pre-t27-master" ? 1 : 0);
+            expect(await readdir(join(bots, "lyra", RESIDUE_MOVED))).toEqual(["leftover.txt"]);
+            expect(await readdir(join(state, "user"))).not.toContain("bots");
+        });
+    }
+
     test("bot 输出 6：记录读不懂（版本不认识）时不当成没有 bot：不建新的、写 bots.record-unreadable", async () => {
         const path = fresh();
         const first = await open(path);
@@ -498,7 +579,7 @@ describe("bot 与主对话", () => {
         await waitUntil("有诊断", () => events(w, "bots.record-unreadable").length === 1);
         expect(ok(await client.list({}))).toEqual([]);
         expect(await client.ensureMain({botId: "lyra"})).toMatchObject({ok: false, code: "unknown-bot"});
-        expect(await readdir(join(path, "state", "user", "bots"))).toEqual(["lyra"]);
+        expect(await readdir(join(path, "state", "bots"))).toEqual(["lyra"]);
     });
 
     test("bot 输出 5、6：记录里的 bot id 不合规则（合法的 JSON）：整份按读不懂处理，不登记、不建主对话，原数据不改写", async () => {
@@ -1074,7 +1155,7 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
             return result;
         });
         // 新建已经开始复制：暂存目录在 bot 目录里出现、没有就位。
-        const bots = join(w.stateRoot, "user", "bots");
+        const bots = join(w.stateRoot, "bots");
         await waitUntil("新建在复制", async () => (await readdir(bots)).some((name) => name.startsWith(".staging-")));
         // remove、setPinned 排在这次新建后面的写入链上，都没有交回。
         const removing = client.remove({botId: second}).then((result) => {
@@ -1355,7 +1436,7 @@ describe("bot 的改名与头像（bots.md 输出 6、7、9–13）", () => {
         expect((await http.request("/avatar/lyra", {method: "PUT", body: form})).status).toBe(200);
         release();
         await close(first.w);
-        // 上次进程在写头像的半路退出：暂存文件留在 user/bots 下。
+        // 上次进程在写头像的半路退出：暂存文件留在 bots 容器下。
         await writeFile(join(first.bots, ".upload-stale"), PNG);
         const second = await open(path, undefined, {plugins: [httpRoutes().plugin]});
         await waitUntil("读到记录", async () => ok(await second.client.list({})).length === 1);

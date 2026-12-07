@@ -97,3 +97,55 @@ export function baselineProblems(before: DataBaseline, after: DataBaseline): str
     if (after.chapter !== before.chapter) problems.push("那一章的内容变了");
     return problems;
 }
+
+/**
+ * 上一版装好、启动并关闭之后，缺省状态根里 bot 目录的布局（`user/bots` 是 0001 之前的位置，`bots` 是之后的）。
+ * `legacy`：上一版还在旧位置，换上本次版本之后才会跨过 0001，可以拿它当证据；`migrated`：上一版已含 0001
+ * （`PREVIOUS` 是流水线动态选的，`release.yml`），这次只验数据保留，不算跨过 0001 的证据；`none`：两处都没有，
+ * 前提不成立（上一版第一次启动就该建出缺省 bot）。
+ */
+export function botsLayout(present: {readonly legacy: boolean; readonly current: boolean}): "legacy" | "migrated" | "none" {
+    if (present.legacy) return "legacy";
+    return present.current ? "migrated" : "none";
+}
+
+/** 换上本次版本、第一次启动之后读到的 bot 数据（`marker` 是写在缺省 bot `memory/` 里的文件，`actual` 为 null 是读不到）。 */
+export type BotsAfterUpdate = {
+    readonly ledger: string | null;
+    readonly expectedMigrations: readonly string[];
+    readonly legacyPresent: boolean;
+    readonly personaPresent: boolean;
+    readonly marker: {readonly expected: string; readonly actual: string | null};
+};
+
+/**
+ * 换上之后 bot 数据的核对（docs/specs/runtime/state-migrations.md 的 Smoke）：`crossed` 为真时（上一版在旧位置）要求账本里有本版本
+ * 清单的全部迁移且都是 `applied`、`user/bots` 不在；不论是否跨过 0001，缺省 bot 的 `persona.md` 在、标记文件在新位置且字节相同。
+ * 返回问题，空表示通过。
+ */
+export function botsUpdateProblems(after: BotsAfterUpdate, crossed: boolean): string[] {
+    const problems: string[] = [];
+    if (crossed) {
+        if (after.ledger === null) problems.push("没有迁移账本 state-migrations.json");
+        else {
+            let entries: Array<{id?: unknown; state?: unknown}> = [];
+            try {
+                const parsed = (JSON.parse(after.ledger) as {migrations?: unknown}).migrations;
+                if (Array.isArray(parsed)) entries = parsed as typeof entries;
+                else problems.push("迁移账本里没有 migrations 数组");
+            } catch {
+                problems.push("迁移账本不是 JSON");
+            }
+            for (const id of after.expectedMigrations) {
+                const entry = entries.find((item) => item.id === id);
+                if (entry === undefined) problems.push(`迁移账本里没有 ${id}`);
+                else if (entry.state !== "applied") problems.push(`迁移账本里 ${id} 是 ${String(entry.state)}，不是 applied`);
+            }
+        }
+        if (after.legacyPresent) problems.push("user/bots 还在");
+    }
+    if (!after.personaPresent) problems.push("缺省 bot 的 persona.md 不在 bots/ 下");
+    if (after.marker.actual === null) problems.push("上一版写下的标记文件不在 bots/ 下的新位置");
+    else if (after.marker.actual !== after.marker.expected) problems.push("上一版写下的标记文件在新位置，但内容变了");
+    return problems;
+}

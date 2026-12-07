@@ -991,7 +991,7 @@ describe("归属插件的自有根：真实 nbook.bots（输出 26，验收 19�
             return listed.ok && listed.value.length === 1;
         });
         expect(await bots.ensureMain({botId: "lyra"})).toMatchObject({ok: true, value: {sessionId: "bot-lyra"}});
-        return {main: w.service.session("bot-lyra"), lyra: join(w.stateRoot, "user", "bots", "lyra")};
+        return {main: w.service.session("bot-lyra"), lyra: join(w.stateRoot, "bots", "lyra")};
     }
 
     test("plan 下主对话写 bot://memory/a.md 不问、来源 own、落在 bot 目录；ask 下新子目录问、写成之后同目录不问；PERSONA.md 问；用户层拒绝 bot://memory/** 写的规则得 rule-denied", async () => {

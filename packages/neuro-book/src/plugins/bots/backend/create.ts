@@ -40,7 +40,7 @@ const ReceiptSchema = Type.Object({
 }, {additionalProperties: false});
 
 export interface BotFilesOptions {
-    /** `<状态根>/user/bots`。 */
+    /** `<状态根>/bots`。 */
     readonly root: string;
     readonly store: BotStore;
     readonly report: (code: string, message: string, data: Readonly<Record<string, unknown>>) => void;
@@ -118,7 +118,7 @@ const HEADER_TAKEN = new Set(["log-corrupt", "needs-migration", "session-incompl
 export type AllocatedId = {readonly ok: true; readonly botId: string} | {readonly ok: false; readonly code: "create-failed"; readonly detail: string} | {readonly ok: false; readonly code: "unavailable"};
 
 export interface AllocateOptions {
-    /** `<状态根>/user/bots`。 */
+    /** `<状态根>/bots`。 */
     readonly root: string;
     readonly presetId: string;
     /** bot 记录里有这个 id。 */

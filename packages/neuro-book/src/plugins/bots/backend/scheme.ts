@@ -1,5 +1,5 @@
 /**
- * 挂载方案 `bots://`（docs/specs/bots/memory.md 输出 1、2）：每个 bot 一个挂载点，落在 bot 目录 `<状态根>/user/bots/<bot id>/`。这里只有声明：
+ * 挂载方案 `bots://`（docs/specs/bots/memory.md 输出 1、2）：每个 bot 一个挂载点，落在 bot 目录 `<状态根>/bots/<bot id>/`。这里只有声明：
  * 根的条目、挂载点与授权规则；读写、链接与目录寿命由 `nbook.files` 管理。
  *
  * 写授权是安全边界，只看三样：调用方带不带会话、会话 id、此刻的 bot 记录；不读会话头的 `owner`（同步判，Files 在每个请求的热路径上
@@ -18,7 +18,7 @@ import {RECEIPT_FILE} from "./create";
 export const BOTS_SCHEME = "bots";
 
 export interface BotsSchemeOptions {
-    /** 挂载点的容器 `<状态根>/user/bots`：激活时已建好的真实目录（与 `BotService`、头像路由同一个）。 */
+    /** 挂载点的容器 `<状态根>/bots`：激活时已建好的真实目录（与 `BotService`、头像路由同一个）。 */
     readonly container: string;
     /** 此刻 bot 记录里的 bot（后台任务读到记录之前是空的）。 */
     readonly bots: () => ReadonlyArray<{readonly id: string; readonly name: string}>;
