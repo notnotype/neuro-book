@@ -1,2 +1,30 @@
 load: 20.06 28.71 27.68 10/3247 2234283
 node           plain        cpu=  215.6s wall= 318.2s exit=0
+web            plain        cpu=  332.4s wall= 554.2s exit=0
+browser-test   plain        cpu=  247.9s wall= 215.1s exit=0
+node           inc-cold     cpu=  149.3s wall= 127.8s exit=0
+web            inc-cold     cpu=  334.1s wall= 354.9s exit=0
+browser-test   inc-cold     cpu=  379.7s wall= 437.6s exit=0
+node           inc-warm     cpu=   27.6s wall=  29.8s exit=0
+web            inc-warm     cpu=   51.8s wall=  47.7s exit=0
+browser-test   inc-warm     cpu=   56.9s wall=  74.9s exit=0
+node           inc-comment  cpu=   29.6s wall=  48.8s exit=0
+web            inc-comment  cpu=  118.6s wall= 178.3s exit=0
+browser-test   inc-comment  cpu=   91.2s wall= 125.8s exit=0
+node           inc-ts-error cpu=   22.9s wall=  17.0s exit=0
+web            inc-ts-error cpu=   79.8s wall=  66.0s exit=2
+browser-test   inc-ts-error cpu=   78.6s wall=  92.2s exit=2
+1
+vue probe: src/plugins/agent/web/ConversationHost.vue
+web            inc-vue-error cpu=  115.1s wall= 179.6s exit=2
+1
+browser-test   inc-vue-error cpu=  109.5s wall= 213.5s exit=2
+1
+node           inc-restored cpu=   28.0s wall=  27.2s exit=0
+web            inc-restored cpu=   51.6s wall=  42.0s exit=0
+browser-test   inc-restored cpu=   36.4s wall=  24.5s exit=0
+load: 15.44 29.75 29.76 2/2735 2813769
+MEASURE-DONE
+
+# 补测（主会话）：node 程序不含 layout-drag.ts（tsc --listFilesOnly 里 0 处），上面 node inc-ts-error 的 exit=0 是范围外，不是漏报。
+# 改在 node 程序范围内的 src/server/browser-bootstrap.ts 埋同样的错误：增量下 exit=2，报 src/server/browser-bootstrap.ts(85,14): error TS2322；恢复后 exit=0。
