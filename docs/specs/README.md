@@ -280,6 +280,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 插件代码的装载与回收 | [`runtime/plugin-code-loading.md`](runtime/plugin-code-loading.md) | 服务端装载与缓存回收、浏览器宿主模块表、纯度检查、插件文件端点 |
 | 插件公开 API | [`runtime/plugin-api.md`](runtime/plugin-api.md) | 远程形态约束、激活上下文、错误码、worker 池、私有存储、配置与密钥 |
 | 主线程卡死看门狗 | [`runtime/stall-watchdog.md`](runtime/stall-watchdog.md) | 卡死检测、报告、退出码 76、Manager 自动重启与桌面呈现、提示禁用与自动安全模式 |
+| 状态根数据的统一迁移 | [`runtime/state-migrations.md`](runtime/state-migrations.md) | 认领之后、启动序列之前按清单整理状态根；账本的形状与读取规则、先记 `running` 再记 `applied`；失败不启动（退出码 78）、账本里有不认识的迁移拒绝启动（79）；迁移要守的规则；迁移期间的停止与信号；0001：bot 目录从 `user/bots/` 搬到 `bots/` |
 | Component Lab 时间线回放 | [`ui/component-lab-timeline.md`](ui/component-lab-timeline.md) | fixture 声明时间线、虚拟时钟、可复现定位与播放控件 |
 | Agent harness | [`agent/harness.md`](agent/harness.md) | 只经 Profile 运行：生效工具集与会话快照、渲染即上下文、一次运行的结果与错误归类、收尾工具、单次请求、按配置给模型 |
 | Harness 会话 | [`harness/session.md`](harness/session.md) | 新内核的会话日志：会话目录与 JSONL、写入批、大块内容、锁、修复与校验、恢复、指令幂等、索引与 fork |
