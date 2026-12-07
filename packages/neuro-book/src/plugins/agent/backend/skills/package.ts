@@ -12,8 +12,8 @@ import type {SkillExternal, SkillProblem} from "../../shared/skills";
 
 export const SKILL_FILE = "SKILL.md";
 
-/** `name` 的写法：小写字母、数字与单个连字符，不以连字符开头或结尾。 */
-const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/** 字符范围须能由 `promptSkillTokens` 原样读回。大小写另外检查，以保留没有大小写的文字。 */
+const NAME_PATTERN = /^[\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*$/u;
 const NAME_MAX = 64;
 const DESCRIPTION_MAX = 1024;
 const COMPATIBILITY_MAX = 500;
@@ -77,7 +77,7 @@ export async function readSkillPackage(directory: string, folder: string): Promi
     if (!isRecord(data)) return {ok: false, problem: {code: "frontmatter-unreadable", detail: "frontmatter is not a mapping"}};
     const name = data.name;
     if (name === undefined || name === null || name === "") return {ok: false, problem: {code: "field-missing", field: "name"}};
-    if (typeof name !== "string" || name.length > NAME_MAX || !NAME_PATTERN.test(name)) return {ok: false, problem: {code: "field-invalid", field: "name"}};
+    if (typeof name !== "string" || name.length > NAME_MAX || !NAME_PATTERN.test(name) || name !== name.toLowerCase()) return {ok: false, problem: {code: "field-invalid", field: "name"}};
     if (name !== folder) return {ok: false, problem: {code: "name-mismatch", name}};
     const description = data.description;
     if (description === undefined || description === null || description === "") return {ok: false, problem: {code: "field-missing", field: "description"}};
