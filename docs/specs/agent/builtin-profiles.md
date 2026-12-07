@@ -68,6 +68,7 @@ Profile 声明（[`contributions.md`](contributions.md) 的 `agent.profiles`）�
 17. 主创声明三条开场指令（[contributions.md](contributions.md) 输出 21）：润色一段环境描写、规划一幕高潮的细纲、对当前章节做一致性体检，各带图标；临时帮手不声明。
 18. 代码执行：主创与临时帮手的可选工具多一个 `nbook.agent.eval`（[`eval.md`](eval.md)），同 `shell`；提示词里 eval 的说明只在生效工具集里有它时渲染。可选工具缺省带上、可以在 Profile 页去掉（[`contributions.md`](contributions.md) 输出 4），所以主创缺省有 eval（开发者 2026-12-02 定：Agent 改设定以 eval 的对象 `canon` 为主，[`canon.agent-tools`](../canon/agent-tools.md)）。
 19. 回复里的文件写成链接：主创的提示词（资源地址一节）要求回复里提到文件时写成 `[名字](地址)`，地址同工具里用的，作者点了在编辑器里打开（单数地址按消息所属的会话改写，[`conversation.md`](conversation.md) 输出 58）。临时帮手要求写工具结果里的完整地址（`sessions://<会话 id>/home/…`）：单数地址只在它自己的会话里成立，派它的 Agent 原样转给作者时仍指同一个文件。两个 Profile 随之升版本。这条靠模型照做，显示上不兜底：模型写成行内代码或裸地址时点不了（开发者 2026-11-29 定）。
+20. （planned）规则文件扩展按需交出：`nbook.agent.rules` 除了内嵌在主创里的那一份，也作为按需扩展（`install: "on-request"`，[`contributions.md`](contributions.md) 输出 26）交出，别的 Profile 在 `referencedExtensions` 里按这个 id 引用，它的会话就按输出 4、5 读规则文件（没有打开书时只有用户的）。主创不变：它的会话仍装内嵌的那一份，引用按需那一份的会话里也只有一份，同一个会话里不会两份并存、不得 `duplicate-extension-id`；主创的装配清单与 Profile 哈希因此不变，已有的主创会话打开时不多写 `profileChanged`。
 
 ## 状态与转换
 
@@ -113,7 +114,7 @@ Profile 声明（[`contributions.md`](contributions.md) 的 `agent.profiles`）�
 
 ## 实现合同
 
-- **公开入口**：Profile key `nbook.agent.main`、`nbook.agent.session-title`（常量 `MAIN_PROFILE`、`SESSION_TITLE_PROFILE`，在 `nbook/plugins/agent/shared/contracts`）；扩展 id `nbook.agent.session-meta`（标签 `session-meta`，Profile 可以按标签排除）、`nbook.agent.rules`。
+- **公开入口**：Profile key `nbook.agent.main`、`nbook.agent.session-title`（常量 `MAIN_PROFILE`、`SESSION_TITLE_PROFILE`，在 `nbook/plugins/agent/shared/contracts`）；扩展 id `nbook.agent.session-meta`（标签 `session-meta`，Profile 可以按标签排除）、`nbook.agent.rules`。（planned）`nbook.agent.rules` 的 id 也经 `nbook/plugins/agent/shared/contracts` 导出成常量，别的插件的 Profile 声明经它引用（输出 20）。
 - **owner 与依赖方向**：`nbook.agent` 的服务端入口，既贡献也接收这两个 Profile；标题和说明的生成与触发扩展是 nb-harness 宿主套件的 `SessionMeta`、`sessionMetaExtension`（`@notnotype/nb-harness/kit/sessions`），扩展 id、标题 Profile 与两种材料的排版由 `nbook.agent` 给；标题和说明经内核只给宿主的 `setGeneratedMeta` 写（[`harness/runtime.md`](../harness/runtime.md) 输出 72）；模型角色的解析在 `nbook.models`。
 - **关键不变量**：
   - 触发用 `turnEnded`，不用 `runEnded`：压缩运行也以 `runEnded{completed}` 收口，事件不带运行种类，而它没有轮（nb-harness 的 `kit/sessions/meta.test.ts`“触发器在真实内核上”）。
@@ -126,6 +127,7 @@ Profile 声明（[`contributions.md`](contributions.md) 的 `agent.profiles`）�
 
 - 批准依据：w00032 t18 决定 1 到 5、8 到 14（[Task README](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)）；开发者 2026-11-05 确认计划，同日批准晋升为 `implemented`。第一屏与开场指令：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)，开发者 2026-11-16 确认（t36 决定 1、5、9）；缓冲区条目的就绪与留着、放行、继续与停止的两个选项（本 Task 加的条目）依据 [提案：输入缓冲区](../../proposals/agent-input-buffer-states.md)（2026-11-18 接受）与 [w00043 t14](../../../.agents/works/w00043-neurobot/tasks/t14-input-buffer-states/README.md)，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t14-input-buffer-states/evidences/promotion-check-disposition.md)）。
 - 批准依据：输出 19 依据开发者 2026-11-29 在 [w00058 t03](../../../.agents/works/w00058-agent-resources-in-workbench/tasks/t03-agent-file-links/README.md) 的决定（只改提示词）；真实模型探针（deepseek-flash）改前 6 次都没有写成链接、改后跑完的 8 次里提到文件的都写成了链接，子代理的文件转述时是它会话的完整地址（记录在 Task 的 evidences，见 README）。
+- 批准依据：输出 20（planned）依据开发者 2026-12-03、2026-12-07 在 [w00043 t31](../../../.agents/works/w00043-neurobot/tasks/t31-lyra-profile/README.md) 的决定（星璃岗位在书里也读规则文件，写作助手不动）。
 - 实现入口：[`backend/builtin/profiles/index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/profiles/index.ts)、[`main.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/profiles/main.ts)、[`session-title.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/profiles/session-title.ts)、[`rules.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/profiles/rules.ts)、[`backend/session-meta.ts`](../../../packages/neuro-book/src/plugins/agent/backend/session-meta.ts)（接线与文字）、nb-harness 的 [`kit/sessions/meta.ts`](../../../packages/nb-harness/src/kit/sessions/meta.ts)
 - 合同测试：[`builtin-profiles.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-profiles.test.ts)（真实内核、真实设置与文件服务、本机的 OpenAI 兼容端点）、[`agent.test.ts`](../../../packages/neuro-book/src/plugins/agent/agent.test.ts)（声明字段）、[`control.test.ts`](../../../packages/nb-harness/src/kernel/run/control.test.ts)（`setGeneratedMeta`）、[`kit/sessions/meta.test.ts`](../../../packages/nb-harness/src/kit/sessions/meta.test.ts)；主创的三条开场指令（输出 17）：[`builtin-profiles.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-profiles.test.ts)；输出 9 的宿主身份：`builtin-profiles.test.ts`
 - Smoke：[`builtin-profiles.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-profiles.llm.test.ts)（`test:llm`，DeepSeek）
