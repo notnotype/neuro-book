@@ -23,7 +23,9 @@ updated: 2026-12-07
 
 2026-12-07 经 nbdev 新建，尚未开工。
 
+- 2026-12-07 第 1 片（Sonnet，`61f404ef8`，分支 `w00043-t34/books`，[报告](evidences/s1-probe-report.txt)）：没有作品的会话经 `projects://<短名或 id>/…` 用 `read`、`glob`、`grep`、`edit`、`write`、`shell`，全都通，无产品缺陷；探针用例已加进 `builtin-tools-project.test.ts`。要写进跨作品 Agent 提示词的三点：`glob` 的范围只能用 `path` 给（写进 `pattern` 只回“没有匹配”）、没有主项目时 `grep` 不给 `path` 只搜会话目录、没有主项目时 `shell` 的工作目录是会话目录且没有 `$NBOOK_PROJECT`。
+
 ## 下一步
 
-1. 设计审查（一个 Sonnet）；处理后写 planned Spec，派 coder（Sonnet high）按五片做。
+1. 计划第 2 稿已按设计审查改好（[处理表](evidences/design-review-disposition.txt)）；写 planned Spec，派 coder（Sonnet high）做第 2–6 片。Spec 要等 t48 提交 `canon/agent-tools.md` 之后再写。
 2. 与 w00039 t48（情节统一）协调：t48 计划往 `canon` 对象加的新方法要走同一个取书函数；`docs/specs/canon/agent-tools.md` 在主工作区有 t48 那边的未提交改动，写 Spec 前先看它是否已提交。
