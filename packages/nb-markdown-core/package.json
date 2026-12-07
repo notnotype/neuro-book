@@ -1,0 +1,42 @@
+{
+    "name": "@notnotype/nb-markdown-core",
+    "version": "0.1.0",
+    "description": "NeuroBook Markdown 方言的纯 TS 底座：原样判据与属性编解码、侧翼与颜色校验、内置方言声明与写作字数统计，以及不带编辑器的 marked 词法（含内置方言词法模块）",
+    "license": "AGPL-3.0-only",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/notnotype/neuro-book.git",
+        "directory": "packages/nb-markdown-core"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "type": "module",
+    "engines": {
+        "bun": ">=1.3.14"
+    },
+    "exports": {
+        ".": "./src/index.ts",
+        "./marked": "./src/marked/index.ts"
+    },
+    "scripts": {
+        "test": "bun test",
+        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
+    },
+    "dependencies": {
+        "entities": "8.0.0",
+        "marked": "17.0.6",
+        "marked-cjk-friendly": "0.1.2"
+    },
+    "devDependencies": {
+        "@notnotype/neuro-book-test-support": "workspace:*",
+        "@types/bun": "^1.3.14",
+        "typescript": "^6.0.3"
+    },
+    "files": [
+        "src",
+        "!src/**/*.test.ts",
+        "README.md",
+        "LICENSE"
+    ]
+}

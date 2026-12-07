@@ -407,6 +407,20 @@
         "vue": "^3.5.24",
       },
     },
+    "packages/nb-markdown-core": {
+      "name": "@notnotype/nb-markdown-core",
+      "version": "0.1.0",
+      "dependencies": {
+        "entities": "8.0.0",
+        "marked": "17.0.6",
+        "marked-cjk-friendly": "0.1.2",
+      },
+      "devDependencies": {
+        "@notnotype/neuro-book-test-support": "workspace:*",
+        "@types/bun": "^1.3.14",
+        "typescript": "^6.0.3",
+      },
+    },
     "packages/nb-memory": {
       "name": "@notnotype/nb-memory",
       "version": "0.1.0",
@@ -1651,6 +1665,8 @@
     "@notnotype/nb-layout": ["@notnotype/nb-layout@workspace:packages/nb-layout"],
 
     "@notnotype/nb-markdown": ["@notnotype/nb-markdown@workspace:packages/nb-markdown"],
+
+    "@notnotype/nb-markdown-core": ["@notnotype/nb-markdown-core@workspace:packages/nb-markdown-core"],
 
     "@notnotype/nb-memory": ["@notnotype/nb-memory@workspace:packages/nb-memory"],
 
@@ -4627,6 +4643,10 @@
     "@notnotype/nb-markdown/@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
 
     "@notnotype/nb-markdown/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
+
+    "@notnotype/nb-markdown-core/@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
+
+    "@notnotype/nb-markdown-core/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
     "@notnotype/nb-memory/@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
 
