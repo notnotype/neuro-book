@@ -22,12 +22,15 @@ owners:
 
 另给 eval 一个全局对象 `canon`（输出 15 起）：Agent 写代码一次读一批、按结果再改，一段代码一轮完成。它只改设定，剧情里的变化仍用 `canon_write` 记，所以四个工具留着（开发者 2026-12-02 定：CodeAct 为主，工具兜底，不做把条目映射成文件的虚拟路径）。
 
+（planned）工具与 eval 的方法都有可选参数 `project`（输出 27）：写它就读写那本书的设定，不写是会话所属的作品。没有所属作品的会话（例如 bot 的主对话，[`bots.main-conversation`](../bots/main-conversation.md)）靠它用设定工具，绑着作品的会话靠它读写别的书。会话头里的作品不因此改变，主对话仍不绑作品。
+
 不承诺：
 
 - 提案第 9 节的 `changes`、`search`（按章列变更、检索正文与变更）；
 - 自动预查用户消息里的名字、模块用法的提醒；
 - 写前预览：冷会话的只读模式在工具激活前按声明拒绝，按参数降级拿不到；
 - 写入者冒充：写入者由工具填，模型改不了；别的调用方经远程服务写入时给的写入者不在本 Spec 里核对。
+- 把会话改绑到另一本书：`project` 只决定这一次调用落到哪本书。
 
 已知限制：
 
@@ -35,10 +38,16 @@ owners:
 - 名字解析一次只看一个读取位置上的名字。
 - `auto` 审批模式下，代码里调一次 `canon.edit` 问两次审批模型：整段代码按执行档问一次，`canon.edit` 按写入再问一次。
 - 代码里失败后重试，每次是新的请求 id，`write-unknown` 之后重试可能写两遍；说明里请它先 `canon.history` 核对。
+- （planned）带 `project` 写别的书时，审批与写本书一样：`auto` 下 `canon_write` 每次问审批模型，“本会话都批准”（[`agent.permissions`](../agent/permissions.md) 输出 18）记整个工具，在一本书上批准之后写另一本书不再问。
+- （planned）作品层的规则文件（`.nbook/permissions.json`）只读会话所属的那本：带 `project` 写别的书时，那本书里按工具名写的拒绝与询问规则不生效，见 [`agent.permissions`](../agent/permissions.md) 输出 8。
+- （planned）版本串不绑作品：两本书的世界版本号与读取输入摘要都相同时，拿甲书的版本串写乙书，版本检查会通过；靠输出 29 的作品标注让模型看出落在哪本书。
+- （planned）写别的书的设定时，那本书的 `AGENTS.md`（[`agent.builtin-profiles`](../agent/builtin-profiles.md) 输出 4）不进这个会话的开场，进开场的只有会话所属作品的。
 
 ## 术语与参与者
 
-- **版本串**：读取结果第一行的“版本 12·a1b2c3d4e5f6”，是世界版本加读取输入摘要（[`canon.model`](model.md) 输出 36）的前 12 位。写入时原样带回，工具解析成一次改几处的读取戳。
+- **所属作品**：会话头里的作品（`ToolSessionContext.project`，作品的引用），可以没有（bot 的主对话），建会话后不变。
+- **作品标注**（planned）：结果文字行首的“作品：<短名>”，见输出 29。
+- **版本串**：读取结果第一行的“版本 12·a1b2c3d4e5f6”，是世界版本加读取输入摘要（[`canon.model`](model.md) 输出 36）的前 12 位；（planned）写了 `project` 的调用第一行行首另有作品标注，版本串仍是第一行的最后一项。写入时原样带回，工具解析成一次改几处的读取戳。
 - **代号**：`create` 用 `key` 给新条目起的名字，同一次写入的后面几项写 `$代号` 引用它。同一次写入里每个代号只能用一次；没写 `key` 的新条目，结果里写成“第几项”。
 - **块**：主文字的一段，有编号。工具不替模型分块：`create` 的 `text` 是一块，`addBlock` 加一块（`after` 写块 id 是放在它后面，写 `null` 是放在最前，不写是放在最后）。工具说明里写明什么时候该另起一块：会随剧情变的、带秘密的部分单独成块，因为剧情里的文字变化是整块替换，给写手的简报按块扣秘密。
 
@@ -67,13 +76,13 @@ owners:
   | `nbook.canon.edit` | `canon.edit` | `write` | `exclusive` |
   | `nbook.canon.revert` | `canon.revert` | `write` | `exclusive` |
 
-- 会话属于一部作品（`ToolSessionContext.project`，作品的引用）。服务端要有项目登记（`projectsKey`）。
+- 会话属于一部作品（`ToolSessionContext.project`，作品的引用），（planned）或调用写了 `project`（输出 27）。服务端要有项目登记（`projectsKey`）。
 - 读取位置参数 `at`：`"initial"`，或 `{chapter, edge}`（`chapter` 写章 id 或从 1 数的序号，`edge` 缺省 `end`）；不给时是最后一章末尾（没有章时是初值）。
 
 ## 输出与可观察行为
 
-1. **找世界。** 每次调用先按会话的作品取项目租约（没在运行的会被打开），再经远程服务的 `{project}` 目标调世界服务，结束时释放。会话不属于任何作品时回“这个会话不属于任何作品”（码 `no-project`）；取不到租约时回“作品打不开”与原因（`project-unavailable`）。
-2. **读取结果的第一行**写读取位置（“第 2 章（2）末尾”）与版本串。
+1. **找世界。** 每次调用先取项目租约（没在运行的会被打开），再经远程服务的 `{project}` 目标调世界服务，结束时释放。取哪部作品：（planned）写了 `project` 的取它指的作品，没写的取会话的作品（输出 27）；两者都没有时回 `no-project`，写的对不上已登记的作品时回 `unknown-project`（输出 28）。取不到租约时回“作品打不开”与原因（`project-unavailable`）。
+2. **读取结果的第一行**写读取位置（“第 2 章（2）末尾”）与版本串。（planned）写了 `project` 的调用，第一行行首另标作品（输出 29）。
 3. **`canon_lookup`。** `names` 1 到 20 个：
    - 每个名字最多 5 个按名字或别名完全匹配的条目，每个一行：id、种类、名字、别名、启用的模块、简介；
    - 没有时写“没有这个名字的条目”，附名字或别名包含这个词的最多 3 个（`findEntries`）；
@@ -140,8 +149,8 @@ owners:
 
 ### eval 里的 canon 对象
 
-15. **对象。** 插件描述登记 eval 的全局对象 `canon`（[`agent.eval`](../agent/eval.md)），并声明 `extensible: true`（[`agent.contributions`](../agent/contributions.md) 输出 25，planned），允许剧情插件按启动登记集往 `canon` 上追加剧情语义高阶方法。每个方法各声明 `returns` 与 `errors`，交回的值照声明。说明（`docs://eval/canon.md`）按本次启动登记集汇总所有贡献到 `canon` 的有效方法与签名，并写明读了就改、只打印要用的那一截、键的写法、位置与写回、因果编排、失败后先 `canon.history` 核对及示例。
-16. **找世界与位置。** 同输出 1；`at` 同工具的读取位置（缺省最新一章末尾，同条目页的“在看”）。
+15. **对象。** 插件描述登记 eval 的全局对象 `canon`（[`agent.eval`](../agent/eval.md)），并声明 `extensible: true`（[`agent.contributions`](../agent/contributions.md) 输出 25，planned），允许剧情插件按启动登记集往 `canon` 上追加剧情语义高阶方法。每个方法各声明 `returns` 与 `errors`，交回的值照声明。说明（`docs://eval/canon.md`）按本次启动登记集汇总所有贡献到 `canon` 的有效方法与签名，并写明读了就改、只打印要用的那一截、键的写法、位置与写回、因果编排、失败后先 `canon.history` 核对及示例。（planned）说明另写明每个方法都可以写 `project`、不写与必须写的情形、读写别的书时每次都写（输出 27）。
+16. **找世界与位置。** 同输出 1（planned：每个方法都可以写 `project`，输出 27）；`at` 同工具的读取位置（缺省最新一章末尾，同条目页的“在看”）。
 17. **字段的键与值。** 键是“模块.字段”：字段写显示名，与同一模块里别的字段的显示名或 id 相同时写 id。模块写显示名，与登记的别的模块的显示名或命名空间相同时写命名空间（按整张登记表，各条目、各方法同一个模块的键一样）（planned）。显示名是空的、两头有空白、含 `.`、`[`、`]` 时也写 id 或命名空间（地址按这几个字符切）。`edit` 的 `field` 照输出 7 解析，读到的键原样写回总落在同一个字段上。值是读取位置上的值，没有值是 null；引用是 `{ref, name}`（`query` 只有 `ref`），写回时只留 `ref`。列表是元素的数组，元素带 `id`，子字段按 id（planned）。语义档的值照读到的给，起点之后还有没归纳的事件时另在 `unreduced` 里写起点与条数（这时改它是剧情里的变化）（planned）。值不完整的字段另列在 `incomplete`（planned）。
 18. **`query`。** 参数 `name`（名字或别名包含，不分大小写）、`kind`（一个或几个种类）、`under`（某个条目的全部子孙）、`module`（带着这个模块）、`include`（`fields`：`true` 或要的键；`text`）、`at`、`limit`（至多 2000）。不给 `limit` 时至多 500 条（planned）。按树序交回这个位置上没删除的条目：id、名字、种类、上级、别名、出场了没有；带字段时另有简介、`fields`、`unreduced`；带主文字时 `text` 是按块的给 Agent 的渲染（同 `canon_read`）。出错的块带 `error`（planned）。另交回版本、位置、总条数与有没有超过 `limit`（`truncated`）。对象在里面一页页读世界服务的 `entries`（[`canon.project`](project.md)）。取的中途世界变了抛 `cursor-stale`（planned）。
 19. **`get`。** 参数 `entry`（id、名字或别名，解析同输出 7）、`text`（缺省带）、`at`。交回版本、位置、id、名字、种类、直接上级（id 与名字）、分组、别名、简介、删除了没有、出场了没有、条目上的模块（键）、`fields`、`unreduced`、`incomplete` 与主文字。
@@ -162,7 +171,28 @@ owners:
 23f. **剧情插件追加的编排方法**（planned）。`nbook.plot` 随启动登记集向 `canon` 追加 6 个高阶编排方法（全部经 `projectsKey` 取得与释放会话项目租约，同输出 1；读方法 `defaultForAll: true`，写方法按常规写审批）：`foreshadowing`（读伏笔账本）、`secrets`（读谁知道什么与有效知情）、`goals`（读人物目标与对称冲突、前提诊断）、`writeGoal`（以人物视角创建/更新/删除/推进隐藏在条目树外的 `目标` 条目及冲突/前提/隐秘绑定，支持 `version` 与可选 `requestId`）、`writeForeshadow`（创建/更新伏笔含关联设定 `相关` 与敏感 `物件`，以及在指定事件/计划上增删改 `nbook.plot.node` 节点，支持 `version` 与可选 `requestId`）、`writeSecret`（创建/更新知识点、设人物初始知情或在变更上增改知情补丁与 `presentLearns` / `reveal` 标注，支持 `version` 与可选 `requestId`）。
 24. **版本。** `query`、`get`、`edit` 交回的 `version` 是同一种版本串（同输出 2）。`edit` 交回的是发布后的读取戳（[`canon.project`](project.md) 的 `editEntries`），同一段代码里连着几次 `edit` 带上一次交回的就行；`edit` 成功以后，之前读到的作废，带它写照输出 9 拒收。
 25. **失败。** 抛 `ToolCallError`（[`agent.eval`](../agent/eval.md) 输出 8），码与工具同一套，另有 `cursor-stale`。`details` 是 `{code, item?, problems?}`：`item` 是第几项（从 1 数），`problems` 是内核列出的问题（码、说明、路径，对得上项时另带第几项 `item`）。`problems` 至多 20 条，多的在说明里写“另有 N 条”（planned）。说明里“该怎么改”不提对象没有的东西：读过之后变了写“重新 get 或 query”，几笔累出来的数写“这是剧情里的变化，用 `canon_write` 的 `intent: "story"` 记一笔，或告诉作者”。不完整的值、剧情里加进来的元素也这样写（planned）。
-26. **结果文字。** `query`、`get` 是一行摘要（`query` 写条数，两个都写位置与版本）；`edit` 开头写修订号与版本：嵌套调用的日志只存结果文字的前 2 KB（[`agent.eval`](../agent/eval.md)），排障时看得到修订号。
+26. **结果文字。** `query`、`get` 是一行摘要（`query` 写条数，两个都写位置与版本）；`edit` 开头写修订号与版本：嵌套调用的日志只存结果文字的前 2 KB（[`agent.eval`](../agent/eval.md)），排障时看得到修订号。（planned）作品标注照输出 29：写了 `project` 的 `query`、`get` 行首标作品，`edit`、`revert` 无论写没写都标。
+27. **`project` 参数。**（planned）输出 3 到 6 的四个工具、`canon_tags`（输出 14）与 eval 的 `canon` 对象的各个方法（输出 15 起的六个，与输出 23a 到 23f 的）都有可选参数 `project`：一个非空字符串，写作品的短名（写项目 id 也认，对模型只讲短名）。
+    - 写了：这次调用落到它指的作品，不论会话有没有所属作品。先按项目 id、再按短名精确匹配已登记的作品（[`runtime.projects`](../runtime/projects.md) 术语“项目引用”）。写的恰是会话所属作品的短名（或 id）时，与不写同样落在这本书。
+    - 没写：落到会话所属的作品；会话没有所属作品时回 `no-project`（输出 28）。
+    - 空串或不是字符串的值，在审批与执行之前就按参数声明被拒（`invalid-arguments`），没有任何写入，不当作没写；eval 里调方法同样。
+    - 工具声明里 `project` 的说明写明：值是作品的短名；不写是会话所属的作品；会话没有所属作品时必须写。读写别的书时每次都写，包括写入。
+    - 一次调用只落到一本书。写入者与请求 id 的合成同输出 10，不因 `project` 而变（请求 id 不含作品）。
+28. **找不到书。**（planned）`no-project` 与 `unknown-project` 的回话只对模型讲作品的短名，文字里没有项目 id（模型自己写在 `project` 里的字符串原样引用除外）；eval 里抛的 `ToolCallError` 同码，`details.code` 同工具。
+    - 没写 `project`、会话没有所属作品：`no-project`，文字请它在 `project` 里写作品的短名，并列出已登记的作品。
+    - 写的 `project` 对不上任何已登记的作品：`unknown-project`，文字引用它写的那个字符串，说明 `project` 写短名、不是书名，并列出已登记的作品。
+    - 写的 `project` 以 `project://` 或 `projects://` 开头：同码，文字改为提示 `project` 只写短名、不带地址；会话有所属作品时另说“要用本书时不写这个参数”，没有时不说这半句。
+    - 没写 `project`、会话所属的作品已不在登记表里（被移出了书架）：`unknown-project`，文字说这个会话所属的作品已不在书架上、请告诉用户；不叫模型改 `project`，不写出那个项目 id。
+    - 已登记作品的清单：每本写“短名（书名）”，没有书名的只写短名；至多 20 本，多的写总数并指向 `projects://` 看全部；登记表读不了时省略清单。
+    - 租约被拒的别的原因（登记表读不了、不再接受新使用者、创建失败、代次已换）与没有项目登记仍是 `project-unavailable`，不并进 `unknown-project`。
+29. **作品标注。**（planned）
+    - 读取结果（输出 2 的第一行，eval 的 `query`、`get` 的结果文字）：写了 `project` 的调用，第一行行首标“作品：<短名>｜”，后面照旧；版本串仍是第一行的最后一项。没写 `project` 的调用第一行不变。
+    - 写入与还原的回话（输出 6、13；eval 的 `edit`、`revert` 的结果文字）：无论写没写 `project`，行首都标“作品：<短名>”。漏写 `project` 的写入因此在回话里露出落到了哪本书。
+    - 标的是这次落到的作品的短名，模型写的是 id 时也一样；`details` 的结构不变，文字里没有项目 id。
+30. **审批对象。**（planned）输出 27 的每个工具与方法（读与写都有）在写了 `project` 时交出一个判定对象 `{kind: "project", value: <模型写的原字符串>}`，没写时不交判定对象。
+    - 用户层与作品层的规则可以写 `{type: "subject", kind: "project", glob}` 按书匹配（[`agent.permissions`](../agent/permissions.md) 输入一节的 `subject` 匹配器）：字面比，短名与 id 写法不等价；拒绝规则在一切审批模式下先于别的步骤（[`agent.permissions`](../agent/permissions.md) 输出 1）。
+    - `auto` 下交给审批模型的请求，这次调用的判定对象里含它（[`agent.permissions`](../agent/permissions.md) 输出 20）；没写 `project` 的调用没有这个对象。
+    - 已知限制：它的值是模型写的字符串，而审批模型的输入里会话所属作品用全局地址表示；写了本书自己的短名时审批模型认不出是同一本，只会偏向转人工，不会因此放过。
 
 ## 状态与转换
 
@@ -176,8 +206,9 @@ owners:
 
 | 码 | 含义 | 调用方怎么办 |
 |---|---|---|
-| `no-project` | 会话不属于任何作品 | 在作品里开会话 |
-| `project-unavailable` | 打不开作品、没有项目登记 | 告诉作者 |
+| `no-project` | 会话不属于任何作品；（planned）且调用没写 `project` | 在作品里开会话；（planned）写 `project`，值是作品的短名，回话列出了已登记的 |
+| `unknown-project`（planned） | 写的 `project` 对不上已登记的作品，或会话所属的作品已不在书架上 | 前一种照回话改写短名（只写短名，不带地址）；后一种告诉用户 |
+| `project-unavailable` | 打不开作品、没有项目登记；（planned）不含 `unknown-project` | 告诉作者 |
 | `bad-position` | `at` 写错了，或没有这一章 | 照回话改 |
 | `not-found`、`unknown-field`、`bad-edit` | 名字、字段或某一项写得不对 | 照回话改 |
 | `bad-version`、`no-version`、`no-edits`、`too-large` | 参数不全或太多 | 照回话改 |
@@ -186,7 +217,7 @@ owners:
 
 ## 边界与兼容
 
-工具的名字与参数是给模型的公开接口；改参数的含义要升工具声明的 `version`。
+工具的名字与参数是给模型的公开接口；改参数的含义要升工具声明的 `version`。（planned）`project` 是新增的可选参数，不写的旧调用行为不变；加它之后四个工具与六个方法的声明 `version` 各升一位，内核照常在下一轮给打开着的会话写“工具已变化”的提醒。
 
 ## 验收与 Smoke
 
@@ -197,9 +228,18 @@ owners:
 4. **代码里批量改。** 主创的会话里一段 eval 代码先读 `docs://eval/canon.md`，用 `canon.edit` 建一个组织与它下面三个带数值初值的人物，`canon.query` 按种类读这批、带字段，按值挑出几个再 `canon.edit` 加别名；连着几次 `edit` 都带上一次交回的 `version`，不重读。代码里每次写入各问一次审批（已知限制），作者在树与条目页看得到结果，卡片里有代码的输出。
 5. **写回同作者。** 第 2 章里剧情改过的字段，在缺省位置用 `canon.edit` 改：写回第 2 章那一笔，`wroteTo` 写出章与变更的文字；`at: "initial"` 时改的是初值；预览不发布。
 6. **因果编排与轻决策**（planned）。在 eval 代码里先调 `canon.chapters()` 拿到卷章结构，用 `canon.writeChanges` 一次批建人物前史事件与第 2 章承接计划（`causedBy` 引用同批 `tmp:` id）、同时建一条未排章灵感与一条 `standalone: true` 的日常拍；调 `canon.changes({causal: "unlinked"})` 确认独立拍不进未接因列表；用 `canon.writeDecisions` 建一条带到期章的待定决策并提 `suggestion`，试图不带作者授权直接转 `decided` 抛 `ToolCallError`（码 `author-source-required`）；再调 `canon.writeGoal` / `canon.goals`、`canon.writeForeshadow` / `canon.foreshadowing`、`canon.writeSecret` / `canon.secrets` 验证剧情高阶读写端到端一致。
+7. **没有所属作品的会话读写别的书**（planned）。不绑作品的会话（bot 的主对话）不写 `project` 调 `canon_lookup`，得 `no-project`，文字列出已登记的作品、不含项目 id；写短名用 `canon_write` 建一个条目，再用项目 id 写法读到同一个条目；读取结果第一行以“作品：<短名>｜位置：”开头；那本书的改动记录里这次修订的写入者是这个会话的 Agent。
+8. **绑着作品的会话指别的书**（planned）。绑甲书的会话：不写 `project` 读写甲书，读取第一行不带“作品：”；写乙书的短名，读写落在乙书，甲书的改动记录里没有；写甲书自己的短名与不写落点相同，只是读取第一行多了标注；`canon_tree`、`canon_lookup` 同样可以带 `project` 读别的书；写没登记的名字得 `unknown-project`；写 `project://` 或 `projects://x` 得同码与只写短名的提示。
+9. **漏写 `project` 回落所属作品**（planned）。绑甲书的会话读乙书（写了 `project`）后，不写 `project` 写入：落在甲书，回话行首标的是甲书的短名。
+10. **所属作品已不在书架上**（planned）。会话所属的作品不在登记表里：不写 `project` 的调用得 `unknown-project`，文字说所属作品已不在书架上、不叫模型改 `project`，不含那个项目 id；写另一本书的短名照常用。
+11. **空串与非字符串**（planned）。`project: ""` 与 `project: 3` 在工具与 eval 的方法上都得 `invalid-arguments`，没有写入，也没有落到会话所属的作品。
+12. **审批**（planned）。绑甲书的会话带 `project` 写乙书：`ask` 下审批请求的参数里有 `project`；`auto` 下发给审批模型的请求里判定对象是 `[{kind: "project", value: <乙书的短名>}]`，不带 `project` 的调用没有判定对象；用户层规则 `{tool: "nbook.canon.write", when: {type: "subject", kind: "project", glob: <乙书的短名>}, action: "deny"}` 让写乙书得 `rule-denied`，写甲书不受影响；乙书的 `.nbook/permissions.json` 里按工具名的拒绝规则不生效（已知限制，见 [`agent.permissions`](../agent/permissions.md) 输出 8）。
+13. **子会话继承**（planned）。绑甲书的会话派出的子会话（有设定工具的 Profile）不写 `project` 读到甲书；不绑作品的会话派出的子会话得 `no-project`。
+14. **eval 的 `canon` 对象带 `project`**（planned）。不绑作品的会话里 `canon.query`、`canon.edit` 带 `project` 读写那本书；写没登记的名字抛 `ToolCallError`，`details.code` 是 `unknown-project`。
+15. **版本串不绑作品**（已知限制，planned）。两本书构造成相同的世界版本号与读取输入摘要（两个版本串相等）时，拿甲书的版本串写乙书通过。
 
 Smoke：在应用里让写作助手“给星瑕加别名小瑕、把性格改成沉默”，看条目页与改动记录（真实模型的验收留到人物闭环）。
 
 ## 证据
 
-- 批准依据：[作者视角的世界引擎内核（第一版）](../../proposals/world-engine-kernel.md)第 9 节；w00039 Work README 决定表 2026-11-19（作者与 Agent 都能改设定）；2026-12-02（Agent 编辑设定以 eval 的对象为主、工具兜底；Agent 能给数写初值；位置与写回同作者）。
+- 批准依据：开发者 2026-12-07 的决定（[w00043 t34](../../../.agents/works/w00043-neurobot/tasks/t34-cross-project-tools/README.md)：设定工具多一个可选参数“哪本书”，不动会话头，bot 主对话仍不绑作品；输出 27 到 30、验收 7 到 15）；[作者视角的世界引擎内核（第一版）](../../proposals/world-engine-kernel.md)第 9 节；w00039 Work README 决定表 2026-11-19（作者与 Agent 都能改设定）；2026-12-02（Agent 编辑设定以 eval 的对象为主、工具兜底；Agent 能给数写初值；位置与写回同作者）。
