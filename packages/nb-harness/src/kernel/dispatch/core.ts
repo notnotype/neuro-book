@@ -82,6 +82,15 @@ export class SessionClosedError extends Error {
     }
 }
 
+/**
+ * 收件箱的一项：一个写入批与写它的扩展。`leaf` 只有斜杠命令的写入有：命令开始那一刻的叶子，写出前再判一次（runtime.md 输出 137）。
+ */
+export interface InboxEntry {
+    readonly drafts: EventDraft[];
+    readonly source: string;
+    readonly leaf?: string | null;
+}
+
 export const NO_SPEND: Spend = {cost: 0, unpriced: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0};
 
 export class SessionCore {
@@ -133,23 +142,30 @@ export class SessionCore {
 
     /**
      * 取出收件箱里此刻的全部条目，按到达顺序交回写入批。写它的扩展此刻已不参与（运行中被撤回）的丢掉、写诊断：撤回之后它的
-     * 入口都跳过（extensions.md 输出 26），排着的外部事实同样不写。句柄坏了时整箱丢掉，同样逐条留诊断（同 `mount` 里句柄已坏时的写入）。
+     * 入口都跳过（extensions.md 输出 26），排着的外部事实同样不写。斜杠命令的写入另判叶子：命令开始那一刻的叶子已不在当前路径上
+     * （回退、切分支）的丢掉（runtime.md 输出 137）。句柄坏了时整箱丢掉，同样逐条留诊断（同 `mount` 里句柄已坏时的写入）。
      */
     takeInbox(): EventDraft[][] {
         const entries = this.inbox.splice(0);
+        const dropped = (entry: InboxEntry, subject: string, why: string) => this.diagnostics.add({code: "late-result-dropped", extension: entry.source, entry: entry.leaf === undefined ? "mount" : "slash", subject, message: `${entry.source} ${entry.leaf === undefined ? "queued an external fact" : "has writes of a slash command queued"}; ${why}`}, this.head);
         if (this.broken) {
-            for (const entry of entries) this.diagnostics.add({code: "late-result-dropped", extension: entry.source, entry: "mount", subject: "log-broken", message: `${entry.source} queued an external fact before the session log broke; it is dropped`}, this.head);
+            for (const entry of entries) dropped(entry, "log-broken", "the session log broke before they were written, so they are dropped");
             return [];
         }
         const batches: EventDraft[][] = [];
         for (const entry of entries) {
-            if (this.inactive(entry.source)) {
-                this.diagnostics.add({code: "late-result-dropped", extension: entry.source, entry: "mount", subject: "inactive", message: `${entry.source} is no longer active in this session; its queued external fact is dropped`}, this.head);
-                continue;
-            }
-            batches.push(entry.drafts);
+            if (this.inactive(entry.source)) dropped(entry, "inactive", "the extension is no longer active in this session, so they are dropped");
+            else if (entry.leaf !== undefined && !this.onPath(entry.leaf)) dropped(entry, "leaf-changed", "the conversation moved off the leaf the command started on, so they are dropped");
+            else batches.push(entry.drafts);
         }
         return batches;
+    }
+
+    /** 这个节点在当前叶子到根的路径上（null 是根，总在）。 */
+    onPath(node: string | null): boolean {
+        if (node === null) return true;
+        for (let id: string | null = this.leaf; id !== null; id = this.byId.get(id)?.parent ?? null) if (id === node) return true;
+        return false;
     }
 
     /**
@@ -163,7 +179,7 @@ export class SessionCore {
      * 运行中到达的外部事实，每项一个写入批，`source` 是写它的扩展。经 `takeInbox` 取出：运行的边界与收口都写出它们
      * （runtime.md 输出 139），不留到下一次运行。
      */
-    readonly inbox: {readonly drafts: EventDraft[]; readonly source: string}[] = [];
+    readonly inbox: InboxEntry[] = [];
     /** 幂等键：`来源\0键`。 */
     readonly #keys = new Set<string>();
     /** 刚写下的这一批里每条事件之后的状态：反应要读“这条事件写入之后”的状态。下一次写入时清空。 */

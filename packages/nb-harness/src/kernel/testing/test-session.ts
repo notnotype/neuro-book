@@ -74,6 +74,8 @@ export interface TestSessionOptions {
     readonly models?: SessionEnv["models"];
     /** 包一层存储（例如在某个写入批上失败，测写失败时内存不领先日志）。 */
     readonly wrapStore?: (store: LogStore) => LogStore;
+    /** 宿主的斜杠命令与保留的名字（`SessionEnv.slashCommands`）。 */
+    readonly slashCommands?: SessionEnv["slashCommands"];
 }
 
 export interface RequestView {
@@ -155,6 +157,7 @@ export async function createTestSession(options: TestSessionOptions = {}): Promi
         ...(options.outbound === undefined ? {} : {outbound: options.outbound}),
         ...(options.attachments === undefined ? {} : {attachments: options.attachments}),
         ...(options.retry === undefined ? {} : {retry: options.retry}),
+        ...(options.slashCommands === undefined ? {} : {slashCommands: options.slashCommands}),
     };
     sessionCounter += 1;
     const created = options.open !== undefined
