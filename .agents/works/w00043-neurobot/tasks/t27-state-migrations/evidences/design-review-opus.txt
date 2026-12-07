@@ -1,0 +1,151 @@
+# w00043 t27 计划 r1 设计审查（Opus）
+
+审查对象：/tmp/w00043-t27/review/plan-r1.md。master 自 87617f897 起 src/server、src/desktop、plugins/bots/backend 没有代码改动（git log 核对），行号仍有效。
+
+### 1. 桌面壳“从服务端输出里认出迁移失败行”违反 desktop-shell 输出 5，且“照端口那条的做法”与现实现不符
+- 严重程度：重要；类别：接口与合同、依赖的机制
+- 位置：计划“失败时用户看到什么”第 1 条；packages/neuro-book/src/desktop/owned-server.ts:131-137、:148-152；docs/specs/runtime/desktop-shell.md:92（输出 5）
+- 现象：计划说“照端口那条的做法，从服务端输出里认出 runtime.state-migration.* 的致命行”。但端口那条（owned-server.ts:135-136）不读输出：它在服务端退出后自己去 listen 探测端口（busyPorts），注释明写“不读服务端输出的文字（输出 5）”。stdout/stderr 只经 drainInto 落进 rotating log，壳里没有任何解析服务端输出的通路。
+- 为什么是问题：输出 5 规定壳“不解析服务端标准输出的文字”。按计划做要么违反 Spec，要么得另造一条读日志/管道的通路（还要处理 10 MB 轮转、半行、编码）。计划把它说成“照现有做法的小改”，低估了范围也没写要改的 Spec 句子。
+- 如何核实：读 owned-server.ts 第 128-140 行与 busyPorts 注释；desktop-shell.md 第 92 行。
+- 建议改法：用不依赖文字的信号：迁移失败以专用退出码退出（server-host 已有“退出码 76”先例），壳按 exitCode 判“升级时整理数据没有完成”，原因细节留在日志里（启动页已有“打开日志”）。或者在 <状态根>/logs/ 下写一份结构化的失败记录文件，壳读文件。两者都要在 server-host.md 的退出码表与 desktop-shell 输出 5 里写明；计划“Spec 与文档改动”表补这两行。nbook start 同理（见第 2 条）。
+
+第 1 条更正：上文末句“nbook start 同理（见第 2 条）”作废。src/cli/start.ts 的 serve()（:139-160）在本进程里直接调 runServerProcess 并传 onStartupFailed，迁移在同一进程里跑，计划“迁移失败也经 onStartupFailed 报”在 nbook start 上可行，不需要读文字。第 1 条的问题只在桌面壳一路。
+
+### 2. 用 editLayerText 改 `nbook.agent/profileSettings` 会丢掉值里面的注释与排版，与“保留注释与原文”的选型理由相反
+- 严重程度：重要；类别：依赖的机制、遗漏（用户数据）
+- 位置：计划“技术选型”第 3 行、“迁移 0002”第 2 步；packages/neuro-book/src/plugins/settings/shared/layer-text.ts:75-95
+- 现象：editLayerText(text, key, edit) 只按顶层路径 [key] 找节点（findNodeAtLocation(before.root, [key])），set 时用 jsonc-parser 的 modify 整个替换这个顶层键的值。0002 要改的是 profileSettings 里的子键名与 agents.added/removed 的数组元素，只能把整个 profileSettings 值重新 set。
+- 实证：/tmp/w00043-t27/review/scratch/edit-probe.ts，输入在 profileSettings 对象里有一行注释“// 给常驻助手的说明”和一个行尾注释；set 新值后 ok=true，输出里两条注释都没了，单行的 {"agents": {"added": ["x"]}} 被展开成 9 行。顶层的“// 顶层注释”保留。
+- 为什么是问题：选型否决“自己写 JSON”的理由正是保留注释与原文；用户手写的 settings.json 是 configuration.md 承诺保留原文的文件。迁移是无人值守的，用户不会察觉注释被吃掉。toolBindings 同理。
+- 如何核实：bun run /tmp/w00043-t27/review/scratch/edit-probe.ts。
+- 建议改法：迁移里不经 editLayerText，直接用 jsonc-parser 的 parseTree 定位到要改的字符串节点（profileSettings 下的属性名节点、agents.added/removed 里等于旧值的元素节点、toolBindings 下的属性名节点），只把那几个字符串 token 的文本换成新值（按 offset/length 做 applyEdits），其余字节不动；再用 parseRoot 同样的三项检查（语法、根是对象、无重复键）核对结果，最后仍经 writeLayerFile 取锁写入（transform 是这段纯函数）。“新键已在”时不改名、note，同计划。这样连带也满足规则 2“只改等于旧值的地方”。若坚持用 editLayerText，就把“值里的注释会丢”写进新 Spec 的已知限制与 CHANGELOG。
+
+### 3. 0002 改写会话日志后“用内核的读日志校验”违反计划自己的规则 5（钉住旧格式），以后会让 0002 在合法数据上失败、应用起不来
+- 严重程度：重要；类别：接口与合同、别扭之处
+- 位置：计划“迁移 0002”第 3 步最后一条；规则 5；harness/session.md:140、194（format 不认识得 needs-migration，处理是“先跑迁移脚本”）
+- 现象：0002 先确认 format 为 1 才改写，改完用“nb-harness 的 inspect 或 validate.ts 的同一入口”校验，不过就还原并失败。inspect 是当时的内核代码。session.md 第 194 行已把格式升级交给“迁移脚本”，也就是以后会在本清单里加一条“会话日志 format 1→2”的迁移（排在 0002 之后）。
+- 为什么是问题：用户从 v0.19.2 直接跳到“内核只认 format 2”的版本时，清单顺序是 0001、0002、…、000N（1→2）。0002 在 format 1 的日志上改写后调新内核的 inspect，得 needs-migration，按计划“还原并失败”，失败不启动（决定 1），000N 永远跑不到：这个状态根在新版本上一直打不开。这正是规则 5 要防的“旧迁移跟着业务代码变”。内核以后放宽或收紧别的校验（大块内容引用、seq 规则）同样会改变 0002 的结论。
+- 如何核实：读 plan-r1.md 规则 5 与 0002 第 3 步；jsonl-store.ts 的读日志按当前 format 判（session.md 输出 8）。
+- 建议改法：校验写在 0002 自己里、只依赖它钉住的 format 1 形状：改写前后行数相同；没被选中的行逐字节相同；被改的行解析后与原行只差目标字段（header.profile、profileChanged 的 data.profile），其余字段深度相等；末尾半行字节相同。这比调内核更严，也不随内核变。备份照留。
+
+### 4. profileChanged 的 manifest 里还有一处旧 key：Profile 自己的扩展 id 就是 Profile key，计划没说改不改，S4 的“再搜旧 key”验收会挂
+- 严重程度：重要；类别：遗漏、验收映射
+- 位置：计划“迁移 0002”第 3 步、S4 测试最后一句、“开发状态根 2026-12-03 实查”；nb-harness/src/kernel/session/session.ts:582、703（profileChanged 的 data 带 manifest）
+- 现象：开发状态根 agent/sessions/bot-lyra/session.jsonl 里旧 key 共 7 处：第 1 行会话头 1 处；第 3、52、75 行三条 profileChanged 各 2 处，一处是 data.profile，另一处是 data.manifest 里的 {"id":"nbook.bots.companion","version":"2","plugin":null}（defineProfile 的 Profile 自身作为装配里的一个扩展，id 等于 Profile key）。计划只改 data.profile。
+- 为什么是问题：(1) S4 写“状态根里再搜旧 key，只剩备份、墓碑、requests/、日志与会话正文”，manifest 不属于这些，测试按字面写就会失败，或者实施时临场放宽。(2) 扩展 id 等于 Profile key 意味着还可能有以它为前缀的扩展事件类型 `nbook.bots.companion/<名字>` 与 settingsChanged{extension: "nbook.bots.companion"}；计划没列也没说不迁的理由。开发状态根 87 个会话里这两类都是 0 条（settingsChanged 的 extension 只有 core 96、nbook.agent.modes 51；扩展事件只有 mode-reminder、rules、bots.memory 三种），所以现在无害，但该写明。
+- 如何核实：grep -n nbook.bots.companion .dev-state/agent/sessions/bot-lyra/session.jsonl，取第 3 行的 data.manifest。
+- 建议改法：在 0002 的“不迁的与理由”里写明：manifest 是当时的装配记录，属历史，不改（打开时哈希不同写 code-updated，新 manifest 带新 id）；以旧 id 为前缀的扩展事件与 settingsChanged 当前不存在、Profile 不写这类事件，不迁。S4 的白名单补“profileChanged 的 manifest”。另外核对 t31 新 Profile 的扩展 id 是否随之变成 nbook.bots.lyra，若 Profile 的扩展状态（如果以后有）按扩展 id 归约，改名即丢状态，Spec 里写一句。
+
+### 5. “读不懂的不动、记一条、算完成”对 settings.json 会把旧 key 永久留下：用户之后修好语法错误，这些设置也再不会被迁
+- 严重程度：重要；类别：遗漏（失败路径）、账本与崩溃
+- 位置：计划规则 3、“迁移 0002”第 2 步“层读不懂（invalid）时不动、note”、账本“每做完一条就追加一项”
+- 现象：0002 遇到 invalid 的 settings.json 只 note，照样写进账本，以后不再跑。settings.json 是用户会在外部编辑器里手改的文件，启动那一刻有语法错误并不罕见（configuration.md 的 invalid 层就是为此设计的：该层不生效、界面提示，用户改好即恢复）。
+- 为什么是问题：对会话日志 format 2、坏行，业务代码本来就不可用，留着没有额外损失；但设置层是“暂时读不懂、修好就恢复”的数据。用户修好后，profileSettings 里 nbook.bots.companion 的那一节、agents.added 里的旧值、toolBindings 的旧键都静默失效（业务代码按规矩不认旧 key），常驻助手的 Profile 设置像是丢了。唯一的线索是一条 warn 诊断，在诊断存储里，桌面用户看不到。规则 3 的“业务代码对读不懂的数据已有定义好的行为”在这里只覆盖“读不懂期间”，不覆盖“修好以后”。
+- 如何核实：读 plan-r1.md 规则 3 与 0002 第 2 步；configuration.md 的 invalid 层行为（层不生效、可修复）。
+- 建议改法（二选一）：(a) 区分“永久读不懂”（format 不认识、坏行）与“可修复的暂时读不懂”（设置层语法错误）：后者让这条迁移失败、不启动，弹框写“settings.json 第 N 行有错误，修好后重试”（editLayerText/parseRoot 已给出行号）；代价是语法错误会挡住升级后的第一次启动，但只在 0002 首跑时。(b) 账本允许一条迁移记成“部分完成，待重试的对象列表”，下次启动只对这些对象重跑（规则 1、2 保证重跑安全）。(a) 简单，推荐 (a)。
+
+### 6. 会话索引 index.json 不会被内核自愈：日志改完、索引没改时被杀，重跑必须独立检查索引，计划第 3 步的门槛写法会把它跳过
+- 严重程度：建议（写法不清会变成重要）；类别：账本与崩溃
+- 位置：计划“迁移 0002”第 3 步第 1、3 条；packages/nb-harness/src/kernel/log/jsonl-store.ts:393-399、index-file.ts:23-26
+- 现象：打开会话时内核只在 throughSeq、background、runs 对不上或旧格式索引时重建 index.json（jsonl-store.ts:397），不比 profile；索引的 profile 取自会话头（index-file.ts:26 emptyIndex）。第 3 步写“先只读：会话头或某条 profileChanged 等于旧值，才往下”，第 3 条又说“再看 index.json …重跑时各自按值判断”。若实施按第 1 条的门槛包住整段，被杀在“日志已换名、索引未改”之间，重跑时日志已无旧值，索引检查被跳过；内核以后也不会修，list() 一直显示旧 profile（会话列表、子代理卡片按索引取）。
+- 如何核实：读 jsonl-store.ts:397 的重建条件；单测：日志改完后注入失败、不改索引，重跑 0002，断言 index.json 的 profile 为新值。
+- 建议改法：把索引写成与日志并列的独立一步（遍历所有会话目录，index.json 的 profile 等于旧值就改），不挂在日志判断下面；或者干脆在改写日志后删除 index.json，交给内核按日志重建（先核对 list() 遇到没有 index.json 的会话是否照列，没核对前不要用这个办法）。S4 的测试加上这个中间状态。
+
+---
+范围变更（协调者 2026-12-07 转达：开发者定星璃岗位沿用旧 key，0002 整条不做）：上面第 2、3、4、5、6 条都只针对 0002，随之作废，不计入数量。第 1 条（桌面壳认迁移失败）属运行器，仍有效。以下只审运行器与 0001。
+
+### 7. 账本的跨版本合同只能在第一个带运行器的版本定一次：要先记“进行中”，并且 schema 升版不能让旧版本报成“读不懂”
+- 严重程度：重要；类别：接口与合同、兼容
+- 位置：计划“账本”第 1、3、4、5 条
+- 现象：(1) 账本只在一条迁移成功后追加 id。以后某条多步迁移（例如先写新再删旧的几步）中途被杀，再装回只认得更早清单的版本时，账本里没有它不认识的 id，“newer”检查放行，旧版本在半迁移的数据上运行。(2) 读账本时 schema 不是 1 就报 ledger-unreadable 并拒绝启动；以后若需要加 schema 2，带本运行器的旧版本给出的是“账本读不懂”，而不是“被更新的版本迁过、请装回新版本”，用户无从下手。
+- 为什么是问题：账本是不同版本之间读的合同；第一个发布的运行器怎么读它，以后就改不了（旧版本已在用户机器上）。0001 只是一次改名加头像目录改名，现在不暴露，但规则要在第一版就对。
+- 如何核实：读 plan-r1.md 第 84–89 行。
+- 建议改法：跑一条迁移前先原子写入 {"id": X, "state": "running", "version": …}，成功后改为 applied；读账本时任何不认识的 id（不论 running 还是 applied）都拒绝启动（决定 2 已定拒绝）；本版本自己清单里 state 为 running 的照常重跑。schema 只在形状不兼容时升；读到大于 1 的 schema 报 runtime.state-migration.newer（带账本里的 version），只有不是 JSON、形状坏了才报 ledger-unreadable。两条都写进新 Spec 的“账本”输出并配 runner.test.ts 用例。
+
+### 8. 0001 在 Windows 上会因杀毒、索引、资源管理器短暂占用文件而改名失败，失败即不启动；`user` 本身是同盘链接时会把数据从用户选的位置悄悄搬走
+- 严重程度：重要；类别：遗漏（失败路径）、兼容
+- 位置：计划“迁移 0001”状态表与“改名得 EXDEV、EPERM/EBUSY … 失败”；决定 2 第 3 项（链接或跨盘失败、不退回复制）
+- 现象：(1) Windows 上目录改名要求树里没有被打开的文件；Defender、Windows Search、OneDrive、资源管理器的缩略图都会短暂打开 bot 目录里的图片与 Markdown。计划把 EPERM/EBUSY 一律当失败，按决定 1 不启动，用户看到“升级时整理数据没有完成”。Node 生态的 graceful-fs 在 Windows 上对 rename 的 EPERM/EACCES/EBUSY 退避重试最长约 60 秒，正是因为这种瞬时占用很常见。(2) 状态表按 lstat(L) 判链接，只看 `user/bots` 本身。`<状态根>/user` 是链接（问题 6 的背景就是“有人会把 user 链到别的盘”）且目标在同一磁盘时，lstat(L) 是真实目录，rename 成功，bot 目录被搬出用户特意放到的位置（例如同步盘），没有任何提示。
+- 为什么是问题：(1) 是升级后第一次启动必经的一步，误报失败的代价是应用打不开，桌面版的“重试”能救但体验差，且计划把它列为“未验证边界”。(2) 违反决定 2“旧位置是链接时失败并说明怎么修”的本意。
+- 如何核实：读 plan-r1.md 第 111–123 行；问题 6 背景；Windows 上开着 bot 目录里的图片预览再改名父目录。
+- 建议改法：(1) EPERM/EACCES/EBUSY 时有界退避重试（例如总计 10 秒），仍失败再报，失败说明写“请关掉正在打开 bot 文件的程序后重试”。(2) 判定前比较 realpath(join(stateRoot, "user")) 与 join(realpath(stateRoot), "user")：不同即 `user` 是链接（或 junction），按 legacy-is-link 处理（失败并说明），或至少 note。两者各补一条单测（EBUSY 用注入的 rename 模拟；链接用真实 symlink）。
+
+### 9. “认领→迁移→插件准备”在两个入口各抄一份，计划还要在两处各加一次调用；应抽成一个函数
+- 严重程度：建议；类别：别扭之处、隐含耦合
+- 位置：计划“谁在什么时候跑”第 1、2 条；src/server/process.ts:138-155 与 src/server/testing/fixture-entry.ts:75-87（两段几乎逐行相同：认领、失败写 reportClaimFailure、prepareInstalledPlugins、失败放下认领）
+- 现象：启动顺序（认领先于任何写状态根的动作）现在靠两份手抄保持一致，计划再往两份里各插一段迁移、失败诊断、放下认领与退出码。以后有人只改一处，e2e 与产品的启动顺序就分叉，而计划正是靠 fixture-entry 的子进程测试来证明“产品顺序”。
+- 如何核实：并排读两段。
+- 建议改法：在 process.ts 抽出 `claimAndPrepare({config, kind, claim?}) → {claim, prepared, migrations} | 退出码`（认领、迁移、插件准备、各失败出口放下认领），runServerProcess 与 fixture-entry 都调它；S1 的子进程测试因此真的覆盖产品路径。claimed-server.ts 不调迁移照计划。
+
+### 10. 备份（决定 1 的问题 3）在 0002 取消后没有使用者，第一版不必实现
+- 严重程度：建议；类别：别扭之处（多余机制）
+- 位置：计划 MigrationContext.backup、“技术选型”回滚一行、S1；决定 1 的问题 3（只备份真正改写的文件，放 migration-backups/<id>/）
+- 现象：备份只为原地改写而设；0001 只做 rename，不改写任何文件，计划自己也写“0001 只是改名目录，不需要备份”（问题 3 背景）。
+- 为什么是问题：没有调用者的 backup() 要配 Spec 输出（位置、不清理）、测试与目录约定，却没有被真实迁移用过，第一个用它的迁移出现时多半还要改形状。
+- 建议改法：S1 不实现 backup()，Spec 只写“原地改写文件的迁移要先备份到 migration-backups/<id>/、不自动清理”这一条规则，等第一条原地改写的迁移出现时随它实现（开发者的决定 1 仍然成立，只是推迟到有对象时）。这一条交主会话判断要不要问开发者。
+
+### 11. 迁移期间收到停止的描述不准，且 Ctrl-C 在迁移期间是信号的缺省动作（立即结束）
+- 严重程度：建议；类别：接口与合同
+- 位置：计划“谁在什么时候跑”第 5 条；src/server/omp-process.ts（接管时摘掉 OMP 的 SIGINT/SIGTERM/SIGHUP 处理）、server-host.md 启动序列 1（信号与停止通道在 startServer 里挂）
+- 现象：计划说迁移期间“不接停止通道，桌面壳要停就等到 90 秒截止后强制结束”。实际上壳写进标准输入的 `stop` 留在管道缓冲里，startServer 挂上停止通道后立即读到，于是迁移做完、照常启动后马上有序停止，不会等到 90 秒；开发监督进程的重启同理。另一方面，迁移期间进程上没有任何 SIGINT/SIGTERM 监听（OMP 的已被摘掉，宿主的还没挂），终端 Ctrl-C 或 SIGTERM 走缺省动作立即结束进程，靠规则 1 收敛。
+- 为什么是问题：行为本身可接受，但 Spec 要写对：server-host.md 的停止来源与场景要补“认领之后、启动序列之前收到的停止”这一段，否则以后有人在迁移前挂信号处理时不知道这个约定。
+- 建议改法：把上面两句写进新 Spec 与 server-host.md 的“启动序列”；S1 加一例子进程测试：迁移中（用一条睡眠的假迁移）写 stop，断言迁移做完、账本已写、进程以 0 退出且没有进入就绪后的服务。
+
+### 12. “不认领状态根的写者”清单不全；开发状态根共用的风险描述不准
+- 严重程度：建议；类别：遗漏（跨进程）
+- 位置：计划“多进程与别的写者”第 2 条、“开发状态根与测试临时根”第 2 条
+- 现象：(1) 不认领服务端的写者还有：`nbook skill` 写 user/skills 与 agent/skills/locks（src/cli/skill.ts:53、58）；桌面壳在服务端认领之前就写 logs/desktop/*（owned-server.ts:85 的 rotatingLog）并持有 desktop.sock。0001 都不碰这些，但新 Spec 的规则应写明“迁移只能碰服务端独占的数据；有外部写者的路径要么取对方的锁，要么不迁”，并列出这几个。(2) 开发状态根缺省是“每个 worktree 各一份”的包内 .dev-state（src/server/dev/config.ts:7、38），计划说“还没并进 t27 的旧 worktree 用同一个开发状态根”只在显式传同一个状态根时才发生。
+- 建议改法：Spec 的规则补 (1)；交付说明把 (2) 改成“显式共用同一状态根的旧 worktree”。
+
+### 13. 搬迁后仍按 `user://bots/…` 记下的引用会静默失效，计划没列
+- 严重程度：建议；类别：遗漏（消费者切换）
+- 位置：计划“切换消费者”；storage/user.sqlite 的 nbook.explorer/explorer.user-expanded、用户层 nbook.agent/permissionRules、工作台布局里打开的标签
+- 现象：0001 之后 `user://bots` 不再存在；资源管理器展开记录、用户写的 `user://bots/**` 权限规则、编辑器里开着的 `user://bots/lyra/persona.md` 标签都指向不在的地址。开发状态根实查：user.sqlite 与 settings.json 里 `user://bots` 0 处，所以影响窄。
+- 建议改法：不迁，写进 bots.md 或新 Spec 的已知限制一句（开着的标签显示文件不在、规则不再匹配，`bots://` 的写授权照常）。不为此加机制。
+
+### 14. v0.19.2 夹具要按白名单取文件，状态根里有私钥与凭据库
+- 严重程度：建议；类别：遗漏（安全）
+- 位置：计划“发版冒烟与上一版样本”第 2 条、S3；决定 1 的问题 7
+- 现象：状态根下有 agent/identity.key、agent/credentials.db(-wal/-shm)、agent/requests/、logs/（开发状态根实查）。计划只说“不带密钥”。0002 取消后，0001 的测试只需要 user/bots/ 整棵树与 storage/user.sqlite 里 nbook.bots 的记录。
+- 建议改法：S3 写明按白名单复制（user/bots/**、storage/user.sqlite 经 sqlite3 .dump 只留 nbook.bots 的行后重建），提交前 grep 一遍 sk-、identity、credentials；夹具附生成脚本与 v0.19.2 提交号，保证可重复。
+
+## 对 omp 阻断条目的意见（只答与运行器、0001 有关的第 1、2 条；第 3、4、5 条属 0002，按范围变更跳过）
+
+- omp 第 1 条（长路径状态根时两个服务端可能同时认领）：缺陷成立，不同意定为 t27 的阻断。核实：nb-host/src/server/claim.ts:136-142 的 instanceAddress 在 `<根>/server.sock` 超过 100 字节时改用 `process.env.XDG_RUNTIME_DIR || tmpdir()`，两个环境不同的进程算出不同地址；claim.lock 只在认领那几毫秒持有（:184-196 的 finally 里放掉），之后没有基于真实状态根的独占。但这是 nb-host 认领的既有缺陷，迁移之前插件、会话、SQLite 已经同样暴露，前提也窄（根路径约 90 字节以上、两个进程的 XDG_RUNTIME_DIR/TMPDIR 不同）。建议另开 nb-host 的问题修（例如认领成功后对 `<根>/server.claim.lock` 用 nb-flock 持有进程级锁到退出，独占就只看真实状态根），t27 的计划里只写“依赖认领的独占，已知缺陷见某某”。
+- omp 第 2 条（迁移中途被杀，旧版本运行器看不到进行中的迁移）：同意问题成立，同我第 7 条；但以 0001 一条迁移、且之前的版本都不读账本来看，现在没有能触发它的版本组合，我定为重要而不是阻断。要点是第一个发布的运行器就要把“进行中”写进账本并拒绝任何不认识的 id，这一点必须在 S1 落实。
+
+## 按影响排序的索引（有效条目）
+
+- 阻断：无。
+- 重要：第 7 条（账本跨版本合同：进行中与 schema）、第 8 条（Windows 改名瞬时失败、`user` 是同盘链接）、第 1 条（桌面壳读服务端文字违反 desktop-shell 输出 5，含更正）。
+- 建议：第 9 条（启动序列两处手抄）、第 11 条（迁移期间的停止与信号写进 Spec）、第 10 条（备份暂无使用者）、第 12 条（外部写者清单、开发状态根）、第 14 条（夹具白名单）、第 13 条（`user://bots` 旧引用）。
+- 作废：第 2–6 条（只针对 0002）。
+
+## 未发现问题的方面
+
+- 启动顺序：产品入口、开发入口、`nbook start`（cli/start.ts:139-160 在本进程内调 runServerProcess）、桌面壳（owned-server.ts 起 server/main.js）都经 process.ts:138-155，认领先于 prepareInstalledPlugins；fixture-entry.ts:75-87 同样顺序；claimed-server.ts 不做插件准备也不调迁移，与计划一致。src 下 startServer 与 prepareInstalledPlugins 没有别的调用者。
+- 迁移期间认领应答为 starting：认领一成功就应答（server-host.md:52），nbook start 的 60 秒等待与桌面壳的就绪轮询（只认 ready 且 pid 相同）都能等过一次改名。
+- 0001 状态表：L 目录/N 空目录时先删 N 再改名，中途被杀落到“L 目录、N 不在”，重跑收敛；改名之后的头像目录处理只看 N，重跑也收敛。t30 的 `.staging-*`、`.upload-*`、`.removed-<id>/`、`.removed.json` 随整体改名搬走，recoverBots（create.ts:175 起）对新容器照常处理。
+- 消费者清单：仓库（不含旧包）里拼 `user/bots` 的代码只有计划列出的那些文件（plugin.ts:97、bots.ts、create.ts、scheme.ts、avatar.ts 的注释，bots.test.ts、avatar.test.ts、permissions.test.ts:675，三个 e2e）；文档只有 bots.md、memory.md；locales 与其它包 0 处。
+- v0.19.2 的 bots 插件在缺省预设登记后即 service.start()（git show v0.19.2 的 plugin.ts:93），升级冒烟“上一版首次启动就建出缺省 bot”的前提大概率成立，S3 仍按计划实测。
+- 开发状态根实查：user.sqlite 与 settings.json 里没有 `user://bots`。
+
+## 数量
+
+有效 9 条：阻断 0、重要 3、建议 6；另有 5 条因 0002 取消作废。
+
+## 补充（交回前核实）
+
+- 第 8 条的 graceful-fs 说法已核实：node_modules/graceful-fs/polyfills.js:88-105，仅在 Windows 上对 rename 的 EACCES、EPERM、EBUSY 退避重试，直到距开始 60000 毫秒。
+- 第 11 条“壳写的 stop 留在管道缓冲里、挂上停止通道后立即读到”是从管道语义与代码推断的，未实测；第 11 条建议的子进程测试就是用来证实它的。
+
+### 15. 迁移结果进诊断存储：现成的通路是“先缓冲、startServer 里接上”，应复用而不是另加一种；失败启动时详情只在标准错误
+- 严重程度：建议；类别：依赖的机制
+- 位置：计划“谁在什么时候跑”第 4 条（“推断：要加一个选项”）；src/plugin-platform/backend/startup.ts:79-83、90-100（PluginsPreparation.connectDiagnostics 与 diagnosticSink：准备期的诊断先缓冲，接上存储后一并交出）；src/server/start.ts:201（startServer 在建好诊断存储后调 prepared.connectDiagnostics）
+- 现象：StartServerOptions（start.ts:50-87）现在没有带迁移结果的选项，计划的推断成立；但同一问题（诊断存储建立之前的记录）已经有一套做法。
+- 建议改法：成功启动时，迁移运行器交出同形状的 `connectDiagnostics`（或把迁移结果并进 prepared 的缓冲），startServer 在 :201 一并接上，记 runtime.state-migration.applied / left-data；不另造一条“结果对象交给 startServer 再补记”的路径。失败启动时没有诊断存储，记录只在标准错误一行（桌面壳落进 logs/desktop/server-output.log），新 Spec 写明这一点，与第 1 条的退出码改法配合。
+
+## 数量（更新）
+
+有效 10 条：阻断 0、重要 3（第 1、7、8 条）、建议 7（第 9–15 条）；另有 5 条（第 2–6 条）因 0002 取消作废。另：第 12 条里的一处行号（owned-server.ts:83 改为 :85）是用 sed 原地改的，不是追加。
