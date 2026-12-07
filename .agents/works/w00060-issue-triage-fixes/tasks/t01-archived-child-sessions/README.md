@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t01-archived-child-sessions
-status: planned
+status: active
 updated: 2026-12-07
 ---
 
