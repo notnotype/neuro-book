@@ -179,6 +179,65 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
         await close();
     }, 90_000);
 
+    it("作品标注按效果（输出 29）：十处调用点（四个工具、六个 eval 方法）逐个核对，写入与还原不写 project 也标、成功与世界侧失败都标，读取只在写了 project 时标；取书失败不标", async () => {
+        const {run, other, close} = await bound();
+        // 表要覆盖全部十处，且各行的效果与声明表一致：声明的效果与调用点传给 withWorld 的各写一份，两头不对就会在这里露出来。
+        const declaredEffects = Object.fromEntries([...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS].map((item) => [item.id, (item.declaration as unknown as {effect: string}).effect]));
+        let serial = 0;
+        const create = (): Record<string, unknown> => ({title: "建", edits: [{op: "create", name: `新${String(++serial)}`, kind: "物品"}]});
+        /** `revision` 是同一本书里刚写的一条修订，只有还原用。 */
+        const rows: ReadonlyArray<{id: string; effect: "read" | "write"; args: (revision: string) => Record<string, unknown>}> = [
+            {id: AGENT_TOOL_IDS.lookup, effect: "read", args: () => ({names: ["甲"]})},
+            {id: AGENT_TOOL_IDS.tree, effect: "read", args: () => ({})},
+            {id: AGENT_TOOL_IDS.read, effect: "read", args: () => ({entry: "甲"})},
+            {id: AGENT_TOOL_IDS.write, effect: "write", args: create},
+            {id: OBJECT_TOOL_IDS.query, effect: "read", args: () => ({})},
+            {id: OBJECT_TOOL_IDS.get, effect: "read", args: () => ({entry: "甲"})},
+            {id: OBJECT_TOOL_IDS.schema, effect: "read", args: () => ({})},
+            {id: OBJECT_TOOL_IDS.history, effect: "read", args: () => ({})},
+            {id: OBJECT_TOOL_IDS.edit, effect: "write", args: create},
+            {id: OBJECT_TOOL_IDS.revert, effect: "write", args: (revision) => ({revision})},
+        ];
+        expect(rows.map((row) => row.id).toSorted()).toEqual(Object.keys(declaredEffects).toSorted());
+        expect(rows.map((row) => [row.id, row.effect])).toEqual(rows.map((row) => [row.id, declaredEffects[row.id]]));
+
+        // 两本书里都先有“甲”，读取才有成功的结果可标。
+        for (const project of [{}, {project: other.name}]) expect((await run(AGENT_TOOL_IDS.write, {...project, title: "建甲", edits: [{op: "create", name: "甲", kind: "物品"}]})).status).not.toBe("error");
+        for (const row of rows) {
+            for (const mode of [{label: "不写 project", project: {}, book: "book", writtenProject: false}, {label: "写别的书", project: {project: other.name}, book: "other", writtenProject: true}]) {
+                const made = row.id === OBJECT_TOOL_IDS.revert ? await run(AGENT_TOOL_IDS.write, {...mode.project, ...create()}) : null;
+                const result = await run(row.id, {...mode.project, ...row.args(made === null ? "" : (made.details as {revision: string}).revision)});
+                const label = `${row.id}（${mode.label}）`;
+                expect(result.status, `${label}：${result.text}`).not.toBe("error");
+                const marked = row.effect === "write" || mode.writtenProject;
+                expect(result.text.startsWith(`作品：${mode.book}｜`), label).toBe(marked);
+                if (!marked) expect(result.text.startsWith("作品："), label).toBe(false);
+            }
+        }
+
+        // 世界侧的写入失败也标：漏写 project 时最先露出来的常是回落的那本书里找不到条目，书名是模型发现落错书的线索。
+        const missing = {title: "挂在不存在的上级下", edits: [{op: "create", name: "孤儿", kind: "物品", parent: "不存在的上级"}]};
+        for (const id of [AGENT_TOOL_IDS.write, OBJECT_TOOL_IDS.edit]) {
+            const mine = await run(id, missing);
+            expect(mine.status, id).toBe("error");
+            expect(mine.text.startsWith("作品：book｜"), `${id}：${mine.text}`).toBe(true);
+            const theirs = await run(id, {project: other.name, ...missing});
+            expect(theirs.status, id).toBe("error");
+            expect(theirs.text.startsWith("作品：other｜"), `${id}：${theirs.text}`).toBe(true);
+        }
+        const noRevision = await run(OBJECT_TOOL_IDS.revert, {revision: "r-没有这条"});
+        expect(noRevision.status).toBe("error");
+        expect(noRevision.text.startsWith("作品：book｜"), noRevision.text).toBe(true);
+
+        // 取书失败（文字自带书的信息）不标。
+        for (const id of [AGENT_TOOL_IDS.write, OBJECT_TOOL_IDS.edit, OBJECT_TOOL_IDS.revert]) {
+            const refused = await run(id, {project: "没有这本", ...(id === OBJECT_TOOL_IDS.revert ? {revision: "x"} : create())});
+            expect(refused, id).toMatchObject({status: "error", code: "unknown-project"});
+            expect(refused.text.startsWith("作品："), id).toBe(false);
+        }
+        await close();
+    }, 240_000);
+
     it("找不到书：写没登记的名字、写地址、所属的作品已不在书架上，回话各按来源说，不含项目 id", async () => {
         const {run, runAs, book, other, close} = await bound();
         const unknown = await run(AGENT_TOOL_IDS.lookup, {project: "没有这本", names: ["星瑕"]});

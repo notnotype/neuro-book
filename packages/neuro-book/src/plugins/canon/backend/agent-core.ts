@@ -46,8 +46,9 @@ export type Call = <M extends CanonMethod>(method: M, input: CanonInput<M>) => P
  *
  * 会话所属的作品只在这里（`session` 参数的解构）读一次，原样交给 `withBook`；别处读它，架构测试会拦。
  *
- * `effect` 决定标不标：读取结果只在调用写了 `project` 时标；写入与还原的回话无论写没写都标。漏写 `project` 的写入会静默落到会话
- * 所属的作品，回话里的作品名是模型唯一的线索。失败的结果不标：失败文字本来就说明白了出在哪。
+ * `effect` 决定标不标：读取的成功结果只在调用写了 `project` 时标，读取失败不标；写入与还原的回话无论写没写都标，成功与世界侧失败都标。
+ * 漏写 `project` 的写入会静默落到会话所属的作品，回话里的作品名是模型唯一的线索，而漏写时最先露出来的常是失败（落到的那本书里
+ * 找不到条目、校验不过）。取书失败（`withBook` 的 `fail`）不标：它的文字自带短名与清单，本来就说明白了出在哪。
  */
 export async function withWorld(
     services: Pick<CanonAgentServices, "projects" | "remote">,
@@ -64,9 +65,9 @@ export async function withWorld(
     }, (code, text) => failed(code, text));
 }
 
-/** 成功的结果文字行首标“作品：<短名>｜”（输出 29）：写入与还原总标，读取只在写了 `project` 时标。`details` 不变。 */
+/** 结果文字行首标“作品：<短名>｜”（输出 29）：写入与还原总标（成功与失败），读取只在写了 `project` 的成功结果上标。`details` 不变。 */
 function marked(book: BookRef, effect: "read" | "write", result: ToolResult): ToolResult {
-    if (result.status === "error" || (effect === "read" && !book.explicit)) return result;
+    if (effect === "read" && (result.status === "error" || !book.explicit)) return result;
     return {...result, text: `作品：${book.name}｜${result.text}`};
 }
 
