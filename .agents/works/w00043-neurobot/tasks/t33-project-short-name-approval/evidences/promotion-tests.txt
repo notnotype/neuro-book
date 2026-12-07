@@ -1,0 +1,40 @@
+w00043 t33 Spec 晋升前补测试：报告
+
+提交：111863d9b（分支 w00043-t33/promo-tests，worktree .worktree/w00043-t33-promo）
+改动文件（packages/neuro-book/src/plugins/agent/）：permissions.test.ts、builtin-tools-project.test.ts、backend/project-names.ts（只改文件头注释）
+
+一、新增用例
+1. permissions.test.ts「查不到主项目的短名时不改写：projects://<短名>/ 写法绕过项目规则、结果头保留短名；本书加回并重读后同一写法被 rule-denied」
+   守：resources.md 输出 1「查不到主项目的短名时不改写」；permissions.md 输出 8 的已知限制「短名表里查不到主项目时不改写，短名写法绕过规则，直到下一次打开会话时的读更新了表」。
+   做法：真实 nbook.agent 与真实项目；本书移出后重读，等 project-name-unknown 诊断出现（说明短名表已换过），再把本书登记回去、不重读，此时登记表有它而短名表没有；在 SECRET_RULES 下写 projects://book/secret/x.md：status ok、结果头保留 [projects://book/secret/x.md#、文件写出。再建一个别的作品的会话触发重读，等短名写法被 rule-denied，同一写法再写得 rule-denied、文件没写出。
+2. builtin-tools-project.test.ts「审批预览与内核资源接口对 projects://<短名>/a.md 的呈现，与 project://、projects://<id> 相同」
+   守：resources.md 输出 1 里「审批预览与内核资源接口」一句。
+   做法：真实项目子进程与真实 ProjectNameTable（场地真实登记表）；三种写法的 preview("nbook.agent.write") 逐字相同（地址写 project://a.md，before/after 一致）；filesFor 交出的 session.expand 三种写法得同一全局地址 projects://<id>/a.md，session.read 读到同一份内容。
+3. builtin-tools-project.test.ts「短名按字面精确比较：projects://Book/x、projects://bo%6Fk/x 不改写（落到找不到项目）；无斜杠的 projects://book 改写成 projects://<id>」
+   守：resources.md 输出 1「不转小写、不解码」与无斜杠写法。
+   做法：expand 对两种写法原样返回、read 得 not-found；projects://book、projects://book/x.md 改写成 projects://<id>[/x.md]。
+
+二、过期注释与等待（第 4 项）
+- permissions.test.ts 里两个用例原先靠“建会话前读完才返回的重读”，现实是打开会话时 void refreshNames() 不等，断言只是碰巧晚于读完成。改成可观察的等待，不加固定时长：
+  - 新增 describe 内辅助 untilRuleDenied(session, 前缀)：反复写该前缀下 secret/ 的新文件（每次不同文件名），直到被规则拒绝，说明该短名写法已改写成本书，即短名表里有了这本书。
+  - 「会话开着时本书移出、旧短名被别的作品占用……」：建占用者会话后加 await untilRuleDenied(session, "projects://book-2/")。
+  - 「诊断 project-name-unknown」：改用 SECRET_RULES；每次重读后等诊断条数到位（untilUnknown，轮询 touch），加回本书的那一步原来的断言在读未完成时会空过，现在先 untilRuleDenied 再断言“不重复写”。
+- backend/project-names.ts 文件头：把“每次整张换掉……旧表会把它一直改写成这本书”改成区分“存的一份每次读完整张替换”与“改写时每次现查这份表（resources.ts）”，并写明旧表只在下一次读完成之前有效。
+
+三、验证（均看退出码）
+- packages/neuro-book bun run typecheck：0（负载 13 到 16，花了很久）
+- bun test --timeout 120000 permissions.test.ts builtin-tools-project.test.ts resources.test.ts：exit 0，94 pass、0 fail（输出 /tmp/w00043-promo/t33/tests-run.txt）
+- 仓库根 bun run governance:check：0，failures 与 warnings 都为空
+- 提交前 git diff --check 与 git diff --cached --check 各单独跑，均 0
+
+四、变异（提交后，恢复用 git show HEAD:<文件> > <文件>，恢复后 git status 干净）
+- A 改写比较换成 toLowerCase（两边）：builtin-tools-project.test.ts 1 fail，正是用例 3（mutA.txt）。
+- B 去掉 resources.ts 里 projects:// 短名改写分支（filesFor 的改写）：builtin-tools-project.test.ts 2 fail，用例 2 与用例 3（mutB.txt）；permissions.test.ts -t 短名 7 fail 1 pass，含新增的“查不到时不改写”与改成可观察等待后的两个旧用例（等不到被拒绝，各约 33 秒超时，mutB2.txt）。
+- C 查不到短名时也改写（nameOf 为 undefined 视作匹配）：用例 1 fail（mutC.txt）。
+
+五、没补的与原因
+- 登记表读卡住不挡住激活与打开会话：按说明不补（src/server/dev/sample.test.ts 已有）。
+- 用例 2 没覆盖 plugin.ts 里预览走 runtime.projectNames 的接线（核对报告说需要 remote previewApproval 一层，说明未要求）；这里测的是 preview 函数与 filesFor 本身，传入真实 ProjectNameTable。
+- permissions.md 已知限制 P4、P6、P7 仍无断言（说明里不要求补）；P5 由用例 1 覆盖。
+
+六、遗留问题：无。注意：这次 typecheck 时机器负载高，单跑 vue-tsc 就慢；未发现用例时序问题，建议并回前再看一次负载。
