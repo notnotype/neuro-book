@@ -28,8 +28,8 @@ updated: 2026-12-03
 
 ## 当前状态
 
-2026-12-03 经 nbdev 新建；[计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写、已答（决定 3、4），计划第 2 稿后，决定 6 改了 key，待改第 3 稿。
+2026-12-03 经 nbdev 新建；[计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写、已答（决定 3、4），计划第 2 稿后，决定 6 改了 key，第 3 稿已按它改好（沿用旧 key，同 key 换版本，不迁移）。第 3 稿读代码发现：去掉 `hidden` 后每次“新建会话”会先弹“选择 Profile”（现有 Spec `agent/conversation.md` 输出 1：不隐藏且可用的 Profile 多于一个时先选），e2e 里约 10 处新建要处理选择框；计划按现有 Spec 做、不改规则，写进“待开发者确认”。
 
 ## 下一步
 
-1. 计划改第 3 稿（沿用旧 key、去掉迁移与对 t27 的依赖），设计审查，派 coder。
+1. 设计审查（Sonnet），处理后写 planned Spec，派 coder。

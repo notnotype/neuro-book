@@ -1,4 +1,6 @@
-# t31 实施计划：星璃岗位与默认岗位，去掉常驻助手（第 2 稿）
+# t31 实施计划：星璃岗位与默认岗位，去掉常驻助手（第 3 稿）
+
+第 3 稿相对第 2 稿：按开发者 2026-12-07 的决定 6（[Task README](README.md)“决定”6）星璃岗位沿用旧 key `nbook.bots.companion`，不换 key、不迁移，t31 不再依赖 t27。第 2 稿里“换新 key `nbook.bots.lyra`、已有 bot 与主对话交 t27 迁移、`LYRA_PROFILE` 常量、version 从 1 起”整套作废；新增“已有 bot 与主对话：同 key 换版本”一节（读代码核实的升级路径）；“后台”一组与新建会话的核对结果有一处与第 2 稿不同（新建会话多一步选择），见“Profile 页‘后台’一组与其它界面”。逐条去向见末节“设计审查的处理”的“2026-12-07 决定 6 带来的改动”。
 
 ## Context
 
@@ -10,7 +12,7 @@
 开发者答[待定问题](questions.txt)（README 的“决定”3–4）：
 
 - 问题 1 选 A：书里的星璃会话不带记忆；元指令里“记忆与回想”一节只在 bot 里出现。
-- 问题 2 选 B：星璃岗位换新 key，已有 bot 记录与主对话交 [t27](../t27-state-migrations/README.md) 的统一迁移脚本；t31 要等 t27 或与它一起合入。
+- 问题 2：原选 B（换新 key、交 t27 迁移），2026-12-07 被决定 6 取代：沿用旧 key `nbook.bots.companion`，只改名字（“星璃”）、提示词与 `hidden`（去掉），已有 bot 与主对话、Profile 设置里按 key 存的模型与审批模式、Profile 笔记目录都不动，下次打开时按现有的 Profile 版本机制换上新写法（起因：t27 的 omp 审查数出 27 条里约 11 条、5 条阻断中的 4 条只因原地改写会话日志、bot 记录、设置文件与笔记目录才有）。
 - 问题 3 选 A：星璃预设绑星璃岗位；写作助手当 bot 岗位的能力保留给第三方预设。
 - 问题 4 选 A：内置人设换成 Lyra 人设的改写版，已建 bot 的 `persona.md` 不动。
 - 问题 5 选 A：w00050 的手记不作种子，另建 Task；元指令不点名具体文件。
@@ -18,47 +20,47 @@
 
 现状（文件:行）：
 
-- 常驻助手 `nbook.bots.companion`：`packages/neuro-book/src/plugins/bots/backend/profile.ts:22`（声明，`hidden: true`）、`:31-49`（实现，version 3）。系统提示词只有 `role`、`work` 两节；模板把 `persona` 摆进系统块、把 `memory` 与 `opening` 摆进历史前的一条 user 消息（`:41-47`）。key 常量在 `bots/shared/contracts.ts:15`（`COMPANION_PROFILE`）。
+- 常驻助手 `nbook.bots.companion`：`packages/neuro-book/src/plugins/bots/backend/profile.ts:22`（声明，`hidden: true`）、`:31-49`（实现，version `"3"`）。系统提示词只有 `role`、`work` 两节；模板把 `persona` 摆进系统块、把 `memory` 与 `opening` 摆进历史前的一条 user 消息（`:41-47`）；声明只引用模式扩展 `nbook.agent.modes`，没有 `skills`、`stickers`（白名单空）。key 常量在 `bots/shared/contracts.ts:15`（`COMPANION_PROFILE`）。
 - 缺省预设：`packages/neuro-book/src/plugins/bots/plugin.ts:27`，预设 id `nbook.bots.lyra`（`shared/contracts.ts:17` 的 `DEFAULT_PRESET`），岗位 `nbook.bots.companion`，人设 `bots/builtin/lyra/persona.md`（文件自己写明是“第一版摘要，定稿由 w00050 给出后替换”），没有记忆种子。
 - 写作助手：`packages/neuro-book/src/plugins/agent/backend/builtin/profiles/main.ts:69-89`（version 7），`system` 是固定数组，不写 `prompt`，即缺省布局；规则文件扩展 `nbook.agent.rules` 内嵌在主创的 `extensions` 里（`main.ts:76`、`rules.ts:11,48`），没有作为插件贡献。
 - 人设与记忆的扩展 `nbook.bots.memory` 是自动扩展，装在每个会话里，只有 `bot://` 能改写成 `bots://` 的会话（归属 bot 的主对话）才交内容（`bots/backend/memory.ts:451-490`）。所以写作助手当 bot 的岗位时，人设与记忆已经经缺省布局的稳定通配槽进系统块（`docs/specs/harness/profile.md` 输出 1、16）；书里的会话两个槽是空的。
 - 开发者的 Lyra（不在仓库）：`packages/neuro-book/.dev-state/user/profiles/lyra-core.ts`。英文元指令 `META_DUAL_CODEX`（`:84-105`，四节：思考与输出、记忆与回想、日常与创作、对话格式）、中文人设 `LYRA_PERSONA_INNER_NARRATOR`（`:110-120`）、自带的记忆扩展经 `opening()` 读 `profile://memory/INDEX.md` 与 `master.md`（`:126-156`），工具只有读写四件（`:33-36`），version 22。
 - 视图能看到会话头的主项目与归属：`packages/nb-harness/src/kernel/session/session.ts:143-149`（`ToolSessionContext` 带 `project`、`owner`），`system` 可以是 `(view) => 节点`（`packages/nb-harness/src/kernel/api/profile.ts:63`，渲染在 `kernel/view/request.ts:154`）。两者都取自会话头，会话一生不变，按它们分支不影响前缀缓存。
-- `nbook.bots.companion` 已随 v0.18.0 起的版本发布（`git show v0.19.2:packages/neuro-book/src/plugins/bots/plugin.ts:27`）：用户的状态根里已有岗位是它的 bot `lyra` 与主对话 `bot-lyra`。开发状态根里也是：`bot-lyra/session.jsonl` 的会话头与 3 条 `profileChanged`（`created` 一条、`code-updated` 两条）都写着 `nbook.bots.companion`，`index.json` 的 `profile` 同样（2026-12-03 查）。
-- 会话打开时用的 Profile 是最后一条 `profileChanged` 的，没有才用会话头的（`nb-harness/src/kernel/session/session.ts:689-691`）；fork 带走最后一条 `profileChanged`（`session.ts:749-750`）。
+- `nbook.bots.companion` 已随 v0.18.0 起的版本发布，已发布的 version 依次是 `"1"`（首版）、`"2"`（v0.18.0 至 v0.19.1）、`"3"`（v0.19.2）（`git show v0.19.2:packages/neuro-book/src/plugins/bots/backend/profile.ts` 与各 tag 的同一文件，2026-12-07 查）：用户的状态根里已有岗位是它的 bot `lyra` 与主对话 `bot-lyra`。开发状态根里也是：`bot-lyra/session.jsonl` 的会话头与 3 条 `profileChanged`（`created` 一条、`code-updated` 两条）都写着 `nbook.bots.companion`，`index.json` 的 `profile` 同样（2026-12-03 查）。
+- 会话打开时用的 Profile 是最后一条 `profileChanged` 的，没有才用会话头的（`nb-harness/src/kernel/session/session.ts:690-691`）；fork 带走最后一条 `profileChanged`（`session.ts:749-750`）。
 
-依据：[`agent/builtin-profiles.md`](../../../../../docs/specs/agent/builtin-profiles.md)、[`agent/contributions.md`](../../../../../docs/specs/agent/contributions.md)（官方槽位、按需扩展）、[`agent/profile-settings.md`](../../../../../docs/specs/agent/profile-settings.md) 输出 2、8、[`agent/sessions.md`](../../../../../docs/specs/agent/sessions.md) 输出 26、[`bots/bots.md`](../../../../../docs/specs/bots/bots.md) 输出 2、3、6、17、[`bots/main-conversation.md`](../../../../../docs/specs/bots/main-conversation.md) 输出 5、9、10、[`bots/memory.md`](../../../../../docs/specs/bots/memory.md) 输出 2–5、[`harness/profile.md`](../../../../../docs/specs/harness/profile.md)、[提示词规范](../../../../../docs/standards/prompts.md)；t27（业务代码不写兼容迁移，统一迁移脚本）、t25（槽位约定的提案，本 Task 只用现有的官方槽位，不等它）。
+依据：[`agent/builtin-profiles.md`](../../../../../docs/specs/agent/builtin-profiles.md)、[`agent/contributions.md`](../../../../../docs/specs/agent/contributions.md)（官方槽位、按需扩展）、[`agent/profile-settings.md`](../../../../../docs/specs/agent/profile-settings.md) 输出 2、8、[`agent/sessions.md`](../../../../../docs/specs/agent/sessions.md) 输出 26、[`agent/conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 1、[`bots/bots.md`](../../../../../docs/specs/bots/bots.md) 输出 2、3、6、17、[`bots/main-conversation.md`](../../../../../docs/specs/bots/main-conversation.md) 输出 2、5、9、10、[`bots/memory.md`](../../../../../docs/specs/bots/memory.md) 输出 2–5、[`harness/profile.md`](../../../../../docs/specs/harness/profile.md) 输出 11、[`harness/extensions.md`](../../../../../docs/specs/harness/extensions.md) 输出 28、[提示词规范](../../../../../docs/standards/prompts.md)；t25（槽位约定的提案，本 Task 只用现有的官方槽位，不等它）。t27 已取消岗位 key 的迁移（决定 6），t31 不依赖它，也不向它交任何迁移项。
 
 工作方式：提示词与 Profile 由主会话写；切片小，不派编码子代理。Spec 先改成 planned 再实现。
 
 ## 技术选型
 
-无通用问题。复用：内核的模板节点与 `(view) => 节点` 形式的 `system`；按需扩展的声明方式（`agent/backend/permissions/modes.ts:65`）；`bots.test.ts` 已有的 `outline()`、`slotText()` 预览工具。
+无通用问题。复用：内核的模板节点与 `(view) => 节点` 形式的 `system`；按需扩展的声明方式（`agent/backend/permissions/modes.ts:65`）；`bots.test.ts` 已有的 `outline()`、`slotText()` 预览工具与“关掉世界、同一状态根再开一个”的写法（`bots.test.ts:1990-2016`）。
 
 ## 关键设计
 
 ### 星璃岗位放在 `nbook.bots`，key 与名字
 
 - 放在 `nbook.bots`：预设、人设文件、`persona` 与 `memory` 两个槽的内容都归它；`nbook.agent` 不依赖 `nbook.bots`（`bots/bots.md:266`），把星璃放进 `nbook.agent` 要么另存一份人设，要么反向依赖。
-- key：`nbook.bots.lyra`（问题 2 选 B）。理由：与缺省预设的 id `nbook.bots.lyra`（`shared/contracts.ts:17`）对得上，看 bot 记录 `{preset, profile}`、设置文件、会话头时一眼认出是星璃；`companion` 是被去掉的“常驻助手”的叫法，留着会让读日志的人以为那个岗位还在。预设与 Profile 是两个贡献点的 id，各自在点内唯一（`docs/specs/runtime/plugins.md:29`“id 在全部存活登记中唯一”说的是贡献点本身；两条贡献同 id 不冲突是推断，S2 的目录测试与预设测试一起跑来兜底）。
-- 常量 `COMPANION_PROFILE` 改名 `LYRA_PROFILE`，值 `nbook.bots.lyra`；业务代码里不留旧 key，也不认它（不写别名、不写兼容）。名字“星璃”，说明写“星璃陪你写：真典在心里查资料、用工具，星璃开口和你说话。”（措辞实施时定）。图标沿用 `i-lucide-sparkles`。
-- 文件：`bots/backend/profile.ts` 改写成星璃岗位（文件名改成 `lyra-profile.ts`，同目录的 import 跟着改），导出 `LYRA` 声明与 `lyraProfile({persona})`。
+- key：沿用 `nbook.bots.companion`（决定 6）。常量 `COMPANION_PROFILE`（`shared/contracts.ts:15`）、声明 `COMPANION`、函数 `companionProfile()`、文件 `bots/backend/profile.ts` 都不改名，业务代码、Spec 与测试里写着这个 key 的地方都不动。理由：key 已发布、写在用户状态根的 bot 记录、会话头、`profileChanged`、设置文件与笔记目录名里，换 key 就要原地改写这些数据（决定 6 的起因）。代价：读代码的人见到 `companion` 会以为还是“常驻助手”，所以在 `shared/contracts.ts` 的常量处与 `profile.ts` 文件头各写一句：key 沿用已发布的名字，岗位现在是星璃，不能换 key（换了要迁移用户状态）。预设 id `nbook.bots.lyra` 与 key 不同名，两者是两个贡献点的 id，各自在点内唯一，本来就并存。
+- 名字改成“星璃”，说明写“星璃陪你写：真典在心里查资料、用工具，星璃开口和你说话。”（措辞实施时定）。图标沿用 `i-lucide-sparkles`。去掉 `hidden: true`，以及 `profile.ts:19-21` 那段“不给人选”的注释（换成不 `hidden` 的理由：决定 2）。
+- 文件：`bots/backend/profile.ts` 原地改写成星璃岗位，导出 `COMPANION` 声明与 `companionProfile({persona})`，`plugin.ts:38,60,64,132` 的引用只补参数。
 
 ### 星璃岗位的声明
 
-`agentProfile(LYRA_PROFILE, {...})`：
+`agentProfile(COMPANION_PROFILE, {...})`：
 
 | 字段 | 值 | 理由 |
 |---|---|---|
 | `tools` | `MAIN_PROFILE_TOOLS`（`agent/shared/contracts.ts:56`） | 在书里写作要同主创；用户的 Lyra 只有读写四件，不够 |
-| `referencedExtensions` | `nbook.agent.modes`、`nbook.agent.rules` | 模式同主创；规则文件见下文 |
-| `agents` | `allowed`、`recommended` 都是 `nbook.agent.adhoc` | 同主创与常驻助手 |
-| `skills` | `{allowed: "all"}` | 同主创 |
-| `stickers` | `{allowed: ["builtin.lyra"]}` | 星璃自己的表情包 |
-| `hidden` | 不写 | 决定 2 |
+| `referencedExtensions` | `nbook.agent.modes`、`nbook.agent.rules` | 模式同主创；规则文件见下文。原来只引用模式 |
+| `agents` | `allowed`、`recommended` 都是 `nbook.agent.adhoc` | 同主创与现在的常驻助手 |
+| `skills` | `{allowed: "all"}` | 同主创；原来没有声明（白名单空） |
+| `stickers` | `{allowed: ["builtin.lyra"]}` | 星璃自己的表情包；原来没有声明 |
+| `hidden` | 去掉 | 决定 2 |
 | `starters` | 不写 | 见“不做” |
 
-日程的四个工具（`bots.md` 输出 3 里 planned 的那句）随 t10 加到星璃岗位，本 Task 只把那句从常驻助手挪过来。
+`skills`、`stickers` 与 `rules` 三项是对已有 bot 主对话的行为变化，影响见“已有 bot 与主对话：同 key 换版本”。日程的四个工具（`bots.md` 输出 3 里 planned 的那句）随 t10 加到星璃岗位，本 Task 只把那句从常驻助手挪过来。
 
 ### 星璃岗位的提示词
 
@@ -75,15 +77,27 @@
 3. `role`：星璃此刻在哪里、做什么。`hasProject` 时是“陪 Master 写这本书，书的文件在 `project://`”；否则沿用常驻助手的那句（`bots/backend/profile.ts:24-26`：不绑书、按 `projects://<短名>/…` 读写用户提到的书、中间产物放 `session://`）。
 4. 写书的规矩与工具说明（`work`、`writing`、`addresses`，以及 `<If tool>` 包着的 `shell`、`eval`、`ask`、`delegate`）：与写作助手共用同一份节（问题 6 选 A），见下文“共用的模板与节”。
 
-`prompt`：共用布局 `personaMemoryLayout()`（见下文），即常驻助手现在的摆法。
+`prompt`：共用布局 `personaMemoryLayout()`（见下文），即常驻助手现在的摆法，所以已有主对话的模板不变。
 
-`version`：新 key 从 `1` 起，后面接人设文件内容的 SHA-256 前 8 位与共用节的版本（`"1-<人设哈希>-w<共用节版本>"`）：人设文件或共用的节改了，Profile 哈希跟着变，打开着的会话换上新版本（提示词规范“版本与验证”）。迁移过来的主对话日志里记的是常驻助手的哈希，打开时与新哈希不同，内核写 `profileChanged{code-updated}` 换上新版本（`session.ts:703`）。
+#### `version`
 
-人设文件由 `bots/backend/plugin.ts` 的 `activate` 读：内置资源根已在那里找过（`:75-76`，`builtin-root.ts`），读 `<根>/lyra/persona.md` 交给 `lyraProfile({persona})`。根找不到或读失败时写诊断 `bots.lyra-persona-unreadable`（带原因），星璃岗位照常交出，书里的会话没有 `lyra_persona` 一节；在 bot 里不受影响（人设走槽）。
+沿用旧 key，version 接着已发布的 `"3"` 往上走，不另起：
+
+```
+"<序号>-<人设哈希>-w<共用节版本>"
+```
+
+- **序号**：手升的整数，起点 4（已发布的是 1、2、3，新值不能与任何已发布的值相同，否则按 version 算出的哈希可能与日志里已有的重合）。改了星璃自己的文字（`meta_instruction`、`role`、模板、声明里影响提示词的字段）就升一；提示词规范“版本与验证”（`prompts.md:54`）要求改提示词、改工具要求都升 `version`。
+- **人设哈希**：内置人设文件 `lyra/persona.md` 内容的 SHA-256 前 8 位；读不到人设文件时写 `none`（读不到时书里的会话本来就没有 `lyra_persona`，见下）。
+- **共用节版本**：`WRITER_SECTIONS_VERSION`（见“共用的模板与节”）。
+- 联动：人设文件或共用的节改了，version 字符串跟着变，Profile 哈希（`sha256([id, version, manifest])`，`kernel/extension/assemble.ts:284`；内核不对源码算哈希，`assemble.ts:11-12`）跟着变，打开着的会话在下次打开时写 `profileChanged{code-updated}`（`session.ts:700-705`）。这个联动对 bot 的主对话是多余的（bot 里人设走槽，不读这份文件），代价是内置人设文件每改一次，已有 bot 的主对话多一次系统块换版本与提示词缓存失效；接受，不为它另拆 version。
+- 序号忘升的后果：内核比的是哈希，不是序号。系统块每次请求现算（`kernel/view/request.ts:154`），所以改了文字、哈希没变时新文字照样生效，只是已提交的轮不会按新 Profile 重新渲染；本 Profile 不写 `render`、`turn`、`commit`，重新渲染得出同样的消息，所以实际无害（推断，没有专门的测试）。序号靠提示词规范与 `profile.ts` 文件头的一句话守，不加测试锁。
+
+人设文件由 `bots/backend/plugin.ts` 的 `activate` 读：内置资源根已在那里找过（`:75-76`，`builtin-root.ts`），读 `<根>/lyra/persona.md` 交给 `companionProfile({persona})`。根找不到或读失败时写诊断 `bots.lyra-persona-unreadable`（带原因），星璃岗位照常交出，书里的会话没有 `lyra_persona` 一节；在 bot 里不受影响（人设走槽）。
 
 ### 预设与人设文件（`packages/neuro-book/src/plugins/bots/`）
 
-- `plugin.ts:27` 缺省预设的岗位改成 `LYRA_PROFILE`（问题 3 选 A）；不加别的预设。新建 bot 只从预设建（t30 决定 4），所以新建的星璃也是星璃岗位。写作助手当 bot 岗位的能力不动，留给第三方预设。
+- `plugin.ts:27` 缺省预设的岗位本来就是 `nbook.bots.companion`，不改；不加别的预设（问题 3 选 A）。新建 bot 只从预设建（t30 决定 4），所以新建的星璃也是星璃岗位。写作助手当 bot 岗位的能力不动，留给第三方预设。
 - `builtin/lyra/persona.md` 换成用户 Lyra 的人设（`lyra-core.ts:110-120`）改写的版本（问题 4 选 A）：保留外貌标签、书庭与契约扉页、三条性格；去掉“随身记忆匣”一条（挪进元指令的记忆节，只在 bot 里出现）与“以 `master.md` 为准”一句；不写关系阶段。它同时是新 bot 的 `persona.md` 与书里的 `lyra_persona`。已有 bot 目录里的 `persona.md` 是用户数据，不动（`bots.md:23`“预设更新以后不覆盖已经建出来的 bot”），CHANGELOG 写一句怎样换成新版。
 
 ### 写作助手（`packages/neuro-book/src/plugins/agent/backend/builtin/profiles/main.ts`）
@@ -106,66 +120,74 @@
 
 `shared/` 也打进浏览器包，多出的只是这几段文字常量与模板函数。
 
-### 已有 bot 与主对话：交 t27 的迁移
+### 已有 bot 与主对话：同 key 换版本
 
-业务代码不认旧 key `nbook.bots.companion`，已发布用户状态根里写着它的地方由 t27 的统一迁移脚本改成 `nbook.bots.lyra`（开发者定的规矩：兼容旧设计的迁移不写进业务代码）。
+决定 6 之后，已发布用户状态根里的 bot `lyra`（记录里岗位是 `nbook.bots.companion`）与它的主对话 `bot-lyra`（会话头和每条 `profileChanged` 里的岗位同样是这个 key，哈希是旧版本算出的）不改任何数据。升级后的第一次启动，内核按下面的路径换上新版本。读代码得到的结论如下，推断处标明、由 S2 的真实用例核实。
 
-**t31 交给 t27 的迁移清单**（只改值等于旧 key 的地方，别的 Profile 不碰；同一状态根跑第二次什么都不改）：
+**1. 内核怎么发现、写什么。** `nbook.bots` 启动后在后台对每个已建的 bot 持有主对话（`main-conversation.md` 输出 2；`nb-harness/src/kit/sessions/table.ts:291` 的 `hold` 经 `#acquire` 打开会话），打开走 `openSession`：取最后一条 `profileChanged` 的岗位 key 解析当前的 Profile（`session.ts:690-691`），按当前代码装配出新哈希，与日志里最后一条的哈希比（`session.ts:700-702`）。哈希是 `sha256([Profile id, Profile version, 装配序里每个扩展的 id、版本与所属插件])`（`assemble.ts:284`），所以换了 version 字符串、或装配序里多了扩展（这次多了 `nbook.agent.rules`），哈希都变。不同就写一条 `profileChanged`：`kind: ctrl`、`scope: session`，`data` 是 `{profile: "nbook.bots.companion", hash: 新哈希, from: 旧哈希, reason: "code-updated", manifest: 新的装配清单}`（`session.ts:703`）。没有人调 `changeProfile`，也不经 `nbook.bots`：`nbook.bots` 只管 bot 记录里的 key 能不能解析（`main-conversation.md` 输出 10；`bots/backend/main.ts:227-229`），不看哈希。
 
-| 数据 | 位置 | 改什么 | 依据 |
-|---|---|---|---|
-| bot 记录 | `<状态根>/storage/user.sqlite` 的 `records` 表，`owner = 'nbook.bots'`、`key = 'bots'`（记录格式版本 1） | 每个 bot 的 `profile` | `bots/backend/store.ts:15-24`；改法同 `bots.test.ts:159-164` 的 `rebind` |
-| 创建凭据 | bot 目录里的 `.created.json`（现在 `<状态根>/user/bots/<bot id>/`，`bots/backend/plugin.ts:97`；t09 搬到 `<状态根>/bots/` 后跟着变，两条迁移的先后由 t27 定） | `record.profile` | 记录丢了时按凭据补写记录（`create.ts:224-230`），不改就补回旧 key |
-| 会话头 | `<状态根>/agent/sessions/<会话 id>/session.jsonl` 第一行（`agent/backend/agent.ts:169`） | `profile` | 主对话第 9 条按会话头与 bot 记录比对（`main-conversation.md:72`）；会话头的 `profile` 在 `nb-harness/src/kernel/api/events.ts:342` |
-| `profileChanged` 事件 | 同一文件里 `type` 为 `profileChanged` 的每一条 | `data.profile`；`hash`、`from`、`manifest` 不动 | 打开时用最后一条的 `profile`（`session.ts:689-691`）；只改头不改它，打开仍解析旧 key |
-| 会话索引 | 同目录的 `index.json` | `profile` | 索引从会话头取 `profile`（`nb-harness/src/kernel/log/index-file.ts:26`），重建条件不比 `profile`（`jsonl-store.ts:397`），不改就一直写旧 key |
-| Profile 设置 | `<状态根>/settings.json` 的 `nbook.agent/profileSettings` | 键名（模型、审批模式、`agents`、`skills`、`stickers` 整条跟过去）；任一 Profile 的 `agents.added`、`agents.removed` 里的旧 key | `agent/shared/settings.ts:30-44,119-126`（只有 user 层） |
-| 工具绑定 | `<状态根>/settings.json` 的 `nbook.agent/toolBindings` | 键名 | `agent/shared/settings.ts:43,111-118`（只有 user 层） |
+**2. 什么时候发生、要不要手动。** 持有在启动时做，不等用户打开聊天区；不需要任何手动操作，也不需要备份或脚本。用户 fork 出来的会话没有归属、带着最后一条 `profileChanged`（`session.ts:749-750`），下次打开走同一条路径，各自写一条 `code-updated`。先例：`memory.md:33` 已记着上一次给 `nbook.bots` 加扩展时“第一次打开每个已有会话时，日志里多一条 `profileChanged`，原因 `code-updated`”。
 
-会话日志要扫全部会话，不只 `bot-<bot id>`：主对话的 fork 没有归属、带着最后一条 `profileChanged`（`session.ts:749-750`），也写着旧 key。开发状态根里 2026-12-03 只有 `bot-lyra` 一个会话写着它。
+**3. 受影响与不受影响的：**
 
-逐一核对过、不迁的：`bots-seen`、`bots-pinned` 两条记录按 bot id 存（`bots/backend/unread.ts:29`、`pinned.ts:25`）；`agent.drafts`、`agent.recent-session` 不存 Profile（`agent/web/plugin.ts:161-164`）；删除标记 `.removed.json` 只看在不在（`create.ts:32-33`），墓碑目录不再读；预设 id `nbook.bots.lyra` 本来就是新值；会话正文与工具结果里提到旧 key 的文字是历史，不改；用户自己写的 Profile（`<状态根>/user/profiles/`）若在 `agents` 里写了旧 key，是用户代码，不改，迁移可以报出来（由 t27 定）。
+| 项 | 结果 | 依据 |
+|---|---|---|
+| 系统块 | 下一次请求就是新文字（元指令、`role`、共用节）；系统块在请求最前面，提示词缓存整段失效一次 | `kernel/view/request.ts:154` 每次请求现算 |
+| 已提交的轮 | 哈希变了按新 Profile 重新渲染，但本 Profile 不写 `render`、`turn`、`commit`，模板摆法也与旧的相同（`personaMemoryLayout()` 就是现在的模板），渲染结果应与原来一致（推断，S2 用例 1、2 核实历史消息逐块相同） | `harness/profile.md` 输出 11；`extensions.md` 输出 28 |
+| 压缩摘要 | 不受影响：摘要是 `compaction` 事件里写下的文字，请求里原样放在历史前，不重新生成；压缩请求不走 Profile 模板。摘要里按旧岗位说的话留着，会和新提示词的口吻略有出入，接受 | `kernel/api/events.ts:265-273`；`request.ts:162-164`；`harness/profile.md:22-23` |
+| 槽 `persona`、`memory` 与开场 | 不受影响：`opening()` 与记忆扩展只在建会话、压缩、`/reload`、`/clear` 时取快照，写进日志，重开用日志里的（`code-updated` 不触发） | `kernel/helpers/opening.ts:15-26`；`bots.test.ts:2010-2016`；`memory.md` 验收 2 |
+| 新装进来的 `nbook.agent.rules` | 这个会话的日志里没有它的开场片，片的初值是空（`parts: null`，不出内容）；到下一次压缩、`/reload`、`/clear` 才读 `user://AGENTS.md`（bot 会话没有书，`project://AGENTS.md` 读不到按“没有这份规则”跳过）。新建的 bot 在建会话时就读 | `opening.ts:15-26`；`rules.ts:31-47` |
+| Skill 与表情包白名单 | 声明由空白变成 `"all"` 与 `["builtin.lyra"]`；白名单是按 Profile key 现取的函数，不存进会话日志，所以下一次请求起 bot 主对话的提示词里多出表情包列表、`$` 可选 Skill（推断：取的时机由 `skills`、`stickers` 扩展定，S2 用例 2 看第一次请求的提示词核实）。用户在 Profile 页对这个 key 加减过的，按差量叠在新声明上 | `agent/backend/plugin.ts:152-165`；`skills.md:56` |
+| Profile 页按 key 存的设置 | 保留：`settings.json` 的 `nbook.agent/profileSettings` 与 `toolBindings` 的键都是 `nbook.bots.companion`，key 没变。其中模型、审批模式只是新会话的初值，已有主对话用自己的会话设置（Bot 页的审批模式一行改的是会话自己的 `core.approvalMode`） | `agent/shared/settings.ts:30-44,119-126`；`profile-settings.md` 输出 8；`bots.md` 输出 17 |
+| `profile://` 笔记目录 | 保留：`profile://` 改写成 `profiles://<当前会话的 Profile key>`，落在 `<状态根>/agent/profiles/nbook.bots.companion/`，key 没变就是同一个目录。新提示词不再叫模型读 `profile://memory/…`，目录里已有的内容留在原处，不删不读 | `agent/shared/addresses.ts:17-24`；`agent/backend/schemes.ts:168-186`；`agent/backend/plugin.ts:143` |
+| bot 记录、会话头、会话索引、bot 的 `persona.md`、`bots-seen`、`bots-pinned` | 不动，key 没变 | `bots/backend/store.ts:15-24` |
+| 界面 | `profileChanged` 不进消息流；审批模式控件重取一次快照（是否有可见的闪动未核实，推断没有） | `nb-agent-ui/src/kernel-transcript.ts:210`；`agent/web/approval-mode-control.ts:205-206` |
+| 模式扩展 `nbook.agent.modes` | 本来就引用，装配序里位置不变，状态不变 | 现有声明 |
 
-**主对话不许 `changeProfile` 对迁移的含义**：主对话的 `changeProfile` 得 `owned-session`（`main-conversation.md` 输出 5、`agent/sessions.md` 输出 26），`nbook.bots` 也不替主对话换 Profile（输出 10）；而旧 key 在新代码下解析不到，会话打开就是只读。所以迁移不能在服务端起来之后经运行时 API 换，只能在没有进程持有这个状态根时、直接改上表的文件。这是给同一个岗位改名，不是换岗位：日志里不新增事件，只改 `profile` 字段的值；打开时哈希不同，内核写一条 `code-updated` 换上新版本，已提交的轮按新 Profile 重新渲染（`harness/profile.md` 输出 11），代价是一次缓存失效。它在内核之外改了有归属会话的日志，与“有归属的会话不改写历史”（`agent/sessions.md` 输出 26）字面上相抵，t27 的 Spec 要把“状态迁移改标识符”写成这条的例外；它碰日志与数据格式，审查按高风险走（Opus 加 omp `@review`）。
+**4. 与“主对话不许 `changeProfile`”（`main-conversation.md` 输出 10、`agent/sessions.md` 输出 26）不冲突。** 三个理由：输出 10 说的是 `nbook.bots` 不替主对话换成别的 Profile，这里 key 没变、`nbook.bots` 什么都没做；输出 26 的 `owned-session` 只拦用户指令（`changeProfile`、`rewind`、`switchBranch`、`archive`），拦在会话表给 API 包的一层（`table.ts:193`、`agent/backend/agent.ts:366`），打开会话时内核自己写的 `code-updated` 不经这一层；第 2 稿里“迁移在内核之外改了有归属会话的日志、与输出 26 字面上相抵”的问题随迁移一起没有了：日志一个字节都不由 t31 改。Spec 补一句让这条路径成文（见“Spec 与文档改动”）。
 
-**迁移没跑时新代码的表现**（按现有规则，不为它加代码）：
+**5. 前提与失败。** 新岗位必须在持有的那一刻能装配：它引用的 `nbook.agent.rules` 由 `nbook.agent` 交出，与 `nbook.bots` 同随应用发布。装不上时走现有路径（bot 不可用、主对话不打开，`main-conversation.md` 输出 10），不为它加代码；S2 的用例 1、2 里 bot 都是 `held`。
 
-- 目录里没有 `nbook.bots.companion`：bot `lyra` 的持有状态是 `unavailable{code: "unknown-profile", profile: "nbook.bots.companion"}`，`ensureMain` 得 `bot-unavailable`，主对话不打开、后台不持有，未读停在原值（`main-conversation.md` 输出 10、验收 7）；记录不变（`bots.md` 输出 6）。
-- “Bot”页“岗位”一行写 key 本身（`bots/web/lab/fixtures.ts:126`“岗位解析不到时写 key”）。
-- 已发布用户通常只有这一个 bot，删不掉（t30 决定 3）；能从预设再建一个星璃（新 key），旧主对话的历史与记忆不跟过来。
-- 主对话的 fork 打开后只读 `unknown-profile`（`session.ts:128-135` 的占位装配）。
-- `profileSettings`、`toolBindings` 里旧 key 的条目没人读，星璃用缺省（模型跟随缺省、审批模式跟随默认）；Profile 页按目录列，看不到这些条目（推断）。
-- 迁移若在服务端起来之后才跑：后台持有已经判成不可用，目录没变就不重判（`main-conversation.md` 输出 10“重判”），要到下一次 `ensureMain`（聊天区“重试”、“Bot”页）。所以 t27 要在 `nbook.bots` 激活之前跑完（启动前或服务端停着时的命令行），并且要拿到状态根的认领、不与持有会话日志锁的进程并行。
+**6. 开发状态根。** `.dev-state` 里的 `lyra` 与 `bot-lyra` 同样在下次启动时换上新版本，不需要备份、不需要迁移。
 
-**合入顺序**：t27（迁移机制加上表这一条）先合入，或与 t31 同一批合入；t31 不单独合入 master、不先发版。t27 尚未开工（[t27 README](../t27-state-migrations/README.md)“当前状态”），t31 的实现可以先在分支上做完，合入等 t27。开发状态根（`.dev-state`）里的 `lyra` 在迁移跑之前会变成不可用：分支上的测试用全新状态根，开发服务上的手测在跑过迁移（先备份 `.dev-state`）之后做。
+**仍不确定、靠 S2 用例核实的：** 已提交的轮重新渲染后逐块相同（用例 1 与 2 都看）；白名单由空变 `all` 与 `builtin.lyra` 后第一次请求里的样子、`nbook.agent.rules` 在旧日志里没有开场片所以 `reload` 之前不出内容（只有用例 2 能测：两个世界都跑新代码时这两项没有差别）；旧版本真实写下的日志在新代码下打开的表现（用例 2）。内核自己的日志格式兼容不归 t31 管。
 
 ### Profile 页“后台”一组与其它界面
 
-不改代码，重核一遍：
+去掉 `hidden` 不改界面代码，但逐处核对过效果（读代码，2026-12-07），其中新建会话一处与第 2 稿的说法不同：
 
-- `hidden` 的内置 Profile 只剩“临时帮手”（`agent/backend/builtin/profiles/adhoc.ts:24`）与“会话标题”（`session-title.ts:22`），“后台”一组就是这两个；分组规则按 `hidden`，与具体 Profile 无关（`profile-settings.md` 输出 2），Spec 不改。
-- 旧 key 不在目录里，Profile 页没有它的一项；星璃岗位不 `hidden`，排进可选的一组，详情多出审批模式一行（`profile-settings.md` 输出 8 只对 `hidden` 的不显示）。
-- 新建会话的菜单里多一项“星璃”，缺省仍是写作助手（`agent/web/session-host.ts:1297`）。
-- “Bot”页“岗位”一行：名字由 `profileNames` 按 key 取，新 key 下写“星璃”，“在 Profile 中打开”聚焦 `nbook.bots.lyra`。
-- Lab：`agent/web/lab/profile-samples.ts` 里没有常驻助手（2026-12-03 grep），不动；`bots/web/lab/samples.ts:90` 与 `fixtures.ts:124-126` 的名字与 key 跟着改。
+- `hidden` 的内置 Profile 只剩“临时帮手”（`agent/backend/builtin/profiles/adhoc.ts:24`）与“会话标题”（`session-title.ts:22`），“后台”一组就是这两个：Profile 页的列表把 `hidden` 的单独放进“后台”一组（`agent/web/components/ProfileRail.vue:32-33`、`ProfileSettingsPage.vue:55`），分组规则与具体 Profile 无关（`profile-settings.md` 输出 2），Spec 不改。星璃岗位不 `hidden`，排进没有标题的第一组，与写作助手、用户 Profile 同组。
+- Profile 页的详情：`hidden` 的 Profile 没有审批模式一行（`profile-view.ts:660`，输出 8）、没有 Skill 与表情包两节（`:409`、`:440`），工具一节没有工具时整节不画（`:556`）。去掉 `hidden` 后星璃详情都有，Skill 与表情包两节有内容（声明 `"all"`、`builtin.lyra`）。这一页的审批模式是新会话的初值，Bot 页“审批模式”一行是主对话自己的会话设置，是两个东西，输出 8 的说明文字已写明“只影响新会话的初值”，不改。
+- 新建会话：不是菜单，是点“新建”（命令、会话面板、消息视图头、对话区的按钮，`agent/web/plugin.ts:1040-1044`、`SessionPanelHost.vue:46`、`ConversationHost.vue:159`、`MessagesHost.vue:182` 都经 `pickProfile`）时的选择框：目录里不隐藏、可用的 Profile 多于一个才先选（`plugin.ts:673-679`；`agent/conversation.md` 输出 1）。现在内置的不隐藏的只有写作助手（`grep -rn "hidden: true\|hidden:" packages/neuro-book/src/plugins`，2026-12-07：只有临时帮手、会话标题与现在的常驻助手三处声明 `hidden`；`agentProfile(` 的内置声明只有这几个与主创），所以不问；去掉 `hidden` 后内置就有两个（写作助手、星璃），**每次点“新建”都先弹“选择 Profile”**，用户级 Profile 另算。没有当前会话时第一次发送的隐式新建（`createOnce`，`session-host.ts:1308`）仍不问，直接用写作助手（`create(profile = MAIN_PROFILE)`，`:1301`）。第 2 稿写“新建会话的菜单里多一项‘星璃’、缺省仍是写作助手”不准：以前没有这一步选择。这是决定 2 的直接后果、Spec 的现有规则，所以不改 Spec；但它让每个用户的每次“新建”多一步，列进“待开发者确认”，并让 e2e 里 10 处按命令面板“新建 Agent 会话”的地方要处理选择框（S3）。选项的先后取决于目录的顺序，实施时看，要让写作助手排在第一位。
+- 会话列表的“按 Profile 过滤”也多一项“星璃”（`agent/web/session-list.ts:134` 只滤掉 `hidden` 的）。表情包页“哪些 Profile 在用”同样跳过 `hidden` 的（`agent/web/sticker-usage.ts:16`），去掉后 `builtin.lyra` 的使用者里多出星璃；`sticker-usage.test.ts:15-18` 用的是自造的目录项、e2e 里没有断言这个列表的（grep `e2e` 里的表情包用例，2026-12-07），不用改。
+- “Bot”页“岗位”一行：名字由 `profileNames` 按 key 取（`bots/web/plugin.ts:159`），key 没变、声明里的名字改了，这一行自动写“星璃”；“在 Profile 中打开”聚焦 `nbook.bots.companion`（e2e `bot-settings.e2e.ts:371` 的选择器不变）。bot 本身默认也叫“星璃”，两处同名不冲突；用户把 bot 改名后这一行仍写 Profile 的名字。
+- “常驻助手”这个旧名字在代码与文档里的出现（`grep -rIn 常驻助手 packages docs/specs`，2026-12-07，排除旧应用与归档）共 14 处，全部改成“星璃”：
+  - 产品代码：`bots/backend/profile.ts:15`（`NAME`）；Lab：`bots/web/lab/samples.ts:90`、`bots/web/lab/fixtures.ts:124,125`；
+  - 测试：`bots/web/settings-page.test.ts:67,503`、`bots/web/bot-settings-page.dom.test.ts:100,408,892`、`e2e/bot-settings.e2e.ts:339（标题）,368,373`；
+  - Spec：`docs/specs/bots/bots.md:118`（输出 17）、`:254`（验收 3）。
+  - `agent/web/lab/profile-samples.ts` 里没有常驻助手，不动；locales 与 CHANGELOG 里没有这个词。`backend/main.test.ts:53` 的测试替身名字“陪伴”不是这个词，不改。
 
 ## Spec 与文档改动
 
 | 文件 | 改什么 |
 |---|---|
 | `docs/specs/agent/builtin-profiles.md` | 输出 1：有书、没书两版；新输出：主创用 `personaMemoryLayout()`、`nbook.agent.rules` 改为按需扩展并由主创引用；实现合同的公开入口补共用模板与节；证据 |
-| `docs/specs/bots/bots.md` | 术语“岗位 Profile”（`:32`）：定义工具与写法，可以带一份没有 bot 时用的人设；输出 2（`:72`）预设的岗位改成 `nbook.bots.lyra`；输出 3（`:73`）整条改写成星璃岗位：key、声明、两个分支、模板、不 `hidden`、书里没有记忆、人设文件读不到的诊断；输出 6（`:81`）补一句：内置岗位改 key 时由状态迁移改记录（链 t27 的 Spec），业务代码不认旧 key；输出 17（`:119`）“内置的是星璃”；公开接口（`:248`）的 Profile 换成 `nbook.bots.lyra`；验收 3（`:255`）选中“星璃”；新增验收：书里的会话选星璃岗位 |
-| `docs/specs/bots/memory.md` | “不承诺”里“内置岗位 Profile 两个都摆”（`:21`）补写作助手；验收 1（`:187`）的 Profile key 与名字 |
-| `docs/specs/bots/main-conversation.md` | 验收 1（`:126`）的 Profile 换成 `nbook.bots.lyra` |
+| `docs/specs/bots/bots.md` | 术语“岗位 Profile”（`:31`）：定义工具与写法，可以带一份没有 bot 时用的人设；输出 3（`:72`）整条改写成星璃岗位：key 仍是 `nbook.bots.companion`、名字“星璃”、声明、两个分支、模板、不 `hidden`（删掉末句“它标 `hidden`…”）、书里没有记忆、人设文件读不到的诊断，并补一句：岗位 Profile 的 key 一经发布不换，提示词与名字的改动靠升 `version`，已有 bot 与主对话下次打开时换上，不算换 Profile；输出 17（`:117-118`）“岗位”一行的内置名字改成“星璃”；验收 3（`:254`）选中“星璃”；新增验收：书里的会话选星璃岗位；新增验收：同 key 升版本后已有主对话照常（用例 1、2）。输出 2（`:71`）、输出 6（`:80`）、公开接口（`:247`）因 key 没变不改 |
+| `docs/specs/bots/main-conversation.md` | 输出 10（`:73`）补一句：同一个 key 的 Profile 升了版本不算换 Profile，打开主对话时内核写 `profileChanged{code-updated}` 换上新版本，`nbook.bots` 不参与；验收 1（`:126`）因 key 没变不改；新增验收：已有主对话在 Profile 升版本后重新持有，`code-updated` 一条，历史、摘要、槽的快照不变 |
+| `docs/specs/bots/memory.md` | “不承诺”里“内置岗位 Profile 两个都摆”（`:21`）补写作助手；验收 1（`:187`）的 key 不改 |
 | `docs/specs/agent/profile-settings.md` | 不改：分组规则按 `hidden`，与具体 Profile 无关 |
-| `packages/neuro-book/CHANGELOG.md` | Unreleased：常驻助手改成星璃（key 换成 `nbook.bots.lyra`，已有 bot 与主对话由升级时的迁移改），书里的新对话也能选；写作助手没有书时的说法；内置人设换了新版、已有 bot 的人设不动及怎样换 |
+| `docs/specs/agent/conversation.md` | 不改：输出 1 的“多于一个先选”本来就是规则；待开发者确认的是这条规则对内置两个 Profile 的结果 |
+| `packages/neuro-book/CHANGELOG.md` | Unreleased：常驻助手改成星璃（key 不变，已有 bot 与主对话升级后自动换上新写法，设置与笔记目录照旧），书里的新对话也能选、新建对话时多一步选 Profile；星璃在 bot 里的主对话多了 Skill 与表情包、规则文件在下次压缩或重取后进开场；写作助手没有书时的说法；内置人设换了新版、已有 bot 的人设不动及怎样换 |
 
 ## 切片
 
-1. **S1 写作助手与共用部分**（`agent`）：Spec 的 `builtin-profiles.md` 先写 planned；`profile-layout.ts`、`writer-sections.ts`、规则扩展改按需、主创改 `system` 与 `prompt`。测试在 `builtin-profiles.test.ts`。提交一次。自跑：`bun test src/plugins/agent/builtin-profiles.test.ts src/plugins/agent/agent.test.ts`（包目录下）、`bun run typecheck`。不依赖 t27。
-2. **S2 星璃岗位与新 key**（`bots`）：Spec 的 `bots.md`、`memory.md`、`main-conversation.md` 先写 planned；`lyra-profile.ts`、`activate` 读人设文件、预设、`persona.md`、`shared/contracts.ts` 的 `LYRA_PROFILE`；单测里的旧 key 与名字（`bots.test.ts`、`backend/main.test.ts:20,53`、`backend/service.test.ts`、`backend/scheme.test.ts:118`、`web/bot-settings-page.dom.test.ts:44`；`bots.test.ts:641` 的 `hidden: true` 改成没有 `hidden`）；Lab 样例（`bots/web/lab/samples.ts:19,90`、`fixtures.ts:124-126`）。测试在 `bots.test.ts`，加一条：目录里没有 `nbook.bots.companion`。提交一次。自跑：`bun test src/plugins/bots/`、`bunx vitest run src/plugins/bots`（包目录下，包脚本是 `test:vitest`）、`bun run typecheck`、`bun test src/architecture.test.ts`。改完 `grep -rn "nbook.bots.companion\|COMPANION_PROFILE\|常驻助手" packages/neuro-book/src docs/specs` 应只剩 t27 迁移里的旧 key。
-3. **S3 界面与 e2e**：`e2e/bot-settings.e2e.ts:339-373` 验收 3 改成“星璃”，`:371` 的 `data-profile-rail-item` 改成 `nbook.bots.lyra`；`agent-profiles.e2e.ts` 补一条：星璃在可选一组、“后台”一组只有临时帮手与会话标题（定位用 `data-profile-rail-item`，分组的定位点实施时按页面现有的属性取）。新建会话的菜单多一项“星璃”，与 bot 名字“星璃”同名：2026-12-03 grep，e2e 里按“星璃”文字定位的只有 `bots-chat.e2e.ts:349` 的 `getByRole("dialog", {name: "星璃"})`，别的都限定在 `[data-header-title]`、`aria-label` 或搜索框里；实施时再 grep 一遍。
-4. **S4 收口**：CHANGELOG、Spec 晋升前逐句核对、确认 t27 的迁移已合入或在同一批里，开发服务上手测（见“验证”）。
+1. **S1 写作助手与共用部分**（`agent`）：Spec 的 `builtin-profiles.md` 先写 planned；`profile-layout.ts`、`writer-sections.ts`、规则扩展改按需、主创改 `system` 与 `prompt`。测试在 `builtin-profiles.test.ts`。提交一次。自跑：`bun test src/plugins/agent/builtin-profiles.test.ts src/plugins/agent/agent.test.ts`（包目录下）、`bun run typecheck`。
+2. **S2 星璃岗位与同 key 换版本**（`bots`）：Spec 的 `bots.md`、`memory.md`、`main-conversation.md` 先写 planned；`profile.ts` 原地改写（去 `hidden`、名字、元指令、`lyra_persona`、`role`、共用节、version 三段式）、`activate` 读人设文件、`persona.md`、`shared/contracts.ts` 与 `profile.ts` 文件头的两句注释；名字的改动（“常驻助手”改“星璃”）：`settings-page.test.ts:67,503`、`bot-settings-page.dom.test.ts:100,408,892`、Lab 样例（`bots/web/lab/samples.ts:90`、`fixtures.ts:124,125`）；`bots.test.ts:645` 的 `hidden: true` 改成断言没有 `hidden`。key 与其它测试、Lab 里写着 `nbook.bots.companion` 的地方都不动。测试在 `bots.test.ts`，新增两条用例（真实内核与真实 `nbook.agent`，不用替身）：
+   - **用例 1 同 key 换版本（人设哈希触发，只测通用行为）**：照 `bots.test.ts:1990-2016` 的写法开两个世界、同一状态根。第一个世界给 `createBotsBackendPlugin(locateBuiltin)` 一个临时内置根（复制 `lyra/` 的头像与 `persona.md`），建 bot、对话两轮、压缩一次、`/reload` 一次，往 `profileSettings` 写这个 key 的模型与审批模式、往 `profile://` 写一个文件，记下此时的槽与第一次请求；关掉；第二个世界换一个人设文件内容不同的内置根（只差一句，只让 version 的人设哈希段变；bot 里人设走槽，系统块不变）。断言：重新持有后 `bot-lyra` 是 `held`；日志里 `profileChanged` 多且只多一条，`reason: "code-updated"`、`profile` 是 `nbook.bots.companion`、`from` 是旧哈希、`hash` 是新哈希，会话头与第一条 `created` 不变；槽 `persona`、`memory` 与第一世界相同（没有重新取快照）；压缩摘要与历史里的旧轮还在，下一次请求里历史部分的消息逐块与旧请求的前缀相同、摘要原样；`settings.json` 里这个 key 的设置原样在；`profile://` 的文件还在；对 fork 出的会话再开一次，也只多一条 `code-updated`。
+   - **用例 2 旧代码写的日志，新代码打开**：样本在改 `profile.ts` 之前、用分支起点的代码生成：照用例 1 第一个世界的做法跑一遍 `botWith`（建 bot、两轮、一次压缩，回话用本机端点桩，没有密钥或个人数据），拷出 `agent/sessions/bot-lyra/` 与 `bots` 记录那一行，存进 `bots/testing/fixtures/`。分支起点的 `profile.ts` 与 v0.19.2 的一样是 version `"3"`、只引用模式扩展（2026-12-07 查），所以样本就是已发布版本写下的形状，不必在旧 tag 上另起 worktree 装依赖。样本放进临时状态根，用改完的代码打开，断言：`held`；多一条 `code-updated`，`from` 是样本里最后一条 `profileChanged` 的哈希，新的 `manifest` 比旧的多 `nbook.agent.rules`；系统块是新文字（有 `meta_instruction`）、槽与旧轮与摘要不变；`nbook.agent.rules` 在 `reload` 之前不出内容、`reload` 之后读到 `user://AGENTS.md`；第一次请求的提示词里有表情包列表（白名单由空变 `builtin.lyra`）。
+   提交一次。自跑：`bun test src/plugins/bots/`、`bunx vitest run src/plugins/bots`（包目录下，包脚本是 `test:vitest`）、`bun run typecheck`、`bun test src/architecture.test.ts`。改完 `grep -rIn "常驻助手" packages/neuro-book/src packages/neuro-book/e2e docs/specs` 应为空。
+3. **S3 界面与 e2e**：`e2e/bot-settings.e2e.ts:339-373` 验收 3 改成“星璃”（`:371` 的选择器 key 不变）；`agent-profiles.e2e.ts` 补一条：星璃在可选一组、“后台”一组只有临时帮手与会话标题（定位用 `data-profile-rail-item`，分组的定位点实施时按页面现有的属性取），并核对“删除后回到第一项”（`:115` 的 `nbook.agent.main` 焦点）在多了星璃之后还成立；新建会话的选择框：先在起点跑一遍，再改 `e2e/agent-chat.ts:40-45` 的 `newAgentSession` 与另外 9 处直接键入“新建 Agent 会话”的地方（`agent-profiles.e2e.ts`、`agent-subagents.e2e.ts`、`page-agent.e2e.ts`、`canon-write.e2e.ts` ×2、`bots-chat.e2e.ts` ×2、`agent-conversation.e2e.ts`、`support/page-agent-world.ts`，2026-12-07 grep），让它们在选择框出现时选“写作助手”：能共用的收进 `newAgentSession`，其余直接用它。新建的选择框里的“星璃”与 `bots-chat.e2e.ts:349` 的 `getByRole("dialog", {name: "星璃"})` 可能撞名：2026-12-07 grep，别的按“星璃”文字定位的都限定在 `[data-header-title]`、`aria-label` 或搜索框里；实施时再 grep 一遍，改了定位点先搜 e2e 辅助函数一起改再开大范围。
+4. **S4 收口**：CHANGELOG、Spec 晋升前逐句核对、开发服务上手测（见“验证”）。
 
 ## 验收映射
 
@@ -173,14 +195,15 @@
 |---|---|
 | `builtin-profiles` 输出 1（有书、没书） | `builtin-profiles.test.ts`“主创”：有主项目的会话系统块有 `project://`、没有的有 `projects://<短名>/` 且没有“书的文件在 project://” |
 | `builtin-profiles` 新输出（模板、规则按需） | 同文件：书里的会话 `outline()` 与 `standardLayout()` 的逐块相同；规则文件照旧进开场（现有输出 4、5 的用例照过）；`bots.test.ts` 验收 6 改成写作助手当岗位时人设在系统块、记忆在 user 消息 |
-| `bots` 输出 2、3（声明、key） | `bots.test.ts`“bot 输出 3”：目录里 `nbook.bots.lyra` 是 `status: ok`、没有 `hidden`，没有 `nbook.bots.companion`；新建的 bot 记录与主对话会话头的 Profile 是 `nbook.bots.lyra`；真调 `switch_mode`、`agent_spawn` |
+| `bots` 输出 3（声明、key、不 `hidden`） | `bots.test.ts`“bot 输出 3”（`:645` 附近）：目录里 `nbook.bots.companion` 是 `status: ok`、名字“星璃”、没有 `hidden`；新建的 bot 记录与主对话会话头的 Profile 仍是 `nbook.bots.companion`；真调 `switch_mode`、`agent_spawn` |
 | `bots` 输出 3（bot 里的摆法） | `bots.test.ts`“验收 1：岗位 Profile 的摆法”：系统块有 `meta_instruction` 与 `slot:persona`、没有 `lyra_persona`；记忆块在历史前的 user 消息；元指令有记忆一节 |
 | `bots` 输出 3（书里的会话） | `bots.test.ts` 新用例：建一个有主项目、Profile 是星璃岗位的普通会话，系统块有 `meta_instruction`、`lyra_persona`（内容是预设人设文件）、`project://`；没有记忆一节、没有 `slot:persona`、没有 `slot-unplaced` |
 | `bots` 输出 3（人设读不到） | `bots.test.ts` 新用例：`locateBuiltin` 交一个没有 `lyra/persona.md` 的根，诊断 `bots.lyra-persona-unreadable`，书里的会话没有 `lyra_persona`，bot 照常建、主对话照常持有 |
-| `bots` 输出 6 新句（改 key 走迁移） | 迁移本身由 t27 的测试覆盖（旧状态根的样本：记录、凭据、`bot-lyra` 的三条 `profileChanged`、一个 fork、设置文件；迁移后打开主对话 `held`、第二次跑不改字节）；t31 这边只靠上面“没有 `nbook.bots.companion`”一条与现有的验收 7（解析不到时不可用） |
-| `main-conversation` 验收 1 | `bots.test.ts`“bot 验收 1、主对话验收 1”的会话头断言（`:188`） |
-| `bots` 输出 17、验收 3 | `bot-settings.e2e.ts` 验收 3 |
+| `bots` 输出 3 新句（同 key 升版本）、`main-conversation` 输出 10 新句与新验收 | `bots.test.ts` 新用例 1、2（S2） |
+| `main-conversation` 验收 1 | 不改；`bots.test.ts`“bot 验收 1、主对话验收 1”的会话头断言（`:188`）照过 |
+| `bots` 输出 17、验收 3 | `bot-settings.e2e.ts` 验收 3（“星璃”） |
 | `profile-settings` 输出 2（分组，行为不变） | `agent-profiles.e2e.ts` 新断言 |
+| `conversation` 输出 1（多于一个先选） | 不新增；S3 把现有 e2e 的新建会话改成处理选择框，等于每处都走了一次 |
 
 结构测试只锁节名、槽的位置与工具，不锁措辞（提示词规范）。
 
@@ -188,16 +211,42 @@
 
 - 单测与集成：上面各片的命令；收口 `bun run test:affected --since master`（提交之后要带 `--since`）。
 - 类型与门禁：`bun run typecheck`（`packages/neuro-book`）、`bun run docs:check`、`bun run governance:check`。
-- e2e（合入前一次）：`packages/neuro-book/e2e/bot-settings.e2e.ts`（验收 3 的岗位名与 Profile 页聚焦）、`agent-profiles.e2e.ts`（分组）、`bots-chat.e2e.ts`（新 key 下主对话照常打开、回话）。三个文件，实施前在起点上各跑一遍记基线。实施中只重跑改到的那一个。
-- 升级路径：t27 的测试与发版的升级冒烟覆盖“上一版建的 `lyra` 升级后可用”；t31 合入前核对 t27 的迁移清单与上表一致。
-- 开发服务上手测（开发者，提示词效果不建评测）：先备份 `.dev-state`、跑 t27 的迁移，再打开已有 `lyra` 的主对话，确认换上新版本、人设与记忆在；书里新建一个“星璃”会话，问一个写作问题与一个闲聊问题，看思考里是真典、回复是星璃、不提 bot 里的往事；新建会话的菜单与 Profile 页的分组。
-- 未验证边界：真实模型下双人格写法在书里的效果、英文元指令对各家模型的影响只靠手测；没有自动评测。
+- e2e（合入前一次）：`bot-settings.e2e.ts`（验收 3 的岗位名与 Profile 页聚焦）、`agent-profiles.e2e.ts`（分组、第一项焦点）、`bots-chat.e2e.ts`（升版本不涉及新状态根，主对话照常打开、回话）；加上 S3 因新建会话选择框改了的文件：`agent-subagents`、`page-agent`、`canon-write`、`agent-conversation`（`agent-chat.ts` 与 `support/page-agent-world.ts` 是辅助函数，跟着用到它们的文件跑）。合计超过 8 个文件，要写 `NB_E2E_WIDE="新建会话多一步选择 Profile 之后，各处新建会话的用例都仍能走到欢迎页"`。实施前在起点上各跑一遍记基线。实施中只重跑改到的那一个。
+- 升级路径：S2 的用例 1、2 是主要证据。S4 再对开发状态根的拷贝（`cp -r`，不动原目录）开一次，看 `bot-lyra` 的日志尾多一条 `code-updated`、人设与记忆在。
+- 开发服务上手测（开发者，提示词效果不建评测）：已有 `lyra` 的主对话在升级后照常、口吻换成新写法、不重复叙述旧事；书里新建一个“星璃”会话，问一个写作问题与一个闲聊问题，看思考里是真典、回复是星璃、不提 bot 里的往事；点“新建”时的选择框与 Profile 页的分组。
+- 未验证边界：真实模型下双人格写法在书里的效果、英文元指令对各家模型的影响只靠手测；没有自动评测。已有长对话换新提示词后的口吻衔接（旧摘要与新系统块并存）只靠手测。
 
 ## 不做与风险
 
-- 不做：星璃岗位的开场指令（`starters`）；记忆种子（另建 Task，问题 5）；改已有 bot 的 `persona.md`（问题 4）；书里的星璃读写 bot 的记忆（问题 1）；换 bot 的岗位（`bots.md` 输出 6：建好不变，改 key 的迁移除外）；业务代码里认旧 key 或写兼容迁移；英文元指令改中文（提示词规范允许角色型 Profile 的英文元指令分节保留，开发者调过 22 版）。
-- 风险：t27 没跟上就合入或发版，已发布用户唯一的 bot 不可用、又删不掉（t30 决定 3），旧主对话打不开。靠合入顺序守：t31 只在 t27 合入后或同批合入，S4 核对。
-- 风险：迁移清单漏一处按 key 存的数据，那份设置或那个会话在升级后失效。清单按 2026-12-03 grep 列出；t27 实施时以“状态根里搜旧 key 的全部出现”再核一遍（推断：设置与日志之外还可能有插件存储里没 grep 到的，迁移跑完后报出剩下的出现位置更稳）。
+- 不做：星璃岗位的开场指令（`starters`）；记忆种子（另建 Task，问题 5）；改已有 bot 的 `persona.md`（问题 4）；书里的星璃读写 bot 的记忆（问题 1）；换 bot 的岗位（`bots.md` 输出 6：建好不变）；换 key 或迁移任何已有数据、业务代码里认旧 key（决定 6：key 没换，没有“旧”key）；英文元指令改中文（提示词规范允许角色型 Profile 的英文元指令分节保留，开发者调过 22 版）。
+- 风险：去掉 `hidden` 让每次点“新建”都先弹选择框（见“Profile 页‘后台’一组与其它界面”），所有用户都多一步。是决定 2 与现有 Spec 的直接后果，计划按它做；开发者若嫌这一步多，要改的是 `conversation.md` 输出 1 的规则（例如写作助手以外的内置 Profile 不计入“多于一个”），不是这个 Task 的范围，需另定。
+- 风险：升级后已有 bot 的主对话在下一次请求就换上新系统块、多出 Skill 与表情包、缓存失效一次，对话口吻可能突然变；摘要与旧轮里的口吻留着。这是同 key 换版本的本意（决定 6），写进 CHANGELOG，手测看衔接。
+- 风险：key 叫 `companion` 而岗位是星璃，读代码的人会被名字带偏。靠 `contracts.ts` 与 `profile.ts` 文件头的注释兜；是决定 6 为免迁移接受的代价。
 - 风险：别人用星璃岗位配一个不是星璃的人设（第三方预设或用户改了 `persona.md`），元指令里的真典与星璃会和人设冲突。星璃岗位本来就是给星璃的，第三方预设应当用写作助手；Spec 输出 3 写明。
 - 风险：`inBot` 直接看 `owner.plugin`，`nbook.bots.memory` 经单数地址的登记看同一个字段；只有 `bot` 这个单数地址的登记不生效（`owner-root-conflict`，两个内置插件登记同名）时两边不一致：主对话里既没有书里那一版的人设，槽也是空的。这是发版缺陷，记为已知限制，不加机制。
 - 风险：t32 会改 `projects://<短名>/` 的写法；没书版的那句随 t32 改，S1 只照抄常驻助手的说法。
+- 风险：version 序号靠人升，忘升时内核不报（哈希没变）；因为本 Profile 的系统块每次现算、不自定义渲染，实际无害（推断，没有专门的测试）。
+
+## 待开发者确认
+
+1. 去掉 `hidden` 之后每次点“新建”都多一步选 Profile（写作助手或星璃），按现有 Spec 的规则；若不想要，要另定规则，本计划不动它。
+
+低风险的内部命名不交开发者：`COMPANION`、`companionProfile()` 与文件名 `profile.ts` 沿用，与常量 `COMPANION_PROFILE` 一致（决定 6 只明说了常量，这里同理）。
+
+## 设计审查的处理
+
+第 3 稿尚未做设计审查（第 2 稿也没有）。第 3 稿定稿后派设计审查，审查意见回来后在这里按条写去向（采纳、不改及理由）。
+
+### 2026-12-07 决定 6 带来的改动
+
+相对第 2 稿，逐条落在哪里：
+
+1. 去掉“已有 bot 与主对话：交 t27 的迁移”一节（迁移清单七行表、“迁移没跑时新代码的表现”、合入顺序）：整节删，换成“关键设计”里的“已有 bot 与主对话：同 key 换版本”。
+2. 去掉对 t27 的依赖：Context 的问题 2 条、依据（t27 一行改成“已取消迁移，不依赖”）、切片 S1 的“不依赖 t27”、S4 的“确认 t27 的迁移已合入”、验证里的“升级路径：t27 的测试”与手测里“跑 t27 的迁移”、风险里的“t27 没跟上”与“迁移清单漏一处”两条。
+3. 去掉换 key 的写法：“key 与名字”一节的 `nbook.bots.lyra`、`LYRA_PROFILE`、文件改名 `lyra-profile.ts`、导出 `LYRA`、`lyraProfile`，改成沿用旧 key 与全部旧标识符；`plugin.ts:27` 缺省预设的岗位“改成 `LYRA_PROFILE`”改成“不改”；`version`“新 key 从 1 起”改成三段式、序号从 4 起（“`version`”小节）。
+4. Spec 改动：删去 `main-conversation.md` 验收 1 的改 key、`bots.md` 输出 2（`:71`）、输出 6（`:80`）的补句与公开接口（`:247`）的改 Profile key、`memory.md` 验收 1（`:187`）的 key；名字相关的保留（输出 17、验收 3）；新增输出 3 与 `main-conversation.md` 输出 10 的“同 key 升版本不算换 Profile”一句与对应验收；CHANGELOG 去掉“key 换成 `nbook.bots.lyra`、由升级时的迁移改”。
+5. 验收映射：删“`bots` 输出 6 新句（改 key 走迁移）”一行；“`bots` 输出 2、3（声明、key）”一行里的“没有 `nbook.bots.companion`”与“新 key”断言删；新增“同 key 升版本”一行（用例 1、2）。
+6. 切片 S2：删“所有写着旧 key 的测试与 Lab 文件”的改动与“目录里没有 companion”的断言，改成只改“常驻助手”这个名字的 14 处和 `bots.test.ts:645` 的 `hidden`；S2 的收尾 grep 从“应只剩 t27 迁移里的旧 key”改成“`常驻助手` 应为空”。
+7. “不做与风险”：删“业务代码里认旧 key 或写兼容迁移”里的迁移除外说法与 t27 的两条风险；新增升级后口吻变化、key 名带偏读者、version 序号忘升三条风险，和新建会话多一步的风险。
+8. 新增“后台一组与其它界面”里对新建会话选择框的核对（第 2 稿的“多一项、缺省仍是写作助手”不准）与 S3 对 10 处 e2e 新建会话的处理，以及“待开发者确认”一节。
+9. 合入顺序不再受限：t31 可以独立合入、发版；开发状态根不需要备份。
