@@ -124,6 +124,23 @@ nbook.agent 用 TypeBox 校验，不合得 `invalid-result`。效果只作用于
 
 推进收件箱之后才发现 `leaf-changed` 的：调用方已拿到 `next-boundary`，只写诊断 `late-result-dropped`。命令失败不写 `extensionFailed`：发起的人当场拿到失败。已知限制：处理函数自己的外部副作用在重发时可能重复，写进作者文档。
 
+## 切片 0 探针结果（2026-12-07，[`evidences/probes-slice0.txt`](evidences/probes-slice0.txt)）
+
+真实内核、内存与 JSONL 存储，扩展用 `mount` 的 `ctx.callback` 写外部事实（与命令运行中写入走同一条收件箱）。
+
+| 探针 | 结果 | 对计划的影响 |
+|---|---|---|
+| P1a 只压缩的运行中到达 | 压缩运行收口后没写出；下一次运行的第一个边界才写出 | 证实缺口 |
+| P1b 最后一次模型请求进行中到达（之后没有边界） | 运行收口后没写出 | 证实缺口 |
+| P1c 同 P1b，然后关会话重开 | **整条丢了**：收件箱只在内存里 | 现有的数据丢失问题（`mount` 的外部事实今天就会丢），先单独修，见切片 1a |
+| P2a 反应（队列项里）`await` 会话指令 `compact` | 卡住，2 秒等不到 | 证实“处理函数不能在队列项里执行” |
+| P2b 队列外、运行中 `await compact` | 立即交回 `scheduled: "next-boundary"` | 队列外执行可行 |
+| P3a 同一个 `commandId` 重开后再发 `setTitle`；同 id 不同参数 | 重开后交回 `replayed: true`、日志不变；不同参数得 `command-id-conflict` | 子指令用派生 id 在进程重启后照样幂等，可直接用 |
+| P3b 带同一个幂等键的 `emit` 重开后再写 | 只有一条 | 自动幂等键在重启后照样去重 |
+| P6 清单没到时打 `/compact`（读代码） | 现在宿主总给写死的名单（`session-host.ts` 的 `HOST_COMMANDS`），没有空档；`nb-agent-ui/src/vue/builtin-composer.ts` 的 `listed` 在名单缺省时列出全部 | 改成随快照取清单后才会出现空档，“加载中”的处理仍要做 |
+
+P2 里“重新装配在途时命令调指令”“`waitForIdle` 中撤回、关会话”没有跑：现在没有队列外执行的入口，只能读代码。`session.ts` 里指令在重新装配期间等 `state.reassembling.promise`，重新装配不等任何外部调用；只要新代码守住“重新装配、摘下、关闭不等在途的命令”，就没有环。这一条放进切片 1 的测试，用真实内核跑。
+
 ## Spec 与文档改动
 
 - `harness/extensions.md`：`slashCommands`、`SlashCtx`、来源与登记的诊断、事件的 `display`。
@@ -136,8 +153,9 @@ nbook.agent 用 TypeBox 校验，不合得 `invalid-result`。效果只作用于
 
 ## 切片
 
-0. **探针**（真实内核、真实 JSONL 存储，写进 `evidences/`）：P1 只压缩的运行中与最后一个边界之后 `mount` 写一条外部事实，看什么时候落盘；P2 处理函数调 `compact` 时重新装配在途，以及 `waitForIdle` 中撤回插件、关会话，确认没有环；P3 结果未知后进程重启再重发，核对派生 id 与自动幂等键；P6 会话刚打开、快照没到时打 `/compact` 现在会怎样。按结果改本计划与 Spec 草稿，再交设计审查。
-1. **内核**：声明、登记、`runSlashCommand`、`SlashCtx`、收件箱在收口后排空、`display`。`nb-harness` 里用真实会话测：运行中、只压缩中、等审批时执行，命令里等会话指令，重发，撤回与关会话。
+0. **探针**（已做，结果见上一节；真实内核、真实 JSONL 存储，写进 `evidences/`）：P1 只压缩的运行中与最后一个边界之后 `mount` 写一条外部事实，看什么时候落盘；P2 处理函数调 `compact` 时重新装配在途，以及 `waitForIdle` 中撤回插件、关会话，确认没有环；P3 结果未知后进程重启再重发，核对派生 id 与自动幂等键；P6 会话刚打开、快照没到时打 `/compact` 现在会怎样。按结果改本计划与 Spec 草稿，再交设计审查。
+1a. **收件箱排空**（现有问题，单独提交）：运行收口的同一个写入批之后接着写出收件箱里的外部事实（只压缩的运行与最后一个边界之后到达的都算），会话关闭前同样写出。测试用 P1a 到 P1c 的情形，JSONL 存储重开核对。改 `harness/runtime.md` 与 `extensions.md` 输出 20 的句子。
+1. **内核**：声明、登记、`runSlashCommand`、`SlashCtx`、`display`。`nb-harness` 里用真实会话测：运行中、只压缩中、等审批时执行，命令里等会话指令，重发，撤回与关会话。
 2. **应用接线**：远程合同升版、保留插件、快照与清单、翻译的命名空间与键检查。
 3. **内置命令迁移**：`nbook.agent.commands`、模式扩展的 `plan`、`mode`，`session-host.ts` 改走 `runSlashCommand` 加界面效果，删掉两张白名单与视图的内置清单；现有命令的测试改断言，行为照旧（modes 输出 12 与无会话的说明除外）。
 4. **扩展消息的显示**：静态稿、实现、Lab 场景。
