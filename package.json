@@ -182,6 +182,7 @@
     "vitepress": "^2.0.0-alpha.17",
     "vitest": "^4.1.2",
     "vue-tsc": "^3.3.7",
+    "@notnotype/nb-flock": "workspace:*",
     "@notnotype/neuro-book-test-support": "workspace:*",
     "@notnotype/dev-panel": "workspace:*"
   },

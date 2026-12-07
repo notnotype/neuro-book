@@ -167,6 +167,8 @@ e2e 打开文件时等到活动标签真是这个文件，不凭一次 `aria-exp
    | `NB_SITE_SERVER_COMMAND` | `nb-site-contract-tests`：被测的官方站程序，JSON 数组形式的 argv（例如 `["bun","--no-env-file","/abs/server.js"]`）；没设时用本仓库 `nb-site-server` 的源码入口，设错时测试报错、不退回缺省 |
    | `NB_SITE_PREVIOUS_SERVER_COMMAND` | `nb-site-contract-tests`：上一个发布版本的程序，形式同上；只给相邻版本测试用，没设时那一组跳过并在组名里写明 |
    | `NB_SITE_PREVIOUS_WITHOUT_INGEST`、`NB_SITE_PREVIOUS_WITHOUT_TELEMETRY_JOBS` | `nb-site-contract-tests`：上一个版本还没有统计的写入口、还没有统计的两个定时任务；`1` 时相邻版本测试跳过那一项并在用例名里写明，没设、空或 `0` 时照测，别的值报错。由 `nb-site-server` 的 `build:previous` 按基准提交的源码给出 |
+   | `NBOOK_HEAVY_SLOTS` | `scripts/cli/heavy.ts`：重任务锁的槽数，缺省 2；`0` 不限。`--slots` 优先；不是非负整数时拒绝运行 |
+   | `NBOOK_HEAVY_HELD` | `scripts/cli/heavy.ts`：为 `1` 时命令直接运行、不抢槽；持有槽的进程给子进程环境自动带上，不手动设（绕过用法见“重任务锁”） |
 
 ## 测试文件组织
 
@@ -225,6 +227,17 @@ e2e 打开文件时等到活动标签真是这个文件，不凭一次 `aria-exp
 - 用验证结果决定后续步骤（提交、合入）时，按验证命令自己的退出码判断，不经管道截取输出后再接 `&&`。
 - `git rebase`、`git merge` 之后先确认成功再构建和测试：串在一条命令里时，冲突的工作树照样往下跑，构建失败或测试结果都作废。
 - 既有失败与本次失败分开报告，不能把“focused 通过”写成“全量通过”；远端登记 Issue 仍需授权。
+
+### 重任务锁
+
+本机常有几个会话同时跑类型检查、构建、e2e 与整批测试，每个 tsc 或 vue-tsc 程序约 2.5 GB，负载到 20 以上时用例因超时、等不到页面首行而误报。重命令经 `scripts/cli/heavy.ts` 运行：它在系统临时根的 `neuro-book/heavy-lock/` 下放槽文件，抢到一个槽才开跑，命令结束或进程退出（包括被 SIGKILL）时系统放锁，不判旧、不需要清理。
+
+- **哪些命令走它**：`bun run test:affected` 运行的每条命令（类型检查、`bun test`、`vitest`、构建、e2e 都算；`--dry-run` 列出的仍是原命令）；`packages/neuro-book` 的 `typecheck`（三个检查各占一次槽）与 `test:e2e`（构建加 Playwright 整段占一个槽）。秒级的轻命令（`governance:check`、`docs:check`）不走。其它包的 `typecheck` 不改，经 `test:affected` 间接受限。
+- **缺省两个槽**：同时最多跑两条重命令，第三条等。`NBOOK_HEAVY_SLOTS=3` 或 `--slots 3` 改槽数，`--slots` 优先。
+- **怎么看谁占着**：等待的一方立刻、之后每 30 秒向标准错误写一行 `等重任务槽：<自己的标签>，占着的：<标签>（pid <pid>）、…`；槽文件旁的 `slot-<i>.json` 记着持有者的标签、pid 与开始时间，只作展示，不据此判断锁是否有效。
+- **绕过**：`NBOOK_HEAVY_SLOTS=0` 不限；`NBOOK_HEAVY_HELD=1` 让这一条直接运行。持有槽的进程会给子进程环境带上 `NBOOK_HEAVY_HELD=1`，所以命令里再调 heavy（例如 `test:affected` 包着的 `bun run typecheck`）不会死锁。
+- **直接用**：`bun scripts/cli/heavy.ts [--label <名字>] [--slots <N>] -- <命令 参数…>`。
+- **已知限制**：只限制走了 heavy 的命令，别人直接跑 `tsc` 不受限；槽不排队，谁先抢到谁跑，轮到的次序不保证；heavy 进程被 SIGKILL 时槽立刻放掉，但它起的命令成了孤儿还会跑到结束，这段时间不占槽；信号只转发给命令本身，命令再起的孙进程是否收到由命令决定。
 
 ## 浏览器工具
 
