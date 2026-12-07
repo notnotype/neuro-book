@@ -137,6 +137,7 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 | [t31](tasks/t31-lyra-profile/README.md) | 星璃岗位与默认岗位，去掉常驻助手 | t30 |
 | [t32](tasks/t32-project-address-names/README.md) | Agent 看到的作品地址不用项目 id；中文目录的短名（先写计划） | 无 |
 | [t33](tasks/t33-project-short-name-approval/README.md) | 审批比对时本书的短名与 id 写法算同一个地址（先复现） | t32 |
+| [t34](tasks/t34-cross-project-tools/README.md) | 设定工具与 eval 的 `canon` 对象多一个可选参数 `project`（哪本书），没有作品的会话（bot 的主对话）也能用 | t32 |
 | **第三步：能办事** | | |
 | [t10](tasks/t10-schedule/README.md) | `nbook.schedule` 与宿主消息的含义 | t14、t06、t15 |
 | [t11](tasks/t11-dogfood/README.md) | 第一版自用与调参 | t10 |
@@ -179,3 +180,4 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 - [t31 星璃岗位与默认岗位](tasks/t31-lyra-profile/README.md)
 - [t32 作品地址与短名](tasks/t32-project-address-names/README.md)
 - [t33 审批比对的短名与 id](tasks/t33-project-short-name-approval/README.md)
+- [t34 跨作品与绑作品的 Agent 都能用设定工具](tasks/t34-cross-project-tools/README.md)

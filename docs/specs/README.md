@@ -180,7 +180,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | Agent 的对话界面 | [`agent/conversation.md`](agent/conversation.md) | 对话视图接新内核：工作台位置、会话面板、发送与运行控制、审批与提问向导、状态栏、新建会话先选 Profile 的次序 |
 | Agent 对话视图 | [`ui/agent-conversation-view.md`](ui/agent-conversation-view.md) | `nb-agent-ui` 包：分轮与过程时间线、工具渲染、输入框、注册表扩展点、宿主注入的 Markdown 与编辑器；2026-10-22 从归档搬回 |
 | Agent 模式 | [`agent/modes.md`](agent/modes.md) | `normal`、`discuss`、`plan`：闸门、提示、切换、退出计划的向导 |
-| Agent 的权限规则 | [`agent/permissions.md`](agent/permissions.md) | 规则的三层与合并、判定流水线、判定对象、`bash` 方言与只读清单、本会话批准的规则 |
+| Agent 的权限规则 | [`agent/permissions.md`](agent/permissions.md) | 规则的三层与合并、判定流水线、判定对象（含设定工具的 `project`）、`bash` 方言与只读清单、本会话批准的规则 |
 | Agent 的上下文压缩 | [`agent/compaction.md`](agent/compaction.md) | 三种压缩方法与缺省顺序、放回的内容、贡献点 `agent.compactionMethods` |
 | Agent 的代码执行 | [`agent/eval.md`](agent/eval.md) | `nbook.agent.eval`：常驻 JS 内核、代码里调工具与全局对象、时限与重置、审批 |
 | Agent 看懂并引导界面 | [`agent/page-agent.md`](agent/page-agent.md) | eval 对象 `ui`：选当前窗口、文字快照与引用、稳定名、界面目录、截图、高亮引导与等用户 |
@@ -273,7 +273,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 功能域 | 当前规范 | 说明 |
 |---|---|---|
 | Storage 架构边界 | [`storage/boundaries.md`](storage/boundaries.md) | Config、Storage、内存与领域数据的归属，插件与 grid 的消费边界 |
-| 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话 |
+| 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话；可选参数 `project`（写作品的短名读写别的书）：找不到书的回话、作品标注、审批对象；`canon_tags`、剧情插件追加的方法与另几项标 `(planned)` |
 | 插件清单、入口与服务依赖 | [`runtime/plugin-manifest.md`](runtime/plugin-manifest.md) | 清单格式、按入口声明的服务依赖、同一运行位置解析、受阻推导与启停顺序 |
 | 端点收集与 API 文档 | [`runtime/api-docs.md`](runtime/api-docs.md) | 对外 HTTP 路由的收集、OpenAPI 生成与展示，不含远程服务合同 |
 | 插件运行期启用与禁用 | [`runtime/plugin-hot-plug.md`](runtime/plugin-hot-plug.md) | 热插拔三档、引用账本与转发器、三步停止、在途调用结算 |
