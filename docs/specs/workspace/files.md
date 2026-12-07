@@ -19,7 +19,7 @@ owners:
 
 非目标：两种 UI 展示规则、角色/世界书适配、通用网络 API 动态注册、外部插件安装、恶意代码沙箱、多文件原子事务、远程文件系统提供者。也不迁移 Project 数据格式、删除用户领域数据或取代编辑器的未保存正文；首版不新增回收站或文件操作全局撤销。
 
-已知限制：跨机器访问的基础操作尚未在隔离的第二宿主上验证；排他改名的平台原语（Linux `renameat2`、macOS `renamex_np`、Windows `MoveFileExW`）已在 Linux 上实测，macOS、Windows 与非默认文件系统的回退路径按 `process.platform` 代码分支区分但未在对应平台实际跑过。
+已知限制：跨机器访问的基础操作尚未在隔离的第二宿主上验证；排他改名的平台原语（Linux `renameat2`、macOS `renamex_np`、Windows `MoveFileExW`）已在 Linux 上实测，macOS、Windows 与非默认文件系统的回退路径按 `process.platform` 代码分支区分但未在对应平台实际跑过。项目一代结束后，这一代的预览令牌再访问一律 404，但内存里的登记要到被访问、`close` 或签发它的门面释放时才删掉；条目很小，暂不处理（[#280](https://github.com/notnotype/neuro-book/issues/280)，2026-12-07 开发者决定）。
 
 ## 术语与参与者
 
