@@ -184,6 +184,36 @@ async function run(session: SessionApi, text = "做"): Promise<void> {
     await session.waitRun(sent.value.runId);
 }
 
+/** 审批请求里测试要看的几项（日志事件 `interactionRequested` 的 `request`）。 */
+interface Asked {
+    readonly tool: string;
+    readonly args: Readonly<Record<string, unknown>>;
+    readonly remember?: unknown;
+}
+
+/**
+ * 发一句话，每来一个审批请求就交给 `decide` 答复，直到这次运行收口；交回这次问过的请求，按先后。
+ * 答复的是这次发话之后才有的请求（之前问过的不再答）。
+ */
+async function runAnswering(session: SessionApi, decide: (asked: Asked) => "allow" | "deny" | "allow-session"): Promise<Asked[]> {
+    const requested = async () => (await session.path()).filter((event) => event.type === "interactionRequested").map((event) => event.data as unknown as {id: string; request: Asked});
+    const seen = new Set((await requested()).map((item) => item.id));
+    const sent = await session.send({commandId: cid(), input: {text: "做"}});
+    if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+    let finished = false;
+    void session.waitRun(sent.value.runId).then(() => { finished = true; });
+    const asked: Asked[] = [];
+    for (;;) {
+        await waitUntil("等审批或运行收口", async () => finished || (await requested()).some((item) => !seen.has(item.id)));
+        const next = (await requested()).find((item) => !seen.has(item.id));
+        if (next === undefined) return asked;
+        seen.add(next.id);
+        asked.push(next.request);
+        const resolved = await session.resolve({commandId: cid(), id: next.id, decision: decide(next.request)});
+        if (!resolved.ok) throw new Error(`答复被拒：${JSON.stringify(resolved)}`);
+    }
+}
+
 describe("两类会话都装得起来", () => {
     test("没有所属作品的会话与绑着作品的会话各建一个，模型都拿得到四个设定工具", async () => {
         const {book, open} = await world();
@@ -356,5 +386,110 @@ describe("作品层规则文件的缺口（已知限制，permissions.md 输出 
         expect(written.status).toBe("ok");
         expect(written.text).toStartWith("作品：other｜已写入：");
         expect(await agentRevisions(await authorOf(other.name))).toEqual([{title: "建绕过", session: session.id}]);
+    }, 90_000);
+});
+
+describe("经真实 eval 的 canon 对象（验收 11、12、14；输出 15、27、30）", () => {
+    /** 模型调一次 eval 跑 `code`；交回这次的工具结果（`text` 是代码最后一个表达式的值）。 */
+    const evaluated = (session: SessionApi, code: string): Promise<Outcome> => call(session, "eval", {code});
+    /** 代码里建一个人物的 `canon.edit` 参数；`project` 缺省不写。 */
+    const creating = (name: string, project?: string): string => `{${project === undefined ? "" : `project: ${JSON.stringify(project)}, `}title: '建${name}', edits: [{op: 'create', name: '${name}', kind: '人物'}]}`;
+
+    test("project 写成空串或非字符串：六个方法都抛 ToolCallError（code 是 invalid-arguments、没有 details），没有写入、不落到所属的书", async () => {
+        const {book, other, open, authorOf} = await world();
+        const session = await open(book.id);
+        const code = [
+            "const methods = {query: {}, get: {entry: 'x'}, schema: {}, history: {}, edit: {title: '不该写', edits: [{op: 'create', name: '不该有', kind: '人物'}]}, revert: {revision: 'x'}};",
+            "const shapes = new Set(), thrown = new Set();",
+            "for (const [method, args] of Object.entries(methods)) for (const given of ['', 3, null]) {",
+            "  try { await canon[method]({...args, project: given}); shapes.add('没抛') }",
+            "  catch (e) { shapes.add([e.name, e.status, e.code, e.details === undefined].join('/')); thrown.add(method) }",
+            "}",
+            "JSON.stringify({shapes: [...shapes], thrown: [...thrown]})",
+        ].join("\n");
+        const outcome = await evaluated(session, code);
+        expect(outcome.status).toBe("ok");
+        // 六个方法、三种写法（空串、数、null）全部抛同一种错：没有一个调用被放过。
+        expect(JSON.parse(outcome.text)).toEqual({shapes: ["ToolCallError/error/invalid-arguments/true"], thrown: ["query", "get", "schema", "history", "edit", "revert"]});
+        for (const name of [book.name, other.name]) expect(await agentRevisions(await authorOf(name))).toEqual([]);
+    }, 90_000);
+
+    test("嵌套调用写了 project：auto 下发给审批模型的判定对象是写的那本书、不写没有；用户层 subject 规则让代码里写乙书的 canon.edit 得 rule-denied，写甲书与读乙书不受影响", async () => {
+        const rule = (other: {readonly name: string}): Rule[] => [{tool: "nbook.canon.edit", when: {type: "subject", kind: "project", glob: other.name}, action: "deny"}];
+        const allow = {tool: "submit_verdict", args: {decision: "allow", reason: "用户要的"}};
+        /** 发给审批模型的请求里的待批动作（`agent/auto-review.test.ts` 同一种读法）：只看嵌套的 canon.edit。 */
+        const reviewedEdits = (): Array<{args: Record<string, unknown>; subjects?: unknown}> => endpoint.requests
+            .filter((request) => request.tools.includes("submit_verdict"))
+            .map((request) => {
+                const content = request.messages.findLast((message) => message.role === "user")!.content as Array<{text: string}>;
+                return (JSON.parse(content.map((part) => part.text).join("")) as {pending_action: {tool: string; args: Record<string, unknown>; subjects?: unknown}}).pending_action;
+            })
+            .filter((action) => action.tool === "nbook.canon.edit");
+
+        const auto = await world();
+        const session = await auto.open(auto.book.id, "auto");
+        // eval 自己也交审批模型一次，嵌套的 canon.edit 再一次：两次都放行。
+        endpoint.script({tool: "eval", args: {code: `typeof await canon.edit(${creating("乙", auto.other.name)})`}}, allow, allow, "好");
+        await run(session);
+        expect((await outcomes(session)).at(-1)).toMatchObject({status: "ok", text: "object"});
+        expect(reviewedEdits().map((action) => action.subjects)).toEqual([[{kind: "project", value: auto.other.name}]]);
+        endpoint.script({tool: "eval", args: {code: `typeof await canon.edit(${creating("甲")})`}}, allow, allow, "好");
+        await run(session);
+        expect((await outcomes(session)).at(-1)).toMatchObject({status: "ok", text: "object"});
+        expect(reviewedEdits()).toHaveLength(2);
+        expect(reviewedEdits()[1]).not.toHaveProperty("subjects");
+
+        const {book, other, open, authorOf} = await world(rule);
+        const ruled = await open(book.id);
+        const code = [
+            "const seen = [];",
+            `try { await canon.edit(${creating("乙", other.name)}); seen.push('没拦') } catch (e) { seen.push([e.name, e.status, e.code]) }`,
+            `seen.push(typeof await canon.edit(${creating("甲")}));`,
+            `seen.push(typeof await canon.query({project: ${JSON.stringify(other.name)}}));`,
+            "JSON.stringify(seen)",
+        ].join("\n");
+        const outcome = await evaluated(ruled, code);
+        expect(JSON.parse(outcome.text)).toEqual([["ToolCallError", "denied", "rule-denied"], "object", "object"]);
+        expect(await agentRevisions(await authorOf(other.name))).toEqual([]);
+        expect(await agentRevisions(await authorOf(book.name))).toEqual([{title: "建甲", session: ruled.id}]);
+    }, 120_000);
+
+    test("ask 下“本会话都批准”记整个工具、不按 project 区分：批准了写乙书的 canon.edit，写甲书的 canon.edit 不再问；别的工具（canon.revert）仍问", async () => {
+        const {book, other, open, authorOf} = await world();
+        const session = await open(book.id, "ask");
+        /** eval 本身的审批不能记（permissions.md），嵌套的写入可以记整个工具。 */
+        const answer = (asked: Asked) => (asked.tool === "nbook.canon.edit" ? "allow-session" : "allow");
+        const evalRun = async (code: string): Promise<string[]> => {
+            endpoint.script({tool: "eval", args: {code}}, "好");
+            return (await runAnswering(session, answer)).map((asked) => asked.tool);
+        };
+
+        const first = await evalRun(`typeof await canon.edit(${creating("乙", other.name)})`);
+        expect(first).toEqual(["nbook.agent.eval", "nbook.canon.edit"]);
+        expect((await outcomes(session)).at(-1)).toMatchObject({status: "ok", text: "object"});
+
+        const second = await evalRun(`const made = await canon.edit(${creating("甲")}); typeof made.revision`);
+        expect(second).toEqual(["nbook.agent.eval"]);
+        const third = await evalRun(`const made = await canon.edit(${creating("丙", book.name)}); typeof (await canon.revert({revision: made.revision})).revision`);
+        expect(third).toEqual(["nbook.agent.eval", "nbook.canon.revert"]);
+
+        expect(await agentRevisions(await authorOf(other.name))).toEqual([{title: "建乙", session: session.id}]);
+        const titles = (await agentRevisions(await authorOf(book.name))).map((item) => item.title);
+        expect(titles).toHaveLength(3);
+        expect(titles).toEqual(expect.arrayContaining(["建甲", "建丙"]));
+        expect(titles.filter((title) => title.startsWith("还原"))).toHaveLength(1);
+    }, 120_000);
+
+    test("docs://eval/canon.md：对象的说明写明每个方法都可以写 project，六个方法的签名各带它的说明", async () => {
+        const {book, open} = await world();
+        const session = await open(book.id);
+        const code = [
+            "let doc = '', offset = 1;",
+            "for (;;) { const page = await tool.read({path: 'docs://eval/canon.md', offset}); doc += page.content; if (!page.more) break; offset = page.next }",
+            "const section = (method) => { const from = doc.indexOf('### canon.' + method); const to = doc.indexOf('### canon.', from + 1); return doc.slice(from, to < 0 ? undefined : to) };",
+            "JSON.stringify({object: doc.includes('每个方法都可以写 `project`') && doc.includes('读写别的书时每次都写'), methods: ['query', 'get', 'schema', 'history', 'edit', 'revert'].map((method) => [method, section(method).includes('project?: string') && section(method).includes('哪本书：作品的短名')])})",
+        ].join("\n");
+        const outcome = await evaluated(session, code);
+        expect(JSON.parse(outcome.text)).toEqual({object: true, methods: ["query", "get", "schema", "history", "edit", "revert"].map((method) => [method, true])});
     }, 90_000);
 });
