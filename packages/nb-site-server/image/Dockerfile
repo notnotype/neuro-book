@@ -6,8 +6,9 @@
 FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
 WORKDIR /app
 COPY server.js server.js.map ./
-# 官方站的网页（nb-site-web 的构建产物），由 NB_SITE_WEB_DIR 交给进程发；属主是 root、对 bun 用户只读，进程不改它。
+# 官方站的网页（nb-site-web 与 nb-site-novels-web 的构建产物），属主是 root、对 bun 用户只读，进程不改它们。
 COPY web ./web
+COPY novels-web ./novels-web
 # 数据目录的缺省位置，属于镜像里的 bun 用户（uid 1000）：挂命名卷时 Docker 按镜像里这个目录的属主初始化卷，进程不用 root 也能写。
 # 挂宿主目录时属主由宿主决定，要么让它对 uid 1000 可写，要么用 --user 以宿主目录属主的身份跑。
 RUN mkdir /data && chown bun:bun /data
@@ -18,6 +19,7 @@ ENV NB_SITE_HOST=0.0.0.0 \
     NB_SITE_PORT=8080 \
     NB_SITE_DATA_DIR=/data \
     NB_SITE_WEB_DIR=/app/web \
+    NB_SITE_NOVELS_WEB_DIR=/app/novels-web \
     BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 USER bun
 EXPOSE 8080

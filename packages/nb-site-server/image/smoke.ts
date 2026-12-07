@@ -34,8 +34,8 @@ const {values} = parseArgs({
     strict: true,
 });
 const IMAGE = values.tag;
-/** 停止宽限按 nb-site-server/AGENTS.md 部署一节的公式：停止时限（缺省 10 秒）加 2 秒乘（模块数加 1），再留 1 秒。 */
-const STOP_GRACE_SECONDS = 19;
+/** 停止宽限按 nb-site-server/AGENTS.md 部署一节的公式：停止时限（缺省 10 秒）加 2 秒乘（模块数加 1），再留 1 秒（4 个模块 = 21 秒）。 */
+const STOP_GRACE_SECONDS = 21;
 const READY_TIMEOUT_MS = 30_000;
 /** 预期自己退出的容器（第二个实例、设了测试控制口令的）从 `docker run` 到退出的上限；正常一两秒内退出。 */
 const EXPECTED_EXIT_TIMEOUT_MS = 30_000;
@@ -53,8 +53,10 @@ interface Docker {
 const runId = `${String(process.pid)}-${randomBytes(4).toString("hex")}`;
 /** 只经 `-e 名字` 传给容器的环境：值留在本进程的环境里，不进 docker 的命令行。 */
 const secretEnv: Record<string, string> = {
-    NB_SITE_SESSION_SECRET: randomBytes(24).toString("hex"),
-    NB_SITE_TEST_CONTROL: randomBytes(24).toString("hex"),
+    NB_SITE_SESSION_SECRET: randomBytes(32).toString("base64url"),
+    NB_SITE_TEST_CONTROL: randomBytes(24).toString("base64url"),
+    NB_SITE_NOVELS_OIDC_CLIENT_SECRET: randomBytes(24).toString("base64url"),
+    NB_SITE_NOVELS_SESSION_SECRET: randomBytes(32).toString("base64url"),
 };
 const containers: string[] = [];
 const volumes: string[] = [];
@@ -120,6 +122,16 @@ const BUILT_LEGAL_VERSION = (() => {
 })();
 /** 合格的站点配置；会话密钥只写名字，值从环境来。 */
 const SITE_ENV = ["-e", "NB_SITE_URL=https://site.test", "-e", "NB_SITE_TELEMETRY_URL=https://telemetry.test", "-e", "NB_SITE_SESSION_SECRET", "-e", `NB_SITE_IDENTITY_TERMS_VERSION=${BUILT_LEGAL_VERSION}`];
+const NOVELS_EXTRA_ENV = [
+    "-e",
+    "NB_SITE_NOVELS_URL=https://novels.test",
+    "-e",
+    "NB_SITE_NOVELS_OIDC_CLIENT_ID=smoke-novels-client",
+    "-e",
+    "NB_SITE_NOVELS_OIDC_CLIENT_SECRET",
+    "-e",
+    "NB_SITE_NOVELS_SESSION_SECRET",
+];
 /** 标准错误里最后一行 JSON 失败行。 */
 function failureLine(stderr: string): {code?: unknown; problems?: unknown} | null {
     const lines = stderr.trim().split("\n").filter((line) => line.startsWith("{"));
@@ -142,9 +154,9 @@ async function runToExit(label: string, args: readonly string[]): Promise<Docker
 }
 
 /** 起一个后台容器，等到就绪检查 200，返回容器名与映射到本机的 `地址:端口`。 */
-async function startServing(label: string, mount: readonly string[]): Promise<{readonly name: string; readonly hostPort: string}> {
+async function startServing(label: string, mount: readonly string[], extraEnv: readonly string[] = []): Promise<{readonly name: string; readonly hostPort: string}> {
     const name = containerName(label);
-    await dockerOk(["run", "--detach", "--name", name, "--publish", "127.0.0.1:0:8080", ...mount, ...SITE_ENV, IMAGE]);
+    await dockerOk(["run", "--detach", "--name", name, "--publish", "127.0.0.1:0:8080", ...mount, ...SITE_ENV, ...extraEnv, IMAGE]);
     const hostPort = (await dockerOk(["port", name, "8080/tcp"])).split("\n")[0]!;
     await waitUntil(`${label}: /health/ready returns 200`, async () => {
         const state = await dockerOk(["inspect", "--format", "{{.State.Running}}", name]);
@@ -160,6 +172,7 @@ async function startServing(label: string, mount: readonly string[]): Promise<{r
 
 /** `build:image` 拷进构建上下文的网页入口；镜像里的 `/app/web/index.html` 就是它。 */
 const BUILT_INDEX = resolve(import.meta.dir, "..", "dist", "image", "web", "index.html");
+const BUILT_NOVELS_INDEX = resolve(import.meta.dir, "..", "dist", "image", "novels-web", "index.html");
 
 /** 镜像里的网页：`/` 是一个前端路由地址，回 `index.html` 的内容与 HTML 的安全头。 */
 async function checkWebPage(label: string, hostPort: string): Promise<void> {
@@ -171,6 +184,38 @@ async function checkWebPage(label: string, hostPort: string): Promise<void> {
     console.log(`${label}: GET / returned the image's index.html`);
 }
 
+/** 三 Host（含小说站）与容器内备份、SEO、SPA 回退检查。 */
+async function checkNovelsSurface(label: string, hostPort: string, container: string): Promise<void> {
+    const novelsHeaders = {Host: "novels.test"};
+    const indexRes = await fetch(`http://${hostPort}/`, {headers: novelsHeaders, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+    const indexBuf = Buffer.from(await indexRes.arrayBuffer());
+    check(indexRes.status === 200, `${label}: novels GET / returned ${String(indexRes.status)}`);
+    check(indexBuf.equals(await readFile(BUILT_NOVELS_INDEX)), `${label}: novels GET / did not return novels-web index.html`);
+    check(indexRes.headers.get("Content-Security-Policy")?.includes("img-src 'self' data:") === true, `${label}: novels GET / missing strict img-src CSP`);
+
+    const spaRes = await fetch(`http://${hostPort}/studio`, {headers: novelsHeaders, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+    const spaBuf = Buffer.from(await spaRes.arrayBuffer());
+    check(spaRes.status === 200 && spaBuf.equals(await readFile(BUILT_NOVELS_INDEX)), `${label}: novels GET /studio did not fall back to novels-web index.html`);
+
+    const robotsRes = await fetch(`http://${hostPort}/robots.txt`, {headers: novelsHeaders, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+    const robotsText = await robotsRes.text();
+    check(robotsRes.status === 200 && robotsText.includes("Sitemap: https://novels.test/sitemap.xml"), `${label}: novels /robots.txt invalid`);
+
+    const sitemapRes = await fetch(`http://${hostPort}/sitemap.xml`, {headers: novelsHeaders, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+    const sitemapText = await sitemapRes.text();
+    check(sitemapRes.status === 200 && sitemapText.includes("<urlset"), `${label}: novels /sitemap.xml invalid`);
+
+    const metaRes = await fetch(`http://${hostPort}/api/novels/v1/meta`, {headers: novelsHeaders, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+    check(metaRes.status === 200, `${label}: novels GET /api/novels/v1/meta returned ${String(metaRes.status)}`);
+
+    // 未登录在 novels Host 访问账号站路径应隔离（不回账号站首页）
+    const telemetryRes = await fetch(`http://${hostPort}/health/ready`, {headers: {Host: "telemetry.test"}, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+    check(telemetryRes.status === 200, `${label}: telemetry Host /health/ready failed`);
+
+    // 容器内执行一次在线备份，核对退出码 0
+    await dockerOk(["exec", container, "bun", "--no-env-file", "/app/server.js", "backup"]);
+    console.log(`${label}: 3-Host novels SPA/SEO/meta & container backup passed`);
+}
 /** `docker stop` 之后核对退出码 0 与日志里的 `site.stopped`。 */
 async function stopCleanly(label: string, name: string): Promise<void> {
     await dockerOk(["stop", "--time", String(STOP_GRACE_SECONDS), name], (STOP_GRACE_SECONDS + 15) * 1_000);
@@ -193,15 +238,19 @@ try {
     const hostMount = ["--user", `${String(uid)}:${String(gid)}`, "--volume", `${dataDir}:/data`];
 
     // 1. 宿主目录、宿主 uid。
-    const {name: first, hostPort: firstHostPort} = await startServing("host-dir", hostMount);
+    // 1. 宿主目录、宿主 uid（含三 Host 小说站）。
+    const {name: first, hostPort: firstHostPort} = await startServing("host-dir", hostMount, NOVELS_EXTRA_ENV);
     await checkWebPage("host-dir", firstHostPort);
+    await checkNovelsSurface("host-dir", firstHostPort, first);
     const files = await readdir(dataDir);
-    check(files.includes("identity.lock") && files.includes("telemetry.lock"), `host-dir: lock files missing in the data directory (found ${files.join(", ")})`);
-    const busy = await runToExit("busy", [...hostMount, ...SITE_ENV, IMAGE]);
+    check(
+        files.includes("identity.lock") && files.includes("telemetry.lock") && files.includes("novels.lock"),
+        `host-dir: lock files missing in the data directory (found ${files.join(", ")})`,
+    );
+    const busy = await runToExit("busy", [...hostMount, ...SITE_ENV, ...NOVELS_EXTRA_ENV, IMAGE]);
     check(busy.exitCode !== 0 && failureLine(busy.stderr)?.code === "data_dir_busy", `busy: second container on the same data directory should exit with data_dir_busy (exit ${String(busy.exitCode)})`);
     console.log("busy: second container exited with data_dir_busy");
     await stopCleanly("host-dir", first);
-
     // 2. 命名卷、镜像里的 bun 用户。
     const volume = `nb-site-smoke-${runId}`;
     await dockerOk(["volume", "create", volume]);

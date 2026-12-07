@@ -7,15 +7,17 @@
 | `compose.yml` | `/srv/nb-site/compose.yml` |
 | `env.example` | 填好后存为 `/srv/nb-site/.env`（0600） |
 | `nginx/nb-site.conf` | `/etc/nginx/conf.d/nb-site.conf` |
-| `nginx/stream-map.conf` | 两行加进 stream 层的 SNI 映射 |
+| `nginx/nb-site-novels.conf` | `/etc/nginx/conf.d/nb-site-novels.conf`（独立小说站 HTTPS vhost，不改动账号站 vhost） |
+| `nginx/stream-map.conf` | 三行加进 stream 层的 SNI 映射 |
 | `nginx/redirect.conf` | 只做跳转的域名，按需追加到 `nb-site.conf` |
 | `logrotate/nb-site` | `/etc/logrotate.d/nb-site` |
 | `cron/nb-site` | `/etc/cron.d/nb-site` |
 
-Nginx、cron 两份里的 `SITE_HOST`、`TELEMETRY_HOST` 换成真实主机名：
+Nginx、cron 里的 `SITE_HOST`、`TELEMETRY_HOST`、`NOVELS_HOST` 换成真实主机名：
 
 ```sh
-sed -e 's/TELEMETRY_HOST/telemetry.nbook.example.com/g' -e 's/SITE_HOST/nbook.example.com/g' nginx/nb-site.conf > /etc/nginx/conf.d/nb-site.conf
+sed -e 's/TELEMETRY_HOST/telemetry.nbook.example.com/g' -e 's/SITE_HOST/nbook.example.com/g' -e 's/NOVELS_HOST/novels.nbook.example.com/g' nginx/nb-site.conf > /etc/nginx/conf.d/nb-site.conf
+sed -e 's/NOVELS_HOST/novels.nbook.example.com/g' nginx/nb-site-novels.conf > /etc/nginx/conf.d/nb-site-novels.conf
 ```
 
 ## 构建镜像
@@ -103,3 +105,37 @@ docker compose up -d && docker compose ps
    # 故障 1 秒回滚（保留近 3 版，零重启）：
    sudo bash homepage-deploy.sh rollback
    ```
+
+## 启用官方小说站（`novels.neurobook.net`）两步引导、回滚与人工注销
+
+### 两步 OAuth 引导（首次启用）
+
+1. **第一步（未填小说站环境变量）**：先部署新版镜像（含 `0005_first_party_session` 与小说站模块）并确认账号中心健康；若本次包含条款升版，同步把 `.env` 中的 `NB_SITE_IDENTITY_TERMS_VERSION` 调到与镜像 `legal-manifest.json` 一致。
+2. **登记 OAuth 客户端**：登录账号中心管理后台 `/admin/clients` -> 登记机密客户端：
+   - 名称：`NeuroBook 小说站`（示例）
+   - 种类：`机密`（`confidential`）
+   - 回调地址：`https://<NOVELS_HOST>/auth/callback`
+   - 勾选：`免确认`（`skipConsent`）与`允许一方子域会话检验`（`firstPartySessionIntrospect`）
+   - 复制一次性的 `client_id` 与 `client_secret`。
+3. **签发证书与挂入 Nginx**：在 80 端口 `server_name` 已含 `NOVELS_HOST` 后，用 acme.sh 签发并安装证书，部署 `nginx/nb-site-novels.conf` 与 `stream-map.conf` 的 `NOVELS_HOST 127.0.0.1:31448`，`nginx -t && systemctl reload nginx`。
+4. **第二步（开启小说站）**：向 `/srv/nb-site/.env` 追加：
+   - `NB_SITE_NOVELS_URL=https://<NOVELS_HOST>`
+   - `NB_SITE_NOVELS_OIDC_CLIENT_ID=<client_id>`
+   - `NB_SITE_NOVELS_OIDC_CLIENT_SECRET=<client_secret>`
+   - `NB_SITE_NOVELS_SESSION_SECRET=<至少 32 字符随机密钥>`
+   然后执行 `docker compose up -d` 并检查 `curl -s http://127.0.0.1:3100/health/ready` 及 `https://<NOVELS_HOST>/api/novels/v1/meta`。
+
+### 快速关闭与回滚
+
+- 仅临时停用小说站（保留账号中心、统计、反馈与数据）：从 `.env` 注释掉 `NB_SITE_NOVELS_URL`、`NB_SITE_NOVELS_OIDC_CLIENT_ID`、`NB_SITE_NOVELS_OIDC_CLIENT_SECRET`、`NB_SITE_NOVELS_SESSION_SECRET` 并 `docker compose up -d`；撤掉 `/etc/nginx/conf.d/nb-site-novels.conf` 并 reload Nginx。`novels.db` 与封面 blobs 完整留在 `/srv/nb-site/data/` 中。
+- 回滚到不含 `0005_first_party_session` 的旧镜像后再重升时，按上文提示先停服务并清空 `identity_first_party_grant`。
+
+### 账号注销时的小说站人工清理流程（`novels.db` + 封面 blobs）
+
+在账号中心人工处理注销邮件并删除账号记录后，按用户在核实邮件中的指示处理其在 `novels.db` 中的内容（执行前先跑一次 `backup`）：
+
+1. 始终硬删除其私密作品与所有未发布草稿，以及对应已删作品的封面文件（路径位于 `/srv/nb-site/data/blobs/novels/<cover_blob_key>`）。
+2. 对已公开作品与评论：
+   - 若用户要求**一并删除**：在停服或单连接事务下删除该 `author_id` 名下 `works`（级联清理目录、章节、评论）与独立评论（无回复的直接删，有回复的改写为 `is_deleted=1, author_id=0, body='', body_plain=''` 去身份占位），并清理无引用的封面文件。
+   - 若用户要求**保留公开内容并去身份化**：将 `author_id` 与作者冗余显示字段置为已注销占位，同时清零个人可识别信息。
+3. 清理完成后在 `/srv/nb-site/data/` 下执行 `PRAGMA foreign_key_check;` 核验一致性，再启动服务并抽检公开页与 `/health/ready`。

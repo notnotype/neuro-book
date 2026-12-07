@@ -26,7 +26,8 @@ const OUT_DIR = join(PACKAGE_ROOT, "dist", "image");
 /** 前端包的根目录：在这里跑它的构建，它的 `vite.config.ts` 才找得到。 */
 const WEB_PACKAGE_ROOT = dirname(fileURLToPath(import.meta.resolve("@notnotype/nb-site-web/package.json")));
 const WEB_OUT_DIR = join(OUT_DIR, "web");
-
+const NOVELS_WEB_PACKAGE_ROOT = dirname(fileURLToPath(import.meta.resolve("@notnotype/nb-site-novels-web/package.json")));
+const NOVELS_WEB_OUT_DIR = join(OUT_DIR, "novels-web");
 const {values} = parseArgs({
     args: process.argv.slice(2),
     options: {
@@ -72,6 +73,25 @@ if (!(await stat(join(WEB_OUT_DIR, "legal-manifest.json")).then((info) => info.i
 }
 console.log(`built nb-site-web into ${WEB_OUT_DIR}`);
 
+// 构建小说站前端（nb-site-novels-web），并将账号站产出的 legal-manifest.json 复制过去保持一致（I3）。
+const novelsWebBuild = Bun.spawn([process.execPath, "run", "build", "--outDir", NOVELS_WEB_OUT_DIR], {cwd: NOVELS_WEB_PACKAGE_ROOT, stdio: ["ignore", "inherit", "inherit"]});
+const novelsWebExitCode = await novelsWebBuild.exited;
+if (novelsWebExitCode !== 0) {
+    console.error(`nb-site-novels-web build exited with ${String(novelsWebExitCode)}`);
+    process.exit(1);
+}
+if (!(await stat(join(NOVELS_WEB_OUT_DIR, "index.html")).then((info) => info.isFile(), () => false))) {
+    console.error("nb-site-novels-web build did not produce index.html");
+    process.exit(1);
+}
+await copyFile(join(WEB_OUT_DIR, "legal-manifest.json"), join(NOVELS_WEB_OUT_DIR, "legal-manifest.json"));
+const webManifest = await Bun.file(join(WEB_OUT_DIR, "legal-manifest.json")).text();
+const novelsManifest = await Bun.file(join(NOVELS_WEB_OUT_DIR, "legal-manifest.json")).text();
+if (webManifest !== novelsManifest) {
+    console.error("legal-manifest.json mismatch between web and novels-web");
+    process.exit(1);
+}
+console.log(`built nb-site-novels-web into ${NOVELS_WEB_OUT_DIR}`);
 if (!values["no-docker"]) {
     const docker = Bun.spawn(["docker", "build", "--tag", values.tag, OUT_DIR], {stdio: ["ignore", "inherit", "inherit"]});
     const exitCode = await docker.exited;

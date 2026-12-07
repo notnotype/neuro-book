@@ -5,5 +5,5 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # 每晚备份，用正在运行的那个版本做；保留份数按 NB_SITE_BACKUP_KEEP（缺省 7）。
 17 3 * * * root cd /srv/nb-site && docker compose exec -T site bun --no-env-file /app/server.js backup < /dev/null >> /var/log/nb-site-backup.log 2>&1
 
-# 两个证书不到期时 acme.sh 什么都不做；续了以后按 --install-cert 记下的位置拷过去并 reload Nginx。
-41 4 * * * root /root/.acme.sh/acme.sh --renew --ecc -d SITE_HOST >> /var/log/nb-site-acme.log 2>&1; /root/.acme.sh/acme.sh --renew --ecc -d TELEMETRY_HOST >> /var/log/nb-site-acme.log 2>&1
+# 三个证书不到期时 acme.sh 什么都不做；续了以后按 --install-cert 记下的位置拷过去并 reload Nginx。
+41 4 * * * root /root/.acme.sh/acme.sh --renew --ecc -d SITE_HOST >> /var/log/nb-site-acme.log 2>&1; /root/.acme.sh/acme.sh --renew --ecc -d TELEMETRY_HOST >> /var/log/nb-site-acme.log 2>&1; /root/.acme.sh/acme.sh --renew --ecc -d NOVELS_HOST >> /var/log/nb-site-acme.log 2>&1

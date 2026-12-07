@@ -17,8 +17,8 @@ services:
         tmpfs:
             - /tmp:size=64m,mode=1777
         restart: unless-stopped
-        # 停止时限 10 秒加 2 秒乘（三个模块加 1）再留 1 秒，见 nb-site-server/AGENTS.md。
-        stop_grace_period: 19s
+        # 停止时限 10 秒加 2 秒乘（四个模块加 1）再留 1 秒，见 nb-site-server/AGENTS.md。
+        stop_grace_period: 21s
         mem_limit: 768m
         pids_limit: 256
         security_opt:
