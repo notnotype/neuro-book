@@ -40,6 +40,7 @@ updated: 2026-12-07
 
 - 执行位置：`.worktree/w00032-t47-slash-commands`，分支 `feat/w00032-t47-slash-commands`（一次性探针已挪出 worktree，源码副本在 `evidences/probe-t47.test.ts.txt`）。
 - 切片 1a 提交 `fc405bb62`：收件箱条目带来源，经 `SessionCore.takeInbox` 取出（写它的扩展已不参与的丢掉、写 `late-result-dropped`）；收口批在 `runEnded` 之后带上收件箱里排着的外部事实；收口批写下途中到达的，在 `#finish` 没开下一次运行时排一项写出。验证：新增 4 条用例（只压缩的运行、最后一步之后到达且 JSONL 重开后还在、`runEnded` 反应里到达、撤回后丢掉）；nb-harness 整包 1256 条通过（负载约 13），`tsc` 通过；三处变异（去掉收口批的写出、收口后的补写、撤回过滤）各有用例失败，恢复后通过。实现审查（一个 Sonnet，3 条）处理完：收口批写下途中到达的在收口那一项里写空（`f29c0fb3c`），处理见 plan.md 末尾。
+- 切片 3 提交 `9e542e9d6`、`a2a0c1867`（内置命令迁移）：浏览器的 compact、reload、clear、fork、rename、plan、mode 改调 `runSlashCommand`，宿主命令转交的拒绝摊平成内核的码、照原码表说明；`slash-command-timeout` 进 `UNKNOWN_OUTCOME`；命令清单取自快照（快照到之前与没有会话时沿用原两张名单），没有模式的会话里没有 `/plan`、`/mode`（modes 输出 12 的 planned 句）；模式显示名改用 `AGENT_MODE_NAMES`，删了 locales 里三个旧键。验证：`session-host.test.ts` 159 条（迁移了 4 个按方法名注入故障的代理到 `runSlashCommand`，改写“没有模式的会话”一条到新规则）、`agent-conversation.e2e.ts` 与 `bots-chat.e2e.ts` 48 条通过；`tsc`、`vue-tsc`（web、browser-test）通过；三处变异各有用例失败。
 - 切片 2 提交 `1eefdfde3`、`87db13ca0`（应用接线）：`backend/slash-commands.ts` 的宿主命令（compact、reload、clear 只在有归属的会话、fork、rename、plan、mode 要模式扩展）与保留名 `new`、`model`；远程方法 `runSlashCommand` 与码表（合同不升版本）；快照的扩展命令补文字引用的命名空间；会话表视图执行期间持引用；模式显示名 `AGENT_MODE_NAMES` 放进 shared（浏览器在切片 3 改用它）。验证：`sessions.test.ts` 2 条经远程的用例、`slash-commands.test.ts` 1 条真内核用例；nb-harness 受影响 708 条、neuro-book 受影响 2441 条通过（`workspace-files.test.ts` 一条全量时偶发失败，单独连跑三遍都过，与本改动无关）；`tsc` 与 `vue-tsc`（web）通过；五处变异各有用例失败。插件扩展的贡献 id 要在插件 id 之下（与插件同名时没装上，用例里踩过）。
 - 切片 1 提交 `e02424d03`（内核）：`api/slash.ts` 的公开类型、`session/slash.ts` 的命令表（现算）与登记诊断、`runSlashCommand`、两种上下文、收口与写入；收件箱条目可带命令开始时的叶子，写出前再判。验证：`session/slash.test.ts` 18 条；nb-harness 内核 640 条通过，`tsc` 通过（含 neuro-book 后端与 nb-agent-ui）；16 处变异各有用例失败，恢复后通过。与计划不同的两处：文件放在 `session/`（目录边界不让 `dispatch/` 依赖 `run/`）；宿主命令的名字也算保留（extensions 输出 37 补了半句）。没有用例的一处：收件箱写出前判叶子（运行中回退、切分支、清空都被拒，到不了），留作防御。实现审查（一个 Sonnet，8 条）处理完：`da478c834`，处理见 plan.md 末尾；内核 642 条通过。
 - 切片 0 探针做完，结论在 [plan.md](plan.md) 的“切片 0 探针结果”。发现一个现有问题：运行在最后一个边界之后收口时，收件箱里的外部事实不写出，关会话时丢失（`mount` 今天就会丢），排成切片 1a 单独修。
@@ -48,4 +49,4 @@ updated: 2026-12-07
 
 ## 下一步
 
-切片 3：浏览器的六个命令函数改调 `runSlashCommand` 并按码映射，删 `HOST_COMMANDS`、`OWNED_COMMANDS`，命令清单改从快照算，`/mode` 显示名改用 `AGENT_MODE_NAMES`。
+切片 4：nb-agent-ui 的 `interaction.slashCommands`、插件命令的执行与说明、界面效果（拆出发送部分）、清单重取、Lab 场景。
