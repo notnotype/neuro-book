@@ -1,6 +1,7 @@
-[data-kind="person"] { --node-color:var(--status-info); }
-[data-kind="event"],[data-kind="plan"] { --node-color:var(--status-warning); }
-[data-kind="line"] { --node-color:var(--syntax-keyword); }
-[data-kind="organization"] { --node-color:var(--syntax-attribute); }
-[data-kind="chapter"] { --node-color:var(--text-muted); }
-[data-kind="note"] { --node-color:color-mix(in oklch,var(--status-danger) 76%,var(--syntax-keyword)); }
+[data-kind="person"] { --node-color: var(--status-info); }
+[data-kind="organization"] { --node-color: var(--status-success); }
+[data-kind="line"] { --node-color: var(--syntax-keyword); }
+[data-kind="event"],
+[data-kind="plan"] { --node-color: var(--status-warning); }
+[data-kind="chapter"] { --node-color: var(--text-muted); }
+[data-kind="note"] { --node-color: color-mix(in oklch, var(--status-danger) 72%, var(--syntax-keyword)); }

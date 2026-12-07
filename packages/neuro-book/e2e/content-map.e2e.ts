@@ -69,6 +69,10 @@ test("作品关系树可沿人物原地展开，补充构思，沿剧情线返�
         await page.getByRole("option").filter({hasText: name}).first().click();
     };
     await choose("星瑕");
+    const newRoot = tree.getByRole("button", {name: "新增起点"});
+    await newRoot.press("Enter");
+    await tree.getByRole("textbox", {name: "名称", exact: true}).press("Escape");
+    await expect(newRoot).toBeFocused();
     const rootWidth = () => tree.locator(".root").evaluate(el => el.getBoundingClientRect().width);
     const originalWidth = await rootWidth();
     await tree.getByRole("button", {name: "全屏", exact: true}).click();
@@ -225,6 +229,9 @@ test("多起点共享焦点、点图合并节点，命名连线可回树查看",
     await map.getByRole("button", {name: "放大比例"}).click();
     expect((await card("星瑾").boundingBox())!.width).toBeCloseTo(original!.width * 1.25, 0);
     await map.getByRole("button", {name: "缩小比例"}).click();
+    await tree.locator(".viewport").dispatchEvent("wheel", {ctrlKey: true, deltaY: -100});
+    expect((await card("星瑾").boundingBox())!.width).toBeCloseTo(original!.width * 1.15, 0);
+    await map.getByRole("button", {name: "115%", exact: true}).click();
     await card("星瑾").click();
     await expect(tree.locator(".inspector")).toContainText("← 妹妹");
     const compactCount = await tree.locator("[data-tree-id]").count();
@@ -242,6 +249,14 @@ test("多起点共享焦点、点图合并节点，命名连线可回树查看",
     await expect(network.locator(".arriving")).toHaveCSS("animation-name","none");
     await expect(dot("星瑾")).toHaveAttribute("aria-pressed","true");
     await expect(network.locator(".details")).toContainText("← 妹妹");
+    const search = network.getByRole("textbox", {name: "定位节点…"});
+    for (const name of ["星瑕", "星瑾"]) {
+        await search.fill(name);
+        await expect(network.locator(".find-item").first()).toContainText(name);
+        await search.press("Enter");
+        await expect(dot(name)).toHaveAttribute("aria-pressed", "true");
+    }
+    await network.getByRole("button", {name: "查看全图"}).click();
     const personColor = await dot("星瑾").locator(".dot").evaluate(el => getComputedStyle(el).fill);
     expect(await network.locator('[data-kind="event"] .dot').first().evaluate(el => getComputedStyle(el).fill)).not.toBe(personColor);
     const before = await dot("星瑾").locator(".dot").boundingBox();
@@ -285,6 +300,13 @@ test("多起点共享焦点、点图合并节点，命名连线可回树查看",
     await card("星瑕").click();
     await expect(tree.locator(".inspector")).toContainText("→ 牵动结局");
     await page.screenshot({path:info.outputPath("joined-tree.png")});
+    await page.setViewportSize({width:900,height:750});
+    await map.getByRole("radio", {name:"点图",exact:true}).click();
+    await expect(network.locator("svg.surface")).toBeVisible();
+    const surfaceBox = (await network.locator("svg.surface").boundingBox())!;
+    const detailsBox = (await network.locator(".details").boundingBox())!;
+    expect(detailsBox.y).toBeGreaterThanOrEqual(surfaceBox.y + surfaceBox.height - 1);
+    await map.getByRole("radio", {name:"树形",exact:true}).click();
     await page.setViewportSize({width:390,height:844});
     await expect.poll(() => tree.locator(".viewport").evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -299,6 +321,8 @@ test("多起点共享焦点、点图合并节点，命名连线可回树查看",
     const dotWidth = (await mobileDot.boundingBox())!.width;
     await enlarge.click();
     await expect.poll(async () => (await mobileDot.boundingBox())!.width).toBeCloseTo(dotWidth * 1.3, 0);
+    await network.getByRole("button", {name:"缩小比例", exact:true}).click();
+    await expect.poll(async () => (await mobileDot.boundingBox())!.width).toBeCloseTo(dotWidth, 0);
     const full = map.getByRole("button", {name: "全屏", exact: true});
     await expect(full).toBeInViewport();
     await full.click();
@@ -324,6 +348,16 @@ test("卷章与剧情线可展开并回到正文／变更，文件变化刷新�
     page.on("pageerror", (error) => errors.push(error.message));
     await openMap(page, "map-a");
     const map = page.locator('[data-plot-page="map"]');
+    const filter = map.getByRole("textbox", {name: "筛选章节或分组…"});
+    await filter.fill("未编排");
+    await expect(map.locator('[data-map-node="file:00098-未编排验收.md"]')).toBeVisible();
+    await filter.fill("第 2 章");
+    await expect(map.locator('[data-map-node="2"]')).toBeVisible();
+    await map.getByRole("button", {name: "全部收起"}).click();
+    await expect(map.locator('[data-map-node="2"]')).toHaveCount(0);
+    await map.getByRole("button", {name: "全部展开"}).click();
+    await expect(map.locator('[data-map-node="2"]')).toBeVisible();
+    await filter.fill("");
     await map.getByRole("button", {name: "map-a 第一卷", exact: true}).click();
     await map.getByRole("button", {name: "卷中卷", exact: true}).click();
     await expect(map.locator('[data-map-node="2"]')).toBeVisible();

@@ -1,5 +1,6 @@
 /** 只读的内容树投影。剧情线的边仅来自变更的 lines、安放章节与正文讲述，不把先后次序解释为因果。 */
 import type {StoryChange} from "@notnotype/nb-canon/schema";
+import type {usePlotText} from "./text";
 
 export type ContentMapTarget = {readonly kind: "file"; readonly address: string} | {readonly kind: "change"; readonly id: string};
 export interface ContentMapNode {
@@ -13,6 +14,12 @@ export interface ContentMapNode {
 export interface BinderMap {
     readonly nodes: readonly ContentMapNode[];
     readonly chapters: readonly ContentMapNode[];
+}
+
+export function contentMapLabel(node: ContentMapNode, text: ReturnType<typeof usePlotText>): string {
+    if (node.kind === "chapter") return text("map.chapter", {id: node.chapter ?? node.id, title: node.label});
+    if (node.kind === "unlisted") return text("map.unlisted");
+    return node.label || text("map.untitledGroup");
 }
 
 /** 同一变更可以在多章讲述；每条边都要有安放或正文讲述作依据，重复的章只画一次。 */
