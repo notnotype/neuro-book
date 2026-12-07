@@ -200,7 +200,7 @@ describe("parseSiteConfig", () => {
     });
 
     it("没有模块声明写入口时不要求写入口地址，也不核对主机名", () => {
-        const siteOnly = SITE_MODULES.filter((module) => !module.surfaces.includes("ingest"));
+        const siteOnly = SITE_MODULES.filter((module) => module.surfaces.includes("site") && !module.surfaces.includes("ingest"));
         expect(siteOnly.map((module) => module.name)).toEqual(["identity"]);
         const env = validEnv();
         delete env.NB_SITE_TELEMETRY_URL;

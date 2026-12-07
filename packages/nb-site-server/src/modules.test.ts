@@ -73,12 +73,15 @@ describe("统计模块的日志", () => {
             db: opened,
             config: config.config,
             site: {siteUrl: "https://site.test", telemetryUrl: "https://telemetry.test", novelsUrl: null},
+            dataDir: root,
+            novelsWebDir: null,
             log,
             clock: {now: () => now},
             jobs: {register: (job) => void jobs.set(job.name, job)},
             clientAddress: () => "192.0.2.1",
             whoami: createWhoamiBridge().call,
             firstPartyIdentity: createFirstPartyBridge().call,
+            oauthBackchannel: createFirstPartyBridge().call,
         });
         closeInstance = instance.close;
         const ingest = instance.mounts.find((mount) => mount.surface === "ingest");
@@ -112,12 +115,15 @@ describe("账号模块的挂载", () => {
             db: opened,
             config: config.config,
             site: {siteUrl: "https://site.test", telemetryUrl: "https://telemetry.test", novelsUrl: null},
+            dataDir: root,
+            novelsWebDir: null,
             log: createLogger(() => undefined).child({module: identity.name}),
             clock: {now: () => Date.now()},
             jobs: {register: () => undefined},
             clientAddress: () => "192.0.2.1",
             whoami: createWhoamiBridge().call,
             firstPartyIdentity: createFirstPartyBridge().call,
+            oauthBackchannel: createFirstPartyBridge().call,
         });
         closeInstance = instance.close;
         expect(instance.mounts.map((mount) => ({surface: mount.surface, prefix: mount.prefix}))).toEqual([

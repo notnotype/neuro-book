@@ -52,6 +52,8 @@ export interface IdentityModule {
      * `POST /api/identity/v1/oauth/first-party/session-check`、`session-revoke` 走同一个处理链与鉴权逻辑。
      */
     firstPartyIdentity(request: Request): Promise<Response>;
+    /** 同进程一方子应用直调账号模块 OIDC 标准后端端点（`/api/identity/auth/*`：token/userinfo/revoke/jwks）。 */
+    oauthBackchannel(request: Request): Promise<Response>;
     /** 停止时调用：队列拒收新的访问，再等当前持锁者放锁，至多 2 秒。不关连接（连接归入口）。 */
     close(): Promise<void>;
 }
@@ -66,6 +68,7 @@ export async function createIdentityModule(options: IdentityModuleOptions): Prom
         wellKnown: assembly.wellKnown,
         whoami: (request) => assembly.sessions.whoami(request),
         firstPartyIdentity: assembly.firstPartyIdentity,
+        oauthBackchannel: assembly.oauthBackchannel,
         close: assembly.close,
     };
 }

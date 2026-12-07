@@ -21,7 +21,7 @@ import {offendingSpecifiers} from "@notnotype/neuro-book-test-support/import-bou
 import {IDENTITY_API_PREFIX} from "@notnotype/nb-site-identity-contract";
 import {TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract";
 import {FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract";
-
+import {NOVELS_API_PREFIX} from "@notnotype/nb-site-novels-contract";
 interface Manifest {
     readonly name: string;
     readonly dependencies?: Readonly<Record<string, string>>;
@@ -45,6 +45,9 @@ const TELEMETRY = "@notnotype/nb-site-telemetry";
 const RATE_LIMIT = "@notnotype/nb-site-rate-limit";
 const FEEDBACK_CONTRACT = "@notnotype/nb-site-feedback-contract";
 const FEEDBACK = "@notnotype/nb-site-feedback";
+const NOVELS_CONTRACT = "@notnotype/nb-site-novels-contract";
+const NOVELS = "@notnotype/nb-site-novels";
+const MARKDOWN_CORE = "@notnotype/nb-markdown-core";
 const SERVER = "@notnotype/nb-site-server";
 const WEB = "@notnotype/nb-site-web";
 
@@ -55,13 +58,17 @@ const ALLOWED: Readonly<Record<string, DependencyRule>> = {
     [IDENTITY_CONTRACT]: CONTRACT_RULE,
     [TELEMETRY_CONTRACT]: CONTRACT_RULE,
     [FEEDBACK_CONTRACT]: CONTRACT_RULE,
+    [NOVELS_CONTRACT]: CONTRACT_RULE,
     [IDENTITY]: {dependencies: [IDENTITY_CONTRACT], devDependencies: [TEST_SUPPORT]},
     [RATE_LIMIT]: {dependencies: [], devDependencies: []},
     [TELEMETRY]: {dependencies: [TELEMETRY_CONTRACT, RATE_LIMIT], devDependencies: [TEST_SUPPORT]},
     [FEEDBACK]: {dependencies: [FEEDBACK_CONTRACT, RATE_LIMIT], devDependencies: [TEST_SUPPORT]},
-    [SERVER]: {dependencies: [IDENTITY, TELEMETRY, FEEDBACK, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, "@notnotype/nb-flock"], devDependencies: [TEST_SUPPORT, WEB]},
+    [NOVELS]: {dependencies: [NOVELS_CONTRACT, IDENTITY_CONTRACT, RATE_LIMIT, MARKDOWN_CORE], devDependencies: [TEST_SUPPORT]},
+    [SERVER]: {
+        dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, "@notnotype/nb-flock"],
+        devDependencies: [TEST_SUPPORT, WEB],
+    },
 };
-
 /** 经包名解析清单，不按相对路径读兄弟包：包挪了目录也照样找得到。 */
 function packageDirOf(name: string): string {
     return dirname(fileURLToPath(import.meta.resolve(`${name}/package.json`)));
@@ -144,7 +151,7 @@ describe("依赖白名单", () => {
 describe("ATTACH 守卫", () => {
     it("各模块的源码与迁移、入口的源码里没有 ATTACH", () => {
         const files = [
-            ...[IDENTITY, TELEMETRY, FEEDBACK].flatMap((name) => [...tsSources(join(packageDirOf(name), "src")), ...sqlMigrations(packageDirOf(name))]),
+            ...[IDENTITY, TELEMETRY, FEEDBACK, NOVELS].flatMap((name) => [...tsSources(join(packageDirOf(name), "src")), ...sqlMigrations(packageDirOf(name))]),
             ...tsSources(import.meta.dir),
         ];
         expect(files.length).toBeGreaterThan(0);
@@ -161,7 +168,7 @@ describe("ATTACH 守卫", () => {
 
 describe("路径前缀", () => {
     it("各模块站点接口的前缀两两互不包含", () => {
-        const prefixes: string[] = [IDENTITY_API_PREFIX, TELEMETRY_API_PREFIX, FEEDBACK_API_PREFIX];
+        const prefixes: string[] = [IDENTITY_API_PREFIX, TELEMETRY_API_PREFIX, FEEDBACK_API_PREFIX, NOVELS_API_PREFIX];
         for (const a of prefixes) {
             for (const b of prefixes) {
                 if (a !== b) expect({a, b, nested: b.startsWith(`${a}/`)}).toEqual({a, b, nested: false});

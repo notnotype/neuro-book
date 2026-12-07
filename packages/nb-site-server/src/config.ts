@@ -12,7 +12,7 @@ import {isAbsolute, join} from "node:path";
 
 import {hostnameKey} from "./hostname";
 import {checkLegalManifest} from "./legal-manifest";
-import type {CommandFailure, ConfigProblem, SiteModule, SiteSettings} from "./module";
+import {activeModules, type CommandFailure, type ConfigProblem, type SiteModule, type SiteSettings} from "./module";
 import {isInsideDir} from "./paths";
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -192,6 +192,7 @@ export interface ParseSiteConfigOptions {
  * 对应入口时才要求，主机名两两互不相同也按启用范围核对。
  */
 export function parseSiteConfig(env: Env, modules: readonly SiteModule[], options: ParseSiteConfigOptions = {}): SiteConfigResult {
+    const enabledModules = activeModules(env, modules);
     const problems: ConfigProblem[] = [];
     const field = <T>(name: string, parse: (value: string) => Parsed<T>, fallback?: T): T | undefined => {
         const value = present(env[name]);
@@ -206,12 +207,12 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[], option
     };
 
     const siteUrl = field("NB_SITE_URL", parseRootUrl);
-    const needsIngest = modules.some((module) => module.surfaces.includes("ingest"));
+    const needsIngest = enabledModules.some((module) => module.surfaces.includes("ingest"));
     const telemetryUrl = needsIngest ? field("NB_SITE_TELEMETRY_URL", parseRootUrl) : undefined;
     if (siteUrl !== undefined && telemetryUrl !== undefined && hostnameKey(siteUrl.hostname) === hostnameKey(telemetryUrl.hostname)) {
         problems.push({name: "NB_SITE_TELEMETRY_URL", problem: "same_host"});
     }
-    const needsNovels = modules.some((module) => module.surfaces.includes("novels"));
+    const needsNovels = enabledModules.some((module) => module.surfaces.includes("novels"));
     const novelsUrl = needsNovels ? field("NB_SITE_NOVELS_URL", parseRootUrl) : undefined;
     if (
         novelsUrl !== undefined &&
@@ -243,7 +244,7 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[], option
     if (novelsWebDir?.ok === false) problems.push({name: "NB_SITE_NOVELS_WEB_DIR", problem: novelsWebDir.problem});
 
     const moduleConfigs = new Map<string, unknown>();
-    for (const module of modules) {
+    for (const module of enabledModules) {
         const result = module.parseConfig(env);
         if (result.ok) moduleConfigs.set(module.name, result.config);
         else problems.push(...result.problems);

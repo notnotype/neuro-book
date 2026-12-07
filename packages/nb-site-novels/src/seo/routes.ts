@@ -1,0 +1,268 @@
+/**
+ * 小说站服务端公开页面入口、SEO / OpenGraph HTML 注入、`unlisted ?key=` 换票据重定向、`sitemap.xml` 与 `robots.txt`
+ * （`site.novels` 输出 3、输出 12；t04 计划审查 I14）。
+ *
+ * - 拆分出 `pages`（挂 `/w`）、`robots`（挂 `/robots.txt`）、`sitemap`（挂 `/sitemap.xml`）三个子应用，
+ *   兼容 `nb-site-server` 的 `ModuleMount` 前缀规则且不拦 SPA 静态壳 `/`、`/studio/*`、`/admin/*`。
+ */
+
+import {existsSync, readFileSync} from "node:fs";
+import {join} from "node:path";
+
+import type {Database} from "bun:sqlite";
+import {Hono} from "hono";
+
+import {NOVELS_API_PREFIX, novelsPath, sliceCodePoints} from "@notnotype/nb-site-novels-contract";
+
+import {buildUnlistedTicketCookie, verifyUnlistedToken} from "../auth/cookies";
+import {escapeHtml} from "../content/sanitizer";
+import {isoTime} from "../crypto";
+import {queryWorkById} from "../works/helpers";
+
+export interface SeoRoutesDeps {
+    readonly db: Database;
+    readonly novelsOrigin: string;
+    readonly sessionSecret: string;
+    readonly novelsWebDir: string | null;
+    readonly clock: {now(): number};
+}
+
+export interface SeoSubapps {
+    readonly pages: Hono;
+    readonly robots: Hono;
+    readonly sitemap: Hono;
+}
+
+function escapeXml(text: string): string {
+    return text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&apos;");
+}
+
+function readShellTemplate(novelsWebDir: string | null): string {
+    if (novelsWebDir !== null) {
+        const indexPath = join(novelsWebDir, "index.html");
+        if (existsSync(indexPath)) {
+            return readFileSync(indexPath, "utf8");
+        }
+    }
+    return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>NeuroBook Novels</title></head><body><div id="app"></div></body></html>`;
+}
+
+function injectHeadMeta(template: string, title: string, headTags: string): string {
+    const safeTitle = escapeHtml(title);
+    let html = template.includes("<title>")
+        ? template.replace(/<title>[\s\S]*?<\/title>/iu, `<title>${safeTitle}</title>`)
+        : template.replace(/<\/head>/iu, `<title>${safeTitle}</title></head>`);
+    html = html.replace(/<\/head>/iu, `${headTags}</head>`);
+    return html;
+}
+
+export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
+    const robots = new Hono();
+    const sitemap = new Hono();
+    const pages = new Hono();
+
+    // 1. robots.txt（挂在 /robots.txt）
+    robots.get("/", () => {
+        const body = [
+            "User-agent: *",
+            "Allow: /",
+            "Disallow: /studio/",
+            "Disallow: /admin/",
+            "Disallow: /auth/",
+            "Disallow: /api/",
+            `Sitemap: ${deps.novelsOrigin}/sitemap.xml`,
+            "",
+        ].join("\n");
+        return new Response(body, {
+            status: 200,
+            headers: {
+                "Content-Type": "text/plain; charset=utf-8",
+                "Cache-Control": "public, max-age=3600",
+            },
+        });
+    });
+
+    // 2. sitemap.xml（挂在 /sitemap.xml，严格仅含 public 作品与已发布章）
+    sitemap.get("/", () => {
+        const works = deps.db
+            .query<{id: string; updated_at: number}, []>(
+                `SELECT id, updated_at FROM works WHERE visibility = 'public' AND deleted_at IS NULL ORDER BY updated_at DESC, id ASC`,
+            )
+            .all();
+
+        const urls: string[] = [`<url><loc>${escapeXml(`${deps.novelsOrigin}/`)}</loc></url>`];
+
+        const chapterStmt = deps.db.query<{id: string; updated_at: number}, [string]>(
+            `SELECT id, updated_at FROM chapters
+              WHERE work_id = ? AND status = 'published' AND deleted_at IS NULL
+              ORDER BY sort_order ASC, id ASC`,
+        );
+
+        for (const work of works) {
+            urls.push(
+                `<url><loc>${escapeXml(`${deps.novelsOrigin}/w/${encodeURIComponent(work.id)}`)}</loc><lastmod>${escapeXml(isoTime(work.updated_at))}</lastmod></url>`,
+            );
+            const chapters = chapterStmt.all(work.id);
+            for (const ch of chapters) {
+                urls.push(
+                    `<url><loc>${escapeXml(`${deps.novelsOrigin}/w/${encodeURIComponent(work.id)}/c/${encodeURIComponent(ch.id)}`)}</loc><lastmod>${escapeXml(isoTime(ch.updated_at))}</lastmod></url>`,
+                );
+            }
+        }
+
+        const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+        return new Response(xml, {
+            status: 200,
+            headers: {
+                "Content-Type": "application/xml; charset=utf-8",
+                "Cache-Control": "public, max-age=300",
+            },
+        });
+    });
+
+    // 3. 作品页 `/w/:workId`（挂在 /w 下）
+    pages.get("/:workId", (c) => {
+        const workId = c.req.param("workId");
+        const work = queryWorkById(deps.db, workId);
+        const key = c.req.query("key");
+
+        if (key !== undefined) {
+            c.header("Cache-Control", "no-store");
+            c.header("Referrer-Policy", "no-referrer");
+            if (
+                work === null ||
+                work.visibility !== "unlisted" ||
+                !verifyUnlistedToken(deps.sessionSecret, work.id, work.unlisted_token_version, key)
+            ) {
+                return c.json({error: "not_found", message: "work not found"}, 404);
+            }
+            const setCookie = buildUnlistedTicketCookie(
+                c.req.header("Cookie"),
+                deps.sessionSecret,
+                work.id,
+                work.unlisted_token_version,
+                deps.clock.now(),
+            );
+            c.header("Set-Cookie", setCookie, {append: true});
+            return c.redirect(`/w/${encodeURIComponent(work.id)}`, 303);
+        }
+
+        const template = readShellTemplate(deps.novelsWebDir);
+        if (work === null || work.visibility !== "public") {
+            const neutral = injectHeadMeta(template, "NeuroBook Novels", `<meta name="robots" content="noindex, nofollow">`);
+            return new Response(neutral, {
+                status: 200,
+                headers: {
+                    "Content-Type": "text/html; charset=utf-8",
+                    "Cache-Control": "private, no-store",
+                    "X-Robots-Tag": "noindex, nofollow",
+                },
+            });
+        }
+
+        const canonical = `${deps.novelsOrigin}/w/${encodeURIComponent(work.id)}`;
+        const description = sliceCodePoints(work.synopsis || work.subtitle || work.title, 180);
+        const ogImage = work.cover_blob_rel !== null ? `${deps.novelsOrigin}${NOVELS_API_PREFIX}${novelsPath.workCover(work.id)}` : null;
+        const headTags = [
+            `<link rel="canonical" href="${escapeHtml(canonical)}">`,
+            `<meta name="description" content="${escapeHtml(description)}">`,
+            `<meta property="og:type" content="book">`,
+            `<meta property="og:title" content="${escapeHtml(work.title)}">`,
+            `<meta property="og:description" content="${escapeHtml(description)}">`,
+            `<meta property="og:url" content="${escapeHtml(canonical)}">`,
+            ...(ogImage !== null ? [`<meta property="og:image" content="${escapeHtml(ogImage)}">`] : []),
+            `<meta name="twitter:card" content="${ogImage !== null ? "summary_large_image" : "summary"}">`,
+        ].join("");
+
+        const html = injectHeadMeta(template, `${work.title} · NeuroBook Novels`, headTags);
+        return new Response(html, {
+            status: 200,
+            headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "Cache-Control": "public, max-age=60",
+            },
+        });
+    });
+
+    // 4. 章节阅读页 `/w/:workId/c/:chapterId`（挂在 /w 下）
+    pages.get("/:workId/c/:chapterId", (c) => {
+        const workId = c.req.param("workId");
+        const chapterId = c.req.param("chapterId");
+        const work = queryWorkById(deps.db, workId);
+        const key = c.req.query("key");
+
+        if (key !== undefined) {
+            c.header("Cache-Control", "no-store");
+            c.header("Referrer-Policy", "no-referrer");
+            if (
+                work === null ||
+                work.visibility !== "unlisted" ||
+                !verifyUnlistedToken(deps.sessionSecret, work.id, work.unlisted_token_version, key)
+            ) {
+                return c.json({error: "not_found", message: "work not found"}, 404);
+            }
+            const setCookie = buildUnlistedTicketCookie(
+                c.req.header("Cookie"),
+                deps.sessionSecret,
+                work.id,
+                work.unlisted_token_version,
+                deps.clock.now(),
+            );
+            c.header("Set-Cookie", setCookie, {append: true});
+            return c.redirect(`/w/${encodeURIComponent(work.id)}/c/${encodeURIComponent(chapterId)}`, 303);
+        }
+
+        const template = readShellTemplate(deps.novelsWebDir);
+        const chapter =
+            work !== null && work.visibility === "public"
+                ? deps.db
+                      .query<{id: string; title: string}, [string, string]>(
+                          `SELECT id, title FROM chapters WHERE id = ? AND work_id = ? AND status = 'published' AND deleted_at IS NULL`,
+                      )
+                      .get(chapterId, work.id)
+                : null;
+
+        if (work === null || work.visibility !== "public" || chapter === null) {
+            const neutral = injectHeadMeta(template, "NeuroBook Novels", `<meta name="robots" content="noindex, nofollow">`);
+            return new Response(neutral, {
+                status: 200,
+                headers: {
+                    "Content-Type": "text/html; charset=utf-8",
+                    "Cache-Control": "private, no-store",
+                    "X-Robots-Tag": "noindex, nofollow",
+                },
+            });
+        }
+
+        const canonical = `${deps.novelsOrigin}/w/${encodeURIComponent(work.id)}/c/${encodeURIComponent(chapter.id)}`;
+        const pageTitle = `${chapter.title} - ${work.title} · NeuroBook Novels`;
+        const description = sliceCodePoints(work.synopsis || work.title, 180);
+        const ogImage = work.cover_blob_rel !== null ? `${deps.novelsOrigin}${NOVELS_API_PREFIX}${novelsPath.workCover(work.id)}` : null;
+        const headTags = [
+            `<link rel="canonical" href="${escapeHtml(canonical)}">`,
+            `<meta name="description" content="${escapeHtml(description)}">`,
+            `<meta property="og:type" content="article">`,
+            `<meta property="og:title" content="${escapeHtml(`${chapter.title} - ${work.title}`)}">`,
+            `<meta property="og:description" content="${escapeHtml(description)}">`,
+            `<meta property="og:url" content="${escapeHtml(canonical)}">`,
+            ...(ogImage !== null ? [`<meta property="og:image" content="${escapeHtml(ogImage)}">`] : []),
+            `<meta name="twitter:card" content="${ogImage !== null ? "summary_large_image" : "summary"}">`,
+        ].join("");
+
+        const html = injectHeadMeta(template, pageTitle, headTags);
+        return new Response(html, {
+            status: 200,
+            headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "Cache-Control": "public, max-age=60",
+            },
+        });
+    });
+
+    return {pages, robots, sitemap};
+}

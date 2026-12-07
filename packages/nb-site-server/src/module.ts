@@ -84,6 +84,10 @@ export interface ModuleContext<C> {
     readonly db: Database;
     readonly config: C;
     readonly site: SiteSettings;
+    /** 进程的数据目录绝对路径（`NB_SITE_DATA_DIR`）；供有不可变二进制对象或临时暂存目录的模块使用。 */
+    readonly dataDir: string;
+    /** 小说站前端产物目录的真实路径（`NB_SITE_NOVELS_WEB_DIR`），未配时为 null。 */
+    readonly novelsWebDir: string | null;
     /** 每行自动带上 `module`。 */
     readonly log: ModuleLog;
     readonly clock: Clock;
@@ -107,8 +111,9 @@ export interface ModuleContext<C> {
      * 本进程没有账号模块或正在停止时回 503 `unavailable`。
      */
     firstPartyIdentity(request: Request): Promise<Response>;
+    /** 同进程调用账号模块 OIDC 标准后端端点（`/api/identity/auth/*`）；无账号模块或停止中时回 503。 */
+    oauthBackchannel(request: Request): Promise<Response>;
 }
-
 export interface ModuleMount {
     readonly surface: Surface;
     /** 以 `/` 开头、不以 `/` 结尾；子应用里的路由不再带前缀。 */
@@ -128,7 +133,8 @@ export interface ModuleInstance {
      * 一个进程里至多一个实例给，多了按 `start_failed` 收口。
      */
     readonly firstPartyIdentity?: (request: Request) => Promise<Response>;
-    /** 库探测之外、模块自己的就绪条件；缺省只看库。同步调用，不能等 I/O：就绪检查在事件循环上逐个模块跑。 */
+    /** 只有账号模块给：同进程 OIDC 后端端点转接。 */
+    readonly oauthBackchannel?: (request: Request) => Promise<Response>;
     ready?(): boolean;
     /** 开始监听、写出 `site.listening` 之后调用一次。抛错按 `start_failed` 收口。 */
     start?(): void;

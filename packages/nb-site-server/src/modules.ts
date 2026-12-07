@@ -9,9 +9,10 @@ import {createTelemetryModule, parseTelemetryConfig, prepareTelemetryBackupCopy,
 import {TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract";
 import {createFeedbackModule, FEEDBACK_INGEST_PREFIX, feedbackMigrations, parseFeedbackConfig, prepareFeedbackBackupCopy, type FeedbackConfig} from "@notnotype/nb-site-feedback";
 import {FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract";
+import {createNovelsModule, isNovelsEnabled, listNovelsBackupBlobs, novelsMigrations, parseNovelsConfig, type NovelsConfig} from "@notnotype/nb-site-novels";
+import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX} from "@notnotype/nb-site-novels-contract";
 
 import type {SiteModule} from "./module";
-
 const identity = {
     name: "identity",
     surfaces: ["site"],
@@ -39,6 +40,7 @@ const identity = {
             ],
             whoami: module.whoami,
             firstPartyIdentity: module.firstPartyIdentity,
+            oauthBackchannel: module.oauthBackchannel,
             close: () => module.close(),
         };
     },
@@ -107,4 +109,57 @@ const feedback = {
     prepareBackupCopy: prepareFeedbackBackupCopy,
 } satisfies SiteModule<FeedbackConfig>;
 
-export const SITE_MODULES: readonly SiteModule[] = [identity, telemetry, feedback];
+/**
+ * 官方小说站模块（`site.novels`、`site.novels-comments`）：按需启用（`NB_SITE_NOVELS_URL` 非空时启用），
+ * 全部挂载在独立的 `novels` surface 下；封面不可变对象随 `backupBlobs` 一并进入备份对象池。
+ */
+const novels = {
+    name: "novels",
+    isEnabled: isNovelsEnabled,
+    surfaces: ["novels"],
+    migrations: novelsMigrations,
+    parseConfig: parseNovelsConfig,
+    create: (context) => {
+        const novelsUrl = context.site.novelsUrl;
+        if (novelsUrl === null) {
+            throw new Error("novels module requires NB_SITE_NOVELS_URL");
+        }
+        const module = createNovelsModule({
+            db: context.db,
+            dataDir: context.dataDir,
+            siteUrl: context.site.siteUrl,
+            novelsUrl,
+            novelsWebDir: context.novelsWebDir,
+            config: context.config,
+            clock: context.clock,
+            log: context.log,
+            clientAddress: (c) => context.clientAddress(c),
+            firstPartyIdentity: (request) => context.firstPartyIdentity(request),
+            oauthBackchannel: (request) => context.oauthBackchannel(request),
+        });
+        context.jobs.register({
+            name: "purge",
+            intervalMs: 600_000,
+            initialDelayMs: 0,
+            run: () => {
+                module.purge();
+            },
+        });
+        return {
+            mounts: [
+                {surface: "novels", prefix: NOVELS_API_PREFIX, app: module.api},
+                {surface: "novels", prefix: NOVELS_AUTH_PREFIX, app: module.auth},
+                {surface: "novels", prefix: "/w", app: module.pages},
+                {surface: "novels", prefix: "/robots.txt", app: module.robots},
+                {surface: "novels", prefix: "/sitemap.xml", app: module.sitemap},
+            ],
+            ready: () => module.ready(),
+            close: async () => {
+                module.close();
+            },
+        };
+    },
+    backupBlobs: listNovelsBackupBlobs,
+} satisfies SiteModule<NovelsConfig>;
+
+export const SITE_MODULES: readonly SiteModule[] = [identity, telemetry, feedback, novels];

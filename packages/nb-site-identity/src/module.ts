@@ -3,7 +3,8 @@
  * 包内测试也直接用它，好拿到库与会话做准备工作，并经 `IdentityOverrides` 换掉要注入的几样。
  */
 
-import type {Context, Hono} from "hono";
+import {Hono, type Context} from "hono";
+import {IDENTITY_AUTH_PREFIX} from "@notnotype/nb-site-identity-contract";
 
 import {createIdentityApp} from "./app";
 import {createIdentityAuth, identityJwtOptions, type IdentityAuth} from "./auth";
@@ -86,6 +87,8 @@ export interface IdentityAssembly {
     readonly wellKnown: Hono;
     /** 同进程调用一方派生会话检验与主动撤销端点的函数桥（走与 HTTP 完全同一个 `firstPartyApp`）。 */
     readonly firstPartyIdentity: (request: Request) => Promise<Response>;
+    /** 同进程调用账号 OIDC 标准后端端点的函数桥（`/api/identity/auth/*`）。 */
+    readonly oauthBackchannel: (request: Request) => Promise<Response>;
     close(): Promise<void>;
 }
 
@@ -215,5 +218,9 @@ export async function assembleIdentity(conn: IdentityConnection, options: Identi
     });
     // 哈希限额与连接的队列一起收：都拒收新的、等在算的与持锁的做完，各自至多 2 秒，同时等（`site.operations` 输出 9 的“每个模块至多
     // 2 秒收尾”）。
-    return {auth, sessions, site, oauth, wellKnown, firstPartyIdentity, close: async () => void (await Promise.all([hashLimiter.close(CLOSE_WAIT_MS), conn.close(CLOSE_WAIT_MS)]))};
+    // 供同进程一方子应用（如小说站 BFF）走进程内 OIDC 换码、userinfo、revoke 与 JWKS 抓取，避免自连公网域名。
+    const oauthBackchannelApp = new Hono();
+    oauthBackchannelApp.route(IDENTITY_AUTH_PREFIX, oauth);
+    const oauthBackchannel = (request: Request): Promise<Response> => Promise.resolve(oauthBackchannelApp.fetch(request));
+    return {auth, sessions, site, oauth, wellKnown, firstPartyIdentity, oauthBackchannel, close: async () => void (await Promise.all([hashLimiter.close(CLOSE_WAIT_MS), conn.close(CLOSE_WAIT_MS)]))};
 }

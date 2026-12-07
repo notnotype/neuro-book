@@ -80,10 +80,10 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
     // 停止信号一到就不再起新的定时任务；正在跑的任务等它自己收尾，放在 finally 里、排空之后（`jobs.ts` 的文件头）。不放在第 10 步的 await 之后：停止可能在监听之前就到了。
     void stop.whenRequested.then(() => scheduler.stopAccepting());
     let server: Server<undefined> | undefined;
-    // 问身份与一方派生会话检验转接属于这一次运行（`whoami.ts`）：建实例时还没接上，建完全部实例才接上，收口时在 `close()` 之前断开。
+    // 问身份、一方派生会话检验与 OIDC 后端端点转接属于这一次运行（`whoami.ts`）：建实例时还没接上，建完全部实例才接上，收口时在 `close()` 之前断开。
     const whoami = createWhoamiBridge();
     const firstPartyIdentity = createFirstPartyBridge();
-    // 从这里起进收口的 try：下面任何一步失败或抛出，finally 都把已经拿到的东西按相反顺序放掉。
+    const oauthBackchannel = createFirstPartyBridge();
     try {
         // 3. 迁移（try 之内、受理之前）：端口在这一步之后才监听，迁移没做完时端口不可连。两条迁移之间收到停止就到此为止。
         const migrated = await openAndMigrate(base.dataDir, enabled, log, stop, dbs);
@@ -104,12 +104,15 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
                     db: dbs.get(module.name)!,
                     config: parsed.config.modules.get(module.name),
                     site: base.site,
+                    dataDir: base.dataDir,
+                    novelsWebDir: base.novelsWebDir,
                     log: moduleLog,
                     clock,
                     jobs: scheduler.registry(module.name, moduleLog),
                     clientAddress,
                     whoami: whoami.call,
                     firstPartyIdentity: firstPartyIdentity.call,
+                    oauthBackchannel: oauthBackchannel.call,
                 });
             } catch (error) {
                 return failed(startFailure(module.name, error));
@@ -130,7 +133,10 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
         const identityFirstParty = firstParties[0]?.instance.firstPartyIdentity;
         if (identityFirstParty !== undefined) firstPartyIdentity.connect(identityFirstParty);
 
-        // 6. 装根应用（try 之内、受理之前）。
+        const backchannels = created.filter(({instance}) => instance.oauthBackchannel !== undefined);
+        if (backchannels.length > 1) return failed(startFailure(backchannels[1]!.module, new Error("more than one module provides oauthBackchannel")));
+        const identityBackchannel = backchannels[0]?.instance.oauthBackchannel;
+        if (identityBackchannel !== undefined) oauthBackchannel.connect(identityBackchannel);
         const targets: ReadinessTarget[] = created.map(({module, instance}) => ({
             module: enabled.find((candidate) => candidate.name === module)!,
             probe: probes.get(module)!,
@@ -222,6 +228,7 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
         // 账号模块要先于别的模块关闭（相反顺序），断开以后还在跑的请求或任务问身份/一方检验都回 503，不再碰已关闭的实例。
         whoami.disconnect();
         firstPartyIdentity.disconnect();
+        oauthBackchannel.disconnect();
         for (const {module, instance, log: moduleLog} of created.reverse()) {
             if (instance.close === undefined) continue;
             // 包进 then：同步抛出的 close() 与 reject 的一样处理。
