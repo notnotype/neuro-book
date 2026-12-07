@@ -6,13 +6,10 @@
  */
 
 import {mergeAttributes, Node} from "@tiptap/core";
-import type {MarkedExtension} from "marked";
-
-import {escapeAttribute} from "../../../markdown-dialect";
+import {escapeAttribute} from "@notnotype/nb-markdown-core";
+import {bilingualLexing, type BlockTagToken} from "@notnotype/nb-markdown-core/marked";
 
 import {children} from "../core/write";
-import {blockTagExtension} from "../tags";
-import type {BlockTagToken} from "../tags";
 import type {BlockWriter, MarkdownSyntax, TokenReader} from "../types";
 
 declare module "@tiptap/core" {
@@ -49,16 +46,13 @@ export const MarkdownBilingual = Node.create({
     },
 });
 
-const accepts = (): boolean => true;
-const tokenizer: MarkedExtension = {extensions: [blockTagExtension("markdownBilingual", "bilingual", accepts)]};
-
 interface BilingualStyle {
     readonly open: string;
     readonly text: string;
 }
 
 const read: Readonly<Record<string, TokenReader>> = {
-    markdownBilingual: (token, context) => {
+    bilingual: (token, context) => {
         const value = token as unknown as BlockTagToken;
         const text = value.open.attributes.get("text") ?? "";
         return [{type: "markdownBilingual", attrs: {text, markdown: {open: value.open.raw, text} satisfies BilingualStyle}, content: context.blocks(value.tokens)}];
@@ -76,10 +70,8 @@ const writeBlock: Readonly<Record<string, BlockWriter>> = {
 };
 
 export const bilingualSyntax: MarkdownSyntax = {
-    name: "bilingual",
+    ...bilingualLexing,
     extensions: [MarkdownBilingual],
-    marked: [tokenizer],
     read,
     writeBlock,
-    blockOpens: {bilingual: accepts},
 };

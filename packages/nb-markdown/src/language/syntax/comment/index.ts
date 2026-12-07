@@ -23,13 +23,12 @@ import type {Node as PMNode} from "@tiptap/pm/model";
 import {Plugin, PluginKey} from "@tiptap/pm/state";
 import type {EditorState, Transaction} from "@tiptap/pm/state";
 import {findWrapping, ReplaceStep} from "@tiptap/pm/transform";
-import type {MarkedExtension, Token, Tokens} from "marked";
+import type {Token} from "marked";
 
-import {escapeAttribute} from "../../../markdown-dialect";
+import {escapeAttribute} from "@notnotype/nb-markdown-core";
+import {commentLexing, type BlockTagToken, type CommentToken} from "@notnotype/nb-markdown-core/marked";
 
 import {children} from "../core/write";
-import {blockTagExtension, closeInline, openTagAt, openTagIndex} from "../tags";
-import type {BlockTagToken} from "../tags";
 import type {BlockWriter, ContextBlock, MarkdownSyntax, MarkWriter, ReadResolver, TokenReader, WriteContext, WriteTools} from "../types";
 
 declare module "@tiptap/core" {
@@ -259,42 +258,6 @@ export const CommentBlock = Node.create({
         };
     },
 });
-
-const NAMES = ["comment", "inline-comment"];
-
-interface CommentToken extends Tokens.Generic {
-    readonly id: string | null;
-    /** 没有 `body` 属性（分截的后几截）为 null。 */
-    readonly body: string | null;
-    readonly tokens: Token[];
-}
-
-const tokenizer: MarkedExtension = {
-    extensions: [
-        {
-            name: "commentInline",
-            level: "inline",
-            start: (src: string) => openTagIndex(src, NAMES),
-            tokenizer(src: string): CommentToken | undefined {
-                const open = openTagAt(src, NAMES);
-                if (open === null) return undefined;
-                const close = closeInline(src, open.name, open.length);
-                // 里面是空的、或只有换行与空白时不认领：硬换行身上的批注写不出来，读成原样片段保住原文与意见。只有空格的照常认领
-                // （空格是文字）。
-                const inner = close === null ? "" : src.slice(open.length, close.start);
-                if (close === null || inner === "" || (/^(?:\s|<br\s*\/?>)*$/iu.test(inner) && /[\r\n]|<br/iu.test(inner))) return undefined;
-                return {
-                    type: "commentInline",
-                    raw: src.slice(0, close.end),
-                    id: emptyToNull(open.attributes.get("id")),
-                    body: open.attributes.get("body") ?? null,
-                    tokens: this.lexer.inlineTokens(src.slice(open.length, close.start)),
-                };
-            },
-        },
-        blockTagExtension("commentBlock", "comment", () => true),
-    ],
-};
 
 function emptyToNull(value: string | undefined): string | null {
     const trimmed = value?.trim() ?? "";
@@ -759,9 +722,8 @@ function verifyWindow(editor: ReadonlyArray<PMNode>, read: ReadonlyArray<PMNode>
 }
 
 export const commentSyntax: MarkdownSyntax = {
-    name: "comment",
+    ...commentLexing,
     extensions: [Comment, CommentBlock],
-    marked: [tokenizer],
     read,
     readInline,
     resolve,
@@ -772,6 +734,4 @@ export const commentSyntax: MarkdownSyntax = {
     verifyWindow,
     contextAttrs: {comment: ["id", "body", "key"]},
     identityAttrs: {comment: "key"},
-    blockOpens: {comment: () => true},
-    inlineTags: NAMES,
 };

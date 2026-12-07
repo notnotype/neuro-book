@@ -8,6 +8,7 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
+import {BUILTIN_DIALECT_DECLARATIONS, type DialectDeclarationLike} from "@notnotype/nb-markdown-core";
 import type {ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
 
 export const MARKDOWN_DIALECTS_POINT = "markdown.dialects";
@@ -59,13 +60,19 @@ export function validateSyntaxContribution(descriptor: ContributionDescriptor): 
  * 贡献点（`web/builtin-syntaxes.ts`）。`order` 与标签名与各语法模块一致（`web/word-count.test.ts` 核对）。核心语法不是方言，
  * 排在全部方言之后。
  */
-export const BUILTIN_DIALECTS: Readonly<Record<string, DialectDeclaration>> = {
-    "nbook.markdown.comment": {order: 10, blockTags: ["comment"], inlineTags: ["comment", "inline-comment"]},
-    "nbook.markdown.callout": {order: 20},
-    "nbook.markdown.align": {order: 30, blockTags: ["align"]},
-    "nbook.markdown.bilingual": {order: 40, blockTags: ["bilingual"]},
-    "nbook.markdown.html-embed": {order: 50, blockTags: ["html"]},
-    "nbook.markdown.ruby": {order: 60, inlineTags: ["ruby"]},
-    "nbook.markdown.text-marks": {order: 70, inlineTags: ["span", "mark", "sup", "sub"]},
-    "nbook.markdown.sticker": {order: 80},
-};
+// 类型级守卫：保证 TypeBox 推导出的 DialectDeclaration 始终可赋值给 nb-markdown-core 的 DialectDeclarationLike。
+type AssertDialectDeclarationAssignable = [DialectDeclaration] extends [DialectDeclarationLike] ? true : never;
+const _assertDialectDeclarationAssignable: AssertDialectDeclarationAssignable = true;
+void _assertDialectDeclarationAssignable;
+
+export const BUILTIN_DIALECTS: Readonly<Record<string, DialectDeclaration>> = Object.fromEntries(
+    Object.entries(BUILTIN_DIALECT_DECLARATIONS).map(([name, declaration]) => [
+        `nbook.markdown.${name}`,
+        {
+            order: declaration.order,
+            ...(declaration.blockTags === undefined ? {} : {blockTags: [...declaration.blockTags]}),
+            ...(declaration.inlineTags === undefined ? {} : {inlineTags: [...declaration.inlineTags]}),
+            ...(declaration.tagWords === undefined ? {} : {tagWords: declaration.tagWords.map((rule) => ({...rule}))}),
+        } satisfies DialectDeclaration,
+    ]),
+);

@@ -47,6 +47,7 @@
         "@notnotype/nb-form": "workspace:*",
         "@notnotype/nb-harness": "workspace:*",
         "@notnotype/nb-host": "workspace:*",
+        "@notnotype/nb-markdown-core": "workspace:*",
         "@notnotype/nb-markdown": "workspace:*",
         "@notnotype/nb-models": "workspace:*",
         "@notnotype/nb-page-agent": "workspace:*",

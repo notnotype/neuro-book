@@ -19,9 +19,8 @@ import {projectFilesContract, TEXT_BUDGET_BYTES} from "nbook/plugins/files/share
 import type {WatchMessage} from "nbook/plugins/files/shared/contracts";
 import {files, filesScene, remote} from "nbook/plugins/files/testing/scene";
 import type {Layout, Scene} from "nbook/plugins/files/testing/scene";
+import {dialectTable, type DialectTable} from "@notnotype/nb-markdown-core";
 import {BUILTIN_DIALECTS} from "nbook/plugins/markdown/shared/dialects";
-import {dialectTable} from "nbook/plugins/markdown/shared/word-count";
-import type {DialectTable} from "nbook/plugins/markdown/shared/word-count";
 import {localDate} from "nbook/shared/local-date";
 import {createStatsTracker, lastParagraphExcerpt} from "./project/stats-tracker";
 import type {ClosedDay, StatsTracker} from "./project/stats-tracker";

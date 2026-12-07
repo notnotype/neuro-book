@@ -17,7 +17,7 @@
         "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
     },
     "dependencies": {
-        "@notnotype/nb-markdown": "workspace:*",
+        "@notnotype/nb-markdown-core": "workspace:*",
         "@notnotype/nb-time": "workspace:*",
         "acorn": "^8.15.0",
         "marked": "17.0.6",

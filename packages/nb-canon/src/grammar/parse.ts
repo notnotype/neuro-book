@@ -1,13 +1,13 @@
 /**
  * 条目主文字的读法（docs/specs/canon/rendering.md 输出 1、17、21；ADR 0064 决策 2）：标签先由 `tags.ts` 在原文上认出，作为原子交给
- * nb-markdown 的词法（`@notnotype/nb-markdown/marked`，与章节编辑器同一份 Markdown 配置），遮罩着分词；每个标签落在哪由
+ * nb-markdown-core 的词法（`@notnotype/nb-markdown-core/marked`，与章节编辑器同一份 Markdown 配置），遮罩着分词；每个标签落在哪由
  * `lexAtoms` 交回，这里据此给每个标签一个去处。编辑器的条目语法模块用同一个 `entryLexing`，所以两边认出的标签与落点相同。
  *
  * `If` 的配对在分完词以后做：分词规则把每个完整的标签都认成一个叶子单元，这里在同一层的兄弟单元里配对 `If`、`ElseIf`、`Else`
  * 与 `</If>`。转义的与代码里的闭标签不成单元，不会被当成配对；被强调、链接切开的分支落在别的层，配不上（w00055 t02 omp 设计审查第 3 条）。
  */
 
-import {atomAt, coreLexing, createLexing, lexAtoms, nextMatch, PLACEHOLDER_SOURCE, placeholderAt, type AtomPlacement, type MarkdownLexing} from "@notnotype/nb-markdown/marked";
+import {atomAt, coreLexing, createLexing, lexAtoms, nextMatch, PLACEHOLDER_SOURCE, placeholderAt, type AtomPlacement, type MarkdownLexing} from "@notnotype/nb-markdown-core/marked";
 import type {MarkedExtension, Token} from "marked";
 
 import {atomSpanOf, escapedAt, lexTags, type LexedTag} from "./tags";

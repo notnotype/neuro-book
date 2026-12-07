@@ -10,12 +10,10 @@
 
 import {Mark, mergeAttributes} from "@tiptap/core";
 import type {Mark as PMMark, MarkType, Node as PMNode} from "@tiptap/pm/model";
-import type {MarkedExtension, Token, Tokens} from "marked";
-import {decodeHTMLStrict} from "entities";
 
-import {escapeAttribute} from "../../../markdown-dialect";
+import {escapeAttribute} from "@notnotype/nb-markdown-core";
+import {rubyLexing, type RubyStyle, type RubyToken} from "@notnotype/nb-markdown-core/marked";
 
-import {closeInline, openTagAt, openTagIndex} from "../tags";
 import {CODE_EXCLUSIVE} from "../types";
 import type {MarkdownSyntax, MarkWriter, TokenReader, WriteContext} from "../types";
 import {wholeRubyPlugin} from "./whole-ruby";
@@ -28,15 +26,6 @@ declare module "@tiptap/core" {
         };
     }
 }
-
-/**
- * 写法：`attr` 是 `text` 属性（记开标签原文与它表示的注音），`rt` 是 `<rt>` 子标签，`bare` 是没有注音。`rt` 与 `bare` 记开闭
- * 标签的原文（与 `<rt>` 的标签名），写回时大小写不变。
- */
-type RubyStyle =
-    | {readonly form: "attr"; readonly open: string; readonly text: string}
-    | {readonly form: "rt"; readonly open: string; readonly close: string; readonly rt: string}
-    | {readonly form: "bare"; readonly open: string; readonly close: string};
 
 /** 范围里有没有能放注音的字：所在的块收这个标记，字上也没有排斥它的标记（行内代码）。同 Tiptap `setMark` 的判断。 */
 function allowsRuby(doc: PMNode, from: number, to: number, type: MarkType): boolean {
@@ -97,55 +86,6 @@ export const MarkdownRuby = Mark.create({
     },
 });
 
-interface RubyToken extends Tokens.Generic {
-    readonly text: string;
-    readonly style: RubyStyle;
-    readonly tokens: Token[];
-}
-
-const RT = /^([\s\S]*?)<(rt)>([^<]*)<\/rt>$/iu;
-
-/** 纯文字：只有文字与转义，没有换行。 */
-const plain = (tokens: ReadonlyArray<Token>): boolean =>
-    tokens.every((token) => (token.type === "text" && ((token as Tokens.Text).tokens?.length ?? 0) === 0 && !token.raw.includes("\n")) || token.type === "escape");
-
-const tokenizer: MarkedExtension = {
-    extensions: [
-        {
-            name: "ruby",
-            level: "inline",
-            start: (src: string) => openTagIndex(src, ["ruby"]),
-            tokenizer(src: string): RubyToken | undefined {
-                const open = openTagAt(src, ["ruby"]);
-                if (open === null || [...open.attributes.keys()].some((name) => name !== "text")) return undefined;
-                const close = closeInline(src, "ruby", open.length);
-                if (close === null) return undefined;
-                const inner = src.slice(open.length, close.start);
-                const closing = src.slice(close.start, close.end);
-                let base = inner;
-                let text = open.attributes.get("text");
-                let style: RubyStyle;
-                if (text !== undefined) {
-                    style = {form: "attr", open: open.raw, text};
-                } else {
-                    const rt = RT.exec(inner);
-                    if (rt !== null) {
-                        base = rt[1] as string;
-                        text = decodeHTMLStrict(rt[3] as string);
-                        style = {form: "rt", open: open.raw, close: closing, rt: rt[2] as string};
-                    } else {
-                        text = "";
-                        style = {form: "bare", open: open.raw, close: closing};
-                    }
-                }
-                const tokens = this.lexer.inlineTokens(base);
-                if (base === "" || !plain(tokens)) return undefined;
-                return {type: "ruby", raw: src.slice(0, close.end), text, style, tokens};
-            },
-        },
-    ],
-};
-
 const readInline: Readonly<Record<string, TokenReader>> = {
     ruby: (token, context) => {
         const value = token as RubyToken;
@@ -177,10 +117,8 @@ const writeMark: Readonly<Record<string, MarkWriter>> = {
 };
 
 export const rubySyntax: MarkdownSyntax = {
-    name: "ruby",
+    ...rubyLexing,
     extensions: [MarkdownRuby],
-    marked: [tokenizer],
     readInline,
     writeMark,
-    inlineTags: ["ruby"],
 };

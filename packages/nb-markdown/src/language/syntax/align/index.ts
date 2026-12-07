@@ -7,17 +7,13 @@
  */
 
 import {mergeAttributes, Node} from "@tiptap/core";
-import type {MarkedExtension} from "marked";
-
-import {escapeAttribute} from "../../../markdown-dialect";
+import {escapeAttribute} from "@notnotype/nb-markdown-core";
+import {alignLexing, type AlignValue, type BlockTagToken} from "@notnotype/nb-markdown-core/marked";
 
 import {children} from "../core/write";
-import {blockTagExtension} from "../tags";
-import type {BlockTagToken, OpenTag} from "../tags";
 import type {BlockWriter, MarkdownSyntax, TokenReader} from "../types";
 
-export type AlignValue = "left" | "center" | "right" | "justify";
-const VALUES = new Set<string>(["left", "center", "right", "justify"]);
+export type {AlignValue};
 
 declare module "@tiptap/core" {
     interface Commands<ReturnType> {
@@ -54,10 +50,6 @@ export const MarkdownAlign = Node.create({
     },
 });
 
-const accepts = (open: OpenTag): boolean => VALUES.has(open.attributes.get("value") ?? "");
-
-const tokenizer: MarkedExtension = {extensions: [blockTagExtension("markdownAlign", "align", accepts, true)]};
-
 interface AlignStyle {
     readonly open: string;
     readonly value: string;
@@ -65,7 +57,7 @@ interface AlignStyle {
 }
 
 const read: Readonly<Record<string, TokenReader>> = {
-    markdownAlign: (token, context) => {
+    align: (token, context) => {
         const value = token as unknown as BlockTagToken;
         const align = value.open.attributes.get("value") as string;
         return [{type: "markdownAlign", attrs: {align, markdown: {open: value.open.raw, value: align, inline: value.inline} satisfies AlignStyle}, content: context.blocks(value.tokens)}];
@@ -84,10 +76,8 @@ const writeBlock: Readonly<Record<string, BlockWriter>> = {
 };
 
 export const alignSyntax: MarkdownSyntax = {
-    name: "align",
+    ...alignLexing,
     extensions: [MarkdownAlign],
-    marked: [tokenizer],
     read,
     writeBlock,
-    blockOpens: {align: accepts},
 };

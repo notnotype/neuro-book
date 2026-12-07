@@ -3,7 +3,7 @@
  * “没登记的标签在这个条目的主文字里已经有了”这条例外要看条目，由调用方用问题里的标签序号判断（`unknown-tag` 带 `excusable`）。
  */
 
-import {cellCount, isBreakOnlyHtml} from "@notnotype/nb-markdown/marked";
+import {cellCount, isBreakOnlyHtml} from "@notnotype/nb-markdown-core/marked";
 import type {Token} from "marked";
 
 import {BUILTIN_TAGS, builtinRule, ownEntry} from "./builtin-tags";

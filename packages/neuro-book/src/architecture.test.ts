@@ -120,6 +120,8 @@ const PACKAGE_SIDES: ReadonlyArray<{readonly specifier: string; readonly side: "
     {specifier: "@notnotype/nb-host/web", side: "web"},
     {specifier: "@notnotype/nb-host/socket", side: "neutral"},
     {specifier: "@notnotype/nb-host/http/contracts", side: "neutral"},
+    {specifier: "@notnotype/nb-markdown-core", side: "neutral"},
+    {specifier: "@notnotype/nb-markdown-core/marked", side: "neutral"},
     {specifier: "@notnotype/nb-models/config", side: "neutral"},
     {specifier: "@notnotype/nb-models/contract", side: "neutral"},
     {specifier: "@notnotype/nb-models/core", side: "backend"},

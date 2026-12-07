@@ -11,8 +11,8 @@
 
 import {mergeAttributes, Node} from "@tiptap/core";
 
-import {LONE_TAG, OPENS_HTML_BLOCK} from "../../../markdown-dialect";
-import {createRawMarked} from "../../../marked/raw";
+import {LONE_TAG, OPENS_HTML_BLOCK} from "@notnotype/nb-markdown-core";
+import {createRawMarked} from "@notnotype/nb-markdown-core/marked";
 
 import {encodeRawBreaks} from "../../codec/render/escape";
 import type {MarkdownSyntax, TokenReader} from "../types";

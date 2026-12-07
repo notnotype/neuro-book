@@ -6,7 +6,7 @@
 import {getSchema, Node} from "@tiptap/core";
 import {describe, expect, it} from "bun:test";
 
-import {atomAt, isAtomIdentity} from "../../marked/lexing";
+import {atomAt, isAtomIdentity} from "@notnotype/nb-markdown-core/marked";
 import {createMarkdownLanguage} from "../language";
 import {coreSyntax} from "../syntax/core";
 import type {MarkdownSyntax} from "../syntax/types";

@@ -13,6 +13,8 @@ import {Decoration, DecorationSet} from "@tiptap/pm/view";
 import type {NodeView} from "@tiptap/pm/view";
 import type {Tokens} from "marked";
 
+import {parseCalloutHead} from "@notnotype/nb-markdown-core";
+
 import {children} from "../core/write";
 import type {BlockWriter, MarkdownSyntax, TokenReader} from "../types";
 
@@ -210,19 +212,16 @@ function calloutView(initial: PMNode, initialDecorations: ReadonlyArray<Decorati
     };
 }
 
-/** 第一行：`[!类型]`，可跟 `-` 或 `+`，再跟标题。 */
-const HEAD = /^\[!([A-Za-z][\w-]*)\]([+-])?(?:[ \t]+(.*?))?[ \t]*$/u;
-
 const read: Readonly<Record<string, TokenReader>> = {
     blockquote: (token, context) => {
         const text = (token as Tokens.Blockquote).text;
         const lineEnd = text.indexOf("\n");
-        const head = HEAD.exec(lineEnd < 0 ? text : text.slice(0, lineEnd));
+        const head = parseCalloutHead(lineEnd < 0 ? text : text.slice(0, lineEnd));
         if (head === null) return null;
         const content = lineEnd < 0 ? [] : context.blocks(context.lexBlocks(text.slice(lineEnd + 1)));
         return [{
             type: "callout",
-            attrs: {type: head[1] as string, fold: head[2] ?? null, title: head[3] === undefined || head[3] === "" ? null : head[3]},
+            attrs: {type: head.type, fold: head.fold, title: head.title},
             content: content.length > 0 ? content : [{type: "paragraph"}],
         }];
     },

@@ -18,7 +18,7 @@ import {Transform, findWrapping} from "@tiptap/pm/transform";
 import {describe, expect, it} from "bun:test";
 import fc from "fast-check";
 
-import {LONE_TAG, OPENS_HTML_BLOCK} from "../../markdown-dialect";
+import {LONE_TAG, OPENS_HTML_BLOCK} from "@notnotype/nb-markdown-core";
 
 import {defaultMarkdownLanguage} from "../syntax";
 import {codecFor} from "./codec";

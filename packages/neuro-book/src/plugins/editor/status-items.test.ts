@@ -16,8 +16,8 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {BATCH_DELAY_MS} from "nbook/plugins/files/backend/changes";
 import {files, filesScene} from "nbook/plugins/files/testing/scene";
+import {dialectTable} from "@notnotype/nb-markdown-core";
 import {BUILTIN_DIALECTS} from "nbook/plugins/markdown/shared/dialects";
-import {dialectTable} from "nbook/plugins/markdown/shared/word-count";
 import type {Scene} from "nbook/plugins/files/testing/scene";
 
 import {createEditorArea} from "./web/area";

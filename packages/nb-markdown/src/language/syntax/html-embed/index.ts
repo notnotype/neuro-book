@@ -6,9 +6,10 @@
  */
 
 import {mergeAttributes, Node} from "@tiptap/core";
-import type {MarkedExtension} from "marked";
 
-import {blockStart, closeBlock} from "../tags";
+import {HTML_EMBED_CLOSE_LINE} from "@notnotype/nb-markdown-core";
+import {htmlEmbedLexing} from "@notnotype/nb-markdown-core/marked";
+
 import type {BlockWriter, MarkdownSyntax, TokenReader} from "../types";
 import {Unrepresentable} from "../types";
 
@@ -134,26 +135,6 @@ export const HtmlEmbed = Node.create<HtmlEmbedOptions>({
     },
 });
 
-const OPEN_LINE = /^<html>[ \t]*$/iu;
-const CLOSE_LINE = /^ {0,3}<\/html\s*>[ \t]*$/imu;
-
-const tokenizer: MarkedExtension = {
-    extensions: [
-        {
-            name: "htmlEmbed",
-            level: "block",
-            start: (src: string) => blockStart(src, "html", (line) => OPEN_LINE.test(line)),
-            tokenizer(src: string) {
-                const lineEnd = src.indexOf("\n");
-                const first = src.slice(0, lineEnd < 0 ? src.length : lineEnd);
-                if (!OPEN_LINE.test(first)) return undefined;
-                const closed = closeBlock(src, "html", first.length, () => false, false);
-                return closed === null ? undefined : {type: "htmlEmbed", raw: closed.raw, html: closed.inner};
-            },
-        },
-    ],
-};
-
 const read: Readonly<Record<string, TokenReader>> = {
     htmlEmbed: (token) => [{type: "htmlEmbed", attrs: {html: (token as {html?: string}).html ?? ""}}],
 };
@@ -161,19 +142,16 @@ const read: Readonly<Record<string, TokenReader>> = {
 const writeBlock: Readonly<Record<string, BlockWriter>> = {
     htmlEmbed: (node) => {
         const html = String(node.attrs.html ?? "");
-        if (CLOSE_LINE.test(html)) throw new Unrepresentable("HTML 内容里有独占一行的 </html>");
+        if (HTML_EMBED_CLOSE_LINE.test(html)) throw new Unrepresentable("HTML 内容里有独占一行的 </html>");
         return html === "" ? "<html>\n</html>" : `<html>\n${html}\n</html>`;
     },
 };
 
 export const htmlEmbedSyntax: MarkdownSyntax = {
-    name: "html-embed",
+    ...htmlEmbedLexing,
     extensions: [HtmlEmbed],
-    marked: [tokenizer],
     read,
     writeBlock,
-    // 只认不带属性的 `<html>`（与分词规则的 `OPEN_LINE` 一致）。
-    blockOpens: {html: (open) => /^<html>$/iu.test(open.raw)},
 };
 
 /**

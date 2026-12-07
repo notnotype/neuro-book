@@ -4,7 +4,7 @@
  */
 
 export * from "./link-syntax";
-export * from "./markdown-dialect";
+export {ATTRIBUTES_SOURCE, escapeAttribute, FOOTNOTE_REF_SOURCE, LONE_TAG, MATH_INLINE_SOURCE, OPENS_HTML_BLOCK, parseAttributes, READABLE_INLINE_HTML, VOID_HTML_TAGS} from "@notnotype/nb-markdown-core";
 export {namesOf} from "./names";
 export type {SyntaxNameSource} from "./names";
 export {say} from "./locale";

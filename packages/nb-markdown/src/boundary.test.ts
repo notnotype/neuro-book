@@ -26,15 +26,15 @@ const coreFiles = readdirSync(SOURCE_ROOT, {withFileTypes: true}).filter((entry)
 const promptTextFiles = ["text.ts", "prompt-text.ts", "prompt-selection.ts", "prompt-editor.types.ts"].map((name) => join(SOURCE_ROOT, "prompt", name));
 
 /**
- * 纯 TS 子路径 `./marked`（不带编辑器的词法，世界引擎内核在后端与浏览器里都引它）：`src/marked/` 下的文件，加上它们引到的
- * `language/syntax/tags.ts`（只引 `markdown-dialect.ts`）。运行时只许引 `marked`、`marked-cjk-friendly`、`entities`。
+ * 纯 TS 子路径 `./marked`（保留兼容再导出，实现位于 `@notnotype/nb-markdown-core/marked`）。
+ * 运行时只许引 `@notnotype/nb-markdown-core/marked`、`marked`、`marked-cjk-friendly`、`entities`。
  */
 const MARKED_ROOT = join(SOURCE_ROOT, "marked");
-const markedFiles = [...readdirSync(MARKED_ROOT).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => join(MARKED_ROOT, name)), join(SOURCE_ROOT, "language", "syntax", "tags.ts")];
-const marked: ImportRule = {packages: [/^marked$/u, /^marked-cjk-friendly$/u, /^entities$/u], within: SOURCE_ROOT};
+const markedFiles = readdirSync(MARKED_ROOT).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => join(MARKED_ROOT, name));
+const marked: ImportRule = {packages: [/^@notnotype\/nb-markdown-core\/marked$/u, /^marked$/u, /^marked-cjk-friendly$/u, /^entities$/u], within: SOURCE_ROOT};
 
-/** `@notnotype/nb-ui/text` 是文字值的纯数据层（docs/specs/ui/i18n.md），没有外部依赖、不引 Vue 与 DOM。 */
-const core: ImportRule = {packages: [/^entities$/u, /^@notnotype\/nb-ui\/text$/u], typeOnly: [/^@tiptap\//u, /^marked$/u], within: SOURCE_ROOT};
+/** `@notnotype/nb-ui/text` 是文字值的纯数据层（docs/specs/ui/i18n.md），`@notnotype/nb-markdown-core` 根入口只引 `entities`、不引 `marked`。 */
+const core: ImportRule = {packages: [/^entities$/u, /^@notnotype\/nb-ui\/text$/u, /^@notnotype\/nb-markdown-core$/u], typeOnly: [/^@tiptap\//u, /^marked$/u], within: SOURCE_ROOT};
 
 /** `files` 里不满足 `allowed`（按解析后的路径判断）的相对导入。 */
 function relativeImportsOutside(files: readonly string[], allowed: (target: string) => boolean): string[] {

@@ -7,8 +7,7 @@ import type {AnyExtension, JSONContent} from "@tiptap/core";
 import type {Mark, Node as PMNode} from "@tiptap/pm/model";
 import type {Token, Tokens} from "marked";
 
-import type {AtomSpan, MarkdownLexing} from "../../marked/lexing";
-import type {OpenTag} from "./tags";
+import type {AtomSpan, MarkdownLexing, OpenTag} from "@notnotype/nb-markdown-core/marked";
 
 /** 读入时交给读法的上下文。 */
 export interface ReadContext {

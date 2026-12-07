@@ -6,7 +6,7 @@
 import type {Mark, Node as PMNode} from "@tiptap/pm/model";
 
 import {writeDestination} from "../../../link-syntax";
-import {LONE_TAG, OPENS_HTML_BLOCK} from "../../../markdown-dialect";
+import {LONE_TAG, OPENS_HTML_BLOCK} from "@notnotype/nb-markdown-core";
 
 import type {BlockWriter, InlineWriter, MarkWriter, WriteContext} from "../types";
 import {normalizeLabel, Unrepresentable} from "../types";

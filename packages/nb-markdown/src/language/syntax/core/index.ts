@@ -20,7 +20,7 @@ import {StarterKit} from "@tiptap/starter-kit";
 import {decodeHTMLStrict} from "entities";
 import type {Token, Tokens} from "marked";
 
-import {cellCount, coreLexing, isBreakOnlyHtml} from "../../../marked/core";
+import {cellCount, coreLexing, isBreakOnlyHtml} from "@notnotype/nb-markdown-core/marked";
 import {CODE_EXCLUSIVE} from "../types";
 import type {MarkdownSyntax, ReadContext, TokenReader} from "../types";
 import {coreWriters} from "./write";

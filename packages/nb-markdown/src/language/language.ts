@@ -8,10 +8,9 @@
 import type {AnyExtension} from "@tiptap/core";
 import type {Lexer, Marked, Token} from "marked";
 
-import {createLexing, type AtomSpan} from "../marked/lexing";
+import {createLexing, openTagAt, type AtomSpan} from "@notnotype/nb-markdown-core/marked";
 import type {GluedRules} from "./codec/source";
 import {createRawSyntax} from "./syntax/raw";
-import {openTagAt} from "./syntax/tags";
 import type {BlockWriter, InlineWriter, MarkdownSyntax, MarkWriter, ReadResolver, TokenReader} from "./syntax/types";
 
 export interface MarkdownLanguage {

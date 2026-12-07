@@ -9,7 +9,7 @@ import type {InlinePlace} from "../../syntax/types";
 import {decodeHTMLStrict} from "entities";
 
 import {stickerColonEscapes} from "../../../stickers";
-import {leftFlanking, rightFlanking} from "../../syntax/flanking";
+import {leftFlanking, rightFlanking} from "@notnotype/nb-markdown-core";
 import {normalizeLabel} from "../../syntax/types";
 
 /** 任意一个完整的开标签或闭标签（与 `syntax/tags.ts` 的写法相同）。 */

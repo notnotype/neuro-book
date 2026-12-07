@@ -9,7 +9,9 @@ import {join} from "node:path";
 import {describe, expect, it} from "bun:test";
 import type {Token, TokensList} from "marked";
 
+import {defaultMarkdownLexing} from "@notnotype/nb-markdown-core/marked";
 import {createMarkdownLanguage} from "../language/language";
+import {builtinSyntaxes} from "../language/syntax";
 import {coreSyntax} from "../language/syntax/core";
 import {ATOM_CAPACITY, atomAt, coreLexing, createLexing, lexAtoms, type MarkdownLexing} from "./index";
 
@@ -59,6 +61,17 @@ describe("不带编辑器的词法", () => {
     it("没有原子的 core：词法单元与编辑器的 core 语言在全部编解码语料上逐字相同", () => {
         const editor = createMarkdownLanguage([coreSyntax]);
         const plain = createLexing([coreLexing]);
+        const files = readdirSync(CORPUS).filter((name) => name.endsWith(".md"));
+        expect(files.length).toBeGreaterThan(10);
+        for (const name of files) {
+            const source = readFileSync(join(CORPUS, name), "utf8");
+            expect(JSON.stringify(plain.lexer().lex(source))).toBe(JSON.stringify(editor.lexer().lex(source)));
+        }
+    });
+
+    it("defaultMarkdownLexing() 与编辑器内置方言（不含 sticker）在全部编解码语料上词法树逐字相同", () => {
+        const editor = createMarkdownLanguage([...builtinSyntaxes().filter((entry) => entry.name !== "sticker").map((entry) => entry.syntax), coreSyntax]);
+        const plain = defaultMarkdownLexing();
         const files = readdirSync(CORPUS).filter((name) => name.endsWith(".md"));
         expect(files.length).toBeGreaterThan(10);
         for (const name of files) {

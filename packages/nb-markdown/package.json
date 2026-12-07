@@ -33,6 +33,7 @@
         "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && vue-tsc --noEmit -p tsconfig.vue.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.vue.tsbuildinfo"
     },
     "dependencies": {
+        "@notnotype/nb-markdown-core": "workspace:^",
         "@notnotype/nb-ui": "workspace:^",
         "@tiptap/core": "3.27.3",
         "@tiptap/extension-code": "3.27.3",
@@ -48,7 +49,6 @@
         "@tiptap/vue-3": "3.27.3",
         "entities": "8.0.0",
         "marked": "17.0.6",
-        "marked-cjk-friendly": "0.1.2",
         "yaml": "^2.8.2"
     },
     "devDependencies": {
