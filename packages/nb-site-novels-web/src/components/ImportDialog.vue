@@ -15,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: "update:open", value: boolean): void;
     (e: "committed"): void;
+    (e: "tocConflict"): void;
 }>();
 
 const ctx = useAppContext();
@@ -120,11 +121,16 @@ async function submitCommit(): Promise<void> {
             mergeWithPrevious: it.mergeIntoPrevious,
         })),
     });
+    committing.value = false;
     if (!res.ok) {
+        if (res.failure.kind === "code" && res.failure.code === "toc_conflict") {
+            emit("tocConflict");
+            errorMsg.value = "目录版本已更新，已刷新最新目录版本，请重新点击提交导入。";
+            return;
+        }
         errorMsg.value = ctx.formatFailure(res.failure);
         return;
     }
-    preview.value = null;
     items.value = [];
     files.value = [];
     emit("committed");

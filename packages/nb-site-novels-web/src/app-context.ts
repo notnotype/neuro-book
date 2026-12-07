@@ -25,7 +25,7 @@ export interface AppContext {
     readonly navigateExternal: (url: string) => void;
     refreshSession(): Promise<void>;
     loginUrl(nextPath: string): string;
-    logout(): Promise<void>;
+    logout(): Promise<boolean>;
     formatFailure(failure: NovelsApiFailure): string;
 }
 
@@ -86,10 +86,15 @@ export function createAppContext(options: {
         return safe === "/" ? `${NOVELS_AUTH_PREFIX}/login` : `${NOVELS_AUTH_PREFIX}/login?next=${encodeURIComponent(safe)}`;
     }
 
-    async function logout(): Promise<void> {
-        await options.api.logout();
+    async function logout(): Promise<boolean> {
+        const res = await options.api.logout();
+        if (!res.ok) {
+            sessionState.value = "unavailable";
+            return false;
+        }
         user.value = null;
         sessionState.value = "anonymous";
+        return true;
     }
 
     function formatFailure(failure: NovelsApiFailure): string {

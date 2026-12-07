@@ -115,6 +115,17 @@ async function onLogout(): Promise<void> {
                             {{ t("brand.logout") }}
                         </Button>
                     </template>
+                    <template v-else-if="ctx.sessionState.value === 'unavailable'">
+                        <Button variant="subtle" size="sm" @click="ctx.refreshSession()">
+                            {{ t("common.retry") }}
+                        </Button>
+                    </template>
+                    <template v-else-if="ctx.sessionState.value === 'loading'">
+                        <span class="novels-user-link">{{ t("common.loading") }}</span>
+                    </template>
+                    <template v-else-if="ctx.sessionState.value === 'banned'">
+                        <span class="novels-user-link">{{ t("session.bannedTitle") }}</span>
+                    </template>
                     <template v-else>
                         <Button variant="primary" size="sm" data-novels-login @click="goLogin">
                             {{ t("brand.login") }}

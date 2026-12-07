@@ -132,10 +132,10 @@ docker compose up -d && docker compose ps
 
 ### 账号注销时的小说站人工清理流程（`novels.db` + 封面 blobs）
 
-在账号中心人工处理注销邮件并删除账号记录后，按用户在核实邮件中的指示处理其在 `novels.db` 中的内容（执行前先跑一次 `backup`）：
+在账号中心人工处理注销邮件并删除账号记录后，按用户在核实邮件中的指示处理其在 `novels.db` 中的内容（执行前先跑一次 `backup`，以下操作在停服或单连接事务内完成；`novels.db` 的外键未启用 `ON DELETE CASCADE`，需按依赖逆序清理）：
 
-1. 始终硬删除其私密作品与所有未发布草稿，以及对应已删作品的封面文件（路径位于 `/srv/nb-site/data/blobs/novels/<cover_blob_key>`）。
+1. 始终清理其私密作品与所有未发布草稿：先记录对应 `works.cover_blob_rel` 并在文件系统删除 `/srv/nb-site/data/blobs/novels/<cover_blob_rel>`；再按 `comments -> import_items -> import_sessions -> publish_idempotency -> chapter_revision_blocks -> chapter_revisions -> chapter_drafts -> chapters -> volumes -> works` 逆序删除对应行（含 `deleted_blobs` 记录清理）。
 2. 对已公开作品与评论：
-   - 若用户要求**一并删除**：在停服或单连接事务下删除该 `author_id` 名下 `works`（级联清理目录、章节、评论）与独立评论（无回复的直接删，有回复的改写为 `is_deleted=1, author_id=0, body='', body_plain=''` 去身份占位），并清理无引用的封面文件。
-   - 若用户要求**保留公开内容并去身份化**：将 `author_id` 与作者冗余显示字段置为已注销占位，同时清零个人可识别信息。
+   - 若用户要求**一并删除**：按上述依赖逆序删除该 `author_id` 名下 `works` 及其关联表记录并删除对应的 `/srv/nb-site/data/blobs/novels/<cover_blob_rel>`；对其在其他作品下发表的独立评论，无子回复（无其他 `comments.parent_id` 指向它）的直接 `DELETE`，有子回复的改写为去身份占位（`author_id = 0, body = '', author_deleted_at = <当前毫秒时间戳>`），并删除 `author_profiles`、`bff_sessions` 中对应 `user_id` 行。
+   - 若用户要求**保留公开内容并去身份化**：将 `author_profiles` 中对应 `user_id` 的 `username` / `display_name` 替换为已注销占位（例如 `deleted_<uid>` / `已注销用户`）并删除 `bff_sessions`；其余公开作品与评论保留结构关联。
 3. 清理完成后在 `/srv/nb-site/data/` 下执行 `PRAGMA foreign_key_check;` 核验一致性，再启动服务并抽检公开页与 `/health/ready`。

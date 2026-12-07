@@ -104,7 +104,7 @@ async function restoreComment(commentId: string): Promise<void> {
     else errorMsg.value = ctx.formatFailure(res.failure);
 }
 
-watch([activeTab, workFilterVis, commentFilterStatus], () => {
+watch([activeTab, workFilterVis, commentFilterStatus, () => ctx.user.value?.role], () => {
     void loadTab();
 });
 

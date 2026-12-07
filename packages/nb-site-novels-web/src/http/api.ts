@@ -82,6 +82,73 @@ export interface RequestOptions {
     readonly localHandles?: ReadonlySet<NovelsErrorCode>;
 }
 
+export interface NovelsApiClient {
+    meta(signal?: AbortSignal): Promise<ApiResult<NovelsMetaResponse>>;
+    me(options?: RequestOptions): Promise<ApiResult<{readonly user: SessionUser}>>;
+    logout(): Promise<ApiResult<void>>;
+    listPublicWorks(
+        query: {
+            q?: string;
+            tag?: string;
+            serialStatus?: string;
+            aiDisclosure?: string;
+            sort?: "updated" | "newest" | "words";
+            cursor?: string;
+            limit?: number;
+        },
+        signal?: AbortSignal,
+    ): Promise<ApiResult<WorkListResponse>>;
+    getWork(workId: string, signal?: AbortSignal): Promise<ApiResult<WorkDetail>>;
+    listStudioWorks(query?: {cursor?: string; limit?: number}, signal?: AbortSignal): Promise<ApiResult<WorkListResponse>>;
+    createWork(body: CreateWorkRequest): Promise<ApiResult<WorkDetail>>;
+    updateWork(workId: string, body: UpdateWorkRequest): Promise<ApiResult<WorkDetail>>;
+    deleteWork(workId: string): Promise<ApiResult<void>>;
+    uploadCover(workId: string, file: File): Promise<ApiResult<WorkDetail>>;
+    deleteCover(workId: string): Promise<ApiResult<void>>;
+    rotateUnlistedToken(workId: string): Promise<ApiResult<UnlistedTokenRotateResponse>>;
+    getWorkToc(workId: string, includeDrafts?: boolean, signal?: AbortSignal): Promise<ApiResult<TocResponse>>;
+    createVolume(workId: string, body: CreateVolumeRequest): Promise<ApiResult<VolumeMutationResponse>>;
+    updateVolume(volumeId: string, body: UpdateVolumeRequest): Promise<ApiResult<VolumeMutationResponse>>;
+    deleteVolume(volumeId: string, body: DeleteVolumeRequest): Promise<ApiResult<TocMutationResponse>>;
+    reorderVolumes(workId: string, body: ReorderVolumesRequest): Promise<ApiResult<TocMutationResponse>>;
+    createChapter(workId: string, body: CreateChapterRequest): Promise<ApiResult<TocChapterItem>>;
+    deleteChapter(chapterId: string): Promise<ApiResult<void>>;
+    reorderChapters(workId: string, body: ReorderChaptersRequest): Promise<ApiResult<TocMutationResponse>>;
+    moveChapter(chapterId: string, body: MoveChapterRequest): Promise<ApiResult<TocMutationResponse>>;
+    getChapterPublished(chapterId: string, signal?: AbortSignal): Promise<ApiResult<PublicChapterResponse>>;
+    getChapterDraft(chapterId: string, signal?: AbortSignal): Promise<ApiResult<ChapterDraftResponse>>;
+    saveChapterDraft(chapterId: string, body: SaveChapterDraftRequest): Promise<ApiResult<ChapterDraftResponse>>;
+    publishChapter(chapterId: string, body: PublishChapterRequest): Promise<ApiResult<PublishChapterResponse>>;
+    unpublishChapter(chapterId: string): Promise<ApiResult<UnpublishChapterResponse>>;
+    listChapterRevisions(chapterId: string): Promise<ApiResult<RevisionListResponse>>;
+    getChapterRevision(chapterId: string, revisionId: string): Promise<ApiResult<RevisionDetail>>;
+    rollbackChapter(chapterId: string, revisionId: string, body: RollbackRevisionRequest): Promise<ApiResult<PublishChapterResponse>>;
+    previewImport(workId: string, files: readonly File[]): Promise<ApiResult<ImportPreviewResponse>>;
+    getImportItemContent(workId: string, importId: string, itemId: string): Promise<ApiResult<ImportItemContentResponse>>;
+    commitImport(workId: string, importId: string, body: ImportCommitRequest): Promise<ApiResult<ImportCommitResponse>>;
+    cancelImport(workId: string, importId: string): Promise<ApiResult<void>>;
+    listWorkComments(workId: string, cursor?: string, signal?: AbortSignal): Promise<ApiResult<CommentListResponse>>;
+    postWorkComment(workId: string, body: CreateWorkOrChapterCommentRequest): Promise<ApiResult<CreatedCommentResponse>>;
+    listChapterComments(chapterId: string, query?: {detached?: boolean; cursor?: string}, signal?: AbortSignal): Promise<ApiResult<CommentListResponse>>;
+    postChapterComment(chapterId: string, body: CreateWorkOrChapterCommentRequest): Promise<ApiResult<CreatedCommentResponse>>;
+    getParagraphCounts(chapterId: string, signal?: AbortSignal): Promise<ApiResult<ParagraphCountsResponse>>;
+    listParagraphComments(chapterId: string, paragraphKey: string, cursor?: string, signal?: AbortSignal): Promise<ApiResult<CommentListResponse>>;
+    postParagraphComment(chapterId: string, paragraphKey: string, body: CreateParagraphCommentRequest): Promise<ApiResult<CreatedCommentResponse>>;
+    listCommentReplies(commentId: string, cursor?: string): Promise<ApiResult<CommentRepliesResponse>>;
+    deleteComment(commentId: string): Promise<ApiResult<void>>;
+    pinComment(commentId: string): Promise<ApiResult<void>>;
+    unpinComment(commentId: string): Promise<ApiResult<void>>;
+    hideComment(commentId: string): Promise<ApiResult<void>>;
+    unhideComment(commentId: string): Promise<ApiResult<void>>;
+    listHiddenComments(workId: string, cursor?: string): Promise<ApiResult<HiddenCommentListResponse>>;
+    listAdminWorks(query?: {visibility?: string; q?: string; cursor?: string}): Promise<ApiResult<AdminWorkListResponse>>;
+    adminRemoveWork(workId: string, body: AdminRemoveWorkRequest): Promise<ApiResult<WorkDetail>>;
+    adminRestoreWork(workId: string, body: AdminRestoreWorkRequest): Promise<ApiResult<WorkDetail>>;
+    listAdminComments(query?: {workId?: string; status?: "all" | "active" | "removed"; q?: string; cursor?: string}): Promise<ApiResult<AdminCommentListResponse>>;
+    adminRemoveComment(commentId: string, body: AdminRemoveCommentRequest): Promise<ApiResult<void>>;
+    adminRestoreComment(commentId: string): Promise<ApiResult<void>>;
+    listAdminAuditLogs(query?: {cursor?: string}): Promise<ApiResult<AdminAuditLogListResponse>>;
+}
 const KNOWN_CODES = new Set<string>(NOVELS_ERROR_CODES);
 
 function isKnownErrorCode(value: unknown): value is NovelsErrorCode {
@@ -97,7 +164,7 @@ export function parseRetryAfter(header: string | null): number | undefined {
     return undefined;
 }
 
-export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks = {}) {
+export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks = {}): NovelsApiClient {
     async function request<T>(
         method: string,
         path: string,
@@ -108,7 +175,6 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
             signal?: AbortSignal;
             localHandles?: ReadonlySet<NovelsErrorCode>;
             absolutePath?: boolean;
-            allowEmpty?: boolean;
         } = {},
     ): Promise<ApiResult<T>> {
         const base = options.absolutePath ? path : `${NOVELS_API_PREFIX}${path}`;
@@ -161,23 +227,21 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
         }
 
         if (response.ok) {
-            if (payload === null && !options.allowEmpty) {
+            if (payload === null) {
                 return {ok: false, failure: {kind: "network", status: response.status}};
             }
             return {ok: true, value: payload as T};
         }
 
-        const errObj =
-            payload !== null && typeof payload === "object" && "error" in payload && typeof (payload as {error: unknown}).error === "object"
-                ? ((payload as {error: Record<string, unknown>}).error ?? null)
-                : null;
-        const rawCode = errObj?.code ?? (payload !== null && typeof payload === "object" ? (payload as Record<string, unknown>).code : undefined);
+        // 后端标准错误体为 NovelsErrorBody：{error: "<错误码>", message?, details?}
+        const payloadObj = payload !== null && typeof payload === "object" ? (payload as Record<string, unknown>) : null;
+        const rawCode = typeof payloadObj?.error === "string" ? payloadObj.error : undefined;
 
         if (isKnownErrorCode(rawCode)) {
             const retryAfterSeconds = parseRetryAfter(response.headers.get("Retry-After"));
             const details =
-                errObj?.details && typeof errObj.details === "object"
-                    ? (errObj.details as Record<string, unknown>)
+                payloadObj?.details !== null && typeof payloadObj?.details === "object"
+                    ? (payloadObj.details as Record<string, unknown>)
                     : undefined;
             const failure: NovelsApiFailure = {
                 kind: "code",
@@ -195,14 +259,13 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
             }
             return {ok: false, failure};
         }
-
         return {ok: false, failure: {kind: "network", status: response.status}};
     }
 
     return {
         meta: (signal?: AbortSignal) => request<NovelsMetaResponse>("GET", novelsPath.meta(), {signal}),
         me: (options?: RequestOptions) => request<{readonly user: SessionUser}>("GET", novelsPath.me(), options),
-        logout: () => request<void>("POST", `${NOVELS_AUTH_PREFIX}${NOVELS_AUTH_PATHS.logout}`, {absolutePath: true, allowEmpty: true}),
+        logout: () => request<void>("POST", `${NOVELS_AUTH_PREFIX}${NOVELS_AUTH_PATHS.logout}`, {absolutePath: true}),
 
         listPublicWorks: (
             query: {
@@ -252,7 +315,7 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
         reorderChapters: (workId: string, body: ReorderChaptersRequest) =>
             request<TocMutationResponse>("PUT", novelsPath.workChaptersOrder(workId), {body}),
         moveChapter: (chapterId: string, body: MoveChapterRequest) =>
-            request<TocMutationResponse>("PATCH", novelsPath.chapterMove(chapterId), {body}),
+            request<TocMutationResponse>("POST", novelsPath.chapterMove(chapterId), {body}),
 
         getChapterPublished: (chapterId: string, signal?: AbortSignal) =>
             request<PublicChapterResponse>("GET", novelsPath.chapter(chapterId), {signal}),
@@ -326,9 +389,7 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
         adminRemoveComment: (commentId: string, body: AdminRemoveCommentRequest) =>
             request<void>("POST", novelsPath.adminCommentRemove(commentId), {body}),
         adminRestoreComment: (commentId: string) => request<void>("POST", novelsPath.adminCommentRestore(commentId)),
-        listAdminAuditLogs: (query: {action?: string; cursor?: string} = {}) =>
+        listAdminAuditLogs: (query: {cursor?: string} = {}) =>
             request<AdminAuditLogListResponse>("GET", novelsPath.adminAuditLogs(), {query}),
     };
 }
-
-export type NovelsApiClient = ReturnType<typeof createNovelsApi>;

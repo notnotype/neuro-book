@@ -70,15 +70,19 @@ const statusRailText = ref("");
 const statusRailTone = ref<"neutral" | "error" | "warning">("neutral");
 const conflictServerVersion = ref<number | null>(null);
 
-let saveInFlight: Promise<boolean> | null = null;
+let saveDrainPromise: Promise<boolean> | null = null;
 let saveQueued = false;
+let saveQueuedOverrideVersion: number | undefined;
+let draftEditSeq = 0;
+let selectSeq = 0;
+let activeDraftAbort: AbortController | null = null;
 let pendingPublishIdempotencyKey: string | null = null;
 
 // 弹窗
 const historyOpen = ref(false);
 const importOpen = ref(false);
 const deleteWorkOpen = ref(false);
-
+const pendingDeleteTarget = ref<{kind: "volume" | "chapter"; id: string; title: string} | null>(null);
 // 目录编辑
 const newVolumeTitle = ref("");
 const newChapterTitle = ref("");
@@ -185,16 +189,25 @@ async function loadWorkAndToc(): Promise<void> {
     }
 }
 
-async function selectChapter(chapterId: string): Promise<void> {
-    if (dirty.value && activeChapterId.value && activeChapterId.value !== chapterId) {
+async function selectChapter(chapterId: string, forceReload = false): Promise<void> {
+    if (!forceReload && activeChapterId.value === chapterId) {
+        return;
+    }
+    if (activeChapterId.value && activeChapterId.value !== chapterId && (dirty.value || saveDrainPromise !== null)) {
         const ok = await flushDraftSave();
         if (!ok) return;
     }
+    if (activeDraftAbort) activeDraftAbort.abort();
+    const ac = new AbortController();
+    activeDraftAbort = ac;
+    const mySeq = ++selectSeq;
     activeChapterId.value = chapterId;
     conflictServerVersion.value = null;
     pendingPublishIdempotencyKey = null;
-    const res = await ctx.api.getChapterDraft(chapterId);
+    const res = await ctx.api.getChapterDraft(chapterId, ac.signal);
+    if (mySeq !== selectSeq) return;
     if (!res.ok) {
+        if (res.failure.kind === "aborted") return;
         statusRailText.value = ctx.formatFailure(res.failure);
         statusRailTone.value = "error";
         return;
@@ -216,69 +229,97 @@ function applyDraftDetail(d: ChapterDraftResponse): void {
 }
 
 function markDirty(): void {
+    draftEditSeq += 1;
     dirty.value = true;
     pendingPublishIdempotencyKey = null;
     statusRailText.value = t("studio.draftDirty");
     statusRailTone.value = "neutral";
 }
 
-/** 单飞串行草稿保存：同标签页不会并发打 PUT /draft 导致自己撞 draft_conflict（I6）。 */
+/** 单飞串行草稿保存：同标签页不会并发打 PUT /draft 导致自己撞 draft_conflict，且保存期间继续输入不会静默清零 dirty（I6）。 */
 async function flushDraftSave(overrideVersion?: number): Promise<boolean> {
     if (!activeChapterId.value || isRemovedWork.value) return false;
-    if (saveInFlight !== null) {
+    if (saveDrainPromise !== null) {
         saveQueued = true;
-        return saveInFlight;
-    }
-
-    const run = async (): Promise<boolean> => {
-        saving.value = true;
-        statusRailText.value = t("common.saving");
-        statusRailTone.value = "neutral";
-        const expected = overrideVersion ?? draftVersion.value;
-        const res = await ctx.api.saveChapterDraft(activeChapterId.value!, {
-            title: draftTitle.value.trim() || "未命名章节",
-            kind: draftKind.value,
-            contentMd: draftContentMd.value,
-            authorNote: draftAuthorNote.value,
-            expectedDraftVersion: expected,
-        });
-        saving.value = false;
-        if (!res.ok) {
-            if (res.failure.kind === "code" && res.failure.code === "draft_conflict") {
-                const sv = typeof res.failure.details?.draftVersion === "number" ? res.failure.details.draftVersion : expected + 1;
-                conflictServerVersion.value = sv;
-                statusRailText.value = t("studio.draftConflict", {serverVersion: sv});
-                statusRailTone.value = "warning";
-                return false;
-            }
-            statusRailText.value = ctx.formatFailure(res.failure);
-            statusRailTone.value = "error";
-            return false;
+        if (overrideVersion !== undefined) {
+            saveQueuedOverrideVersion = overrideVersion;
         }
-        draftVersion.value = res.value.draftVersion;
-        dirty.value = false;
-        conflictServerVersion.value = null;
-        statusRailText.value = t("studio.draftSaved", {version: res.value.draftVersion});
-        statusRailTone.value = "neutral";
-        return true;
-    };
-
-    saveInFlight = run();
-    const firstOk = await saveInFlight;
-    saveInFlight = null;
-
-    if (saveQueued && firstOk) {
-        saveQueued = false;
-        return flushDraftSave();
+        return saveDrainPromise;
     }
-    saveQueued = false;
-    return firstOk;
+
+    saveDrainPromise = (async (): Promise<boolean> => {
+        let nextOverride = overrideVersion;
+        try {
+            while (true) {
+                saveQueued = false;
+                const chapterIdAtStart = activeChapterId.value;
+                if (!chapterIdAtStart || isRemovedWork.value) return false;
+                const seqAtStart = draftEditSeq;
+                saving.value = true;
+                statusRailText.value = t("common.saving");
+                statusRailTone.value = "neutral";
+                const expected = nextOverride ?? draftVersion.value;
+                nextOverride = undefined;
+                const res = await ctx.api.saveChapterDraft(chapterIdAtStart, {
+                    title: draftTitle.value.trim() || "未命名章节",
+                    kind: draftKind.value,
+                    contentMd: draftContentMd.value,
+                    authorNote: draftAuthorNote.value,
+                    expectedDraftVersion: expected,
+                });
+                saving.value = false;
+                if (!res.ok) {
+                    if (activeChapterId.value === chapterIdAtStart) {
+                        if (res.failure.kind === "code" && res.failure.code === "draft_conflict") {
+                            const sv =
+                                typeof res.failure.details?.draftVersion === "number"
+                                    ? res.failure.details.draftVersion
+                                    : expected + 1;
+                            conflictServerVersion.value = sv;
+                            statusRailText.value = t("studio.draftConflict", {serverVersion: sv});
+                            statusRailTone.value = "warning";
+                        } else {
+                            statusRailText.value = ctx.formatFailure(res.failure);
+                            statusRailTone.value = "error";
+                        }
+                    }
+                    return false;
+                }
+                if (activeChapterId.value === chapterIdAtStart) {
+                    draftVersion.value = res.value.draftVersion;
+                    conflictServerVersion.value = null;
+                    if (draftEditSeq === seqAtStart) {
+                        dirty.value = false;
+                        statusRailText.value = t("studio.draftSaved", {version: res.value.draftVersion});
+                        statusRailTone.value = "neutral";
+                    } else {
+                        // 保存期间仍有新输入：保持未保存状态并自动补发下一轮保存
+                        dirty.value = true;
+                        saveQueued = true;
+                    }
+                }
+                if (saveQueued && activeChapterId.value === chapterIdAtStart) {
+                    if (saveQueuedOverrideVersion !== undefined) {
+                        nextOverride = saveQueuedOverrideVersion;
+                        saveQueuedOverrideVersion = undefined;
+                    }
+                    continue;
+                }
+                return true;
+            }
+        } finally {
+            saveDrainPromise = null;
+            saveQueued = false;
+            saveQueuedOverrideVersion = undefined;
+        }
+    })();
+
+    return saveDrainPromise;
 }
 
 async function loadRemoteDraftAfterConflict(): Promise<void> {
     if (!activeChapterId.value) return;
-    const res = await ctx.api.getChapterDraft(activeChapterId.value);
-    if (res.ok) applyDraftDetail(res.value);
+    await selectChapter(activeChapterId.value, true);
 }
 
 async function overwriteRemoteDraftAfterConflict(): Promise<void> {
@@ -286,10 +327,17 @@ async function overwriteRemoteDraftAfterConflict(): Promise<void> {
     await flushDraftSave(conflictServerVersion.value);
 }
 
+async function onChapterRolledBack(): Promise<void> {
+    await refreshTocOnly();
+    if (activeChapterId.value) {
+        await selectChapter(activeChapterId.value, true);
+    }
+}
+
 async function publishCurrentChapter(): Promise<void> {
     if (!activeChapterId.value || isRemovedWork.value) return;
     // 发布前先等待草稿保存完毕，使用返回的新 draftVersion（I6）
-    if (dirty.value || saveInFlight !== null) {
+    if (dirty.value || saveDrainPromise !== null) {
         const savedOk = await flushDraftSave();
         if (!savedOk) return;
     }
@@ -355,12 +403,40 @@ async function createVolume(): Promise<void> {
     }
 }
 
-async function deleteVolume(volumeId: string): Promise<void> {
-    if (!toc.value) return;
-    const res = await ctx.api.deleteVolume(volumeId, {expectedTocVersion: toc.value.tocVersion});
-    if (res.ok) await refreshTocOnly();
+function requestDeleteVolume(volumeId: string, title: string): void {
+    pendingDeleteTarget.value = {kind: "volume", id: volumeId, title};
 }
 
+function requestDeleteChapter(chapterId: string, title: string): void {
+    pendingDeleteTarget.value = {kind: "chapter", id: chapterId, title};
+}
+
+async function confirmDeleteTarget(): Promise<void> {
+    const target = pendingDeleteTarget.value;
+    if (!target) return;
+    pendingDeleteTarget.value = null;
+    if (target.kind === "volume") {
+        if (!toc.value) return;
+        const res = await ctx.api.deleteVolume(target.id, {expectedTocVersion: toc.value.tocVersion});
+        if (res.ok) await refreshTocOnly();
+        else {
+            statusRailText.value = ctx.formatFailure(res.failure);
+            statusRailTone.value = "error";
+        }
+        return;
+    }
+    const res = await ctx.api.deleteChapter(target.id);
+    if (res.ok) {
+        if (activeChapterId.value === target.id) {
+            activeChapterId.value = null;
+            dirty.value = false;
+        }
+        await refreshTocOnly();
+    } else {
+        statusRailText.value = ctx.formatFailure(res.failure);
+        statusRailTone.value = "error";
+    }
+}
 async function createChapter(): Promise<void> {
     if (!newChapterTitle.value.trim() || isRemovedWork.value) return;
     const res = await ctx.api.createChapter(workId.value, {
@@ -379,13 +455,6 @@ async function createChapter(): Promise<void> {
     }
 }
 
-async function deleteChapter(chapterId: string): Promise<void> {
-    const res = await ctx.api.deleteChapter(chapterId);
-    if (res.ok) {
-        if (activeChapterId.value === chapterId) activeChapterId.value = null;
-        await refreshTocOnly();
-    }
-}
 
 async function moveChapterOrder(volumeId: string | null, chapters: readonly TocChapterItem[], idx: number, delta: -1 | 1): Promise<void> {
     if (!toc.value) return;
@@ -449,6 +518,7 @@ async function onCoverFilePicked(event: Event): Promise<void> {
         settingsStatus.value = "封面文件超过 2 MiB 上限。";
         return;
     }
+    const prevPreview = coverPreviewDataUrl.value;
     // 使用 FileReader data: URL 预览，完全符合 img-src 'self' data: CSP（M1）
     const reader = new FileReader();
     reader.onload = () => {
@@ -458,6 +528,7 @@ async function onCoverFilePicked(event: Event): Promise<void> {
 
     const res = await ctx.api.uploadCover(workId.value, file);
     if (!res.ok) {
+        coverPreviewDataUrl.value = prevPreview;
         settingsStatus.value = ctx.formatFailure(res.failure);
         return;
     }
@@ -539,6 +610,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    if (activeDraftAbort) activeDraftAbort.abort();
     window.removeEventListener("keydown", onKeydown);
     window.removeEventListener("beforeunload", onBeforeUnload);
 });
@@ -737,7 +809,7 @@ onBeforeUnmount(() => {
                             <Button variant="ghost" size="sm" :disabled="idx === 0 || isRemovedWork" @click="moveChapterOrder(null, ungroupedChapters, idx, -1)">↑</Button>
                             <Button variant="ghost" size="sm" :disabled="idx === ungroupedChapters.length - 1 || isRemovedWork" @click="moveChapterOrder(null, ungroupedChapters, idx, 1)">↓</Button>
                             <Button variant="ghost" size="sm" @click="selectChapter(ch.id); activeTab = 'write'">编辑</Button>
-                            <Button variant="danger" size="sm" :disabled="isRemovedWork" @click="deleteChapter(ch.id)">{{ t("common.delete") }}</Button>
+                            <Button variant="danger" size="sm" :disabled="isRemovedWork" @click="requestDeleteChapter(ch.id, ch.title)">{{ t("common.delete") }}</Button>
                         </div>
                     </div>
                 </div>
@@ -745,7 +817,7 @@ onBeforeUnmount(() => {
                 <div v-for="vol in toc.volumes" :key="vol.id" class="toc-manage-group">
                     <div class="toc-manage-vol-head">
                         <h3>{{ vol.title }}</h3>
-                        <Button variant="danger" size="sm" :disabled="isRemovedWork" @click="deleteVolume(vol.id)">删除分卷</Button>
+                        <Button variant="danger" size="sm" :disabled="isRemovedWork" @click="requestDeleteVolume(vol.id, vol.title)">删除分卷</Button>
                     </div>
                     <div v-for="(ch, idx) in chaptersForVolume(vol.id)" :key="ch.id" class="toc-manage-row">
                         <span class="toc-manage-row__title">{{ ch.title }}</span>
@@ -756,7 +828,7 @@ onBeforeUnmount(() => {
                             <Button variant="ghost" size="sm" :disabled="idx === 0 || isRemovedWork" @click="moveChapterOrder(vol.id, chaptersForVolume(vol.id), idx, -1)">↑</Button>
                             <Button variant="ghost" size="sm" :disabled="idx === chaptersForVolume(vol.id).length - 1 || isRemovedWork" @click="moveChapterOrder(vol.id, chaptersForVolume(vol.id), idx, 1)">↓</Button>
                             <Button variant="ghost" size="sm" @click="selectChapter(ch.id); activeTab = 'write'">编辑</Button>
-                            <Button variant="danger" size="sm" :disabled="isRemovedWork" @click="deleteChapter(ch.id)">{{ t("common.delete") }}</Button>
+                            <Button variant="danger" size="sm" :disabled="isRemovedWork" @click="requestDeleteChapter(ch.id, ch.title)">{{ t("common.delete") }}</Button>
                         </div>
                     </div>
                 </div>
@@ -862,7 +934,7 @@ onBeforeUnmount(() => {
                 :chapter-id="activeChapterId"
                 :draft-version="draftVersion"
                 :readonly-mode="isRemovedWork"
-                @rolled-back="refreshTocOnly"
+                @rolled-back="onChapterRolledBack"
             />
 
             <ImportDialog
@@ -870,6 +942,7 @@ onBeforeUnmount(() => {
                 :work-id="workId"
                 :toc-version="toc?.tocVersion ?? 1"
                 @committed="refreshTocOnly"
+                @toc-conflict="refreshTocOnly"
             />
 
             <AlertDialog
@@ -880,6 +953,20 @@ onBeforeUnmount(() => {
                 :confirm-label="t('studio.deleteWork')"
                 @update:open="deleteWorkOpen = $event"
                 @confirm="confirmDeleteWork"
+            />
+
+            <AlertDialog
+                :open="pendingDeleteTarget !== null"
+                tone="danger"
+                :title="pendingDeleteTarget?.kind === 'volume' ? '删除分卷' : '删除章节'"
+                :description="
+                    pendingDeleteTarget?.kind === 'volume'
+                        ? `确定删除分卷「${pendingDeleteTarget.title}」吗？分卷下的章节会保留并移至未分卷。`
+                        : `确定删除章节「${pendingDeleteTarget?.title ?? ''}」吗？`
+                "
+                :confirm-label="pendingDeleteTarget?.kind === 'volume' ? '删除分卷' : '删除章节'"
+                @update:open="(v) => { if (!v) pendingDeleteTarget = null; }"
+                @confirm="confirmDeleteTarget"
             />
         </div>
     </AppShell>

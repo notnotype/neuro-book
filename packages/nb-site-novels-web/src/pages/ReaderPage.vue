@@ -68,9 +68,9 @@ const measuredHeights = ref<Record<number, number>>({});
 const settingsOpen = ref(false);
 const mobileEmptyTapKey = ref<string | null>(null);
 
-// 抽屉状态：paragraph | detached | toc | null
+// 抽屉状态：paragraph | detached | chapter | toc
 const drawerOpen = ref(false);
-const drawerKind = ref<"paragraph" | "detached" | "toc">("paragraph");
+const drawerKind = ref<"paragraph" | "detached" | "chapter" | "toc">("paragraph");
 const activeParagraphKey = ref<string | null>(null);
 const activeParagraphQuote = ref<string>("");
 
@@ -399,6 +399,11 @@ function openDetachedDrawer(): void {
     drawerOpen.value = true;
 }
 
+function openChapterCommentsDrawer(): void {
+    drawerKind.value = "chapter";
+    drawerOpen.value = true;
+}
+
 async function loadParagraphComments(append = false): Promise<void> {
     if (!activeParagraphKey.value) return;
     paragraphLoading.value = !append;
@@ -462,7 +467,7 @@ async function submitParagraphComment(): Promise<void> {
     await Promise.all([loadParagraphComments(false), refreshCounts()]);
 }
 
-async function submitParagraphReply(payload: {parentId: string; replyToCommentId?: string; body: string}): Promise<void> {
+async function submitParagraphReply(payload: {parentId: string; replyToCommentId?: string; body: string; onSuccess: () => void}): Promise<void> {
     if (!activeParagraphKey.value || !chapter.value) return;
     const res = await ctx.api.postParagraphComment(chapterId.value, activeParagraphKey.value, {
         body: payload.body,
@@ -475,6 +480,7 @@ async function submitParagraphReply(payload: {parentId: string; replyToCommentId
         paragraphStatusTone.value = "error";
         return;
     }
+    payload.onSuccess();
     await Promise.all([loadParagraphComments(false), refreshCounts()]);
 }
 
@@ -495,7 +501,7 @@ async function submitChapterComment(): Promise<void> {
     await reloadChapterComments();
 }
 
-async function submitChapterOrDetachedReply(payload: {parentId: string; replyToCommentId?: string; body: string}): Promise<void> {
+async function submitChapterOrDetachedReply(payload: {parentId: string; replyToCommentId?: string; body: string; onSuccess: () => void}): Promise<void> {
     const res = await ctx.api.postChapterComment(chapterId.value, {
         body: payload.body,
         parentId: payload.parentId,
@@ -506,7 +512,24 @@ async function submitChapterOrDetachedReply(payload: {parentId: string; replyToC
         chapterStatusTone.value = "error";
         return;
     }
+    payload.onSuccess();
     await reloadChapterComments();
+}
+
+async function loadMoreChapterComments(): Promise<void> {
+    if (!chapterCursor.value) return;
+    const res = await ctx.api.listChapterComments(chapterId.value, {detached: false, cursor: chapterCursor.value});
+    if (!res.ok) return;
+    chapterCursor.value = res.value.nextCursor;
+    chapterThreads.value = [...chapterThreads.value, ...res.value.items];
+}
+
+async function loadMoreDetachedComments(): Promise<void> {
+    if (!detachedCursor.value) return;
+    const res = await ctx.api.listChapterComments(chapterId.value, {detached: true, cursor: detachedCursor.value});
+    if (!res.ok) return;
+    detachedCursor.value = res.value.nextCursor;
+    detachedThreads.value = [...detachedThreads.value, ...res.value.items];
 }
 
 async function refreshCounts(): Promise<void> {
@@ -627,6 +650,15 @@ onBeforeUnmount(() => {
                 <div class="reader-bar__right">
                     <Button variant="ghost" size="sm" data-reader-toc-btn @click="openTocDrawer">
                         {{ t("reader.toc") }}
+                    </Button>
+                    <Button
+                        v-if="effectiveReadingMode !== 'scroll'"
+                        variant="ghost"
+                        size="sm"
+                        data-reader-chapter-comments-btn
+                        @click="openChapterCommentsDrawer"
+                    >
+                        {{ t("reader.chapterCommentsTab") }}（{{ chapterCommentsTotal }}）
                     </Button>
                     <Button
                         v-if="detachedCount > 0"
@@ -814,6 +846,7 @@ onBeforeUnmount(() => {
                                     :status-tone="chapterStatusTone"
                                     @submit-thread="submitChapterComment"
                                     @submit-reply="submitChapterOrDetachedReply"
+                                    @load-more="loadMoreChapterComments"
                                     @delete-comment="(id) => handleCommentAction('delete', id, 'chapter')"
                                     @toggle-pin="({commentId, pinned}) => handleCommentAction(pinned ? 'unpin' : 'pin', commentId, 'chapter')"
                                     @hide-comment="(id) => handleCommentAction('hide', id, 'chapter')"
@@ -829,6 +862,7 @@ onBeforeUnmount(() => {
                                     :work-author-id="work.author.id"
                                     :allow-new-thread="false"
                                     @submit-reply="submitChapterOrDetachedReply"
+                                    @load-more="loadMoreDetachedComments"
                                     @delete-comment="(id) => handleCommentAction('delete', id, 'chapter')"
                                     @hide-comment="(id) => handleCommentAction('hide', id, 'chapter')"
                                     @admin-remove="(id) => handleCommentAction('adminRemove', id, 'chapter')"
@@ -1022,7 +1056,9 @@ onBeforeUnmount(() => {
                         ? t('reader.paragraphDrawerTitle')
                         : drawerKind === 'detached'
                           ? t('reader.detachedCommentsTab', {count: detachedCount})
-                          : t('reader.toc')
+                          : drawerKind === 'chapter'
+                            ? t('reader.chapterCommentsTab')
+                            : t('reader.toc')
                 "
                 width="420px"
                 @update:open="drawerOpen = $event"
@@ -1052,9 +1088,32 @@ onBeforeUnmount(() => {
                         :work-author-id="work.author.id"
                         :allow-new-thread="false"
                         @submit-reply="submitChapterOrDetachedReply"
+                        @load-more="loadMoreDetachedComments"
                         @delete-comment="(id) => handleCommentAction('delete', id, 'chapter')"
                         @hide-comment="(id) => handleCommentAction('hide', id, 'chapter')"
                         @admin-remove="(id) => handleCommentAction('adminRemove', id, 'chapter')"
+                    />
+                </div>
+
+                <div v-else-if="drawerKind === 'chapter' && work" class="drawer-body">
+                    <CommentThreadList
+                        v-model:draft-value="chapterDraft"
+                        :threads="chapterThreads"
+                        :total="chapterCommentsTotal"
+                        :next-cursor="chapterCursor"
+                        :comments-enabled="work.commentsEnabled"
+                        :work-author-id="work.author.id"
+                        :submitting="chapterSubmitting"
+                        :status-message="chapterStatus"
+                        :status-tone="chapterStatusTone"
+                        @submit-thread="submitChapterComment"
+                        @submit-reply="submitChapterOrDetachedReply"
+                        @load-more="loadMoreChapterComments"
+                        @delete-comment="(id) => handleCommentAction('delete', id, 'chapter')"
+                        @toggle-pin="({commentId, pinned}) => handleCommentAction(pinned ? 'unpin' : 'pin', commentId, 'chapter')"
+                        @hide-comment="(id) => handleCommentAction('hide', id, 'chapter')"
+                        @admin-remove="(id) => handleCommentAction('adminRemove', id, 'chapter')"
+                        @login-with-draft="loginFromChapter"
                     />
                 </div>
 

@@ -122,12 +122,12 @@ describe("nb-site-novels-web DOM 集成测试", () => {
                 return jsonResponse({accountUrl: "https://account.neurobook.net", novelsUrl: "https://novels.neurobook.net", currentTermsVersion: "2026-12-07"});
             }
             if (url.includes("/api/novels/v1/me")) {
-                return jsonResponse({error: {code: "consent_required", message: "consent required"}}, 403);
+                return jsonResponse({error: "consent_required", message: "consent required"}, 403);
             }
             if (url.includes("/api/novels/v1/works")) {
                 return jsonResponse({items: [makeWork()], total: 1, nextCursor: null});
             }
-            return jsonResponse({error: {code: "not_found"}}, 404);
+            return jsonResponse({error: "not_found", message: "not found"}, 404);
         }) as typeof fetch;
 
         const site = mountWithFetch(fakeFetch, "/");
@@ -188,14 +188,14 @@ describe("nb-site-novels-web DOM 集成测试", () => {
                 postAttempts += 1;
                 if (postAttempts === 1) {
                     revId = "rev_2";
-                    return jsonResponse({error: {code: "revision_outdated"}}, 409);
+                    return jsonResponse({error: "revision_outdated", message: "revision outdated"}, 409);
                 }
                 return jsonResponse({comment: {id: "cm_1"}}, 201);
             }
             if (url.includes("/chapters/c_1/comments")) {
                 return jsonResponse({items: [], total: 0, nextCursor: null});
             }
-            return jsonResponse({error: {code: "not_found"}}, 404);
+            return jsonResponse({error: "not_found", message: "not found"}, 404);
         }) as typeof fetch;
 
         const site = mountWithFetch(fakeFetch, "/novels/w_demo/chapters/c_1");
@@ -278,7 +278,7 @@ describe("nb-site-novels-web DOM 集成测试", () => {
                 const body = JSON.parse(String(init?.body ?? "{}")) as {expectedDraftVersion: number; contentMd: string};
                 putVersions.push(body.expectedDraftVersion);
                 if (body.expectedDraftVersion === 2) {
-                    return jsonResponse({error: {code: "draft_conflict", details: {draftVersion: 5}}}, 409);
+                    return jsonResponse({error: "draft_conflict", message: "draft conflict", details: {draftVersion: 5}}, 409);
                 }
                 return jsonResponse({
                     chapterId: "c_1",
@@ -295,7 +295,7 @@ describe("nb-site-novels-web DOM 集成测试", () => {
                     updatedAt: "2026-12-02T00:00:00.000Z",
                 });
             }
-            return jsonResponse({error: {code: "not_found"}}, 404);
+            return jsonResponse({error: "not_found", message: "not found"}, 404);
         }) as typeof fetch;
 
         const site = mountWithFetch(fakeFetch, "/studio/works/w_demo");
@@ -323,5 +323,138 @@ describe("nb-site-novels-web DOM 集成测试", () => {
 
         expect(putVersions).toEqual([2, 5]);
         expect(mountEl!.querySelector("[data-studio-status-rail]")?.textContent).toContain("v6");
+    });
+
+    it("匿名 /me 返回 NovelsErrorBody unauthenticated 时切为 anonymous，不误判 unavailable", async () => {
+        const fakeFetch: typeof fetch = (async (input) => {
+            const url = String(input);
+            if (url.includes("/api/novels/v1/meta")) {
+                return jsonResponse({accountUrl: "https://account.neurobook.net", novelsUrl: "https://novels.neurobook.net", currentTermsVersion: "2026-12-07"});
+            }
+            if (url.includes("/api/novels/v1/me")) {
+                return jsonResponse({error: "unauthenticated", message: "请先登录"}, 401);
+            }
+            if (url.includes("/api/novels/v1/works")) {
+                return jsonResponse({items: [makeWork()], total: 1, nextCursor: null});
+            }
+            return jsonResponse({error: "not_found", message: "not found"}, 404);
+        }) as typeof fetch;
+
+        const site = mountWithFetch(fakeFetch, "/");
+        await site.router.isReady();
+        await flushUi();
+
+        expect(site.ctx.sessionState.value).toBe("anonymous");
+        expect(mountEl!.querySelector("[data-novels-login]")).not.toBeNull();
+    });
+
+    it("保存进行中继续编辑会自动补发后续保存且重复点击当前章不覆盖未保存编辑", async () => {
+        let releaseFirstPut: () => void = () => {};
+        const firstPutGate = new Promise<void>((resolve) => {
+            releaseFirstPut = resolve;
+        });
+        const savedPayloads: Array<{expectedDraftVersion: number; contentMd: string}> = [];
+        let draftGetCount = 0;
+
+        const fakeFetch: typeof fetch = (async (input, init) => {
+            const url = String(input);
+            const method = init?.method ?? "GET";
+            if (url.includes("/api/novels/v1/meta")) {
+                return jsonResponse({accountUrl: "https://account.neurobook.net", novelsUrl: "https://novels.neurobook.net", currentTermsVersion: "2026-12-07"});
+            }
+            if (url.includes("/api/novels/v1/me")) {
+                return jsonResponse({user: {id: 1, username: "alice", displayName: "林青", role: "user"}});
+            }
+            if (url.endsWith("/api/novels/v1/works/w_demo")) {
+                return jsonResponse(makeWork());
+            }
+            if (url.includes("/api/novels/v1/works/w_demo/toc")) {
+                return jsonResponse(makeToc());
+            }
+            if (url.includes("/hidden-comments")) {
+                return jsonResponse({items: [], nextCursor: null});
+            }
+            if (url.endsWith("/api/novels/v1/chapters/c_1/draft") && method === "GET") {
+                draftGetCount += 1;
+                return jsonResponse({
+                    chapterId: "c_1",
+                    workId: "w_demo",
+                    volumeId: "v_1",
+                    status: "published",
+                    title: "第一章 雾起",
+                    kind: "chapter",
+                    contentMd: "初始稿件",
+                    authorNote: "",
+                    draftVersion: 2,
+                    publishedRevisionId: "rev_1",
+                    latestRevisionId: "rev_1",
+                    updatedAt: "2026-12-02T00:00:00.000Z",
+                });
+            }
+            if (url.endsWith("/api/novels/v1/chapters/c_1/draft") && method === "PUT") {
+                const body = JSON.parse(String(init?.body ?? "{}")) as {expectedDraftVersion: number; contentMd: string};
+                savedPayloads.push({expectedDraftVersion: body.expectedDraftVersion, contentMd: body.contentMd});
+                if (savedPayloads.length === 1) {
+                    await firstPutGate;
+                }
+                const nextVer = body.expectedDraftVersion + 1;
+                return jsonResponse({
+                    chapterId: "c_1",
+                    workId: "w_demo",
+                    volumeId: "v_1",
+                    status: "published",
+                    title: "第一章 雾起",
+                    kind: "chapter",
+                    contentMd: body.contentMd,
+                    authorNote: "",
+                    draftVersion: nextVer,
+                    publishedRevisionId: "rev_1",
+                    latestRevisionId: "rev_1",
+                    updatedAt: "2026-12-02T00:00:00.000Z",
+                });
+            }
+            return jsonResponse({error: "not_found", message: "not found"}, 404);
+        }) as typeof fetch;
+
+        const site = mountWithFetch(fakeFetch, "/studio/works/w_demo");
+        await site.router.isReady();
+        await flushUi();
+        await flushUi();
+
+        const host = mountEl!.querySelector<HTMLElement>("[data-studio-draft-body]");
+        const bodyInput = host?.tagName === "TEXTAREA" ? (host as HTMLTextAreaElement) : host?.querySelector("textarea") ?? null;
+        expect(bodyInput).not.toBeNull();
+
+        // 第一次编辑并点击保存（请求挂起）
+        bodyInput!.value = "第一版正文";
+        bodyInput!.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushUi();
+        mountEl!.querySelector<HTMLButtonElement>("[data-studio-save-draft]")!.click();
+        await flushUi();
+
+        // 保存进行中继续键入第二版正文
+        bodyInput!.value = "第二版正文（保存中追加）";
+        bodyInput!.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushUi();
+
+        // 放行第一次保存：队列自动以 v3 补发第二次保存，保存“第二版正文（保存中追加）”
+        releaseFirstPut();
+        await flushUi();
+        await flushUi();
+
+        expect(savedPayloads).toEqual([
+            {expectedDraftVersion: 2, contentMd: "第一版正文"},
+            {expectedDraftVersion: 3, contentMd: "第二版正文（保存中追加）"},
+        ]);
+
+        // 再次编辑后点击当前章节按钮：不得重新 GET 覆盖本地未保存文本
+        bodyInput!.value = "未保存的本地改动";
+        bodyInput!.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushUi();
+        const sameChapterBtn = mountEl!.querySelector<HTMLButtonElement>(".tree-chapter--active");
+        sameChapterBtn?.click();
+        await flushUi();
+        expect(draftGetCount).toBe(1);
+        expect(bodyInput!.value).toBe("未保存的本地改动");
     });
 });

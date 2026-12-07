@@ -168,7 +168,7 @@ export function shouldHandleReaderArrowKey(event: ArrowKeyEventLike, overlayOpen
     const target = event.target as {tagName?: string; isContentEditable?: boolean; closest?: (selector: string) => unknown} | null;
     if (!target) return true;
     const tag = target.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return false;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || target.isContentEditable) return false;
     if (typeof target.closest === "function") {
         if (target.closest('[role="radiogroup"], [role="tablist"], [role="menu"], [role="listbox"], [role="dialog"]')) {
             return false;

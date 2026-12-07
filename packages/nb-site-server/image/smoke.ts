@@ -212,9 +212,25 @@ async function checkNovelsSurface(label: string, hostPort: string, container: st
     const telemetryRes = await fetch(`http://${hostPort}/health/ready`, {headers: {Host: "telemetry.test"}, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
     check(telemetryRes.status === 200, `${label}: telemetry Host /health/ready failed`);
 
-    // 容器内执行一次在线备份，核对退出码 0
-    await dockerOk(["exec", container, "bun", "--no-env-file", "/app/server.js", "backup"]);
-    console.log(`${label}: 3-Host novels SPA/SEO/meta & container backup passed`);
+    // 容器内执行一次在线备份，核对退出码 0、backup.done 事件包含 novels 且备份目录已落盘
+    const backupOut = await dockerOk(["exec", container, "bun", "--no-env-file", "/app/server.js", "backup"]);
+    const backupEvents = backupOut
+        .split("\n")
+        .filter((line) => line.startsWith("{"))
+        .map((line) => JSON.parse(line) as {event?: unknown; name?: unknown; modules?: unknown});
+    const doneEvent = backupEvents.find((ev) => ev.event === "backup.done");
+    check(doneEvent !== undefined && typeof doneEvent.name === "string" && doneEvent.name.length > 0, `${label}: container backup missing backup.done event`);
+    const backedModules = Array.isArray(doneEvent?.modules) ? doneEvent.modules : [];
+    check(
+        backedModules.includes("identity") && backedModules.includes("novels"),
+        `${label}: container backup modules missing identity/novels (${JSON.stringify(backedModules)})`,
+    );
+    const backupDirFiles = await readdir(join(dataDir, "backups", String(doneEvent?.name)));
+    check(
+        backupDirFiles.some((file) => file.startsWith("novels")),
+        `${label}: container backup directory missing novels snapshot (${backupDirFiles.join(", ")})`,
+    );
+    console.log(`${label}: 3-Host novels SPA/SEO/meta & container backup (${String(doneEvent?.name)}) passed`);
 }
 /** `docker stop` 之后核对退出码 0 与日志里的 `site.stopped`。 */
 async function stopCleanly(label: string, name: string): Promise<void> {

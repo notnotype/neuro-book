@@ -50,6 +50,10 @@ export function startNovelsSite(options: StartNovelsSiteOptions): StartedNovelsS
             void ctxRef?.refreshSession();
             return false;
         },
+        onUnavailable: () => {
+            void ctxRef?.refreshSession();
+            return false;
+        },
     });
 
     const ctx = createAppContext({

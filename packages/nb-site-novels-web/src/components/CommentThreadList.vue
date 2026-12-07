@@ -37,7 +37,7 @@ const props = withDefaults(
 const emit = defineEmits<{
     (e: "update:draftValue", value: string): void;
     (e: "submitThread"): void;
-    (e: "submitReply", payload: {parentId: string; replyToCommentId?: string; body: string}): void;
+    (e: "submitReply", payload: {parentId: string; replyToCommentId?: string; body: string; onSuccess: () => void}): void;
     (e: "loadMore"): void;
     (e: "deleteComment", commentId: string): void;
     (e: "togglePin", payload: {commentId: string; pinned: boolean}): void;
@@ -85,13 +85,19 @@ function startReply(parentId: string, targetName: string, replyToCommentId?: str
 
 function submitReply(): void {
     if (!replyingTo.value || replyDraft.value.trim() === "") return;
+    const target = replyingTo.value;
+    const body = replyDraft.value.trim();
     emit("submitReply", {
-        parentId: replyingTo.value.parentId,
-        replyToCommentId: replyingTo.value.replyToCommentId,
-        body: replyDraft.value.trim(),
+        parentId: target.parentId,
+        replyToCommentId: target.replyToCommentId,
+        body,
+        onSuccess: () => {
+            if (replyingTo.value?.parentId === target.parentId) {
+                replyDraft.value = "";
+                replyingTo.value = null;
+            }
+        },
     });
-    replyDraft.value = "";
-    replyingTo.value = null;
 }
 </script>
 
@@ -124,6 +130,26 @@ function submitReply(): void {
                         {{ t("reader.submitComment") }}
                     </Button>
                 </div>
+            </template>
+            <template v-else-if="ctx.sessionState.value === 'consent_required'">
+                <div class="comments-composer__footer">
+                    <span class="comments-login-hint">{{ t("session.consentDesc") }}</span>
+                    <a v-if="ctx.meta.value" :href="ctx.meta.value.accountUrl" class="comments-link-btn" rel="noopener">
+                        {{ t("session.consentAction") }}
+                    </a>
+                </div>
+            </template>
+            <template v-else-if="ctx.sessionState.value === 'unavailable'">
+                <div class="comments-composer__footer">
+                    <span class="comments-login-hint">{{ t("session.unavailableNotice") }}</span>
+                    <Button variant="subtle" size="sm" @click="ctx.refreshSession()">{{ t("common.retry") }}</Button>
+                </div>
+            </template>
+            <template v-else-if="ctx.sessionState.value === 'loading'">
+                <p class="comments-closed">{{ t("common.loading") }}</p>
+            </template>
+            <template v-else-if="ctx.sessionState.value === 'banned'">
+                <p class="comments-closed">{{ t("session.bannedDesc") }}</p>
             </template>
             <template v-else>
                 <Textarea
@@ -339,6 +365,13 @@ function submitReply(): void {
     margin: 0;
     font-size: var(--text-xs);
     color: var(--text-secondary);
+}
+
+.comments-link-btn {
+    font-size: var(--text-xs);
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 .comments-list {

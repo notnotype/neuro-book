@@ -60,6 +60,7 @@ async function selectRevision(revisionId: string): Promise<void> {
 
 async function rollbackSelected(): Promise<void> {
     if (!selectedId.value || props.readonlyMode) return;
+    rollingBack.value = true;
     const res = await ctx.api.rollbackChapter(props.chapterId, selectedId.value, {
         expectedDraftVersion: props.draftVersion,
     });

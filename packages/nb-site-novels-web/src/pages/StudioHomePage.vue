@@ -22,7 +22,7 @@ import {
     type SerialStatus,
     type WorkSummary,
 } from "@notnotype/nb-site-novels-contract/constants";
-import {computed, onMounted, ref} from "vue";
+import {computed, onMounted, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
@@ -36,9 +36,10 @@ const router = useRouter();
 
 const works = ref<WorkSummary[]>([]);
 const total = ref(0);
+const nextCursor = ref<string | null>(null);
 const loading = ref(true);
+const loadingMore = ref(false);
 const errorMsg = ref("");
-
 const createOpen = ref(false);
 const creating = ref(false);
 const createError = ref("");
@@ -64,16 +65,23 @@ const visibilityOptions = computed(() =>
     AUTHOR_VISIBILITIES.map((v) => ({value: v, label: t(`visibility.${v}` as const)})),
 );
 
-async function loadWorks(): Promise<void> {
-    loading.value = true;
-    errorMsg.value = "";
-    const res = await ctx.api.listStudioWorks();
+async function loadWorks(append = false): Promise<void> {
+    if (append) {
+        if (!nextCursor.value) return;
+        loadingMore.value = true;
+    } else {
+        loading.value = true;
+        errorMsg.value = "";
+    }
+    const res = await ctx.api.listStudioWorks(append && nextCursor.value ? {cursor: nextCursor.value} : undefined);
     loading.value = false;
+    loadingMore.value = false;
     if (!res.ok) {
         errorMsg.value = ctx.formatFailure(res.failure);
         return;
     }
-    works.value = [...res.value.items];
+    nextCursor.value = res.value.nextCursor;
+    works.value = append ? [...works.value, ...res.value.items] : [...res.value.items];
     total.value = res.value.total;
 }
 
@@ -118,8 +126,17 @@ async function submitCreate(): Promise<void> {
     await router.push(`/studio/works/${encodeURIComponent(res.value.id)}`);
 }
 
+watch(
+    () => ctx.sessionState.value,
+    (state) => {
+        if (state === "authenticated" && works.value.length === 0) {
+            void loadWorks(false);
+        }
+    },
+);
+
 onMounted(() => {
-    void loadWorks();
+    void loadWorks(false);
 });
 </script>
 
@@ -160,7 +177,7 @@ onMounted(() => {
                 :title="errorMsg"
             >
                 <template #action>
-                    <Button variant="secondary" @click="loadWorks">{{ t("common.retry") }}</Button>
+                    <Button variant="secondary" @click="loadWorks(false)">{{ t("common.retry") }}</Button>
                 </template>
             </EmptyState>
 
@@ -221,6 +238,11 @@ onMounted(() => {
                         </div>
                     </div>
                 </article>
+            </div>
+            <div v-if="nextCursor" class="studio-more">
+                <Button variant="secondary" :disabled="loadingMore" @click="loadWorks(true)">
+                    {{ loadingMore ? t("common.loading") : t("common.loadMore") }}
+                </Button>
             </div>
 
             <Dialog
@@ -373,6 +395,12 @@ onMounted(() => {
     padding-top: 6px;
     display: flex;
     gap: 8px;
+}
+
+.studio-more {
+    display: flex;
+    justify-content: center;
+    padding: 8px 0;
 }
 
 .create-form {

@@ -132,7 +132,7 @@ async function submitWorkComment(): Promise<void> {
     await reloadComments(false);
 }
 
-async function submitWorkReply(payload: {parentId: string; replyToCommentId?: string; body: string}): Promise<void> {
+async function submitWorkReply(payload: {parentId: string; replyToCommentId?: string; body: string; onSuccess: () => void}): Promise<void> {
     const res = await ctx.api.postWorkComment(workId.value, {
         body: payload.body,
         parentId: payload.parentId,
@@ -143,12 +143,17 @@ async function submitWorkReply(payload: {parentId: string; replyToCommentId?: st
         commentStatusTone.value = "error";
         return;
     }
+    payload.onSuccess();
     await reloadComments(false);
 }
 
 async function handleDeleteComment(commentId: string): Promise<void> {
     const res = await ctx.api.deleteComment(commentId);
     if (res.ok) await reloadComments(false);
+    else {
+        commentStatus.value = ctx.formatFailure(res.failure);
+        commentStatusTone.value = "error";
+    }
 }
 
 async function handleTogglePin(payload: {commentId: string; pinned: boolean}): Promise<void> {
@@ -163,8 +168,11 @@ async function handleTogglePin(payload: {commentId: string; pinned: boolean}): P
 async function handleHideComment(commentId: string): Promise<void> {
     const res = await ctx.api.hideComment(commentId);
     if (res.ok) await reloadComments(false);
+    else {
+        commentStatus.value = ctx.formatFailure(res.failure);
+        commentStatusTone.value = "error";
+    }
 }
-
 async function handleAdminRemove(commentId: string): Promise<void> {
     const res = await ctx.api.adminRemoveComment(commentId, {reason: "作品页行内治理下架"});
     if (res.ok) await reloadComments(false);

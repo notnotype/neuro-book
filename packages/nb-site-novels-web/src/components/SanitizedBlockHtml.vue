@@ -11,7 +11,7 @@ const props = defineProps<{
 
 const rootRef = ref<HTMLElement | null>(null);
 
-const SAFE_COLOR = /^#[0-9a-fA-F]{3,6}$/u;
+const SAFE_COLOR = /^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20}|(?:rgb|hsl)a?\(\s*[0-9.%\s,/+-]{3,40}\))$/u;
 
 function applyDataColors(): void {
     const root = rootRef.value;
