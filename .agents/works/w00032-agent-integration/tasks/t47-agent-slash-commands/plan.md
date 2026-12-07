@@ -1,6 +1,6 @@
 # t47 计划：Agent 输入框的自定义斜杠命令
 
-第 3 版，2026-12-07。第 2 版经开发者确认后做了设计审查（快速审查，后端、前端各一个 Sonnet：[`evidences/design-review-backend.txt`](evidences/design-review-backend.txt)、[`evidences/design-review-frontend.txt`](evidences/design-review-frontend.txt)），开发者据审查结果改了三条决定（见 [README](README.md) 的决定 7–9）。本版按审查逐条修订，处理见文末“设计审查的处理”；修订后再交第 2 轮审查，再给开发者看。
+第 4 版，2026-12-07。第 2 版经开发者确认后做了两轮设计审查（快速审查，后端、前端各一个 Sonnet；报告在 `evidences/design-review-*.txt`）。第 1 轮之后开发者改了三条决定（[README](README.md) 的决定 7–9），计划改成第 3 版；本版按第 2 轮逐条修订。两轮的处理见文末。
 
 ## Context
 
@@ -38,7 +38,7 @@
 
 - **扩展命令**：`defineExtension` 加 `slashCommands: {name, description, argsHint?, sessions?, timeoutMs?, run(args, ctx)}[]`。`name` 合 `^[a-z][a-z0-9-]{0,31}$`；`description`、`argsHint` 是文字值；`sessions` 是 `unowned`（缺省）、`owned`、`all`；`timeoutMs` 缺省 30 秒、上限 10 分钟。`run` 交回 `undefined`、`{value?: JSON}` 或 `{reject: {code, text?}}`。
 - **宿主命令**：`SessionEnv.slashCommands = {reservedNames: string[]; host: HostSlashCommand[]}`。`HostSlashCommand = {name, sessions?, requires?: 扩展 id, timeoutMs?, run(args, ctx: HostSlashCtx)}`：`requires` 写了的只在那个扩展生效时登记（`plan`、`mode` 写 `nbook.agent.modes`）。宿主命令不属于任何扩展，不受 `pluginExtensions` 排除、不受插件撤回影响。说明文字在浏览器（nb-agent-ui 已有的内置命令目录），内核不需要。
-- **登记**（装配时，只写诊断）：只收所属插件不为 null、状态是生效的扩展（`mount` 失败、已撤回的不登记）；Profile 与它内联的扩展写了 `slashCommands` 写 `slash-command-source` 并忽略；名字不合规则写 `bad-slash-command-name`；先按会话头有没有 `owner` 套 `sessions`，再查重名；名字在 `reservedNames`（宿主命令与浏览器命令 `new`、`model` 的名字）里的扩展命令丢掉，写 `slash-command-reserved`；两个扩展撞名两条都丢，写 `slash-command-conflict`。
+- **命令表现算**：不在装配时定死。每次执行与读快照时，按此刻生效的扩展（`mount` 成功、没撤回；撤回在 `Mounts.revoke` 那一刻就算，同输出 57）与宿主命令的 `requires` 算出命令表。登记的诊断在全部 `mount` 完成之后、每次重新装配之后各写一次：Profile 与它内联的扩展写了 `slashCommands` 写 `slash-command-source` 并忽略；名字不合规则写 `bad-slash-command-name`；先按会话头有没有 `owner` 套 `sessions`，再查重名；名字在 `reservedNames`（宿主命令与浏览器命令 `new`、`model` 的名字）里的扩展命令丢掉，写 `slash-command-reserved`；撞名（两个扩展之间，或同一个扩展里 `sessions` 重叠的两条）都丢掉，写 `slash-command-conflict`。
 - **快照**：`slashCommands: {name, extension: string | null, plugin: string | null, description?, argsHint?}[]`，宿主命令 `extension` 为 null、没有文字；按“宿主命令在前（照登记顺序），扩展命令按名字”排。
 
 ### 执行：`SessionApi.runSlashCommand`（`dispatch/slash.ts` 新文件、`session/session.ts`）
@@ -46,24 +46,24 @@
 1. 只收用户发出：经 `as()` 以会话或宿主身份发得 `not-allowed`。`argsText` 按 UTF-8 至多 32 KiB，否则 `args-too-large`。
 2. 同一个 `commandId` 还在执行时等同一个结果，参数不同得 `command-id-conflict`；在本会话打开期间已有确定结果的（成功、`slash-command-rejected`、`slash-command-threw`、`slash-command-invalid-output`、`unknown-slash-command`）交回同一个结果并标 `replayed`，会话关闭时丢掉这份记录（最近 128 条）。超时、`leaf-changed`、`extension-revoked`、`session-closed` 不记，再发重新执行。
 3. 装上与重新装配期间到达的等它们做完（在队列之外等，不占队列项）。
-4. 查本会话登记表，没有得 `unknown-slash-command`；`read-only`、`log-broken`、`session-closed` 照原样；同一个会话里同名命令还在执行得 `slash-command-busy`（不同名的可以并行）。
-5. 记下此刻的叶子与命令所属的扩展对象（宿主命令没有），建 `AbortController`：时限、会话关闭、句柄坏、命令所属的扩展从装配里被摘下或换成别的对象（同 id 新版本也算）时触发。宿主命令只受前三样影响。
+4. 查本会话此刻的命令表，没有得 `unknown-slash-command`；`read-only`、`log-broken`、`session-closed` 照原样；同一个会话里同名命令还在执行得 `slash-command-busy`（不同名的可以并行）。
+5. 记下此刻的叶子与命令所属扩展的定义对象（`defineExtension` 交回的那个，不是每次装配新建的包装；宿主命令没有），建 `AbortController`：时限、用户取消（`cancelSlashCommand({commandId})`，只收用户）、会话关闭、句柄坏、所属扩展失效（撤回在 `Mounts.revoke` 那一刻就算）或换成别的定义对象时触发。宿主命令不受扩展失效影响。
 6. 在队列之外调 `run`。
-7. `run` 交回、抛错或 `signal` 触发（三者先到的）即收口：上下文封住，之后的 `emit`、`set` 与会话指令都不再受理，会话指令直接得 `aborted`，`emit`、`set` 写诊断 `late-result-dropped`；`busy` 随收口释放。时限触发得 `slash-command-timeout`，扩展被摘下得 `extension-revoked`，会话关闭得 `session-closed`；收口之前已经受理的会话指令不撤回。
+7. `run` 交回、抛错或 `signal` 触发（三者先到的）即收口：上下文封住，之后的会话指令交回 `{ok: false, code: "aborted"}`（上下文方法的结果类型是内核指令的结果加这一种），挂着的 `waitForRun()` 也以 `aborted` 完成，`emit`、`set` 写诊断 `late-result-dropped`；`busy` 随收口释放（处理函数不理 `signal`、还在跑时，同名命令可以再执行一份，已知限制）。时限得 `slash-command-timeout`，用户取消得 `slash-command-cancelled`，扩展失效或换掉得 `extension-revoked`，会话关闭得 `session-closed`；收口之前已经受理的会话指令不撤回。
 8. 成功交回时写入收集到的 `emit`、`set`（下一节），成功值 `{value: JSON | null, scheduled: "now" | "next-boundary" | null}`；`value` 按 UTF-8 至多 16 KiB，否则 `slash-command-invalid-output`。
 
 ### 扩展命令的上下文 `SlashCtx` 与宿主命令的 `HostSlashCtx`（`api/ctx.ts`）
 
-- 共有：`name`、`commandId`、`signal`、`session`（会话 id、Profile、项目）、`running`（此刻有没有运行在进行）、`waitForRun()`（调用时有运行在进行就等它收口，没有就立刻完成；完成时会话可能已在下一次运行里，`running` 现读），会话指令 `compact`、`reload`、`clear`、`fork`、`setTitle`、`changeSettings`，以用户身份发出，交回内核原样的结果。
-- 派生指令 id：`${commandId}:${方法名}:${参数的 sha256 前 16 位}:${同方法同参数的第几次}`；处理函数调用的先后变了，同一个调用仍得同一个 id。
-- 扩展命令另有：`state`、`settings`（每次读当前叶子上的值）、`read`、`model`、`tools`、`resources`、`spend`，`emit`、`set` 只能写自己的事件与片，`changeSettings` 只改自己这组设置。宿主命令的 `changeSettings` 可以改任意组（`plan`、`mode` 改模式扩展的设置）。
+- 共有：`name`、`commandId`、`signal`、`session`（会话 id、Profile、项目）、`settingsOf(扩展 id)`（那组设置此刻的值，只读；宿主命令的 `/plan`、`/mode` 用它读当前模式）、`running`（此刻有没有运行在进行）、`waitForRun()`（调用时有运行在进行就等它收口，没有就立刻完成；完成时会话可能已在下一次运行里，`running` 现读），会话指令 `compact`、`reload`、`clear`、`fork`、`setTitle`、`changeSettings`，以用户身份发出，交回内核原样的结果。
+- 派生指令 id：`${commandId}:${方法名}:${参数的 sha256 前 16 位}:${同方法同参数的第几次}`；处理函数调用的先后变了，同一个调用仍得同一个 id；重新执行时参数不同的调用是新的指令。
+- 扩展命令另有：`state`、`settings`（每次读当前叶子上的值）、`read`、`model`（会话此刻解析到的模型，解析不到时为 null）、`tools`（会话此刻的工具清单）、`resources`、`spend`，`emit`、`set` 只能写自己的事件与片，`changeSettings` 只改自己这组设置。宿主命令的 `changeSettings` 可以改任意组（`plan`、`mode` 改模式扩展的设置）。
 - 不给：调模型（决定 8）、发话与入队（发话交回 `submit` 效果，走浏览器原来的发送路径）、应答、回退、切分支、换 Profile、归档、中止、改缓冲区。插件是受信任代码（ADR 0022），这些是约定与防死锁，不是安全边界。
 
 ### 命令的写入与收件箱（`dispatch/slash.ts`、`dispatch/mount.ts`、`run/loop.ts`、`run/settle.ts`）
 
-- `run` 成功交回后，收集的 `emit`、`set` 作为一个写入批。没声明的事件或片、值不能被 JSON 如实表示时整批不写，得 `slash-command-invalid-output`。没写幂等键的 `emit` 依次带 `${commandId}:e${序号}`。
+- `run` 成功交回后，收集的 `emit`、`set` 作为一个写入批。没声明的事件或片、值不能被 JSON 如实表示时整批不写，得 `slash-command-invalid-output`。没写幂等键的 `emit` 依次带 `${commandId}:e${序号}`：重新执行时，同一序号的 `emit` 内容不同也不再写（已知限制，写进作者文档；要按内容去重的自己写键）。
 - 收件箱的条目改成 `{drafts, origin: {extension, leaf?, commandId?}}`。写出那一项里（空闲时就是排进的那一项，运行中是边界或收口那一项）重新判断：记下的叶子不在当前叶子的祖先链上（叶子为 null 时恒在）就丢掉；所属扩展已被摘下或换掉就丢掉；两种都写诊断 `late-result-dropped`。空闲时（含叶子上有暂停的运行）排进队列立刻写，`scheduled: "now"`；有运行在进行时进收件箱，`scheduled: "next-boundary"`。直接交回的那一刻就判出叶子变了的，得 `leaf-changed`、不写。
-- **收口时写出（切片 1a）**：运行收口那一项里，`runEnded` 与它的同批之后、这一项结束之前（`run/settle.ts` 的收口，`#finish` 结算 `waitRun` 与开下一次运行之前），按到达顺序写出收件箱，各自一个写入批、各自引出反应；之后到达的外部事实按空闲处理。输出 104 的“决定收口与写下收口在同一项”不变：收件箱的写出跟在后面、同一项里。关闭会话会先中止运行，运行照常收口、写出收件箱，不另加关闭时的写出。
+- **收口时写出（切片 1a）**：收件箱里还没写出的条目并进收口批（`run/settle.ts` 的 `settleBatch`），排在 `runEnded` 之后、推迟放行开下一次运行（`runStarted` 与它取走的话）之前，与空闲时“先写外部事实、再开运行”的先后一致；写出前照上一条重判，不合的丢掉、写诊断。它们随收口批一起归约、一起引出反应。输出 104 不变。关闭会话会先中止运行，运行照常收口，不另加关闭时的写出。
 
 ### 内置命令（`agent/backend/slash-commands.ts` 新文件、`web/session-host.ts`）
 
@@ -77,25 +77,40 @@
 | `plan`、`mode` | 宿主命令，`requires: nbook.agent.modes` | 服务端；没有会话时浏览器记下模式 | all | 照 modes 输出 12；`/plan 文字` 切成后浏览器照普通发送发出 |
 | `new`、`model` | 浏览器命令（名字在 `reservedNames`） | 浏览器，同现在 | `new` unowned、`model` all | 照输出 30 |
 
-- 浏览器按命令名把结果映射回现在各自的说明与放回（`compactCommand`、`forkCommand`、`contextCommand`、`renameCommand`、`planCommand`、`modeCommand` 里调远程的那一行换成 `runSlashCommand`，结果码照现在的表映射），输出 20、30、65、66 与 modes 输出 12 的行为不变（modes 输出 12 的“没有模式的会话里没有这两条”除外）。`HOST_COMMANDS`、`OWNED_COMMANDS` 两张名单删掉，改从快照算。内置的岗位 Profile 引用了模式扩展（`bots/backend/profile.ts`），bot 会话里照旧有 `/plan`、`/mode`。
-- `/mode 显示名`：服务端按模式的 key，以及 zh-CN、en-US 两种显示名匹配（显示名改成 shared 里两端共用的 `LocaleMap`）。
+- 浏览器按命令名把结果映射回现在各自的说明与放回（`compactCommand`、`forkCommand`、`contextCommand`、`renameCommand`、`planCommand`、`modeCommand` 里调远程的那一行换成 `runSlashCommand`）。宿主命令被内核指令拒绝时交回 `slash-command-rejected`，`detail` 是 `{code: 内核的码, detail?: 内核的详情}`，浏览器按 `detail.code` 查现在的码表（`COMPACT_REJECT_KEYS` 等）；`/compact` 成功时 `value` 带内核交回的 `{scheduled, runId?}`，`/fork` 带 `{sessionId}`；`slash-command-busy` 说明“/名字 还在执行”。远程合同给 `slash-command-rejected` 声明详情 schema。输出 20、30、65、66 与 modes 输出 12 的行为不变（modes 输出 12 的“没有模式的会话里没有这两条”除外）。`HOST_COMMANDS`、`OWNED_COMMANDS` 两张名单删掉，改从快照算。内置的岗位 Profile 引用了模式扩展（`bots/backend/profile.ts`），bot 会话里照旧有 `/plan`、`/mode`。
+- `/mode`：服务端用 `settingsOf` 读当前模式（没参数切下一种），按 key 与 zh-CN、en-US 两种显示名匹配（显示名改成 shared 里两端共用的 `LocaleMap`），名字不对时 `reject{code: "unknown-mode", detail: {options}}`，浏览器照现在的说明列出可选项。没有会话时浏览器用同一份 `LocaleMap` 匹配，记下模式。
 - 服务端现在不拒绝 bot 会话的 `fork`、`setTitle`，只靠浏览器名单挡；迁移后由登记规则挡。
 
 ### 扩展命令在浏览器里
 
-- nb-agent-ui：`interaction.commands`（内置命令名，`string[]`）不变；加可选的 `interaction.slashCommands?: {name, description: Text, argsHint?: Text}[]`，列在内置命令之后，`resolveSubmission` 把它们也算作已登记。只加字段，nb-agent-ui 不出破坏性改动，nb-story 的 QaPage、官网的演示宿主、Lab 夹具不用改。
-- 宿主从快照取扩展命令（`extension !== null`），文字引用没写 `ns` 的补成所属插件；收到 `profileChanged` 日志帧时重取快照的命令清单。
-- 执行：发出 `command.run` 后清空输入框（同发送），输入框上方说明“正在执行 /名字”；结果到了说明消失。成功时照 `value` 里的界面效果做（下一条）；确定失败时，输入框还是空的就放回原文，已经打了新字就不放回，说明里带命令名与原因（`slash-command-rejected` 显示命令给的文字）；结果未知与 `slash-command-timeout` 不放回，说明“/名字 可能已经部分生效”，再执行同一条（同会话、同名、同参数）用同一个指令 id，有了确定结果或切到别的会话时清掉这份记录。`unknown-slash-command` 说明“这个会话没有 /名字”并重取清单。
-- 界面效果（`value` 按 TypeBox 校验，不合按失败、码 `invalid-result`）：`{kind: "open-session", sessionId}`、`{kind: "submit", text}`（照普通发送的规则投递，运行中按回车的投递方式）、`{kind: "notice", text}`。效果只作用于发起命令的会话，用户已换到别的会话就丢掉；不认识的 `kind` 写诊断后忽略。
+- nb-agent-ui：`interaction.commands`（内置命令名，`string[]`）不变；加可选的 `interaction.slashCommands?: {name, description: Text, argsHint?: Text}[]`，列在内置命令之后，`resolveSubmission` 把它们也算作已登记。与内置命令同名的不列（服务端也不会登记它）。只加字段，nb-agent-ui 不出破坏性改动，nb-story 的 QaPage、官网的演示宿主、Lab 夹具不用改。不走视图注册表的 `commands` 点：那是视图自带的内置命令目录，插件命令是宿主按会话给的数据，跟着会话变。
+- 宿主从快照取扩展命令（`extension !== null`）自己存一份（nb-agent-ui 的 `applySnapshot` 不存它），文字引用没写 `ns` 的补成所属插件；收到 `profileChanged` 日志帧时重取。输入以 `/名字` 开头、名字不在清单里时，发出之前先重取一次清单再判断：插件刚装上、清单还旧时不会被当成普通话发出去。
+- **执行中**：发出 `command.run` 后输入框不清空、变成只读，发送键换成“取消”（带进行中的转圈，同发送中的样子）；点了发出新的 action `command.cancel`，宿主调 `cancelSlashCommand`。视图经新的可选字段 `interaction.runningCommand: {name} | null` 知道执行中（只加字段）。执行状态由宿主按会话记，切走再切回仍是执行中。不占输入框上方的说明位。
+- **结果**：成功时清空输入框（照发送受理），照 `value` 里的界面效果做（下一条）。失败时文字留在输入框，说明带命令名与原因：`slash-command-rejected` 显示命令给的 `text`（文字值），其余码照下表；结果未知时说明“/名字 的结果未知，可以再执行一次”，输入框里的文字没改就再执行时用同一个指令 id，有了确定结果、改了文字或切了会话就不再沿用。
+
+  | 码 | 说明 |
+  |---|---|
+  | `unknown-slash-command` | 这个会话没有 /名字（并重取清单） |
+  | `slash-command-busy` | /名字 还在执行 |
+  | `slash-command-threw`、`slash-command-invalid-output`、`invalid-result` | /名字 出错了 |
+  | `slash-command-timeout` | /名字 超时了，可能已经部分生效 |
+  | `slash-command-cancelled` | 不说明（用户自己取消的） |
+  | `leaf-changed` | 对话变了，/名字 没有写进去 |
+  | `extension-revoked` | /名字 所在的插件已停用 |
+  | `args-too-large` | 参数太长 |
+  | 其余（`read-only` 等） | 照现在的码表 |
+
+- 界面效果（`value` 按 TypeBox 校验，不合或 `kind` 不认识都按失败、码 `invalid-result`）：`{kind: "open-session", sessionId}`、`{kind: "submit", text}`、`{kind: "notice", text}`。`submit` 作为一条新消息发出，不动输入框与附件，投递方式按效果到达那一刻的状态（空闲时开运行，运行中照回车的投递方式）。效果只作用于发起命令的会话，用户已换到别的会话就丢掉。
+- 没有会话时浏览器只认内置命令的名字（静态清单）：`/new` 照常；`/model` 同现在（选择器停用）；`/plan`、`/mode` 记下模式；其余说明“还没有对话”，不发请求、不新建会话。
 
 ## Spec 与文档改动
 
 - `harness/extensions.md`：输出 20 的收口写出；输出 35–39 改成本版（声明、来源、登记、`SlashCtx`、处理函数之外没有入口）；删掉第 2 版的输出 40（显示）。
-- `harness/runtime.md`：输出 135–140 改成本版（135 两个来源，136 执行与收口，137 写入，138 重发，139 收件箱在收口时写出，140 快照；第 2 版的 141 条并掉）；输出 128 里“句柄坏的那一刻不会有正在执行的处理函数”补上斜杠命令的处理函数（触发 signal、写入丢弃）；失败码表加 `args-too-large`，`slash-command-busy` 改成同名命令。
+- `harness/runtime.md`：输出 135–141（135 两个来源，136 执行与收口，137 写入，138 重发，139 收件箱在收口时写出，140 快照，141 取消）；只写可观察的行为，实现的做法与理由移到计划与代码注释；输出 128 里“句柄坏的那一刻不会有正在执行的处理函数”补上斜杠命令的处理函数（触发 signal、写入丢弃）；失败码表加 `args-too-large`，`slash-command-busy` 改成同名命令。
 - `agent/conversation.md`：输出 68 两个来源与内置命令，输出 69 插件命令的执行与放回；第 2 版的 69–72 并掉。
 - `agent/modes.md` 输出 12：照第 2 版。
 - `ui/agent-conversation-view.md`：`interaction.slashCommands` 一句；删掉第 2 版的“加载中”与适配器显示两句；注册表那一行恢复原样。
-- 组件文档：`AgentConversationComposer.md`（扩展命令、正在执行的说明）。
+- 组件文档：`AgentConversationComposer.md`（扩展命令、执行中只读与取消，Lab 加执行中与中英文场景）；视图 Spec 的验收加“插件命令执行中”一条。
 - `agent/contributions.md`：扩展可以带命令，宿主命令的名字保留（等别的会话提交后补）。
 - 远程合同 `nbook.agent/sessions` 不升版本：只加方法与快照字段（合同注释的规则）。
 
@@ -103,10 +118,10 @@
 
 0. 探针（已做）。
 1a. **收件箱在收口时写出**（现有问题，单独提交）：收件箱条目带来源，收口那一项里写出；测试照 P1a–P1c，用 JSONL 存储重开核对；`mount` 的外部事实在收口后写出、扩展被摘下后丢掉。
-1. **内核**：两个来源的登记、`runSlashCommand`、两种上下文、派生 id、收口与封住、写入、快照。`nb-harness` 里用真实会话测：运行中、只压缩中、等审批时执行；命令里等会话指令；命令执行中回退、切分支、撤回扩展、换成新版本、关会话、句柄坏；同名命令并行得 `busy`、不同名可以并行；超时后再调会话指令得 `aborted`；重发与重开后重发。
+1. **内核**：命令表现算与登记诊断、`runSlashCommand` 与 `cancelSlashCommand`、两种上下文、派生 id、收口与封住、写入、快照。`nb-harness` 里用真实会话测：运行中、只压缩中、等审批时执行；命令里等会话指令；命令执行中回退、切分支、撤回扩展、换成新版本、关会话、句柄坏；同名命令并行得 `busy`、不同名可以并行；超时后再调会话指令得 `aborted`；重发与重开后重发。
 2. **应用接线**：远程方法与快照字段、宿主命令的登记（`slash-commands.ts`）、`reservedNames`、文字引用补命名空间与键检查测试。
 3. **内置命令迁移**：浏览器六个命令函数改调 `runSlashCommand`、按码映射，删两张名单；`/mode` 显示名两端共用。现有 `session-host.test.ts` 与 `agent-conversation.e2e.ts` 里命令的用例照过。
-4. **扩展命令在浏览器里**：nb-agent-ui 的 `slashCommands` 字段、正在执行的说明、放回与界面效果、Lab 场景。
+4. **扩展命令在浏览器里**：nb-agent-ui 的 `slashCommands` 字段、执行中只读与取消、失败说明、界面效果、清单重取、Lab 场景（执行中、中英文）。
 5. **测试插件**：一条插件命令写 conv 事件再交回 `submit`，端到端走一遍。
 
 每片单独提交。切片 1a 与 1 之后各派实现审查（快速审查：一个 Sonnet）。
@@ -124,7 +139,7 @@ Spec 条目编号定稿后补。至少：每个失败码一条内核测试；P1a
 
 - 不做：命令调模型、命令写的内容在对话里显示（各开一个 Task，决定 8、9）；参数补全；用户级命令；命令套命令；交互式提问；命令在服务端发话（用 `submit` 效果）。
 - 风险：扩展命令在队列外跑，和运行、回退、撤回交错；由切片 1 的真实内核测试兜底。
-- 已知限制：处理函数自己的外部副作用在重发时可能重复（写进作者文档）；重新装配后浏览器拿到新清单之前，新装插件的命令打出来会按普通文字发出一次。
+- 已知限制：处理函数自己的外部副作用在重发时可能重复；重新执行时同序号的自动键 `emit` 不再写；不理 `signal` 的处理函数收口后还在跑时，同名命令可以再执行一份（这三条写进作者文档）。插件装上到会话重新装配之前，服务端还没有这条命令，打出来按普通文字发出（与服务端一致）。命令写给模型的 conv 事件用户在对话里看不到（决定 9，t49 之前在作者文档里提醒）。
 
 ## 设计审查的处理（第 1 轮）
 
@@ -160,3 +175,32 @@ Spec 条目编号定稿后补。至少：每个失败码一条内核测试；P1a
 | F11 失败码名不一致；超时被当成确定失败 | 要改 | 统一用 Spec 的码；超时按结果未知，不放回 |
 | F12 新文案 | 要改 | 说明带命令名；不解释内部清单；内置命令的文案键不动 |
 | F13 组件文档与视图 Spec 的验收、动作表没列进改动 | 要改 | 列进“Spec 与文档改动”，实现时照改 |
+
+## 设计审查的处理（第 2 轮）
+
+报告：[`evidences/design-review-r2-backend.txt`](evidences/design-review-r2-backend.txt)（记作 B）、[`evidences/design-review-r2-frontend.txt`](evidences/design-review-r2-frontend.txt)（记作 F）。
+
+| 发现 | 归类 | 处理 |
+|---|---|---|
+| B1 收口批里下一次运行与 `runEnded` 同批，收件箱写不到“收口批之后” | 要改（核实属实） | 并进收口批，排在 `runEnded` 之后、推迟放行之前 |
+| B2、F2 宿主命令读不到当前模式 | 要改 | 上下文加只读的 `settingsOf(扩展 id)` |
+| B3 装配时登记与 `mount` 失败、撤回、`requires` 不能同时成立 | 要改 | 命令表现算，诊断在装上与重新装配后写 |
+| B4 撤回以“从装配摘下”为准与输出 57 不一致；换版本按包装判不出 | 要改 | 撤回那一刻即失效；按定义对象判 |
+| B5 收口后 `busy` 释放可能并行两份；挂着的 `waitForRun` | 要改一半 | `waitForRun` 以 `aborted` 完成；并行两份记为已知限制（要等处理函数真正结束会让不理 `signal` 的命令永久占住名字） |
+| B6 `aborted` 不在指令的失败码里 | 要改 | 上下文方法的结果类型写明 |
+| B7 自动 `emit` 键在重新执行时丢掉内容不同的事件 | 接受取舍 | Spec 收窄为已知限制；要按内容去重的自己写键 |
+| B8 modes 草稿引用不存在的 conversation 输出 70 | 要改 | 改成输出 68 |
+| B9 Spec 里写了做法与理由 | 要改 | 移到计划与注释 |
+| B10 同一扩展同名且 `sessions` 重叠没定义 | 要改 | 按撞名，两条都丢 |
+| B11 远程调用方的超时 | 不成立（核实） | 远程调用平时没有时限，只在插件激活期间有（`nb-runtime/src/remote/node.ts`） |
+| B12 没有模型时 `ctx.model` | 要改 | 为 null |
+| （核对里的补充）第二个窗口的同名命令得 `busy`，浏览器映射里没有 | 要改 | 说明“/名字 还在执行” |
+| F1 内置命令的内核码被包进详情，码表查不到；`/compact` 的 `scheduled` | 要改 | `detail.code` 是内核的码，浏览器按它查；`value` 带内核的值；声明详情 schema |
+| F3 `submit` 照字面会清掉执行中打的字 | 要改 | 作为新消息发出，不动输入框；投递方式按到达时 |
+| F4 “正在执行”占说明槽、并行、切回丢失、没有取消 | 要改 | 执行中输入框只读、发送键换“取消”，按会话记状态，不占说明位；加 `cancelSlashCommand` |
+| F5 插件变化后清单不更新，命令被当话发出 | 要改一半（核实：空闲重新装配会写 `profileChanged`） | 名字不在清单里时发出前先重取一次；装上到重新装配之间服务端也没有这条命令，按普通文字发出与服务端一致 |
+| F6 没有会话时“改从快照算”无快照 | 要改 | 没有会话时用内置命令的静态清单 |
+| F7 失败码到文案没有表；执行过的失败不该放回；`kind` 不认识的矛盾；`reject.text` 类型 | 要改 | 加码表；执行中文字本来就留在输入框；`kind` 不认识按失败；`text` 是文字值 |
+| F8 没有会话时 `/model` 写成“照常” | 要改 | 写成“同现在（选择器停用）” |
+| F9 三条通道，没写理由与浏览器侧重名 | 要改 | 写明不走注册表的理由；与内置同名的不列 |
+| F10 新文案：没有下一步、缺转圈与英文场景、缺验收 | 要改 | 结果未知的说明写下一步；执行中带转圈；Lab 加中英文场景；视图 Spec 加验收 |
