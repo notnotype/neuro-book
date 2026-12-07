@@ -23,6 +23,7 @@ export const RELEASE_PACKAGES = [
     "nb-ui",
     "nb-harness",
     "nb-form",
+    "nb-markdown-core",
     "nb-markdown",
     "nb-agent-ui",
     "nb-story",

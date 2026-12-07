@@ -119,12 +119,12 @@ interface MarkdownService {
 3. Given 内置方言逐个缺席，When 组成语言，Then 都能组成，缺席方言的写法读成原样。
 4. Given `<kbd>` 方言的声明为 `skip`，When 它的实现加载失败，Then 编辑器里它是原样片段，状态栏与书架的字数都不计其中的字。
 
-Smoke：场景 1 由 `web/components/late-dialect.dom.test.ts` 运行（真实内核的浏览器实例、真实编辑器区与文档模型，happy-dom）；场景 2、3 由 `web/syntaxes.test.ts`（真实插件宿主）运行；场景 4 由 `web/syntaxes.test.ts` 的加载失败一例与 `shared/word-count.test.ts` 的按声明计数一例共同覆盖。运行中晚到的方言只有测试插件会产生，不另做浏览器 e2e。
+Smoke：场景 1 由 `web/components/late-dialect.dom.test.ts` 运行（真实内核的浏览器实例、真实编辑器区与文档模型，happy-dom）；场景 2、3 由 `web/syntaxes.test.ts`（真实插件宿主）运行；场景 4 由 `web/syntaxes.test.ts` 的加载失败一例与 `nb-markdown-core/src/word-count.test.ts` 的按声明计数一例共同覆盖。运行中晚到的方言只有测试插件会产生，不另做浏览器 e2e。
 
 ## 实现合同
 
-- 公开入口：`nbook/plugins/markdown/shared/contracts` 的两个贡献点 id、声明的校验、`dialectTable`、`countWords` 与服务键 `markdownKey`；浏览器一侧 `web/contracts.ts` 的 `MarkdownSyntax` 类型（它是 nb-markdown 的 `@notnotype/nb-markdown/language/types`，语言、内置语法模块与编解码器也在 nb-markdown）。
-- owner 与依赖方向：`nbook.markdown` 拥有两个贡献点、方言目录与组语言（`language-registry.ts` 用 nb-markdown 的 `createMarkdownLanguage`、内置语法模块与保留名字）。编辑器区经 `markdownKey` 拿 Markdown 控件，书架统计只用 `shared/` 的纯函数与声明表，都不依赖语言与编解码器。插件定义与贡献的接收不碰 DOM 与编辑内核（服务端的类型检查不带 DOM）；语言只在组件一侧组成。
+- 公开入口：`nbook/plugins/markdown/shared/contracts` 的两个贡献点 id、声明的校验、从 `@notnotype/nb-markdown-core` 再导出的 `dialectTable`、`countWords` 与 `BUILTIN_DIALECT_TABLE` 及服务键 `markdownKey`；浏览器一侧 `web/contracts.ts` 的 `MarkdownSyntax` 类型（它是 nb-markdown 的 `@notnotype/nb-markdown/language/types`，语言、内置语法模块与编解码器在 `nb-markdown`，纯 TS 词法底座与内置声明在 `nb-markdown-core`）。
+- owner 与依赖方向：`nb-markdown-core` 拥有纯 TS 词法底座、内置方言声明与字数算法；`nbook.markdown` 拥有两个贡献点、声明校验、方言目录与组语言（`language-registry.ts` 用 nb-markdown 的 `createMarkdownLanguage`、内置语法模块与保留名字）。编辑器区经 `markdownKey` 拿 Markdown 控件，书架统计只用 `shared/` 再导出的纯函数与声明表，都不依赖语言、编解码器与 `marked`。插件定义与贡献的接收不碰 DOM 与编辑内核（服务端的类型检查不带 DOM）；语言只在组件一侧组成。
 - 不变量：
   - 撞名按组合扩展展开后的名字、原样语法的写法与语法模块名比较；按名字判不出、组成语言仍出错时外来方言都不生效，语言照常用内置方言组成（`syntaxes.test.ts` 的输出 4 两例）；
   - 生效的方言集合没变时不换数组，组成的语言还是同一份（`syntaxes.test.ts` 输出 6、7 的第二例）；
@@ -135,6 +135,6 @@ Smoke：场景 1 由 `web/components/late-dialect.dom.test.ts` 运行（真实�
 ## 证据
 
 - 批准依据：开发者 2026-10-16 的决定，记录在主工作区 master 的 `.agents/works/w00025-editor/tasks/t07-markdown-plugins/README.md`（“开发者的决定”1、5、7、8）与同目录的 `plan.md`。
-- 实现入口：[`plugin.ts`](../../../packages/neuro-book/src/plugins/markdown/plugin.ts)（插件描述与内置方言的声明）、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/contracts.ts)、[`shared/dialects.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/dialects.ts) 与 [`shared/word-count.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/word-count.ts)（声明表与字数）、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/markdown/web/plugin.ts)（浏览器入口与服务）、[`web/syntax-catalog.ts`](../../../packages/neuro-book/src/plugins/markdown/web/syntax-catalog.ts)（配对、核对与不生效）、[`web/language-registry.ts`](../../../packages/neuro-book/src/plugins/markdown/web/language-registry.ts)（组成语言与撞名）
-- 合同测试：[`web/syntaxes.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/syntaxes.test.ts)（真实插件宿主，输出 1、3–8 与验收 2、3）、[`web/components/late-dialect.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/late-dialect.dom.test.ts)（验收 1）、[`shared/word-count.test.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/word-count.test.ts)（输出 9 与验收 4）
+- 实现入口：[`plugin.ts`](../../../packages/neuro-book/src/plugins/markdown/plugin.ts)（插件描述与内置方言的声明）、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/contracts.ts)、[`shared/dialects.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/dialects.ts)、[`nb-markdown-core/src/builtin-dialects.ts`](../../../packages/nb-markdown-core/src/builtin-dialects.ts) 与 [`nb-markdown-core/src/word-count.ts`](../../../packages/nb-markdown-core/src/word-count.ts)（声明表与字数）、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/markdown/web/plugin.ts)（浏览器入口与服务）、[`web/syntax-catalog.ts`](../../../packages/neuro-book/src/plugins/markdown/web/syntax-catalog.ts)（配对、核对与不生效）、[`web/language-registry.ts`](../../../packages/neuro-book/src/plugins/markdown/web/language-registry.ts)（组成语言与撞名）
+- 合同测试：[`web/syntaxes.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/syntaxes.test.ts)（真实插件宿主，输出 1、3–8 与验收 2、3）、[`web/components/late-dialect.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/late-dialect.dom.test.ts)（验收 1）、[`nb-markdown-core/src/word-count.test.ts`](../../../packages/nb-markdown-core/src/word-count.test.ts)（输出 9 与验收 4）
 - Smoke：[`scripts/check-dist.ts`](../../../packages/neuro-book/scripts/check-dist.ts)（输出 2：生产构建的首屏检查）；运行中晚到的方言只有测试插件会产生，验收 1 由真实内核浏览器实例的组件测试运行，见“验收与 Smoke”

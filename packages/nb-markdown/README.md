@@ -1,6 +1,6 @@
 # @notnotype/nb-markdown
 
-Markdown 的语言、编解码器与组件。行为合同见 [`ui/markdown-display`](../../docs/specs/ui/markdown-display.md)、[`ui/prompt-editor`](../../docs/specs/ui/prompt-editor.md)、[`workspace/markdown-dialect`](../../docs/specs/workspace/markdown-dialect.md)，包的约定见 [AGENTS.md](AGENTS.md)。
+Markdown 的语言、编解码器与组件；不带编辑器的纯 TS 原样判据、内置方言词法与写作字数已下沉至 [`@notnotype/nb-markdown-core`](../nb-markdown-core/README.md)。行为合同见 [`ui/markdown-display`](../../docs/specs/ui/markdown-display.md)、[`ui/prompt-editor`](../../docs/specs/ui/prompt-editor.md)、[`workspace/markdown-dialect`](../../docs/specs/workspace/markdown-dialect.md)，包的约定见 [AGENTS.md](AGENTS.md)。
 
 | 入口 | 内容 |
 |---|---|

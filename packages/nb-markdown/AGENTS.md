@@ -2,11 +2,11 @@
 
 本包位于 `packages/nb-markdown`，遵循仓库共享 Agent 合同 [`../../AGENTS.md`](../../AGENTS.md)；本文件只写本包的约定。
 
-`@notnotype/nb-markdown` 是 Markdown 的语言、编解码器与组件：只读显示、行内小块、提示词编辑器，以及编辑器控件用的 TipTap 扩展。行为合同是 [`ui/markdown-display`](../../docs/specs/ui/markdown-display.md)、[`ui/prompt-editor`](../../docs/specs/ui/prompt-editor.md)、[`workspace/markdown-dialect`](../../docs/specs/workspace/markdown-dialect.md)；宿主怎么接入见 [README](README.md)。neuro-book 的插件 `nbook.markdown` 是它的一个宿主，方言的贡献、作品文件的目标解析与字数留在插件里。
+`@notnotype/nb-markdown` 是 Markdown 的语言、编解码器与组件：只读显示、行内小块、提示词编辑器，以及编辑器控件用的 TipTap 扩展。纯 TS 原样判据、内置方言词法与写作字数已下沉至 [`@notnotype/nb-markdown-core`](../nb-markdown-core/AGENTS.md)（[ADR 0066](../../docs/adr/0066-official-site-novels-content-and-comment-model.md) 决策 4）。行为合同是 [`ui/markdown-display`](../../docs/specs/ui/markdown-display.md)、[`ui/prompt-editor`](../../docs/specs/ui/prompt-editor.md)、[`workspace/markdown-dialect`](../../docs/specs/workspace/markdown-dialect.md)；宿主怎么接入见 [README](README.md)。neuro-book 的插件 `nbook.markdown` 是它的一个宿主，方言的贡献与作品文件的目标解析留在插件里。
 
 ## 边界
 
-- 纯 TS 入口（`.`，`src/` 根上的文件）只引 `entities` 与 `@notnotype/nb-ui/text`（文字值的纯数据层，没有外部依赖、不引 Vue），对编辑内核只许 `import type`：后端的字数也用它，不能带进 DOM 与编辑内核。纯 TS 子路径 `./prompt-text`（`src/prompt/text.ts` 与它引到的 `prompt-text.ts`、`prompt-selection.ts`、`prompt-editor.types.ts`）守同样的规则，宿主服务端认 `$` 标签用它；这几份文件里不能引组件与编辑内核。
+- 纯 TS 入口（`.`，`src/` 根上的文件）只引 `entities`、`@notnotype/nb-ui/text`（文字值的纯数据层，没有外部依赖、不引 Vue）与 `@notnotype/nb-markdown-core` 根入口（不带 `marked`），对编辑内核只许 `import type`：不能带进 DOM 与编辑内核。纯 TS 子路径 `./marked` 仅保留对 `@notnotype/nb-markdown-core/marked` 的兼容再导出。纯 TS 子路径 `./prompt-text`（`src/prompt/text.ts` 与它引到的 `prompt-text.ts`、`prompt-selection.ts`、`prompt-editor.types.ts`）守同样的规则，宿主服务端认 `$` 标签用它；这几份文件里不能引组件与编辑内核。
 - 全包不引宿主的源码（`nbook/…`、跨包相对路径）与插件内核 `@notnotype/nb-runtime`；源码里 import 的第三方包都在 `package.json` 里声明。`src/boundary.test.ts` 读源码核对，新增文件同样受约束。
 - 不认任何作品的文件方案：链接目标怎样归类由宿主给（`MarkdownTargets`），包里只有认外部链接的缺省规则。
 - 界面文字在本包的目录（`src/locales/`，命名空间 `nb-markdown`），组件经 nb-ui 的翻译端口取（`src/host/text.ts`，取法见 [README](README.md#界面文字)）；纯 TS 入口不翻译 `TextRef`。改文字时同步改 `src/locales.test.ts` 的迁移对照表。

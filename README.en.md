@@ -170,7 +170,7 @@ Run from source: `bun install` at the repository root, then `bun run dev` in `pa
 </details>
 
 <details>
-<summary><strong>Published npm packages (<code>@notnotype</code>, 13 packages)</strong></summary>
+<summary><strong>Published npm packages (<code>@notnotype</code>, 14 packages)</strong></summary>
 
 <br />
 
@@ -189,6 +189,7 @@ All published under `@notnotype` on npm, licensed AGPL-3.0-only except nb-layout
 | [`@notnotype/nb-ui`](packages/nb-ui/README.md) | Vue base components and themes (compiled by the host with Vite and Tailwind v4) |
 | [`@notnotype/nb-agent-ui`](packages/nb-agent-ui/README.md) | Agent conversation view |
 | [`@notnotype/nb-form`](packages/nb-form/README.md) | Forms drawn from a data schema |
+| [`@notnotype/nb-markdown-core`](packages/nb-markdown-core/README.md) | Pure-TS Markdown dialect predicates, lexing core and word count |
 | [`@notnotype/nb-markdown`](packages/nb-markdown/README.md) | Markdown language, codecs and components |
 | [`@notnotype/nb-layout`](packages/nb-layout/README.md) | Layout: nested grid, size solver, drop targets and Vue components (MIT, published as compiled output, see [ADR 0054](docs/adr/0054-nb-layout-general-library.md)) |
 
