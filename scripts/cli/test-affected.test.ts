@@ -1,6 +1,8 @@
+import {resolve} from "node:path";
+
 import {describe, expect, it} from "vitest";
 
-import {defaultSince, parseJunitDurations, selectAffectedTargets, type AffectedSelectionInput, type WorkspacePackageInfo} from "#scripts/cli/test-affected";
+import {defaultSince, heavyCommand, parseJunitDurations, selectAffectedTargets, type AffectedSelectionInput, type WorkspacePackageInfo} from "#scripts/cli/test-affected";
 
 const PACKAGES: readonly WorkspacePackageInfo[] = [
     {directory: "nb-history", scripts: {"test": "bun test", "typecheck": "tsc --noEmit", "test:llm": "NBOOK_LLM_TESTS=1 bun test .llm.test.ts"}},
@@ -131,5 +133,11 @@ describe("没给 --since 时的缺省", () => {
         expect(defaultSince(undefined, "master")).toBeUndefined();
         expect(defaultSince(undefined, "detached")).toBeUndefined();
         expect(defaultSince("origin/master", "feat/x")).toBe("origin/master");
+    });
+});
+
+describe("重任务锁接线", () => {
+    it("命令包进 heavy.ts，标签写明目标与原命令，原命令在 `--` 之后原样保留", () => {
+        expect(heavyCommand("/repo", "nb-ui：bun run typecheck", ["bun", "run", "typecheck"])).toEqual(["bun", resolve("/repo", "scripts/cli/heavy.ts"), "--label", "nb-ui：bun run typecheck", "--", "bun", "run", "typecheck"]);
     });
 });

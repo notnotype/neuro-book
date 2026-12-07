@@ -186,6 +186,14 @@ function decodeXml(text: string): string {
     return text.replace(/&(quot|apos|lt|gt|amp);/gu, (_, entity: string) => ({quot: "\"", apos: "'", lt: "<", gt: ">", amp: "&"})[entity] as string);
 }
 
+/**
+ * 把命令包进重任务锁（scripts/cli/heavy.ts，规则见 docs/testing/README.md 的“重任务锁”）：类型检查、测试、构建、
+ * e2e 都吃内存与 CPU，几个会话同时跑时每次最多放行两个。只在真正运行时包；`--dry-run` 与选择结果里仍是原命令。
+ */
+export function heavyCommand(repoRoot: string, label: string, argv: readonly string[]): string[] {
+    return ["bun", resolve(repoRoot, "scripts/cli/heavy.ts"), "--label", label, "--", ...argv];
+}
+
 /** 快速类单个测试的耗时预算；超出的在运行结束时列出。 */
 export const FAST_TEST_BUDGET_MS = 200;
 
@@ -269,7 +277,8 @@ if (import.meta.main) {
                     const junit = reportDirectory !== null && command.bunTest ? join(reportDirectory, `${target.name}-${String(index)}.xml`) : null;
                     const args = junit === null ? argv.slice(1) : [...argv.slice(1), "--reporter=junit", `--reporter-outfile=${junit}`];
                     console.log(`\n==> ${target.name}：${argv.join(" ")}`);
-                    const result = spawnSync(argv[0] as string, args, {cwd: resolve(repoRoot, target.cwd), stdio: "inherit"});
+                    const [program, ...programArguments] = heavyCommand(repoRoot, `${target.name}：${argv.join(" ")}`, [argv[0] as string, ...args]);
+                    const result = spawnSync(program as string, programArguments, {cwd: resolve(repoRoot, target.cwd), stdio: "inherit"});
                     if (result.error !== undefined) failures.push(`${target.name}：${argv.join(" ")} 无法启动（${result.error.message}）`);
                     else if (result.status !== 0) failures.push(`${target.name}：${argv.join(" ")} ${result.status === null ? `被信号 ${String(result.signal)} 终止` : `退出码 ${String(result.status)}`}`);
                     if (junit !== null && existsSync(junit)) durations.push(...parseJunitDurations(target.name, readFileSync(junit, "utf8")));
