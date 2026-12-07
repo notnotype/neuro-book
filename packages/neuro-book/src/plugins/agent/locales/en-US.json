@@ -245,9 +245,6 @@
             }
         },
         "mode": {
-            "normal": "Normal",
-            "discuss": "Discuss",
-            "plan": "Plan",
             "unknown": "No such mode. Options: {{options}}",
             "unavailable": "This session has no Agent modes, so it cannot switch"
         },

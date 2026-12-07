@@ -245,9 +245,6 @@
             }
         },
         "mode": {
-            "normal": "普通",
-            "discuss": "讨论",
-            "plan": "计划",
             "unknown": "没有这个模式，可选：{{options}}",
             "unavailable": "这个会话没有 Agent 模式，切换不了"
         },

@@ -22,7 +22,7 @@ import type {Text} from "@notnotype/nb-ui/text";
 
 import type {TextResolver} from "nbook/shared/localized-text";
 import type {TextRef} from "@notnotype/nb-ui/text";
-import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTarget, SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
+import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTarget, SessionOwner, SlashCommandInfo} from "@notnotype/nb-harness/kernel/contracts";
 
 import {roleOfReference, roleReference} from "nbook/plugins/models/shared/contracts";
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
@@ -30,7 +30,7 @@ import {agentGlobalAddress} from "../shared/addresses";
 import {ownerRootAddress} from "../shared/owner-roots";
 import type {OwnerRoots} from "../shared/owner-roots";
 import {MAIN_PROFILE} from "../shared/contracts";
-import {AGENT_MODES_EXTENSION, MODE_SWITCH_KIND} from "../shared/permissions";
+import {AGENT_MODE_NAMES, AGENT_MODES_EXTENSION, MODE_SWITCH_KIND} from "../shared/permissions";
 import type {AgentMode, ModeSwitchRequest, Rule} from "../shared/permissions";
 import {rulesToRemember} from "./permission-rules";
 import type {SettingWriteResult} from "nbook/shared/settings";
@@ -95,12 +95,17 @@ const CLEAR_REJECT_KEYS = {
     running: "conversation.clear.running",
     "read-only": "conversation.reject.readOnly",
 } as const;
-/** 宿主做了的输入框命令。会话档不列 `clear`：输入 `/clear` 按普通文字发出（agent/conversation.md 输出 66）。 */
-const HOST_COMMANDS = ["compact", "new", "fork", "rename", "model", "plan", "mode", "reload"] as const;
 /**
- * 有归属的会话（bot 档）做的命令（agent/conversation.md 输出 52、53）：不换会话、不分叉；标题是归属插件给的身份，不改名。`clear` 只在
- * 这一档：还是同一条主对话，只清模型看到的上下文（输出 66）。
+ * 内置命令在输入框里的先后。`new`、`model` 在浏览器里执行，其余是 `nbook.agent` 登记的宿主命令，在服务端执行（agent/conversation.md
+ * 输出 68）：会话打开后清单取自快照，会话档与 bot 档各有哪些由服务端的登记定（输出 30、52）。
  */
+const BUILTIN_ORDER = ["compact", "new", "fork", "rename", "model", "plan", "mode", "reload", "clear"] as const;
+const BROWSER_COMMANDS: readonly string[] = ["new", "model"];
+/**
+ * 快照到之前的清单：没有会话时（`/plan`、`/mode` 记下模式，其余宿主命令说明还没有对话），以及会话快照还在读时，按会话档与 bot 档照现有的列。
+ * 会话档不列 `clear`：输入 `/clear` 按普通文字发出（输出 66）；bot 档不换会话、不分叉、不改名（输出 52、53）。
+ */
+const HOST_COMMANDS: readonly string[] = ["compact", "new", "fork", "rename", "model", "plan", "mode", "reload"];
 const OWNED_COMMANDS: readonly string[] = ["compact", "plan", "mode", "reload", "clear"];
 /**
  * 能切 Agent 模式的 Profile：目录项按 id 引用了模式扩展（modes.md；`switch_mode` 工具只决定 Agent 能不能主动申请，不影响这里）。
@@ -388,6 +393,8 @@ type Current = {
     owner: SessionOwner | null | undefined;
     /** 读不到会话头（不是“不在了”）：档位留在最严的一档；恢复时不清“最近的会话”的记录。与 `failed` 分开记，不和快照的失败码互相覆盖。 */
     headerUnreadable: boolean;
+    /** 快照里的斜杠命令（harness/runtime.md 输出 140）；快照还没到为 null。打开、重取快照与 `profileChanged` 之后更新。 */
+    slashCommands: readonly SlashCommandInfo[] | null;
 };
 
 /** 子代理卡片与后台命令卡片读的数据：按会话一份，宿主经 `provide` 交给卡片，不进 ctx（推送只替换变了的项）。 */
@@ -599,11 +606,17 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return true;
     }
 
+    /** 快照交给视图，斜杠命令另存（nb-agent-ui 的快照不带它）。 */
+    function applySnapshot(target: Current, snapshot: Parameters<KernelTranscript["applySnapshot"]>[0] & {readonly slashCommands: readonly SlashCommandInfo[]}): void {
+        target.transcript.applySnapshot(snapshot);
+        target.slashCommands = snapshot.slashCommands;
+    }
+
     async function refresh(target: Current): Promise<void> {
         const epoch = modelEpoch;
         const snapshot = await remote.snapshot({sessionId: target.id});
         if (!snapshot.ok || current !== target) return;
-        target.transcript.applySnapshot(snapshot.value);
+        applySnapshot(target, snapshot.value);
         if (epoch !== modelEpoch) void refreshModel(target);
         await loadPath(target, snapshot.value.leaf);
         showUpTo(target, snapshot.value.head);
@@ -623,6 +636,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const snapshot = await remote.snapshot({sessionId: target.id});
         if (!snapshot.ok || current !== target || epoch !== modelEpoch) return;
         target.transcript.setModel(snapshot.value.model);
+        // `profileChanged` 也经这里：重新装配之后命令清单可能变了（conversation.md 输出 68）。
+        target.slashCommands = snapshot.value.slashCommands;
         bump();
     }
 
@@ -1159,7 +1174,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], owner: owners === undefined ? null : owners.known(id), headerUnreadable: false};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null};
         current = target;
         sessionId.value = id;
         shownSeq.value = 0;
@@ -1246,7 +1261,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             return;
         }
         staleUntil = early.length;
-        target.transcript.applySnapshot(snapshot.value);
+        applySnapshot(target, snapshot.value);
         if (epoch !== modelEpoch) void refreshModel(target);
         await ownerRead;
         if (token !== generation) return;
@@ -1534,7 +1549,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 缓冲区按快照重取：改动的帧未必先于这次回应到达。快照只换会话级的状态（缓冲区、标题、设置），不动路径。
                 const snapshot = await remote.snapshot({sessionId: target.id});
                 if (current !== target) return;
-                if (snapshot.ok) target.transcript.applySnapshot(snapshot.value);
+                if (snapshot.ok) applySnapshot(target, snapshot.value);
                 continue;
             }
             settleSend(target, optimisticId, sent, result);
@@ -1565,10 +1580,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         const id = pendingFork?.session === target.id ? pendingFork.commandId : commandId();
         pendingFork = {session: target.id, commandId: id};
-        const result = await remote.fork({sessionId: target.id, commandId: id});
+        const result = await runBuiltin(target, "fork", "", id);
         if (result.ok) {
             pendingFork = null;
-            if (current === target) await open(result.value.value.sessionId);
+            if (current === target) await open((result.value as {readonly sessionId: string}).sessionId);
             return;
         }
         if (current !== target) return;
@@ -1592,7 +1607,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const typed = draftText;
         setDraft("");
         bump();
-        const result = await remote.setTitle({sessionId: target.id, commandId: commandId(), title: title.trim()});
+        const result = await runBuiltin(target, "rename", title.trim());
         if (!result.ok && current === target) {
             setDraft(typed);
             notice = agentText("conversation.history.failed", {code: result.code});
@@ -1612,12 +1627,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         setDraft("");
         bump();
-        const result = await remote.compact({sessionId: target.id, commandId: commandId(), ...(argsText === "" ? {} : {requirement: argsText})});
+        const result = await runBuiltin(target, "compact", argsText);
         if (current !== target) return;
         if (result.ok) {
             // 运行中受理的在下一个边界做：给一句话，运行结束时收掉。
             // 回复到的时候运行可能已经结束：那就没有“下一步”可等，不挂说明。
-            if (result.value.value.scheduled === "next-boundary" && target.transcript.run().status !== "idle") {
+            if ((result.value as {readonly scheduled: string}).scheduled === "next-boundary" && target.transcript.run().status !== "idle") {
                 notice = agentText("conversation.compact.queued");
                 queuedCompactNotice = notice;
                 queuedCompactDividers = countCompactions(target);
@@ -1650,7 +1665,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const reuse = pendingContextCommand !== null && pendingContextCommand.session === target.id && pendingContextCommand.name === name;
         const id = reuse ? pendingContextCommand!.commandId : commandId();
         pendingContextCommand = {session: target.id, name, commandId: id};
-        const result = name === "reload" ? await remote.reload({sessionId: target.id, commandId: id}) : await remote.clear({sessionId: target.id, commandId: id});
+        const result = await runBuiltin(target, name, "", id);
         const unknown = !result.ok && UNKNOWN_OUTCOME.has(result.code);
         if (!unknown && pendingContextCommand?.commandId === id) pendingContextCommand = null;
         if (current !== target) return;
@@ -1699,7 +1714,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
     }
 
-    const modeLabel = (mode: string): string => deps.text.t(agentText(`conversation.mode.${mode as AgentMode}`));
+    const modeLabel = (mode: string): string => deps.text.t(AGENT_MODE_NAMES[mode as AgentMode]);
     /** 门的询问写的是问的那一刻、那个会话的模式（`cause.mode`），日志里的可能是这里不认识的：照写 id，不取不存在的文案。 */
     const gateModeName = (mode: string): string => (MODE_OPTIONS.some((option) => option.key === mode) ? modeLabel(mode) : mode);
     /** 还没有会话时选的模式：建好会话、第一次发送之前提交，这样能先开 `plan` 再发第一条（modes.md 输出 7）。 */
@@ -1710,6 +1725,31 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     const profileHasModes = (key: string | undefined): boolean => hasModes(key === undefined ? undefined : deps.profiles().find((entry) => entry.key === key));
     /** 这个会话（没有会话时是隐式新建的主创）有没有 Agent 模式。 */
     const modesAvailable = (target: Current | null): boolean => profileHasModes(target === null ? MAIN_PROFILE : (target.transcript.meta()?.profile ?? undefined));
+
+    /**
+     * 这个会话的内置命令（conversation.md 输出 68）：快照到了按快照里的宿主命令，加上会话档在浏览器里做的 `new`、`model`；没有会话或
+     * 快照还没到时按档位照现有的名单。
+     */
+    function commandsOf(target: Current | null): readonly string[] {
+        const owned = target !== null && target.owner !== null;
+        if (target === null || target.slashCommands === null) return owned ? OWNED_COMMANDS : HOST_COMMANDS;
+        const host = new Set(target.slashCommands.filter((item) => item.extension === null).map((item) => item.name));
+        return BUILTIN_ORDER.filter((name) => host.has(name) || (!owned && BROWSER_COMMANDS.includes(name)));
+    }
+
+    /**
+     * 在服务端执行一条内置命令（harness/runtime.md 输出 136）。宿主命令转交的内核拒绝（`slash-command-rejected` 带 `{code, detail}`）
+     * 摊平成内核的码与详情，各命令照原来的码表说明（输出 20、30、65、66）。
+     */
+    async function runBuiltin(target: Current, name: string, argsText: string, id: string = commandId()): Promise<{readonly ok: true; readonly value: unknown} | {readonly ok: false; readonly code: string; readonly detail?: unknown}> {
+        const result = await remote.runSlashCommand({sessionId: target.id, commandId: id, name, argsText});
+        if (result.ok) return {ok: true, value: result.value.value.value};
+        if (result.code === "slash-command-rejected") {
+            const rejected = result.detail as {readonly code: string; readonly detail?: unknown};
+            return {ok: false, code: rejected.code, ...(rejected.detail === undefined ? {} : {detail: rejected.detail})};
+        }
+        return {ok: false, code: result.code};
+    }
 
     /** 切模式；交回切成了没有。控件、`/plan`、`/mode` 都经这里：没有模式的会话不发请求，提示原因。 */
     async function setMode(mode: AgentMode): Promise<boolean> {
@@ -1737,21 +1777,34 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     async function planCommand(argsText: string): Promise<void> {
         const target = current;
         const text = argsText.trim();
-        if (modeOfCurrent(target) !== "plan" && !(await setMode("plan"))) return;
+        // 有会话时在服务端切（已在 `plan` 不动）；没有会话时记下模式，第一次发送时提交（modes.md 输出 12）。
+        if (target !== null ? !(await modeResult(target, await runBuiltin(target, "plan", ""))) : !(await setMode("plan"))) return;
         // 切的这段时间用户去了别的会话：那句话是给原来那个会话的，不发到新会话里。
         if (text !== "" && current === target) await submit(text, "prompt");
     }
 
     /** `/mode [名字]`：只管 Agent 模式，接 key 与显示名；没写切下一种。 */
     async function modeCommand(argsText: string): Promise<void> {
-        // 先看有没有模式：没有模式的会话里报“没有 Agent 模式”，不报名字不对（modes.md 输出 12）。
+        const target = current;
+        if (target !== null) {
+            const result = await runBuiltin(target, "mode", argsText.trim());
+            if (!result.ok && result.code === "unknown-mode" && current === target) {
+                setDraft(`/mode ${argsText.trim()}`);
+                notice = agentText("conversation.mode.unknown", {options: ((result.detail as {readonly options?: readonly string[]} | undefined)?.options ?? []).join("、")});
+                bump();
+                return;
+            }
+            await modeResult(target, result);
+            return;
+        }
+        // 没有会话时：先看隐式新建的主创有没有模式，没有就报“没有 Agent 模式”，不报名字不对（modes.md 输出 12）。
         if (!modesAvailable(current)) {
             await setMode(modeOfCurrent(current));
             return;
         }
         const name = argsText.trim();
         const index = MODE_OPTIONS.findIndex((option) => option.key === modeOfCurrent(current));
-        const found = name === "" ? MODE_OPTIONS[(index + 1) % MODE_OPTIONS.length] : MODE_OPTIONS.find((option) => option.key === name || modeLabel(option.key) === name);
+        const found = name === "" ? MODE_OPTIONS[(index + 1) % MODE_OPTIONS.length] : MODE_OPTIONS.find((option) => option.key === name || Object.values(AGENT_MODE_NAMES[option.key]).includes(name));
         if (found === undefined) {
             setDraft(`/mode ${name}`);
             notice = agentText("conversation.mode.unknown", {options: MODE_OPTIONS.map((option) => option.key).join("、")});
@@ -1759,6 +1812,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             return;
         }
         await setMode(found.key);
+    }
+
+    /** `/plan`、`/mode` 在服务端切换的结果：没切成时说明原因（同模式控件），交回切成了没有。 */
+    async function modeResult(target: Current, result: {readonly ok: true} | {readonly ok: false; readonly code: string}): Promise<boolean> {
+        if (result.ok || current !== target) return result.ok;
+        // 会话的装配里没有模式扩展（用户级 Profile 改了引用，会话还没重新装配）。
+        notice = result.code === "unknown-extension" ? agentText("conversation.mode.unavailable") : agentText("conversation.reject.other", {code: result.code});
+        bump();
+        return false;
     }
 
     async function changeSettings(patch: Readonly<Record<string, unknown>>): Promise<void> {
@@ -1925,12 +1987,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 await submit(action.text, action.delivery);
                 return;
             case "command.run":
-                // 有归属的会话只做白名单里的命令（输入框也只列这几个；这里再挡一次，免得别处发来的 `/new`、`/fork` 改写它）。
-                if (current !== null && current.owner !== null && !OWNED_COMMANDS.includes(action.name)) return;
+                // 有会话时只做它清单里的命令（输入框也只列这些；这里再挡一次，免得别处发来的 `/new`、`/fork` 改写 bot 的会话）。没有会话时
+                // 各命令自己处理：`/new`、`/model` 照常，`/plan`、`/mode` 记下模式，其余说明还没有对话（conversation.md 输出 68）。
+                if (current !== null && !commandsOf(current).includes(action.name)) return;
                 if (action.name === "compact") await compactCommand(action.argsText);
                 else if (action.name === "reload") await contextCommand("reload");
-                // 会话档不做 `clear`（不在它的命令里，视图把 `/clear` 当普通文字发出）；这里再挡一次别处发来的。
-                else if (action.name === "clear" && (current === null || current.owner !== null)) await contextCommand("clear");
+                else if (action.name === "clear") await contextCommand("clear");
                 else if (action.name === "new") await newCommand();
                 else if (action.name === "fork") await forkCommand();
                 else if (action.name === "rename") await renameCommand(action.argsText);
@@ -2229,7 +2291,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 ...(target.ancestors.length === 0 ? {} : {path: [...target.ancestors].reverse().map((item) => ({id: item.id, title: item.profile === null ? null : (item.owner === undefined ? null : deps.owners?.identity(item.owner)?.name) ?? item.title ?? "", ...(item.icon === undefined ? {} : {icon: item.icon})}))}),
             },
             availability,
-            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: true, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && meta?.archived !== true && meta?.readOnly === null, commands: owned ? OWNED_COMMANDS : HOST_COMMANDS, placement: owned ? "dock" : "wizard", canCreate: !owned},
+            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: true, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), placement: owned ? "dock" : "wizard", canCreate: !owned},
             run: run === undefined ? {} : {
                 status: run.status,
                 phase: run.phase === null ? "" : deps.text.t(agentText(PHASE_KEYS[run.phase])),

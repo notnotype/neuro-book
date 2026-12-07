@@ -18,4 +18,4 @@ export const APPROVAL_OPTIONS: readonly ComposerApprovalOption[] = [
 ];
 
 /** 结果未知的失败码：指令可能已经受理，不能当成被拒。 */
-export const UNKNOWN_OUTCOME: ReadonlySet<string> = new Set(["unknown-outcome", "unavailable", "timeout", "disconnected", "server-restarted", "provider-error"]);
+export const UNKNOWN_OUTCOME: ReadonlySet<string> = new Set(["unknown-outcome", "unavailable", "timeout", "disconnected", "server-restarted", "provider-error", "slash-command-timeout"]);
