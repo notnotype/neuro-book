@@ -808,6 +808,16 @@ describe("本书的短名写法与 project:// 是同一个地址（输出 8；re
         return (await projects.unregister(id)).ok;
     }, {timeoutMs: 30_000, intervalMs: 100});
 
+    let probes = 0;
+    /**
+     * 打开会话时发起的登记表读不等：读完才有的变化（表里有了这本书的短名）只能从行为上等。反复写这个前缀下 secret/ 的新文件，
+     * 直到被规则拒绝，说明这个短名写法已经改写成了本书。每次写不同的文件名，没拦住的写入留下的文件不碍后面的断言。
+     */
+    const untilRuleDenied = (session: SessionApi, prefix: string): Promise<true> => waitUntil(`${prefix} 被规则拒绝`, async () => {
+        probes += 1;
+        return (await callTool(session, "write", {path: `${prefix}secret/probe-${String(probes)}.md`, content: "x"})).code === "rule-denied";
+    }, {timeoutMs: 30_000, intervalMs: 100});
+
     test("会话开着时本书移出、旧短名被别的作品占用、本书再加回得新短名：旧短名写法落到占用它的作品，判定与执行是同一本书", async () => {
         const {h, agent, projects} = await projectWorld("short-name-moved", SECRET_RULES);
         try {
@@ -827,9 +837,10 @@ describe("本书的短名写法与 project:// 是同一个地址（输出 8；re
             const readded = await projects.register(book.path);
             if (!readded.ok) throw new Error(readded.detail);
             expect({taken: taken.project.name, readded: readded.project.name, sameId: readded.project.id === book.id}).toEqual({taken: "book", readded: "book-2", sameId: true});
-            // 建一个带占用者的会话：表里没有它，建会话前要读一次登记表。
+            // 建一个带占用者的会话：表里没有它，打开会话时发起一次读，读完之后表里才有本书的新短名。
             const occupant = await agent.create({profile: MAIN_PROFILE, project: taken.project.id}, {asUser: true});
             expect(occupant.ok).toBe(true);
+            await untilRuleDenied(session, "projects://book-2/");
 
             const rejected = {status: "denied", code: "rule-denied"};
             const denied = (outcome: Outcome) => ({status: outcome.status, code: outcome.code ?? null});
@@ -849,7 +860,7 @@ describe("本书的短名写法与 project:// 是同一个地址（输出 8；re
     }, 180_000);
 
     test("诊断 project-name-unknown：会话的主项目不在登记表里时写一条，同一项目不重复；重读后查得到就清掉记录，以后再查不到重新写", async () => {
-        const {h, agent, projects, store} = await projectWorld("short-name-unknown", []);
+        const {h, agent, projects, store} = await projectWorld("short-name-unknown", SECRET_RULES);
         try {
             const book = h.project;
             const created = await agent.create({profile: MAIN_PROFILE, project: book.id}, {asUser: true});
@@ -859,7 +870,7 @@ describe("本书的短名写法与 project:// 是同一个地址（输出 8；re
             const unknown = () => store.query({event: "agent.project-name-unknown"}).records.map((record) => record.data);
             // 只有 projects:// 写法要查短名；读哪个作品无所谓。
             const touch = () => callTool(session, "read", {path: `projects://${book.id}`});
-            // 每次建一个新作品的会话：表里没有它，建会话前读一次登记表，这是读完才返回的重读。
+            // 每次建一个新作品的会话：表里没有它，打开会话时发起一次读；读不等，变化要从行为上等（见下面的等待）。
             let counter = 0;
             const reread = async () => {
                 counter += 1;
@@ -868,12 +879,17 @@ describe("本书的短名写法与 project:// 是同一个地址（输出 8；re
                 if (!extra.ok) throw new Error(extra.detail);
                 expect((await agent.create({profile: MAIN_PROFILE, project: extra.project.id}, {asUser: true})).ok).toBe(true);
             };
+            const untilUnknown = (count: number) => waitUntil(`诊断写到 ${String(count)} 条`, async () => {
+                await touch();
+                return unknown().length >= count;
+            }, {timeoutMs: 30_000, intervalMs: 100});
 
             await touch();
             expect(unknown()).toEqual([]);
 
             await unregisterWhenStopped(h, projects, book.id);
             await reread();
+            await untilUnknown(1);
             await touch();
             await touch();
             expect(unknown()).toEqual([{project: book.id}]);
@@ -881,13 +897,63 @@ describe("本书的短名写法与 project:// 是同一个地址（输出 8；re
             const readded = await projects.register(book.path);
             if (!readded.ok) throw new Error(readded.detail);
             await reread();
+            // 表里又有本书了：短名写法被规则拦住，说明重读已经读完并换了表。
+            await untilRuleDenied(session, `projects://${readded.project.name}/`);
             await touch();
             expect(unknown()).toEqual([{project: book.id}]);
 
             await unregisterWhenStopped(h, projects, book.id);
             await reread();
-            await touch();
+            await untilUnknown(2);
             expect(unknown()).toEqual([{project: book.id}, {project: book.id}]);
+        } finally {
+            await h.parent.stop();
+        }
+    }, 180_000);
+
+    test("查不到主项目的短名时不改写：projects://<短名>/ 写法绕过项目规则、结果头保留短名；本书加回并重读后同一写法被 rule-denied", async () => {
+        const {h, agent, projects, store} = await projectWorld("short-name-stale", SECRET_RULES);
+        try {
+            const book = h.project;
+            const created = await agent.create({profile: MAIN_PROFILE, project: book.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "yolo"}}});
+            const unknown = () => store.query({event: "agent.project-name-unknown"}).records.length;
+            const touch = () => callTool(session, "read", {path: `projects://${book.id}`});
+            let counter = 0;
+            /** 建一个别的作品的会话：打开时发起一次登记表读，不等。 */
+            const reread = async () => {
+                counter += 1;
+                await mkdir(join(h.root, `Extra${String(counter)}`), {recursive: true});
+                const extra = await projects.register(join(h.root, `Extra${String(counter)}`));
+                if (!extra.ok) throw new Error(extra.detail);
+                expect((await agent.create({profile: MAIN_PROFILE, project: extra.project.id}, {asUser: true})).ok).toBe(true);
+            };
+
+            // 本书移出后重读：表里没有本书，诊断写出来才说明表已换过。再把本书登记回去、不重读：登记表有它，会话的短名表还没有。
+            await unregisterWhenStopped(h, projects, book.id);
+            await reread();
+            await waitUntil("表里查不到本书", async () => {
+                await touch();
+                return unknown() > 0;
+            }, {timeoutMs: 30_000, intervalMs: 100});
+            const readded = await projects.register(book.path);
+            if (!readded.ok) throw new Error(readded.detail);
+            expect(readded.project.id).toBe(book.id);
+            const short = `projects://${readded.project.name}/`;
+
+            // 查不到时不改写：地址原样比对，project://secret/** 的规则管不到它；文件服务认得这个短名，写成了，结果头保留短名。
+            const bypass = await callTool(session, "write", {path: `${short}secret/x.md`, content: "x"});
+            expect(bypass).toMatchObject({status: "ok"});
+            expect(bypass.text.startsWith(`[${short}secret/x.md#`)).toBe(true);
+            expect(await lstat(join(book.path, "secret", "x.md")).then(() => true, () => false)).toBe(true);
+
+            // 再读一次登记表，表里有了本书：同一写法改写成 id，被规则拦住。
+            await reread();
+            await untilRuleDenied(session, short);
+            expect(await callTool(session, "write", {path: `${short}secret/y.md`, content: "x"})).toMatchObject({status: "denied", code: "rule-denied"});
+            expect(await lstat(join(book.path, "secret", "y.md")).then(() => true, () => false)).toBe(false);
         } finally {
             await h.parent.stop();
         }
