@@ -215,6 +215,13 @@ export class RunControl {
             const batch = settleBatch(this.#core, {...input, runId, stop, deferred, skip, closingCode: input.reason === "aborted" ? this.#closingCode : null, kind, closing: host.checks.closed(), external: this.#core.takeInbox()});
             await writeAndReact(this.#core, batch.drafts, host.react);
             next = batch.next;
+            // 收口批写下的途中（例如 `runEnded` 的反应里）到达的外部事实，那时会话还算在运行、进了收件箱。没开下一次运行的，在
+            // 收口这一项里接着写到取空，排在之后受理的指令前面（runtime.md 输出 139）；开了的，它的第一个边界会写出。
+            if (next === null) {
+                for (let batches = this.#core.takeInbox(); batches.length > 0; batches = this.#core.takeInbox()) {
+                    for (const drafts of batches) await writeAndReact(this.#core, drafts, host.react);
+                }
+            }
         } finally {
             this.#finish(runId, next);
         }
@@ -253,23 +260,8 @@ export class RunControl {
         this.#clearRunState(runId);
         if (launched) this.launch(next);
         else this.onIdle?.();
-        // 收口批写下的途中（例如 `runEnded` 的反应里）到达的外部事实，那时会话还算在运行、进了收件箱。开了下一次运行的，
-        // 它的第一个边界会写出；没开的在这里排一项写出，排在之后才到的外部事实前面。
-        if (!launched && this.#status.state !== "broken" && this.#core.inbox.length > 0) this.#flushInbox();
         const result = runResultOf(this.#core.events, runId, this.#core.byId);
         if (result !== null) this.#settle(runId, result);
-    }
-
-    /** 收口之后的收件箱：排进队列写出，不在收口那一项里等（那一项正在结束）。 */
-    #flushInbox(): void {
-        const core = this.#core;
-        const host = this.#host;
-        if (host === null) return;
-        core.queue.run(async () => {
-            for (const drafts of core.takeInbox()) await writeAndReact(core, drafts, host.react);
-        }).catch((error: unknown) => {
-            core.diagnostics.add({code: "handler-threw", entry: "host", subject: "inbox", message: "external facts that arrived while the run was settling could not be written", cause: error}, core.head);
-        });
     }
 
     /** 中止当前运行并等它收口；没有运行时返回 false。 */

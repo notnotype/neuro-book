@@ -133,11 +133,14 @@ export class SessionCore {
 
     /**
      * 取出收件箱里此刻的全部条目，按到达顺序交回写入批。写它的扩展此刻已不参与（运行中被撤回）的丢掉、写诊断：撤回之后它的
-     * 入口都跳过（extensions.md 输出 26），排着的外部事实同样不写。句柄坏了时整箱丢掉，不逐条记：之后什么都写不进去。
+     * 入口都跳过（extensions.md 输出 26），排着的外部事实同样不写。句柄坏了时整箱丢掉，同样逐条留诊断（同 `mount` 里句柄已坏时的写入）。
      */
     takeInbox(): EventDraft[][] {
         const entries = this.inbox.splice(0);
-        if (this.broken) return [];
+        if (this.broken) {
+            for (const entry of entries) this.diagnostics.add({code: "late-result-dropped", extension: entry.source, entry: "mount", subject: "log-broken", message: `${entry.source} queued an external fact before the session log broke; it is dropped`}, this.head);
+            return [];
+        }
         const batches: EventDraft[][] = [];
         for (const entry of entries) {
             if (this.inactive(entry.source)) {

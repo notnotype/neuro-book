@@ -459,16 +459,55 @@ describe("装上", () => {
         expect(await session.state(watcher.extension)).toEqual({changes: ["project://最后一步.md"]});
     });
 
-    test("输出 20：收口批写下的途中（runEnded 的反应里）到达的外部事实，收口之后写出", async () => {
+    test("输出 20：收口批写下的途中（runEnded 的反应里）到达的外部事实，在收口那一项里写出，排在这时才受理的 send 前面", async () => {
         const log: string[] = [];
         const watcher = watcherExtension(log);
-        const atEnd = defineExtension({id: "lab.at-end", on: {runEnded: () => watcher.change("project://收口时.md")}});
+        const reacting = gate();
+        const proceed = gate();
+        const atEnd = defineExtension({id: "lab.at-end", on: {runEnded: async () => {
+            watcher.change("project://收口时.md");
+            reacting.open();
+            await proceed.promise;
+        }}});
         await using session = await createTestSession({extensions: [watcher.extension, atEnd]});
-        session.model.script("好");
-        await session.say("你好");
-        await waitUntil("收口时到达的外部事实写出", async () => ((await session.state(watcher.extension)).changes.length === 1 ? true : null));
+        session.model.script("答一", "答二");
+        const first = await session.raw.send({commandId: "send-1", input: {text: "第一问"}});
+        if (!first.ok || first.value.runId === null) throw new Error("send did not start a run");
+        await reacting.promise;
+        const second = session.raw.send({commandId: "send-2", input: {text: "第二问"}});
+        proceed.open();
+        await session.raw.waitRun(first.value.runId);
+        expect(await session.state(watcher.extension)).toEqual({changes: ["project://收口时.md"]});
+        const sent = await second;
+        if (!sent.ok || sent.value.runId === null) throw new Error("the second send did not start a run");
+        await session.raw.waitRun(sent.value.runId);
         const order = types((await session.raw.log({afterSeq: 0})).events);
-        expect(order.indexOf("lab.watcher/fileChanged")).toBeGreaterThan(order.lastIndexOf("runEnded"));
+        expect(order.indexOf("lab.watcher/fileChanged")).toBeGreaterThan(order.indexOf("runEnded"));
+        expect(order.indexOf("lab.watcher/fileChanged")).toBeLessThan(order.indexOf("inputQueued", order.indexOf("runEnded")));
+    });
+
+    test("输出 20：收口批开了下一次运行时，排着的外部事实写在 runEnded 之后、下一次运行的 runStarted 之前", async () => {
+        const log: string[] = [];
+        const watcher = watcherExtension(log);
+        const held = heldCompaction();
+        const profile = defineProfile({id: "lab.compacting-next", version: "1", name: "压缩", description: "压缩", system: "系统", extensions: [watcher.extension], compaction: {onThreshold: ["held"]}});
+        await using session = await createTestSession({profile, compaction: {order: {onThreshold: ["held"], onOverflow: ["held"]}, methods: {held: held.method}}});
+        session.model.script("答一", "答二");
+        await session.say("第一问");
+        const compacting = await session.raw.compact({commandId: "compact-1"});
+        if (!compacting.ok || compacting.value.runId === undefined) throw new Error("compact did not start a run");
+        await held.entered;
+        const later = await session.raw.send({commandId: "send-later", input: {text: "压缩时发的"}});
+        if (!later.ok) throw new Error(later.code);
+        watcher.change("project://压缩中.md");
+        held.release();
+        await session.raw.waitRun(compacting.value.runId);
+        await waitUntil("收口批开的下一次运行结束", async () => ((await session.raw.snapshot()).status.state === "idle" ? true : null));
+        const order = types((await session.raw.log({afterSeq: 0})).events);
+        const ended = order.indexOf("runEnded", order.indexOf("compaction"));
+        const fact = order.indexOf("lab.watcher/fileChanged");
+        expect(fact).toBeGreaterThan(ended);
+        expect(fact).toBeLessThan(order.indexOf("runStarted", ended));
     });
 
     test("输出 22：ctx.callback 包的回调出错只留诊断，不成为没人接的拒绝", async () => {
