@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t04-novels-backend-and-comments
-status: planned
-updated: 2026-12-03
+status: active
+updated: 2026-12-07
 ---
 
 # 小说站后端模块（合同、发布、导入、三类评论与段评迁移）与黑盒合同测试
