@@ -18,6 +18,7 @@ import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-run
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {definitionAt} from "nbook/manifest";
 import {agentBackendPlugin} from "nbook/plugins/agent/backend/plugin";
@@ -131,6 +132,10 @@ async function world(rules: readonly Rule[] | ((other: {readonly name: string}) 
     });
     harnesses.push(h);
     if (agent === null || projects === null) throw new Error("the test plugin did not activate");
+    // 登记表里的书名：已登记清单写“短名（书名）”。
+    for (const [id, title] of [[h.project.id, "长夜"], [other.id, "雾港"]] as const) {
+        expect(await (projects as ProjectsService).updateMetadata(id, {title})).toMatchObject({ok: true});
+    }
     const authorOf = async (reference: string): Promise<TestWindow> => {
         const window = await windowOf(h, `browser-${String(windows.length + 1)}`, `profile-${String(windows.length + 1)}`, [], reference);
         windows.push(window);
@@ -154,6 +159,24 @@ async function agentRevisions(window: {readonly canon: CanonClient}): Promise<Ar
     return read.value.items.flatMap((item) => (item.by.kind === "agent" ? [{title: item.title, session: item.by.session}] : []));
 }
 
+interface Outcome {
+    readonly tool: string;
+    readonly status: string;
+    readonly code?: string;
+    readonly text: string;
+    readonly details?: {readonly sessionId?: string; readonly revision?: string};
+}
+/** 会话日志里的工具结果，按调用的先后。 */
+const outcomes = async (session: SessionApi): Promise<Outcome[]> => (await session.path()).filter((event) => event.type === "toolResult").map((event) => event.data as unknown as Outcome);
+
+/** 模型调一次工具再说“好”；交回这次的工具结果。 */
+async function call(session: SessionApi, tool: string, args: Readonly<Record<string, unknown>>): Promise<Outcome> {
+    const before = (await outcomes(session)).length;
+    endpoint.script({tool, args}, "好");
+    await run(session);
+    return (await outcomes(session))[before]!;
+}
+
 /** 发一句话，等这次运行收口。 */
 async function run(session: SessionApi, text = "做"): Promise<void> {
     const sent = await session.send({commandId: cid(), input: {text}});
@@ -173,5 +196,165 @@ describe("两类会话都装得起来", () => {
         expect((await bound.snapshot()).header.project).toBe(book.id);
         for (const request of endpoint.requests) expect(request.tools).toEqual(expect.arrayContaining(["canon_lookup", "canon_tree", "canon_read", "canon_write"]));
         expect(endpoint.requests).toHaveLength(2);
+    }, 90_000);
+});
+
+const person = (name: string, extra: Readonly<Record<string, unknown>> = {}) => ({title: `建${name}`, edits: [{op: "create", name, kind: "人物"}], ...extra});
+const firstLine = (outcome: Outcome): string => outcome.text.split("\n")[0]!;
+
+describe("没有所属作品的会话（验收 7）", () => {
+    test("带 project 读写别的书：写入落在那本书、写入者是这个会话，读取第一行标作品；漏写 project 得 no-project，文字不含项目 id", async () => {
+        const {book, other, open, authorOf} = await world();
+        const session = await open();
+
+        const refused = await call(session, "canon_lookup", {names: ["星瑕"]});
+        expect(refused).toMatchObject({status: "error", code: "no-project"});
+        expect(refused.text).toContain("other（");
+        for (const id of [book.id, other.id]) expect(refused.text).not.toContain(id);
+        expect(await call(session, "canon_write", person("漏写"))).toMatchObject({status: "error", code: "no-project"});
+
+        const written = await call(session, "canon_write", person("星瑕", {project: other.name}));
+        expect(written.status).toBe("ok");
+        expect(written.text).toStartWith("作品：other｜已写入：");
+        const read = await call(session, "canon_read", {project: other.id, entry: "星瑕"});
+        expect(read.status).toBe("ok");
+        expect(firstLine(read)).toStartWith("作品：other｜位置：");
+
+        expect(await agentRevisions(await authorOf(other.name))).toEqual([{title: "建星瑕", session: session.id}]);
+        expect(await agentRevisions(await authorOf(book.name))).toEqual([]);
+    }, 90_000);
+});
+
+describe("绑着作品的会话指别的书（验收 8）", () => {
+    test("不写 project 落在所属的书，写别的书的短名落在那本书；写没登记的名字得 unknown-project，文字不含项目 id", async () => {
+        const {book, other, open, authorOf} = await world();
+        const session = await open(book.id);
+
+        const mine = await call(session, "canon_write", person("甲"));
+        expect(mine.text).toStartWith("作品：book｜已写入：");
+        const theirs = await call(session, "canon_write", person("乙", {project: other.name}));
+        expect(theirs.text).toStartWith("作品：other｜已写入：");
+        const plain = await call(session, "canon_read", {entry: "甲"});
+        expect(firstLine(plain)).toStartWith("位置：");
+
+        const unknown = await call(session, "canon_lookup", {project: "没有这本", names: ["甲"]});
+        expect(unknown).toMatchObject({status: "error", code: "unknown-project"});
+        expect(unknown.text).toContain("没有叫“没有这本”的作品");
+        for (const id of [book.id, other.id]) expect(unknown.text).not.toContain(id);
+
+        expect(await agentRevisions(await authorOf(book.name))).toEqual([{title: "建甲", session: session.id}]);
+        expect(await agentRevisions(await authorOf(other.name))).toEqual([{title: "建乙", session: session.id}]);
+    }, 90_000);
+
+    test("project 写成空串或非字符串：内核按参数声明拒收（invalid-arguments），不回落所属的书，没有写入（验收 11）", async () => {
+        const {book, open, authorOf} = await world();
+        const session = await open(book.id);
+        for (const given of ["", 3]) {
+            const refused = await call(session, "canon_write", person("不该有", {project: given}));
+            expect(refused, String(given)).toMatchObject({status: "error", code: "invalid-arguments"});
+        }
+        expect(await agentRevisions(await authorOf(book.name))).toEqual([]);
+    }, 90_000);
+});
+
+describe("审批（验收 12）", () => {
+    test("ask：写别的书停在审批上，请求的参数里有 project；拒绝后没有写入", async () => {
+        const {book, other, open, authorOf} = await world();
+        const session = await open(book.id, "ask");
+        endpoint.script({tool: "canon_write", args: person("甲", {project: other.name})}, "好");
+        const sent = await session.send({commandId: cid(), input: {text: "做"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        const asked = async () => (await session.path()).find((event) => event.type === "interactionRequested");
+        await waitUntil("等审批", async () => (await asked()) !== undefined);
+        const data = (await asked())!.data as unknown as {id: string; request: {tool: string; args: {project?: unknown}}};
+        expect(data.request.tool).toBe("nbook.canon.write");
+        expect(data.request.args.project).toBe(other.name);
+        expect((await session.resolve({commandId: cid(), id: data.id, decision: "deny"})).ok).toBe(true);
+        await session.waitRun(sent.value.runId);
+        expect((await outcomes(session)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
+        expect(await agentRevisions(await authorOf(other.name))).toEqual([]);
+    }, 90_000);
+
+    test("auto：发给审批模型的请求里 pending_action.subjects 是写的那本书；不带 project 的调用没有 subjects", async () => {
+        const {book, other, open} = await world();
+        const session = await open(book.id, "auto");
+        const allow = {tool: "submit_verdict", args: {decision: "allow", reason: "用户要的"}};
+        /** 发给审批模型的请求：用户消息是一段 JSON 文字（`agent/auto-review.test.ts` 同一种读法）。 */
+        const reviewed = (): Array<{pending_action: {args: Record<string, unknown>; subjects?: unknown}}> => endpoint.requests
+            .filter((request) => request.tools.includes("submit_verdict"))
+            .map((request) => {
+                const content = request.messages.findLast((message) => message.role === "user")!.content as Array<{text: string}>;
+                return JSON.parse(content.map((part) => part.text).join(""));
+            });
+
+        endpoint.script({tool: "canon_write", args: person("乙", {project: other.name})}, allow, "好");
+        await run(session);
+        expect((await outcomes(session)).at(-1)).toMatchObject({status: "ok"});
+        expect(reviewed()).toHaveLength(1);
+        expect(reviewed()[0]!.pending_action.subjects).toEqual([{kind: "project", value: other.name}]);
+        expect(reviewed()[0]!.pending_action.args.project).toBe(other.name);
+
+        endpoint.script({tool: "canon_write", args: person("甲")}, allow, "好");
+        await run(session);
+        expect((await outcomes(session)).at(-1)).toMatchObject({status: "ok"});
+        expect(reviewed()).toHaveLength(2);
+        expect(reviewed()[1]!.pending_action).not.toHaveProperty("subjects");
+    }, 90_000);
+
+    test("用户层的 subject 规则：写乙书得 rule-denied、没有写入；写甲书不受影响；读乙书不受影响", async () => {
+        const rule = (other: {readonly name: string}): Rule[] => [{tool: "nbook.canon.write", when: {type: "subject", kind: "project", glob: other.name}, action: "deny"}];
+        const {book, other, open, authorOf} = await world(rule);
+        const session = await open(book.id);
+        expect(await call(session, "canon_write", person("乙", {project: other.name}))).toMatchObject({status: "denied", code: "rule-denied"});
+        expect((await call(session, "canon_write", person("甲"))).status).toBe("ok");
+        expect((await call(session, "canon_lookup", {project: other.name, names: ["乙"]})).status).toBe("ok");
+        expect(await agentRevisions(await authorOf(other.name))).toEqual([]);
+        expect(await agentRevisions(await authorOf(book.name))).toEqual([{title: "建甲", session: session.id}]);
+    }, 90_000);
+});
+
+describe("子会话继承（验收 13）", () => {
+    test("绑甲书的会话派出的子会话不写 project 读到甲书；没有所属作品的会话派出的子会话得 no-project", async () => {
+        const {agent, book, open} = await world();
+        const parent = await open(book.id);
+        expect((await call(parent, "canon_write", person("甲"))).status).toBe("ok");
+
+        /** 父会话派一个子会话（子会话的回复按派它时的 prompt 取），交回子会话在日志里的第一个工具结果。 */
+        const childResult = async (session: SessionApi, prompt: string, args: Readonly<Record<string, unknown>>): Promise<{readonly header: {readonly project?: string}; readonly outcome: Outcome}> => {
+            endpoint.scriptFor(prompt, {tool: "canon_lookup", args}, "查完了");
+            endpoint.script({tool: "agent_spawn", args: {profile: MAIN_PROFILE, prompt}}, "好");
+            await run(session);
+            const spawned = (await outcomes(session)).findLast((item) => item.tool === "nbook.agent.spawn")!;
+            const child = agent.session(spawned.details!.sessionId!);
+            return {header: (await child.snapshot()).header, outcome: (await outcomes(child))[0]!};
+        };
+
+        const inherited = await childResult(parent, "查本书的甲", {names: ["甲"]});
+        expect(inherited.header.project).toBe(book.id);
+        expect(inherited.outcome.status).toBe("ok");
+        expect(inherited.outcome.text).toContain("「甲」");
+
+        const loose = await childResult(await open(), "查没有所属作品的", {names: ["甲"]});
+        expect(loose.header.project).toBeUndefined();
+        expect(loose.outcome).toMatchObject({status: "error", code: "no-project"});
+    }, 90_000);
+});
+
+describe("作品层规则文件的缺口（已知限制，permissions.md 输出 8）", () => {
+    test("乙书的 .nbook/permissions.json 里按工具名的拒绝规则：绑乙书的会话写乙书被拒，绑甲书的会话带 project 写乙书照样成功", async () => {
+        const {book, other, open, authorOf} = await world();
+        await mkdir(join(other.path, ".nbook"), {recursive: true});
+        await writeFile(join(other.path, ".nbook", "permissions.json"), JSON.stringify([{tool: "nbook.canon.write", action: "deny"}]));
+
+        // 对照：规则本身有效，绑乙书的会话直接写乙书被它拦下。
+        const own = await open(other.id);
+        expect(await call(own, "canon_write", person("本书写"))).toMatchObject({status: "denied", code: "rule-denied"});
+
+        // 现状：作品层的规则文件只读会话所属作品那本，带 project 写乙书时读不到乙书的规则。以后补上读目标书的规则时，这条与 Spec 一起改。
+        const session = await open(book.id);
+        const written = await call(session, "canon_write", person("绕过", {project: other.name}));
+        expect(written.status).toBe("ok");
+        expect(written.text).toStartWith("作品：other｜已写入：");
+        expect(await agentRevisions(await authorOf(other.name))).toEqual([{title: "建绕过", session: session.id}]);
     }, 90_000);
 });
