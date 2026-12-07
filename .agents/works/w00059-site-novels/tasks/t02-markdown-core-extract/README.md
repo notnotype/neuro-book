@@ -15,8 +15,8 @@ updated: 2026-12-07
 
 ## 当前状态
 
-2026-12-03 经 nbdev 新建，尚未开工。
+2026-12-07 已激活（`active`），独立实现 worktree 为 `.worktree/w00059-site-novels`（分支 `feat/w00059-site-novels`）；实施计划见 [`plan.md`](plan.md)，进入计划审查。
 
 ## 下一步
 
-在 `w00059` 独立实现分支（worktree）写实施计划 `plan.md` 后，抽出 `@notnotype/nb-markdown-core`，迁移 `nb-markdown`、`nb-canon` 与 `word-count.ts` 消费，更新 `architecture.test.ts` 与 `monorepo-boundaries.md` 并跑通全部相关测试。
+执行 `plan.md` 独立设计审查（Claude Sonnet），处理意见后按切片 1–3 实施并验证。
