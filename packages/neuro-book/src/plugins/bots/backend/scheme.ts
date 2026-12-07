@@ -18,7 +18,7 @@ import {RECEIPT_FILE} from "./create";
 export const BOTS_SCHEME = "bots";
 
 export interface BotsSchemeOptions {
-    /** 挂载点的容器 `<状态根>/user/bots`：激活时已建好的真实目录（与 `BotService`、头像路由同一个）。 */
+    /** 挂载点的容器 `<状态根>/bots`：激活时已建好的真实目录（与 `BotService`、头像路由同一个）。 */
     readonly container: string;
     /** 此刻 bot 记录里的 bot（后台任务读到记录之前是空的）。 */
     readonly bots: () => ReadonlyArray<{readonly id: string; readonly name: string}>;

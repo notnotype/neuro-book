@@ -18,6 +18,7 @@ import {join} from "node:path";
 
 import {describe, errno} from "@notnotype/nb-file-lock";
 
+import {MigrationError} from "./migration-error";
 import {EMPTY_LEDGER, ledgerPath, readLedger, withEntry, writeLedger} from "./ledger";
 import type {Ledger} from "./ledger";
 import {STATE_MIGRATIONS} from "./migrations";
@@ -38,13 +39,7 @@ export interface MigrationContext {
     note(event: string, fields: Readonly<Record<string, unknown>>): void;
 }
 
-/** 迁移做不完：`code` 是 Spec 失败表里的码（例如 `both-present`），`detail` 给人看。 */
-export class MigrationError extends Error {
-    constructor(readonly code: string, readonly detail: string, options?: ErrorOptions) {
-        super(`${code}：${detail}`, options);
-        this.name = "MigrationError";
-    }
-}
+export {MigrationError};
 
 /** 迁移记下的一条“留下的数据”。 */
 export interface LeftData {

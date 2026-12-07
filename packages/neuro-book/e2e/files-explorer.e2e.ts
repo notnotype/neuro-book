@@ -1439,7 +1439,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
     });
 
     test("Bot 根（files-explorer 验收 38）：根叫“Bot”不带锁，挂载点写“星璃”，下面是 persona.md、memory/ 与头像、没有凭据文件；改 persona.md 保存落盘；星璃行不能改名删除而 memory/ 可以；头像删不掉并提示；编辑区标签的“在资源管理器中显示”揭示 bots:// 的地址", async ({page}) => {
-        const botDir = join(agentState, "user", "bots", "lyra");
+        const botDir = join(agentState, "bots", "lyra");
         const avatar = (await readdir(botDir)).find((name) => name.startsWith("avatar."));
         expect(avatar).toBeDefined();
         await page.goto(new URL("/?project=book", agentServer.url).href);

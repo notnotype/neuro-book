@@ -4,6 +4,7 @@
  * 只在末尾追加；发布过的 `id` 与先后次序不改。两个并行的变更各加一条时，合并在这里冲突，冲突要显出来，不要自动合并。
  */
 
+import {botsOutOfUser} from "./0001-bots-out-of-user";
 import type {StateMigration} from "./runner";
 
-export const STATE_MIGRATIONS: ReadonlyArray<StateMigration> = [];
+export const STATE_MIGRATIONS: ReadonlyArray<StateMigration> = [botsOutOfUser];
