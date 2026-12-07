@@ -37,7 +37,8 @@ updated: 2026-12-07
 
 ## 当前状态（2026-12-07）
 
-- 执行位置：`.worktree/w00032-t47-slash-commands`，分支 `feat/w00032-t47-slash-commands`；还没有产品代码改动（worktree 里只有一次性探针 `packages/nb-harness/src/kernel/probe-t47.test.ts`，不提交）。
+- 执行位置：`.worktree/w00032-t47-slash-commands`，分支 `feat/w00032-t47-slash-commands`（一次性探针已挪出 worktree，源码副本在 `evidences/probe-t47.test.ts.txt`）。
+- 切片 1a 提交 `fc405bb62`：收件箱条目带来源，经 `SessionCore.takeInbox` 取出（写它的扩展已不参与的丢掉、写 `late-result-dropped`）；收口批在 `runEnded` 之后带上收件箱里排着的外部事实；收口批写下途中到达的，在 `#finish` 没开下一次运行时排一项写出。验证：新增 4 条用例（只压缩的运行、最后一步之后到达且 JSONL 重开后还在、`runEnded` 反应里到达、撤回后丢掉）；nb-harness 整包 1256 条通过（负载约 13），`tsc` 通过；三处变异（去掉收口批的写出、收口后的补写、撤回过滤）各有用例失败，恢复后通过。实现审查（一个 Sonnet）进行中。
 - 切片 0 探针做完，结论在 [plan.md](plan.md) 的“切片 0 探针结果”。发现一个现有问题：运行在最后一个边界之后收口时，收件箱里的外部事实不写出，关会话时丢失（`mount` 今天就会丢），排成切片 1a 单独修。
 - Spec 草稿已在 master 上（`93cbf0a86`，都标 planned）。
 - 两轮设计审查做完（第 1 轮后端 16、前端 14，第 2 轮后端 12、前端 10，都没有阻断；报告在 `evidences/design-review-*.txt`，处理见 [plan.md](plan.md) 末尾），计划第 4 版经开发者确认；第 3 轮（最后一轮）审查在后台跑，切片 1a 同时开工。
