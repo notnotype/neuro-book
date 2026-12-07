@@ -17,6 +17,7 @@ import type {EditorArea} from "./area";
 import type {AutoSaveSettings} from "./auto-save";
 import type {EditorCatalog} from "./editors";
 import type {PageTab, TabsSnapshot} from "./groups/groups";
+import type {EditorPositionsStore} from "./positions-record";
 import type {EditorRecentStore} from "./recent-record";
 import type {EditorTabsStore} from "./tabs-record";
 
@@ -31,6 +32,8 @@ export interface EditorSessionOptions {
     readonly createStore: (() => EditorTabsStore) | null;
     /** 绑定项目时打开最近打开的记录（输出 31）；未绑定为 null。 */
     readonly createRecentStore: (() => EditorRecentStore) | null;
+    /** 绑定项目时打开记下位置的记录（输出 74）；未绑定为 null。 */
+    readonly createPositionsStore: (() => EditorPositionsStore) | null;
     readonly report: (error: unknown) => void;
     /** 已接受的编辑器声明；缺省只有内置的两个。 */
     readonly editors?: EditorCatalog;
@@ -71,6 +74,8 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
 
     // 与标签记录一样随入口的激活作用域释放。记录读完之前的打开先排队，读到之后作用在读到的值上。
     const recent = options.createRecentStore?.() ?? null;
+    // 不为它推迟建编辑器区：读到之前打开的文件只是不恢复位置。
+    const positions = options.createPositionsStore?.() ?? null;
 
     const start = (initial: TabsSnapshot | null, persist?: (snapshot: TabsSnapshot) => void): void => {
         area.value = createEditorArea({
@@ -82,6 +87,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
             initial,
             ...(persist === undefined ? {} : {persist}),
             ...(recent === null ? {} : {opened: (address: string) => recent.actions.opened(address)}),
+            ...(positions === null ? {} : {positions: positions.actions}),
             report: options.report,
             ...(options.editors === undefined ? {} : {editors: options.editors}),
             ...(options.conflict === undefined ? {} : {conflict: options.conflict}),

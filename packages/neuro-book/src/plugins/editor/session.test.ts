@@ -101,6 +101,7 @@ async function open(layoutReady = true): Promise<Opened> {
         project: {id: "book", generation: 1},
         createStore: () => store,
         createRecentStore: null,
+        createPositionsStore: null,
         report: (error) => {
             throw error;
         },

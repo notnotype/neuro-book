@@ -46,6 +46,7 @@ import {continueRequestOf, withoutContinueParams} from "./continue-writing";
 import {emptyTips} from "./empty-tips";
 import {EditorRegistry} from "./editor-registry";
 import {BUILTIN_EDITORS} from "./editors";
+import {editorPositionsStore} from "./positions-record";
 import {editorRecentStore} from "./recent-record";
 import {createEditorSession} from "./session";
 import {commentMarginOf, commentMarginStore, memoryCommentMargin} from "./comment-margin-record";
@@ -189,6 +190,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                 project,
                 createStore: project === null ? null : () => editorTabsStore.create(context, {storage, diagnostics}),
                 createRecentStore: project === null ? null : () => editorRecentStore.create(context, {storage, diagnostics}),
+                createPositionsStore: project === null ? null : () => editorPositionsStore.create(context, {storage, diagnostics}),
                 enablePreview: () => settings.get(enablePreviewSetting),
                 autoSave: () => ({mode: settings.get(autoSaveSetting), delay: settings.get(autoSaveDelaySetting)}),
                 pageHasBreadcrumbs: (tab) => pageSource.crumbs(tab, text).length > 0,
