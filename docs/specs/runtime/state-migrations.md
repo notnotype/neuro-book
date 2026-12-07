@@ -104,7 +104,7 @@ owners:
        搬完之后做第 6 步。
     6. **头像位置上的残留目录。** `N` 下每个 bot 目录（名字不以 `.` 开头的子目录）里，名为 `avatar-user.webp`、`avatar-user.png`、`avatar-user.jpg` 而本身是目录的项，改名成 `avatar-user-<扩展名>.moved`（例如 `avatar-user-png.moved`；这样的名字不会被认成头像）；目标名已被占用时依次试在名字后加 `-2` 到 `-9`，仍被占用就不动、记一条留下的数据。每改一个记一条留下的数据，带原路径与新路径。这一步看 `N`、不看 `L`，所以第 5 步搬完之后被杀，重跑时照样做完。
 
-    **改名失败。** 跨磁盘（`U` 链到别的磁盘）失败 `rename-cross-device`，说明同 `legacy-is-link`；其余错误失败 `rename-failed`，说明写“请关掉正在打开 bot 文件的程序后重试”。Windows 上改名遇到 `EPERM`、`EACCES`、`EBUSY`（杀毒、搜索索引、资源管理器会短暂占用文件）时在总计 10 秒内退避重试，仍失败才报 `rename-failed`；别的平台与别的错误码不重试。失败时 `L` 与 `N` 的存在性、内容与权限都与迁移开始之前相同；不先删空的 `N` 再搬，也不退回逐个复制。
+    **改名失败。** `U` 是符号链接或 junction 的情形在改名之前已按 `legacy-is-link` 失败；`user/bots` 或 `bots` 本身是别的磁盘的挂载点、改名返回跨设备错误时失败 `rename-cross-device`，说明同 `legacy-is-link`；其余错误失败 `rename-failed`，说明写“请关掉正在打开 bot 文件的程序后重试”。Windows 上改名遇到 `EPERM`、`EACCES`、`EBUSY`（杀毒、搜索索引、资源管理器会短暂占用文件）时在总计 10 秒内退避重试，仍失败才报 `rename-failed`；别的平台与别的错误码不重试。容器改名阶段失败时，`L` 与 `N` 的存在性、内容与权限都与迁移开始之前相同；不先删空的 `N` 再搬，也不退回逐个复制。头像位置残留目录的改名（第 6 步）失败也报 `rename-failed`，那时容器已经搬到 `N`、`N` 已是新布局，数据没有丢；修好原因后重启，从这一步接着做。
 11. **0001 做完之后。** `L` 原来是目录时：`<状态根>/user/bots` 不在，原来在里面的一切（各 bot 目录，以及容器下的 `.staging-*`、`.upload-*`、墓碑 `.removed-<bot id>/`、各 bot 目录里的 `.created.json`、`.removed.json`、用户头像）都在 `<状态根>/bots/` 下，名字与字节不变；bot 记录不改（记录不记目录位置）；墓碑仍是墓碑，不会被当成 bot；跑第二遍不改一个字节。
 
 ## 状态与转换
@@ -137,11 +137,11 @@ owners:
 - **迁移中被杀后重跑**：账本里留着 `running`；再起一次，只重跑那一条，收敛到与没被杀时相同的结果；已 `applied` 的不重跑。
 - **装回旧版本**：本机制发布之后的版本之间，旧版本在账本里碰到自己清单里没有的迁移，就以 79 拒绝启动，不改动数据；本机制发布之前的版本不读账本（已知限制）。
 - **迁移期间的停止与信号**：见输出 9。迁移期间 `nbook start` 等已有实例的上限是 60 秒（[`runtime/cli.md`](cli.md) 输出 7），桌面壳照常显示启动页。
-- **并发**：同一状态根上的两个进程同时启动，认领恰好一个成功，另一个不迁移、以 1 退出；迁移不另加锁。
+- **并发**：同一状态根上的两个进程同时启动，认领恰好一个成功，另一个不迁移、以 1 退出；迁移本身不另加跨进程锁，互斥靠认领；写账本时用的一把同目录短暂锁只是原子替换的实现。
 
 ## 副作用与数据
 
-- 写 `<状态根>/state-migrations.json`（整份原子替换）、`<状态根>/logs/state-migrations.log`（追加）。需要备份的迁移写 `<状态根>/migration-backups/<迁移 id>/`，不自动清理。其余只写各迁移自己管的数据：0001 只碰 `<状态根>/user/bots` 与 `<状态根>/bots`。
+- 写 `<状态根>/state-migrations.json`（整份原子替换，写的过程中同目录短暂有 `.state-migrations.json.lock`，写完即删）、`<状态根>/logs/state-migrations.log`（追加）。需要备份的迁移写 `<状态根>/migration-backups/<迁移 id>/`，不自动清理。其余只写各迁移自己管的数据：0001 只碰 `<状态根>/user/bots` 与 `<状态根>/bots`。
 - 账本的格式版本 1：`schema` 与 `writtenBy` 两个顶层字段的形状永远不变；`schema` 为 1 时多出来的字段原样保留。清单里的 `id` 与先后次序发布之后不改。
 - 迁移日志的行格式不是接口；账本的字段是接口（上面“输入与前置条件”）。
 - 迁移不执行插件代码、不联网、不调模型，不删除用户数据：0001 只搬动与改名。
@@ -157,16 +157,19 @@ owners:
 | `rename-failed` | 0001：改名失败（含 Windows 上空的 `N` 挡着，或文件被占用重试仍失败） | 按说明删掉空的 `bots` 目录，或关掉占用文件的程序后重试 |
 | `ledger-unreadable` | 账本读不懂（输入的读取表次序 2、4），不自动改账本 | 看账本文件与迁移日志；不要删账本（早已跑过的迁移会被当成没跑过） |
 | `newer` | 状态根已被更新的版本整理过（不认识的迁移，或 `schema` 更高） | 装回不低于迁移日志里所记版本的 NeuroBook |
-| 迁移的其它读写出错 | 迁移失败，已有数据原样；`detail` 带系统错误码 | 按 `detail` 修权限或磁盘后重试 |
+| `io-failed` | 迁移里的读写抛出带系统错误码的异常，已有数据原样；`detail` 带系统错误码 | 按 `detail` 修权限或磁盘后重试 |
+| `unexpected` | 迁移里抛出别的异常，已有数据原样 | 看迁移日志；仍不明就带日志反馈 |
+| `ledger-write-failed` | 写 `running` 或 `applied` 的账本失败；第一次就写不出账本时，诊断里的 `migration` 为空 | 修好状态根的写权限或磁盘后重试 |
+| `log-write-failed` | 写迁移日志失败，按迁移失败处理 | 修好 `logs/` 的写权限或磁盘后重试 |
 
-0001 的前五个码是 `runtime.state-migration.failed` 的 `code`；`ledger-unreadable` 与 `newer` 是对应致命诊断的种类，也是命令行结果里 `causes` 的 `reason`（[`runtime/cli.md`](cli.md) 输出 8）。
+0001 的前五个码与上面的 `io-failed`、`unexpected`、`ledger-write-failed`、`log-write-failed` 是 `runtime.state-migration.failed` 的 `code`；`ledger-unreadable` 与 `newer` 是对应致命诊断的种类，也是命令行结果里 `causes` 的 `reason`（[`runtime/cli.md`](cli.md) 输出 8）。
 
 - 迁移失败之后账本保持 `running`，已完成的不回滚；修好数据重启即接着跑。
 - 状态根里的数据在迁移失败时不被改成半个状态：0001 是整个目录一次搬动，失败时两处原样。
 
 ## 边界与兼容
 
-- 公开接口：账本文件的路径与字段（`schema`、`writtenBy` 永不变形状）、退出码 78 与 79（桌面壳与服务端之间的约定，两边同版本发布）、三个致命诊断码与两个记录诊断码、迁移日志的路径、备份目录的路径、迁移 `id` 的写法。
+- 公开接口：账本文件的路径与字段（`schema`、`writtenBy` 永不变形状）、退出码 78 与 79（桌面壳与服务端之间的约定，两边同版本发布）、三个致命诊断码与两个记录诊断码（另有不影响结果、写标准错误的次要警告，事件名以 `runtime.state-migration.ledger.` 与 `runtime.state-migration.log-write-failed` 起头，不属公开接口）、迁移日志的路径、备份目录的路径、迁移 `id` 的写法。
 - 清单只在末尾追加，已发布的 `id` 与先后次序不改；两个并行开发的变更各加一条迁移时，在合并时让冲突显出来。
 - 退出码 0、1、75、76 的含义不变；78、79 只在启动序列之前出现（[`runtime/server-host.md`](server-host.md)）。
 - 桌面壳与 `nbook start` 怎样呈现 78、79：[`runtime/desktop-shell.md`](desktop-shell.md) 输出 5、[`runtime/cli.md`](cli.md) 输出 8。
@@ -180,7 +183,7 @@ owners:
 4. **装回旧版本。** 账本里有本版本不认识的迁移（`applied` 与 `running` 各一例）：进程以 79 退出、不改账本与数据；`schema` 为 2：79，诊断带 `writtenBy`；账本不是 JSON：78，`ledger-unreadable`，账本原样。
 5. **迁移中被杀。** 迁移进行中结束进程：账本里该迁移是 `running`；再起一次，迁移收敛，账本里是 `applied`，数据与没被杀时相同。0001 在搬完目录之后、处理头像残留之前被杀：重跑后残留目录已改名。
 6. **迁移期间的停止。** 迁移进行中，壳往标准输入写 `stop`，以及标准输入结束各一例：迁移做完、账本是 `applied`，服务端有序停止并以 0 退出，不进入就绪后的服务。迁移进行中收到 SIGTERM：进程结束、账本留 `running`，再起一次收敛。
-7. **失败时现场不变。** 0001 失败的每一种（`target-not-directory`、`legacy-is-link`、`both-present`、`rename-cross-device`、`rename-failed`）：两处的存在性、内容与权限都与迁移前相同。
+7. **失败时现场不变。** 0001 容器改名阶段失败的每一种（`target-not-directory`、`legacy-is-link`、`both-present`、`rename-cross-device`、`rename-failed`）：两处的存在性、内容与权限都与迁移前相同。
 8. **桌面壳与命令行。** 状态根让迁移以 78、79 结束：桌面壳启动页给专门的说明（不去探测端口）；`nbook start --json` 的结果对象是 `startup-failed`、`causes[0].source` 为 `state-migration`，进程以 78、79 结束（[`runtime/desktop-shell.md`](desktop-shell.md)、[`runtime/cli.md`](cli.md)）。
 
 Smoke：`bun run smoke:server`（打包产物里起真实进程：夹具状态根的升级、`user/bots` 与非空 `bots` 并存的 78、账本里有未知 `id` 的 79，场景 1、3、4）；发布流水线里的 `upgrade-from-previous`（`desktop/scripts/smoke-update.ts --previous`）在上一版装好、启动并关闭之后，往缺省 bot 的 `memory/` 写一个带随机标记的文件，换上本次的版本启动后核对账本、bot 目录新位置与这个标记文件字节相同（上一版已含 0001 时只验数据保留，不算跨过 0001 的证据）。
