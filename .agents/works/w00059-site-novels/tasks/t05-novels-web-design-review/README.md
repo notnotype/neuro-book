@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t05-novels-web-design-review
-status: active
+status: done
 updated: 2026-12-07
 ---
 
