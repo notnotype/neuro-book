@@ -24,13 +24,45 @@ export interface AuthorExperienceItem {
     readonly remembered: boolean;
 }
 
-export function authorExperience(view: CanonReadView, mode: Mode, position: ReadPosition, person: string): {readonly items: readonly AuthorExperienceItem[]; readonly uncast: number} {
-    return cache(view, JSON.stringify([mode, position, person]), () => buildAuthorExperience(view, mode, position, person));
+export function authorExperience(
+    view: CanonReadView,
+    mode: Mode,
+    position: ReadPosition,
+    person: string,
+    options: {readonly includePrehistoryWhenNoChapters?: boolean} = {},
+): {readonly items: readonly AuthorExperienceItem[]; readonly uncast: number} {
+    const includePre = options.includePrehistoryWhenNoChapters === true && view.chapters.length === 0 && position.kind === "initial";
+    return cache(view, JSON.stringify([mode, position, person, includePre]), () => buildAuthorExperience(view, mode, position, person, includePre));
 }
 const cache = perViewCache<{readonly items: readonly AuthorExperienceItem[]; readonly uncast: number}>();
 
-function buildAuthorExperience(view: CanonReadView, mode: Mode, position: ReadPosition, person: string): {readonly items: readonly AuthorExperienceItem[]; readonly uncast: number} {
+function buildAuthorExperience(
+    view: CanonReadView,
+    mode: Mode,
+    position: ReadPosition,
+    person: string,
+    includePrehistory: boolean,
+): {readonly items: readonly AuthorExperienceItem[]; readonly uncast: number} {
     const body = bodyOf(view, person);
+    if (includePrehistory) {
+        const pre = view.changes({status: "active"}).filter((change) => change.at.kind === "prehistory" && (mode === "planned" || change.kind === "written"));
+        pre.sort((left, right) => {
+            const lk = left.at.kind === "prehistory" ? left.at.order : 0;
+            const rk = right.at.kind === "prehistory" ? right.at.order : 0;
+            return lk - rk || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+        });
+        const present = pre.filter((change) => (change.cast ?? []).some((member) => member.role === "present" && ((member.who !== undefined && bodyOf(view, member.who) === body) || member.as === body)));
+        const items = present.map((change): AuthorExperienceItem => ({
+            change: change.id,
+            chapter: null,
+            text: change.text,
+            cast: (change.cast ?? [])
+                .filter((member) => member.role === "present" && (member.who === undefined || bodyOf(view, member.who) !== body))
+                .map((member) => (member.who !== undefined ? {who: member.as ?? member.who} : {label: member.label ?? ""})),
+            remembered: false,
+        }));
+        return {items: items.reverse(), uncast: pre.filter((change) => change.cast === undefined).length};
+    }
     const read = experienceChanges(view, mode, position, body);
     const items = read.changes.map((change): AuthorExperienceItem => ({
         change: change.id,

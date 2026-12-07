@@ -5,20 +5,24 @@
 
 import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 import {pageOf} from "@notnotype/nb-canon/node";
-import type {CanonReadView, Mode, ReadPosition} from "@notnotype/nb-canon/schema";
+import type {BinderNode, CanonReadView, ChapterItem, Mode, ReadPosition} from "@notnotype/nb-canon/schema";
 
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 
+import {authorDecisions} from "../core/author/decisions";
+import type {AuthorDecisionItem} from "../core/author/decisions";
 import {NameTable, personKnowing, pointKnowing} from "../core/author/knowing";
 import {authorExperience} from "../core/author/experience";
 import {authorGoals, personGoals} from "../core/author/goals";
 import type {AuthorHolder} from "../core/author/goals";
 import {authorLedger} from "../core/author/ledger";
-import {plotLines} from "../core/author/lines";
+import {plotLineDetails} from "../core/author/lines";
 import type {AuthorLedgerRow} from "../core/author/ledger";
 import type {AuthorExperienceItem} from "../core/author/experience";
 import {defaultPeople, secretsTable} from "../core/author/secrets";
 import type {SecretRow} from "../core/author/secrets";
+import {authorWorkshop} from "../core/author/workshop";
+import type {WorkshopBeat} from "../core/author/workshop";
 import type {plotAuthorContract} from "../shared/author";
 import {ENTRY_TYPES} from "../shared/declarations";
 import {digest, fail, fitted, latest, lineViewOf, pagedList} from "./results";
@@ -44,8 +48,9 @@ interface Read {
     readonly view: CanonReadView;
     readonly position: ReadPosition;
     readonly mode: Mode;
+    readonly chapters: readonly ChapterItem[];
+    readonly groups: readonly BinderNode[];
 }
-
 /** 目标表一组里引用到的条目：持有者、目标与它的隐秘、后继、写下的冲突、算出的冲突与它们的持有者、基于的知识点、态度的对象与起因。 */
 function nameGoals(names: NameTable, group: Pick<AuthorHolder, "holder" | "goals" | "attitudes">): void {
     names.add(group.holder);
@@ -79,7 +84,7 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
         if ("ok" in view) return view;
         if (view.positionKey(position) === null) return fail("chapter-not-found");
         const names = new NameTable(view, position, mode);
-        const result = run({view, position, mode}, names);
+        const result = run({view, position, mode, chapters: snapshot.chapters, groups: snapshot.groups}, names);
         if ("ok" in result && result.ok === false) return result as Failure;
         return fitted({version: view.version, inputDigest: view.stamp.inputDigest, line: view.line, ...result, names: names.build()});
     };
@@ -99,7 +104,7 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
         const view = lineViewOf(snapshot.view, position, mode);
         if ("ok" in view) return view;
         if (view.positionKey(position) === null) return fail("chapter-not-found");
-        const built = run({view, position, mode});
+        const built = run({view, position, mode, chapters: snapshot.chapters, groups: snapshot.groups});
         if ("ok" in built) return built;
         // 名字表在分好页以后才算：加上它超了单次预算，把页长减半重取（`pagedList` 自己的减半只看不带名字的那一页），单条也装不下才是 too-large。
         for (let limit = input.limit ?? 50; ; limit = Math.max(1, Math.floor(limit / 2))) {
@@ -120,6 +125,50 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
     const PEOPLE = [ENTRY_TYPES.person, ENTRY_TYPES.organization];
     return {
         methods: {
+            workshop: (input) => paged(
+                input,
+                {
+                    method: "author.workshop",
+                    carrier: input.carrier ?? null,
+                    plotline: input.plotline ?? null,
+                    causal: input.causal ?? null,
+                    includeInactive: input.includeInactive === true,
+                },
+                ({view, position, mode, chapters, groups}) => {
+                    const built = authorWorkshop({chapters, groups}, view, position, mode, {
+                        ...(input.carrier === undefined ? {} : {carrier: input.carrier}),
+                        ...(input.plotline === undefined ? {} : {plotline: input.plotline}),
+                        ...(input.causal === undefined ? {} : {causal: input.causal}),
+                        ...(input.includeInactive === true ? {includeInactive: true} : {}),
+                    });
+                    return {
+                        items: built.items,
+                        extra: {
+                            chapters: built.chapters,
+                            groups: built.groups,
+                            counts: built.counts,
+                            orphanedChapters: built.orphanedChapters,
+                            plotLines: built.plotLines,
+                            total: built.total,
+                        },
+                        name: (names: NameTable, beats: readonly WorkshopBeat[]) => {
+                            for (const line of built.plotLines) {
+                                names.add(line.id);
+                                for (const member of line.coreCharacters) names.add(member.id);
+                            }
+                            for (const beat of beats) {
+                                for (const lineId of beat.lines) names.add(lineId);
+                                for (const member of beat.cast) {
+                                    if (member.who !== undefined) names.add(member.who);
+                                    if (member.as !== undefined) names.add(member.as);
+                                }
+                                for (const entryId of beat.patchEntries) names.add(entryId);
+                                for (const mark of beat.marksSummary) if (mark.target !== undefined) names.add(mark.target);
+                            }
+                        },
+                    };
+                },
+            ),
             person: (input) => read(input, ({view, position, mode}, names) => {
                 if (!isEntry(view, input.person, PEOPLE)) return fail("not-found");
                 const knowing = personKnowing(view, mode, position, input.person);
@@ -172,10 +221,37 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
                 };
             }),
             plotLines: (input) => read(input, ({view, position, mode}, names) => {
-                const lines = plotLines(view, position, mode);
-                for (const id of lines) names.add(id);
-                return {items: lines};
+                const details = plotLineDetails(view, position, mode);
+                for (const item of details) {
+                    names.add(item.id);
+                    for (const member of item.coreCharacters) names.add(member.id);
+                }
+                return {items: details.map((item) => item.id), details};
             }),
+            decisions: (input) => paged(
+                input,
+                {method: "author.decisions", segment: input.segment ?? "all", status: input.status ?? null, about: input.about ?? null},
+                ({view, position}) => {
+                    const table = authorDecisions(view, position, {
+                        ...(input.segment === undefined ? {} : {segment: input.segment}),
+                        ...(input.status === undefined ? {} : {status: input.status}),
+                        ...(input.about === undefined ? {} : {about: input.about}),
+                    });
+                    return {
+                        items: table.rows,
+                        extra: {counts: table.counts},
+                        name: (names: NameTable, rows: readonly AuthorDecisionItem[]) => {
+                            for (const row of rows) {
+                                for (const about of row.about) {
+                                    if (about.kind === "entry") names.add(about.id);
+                                    else if (about.kind === "address") names.add(about.entry);
+                                }
+                                for (const point of row.guardPoints) names.add(point);
+                            }
+                        },
+                    };
+                },
+            ),
             goals: (input) => paged(input, {method: "author.goals", holder: input.holder ?? null, finished: input.finished ?? false}, ({view, position, mode}) => ({
                 items: authorGoals(view, mode, position, {...(input.holder === undefined ? {} : {holder: input.holder}), ...(input.finished === undefined ? {} : {finished: input.finished})}),
                 extra: {},
@@ -199,9 +275,10 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
                     },
                 };
             }),
-            experience: (input) => paged(input, {method: "author.experience", person: input.person}, ({view, position, mode}) => {
+            experience: (input) => paged(input, {method: "author.experience", person: input.person, includePrehistory: input.includePrehistory ?? (input.position === undefined)}, ({view, position, mode}) => {
                 if (!isEntry(view, input.person, PEOPLE)) return fail("not-found");
-                const read = authorExperience(view, mode, position, input.person);
+                const includePrehistoryWhenNoChapters = input.includePrehistory ?? (input.position === undefined);
+                const read = authorExperience(view, mode, position, input.person, {includePrehistoryWhenNoChapters});
                 return {
                     items: read.items,
                     extra: {uncast: read.uncast},
