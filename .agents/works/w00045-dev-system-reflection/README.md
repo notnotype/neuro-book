@@ -34,4 +34,4 @@ updated: 2026-12-07
 - [t02 让模板成为通用治理的上游](tasks/t02-template-as-upstream/README.md)：计划中，未开工
 - [t03 开发速度与 token 消耗的反思](tasks/t03-speed-and-token-reflection/README.md)：统计一个月的会话记录，9 条候选见 [reflection.md](tasks/t03-speed-and-token-reflection/reflection.md)
 - [t04 类型检查开增量](tasks/t04-typecheck-incremental/README.md)：已合入，全部包热跑合计 1168 秒到 329 秒
-- [t05 治理工具与规则减量](tasks/t05-governance-tooling-trim/README.md)：t03 盘点的推荐，计划见 [plan.md](tasks/t05-governance-tooling-trim/plan.md)
+- [t05 治理工具与规则减量](tasks/t05-governance-tooling-trim/README.md)：已合入；docs:check 按改动范围、提交钩子修空白、test:affected 缺省对比 master，删闲置检查与过渡章节
