@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 1 轮：小说站读者端（书库、详情、沉浸阅读与段评）</title>
+<title>第 2 轮：小说站创作工作台、章节编辑器与导入向导</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
 * { box-sizing: border-box; }
@@ -15,22 +15,33 @@ section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--lin
 .rec { margin: 0 0 16px; color: var(--rec); }
 .cands { display: grid; gap: 16px; }
 .cand { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.cand h3 { margin: 0 0 10px; font-size: 16px; }
+.cand-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; }
+.cand-head h3 { margin: 0; font-size: 16px; }
+.lab-links { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.lab-links a { color: var(--accent); text-decoration: none; }
+.lab-links a:hover { text-decoration: underline; }
 .cand p { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
 .stack { display: grid; gap: 10px; }
 .shots-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
-.shots-three { display: grid; grid-template-columns: minmax(0, 1440fr) minmax(0, 390fr) minmax(0, 1440fr); gap: 10px; align-items: start; }
-.shots-reader-bottom { display: grid; grid-template-columns: minmax(0, 1440fr) minmax(0, 390fr) minmax(0, 390fr); gap: 10px; align-items: start; }
+.shots-three-wide { display: grid; grid-template-columns: minmax(0, 1440fr) minmax(0, 1440fr) minmax(0, 390fr); gap: 10px; align-items: start; }
+.shots-three-phones { display: grid; grid-template-columns: minmax(0, 1440fr) minmax(0, 390fr) minmax(0, 390fr); gap: 10px; align-items: start; }
+.shots-settings-pair { display: grid; grid-template-columns: minmax(0, 1080fr) minmax(0, 1440fr); gap: 10px; align-items: start; }
 .shots-two a,
-.shots-three a,
-.shots-reader-bottom a { display: block; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
+.shots-three-wide a,
+.shots-three-phones a,
+.shots-settings-pair a { display: block; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
 .shots-two img,
-.shots-three img,
-.shots-reader-bottom img { display: block; width: 100%; height: auto; }
+.shots-three-wide img,
+.shots-three-phones img,
+.shots-settings-pair img { display: block; width: 100%; height: auto; }
+.group-links { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; font-size: 13px; }
+.group-links a { color: var(--accent); text-decoration: none; }
+.group-links a:hover { text-decoration: underline; }
 @media (max-width: 760px) {
   .shots-two,
-  .shots-three,
-  .shots-reader-bottom { grid-template-columns: minmax(0, 1fr); }
+  .shots-three-wide,
+  .shots-three-phones,
+  .shots-settings-pair { grid-template-columns: minmax(0, 1fr); }
 }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -40,107 +51,184 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 1 轮：小说站读者端（书库、详情、沉浸阅读与段评）</h1>
+<h1>第 2 轮：小说站创作工作台、章节编辑器与导入向导</h1>
 
-<section data-nbdev-question="library-layout" data-nbdev-type="single" data-nbdev-recommend="grid" data-nbdev-required>
-  <h2>书库首页（/）用双列书目卡，还是单列出版目录？</h2>
-  <p class="rec"><strong>推荐 A 双列书目卡：大封面与缺省素纸护封的书目辨识度更高，390px 手机端自然收为一列，首屏留白与可扫读密度最均衡。</strong></p>
+<section data-nbdev-question="studio-editor-skeleton" data-nbdev-type="single" data-nbdev-recommend="a2-split" data-nbdev-required>
+  <h2>作品卷章管理与章节编辑器用多页签配独立编辑页，还是左树右编一体化工作台？</h2>
+  <p class="rec"><strong>推荐 A 多页签目录 + 独立专注编辑页：卷章排期与长文写作天然分开，目录页能完整对齐双轨发布状态、字数与更新时间，编辑页把整屏留给居中 740px 宋体稿面与双轨状态读数。</strong></p>
   <div class="cands">
-    <div class="cand" data-nbdev-option="grid" data-nbdev-label="A 双列书目卡">
-      <h3>A 双列书目卡</h3>
-      <div class="shots-three">
-        <a href="r1/lib-grid-desktop-light.webp"><img src="r1/lib-grid-desktop-light.webp" alt="候选 A 双列书目卡 1440px 亮色"></a>
-        <a href="r1/lib-grid-phone-light.webp"><img src="r1/lib-grid-phone-light.webp" alt="候选 A 双列书目卡 390px 手机端"></a>
-        <a href="r1/lib-grid-desktop-dark.webp"><img src="r1/lib-grid-desktop-dark.webp" alt="候选 A 双列书目卡 1440px 暗色"></a>
+    <div class="cand" data-nbdev-option="a2-split" data-nbdev-label="A 多页签目录 + 独立专注编辑页">
+      <div class="cand-head">
+        <h3>A 多页签目录 + 独立专注编辑页</h3>
+        <span class="lab-links" data-nbdev-skip>
+          <a href="http://127.0.0.1:4317/lab?c=NovelsChapterEditorR2&amp;s=cand-a2-toc" target="_blank" rel="noopener">Lab 目录页</a>
+          <a href="http://127.0.0.1:4317/lab?c=NovelsChapterEditorR2&amp;s=cand-a2-editor" target="_blank" rel="noopener">Lab 编辑页</a>
+        </span>
       </div>
-      <p>88×132 书封配四轨定高正文，素纸护封能完整印出书名与作者；每行两部作品，封面图与无图混排整齐。</p>
+      <div class="stack">
+        <div class="shots-two">
+          <a href="r2/a2-toc-light.webp"><img src="r2/a2-toc-light.webp" alt="候选 A 作品管理多页签目录 1440px 亮色，未分卷与多卷折叠、双轨发布状态、字数与更新时间对齐"></a>
+          <a href="r2/a2-editor-light.webp"><img src="r2/a2-editor-light.webp" alt="候选 A 独立专注编辑页 1440px 亮色，52px 吸顶工具栏与 740px 居中宋体稿面及私密批注"></a>
+        </div>
+        <div class="shots-three-phones">
+          <a href="r2/a2-editor-dark.webp"><img src="r2/a2-editor-dark.webp" alt="候选 A 独立专注编辑页 1440px 暗色"></a>
+          <a href="r2/a2-toc-phone-light.webp"><img src="r2/a2-toc-phone-light.webp" alt="候选 A 目录页 390px 窄屏保底"></a>
+          <a href="r2/a2-editor-phone-light.webp"><img src="r2/a2-editor-phone-light.webp" alt="候选 A 编辑页 390px 窄屏保底"></a>
+        </div>
+      </div>
+      <p>与第 1 轮 960px 作品详情页多页签结构一致；编辑页左上角提供按需章节目录抽屉入口，不长期占用写作横向视野。</p>
     </div>
-    <div class="cand" data-nbdev-option="list" data-nbdev-label="B 单列出版目录">
-      <h3>B 单列出版目录</h3>
-      <div class="shots-three">
-        <a href="r1/lib-list-desktop-light.webp"><img src="r1/lib-list-desktop-light.webp" alt="候选 B 单列出版目录 1440px 亮色"></a>
-        <a href="r1/lib-list-phone-light.webp"><img src="r1/lib-list-phone-light.webp" alt="候选 B 单列出版目录 390px 手机端"></a>
-        <a href="r1/lib-list-desktop-dark.webp"><img src="r1/lib-list-desktop-dark.webp" alt="候选 B 单列出版目录 1440px 暗色"></a>
+    <div class="cand" data-nbdev-option="a1-workbench" data-nbdev-label="B 一体化左目录树 + 右稿面工作台">
+      <div class="cand-head">
+        <h3>B 一体化左目录树 + 右稿面工作台</h3>
+        <span class="lab-links" data-nbdev-skip>
+          <a href="http://127.0.0.1:4317/lab?c=NovelsChapterEditorR2&amp;s=cand-a1-workbench" target="_blank" rel="noopener">Lab 工作台</a>
+        </span>
       </div>
-      <p>单面板发丝线分列，状态、AI 声明、字数与更新时间同列对齐、可展示标签；但 52×78 缩封较克制、首屏行数偏紧凑。</p>
+      <div class="shots-two">
+        <a href="r2/a1-workbench-light.webp"><img src="r2/a1-workbench-light.webp" alt="候选 B 一体化左 280px 目录树配右稿面工作台 1440px 亮色"></a>
+        <a href="r2/a1-workbench-dark.webp"><img src="r2/a1-workbench-dark.webp" alt="候选 B 一体化左 280px 目录树配右稿面工作台 1440px 暗色"></a>
+      </div>
+      <p>跨章连续修稿切换少一步；但 280px 左树只能以小圆点表达双轨状态，批量调序、看字数和更新时间仍受列宽挤压。</p>
     </div>
   </div>
 </section>
 
-<section data-nbdev-question="reader-comment-style" data-nbdev-type="single" data-nbdev-recommend="margin" data-nbdev-required>
-  <h2>沉浸阅读页用页边气泡配并栏抽屉，还是段末角标配顶栏浮层？</h2>
-  <p class="rec"><strong>推荐 A 页边气泡 + 去顶栏 + 并栏抽屉：桌面端把近整屏让给暖纸正文，打开段评时暖纸左移与抽屉并读不遮字；390px 手机端共用顶部轻工具组与底部抽屉。</strong></p>
+<section data-nbdev-question="import-preview-container" data-nbdev-type="single" data-nbdev-recommend="b1-page" data-nbdev-required>
+  <h2>.txt / .md 两步导入的核对预览用独立主从双栏子页，还是宽屏 Dialog？</h2>
+  <p class="rec"><strong>推荐 A 独立主从双栏子页：整本拆章常达数十至数百章，独立子页把整屏高度留给左侧待导入清单与右侧宋体全文抽查，底部 64px 固定落盘条不易误触遮罩丢失已改名与合并记录。</strong></p>
   <div class="cands">
-    <div class="cand" data-nbdev-option="margin" data-nbdev-label="A 页边气泡 + 去顶栏 + 并栏抽屉">
-      <h3>A 页边气泡 + 去顶栏 + 并栏抽屉</h3>
-      <div class="stack">
-        <div class="shots-two">
-          <a href="r1/reader-margin-clean-light.webp"><img src="r1/reader-margin-clean-light.webp" alt="候选 A 1440px 亮色阅读态，去顶栏，右侧页边气泡，右下角轻浮工具组"></a>
-          <a href="r1/reader-margin-drawer-light.webp"><img src="r1/reader-margin-drawer-light.webp" alt="候选 A 1440px 亮色并栏段评抽屉，左侧暖纸完整可见，右侧抽屉顶部引号与底部发表栏完整露出"></a>
-        </div>
-        <div class="shots-reader-bottom">
-          <a href="r1/reader-margin-drawer-dark.webp"><img src="r1/reader-margin-drawer-dark.webp" alt="候选 A 1440px 暗色并栏段评抽屉"></a>
-          <a href="r1/reader-margin-phone-light.webp"><img src="r1/reader-margin-phone-light.webp" alt="候选 A 390px 手机端阅读态，顶部书名返回与轻工具组并排"></a>
-          <a href="r1/reader-margin-drawer-phone-light.webp"><img src="r1/reader-margin-drawer-phone-light.webp" alt="候选 A 390px 手机端底部段评抽屉"></a>
-        </div>
+    <div class="cand" data-nbdev-option="b1-page" data-nbdev-label="A 独立主从双栏子页">
+      <div class="cand-head">
+        <h3>A 独立主从双栏子页</h3>
+        <span class="lab-links" data-nbdev-skip>
+          <a href="http://127.0.0.1:4317/lab?c=NovelsImportWizardR2&amp;s=cand-b1-preview-page" target="_blank" rel="noopener">Lab 独立子页</a>
+        </span>
       </div>
-      <p>桌面端正文行内零打断、开抽屉时暖纸与评论并读；右下角轻浮工具组在 1180px 以下自动切换右侧覆盖，390px 收进纸面顶行不压字。</p>
+      <div class="shots-three-wide">
+        <a href="r2/b1-preview-light.webp"><img src="r2/b1-preview-light.webp" alt="候选 A 独立主从双栏子页 1440px 亮色，GB18030 乱码告警、仅看异常、U+FFFD 高亮与 64px 固定底栏"></a>
+        <a href="r2/b1-preview-dark.webp"><img src="r2/b1-preview-dark.webp" alt="候选 A 独立主从双栏子页 1440px 暗色"></a>
+        <a href="r2/b1-preview-phone-light.webp"><img src="r2/b1-preview-phone-light.webp" alt="候选 A 独立子页 390px 窄屏分段切换清单与预览"></a>
+      </div>
+      <p>顶部明确 1→2 步骤进度；左侧勾选、前言/含批注/乱码/空章徽标、改名与并入上一章操作舒展，右侧正文行宽接近阅读态。</p>
     </div>
-    <div class="cand" data-nbdev-option="inline" data-nbdev-label="B 段末角标 + 48px 顶栏 + 磨砂浮层">
-      <h3>B 段末角标 + 48px 顶栏 + 磨砂浮层</h3>
-      <div class="stack">
-        <div class="shots-two">
-          <a href="r1/reader-inline-clean-light.webp"><img src="r1/reader-inline-clean-light.webp" alt="候选 B 1440px 亮色阅读态，48px 顶栏与段末行内角标"></a>
-          <a href="r1/reader-inline-drawer-light.webp"><img src="r1/reader-inline-drawer-light.webp" alt="候选 B 1440px 亮色磨砂覆盖段评抽屉，纸面 0px 位移"></a>
-        </div>
-        <div class="shots-reader-bottom">
-          <a href="r1/reader-inline-drawer-dark.webp"><img src="r1/reader-inline-drawer-dark.webp" alt="候选 B 1440px 暗色磨砂覆盖段评抽屉"></a>
-          <a href="r1/reader-inline-phone-light.webp"><img src="r1/reader-inline-phone-light.webp" alt="候选 B 390px 手机端阅读态"></a>
-          <a href="r1/reader-inline-drawer-phone-light.webp"><img src="r1/reader-inline-drawer-phone-light.webp" alt="候选 B 390px 手机端底部段评抽屉"></a>
-        </div>
+    <div class="cand" data-nbdev-option="b2-dialog" data-nbdev-label="B 宽屏 Dialog">
+      <div class="cand-head">
+        <h3>B 宽屏 Dialog</h3>
+        <span class="lab-links" data-nbdev-skip>
+          <a href="http://127.0.0.1:4317/lab?c=NovelsImportWizardR2&amp;s=cand-b2-preview-dialog" target="_blank" rel="noopener">Lab 宽屏 Dialog</a>
+        </span>
       </div>
-      <p>常驻 48px 顶栏加底部阅读进度线，开抽屉时暖纸绝对 0px 位移；但顶栏长期占去垂直空间，段末角标在长段结尾略打断视线。</p>
+      <div class="shots-two">
+        <a href="r2/b2-dialog-light.webp"><img src="r2/b2-dialog-light.webp" alt="候选 B 宽屏 Dialog 导入核对 1440px 亮色"></a>
+        <a href="r2/b2-dialog-dark.webp"><img src="r2/b2-dialog-dark.webp" alt="候选 B 宽屏 Dialog 导入核对 1440px 暗色"></a>
+      </div>
+      <p>留在目录页上下文内、导入少量单章较轻；但上下外边距压缩双栏可视高度，长清单与乱码全文对照不如独立子页从容。</p>
     </div>
   </div>
 </section>
 
-<section data-nbdev-question="r1-detail-and-states" data-nbdev-type="confirm" data-nbdev-label="作品详情页与读者端边界态按本轮方案定稿" data-nbdev-required>
-  <h2>作品详情页与读者端边界态是否按当前方案定稿？</h2>
-  <p class="rec"><strong>推荐同意：详情页 public 与 unlisted 顶部固定 36px 导航轨零位移，缺封面护封、目录/评论 Tabs、暗色层级以及纯享、409 冲突保草稿、改稿前段评与 390px 轻点确认条均已在 1440px 与 390px 实测零溢出。</strong></p>
+<section data-nbdev-question="revision-history-container" data-nbdev-type="single" data-nbdev-recommend="c2-dialog">
+  <h2>章节版本历史与只读预览用独立宽 Dialog，还是右侧停靠 320px 历史栏？</h2>
+  <p class="rec"><strong>推荐 A 独立宽 Dialog：把只读旧版与正在编辑的本地草稿物理隔开，一眼分清当前不是在改线上稿，左 280px 清单配右宋体全文与一键回滚入口互不挤占。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="c2-dialog" data-nbdev-label="A 独立宽 Dialog">
+      <div class="cand-head">
+        <h3>A 独立宽 Dialog</h3>
+        <span class="lab-links" data-nbdev-skip>
+          <a href="http://127.0.0.1:4317/lab?c=NovelsChapterEditorR2&amp;s=history-dialog" target="_blank" rel="noopener">Lab 历史 Dialog</a>
+        </span>
+      </div>
+      <div class="shots-two">
+        <a href="r2/c2-history-dialog-light.webp"><img src="r2/c2-history-dialog-light.webp" alt="候选 A 独立宽 Dialog 版本历史与只读预览 1440px 亮色"></a>
+        <a href="r2/c2-history-dialog-dark.webp"><img src="r2/c2-history-dialog-dark.webp" alt="候选 A 独立宽 Dialog 版本历史与只读预览 1440px 暗色"></a>
+      </div>
+      <p>明确标识当前线上、回滚自 v1、导入来源与改稿备注，点回滚弹出二次确认；关闭即回到原编辑光标位置。</p>
+    </div>
+    <div class="cand" data-nbdev-option="c1-dock" data-nbdev-label="B 右侧停靠 320px 历史栏">
+      <div class="cand-head">
+        <h3>B 右侧停靠 320px 历史栏</h3>
+        <span class="lab-links" data-nbdev-skip>
+          <a href="http://127.0.0.1:4317/lab?c=NovelsChapterEditorR2&amp;s=history-sidepanel" target="_blank" rel="noopener">Lab 右侧停靠栏</a>
+        </span>
+      </div>
+      <div class="shots-three-wide">
+        <a href="r2/c1-history-dock-light.webp"><img src="r2/c1-history-dock-light.webp" alt="候选 B 工具栏下方不透明停靠 320px 历史栏配原位只读回放 1440px 亮色"></a>
+        <a href="r2/c1-history-dock-dark.webp"><img src="r2/c1-history-dock-dark.webp" alt="候选 B 工具栏下方不透明停靠 320px 历史栏 1440px 暗色"></a>
+        <a href="r2/c1-history-dock-phone-light.webp"><img src="r2/c1-history-dock-phone-light.webp" alt="候选 B 390px 窄屏历史栏折至底部"></a>
+      </div>
+      <p>与第 1 轮并栏抽屉同为工具栏下不透明停靠，零遮挡并禁用顶栏保存/发布；但复用主稿面做只读回放时，仍需靠顶部蓝色提示条区分编辑态与历史态。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r2-studio-and-states" data-nbdev-type="confirm" data-nbdev-label="创作中心总览、作品设置与异常边界态按当前方案定稿" data-nbdev-required>
+  <h2>创作中心总览、作品设置与异常边界态是否按当前方案定稿？</h2>
+  <p class="rec"><strong>推荐同意：作品四态（公开/仅凭链接/仅自己可见/已下架）、空态、精简新建弹窗、三列可见性与 unlisted 分享链接物理分层、二次改稿发布确认、409/422 原地保草稿及超 200 章禁用直发均已在 1440px 与 390px 实测零溢出。</strong></p>
+  <div class="group-links" data-nbdev-skip>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsStudioHomeR2&amp;s=works-list" target="_blank" rel="noopener">Lab 作品列表</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsStudioHomeR2&amp;s=works-empty" target="_blank" rel="noopener">Lab 空态</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsStudioHomeR2&amp;s=create-dialog" target="_blank" rel="noopener">Lab 新建弹窗</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsStudioHomeR2&amp;s=settings-unlisted" target="_blank" rel="noopener">Lab 设置（仅凭链接）</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsStudioHomeR2&amp;s=settings-draft-nocover" target="_blank" rel="noopener">Lab 设置（草稿无封面）</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsStudioHomeR2&amp;s=settings-removed" target="_blank" rel="noopener">Lab 设置（已下架）</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsChapterEditorR2&amp;s=editor-publish-dialog" target="_blank" rel="noopener">Lab 发布确认</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsChapterEditorR2&amp;s=editor-draft-conflict" target="_blank" rel="noopener">Lab 草稿冲突</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsChapterEditorR2&amp;s=editor-malformed-comment" target="_blank" rel="noopener">Lab 批注报错</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsImportWizardR2&amp;s=step1-upload" target="_blank" rel="noopener">Lab 导入上传</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsImportWizardR2&amp;s=step2-over-200-limit" target="_blank" rel="noopener">Lab 超 200 章</a>
+    <a href="http://127.0.0.1:4317/lab?c=NovelsImportWizardR2&amp;s=step2-toc-conflict" target="_blank" rel="noopener">Lab 导入目录冲突</a>
+  </div>
   <div class="stack">
     <div class="shots-two">
-      <a href="r1/detail-public-light.webp"><img src="r1/detail-public-light.webp" alt="作品详情页 public 公开态 1440px 亮色"></a>
-      <a href="r1/detail-unlisted-light.webp"><img src="r1/detail-unlisted-light.webp" alt="作品详情页 unlisted 仅凭链接可见态 1440px 亮色，与公开态头区 0px 位移"></a>
+      <a href="r2/studio-works-light.webp"><img src="r2/studio-works-light.webp" alt="创作中心作品列表 1440px 亮色，覆盖公开、仅凭链接、仅自己可见与已下架四态"></a>
+      <a href="r2/studio-works-dark.webp"><img src="r2/studio-works-dark.webp" alt="创作中心作品列表 1440px 暗色"></a>
     </div>
     <div class="shots-two">
-      <a href="r1/detail-nocover-light.webp"><img src="r1/detail-nocover-light.webp" alt="作品详情页无封面素纸护封与初次阅读态"></a>
-      <a href="r1/detail-comments-light.webp"><img src="r1/detail-comments-light.webp" alt="作品详情页作品评论 Tab，含作者置顶、软删占位与嵌套回复"></a>
-    </div>
-    <div class="shots-three">
-      <a href="r1/detail-public-dark.webp"><img src="r1/detail-public-dark.webp" alt="作品详情页 1440px 暗色"></a>
-      <a href="r1/detail-phone-light.webp"><img src="r1/detail-phone-light.webp" alt="作品详情页 390px 手机端，紧凑横排头区首屏露出目录"></a>
-      <a href="r1/lib-filtered-empty-light.webp"><img src="r1/lib-filtered-empty-light.webp" alt="书库筛选无结果空态，筛选条与计数行零位移"></a>
+      <a href="r2/studio-works-empty-light.webp"><img src="r2/studio-works-empty-light.webp" alt="创作中心首次进入无作品空态"></a>
+      <a href="r2/studio-create-dialog-light.webp"><img src="r2/studio-create-dialog-light.webp" alt="新建作品精简弹窗，仅含作品名、AI 创作方式与连载状态"></a>
     </div>
     <div class="shots-two">
-      <a href="r1/reader-outdated-light.webp"><img src="r1/reader-outdated-light.webp" alt="段评抽屉 409 revision_outdated 改稿冲突，底部原地警示条与刷新并保留草稿"></a>
-      <a href="r1/reader-detached-light.webp"><img src="r1/reader-detached-light.webp" alt="章末评论区改稿前的段评 Tab，保留原版段落引文与版本号"></a>
+      <a href="r2/studio-settings-unlisted-light.webp"><img src="r2/studio-settings-unlisted-light.webp" alt="作品设置 unlisted 仅凭链接可见 1440x900 首屏亮色，与草稿态并排对照"></a>
+      <a href="r2/studio-settings-draft-light.webp"><img src="r2/studio-settings-draft-light.webp" alt="作品设置 draft 无封面素纸护封 1440x900 首屏亮色"></a>
     </div>
-    <div class="shots-three">
-      <a href="r1/reader-pure-light.webp"><img src="r1/reader-pure-light.webp" alt="沉浸阅读纯享模式，一键关闭全部段评气泡"></a>
-      <a href="r1/reader-mobile-tapbar-light.webp"><img src="r1/reader-mobile-tapbar-light.webp" alt="390px 手机端轻点 0 评论段落，原文高亮配底部两段式轻确认条"></a>
-      <a href="r1/reader-margin-clean-light.webp"><img src="r1/reader-margin-clean-light.webp" alt="默认开启段评气泡态对照"></a>
+    <div class="shots-settings-pair">
+      <a href="r2/studio-settings-unlisted-full-light.webp"><img src="r2/studio-settings-unlisted-full-light.webp" alt="作品设置 unlisted 全页 1440x1180 亮色，展示复制与重置链接物理分层、评论开关、保存条与隔离删除区"></a>
+      <a href="r2/studio-settings-removed-dark.webp"><img src="r2/studio-settings-removed-dark.webp" alt="作品设置管理员已下架态 1440px 暗色，顶部红色原因横幅并锁定可见性单选"></a>
+    </div>
+    <div class="shots-three-phones">
+      <a href="r2/a2-toc-conflict-light.webp"><img src="r2/a2-toc-conflict-light.webp" alt="目录页 409 toc_conflict 提示条与刷新目录"></a>
+      <a href="r2/studio-works-phone-light.webp"><img src="r2/studio-works-phone-light.webp" alt="创作中心作品列表 390px 窄屏保底"></a>
+      <a href="r2/studio-settings-unlisted-phone-light.webp"><img src="r2/studio-settings-unlisted-phone-light.webp" alt="作品设置页 390px 窄屏保底"></a>
+    </div>
+    <div class="shots-two">
+      <a href="r2/editor-publish-dialog-light.webp"><img src="r2/editor-publish-dialog-light.webp" alt="二次改稿发布确认弹窗，含改稿备注与默认不勾的重置本章段落评论"></a>
+      <a href="r2/editor-draft-conflict-light.webp"><img src="r2/editor-draft-conflict-light.webp" alt="409 draft_conflict 原地保草稿冲突条，顶栏保存与发布禁用，覆盖按钮为 danger"></a>
+    </div>
+    <div class="shots-two">
+      <a href="r2/editor-malformed-comment-light.webp"><img src="r2/editor-malformed-comment-light.webp" alt="422 malformed_comment_tag 未闭合批注标签阻断发布并定位到第 2 段"></a>
+      <a href="r2/import-toc-conflict-light.webp"><img src="r2/import-toc-conflict-light.webp" alt="导入落盘 409 toc_conflict 冲突条，保留改名合并剔除并禁用底栏提交"></a>
+    </div>
+    <div class="shots-two">
+      <a href="r2/import-step1-upload-light.webp"><img src="r2/import-step1-upload-light.webp" alt="导入向导步骤 1 拖放上传区与大小/文件/章数上限"></a>
+      <a href="r2/import-step1-parsing-light.webp"><img src="r2/import-step1-parsing-light.webp" alt="导入向导步骤 1 解析进度与取消解析"></a>
+    </div>
+    <div class="shots-two">
+      <a href="r2/import-over-200-dark.webp"><img src="r2/import-over-200-dark.webp" alt="已选 248 章超过 200 章上限时禁用直接发布并在固定底栏状态槽说明（暗色）"></a>
+      <a href="r2/b1-preview-light.webp"><img src="r2/b1-preview-light.webp" alt="未超上限（5 章）底栏状态槽对照（亮色）"></a>
     </div>
   </div>
 </section>
 
 <section>
-  <h2>第 2 轮再看</h2>
+  <h2>直接落位，不用答</h2>
   <table>
-    <thead><tr><th>事项</th><th>安排</th></tr></thead>
+    <thead><tr><th>哪里</th><th>怎么落位</th></tr></thead>
     <tbody>
-      <tr><td>创作工作台与作品总览</td><td>第 2 轮出静态稿与评审板：作品列表、新建/编辑元信息、封面上传、`unlisted` 分享链接生成与撤销</td></tr>
-      <tr><td>卷章结构与章节编辑器</td><td>第 2 轮出静态稿：草稿与发布态双轨、发布修订版本历史、回滚提示</td></tr>
-      <tr><td>`.txt` / `.md` 导入向导</td><td>第 2 轮出静态稿：上传、目录与分章解析预览、直接发布阈值（200 章）与确认落盘</td></tr>
+      <tr><td>轻量管理员治理页（<code>/admin/works</code> 与审计日志）</td><td>复用创作中心 1040px 列表与筛选条结构，补作者/可见性检索、下架（原因弹窗）与恢复（确认目标可见性）及不可变只读审计表，在 <code>t06</code> 按 <code>docs/specs/site/novels.md</code> 实施</td></tr>
+      <tr><td>单区主按钮约束</td><td>出现 <code>409 draft_conflict</code>、<code>409 toc_conflict</code> 或历史只读回放条时，禁用工具栏「保存草稿 / 发布」与底栏导入主按钮；破坏性「覆盖线上草稿」使用 <code>danger</code></td></tr>
+      <tr><td>窄屏保底</td><td>创作工作台、编辑器与导入向导按桌面优先设计，<code>768px / 390px</code> 通过容器查询收折列宽与底栏，保证零横向溢出</td></tr>
+      <tr><td>私密 <code>&lt;comment&gt;</code> 批注</td><td>编辑态保留原标签并单独计出条数，发布时由 <code>@notnotype/nb-markdown-core</code> 自动剔除；标签未闭合时阻断发布并定位到具体段落</td></tr>
     </tbody>
   </table>
 </section>
@@ -153,6 +241,9 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <li>作品详情页（/novels/:workId）采用上部头区 + 下部 Tabs 切换「目录（默认，按卷折叠）」与「作品评论（带条数）」（会话确认）</li>
     <li>有评论段落默认显示轻量化数字气泡（可一键切纯享模式）；0 评论段落平时隐藏，桌面悬停或手机轻点才出现入口（会话确认）</li>
     <li>读者端全链路完整适配 390px 手机端，创作工作台与治理页以桌面端为主；第一版仅中文，结构预留多语言（会话确认）</li>
+    <li>书库首页（/）列表形态采用 A 双列书目卡（88×132 书封/素纸护封 + 四轨定高正文 + 零位移计数清除行）（第 1 轮）</li>
+    <li>沉浸阅读页与段评抽屉采用 A 页边气泡 + 去顶栏 + 并栏抽屉（1180px 以下磨砂覆盖，390px 顶部轻工具组与底部抽屉）（第 1 轮）</li>
+    <li>作品详情页（固定 36px 顶轨零位移）与读者端边界态（筛选空态、纯享、409 冲突保草稿、改稿前段评、390px 轻点确认条）按第 1 轮方案定稿（第 1 轮）</li>
   </ol>
 </section>
 </main>
