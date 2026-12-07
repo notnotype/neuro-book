@@ -24,7 +24,7 @@
     "scripts": {
         "test": "bun test",
         "nbstory": "bun src/cli.ts",
-        "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json && vue-tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.web-test.json && tsc --noEmit -p e2e/tsconfig.json",
+        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc --noEmit -p tsconfig.core.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.core.tsbuildinfo && vue-tsc --noEmit -p tsconfig.web.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.web.tsbuildinfo && tsc --noEmit -p tsconfig.web-test.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.web-test.tsbuildinfo && tsc --noEmit -p e2e/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/e2e-tsconfig.tsbuildinfo",
         "build:web": "bun run --cwd ../nb-layout build:package --web && vite build",
         "test:e2e": "bun run build:web && playwright test -c e2e/playwright.config.ts",
         "prepack": "bun run build:web"

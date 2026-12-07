@@ -36,7 +36,7 @@
     "scripts": {
         "dev": "nuxt dev playground",
         "build": "nuxt build playground",
-        "typecheck": "nuxt prepare playground && vue-tsc --noEmit && vue-tsc --noEmit -p playground",
+        "typecheck": "nuxt prepare playground && vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && vue-tsc --noEmit -p playground --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/playground.tsbuildinfo",
         "test": "nuxt prepare playground && vitest run",
         "test:e2e": "playwright test"
     },

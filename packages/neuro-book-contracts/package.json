@@ -24,7 +24,7 @@
         "yaml": "^2.8.2"
     },
     "scripts": {
-        "typecheck": "tsc --noEmit -p tsconfig.json",
+        "typecheck": "tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo",
         "test": "vitest run --config vitest.config.ts"
     },
     "devDependencies": {
