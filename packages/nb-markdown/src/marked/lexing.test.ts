@@ -69,7 +69,7 @@ describe("不带编辑器的词法", () => {
         }
     });
 
-    it("defaultMarkdownLexing() 与编辑器内置方言（不含 sticker）在全部编解码语料上词法树逐字相同", () => {
+    it("defaultMarkdownLexing() 与编辑器内置方言（不含 sticker）的组装清单与顺序在全部编解码语料上一致", () => {
         const editor = createMarkdownLanguage([...builtinSyntaxes().filter((entry) => entry.name !== "sticker").map((entry) => entry.syntax), coreSyntax]);
         const plain = defaultMarkdownLexing();
         const files = readdirSync(CORPUS).filter((name) => name.endsWith(".md"));

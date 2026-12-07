@@ -19,9 +19,11 @@ NeuroBook Markdown 方言的纯 TypeScript 底座，零 Vue / TipTap / DOM / Nod
 
 ## 已知边界与安全提示
 
-1. **词法树无批注单元 ≠ 原文无批注（保密边界）**：本包的词法为无损编辑设计，认不出的写法会原样保留到原样 HTML 或 `htmlEmbed` 单元中，包括但不限于：
-   - 内容为空，或只含换行（含 `<br>`）与空白的 `<comment body="…">…</comment>`；
-   - 被非方言成对 HTML 元素（例如 `<kbd>…</kbd>`、`<div>…</div>`）包裹的 `<comment>`；
-   - 落在 `<html>…</html>` 嵌入块内部的 `<comment>`。
-   对外发布净化器不得仅靠跳过 `commentInline` / `commentBlock` 单元来防止批注意见外泄，必须对全部原样单元与 `<html>` 块内容做失败关闭检查。
+1. **词法树无批注单元 ≠ 原文无批注，有批注单元 ≠ 父字段干净（保密边界）**：本包的词法为无损编辑设计，批注原文可能保留在多种单元与字段中，包括但不限于：
+   - 内容为空、仅含换行（含 `<br>`）与空白、跨空行、未闭合或自闭合的 `<comment>` / `<inline-comment>`（落入 `rawHtmlInline` / `html`）；
+   - 被非方言成对 HTML 元素（如 `<kbd>`、`<div>`）或同行 `<!-- … -->` 注释包裹的批注，以及 `<html>…</html>` 嵌入块内部；
+   - 链接标题 `link.title`、引用定义 `def` 与定义表 `tokens.links`、表格多出单元格的 `table.raw`；
+   - 父单元的 `raw` 与 `text`（例如 `image.text`、`link.text` 即使子 `tokens` 已含 `commentInline`，仍保留带 `body` 的原文）；
+   - `footnoteDef`、`mathBlock`、`mathInline`、`code`、`codespan`（代码内 `<comment>` 算正文还是拒收由上层发布净化器显式决策）。
+   对外发布净化器**不得**仅靠跳过 `commentInline` / `commentBlock` 或仅查原样 HTML 与 `htmlEmbed` 防泄漏：必须按白名单逐字段取公开内容（不信任父单元 `raw` / `text` / `title` 与 `tokens.links`），未知单元与未知字段一律失败关闭，并对最终产物复扫 `<comment`。
 2. **写作字数为独立按行扫描器**：`countWords` 与 `marked/dialects` 共用 `dialect.ts` 的行判据，但仍按行轻量扫描而不构建词法树；其与编辑器编解码器的已知偏差见 `docs/specs/workspace/markdown-dialect.md`。

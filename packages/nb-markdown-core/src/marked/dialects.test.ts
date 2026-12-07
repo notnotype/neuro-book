@@ -1,7 +1,7 @@
 /**
  * 纯 TS 内置方言词法测试（ADR 0066 决策 4）：
  * - 校验各内置方言 tokenizer 与 `defaultMarkdownLexing()` 的纯 TS 产出（不含 TipTap schema 名）；
- * - 固定 3 类无损词法不认领批注的样例，明确词法树无批注单元 ≠ 原文无批注（发布净化器需另查原样单元与 `htmlEmbed`）。
+ * - 固定无损词法不认领批注或父字段残留批注原文的样例，明确发布净化器必须按白名单逐字段提取并复扫 `<comment`。
  */
 
 import {describe, expect, it} from "bun:test";
@@ -84,6 +84,33 @@ describe("内置方言纯 TS 词法", () => {
         expect(collectTypes(insideEmbed)).not.toContain("commentInline");
         expect(collectTypes(insideEmbed)).not.toContain("commentBlock");
         expect(embedToken && "html" in embedToken ? String(embedToken.html) : "").toContain("私密意见6");
+
+        const linkTitle = lex(`[文](/a '<comment body="私密意见7">字</comment>')`);
+        expect(collectTypes(linkTitle)).not.toContain("commentInline");
+        expect(JSON.stringify(linkTitle)).toContain("私密意见7");
+
+        const defTokens = defaultMarkdownLexing().lexer().lex(`[r]: /a "<comment body=\\"私密意见8\\">字</comment>"\n\n[r]`);
+        expect(collectTypes([...defTokens])).not.toContain("commentInline");
+        expect(JSON.stringify(defTokens.links)).toContain("私密意见8");
+
+        const imageAlt = inlineOf(`![<comment body="私密意见9">字</comment>](a.png)`);
+        expect(collectTypes(imageAlt)).toContain("commentInline");
+        const imageToken = imageAlt[0];
+        expect(imageToken && "text" in imageToken ? String(imageToken.text) : "").toContain("私密意见9");
+
+        const crossBlank = lex(`甲<comment body="私密意见10">上段\n\n下段</comment>乙`);
+        expect(collectTypes(crossBlank)).not.toContain("commentInline");
+        expect(collectTypes(crossBlank)).not.toContain("commentBlock");
+        expect(JSON.stringify(crossBlank)).toContain("私密意见10");
+    });
+
+    it("color：对抗长空白与长数字串不触发灾难性回溯", () => {
+        const started = performance.now();
+        expect(onlyColor(`color:a${" ".repeat(4000)}b`, "color")).toBeNull();
+        expect(onlyColor("  COLOR : #abc ;  ", "color")).toBe("#abc");
+        expect(onlyColor("color: red;;", "color")).toBeNull();
+        expect(isColor(`rgb(${"1".repeat(40_000)}`)).toBe(false);
+        expect(performance.now() - started).toBeLessThan(200);
     });
 
     it("ruby：支持 text 属性、<rt> 与无注音，拒绝空底文或含格式底文", () => {

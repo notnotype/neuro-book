@@ -60,10 +60,11 @@ export function validateSyntaxContribution(descriptor: ContributionDescriptor): 
  * 贡献点（`web/builtin-syntaxes.ts`）。`order` 与标签名与各语法模块一致（`web/word-count.test.ts` 核对）。核心语法不是方言，
  * 排在全部方言之后。
  */
-// 类型级守卫：保证 TypeBox 推导出的 DialectDeclaration 始终可赋值给 nb-markdown-core 的 DialectDeclarationLike。
-type AssertDialectDeclarationAssignable = [DialectDeclaration] extends [DialectDeclarationLike] ? true : never;
-const _assertDialectDeclarationAssignable: AssertDialectDeclarationAssignable = true;
-void _assertDialectDeclarationAssignable;
+// 双向键集合 + 赋值守卫：避免任一侧新增可选字段时静默丢弃或导致桌面端与小说站计字规则分叉。
+type AssertExactKeys<A, B> = [Exclude<keyof A, keyof B>] extends [never] ? ([Exclude<keyof B, keyof A>] extends [never] ? true : never) : never;
+type AssertDialectDeclarationMatch = [DialectDeclaration] extends [DialectDeclarationLike] ? AssertExactKeys<DialectDeclaration, DialectDeclarationLike> : never;
+const _assertDialectDeclarationMatch: AssertDialectDeclarationMatch = true;
+void _assertDialectDeclarationMatch;
 
 export const BUILTIN_DIALECTS: Readonly<Record<string, DialectDeclaration>> = Object.fromEntries(
     Object.entries(BUILTIN_DIALECT_DECLARATIONS).map(([name, declaration]) => [

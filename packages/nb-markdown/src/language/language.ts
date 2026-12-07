@@ -15,9 +15,9 @@ import type {BlockWriter, InlineWriter, MarkdownSyntax, MarkWriter, ReadResolver
 
 export interface MarkdownLanguage {
     readonly marked: Marked;
-    /** 新的词法器：读入、写回校验与写前准备都用它（行内分词期间记下正在分的文字，见 `syntax/tags.ts` 的 `lexingInline`）。 */
+    /** 新的词法器：读入、写回校验与写前准备都用它（行内分词期间记下正在分的文字，见 `@notnotype/nb-markdown-core` `src/marked/tags.ts` 的 `lexingInline`）。 */
     lexer(): Lexer;
-    /** 读法对一部分文字另分词（`marked/lexing.ts` 的 `Lexing.blockTokens`、`inlineTokens`：照样遮罩原子）。 */
+    /** 读法对一部分文字另分词（`@notnotype/nb-markdown-core/marked` 的 `Lexing.blockTokens`、`inlineTokens`：照样遮罩原子）。 */
     blockTokens(lexer: Lexer, src: string): Token[];
     inlineTokens(lexer: Lexer, src: string): Token[];
     /** 各模块在一段文字里认出的原子范围（`Lexing.atomSpans`）。 */
@@ -75,7 +75,7 @@ export interface MarkdownLanguageOptions {
 
 /**
  * 组装。原样语法（`syntax/raw`）由这里追加在最后：它要知道全部方言标签，才不会抢走它们。分词的顺序与原子见
- * `marked/lexing.ts` 的 `createLexing`。
+ * `@notnotype/nb-markdown-core/marked` 的 `createLexing`。
  */
 export function createMarkdownLanguage(syntaxes: ReadonlyArray<MarkdownSyntax>, options: MarkdownLanguageOptions = {}): MarkdownLanguage {
     const blockOpens = new Map(syntaxes.flatMap((syntax) => Object.entries(syntax.blockOpens ?? {})));

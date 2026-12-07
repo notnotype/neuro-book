@@ -176,7 +176,7 @@ NeuroBook 已在 0.19.x 底座上落地工作台、世界引擎、剧情视图�
 </details>
 
 <details>
-<summary><strong>已发布的 npm 包（<code>@notnotype</code>，共 14 个）</strong></summary>
+<summary><strong>npm 包（<code>@notnotype</code>，已发布 13 个，另 1 个待首发）</strong></summary>
 
 <br />
 
@@ -195,7 +195,7 @@ NeuroBook 已在 0.19.x 底座上落地工作台、世界引擎、剧情视图�
 | [`@notnotype/nb-ui`](packages/nb-ui/README.md) | Vue 基础组件与主题（宿主用 Vite 与 Tailwind v4 编译） |
 | [`@notnotype/nb-agent-ui`](packages/nb-agent-ui/README.md) | Agent 对话视图 |
 | [`@notnotype/nb-form`](packages/nb-form/README.md) | 按数据 schema 画表单 |
-| [`@notnotype/nb-markdown-core`](packages/nb-markdown-core/README.md) | Markdown 方言纯 TS 判据、词法底座与写作字数 |
+| [`@notnotype/nb-markdown-core`](packages/nb-markdown-core/README.md) | Markdown 方言纯 TS 判据、词法底座与写作字数（待首发） |
 | [`@notnotype/nb-markdown`](packages/nb-markdown/README.md) | Markdown 的语言、编解码器与组件 |
 | [`@notnotype/nb-layout`](packages/nb-layout/README.md) | 布局：嵌套网格、尺寸求解、拖放落点与 Vue 组件（MIT，发编译产物，见 [ADR 0054](docs/adr/0054-nb-layout-general-library.md)） |
 

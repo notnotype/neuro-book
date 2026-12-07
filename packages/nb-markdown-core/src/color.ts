@@ -21,11 +21,11 @@ const NAMED_COLORS = new Set(
     ).split(" "),
 );
 
-const NUMBER = "[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?";
+const NUMBER = "[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[-+]?\\d+)?";
 const PERCENT = `${NUMBER}%`;
-const NUMBER_OR_PERCENT = `(?:${PERCENT}|${NUMBER}|none)`;
+const NUMBER_OR_PERCENT = `(?:${NUMBER}%?|none)`;
 const HUE = `(?:${NUMBER}(?:deg|grad|rad|turn)?|none)`;
-const ALPHA = `(?:${PERCENT}|${NUMBER}|none)`;
+const ALPHA = NUMBER_OR_PERCENT;
 /**
  * `rgb()`/`rgba()` 与 `hsl()`/`hsla()` 的参数：逗号写法三个或四个，空格写法三个、可带 `/ 透明度`（CSS Color 4）。`var()`、
  * `calc()` 这类引用与参数个数不对的都不是。
@@ -44,6 +44,12 @@ export function isColor(value: string): boolean {
 /** `style` 属性里只有一条 `属性: 颜色`（可带结尾的分号）时返回颜色，否则为 null。 */
 export function onlyColor(style: string | undefined, property: string): string | null {
     if (style === undefined) return null;
-    const matched = new RegExp(`^\\s*${property}\\s*:\\s*([^;]+?)\\s*;?\\s*$`, "iu").exec(style);
-    return matched !== null && isColor(matched[1] as string) ? (matched[1] as string) : null;
+    const trimmed = style.trim();
+    const body = trimmed.endsWith(";") ? trimmed.slice(0, -1).trimEnd() : trimmed;
+    if (body.includes(";")) return null;
+    const colon = body.indexOf(":");
+    if (colon === -1) return null;
+    if (body.slice(0, colon).trimEnd().toLowerCase() !== property.toLowerCase()) return null;
+    const value = body.slice(colon + 1).trimStart();
+    return value.length > 0 && isColor(value) ? value : null;
 }

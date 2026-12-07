@@ -12,7 +12,7 @@ import {stickerColonEscapes} from "../../../stickers";
 import {leftFlanking, rightFlanking} from "@notnotype/nb-markdown-core";
 import {normalizeLabel} from "../../syntax/types";
 
-/** 任意一个完整的开标签或闭标签（与 `syntax/tags.ts` 的写法相同）。 */
+/** 任意一个完整的开标签或闭标签（与 `@notnotype/nb-markdown-core/marked` 的 `tags.ts` 写法相同）。 */
 const TAG = /<\/?[A-Za-z][\w-]*(?:"[^"]*"|'[^']*'|[^>"'])*>/uy;
 
 /**

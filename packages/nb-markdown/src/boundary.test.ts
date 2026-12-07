@@ -27,11 +27,11 @@ const promptTextFiles = ["text.ts", "prompt-text.ts", "prompt-selection.ts", "pr
 
 /**
  * 纯 TS 子路径 `./marked`（保留兼容再导出，实现位于 `@notnotype/nb-markdown-core/marked`）。
- * 运行时只许引 `@notnotype/nb-markdown-core/marked`、`marked`、`marked-cjk-friendly`、`entities`。
+ * 运行时只许引 `@notnotype/nb-markdown-core/marked`。
  */
 const MARKED_ROOT = join(SOURCE_ROOT, "marked");
 const markedFiles = readdirSync(MARKED_ROOT).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => join(MARKED_ROOT, name));
-const marked: ImportRule = {packages: [/^@notnotype\/nb-markdown-core\/marked$/u, /^marked$/u, /^marked-cjk-friendly$/u, /^entities$/u], within: SOURCE_ROOT};
+const marked: ImportRule = {packages: [/^@notnotype\/nb-markdown-core\/marked$/u], within: SOURCE_ROOT};
 
 /** `@notnotype/nb-ui/text` 是文字值的纯数据层（docs/specs/ui/i18n.md），`@notnotype/nb-markdown-core` 根入口只引 `entities`、不引 `marked`。 */
 const core: ImportRule = {packages: [/^entities$/u, /^@notnotype\/nb-ui\/text$/u, /^@notnotype\/nb-markdown-core$/u], typeOnly: [/^@tiptap\//u, /^marked$/u], within: SOURCE_ROOT};
@@ -64,7 +64,7 @@ describe("包的导入", () => {
         expect(relativeImportsOutside(promptTextFiles, allowed)).toEqual([]);
     });
 
-    it("纯 TS 子路径 marked 只引 marked、marked-cjk-friendly、entities，相对导入只到 src/marked、src 根上的文件与 tags.ts", () => {
+    it("纯 TS 子路径 marked 只再导出 @notnotype/nb-markdown-core/marked，相对导入只到 src/marked 与 src 根上的文件", () => {
         expect(scanImports(markedFiles, marked)).toEqual([]);
         const allowed = (target: string): boolean => markedFiles.includes(`${target}.ts`) || markedFiles.includes(target) || (dirname(target) === SOURCE_ROOT && !(existsSync(target) && statSync(target).isDirectory()));
         expect(relativeImportsOutside(markedFiles, allowed)).toEqual([]);

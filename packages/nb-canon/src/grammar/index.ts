@@ -1,5 +1,5 @@
 /**
- * `@notnotype/nb-canon/grammar`：条目主文字的写法（docs/specs/canon/rendering.md）。纯 TS，只依赖 `@notnotype/nb-markdown/marked`、
+ * `@notnotype/nb-canon/grammar`：条目主文字的写法（docs/specs/canon/rendering.md）。纯 TS，只依赖 `@notnotype/nb-markdown-core/marked`、
  * `marked` 与 `acorn`，浏览器（编辑器、阅读视图）与后端（内核）共用同一份，读法与检查的结果逐字相同。
  */
 

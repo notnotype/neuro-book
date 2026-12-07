@@ -76,7 +76,7 @@
 
 ## 本机发布
 
-以源码发布的 11 个工作区包（nb-story 与它依赖的 10 个，[ADR 0029](../adr/0029-workspace-packages-publish-source-to-npm.md)、[ADR 0052](../adr/0052-non-stale-file-lock-package.md)、[ADR 0066](../adr/0066-official-site-novels-content-and-comment-model.md)）与先生成再发布的包（应用 `@notnotype/neuro-book` 与插件 SDK `@notnotype/nb-plugin-sdk`，[ADR 0033](../adr/0033-app-delivered-as-built-npm-package.md)；nb-layout 首发之后也在其中）在本机也能发，用于首发还没有信任配置的包与流水线不可用时。改版本与发布都要开发者授权，`release:publish` 由开发者执行：
+以源码发布的 11 个工作区包（nb-story 与它依赖的 10 个；[ADR 0029](../adr/0029-workspace-packages-publish-source-to-npm.md)、[ADR 0052](../adr/0052-non-stale-file-lock-package.md)；`nb-markdown-core` 抽包见 [ADR 0066](../adr/0066-official-site-novels-content-and-comment-model.md) 决策 4，首发决定待按 ADR 0029 决策 6 追认）与先生成再发布的包（应用 `@notnotype/neuro-book` 与插件 SDK `@notnotype/nb-plugin-sdk`，[ADR 0033](../adr/0033-app-delivered-as-built-npm-package.md)；nb-layout 首发之后也在其中）在本机也能发，用于首发还没有信任配置的包与流水线不可用时。改版本与发布都要开发者授权，`release:publish` 由开发者执行：
 
 1. 改版本，合入 master（同上文“发版”的第 1、2 步）。本机发布不经 `release:prepare`，要发的包的变更记录不会自动定稿：同一个提交里手工把 `## [Unreleased]` 下的条目定稿成 `## [<版本>] - <发布那天>`，上面留一个空的 `## [Unreleased]`（nb-layout 0.3.0 漏了这一步，发布后才补）。
 2. 推 master：README 的图片用 GitHub 上的地址，没推送时 npm 页面看不到；发布门禁会查。

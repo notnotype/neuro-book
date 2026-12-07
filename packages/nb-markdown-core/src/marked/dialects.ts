@@ -12,12 +12,16 @@
  *
  * 注：`callout` 在 `blockquote` 读阶段经 `parseCalloutHead` 识别；`sticker` 依赖宿主表情表，留在 `@notnotype/nb-markdown`。
  *
- * **安全与保密边界**：本文件的词法规则面向无损编辑，认不出的写法会原样落入原样 HTML 或 `htmlEmbed` 单元。
- * 词法树中不存在 `commentInline` / `commentBlock` 单元，**不代表**原文中不存在 `<comment>` / `<inline-comment>`：
- * 1. 内容为空，或只含换行（含 `<br>`）与空白的批注不认领；
- * 2. 被非方言成对 HTML 元素（如 `<kbd>`、`<div>`）包裹的批注会被原样规则整段捕获；
- * 3. `<html>…</html>` 嵌入块内部不做分词。
- * 对外发布净化器必须另行检查所有原样单元与 `<html>` 块内容并失败关闭。
+ * **安全与保密边界**：本文件的词法规则面向无损编辑，认不出的写法会原样保留，且部分已识别父单元仍携带原文。
+ * 词法树中不存在 `commentInline` / `commentBlock` 单元，**不代表**原文中不存在 `<comment>` / `<inline-comment>`；
+ * 即使存在 `comment*` 子单元，父单元字段上也可能残留带 `body` 的原文，已知路径包括但不限于：
+ * 1. 内容为空、仅含换行（含 `<br>`）与空白、跨空行、未闭合或自闭合的批注标签（落入 `rawHtmlInline` / `html`）；
+ * 2. 被非方言成对 HTML 元素（如 `<kbd>`、`<div>`）或同行 HTML 注释包裹的批注，以及 `<html>…</html>` 嵌入块内部；
+ * 3. 链接标题 `link.title`、引用定义 `def` 与定义表 `tokens.links`、表格溢出单元格的 `table.raw`；
+ * 4. 父单元 `raw` / `text`（例如 `image.text`、`link.text` 在子单元已拆出 `commentInline` 时仍保留带 `body` 的整段原文）；
+ * 5. `footnoteDef`、`mathBlock`、`mathInline`、`code`、`codespan`（代码内 `<comment>` 是否视为正文由发布净化器显式决策）。
+ * 对外发布净化器**不得**仅靠跳过 `comment*` 或只扫原样 HTML 与 `htmlEmbed` 防泄漏：必须按白名单逐字段提取公开内容
+ * （不信任父单元 `raw`/`text`/`title` 与 `tokens.links`），对未知单元和未知字段失败关闭，并对最终公开产物复扫 `<comment`。
  */
 
 import {decodeHTMLStrict} from "entities";
@@ -87,7 +91,7 @@ export const commentLexing: MarkdownLexing = {
 export const ALIGN_VALUES = ["left", "center", "right", "justify"] as const;
 export type AlignValue = (typeof ALIGN_VALUES)[number];
 
-const ALIGN_ALLOWED: Readonly<Record<string, true>> = {left: true, center: true, right: true, justify: true};
+const ALIGN_ALLOWED: Readonly<Record<string, true>> = Object.fromEntries(ALIGN_VALUES.map((value) => [value, true]));
 const acceptsAlign = (open: OpenTag): boolean => ALIGN_ALLOWED[open.attributes.get("value") ?? ""] === true;
 
 const alignMarked: MarkedExtension = {

@@ -165,7 +165,7 @@ Smoke：不适用——本能力没有独立的运行入口，由 [`canon.projec
 ## 实现合同
 
 - **公开入口**：`@notnotype/nb-canon`：`blockProblem`、`analyzeBlock`、`normalizeBlockSource`、`renderEntryForAuthor`、`renderEntryForAgent`、`renderBlockForAuthor`、`renderBlockForAgent`、`splitBlocks`、`evaluate`、`MAX_BLOCK_LENGTH`；`@notnotype/nb-canon/grammar`：`parseEntryText`、`checkEntryText`、`decorateEntryText`、`stripEntryText`、`canonicalEntryText`；读取视图 `CanonReadView.renderPlain` 与类型 `PlainBlock`、`PlainProblem`、`PlainOptions`（`@notnotype/nb-canon/schema`）；应用侧 `canonWorldContract` 的 `render`。
-- **owner 与依赖方向**：文法在 `nb-canon/grammar`（建在 `nb-markdown/marked` 上，编辑器的条目语法模块用同一份）；按源文的分析与三种渲染在 `nb-canon/render`，经引擎只读取值；写入前的规范化与写入检查在世界的发布里。不依赖应用包；canon 插件的远程层只转发。
+- **owner 与依赖方向**：文法在 `nb-canon/grammar`（建在 `nb-markdown-core/marked` 上，编辑器的条目语法模块用同一份）；按源文的分析与三种渲染在 `nb-canon/render`，经引擎只读取值；写入前的规范化与写入检查在世界的发布里。不依赖应用包；canon 插件的远程层只转发。
 - **关键不变量**：
   - 不过检查的写入拒收并指出块、行、列；整篇写入、变更里的整段替换、`editEntries` 的各种写法都先规范化再检查（输出 1、18、19）：[`rendering.test.ts`](../../../packages/nb-canon/tests/rendering.test.ts)“canon.rendering 输出 1、3、18：写入时检查与规范写法”“输出 1、18、19（审查补）：规范化与基线的边界”。
   - 未知在比较、逻辑、条件里按三值逻辑传（输出 5）：[`rendering.test.ts`](../../../packages/nb-canon/tests/rendering.test.ts)“canon.rendering 输出 5：三值逻辑”。

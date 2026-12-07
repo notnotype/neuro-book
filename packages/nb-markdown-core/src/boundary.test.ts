@@ -6,8 +6,8 @@
  */
 
 import {describe, expect, it} from "bun:test";
-import {existsSync, readdirSync, readFileSync, statSync} from "node:fs";
-import {dirname, join, resolve} from "node:path";
+import {readdirSync, readFileSync} from "node:fs";
+import {join} from "node:path";
 
 import {scanImports, sourceFiles, type ImportRule} from "@notnotype/neuro-book-test-support/import-boundary";
 
@@ -24,7 +24,7 @@ const rootFiles = readdirSync(SOURCE_ROOT, {withFileTypes: true})
     .filter((entry) => entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts"))
     .map((entry) => join(SOURCE_ROOT, entry.name));
 
-const rootRule: ImportRule = {packages: [/^entities$/u], within: SOURCE_ROOT};
+const rootRule: ImportRule = {packages: [/^entities$/u], within: SOURCE_ROOT, excluding: join(SOURCE_ROOT, "marked")};
 const allRule: ImportRule = {packages: ALLOWED_PACKAGES.map(exactly), within: SOURCE_ROOT};
 
 describe("nb-markdown-core 导入边界", () => {
@@ -32,18 +32,13 @@ describe("nb-markdown-core 导入边界", () => {
         expect(Object.keys(PACKAGE_JSON.dependencies ?? {}).sort()).toEqual([...ALLOWED_PACKAGES].sort());
     });
 
-    it("根入口 `.`（src/*.ts）运行时只引 entities，不引 marked 或 src/marked/", () => {
+    it("根入口 `.`（src/*.ts）运行时只引 entities，不引 marked 或 src/marked/（含动态 import）", () => {
         expect(scanImports(rootFiles, rootRule)).toEqual([]);
-        const intoSubdirectories = rootFiles.flatMap((file) =>
-            [...readFileSync(file, "utf8").matchAll(/(?:from|import)\s*"(\.[^"]*)"/gu)]
-                .map((match) => match[1]!)
-                .filter((specifier) => {
-                    const target = resolve(dirname(file), specifier);
-                    return dirname(target) !== SOURCE_ROOT || (existsSync(target) && statSync(target).isDirectory());
-                })
-                .map((specifier) => `${file}: ${specifier}`),
-        );
-        expect(intoSubdirectories).toEqual([]);
+        // 若将来在 src/ 下新增其他子目录，同样禁止根入口引入。
+        const subdirs = readdirSync(SOURCE_ROOT, {withFileTypes: true}).filter((entry) => entry.isDirectory()).map((entry) => join(SOURCE_ROOT, entry.name));
+        for (const subdir of subdirs) {
+            expect(scanImports(rootFiles, {packages: [/^entities$/u], within: SOURCE_ROOT, excluding: subdir})).toEqual([]);
+        }
     });
 
     it("全包仅导入白名单依赖与本包源码，不含 Vue/TipTap/TypeBox/node:/bun:", () => {
