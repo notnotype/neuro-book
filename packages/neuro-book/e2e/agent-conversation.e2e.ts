@@ -18,7 +18,7 @@ import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
-import {approvedByOf} from "./agent-chat";
+import {approvedByOf, choosePickedProfile, newAgentSession} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
@@ -88,14 +88,6 @@ async function runCommand(page: Page, text: string): Promise<void> {
     await page.keyboard.press("Enter");
 }
 
-/** 新建一段会话：经命令面板，不依赖右轨视图段里的“新对话”在不在（视图段收着、展开着、没挂上时都一样）。 */
-const newSession = async (page: Page): Promise<void> => {
-    await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("新建 Agent 会话");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("[data-agent-welcome]")).toBeVisible();
-};
-
 /** 右栏对话视图所在面板头的标题按钮：视图接管标题区后，头的中间一列在它里面（conversation.md 输出 44）。 */
 const CONVERSATION_VIEW = "nbook.agent.conversation";
 const conversationHandle = (page: Page) => page.locator(`[data-panel-tab="view:${CONVERSATION_VIEW}"]`);
@@ -105,7 +97,7 @@ const panelHeadOf = (page: Page, viewId: string) => page.locator(`[data-panel-he
 test("展开列表（conversation.md 输出 2、3、44、57）：点底段“会话历史”展开右轨，列表在右轨里、对话的头仍在面板头里；会话一页点一行在同一个视图打开；点展开按钮收回快切列", async ({page}) => {
     await page.setViewportSize({width: 1600, height: 900});
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     const rail = page.locator('[data-rail="auxiliarybar"]');
     await expect(rail).toHaveAttribute("data-rail-state", "collapsed");
     await expect(page.locator("[data-messages-list-panel]")).toHaveCount(0);
@@ -137,7 +129,7 @@ test("展开列表（conversation.md 输出 2、3、44、57）：点底段“会
 // 覆盖 conversation.md 输出 44（停靠时照旧接管标题区，左列只留返回）、57：头的标题在面板头里；左列没有“新建”，按标题不开列表、不展开右轨。
 test("对话写在面板头上（conversation.md 输出 44、57）：停靠时头在面板头里，左列没有“新建”（挪进了右轨的视图段）；按标题不开列表、不展开右轨", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     const handle = conversationHandle(page);
     const rail = page.locator('[data-rail="auxiliarybar"]');
     await expect(handle.locator("[data-header-title]")).toBeVisible();
@@ -173,7 +165,7 @@ const hitIn = (page: Page, at: {x: number; y: number}, selector: string): Promis
 // 覆盖 workbench/views.md 输出 19“自绘头”、ui/workbench-layout.md 输出 51“顶格”、conversation.md 输出 57“浮动”：单标签浮动窗里没有面板头那一行，聊天头顶到窗口顶；视图段在窗的右边缘、“回到停靠”在它顶格；按空白、标题拖窗口，按钮上不起拖；空白处右键是“移动到”；标题按钮聚焦才显示。窗里成不了多标签（workbench/views.md 输出 22 的位置限制），所以“成了标签条时面板头回来”不再有这个场景。
 test("浮动窗里自绘头（workbench/views.md 输出 19 的“自绘头”，ui/workbench-layout.md 输出 51，conversation.md 输出 57）：没有面板头那一行，聊天头同高顶到窗口顶；视图段在窗的右边缘，“回到停靠”在它的顶格；按空白、标题拖窗口，视图段的按钮上不起拖；空白处右键是“移动到”；标题按钮聚焦才显示", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await input(page).click();
     await page.keyboard.type("头搬家前写的字");
     const node = await page.locator(`[data-content="view:${CONVERSATION_VIEW}"]`).elementHandle();
@@ -314,10 +306,10 @@ test("验收 1：发一条，看到回复与状态栏；刷新后回到同一会
 test("第一屏：没有消息时是欢迎、最近对话与主创的开场指令；点一条指令，输入框里是它（conversation.md 输出 41）", async ({page}) => {
     await script("回复。");
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await send(page, "先聊一句");
     await expect(page.getByText("回复。")).toBeVisible();
-    await newSession(page);
+    await newAgentSession(page);
     const welcome = page.locator("[data-agent-welcome]");
     await expect(welcome.getByRole("heading", {name: "NeuroBook 创作工作区"})).toBeVisible();
     // 刚才那段会话出现在最近对话里（标题可能还没生成，按条数看）。
@@ -332,7 +324,7 @@ test("第一屏：没有消息时是欢迎、最近对话与主创的开场指�
 
 test("验收 2：Agent 改文件：向导显示 diff，收起再展开，批准后文件变了；拒绝并附言，模型收到这段话", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script({tool: "edit", args: {path: "project://正文/第三章.md", old_string: "他没有回头。", new_string: "他回头看了一眼。"}}, "改好了");
     await send(page, "改第三章");
     const wizard = page.locator("[data-agent-wizard]");
@@ -363,7 +355,7 @@ test("验收 2：Agent 改文件：向导显示 diff，收起再展开，批准�
 
 test("一条回复多个调用：一起问，全部选完才提交，都批了才执行", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script({tools: [{tool: "write", args: {path: "user://一.md", content: "一"}}, {tool: "write", args: {path: "user://二.md", content: "二"}}]}, "两个都处理了");
     await send(page, "写两个文件");
     const wizard = page.locator("[data-agent-wizard]");
@@ -378,7 +370,7 @@ test("一条回复多个调用：一起问，全部选完才提交，都批了�
 
 test("验收 3：提问：单选加其它、多选、表单各答一次，结果回到模型", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script({tool: "ask", args: {questions: [
         {question: "视角？", options: [{label: "第一人称"}, {label: "第三人称"}]},
         {question: "哪些伏笔？", multiSelect: true, options: [{label: "钟声"}, {label: "父亲的表"}]},
@@ -404,7 +396,7 @@ test("验收 3：提问：单选加其它、多选、表单各答一次，结果
 
 test("验收 4：两个窗口开同一会话，一个批准，另一个的向导消失", async ({page, context}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script("先说一句");
     await send(page, "开始");
     await expect(page.getByText("先说一句")).toBeVisible();
@@ -433,7 +425,7 @@ const queuedHead = (page: Page) => page.locator("[data-queued-head]");
 
 test("验收 5：服务端在运行中重启：重新加载后回到这个会话，显示中断的样子，排着的话显示已暂停；回车先接着跑中断的那一轮，再发出排着的话", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await control("/hold");
     await script("不会看到这条");
     await send(page, "写一章");
@@ -469,7 +461,7 @@ test("验收 5：服务端在运行中重启：重新加载后回到这个会话
 
 test("验收 8：运行中排两条、点停止，两条显示已暂停；写一句回车，合成的一条先跑；停止键旁的箭头“停止并清空排队”清掉排着的话", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await control("/hold");
     await script("不会看到这条");
     await send(page, "开始");
@@ -531,7 +523,7 @@ async function checkWorkingScene(page: Page, options: {readonly theme: string; r
         await page.keyboard.type("打开对话");
         await page.keyboard.press("Enter");
         await expect(input(page)).toBeVisible();
-        await newSession(page);
+        await newAgentSession(page);
         await control("/hold");
         await script("好了");
         await send(page, "写一章");
@@ -573,12 +565,12 @@ test("验收 6：把对话打开到编辑区页面：能发消息", async ({page
 
 test("状态栏的活动条目：等用户时显示，点一下切到那个会话", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script({tool: "write", args: {path: "user://活动.md", content: "内容"}}, "好了");
     await send(page, "写");
     const item = page.locator("[data-workbench-item='nbook.agent.activity']");
     await expect(item).toContainText("1 等你处理");
-    await newSession(page);
+    await newAgentSession(page);
     await item.click();
     await expect(page.locator("[data-agent-wizard]")).toBeVisible();
     await page.locator("[data-approval-decision='deny']").click();
@@ -700,7 +692,7 @@ test("上下文详情：点圆环打开，看到组成；展开系统提示词�
 test("改写历史：编辑重发开新分支，切换器切回原来的；重试", async ({page}) => {
     await script("第一版回复");
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await send(page, "原来的话");
     await expect(page.getByText("第一版回复")).toBeVisible();
 
@@ -735,7 +727,7 @@ test("改写历史：编辑重发开新分支，切换器切回原来的；重�
 test("分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去", async ({page}, testInfo) => {
     await script("第一版回复");
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await send(page, "问一句");
     await expect(page.getByText("第一版回复")).toBeVisible();
     const assistant = page.locator(".acv-message[data-role='assistant']");
@@ -768,7 +760,7 @@ test("分支树：列表与图，图默认从上往下、能换方向；选别�
 test("输入框：@ 引用项目文件；/rename、/model、/new；草稿切会话、刷新后还在；上方向键调历史", async ({page}) => {
     await script("回复");
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await input(page).click();
     await page.keyboard.type("看看 @第三");
     const item = page.getByRole("option", {name: /第三章/u}).or(page.getByRole("menuitem", {name: /第三章/u})).first();
@@ -800,6 +792,7 @@ test("输入框：@ 引用项目文件；/rename、/model、/new；草稿切会�
     await page.keyboard.type("没写完的字");
     // 头上不再有“新建”（输出 44、57）：新对话在右轨视图段里。
     await page.locator("[data-messages-new-session]").click();
+    await choosePickedProfile(page);
     await expect(page.locator("[data-agent-welcome]")).toBeVisible();
     await expect(input(page)).not.toContainText("没写完的字");
     // 完整列表在右轨展开之后：点底段“会话历史”，会话一页里选。
@@ -826,7 +819,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 test("附件：选图片上传，消息里显示；模型不能看图时请求里换成一行字；读取路由给图，带脚本的 SVG 进沙箱、超限被拒", async ({page}, testInfo) => {
     await script("收到图了");
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await page.locator("[data-composer-action='plus']").waitFor();
     await page.locator(".acv-composer__file-input").setInputFiles({name: "封面.png", mimeType: "image/png", buffer: PNG});
     await expect(page.getByRole("list", {name: "附件"}).getByRole("listitem")).toHaveCount(1);
@@ -880,7 +873,7 @@ test("附件：选图片上传，消息里显示；模型不能看图时请求�
 
 test("Agent 模式：还没有会话时选计划；写作品被拦；写计划、批准并开始后切回；Shift+Tab 切换", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     const mode = page.locator('[data-composer-action="mode"]');
     await expect(mode).toContainText("普通");
     await mode.click();
@@ -923,7 +916,7 @@ test("会话文件在工作台里（resources 切片 3）：改动标签按全�
     const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><rect width=\"24\" height=\"24\" fill=\"#c33\"/></svg>";
     await openConversation(page);
     const before = await sessionIds();
-    await newSession(page);
+    await newAgentSession(page);
     await script(
         {tools: [
             {tool: "write", args: {path: "session://plan.md", content: "# 第一版计划\n\n先写第一步。"}},
@@ -993,11 +986,11 @@ test("@ 引用会话里的文件（conversation.md 输出 28）：菜单里出�
     await openConversation(page);
     const before = await sessionIds();
     // 第一个会话写 elder-plan.md，第二个会话（当前）写 plan.md：@ 只找当前会话的。
-    await newSession(page);
+    await newAgentSession(page);
     await script({tool: "write", args: {path: "session://elder-plan.md", content: "# 旧会话的计划\n"}}, "旧的写好了");
     await send(page, "写旧的");
     await expect(page.getByText("旧的写好了")).toBeVisible();
-    await newSession(page);
+    await newAgentSession(page);
     await script({tool: "write", args: {path: "session://plan.md", content: "# 新会话的计划\n\n先写第一步。"}}, "新的写好了");
     await send(page, "写新的");
     await expect(page.getByText("新的写好了")).toBeVisible();
@@ -1038,7 +1031,7 @@ test("@ 引用会话里的文件（conversation.md 输出 28）：菜单里出�
 
 test("Profile 的笔记（resources 切片 3）：Agent 写 profile:// 的文件，改动标签的标题是 profiles://<当前 Profile>/ 开头的全局地址，点开是写进去的内容", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script({tool: "write", args: {path: "profile://notes/x.md", content: "# Profile 笔记\n\n跨会话的记事。"}}, "笔记写好了");
     await send(page, "记一条 Profile 笔记");
     const wizard = page.locator("[data-agent-wizard]");
@@ -1056,7 +1049,7 @@ test("Profile 的笔记（resources 切片 3）：Agent 写 profile:// 的文件
 
 test("方案认得、挂载点不存在的地址（resources 切片 3）：点对话里的引用，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script("引用一个不存在的 Profile：[没有的笔记](profiles://不存在的/x.md)");
     await send(page, "给个不存在的 Profile 链接");
     const link = page.getByText("没有的笔记");
@@ -1077,7 +1070,7 @@ test("权限规则：以后都允许写进用户规则；设置页列出我的�
     await writeFile(rulesFile, JSON.stringify([{tool: "nbook.agent.shell", when: {type: "command", pattern: "git push *"}, action: "deny", reason: "先问我"}, {tool: "nbook.agent.write", action: "allow"}]));
     try {
         await openConversation(page);
-        await newSession(page);
+        await newAgentSession(page);
         // 同一批里两条：同一拍追加，两条都要存下。
         await script({tools: [{tool: "shell", args: {command: "mkdir 新目录"}}, {tool: "shell", args: {command: "touch 新目录/一"}}]}, "建好了");
         await send(page, "建个目录");
@@ -1114,7 +1107,7 @@ test("权限规则：以后都允许写进用户规则；设置页列出我的�
 test("压缩：/compact 带要求，出现带详情的分隔线，点开看到方法与要求；菜单里没有还没做的命令", async ({page}) => {
     await script("答一", "摘要正文");
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await send(page, "第一问");
     await expect(page.getByText("答一")).toBeVisible();
     await input(page).click();
@@ -1143,7 +1136,7 @@ test("重新读取：改了项目的 AGENTS.md 后 /reload，出现“已重新�
     try {
         await script("答一", "答二", "答三");
         await openConversation(page);
-        await newSession(page);
+        await newAgentSession(page);
         await send(page, "第一问");
         await expect(page.getByText("答一", {exact: true})).toBeVisible();
         // 前提：会话开场读到了建会话时的规则；这时还没有线。
@@ -1202,7 +1195,7 @@ async function expand(summary: ReturnType<Page["locator"]>): Promise<void> {
 
 test("eval（eval.md 验收 2；agent-conversation-view“有子调用的调用”）：代码里调的写工具要批准，向导写明是 eval 里的调用；批准一次、拒绝一次，卡片运行中写已调用几次，结束后写读改了几个文件，改了的与被拒的两次露在卡片下；点开看得到输出", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     const code = [
         "await tool.read({path: 'project://正文/第三章.md'});",
         "await tool.edit({path: 'project://正文/第三章.md', old_string: '巷口的灯灭了。', new_string: '巷口的灯还亮着。'});",
@@ -1251,7 +1244,7 @@ const rememberButtons = (page: Page, decision: "allow-session" | "allow-always")
 // 覆盖 conversation.md 验收 15（permissions.md 输出 26、27）的前两段：写会话自己的目录不问，写作品问并写明为什么问；批准后详情写放行来源。
 test("验收 15（审批来源）：审批模式“每次询问”下写 session:// 不弹向导、详情写会话自己的目录；写作品弹向导，第一行写审批模式、两个记住类按钮都在，批准后详情写你批准的", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script({tool: "write", args: {path: "session://plan.md", content: "# 计划\n"}}, "会话里写好了");
     await send(page, "写会话文件");
     await expect(page.getByText("会话里写好了")).toBeVisible();
@@ -1271,7 +1264,7 @@ test("验收 15（审批来源）：审批模式“每次询问”下写 session
 
 test("验收 15（本会话都批准）：写作品时点“本会话都批准”，再写一次作品不问，详情写本会话批准过", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script({tool: "write", args: {path: "project://正文/新稿二.md", content: "二。\n"}}, "第一份好了");
     await send(page, "写第一份");
     await expect(approvalReason(page)).toHaveText("审批模式是“每次询问”");
@@ -1289,7 +1282,7 @@ test("验收 15（本会话都批准）：写作品时点“本会话都批准�
 
 test("验收 15（改用户设置总要问）：写 user:// 时第一行是“改用户设置总要问”，两个记住类按钮都没有", async ({page}) => {
     await openConversation(page);
-    await newSession(page);
+    await newAgentSession(page);
     await script({tool: "write", args: {path: "user://便条.md", content: "内容"}}, "没有写");
     await send(page, "写用户设置");
     await expect(approvalReason(page)).toHaveText("改用户设置总要问");
@@ -1310,7 +1303,7 @@ test("验收 15（规则与闸门的第一行）：用户层有 touch * 的询�
     try {
         await writeFile(file, JSON.stringify({...JSON.parse(original) as Record<string, unknown>, "nbook.agent/permissionRules": [rule], "nbook.agent/modeWriteAction": "ask"}));
         await openConversation(page);
-        await newSession(page);
+        await newAgentSession(page);
         await page.locator("[data-activity-item='nbook.settings']").click();
         await page.locator("[data-settings-nav='nbook.agent.permissions']").click();
         await expect(page.locator("[data-permission-rule]")).toHaveCount(1, {timeout: 30_000});

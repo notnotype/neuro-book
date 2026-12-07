@@ -17,6 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
+import {newAgentSession} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {selectTab} from "./support/entry-page";
@@ -743,10 +744,7 @@ test("Agent 用 canon_write 建条目：批准后树里有它、读得到初值�
     await page.keyboard.press("Enter");
     const input = page.getByRole("textbox", {name: "消息输入框"});
     await expect(input).toBeVisible();
-    await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("新建 Agent 会话");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("[data-agent-welcome]")).toBeVisible();
+    await newAgentSession(page);
 
     // 一次写入建学院与挂在它下面的雾崎（`$代号` 引用同一批里新建的），带性格初值与一段主文字。
     await script({tool: "canon_write", args: {title: "建学院与雾崎", edits: [
@@ -804,10 +802,7 @@ test("Agent 用 eval 的对象 canon 批量改（agent-tools 验收 4）：一�
     await page.keyboard.press("Enter");
     const input = page.getByRole("textbox", {name: "消息输入框"});
     await expect(input).toBeVisible();
-    await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("新建 Agent 会话");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("[data-agent-welcome]")).toBeVisible();
+    await newAgentSession(page);
 
     // 主创缺省带 eval（builtin-profiles 输出 18）；代码里连着几次 edit，每次带上一次交回的 version，不重读。
     const code = [

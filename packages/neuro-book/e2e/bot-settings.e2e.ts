@@ -336,7 +336,7 @@ test("验收 3：上传 1200×800 的 PNG，在“调整头像”里拖到右边
     await expect(errorLine(page)).toHaveText("");
 });
 
-test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口，不用重开）；点“岗位”一行的按钮，设置窗口切到 Profile 页、选中“常驻助手”", async ({browser}) => {
+test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口，不用重开）；点“岗位”一行的按钮，设置窗口切到 Profile 页、选中“星璃”", async ({browser}) => {
     const context = await browser.newContext({reducedMotion: "reduce"});
     const chatPage = await context.newPage();
     const settingsPage = await context.newPage();
@@ -365,12 +365,12 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
 
     // “岗位”一行：说明写岗位 Profile 的名字；按钮切到 Profile 页并选中它，设置窗口不关。
     const profile = botPage(settingsPage).locator("[data-bot-profile]");
-    await expect(profile).toContainText("常驻助手");
+    await expect(profile).toContainText("星璃");
     await botPage(settingsPage).locator("[data-bot-profile-open]").click();
     await expect(settingsPage.locator("[data-settings-nav='nbook.agent.profiles']")).toHaveAttribute("aria-current", "page");
     const rail = settingsPage.locator("[data-profile-rail-item='nbook.bots.companion']");
     await expect(rail).toHaveAttribute("aria-current", "page");
-    await expect(rail).toContainText("常驻助手");
+    await expect(rail).toContainText("星璃");
     await expect(settingsWindow(settingsPage)).toBeVisible();
     await context.close();
 });

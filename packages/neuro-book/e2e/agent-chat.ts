@@ -36,11 +36,21 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
     await page.keyboard.press("Enter");
 }
 
-/** 新建一段会话：经命令面板，不依赖右轨视图段里的“新对话”在不在。 */
+/**
+ * 新建会话先弹出的 Profile 选择框（docs/specs/agent/conversation.md 输出 1）：书里有写作助手与星璃两个可选的，所以每条新建的路径都会弹。
+ * 确定地等它出现再按名字选；不写成“出现时才选”，否则漏改的路径会空过。
+ */
+export async function choosePickedProfile(page: Page, name = "写作助手"): Promise<void> {
+    await expect(page.getByRole("combobox", {name: "选择 Profile"})).toBeVisible();
+    await page.getByRole("option", {name: new RegExp(`^${name}`, "u")}).click();
+}
+
+/** 新建一段会话：经命令面板，不依赖右轨视图段里的“新对话”在不在；选写作助手。 */
 export async function newAgentSession(page: Page): Promise<void> {
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("新建 Agent 会话");
     await page.keyboard.press("Enter");
+    await choosePickedProfile(page);
     await expect(page.locator("[data-agent-welcome]")).toBeVisible();
 }
 

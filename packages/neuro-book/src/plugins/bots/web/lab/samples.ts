@@ -87,7 +87,7 @@ export function sampleModel(scene: string, control: Component): BotSettingsModel
             return {ok: true, avatar: avatarOf(false)};
         },
         // Profile 列表像真的请求一样晚到一会儿：“岗位”一行的说明先占着位置，到了不挪动下面的行。
-        profileNames: () => after(new Map([["nbook.bots.companion", "常驻助手"]]), 300),
+        profileNames: () => after(new Map([["nbook.bots.companion", "星璃"]]), 300),
         approvalControl: async () => control,
         report: (code, message) => console.warn(`bots.${code}`, message),
         presets: (): Promise<PresetsResult> => {

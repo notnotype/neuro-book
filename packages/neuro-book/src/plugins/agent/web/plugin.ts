@@ -65,6 +65,7 @@ import {profileAllowlist} from "../shared/profile-allowlist";
 import {agentText} from "../shared/text";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 import {createAgentActivity} from "./activity";
+import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-writes";
 import {permissionsPage} from "./permission-page";
 import {createProfileWriters, profilesPage} from "./profile-page";
@@ -672,7 +673,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 新建时选 Profile：目录里不隐藏、可用的多于一个才问；交回 null 是取消，undefined 是用缺省。 */
             const pickProfile = async (): Promise<string | null | undefined> => {
                 await loadProfiles();
-                const options = profiles.value.filter((profile) => profile.hidden !== true && profile.status === "ok");
+                const options = pickableProfiles(profiles.value);
                 if (options.length <= 1) return undefined;
                 const picked = await quickPick.pick({title: agentText("conversation.pickProfile"), placeholder: agentText("conversation.pickProfile"), items: options.map((profile) => ({id: profile.key, label: profile.name, detail: profile.description}))});
                 return picked.kind === "item" ? picked.id : null;

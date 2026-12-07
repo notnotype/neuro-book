@@ -97,7 +97,7 @@ function show(options: Options = {}) {
             calls.resets.push(botId);
             return options.write?.() ?? {ok: true, avatar: {version: "v1", custom: false}};
         },
-        profileNames: async () => new Map([["nbook.bots.companion", "常驻助手"]]),
+        profileNames: async () => new Map([["nbook.bots.companion", "星璃"]]),
         approvalControl: async () => (options.control === undefined ? FakeControl : options.control),
         report: () => undefined,
         presets: async () => {
@@ -405,7 +405,7 @@ describe("主对话（输出 17）", () => {
 
     it("岗位写 Profile 的名字，按钮按岗位的 key 打开 Profile 页", async () => {
         const page = show();
-        await waitUntil("岗位名", () => q("[data-bot-profile]")?.textContent?.includes("常驻助手") === true);
+        await waitUntil("岗位名", () => q("[data-bot-profile]")?.textContent?.includes("星璃") === true);
         q<HTMLButtonElement>("[data-bot-profile-open]")!.click();
         expect(page.wrapper.emitted("open-profile")).toEqual([["nbook.bots.companion"]]);
         q<HTMLElement>("[data-bot-rail-item='nova']")!.click();
@@ -889,7 +889,7 @@ function mountHost(items: readonly BotItem[], extra: {readonly remove?: (botId: 
             return {ok: true, name};
         },
         http: {upload: async () => ({ok: true, avatar: null}), reset: async () => ({ok: true, avatar: null})},
-        profileNames: async () => new Map([["nbook.bots.companion", "常驻助手"]]),
+        profileNames: async () => new Map([["nbook.bots.companion", "星璃"]]),
         approvalControl: async () => FakeControl,
         openProfile: () => undefined,
         report: (code) => void extra.reports?.push(code),

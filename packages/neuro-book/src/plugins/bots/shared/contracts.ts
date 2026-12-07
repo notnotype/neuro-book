@@ -11,7 +11,10 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 
 export const BOTS_PLUGIN = "nbook.bots";
 export const PRESETS_POINT = "bots.presets";
-/** 岗位 Profile（bots.md 输出 3）。 */
+/**
+ * 岗位 Profile（bots.md 输出 3）。key 沿用已发布的名字，岗位现在是星璃（v0.19.2 及以前是一个不绑书的常驻岗位）；已有 bot 记录、会话头、Profile 设置与笔记目录
+ * 都按这个 key 存，换 key 要迁移用户状态，所以不换。
+ */
 export const COMPANION_PROFILE = "nbook.bots.companion";
 /** 缺省预设与缺省 bot（bots.md 输出 2、4）：首次启动建的 bot 的 id 固定是它；之后新建的 id 由服务端分配（输出 22）。 */
 export const DEFAULT_PRESET = "nbook.bots.lyra";

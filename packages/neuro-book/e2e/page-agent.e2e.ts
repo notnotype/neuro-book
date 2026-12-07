@@ -17,6 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
+import {newAgentSession} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
@@ -106,13 +107,6 @@ async function openConversation(page: Page, world: World): Promise<void> {
     await expect(input(page)).toBeVisible();
 }
 
-const newSession = async (page: Page): Promise<void> => {
-    await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("新建 Agent 会话");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("[data-agent-welcome]")).toBeVisible();
-};
-
 async function send(page: Page, text: string): Promise<void> {
     await input(page).click();
     await page.keyboard.type(text);
@@ -179,7 +173,7 @@ test.describe("询问模式下的一个窗口", () => {
     test("验收 3（引用部分）：同一次加载里引用不变且能再用；刷新窗口后旧引用得 stale-ref，快照另发新引用", async ({page}) => {
         await page.setViewportSize({width: WIDTH, height: 900});
         await openConversation(page, asking);
-        await newSession(page);
+        await newAgentSession(page);
         const first = JSON.parse(await runEval(page, "取引用", [
             "const one = await ui.snapshot();",
             "const two = await ui.snapshot();",
@@ -207,7 +201,7 @@ test.describe("询问模式下的一个窗口", () => {
     test("验收 4：询问模式先批 eval，再出截图的审批卡；拒绝后代码里看到被拒、没有图；批准后结果里有一张不超过 512 KB 的图，写明截的是哪个窗口", async ({page}) => {
         await page.setViewportSize({width: WIDTH, height: 900});
         await openConversation(page, asking);
-        await newSession(page);
+        await newAgentSession(page);
         const imagesBefore = (await imagesInHistory()).length;
 
         // 拒绝：eval 批过之后弹出截图自己的审批，向导写明是 eval 里的调用。
@@ -261,7 +255,7 @@ test.describe("询问模式下的一个窗口", () => {
     test("验收 5：快照全列出来远超大小上限的页面：快照被截断并标明，窗口连接不断开，下一次调用照常", async ({page}) => {
         await page.setViewportSize({width: WIDTH, height: 900});
         await openConversation(page, asking);
-        await newSession(page);
+        await newAgentSession(page);
         // 在窗口里造一个巨大的页面状态：左边一条窄带里排满 1350 个看得见的小按钮，名字是 100 个要转义的控制字符。
         await page.evaluate(() => {
             const host = document.createElement("div");
@@ -375,7 +369,7 @@ test.describe("多个窗口", () => {
         const d = await openWindow("other", 1470);
         for (const page of [a, b, c, d]) await realFocus(page);
         await a.bringToFront();
-        await newSession(a);
+        await newAgentSession(a);
         const widthOf = (output: string) => (JSON.parse(output) as {ok: boolean; width?: number; code?: string; message?: string});
 
         // 在 B 上有真实输入、随后别的作品的窗口 D 拿到焦点与最近的输入：候选不含 D，选 B。
@@ -416,7 +410,7 @@ test.describe("多个窗口", () => {
         const chat = await openWindow("book", 1440);
         await realFocus(chat);
         await chat.bringToFront();
-        await newSession(chat);
+        await newAgentSession(chat);
         // 聊天窗口扣住模型的请求，另开一个窗口；窗口一显示出来就放行，选中的应当是这个刚开的窗口，且它在 3 秒的时限内应答。
         const output = await callWhile(chat, "刚开的窗口", WHICH, async () => {
             const fresh = await context.newPage();
