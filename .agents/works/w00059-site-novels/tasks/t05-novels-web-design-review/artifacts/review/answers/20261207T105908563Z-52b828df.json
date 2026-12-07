@@ -1,0 +1,24 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00059-site-novels",
+    "taskId": "t05-novels-web-design-review",
+    "artifactId": "review",
+    "answerId": "20261207T105908563Z-52b828df",
+    "artifactVersion": 3,
+    "contentHash": "e02b7d74b67057f1689f7591b9e04d1128caacb3cf4c618c998c7146779dbea4",
+    "submittedAt": "2026-12-07T10:59:07.007Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "reader-paged-layout": "paged-spread",
+        "reader-folio-style": "centered",
+        "r3-import-zero-shift-confirm": true,
+        "r3-reader-entry-drawer-confirm": true
+    },
+    "comments": {
+        "reader-folio-style": "这两种应该都支持，用户可选"
+    },
+    "note": null
+}
