@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t02-markdown-core-extract
-status: planned
-updated: 2026-12-03
+status: active
+updated: 2026-12-07
 ---
 
 # 抽出零前端依赖的 nb-markdown-core 方言词法与计字包
