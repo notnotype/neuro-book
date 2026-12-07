@@ -35,3 +35,4 @@ updated: 2026-12-07
 - [t03 开发速度与 token 消耗的反思](tasks/t03-speed-and-token-reflection/README.md)：统计一个月的会话记录，9 条候选见 [reflection.md](tasks/t03-speed-and-token-reflection/reflection.md)
 - [t04 类型检查开增量](tasks/t04-typecheck-incremental/README.md)：已合入，全部包热跑合计 1168 秒到 329 秒
 - [t05 治理工具与规则减量](tasks/t05-governance-tooling-trim/README.md)：已合入；docs:check 按改动范围、提交钩子修空白、test:affected 缺省对比 master，删闲置检查与过渡章节
+- [t06 两周后复测](tasks/t06-remeasure-after-two-weeks/README.md)：12-21 前后，未开工
