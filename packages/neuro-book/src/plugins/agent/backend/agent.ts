@@ -219,19 +219,12 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     };
 
     const projectNames = new ProjectNameTable(options.projects, options.report);
-    // 读登记表的时机见 project-names.ts 的文件头：激活与打开会话时只发起、不等，登记表卡住时入口照常激活、会话照常打开（没有作品的
-    // 会话本来就用不着它）；只有建带作品的会话、表里还没有这本书时才等一次（`ensureName`）。读失败写诊断。
+    // 读登记表的时机见 project-names.ts 的文件头：激活与打开会话时只发起、不等，登记表卡住时入口照常激活、会话照常打开，停止也不被
+    // 它拖住。读失败写诊断。
     const refreshNames = (): Promise<void> => projectNames.refresh().catch((error: unknown) => {
         options.report("project-names-unavailable", `could not read the project registry for short names: ${error instanceof Error ? error.message : String(error)}`);
     });
     void refreshNames();
-    /**
-     * 建带作品的会话之前：表里还没有这本书（入口激活以后才登记的）就等一次读，第一次工具调用的审批才认得它的短名。调用方在
-     * `table.accept` 之外等：登记表卡住时只挂住这一次建会话，停止不等它（sessions.md 输出 14）。
-     */
-    const ensureName = async (project: string | undefined): Promise<void> => {
-        if (project !== undefined && !projectNames.has(project)) await refreshNames();
-    };
     const sessionFilesFor = filesFor(options.files, options.ownerRoots, projectNames);
     // 宿主要先建好、再接收贡献；Profile 变了要通知它，它又要按 Profile 解析：用一个先占位的引用把这个环断开。
     let hostRef: AgentHost | null = null;
@@ -444,13 +437,11 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     const service: AgentRuntimeService = {
         create: async (createOptions, issuer) => {
             table.gate();
-            await ensureName(createOptions.project);
             const created = await table.accept(() => createSession(createOptions));
             return created.ok && issuer !== undefined ? {ok: true, value: created.value.as(issuer)} : created;
         },
         startTask: async (task, issuer) => {
             table.gate();
-            await ensureName(task.project);
             return table.accept(() => startTask(task, issuer));
         },
         session: (id, issuer) => {

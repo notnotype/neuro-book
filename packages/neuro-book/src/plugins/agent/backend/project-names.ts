@@ -2,10 +2,10 @@
  * 会话主项目的短名（docs/specs/agent/resources.md 输出 1）：资源视图要把 `projects://<主项目短名>/…` 改写成与 `project://` 相同的
  * id 写法，改写是同步的，而登记表只有异步接口（`projectsKey`）。所以这里按登记表记一份 id 到短名的表，资源视图每次改写时同步查。
  *
- * 何时读（`refresh`，调用方在 agent.ts）：入口激活时、每次打开会话之前各发起一次，都不等，登记表卡住时不挡住激活与打开；建带作品的
- * 会话、表里还没有这本书时等一次读。入口激活以后才登记的作品（开着服务端时书架上新加的书）靠这一次才查得到，否则它的会话里短名写法
- * 照样绕过 `project://` 的规则。重启后恢复的会话在激活时那次读完成之前查不到短名：这段时间里的审批不改写短名写法（审批钩子每次调用
- * 现建资源视图，读完之后的调用就认得）。每次整张换掉：作品移出书架再加回会换短名（runtime/projects.md 输出 1），空出来的旧短名可能
+ * 何时读（`refresh`，调用方在 agent.ts）：入口激活时、每次打开会话之前各发起一次，都不等，登记表卡住时不挡住激活与打开，停止也不被
+ * 它拖住。入口激活以后才登记的作品（开着服务端时书架上新加的书）靠打开会话前的那次才查得到。已知限制：第一次审批可能早于这次读完成
+ * （新会话建好后立刻发起工具调用、或重启后恢复的会话在激活时那次读完成之前），这段时间里的审批不改写短名写法；窗口只是一次模型往返，
+ * 审批钩子每次调用现建资源视图，读完之后的调用就认得。每次整张换掉：作品移出书架再加回会换短名（runtime/projects.md 输出 1），空出来的旧短名可能
  * 被别的作品占用，旧表会把它一直改写成这本书。
  */
 
@@ -44,11 +44,6 @@ export class ProjectNameTable implements ProjectNames {
         this.#applied = sequence;
         this.#names = new Map(listed.value.map((project) => [project.id, project.name]));
         for (const project of this.#reported) if (this.#names.has(project)) this.#reported.delete(project);
-    }
-
-    /** 表里有没有这本书；不写诊断（建会话前判断要不要等一次读用）。 */
-    has(project: string): boolean {
-        return this.#names.has(project);
     }
 
     nameOf(project: string): string | undefined {
