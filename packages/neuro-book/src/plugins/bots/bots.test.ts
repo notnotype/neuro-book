@@ -91,6 +91,15 @@ const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x4
 const BUILTIN = locateBuiltinBots();
 if (BUILTIN === null) throw new Error("the builtin bots directory is missing from the source tree");
 
+/** 请求里某个槽的文字（没有为 null）。 */
+const slotText = (request: ModelRequest, name: string): string | null => {
+    const blocks = [...request.system, ...request.messages.flatMap((message) => message.content)].filter((block) => block.origin.kind === "slot" && block.origin.name === name);
+    return blocks.length === 0 ? null : blocks.map((block) => (block as {text?: string}).text ?? "").join("");
+};
+
+/** 旧布局夹具里 lyra 的常驻记忆文件。 */
+const LEGACY_MEMORY = "---\nalwaysLoad: true\n---\n旧版记忆：唯一标记 legacy-memory-9c1d";
+
 const useBots = (context: ActivationContext) => context.remote.use(botsContract);
 type BotsClient = ReturnType<typeof useBots>;
 
@@ -489,7 +498,7 @@ describe("bot 与主对话", () => {
         expect(events(w, "bots.preset-invalid")[0]?.data).toMatchObject({plugin: "example.botpack", preset: "example.botpack.escape"});
     });
 
-    test("bot 验收 8、memory 验收 7：状态根是旧布局（bot 目录在 user/bots，含改过的人设与记忆、一个墓碑、一个 avatar-user.png 目录残留）：迁移 0001 之后起真实插件，list 有 lyra，bots://lyra/persona.md 与记忆读得到且逐字节不变，头像路由 200，墓碑不进 list，user/bots 不在、插件没在旧位置建空容器", async () => {
+    test("bot 验收 8、memory 验收 7：状态根是旧布局（bot 目录在 user/bots，含改过的人设与记忆、一个墓碑、一个 avatar-user.png 目录残留）：迁移 0001 之后起真实插件，list 有 lyra，bots://lyra/persona.md 与记忆读得到且逐字节不变，头像路由 200，墓碑不进 list 也不挂 bots://，user/bots 不在、插件没在旧位置建空容器；ensureMain 之后人设槽与记忆槽读到搬来的内容", async () => {
         const path = fresh();
         const state = join(path, "state");
         // 用真实插件造出这些数据（缺省 bot、第二个 bot 与它的墓碑），再把容器整个挪回旧位置，就是 v0.19.2 留下的布局。
@@ -503,7 +512,8 @@ describe("bot 与主对话", () => {
         const legacy = join(state, "user", "bots");
         await writeFile(join(legacy, "lyra", "persona.md"), "旧版人设：唯一标记 legacy-persona-7f3a");
         await mkdir(join(legacy, "lyra", "memory"), {recursive: true});
-        await writeFile(join(legacy, "lyra", "memory", "old.md"), "旧版记忆：唯一标记 legacy-memory-9c1d");
+        // 常驻的记忆文件（frontmatter 写了 alwaysLoad）才会进主对话的记忆槽。
+        await writeFile(join(legacy, "lyra", "memory", "old.md"), LEGACY_MEMORY);
         await mkdir(join(legacy, "lyra", "avatar-user.png"));
         await writeFile(join(legacy, "lyra", "avatar-user.png", "kept.txt"), "目录残留里的文件");
         const before = {
@@ -522,16 +532,23 @@ describe("bot 与主对话", () => {
         const persona = await files.read({scheme: "bots", path: "lyra/persona.md"});
         expect(persona.ok && persona.value.text).toBe("旧版人设：唯一标记 legacy-persona-7f3a");
         const memory = await files.read({scheme: "bots", path: "lyra/memory/old.md"});
-        expect(memory.ok && memory.value.text).toBe("旧版记忆：唯一标记 legacy-memory-9c1d");
+        expect(memory.ok && memory.value.text).toBe(LEGACY_MEMORY);
         const avatar = await http.request("/avatar/lyra");
         expect(avatar.status).toBe(200);
         expect(new Uint8Array(await avatar.arrayBuffer())).toEqual(new Uint8Array(before.avatar));
         // 墓碑仍是墓碑：不进 list、不挂 bots://，内容原样随目录搬过来。
         expect((await http.request(`/avatar/${second}`)).status).toBe(404);
+        const mounted = await files.list({scheme: "bots", path: ""});
+        expect(mounted.ok && mounted.value.entries.map((entry) => entry.name)).toEqual(["lyra"]);
         expect((await readdir(join(bots, `.removed-${second}`))).sort()).toEqual(before.tombstone);
         expect(await readdir(join(bots, "lyra", "avatar-user-png.moved"))).toEqual(["kept.txt"]);
         // 旧位置：迁移搬走了、插件也没在那里建一个空的容器。
         expect(await readdir(join(state, "user"))).not.toContain("bots");
+        // 主对话建立时两个槽读到搬过来的人设与常驻记忆（memory 验收 7）。
+        ok(await client.ensureMain({botId: "lyra"}));
+        const request = (await w.service.session("bot-lyra").preview()).request;
+        expect(slotText(request, "persona")).toContain("legacy-persona-7f3a");
+        expect(slotText(request, "memory")).toContain("legacy-memory-9c1d");
     });
 
     for (const source of FIXTURE_SOURCES) {
@@ -1996,11 +2013,6 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         ...(request.system.length === 0 ? [] : [`system: ${request.system.map((block) => originLabel(block.origin)).join(" | ")}`]),
         ...request.messages.map((message) => `${message.role}: ${message.content.map((block) => originLabel(block.origin)).join(" | ")}`),
     ];
-    /** 请求里某个槽的文字（没有为 null）。 */
-    const slotText = (request: ModelRequest, name: string): string | null => {
-        const blocks = [...request.system, ...request.messages.flatMap((message) => message.content)].filter((block) => block.origin.kind === "slot" && block.origin.name === name);
-        return blocks.length === 0 ? null : blocks.map((block) => (block as {text?: string}).text ?? "").join("");
-    };
     const slots = async (session: SessionApi): Promise<{readonly persona: string | null; readonly memory: string | null}> => {
         const {request} = await session.preview();
         return {persona: slotText(request, "persona"), memory: slotText(request, "memory")};

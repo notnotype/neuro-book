@@ -96,6 +96,35 @@ describe("顺序：认领、迁移、插件准备", () => {
     });
 });
 
+describe("没有执行迁移时不留迁移的记录（输出 5）", () => {
+    it("账本里该迁移已是 applied（第二次启动）：交出的记录里没有 runtime.state-migration.applied 与 left-data，只剩插件准备的", async () => {
+        const config = nextConfig();
+        const noting: StateMigration = {id: "0001-notes", run: (context) => {
+            context.note("odd-file", {path: "user/bots"});
+            return Promise.resolve();
+        }};
+        const first = await claimMigratePrepare({config, kind: "fixture", migrations: [noting], writeLine: lines().writeLine});
+        if (!first.ok) throw new Error(JSON.stringify(first));
+        const firstRecords: DiagnosticInput[] = [];
+        first.prepared.connectDiagnostics((record) => firstRecords.push(record));
+        await first.claim.release();
+        // 第一次确实交出了迁移的两条记录，下面“没有”才不是空过。
+        expect(firstRecords.map(({event}) => event)).toEqual(["runtime.state-migration.applied", "runtime.state-migration.left-data"]);
+
+        // 让插件准备留下一条记录，证明交出的记录没有被整体清空。
+        await writeFile(join(config.stateRoot, "plugins", "plugins.json"), "{not json");
+        const second = await claimMigratePrepare({config, kind: "fixture", migrations: [noting], writeLine: lines().writeLine});
+        if (!second.ok) throw new Error(JSON.stringify(second));
+        try {
+            const records: DiagnosticInput[] = [];
+            second.prepared.connectDiagnostics((record) => records.push(record));
+            expect(records.map(({level, event}) => `${level} ${event}`)).toEqual(["warn plugins.registry.invalid"]);
+        } finally {
+            await second.claim.release();
+        }
+    });
+});
+
 describe("迁移没有放行", () => {
     it("一条迁移失败：交回 78 与 state-migration 的失败摘要，写致命诊断，认领已放下，plugins/ 没被写", async () => {
         const config = nextConfig();
