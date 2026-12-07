@@ -27,12 +27,15 @@ import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import {createProjectRegistry} from "nbook/server/projects/registry";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
 import type {ProjectHarness} from "nbook/server/testing/projects";
+import {projectsKey} from "nbook/shared/projects";
+import type {ProjectsService} from "nbook/shared/projects";
 
 import {builtinTools} from "./backend/builtin";
 import {approvalPreview} from "./backend/builtin/preview";
 import {shellBackground} from "./backend/builtin/shell-background";
 import {JobCenter} from "./backend/jobs/center";
 import {createPermissionHook} from "./backend/permissions";
+import {ProjectNameTable} from "./backend/project-names";
 import {filesFor, sessionArtifacts, sessionResources} from "./backend/resources";
 import type {OwnerRoots} from "./shared/owner-roots";
 
@@ -57,16 +60,18 @@ afterAll(async () => {
 
 /**
  * 会话的主项目是场地里真实登记的项目，按 id 给（与产品的会话头一样，不是短名）。`preview` 走审批向导的试算，与工具共用行锚快照。
+ * 主项目的短名从场地真实的项目管理取（`names`），与 `nbook.agent` 一样。
  */
-async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: string; readonly project: string; readonly other: {readonly id: string; readonly name: string}; readonly session: SessionFiles; readonly loose: SessionFiles; run(tool: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>; preview(tool: string, args: Readonly<Record<string, unknown>>): Promise<unknown>}> {
-    const held: {files: WorkspaceFiles | null} = {files: null};
+async function scene(): Promise<{readonly files: WorkspaceFiles; readonly names: ProjectNameTable; readonly book: string; readonly project: string; readonly other: {readonly id: string; readonly name: string}; readonly session: SessionFiles; readonly loose: SessionFiles; run(tool: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>; preview(tool: string, args: Readonly<Record<string, unknown>>): Promise<unknown>}> {
+    const held: {files: WorkspaceFiles | null; projects: ProjectsService | null} = {files: null, projects: null};
     const consumer: PluginDefinition = {id: "nbook.agent", entries: [defineEntry({
         id: "server",
         location: "server",
         activationEvents: ["onStartup"],
-        dependencies: [{key: workspaceFilesKey}],
+        dependencies: [{key: workspaceFilesKey}, {key: projectsKey}],
         activate: (context) => {
             held.files = context.services.require(workspaceFilesKey);
+            held.projects = context.services.require(projectsKey);
             return {};
         },
     })]};
@@ -86,7 +91,9 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
     ]});
     harnesses.push(h);
     const files = held.files as WorkspaceFiles | null;
-    if (files === null) throw new Error("测试插件没有激活");
+    if (files === null || held.projects === null) throw new Error("测试插件没有激活");
+    const names = new ProjectNameTable(held.projects, () => undefined);
+    await names.refresh();
     const context = {sessionId: "s1", profile: "p", project: h.project.id} as ToolSessionContext;
     const jobs = new JobCenter({clock: createTestClock(), limits: () => ({perSession: 8, global: 16}), newId: () => crypto.randomUUID()});
     const stores = new SessionEditStores();
@@ -94,18 +101,19 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
     const built = new Map<string, ToolImplementation>();
     return {
         files,
+        names,
         book: join(h.root, "Book"),
         project: h.project.id,
         other,
         // 没有主项目的会话（bot 会话一类）。
-        loose: filesFor(files, NO_OWNER_ROOTS)({sessionId: "s2", profile: "p"} as ToolSessionContext, null),
-        session: filesFor(files, NO_OWNER_ROOTS)(context, null),
-        preview: (tool, args) => approvalPreview(tool, args, filesFor(files, NO_OWNER_ROOTS)(context, tool), stores, context.sessionId, new AbortController().signal),
+        loose: filesFor(files, NO_OWNER_ROOTS, names)({sessionId: "s2", profile: "p"} as ToolSessionContext, null),
+        session: filesFor(files, NO_OWNER_ROOTS, names)(context, null),
+        preview: (tool, args) => approvalPreview(tool, args, filesFor(files, NO_OWNER_ROOTS, names)(context, tool), stores, context.sessionId, new AbortController().signal),
         run: async (tool, args) => {
             let implementation = built.get(tool);
             if (implementation === undefined) {
                 // 内置工具不登记任务：给一个总是交回 unavailable 的。
-                const services = {resources: sessionResources(files, context, tool, NO_OWNER_ROOTS), artifacts: sessionArtifacts(files, context), jobs: {begin: () => ({ok: false as const, code: "unavailable" as const})}};
+                const services = {resources: sessionResources(files, context, tool, NO_OWNER_ROOTS, names), artifacts: sessionArtifacts(files, context), jobs: {begin: () => ({ok: false as const, code: "unavailable" as const})}};
                 implementation = await tools[tool]!.create(context, services);
                 built.set(tool, implementation);
             }
@@ -118,7 +126,7 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
 describe("项目规则文件（docs/specs/agent/permissions.md 输出 6）", () => {
     /** 真实文件服务与项目目录上问一次钩子。 */
     async function asker() {
-        const {files, book} = await scene();
+        const {files, names, book} = await scene();
         const reported: string[] = [];
         const hook = createPermissionHook({
             files,
@@ -129,6 +137,7 @@ describe("项目规则文件（docs/specs/agent/permissions.md 输出 6）", () 
             modeOf: () => "normal",
             report: (code) => reported.push(code),
             ownerRoots: NO_OWNER_ROOTS,
+            projectNames: names,
         });
         const ask = async (tool: string, effect: ToolEffect) => hook(
             {id: "c", tool, args: {}} as ToolCall,

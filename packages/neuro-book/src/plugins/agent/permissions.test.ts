@@ -29,6 +29,8 @@ import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
 import {descriptor as settingsDescriptor} from "nbook/plugins/settings/plugin";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
 import {startupEnvKey} from "nbook/shared/host";
+import {projectsKey} from "nbook/shared/projects";
+import type {ProjectsService} from "nbook/shared/projects";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {createBotsBackendPlugin} from "nbook/plugins/bots/backend/plugin";
 import {descriptor as botsDescriptor} from "nbook/plugins/bots/plugin";
@@ -552,18 +554,20 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
 });
 
 /**
- * 真实项目子进程上的 `nbook.agent`（带作品的会话要它）：交回场地与服务端的 Agent 服务。`rules` 是用户层的权限规则。调用方用完
- * `h.parent.stop()`。
+ * 真实项目子进程上的 `nbook.agent`（带作品的会话要它）：交回场地、服务端的 Agent 服务与项目管理（登记别的作品用）。`rules` 是
+ * 用户层的权限规则。调用方用完 `h.parent.stop()`。
  */
 async function projectWorld(name: string, rules: readonly Rule[]) {
     let agent: AgentService | null = null;
+    let projects: ProjectsService | null = null;
     const take: PluginDefinition = {id: "test.permissions-project", entries: [defineEntry({
         id: "server",
         location: "server",
         activationEvents: ["onStartup"],
-        dependencies: [{key: agentKey}],
+        dependencies: [{key: agentKey}, {key: projectsKey}],
         activate: (context) => {
             agent = context.services.require(agentKey);
+            projects = context.services.require(projectsKey);
             return {};
         },
     })]};
@@ -585,8 +589,8 @@ async function projectWorld(name: string, rules: readonly Rule[]) {
             await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(endpoint.baseUrl), "nbook.agent/permissionRules": rules}));
         },
     });
-    if (agent === null) throw new Error("the test plugin did not activate");
-    return {h, agent: agent as AgentService};
+    if (agent === null || projects === null) throw new Error("the test plugin did not activate");
+    return {h, agent: agent as AgentService, projects: projects as ProjectsService};
 }
 
 describe("不能记住的询问（输出 28，验收 13）", () => {
@@ -654,6 +658,122 @@ describe("路径条件在本会话不适用（输出 8，验收 20）", () => {
             await h.parent.stop();
         }
     }, 60_000);
+});
+
+describe("本书的短名写法与 project:// 是同一个地址（输出 8；resources.md 输出 1）", () => {
+    const SECRET_RULES: Rule[] = [
+        {tool: "*", when: {type: "path", glob: "project://secret/**", access: "write"}, action: "deny"},
+        {tool: "*", when: {type: "path", glob: "project://private/**", access: "read"}, action: "deny"},
+    ];
+    const exists = (path: string): Promise<boolean> => lstat(path).then(() => true, () => false);
+
+    test("用户层的读、写拒绝规则，shell 写重定向与作品层的写拒绝规则：project://、projects://<短名>、projects://<id> 三种写法都 rule-denied，都没写出；写别处的结果头都写 project://", async () => {
+        const {h, agent} = await projectWorld("short-name-rules", SECRET_RULES);
+        try {
+            const forms = {single: "project://", short: `projects://${h.project.name}/`, id: `projects://${h.project.id}/`};
+            await mkdir(join(h.project.path, "private"), {recursive: true});
+            await writeFile(join(h.project.path, "private", "r.md"), "机密\n");
+            await mkdir(join(h.project.path, ".nbook"), {recursive: true});
+            await writeFile(join(h.project.path, ".nbook", "permissions.json"), JSON.stringify([{tool: "*", when: {type: "path", glob: "project://locked/**", access: "write"}, action: "deny"}]));
+            const created = await agent.create({profile: MAIN_PROFILE, project: h.project.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            // yolo 下没有规则命中的调用都放行：被拒只能是规则拦的。
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "yolo"}}});
+            // 整张表收齐再比：哪种写法、哪个场景不一致，失败时一次全列出来。
+            const denied = (outcome: Outcome) => ({status: outcome.status, code: outcome.code ?? null});
+            const actual: Record<string, unknown> = {};
+            const expected: Record<string, unknown> = {};
+            for (const [form, prefix] of Object.entries(forms)) {
+                const read = await callTool(session, "read", {path: `${prefix}private/r.md`});
+                const plain = await callTool(session, "write", {path: `${prefix}c-${form}.md`, content: "x"});
+                actual[form] = {
+                    read: {...denied(read), leaked: read.text.includes("机密")},
+                    write: denied(await callTool(session, "write", {path: `${prefix}secret/w-${form}.md`, content: "x"})),
+                    shell: denied(await callTool(session, "shell", {command: `echo x > ${prefix}secret/s-${form}.md`})),
+                    projectLayer: denied(await callTool(session, "write", {path: `${prefix}locked/l-${form}.md`, content: "x"})),
+                    plain: {status: plain.status, header: /^\[([^#\]]*)#/u.exec(plain.text)?.[1] ?? null, written: await exists(join(h.project.path, `c-${form}.md`))},
+                };
+                const rejected = {status: "denied", code: "rule-denied"};
+                expected[form] = {read: {...rejected, leaked: false}, write: rejected, shell: rejected, projectLayer: rejected, plain: {status: "ok", header: `project://c-${form}.md`, written: true}};
+            }
+            expect(actual).toEqual(expected);
+            expect(await exists(join(h.project.path, "secret"))).toBe(false);
+            expect(await exists(join(h.project.path, "locked"))).toBe(false);
+        } finally {
+            await h.parent.stop();
+        }
+    }, 120_000);
+
+    test("auto 下三种写法写本书都是免问写入：来源 auto-writes，不发审批模型请求", async () => {
+        const {h, agent} = await projectWorld("short-name-auto", []);
+        try {
+            const created = await agent.create({profile: MAIN_PROFILE, project: h.project.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "auto"}}});
+            const verdictRequests = () => endpoint.requests.filter((request) => request.tools.includes("submit_verdict")).length;
+            /**
+             * 模型写一次。交给了审批模型时它拿到的是“好”而不是裁决，会转问用户：停在询问上就拒绝收尾，免得等到超时；
+             * 交回这次有没有问过与这次的工具结果。
+             */
+            const write = async (path: string): Promise<{readonly asked: boolean; readonly result: Outcome | undefined}> => {
+                const known = new Set((await session.path()).map((event) => event.id));
+                const before = (await results(session)).length;
+                endpoint.script({tool: "write", args: {path, content: "x"}}, "好");
+                const sent = await session.send({commandId: cid(), input: {text: "做"}});
+                if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+                let settled = false;
+                const run = session.waitRun(sent.value.runId).then(() => {
+                    settled = true;
+                });
+                const pending = async () => (await session.path()).find((event) => !known.has(event.id) && event.type === "interactionRequested");
+                await waitUntil("跑完或停在询问上", async () => settled || (await pending()) !== undefined);
+                const asked = settled ? undefined : await pending();
+                if (asked !== undefined) await session.resolve({commandId: cid(), id: (asked.data as unknown as {id: string}).id, decision: "deny"});
+                await run;
+                return {asked: asked !== undefined, result: (await results(session))[before]};
+            };
+            for (const [form, prefix] of Object.entries({single: "project://", short: `projects://${h.project.name}/`, id: `projects://${h.project.id}/`})) {
+                const before = verdictRequests();
+                const {asked, result} = await write(`${prefix}c-${form}.md`);
+                expect({form, asked, status: result?.status}).toEqual({form, asked: false, status: "ok"});
+                expect({form, reviewer: verdictRequests() - before}).toEqual({form, reviewer: 0});
+                expect({form, approval: (await approvals(session)).at(-1)}).toEqual({form, approval: {by: "mode:auto", cause: {kind: "auto-writes"}}});
+                expect(await exists(join(h.project.path, `c-${form}.md`))).toBe(true);
+            }
+        } finally {
+            await h.parent.stop();
+        }
+    }, 120_000);
+
+    test("别的作品的短名写法原样通过（已知限制）；入口激活以后才登记的作品做主项目时，它的短名照样改写", async () => {
+        const {h, agent, projects} = await projectWorld("short-name-other", SECRET_RULES);
+        try {
+            await mkdir(join(h.root, "Other"), {recursive: true});
+            const registered = await projects.register(join(h.root, "Other"));
+            if (!registered.ok) throw new Error(registered.detail);
+            const other = registered.project;
+
+            const created = await agent.create({profile: MAIN_PROFILE, project: h.project.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const book = created.value;
+            await book.changeSettings({commandId: cid(), patch: {core: {approvalMode: "yolo"}}});
+            // 本书的规则管不到别的作品；别的作品的短名不改写，结果头照写全局地址。
+            const written = await callTool(book, "write", {path: `projects://${other.name}/secret/o.md`, content: "x"});
+            expect(written).toMatchObject({status: "ok"});
+            expect(written.text.startsWith(`[projects://${other.name}/secret/o.md#`)).toBe(true);
+
+            const opened = await agent.create({profile: MAIN_PROFILE, project: other.id}, {asUser: true});
+            if (!opened.ok) throw new Error(opened.code);
+            const session = opened.value;
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "yolo"}}});
+            expect(await callTool(session, "write", {path: `projects://${other.name}/secret/x.md`, content: "x"})).toMatchObject({status: "denied", code: "rule-denied"});
+            expect(await exists(join(other.path, "secret", "x.md"))).toBe(false);
+        } finally {
+            await h.parent.stop();
+        }
+    }, 120_000);
 });
 
 describe("归属插件的自有根：真实 nbook.bots（输出 26，验收 19）", () => {
