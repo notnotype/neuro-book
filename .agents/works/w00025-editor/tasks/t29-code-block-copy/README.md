@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t29-code-block-copy
-status: active
+status: done
 updated: 2026-12-07
 ---
 
@@ -31,6 +31,6 @@ updated: 2026-12-07
 - Lab 截图（本机 Chrome，phone 与 free × 亮暗，点了第一块的按钮）：第一块显示“已复制”的对勾，第二块按钮隐藏；测量报告没有越界、裁切与小目标。截图在本地 `.local/agent/works/w00025-editor/tasks/t29-code-block-copy/shots/`。
 - 没跑 `lab-scenes` e2e（要构建三份产物）：新场景的版面测量由上面的截图报告代替。
 
-## 下一步
+## 收尾
 
-合入 master。
+已合入 master（`42719e5b2`），worktree 与分支已删。
