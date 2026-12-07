@@ -12,7 +12,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineComponent, h} from "vue";
 import type {PropType} from "vue";
 
-import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_SIDEBAR_ITEMS_POINT, CANON_TAG_VIEWS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_SIDEBAR_ITEMS_POINT, CANON_TAG_VIEWS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
 import type {EntryTabDeclaration, SidebarItemDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
@@ -154,6 +154,14 @@ export const plotBrowserPlugin: PluginDefinition = {
             const client = createPlotAuthorClient(() => context.remote);
             const execute = (id: string, args: unknown): void => void commands?.execute(id, args);
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
+            const openChapter = async (chapter: string): Promise<{readonly opened: boolean; readonly reason?: string}> => {
+                if (commands === null) return {opened: false, reason: "no-file"};
+                const res = await commands.execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
+                if (res.ok && typeof res.value === "object" && res.value !== null && "opened" in res.value) {
+                    return res.value as {readonly opened: boolean; readonly reason?: string};
+                }
+                return {opened: false, reason: "no-file"};
+            };
             const missing: CommandResult<unknown> = {ok: false, code: "unavailable", reason: "no command service in this window"};
             const commandImplementations: Record<string, CommandImplementation> = {
                 [OPEN_WORKSHOP_COMMAND]: {
@@ -171,7 +179,7 @@ export const plotBrowserPlugin: PluginDefinition = {
             return {
                 contributions: {
                     [EDITOR_PAGES_POINT]: {
-                        [WORKSHOP_PAGE]: tablePage<WorkshopPageState>("workshop", () => import("./components/workshop/StoryWorkshopPage.vue"), () => ({position: "", planned: false, mode: "carrier", causalView: "outline", line: null, carrier: null, selected: null, localCausalManual: null}), {reads, client, open}),
+                        [WORKSHOP_PAGE]: tablePage<WorkshopPageState>("workshop", () => import("./components/workshop/StoryWorkshopPage.vue"), () => ({position: "", planned: false, mode: "carrier", causalView: "outline", line: null, carrier: null, selected: null, localCausalManual: null}), {reads, client, open, openChapter}),
                         [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), () => ({position: "", planned: false, segment: "all", people: null}), {reads, client, open}),
                         [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), () => ({position: "", planned: false, segment: "unpaid"}), {reads, client, open}),
                         [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), () => ({position: "", planned: false, segment: "pending"}), {reads, client, open}),
