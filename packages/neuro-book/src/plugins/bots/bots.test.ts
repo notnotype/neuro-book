@@ -2482,9 +2482,15 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
 
         test("main-conversation 验收 8、bots 验收 10：旧版本（同 key、version 3）写下的主对话，同一个状态根用新版本重开：held，日志只多一条 code-updated，槽、摘要与历史不变，新文字与新声明生效，规则文件到 /reload 才进开场，profile:// 下的文件还在；fork 出的会话同样只多一条", async () => {
             const path = fresh();
-            const settings = localModelSettings(endpoint.baseUrl, {compactionRole: true});
+            // Profile 设置按 key 存（已发布的字面 key，不引用常量：key 换了，旧设置就读不到）；升版本前后都在。
+            // 服务商里有两个模型：默认的 main 角色是 local/m，Profile 设置选的是 local/n，请求用哪个看得出。
+            const profileSettings = {
+                "nbook.agent/profileSettings": {"nbook.bots.companion": {model: "local/n", approvalMode: "yolo"}},
+                "nbook.models/providers": [{id: "local", kind: "custom", name: "本机", baseUrl: endpoint.baseUrl, api: "openai-completions", auth: "none", models: ["m", "n"].map((id) => ({id, enabled: true, contextWindow: 32_000}))}],
+            };
+            const settings = {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), ...profileSettings};
             const stickers = [definitionAt("server", stickersDescriptor, stickersBackendPlugin)];
-            const first = await botWith({"memory/INDEX.md": front("索引里的常驻事实\n")}, path, {backend: withLegacyCompanion, plugins: stickers});
+            const first = await botWith({"memory/INDEX.md": front("索引里的常驻事实\n")}, path, {backend: withLegacyCompanion, plugins: stickers, settings: profileSettings});
             const {main} = first;
             expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
             await say(main, "第一句话-甲");
@@ -2509,8 +2515,9 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             expect(oldSlots.persona).toContain("忆星书庭");
             await close(first.w);
 
-            await mkdir(join(path, "state", "user"), {recursive: true});
+            await mkdir(join(path, "state", "user", "skills", "style-guide"), {recursive: true});
             await writeFile(join(path, "state", "user", "AGENTS.md"), "星璃规矩-己\n");
+            await writeFile(join(path, "state", "user", "skills", "style-guide", "SKILL.md"), "---\nname: style-guide\ndescription: 文风\n---\n\n文风正文-庚\n");
             const second = await open(path, undefined, {settings, plugins: stickers});
             await waitUntil("重新持有", async () => ok(await second.client.list({}))[0]?.main.state === "held");
             const reopened = second.w.service.session("bot-lyra");
@@ -2547,6 +2554,16 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             // 笔记目录没有动：新版本的主对话读得到旧版本写下的文件。
             await say(reopened, "读一下笔记", {tool: "read", args: {path: "profile://note.md"}}, "好");
             expect(await lastResult(reopened)).toMatchObject({tool: "nbook.agent.read", status: "ok", text: expect.stringContaining("笔记目录里的文件-丙")});
+
+            // 新声明的 Skill 白名单（all）下一次请求起生效：旧版本没有声明，`$style-guide` 带不上；现在带上正文。
+            const withSkill = await say(reopened, "按 $style-guide 来写");
+            expect(JSON.stringify(withSkill.messages)).toContain("文风正文-庚");
+
+            // Profile 设置里按这个 key 存的模型与审批模式原样在：升级后的请求用它选的模型，新建的会话照它的审批模式起步。
+            expect(withSkill.model).toBe("n");
+            const created = await second.w.service.create({profile: COMPANION_PROFILE});
+            if (!created.ok) throw new Error(created.code);
+            expect((await created.value.snapshot()).settings).toMatchObject({approvalMode: "yolo"});
 
             // fork 出的会话：带着旧版本的最后一条 profileChanged，下次打开同样只多一条。
             const fork = second.w.service.session(forkId);
