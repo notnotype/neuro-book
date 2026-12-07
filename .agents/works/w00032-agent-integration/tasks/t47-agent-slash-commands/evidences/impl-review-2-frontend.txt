@@ -1,0 +1,140 @@
+w00032 t47 切片 3、4 前端实现审查（只读）
+实际看的提交：worktree HEAD = a1cc5ad85（与说明一致）。跑过：session-host.test.ts（162 过、1 败，败的是“输出 50 …重发”，负载 18 到 40 时超时，单独重跑过）、nb-agent-ui 新增的 dom 用例（过）。没跑 e2e、没起开发服务；界面外观相关的条目标“需在 Lab 复核”。
+
+========================================
+第 1 条
+严重程度：重要
+类别：测试
+位置：packages/neuro-book/src/plugins/agent/session-host.test.ts:4398 起的“插件的斜杠命令”四个用例
+现象：插件命令执行路径里 Spec 明写的几条行为没有任何用例，下面每一项我都在整个测试文件里搜过，没有对应断言：
+ a. 结果未知后再执行同一条（同会话、同名、同参数）用同一个指令 id（输出 69）。`pendingPlugin` 这套逻辑（session-host.ts:1892 到 1904）零覆盖，而它是防“结果未知后重发导致命令副作用做两次”的唯一手段。对照：同类的 `/fork`、`/reload` 都有按指令 id 断言的用例。
+ b. 用户已换到别的会话时丢弃说明与界面效果（`if (current !== target) return`，1908 行）。
+ c. `open-session` 效果；`written: "later"` 的“结果会在这次运行之后写入”说明；`notice` 效果与 `later` 同时出现时谁赢。
+ d. `submit` 效果在运行中走 steer、被拒时“只说明、不动输入框”（`deliver` 的 `typed: null` 分支，1459 到 1480 行）；被拒后 `settleSend` 里 `typed === null` 不放回输入框这条也没断言。
+ e. 清单重取失败：文字留在输入框并说明 `listFailed`；重取期间第二次 `composer.submit` 被丢弃。
+ f. `unknown-slash-command` 后重取清单（1916 行）、`slash-command-busy`、`args-too-large`、`extension-revoked`、`leaf-changed`、结果未知（`slash-command-timeout`）的说明映射：`SLASH_FAILURE_KEYS` 整张表只有 `running` 与 `slash-command-rejected` 被测到。
+ g. 视图侧：dom 用例只测了与已显示的登记命令同名不列；“登记的命令此刻被 `interaction.commands` 隐藏、插件命令仍不列”（Composer.vue 的注释写了，没测）与 `argsHint` 为按语言的文字值都没测。
+为什么是问题：这几项是计划的“扩展命令在浏览器里”里逐条列出的行为，变异（例如把 `reuse` 恒为 false、去掉 `current !== target` 检查）后现有用例全部仍过。
+如何核实：把 session-host.ts 1901 行的 `reuse` 改成 `false`，跑 session-host.test.ts 的“插件的斜杠命令”四个用例，预期仍全过（从代码推断，未实际变异）。
+建议改法：补 a、b、d、e 四类用例（用 `Proxy` 包 `runSlashCommand` 先交回 `unknown-outcome` 再放行的写法，同文件里 `/fork`、`/reload` 已有现成写法）；f 补一个把码表逐码走一遍的表驱动用例；g 补一条 dom 用例。
+
+第 2 条
+严重程度：建议
+类别：正确性 / 文案
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:116-125（`SLASH_FAILURE_KEYS`）与 1916-1920
+现象：计划“扩展命令在浏览器里”的码表末行写“其余（`read-only` 等）照现在的码表”，现在的码表里 `read-only` 是 `conversation.reject.readOnly`（“当前会话为只读。”）。实现里 `SLASH_FAILURE_KEYS` 没有 `read-only`，落到 `conversation.reject.other`，说明成“发送失败（read-only）。”。`session-closed`、`log-broken`、`not-allowed`、`command-id-conflict` 同样显示“发送失败（码）”。表里也没有计划写的 `invalid-result`（服务端不产生这个码，它是浏览器自己校验效果时用的，已走 `conversation.slash.failed`，所以只是计划与实现的字面差）。
+为什么是问题：命令没有发送任何话，“发送失败”说错了对象（`RELOAD_REJECT_KEYS` 的注释里已经写过同一条理由：别的码走 `history.failed` 因为“这两个命令没有发送任何话，不说发送失败”）。`read-only` 是常见情形：只读会话（归档、`meta.readOnly`）里输入框仍可输入命令，服务端对插件命令先判 `read-only`（slash.ts:#execute 里在查命令表之前）。
+如何核实：在只读会话里执行任一插件命令，说明为“发送失败（read-only）。”（从代码推断）。
+建议改法：`read-only` 映射到 `conversation.reject.readOnly`；其余未列的码改走 `conversation.history.failed`（“这步没做成（{{code}}）。对话没动。”），与 `contextCommand` 一致，不用“发送失败”。
+
+第 3 条
+严重程度：建议
+类别：正确性 / 行为不变
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:1774-1783（`runBuiltin`）及调用它的 compactCommand、forkCommand、renameCommand、contextCommand、modeResult
+现象：`runBuiltin` 只把 `slash-command-rejected` 摊平，其余码原样交出。内置命令因此会碰到迁移前不会出现的码，各自落进错的说明：
+ - `slash-command-busy`（同会话同名命令还在执行）：计划写明“说明‘/名字 还在执行’”，`conversation.slash.busy` 这条文案只给插件命令用了。内置命令里，/compact 得到“发送失败（slash-command-busy）。”并把 `/compact` 放回输入框；/fork、/rename 得到“这步没做成（slash-command-busy）。对话没动。”；/plan、/mode 得到“发送失败（…）”。
+ - `unknown-slash-command`：快照到之前的兜底清单（`HOST_COMMANDS`，1763 行 `commandsOf` 的第一个分支）无条件列出 /plan、/mode。没有 Agent 模式的会话在快照到之前执行 /plan，迁移前由 `modesAvailable` 在浏览器里挡下并说“这个会话没有 Agent 模式，切换不了”，现在是服务端回 `unknown-slash-command`，`modeResult` 不认，显示“发送失败（unknown-slash-command）。”。
+为什么是问题：计划明确列了 busy 的说明，迁移要求“输出 20、30、65、66 与 modes 输出 12 行为不变”。实际概率低：compact、rename、reload 都是受理即返回，busy 窗口很短；兜底窗口是开会话到快照到之间。所以只是建议。
+如何核实：用 `Proxy` 包 `runSlashCommand`，对 `compact` 交回 `{ok:false, code:"slash-command-busy"}`，断言说明（从代码推断，未跑）。
+建议改法：在 `runBuiltin` 里把 `slash-command-busy` 映射成同一个结果码并让各命令用 `conversation.slash.busy`（带命令名）；`modeResult` 对 `unknown-slash-command` 也说“没有 Agent 模式”（它的含义就是这个会话没有这条命令）。
+
+第 4 条
+严重程度：建议
+类别：不变量 / 异常输入
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:1864-1882（`retryWithFreshList`）、2121-2128（`composer.submit`）
+现象：命中 `SLASH_PREFIX` 且名字不在清单里时，宿主在重取清单这一次远程往返期间不动输入框（草稿仍在），重取完成后无条件调 `submit(text, delivery)`（`text` 是按回车那一刻捕获的）或 `command.run`，二者第一步都是 `setDraft("")`。往返期间用户继续编辑（或改成别的话再按回车）：第二次回车被 `refetchingCommands` 静默丢弃，重取完成后发出的是旧文字，且清空了用户刚改的草稿，新写的字丢失。
+为什么是问题：丢弃第二次回车是 Spec 写明的（输出 69 最后一句），但“之后再把旧文字发出并清掉新草稿”不是；用户看到的是“按了回车没反应，然后发出了我已经改掉的话”。窗口 = 一次 `snapshot` 往返，本机几十毫秒，经远程宿主可达秒级；`SLASH_PREFIX` 匹配面也很宽：任何以 `/单词` 开头的普通话（`/ok`、`/tmp`、`/usr` 单独成句）每次发送都多一次快照往返。
+如何核实：从代码推断。想复现：用 `Proxy` 把 `snapshot` 延迟 1 秒，回车 `/ok`，等待期间 `composer.draftChanged` 写入别的字，观察草稿被清、旧话发出。
+建议改法：重取回来后比较 `draftText` 与按回车时的文字，不同就放弃这次发送（保留新草稿，说明可略）；或重取期间把输入框置为只读（见第 8 条的反馈问题，同一处可解）。SLASH_PREFIX 若要收窄，可只在文字是单个词或词加空白开头时才重取，这里的匹配面是 Spec 定的，不改也行。
+
+第 5 条
+严重程度：建议
+类别：接口与合同 / 代码质量
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:1884-1890（`scopedText`）
+现象：插件交回的文字值（`notice` 效果的 `text`、拒绝的 `detail.text`）在服务端只校验是 JSON，到浏览器由 `scopedText` 手写判断：`kind === "text"` 就当文字引用补 `ns`，不查 `key` 是不是字符串；否则只要对象的值全是字符串就当语言映射，数组、空对象 `{}` 都通过。nb-ui 已有 `isText`、`isTextRef`、`isLocaleMap`（packages/nb-ui/src/text/index.ts，`isLocaleMap` 还查键是不是合法语言标签、排除数组）。
+为什么是问题：`{kind:"text"}`（没有 `key`）、`[]`、`{}` 会原样进 `notice`，交给输入框的 `text(composer.notice)` 去翻译。我没有在真实翻译端口上验证这些值的显示结果（可能是空白说明、可能报缺键），但同一份校验已有现成实现，手写的更松，且 Spec 写的是“交回的效果读不懂时按失败处理”。
+如何核实：让测试插件命令交回 `{value: {kind: "notice", text: {kind: "text"}}}` 和 `{reject: {code: "x", text: []}}`，看说明区显示什么（未验证）。
+建议改法：用 `isText` 判断，不过的当读不懂：效果走 `conversation.slash.failed`，拒绝走“/名字 没有执行”；补命名空间只对 `isTextRef` 为真且没有 `ns` 的值做。
+
+第 6 条
+严重程度：建议
+类别：正确性 / 清单可能旧
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:1916 与 661-664
+现象：清单只在三处更新：打开与重取快照、`profileChanged` 之后的 `refreshModel`、收到 `unknown-slash-command`。插件被停用（`extension-revoked`）后会话重新装配，命令从命令表里摘掉，但浏览器里这条命令还在菜单里；用户第一次执行得到“/名字 所在的插件已停用”，清单不变，再执行一次才得到 `unknown-slash-command` 并重取。`profileChanged` 总会经 `processFrame` 触发 `refreshModel`（198 行 `changesResolvedModel` 对它返回 true），这条我核实过没有漏；`refreshModel` 里 `epoch !== modelEpoch` 的丢弃之后会有更新的一次接着重取，也不会漏。
+为什么是问题：停用插件后菜单里有一条点了只会说“已停用”的命令，要点两次才消失；`extension-revoked` 本身就证明清单已旧。
+如何核实：从代码推断（没有测试覆盖，见第 1 条 f）。
+建议改法：`result.code === "extension-revoked"` 时与 `unknown-slash-command` 一样 `void refreshCommands(target)`。
+
+第 7 条
+严重程度：建议
+类别：文档
+位置：packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.md:39
+现象：同名 `.md` 第一条要点（正文以 `/名称` 开头…）已改成含插件命令，但第 39 行写“`/` 位于正文开头时，菜单列出登记的命令（名称、说明与参数提示）”仍只说登记的命令；`registry` 那一栏“用到 commands、triggers、toolbarButtons 三个扩展点”也没提菜单现在还读 `ctx.interaction.slashCommands`。
+为什么是问题：组件文档是该组件的合同入口，菜单内容的来源有两个，只写一个会让读者以为宿主给的插件命令只在“发送”时才识别。
+如何核实：读 .md 第 37 与 39 行对照。
+建议改法：39 行改成“菜单列出登记的命令，之后是宿主给的插件命令（同名的不列），按名称过滤”；数据一节的 `ctx` 一栏补 `interaction.slashCommands`。
+
+第 8 条
+严重程度：建议
+类别：反馈与等待（固定检查 5）；需在 Lab 复核
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:1865-1882；locales/zh-CN.json 的 conversation.slash.running
+现象：（a）清单可能旧时的重取期间没有任何界面回应：草稿还在输入框里，说明区不变，用户按了回车看不到任何变化；远程宿主上往返可到秒级（设计语言“反馈与等待”要求按下后下一帧有回应）。（b）插件命令执行中的说明是“正在执行 /名字”，画在输入框上方那行淡色说明里，图标是静态的 `i-lucide-info`（Composer.vue:531-533 原有，未改），没有转圈；命令最长 60 秒，超过 10 秒也没有进度与取消。取消与只读是开发者 2026-12-07 决定 11 明确去掉的，所以（b）只记录为已知取舍，不算缺陷；（a）不在决定 11 的范围内。
+为什么是问题：（a）回车无回应又会引来第二次回车，第二次被静默丢弃（见第 4 条）。
+如何核实：在 Lab 或开发服务上把 snapshot 延迟 1 秒，回车 `/不存在的`，看下一帧有没有变化。
+建议改法：重取开始时先把说明置为与 `slash.running` 同类的一句（或直接复用 `conversation.slash.running` 带名字），重取结束再换掉或清掉，与 `pluginCommand` 的“按对象身份换说明”同一套做法。
+
+第 9 条
+严重程度：建议
+类别：文案（固定检查 2）
+位置：packages/neuro-book/src/plugins/agent/locales/zh-CN.json 与 en-US.json 的 conversation.slash.*
+现象：下面这些错误说明写了对象，没写下一步（开发规范 4.8：错误写清对象与下一步）：
+ - `failed`：“/名字 出错了”（用户该重试、还是找插件作者、还是看诊断？）；
+ - `listFailed`：“读不到命令清单”（文字留在输入框，但没说再按回车重试）；
+ - `argsTooLarge`：“参数太长”（对象是命令的参数没错，没说缩短到多少或删掉附件文字）；
+ - `runBusy`：“运行中不能执行 /名字”（同类的 `reload.running` 写了“先停止”，这里没写等运行结束或先停止）；
+ - `leafChanged`：“对话变了，/名字 没有写进去”（没说可以再执行一次）；
+ - `revoked`：“/名字 所在的插件已停用”（没说到哪里启用）。
+ `outcomeUnknown`（“可以再执行一次”）、`busy`、`unknown` 可以接受。en-US 同样（“The arguments are too long”“Couldn't load the command list”）。
+为什么是问题：设计语言与开发规范的固定检查项；同文件里相邻的 `reload.running`、`compact.unknown` 都写了下一步，风格不一致。
+如何核实：读两个 locales 文件的 conversation.slash 一节。
+建议改法：逐条补半句，例如 listFailed：“读不到命令清单，再按一次回车重试”；runBusy：“运行中不能执行 /名字，等这次运行结束或先停止”；leafChanged：“对话变了，/名字 没有写进去，可以再执行一次”。
+
+第 10 条
+严重程度：建议
+类别：不变量
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:1892-1906（`pendingPlugin`）
+现象：Spec 输出 69 写“有了确定结果或换了会话之后不再沿用”，实现只在拿到确定结果时清，换会话时不清（`open`、`closeCurrent` 都没碰它），只比较 `session` 是否同一个 id。结果未知后用户切到 B 再切回 A、再执行同名同参数的命令，仍沿用旧指令 id；`pendingFork`、`pendingContextCommand` 是同样的写法（已有，未改）。
+为什么是问题：插件命令常是“写一条笔记”这类用户有意再做一次的命令；沿用旧 id 时，如果旧那次其实已在服务端做成，服务端交回 `replayed: true` 的旧结果，这次不会真的再执行，用户看不出来。字面上也与 Spec 不一致。
+如何核实：从代码推断；Proxy 先交回 `unknown-outcome`、切会话再切回、再执行，断言第二次的 `commandId`。
+建议改法：`closeCurrent` 里清掉 `pendingPlugin`（可以顺手清 `pendingFork`、`pendingContextCommand`，但那两个是原有行为，只提一句即可）。
+
+========================================
+固定检查（每条：过 / 不过 / 不适用）
+1. 说明文字：过。新增文字都是状态或结果（“正在执行”“结果未知”“出错了”等），没有给约束写说明图标；“/名字 的结果会在这次运行之后写入”解释写入时机，属于 Spec 输出 69 写明要显示的结果状态，不算内部处理上界面。
+2. 文案：不过，见第 9 条（多条错误说明缺下一步）；新名词“命令”与目录里已有叫法一致；没有“确定”按钮。
+3. 动效清单：不适用。本次没有新建或改动组件的样式与过渡（Composer.vue 只改了脚本里一个 computed）；说明区的出现与消失沿用原有。
+4. 动效行为：不适用，同上。
+5. 反馈：不过，见第 8 条（重取期间无回应）；结果进 `role="status"`（Composer.vue:531 原有）且不移焦点，过；停用的控件：本次没有新停用的控件；超过 10 秒的进度与取消是决定 11 去掉的，不算。
+6. 确认与通知：过。没有新增确认框，成功不发通知（成功时说明被清掉或换成命令自己的说明）。
+7. 分组：不适用（没有新版面）。
+8. 可点区域：不适用（菜单项沿用原有行）。
+9. 可达性：不适用于颜色；菜单项是原有的 `role="option"`；需在 Lab 复核：新增菜单项的说明文字在 5 项时是否被截断。
+10. 四态：不适用（组件不自己显示加载、空、失败）；Lab 登记了 `plugin-commands` 场景，场景名与说明清楚；`plugin-commands-en` 场景已在 7427b40af 删掉，英文说明靠 dom 用例之外没有 Lab 覆盖，可接受。
+
+========================================
+未发现问题的方面（仔细检查后没有发现）
+- 内置命令迁移的指令 id：`/fork` 重发沿用 `pendingFork`、`/reload`、`/clear` 沿用 `pendingContextCommand`，`runBuiltin` 的第四个参数把同一个 id 传给 `runSlashCommand`，与迁移前一致；成功值的取法（`result.value.value.value`）与 `{sessionId}`、`{scheduled}` 的形状对得上（session-host.test.ts 里 fork、compact 的用例通过）。
+- `slash-command-rejected` 摊平：`rejected.code` 与 `rejected.detail` 按内核码、详情交出，`compact`、`reload`、`clear` 的码表查找、放回草稿、结果未知不放回，与迁移前一致；`slash-command-timeout` 进了 `UNKNOWN_OUTCOME`，/compact、/fork、/reload、/clear 按结果未知处理。
+- `commandsOf`：兜底清单与迁移前的 `HOST_COMMANDS`、`OWNED_COMMANDS` 逐项相同；快照到了后的顺序与 `BUILTIN_ORDER` 一致；bot 档排除 `new`、`model` 与迁移前相同；`interaction.commands` 与 `slashCommands` 在同一个 `view()` 里同一次算出，没有先后错位。
+- `command.run` 拦截：没有会话时放行（`current !== null &&` 守卫），有会话时只做清单里的；插件命令分支在内置命令之前。
+- `refreshModel` 更新清单：`profileChanged` 必经 `changesResolvedModel`，`epoch` 丢弃的那次之后总有更新的一次重取，不会漏。
+- “正在执行”说明按对象身份换：`agentText` 每次返回新对象，同名命令连续执行时旧那次的结果不会盖掉新那次的说明；换会话（`open` 每次新建 `Current`）后 `current !== target`，结果与效果丢弃。
+- `deliver` 拆分：与迁移前 `submit` 的各路径逐行对过（有留着的话继续在 `submit` 里先走 `continueRun`、bot 档 `ownedSend`、`prompt` 走 `send`、其余 `enqueue`、被拒放回），`typed` 对普通发送等于原文，`settleSend` 的取值与原来相同；`submit` 效果经 `deliver(…, typed: null)` 不动输入框与附件、运行中走 steer，符合计划。
+- 效果校验：`SLASH_EFFECT` 三种之外的 `kind`、缺字段都按 `conversation.slash.failed` 处理。
+- Composer.vue 的 `commands` computed：同名过滤用 `registry.list("commands")` 全部名字（含此刻被隐藏的），与注释一致；`commandNames` 同时给 `resolveSubmission` 与 `PlainPromptEditor`，两处一致。
+- locales：zh-CN 与 en-US 的 `conversation.slash.*` 键集一致；删掉的 `conversation.mode.normal/discuss/plan` 没有其它使用方（全仓 grep）。
+
+未跑：e2e、类型检查（负载 18 到 40，未单独跑 tsc）、nb-agent-ui 的整个 dom 文件（只跑了新增用例，过）。
+
+各级数量：阻断 0；重要 1（第 1 条）；建议 9（第 2 到 10 条）；撤回 0。
+有效发现：1, 2, 3, 4, 5, 6, 7, 8, 9, 10

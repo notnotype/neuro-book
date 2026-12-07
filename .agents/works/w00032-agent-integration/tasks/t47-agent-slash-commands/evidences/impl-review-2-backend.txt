@@ -1,0 +1,43 @@
+审查对象：worktree w00032-t47-slash-commands，HEAD a1cc5ad85（与说明一致）。
+
+## 1. 【重要】【正确性/不变量】宿主命令 /fork 绕过会话表的 `forked` 回调，fork 出的会话不登记关系、标题与通知
+位置：packages/neuro-book/src/plugins/agent/backend/slash-commands.ts:36（`/fork` 调 `ctx.fork()`）；packages/nb-harness/src/kit/sessions/table.ts:197-200（`view().fork` 才调 `table.options.forked`）；packages/neuro-book/src/plugins/agent/backend/agent.ts:368（`forked: (id) => void registerFork(id)`）。
+现象：内核给宿主命令的 `ctx.fork()` 走的是 `SlashHost.api()`，即 `buildApi(..., {kind: "user"})` 的内核用户视图（session.ts:199-205），不是会话表的 `view()`。`view().fork` 里“fork 成功后 `options.forked?.(sessionId)`”这段只在表视图上。所以经 `/fork`（runSlashCommand）建出的会话：`registerFork` 不跑，即 `relations.register`（父子关系、`forked` 标记）、`noteOwned`、`titles.set`、`runtime.onForked` 的监听者（plugin.ts:186 的 `onSessionsChanged` → `sessions://` 根的刷新通知）全都不触发。
+为什么是问题：计划把 `/fork` 从直接的 `fork` 远程指令迁到 `runSlashCommand`（plan 内置命令表“fork … 服务端，交回 {sessionId}”），Spec 输出 30 的 `/fork` 行为与 subagents.md 输出 23（fork 子会话仍是同一个父会话的子会话、tree 里标 forked）不应因入口变化而变。现在对子会话（用户可在界面里打开子会话）按 `/fork`，新会话在 `tree` 里缺失、深度与按树算的费用缺它，直到进程重启重扫索引；`sessions://` 根在新会话第一条日志出现前不刷新；`titles` 缺项。
+如何核实：在 worktree 复制 subagents.test.ts 为探针，把“输出 23”用例里的 `childOf(w, child).fork({commandId})` 换成 `childOf(w, child).runSlashCommand({commandId, name: "fork", argsText: ""})`（取 `value.value.sessionId`），其余不变：`waitUntil("fork 登记进关系表", tree 长度为 2)` 5 秒超时失败（`bun test … -t "输出 23"`）；原用例（直接 `fork`）通过。已在真实运行时复现，探针文件已删除。
+建议改法：让命令里发出的 `fork` 也走会话表的回调。最小的做法：`agentSlashCommands` 改成工厂 `createAgentSlashCommands({forked})`，`/fork` 的处理函数在 `ctx.fork()` 成功后调 `forked(sessionId)`（agent.ts 里传 `registerFork`）；或在内核 `SessionEnv` 加一个“命令里发会话指令用的视图”钩子，由会话表给（这样插件命令里 `ctx.fork()` 也一并覆盖，插件命令的 ctx 同样有 `fork`，同样绕过）。无论哪种，补一条“经 /fork 建出的会话在 tree 里、forked 为 true”的用例：现有 slash-commands.test.ts、sessions.test.ts 都没碰 fork 成功路径（session-host.test.ts 的 /fork 只看浏览器侧）。
+
+## 2. 【重要】【接口与合同】runSlashCommand 的失败码表对 `log-broken` 不收详情，打开会话失败带 `{message}` 时会被当成不合合同
+位置：packages/neuro-book/src/plugins/agent/shared/remote.ts 的 `slashErrors()`（约 193-201 行）。
+现象：`slashErrors()` 先按 `slashCommandErrors` 填表（`log-broken` 不在 `SLASH_DETAILS`，得 `NoDetail`），再对 `OPEN_CODES` 用 `??=` 补：`log-broken` 已有，不会被换成可带详情的 `Detail`。同文件 `commandErrorsOf` 的写法相反（打开会话的码优先），并在注释和 sessions.test.ts 第一个用例里明确要求“同一个码内核与打开会话都会给时，按打开会话的收”。
+为什么是问题：`runSlashCommand` 经会话表 `#use` 打开会话，打开时恢复批写不下会交回 `{ok:false, code:"log-broken", detail:{message}}`（table.ts `#use` 把打开的码与详情原样交回）。其它指令的合同收这个详情，runSlashCommand 的不收，远程层会把它当成不合合同的详情、改报成提供方异常，用户看到的是未知失败而不是“会话日志坏了”。
+如何核实：已在真实合同上量过：`Value.Check(agentSessionsContract.methods.runSlashCommand.errors["log-broken"], {message: "x"})` 为 false，同一个码在 `methods.abort.errors` 里为 true（探针文件已删）。代码里 `slash-command-rejected` 以外各码都走同一条路径，所以只有这个重叠码受影响（重叠的只有 `log-broken`；`session-closed`、`read-only` 不在存储的码里）。
+建议改法：`slashErrors()` 里先填 `OPEN_CODES` 为 `Detail`，再按 `slashCommandErrors` 填没出现的码；或让 `slashErrors` 像 `commandErrorsOf` 那样判 `opening.has(code)`。并在 sessions.test.ts 那个“同一个码内核与打开会话都会给”的用例里把 `runSlashCommand` 加进方法列表。
+
+## 3. 【建议】【测试】会话表视图里 runSlashCommand “执行期间持引用”没有任何用例覆盖
+位置：packages/nb-harness/src/kit/sessions/table.ts:190-191；用例缺口在 sessions.test.ts 与 slash-commands.test.ts。
+现象：这行的目的是命令执行期间空闲关闭（`IDLE_CLOSE_MS` = 30 秒）不关会话；命令时限最长 60 秒，所以一条要跑 30 秒以上的扩展命令在没有这个引用时会被空闲关闭收口成 `session-closed`。仓库里 `runSlashCommand` 只出现在内核的 slash.test.ts（不经会话表）与上面两个用例文件里，没有一条用例把时钟推过 `IDLE_CLOSE_MS` 再看会话还开着、命令照常交回。删掉 `#use` 的包装（改成直接调内核的 `session.as(issuer).runSlashCommand`）现有用例全部仍通过，所以这条不变量没有被锁住。
+如何核实：grep `IDLE_CLOSE_MS` 在新增的两组用例里都没有；`grep -rn runSlashCommand packages --include='*.ts'` 的测试文件只有 slash.test.ts、slash-commands.test.ts、sessions.test.ts、session-host.test.ts。
+建议改法：在 sessions.test.ts（手动时钟的世界）加一条：插件命令在 `run` 里等一个由测试控制的 Promise，测试把时钟推过 `IDLE_CLOSE_MS` 后确认会话仍在打开列表里，放行后命令交回成功、再推一次才关闭。变异检查：去掉 table.ts 那行的引用持有，该用例应失败。
+
+## 4. 【建议】【代码质量】`slashDetailsMatchKernel` 只核对键，没有核对详情的类型，与旁边的 `detailsMatchKernel` 不对等
+位置：packages/neuro-book/src/plugins/agent/shared/remote.ts 末尾 `slashDetailsMatchKernel`。
+现象：`detailsMatchKernel` 用 `CommandErrorDetails[C] extends Static<COMMAND_DETAILS[C]>` 锁住内核详情与合同 schema 的形状；新加的 `slashDetailsMatchKernel` 只写成 `C extends keyof typeof SLASH_DETAILS ? true : false`，只证明键在，不证明形状合。内核的 `SlashCommandErrorDetails["slash-command-rejected"]` 是 `JsonValue`，合同里是 `{code: string, text?, detail?}`；内核改成别的形状（例如让扩展命令也带别的字段）时类型检查不报。
+建议改法：照 `detailsMatchKernel` 写成 `SlashCommandErrorDetails[C] extends Static<(typeof SLASH_DETAILS)[C]>`。注意 `JsonValue` 不会 extends 那个对象类型，需要先让内核把该详情收窄成 `{code: string; text?: JsonValue; detail?: JsonValue}`（`returnedValue` 实际保证了这个形状），否则这条核对写不成。
+
+## 5. 【建议】【代码质量】模式的先后在三处各写一份
+位置：packages/neuro-book/src/plugins/agent/shared/permissions.ts（新加的 `AGENT_MODE_ORDER`）、backend/permissions/modes.ts:20（`AGENT_MODES`）、web/session-host.ts:160（`MODE_OPTIONS`）。
+现象：同一份 `["normal","discuss","plan"]` 三个来源。新加一种模式时，服务端的 `/mode` 切换顺序、扩展的设置 schema、浏览器的控件与没有会话时的 `/mode` 要分别改，漏一处就是两端行为不一致（`/mode` 不写名字时“下一种”服务端与浏览器的没会话路径各按各的）。
+建议改法：`modes.ts` 的 `AGENT_MODES` 改为导入 `AGENT_MODE_ORDER`（shared 里新加的就是为了两端共用），浏览器的 `MODE_OPTIONS` 的 key 顺序由它派生。
+
+## 未发现问题的方面（仔细检查后没有发现）
+- 宿主命令的会话档与 bot 档：compact、reload、plan、mode 为 all，clear 为 owned，fork、rename 缺省 unowned，与输出 30、52、65、66 一致；`/plan` 已在 plan 不动、`/mode` 不写名字切下一种、按 key 与 zh-CN/en-US 显示名匹配、`unknown-mode` 带 options，与 modes.md 输出 12 一致；`/rename` 空标题由内核得 `empty-title` 转交。
+- `forward` 对 `slash-command-closed` 的处理：收口之后的结果已被时限等收口码覆盖，转成 reject 不会外泄；被拒转交的 `{code, detail?}` 没丢字段（`running` 带 runId 的用例已覆盖）。
+- 远程合同：`slash-command-rejected` 详情 schema 同时容纳扩展命令 `{code, text?}` 与宿主命令 `{code, detail?}`，实测都通过；不升版本的理由对旧窗口成立（旧窗口不调新方法，快照多的字段不被校验）。输入上限 64K 字符只是粗挡，内核 32 KiB 字节判在其内，一般输入得到 `args-too-large`。
+- 快照补命名空间：只补 `kind: "text"` 且没写 `ns` 的对象；字符串与按语言给的对象原样（e2e 的按语言文字走通）；快照仍经 `whole()` 的页上限判断。
+- table.ts 的 `#use`：命令执行期间持引用，打开失败按 command 的形状交回 `{ok:false, code, detail?}`，`as(issuer)` 与其它指令一致。
+- 新用例在 worktree 里跑过：slash-commands.test.ts 与 sessions.test.ts 的“斜杠”两组共 3 条通过（机器负载 39，仅作参考）。
+- 没有改动仓库文件：两个一次性探针（review-probe-*.test.ts）已删除，`git status` 干净。
+
+有效发现：1、2、3、4、5
+数量：阻断 0，重要 2（第 1、2 条），建议 3（第 3、4、5 条）。
