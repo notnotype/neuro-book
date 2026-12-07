@@ -108,6 +108,11 @@ owners:
 11. **轻量 SEO/OG 注入、站点地图与统一安全头。** `GET`/`HEAD` 访问 `/novels/:workId` 或 `/novels/:workId/chapters/:chapterId` 且 `Accept` 含 `text/html` 时，响应必带 `Vary: Accept` 与与静态页面一致的安全头（CSP、HSTS 由代理加、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy`）。仅当输出 3 判定为公开可读（公开作品；若是章节路径还须章节归属该作品且已发布未删）时，才按文本/属性/URL 各自上下文严格转义后注入 `<title>`、`<meta name="description">`、`og:*` 与基于配置公网地址生成的 `<link rel="canonical">`（不含 `?key=`）；其余情形一律不泄露书名、章名与简介并带 `noindex, nofollow` 与 `Cache-Control: private, no-store`。`/sitemap.xml` 仅列出 `public` 作品与其中已发布章。
 12. **管理员处置与审计。** 管理员可按筛选检索全站作品，执行下架（记录必填或可选原因，作品立即变为 `removed`）与恢复（恢复至下架前可见性或明确指定目标可见性），每次处置与不可变审计记录在同一本地写事务内提交；审计记录包含操作者账号 ID、动作、目标作品 ID、时间与脱敏参数。
 13. **双维限流与磁盘水位保护。** 建书、上传封面、导入预览、发布章节与重置链接等写接口同时受 IP 维度（经规范来源地址）与登录账号维度（按 `userId`）分别限流，任一超限回 429 `rate_limited` 与 `Retry-After`。数据目录所在分区剩余空间低于安全阈值时拒绝新封面上传与导入暂存，回 507 `storage_low` 并记录告警日志。
+14. **阅读页呈现、横排分页与双章扉版式。**
+    - 公开书库首页（`/`）直接呈现筛选栏与双列书目卡，作品详情页上部为头区与主动作，下部以 `Tabs` 切换「目录（默认，按卷折叠）」与「作品评论（带条数）」；
+    - 沉浸阅读页支持连续滚动（默认）与可选横排分页模式：宽屏（视口 `>=1160px` 且未展开抽屉）切入横排分页默认双页对开（`paged-spread`，左右页批注分别对称落左右外页白），展开段评抽屉或窄屏自动退回单页居中（`paged-single`），`390px` 手机端恒为单页；阅读设置支持在连续滚动、单页分页与双页对开之间自由切换；
+    - 阅读页章扉支持居中典籍章扉（`centered`，默认）与左齐轻书扉（`left`）两种版式，用户在桌面与移动端阅读设置（`Aa` 浮层）中均可切换，滚动与分页首叶共用所选章扉；
+    - 详情展纸入场、切章与翻页动效仅驱动 `transform` / `opacity` 并尊重 `prefers-reduced-motion`；所有状态提示（如 `409 draft_conflict`、`409 toc_conflict`、`409 revision_outdated`、`422 malformed_comment_tag`、管理员下架态与导入编码/超限提示）均落在常驻定高状态轨或对话框页脚状态槽，零布局重排。
 
 ## 状态与转换
 
