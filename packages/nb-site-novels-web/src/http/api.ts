@@ -108,6 +108,7 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
             signal?: AbortSignal;
             localHandles?: ReadonlySet<NovelsErrorCode>;
             absolutePath?: boolean;
+            allowEmpty?: boolean;
         } = {},
     ): Promise<ApiResult<T>> {
         const base = options.absolutePath ? path : `${NOVELS_API_PREFIX}${path}`;
@@ -160,6 +161,9 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
         }
 
         if (response.ok) {
+            if (payload === null && !options.allowEmpty) {
+                return {ok: false, failure: {kind: "network", status: response.status}};
+            }
             return {ok: true, value: payload as T};
         }
 
@@ -198,7 +202,7 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
     return {
         meta: (signal?: AbortSignal) => request<NovelsMetaResponse>("GET", novelsPath.meta(), {signal}),
         me: (options?: RequestOptions) => request<{readonly user: SessionUser}>("GET", novelsPath.me(), options),
-        logout: () => request<void>("POST", `${NOVELS_AUTH_PREFIX}${NOVELS_AUTH_PATHS.logout}`, {absolutePath: true}),
+        logout: () => request<void>("POST", `${NOVELS_AUTH_PREFIX}${NOVELS_AUTH_PATHS.logout}`, {absolutePath: true, allowEmpty: true}),
 
         listPublicWorks: (
             query: {

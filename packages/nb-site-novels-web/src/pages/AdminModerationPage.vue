@@ -293,9 +293,16 @@ onMounted(() => {
 }
 
 .admin-toolbar {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(140px, 180px) minmax(0, 1fr) auto;
+    align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+    .admin-toolbar {
+        grid-template-columns: 1fr;
+    }
 }
 
 .admin-list {

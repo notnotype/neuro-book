@@ -1045,10 +1045,17 @@ onBeforeUnmount(() => {
 }
 
 .studio-editor__meta {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) 128px auto auto auto auto;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+    .studio-editor__meta {
+        display: flex;
+        flex-wrap: wrap;
+    }
 }
 
 .studio-note-field {

@@ -249,10 +249,17 @@ onBeforeUnmount(() => {
 }
 
 .library-filters {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(128px, 148px));
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+    .library-filters {
+        width: 100%;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 
 .library-meta-row {
