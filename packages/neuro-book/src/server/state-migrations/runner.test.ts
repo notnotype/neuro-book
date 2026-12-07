@@ -215,7 +215,7 @@ describe("日志与账本写不出（Spec 输出 6：留下的数据先于 appli
         expect((await readLedgerJson(root))?.migrations.map(({state}) => state)).toEqual(["running"]);
     });
 
-    it("状态根不可写（日志目录已在）：写不出 running，ledger-write-failed，迁移没有执行", async () => {
+    it.skipIf(process.getuid?.() === 0)("状态根不可写（日志目录已在）：写不出 running，ledger-write-failed，迁移没有执行", async () => {
         const root = await nextRoot();
         await mkdir(join(root, "logs"));
         const {ran, migration} = recorder();
@@ -230,7 +230,7 @@ describe("日志与账本写不出（Spec 输出 6：留下的数据先于 appli
         expect(await readText(ledgerFile(root))).toBeNull();
     });
 
-    it("没有要跑的迁移、第一次写账本失败：migration 为 null，ledger-write-failed", async () => {
+    it.skipIf(process.getuid?.() === 0)("没有要跑的迁移、第一次写账本失败：migration 为 null，ledger-write-failed", async () => {
         const root = await nextRoot();
         await chmod(root, 0o555);
         try {
