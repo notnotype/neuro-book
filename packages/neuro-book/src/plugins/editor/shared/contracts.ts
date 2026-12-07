@@ -410,6 +410,13 @@ export interface TextEditorBinding {
     /** 标签记下的光标：第一次为这份文档建视图状态时放回去。 */
     readonly cursor: TabCursor | null;
     remember(cursor: TabCursor): void;
+    /**
+     * 视野顶端（输出 74）：第一次为这份文档建视图状态时按它定位，优先于滚到光标；没有为 null。写法由控件定：源码编辑器是
+     * 行号（从 1 起），Markdown 富文本是第几个顶层块（从 1 起，0 为最顶端）。
+     */
+    readonly top: number | null;
+    /** 视野顶端变了就交：只放在内存里，标签关掉时才写记录。 */
+    rememberTop(top: number): void;
     /** 标签记下的语言（输出 45）；没有为 null。换语言不换绑定：控件看着它换模型的语言。 */
     readonly language: Readonly<Ref<string | null>>;
 }

@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 function binding(address: string): TextEditorBinding {
-    return {kind: "text", token: "t", tabId: "tab", editor: "nbook.html-preview.html", address: computed(() => address), text: ref("<p>x</p>"), revision: ref(1), slot: {state: null, dispose: null}, commit: () => ({status: "stale"}), attach: () => () => undefined, unresolved: () => false, block: () => undefined, blocked: () => false, cursor: null, remember: () => undefined, language: computed(() => null)};
+    return {kind: "text", token: "t", tabId: "tab", editor: "nbook.html-preview.html", address: computed(() => address), text: ref("<p>x</p>"), revision: ref(1), slot: {state: null, dispose: null}, commit: () => ({status: "stale"}), attach: () => () => undefined, unresolved: () => false, block: () => undefined, blocked: () => false, cursor: null, remember: () => undefined, top: null, rememberTop: () => undefined, language: computed(() => null)};
 }
 
 /** 总是被拒绝的令牌服务。 */

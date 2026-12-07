@@ -36,6 +36,7 @@ import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-pa
 import type {MemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import {editorStateValues} from "./web/state";
 import type {SavedTab, TabsSnapshot} from "./web/groups/groups";
+import type {EditorPosition} from "./web/positions-record";
 
 /** 组的文本绑定（这些用例里的标签都是文本编辑器）；字节绑定或没有绑定为 null。 */
 const textBinding = (area: Pick<EditorArea, "binding">, groupId: string): TextEditorBinding | null => {
@@ -74,6 +75,8 @@ interface World {
     readonly panels: MemoryEditorPanels;
     /** `opened` 交出的地址（最近打开）。 */
     readonly opened: string[];
+    /** 记下的位置（输出 74），按地址。记录本身的上限与顺序在 `positions.test.ts`。 */
+    readonly positions: Map<string, EditorPosition>;
 }
 
 async function world(initial: TabsSnapshot | null = null, editors?: EditorCatalog, panels: MemoryEditorPanels = createMemoryEditorPanels(), mountedControlsPerEditor?: number, serverPlugins?: ReadonlyArray<PluginDefinition>): Promise<World> {
@@ -83,7 +86,8 @@ async function world(initial: TabsSnapshot | null = null, editors?: EditorCatalo
     const clock = new ManualClock();
     const saved: TabsSnapshot[] = [];
     const opened: string[] = [];
-    const area = createEditorArea({files: files(scene.window), clock, workspaceKey: "p1", generation: 1, panels, initial, persist: (snapshot) => saved.push(snapshot), opened: (address) => opened.push(address), report: (error) => {
+    const positions = new Map<string, EditorPosition>();
+    const area = createEditorArea({files: files(scene.window), clock, workspaceKey: "p1", generation: 1, panels, initial, persist: (snapshot) => saved.push(snapshot), opened: (address) => opened.push(address), positions: {get: (address) => positions.get(address) ?? null, put: (position) => void positions.set(position.address, position)}, report: (error) => {
         throw error;
     }, ...(editors === undefined ? {} : {editors}), ...(mountedControlsPerEditor === undefined ? {} : {mountedControlsPerEditor})});
     closers.push(async () => {
@@ -91,7 +95,7 @@ async function world(initial: TabsSnapshot | null = null, editors?: EditorCatalo
         await scene.world.close();
         await rm(scene.root, {recursive: true, force: true});
     });
-    return {scene, tap, clock, area, saved, panels, opened};
+    return {scene, tap, clock, area, saved, panels, opened, positions};
 }
 
 /** 窗口重开：布局文档与标签记录都从存下的读回来。缺省记录是最后存下的那份。 */
@@ -1714,5 +1718,88 @@ describe("Spec workbench.editor 输出 49–51：移动、固定与批量关闭"
         expect(await closing).toMatchObject({ok: false, closed: 0});
         expect(names(at, 0)).toEqual(["a.md", "b.md"]);
         expect(await readFile(join(at.scene.project, "b.md"), "utf8")).toBe("外部");
+    });
+});
+
+describe("Spec workbench.editor 输出 74：重新打开回到原处", () => {
+    const A = "project://a.md";
+    const view = (at: World): TextEditorBinding => textBinding(at.area, groupId(at))!;
+    /** 打开并等绑定建好。 */
+    async function show(at: World, address: string, mode: "preview" | "permanent", more: {editor?: string; reveal?: "end"} = {}): Promise<TextEditorBinding> {
+        expect(at.area.open(address, {mode, ...more})).toMatchObject({ok: true});
+        await ready(at);
+        return view(at);
+    }
+
+    it("preview 被替换与关闭标签都记下光标和视野顶端；重新打开随绑定交回；没滚动就关掉不丢掉记下的顶端", async () => {
+        const at = await world();
+        const first = await show(at, A, "preview");
+        first.rememberTop(3);
+        // 控件还没到“停下 1 秒”交出光标：替换前先向它要。
+        at.area.registerTabHandle(activeTabId(at), MARKDOWN_EDITOR, {focus: () => undefined, flushPendingChange: () => undefined, rememberCursor: () => first.remember({offset: 1})});
+        await show(at, "project://b.md", "preview");
+        expect(at.positions.get(A)).toEqual({address: A, editor: MARKDOWN_EDITOR, cursor: {offset: 1}, top: 3});
+
+        const again = await show(at, A, "permanent");
+        expect(again).toMatchObject({cursor: {offset: 1}, top: 3});
+        at.area.registerTabHandle(activeTabId(at), MARKDOWN_EDITOR, {focus: () => undefined, flushPendingChange: () => undefined, rememberCursor: () => again.remember({offset: 0})});
+        expect(await at.area.close(activeTabId(at))).toBe("closed");
+        expect(at.positions.get(A)).toEqual({address: A, editor: MARKDOWN_EDITOR, cursor: {offset: 0}, top: 3});
+    });
+
+    it("本组已有这个标签、换了编辑器、继续写作时不取记下的位置；另一组新开时取", async () => {
+        const at = await world();
+        const open = await show(at, A, "permanent");
+        at.positions.set(A, {address: A, editor: MARKDOWN_EDITOR, cursor: {offset: 1}, top: 3});
+        expect(at.area.open(A, {mode: "permanent"})).toMatchObject({ok: true, tabId: open.tabId});
+        expect(at.area.groups.find(open.tabId)?.tab).not.toHaveProperty("cursor");
+
+        expect(await show(at, A, "permanent", {editor: CODE_EDITOR})).toMatchObject({cursor: null, top: null});
+        expect(await at.area.close(activeTabId(at))).toBe("closed");
+
+        expect(at.area.open(A, {mode: "permanent", group: "side"})).toMatchObject({ok: true});
+        await ready(at);
+        expect(view(at)).toMatchObject({cursor: {offset: 1}, top: 3});
+
+        expect(await at.area.close(activeTabId(at))).toBe("closed");
+        expect(await at.area.close(open.tabId)).toBe("closed");
+        at.positions.set(A, {address: A, editor: MARKDOWN_EDITOR, cursor: {offset: 1}, top: 3});
+        expect(await show(at, A, "permanent", {reveal: "end"})).toMatchObject({cursor: null, top: null});
+    });
+
+    it("换编辑器并到同组已有的标签时不记：文件还开着", async () => {
+        const at = await world();
+        const code = await show(at, A, "permanent", {editor: CODE_EDITOR});
+        const rich = await show(at, A, "permanent", {editor: MARKDOWN_EDITOR});
+        rich.remember({offset: 1});
+        rich.rememberTop(3);
+        expect(at.area.reopenWith(CODE_EDITOR)).toMatchObject({ok: true});
+        expect(at.area.groups.groups.value[0]!.tabs.map((tab) => tab.id)).toEqual([code.tabId]);
+        expect([...at.positions]).toEqual([]);
+    });
+
+    it("从没显示过的标签、文件被删除时关掉的标签不记", async () => {
+        const at = await world();
+        expect(at.area.open(A, {mode: "permanent"})).toMatchObject({ok: true});
+        const unseen = activeTabId(at);
+        const second = await show(at, "project://b.md", "permanent");
+        second.remember({offset: 1});
+        second.rememberTop(2);
+        expect(await at.area.close(unseen)).toBe("closed");
+        at.area.documents.coordinator.close(["project://b.md"]);
+        await until(at, "b 的标签关掉", () => at.area.groups.activeTab() === null);
+        expect([...at.positions]).toEqual([]);
+
+        // 恢复出来、没点过的标签自己带着记下的光标：直接关掉不能用它盖掉记着视野顶端的那条。
+        const first = await show(at, A, "permanent");
+        first.remember({offset: 1});
+        await show(at, "project://b.md", "permanent");
+        const restored = await reopen(at);
+        await ready(restored);
+        restored.positions.set(A, {address: A, editor: MARKDOWN_EDITOR, top: 3});
+        const idle = restored.area.groups.groups.value[0]!.tabs.find((tab) => tab.address === A)!;
+        expect(idle).toMatchObject({cursor: {offset: 1}});
+        expect(await restored.area.close(idle.id)).toBe("closed");
+        expect(restored.positions.get(A)).toEqual({address: A, editor: MARKDOWN_EDITOR, top: 3});
     });
 });

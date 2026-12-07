@@ -151,14 +151,15 @@ const enter = (binding: TextEditorBinding): void => {
     applyIndentation(state);
     editor.setModel(state.model);
     if (state.view !== null) editor.restoreViewState(state.view);
-    // 第一次为这份文档建模型、标签记着上次的光标：放回去并滚到它（输出 30）。Monaco 按模型校正位置，正文变短时自己夹到
-    // 末尾，滚动用校正后的位置。
+    // 第一次为这份文档建模型、标签记着上次的光标：放回去（输出 30）。Monaco 按模型校正位置，正文变短时自己夹到末尾，滚动用
+    // 校正后的位置。记着视野顶端时回到那一行（输出 74），否则滚到光标。
     const cursor = binding.cursor;
     if (fresh && cursor !== null && "line" in cursor) {
         editor.setPosition({lineNumber: cursor.line, column: cursor.column});
         const placed = editor.getPosition();
-        if (placed !== null) editor.revealPositionInCenter(placed);
+        if (placed !== null && binding.top === null) editor.revealPositionInCenter(placed);
     }
+    if (fresh && binding.top !== null) editor.setScrollTop(editor.getTopForLineNumber(Math.min(binding.top, state.model.getLineCount())), monaco.editor.ScrollType.Immediate);
     readPosition();
     language.value = state.model.getLanguageId();
     editor.updateOptions({readOnly: props.readonly});
@@ -301,6 +302,14 @@ onMounted(async () => {
         if (bound === null) return;
         if (cursorTimer !== null) clearTimeout(cursorTimer);
         cursorTimer = setTimeout(rememberCursor, CURSOR_REMEMBER_MS);
+    });
+    editor.onDidScrollChange((event) => {
+        // 换模型途中（`bound` 还没定或已清掉）与隐藏着时量到的不是用户看到的位置。
+        if (!event.scrollTopChanged || bound === null || editor === null || (root.value?.clientHeight ?? 0) === 0) return;
+        const first = editor.getVisibleRanges()[0]?.startLineNumber;
+        // `getVisibleRanges` 从第一个整行可见的行算起；顶端还露着一截时，视野顶端是它的上一行。1 像素以内的残边不算（富文本
+        // 按块量时同样）：算上的话重开后那一整行冒出来。
+        if (first !== undefined) bound.rememberTop(editor.getTopForLineNumber(first) - event.scrollTop > 1 ? Math.max(1, first - 1) : first);
     });
     editor.onDidFocusEditorText(() => emit("focus", true));
     editor.onDidBlurEditorText(() => {

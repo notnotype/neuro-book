@@ -31,6 +31,7 @@ import {BINARY_TAB_EDITOR, BUILTIN_CATALOG, editorRefusal, previewEditorFor, res
 import type {EditorCatalog} from "./editors";
 import {createEditorGroups} from "./groups/groups";
 import {pageAddress, pageIdOf} from "./pages";
+import type {EditorPositions} from "./positions-record";
 import type {EditorGroups, EditorTab, FileTab, PageTab, SplitDirection, TabPlace, TabsSnapshot} from "./groups/groups";
 
 export type {BytesEditorBinding, EditorBinding, EditorControlHandle, TextEditorBinding, ViewStateSlot} from "../shared/contracts";
@@ -78,6 +79,8 @@ export interface EditorAreaOptions {
     readonly persist?: (snapshot: TabsSnapshot) => void;
     /** 打开了一个地址（输出 31 的最近打开）；未绑定项目的窗口不给。 */
     readonly opened?: (address: string) => void;
+    /** 关掉的标签的光标与视野顶端（输出 74）；未绑定项目的窗口不给。 */
+    readonly positions?: EditorPositions;
     readonly report: (error: unknown) => void;
     /** 已接受的编辑器声明（docs/specs/workbench/editor.md 输出 36–40）；缺省只有内置的两个。 */
     readonly editors?: EditorCatalog;
@@ -343,6 +346,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
     const dropEditorState = (tabId: string, editor: string): void => {
         // 绑定拿着这个槽：留着的话，渲染之前又换回来会接着用已释放的槽。
         if (bindings.get(tabId)?.binding.editor === editor) bindings.delete(tabId);
+        if (tops.get(tabId)?.editor === editor) tops.delete(tabId);
         const key = slotKey(tabId, editor);
         for (const store of [slots, controlSlots]) {
             const slot = store.get(key);
@@ -353,6 +357,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
     /** 标签不在了：放掉它的绑定、视图状态与实例。 */
     const dropTabState = (tabId: string): void => {
         bindings.delete(tabId);
+        tops.delete(tabId);
         const prefix = slotKey(tabId, "");
         for (const store of [slots, controlSlots]) {
             for (const [key, slot] of [...store]) {
@@ -371,6 +376,34 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         references.delete(tab.id);
         adoptOrphans(tab.address);
         reference.release();
+    };
+
+    /**
+     * 标签的视野顶端（输出 74），控件滚动时交来。取用记录时也先放在这里：重新打开后没滚动就关掉，记下的仍是原来的位置。
+     * 滚动很密，所以不进标签属性（那会跟着写 `editor.tabs`）。
+     */
+    const tops = new Map<string, {readonly editor: string; readonly top: number}>();
+    /** 让标签的控件马上交出光标：关闭、替换前调。快捷键关闭不会先失焦，记下的光标可能落后一秒。 */
+    const captureCursor = (tab: EditorTab): void => {
+        if (tab.kind !== "page") handles.value.get(slotKey(tab.id, tab.editor))?.rememberCursor?.();
+    };
+    /**
+     * 标签要关掉或被替换：记下它的光标与视野顶端。没显示过的标签（还没建绑定，例如恢复出来没点过的）不写：它带着的光标
+     * 会盖掉以前记的视野顶端。
+     */
+    const keepPosition = (tab: EditorTab): void => {
+        if (tab.kind === "page" || options.positions === undefined || !bindings.has(tab.id)) return;
+        const seen = tops.get(tab.id);
+        const top = seen?.editor === tab.editor ? seen.top : undefined;
+        if (tab.cursor === undefined && top === undefined) return;
+        options.positions.put({address: tab.address, editor: tab.editor, ...(tab.cursor === undefined ? {} : {cursor: tab.cursor}), ...(top === undefined ? {} : {top})});
+    };
+    /** 新建的标签：同一地址、同一编辑器记过位置时放回去。绑定在渲染时才建，这里同步放好它就能读到。 */
+    const restorePosition = (tab: FileTab): void => {
+        const saved = options.positions?.get(tab.address) ?? null;
+        if (saved === null || saved.editor !== tab.editor) return;
+        if (saved.cursor !== undefined) groups.setCursor(tab.id, saved.cursor);
+        if (saved.top !== undefined) tops.set(tab.id, {editor: tab.editor, top: saved.top});
     };
 
     /** 标签交给控件的绑定与它背后的文档（文档只在编辑器区里用，不交给控件）。 */
@@ -431,6 +464,10 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             blocked: () => document.blocked.value.has(token),
             cursor: tab.cursor ?? null,
             remember: (cursor) => groups.setCursor(tabId, cursor),
+            top: tops.get(tabId)?.editor === tab.editor ? tops.get(tabId)!.top : null,
+            rememberTop: (top) => {
+                if (current()) tops.set(tabId, {editor: tab.editor, top});
+            },
             language: computed(() => {
                 const found = groups.find(tabId)?.tab;
                 return found === undefined || found.kind === "page" ? null : found.language ?? null;
@@ -824,8 +861,12 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             const saved = await documents.save(document);
             if (!saved.ok) return "failed";
         }
+        // 先让控件交出光标：这会换掉标签对象，所以记位置用下面重新取的那个。
+        const closing = groups.find(tabId);
+        if (closing !== null) captureCursor(closing.tab);
         const current = groups.find(tabId);
         if (current === null) return "closed";
+        keepPosition(current.tab);
         groups.close(tabId);
         releaseTab(current.tab);
         if (discarded !== null && documents.get(current.tab.address) === discarded) await documents.revert(discarded);
@@ -963,8 +1004,18 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         const group = target ?? groups.sideGroup();
         if (request.mode === "preview") keepUnsettledPreview(group, address);
         // 文档在标签成为活动标签、第一次被读到时打开（`referenceOf`）：新开的标签就是活动标签。
+        if (request.mode === "preview") {
+            const preview = groups.groups.value.find((candidate) => candidate.id === group)?.tabs.find((candidate) => candidate.preview);
+            if (preview !== undefined) captureCursor(preview);
+        }
+        const before = groups.attributes.value;
         const {tab, replaced} = groups.open(address, {mode: request.mode, editor: resolved, group, ...(reuse === undefined ? {} : {reuse})});
-        if (replaced !== null) releaseTab(replaced);
+        if (replaced !== null) {
+            keepPosition(replaced);
+            releaseTab(replaced);
+        }
+        // 继续写作定位到末尾（输出 29），不取记下的位置。
+        if (!before.has(tab.id) && request.reveal !== "end") restorePosition(tab);
         pendingReveal.value = request.reveal === undefined ? null : {tabId: tab.id, address, reveal: request.reveal};
         options.opened?.(address);
         return {ok: true, tabId: tab.id};
