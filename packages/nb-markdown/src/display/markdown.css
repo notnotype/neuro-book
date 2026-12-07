@@ -131,6 +131,32 @@
     overflow-x: auto;
 }
 
+/*
+ * 展示器的代码块（docs/specs/ui/markdown-display.md 输出 10）：复制按钮压在右上角，指针在这一块上或焦点在按钮上时出现，
+ * 用透明度不用 display，Tab 照样走得到（焦点进去即 focus-within）。不能悬停的设备一直显示。按钮的底色挡住压在下面的代码。显隐用悬停才出现的那组时长，
+ * 同视图标题动作；减弱动效时只剩淡入淡出，不用另写。编辑器里没有这一层。
+ */
+.nb-markdown .nb-markdown-display__code {
+    position: relative;
+}
+
+.nb-markdown .nb-markdown-display__code-actions {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    border-radius: 6px;
+    background: var(--bg-hover);
+    transition: opacity var(--motion-reveal-in) linear;
+}
+
+@media (hover: hover) {
+    /* 回执（已复制、复制失败）显示期间也不藏：点完就移开指针时，用户要看得到结果。 */
+    .nb-markdown .nb-markdown-display__code:not(:hover):not(:focus-within) .nb-markdown-display__code-actions:not(:has([data-copy-state="copied"], [data-copy-state="failed"])) {
+        opacity: 0;
+        transition: opacity var(--motion-reveal-out) linear var(--motion-reveal-hold);
+    }
+}
+
 /* 宽表格在自己里面横向滚动，不撑宽正文（与代码块一致）。编辑器的表格节点视图与展示器都包这一层。 */
 .nb-markdown .tableWrapper {
     max-width: 100%;

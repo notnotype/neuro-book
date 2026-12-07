@@ -1,10 +1,12 @@
 /**
- * 展示器里需要专门样子的节点（docs/specs/ui/markdown-display.md 输出 2、5、8）：提示块、可渲染 HTML、图片与表情。外观与编辑器的节点
+ * 展示器里需要专门样子的节点（docs/specs/ui/markdown-display.md 输出 2、5、8、10）：提示块、可渲染 HTML、图片、表情与代码块的复制按钮。外观与编辑器的节点
  * 视图由同一套函数画（`buildCallout`、`renderHtmlEmbedElement`、`MarkdownImage`、`buildSticker`），交互接到展示器自己：折叠只记在这次显示里，
  * 点图片、表情经 `activate` 交给宿主。别的节点（包括外来方言的）按 schema 的 `renderHTML` 显示。
  */
 
-import type {Node as PMNode} from "@tiptap/pm/model";
+import {CopyButton} from "@notnotype/nb-ui/components";
+import {DOMSerializer} from "@tiptap/pm/model";
+import type {DOMOutputSpec, Node as PMNode} from "@tiptap/pm/model";
 import {h, render} from "vue";
 import type {AppContext} from "vue";
 
@@ -88,6 +90,22 @@ export const STATIC_VIEWS: Readonly<Record<string, StaticViewFactory>> = {
         image.appContext = host.context;
         render(image, dom);
         return {dom, destroy: () => render(null, dom)};
+    },
+    codeBlock: (node, host) => {
+        // `pre` 与 `code` 照 schema 的 `renderHTML` 生成，与编辑器里的一样（输出 2）；复制按钮放在外面包的一层里，不放进 `pre`：
+        // `pre` 自己横向滚动，放在里面的按钮会跟着代码滚走。
+        const wrapper = host.document.createElement("div");
+        wrapper.className = "nb-markdown-display__code";
+        const code = DOMSerializer.renderSpec(host.document, node.type.spec.toDOM?.(node) ?? (["pre", ["code", 0]] satisfies DOMOutputSpec));
+        const actions = host.document.createElement("div");
+        actions.className = "nb-markdown-display__code-actions";
+        // 复制的是这一块的原文；流式时内容变了这一块会整块重画（输出 6），按钮拿到的总是当时的全文。
+        const button = h(CopyButton, {text: node.textContent, iconOnly: true});
+        // 同图片：没有父组件，带上展示器的上下文才读得到它的翻译端口。
+        button.appContext = host.context;
+        render(button, actions);
+        wrapper.append(code.dom, actions);
+        return {dom: wrapper, ...(code.contentDOM === undefined ? {} : {contentDOM: code.contentDOM}), destroy: () => render(null, actions)};
     },
     [STICKER_NODE]: (node, host) => buildSticker(host.document, rawOf(node), host.resolveSticker, {
         report: (error) => host.report("展示器查不到表情，显示原文", error),

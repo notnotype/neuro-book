@@ -76,3 +76,27 @@ describe("不经插件挂上的展示器", () => {
         await waitUntil("新的原文", () => (wrapper.text() === "第二段" ? true : null));
     });
 });
+
+describe("代码块的复制按钮（输出 10）", () => {
+    it("每个代码块（包括列表里的）有一个复制按钮，复制的是整块原文；流式改了内容后复制新的全文", async () => {
+        const first = "const a = 1;\n\n  缩进的一行";
+        const {wrapper} = display(`说明\n\n\`\`\`ts\n${first}\n\`\`\`\n\n- 列表\n\n  \`\`\`\n  echo hi\n  \`\`\`\n`);
+        await waitUntil("两个代码块", () => (wrapper.findAll("pre").length === 2 ? true : null));
+        const buttons = () => wrapper.findAll("pre + * button");
+        expect(buttons()).toHaveLength(2);
+        // 按钮不在 `pre` 里：代码块横向滚动时它不跟着走，复制的文字也不混进按钮的名字。
+        expect(wrapper.findAll("pre button")).toHaveLength(0);
+        expect(wrapper.findAll("pre")[0]?.text()).toBe(first);
+
+        await buttons()[0]!.trigger("click");
+        await waitUntil("复制完成", () => (wrapper.find("[data-copy-state='copied']").exists() ? true : null));
+        expect(await navigator.clipboard.readText()).toBe(first);
+        await buttons()[1]!.trigger("click");
+        await waitUntil("第二块复制完成", async () => ((await navigator.clipboard.readText()) === "echo hi" ? true : null));
+
+        await wrapper.setProps({text: "```ts\nconst b = 2;\n```\n"});
+        await waitUntil("新的代码块", () => (wrapper.find("pre").text() === "const b = 2;" ? true : null));
+        await buttons()[0]!.trigger("click");
+        await waitUntil("复制新的全文", async () => ((await navigator.clipboard.readText()) === "const b = 2;" ? true : null));
+    });
+});
