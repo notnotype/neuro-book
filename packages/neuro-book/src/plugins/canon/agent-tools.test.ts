@@ -277,7 +277,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
 
         const again = await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]});
         const unchanged = await run(AGENT_TOOL_IDS.write, {title: "原样交回", version: versionIn(again), edits: [{op: "set", entry: xia, field: "text[b1]", value: '她的性格 <V of="character.性格">"冷静"</V>。'}]});
-        expect([unchanged.status, unchanged.text]).toEqual([undefined, "主文字没有改动：去掉读到的值以后与现在相同，没有写入。"]);
+        expect([unchanged.status, unchanged.text]).toEqual([undefined, "作品：book｜主文字没有改动：去掉读到的值以后与现在相同，没有写入。"]);
         expect(versionIn(await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]}))).toBe(versionIn(again));
         await close();
     }, 60_000);
@@ -302,12 +302,12 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
 
         version = versionIn(await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]}));
         const stale = await run(AGENT_TOOL_IDS.write, {title: "抄错了值", version, edits: [{op: "replace", entry: xia, field: "text[b1]", find: '<V of="character.性格">"热情"</V>', with: "热情"}]});
-        expect([stale.status, stale.text]).toEqual(["error", '第 1 项（replace）：这一块里找不到 find：find 里带着读到的值，值可能变了或是按计划模式读的。按实际模式重读这一块再抄。']);
+        expect([stale.status, stale.text]).toEqual(["error", '作品：book｜第 1 项（replace）：这一块里找不到 find：find 里带着读到的值，值可能变了或是按计划模式读的。按实际模式重读这一块再抄。']);
         const missing = await run(AGENT_TOOL_IDS.write, {title: "找不到", version, edits: [{op: "replace", entry: xia, field: "text[b1]", find: "宿舍", with: "家"}]});
-        expect(missing.text).toBe("第 1 项（replace）：这一块里找不到 find，原样抄读到的文字。");
+        expect(missing.text).toBe("作品：book｜第 1 项（replace）：这一块里找不到 find，原样抄读到的文字。");
         // 把“存下时去掉值”读成 find 里也去掉（真实模型评测里出现过）：回话说 find 要照读到的抄，或只找标签以外的文字。
         const stripped = await run(AGENT_TOOL_IDS.write, {title: "去了值找", version, edits: [{op: "replace", entry: xia, field: "text[b1]", find: '<V of="character.性格" />的脾气', with: "的性情"}]});
-        expect([stripped.status, stripped.text]).toEqual(["error", '第 1 项（replace）：这一块里找不到 find：find 是在读到的带值写法里找的，里面的标签要连同属性与中间的值照读到的抄（例如 <V of="panel.魔力">1200</V>），或者只找标签以外的文字。']);
+        expect([stripped.status, stripped.text]).toEqual(["error", '作品：book｜第 1 项（replace）：这一块里找不到 find：find 是在读到的带值写法里找的，里面的标签要连同属性与中间的值照读到的抄（例如 <V of="panel.魔力">1200</V>），或者只找标签以外的文字。']);
         // 写入成功的回话不给新的读取戳，请它重读。
         expect(half.text).toContain("接着改要先用 canon_read 重读，拿新的版本。");
         await close();
@@ -340,7 +340,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         const numbered = await run(AGENT_TOOL_IDS.write, {title: "记一笔", version: versionIn(read), at: "initial", edits: [{op: "set", entry: xia, field: "text[b1]", value: textOf(read)}, {op: "add", entry: xia, field: "数值.魔力", delta: 1}]});
         expect([numbered.status, numbered.text]).toEqual(["error", expect.stringContaining("第 2 项")]);
         const located = await run(AGENT_TOOL_IDS.write, {title: "加插件标签", version: versionIn(read), at: "initial", edits: [{op: "set", entry: xia, field: "text[b1]", value: textOf(read)}, {op: "addBlock", entry: xia, text: '<Plot id="x" />'}]});
-        expect([located.status, located.text]).toEqual(["error", expect.stringMatching(/^validation-failed：第 2 项 unknown-tag/u)]);
+        expect([located.status, located.text]).toEqual(["error", expect.stringMatching(/^作品：book｜validation-failed：第 2 项 unknown-tag/u)]);
 
         // 算出来的值在文字里改了：不写，提示改它依赖的字段。
         const computed = await run(AGENT_TOOL_IDS.write, {title: "改算出来的值", version: versionIn(read), at: "initial", edits: [{op: "set", entry: xia, field: "text[b1]", value: textOf(read).replace(">6<", ">60<").replace("宿舍", "家")}]});
@@ -363,7 +363,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         read = await readAt({chapter: 1});
         const b2 = /\[b2\] (.*)/u.exec(read.text)?.[1] ?? "";
         const conflict = await run(AGENT_TOOL_IDS.write, {title: "记体力", version: versionIn(read), intent: "story", at: {chapter: 1}, edits: [{op: "set", entry: xia, field: "text[b2]", value: b2}, {op: "add", entry: xia, field: "数值.体力", delta: 1}]});
-        expect([conflict.status, conflict.text]).toEqual(["error", expect.stringMatching(/^第 2 项：incomplete-field/u)]);
+        expect([conflict.status, conflict.text]).toEqual(["error", expect.stringMatching(/^作品：book｜第 2 项：incomplete-field/u)]);
         await close();
     }, 60_000);
 
@@ -424,7 +424,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         version = versionIn(await run(AGENT_TOOL_IDS.read, {entry: xia}));
         for (const text of ["字".repeat(50_001), `<V of="character.性格">${"字".repeat(100_001)}</V>`]) {
             const big = await run(AGENT_TOOL_IDS.write, {title: "太长", version, edits: [{op: "addBlock", entry: xia, text}]});
-            expect([big.status, big.text]).toEqual(["error", "第 1 项（addBlock）：一块主文字最多 50000 字，拆成几块（addBlock）。"]);
+            expect([big.status, big.text]).toEqual(["error", "作品：book｜第 1 项（addBlock）：一块主文字最多 50000 字，拆成几块（addBlock）。"]);
         }
         await close();
     }, 60_000);
@@ -527,7 +527,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         const below = await run(AGENT_TOOL_IDS.tree, {parent: "学院"});
         expect(below.text).toContain("星瑕 [人物]");
         const reverted = await run(AGENT_TOOL_IDS.write, {title: "撤回", revert: {revision: (created.details as {revision: string}).revision}});
-        expect(reverted.text).toContain("已还原");
+        expect(reverted.text).toStartWith("作品：book｜已还原：");
         expect((await run(AGENT_TOOL_IDS.tree, {})).text).toContain("这一层没有条目");
         await close();
         const lonely = await scene(null);

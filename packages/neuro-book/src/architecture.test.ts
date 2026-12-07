@@ -536,3 +536,54 @@ describe("统计插件的边界", () => {
         expect(misplacedMetricDeclarations({server: {a: {id: "test.right", entries: [{...entry, contributions: [{capability: "nbook.http.routes", id: "test.right", declaration: {}}]}]}}})).toEqual([]);
     });
 });
+
+/**
+ * 取书只经 `shared/book-ref.ts`（docs/specs/canon/agent-tools.md 输出 27、28；t34 计划“取书只在一处”）：设定与剧情插件的后端（给 Agent 的
+ * 工具与 eval 方法在其中），不自己读会话所属的作品（`session.project`）、不自己取项目租约（`.acquire(`）。各写一份，失败码、文字与租约的
+ * 释放就会各走各的。会话对象原样交给 `withBook`，调用方不解构它。
+ * 这是文本扫描：拦得住照抄一份的写法，拦不住换个名字绕开。
+ */
+const BOOK_BACKEND_DIRECTORIES = ["plugins/canon/backend", "plugins/plot/backend"];
+const BOOK_ACCESS = /\bsession\.project\b|\.acquire\(/u;
+
+/** 去掉块注释与行注释（注释里提到这两种写法不算）。字符串里的 `//` 会被误当注释，只会少报、不会多报。 */
+const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/(^|[^:"'`])\/\/.*$/gmu, "$1");
+
+function directBookAccess(file: string, text: string): string[] {
+    return withoutComments(text).split("\n").flatMap((line, index) => (BOOK_ACCESS.test(line) ? [`${file}:${String(index + 1)}：${line.trim()}`] : []));
+}
+
+/** 这些目录里的非测试源文件，不只 `agent-*.ts`：世界服务、远程节点等别的文件里读会话所属的作品或自取租约，同样是各写一份（目录不存在时为空）。 */
+function bookBackendFiles(): string[] {
+    return BOOK_BACKEND_DIRECTORIES.flatMap((directory) => {
+        let names: string[];
+        try {
+            names = readdirSync(join(SRC, directory));
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+            throw error;
+        }
+        return names.filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => `${directory}/${name}`);
+    });
+}
+
+describe("取书只经 book-ref", () => {
+    const files = bookBackendFiles();
+    const accessOf = (file: string): string[] => directBookAccess(file, readFileSync(join(SRC, file), "utf8"));
+
+    it("设定与剧情插件的后端源文件里没有直接取书的写法（session.project、.acquire(）", () => {
+        // 范围含 agent-*.ts 与同目录的别的源文件（remote.ts、world-host.ts 等）。
+        expect(files).toEqual(expect.arrayContaining(["plugins/canon/backend/agent-core.ts", "plugins/canon/backend/agent-tools.ts", "plugins/canon/backend/remote.ts", "plugins/plot/backend/server.ts"]));
+        expect(files.flatMap(accessOf)).toEqual([]);
+    });
+
+    it("取书的实现只在 shared/book-ref.ts：规则没有因取书搬去别处而空过", () => {
+        expect(directBookAccess("shared/book-ref.ts", readFileSync(join(SRC, "shared", "book-ref.ts"), "utf8")).length).toBeGreaterThan(0);
+    });
+
+    it("规则能拦下违规，放过注释里的提及", () => {
+        const bad = ["const p = session.project;", "const acquired = await projects.acquire(project);", "execute: (args) => run(session.project)", "    .acquire(x);"];
+        expect(bad.map((code) => directBookAccess("x.ts", code).length)).toEqual(bad.map(() => 1));
+        expect(directBookAccess("x.ts", "// 不读 session.project，也不 .acquire(\n/** 取书经 withBook，不写 session.project */\nconst book = await withBook(services.projects, session.projectId, args.project);")).toEqual([]);
+    });
+});

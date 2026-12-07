@@ -22,6 +22,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {RELOAD_DELAY_MS} from "nbook/plugins/settings/backend/layer-owner";
 
+import {adhocProfile} from "./backend/builtin/profiles/adhoc";
 import {loadRules} from "./backend/builtin/profiles/rules";
 import {ADHOC_PROFILE, MAIN_PROFILE, SESSION_TITLE_PROFILE} from "./shared/contracts";
 import {agentExtension, agentProfile, agentTool} from "./shared/points";
@@ -289,6 +290,17 @@ describe("临时帮手", () => {
         expect(request.system).toContain("<work>");
         expect([...request.tools].sort()).toEqual(["edit", "eval", "glob", "grep", "jobs", "kill", "read", "shell", "wait", "write"]);
         expect(await w.service.create({profile: ADHOC_PROFILE})).toMatchObject({ok: false, code: "invalid-initial"});
+    });
+
+    test("输出 14：书的路径对没有作品的子会话也成立：提示词里有 projects:// 的地址形式；改了提示词版本升到 4", async () => {
+        // 没有作品的会话（例如 bot 的主对话）派出的子会话：这里的会话就是没有作品的，提示词里要有指明某一本书的地址形式。措辞不锁，只锁地址形式。
+        const w = await world();
+        const created = await w.service.create({profile: ADHOC_PROFILE, initial: {role: "你是设定核对员。"}});
+        if (!created.ok) throw new Error(`create failed: ${created.code}`);
+        const request = await turn(created.value, "核对第三章");
+        expect(request.system).toContain("projects://");
+        // 改提示词要升版本：版本进 Profile 哈希，打开着的会话据此换上新文字。
+        expect(adhocProfile().version).toBe("4");
     });
 
     test("输出 15：主创声明能派它、推荐它，提示词里有什么时候派与可派的它；去掉 agent_spawn 两节都没有", async () => {

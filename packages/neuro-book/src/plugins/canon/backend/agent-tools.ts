@@ -12,6 +12,7 @@ import {agentTool, TOOLS_POINT} from "@notnotype/nb-plugin-sdk/agent";
 import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import type {ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 
+import {BOOK_PARAMETER, bookSubjects} from "nbook/shared/book-ref";
 import {projectsKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
@@ -38,8 +39,9 @@ const AT = {
 const lookup = agentTool(AGENT_TOOL_IDS.lookup, {
     providerName: "canon_lookup",
     description: "按名字或别名查设定条目，给出 id、种类、启用的模块与简介。写入前先用它把名字换成 id；没找到时列出名字相近的条目。",
-    parameters: {type: "object", properties: {names: {type: "array", items: {type: "string"}, minItems: 1, maxItems: 20}, at: AT}, required: ["names"], additionalProperties: false},
-    version: "1",
+    parameters: {type: "object", properties: {names: {type: "array", items: {type: "string"}, minItems: 1, maxItems: 20}, at: AT, project: BOOK_PARAMETER}, required: ["names"], additionalProperties: false},
+    // 2：加可选参数 project（指明一本书，w00043 t34）。
+    version: "2",
     effect: "read",
     concurrency: "shared",
     group: "设定",
@@ -49,8 +51,9 @@ const lookup = agentTool(AGENT_TOOL_IDS.lookup, {
 const tree = agentTool(AGENT_TOOL_IDS.tree, {
     providerName: "canon_tree",
     description: "看设定条目树的一层：id、名字、种类、有没有子条目。parent 写条目的 id 或名字，不给是最上层；cursor 续读下一页。",
-    parameters: {type: "object", properties: {parent: {type: "string"}, limit: {type: "integer", minimum: 1, maximum: 50}, cursor: {type: "string"}, at: AT}, additionalProperties: false},
-    version: "1",
+    parameters: {type: "object", properties: {parent: {type: "string"}, limit: {type: "integer", minimum: 1, maximum: 50}, cursor: {type: "string"}, at: AT, project: BOOK_PARAMETER}, additionalProperties: false},
+    // 2：加可选参数 project（w00043 t34）。
+    version: "2",
     effect: "read",
     concurrency: "shared",
     group: "设定",
@@ -66,12 +69,12 @@ const read = agentTool(AGENT_TOOL_IDS.read, {
     ].join("\n"),
     parameters: {
         type: "object",
-        properties: {entry: {type: "string"}, at: AT, mode: {type: "string", enum: ["actual", "planned"]}, show: {type: "array", items: {type: "string", enum: ["fields", "text", "origins", "history"]}}, field: {type: "string"}, cursor: {type: "string"}},
+        properties: {entry: {type: "string"}, at: AT, mode: {type: "string", enum: ["actual", "planned"]}, show: {type: "array", items: {type: "string", enum: ["fields", "text", "origins", "history"]}}, field: {type: "string"}, cursor: {type: "string"}, project: BOOK_PARAMETER},
         required: ["entry"],
         additionalProperties: false,
     },
-    // 2：主文字换成标签写法，读到的是带值写法（w00055 t02）。
-    version: "2",
+    // 2：主文字换成标签写法，读到的是带值写法（w00055 t02）。3：加可选参数 project（w00043 t34）。
+    version: "3",
     effect: "read",
     concurrency: "shared",
     group: "设定",
@@ -97,12 +100,13 @@ const write = agentTool(AGENT_TOOL_IDS.write, {
             at: AT,
             edits: {type: "array", minItems: 1, maxItems: 30, items: {type: "object", properties: {op: {type: "string"}}, required: ["op"], additionalProperties: true}},
             revert: {type: "object", properties: {revision: {type: "string"}, withDependents: {type: "boolean"}}, required: ["revision"], additionalProperties: false},
+            project: BOOK_PARAMETER,
         },
         required: ["title"],
         additionalProperties: false,
     },
-    // 2：主文字换成标签写法，交回的文字去值后写入（w00055 t02）。3：改法清单写出 precision 的取值（w00039 t53）。
-    version: "3",
+    // 2：主文字换成标签写法，交回的文字去值后写入（w00055 t02）。3：改法清单写出 precision 的取值（w00039 t53）。4：加可选参数 project（w00043 t34）。
+    version: "4",
     effect: "write",
     concurrency: "exclusive",
     strict: false,
@@ -116,8 +120,9 @@ type Services = CanonAgentServices;
 
 function lookupTool(services: Services): AgentToolImplementation {
     return {
+        subjects: bookSubjects,
         create: (session) => ({
-            execute: async (args, ctx) => withWorld(services.projects, services.remote, session.project, ctx.signal, async (call) => {
+            execute: async (args, ctx) => withWorld(services, session, args, ctx.signal, "read", async (call) => {
                 const context = await contextOf(call, args.at, services.entryKinds());
                 if ("text" in context) return context;
                 const lines: string[] = [];
@@ -149,8 +154,9 @@ function lookupTool(services: Services): AgentToolImplementation {
 
 function treeTool(services: Services): AgentToolImplementation {
     return {
+        subjects: bookSubjects,
         create: (session) => ({
-            execute: async (args, ctx) => withWorld(services.projects, services.remote, session.project, ctx.signal, async (call) => {
+            execute: async (args, ctx) => withWorld(services, session, args, ctx.signal, "read", async (call) => {
                 const context = await contextOf(call, args.at, services.entryKinds());
                 if ("text" in context) return context;
                 let parent: string | null = null;
@@ -181,8 +187,9 @@ const blockLine = (block: AgentBlockView): string => `[${block.id}]${block.error
 
 function readTool(services: Services): AgentToolImplementation {
     return {
+        subjects: bookSubjects,
         create: (session) => ({
-            execute: async (args, ctx) => withWorld(services.projects, services.remote, session.project, ctx.signal, async (call) => {
+            execute: async (args, ctx) => withWorld(services, session, args, ctx.signal, "read", async (call) => {
                 const context = await contextOf(call, args.at, services.entryKinds());
                 if ("text" in context) return context;
                 const resolved = await resolveEntry(context, String(args.entry), new Map());
@@ -277,8 +284,9 @@ async function writtenReply(call: Call, written: {readonly revision: string; rea
 
 function writeTool(services: Services): AgentToolImplementation {
     return {
+        subjects: bookSubjects,
         create: (session) => ({
-            execute: async (args, ctx) => withWorld(services.projects, services.remote, session.project, ctx.signal, async (call): Promise<ToolResult> => {
+            execute: async (args, ctx) => withWorld(services, session, args, ctx.signal, "write", async (call): Promise<ToolResult> => {
                 const context = await contextOf(call, args.at, services.entryKinds(), true);
                 if ("text" in context) return context;
                 const by = {kind: "agent" as const, session: session.sessionId};

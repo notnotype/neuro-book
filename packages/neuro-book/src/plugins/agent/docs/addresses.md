@@ -25,3 +25,13 @@
 | `user://` | 用户的跨书资产：`AGENTS.md`、`profiles/`、`skills/`；写入要先问用户 |
 
 读一个目录本身（例如 `docs://`）得到它的说明与条目列表。
+
+## 指明一本书
+
+文件类工具（`read`、`write`、`edit`、`glob`、`grep`、`shell`）用地址指明书：`projects://<短名>/…`。设定等作品工具（`canon_*` 与 eval 的 `canon`）用参数 `project`，写同一个短名。会话没有所属的书时（例如 bot 的主对话）两处都要写；会话有所属的书时，不写就是它自己那一本。
+
+没有所属的书的会话里：
+
+- `glob` 的范围只用 `path` 给；写进 `pattern` 只回“没有匹配”。
+- `grep` 不给 `path` 只搜会话目录，要搜书时给 `path: projects://<短名>`。
+- `shell` 的工作目录是会话目录，也没有 `$NBOOK_PROJECT`；命令里要碰书的文件，写 `projects://<短名>/…`，命令执行时它会换成本机路径。
