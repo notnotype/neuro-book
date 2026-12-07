@@ -16,6 +16,7 @@ import {LOG_FORMAT} from "../api/index.js";
 import {byField} from "../run/input.js";
 import {LogBrokenError, SessionCore, type EventDraft} from "../dispatch/core.js";
 import {Mounts} from "../dispatch/mount.js";
+import {SlashCommands, slashInfos, slashTable} from "./slash.js";
 import {reactToWritten, writeAndReact, type ReactHost} from "../dispatch/reactions.js";
 import type {ViewEnvironment} from "../extension/ctx.js";
 import {assemble, type Assembly} from "../extension/assemble.js";
@@ -45,6 +46,7 @@ interface Internals {
     readonly react: ReactHost;
     readonly mounts: Mounts;
     readonly box: ToolBox;
+    readonly slash: SlashCommands;
     readonly environment: Omit<ViewEnvironment, "now">;
     /** 现在发对话请求会用哪个模型。 */
     turnModel(): ModelResolution;
@@ -192,7 +194,23 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
     // 之后 RunControl 的监听者才向订阅者发 broken 状态帧，订阅者在帧里重入时扩展已全部失效（runtime.md 输出 128）。
     core.onBroken(() => mounts.abortAll());
     const control = new RunControl(core);
-    const state: Internals = {core, control, react, mounts, box, environment, turnModel, readOnly, closed: false, pendingReassembly: null, profileLost: null, profileStale: false, reassembling: null, closing: null, settledWaiters: [], refreshContext: async () => {
+    const slash = new SlashCommands({
+        core,
+        control,
+        react,
+        commands: () => env.slashCommands,
+        api: () => env.sessions.get(core.header.id, {kind: "user"}),
+        readOnly: () => state.readOnly,
+        closed: () => state.closed,
+        assemblyBusy: () => assemblyBusy(state),
+        model: () => {
+            const resolution = turnModel();
+            return resolution.ok ? resolution.info : null;
+        },
+    });
+    // 句柄坏的那一刻在执行的命令收口（runtime.md 输出 128、136）。
+    core.onBroken(() => slash.stopAll("log-broken"));
+    const state: Internals = {core, control, react, mounts, box, slash, environment, turnModel, readOnly, closed: false, pendingReassembly: null, profileLost: null, profileStale: false, reassembling: null, closing: null, settledWaiters: [], refreshContext: async () => {
         currentResources = env.resources(context());
         // 工具实现是按上一个 Profile 的上下文建的：全部释放，下次调用按新上下文重建。
         await box.retire([]);
@@ -376,6 +394,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
                 value: {changed: true, hash: next.hash, diagnostics: next.warnings.length},
                 drafts: [{type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: next.hash, from, reason: "user", manifest: next.manifest as unknown as JsonValue}}],
                 written: async () => {
+                    stopReplacedCommands(state, next);
                     await state.mounts.unmountAll();
                     core.reassemble(next);
                     state.readOnly = null;
@@ -385,6 +404,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
                 after: async () => {
                     await state.mounts.mountAll(state.environment);
                     await core.queue.drain();
+                    reportSlashCommands(state, env);
                 },
             };
         })),
@@ -426,6 +446,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
                     return {added: [...pending.added], removed: [...pending.removed], ...(pending.profile ? {profile: true} : {})};
                 })(),
                 diagnostics: {errors, warnings: core.diagnostics.all().length - errors},
+                slashCommands: slashInfos(slashTable(core, env.slashCommands)),
             };
         },
         async log({afterSeq, limit}) {
@@ -528,6 +549,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
             };
         },
         waitRun: (runId) => control.waitRun(runId),
+        runSlashCommand: (args) => state.slash.run(issuer, args),
     };
     internals.set(api, state);
     return api;
@@ -603,6 +625,7 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
         await state.mounts.mountAll(state.environment);
         await core.queue.drain();
         throwIfMountBroke(core);
+        reportSlashCommands(state, env);
         return {ok: true, value: api};
     } catch (error) {
         return await abandon(owned, error);
@@ -717,6 +740,7 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
             await state.mounts.mountAll(state.environment);
             await core.queue.drain();
             throwIfMountBroke(core);
+            reportSlashCommands(state, env);
         }
         return {ok: true, value: api};
     } catch (error) {
@@ -813,8 +837,9 @@ export function notifyAssemblyChanged(session: SessionApi, env: SessionEnv, chan
         pending.removed.add(id);
         if (!control.idle && core.assembly.order.some((item) => item.definition.id === id)) {
             core.revoked.add(id);
-            // 撤回的扩展在 mount 里拿着的信号立刻触发：之后它的外部写入与回调都不再生效。
+            // 撤回的扩展在 mount 里拿着的信号立刻触发：之后它的外部写入与回调都不再生效。它在执行的斜杠命令同时收口（runtime.md 输出 136）。
             state.mounts.revoke(id);
+            state.slash.stopExtensions((extension) => extension !== id);
             core.diagnostics.add({code: "extension-revoked", extension: id, entry: "host", message: `${id} was revoked while a run is in progress; its handlers, interceptors and slots are skipped until the run ends`}, core.head);
         }
     }
@@ -987,6 +1012,7 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
             for (const item of core.assembly.order) if (!next.order.some((each) => each.definition.id === item.definition.id)) pending.removed.add(item.definition.id);
             await writeAndReact(core, [{type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: next.hash, from: logged, reason, manifest: next.manifest as unknown as JsonValue}}], state.react);
         }
+        stopReplacedCommands(state, next);
         await state.mounts.unmountAll();
         core.reassemble(next);
         await state.refreshContext();
@@ -998,7 +1024,20 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
     await core.queue.drain();
     // 装上时写坏了日志（扩展的外部事实或失败标记没写下）：重新装配没有整个做完，只读不解除（runtime.md 输出 57）。
     if (core.broken) return;
+    reportSlashCommands(state, env);
     settled();
+}
+
+/**
+ * 换装配之前（`unmountAll` 之前）：新装配里没有了、或换成另一份定义的扩展，它们在执行的斜杠命令收口（runtime.md 输出 136）。
+ */
+function stopReplacedCommands(state: Internals, next: Assembly): void {
+    state.slash.stopExtensions((id, definition) => next.order.find((item) => item.definition.id === id)?.definition === definition);
+}
+
+/** 登记的诊断（extensions.md 输出 37）：全部 `mount` 完成之后与每次重新装配之后各写一次。 */
+function reportSlashCommands(state: Internals, env: SessionEnv): void {
+    slashTable(state.core, env.slashCommands, {report: true});
 }
 
 function reportAssemblyWarnings(core: SessionCore): void {
@@ -1020,6 +1059,8 @@ export function closeSession(session: SessionApi, options: {readonly reason?: "i
 async function closeNow(state: Internals, options: {readonly reason?: "interrupted"}): Promise<void> {
     state.core.attachments.clear();
     state.closed = true;
+    // 在执行的斜杠命令收口，不等它们（runtime.md 输出 136）。
+    state.slash.stopAll("session-closed");
     try {
         // 进行中的重新装配先做完：它装上的扩展要在下面一起摘下，清理函数才不会漏调。重新装配只在空闲时做、指令等它，这时没有运行。
         if (state.reassembling !== null) await state.reassembling.promise;

@@ -9,7 +9,7 @@ import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {defineProfile} from "@notnotype/nb-harness/kernel";
+import {defineExtension, defineProfile} from "@notnotype/nb-harness/kernel";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ContributionDeclarations, PluginDefinition} from "@notnotype/nb-runtime/plugins";
@@ -35,7 +35,7 @@ import type {RemoteFrame} from "./shared/remote";
 import {MAIN_PROFILE} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {Rule} from "./shared/permissions";
-import {agentProfile} from "./shared/points";
+import {agentExtension, agentProfile} from "./shared/points";
 import {validOwnerRoots} from "./shared/owner-roots";
 import {AGENT_TEXT_NAMESPACE} from "./shared/text";
 import {boxPlugin} from "./testing/box-plugin";
@@ -100,9 +100,9 @@ function testPlugin(): PluginDefinition {
 }
 
 /** `extra` 盖在本机端点的设置上（例如多加一家服务商）。`dir` 给了时在这个目录起（重启：同一个状态根再起一次）。 */
-async function world(extra: Readonly<Record<string, unknown>> = {}, dir?: string): Promise<AgentWorld> {
+async function world(extra: Readonly<Record<string, unknown>> = {}, dir?: string, plugins: readonly PluginDefinition[] = []): Promise<AgentWorld> {
     counter += 1;
-    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin()], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), "nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}}, ...extra}});
+    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin(), ...plugins], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), "nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}}, ...extra}});
     worlds.push(created);
     return created;
 }
@@ -132,7 +132,8 @@ async function harness(w: AgentWorld, overrides: Partial<SessionHostDeps> = {}):
         projectName: null,
         now: () => w.settings.clock.now(),
         schedule: (run, delay) => w.settings.clock.schedule(run, delay),
-        text: {t: (value: unknown) => (typeof value === "string" ? value : (value as {key: string}).key), variants: () => []} as never,
+        // 键原样交回；语言映射取中文（模式的显示名是两端共用的语言映射）。
+        text: {t: (value: unknown) => (typeof value === "string" ? value : "key" in (value as object) ? (value as {key: string}).key : (value as Record<string, string>)["zh-CN"]), variants: () => []} as never,
         newId: () => crypto.randomUUID(),
         recent: {read: async () => recent.value, write: (id) => {
             recent.value = id;
@@ -1272,11 +1273,13 @@ describe("命令、草稿与输入历史（输出 28–30）", () => {
         const first = await w.window("sh-fork-gate");
         let lose = true;
         const seen: string[] = [];
+        // 内置命令经 `runSlashCommand` 执行（conversation.md 输出 68）：在这一层丢掉 `/fork` 的回执。
         const gated = new Proxy(first.client, {get(target, key, receiver) {
-            if (key !== "fork") return Reflect.get(target, key, receiver);
-            return async (input: {commandId: string}) => {
+            if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
+            return async (input: {commandId: string; name: string}) => {
+                if (input.name !== "fork") return target.runSlashCommand(input as never);
                 seen.push(input.commandId);
-                const result = await target.fork(input as never);
+                const result = await target.runSlashCommand(input as never);
                 if (lose) {
                     lose = false;
                     return {ok: false, code: "unknown-outcome"};
@@ -1649,7 +1652,7 @@ describe("Agent 模式（agent/modes.md）", () => {
         await until("有模式", () => h.ctx().composer.modes.length === 3);
         h.host.act({type: "command.run", name: "plan", argsText: ""});
         await until("计划", () => h.ctx().composer.mode === "plan");
-        // 显示名也认：这里的翻译端口把键原样交回，显示名就是键。
+        // 显示名也认（服务端按两种语言的显示名匹配）。
         h.host.act({type: "command.run", name: "mode", argsText: h.ctx().composer.modes[1]!.label});
         await until("讨论", () => h.ctx().composer.mode === "discuss");
         h.host.act({type: "command.run", name: "mode", argsText: "normal"});
@@ -1661,12 +1664,16 @@ describe("Agent 模式（agent/modes.md）", () => {
         expect(h.ctx().composer.mode).toBe("discuss");
     });
 
-    /** 数 `changeSettings` 的调用：判据要做到“没有模式就不发请求”，只看结果分不出（服务端也会拒）。 */
+    /** 数切模式的请求（`changeSettings` 与 `/plan`、`/mode` 的 `runSlashCommand`）：判据要做到“没有模式就不发请求”，只看结果分不出（服务端也会拒）。 */
     async function counting(w: AgentWorld, overrides: Partial<SessionHostDeps> = {}): Promise<{readonly h: Harness; readonly calls: () => number}> {
         let count = 0;
         const {client} = await w.window(`sh-count-${String((windows += 1))}`);
         const remote = new Proxy(client, {get: (target, key, receiver) => {
             const value = Reflect.get(target, key, receiver) as unknown;
+            if (key === "runSlashCommand" && typeof value === "function") return (...args: unknown[]) => {
+                if (["plan", "mode"].includes((args[0] as {name: string}).name)) count += 1;
+                return (value as (...a: unknown[]) => unknown).apply(target, args);
+            };
             if (key !== "changeSettings" || typeof value !== "function") return value;
             return (...args: unknown[]) => {
                 count += 1;
@@ -1676,18 +1683,18 @@ describe("Agent 模式（agent/modes.md）", () => {
         return {h: await harness(w, {remote, ...overrides}), calls: () => count};
     }
 
-    test("没有模式的会话：/plan 文字、/mode 与模式控件都不发请求、不发消息，提示没有 Agent 模式", async () => {
+    test("没有模式的会话：清单里没有 /plan、/mode（输入框把它们当普通文字发出）；别处发来的这两条命令与模式控件都不发请求，控件提示没有 Agent 模式", async () => {
         const w = await world();
         const {h, calls} = await counting(w);
         expect(await h.host.create(PROFILE)).not.toBeNull();
-        await until("打开", () => h.ctx().session !== null && h.ctx().availability.status === "ready");
+        await until("打开、清单取自快照", () => h.ctx().session !== null && h.ctx().availability.status === "ready" && (h.ctx().interaction.commands ?? []).includes("compact"));
+        expect(h.ctx().interaction.commands).not.toContain("plan");
+        expect(h.ctx().interaction.commands).not.toContain("mode");
         const before = endpoint.requests.length;
         h.host.act({type: "command.run", name: "plan", argsText: "先想清楚再写"});
-        await until("提示", () => h.ctx().composer.notice !== undefined);
-        expect(h.ctx().composer.notice).toMatchObject({key: "conversation.mode.unavailable"});
         h.host.act({type: "command.run", name: "mode", argsText: "没有这种"});
         h.host.act({type: "mode.set", mode: "discuss"});
-        await until("还是这个提示", () => (h.ctx().composer.notice as {readonly key?: string} | undefined)?.key === "conversation.mode.unavailable");
+        await until("提示", () => (h.ctx().composer.notice as {readonly key?: string} | undefined)?.key === "conversation.mode.unavailable");
         expect(calls()).toBe(0);
         expect(endpoint.requests.length).toBe(before);
         expect(assistants(h.ctx().messages)).toEqual([]);
@@ -2481,14 +2488,17 @@ describe("重取开场（conversation.md 输出 65）", () => {
         const w = await world();
         const window = await w.window("sh-reload-gate");
         /** 每次调用的结果：null 交给真实服务端，其余是假的失败码。 */
-        const outcomes: (string | null)[] = ["unknown-outcome", null, "read-only", "log-broken"];
+        // 第一次是命令超时：与链路的结果未知一样处理（`/clear`、`/fork` 的用例覆盖链路的结果未知）。
+        const outcomes: (string | null)[] = ["slash-command-timeout", null, "read-only", "log-broken"];
         const seen: string[] = [];
+        // 内置命令经 `runSlashCommand` 执行：内核的拒绝由宿主命令转交成 `slash-command-rejected`，命令超时是它自己的码。
         const gated = new Proxy(window.client, {get(target, key, receiver) {
-            if (key !== "reload") return Reflect.get(target, key, receiver);
-            return async (input: {commandId: string}) => {
+            if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
+            return async (input: {commandId: string; name: string}) => {
+                if (input.name !== "reload") return target.runSlashCommand(input as never);
                 seen.push(input.commandId);
                 const code = outcomes.shift();
-                return code === null ? target.reload(input as never) : {ok: false, code};
+                return code === null ? target.runSlashCommand(input as never) : code === "slash-command-timeout" ? {ok: false, code} : {ok: false, code: "slash-command-rejected", detail: {code}};
             };
         }}) as SessionsClient;
         const h = await harness(w, {remote: gated});
@@ -2882,7 +2892,9 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         const h = await harness(w, {owners});
         await h.host.open(ownedId);
         await until("bot 档", () => h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
-        expect(h.ctx().interaction).toMatchObject({canMutateHistory: false, canOpenTree: false, canArchive: false, canCreate: false, commands: ["compact", "plan", "mode", "reload", "clear"]});
+        // 这个 Profile 没有 Agent 模式：快照里没有 `/plan`、`/mode`（modes.md 输出 12）。
+        await until("清单取自快照", () => !(h.ctx().interaction.commands ?? []).includes("plan") || undefined);
+        expect(h.ctx().interaction).toMatchObject({canMutateHistory: false, canOpenTree: false, canArchive: false, canCreate: false, commands: ["compact", "reload", "clear"]});
         expect(h.ctx().session).toMatchObject({title: "星璃", avatar: "/api/nbook.bots/avatar/lyra"});
         expect(h.host.owner.value).toMatchObject({id: "lyra"});
         expect(h.recent.value).toBe(ownedId);
@@ -3361,11 +3373,12 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         const outcomes: (string | null)[] = ["unknown-outcome", null, "read-only", "log-broken"];
         const seen: string[] = [];
         const gated = new Proxy(window.client, {get(target, key, receiver) {
-            if (key !== "clear") return Reflect.get(target, key, receiver);
-            return async (input: {commandId: string}) => {
+            if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
+            return async (input: {commandId: string; name: string}) => {
+                if (input.name !== "clear") return target.runSlashCommand(input as never);
                 seen.push(input.commandId);
                 const code = outcomes.shift();
-                return code === null ? target.clear(input as never) : {ok: false, code};
+                return code === null ? target.runSlashCommand(input as never) : code === "unknown-outcome" ? {ok: false, code} : {ok: false, code: "slash-command-rejected", detail: {code}};
             };
         }}) as SessionsClient;
         const h = await harness(w, {owners, remote: gated});
@@ -3684,6 +3697,10 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
             if (key === "setTitle" || key === "fork") return async () => {
                 rewrites.push(key);
                 return {ok: false, code: "not-used"};
+            };
+            if (key === "runSlashCommand") return async (input: {name: string}) => {
+                if (input.name === "rename" || input.name === "fork") rewrites.push(input.name);
+                return target.runSlashCommand(input as never);
             };
             if (key !== "send") return Reflect.get(target, key, receiver);
             return async (input: {commandId: string; mode?: unknown; settlePending?: unknown}) => {
@@ -4375,5 +4392,150 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         h.host.act({type: "approval.set", mode: "yolo"});
         await until("会话里改了", async () => (await w.service.session(id).snapshot()).settings.approvalMode === "yolo");
         expect(c.state.value.value).toBe("ask");
+    });
+});
+
+describe("插件的斜杠命令（conversation.md 输出 69）", () => {
+    /** 一个带几条命令的插件：交回说明、交回一句要发的话、拒绝、交回读不懂的效果。 */
+    const slashPlugin: PluginDefinition = (() => {
+        const contribution = agentExtension("test.slash.cmds");
+        const extension = defineExtension({id: "test.slash.cmds", slashCommands: [
+            {name: "done", description: {"zh-CN": "完成", "en-US": "Done"}, run: () => ({value: {kind: "notice", text: {kind: "text", key: "slash.done"}}})},
+            {name: "ask", description: "问", run: () => ({value: {kind: "submit", text: "插件发的话"}})},
+            {name: "nope", description: "拒绝", run: () => ({reject: {code: "no", text: "这次不行"}})},
+            {name: "weird", description: "读不懂", run: () => ({value: {kind: "explode"}})},
+        ]});
+        return {id: "test.slash", entries: [defineEntry({id: "server", location: "server", activationEvents: [contribution.activationEvent], contributions: [contribution.contribution], activate: () => ({contributions: {"agent.extensions": {"test.slash.cmds": extension}}})})]};
+    })();
+    const noticeOf = (h: Harness) => h.ctx().composer.notice as {readonly key?: string; readonly ns?: string; readonly params?: Readonly<Record<string, unknown>>} | string | undefined;
+
+    test("清单带插件命令；执行时清空输入框、说明正在执行，结果的说明换掉它：交回的说明补上插件的命名空间，拒绝显示命令给的文字，读不懂的效果按出错", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        const h = await harness(w);
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        // 按名字排（harness/runtime.md 输出 135）。
+        expect(h.ctx().interaction.slashCommands!.map((item) => item.name)).toEqual(["ask", "done", "nope", "weird"]);
+        expect(h.ctx().interaction.slashCommands![1]).toEqual({name: "done", description: {"zh-CN": "完成", "en-US": "Done"}});
+        h.host.act({type: "composer.draftChanged", text: "/done"});
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        expect(noticeOf(h)).toMatchObject({key: "conversation.slash.running", params: {name: "done"}});
+        expect(h.ctx().composer.draft.text).toBe("");
+        await until("完成", () => (noticeOf(h) as {key?: string} | undefined)?.key === "slash.done" || undefined);
+        expect(noticeOf(h)).toMatchObject({ns: "test.slash"});
+        h.host.act({type: "command.run", name: "nope", argsText: ""});
+        await until("拒绝", () => noticeOf(h) === "这次不行" || undefined);
+        h.host.act({type: "command.run", name: "weird", argsText: ""});
+        await until("读不懂", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.failed" || undefined);
+    });
+
+    test("交回 submit 效果：那句话作为一条新消息发出，模型照常回复", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        const h = await harness(w);
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        endpoint.script("收到插件的话");
+        h.host.act({type: "command.run", name: "ask", argsText: ""});
+        await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "收到插件的话");
+        const users = h.ctx().messages.filter((message) => message.kind === "user").map((message) => (message as {blocks: readonly {kind: string; text?: string}[]}).blocks.map((block) => block.text ?? "").join(""));
+        expect(users).toContain("插件发的话");
+    });
+
+    test("运行中执行插件命令：说明运行中不能执行，不发出", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        const h = await harness(w);
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "好了");
+        h.host.act({type: "composer.submit", text: "写", delivery: "prompt"});
+        await until("等批准", () => h.ctx().run.status === "waiting" || undefined);
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        await until("运行中", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.runBusy" || undefined);
+    });
+
+    test("结果未知：说明可以再执行，再执行同一条用同一个指令 id；表外的码：只读照通用的说明", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        const outcomes: ({ok: false; code: string} | null)[] = [{ok: false, code: "unknown-outcome"}, null, {ok: false, code: "read-only"}];
+        const seen: string[] = [];
+        const {client} = await w.window("sh-slash-unknown");
+        const gated = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
+            return async (input: {commandId: string; name: string}) => {
+                if (input.name !== "done") return target.runSlashCommand(input as never);
+                seen.push(input.commandId);
+                return outcomes.shift() ?? target.runSlashCommand(input as never);
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: gated});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        await until("结果未知", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.outcomeUnknown" || undefined);
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        await until("完成", () => (noticeOf(h) as {key?: string} | undefined)?.key === "slash.done" || undefined);
+        expect(seen[1]).toBe(seen[0]);
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        await until("只读", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.reject.readOnly" || undefined);
+        expect(seen[2]).not.toBe(seen[1]);
+    });
+
+    test("清单重取期间改了草稿：这次回车作废，不发旧文字", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        let hold: Promise<void> | null = null;
+        let release = () => undefined as void;
+        let fetched = 0;
+        const {client} = await w.window("sh-slash-edit");
+        const slow = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "snapshot") return Reflect.get(target, key, receiver);
+            return async (input: {sessionId: string}) => {
+                if (hold !== null) await hold;
+                const result = await target.snapshot(input);
+                fetched += 1;
+                return result;
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: slow});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        hold = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const before = fetched;
+        h.host.act({type: "composer.draftChanged", text: "/nosuch 旧的"});
+        h.host.act({type: "composer.submit", text: "/nosuch 旧的", delivery: "prompt"});
+        h.host.act({type: "composer.draftChanged", text: "新写的"});
+        hold = null;
+        release();
+        await until("重取回来", () => fetched > before || undefined);
+        // 之后照常发：只有这一句到了模型，旧文字没有发出。
+        endpoint.script("收到新写的");
+        h.host.act({type: "composer.submit", text: "新写的", delivery: "prompt"});
+        await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "收到新写的");
+        const users = h.ctx().messages.filter((message) => message.kind === "user").map((message) => (message as {blocks: readonly {text?: string}[]}).blocks.map((block) => block.text ?? "").join(""));
+        expect(users).toEqual(["新写的"]);
+    });
+
+    test("清单可能旧：/名字 不在清单里先重取，重取后有就执行；还是没有就按普通文字发出", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        let hide = true;
+        const {client} = await w.window("sh-slash-stale");
+        // 快照里的插件命令先藏起来，模拟窗口拿到的清单旧了。
+        const stale = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "snapshot") return Reflect.get(target, key, receiver);
+            return async (input: {sessionId: string}) => {
+                const result = await target.snapshot(input);
+                return result.ok && hide ? {...result, value: {...result.value, slashCommands: result.value.slashCommands.filter((item) => item.extension === null)}} : result;
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: stale});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("打开", () => h.ctx().availability.status === "ready" && h.ctx().interaction.commands?.includes("compact") === true || undefined);
+        expect(h.ctx().interaction.slashCommands).toEqual([]);
+        hide = false;
+        h.host.act({type: "composer.submit", text: "/done", delivery: "prompt"});
+        await until("重取后执行", () => (noticeOf(h) as {key?: string} | undefined)?.key === "slash.done" || undefined);
+        endpoint.script("当成普通的话");
+        h.host.act({type: "composer.submit", text: "/nosuch 你好", delivery: "prompt"});
+        await until("按文字发出", () => assistants(h.ctx().messages).at(-1)?.text === "当成普通的话");
     });
 });

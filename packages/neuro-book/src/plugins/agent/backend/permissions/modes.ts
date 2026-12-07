@@ -10,14 +10,14 @@ import {defineContract, implement, reminder, shape} from "@notnotype/nb-harness/
 import type {ApprovalMode, JsonValue, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import {failed} from "@notnotype/nb-harness/kit/files";
 
-import {AGENT_MODES_EXTENSION, MODE_SWITCH_KIND} from "../../shared/permissions";
+import {AGENT_MODE_ORDER, AGENT_MODES_EXTENSION, MODE_SWITCH_KIND} from "../../shared/permissions";
 import type {AgentMode, ModeSwitchAnswer, ModeSwitchRequest} from "../../shared/permissions";
 import type {ContributionDeclaration} from "@notnotype/nb-runtime/plugins";
 
 import {EXTENSIONS_POINT} from "../../shared/points";
 import type {AgentExtensionDeclaration, AgentExtensionImplementation, AgentToolDeclaration, AgentToolImplementation} from "../../shared/points";
 
-const AGENT_MODES: readonly AgentMode[] = ["normal", "discuss", "plan"];
+const AGENT_MODES: readonly AgentMode[] = AGENT_MODE_ORDER;
 const APPROVAL_MODES: readonly ApprovalMode[] = ["ask", "allow-writes", "auto", "yolo"];
 /** 计划进审批请求与工具结果，也就进日志与模型上下文：和审批预览的上限一样。 */
 const PLAN_LIMIT_BYTES = 256 * 1024;

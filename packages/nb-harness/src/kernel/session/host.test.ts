@@ -651,6 +651,44 @@ describe("插件宿主", () => {
         await host.close(session.id);
     });
 
+    test("extensions 输出 20、26：运行中排着的外部事实，写它的扩展在写出之前被撤回时丢掉、留诊断", async () => {
+        const model = createTestModel();
+        const started = gate();
+        const release = gate();
+        let notify: ((uri: string) => void) | null = null;
+        const watcher = defineExtension({
+            id: "lab.watcher",
+            events: {fileChanged: ext.session<{uri: string}>()},
+            mount: (ctx) => {
+                notify = ctx.callback((uri: string) => ctx.emit("fileChanged", {uri}));
+            },
+        });
+        const host = createAgentHost(hostEnv(model, [{id: "lab.hold", execute: async () => {
+            started.open();
+            await release.promise;
+            return "好了";
+        }}]));
+        const created = await host.create({profile: defaultProfile.id});
+        if (!created.ok) throw new Error(created.code);
+        const session = created.value;
+        const handle = handleOf(watcher);
+        host.extensions.prepare(handle);
+        host.extensions.published(handle);
+        await waitIdleWrites(session);
+        model.script({tools: [{tool: "lab.hold"}]}, "完成");
+        const sent = await session.send({commandId: "s1", input: {text: "问"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("no run");
+        await started.promise;
+        notify!("project://撤回前.md");
+        host.extensions.revoke(handle, "deactivated");
+        release.open();
+        await session.waitRun(sent.value.runId);
+        await waitIdleWrites(session);
+        expect((await session.log({afterSeq: 0})).events.some((event) => event.type === "lab.watcher/fileChanged")).toBe(false);
+        expect((await session.diagnostics()).some((item) => item.code === "late-result-dropped" && item.extension === "lab.watcher")).toBe(true);
+        await host.close(session.id);
+    });
+
     test("runtime 验收 14：收口时有待做的重新装配，推迟的话不开运行、留着带 reassembly-pending；之后的话等重新装配做完", async () => {
         const model = createTestModel();
         const started = gate();

@@ -10,7 +10,7 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
 import {commandErrors, hostOnlyCommands} from "@notnotype/nb-harness/kernel/contracts";
-import type {Diagnostic, SessionApi, SessionIndexEntry, StorageResult, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
+import type {Diagnostic, SessionApi, SessionIndexEntry, SlashCommandInfo, SlashText, StorageResult, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 import {PreviewUnavailable} from "@notnotype/nb-harness/kernel";
 import {SessionUnavailable} from "@notnotype/nb-harness/kit/sessions";
 import type {SessionTable} from "@notnotype/nb-harness/kit/sessions";
@@ -141,6 +141,17 @@ async function query<T>(run: () => Promise<T>, fail: (code: string) => unknown):
     }
 }
 
+/**
+ * 快照里的扩展命令：说明与参数提示里没写命名空间的文字引用补成所属插件，浏览器按插件的消息目录翻译（conversation.md 输出 68）。
+ */
+function slashCommandInfo(info: SlashCommandInfo): SlashCommandInfo {
+    if (info.plugin === null) return info;
+    const scoped = (text: SlashText | undefined): SlashText | undefined => (typeof text === "object" && text !== null && (text as {kind?: unknown}).kind === "text" && (text as {ns?: string}).ns === undefined ? {...(text as object), ns: info.plugin} as SlashText : text);
+    const description = scoped(info.description);
+    const argsHint = scoped(info.argsHint);
+    return {...info, ...(description === undefined ? {} : {description}), ...(argsHint === undefined ? {} : {argsHint})};
+}
+
 /** 诊断的长文字截短：一条诊断总放得进一页（sessions.md 输出 9）。 */
 function trimDiagnostic(item: Diagnostic): Diagnostic {
     return {
@@ -180,6 +191,10 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
 
     const methods: Methods = {
         ...commandMethods,
+        runSlashCommand: async ({sessionId, ...args}, context) => {
+            const result = await view(sessionId).runSlashCommand(args);
+            return result.ok ? context.ok({value: result.value, seq: result.seq, replayed: result.replayed}) : context.fail(result.code as never, ("detail" in result ? result.detail : undefined) as never);
+        },
         list: async (filter, context) => {
             const listed = await service.list(filter);
             return listed.ok
@@ -230,7 +245,7 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
         },
         snapshot: ({sessionId}, context) => whole(async () => {
             const snapshot = await view(sessionId).snapshot();
-            return {...snapshot, notices: snapshot.notices.map(remoteNotice)};
+            return {...snapshot, notices: snapshot.notices.map(remoteNotice), slashCommands: snapshot.slashCommands.map(slashCommandInfo)};
         }, context) as never,
         header: async ({sessionId}, context) => {
             const read = await service.header(sessionId);

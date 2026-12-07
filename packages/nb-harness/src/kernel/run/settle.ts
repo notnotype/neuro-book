@@ -49,12 +49,14 @@ export interface SettleInput {
     readonly skip: string | null;
     /** 收口的运行：只压缩的运行不改门（runtime.md 输出 117）。 */
     readonly kind: "chat" | "compact";
+    /** 收件箱里还没写出的外部事实（`SessionCore.takeInbox`），排在 `runEnded` 之后（runtime.md 输出 139）。 */
+    readonly external: readonly (readonly EventDraft[])[];
     /** 会话正在关闭或进程正在收尾：这时的收口都关门，`finished` 也算（输出 117）。 */
     readonly closing: boolean;
 }
 
 /** 运行的循环交给收口的那部分；其余由运行控制补上。 */
-export type SettleRequest = Omit<SettleInput, "runId" | "stop" | "deferred" | "skip" | "closingCode" | "kind" | "closing">;
+export type SettleRequest = Omit<SettleInput, "runId" | "stop" | "deferred" | "skip" | "closingCode" | "kind" | "closing" | "external">;
 
 export interface SettleBatch {
     readonly drafts: EventDraft[];
@@ -113,6 +115,9 @@ export function settleBatch(core: SessionCore, input: SettleInput): SettleBatch 
     const {stop, reason} = input;
     const drafts: EventDraft[] = [...input.before];
     drafts.push(ctrl("runEnded", {runId: input.runId, reason, ...input.data, ...(stop !== null && reason === "aborted" ? {stoppedBy: stop.by} : {})}));
+    // 运行在最后一个边界之后收口时（只压缩的运行没有边界），排着的外部事实在这里写出：在这次运行之后、收口批开的下一次运行
+    // 之前，与空闲时“先写外部事实、再开运行”的先后一致。
+    for (const fact of input.external) drafts.push(...fact);
 
     const arrived = new Set(input.deferred.flatMap((item) => item.inputIds));
     const handled = new Set<string>();
