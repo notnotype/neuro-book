@@ -110,11 +110,19 @@ async function tailOf(path: string, count: number): Promise<string[] | null> {
 export class PreviewTokens {
     readonly #texts = new Map<string, {readonly text: string; readonly cancel: () => void}>();
 
+    #bytes = 0;
+
     constructor(private readonly clock: RuntimeClock) {}
 
-    put(text: string): string {
+    put(text: string): string | null {
+        // 以每个 UTF-16 码元两个字节估算文本。容量满时保留已经签发令牌的五分钟有效期。
+        const size = text.length * 2;
+        if (this.#bytes + size > 32 * 1024 * 1024 || this.#texts.size >= 128) return null;
         const token = randomUUID();
-        const cancel = this.clock.schedule(() => this.#texts.delete(token), PREVIEW_TOKEN_MS);
+        this.#bytes += size;
+        const cancel = this.clock.schedule(() => {
+            if (this.#texts.delete(token)) this.#bytes -= size;
+        }, PREVIEW_TOKEN_MS);
         this.#texts.set(token, {text, cancel});
         return token;
     }
@@ -126,6 +134,7 @@ export class PreviewTokens {
     clear(): void {
         for (const entry of this.#texts.values()) entry.cancel();
         this.#texts.clear();
+        this.#bytes = 0;
     }
 }
 
@@ -288,7 +297,9 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
                 const text = JSON.stringify(preview);
                 const bytes = Buffer.byteLength(text);
                 // 工具声明里按参数算的 `effect` 是函数，通道编不了：直接交对象的话带这种工具的会话一律失败。分段读拿到的本来就是这份文字。
-                return context.ok(bytes <= PAGE_BYTES ? {kind: "inline", preview: JSON.parse(text) as typeof preview} : {kind: "oversized", token: previews.put(text), bytes});
+                if (bytes <= PAGE_BYTES) return context.ok({kind: "inline", preview: JSON.parse(text) as typeof preview});
+                const token = previews.put(text);
+                return token === null ? context.fail("result-too-large") : context.ok({kind: "oversized", token, bytes});
             } catch (error) {
                 if (error instanceof SessionUnavailable) return context.fail(error.code as "open-failed");
                 if (error instanceof PreviewUnavailable) return context.fail("preview-unavailable", {message: error.message});
@@ -306,7 +317,9 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
                 const preview = await options.previewApproval({sessionId, profile: snapshot.profile.id, ...(header.project === undefined ? {} : {project: header.project}), ...(header.background === true ? {background: true} : {}), ...(header.owner === undefined ? {} : {owner: header.owner})}, requested.request.tool, requested.request.args, context.signal);
                 const text = JSON.stringify(preview);
                 const bytes = Buffer.byteLength(text);
-                return context.ok(bytes <= PAGE_BYTES ? {kind: "inline", preview} : {kind: "oversized", token: previews.put(text), bytes});
+                if (bytes <= PAGE_BYTES) return context.ok({kind: "inline", preview});
+                const token = previews.put(text);
+                return token === null ? context.fail("result-too-large") : context.ok({kind: "oversized", token, bytes});
             } catch (error) {
                 if (error instanceof SessionUnavailable) return context.fail(error.code as "open-failed");
                 throw error;
