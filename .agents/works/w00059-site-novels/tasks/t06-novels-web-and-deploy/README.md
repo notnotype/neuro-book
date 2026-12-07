@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t06-novels-web-and-deploy
-status: planned
-updated: 2026-12-03
+status: active
+updated: 2026-12-07
 ---
 
 # 小说站前端实现（nb-site-novels-web）、条款更新、容器压测与上线部署
