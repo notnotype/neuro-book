@@ -2444,6 +2444,11 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         const owned = await agree(main);
         expect(owned.exported).toBe("persona=true memory=true");
         expect(owned.exported).toBe(owned.slots);
+        // 导出是不进日志的纯投影：读它不写事件；扩展的 version 仍是 "1"（升了，所有会话下次打开时各写一条 code-updated）。
+        const logged = (await main.log({afterSeq: 0, limit: 5000})).events;
+        await agree(main);
+        expect((await main.log({afterSeq: 0, limit: 5000})).events).toEqual(logged);
+        expect((await main.snapshot()).extensions.find((item) => item.id === MEMORY_EXTENSION)).toMatchObject({version: "1", status: "active"});
 
         // fork 没有归属、沿用 fork 时的快照：重取之前两个槽都在、导出都真；重取之后都清空。
         const forked = await main.fork({commandId: crypto.randomUUID()});
