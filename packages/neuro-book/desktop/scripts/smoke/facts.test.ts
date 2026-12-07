@@ -1,6 +1,6 @@
 import {describe, expect, it} from "bun:test";
 
-import {baselineProblems, dataBaseline, lineCount, logEntries, noticesShown, orderlyStopProblems, telemetryStartProblems, updateChecks} from "./facts";
+import {baselineProblems, botsLayout, botsUpdateProblems, dataBaseline, lineCount, logEntries, noticesShown, orderlyStopProblems, telemetryStartProblems, updateChecks} from "./facts";
 
 // 形状照适配层 `log` 写的行（desktop/src/bun/index.ts）：时间、事件、细节；失败时细节是错误栈，可能多行。
 const LOG = [
@@ -80,5 +80,41 @@ describe("每次启动遥测都关着", () => {
         expect(telemetryStartProblems(logEntries(start("00", "0.12.2")), "0.12.2")).toEqual([expect.stringContaining("没有记关没关")]);
         expect(telemetryStartProblems(logEntries(start("00", "0.12.1", "on")), "0.12.1")).toEqual([expect.stringContaining("遥测没关")]);
         expect(telemetryStartProblems(logEntries(start("00", "0.12.1", "off")), "0.12.2")).toEqual(["这段日志里没有 0.12.2 的启动"]);
+    });
+});
+
+describe("上一版升级后 bot 目录的核对", () => {
+    const after = {
+        ledger: JSON.stringify({schema: 1, writtenBy: "0.20.0", migrations: [{id: "0001-bots-out-of-user", state: "applied", version: "0.20.0", at: "2026-12-07T00:00:00.000Z"}]}),
+        expectedMigrations: ["0001-bots-out-of-user"],
+        legacyPresent: false,
+        personaPresent: true,
+        marker: {expected: "标记 1\n", actual: "标记 1\n"},
+    };
+
+    it("上一版的布局：user/bots 在是旧位置（能当跨过 0001 的证据），只有 bots 是已含 0001，两处都没有是前提不成立", () => {
+        expect(botsLayout({legacy: true, current: false})).toBe("legacy");
+        expect(botsLayout({legacy: true, current: true})).toBe("legacy");
+        expect(botsLayout({legacy: false, current: true})).toBe("migrated");
+        expect(botsLayout({legacy: false, current: false})).toBe("none");
+    });
+
+    it("跨过 0001 之后账本全 applied、旧位置不在、人设在、标记文件字节相同：通过", () => {
+        expect(botsUpdateProblems(after, true)).toEqual([]);
+    });
+
+    it("账本缺项、是 running、读不懂、没有，旧位置还在：逐条报出", () => {
+        expect(botsUpdateProblems({...after, expectedMigrations: ["0001-bots-out-of-user", "0002-next"]}, true)).toEqual(["迁移账本里没有 0002-next"]);
+        expect(botsUpdateProblems({...after, ledger: after.ledger?.replace("applied", "running") ?? null}, true)).toEqual(["迁移账本里 0001-bots-out-of-user 是 running，不是 applied"]);
+        expect(botsUpdateProblems({...after, ledger: "{"}, true)[0]).toContain("不是 JSON");
+        expect(botsUpdateProblems({...after, ledger: null}, true)[0]).toContain("没有迁移账本");
+        expect(botsUpdateProblems({...after, legacyPresent: true}, true)).toEqual(["user/bots 还在"]);
+    });
+
+    it("人设不在、标记文件不在或内容变了：报出；上一版已含 0001 时只核对这几项，不看账本与旧位置", () => {
+        expect(botsUpdateProblems({...after, personaPresent: false}, true)).toEqual(["缺省 bot 的 persona.md 不在 bots/ 下"]);
+        expect(botsUpdateProblems({...after, marker: {expected: "a", actual: null}}, true)[0]).toContain("不在 bots/ 下的新位置");
+        expect(botsUpdateProblems({...after, marker: {expected: "a", actual: "b"}}, true)[0]).toContain("内容变了");
+        expect(botsUpdateProblems({...after, ledger: null, legacyPresent: true}, false)).toEqual([]);
     });
 });

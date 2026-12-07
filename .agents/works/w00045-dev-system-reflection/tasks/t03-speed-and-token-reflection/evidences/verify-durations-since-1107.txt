@@ -1,0 +1,10 @@
+typecheck（包级）                n= 6756 p50=   35s p90=  201s 合计 149.6h
+playwright / test:e2e        n= 2766 p50=   36s p90=  237s 合计  71.4h
+bun test（直接）                 n= 6232 p50=    2s p90=   30s 合计  25.1h
+test:affected --typecheck    n=  389 p50=   12s p90=  880s 合计  23.7h
+vitest（直接）                   n= 3404 p50=    7s p90=   43s 合计  18.7h
+test:affected                n=  463 p50=    1s p90=  600s 合计  16.8h
+nbdev shot                   n=  912 p50=   23s p90=  120s 合计  12.5h
+governance:check             n= 1211 p50=    5s p90=   65s 合计  10.0h
+build:e2e                    n=  201 p50=   16s p90=   85s 合计   1.7h
+release                      n=  340 p50=    1s p90=   11s 合计   1.3h

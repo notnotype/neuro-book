@@ -1,0 +1,133 @@
+w00043 t33 实现报告：本书的短名写法展开成与 project:// 相同的全局地址
+分支 w00043-t33/short-name-expand（worktree .worktree/w00043-t33），基于 master 8f206201b
+
+== 提交 ==
+
+93b7356fb fix(agent): 本书的短名写法改写成与 project:// 相同的全局地址（w00043 t33）
+2d84093fd fix(agent): 读登记表取短名不挡住激活与打开会话（w00043 t33）
+  第二个提交修第一轮 test:affected 抓到的回归：src/server/dev/sample.test.ts“样例卡住时 health 照样 200…”把登记表做成没有
+  写端的 FIFO，第一个提交的入口激活 await projects.list() 一直挂着，服务端起不来（单独重跑同样失败，30s 超时）。
+
+== 改了什么 ==
+
+1. packages/neuro-book/src/plugins/agent/backend/resources.ts
+   - sessionResources 多一个参数 names: ProjectNames；建起时取一次主项目的短名（有主项目时）。
+   - expand：parseAddress 先校验（不过的照旧 invalid-address）；scheme 为 projects、第一段与主项目短名精确相等（=== 比较，
+     不转小写、不解码）时改写成 projects://<主项目 id>[/<其余路径>]，与 project:// 的改写结果同一个串。别的作品的短名、
+     id 写法与其它方案照旧。
+   - filesFor 多一个参数 names，传给 sessionResources。
+2. packages/neuro-book/src/plugins/agent/backend/project-names.ts（新）
+   - ProjectNames 接口（同步 nameOf）与 ProjectNameTable：按 ProjectsService.list() 记 id 到短名的表，整张替换；并发读按发起
+     顺序只取较新的结果；查不到时按项目 id 写一条诊断 agent.project-name-unknown（去重，重读后查得到就清掉记录）；登记表读不了
+     写 agent.project-names-unavailable。进程里没有 projectsKey 时不读、不写诊断（projects:// 本来就用不了）。
+3. packages/neuro-book/src/plugins/agent/backend/agent.ts
+   - AgentRuntimeOptions 加 projects: ProjectsService | null；运行时建 ProjectNameTable。读登记表的时机（第二个提交后）：
+     入口激活时与 SessionTable.beforeOpen（每次建会话、打开会话之前）各发起一次读，都不等，登记表卡住不挡住激活与打开；
+     service.create 与 service.startTask 在 table.gate() 之后、table.accept 之外，若带作品且表里还没有这本书（has，不写诊断）
+     就等一次读——登记表卡住时只挂住这次建会话，停止不等它（sessions.md 输出 14）。读失败或抛出都写诊断。
+   - 工具的 services.resources、sessionFilesFor（内核资源接口、压缩放回）、createPermissionHook 都传同一份表；AgentRuntime
+     交出 projectNames。
+4. packages/neuro-book/src/plugins/agent/backend/permissions/index.ts：PermissionHookOptions 加 projectNames，filesFor 用它。
+5. packages/neuro-book/src/plugins/agent/backend/plugin.ts：入口依赖加 {key: projectsKey, required: false}（宿主能力，
+   nbook/shared/projects，不是跨插件导入）；审批预览的 filesFor 用 runtime.projectNames。
+6. 测试：permissions.test.ts（新 describe 三条用例，projectWorld 多交回 ProjectsService）；builtin-tools-project.test.ts
+   （场地插件多依赖 projectsKey，用真实项目管理建 ProjectNameTable 传给 filesFor、sessionResources、createPermissionHook）。
+
+== 与说明、Spec 不一致处（交主会话定） ==
+
+1. 说明写“从现有的项目登记来源取，同步可用”。在 nbook.agent 所在的服务端进程里没找到同步来源：ToolSessionContext 只有项目
+   id；ProjectsService 的 list/resolve 都是异步；currentProjectKey 只在项目子进程，windowProjectKey 只在浏览器。所以加了
+   ProjectNameTable：入口激活时读一次登记表，之后每次建会话、打开会话之前（SessionTable.beforeOpen）再读一次；资源视图建起时
+   同步从表里取一次。
+   - 重读是承重的：只在激活时读的话，开着服务端时书架上新加的书（入口激活以后才登记）查不到短名，它的会话里短名写法照样绕过
+     project:// 的规则。用例 3 后半守这条，变异 B 证明删掉重读它就失败。
+   - 整张替换还顾到“移出书架再加回换短名、旧短名被别的作品占用”的情况。
+   - Spec（resources.md 输出 1 planned）写“主项目的短名在会话的资源视图建起时取一次（短名登记后不变）”。实现是视图建起时取一次，
+     但取自入口维护的表，表在激活与每次建会话、开会话前重读；说明写的“不订阅变化”照办（没有订阅登记表的变化）。晋升时建议
+     把“取自哪里、何时重读”补进实现合同。
+   - 重启后恢复的会话：在激活时发起的那次读完成之前，审批与工具的视图查不到短名，这段时间里的短名写法不改写（修前的缺口）。
+     审批钩子每次调用现建视图，读完之后的调用就认得；工具的视图按会话按工具懒建，若恰好在这段时间建出，它的短名写法执行时
+     不改写成 id，但执行只是地址写法不同（落到同一处），判定仍以审批为准。
+   - 剩余窄缝（记为已知限制，没加机制）：会话开着期间（不经再次打开）才发生“移出再加回换短名”时，那个会话的表要到下一次有会话
+     建出或打开才更新；工具的资源视图按会话按工具懒建一次，取到的短名在视图的生命期内不变，而审批钩子每次调用现建视图，
+     两边可能一时取到不同的表。都要求本书在会话开着时被移出书架又加回。
+2. 取不到短名时：行为不变（短名写法原样通过，即修前的缺口），写一条诊断。说明要求“写一条诊断”，按项目 id 去重。没有为这条
+   诊断写用例（说明没列；只有登记表读不了或会话的主项目不在登记表里时出现）。
+3. 核实过的边界：files 的 parseAddress 不解码、不改大小写；server/projects/registry.ts 的 resolve 先按 id、再按短名精确比较
+   （=== ）。所以 projects://BOOK/… 这类大小写不同的写法解析不到项目（not-found），不构成绕过，与 Spec“精确相等、不转小写”一致。
+
+== expand 的调用方清单（改写一处，全部一致） ==
+
+构造点（都传同一份 projectNames）：
+- agent.ts：AgentTools 的 services.resources（内置工具、eval 工具与插件工具的资源视图；builtin/index.ts、eval/tool.ts 经
+  sessionFiles(services.resources, …) 拿到同一个 expand 与 present）；sessionFilesFor = filesFor(…)（内核资源接口
+  kernelResources、压缩放回 CompactionRestore）；createPermissionHook（审批钩子）。
+- plugin.ts：审批向导的 previewApproval（filesFor(…, runtime.projectNames)）。
+- permissions/index.ts：createApprovalHook 的 files 与 modelReviewer 的 projectOf。
+使用点（SessionFiles.expand）：
+- nb-harness kit/approval/hook.ts：expandGlob（用户层、作品层、会话层规则里带方案的 glob）；address()（confirmWrites 的
+  user://、autoWrites 的 project://）；expandOwn（自有目录与例外）；buildViews 的路径判定对象与写重定向（hook.ts 约 160 行）。
+- nb-harness kit/tools：shell.ts:91（写重定向目标）、edit.ts:94/181/197、preview.ts:54、search.ts:78（grep/glob 的根，
+  随后交 layout.searchExcludes：按“projects 方案、路径不含 /”判项目根，改写后是 id 写法的根，照样命中 /.nbook）。
+- nb-harness kit/files/index.ts：globalAddress（read、write 等工具）、kernelResources.resolve。
+- nb-harness kit/compaction/restore.ts:58/66/118。
+- resources.ts 自己的 bind：at、all（读写、列出、identify、move/copy/delete 等全部方法）。
+- present（结果头、失败文字）：global 仍是 projects://<id>，短名写法改写成 id 写法后随之显示成 project://（用例 1 断言）。
+没有改动的判定层：nb-harness 的 rules.ts、hook.ts 一行未改。
+
+== 用例与守的 Spec 句 ==
+
+permissions.test.ts，describe“本书的短名写法与 project:// 是同一个地址（输出 8；resources.md 输出 1）”。真实项目子进程
+（projectHarness，目录 Book、短名 book）、真实 nbook.agent、本机假模型端点；没有 mock、spy、假计时器与固定等待。
+1. “用户层的读、写拒绝规则，shell 写重定向与作品层的写拒绝规则…”（yolo）：三种写法 × {用户层读拒绝 private/**、用户层写拒绝
+   secret/**、shell `echo x > <地址>` 写重定向、作品层 .nbook/permissions.json 写拒绝 locked/**、写别处}，整张表一次 toEqual：
+   前四项都 rule-denied、读不漏正文；写别处 ok、结果头 [project://c-<写法>.md#…]、文件写出；secret/、locked/ 目录没建出。
+   守：permissions.md 输出 8 planned 句“本书的短名写法…展开成与 project:// 相同的全局地址…规则…的判断对三种写法一致”；
+   resources.md 输出 1 planned 句；结果头即 builtin-tools.md 输出 1 / host-kit.md 输出 14 的 present。
+2. “auto 下三种写法写本书都是免问写入”：三种写法各写一次，不停在询问上、status ok、审批模型请求数增量 0、
+   toolStarted.approval = {by: "mode:auto", cause: {kind: "auto-writes"}}、文件写出。守：permissions.md 输出 8 planned 句的
+   “免问写入的判断对三种写法一致”（输出 19 的 autoWrites）。
+3. “别的作品的短名写法原样通过（已知限制）；入口激活以后才登记的作品做主项目时，它的短名照样改写”：入口激活后经真实
+   ProjectsService 登记 Other（短名 other）。本书会话写 projects://other/secret/o.md → ok、结果头 [projects://other/…]
+   （原样通过，不改写成 id，不显示成 project://）；主项目为 Other 的会话写 projects://other/secret/x.md → rule-denied、没写出。
+   守：resources.md 输出 1“别的作品的短名写法原样通过”、permissions.md 输出 8 的 planned 已知限制句；后半守本实现的重读。
+规则写成 projects://<短名> 的反方向按说明不改、不测。
+
+== 验证（看退出码） ==
+
+- 改前（只加用例、没改实现）：三条都失败。用例 1 停在短名读放行；用例 2 首版因审批模型拿到“好”转问用户而超时，改成停在询问上
+  就拒绝收尾后快速失败（asked true / status denied）；用例 3 后半 status ok（[projects://other/secret/x.md] 已写入）。
+- 改后：
+  - packages/neuro-book：bun run typecheck → 0
+  - bun test --timeout 60000 src/plugins/agent/permissions.test.ts src/plugins/agent/resources.test.ts
+    src/plugins/agent/builtin-tools-project.test.ts src/architecture.test.ts → 0（99 pass，0 fail，52.45s）
+  - 新用例单独：3 pass
+  - 第一轮收口（第一个提交）：bun run test:affected --since master → 1（5659 pass，1 fail：sample.test 的 FIFO 登记表用例，
+    见“提交”，确认是本次回归并由第二个提交修好）；bun run docs:check → 0；bun run governance:check → 0（failures、warnings
+    都为空，只有范围外的存量警告）。
+  - 第二个提交后：typecheck → 0；src/server/dev/sample.test.ts 单独 → 0（18 pass）；说明列的四个文件 → 0（99 pass）；
+    三条新用例连跑三遍 → 每遍 3 pass。
+  - 仓库根 bun run test:affected --since master（第二轮）→ 0（5660 pass，0 fail，5700 个用例 523 个文件，813s；日志 /tmp/w00043-t33/affected-2.log）
+  - docs:check、governance:check 第二个提交只改了代码，没重跑。
+
+== 变异（提交 93b7356fb 之后做，恢复用 git show HEAD:<文件> > <文件>，恢复后 git status 干净） ==
+
+A. 删掉 resources.ts expand 里的短名改写分支（4 行）→ 三条用例全部失败：
+   - 用例 1 的表里 short 一列每个格子都失败：read ok + leaked true、write/shell/projectLayer 都 ok、结果头
+     projects://book/c-short.md；single 与 id 两列照旧一致。
+   - 用例 2：short 写法 asked true / status denied（转问了审批模型）。
+   - 用例 3：前半（别的作品原样通过）照过——它守的是已知限制，与本书短名改写无关，变异 A 下本应存活；后半失败（ok 而非
+     rule-denied）。
+B. （第一个提交上做）beforeOpen 不再调 refreshNames → 只有用例 3 后半失败（激活后才登记的 Other 查不到短名，写成 ok）。
+B2.（第二个提交上做）只删建会话时的定向等待（ensureName 不再等）→ 连跑三遍三条都通过：beforeOpen 发起的读抢在第一次审批之前
+   完成。定向等待保证的是确定性（不靠这个先后），现有用例钉不住它单独存在与否。
+B3.（第二个提交上做）定向等待与 beforeOpen 发起的读一起删 → 用例 3 后半失败（rule-denied 变成 ok），用例 1、2 通过（激活时
+   发起的读在第一次审批前完成）：证明“激活以后再读一次”是承重的。
+日志：/tmp/w00043-t33/mutation-a.log、mutation-b.log、mutation-b-1..3.log（B2）、mutation-b2.log（B3）；改前：prefix-run.log、prefix-auto.log；改后：postfix-new.log、
+brief-tests.log。
+
+== 未解决 / 交主会话 ==
+
+- 见“与说明、Spec 不一致处”第 1 条：没有同步来源，改为入口维护、激活与建会话/开会话前重读的表；晋升时实现合同要写进去。
+- 说明要求的高风险审查（Opus 加 omp）尚未进行。
+- Spec、Task 记录未改（按说明只读主工作区的那份）。

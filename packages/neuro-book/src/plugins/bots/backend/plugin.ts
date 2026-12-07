@@ -112,8 +112,8 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 const presets = new PresetTable({locate, report, received: (handle) => {
                     if (handle.plugin === BOTS_PLUGIN && handle.id === DEFAULT_PRESET) service?.start();
                 }});
-                // bot 目录的容器只在这里拼一次，交给 bot 服务、头像路由与 `bots://`（memory.md 的已知限制：同一批文件也是 `user://bots/…`）。
-                const root = join(context.services.require(stateRootKey).path, "user", "bots");
+                // bot 目录的容器只在这里拼一次，交给 bot 服务、头像路由与 `bots://`。v0.19.2 及更早在 `<状态根>/user/bots`，由迁移 0001 在启动序列里搬过来（runtime/state-migrations.md），这里不认旧位置。
+                const root = join(context.services.require(stateRootKey).path, "bots");
                 // 方案的容器每次打开挂载点都要是真实目录（nbook.files 核对）。建不出时写诊断照常往下：bot 服务读写这里时自己报错。
                 await mkdir(root, {recursive: true}).catch((error: unknown) => {
                     report("container-failed", `建不出 bot 目录的容器 ${root}：${error instanceof Error ? error.message : String(error)}`, {path: root});

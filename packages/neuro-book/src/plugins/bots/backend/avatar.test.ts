@@ -76,7 +76,7 @@ async function scene(options: {readonly loaded?: () => Promise<void>; readonly k
         const response = await app.request(`/avatar/lyra${query}`);
         return {status: response.status, body: new Uint8Array(await response.arrayBuffer()), version: response.headers.get("etag")?.replaceAll("\"", "") ?? null};
     };
-    /** bot 目录里的文件与 `user/bots` 根下的暂存文件。 */
+    /** bot 目录里的文件与 bots 容器根下的暂存文件。 */
     const files = async (): Promise<{readonly bot: string[]; readonly staged: string[]}> => ({
         bot: (await readdir(join(root, "lyra"))).sort(),
         staged: (await readdir(root)).filter((name) => name.startsWith(".upload-")),
@@ -182,7 +182,7 @@ describe("头像路由", () => {
         for (const id of ["huge", "gone", "junk"]) expect([id, (await app.request(`/preset-avatar/test.presets.${id}`)).status]).toEqual([id, 404]);
     });
 
-    test("输出 9、11、12：bot 目录或它的容器 user/bots 是目录链接时不跟：GET 404，PUT、DELETE 得 500 write-failed，链接那头的文件一个不动", async () => {
+    test("输出 9、11、12：bot 目录或它的容器 bots 是目录链接时不跟：GET 404，PUT、DELETE 得 500 write-failed，链接那头的文件一个不动", async () => {
         const base = join(tmp, "links");
         // 链接那头：一个像 bot 目录的真实目录，有用户头像与预设头像。
         const outside = join(base, "outside");
@@ -195,7 +195,7 @@ describe("头像路由", () => {
         const real = join(base, "real", "bots");
         await mkdir(real, {recursive: true});
         await symlink(outside, join(real, "lyra"), "dir");
-        // 二：容器 user/bots 本身是目录链接，链到一个里面有真实 lyra 目录的地方。
+        // 二：容器 bots 本身是目录链接，链到一个里面有真实 lyra 目录的地方。
         const target = join(base, "target");
         await mkdir(target, {recursive: true});
         await cp(outside, join(target, "lyra"), {recursive: true});
@@ -333,10 +333,10 @@ describe("头像路由", () => {
         expect(before.version).not.toBe(jpeg.version);
     });
 
-    test.skipIf(process.getuid?.() === 0)("输出 11：先整个写进暂存文件（在 user/bots 下）、再改名就位：暂存处写不进去时得 500 write-failed，bot 目录可写也不往里写半个文件", async () => {
+    test.skipIf(process.getuid?.() === 0)("输出 11：先整个写进暂存文件（在 bots 容器下）、再改名就位：暂存处写不进去时得 500 write-failed，bot 目录可写也不往里写半个文件", async () => {
         const {root, put, get, files} = await scene();
         const presetGot = await get();
-        // 容器 user/bots 不能写、bot 目录照常可写：直接写目标文件的写法在这里会写成，经暂存文件的写法在第一步就失败。
+        // 容器 bots 不能写、bot 目录照常可写：直接写目标文件的写法在这里会写成，经暂存文件的写法在第一步就失败。
         await chmod(root, 0o555);
         try {
             const failed = await put(PNG);

@@ -5,8 +5,9 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {createServer} from "node:net";
+import type {AddressInfo} from "node:net";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -182,6 +183,31 @@ setInterval(() => {}, 1000);
             if (alive(ready.pid)) process.kill(-ready.pid, "SIGKILL");
         }
     }, 60_000);
+});
+
+describe("状态迁移没有放行（输出 5，state-migrations 验收 8）", () => {
+    const cases = [
+        {code: 78, name: "账本读不懂", ledger: "{not json", says: "整理已有的数据，这一步没有完成"},
+        {code: 79, name: "账本里有本版本不认识的迁移", ledger: JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0", at: "2099-01-01T00:00:00.000Z"}]}), says: "已经被更新版本的 NeuroBook 整理过"},
+    ] as const;
+    for (const {code, name, ledger, says} of cases) {
+        it(`${name}：服务端以 ${String(code)} 退出，详情是专门的说明；上次的端口被占着也不报端口`, async () => {
+            const root = nextRoot();
+            await mkdir(root, {recursive: true});
+            await writeFile(join(root, "state-migrations.json"), ledger);
+            const holder = createServer();
+            await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve));
+            const port = (holder.address() as AddressInfo).port;
+            try {
+                const outcome = await start({stateRoot: root, ports: {http: port, rpc: port + 1}}).started;
+                expect(outcome).toEqual({kind: "failed", exitCode: code, detail: expect.stringContaining(says)});
+                if (outcome.kind === "failed") expect(outcome.detail).not.toContain("端口");
+                expect((await queryNeuroBook(root)).state).toBe("none");
+            } finally {
+                await new Promise<void>((resolve) => holder.close(() => resolve()));
+            }
+        }, 60_000);
+    }
 });
 
 describe("服务端输出的日志", () => {

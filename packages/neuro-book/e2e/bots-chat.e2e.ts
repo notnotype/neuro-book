@@ -280,7 +280,7 @@ const editorTab = (page: Page) => page.locator("[data-editor-tab][aria-selected=
 const changeChip = (page: Page, name: string) => page.locator(".agent-file-changes__chip").filter({hasText: name});
 
 test("bots.memory 验收 5：绑定作品的窗口里，资源管理器的“Bot”根下改 persona.md 保存，/reload 后下一次请求带这一句；bot 写记忆后，改动标签与回复正文里的 bot:// 链接都在编辑器里打开 bots://lyra/memory/a.md", async ({page}) => {
-    const botDir = join(tmp, "state", "user", "bots", "lyra");
+    const botDir = join(tmp, "state", "bots", "lyra");
     const sentence = "她说话时总带一点慢半拍的笑意。";
     await openBot(page);
 

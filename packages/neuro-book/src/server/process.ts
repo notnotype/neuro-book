@@ -2,31 +2,30 @@
  * 后端进程的启动与退出：解析启动参数，认领状态根，按给定清单启动唯一的运行实例，等停止结算后以约定的退出码结束进程。
  * 产品入口（`main.ts`）、开发入口（`development-main.ts`）与 `nbook start` 只差加载的清单与配置从哪里来。
  *
- * 顺序：认领状态根先于任何写状态根的动作（插件的待生效变化、日志、登记表、项目子进程）。认领不到时写致命诊断、以 1 退出，
- * 不动状态根。
+ * 顺序：认领状态根先于任何写状态根的动作，状态迁移紧随其后、先于插件的待生效变化、日志、登记表与项目子进程
+ * （`state-startup.ts`）。认领不到时写致命诊断、以 1 退出，不动状态根；迁移没有放行时放下认领、以 78 或 79 退出。
  *
  * 监听成功后在标准输出打印一行 `Listening on <地址>`，开发监督进程与 smoke 据此取得实际端口；内核 RPC 端口
  * 另打印一行 `RPC listening on <ws 地址>`。
  */
 
 import {writeSync} from "node:fs";
-import {join} from "node:path";
 
 import {ServerAssemblyError, ServerStartupError} from "@notnotype/nb-host/server";
 import type {InstanceKind} from "@notnotype/nb-host/server";
 
-import {prepareInstalledPlugins, safeModeOf} from "nbook/plugin-platform/backend/startup";
 import type {PluginsPreparation} from "nbook/plugin-platform/backend/startup";
 import type {PluginDescriptor} from "nbook/manifest";
-import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
 import {readServerConfig, ServerConfigError} from "./config";
 import type {ServerConfig} from "./config";
-import {claimNeuroBook} from "./instance";
-import type {ClaimResult, StateRootClaim} from "./instance";
+import type {StateRootClaim} from "./instance";
 import {ompProcess} from "./omp-process";
 import {startServer} from "./start";
 import type {RunningServer, StartServerOptions} from "./start";
+import {claimMigratePrepare} from "./state-startup";
+import type {StartupFailureReport, StateStartup} from "./state-startup";
+import type {MigratedStateRoot} from "./state-migrations/token";
 
 function fatal(event: string, fields: Record<string, unknown>): void {
     writeSync(2, `${JSON.stringify({level: "fatal", event, ...fields})}\n`);
@@ -46,30 +45,12 @@ function readConfigOrExit(): ServerConfig {
     }
 }
 
-/** 认领失败的致命诊断（docs/specs/runtime/server-host.md 的失败表）。 */
-export function reportClaimFailure(result: Exclude<ClaimResult, {ok: true}>, stateRoot: string): void {
-    switch (result.reason) {
-        case "running": {
-            const {pid, url, kind, status} = result.instance;
-            fatal("runtime.state-root.busy", {message: `状态根 ${stateRoot} 已有实例在运行（pid ${String(pid)}）`, stateRoot, instance: {pid, url, kind, status}});
-            return;
-        }
-        case "unresponsive":
-            fatal("runtime.state-root.busy", {message: `状态根 ${stateRoot} 已有实例，但它没有应答（被暂停或卡住）`, stateRoot, detail: result.detail});
-            return;
-        case "unwritable":
-            fatal("runtime.state-root.unwritable", {message: `状态根 ${stateRoot} 不可写`, stateRoot, detail: result.detail});
-            return;
-        case "failed":
-            fatal("runtime.state-root.claim-failed", {message: `无法认领状态根 ${stateRoot}`, stateRoot, detail: result.detail});
-    }
-}
-
-function startOrExit(config: ServerConfig, claim: StateRootClaim, manifest: ReadonlyArray<PluginDescriptor>, prepared: PluginsPreparation, options: ServerProcessOptions): RunningServer | null {
+function startOrExit(config: ServerConfig, claim: StateRootClaim, migrated: MigratedStateRoot, manifest: ReadonlyArray<PluginDescriptor>, prepared: PluginsPreparation, options: ServerProcessOptions): RunningServer | null {
     try {
         return startServer({
             config,
             claim,
+            migrated,
             manifest,
             prepared,
             projectEntry: options.projectEntry,
@@ -111,18 +92,12 @@ export interface ServerProcessOptions {
     /** 运行实例可用之后（health 返回 200 起）；启动失败时不调用。 */
     readonly onReady?: (server: {readonly url: string | null; readonly rpcUrl: string}) => void;
     /**
-     * 启动失败（装配失败或运行实例启动失败）时，在以 1 退出之前调用；致命诊断照样写标准错误。`nbook start` 用它把失败换成
-     * 命令行自己的输出。
+     * 启动失败（状态迁移没有放行、装配失败或运行实例启动失败）时，在退出之前调用（迁移没有放行以 78 或 79 退出，其余以 1）；
+     * 致命诊断照样写标准错误。`nbook start` 用它把失败换成命令行自己的输出。认领不到时不调用。
      */
     readonly onStartupFailed?: (failure: StartupFailureReport) => void;
     /** 服务端停止结算之后、进程退出之前调用（启动中被停下也算；启动失败时不调）：给前台运行的命令行写一句“已停止”。 */
     readonly onStopped?: (exitCode: number) => void;
-}
-
-/** 启动失败的摘要：每个失败入口的来源、原因与错误消息。 */
-export interface StartupFailureReport {
-    readonly message: string;
-    readonly causes: ReadonlyArray<{readonly source: string; readonly reason: string; readonly message: string | null}>;
 }
 
 function startupFailureReport(error: unknown): StartupFailureReport {
@@ -135,25 +110,20 @@ function startupFailureReport(error: unknown): StartupFailureReport {
 
 export async function runServerProcess(manifest: ReadonlyArray<PluginDescriptor>, options: ServerProcessOptions = {}): Promise<never> {
     const config = options.config ?? readConfigOrExit();
-    let claim = options.claim;
-    if (claim === undefined) {
-        const claimed = await claimNeuroBook({stateRoot: config.stateRoot, kind: options.kind ?? "product", report: claimReport});
-        if (!claimed.ok) {
-            reportClaimFailure(claimed, config.stateRoot);
-            return exitAfterOmpCleanup(1);
-        }
-        claim = claimed.claim;
-    }
-    // 第三方插件集合在装配之前确定：要处理上次留下的待生效变化，并取跨进程的写入锁。认领交给 startServer 之前出错由这里放下。
-    let prepared: PluginsPreparation;
+    // 认领、状态迁移与插件准备；抛错时认领已由它放下。
+    let startup: StateStartup;
     try {
-        prepared = await prepareInstalledPlugins({root: join(config.stateRoot, "plugins"), profile: NEUROBOOK_PROFILE, safeMode: safeModeOf(process.env, NEUROBOOK_PROFILE)});
+        startup = await claimMigratePrepare({config, kind: options.kind ?? "product", claim: options.claim});
     } catch (error) {
-        await claim.release();
         await ompProcess.cleanup();
         throw error;
     }
-    const server = startOrExit(config, claim, manifest, prepared, options);
+    if (!startup.ok) {
+        if (startup.exitCode !== 1) options.onStartupFailed?.(startup.failure);
+        return exitAfterOmpCleanup(startup.exitCode);
+    }
+    const {claim, migrated, prepared} = startup;
+    const server = startOrExit(config, claim, migrated, manifest, prepared, options);
     if (server === null) {
         await claim.release();
         return exitAfterOmpCleanup(1);
@@ -183,9 +153,4 @@ export async function runServerProcess(manifest: ReadonlyArray<PluginDescriptor>
 async function exitAfterOmpCleanup(code: number): Promise<never> {
     await ompProcess.cleanup();
     process.exit(code);
-}
-
-/** 认领期间的次要错误：此时诊断存储还没建，直接写标准错误。 */
-export function claimReport(event: string, error: unknown): void {
-    writeSync(2, `${JSON.stringify({level: "warn", event, message: error instanceof Error ? error.message : String(error)})}\n`);
 }

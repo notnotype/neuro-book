@@ -4,7 +4,7 @@
  * 用户换掉，`no-cache` 加 ETag。
  *
  * 用户头像（`avatar-user.*`）不记在 bot 记录里：换过没有看文件在不在，预设头像（`avatar.*`）从不改写或删除。写入先整个写进
- * `<user/bots>/.upload-<随机>`、再改名就位，路由不会读到半个文件；同一个 bot 的写入按到达先后排队（`AvatarWrites`），改名不进这条队。
+ * `<bots>/.upload-<随机>`、再改名就位，路由不会读到半个文件；同一个 bot 的写入按到达先后排队（`AvatarWrites`），改名不进这条队。
  */
 
 import {createHash, randomUUID} from "node:crypto";
@@ -25,7 +25,7 @@ import type {StillImageType} from "nbook/shared/image-type";
 import {AVATAR_EXTENSIONS, AVATAR_MAX_BYTES, BOT_ID, PRESET_AVATAR_PATH} from "../shared/contracts";
 import type {BotAvatar} from "../shared/contracts";
 
-/** 头像写入的暂存文件名的前缀，在 `<状态根>/user/bots/` 下；启动时把留下的删掉（`create.ts` 的 `recoverBots`）。 */
+/** 头像写入的暂存文件名的前缀，在 `<状态根>/bots/` 下；启动时把留下的删掉（`create.ts` 的 `recoverBots`）。 */
 export const UPLOAD_PREFIX = ".upload-";
 /** 用户头像的扩展名，也是查找的先后（bots.md 输出 9）。 */
 export const USER_AVATAR_EXTENSIONS = ["webp", "png", "jpg"] as const;
@@ -74,7 +74,7 @@ async function readBounded(path: string): Promise<Uint8Array | null | "missing">
 }
 
 /**
- * bot 目录：读、就位、删除、撤回都只经它交回的路径。容器 `<状态根>/user/bots` 与 `<bot id>` 都要是真实目录、不是链接，否则写入与删除会落到
+ * bot 目录：读、就位、删除、撤回都只经它交回的路径。容器 `<状态根>/bots` 与 `<bot id>` 都要是真实目录、不是链接，否则写入与删除会落到
  * 状态根以外（bots.md 输出 9 的“逐段核对、不跟链接”）。`entryInside` 只从容器往下查，容器本身在这里查。只核对这一次，不防核对之后目录被
  * 换成链接：状态根归用户自己，同时改它不是要挡的边界。不在、不是目录或是链接时为 `"missing"`；`lstat` 因别的原因失败时带上错误。
  */
@@ -219,7 +219,7 @@ export class AvatarWrites {
 }
 
 export interface AvatarRoutesOptions {
-    /** `<状态根>/user/bots`。 */
+    /** `<状态根>/bots`。 */
     readonly root: string;
     /** 这个 bot 在记录里吗：目录在、记录不在的不给（bots.md 输出 5 的“不登记”）。 */
     readonly known: (botId: string) => boolean;

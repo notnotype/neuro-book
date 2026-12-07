@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00045-dev-system-reflection
 issueId: null
 status: active
-updated: 2026-11-12
+updated: 2026-12-07
 ---
 
 # 开发体系反思
@@ -32,3 +32,4 @@ updated: 2026-11-12
 
 - [t01 提取项目模板第 1、2 层与反思](tasks/t01-template-extraction/README.md)：第 1、2 层已提取，反思 22 条见 [reflection.md](tasks/t01-template-extraction/reflection.md)
 - [t02 让模板成为通用治理的上游](tasks/t02-template-as-upstream/README.md)：计划中，未开工
+- [t03 开发速度与 token 消耗的反思](tasks/t03-speed-and-token-reflection/README.md)：统计一个月的会话记录，9 条候选见 [reflection.md](tasks/t03-speed-and-token-reflection/reflection.md)

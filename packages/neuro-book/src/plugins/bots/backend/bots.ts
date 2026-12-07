@@ -38,7 +38,7 @@ import type {SeenResult, UnreadTracker} from "./unread";
 export interface BotServiceOptions {
     /** 插件存储打不开时为 null：没有 bot，`ensureMain` 得 `unknown-bot`。 */
     readonly store: BotStore | null;
-    /** `<状态根>/user/bots`。 */
+    /** `<状态根>/bots`。 */
     readonly root: string;
     readonly presets: PresetTable;
     readonly main: MainConversations;

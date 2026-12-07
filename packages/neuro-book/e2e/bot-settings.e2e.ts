@@ -122,7 +122,7 @@ function webpSize(bytes: Buffer): {width: number; height: number} {
     throw new Error(`不认识的 WebP 块 ${kind}`);
 }
 
-const botDir = (): string => join(stateRoot, "user", "bots", "lyra");
+const botDir = (): string => join(stateRoot, "bots", "lyra");
 const userAvatarFiles = async (): Promise<string[]> => (await readdir(botDir())).filter((name) => name.startsWith("avatar-user."));
 const presetAvatarFile = async (): Promise<string> => {
     const [name] = (await readdir(botDir())).filter((entry) => /^avatar\.(png|webp|jpe?g)$/u.test(entry));
@@ -585,7 +585,7 @@ test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“
     // 消息视图的联系人里也有她，bot 目录里有她的目录。
     const createdContact = page.locator(`[data-rail="auxiliarybar"] [data-strip-contact='nbook.bots/${createdId}']`);
     await expect(createdContact).toHaveAttribute("aria-label", "小星");
-    expect((await readdir(join(stateRoot, "user", "bots"))).includes(createdId)).toBe(true);
+    expect((await readdir(join(stateRoot, "bots"))).includes(createdId)).toBe(true);
 
     // 删除：确认框写着会先停下；确认后左列只剩第一个并选中，联系人与目录都不在。
     await expect(removeButton).not.toHaveAttribute("aria-disabled", "true");
@@ -600,7 +600,7 @@ test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“
     await expect(items.first()).toHaveAttribute("aria-current", "page");
     await expect(createdContact).toHaveCount(0);
     // 目录改名藏起：原来的名字不在了（墓碑的写法不属于这条验收）。
-    expect((await readdir(join(stateRoot, "user", "bots"))).includes(createdId)).toBe(false);
+    expect((await readdir(join(stateRoot, "bots"))).includes(createdId)).toBe(false);
     // 又只剩一个：删除按钮回到点了不开确认框。
     await expect(removeButton).toHaveAttribute("aria-disabled", "true");
 });
