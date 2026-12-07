@@ -245,7 +245,7 @@ owners:
 125. （planned）**到期。** 到了 `expiresAt`、事项还在等时，内核写 `interactionResolved{id, decision: "expired", by: {kind: "kernel"}, code: "expired"}`；同一个写入批里，这次运行里其余还在等的同步事项一并写 `decision: "expired"`、`code: "expired-run"`。等审批的调用得 `denied`、码同事项的码、`by: "core"`，给模型的文字说用户不在、到期没有批准，这次运行里不要再申请要批准的操作；同步提问交回 `{kind: "unavailable", code}`。过期不是用户的应答，结算者是内核。
 126. （planned）**过期的运行。** 一次运行里写过 `decision: "expired"` 之后、有用户的话被取进这次运行之前（用户的插话在边界取走，或用户的话开了这次运行里的新一轮，含 `settlePending` 的那一句），这次运行是过期的运行：再判为 `ask` 的审批不写 `interactionRequested`，调用直接得 `denied`、码 `expired-run`、`by: "core"`；再发起的同步提问不写事项，直接交回 `{kind: "unavailable", code: "expired-run"}`；异步提问照常。用户的话取进来之后照常询问。这个状态只由这次运行的日志推出，不另存；下一次运行重新开始。没有期限的会话不会进这个状态。
 127. （planned）**先后。** 到期与应答、`settlePending`、中止在单写者队列里排，先到的生效：到期之后才到的 `resolve` 得 `already-answered{by: "kernel", decision: "expired"}`；先被应答、拒绝或中止的事项不再到期。到期的写入批写失败时按输出 13 处理。会话关闭、进程退出时还没到期的照输出 43 结算，重开不再计时。
-128. **日志坏了之后的扩展。** 句柄一坏，会话里的扩展（含 Profile 自己的处理函数、拦截与槽）全部不再参与：不派发反应，拦截链跳过它们，视图不拼它们的槽；它们在 `mount` 里拿着的 `ctx.signal` 立刻触发，之后 `ctx.callback` 包住的回调不再调用，外部写入只写诊断 `late-result-dropped`。正在执行的拦截不等它返回（处理函数排在同一条写入队列里，句柄坏的那一刻不会有正在执行的处理函数）。（planned）句柄坏的那一刻，斜杠命令的处理函数可能正在执行：它随之收口（输出 136），之后的写入丢弃。Profile 的模板（系统、提示、`turn`、`commit`、`render`）照用。扩展的 `reduce` 与 `render` 表是纯函数，归约状态、显示历史与预览时照用，不算参与；Profile 模板经 `view.read` 读依赖的 `exports` 同样算纯投影，照用；会话快照里扩展的状态不另加“失效”，看句柄是否已坏；坏了之后经撤回摘下的报 `revoked`，`pendingReassembly` 为 null。`mount` 超过时限之后才返回的，它交回的清理照调一次（健康会话同样）。已知限制：坏会话上有一次重新装配停在宿主的 Profile 解析上永不返回时，撤回照常完成（输出 129），关闭与之后的指令仍等它（原有行为）；写坏之前已经在途的预览可能交回坏之后的修改；宿主在挂载信号的监听或 Profile 解析里同步重入撤回、同一 id 两代并发发布、同一句柄重复撤回时，撤回可能先于清理交回，清理到关闭时补上。
+128. **日志坏了之后的扩展。** 句柄一坏，会话里的扩展（含 Profile 自己的处理函数、拦截与槽）全部不再参与：不派发反应，拦截链跳过它们，视图不拼它们的槽；它们在 `mount` 里拿着的 `ctx.signal` 立刻触发，之后 `ctx.callback` 包住的回调不再调用，外部写入只写诊断 `late-result-dropped`。正在执行的拦截不等它返回（处理函数排在同一条写入队列里，句柄坏的那一刻不会有正在执行的处理函数）。句柄坏的那一刻，斜杠命令的处理函数可能正在执行：它随之收口（输出 136），之后的写入丢弃。Profile 的模板（系统、提示、`turn`、`commit`、`render`）照用。扩展的 `reduce` 与 `render` 表是纯函数，归约状态、显示历史与预览时照用，不算参与；Profile 模板经 `view.read` 读依赖的 `exports` 同样算纯投影，照用；会话快照里扩展的状态不另加“失效”，看句柄是否已坏；坏了之后经撤回摘下的报 `revoked`，`pendingReassembly` 为 null。`mount` 超过时限之后才返回的，它交回的清理照调一次（健康会话同样）。已知限制：坏会话上有一次重新装配停在宿主的 Profile 解析上永不返回时，撤回照常完成（输出 129），关闭与之后的指令仍等它（原有行为）；写坏之前已经在途的预览可能交回坏之后的修改；宿主在挂载信号的监听或 Profile 解析里同步重入撤回、同一 id 两代并发发布、同一句柄重复撤回时，撤回可能先于清理交回，清理到关闭时补上。
 129. **坏会话上的撤回。** 句柄已坏的会话上，插件撤回与 `profilesChanged` 撤掉的扩展不重新装配、不写日志、不等运行收口：直接摘下，调它的清理函数并等待（有 `mount` 的时限），清理跑完或超时，这个会话就算摘下了它，`revoke` 不再等这次运行结束（输出 57）。撤回发起时会话还健康、等运行收口或排着重新装配期间才坏的，以及重新装配做到一半坏的，要摘下的扩展同样在坏的那一刻转为直接摘下。撤回不等正在执行的扩展调用返回；`mount` 还没返回的扩展被撤回时也不等它，它返回之后立刻调它交回的清理函数。新加的扩展与 Profile 的变化在坏会话上不做，重开时按那时的装配。关闭会话时已摘下的不再清理，每个清理函数只调一次。坏了之后宿主是否自动关闭会话不在这里。
 130. **坏会话上的预览。** `preview()`（输出 55）在句柄已坏的会话上照算，按输出 128 不带任何扩展：不跑拦截、不拼扩展的槽；结果里没参与的扩展列出全部，原因 `broken`。
 
@@ -257,7 +257,7 @@ owners:
 134. **日志与重放。** 重取的结果只在日志里：`reloaded`、`contextCleared` 引出的反应批里扩展写下的片（`<扩展 id>/stateSet`）。打开会话、`fork` 与回退都按日志归约，不再调用 `load`（[`extensions.md`](extensions.md) 输出 11），同一个叶子算出的请求与写下时相同。`load` 抛错或超时时这个扩展的片不变（仍是上一份快照），写 `extensionFailed`（`extensions.md` 输出 13），指令照样成功。反应批写失败时句柄进损坏状态，交回 `log-broken`，同“不承诺”里受理批写下、反应批写失败的已知限制。
 
 
-斜杠命令（planned；扩展的命令、重名与上下文见 [`extensions.md`](extensions.md) 输出 35–39）：
+斜杠命令（扩展的命令、重名与上下文见 [`extensions.md`](extensions.md) 输出 35–39）：
 
 135. **两个来源。** 会话的命令表是宿主命令与扩展命令，按此刻生效的扩展算：宿主经 `SessionEnv.slashCommands` 给 `{reservedNames, host}`，`host` 里每条 `{name, sessions?, requires?, timeoutMs?, run(args, ctx)}`；写了 `requires`（扩展 id）的只在那个扩展此刻生效时在表里。宿主命令的上下文与扩展命令相同，但没有 `state`、`settings`、`read`、`emit`、`set`，`changeSettings` 可以改任何一组设置；它被内核指令拒绝时交回 `{reject: {code: 内核的码, detail?: 内核的详情}}`。宿主命令按宿主给的顺序在前，扩展命令按名字在后。
 136. **执行与收口。** `runSlashCommand({commandId, name, argsText})` 只收用户发出（会话、宿主身份得 `not-allowed`）；`argsText` 按 UTF-8 超过 32 KiB 得 `args-too-large`。同一个 `commandId` 还在执行时等同一个结果，参数不同得 `command-id-conflict`；装上与重新装配期间到达的，等它们做完再执行；命令表里没有这个名字得 `unknown-slash-command`；会话只读得 `read-only`，句柄坏了得 `log-broken`，已关闭得 `session-closed`；同一个会话里同名命令还在执行得 `slash-command-busy`，不同名的可以同时执行。扩展命令只在没有运行在进行、叶子上也没有暂停的运行时执行，否则得 `running`（`detail` 带那次运行的 `runId`，同输出 133）；宿主命令没有这条前提。命令可以等自己调的会话指令完成，不会卡住。下面几件事先到的那一件让命令收口：`run` 交回或抛错、时限到、会话关闭、句柄坏、命令所属的扩展失效（撤回、换 Profile 或重新装配把它摘下）或换成另一份定义。收口之后它的会话指令得 `slash-command-closed`，`emit`、`set` 不再收（写诊断 `late-result-dropped`）；收口之前已经受理的会话指令不撤回；同名命令可以再执行。收口的结果：时限到得 `slash-command-timeout`，扩展失效或换掉得 `extension-revoked`，会话关闭得 `session-closed`，`run` 抛错得 `slash-command-threw`（另写诊断，带扩展 id 与英文 `message`），交回 `reject` 得 `slash-command-rejected`（`detail` 原样带 `code`、`text` 或 `detail`）。命令失败不写 `extensionFailed`。
@@ -289,7 +289,7 @@ owners:
 - `invoke` 从父调用开始执行起可用，到父调用的执行交回为止；嵌套调用的结果都写在父调用的 `toolResult` 之前（输出 100）。
 - （planned）门只在单写者的受理批、收口批、建会话的那一批与打开会话时的恢复批里改（输出 117）：停止受理到收口之间到达的带唤起的提醒，由收口批先关门再判唤起，不会开运行；用户的话在收口批里真的开起运行才开门。
 - （planned）提醒从受理到取走一直待发，取走与这一边界的插话同一批；`removeNotice` 与取走在同一个队列里排，先到的生效。
-- （planned）运行中排着的外部事实与命令的写入在每个边界与收口时写出，不留到下一次运行（输出 137、139）。
+- 运行中排着的外部事实与命令的写入在每个边界与收口时写出，不留到下一次运行（输出 137、139）。
 - `reload`、`clear` 的受理批与它引出的重取在单写者队列的同一项里写完：之后受理的指令与下一次运行看到的都是新快照；重取期间到达的指令等这一项做完（输出 131、132）。
 - （planned）到期在单写者队列里占一项：按注入时钟计时，事项先被结算（应答、`settlePending`、中止、关闭）时不再写；到点那一项再查一遍事项还在等才写（输出 125、127）。过期的运行的判定与询问的判定在同一个队列项里，不会一边过期一边写出新的 `interactionRequested`。
 
@@ -321,16 +321,16 @@ owners:
 | `notice-budget` | 会话待发的提醒到了条数或合计上限 | 自己留着内容（例如交给 `wait`），或撤回过时的 |
 | `notice-not-found` | 要撤回或取消的提醒不在待发里 | 重新读快照 |
 | `notice-taken` | 这条提醒已经随一次请求取走 | 不用再撤 |
-| `unknown-slash-command` | （planned）本会话没有登记这个命令（输出 135） | 重新读快照的命令清单 |
-| `slash-command-busy` | （planned）这个会话里同名命令还在执行 | 等它完成再执行 |
-| `args-too-large` | （planned）命令参数超过 32 KiB | 参数写进文件，命令里给地址 |
-| `slash-command-threw` | （planned）命令的处理函数抛错 | 按诊断修命令；用户可以再执行一次 |
-| `slash-command-rejected` | （planned）命令拒绝执行；`detail` 带命令给的 `code` 与 `text` | 显示 `text` |
-| `slash-command-invalid-output` | （planned）命令写的事件或片没声明、值不是 JSON，或交回的 `value` 超过 16 KiB | 修命令 |
-| `slash-command-timeout` | （planned）命令超过时限，已受理的会话指令不撤回 | 读快照看已经生效了什么 |
-| `leaf-changed` | （planned）命令执行期间对话被回退或切了分支，命令的写入没写 | 在新的位置再执行一次 |
-| `slash-command-closed` | （planned）命令收口之后它的处理函数又调了会话指令 | 修命令：收到 `signal` 后不再调 |
-| `extension-revoked` | （planned）命令所在的扩展执行期间失效或换成另一份定义，写入没写 | 插件回来后再执行 |
+| `unknown-slash-command` | 本会话没有登记这个命令（输出 135） | 重新读快照的命令清单 |
+| `slash-command-busy` | 这个会话里同名命令还在执行 | 等它完成再执行 |
+| `args-too-large` | 命令参数超过 32 KiB | 参数写进文件，命令里给地址 |
+| `slash-command-threw` | 命令的处理函数抛错 | 按诊断修命令；用户可以再执行一次 |
+| `slash-command-rejected` | 命令拒绝执行；`detail` 带命令给的 `code` 与 `text` | 显示 `text` |
+| `slash-command-invalid-output` | 命令写的事件或片没声明、值不是 JSON，或交回的 `value` 超过 16 KiB | 修命令 |
+| `slash-command-timeout` | 命令超过时限，已受理的会话指令不撤回 | 读快照看已经生效了什么 |
+| `leaf-changed` | 命令执行期间对话被回退或切了分支，命令的写入没写 | 在新的位置再执行一次 |
+| `slash-command-closed` | 命令收口之后它的处理函数又调了会话指令 | 修命令：收到 `signal` 后不再调 |
+| `extension-revoked` | 命令所在的扩展执行期间失效或换成另一份定义，写入没写 | 插件回来后再执行 |
 
 运行以 `error` 结束时 `runEnded.error.code` 的内核码见 `runErrorCodes`（`profile-failed`、`tools-missing`、`result-missing`、`no-model`、`empty-reply`、`internal` 等）；内核造的工具结果的码见 `toolResultCodes`（planned：加 `expired`、`expired-run`，输出 125、126）。
 

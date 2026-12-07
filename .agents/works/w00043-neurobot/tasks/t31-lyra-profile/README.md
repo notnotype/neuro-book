@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t31-lyra-profile
-status: in-progress
+status: done
 updated: 2026-12-07
 ---
 
@@ -30,10 +30,10 @@ updated: 2026-12-07
 
 ## 当前状态
 
-2026-12-07：S1 至 S4 做完，已合入 master（合并提交见 `git log --merges --grep t31`），分支与 worktree 已删。快速审查（Sonnet）5 条：2 条已改（元指令“渐进分享”、e2e 不断言星璃第二）、1 条接受取舍（接线只靠代码审阅）、2 条记为已知限制（人设读不出时补位、人设位置，Spec 已写）；报告与处理见 [`evidences/impl-review-sonnet.txt`](evidences/impl-review-sonnet.txt) 与 [`impl-review-disposition.txt`](evidences/impl-review-disposition.txt)。收口验证：类型检查、docs、governance、构建通过；9 个 e2e 文件在高负载下 9 条失败，其中 2 条是已知的 agent-messages-rail 724、784，其余低负载重跑全过，`test:affected` 的超时失败低负载重跑全过（[`closeout-e2e-1.txt`](evidences/closeout-e2e-1.txt)、[`closeout-e2e-rerun.txt`](evidences/closeout-e2e-rerun.txt)）。CHANGELOG 已写。Spec 晋升前的逐句核对在做（Sonnet 只读核对，报告 `evidences/promotion-check-sonnet.txt`）。
+已晋升 implemented（日期 2026-12-07）：涉及的五份 Spec（`bots/bots.md`、`bots/main-conversation.md`、`bots/memory.md`、`agent/builtin-profiles.md`、`agent/conversation.md`）本来就是 `implemented`，去掉了属于 t31 的全部 planned 标记（33 处与 5 条批准依据里的字样），被取代的旧句已删；`bots.md`、`memory.md`、`builtin-profiles.md`、`conversation.md` 的实现合同与证据补了 t31 的入口与测试，注册表说明列补了范围。保留 planned 的两处：`bots.md` 输出 3“身份与声明”里“规则文件进开场的规则照 builtin-profiles 输出 4、5，bot 的主对话（没有书）里也读用户的 `user://AGENTS.md`”（N4：星璃在书里读 `project://AGENTS.md`、新建的 bot 主对话建会话时就读 `user://AGENTS.md` 没有用例）；`bots.md` 输出 3“人设文件读不到”与失败表 `bots.lyra-persona-unreadable` 里“诊断带原因”（N6：没断言 `data.reason`）。没补也没保留标记的：persona.md“不写关系阶段”（措辞，由审阅保证）、`work` 里“在书里写作先读设定与前文”一条与 pickProfile 接线（窄，按“过度防御不改”）。
+
+2026-12-07：S1 至 S4 做完，已合入 master（合并提交见 `git log --merges --grep t31`），分支与 worktree 已删。快速审查（Sonnet）5 条：2 条已改（元指令“渐进分享”、e2e 不断言星璃第二）、1 条接受取舍（接线只靠代码审阅）、2 条记为已知限制（人设读不出时补位、人设位置，Spec 已写）；报告与处理见 [`evidences/impl-review-sonnet.txt`](evidences/impl-review-sonnet.txt) 与 [`impl-review-disposition.txt`](evidences/impl-review-disposition.txt)。收口验证：类型检查、docs、governance、构建通过；9 个 e2e 文件在高负载下 9 条失败，其中 2 条是已知的 agent-messages-rail 724、784，其余低负载重跑全过，`test:affected` 的超时失败低负载重跑全过（[`closeout-e2e-1.txt`](evidences/closeout-e2e-1.txt)、[`closeout-e2e-rerun.txt`](evidences/closeout-e2e-rerun.txt)）。CHANGELOG 已写。Spec 晋升前逐句核对（Sonnet 只读，报告 [`evidences/promotion-check-sonnet.txt`](evidences/promotion-check-sonnet.txt)）：没有“没实现”的句子，2 处字面不一致已改准 Spec，另在补测时发现 fork 写 `bots://` 得 `permission-denied`、改准了 `bots.md` 的一句；补测 N1、N2、N3、N5、N7、N8 已合入（变异检查都按预期失败，见 [`evidences/promotion-tests-report.txt`](evidences/promotion-tests-report.txt)）。
 
 ## 下一步
 
-1. 按核对报告改准 Spec 字面、补缺的测试（coder，变异检查），写实现合同与证据，去掉 t31 的 planned 标记；晋升 `implemented` 请开发者批准（与 t27 一起问）。
-2. 开发者手测清单：升级后已有的 `lyra` 主对话打开一次，会话记录里有 Profile 随版本更新的一条；书里新建会话先弹选择框、写作助手第一、回车选它、能选星璃；新建 bot 用新人设、旧 bot 的 `persona.md` 不变；bot 里的主对话读到用户级 `AGENTS.md`；fork 一次看人设。
-3. 晋升后本 Task 改 done。
+无。开发者手测清单（可选）：升级后已有的 `lyra` 主对话打开一次，会话记录里有 Profile 随版本更新的一条；书里新建会话先弹选择框、写作助手第一、回车选它、能选星璃；新建 bot 用新人设、旧 bot 的 `persona.md` 不变；bot 里的主对话读到用户级 `AGENTS.md`；fork 一次看人设。

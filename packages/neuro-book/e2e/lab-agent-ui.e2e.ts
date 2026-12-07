@@ -547,6 +547,23 @@ test.describe("输入框", () => {
         await (await chooser).setFiles(files.map((file) => ({...file, buffer: Buffer.from("lab")})));
     }
 
+    test("插件的命令列在内置命令之后，说明照文字值翻译；选中后发出 command.run", async ({page}) => {
+        await openScene(page, "AgentConversationComposer", "plugin-commands");
+        await editor(page).click();
+        await page.keyboard.type("/");
+        const options = page.getByRole("option");
+        await expect(options).toHaveCount(5);
+        expect(await options.evaluateAll((items) => items.map((item) => item.textContent ?? ""))).toEqual([
+            expect.stringContaining("/compact"), expect.stringContaining("/reload"), expect.stringContaining("/rename"),
+            expect.stringContaining("按当前章节生成大纲 · 章节名"), expect.stringContaining("/timeline"),
+        ]);
+        await page.keyboard.type("out");
+        await page.keyboard.press("Enter");
+        await page.keyboard.type("第三章");
+        await page.keyboard.press("Enter");
+        await expect.poll(() => lastAction(page)).toEqual({type: "command.run", name: "outline", argsText: "第三章"});
+    });
+
     test("空闲：回车以 prompt 发送并由宿主清空；开头的 / 列出命令与参数提示并发出 command.run；Shift+Tab 切换模式（验收 12）", async ({page}) => {
         await openScene(page, "AgentConversationComposer", "idle");
         await editor(page).click();

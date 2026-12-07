@@ -34,6 +34,16 @@ export const commandErrors = {
 } as const;
 
 /**
+ * `runSlashCommand` 的失败码（runtime.md 输出 136–138）。它不在 `commandErrors` 里：斜杠命令不是一条内核指令，没有受理记录，
+ * 远程合同另写它的码表。
+ */
+export const slashCommandErrors = [
+    "not-allowed", "args-too-large", "command-id-conflict", "unknown-slash-command", "slash-command-busy", "running",
+    "slash-command-threw", "slash-command-rejected", "slash-command-invalid-output", "slash-command-timeout", "leaf-changed", "extension-revoked",
+    "read-only", "session-closed", "log-broken",
+] as const;
+
+/**
  * 只给宿主的指令（docs/specs/harness/runtime.md 输出 72）：把 `SessionApi` 逐个方法暴露成远程服务的层要排除它们。`setGeneratedMeta`
  * 是自动生成的标题与说明，只由宿主写；`notice` 只给会话与宿主，用户的话本来就是新话（输出 112）。
  */
@@ -179,6 +189,12 @@ export const diagnosticCodes = {
     "mount-failed": "error",
     "mount-timeout": "error",
     "extension-revoked": "warn",
+    // 斜杠命令的登记（extensions.md 输出 36、37）与执行（runtime.md 输出 136）
+    "slash-command-source": "error",
+    "bad-slash-command-name": "error",
+    "slash-command-reserved": "error",
+    "slash-command-conflict": "error",
+    "slash-command-threw": "error",
     // 推迟到收口的指令没开起运行（runtime.md 输出 104）
     "deferred-start-skipped": "warn",
     "unknown-profile": "error",

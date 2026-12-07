@@ -27,7 +27,7 @@ updated: 2026-12-07
   - 用户级 `task-reflection`：只在某个包或工具成立的坑不进 Agent 记忆；写回前看目标文件长度（候选 4、8）。
   - 记忆索引 28.7 KB 压到 19.5 KB：钩子截到第一句；删掉与规则重复或已过时的 7 条（并行 Bash、审查派给谁、t15 合入、UI 标准进度、w00026 派发、合入不请示、worktree 自己删，后两条的决定写进仓库文档）。
   - 盘点第 5 条的三处矛盾与 t01 第 7 条：`.omp/RULES.md` 回写改为直接写入、`autonomous-delivery` 编码子代理改 Sonnet、`works/README` 已合入的 worktree 自己清理、`repository-workflow` 合入不请示，提交 f513cae09。
-  - 模板同步了“上下文与调用次数”一节、`reviewing`、`implementation-planning`、`task-reflection` 的同样改动（模板仓库尚未提交）。
+  - 模板同步了“上下文与调用次数”一节、`reviewing`、`implementation-planning`、`task-reflection` 的同样改动（模板 2026-12-07 首次提交 642af9b）。
 - 第 2 条（压缩阈值）：开发者已在 `~/.claude/settings.json` 给 Opus 5.5 设 `autoCompactWindow: 700000`，数据里九成分位 73 万与之相符；是否压低交开发者定，不当作小优化改。
 - 第 3 条（类型检查）：另建 [t04](../t04-typecheck-incremental/README.md) 实测。
 

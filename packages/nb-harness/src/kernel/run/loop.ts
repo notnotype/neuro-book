@@ -250,8 +250,10 @@ export async function runLoop(host: RunHost, run: ActiveRun): Promise<void> {
         }
         for (;;) {
             if (signal.aborted) return await end("aborted", {reason: "aborted"});
-            // 边界第 1 步：运行中到达的外部事实，按到达顺序写入。
-            while (core.inbox.length > 0) await write(core.inbox.shift()!);
+            // 边界第 1 步：运行中到达的外部事实，按到达顺序写入；写的途中又到的，同一个边界里接着写。
+            for (let batches = core.takeInbox(); batches.length > 0; batches = core.takeInbox()) {
+                for (const drafts of batches) await write(drafts);
+            }
 
             // 边界第 2 步：工具集。必需工具缺失时收口；与路径上告诉过模型的不同就重新告诉它。
             const tools = host.box.current();

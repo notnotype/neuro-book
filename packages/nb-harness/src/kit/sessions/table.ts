@@ -187,6 +187,8 @@ export class SessionTable {
             as: (next: Issuer) => table.view(id, next),
             subscribe: (listener: (frame: Frame) => void) => table.#subscribe(id, issuer, listener),
             waitRun: (runId: string) => table.#use(id, (session) => session.waitRun(runId), "query"),
+            // 斜杠命令执行期间持引用：处理函数在队列之外跑，空闲关闭不能在它执行时关掉会话（runtime.md 输出 136）。打开失败按指令交回码。
+            runSlashCommand: (args: unknown) => table.#use(id, (session) => session.as(issuer).runSlashCommand(args as Parameters<SessionApi["runSlashCommand"]>[0]), "command"),
         };
         for (const name of COMMANDS) {
             const run = (args: unknown) => table.#use(id, (session) => (session.as(issuer)[name] as (args: unknown) => Promise<unknown>)(args), "command");

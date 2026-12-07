@@ -123,8 +123,8 @@ function eventSpecOf(item: Assembled, name: string): {scope: Scope; kind: "conv"
     return (item.definition.events as Record<string, {scope: Scope; kind: "conv" | "ext"; version: number}> | undefined)?.[name];
 }
 
-/** `emit` 与 `set` 的公共部分：处理函数收进 `Outputs`，装上时直接交给 `write`。 */
-function writers(item: Assembled, onEmit: (name: string, data: JsonValue, key: string | undefined) => void, onSet: (slice: string, value: unknown) => void, invalid: (problem: string) => void) {
+/** `emit` 与 `set` 的公共部分：处理函数与斜杠命令收进 `Outputs`，装上时直接交给 `write`。 */
+export function writers(item: Assembled, onEmit: (name: string, data: JsonValue, key: string | undefined) => void, onSet: (slice: string, value: unknown) => void, invalid: (problem: string) => void) {
     return {
         emit(name: string, data?: unknown, options?: {key?: string}) {
             if (eventSpecOf(item, name) === undefined) return invalid(`${item.definition.id} emitted ${name}, which it does not declare`);

@@ -256,6 +256,11 @@ export type InteractionView = {
     /** 宿主支持的输入框命令名（不含 `/`）；不给时登记的命令都显示。宿主没做的命令不进菜单，免得发出去没有反应。 */
     commands?: readonly string[];
     /**
+     * 插件的输入框命令（ui/agent-conversation-view.md 的“输入框与待处理区”）：宿主按会话给，跟着会话变，所以不走注册表的 `commands` 点。
+     * 列在内置命令之后；与注册表里的命令同名的不列。选中后照内置命令发 `command.run`，执行与说明由宿主做。
+     */
+    slashCommands?: readonly {readonly name: string; readonly description: Text; readonly argsHint?: Text}[];
+    /**
      * 阻塞的待处理事项放在哪（同名 .md 的“用法档”）：缺省 `wizard`（替换输入框）；`dock` 时也进停靠区，输入框不隐藏（bot 的主对话）。
      * 按会话给：同一个视图里切到别的会话时跟着变。
      */

@@ -27,6 +27,7 @@
         "ci/workspace-graph.ts",
         "cli/agent-context.ts",
         "cli/create-agent-worktree.ts",
+        "cli/heavy.ts",
         "cli/test-affected.ts",
         "release/github-release.ts",
         "release/manifest.ts",

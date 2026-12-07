@@ -1,7 +1,7 @@
 /** 内核的全部公开类型与码表；运行时的部分只有常量数据与工具名的换算（请求校验与适配器共用）。 */
 
 export type {Actor, Attributed, Clock, DeepReadonly, HostSource, Issuer, JsonValue, Rejection, Scope, UserAttachment, UserInput} from "./basics.js";
-export {commandErrors, diagnosticCodes, hostOnlyCommands, runErrorCodes, storageErrors, toolResultCodes} from "./codes.js";
+export {commandErrors, diagnosticCodes, hostOnlyCommands, runErrorCodes, slashCommandErrors, storageErrors, toolResultCodes} from "./codes.js";
 export type {CommandErrorTable, DiagnosticCode, DiagnosticLevel, HostOnlyCommand, RunErrorCode, StorageError, ToolResultCode} from "./codes.js";
 export type {
     Contract, ConvFactory, ConvNames, ConvNamesOfDependency, Dependency, DepList, EventName, EventOf, ExportsOfContract, ExportsShape, ExtFactory, Optional, ReadResult,
@@ -31,6 +31,10 @@ export type {
 export type {AnyProfile, CommitFn, DefineProfile, DeriveProfile, Profile, ProfileFields, ProfileRender, TurnFn} from "./profile.js";
 export {requestEffort, type RequestEffort} from "./reasoning.js";
 export type {PromptChild, PromptComponent, PromptComponents, PromptNode} from "./prompt.js";
+export type {
+    HostSlashCommand, HostSlashCommands, HostSlashCtx, HostSlashReturn, SlashClosed, SlashCommand, SlashCommandErrorCode, SlashCommandErrorDetails, SlashCommandFailure, SlashCommandInfo, SlashCommandResult, SlashCommandValue,
+    SlashCtx, SlashCtxBase, SlashReturn, SlashSessionCommands, SlashSessions, SlashText,
+} from "./slash.js";
 export type {Slice, SliceFactory, SliceValue, StateDecl, StateValues} from "./state.js";
 export type {IndexedRun, LogHandle, LogStore, SessionIndexEntry, StorageNotice, StorageResult} from "./storage.js";
 export {kernelEventSpecs} from "./kernel-events.js";

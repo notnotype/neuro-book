@@ -1,0 +1,38 @@
+w00032 t47 Spec 晋升逐句核对（2026-12-07，分支 feat/w00032-t47-slash-commands，HEAD f714a387e）
+实现文件：nb-harness kernel/api/slash.ts、kernel/session/slash.ts、kernel/session/session.ts、kernel/dispatch/core.ts、kit/sessions/table.ts；
+neuro-book agent backend/slash-commands.ts、backend/remote.ts、shared/remote.ts、web/session-host.ts；nb-agent-ui types.ts、vue/composer/AgentConversationComposer.vue。
+用例简称：K=nb-harness session/slash.test.ts，X=nb-harness extension/extension.test.ts 与 session/host.test.ts（切片 1a），
+S=agent sessions.test.ts“斜杠命令”组，C=agent slash-commands.test.ts，H=agent session-host.test.ts，SA=agent subagents.test.ts，
+D=nb-agent-ui AgentConversationView.dom.test.ts，E=e2e agent-slash-commands.e2e.ts，L=e2e lab-agent-ui.e2e.ts，AC=e2e agent-conversation.e2e.ts、bots-chat.e2e.ts。
+
+harness/runtime.md
+- 128 planned 句（句柄坏时命令收口、写入丢弃）：session.ts core.onBroken → slash.stopAll("log-broken")。K“输出 128、136：句柄坏的那一刻…”。对上。
+- 135 两个来源、requires、宿主命令的上下文与拒绝形状、先后：slash.ts slashTable、#ctx（host 分支没有 state/emit）；backend/slash-commands.ts forward。K 命令表两条、C、S 两条。对上。
+- 136 只收用户、32 KiB、同 commandId 在途等同一个与冲突、等装配、unknown、read-only、log-broken、session-closed、同名 busy、扩展命令只在空闲（running 带 runId）、能等自己的会话指令、六种收口、收口后 slash-command-closed 与 late-result-dropped、收口前受理的不撤回、threw 带诊断、rejected 原样带详情、不写 extensionFailed：slash.ts run/#execute/#invoke/#ctx。K“执行”“收口”两组（not-allowed、args-too-large、unknown、running、busy、threw、rejected、timeout、closed、session-closed、log-broken、leaf-changed、两种撤回）。read-only 与开始时已坏、已关没有专门用例（一行判断，收口审查后端 8 条记不补）。
+- 137 写入批、invalid-output、派生键、空闲写下再交回、leaf-changed、extension-revoked、运行中进收件箱再判、written 三值、value 16 KiB、命令本身不写事件：slash.ts #write、draftsOf、returnedValue；core.ts takeInbox 判叶子。K“执行”“写入与收件箱”“重发”。收件箱写出前判叶子没有用例（运行中回退、切分支、清空都被拒，到不了，计划已记）。
+- 138 确定结果记最近 128 条、replayed、running 等不记、重新执行时会话指令按 session 输出 17 交回第一次、emit 同序号不再写、关闭后不再记：slash.ts #remember、REMEMBERED_CODES、run 开头判关闭。K“重发”两条与“会话关闭”一条。128 条逐出没有用例（Map 删头，审查记不补）。
+- 139 收件箱随收口写出：切片 1a。X 四条。对上。
+- 140 快照 slashCommands：session.ts snapshot、slashInfos。K 第一条、S 第一条。对上。
+- 时序与寿命一句、失败码表十行：同上各条。对上。
+
+harness/extensions.md
+- 20 planned 句：切片 1a，X。对上。
+- 35 声明形状、名字规则、文字值、sessions、timeoutMs（缺省 30 秒、上限 60 秒、不是正数按缺省）、run 交回形状：api/slash.ts、slash.ts。K“时限超过 60 秒按 60 秒”“时限写成 0”。晋升时补“不是正数按缺省”半句。
+- 36 只有插件贡献且生效的扩展、mount 失败与撤回的没有、Profile 与内联的写诊断：slashTable。K 命令表前两条、撤回一条。对上。
+- 37 sessions 先过滤、保留名（含宿主命令名，已补）、撞名都丢、不合规则的丢、诊断在 mount 后与重新装配后各一次、写坏的声明只留诊断：slashTable、session.ts reportSlashCommands。K 命令表四条。对上。
+- 38 ctx 各字段、settingsOf（另认 core，晋升时补）、emit/set 晚于会话指令、会话指令以用户身份经宿主视图发出、派生 id 与先后无关、没有别的指令：slash.ts #ctx。K“extensions 输出 38”、SA 一条。派生 id 与先后无关没有专门用例。
+- 39 别处没有执行入口：api 里只有 SessionApi.runSlashCommand。对上。
+- 时序一句、诊断一行（补 slash-command-threw）：对上。
+
+agent/conversation.md
+- 22 planned 句：AgentConversationComposer.vue commands 合并。D、L。对上。
+- 68 两个来源、内置命令在哪执行、plan/mode 只在有模式的会话、new/model 在浏览器、两档各有哪些、名字保留、原说明照旧、插件命令列在后面且按插件目录翻译、清单取自快照与 profileChanged 重取、没有会话时只有内置命令：slash-commands.ts、session-host.ts commandsOf/refreshModel/applySnapshot、remote.ts slashCommandInfo。S、H“没有模式的会话”“同一个宿主在 bot…”“插件的斜杠命令”第一条、AC 48 条。对上。
+- 69 只在空闲、像发送一样清空、正在执行的说明与替换、三种效果、later 说明、只作用于发起的会话、读不懂按失败、各失败说明、结果未知沿用 id、事件不在消息流里、清单可能旧（补“重取期间改了文字作废”）：session-host.ts pluginCommand、retryWithFreshList、deliver。H“插件的斜杠命令”六条、E、L。换会话丢弃、open-session、later 没有专门用例（同一条分支，审查记不补）。事件不进消息流是 kernel-transcript 的既有规则（isExtensionEvent）。
+
+agent/modes.md
+- 12 planned 句：slash-commands.ts plan/mode 的 requires 与名字匹配；session-host.ts 不再在浏览器判模式。S、H“/plan 与 /mode”“没有模式的会话”。对上；晋升时把旧句换成新句。
+
+ui/agent-conversation-view.md
+- interaction 表一句与 slashCommands 一句：types.ts、AgentConversationComposer.vue。D、L。对上。
+
+结论：没有“没实现”与“与字面不一致”的条目；两处补半句（extensions 35、38）、一处补从句（conversation 69），其余照现文晋升。没有用例的几处已在各审查处理表里写明理由。

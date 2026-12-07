@@ -55,6 +55,7 @@ import {ProjectNameTable} from "./project-names";
 import type {ProjectNames} from "./project-names";
 import {createAttachmentPort} from "./attachments";
 import {ProfileCatalog} from "./profiles";
+import {agentSlashCommands} from "./slash-commands";
 import {SESSION_META_MATERIAL} from "./session-meta";
 import {CompactionMethods, DEFAULT_COMPACTION_ORDER} from "./compaction";
 import {createPermissionHook} from "./permissions";
@@ -323,6 +324,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             projectNames,
         }),
         attachments: createAttachmentPort(options.files),
+        slashCommands: agentSlashCommands,
         compaction: {methods: compaction.table, order: DEFAULT_COMPACTION_ORDER, restore: async (context, args) => {
             const restored = await restore.run(context, args);
             return options.restoreMore === undefined ? restored : options.restoreMore(args, restored);

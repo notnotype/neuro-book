@@ -48,11 +48,9 @@ docs/
 
 ## 生命周期与维护
 
-1. 行为变化先在 [`specs/README.md`](specs/README.md) 定位 capability 和成熟度；同一能力只更新一个稳定文件。
-2. 新功能和仍有产品歧义的 bug 先写 Proposal；accepted 后形成 `planned` Spec，并在根 `.agents/works/` 创建或复用 Work 与 Task。Task 不设正式角色；Proposal 本身不成为合同或执行授权。
-3. Spec-first、Work/Task-first 或紧急 code-first 都必须在同一交付中让代码、测试和 Spec 收敛；证据闭合后才把原 Spec 晋升为 `implemented`。
-4. 纯内部重构核对行为合同仍成立，不把文件布局写入 Spec。旧行为退出时更新原 Spec；长期理由进入 ADR；考古正文进入 `archived/`。
-5. 已完成沉淀的 Proposal 归档；活跃入口不得依赖 `archived/` 内容才能解释行为。
+1. 行为变化的流程（提案、`planned` Spec、计划、验收先行、审查、晋升 `implemented`）只在 [Spec 的流水线](specs/README.md#流水线)写一份；同一能力只更新一个稳定文件，Proposal 本身不成为合同或执行授权。
+2. 纯内部重构核对行为合同仍成立，不把文件布局写入 Spec。旧行为退出时更新原 Spec；长期理由进入 ADR；考古正文进入 `archived/`。
+3. 已完成沉淀的 Proposal 归档；活跃入口不得依赖 `archived/` 内容才能解释行为。
 
 入口使用触发式指针说明“何时读取”和“目标是什么”，不复制目标正文。活跃文档的相对链接必须解析到仓库内现存目标，带 `#锚点` 时还必须对应目标文件中现存的标题或 HTML `id`（按 GitHub 规则计算标题锚点）。历史 Task 与 `archived/` 中的旧路径可作为 provenance 保留，但不得被当前规范当作活跃依赖。
 

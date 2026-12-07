@@ -15,7 +15,7 @@ owners:
 
 不承诺：
 
-- 这里只定义三个贡献点：`agent.extensions`、`agent.tools`、`agent.profiles`。压缩方法的 `agent.compactionMethods` 见 [`compaction.md`](compaction.md)。文档、Skill（`agent.skills`，见 [`skills.md`](skills.md) 的插件来源）、斜杠命令、`@` 引用与工具渲染器的贡献点由各自的能力定义。
+- 这里只定义三个贡献点：`agent.extensions`、`agent.tools`、`agent.profiles`。压缩方法的 `agent.compactionMethods` 见 [`compaction.md`](compaction.md)。文档、Skill（`agent.skills`，见 [`skills.md`](skills.md) 的插件来源）、`@` 引用与工具渲染器的贡献点由各自的能力定义。斜杠命令不另设贡献点：扩展在 `defineExtension` 里带 `slashCommands`，随 `agent.extensions` 交出；`nbook.agent` 自己登记的命令与保留的名字也占名，扩展的同名命令不生效（[`harness/extensions.md`](../harness/extensions.md) 输出 35–37、[`conversation.md`](conversation.md) 输出 68）。
 - 没有内置 Profile；内置工具见 [`agent.builtin-tools`](builtin-tools.md)，内置扩展见 [`agent.run-guards`](run-guards.md)。它们同样经这三个贡献点交出，没有内部登记表（[ADR 0027](../../adr/0027-builtin-and-third-party-plugins-are-equal.md)）。
 - 禁用插件前列出运行中会话的确认，依赖平台的运行期热插拔（[`runtime/plugin-hot-plug.md`](../runtime/plugin-hot-plug.md)）。
 - 用户级 Profile 是受信的用户代码，与插件同等信任，不隔离。

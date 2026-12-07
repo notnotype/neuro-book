@@ -75,7 +75,7 @@ export class Mounts {
         }
         if (draft === null) return;
         if (this.host.running()) {
-            core.inbox.push([draft]);
+            core.inbox.push({drafts: [draft], source: id});
             return;
         }
         const batch = [draft];

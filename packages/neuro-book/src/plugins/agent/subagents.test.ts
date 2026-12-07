@@ -537,6 +537,19 @@ describe("fork", () => {
         await turn(copy, "也想放话", [{tool: "agent_send", args: {id: child, message: "我也来"}}, "好"]);
         expect((await toolResults(copy, "nbook.agent.send")).at(-1)).toMatchObject({code: "not-owner"});
     });
+
+    test("输出 23：斜杠命令 /fork 子会话也登记进关系表（命令里的会话指令经宿主的视图发出，harness/runtime.md 输出 135）", async () => {
+        const {w, parent} = await open();
+        const {client} = await w.window("slash-fork");
+        endpoint.scriptFor("写一段", "写好了");
+        await turn(parent, "派", [adhoc("写一段"), "好"]);
+        const child = (await toolResults(parent, "nbook.agent.spawn"))[0]!.details!.sessionId!;
+        const forked = await childOf(w, child).runSlashCommand({commandId: cid(), name: "fork", argsText: ""});
+        if (!forked.ok) throw new Error(forked.code);
+        const forkedId = (forked.value.value as {sessionId: string}).sessionId;
+        await waitUntil("fork 登记进关系表", async () => ok(await client.tree({sessionId: parent.id})).length === 2);
+        expect(ok(await client.tree({sessionId: parent.id})).find((item) => item.id === forkedId)).toMatchObject({parent: parent.id, forked: true});
+    });
 });
 
 describe("fork 的重发", () => {
