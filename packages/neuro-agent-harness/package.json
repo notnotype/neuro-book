@@ -42,7 +42,7 @@
     ],
     "scripts": {
         "build": "tsc -p tsconfig.build.json",
-        "typecheck": "bun run build && tsc --noEmit -p tsconfig.json",
+        "typecheck": "bun run build && tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo",
         "test": "bun test --parallel=1",
         "test:bounded": "bun scripts/test-with-timeout.ts",
         "verify": "bun run typecheck && bun test --parallel=1",

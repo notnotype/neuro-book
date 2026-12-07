@@ -28,7 +28,7 @@
     },
     "scripts": {
         "test": "bun test",
-        "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.browser.json"
+        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc --noEmit -p tsconfig.browser.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.browser.tsbuildinfo"
     },
     "dependencies": {
         "typebox": "^1.3.6"
