@@ -6,7 +6,7 @@
  */
 import {OverlayScrollbar} from "@notnotype/nb-ui/components";
 import {useDragSession, useLayoutExtent} from "@notnotype/nb-layout/vue";
-import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch} from "vue";
 
 import {levelX} from "../geometry";
 import type {MotionNote} from "../motion";
@@ -345,33 +345,122 @@ watch(gestureState, (next) => {
 function motionMs(name: "--motion-base" | "--motion-fast" | "--motion-move"): number {
     const element = root.value;
     if (element === null) return 0;
-    const value = Number.parseFloat(getComputedStyle(element).getPropertyValue(name));
-    return value > 0 ? value : 0;
+    const token = getComputedStyle(element).getPropertyValue(name).trim();
+    const value = Number.parseFloat(token);
+    return value > 0 ? value * (token.endsWith("s") && !token.endsWith("ms") ? 1000 : 1) : 0;
 }
 
 /**
- * 过渡窗口（docs/specs/ui/virtual-tree.md 的“动画”）：树是虚拟列表，滚动时窗口两端也有行进出，不能一律做进出动画。只在展开的
- * 行变了、或认出了宿主预告的结构变化之后的一个 `--motion-move` 里打 `data-motion`，样式只在这时让新出现的行从上方滑下并淡入、
- * 离开的行反向、其余行的位置跟着过渡。watch 在渲染之前跑，标记与新行同一次渲染出现，进场的过渡才有起点。系统减少动态效果时
- * `--motion-move` 是 0，不打。
+ * 过渡窗口（docs/specs/ui/virtual-tree.md 的“动画”）：虚拟窗口滚动也会增减行，只对展开收起与宿主预告播放动画。
+ * 连续子树的裁剪与后续行共用一段动画，避免子项尚未退场、邻居已经移入它的位置。
+ * 移植自 sevenfate 的 https://github.com/notnotype/neuro-book/pull/271（6198e5a0），改为只依赖共用行结构。
  */
 const moving = ref(false);
 let movingTimer: ReturnType<typeof setTimeout> | null = null;
 /** 动画结束后多留这么久再撤标记：离开的行可能晚一帧开始过渡，撤早了会被截断。 */
 const MOTION_SLACK_MS = 100;
-const pulseMotion = (): void => {
+function pulseMotion(folder = false): void {
     // 按行里最长的过渡算（位移是 `--motion-move`）：标记撤早了，离开的行会跳回原位闪一下。
     const duration = motionMs("--motion-move");
     if (duration <= 0) return;
     if (movingTimer !== null) clearTimeout(movingTimer);
-    moving.value = true;
+    moving.value = !folder;
     movingTimer = setTimeout(() => {
+        finishFolderMotion();
         moving.value = false;
         movingTimer = null;
     }, duration + MOTION_SLACK_MS);
-};
-const expandedIds = computed(() => props.rows.flatMap((row) => (row.expandable && row.expanded ? [row.id] : [])).join("\n"));
-watch(expandedIds, pulseMotion);
+}
+
+interface FolderMotion {
+    readonly children: ReadonlyMap<string, number>;
+    readonly following: ReadonlySet<string>;
+    readonly opening: boolean;
+    readonly duration: number;
+    readonly leaving: HTMLElement[];
+    readonly animations: Animation[];
+}
+const folderMotion = shallowRef<FolderMotion | null>(null);
+/** 展开状态先到、异步子项后到；共用树不读取宿主自己的 loading 字段。 */
+const expanding = new Set<string>();
+
+function finishFolderMotion(): void {
+    const motion = folderMotion.value;
+    if (motion === null) return;
+    for (const element of motion.leaving) element.style.visibility = "hidden";
+    for (const animation of motion.animations) animation.cancel();
+    folderMotion.value = null;
+}
+
+watch(() => props.rows, (rows, previous) => {
+    const oldExpanded = new Set(previous.filter((row) => row.expandable && row.expanded).map((row) => row.id));
+    const expanded = new Set(rows.filter((row) => row.expandable && row.expanded).map((row) => row.id));
+    for (const id of expanded) if (!oldExpanded.has(id)) expanding.add(id);
+    for (const id of expanding) if (!expanded.has(id)) expanding.delete(id);
+
+    const change = rows.length - previous.length;
+    const opening = change > 0;
+    const longer = opening ? rows : previous;
+    const shorter = opening ? previous : rows;
+    const start = shorter.findIndex((row, index) => row.id !== longer[index]?.id);
+    if (change === 0 && start < 0) return;
+    finishFolderMotion();
+    if (change === 0) return;
+    const duration = motionMs("--motion-move");
+    const element = root.value;
+    if (duration <= 0 || element === null || typeof element.animate !== "function") return;
+
+    const index = start < 0 ? shorter.length : start;
+    const parent = rows[index - 1];
+    const oldParent = previous[index - 1];
+    if (parent === undefined || oldParent === undefined || parent.id !== oldParent.id ||
+        !parent.expandable || !oldParent.expandable || parent.expanded !== opening ||
+        (parent.expanded === oldParent.expanded && !(opening && expanding.has(parent.id)))) return;
+
+    // 只有一段连续子树增减时才有一对可以同步的边界。
+    const size = Math.abs(change);
+    const children = longer.slice(index, index + size);
+    const following = shorter.slice(index);
+    if (children.some((row) => row.depth <= parent.depth) ||
+        following.some((row, offset) => row.id !== longer[index + size + offset]?.id)) return;
+    expanding.delete(parent.id);
+
+    const motion: FolderMotion = {
+        children: new Map(children.map((row, offset) => [row.id, offset])),
+        following: new Set(following.map((row) => row.id)),
+        opening,
+        duration,
+        leaving: [],
+        animations: [],
+    };
+    folderMotion.value = motion;
+    const easing = getComputedStyle(element).getPropertyValue("--ease-layout").trim() || "ease";
+    pulseMotion(true);
+    void nextTick(() => {
+        if (folderMotion.value !== motion) return;
+        const height = rowHeight.value;
+        const distance = size * height;
+        const timing: KeyframeAnimationOptions = {duration, easing, fill: "both"};
+        const leaving = new Set(motion.leaving);
+        for (const rowElement of element.querySelectorAll<HTMLElement>(".nb-virtual-tree__row")) {
+            const id = rowElement.dataset.treeRow;
+            if (id === undefined) continue;
+            const child = motion.children.get(id);
+            if (child !== undefined && (opening || leaving.has(rowElement))) {
+                const offset = child * height;
+                // 裁剪边界与后续行共用时长、曲线及起点；裁剪坐标抵消子项自己的位移。
+                const folded = {transform: `translateY(-${String(height)}px)`, opacity: 0, clipPath: `inset(${String(height - offset)}px 0 ${String(offset)}px 0)`};
+                const unfolded = {transform: "translateY(0)", opacity: getComputedStyle(rowElement).opacity, clipPath: `inset(${String(-offset)}px 0 ${String(offset + height - distance)}px 0)`};
+                motion.animations.push(rowElement.animate(opening ? [folded, unfolded] : [unfolded, folded], timing));
+            } else if (motion.following.has(id) && !leaving.has(rowElement)) {
+                motion.animations.push(rowElement.animate([{transform: `translateY(${String(-change * height)}px)`}, {transform: "translateY(0)"}], timing));
+            }
+        }
+    });
+});
+watch(rowHeight, finishFolderMotion);
+// 滚动换了虚拟窗口后，新挂载的行没有旧动画的起点，统一结束这段动画再渲染。
+watch(scrollTop, finishFolderMotion, {flush: "sync"});
 
 /** 一个 id 的上级：宿主给的优先，否则按行的 `parent`（已经不在行里的答不出）。 */
 // 宿主给了 `parentOf` 就只听它的（它答 null 是没有上级），没给才按行的 `parent`。
@@ -492,14 +581,22 @@ function nearestShown(id: string, indexOf: ReadonlyMap<string, number>): string 
 }
 /** 移动的原 id 的行离开时直接隐去，免得与滑过来的新行同时出现。 */
 const onRowLeave = (element: Element): void => {
-    const id = (element as HTMLElement).dataset.treeRow;
-    if (id !== undefined && vanishing.has(id)) (element as HTMLElement).style.visibility = "hidden";
+    const rowElement = element as HTMLElement;
+    const id = rowElement.dataset.treeRow;
+    const motion = folderMotion.value;
+    if (id !== undefined && motion !== null && !motion.opening && motion.children.has(id)) {
+        rowElement.inert = true;
+        motion.leaving.push(rowElement);
+    } else if (motion !== null || (id !== undefined && vanishing.has(id))) {
+        rowElement.style.visibility = "hidden";
+    }
 };
 const rowMotionStyle = (id: string): Record<string, string> => {
     const offset = flips.value.get(id);
     return offset === undefined ? {} : {transform: `translateY(${String(offset)}px)`, transition: "none"};
 };
 onBeforeUnmount(() => {
+    finishFolderMotion();
     for (const timer of [movingTimer, pendingTimer, glowTimer, returnTimer]) if (timer !== null) clearTimeout(timer);
 });
 
@@ -624,7 +721,8 @@ defineExpose({focus: focusTree});
             class="nb-virtual-tree"
             :style="{'--tree-row-height': `${String(rowHeight)}px`, '--tree-expand-delay': `${String(EXPAND_HOVER_MS)}ms`}"
             data-tree
-            :data-motion="moving ? '' : undefined"
+            :data-motion="moving || folderMotion !== null ? '' : undefined"
+            :data-folder-motion="folderMotion !== null ? '' : undefined"
             :data-guides="indentGuides"
             @scroll="onScroll"
             @keydown="onKeydown"
@@ -633,7 +731,7 @@ defineExpose({focus: focusTree});
             @contextmenu="onRootContext"
         >
             <div ref="probe" class="nb-ui-control-h-sm nb-virtual-tree__probe" aria-hidden="true"></div>
-            <TransitionGroup name="nb-virtual-tree-row" tag="div" class="nb-virtual-tree__rows" :style="{height: `${String(rows.length * rowHeight)}px`}" data-tree-rows @before-leave="onRowLeave">
+            <TransitionGroup name="nb-virtual-tree-row" tag="div" class="nb-virtual-tree__rows" :style="{height: `${String(rows.length * rowHeight)}px`}" :duration="folderMotion === null ? undefined : {enter: 0, leave: folderMotion.duration}" data-tree-rows @before-leave="onRowLeave">
                 <!-- 行插槽把 `bind` 绑在自己的根上：定位、过渡与标记都在行元素本身，不另包一层。 -->
                 <template v-for="item in rendered" :key="item.row.id">
                     <slot name="row" v-bind="slotFor(item)" />
@@ -837,13 +935,13 @@ defineExpose({focus: focusTree});
     transition: left var(--motion-move) var(--ease-layout), top var(--motion-move) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout) var(--motion-base);
 }
 
-.nb-virtual-tree[data-motion] .nb-virtual-tree__row {
+.nb-virtual-tree[data-motion]:not([data-folder-motion]) .nb-virtual-tree__row {
     transition: top var(--motion-move) var(--ease-layout), opacity var(--motion-base) var(--ease-layout), transform var(--motion-move) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 /* 从原位置滑过来的行不放进场动画：它的起点是原位置，不是上方一行。 */
-.nb-virtual-tree[data-motion] .nb-virtual-tree-row-enter-from:not([data-motion-moved]),
-.nb-virtual-tree[data-motion] .nb-virtual-tree-row-leave-to {
+.nb-virtual-tree[data-motion]:not([data-folder-motion]) .nb-virtual-tree-row-enter-from:not([data-motion-moved]),
+.nb-virtual-tree[data-motion]:not([data-folder-motion]) .nb-virtual-tree-row-leave-to {
     opacity: 0;
     transform: translateY(calc(-1 * var(--tree-row-height)));
 }

@@ -38,7 +38,8 @@
 
 ## 状态
 
-- **过渡窗口**：树是虚拟列表，滚动时窗口两端进出的行不动画。只在展开的行集合变了之后、或认出 `motion` 预告的结构变化之后的一个 `--motion-move`（另加 100ms 余量）里，根上带 `data-motion`：新出现的行从上方滑下一行高并淡入、离开的行反向、其余行的 `top` 过渡（`TransitionGroup`，名字 `nb-virtual-tree-row`），时长 `--motion-move`，缓动 `--ease-layout`。
+- **展开收起**：一段连续子树展开或收起时，已渲染的子项滑动并淡入或淡出，后续行同步让位。子项只在父行与后续行之间绘制，不盖住邻居；首次展开等子项到达再进场。根上带 `data-motion` 与 `data-folder-motion`，时长 `--motion-move`，缓动 `--ease-layout`。连续开合、滚动位置或行高改变、卸载时结束上一段动画，退场行不能交互。
+- **过渡窗口**：树是虚拟列表，滚动时窗口两端进出的行不动画。认出 `motion` 预告的结构变化之后的一个 `--motion-move`（另加 100ms 余量）里，根上带 `data-motion`：新出现的行从上方滑下一行高并淡入、离开的行反向、其余行的 `top` 过渡（`TransitionGroup`，名字 `nb-virtual-tree-row`）。
 - **认预告**：预告到达时记下移动源此刻的位置；之后的刷新里新 id 出现时那一行从原位置滑过来（FLIP，`data-motion-moved`）并亮一下（`data-motion-glow`，强调色一层在 `--motion-base` 的 3 倍里淡去），原 id 的行离开时直接隐去；新旧 id 都看不见、新 id 的上级收起时，最近的可见上级亮一下（上级按 `parentOf`；id 不变的移动没有这一步，只在新位置看得见时滑过去并亮）；新出现的行亮一下；删除的行离开时放离场动画。预告一秒内没认完就丢掉。
 - **拖影**：起拖时从 0.96 放大并淡入（`--motion-fast`）；取消时从松手处移回第一个源行（`--motion-move`）再淡出（`--motion-fast`，延后 `--motion-base`，`[data-tree-drag-return]`），之后卸载。源行的淡化按 `--motion-fast` 渐变。
 - 系统减少动态效果时 `--motion-move` 是 0：过渡窗口、FLIP、飞回与箭头计时都不放，拖影只淡入不缩放。
