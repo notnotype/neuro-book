@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-identity-and-server-foundation
-status: active
+status: done
 updated: 2026-12-07
 ---
 
