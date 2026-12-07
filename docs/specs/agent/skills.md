@@ -165,6 +165,7 @@ owners:
 ## 边界与兼容
 
 - 公开格式：`SKILL.md` 的字段（输入与前置条件）；初始化标记 `schema: 1`；Profile 声明的 `skills`、`profileSettings` 的 `skills`；远程的查询、事件与失败码；命令行；`skills://<id>/` 的地址形式。
+- `name` 里的汉字是本应用的放宽：只收小写英文字母、数字与连字符的工具读不了这样命名的 Skill。
 - 信任：默认信任 Skill 的作者。Skill 的脚本只经模型的 shell 运行，受工具授权管（[`permissions.md`](permissions.md)）；安装时从不运行包的安装脚本。
 
 ## 验收与 Smoke
