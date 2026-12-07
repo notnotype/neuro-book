@@ -98,18 +98,6 @@ describe("Work 与 Task 当前容器门禁", () => {
         expect(verifyWorkContracts(fixture.root)).toEqual([fixture.failure]);
     });
 
-    it.each(["agent-root", "works-root", "work", "tasks-root", "task"] as const)("agent-context 拒绝 current 路径 symlink 或 junction：%s", async (kind) => {
-        const fixture = await createLinkedWorkFixture(kind);
-
-        const result = await runAgentContextCli(["--task", fixture.taskId, "--work", fixture.workId], fixture.root);
-        expect(result.status).not.toBe(0);
-        expect(result.failures).toEqual([fixture.failure]);
-        expect(result.report?.workReadme).toBe(fixture.workReadme);
-        expect(result.report?.taskReadme).toBeNull();
-        expect(result.report).not.toHaveProperty("role");
-        expect(result.report).not.toHaveProperty("taskRole");
-    });
-
     it("旧根中的 v2 Task 由 legacy 校验拒收", async () => {
         const repoRoot = await createTestTmpRoot("governance-work-orphan", "governance-work-orphan-test");
         fixtureRoots.push(repoRoot);
@@ -200,200 +188,24 @@ describe("治理命令", () => {
         expect(all.status).toBe(0);
     }, 30_000);
 
-    it("agent-context 解析 Work 内 Task 并返回 v2 context", async () => {
-        const repoRoot = await createTestTmpRoot("governance-context-work", "governance-context-work-test");
-        fixtureRoots.push(repoRoot);
-        await writeText(repoRoot, ".agents/works/w00001-development-workflow-governance/README.md", "---\nschema: nbook.work/v1\nworkId: w00001-development-workflow-governance\nissueId: null\n---\n\n# Work\n");
-        await writeText(repoRoot, ".agents/works/w00001-development-workflow-governance/tasks/t01-work-task-model/README.md", "---\nschema: nbook.task/v2\ntaskId: t01-work-task-model\n---\n\n# Task\n");
-        await initializeGitFixture(repoRoot);
-        const result = await runAgentContextCli(["--task", "t01-work-task-model", "--work", "w00001-development-workflow-governance"], repoRoot);
-
-        expect(result.status).toBe(0);
-        expect(result.failures).toEqual([]);
-        expect(result.report?.schema).toBe("nbook.governance-context/v2");
-        expect(result.report?.work).toBe("w00001-development-workflow-governance");
-        expect(result.report?.workReadme).toBe(join(repoRoot, ".agents/works/w00001-development-workflow-governance/README.md"));
-        expect(result.report?.taskReadme).toBe(join(repoRoot, ".agents/works/w00001-development-workflow-governance/tasks/t01-work-task-model/README.md"));
-        expect(result.report).not.toHaveProperty("role");
-        expect(result.report).not.toHaveProperty("requestedRole");
-        expect(result.report).not.toHaveProperty("taskRole");
-        expect(result.report).not.toHaveProperty("roleContract");
-    });
-
-    it("agent-context 裸调用和只指定 Work 时可用", async () => {
-        const bare = await runAgentContextCli([], repositoryRoot);
-        expect(bare.status).toBe(0);
-        expect(bare.failures).toEqual([]);
-        expect(bare.report?.schema).toBe("nbook.governance-context/v2");
-        expect(bare.report?.work).toBeNull();
-        expect(bare.report?.workReadme).toBeNull();
-        expect(bare.report?.task).toBeNull();
-        expect(bare.report?.taskReadme).toBeNull();
-
-        const workOnly = await runAgentContextCli(["--work", "w00001-development-workflow-governance"], repositoryRoot);
-        expect(workOnly.status).toBe(0);
-        expect(workOnly.failures).toEqual([]);
-        expect(workOnly.report?.workReadme).toBe(join(repositoryRoot, ".agents/works/w00001-development-workflow-governance/README.md"));
-        expect(workOnly.report?.taskReadme).toBeNull();
-    });
-
-    it.each([
-        {name: "retired-role", flags: ["--task", "t01-work-task-model", "--role", "tasker"], failure: "未知参数：--role"},
-        {name: "unknown-flag", flags: ["--engine", "bun"], failure: "未知参数：--engine"},
-        {name: "missing-value", flags: ["--work"], failure: "参数缺少值：--work"},
-        {name: "duplicate-flag", flags: ["--work", "w00001-development-workflow-governance", "--work", "w00002-other"], failure: "参数重复：--work"},
-        {name: "value-not-consumed", flags: ["--task", "--work"], failure: "参数缺少值：--task"},
-    ])("agent-context 拒绝非法参数：$name", async ({flags, failure}) => {
-        const result = await runAgentContextCli(flags, repositoryRoot);
-
-        expect(result.status).not.toBe(0);
-        expect(result.failures).toContain(failure);
-        expect(result.report).toBeDefined();
-        expect(result.report?.workReadme).toBeNull();
-        expect(result.report?.taskReadme).toBeNull();
-    });
-
-    it("agent-context 接受 package runner 的单独 -- 分隔符", async () => {
-        const result = await runAgentContextCli(["--", "--work", "w00001-development-workflow-governance"], repositoryRoot);
-
-        expect(result.status).toBe(0);
-        expect(result.failures).toEqual([]);
-        expect(result.report?.workReadme).toBe(join(repositoryRoot, ".agents/works/w00001-development-workflow-governance/README.md"));
-    });
-    it("agent-context 拒绝非法 Work 合同", async () => {
-        const workId = "w00001-invalid-work";
-        const taskId = "t01-task";
-        const workPath = `.agents/works/${workId}/README.md`;
-        const taskPath = `.agents/works/${workId}/tasks/${taskId}/README.md`;
-        const cases = [
-            {name: "schema", frontmatter: `schema: nbook.work/v0\nworkId: ${workId}\nissueId: null`, failure: `Work schema 无效：${workPath}`},
-            {name: "work-id", frontmatter: "schema: nbook.work/v1\nworkId: w00002-other\nissueId: null", failure: `Work workId 与目录不一致：${workPath}`},
-            {name: "issue-id", frontmatter: `schema: nbook.work/v1\nworkId: ${workId}\nissueId: i0`, failure: `Work issueId 必须是 i 加正整数或 null：${workPath}`},
-        ];
-
-        for (const [index, testCase] of cases.entries()) {
-            const repoRoot = await createTestTmpRoot(`governance-context-invalid-work-${String(index)}`, `governance-context-invalid-work-${testCase.name}-test`);
-            fixtureRoots.push(repoRoot);
-            await writeText(repoRoot, workPath, `---\n${testCase.frontmatter}\n---\n\n# Invalid Work\n`);
-            await writeText(repoRoot, taskPath, `---\nschema: nbook.task/v2\ntaskId: ${taskId}\n---\n\n# Task\n`);
-            await initializeGitFixture(repoRoot);
-
-            const result = await runAgentContextCli(["--task", taskId, "--work", workId], repoRoot);
-            expect(result.status).not.toBe(0);
-            expect(result.failures).toContain(testCase.failure);
-            expect(result.report?.workReadme).toBe(join(repoRoot, workPath));
-            expect(result.report?.taskReadme).toBeNull();
-        }
-    });
-
-    it("agent-context 拒绝非法 Task 合同", async () => {
-        const workId = "w00001-invalid-task";
-        const taskId = "t01-task";
-        const workPath = `.agents/works/${workId}/README.md`;
-        const taskPath = `.agents/works/${workId}/tasks/${taskId}/README.md`;
-        const cases = [
-            {name: "schema", frontmatter: `schema: nbook.task/v1\ntaskId: ${taskId}`, failure: `Work Task schema 无效：${taskPath}`},
-            {name: "task-id", frontmatter: "schema: nbook.task/v2\ntaskId: t02-other", failure: `Work Task taskId 与目录不一致：${taskPath}`},
-            ...["actionIssueId", "agentWorkflow", "kind", "worktreeId", "branchId", "role"].map((field) => ({
-                name: field,
-                frontmatter: `schema: nbook.task/v2\ntaskId: ${taskId}\n${field}: null`,
-                failure: `Work Task 禁止旧字段 ${field}：${taskPath}`,
-            })),
-        ];
-
-        for (const [index, testCase] of cases.entries()) {
-            const repoRoot = await createTestTmpRoot(`governance-context-invalid-task-${String(index)}`, `governance-context-invalid-task-${testCase.name}-test`);
-            fixtureRoots.push(repoRoot);
-            await writeText(repoRoot, workPath, `---\nschema: nbook.work/v1\nworkId: ${workId}\nissueId: null\n---\n\n# Work\n`);
-            await writeText(repoRoot, taskPath, `---\n${testCase.frontmatter}\n---\n\n# Invalid Task\n`);
-            await initializeGitFixture(repoRoot);
-
-            const result = await runAgentContextCli(["--task", taskId, "--work", workId], repoRoot);
-            expect(result.status).not.toBe(0);
-            expect(result.failures).toContain(testCase.failure);
-            expect(result.report?.workReadme).toBe(join(repoRoot, workPath));
-            expect(result.report?.taskReadme).toBe(join(repoRoot, taskPath));
-        }
-    }, 30_000);
-
-    it("agent-context 对 malformed 或非对象 frontmatter 返回 JSON failure", async () => {
-        const workId = "w00001-invalid-frontmatter";
-        const taskId = "t01-task";
-        const workPath = `.agents/works/${workId}/README.md`;
-        const taskPath = `.agents/works/${workId}/tasks/${taskId}/README.md`;
-        const cases = [
-            {name: "malformed", frontmatter: "taskId: [", failure: `Task frontmatter 无法解析：${taskPath}`},
-            {name: "non-object", frontmatter: "null", failure: `Task frontmatter 必须是对象：${taskPath}`},
-        ];
-
-        for (const [index, testCase] of cases.entries()) {
-            const repoRoot = await createTestTmpRoot(`governance-context-invalid-frontmatter-${String(index)}`, `governance-context-${testCase.name}-frontmatter-test`);
-            fixtureRoots.push(repoRoot);
-            await writeText(repoRoot, workPath, `---\nschema: nbook.work/v1\nworkId: ${workId}\nissueId: null\n---\n\n# Work\n`);
-            await writeText(repoRoot, taskPath, `---\n${testCase.frontmatter}\n---\n\n# Invalid Task\n`);
-            await initializeGitFixture(repoRoot);
-
-            const result = await runAgentContextCli(["--task", taskId, "--work", workId], repoRoot);
-            expect(result.status).not.toBe(0);
-            expect(result.failures.some((failure) => failure.startsWith(testCase.failure))).toBe(true);
-            expect(result.failures).toContain(`Work Task 缺少有效 frontmatter：${taskPath}`);
-            expect(result.report?.workReadme).toBe(join(repoRoot, workPath));
-            expect(result.report?.taskReadme).toBe(join(repoRoot, taskPath));
-        }
-    });
-    it("agent-context 没有 Work 时拒绝 Task", async () => {
-        const result = await runAgentContextCli(["--task", "t01-work-task-model"], repositoryRoot);
-
-        expect(result.status).not.toBe(0);
-        expect(result.failures).toContain("Task 必须同时指定 Work：t01-work-task-model");
-        expect(result.report?.workReadme).toBeNull();
-        expect(result.report?.taskReadme).toBeNull();
-    });
-    it("agent-context 对不存在的 Work 只报告一次失败", async () => {
-        const result = await runAgentContextCli(["--task", "t01-task", "--work", "w99999-missing"], repositoryRoot);
-
-        expect(result.status).not.toBe(0);
-        expect(result.failures).toEqual(["Work README 不存在：w99999-missing"]);
-    });
-    it("agent-context 拒绝旧根 Task fallback", async () => {
-        const repoRoot = await createTestTmpRoot("governance-context-legacy", "governance-context-legacy-test");
-        fixtureRoots.push(repoRoot);
-        await writeText(repoRoot, ".agents/tasks/t01-legacy/README.md", "---\nschema: nbook.task/v2\ntaskId: t01-legacy\n---\n\n# Legacy\n");
-        await initializeGitFixture(repoRoot);
-        const result = await runAgentContextCli(["--task", "t01-legacy"], repoRoot);
-
-        expect(result.status).not.toBe(0);
-        expect(result.failures).toContain("Task 必须同时指定 Work：t01-legacy");
-    });
 });
 
 describe("workspace 包级治理门禁", () => {
     it("允许带根继承链接的可选包治理资产", async () => {
-        const repoRoot = await createPackageFixture({runtime: null, autonomous: false});
+        const repoRoot = await createPackageFixture({runtime: null});
 
         expect(verifyWorkspacePackageGovernance(repoRoot)).toEqual([]);
     });
 
-    it("自治包缺少 docs、Task 或状态资产时失败", async () => {
-        const repoRoot = await createPackageFixture({runtime: null, autonomous: true});
-
-        expect(verifyWorkspacePackageGovernance(repoRoot)).toEqual([
-            "包级治理资产缺少 AGENTS.md：packages/nb-history/AGENTS.md",
-            "自治workspace包缺少归属资产：packages/nb-history/.agents/tasks",
-            "自治workspace包缺少归属资产：packages/nb-history/docs",
-            "自治workspace包缺少归属资产：packages/nb-history/PROJECT-STATUS.md",
-        ]);
-    });
-
     it("允许被忽略且未跟踪的包级 .local，拒绝被跟踪的运行态", async () => {
-        const ignoredRoot = await createPackageFixture({runtime: ".local", autonomous: false});
+        const ignoredRoot = await createPackageFixture({runtime: ".local"});
         expect(verifyWorkspacePackageGovernance(ignoredRoot)).toEqual([]);
 
-        const trackedRoot = await createPackageFixture({runtime: ".agent", autonomous: false, trackRuntime: true});
+        const trackedRoot = await createPackageFixture({runtime: ".agent", trackRuntime: true});
         expect(verifyWorkspacePackageGovernance(trackedRoot)).toContain("包级运行态被 Git 跟踪：packages/sample/.agent");
     });
     it("包不得依赖旧应用", async () => {
-        const repoRoot = await createPackageFixture({runtime: null, autonomous: false, dependencies: {"@notnotype/neuro-book-legacy": "workspace:*"}});
+        const repoRoot = await createPackageFixture({runtime: null, dependencies: {"@notnotype/neuro-book-legacy": "workspace:*"}});
         await writeText(repoRoot, "packages/neuro-book-legacy/package.json", JSON.stringify({name: "@notnotype/neuro-book-legacy"}));
 
         expect(verifyWorkspacePackageGovernance(repoRoot)).toEqual(["包不得依赖旧应用：packages/sample -> @notnotype/neuro-book-legacy"]);
@@ -447,8 +259,6 @@ async function createGovernanceCliFixture(): Promise<string> {
         ["packages/neuro-book/package.json", JSON.stringify({name: "@notnotype/neuro-book"})],
         ["package.json", JSON.stringify({name: "fixture", type: "module", scripts: {
             "governance:check": "bun scripts/ci/agent-governance.ts",
-            "governance:context": "bun scripts/cli/agent-context.ts",
-            "governance:worktree": "bun scripts/cli/create-agent-worktree.ts",
             "docs:check": "bun scripts/ci/check-documentation.ts",
             "test:affected": "bun scripts/cli/test-affected.ts",
         }})],
@@ -481,43 +291,18 @@ async function runGovernanceCli(repoRoot: string, args: readonly string[] = []):
     }
 }
 
-type AgentContextReport = {
-    schema?: string;
-    failures: string[];
-    work?: string | null;
-    workReadme?: string | null;
-    task?: string | null;
-    taskReadme?: string | null;
-};
 
-async function runAgentContextCli(args: readonly string[], repoRoot = repositoryRoot): Promise<{status: number; failures: string[]; report?: AgentContextReport}> {
-    try {
-        const result = await execFile("bun", [join(repositoryRoot, "scripts/cli/agent-context.ts"), "--repo-root", repoRoot, ...args], {cwd: repositoryRoot, encoding: "utf8"});
-        const report = JSON.parse(result.stdout) as AgentContextReport;
-        return {status: 0, failures: report.failures, report};
-    } catch (error) {
-        const result = error as {code?: number | string; stdout?: string; stderr?: string};
-        if (result.stdout) {
-            const report = JSON.parse(result.stdout) as AgentContextReport;
-            return {status: typeof result.code === "number" ? result.code : 1, failures: report.failures, report};
-        }
-        throw new Error(`agent-context CLI 未输出 JSON：${result.stderr ?? ""}`, {cause: error});
-    }
-}
-
-async function createPackageFixture(options: {runtime: ".agent" | ".local" | ".worktree" | null; autonomous: boolean; trackRuntime?: boolean; dependencies?: Record<string, string>}): Promise<string> {
+async function createPackageFixture(options: {runtime: ".agent" | ".local" | ".worktree" | null; trackRuntime?: boolean; dependencies?: Record<string, string>}): Promise<string> {
     const root = await createTestTmpRoot("governance-package", "governance-package-test");
     fixtureRoots.push(root);
-    const packageName = options.autonomous ? "nb-history" : "sample";
+    const packageName = "sample";
     await writeText(root, ".gitignore", "/packages/*/.agent/\n/packages/*/.local/\n/packages/*/.worktree/\n");
-    await writeText(root, `packages/${packageName}/package.json`, JSON.stringify({name: options.autonomous ? "@notnotype/nb-history" : "@notnotype/sample", version: "0.0.0", dependencies: options.dependencies}));
-    if (!options.autonomous) {
-        await writeText(root, `packages/${packageName}/AGENTS.md`, "共享规则见 ../../AGENTS.md\n");
-        await writeText(root, `packages/${packageName}/.agents/tasks/README.md`, "# Tasks\n");
-        await writeText(root, `packages/${packageName}/.agents/tasks/one.md`, "taskId: sample-1\n");
-        await writeText(root, `packages/${packageName}/docs/README.md`, "# Docs\n");
-        await writeText(root, `packages/${packageName}/PROJECT-STATUS.md`, "# Status\n");
-    }
+    await writeText(root, `packages/${packageName}/package.json`, JSON.stringify({name: "@notnotype/sample", version: "0.0.0", dependencies: options.dependencies}));
+    await writeText(root, `packages/${packageName}/AGENTS.md`, "共享规则见 ../../AGENTS.md\n");
+    await writeText(root, `packages/${packageName}/.agents/tasks/README.md`, "# Tasks\n");
+    await writeText(root, `packages/${packageName}/.agents/tasks/one.md`, "taskId: sample-1\n");
+    await writeText(root, `packages/${packageName}/docs/README.md`, "# Docs\n");
+    await writeText(root, `packages/${packageName}/PROJECT-STATUS.md`, "# Status\n");
     if (options.runtime) await writeText(root, `packages/${packageName}/${options.runtime}/state.json`, "{}\n");
     await runGit(root, ["init", "--initial-branch", "master"]);
     await runGit(root, ["config", "user.email", "governance-test@example.invalid"]);
