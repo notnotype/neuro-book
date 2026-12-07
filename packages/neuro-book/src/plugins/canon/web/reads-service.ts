@@ -8,10 +8,12 @@ import {computed, defineAsyncComponent, defineComponent, h, shallowRef} from "vu
 import type {Component, PropType} from "vue";
 
 import type {CanonReads, PageHeadProps} from "../shared/reads";
+import {canonText} from "../shared/text";
 import {chapterLine, defaultPosition, positionExists, positionFromValue} from "./positions";
 import {useExternalList, useExternalRead, useWorldList, useWorldRead} from "./use-reads";
 import type {WindowLine} from "./window-line";
 import type {CanonWorld} from "./world";
+import {writeBlocked} from "./writable";
 
 /** 页头组件绑上读取层与窗口的线；组件本身第一次用到时才加载（canon 的界面组件都按需加载）。 */
 function boundPageHead(world: CanonWorld, line: WindowLine): Component<PageHeadProps> {
@@ -37,6 +39,9 @@ export function createCanonReads(world: CanonWorld | null, plugin: string, line:
             PageHead: NO_HEAD,
             connection: shallowRef("no-project"),
             retry: async () => undefined,
+            write: async () => ({ok: false, failure: {code: "no-project"}}),
+            version: none,
+            writeBlocked: computed(() => canonText("world.unbound")),
             useRead: () => none,
             useList: () => ({state: none, more: () => undefined}),
             useExternal: () => none,
@@ -62,6 +67,9 @@ export function createCanonReads(world: CanonWorld | null, plugin: string, line:
         },
         connection: world.connection,
         retry: () => world.retry(),
+        write: (method, input) => world.write(method, input),
+        version: computed(() => world.status.value.data?.version ?? null),
+        writeBlocked: computed(() => writeBlocked(world)),
         useRead: (method, input) => useWorldRead(world, method, input),
         useList: (method, input, pageSize) => useWorldList(world, method, input, pageSize),
         useExternal: (method, input, fetch) => useExternalRead(world, plugin, method, input, fetch),

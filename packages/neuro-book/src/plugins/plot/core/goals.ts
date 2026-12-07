@@ -110,7 +110,7 @@ export interface GoalTableFilter {
 
 /**
  * 目标表（输出 5）：位置 P 上每个主要角色的目标（状态、轻重、层次、为什么、基于、冲突）与态度表。主要角色 = 在这个位置上至少有
- * 一个已出场目标的持有者（不论轻重、状态；`status` 筛选只收窄列出的目标，不改谁算主要角色）。态度是 `att.态度` 的折叠值，
+ * 一个已出场目标的持有者（不论轻重、状态；`status` 筛选只收窄列出的目标，不改谁算主要角色）。态度是 `rel.关系` 的折叠值，
  * 归纳的写法读到什么给什么。
  */
 export function goalTable(view: CanonReadView, position: ReadPosition, mode: Mode, filter: GoalTableFilter = {}): GoalTableRow[] {
@@ -119,7 +119,7 @@ export function goalTable(view: CanonReadView, position: ReadPosition, mode: Mod
     return holders.map((holder) => {
         const goals = all.filter((goal) => goal.holder === holder && (filter.status === undefined || goal.状态 === filter.status)).map((goal) => ({...goal, conflicts: conflictsOf(view, goal.id, position, mode) ?? []}));
         const read = view.entry(holder, position, mode);
-        const rows = read === null || read === "chapter-not-found" ? [] : ((read.namespaces.att?.fields.态度?.value as Array<Record<string, unknown>> | undefined) ?? []);
+        const rows = read === null || read === "chapter-not-found" ? [] : ((read.namespaces.rel?.fields.关系?.value as Array<Record<string, unknown>> | undefined) ?? []);
         const text = (value: unknown) => (typeof value === "string" ? value : null);
         const ref = (value: unknown) => {
             const id = (value as {ref?: unknown} | null | undefined)?.ref;

@@ -23,11 +23,20 @@ import {contextOf, failed, publishEdits, resolveEntry, withWorld, worldFailed} f
 import type {Call, CanonAgentServices, Context} from "./agent-core";
 import {componentNamed} from "./agent-names";
 import {impactText, OBJECT_VOICE, positionText, stampText, WRITE_OPS} from "./agent-text";
+import {canonOrchestrationMethods, ORCHESTRATION_ACTIVATION, ORCHESTRATION_CONTRIBUTIONS, ORCHESTRATION_TOOL_IDS} from "./agent-orchestration";
 
 /** 代码里的对象名（eval.md 的全局对象）。 */
 export const CANON_OBJECT = "canon";
 
-export const OBJECT_TOOL_IDS = {query: "nbook.canon.query", get: "nbook.canon.get", schema: "nbook.canon.schema", history: "nbook.canon.history", edit: "nbook.canon.edit", revert: "nbook.canon.revert"} as const;
+export const OBJECT_TOOL_IDS = {
+    query: "nbook.canon.query",
+    get: "nbook.canon.get",
+    schema: "nbook.canon.schema",
+    history: "nbook.canon.history",
+    edit: "nbook.canon.edit",
+    revert: "nbook.canon.revert",
+    ...ORCHESTRATION_TOOL_IDS,
+} as const;
 
 /** `query` 的条数：缺省与上限。对象在里面按页取：世界服务一页不带文字至多 500 条、带文字至多 100 条（project.md 的 `entries`）。 */
 const QUERY_DEFAULT = 500;
@@ -206,9 +215,9 @@ const edit = objectTool(OBJECT_TOOL_IDS.edit, "edit", [
 ].join("\n"), "write", EditArgs, EditReturns, WRITE_CODES);
 const revert = objectTool(OBJECT_TOOL_IDS.revert, "revert", "还原一次修订；后面有修订依赖它时要 withDependents。", "write", RevertArgs, RevertReturns, WRITE_CODES);
 
-/** 六个方法的声明（贡献点上的）。 */
-export const CANON_OBJECT_CONTRIBUTIONS = [query.contribution, get.contribution, schema.contribution, history.contribution, edit.contribution, revert.contribution] as const;
-export const CANON_OBJECT_ACTIVATION = [query.activationEvent, get.activationEvent, schema.activationEvent, history.activationEvent, edit.activationEvent, revert.activationEvent] as const;
+/** canon 自带十一个方法的声明（贡献点上的：设定六项 + 编排五项）。 */
+export const CANON_OBJECT_CONTRIBUTIONS = [query.contribution, get.contribution, schema.contribution, history.contribution, edit.contribution, revert.contribution, ...ORCHESTRATION_CONTRIBUTIONS] as const;
+export const CANON_OBJECT_ACTIVATION = [query.activationEvent, get.activationEvent, schema.activationEvent, history.activationEvent, edit.activationEvent, revert.activationEvent, ...ORCHESTRATION_ACTIVATION] as const;
 
 /* ---------- 字段的键 ---------- */
 
@@ -575,7 +584,7 @@ function revertMethod(services: Services): AgentToolImplementation {
     });
 }
 
-/** 六个方法的实现，按工具 id。 */
+/** canon 自带十一个方法的实现，按工具 id。 */
 export function canonObjectMethods(services: CanonAgentServices): Readonly<Record<string, AgentToolImplementation>> {
     return {
         [OBJECT_TOOL_IDS.query]: queryMethod(services),
@@ -584,5 +593,6 @@ export function canonObjectMethods(services: CanonAgentServices): Readonly<Recor
         [OBJECT_TOOL_IDS.history]: historyMethod(services),
         [OBJECT_TOOL_IDS.edit]: editMethod(services),
         [OBJECT_TOOL_IDS.revert]: revertMethod(services),
+        ...canonOrchestrationMethods(services),
     };
 }

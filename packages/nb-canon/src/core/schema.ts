@@ -246,7 +246,16 @@ export const StoryChangeSchema = Type.Object({
     cast: Type.Optional(Type.Array(CastMemberSchema)),
     /** 时间说法（canon.time）。 */
     when: Type.Optional(Type.Array(StatementSchema)),
+    /** 直接承接的前因剧情变更 id 列表（model.md 输出 39）。 */
+    causedBy: Type.Optional(Type.Array(Id)),
+    /** 日常/独立拍标记：不需接入因果网，与非空 `causedBy` 互斥（model.md 输出 39）。 */
+    standalone: Type.Optional(Type.Boolean()),
 });
+
+/** 活页夹层级节点（project.md 输出 28）：保留嵌套 `<group title>` 与 `<chapter id>`。 */
+export type BinderNode =
+    | {readonly kind: "group"; readonly title: string; readonly children: readonly BinderNode[]}
+    | {readonly kind: "chapter"; readonly id: string};
 
 export const CheckSchema = Type.Object({
     id: Id,

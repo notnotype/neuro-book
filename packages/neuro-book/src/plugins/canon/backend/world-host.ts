@@ -19,7 +19,7 @@ import {mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {buildDiagnosticRegistry, buildMarkRegistry, buildRegistry, buildTagRegistry} from "@notnotype/nb-canon";
-import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution} from "@notnotype/nb-canon";
+import type {Authorization, ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution} from "@notnotype/nb-canon";
 import {nodeFiles, WorldService} from "@notnotype/nb-canon/node";
 import {holdLock} from "@notnotype/nb-file-lock";
 import type {Calendar} from "@notnotype/nb-time";
@@ -28,6 +28,7 @@ import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import {descriptor} from "../plugin";
 import {withDefaultLayout} from "../shared/components";
+import {createAuthorSigner, type BrowserConfirmSignInput} from "./author-sign";
 import {BINDER_DIR, chapterOfFile, chapterText, chapterTitles, readBinder} from "./binder";
 
 const SETTLE_MS = 50;
@@ -49,11 +50,14 @@ export interface WorldHost {
     reportDataVersion(plugin: string, dataVersion: string): void;
     /** 作品设置里的历法与模糊词表变了（canon.time 输出 4、16）：交给世界服务；合法的历法记成最近一次合法的，存进 `.nbook`。 */
     setTime(raw: {readonly calendar: unknown; readonly fuzzy: unknown}): void;
+    /** 用宿主进程内临时密钥签发浏览器 `via: "confirm"` 授权；未配置 `projectId` 时未提供。 */
+    readonly signBrowserConfirm?: (input: BrowserConfirmSignInput) => readonly Authorization[];
     stop(): Promise<void>;
 }
 
-/** `report` 写一条诊断（入口传诊断服务的 `record`）。 */
-export function createWorldHost(root: string, report: (input: DiagnosticInput) => void): WorldHost {
+/** `report` 写一条诊断（入口传诊断服务的 `record`）；传入非空 `projectId` 时启用进程内临时 HMAC 作者确认签发与校验。 */
+export function createWorldHost(root: string, report: (input: DiagnosticInput) => void, projectId?: string): WorldHost {
+    const signer = projectId !== undefined && projectId.length > 0 ? createAuthorSigner(projectId) : null;
     const nbook = join(root, ".nbook");
     const logDir = join(nbook, "world", "log");
     const locks = join(nbook, "locks");
@@ -171,7 +175,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         const read = await readBinder(root);
         if (!read.ok) record("warn", "canon.binder.invalid", `活页夹清单坏了，保持原来的章序：${read.detail}`);
         // 标题取自章节文件名：改名也走这里（活页夹目录里任何变化都会重读清单），标题变了由世界服务发 `inputChanged`。
-        await current.setChapters(read.ok ? read.chapters : "invalid", read.ok ? read.lines : undefined, chapterTitles(root));
+        await current.setChapters(read.ok ? read.chapters : "invalid", read.ok ? read.lines : undefined, chapterTitles(root), read.ok ? read.groups : undefined);
     });
     const absorb = settled((current) => current.externalChanged());
 
@@ -244,8 +248,9 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
                     },
                     clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
                 },
+                ...(signer === null ? {} : {project: signer.project, verifyAuthorSource: signer.verify}),
             },
-            {chapters: binder.ok ? binder.chapters : "invalid", ...(binder.ok ? {chapterLines: binder.lines} : {}), chapterTitles: chapterTitles(root), registry: buildRegistry(components), marks: buildMarkRegistry(marks), diagnostics: buildDiagnosticRegistry(diagnostics), tags: buildTagRegistry(tags)},
+            {chapters: binder.ok ? binder.chapters : "invalid", ...(binder.ok ? {chapterLines: binder.lines, groups: binder.groups} : {}), chapterTitles: chapterTitles(root), registry: buildRegistry(components), marks: buildMarkRegistry(marks), diagnostics: buildDiagnosticRegistry(diagnostics), tags: buildTagRegistry(tags)},
         );
         if ("code" in opened) {
             record("warn", "canon.open.locked", "打开世界时世界日志的锁一直被占着，下一次调用再试");
@@ -350,8 +355,8 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
             item.registration = {...item.registration, dataVersion};
             service?.reportDataVersion(plugin, dataVersion);
         },
+        ...(signer === null ? {} : {signBrowserConfirm: signer.signBrowserConfirm}),
         stop: async () => {
-            stopped = true;
             for (const timer of timers) clearTimeout(timer);
             timers.clear();
             for (const watcher of watchers) watcher.close();

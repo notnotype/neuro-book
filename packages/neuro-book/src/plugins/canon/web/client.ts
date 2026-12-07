@@ -32,7 +32,7 @@ export function createCanonClient(access: (() => DelegatedRemoteAccess) | null):
 
     return {
         call,
-        publish: (request, token) => call("publish", {request, ...(token === undefined ? {} : {token})}),
+        publish: (request, token, authorConfirm) => call("publish", {request, ...(token === undefined ? {} : {token}), ...(authorConfirm === undefined ? {} : {authorConfirm})}),
         subscribe: async (listener) => {
             if (access === null) return unbound;
             const events = remote().events;

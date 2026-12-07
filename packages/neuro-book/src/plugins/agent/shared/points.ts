@@ -189,6 +189,8 @@ export const EvalObjectDeclarationSchema = Type.Object({
     docs: Type.Optional(Type.String()),
     /** 给人看的一句说明（界面文字）：Profile 页上这个对象那一行用（profile-settings.md 输出 28）；不写时用 `summary`。 */
     description: Type.Optional(TextSchema),
+    /** 允许别的插件往这个全局对象挂方法（contributions.md 输出 24、25）。 */
+    extensible: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 export type AgentEvalObjectDeclaration = Static<typeof EvalObjectDeclarationSchema>;
 

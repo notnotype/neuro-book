@@ -13,6 +13,7 @@ import type {Component, ShallowRef} from "vue";
 
 import type {ComponentType, EntryOp} from "@notnotype/nb-canon";
 import {useText} from "@notnotype/nb-ui/text-port";
+import type {Text} from "@notnotype/nb-ui/text";
 
 import type {CanonClient} from "../shared/contracts";
 import {checklistGroup} from "./components/entry-page/component-checklist";
@@ -26,7 +27,7 @@ import {byKind, emptyDraft, newEntryOp, withKind} from "./new-entry";
 import type {NewEntryDraft, NewEntryPlace} from "./new-entry";
 import type {CanonNotices} from "./notices";
 import {defaultPosition} from "./positions";
-import {defaultComponents, ENTRY_KINDS, kindPresets} from "../shared/entry-kinds";
+import {defaultComponents, ENTRY_KINDS, hiddenEntryKinds, kindPresets} from "../shared/entry-kinds";
 import type {EntryKind} from "../shared/entry-kinds";
 import {useCanonText} from "./text";
 import {writeBlocked} from "./writable";
@@ -41,6 +42,8 @@ const ROOT = "";
 /** 随窗口的视图状态。 */
 export interface EntriesViewState {
     readonly expanded: ShallowRef<readonly string[]>;
+    /** 作者是否已手动改动过展开状态，或已完成首次默认展开（人物/剧情线）。 */
+    readonly expandedTouched?: ShallowRef<boolean>;
     /** 最后打开的条目；不在树里了就不显示选中。 */
     readonly selected: ShallowRef<string | undefined>;
     /** 开着的新建条目对话框里填的东西；关着时为 null。 */
@@ -53,8 +56,20 @@ export interface EntriesViewState {
 }
 
 export function entriesViewState(): EntriesViewState {
-    return {expanded: shallowRef([]), selected: shallowRef(undefined), creating: shallowRef(null), near: shallowRef(null)};
+    return {expanded: shallowRef([]), expandedTouched: shallowRef(false), selected: shallowRef(undefined), creating: shallowRef(null), near: shallowRef(null)};
 }
+
+/** 统一「故事」侧栏顶部的无框总览入口项（`canon.sidebar-items`）。 */
+export interface SidebarOverviewItem {
+    readonly id: string;
+    readonly title: Text;
+    readonly icon: string;
+    readonly command: string;
+    readonly pageType?: string;
+}
+
+/** 首次打开侧栏时默认展开的两个分组（author-ui.md 输出 2）。 */
+const DEFAULT_EXPANDED_FOLDERS: readonly string[] = [ENTRY_KINDS.person, ENTRY_KINDS.plotline];
 
 export interface EntriesViewHostOptions {
     /** 窗口没有绑定项目时为 null。 */
@@ -62,6 +77,12 @@ export interface EntriesViewHostOptions {
     readonly state: EntriesViewState;
     /** 打开条目页（命令 `nbook.canon.open-entry`）。 */
     readonly open: (id: string) => void;
+    /** 顶部无框平铺总览入口（`canon.sidebar-items`，已按 `order` 再按贡献 id 排好）。 */
+    readonly sidebarItems?: () => readonly SidebarOverviewItem[];
+    /** 编辑器当前活动组的页面类型 id（空串或 null 表示普通文件或空组）。 */
+    readonly activePageType?: () => string | null;
+    /** 点击顶部总览入口执行其声明的命令。 */
+    readonly runCommand?: (command: string) => void;
     /** 新建条目：对话框组件、世界客户端的读取与本窗口的提示。不给时没有新建（只测树的场景）。 */
     readonly create?: {
         readonly dialog: Component;
@@ -106,23 +127,50 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             const visible = viewVisible(props);
             const chapters = useWorldRead(world, "chapters", () => (visible.value || state.creating.value !== null ? {} : null));
             const position = computed(() => defaultPosition(chapters.value?.data?.items));
-            const positionKey = computed(() => JSON.stringify(position.value));
+            const registered = options.create?.kinds() ?? [];
+            const excludeKinds = [...new Set(hiddenEntryKinds(registered))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+            const queryKey = computed(() => JSON.stringify({position: position.value, excludeKinds}));
 
-            // 每层一个分页读取；位置变了全部换新的。展开列表里的条目 id 才读，收起的释放（读取层留着结果，再展开先显示旧的）。
+            // 每层一个分页读取；位置或隐藏种类变了全部换新的。展开列表里的条目 id 才读，收起的释放（读取层留着结果，再展开先显示旧的）。
             const handles = shallowRef(new Map<string, {readonly list: ListHandle<"tree">; readonly at: string}>());
             const sync = (): void => {
                 const wanted = new Set(visible.value ? [ROOT, ...state.expanded.value.filter((id) => !id.startsWith("folder:"))] : []);
                 const next = new Map<string, {readonly list: ListHandle<"tree">; readonly at: string}>();
                 for (const [parent, held] of handles.value) {
-                    if (wanted.has(parent) && held.at === positionKey.value) next.set(parent, held);
+                    if (wanted.has(parent) && held.at === queryKey.value) next.set(parent, held);
                     else held.list.release();
                 }
                 for (const parent of wanted) {
-                    if (!next.has(parent)) next.set(parent, {list: world.list("tree", {parent: parent === ROOT ? null : parent, position: position.value}, PAGE), at: positionKey.value});
+                    if (!next.has(parent)) {
+                        next.set(parent, {
+                            list: world.list("tree", {
+                                parent: parent === ROOT ? null : parent,
+                                position: position.value,
+                                ...(excludeKinds.length > 0 ? {excludeKinds} : {}),
+                            }, PAGE),
+                            at: queryKey.value,
+                        });
+                    }
                 }
                 handles.value = next;
             };
-            watch([() => state.expanded.value, positionKey, visible], sync, {immediate: true});
+            watch([() => state.expanded.value, queryKey, visible], sync, {immediate: true});
+            // 首次打开（无作者手动收起记录时）默认展开「人物」与「剧情线」两个分组（author-ui.md 输出 2）。
+            let localTouched = state.expandedTouched?.value === true || state.expanded.value.length > 0;
+            const markExpandedTouched = (): void => {
+                localTouched = true;
+                if (state.expandedTouched !== undefined) state.expandedTouched.value = true;
+            };
+            watch(() => {
+                const root = handles.value.get(ROOT)?.list.state.value;
+                return root === undefined ? null : {loading: root.loading, items: root.items};
+            }, (root) => {
+                if (localTouched || root === null || root.loading || root.items.length === 0) return;
+                const folders = new Set(root.items.map((item) => item.folder).filter((folder) => folder !== ""));
+                const initial = DEFAULT_EXPANDED_FOLDERS.filter((folder) => folders.has(folder)).map((folder) => `folder:${folder}`);
+                markExpandedTouched();
+                if (initial.length > 0) state.expanded.value = initial;
+            }, {immediate: true});
             onBeforeUnmount(() => {
                 for (const held of handles.value.values()) held.list.release();
             });
@@ -180,7 +228,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             }, {immediate: true});
             onBeforeUnmount(() => componentsRead?.release());
             // 种类的候选与默认模块：登记的种类挂上时读一次（只在装插件时变）；默认模块只留读到了的类型（输入一节：没登记、不可用的当作没写）。
-            const registered = create?.kinds() ?? [];
+            // `registered` 已在上方读取，供树 `excludeKinds` 与默认模块共用。
             const kindDefaults = computed<Record<string, readonly string[]>>(() => {
                 const available = new Set(components.value.map((type) => type.id));
                 return Object.fromEntries(registered.map((kind) => [kind.kind, defaultComponents(registered, kind.kind, available)]));
@@ -279,18 +327,50 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 create.notices.show({revision: result.value.revision, title});
             };
 
+            const overviewNav = () => {
+                const items = options.sidebarItems?.() ?? [];
+                if (items.length === 0) return null;
+                const active = options.activePageType?.() || null;
+                return h("nav", {
+                    class: "flex shrink-0 flex-col gap-0.5 border-b border-[var(--divider)] px-1.5 py-1.5",
+                    "aria-label": port.t(text("views.entries.overviewLabel")),
+                    "data-sidebar-items": "",
+                }, items.map((item) => {
+                    const isActive = item.pageType !== undefined && active === item.pageType;
+                    return h("button", {
+                        key: item.id,
+                        type: "button",
+                        class: [
+                            "flex h-7 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[length:var(--text-sm)] transition-colors nb-ui-focus-ring",
+                            isActive
+                                ? "bg-[var(--accent-bg)] font-medium text-[var(--text-main)]"
+                                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]",
+                        ],
+                        "data-sidebar-item": item.id,
+                        "data-active": isActive ? "true" : undefined,
+                        "aria-current": isActive ? "page" : undefined,
+                        onClick: () => options.runCommand?.(item.command),
+                    }, [
+                        h("span", {class: [item.icon, "size-4 shrink-0", isActive ? "text-[var(--accent-main)]" : "text-[var(--text-muted)]"], "aria-hidden": "true"}),
+                        h("span", {class: "min-w-0 truncate"}, port.t(item.title)),
+                    ]);
+                }));
+            };
+
             // 视图声明 `layout: "fill"`：外壳不替它滚，撑满视图的高度，树在自己里面滚。
             return () => h("div", {class: "flex h-full min-h-0 flex-col"}, [
+                overviewNav(),
                 h(tree, {
+                    class: "min-h-0 flex-1",
                     layers: layers.value,
                     disconnected: world.connection.value === "ended",
                     onRetry: () => void world.retry(),
                     expanded: state.expanded.value,
                     ...(selected.value === undefined ? {} : {selected: selected.value}),
                     "onUpdate:expanded": (value: string[]) => {
+                        markExpandedTouched();
                         state.expanded.value = value;
                     },
-                    onMore: (parent: string | null) => void handles.value.get(parent ?? ROOT)?.list.more(),
                     onOpen: (id: string) => {
                         state.selected.value = id;
                         options.open(id);

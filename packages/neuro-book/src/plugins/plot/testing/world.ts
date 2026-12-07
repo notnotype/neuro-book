@@ -10,6 +10,7 @@ import type {CastMember, ComponentDeclaration, Decision, Entry, Mark, Patch, Pla
 import {createWorldReadView} from "@notnotype/nb-canon/node";
 import type {CanonReadView} from "@notnotype/nb-canon/schema";
 
+import {BUILTIN_COMPONENTS, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
 import {COMPONENT_IDS, PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "../shared/declarations";
 import {signAuthorization, TEST_PROJECT, verifyTestSource} from "./authorization";
 
@@ -18,7 +19,7 @@ const PERSON = {id: "test.person", label: "人物", namespace: "character", vers
 /** 剧情世界的登记：剧情插件的 Component、标注种类与诊断，加一个测试用的人物类型；`extra` 是个别测试另要的 Component。 */
 export function plotRegistries(extra: readonly ComponentDeclaration[] = []) {
     return {
-        registry: buildRegistry([...PLOT_COMPONENTS, PERSON, ...extra]),
+        registry: buildRegistry([...PLOT_COMPONENTS, BUILTIN_COMPONENTS.find((item) => item.id === REL_COMPONENT)!, PERSON, ...extra]),
         marks: buildMarkRegistry(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration}))),
         diagnostics: buildDiagnosticRegistry(PLOT_DIAGNOSTICS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration}))),
     };
@@ -28,7 +29,7 @@ export function plotRegistries(extra: readonly ComponentDeclaration[] = []) {
 export const drafts = {
     person: (id: string, name: string, extra: Partial<Entry> = {}): Entry => ({id, type: "人物", parent: null, folder: "", order: 0, init: {name, aliases: [], summary: "", text: [], data: {know: {type: COMPONENT_IDS.knowing, version: 1, enabled: true, fields: {知情: [], 听过的说法: null}}}}, ...extra}),
     point: (id: string, name: string, subject: string | null, fields: Record<string, unknown> = {}): Entry => ({id, type: "知识点", parent: subject, folder: "", order: 0, init: {name, aliases: [], summary: name, text: [], data: {point: {type: COMPONENT_IDS.point, version: 1, enabled: true, fields: {保密: "secret", 规则: null, 表现: null, 揭穿: null, 读者问题: null, ...fields}}}}}),
-    foreshadow: (id: string, name: string, fields: Record<string, unknown> = {}): Entry => ({id, type: "伏笔", parent: null, folder: "", order: 0, init: {name, aliases: [], summary: name, text: [], data: {fs: {type: COMPONENT_IDS.foreshadow, version: 1, enabled: true, fields: {种类: "setupPayoff", 重要程度: "main", 意图: "active", 答案: null, 物件: [], 参考间隔: null, ...fields}}}}}),
+    foreshadow: (id: string, name: string, fields: Record<string, unknown> = {}): Entry => ({id, type: "伏笔", parent: null, folder: "", order: 0, init: {name, aliases: [], summary: name, text: [], data: {fs: {type: COMPONENT_IDS.foreshadow, version: 1, enabled: true, fields: {种类: "setupPayoff", 重要程度: "main", 意图: "active", 答案: null, 物件: [], 相关: [], 参考间隔: null, ...fields}}}}}),
     /** 一个目标，挂在持有者下面；缺省进行、主要、想要。 */
     goal: (id: string, name: string, holder: string, fields: Record<string, unknown> = {}, extra: Partial<Entry> = {}): Entry => ({id, type: "目标", parent: holder, folder: "", order: 0, init: {name, aliases: [], summary: name, text: [], data: {goal: {type: COMPONENT_IDS.goal, version: 1, enabled: true, fields: {状态: "active", 轻重: "major", 层次: "want", 为什么: null, 基于: [], 冲突: [], 后继: null, 隐秘: null, ...fields}}}}, ...extra}),
     /** 一件物件（带测试用的人物类型，补丁改它的 `character.状态`）。 */

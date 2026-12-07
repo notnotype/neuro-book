@@ -155,7 +155,7 @@ export function peopleItems(gate: Gate, chapter: string, participants: readonly 
             lines.push(`目标：${gate.name(goal.id)}${goal.为什么 === null ? "" : `（${goal.为什么}）`}${goal.状态 === "blocked" ? "，受挫" : ""}`);
         }
         const read = view.entry(who, gate.frame.position, "planned");
-        const rows = read === null || read === "chapter-not-found" ? [] : ((read.namespaces.att?.fields.态度?.value as Array<Record<string, unknown>> | undefined) ?? []);
+        const rows = read === null || read === "chapter-not-found" ? [] : ((read.namespaces.rel?.fields.关系?.value as Array<Record<string, unknown>> | undefined) ?? []);
         for (const row of rows) {
             const object = String(row.id);
             if (object === who || !scene.has(object) || typeof row.态度 !== "string") continue;

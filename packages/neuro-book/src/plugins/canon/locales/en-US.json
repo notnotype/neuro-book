@@ -4,6 +4,9 @@
         "open-entry": {
             "title": "Open Entry"
         },
+        "open-chapter": {
+            "title": "Open Chapter Text"
+        },
         "new-entry": {
             "title": "New entry"
         },
@@ -25,7 +28,8 @@
     },
     "views": {
         "entries": {
-            "title": "Lore",
+            "title": "Story",
+            "overviewLabel": "Story overview",
             "actions": {
                 "nbook": {
                     "canon": {
@@ -150,6 +154,9 @@
         },
         "HeldItems": {
             "title": "Owned items"
+        },
+        "PlotlineCard": {
+            "title": "Plotline facts"
         }
     },
     "entry": {
@@ -430,6 +437,10 @@
         "confirm": "Revert",
         "notRevertable": "Chapter reorders cannot be reverted",
         "authorSource": "This change touches decisions, which the author must confirm in person; it cannot be reverted here yet",
+        "authorConfirmHeading": "This revert changes protected decisions and requires author confirmation:",
+        "authorConfirmCheck": "I confirm reverting these decisions",
+        "authorConfirmAction": "Confirm & revert",
+        "authorConfirmStale": "The world changed and preview refreshed; please confirm again",
         "notFound": "This change was not found",
         "untitled": "a change",
         "saved": "Revert “{{title}}”",
@@ -785,6 +796,8 @@
         "key": "Points to",
         "label": "Name",
         "semanticReadOnly": " (semantic: record a story note to change it)",
+        "semanticAnchorHint": "Creative edit updates the starting anchor",
+        "semanticNoteHint": "Record a story change note (leave empty to skip)",
         "addTitle": "Add an item to “{{field}}”",
         "editTitle": "Edit an item of “{{field}}”",
         "removeTitle": "Remove “{{item}}”",
@@ -1019,6 +1032,15 @@
         "count": "Quantity of {{name}}: {{count}}",
         "unknown": "unknown",
         "noRelation": "What relationship",
+        "notReduced": "Not yet summarized",
+        "rel": {
+            "target": "Target",
+            "relation": "Relation",
+            "attitude": "Attitude",
+            "appellation": "Appellation",
+            "causePrefix": "Cause: ",
+            "emptyValue": "—"
+        },
         "empty": {
             "skill": "No skills yet",
             "bag": "Nothing carried yet",
@@ -1037,5 +1059,35 @@
         "empty": "Nothing yet",
         "retry": "Retry",
         "more": "Show more"
+    },
+    "plotline": {
+        "level": {
+            "main": "Main",
+            "side": "Side",
+            "unset": "Unset tier"
+        },
+        "status": {
+            "active": "Active",
+            "paused": "Paused",
+            "resolved": "Resolved",
+            "abandoned": "Abandoned",
+            "unset": "Unset status"
+        },
+        "themeLabel": "Theme",
+        "summaryLabel": "Summary",
+        "summaryEmpty": "Write a brief arc summary…",
+        "fillPlaceholder": "Fill in",
+        "corePeopleLabel": "Core characters",
+        "corePeopleEmpty": "No core characters yet",
+        "roleEmpty": "Role",
+        "addPerson": "Add core character",
+        "openInWorkshop": "View in Story Workshop"
+    },
+    "virtualTab": {
+        "relEmpty": "No relationships recorded yet",
+        "relAdd": "Add relationship",
+        "knowEmpty": "No knowing records yet",
+        "knowAdd": "Add knowing record",
+        "removedHint": "This module was removed earlier and will be restored on first add"
     }
 }

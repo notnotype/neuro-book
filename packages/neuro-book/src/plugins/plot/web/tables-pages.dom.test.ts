@@ -88,7 +88,7 @@ describe("伏笔账本", () => {
         expect(doll.find('[data-cell="next"]').text()).toBe("第 2 章埋下");
         expect(doll.findAll("[data-node]")).toHaveLength(1);
         expect(doll.find("[data-node]").attributes("aria-label")).toBe("第 2 章埋下，打算写");
-        expect(egg.find('[data-cell="next"]').text()).toBe("没有打算");
+        expect(egg.find('[data-cell="next"]').text()).toBe("待排回收");
         expect(egg.find('[data-cell="next"]').classes().join(" ")).toContain("status-warning");
 
         await wrapper.findAll('[role="radio"]').find((radio) => radio.text().startsWith("已放弃"))!.trigger("click");

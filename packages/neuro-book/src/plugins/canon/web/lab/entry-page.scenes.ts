@@ -84,13 +84,13 @@ export const fixtures: LabFixture[] = [
             item("nbook.canon.panel", "数值", "i-lucide-gauge", "canon", {restore: true}),
             item("nbook.canon.inventory", "物品栏", "i-lucide-backpack", "canon"),
             item("nbook.canon.place", "地点", "i-lucide-map-pin", "canon"),
+            item("nbook.canon.rel", "关系", "i-lucide-users-round", "canon", {kinds: PERSON}),
             item("nbook.plot.knowing", "知道什么", "i-lucide-key-round", "plot", {kinds: PERSON}),
-            item("nbook.plot.attitude", "目标与态度", "i-lucide-target", "plot", {kinds: PERSON}),
             item("a.test.badge", "徽章", "i-lucide-award", "other"),
         ];
         const presets = [
             {id: "basic", label: "基本", components: ["nbook.canon.person", "nbook.canon.look"]},
-            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.plot.knowing", "nbook.plot.attitude"]},
+            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.rel", "nbook.plot.knowing"]},
         ];
         // 三十多个类型：列表封顶，在里面滚，搜索框与模板留在上面。
         const many = [

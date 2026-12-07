@@ -5,6 +5,9 @@
  */
 import {computed} from "vue";
 
+import {Button, IconButton} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
+
 import type {ComponentViewContext} from "nbook/plugins/canon/web/component-views";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
@@ -20,7 +23,11 @@ const props = defineProps<{
 }>();
 
 const text = usePlotText();
+const port = useText();
 const read = props.reads.useExternal("person", () => ({person: props.context.entry, position: props.context.position, mode: props.context.mode}), (input) => props.client.call("person", input));
+const blockedReason = computed(() => (props.context.blocked === null ? "" : port.t(props.context.blocked)));
+const canEditList = computed(() => props.context.listAdd !== undefined && props.context.blocked === null);
+const HEARD_FIELDS = ["听过的说法"] as const;
 const data = computed(() => read.value?.data);
 const chaptersRead = props.reads.useRead("chapters", () => ({}));
 const chapters = computed(() => chapterIndex(chaptersRead.value?.data?.items));
@@ -39,6 +46,12 @@ const groups = computed(() => [
 
 <template>
     <div class="flex flex-col gap-5 text-[length:var(--text-sm)]" data-knowing-view>
+        <div v-if="props.context.listAdd !== undefined" class="flex items-center justify-end">
+            <Button size="sm" variant="ghost" :disabled="!canEditList" :title="blockedReason || undefined" data-knowing-add @click="props.context.listAdd?.('知情')">
+                <span class="i-lucide-plus size-3.5" aria-hidden="true" />
+                {{ text("knowing.add") }}
+            </Button>
+        </div>
         <!-- 读到过的留着旧内容，失败的那一条放在上面；没读到过时只有它（canon/author-ui.md 输出 26）。 -->
         <ReadFailure v-if="read?.error" :failure="read.error" @retry="props.reads.retry()" />
         <p v-if="read === null || read.loading" role="status" aria-busy="true" class="text-[var(--text-muted)]">{{ text("page.loading") }}</p>
@@ -53,9 +66,24 @@ const groups = computed(() => [
                         <button type="button" class="min-w-0 text-left text-[var(--accent-main)] hover:underline" data-cell="name" @click="props.context.open({kind: 'entry', id: row.point})">{{ nameOf(row.point) }}</button>
                         <span v-if="knowingDetail(row, nameOf, text) !== ''" class="min-w-0 grow basis-48 text-[var(--text-secondary)]" data-cell="detail">{{ knowingDetail(row, nameOf, text) }}</span>
                         <span v-if="row.origin !== null" class="ml-auto text-[length:var(--text-xs)] text-[var(--text-muted)]" data-cell="origin">{{ originLabel(row.origin, chapters, lineName, text) }}</span>
+                        <IconButton
+                            v-if="props.context.listEdit !== undefined && row.degree !== 'none'"
+                            size="sm"
+                            icon-class="i-lucide-pencil"
+                            :class="row.origin === null ? 'ml-auto' : ''"
+                            :disabled="props.context.blocked !== null"
+                            :title="blockedReason || text('knowing.edit')"
+                            :aria-label="text('knowing.edit')"
+                            @click="props.context.listEdit?.('知情', row.point)"
+                        />
                     </li>
                 </ul>
             </section>
         </template>
+        <!-- 显式保留独立语义字段 know.听过的说法 的可写区（去掉默认版式末尾冗余 <Fields /> 后不丢失该字段入口）。 -->
+        <section class="border-t border-[var(--divider)] pt-4" data-knowing-heard>
+            <h3 class="mb-1 text-[length:var(--text-xs)] font-semibold text-[var(--text-muted)]">{{ text("knowing.heard") }}</h3>
+            <component :is="props.context.FieldTable" :fields="HEARD_FIELDS" />
+        </section>
     </div>
 </template>

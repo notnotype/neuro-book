@@ -9,14 +9,16 @@ import {fail, provideRemote} from "@notnotype/nb-runtime/remote";
 import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import type {CoreSettings, JsonValue, ModelPort, ModelRequest, ModelResponse, ToolDeclaration} from "@notnotype/nb-harness/kernel/contracts";
 
+import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 import {modelsKey} from "nbook/plugins/models/shared/contracts";
+import {projectsKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
+import {PLOT_OBJECT_ACTIVATION, PLOT_OBJECT_CONTRIBUTIONS, plotObjectMethods} from "./agent-plot";
 import {ANSWER_SCHEMAS, ZERO_USAGE} from "../shared/checks";
 import type {AnswerKind, CheckRole, CheckUsage} from "../shared/checks";
 import {plotModelContract} from "../shared/model";
 import type {AskOutcome} from "../shared/model";
-
 const ROLES: Readonly<Record<CheckRole, string>> = {ledger: "main", reader: "fast"};
 const TOOL_ID = "plot.answer";
 const PROFILE = "nbook.plot.check";
@@ -95,12 +97,18 @@ export const plotServerPlugin: PluginDefinition = {
     entries: [defineEntry({
         id: "server",
         location: "server",
-        dependencies: [{key: modelsKey, required: false}],
+        activationEvents: [...PLOT_OBJECT_ACTIVATION],
+        dependencies: [{key: modelsKey, required: false}, {key: projectsKey, required: false}],
+        contributions: [...PLOT_OBJECT_CONTRIBUTIONS],
         remoteProvides: [plotModelContract],
         activate: async (context) => {
-            const models = await context.services.resolve(modelsKey);
+            const [models, projects] = await Promise.all([context.services.resolve(modelsKey), context.services.resolve(projectsKey)]);
             const port = models.status === "resolved" ? models.instance.port() : null;
-            return {remote: [provideRemote(plotModelContract, (consumer) => plotModelImplementation(port, consumer))]};
+            const agentServices = {projects: projects.status === "resolved" ? projects.instance : null, remote: context.remote};
+            return {
+                remote: [provideRemote(plotModelContract, (consumer) => plotModelImplementation(port, consumer))],
+                contributions: {[TOOLS_POINT]: plotObjectMethods(agentServices)},
+            };
         },
     })],
 };

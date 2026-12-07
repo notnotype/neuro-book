@@ -410,7 +410,7 @@ describe("条目页", () => {
         const tabs = () => wrapper.findAll("[role='tab']").map((tab) => tab.text().replace(/\s+/gu, ""));
         // 作品里还没有剧情变更：没有“情节”（输出 9）。
         await waitUntil("分页", () => tabs().includes("文字") && tabs().includes("数值"));
-        expect(tabs()).toEqual(["人物", "文字", "数值"]);
+        expect(tabs()).toEqual(["人物", "关系", "文字", "数值"]);
         // 分页图标（名字前的第一个图标，后面的是看法菜单的箭头）取类型声明的 `icon`：人物、数值各是自己的图标。
         const iconOf = (name: string): string | undefined => [...(wrapper.findAll("[role='tab']").find((tab) => tab.text().replace(/\s+/gu, "") === name)?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((name) => name.startsWith("i-lucide-"));
         expect([iconOf("人物"), iconOf("数值")]).toEqual(["i-lucide-user-round", "i-lucide-gauge"]);
@@ -419,7 +419,7 @@ describe("条目页", () => {
         // “＋”里能加的：适用于人物的（形象、境界、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章、物品、组织、地点、物种，同样按类型登记的先后）接在后面。
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
         await waitUntil("能加的模块", () => addable().includes("徽章"));
-        expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "物种"]);
+        expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "剧情线", "物种"]);
         // 点“＋”开条目属性，焦点在模块一栏的搜索框：登记了的全部类型，按登记它的插件分组（别的插件的徽章归“插件”），标出条目上已经有的；
         // 人物的三个模板（输出 41）。
         const body = new DOMWrapper(document.body);
@@ -442,7 +442,7 @@ describe("条目页", () => {
         await body.get("[data-entry-properties-save]").trigger("click");
         await waitUntil("指名的失败", () => document.body.querySelector("[role='dialog']")?.textContent?.includes("“数值”模块已经加上了") === true);
         expect(opened()).toBe(true);
-        expect(tabs()).toEqual(["人物", "文字", "数值"]);
+        expect(tabs()).toEqual(["人物", "关系", "文字", "数值"]);
         // 开着的时候写不了了（换到算上计划）：对话框关上；回来再开，勾选清空。
         state.planned = true;
         await waitUntil("写不了时关上", () => !opened());
@@ -458,7 +458,7 @@ describe("条目页", () => {
         expect(body.get("[data-entry-properties-summary]").text()).toBe("加上 形象、徽章、技能、物品栏、关系");
         await body.get("[data-entry-properties-save]").trigger("click");
         await waitUntil("切到形象", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "形象");
-        expect(tabs()).toEqual(["人物", "形象", "文字", "数值", "徽章", "物品栏", "关系", "技能"]);
+        expect(tabs()).toEqual(["人物", "关系", "形象", "文字", "数值", "徽章", "物品栏", "技能"]);
         await waitUntil("对话框关上", () => !opened());
         expect(wrapper.get("[data-notice-bar]").text()).toContain("加上“形象”、“徽章”、“技能”、“物品栏”和“关系”这几个模块");
         await waitUntil("焦点回到“＋”", () => document.activeElement === wrapper.get("[data-add-component]").element);
@@ -559,8 +559,7 @@ describe("条目页", () => {
         const sister = person("星瑾");
         const ids = await publish(other.canon, [star, sister]);
         const view = await tree();
-        await waitUntil("分组", () => view.find('[data-tree-id="folder:人物"]').exists());
-        await view.get('[data-tree-id="folder:人物"]').trigger("click");
+        // “人物”分组首次打开默认展开，直接能看到星瑕与星瑾。
         await waitUntil("条目出现", () => view.find(`[data-tree-id="${ids[sister.id]!}"]`).exists());
         const selected = (id: string) => view.get(`[data-tree-id="${id}"]`).attributes("aria-selected") === "true";
 
@@ -1762,10 +1761,13 @@ describe("世界只读（验收 8 的前一半）", () => {
         expect(wrapper.get("[data-edit='panel.存款']").attributes("disabled")).toBeDefined();
         // 按钮在没填的时候本来就不可用，看输入框：只读时连输入都不让填。
         expect(wrapper.findAll("[data-record-form] input").map((input) => input.attributes("disabled") !== undefined)).toEqual([true, true]);
-        // 模块分页的“编辑版式”同样不可用，悬停写原因。
+        // 模块分页的“编辑版式”收拢进“…”菜单，同样不可用且悬停写原因。
         state.tab = "data:character";
-        await waitUntil("“编辑版式”", () => wrapper.find("[data-layout-edit]").exists());
-        expect([wrapper.get("[data-layout-edit]").attributes("disabled"), wrapper.get("[data-layout-edit]").attributes("title")]).toEqual(["", expect.stringContaining("世界只读")]);
+        await waitUntil("人物分页切入", () => wrapper.find("[data-facts-card]").exists() && wrapper.find("[data-layout-more]").exists());
+        await wrapper.get("[data-layout-more]").trigger("click");
+        await waitUntil("“编辑版式”菜单项", () => document.body.querySelector("[data-layout-edit]") !== null);
+        const editItem = document.body.querySelector<HTMLElement>("[data-layout-edit]")!.closest<HTMLElement>("[role='menuitem']")!;
+        expect([editItem.getAttribute("aria-disabled") ?? editItem.getAttribute("data-disabled"), editItem.getAttribute("title")]).toEqual([expect.anything(), expect.stringContaining("世界只读")]);
     });
 });
 
@@ -2343,7 +2345,7 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         state.tab = "data:rel";
         await waitUntil("关系分页", () => wrapper.find(`[data-module-list='rel'] [data-open-entry='${ids[sister.id]!}']`).exists());
         const rows = wrapper.findAll("[data-module-list='rel'] [data-element]").map((row) => row.text().replace(/\s+/gu, ""));
-        expect(rows).toEqual(["星瑾妹妹相依为命", "魔法精灵什么关系"]);
+        expect(rows).toEqual(["星瑾妹妹相依为命——", "魔法精灵什么关系——"]);
     });
 });
 
@@ -2604,8 +2606,15 @@ describe("编辑版式（w00055 t08）", () => {
         return read.value;
     };
     const startLayout = async (wrapper: ReturnType<typeof mount>): Promise<void> => {
-        await waitUntil("“编辑版式”", () => wrapper.find("[data-layout-edit]").exists() && wrapper.get("[data-layout-edit]").attributes("disabled") === undefined);
-        await wrapper.get("[data-layout-edit]").trigger("click");
+        await waitUntil("“…”菜单或“编辑版式”", () => wrapper.find("[data-layout-more]").exists() || wrapper.find("[data-layout-edit]").exists());
+        const direct = wrapper.find("[data-layout-edit]");
+        if (direct.exists()) {
+            await direct.trigger("click");
+        } else {
+            await wrapper.get("[data-layout-more]").trigger("click");
+            await waitUntil("“编辑版式”菜单项", () => document.body.querySelector("[data-layout-edit]") !== null);
+            document.body.querySelector<HTMLElement>("[data-layout-edit]")!.closest<HTMLElement>("[role='menuitem']")!.click();
+        }
         await waitUntil("版式的编辑视图", () => sourceArea(wrapper) !== null);
     };
 
@@ -2655,8 +2664,10 @@ describe("编辑版式（w00055 t08）", () => {
         const {wrapper, state} = await open(id);
         state.tab = "data:character";
         state.textMode = "rich";
-        await waitUntil("“编辑版式”", () => wrapper.find("[data-layout-edit]").exists() && wrapper.get("[data-layout-edit]").attributes("disabled") === undefined);
-        await wrapper.get("[data-layout-edit]").trigger("click");
+        await waitUntil("“…”菜单", () => wrapper.find("[data-layout-more]").exists());
+        await wrapper.get("[data-layout-more]").trigger("click");
+        await waitUntil("“编辑版式”菜单项", () => document.body.querySelector("[data-layout-edit]") !== null);
+        document.body.querySelector<HTMLElement>("[data-layout-edit]")!.closest<HTMLElement>("[role='menuitem']")!.click();
         const editor = (): Element | null => (wrapper.element as Element).querySelector("[data-layout-editor]");
         await waitUntil("资料卡挂上", () => (editor()?.querySelector("[data-chip-view='live'] [data-facts-card]") ?? null) !== null);
         const card = editor()!.querySelector<HTMLElement>("[data-chip-view='live']")!;
@@ -2715,8 +2726,10 @@ describe("编辑版式（w00055 t08）", () => {
         await waitUntil("有稿", () => page.uncommitted!(id));
 
         state.tab = "data:panel";
-        await waitUntil("数值的“编辑版式”", () => wrapper.find("[data-layout-edit]").exists());
-        await wrapper.get("[data-layout-edit]").trigger("click");
+        await waitUntil("数值分页切入", () => wrapper.find("[data-panel-board]").exists() || wrapper.find("[data-edit='panel.存款']").exists());
+        await wrapper.get("[data-layout-more]").trigger("click");
+        await waitUntil("数值的“编辑版式”菜单项", () => document.body.querySelector("[data-layout-edit]") !== null);
+        document.body.querySelector<HTMLElement>("[data-layout-edit]")!.closest<HTMLElement>("[role='menuitem']")!.click();
         await waitUntil("挡住了", () => wrapper.text().includes("先提交或放弃“人物”的版式改动"));
         expect(sourceArea(wrapper)).toBeNull();
 

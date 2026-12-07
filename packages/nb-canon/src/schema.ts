@@ -5,6 +5,8 @@
 
 export * from "./core/schema";
 export {buildRegistry, generateFieldId, type ComponentDeclaration, type ComponentRegistry, type ComponentType, type RegistryDiagnostic} from "./components/registry";
+export {compareIds} from "./core/ids";
+export {ChapterOrder, compareRanks, compareTie, placementRank, type OrderTie, type Rank} from "./core/position";
 export type {ChangedAt, ChangeOutcome, EntryView, EventKey, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PlanProgress} from "./engine/types";
 export {paragraphsOf, type Occurrence, type TellingPosition} from "./world/tellings";
 export {valueAt, type ViewValue} from "./core/view-value";

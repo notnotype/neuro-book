@@ -84,6 +84,8 @@ export interface EditorComponentsService {
 export const editorComponentsKey: ServiceKey<EditorComponentsService> = defineServiceKey<EditorComponentsService>("nbook.editor/components");
 
 export const EDITOR_PAGES_POINT = "editor.pages";
+/** 公开状态键：当前活动组的页面标签类型 id（普通文件或空组为空串）。 */
+export const EDITOR_ACTIVE_PAGE_TYPE_KEY = "nbook.editor/activePageType";
 
 /**
  * 编辑区标题的菜单位置（docs/specs/workbench/editor.md 输出 34，菜单项的共同规则见 docs/specs/workbench/menus.md）：活动编辑组

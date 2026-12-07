@@ -6,6 +6,7 @@
 import type {Component, ComputedRef, Ref} from "vue";
 
 import type {ReadPosition} from "@notnotype/nb-canon/schema";
+import type {Text} from "@notnotype/nb-ui/text";
 
 import type {CanonFailure, CanonInput, CanonMethod, CanonOutputs, CanonResult} from "./contracts";
 
@@ -89,6 +90,12 @@ export interface CanonReads {
     readonly connection: Readonly<Ref<WorldConnection>>;
     /** 重试：订阅被提供方结束以后重新订阅、按当前版本重读（输出 27）；连接在线时把读失败了的读取（世界的与外部的）再读一次。 */
     retry(): Promise<void>;
+    /** 经窗口读取层协调的写入（含 `unknown-outcome` 查结局与返回前本窗口重读）；未绑定项目时返回 `no-project`。 */
+    write<M extends WriteMethod>(method: M, input: CanonInput<M>): Promise<CanonResult<CanonOutputs[M]>>;
+    /** 当前已知的世界版本号；未读到或未绑定项目时为 null。 */
+    readonly version: ComputedRef<number | null>;
+    /** 当前窗口不能写入的原因（断开、只读、独占等）；可写时为 null。 */
+    readonly writeBlocked: ComputedRef<Text | null>;
     useRead<M extends ReadMethod>(method: M, input: () => CanonInput<M> | null): ComputedRef<ReadState<CanonOutputs[M]> | null>;
     useList<M extends ListMethod>(method: M, input: () => Omit<CanonInput<M>, "cursor" | "limit"> | null, pageSize?: number): {readonly state: ComputedRef<PagedState<CanonOutputs[M], ListItem<M>> | null>; more(): void};
     /** `method` 与输入一起决定合并的键（读取层另加调用方插件的 id）：同一个方法、同一份输入，取数必须给出同样的东西。 */

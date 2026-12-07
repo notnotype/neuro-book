@@ -117,8 +117,14 @@ export function defaultLayoutDoc(catalog: ViewCatalog, containers: ContainerCata
  * 用户拖出的容器都一样，`removeTab` 收空面板），它的隐式容器 `view:<旧 id>` 从入口顺序里清掉。后者是 `settleContainers`“声明的与隐式容器的 id
  * 留着、成员回来时回到原位”的例外：被取代的视图不会回来。没有改动时返回原对象。
  */
+/** 跨插件退役、不再注册的旧视图（布局恢复时做一次性清理，不留缺失占位；views.md `replaces` 仅限同插件）。 */
+const RETIRED_VIEWS: readonly string[] = ["nbook.plot.sidebar"];
+
 function retireReplacedViews(doc: LayoutDoc, catalog: ViewCatalog): LayoutDoc {
-    const retired = new Set([...catalog.values()].flatMap((declaration) => declaration.replaces ?? []).filter((old) => !catalog.has(old)));
+    const retired = new Set([
+        ...RETIRED_VIEWS,
+        ...[...catalog.values()].flatMap((declaration) => declaration.replaces ?? []),
+    ].filter((old) => !catalog.has(old)));
     if (retired.size === 0) return doc;
     let next = doc;
     for (const old of retired) {

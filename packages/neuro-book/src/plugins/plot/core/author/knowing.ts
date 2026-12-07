@@ -276,7 +276,7 @@ export function pointRelated(view: CanonReadView, mode: Mode, position: ReadPosi
             continue;
         }
         const read = view.entry(entry.id, position, mode);
-        const list = read === null || read === "chapter-not-found" ? null : read.namespaces.att?.fields.态度?.value;
+        const list = read === null || read === "chapter-not-found" ? null : read.namespaces.rel?.fields.关系?.value;
         if (!Array.isArray(list)) continue;
         for (const element of list as Array<Record<string, unknown>>) {
             if ((element.起因 as {ref?: unknown} | null | undefined)?.ref === point) attitudes.push({holder: entry.id, object: String(element.id)});

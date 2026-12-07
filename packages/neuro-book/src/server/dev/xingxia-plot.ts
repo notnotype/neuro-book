@@ -18,6 +18,7 @@
 import type {Mark, Placement, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon";
 import type {WorldService} from "@notnotype/nb-canon/node";
 
+import {PLOTLINE_COMPONENT, REL_COMPONENT} from "../../plugins/canon/shared/components";
 import {COMPONENT_IDS, MARK_IDS} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
 
@@ -47,7 +48,7 @@ function point(id: string, name: string, subject: string, fields: Record<string,
 
 function foreshadow(id: string, name: string, fields: Record<string, unknown>): Puts[number] {
     return {ref: {kind: "entry", id}, after: {id, type: "伏笔", parent: null, folder: "伏笔", order: 0, init: {name, aliases: [], summary: "", text: [], data: {
-        fs: {type: COMPONENT_IDS.foreshadow, version: 1, enabled: true, fields: {种类: "setupPayoff", 重要程度: "side", 意图: "active", 答案: null, 物件: [], 参考间隔: null, ...fields}},
+        fs: {type: COMPONENT_IDS.foreshadow, version: 1, enabled: true, fields: {种类: "setupPayoff", 重要程度: "side", 意图: "active", 答案: null, 物件: [], 相关: [], 参考间隔: null, ...fields}},
     }}}};
 }
 
@@ -88,24 +89,43 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     ]);
     const [k1, k2, k3, k4, k5] = ["tmp:k1", "tmp:k2", "tmp:k3", "tmp:k4", "tmp:k5"].map((id) => points[id]!) as [string, string, string, string, string];
 
-    // 人物启用知情与态度：初值里谁知道什么、对谁什么态度。
+    // 人物启用知情与合并后的关系（含态度/起因/称呼）：初值里谁知道什么、对谁什么关系与态度。
     type StoredEntry = {init: {data: Record<string, unknown>}} & Record<string, unknown>;
-    const withPlot = (id: string, known: readonly Record<string, unknown>[], attitudes: readonly Record<string, unknown>[]): Puts[number] => {
+    const withPlot = (id: string, known: readonly Record<string, unknown>[], relations: readonly Record<string, unknown>[]): Puts[number] => {
         const entry = stored<StoredEntry>(service, {kind: "entry", id});
+        const existingRel = (entry.init.data.rel as {fields?: {关系?: readonly Record<string, unknown>[]}} | undefined)?.fields?.关系 ?? [];
+        const merged = new Map<string, Record<string, unknown>>();
+        for (const row of existingRel) merged.set(String(row.id), {...row});
+        for (const row of relations) merged.set(String(row.id), {...(merged.get(String(row.id)) ?? {}), ...row});
         return {ref: {kind: "entry", id}, after: {...entry, init: {...entry.init, data: {
             ...entry.init.data,
             know: {type: COMPONENT_IDS.knowing, version: 1, enabled: true, fields: {知情: known, 听过的说法: null}},
-            att: {type: COMPONENT_IDS.attitude, version: 1, enabled: true, fields: {态度: attitudes}},
+            ...(merged.size > 0 || entry.init.data.rel !== undefined ? {rel: {type: REL_COMPONENT, version: 1, enabled: true, fields: {关系: [...merged.values()]}}} : {}),
         }}}} as Puts[number];
     };
-    await publish(service, "知情与态度", [
-        withPlot(xia, [{id: k1, 程度: "knows"}, {id: k2, 程度: "knows"}, {id: k3, 程度: "knows"}, {id: k5, 程度: "knows"}], [{id: jin, 态度: "想补偿她，又不知道怎么开口", 起因: null, 称呼: "星瑾"}]),
-        withPlot(jin, [{id: k2, 程度: "forgot", 备注: "六岁那年见过哥哥变身，后来忘了"}], [{id: xia, 态度: "还在生气，不肯领情", 起因: {ref: k3}, 称呼: "哥哥"}]),
-        withPlot(hui, [{id: k1, 程度: "knows", 怎么知道: "witnessed"}, {id: k2, 程度: "knows"}, {id: k5, 程度: "knows"}], [{id: xia, 态度: "嘴上看热闹，真有事第一个到", 起因: null, 称呼: "瑕"}]),
+    await publish(service, "知情与关系态度", [
+        withPlot(xia, [{id: k1, 程度: "knows"}, {id: k2, 程度: "knows"}, {id: k3, 程度: "knows"}, {id: k5, 程度: "knows"}], [{id: jin, 关系: "妹妹", 态度: "想补偿她，又不知道怎么开口", 起因: null, 称呼: "星瑾"}]),
+        withPlot(jin, [{id: k2, 程度: "forgot", 备注: "六岁那年见过哥哥变身，后来忘了"}], [{id: xia, 关系: "哥哥", 态度: "还在生气，不肯领情", 起因: {ref: k3}, 称呼: "哥哥"}]),
+        withPlot(hui, [{id: k1, 程度: "knows", 怎么知道: "witnessed"}, {id: k2, 程度: "knows"}, {id: k5, 程度: "knows"}], [{id: xia, 关系: "挚友", 态度: "嘴上看热闹，真有事第一个到", 起因: null, 称呼: "瑕"}]),
         withPlot(parents, [{id: k4, 程度: "knows"}], []),
         withPlot(sprite, [{id: k2, 程度: "knows"}, {id: k4, 程度: "suspects"}], []),
         withPlot(relatives, [], []),
     ]);
+
+    // 样本自带的剧情线条目补上内置剧情线模块（w00039 t48）。
+    const linePut = (name: string, fields: Record<string, unknown>): Puts[number] | null => {
+        try {
+            const id = idOf(name);
+            const entry = stored<StoredEntry>(service, {kind: "entry", id});
+            return {ref: {kind: "entry", id}, after: {...entry, init: {...entry.init, data: {...entry.init.data, plotline: {type: PLOTLINE_COMPONENT, version: 1, enabled: true, fields}}}}} as Puts[number];
+        } catch {
+            return null;
+        }
+    };
+    const linePuts = [
+        linePut("做个好哥哥", {层级: "main", 状态: "active", 主题: "弥补缺席的那几年", 核心人物: [{id: xia, 角色: "主角"}, {id: jin, 角色: "妹妹"}], 简介: "星瑕隐瞒身份照顾星瑾的日常与和解主线"}),
+    ].filter((item): item is Puts[number] => item !== null);
+    if (linePuts.length > 0) await publish(service, "剧情线属性", linePuts);
 
     // 已有的剧情变更补记谁在场；前史的逃脱另带“揭示给在场的人”，彗因此知道那几年是被软禁（在场推出）。
     type StoredChange = StoryChangeDraft & Record<string, unknown>;
@@ -143,7 +163,7 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
         foreshadow("tmp:f1", "星瑾不吃煎蛋", {重要程度: "minor", 参考间隔: 1}),
         foreshadow("tmp:f2", "那张卡", {重要程度: "main"}),
         foreshadow("tmp:f3", "彗的五条建议", {}),
-        foreshadow("tmp:f4", "彗做的魔偶", {重要程度: "main", 答案: {ref: k5}, 物件: [{id: idOf("魔偶")}]}),
+        foreshadow("tmp:f4", "彗做的魔偶", {重要程度: "main", 答案: {ref: k5}, 物件: [{id: idOf("魔偶")}], 相关: [{id: hui, 说明: "制作者"}]}),
         foreshadow("tmp:f5", "被划掉的第五条", {意图: "dropped"}),
         foreshadow("tmp:f6", "淡金色的头发", {种类: "mystery"}),
     ]);

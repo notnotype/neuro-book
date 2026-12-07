@@ -14,7 +14,7 @@ import {highlightTool} from "./highlight";
 import {findTool, screenshotTool, snapshotTool} from "./tools";
 
 const declaration = descriptor.contributions!.find((item) => item.capability === "agent.evalObjects")!.declaration as AgentEvalObjectDeclaration;
-const ui = {name: declaration.name, plugin: descriptor.id, summary: declaration.summary, ...(declaration.docs === undefined ? {} : {docs: declaration.docs})};
+const ui = {name: declaration.name, plugin: descriptor.id, summary: declaration.summary, extensible: declaration.extensible === true, ...(declaration.docs === undefined ? {} : {docs: declaration.docs})};
 
 function method(tool: {readonly contribution: {readonly declaration: AgentToolDeclaration}}): EvalMethod {
     const {description, parameters, returns, errors, global} = tool.contribution.declaration;

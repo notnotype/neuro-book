@@ -29,7 +29,8 @@ import {plotProjectPlugin} from "../backend/plugin";
 import {descriptor} from "../plugin";
 import {addRow, drafts} from "../testing/world";
 import type {SecretsPageState} from "./pages";
-import {plotBrowserPlugin, SECRETS_PAGE, SIDEBAR_VIEW} from "./plugin";
+import {CANON_ENTRIES_VIEW_ID} from "nbook/plugins/canon/shared/contracts";
+import {plotBrowserPlugin, SECRETS_PAGE} from "./plugin";
 import {plotCatalogs} from "./text";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
@@ -110,16 +111,19 @@ describe("谁知道什么", () => {
         // 换分段时读取层先接着显示上一份结果，等行数变了再看留下的是哪几行。
         await waitUntil("筛过", () => wrapper.findAll("[data-secret-row]").length === 2);
         expect(wrapper.findAll("[data-secret-row] th").map((th) => th.text().replace(/保密|绝密/gu, ""))).toEqual(["哥哥就是星瑕", "那几年是被软禁"]);
-        expect(page.breadcrumbs!(undefined)?.map((crumb) => port.t(crumb.label))).toEqual(["剧情", "谁知道什么"]);
+        expect(page.breadcrumbs!(undefined)?.map((crumb) => port.t(crumb.label))).toEqual(["故事", "谁知道什么"]);
+        expect(page.breadcrumbs!(undefined)?.[0]?.command).toEqual({id: "nbook.view.open", args: {viewId: CANON_ENTRIES_VIEW_ID}});
     });
 
-    it("侧栏：三张表与剧情线", async () => {
+    it("统一「故事」侧栏：顶部 4 个总览入口与默认展开的剧情线（独立剧情侧栏已退役）", async () => {
         const {standIn} = await setup();
-        const view = standIn.view(SIDEBAR_VIEW);
-        expect(view.declaration).toMatchObject({location: "sidebar", order: 20});
+        const view = standIn.view(CANON_ENTRIES_VIEW_ID);
+        expect(view.declaration).toMatchObject({location: "sidebar"});
         const wrapper = mount(await view.implementation.load(), {global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
         await waitUntil("剧情线出来", () => wrapper.text().includes("做个好哥哥"), {timeoutMs: 10_000});
-        expect(wrapper.findAll("button").map((button) => button.text())).toEqual(["谁知道什么", "伏笔账本", "目标表", "做个好哥哥"]);
+        expect(wrapper.findAll("[data-sidebar-item]").map((button) => button.text().trim())).toEqual(["故事编排", "伏笔账本", "谁知道什么", "待定与约束"]);
+        // 目标条目在默认条目树中隐藏（hiddenInTree: true）。
+        expect(wrapper.text()).not.toContain("不让妹妹发现");
     });
 });

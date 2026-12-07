@@ -103,7 +103,7 @@ describe("编辑器与内核读法一致（输出 21）", () => {
     // 与内核文法测试同一类的随机主文字：标签夹在正文的各种写法里。
     const word = fc.constantFrom("甲", "乙丙", " ", "*强调*", "**粗**", "~~删~~", "`码 <V of=\"x\" />`", "\\<V of=\"y\" />", "评级 <A 级", "a < b", "[链](u)", String.fromCharCode(0xe000));
     const tag = fc.oneof(
-        fc.constantFrom("<V of=\"panel.a\" />", "<V entry=\"e2\" of=\"att.态度[e1].称呼\" />", "<V expr=\"panel.a > 0 ? '有 < 无' : '|'\" />", "<Ref id=\"e2\" />", "<Image src=\"a.png\" alt=\"说明\" />"),
+        fc.constantFrom("<V of=\"panel.a\" />", "<V entry=\"e2\" of=\"rel.关系[e1].称呼\" />", "<V expr=\"panel.a > 0 ? '有 < 无' : '|'\" />", "<Ref id=\"e2\" />", "<Image src=\"a.png\" alt=\"说明\" />"),
         fc.tuple(fc.array(word, {maxLength: 3}), fc.array(word, {maxLength: 3})).map(([yes, no]) => `<If test="panel.a || panel.b">${yes.join("")}<Else />${no.join("")}</If>`),
     );
     const line = fc.array(fc.oneof(word, tag), {minLength: 1, maxLength: 6}).map((parts) => parts.join("").trim()).filter((text) => text !== "");

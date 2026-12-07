@@ -63,7 +63,20 @@ const text = useCanonText();
                 <Input :model-value="props.label" @update:model-value="(value: string) => emit('update:label', value)" />
             </Field>
             <Field v-for="field in props.fields" :key="field.id" :label="field.label">
-                <p v-if="field.semantic && props.editing" class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ String(props.values[field.id] ?? "") || text("value.unknown") }}<span class="ml-2 text-[var(--text-muted)]">{{ text("list.semanticReadOnly") }}</span></p>
+                <template v-if="field.semantic && props.editing">
+                    <FieldInput
+                        :kind="field.kind"
+                        :value="props.values[field.id]"
+                        :label="field.label"
+                        :options="field.options ?? []"
+                        :unit="field.unit ?? ''"
+                        :ref-results="props.refResults"
+                        :ref-name="props.refNames[field.id]"
+                        @update:value="(value: unknown) => emit('update:value', field.id, value)"
+                        @search-ref="(query: string) => emit('search-ref', field.id, query)"
+                    />
+                    <p class="mt-1 text-[length:var(--text-xs)] text-[var(--text-muted)]" data-semantic-hint>{{ text(props.intent === "story" ? "list.semanticNoteHint" : "list.semanticAnchorHint") }}</p>
+                </template>
                 <FieldInput v-else :kind="field.kind" :value="props.values[field.id]" :label="field.label" :options="field.options ?? []" :unit="field.unit ?? ''" :ref-results="props.refResults" :ref-name="props.refNames[field.id]" @update:value="(value: unknown) => emit('update:value', field.id, value)" @search-ref="(query: string) => emit('search-ref', field.id, query)" />
             </Field>
             <div v-if="props.intents.length > 1" class="flex items-center gap-2 text-[length:var(--text-sm)]">
