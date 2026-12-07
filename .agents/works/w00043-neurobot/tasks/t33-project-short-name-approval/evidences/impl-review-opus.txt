@@ -1,0 +1,72 @@
+w00043 t33 实现审查（Opus，只读）：8f206201b..2d84093fd
+探针：/tmp/w00043-t33/review/scratch/t33-review.test.ts（真实项目子进程 projectHarness、真实 nbook.agent、假模型端点，与 permissions.test.ts 的 projectWorld 同一套；在实现 worktree 2d84093fd 跑）；基线对照 scratch/base/base-probe.test.ts（同一文件，tsconfig 指向主工作区 master f22c5b842，其 agent、nb-harness、files 源码与 8f206201b 相同，git diff --stat 为空）。日志：scratch/run1.log、run2.log（修后），scratch/base/run.log、run-div.log（修前）。
+
+### 1. 工具视图存着建起时的短名、审批视图每次现查：作品换短名后两边判的不是同一个目标，本书的拒绝规则被绕过、写进本书受保护目录（本次引入）
+- 严重程度：重要（权限放大；触发条件窄，见下）
+- 类别：安全（判定与执行不一致）、不变量
+- 位置：packages/neuro-book/src/plugins/agent/backend/resources.ts:33（`const shortName = … names.nameOf(context.project)` 在 sessionResources 建起时取一次）；tools.ts:353（工具的资源视图按会话、按工具、按提供方代次懒建一次，会话开着期间一直用）；nb-harness/src/kit/approval/hook.ts:75（审批每次调用 `options.files(context, null)` 现建视图，取表里当前的短名）。
+- 现象（真实运行时，run2.log 的 divergence 段）：本书 A 短名 book，会话 S（yolo，用户层拒绝 project://secret/** 写）先写一次、跑一次 shell（建起 write、shell 两个工具视图，快照 book）。A 停下后移出书架；另一个目录 Z/Book 登记得 book；A 再加回得 book-2；建一个带 Z/Book 的会话触发重读。之后 S 里：
+  - 对照 project://secret/ctl.md → denied rule-denied；
+  - write projects://book/secret/w.md → ok，结果头 [project://secret/w.md#…]，文件落进 A/secret/w.md（Z/Book 里没有）；
+  - shell `echo x > projects://book/secret/s.md` → ok，落进 A/secret/s.md。
+  审批按现查的表（A=book-2）不改写，把它当别的书 C 判，A 的规则不命中；执行按快照（A=book）改写成 A 的 id 写进 A。修前基线（base/run-div.log）同一场景两条都写进 C，A 不受影响——判定与执行一致，只是作用在 C 上。
+- 为什么是问题：判定对象与执行对象分叉，是审批合同（permissions.md 输出 8“规则对三种写法一致”的前提）最不该出的情形；后果既是绕过本书的拒绝规则，也是写错书（按登记表 projects://book 现在是 C）。coder 报告“剩余窄缝”只说“两边可能一时取到不同的表”，没写出这一后果。
+- 触发条件与窗口：要本书在会话开着时被移出再加回、且旧短名被别的作品占用（t32 之后，为换上保留汉字的新短名而移出再加回正是 runtime/projects.md 输出 1 推荐的做法）；会话要开着撑过项目宽限期（无引用 30 秒空闲关闭，IDLE_CLOSE_MS；项目宽限期缺省 5 分钟），即有别的引用持有（运行中的任务、另一窗口等）；模型还要用旧短名写。真实使用里罕见，但它是本次改动新引入的不一致，且修法比现在更简单。
+- 如何核实：bun test /tmp/w00043-t33/review/scratch/t33-review.test.ts -t divergence（在 packages/neuro-book 下跑，约 30 秒），看 T33REVIEW files 一行。
+- 建议改法：不在建起时存 shortName，在 expand 里每次 `names.nameOf(context.project)`（查 Map，成本可忽略；诊断已去重），工具视图、审批、内核资源接口与预览就总是同一张表。Spec resources.md 输出 1 的“主项目的短名在会话的资源视图建起时取一次（短名登记后不变）”随之改成“每次改写查入口维护的表”，并删去“短名登记后不变”这个前提（移出再加回会变，见 runtime/projects.md 输出 15）。剩下的只有“一次重读恰好落在审批与执行之间”的竞态，可记为已知限制。
+
+### 2. 规则 glob 也经同一个 expand：作品段用通配或花括号写短名的拒绝规则，在本书会话里不再拦本书的短名写法（本次引入的放松）；精确短名规则反而变成三写法等价，与 planned Spec 的已知限制句相反
+- 严重程度：重要（规则放松的回归 + 将要晋升的 Spec 句不实）
+- 类别：安全、合同一致性
+- 位置：nb-harness/src/kit/approval/hook.ts:76-81（expandGlob 把带方案的 glob 交给 files.expand）；resources.ts:43-46（新的短名分支对 glob 同样生效；parseAddress 不拒 `*`、`{}`）；rules.ts:135（`new Bun.Glob(glob)`，支持 `*` 与 `{a,b}`）；docs/specs/agent/permissions.md 输出 8 的 planned 句“规则里写成 projects://<短名>/… 时按字面比，与 id 写法不等价”。
+- 现象（真实运行时，修后 run1.log 与修前 base/run.log 的 globs 段；本书短名 book，yolo；规则 E=deny `projects://book/exact/**` 写，W=deny `projects://bo*/wild/**` 写）：
+  | 写法 | 修前 E | 修前 W | 修后 E | 修后 W |
+  | project:// | ok | ok | rule-denied | ok |
+  | projects://book/ | rule-denied | rule-denied | rule-denied | ok |
+  | projects://<id>/ | ok | ok | rule-denied | ok |
+  W 这类规则修前拦得住短名写法，修后一种写法都拦不住：短名写法被改写成 id，`bo*` 不匹配 id。`{book,draft}` 花括号列几本书的写法同理（Bun.Glob 支持，从代码推断，与 `bo*` 同一路径）。`projects://*/secret/**` 不受影响（`*` 匹配 id 段）。E 这类精确规则因 glob 本身也被改写，在本书会话里对三种写法都生效，与 Spec 的已知限制句正相反（在别的书的会话里仍按字面）。
+- 为什么是问题：用户与 Agent 看不到作品 id（resources.md 输出 23 条目不带 id），想按书写规则只能写短名；Spec 已知限制里“要拦就写全局地址的规则”实际也只能写短名。按短名通配或列举几本书的拒绝规则因此是现实写法，本次改动让它们在本书会话里静默失效。Spec 句不实会在晋升时进入合同。
+- 如何核实：bun test …/scratch/t33-review.test.ts -t "rule globs"（修后），与 …/scratch/base/base-probe.test.ts 同名用例（修前）对照 T33REVIEW globs 行。
+- 建议改法（按“最低限度”取一）：
+  a) 不加机制：Spec 改成如实描述——规则里精确写本书短名与另两种写法等价；作品段用通配或花括号写短名的规则在本书会话里不匹配本书的写法（已知限制），并在已知限制里写“按书写规则用精确短名或 project://”。
+  b) 若要保住修前行为：判定时对带短名写法的路径同时用改写前的原地址比一次（拒绝规则任一命中即拒），只改 nb-harness 的路径判定对象，不动执行。比 a) 多一个机制，交主会话取舍。
+  无论取哪个，补一条用例钉住 E 的三写法等价（现有用例都抓不到这一面）。
+
+### 3. 表里查不到主项目的短名时按“不改写”放行（fail-open）：除了重启后的首读窗口，“移出后有一次重读、再按原短名加回”会让开着的会话回到修前的缺口，直到下一次建会话或打开会话
+- 严重程度：建议（与修前行为相同，不是回归；修法是否偏紧交主会话取舍）
+- 类别：安全（fail-open）
+- 位置：project-names.ts:55-61（nameOf 交回 undefined）；resources.ts:43（shortName 为 undefined 时整个分支跳过，短名写法原样通过）；agent.ts 的 refreshNames 只在激活、beforeOpen、ensureName 发起。
+- 现象（真实运行时，run2.log 的 fail-open 段；修前 base/run.log 同一结果）：会话 S（本书 A=book，yolo，拒绝 project://secret/** 写）开着；A 停下后移出；建一个没有作品的会话触发重读（表里不再有 A）；A 按原目录加回，仍得 book、同一 id；之后 S 里对照 project://secret/ctl.md → rule-denied，而 write projects://book/secret/w.md → ok（结果头 [projects://book/…]，没改写），shell 重定向同样写成，A/secret 下两个文件都写出。结论不依赖探针里的 Bun.sleep(300)：若那次重读没落地，表里仍是 A=book，会被改写并 rule-denied；实际 ok，说明表里确已没有 A。另：重启后恢复的会话在激活那次读完成前、登记表读不了时走同一条 nameOf→undefined 路径（从代码推断；登记表读不了时执行端 projects.resolve 同样读不了，短名写法执行失败，不构成绕过）。
+- 为什么是问题：说明要求核对是否有 fail-open 路径。这一条存在，窗口是“到下一次有人建会话或打开会话”，在单用户长时间开着一个会话时可能很长；触发同样需要“会话开着时移出再加回”，与第 1 条同属窄场景。
+- 如何核实：bun test …/scratch/t33-review.test.ts -t fail-open。
+- 建议改法（二选一，或记为已知限制）：
+  a) 偏紧、不加机制：会话有主项目而 nameOf 查不到时，expand 对 `projects://<第一段不等于主项目 id>` 交回失败（如 invalid-address 之外的一个码），审批里算“算不出来”。代价：这段时间里读写别的书的短名写法也会报错。
+  b) 审批钩子（agent 侧的 permissions/index.ts）在 `projectNames.has(project)` 为假时先 await 一次 refresh 再判（复用现有 ensureName，不新增状态）；登记表卡住时只挂住这次调用。
+  若都不做，planned Spec 的已知限制里补一句“作品在会话开着期间移出再加回，到下一次建会话或打开会话前，本书短名写法不按 project:// 判”。
+
+### 4. 测试缺口：ensureName 没有用例钉住；两条诊断没有用例；现有三条用例抓不到第 1、2 条
+- 严重程度：建议
+- 类别：测试
+- 位置：permissions.test.ts 新 describe（三条用例）；agent.ts 的 ensureName；project-names.ts 的 project-name-unknown、project-names-unavailable。
+- 现象：
+  - coder 变异 B2（只删建会话前的定向等待）三遍全过：beforeOpen 发起的读总抢在第一次审批之前（中间隔一次模型往返）。ensureName 要守的“确定性”现有场地无法让它失败；它是否值得留，取决于有没有可观察的差别——没有用例能说明。
+  - 诊断是可观察输出（agent.project-name-unknown 去重、重读后清掉记录；agent.project-names-unavailable），两条都没有用例；去重与“重读后查得到就清掉、以后再查不到重新写”的逻辑完全没被执行过。
+  - 第 1 条（快照与现查分叉）与第 2 条（规则 glob 被改写）都不在三条用例的覆盖面里：用例 1 的规则全写 project://，用例 3 只看“入口激活以后登记”，没有“会话开着时移出、撞名、再加回”。
+- 为什么是问题：安全相关的改写，承重的时序（重读时机、表整张替换）只有一半有用例；诊断出口没人跑过，与仓库“注入的缺省实现要单独测”的教训同类。
+- 如何核实：读用例；变异 B2 日志 /tmp/w00043-t33/mutation-b-1..3.log。
+- 建议改法：
+  - 采纳第 1 条改法后，把 scratch 的 divergence 场景收成一条用例（真实 ProjectsService 的 unregister/register，h.clock.advance(GRACE_MS) 让项目停下，约 30 秒）：断言写进 A 的受保护目录被 rule-denied（或按改法得到一致的目标），C 不受影响。
+  - 第 2 条取 a) 时补一条“规则写精确短名，三写法都拦”的用例。
+  - 诊断：用 projectWorld 的诊断存储（或 report 收集）断言会话的主项目不在登记表时写一次 project-name-unknown、同一项目不重复；没有 projectsKey 的场地（agentWorld）不写。
+  - ensureName：若找不到可观察差别，考虑删掉它与 has()，只留 beforeOpen 的读（更简单）；若留，在注释里写清它防的是哪种先后，并接受“无用例钉住”。
+
+## 未发现问题的方面
+- 比较规则：执行端 projects-scheme.ts 经 projects.resolve 解析引用，registry.ts 的 resolve 先比 id 再按短名精确比较（===）；两处都没有 decodeURI 或 normalize（registry.ts:57 的 NFKC 与转小写只在登记时生成短名）。所以百分号编码、大小写不同或 NFD 写法的短名在改写与执行两边都“认不出”（执行得 not-found），不构成绕过；短名本身已是 NFKC、小写，不存在两个等价短名被当成不同的情况。
+- 启动与寿命：激活与 beforeOpen 只发起读不等，登记表卡住不挡激活与打开（第二个提交修法完整，sample.test 场景）；带作品的 create、startTask 在 table.gate() 之后、table.accept 之外等 ensureName，停止不等它，等完后 accept 对正在停止的表照旧拒绝。没有作品的建会话不等。
+- projectsKey 可选依赖：没有项目管理的实例 projects 为 null，refresh 直接返回、nameOf 不写诊断；files 插件在那种实例里也没有 projects 方案，行为一致。
+- 并发读：#started/#applied 只让后发起的结果生效，先发起、后回来的读不会盖回；读失败与抛出都写诊断。
+- 改写点：工具、eval 与插件工具的视图、内核资源接口与压缩放回（sessionFilesFor）、审批钩子与 modelReviewer 的 projectOf、审批预览都传同一份表；searchExcludes（resources.ts:213）对改写后的 id 写法根照样命中 /.nbook；present 把改写后的 id 写法显示成 project://（用例 1 断言）；bot:// 等归属根的改写在短名分支之后，互不干扰；web/session-host.ts 的短名识别在浏览器侧，不经审批。除第 1、2 条外没有发现绕过这份表、按前缀比地址的判定点。
+- 常见返工项：没有按错误文案分支、静默 catch、放宽断言、测试专用分支或跨包深导入；任务外代码未改。
+
+## 各级数量
+阻断 0，重要 2（第 1、2 条），建议 2（第 3、4 条）。
