@@ -1,6 +1,6 @@
 # 仓库现状
 
-截至 2026-10-27（master）。本文只记录仓库级现状；具体 TODO 以 GitHub Issue 为准，实现过程与证据以对应 Work/Task 为准。旧应用时期的现状记录见 [`docs/archived/project-status-2026-08-17.md`](docs/archived/project-status-2026-08-17.md)。
+截至 2026-10-27（master）。本文只记录仓库级现状；待办、实现过程与证据以对应 Work/Task 为准。旧应用时期的现状记录见 [`docs/archived/project-status-2026-08-17.md`](docs/archived/project-status-2026-08-17.md)。
 
 ## 当前方向
 
