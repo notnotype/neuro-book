@@ -17,10 +17,10 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import type {HostCapability} from "nbook/plugins/settings/testing/world";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
-import {createJsonlStore, defineProfile} from "@notnotype/nb-harness/kernel";
+import {createJsonlStore, defineProfile, optional} from "@notnotype/nb-harness/kernel";
 import {IDLE_CLOSE_MS} from "@notnotype/nb-harness/kit/sessions";
 import type {ModelRequest, Origin, SessionApi} from "@notnotype/nb-harness/kernel/contracts";
-import {Fragment, History, Slot, System, Turn, User} from "@notnotype/nb-harness/prompt";
+import {Fragment, History, Slot, System, Tag, Turn, User} from "@notnotype/nb-harness/prompt";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -47,6 +47,7 @@ import {createBot} from "./backend/create";
 import {locateBuiltinBots} from "./backend/builtin-root";
 import {BUSY_RETRY_MS, MainConversations} from "./backend/main";
 import {LIMIT_TIMEOUT_MS} from "./backend/memory";
+import {memoryContract} from "./backend/memory-contract";
 import {createBotsBackendPlugin} from "./backend/plugin";
 import type {BotRecord, BotStore} from "./backend/store";
 import {descriptor} from "./plugin";
@@ -2302,6 +2303,64 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         const bare = await agentWorld(fresh(), {userSettings: localModelSettings(endpoint.baseUrl)});
         worlds.push(bare);
         expect((await writeText(bare)).text).toBe(ordinary.text);
+    });
+
+    test("输出 5（读取导出，岗位 Profile 经 optional 契约读）：扩展交的两个布尔 persona、memory 与两个槽的有无恒一致：bot 主对话两个都真；fork 在第一次重取之前仍是真、重取之后都假；人设写成空白、/reload 之后 persona 假而 memory 真；没有归属的普通会话两个都假", async () => {
+        const PROBE = "test.memory-exports.probe";
+        const memoryDependency = optional(memoryContract);
+        // 与星璃岗位同一种读法：dependsOn 写 optional(契约)，system 里 view.read。
+        const probe = defineProfile({id: PROBE, version: "1", name: PROBE, description: "测试用", dependsOn: [memoryDependency], system: (view) => {
+            const exported = view.read(memoryDependency);
+            return Tag({name: "probe", children: `persona=${String(exported?.persona)} memory=${String(exported?.memory)}`});
+        }});
+        const declared = agentProfile(PROBE, {name: PROBE, description: "测试用", tools: {required: [], optional: []}});
+        const profiles: PluginDefinition = {id: "test.memory-exports", entries: [defineEntry({id: "server", location: "server", activationEvents: [declared.activationEvent], contributions: [declared.contribution], activate: () => ({contributions: {"agent.profiles": {[PROBE]: probe}}})})]};
+        const exported = async (session: SessionApi): Promise<string | undefined> => (await session.preview()).request.system.map((block) => (block as {text?: string}).text ?? "").join("").match(/<probe>(.*?)<\/probe>/u)?.[1];
+        /** 导出与槽里实际有没有内容放在一起看：两边写成同一种字符串，断言时直接相等。 */
+        const agree = async (session: SessionApi): Promise<{readonly exported: string | undefined; readonly slots: string}> => {
+            const {persona, memory} = await slots(session);
+            return {exported: await exported(session), slots: `persona=${String(persona !== null)} memory=${String(memory !== null)}`};
+        };
+
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        await close(first.w);
+        rebind(path, PROBE);
+        const {w, client, bots} = await open(path, () => BUILTIN, {plugins: [profiles], settings: localModelSettings(endpoint.baseUrl, {compactionRole: true})});
+        await waitUntil("读到记录", async () => ok(await client.list({})).length === 1);
+        ok(await client.ensureMain({botId: "lyra"}));
+        const main = w.service.session("bot-lyra");
+
+        const owned = await agree(main);
+        expect(owned.exported).toBe("persona=true memory=true");
+        expect(owned.exported).toBe(owned.slots);
+
+        // fork 没有归属、沿用 fork 时的快照：重取之前两个槽都在、导出都真；重取之后都清空。
+        const forked = await main.fork({commandId: crypto.randomUUID()});
+        if (!forked.ok) throw new Error(JSON.stringify(forked));
+        const fork = w.service.session(forked.value.sessionId);
+        const inherited = await agree(fork);
+        expect(inherited.exported).toBe("persona=true memory=true");
+        expect(inherited.exported).toBe(inherited.slots);
+        expect(await fork.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        const cleared = await agree(fork);
+        expect(cleared.exported).toBe("persona=false memory=false");
+        expect(cleared.exported).toBe(cleared.slots);
+
+        // 人设空白：persona 槽没有内容、memory 槽仍有说明，导出照样一致。
+        await writeFile(join(bots, "lyra", "persona.md"), "  \n");
+        expect(await main.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        const blank = await agree(main);
+        expect(blank.exported).toBe("persona=false memory=true");
+        expect(blank.exported).toBe(blank.slots);
+
+        // 没有归属的普通会话：没有快照，两个都假。
+        const created = await w.service.create({profile: PROBE});
+        if (!created.ok) throw new Error(created.code);
+        const ordinary = await agree(created.value);
+        expect(ordinary.exported).toBe("persona=false memory=false");
+        expect(ordinary.exported).toBe(ordinary.slots);
     });
 
     test("时序与寿命：启动时另一个入口一拿到 agentKey 就建会话、nbook.bots 的入口还没交出贡献：建会话等它（onAgentSession:open），装配里有两个扩展", async () => {
