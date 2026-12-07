@@ -7,7 +7,7 @@
  * 等在途的一步，再放掉全部持有；这些都在 `nbook.agent` 停止之前（它是依赖）。
  */
 
-import {mkdir} from "node:fs/promises";
+import {mkdir, readFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
@@ -46,6 +46,24 @@ import {UnreadTracker} from "./unread";
 const MEMORY = agentExtension(MEMORY_EXTENSION);
 const MEMORY_LIMIT = agentExtension(MEMORY_LIMIT_EXTENSION);
 
+/** 缺省预设的人设文件（同 `descriptor` 里缺省预设声明的 `persona`），也是星璃岗位在人设槽没有内容时自带的人设（bots.md 输出 3）。 */
+const LYRA_PERSONA_PATH = "lyra/persona.md";
+
+/** 读星璃岗位自带的人设；找不到或读失败时写诊断 `bots.lyra-persona-unreadable` 并交回 null：岗位照常交出，只是书里的会话没有这一节。 */
+async function readLyraPersona(locate: PresetLocator, report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void): Promise<string | null> {
+    const file = await locate(BOTS_PLUGIN, LYRA_PERSONA_PATH, "file");
+    if (file === null) {
+        report("lyra-persona-unreadable", `星璃岗位自带的人设文件 ${LYRA_PERSONA_PATH} 找不到（内置资源目录不在，或没有这个文件）`, {reason: "not-found", path: LYRA_PERSONA_PATH});
+        return null;
+    }
+    try {
+        return (await readFile(file, "utf8")).trim();
+    } catch (error) {
+        report("lyra-persona-unreadable", `读不了星璃岗位自带的人设文件 ${LYRA_PERSONA_PATH}：${error instanceof Error ? error.message : String(error)}`, {reason: "read-failed", path: LYRA_PERSONA_PATH});
+        return null;
+    }
+}
+
 /** `ensureMain` 失败时带详情的码（合同里这些码的详情是 `{detail?}`）。`bot-unavailable` 的详情是不可用的原因本身，另外映射。 */
 const DETAILED = new Set(Object.keys(botsContract.methods.ensureMain.errors).filter((code) => code !== "unknown-bot" && code !== "owner-mismatch" && code !== "bot-unavailable"));
 
@@ -83,6 +101,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                     if (packages.status !== "resolved") return null;
                     return kind === "file" ? packages.instance.file(plugin, path) : packages.instance.directory(plugin, path);
                 };
+                const lyraPersona = await readLyraPersona(locate, report);
                 const storage = context.services.require(storageKey);
                 const opened = await BotStore.open(storage);
                 if (!("read" in opened)) report("record-failed", `打不开 bot 记录：${opened.detail}`, {detail: opened.detail});
@@ -129,7 +148,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 });
                 return {
                     contributions: {
-                        [PROFILES_POINT]: {[COMPANION.contribution.id]: companionProfile()},
+                        [PROFILES_POINT]: {[COMPANION.contribution.id]: companionProfile({persona: lyraPersona})},
                         [EXTENSIONS_POINT]: {[MEMORY_EXTENSION]: memoryExtension({files, report}), [MEMORY_LIMIT_EXTENSION]: memoryLimitExtension({files, report})},
                         [HTTP_ROUTES_POINT]: {[descriptor.id]: createAvatarRoutes({
                             root,
