@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t04-chinese-skill-names
-status: active
+status: done
 updated: 2026-12-07
 ---
 
