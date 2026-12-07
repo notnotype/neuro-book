@@ -15,8 +15,33 @@ updated: 2026-12-07
 
 ## 当前状态
 
-2026-12-03 经 nbdev 新建，尚未开工（依赖 `t04` 与 `t05`）。
+2026-12-07 已在隔离工作区 `.worktree/w00059-site-novels`（分支 `feat/w00059-site-novels`，最新提交 `53ab8c8d3d`）完成 `t06` 上线前全部代码实现、容器构建与压测、真浏览器视觉与 CSP 自检，以及独立 Claude Sonnet 实现审查与全部 3 项阻断 + 14 项重要问题闭环，现按授权边界**暂停在生产上线/合入 `master` 之前**，等待开发者审批与追认。
+
+### 实现分支提交栈（`feat/w00059-site-novels`，`232ea0a721..53ab8c8d3d`）
+
+1. `a3dd5bcb58` — `t06` Slice 0：补齐合同与后端接口缺口。
+2. `1010656610` — `t06` Slices A–C：实现 `@notnotype/nb-site-novels-web`（书库、作品详情、卷轴/单页/对开阅读器与居中/左齐章扉、段评抽屉、创作工作台、导入与版本历史弹窗、站内治理页）。
+3. `be56249289` — `t06` Slice D：`nb-site-web` 管理员 OAuth 客户端页新增 `firstPartySessionIntrospect` 开关与关闭前确认弹窗。
+4. `1ac8959748` — `t06` Slice D（独立条款提交）：`terms.md` / `privacy.md` 与 `deploy/env.example` 升版至 `2026-12-07`。
+5. `52b0bc334d` — `t06` Slice D：`nb-site-server` 镜像打入 `novels-web`、校对双份 `legal-manifest.json` 逐字节一致、三 Host `smoke:image` 与独立 `deploy/nginx/nb-site-novels.conf` 等部署模板。
+6. `d6339860e9` — `t06` Slice D：真 Chromium 1440px/390px 明暗视觉与 CSP 自检后的工具栏网格收口及非 JSON 200 失败关闭处理。
+7. `3ad5c72c12` — `t06` Slice E：修复独立实现审查 Blocker 1（`api.ts` 错误体按 `NovelsErrorBody` 解析并导出显式 `NovelsApiClient`）、Blocker 2（`StudioWorkPage.vue` 单飞串行草稿保存排空队列、编辑序号防清脏、`AbortController` 切章防竞态与同章防覆写）及 14 项重要问题（含 `deploy/README.md` 注销脚本列名校对与 `smoke:image` 备份快照核验）。
+8. `53ab8c8d3d` — `t06` Slice E（独立条款提交）：修复独立实现审查 Blocker 3，`privacy.md` 对齐真实 Cookie 名（`__Host-nbnovels.session_token`、`__Host-nbnovels.oidc_bind`、`__Host-nbnovels.unlisted`）、有效期、软删除留存口径与浏览器本地存储偏好字段。
+
+### 验证与证据
+
+- 设计计划与计划审查：[`plan.md`](plan.md)、[`evidences/design-review-sonnet.txt`](evidences/design-review-sonnet.txt)。
+- 独立实现审查（Claude Sonnet）：[`evidences/impl-review-sonnet.txt`](evidences/impl-review-sonnet.txt)（3 项阻断 + 14 项重要问题已全部于 `3ad5c72c12`、`53ab8c8d3d` 修复并通过回归测试）。
+- 1 vCPU / `768m` / `--read-only` 容器容量与在线备份压测：[`evidences/container-capacity-stress.txt`](evidences/container-capacity-stress.txt)（空载 `39.25MiB`，100 并发读 `100/100` / `91.9ms` / 峰值 `52.22MiB`，在线备份 `309.7ms` / `52.1MiB`，`OOMKilled=false`，优雅停机 `168.1ms`）。
+- 最新一轮本地验证（`53ab8c8d3d`）：
+  - `nb-site-novels-web`：`bun run typecheck` 通过；`bun test` 8 pass / 0 fail；`bun run test:dom` 5 pass / 0 fail；入口包 `index-*.js` gzip `12.85 kB`（预算 `<= 90 KB`，零 Vite 警告）。
+  - `nb-site-web`：`bun test tests/legal-docs.test.ts` 4 pass / 0 fail。
+  - `nb-site-server`：`bun run typecheck` 通过；`bun test src/architecture.test.ts --timeout 30000` 18 pass / 0 fail；`NB_SITE_RELEASE=1 bun run build:image && bun run smoke:image` 通过（含三 Host、CSP、容器在线备份落盘校验、锁冲突与优雅退出）。
+  - `bun scripts/ci/message-catalogs.ts` 退出码 0。
 
 ## 下一步
 
-实现 `@notnotype/nb-site-novels-web`、更新 `nb-site-web` 法律条款与注销留存规则、扩展镜像构建与三 Host `smoke.ts`、在 1 核 2 GB 等价容器下压测导入/容量边界并交付 Nginx/证书上线方案（生产部署与切换须经开发者明确授权）。
+等待开发者确认 [`pending-confirmations.md`](../../pending-confirmations.md) 全部待决项并明确授权后，再执行：
+1. 确认条款版本日期及是否随本次一并合入 `master`（或暂缓条款提交）；
+2. 合并 `feat/w00059-site-novels` 到 `master` 并推送远端；
+3. 在生产 VPS 执行两步 OAuth 引导、签发证书、挂入 `nb-site-novels.conf` 与 `stream-map.conf` 并完成上线验收，随后将 `t06` 标记 `done` 并更新相关 Spec 为 `implemented`。
