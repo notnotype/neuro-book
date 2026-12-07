@@ -115,7 +115,7 @@ type AgentConversationViewEmits = {
 |---|---|
 | `session` | 当前会话的标题、摘要、Profile 名称与图标、头像（`avatar`，可选，bot 的主对话给）、状态、后台摘要状态；子会话另有祖先路径 `path`（见“顶栏”）；未选择会话时为 `null` |
 | `availability` | `ready`、`loading`、`empty`、`unselected`、`archived`、`profile-unavailable`、`load-error` 之一，附用户可读说明和可执行的恢复动作；可选的标题 `title` 与图标 `icon`，提示卡用（见“输入框与待处理区”） |
-| `interaction` | 当前允许的操作：发送、运行中补充说明（steer）、运行中排队（followup）、回答提问、修改历史、停止、停止并清空排队（`stopClearing: {count} | null`，`count` 是会被清掉的条数）、宿主正在执行一次继续（`continuing`，这时发送键与排队区的“继续”不可用，编辑器照常可写）、登记附件、修改模型与模式、归档、恢复、宿主有没有管理模型的地方、宿主做了的输入框命令（`commands`）与触发字符（`triggers`，没列的不打开菜单）、能不能给上下文详情与分支树 |
+| `interaction` | 当前允许的操作：发送、运行中补充说明（steer）、运行中排队（followup）、回答提问、修改历史、停止、停止并清空排队（`stopClearing: {count} | null`，`count` 是会被清掉的条数）、宿主正在执行一次继续（`continuing`，这时发送键与排队区的“继续”不可用，编辑器照常可写）、登记附件、修改模型与模式、归档、恢复、宿主有没有管理模型的地方、宿主做了的输入框命令（`commands`）与触发字符（`triggers`，没列的不打开菜单）、能不能给上下文详情与分支树；（planned）插件的命令 `slashCommands`（见“输入框与待处理区”） |
 | `run` | 运行状态 `idle`、`running`、`waiting`、`stopping`，当前运行阶段文案，正在运行的轮次 |
 | `messages` | 已加载的全部消息，按时间顺序排列，包含运行中尚未落盘的内容（见下文“消息”） |
 | `history` | 是否还有更早的消息、是否正在加载、加载错误 |
@@ -332,7 +332,7 @@ Markdown 扩展在本规范中只预留，不要求实现。
 - 带弹层的工具栏按钮（例如“表情”）：可以登记在 `+` 的后面（单行版式里并入前置按钮）；点了在按钮旁开一个弹层（下方放不下翻到上方），里面是登记的组件，组件可以把一段文字插在编辑器的光标处并关上弹层；关上后焦点回编辑器、光标不动，焦点已经到了别处（点了别的控件）时不抢回来；按钮按下时不夺焦点，再点一下关上；输入框只读或不能发送时按钮禁用。
 - 带触发字符的工具栏按钮（例如“插入引用”插 `@`）：编辑器聚焦到末尾，前一个字不是空白或标点时先补一个空格，再插入触发字符并打开它的菜单。
 - 输入以 `/` 开头且命令名与已登记的输入框命令一致时，发出 `command.run`；否则按普通文字发送。宿主在 `interaction.commands` 里列出自己做了的内置命令时，没列出的内置命令不显示、也不算已登记：输入 `/new` 按普通文字发给模型（有意的取舍：以前这些命令发出去被宿主丢弃，是死入口）。内置命令 `reload` 的说明是“重新读取规则文件”（`interaction.canCreate` 为假的 bot 档写“重新读取人设与记忆”）；`clear` 的说明是“清空模型看到的上下文，旧消息留在这里”。
-- （planned）宿主另可给 `interaction.slashCommands: {name, description: Text, argsHint?: Text}[]`（插件的命令，[`agent/conversation.md`](../agent/conversation.md) 输出 68）：列在内置命令之后，与内置命令同名的不列，名字与它们一致的输入算已登记的命令；`interaction.commands` 不变。宿主另给 `interaction.runningCommand: {name} | null`：不为 null 时输入框只读、保留文字，发送键换成带进行中样子的“取消”，点了发出 `command.cancel`（`agent/conversation.md` 输出 69）。
+- （planned）宿主另可给 `interaction.slashCommands: {name, description: Text, argsHint?: Text}[]`（插件的命令，[`agent/conversation.md`](../agent/conversation.md) 输出 68）：列在内置命令之后；名字与视图内置命令目录里某条相同的项不列；名字与列出的命令一致的输入算已登记的命令，发出 `command.run`。`interaction.commands` 不变。
 - 触发字符（`@`、`$`、`/` 及登记的其他字符）打开候选菜单，菜单内容来自 `services.resolveTriggerMenu`；菜单项可以带行尾的状态图标（`status {iconClass, label}`，同一个菜单有一项带它时每行都留出这一列，指针停在图标上显示意思）；`/` 位于正文开头时改为列出登记的输入框命令，显示说明与参数提示。方向键选择，回车或 Tab 确认，Escape 关闭。
 - 输入框的内容始终是一段文字：引用、技能、选区、命令、图片、文件附件与粘贴块按统一的文字写法保存（见组件文档 `PromptEditor.md` 的“文字写法”），在输入框里显示为整体的标签或块，光标跨过和退格删除都按一整个算。输入框与历史消息的就地编辑共用这个编辑器。
 - 图片与文件（PDF、txt 等）可以用“添加附件”选择、粘贴或拖入：输入框上方的附件条显示缩略图或卡片，正文在插入处留 `#N` 标签；图片一套编号，文件与粘贴块另一套。每个附件显示上传中、已就绪、失败三种状态，失败可重试或移除；会话不能登记附件时拒绝添加并在输入框上方说明原因。模型不支持图片时不拒绝：能力只作提示，发送时按实际解析的模型换成一行字。发给模型时图片保留在文字中的位置；文件以附件路径给模型，由模型按需读取。
@@ -544,7 +544,6 @@ type AgentSessionListItem = {
 46. Given harness 适配器给了 `approvalTextOf`，日志里一次 `write` 的 `toolStarted.approval` 带 `cause`、一次 `eval` 的子调用的 `nestedToolStarted.approval` 带 `cause`、一次调用只有 `by: "user"`、一条旧日志的调用只有 `by: "mode:allow-writes"`，When 展开这四次调用的详情，Then 前三次的最后一行是 `approvalTextOf` 交回的文字，它对旧调用交回 `undefined`、旧调用没有这一行；不给 `approvalTextOf` 时都没有。带 `cause` 而出错的调用、带 `cause` 而结果还没到的调用，最后一行同样是那句。
 47. （planned）Given `pendingInputs` 里一个阻塞的审批换成占位 `{id, expired: {title: "写 project://a.md"}}`、日志里一次调用的结果码是 `expired`、另一次是 `expired-run`，When 渲染，Then 原向导的位置是一行“已过期 · 写 project://a.md”与“知道了”、输入框可用，点“知道了”发出 `interaction.dismissExpired`；两次调用都是 `denied`，说明分别是“你不在，到期未批准”“你不在，这次没有再问”；停靠区（`placement: "dock"`）里同样。
 48. Given harness 适配器读到的路径是两轮对话、一条 `contextCleared`、再一轮，When 以分轮视图显示，Then 前两轮照常、第二轮的结果之后是“已清空上下文”的分隔线，第二轮整轮收起时线仍在、结果仍露出；`reloaded` 画成“已重新读取规则文件”的线；两种线都不能展开，`countedSeq` 对它们给 null；`interaction.commands` 列了 `reload`、`clear` 时 `/` 菜单显示这两条与新的说明。
-49. （planned）Given 宿主给了一条插件命令与 `runningCommand: {name}`，When 用户在输入框里打字、按回车、点发送键，Then 输入框只读、文字不变，发送键是“取消”，点了发出 `command.cancel`；`runningCommand` 变回 null 后输入框恢复可写。
 
 Smoke：分轮、摘要、发送规则与注册表有单元测试（`packages/nb-agent-ui` 的 `bun run test`，第 13、14、15、20、23、25、28 到 31、34 条的搜索）；第 21、22、24、26 到 29、32 到 35 条另有挂载测试（`*.dom.test.ts`）与 e2e；消息流随时间变化的行为与输入框由新应用的 `bun run test:e2e -- lab-agent-ui` 覆盖（第 4、7、9、10、11 条及“历史与滚动”），全部 Lab 场景的手机宽度巡检在 `lab-scenes.e2e.ts`。第 18 条没有单独的自动检查：颜色都取 nb-ui 的文字与背景 token，对比度由 token 保证。
 
