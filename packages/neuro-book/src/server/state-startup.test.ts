@@ -122,6 +122,17 @@ describe("迁移没有放行", () => {
         }
     });
 
+    it("第一次写不出迁移账本（没有要跑的迁移，写账本的锁被占着）：78、ledger-write-failed，说明写“写不出迁移账本”，认领已放下", async () => {
+        const config = nextConfig();
+        await mkdir(join(config.stateRoot, ".state-migrations.json.lock"), {recursive: true});
+        const {written, writeLine} = lines();
+        const startup = await claimMigratePrepare({config, kind: "fixture", migrations: [], writeLine});
+        expect(startup).toMatchObject({ok: false, exitCode: 78, failure: {message: expect.stringContaining("写不出迁移账本"), causes: [{source: "state-migration", reason: "ledger-write-failed"}]}});
+        expect(written).toContainEqual(expect.objectContaining({level: "fatal", event: "runtime.state-migration.failed", migration: null, code: "ledger-write-failed", message: expect.stringContaining("写不出迁移账本")}));
+        expect((await queryNeuroBook(config.stateRoot)).state).toBe("none");
+        expect(existsSync(join(config.stateRoot, "plugins"))).toBe(false);
+    });
+
     it("运行器自己抛出（清单写错）：放下认领再把错误抛给调用方", async () => {
         const config = nextConfig();
         const bad: StateMigration = {id: "not-numbered", run: () => Promise.resolve()};

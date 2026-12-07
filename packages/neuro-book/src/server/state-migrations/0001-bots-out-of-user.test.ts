@@ -220,6 +220,56 @@ describe("0001 的判定顺序（Spec 输出 10）", () => {
     });
 });
 
+describe("0001 的 L 是空目录（装回旧版本再升级：旧版 bots 插件激活时必建 user/bots）", () => {
+    it("5：L 是空目录、N 有数据：删掉空的 L 当作来源不在，N 原样、迁移算完成；头像残留照样处理", async () => {
+        const {root} = await nextRoot();
+        await lay(root, {"user/bots/": "", "user/skills/keep.md": "别的目录", "bots/lyra/persona.md": "新位置的人设", "bots/lyra/avatar-user.png/inside.txt": "残留"});
+        const {error, notes} = await run(root);
+        expect(error).toBeNull();
+        expect(await kindOf(join(root, "user", "bots"))).toBeNull();
+        expect(await readFile(join(root, "user", "skills", "keep.md"), "utf8")).toBe("别的目录");
+        expect(await readFile(join(root, "bots", "lyra", "persona.md"), "utf8")).toBe("新位置的人设");
+        expect(await readFile(join(root, "bots", "lyra", "avatar-user-png.moved", "inside.txt"), "utf8")).toBe("残留");
+        expect(notes.map((note) => note.event)).toEqual(["avatar-dir-moved"]);
+    });
+
+    it("5：L 是空目录、N 不在：删掉空的 L，什么别的都不做", async () => {
+        const {root} = await nextRoot();
+        await lay(root, {"user/bots/": "", "user/skills/keep.md": "别的目录"});
+        expect(await run(root)).toEqual({notes: [], error: null});
+        expect(await kindOf(join(root, "user", "bots"))).toBeNull();
+        expect(await kindOf(join(root, "user", "skills", "keep.md"))).toBe("file");
+    });
+
+    it("5：L 是空目录、N 是文件：删掉空的 L 之后按“L 不在”判，target-not-directory", async () => {
+        const {root} = await nextRoot();
+        await lay(root, {"user/bots/": ""});
+        await writeFile(join(root, "bots"), "我是文件");
+        expect((await run(root)).error?.code).toBe("target-not-directory");
+        expect(await readFile(join(root, "bots"), "utf8")).toBe("我是文件");
+    });
+
+    it("2：user 是链接、链接那头有空的 bots：legacy-is-link，不去删外面的目录", async () => {
+        const {root, outside} = await nextRoot();
+        await lay(outside, {"bots/": ""});
+        await symlink(outside, join(root, "user"), "dir");
+        await lay(root, {"bots/other/persona.md": "新位置的人设"});
+        const before = [await snapshot(root), await snapshot(outside)];
+        expect((await run(root)).error?.code).toBe("legacy-is-link");
+        expect([await snapshot(root), await snapshot(outside)]).toEqual(before);
+    });
+
+    it("L 与 N 都有数据仍是 both-present，说明写的是两处都有数据；L 里只有一个空的 bot 目录也算有数据", async () => {
+        const {root} = await nextRoot();
+        await lay(root, {"user/bots/lyra/": "", "bots/other/persona.md": "新位置的人设"});
+        const before = await snapshot(root);
+        const {error} = await run(root);
+        expect(error?.code).toBe("both-present");
+        expect(error?.detail).toContain("都有数据");
+        expect(await snapshot(root)).toEqual(before);
+    });
+});
+
 describe("0001 改名失败（Spec 输出 10“改名失败”、验收 7）", () => {
     /** 注入的改名：前 `failures` 次抛 `code`，之后调真实的 rename。 */
     function flaky(code: string, failures: number) {

@@ -13,7 +13,7 @@
  *   同盘的 `U` 链接：那时 `rename` 会成功，把用户特意放到别处的 bot 目录悄悄搬走。
  */
 
-import {lstat, readdir, realpath, rename} from "node:fs/promises";
+import {lstat, readdir, realpath, rename, rmdir} from "node:fs/promises";
 import {join} from "node:path";
 
 import {describe, errno} from "@notnotype/nb-file-lock";
@@ -123,6 +123,14 @@ export function createBotsOutOfUser(overrides: Partial<BotsOutOfUserDeps> = {}):
         }
     }
 
+    /** L 不在（本来就没有，或是空目录已删）时的收尾：N 不在什么都不做；N 是真实目录只做头像残留一步；别的形状报错。 */
+    async function finishWithoutLegacy(target: string, targetKind: Kind, context: MigrationContext): Promise<void> {
+        if (targetKind === "missing") return;
+        // 不能把“N 不是真实目录”当成已搬完记账：bot 被登记而文件打不开。
+        if (targetKind !== "directory") throw new MigrationError("target-not-directory", `${target} 不是真实目录（是${targetKind === "link" ? "链接" : "文件"}）。把状态根下的 bots 改成真实目录或挪走后重试`);
+        await moveAvatarResidue(target, context);
+    }
+
     return {
         id: ID,
         async run(context) {
@@ -135,10 +143,7 @@ export function createBotsOutOfUser(overrides: Partial<BotsOutOfUserDeps> = {}):
             const targetKind = await kindOf(target);
             // 1. L 不在。
             if (legacyKind === "missing") {
-                if (targetKind === "missing") return;
-                // 不能把“N 不是真实目录”当成已搬完记账：bot 被登记而文件打不开。
-                if (targetKind !== "directory") throw new MigrationError("target-not-directory", `${target} 不是真实目录（是${targetKind === "link" ? "链接" : "文件"}）。把状态根下的 bots 改成真实目录或挪走后重试`);
-                await moveAvatarResidue(target, context);
+                await finishWithoutLegacy(target, targetKind, context);
                 return;
             }
             // 2. U 是链接或 junction：realpath 与“真实状态根 + user”不同。
@@ -152,7 +157,14 @@ export function createBotsOutOfUser(overrides: Partial<BotsOutOfUserDeps> = {}):
                 context.note("legacy-not-directory", {path: legacy});
                 return;
             }
-            // 5. L 是目录。N 是空目录时直接改名：POSIX 上目录改名对空目录是原子替换，不先删 N（删了再失败会留下第三种状态）。
+            // 5. L 是目录。空的 L 不是 bot 数据（升级后又启动过一次旧版，旧版 bots 插件激活时一定会建 user/bots），删掉它、按“L 不在”判；
+            // `rmdir` 只在目录为空时成功，不会误删数据。上面的链接判定在前，免得删到链接那头的目录。
+            if ((await readdir(legacy)).length === 0) {
+                await rmdir(legacy);
+                await finishWithoutLegacy(target, targetKind, context);
+                return;
+            }
+            // L 有数据。N 是空目录时直接改名：POSIX 上目录改名对空目录是原子替换，不先删 N（删了再失败会留下第三种状态）。
             let targetIsEmpty = false;
             if (targetKind === "directory") targetIsEmpty = (await readdir(target)).length === 0;
             if (targetKind !== "missing" && !targetIsEmpty) throw new MigrationError("both-present", `${legacy} 与 ${target} 都有数据，两处都没动。自己判断留哪一份、合并或挪走另一份后重试`);

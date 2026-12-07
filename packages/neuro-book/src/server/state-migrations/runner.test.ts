@@ -4,7 +4,7 @@
  */
 
 import {afterAll, beforeAll, describe, expect, it} from "bun:test";
-import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {chmod, mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -172,6 +172,85 @@ describe("留下的数据", () => {
         expect(outcome).toMatchObject({ok: true, applied: ["0001-notes"], leftData: [{id: "0001-notes", event: "avatar-dir-renamed", fields: {from: "a", to: "b"}}]});
         expect(logged).toContainEqual(expect.objectContaining({event: "left-data", migration: "0001-notes", note: "avatar-dir-renamed", from: "a", to: "b"}));
         expect((await logEvents(root)).map(({event}) => event)).toEqual(["started", "left-data", "applied"]);
+    });
+});
+
+describe("日志与账本写不出（Spec 输出 6：留下的数据先于 applied 落盘，写不进去就不算完成）", () => {
+    it("logs 是文件：开始就写不出日志，log-write-failed，迁移没有执行、账本里没有这一项", async () => {
+        const root = await nextRoot();
+        await writeFile(join(root, "logs"), "我是文件");
+        const {ran, migration} = recorder();
+        const outcome = await run(root, [migration("0001-first")]);
+        expect(outcome).toMatchObject({ok: false, reason: "failed", migration: "0001-first", code: "log-write-failed", detail: expect.any(String)});
+        expect(ran).toEqual([]);
+        expect((await readLedgerJson(root))?.migrations ?? []).toEqual([]);
+    });
+
+    it("迁移做完之后日志写不进去（logs 被换成文件）：log-write-failed，账本停在 running，不算 applied", async () => {
+        const root = await nextRoot();
+        const breaking: StateMigration = {id: "0001-breaks-logs", run: async (context) => {
+            await rm(join(context.stateRoot, "logs"), {recursive: true});
+            await writeFile(join(context.stateRoot, "logs"), "我是文件");
+        }};
+        const outcome = await run(root, [breaking]);
+        expect(outcome).toMatchObject({ok: false, reason: "failed", migration: "0001-breaks-logs", code: "log-write-failed"});
+        expect((await readLedgerJson(root))?.migrations.map(({id, state}) => ({id, state}))).toEqual([{id: "0001-breaks-logs", state: "running"}]);
+    });
+
+    it("note 的日志写不进去：迁移算失败，不会把没记下的“留下的数据”当作完成", async () => {
+        const root = await nextRoot();
+        const noting: StateMigration = {id: "0001-notes", run: async (context) => {
+            await rm(join(context.stateRoot, "logs"), {recursive: true});
+            await writeFile(join(context.stateRoot, "logs"), "我是文件");
+            try {
+                context.note("something-left", {path: "a"});
+            } finally {
+                // 恢复日志目录：之后写 applied 的日志能成功，失败只能来自 note 自己。
+                await rm(join(context.stateRoot, "logs"));
+                await mkdir(join(context.stateRoot, "logs"));
+            }
+        }};
+        const outcome = await run(root, [noting]);
+        expect(outcome).toMatchObject({ok: false, reason: "failed", migration: "0001-notes", code: "log-write-failed"});
+        expect((await readLedgerJson(root))?.migrations.map(({state}) => state)).toEqual(["running"]);
+    });
+
+    it("状态根不可写（日志目录已在）：写不出 running，ledger-write-failed，迁移没有执行", async () => {
+        const root = await nextRoot();
+        await mkdir(join(root, "logs"));
+        const {ran, migration} = recorder();
+        await chmod(root, 0o555);
+        try {
+            const outcome = await run(root, [migration("0001-first")]);
+            expect(outcome).toMatchObject({ok: false, reason: "failed", migration: "0001-first", code: "ledger-write-failed", detail: expect.any(String)});
+            expect(ran).toEqual([]);
+        } finally {
+            await chmod(root, 0o755);
+        }
+        expect(await readText(ledgerFile(root))).toBeNull();
+    });
+
+    it("没有要跑的迁移、第一次写账本失败：migration 为 null，ledger-write-failed", async () => {
+        const root = await nextRoot();
+        await chmod(root, 0o555);
+        try {
+            const outcome = await run(root, []);
+            expect(outcome).toMatchObject({ok: false, reason: "failed", migration: null, code: "ledger-write-failed"});
+        } finally {
+            await chmod(root, 0o755);
+        }
+    });
+
+    it("迁移做完之后写不出 applied（账本被换成目录）：ledger-write-failed，后面的迁移不执行", async () => {
+        const root = await nextRoot();
+        const {ran, migration} = recorder();
+        const replacing = migration("0001-replaces-ledger", async (stateRoot) => {
+            await rm(ledgerFile(stateRoot));
+            await mkdir(ledgerFile(stateRoot));
+        });
+        const outcome = await run(root, [replacing, migration("0002-after")]);
+        expect(outcome).toMatchObject({ok: false, reason: "failed", migration: "0001-replaces-ledger", code: "ledger-write-failed"});
+        expect(ran).toEqual(["0001-replaces-ledger"]);
     });
 });
 

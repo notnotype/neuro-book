@@ -25,7 +25,7 @@ import type {StillImageType} from "nbook/shared/image-type";
 import {AVATAR_EXTENSIONS, AVATAR_MAX_BYTES, BOT_ID, PRESET_AVATAR_PATH} from "../shared/contracts";
 import type {BotAvatar} from "../shared/contracts";
 
-/** 头像写入的暂存文件名的前缀，在 `<状态根>/user/bots/` 下；启动时把留下的删掉（`create.ts` 的 `recoverBots`）。 */
+/** 头像写入的暂存文件名的前缀，在 `<状态根>/bots/` 下；启动时把留下的删掉（`create.ts` 的 `recoverBots`）。 */
 export const UPLOAD_PREFIX = ".upload-";
 /** 用户头像的扩展名，也是查找的先后（bots.md 输出 9）。 */
 export const USER_AVATAR_EXTENSIONS = ["webp", "png", "jpg"] as const;
