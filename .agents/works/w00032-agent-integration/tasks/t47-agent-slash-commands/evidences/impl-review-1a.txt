@@ -1,0 +1,44 @@
+审查对象：fc405bb62（HEAD 核对为 fc405bb62，tsc 通过，extension.test.ts 加 host.test.ts 共 107 条通过；探针文件已删，git status 干净）。
+
+## 1. 收口批写下途中到达的外部事实，被收口那一项之后已排队的指令抢到前面（重要）
+类别：正确性 / 不变量（先后）
+位置：src/kernel/run/control.ts:253-258（`#finish` 里的 `#flushInbox`）、:262-270
+现象：runEnded 的反应还在跑（收口那一项没结束）时到达的外部事实 A 进收件箱；这期间用户发的 `send` 已经排在队列里，排在收口那一项后面。`#finish` 才把写出 A 的一项排进队列，所以排在这条 `send` 之后。
+为什么是问题：A 比这条 `send` 先到，却晚于它写下，甚至晚于新运行的 `runStarted`、`input`。输出 139 要求排在“收口批开的下一次运行之前”；空闲时直接写的外部事实在到达那一刻就排队，不会出现这个反超。另外 `waitRun` 在 `#settle` 时就结算，而这类事实还没写下（测试 3 因此要用 waitUntil 轮询）。
+如何核实：在 worktree 里写了一次性探针（已删）：扩展 `lab.at-end` 的 `runEnded` 处理函数先 `notify(A)`、再等一个 gate；这时 `session.raw.send` 发第二问（不 await），放开 gate。日志依次是：`runEnded, inputQueued, runStarted, inputConsumed, turnStarted, input, commandAccepted, lab.watcher/fileChanged, modelStarted, ...`。A 排在第二次运行的 `input` 之后，也就是运行已经开始之后。
+建议改法：不另排一项。在 `settleIn` 的 try 里 `await writeAndReact(batch.drafts)` 之后，若 `batch.next === null`，在同一项里循环 `takeInbox()` 写出，直到取空，再进 `#finish`（此时 `#active` 还没清，`running()` 仍为真，循环期间到达的仍进收件箱，会被下一圈取走）。这样 `#flushInbox`、它的 catch 与“排在之后才到的外部事实前面”的论证都可以删掉，并且 A 在 `waitRun` 结算之前就写下。开了下一次运行的路径维持现状（靠第一个边界）。
+
+## 2. 句柄已坏时排着的外部事实整箱丢掉且没有诊断，与输出 139 不符（建议）
+类别：合同 / 可诊断性
+位置：src/kernel/dispatch/core.ts:138-141（`takeInbox` 的 `if (this.broken) return []`）；src/kernel/run/control.ts:258（`#finish` 对 broken 直接不排写出，条目留在 `core.inbox` 里）
+现象：输出 139 写“写出时句柄已坏的不写，写诊断 `late-result-dropped`”。实现是先 `splice(0)` 清空、再因 broken 返回空数组，不写任何诊断；注释“不逐条记”是作者自己的取舍，与 Spec 字面不一致。`#finish` 在 broken 时不调 `#flushInbox`，条目就一直留在 `core.inbox` 里，也没有诊断。
+如何核实：探针（已删）：工具停住时 `notify(A)`（进收件箱），再 `setTitle` 触发注入的写失败使句柄坏，放开工具后 `waitRun`；`session.raw.diagnostics()` 的条数是 0，没有任何 `late-result-dropped`。
+为什么是问题：这些事实是扩展已经确认发生过的事（例如文件变更），丢掉后用户和扩展作者只能在日志里看不到它；到达时句柄已坏的路径（mount.ts:136）是写诊断的，同一件事两处行为不同。
+同类：`settleIn` 里 `takeInbox()` 写在 `settleBatch` 的实参位置，取出（清空）之后、写下之前如果 `settleBatch` 抛错，或写批失败，这批事实也只剩 broken 的状态、没有逐条记录。
+建议改法：二选一并让 Spec 与实现一致：要么 `takeInbox` 在 broken 时每条写一条 `late-result-dropped`（`subject: "log-broken"`，与 mount.ts:136 同一写法；条数大时可合并成一条带 `params: {count}`），要么把输出 139 那句改成“只丢弃”。我倾向前者，成本只有几行。
+
+## 3. 测试没有覆盖最主要的先后与几条收口路径（建议）
+类别：测试
+位置：src/kernel/extension/extension.test.ts 新增三条；src/kernel/session/host.test.ts 新增一条
+现象与核实：
+a. 输出 139 的核心先后“排在 runEnded 之后、开下一次运行之前”没有用例。我用只压缩的运行加一条推迟的 `send`（placement 为 later）做了探针（已删），实际顺序是 `compaction, runEnded, fileChanged, inputHeld, inputReleased, runStarted, ...`，实现是对的，但没有任何用例锁住它。去掉 settle.ts 里 `for (const fact of input.external)` 的位置（挪到 `deferredRun` 之后）现有四条都不会失败。
+b. host.test.ts 新增的撤回用例，事实在工具执行中到达、撤回后放开工具，模型脚本是工具之后还有一轮“完成”，所以丢弃发生在下一个边界第 1 步（loop.ts:254），不是收口批里。`takeInbox` 是同一个函数，变异“去掉过滤”仍会让它失败，但“收口批里不带过滤”这种变异（比如以后有人在 settle 里自己展开 inbox）测不出来。
+c. 停止收口（`stoppedBy`、`inputRemoved` 与 `wakeGate` 同批）、出错收口、`finished`（交出结果）收口、收口批开了下一次运行这四条路径，都没有“收件箱里有事实”的用例；计划（plan.md 切片 1a）和作者的重点清单都点了这几条。
+d. 没有句柄坏时的用例（对应第 2 条），也没有测试 3 之外的“收口批写下途中到达”用例，更没有第 1 条那种与排队指令交错的用例。
+e. 测试 3 用 `waitUntil` 轮询等写出，是因为 `waitRun` 结算时事实还没写下（第 1 条）；按第 1 条改后可以直接断言。
+建议改法：补三条最小用例：(1) 只压缩加推迟 `send`，断言 `runEnded, fileChanged, inputHeld, ..., runStarted` 的先后；(2) 运行中 `abort` 时有排着的事实，断言写在 `runEnded` 之后、不丢；(3) 撤回用例改成工具是最后一步（模型脚本不再有后续轮次，或撤回发生在收口之后）以便走收口批的过滤。
+
+## 3 的补注（收窄）
+3a 里“把外部事实挪到 deferredRun 之后现有四条都不会失败”是从代码推断：四条里没有带推迟放行的用例，未实际做变异。其余各点已按上面的探针或阅读核实。
+
+## 未发现问题的方面
+- 收口批里外部事实的位置（`runEnded` 之后、`inputRemoved`、`inputHeld`、门、推迟放行与 `runStarted` 之前）：探针实际顺序与输出 104、139 一致；外部事实对缓冲区没有影响，`projectSession` 对扩展事件按默认分支原样返回；停止范围、`wakeGate`、`next` 的开法没有被它改变。
+- 开了下一次运行时靠第一个边界写出：下一次运行的各条收口路径（`signal.aborted` 先于边界第 1 步、出错、压缩失败）都经 `settleIn`，所以总会被带出；`launch` 的 `finally` 只在句柄坏时走，丢也是 broken 语义。
+- `#flushInbox` 与重新装配：`onIdle` 里排的重新装配在 `reassembleOnce` 的 `await mounts.idle()` 之后才进队列项，晚于同一同步段里排的写出，所以 `revoked.clear()` 不会先于写出。这是靠 `await` 至少让一跳的隐含依赖，建议在 `#finish` 的注释里写明一句（不单列为问题）。
+- 关闭中的会话：`closeNow` 先 `shutdown` 等运行收口（`#finish` 已把写出排进队列），再 `queue.drain()`，所以写出在 `core.close()` 之前完成，不会得到 `SessionClosedError`。
+- 撤回过滤的 `inactive` 与 `revoked` 清空时机：撤回后扩展自己的信号已触发，之后到达的事实在 mount.ts 入口就被拒，只有撤回之前进箱的会走过滤；重新装配排在写出之后，不会误放过。
+- tsc 通过，四条新用例与既有 107 条通过。
+
+## 数量
+阻断 0，重要 1（第 1 条），建议 2（第 2、3 条）。
+有效发现编号：1, 2, 3

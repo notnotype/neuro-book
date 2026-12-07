@@ -19,15 +19,16 @@ import {ownerRootAddress, ownLayoutOf} from "../shared/owner-roots";
 import type {OwnerRoots} from "../shared/owner-roots";
 import type {Expanded, SessionArtifacts, SessionCalls, SessionResources} from "../shared/resources";
 import {HOST_WRITTEN} from "./host-written";
+import type {ProjectNames} from "./project-names";
 
 const join = (base: string, path: string): string => (path === "" ? base : `${base}/${path}`);
 
 /**
  * `toolId`：构造它的工具，作 `call(ctx)` 的分组缺省标题；内核的资源接口不属于哪个工具，为 null。`roots`：入口激活时挑出的归属插件登记
- * （resources.md 输出 22）；同一会话的工具、内核资源接口、审批钩子与预览都要传同一份，同一个地址才改写成同一个全局地址。
+ * （resources.md 输出 22）；同一会话的工具、内核资源接口、审批钩子与预览都要传同一份，同一个地址才改写成同一个全局地址。`names` 是同一份
+ * 登记表的短名，每次改写时现查、不在这里存一份（resources.md 输出 1）。
  */
-export function sessionResources(files: WorkspaceFiles, context: ToolSessionContext, toolId: string | null, roots: OwnerRoots): SessionResources {
-
+export function sessionResources(files: WorkspaceFiles, context: ToolSessionContext, toolId: string | null, roots: OwnerRoots, names: ProjectNames): SessionResources {
     const expand = (address: string): Expanded => {
         const parsed = parseAddress(address);
         if (!parsed.ok) return parsed;
@@ -35,6 +36,12 @@ export function sessionResources(files: WorkspaceFiles, context: ToolSessionCont
         if (scheme === "project") {
             if (context.project === undefined) return {ok: false, code: "no-project", detail: "这个会话不属于任何作品，project:// 不可用"};
             return {ok: true, address: join(`projects://${context.project}`, path)};
+        }
+        // 审批按改写后的字符串比规则与免问的根（permissions.md 输出 8）：本书的短名写法若不换成 id，`project://` 的规则就拦不住它。
+        // 短名每次现查：工具的视图按会话活着，审批每次调用现建视图，两边若各存一份，作品移出再加回换了短名后会判到不同的书。
+        if (scheme === "projects" && context.project !== undefined) {
+            const slash = path.indexOf("/");
+            if ((slash < 0 ? path : path.slice(0, slash)) === names.nameOf(context.project)) return {ok: true, address: join(`projects://${context.project}`, slash < 0 ? "" : path.slice(slash + 1))};
         }
         // 只给地址、不给权限：能不能写由登记的方案的授权判；方案此刻不在时照样改写，请求得 `unknown-scheme`（输出 22）。
         const owned = ownerRootAddress(scheme, path, context.owner, roots);
@@ -223,4 +230,4 @@ export const sessionFiles = (resources: SessionResources, context: ToolSessionCo
  * 审批钩子、放回与内核资源接口用的工厂：在 `agent.ts` 建一次。只在 `nbook.agent` 内部传递，不进 `AgentService`：别的插件拿不到
  * 能代表会话的读写（见文件头）。
  */
-export const filesFor = (files: WorkspaceFiles, roots: OwnerRoots): SessionFilesFactory => (context, owner) => sessionFiles(sessionResources(files, context, owner, roots), context, roots);
+export const filesFor = (files: WorkspaceFiles, roots: OwnerRoots, names: ProjectNames): SessionFilesFactory => (context, owner) => sessionFiles(sessionResources(files, context, owner, roots, names), context, roots);

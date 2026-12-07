@@ -1,0 +1,906 @@
+{
+ "since": "2026-11-07",
+ "sessions": 56,
+ "costUSD": 15008.3,
+ "costByModel": {
+  "claude-opus-5-5": 11350.5,
+  "claude-sonnet-5-5": 1867.2,
+  "claude-fable-5-2": 1148.6,
+  "claude-fable-5-1": 547.0,
+  "anthropic/claude-opus-5-5[1m]": 69.3,
+  "claude-haiku-5-5": 25.4,
+  "claude-haiku-4-5-20251001": 0.3,
+  "anthropic/claude-haiku-5-5[1m]": 0.0
+ },
+ "apiHours": 475.3,
+ "toolHours": 346.8,
+ "mainTurns": 5654,
+ "mainTurnHours": 1428.5,
+ "compactions": {
+  "main": 551,
+  "sub": 269
+ },
+ "usage": {
+  "main": {
+   "input": 319029,
+   "cache_write": 385390090,
+   "cache_read": 55388481698,
+   "output": 139547385,
+   "calls": 136701
+  },
+  "sub": {
+   "input": 212004,
+   "cache_write": 415378541,
+   "cache_read": 18233667436,
+   "output": 70006410,
+   "calls": 104034
+  }
+ },
+ "byModel": {
+  "claude-opus-5-5": {
+   "input": 372066,
+   "cache_write": 572960679,
+   "cache_read": 61257558062,
+   "output": 156703690,
+   "calls": 180634
+  },
+  "<synthetic>": {
+   "input": 0,
+   "cache_write": 0,
+   "cache_read": 0,
+   "output": 0,
+   "calls": 225
+  },
+  "claude-fable-5-1": {
+   "input": 40691,
+   "cache_write": 10662391,
+   "cache_read": 680510816,
+   "output": 4032098,
+   "calls": 1697
+  },
+  "claude-sonnet-5-5": {
+   "input": 101311,
+   "cache_write": 179067470,
+   "cache_read": 9726997243,
+   "output": 40064181,
+   "calls": 49991
+  },
+  "claude-sonnet-5": {
+   "input": 1450,
+   "cache_write": 2863483,
+   "cache_read": 111488925,
+   "output": 33928,
+   "calls": 725
+  },
+  "claude-haiku-4-5-20251001": {
+   "input": 262,
+   "cache_write": 66999,
+   "cache_read": 1340461,
+   "output": 88,
+   "calls": 32
+  },
+  "claude-haiku-5-5": {
+   "input": 6241,
+   "cache_write": 14900768,
+   "cache_read": 291677276,
+   "output": 2284753,
+   "calls": 3099
+  },
+  "claude-fable-5-2": {
+   "input": 9012,
+   "cache_write": 20246841,
+   "cache_read": 1552576351,
+   "output": 6435057,
+   "calls": 4332
+  }
+ },
+ "prefixTokensMedian": 54474,
+ "toolCalls": {
+  "main": {
+   "Bash": 122021,
+   "Skill": 149,
+   "Write": 5295,
+   "Edit": 3623,
+   "Read": 6872,
+   "Agent": 1388,
+   "ToolSearch": 464,
+   "SendMessage": 129,
+   "TaskStop": 254,
+   "AskUserQuestion": 227,
+   "WebSearch": 79,
+   "WebFetch": 59,
+   "ExitPlanMode": 7,
+   "EnterPlanMode": 5,
+   "Monitor": 226,
+   "ScheduleWakeup": 98,
+   "bash": 9,
+   "CronCreate": 286,
+   "CronDelete": 182,
+   "Grep": 440,
+   "TaskCreate": 105,
+   "TaskUpdate": 202,
+   "ListAgents": 8,
+   "CronList": 9,
+   "bash_placeholder": 2,
+   "Glob": 8
+  },
+  "sub": {
+   "Bash": 99128,
+   "Write": 1670,
+   "Edit": 2279,
+   "ToolSearch": 304,
+   "Read": 6708,
+   "SubagentHandback": 1393,
+   "TaskStop": 140,
+   "WebFetch": 616,
+   "Skill": 5,
+   "bash": 66,
+   "Monitor": 524,
+   "Agent": 1,
+   "SendMessage": 2,
+   "WebSearch": 160,
+   "Bun": 1,
+   "bash_placeholder": 2,
+   "Bun_placeholder": 1
+  }
+ },
+ "toolKChars": {
+  "main": {
+   "Bash": 182757,
+   "Read": 50056,
+   "Agent": 1476,
+   "Write": 1123,
+   "Grep": 1054,
+   "Edit": 714,
+   "WebSearch": 283,
+   "TaskStop": 212,
+   "WebFetch": 185,
+   "AskUserQuestion": 79,
+   "ExitPlanMode": 70,
+   "Monitor": 67,
+   "CronCreate": 48,
+   "SendMessage": 28,
+   "ScheduleWakeup": 22,
+   "ListAgents": 7,
+   "Glob": 7,
+   "TaskCreate": 6,
+   "Skill": 5,
+   "TaskUpdate": 5,
+   "CronDelete": 4,
+   "EnterPlanMode": 2,
+   "bash": 1,
+   "CronList": 0,
+   "bash_placeholder": 0,
+   "ToolSearch": 0
+  },
+  "sub": {
+   "Bash": 280362,
+   "Read": 61408,
+   "WebFetch": 2357,
+   "WebSearch": 536,
+   "Edit": 417,
+   "Write": 338,
+   "Monitor": 200,
+   "TaskStop": 122,
+   "SubagentHandback": 84,
+   "bash": 7,
+   "Skill": 0,
+   "SendMessage": 0,
+   "bash_placeholder": 0,
+   "Bun_placeholder": 0,
+   "Bun": 0,
+   "Agent": 0,
+   "ToolSearch": 0
+  }
+ },
+ "bashCalls": {
+  "search(grep/rg/find/ls)": 54099,
+  "read(cat/sed/head)": 55641,
+  "git": 11452,
+  "other": 23665,
+  "governance": 939,
+  "python/node script": 15224,
+  "test": 19883,
+  "typecheck/build": 7935,
+  "omp": 4380,
+  "e2e": 22369,
+  "process/load": 422,
+  "nbdev": 5140
+ },
+ "bashKChars": {
+  "read(cat/sed/head)": 229014,
+  "search(grep/rg/find/ls)": 94760,
+  "other": 38044,
+  "e2e": 31979,
+  "git": 30591,
+  "python/node script": 11154,
+  "test": 10199,
+  "typecheck/build": 6393,
+  "omp": 5956,
+  "nbdev": 4151,
+  "governance": 562,
+  "process/load": 313
+ },
+ "topReadsByCount": [
+  [
+   "docs/testing/README.md",
+   60
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t07-identity-core/plan.md",
+   58
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t08-social-login-and-oauth-provider/plan.md",
+   57
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t10-frontend/plan.md",
+   54
+  ],
+  [
+   "packages/nb-ui/docs/design-language.md",
+   49
+  ],
+  [
+   "docs/specs/site/accounts.md",
+   40
+  ],
+  [
+   "docs/specs/site/operations.md",
+   31
+  ],
+  [
+   "packages/neuro-book/src/plugins/workbench/web/layout-drag.ts",
+   29
+  ],
+  [
+   "packages/neuro-book/src/plugins/lab/web/drafts/w00056-t06/HomepageSanctum.vue",
+   29
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t05-scaffold/plan.md",
+   26
+  ],
+  [
+   "packages/nb-layout/src/vue/NestedGrid.vue",
+   25
+  ],
+  [
+   "packages/nb-site-identity/src/db/connection.ts",
+   25
+  ],
+  [
+   "docs/specs/README.md",
+   23
+  ],
+  [
+   "packages/neuro-book/src/plugins/editor/web/area.ts",
+   22
+  ],
+  [
+   "packages/nb-ui/docs/ui-development-spec.md",
+   22
+  ],
+  [
+   "docs/proposals/agent-harness-event-model.md",
+   22
+  ],
+  [
+   "packages/neuro-book/src/plugins/workbench/web/components/WorkbenchShell.vue",
+   22
+  ],
+  [
+   "packages/nb-site-identity/src/auth.ts",
+   21
+  ],
+  [
+   "packages/neuro-book/e2e/editor-area.e2e.ts",
+   20
+  ],
+  [
+   "packages/neuro-book/src/plugins/workbench/web/state/layout-doc-store.ts",
+   20
+  ],
+  [
+   "packages/nb-layout/src/layout-doc.ts",
+   20
+  ],
+  [
+   "docs/specs/site/oauth-provider.md",
+   20
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t08-social-login-and-oauth-provider/README.md",
+   20
+  ],
+  [
+   "packages/neuro-book/src/plugins/telemetry/backend/plugin.ts",
+   20
+  ],
+  [
+   "packages/neuro-book/src/plugins/markdown/web/components/MarkdownControl.vue",
+   19
+  ],
+  [
+   "docs/proposals/world-engine-kernel.md",
+   19
+  ],
+  [
+   "docs/specs/site/admin.md",
+   19
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t06-telemetry-ingest/plan.md",
+   19
+  ],
+  [
+   ".agents/works/w00053-telemetry-feedback-stats/tasks/t04-surveys/plan.md",
+   19
+  ],
+  [
+   "packages/neuro-book/src/plugins/lab/web/drafts/w00056-t06/SanctumScene.vue",
+   19
+  ],
+  [
+   "packages/nb-canon/src/world/world.ts",
+   18
+  ],
+  [
+   "docs/specs/bots/bots.md",
+   18
+  ],
+  [
+   "docs/specs/workbench/editor.md",
+   17
+  ],
+  [
+   "packages/nb-markdown/src/language/codec/write.ts",
+   17
+  ],
+  [
+   "docs/specs/telemetry/protocol.md",
+   17
+  ],
+  [
+   ".agents/skills/implementation-planning/SKILL.md",
+   16
+  ],
+  [
+   "/tmp/simplify-t41.diff",
+   16
+  ],
+  [
+   "/tmp/qa-pdf/q1-p2-crop.png",
+   16
+  ],
+  [
+   "packages/nb-site-identity/src/session.ts",
+   16
+  ],
+  [
+   ".agents/skills/ui-development/SKILL.md",
+   15
+  ]
+ ],
+ "topReadsByKChars": [
+  [
+   ".agents/works/w00037-official-site/tasks/t08-social-login-and-oauth-provider/plan.md",
+   893,
+   57
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t07-identity-core/plan.md",
+   811,
+   58
+  ],
+  [
+   "packages/neuro-book/src/plugins/workbench/web/layout-drag.ts",
+   645,
+   29
+  ],
+  [
+   "docs/testing/README.md",
+   605,
+   60
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t10-frontend/plan.md",
+   511,
+   54
+  ],
+  [
+   "packages/nb-layout/src/vue/NestedGrid.vue",
+   506,
+   25
+  ],
+  [
+   "packages/nb-layout/src/layout-doc.ts",
+   467,
+   20
+  ],
+  [
+   "packages/neuro-book/src/plugins/workbench/web/state/layout-doc-store.ts",
+   464,
+   20
+  ],
+  [
+   "packages/neuro-book/src/plugins/workbench/web/components/WorkbenchShell.vue",
+   447,
+   22
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t05-scaffold/plan.md",
+   433,
+   26
+  ],
+  [
+   "packages/nb-ui/docs/design-language.md",
+   429,
+   49
+  ],
+  [
+   "packages/neuro-book/src/plugins/editor/web/area.ts",
+   366,
+   22
+  ],
+  [
+   "packages/neuro-book/src/plugins/telemetry/backend/plugin.ts",
+   348,
+   20
+  ],
+  [
+   "packages/nb-ui/docs/ui-development-spec.md",
+   344,
+   22
+  ],
+  [
+   "docs/specs/README.md",
+   331,
+   23
+  ],
+  [
+   "packages/neuro-book/src/plugins/lab/web/drafts/w00056-t06/HomepageSanctum.vue",
+   315,
+   29
+  ],
+  [
+   "packages/neuro-book/e2e/workbench-views.e2e.ts",
+   311,
+   13
+  ],
+  [
+   "packages/nb-canon/src/world/world.ts",
+   307,
+   18
+  ],
+  [
+   "packages/nb-site-identity/src/db/connection.ts",
+   304,
+   25
+  ],
+  [
+   "docs/proposals/agent-harness-event-model.md",
+   303,
+   22
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t06-telemetry-ingest/plan.md",
+   292,
+   19
+  ],
+  [
+   "docs/specs/site/accounts.md",
+   283,
+   40
+  ],
+  [
+   "packages/nb-site-identity/src/auth.ts",
+   279,
+   21
+  ],
+  [
+   "packages/nb-harness/src/kernel/session/session.ts",
+   277,
+   9
+  ],
+  [
+   "packages/nb-layout/src/grid.ts",
+   267,
+   14
+  ],
+  [
+   "docs/specs/site/operations.md",
+   251,
+   31
+  ],
+  [
+   "docs/specs/ui/workbench-shell.md",
+   243,
+   14
+  ],
+  [
+   "docs/specs/ui/workbench-layout.md",
+   237,
+   12
+  ],
+  [
+   "packages/nb-site-contract-tests/src/oauth-provider.test.ts",
+   232,
+   12
+  ],
+  [
+   "packages/neuro-book/src/plugins/telemetry/sender.test.ts",
+   227,
+   14
+  ],
+  [
+   "docs/specs/bots/bots.md",
+   226,
+   18
+  ],
+  [
+   "docs/specs/workbench/editor.md",
+   214,
+   17
+  ],
+  [
+   "packages/neuro-book/e2e/workbench-shell.e2e.ts",
+   212,
+   10
+  ],
+  [
+   ".agents/works/w00037-official-site/tasks/t11-dashboard/plan.md",
+   210,
+   12
+  ],
+  [
+   "packages/nb-site-identity/src/session.ts",
+   205,
+   16
+  ],
+  [
+   "packages/neuro-book/e2e/workbench-dnd.e2e.ts",
+   199,
+   7
+  ],
+  [
+   "packages/nb-site-contract-tests/src/testing/site.ts",
+   196,
+   11
+  ],
+  [
+   "packages/neuro-book/src/plugins/lab/web/drafts/w00056-t06/SanctumScene.vue",
+   195,
+   19
+  ],
+  [
+   "docs/proposals/world-engine-kernel.md",
+   193,
+   19
+  ],
+  [
+   ".agents/works/w00032-agent-integration/tasks/t32-harness-backfill/plan.md",
+   193,
+   12
+  ]
+ ],
+ "subagents": {
+  "reviewer/sonnet": 465,
+  "reviewer/opus": 298,
+  "coder/opus": 213,
+  "coder/sonnet": 121,
+  "Explore/haiku": 100,
+  "general-purpose/sonnet": 67,
+  "general-purpose/opus": 55,
+  "general-purpose/haiku": 9,
+  "web-fetch/haiku": 9,
+  "general-purpose/None": 7,
+  "Explore/sonnet": 7,
+  "reviewer/fable": 6,
+  "coder/fable": 6,
+  "coder/haiku": 4,
+  "web-fetch/None": 4,
+  "Plan/opus": 3,
+  "general-purpose/fable": 3,
+  "Explore/None": 1,
+  "Plan/None": 1,
+  "fork/inherit": 1,
+  "web-fetch/sonnet": 1,
+  "Plan/sonnet": 1
+ },
+ "subagentTokens": {
+  "general-purpose": {
+   "input": 28391,
+   "cache_write": 82660495,
+   "cache_read": 4262155987,
+   "output": 3514755,
+   "calls": 13905
+  },
+  "Explore": {
+   "input": 6084,
+   "cache_write": 13412947,
+   "cache_read": 273578192,
+   "output": 2013673,
+   "calls": 2932
+  },
+  "Plan": {
+   "input": 606,
+   "cache_write": 1243229,
+   "cache_read": 54574214,
+   "output": 25398,
+   "calls": 303
+  },
+  "reviewer": {
+   "input": 103167,
+   "cache_write": 172695456,
+   "cache_read": 8004044633,
+   "output": 40814435,
+   "calls": 50881
+  },
+  "coder": {
+   "input": 73566,
+   "cache_write": 144877405,
+   "cache_read": 5626255115,
+   "output": 23580980,
+   "calls": 35922
+  },
+  "fork": {
+   "input": 100,
+   "cache_write": 91256,
+   "cache_read": 12389455,
+   "output": 5400,
+   "calls": 49
+  },
+  "web-fetch": {
+   "input": 90,
+   "cache_write": 397753,
+   "cache_read": 669840,
+   "output": 51769,
+   "calls": 42
+  }
+ },
+ "bigResults": [
+  [
+   86654,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.agents/works/w00037-official-site/tasks/t07-identity-core/plan.md"
+  ],
+  [
+   65230,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.agents/works/w00037-official-site/tasks/t08-social-login-and-oauth-provider/p"
+  ],
+  [
+   64263,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/packages/neuro-book-legacy/app/components/markdown-studio/TipTapMarkdownEditor"
+  ],
+  [
+   59646,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/packages/neuro-book/e2e/workbench-views.e2e.ts"
+  ],
+  [
+   59555,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t07-single-tree/packages/neuro-book/e2e/workbench-views.e2e.t"
+  ],
+  [
+   58750,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-neurobot/packages/neuro-book/src/plugins/agent/web/plugin.ts"
+  ],
+  [
+   58742,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t07-single-tree/packages/neuro-book/e2e/workbench-dnd.e2e.ts"
+  ],
+  [
+   55103,
+   "sub",
+   "Read",
+   "/home/notnotype/.claude/projects/-home-notnotype-CodeRepository-neuro-book/2de65cb8-7c54-45ac-bb63-3806841b7571/tool-res"
+  ],
+  [
+   55080,
+   "main",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t07-single-tree/packages/neuro-book/src/plugins/editor/web/ar"
+  ],
+  [
+   55055,
+   "main",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t07-single-tree/packages/neuro-book/src/plugins/editor/web/ar"
+  ],
+  [
+   54933,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/packages/nb-harness/src/kernel/session/session.ts"
+  ],
+  [
+   54839,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t24-view-containers/packages/nb-layout/src/layout-doc.ts"
+  ],
+  [
+   54598,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/node_modules/@oh-my-pi/pi-ai/src/auth/sqlite-credential-store.ts"
+  ],
+  [
+   53881,
+   "sub",
+   "Read",
+   "/home/notnotype/.claude/projects/-home-notnotype-CodeRepository-neuro-book/a4a0ff05-be8c-48ff-9e23-2da61b37c1af/tool-res"
+  ],
+  [
+   53663,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00028-i18n/packages/neuro-book/src/plugins/editor/web/area.ts"
+  ],
+  [
+   52999,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t24-view-containers/packages/neuro-book/src/plugins/workbench"
+  ],
+  [
+   52999,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t24-view-containers/packages/neuro-book/src/plugins/workbench"
+  ],
+  [
+   52928,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t17/packages/nb-harness/src/kernel/session/session.ts"
+  ],
+  [
+   52307,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-neurobot/packages/neuro-book/src/plugins/agent/web/plugin.ts"
+  ],
+  [
+   51911,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t17-fix/packages/nb-harness/src/kernel/session/session.ts"
+  ],
+  [
+   51128,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00017-runtime-foundation/packages/neuro-book-legacy/app/component-l"
+  ],
+  [
+   50979,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00037-t07-identity/packages/nb-site-contract-tests/src/admin.test.t"
+  ],
+  [
+   50193,
+   "sub",
+   "Read",
+   "/home/notnotype/.claude/projects/-home-notnotype-CodeRepository-neuro-book/eba2d11b-6ddc-40b9-a253-7185d95477d8/tool-res"
+  ],
+  [
+   49965,
+   "sub",
+   "Read",
+   "/home/notnotype/.claude/projects/-home-notnotype-CodeRepository-neuro-book/d02974de-3474-4f89-a563-45b5c8d8b06d/tool-res"
+  ],
+  [
+   49886,
+   "main",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/packages/nb-layout/src/vue/NestedGrid.vue"
+  ],
+  [
+   49534,
+   "sub",
+   "Read",
+   "/tmp/claude-1000/-home-notnotype-CodeRepository-neuro-book/d02974de-3474-4f89-a563-45b5c8d8b06d/scratchpad/herdr/docs/so"
+  ],
+  [
+   48325,
+   "sub",
+   "WebFetch",
+   ""
+  ],
+  [
+   48040,
+   "sub",
+   "Read",
+   "/tmp/nbsite-spike/spike5.ts"
+  ],
+  [
+   47718,
+   "main",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t37-drag-tidy/packages/neuro-book/src/plugins/workbench/web/l"
+  ],
+  [
+   47657,
+   "main",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/packages/neuro-book/src/plugins/workbench/web/components/WorkbenchShell.vue"
+  ],
+  [
+   47272,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t65-fade/packages/nb-layout/src/vue/NestedGrid.vue"
+  ],
+  [
+   46482,
+   "main",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.local/agent/works/w00026-layout-package/tasks/t37-drag-controller-tidy/report"
+  ],
+  [
+   46263,
+   "sub",
+   "Read",
+   "/home/notnotype/.claude/projects/-home-notnotype-CodeRepository-neuro-book/eba2d11b-6ddc-40b9-a253-7185d95477d8/tool-res"
+  ],
+  [
+   46224,
+   "sub",
+   "Read",
+   "/dev/shm/t15-impl-review7/web.diff"
+  ],
+  [
+   45936,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t55-s5/packages/neuro-book/src/plugins/workbench/web/layout-d"
+  ],
+  [
+   45936,
+   "main",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/packages/neuro-book/src/plugins/workbench/web/layout-drag.ts"
+  ],
+  [
+   45908,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t24-view-containers/packages/neuro-book/src/plugins/workbench"
+  ],
+  [
+   45424,
+   "sub",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00026-t24-view-containers/packages/nb-layout/src/layout-doc.ts"
+  ],
+  [
+   45238,
+   "main",
+   "Read",
+   "/tmp/mwg-guide-3066668-1795696963028.md"
+  ],
+  [
+   44832,
+   "main",
+   "Read",
+   "/home/notnotype/CodeRepository/neuro-book/.local/agent/works/w00026-layout-package/tasks/t37-drag-controller-tidy/report"
+  ]
+ ],
+ "bigResultCount": 1869
+}

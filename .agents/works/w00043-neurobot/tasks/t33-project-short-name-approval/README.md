@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t33-project-short-name-approval
-status: in-progress
-updated: 2026-12-03
+status: done
+updated: 2026-12-07
 ---
 
 # 审批比对时本书的短名与 id 写法算同一个地址
@@ -24,6 +24,12 @@ t32 规划者读代码发现：有作品的会话写 projects://<本书短名>/�
 
 2026-12-03 经 nbdev 新建，尚未开工。
 
+- 2026-12-07 实施与审查：实现 `93b7356fb`、`2d84093fd`（Opus coder），实现审查（Opus，omp 第一次被安全过滤拦下、按新规则改写说明重试一次后出了完整报告，[Opus](evidences/impl-review-opus.txt)、[omp](evidences/impl-review-omp.txt)）：重要 2（审批与执行判到两本书、短名通配规则失效）、建议 2；修正 `d88ed8f85`（每次现查，补用例），按审查者备选删掉 `ensureName`（`38799b2b3`），合入 master `f4d73949e`。逐句核对（Sonnet）没实现 0、字面不符 0，补三条用例 `111863d9b`（合入 `8f125aa7e`），去标记 `c88a820a0`。
+
+## 已知限制
+
+通配或花括号写短名的拒绝规则在本书会话里不再匹配短名写法；短名表里查不到主项目时短名写法不改写（直到下一次读更新）；第一次审批早于首次读完成时同样（窗口是一次模型往返）；一次重读恰好落在审批与执行之间时两边可能一时取到不同的表；登记表卡住时打开会话不等读，但没有测试断言这一半。写在 `agent/resources.md` 与 `agent/permissions.md`。
+
 ## 下一步
 
-1. planned Spec 已写（`agent/resources.md` 输出 1、`agent/permissions.md` 输出 8）；Opus coder 实现，审查后合入。
+无。

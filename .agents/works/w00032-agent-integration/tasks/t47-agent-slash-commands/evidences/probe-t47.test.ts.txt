@@ -1,0 +1,158 @@
+// test-lint-allow-file: w00032 t47 切片 0 的一次性探针，不提交；结论与源码副本进 Task 的 evidences
+import {describe, expect, test} from "bun:test";
+import type {AnyProfile, LogEvent} from "./api/index.js";
+import {defineExtension, ext} from "./extension/define.js";
+import {defineProfile} from "./extension/profile.js";
+import {heldCompaction} from "./testing/compaction.js";
+import {gate} from "./testing/gate.js";
+import {createTestSession} from "./testing/test-session.js";
+
+let n = 0;
+const id = () => `p-${(n += 1)}`;
+const types = (events: readonly LogEvent[]) => events.map((event) => event.type);
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function watcher() {
+    let notify: ((uri: string) => void) | null = null;
+    const extension = defineExtension({
+        id: "lab.watcher",
+        events: {fileChanged: ext.session<{uri: string}>()},
+        mount: (ctx) => {
+            notify = ctx.callback((uri: string) => ctx.emit("fileChanged", {uri}));
+        },
+    });
+    return {extension, change: (uri: string) => notify!(uri)};
+}
+
+async function allTypes(session: {raw: {log(args: {afterSeq: number; limit?: number}): Promise<{events: LogEvent[]}>}}): Promise<string[]> {
+    return types((await session.raw.log({afterSeq: 0, limit: 10_000})).events);
+}
+
+describe("P1 收件箱什么时候写出", () => {
+    test("P1a 只压缩的运行中到达的外部事实", async () => {
+        const w = watcher();
+        const held = heldCompaction();
+        const profile = defineProfile({id: "lab.p1", version: "1", name: "p", description: "p", system: "s", extensions: [w.extension] as never, compaction: {onThreshold: ["held"]}}) as AnyProfile;
+        await using session = await createTestSession({profile, compaction: {methods: {held: held.method}} as never});
+        session.model.script("答一");
+        await session.say("第一问");
+        const compacting = await session.raw.compact({commandId: id()});
+        if (!compacting.ok || compacting.value.runId === undefined) throw new Error(`compact did not start: ${JSON.stringify(compacting)}`);
+        await held.entered;
+        w.change("project://压缩中.md");
+        held.release();
+        await session.raw.waitRun(compacting.value.runId);
+        await settle();
+        const after = await allTypes(session as never);
+        console.log("P1a after compact run:", JSON.stringify(after.slice(-8)));
+        console.log("P1a fileChanged written after compact run:", after.includes("lab.watcher/fileChanged"));
+        session.model.script("答二");
+        await session.say("第二问");
+        const later = await allTypes(session as never);
+        console.log("P1a after next run:", JSON.stringify(later.slice(-12)));
+    });
+
+    test("P1b 最后一次模型请求进行中到达的外部事实（之后没有边界）", async () => {
+        const w = watcher();
+        const reached = gate();
+        const firing = defineExtension({id: "lab.fire", on: {modelStarted: () => {
+            reached.open();
+        }}});
+        await using session = await createTestSession({extensions: [w.extension, firing]});
+        session.model.script("答一");
+        const sent = await session.raw.send({commandId: id(), input: {text: "第一问"} as never});
+        if (!sent.ok || sent.value.runId === null) throw new Error(`send failed: ${JSON.stringify(sent)}`);
+        await reached.promise;
+        w.change("project://最后一步.md");
+        await session.raw.waitRun(sent.value.runId);
+        await settle();
+        const after = await allTypes(session as never);
+        console.log("P1b after run:", JSON.stringify(after.slice(-8)));
+        console.log("P1b fileChanged written after run:", after.includes("lab.watcher/fileChanged"));
+        expect(true).toBe(true);
+    });
+});
+
+describe("P2 在队列项里等会话指令", () => {
+    test("P2a 反应（队列项内）里 await raw.compact：会不会卡住", async () => {
+        let api: {compact(args: {commandId: string}): Promise<unknown>} | null = null;
+        const outcome: string[] = [];
+        const inside = defineExtension({id: "lab.inside", on: {turnEnded: async (_event, ctx) => {
+            const timer = new Promise((resolve) => setTimeout(() => resolve("timeout"), 2000));
+            const result = await Promise.race([api!.compact({commandId: id()}).then((value) => JSON.stringify(value)), timer]);
+            outcome.push(String(result));
+        }}, timeoutMs: 5000});
+        await using session = await createTestSession({extensions: [inside]});
+        api = session.raw as never;
+        session.model.script("答一");
+        await session.say("第一问");
+        await settle();
+        console.log("P2a reaction awaiting compact:", outcome);
+    });
+
+    test("P2b 队列外（像斜杠命令）在运行中 await raw.compact", async () => {
+        const reached = gate();
+        const firing = defineExtension({id: "lab.fire", on: {modelStarted: () => {
+            reached.open();
+        }}});
+        await using session = await createTestSession({extensions: [firing]});
+        session.model.script("答一", "答二");
+        await session.say("第一问");
+        const sent = await session.raw.send({commandId: id(), input: {text: "第二问"} as never});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send");
+        await reached.promise;
+        const result = await session.raw.compact({commandId: id()});
+        console.log("P2b compact while running:", JSON.stringify(result));
+        await session.raw.waitRun(sent.value.runId);
+    });
+});
+
+describe("P1c 搁置的外部事实在关会话时", () => {
+    test("P1c 最后一步之后到达、没有下一次运行就关会话", async () => {
+        const root = (await import("node:fs/promises")).mkdtemp((await import("node:path")).join((await import("node:os")).tmpdir(), "p47-"));
+        const w = watcher();
+        const reached = gate();
+        const firing = defineExtension({id: "lab.fire", on: {modelStarted: () => reached.open()}});
+        await using session = await createTestSession({extensions: [w.extension, firing], store: {root: await root}});
+        session.model.script("答一");
+        const sent = await session.raw.send({commandId: id(), input: {text: "第一问"} as never});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send");
+        await reached.promise;
+        w.change("project://最后一步.md");
+        await session.raw.waitRun(sent.value.runId);
+        await session.reopen();
+        console.log("P1c after reopen:", (await allTypes(session as never)).includes("lab.watcher/fileChanged"));
+    });
+});
+
+describe("P3 重开之后的幂等", () => {
+    test("P3a 同一个 commandId 重开后再发 compact、setTitle", async () => {
+        const root = await (await import("node:fs/promises")).mkdtemp((await import("node:path")).join((await import("node:os")).tmpdir(), "p47-"));
+        await using session = await createTestSession({store: {root}});
+        session.model.script("答一");
+        await session.say("第一问");
+        const first = await session.raw.setTitle({commandId: "cmd-1:0", title: "甲"});
+        await session.reopen();
+        const again = await session.raw.setTitle({commandId: "cmd-1:0", title: "甲"});
+        const other = await session.raw.setTitle({commandId: "cmd-1:0", title: "乙"});
+        console.log("P3a setTitle first:", JSON.stringify(first), "again after reopen:", JSON.stringify(again), "same id other args:", JSON.stringify(other));
+        console.log("P3a title now:", (await session.raw.snapshot()).title);
+    });
+
+    test("P3b 带幂等键的 emit 重开后再写一次", async () => {
+        const root = await (await import("node:fs/promises")).mkdtemp((await import("node:path")).join((await import("node:os")).tmpdir(), "p47-"));
+        let emitKeyed: (() => void) | null = null;
+        const keyed = defineExtension({id: "lab.keyed", events: {note: ext.session<{n: number}>()}, mount: (ctx) => {
+            emitKeyed = ctx.callback(() => ctx.emit("note", {n: 1}, {key: "cmd-1:e0"}));
+        }});
+        await using session = await createTestSession({extensions: [keyed], store: {root}});
+        emitKeyed!();
+        await session.raw.snapshot();
+        await settle();
+        await session.reopen();
+        emitKeyed!();
+        await session.raw.snapshot();
+        await settle();
+        console.log("P3b keyed notes after reopen:", (await allTypes(session as never)).filter((type) => type === "lab.keyed/note").length);
+    });
+});

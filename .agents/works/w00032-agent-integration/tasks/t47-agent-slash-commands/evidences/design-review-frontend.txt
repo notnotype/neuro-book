@@ -1,0 +1,139 @@
+# w00032 t47 前端设计审查报告（只读；依据：计划与 Spec 草稿副本，对照 master 上现有实现）
+
+## 1. 重要 / 上游选择：`/new`、`/model` 是纯界面命令，却绕服务端往返，新增四类失败，且仍保留第二条路径
+位置：plan.md“内置命令迁移”表 new、model 行；“失败”表最后两行；spec-drafts 输出 70。
+现象：有会话时 `/new`、`/model` 交 `runSlashCommand`，服务端只交回 `new-session` 或 `open-model-picker` 效果。它们既不读也不写会话。
+为什么是问题：
+(a) 计划写“`read-only`、`log-broken`、`session-closed` 照原样”。会话只读或日志坏了时，逃生口 `/new` 与只开选择器的 `/model` 得到拒绝。现在 `newCommand` 与组件里的 `/model` 都不问服务端，这些状态下照样能用。
+(b) 同一会话已有命令在执行时得 `slash-command-busy`。插件命令最长可跑 10 分钟，期间 `/new` 被拒。
+(c) 断线时 `remote` 交回 `disconnected`，属于 `UNKNOWN_OUTCOME`，按统一规则显示“结果未知”。一个没有任何副作用的打开选择器，却提示“可能已生效”。
+(d) 命令是否存在取决于会话装配。计划“不做与风险”自己承认 `pluginExtensions: "none"` 会把内置命令一起排掉，连 `/new` 也没了。
+(e) 没有会话时计划仍然“浏览器照清单直接做”（输出 70）。所以这两条命令仍有浏览器直接执行与服务端往返两条路径，“只留一条执行路径”没有做到。
+(f) nb-agent-ui 是随 nb-story 发布的包。`packages/nb-story/src/web/pages/QaPage.vue` 用同一个视图，没有服务端斜杠命令可调。
+如何核实：读 `session-host.ts` 的 `newCommand`（只调 `create`），`AgentConversationComposer.vue` 第 309–312 行（`/model` 不经宿主）；计划第 52 行与“失败”表。
+建议改法：向开发者把“纯界面命令不进会话装配”作为候选交上去：宿主给一份本地命令（new、model），浏览器与服务端清单合并；它们的菜单、说明、档规则仍同一份来源。代价是命令清单有两个来源，但换来 (a) 到 (f) 全部消失。若坚持走服务端，至少写明这两条命令豁免 `read-only`、`log-broken`，`busy` 不拦，断线不报“结果未知”。（开发者 2026-12-07 已定“一起迁、一条路径”，本条是对该决定后果的质疑，决定权在开发者。）
+
+## 2. 重要 / 依赖的机制不存在：没有会话时 `/model` 今天什么也做不了，“浏览器照清单直接做”无物可做
+位置：plan.md“待确认 1”、内置命令表 new/model 行；spec-drafts 输出 70 末句。
+现象：`session-host.ts` 第 2232 行 `canChangeRuntime: target !== null`，没有会话时 `runtimeDisabled` 为真，选择器 `disabled`，`openPicker` 第一行 `if (props.disabled) return`。`model.set` 的处理（第 1998 行）也只调 `changeSettings`，后者在 `target === null` 时直接 return，没有“草稿模型”（对比 `draftMode`）。
+为什么是问题：现在没有会话时输入 `/model`，输入框被 `composer.commandHandled` 清掉、选择器没打开，是一个无声失败。计划与 Spec 把“没有会话时 `/model` 照清单直接做”当成现有能力，其实要么沿用无声失败，要么是新功能（先选模型、建会话时提交）。
+如何核实：grep `canChangeRuntime`、`draftMode`；在无会话的页面输入 `/model` 回车。
+建议改法：二选一写进计划：(a) 没有会话时 `/model` 不列出，Spec 写明；(b) 新做“草稿模型”并在建会话时提交，当作新功能列任务、补验收。不要保留现在的清掉输入却没反应。
+
+## 3. 重要 / 接口缺失：“带版本的打开选择器请求”没有设计，现有组件与测试被动到的地方没列
+位置：plan.md“界面效果”；重点 1；`AgentConversationComposer.vue` 第 305–316 行、`AgentRoleModelPicker.vue` 第 284–291 行。
+现象与问题：
+(a) 计划只写“服务端交回效果”，没有说 ctx 里放什么。需要一个与 `composer.draft.version` 类似的字段，并定义“只消费一次”。会话切换时 ctx 整体换成另一个会话的值，计数器若按会话存，版本号变了会误开选择器；组件刚挂载时不能响应旧版本。
+(b) `rolePickerRef` 只在 `composer.roles` 非空时存在（第 700 行 `v-if`）；没有角色的宿主用 `AgentModelPicker`，它没有 `openPicker`。现在这条路径落到 `command.run model`，宿主忽略，输入框不清。改成效果后，效果同样会被无声丢掉。
+(c) `openPicker` 在 `disabled` 时直接 return，草稿却已按统一规则清掉；往返期间用户若继续打字，面板一打开就抢焦点。
+(d) `composer.commandHandled`（types.ts 第 709 行，文档里没有记载）的去向没写。
+(e) 测试：nb-agent-ui 的 dom 测试里没有 `/model` 用例，只有 `agent-conversation.e2e.ts` 第 788 行靠真实应用覆盖；Lab 夹具 `composer-host.ts` 第 184 行要自己模拟这个效果。计划没有给新机制安排 dom 测试和 Lab 场景。
+如何核实：grep `rolePickerRef`、`commandHandled`、`openPicker`。
+建议改法：在 plan 的“测试分工”里补：字段名与形状（如 `composer.modelPickerRequest?: {id, search}`，用 id 去重而非单调版本）、没有选择器或停用时宿主写说明而不是丢掉、dom 测试覆盖“开、不重复开、换会话不误开、停用”、Lab 场景。
+
+## 4. 重要 / 依赖的机制不存在：系统消息 `custom` 没有“按事件类型找条目渲染器”这条路径
+位置：plan.md“写进会话的结果怎么显示”；spec-drafts 视图适配器一句；`registry.ts` 第 141–161 行。
+现象：`EntryRendererEntry` 的注释明说“现在视图只读取前一种（按 `customType` 匹配附注）；后一种（按消息类型与系统来源）还没有消费者”。联合类型里 `messageKind` 支只有 `systemSource`，并且 `customType?: never`，所以“某事件类型的系统消息”无法声明。`EntryComponentProps` 的 props 是 `annotation` 加 `AssistantMessageView`，系统消息塞不进去。`SystemMessageView`（types.ts 第 158 行）没有 `customType` 字段，却有必填的 `label: Text`。Spec 写 `customType` 是事件类型，计划没说 `label` 取什么。
+为什么是问题：“有对应条目渲染器时用它”没有实现途径；`label` 没定会让界面显示“ext/某插件/某事件”这类内部名。
+如何核实：grep `resolveEntry` 只出现在 `AgentMessageAnnotations.vue`；`AgentTurnBlock.vue` 第 133–146 行 notice 块只画 `label`、`text`。
+建议改法：二选一。(a) 第一版不支持按类型换渲染器，只画淡色一行，Spec 删掉“有对应条目渲染器时用它”，`label` 定为扩展给的文字（`display` 声明里带 `label: Text`，没有时用事件类型的末一段）；(b) 把消费者做出来，并先改注册表的联合类型与 props。计划切片 4 只写了“适配器合成”，都没有排这件事。
+
+## 5. 重要 / 与既有约定冲突：`custom` 系统消息写在回复之前会被整轮收起折进“过程”，空对话里只有它时整轮被折叠
+位置：spec-drafts 输出 72“画成一行”；视图 Spec“信息条目…常显”；`conversation-turns.ts` 第 182–194 行 `findOutcomeStart`、第 273–274 行。
+现象（用真实 `buildTurns` 跑了探针，文件 /tmp/review-w00032-t47-design/lab-fe/probe.ts）：
+A 空对话里只有一条 custom：`blocks=[notice]`、`outcomeStart=1`、`foldable=true`、`leading=[]`。`AgentConversationTurn.vue` 第 76–77 行只露出 `outcomeStart` 之后的块，这条被当成“过程”收起，轮摘要是 0 次操作。
+B 一轮回复之后：`[content, notice]`，条目留在结果区，正常。
+C 工具之间、回复之前（命令在运行中受理，下一个边界写入，计划第 52 行就是这种情形）：`[chain, notice, content]`、`outcomeStart=2`，收起后看不到。
+D 上一轮之后、下一轮之前：归入上一轮末尾，不会跟当前这条用户消息放在一起。
+为什么是问题：“命令的结果写进对话”要让用户看到。现在只有 B、D 看得见；A 与 C（运行中执行命令）看不见，与 Spec 里“信息条目常显”矛盾。`leading` 只吸收分隔线，不吸收 notice。注：现有系统提醒（reminder）也会这样，但它们不是用户主动触发后要看结果的东西。
+建议改法：Spec 与计划写明 custom 条目的位置规则：并让 `custom` 来源不计入“过程”（`findOutcomeStart` 之前也留在常显层），`leading` 同样吸收；加 dom 测试覆盖 A 与 C。
+
+## 6. 重要 / 遗漏：统一放回规则没写“何时清空”与“放回怎么合并”，也没有命令执行中的状态
+位置：plan.md“放回输入框的规则对所有命令统一”；spec-drafts 输出 71。
+现象：
+(a) 规则写“受理后清空”。现有 `compactCommand`、`forkCommand` 等是发请求之前就清空输入框，被拒时放回。若改成等响应再清，插件命令最长 10 分钟（`timeoutMs` 上限），期间输入框里还是命令原文，用户再按回车只会得到 `slash-command-busy` 并被“放回”。若仍先清，期间没有任何“正在执行”的指示。设计语言“反馈与等待”要求超过 1 秒有进行中、超过 10 秒有进度。计划没有 ctx 字段表示命令在执行，也没有说输入框是否停用、发送键是否变成别的。
+(b) 放回的合并：现有命令用 `setDraft(typed)` 直接覆盖，用户在等待期间打的新字会丢；而 `settleSend` 用的是 `draftText === "" ? typed : draftText + "\n" + typed`。统一规则要选一个，计划没选。
+(c) “再执行同一条命令（同一会话、同名、同参数）用同一个指令 id”：什么时候清掉这个记忆没写。现有 `pendingFork` 在明确结果后清。结果未知后用户几小时后再打一遍同样的命令，会拿到旧结果的重放（对 `/compact` 这是当作没做）。
+如何核实：读 `session-host.ts` 第 1555–1665 行与第 1388–1395 行。
+建议改法：规则写成表：何时清（建议发出即清，与现状一致）、放回合并同 `settleSend`、记忆在明确结果或会话切换时清、并加“命令执行中”的 ctx 字段与超过 1 秒的指示，在 Spec 写验收。
+
+## 7. 重要 / 行为变化：统一规则让现有命令的行为变了，计划与 Spec 只说“说明照旧”，没有列清单
+位置：plan.md 重点 3；spec-drafts 输出 71 末句“各命令的被拒说明照旧”。逐条对照 `session-host.ts`，变了的地方：
+(a) `/compact`：现在每次用新的 `commandId`，且输出 20 写“结果未知只说明，不重发”；统一后同参数重发用同一个 id（重放）。输出 20 没改，与输出 71 矛盾。
+(b) 运行中受理的说明：现在 `queuedCompactNotice` 在运行结束或“路径上压缩分隔线多出一条”时清掉（第 995–998 行）。新的 `notice{until: "run-end"}` 只能表达前者，运行中压缩完成后说明“将在这一步结束后压缩”还留着。另外现在回复到时运行已空闲就不挂说明（第 1619 行），效果由服务端在执行时算，浏览器收到时运行可能已结束，说明挂上去永远没人清。执行效果的那一步要重做这个判断。
+(c) `/rename`：现在无标题时在清空之前就提示，不动输入框；统一后要多一次往返，先清再放回，闪一下。另外它现在连结果未知也放回输入框，统一后不放回。
+(d) `/plan`、`/mode`：现在成功后不清输入框（`planCommand`、`modeCommand` 没有 `setDraft("")`，只有带文字时经 `submit` 才清）；统一后清空。这是修了一个现有问题，但要在验收里写出来，现有断言要改。
+(e) `submit` 效果没有投递方式：`/plan 文字` 在运行中现在固定走 `prompt`。
+(f) bot 档：现在 `plan`、`mode` 永远列出，没有模式时提示“没有 Agent 模式”；改成按 Profile 装配，bot 的 Profile 没装模式扩展时，`/plan` 变成发给 bot 的普通话。计划只讨论了会话档。
+(g) 菜单顺序：现在按 `order`（new、plan、mode、model、compact…）；服务端清单没有 `order`，`commandMenu` 只按前缀排，空查询时顺序成了装配顺序。
+建议改法：把 (a) 到 (g) 逐条写进计划并更新输出 20、52，配验收；(b) 另给 `until` 一个“压缩完成”的条件，或让浏览器照旧自己算。
+
+## 8. 重要 / 前提与出口：“会话刚打开时清单没到”的窗口现在不存在；真正会卡在“加载中”的地方没有出口
+位置：plan.md“浏览器拿清单”最后一条、切片 0 的 P6；spec-drafts 输出 69、视图“加载中”一句。
+现象：
+(a) `session-host.ts` 第 2208–2209 行：快照（含将来的 `slashCommands`）或归属没到时 `availability.status === "loading"`；`AgentConversationComposer.vue` 第 49 行 `readonly` 在这时为真，`submit()` 第一行就 return。`refresh`/`open` 也是先 `applySnapshot` 再 `loadPath`。所以“会话刚打开，打 `/compact` 被当文字发给模型”按现在的宿主不会发生，P6 的结论（改成随快照取清单后才出现空档）也不成立。
+(b) 真正的窗口只有：收到 `profileChanged` 或重新装配后重取清单；没有会话时 Profile 目录还没到（`deps.profiles()` 为空）。这两处没写：重取期间是保留旧清单还是回到“加载中”？回到“加载中”会让用户在重取的几十毫秒里按回车什么也没发生。
+(c) 出口：主创 Profile 不在目录里，或目录读取失败，清单永远是“加载中”，以 `/` 开头的话（如路径 `/home/x/章节.md 看一下`）永远发不出去。`modesAvailable` 对同样的情形是“按能算”，策略相反，没有说明理由。
+(d) 发送键停用时没有原因提示（`sendDisabled` 只看 `resolve(false) === null`），违反“停用的控件说得出原因”；回车无反应也没有说明。
+(e) “以 `/` 加名字开头”按 `^/(\S+)` 判，路径也会被挡。
+如何核实：读 `session-host.ts` 2208–2214、1255–1262 行；`composer` 的 `readonly`。
+建议改法：只在 (b) 的两处用“加载中”，并且旧清单可用时保留旧清单；定义失败态（取不到就按空清单，文字照常发出，菜单提示读取失败）；发送键停用时写原因。
+
+## 9. 重要 / 遗漏的使用方：`interaction.commands` 缺省值与类型变更波及的位置没有清单，nb-story 随包发布
+位置：plan.md“浏览器拿清单”“切片 3”；spec-drafts 视图第 335 行。
+现象：现在缺省（`undefined`）是“列出全部内置命令”。我搜到的依赖缺省或写死名字数组的位置：
+- `packages/nb-story/src/web/pages/QaPage.vue` 第 308 行：没给 `commands`，今天列出全部十条（含 `/summarize`），`command.run` 一条都不处理，是死入口；它没有 `roles`，所以连 `/model` 也只是死入口。
+- `packages/neuro-book/src/site/web/site-desk-host.ts` 第 212 行、`src/plugins/lab/web/drafts/w00056-t06/sample.ts` 第 276 行：写死 `["compact","plan","mode"]`。
+- Lab：`fixtures/nb-agent-ui/view.scenes.ts` 第 82、114、124 行；`data.ts` 的 `conversationContext()` 缺省；`composer-host.ts` 的 `command.run` 分支；`e2e/lab-agent-ui.e2e.ts` 第 321、550–567、732 行（靠缺省菜单点 `/rename`）。
+- nb-agent-ui 自己的 dom 测试：`AgentConversationView.dom.test.ts` 第 313、353、374–375 行等；`registry.test.ts` 第 34 行；`locales.test.ts` 里的 `command.*` 键（目录里的这些键随之成孤儿）。
+为什么是问题：计划没说缺省值变成什么。建议是空数组；写成“必填”会让 nb-story 编译失败。nb-agent-ui 与 nb-story 是同一次 npm 发布（monorepo-boundaries.md 第 26 行），公开类型变了要走版本。
+建议改法：缺省写成“没有命令”，把上面的位置列进切片 3；说明版本与发布影响；Lab 夹具用完整的 `{name, description, argsHint}` 对象，并保留一个旧版英文场景。
+
+## 10. 重要 / 时序：清单与 `display` 集合“什么时候重取”没有可用的通知，重新装配后会过期
+位置：plan.md“浏览器拿清单”第一条（“收到 `profileChanged` 与重新装配后重取”）、“写进会话的结果怎么显示”。
+现象：
+(a) 现在 `profileChanged` 帧只触发 `refreshModel`（`session-host.ts` 第 169–171、637 行），它只取快照里的模型一项（第 620 行起），其余快照字段不更新。清单与 `display` 集合都在快照里，需要新的“只取这两项”的刷新路径，计划没写。
+(b) “重新装配”并不总写 `profileChanged`：插件启用、停用、扩展被撤回都会重新装配，浏览器靠什么知道？没有说。过期后的失败方向不同：多一条已撤回的命令，执行得 `unknown-slash-command`（有处理）；少一条新命令，文字被当普通话发给模型（没有处理，且不可逆）。
+(c) `display` 集合是 `kernel-transcript` 在 `applyPath`、`applyEvent` 里增量判断的。集合变了（新装的插件开始显示）以后，已经跳过的扩展事件不会补出来，除非重建路径。计划只写了“卸载后不再显示”的已知限制，没写“新增后不补出”。
+如何核实：读 `session-host.ts` 第 598–632 行、`kernel-transcript.ts` 第 1017–1052 行（`isExtensionEvent` 在两处都直接 `continue`）。
+建议改法：定义一个明确的“装配版本”随快照与帧（或随重新装配写一个浏览器可见的事件），浏览器见版本变化就重取整份快照并重建路径；清单与 `display` 都由它驱动。计划与 Spec 把它作为接口写出来。
+
+## 11. 建议 / 合同不一致：失败码名在计划与 Spec 草稿里不同，且 `timeout` 与传输层的 `timeout` 撞名
+位置：plan.md“失败”表（`timeout`、`rejected`、`invalid-result`）对 spec-drafts runtime 草稿（`slash-command-timeout`、`slash-command-rejected`、`slash-command-invalid-output`）。
+现象：`session-settings.ts` 第 21 行的 `UNKNOWN_OUTCOME` 含传输层的 `timeout`。若服务端交回计划里的 `timeout`，它与“远程调用超时”无法区分，而两者含义不同：命令超时是“已部分生效，读快照”，传输超时是“结果未知，可重发同一 id”。Spec 的 `slash-command-timeout` 不在 `UNKNOWN_OUTCOME` 里，按现有映射会当成“明确被拒”放回输入框，与计划“不放回”相反。
+建议改法：以 Spec 的码名为准，浏览器端的映射明确列：哪些码算结果未知（含 `slash-command-timeout`）、哪些放回、哪些不放回；计划里的短码名改掉。这是接线测试里该有的一张码表。
+
+## 12. 建议 / 界面文字：新文案按“界面不靠说明文字解释自己”的判断
+位置：重点 5；spec-drafts 输出 69、71；视图 Spec 草稿。
+- “正在读取命令”：是菜单的加载状态，属于四态里的“加载”，该有。但菜单内的状态不能代替发送键停用的原因（见第 8 条 (d)）。不要再加别的解释句。
+- “这个会话现在没有这条命令”：说的是对象，但没有下一步，且解释了内部的“清单过期”。改成带命令名的短句，如“没有这条命令：/compact”，输入框放回原文即可，“重取清单”是内部动作不上界面。放回后用户再按回车，因为清单已经刷新，原文会作为普通话发给模型，要在 Spec 里写明或让这条在清单刷新前不重发。
+- “结果未知”类：现在各有一句（`conversation.compact.unknown`、`fork.unknown`、`reload.unknown`、`clear.unknown`）说明可能已经做了什么；统一成一句通用文字会丢掉命令名。对 `/new`、`/model` 这种不会有副作用的命令不该出现（见第 1 条）。
+- 命令的说明与参数提示改成服务端文字引用：nb-agent-ui 目录里的 `command.*` 键（zh-CN、en-US 各一份，`locales.test.ts` 核对）要迁到插件目录并同步删除，否则留下孤儿键；计划已提到的“键不经平台声明”另加测试，应连这一步一起测。
+- “运行结束时收起”的 `notice`：它本身是状态说明，可保留，但要解决第 7 条 (b)。
+
+## 13. 建议 / 文档遗漏：并列的组件说明与验收没有列进“Spec 与文档改动”
+位置：plan.md“Spec 与文档改动”“验收映射”。
+- 组件同名 `.md`：`AgentConversationComposer.md` 第 37 行（命令发出规则）、第 39 行（`/` 菜单）、第 58 行（用到 commands 扩展点）、`AgentRoleModelPicker.md`（`openPicker` 的外部入口）、`AgentConversationView.md`。仓库规则要求改组件读并列同名 `.md`，计划没列。
+- 视图 Spec：验收 12 与 23（“已登记的 `compact`”“输入已登记的 `/` 命令”）按新清单重写；第 441 行动作表里 `composer.commandHandled` 没记载，需要补一行或去掉。
+- 数据迁移相关的 Lab 与 e2e 辅助：见第 9 条清单；计划切片 3 只说“现有命令的测试改断言”。
+- 验收映射缺：加载中、清单过期、`custom` 条目的位置（第 5 条 A、C 两种）、选择器请求、命令执行中的状态、断线时 `/model`。
+
+## 14. 建议 / 遗漏：`/mode 显示名` 挪到服务端后按哪种语言匹配没有定
+位置：plan.md 第 95 行（“显示名改成 shared 里两端共用的 `LocaleMap`”）。
+现象：现在 `modeCommand` 按浏览器当前语言翻译后的文字匹配（`modeLabel(option.key) === name`）。服务端没有浏览器的语言，只有 `LocaleMap` 时要么匹配所有语言的显示名（zh 与 en 同名冲突时有歧义），要么由请求带上语言。计划没选。另外没有会话时 `/mode` 在浏览器里解析（`draftMode`），有会话时在服务端解析，同一条命令两份解析逻辑，规则容易漂移。
+建议改法：规则写成“接 key，或任一语言的显示名”，并加一条两端共用的解析函数放 shared，浏览器的无会话路径调用同一个函数。
+
+## 未发现问题的方面
+- 命令说明与参数提示用 `Text`（含命名空间引用）这一点，nb-ui 的 `Text` 与 `agentRef` 已支持，视图翻译端口不需要改。
+- 计数消息：未读计数只计没有工具调用的助手最终回复（`kernel-transcript.ts` 第 611 行），`custom` 系统消息不计入，不会误增未读；这一点无问题。
+- `/new`、`/fork` 的“只作用于发起命令的会话”：现有写法（`current === target` 才执行）与计划一致。
+- 去掉视图内置命令后 `/summarize` 的死入口消失，方向正确。
+
+## 条数
+阻断 0；重要 10（第 1 到 10 条）；建议 4（第 11 到 14 条）。
+
+## 对计划“待确认”三条的判断
+1. `/new`、`/model` 与没有会话时：决定可以接受，但“`/model` 没有会话时浏览器照清单直接做”现在做不出（第 2 条），“`/new`、`/model` 走服务端效果”后果见第 1 条；建议开发者至少把这两条命令改为宿主本地命令或豁免只读与忙碌拒绝。
+2. `ctx.complete`：属于内核范围，前端无意见；若给，界面需要命令执行中的状态（第 6 条），因为调模型会让命令跑到几十秒。
+3. modes 输出 12 的变化：可以接受，但要补上 bot 档的影响（第 7 条 (f)）和 `/plan` 在没有模式时发给模型这件事的 Spec 验收。
+有效发现编号：1 2 3 4 5 6 7 8 9 10 11 12 13 14
