@@ -125,7 +125,7 @@ owners:
 ## 副作用与数据
 
 - 会话日志与 `home/` 在 `<状态根>/agent/sessions/<会话 id>/`；删除会话不在本 Spec。
-- 预览的令牌只在内存里，5 分钟后或服务停止时丢弃。
+- 预览的令牌只在内存里，5 分钟后或服务停止时丢弃。普通预览与审批预览共用 32 MiB 文本预算（每个 UTF-16 码元计两个字节），最多同时保留 128 项。新预览放不下时返回 `result-too-large`，已经签发的令牌在原有效期内可继续读取。
 
 ## 失败与恢复
 
@@ -133,7 +133,7 @@ owners:
 |---|---|---|
 | `task-conflict` | `taskId` 对应的会话参数不同，或输入不同 | 换一个 `taskId` |
 | `session-incomplete` | 会话只有会话头，打不开（输出 32） | 用原来的参数以同一个 id 再建来补；补不上时告诉用户，文件原样保留 |
-| `result-too-large` | 不分页的结果放不进一条消息 | 改用分页的查询（`log`、`path`）读 |
+| `result-too-large` | 不分页的结果放不进一条消息，或新预览放不进缓存 | 查询改用 `log`、`path` 分页读取。预览较小时可在其它令牌到期后重试 |
 | `owned-session` | 会话有归属，不能改写历史或归档（输出 26）；也不能换 Profile | 不做；有归属的会话只能往后写，Profile 由归属插件定 |
 | `invalid-owner` | 建会话时 `owner.id` 不合（输出 23） | 改正后再建 |
 | `session-not-found`、`session-busy`、`log-broken`、`read-only` 等 | 内核与存储的码，见 [`harness/session.md`](../harness/session.md)、[`harness/runtime.md`](../harness/runtime.md) | 按各自的说明 |
