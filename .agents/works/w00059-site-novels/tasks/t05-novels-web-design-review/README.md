@@ -15,7 +15,7 @@ updated: 2026-12-07
 
 ## 当前状态
 
-2026-12-07 已收到并确认第 3 轮评审板 `review` v3 的 4/5 题答复（`20261207T105908563Z-52b828df`）：`reader-paged-layout`、`reader-folio-style`（批注要求两种都支持、用户可选）、`r3-import-zero-shift-confirm`、`r3-reader-entry-drawer-confirm` 均已定稿；仅剩 **`r3-studio-fused-confirm`**（融合创作工作台与全零位移状态轨）处于 `open` 未作答状态，等待开发者确认后即可收尾关闭 `t05`（或按意见补改）。
+2026-12-07 已完成全部 3 轮前端设计评审（`review` v1–v3，共 12 题全部作答并确认，最后答复 `20261207T110242242Z-a2717355`），所有第 1–3 轮 Lab 静态稿已合入 `master`（第 3 轮快进提交 `00d06a1d7`，21 个场景，串行 `vitest` / `architecture.test.ts` / `tsc` / `vue-tsc` 全绿，`lab:shot` 零溢出零裁切）；`review` 产物与本 Task 收口关闭。
 
 ## 已定决策
 
@@ -46,13 +46,21 @@ updated: 2026-12-07
     - **纸面排版精修**：微调纸面材质/边线层次、章标题版式、段首距与行距韵律、页边装饰与页眉页脚书房感，仍消费 `nbook` 主题 token 与零硬编码 hex。
 14. **文档与 Skill 反思回写**：会话批准（2026-12-07）三项并落库——`Banner.md` 修正 `error` → `danger` 与退役说明、`ui-development-spec.md` 第 8 节新增条件提示零位移自检项、`.agents/skills/design-review/SKILL.md` 补强多轮发布显式 `--title`。
 
-第 3 轮评审板答复（开发者 2026-12-07，`review` v3，答复 `20261207T105908563Z-52b828df`）：
+第 3 轮评审板答复（开发者 2026-12-07，`review` v3，答复 `20261207T105908563Z-52b828df` 与 `20261207T110242242Z-a2717355`）：
 
 15. **横排分页桌面默认形态（`reader-paged-layout`）**：采用 **B 宽屏双页对开（`paged-spread`）**；默认阅读模式仍为连续滚动，切入横排分页后在宽屏（`>=1160px`）默认双页对开，展开段评抽屉或窄屏自动退回单页居中（390px 永远单页），单页模式保留在阅读设置里可随时切换。
-16. **阅读页章扉版式（`reader-folio-style`）**：**两种都支持、用户可在阅读设置中切换，默认 B 居中典籍章扉（`centered`）**（开发者批注：「这两种应该都支持，用户可选」）；滚动与分页首叶共用所选章扉（居中细线章号 + 菱纹 vs 左齐 `CH. N`）。
-17. **宽屏导入核对 Dialog 零位移方案（`r3-import-zero-shift-confirm`）**：确认定稿（`true`）——采用 `size="xl"` 宽屏 `Dialog`，彻底去除条件插拔 `Banner`，无异常、GB18030 乱码告警、超 200 章禁直发与 `409 toc_conflict` 统一复用固定 `36px` 顶轨与底栏状态槽；390px 窄屏底栏折行不截断。
-18. **阅读页纸面精修、动效与零位移段评抽屉（`r3-reader-entry-drawer-confirm`）**：确认定稿（`true`）——详情展纸入场、切章与翻页过渡仅驱动 `transform` / `opacity` 并尊重 `prefers-reduced-motion`；`nbook` token 书房纸面、`28×28` 去框页边数字（双页对称落左右外页白）、双细线作者手笺、`--bg-sidebar` 停靠抽屉及 `409 revision_outdated` 常驻 `44px` 底部状态槽。
+16. **阅读页章扉版式（`reader-folio-style`）**：**两种都支持、用户可在阅读设置中切换，默认 B 居中典籍章扉（`centered`）**（开发者批注：「这两种应该都支持，用户可选」）；滚动与分页首叶共用所选章扉（居中细线章号 + 菱纹 vs 左齐 `CH. N`），正式实现在桌面与手机滚/翻页 `Aa` 浮层统一提供切换。
+17. **融合创作工作台与全零位移状态轨（`r3-studio-fused-confirm`）**：确认定稿（`true`，`20261207T110242242Z-a2717355`）——默认 `280px` 左目录树 + 右专注稿面，支持一键折叠左树进入纯专注写作，顶栏切换「目录总表」与「作品设置」（3 列可见性单选、`38px` 固定分享链接槽），版本历史采用独立宽 `Dialog`；全部 `409`/`422` 与管理员下架提示收进常驻定高状态轨零位移；390px 顶栏双行折排保底。
+18. **宽屏导入核对 Dialog 零位移方案（`r3-import-zero-shift-confirm`）**：确认定稿（`true`）——采用 `size="xl"` 宽屏 `Dialog`，彻底去除条件插拔 `Banner`，无异常、GB18030 乱码告警、超 200 章禁直发与 `409 toc_conflict` 统一复用固定 `36px` 顶轨与底栏状态槽；390px 窄屏底栏折行不截断。
+19. **阅读页纸面精修、动效与零位移段评抽屉（`r3-reader-entry-drawer-confirm`）**：确认定稿（`true`）——详情展纸入场、切章与翻页过渡仅驱动 `transform` / `opacity` 并尊重 `prefers-reduced-motion`；`nbook` token 书房纸面、`28×28` 去框页边数字（双页对称落左右外页白）、双细线作者手笺、`--bg-sidebar` 停靠抽屉及 `409 revision_outdated` 常驻 `44px` 底部状态槽。
+
+## 交付产物与验证摘要
+
+- **Lab 静态稿（`packages/neuro-book/src/plugins/lab/web/drafts/w00059-t05/`）**：第 1 轮（`196886dcf`）、第 2 轮（`dc63d8fe1`）、第 3 轮（`00d06a1d7`，含 `NovelsReaderR3`、`NovelsStudioR3`、`NovelsImportDialogR3`、`samples-r3.ts`、`fixtures.ts`）。
+- **评审板产物（`artifacts/review/`）**：`v1`（`2a39122d5`，`r1/` 27 张 WebP）、`v2`（`6e5be39b6`，`r2/` 35 张 WebP）、`v3`（`b12969866d`，`r3/` 43 张 WebP，总目录 `4.38 MiB`），完整原图留本地 `.local/agent/works/w00059-site-novels/tasks/t05-novels-web-design-review/shots/`。
+- **验证**：第 3 轮最终编辑后串行通过 `vitest`（`index.dom.test.ts` 11/11）、`architecture.test.ts`（12 pass）、`tsc --noEmit`、`vue-tsc`（`tsconfig.web.json` 与 `tsconfig.browser-test.json`），静态扫描 `*R3*.vue` 代码行零 hex / `Banner` / `cubic-bezier(`，`r3-v1`（43 张）与 `r3-v2`（15 张复拍）`lab:shot` 均零溢出零裁切，PIL 像素比对验证关键零位移状态（含 `settings-unlisted` vs `settings-removed` 删除按钮同在 `y=736..764`）。
+- **关联上游任务**：[`w00061-nb-ui-banner-deprecation / t01-deprecate-and-migrate-banner`](../../../w00061-nb-ui-banner-deprecation/tasks/t01-deprecate-and-migrate-banner/README.md)（`planned`）。
 
 ## 下一步
 
-等待开发者确认第 3 轮剩余 1 题 **`r3-studio-fused-confirm`**（融合创作工作台与全零位移状态轨，面板或会话确认均可；游标 `20261207T105908563Z-52b828df`）；若同意定稿则补录/确认、关闭 `review` 产物与 `t05`，进入后续实现任务（`t02`–`t04`/`t06`）。
+本设计评审任务已完成；后续按依赖推进 `w00059` 的实现任务：`t02`（`@notnotype/nb-markdown-core`）→ `t03`（身份与 `nb-site-server` 底座）→ `t04`（小说站后端与三类评论）→ `t06`（`nb-site-novels-web` 前端实现与部署，直接按本 Task 第 1–19 条定稿决策与 Lab 第 3 轮稿落地，并在开工前把新增的阅读页分页/双章扉等行为同步补入 `planned` Spec）。
