@@ -275,3 +275,41 @@ describe("内置工具在 project:// 上", () => {
         expect(looseText.split("\n").filter((line) => theirs.test(line))).toHaveLength(1);
     }, 30_000);
 });
+
+describe("本书的短名写法（docs/specs/agent/resources.md 输出 1）", () => {
+    it("审批预览与内核资源接口对 projects://<短名>/a.md 的呈现，与 project://、projects://<id> 相同", async () => {
+        const {book, project, session, preview} = await scene();
+        await writeFile(join(book, "a.md"), "一\n二\n");
+        const forms = {single: "project://a.md", short: "projects://book/a.md", id: `projects://${project}/a.md`};
+
+        // 预览：地址都写成 project://a.md，试算的前后内容一致。
+        const previews: Record<string, unknown> = {};
+        for (const [form, path] of Object.entries(forms)) previews[form] = await preview("nbook.agent.write", {path, content: "贰\n"});
+        const wanted = {files: [{address: "project://a.md", kind: "diff", before: "一\n二\n", after: "贰\n"}]};
+        expect(previews).toEqual({single: wanted, short: wanted, id: wanted});
+
+        // 内核资源接口（filesFor 交出的 session）：三种写法改写成同一个全局地址，读到同一份内容。
+        const expanded: Record<string, unknown> = {};
+        const read: Record<string, unknown> = {};
+        for (const [form, path] of Object.entries(forms)) {
+            expanded[form] = session.expand(path);
+            const result = await session.read(path);
+            if (!result.ok) throw new Error(`${form}: ${result.code}`);
+            read[form] = new TextDecoder().decode(result.value.bytes);
+        }
+        const global = {ok: true, address: `projects://${project}/a.md`};
+        expect(expanded).toEqual({single: global, short: global, id: global});
+        expect(read).toEqual({single: "一\n二\n", short: "一\n二\n", id: "一\n二\n"});
+    }, 30_000);
+
+    it("短名按字面精确比较：projects://Book/x、projects://bo%6Fk/x 不改写（落到找不到项目）；无斜杠的 projects://book 改写成 projects://<id>", async () => {
+        const {project, session} = await scene();
+        for (const address of ["projects://Book/x.md", "projects://bo%6Fk/x.md"]) {
+            expect(session.expand(address)).toEqual({ok: true, address});
+            const read = await session.read(address);
+            expect({address, ok: read.ok, code: read.ok ? null : read.code}).toEqual({address, ok: false, code: "not-found"});
+        }
+        expect(session.expand("projects://book")).toEqual({ok: true, address: `projects://${project}`});
+        expect(session.expand("projects://book/x.md")).toEqual({ok: true, address: `projects://${project}/x.md`});
+    }, 30_000);
+});
