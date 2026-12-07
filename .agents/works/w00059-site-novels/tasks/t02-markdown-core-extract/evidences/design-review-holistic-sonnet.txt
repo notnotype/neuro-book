@@ -1,0 +1,104 @@
+# t02-markdown-core-extract 整体视角审查
+
+**抽包方向成立，不建议推翻，但计划要改几处再开工。** 主要缺口是：共享词法并不等于批注保密；公开接口带进了编辑器的名字；计划写“不改 Spec”，而待删文件正被 Spec 链接着。
+
+**审查依据**：读取 `/tmp/nb-review-w00059/t02-design/plan.md` 时没有权限。本报告审的是仓库里的 `.agents/works/w00059-site-novels/tasks/t02-markdown-core-extract/plan.md`，我无法确认它与固定副本一致。全程只读，没有运行代码或测试，行为类结论都是从代码推断的。
+
+| 问题 | 结论 | 对应条目 |
+|---|---|---|
+| 1 真问题与根因 | 是真问题；“唯一真相源”只解决了一部分 | 1、6、8 |
+| 2 更简单的做法 | 独立小包合理；组合方式和导出可以更简单 | 3、7、8 |
+| 3 YAGNI | 有 | 7 |
+| 4 死胡同 | 有公开接口和发布流程风险；数据格式没有发现问题 | 2、5 |
+| 5 该讲而没讲的取舍 | 有 | 1、4、6 |
+
+### 1. 共享词法不保证批注意见不外泄，计划没讲这个取舍
+
+**结论**：现有词法是为无损编辑设计的，认不出的内容原样保留。发布净化需要的是认不出就拒绝。两者方向相反，抽包后不能默认“用同一份 tokenizer 就安全”。
+
+**依据**（从代码推断，应先写探针复现）：
+- `comment/index.ts:282-285`：内容为空，或只有换行和空白时，不认领批注，源码连同 `body="…"` 落到原样片段。
+- `marked/raw.ts:31-51`、`104-106`、`137-139`：方言之外的成对元素整段捕获。`<kbd><comment body="意见">字</comment></kbd>` 或 `<div>` 里的批注，批注规则根本看不到。
+- `<html>` 块的内容同样不分词（`html-embed/index.ts:150-151`）。
+- `docs/specs/site/novels.md:99-100` 同时要求两件事：批注失败关闭，非白名单标签和 `<html>` 块转义为纯文本。照字面接在这份词法上，上面几种写法会把批注意见当正文公开。
+
+**建议**：t02 不必实现净化器，但应在包的 README 或入口注释里写明：词法树里没有批注单元，不代表原文里没有批注；使用方必须另查所有原样单元和 `<html>` 内容。把这三类样例写进 `dialects.test.ts`，固定实际分词结果，并记给 t04。
+
+### 2. 编辑器内部的名字会进入公开包的接口
+
+**结论**：按计划原样搬 tokenizer，会把 TipTap 的 schema 名固化进 npm 公开类型。
+
+**依据**：
+- `text-marks/index.ts:128-130`、`211`：`TextMarkToken.mark` 的值是 `markdownTextColor`、`markdownHighlight` 等编辑器标记名。
+- 计划 3.1 把 `TextMarkToken`、`RubyStyle` 列为导出类型。`RubyStyle` 是编辑器为按原写法写回而记录的信息（`ruby/index.ts:32-39`）。
+
+**建议**：搬迁时让 `TextMarkToken` 只带 `tag`（`span`、`mark`、`sup`、`sub`），标签到标记名的映射留在 `nb-markdown` 的 `readInline`。这是纯内部改动，发布后再改就是破坏性变更。`RubyStyle` 描述的是原文写法，可以保留，但要明确它是公开合同。
+
+### 3. `builtinDialectLexings` 不是完整的读法，还多出一份组合清单
+
+**结论**：直接 `createLexing(builtinDialectLexings)` 得到的结果与桌面端不一致。
+
+**依据**：
+- 编辑器的默认语言是内置方言加 `coreSyntax`（`syntax/index.ts:53`）。
+- `coreLexing` 带着 CJK 友好强调、只认 `~~` 的删除线、`<strong>` 和 `<br>`（`marked/core.ts:59-60`）。计划列的六项里没有它。
+- `order` 和标签会同时出现在三处：core 的声明表、`syntax/index.ts:33-42`、新的 `builtinDialectLexings`。`nb-markdown` 并不用后者组语言。
+
+**建议**：二选一。
+- **推荐**：导出一个组装好的、含 `coreLexing` 的发布用词法（缺 `sticker` 要写明），加一条与 `defaultMarkdownLanguage()` 对照词法树的测试。
+- 或者 t02 不导出聚合清单，留给 t04 需要时再加。
+
+### 4. 计划写“不改 Spec”，但归属和依赖方向变了，链接也会断
+
+**结论**：计划第 4 节的判断有误。行为合同不变，实现合同必须改。
+
+**依据**：
+- `markdown-dialect.md:223`：字数归 `nbook.markdown`，判据来自 `nb-markdown` 的 `markdown-dialect.ts`。
+- 同一文件 `233-234` 链接了将被删除的 `markdown-dialect.ts`、`shared/word-count.ts` 和 `shared/word-count.test.ts`。
+- `markdown-syntaxes.md:138-139` 同样链接了待删文件；`workbench/editor.md:483` 提到 `word-count.test.ts`，需核对指向哪一份。
+- `scripts/ci/check-documentation.ts:317` 对不存在的相对链接报错，切片 3 的 `docs:check` 预计会失败。
+
+**建议**：第 4 节补上这三份 Spec 的“实现合同”和“证据”。写清读写规则与字数算法归 `nb-markdown-core`，贡献点和声明校验仍归 `nbook.markdown`。
+
+### 5. 新增 npm 公开包的决定和发布步骤没有落齐
+
+**依据**：
+- ADR 0029 决策 6 要求其它包要发布时另作决定。上次加 `nb-flock` 是用 ADR 0052 记录的（`0052:13`）。ADR 0066 决策 4 只说抽包，没提 npm。现在只记在 `pending-confirmations.md`。
+- `nb-markdown` 停在 0.3.0。`release:publish` 跳过已发布的同号版本，只首发 core 会发出一个没有已发布包依赖的孤包（先例见 `0052:48`）。计划没提升版本。
+- 计划第 7 节跳过 `release:smoke`。这次新增发布包、又改了已发布包的导出，正是 `release:check` 看不到装包结果的情形（`packages.ts:257-261` 记过一次类似事故）。
+
+**建议**：补一篇简短的 ADR 或同等的决定记录，由开发者在首发前确认。写明下次发布要同时提 `nb-markdown` 的版本。t02 收口时跑一次 `release:smoke`。首发前撤销代价很低，发布后包名和版本号收不回。
+
+不发布这条路走不通：`nb-markdown` 运行时依赖 core，`packages.ts:242` 要求它在发布清单里。
+
+### 6. 同一个包里仍有两套读法，公开字数的输入也没定
+
+**结论**：抽包解决了依赖污染和复制实现，没有让字数与词法同源。
+
+**依据**：
+- `word-count.ts` 是独立的按行扫描器，自带 `CALLOUT`、`EMBED_OPEN`、`EMBED_CLOSE`（`word-count.ts:83-91`）。它与编辑器的已知偏差写在 `markdown-dialect.md:187`。
+- 计划要求 `.` 不引 `src/marked/`，所以这几个正则与新的 `HTML_EMBED_OPEN_LINE`、`CALLOUT_HEAD_PATTERN` 在结构上无法合一。
+- `site/novels.md:97` 说用与桌面端共享的字数规则，`101` 又说公开字数由安全公开块树派生。`countWords` 只收 Markdown 文本，对原稿计数和对净化后的文本计数不一定相等。
+
+**建议**：把这些标签和行判据放到不依赖 `marked` 的 `dialect.ts`，两边共用。字数是否改成基于词法树属于行为变化，t02 不做，记为已知限制。t04 开工前要定公开字数的输入。
+
+扫描器当初独立的理由是“不能依赖编辑器的编解码器”（`word-count.ts:9`）。纯词法抽出后，这个理由只挡编解码器，不再挡基于词法的计数。
+
+### 7. 有些导出和子路径现在不需要
+
+- **`./tags` 子路径**：它与 `.` 的运行时依赖相同（都只有 `entities`），分层理由不成立。并进 `./marked` 即可，因为使用方都是分词代码。公开子路径发布后很难删。
+- **每种方言同时导出 `xxxTokenizer` 和 `xxxLexing`**：只导出 `xxxLexing` 就够。`MarkdownSyntax` 本来就扩展 `MarkdownLexing`（`types.ts:151`），编辑器模块可以直接 `{...commentLexing, extensions, read, …}`。
+- **`FRONTMATTER_PATTERN`、`BOM_PATTERN`**：现在是私有常量（`word-count.ts:27-28`），计划没写使用方。
+- **`isColor` 的“兼容再导出”**：`nb-markdown` 的公开入口没有导出它，不需要兼容层。`color.ts` 作为内部共用文件合理，只导出 `nb-markdown` 实际要用的 `onlyColor`。
+- **内置声明**：应用里是以 `nbook.markdown.*` 为键的表（`dialects.ts:62-71`）。计划要写清公开包里的形状，不要把宿主插件 id 带进去。另外 `DialectDeclarationLike` 与 TypeBox 的 `DialectDeclaration` 是两份类型，需要一条类型级断言防止漂移。
+
+方言词法本身（含 callout）现在搬是合理的：ADR 0066 和 `site.novels` 输出 9 已经要求小说站使用，不算提前设计。
+
+### 8. 问题本身和总体做法：没有发现需要推翻的地方
+
+- **问题是真的**：`nb-markdown` 的清单带 `nb-ui` 和一组 TipTap（`package.json:35-52`）；`nb-canon` 为用纯词法依赖了整个包；字数算法放在应用插件里，官方站拿不到。
+- **底层选择**：根因是纯词法和编辑器放在同一个包，tokenizer 写在带 TipTap 扩展的模块里。我读到的 w00025 t16 记录只解释了为什么不放进 `nb-ui`，没有看到纯词法必须与编辑器同包的理由（只查了该 Work 的部分记录）。本计划改的正是这一层，不是打补丁。
+- **常规做法**：编辑器核心与纯解析分包是常见做法（这一点凭一般经验，没有查外部出处）。仓库内没看到能直接顶替的现成模块。
+- **技术选型**：沿用同版本 `marked` 正确，换解析库会改变已有读法。
+- **数据格式**：不改文件格式，指纹保持不变并加测试锁定，没有发现死胡同。
+
+**开工前建议先改**：第 2、3、4 条和第 7 条的公开面收窄。第 1、5、6 条至少要在计划里写明取舍和交给谁处理。
