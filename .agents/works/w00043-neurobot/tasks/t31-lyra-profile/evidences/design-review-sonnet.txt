@@ -1,0 +1,118 @@
+# w00043 t31 计划第 3 稿设计审查（Sonnet）
+
+### 1. 受“新建会话先弹选择框”影响的 e2e 没列全，清单少了三个文件、至少 13 处调用
+- 严重程度：重要
+- 类别：遗漏（验收映射、验证清单）
+- 位置：计划“Profile 页‘后台’一组与其它界面”新建会话一条、S3、“验证”的 e2e 一节
+- 现象：计划只 grep 了命令面板里键入的“新建 Agent 会话”，得“10 处”。我在 `packages/neuro-book/e2e` 里另按“点按钮”和“经辅助函数”的路径找，漏掉：
+  - `agent-messages-rail.e2e.ts`：`createSession()`（`:113-115`，点 `[data-messages-new-session]`）被调 9 次（`:170,210,309,312,371,386,409,451,612`），另有两处直接点按钮（`:149`、`:399`）。
+  - `agent-conversation.e2e.ts:802`：直接点 `[data-messages-new-session]`，没有经 `newSession` 辅助函数。
+  - `files-explorer.e2e.ts:1227,1298`：经 `agent-chat.ts` 的 `newAgentSession`，计划只说“辅助函数跟着用到它们的文件跑”，却没把这个用到它的文件列进验证清单（验证清单里没有它，也没有 `agent-messages-rail`）。
+  这几处走的都是 `pickProfile`（`ConversationHost.vue:159`、`MessagesHost.vue:182`、`SessionPanelHost.vue:46`），同样在不隐藏且可用的 Profile 多于一个时先弹选择框。e2e 世界里去掉 `hidden` 后恰好是两个（写作助手、星璃）。
+- 为什么是问题：S3 照这份清单改，合入前跑 e2e 时 `agent-messages-rail`（整个文件几乎每条用例都新建会话）会成批超时，按“怎样归类失败”的流程会误当成负载或原有失败。`NB_E2E_WIDE` 的理由也按错的文件数写。files-explorer 还有已知的原有失败（`e2e-known-preexisting-failures`），混进去更难分。
+- 如何核实：`grep -rn "data-messages-new-session\|newAgentSession\|新建 Agent 会话" packages/neuro-book/e2e`；再对照 `agent/web/plugin.ts:673-679` 的 `pickProfile`。
+- 建议改法：S3 的清单改成“凡是经命令面板、右轨按钮、会话面板新建的都算”，把 `agent-messages-rail`、`files-explorer` 补进改动与验证清单；改法上辅助函数（`newAgentSession`、`createSession`、各文件自带的 `newSession`）合成一个，而且**确定地**处理选择框：去掉 `hidden` 后 e2e 世界里选择框必现，辅助函数里直接 `expect` 它出现再按名字选“写作助手”，不要写成“出现时才选”（条件等待会与第一屏出现竞速，也会让漏改的地方空过）。
+
+### 2. “fork 与子代理按 `owner` 分支，与记忆扩展判断一致”的前提不成立：fork 出的会话里人设会出现两份
+- 严重程度：重要
+- 类别：隐含耦合、与既有 Spec 不一致
+- 位置：计划“星璃岗位的提示词”第一段（`inBot` 一致性）与“风险”中 `inBot` 一条
+- 现象：计划说 `inBot` 与 `nbook.bots.memory` 判断“看的是同一个东西”，fork 出的会话没有 `owner`，两边都算不在 bot 里。但记忆扩展判断的只是**取快照的时刻**（`memory.ts:451-468`（`botRoot` 在 `:451`，取快照在 `:466`），`botRoot()` 为 null 就把片置 null）；fork 复制路径上的事件，快照片（path 片）随之带过去，只有 fork 之后第一次压缩、`/reload`、`/clear` 才清空。`memory.md:122` 明写“fork 出的会话沿用 fork 时日志里的快照”，现有测试 `bots.test.ts:2004-2010` 也断言 `slots(fork)` 等于 fork 前的非空快照，之后 `reload` 才变 `{persona: null, memory: null}`。
+- 为什么是问题：在 bot 主对话的 fork 里，`inBot` 为假，于是：(a) `lyra_persona` 节照常渲染（书里那份内置人设），同时 `personaMemoryLayout()` 又把槽 `persona`（bot 目录里那份）摆进系统块：两份人设，且可能不一样（用户改过 `persona.md` 时矛盾）；(b) 元指令没有“记忆与回想”一节，但历史前的 user 消息里有一整块记忆，内容里还写着只在 bot 里能用的 `bot://memory/`（fork 里得 `no-owner-root`）。持续到 fork 的第一次压缩。计划里的测试只测“bot 里”和“书里”两个纯态，没有这个交叉态；“风险”一节只提到了 `owner-root-conflict` 这一种不一致。
+- 如何核实：读 `memory.md:122`、`bots.test.ts:2004-2010`；`session.ts:743-752`（fork 带走路径事件与最后一条 `profileChanged`，会话头不带 `owner`）。
+- 建议改法：二选一并写进计划。(1) 记为已知限制（fork 主对话本来就是边角场景、压缩后自愈），在 Spec 输出 3 与 `memory.md` 已知限制各补一句，S2 加一条 fork 用例锁住“两份人设”的实际表现；(2) 要消除就别用 `owner` 决定 `lyra_persona`，改成按槽有没有内容决定（给 `nbook.bots.memory` 导出一个只读契约，Profile 里 `view.read(...)` 取片，片非空就不渲染 `lyra_persona`、渲染记忆一节）。按“窄场景选简单改法”，建议 (1)。
+
+### 3. 共用的 `role`、`work`、`writing` 对 bot 里的日常对话不合适，`role` 的分支键选错了
+- 严重程度：重要
+- 类别：别扭与反常、提示词质量（决定 1：星璃的提示词可以照她的写法自由改）
+- 位置：计划“星璃岗位的提示词”第 3、4 条，“共用的模板与节”
+- 现象：星璃的 `role` 只按 `hasProject` 分两版；第二版“沿用常驻助手的那句”。现在常驻助手的 `ROLE`（`bots/backend/profile.ts:24-26`）前两行是 bot 专属的：“常驻在用户身边”“对话会一直延续，较早的内容会被压缩成摘要；要紧的事写进文件”。计划没写这两句留不留。共用节 `work`（写作助手版，`main.ts:41-47`）里有“作者要的是文件里的结果：写进书里，不要只贴在回复里”“动笔前读相关的设定和前文”，`writing` 里有“用这本书已有的语言和文风”“重大的剧情走向由作者定”；没书版只改了 `work` 里的“写进书里”一句，`writing` 没分支。
+- 为什么是问题：bot 的主对话是长期闲聊加陪写，没有书。把“结果要写进文件、别贴在回复里”“这本书的文风”直接放进这条对话，和同一份提示词里的“日常闲聊自然平实、只说此刻想说的”（元指令“日常与创作”）、以及 bot 里“按已有设定回想并写进 `bot://memory/`”互相拉扯，模型可能在闲聊里主动建文件。原来的常驻助手是三条很短的 `work`，这是一次行为变化，计划没有把它当决定写出来。另外压缩感知（“较早的内容会被压缩”）如果丢了，bot 里模型不再被告知要把要紧事落盘（记忆节只管记忆，不管计划之类）。
+- 如何核实：对照 `bots/backend/profile.ts:24-33` 与 `main.ts:41-60`；计划第 77 行只写了 `hasProject` 一维。
+- 建议改法：`role` 按 `inBot`、`hasProject` 两维（三种组合）写，bot 版保留“长期对话、会被压缩、要紧的事落盘”；`work` 与 `writing` 在没书（含 bot）时换成常驻助手那三条，或 `writerSections({hasProject})` 改成 `writerSections({mode: "book" | "bot" | "free"})`。问题 6 选 A 说的是“写书的规矩共用”，不含没书时的。
+
+### 4. 元指令“日常与创作”一节里还有具体文件名，记忆一节没有独立的标签，结构测试无法按节名断言
+- 严重程度：重要
+- 类别：遗漏、验收映射
+- 位置：计划“星璃岗位的提示词”第 1 条、验收映射“bots 输出 3（bot 里的摆法）与（书里的会话）”
+- 现象：(a) 计划只在“记忆与回想”一节里去掉具体文件名（`profile://memory/`、`INDEX.md`、`master.md`、`01`–`08` 号手记、`diary/`），问题 5 选 A 要的是“元指令不点名具体文件”。开发者的原文 `lyra-core.ts` 的第 3 节“Sharing Gradually”里还写着 `08-private-habits.md`、`02-star-sea.md`、`03-atrium-and-books.md`（`:100` 附近）。计划写“保留‘日常与创作’”，没说要改这一句。新建的 bot 和书里的会话都没有这些文件。(b) 元指令是一整段英文；“记忆与回想”只在 `inBot` 时出现，但计划里被锁的节名只有 `meta_instruction`、`lyra_persona`、`role` 等，记忆一节不是单独的节。验收写“元指令有记忆一节”“书里的会话没有记忆一节”，在 `bots.test.ts` 现有的 `outline()`（只有块的来源标签，`:1900-1917`）里看不出来，只能按文字 `toContain`，违反“结构测试只锁节名、槽位置与工具，不锁措辞”。(c) 开发者的元指令各节带编号（1 到 4），规范“节不编号”（`prompts.md` 结构一节）；去掉第 2 节后编号会断。(d) 记忆节里会写“不再 `read`”，规范要求提到工具用 `<ToolName>`。
+- 为什么是问题：(a) 书里的星璃会照“Sharing Gradually”去避开一个不存在的文件，或在被问到时去 `read` 它；(b) 测试要么空过，要么锁死措辞。
+- 如何核实：读 `.dev-state/user/profiles/lyra-core.ts:84-105`；`prompts.md` 的“结构”“版本与验证”。
+- 建议改法：元指令拆成几个 `<Tag>`（例如 `meta_thinking`、`meta_memory`、`meta_daily`、`meta_format`），记忆那个 `<If>`/条件渲染，测试按标签名断言有无；日常一节里的文件名一并去掉并写进计划的“要去掉的清单”；各节去编号。
+
+### 5. 三段式 `version`（序号、人设哈希、共用节版本）靠人手和一份读文件的结果，买到的东西几乎为零，还多出一个会抖动的状态
+- 严重程度：建议
+- 类别：别扭与反常、能更简单的做法
+- 位置：计划“`version`”小节、“共用的模板与节”最后一句、“不做与风险”最后一条
+- 现象：计划自己写了：系统块每次请求现算（`request.ts:154`），本 Profile 不写 `render`、`turn`、`commit`，所以 `version` 变不变都不影响文字是否生效，只影响日志里有没有一条 `code-updated`。在这个前提下：(a) “人设哈希”段让内置 `persona.md` 的每次改动都给所有已有 bot 的主对话多一条 `code-updated` 加一次系统块缓存失效，计划自己承认这对 bot 是多余（人设走槽）；(b) 人设文件读不到时写 `none`：一次启动时的偶发读失败会让版本在 `none` 与哈希之间来回切，每次都写一条 `profileChanged`，而且那次启动里书里的会话没有 `lyra_persona`；(c) “共用节版本”写着“两个 Profile 的 version 都带着它，不会漏升”：带上它只保证两个 Profile 同时变，`WRITER_SECTIONS_VERSION` 本身还是人手升，和序号忘升同一类问题；(d) `hash` 不含 `tools`，将来 t10 往星璃岗位加日程的四个工具也得记得升序号。
+- 为什么是问题：复杂度换来的只是“日志里有一条记录”。规范（`prompts.md:54`）要求升 `version`，但没要求三段拼接。
+- 如何核实：`assemble.ts:284`（哈希只含 id、version、manifest）；`request.ts:154`。
+- 建议改法：二选一。(1) 两个 Profile 的 `version` 各用一个整数序号（写作助手 8、星璃 4），`persona.md` 的内容不进 version，共用节常量与两个 Profile 放同一目录、文件头写“改共用节要同时升两个 version”；序号靠人，和现状同级，不加机制。(2) 要去掉“靠人记”，就对 `meta_instruction`、`role` 与共用节的**文字常量**整体取哈希放进 version（常量在代码里、读取不会失败），不要把会读盘的人设文件放进去。不要用“渲染结果哈希对照表”之类的测试去锁：那会锁死措辞。
+
+### 6. 星璃在 bot 里也会读 `user://AGENTS.md`（最多 32 KiB 进开场），是计划里没当决定写出的行为变化
+- 严重程度：建议
+- 类别：兼容、未明说的假设
+- 位置：计划“星璃岗位的声明”表（`referencedExtensions` 加 `nbook.agent.rules`）、“已有 bot 与主对话”表“新装进来的 `nbook.agent.rules`”一行
+- 现象：规则扩展是为了让书里的星璃读 `project://AGENTS.md`（“规则文件见下文”）。但扩展按会话类型不分：bot 的主对话（没有书）新建、压缩、`/reload`、`/clear` 时也会把 `user://AGENTS.md`（用户写给写作助手的作者规矩，`rules.ts` 读取，注入语“下面是作者写的说明，优先于上面的工作习惯”）放进开场，上限 32 KiB（`rules.ts:12`）。计划表里只把它当“开场片初值为空、要到下次压缩才出”的时序问题，没有讨论“这份用户规矩该不该进 bot 的长期闲聊”，也没写进 Spec 输出 3 与 CHANGELOG 的“行为变化”清单（CHANGELOG 草稿里写了“规则文件在下次压缩或重取后进开场”，但没说内容性质）。
+- 为什么是问题：用户的 `AGENTS.md` 常常是写小说的硬规则（文风、禁用词、章节格式），写给作者视角的助手；注入语还声明“优先于工作习惯”，会压到星璃的日常口吻与元指令。且它占用开场的位置，与常驻记忆块相邻、一同随每次压缩重取。
+- 如何核实：读 `rules.ts:12-47`；`opening.ts` 全文。
+- 建议改法：先作为决定交开发者确认（或写进“待开发者确认”的第 2 条）。若不要，规则扩展里按 `session.owner` 判断，有归属时只读 `project://`（bot 没有书，等于不读）；若要，Spec 输出 3 与 CHANGELOG 里写明“用户级与书级规矩都进开场”。
+
+### 7. 用例 2 的“旧代码样本”夹具构成不全，还和 t27 的状态根迁移与夹具互相耦合
+- 严重程度：建议
+- 类别：测试、兼容
+- 位置：计划切片 S2 的用例 2
+- 现象：样本写成“拷出 `agent/sessions/bot-lyra/` 与 `bots` 记录那一行，存进 `bots/testing/fixtures/`”。实际这个状态由三部分组成：会话日志（含 `index.json`）、插件存储里的 bot 记录（`BOTS_RECORD`，`store.ts:23`，key `bots`，用户级共享存储，不是“一行”，有自己的存储形状与版本）、bot 目录（`persona.md`、`memory/`、头像）。缺了 bot 目录时主对话虽然能 `held`，但槽 `persona`、`memory` 在重取前来自日志，用例断言“槽不变”能过，却测不到真实升级用户的目录状态。另外 t27 的第一条迁移要把 bot 目录搬出 `user/bots/`，t27 决定 1 还要用 v0.19.2 真跑一次产出状态根夹具；t31 这份夹具在 t27 合入后就是旧布局，需要重做，计划说“不依赖 t27”但夹具实际在耦合。
+- 为什么是问题：夹具过期后会让用例 2 要么红（布局变了）要么偷偷改成测别的。会话日志格式变了（`needs-migration`）同样让它过期。
+- 如何核实：`bots/backend/store.ts:23`；`.agents/works/w00043-neurobot/tasks/t27-state-migrations/README.md` 决定 1、3。
+- 建议改法：用例 2 改成在**测试里用旧版 Profile 的副本**造日志：把 v0.19.2 的 `companionProfile()`（version `"3"`、旧 `system` 与模板）原样放进测试文件，第一个世界通过测试插件把 `nbook.bots.companion` 换成它（`createBotsBackendPlugin` 加一个仅测试用的 Profile 注入参数，或由测试插件贡献同 key 的 Profile 前先不装 `nbook.bots` 的 Profile），写出真实日志后换世界。这样三部分状态都由真实内核与 `nbook.bots` 写出，不依赖二进制夹具。若仍要夹具，复用 t27 的 v0.19.2 夹具而不是另做一份，并在 README 里互相记一笔。
+
+### 8. 写作助手的改动超出星璃岗位需要的范围，把最常用的 Profile 一起推上升版本与缓存失效
+- 严重程度：建议
+- 类别：别扭与反常（范围）、与决定 1 的字面有出入
+- 位置：计划“写作助手”一节、S1
+- 现象：星璃岗位要的是：共用节（`writerSections`）、规则扩展按需、`personaMemoryLayout()`。写作助手要改的只有“引用按需的规则扩展”（`extensions: [rules]` 换成 `referencedExtensions`，不然同 id 装两次）。但计划还给写作助手加了：`system` 改函数按 `hasProject` 分两版、`prompt: personaMemoryLayout()`（让记忆从系统块挪到历史前的 user 消息）。动机只是“写作助手当 bot 岗位的能力保留给第三方预设”。README 决定 1 写的是“星璃的提示词可以照她的写法自由改，不在默认岗位里加条件分支”；计划把它读成“不按是不是星璃分支”，而 `hasProject` 分支就是默认岗位里的条件分支。同时它改变了 `memory.md` 输出 5 对“不写模板的 Profile 经缺省布局把人设与记忆收进系统块”这条的写作助手样本，并要同步改 `bots.test.ts` 验收 6。
+- 为什么是问题：写作助手每个用户每天都在用；升版本（7 到 8）、规则扩展从 Profile 扩展变成插件扩展（清单里 `plugin` 由 `null` 变 `nbook.agent`）本来就让所有已有写作助手会话各写一条 `code-updated` 并失效一次缓存，再叠加布局与分支改动，是多出来的风险，而收益只服务第三方预设这种目前没有的用法。
+- 如何核实：读 `main.ts:69-89`；README 决定 1；`assemble.ts:283-284` 的清单与哈希。
+- 建议改法：S1 里写作助手只做三件事：引用按需规则扩展、搬共用节（文字不变）、升版本；`hasProject` 分支与 `personaMemoryLayout()` 对写作助手不做，没书版文字只放进星璃的 `role`。如果要保留，在计划里明说这是对决定 1 的解读并列进“待开发者确认”。
+
+### 9. 新建选择框里谁排第一、谁是缺省没有定，只写“实施时看”
+- 严重程度：建议
+- 类别：遗漏、接口与合同
+- 位置：计划“Profile 页‘后台’一组与其它界面”新建会话一条末句、“待开发者确认”
+- 现象：选项顺序取决于目录顺序（`profiles.ts:list()` 返回 `declarations.list(PROFILES_POINT)` 的顺序再接用户 Profile），由插件登记顺序决定，不是 Spec 保证的东西；`quickPick.pick` 打开时是否默认高亮第一项我没核实，按常见做法推断是。如果星璃排在写作助手前面，所有用户按回车就从写作助手换成星璃，缺省 Profile 悄悄变了。计划只写“要让写作助手排在第一位，实施时看”，没有给机制，也没有验收。我没有跑起来核实实际顺序（从代码推断）。
+- 为什么是问题：这是去掉 `hidden` 后用户最常碰到的一步，缺省靠偶然顺序维持，加载顺序一变（比如以后加插件）就破。同时 `待开发者确认` 只给了“若不想要，要另定规则”，没给备选规则，开发者没法拍板。
+- 如何核实：`agent/backend/profiles.ts:66-100`、`agent/web/plugin.ts:673-679`。
+- 建议改法：在 `pickProfile` 里把 `MAIN_PROFILE` 固定排第一并设为缺省（`conversation.md` 输出 1 补一句“写作助手排第一”），加一条 dom 或 e2e 断言；“待开发者确认”里给出备选：(1) 照现状每次问；(2) 加一个不进“新建”选择、但仍在 Profile 页的“可选”分组的标记（不叫 `hidden`），书里的星璃用会话面板里另一条入口选；(3) 新建缺省仍是写作助手、选择框改成“按住修饰键才弹”。
+
+### 10. “CHANGELOG 写一句怎样换成新版人设”没有可行的操作路径
+- 严重程度：建议
+- 类别：兼容、遗漏
+- 位置：计划“预设与人设文件”最后一条、“Spec 与文档改动”CHANGELOG 行
+- 现象：新内置 `persona.md` 只用于新建 bot 和书里的 `lyra_persona`；已有 bot 的 `persona.md` 不动。计划说 CHANGELOG 写“怎样换成新版”，但新文件在应用安装目录里，用户拿不到；`memory.md` 的“不承诺”写明没有“从预设重置”；`bots.md` 的“不承诺”写明预设更新不覆盖已建 bot。可行的路径只有“删 bot 重建（丢记忆）”或用户从别处手抄。
+- 为什么是问题：老 bot 的 persona 是 v0.18 起的“第一版摘要”（短，无外貌与书庭设定），新元指令却按新人设写（真典与星璃双人格、书庭、契约），已有 bot 与新建 bot 的星璃长期会不一样，书里的星璃（新人设）与她自己的 bot（旧人设）也不一样。这是问题 4 选 A 的直接后果，开发者已选，但“怎样换”这句承诺落不了地。
+- 如何核实：`bots/builtin/lyra/persona.md` 的首行引文；`bots.md:23`、`memory.md:17`。
+- 建议改法：CHANGELOG 改写成事实陈述（“已有 bot 的人设不变；新建 bot 用新版”），不写“怎样换”；或把“把预设人设复制进已有 bot”做成一个明确的后续 Task，别在这里留一句空话。
+
+### 11. 引用的 Spec 行号已经漂移，实施时按行号改会改错位置
+- 严重程度：建议
+- 类别：接口与合同（文档）
+- 位置：计划“依据”“关键设计”“Spec 与文档改动”表
+- 现象：`bots.md` 的“公开接口（:247）”实际是 `:264`（“公开入口”）；“`bots.md:266` nbook.agent 不依赖 nbook.bots”实际在 `:265`（`:266` 是“关键不变量”）。`bots.md:71`、`:72`、`:80`、`:117-118`、`:254` 与 `main-conversation.md:73`、`:126`、`memory.md:21`、`:187` 我逐处核对是对的。
+- 为什么是问题：不是阻塞，但这几处靠行号定位的“不改”清单是用来防止误改的。
+- 如何核实：`grep -n "公开入口\|owner 与依赖方向" docs/specs/bots/bots.md`。
+- 建议改法：Spec 条目用小节名加输出编号定位，不写行号。
+
+## 未发现问题的方面
+- 同 key 换版本的主路径读对了：`openSession` 取最后一条 `profileChanged` 的 Profile，按哈希（id、version、装配清单，`assemble.ts:283-284`）比较，不同就写 `code-updated`（`session.ts:689-705`）；fork 带走最后一条（`session.ts:749-750`）；新加进装配的扩展没有补跑 `sessionCreated`（`opening.ts`、没有补跑代码），所以“规则扩展的开场片到下次压缩或 `/reload` 才出内容”的判断对；记忆槽、`opening`、压缩摘要都不因 `code-updated` 重取或重写；`hold` 在 `nbook.bots` 启动时做、不需要用户打开聊天区；`changeProfile` 的 `owned-session` 拦在会话表这一层，内核自己写 `code-updated` 不受影响。已发布版本号（v0.18.0 到 v0.19.1 为 `"2"`、v0.19.2 为 `"3"`）与计划一致（`git show` 核对）。
+- 书里的星璃不带记忆：记忆扩展只在有归属的会话里取快照，书里两个槽为空，`personaMemoryLayout()` 与缺省布局在槽空时应该逐块相同（S1 测试比对），这条推断合理。`view.session.owner`、`view.session.project` 在真实请求与预览里都有（`session.ts:189,235,469`），`complete` 不带会话，星璃不走它。
+- 审批、子代理白名单、压缩：`agents` 不变、压缩请求不走 Profile 模板（`profile.md` “不承诺”）、没有按 Profile key 记的审批规则需要迁移；Profile 页按 key 存的设置与 `profile://` 目录因 key 不变而保留。`eval` 扩展数 `profileChanged` 条数会让 eval 内核换代，是已有 `code-updated` 的通用行为，不是这次引入的。
+- `hidden` 的全部消费者：`ProfileRail`、`ProfileSettingsPage`、`profile-view.ts`、`session-list.ts:134`、`sticker-usage.ts:16`、`pickProfile`，计划都列到了；“常驻助手”14 处与 grep 结果一致。
+- `nbook.agent.rules` 改按需扩展：声明形式同 `modes.ts:65`；`agent/shared` 里新增运行时导入 `nb-harness/prompt` 无 Node 依赖，不违反 `architecture.test.ts` 的规则；`agentProfile` 声明已支持 `skills`、`stickers`。
+- 用例 1 能用真实运行时写出来（`open(path, locate)` 已支持换内置根，`bots.test.ts:96`），变异也有分辨力（去掉 `openSession` 里写 `code-updated` 的分支会红）。
+
+## 数量
+- 阻断：0
+- 重要：4（第 1、2、3、4 条）
+- 建议：7（第 5 到 11 条）
+- 合计：11 条

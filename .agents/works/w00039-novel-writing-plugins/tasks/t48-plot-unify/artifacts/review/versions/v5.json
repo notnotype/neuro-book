@@ -1,0 +1,171 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t48-plot-unify",
+    "artifactId": "review",
+    "version": 5,
+    "supersedes": 4,
+    "action": "withdraw",
+    "kind": "review",
+    "title": "第 2 轮：故事编排的编辑方式",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1e5501b88af5a3c732ac4812b772e05ff11779c6951793ff1255165abd07a4af",
+    "files": [
+        "index.html",
+        "r1/char-goals-inline.webp",
+        "r1/char-goals-tab.webp",
+        "r1/char-knowing.webp",
+        "r1/char-relations.webp",
+        "r1/char-timeline.webp",
+        "r1/now-ledger.webp",
+        "r1/outline-chapter.webp",
+        "r1/outline-line.webp",
+        "r1/outline-narrow.webp",
+        "r1/outline-pool.webp",
+        "r1/sidebar-split.webp",
+        "r1/sidebar-unified.webp",
+        "r1/table-decisions.webp",
+        "r1/table-ledger.webp",
+        "r1/table-secrets.webp",
+        "r2/docflow-line.webp",
+        "r2/docflow.webp",
+        "r2/master-detail.webp",
+        "r2/matrix.webp"
+    ],
+    "questions": [
+        {
+            "id": "t48-sidebar",
+            "type": "single",
+            "label": "左侧合并成一个“故事”侧栏，还是保留“设定”“剧情”双侧栏？",
+            "options": [
+                {
+                    "value": "unified",
+                    "label": "A 合并为单一「故事」侧栏"
+                },
+                {
+                    "value": "split",
+                    "label": "B 保留「设定」「剧情」双侧栏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "unified"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t48-outline",
+            "type": "confirm",
+            "label": "按这个纸面大纲样子做「故事编排」",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00039-novel-writing-plugins",
+                    "taskId": "t48-plot-unify",
+                    "artifactId": "review",
+                    "questionId": "t48-r2-outline-mode"
+                }
+            }
+        },
+        {
+            "id": "t48-char-goals",
+            "type": "single",
+            "label": "人物页的「目标」嵌进人物首页，还是独立成第 5 个分页？",
+            "options": [
+                {
+                    "value": "inline",
+                    "label": "A 嵌进人物首页（4 个核心分页）"
+                },
+                {
+                    "value": "tab",
+                    "label": "B 独立「目标」分页（5 个核心分页）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "inline"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t48-tables-edit",
+            "type": "confirm",
+            "label": "总表按锚定浮层做轻量就地编辑",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t48-r2-outline-mode",
+            "type": "single",
+            "label": "「故事编排」的主编辑方式选哪一种？",
+            "options": [
+                {
+                    "value": "docflow",
+                    "label": "A 分章文档流（原处直打 + 停靠灵感池）"
+                },
+                {
+                    "value": "master-detail",
+                    "label": "B 左章线骨架 + 右常驻编辑器"
+                },
+                {
+                    "value": "matrix",
+                    "label": "C 章节 × 剧情线矩阵画板 + 右侧细编栏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "docflow"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 4,
+                "reason": "explicit"
+            }
+        },
+        {
+            "id": "t48-r2-matrix-secondary",
+            "type": "confirm",
+            "label": "除主编辑视图外，顶栏顺带提供「矩阵总览」切换",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 5,
+                "reason": "explicit"
+            }
+        }
+    ],
+    "publishedAt": "2026-12-03T16:27:56.222Z"
+}

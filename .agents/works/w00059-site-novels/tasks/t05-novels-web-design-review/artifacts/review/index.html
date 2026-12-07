@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：小说站读者端（书库、详情、沉浸阅读与段评）</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1320px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; gap: 16px; }
+.cand { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 10px; font-size: 16px; }
+.cand p { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+.stack { display: grid; gap: 10px; }
+.shots-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.shots-three { display: grid; grid-template-columns: minmax(0, 1440fr) minmax(0, 390fr) minmax(0, 1440fr); gap: 10px; align-items: start; }
+.shots-reader-bottom { display: grid; grid-template-columns: minmax(0, 1440fr) minmax(0, 390fr) minmax(0, 390fr); gap: 10px; align-items: start; }
+.shots-two a,
+.shots-three a,
+.shots-reader-bottom a { display: block; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; }
+.shots-two img,
+.shots-three img,
+.shots-reader-bottom img { display: block; width: 100%; height: auto; }
+@media (max-width: 760px) {
+  .shots-two,
+  .shots-three,
+  .shots-reader-bottom { grid-template-columns: minmax(0, 1fr); }
+}
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：小说站读者端（书库、详情、沉浸阅读与段评）</h1>
+
+<section data-nbdev-question="library-layout" data-nbdev-type="single" data-nbdev-recommend="grid" data-nbdev-required>
+  <h2>书库首页（/）用双列书目卡，还是单列出版目录？</h2>
+  <p class="rec"><strong>推荐 A 双列书目卡：大封面与缺省素纸护封的书目辨识度更高，390px 手机端自然收为一列，首屏留白与可扫读密度最均衡。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="grid" data-nbdev-label="A 双列书目卡">
+      <h3>A 双列书目卡</h3>
+      <div class="shots-three">
+        <a href="r1/lib-grid-desktop-light.webp"><img src="r1/lib-grid-desktop-light.webp" alt="候选 A 双列书目卡 1440px 亮色"></a>
+        <a href="r1/lib-grid-phone-light.webp"><img src="r1/lib-grid-phone-light.webp" alt="候选 A 双列书目卡 390px 手机端"></a>
+        <a href="r1/lib-grid-desktop-dark.webp"><img src="r1/lib-grid-desktop-dark.webp" alt="候选 A 双列书目卡 1440px 暗色"></a>
+      </div>
+      <p>88×132 书封配四轨定高正文，素纸护封能完整印出书名与作者；每行两部作品，封面图与无图混排整齐。</p>
+    </div>
+    <div class="cand" data-nbdev-option="list" data-nbdev-label="B 单列出版目录">
+      <h3>B 单列出版目录</h3>
+      <div class="shots-three">
+        <a href="r1/lib-list-desktop-light.webp"><img src="r1/lib-list-desktop-light.webp" alt="候选 B 单列出版目录 1440px 亮色"></a>
+        <a href="r1/lib-list-phone-light.webp"><img src="r1/lib-list-phone-light.webp" alt="候选 B 单列出版目录 390px 手机端"></a>
+        <a href="r1/lib-list-desktop-dark.webp"><img src="r1/lib-list-desktop-dark.webp" alt="候选 B 单列出版目录 1440px 暗色"></a>
+      </div>
+      <p>单面板发丝线分列，状态、AI 声明、字数与更新时间同列对齐、可展示标签；但 52×78 缩封较克制、首屏行数偏紧凑。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="reader-comment-style" data-nbdev-type="single" data-nbdev-recommend="margin" data-nbdev-required>
+  <h2>沉浸阅读页用页边气泡配并栏抽屉，还是段末角标配顶栏浮层？</h2>
+  <p class="rec"><strong>推荐 A 页边气泡 + 去顶栏 + 并栏抽屉：桌面端把近整屏让给暖纸正文，打开段评时暖纸左移与抽屉并读不遮字；390px 手机端共用顶部轻工具组与底部抽屉。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="margin" data-nbdev-label="A 页边气泡 + 去顶栏 + 并栏抽屉">
+      <h3>A 页边气泡 + 去顶栏 + 并栏抽屉</h3>
+      <div class="stack">
+        <div class="shots-two">
+          <a href="r1/reader-margin-clean-light.webp"><img src="r1/reader-margin-clean-light.webp" alt="候选 A 1440px 亮色阅读态，去顶栏，右侧页边气泡，右下角轻浮工具组"></a>
+          <a href="r1/reader-margin-drawer-light.webp"><img src="r1/reader-margin-drawer-light.webp" alt="候选 A 1440px 亮色并栏段评抽屉，左侧暖纸完整可见，右侧抽屉顶部引号与底部发表栏完整露出"></a>
+        </div>
+        <div class="shots-reader-bottom">
+          <a href="r1/reader-margin-drawer-dark.webp"><img src="r1/reader-margin-drawer-dark.webp" alt="候选 A 1440px 暗色并栏段评抽屉"></a>
+          <a href="r1/reader-margin-phone-light.webp"><img src="r1/reader-margin-phone-light.webp" alt="候选 A 390px 手机端阅读态，顶部书名返回与轻工具组并排"></a>
+          <a href="r1/reader-margin-drawer-phone-light.webp"><img src="r1/reader-margin-drawer-phone-light.webp" alt="候选 A 390px 手机端底部段评抽屉"></a>
+        </div>
+      </div>
+      <p>桌面端正文行内零打断、开抽屉时暖纸与评论并读；右下角轻浮工具组在 1180px 以下自动切换右侧覆盖，390px 收进纸面顶行不压字。</p>
+    </div>
+    <div class="cand" data-nbdev-option="inline" data-nbdev-label="B 段末角标 + 48px 顶栏 + 磨砂浮层">
+      <h3>B 段末角标 + 48px 顶栏 + 磨砂浮层</h3>
+      <div class="stack">
+        <div class="shots-two">
+          <a href="r1/reader-inline-clean-light.webp"><img src="r1/reader-inline-clean-light.webp" alt="候选 B 1440px 亮色阅读态，48px 顶栏与段末行内角标"></a>
+          <a href="r1/reader-inline-drawer-light.webp"><img src="r1/reader-inline-drawer-light.webp" alt="候选 B 1440px 亮色磨砂覆盖段评抽屉，纸面 0px 位移"></a>
+        </div>
+        <div class="shots-reader-bottom">
+          <a href="r1/reader-inline-drawer-dark.webp"><img src="r1/reader-inline-drawer-dark.webp" alt="候选 B 1440px 暗色磨砂覆盖段评抽屉"></a>
+          <a href="r1/reader-inline-phone-light.webp"><img src="r1/reader-inline-phone-light.webp" alt="候选 B 390px 手机端阅读态"></a>
+          <a href="r1/reader-inline-drawer-phone-light.webp"><img src="r1/reader-inline-drawer-phone-light.webp" alt="候选 B 390px 手机端底部段评抽屉"></a>
+        </div>
+      </div>
+      <p>常驻 48px 顶栏加底部阅读进度线，开抽屉时暖纸绝对 0px 位移；但顶栏长期占去垂直空间，段末角标在长段结尾略打断视线。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r1-detail-and-states" data-nbdev-type="confirm" data-nbdev-label="作品详情页与读者端边界态按本轮方案定稿" data-nbdev-required>
+  <h2>作品详情页与读者端边界态是否按当前方案定稿？</h2>
+  <p class="rec"><strong>推荐同意：详情页 public 与 unlisted 顶部固定 36px 导航轨零位移，缺封面护封、目录/评论 Tabs、暗色层级以及纯享、409 冲突保草稿、改稿前段评与 390px 轻点确认条均已在 1440px 与 390px 实测零溢出。</strong></p>
+  <div class="stack">
+    <div class="shots-two">
+      <a href="r1/detail-public-light.webp"><img src="r1/detail-public-light.webp" alt="作品详情页 public 公开态 1440px 亮色"></a>
+      <a href="r1/detail-unlisted-light.webp"><img src="r1/detail-unlisted-light.webp" alt="作品详情页 unlisted 仅凭链接可见态 1440px 亮色，与公开态头区 0px 位移"></a>
+    </div>
+    <div class="shots-two">
+      <a href="r1/detail-nocover-light.webp"><img src="r1/detail-nocover-light.webp" alt="作品详情页无封面素纸护封与初次阅读态"></a>
+      <a href="r1/detail-comments-light.webp"><img src="r1/detail-comments-light.webp" alt="作品详情页作品评论 Tab，含作者置顶、软删占位与嵌套回复"></a>
+    </div>
+    <div class="shots-three">
+      <a href="r1/detail-public-dark.webp"><img src="r1/detail-public-dark.webp" alt="作品详情页 1440px 暗色"></a>
+      <a href="r1/detail-phone-light.webp"><img src="r1/detail-phone-light.webp" alt="作品详情页 390px 手机端，紧凑横排头区首屏露出目录"></a>
+      <a href="r1/lib-filtered-empty-light.webp"><img src="r1/lib-filtered-empty-light.webp" alt="书库筛选无结果空态，筛选条与计数行零位移"></a>
+    </div>
+    <div class="shots-two">
+      <a href="r1/reader-outdated-light.webp"><img src="r1/reader-outdated-light.webp" alt="段评抽屉 409 revision_outdated 改稿冲突，底部原地警示条与刷新并保留草稿"></a>
+      <a href="r1/reader-detached-light.webp"><img src="r1/reader-detached-light.webp" alt="章末评论区改稿前的段评 Tab，保留原版段落引文与版本号"></a>
+    </div>
+    <div class="shots-three">
+      <a href="r1/reader-pure-light.webp"><img src="r1/reader-pure-light.webp" alt="沉浸阅读纯享模式，一键关闭全部段评气泡"></a>
+      <a href="r1/reader-mobile-tapbar-light.webp"><img src="r1/reader-mobile-tapbar-light.webp" alt="390px 手机端轻点 0 评论段落，原文高亮配底部两段式轻确认条"></a>
+      <a href="r1/reader-margin-clean-light.webp"><img src="r1/reader-margin-clean-light.webp" alt="默认开启段评气泡态对照"></a>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>第 2 轮再看</h2>
+  <table>
+    <thead><tr><th>事项</th><th>安排</th></tr></thead>
+    <tbody>
+      <tr><td>创作工作台与作品总览</td><td>第 2 轮出静态稿与评审板：作品列表、新建/编辑元信息、封面上传、`unlisted` 分享链接生成与撤销</td></tr>
+      <tr><td>卷章结构与章节编辑器</td><td>第 2 轮出静态稿：草稿与发布态双轨、发布修订版本历史、回滚提示</td></tr>
+      <tr><td>`.txt` / `.md` 导入向导</td><td>第 2 轮出静态稿：上传、目录与分章解析预览、直接发布阈值（200 章）与确认落盘</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>全站沿用 nb-ui 的 nbook 亮/暗默认配色，只在沉浸阅读页的稿面与段评气泡一处做出版物书房感（会话确认）</li>
+    <li>首页（/）直接进公开书库，不放占屏宣传 Hero；第一版不做点赞、收藏、书架与榜单（会话确认）</li>
+    <li>作品详情页（/novels/:workId）采用上部头区 + 下部 Tabs 切换「目录（默认，按卷折叠）」与「作品评论（带条数）」（会话确认）</li>
+    <li>有评论段落默认显示轻量化数字气泡（可一键切纯享模式）；0 评论段落平时隐藏，桌面悬停或手机轻点才出现入口（会话确认）</li>
+    <li>读者端全链路完整适配 390px 手机端，创作工作台与治理页以桌面端为主；第一版仅中文，结构预留多语言（会话确认）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

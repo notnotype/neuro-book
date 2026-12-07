@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NeuroBook README Hero Banner</title>
+<style>
+  @font-face {
+    font-family: "NB Fraunces";
+    src: url("../../../../packages/nb-ui/themes/nbook/assets/fonts/fraunces-latin.woff2") format("woff2");
+    font-weight: 300 800;
+    font-style: normal;
+    font-display: block;
+  }
+  @font-face {
+    font-family: "NB Headline";
+    src: url("../../../../packages/neuro-book/src/site/web/fonts/headline-serif.woff2") format("woff2");
+    font-weight: 400 700;
+    font-style: normal;
+    font-display: block;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  :root {
+    --bg-base: #F7F2EC;
+    --bg-warm: #EFE7DC;
+    --ink: #2E211B;
+    --ink-soft: #5A4B42;
+    --ink-muted: #7C6B60;
+    --crimson: #871222;
+    --crimson-soft: rgba(135, 18, 34, 0.08);
+    --crimson-border: rgba(135, 18, 34, 0.22);
+    --gold: #C48B54;
+    --gold-glow: rgba(225, 178, 133, 0.28);
+    --hairline: rgba(46, 33, 27, 0.11);
+    --pill-bg: rgba(255, 252, 247, 0.84);
+    --pill-border: rgba(46, 33, 27, 0.13);
+    --grid-line: rgba(46, 33, 27, 0.042);
+
+    --card-bg: #FFFCF6;
+    --card-chrome: #F3EDE3;
+    --card-border: rgba(46, 33, 27, 0.14);
+    --card-ring: rgba(255, 255, 255, 0.78);
+    --shadow-main:
+      0 26px 56px -14px rgba(46, 33, 27, 0.20),
+      0 8px 20px -6px rgba(46, 33, 27, 0.11);
+    --shadow-float:
+      0 22px 46px -10px rgba(46, 33, 27, 0.24),
+      0 6px 16px -4px rgba(46, 33, 27, 0.13);
+    --outer-frame: rgba(46, 33, 27, 0.09);
+  }
+
+  html[data-theme="dark"] {
+    --bg-base: #191416;
+    --bg-warm: #221B1D;
+    --ink: #F5EFE7;
+    --ink-soft: #C9BEB3;
+    --ink-muted: #9B8E83;
+    --crimson: #E05A6D;
+    --crimson-soft: rgba(224, 90, 109, 0.14);
+    --crimson-border: rgba(224, 90, 109, 0.30);
+    --gold: #E1B285;
+    --gold-glow: rgba(225, 178, 133, 0.13);
+    --hairline: rgba(245, 239, 231, 0.12);
+    --pill-bg: rgba(45, 39, 36, 0.86);
+    --pill-border: rgba(245, 239, 231, 0.14);
+    --grid-line: rgba(245, 239, 231, 0.036);
+
+    --card-bg: #26221F;
+    --card-chrome: #201D1A;
+    --card-border: rgba(245, 239, 231, 0.14);
+    --card-ring: rgba(245, 239, 231, 0.07);
+    --shadow-main:
+      0 28px 64px -10px rgba(0, 0, 0, 0.62),
+      0 10px 24px -6px rgba(0, 0, 0, 0.44);
+    --shadow-float:
+      0 24px 52px -8px rgba(0, 0, 0, 0.72),
+      0 8px 20px -4px rgba(0, 0, 0, 0.50);
+    --outer-frame: rgba(245, 239, 231, 0.10);
+  }
+
+  html, body {
+    width: 1280px;
+    height: 640px;
+    overflow: hidden;
+    background: var(--bg-base);
+    color: var(--ink);
+    font-family: "Segoe UI Variable", "Noto Sans", "Source Han Sans CN", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .canvas {
+    position: relative;
+    width: 1280px;
+    height: 640px;
+    overflow: hidden;
+    background:
+      radial-gradient(64% 82% at 78% 22%, rgba(255, 252, 245, 0.78), transparent 72%),
+      radial-gradient(50% 60% at 14% 92%, var(--gold-glow), transparent 68%),
+      radial-gradient(38% 46% at 96% 8%, rgba(135, 18, 34, 0.075), transparent 72%),
+      linear-gradient(135deg, var(--bg-base) 0%, var(--bg-warm) 100%);
+  }
+
+  html[data-theme="dark"] .canvas {
+    background:
+      radial-gradient(58% 72% at 74% 34%, rgba(225, 178, 133, 0.11), transparent 70%),
+      radial-gradient(46% 56% at 14% 16%, rgba(135, 18, 34, 0.24), transparent 68%),
+      radial-gradient(42% 50% at 88% 90%, rgba(135, 18, 34, 0.14), transparent 70%),
+      linear-gradient(135deg, #171214 0%, #211B19 52%, #1B1715 100%);
+  }
+
+  /* Subtle editorial manuscript grid */
+  .grid-bg {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(ellipse 84% 88% at 68% 50%, #000 35%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 84% 88% at 68% 50%, #000 35%, transparent 100%);
+    pointer-events: none;
+  }
+
+  /* Subtle book-margin crimson accent bar on far left edge */
+  .spine-accent {
+    position: absolute;
+    left: 0;
+    top: 44px;
+    bottom: 44px;
+    width: 4px;
+    border-radius: 0 3px 3px 0;
+    background: linear-gradient(180deg, transparent 0%, var(--crimson) 22%, var(--crimson) 78%, transparent 100%);
+    opacity: 0.72;
+  }
+
+  /* Subtle outer hairline frame so banner stays crisp on both GitHub light & dark */
+  .outer-frame {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--outer-frame);
+    pointer-events: none;
+    z-index: 20;
+  }
+
+  /* LEFT EDITORIAL COLUMN */
+  .copy-col {
+    position: absolute;
+    left: 50px;
+    top: 48px;
+    bottom: 44px;
+    width: 444px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    z-index: 10;
+  }
+
+  .top-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--crimson);
+  }
+
+  .eyebrow::before {
+    content: "";
+    display: inline-block;
+    width: 22px;
+    height: 2px;
+    background: var(--crimson);
+    border-radius: 1px;
+  }
+
+  .edition-tag {
+    font-family: "NB Fraunces", Georgia, serif;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+  }
+
+  .main-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin-top: -10px;
+  }
+
+  .headline {
+    font-family: "NB Fraunces", "Source Han Serif CN", "Noto Serif CJK SC", Georgia, serif;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  html[data-lang="zh"] .headline {
+    font-size: 50px;
+    line-height: 1.24;
+    letter-spacing: -0.015em;
+  }
+
+  html[data-lang="en"] .headline {
+    font-size: 58px;
+    line-height: 1.04;
+    letter-spacing: -0.028em;
+  }
+
+  .headline .accent-word {
+    color: var(--crimson);
+  }
+  .lede {
+    font-size: 16px;
+    line-height: 1.66;
+    color: var(--ink-soft);
+    max-width: 432px;
+    font-weight: 400;
+  }
+
+  html[data-lang="en"] .lede {
+    font-size: 15.5px;
+    line-height: 1.58;
+    letter-spacing: -0.005em;
+  }
+
+  .pillars {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .pillar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6.5px;
+    padding: 6.5px 12px;
+    border-radius: 999px;
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(46, 33, 27, 0.05);
+  }
+
+  .pillar-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--crimson);
+    flex-shrink: 0;
+  }
+
+  .pillar-dot.gold {
+    background: var(--gold);
+  }
+
+  .colophon {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--hairline);
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+
+  .colophon .sep {
+    opacity: 0.45;
+  }
+
+  /* RIGHT PRODUCT STAGE */
+  .stage {
+    position: absolute;
+    left: 506px;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+  }
+
+  .window {
+    position: absolute;
+    border-radius: 13px;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    box-shadow: var(--shadow-main), inset 0 1px 0 var(--card-ring);
+    overflow: hidden;
+  }
+
+  .window-float {
+    box-shadow: var(--shadow-float), inset 0 1px 0 var(--card-ring);
+  }
+
+  /* Window 1: Primary Workbench + Lyra */
+  .win-workbench {
+    left: 38px;
+    top: 30px;
+    width: 706px;
+    height: 422px;
+    z-index: 2;
+  }
+
+  .win-workbench img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    display: block;
+  }
+
+  /* Chrome header strip for zoomed feature proof cards */
+  .proof-header {
+    height: 29px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--card-chrome);
+    border-bottom: 1px solid var(--hairline);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    letter-spacing: 0.02em;
+  }
+
+  .proof-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .proof-indicator {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--crimson);
+  }
+
+  .proof-indicator.gold {
+    background: var(--gold);
+  }
+
+  .proof-meta {
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+
+  .crop-viewport {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    background: var(--card-bg);
+  }
+
+  .crop-viewport img {
+    position: absolute;
+    display: block;
+    max-width: none;
+  }
+
+  /* Window 2: World Engine Timeline Snapshot (Bottom-Left foreground) */
+  .win-world {
+    left: 14px;
+    bottom: 28px;
+    width: 424px;
+    height: 250px;
+    z-index: 4;
+  }
+
+  .win-world .crop-viewport {
+    height: 221px;
+  }
+
+  /* Exact crop on 1440x860 world-engine.webp:
+     Main entry header + narrative + "现在" section with clean bottom margin */
+  .win-world .crop-viewport img {
+    width: 636px;
+    height: 380px;
+    left: -180px;
+    top: -48px;
+  }
+
+  /* Window 3: Plot Secrets Matrix (Bottom-Right foreground) */
+  .win-plot {
+    right: 22px;
+    bottom: 20px;
+    width: 336px;
+    height: 202px;
+    z-index: 5;
+  }
+
+  .win-plot .crop-viewport {
+    height: 173px;
+  }
+  /* Exact crop on 1440x860 plot-secrets.webp:
+     Full "谁知道什么" header, timeline pill, filter tabs, and all 6 columns including "打算怎么揭" */
+  .win-plot .crop-viewport img {
+    width: 495px;
+    height: 296px;
+    left: -140px;
+    top: -37px;
+  }
+</style>
+</head>
+<body>
+  <div class="canvas">
+    <div class="grid-bg"></div>
+    <div class="spine-accent"></div>
+    <div class="outer-frame"></div>
+
+    <section class="copy-col">
+      <header class="top-meta">
+        <div id="eyebrow" class="eyebrow">长篇小说创作 IDE</div>
+        <span id="edition-tag" class="edition-tag">From words to world</span>
+      </header>
+
+      <div class="main-copy">
+        <h1 id="headline" class="headline">每一个世界，<br />都从<span class="accent-word">一行字</span>开始。</h1>
+        <p id="lede" class="lede">在同一个桌面工作区写正文、按时间线演进世界设定、追踪伏笔与秘密，由 Agent 协助构思与审稿。</p>
+        <div id="pillars" class="pillars"></div>
+      </div>
+
+      <footer id="colophon" class="colophon"></footer>
+    </section>
+    <section class="stage">
+      <figure class="window win-workbench">
+        <img id="img-workbench" src="../workbench.webp" alt="Workbench" />
+      </figure>
+
+      <figure class="window window-float win-world">
+        <figcaption class="proof-header">
+          <span class="proof-title"><span class="proof-indicator"></span><span id="world-label">世界引擎 · 设定随章节演进</span></span>
+          <span id="world-meta" class="proof-meta">事件溯源</span>
+        </figcaption>
+        <div class="crop-viewport">
+          <img id="img-world" src="../world-engine.webp" alt="World Engine" />
+        </div>
+      </figure>
+
+      <figure class="window window-float win-plot">
+        <figcaption class="proof-header">
+          <span class="proof-title"><span class="proof-indicator gold"></span><span id="plot-label">剧情追踪 · 谁知道什么</span></span>
+          <span id="plot-meta" class="proof-meta">秘密矩阵</span>
+        </figcaption>
+        <div class="crop-viewport">
+          <img id="img-plot" src="../plot-secrets.webp" alt="Plot Secrets" />
+        </div>
+      </figure>
+    </section>
+  </div>
+
+  <script>
+    const COPY = {
+      zh: {
+        eyebrow: "长篇小说创作 IDE",
+        editionTag: "From words to world",
+        headlineHtml: '每一个世界，<br />都从<span class="accent-word">一行字</span>开始。',
+        lede: "在同一个工作区写长篇正文、按章节时间线演进世界设定、追踪伏笔与秘密，由 Agent 协助构思、查证与审稿。",
+        pillars: [
+          { text: "Markdown 工作台", tone: "crimson" },
+          { text: "事件溯源世界引擎", tone: "gold" },
+          { text: "秘密与伏笔追踪", tone: "crimson" },
+        ],
+        colophon: ["开源桌面应用", "Markdown 目录即作品", "插件可扩展"],
+        worldLabel: "世界引擎 · 按章节回放",
+        worldMeta: "事件溯源",
+        plotLabel: "剧情追踪 · 谁知道什么",
+        plotMeta: "信息差矩阵",
+      },
+      en: {
+        eyebrow: "CREATIVE WRITING IDE",
+        editionTag: "Long-Form Fiction",
+        headlineHtml: 'From words<br />to <span class="accent-word">world.</span>',
+        lede: "Draft long-form fiction in Markdown, evolve canon across story timelines, track secrets and foreshadowing, and collaborate with editorial agents.",
+        pillars: [
+          { text: "Markdown Editor", tone: "crimson" },
+          { text: "World Engine", tone: "gold" },
+          { text: "Plot & Secrets", tone: "crimson" },
+        ],
+        colophon: ["Open-Source IDE", "Plain Markdown Folders", "Plugin Extensible"],
+        worldLabel: "World Engine · Timeline View",
+        worldMeta: "Event-Sourced",
+        plotLabel: "Plot Tracking · Secrets",
+        plotMeta: "Who Knows What",
+      },
+    };
+
+    const params = new URLSearchParams(location.search);
+    const lang = params.get("lang") === "en" ? "en" : "zh";
+    const theme = params.get("theme") === "dark" ? "dark" : "light";
+
+    document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
+    document.documentElement.dataset.lang = lang;
+    document.documentElement.dataset.theme = theme;
+
+    const c = COPY[lang];
+    document.getElementById("eyebrow").textContent = c.eyebrow;
+    document.getElementById("edition-tag").textContent = c.editionTag;
+    document.getElementById("headline").innerHTML = c.headlineHtml;
+    document.getElementById("lede").textContent = c.lede;
+
+    const pillarsEl = document.getElementById("pillars");
+    pillarsEl.innerHTML = c.pillars
+      .map(
+        (p) =>
+          `<span class="pillar"><span class="pillar-dot ${p.tone === "gold" ? "gold" : ""}"></span>${p.text}</span>`,
+      )
+      .join("");
+
+    document.getElementById("colophon").innerHTML = c.colophon
+      .map((item) => `<span>${item}</span>`)
+      .join('<span class="sep">·</span>');
+
+    document.getElementById("world-label").textContent = c.worldLabel;
+    document.getElementById("world-meta").textContent = c.worldMeta;
+    document.getElementById("plot-label").textContent = c.plotLabel;
+    document.getElementById("plot-meta").textContent = c.plotMeta;
+
+    const suffix = theme === "dark" ? "-dark" : "";
+    document.getElementById("img-workbench").src = `../workbench${suffix}.webp`;
+    document.getElementById("img-world").src = `../world-engine${suffix}.webp`;
+    document.getElementById("img-plot").src = `../plot-secrets${suffix}.webp`;
+  </script>
+</body>
+</html>

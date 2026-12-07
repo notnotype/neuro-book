@@ -67,7 +67,7 @@ interface AgentOwnerRootDeclaration {
 
 ## 输出与可观察行为
 
-1. **改写**：单数地址按上表改写；全局地址原样通过。路径先按资源地址的规则校验（含 `.`、`..`、空段等为 `invalid-address`），校验之后才拼接，不做去点段。没有主项目时 `project://` 为 `no-project`。（planned）有主项目时，`projects://<主项目的短名>`（与短名精确相等，不转小写、不解码）与它下面的地址改写成 `projects://<主项目 id>` 的写法，同 `project://` 的改写结果；主项目的短名在会话的资源视图建起时取一次（短名登记后不变，[`runtime/projects.md`](../runtime/projects.md) 输出 1）。别的作品的短名写法原样通过。
+1. **改写**：单数地址按上表改写；全局地址原样通过。路径先按资源地址的规则校验（含 `.`、`..`、空段等为 `invalid-address`），校验之后才拼接，不做去点段。没有主项目时 `project://` 为 `no-project`。（planned）有主项目时，`projects://<主项目的短名>`（与短名精确相等，不转小写、不解码）与它下面的地址改写成 `projects://<主项目 id>` 的写法，同 `project://` 的改写结果。短名取自 Agent 入口按登记表维护的一张表，每次改写时现查、不假定短名不变（作品移出书架再加回会得到新短名，[`runtime/projects.md`](../runtime/projects.md) 输出 15）；工具、审批、内核资源接口与审批预览查同一张表，所以审批与执行判到同一本书。表在激活时与打开会话时各发起一次不等的读，登记表卡住不挡住激活与打开会话。别的作品的短名写法原样通过。查不到主项目的短名时不改写，并写诊断 `agent.project-name-unknown`（同一项目不重复写）；登记表读不了写 `agent.project-names-unavailable`。
 2. （已删除）
 3. **读写**：资源视图的方法见输出 10，改写后经文件服务调用，并注明代表这个会话；写入的来源记为该会话（[`workspace.resources`](../workspace/resources.md) 的写入来源）。每个方法收调用方的 `signal`。
 4. **权限**：按上表判断，Agent 写不可写的位置为 `permission-denied`；会话目录里 `session.jsonl` 与 `home/` 之外的文件为 `protected-path`，列出时也不出现。经符号链接落到不可写或受保护的位置，与直接访问那个位置同样处理。宿主写的子目录（`home/` 下的 `attachments/`、`artifacts/`、`jobs/`）按名字比较不分大小写：`session://Attachments/a.txt` 与 `session://ATTACHMENTS/a.txt` 同 `session://attachments/a.txt`，Agent 写为 `permission-denied`，浏览器调用方照常可写（输出 18）。第一段在 Windows 上可能是别名的（判法同 [`permissions.md`](permissions.md) 输出 26：结尾的点或空格、像短名的、含 `:` 的）同样按宿主写的子目录处理。这份名单与判断只有一份，方案登记的授权与审批的自有目录（宿主布局 `own.except`，[`harness/host-kit.md`](../harness/host-kit.md) 输出 10）都用它。

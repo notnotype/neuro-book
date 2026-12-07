@@ -1,0 +1,108 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00059-site-novels",
+    "taskId": "t05-novels-web-design-review",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：小说站读者端（书库、详情、沉浸阅读与段评）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "0f8c150000a8f8bd474841a0b1149509ecac17e31a7bf7623eca823b2d453005",
+    "files": [
+        "index.html",
+        "r1/detail-comments-light.webp",
+        "r1/detail-nocover-light.webp",
+        "r1/detail-phone-light.webp",
+        "r1/detail-public-dark.webp",
+        "r1/detail-public-light.webp",
+        "r1/detail-unlisted-light.webp",
+        "r1/lib-filtered-empty-light.webp",
+        "r1/lib-grid-desktop-dark.webp",
+        "r1/lib-grid-desktop-light.webp",
+        "r1/lib-grid-phone-light.webp",
+        "r1/lib-list-desktop-dark.webp",
+        "r1/lib-list-desktop-light.webp",
+        "r1/lib-list-phone-light.webp",
+        "r1/reader-detached-light.webp",
+        "r1/reader-inline-clean-light.webp",
+        "r1/reader-inline-drawer-dark.webp",
+        "r1/reader-inline-drawer-light.webp",
+        "r1/reader-inline-drawer-phone-light.webp",
+        "r1/reader-inline-phone-light.webp",
+        "r1/reader-margin-clean-light.webp",
+        "r1/reader-margin-drawer-dark.webp",
+        "r1/reader-margin-drawer-light.webp",
+        "r1/reader-margin-drawer-phone-light.webp",
+        "r1/reader-margin-phone-light.webp",
+        "r1/reader-mobile-tapbar-light.webp",
+        "r1/reader-outdated-light.webp",
+        "r1/reader-pure-light.webp"
+    ],
+    "questions": [
+        {
+            "id": "library-layout",
+            "type": "single",
+            "label": "书库首页（/）用双列书目卡，还是单列出版目录？",
+            "options": [
+                {
+                    "value": "grid",
+                    "label": "A 双列书目卡"
+                },
+                {
+                    "value": "list",
+                    "label": "B 单列出版目录"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "grid"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "reader-comment-style",
+            "type": "single",
+            "label": "沉浸阅读页用页边气泡配并栏抽屉，还是段末角标配顶栏浮层？",
+            "options": [
+                {
+                    "value": "margin",
+                    "label": "A 页边气泡 + 去顶栏 + 并栏抽屉"
+                },
+                {
+                    "value": "inline",
+                    "label": "B 段末角标 + 48px 顶栏 + 磨砂浮层"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "margin"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-detail-and-states",
+            "type": "confirm",
+            "label": "作品详情页与读者端边界态按本轮方案定稿",
+            "options": [],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-03T18:16:08.176Z"
+}

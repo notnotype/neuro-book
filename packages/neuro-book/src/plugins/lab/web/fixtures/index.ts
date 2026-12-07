@@ -293,6 +293,7 @@ export const labFixtures: LabFixture[] = [
             {id: "streaming", label: "流式追加", input: {props: {text: DISPLAY_REPLY, locale: "zh-CN"}}},
             {id: "conversation", label: "100 条消息的长对话", input: {props: {text: DISPLAY_REPLY, locale: "zh-CN"}}},
             {id: "plain", label: "只有普通 Markdown", input: {props: {text: "## 小结\n\n- 第一章节奏**偏快**\n- 第二章的*伏笔*可以提前，~~旧的开头~~删掉\n\n#### 细节\n\n---\n\n```ts\nconst answer = 42;\n```\n\n| 章 | 字数 |\n|---|---|\n| 一 | 3200 |", locale: "zh-CN"}}},
+            {id: "code-blocks", label: "代码块：复制按钮，长行横向滚动，列表里的代码块", input: {props: {text: "把下面这段放进配置：\n\n```yaml\nmodels:\n  default: deepseek-flash # 这一行很长，用来看横向滚动时右上角的复制按钮不跟着代码走\n  review: gpt\n```\n\n1. 再运行：\n\n   ```sh\n   nbook serve --port 3310\n   ```\n", locale: "zh-CN"}}},
             {id: "empty", label: "空文本", input: {props: {text: "", locale: "zh-CN"}}},
             {id: "stickers", label: "表情：夹在文字里、一段只有表情的大图、认不出的原文", input: {props: {text: LAB_STICKER_TEXT, locale: "zh-CN"}}},
             {id: "stickers-late", label: "表情：目录晚到，先显示原文占位", input: {props: {text: LAB_STICKER_TEXT, locale: "zh-CN"}}},

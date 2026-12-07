@@ -54,6 +54,7 @@ owners:
 | `POST oauth/authorization` | 用户 | 同意或拒绝这次授权，请求带 `request` 与 `accept`（布尔） |
 | `GET me/grants`、`DELETE me/grants/:id` | 用户 | 列出、撤销自己给过的授权 |
 | `GET admin/oauth-clients`、`POST admin/oauth-clients`、`PATCH admin/oauth-clients/:id`、`POST admin/oauth-clients/:id/rotate-secret` | 管理员 | 列出、登记、改动客户端，换密钥；`:id` 是客户端 id |
+| `POST oauth/first-party/session-check` | 具备一方会话检验能力的机密客户端（`client_secret_basic`） | 检验本客户端某次 OIDC 授权派生的会话凭证是否仍有效、账号状态、角色与最新条款同意（planned） |
 
 客户端的属性：名字（1 到 100 个字符，按码点计）、回调地址（一到五个）、种类（机密或公开，登记后不能改）、是否免确认（只用于自家的应用）、是否停用。机密客户端的认证方式是 `client_secret_basic`，公开客户端是 `none`。
 
@@ -88,6 +89,12 @@ owners:
 15. **已给的授权。** `GET me/grants` 列出自己的授权，每项有 id、客户端名字、范围、给出的时间；免确认的客户端不在列表里。`DELETE me/grants/:id` 撤销一项，效果见输出 8；撤销之后这个客户端的下一次授权请求重新显示确认页。不是自己的或不存在的 id 回 `not_found`。客户端登记后被改成免确认时，它的授权不再列出、按 id 撤销也回 `not_found`，改回要确认后重新出现；停用的客户端的授权照常列出。列表按给出的先后倒序。
 16. **客户端列表与改动。** `GET admin/oauth-clients` 用 [`site.admin`](admin.md) 的分页参数与响应形状、列表稳定规则（输出 9、10），每项有数字 id（审计记录的对象 id）、客户端 id、名字、回调地址、种类、是否免确认、是否停用、登记时间；不含密钥。改动与换密钥的地址用客户端 id，没有这个客户端回 `not_found`。`PATCH admin/oauth-clients/:id` 可改名字、回调地址（规则同登记，按客户端的种类）、是否免确认、是否停用。对公开客户端换密钥回 `client_public`。
 17. **公钥。** 公钥地址列出验 id_token 要用的公钥；重启服务后签名用的钥不变，之前签发、没到期的 id_token 仍能用公钥地址里的钥验过。换了会话密钥（`NB_SITE_SESSION_SECRET`）再启动时改用一把新钥签名，旧钥的公钥仍列在公钥地址 30 天，之前签发、没到期的 id_token 照样验得过。第一次启动时账号模块要在库里建签名钥：这时库被进程外占着写超过等锁上限，启动以 `start_failed` 失败，放开后重启即可。
+18. **一方派生会话检验端点与独立能力开关（planned）。** 机密客户端另具备与 `skipConsent` 完全独立的布尔能力 `first_party_session_introspect`（缺省 `false`，不从 `skipConsent` 推导）。具备该能力且未停用的机密客户端完成授权码换码时，账号模块为其颁发绑定该次授权与该客户端的不透明派生会话凭证 `grantId`（最长有效 14 天）；该客户端可持 `client_secret_basic` 调 `POST /api/identity/v1/oauth/first-party/session-check`（请求体仅传 `{"grantId": 字符串}`，不接受任意裸数字账号 ID 遍历）：
+    - 校验通过（归属本客户端、`grantId` 有效且未撤权、账号未封禁且满足当前 `termsVersion` 同意门槛）回 200 `{"active": true, "user": {"id": 数字, "username": 字符串, "displayName": 字符串, "role": "user" | "admin"}}`；
+    - 账号缺最新条款同意回 200 `{"active": false, "reason": "consent_required"}`；
+    - 凭证不存在、不属于本客户端、已过期、已被撤权或账号已封禁回 200 `{"active": false, "reason": "revoked" | "banned" | "expired"}`（不向错误客户端泄漏凭证存在性）；
+    - 客户端未停用校验失败、密钥不对回 401，公开客户端或未授予 `first_party_session_introspect` 能力的客户端回 403 `forbidden`；同进程函数桥与跨进程 HTTPS 调用走同一鉴权逻辑；
+    - 撤权传播：账号被封禁、改角色、管理员重置密码、用户自己改密码、管理员结束全部会话或该客户端被停用时，对应 `grantId` 在同一写事务内立即吊销（客户端换密钥不吊销已有 `grantId`，仅拒绝旧密钥）；账号中心退出单次会话不连锁吊销一方 `grantId`；客户端登出时可主动撤销该 `grantId`。
 
 ## 状态与转换
 
@@ -156,6 +163,7 @@ owners:
 20. 测试客户端以表单 POST 发起授权，走完验收 1 的流程；跨站 POST 不带会话 Cookie 时先被带去登录，登录后经继续地址拿到授权码。
 21. 查询串正好 4096 个字符的授权请求，分别经匿名登录、补交同意、确认三条路径都拿到授权码；4097 个字符的跳回 `invalid_request`。
 22. 带 `resource` 的授权请求与换码请求：拿到的访问令牌与不带时同形（不透明），自己改密码后它得 401；id_token 照常签发。带 `response_mode=fragment` 的授权请求跳回 `invalid_request`，码在查询串里。
+23. **一方派生会话检验与独立能力边界（planned）**：仅把普通机密客户端设为 `skipConsent: true` 不授予 `first_party_session_introspect`，调 `session-check` 得 403；授予能力后走完授权码换码拿到 `grantId`，检验返回 `active: true` 及角色；分别执行重置密码、自己改密码、管理员结束全部会话、改角色、封禁再解封、提高条款版本、停用客户端后，同 `grantId` 立即不再返回 `active: true`（条款升版返 `consent_required`）；换密钥后旧密钥得 401、新密钥照常有效；仅在账号中心登出单次会话时，该 `grantId` 仍保持 `active: true`。
 
 Smoke：合同测试包里的完整授权流程用例（含 id_token 的验证）。
 
@@ -169,7 +177,7 @@ Smoke：合同测试包里的完整授权流程用例（含 id_token 的验证�
 
 ## 证据
 
-- 批准依据：[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0060](../../adr/0060-official-site-identity-on-better-auth.md)、开发者 2026-11-24 的决定（按标准 OpenID Connect；签发者为站点地址）与 2026-11-25 的四条决定（结束会话与改密码撤 OAuth 令牌、社交注册只收已验证邮箱、关联不要求邮箱相同），见 [t08 的 Task 记录](../../../.agents/works/w00037-official-site/tasks/t08-social-login-and-oauth-provider/README.md)
+- 批准依据：[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0060](../../adr/0060-official-site-identity-on-better-auth.md)、[官方站扩展蓝图与官方小说站](../../proposals/site-novels.md)、[ADR 0065](../../adr/0065-official-site-subdomain-expansion-and-first-party-auth.md)、开发者 2026-11-24 的决定（按标准 OpenID Connect；签发者为站点地址）与 2026-11-25 的四条决定（结束会话与改密码撤 OAuth 令牌、社交注册只收已验证邮箱、关联不要求邮箱相同），见 [t08 的 Task 记录](../../../.agents/works/w00037-official-site/tasks/t08-social-login-and-oauth-provider/README.md)
 - 实现入口：[`packages/nb-site-identity/src/oauth/mount.ts`](../../../packages/nb-site-identity/src/oauth/mount.ts)
 - 合同测试：[`oauth-provider.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-provider.test.ts)、[`oauth-invalidation.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-invalidation.test.ts)、[`oauth-admin.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-admin.test.ts)
 - Smoke：[`oauth-provider.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-provider.test.ts)

@@ -58,9 +58,11 @@ ADR 0001–0021 是旧应用的决策，随旧包留在 [`../../packages/neuro-b
 | [0056](0056-background-work-providers-and-session-notices.md) | 后台工作的清单（`nbook.tasks`）只汇总、状态归各自的提供方；会话的缓冲区收提示（与插话同处取走、排在前面、不进输入的状态机）；唤起的门挂在会话上（补充 0055） |
 | [0057](0057-models-ux-sources-identity-egress.md) | 服务商只有一种模板化实例；模型清单由设置、来源缓存与 OMP 元数据合成，发现与缓存自己做；发送前核对实例身份（`origin` 写进日志）；网络出口只选路、不做中继与重定向；角色的默认思考档是一次解析的属性；其中发送前核对的“比源”、部署身份不含凭据与中性身份的名字已被 0058 取代 |
 | [0058](0058-models-wire-identity-full-url-and-uid.md) | 发送前核对比完整线地址（路径与查询按协议列白名单），部署身份认实例永不复用的 `uid`，签名型协议另带凭据的 HMAC 身份，中性身份叫 `generic-endpoint`（部分取代 0057 决策 4） |
-| [0059](0059-official-site-one-process-split-ready-modules.md) | 官方站第一版一个进程，账号与统计两个模块按能拆成服务的边界写：模块包的依赖白名单、各写各的库、HTTP 合同、“问身份”是 HTTP 端点、黑盒合同测试单独成包 |
+| [0059](0059-official-site-one-process-split-ready-modules.md) | 官方站第一版一个进程，账号与统计两个模块按能拆成服务的边界写：模块包的依赖白名单、各写各的库、HTTP 合同、“问身份”是 HTTP 端点、黑盒合同测试单独成包（子域扩展、按配置装配与一方派生会话检验边界补充见 0065） |
 | [0060](0060-official-site-identity-on-better-auth.md) | 官方站的账号建在 Better Auth 上；对外合同只有自家路由、标准 OAuth 端点与社交回调，库的端点用精确白名单、私有协议不进合同；账号要邮箱；收紧库的四处默认行为（其中决策 5 第二条已被 0063 取代，决策 1、4 的做法由 0063 细化） |
 | [0061](0061-official-site-sqlite-file-per-module.md) | 官方站每个模块一个 SQLite 文件，迁移向后兼容一个版本，合同测试不起数据库容器；需要多副本同时写的模块再单独换 |
 | [0062](0062-telemetry-tiers-by-identifiability.md) | 遥测按能不能认出人分五档、不带持久标识、每天一份汇总，开发期原始上报留 7 天；埋点接口由不联网的本机统计插件提供，遥测只读；告知与向导分开，收集清单按档分版本 |
 | [0063](0063-official-site-identity-own-routes-library-sessions.md) | 账号的登录、注册、改密码、资料与管理操作由账号模块自己做，Better Auth 只管发会话、认 Cookie 与 t08 的协议部分；自己改密码保留当前会话；库的版本钉死（细化 0060 决策 1、4，部分取代决策 5 第二条） |
 | [0064](0064-entry-text-uses-tags-and-the-chapter-parser.md) | 条目的主文字改用标签写法（`<V>`、`<If>`），与章节共用 marked 与同一份 Markdown 配置；给 Agent 的值只给看、交回时去掉；给作者的渲染是源文加值表 |
+| [0065](0065-official-site-subdomain-expansion-and-first-party-auth.md) | 官方站子域扩展与按配置装配：业务新域走独立子域与 OIDC + BFF 会话，同进程模块未配置即零装配，一方派生会话检验与 `skipConsent` 解耦，跨库先业务库后账号库顺序备份并由硬链接池保护库外 Blob（补充 0059 决策 1、5） |
+| [0066](0066-official-site-novels-content-and-comment-model.md) | 官方小说站内容与评论模型：草稿可变（带 `draft_version`）、修订不可变、目录带 `toc_version`、段评永久绑定原修订与原句哈希（高置信迁移、歧义宁脱不错挂）、三类评论三态独立软删除、共享 `@notnotype/nb-markdown-core` 且安全 HTML 可按净化器版本重建 |

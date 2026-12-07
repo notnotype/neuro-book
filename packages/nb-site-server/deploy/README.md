@@ -92,7 +92,7 @@ docker compose up -d && docker compose ps
    bun run check:site
    tar -czf /tmp/nb-homepage.tar.gz -C dist/site .
    ```
-2. 首次切换 Nginx：先打包备份 `/etc/nginx`，把 `/etc/nginx/conf.d/nb-site.conf` 末尾原 `neurobook.net` 的 301 `server` 块替换为 `nginx/homepage.conf`（与 `account.neurobook.net` 同听 `127.0.0.1:31444`，不动 `stream.d` 与 80 端口 ACME 块，错误日志落 `/var/log/nginx/nb-site/homepage-error.log` 沿用现有 3 天轮转）。
+2. 首次切换或更新 Nginx：先打包备份 `/etc/nginx`，把 `/etc/nginx/conf.d/nb-site.conf` 末尾原 `neurobook.net` 的 `server` 块整段替换为 `nginx/homepage.conf`（包含文件顶层 `http {}` 级的 `nb_homepage_*` 限流 zone 定义；与 `account.neurobook.net` 同听 `127.0.0.1:31444`，不动 `stream.d` 与 80 端口 ACME 块，错误日志落 `/var/log/nginx/nb-site/homepage-error.log` 沿用现有 3 天轮转；限流状态仅驻留共享内存 15 MB 且日志级为 `notice`，不写盘不留访问日志）。
 3. 上传压缩包并原子发布/回滚：
    ```sh
    sudo bash homepage-deploy.sh deploy /tmp/nb-homepage.tar.gz

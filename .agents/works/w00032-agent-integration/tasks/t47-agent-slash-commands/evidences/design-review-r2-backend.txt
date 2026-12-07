@@ -1,0 +1,101 @@
+# w00032 t47 第 2 轮设计审查（后端）报告
+审查对象：plan.md 第 3 版、spec-drafts.diff、probes-slice0.txt（/tmp/review-w00032-t47-design-r2/copy/）；源码以 worktree .worktree/w00032-t47-slash-commands（基于 master 0c224fc0d）为准。未写探针：下面各条都是读源码与 Spec 的推断，标“从代码推断”的在实现切片 1a、1 时要用真实运行时核对。
+
+## 1. 收件箱“收口时写出”的位置与收口批自带“下一次运行”矛盾：Spec 139 无法照字面实现，顺序与空闲时相反（重要，时序/合同）
+位置：plan.md「命令的写入与收件箱」第 3 条；runtime.md 输出 139（草稿）；run/settle.ts:147、162-190；run/control.ts:204-221、247-258；Spec 输出 104。
+现象：输出 139 写“`runEnded` 写下之后、`waitRun` 结算与收口批开下一次运行之前写出”。但下一次运行的 `runStarted`、`turnStarted`、`input` 是 `settleBatch` 里 `deferredRun`/`wakeRunDrafts` 推进同一个 `drafts`（settle.ts:147、186-188），与 `runEnded` 同一个写入批，control.ts:216 一次写下。收件箱只能在这一批之后写，所以“收口批开下一次运行之前”不存在：只要收口批开了下一次运行（运行中到达的 `send`/`resume`，输出 104 的推迟放行；或唤起），日志顺序是 `runEnded, runStarted, turnStarted, input, …收件箱的事实`。
+为什么是问题：
+1. 与空闲路径相反。空闲时命令先写事实、浏览器再按 `submit` 效果发话，模型先看到事实再看到那句话；运行中同一条命令的事实进收件箱，若这次运行恰好在这一刻收口，并且有人在运行末尾插了话，模型的第一次请求里事实排在那句话之后。计划切片 5 的测试插件（“写 conv 事件再交回 submit”）正好是这个模式，一定会遇到。
+2. Spec 139 写的先后在批结构上不可能，实现者要么违背 Spec，要么改收口批的结构。
+3. 另一半不会出错但要写清：收口项里写出时 `core.session.kernel.notices` 已被 `settleBatch` 读过，收件箱里的事实若引出带唤起的提醒，这一次不会开运行（与空闲时写外部事实一样，不唤起），Spec 没说。
+如何核实：从代码推断。读 settle.ts 与 control.ts 即可；实现后在切片 1a 加一条：运行中到达外部事实 + 同一运行收口前一刻发 `send`（进推迟放行），断言日志里事实在 `runStarted` 之前还是之后。
+建议改法：二选一并写进 Spec 输出 139。(a) 收件箱条目转成草稿并入 `settleBatch`：放在 `runEnded` 与推迟放行/下一次运行草稿之间，在 `settleBatch`（同步、已在队列项里）里按到达顺序重判叶子与扩展、投影叠加，这样事实先于下一次运行的 `input`，与空闲路径一致；代价是它们与 `runEnded` 同批，反应批合并，不再“各自一个写入批”。(b) 保持“各自一个写入批、在 `#finish` 之前”，但 Spec 改写成“在这一批之后、下一次运行的第一次请求之前”，并承认事实排在下一次运行的第一条 `input` 之后；测试插件的例子要改成不依赖先后。我倾向 (a)。
+
+## 2. 宿主命令 `/mode`（没参数切下一种）与 `/plan`（已在 plan 不动）要读当前模式，但 `HostSlashCtx` 没有任何读设置的口子（重要，依赖的机制不存在/接口缺口）
+位置：plan.md 第 40、57-59 行、内置命令表 `plan`、`mode` 一行；runtime.md 输出 135（“宿主命令的上下文……没有 `state`、`settings`、`read`”）；modes.md 输出 12；web/session-host.ts:1737-1770（现有 `planCommand`、`modeCommand`，读 `modeOfCurrent(target)`）。
+现象：现有 `/mode` 无参数时按当前模式在 normal、discuss、plan 之间循环（`MODE_OPTIONS[(index + 1) % length]`），`/mode 名` 要先判断“没有模式”再判断名字；`/plan` 要判断已在 plan 不动。这些读的是会话里 `nbook.agent.modes` 这组设置的有效值（含缺省值合并，`defaultSettings` 参与，run/commands.ts:617）。计划把它们搬到服务端宿主命令，而 `HostSlashCtx` 的字段只有 `name`、`commandId`、`signal`、`session`（会话 id、Profile、项目；`ToolSessionContext` 里也没有设置）、`running`、`waitForRun`、会话指令；`changeSettings` 的结果只回 `changed` 列表，不带当前值。宿主命令按字面写不出“切下一种”。
+为什么是问题：这是迁移里行为最复杂的一对命令，计划只写了“服务端；没有会话时浏览器记下模式”，没有说当前模式从哪来。绕法有（宿主命令在应用代码里捕获 `env.sessions.get(id, issuer)` 再 `snapshot()` 读 `settings`），但那绕过了 ctx，自己得处理会话已关闭、读的是哪一刻的值（与 `changeSettings` 之间有竞争：两个窗口同时按 `/mode`，各自读到同一个“当前”，都切到同一个“下一种”，等于只切一次）。
+如何核实：从代码推断。读 api/ctx.ts、api/host.ts 的 `ToolSessionContext`，对照 session-host.ts:1746-1770。
+建议改法：给 `HostSlashCtx` 加只读 `settings(extensionId)`（任意组的有效值，与 `changeSettings` 同一份缺省合并），并在 Spec 输出 135 写明；循环切换的并发语义（两窗口同时切）写成已知限制，或让 `/mode` 无参数的“下一种”在服务端读与写同一个队列项里完成（这需要新指令，不建议）。同时在计划里写明 `/plan` 在已是 plan 时交回 `changed: []` 即视为成功，不发请求（`changeSettingsCommand` 对相同值本来就不写，run/commands.ts:618）。
+
+## 3. 命令表的“登记时机”：装配时登记，与“mount 失败、已撤回的不登记”“`requires` 的扩展生效才登记”不能同时成立（重要，时序）
+位置：plan.md 第 41 行（“登记（装配时，只写诊断）：只收……状态是生效的扩展（mount 失败、已撤回的不登记）”）、第 40 行（`requires`）；extensions.md 输出 36、37；runtime.md 输出 135、140（“重新装配、换 Profile 之后跟着变”）；session/session.ts:225-235、dispatch/mount.ts:182-200（mount 失败写 `core.failedExtensions`）、session.ts:808-818（运行中撤回写 `core.revoked`）。
+现象：装配（`assemble`、`core.reassemble(next)`）在 `mountAll` 之前；扩展 `mount` 失败是装配之后才发生的事（`failedExtensions.add(id)`，mount.ts:188），运行中撤回只改 `core.revoked`、不重新装配（session.ts:815）。所以“装配时登记”的表里，mount 失败的扩展、撤回的扩展的命令已经在表里。三件事要算在同一刻：(1) 撞名判定“两个扩展撞名两条都丢，结果与装配序无关”——若其中一个 mount 失败，登记时它还算数，另一个被误丢；(2) 宿主命令 `requires: nbook.agent.modes`；(3) 快照 `slashCommands` 与诊断。计划没有说表是在 `mountAll` 之后算一次，还是每次查询时现算（读 `failedExtensions`、`revoked`）。
+为什么是问题：输出 140 说命令表“重新装配、换 Profile 之后跟着变”，按它写，运行中撤回的扩展的命令在这次运行里一直在快照里（`extensions[].status` 已是 `revoked`，session.ts:403，两处不一致），用户执行得到什么码也没定（`unknown-slash-command` 还是 `extension-revoked`）。撞名的诊断写在装配期，mount 失败后不再重算。
+如何核实：从代码推断。读 session.ts 的 `reassembleOnce` 顺序：`core.reassemble(next)` → `mountAll`；mount 失败只改 `core.failedExtensions`。
+建议改法：命令表定义成纯函数 `registry(assembly, failedExtensions, revoked)`，在 `mountAll` 之后与每次读快照、查表时现算；诊断（`bad-slash-command-name`、`slash-command-conflict`、`slash-command-reserved`）在 `mountAll` 之后写一次；Spec 输出 36/140 写明“mount 失败与运行中撤回立刻从表里去掉”，并给撤回的扩展的命令执行定码（建议 `unknown-slash-command`，与快照一致）。
+
+## 4. 运行中撤回：命令的信号与收件箱的重判都按“摘下（重新装配）”算，与 mount 的立即失效、输出 57 不一致（重要，不变量）
+位置：plan.md 执行第 5 步、「命令的写入与收件箱」第 2 条；extensions.md 输出 20（“写出时这个扩展已被摘下的丢掉”）；runtime.md 输出 136、137；session.ts:808-818；dispatch/mount.ts:216-218。
+现象：运行中撤回插件时，`notifyAssemblyChanged` 当场 `core.revoked.add(id)` 并 `mounts.revoke(id)`，让 `mount` 的信号立即触发、之后的外部写入只写诊断（输出 57）；真正的重新装配等这次运行结束。计划里命令的 `AbortController` 是在“命令所属的扩展从装配里被摘下或换成别的对象”时触发，收件箱重判写的是“已被摘下或换掉”，都以装配里有没有这个扩展为准。运行中撤回到运行结束之间，装配里还有它：它的命令还能执行，收件箱里它的事实（含撤回之前已入箱的）在边界、收口项里照写。
+为什么是问题：违反既有约定（运行中撤回的扩展“这次运行里跳过它的处理函数、拦截与槽”，外部写入立即变诊断）；插件宿主在撤回之后释放插件资源，处理函数还以为自己活着。而且这段时间可以很长（一次运行可达数分钟）。
+如何核实：从代码推断。对照 `Mounts.revoke`；实现后加一条内核测试：运行中撤回扩展，命令的信号立即触发、入箱的事实不写。
+建议改法：命令的信号与收件箱重判都加上 `core.revoked.has(id)`（立即生效），“摘下或换成别的对象”仍保留给重新装配之后；Spec 输出 136/137、extensions.md 输出 20 的“摘下”改成“撤回或摘下”。收件箱条目里存扩展的 `definition` 对象而不是 id 字符串：同 id 新版本换了对象要靠对象判（`Assembled` 每次装配都新建，不能拿 `Assembled` 判，要判 `definition` 的同一性；plan 里的“扩展对象”应写明是哪一个）。
+
+## 5. 超时封住之后处理函数仍在跑：`busy` 释放让同名命令能并行两份；封住之后 `waitForRun()` 等挂起的调用去向没写（建议，边界）
+位置：plan.md 执行第 5、7 步、`SlashCtx` 一节；runtime.md 输出 136、138（已知限制只写了“外部副作用可能重复”）。
+现象：时限触发即收口、`busy` 随收口释放；处理函数是协作式的，不听 `signal` 的还会继续执行。浏览器按“结果未知”让用户再执行同一条，新的一份在旧的一份还在跑时开始，两份并行（外部副作用、读 `ctx.state` 做判断的逻辑都会交错）。已知限制那句只提到“重发时可能重复”，没提“同一时刻两份并行”。另外封住之后 `await ctx.waitForRun()`、等外部订阅的 Promise 没有处理：`waitForRun()` 之后是 resolve（处理函数继续、再调会话指令得 `aborted`）还是永远不 resolve（闭包留到进程结束），计划没写；按“能照字面实现”的要求，应定为封住时 reject 一个带原因的中止错误（与 `signal.reason` 同源），否则 10 分钟上限的命令每超时一次漏一个挂起的 Promise。
+为什么是问题：第 1 轮 B2 的两难（放槽：僵尸与新命令并行；不放：永久 busy）计划选了放槽，但没把后果与 `waitForRun` 的处理写出来；Spec 写给插件作者的合同里缺“收口之后你的函数没人等了，别再做有副作用的事”。
+如何核实：从代码推断；实现后加测试：超时后再发同名命令得到新的执行，旧的处理函数调 `ctx.compact()` 得 `aborted`，旧的 `waitForRun()` 在封住时结束。
+建议改法：Spec 输出 136 写“封住之后命令表里同名命令可再执行，旧的处理函数可能还在跑，之后它的会话指令得 `aborted`、`waitForRun()` 以中止结束”；已知限制补一句并行。
+
+## 6. 封住之后的会话指令得 `aborted`：这个码不在各指令的 `commandErrors` 里，ctx 方法的结果类型没定（建议，接口/合同）
+位置：plan.md 执行第 7 步、`SlashCtx` 的“交回内核原样的结果”；api/codes.ts:11-34（“表即合同”，远程方法的 `errors` 从它来）；runtime.md 失败码表（草稿加了 `aborted`）。
+现象：`CommandResult<K>` 的失败码联合来自 `commandErrors`，每条指令各自一份（`compact`: nothing-to-compact…，`fork`: running…）。ctx 上的 `compact()` 声明为“内核原样的结果”，封住后却要交回 `aborted`；这个码不在任何一条指令的表里，处理函数里按码穷举（`switch (r.code)`）的写法在类型上漏掉它，运行时落到 default。
+建议改法：ctx 上的方法类型写成 `CommandResult<K> | {ok: false; code: "aborted"}`（或统一的 `SlashCtxResult<K>`），Spec 输出 38 写明“任何会话指令都可能得 `aborted`”；失败码表里 `aborted` 一行的含义改成对处理函数说话，不要和 `commandErrors` 的“表即合同”（远程层 `errors` 从它来）混在一起。不要把 `aborted` 加进 `commandErrors`（会进远程合同、触发合同版本的判断）。
+
+## 7. 派生 id 只对“同方法同参数”的调用幂等；“重发不重复”的读法过宽，自动键还会吞掉内容不同的事件（建议，边界）
+位置：plan.md 执行第 2 步、`SlashCtx` 派生 id 一条、写入一节第 1 条；runtime.md 输出 137、138；extensions.md 输出 38；run/commands.ts:66-67、dispatch/core.ts:408-410（`#stage` 同键静默丢弃）。
+现象：重新执行时（超时、`leaf-changed`、`extension-revoked`、`session-closed` 不记，或会话关了再开后内存里的确定结果丢了）处理函数若依赖会变的东西决定会话指令的参数（`ctx.state`、时间、随机、外部查询），第二次的参数哈希不同，派生 id 不同，第一次已受理的指令不被识别，各自生效：例如第一次 `setTitle("A")` 已受理、结果丢失，重试时按新状态 `setTitle("B")`，两条都写进日志。`emit` 的自动键是 `${commandId}:e${序号}`：重开后重新执行，若第一次的批已写下（结果丢失），第二次内容不同的 `emit`（顺序或数量变了）撞到同键，被 `#stage` 静默丢掉，没有诊断，命令却报成功、`scheduled: "now"`。
+为什么是问题：Spec 138 的“已受理过的照 session.md 输出 17 交回第一次的结果”被读成“重发不重复执行”，实际只保证“同一方法、同参数、同序号”。第 1 轮 B9 把序号换成参数摘要，解决了顺序对错号，没解决参数本身会变。
+如何核实：从代码推断（`#stage` 的同键 `continue` 无诊断）。
+建议改法：Spec 138 只承诺“同参数的会话指令不重复”，并写给插件作者：处理函数里决定会话指令参数的东西要对同一个 `commandId` 稳定，否则重发可能重复生效；`emit` 命中同键被丢时在命令的结果里体现（至少写诊断 `late-result-dropped` 之外的 `idempotent-skip`），不要让命令报“已写入”。窄场景，不必加机制。
+
+## 8. Spec 草稿里有一处悬空引用（建议，Spec 一致性）
+位置：modes.md 输出 12 草稿“没有会话时照旧记下模式，第一次发送时提交（conversation.md 输出 70）”。
+现象：plan.md「Spec 与文档改动」说 conversation.md 只有输出 68、69（第 2 版的 69–72 并掉了），草稿里也只到 69；输出 70 不存在（第 1 轮处理表明明写了并掉）。这是第 1 轮 B15 修订里没扫干净的。
+建议改法：改成输出 68；顺手全文扫一遍草稿里的“输出 N”引用（extensions.md 输出 20 → runtime.md 输出 139、输出 36 → 135 都对得上，只有这一处错）。
+
+## 9. Spec 草稿仍写了实现做法与取舍理由（建议，按 docs/specs/README.md“写什么、不写什么”的判据 1）
+位置：runtime.md 输出 136“命令在单写者队列之外执行，所以它等自己调的会话指令不会卡住”、输出 128 新句“斜杠命令的处理函数不在写入队列里”、输出 137“没写幂等键的 `emit` 依次带由 `commandId` 派生的键”、输出 139“各自一个写入批”“`waitRun` 结算与收口批开下一次运行之前”；extensions.md 输出 38 的“派生 `commandId`”机制句。
+现象：判据 1（换一种实现、行为不变，这句话要不要改）：队列内外是实现；派生键的形状、批的划分，换成别的写法行为不变（只要重发不重复、顺序同样）。“所以……不会卡住”是理由。第 1 轮 B15 说“Spec 只写可观察的行为”，这几句没改掉。
+建议改法：136 保留可观察的“命令里等自己发的会话指令、等运行收口都不会死锁”，删掉队列与“所以”；128 写“句柄坏的那一刻正在执行的命令随之收口”，不写“不在队列里”；137 写“重发不重复写”，不写键的形状；139 的批划分与结算先后只在能被观察到的程度写（见第 1 条决定后）。
+
+## 10. 同一个扩展里同名且 `sessions` 重叠的命令没有定义（建议，遗漏）
+位置：extensions.md 输出 35（“同一个扩展可以写两条同名、`sessions` 不重叠的命令”）、输出 37（只写“两个扩展撞名时两条都丢”）；plan.md 第 41 行。
+现象：同一个扩展写了两条同名、`sessions` 都缺省（unowned）的命令：既不是“两个扩展撞名”，也不是不重叠的合法情形。登记按“先套 sessions、再查重名”走，实现者会各凭习惯处理（后者覆盖前者、先者胜、全丢）。
+建议改法：输出 37 加一句“同一个扩展里同名且过滤后重叠的，都丢掉，写 `slash-command-conflict`（来源写同一个扩展）”，与两个扩展撞名同一条规则。
+
+## 11. 第 1 轮 B13 第 4 点没有落实：命令最长 10 分钟，远程调用方超时会早于它（建议，被破坏的既有约定/遗漏）
+位置：plan.md 处理表 B13 一行（只回了“不升版本；argsText 32 KiB、value 16 KiB”）；plan.md 快照形状（第 42 行，无 `timeoutMs`）；nb-runtime peer（`options.timeoutMs` 只在调用方传时生效，无缺省）。
+现象：现有浏览器调用不传超时，所以今天没问题；但计划没写“`command.run` 不设调用方超时”，也没把命令的 `timeoutMs` 放进快照。将来给远程方法统一加缺省超时（例如 30 秒），长命令会得远程层的 `timeout`，被 `UNKNOWN_OUTCOME` 当成结果未知，与命令自己的 `slash-command-timeout` 难分，放回/重发规则都会错。
+建议改法：Spec 输出 136 或远程合同注释写明“`command.run` 的等待时间由命令的时限决定，调用方不设更短的超时”；或快照里带 `timeoutMs`。
+
+## 12. 扩展命令的 `ctx.model`、`ctx.tools` 在没有模型、空闲时取什么值没定（建议，接口）
+位置：plan.md 第 59 行（扩展命令另有 `model`、`tools`）；extensions.md 输出 38；api/ctx.ts:26-37（`ViewCtx.model: ModelInfo` 非空，因为视图只在解析出模型后才建）；loop.ts 边界第 3 步（`host.models.resolve` 失败时运行以 `no-model` 收口）。
+现象：命令在会话里没有配模型（`no-model`、`role-unbound`）、或空闲时执行，`ctx.model` 没有可用的值；类型是 `ModelInfo` 的话要么抛要么给假值。工具集 `ctx.tools` 在空闲时取 `host.box.current()`，没有“这一次请求”的概念，哪一刻的工具集也没写。
+建议改法：`model` 写成 `ModelInfo | null`（或 `getModel()` 返回 `ModelInfo | undefined`），`tools` 写明“此刻会话的工具集，不含按请求筛选的结果”；Spec 输出 38 同步。第一版没有用到时可以先不给（宿主命令与测试插件都不需要），省掉这条。
+
+## 第 1 轮 B1–B16 的落实核对
+- 已落到计划与 Spec 草稿：B2（封住、busy 随收口）、B4（收口项里写出，但见第 1 条）、B5 的条目带来源与叶子祖先链判定、B7（`waitForRun`）、B8（只记确定结果、按会话、随关闭丢）、B9（方法名加参数摘要加次数，但见第 7 条）、B11（只挡同名）、B12（只收用户）、B13 的不升版本与 32/16 KiB 上限（第 4 点见第 11 条）、B14（`LocaleMap` 两端共用、key 加两种显示名）、B10（只登记生效的扩展，但时机见第 3 条）、B3（按对象判，但“对象”与撤回时刻见第 4 条）。B1、B6 由决定 8、7 消掉；B16 接受取舍。
+- 没落实或引出新问题：B15 只改了一部分（第 9 条）；B13 第 4 点（第 11 条）；B3 的“新版本替换”按 `Assembled` 判会过宽，要按 `definition` 对象（第 4 条）。
+- 决定 7 带来的新点：宿主命令内置迁到服务端后，原来在浏览器里直接读状态的 `/mode`、`/plan` 失去读状态的途径（第 2 条）；`/compact` 等原先“两个窗口各自受理”的命令现在同名时第二个得 `slash-command-busy`，浏览器的放回/说明表里没有这个码（`COMPACT_REJECT_KEYS` 等落到 `conversation.reject.other`，只显示码），建议实现时在映射表里补一条“稍后再试”，不必改设计。
+
+## 未发现问题的方面（仔细检查后）
+- 命令在队列外执行、等自己发的会话指令不死锁：`accept` 在 `closedGuard` 里先等 `assemblyBusy`，重新装配本身不等命令，`waitRun` 在 `#finish` 里先 `launch(next)` 再结算（control.ts:254-258），所以 `while (ctx.running) await ctx.waitForRun()` 不会在两次运行之间漏掉。
+- 切片 0 的探针结论（P1a、P1b 的缺口，P2b 队列外 `await compact` 不卡，P3a 重开后同 id 重放）与源码一致；fork 的目标 id 由 `sha256(sessionId, commandId)` 派生（session.ts:736），派生 id 下重发仍得同一个会话，“不多建”成立。
+- 空闲时批写入与同键事件：`core.#stage` 在写入时统一判幂等键（core.ts:403-410），同键双写不会写下两条。
+- 重新装配只在哈希或 Profile 对象变化时换装配（session.ts:947-952 一带），所以“换成别的对象”只发生在版本变化时，不会因无关的插件增减触发。
+- 只收用户发出、`argsText` 与 `value` 的大小上限、不升远程合同版本：与现有规则一致。
+- 与 pi 的 `registerCommand` 比较：pi 的命令能 `sendMessage` 触发一轮；本设计用 `submit` 效果走浏览器发送路径，已在 B16 记为取舍，没有新问题。
+
+## 数量
+阻断 0；重要 4（第 1、2、3、4 条）；建议 8（第 5–12 条）；撤回 0。
+有效发现编号：1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
+
+## 对计划“待确认”的判断
+计划第 3 版没有单独的“待确认”小节；下面按 README 决定 4、5（已被 8 取代）、6 三项各给一句。
+1. 决定 4（没有会话时只认 `/new`、`/model`，`/plan`、`/mode` 记下模式）：同意，没有会话时没有快照，只能静态；但“记下的模式”第一次发送时提交走的是 `changeSettings`，主创 Profile 与实际用的 Profile 不同、或没装模式扩展时要有一句提示，计划里只写了照现在。
+2. 决定 5/8（命令能不能调模型，改为第一版不给）：同意不给；注意决定 9（命令写的内容不显示）加上命令能无声写 `conv` 事件给模型看，用户输入 `/foo` 后模型上下文多了一段用户看不到的文字，这一点在另开显示 Task 之前要在文档里提醒插件作者。
+3. 决定 6（没有 Agent 模式的会话里 `/plan`、`/mode` 打出来按普通文字发出）：接受，与“命令跟着装配走”一致；条件是第 3 条的登记时机定下来（mount 失败、撤回时该不该立刻变成普通文字），否则同一个会话里这两条命令在“目录说有模式、装配里没有”的窗口里时有时无。
+有效发现编号：1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12

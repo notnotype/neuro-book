@@ -1,0 +1,49 @@
+---
+schema: nbook.task/v2
+taskId: t47-agent-slash-commands
+status: active
+updated: 2026-12-07
+---
+
+# Agent 输入框的自定义斜杠命令
+
+## 目标与范围
+
+开发者 2026-12-07：Agent 输入框的 `/` 命令要有注册点。命令可以改变会话（像 `compact`、`new` 这类），也可以执行一段代码逻辑、把结果写进会话。自定义斜杠命令比 Skill 更底层，能力也更大。
+
+合同：待定。会改 [`agent/contributions.md`](../../../../../docs/specs/agent/contributions.md)（“斜杠命令的贡献点由各自的能力定义”一句）、[`agent/conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 22、30、52，以及 [`harness/extensions.md`](../../../../../docs/specs/harness/extensions.md) 与 [`harness/runtime.md`](../../../../../docs/specs/harness/runtime.md)（命令跑在会话所在的进程里）。
+
+## 现状（2026-12-07 调研）
+
+- 宿主命令写死在 `packages/neuro-book/src/plugins/agent/web/session-host.ts` 的 `HOST_COMMANDS`（普通会话）与 `OWNED_COMMANDS`（bot 会话）里，浏览器收到 `command.run` 后逐个分派，调远程会话指令。
+- nb-agent-ui 已有 `ComposerCommandEntry`（名称、说明、参数提示）与 `/` 菜单，宿主经 `interaction.commands` 给出可用的名字；视图这层不用大改。
+- nb-harness 的会话指令（`kernel/api/host.ts` 的 `CommandMap`）已有 `send`、`enqueue`、`notice`、`compact`、`reload`、`clear`、`fork`、`rewind`、`abort`、`changeSettings`、`setTitle` 等。扩展能写自己的事件（`conv`、`ext`），`render` 决定给模型看的文字，状态由日志归约，回退、fork、重启之后都对。
+- nb-agent-ui 的对话记录现在跳过所有扩展事件（`kernel-transcript.ts` 的 `isExtensionEvent`）：命令写进会话的结果目前在界面上看不到，要补一种显示。
+- 参照：pi 的 `registerCommand(name, {description, getArgumentCompletions?, handler(args, ctx)})`。`ctx` 只在命令里有新建、分叉、跳转分支、压缩、`waitForIdle`（放在事件处理函数里会死锁）；`sendMessage` 写自定义消息（`display`、`triggerTurn`、投递方式 steer、followUp、nextTurn），`appendEntry` 写不进模型上下文的状态。
+
+## 开发者的决定（2026-12-07）
+
+1. 命令挂在 Agent 扩展上：`defineExtension` 里登记，只有装了这个扩展的会话才有这条命令；命令能读扩展状态、写扩展自己的事件。插件经现有的 `agent.extensions` 贡献。
+2. 现在写死在宿主里的 `/compact`、`/new`、`/fork`、`/rename`、`/model`、`/plan`、`/mode`、`/reload`、`/clear` 一起迁过来，变成内置扩展登记的命令，只留一条执行路径；bot 会话能用哪些命令也由同一套规则决定。
+3. 第一版只给插件（含内置），用户级 Profile、用户扩展里不能写命令；用户要时写本地插件。
+
+4. （计划第 2 版的待确认）没有会话时只认 `/new`、`/model`，由浏览器照清单直接做；其余命令提示“还没有对话”，`/plan`、`/mode` 照现在先记下、第一次发送时提交。
+5. 命令能调模型（`ctx.complete`），费用记进会话。
+6. 接受 modes 输出 12 的变化：没有 Agent 模式的会话里没有 `/plan`、`/mode`，打出来按普通文字发出。
+7. （设计审查之后，2026-12-07）内置命令由 `nbook.agent` 在宿主登记，与扩展的命令进同一份清单，不受 Profile 排除插件扩展的影响；改会话的内置命令走同一个 `runSlashCommand`，`/new`、`/model` 照现在在浏览器里做。取代决定 2 的“变成内置扩展登记的命令”。起因：后端审查 B6（`pluginExtensions` 排除会连内置命令一起排掉）、前端审查 F1–F3（纯界面命令经服务端往返）。
+8. （同上）第一版不给命令调模型，另开 Task；取代决定 5。起因：后端审查 B1（内核没有带会话记账的单次请求）。
+9. （同上）命令写进会话的内容第一版不在对话里显示，另开 Task。起因：前端审查 F4、F5（运行中写的那一行会被整轮收起折进过程，渲染器匹配没有实现途径）。
+10. （2026-12-07）确认计划第 4 版，含插件命令执行中的交互：输入框保留原文、只读，发送键换成带转圈的“取消”，执行状态按会话记；同意第 3 轮审查在后台跑、同时开工切片 1a（开发者：“可以，按这个推进”）。
+11. （2026-12-07，第 3 轮设计审查之后）缩小第一版：插件命令只在会话空闲时执行（运行中打出来提示运行中不能执行）、时限最长 60 秒、不提供“等运行结束”；浏览器里插件命令按发送处理，回车即清空输入框，结果与失败在输入框上方说明一句，不做只读与取消（取代决定 10 里的执行中交互）。内置命令不受影响。之后不再做设计审查，靠每片的实现审查。起因：三轮设计审查（30、22、17 条）在“插件命令执行中的浏览器状态”与“运行中、写入流程之外执行的时序”上每轮都有新问题。
+
+## 当前状态（2026-12-07）
+
+- 执行位置：`.worktree/w00032-t47-slash-commands`，分支 `feat/w00032-t47-slash-commands`（一次性探针已挪出 worktree，源码副本在 `evidences/probe-t47.test.ts.txt`）。
+- 切片 1a 提交 `fc405bb62`：收件箱条目带来源，经 `SessionCore.takeInbox` 取出（写它的扩展已不参与的丢掉、写 `late-result-dropped`）；收口批在 `runEnded` 之后带上收件箱里排着的外部事实；收口批写下途中到达的，在 `#finish` 没开下一次运行时排一项写出。验证：新增 4 条用例（只压缩的运行、最后一步之后到达且 JSONL 重开后还在、`runEnded` 反应里到达、撤回后丢掉）；nb-harness 整包 1256 条通过（负载约 13），`tsc` 通过；三处变异（去掉收口批的写出、收口后的补写、撤回过滤）各有用例失败，恢复后通过。实现审查（一个 Sonnet）进行中。
+- 切片 0 探针做完，结论在 [plan.md](plan.md) 的“切片 0 探针结果”。发现一个现有问题：运行在最后一个边界之后收口时，收件箱里的外部事实不写出，关会话时丢失（`mount` 今天就会丢），排成切片 1a 单独修。
+- Spec 草稿已在 master 上（`93cbf0a86`，都标 planned）。
+- 两轮设计审查做完（第 1 轮后端 16、前端 14，第 2 轮后端 12、前端 10，都没有阻断；报告在 `evidences/design-review-*.txt`，处理见 [plan.md](plan.md) 末尾），计划第 4 版经开发者确认；第 3 轮（最后一轮）审查在后台跑，切片 1a 同时开工。
+
+## 下一步
+
+处理设计审查的发现，修订计划与 Spec 草稿后给开发者看要点，再开工切片 1a。计划第 2 版原定要写的内容：命令的声明形状、`ctx` 的能力（会话指令、写扩展事件、调模型、等空闲）、运行中执行时与单写者队列的先后、结果在对话里怎么显示、浏览器怎么拿到可用命令的清单；先跑真实探针，把命令和运行、压缩、回退交错时的路径列全，再定稿。这件事碰到内核时序与日志格式，审查按“快速审查”：一个 Sonnet（2026-12-07 改的规则）。

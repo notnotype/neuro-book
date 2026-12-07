@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t48-plot-unify",
+    "artifactId": "review",
+    "ackId": "20261204T013716413Z-c71f94ee",
+    "answers": [
+        "20261204T013619159Z-e36c5e7d"
+    ],
+    "through": "20261204T013619159Z-e36c5e7d",
+    "included": [
+        ".agents/works/w00039-novel-writing-plugins/tasks/t48-plot-unify/README.md"
+    ],
+    "ackedAt": "2026-12-04T01:37:16.413Z"
+}

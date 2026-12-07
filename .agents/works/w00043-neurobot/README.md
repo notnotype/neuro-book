@@ -86,6 +86,7 @@ updated: 2026-11-18
 | 2026-12-01 | 发布注意（续）：t13 第四段 `shell` 不判只读，nb-harness 再删：`CommandDialect.readOnly`、`SimpleCommand.assignments`、`SimpleCommand.hasExpansion`、`BashDialectOptions` 与 `createBashDialect` 的 options、`createDialects` 的参数、`commandEffect`、`shellTool` 的 dialects 参数、`builtinTools` 的 dialects 选项、`CallView.readOnly`；NeuroBook 删设置 `nbook.agent/readOnlyCommands`（存着的值忽略）、`PermissionRulesPage` 的 readOnlyCommands 属性与事件、locale 键 `permissions.readOnly.*`、`settings.readOnlyCommands.*`（CHANGELOG 已记） |
 | 2026-12-02 | 开发者问“用户现在不能自己再设置界面新建 bot 吗？”，听了现状（第一版只有一个 bot、多 bot 原列在第一版之后）后答“可以，要做”：建 [t30](tasks/t30-bot-create-delete/README.md)，先写计划与待定问题（删除要不要做等）给开发者确认 |
 | 2026-12-03 | 开发者问 Profile 设置里为什么有常驻助手与写作助手、常驻助手为什么在“后台”，定“留两个：一个星璃的，一个默认的”、星璃的写法（真典＋星璃）在书里的普通会话也能用：建 [t31](tasks/t31-lyra-profile/README.md)；又指出 `projects://<短名>/` 常是一串 hash：建 [t32](tasks/t32-project-address-names/README.md) |
+| 2026-12-07 | t27 的 omp 审查数出换 key 迁移的代价（27 条里约 11 条、阻断 5 条中 4 条只因原地改写数据才有），开发者改定星璃岗位沿用旧 key `nbook.bots.companion`，取消 t27 的第二条迁移，t31 不再依赖 t27 |
 
 autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在 [待确认清单](pending-confirmations.md)。
 
@@ -133,7 +134,7 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 | [t27](tasks/t27-state-migrations/README.md) | 状态根数据的统一迁移（t09 的 bot 目录搬迁是第一个） | 无 |
 | [t28](tasks/t28-mounted-real-path-auth/README.md) | 挂载方案按真实落点重新授权（t09 审查查出，影响所有可写挂载方案） | 无 |
 | [t30](tasks/t30-bot-create-delete/README.md) | 设置里新建（与删除）bot（先写计划） | t21 |
-| [t31](tasks/t31-lyra-profile/README.md) | 星璃岗位与默认岗位，去掉常驻助手（先写计划） | t30、t27 |
+| [t31](tasks/t31-lyra-profile/README.md) | 星璃岗位与默认岗位，去掉常驻助手（先写计划） | t30 |
 | [t32](tasks/t32-project-address-names/README.md) | Agent 看到的作品地址不用项目 id；中文目录的短名（先写计划） | 无 |
 | [t33](tasks/t33-project-short-name-approval/README.md) | 审批比对时本书的短名与 id 写法算同一个地址（先复现） | t32 |
 | **第三步：能办事** | | |

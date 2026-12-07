@@ -1,0 +1,109 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t48-plot-unify",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "第 1 轮：剧情与设定合一",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e5e4c218b4619efa0e9d274b2e6e6eb1e844981805d065f8a3f057f4fa829d65",
+    "files": [
+        "index.html",
+        "r1/char-goals-inline.webp",
+        "r1/char-goals-tab.webp",
+        "r1/char-knowing.webp",
+        "r1/char-relations.webp",
+        "r1/char-timeline.webp",
+        "r1/now-ledger.webp",
+        "r1/outline-chapter.webp",
+        "r1/outline-line.webp",
+        "r1/outline-narrow.webp",
+        "r1/outline-pool.webp",
+        "r1/sidebar-split.webp",
+        "r1/sidebar-unified.webp",
+        "r1/table-decisions.webp",
+        "r1/table-ledger.webp",
+        "r1/table-secrets.webp"
+    ],
+    "questions": [
+        {
+            "id": "t48-sidebar",
+            "type": "single",
+            "label": "左侧合并成一个“故事”侧栏，还是保留“设定”“剧情”双侧栏？",
+            "options": [
+                {
+                    "value": "unified",
+                    "label": "A 合并为单一「故事」侧栏"
+                },
+                {
+                    "value": "split",
+                    "label": "B 保留「设定」「剧情」双侧栏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "unified"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t48-outline",
+            "type": "confirm",
+            "label": "按这个纸面大纲样子做「故事编排」",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t48-char-goals",
+            "type": "single",
+            "label": "人物页的「目标」嵌进人物首页，还是独立成第 5 个分页？",
+            "options": [
+                {
+                    "value": "inline",
+                    "label": "A 嵌进人物首页（4 个核心分页）"
+                },
+                {
+                    "value": "tab",
+                    "label": "B 独立「目标」分页（5 个核心分页）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "inline"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t48-tables-edit",
+            "type": "confirm",
+            "label": "总表按锚定浮层做轻量就地编辑",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-03T13:37:47.981Z"
+}

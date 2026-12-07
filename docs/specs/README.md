@@ -280,6 +280,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 插件代码的装载与回收 | [`runtime/plugin-code-loading.md`](runtime/plugin-code-loading.md) | 服务端装载与缓存回收、浏览器宿主模块表、纯度检查、插件文件端点 |
 | 插件公开 API | [`runtime/plugin-api.md`](runtime/plugin-api.md) | 远程形态约束、激活上下文、错误码、worker 池、私有存储、配置与密钥 |
 | 主线程卡死看门狗 | [`runtime/stall-watchdog.md`](runtime/stall-watchdog.md) | 卡死检测、报告、退出码 76、Manager 自动重启与桌面呈现、提示禁用与自动安全模式 |
+| 状态根数据的统一迁移 | [`runtime/state-migrations.md`](runtime/state-migrations.md) | 认领之后、启动序列之前按清单整理状态根；账本的形状与读取规则、先记 `running` 再记 `applied`；失败不启动（退出码 78）、账本里有不认识的迁移拒绝启动（79）；迁移要守的规则；迁移期间的停止与信号；0001：bot 目录从 `user/bots/` 搬到 `bots/` |
 | Component Lab 时间线回放 | [`ui/component-lab-timeline.md`](ui/component-lab-timeline.md) | fixture 声明时间线、虚拟时钟、可复现定位与播放控件 |
 | Agent harness | [`agent/harness.md`](agent/harness.md) | 只经 Profile 运行：生效工具集与会话快照、渲染即上下文、一次运行的结果与错误归类、收尾工具、单次请求、按配置给模型 |
 | Harness 会话 | [`harness/session.md`](harness/session.md) | 新内核的会话日志：会话目录与 JSONL、写入批、大块内容、锁、修复与校验、恢复、指令幂等、索引与 fork |
@@ -293,6 +294,8 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 图像配方 | [`images/recipes.md`](images/recipes.md) | 配方、预设、片段、风格组合四种文件；节与角色框；预设的引用加差异、更新与换预设；本书默认；我的预设库与官方预设；展开、内容快照与恢复；id 索引与重复 id |
 | 剧情：作者界面（剧情侧） | [`plot/author-ui.md`](plot/author-ui.md) | 侧栏“剧情”、谁知道什么、伏笔账本、目标表，人物与秘密条目页的知道什么、目标与态度、经历、谁知道；按窗口在看的线读（第二批第一期）。待晋升 |
 | 日程与周期任务 | [`bots/schedule.md`](bots/schedule.md) | `nbook.schedule`：条目与 cron（croner，夏令时规则）、三种排法与确认、到点发宿主消息、快照与幂等、目标忙时跳过、守卫停着不发、发送失败、错过与补发、日程抽屉 |
+| 官方站：小说站（发布、导入与阅读） | [`site/novels.md`](site/novels.md) | OIDC BFF 登录与派生撤权复核、作品与封面管理、目录版本重排、草稿乐观并发与不可变修订回滚、`unlisted` 票据兑换、两步 `.txt`/`.md` 导入、方言发布净化、轻量 SEO/OG 与管理员下架审计 |
+| 官方站：小说站评论与段评迁移 | [`site/novels-comments.md`](site/novels-comments.md) | 作品/章节/段落三类统一评论、两层扁平回复、发段评绑定修订、三态独立软删除与脱敏占位计数、改稿高置信迁移与歧义脱离兜底、回滚按原文本哈希重锚 |
 
 ## 旧应用的规范与 Reference（只作参照）
 

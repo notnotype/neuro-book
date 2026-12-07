@@ -1,0 +1,88 @@
+# w00043 t34 计划设计审查（Sonnet，只读）
+
+审查对象：/tmp/w00043-t34/plan-r1.md。以下按核实顺序追加，最后统一排序汇总。
+
+### 1. 与 t48 共用的“取书函数”放在 canon/backend 里，plot 插件按架构规则引不到
+- 严重程度：重要　类别：接口与合同、协调
+- 位置：计划“关键设计”第一小节（`agent-core.ts` 的 `PROJECT_PARAMETER`、`withWorld`）；“盘点”表“排在后面的 canon 同族”行；“不做与风险”第 3 条；t48 计划 3.4 节（`plot/backend/agent-plot.ts`）
+- 现象：计划让 `PROJECT_PARAMETER` 与新签名的 `withWorld` 住在 `canon/backend/agent-core.ts`，并说 t48 的 `canon.chapters`、`foreshadowing`、`writeGoal` 等新方法“照同一个取书函数与参数片段，不各写一份”。但 t48 的 6 个 plot 方法在 `plot/backend/agent-plot.ts`（另一个插件），经 `plotAuthorContract`（不是 `canonWorldContract`）调项目实例。
+- 为什么是问题：(1) `src/architecture.test.ts` 第 153 行明确“跨插件的运行时导入只能指向对方的 `shared/contracts.ts`”（`import type` 例外）。`plot/backend` 现有对 canon 的导入全部落在 `canon/shared/contracts`（grep 见 `plot/backend/{store,plugin,results}.ts`），从 `canon/backend/agent-core` 取 `withWorld` 会让架构测试失败；(2) 即使能引，`withWorld` 的 `run(call: Call)` 里的 `Call` 是按 `canonWorldContract` 建的客户端，plot 方法要调的是 `plotAuthorContract`，复用不了。所以计划写的“共用”实际只有 canon 一族内部共用，t48 的方法仍会各写一份取书逻辑，与 README 决定 3“t34 先于 t48 的新方法合入、必须走同一个取书函数”不符。
+- 如何核实：`grep -rn "canon/backend" packages/neuro-book/src/plugins/plot` 无命中；读 `architecture.test.ts:150-155`；读 t48 plan.md:134-140。
+- 建议改法：把取书拆成两层。底层 `acquireBook(projects, session, args)`（解析 `args.project` 或会话作品、取租约、回 `{lease, book:{id,name,explicit}}` 或失败码与文字）只依赖 `ProjectsService`，放在两个插件都能运行时引用的位置：`canon/shared/contracts.ts`（plot 已在引）或 `src/shared/` 下的新文件；`PROJECT_PARAMETER` 的 JSON Schema 与 TypeBox 两种写法同放那里。`withWorld` 只是 canon 里在它之上套 `canonWorldContract` 客户端。t48 的 plot 方法用底层函数加 `plotAuthorContract`。同时把这条写进 t48 计划的“不得各写一份”依赖（或在 t34 计划的切片里写明导出位置），否则 t48 先实施时无从“改用”。
+
+### 2. “不是新增口子”对作品层规则不成立：设定工具原来被目标书的规则完整覆盖，加 `project` 后可被任何会话绕过
+- 严重程度：重要　类别：写入与审批、已知限制是否只是限制
+- 位置：计划“不做与风险”第 1 条、“Spec 与文档改动”表里 `permissions.md` 一行、README 决定 3 的“审批不比写本书更严、不读目标书的规则文件”
+- 现象：计划把“目标书的 `.nbook/permissions.json` 不生效”归为与 `projects://` 写文件同类的既有限制。读代码：`permissions/project-rules.ts:16-18` 只读会话头那本书的规则文件，`permissions/index.ts:46` 传的是 `context.project`。作品层规则的形状是 `{tool, when?, action}`（`permissions.md` 输入一节），作者可以写 `{tool: "nbook.canon.write", action: "deny"}` 或 `ask`（作品层只能写询问与拒绝，且“作品层的询问排在用户层放行之前”，输出 23）。
+- 为什么是问题：今天要写书 B 的设定，只能经绑 B 的会话（`withWorld(…, session.project, …)`），所以 B 里按工具名写的拒绝与询问规则对设定写入是完整覆盖。加了 `project` 参数后，bot 主对话、绑 A 书的会话、子会话都能写 B，B 的这类规则一条也读不到，工具名级的规则被整体绕过。文件工具的缺口只影响“路径规则”，且 `projects://` 那条路径早就存在；设定写入是新开的一条。计划还说“同 `projects://` 写文件”，但没比较两类规则（按工具名与按路径）的差别，写进 Spec 的已知限制会把一个新退让写成旧限制。另外同一个会话里“本会话都批准”记整个工具（输出 18），在 A 书批准过一次，之后写 B 书不再问；文件 `write` 也是整个工具，这一点确实同类，只是用户看到的审批卡片没有按书区分的提示（审批卡片对 canon 工具没有专门渲染，grep 无命中）。
+- 如何核实：读 `permissions/project-rules.ts`、`permissions/index.ts:40-70`、`permissions.md` 输入一节；用一本带 `{"tool":"nbook.canon.write","action":"deny"}` 规则文件的书 B，从不绑书的会话写 B：现状回 `no-project`，计划实现后会写入（切片 4 的真实会话用例可以直接断言，但计划里没有这个用例）。
+- 建议改法：二选一并写明取舍：(a) 最小：跨书（`book.id` 不等于会话作品）时读目标书的规则文件，复用 `readProjectRules(files, book.id)`；规则判定本来就在 `nbook.agent` 里，`canon` 工具侧要经 `subjects` 或 `effect` 把“目标书”交出去，需要先确认判定钩子能按调用取层；(b) 保守：不做 (a)，但在 Spec 已知限制里写明“作品层按工具名的规则对指到别的书的设定写入不生效”，并让 README 决定 3 标成开发者要拍板的，而不是“按推荐定、默认追认”（它改变了“作者在自己书里设的拒绝规则管得住设定写入”这个既有承诺）。另外在验收映射里加一条测试把这条限制写成可执行的断言。
+
+### 3. “bot 的子会话”被列进跨作品一类，但它能派的内置岗位（临时帮手）既没有设定工具，提示词还写着 `project://`
+- 严重程度：重要　类别：盘点遗漏、提示词
+- 位置：计划“两类 Agent”表第 2 行（含“bot 的子会话”）、“两类 Agent 的提示词”小节只列了写作助手与星璃、盘点表 `nbook.agent.spawn` 行（“子会话要设定工具时自己写 `project`”）
+- 现象：bot 主对话（星璃，`bots/backend/profile.ts:19`）可派的子代理白名单只有 `ADHOC_PROFILE`（`agents: {allowed: [ADHOC_PROFILE], recommended: [ADHOC_PROFILE]}`）。读 `agent/backend/builtin/profiles/adhoc.ts`：(a) 该岗位声明 `defaultTools: false`，按 `contributions.md` 输出 4“声明了 `defaultTools: false` 的 Profile 不加 `defaultForAll` 的工具”，而四个 canon 工具与 `canon` 对象的方法都靠 `defaultForAll: true` 进工具集，所以临时帮手没有设定工具，只有用户在绑定里 `added` 才有；(b) 它的 `WORK` 写死“书的文件在 project:// 下，中间产物放 session://”（`adhoc.ts:31`），子会话照抄父会话的 `project`（`subagents/tools.ts:354`），bot 派出的子会话没有作品，这句话在它那里恒为 `no-project`，没有任何“没有书时”的分支（对比 `main.ts:39` 写了“没有打开书时可以讨论”）。
+- 为什么是问题：README 决定 1 要求“跨作品 Agent（没有 `project://`）与绑作品 Agent 都能用工具，两种提示词按情况调整”。计划只改了星璃（且推给 t31），把子会话写成“自己写 `project`”，但岗位现状是用不了；更糟的是它被告知书在 `project://`，会先去试一个必然失败的地址。若是有意让设定读写只由星璃本人做，计划应当写明，并让星璃那句 `role` 或 spawn 说明教它“给子代理的任务里写出 `projects://<短名>/…`”。
+- 如何核实：读 `adhoc.ts` 与 `contributions.md` 输出 4；`bots/backend/profile.ts` 末尾 `agents` 一项；查 `grep -n "defaultForAll" canon/backend/agent-tools.ts agent-object.ts`（均为 true）。
+- 建议改法：二选一并写进计划：(a) 范围内不动临时帮手的工具集，在“不做”里写明“bot 子代理没有设定工具，星璃自己读写设定”；同时把 `adhoc.ts` 的 `WORK` 一句改成对无作品也成立的写法并升 `version` 3→4（文字不属于星璃，t31 里没有）；(b) 想让子代理能用，就在 bot 的绑定里 `added` canon 工具，需另写 Spec。两种都要补一条“子会话没有作品”的真实用例（`subagents/tools.ts:354` 照抄 `project` 的分支已有测试可挂）。
+
+### 4. 作品标注加在第一行末尾紧挨版本串，且只在显式时才标：容易被当成版本串的一部分，也挡不住“忘写 project”
+- 严重程度：建议　类别：接口与合同
+- 位置：计划“关键设计”第一小节（`head()` 在 `explicit` 时第一行末尾加 `｜作品：<短名>`）、测试用例 4
+- 现象：现行第一行是 `位置：…｜版本：12·a1b2…`，版本串在行尾，`canon_write` 的说明要求模型“第一行的版本，原样带回”。现有测试就按 `/版本：(\S+)/u` 取版本（`canon/agent-object.test.ts:147`、`:202`）。把 `｜作品：星夏` 接在版本后面，`\S+` 会连 `｜作品：…` 一起吞下（全角竖线不是空白），模型照样截取就得到 `bad-version`（`parseStamp` 的正则要求整串匹配）。
+- 为什么是问题：只在写了 `project` 才标，意味着“读别的书时看得见作品名、写本书时看不见”。最容易出的错恰恰是反过来：绑作品的会话用 `project` 读了 B 书，写的时候忘了写 `project`，写落在本书且回话和今天一样没有任何作品名；`version` 只有数字时（`parseStamp` 允许，只比版本）两本书版本号相同就会放行。bot 里这种漏写是响亮的（`no-project`），绑作品的会话里是静默的。计划把版本串跨书串用评为“窄场景”，但没有把“漏写 project 回落到本书”这条路径单列。
+- 如何核实：`agent-core.ts:104-107` 与上述两处测试的正则；构造 `canon_read({entry:"e1", project:"B"})` 后 `canon_write({version:<B 的纯数字版本>, edits:[…e1…]})`，在 A 的世界里 e1 存在、版本号相同时通过。
+- 建议改法：(1) 标注放在第一行开头（`作品：X｜位置：…｜版本：…`），版本串仍是最后一项；(2) 写入与还原的回话总是标作品短名（本会话有作品时也标，不看 `explicit`），读取结果只在显式时标；这样漏写 `project` 的写入也有一句“作品：本书”的线索，成本是写入回话多一小段，且不露 id；(3) 测试 4 改成：把 A 的纯数字版本串（版本号设成与 B 相同）带去写 B，断言行为并写进已知限制，而不是断言 `stale-read`（见第 6 条）。
+
+### 5. `unknown-project` 的拆分没区分“模型写的名字”与“会话头里的作品”，文字还会教错人
+- 严重程度：重要　类别：失败路径、提示词
+- 位置：计划“失败”小节三条；盘点与测试用例 3
+- 现象：计划用 `acquired.reason === "unknown-project"` 一律回“没有登记的作品“X”。project 写短名或 id，不是书名……已登记：…”。但 `withWorld` 的引用有两个来源：模型写的 `project`，或会话头的 `session.project`（作品 id，例如那本书之后被移出书架）。后者同样得到 `unknown-project`，文字却把 UUID 回显为“作品“<id>””，并叫模型去改 `project`，而这时模型根本没写它；`builtin-tools.md` 输出 1 与 t32 的约定是 Agent 看到的文字不露项目 id（`agentProjectsRoot` 专门去掉了 `meta.id`，`resources.ts:117-125`）。今天的 `project-unavailable`“作品打不开：unknown-project（没有登记的项目：<id>）”已经带 id，计划新文字不应更糟。
+- 另三处文字问题：(a) 参数说明与失败文字都写“短名或 id”，但模型从 `projects://` 根只能看到短名（id 被去掉），“或 id”只会诱导它编 UUID；对模型只讲短名，代码仍认 id；(b) `projects://` 根的行是 `- projects://xingxia 星夏（state: …）`，用户说的是书名“星夏”，`no-project` 与 `unknown-project` 列的“已登记：…”只有短名，模型要自己对应；列出时带书名（`virtual()` 已用 `readMetadata` 取过 `title`）或直接写“读 `projects://` 看短名与书名”；(c) 绑作品的会话里本书那一行是 `project://`（`builtin-tools-project.test.ts:242`），模型很可能照抄成 `project: "project://"`，计划的提示只说“不带 projects://”，应单独识别 `project://`、`projects://…` 两种写法，回“本书不写这个参数；别的书写短名”。
+- 如何核实：读 `resources.ts:117-125`、`projects-scheme.ts:96-102`（`virtual()` 的 title）、`registry.ts:213-217`；把会话头的作品移出书架后调 `canon_read` 看文字。
+- 建议改法：`book.explicit` 为假时的 `unknown-project` 仍用不露 id 的“这个会话所属的作品已不在书架上”；explicit 为真才用教学文字；描述与失败文字只说短名；已登记列表带书名；加一个识别 `project://` 前缀的专门提示。
+
+### 6. 测试设计：用例 4 空过，真实会话用例的搭法与计划写的不符，切片 3 太大
+- 严重程度：重要　类别：切片与测试
+- 位置：计划“测试”小节用例 4、“真实 nbook.agent（两类会话各一例）”、切片 3
+- 现象与问题：
+  - 用例 4“把 A 书读到的版本串带去写 B 书，被拒（`stale-read`）”：版本串是“世界版本·读取输入摘要前 12 位”（`agent-tools.md` 术语“版本串”）。两本测试书的世界版本几乎必不相同，被拒的原因是版本号不同，与“串不含作品信息”无关，用例既不覆盖限制也杀不死任何变异，且把“被拒”写成现状会让以后谁修了限制反而红。要么构造相同版本号与相同摘要的两本书（两本空书、同样操作次数）并断言“会通过”，把限制记成已知限制；要么不测。
+  - “写法同 `agent/auto-review.test.ts`（`agentWorld` 加 `projectHarness` 加 `fakeEndpoint`）”：`agentWorld`（`agent/testing/world.ts:58`）没有项目登记与子进程；`auto-review.test.ts:205-225` 的有主项目组是手工拼插件（settings、files、network、models、agent、一个取 Agent 服务的测试插件）并给 `projectHarness` 传 `capabilities` 与 `prepare`。再加上 canon 的服务端入口（要 `projectsKey`）、第二本书的 `prepare` 登记（`agentScene` 现在不接 `prepare`）、canon 在项目子进程里的世界，这是一个没人搭过的组合，计划按“已有”写，没有给回退。
+  - 缺的用例：漏写 `project`（见第 4 条）；子会话照抄父会话 `project` 后再写 `project`（盘点里说了“子会话要设定工具时自己写 project”但无测试）；`canon_tree`、`canon_lookup` 带 `project` 的读取（用例只写 canon_read/写）；`project: ""` 与非字符串怎样处理（计划写的“非空字符串就用它，否则用 session.project”会让空串静默回落到本书）。
+  - 切片 3 一片包含四个工具、六个方法、共用片段、文档片段、版本升级与新场地，且 t48 的取书函数（第 1 条）也在这里决定，建议拆成“取书函数与两类失败（含 `unknown-project` 与真实 eval 码表）”“四个工具”“六个方法与文档”。
+- 如何核实：读 `agent/testing/world.ts`、`auto-review.test.ts:205-225`、`canon/testing/agent-scene.ts:38-60`（无 `prepare`）、`agent-text.ts:13-22`。
+- 建议改法：见各项；真实会话用例先做一个“能起来”的最小空壳（不调工具）再往里加。
+
+### 7. `auto` 下审批模型拿不到“这是别的书”的判据：计划说“与写本书一样”，对绑作品的会话不成立
+- 严重程度：重要　类别：写入与审批
+- 位置：计划盘点表 canon 行“审批认什么”、“不做与风险”第 1 条、README 决定 3
+- 现象：审批模型的系统提示词要求“anything outside the current project”转人工（`nb-harness/src/kit/approval/review.ts:66`）。它收到的是 `{project: <会话主项目的全局地址 projects://<id>>, conversation, pending_action: {tool, args, paths, subjects}}`（`review.ts:139-144`，`permissions/index.ts:65-68`）。文件工具的跨书写入在 `paths` 里是 `projects://<id>/…`，与 `project` 同一种写法，模型对得上；`canon_write` 没有 `paths`、没有 `subjects`，别的书只出现在 `args.project` 里，写的是短名（模型看不到 id，计划也禁止露 id），与 `project` 字段里的 UUID 地址对不上。
+- 为什么是问题：计划把它归为已知限制“`auto` 下 `canon_write` 每次交审批模型”，这条原有限制说的是“作品内路径的放行规则用不上”，不是“审批模型判不出别的书”。绑作品的会话以前写设定只可能写本书，审批模型不需要这个判据；现在跨书写在 `auto` 下的把关靠一个对不上的字符串，审批模型可能把它当作“在项目内”放行（从代码推断，没有跑审批模型）。bot（没有主项目、`project: null`）里问题不大（提示词没有“当前项目”的概念），但绑作品的会话里是真缺口。
+- 如何核实：读上述两处；在 `auto-review.test.ts:209` 那组加一例：绑书 A 的会话 `canon_write({project:"B"…})`，看 `reviewPrompts()` 里发给审批模型的 JSON，`pending_action` 里没有任何能和 `project` 字段对上的东西。
+- 建议改法：给四个设定工具声明 `subjects(args)`，在写了 `project` 时交出 `{kind: "project", value: <解析后的短名>}`（通用种类，不是 `path`，不会触发“自有目录”与 `auto-writes`），审批模型的输入里 `subjects` 会带上它；同时在 `project` 字段旁也给短名（`projectOf` 目前只给地址）。这顺带让用户的 `subject` 匹配器能写“某本书”的规则（字面比对仍有短名与 id 不等价的限制）。如果觉得过度，至少把已知限制改写成“绑作品的会话里 `auto` 对跨书设定写入没有判据”，别写成与本书相同。
+
+### 8. 星璃那一句 `role` 重复参数说明，还带条件流程，与计划自己引的提示词规范冲突
+- 严重程度：建议　类别：提示词
+- 位置：计划“两类 Agent 的提示词”小节第二条与问题 5；`docs/standards/prompts.md`“写什么”“角色与伴生型提示词”
+- 现象：计划拟加的一句是“读写设定、剧情这类作品工具时，`project` 写和 `projects://<短名>/…` 里同一个短名；动一本书之前先看它的 `AGENTS.md`”。同一节又写“措辞照 prompts.md：不重复参数说明”。
+- 为什么是问题：前半句就是参数说明，参数声明与 `addresses.md` 已写；`prompts.md` 的条文是“不重复工具说明：提示词只写什么时候该用”，且对伴生型角色“不写『当 X 时 → 做 Y』的条件反射句”，后半句正是这种句式（还点名了文件名）。t31 的 no-book 分支已有“按 projects://<短名>/… 去读写那本书”，设定工具与文件工具是同一件事，模型从参数描述自己能连起来。另外跨书写设定时那本书的 `AGENTS.md` 不会进开场（规则扩展只读 `project://AGENTS.md`，`rules.ts:15-17`），计划把它交给“先看”这句话，等于用提示词补一个机制缺口。
+- 如何核实：读 `prompts.md` 第 19-28 行与 `rules.ts`。
+- 建议改法：不加这一句；若实测里模型不会用，再在 t31 的 role 里把“读写那本书”改成包含设定的更宽说法（一处改词，不加句），并把 `AGENTS.md` 问题单独作为“跨书读规则”的后续记在 Work README，不放进提示词。
+
+### 9. Spec 改动清单漏了第一行与结果文字两处条文，编号可能与 t48 相撞
+- 严重程度：建议　类别：验收映射
+- 位置：计划“Spec 与文档改动”表 `canon/agent-tools.md` 一行
+- 现象：计划改输出 1、新增 27、28、失败表、已知限制与验收 7–9。但 `agent-tools.md` 输出 2 写“读取结果的第一行写读取位置与版本串”，输出 26 写 `query`、`get` 的结果文字“两个都写位置与版本”，输出 16 写“找世界与位置，同输出 1”，术语“版本串”也写“读取结果第一行的‘版本 12·…’”；加了作品标注后这几条要同步，否则 Spec 与实现不一致且逐句核对晋升时会卡。另外 t48 为避免占号，用了 23a 至 23f（见当前未提交的 `agent-tools.md`），t34 直接占“27 起”，t48 之后若再加输出，两边会在同一文件的同一段落冲突。
+- 如何核实：`grep -nE "^(2|16|26)\. " docs/specs/canon/agent-tools.md`；`git diff -- docs/specs/canon/agent-tools.md`。
+- 建议改法：清单补上输出 2、16、26 与术语；新条目也用后缀写法（如 `1a`、`1b`）或在合入顺序里写明谁先占 27；晋升核对用的是“句子逐条对应断言”，新增条文尽量一句一件事。
+
+## 未发现问题的方面（读代码核实过的）
+- 引用解析与 `runtime/projects.md` 一致：先 id 后短名、精确相等（`registry.ts` 的 `resolve`），`manager.acquire` 排队后按 id 再解析一次；传“本书短名”“本书 id”与不传取到同一个 `lease.id`，所以判到同一本书。t33 只改文件资源视图的 `expand`，与 canon 工具的 `project` 参数没有交叉。
+- 盘点里的几条事实属实：plot 没有 Agent 工具（grep `agentTool(`/`TOOLS_POINT` 只命中 agent、canon、web-tools、page-agent）；page-agent 的 `foreground` 在无人值守会话里去掉（`agent/backend/tools.ts:145-150`）；规则扩展在 `no-project` 时跳过（`rules.ts:36`）；`workingAddress` 没有调用方；`projects://` 经 `resources.ts:30-39` 原样通过、`projects-scheme.ts` 每次调用取租约。没有作品的会话经 `projects://` 读写文件在真实运行时的行为仍只是读代码，计划切片 1 补，这一点计划自己已标“未验证”。
+- 工具 `version` 升位的后果是内核在下一轮给打开着的会话写“工具已变化”提醒（`nb-harness/src/kernel/run/loop.ts:123-136`），包括 bot 的长期主对话，机制存在，不需要计划另写迁移。
+- `READ_CODES` 展开成 `WRITE_CODES`、`agent-object.test.ts:44-50` 按声明的 `errors` 校验失败码，所以计划的变异 ④（去掉 `unknown-project`）能被用例 5 杀死。
+- 请求 id 是会话 id 加 `invocation`，两本书各有结局表，跨书不撞；写入者由工具填，模型改不了；宽限期缺省 5 分钟（`runtime/projects.md` 第 39 行），跨书连续调用不会反复起停子进程。
+
+## 汇总
+- 阻断 0 条；重要 6 条（1 取书函数放错层、2 作品层规则被绕过、3 子会话岗位没有设定工具且提示词写 project://、5 unknown-project 区分与文字、6 测试设计、7 `auto` 审批判据）；建议 3 条（4 标注位置与漏写 project、8 星璃那一句、9 Spec 清单）。共 9 条。
+- 最严重的几条：第 2 条（作品层 `.nbook/permissions.json` 的工具名规则对设定写入原本完整有效，加参数后被任何会话绕过，计划却写成“不是新增口子”）；第 1 条（共用取书函数放在 `canon/backend`，plot 插件按 `architecture.test.ts` 引不到，t48 的协调落空）；第 3 条（bot 能派的唯一内置子代理没有设定工具，提示词还写着不存在的 `project://`）；第 7 条（`auto` 下审批模型对不上别的书）。

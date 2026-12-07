@@ -15,7 +15,7 @@ owners:
 
 不承诺：
 
-- 编辑、选区菜单、复制按钮、代码高亮、目录。
+- 编辑、选区菜单、整条回复的复制按钮、代码高亮、目录。
 - 打开引用、预览图片这类动作本身：展示器只发出 `activate`，宿主决定做什么（输出 5）。
 - 对话列表的虚拟滚动与消息的分组，归使用它的对话视图。
 
@@ -61,7 +61,7 @@ interface MarkdownDisplayEmits {
 ## 输出与可观察行为
 
 1. **语言**：挂上时取当时的语言（[workspace.markdown-syntaxes](../workspace/markdown-syntaxes.md) 输出 7），直到卸载都用这一份。读法与编辑器相同：不认识的写法原样显示源码，读不出的块不会让整条消息失败。
-2. **外观与编辑器一致**：同一份 Markdown，展示器与 Markdown 编辑器生成的方言元素结构与类名相同（不计编辑器自带的可编辑属性、`ProseMirror-*` 类名与占位元素），共用同一份样式。提示块、可渲染 HTML、图片的样子由与编辑器同一套外观函数画出；外来方言的节点按 schema 的 `renderHTML` 显示，与编辑器里没有节点视图时相同。
+2. **外观与编辑器一致**：同一份 Markdown，展示器与 Markdown 编辑器生成的方言元素结构与类名相同（不计编辑器自带的可编辑属性、`ProseMirror-*` 类名与占位元素，也不计展示器自带的代码块复制按钮与包住它的一层，输出 10），共用同一份样式。提示块、可渲染 HTML、图片的样子由与编辑器同一套外观函数画出；外来方言的节点按 schema 的 `renderHTML` 显示，与编辑器里没有节点视图时相同。
 3. **引用小块**：除外部链接以外的链接都显示为引用小块（[`InlineChip`](../../../packages/nb-markdown/src/chip/InlineChip.md)），按宿主的目标分类取图标（[workspace.markdown-dialect](../workspace/markdown-dialect.md) 输出 27：neuro-book 里作品的文件与用户资产按扩展名取文件图标，其它不带文件图标）；一个链接只显示一个小块，被批注盖住一部分时也是；外部链接显示为普通链接。展示器没有所在文件，相对地址交给宿主按没有所在文件分类（neuro-book 归为“其它”）。
 4. **图片**：按 [`MarkdownImage`](../../../packages/nb-markdown/src/display/MarkdownImage.md) 显示：`resolveAsset` 返回 null 或省略时显示说明文字；读取中显示占位。
 5. **交互**：点击引用小块发出 `{kind: "reference"}`（`target` 是链接原文的地址），点击外部链接发出 `{kind: "link"}`（不由展示器自己跳转），点击图片发出 `{kind: "image"}`。点击表情的图（不在链接里、不带修饰键的左键单击）发出 `{kind: "sticker"}`，带写法、地址、名字、表情包的显示名与宽高；表情还能聚焦后用回车、空格发出，规则见 [agent/stickers.md](../agent/stickers.md) 输出 46。文字可以选中复制。提示块的标题点了折叠或展开，状态只在这次显示里记，不写回原文。可渲染 HTML 默认是源码卡片，点“渲染”后在沙箱里显示，规则同编辑器（[workspace.markdown-dialect](../workspace/markdown-dialect.md) 输出 16）。
@@ -69,6 +69,7 @@ interface MarkdownDisplayEmits {
 7. **流式光标**：`streaming` 为真时，最后一块的末尾显示一个闪烁的光标；用户要求减少动效时不闪。
 8. **释放**：块被替换或展示器卸载时，释放它的监听、沙箱与图片（调用 `resolveAsset` 返回的 `release`）；读取中的图片取消读取，迟到的结果丢弃。
 9. **长对话的性能**：根元素带 `content-visibility: auto` 与按上次显示高度的 `contain-intrinsic-size`，看不见的消息不参与排版。
+10. **代码块的复制按钮**：每个代码块（包括列表、引用、提示块里的）右上角有一个只有图标的复制按钮，点了把这一块的原文全文写进剪贴板（不含围栏与语言名），回执“已复制”或“复制失败”，行为同 nb-ui 的 [`CopyButton`](../../../packages/nb-ui/src/components/controls/CopyButton.md)。代码横向滚动时按钮不跟着滚。能悬停的设备上，指针在这一块上、焦点在按钮上、或回执还在时显示，其余时候透明（仍可 Tab 到）；不能悬停的设备一直显示。流式中代码块内容变了，按钮复制的是变化后的全文。编辑器里没有这个按钮。
 
 ## 状态与转换
 
@@ -124,5 +125,5 @@ Smoke：`packages/neuro-book/src/plugins/markdown/web/components/MarkdownDisplay
 
 - 批准依据：开发者 2026-10-16 的决定，记录在主工作区 master 的 `.agents/works/w00025-editor/tasks/t07-markdown-plugins/README.md`（“开发者的决定”1、3、4）与同目录的 `plan.md`、`evidences/display-perf.md`。
 - 实现入口：[`MarkdownDisplay.vue`](../../../packages/nb-markdown/src/display/MarkdownDisplay.vue)、[`display/renderer.ts`](../../../packages/nb-markdown/src/display/renderer.ts)（按块生成与更新）、[`display/static-views.ts`](../../../packages/nb-markdown/src/display/static-views.ts)（提示块、可渲染 HTML 与图片的静态视图）、[`host/index.ts`](../../../packages/nb-markdown/src/host/index.ts)（宿主接口）、neuro-book 的 [`MarkdownHosted.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownHosted.vue)（作品文件的宿主）
-- 合同测试：[`MarkdownDisplay.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownDisplay.dom.test.ts)（经 neuro-book 的宿主：场景 1、3、4，输出 2、3、5–8 与“失败与恢复”）、[`nb-markdown 的 MarkdownDisplay.dom.test.ts`](../../../packages/nb-markdown/src/display/MarkdownDisplay.dom.test.ts)（不提供宿主、宿主换语言、组不成语言）、[`MarkdownHosted.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownHosted.dom.test.ts)（作品文件的分类经宿主到达展示器，输出 3）、[`host/text.dom.test.ts`](../../../packages/nb-markdown/src/host/text.dom.test.ts)（注入的端口优先于 `locale`；静态视图里的图片跟着端口换语言，小块的提示与 HTML 卡片的按钮换语言时重画）
-- Smoke：[`lab-markdown.e2e.ts`](../../../packages/neuro-book/e2e/lab-markdown.e2e.ts)（场景 1、2 与输出 2 的普通 Markdown 样子，本机 Chrome）
+- 合同测试：[`MarkdownDisplay.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownDisplay.dom.test.ts)（经 neuro-book 的宿主：场景 1、3、4，输出 2、3、5–8 与“失败与恢复”）、[`nb-markdown 的 MarkdownDisplay.dom.test.ts`](../../../packages/nb-markdown/src/display/MarkdownDisplay.dom.test.ts)（不提供宿主、宿主换语言、组不成语言；输出 10 的按钮位置、复制全文与流式后复制新全文）、[`MarkdownHosted.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownHosted.dom.test.ts)（作品文件的分类经宿主到达展示器，输出 3）、[`host/text.dom.test.ts`](../../../packages/nb-markdown/src/host/text.dom.test.ts)（注入的端口优先于 `locale`；静态视图里的图片跟着端口换语言，小块的提示与 HTML 卡片的按钮换语言时重画）
+- Smoke：[`lab-markdown.e2e.ts`](../../../packages/neuro-book/e2e/lab-markdown.e2e.ts)（场景 1、2 与输出 2 的普通 Markdown 样子，本机 Chrome）；输出 10 的显隐（悬停、焦点、回执）是样式，dom 测试量不到，由 Lab 场景 `MarkdownDisplay` 的 `code-blocks` 在本机 Chrome 截图核对（w00025 t29）

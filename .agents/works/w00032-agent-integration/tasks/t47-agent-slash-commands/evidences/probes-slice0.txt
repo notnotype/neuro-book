@@ -1,0 +1,14 @@
+命令（在 worktree 的 packages/nb-harness 下，探针文件放在 src/kernel/probe-t47.test.ts）：bun test src/kernel/probe-t47.test.ts 2>&1 | grep -E '^P'
+基于 master 0c224fc0d，2026-12-07
+
+P1a after compact run: ["modelStarted","assistant","turnEnded","runEnded","runStarted","commandAccepted","compaction","runEnded"]
+P1a fileChanged written after compact run: false
+P1a after next run: ["runEnded","inputQueued","runStarted","inputConsumed","turnStarted","input","commandAccepted","lab.watcher/fileChanged","modelStarted","assistant","turnEnded","runEnded"]
+P1b after run: ["turnStarted","input","commandAccepted","toolsAnnounced","modelStarted","assistant","turnEnded","runEnded"]
+P1b fileChanged written after run: false
+P2a reaction awaiting compact: [ "timeout" ]
+P2b compact while running: {"ok":true,"value":{"scheduled":"next-boundary"},"seq":21,"replayed":false}
+P1c after reopen: false
+P3a setTitle first: {"ok":true,"value":{},"seq":16,"replayed":false} again after reopen: {"ok":true,"value":{},"seq":16,"replayed":true} same id other args: {"ok":false,"code":"command-id-conflict"}
+P3a title now: 甲
+P3b keyed notes after reopen: 1
