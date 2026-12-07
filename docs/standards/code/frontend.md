@@ -10,10 +10,11 @@
 - 从深层 `ref`、`reactive`（含响应式的 `Map`、`Set`）取出的是代理：要交给结构化复制的值（写配置、`postMessage`、IndexedDB）不放进去，`structuredClone` 会对代理抛错，用 `shallowRef` 或交出前 `toRaw`；拿取出的值与原对象比身份（`===`、作 `Map` 或 `Set` 的键）时，先 `toRaw` 再比。
 - 列表 key 来自稳定实体身份。昂贵派生不在 template 重复调用；布局尺寸使用稳定约束，避免加载、hover 或长文本造成跳动和遮挡。
 - `.vue` 单文件组件达到或超过 1200 行是硬审查线。新增职责前按稳定边界拆出组件、composable、store 或领域模块。
+- `<script setup>` 模板里用到的每个组件标签都在脚本块中显式导入：`packages/neuro-book/tsconfig.web.json` 已开启 `vueCompilerOptions.checkUnknownComponents`（`tsconfig.browser-test.json` 继承之），漏导入会在 `vue-tsc` 阶段报错，避免运行时静默退化为空的未知 HTML 元素（w00039 t48）。其它包若未开启该选项，改模板时仍需自行核对导入。
 
 ## CSS 与主题
 
-- 普通界面颜色只消费 [`theme.system`](../../specs/theme/system.md) 登记的语义变量；新增变量同步主题文档与全部内置主题。
+- 普通界面颜色只消费 [`theme.system`](../../specs/theme/system.md) 登记的语义变量（事实源：`packages/nb-ui/src/colorway/colorway-contract.ts` 的 `nbColorwayVarKeys` 与 `packages/nb-ui/src/theme/tokens.ts`）；新增变量同步主题文档与全部内置主题。`packages/neuro-book/src/ui/theme/style-tokens.dom.test.ts` 与 `nb-ui`、`nb-agent-ui`、`nb-form` 一样通过 `findUndeclaredVars` 检查未声明的 `var(--*)`（不含 Lab 草稿区 `plugins/lab/web/drafts/`）。
 - 决定某块区域用玻璃、实心还是不给面时，判据在 [`packages/nb-ui/docs/ui-development-spec.md`](../../../packages/nb-ui/docs/ui-development-spec.md) 的“材料、颜色与层级”，取舍理由在 [`packages/nb-ui/docs/design-language.md`](../../../packages/nb-ui/docs/design-language.md)。这两份规范此前只从 nb-ui 内部路由得到，主应用侧改样式的人找不到，材料语言因此被逐页重新发明过。
 - 样式由组件或语义 class 拥有，保持低特异性；动画尊重 reduced motion，文本、焦点环和状态色保持可辨识。
 - 应用的样式入口是 Tailwind v4，层序 `theme, base, components, utilities`，nb-ui 的源码由应用一起编译（写法见 [`packages/neuro-book/src/web/tailwind.css`](../../../packages/neuro-book/src/web/tailwind.css) 与 `packages/nb-ui/src/tailwind.css` 的头注释）。分层的原子类压过 components 层和 nb-ui 的语义类，却会输给不分层的样式：特异性低于一个类的全局规则（reset、`html`/`body`/`*` 上的声明）要放进 `@layer base`，否则它会压过所有原子类。

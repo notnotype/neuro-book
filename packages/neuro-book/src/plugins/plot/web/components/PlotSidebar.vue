@@ -25,7 +25,7 @@ const emit = defineEmits<{
 
 const text = usePlotText();
 const TABLES: readonly PlotTable[] = ["secrets", "ledger", "goals"];
-const itemClass = (selected: boolean): string => `w-full truncate rounded-[var(--radius-control)] px-2 py-1 text-left text-[length:var(--text-sm)] ${selected ? "bg-[var(--bg-selected)] text-[var(--text-main)]" : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"}`;
+const itemClass = (selected: boolean): string => `w-full truncate rounded-[var(--radius-control)] px-2 py-1 text-left text-[length:var(--text-sm)] ${selected ? "bg-[var(--accent-bg)] text-[var(--text-main)]" : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"}`;
 </script>
 
 <template>

@@ -66,7 +66,7 @@ const anchor = computed(() => anchorElement.value);
 
 <template>
     <div class="h-full w-full">
-        <div ref="anchorElement" class="ml-6 mt-6 inline-block h-6 w-0.5 bg-[var(--accent)]" aria-hidden="true" />
+        <div ref="anchorElement" class="ml-6 mt-6 inline-block h-6 w-0.5 bg-[var(--accent-main)]" aria-hidden="true" />
         <MarkdownImageCard
             data-lab-subject
             v-bind="subject.bindings.value"

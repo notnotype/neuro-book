@@ -322,7 +322,7 @@ function revealMemory(): void {
 }
 
 .bot-page__groups {
-    transition: opacity var(--motion-fast) var(--ease-standard);
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .bot-page__groups.is-removing {

@@ -250,7 +250,7 @@ const title = computed(() => (props.model === null ? text("edit.addTitle") : tex
     padding: 0;
     border: 0;
     background: none;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: var(--text-xs);
     cursor: pointer;
 }

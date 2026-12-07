@@ -35,7 +35,7 @@ function update(key: string, change: (profile: ProfileView) => ProfileView): voi
     min-height: 600px;
     box-sizing: border-box;
     padding: 16px;
-    background: var(--surface-panel, var(--surface-base));
+    background: var(--bg-panel);
 }
 
 .profile-settings-fixture.is-narrow {

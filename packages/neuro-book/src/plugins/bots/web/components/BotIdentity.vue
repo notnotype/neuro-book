@@ -179,7 +179,7 @@ defineExpose({
 }
 
 .bot-identity__image {
-    transition: opacity var(--motion-fast) var(--ease-standard);
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .bot-identity__avatar.is-busy .bot-identity__image {
@@ -206,7 +206,7 @@ defineExpose({
     box-shadow: 0 0 0 1px var(--divider);
     color: var(--text-secondary);
     font-size: 13px;
-    transition: color var(--motion-fast) var(--ease-standard);
+    transition: color var(--motion-fast) var(--ease-layout);
 }
 
 .bot-identity__avatar:hover .bot-identity__badge,
@@ -232,7 +232,7 @@ defineExpose({
     border-radius: var(--radius-control);
     font-size: var(--text-xl);
     font-weight: var(--weight-strong);
-    transition: background-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard);
+    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .bot-identity__name:hover {
@@ -289,7 +289,7 @@ defineExpose({
 
 .bot-identity-fade-enter-active,
 .bot-identity-fade-leave-active {
-    transition: opacity var(--motion-base) var(--ease-standard);
+    transition: opacity var(--motion-base) var(--ease-layout);
 }
 
 .bot-identity-fade-enter-from,

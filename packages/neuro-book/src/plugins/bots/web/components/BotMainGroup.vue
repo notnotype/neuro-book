@@ -119,7 +119,7 @@ const failedText = computed(() => {
 
 .bot-main-fade-enter-active,
 .bot-main-fade-leave-active {
-    transition: opacity var(--motion-base) var(--ease-standard);
+    transition: opacity var(--motion-base) var(--ease-layout);
 }
 
 .bot-main-fade-enter-from,

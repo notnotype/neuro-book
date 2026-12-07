@@ -38,7 +38,7 @@ const SampleFacts = defineComponent({
     name: "SampleFacts",
     // 照插件界面的写法声明收到的属性（`TagViewProps`），不让它们落到根元素上。
     props: TAG_VIEW_PROPS,
-    setup: () => () => h("dl", {class: "m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-[var(--radius-md)] border border-[var(--border-subtle)] p-3 text-[length:var(--text-sm)]"}, [
+    setup: () => () => h("dl", {class: "m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-[var(--radius-control)] border border-[var(--border-color)] p-3 text-[length:var(--text-sm)]"}, [
         ["性别", "女"], ["年龄", "17 岁"], ["身份", "隐退的魔法少女"],
     ].flatMap(([label, value]) => [h("dt", {class: "text-[var(--text-muted)]"}, label), h("dd", {class: "m-0"}, value)])),
 });

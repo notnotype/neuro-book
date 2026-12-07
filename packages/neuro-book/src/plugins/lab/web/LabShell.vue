@@ -880,7 +880,7 @@ watch([sceneInput, canvasWidth, canvasHeight], () => {
                         @keydown.space.prevent.self="bottomPanelCollapsed = !bottomPanelCollapsed"
                     >
                         <div class="flex items-center gap-2 min-w-0">
-                            <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent-bg)]/50 text-[var(--accent-text)] border border-[var(--accent-border)]/30">
+                            <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent-bg)]/50 text-[var(--accent-text)] border border-[var(--border-accent)]/30">
                                 <span class="i-lucide-sliders-horizontal h-3 w-3" aria-hidden="true" />
                             </span>
                             <span class="font-medium text-[var(--text-main)] shrink-0">场景交互控制</span>

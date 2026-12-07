@@ -150,7 +150,7 @@ const locate = async (appearance: Appearance, key: string): Promise<void> => {
     padding: var(--space-2) var(--space-3);
     border: var(--border-w) solid var(--border-color);
     border-left-width: 3px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-control);
     font-size: var(--text-sm);
 }
 
@@ -168,7 +168,7 @@ const locate = async (appearance: Appearance, key: string): Promise<void> => {
     min-height: 2.25rem;
     padding: var(--space-2) var(--space-3);
     border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     font-size: var(--text-sm);
     white-space: nowrap;
     overflow: hidden;
