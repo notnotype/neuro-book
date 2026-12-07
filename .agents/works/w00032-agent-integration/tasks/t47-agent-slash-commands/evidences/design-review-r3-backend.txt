@@ -1,0 +1,79 @@
+# w00032 t47 第 3 轮设计审查（后端）报告
+审查对象：plan.md 第 4 版、spec-drafts.diff、probes-slice0.txt（/tmp/review-w00032-t47-design-r3/copy/）。源码以主工作区 master 的 packages/nb-harness 为准。没有写探针、没有在实现 worktree 里跑任何东西：下面各条都是读源码与 Spec 的推断，标“需要探针核实”的由作者在切片 1a、1 里用真实会话跑。
+
+## 1. 收件箱只在“组收口批那一刻”清一次：之后到翻成空闲之前到达的事实仍会留到下一次运行（重要，数据/时序）
+位置：plan.md「命令的写入与收件箱」第 3 条；runtime.md 输出 137、139（草稿）；run/control.ts:204-221（`settleIn`）、254-258（`#finish`）、98-100（`idle`）；session/session.ts:190（`running: () => !control.idle`）；dispatch/mount.ts:77-80；run/loop.ts:254。
+现象：计划让 `settleBatch`（同步）读收件箱并入收口批。但 `settleIn` 在 `settleBatch` 之后还有 `await writeAndReact(core, batch.drafts, host.react)`（落盘加 `runEnded` 引出的全部反应，用户写的反应可以很慢），`#active` 要到 `#finish` 才清空。这一段里 `control.idle` 仍为 false，`mount` 的外部事实与命令的写入走 `running()` 为真的分支，`core.inbox.push` 进收件箱；收口之后没有任何边界，也没有第二次收口，条目留到下一次运行的第一个边界，会话关了就丢（P1b、P1c 的同一类缺口，只是窗口变窄）。命令这边更直接：窗口里交回的命令得 `scheduled: "next-boundary"`，但这次运行已经不会再有边界。
+为什么是问题：输出 139“不留到下一次运行”照字面实现后仍不成立；窗口长度由反应的耗时决定，不是常数。
+如何核实：需要探针。在 `runEnded` 的反应里 `await` 一个由测试放行的 Promise，反应挂着时让 `mount` 的 `ctx.emit` 触发（再换成一条命令交回），放行后看日志里事实在 `runEnded` 之后、下一次运行之前还是下一次 `runStarted` 之后；JSONL 存储里关会话重开看有没有丢。
+建议改法：二选一。(a) 最小：`settleIn` 一开始（`settleBatch` 读收件箱的同一个同步步骤里）把 `control` 标成“收口中”，`running()` 改看 `!control.idle && 没在收口中`（`takesInput` 已有同样的 `#settling` 判断）。之后到达的外部事实与命令的写入就当“空闲”，排进队列、排在收口那一项之后写，`scheduled` 为 "now"。(b) 在 `settleIn` 的 `writeAndReact` 之后、`#finish` 之前加 `while (core.inbox.length > 0) await 写出（同样重判）`：循环退出的检查与 `#finish` 之间没有 await，窗口关死。无论哪种，Spec 139 要写明“收口批读取之后到达的，在收口那一项里或紧接着写出，仍在下一次运行的第一次请求之前”。
+
+## 2. “撤回在 `Mounts.revoke` 那一刻就算”没有对应的事件：空闲撤回、没有 `mount` 的扩展、换 Profile 都不经过它，命令会在扩展清理之后继续跑（重要，不变量/依赖的机制）
+位置：plan.md 关键设计“命令表现算”与执行第 5 步；extensions.md 输出 36；runtime.md 输出 136、137；session/session.ts:812-820（`notifyAssemblyChanged`）、379-386（`changeProfile` 的 `written`）、990-991（`reassembleOnce`）、1031（`closeNow`）；dispatch/mount.ts:118-119、216-218；dispatch/core.ts:308-310。
+现象：`Mounts.revoke` 全仓只有 session.ts:817 一处调用，而且在 `if (!control.idle && 装配里有这个扩展)` 里：(1) 会话空闲时撤回根本不调 `revoke`，也不进 `core.revoked`（只在运行中加），直接 `scheduleReassembly`；(2) `Mounts.revoke` 只遍历 `#mounted`，而 `#mountAll` 对没写 `mount` 的扩展 `continue`，从不登记，所以一个只带 `slashCommands`、没有 `mount` 的扩展（最常见的形状）撤回时没有任何控制器可触发；(3) 换 Profile（379）与重新装配（990）都是先 `unmountAll()`（调扩展的清理并等待，可到 30 秒时限）再 `core.reassemble(next)`，计划里“摘下或换成别的定义对象”只有 `core.reassemble` 之后才判得出，那时扩展的清理早已跑过。
+为什么是问题：计划要的是“命令的信号在失效那一刻触发，处理函数不再以为扩展还活着”。按字面实现：空闲时撤回，正在执行的命令（例如在等外部请求的 30 秒命令）一直跑到清理做完、装配换掉才收到信号，期间扩展的资源（连接、句柄）已被插件宿主按撤回释放；换版本、换 Profile 同理。命令表这一半没问题（运行中靠 `core.revoked`，空闲时新命令被 `assemblyBusy` 挡到重新装配之后），出问题的只有“已经在跑的命令何时收到信号”。
+如何核实：从代码推断（grep `revoke(` 与 `idle` 分支即可）。切片 1 的“执行中撤回扩展”测试要分四种：运行中、空闲时、扩展没有 `mount`、`changeProfile` 去掉该扩展，各断言信号在清理函数被调用之前触发。
+建议改法：命令的失效信号不挂在 `Mounts.revoke` 上，而是给命令登记簿单独三个触发点：`notifyAssemblyChanged` 对每个 `removed` 的 id（空闲与运行中都触发）；`changeProfile` 的 `written` 与 `reassembleOnce` 里 `unmountAll()` 之前，对“新装配里没有该 id 或定义对象不是同一个”的命令触发；`closeNow` 照关闭处理。Spec 36、136 的“撤回那一刻”写成“收到撤回通知，或装配将要换掉它之前”，不要再引输出 57（那条只管运行中）。
+
+## 3. 收口之后 `waitForRun()` 立刻“以 aborted 完成”而 `running` 仍为真：规格推荐的等法会把整个服务端进程转死（重要，会卡住）
+位置：plan.md 执行第 7 步、`SlashCtx` 共有字段（`running`、`waitForRun()`）；extensions.md 输出 38；runtime.md 输出 136。
+现象：Spec 把 `running` 定为“现读”、`waitForRun()` 定为“完成时会话可能已在下一次运行里”，这逼着作者写 `while (ctx.running) await ctx.waitForRun();`（第 2 轮核对里也是按这个写法才判“不漏”）。收口之后（最常见的原因恰好是它：命令在等一次几分钟的运行，30 秒缺省时限先到）`waitForRun()` 照计划“也以 `aborted` 完成”，是立刻 resolve 的 Promise，而这时运行还在跑，`ctx.running` 仍为真，循环永不退出。`await` 一个已 resolve 的 Promise 只让出微任务，不让出宏任务：事件循环里的计时器、I/O、其他会话全部饿死，后端进程（所有会话共用一个）不再响应。处理函数不理 `signal` 本来就是计划认的已知限制，但这里被卡死的不是这一个命令，是整个进程，而且是规格自己推荐的写法触发的。
+为什么是问题：时限先于运行结束是这个等法的常态而不是边角；“以 aborted 完成”没说类型，作者很自然写成不检查返回值的 `await`。
+如何核实：需要探针。真实会话里命令写上面的循环，`timeoutMs` 设 1 秒，同时有一次要几秒的运行；断言命令收口后进程仍能处理别的请求（计时器照样触发）。
+建议改法：封住之后 `waitForRun()` 以拒绝（reject，原因取 `signal.reason`）完成，不是 resolve：循环里抛错自然退出，处理函数不做任何额外事。同时 Spec 38 写明“`waitForRun()` 的完成不保证 `running` 为假；收口之后它拒绝”。给 `running` 在封住之后也读 false 不是好办法（会让不理 `signal` 的处理函数误以为运行已结束）。
+
+## 4. 取消在“等装配做完”这一段里落空，命令随后照样执行（建议，竞争）
+位置：plan.md 执行第 3、5 步与 `cancelSlashCommand`；runtime.md 输出 136、141。
+现象：第 5 步才建 `AbortController`，而第 3 步“装上与重新装配期间到达的等它们做完”可以等到一次 `mount` 时限（缺省 30 秒，每个扩展一个）。浏览器在命令发出后立刻把发送键换成“取消”（计划“执行中”一节），用户在这段里点取消：`cancelSlashCommand` 查不到执行中的命令，按输出 141“没有这条时成功、什么也不做”返回，浏览器以为取消了，命令等装配做完后照常执行。
+为什么是问题：取消得到成功回执却没有生效，且命令随后产生有副作用的写入。
+如何核实：从代码推断；探针：重新装配的 `mount` 里挂住，期间发命令再取消。
+建议改法：第 2 步登记 `commandId` 的同时就建 `AbortController`，第 3、4 步等待期间收到取消的，醒来后直接得 `slash-command-cancelled`，不进第 6 步；输出 141 的“还在执行”包含“已受理、还没开始跑”。
+
+## 5. `emit`、`set` 攒到命令交回才写，会话指令却当场生效：两者的先后与作者的书写顺序相反，Spec 没写（建议，合同遗漏）
+位置：extensions.md 输出 38；runtime.md 输出 137；plan.md 执行第 8 步。
+现象：处理函数里 `ctx.emit(x)` 之后 `await ctx.compact()` 或 `ctx.clear()`，`compact`、`clear` 当场写日志，`x` 要等 `run` 交回才进写入批，结果日志里 `x` 在压缩或清空之后。写“先记一条事实、再清空上下文”的作者得到相反的结果（事实留下了），写“先压缩再记事实”的反而对。同理 `ctx.state` 读不到自己刚 `emit` 的事件的归约结果，处理函数里一次 `emit` 之后读 `state` 看不到变化。
+为什么是问题：这是“命令能改会话也能写事实”这个核心用法里最容易写反的一处，而 Spec 38、137 都只说“收集到的”，没说它们晚于任何会话指令。
+如何核实：从代码推断；加一条内核测试：先 `emit` 再 `clear()`，断言日志里事实在 `contextCleared` 之后，并把这条行为写进 Spec。
+建议改法：不改机制（整批一起写是为了失败时整批不写，有道理），在 Spec 38 与作者文档里明写“`emit`、`set` 在命令成功交回时一起写，晚于命令里调用的会话指令，`state` 与 `settings` 读不到它们”。
+
+## 6. “空闲时排进队列立刻写”的那一项里发现叶子或扩展已变：丢弃了，命令却已经交回成功（建议，丢数据）
+位置：plan.md「命令的写入与收件箱」第 2 条；runtime.md 输出 137；dispatch/slash.ts（新）。
+现象：计划在“交回的那一刻”判一次叶子（变了得 `leaf-changed`），随后空闲分支把写入批排进队列。从判断到那一项执行之间，队列里排在前面的项（别的窗口的 `rewind`、`switchBranch`、一次撤回后的重新装配、关闭）可以先执行。计划又规定写出那一项里重判，不合就丢弃并写诊断，但没有规定这时命令的结果：命令函数早已交回，`runSlashCommand` 若在入队时就以 `{scheduled: "now"}` 成功返回，数据就丢了而调用方不知道。
+为什么是问题：用户看到命令成功（输入框清空），消息里的事实却没有写进去，只有诊断。
+如何核实：从代码推断；探针：命令交回后、写入那一项前，先排一个 `rewind`。
+建议改法：空闲分支让 `runSlashCommand` 等那一项执行完再交回，那一项里按顺序判：叶子变了得 `leaf-changed`，扩展失效得 `extension-revoked`，会话关了得 `session-closed`，写失败得 `log-broken`；只有运行中进收件箱的分支才可能“交回成功、之后丢弃”，此时 `scheduled` 是 "next-boundary"，Spec 137 写明这个分支只写诊断。
+
+## 7. 应用接线没写：`runSlashCommand` 要经句柄表的 `#use` 持引用，且不在 `commandErrors` 表里（建议，接口/遗漏）
+位置：plan.md 切片 2、「应用接线」；nb-harness/src/kit/sessions/table.ts:25、346-358、488-494（`#use`、`#maybeIdle`、`IDLE_CLOSE_MS = 30_000`）；api/codes.ts:11-34；neuro-book/src/plugins/agent/shared/remote.ts:183-186。
+现象：(1) 句柄表对没有引用、会话空闲的会话 30 秒后关闭；现有指令都经 `#use` 持引用到调用交回，所以不会被空闲关闭。斜杠命令的执行不改变运行状态（会话仍是 idle），最长可到 10 分钟，只有在 `runSlashCommand`、`cancelSlashCommand` 也走 `#use` 时才不会在命令执行中被空闲关闭（命令得 `session-closed`，已受理的指令不撤回）。计划没写句柄表要加这两个方法。(2) 远程方法的 `errors` 表来自 `commandErrors`（“表即合同”）与按 `CommandMap` 逐个生成的 `commandMethods`；`runSlashCommand` 不是 `CommandMap` 的成员（命令本身不写 `commandAccepted`），要另开一份码表与一个单独的方法条目，否则 Spec 失败码表与远程合同对不上。(3) `activity`/“正在运行”的统计只看运行状态，空闲会话上执行 10 分钟的命令在“停止服务端”的提示里看不到，已知即可。
+如何核实：需要探针（(1)）。没有任何窗口订阅这个会话时（例如 HTTP 直接调用），命令的 `run` 里 `await` 40 秒，看会话有没有被关。
+建议改法：切片 2 写明 (1)(2) 两点并各配一条测试；(3) 记已知限制。
+
+## 8. Spec 草稿仍有三处与计划或既有规则对不上（建议，Spec 一致性）
+位置：agent/modes.md 输出 12（草稿）；runtime.md 输出 137、128、状态与转换表新增一行、失败码表 `aborted`；extensions.md 失效诊断一行（草稿 162）。
+现象：(1) modes.md 输出 12 写“`/plan`、`/mode` 改由 `nbook.agent.modes` 登记（extensions.md 输出 35）”，计划与 runtime 输出 135 是宿主命令加 `requires`；读者会以为模式扩展自己声明 `slashCommands`。改成“由宿主登记，`requires` 为 `nbook.agent.modes`，那个扩展此刻生效才在清单里”。(2) 第 2 轮 B9 要求移出的实现句仍在：输出 137“带由 `commandId` 与序号派生的键”（键的形状）、输出 128 新句“不在写入队列里”、状态与转换表“处理函数在队列之外执行……收件箱在每个边界与收口时写出”、输出 136“不会卡住”的理由句。按 docs/specs/README.md 判据 1，可观察的只有“命令里等自己发的指令、等运行收口不死锁”“重发不重复写”。(3) extensions.md 说“斜杠命令只写诊断”四个码，但输出 136 的 `slash-command-threw` 另写诊断、`late-result-dropped` 也用于命令，列表不全；失败码表的 `aborted` 与已有的工具结果码 `aborted`（codes.ts:71，含义是中止宽限期）同名不同义，表里要写明这一行是对命令处理函数说的（若采纳第 3 条，`waitForRun()` 改成拒绝，这一行的措辞也要改成“调会话指令得 `aborted`；`waitForRun()` 拒绝”）。
+建议改法：照上面三点各改一句；不影响实现。
+
+## 第 2 轮 B1–B12 的落实核对
+- 已落到计划与 Spec 草稿且照字面能实现：B2（`settingsOf`）、B3 的“命令表现算、诊断在全部 mount 之后与重新装配之后各写一次”（`core.failedExtensions`、`core.revoked` 都可读，`reassemble` 会清它们，装配期间新命令被 `assemblyBusy` 挡住，判得出）、B6（`aborted` 写进上下文的结果类型与失败码表）、B8（引用已改成输出 68）、B10（输出 37）、B11（核实不成立，同意）、B12（`model` 为 null）。
+- 落实了但引出新问题：B1（并进收口批本身可行，`settleBatch` 同步、在队列项里；但读收件箱之后的窗口没关，见第 1 条）；B4（撤回按“那一刻”算，但 `Mounts.revoke` 只覆盖运行中且有 `mount` 的扩展，见第 2 条；按定义对象判换版本本身可行：`Assembled.definition` 就是 `defineExtension` 交回的对象，插件宿主的 `implementation()` 每次转调平台句柄、同一代同一对象）；B5（`waitForRun` 以 `aborted` 完成，见第 3 条）。
+- 没落实干净：B9（见第 8 条）。B7 接受取舍，Spec 138 已收窄。
+
+## 未发现问题的方面（仔细检查后）
+- 命令在队列外执行时等自己发的会话指令不死锁：`accept` 的队列项里遇到重新装配会让出、等做完重来（commands.ts `AFTER_REASSEMBLY`），重新装配与关闭都不等命令的 `run`。
+- 派生 id 与 `fork` 目标 id 的幂等（`sha256(sessionId, commandId)`）、`#stage` 同键去重、重开后的 `commandAccepted` 重放：与探针 P3a、P3b 和源码一致。
+- 收口批的结构：`settleBatch` 同步、只在队列项里调用，插在 `runEnded` 之后、`deferredRun` 之前不影响 `projectSession` 的缓冲区投影、门与唤起的判断；关闭会话时先中止、运行照常经 `settleIn` 收口，收件箱随它写出，不需要另加关闭写出。
+- 命令的 `emit` 键 `${commandId}:e${序号}` 与 mount 的外部事实键按来源扩展 id 分开，不撞。
+- 远程调用无时限（nb-runtime peer 只在调用方传时才有），`command.run` 最长 10 分钟不会被远程层截断（第 2 轮 B11 的核实仍成立）。
+- 句柄表对远程调用持引用（`#use`）：浏览器发起的命令不会被空闲关闭，只剩第 7 条里要把新方法加进去。
+- 与 pi 的 `registerCommand`／`ExtensionCommandContext` 比较：pi 的命令可发话触发一轮、可 `waitForIdle`；本设计用 `submit` 效果与 `waitForRun`，取舍已在第 1、2 轮记录，没有新问题。
+
+## 数量
+阻断 0；重要 3（第 1、2、3 条）；建议 5（第 4–8 条）；撤回 0。
+
+## 对计划“待确认”的判断
+计划第 4 版没有“待确认”小节；README 里只有决定 4 标过“计划第 2 版的待确认”。逐项各给一句：
+1. 决定 4（没有会话时只认 `/new`、`/model`，`/plan`、`/mode` 记下模式）：同意；后端不受影响，没有快照只能静态。
+2. 决定 8、9（不给调模型、命令写进会话的内容不在对话里显示）：同意；第一版里 `emit` 的 `conv` 事件模型看得到、用户看不到，计划已列入已知限制并要在作者文档里提醒，与第 5 条的“写入先后”一起写进作者文档即可。
+3. 没有 Agent 模式的会话里 `/plan`、`/mode` 按普通文字发出：同意，与“命令表现算”一致；条件是第 2 条的失效时刻定下来，否则 `requires` 的扩展刚撤回的空档里，同一个会话里这两条命令时有时无。
+有效发现编号：1, 2, 3, 4, 5, 6, 7, 8

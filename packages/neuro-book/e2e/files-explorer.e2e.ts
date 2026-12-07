@@ -1439,7 +1439,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
     });
 
     test("Bot 根（files-explorer 验收 38）：根叫“Bot”不带锁，挂载点写“星璃”，下面是 persona.md、memory/ 与头像、没有凭据文件；改 persona.md 保存落盘；星璃行不能改名删除而 memory/ 可以；头像删不掉并提示；编辑区标签的“在资源管理器中显示”揭示 bots:// 的地址", async ({page}) => {
-        const botDir = join(agentState, "user", "bots", "lyra");
+        const botDir = join(agentState, "bots", "lyra");
         const avatar = (await readdir(botDir)).find((name) => name.startsWith("avatar."));
         expect(avatar).toBeDefined();
         await page.goto(new URL("/?project=book", agentServer.url).href);
@@ -1496,6 +1496,22 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await expect(page.locator("[data-explorer-notice], [data-explorer-report]")).toBeVisible();
         expect(await lstat(join(botDir, avatar as string)).then(() => true, () => false)).toBe(true);
         await expect(item(page, `bots://lyra/${avatar as string}`)).toBeVisible();
+    });
+
+    test("用户资产根里没有 bot 的东西（memory 已知限制里搬迁的一条、验收 7）：展开 user:// 有自己的文件，没有 bots 目录，也没有 .removed- 开头的墓碑；bot 的文件只在“Bot”根下", async ({page}) => {
+        // 先放一个用户文件：根里有别的条目，下面“没有 bots”才不是对着空根断言。
+        await writeFile(join(agentState, "user", "notes.md"), "用户自己的笔记\n");
+        await page.goto(new URL("/?project=book", agentServer.url).href);
+        await expect(tree(page)).toBeVisible();
+        await expand(page, "user://");
+        await expect(item(page, "user://notes.md")).toBeVisible();
+        const names = await page.locator("[data-explorer-row^=\"user://\"] [data-explorer-label]").evaluateAll((labels) => labels.map((node) => node.textContent ?? ""));
+        expect(names).toContain("notes.md");
+        expect(names.filter((name) => name === "bots" || name.startsWith(".removed-"))).toEqual([]);
+        await expect(item(page, "user://bots")).toHaveCount(0);
+        // 同一批文件在 Bot 根下只出现一次。
+        await expand(page, "bots://");
+        await expect(item(page, "bots://lyra")).toBeVisible();
     });
 
     const composer = (page: Page) => page.locator("[data-agent-composer]");

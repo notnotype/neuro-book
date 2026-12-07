@@ -1,0 +1,16 @@
+load: 11.27 12.84 13.75 28/2945 1777725
+node           plain         101.8s exit=0
+web            plain         131.6s exit=0
+browser-test   plain         226.4s exit=0
+node           inc-cold      148.2s exit=0
+web            inc-cold      186.1s exit=0
+browser-test   inc-cold      346.5s exit=0
+node           inc-warm       72.0s exit=0
+web            inc-warm      131.6s exit=0
+browser-test   inc-warm       67.8s exit=0
+node           inc-1file      13.5s exit=0
+web            inc-1file     110.5s exit=0
+browser-test   inc-1file     118.0s exit=0
+parallel-warm-all3  174.7s
+load: 53.96 37.76 28.06 445/3617 2153277
+MEASURE-DONE

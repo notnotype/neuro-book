@@ -1,0 +1,35 @@
+w00043 t31 晋升前补测报告
+worktree：/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31-promo（分支 w00043-t31/promo-tests，5 个提交，只改测试，未改实现）
+
+【与 Spec 对不上（要处理）】
+1. N1：bots.md 输出 3“fork 与人设为空”写“bot:// 仍得 no-owner-root，要写记忆用 bots://<bot id>/memory/…”。真实实现上 fork 写 bots://lyra/memory/note.md 得 permission-denied（yolo 下也是；fork 继承了 yolo，走到执行才被写授权拒绝），目录原样为空。memory.md 输出 2 的表写明“别的 Agent 会话（含 fork 出的会话）写 permission-denied”，bots.md 那半句与它矛盾，应改 bots.md（例如“fork 里改不了记忆；要改回主对话”），不是实现问题。我没有断言“fork 能写 bots://”，而是按 memory.md 输出 2 断言它得 permission-denied，bot:// 得 no-owner-root，bots:// 读得到人设。bots.md 改好句子后这条断言与它一致。
+2. N8 没有对不上：builtin-profiles 输出 20 的“主创打开时不多写 profileChanged”在真实实现上成立。
+
+【每条补了什么、变异】
+N3  bots.test.ts“bot 输出 3：岗位 Profile …”里加断言：agents 为 {allowed:[adhoc], recommended:[adhoc]}、skills 为 {allowed:"all"}、stickers 为 {allowed:["builtin.lyra"]}。
+    变异（profile.ts COMPANION）：stickers 多一项 -> 红；skills 改 [] -> 红；recommended 改 [] -> 红。已恢复。
+N1  新用例“bots 输出 3（fork 的地址）”：fork 的 approvalMode 随 fork 带过来；read bot://persona.md 得 no-owner-root；read bots://lyra/persona.md ok；write bots://lyra/memory/note.md 得 permission-denied，memory 目录仍空。
+    变异：nb-harness session.ts forkSession 的会话头带上 owner -> 红（no-owner-root 断言）。已恢复。
+N2  新用例“bots 验收 11（用户改过人设）”：persona.md 写“自写的角色-甲”，fork 后用户又改成“乙”；fork 的系统块有甲、没有乙、没有 lyra_persona（沿用快照，不读磁盘）；/reload 后没有甲也没有乙、有 lyra_persona 且内容是内置人设。
+    变异：lyra_persona 条件改成总出现 -> 红；改成从不出现 -> 红。N1 的 owner 变异下 N2 也红。已恢复。
+N5  并进“main-conversation 验收 8、bots 验收 10”：Profile 设置用字面 key "nbook.bots.companion" 存 {model:"local/n", approvalMode:"yolo"}（服务商有 m、n 两个模型，默认 main 角色是 m），旧版本与新版本两次打开都带；重开后 (a) 用户放进 user/skills 的 style-guide 经 $ 带上正文（Skill 白名单 all 生效，旧版本没有声明）；(b) 请求用的模型是 n；(c) 升级后新建的星璃会话 approvalMode 为 yolo。stickers 的 <stickers> 原有断言保留。
+    变异：去掉 skills 声明 -> 红（Skill 正文断言）；去掉 stickers 声明 -> 红（<stickers> 断言）；agent.ts 忽略 Profile 设置的 model -> 红（模型断言）；忽略 Profile 设置的 approvalMode -> 红（审批断言）。改 COMPANION_PROFILE 常量的变异在更早的“重新持有”处就挂（旧 bot 记录里的 key 找不到 Profile），不能证明设置断言本身，所以改用后两条 agent.ts 变异。已恢复。
+N7  并进“输出 5（读取导出…）”：读导出前后主对话日志逐事件相同；nbook.bots.memory 的 version 为 "1"、status active。
+    变异：memory.ts 的 version "1" 改 "2" -> 红。“不进日志”这半句没有变异：导出函数只拿到状态，没有写事件的入口，无法造出会写日志的变异，断言只能守住读导出不写事件的外部行为。
+N8  builtin-profiles.test.ts 新用例“已有的主创会话重开…”：建主创会话跑一轮，日志里 profileChanged 为 1 条；关世界、同一状态根重开、再跑一轮，profileChanged 与重开前逐条相同。已在真实实现上跑过，成立。
+    变异：main.ts 的 version 改成每次构造递增的值（模拟 Profile 哈希在重开时变化）-> 红。没有找到“自然”的、只在重开才暴露的变异（升版本只会让两次一致地变），已恢复；这条是守“哈希不随按需交出规则扩展变化”的回归。
+没补（按说明）：N4、persona.md 不写关系阶段、read-failed 分支、work 一条 If、pickProfile 接线；N6 也没补。
+
+【验证】（在 worktree 里，负载 7 到 30 波动）
+- bun test --timeout 60000 src/plugins/bots src/plugins/agent：1134 个用例，1 个失败：src/plugins/agent/resources.test.ts:605“会话的根带标题与 Profile…”（期望数不对），当时负载约 30；单独重跑该文件 37 过 0 败（/tmp/w00043-promo/t31/tests-bun.txt 里是整批输出）。判为负载偶发，不是本次改动（本次没碰那文件与相关实现），但整批命令严格讲没有退出 0，我没有为它再跑一整批（10 分钟）。我改过的两个文件各自的用例都过：bots.test.ts 的相关用例与 builtin-profiles.test.ts 的新用例单独跑均过。
+- bun run typecheck（packages/neuro-book）退出 0
+- bun run docs:check（仓库根）退出 0
+- bun run governance:check（仓库根）退出 0，failures 为空
+- 不跑 e2e。
+
+【提交】（均为中文 Conventional Commit，末尾（w00043 t31 晋升），未 push）
+6e1ef278c test(bots) 声明断言（N3）
+9030d2f32 test(bots) fork 地址与人设换前后（N1、N2）
+d349d9744 test(bots) 同 key 升版本后 Profile 设置与 Skill（N5）
+6a4701817 test(bots) 读取导出不写事件不改 version（N7）
+52fd3f3c6 test(agent) 主创重开不多写 profileChanged（N8）

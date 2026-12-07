@@ -54,11 +54,9 @@
     "#scripts/*": "./scripts/*"
   },
   "scripts": {
-    "postinstall": "bun run --cwd packages/neuro-agent-harness build",
+    "postinstall": "bun run --cwd packages/neuro-agent-harness build && bun scripts/git/install-hooks.ts",
     "github:labels": "bun scripts/ci/github-labels.ts",
     "governance:check": "bun scripts/ci/agent-governance.ts",
-    "governance:context": "bun scripts/cli/agent-context.ts",
-    "governance:worktree": "bun scripts/cli/create-agent-worktree.ts",
     "docs:check": "bun scripts/ci/check-documentation.ts",
     "test:affected": "bun scripts/cli/test-affected.ts",
     "release": "bun scripts/release/release.ts",

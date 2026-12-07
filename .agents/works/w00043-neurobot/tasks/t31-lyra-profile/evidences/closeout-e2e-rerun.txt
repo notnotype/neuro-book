@@ -1,0 +1,177 @@
+
+Running 7 tests using 2 workers
+
+  ✘  2 e2e/agent-conversation.e2e.ts:727:1 › 分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去 (19.4s)
+  ✘  1 e2e/agent-subagents.e2e.ts:113:1 › 验收 2：子会话要审批，停在父会话输入框上方、标来源，输入框照常可用；在父会话批了子会话接着跑 (26.2s)
+  ✓  4 e2e/agent-conversation.e2e.ts:760:1 › 输入框：@ 引用项目文件；/rename、/model、/new；草稿切会话、刷新后还在；上方向键调历史 (58.6s)
+  ✘  3 e2e/bots-chat.e2e.ts:621:1 › view.md 验收 7：两个窗口都开着消息视图，两个都没回过话的 bot：第一个窗口里置顶先建的那个，两个窗口的 bot 一页与头像列都随即把她排在最前；第二个窗口里取消置顶，两处随即回到置顶之前的次序（后建的在前） (1.0m)
+  ✓  5 e2e/agent-conversation.e2e.ts:1050:1 › 方案认得、挂载点不存在的地址（resources 切片 3）：点对话里的引用，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用 (24.4s)
+  ✘  7 e2e/page-agent.e2e.ts:365:5 › 多个窗口 › 验收 2（去掉 2 分钟那一步）：同一作品三个窗口加一个别的作品的窗口：有真实输入的被选中、别的作品的不被选中；用户切到另一个窗口仍用上次的；上次的转后台后改用新的；同一作品的窗口都没了得 no-window (19.4s)
+  ✓  6 e2e/page-agent-guide.e2e.ts:493:1 › 验收 10（下拉）：在打开的下拉里带 dim 高亮一项，下拉的其它项也压暗，目标项不暗 (44.8s)
+
+
+  1) e2e/agent-conversation.e2e.ts:727:1 › 分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去 ──────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-explorer-row]').first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 15000ms
+      - waiting for locator('[data-explorer-row]').first()
+
+
+      68 | async function openConversation(page: Page): Promise<void> {
+      69 |     await page.goto(new URL("/?project=book", server.url).href);
+    > 70 |     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+         |                                                               ^
+      71 |     await page.keyboard.press("Control+Shift+P");
+      72 |     await page.keyboard.type("打开对话");
+      73 |     await page.keyboard.press("Enter");
+        at openConversation (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-conversation.e2e.ts:70:63)
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-conversation.e2e.ts:729:5
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts-分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts-分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts-分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts-分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) e2e/agent-subagents.e2e.ts:113:1 › 验收 2：子会话要审批，停在父会话输入框上方、标来源，输入框照常可用；在父会话批了子会话接着跑 ────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-explorer-row]').first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 15000ms
+      - waiting for locator('[data-explorer-row]').first()
+
+
+      67 | async function openConversation(page: Page): Promise<void> {
+      68 |     await page.goto(new URL("/?project=book", server.url).href);
+    > 69 |     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+         |                                                               ^
+      70 |     await page.keyboard.press("Control+Shift+P");
+      71 |     await page.keyboard.type("打开对话");
+      72 |     await page.keyboard.press("Enter");
+        at openConversation (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-subagents.e2e.ts:69:63)
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-subagents.e2e.ts:114:5
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-subagents.e2e.ts-验收--7417b-上方、标来源，输入框照常可用；在父会话批了子会话接着跑/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-subagents.e2e.ts-验收--7417b-上方、标来源，输入框照常可用；在父会话批了子会话接着跑/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-subagents.e2e.ts-验收--7417b-上方、标来源，输入框照常可用；在父会话批了子会话接着跑/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-subagents.e2e.ts-验收--7417b-上方、标来源，输入框照常可用；在父会话批了子会话接着跑/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) e2e/bots-chat.e2e.ts:621:1 › view.md 验收 7：两个窗口都开着消息视图，两个都没回过话的 bot：第一个窗口里置顶先建的那个，两个窗口的 bot 一页与头像列都随即把她排在最前；第二个窗口里取消置顶，两处随即回到置顶之前的次序（后建的在前） 
+
+    Test timeout of 60000ms exceeded.
+
+    Error: locator.click: Test ended.
+    Call log:
+      - waiting for locator('[data-rail="auxiliarybar"]').locator('[data-rail-segment="foot"] [data-messages-open="bot"]')
+        - locator resolved to <button type="button" tabindex="-1" data-rail-item="" data-v-dff510ee="" data-state="closed" aria-label="全部 bot" data-messages-open="bot" data-grace-area-trigger="" class="acv-segment__item nb-ui-focus-ring">…</button>
+      - attempting click action
+        - waiting for element to be visible, enabled and stable
+        - element is visible, enabled and stable
+        - scrolling into view if needed
+        - done scrolling
+        - performing click action
+
+
+      540 |     const wanted = surface === "list" ? "expanded" : "collapsed";
+      541 |     if (await aux(page).getAttribute("data-rail-state") !== wanted) {
+    > 542 |         if (surface === "list") await aux(page).locator("[data-rail-segment=\"foot\"] [data-messages-open=\"bot\"]").click();
+          |                                                                                                                      ^
+      543 |         else await aux(page).locator("[data-rail-toggle]").click();
+      544 |     }
+      545 |     await expect(aux(page)).toHaveAttribute("data-rail-state", wanted);
+        at showSurface (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/bots-chat.e2e.ts:542:118)
+        at orderOf (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/bots-chat.e2e.ts:551:5)
+        at expectEverywhere (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/bots-chat.e2e.ts:638:63)
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/bots-chat.e2e.ts:643:5
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/bots-chat.e2e.ts-view-md-验-ae3fb-口里取消置顶，两处随即回到置顶之前的次序（后建的在前）/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/bots-chat.e2e.ts-view-md-验-ae3fb-口里取消置顶，两处随即回到置顶之前的次序（后建的在前）/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/bots-chat.e2e.ts-view-md-验-ae3fb-口里取消置顶，两处随即回到置顶之前的次序（后建的在前）/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/bots-chat.e2e.ts-view-md-验-ae3fb-口里取消置顶，两处随即回到置顶之前的次序（后建的在前）/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) e2e/page-agent.e2e.ts:365:5 › 多个窗口 › 验收 2（去掉 2 分钟那一步）：同一作品三个窗口加一个别的作品的窗口：有真实输入的被选中、别的作品的不被选中；用户切到另一个窗口仍用上次的；上次的转后台后改用新的；同一作品的窗口都没了得 no-window 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-explorer-row]').first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 15000ms
+      - waiting for locator('[data-explorer-row]').first()
+
+
+      315 |         await page.setViewportSize({width, height: 900});
+      316 |         await page.goto(new URL(`/?project=${project}`, auto.server.url).href);
+    > 317 |         if (project === "book") await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+          |                                                                                           ^
+      318 |         else await expect(page.locator("[data-activity-item]").first()).toBeVisible();
+      319 |         return page;
+      320 |     }
+        at openWindow (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/page-agent.e2e.ts:317:91)
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/page-agent.e2e.ts:366:19
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4 failed
+    e2e/agent-conversation.e2e.ts:727:1 › 分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去 ───────────────────────────
+    e2e/agent-subagents.e2e.ts:113:1 › 验收 2：子会话要审批，停在父会话输入框上方、标来源，输入框照常可用；在父会话批了子会话接着跑 ─────────────
+    e2e/bots-chat.e2e.ts:621:1 › view.md 验收 7：两个窗口都开着消息视图，两个都没回过话的 bot：第一个窗口里置顶先建的那个，两个窗口的 bot 一页与头像列都随即把她排在最前；第二个窗口里取消置顶，两处随即回到置顶之前的次序（后建的在前） 
+    e2e/page-agent.e2e.ts:365:5 › 多个窗口 › 验收 2（去掉 2 分钟那一步）：同一作品三个窗口加一个别的作品的窗口：有真实输入的被选中、别的作品的不被选中；用户切到另一个窗口仍用上次的；上次的转后台后改用新的；同一作品的窗口都没了得 no-window 
+  3 passed (3.5m)
+
+Running 4 tests using 1 worker
+
+  ✓  1 e2e/agent-conversation.e2e.ts:727:1 › 分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去 (7.8s)
+  ✓  2 e2e/agent-subagents.e2e.ts:113:1 › 验收 2：子会话要审批，停在父会话输入框上方、标来源，输入框照常可用；在父会话批了子会话接着跑 (7.6s)
+  ✓  3 e2e/bots-chat.e2e.ts:621:1 › view.md 验收 7：两个窗口都开着消息视图，两个都没回过话的 bot：第一个窗口里置顶先建的那个，两个窗口的 bot 一页与头像列都随即把她排在最前；第二个窗口里取消置顶，两处随即回到置顶之前的次序（后建的在前） (24.4s)
+  ✓  4 e2e/page-agent.e2e.ts:365:5 › 多个窗口 › 验收 2（去掉 2 分钟那一步）：同一作品三个窗口加一个别的作品的窗口：有真实输入的被选中、别的作品的不被选中；用户切到另一个窗口仍用上次的；上次的转后台后改用新的；同一作品的窗口都没了得 no-window (25.0s)
+
+  4 passed (1.3m)

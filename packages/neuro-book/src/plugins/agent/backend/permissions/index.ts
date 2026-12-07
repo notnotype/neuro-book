@@ -15,6 +15,7 @@ import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {Rule} from "../../shared/permissions";
 import type {ToolSubject} from "../../shared/points";
 import {EVAL_TOOL} from "../eval/tool";
+import type {ProjectNames} from "../project-names";
 import {filesFor} from "../resources";
 import type {OwnerRoots} from "../../shared/owner-roots";
 import {readProjectRules} from "./project-rules";
@@ -36,10 +37,12 @@ export interface PermissionHookOptions {
     readonly report: (code: string, message: string, params?: Record<string, unknown>) => void;
     /** 归属插件的登记（resources.md 输出 22）：钩子展开地址与自有目录，与执行用同一份，同一个地址两处改写成同一个全局地址。 */
     readonly ownerRoots: OwnerRoots;
+    /** 主项目的短名（resources.md 输出 1）：同上，与执行用同一份，本书的短名写法两处都改写成 id 写法。 */
+    readonly projectNames: ProjectNames;
 }
 
 export function createPermissionHook(options: PermissionHookOptions): ApproveHook {
-    const files = filesFor(options.files, options.ownerRoots);
+    const files = filesFor(options.files, options.ownerRoots, options.projectNames);
     return createApprovalHook({
         files,
         userRules: options.userRules,

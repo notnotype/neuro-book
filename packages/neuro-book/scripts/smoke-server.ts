@@ -12,19 +12,25 @@
  * 停止时关库（WAL 文件收回），重启后读到同一个值；S9 状态根里先放一份带注释的 `settings.json`，以客户端身份经
  * `nbook.settings/user`（合同版本 2）写一个键，注释与其余内容保留；以 `nbook.settings` 的身份整份读出这份文件，拿旧的
  * 修订号整份写被拒为 `conflict`、文件不变；文件改坏后服务端照常启动，日志里有“配置文件当前无效”的诊断；S10 同一状态根
- * 再起一个打包产物：以 1 退出，致命诊断 `runtime.state-root.busy` 带第一个的地址，第一个不受影响、照常以 0 退出。
+ * 再起一个打包产物：以 1 退出，致命诊断 `runtime.state-root.busy` 带第一个的地址，第一个不受影响、照常以 0 退出；
+ * S11 状态迁移（docs/specs/runtime/state-migrations.md 的 Smoke）：上一版的状态根夹具（`src/server/state-migrations/fixtures/`，两份各一遍）
+ * 起一次，迁移通过、账本里 0001 是 `applied`、bot 目录在新位置且字节与夹具相同，停止后再起一次什么都不改；`user/bots` 与非空 `bots`
+ * 并存的状态根以 78 退出、写出 `runtime.state-migration.failed`、认领已放下、两处不动；账本里有本版本不认识的迁移的状态根以 79 退出、
+ * 账本不动。
  * 任一场景失败或未执行都以非零退出；状态根放在测试临时根下，结束时删除。
  */
 
 import {existsSync} from "node:fs";
-import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {cp, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join, resolve} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {WIRE_PROTOCOL_VERSION} from "@notnotype/nb-runtime/remote";
 
+import {queryNeuroBook} from "nbook/server/instance";
 import {createProjectRegistry} from "nbook/server/projects/registry";
+import {filesUnder, FIXTURES, FIXTURE_SOURCES, RESIDUE, RESIDUE_MOVED} from "nbook/server/state-migrations/testing/upgrade-fixtures";
 import {BROWSER_PROTOCOL_VERSION} from "nbook/shared/browser-bootstrap";
 
 const packageRoot = resolve(import.meta.dir, "..");
@@ -166,6 +172,45 @@ function handshake(rpcPort: number, origin: string, bind: {readonly project: str
     });
     socket.addEventListener("close", () => resolve(null));
     return promise;
+}
+
+/** 状态根下全部文件的内容（相对路径到 base64）：比较两次之间有没有变。 */
+async function treeOf(directory: string): Promise<Record<string, string>> {
+    const tree: Record<string, string> = {};
+    if (!existsSync(directory)) return tree;
+    for (const [path, bytes] of await filesUnder(directory)) tree[path] = bytes.toString("base64");
+    return tree;
+}
+
+/** S11 的升级一段：夹具放成状态根起两次。交回结果与证据。 */
+async function upgradeFromFixture(root: string, source: string): Promise<{readonly ok: boolean; readonly evidence: string}> {
+    const stateRoot = join(root, `S11-${source}`);
+    await cp(join(FIXTURES, source, "user"), join(stateRoot, "user"), {recursive: true});
+    const fixture = await filesUnder(join(FIXTURES, source, "user", "bots"));
+
+    const first = run({NBOOK_STATE_ROOT: stateRoot, NBOOK_PORT: "0"});
+    const health = (await fetch(`${await first.url}api/runtime/health`)).status;
+    first.stop("stdin");
+    const firstCode = await first.exit;
+    const migrated = await filesUnder(join(stateRoot, "bots"));
+    // bot 目录与夹具逐字节相同；只有手加的目录残留改了名。
+    const expected = [...fixture].map(([path, bytes]) => [path.replace(`lyra/${RESIDUE}/`, `lyra/${RESIDUE_MOVED}/`), bytes] as const);
+    const sameBytes = expected.every(([path, bytes]) => migrated.get(path)?.equals(bytes) === true);
+    const ledger = JSON.parse(await readFile(join(stateRoot, "state-migrations.json"), "utf8")) as {migrations?: Array<{id?: unknown; state?: unknown}>};
+    const applied = ledger.migrations?.some((entry) => entry.id === "0001-bots-out-of-user" && entry.state === "applied") === true;
+    const legacyGone = !existsSync(join(stateRoot, "user", "bots"));
+    const afterFirst = {ledger: await readFile(join(stateRoot, "state-migrations.json"), "utf8"), log: await readFile(join(stateRoot, "logs", "state-migrations.log"), "utf8"), bots: await treeOf(join(stateRoot, "bots"))};
+
+    const second = run({NBOOK_STATE_ROOT: stateRoot, NBOOK_PORT: "0"});
+    const secondHealth = (await fetch(`${await second.url}api/runtime/health`)).status;
+    second.stop("stdin");
+    const secondCode = await second.exit;
+    const afterSecond = {ledger: await readFile(join(stateRoot, "state-migrations.json"), "utf8"), log: await readFile(join(stateRoot, "logs", "state-migrations.log"), "utf8"), bots: await treeOf(join(stateRoot, "bots"))};
+    const unchanged = JSON.stringify(afterFirst) === JSON.stringify(afterSecond);
+    return {
+        ok: health === 200 && firstCode === 0 && sameBytes && applied && legacyGone && secondHealth === 200 && secondCode === 0 && unchanged,
+        evidence: `${source}: health=${String(health)} exit=${String(firstCode)} bytes-same=${String(sameBytes)} files=${String(expected.length)} ledger-applied=${String(applied)} legacy-gone=${String(legacyGone)} second-health=${String(secondHealth)} second-exit=${String(secondCode)} second-unchanged=${String(unchanged)}`,
+    };
 }
 
 async function main(): Promise<number> {
@@ -331,11 +376,45 @@ async function main(): Promise<number> {
             // 占用提示没带地址时（CI 上出现过：认领探测 3 秒内没得到应答会写“没有应答”那一条、不带地址），要看第二个实例到底写了什么。
             evidence: `second-exit=${String(secondCode)} busy-has-url=${String(busy.includes(firstUrl))} first-health=${String(firstHealth)} first-exit=${String(firstCode)}${busy.includes(firstUrl) ? "" : ` first-url=${firstUrl} second-stderr=${JSON.stringify(second.stderr().slice(-800))}`}`,
         });
+
+        const upgrades = [];
+        for (const source of FIXTURE_SOURCES) upgrades.push(await upgradeFromFixture(root, source));
+
+        // 迁移失败：user/bots 与非空的 bots 并存。以 78 退出、认领已放下（问认领得到“没有实例”）、两处原样。
+        const s11Both = join(root, "S11-both");
+        await mkdir(join(s11Both, "user", "bots", "old"), {recursive: true});
+        await mkdir(join(s11Both, "bots", "new"), {recursive: true});
+        await writeFile(join(s11Both, "user", "bots", "old", "persona.md"), "旧位置的人设");
+        await writeFile(join(s11Both, "bots", "new", "persona.md"), "新位置的人设");
+        const bothBefore = JSON.stringify([await treeOf(join(s11Both, "user")), await treeOf(join(s11Both, "bots"))]);
+        const failing = run({NBOOK_STATE_ROOT: s11Both, NBOOK_PORT: "0"});
+        const failingCode = await failing.exit;
+        const failedLine = failing.stderr().split("\n").find((line) => line.includes("runtime.state-migration.failed")) ?? "";
+        const claimGone = (await queryNeuroBook(s11Both)).state === "none";
+        const bothAfter = JSON.stringify([await treeOf(join(s11Both, "user")), await treeOf(join(s11Both, "bots"))]);
+
+        // 装回旧版本：账本里有本版本清单里没有的迁移。以 79 退出、账本原样。
+        const s11Newer = join(root, "S11-newer");
+        await mkdir(s11Newer, {recursive: true});
+        const futureLedger = JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0", at: "2099-01-01T00:00:00.000Z"}]});
+        await writeFile(join(s11Newer, "state-migrations.json"), futureLedger);
+        const newer = run({NBOOK_STATE_ROOT: s11Newer, NBOOK_PORT: "0"});
+        const newerCode = await newer.exit;
+        const newerLine = newer.stderr().split("\n").find((line) => line.includes("runtime.state-migration.newer")) ?? "";
+        const ledgerKept = (await readFile(join(s11Newer, "state-migrations.json"), "utf8")) === futureLedger;
+
+        results.push({
+            id: "S11",
+            ok: upgrades.every((upgrade) => upgrade.ok)
+                && failingCode === 78 && failedLine.includes("both-present") && claimGone && bothBefore === bothAfter
+                && newerCode === 79 && newerLine.includes("9999-from-the-future") && ledgerKept,
+            evidence: `${upgrades.map((upgrade) => upgrade.evidence).join(" | ")} | both: exit=${String(failingCode)} failed-line=${String(failedLine.includes("both-present"))} claim-released=${String(claimGone)} untouched=${String(bothBefore === bothAfter)} | newer: exit=${String(newerCode)} newer-line=${String(newerLine.includes("9999-from-the-future"))} ledger-kept=${String(ledgerKept)}`,
+        });
     } finally {
         await rm(root, {recursive: true, force: true});
     }
     console.log(JSON.stringify({schema: "nbook.smoke/server/v1", results}, null, 2));
-    const expected = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10"];
+    const expected = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "S11"];
     const complete = expected.every((id) => results.some((result) => result.id === id));
     return complete && results.every((result) => result.ok) ? 0 : 1;
 }

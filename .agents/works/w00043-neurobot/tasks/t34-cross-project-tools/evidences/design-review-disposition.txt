@@ -1,0 +1,16 @@
+w00043 t34 计划第 1 稿的设计审查处理（2026-12-07）
+
+审查者：Sonnet 9 条（重要 6、建议 3，design-review-sonnet.txt），读代码核对后全部成立。
+
+改（进第 2 稿）
+1 取书函数放错层（重要）：canon/backend 里的 PROJECT_PARAMETER 与 withWorld 新签名，plot 按架构规则（跨插件运行时导入只指向对方 shared/contracts.ts）引不到，withWorld 绑的 canonWorldContract 也复用不了。拆成只依赖 ProjectsService 的底层取书函数与参数声明，放 src/shared/（例如 book-ref.ts）；canon 的 withWorld 在它之上；t48 的 plot 方法用同一个底层函数、各绑自己的合同。
+3 bot 子会话里“临时帮手”（defaultTools:false）没有设定工具，其 WORK 写死 project://：计划补一条：盘点里把“bot 的子会话”拆开写（有哪些工具、有没有书）；临时帮手 WORK 里关于书的那句改成“有作品时是 project://，没有时用 projects://<短名>/…”，随 t34 的提示词切片改；它仍不加设定工具（不扩范围）。
+4 作品标注放行首并总是标：写了 project 的调用标 “作品：<短名>”，放在第一行之前一行（行首），写入回话无论是否写了 project 一律标作品名（防漏写时静默回落到本书）；现有测试取版本的正则不受影响。
+5 unknown-project 的文字：只对模型讲短名，不回显项目 id；区分“模型写的名字对不上”与“会话头里的作品已不在书架”两种来源（后者不叫模型改 project，说明这个会话所属的书已移出书架）；列出已登记作品时带书名；识别 project://（模型把它写进参数时给提示）。
+6 测试设计：用例 4（带 A 书版本串写 B 书被拒）会因两本书版本号不同而通过，改成两本书构造成相同版本号与摘要的场景，或删掉这条；真实会话用例的搭法改成照 t33 的 `permissions.test.ts` 里 projectWorld（真实项目子进程加真实 nbook.agent；agentWorld 没有项目支持，auto-review.test.ts 那组是手工拼插件）并加上 canon 服务端入口与第二本书登记；补用例：不写 project 回落到本书、子会话继承、canon_tree 与 canon_lookup、空串；切片 3 拆成两片。
+7 审批对象：给设定工具声明 subjects，交出 {kind:"project", value:<短名或 id>}（写了 project 时），让 auto 审批模型看得出“这是别的书”；读 hook/judge 与审批提示词确认它怎么用，写进计划，用例里不跑审批模型（脚本化）。
+8 星璃 role 里的那一句：不加（参数说明已在工具描述与 addresses.md），去掉“先看 AGENTS.md”的条件流程。t31 不用写这一句。
+9 Spec 改动清单补输出 2、16、26 与“版本串”术语；新条目编号写 Spec 时先看 t48 已提交的最大号，不预占“27 起”。
+
+接受取舍（写进计划的已知限制，不加机制）
+2 作品层规则：permissions/project-rules.ts 只读会话头那本书的 .nbook/permissions.json，带 project 写别的书时目标书里按工具名写的拒绝或询问规则不生效。这是对设定写入的新路径，与文件类工具经 projects:// 写别的书的现有限制同类（permissions.md 输出 8）。按开发者 2026-12-02 的“审批规则保持最低限度、边角记已知限制”，不为这条加读目标书规则文件的机制；计划里把“不是新增口子”改成如实说明。汇报里让开发者知道。

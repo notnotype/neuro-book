@@ -33,10 +33,10 @@ updated: 2026-12-03
 
 ## 当前状态
 
-2026-12-01 经 nbdev 新建。2026-12-03 [计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写、已答。
+2026-12-07：S1 至 S3 做完并合入 master（迁移运行器与启动序列、0001 与 bots 换位置、上一版夹具与冒烟）；CHANGELOG 已写；实现审查（Sonnet）见 [`evidences/impl-review-sonnet.txt`](evidences/impl-review-sonnet.txt)。Spec 晋升前逐句核对（Sonnet）：没有“没实现”的句子，6 处与字面不一致已改准 Spec，5 条缺测试已补并合入（变异检查都按预期失败），见 [`promotion-check-sonnet.txt`](evidences/promotion-check-sonnet.txt) 与 [`promotion-tests-report.txt`](evidences/promotion-tests-report.txt)。没补的：失败说明文字（T6）、进程级字段与 schema 2（T7）按“过度防御不改”处理，桌面壳整体验收 21（T8）没有壳级用例，晋升时在验收句里标“人工”。待开发者批准晋升（与 t31 一起问）。
 
 ## 下一步
 
-1. [计划](plan.md)第 2 稿已按[处理表](evidences/design-review-disposition.txt)写好（2026-12-07）：先给开发者看要点（范围、退出码 78 与 79、账本结构、夹具与冒烟），确认后做第 2 稿的设计审查（快速审查：Opus 加 omp `@review`，碰启动顺序、账本格式与退出码合同）。
-2. S1–S3（运行器与启动序列、0001 与 bots 换位置、上一版夹具与冒烟）；不再有 S4。
-3. 不属于本 Task 的已知问题，另开 nb-host 的 Task：认领在 `<根>/server.sock` 路径超过 100 字节时按进程环境选地址（`nb-host/src/server/claim.ts:136-142`），两个环境不同的进程可能同时认领同一个状态根（omp 审查第 1 条）；迁移依赖认领的独占。
+1. 晋升：`state-migrations.md` 改 `implemented`，补“实现合同”与证据三行；server-host、desktop-shell、cli、bots、memory 里 t27 的 planned 标记去掉；注册表一行移到已实现。
+2. 不属于本 Task 的已知问题，另开 nb-host 的 Task：认领在 `<根>/server.sock` 路径超过 100 字节时按进程环境选地址（`nb-host/src/server/claim.ts:136-142`），两个环境不同的进程可能同时认领同一个状态根（omp 审查第 1 条）；迁移依赖认领的独占。
+3. 晋升后本 Task 改 done，删 `w00043-t27`、`w00043-t27-review` worktree 与分支。

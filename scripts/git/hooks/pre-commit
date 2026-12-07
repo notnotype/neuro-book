@@ -1,0 +1,3 @@
+#!/bin/sh
+# 见 scripts/git/pre-commit.ts；由根 package.json 的 postinstall 设 core.hooksPath 指向本目录。
+exec bun scripts/git/pre-commit.ts

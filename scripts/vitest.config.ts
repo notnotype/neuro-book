@@ -21,6 +21,7 @@ export default defineConfig({
         include: [
             "scripts/ci/**/*.test.ts",
             "scripts/cli/**/*.test.ts",
+            "scripts/git/**/*.test.ts",
             "scripts/utils/**/*.test.ts",
             "scripts/release/**/*.test.ts",
         ],

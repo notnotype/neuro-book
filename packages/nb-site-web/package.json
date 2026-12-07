@@ -13,7 +13,7 @@
         "preview": "vite preview",
         "test": "bun test && vitest run",
         "test:e2e": "vite build && playwright test -c e2e/playwright.config.ts",
-        "typecheck": "vue-tsc --noEmit && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p e2e/tsconfig.json"
+        "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc --noEmit -p tsconfig.tests.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tests.tsbuildinfo && tsc --noEmit -p e2e/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/e2e-tsconfig.tsbuildinfo"
     },
     "dependencies": {
         "@notnotype/nb-site-feedback-contract": "workspace:*",

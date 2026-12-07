@@ -5,8 +5,10 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {readFile, rm, writeFile} from "node:fs/promises";
+import {existsSync} from "node:fs";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {createServer} from "node:net";
+import type {AddressInfo} from "node:net";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -106,6 +108,50 @@ describe("自有服务端", () => {
         await other.claim.release();
     }, 60_000);
 
+    it("自己的服务端以 78 退出、但退出前状态根已被别的进程认领：交回 taken，不报迁移失败的专门说明（输出 5：被抢先先于 78、79 的说明判断）", async () => {
+        const root = nextRoot();
+        const entry = join(tmp, `lost-${String(sequence)}.ts`);
+        await writeFile(entry, `
+import {existsSync, watch} from "node:fs";
+import {join} from "node:path";
+import {claimNeuroBook} from ${JSON.stringify(INSTANCE)};
+const root = process.env.NBOOK_STATE_ROOT;
+const claimed = await claimNeuroBook({stateRoot: root, kind: "product", report: () => {}});
+if (!claimed.ok) process.exit(9);
+await claimed.claim.release();
+await Bun.write(join(root, "released"), "1");
+// 等测试方认领了同一个状态根，再以迁移失败的退出码结束。
+await new Promise((resolve) => {
+    const trigger = join(root, "exit-78");
+    const watcher = watch(root, () => {
+        if (!existsSync(trigger)) return;
+        watcher.close();
+        resolve(undefined);
+    });
+    if (existsSync(trigger)) {
+        watcher.close();
+        resolve(undefined);
+    }
+});
+process.exit(78);
+`);
+        const server = start({stateRoot: root, entry});
+        let crashed = false;
+        server.onUnexpectedExit(() => (crashed = true));
+        await waitUntil("拉起的服务端放下了自己的认领", () => existsSync(join(root, "released")));
+        const other = await claimNeuroBook({stateRoot: root, kind: "product", report: () => undefined});
+        if (!other.ok) throw new Error(other.reason);
+        try {
+            other.claim.publish({url: "http://127.0.0.1:1/", rpcUrl: "ws://127.0.0.1:2/rpc", extra: {plugins: {safeMode: false, items: []}}});
+            await writeFile(join(root, "exit-78"), "1");
+            expect(await server.started).toMatchObject({kind: "taken", instance: {pid: process.pid}});
+            await server.ended;
+            expect(crashed).toBe(false);
+        } finally {
+            await other.claim.release();
+        }
+    }, 60_000);
+
     it("拉起的服务端在环境里标明运行形态是桌面（遥测按它分组），继承来的同名变量不算", async () => {
         const root = nextRoot();
         const server = start({stateRoot: root, entry: SCRIPTED, env: {...ENV, [RUN_FORM_ENV]: "cli"}});
@@ -182,6 +228,31 @@ setInterval(() => {}, 1000);
             if (alive(ready.pid)) process.kill(-ready.pid, "SIGKILL");
         }
     }, 60_000);
+});
+
+describe("状态迁移没有放行（输出 5，state-migrations 验收 8）", () => {
+    const cases = [
+        {code: 78, name: "账本读不懂", ledger: "{not json", says: "整理已有的数据，这一步没有完成"},
+        {code: 79, name: "账本里有本版本不认识的迁移", ledger: JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0", at: "2099-01-01T00:00:00.000Z"}]}), says: "已经被更新版本的 NeuroBook 整理过"},
+    ] as const;
+    for (const {code, name, ledger, says} of cases) {
+        it(`${name}：服务端以 ${String(code)} 退出，详情是专门的说明；上次的端口被占着也不报端口`, async () => {
+            const root = nextRoot();
+            await mkdir(root, {recursive: true});
+            await writeFile(join(root, "state-migrations.json"), ledger);
+            const holder = createServer();
+            await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve));
+            const port = (holder.address() as AddressInfo).port;
+            try {
+                const outcome = await start({stateRoot: root, ports: {http: port, rpc: port + 1}}).started;
+                expect(outcome).toEqual({kind: "failed", exitCode: code, detail: expect.stringContaining(says)});
+                if (outcome.kind === "failed") expect(outcome.detail).not.toContain("端口");
+                expect((await queryNeuroBook(root)).state).toBe("none");
+            } finally {
+                await new Promise<void>((resolve) => holder.close(() => resolve()));
+            }
+        }, 60_000);
+    }
 });
 
 describe("服务端输出的日志", () => {

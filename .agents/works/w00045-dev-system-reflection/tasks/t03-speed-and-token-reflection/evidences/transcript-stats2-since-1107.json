@@ -1,0 +1,466 @@
+{
+ "mainCallContextTokens": {
+  "p25": 227399,
+  "p50": 374169,
+  "p75": 559617,
+  "p90": 734003,
+  "mean": 408529
+ },
+ "mainContextReadShareByBucket": {
+  "<100k": 0.006,
+  "100-200k": 0.064,
+  "200-400k": 0.249,
+  "400-700k": 0.441,
+  ">700k": 0.241
+ },
+ "mainCallsByBucket": {
+  "<100k": 3783,
+  "100-200k": 23310,
+  "200-400k": 46760,
+  "400-700k": 46233,
+  ">700k": 16447
+ },
+ "toolCount": {
+  "main": {
+   "search": 29656,
+   "read": 34346,
+   "git": 9159,
+   "other": 10882,
+   "Skill": 149,
+   "Write": 5295,
+   "Edit": 3623,
+   "Read": 6872,
+   "governance": 572,
+   "script": 14388,
+   "Agent": 1388,
+   "ToolSearch": 464,
+   "SendMessage": 129,
+   "test": 10480,
+   "typecheck/build": 4416,
+   "omp": 141,
+   "omp(bg)": 564,
+   "e2e": 2692,
+   "read(bg)": 292,
+   "process": 615,
+   "TaskStop": 254,
+   "other(bg)": 616,
+   "test(bg)": 269,
+   "AskUserQuestion": 227,
+   "WebSearch": 79,
+   "WebFetch": 59,
+   "typecheck/build(bg)": 119,
+   "ExitPlanMode": 7,
+   "EnterPlanMode": 5,
+   "e2e(bg)": 417,
+   "Monitor": 226,
+   "git(bg)": 84,
+   "search(bg)": 26,
+   "process(bg)": 13,
+   "ScheduleWakeup": 98,
+   "script(bg)": 128,
+   "nbdev": 1644,
+   "nbdev(bg)": 509,
+   "bash": 9,
+   "CronCreate": 286,
+   "CronDelete": 182,
+   "Grep": 440,
+   "TaskCreate": 105,
+   "TaskUpdate": 202,
+   "ListAgents": 8,
+   "CronList": 9,
+   "bash_placeholder": 2,
+   "Glob": 8
+  },
+  "sub": {
+   "git": 5623,
+   "read": 40408,
+   "search": 33373,
+   "other": 6550,
+   "Write": 1670,
+   "Edit": 2279,
+   "typecheck/build(bg)": 151,
+   "typecheck/build": 1859,
+   "ToolSearch": 304,
+   "process": 611,
+   "other(bg)": 376,
+   "Read": 6708,
+   "script": 4801,
+   "SubagentHandback": 1393,
+   "e2e": 713,
+   "TaskStop": 140,
+   "WebFetch": 616,
+   "Skill": 5,
+   "test": 3927,
+   "governance": 184,
+   "test(bg)": 121,
+   "bash": 66,
+   "governance(bg)": 1,
+   "Monitor": 524,
+   "nbdev": 76,
+   "nbdev(bg)": 19,
+   "search(bg)": 9,
+   "git(bg)": 22,
+   "read(bg)": 162,
+   "Agent": 1,
+   "script(bg)": 38,
+   "e2e(bg)": 109,
+   "omp": 9,
+   "process(bg)": 4,
+   "SendMessage": 2,
+   "WebSearch": 160,
+   "Bun": 1,
+   "bash_placeholder": 2,
+   "Bun_placeholder": 1
+  }
+ },
+ "toolHours": {
+  "main": {
+   "test": 108.5,
+   "read": 85.2,
+   "typecheck/build": 66.7,
+   "e2e": 66.3,
+   "other": 57.7,
+   "AskUserQuestion": 55.1,
+   "search": 22.0,
+   "git": 21.7,
+   "script": 20.3,
+   "nbdev": 9.4,
+   "ExitPlanMode": 8.6,
+   "Edit": 7.4,
+   "Write": 5.5,
+   "governance": 1.7,
+   "Read": 1.7,
+   "process": 1.6,
+   "Agent": 1.3,
+   "omp(bg)": 0.6,
+   "omp": 0.5,
+   "nbdev(bg)": 0.3,
+   "other(bg)": 0.2,
+   "WebSearch": 0.2,
+   "e2e(bg)": 0.2,
+   "WebFetch": 0.2,
+   "test(bg)": 0.1,
+   "CronCreate": 0.1,
+   "typecheck/build(bg)": 0.1,
+   "read(bg)": 0.1,
+   "script(bg)": 0.1,
+   "SendMessage": 0.1,
+   "git(bg)": 0.0,
+   "Monitor": 0.0,
+   "Grep": 0.0,
+   "ToolSearch": 0.0,
+   "ScheduleWakeup": 0.0,
+   "TaskStop": 0.0,
+   "search(bg)": 0.0,
+   "process(bg)": 0.0,
+   "TaskUpdate": 0.0,
+   "CronDelete": 0.0,
+   "Glob": 0.0,
+   "Skill": 0.0,
+   "TaskCreate": 0.0,
+   "CronList": 0.0,
+   "ListAgents": 0.0,
+   "EnterPlanMode": 0.0,
+   "bash": 0.0,
+   "bash_placeholder": 0.0
+  },
+  "sub": {
+   "other": 35.3,
+   "read": 24.1,
+   "test": 20.5,
+   "typecheck/build": 15.8,
+   "search": 7.8,
+   "e2e": 6.2,
+   "script": 3.6,
+   "git": 2.9,
+   "WebFetch": 1.9,
+   "Edit": 1.6,
+   "process": 0.6,
+   "nbdev": 0.5,
+   "Write": 0.5,
+   "Read": 0.5,
+   "governance": 0.4,
+   "WebSearch": 0.4,
+   "SubagentHandback": 0.1,
+   "other(bg)": 0.1,
+   "Monitor": 0.1,
+   "test(bg)": 0.0,
+   "typecheck/build(bg)": 0.0,
+   "read(bg)": 0.0,
+   "script(bg)": 0.0,
+   "e2e(bg)": 0.0,
+   "nbdev(bg)": 0.0,
+   "git(bg)": 0.0,
+   "ToolSearch": 0.0,
+   "omp": 0.0,
+   "TaskStop": 0.0,
+   "search(bg)": 0.0,
+   "Skill": 0.0,
+   "process(bg)": 0.0,
+   "bash": 0.0,
+   "SendMessage": 0.0,
+   "governance(bg)": 0.0,
+   "Agent": 0.0,
+   "Bun": 0.0,
+   "bash_placeholder": 0.0,
+   "Bun_placeholder": 0.0
+  }
+ },
+ "longForegroundCmds(>10min)": [
+  [
+   21136,
+   "main",
+   "rm -f $T/tasks/abae825967fc9e02e.output $T/tasks/ae31445080c5058bc.output $T/tasks/a8ee1610bd810d431.output; r"
+  ],
+  [
+   3542,
+   "main",
+   "for i in $(seq 1 118); do c=0; for n in 1 2 3; do grep -q \"v2win1-$n complete\" $E/run-v2win1-$n.log && c=$((c+"
+  ],
+  [
+   3542,
+   "main",
+   "for i in $(seq 1 118); do c=0; for n in 1 2 3; do grep -q \"v2dual-$n complete\" $E/run-v2dual-$n.log && c=$((c+"
+  ],
+  [
+   3301,
+   "main",
+   "until grep -q \"^完成\" /tmp/t02/shoot-before.log; do sleep 30; done; tail -2 /tmp/t02/shoot-before.log; find /tmp"
+  ],
+  [
+   2907,
+   "main",
+   "until [ $(grep -l '^exit=' $S/*/omp.out 2>/dev/null | wc -l) -ge 3 ]; do sleep 60; done; for a in correctness "
+  ],
+  [
+   2405,
+   "main",
+   "(timeout 600 bun install 2>&1 | tail -1) && cat /proc/loadavg && timeout 2400 bun run test:affected --typechec"
+  ],
+  [
+   2371,
+   "main",
+   "cat /proc/loadavg; (timeout 3300 bun run release rehearse > /tmp/hb-rehearse.log 2>&1; echo \"exit=$?\" >> /tmp/"
+  ],
+  [
+   2358,
+   "main",
+   "until grep -q \"^REHEARSE exit=\" /tmp/rehearse-0191.log; do sleep 15; done; tail -25 /tmp/rehearse-0191.log | c"
+  ],
+  [
+   2221,
+   "main",
+   "until grep -q '^exit=' $S/arch/omp5.out 2>/dev/null; do sleep 30; done; tail -n 4 $S/arch/omp5.out; grep -n \"^"
+  ],
+  [
+   2129,
+   "main",
+   "bun run test:affected --since master --typecheck 2>&1 | grep -vE \"^\\s+[0-9]+ms\" | tail -25"
+  ],
+  [
+   2039,
+   "main",
+   "cat /proc/loadavg && bun run test:affected --since master --typecheck > /tmp/t20-affected.txt 2>&1; echo \"affe"
+  ],
+  [
+   1981,
+   "main",
+   "until ! kill -0 1226930 2>/dev/null && ! kill -0 1226933 2>/dev/null && ! kill -0 1226936 2>/dev/null; do slee"
+  ],
+  [
+   1927,
+   "main",
+   "git add packages/neuro-book/src/plugins/lab/web/lab-debug.ts && git commit -q -m \"fix(lab): 里层已滚动的方向上外层容器的边不算裁"
+  ],
+  [
+   1891,
+   "main",
+   "for i in $(seq 1 110); do c=0; for n in 1 2 3; do grep -q \"v2log-$n complete\" $E/run-v2log-$n.log && c=$((c+1)"
+  ],
+  [
+   1862,
+   "main",
+   "cd /home/notnotype/CodeRepository/neuro-book/.worktree/w00029-t10-floating-window-viewport/packages/neuro-book"
+  ],
+  [
+   1843,
+   "main",
+   "until [ $(grep -l '^exit=' $S/*/omp.out 2>/dev/null | wc -l) -ge 3 ]; do sleep 60; done; for a in design runti"
+  ],
+  [
+   1836,
+   "main",
+   "until [ \"$(gh run view 43708070660 --json status --jq .status)\" = completed ]; do sleep 60; done; gh run view "
+  ],
+  [
+   1835,
+   "main",
+   "bun run test:affected --since HEAD 2>&1 | grep -A6 'Transform failed' | head -12; timeout 1800 bun run test:af"
+  ],
+  [
+   1807,
+   "main",
+   "uptime; ps -eo pid,etime,args | grep -E 'omp |bun test' | grep -v grep | head -5; cd /home/notnotype/CodeRepos"
+  ],
+  [
+   1807,
+   "main",
+   "sed -i 's|{method: \"POST\", mode: \"no-cors\"}).then(() => null, () => null), server.origin);|{method: \"POST\", mo"
+  ],
+  [
+   1802,
+   "main",
+   "until grep -qE \"pass|fail|错误|通过|失败\" /tmp/claude-1000/-home-notnotype-CodeRepository-neuro-book/8ddbcd3d-f7b5-4"
+  ],
+  [
+   1801,
+   "main",
+   "until grep -q 'exit=' /tmp/claude-1000/-home-notnotype-CodeRepository-neuro-book/6fc94ed5-1aec-4a37-a06b-d060d"
+  ],
+  [
+   1801,
+   "main",
+   "git status --short && cat /proc/loadavg && timeout 1800 bun run test:affected > /tmp/t44/affected-s1.txt 2>&1;"
+  ],
+  [
+   1801,
+   "main",
+   "cd /home/notnotype/CodeRepository/neuro-book/.worktree/w00041-t01-themes/packages/neuro-book\npython3 - <<'EOF'"
+  ],
+  [
+   1801,
+   "main",
+   "cat /proc/loadavg && bun run test:affected > /tmp/t22-aff.txt 2>&1; echo \"exit=$?\"; tail -25 /tmp/t22-aff.txt "
+  ],
+  [
+   1793,
+   "main",
+   "sleep 2; ss -ltnp 2>/dev/null | grep -E \":(43[0-9]{2}|3197)\\b\"; free -g | sed -n 2p; cd /home/notnotype/CodeRe"
+  ],
+  [
+   1752,
+   "main",
+   "cat /proc/loadavg && bun run test:affected --since master --typecheck > /tmp/w00026-t23-affected.log 2>&1; ech"
+  ],
+  [
+   1742,
+   "main",
+   "until grep -q '^AFFECTED-DONE' $L; do sleep 20; done; grep -E '^AFFECTED-DONE' $L; grep -E 'Test Files|Tests  "
+  ],
+  [
+   1668,
+   "main",
+   "timeout 1500 bun run --cwd packages/neuro-book typecheck > $T/t33-fix-app-tc.log 2>&1; printf 'app-tc exit=%s\\"
+  ],
+  [
+   1664,
+   "main",
+   "until grep -q '^TC4_EXIT' /tmp/b1-tc.log 2>/dev/null; do sleep 10; done; grep -E '_EXIT' /tmp/b1-affected.log "
+  ]
+ ],
+ "longForegroundCount": 364,
+ "exactRereadKChars": 247,
+ "firstReadKChars": 339847,
+ "topReread": [
+  [
+   "wc -l $R/report.txt; cat $R/report.txt",
+   59
+  ],
+  [
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00017-runtime-foundation/packages/neuro-book/do",
+   29
+  ],
+  [
+   "/home/notnotype/CodeRepository/neuro-book/.local/agent/works/w00032-agent-integration/tasks/t11-comp",
+   16
+  ],
+  [
+   "wc -c report.txt report-draft.txt; head -c 300 stderr.txt; cat report.txt",
+   13
+  ],
+  [
+   "wc -c report.txt report-draft.txt; head -c 200 stderr.txt; cat report.txt",
+   12
+  ],
+  [
+   "/tmp/w00028-t03/report-15-editor.txt",
+   10
+  ],
+  [
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00005-novel-understanding-spike/.agents/works/w",
+   10
+  ],
+  [
+   "cat /home/notnotype/.claude/jobs/03f32b6c/tmp/review-t27-design3/report.txt",
+   9
+  ],
+  [
+   "/home/notnotype/CodeRepository/neuro-book/.local/agent/works/w00025-editor/tasks/t07-markdown-plugin",
+   9
+  ],
+  [
+   "/tmp/w00028-t03/report-17-review-fixes.txt",
+   9
+  ],
+  [
+   "sed -n '/^## 实现合同/,$p' $f",
+   9
+  ],
+  [
+   "cat /tmp/review-w00043-t17b/fix-and-slice3-report.txt",
+   7
+  ],
+  [
+   "/tmp/w00043-t28/final.txt",
+   6
+  ],
+  [
+   "wc -c $D/report-omp.txt; cat $D/report-omp.txt",
+   5
+  ],
+  [
+   "cat /tmp/claude-1000/-home-notnotype-CodeRepository-neuro-book/c38df555-3a36-49c9-bf4f-4027b5da6d32/",
+   5
+  ],
+  [
+   "/tmp/claude-1000/-home-notnotype-CodeRepository-neuro-book/c38df555-3a36-49c9-bf4f-4027b5da6d32/scra",
+   5
+  ],
+  [
+   "sed -n 78,102p packages/nb-harness/src/kit/approval/review.ts; echo ----; sed -n 60,75p packages/nb-",
+   4
+  ],
+  [
+   "cat /home/notnotype/.claude/jobs/03f32b6c/tmp/g2/verify.out",
+   2
+  ],
+  [
+   "/tmp/review-w00053-t04-s8/brief.md",
+   2
+  ],
+  [
+   "/home/notnotype/CodeRepository/neuro-book/.worktree/w00002-neuro-agent-harness-redesign/packages/nb-",
+   1
+  ],
+  [
+   "tail -n 2 $D/evidences/review2.log | cut -c1-200; systemctl --user is-active neuro-book-w00005-v9-fi",
+   1
+  ],
+  [
+   "wc -l $R; grep -nE \"^### |^## \" $R",
+   1
+  ],
+  [
+   "cat /tmp/w00039-t29/canon-scale-1000.log",
+   0
+  ],
+  [
+   "cat /tmp/w46-t13-e2e.txt",
+   0
+  ],
+  [
+   "cat /tmp/claude-1000/-home-notnotype-CodeRepository-neuro-book/586a176e-595d-4ad1-9332-35b8bdc42ea4/",
+   0
+  ]
+ ]
+}

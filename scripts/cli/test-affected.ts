@@ -5,6 +5,7 @@ import {join, resolve} from "node:path";
 
 import {resolveAgentScratchPath} from "@notnotype/neuro-book-test-support/paths";
 
+import {gitBranch} from "#scripts/ci/agent-governance-contract";
 import {changedFiles, readChangeScopeArguments} from "#scripts/ci/change-scope";
 import {expandConsumerClosure, workspaceDependencyGraph} from "#scripts/ci/workspace-graph";
 
@@ -159,7 +160,7 @@ export function selectAffectedTargets(input: AffectedSelectionInput): AffectedSe
         targets.push({name: directory, cwd: `packages/${directory}`, commands, reason});
     }
     if (rootScripts && input.tier === "fast") {
-        const commands: AffectedCommand[] = input.typecheck ? [{argv: ["bun", "x", "tsc", "--noEmit", "-p", "scripts/tsconfig.json"], bunTest: false}] : [];
+        const commands: AffectedCommand[] = input.typecheck ? [{argv: ["bun", "x", "tsc", "--noEmit", "-p", "scripts/tsconfig.json", "--incremental", "--tsBuildInfoFile", "node_modules/.cache/tsbuildinfo/scripts-tsconfig.tsbuildinfo"], bunTest: false}] : [];
         commands.push({argv: ["bun", "x", "vitest", "run", "--config", "scripts/vitest.config.ts"], bunTest: false});
         const reason = full ? fullReason : input.only !== undefined ? "指定的包" : "根 scripts 或根 package.json 有改动";
         targets.push({name: ROOT_SCRIPTS, cwd: ".", commands, reason});
@@ -209,9 +210,20 @@ function readTier(values: readonly string[] | undefined): TestTier {
     return tier;
 }
 
+/**
+ * 在 master 以外的具名分支上没给 `--since` 时按 master 算：只看未提交的改动，切片提交之后就一条测试也选不到，
+ * 却照样以 0 退出。master 上与分离头指针（CI 总会传 `--since` 或 `--all`）保持原样。
+ */
+export function defaultSince(since: string | undefined, branch: string): string | undefined {
+    if (since !== undefined || branch === "master" || branch === "detached") return since;
+    return "master";
+}
+
 if (import.meta.main) {
-    const {repoRoot, since, all, flags, options} = readChangeScopeArguments(import.meta.url, ["--typecheck", "--dry-run", "--with-consumers", "--files"], ["--package", "--tier"]);
+    const {repoRoot, since: givenSince, all, flags, options} = readChangeScopeArguments(import.meta.url, ["--typecheck", "--dry-run", "--with-consumers", "--files"], ["--package", "--tier"]);
     const only = options.get("--package");
+    const since = defaultSince(givenSince, gitBranch(repoRoot));
+    if (since !== givenSince && !all && only === undefined) console.log(`没给 --since，当前分支不是 master：按 --since ${String(since)} 算，分支上已提交的改动也算在内。`);
     const tier = readTier(options.get("--tier"));
     const changed = all || only !== undefined ? new Set<string>() : changedFiles(repoRoot, since);
     let selection: AffectedSelection;

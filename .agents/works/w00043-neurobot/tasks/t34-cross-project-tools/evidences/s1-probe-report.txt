@@ -1,0 +1,51 @@
+w00043 t34 第 1 片报告：没有作品的会话经 projects://<短名或 id>/… 用文件类内置工具
+
+提交：61f404ef8（分支 w00043-t34/books，只改 packages/neuro-book/src/plugins/agent/builtin-tools-project.test.ts；没改产品代码）
+
+结论：文件类工具对“没有作品的会话经 projects://<短名或 id>/…”都是通的，没有发现产品缺陷。下面三处是现状上的注意点，不算不通（是否在 t34 处理由主会话定）。
+
+一、实际结果表（会话 s2，没有 project；对象是第二部作品 other，短名 other，id 是 uuid）
+工具      短名写法                                    id 写法
+read      通。首行 [projects://other/a.md#TAG]，        通。首行 [projects://<id>/a.md#TAG]（写成 id 时
+          正文行号加内容                              地址本身带 id，是调用方自己写的）
+glob      通（pattern "**/*"，path 给 projects://other）  通
+grep      通（path 给 projects://other）；            通
+          .nbook/project.json 里的 "id" 不露出
+edit      通。hashline 用 read 的 tag，details         通
+          files[{address: projects://other/a.md,
+          status: written}]，磁盘文件已改
+write     通。新建子目录（新/xxx.md）成功，磁盘有       通
+shell     通。cat、echo > 重定向写、grep -r 都认        通
+          projects://other/…，退出码 0，磁盘已写
+结果与失败文字里：短名写法不出现项目 id（用 JSON 全文断言）。
+
+二、现状上的注意点
+1. glob 的范围只能用 path 给。把地址写进 pattern（pattern "projects://other/*.md"，不给 path）不报错，回“没有匹配”（details.matches 0）。没有主项目时 path 缺省是会话目录 session://，所以不给 path 的 grep 也只搜会话目录（“没有匹配”）。模型照 `project://` 的习惯写容易踩；是否要在提示词或工具说明里写一句，或在 pattern 带地址时报错，由主会话定。已在用例第三条断言了现状。
+2. 没有主项目时 shell 的工作目录是会话目录（pwd 为 <状态根>/sessions/s2/home），不是作品目录；也没有 $NBOOK_PROJECT。符合计划盘点里的描述（resources.ts:193-201）。
+3. shell 把 projects:// 地址换成本机真实路径交给命令，所以 grep -r 的输出是作品目录的本机路径（<tmp>/…/Other/a.md:乙），不是地址。主项目的 shell（pwd 输出 realBook）同样如此，不是跨作品特有。用例里断言了现状。
+另：失败文字都对：projects://nope/a.md 为 not-found“没有登记项目 nope”；.nbook 下的读、写、shell cat 为 protected-path（shell 的文字带上 projects://other/.nbook/project.json，不带 id）；project:// 的 read、write 为 no-project“这个会话不属于任何作品，project:// 不可用”。
+
+三、测试场地的改动（只在测试文件里）
+- scene() 新增 runLoose（没有主项目的会话 s2 的工具执行器）与 otherRoot（第二部作品目录）；把原来的 run 抽成 runnerFor(context)，原有用例行为不变。
+- scene() 里注册真实的 sessions:// 方案（agentSchemes(...).sessions，同 resources.test.ts 的 hookedSessions 做法），并替 s2 先建会话目录：没有主项目的会话，glob/grep 缺省范围与 shell 工作目录都是 session://，没有这个方案会得 unknown-scheme“没有方案 sessions://”（这是测试场地缺方案，不是产品问题）。原有主项目用例不受影响（8 条全过）。
+- 新增 3 条用例（describe“没有作品的会话经 projects://<短名或 id>/… 用文件类内置工具”）：1）read、glob、grep、edit、write 两种写法；2）shell 的 cat、重定向写、grep -r 两种写法加 .nbook；3）失败文字与 glob pattern 带地址的现状。依赖都是真的（真实项目子进程、真实文件服务与资源视图、真实 sessions:// 方案），无 mock、spy、假计时器、固定等待。
+
+四、验证（全部看退出码）
+- packages/neuro-book：bun test --timeout 120000 src/plugins/agent/builtin-tools-project.test.ts：8 pass 0 fail（含原有 5 条）。
+- packages/neuro-book：bun run typecheck：退出码 0（tsc、vue-tsc 两个 web 配置，机器负载高，约 15 分钟）。
+- 仓库根 bun run governance:check：退出码 0，failures 与 warnings 都空（日志 /tmp/w00043-t34/impl/s1-gov.log）。
+- git diff --cached --check：退出码 0；一个提交。
+
+五、变异检查（每次 sed 改一处，跑该测试文件，用 git show HEAD:<文件> > <文件> 恢复，恢复后 git status 干净；脚本与日志在 /tmp/w00043-t34/impl/s1-mut*.sh、s1-mut*.log）
+M1 resources.ts expand：没有主项目时 project:// 不报 no-project，改成改写到 projects://nope-project/…  -> 失败 1（第三条，no-project 断言）。
+M2 resources.ts searchExcludes 改成总返回 []（单独）-> 存活（8 pass）。原因：.nbook 另有 readPath 过滤兜底（search.ts 的 verdictOf），两层防线，单改一层看不出；写不出只改它的变异。
+M2c searchExcludes 返回 [] 且 search.ts verdictOf 恒可见（两层同时拿掉）-> 失败 2（原有主项目用例与第一条，.nbook/“id”露出）。
+M3 resources.ts layout.working 对没有主项目也给 project:// -> 失败 2（第二条 shell 工作目录、第三条 grep 缺省范围/ no-project）。
+M4 projects-scheme.ts locate：没登记的引用回 project-unavailable 而不是 not-found -> 失败 1（第三条）。
+M5 projects-scheme.ts locate：长度 36 的引用（id）不解析 -> 失败 3（原有 project:// 用例、第一条、第二条；id 写法被拦）。
+M6 rooted.ts：isControlName 恒 false 且 #isControlEntry 恒 false（控制目录保护整个拿掉）-> 失败 4（原有用例与本组三条）。
+仅拿掉 rooted.ts 里 resolve/路径检查两处的 isControlName 判断（197、247 行）的变异存活：#isControlEntry 按 inode 的第二道保护兜底，同样是多层防线，不单独计。
+没写变异的：edit 与 write 的“写成功”只靠磁盘内容断言，被 M5（id 不解析）与 M6 一类覆盖；shell 的 > 重定向写被 M3、M5 覆盖；没有给 edit/write 单独写变异。
+
+六、未解决的问题
+无阻塞项。二（1）的 glob 带地址的静默“没有匹配”，建议主会话看是否要在 t34 的提示词或工具说明里写一句“范围用 path 给”。

@@ -297,6 +297,29 @@ export function verifyGovernanceDocumentLimits(repoRoot: string): string[] {
     return failures;
 }
 
+/**
+ * 每次做某类事都要整份读完的规则文档的体积上限（字节）。行数量不出体积：一行可以很长。
+ * 超过只给警告：事故经过与案例挪进经验文件（Skill 的 `references/lessons.md`、`docs/testing/pitfalls.md`），正文只留判据与理由。
+ */
+const RULE_DOCUMENT_BYTE_LIMITS: ReadonlyArray<readonly [RegExp, number]> = [
+    [/^AGENTS\.md$/u, 20_000],
+    [/^docs\/testing\/README\.md$/u, 40_000],
+    [/^docs\/specs\/README\.md$/u, 40_000],
+    [/^\.agents\/skills\/[^/]+\/SKILL\.md$/u, 20_000],
+];
+
+export function ruleDocumentSizeWarnings(repoRoot: string): FileWarning[] {
+    const files = git(repoRoot, ["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.md"]).split(/\r?\n/u).filter(Boolean);
+    const warnings: FileWarning[] = [];
+    for (const relativePath of [...new Set(files)].sort()) {
+        const limit = RULE_DOCUMENT_BYTE_LIMITS.find(([pattern]) => pattern.test(relativePath))?.[1];
+        if (limit === undefined || !hasFile(repoRoot, relativePath)) continue;
+        const bytes = Buffer.byteLength(readRepoText(repoRoot, relativePath), "utf8");
+        if (bytes > limit) warnings.push({path: relativePath, label: "规则文档超过体积上限", detail: `${relativePath} ${String(bytes)} 字节 > ${String(limit)}，把事故经过与案例挪进经验文件`});
+    }
+    return warnings;
+}
+
 /** 文档里代替中文词的罕见符号；行内代码与代码块中的不算，它们是在引用符号本身。 */
 const RARE_DOCUMENT_SYMBOL_PATTERN = /[§¶]/gu;
 
@@ -411,7 +434,6 @@ export function verifyWorkspacePackageGovernance(repoRoot: string): string[] {
     const packageNames = existsSync(packagesRoot)
         ? readdirSync(packagesRoot, {withFileTypes: true}).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
         : [];
-    const autonomous = new Set(["nb-history", "nb-workflow", "nb-memory", "nb-ui", "neuro-agent-harness", "llmlint"]);
     const manifestNames = new Map<string, string>();
     const manifests = new Map<string, Record<string, unknown>>();
 
@@ -443,15 +465,9 @@ export function verifyWorkspacePackageGovernance(repoRoot: string): string[] {
         const docsRoot = resolve(packageRoot, "docs");
         const statusPath = resolve(packageRoot, "PROJECT-STATUS.md");
         const hasLocalGovernance = pathEntryExists(agentsPath) || pathEntryExists(taskRoot) || pathEntryExists(docsRoot) || pathEntryExists(statusPath);
-        if (hasLocalGovernance || autonomous.has(packageName)) {
+        if (hasLocalGovernance) {
             if (!pathEntryExists(agentsPath)) failures.push(`包级治理资产缺少 AGENTS.md：packages/${packageName}/AGENTS.md`);
             else if (!readFileSync(agentsPath, "utf8").includes("../../AGENTS.md")) failures.push(`包级 AGENTS.md 未引用根共享规则：packages/${packageName}/AGENTS.md`);
-            failures.push(...verifyPackageTaskIds(packageRoot, packageName));
-        }
-        if (autonomous.has(packageName)) {
-            for (const [entryPath, label] of [[taskRoot, ".agents/tasks"], [docsRoot, "docs"], [statusPath, "PROJECT-STATUS.md"]] as const) {
-                if (!pathEntryExists(entryPath)) failures.push(`自治workspace包缺少归属资产：packages/${packageName}/${label}`);
-            }
         }
 
         const dependencies = workspaceDependencies(manifest);
@@ -459,7 +475,7 @@ export function verifyWorkspacePackageGovernance(repoRoot: string): string[] {
             if (!manifestNames.has(dependencyName)) failures.push(`workspace依赖未对应本地包：packages/${packageName} -> ${dependencyName}`);
         }
         if (packageName !== "neuro-book" && dependencies.includes("@notnotype/neuro-book")) {
-            failures.push(`自治或内部包不得依赖主应用：packages/${packageName} -> @notnotype/neuro-book`);
+            failures.push(`包不得依赖主应用：packages/${packageName} -> @notnotype/neuro-book`);
         }
         if (dependencies.includes("@notnotype/neuro-book-legacy")) {
             failures.push(`包不得依赖旧应用：packages/${packageName} -> @notnotype/neuro-book-legacy`);
@@ -489,22 +505,6 @@ function pathEntryExists(path: string): boolean {
     }
 }
 
-function verifyPackageTaskIds(packageRoot: string, packageName: string): string[] {
-    const failures: string[] = [];
-    const taskRoot = resolve(packageRoot, ".agents", "tasks");
-    if (!pathEntryExists(taskRoot)) return failures;
-    const ids = new Set<string>();
-    const files = collectMarkdownFiles(taskRoot);
-    for (const file of files) {
-        const text = readFileSync(file, "utf8");
-        for (const match of text.matchAll(/\btaskId:\s*["']?([A-Za-z0-9._-]+)["']?/gu)) {
-            const taskId = match[1];
-            if (ids.has(taskId)) failures.push(`自治workspace包Task编号重复：packages/${packageName}/${taskId}`);
-            ids.add(taskId);
-        }
-    }
-    return failures;
-}
 function trackedPathExists(repoRoot: string, relativePath: string): boolean {
     try {
         return Boolean(git(repoRoot, ["ls-files", "--", relativePath, `${relativePath}/`]).trim());
@@ -513,15 +513,6 @@ function trackedPathExists(repoRoot: string, relativePath: string): boolean {
     }
 }
 
-function collectMarkdownFiles(root: string): string[] {
-    const files: string[] = [];
-    for (const entry of readdirSync(root, {withFileTypes: true})) {
-        const path = resolve(root, entry.name);
-        if (entry.isDirectory()) files.push(...collectMarkdownFiles(path));
-        else if (entry.isFile() && entry.name.endsWith(".md")) files.push(path);
-    }
-    return files;
-}
 
 
 function readJson<T>(path: string, failures: string[], label: string): T | null {

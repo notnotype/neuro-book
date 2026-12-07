@@ -1,0 +1,62 @@
+以下 `plan.md`、`specs.diff` 均指 `/tmp/review-w00039-t48-design/` 中的固定副本。源码短路径 `canon/`、`plot/`、`editor/`、`workbench/`、`lab/` 均相对于 `packages/neuro-book/src/plugins/`。后果为基于源码和计划的静态推演，未运行测试或浏览器。
+
+## 阻断（6）
+
+1. **把作者授权绑定到实际确认的预览** — P1 · 授权边界 · 0.99 · `plan.md:90–103`（主锚点 `:101–103`）。`RemoteConsumer.location === "browser"` 只证明调用来自浏览器入口，调用参数中的 `authorConfirm: {quote?, id?}` 也不是作者看过并同意该修改的凭据；`packages/nb-runtime/src/services/contracts.ts:36–45` 的身份没有这个信息。按计划，只要请求满足这两个条件，宿主就会为该请求签名，而 `docs/specs/canon/revisions.md:118–122` 要求宿主把所授权的修改原样展示给作者。应将签发限制在可信的确认入口，绑定同一份预览、最终请求和确认结果；验收不能只测 browser 放行、server 拒收，还要测未经确认的浏览器请求不获签，以及确认后变更请求须重新确认。
+
+2. **在撤掉 `att` 前迁移现有作品的数据与历史地址** — P1 · 数据兼容 · 0.99 · `plan.md:184–189`。计划只列样本和 fixture 迁移。现有作品可保存 `att.态度` 初值及后续语义档补丁；撤掉登记后，`packages/nb-canon/src/model/apply.ts:181–185,210–221` 会把旧命名空间判为 `component-unknown`，不再套用这些补丁。`rel` 保持 v1 只兼容旧 `rel`，不能保住旧 `att` 的读取结果。应在撤登记前明确现有作品的升级路径，覆盖同一对象已有关系与态度、各线历史补丁和还原；用旧日志验证切换后关系、态度、称呼及来历都仍可读。
+
+3. **排队保存时重建修改，不只换 `baseVersion`** — P1 · 并发写入 · 0.99 · `plan.md:316–318`。若相邻两个操作从同一旧拍构建整份 `put.after`，第一个改文字，第二个加前因，第二个套用第一个返回的新版本后会通过冲突检查，却把文字写回旧值。`packages/nb-canon/src/world/world.ts:498–523,550–565` 比对的是 `baseVersion`，生成差异时用的是整份提交对象。队列应保存编辑意图，在出队时基于已确认的对象重新构建和校验；回归用同一拍连续改两个字段，断言两次修改都保留。
+
+4. **不要让仍显示的旧行写到新线或新位置** — P1 · 写入目标 · 0.99 · `specs.diff:483–486`。`canon/web/use-reads.ts:44–69,98–109` 换输入时保留旧行，而 `plot/web/components/SecretsPage.vue:26–56` 的位置、模式、角色选择已切到新输入。浮层若拿旧行的角色和知识点、再从实时状态取位置，就可能把修改写到作者没看到的目标；世界版本相同也不能证明读的是同一条线。应把浮层绑定到所见结果的对象 ID、位置、模式、实际线与读取戳；换线、重筛选、宽窄布局换锚或锚点被移除时，关闭或重新核对后才允许提交。不要把非主线一律当成可写或禁写。
+
+5. **让大作品能在单次响应预算内打开工作台** — P1 · 远程读合同 · 0.99 · `specs.diff:372`。Spec 要求首读返回当前线的全量拍和详情；`plan.md:323–324` 虽改成摘要，仍携带每拍完整 `text`、边和标记，没有字节或数量边界。`packages/nb-canon/src/core/schema.ts:12,228–247` 不限制拍文字长度，现有单结果路径 `plot/backend/author.ts:70–83`、`plot/backend/results.ts:17–36` 超 960 KiB 直接返回 `too-large`。详情延迟读不能救首屏。应让服务端在完整图上计算提示，按同一读取戳返回有界的承载、概要和图切片，并定义跨切片的因果引用如何呈现。
+
+6. **在同一切片撤掉 `AttitudeBoard` 的声明和浏览器接收方** — P1 · 切片可编译性 · 1.00 · `plan.md:222–225`。S2 删除 `VIEW_TAG_IDS.attitude`，S4 才删浏览器注册；`plot/web/plugin.ts:181–186` 在两者之间仍访问该字面量对象已删除的键，`plot/web/entry-views.dom.test.ts:31–36` 也会加载该入口。当前切片不能满足计划“每片编译绿、可独立提交”的门槛。将这条浏览器注册及直接消费者和旧键一起切换，不要靠 S2 的 Bun 测试没加载 Vue 入口来放行。
+
+## 重要（18）
+
+7. **把本窗口的写入接到读取协调层，而不只等 `changed`** — P2 · 提交时序 · 0.99 · `specs.diff:483–486`。`plan.md:171` 指向直接调用 `canonWorldContract.publish`。只等事件时，发布成功返回不保证界面已经重读；结果不明时也没有按原请求 ID 查结局的步骤。`canon/web/world.ts:485–501` 的 `write` 已处理这两件事，`docs/specs/canon/author-ui.md:239` 输出 26 明确要求本窗口成功返回前就完成重读。应通过公开边界复用同一窗口的写入协调，并验收事件迟到、结果不明和写入失败保留输入。
+
+8. **让受保护还原有可到达的作者确认路径** — P2 · 交互合同 · 0.99 · `specs.diff:254–257`。新增签发覆盖 `revert`，但 `canon/web/revert.ts:154–163` 收到 `needed` 就进阻塞态；`:210–233` 的提交不带确认，且另加 `title`，而还原摘要包含 `title`。只改服务端签发不能让作者还原刚在新页面拍板的决定。若还原属于本轮，须以同一份最终请求预览、显示补偿并确认，包括 `withDependents`；若只新增后端签发能力，则应明确 UI 仍不支持受保护还原。
+
+9. **为伏笔节点返回可复核的写入身份** — P2 · 读写合同 · 0.99 · `specs.diff:432–433`。`plot/core/author/ledger.ts:32–35,63–76` 的节点只有 `{role, chapter, written}`，同章同角色可以有多项；`plot/web/components/NodeBand.vue:18–44` 的排序下标不能用来写回。`plot/core/foreshadowing.ts:104–118,131–154` 还区分原标注、揭示派生和计划继承，并跳过未排章计划。应返回可校验的拥有对象、讲述与标注身份，明确派生节点编辑应去哪里，并让未排章节点保存后仍可找到、修改和删除。另应按 `specs.diff:597` 给「待排回收」的有效回收计划加**读取位置之后**的条件，避免过期但仍未兑现的回收计划压掉提示。
+
+10. **为任一知情格定义缺模块、缺行和推导值的写法** — P2 · 编辑前提 · 0.99 · `specs.diff:440–441`。可见角色和有效知情不以安装 `know`、存在显式知情行为前提；`plot/core/author/secrets.ts:147–181` 和 `plot/core/author/knowing.ts:98–134,197–215` 可产生这样的格子。现有列表写入要求模块与具体字段可用，不能把推导值当已有行交给 `listEdit`（`packages/nb-canon/src/world/entry-edits.ts:488–494,670–699`）。应区分可原子补建模块或行、只能记入一次章变更、以及确实不可写的情况，并给出对应反馈。
+
+11. **给已有关系行的语义态度接真实写入入口** — P2 · 组件编辑 · 0.99 · `specs.diff:139`。现有 `<Relations />` 由 `canon/web/plugin.ts:397–406` 接到 `ModuleListView.vue`，不是计划所列的 `RelationsView.vue`。复用现有元素对话框时，`ElementDialog.vue:66` 把已有行的语义字段画成只读，`EntryPageHost.vue:853–856` 保存也跳过该字段；另有 `:436–448` 的 `recordNote` 路径，但不适用于初值、按计划模式或写阻塞。需明确已有行的态度在哪些位置、通过哪条命令可改，并保留正文、别的模块及版式预览中的只读边界。
+
+12. **让无章作品能看到刚保存的前史** — P2 · 读取位置 · 0.99 · `specs.diff:462–464`。无章时 `canon/web/positions.ts:76–78` 缺省 `initial`，`packages/nb-canon/src/core/position.ts:39–59,83–86` 把它排在前史之前。`plot/web/components/ExperienceTab.vue:28–31` 原样传该位置，`plot/core/knowledge.ts:394–419,425–455` 只返回位置之前的变更，且要求人物为 `present`。只去掉 `needsChanges` 并加保存按钮，会出现保存成功但经历仍空。应为这条入口定义能显示前史的读取方式，写入时正确带上该人物的参与角色，不改变 `initial` 的含义。
+
+13. **让卷标题和层级变化参与同一份章表快照** — P2 · 缓存失效 · 0.98 · `specs.diff:231`。若只新增 XML 解析和返回字段，仅改卷名或移动卷、保持章序和章项不变时，`packages/nb-canon/src/service/service.ts:1002–1012,1548–1572` 不会因分组变化走章项的同版本刷新，`service/reads.ts:327–347` 的戳也没有 `groups`。`canon/shared/contracts.ts:562–581` 的 `CanonSnapshot` 目前又不携带分组。应贯通打开、热更新、快照、读取戳和前端重读，并在带视图令牌的章表上按现有章上限裁剪组内节点，而不是透传完整分组。
+
+14. **隐藏目标时保住普通后代的树入口** — P2 · 条目树 · 0.99 · `specs.diff:234`。`packages/nb-canon/src/world/world.ts:1609–1618` 不限制父条目的种类，目标下面可以已有普通条目；`service/service.ts:1041–1079` 和 `canon/web/entries-view.ts:112–132,280–303` 只按真实父节点逐层读取。直接跳过目标后，仍应显示的后代也没有可展开的路径。应定义这种子树如何显示，或明确禁止新建此类层级并处理存量，再统一测试墓碑、箭头、计数和游标。
+
+15. **补回人物页的目标删除入口** — P2 · 已批准范围 · 0.98 · `specs.diff:460–461`。`task-readme.md:20` 明定人物页直接增删改；正文和 `plan.md:178–179` 只列新建、编辑与状态推进，删除只落在 Agent `writeGoal` 的范围。放弃仍是可展示状态，不等于 `canon/web/components/entry-page/EntryPageHost.vue:476` 的条目删除。默认树又隐藏目标，应在人物页给出正式删除路径，并覆盖仍有对称冲突的目标。
+
+16. **迁移故事侧栏时清理用户布局中的旧视图** — P2 · 布局恢复 · 0.99 · `specs.diff:332–337`。`workbench/web/state/default-tree.ts:116–155` 只退役被 `replaces` 点名的旧视图，而 `workbench/shared/views.ts:123–125` 禁止 `canon` 的视图点名 `plot` 的视图。只撤掉注册，旧布局中用户移动过或浮动的「剧情」仍可能留下缺失入口；`WorkbenchShell.vue:682–715,1320–1322` 有对应的 `data-view-missing` 路径。应明确该旧 ID 的一次性布局迁移，并切换旧面包屑和 `e2e/plot-author.e2e.ts:60–64` 的导航入口，不保留旧命令垫片。
+
+17. **公开活动页类型，不用挂载通知驱动高亮** — P2 · 宿主接缝 · 0.99 · `specs.diff:116`。`plot/web/plugin.ts:67–81` 只在 `onMounted` 通知 `shown(table)`；`editor/web/state.ts:73–97` 公开的活动文档、编辑器对页面为空，`workbench/shared/contracts.ts:328–340` 只给面板里的标签 ID，而页面标签用 `newTabId()`（`editor/web/groups/groups.ts:337`）。这不能在切编辑组、切回已挂载页或切到文件时正确更新高亮。应由 editor 的公开合同提供当前活动组的响应式页面贡献 ID，文件和空组返回空；据此验证 `data-active`。
+
+18. **定义五个核心分页在模块缺失时的呈现与顺序** — P2 · 排序合同 · 0.99 · `specs.diff:459–464`。`EntryPageHost.vue:239–282` 把条目种类的默认模块放在「文字」前，其他模块放在其后；`canon/shared/components.ts:285–289` 的普通人物缺省没有 `rel`，`plot/plugin.ts:23–25` 只向主要角色等预设追加 `know`。只给目标加 `afterComponent: rel`，不能避免文字或其他模块插队，也不能在最简人物上生成缺失的核心页。应明确模块未启用时的处理，统一排序与缺省选中，并保留未提交主文字稿、版式稿的选中优先级。
+
+19. **删除默认字段块时保留存量版式与独立字段的编辑权** — P2 · 版式兼容 · 0.99 · `plan.md:115–118`。`packages/nb-canon/src/world/entry-edits.ts:421–426,839–864` 会保存版式，`src/render/entry.ts:99–103` 优先用 `data.layout`。仅改 `boardLayout`，旧默认副本仍有字段表，还会被判成不同于新默认；整批覆盖则可能抹掉作者的定制。另一方面，新默认去掉字段表后，`KnowingView.vue:19–66` 的知情行不编辑独立语义字段 `know.听过的说法`，现有 `e2e/plot-author.e2e.ts:146–168` 确实从字段表编辑它。应明确旧默认副本与定制版式各怎么处理，给独立字段和知识点页承诺的字段保留写入入口，而不是让只读原始视图兜底。
+
+20. **给章节正文和带筛选的工作台跳转定义公开接缝** — P2 · 导航合同 · 0.98 · `plan.md:151–153,165–167`（主锚点 `:151–153`）。实际章入口是 `canon/web/plugin.ts:322–330` 的私有 `openChapter`：先按章 ID 解析 `manuscripts.binder` 的文件名，找到才传 `{address, mode: "permanent"}` 给 `nbook.editor.open`；合法章可能还没有正文文件。另一侧，`specs.diff:360` 的 `nbook.plot.open-workshop` 无参数，而 `editor/web/commands.ts:219–225` 会拒绝给单例页传 `arg`，所以剧情线卡片不能借现有开页命令带入筛选。应分别复用公开的章定位能力并约定无正文反馈，以及向同一工作台标签发送一次筛选意图；不要私引其他插件的实现或为传参改成多实例。
+
+21. **让「标日常」与待收编分类服从同一套因果规则** — P2 · 因果编辑合同 · 0.99 · `specs.diff:420–424`。该段允许从待收编标 `standalone` 移出，但 `specs.diff:182` 禁止它与非空 `causedBy` 同存。Lab 把有前因、无后果的已写拍识别为悬尾，`markStandalone` 只置标、不改边（`StoryWorkshopDraft.vue:135–154,314–321`）；直接沿用会被拒收。应明确哪些对象可直接标日常，哪些须让作者确认解除既有前因，并明确无根、悬尾和倒置是在完整有效图还是展示切片上计算，以及既有指向已撤销拍的边如何参与判定。
+
+22. **定义移拍及拆合计划能提交的合法原子操作** — P2 · 工作台写入合同 · 0.98 · `specs.diff:417–424`。Lab 的章拍可直接移至未排章（`StoryWorkshopDraft.vue:914–923`），但已写子线记录这样移会被 `packages/nb-canon/src/world/line-rules.ts:27–39` 拒为 `line-out-of-bounds`；只改 `at` 也不会移动 `told`，若改讲述章，目的章会重新校验原句（`world/world.ts:1275–1286,1584–1602`）。同时，`:1694–1705` 要求 `splitFrom.by` 是兑现同一计划的已写变更，`replaces` 也只容许一个生效替代者，不能直接表达把未写计划拆成多个生效计划。应约定允许移动的拍及正文讲述如何处理，并定义拆合时原计划、因果边和标注如何在同次修订中交接。
+
+23. **用 Vitest 执行 S4–S6 的 Vue DOM 门槛** — P2 · 验证命令 · 1.00 · `plan.md:225–227`。三片把 `.dom.test.ts` 交给 `bun test`；`packages/neuro-book/bunfig.toml:5` 在包内明确排除它们，而从根目录执行也不会得到用于加载 Vue 的 Vitest 配置（`docs/testing/README.md:193–196`）。`typecheck` 不能验证交互。应把对应文件交给 `bun run --cwd packages/neuro-book test:vitest`，普通单测另跑，并把实际 DOM 命令列入合入门槛。
+
+24. **验收工作台在窄编辑区可操作、键盘可退出** — P2 · 响应式和无障碍 · 0.99 · `plan.md:275–279`。原型写章网格最小宽度为 744px，展开局部因果后为 1008px（`StoryWorkshopDraft.vue:1432–1438`）；大纲输入还拦截两个方向的 Tab 来新建拍（`:1176–1182`）。390px Lab 场景属于旧稿 `fixtures.ts:25`，不是第三轮工作台。计划目前只核对两个窗口尺寸和写后新 ID 回焦，不能验证窄容器的控件可达或退出编辑。应在实际 390px 编辑区明确单栏或抽屉退化，并验收键盘进入、退出、锚移除后的焦点回退和结果播报（`packages/nb-ui/docs/ui-development-spec.md:85,216–223`）。
+
+## 建议（2）
+
+25. **落实人物与剧情线分组的首次展开** — P3 · 评审定稿遗漏 · 0.99 · `plan.md:144–147`。评审板 `artifacts/review/index.html:94` 把这两组默认展开列为已定项，计划只写顶部四入口与隐藏种类。`canon/web/entries-view.ts:55–56` 初始 `expanded` 为空，`components/entries/entry-tree.ts:85–94` 未命中的组默认关闭。应补首次打开的展开规则，并保留作者随后手动收起的状态。
+
+26. **把版式编辑退出后的回焦目标移到 `…`** — P3 · 键盘回归 · 0.99 · `specs.diff:135`。独立按钮并入菜单后，`EntryPageHost.vue:948–962` 仍在退出编辑的过渡结束时找 `[data-layout-edit]`。有内容的版式回到阅读态时不再有这个按钮，若焦点已落到 `body` 就无法恢复。应回到 `[data-layout-more]`，并保留空版式仍有独立按钮时的回焦路径；以键盘提交和放弃各核对一次。
+
+**数量：** 阻断 6，重要 18，建议 2。  
+**`overall_correctness`：** `incorrect`。计划中存在会使历史态度不可读、连续编辑被覆盖、作者确认失去约束或工作台首读被拒的路径。**置信度：** 0.99。

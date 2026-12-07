@@ -239,6 +239,21 @@ describe("启动失败", () => {
         expect(await text.exit).toBe(1);
         expect(text.stderr()).toContain("nbook：服务端启动失败");
     }, 30_000);
+
+    it("状态迁移没有放行：结果对象是 startup-failed，原因来自 state-migration，说明以“数据整理没有完成”开头；读不懂账本以 78、有不认识的迁移以 79 退出", async () => {
+        const unknown = JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0"}]});
+        for (const [ledger, reason, exitCode] of [["{not json", "ledger-unreadable", 78], [unknown, "newer", 79]] as const) {
+            const root = nextRoot();
+            await mkdir(root, {recursive: true});
+            await writeFile(join(root, "state-migrations.json"), ledger);
+            const failed = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+            const result = await failed.result;
+            expect(result).toMatchObject({ok: false, code: "startup-failed", causes: [{source: "state-migration", reason}]});
+            expect(String(result.message)).toStartWith("数据整理没有完成");
+            expect(await failed.exit).toBe(exitCode);
+            expect((await queryNeuroBook(root)).state).toBe("none");
+        }
+    }, 30_000);
 });
 
 describe("用法", () => {

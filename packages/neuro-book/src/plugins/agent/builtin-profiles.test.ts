@@ -12,7 +12,7 @@ import {join} from "node:path";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
-import {createJsonlStore, defineExtension} from "@notnotype/nb-harness/kernel";
+import {createJsonlStore, defineExtension, defineProfile} from "@notnotype/nb-harness/kernel";
 import type {CompactionJob, CompactionResult, SessionApi} from "@notnotype/nb-harness/kernel/contracts";
 import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
 import {ResourceReadError} from "@notnotype/nb-harness/kit/files";
@@ -24,7 +24,7 @@ import {RELOAD_DELAY_MS} from "nbook/plugins/settings/backend/layer-owner";
 
 import {loadRules} from "./backend/builtin/profiles/rules";
 import {ADHOC_PROFILE, MAIN_PROFILE, SESSION_TITLE_PROFILE} from "./shared/contracts";
-import {agentExtension, agentTool} from "./shared/points";
+import {agentExtension, agentProfile, agentTool} from "./shared/points";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import type {FakeEndpoint, SeenRequest} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
@@ -220,6 +220,61 @@ describe("主创", () => {
         const after = messagesText(await turn(session, "第三轮"));
         expect(after).toContain("新规则。");
         expect(after).not.toContain("旧规则。");
+    });
+});
+
+describe("规则文件扩展按需交出（输出 20）", () => {
+    const RULES = "nbook.agent.rules";
+    const READER = "test.rules.reader";
+
+    /** 只引用 `nbook.agent.rules` 的 Profile：别的插件的岗位照这样拿规则文件。 */
+    function rulesReader(): PluginDefinition {
+        const declared = agentProfile(READER, {name: "读规则", description: "测试用", tools: {required: [], optional: []}, referencedExtensions: [RULES]});
+        return {id: "test.rules", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup", declared.activationEvent], contributions: [declared.contribution], activate: () => ({contributions: {
+            "agent.profiles": {[READER]: defineProfile({id: READER, version: "1", name: "读规则", description: "测试用", system: "你读规则。", referencedExtensions: [RULES]})},
+        }})})]};
+    }
+
+    async function createIn(w: AgentWorld, profile: string): Promise<SessionApi> {
+        const created = await w.service.create({profile});
+        if (!created.ok) throw new Error(`create ${profile} failed: ${created.code} ${JSON.stringify(created.detail)}`);
+        return created.value;
+    }
+
+    test("同一个世界里先后开主创会话与引用它的会话：都建得成、没有 duplicate-extension-id、各装一份；规则都进了开场，主创装配清单里仍是内嵌的那份", async () => {
+        const w = await world({userRules: "所有回复都用简体中文。", plugins: [rulesReader()]});
+        expect(w.service.profiles().find((profile) => profile.key === READER)).toMatchObject({status: "ok"});
+
+        const main = await createIn(w, MAIN_PROFILE);
+        const reader = await createIn(w, READER);
+        for (const [session, plugin] of [[main, null], [reader, "nbook.agent"]] as const) {
+            const snapshot = await session.snapshot();
+            expect(snapshot.readOnly).toBeNull();
+            expect(snapshot.extensions.filter((extension) => extension.id === RULES).map((extension) => [extension.plugin, extension.status])).toEqual([[plugin, "active"]]);
+            expect((await session.diagnostics()).map((item) => item.code)).not.toContain("duplicate-extension-id");
+        }
+        const manifest = (await main.log({afterSeq: 0})).events.filter((event) => event.type === "profileChanged").flatMap((event) => (event.data as {manifest: readonly {id: string; plugin: string | null}[]}).manifest);
+        expect(manifest.filter((entry) => entry.id === RULES).map((entry) => entry.plugin)).toEqual([null]);
+
+        expect(messagesText(await turn(main, "开始"))).toContain("所有回复都用简体中文。");
+        expect(messagesText(await turn(reader, "开始"))).toContain("所有回复都用简体中文。");
+    });
+
+    test("已有的主创会话重开：规则文件扩展既内嵌又按需交出，主创的 Profile 哈希不变，日志里仍只有建会话时那一条 profileChanged", async () => {
+        const w = await world({userRules: "所有回复都用简体中文。"});
+        const main = await createMain(w);
+        await turn(main, "第一轮");
+        const changes = async (session: SessionApi) => (await session.log({afterSeq: 0, limit: 5000})).events.filter((event) => event.type === "profileChanged");
+        const before = await changes(main);
+        expect(before).toHaveLength(1);
+        await w.close();
+        worlds.splice(worlds.indexOf(w), 1);
+
+        const again = await world({userRules: "所有回复都用简体中文。", at: join(w.stateRoot, "..")});
+        const reopened = again.service.session(main.id);
+        // 跑一轮：打开会话、把它持有住；重开时内核比 Profile 哈希，不同才会多写一条 code-updated。
+        expect(messagesText(await turn(reopened, "第二轮"))).toContain("第一轮");
+        expect(await changes(reopened)).toEqual(before);
     });
 });
 

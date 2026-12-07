@@ -312,43 +312,6 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 数据迁移 | [`../packages/neuro-book/docs/migrations/README.md`](../../packages/neuro-book-legacy/docs/migrations/README.md) | 有状态升级、备份和回滚入口 |
 | 归档的 Spec | [`../archived/specs/`](../archived/README.md) | Agent、媒体、Agent 相关界面、模型角色选择等不在新应用壳子范围的 Spec |
 
-## 冻结过渡规范
-
-以下正文由旧应用持有，描述旧应用的已有实现。对应功能迁回新应用时迁入 `docs/specs/`；在此之前保持冻结，不是新规范落点：
-
-| 功能域 | 当前规范 | 固定目标 |
-|---|---|---|
-| Agent Runtime 与 Profile | [`../../packages/neuro-book/assets/reference/agent/`](../../packages/neuro-book-legacy/assets/reference/agent/) | `docs/specs/agent/` |
-| Content / Project Workspace | [`../../packages/neuro-book/assets/reference/content/`](../../packages/neuro-book-legacy/assets/reference/content/) | `docs/specs/content/` |
-| World Engine | [`../../packages/neuro-book/assets/reference/world-engine/`](../../packages/neuro-book-legacy/assets/reference/world-engine/) | `docs/specs/world-engine/` |
-| Plot | [`../../packages/neuro-book/assets/reference/plot/`](../../packages/neuro-book-legacy/assets/reference/plot/) | `docs/specs/plot/` |
-
-## 规范缺口
-
-以下功能在旧应用中已有代码、测试、ADR 或提案，但缺少足以判断当前行为的 `implemented` Spec。功能迁回新应用时先按本表建立规范归属：
-
-| 优先级 | 功能域 | 现有证据 | 缺口 |
-|---|---|---|---|
-| P0 | 应用运行时与功能插件接入 | [总体架构提案与能力地图](../../packages/neuro-book-legacy/docs/proposals/application-runtime-and-plugins.md#能力地图与规范归属)（基础方向 `accepted`）、[产品装配设计](../../packages/neuro-book-legacy/docs/proposals/application-runtime-product-integration.md) | 前两片七项 Spec 已 `implemented`，产品进程启动与 Project generation owner 已迁入 Application；日志器/既有数据库仍走旧入口。Files 第一版两项 `planned` 合同已实施单机链，跨机器基础操作与逐条验收未完成；第二版为独立草案。命令/Storage/Lab/Workbench 沿原能力接入；Project、配置与文档会话完整合同仍有缺口 |
-| P0 | 应用状态、备份与数据迁移 | `packages/neuro-book/docs/adr/0005-*`、`0008-*`、`0012-*`，`packages/neuro-book/server/backup/`、`packages/neuro-book/server/database/` | 数据所有权、备份恢复、catalog 演进和 release activation 未形成端到端规范 |
-| P0 | Project 生命周期与身份 | [ADR 0007](../../packages/neuro-book-legacy/docs/adr/0007-project-close-then-open.md)、[Project Session 产品 owner](../../packages/neuro-book-legacy/server/runtime/product-project.ts)、[Root Identity](../../packages/neuro-book-legacy/server/workspace-files/project-root-identity.ts) | Product Application 持有 Project generation；完整领域生命周期仍缺 implemented Spec。新应用的项目身份、项目代次与关闭见 [runtime.projects](runtime/projects.md)，project 分区随项目代次（[storage.persistence](storage/persistence.md)）；不因此宣称全域规范完成 |
-| P0 | Agent Session 持久化与历史 | `packages/neuro-book/docs/adr/0003-*`、`0014-agent-job-*`，`packages/neuro-book/server/agent/session/`、`packages/neuro-book/server/workspace-history/` | durable event、Job 历史、附件、租约和文件历史缺少统一状态与恢复规范 |
-| P1 | 配置、模型与凭据 | `packages/neuro-book/server/config/`、`packages/neuro-book/server/models/`、`packages/neuro-book/shared/dto/app-settings.dto.ts` | 配置优先级、敏感字段、provider identity、错误和 UI 行为没有单一规范 |
-| P1 | Markdown Studio 与编辑工作台 | [`../../vitepress/locales/zh-Hans/core/markdown-studio.md`](../archived/vitepress/locales/zh-Hans/core/markdown-studio.md)、[历史 editor plan](../../packages/neuro-book-legacy/docs/archived/plan/06-editor-workbench.md)、`packages/neuro-book/shared/editor-workbench.ts` | 用户文档与历史 plan 存在，但需要按当前代码和测试核对后转成内部当前规范 |
-| P1 | Passport 与身份 | `packages/neuro-book/server/passport/`、相关 migration 与测试 | 登录、官方 origin、凭据存储和失败语义缺少当前规范 |
-| P2 | Character 与 Low-code Form | `docs/modules/character/requirements.md`、`packages/neuro-book/server/low-code-form/` | 需求存在，但状态、校验、持久化、权限和失败语义不完整 |
-
-## Reference 迁移合同
-
-每个待迁域必须一次性完成正文分类、Profile Import、产品投影、合同测试、文档链接、工作流与打包入口切换，然后删除旧 `reference/<domain>/`。不保留两份可独立修改的正文。Project Workspace 内的 `reference/` 是用户素材协议，不属于本迁移目标。
-
-1. 新功能先检查本表是否已有规范归属。
-2. 尚未决定的跨模块方案写入 [`../proposals/README.md`](../proposals/README.md)；小型、可逆且不改变长期合同的工作可直接更新现有规范。
-3. 提案获批后，先更新或创建当前规范，再在 `.agents/works/` 创建 Work 与实现 Task。
-4. 实现期间如果行为变化，规范和代码在同一变更中更新。
-5. 验收以规范中的可观察行为为依据；Task 完成不能代替规范更新。
-6. 旧行为退出时，更新当前规范；需要保留理由时写 ADR，需要用户升级步骤时写 migration。Task 和提案保留历史但不再作为当前行为依据。
-
 ## 完成条件
 
 一次 Spec 改动在两组检查都通过后才算完成。

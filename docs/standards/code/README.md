@@ -1,6 +1,6 @@
 # 编码规范路由
 
-按改动路径读取下表列出的文件；跨领域改动合并各行的必读文件。最近作用域 `AGENTS.md` 继续补充目录专属合同。完成标准：每个改动文件都被至少一条路径覆盖，且没有加载未涉及领域的规范。
+按改动路径读取下表列出的文件；跨领域改动合并各行的必读文件。最近作用域 `AGENTS.md` 继续补充目录专属合同。完成标准：每个改动文件都被至少一条路径覆盖，且没有加载未涉及领域的规范。表里只写长期存在的路径；一次性的实验目录沿用哪套规范，写在它的 Task 说明里。
 
 | 改动路径 | 必读规范 |
 |---|---|
@@ -15,10 +15,6 @@
 | `scripts/**/*.ps1`、`scripts/**/*.cmd` | [`common.md`](common.md)、[`scripts/powershell.md`](scripts/powershell.md) |
 | `packages/nb-site-server/image/Dockerfile` | [`common.md`](common.md) |
 | `scripts/**/*.sh`、容器 shell 入口 | [`common.md`](common.md)、[`scripts/bash.md`](scripts/bash.md) |
-| `.agents/works/w00005-novel-understanding-spike/tasks/t02-novel-memory-model-design/schema-v6.ts` | [`common.md`](common.md)、[`languages/typescript.md`](languages/typescript.md) |
-| `.agents/works/w00005-novel-understanding-spike/tasks/t02-novel-memory-model-design/viewer-v6.template.html` | [`common.md`](common.md)、[`frontend.md`](frontend.md) |
-| `.agents/works/w00005-novel-understanding-spike/tasks/t02-novel-memory-model-design/scripts/**/*.ts`、`.agents/works/w00005-novel-understanding-spike/tasks/t03-extraction-pipeline-design/scripts/**/*.ts` | [`common.md`](common.md)、[`languages/typescript.md`](languages/typescript.md)、[`scripts/typescript.md`](scripts/typescript.md) |
-| `.agents/works/w00005-novel-understanding-spike/tasks/t03-extraction-pipeline-design/evidences/v6/**/*.json` | [`data-formats.md`](data-formats.md) |
 | `packages/neuro-book/evals/**`（开发用的评测：运行器、假站、两边执行者的适配；`.ts`、`.html`、`.py`） | [`common.md`](common.md)；`.ts` 追加 [`languages/typescript.md`](languages/typescript.md)、[`scripts/typescript.md`](scripts/typescript.md)，`.html` 追加 [`frontend.md`](frontend.md) |
 | `.agents/works/w00034-browser-use/tasks/*/experiments/**`（实验脚本与假站点：`.ts`、`.py`、`.sh`、`.html`） | [`common.md`](common.md)；`.ts` 追加 [`languages/typescript.md`](languages/typescript.md)、[`scripts/typescript.md`](scripts/typescript.md)，`.sh` 追加 [`scripts/bash.md`](scripts/bash.md)，`.html` 追加 [`frontend.md`](frontend.md) |
 | `.agents/skills/**/*.md` | [`common.md`](common.md)、[`.agents/skills/README.md`](../../../.agents/skills/README.md) |

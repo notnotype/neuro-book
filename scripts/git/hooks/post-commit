@@ -1,0 +1,3 @@
+#!/bin/sh
+# 见 scripts/git/post-commit.ts。
+exec bun scripts/git/post-commit.ts

@@ -14,6 +14,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
+import {newAgentSession} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
@@ -71,10 +72,7 @@ async function openConversation(page: Page): Promise<void> {
     await page.keyboard.press("Enter");
     await expect(input(page)).toBeVisible();
     // 头上的新建只在已有会话时才有：经命令面板新建，有没有会话都一样。
-    await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("新建 Agent 会话");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("[data-agent-welcome]")).toBeVisible();
+    await newAgentSession(page);
 }
 
 async function send(page: Page, text: string): Promise<void> {

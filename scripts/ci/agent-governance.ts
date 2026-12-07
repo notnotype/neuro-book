@@ -6,6 +6,7 @@ import {
     git,
     hasFile,
     rareDocumentSymbolWarnings,
+    ruleDocumentSizeWarnings,
     verifyGovernanceDocumentLimits,
     verifyLegacyTaskRoots,
     verifyPackageScriptBoundary,
@@ -60,8 +61,6 @@ const packageJson = JSON.parse(readFileSync(resolve(repoRoot, "package.json"), "
 const scripts = packageJson.scripts ?? {};
 for (const [name, expected] of [
     ["governance:check", "scripts/ci/agent-governance.ts"],
-    ["governance:context", "scripts/cli/agent-context.ts"],
-    ["governance:worktree", "scripts/cli/create-agent-worktree.ts"],
     ["docs:check", "scripts/ci/check-documentation.ts"],
     ["test:affected", "scripts/cli/test-affected.ts"],
 ] as const) {
@@ -71,33 +70,12 @@ for (const [name, expected] of [
 const trackedAgent = git(repoRoot, ["ls-files", ".agent"]).split(/\r?\n/u).filter(Boolean);
 if (trackedAgent.length > 0) failures.push(`仓库仍跟踪开发运行态 .agent 文件：${trackedAgent.join(", ")}`);
 
-const inspectPaths = [...new Set([
-    ...git(repoRoot, ["ls-files"]).split(/\r?\n/u).filter(Boolean),
-    ...expectedGovernanceFiles(),
-])];
-const runtimeExtensions = [".ts", ".tsx", ".js", ".mjs", ".cjs", ".ps1", ".sh", ".json", ".toml"];
-// 历史记录、归档与只读的旧应用保持原样，不扫描。
-const frozenPrefixes = [".agents/tasks/", "docs/archived/", "packages/neuro-book-legacy/"];
-for (const relativePath of inspectPaths) {
-    if (!runtimeExtensions.some((extension) => relativePath.endsWith(extension))) continue;
-    if (frozenPrefixes.some((prefix) => relativePath.startsWith(prefix))) continue;
-    const absolutePath = resolve(repoRoot, relativePath);
-    if (!existsSync(absolutePath)) continue;
-    let text: string;
-    try {
-        text = readFileSync(absolutePath, "utf8");
-    } catch {
-        continue;
-    }
-    if (/\.agent[\\/]tmp(?:[\\/]|$)/u.test(text) && !relativePath.startsWith("packages/neuro-book-test-support/")) failures.push(`活文件仍引用仓库临时根：${relativePath}`);
-}
-
 failures.push(...await communityFileFailures(repoRoot));
 failures.push(...messageCatalogFailures(repoRoot));
 failures.push(...componentInjectFailures(repoRoot));
 
 const testConventions = testConventionReport(repoRoot);
 failures.push(...testConventions.failures);
-const warnings = scopeWarnings([...rareDocumentSymbolWarnings(repoRoot), ...testConventions.warnings], all ? null : changedFiles(repoRoot, since));
+const warnings = scopeWarnings([...rareDocumentSymbolWarnings(repoRoot), ...ruleDocumentSizeWarnings(repoRoot), ...testConventions.warnings], all ? null : changedFiles(repoRoot, since));
 console.log(JSON.stringify({schema: "nbook.governance-report/v1", repoRoot, failures, ...warnings}, null, 2));
 if (failures.length > 0) process.exitCode = 1;

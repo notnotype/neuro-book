@@ -87,7 +87,7 @@ id 的规则：
 装上：
 
 19. `mount` 在会话打开、换 Profile 之后新装上时调用；全部 `mount` 完成之后才受理指令：装上途中（打开、新建、换 Profile、重新装配）到达的指令等装上做完再受理，不拒绝，所以 `mount` 里等本会话的指令会一直等到 `mount` 时限。按装配序一个一个装：每个扩展装上之后，等它写的外部事实写完再装下一个，句柄坏了就不装后面的。装上一次只做一个：换 Profile 的装上在途时排下的重新装配，等它做完再摘下重装，同一个扩展不会同时装两份。返回的清理函数在摘下或关闭会话时调用并等待，`ctx.signal` 同时触发。`mount` 与处理函数的 `ctx.session` 是装在哪个会话上（会话 id、Profile、项目，与交给宿主建资源、建工具的同一份）：扩展对象被所有会话共用，按会话或项目订阅外部来源用它。
-20. `mount` 里写的事件排进单写者队列：空闲时立刻写入，运行中到下一个边界写入。
+20. `mount` 里写的事件排进单写者队列：空闲时立刻写入，运行中到下一个边界写入。（planned）运行在最后一个边界之后收口（包括只压缩的运行，它没有边界）时，还没写出的随收口写出，不留到下一次运行（[`harness/runtime.md`](runtime.md) 输出 139）；写出时这个扩展已失效的丢掉。
 21. `mount` 超时（缺省 30 秒）或抛错：写 `extensionFailed{entry: "mount"}`，这个扩展标为失败、不再派发给它，会话照常打开。
 22. `ctx.callback(fn)` 包住外部回调：出错带扩展 id 写诊断，不成为没人接的 Promise 拒绝；摘下之后不再调用。
 
@@ -114,6 +114,14 @@ helper：
 
 31. 视图与拦截的上下文带会话：槽的 `value`、`prompt` 等拿到的视图 `ctx` 与拦截的 `ctx` 都有 `session`（`{sessionId, profile, project?, background?}`），与反应的 `ctx.session` 是同一份；不带会话的单次请求（`complete`）没有。扩展对象被所有会话共用时，靠它按会话或 Profile 取外部数据。
 
+斜杠命令（planned，执行、写入与失败码见 [`harness/runtime.md`](runtime.md) 输出 135–140）：
+
+35. **扩展的命令。** `defineExtension` 的 `slashCommands` 是一组命令，每条 `{name, description, argsHint?, sessions?, timeoutMs?, run(args, ctx)}`：`name` 合 `^[a-z][a-z0-9-]{0,31}$`、不含 `/`；`description`、`argsHint` 是文字值（字符串、语言映射或文字引用，同 nb-ui 的 `Text`）；`sessions` 是哪种会话里有：`unowned`（缺省，会话头没有 `owner`）、`owned`（有）、`all`；`timeoutMs` 缺省 30 秒，上限 60 秒，超过按上限算。`run` 交回 `undefined`、`{value?: JSON}` 或 `{reject: {code, text?}}`（`text` 是文字值）。
+36. **来源。** 只有插件贡献、此刻在这个会话里生效的扩展有命令：`mount` 失败的没有，撤回的从撤回那一刻起没有（同 [`harness/runtime.md`](runtime.md) 输出 57）。Profile 自己与写在 Profile 的 `extensions` 里、不属于插件的扩展写了 `slashCommands` 时没有命令，写诊断 `slash-command-source`，会话照常。宿主另经 `SessionEnv.slashCommands` 给出自己的命令（[`harness/runtime.md`](runtime.md) 输出 135），它们不属于任何扩展，不受 `pluginExtensions` 的排除与插件撤回影响。
+37. **重名与保留。** 先按会话头有没有 `owner` 套 `sessions` 过滤，再看重名：名字在宿主保留的名字（`SessionEnv.slashCommands.reservedNames`）或宿主命令的名字里的扩展命令没有（`slash-command-reserved`；宿主命令因 `requires` 此刻不在表里时它的名字同样保留）；两个扩展的命令撞名，或同一个扩展里 `sessions` 重叠的两条同名，都没有（`slash-command-conflict`，写明来源），结果与装配序无关；名字不合规则的没有（`bad-slash-command-name`）。这些诊断在全部 `mount` 完成之后与每次重新装配之后各写一次，不拒绝装配。
+38. **命令的上下文。** `run(args, ctx)` 的 `args` 是命令名之后去掉首尾空白的原文。`ctx` 有：`name`、`commandId`、`signal`、`session`、`resources`、`spend`；`model` 是会话此刻解析到的模型，解析不到时为 null；`tools` 是会话此刻的工具清单；`state` 与 `settings` 每次读都是当前叶子上的值；`settingsOf(扩展 id)` 读任一组设置此刻的值；`read` 规则同输出 24；`emit`、`set` 只能写自己的事件与片，在 `run` 交回之后才写（写入规则见 [`harness/runtime.md`](runtime.md) 输出 137），所以晚于处理函数里已经受理的会话指令；会话指令 `compact`、`reload`、`clear`、`fork`、`setTitle`、`changeSettings`（只改自己这组设置），以用户身份发出，交回内核原样的结果，命令收口后再调得 `{ok: false, code: "slash-command-closed"}`。同一次命令里同一个方法、同样参数的第几次调用，每次重发都得到同一个派生 `commandId`，与调用的先后无关。没有别的会话指令（发话、应答、回退、切分支、换 Profile、归档、中止、改缓冲区），不能调模型，也没有等运行结束的方法。
+39. **处理函数之外没有执行命令的入口。** 反应、拦截、视图与 `mount` 的上下文都没有执行斜杠命令的方法。
+
 ## 状态与转换
 
 | 扩展在会话里的状态 | 事件 | 下一状态 |
@@ -125,7 +133,7 @@ helper：
 | 生效、失败、已撤回 | 会话日志坏了 | 失效：不再调用，`mount` 的信号已触发（输出 34） |
 | 失效 | 插件撤回 | 摘下：清理跑完或超时，不重新装配（输出 34） |
 
-时序与寿命：第 19–22 条；扩展对象被所有会话共享，会话状态只在片里。
+时序与寿命：第 19–22 条；扩展对象被所有会话共享，会话状态只在片里。（planned）命令的处理函数在单写者队列之外执行，收口与撤回见 [`harness/runtime.md`](runtime.md) 输出 136。
 
 ## 副作用与数据
 
@@ -151,6 +159,8 @@ helper：
 | `event-name-reserved` | 扩展事件与内核事件同名 | 改事件名 |
 | `slice-initial-not-json` | 片的初值不能被 JSON 如实表示 | 用数组与普通对象，时间存成数字 |
 
+（planned）斜杠命令只写诊断（输出 36、37）：`slash-command-source`、`bad-slash-command-name`、`slash-command-reserved`、`slash-command-conflict`。
+
 诊断码的完整表在 `@notnotype/nb-harness/kernel/contracts` 导出的 `diagnosticCodes`。
 
 ## 边界与兼容
@@ -168,4 +178,4 @@ Smoke：不适用——扩展行为由内核测试与 nb-story 验收测试覆�
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；装上的先后与等待（输出 19）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master）；日志坏了之后（输出 34）依据同一 Task 第 7 条的方案，开发者 2026-11-30 选推荐，2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`；输出 9、30 里清空上下文与重取的两句依据 [w00043 t22](../../../.agents/works/w00043-neurobot/tasks/t22-reload-and-clear/README.md)（开发者 2026-11-30 定），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；装上的先后与等待（输出 19）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master）；日志坏了之后（输出 34）依据同一 Task 第 7 条的方案，开发者 2026-11-30 选推荐，2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`；输出 9、30 里清空上下文与重取的两句依据 [w00043 t22](../../../.agents/works/w00043-neurobot/tasks/t22-reload-and-clear/README.md)（开发者 2026-11-30 定），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。；输出 20 的收口后写出与输出 35–39 依据 [w00032 t47](../../../.agents/works/w00032-agent-integration/tasks/t47-agent-slash-commands/README.md)（开发者 2026-12-07 定）
