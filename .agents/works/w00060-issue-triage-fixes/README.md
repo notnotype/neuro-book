@@ -21,7 +21,7 @@ updated: 2026-12-07
 | [t01](tasks/t01-archived-child-sessions/README.md) | 父会话被归档后，子会话不进顶层列表 | #273；已完成，PR 274 在本地合入（f049c21f6）。GitHub 上还开着 |
 | [t02](tasks/t02-preview-cache-budget/README.md) | Agent 预览缓存加总量上限 | #279；已完成，PR 281 在本地合入（1c071c7b0）。GitHub 上还开着 |
 | [t03](tasks/t03-restore-scroll/README.md) | 关标签再开时恢复 Markdown 的滚动位置 | #149（旧时期开的，需求仍成立，没关）；两种编辑器都要接 |
-| [t04](tasks/t04-chinese-skill-names/README.md) | Skill 名称允许中文 | PR 272；放宽了 `name` 的字符集，连全角数字也允许，和 Spec 里“遵循 Agent Skills 标准”不一致，也没处理 Unicode 归一化；字符集要开发者拍板 |
+| [t04](tasks/t04-chinese-skill-names/README.md) | Skill 名称允许中文 | PR 272；已完成，在本地合入并按开发者的决定收窄（cedc06487）。GitHub 上还开着 |
 | [t05](tasks/t05-explorer-folder-motion/README.md) | 资源管理器展开收起时行重叠 | PR 271 与 master 冲突：资源树已换成 nb-tree 的 `VirtualTree`（w00039 t50）。有人报告 v0.19.2 仍能看到重叠，没复现过；要在新实现上重做 |
 
 ## 2026-12-07 分拣结论
