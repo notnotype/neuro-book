@@ -51,6 +51,78 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
         <!-- 空着与有内容之间换的时候原地淡入淡出（第一项加上、最后一项去掉）。 -->
         <Transition name="module-list-swap" mode="out-in">
         <p v-if="props.rows.length === 0" class="module-list__empty" data-list-empty>{{ text(`moduleList.empty.${props.shape}`) }}</p>
+        <div v-else-if="props.shape === 'rel'" class="module-list__rel-table" data-rel-table>
+            <div class="module-list__rel-head" role="row">
+                <span>{{ text("moduleList.rel.target") }}</span>
+                <span>{{ text("moduleList.rel.relation") }}</span>
+                <span>{{ text("moduleList.rel.attitude") }}</span>
+                <span>{{ text("moduleList.rel.appellation") }}</span>
+                <span aria-hidden="true" />
+            </div>
+            <TransitionGroup tag="ul" name="module-list-row" class="module-list__rows">
+                <li v-for="row in props.rows" :key="row.id" class="module-list__rel-row" :data-element="row.id">
+                    <div class="module-list__rel-cell">
+                        <button type="button" class="module-list__target module-list__target--cell nb-ui-focus-ring" :title="row.name" :data-open-entry="row.id" @click="emit('open-entry', row.id)">{{ row.name }}</button>
+                    </div>
+                    <div class="module-list__rel-cell">
+                        <button
+                            type="button"
+                            class="module-list__rel-btn nb-ui-focus-ring"
+                            :class="{'module-list__name--empty': row.tag === null || row.tag === undefined}"
+                            :disabled="blocked()"
+                            :title="props.editReason || row.note || row.tag || undefined"
+                            :aria-label="text('moduleList.editItem', {name: row.name})"
+                            :data-edit-element="row.id"
+                            @click="emit('edit', row.id)"
+                        >
+                            <span class="truncate">{{ row.tag ?? text("moduleList.noRelation") }}</span>
+                            <span v-if="row.note" class="module-list__rel-sub truncate">{{ row.note }}</span>
+                        </button>
+                    </div>
+                    <div class="module-list__rel-cell" data-rel-attitude>
+                        <button
+                            type="button"
+                            class="module-list__rel-btn nb-ui-focus-ring"
+                            :class="{'module-list__name--empty': !row.attitude}"
+                            :disabled="blocked()"
+                            :title="props.editReason || row.attitude || undefined"
+                            @click="emit('edit', row.id)"
+                        >
+                            <span class="truncate">{{ row.attitude ?? text("moduleList.rel.emptyValue") }}</span>
+                            <span v-if="row.attitudeNotReduced" class="module-list__rel-sub truncate">{{ text("moduleList.notReduced") }}</span>
+                        </button>
+                        <button
+                            v-if="row.causeId"
+                            type="button"
+                            class="module-list__rel-cause truncate nb-ui-focus-ring"
+                            :title="row.causeName ?? row.causeId"
+                            @click="emit('open-entry', row.causeId)"
+                        >{{ text("moduleList.rel.causePrefix") }}{{ row.causeName }}</button>
+                    </div>
+                    <div class="module-list__rel-cell" data-rel-appellation>
+                        <button
+                            type="button"
+                            class="module-list__rel-btn nb-ui-focus-ring"
+                            :class="{'module-list__name--empty': !row.appellation}"
+                            :disabled="blocked()"
+                            :title="props.editReason || row.appellation || undefined"
+                            @click="emit('edit', row.id)"
+                        >
+                            <span class="truncate">{{ row.appellation ?? text("moduleList.rel.emptyValue") }}</span>
+                        </button>
+                    </div>
+                    <div class="module-list__rel-actions">
+                        <DropdownMenu
+                            :items="menu"
+                            :disabled="blocked()"
+                            @select="(action: string) => (action === 'edit' ? emit('edit', row.id) : emit('remove', row.id))"
+                        >
+                            <IconButton size="sm" icon-class="i-lucide-ellipsis" :title="props.editReason || undefined" :aria-label="text('moduleList.more', {name: row.name})" :data-more="row.id" />
+                        </DropdownMenu>
+                    </div>
+                </li>
+            </TransitionGroup>
+        </div>
         <TransitionGroup v-else tag="ul" name="module-list-row" class="module-list__rows">
             <li v-for="row in props.rows" :key="row.id" class="module-list__row" :data-element="row.id">
                 <div class="module-list__head">
@@ -65,7 +137,7 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
                             :aria-label="text('moduleList.editItem', {name: row.name})"
                             :data-edit-element="row.id"
                             @click="emit('edit', row.id)"
-                        >{{ row.tag ?? text(props.shape === "rel" ? "moduleList.noRelation" : "moduleList.noPosition") }}</button>
+                        >{{ row.tag ?? text("moduleList.noPosition") }}</button>
                     </template>
                     <template v-else>
                         <button
@@ -194,6 +266,86 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-secondary);
+}
+.module-list__rel-table {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.module-list__rel-head,
+.module-list__rel-row {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 1fr) minmax(6rem, 1.15fr) minmax(8rem, 1.55fr) minmax(5rem, 0.9fr) 2rem;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    border-bottom: var(--border-w) solid var(--divider);
+}
+.module-list__rel-head {
+    padding: 0.25rem 0;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-muted);
+}
+.module-list__rel-row {
+    min-height: 2.75rem;
+    padding: 0.375rem 0;
+}
+.module-list__rel-cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+}
+.module-list__target--cell {
+    max-width: 100%;
+    min-width: 0;
+}
+.module-list__rel-btn {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0.125rem 0.25rem;
+    margin-left: -0.25rem;
+    border-radius: var(--radius-control);
+    text-align: left;
+    color: var(--text-main);
+    transition: background var(--motion-fast) var(--ease-layout);
+}
+.module-list__rel-btn:not(:disabled):hover {
+    background: var(--bg-hover);
+}
+.module-list__rel-sub {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+.module-list__rel-cause {
+    padding: 0 0.25rem;
+    margin-left: -0.25rem;
+    font-size: var(--text-xs);
+    color: var(--accent-text);
+    text-align: left;
+}
+.module-list__rel-cause:hover {
+    text-decoration: underline;
+}
+.module-list__rel-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+@media (max-width: 480px) {
+    .module-list__rel-head {
+        display: none;
+    }
+    .module-list__rel-row {
+        grid-template-columns: minmax(0, 1fr) 2rem;
+        align-items: start;
+    }
+    .module-list__rel-actions {
+        grid-row: 1;
+        grid-column: 2;
+    }
 }
 .module-list__end {
     display: flex;

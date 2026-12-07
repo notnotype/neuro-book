@@ -15,11 +15,11 @@ import type {Text} from "@notnotype/nb-ui/text";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {fieldsText} from "../../../shared/agent-fields";
-import {LOOK_COMPONENT} from "../../../shared/components";
+import {LOOK_COMPONENT, PERSON_COMPONENT, REL_COMPONENT} from "../../../shared/components";
 import {canonText} from "../../../shared/text";
 import {RENDER_SOURCE_MAX} from "../../../shared/contracts";
 import type {CanonClient, CanonFailure, CanonOutputs, FoundEntry} from "../../../shared/contracts";
-import {kindPresets} from "../../../shared/entry-kinds";
+import {ENTRY_KINDS, kindPresets} from "../../../shared/entry-kinds";
 import type {EntryKind} from "../../../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../../../shared/entry-tabs";
 import {MODULE_CONTEXT_KEY} from "../../component-views";
@@ -226,7 +226,10 @@ const plotState = computed(() => plot.state.value);
 /* ---------- 分页 ---------- */
 
 const DATA = "data:";
+const VIRTUAL = "virtual:";
 const EXTRA = "extra:";
+const KNOWING_COMPONENT = "nbook.plot.knowing";
+const EXPERIENCE_TAB_ID = "nbook.plot.experience";
 /** 这个条目在所选位置上启用的附加分页（输出 36）：`requires` 的类型启用了才出，按 `order` 再按贡献 id。 */
 const extraTabs = computed(() => {
     const enabled = new Set(Object.values(view.value?.namespaces ?? {}).map((namespace) => namespace.type));
@@ -234,6 +237,8 @@ const extraTabs = computed(() => {
         .filter((item) => enabled.has(item.declaration.requires))
         .sort((a, b) => (a.declaration.order ?? 0) - (b.declaration.order ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 });
+const registeredType = (type: string) => componentsRead.value?.data?.items.find((item) => item.id === type);
+const isPersonEntry = computed(() => entry.value?.kind?.trim() === ENTRY_KINDS.person);
 /** 这个条目种类登记的默认模块（类型 id）：它们的分页排在“文字”前面（输出 9），人物打开时先看人物。 */
 const leadingTypes = computed(() => {
     const kind = entry.value?.kind?.trim();
@@ -246,19 +251,70 @@ const iconOf = (type: string): string => props.iconOf(type);
  */
 const tabs = computed<EntryTab[]>(() => {
     const items: EntryTab[] = [];
+    const visibleExtras = extraTabs.value.filter((item) => !(item.declaration.needsChanges === true && !storyStarted.value));
+    const anchored = new Map<string, typeof visibleExtras>();
+    const unanchored: typeof visibleExtras = [];
+    const toExtraTab = (item: (typeof visibleExtras)[number], segment: "own" | "view"): EntryTab => ({
+        value: `${EXTRA}${item.id}`,
+        label: port.t(item.declaration.title!),
+        iconClass: item.declaration.icon ?? EXTRA_ICON,
+        segment,
+    });
     const data = namespaces.value.map((namespace) => {
         const type = view.value!.namespaces[namespace]!.type;
-        return {leading: leadingTypes.value.has(type), item: {value: `${DATA}${namespace}`, label: typeLabel(type), iconClass: iconOf(type), segment: "own" as const, removable: true, looks: true}};
+        return {type, leading: leadingTypes.value.has(type), item: {value: `${DATA}${namespace}`, label: typeLabel(type), iconClass: iconOf(type), segment: "own" as const, removable: true, looks: true}};
     });
-    for (const tab of data) if (tab.leading) items.push(tab.item);
-    // 能写的条目总有文字分页，空时写“还没有主文字”与“加一段”（输出 9）。
-    if (view.value !== null && (view.value.text.length > 0 || !view.value.deleted)) items.push({value: "text", label: text("entry.tabs.text"), iconClass: TEXT_ICON, segment: "own"});
-    for (const tab of data) if (!tab.leading) items.push(tab.item);
-    // 声明经约定键补全过，`title` 总在。
-    for (const item of extraTabs.value) {
-        if (item.declaration.needsChanges === true && !storyStarted.value) continue;
-        items.push({value: `${EXTRA}${item.id}`, label: port.t(item.declaration.title!), iconClass: item.declaration.icon ?? EXTRA_ICON, segment: "view"});
+    const hasType = (type: string): boolean => data.some((d) => d.type === type);
+    const virtualRel = isPersonEntry.value && !hasType(REL_COMPONENT) && registeredType(REL_COMPONENT) !== undefined;
+    const virtualKnow = isPersonEntry.value && !hasType(KNOWING_COMPONENT) && registeredType(KNOWING_COMPONENT) !== undefined;
+    const virtualTab = (type: string): EntryTab => ({value: `${VIRTUAL}${type}`, label: typeLabel(type), iconClass: iconOf(type), segment: "own"});
+    const shownTypes = new Set([...data.map((d) => d.type), ...(virtualRel ? [REL_COMPONENT] : []), ...(virtualKnow ? [KNOWING_COMPONENT] : [])]);
+    for (const item of visibleExtras) {
+        const target = item.declaration.afterComponent;
+        if (target !== undefined && shownTypes.has(target)) {
+            const bucket = anchored.get(target) ?? [];
+            bucket.push(item);
+            anchored.set(target, bucket);
+        } else unanchored.push(item);
     }
+    const pushWithAnchored = (type: string, tabItem: EntryTab): void => {
+        items.push(tabItem);
+        for (const extra of anchored.get(type) ?? []) items.push(toExtraTab(extra, "own"));
+    };
+    if (isPersonEntry.value) {
+        // 人物页固定 5 核心分页：person → rel（含空态）→ goals（afterComponent: rel）→ know（含空态）→ experience，再接 text 与其余模块。
+        const usedTypes = new Set<string>();
+        const personData = data.find((d) => d.type === PERSON_COMPONENT);
+        if (personData !== undefined) {
+            usedTypes.add(personData.type);
+            pushWithAnchored(personData.type, personData.item);
+        }
+        const relData = data.find((d) => d.type === REL_COMPONENT);
+        if (relData !== undefined) {
+            usedTypes.add(relData.type);
+            pushWithAnchored(relData.type, relData.item);
+        } else if (virtualRel) {
+            pushWithAnchored(REL_COMPONENT, virtualTab(REL_COMPONENT));
+        }
+        const knowData = data.find((d) => d.type === KNOWING_COMPONENT);
+        if (knowData !== undefined) {
+            usedTypes.add(knowData.type);
+            pushWithAnchored(knowData.type, knowData.item);
+        } else if (virtualKnow) {
+            pushWithAnchored(KNOWING_COMPONENT, virtualTab(KNOWING_COMPONENT));
+        }
+        const expIdx = unanchored.findIndex((item) => item.id === EXPERIENCE_TAB_ID);
+        if (expIdx >= 0) items.push(toExtraTab(unanchored.splice(expIdx, 1)[0]!, "own"));
+        for (const d of data) if (!usedTypes.has(d.type) && d.leading) { usedTypes.add(d.type); pushWithAnchored(d.type, d.item); }
+        if (view.value !== null && (view.value.text.length > 0 || !view.value.deleted)) items.push({value: "text", label: text("entry.tabs.text"), iconClass: TEXT_ICON, segment: "own"});
+        for (const d of data) if (!usedTypes.has(d.type)) { usedTypes.add(d.type); pushWithAnchored(d.type, d.item); }
+    } else {
+        for (const d of data) if (d.leading) pushWithAnchored(d.type, d.item);
+        // 能写的条目总有文字分页，空时写“还没有主文字”与“加一段”（输出 9）。
+        if (view.value !== null && (view.value.text.length > 0 || !view.value.deleted)) items.push({value: "text", label: text("entry.tabs.text"), iconClass: TEXT_ICON, segment: "own"});
+        for (const d of data) if (!d.leading) pushWithAnchored(d.type, d.item);
+    }
+    for (const item of unanchored) items.push(toExtraTab(item, "view"));
     const total = plot.state.value?.data?.total;
     if (storyStarted.value || (total ?? 0) > 0) items.push({value: "plot", label: text("entry.tabs.plot"), iconClass: PLOT_ICON, segment: "view", ...(total === undefined || total === 0 ? {} : {count: total})});
     return items;
@@ -283,6 +339,7 @@ watch(() => props.layoutDraft.state.draft?.namespace ?? null, (namespace) => {
 }, {immediate: true});
 const tab = computed(() => (tabs.value.some((item) => item.value === state.tab) ? state.tab! : firstTab.value));
 const dataNamespace = computed(() => (tab.value.startsWith(DATA) ? tab.value.slice(DATA.length) : null));
+const virtualType = computed(() => (tab.value.startsWith(VIRTUAL) ? tab.value.slice(VIRTUAL.length) : null));
 const extraTab = computed(() => (tab.value.startsWith(EXTRA) ? tab.value.slice(EXTRA.length) : null));
 /** 模块分页现在的看法（输出 54）：换分页回到用户视图；不进标签状态。版式的读取与入口的可写都看它，所以声明在它们前面。 */
 const dataLook = shallowRef<DataLook>("card");
@@ -756,6 +813,8 @@ interface ElementDraft {
     readonly mode: "add" | "edit";
     readonly namespace: string;
     readonly field: string;
+    /** 人物空态分页首次添加时原子启用/恢复的目标模块类型 id。 */
+    readonly enableType?: string;
     readonly element?: string;
     readonly keyed: boolean;
     readonly key: string | null;
@@ -773,11 +832,16 @@ const elementDraft = shallowRef<ElementDraft | null>(null);
 const elementRefNames = shallowRef<Readonly<Record<string, string>>>({});
 let elementOpens = 0;
 const elementOpen = shallowRef(false);
-const listDeclaration = (namespace: string, field: string): FieldDeclaration | undefined => entry.value?.declarations?.[namespace]?.find((item) => item.id === field);
-const intentsHere = (): EditIntent[] => (position.value.kind === "initial" ? ["creative"] : ["creative", "story"]);
+const listDeclaration = (namespace: string, field: string, enableType?: string): FieldDeclaration | undefined => {
+    const live = entry.value?.declarations?.[namespace]?.find((item) => item.id === field);
+    if (live !== undefined) return live;
+    const component = enableType === undefined ? componentsRead.value?.data?.items.find((item) => item.namespace === namespace) : registeredType(enableType);
+    return component?.fields.find((item) => item.id === field);
+};
+const intentsHere = (): EditIntent[] => (position.value.kind === "initial" || elementDraft.value?.enableType !== undefined ? ["creative"] : ["creative", "story"]);
 const elementFields = computed<ElementField[]>(() => {
     const draft = elementDraft.value;
-    const declaration = draft === null ? undefined : listDeclaration(draft.namespace, draft.field);
+    const declaration = draft === null ? undefined : listDeclaration(draft.namespace, draft.field, draft.enableType);
     return (declaration?.item ?? []).map((sub) => {
         const kind = kindOf(sub);
         // 有建议值的文字：候选是它的建议值（输入框里照样能写别的）。
@@ -786,15 +850,15 @@ const elementFields = computed<ElementField[]>(() => {
     });
 });
 // 以条目为键的列表选“指向的条目”、引用子字段选条目：各按自己的 `targets` 查。
-const keyFind = useEntryFind(() => finderFor(elementDraft.value === null ? [] : listDeclaration(elementDraft.value.namespace, elementDraft.value.field)?.targets ?? []));
+const keyFind = useEntryFind(() => finderFor(elementDraft.value === null ? [] : listDeclaration(elementDraft.value.namespace, elementDraft.value.field, elementDraft.value.enableType)?.targets ?? []));
 const elementRefField = shallowRef<string | null>(null);
 const elementRefFind = useEntryFind(() => {
     const draft = elementDraft.value;
-    const sub = draft === null ? undefined : listDeclaration(draft.namespace, draft.field)?.item?.find((item) => item.id === elementRefField.value);
+    const sub = draft === null ? undefined : listDeclaration(draft.namespace, draft.field, draft.enableType)?.item?.find((item) => item.id === elementRefField.value);
     return finderFor(sub?.targets ?? []);
 });
-const openElement = (namespace: string, field: string, element?: string): void => {
-    const declaration = listDeclaration(namespace, field);
+const openElement = (namespace: string, field: string, element?: string, enableType?: string): void => {
+    const declaration = listDeclaration(namespace, field, enableType);
     if (declaration?.kind !== "list") return;
     const items = (view.value?.namespaces[namespace]?.fields[field]?.value ?? []) as Array<Record<string, unknown>>;
     const item = element === undefined ? undefined : items.find((candidate) => String(candidate.id) === element);
@@ -802,9 +866,8 @@ const openElement = (namespace: string, field: string, element?: string): void =
     const label = typeof item?.label === "string" ? item.label : "";
     openDialog();
     // 以条目为键的一项没有 label，选择器里显示与列表行同样的文字。
-    elementDraft.value = {mode: element === undefined ? "add" : "edit", namespace, field, ...(element === undefined ? {} : {element}), keyed: declaration.keyedBy === "ref", key: element ?? null, keyName: item === undefined ? "" : displayText([item]), label, values, original: values, touched: [], originalLabel: label, intent: intentsHere()[0]!};
+    elementDraft.value = {mode: element === undefined ? "add" : "edit", namespace, field, ...(enableType === undefined ? {} : {enableType}), ...(element === undefined ? {} : {element}), keyed: declaration.keyedBy === "ref", key: element ?? null, keyName: item === undefined ? "" : displayText([item]), label, values, original: values, touched: [], originalLabel: label, intent: "creative"};
     elementOpen.value = true;
-    // 引用子字段的当前值只有 id：按 id 各读一次条目取名字，输入框里显示名字。读回来时对话框已经换了一次打开的，丢掉。
     const opened = ++elementOpens;
     elementRefNames.value = {};
     const refs = (declaration.item ?? []).flatMap((sub) => (kindOf(sub) === "ref" && typeof values[sub.id] === "string" && values[sub.id] !== "" ? [[sub.id, values[sub.id] as string] as const] : []));
@@ -821,7 +884,7 @@ const confirmElement = async (): Promise<void> => {
     const draft = elementDraft.value;
     if (draft === null) return;
     const list = `${draft.namespace}.${draft.field}`;
-    const fieldLabel = listDeclaration(draft.namespace, draft.field)?.label ?? draft.field;
+    const fieldLabel = listDeclaration(draft.namespace, draft.field, draft.enableType)?.label ?? draft.field;
     const name = view.value?.name ?? "";
     let ops: EntryOp[];
     if (draft.mode === "add") {
@@ -847,17 +910,34 @@ const confirmElement = async (): Promise<void> => {
             }
             element.label = draft.label.trim();
         }
-        ops = [{op: "listAdd", at: {entry: props.id, path: list}, element}];
+        if (draft.enableType !== undefined) {
+            const wasRemoved = (view.value?.removedComponents ?? []).some((item) => item.type === draft.enableType);
+            if (wasRemoved) {
+                ops = [
+                    {op: "component", entry: props.id, action: "add", type: draft.enableType},
+                    {op: "listAdd", at: {entry: props.id, path: list}, element},
+                ];
+            } else {
+                ops = [{op: "component", entry: props.id, action: "add", type: draft.enableType, fields: {[draft.field]: [element]}}];
+            }
+        } else {
+            ops = [{op: "listAdd", at: {entry: props.id, path: list}, element}];
+        }
     } else {
         ops = [];
         for (const field of elementFields.value) {
-            if (field.semantic || JSON.stringify(draft.values[field.id]) === JSON.stringify(draft.original[field.id])) continue;
+            if (JSON.stringify(draft.values[field.id]) === JSON.stringify(draft.original[field.id])) continue;
             const value = elementValue(draft.values[field.id], field.kind);
             if (value === undefined) {
                 dialogError.value = port.t(text("list.badValue", {field: field.label}));
                 return;
             }
-            ops.push({op: "set", at: {entry: props.id, path: `${list}[${draft.element!}].${field.id}`}, value});
+            if (field.semantic && draft.intent === "story") {
+                const noteText = typeof value === "string" ? value.trim() : "";
+                if (noteText !== "") ops.push({op: "note", at: {entry: props.id, path: `${list}[${draft.element!}].${field.id}`}, text: noteText});
+            } else {
+                ops.push({op: "set", at: {entry: props.id, path: `${list}[${draft.element!}].${field.id}`}, value});
+            }
         }
         if (!draft.keyed && draft.label.trim() !== draft.originalLabel) ops.push({op: "set", at: {entry: props.id, path: `${list}[${draft.element!}].label`}, value: draft.label.trim()});
         if (ops.length === 0) {
@@ -866,7 +946,11 @@ const confirmElement = async (): Promise<void> => {
         }
     }
     const title = port.t(text(draft.mode === "add" ? "list.added" : "list.edited", {name, field: fieldLabel}));
-    if (await runEntries(ops, title, draft.intent)) elementOpen.value = false;
+    const intent: EditIntent = draft.enableType !== undefined ? "creative" : draft.intent;
+    if (await runEntries(ops, title, intent)) {
+        elementOpen.value = false;
+        if (draft.enableType !== undefined) state.tab = `${DATA}${draft.namespace}`;
+    }
 };
 // 去掉一项：先确认，可选意图。来自某章变更的一项按“改设定”去不掉（element-from-change），原因写在对话框里，改选“剧情里变了”再去。
 const removeElementDraft = shallowRef<{readonly namespace: string; readonly field: string; readonly element: string; readonly item: string; readonly intent: EditIntent} | null>(null);
@@ -957,8 +1041,11 @@ watch(() => layoutEditing.value, (now, before) => {
 });
 const focusLayout = (element: Element): void => {
     if (layoutFocus === "editor") layoutEditorRef.value?.focus();
-    // 只在焦点没处去时还给按钮：作者已经点到别处的不拽回来。
-    else if (layoutFocus === "button" && (document.activeElement === null || document.activeElement === document.body)) element.parentElement?.querySelector<HTMLElement>("[data-layout-edit]")?.focus();
+    // 退出版式编辑回到有内容的阅读态时焦点回 `[data-layout-more]`；空版式回独立 `[data-layout-edit]` 按钮（输出 55）。
+    else if (layoutFocus === "button" && (document.activeElement === null || document.activeElement === document.body)) {
+        const target = layoutEmpty.value ? "[data-layout-edit]" : "[data-layout-more]";
+        element.parentElement?.querySelector<HTMLElement>(target)?.focus();
+    }
     layoutFocus = null;
 };
 watch(dataNamespace, () => {
@@ -1071,7 +1158,17 @@ const restoreLayout = async (): Promise<void> => {
         restoring.value = false;
     }
 };
-const layoutMenu = computed(() => [{id: "restore", label: port.t(text("layoutEdit.restore")), disabled: restoreBlocked.value !== "", ...(restoreBlocked.value === "" ? {} : {title: restoreBlocked.value})}]);
+const layoutMenu = computed(() => {
+    const editReason = layoutTab.editor.value.submitBlocked;
+    return [
+        ...(layoutEditing.value ? [] : [{id: "edit", label: port.t(text("layoutEdit.edit")), disabled: editReason !== "", ...(editReason === "" ? {} : {title: editReason})}]),
+        {id: "restore", label: port.t(text("layoutEdit.restore")), disabled: restoreBlocked.value !== "", ...(restoreBlocked.value === "" ? {} : {title: restoreBlocked.value})},
+    ];
+});
+const onLayoutMenu = (id: string): void => {
+    if (id === "edit") void startLayout();
+    else if (id === "restore") openRestore();
+};
 const openRestore = (): void => {
     restoreError.value = "";
     restoreOpen.value = true;
@@ -1818,13 +1915,12 @@ const setPosition = (value: string): void => {
                             <Button size="sm" variant="ghost" @click="world.retry()">{{ text("world.retry") }}</Button>
                         </div>
                         <template v-else>
-                            <!-- 右上角：“编辑版式”（编辑时不出）与“更多”里的恢复默认版式。 -->
+                            <!-- 右上角：“…”菜单收拢“编辑版式”与“恢复默认版式”（author-ui.md 输出 55）。 -->
                             <div class="mb-2 flex items-center justify-end gap-1">
-                                <Button v-if="!layoutEditing && !layoutEmpty" size="sm" variant="ghost" :disabled="layoutTab.editor.value.submitBlocked !== ''" :title="layoutTab.editor.value.submitBlocked || undefined" data-layout-edit @click="startLayout()">{{ text("layoutEdit.edit") }}</Button>
-                                <DropdownMenu align="end" :items="layoutMenu" @select="openRestore()">
+                                <DropdownMenu align="end" :items="layoutMenu" @select="onLayoutMenu">
                                     <IconButton size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('layoutEdit.more')" :title="text('layoutEdit.more')" data-layout-more />
                                     <template #item="{item}">
-                                        <span :data-layout-restore="item.id === 'restore' ? '' : undefined">{{ item.label }}</span>
+                                        <span :data-layout-edit="item.id === 'edit' ? '' : undefined" :data-layout-restore="item.id === 'restore' ? '' : undefined">{{ item.label }}</span>
                                     </template>
                                 </DropdownMenu>
                             </div>
@@ -1888,6 +1984,23 @@ const setPosition = (value: string): void => {
                     </div>
                 </Transition>
             </template>
+            <template v-else-if="virtualType !== null">
+                <div class="flex flex-col items-start gap-2.5 py-2 text-[length:var(--text-sm)]" :data-virtual-tab="virtualType">
+                    <p class="text-[var(--text-muted)]" data-list-empty>{{ text(virtualType === REL_COMPONENT ? "virtualTab.relEmpty" : "virtualTab.knowEmpty") }}</p>
+                    <p v-if="(view?.removedComponents ?? []).some((item) => item.type === virtualType)" class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("virtualTab.removedHint") }}</p>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        :disabled="editBlocked !== null || view?.deleted === true"
+                        :title="editBlocked === null ? undefined : port.t(editBlocked)"
+                        data-virtual-tab-add
+                        @click="openElement(virtualType === REL_COMPONENT ? 'rel' : 'know', virtualType === REL_COMPONENT ? '关系' : '知情', undefined, virtualType)"
+                    >
+                        <span class="i-lucide-plus size-3.5" aria-hidden="true" />
+                        {{ text(virtualType === REL_COMPONENT ? "virtualTab.relAdd" : "virtualTab.knowAdd") }}
+                    </Button>
+                </div>
+            </template>
             <template v-else-if="extraTab !== null">
                 <p v-if="extraView.failed !== null" role="alert" class="mb-3 text-[length:var(--text-sm)] text-[var(--status-warning)]">{{ text("fields.viewFailed", {reason: extraView.failed}) }}</p>
                 <p v-else-if="extraView.loading" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
@@ -1897,7 +2010,7 @@ const setPosition = (value: string): void => {
         <ElementDialog
             v-if="elementDraft !== null"
             :open="elementOpen"
-            :title="text(elementDraft.mode === 'add' ? 'list.addTitle' : 'list.editTitle', {field: listDeclaration(elementDraft.namespace, elementDraft.field)?.label ?? elementDraft.field})"
+            :title="text(elementDraft.mode === 'add' ? 'list.addTitle' : 'list.editTitle', {field: listDeclaration(elementDraft.namespace, elementDraft.field, elementDraft.enableType)?.label ?? elementDraft.field})"
             :keyed="elementDraft.keyed"
             :editing="elementDraft.mode === 'edit'"
             :key-value="elementDraft.key"

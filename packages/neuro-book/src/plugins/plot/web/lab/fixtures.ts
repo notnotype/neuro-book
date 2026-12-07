@@ -8,7 +8,6 @@ import type {Role} from "nbook/plugins/plot/core/foreshadowing";
 import type GoalGroup from "nbook/plugins/plot/web/components/GoalGroup.vue";
 import type {AuthorAttitude, AuthorGoal} from "nbook/plugins/plot/core/author/goals";
 import type ReadFailure from "nbook/plugins/plot/web/components/ReadFailure.vue";
-import type PlotSidebar from "nbook/plugins/plot/web/components/PlotSidebar.vue";
 
 const name = (text: string, type = "人物") => ({name: text, type});
 const names = {
@@ -85,15 +84,5 @@ export const fixtures: LabFixture[] = [
             {id: "thrown-english", label: "英文界面", input: {props: {failure: {code: "external-failed", detail: "The plot plugin has not started"}}}},
         ],
         load: async () => (await import("./ReadFailureFixture.vue")).default,
-    }),
-    defineLabFixture<typeof PlotSidebar>({
-        component: "PlotSidebar",
-        scenes: [
-            {id: "sample", label: "三张表（选中谁知道什么）与剧情线", input: {props: {lines: ["line1", "line2", "line3"], names, active: "secrets"}}},
-            {id: "no-lines", label: "还没有剧情线", input: {props: {lines: [], names}}},
-            {id: "unbound", label: "没有打开作品", input: {props: {unbound: true}}},
-            {id: "sample-english", label: "英文界面", input: {props: {lines: ["line1", "line2"], names, active: "ledger"}}},
-        ],
-        load: async () => (await import("./PlotSidebarFixture.vue")).default,
     }),
 ];

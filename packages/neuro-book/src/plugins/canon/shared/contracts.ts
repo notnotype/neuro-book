@@ -35,6 +35,8 @@ export type {EntryKindDeclaration} from "./entry-kinds";
 export const OPEN_ENTRY_COMMAND = "nbook.canon.open-entry";
 /** 打开某一章正文文件（canon/author-ui.md 公开命令）；找不到正文文件时返回 `{opened: false, reason: "no-file"}`。 */
 export const CANON_OPEN_CHAPTER_COMMAND = "nbook.canon.open-chapter";
+/** 统一「故事」侧栏视图 id（原设定视图）；供剧情页面面包屑引用。 */
+export const CANON_ENTRIES_VIEW_ID = "nbook.canon.entries";
 export type {EntryTabDeclaration} from "./entry-tabs";
 export type {ComponentContribution} from "./components";
 // 主线的 id 与剧情线选项：剧情插件的页面按它们写“在哪条线”。

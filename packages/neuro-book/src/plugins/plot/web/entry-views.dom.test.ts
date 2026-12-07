@@ -113,11 +113,11 @@ describe("人物页", () => {
         const wrapper = open(ids["tmp:xia"]!);
         await waitUntil("分页出来", () => tabNames(wrapper).some((name) => name.startsWith("情节")), {timeoutMs: 10_000});
         const names = tabNames(wrapper);
-        expect(names).toEqual(expect.arrayContaining(["知道什么", "关系", "经历"]));
+        expect(names.slice(0, 5)).toEqual(["人物", "关系", "目标", "知道什么", "经历"]);
         expect(names).not.toContain("目标与态度");
         const iconOf = (name: string): string | undefined => [...(wrapper.findAll('[role="tab"]').find((tab) => tab.text().trim() === name)?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((item) => item.startsWith("i-lucide-"));
         expect(iconOf("知道什么")).toBe("i-lucide-key-round");
-        expect(names.indexOf("经历")).toBe(names.findIndex((name) => name.startsWith("情节")) - 1);
+        expect(iconOf("目标")).toBe("i-lucide-target");
 
         await pick(wrapper, "知道什么");
         await waitUntil("知情出来", () => wrapper.findAll("[data-knowing-row]").length === 2, {timeoutMs: 10_000});
@@ -125,6 +125,7 @@ describe("人物页", () => {
         expect(cells).toEqual(expect.arrayContaining([["知道", "哥哥就是星瑕", "当时在场", "第 1 章"], ["不知道", "父母没有死", "", ""]]));
         const blocks = wrapper.findAll("[data-entry-text] [data-block]").map((block) => block.find("[data-knowing-view]").exists() ? "视图" : block.find("[data-field-table]").exists() ? "字段表" : block.text());
         expect(blocks).toEqual(["视图"]);
+        expect(wrapper.find("[data-knowing-heard] [data-field-table]").exists()).toBe(true);
     });
 
     it("经历按章、写同时在场的人", async () => {
@@ -175,6 +176,6 @@ describe("秘密页", () => {
         expect(wrapper.find("[data-point-rest]").text()).toBe("别的 1 个人都不知道");
         expect(wrapper.find("[data-point-reader]").text()).toBe("不知道");
         expect(wrapper.find("[data-point-related]").text()).toContain("星瑾对星瑕的态度是从它来的");
-        expect(wrapper.find("[data-field-table]").exists()).toBe(false);
+        expect(wrapper.find("[data-point-fields] [data-field-table]").exists()).toBe(true);
     });
 });
