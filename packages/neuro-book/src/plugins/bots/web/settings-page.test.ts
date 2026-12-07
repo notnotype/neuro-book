@@ -64,7 +64,7 @@ function setup(options: {readonly items?: readonly BotItem[]; readonly list?: Li
             calls.resets.push(botId);
             return writeAnswer();
         },
-        profileNames: options.names ?? (async () => new Map([["nbook.bots.companion", "常驻助手"]])),
+        profileNames: options.names ?? (async () => new Map([["nbook.bots.companion", "星璃"]])),
         approvalControl: options.control ?? (async () => CONTROL),
         report: (code) => {
             calls.reports.push(code);
@@ -500,7 +500,7 @@ describe("“Bot”页：主对话（输出 17）", () => {
     test("岗位：写岗位 Profile 的名字；解析不到（或取不到 Profile 列表）时写 key", async () => {
         const {model, items} = setup();
         await flush();
-        expect(model.profileLabel.value).toBe("常驻助手");
+        expect(model.profileLabel.value).toBe("星璃");
         items.value = items.value.map((item) => ({...item, profile: "user.gone"}));
         expect(model.profileLabel.value).toBe("user.gone");
         const failed = setup({names: async () => new Map()});
