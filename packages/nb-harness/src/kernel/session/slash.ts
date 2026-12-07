@@ -41,7 +41,7 @@ export function slashTable(core: SessionCore, host: HostSlashCommands | undefine
         if (options.report === true) core.diagnostics.add({code, extension, entry: "slash", subject: name, params: {name, ...params}, message}, core.head);
     };
     const owned = core.header.owner !== undefined;
-    const fits = (sessions: SlashSessions | undefined) => (sessions ?? "unowned") === "all" || (sessions ?? "unowned") === (owned ? "owned" : "unowned");
+    const fits = (sessions: SlashSessions = "unowned") => sessions === "all" || sessions === (owned ? "owned" : "unowned");
     const active = (id: string) => core.assembly.order.some((item) => item.definition.id === id) && !core.inactive(id);
     const table = new Map<string, Entry>();
     for (const command of host?.host ?? []) {
@@ -52,17 +52,21 @@ export function slashTable(core: SessionCore, host: HostSlashCommands | undefine
     const reserved = new Set([...(host?.reservedNames ?? []), ...(host?.host ?? []).map((command) => command.name)]);
     const candidates = new Map<string, {command: SlashCommand; item: Assembled}[]>();
     for (const item of core.assembly.order) {
-        const declared = item.definition.slashCommands as readonly SlashCommand[] | undefined;
-        if (declared === undefined || declared.length === 0) continue;
+        // 类型挡得住写错的声明，这里给 JavaScript 作者再查一次：一个插件写坏了不能让装配或快照抛错（extensions.md 输出 37“不拒绝装配”）。
+        const raw: unknown = item.definition.slashCommands;
+        if (raw === undefined) continue;
+        const declared: readonly unknown[] = Array.isArray(raw) ? raw : [raw];
+        if (declared.length === 0) continue;
         const id = item.definition.id;
         if (item.role !== "plugin" || item.plugin === null) {
             report("slash-command-source", id, "*", `${id} declares slash commands, but only extensions contributed by plugins can have them; they are ignored`);
             continue;
         }
         if (core.inactive(id)) continue;
-        for (const command of declared) {
-            const name = typeof command?.name === "string" ? command.name : String(command?.name);
-            if (!SLASH_NAME.test(name) || typeof command.run !== "function") {
+        for (const declaration of declared) {
+            const command = (typeof declaration === "object" && declaration !== null ? declaration : {}) as SlashCommand;
+            const name = typeof command.name === "string" ? command.name : String(command.name);
+            if (!Array.isArray(raw) || !SLASH_NAME.test(name) || typeof command.run !== "function") {
                 report("bad-slash-command-name", id, name, `slash command ${name} of ${id} must be named like ^[a-z][a-z0-9-]{0,31}$ and have a run function; it is ignored`);
                 continue;
             }
@@ -135,6 +139,8 @@ export class SlashCommands {
 
     run(issuer: Issuer, args: {readonly commandId: string; readonly name: string; readonly argsText: string}): Promise<SlashCommandResult> {
         if (issuer.kind !== "user") return Promise.resolve(fail("not-allowed"));
+        // 会话关闭后不再交回记下的结果（runtime.md 输出 138），与其它指令一样得 session-closed。
+        if (this.host.closed()) return Promise.resolve(fail("session-closed"));
         if (utf8Bytes(args.argsText) > SLASH_ARGS_LIMIT) return Promise.resolve(fail("args-too-large"));
         const key = `${args.name}\u0000${args.argsText}`;
         const running = this.#inFlight.get(args.commandId);
@@ -203,33 +209,40 @@ export class SlashCommands {
         const controller = new AbortController();
         const stopped = Promise.withResolvers<StopCode>();
         let closed = false;
+        const outputs = new Outputs();
+        // 收口在触发信号之前封住上下文：处理函数在信号的监听里再 emit、set，也按收口之后处理、留诊断。
+        const seal = () => {
+            closed = true;
+            outputs.settled = true;
+        };
         const execution: Execution = {
             extension,
             definition,
             stop: (code) => {
                 if (closed) return;
-                closed = true;
+                seal();
                 controller.abort(code);
                 stopped.resolve(code);
             },
         };
         this.#executions.add(execution);
-        const timeout = Math.min(entry.command.timeoutMs ?? SLASH_TIMEOUT_MS, SLASH_TIMEOUT_MAX_MS);
+        const declared = entry.command.timeoutMs;
+        const timeout = typeof declared === "number" && declared > 0 ? Math.min(declared, SLASH_TIMEOUT_MAX_MS) : SLASH_TIMEOUT_MS;
         const timer = new AbortController();
+        // 计时器只在收口时被 `timer.abort()` 取消而 reject，那时不用再做什么。
         void core.clock.wait(timeout, timer.signal).then(() => execution.stop("slash-command-timeout"), () => undefined);
-        const outputs = new Outputs();
         const ctx = this.#ctx(args, entry, controller.signal, () => closed, outputs);
+        const command = entry.command as {run(args: string, ctx: unknown): unknown};
         const work = (async () => {
             try {
-                return {threw: false as const, value: await (entry.command.run as (args: string, ctx: unknown) => unknown)(args.argsText.trim(), ctx)};
+                return {threw: false as const, value: await command.run(args.argsText.trim(), ctx)};
             } catch (error) {
                 return {threw: true as const, error};
             }
         })();
         const settled = await Promise.race([work, stopped.promise]);
-        // 收口：之后上下文封住（`closed`，`stop` 也不再生效），时限不再计，同名命令可以再执行（`#busy` 由调用方释放）。
-        closed = true;
-        outputs.settled = true;
+        // 收口：之后上下文封住（`stop` 也不再生效），时限不再计，同名命令可以再执行（`#busy` 由调用方释放）。
+        seal();
         timer.abort();
         this.#executions.delete(execution);
         if (typeof settled === "string") return fail(settled);
@@ -296,9 +309,6 @@ export class SlashCommands {
             name: args.name,
             commandId: args.commandId,
             signal,
-            get session() {
-                return react.session();
-            },
             settingsOf(group: string) {
                 if (group === "core") return core.session.kernel.core as unknown as Record<string, JsonValue>;
                 const target = core.assembly.order.find((item) => item.definition.id === group);
@@ -310,11 +320,13 @@ export class SlashCommands {
             fork: (params: {leaf?: string | null} = {}) => call("fork", params, (commandId) => api.fork({...params, commandId})),
             setTitle: (title: string) => call("setTitle", {title}, (commandId) => api.setTitle({title, commandId})),
         };
+        // `session` 每次读都是此刻的（换过 Profile 后是新的）：getter 不能放进 `base` 再展开，展开会只求一次值。
+        const live = <T extends object>(ctx: T): T => Object.defineProperty(ctx, "session", {get: () => react.session(), enumerable: true});
         if (entry.kind === "host") {
-            return {
+            return live({
                 ...base,
                 changeSettings: (patch: Readonly<Record<string, Readonly<Record<string, JsonValue>>>>) => call("changeSettings", patch, (commandId) => api.changeSettings({patch, commandId})),
-            } as HostSlashCtx;
+            }) as unknown as HostSlashCtx;
         }
         const id = entry.item.definition.id;
         // 读的都是此刻：当前叶子上的状态、当前装配里的这个扩展（另一个扩展重新装配时它留着同一份定义，命令不收口）。
@@ -330,7 +342,7 @@ export class SlashCommands {
             },
         );
         const host = this.host;
-        return {
+        return live({
             ...base,
             get state() {
                 return view().state;
@@ -352,7 +364,7 @@ export class SlashCommands {
             emit: write.emit,
             set: write.set,
             changeSettings: (values: Readonly<Record<string, JsonValue>>) => call("changeSettings", values, (commandId) => api.changeSettings({patch: {[id]: values}, commandId})),
-        } as unknown as SlashCtx<any, any, any, any>;
+        }) as unknown as SlashCtx<any, any, any, any>;
     }
 }
 

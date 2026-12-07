@@ -147,7 +147,7 @@ export class SessionCore {
      */
     takeInbox(): EventDraft[][] {
         const entries = this.inbox.splice(0);
-        const dropped = (entry: InboxEntry, subject: string, why: string) => this.diagnostics.add({code: "late-result-dropped", extension: entry.source, entry: entry.leaf === undefined ? "mount" : "slash", subject, message: `${entry.source} ${entry.leaf === undefined ? "queued an external fact" : "has writes of a slash command queued"}; ${why}`}, this.head);
+        const dropped = (entry: InboxEntry, subject: string, why: string) => this.diagnostics.add({code: "late-result-dropped", extension: entry.source, entry: entry.leaf === undefined ? "mount" : "slash", subject, message: `${entry.source} ${entry.leaf === undefined ? "queued external facts" : "has writes of a slash command queued"}; ${why}`}, this.head);
         if (this.broken) {
             for (const entry of entries) dropped(entry, "log-broken", "the session log broke before they were written, so they are dropped");
             return [];

@@ -66,7 +66,7 @@ describe("命令表与登记", () => {
         expect(found("bad-slash-command-name", "lab.other", "Bad")).toBe(true);
         expect(found("slash-command-reserved", "lab.other", "compact") && found("slash-command-reserved", "lab.other", "model")).toBe(true);
         expect(diagnostics.some((item) => item.code === "slash-command-source" && item.extension === "lab.inline")).toBe(true);
-        expect((await run(session.raw, "clash")).ok ? "ran" : "refused").toBe("refused");
+        expect(await run(session.raw, "clash")).toMatchObject({ok: false, code: "unknown-slash-command"});
         expect(await run(session.raw, "inline")).toMatchObject({ok: false, code: "unknown-slash-command"});
     });
 
@@ -82,6 +82,16 @@ describe("命令表与登记", () => {
         await using free = await createTestSession({extensions: [plugin(kinds)], slashCommands: {reservedNames: [], host}});
         expect((await free.raw.snapshot()).slashCommands.map((item) => item.name)).toEqual(["anywhere", "free-only"]);
         expect((await free.raw.diagnostics()).some((item) => item.code.startsWith("slash-command") || item.code === "bad-slash-command-name")).toBe(false);
+    });
+
+    test("extensions 输出 37：写坏的声明（不是数组、项不是对象）只留诊断，会话照常打开，别的命令照常有", async () => {
+        const sloppy = defineExtension({id: "lab.sloppy", slashCommands: [null, 42, noop("fine")]} as never);
+        const scalar = defineExtension({id: "lab.scalar", slashCommands: "oops"} as never);
+        await using session = await createTestSession({extensions: [plugin(sloppy), plugin(scalar)]});
+        expect((await session.raw.snapshot()).slashCommands.map((item) => item.name)).toEqual(["fine"]);
+        const bad = (await session.raw.diagnostics()).filter((item) => item.code === "bad-slash-command-name").map((item) => item.extension);
+        expect(new Set(bad)).toEqual(new Set(["lab.sloppy", "lab.scalar"]));
+        expect((await session.raw.send({commandId: id(), input: {text: "还能用"}})).ok).toBe(true);
     });
 
     test("extensions 输出 36、37：重新装配之后按新的装配再登记一次：新发布的扩展与已有的撞名时两条都没有、留诊断", async () => {
@@ -215,6 +225,8 @@ describe("收口", () => {
             id: "lab.stuck",
             events: {after: ext()},
             slashCommands: [{name: "stuck", description: "s", timeoutMs: 120_000, run: async (_args, ctx) => {
+                // 收口时在信号的监听里写：也按收口之后处理。
+                ctx.signal.addEventListener("abort", () => ctx.emit("after"));
                 entered.open();
                 await hold.promise;
                 late = ctx.setTitle("迟到的标题");
@@ -229,6 +241,7 @@ describe("收口", () => {
         expect(await Promise.race([pending, Promise.resolve("still running")])).toBe("still running");
         await session.clock.advance(1);
         expect(await pending).toMatchObject({ok: false, code: "slash-command-timeout"});
+        expect((await session.raw.diagnostics()).some((item) => item.code === "late-result-dropped" && item.extension === "lab.stuck")).toBe(true);
         hold.open();
         await waitUntil("迟到的会话指令交回", () => late !== null);
         expect(await late).toEqual({ok: false, code: "slash-command-closed"});
@@ -245,11 +258,29 @@ describe("收口", () => {
             entered.open();
             await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
         }}]});
-        const session = await createTestSession({extensions: [plugin(forever)]});
+        const session = await createTestSession({extensions: [plugin(forever), plugin(notes)]});
+        expect(await run(session.raw, "note", "关之前", "before-close")).toMatchObject({ok: true});
         const pending = run(session.raw, "forever");
         await entered.promise;
         await session.close();
         expect(await pending).toMatchObject({ok: false, code: "session-closed"});
+        // 关闭后不再交回记下的结果（输出 138）。
+        expect(await run(session.raw, "note", "关之前", "before-close")).toMatchObject({ok: false, code: "session-closed"});
+    });
+
+    test("extensions 输出 35：时限写成 0 或负数按缺省 30 秒算", async () => {
+        const entered = gate();
+        const zero = defineExtension({id: "lab.zero", slashCommands: [{name: "zero", description: "z", timeoutMs: 0, run: async (_args, ctx) => {
+            entered.open();
+            await new Promise((resolve) => ctx.signal.addEventListener("abort", resolve));
+        }}]});
+        await using session = await createTestSession({extensions: [plugin(zero)]});
+        const pending = run(session.raw, "zero");
+        await entered.promise;
+        await session.clock.advance(29_999);
+        expect(await Promise.race([pending, Promise.resolve("still running")])).toBe("still running");
+        await session.clock.advance(1);
+        expect(await pending).toMatchObject({ok: false, code: "slash-command-timeout"});
     });
 
     test("输出 128、136：句柄坏的那一刻在执行的命令得 log-broken", async () => {
