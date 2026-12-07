@@ -21,6 +21,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 - 看板娘的人设改写成“星璃”：新建的 bot 用新的自带人设，已有的 bot 保留自己的 `persona.md` 不变。星璃在 bot 的主对话里也会读用户资产根下的 `AGENTS.md`。每次新建 Agent 会话都会先弹出 Profile 选择框（写作助手排第一，回车选它），新建路径（命令面板、右轨按钮、会话面板）一致。已有的看板娘主对话在升级后第一次打开时，会话记录里记一条 Profile 随版本更新。
 - 设定工具（`canon_*` 四个）与代码执行里的 `canon` 对象多了可选参数 `project`（作品短名）：没有所属作品的对话（例如 bot 的主对话）能指定一本书读写设定，绑作品的会话也能读写别的书。绑作品的会话不写 `project` 则照旧是它自己的那一本。写入与还原的回话行首多一句“作品：<短名>｜”；读别的书时，结果行首也标出是哪本书。
+- Skill 的名字可以用汉字，例如 `人物设定`，目录名与 `name` 照旧要一致；兼容汉字、全角字母与数字、别的文字仍不能用（[#272](https://github.com/notnotype/neuro-book/pull/272) by [@sevenfate](https://github.com/sevenfate)）。
 
 ### 修复
 
