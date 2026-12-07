@@ -39,7 +39,7 @@ NeuroBook 是本地优先的长篇写作工作区；作品文件、SQLite、Agen
 
 - 验证和提交分两步：看过结果再提交。用验证结果决定下一步时看命令自己的退出码，不经管道截取后再接 `&&`
 - `git rebase`、`git merge` 之后先确认成功（退出码、`git status` 没有冲突）再做别的。把它和构建、测试串在一条命令里，冲突时后面的结果全都作废
-- `git diff --cached --check` 单独一步：它报错时，串在后面的 `git commit` 静默不跑，记录却可能已经写成“已合入”。主工作区的暂存区几个会话共用：先对未暂存的改动跑 `git diff --check -- <路径>`，再把 `git add` 与 `git commit -- <路径>` 放在一条命令里，免得暂存后的空档被别人的提交带走
+- 暂存文件的空白由提交钩子自动修，不用再单独跑 `git diff --cached --check`。主工作区的暂存区几个会话共用：把 `git add` 与 `git commit -- <路径>` 放在一条命令里，免得暂存后的空档被别人的提交带走
 - 变基或合入后，master 新增了 workspace 包或外部依赖时先 `bun install`
 - 长验证前先看负载（`cat /proc/loadavg`）：别的会话在跑时用例会因超时失败，失败先区分产品、测试和环境，单独重跑确认
 
@@ -137,7 +137,6 @@ neuro-book/
 - Git 完整流程见 [`docs/standards/repository-workflow.md`](docs/standards/repository-workflow.md)。主工作区保持 `master`，保护用户已有改动和未跟踪文件
 - 代码改动在 worktree 完成；治理文档和用户明确指定的主工作区改动可以直接在当前工作区完成。只暂存 Task 范围文件，不使用 `git add -A`
 - 远端只读访问（Issue、PR、CI 状态、仓库元数据与日志）不需要单独授权，按最小必要字段与最新结果读取；远端写入、push、合并、Issue/Project 状态变更仍需明确授权
-- 统一评审通过后，获对应远端元数据授权的执行者才能把 Issue 项目条目标为 Done
 - 命令从相应 `package.json` 查询。Bun 的 `--cwd` 必须放在 `run` 之后；`bun --cwd <dir> run <script>` 可能只打印用法并以 0 退出。`bunx` 不支持 `--cwd`，要先 `cd` 进包目录，或用 `bun run --cwd <目录> <脚本>`
 
 ## 文档真相源
