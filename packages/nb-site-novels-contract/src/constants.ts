@@ -153,47 +153,55 @@ export function sliceCodePoints(value: string, max: number): string {
     return value.slice(0, index);
 }
 
-/** 构造作品/章节/评论等常用相对 API 路径（均不含 `NOVELS_API_PREFIX`）。 */
+/** 构造作品/章节/评论等常用相对 API 路径（均不含 `NOVELS_API_PREFIX`，严格对齐 `site.novels` 与 `site.novels-comments`）。 */
 export const novelsPath = {
+    me: () => "/me",
+    studioWorks: () => "/studio/works",
+    works: () => "/works",
     work: (workId: string) => `/works/${encodeURIComponent(workId)}`,
     workToc: (workId: string) => `/works/${encodeURIComponent(workId)}/toc`,
     workCover: (workId: string) => `/works/${encodeURIComponent(workId)}/cover`,
     workUnlistedRotate: (workId: string) => `/works/${encodeURIComponent(workId)}/unlisted-token/rotate`,
     workVolumes: (workId: string) => `/works/${encodeURIComponent(workId)}/volumes`,
-    workVolume: (workId: string, volumeId: string) => `/works/${encodeURIComponent(workId)}/volumes/${encodeURIComponent(volumeId)}`,
-    workVolumesReorder: (workId: string) => `/works/${encodeURIComponent(workId)}/volumes/reorder`,
+    volume: (volumeId: string) => `/volumes/${encodeURIComponent(volumeId)}`,
+    workVolumesOrder: (workId: string) => `/works/${encodeURIComponent(workId)}/volumes/order`,
     workChapters: (workId: string) => `/works/${encodeURIComponent(workId)}/chapters`,
-    workChaptersReorder: (workId: string) => `/works/${encodeURIComponent(workId)}/chapters/reorder`,
-    workChapter: (workId: string, chapterId: string) => `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}`,
-    workChapterMove: (workId: string, chapterId: string) => `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/move`,
-    workChapterDraft: (workId: string, chapterId: string) => `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/draft`,
-    workChapterPublish: (workId: string, chapterId: string) => `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/publish`,
-    workChapterRevisions: (workId: string, chapterId: string) => `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/revisions`,
-    workChapterRevision: (workId: string, chapterId: string, revisionId: string) =>
-        `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/revisions/${encodeURIComponent(revisionId)}`,
-    workChapterRollback: (workId: string, chapterId: string, revisionId: string) =>
-        `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/revisions/${encodeURIComponent(revisionId)}/rollback`,
-    workImports: (workId: string) => `/works/${encodeURIComponent(workId)}/imports`,
+    workChaptersOrder: (workId: string) => `/works/${encodeURIComponent(workId)}/chapters/order`,
+    chapter: (chapterId: string) => `/chapters/${encodeURIComponent(chapterId)}`,
+    chapterMove: (chapterId: string) => `/chapters/${encodeURIComponent(chapterId)}/move`,
+    chapterDraft: (chapterId: string) => `/chapters/${encodeURIComponent(chapterId)}/draft`,
+    chapterPublish: (chapterId: string) => `/chapters/${encodeURIComponent(chapterId)}/publish`,
+    chapterUnpublish: (chapterId: string) => `/chapters/${encodeURIComponent(chapterId)}/unpublish`,
+    chapterRevisions: (chapterId: string) => `/chapters/${encodeURIComponent(chapterId)}/revisions`,
+    chapterRevision: (chapterId: string, revisionId: string) =>
+        `/chapters/${encodeURIComponent(chapterId)}/revisions/${encodeURIComponent(revisionId)}`,
+    chapterRollback: (chapterId: string, revisionId: string) =>
+        `/chapters/${encodeURIComponent(chapterId)}/revisions/${encodeURIComponent(revisionId)}/rollback`,
+    workImportsPreview: (workId: string) => `/works/${encodeURIComponent(workId)}/imports/preview`,
     workImport: (workId: string, importId: string) => `/works/${encodeURIComponent(workId)}/imports/${encodeURIComponent(importId)}`,
     workImportItem: (workId: string, importId: string, itemId: string) =>
         `/works/${encodeURIComponent(workId)}/imports/${encodeURIComponent(importId)}/items/${encodeURIComponent(itemId)}`,
     workImportCommit: (workId: string, importId: string) => `/works/${encodeURIComponent(workId)}/imports/${encodeURIComponent(importId)}/commit`,
     workComments: (workId: string) => `/works/${encodeURIComponent(workId)}/comments`,
-    chapterComments: (workId: string, chapterId: string) => `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/comments`,
-    chapterParagraphCounts: (workId: string, chapterId: string) =>
-        `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/paragraph-counts`,
-    paragraphComments: (workId: string, chapterId: string, paragraphKey: string) =>
-        `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/paragraphs/${encodeURIComponent(paragraphKey)}/comments`,
-    chapterDetachedComments: (workId: string, chapterId: string) =>
-        `/works/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}/detached-comments`,
+    chapterComments: (chapterId: string) => `/chapters/${encodeURIComponent(chapterId)}/comments`,
+    chapterParagraphCounts: (chapterId: string) => `/chapters/${encodeURIComponent(chapterId)}/paragraph-counts`,
+    paragraphComments: (chapterId: string, paragraphKey: string) =>
+        `/chapters/${encodeURIComponent(chapterId)}/paragraphs/${encodeURIComponent(paragraphKey)}/comments`,
     comment: (commentId: string) => `/comments/${encodeURIComponent(commentId)}`,
     commentReplies: (commentId: string) => `/comments/${encodeURIComponent(commentId)}/replies`,
     commentPin: (commentId: string) => `/comments/${encodeURIComponent(commentId)}/pin`,
-    commentUnpin: (commentId: string) => `/comments/${encodeURIComponent(commentId)}/unpin`,
     commentHide: (commentId: string) => `/comments/${encodeURIComponent(commentId)}/hide`,
-    commentUnhide: (commentId: string) => `/comments/${encodeURIComponent(commentId)}/unhide`,
+    adminWorks: () => "/admin/works",
     adminWorkRemove: (workId: string) => `/admin/works/${encodeURIComponent(workId)}/remove`,
     adminWorkRestore: (workId: string) => `/admin/works/${encodeURIComponent(workId)}/restore`,
     adminCommentRemove: (commentId: string) => `/admin/comments/${encodeURIComponent(commentId)}/remove`,
     adminCommentRestore: (commentId: string) => `/admin/comments/${encodeURIComponent(commentId)}/restore`,
+    adminAuditLogs: () => "/admin/audit-logs",
+} as const;
+
+/** 构造浏览器导航与 SEO 页面路径（挂在 `NOVELS_PAGE_PREFIX` = `/novels` 下）。 */
+export const novelsPagePath = {
+    work: (workId: string) => `${NOVELS_PAGE_PREFIX}/${encodeURIComponent(workId)}`,
+    chapter: (workId: string, chapterId: string) =>
+        `${NOVELS_PAGE_PREFIX}/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}`,
 } as const;

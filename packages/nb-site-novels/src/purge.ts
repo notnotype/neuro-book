@@ -88,7 +88,7 @@ export function runNovelsPurge(deps: {
         .all(now - DELETED_BLOB_GRACE_MS);
     for (const row of blobCandidates) {
         const stillUsed = deps.db
-            .query<{c: number}, [string]>(`SELECT COUNT(*) AS c FROM works WHERE cover_blob_rel = ? AND deleted_at IS NULL`)
+            .query<{c: number}, [string]>(`SELECT COUNT(*) AS c FROM works WHERE cover_blob_rel = ?`)
             .get(row.rel_path);
         if ((stillUsed?.c ?? 0) === 0) {
             try {

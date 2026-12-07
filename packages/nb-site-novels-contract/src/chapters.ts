@@ -174,6 +174,17 @@ export const PublishChapterResponse = StrictObject({
 });
 export type PublishChapterResponse = Static<typeof PublishChapterResponse>;
 
+export const UnpublishChapterResponse = StrictObject({
+    chapterId: NonEmptyId,
+    workId: NonEmptyId,
+    status: ChapterStatusSchema,
+    publishedRevisionId: Nullable(NonEmptyId),
+    latestRevisionId: Nullable(NonEmptyId),
+    draftVersion: PositiveInt,
+    updatedAt: IsoDateTime,
+});
+export type UnpublishChapterResponse = Static<typeof UnpublishChapterResponse>;
+
 export const RevisionSummary = StrictObject({
     id: NonEmptyId,
     chapterId: NonEmptyId,

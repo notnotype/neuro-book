@@ -1,13 +1,19 @@
 import {describe, expect, it} from "bun:test";
+import {mkdtempSync, rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 
+import {createLocalBlobStore} from "./blobs";
 import {validateCoverBytes} from "./covers";
 import {NovelsFailure} from "./errors";
 import {decodeUploadedText, isChapterHeadingLine, parseUploadedFiles, splitSingleTextFile} from "./imports/parser";
 import {compareNaturalNames as compareNamesDirect} from "./imports/names";
 
-function makeMinimalPng(width: number, height: number): Uint8Array {
-    // 8 字节 PNG 签名 + 25 字节 IHDR chunk + 12 字节 IEND chunk
-    const buf = new Uint8Array(8 + 25 + 12);
+function makeMinimalPng(width: number, height: number, options: {includeIdat?: boolean} = {}): Uint8Array {
+    const includeIdat = options.includeIdat ?? true;
+    // 8 字节 PNG 签名 + 25 字节 IHDR chunk + (可选 16 字节 IDAT chunk) + 12 字节 IEND chunk
+    const idatLen = includeIdat ? 16 : 0;
+    const buf = new Uint8Array(8 + 25 + idatLen + 12);
     buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
     // IHDR length = 13
     buf.set([0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52], 8);
@@ -16,19 +22,37 @@ function makeMinimalPng(width: number, height: number): Uint8Array {
     view.setUint32(20, height, false);
     buf[24] = 8; // bit depth
     buf[25] = 2; // color type
+    if (includeIdat) {
+        // IDAT length = 4, payload = 0x78 0x9c 0x63 0x00, CRC placeholder
+        buf.set([0, 0, 0, 4, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0, 0, 0, 0], 33);
+    }
     // IEND length = 0
-    buf.set([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82], 33);
+    buf.set([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82], 33 + idatLen);
     return buf;
 }
 
-describe("封面全结构校验", () => {
-    it("接受合法 PNG 并拒绝超分辨率、截断 PNG 与伪装 SVG", () => {
+describe("封面全结构校验与 Blob 路径规范", () => {
+    it("接受合法 PNG 并拒绝缺 IDAT、超分辨率、截断 PNG 与伪装 SVG（M6）", () => {
         const ok = validateCoverBytes(makeMinimalPng(600, 800));
         expect(ok).toEqual({mime: "image/png", ext: "png", width: 600, height: 800});
 
+        expect(() => validateCoverBytes(makeMinimalPng(600, 800, {includeIdat: false}))).toThrow(NovelsFailure);
         expect(() => validateCoverBytes(makeMinimalPng(4097, 800))).toThrow(NovelsFailure);
         expect(() => validateCoverBytes(makeMinimalPng(600, 800).subarray(0, 35))).toThrow(NovelsFailure);
         expect(() => validateCoverBytes(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toThrow(NovelsFailure);
+    });
+
+    it("BlobStore 落盘相对路径遵循 <前两位>/<sha256> 规范（M5）", () => {
+        const dir = mkdtempSync(join(tmpdir(), "nb-novels-blobs-"));
+        try {
+            const store = createLocalBlobStore(dir);
+            const bytes = makeMinimalPng(64, 64);
+            const rel = store.put("covers", bytes, "png");
+            expect(rel).toMatch(/^[0-9a-f]{2}\/[0-9a-f]{64}$/u);
+            expect(store.get(rel)).toEqual(bytes);
+        } finally {
+            rmSync(dir, {recursive: true, force: true});
+        }
     });
 });
 

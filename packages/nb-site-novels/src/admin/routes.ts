@@ -115,10 +115,11 @@ export function mountAdminRoutes(app: Hono, deps: AdminRoutesDeps): void {
     // 2. 下架作品（记录 pre_remove_visibility，之后作者无法自助改回公开）
     app.post("/admin/works/:workId/remove", async (c) => {
         c.header("Cache-Control", "private, no-store");
-        const admin = await requireAdmin(c, deps);
-        deps.writeLimiter.checkBoth(deps.clientIp(c), admin.userId);
+        // 先解析校验请求体，再执行无缓存实时复核进入写事务（site.novels 输出 2、t04 审查 M9）
         const body = await readOptionalJsonBody(c, AdminRemoveWorkRequest);
         const reason = normalizeReason(body.reason);
+        const admin = await requireAdmin(c, deps);
+        deps.writeLimiter.checkBoth(deps.clientIp(c), admin.userId);
         const workId = c.req.param("workId");
         const now = deps.clock.now();
 
@@ -127,6 +128,7 @@ export function mountAdminRoutes(app: Hono, deps: AdminRoutesDeps): void {
             const work = queryWorkById(deps.db, workId);
             if (work === null) throw new NovelsFailure("not_found", "work not found");
             const prevVis = work.visibility === "removed" ? (work.pre_remove_visibility ?? "draft") : work.visibility;
+            // 下架时递增 unlisted_token_version，使所有旧分享链接与票据彻底失效且恢复后不复活（t04 审查 B3）
             deps.db
                 .query(
                     `UPDATE works
@@ -135,6 +137,7 @@ export function mountAdminRoutes(app: Hono, deps: AdminRoutesDeps): void {
                             remove_reason = ?,
                             removed_at = ?,
                             removed_by = ?,
+                            unlisted_token_version = unlisted_token_version + 1,
                             updated_at = ?
                       WHERE id = ?`,
                 )
@@ -152,12 +155,12 @@ export function mountAdminRoutes(app: Hono, deps: AdminRoutesDeps): void {
         });
     });
 
-    // 3. 恢复作品（默认恢复至下架前的 pre_remove_visibility，或指定 visibility）
+    // 3. 恢复作品（仅允许对当前处于 removed 态的作品执行，t04 审查 I9）
     app.post("/admin/works/:workId/restore", async (c) => {
         c.header("Cache-Control", "private, no-store");
+        const body = await readOptionalJsonBody(c, AdminRestoreWorkRequest);
         const admin = await requireAdmin(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), admin.userId);
-        const body = await readOptionalJsonBody(c, AdminRestoreWorkRequest);
         const workId = c.req.param("workId");
         const now = deps.clock.now();
 
@@ -165,6 +168,9 @@ export function mountAdminRoutes(app: Hono, deps: AdminRoutesDeps): void {
             assertAdminTxFresh(deps.db, admin);
             const work = queryWorkById(deps.db, workId);
             if (work === null) throw new NovelsFailure("not_found", "work not found");
+            if (work.visibility !== "removed") {
+                throw new NovelsFailure("bad_request", "work is not in removed state");
+            }
             const targetVis: AuthorVisibility =
                 body.visibility ??
                 (work.pre_remove_visibility === "public" || work.pre_remove_visibility === "unlisted" || work.pre_remove_visibility === "draft"
@@ -198,10 +204,10 @@ export function mountAdminRoutes(app: Hono, deps: AdminRoutesDeps): void {
     // 4. 管理员下架评论（仅修改 admin_removed_* 字段，不覆盖 author_deleted_at / work_author_hidden_at）
     app.post("/admin/comments/:commentId/remove", async (c) => {
         c.header("Cache-Control", "private, no-store");
-        const admin = await requireAdmin(c, deps);
-        deps.writeLimiter.checkBoth(deps.clientIp(c), admin.userId);
         const body = await readOptionalJsonBody(c, AdminRemoveCommentRequest);
         const reason = normalizeReason(body.reason);
+        const admin = await requireAdmin(c, deps);
+        deps.writeLimiter.checkBoth(deps.clientIp(c), admin.userId);
         const commentId = c.req.param("commentId");
         const now = deps.clock.now();
 

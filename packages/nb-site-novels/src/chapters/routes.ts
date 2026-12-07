@@ -1,16 +1,14 @@
 /**
- * 卷、目录、章节草稿、修订发布与一键回滚路由（`site.novels` 输出 6、输出 7、输出 8、输出 9；`site.novels-comments` 输出 7、输出 8）：
- * - 卷与目录：`GET /works/:workId/toc`、`POST /works/:workId/volumes`、`PATCH /works/:workId/volumes/:volumeId`、
- *   `DELETE /works/:workId/volumes/:volumeId`、`POST /works/:workId/volumes/reorder`、
- *   `POST /works/:workId/chapters/reorder`、`POST /works/:workId/chapters/:chapterId/move`
- * - 章节草稿与公开阅读：`POST /works/:workId/chapters`、`GET /works/:workId/chapters/:chapterId`、
- *   `GET /works/:workId/chapters/:chapterId/draft`、`PUT /works/:workId/chapters/:chapterId/draft`、
- *   `DELETE /works/:workId/chapters/:chapterId`
- * - 修订发布、历史只读与一键回滚：`POST /works/:workId/chapters/:chapterId/publish`、
- *   `GET /works/:workId/chapters/:chapterId/revisions`、`GET /works/:workId/chapters/:chapterId/revisions/:revisionId`、
- *   `POST /works/:workId/chapters/:chapterId/revisions/:revisionId/rollback`
+ * 卷、目录、章节草稿、修订发布、撤回与一键回滚路由（严格对齐 `site.novels` 输出 6–9 与 `site.novels-comments` 输出 7–8）：
+ * - 卷与目录：`GET /works/:workId/toc`、`POST /works/:workId/volumes`、`PATCH /volumes/:volumeId`、
+ *   `DELETE /volumes/:volumeId`、`PUT /works/:workId/volumes/order`、
+ *   `PUT /works/:workId/chapters/order`、`POST /chapters/:chapterId/move`
+ * - 章节草稿与公开阅读：`POST /works/:workId/chapters`、`GET /chapters/:chapterId`、
+ *   `GET /chapters/:chapterId/draft`、`PUT /chapters/:chapterId/draft`、`DELETE /chapters/:chapterId`
+ * - 修订发布、撤回、历史只读与一键回滚：`POST /chapters/:chapterId/publish`、`POST /chapters/:chapterId/unpublish`、
+ *   `GET /chapters/:chapterId/revisions`、`GET /chapters/:chapterId/revisions/:revisionId`、
+ *   `POST /chapters/:chapterId/revisions/:revisionId/rollback`
  */
-
 import type {Database} from "bun:sqlite";
 import type {Context, Hono} from "hono";
 
@@ -41,8 +39,7 @@ import {sanitizeChapterMarkdown, sanitizePlainMetadata} from "../content/sanitiz
 import {generateId, isoTime} from "../crypto";
 import {NovelsFailure, readJsonBody} from "../errors";
 import type {DualRateLimiter} from "../rate-limit";
-import {queryWorkById, recomputeWorkStats} from "../works/helpers";
-
+import {queryWorkById, recomputeWorkStats, type WorkDbRow} from "../works/helpers";
 export interface ChaptersRoutesDeps extends FirstPartyAuthDeps {
     readonly writeLimiter: DualRateLimiter;
     readonly clientIp: (c: Context) => string | null;
@@ -285,14 +282,31 @@ function orderedChapters(db: Database, workId: string, publishedOnly: boolean): 
     return chapters;
 }
 
-function queryChapter(db: Database, workId: string, chapterId: string): ChapterRow | null {
-    return db
-        .query<ChapterRow, [string, string]>(
-            `SELECT * FROM chapters WHERE id = ? AND work_id = ? AND deleted_at IS NULL`,
-        )
-        .get(chapterId, workId);
+function queryChapterById(db: Database, chapterId: string): ChapterRow | null {
+    return db.query<ChapterRow, [string]>(`SELECT * FROM chapters WHERE id = ? AND deleted_at IS NULL`).get(chapterId);
 }
 
+function queryVolumeById(db: Database, volumeId: string): VolumeRow | null {
+    return db.query<VolumeRow, [string]>(`SELECT * FROM volumes WHERE id = ? AND deleted_at IS NULL`).get(volumeId);
+}
+
+function assertAuthorEditableWorkInTx(db: Database, workId: string, userId: number, actionDesc: string): WorkDbRow {
+    const work = queryWorkById(db, workId);
+    if (work === null) throw new NovelsFailure("not_found", "work not found");
+    if (work.author_id !== userId) throw new NovelsFailure("forbidden", `only the work author can ${actionDesc}`);
+    if (work.visibility === "removed") throw new NovelsFailure("forbidden", `removed work cannot ${actionDesc}`);
+    return work;
+}
+
+function throwDraftConflict(db: Database, chapterId: string, message = "chapter draft version conflict"): never {
+    const current = db.query<DraftRow, [string]>(`SELECT * FROM chapter_drafts WHERE chapter_id = ?`).get(chapterId);
+    throw new NovelsFailure("draft_conflict", message, {
+        details:
+            current !== null
+                ? {draftVersion: current.draft_version, updatedAt: isoTime(current.updated_at)}
+                : undefined,
+    });
+}
 export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
     // 1. 获取目录（读者仅见已发布章；作者传 ?includeDrafts=1 可见草稿章与 draftVersion）
     app.get("/works/:workId/toc", async (c) => {
@@ -376,16 +390,14 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can manage volumes");
-
+        const workId = c.req.param("workId");
         const body = await readJsonBody(c, CreateVolumeRequest);
         const title = normalizeVolumeTitle(body.title);
         const now = deps.clock.now();
         const id = generateId("vol");
 
         const result = deps.db.transaction(() => {
+            const work = assertAuthorEditableWorkInTx(deps.db, workId, user.userId, "manage volumes");
             const tocVersion = bumpTocVersion(deps.db, work.id, body.expectedTocVersion, now);
             const maxRow = deps.db
                 .query<{m: number | null}, [string]>(`SELECT MAX(sort_order) AS m FROM volumes WHERE work_id = ? AND deleted_at IS NULL`)
@@ -394,14 +406,14 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
             deps.db
                 .query(`INSERT INTO volumes (id, work_id, title, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
                 .run(id, work.id, title, sortOrder, now, now);
-            return {sortOrder, tocVersion};
+            return {sortOrder, tocVersion, workId: work.id};
         })();
 
         return c.json(
             {
                 volume: {
                     id,
-                    workId: work.id,
+                    workId: result.workId,
                     title,
                     sortOrder: result.sortOrder,
                     createdAt: isoTime(now),
@@ -413,25 +425,20 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         );
     });
 
-    // 3. 重命名卷
-    app.patch("/works/:workId/volumes/:volumeId", async (c) => {
+    // 3. 重命名卷（对齐 Spec PATCH /volumes/:volumeId）
+    app.patch("/volumes/:volumeId", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can manage volumes");
-
         const volumeId = c.req.param("volumeId");
         const body = await readJsonBody(c, UpdateVolumeRequest);
         const title = normalizeVolumeTitle(body.title);
         const now = deps.clock.now();
 
         const updated = deps.db.transaction(() => {
-            const existing = deps.db
-                .query<VolumeRow, [string, string]>(`SELECT * FROM volumes WHERE id = ? AND work_id = ? AND deleted_at IS NULL`)
-                .get(volumeId, work.id);
+            const existing = queryVolumeById(deps.db, volumeId);
             if (existing === null) throw new NovelsFailure("not_found", "volume not found");
+            assertAuthorEditableWorkInTx(deps.db, existing.work_id, user.userId, "manage volumes");
             deps.db.query(`UPDATE volumes SET title = ?, updated_at = ? WHERE id = ?`).run(title, now, volumeId);
             return {...existing, title, updated_at: now};
         })();
@@ -446,24 +453,19 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         });
     });
 
-    // 4. 删除卷（卷下章节全部移出至无卷区并紧凑排号，绝不级联删章）
-    app.delete("/works/:workId/volumes/:volumeId", async (c) => {
+    // 4. 删除卷（对齐 Spec DELETE /volumes/:volumeId；卷下章节全部移出至无卷区并紧凑排号，绝不级联删章）
+    app.delete("/volumes/:volumeId", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can manage volumes");
-
         const volumeId = c.req.param("volumeId");
         const body = await readJsonBody(c, DeleteVolumeRequest);
         const now = deps.clock.now();
 
         const tocVersion = deps.db.transaction(() => {
-            const existing = deps.db
-                .query<{id: string}, [string, string]>(`SELECT id FROM volumes WHERE id = ? AND work_id = ? AND deleted_at IS NULL`)
-                .get(volumeId, work.id);
+            const existing = queryVolumeById(deps.db, volumeId);
             if (existing === null) throw new NovelsFailure("not_found", "volume not found");
+            const work = assertAuthorEditableWorkInTx(deps.db, existing.work_id, user.userId, "manage volumes");
             const nextToc = bumpTocVersion(deps.db, work.id, body.expectedTocVersion, now);
             const maxUnassigned = deps.db
                 .query<{m: number | null}, [string]>(
@@ -488,19 +490,17 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         return c.json({tocVersion});
     });
 
-    // 5. 卷重排（必须覆盖全部未删卷 ID 且无重复）
-    app.post("/works/:workId/volumes/reorder", async (c) => {
+    // 5. 卷重排（对齐 Spec PUT /works/:workId/volumes/order）
+    app.put("/works/:workId/volumes/order", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can reorder volumes");
-
+        const workId = c.req.param("workId");
         const body = await readJsonBody(c, ReorderVolumesRequest);
         const now = deps.clock.now();
 
         const tocVersion = deps.db.transaction(() => {
+            const work = assertAuthorEditableWorkInTx(deps.db, workId, user.userId, "reorder volumes");
             const nextToc = bumpTocVersion(deps.db, work.id, body.expectedTocVersion, now);
             const existing = deps.db
                 .query<{id: string}, [string]>(`SELECT id FROM volumes WHERE work_id = ? AND deleted_at IS NULL`)
@@ -522,19 +522,17 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         return c.json({tocVersion});
     });
 
-    // 6. 章节分组重排（必须覆盖全部未删章且所有非空 volumeId 均属本作品）
-    app.post("/works/:workId/chapters/reorder", async (c) => {
+    // 6. 章节分组重排（对齐 Spec PUT /works/:workId/chapters/order）
+    app.put("/works/:workId/chapters/order", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can reorder chapters");
-
+        const workId = c.req.param("workId");
         const body = await readJsonBody(c, ReorderChaptersRequest);
         const now = deps.clock.now();
 
         const tocVersion = deps.db.transaction(() => {
+            const work = assertAuthorEditableWorkInTx(deps.db, workId, user.userId, "reorder chapters");
             const nextToc = bumpTocVersion(deps.db, work.id, body.expectedTocVersion, now);
             const volumes = new Set(
                 deps.db
@@ -579,22 +577,19 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         return c.json({tocVersion});
     });
 
-    // 7. 移动单个章节到指定卷与位置
-    app.post("/works/:workId/chapters/:chapterId/move", async (c) => {
+    // 7. 移动单个章节到指定卷与位置（对齐 Spec POST /chapters/:chapterId/move）
+    app.post("/chapters/:chapterId/move", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can move chapters");
-
         const chapterId = c.req.param("chapterId");
         const body = await readJsonBody(c, MoveChapterRequest);
         const now = deps.clock.now();
 
         const tocVersion = deps.db.transaction(() => {
-            const chapter = queryChapter(deps.db, work.id, chapterId);
+            const chapter = queryChapterById(deps.db, chapterId);
             if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+            const work = assertAuthorEditableWorkInTx(deps.db, chapter.work_id, user.userId, "move chapters");
             if (body.volumeId !== null) {
                 const vol = deps.db
                     .query<{id: string}, [string, string]>(`SELECT id FROM volumes WHERE id = ? AND work_id = ? AND deleted_at IS NULL`)
@@ -630,15 +625,12 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         return c.json({tocVersion});
     });
 
-    // 8. 新建章节（初始草稿态，创建 chapter + chapter_drafts）
+    // 8. 新建章节（初始草稿态；事务内核对作品非 removed 且未超过单作品 5,000 章上限，t04 审查 I8/I15）
     app.post("/works/:workId/chapters", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can create chapters");
-
+        const workId = c.req.param("workId");
         const body = await readJsonBody(c, CreateChapterRequest, 1024 * 1024);
         const title = normalizeChapterTitle(body.title);
         const kind: ChapterKind = body.kind ?? "chapter";
@@ -650,6 +642,16 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         const chapterId = generateId("ch");
 
         deps.db.transaction(() => {
+            const work = assertAuthorEditableWorkInTx(deps.db, workId, user.userId, "create chapters");
+            const totalRow = deps.db
+                .query<{c: number}, [string]>(`SELECT COUNT(*) AS c FROM chapters WHERE work_id = ? AND deleted_at IS NULL`)
+                .get(work.id);
+            if ((totalRow?.c ?? 0) >= NOVELS_LIMITS.workChaptersMax) {
+                throw new NovelsFailure(
+                    "payload_too_large",
+                    `work exceeds maximum chapter limit (${String(NOVELS_LIMITS.workChaptersMax)})`,
+                );
+            }
             if (volumeId !== null) {
                 const vol = deps.db
                     .query<{id: string}, [string, string]>(`SELECT id FROM volumes WHERE id = ? AND work_id = ? AND deleted_at IS NULL`)
@@ -687,7 +689,7 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         return c.json(
             {
                 chapterId,
-                workId: work.id,
+                workId,
                 volumeId,
                 status: "draft" as const,
                 title,
@@ -703,13 +705,14 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         );
     });
 
-    // 9. 读取已发布章节（仅返回 published_revision_id 的净化块树，永不返回草稿或原始批注）
-    app.get("/works/:workId/chapters/:chapterId", async (c) => {
-        const work = queryWorkById(deps.db, c.req.param("workId"));
+    // 9. 读取已发布章节（对齐 Spec GET /chapters/:chapterId）
+    app.get("/chapters/:chapterId", async (c) => {
+        const chapter = queryChapterById(deps.db, c.req.param("chapterId"));
+        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+        const work = queryWorkById(deps.db, chapter.work_id);
         await evaluateWorkAccess(c, deps, work, {allowAdminRemoved: true});
 
-        const chapter = queryChapter(deps.db, work!.id, c.req.param("chapterId"));
-        if (chapter === null || chapter.status !== "published" || chapter.published_revision_id === null) {
+        if (chapter.status !== "published" || chapter.published_revision_id === null) {
             throw new NovelsFailure("not_found", "chapter not found");
         }
         const revision = deps.db
@@ -741,16 +744,16 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         });
     });
 
-    // 10. 读取章节草稿（仅作者本人，走复核）
-    app.get("/works/:workId/chapters/:chapterId/draft", async (c) => {
+    // 10. 读取章节草稿（对齐 Spec GET /chapters/:chapterId/draft，仅作者本人）
+    app.get("/chapters/:chapterId/draft", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
+        const chapter = queryChapterById(deps.db, c.req.param("chapterId"));
+        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+        const work = queryWorkById(deps.db, chapter.work_id);
         if (work === null) throw new NovelsFailure("not_found", "work not found");
         if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can view drafts");
 
-        const chapter = queryChapter(deps.db, work.id, c.req.param("chapterId"));
-        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
         const draft = deps.db.query<DraftRow, [string]>(`SELECT * FROM chapter_drafts WHERE chapter_id = ?`).get(chapter.id);
         if (draft === null) throw new NovelsFailure("not_found", "chapter draft not found");
 
@@ -770,18 +773,12 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         });
     });
 
-    // 11. 保存章节草稿（乐观锁 expectedDraftVersion，不修改已发布正文，允许暂存批注与未闭合标签）
-    app.put("/works/:workId/chapters/:chapterId/draft", async (c) => {
+    // 11. 保存章节草稿（对齐 Spec PUT /chapters/:chapterId/draft；事务内重读 chapter.status 防并发发布覆盖公开标题，t04 审查 I8/I13/I18）
+    app.put("/chapters/:chapterId/draft", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can edit drafts");
-
-        const chapter = queryChapter(deps.db, work.id, c.req.param("chapterId"));
-        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
-
+        const chapterId = c.req.param("chapterId");
         const body = await readJsonBody(c, SaveChapterDraftRequest, 1024 * 1024);
         const title = normalizeChapterTitle(body.title);
         assertChapterContentLength(body.contentMd);
@@ -789,6 +786,9 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         const now = deps.clock.now();
 
         const updated = deps.db.transaction(() => {
+            const chapter = queryChapterById(deps.db, chapterId);
+            if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+            assertAuthorEditableWorkInTx(deps.db, chapter.work_id, user.userId, "edit drafts");
             const current = deps.db.query<DraftRow, [string]>(`SELECT * FROM chapter_drafts WHERE chapter_id = ?`).get(chapter.id);
             if (current === null) throw new NovelsFailure("not_found", "chapter draft not found");
             const nextKind = body.kind ?? (current.kind as ChapterKind);
@@ -800,45 +800,43 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
                 )
                 .run(title, nextKind, body.contentMd, authorNote, now, chapter.id, body.expectedDraftVersion);
             if (res.changes === 0) {
-                throw new NovelsFailure("draft_conflict", "chapter draft version conflict");
+                throwDraftConflict(deps.db, chapter.id);
             }
-            // 草稿态章节同步更新目录显示标题；已发布章节保持原公开标题直到重新发布
+            // 仅当事务内重读仍处于草稿态时同步更新目录显示标题；已发布章节保持原公开标题直到重新发布
             if (chapter.status === "draft") {
                 deps.db.query(`UPDATE chapters SET title = ?, kind = ?, updated_at = ? WHERE id = ?`).run(title, nextKind, now, chapter.id);
             }
-            return {draftVersion: current.draft_version + 1, kind: nextKind};
+            return {chapter, draftVersion: current.draft_version + 1, kind: nextKind};
         })();
 
         return c.json({
-            chapterId: chapter.id,
-            workId: work.id,
-            volumeId: chapter.volume_id,
-            status: chapter.status as ChapterStatus,
+            chapterId: updated.chapter.id,
+            workId: updated.chapter.work_id,
+            volumeId: updated.chapter.volume_id,
+            status: updated.chapter.status as ChapterStatus,
             title,
             kind: updated.kind,
             contentMd: body.contentMd,
             authorNote,
             draftVersion: updated.draftVersion,
-            publishedRevisionId: chapter.published_revision_id,
-            latestRevisionId: chapter.latest_revision_id,
+            publishedRevisionId: updated.chapter.published_revision_id,
+            latestRevisionId: updated.chapter.latest_revision_id,
             updatedAt: isoTime(now),
         });
     });
 
-    // 12. 软删章节并重算作品统计
-    app.delete("/works/:workId/chapters/:chapterId", async (c) => {
+    // 12. 软删章节并重算作品统计（对齐 Spec DELETE /chapters/:chapterId）
+    app.delete("/chapters/:chapterId", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can delete chapters");
-
-        const chapter = queryChapter(deps.db, work.id, c.req.param("chapterId"));
-        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+        const chapterId = c.req.param("chapterId");
         const now = deps.clock.now();
 
         deps.db.transaction(() => {
+            const chapter = queryChapterById(deps.db, chapterId);
+            if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+            const work = assertAuthorEditableWorkInTx(deps.db, chapter.work_id, user.userId, "delete chapters");
             deps.db.query(`UPDATE chapters SET deleted_at = ?, updated_at = ? WHERE id = ?`).run(now, now, chapter.id);
             deps.db.query(`UPDATE works SET toc_version = toc_version + 1, updated_at = ? WHERE id = ?`).run(now, work.id);
             recomputeWorkStats(deps.db, work.id, now);
@@ -847,24 +845,66 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         return c.body(null, 204);
     });
 
-    // 13. 发布章节（事务外净化与锚点对齐计算 → 事务内幂等/CAS 核对 + 写入不可变修订 + 段评迁移）
-    app.post("/works/:workId/chapters/:chapterId/publish", async (c) => {
+    // 12b. 撤回章节（对齐 Spec POST /chapters/:chapterId/unpublish，t04 审查 B7）
+    // 将 status 置回 'draft'、published_revision_id 置为 NULL（对外 404），但保留 latest_revision_id 与草稿以便恢复发布时锚点重连
+    app.post("/chapters/:chapterId/unpublish", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can publish chapters");
-
         const chapterId = c.req.param("chapterId");
-        const chapter = queryChapter(deps.db, work.id, chapterId);
-        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+        const now = deps.clock.now();
 
+        const result = deps.db.transaction(() => {
+            const chapter = queryChapterById(deps.db, chapterId);
+            if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+            const work = assertAuthorEditableWorkInTx(deps.db, chapter.work_id, user.userId, "unpublish chapters");
+            if (chapter.status === "published" || chapter.published_revision_id !== null) {
+                deps.db
+                    .query(
+                        `UPDATE chapters
+                            SET status = 'draft',
+                                published_revision_id = NULL,
+                                updated_at = ?
+                          WHERE id = ?`,
+                    )
+                    .run(now, chapter.id);
+                deps.db.query(`UPDATE works SET toc_version = toc_version + 1, updated_at = ? WHERE id = ?`).run(now, work.id);
+                recomputeWorkStats(deps.db, work.id, now);
+            }
+            const fresh = queryChapterById(deps.db, chapter.id)!;
+            const draft = deps.db.query<DraftRow, [string]>(`SELECT * FROM chapter_drafts WHERE chapter_id = ?`).get(chapter.id);
+            return {fresh, draftVersion: draft?.draft_version ?? 1};
+        })();
+
+        return c.json({
+            chapterId: result.fresh.id,
+            workId: result.fresh.work_id,
+            status: result.fresh.status as ChapterStatus,
+            publishedRevisionId: result.fresh.published_revision_id,
+            latestRevisionId: result.fresh.latest_revision_id,
+            draftVersion: result.draftVersion,
+            updatedAt: isoTime(result.fresh.updated_at),
+        });
+    });
+
+    // 13. 发布章节（对齐 Spec POST /chapters/:chapterId/publish；以 latest_revision_id 为迁移基准支持撤回后重发衔接，t04 审查 B7/I8/I13）
+    app.post("/chapters/:chapterId/publish", async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        const user = await requireUser(c, deps);
+        deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
+        const chapterId = c.req.param("chapterId");
         const body = await readJsonBody(c, PublishChapterRequest);
         const changeNote = normalizeChangeNote(body.changeNote);
         const migrationMode = body.migrationMode ?? "auto";
         const idempotencyKey = body.idempotencyKey;
         const now = deps.clock.now();
+
+        const chapter = queryChapterById(deps.db, chapterId);
+        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+        const preWork = queryWorkById(deps.db, chapter.work_id);
+        if (preWork === null) throw new NovelsFailure("not_found", "work not found");
+        if (preWork.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can publish chapters");
+        if (preWork.visibility === "removed") throw new NovelsFailure("forbidden", "removed work cannot publish chapters");
 
         // 幂等重放先查（未过期）
         if (idempotencyKey !== undefined) {
@@ -881,21 +921,23 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         const draft = deps.db.query<DraftRow, [string]>(`SELECT * FROM chapter_drafts WHERE chapter_id = ?`).get(chapter.id);
         if (draft === null) throw new NovelsFailure("not_found", "chapter draft not found");
         if (draft.draft_version !== body.expectedDraftVersion) {
-            throw new NovelsFailure("draft_conflict", "chapter draft version conflict");
+            throwDraftConflict(deps.db, chapter.id);
         }
 
-        // 在写事务之外完成方言净化（含失败关闭批注对账）与段落键对齐计算
+        // 在写事务之外完成方言净化（含失败关闭批注对账）与段落键对齐计算；基准取 latest_revision_id 兼容撤回后恢复发布（B7）
         const safeTitle = sanitizePlainMetadata(draft.title, "title");
         const safeAuthorNote = sanitizePlainMetadata(draft.author_note, "authorNote");
         const sanitized = sanitizeChapterMarkdown(draft.content_md, {title: safeTitle, authorNote: safeAuthorNote});
+        const baseRevisionId = chapter.latest_revision_id ?? chapter.published_revision_id;
         const oldBlocks =
-            chapter.published_revision_id !== null
-                ? toExistingBlocks(loadRevisionBlocks(deps.db, chapter.published_revision_id))
+            baseRevisionId !== null
+                ? toExistingBlocks(loadRevisionBlocks(deps.db, baseRevisionId))
                 : null;
         const assignedBlocks = assignParagraphKeys(oldBlocks, sanitized.blocks, migrationMode);
 
         const revisionId = generateId("rev");
         const response: PublishChapterResponse = deps.db.transaction(() => {
+            const work = assertAuthorEditableWorkInTx(deps.db, chapter.work_id, user.userId, "publish chapters");
             if (idempotencyKey !== undefined) {
                 const again = deps.db
                     .query<{response_json: string; expires_at: number}, [string, string]>(
@@ -907,17 +949,20 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
                 }
             }
 
-            // 事务内重新确认 draft_version 与 published_revision_id 未并发变动
-            const latestChapter = queryChapter(deps.db, work.id, chapter.id);
+            // 事务内重新确认 draft_version 与 latest_revision_id 未并发变动
+            const latestChapter = queryChapterById(deps.db, chapter.id);
             if (latestChapter === null) throw new NovelsFailure("not_found", "chapter not found");
-            if (latestChapter.published_revision_id !== chapter.published_revision_id) {
-                throw new NovelsFailure("draft_conflict", "chapter published concurrently");
+            if (
+                latestChapter.latest_revision_id !== chapter.latest_revision_id ||
+                latestChapter.published_revision_id !== chapter.published_revision_id
+            ) {
+                throwDraftConflict(deps.db, chapter.id, "chapter published concurrently");
             }
             const bumpDraft = deps.db
                 .query(`UPDATE chapter_drafts SET draft_version = draft_version + 1, updated_at = ? WHERE chapter_id = ? AND draft_version = ?`)
                 .run(now, chapter.id, body.expectedDraftVersion);
             if (bumpDraft.changes === 0) {
-                throw new NovelsFailure("draft_conflict", "chapter draft version conflict");
+                throwDraftConflict(deps.db, chapter.id);
             }
 
             const maxVer = deps.db
@@ -1003,16 +1048,15 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         return c.json(response, 201);
     });
 
-    // 14. 修订历史列表（仅作者本人）
-    app.get("/works/:workId/chapters/:chapterId/revisions", async (c) => {
+    // 14. 修订历史列表（对齐 Spec GET /chapters/:chapterId/revisions，仅作者本人）
+    app.get("/chapters/:chapterId/revisions", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
+        const chapter = queryChapterById(deps.db, c.req.param("chapterId"));
+        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+        const work = queryWorkById(deps.db, chapter.work_id);
         if (work === null) throw new NovelsFailure("not_found", "work not found");
         if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can view revisions");
-
-        const chapter = queryChapter(deps.db, work.id, c.req.param("chapterId"));
-        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
 
         const rows = deps.db
             .query<RevisionRow, [string]>(`SELECT * FROM chapter_revisions WHERE chapter_id = ? ORDER BY version_no DESC`)
@@ -1035,16 +1079,15 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         });
     });
 
-    // 15. 单条历史修订只读详情（仅作者本人）
-    app.get("/works/:workId/chapters/:chapterId/revisions/:revisionId", async (c) => {
+    // 15. 单条历史修订只读详情（对齐 Spec GET /chapters/:chapterId/revisions/:revisionId，仅作者本人）
+    app.get("/chapters/:chapterId/revisions/:revisionId", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
+        const chapter = queryChapterById(deps.db, c.req.param("chapterId"));
+        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+        const work = queryWorkById(deps.db, chapter.work_id);
         if (work === null) throw new NovelsFailure("not_found", "work not found");
         if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can view revisions");
-
-        const chapter = queryChapter(deps.db, work.id, c.req.param("chapterId"));
-        if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
 
         const revision = deps.db
             .query<RevisionRow, [string, string]>(`SELECT * FROM chapter_revisions WHERE id = ? AND chapter_id = ?`)
@@ -1070,24 +1113,27 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         });
     });
 
-    // 16. 一键回滚到指定历史修订（生成递增新修订 + 用当前净化器重净化 + 同步覆盖草稿 + 自动安全重锚）
-    app.post("/works/:workId/chapters/:chapterId/revisions/:revisionId/rollback", async (c) => {
+    // 16. 一键回滚到指定历史修订（对齐 Spec POST /chapters/:chapterId/revisions/:revisionId/rollback）
+    app.post("/chapters/:chapterId/revisions/:revisionId/rollback", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can rollback revisions");
+        const chapterId = c.req.param("chapterId");
+        const targetRevisionId = c.req.param("revisionId");
+        const body = await readJsonBody(c, RollbackRevisionRequest);
 
-        const chapter = queryChapter(deps.db, work.id, c.req.param("chapterId"));
+        const chapter = queryChapterById(deps.db, chapterId);
         if (chapter === null) throw new NovelsFailure("not_found", "chapter not found");
+        const preWork = queryWorkById(deps.db, chapter.work_id);
+        if (preWork === null) throw new NovelsFailure("not_found", "work not found");
+        if (preWork.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can rollback revisions");
+        if (preWork.visibility === "removed") throw new NovelsFailure("forbidden", "removed work cannot rollback revisions");
 
         const targetRevision = deps.db
             .query<RevisionRow, [string, string]>(`SELECT * FROM chapter_revisions WHERE id = ? AND chapter_id = ?`)
-            .get(c.req.param("revisionId"), chapter.id);
+            .get(targetRevisionId, chapter.id);
         if (targetRevision === null) throw new NovelsFailure("not_found", "target revision not found");
 
-        const body = await readJsonBody(c, RollbackRevisionRequest);
         const changeNote = normalizeChangeNote(body.changeNote) || `回滚至 v${String(targetRevision.version_no)}`;
 
         // 事务外使用当前净化器重净化历史源文（I12 防止带回旧净化器漏洞）
@@ -1101,6 +1147,9 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
         const newRevisionId = generateId("rev");
 
         const payload: PublishChapterResponse = deps.db.transaction(() => {
+            const work = assertAuthorEditableWorkInTx(deps.db, chapter.work_id, user.userId, "rollback revisions");
+            const freshChapter = queryChapterById(deps.db, chapter.id);
+            if (freshChapter === null) throw new NovelsFailure("not_found", "chapter not found");
             const bumpDraft = deps.db
                 .query(
                     `UPDATE chapter_drafts
@@ -1109,14 +1158,14 @@ export function mountChaptersRoutes(app: Hono, deps: ChaptersRoutesDeps): void {
                 )
                 .run(safeTitle, targetRevision.kind, targetRevision.content_md, safeAuthorNote, now, chapter.id, body.expectedDraftVersion);
             if (bumpDraft.changes === 0) {
-                throw new NovelsFailure("draft_conflict", "chapter draft version conflict");
+                throwDraftConflict(deps.db, chapter.id);
             }
 
             const maxVer = deps.db
                 .query<{m: number | null}, [string]>(`SELECT MAX(version_no) AS m FROM chapter_revisions WHERE chapter_id = ?`)
                 .get(chapter.id);
             const versionNo = (maxVer?.m ?? 0) + 1;
-            const firstPublishedAt = chapter.first_published_at ?? now;
+            const firstPublishedAt = freshChapter.first_published_at ?? now;
 
             deps.db
                 .query(

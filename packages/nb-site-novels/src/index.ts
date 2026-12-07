@@ -6,7 +6,7 @@
 
 import type {Database} from "bun:sqlite";
 import {Hono, type Context} from "hono";
-import {NOVELS_API_PREFIX} from "@notnotype/nb-site-novels-contract";
+import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, NOVELS_PAGE_PREFIX} from "@notnotype/nb-site-novels-contract";
 
 import {mountAdminRoutes} from "./admin/routes";
 import {mountOidcRoutes} from "./auth/oidc";
@@ -44,7 +44,7 @@ export interface NovelsModuleHandle {
     readonly api: Hono;
     /** 挂在 `/auth` 下，不含 `/auth` 前缀。 */
     readonly auth: Hono;
-    /** 挂在 `/w` 下，处理 `/w/:workId` 与 `/w/:workId/c/:chapterId` 的 `?key=` 与 SEO/OG。 */
+    /** 挂在 `NOVELS_PAGE_PREFIX`（`/novels`）下，处理 `/novels/:workId` 与 `/novels/:workId/chapters/:chapterId` 的 `?key=` 与 SEO/OG。 */
     readonly pages: Hono;
     /** 挂在 `/robots.txt` 与 `/sitemap.xml` 下。 */
     readonly robots: Hono;
@@ -73,7 +73,7 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
     });
     const originGuard = requireNovelsOrigin(novelsOrigin);
     const clientIp = (c: Context): string | null => init.clientAddress(c);
-
+    const shutdownController = new AbortController();
     const sharedAuth = {
         db: init.db,
         config: init.config,
@@ -89,7 +89,7 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
     api.use("*", originGuard);
     mountWorksRoutes(api, {...sharedAuth, dataDir: init.dataDir, blobs, writeLimiter, clientIp});
     mountChaptersRoutes(api, {...sharedAuth, writeLimiter, clientIp});
-    mountImportsRoutes(api, {...sharedAuth, dataDir: init.dataDir, writeLimiter, clientIp});
+    mountImportsRoutes(api, {...sharedAuth, dataDir: init.dataDir, writeLimiter, clientIp, shutdownSignal: shutdownController.signal});
     mountCommentsRoutes(api, {...sharedAuth, commentLimiter, writeLimiter, clientIp});
     mountAdminRoutes(api, {...sharedAuth, writeLimiter, clientIp});
     api.all("*", (c) => c.json({error: "not_found", message: "endpoint not found"}, 404));
@@ -115,8 +115,8 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
     const app = new Hono();
     app.onError((error, c) => handleUnexpectedError(c, error, init.log));
     app.route(NOVELS_API_PREFIX, api);
-    app.route("/auth", auth);
-    app.route("/w", seo.pages);
+    app.route(NOVELS_AUTH_PREFIX, auth);
+    app.route(NOVELS_PAGE_PREFIX, seo.pages);
     app.route("/robots.txt", seo.robots);
     app.route("/sitemap.xml", seo.sitemap);
 
@@ -147,6 +147,7 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
             });
         },
         close(): void {
+            shutdownController.abort();
             // 连接生命周期由宿主 nb-site-server 统一管理
         },
     };
@@ -162,6 +163,20 @@ export function listNovelsBackupBlobs(_dataDir: string, copy: Database): readonl
     return rows.map((r) => r.rel);
 }
 
+/**
+ * 供 `nb-site-server` 备份时脱敏副本库（`site.operations`、t04 审查 I16）：
+ * 清空在线会话、OIDC 一次性状态、发布幂等缓存与导入暂存表，保证备份不含 `grant_id`、`code_verifier` 或临时暂存记录。
+ */
+export function prepareNovelsBackupCopy(copy: Database): undefined {
+    copy.transaction(() => {
+        copy.exec(`DELETE FROM bff_sessions`);
+        copy.exec(`DELETE FROM oidc_states`);
+        copy.exec(`DELETE FROM publish_idempotency`);
+        copy.exec(`DELETE FROM import_items`);
+        copy.exec(`DELETE FROM import_sessions`);
+    })();
+    return undefined;
+}
 export {novelsMigrations};
 export {isNovelsEnabled, parseNovelsConfig, type NovelsConfig, type NovelsConfigProblem, type NovelsConfigResult} from "./config";
 export {sanitizeChapterMarkdown, CURRENT_SANITIZER_VERSION, type SanitizedBlock, type SanitizedChapter} from "./content/sanitizer";

@@ -63,7 +63,7 @@ function encodeBasicAuth(clientId: string, clientSecret: string): string {
     return `Basic ${encoded}`;
 }
 
-async function readResponseTextBounded(response: Response): Promise<string> {
+export async function readResponseTextBounded(response: Response): Promise<string> {
     const reader = response.body?.getReader();
     if (reader === undefined) return "";
     const chunks: Uint8Array[] = [];
@@ -356,36 +356,76 @@ export async function evaluateWorkAccess(
             deps.clock.now(),
         );
         if (hasTicket) {
+            // 持票据访问：默认不打账号侧直接以 ticket 身份放行；仅当本地会话命中作者本人时再走 checked 复核决定是否授予 author 字段（t04 审查 M1）
             const viewer = await resolveSession(c, deps, "public_read");
-            return {viewer, via: viewer !== null && viewer.userId === work.author_id ? "author" : "ticket"};
+            if (viewer !== null && viewer.userId === work.author_id) {
+                try {
+                    const checked = await resolveSession(c, deps, "checked");
+                    if (checked !== null && checked.userId === work.author_id) {
+                        return {viewer: checked, via: "author"};
+                    }
+                } catch {
+                    // 复核失败仍按持票据读者放行，绝不暴露作者专属字段（如 unlistedSharePath）
+                }
+            }
+            return {viewer, via: "ticket"};
         }
-        // 无票据时仅作者本人可读（走复核）
-        const checked = await resolveSession(c, deps, "checked");
-        if (checked !== null && checked.userId === work.author_id) {
-            return {viewer: checked, via: "author"};
+        // 无票据时先用本地会话判断是否疑似作者，非作者直接 404 防探测存在性（t04 审查 M2）
+        const probe = await resolveSession(c, deps, "public_read");
+        if (probe === null || probe.userId !== work.author_id) {
+            throw new NovelsFailure("not_found", "work not found");
+        }
+        try {
+            const checked = await resolveSession(c, deps, "checked");
+            if (checked !== null && checked.userId === work.author_id) {
+                return {viewer: checked, via: "author"};
+            }
+        } catch {
+            throw new NovelsFailure("not_found", "work not found");
         }
         throw new NovelsFailure("not_found", "work not found");
     }
 
     if (work.visibility === "draft") {
-        const checked = await resolveSession(c, deps, "checked");
-        if (checked !== null && checked.userId === work.author_id) {
-            return {viewer: checked, via: "author"};
+        const probe = await resolveSession(c, deps, "public_read");
+        if (probe === null || probe.userId !== work.author_id) {
+            throw new NovelsFailure("not_found", "work not found");
+        }
+        try {
+            const checked = await resolveSession(c, deps, "checked");
+            if (checked !== null && checked.userId === work.author_id) {
+                return {viewer: checked, via: "author"};
+            }
+        } catch {
+            throw new NovelsFailure("not_found", "work not found");
         }
         throw new NovelsFailure("not_found", "work not found");
     }
 
     if (work.visibility === "removed") {
-        const checked = await resolveSession(c, deps, "checked");
-        if (checked !== null && checked.userId === work.author_id) {
-            return {viewer: checked, via: "author"};
+        const probe = await resolveSession(c, deps, "public_read");
+        if (probe === null) {
+            throw new NovelsFailure("not_found", "work not found");
         }
-        if (options?.allowAdminRemoved === true && checked !== null && checked.role === "admin") {
-            const admin = await requireAdmin(c, deps);
-            return {viewer: admin, via: "admin"};
+        if (probe.userId === work.author_id) {
+            try {
+                const checked = await resolveSession(c, deps, "checked");
+                if (checked !== null && checked.userId === work.author_id) {
+                    return {viewer: checked, via: "author"};
+                }
+            } catch {
+                throw new NovelsFailure("not_found", "work not found");
+            }
+        }
+        if (options?.allowAdminRemoved === true && probe.role === "admin") {
+            try {
+                const admin = await requireAdmin(c, deps);
+                return {viewer: admin, via: "admin"};
+            } catch {
+                throw new NovelsFailure("not_found", "work not found");
+            }
         }
         throw new NovelsFailure("not_found", "work not found");
     }
-
     throw new NovelsFailure("not_found", "work not found");
 }

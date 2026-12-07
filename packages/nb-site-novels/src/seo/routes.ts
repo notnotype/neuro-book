@@ -2,7 +2,7 @@
  * 小说站服务端公开页面入口、SEO / OpenGraph HTML 注入、`unlisted ?key=` 换票据重定向、`sitemap.xml` 与 `robots.txt`
  * （`site.novels` 输出 3、输出 12；t04 计划审查 I14）。
  *
- * - 拆分出 `pages`（挂 `/w`）、`robots`（挂 `/robots.txt`）、`sitemap`（挂 `/sitemap.xml`）三个子应用，
+ * - 拆分出 `pages`（挂 `/novels`）、`robots`（挂 `/robots.txt`）、`sitemap`（挂 `/sitemap.xml`）三个子应用，
  *   兼容 `nb-site-server` 的 `ModuleMount` 前缀规则且不拦 SPA 静态壳 `/`、`/studio/*`、`/admin/*`。
  */
 
@@ -12,7 +12,7 @@ import {join} from "node:path";
 import type {Database} from "bun:sqlite";
 import {Hono} from "hono";
 
-import {NOVELS_API_PREFIX, novelsPath, sliceCodePoints} from "@notnotype/nb-site-novels-contract";
+import {NOVELS_API_PREFIX, novelsPagePath, novelsPath, sliceCodePoints} from "@notnotype/nb-site-novels-contract";
 
 import {buildUnlistedTicketCookie, verifyUnlistedToken} from "../auth/cookies";
 import {escapeHtml} from "../content/sanitizer";
@@ -52,12 +52,24 @@ function readShellTemplate(novelsWebDir: string | null): string {
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>NeuroBook Novels</title></head><body><div id="app"></div></body></html>`;
 }
 
+const PAGE_CSP =
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+
+const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
+    "Content-Security-Policy": PAGE_CSP,
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    Vary: "Accept",
+};
+
 function injectHeadMeta(template: string, title: string, headTags: string): string {
     const safeTitle = escapeHtml(title);
-    let html = template.includes("<title>")
-        ? template.replace(/<title>[\s\S]*?<\/title>/iu, `<title>${safeTitle}</title>`)
-        : template.replace(/<\/head>/iu, `<title>${safeTitle}</title></head>`);
-    html = html.replace(/<\/head>/iu, `${headTags}</head>`);
+    // 必须使用函数形式替换，避免标题/简介含 `$&` / `` $` `` / `$'` 时被 String.prototype.replace 当作替换模式展开（t04 审查 I10）
+    let html = /<title>[\s\S]*?<\/title>/iu.test(template)
+        ? template.replace(/<title>[\s\S]*?<\/title>/iu, () => `<title>${safeTitle}</title>`)
+        : template.replace(/<\/head>/iu, () => `<title>${safeTitle}</title></head>`);
+    html = html.replace(/<\/head>/iu, () => `${headTags}</head>`);
     return html;
 }
 
@@ -105,12 +117,12 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
 
         for (const work of works) {
             urls.push(
-                `<url><loc>${escapeXml(`${deps.novelsOrigin}/w/${encodeURIComponent(work.id)}`)}</loc><lastmod>${escapeXml(isoTime(work.updated_at))}</lastmod></url>`,
+                `<url><loc>${escapeXml(`${deps.novelsOrigin}${novelsPagePath.work(work.id)}`)}</loc><lastmod>${escapeXml(isoTime(work.updated_at))}</lastmod></url>`,
             );
             const chapters = chapterStmt.all(work.id);
             for (const ch of chapters) {
                 urls.push(
-                    `<url><loc>${escapeXml(`${deps.novelsOrigin}/w/${encodeURIComponent(work.id)}/c/${encodeURIComponent(ch.id)}`)}</loc><lastmod>${escapeXml(isoTime(ch.updated_at))}</lastmod></url>`,
+                    `<url><loc>${escapeXml(`${deps.novelsOrigin}${novelsPagePath.chapter(work.id, ch.id)}`)}</loc><lastmod>${escapeXml(isoTime(ch.updated_at))}</lastmod></url>`,
                 );
             }
         }
@@ -125,7 +137,7 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
         });
     });
 
-    // 3. 作品页 `/w/:workId`（挂在 /w 下）
+    // 3. 作品页 `/novels/:workId`（挂在 /novels 下）
     pages.get("/:workId", (c) => {
         const workId = c.req.param("workId");
         const work = queryWorkById(deps.db, workId);
@@ -149,7 +161,7 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
                 deps.clock.now(),
             );
             c.header("Set-Cookie", setCookie, {append: true});
-            return c.redirect(`/w/${encodeURIComponent(work.id)}`, 303);
+            return c.redirect(novelsPagePath.work(work.id), 303);
         }
 
         const template = readShellTemplate(deps.novelsWebDir);
@@ -158,6 +170,7 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
             return new Response(neutral, {
                 status: 200,
                 headers: {
+                    ...PAGE_SECURITY_HEADERS,
                     "Content-Type": "text/html; charset=utf-8",
                     "Cache-Control": "private, no-store",
                     "X-Robots-Tag": "noindex, nofollow",
@@ -165,7 +178,7 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
             });
         }
 
-        const canonical = `${deps.novelsOrigin}/w/${encodeURIComponent(work.id)}`;
+        const canonical = `${deps.novelsOrigin}${novelsPagePath.work(work.id)}`;
         const description = sliceCodePoints(work.synopsis || work.subtitle || work.title, 180);
         const ogImage = work.cover_blob_rel !== null ? `${deps.novelsOrigin}${NOVELS_API_PREFIX}${novelsPath.workCover(work.id)}` : null;
         const headTags = [
@@ -183,14 +196,15 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
         return new Response(html, {
             status: 200,
             headers: {
+                ...PAGE_SECURITY_HEADERS,
                 "Content-Type": "text/html; charset=utf-8",
                 "Cache-Control": "public, max-age=60",
             },
         });
     });
 
-    // 4. 章节阅读页 `/w/:workId/c/:chapterId`（挂在 /w 下）
-    pages.get("/:workId/c/:chapterId", (c) => {
+    // 4. 章节阅读页 `/novels/:workId/chapters/:chapterId`（挂在 /novels 下）
+    pages.get("/:workId/chapters/:chapterId", (c) => {
         const workId = c.req.param("workId");
         const chapterId = c.req.param("chapterId");
         const work = queryWorkById(deps.db, workId);
@@ -214,7 +228,7 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
                 deps.clock.now(),
             );
             c.header("Set-Cookie", setCookie, {append: true});
-            return c.redirect(`/w/${encodeURIComponent(work.id)}/c/${encodeURIComponent(chapterId)}`, 303);
+            return c.redirect(novelsPagePath.chapter(work.id, chapterId), 303);
         }
 
         const template = readShellTemplate(deps.novelsWebDir);
@@ -232,6 +246,7 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
             return new Response(neutral, {
                 status: 200,
                 headers: {
+                    ...PAGE_SECURITY_HEADERS,
                     "Content-Type": "text/html; charset=utf-8",
                     "Cache-Control": "private, no-store",
                     "X-Robots-Tag": "noindex, nofollow",
@@ -239,7 +254,7 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
             });
         }
 
-        const canonical = `${deps.novelsOrigin}/w/${encodeURIComponent(work.id)}/c/${encodeURIComponent(chapter.id)}`;
+        const canonical = `${deps.novelsOrigin}${novelsPagePath.chapter(work.id, chapter.id)}`;
         const pageTitle = `${chapter.title} - ${work.title} · NeuroBook Novels`;
         const description = sliceCodePoints(work.synopsis || work.title, 180);
         const ogImage = work.cover_blob_rel !== null ? `${deps.novelsOrigin}${NOVELS_API_PREFIX}${novelsPath.workCover(work.id)}` : null;
@@ -258,6 +273,7 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
         return new Response(html, {
             status: 200,
             headers: {
+                ...PAGE_SECURITY_HEADERS,
                 "Content-Type": "text/html; charset=utf-8",
                 "Cache-Control": "public, max-age=60",
             },

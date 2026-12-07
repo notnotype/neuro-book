@@ -8,7 +8,7 @@ import {mkdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {IDENTITY_PATHS, identityPath, type RegistrationCodeItem} from "@notnotype/nb-site-identity-contract";
-import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, novelsPath} from "@notnotype/nb-site-novels-contract";
+import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, novelsPagePath, novelsPath} from "@notnotype/nb-site-novels-contract";
 
 import {cookieJar, createAdmin, identityRequest, IDENTITY_SITE_ENV, login, type CookieJar} from "./testing/identity";
 import {registerOAuthClient, siteFetch, step, type RegisteredClient} from "./testing/oauth-client";
@@ -159,7 +159,7 @@ async function loginToNovelsViaOidc(accountJar: CookieJar, nextPath = "/"): Prom
 }
 
 function makeMinimalPng(width: number, height: number): Uint8Array {
-    const buf = new Uint8Array(8 + 25 + 12);
+    const buf = new Uint8Array(8 + 25 + 16 + 12);
     buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
     buf.set([0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52], 8);
     const view = new DataView(buf.buffer);
@@ -167,7 +167,8 @@ function makeMinimalPng(width: number, height: number): Uint8Array {
     view.setUint32(20, height, false);
     buf[24] = 8;
     buf[25] = 2;
-    buf.set([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82], 33);
+    buf.set([0, 0, 0, 4, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0, 0, 0, 0], 33);
+    buf.set([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82], 49);
     return buf;
 }
 
@@ -309,7 +310,7 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
             method: "POST",
             jar: authorNovelsJar,
             body: {
-                title: "风雪夜归人",
+                title: "风雪夜归人 $&",
                 subtitle: "长篇武侠测试",
                 synopsis: "一段关于风雪与江湖的故事。",
                 aiDisclosure: "human",
@@ -341,35 +342,63 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         });
         expect(toUnlisted.status).toBe(200);
         const sharePath1 = (toUnlisted.body as {unlistedSharePath: string}).unlistedSharePath;
-        expect(sharePath1).toContain(`/w/${work.id}?key=`);
+        expect(sharePath1).toContain(`${novelsPagePath.work(work.id)}?key=`);
+
+        // 作者工作台列表 /studio/works 返回未公开作品
+        const studioList = await novelsJson(novelsPath.studioWorks(), {jar: authorNovelsJar});
+        expect(studioList.status).toBe(200);
+        expect((studioList.body as {items: Array<{id: string}>}).items.some((w) => w.id === work.id)).toBe(true);
 
         // 读者无票看 unlisted -> 404
         const anonJar = cookieJar();
         expect((await novelsJson(novelsPath.work(work.id), {jar: anonJar})).status).toBe(404);
 
-        // 经 /w/:workId?key= 兑换凭证 -> 303 + no-store + no-referrer + 下发 unlisted Cookie
+        // 经 /novels/:workId?key= 兑换凭证 -> 303 + no-store + no-referrer + 下发 unlisted Cookie
         const exchange = await novelsFetch(sharePath1, {jar: anonJar});
         expect(exchange.status).toBe(303);
-        expect(exchange.headers.get("location")).toBe(`/w/${work.id}`);
+        expect(exchange.headers.get("location")).toBe(novelsPagePath.work(work.id));
         expect(exchange.headers.get("cache-control")).toContain("no-store");
         expect(exchange.headers.get("referrer-policy")).toBe("no-referrer");
 
-        // 携票即可读作品与封面
+        // 携票即可读作品与封面（带沙箱 CSP 与 CORP，t04 审查 I11）
         expect((await novelsJson(novelsPath.work(work.id), {jar: anonJar})).status).toBe(200);
         const coverGet = await novelsFetch(`${NOVELS_API_PREFIX}${novelsPath.workCover(work.id)}`, {jar: anonJar});
         expect(coverGet.status).toBe(200);
         expect(coverGet.headers.get("cache-control")).toContain("no-store");
+        expect(coverGet.headers.get("content-security-policy")).toContain("sandbox");
+        expect(coverGet.headers.get("cross-origin-resource-policy")).toBe("same-origin");
 
-        // 轮换 unlisted 链接后旧凭证立即失效
+        // B3 回归：unlisted -> draft -> unlisted 切换后旧 ?key= 与旧凭证不得复活
+        expect(
+            (await novelsJson(novelsPath.work(work.id), {method: "PATCH", jar: authorNovelsJar, body: {visibility: "draft"}})).status,
+        ).toBe(200);
+        const backToUnlisted = await novelsJson(novelsPath.work(work.id), {
+            method: "PATCH",
+            jar: authorNovelsJar,
+            body: {visibility: "unlisted"},
+        });
+        expect(backToUnlisted.status).toBe(200);
+        const sharePath2 = (backToUnlisted.body as {unlistedSharePath: string}).unlistedSharePath;
+        expect(sharePath2).not.toBe(sharePath1);
+        expect((await novelsJson(novelsPath.work(work.id), {jar: anonJar})).status).toBe(404);
+        // 旧链接兑换仍失败（404 中性页且不设置新 Cookie）
+        const oldExchange = await novelsFetch(sharePath1, {jar: cookieJar()});
+        expect(oldExchange.status).toBe(404);
+        expect(oldExchange.headers.get("set-cookie")).toBeNull();
+        // 轮换 unlisted 链接后新凭证生效且上一版失效
+        const anonJar2 = cookieJar();
+        expect((await novelsFetch(sharePath2, {jar: anonJar2})).status).toBe(303);
+        expect((await novelsJson(novelsPath.work(work.id), {jar: anonJar2})).status).toBe(200);
         const rotate = await novelsJson(novelsPath.workUnlistedRotate(work.id), {
             method: "POST",
             jar: authorNovelsJar,
             body: {},
         });
         expect(rotate.status).toBe(200);
-        expect((rotate.body as {unlistedSharePath: string}).unlistedSharePath).not.toBe(sharePath1);
-        expect((await novelsJson(novelsPath.work(work.id), {jar: anonJar})).status).toBe(404);
-        // 公开作品后进入书库列表、SEO/OG 页与 sitemap
+        expect((rotate.body as {unlistedSharePath: string}).unlistedSharePath).not.toBe(sharePath2);
+        expect((await novelsJson(novelsPath.work(work.id), {jar: anonJar2})).status).toBe(404);
+
+        // 公开作品后进入书库列表、SEO/OG 页与 sitemap（验证 I10 `$&` 注入免疫与 I11 页面 CSP）
         const toPublic = await novelsJson(novelsPath.work(work.id), {
             method: "PATCH",
             jar: authorNovelsJar,
@@ -381,10 +410,12 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect(list.status).toBe(200);
         expect((list.body as {items: Array<{id: string}>}).items.some((w) => w.id === work.id)).toBe(true);
 
-        const seoHtml = await novelsFetch(`/w/${work.id}`);
+        const seoHtml = await novelsFetch(novelsPagePath.work(work.id));
         expect(seoHtml.status).toBe(200);
-        expect(seoHtml.text).toContain("风雪夜归人");
+        expect(seoHtml.headers.get("content-security-policy")).toContain("default-src 'self'");
+        expect(seoHtml.text).toContain("风雪夜归人 $&amp;");
         expect(seoHtml.text).toContain('property="og:title"');
+        expect(seoHtml.text).not.toContain("</head></head>");
 
         const robots = await novelsFetch("/robots.txt");
         expect(robots.status).toBe(200);
@@ -392,7 +423,7 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
 
         const sitemap = await novelsFetch("/sitemap.xml");
         expect(sitemap.status).toBe(200);
-        expect(sitemap.text).toContain(`/w/${work.id}`);
+        expect(sitemap.text).toContain(novelsPagePath.work(work.id));
     });
 
     it("草稿并发乐观锁、批注净化防泄与拒发 422、三类评论、段评锚点迁移与一键回滚复挂", async () => {
@@ -421,22 +452,23 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect(chRes.status).toBe(201);
         const chapterId = (chRes.body as {chapterId: string}).chapterId;
 
-        // 草稿并发版本冲突 -> 409 draft_conflict
-        const conflict = await novelsJson(novelsPath.workChapterDraft(workId, chapterId), {
+        // 草稿并发版本冲突 -> 409 draft_conflict（含 details.draftVersion）
+        const conflict = await novelsJson(novelsPath.chapterDraft(chapterId), {
             method: "PUT",
             jar: authorNovelsJar,
             body: {title: "第一章 启程", contentMd: "新内容", expectedDraftVersion: 99},
         });
         expect(conflict.status).toBe(409);
+        expect((conflict.body as {details?: {draftVersion?: number}}).details?.draftVersion).toBe(1);
 
         // 含未闭合批注标签的发布必须 422 malformed_comment_tag
-        const badDraft = await novelsJson(novelsPath.workChapterDraft(workId, chapterId), {
+        const badDraft = await novelsJson(novelsPath.chapterDraft(chapterId), {
             method: "PUT",
             jar: authorNovelsJar,
             body: {title: "第一章 启程", contentMd: '正文<comment body="漏关的秘密">未闭合', expectedDraftVersion: 1},
         });
         expect(badDraft.status).toBe(200);
-        const badPub = await novelsJson(novelsPath.workChapterPublish(workId, chapterId), {
+        const badPub = await novelsJson(novelsPath.chapterPublish(chapterId), {
             method: "POST",
             jar: authorNovelsJar,
             body: {expectedDraftVersion: 2},
@@ -453,7 +485,7 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         ].join("\n");
         expect(
             (
-                await novelsJson(novelsPath.workChapterDraft(workId, chapterId), {
+                await novelsJson(novelsPath.chapterDraft(chapterId), {
                     method: "PUT",
                     jar: authorNovelsJar,
                     body: {title: "第一章 启程", contentMd: goodMd, expectedDraftVersion: 2},
@@ -461,7 +493,7 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
             ).status,
         ).toBe(200);
 
-        const pub1 = await novelsJson(novelsPath.workChapterPublish(workId, chapterId), {
+        const pub1 = await novelsJson(novelsPath.chapterPublish(chapterId), {
             method: "POST",
             jar: authorNovelsJar,
             body: {expectedDraftVersion: 3, changeNote: "初版发布"},
@@ -471,7 +503,7 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         const dvAfterPub1 = (pub1.body as {draftVersion: number}).draftVersion;
 
         // 读者读已发布章：绝对不含“绝密剧透不能出站”，包含公开正文
-        const read1 = await novelsJson(novelsPath.workChapter(workId, chapterId));
+        const read1 = await novelsJson(novelsPath.chapter(chapterId));
         expect(read1.status).toBe(200);
         expect(read1.text).not.toContain("绝密剧透");
         const blocks1 = (read1.body as {blocks: Array<{paragraphKey: string | null}>}).blocks;
@@ -479,29 +511,47 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         const p2Key = blocks1[1]!.paragraphKey!;
         const p3Key = blocks1[2]!.paragraphKey!;
 
-        // 读者发书评、章评、段评（p2 & p3）
-        const wc = await novelsJson(novelsPath.workComments(workId), {
+        // B2 回归：顶层段评缺少 revisionId 必须拒收 400 comment_target_invalid
+        const missingRev = await novelsJson(novelsPath.paragraphComments(chapterId, p2Key), {
             method: "POST",
             jar: readerNovelsJar,
-            body: {body: "整本书开篇很有味道！"},
+            body: {body: "没带修订号不能落库"},
         });
-        expect(wc.status).toBe(201);
+        expect(missingRev.status).toBe(400);
+        expect((missingRev.body as {error: string}).error).toBe("comment_target_invalid");
 
-        const cc = await novelsJson(novelsPath.chapterComments(workId, chapterId), {
+        // 读者发书评（顺便测 I5 置顶上限 3 条）
+        const workCommentIds: string[] = [];
+        for (let i = 1; i <= 4; i += 1) {
+            const wc = await novelsJson(novelsPath.workComments(workId), {
+                method: "POST",
+                jar: readerNovelsJar,
+                body: {body: `书评第 ${String(i)} 条`},
+            });
+            expect(wc.status).toBe(201);
+            workCommentIds.push((wc.body as {comment: {id: string}}).comment.id);
+        }
+        for (let i = 0; i < 3; i += 1) {
+            expect((await novelsJson(novelsPath.commentPin(workCommentIds[i]!), {method: "POST", jar: authorNovelsJar, body: {}})).status).toBe(204);
+        }
+        expect((await novelsJson(novelsPath.commentPin(workCommentIds[3]!), {method: "POST", jar: authorNovelsJar, body: {}})).status).toBe(400);
+        expect((await novelsJson(novelsPath.commentPin(workCommentIds[0]!), {method: "DELETE", jar: authorNovelsJar})).status).toBe(204);
+
+        const cc = await novelsJson(novelsPath.chapterComments(chapterId), {
             method: "POST",
             jar: readerNovelsJar,
             body: {body: "第一章气氛拉满！"},
         });
         expect(cc.status).toBe(201);
 
-        const pc2 = await novelsJson(novelsPath.paragraphComments(workId, chapterId, p2Key), {
+        const pc2 = await novelsJson(novelsPath.paragraphComments(chapterId, p2Key), {
             method: "POST",
             jar: readerNovelsJar,
             body: {body: "灯火这一句写绝了", revisionId: rev1Id},
         });
         expect(pc2.status).toBe(201);
 
-        const pc3 = await novelsJson(novelsPath.paragraphComments(workId, chapterId, p3Key), {
+        const pc3 = await novelsJson(novelsPath.paragraphComments(chapterId, p3Key), {
             method: "POST",
             jar: readerNovelsJar,
             body: {body: "钟声很震撼", revisionId: rev1Id},
@@ -509,25 +559,53 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect(pc3.status).toBe(201);
         const pc3Id = (pc3.body as {comment: {id: string}}).comment.id;
 
-        // 二级回复（作者回复读者段评，通过段评 POST + parentId）+ 三级回复被拒
-        const reply = await novelsJson(novelsPath.paragraphComments(workId, chapterId, p3Key), {
+        // 二级回复 + 指向二级回复的引用 + 被引用回复自删后 I4 脱敏
+        const reply = await novelsJson(novelsPath.paragraphComments(chapterId, p3Key), {
             method: "POST",
             jar: authorNovelsJar,
             body: {body: "谢谢喜欢！", parentId: pc3Id, revisionId: rev1Id},
         });
         expect(reply.status).toBe(201);
         const replyId = (reply.body as {comment: {id: string}}).comment.id;
+        const reply2 = await novelsJson(novelsPath.paragraphComments(chapterId, p3Key), {
+            method: "POST",
+            jar: readerNovelsJar,
+            body: {body: "期待下一章", parentId: pc3Id, replyToCommentId: replyId},
+        });
+        expect(reply2.status).toBe(201);
+        expect((reply2.body as {comment: {replyToCommentId: string | null}}).comment.replyToCommentId).toBe(replyId);
+        // 作者删除 reply 后，reply2 的 replyToCommentId 与 replyToAuthor 必须清为 null（I4）
+        expect((await novelsJson(novelsPath.comment(replyId), {method: "DELETE", jar: authorNovelsJar})).status).toBe(204);
+        const repliesAfterDel = await novelsJson(novelsPath.commentReplies(pc3Id));
+        expect(repliesAfterDel.status).toBe(200);
+        const remaining = (repliesAfterDel.body as {items: Array<{id: string; replyToCommentId: string | null; replyToAuthor: unknown}>}).items;
+        expect(remaining.length).toBe(1);
+        expect(remaining[0]!.replyToCommentId).toBeNull();
+        expect(remaining[0]!.replyToAuthor).toBeNull();
+
+        // 三级回复被拒
         expect(
             (
-                await novelsJson(novelsPath.paragraphComments(workId, chapterId, p3Key), {
+                await novelsJson(novelsPath.paragraphComments(chapterId, p3Key), {
                     method: "POST",
                     jar: readerNovelsJar,
-                    body: {body: "不能套娃三级回复", parentId: replyId, revisionId: rev1Id},
+                    body: {body: "不能套娃三级回复", parentId: remaining[0]!.id, revisionId: rev1Id},
                 })
             ).status,
         ).toBe(400);
 
-        // 发布 v2：微调第 2 段、删除第 3 段 -> p2 评论保持挂接，p3 评论转 detached
+        // B7 + I6 回归：撤回章节后章正文与该章评论回复均 404，再次发布仍从 latest_revision_id 延续锚点
+        const unpub = await novelsJson(novelsPath.chapterUnpublish(chapterId), {
+            method: "POST",
+            jar: authorNovelsJar,
+            body: {},
+        });
+        expect(unpub.status).toBe(200);
+        expect((unpub.body as {status: string; publishedRevisionId: string | null; latestRevisionId: string | null}).status).toBe("draft");
+        expect((await novelsJson(novelsPath.chapter(chapterId))).status).toBe(404);
+        expect((await novelsJson(novelsPath.commentReplies(pc3Id))).status).toBe(404);
+
+        // 发布 v2：微调第 2 段、删除第 3 段 -> 撤回后重发依然识别 p2 挂接、p3 脱钩
         const v2Md = [
             "夜雨敲打着老旧的青瓦，屋檐滴水不断。",
             "",
@@ -535,14 +613,14 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         ].join("\n");
         expect(
             (
-                await novelsJson(novelsPath.workChapterDraft(workId, chapterId), {
+                await novelsJson(novelsPath.chapterDraft(chapterId), {
                     method: "PUT",
                     jar: authorNovelsJar,
                     body: {title: "第一章 启程", contentMd: v2Md, expectedDraftVersion: dvAfterPub1},
                 })
             ).status,
         ).toBe(200);
-        const pub2 = await novelsJson(novelsPath.workChapterPublish(workId, chapterId), {
+        const pub2 = await novelsJson(novelsPath.chapterPublish(chapterId), {
             method: "POST",
             jar: authorNovelsJar,
             body: {expectedDraftVersion: dvAfterPub1 + 1, migrationMode: "auto"},
@@ -552,26 +630,32 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         const dvAfterPub2 = (pub2.body as {draftVersion: number}).draftVersion;
 
         // 段评计数仅剩 p2
-        const counts = await novelsJson(novelsPath.chapterParagraphCounts(workId, chapterId));
+        const counts = await novelsJson(novelsPath.chapterParagraphCounts(chapterId));
         expect(counts.status).toBe(200);
         expect((counts.body as {counts: Record<string, number>}).counts[p2Key]).toBe(1);
         expect((counts.body as {counts: Record<string, number>}).counts[p3Key]).toBeUndefined();
 
-        // 历史评论区可见 p3 脱钩评论
-        const detached = await novelsJson(novelsPath.chapterDetachedComments(workId, chapterId));
+        // 历史评论区（?scope=detached）可见 p3 脱钩评论，且可经章评接口回复脱钩段评（I7）
+        const detached = await novelsJson(`${novelsPath.chapterComments(chapterId)}?scope=detached`);
         expect(detached.status).toBe(200);
         expect((detached.body as {items: Array<{id: string}>}).items.some((c) => c.id === pc3Id)).toBe(true);
+        const replyDetached = await novelsJson(novelsPath.chapterComments(chapterId), {
+            method: "POST",
+            jar: authorNovelsJar,
+            body: {body: "历史段评也能继续讨论", parentId: pc3Id},
+        });
+        expect(replyDetached.status).toBe(201);
 
         // 一键回滚到 v1 -> p3 评论自动安全复挂
-        const rb = await novelsJson(novelsPath.workChapterRollback(workId, chapterId, rev1Id), {
+        const rb = await novelsJson(novelsPath.chapterRollback(chapterId, rev1Id), {
             method: "POST",
             jar: authorNovelsJar,
             body: {expectedDraftVersion: dvAfterPub2},
         });
         expect(rb.status).toBe(201);
         expect((rb.body as {reattachedCount: number}).reattachedCount).toBe(1);
-        const countsAfterRb = await novelsJson(novelsPath.chapterParagraphCounts(workId, chapterId));
-        expect((countsAfterRb.body as {counts: Record<string, number>}).counts[p3Key]).toBe(2); // 顶层 + 1 条回复
+        const countsAfterRb = await novelsJson(novelsPath.chapterParagraphCounts(chapterId));
+        expect((countsAfterRb.body as {counts: Record<string, number>}).counts[p3Key]).toBe(3); // 顶层 + reply2 + replyDetached
     });
 
     it("两步导入（单 txt 拆章 -> 预览 -> 原子提交）与管理员治理下架/恢复 + 不可变审计日志", async () => {
@@ -589,7 +673,7 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
             new Blob(["前言一段。\n第一章 霜降\n正文一。\n第二章 立冬\n正文二。"], {type: "text/plain"}),
             "novel.txt",
         );
-        const impRes = await novelsFetch(`${NOVELS_API_PREFIX}${novelsPath.workImports(workId)}`, {
+        const impRes = await novelsFetch(`${NOVELS_API_PREFIX}${novelsPath.workImportsPreview(workId)}`, {
             method: "POST",
             jar: authorNovelsJar,
             body: form,
@@ -598,18 +682,31 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         const imp = impRes.body as {importId: string; items: Array<{id: string; title: string}>};
         expect(imp.items.length).toBe(3);
 
+        // I14 回归：支持调序（将第 2 章排在第 1 章前）且重复提交无幂等键回 409 import_already_committed
         const commitRes = await novelsJson(novelsPath.workImportCommit(workId, imp.importId), {
             method: "POST",
             jar: authorNovelsJar,
             body: {
                 expectedTocVersion: 1,
                 initialStatus: "published",
-                items: [{itemId: imp.items[0]!.id, exclude: true}],
+                items: [
+                    {itemId: imp.items[0]!.id, exclude: true},
+                    {itemId: imp.items[2]!.id},
+                    {itemId: imp.items[1]!.id},
+                ],
             },
         });
         expect(commitRes.status).toBe(201);
         expect((commitRes.body as {createdChapterIds: string[]}).createdChapterIds.length).toBe(2);
-
+        const tocAfterImp = await novelsJson(novelsPath.workToc(workId));
+        expect((tocAfterImp.body as {chapters: Array<{title: string}>}).chapters.map((c) => c.title)).toEqual(["第二章 立冬", "第一章 霜降"]);
+        const dupCommit = await novelsJson(novelsPath.workImportCommit(workId, imp.importId), {
+            method: "POST",
+            jar: authorNovelsJar,
+            body: {expectedTocVersion: 2, initialStatus: "draft"},
+        });
+        expect(dupCommit.status).toBe(409);
+        expect((dupCommit.body as {error: string}).error).toBe("import_already_committed");
         // 2. 普通读者调管理员接口被 403 拒绝
         const nonAdmin = await novelsJson(novelsPath.adminWorkRemove(workId), {
             method: "POST",
@@ -618,7 +715,26 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         });
         expect(nonAdmin.status).toBe(403);
 
-        // 3. 管理员下架作品 -> 读者 404，作者不可自行改 visibility -> 管理员恢复 -> 写入审计日志
+        // 3. 管理员对非 removed 作品 restore 拒收 400（I9）；下架 -> 作者不可编辑且旧 unlisted 令牌失效（B3） -> 恢复 -> 写入审计日志
+        const prematureRestore = await novelsJson(novelsPath.adminWorkRestore(workId), {
+            method: "POST",
+            jar: adminNovelsJar,
+            body: {},
+        });
+        expect(prematureRestore.status).toBe(400);
+
+        // 先切到 unlisted 拿到分享链接与票据，验证管理员 remove -> restore 后旧链接与旧票据全部失效（B3）
+        const toUnlistedBeforeRemove = await novelsJson(novelsPath.work(workId), {
+            method: "PATCH",
+            jar: authorNovelsJar,
+            body: {visibility: "unlisted"},
+        });
+        expect(toUnlistedBeforeRemove.status).toBe(200);
+        const preRemoveShare = (toUnlistedBeforeRemove.body as {unlistedSharePath: string}).unlistedSharePath;
+        const preRemoveJar = cookieJar();
+        expect((await novelsFetch(preRemoveShare, {jar: preRemoveJar})).status).toBe(303);
+        expect((await novelsJson(novelsPath.work(workId), {jar: preRemoveJar})).status).toBe(200);
+
         const removeRes = await novelsJson(novelsPath.adminWorkRemove(workId), {
             method: "POST",
             jar: adminNovelsJar,
@@ -626,6 +742,7 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         });
         expect(removeRes.status).toBe(200);
         expect((await novelsJson(novelsPath.work(workId))).status).toBe(404);
+        expect((await novelsJson(novelsPath.work(workId), {jar: preRemoveJar})).status).toBe(404);
 
         const authorPatch = await novelsJson(novelsPath.work(workId), {
             method: "PATCH",
@@ -640,8 +757,12 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
             body: {},
         });
         expect(restoreRes.status).toBe(200);
+        // 恢复回 unlisted 后，旧票据与旧链接均已失效（unlisted_token_version 在下架时已递增）
+        expect((await novelsJson(novelsPath.work(workId), {jar: preRemoveJar})).status).toBe(404);
+        expect((await novelsFetch(preRemoveShare, {jar: cookieJar()})).status).toBe(404);
+        // 再切回 public 恢复公开可见
+        expect((await novelsJson(novelsPath.work(workId), {method: "PATCH", jar: authorNovelsJar, body: {visibility: "public"}})).status).toBe(200);
         expect((await novelsJson(novelsPath.work(workId))).status).toBe(200);
-
         const logs = await novelsJson("/admin/audit-logs", {jar: adminNovelsJar});
         expect(logs.status).toBe(200);
         const actions = (logs.body as {items: Array<{action: string; targetId: string}>}).items

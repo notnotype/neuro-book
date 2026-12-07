@@ -9,8 +9,8 @@ import {createTelemetryModule, parseTelemetryConfig, prepareTelemetryBackupCopy,
 import {TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract";
 import {createFeedbackModule, FEEDBACK_INGEST_PREFIX, feedbackMigrations, parseFeedbackConfig, prepareFeedbackBackupCopy, type FeedbackConfig} from "@notnotype/nb-site-feedback";
 import {FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract";
-import {createNovelsModule, isNovelsEnabled, listNovelsBackupBlobs, novelsMigrations, parseNovelsConfig, type NovelsConfig} from "@notnotype/nb-site-novels";
-import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX} from "@notnotype/nb-site-novels-contract";
+import {createNovelsModule, isNovelsEnabled, listNovelsBackupBlobs, novelsMigrations, parseNovelsConfig, prepareNovelsBackupCopy, type NovelsConfig} from "@notnotype/nb-site-novels";
+import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, NOVELS_PAGE_PREFIX} from "@notnotype/nb-site-novels-contract";
 
 import type {SiteModule} from "./module";
 const identity = {
@@ -149,7 +149,7 @@ const novels = {
             mounts: [
                 {surface: "novels", prefix: NOVELS_API_PREFIX, app: module.api},
                 {surface: "novels", prefix: NOVELS_AUTH_PREFIX, app: module.auth},
-                {surface: "novels", prefix: "/w", app: module.pages},
+                {surface: "novels", prefix: NOVELS_PAGE_PREFIX, app: module.pages},
                 {surface: "novels", prefix: "/robots.txt", app: module.robots},
                 {surface: "novels", prefix: "/sitemap.xml", app: module.sitemap},
             ],
@@ -159,6 +159,7 @@ const novels = {
             },
         };
     },
+    prepareBackupCopy: prepareNovelsBackupCopy,
     backupBlobs: listNovelsBackupBlobs,
 } satisfies SiteModule<NovelsConfig>;
 

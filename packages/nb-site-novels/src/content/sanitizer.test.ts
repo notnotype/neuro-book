@@ -94,4 +94,57 @@ describe("NeuroBook 方言发布净化与批注保密对账", () => {
         const hrBlock = res.blocks.find((b) => b.blockType === "hr");
         expect(hrBlock?.commentable).toBe(false);
     });
+
+    it("B4 回归：准确渲染 align/脚注/数学公式/任务列表/callout 首段行内样式，区分 htmlMark 与 ==高亮== 并丢弃 HTML 注释", () => {
+        const md = [
+            '<align value="center">',
+            "居中段落含 ==高亮== 与 **加粗**[^1] 与 $E=mc^2$。",
+            "</align>",
+            "",
+            "> [!tip] 提示标题",
+            "> 首行带 **加粗** 和 *斜体*<!-- 不可见注释 -->",
+            "",
+            "- [x] 已完成任务",
+            "- [ ] 未完成任务",
+            "",
+            "$$",
+            "a^2 + b^2 = c^2",
+            "$$",
+            "",
+            "[^1]: 脚注说明内容",
+        ].join("\n");
+
+        const res = sanitizeChapterMarkdown(md);
+        const allHtml = res.blocks.map((b) => b.renderedHtml).join("\n");
+        expect(allHtml).toContain('class="nb-align" data-align="center"');
+        expect(allHtml).toContain("<mark>高亮</mark>");
+        expect(allHtml).toContain('class="nb-footnote-ref"');
+        expect(allHtml).toContain('data-footnote="1"');
+        expect(allHtml).toContain('class="nb-math-inline"');
+        expect(allHtml).toContain("E=mc^2");
+        expect(allHtml).toContain('class="nb-math-block"');
+        expect(allHtml).toContain("a^2 + b^2 = c^2");
+        expect(allHtml).toContain('class="nb-footnote-def"');
+        expect(allHtml).toContain("脚注说明内容");
+        expect(allHtml).toContain("<strong>加粗</strong>");
+        expect(allHtml).toContain("<em>斜体</em>");
+        expect(allHtml).not.toContain("不可见注释");
+        expect(allHtml).toContain('<input type="checkbox" disabled checked>');
+        expect(allHtml).toContain('<input type="checkbox" disabled>');
+    });
+
+    it("B5/M3/M4 回归：拒绝病态强调回溯与深层引用嵌套，且不误删以 --- 分隔线开头的正文", () => {
+        // M3: 以 --- 分隔线开头但中间不是 YAML key: value，不应被当作 frontmatter 剥离
+        const hrMd = ["---", "这是一句普通正文而不是 YAML", "---", "", "第二段"].join("\n");
+        const hrRes = sanitizeChapterMarkdown(hrMd);
+        expect(hrRes.blocks.map((b) => b.plainText).join("\n")).toContain("这是一句普通正文而不是 YAML");
+
+        // B5: 病态强调分隔符在进入词法分析前即被快速拒收
+        const t0 = performance.now();
+        expect(() => sanitizeChapterMarkdown("*a ".repeat(1000))).toThrow(NovelsFailure);
+        expect(performance.now() - t0).toBeLessThan(200);
+
+        // M4: 深层引用嵌套超限拒收
+        expect(() => sanitizeChapterMarkdown(`${"> ".repeat(20)}深层嵌套`)).toThrow(NovelsFailure);
+    });
 });

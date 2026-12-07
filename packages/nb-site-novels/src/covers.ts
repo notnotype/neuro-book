@@ -58,6 +58,7 @@ function validatePng(buf: Uint8Array): ValidatedCover {
     let width = 0;
     let height = 0;
     let sawIhdr = false;
+    let sawIdat = false;
     let sawIend = false;
     let chunkCount = 0;
     while (offset < buf.byteLength) {
@@ -76,6 +77,9 @@ function validatePng(buf: Uint8Array): ValidatedCover {
             checkDimensions(width, height);
             sawIhdr = true;
         }
+        if (type === "IDAT" && length > 0) {
+            sawIdat = true;
+        }
         if (type === "IEND") {
             if (length !== 0) rejectCover("PNG IEND chunk must be empty");
             sawIend = true;
@@ -84,7 +88,7 @@ function validatePng(buf: Uint8Array): ValidatedCover {
         }
         offset = nextOffset;
     }
-    if (!sawIhdr || !sawIend) rejectCover("PNG missing IHDR or IEND");
+    if (!sawIhdr || !sawIdat || !sawIend) rejectCover("PNG missing IHDR, IDAT, or IEND");
     return {mime: "image/png", ext: "png", width, height};
 }
 

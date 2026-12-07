@@ -38,12 +38,16 @@ export interface ImportsRoutesDeps extends FirstPartyAuthDeps {
     readonly dataDir: string;
     readonly writeLimiter: DualRateLimiter;
     readonly clientIp: (c: Context) => string | null;
+    readonly shutdownSignal?: AbortSignal;
 }
 
 const IMPORT_TTL_MS = 2 * 3_600_000;
+const IMPORT_PARSE_TIMEOUT_MS = 30_000;
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
-const MAX_CONCURRENT_IMPORTS_PER_AUTHOR = 3;
-
+const MAX_CONCURRENT_IMPORTS_PER_AUTHOR = NOVELS_LIMITS.importMaxSessionsPerUser;
+const MAX_CONCURRENT_IMPORT_PARSES = NOVELS_LIMITS.importMaxConcurrent;
+const GLOBAL_STAGING_MAX_BYTES = NOVELS_LIMITS.importMaxGlobalBytes;
+const SANITIZE_YIELD_BATCH = 8;
 interface ImportSessionRow {
     readonly id: string;
     readonly work_id: string;
@@ -75,9 +79,8 @@ interface ImportItemRow {
 }
 
 export function importsTmpRoot(dataDir: string): string {
-    return join(dataDir, "tmp", "novels-imports");
+    return join(dataDir, "novels", "staging");
 }
-
 export function importSessionDir(dataDir: string, importId: string): string {
     return join(importsTmpRoot(dataDir), importId);
 }
@@ -106,64 +109,108 @@ function serializePreviewItem(row: ImportItemRow): ImportPreviewItem {
 }
 
 export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
-    // 1. 上传文件并生成两步导入预览暂存
-    app.post("/works/:workId/imports", async (c) => {
+    // 进程级并发解析槽、作者在途上传数与全站暂存字节预占（读流前同步原子占槽，t04 审查 I14）
+    let activeParseSlots = 0;
+    let inFlightReservedBytes = 0;
+    const inFlightAuthorUploads = new Map<number, number>();
+
+    // 1. 上传文件并生成两步导入预览暂存（对齐 Spec POST /works/:workId/imports/preview）
+    app.post("/works/:workId/imports/preview", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
         const work = queryWorkById(deps.db, c.req.param("workId"));
         if (work === null) throw new NovelsFailure("not_found", "work not found");
         if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can import chapters");
+        if (work.visibility === "removed") throw new NovelsFailure("forbidden", "removed work cannot import chapters");
 
         assertDiskSpaceAvailable(deps.dataDir, deps.config.minFreeBytes, deps.log);
-
-        const now = deps.clock.now();
-        // 先清理该作者已过期的暂存会话，再检查活跃会话数上限（3 个）
-        const activeCount = deps.db
-            .query<{c: number}, [number, number]>(
-                `SELECT COUNT(*) AS c FROM import_sessions WHERE author_id = ? AND status = 'staged' AND expires_at > ?`,
-            )
-            .get(user.userId, now);
-        if ((activeCount?.c ?? 0) >= MAX_CONCURRENT_IMPORTS_PER_AUTHOR) {
-            throw new NovelsFailure("rate_limited", "too many active staged import sessions; commit or cancel an existing one first");
-        }
 
         const contentType = c.req.header("content-type") ?? "";
         if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
             throw new NovelsFailure("unsupported_media_type", "imports endpoint requires multipart/form-data");
         }
-
-        // 流式字节上限读取整个请求体（15 MB + 少量表单头开销），防止恶意超大上传打爆内存
-        const rawBody = await readLimitedBytes(c.req.raw, NOVELS_LIMITS.importMaxBytes + MULTIPART_OVERHEAD_BYTES);
-        const synthetic = new Request("https://novels.invalid/imports", {
-            method: "POST",
-            headers: {"content-type": contentType},
-            body: rawBody,
-        });
-        const form = await synthetic.formData();
-
-        const uploaded: Array<{readonly name: string; readonly bytes: Uint8Array}> = [];
-        let totalFileBytes = 0;
-        for (const [field, value] of form.entries()) {
-            if (field !== "files" && field !== "file") continue;
-            if (!(value instanceof File)) continue;
-            const bytes = new Uint8Array(await value.arrayBuffer());
-            totalFileBytes += bytes.byteLength;
-            if (totalFileBytes > NOVELS_LIMITS.importMaxBytes) {
-                throw new NovelsFailure("payload_too_large", "uploaded files exceed 15 MB total limit");
-            }
-            uploaded.push({name: value.name || "chapter.txt", bytes});
-            if (uploaded.length > NOVELS_LIMITS.importMaxFiles) {
-                throw new NovelsFailure("payload_too_large", `too many files (max ${String(NOVELS_LIMITS.importMaxFiles)})`);
-            }
+        if (deps.shutdownSignal?.aborted) {
+            throw new NovelsFailure("unavailable", "server is shutting down");
         }
 
-        const parsed = parseUploadedFiles(uploaded);
+        const now = deps.clock.now();
+        const declaredLen = Number(c.req.header("content-length"));
+        const reserveBytes =
+            Number.isFinite(declaredLen) && declaredLen > 0
+                ? Math.min(declaredLen, NOVELS_LIMITS.importMaxBytes)
+                : NOVELS_LIMITS.importMaxBytes;
+
+        // 读流前同步原子检查并预占：并发解析槽（<=2）、单作者活跃暂存数（<=3）、全站活跃暂存字节（<=128 MB）
+        if (activeParseSlots >= MAX_CONCURRENT_IMPORT_PARSES) {
+            throw new NovelsFailure("rate_limited", "too many concurrent import parse jobs; retry later", {retryAfterSec: 5});
+        }
+        const dbActiveAuthor =
+            deps.db
+                .query<{c: number}, [number, number]>(
+                    `SELECT COUNT(*) AS c FROM import_sessions WHERE author_id = ? AND status = 'staged' AND expires_at > ?`,
+                )
+                .get(user.userId, now)?.c ?? 0;
+        const authorInFlight = inFlightAuthorUploads.get(user.userId) ?? 0;
+        if (dbActiveAuthor + authorInFlight >= MAX_CONCURRENT_IMPORTS_PER_AUTHOR) {
+            throw new NovelsFailure("rate_limited", "too many active staged import sessions; commit or cancel an existing one first");
+        }
+        const dbGlobalBytes =
+            deps.db
+                .query<{s: number | null}, [number]>(
+                    `SELECT COALESCE(SUM(total_bytes), 0) AS s FROM import_sessions WHERE status = 'staged' AND expires_at > ?`,
+                )
+                .get(now)?.s ?? 0;
+        if (dbGlobalBytes + inFlightReservedBytes + reserveBytes > GLOBAL_STAGING_MAX_BYTES) {
+            throw new NovelsFailure("storage_low", "global import staging quota exceeded; try again later");
+        }
+
+        activeParseSlots += 1;
+        inFlightReservedBytes += reserveBytes;
+        inFlightAuthorUploads.set(user.userId, authorInFlight + 1);
+
         const importId = generateId("imp");
         const dir = importSessionDir(deps.dataDir, importId);
-        mkdirSync(dir, {recursive: true, mode: 0o700});
+        let dirCreated = false;
 
         try {
+            const timeoutSignal = AbortSignal.timeout(IMPORT_PARSE_TIMEOUT_MS);
+            const readSignal =
+                deps.shutdownSignal !== undefined ? AbortSignal.any([deps.shutdownSignal, timeoutSignal]) : timeoutSignal;
+
+            // 流式字节上限读取整个请求体（15 MB + 少量表单头开销），绑定 30s 超时与停机中断信号
+            const rawBody = await readLimitedBytes(c.req.raw, NOVELS_LIMITS.importMaxBytes + MULTIPART_OVERHEAD_BYTES, readSignal);
+            const synthetic = new Request("https://novels.invalid/imports", {
+                method: "POST",
+                headers: {"content-type": contentType},
+                body: rawBody,
+            });
+            const form = await synthetic.formData().catch(() => {
+                throw new NovelsFailure("bad_request", "malformed multipart/form-data body");
+            });
+            const uploaded: Array<{readonly name: string; readonly bytes: Uint8Array}> = [];
+            let totalFileBytes = 0;
+            for (const [field, value] of form.entries()) {
+                if (field !== "files" && field !== "file") continue;
+                if (!(value instanceof File)) continue;
+                const bytes = new Uint8Array(await value.arrayBuffer());
+                totalFileBytes += bytes.byteLength;
+                if (totalFileBytes > NOVELS_LIMITS.importMaxBytes) {
+                    throw new NovelsFailure("payload_too_large", "uploaded files exceed 15 MB total limit");
+                }
+                uploaded.push({name: value.name || "chapter.txt", bytes});
+                if (uploaded.length > NOVELS_LIMITS.importMaxFiles) {
+                    throw new NovelsFailure("payload_too_large", `too many files (max ${String(NOVELS_LIMITS.importMaxFiles)})`);
+                }
+            }
+            if (readSignal.aborted) {
+                throw new NovelsFailure("unavailable", "import request timed out or server shutting down");
+            }
+
+            const parsed = parseUploadedFiles(uploaded);
+            mkdirSync(dir, {recursive: true, mode: 0o700});
+            dirCreated = true;
+
             const itemsToInsert: Array<{
                 readonly id: string;
                 readonly seq: number;
@@ -263,8 +310,14 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
                 201,
             );
         } catch (error) {
-            rmSync(dir, {recursive: true, force: true});
+            if (dirCreated) rmSync(dir, {recursive: true, force: true});
             throw error;
+        } finally {
+            activeParseSlots = Math.max(0, activeParseSlots - 1);
+            inFlightReservedBytes = Math.max(0, inFlightReservedBytes - reserveBytes);
+            const nextInFlight = (inFlightAuthorUploads.get(user.userId) ?? 1) - 1;
+            if (nextInFlight <= 0) inFlightAuthorUploads.delete(user.userId);
+            else inFlightAuthorUploads.set(user.userId, nextInFlight);
         }
     });
 
@@ -334,25 +387,29 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         deps.writeLimiter.checkBoth(deps.clientIp(c), user.userId);
-        const work = queryWorkById(deps.db, c.req.param("workId"));
-        if (work === null) throw new NovelsFailure("not_found", "work not found");
-        if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can commit imports");
+        const workId = c.req.param("workId");
+        const preWork = queryWorkById(deps.db, workId);
+        if (preWork === null) throw new NovelsFailure("not_found", "work not found");
+        if (preWork.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can commit imports");
+        if (preWork.visibility === "removed") throw new NovelsFailure("forbidden", "removed work cannot commit imports");
 
         const body = await readJsonBody(c, ImportCommitRequest, 2 * 1024 * 1024);
         const now = deps.clock.now();
         const session = deps.db
             .query<ImportSessionRow, [string, string]>(`SELECT * FROM import_sessions WHERE id = ? AND work_id = ?`)
-            .get(c.req.param("importId"), work.id);
+            .get(c.req.param("importId"), preWork.id);
         if (session === null) throw new NovelsFailure("not_found", "import session not found");
 
-        // 幂等重放
-        if (
-            session.status === "committed" &&
-            body.idempotencyKey !== undefined &&
-            session.idempotency_key === body.idempotencyKey &&
-            session.result_json !== null
-        ) {
-            return c.json(JSON.parse(session.result_json) as ImportCommitResponse);
+        // 幂等重放或重复提交冲突（t04 审查 I13：已提交且无匹配幂等键回 409 import_already_committed）
+        if (session.status === "committed") {
+            if (
+                body.idempotencyKey !== undefined &&
+                session.idempotency_key === body.idempotencyKey &&
+                session.result_json !== null
+            ) {
+                return c.json(JSON.parse(session.result_json) as ImportCommitResponse);
+            }
+            throw new NovelsFailure("import_already_committed", "import session has already been committed");
         }
         if (session.status !== "staged" || session.expires_at <= now) {
             throw new NovelsFailure("not_found", "import session not found or expired");
@@ -362,15 +419,32 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
             .query<ImportItemRow, [string]>(`SELECT * FROM import_items WHERE import_id = ? ORDER BY seq ASC`)
             .all(session.id);
 
-        // 按提交调整清单合并、过滤、改名
+        // 按提交调整清单支持调序（body.items 的先后顺序）、改名、剔除与向前合并（t04 审查 I14）
         const overrides = new Map<string, {title?: string; exclude?: boolean; mergeWithPrevious?: boolean}>();
-        if (body.items !== undefined) {
-            for (const ov of body.items) overrides.set(ov.itemId, ov);
+        const orderedRows: ImportItemRow[] = [];
+        if (body.items !== undefined && body.items.length > 0) {
+            const rowById = new Map(storedItems.map((r) => [r.id, r]));
+            const seen = new Set<string>();
+            for (const ov of body.items) {
+                if (seen.has(ov.itemId)) continue;
+                const found = rowById.get(ov.itemId);
+                if (found === undefined) {
+                    throw new NovelsFailure("bad_request", `unknown import itemId: ${ov.itemId}`);
+                }
+                seen.add(ov.itemId);
+                overrides.set(ov.itemId, ov);
+                orderedRows.push(found);
+            }
+            for (const row of storedItems) {
+                if (!seen.has(row.id)) orderedRows.push(row);
+            }
+        } else {
+            orderedRows.push(...storedItems);
         }
 
         const dir = importSessionDir(deps.dataDir, session.id);
         const prepared: Array<{title: string; contentMd: string; kind: "chapter" | "prologue"}> = [];
-        for (const row of storedItems) {
+        for (const row of orderedRows) {
             const ov = overrides.get(row.id);
             if (ov?.exclude === true) continue;
             let contentMd: string;
@@ -405,7 +479,7 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
             );
         }
 
-        // 校验每章标题与字数上限；若 initialStatus === "published"，在写事务外先完成全部章节净化（任一失败整体 422）
+        // 校验每章标题与字数上限；直发时在写事务外分批净化并周期让出事件循环（t04 审查 I14）
         const sanitizedList: Array<{
             readonly title: string;
             readonly kind: "chapter" | "prologue";
@@ -414,7 +488,11 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
             readonly blocks?: readonly AssignedBlock[];
         }> = [];
 
-        for (const ch of prepared) {
+        for (let i = 0; i < prepared.length; i += 1) {
+            if (deps.shutdownSignal?.aborted) {
+                throw new NovelsFailure("unavailable", "server is shutting down");
+            }
+            const ch = prepared[i]!;
             if (codePointLength(ch.title) < NOVELS_LIMITS.chapterTitleMin || codePointLength(ch.title) > NOVELS_LIMITS.chapterTitleMax) {
                 throw new NovelsFailure("bad_request", "chapter title length out of range");
             }
@@ -426,6 +504,9 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
                 const sanitized = sanitizeChapterMarkdown(ch.contentMd, {title: safeTitle});
                 const blocks = assignParagraphKeys(null, sanitized.blocks, "reset");
                 sanitizedList.push({title: safeTitle, kind: ch.kind, contentMd: ch.contentMd, sanitized, blocks});
+                if ((i + 1) % SANITIZE_YIELD_BATCH === 0) {
+                    await new Promise<void>((resolve) => setImmediate(resolve));
+                }
             } else {
                 sanitizedList.push({title: ch.title, kind: ch.kind, contentMd: ch.contentMd});
             }
@@ -433,20 +514,38 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
 
         const targetVolumeId = body.volumeId ?? null;
         const result: ImportCommitResponse = deps.db.transaction(() => {
+            const work = queryWorkById(deps.db, workId);
+            if (work === null) throw new NovelsFailure("not_found", "work not found");
+            if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can commit imports");
+            if (work.visibility === "removed") throw new NovelsFailure("forbidden", "removed work cannot commit imports");
+
             const freshSession = deps.db
                 .query<ImportSessionRow, [string]>(`SELECT * FROM import_sessions WHERE id = ?`)
                 .get(session.id);
-            if (
-                freshSession !== null &&
-                freshSession.status === "committed" &&
-                body.idempotencyKey !== undefined &&
-                freshSession.idempotency_key === body.idempotencyKey &&
-                freshSession.result_json !== null
-            ) {
-                return JSON.parse(freshSession.result_json) as ImportCommitResponse;
+            if (freshSession !== null && freshSession.status === "committed") {
+                if (
+                    body.idempotencyKey !== undefined &&
+                    freshSession.idempotency_key === body.idempotencyKey &&
+                    freshSession.result_json !== null
+                ) {
+                    return JSON.parse(freshSession.result_json) as ImportCommitResponse;
+                }
+                throw new NovelsFailure("import_already_committed", "import session has already been committed");
             }
             if (freshSession === null || freshSession.status !== "staged") {
                 throw new NovelsFailure("not_found", "import session already closed");
+            }
+
+            // 校验单作品 5,000 章上限（t04 审查 I15）
+            const existingCount =
+                deps.db
+                    .query<{c: number}, [string]>(`SELECT COUNT(*) AS c FROM chapters WHERE work_id = ? AND deleted_at IS NULL`)
+                    .get(work.id)?.c ?? 0;
+            if (existingCount + sanitizedList.length > NOVELS_LIMITS.workChaptersMax) {
+                throw new NovelsFailure(
+                    "payload_too_large",
+                    `work exceeds maximum chapter limit (${String(NOVELS_LIMITS.workChaptersMax)})`,
+                );
             }
 
             if (targetVolumeId !== null) {
@@ -492,7 +591,7 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
                 `INSERT INTO chapter_revisions (
                     id, chapter_id, version_no, source_kind, rollback_from_revision_id,
                     title, kind, content_md, author_note, change_note, sanitizer_version, word_count, created_at
-                 ) VALUES (?, ?, 1, 'publish', NULL, ?, ?, ?, '', '批量导入直发', ?, ?, ?)`,
+                 ) VALUES (?, ?, 1, 'import', NULL, ?, ?, ?, '', '批量导入直发', ?, ?, ?)`,
             );
             const insertBlock = deps.db.query(
                 `INSERT INTO chapter_revision_blocks (

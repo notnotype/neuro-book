@@ -13,7 +13,7 @@ const PRIVATE_DIR_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
 
 export interface BlobStore {
-    /** 原子存入不可变对象，返回相对 `<dataDir>/blobs/novels/` 的 POSIX 路径（如 `covers/ab/<sha256>.png`）。 */
+    /** 原子存入不可变对象，返回相对 `<dataDir>/blobs/novels/` 的 POSIX 路径（`<前两位>/<sha256>`，与 `site.novels` 副作用对齐）。 */
     put(category: "covers", bytes: Uint8Array, ext: string): string;
     /** 读取指定相对路径的字节；缺失或非普通文件返回 `null`。 */
     get(relPath: string): Uint8Array | null;
@@ -36,15 +36,15 @@ export function createLocalBlobStore(dataDir: string): BlobStore {
     const rootDir = join(dataDir, "blobs", "novels");
 
     return {
-        put(category: "covers", bytes: Uint8Array, ext: string): string {
+        put(_category: "covers", bytes: Uint8Array, ext: string): string {
             const safeExt = ext.replace(/[^a-z0-9]/gu, "").toLowerCase();
             if (safeExt === "") throw new Error("invalid blob extension");
             const hash = sha256Hex(bytes);
             const shard = hash.slice(0, 2);
-            const relPath = `${category}/${shard}/${hash}.${safeExt}`;
-            const dir = join(rootDir, category, shard);
+            const relPath = `${shard}/${hash}`;
+            const dir = join(rootDir, shard);
             mkdirSync(dir, {recursive: true, mode: PRIVATE_DIR_MODE});
-            const finalPath = join(dir, `${hash}.${safeExt}`);
+            const finalPath = join(dir, hash);
             try {
                 const st = lstatSync(finalPath);
                 if (!st.isSymbolicLink() && st.isFile() && st.size === bytes.byteLength) {

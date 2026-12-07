@@ -27,13 +27,13 @@ import {
     parseCookieHeader,
     SESSION_COOKIE_NAME,
 } from "./cookies";
-import {bestEffortRevokeGrant, upsertAuthorProfile, type FirstPartyAuthDeps} from "./session";
+import {bestEffortRevokeGrant, introspectGrant, readResponseTextBounded, upsertAuthorProfile, type FirstPartyAuthDeps} from "./session";
 
 const MAX_ACTIVE_STATES_PER_BROWSER = 5;
+const MAX_GLOBAL_OIDC_STATES = 10_000;
 const JWKS_CACHE_TTL_MS = 5 * 60_000;
 const JWKS_REFRESH_COOLDOWN_MS = 10_000;
-const BACKCHANNEL_TIMEOUT_MS = 5_000;
-
+const BACKCHANNEL_TIMEOUT_MS = 3_000;
 export interface OidcRoutesDeps extends FirstPartyAuthDeps {
     readonly loginLimiter: DualRateLimiter;
     readonly clientIp: (c: Context) => string | null;
@@ -49,9 +49,45 @@ export function sanitizeNextPath(raw: string | undefined): string {
     try {
         const resolved = new URL(raw, "https://novels.invalid");
         if (resolved.origin !== "https://novels.invalid") return "/";
-        return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+        const normalized = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+        if (!normalized.startsWith("/") || normalized.startsWith("//")) return "/";
+        return normalized;
     } catch {
         return "/";
+    }
+}
+
+function oidcErrorPage(status: 400 | 401 | 503, message: string): Response {
+    const escaped = message
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>登录失败 · NeuroBook Novels</title></head><body><main><h1>登录未能完成</h1><p>${escaped}</p><p><a href="/auth/login">重新发起登录</a> · <a href="/">返回首页</a></p></main></body></html>`;
+    return new Response(html, {
+        status,
+        headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        },
+    });
+}
+
+async function readJsonBounded(res: Response, contextLabel: string): Promise<unknown> {
+    let text: string;
+    try {
+        text = await readResponseTextBounded(res);
+    } catch {
+        throw new NovelsFailure("unavailable", `${contextLabel} response exceeded size limit`);
+    }
+    try {
+        return JSON.parse(text) as unknown;
+    } catch {
+        throw new NovelsFailure("unavailable", `${contextLabel} returned non-JSON payload`);
     }
 }
 
@@ -101,7 +137,7 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
         if (res.status !== 200) {
             throw new NovelsFailure("unavailable", "failed to fetch OIDC JWKS");
         }
-        const raw = (await res.json()) as unknown;
+        const raw = await readJsonBounded(res, "OIDC JWKS");
         if (typeof raw !== "object" || raw === null || !Array.isArray((raw as {keys?: unknown}).keys)) {
             throw new NovelsFailure("unavailable", "invalid OIDC JWKS response");
         }
@@ -183,6 +219,19 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
             for (const old of oldRows) {
                 deps.db.query(`DELETE FROM oidc_states WHERE state_hash = ?`).run(old.state_hash);
             }
+            // 全站上限 10,000 条，超限驱逐最旧条目（t04 审查 I3）
+            const totalRow = deps.db.query<{c: number}, []>(`SELECT COUNT(*) AS c FROM oidc_states`).get();
+            const overflow = (totalRow?.c ?? 0) - MAX_GLOBAL_OIDC_STATES;
+            if (overflow > 0) {
+                deps.db
+                    .query(
+                        `DELETE FROM oidc_states
+                          WHERE state_hash IN (
+                              SELECT state_hash FROM oidc_states ORDER BY created_at ASC, rowid ASC LIMIT ?
+                          )`,
+                    )
+                    .run(overflow);
+            }
         })();
 
         const authorizeUrl = new URL(`${deps.siteUrl}${OAUTH_ENDPOINT_PATHS.authorize}`);
@@ -203,134 +252,170 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
     // 2. GET /callback（挂在 /auth 下）
     app.get("/callback", async (c) => {
         c.header("Cache-Control", "no-store");
-        const oauthError = c.req.query("error");
-        if (oauthError !== undefined && oauthError !== "") {
-            throw new NovelsFailure("unauthenticated", `authorization failed: ${oauthError}`);
-        }
-        const code = c.req.query("code");
-        const state = c.req.query("state");
-        if (!code || !state) {
-            throw new NovelsFailure("bad_request", "missing code or state");
-        }
-        const browserBind = parseCookieHeader(c.req.header("Cookie")).get(OIDC_BIND_COOKIE_NAME);
-        if (!browserBind) {
-            throw new NovelsFailure("unauthenticated", "missing OIDC browser binding cookie");
-        }
-
-        const stateHash = sha256Base64Url("nb-site-novels/oidc-state/v1", state);
-        const browserBindHash = sha256Base64Url("nb-site-novels/oidc-bind/v1", browserBind);
-        const now = deps.clock.now();
-
-        // 原子消费一次性 state，并核对 browser_bind_hash（B3 防登录 CSRF）
-        const consumed = deps.db.transaction(() => {
-            const row = deps.db
-                .query<{
-                    browser_bind_hash: string;
-                    nonce: string;
-                    code_verifier: string;
-                    next_path: string;
-                    expires_at: number;
-                }, [string]>(
-                    `SELECT browser_bind_hash, nonce, code_verifier, next_path, expires_at
-                       FROM oidc_states WHERE state_hash = ?`,
-                )
-                .get(stateHash);
-            if (row === null) return null;
-            if (row.browser_bind_hash !== browserBindHash) return "mismatch" as const;
-            deps.db.query(`DELETE FROM oidc_states WHERE state_hash = ?`).run(stateHash);
-            if (row.expires_at <= now) return null;
-            return row;
-        })();
-
-        if (consumed === null || consumed === "mismatch") {
-            throw new NovelsFailure("unauthenticated", "invalid or expired OIDC state");
-        }
-
-        // 用 authorization_code + PKCE code_verifier 换取 token（在事务外完成全部 HTTP）
-        const form = new URLSearchParams();
-        form.set("grant_type", "authorization_code");
-        form.set("code", code);
-        form.set("redirect_uri", redirectUri);
-        form.set("code_verifier", consumed.code_verifier);
-
-        let tokenRes: Response;
+        // 所有 OIDC 回调失败均返回可重新登录的错误页，不破坏浏览器已有合法会话（site.novels 输出 1、t04 审查 M7）
         try {
-            tokenRes = await callAccountBackchannel(OAUTH_ENDPOINT_PATHS.token, {
-                method: "POST",
-                headers: {
-                    Authorization: encodeBasicAuth(deps.config.oidcClientId, deps.config.oidcClientSecret),
-                    "Content-Type": "application/x-www-form-urlencoded",
-                },
-                body: form.toString(),
-            });
+            const oauthError = c.req.query("error");
+            if (oauthError !== undefined && oauthError !== "") {
+                return oidcErrorPage(401, `账号中心未批准登录（${oauthError}），请重试。`);
+            }
+            const code = c.req.query("code");
+            const state = c.req.query("state");
+            const iss = c.req.query("iss");
+            if (!code || !state) {
+                return oidcErrorPage(400, "回调参数缺少授权码或状态标识。");
+            }
+            // RFC 9207：强制校验回调 `iss` 与配置签发方一致（site.novels 输出 1、t04 审查 B8）
+            if (iss !== issuer) {
+                return oidcErrorPage(401, "授权回调签发方校验失败。");
+            }
+            const browserBind = parseCookieHeader(c.req.header("Cookie")).get(OIDC_BIND_COOKIE_NAME);
+            if (!browserBind) {
+                return oidcErrorPage(401, "缺少登录会话绑定 Cookie，请在当前浏览器重新发起登录。");
+            }
+
+            const stateHash = sha256Base64Url("nb-site-novels/oidc-state/v1", state);
+            const browserBindHash = sha256Base64Url("nb-site-novels/oidc-bind/v1", browserBind);
+            const now = deps.clock.now();
+
+            // 原子消费一次性 state，并核对 browser_bind_hash（B3 防登录 CSRF）
+            const consumed = deps.db.transaction(() => {
+                const row = deps.db
+                    .query<{
+                        browser_bind_hash: string;
+                        nonce: string;
+                        code_verifier: string;
+                        next_path: string;
+                        expires_at: number;
+                    }, [string]>(
+                        `SELECT browser_bind_hash, nonce, code_verifier, next_path, expires_at
+                           FROM oidc_states WHERE state_hash = ?`,
+                    )
+                    .get(stateHash);
+                if (row === null) return null;
+                if (row.browser_bind_hash !== browserBindHash) return "mismatch" as const;
+                deps.db.query(`DELETE FROM oidc_states WHERE state_hash = ?`).run(stateHash);
+                if (row.expires_at <= now) return null;
+                return row;
+            })();
+
+            if (consumed === null || consumed === "mismatch") {
+                return oidcErrorPage(401, "登录请求已过期或已被使用，请重新登录。");
+            }
+
+            // 用 authorization_code + PKCE code_verifier 换取 token（在事务外完成全部 HTTP）
+            const form = new URLSearchParams();
+            form.set("grant_type", "authorization_code");
+            form.set("code", code);
+            form.set("redirect_uri", redirectUri);
+            form.set("code_verifier", consumed.code_verifier);
+
+            let tokenRes: Response;
+            try {
+                tokenRes = await callAccountBackchannel(OAUTH_ENDPOINT_PATHS.token, {
+                    method: "POST",
+                    headers: {
+                        Authorization: encodeBasicAuth(deps.config.oidcClientId, deps.config.oidcClientSecret),
+                        "Content-Type": "application/x-www-form-urlencoded",
+                    },
+                    body: form.toString(),
+                });
+            } catch (error) {
+                deps.log.error("novels.oidc_token_network_error", "failed to call OIDC token endpoint", {
+                    errorType: error instanceof Error ? error.name : typeof error,
+                });
+                return oidcErrorPage(503, "账号中心暂时不可达，请稍后重试。");
+            }
+
+            if (tokenRes.status !== 200) {
+                deps.log.warn("novels.oidc_token_rejected", "OIDC token endpoint rejected code exchange", {status: tokenRes.status});
+                return oidcErrorPage(401, "授权码换取令牌失败，请重新登录。");
+            }
+
+            const tokenParsed = await readJsonBounded(tokenRes, "OIDC token");
+            if (typeof tokenParsed !== "object" || tokenParsed === null || Array.isArray(tokenParsed)) {
+                return oidcErrorPage(503, "账号中心返回了无效令牌响应。");
+            }
+            const tokenJson = tokenParsed as Record<string, unknown>;
+            const accessToken = typeof tokenJson.access_token === "string" ? tokenJson.access_token : "";
+            const idToken = typeof tokenJson.id_token === "string" ? tokenJson.id_token : "";
+            const grantId = typeof tokenJson.grant_id === "string" ? tokenJson.grant_id : "";
+
+            // 强制要求一方 grant_id 存在，绝不降级（I1）
+            if (accessToken === "" || idToken === "" || grantId === "") {
+                deps.log.error("novels.oidc_missing_grant_id", "OIDC token response missing required id_token or grant_id");
+                return oidcErrorPage(503, "账号中心未签发一方派生会话凭证。");
+            }
+
+            const verified = await verifyIdToken(idToken, consumed.nonce);
+
+            // 调 userinfo 核对 sub 一致性并拉取基础资料
+            let userinfoRes: Response;
+            try {
+                userinfoRes = await callAccountBackchannel(OAUTH_ENDPOINT_PATHS.userinfo, {
+                    method: "GET",
+                    headers: {Authorization: `Bearer ${accessToken}`},
+                });
+            } catch {
+                return oidcErrorPage(503, "读取账号资料失败，请稍后重试。");
+            }
+            if (userinfoRes.status !== 200) {
+                return oidcErrorPage(401, "账号资料校验失败，请重新登录。");
+            }
+            const uiParsed = await readJsonBounded(userinfoRes, "OIDC userinfo");
+            if (typeof uiParsed !== "object" || uiParsed === null || Array.isArray(uiParsed)) {
+                return oidcErrorPage(503, "账号资料响应格式异常。");
+            }
+            const ui = uiParsed as Record<string, unknown>;
+            const uiSub = typeof ui.sub === "string" ? ui.sub : "";
+            if (uiSub !== verified.sub) {
+                return oidcErrorPage(401, "账号身份声明不一致，请重新登录。");
+            }
+            const userId = Number(uiSub);
+            if (!Number.isSafeInteger(userId) || userId <= 0) {
+                return oidcErrorPage(401, "账号标识无效。");
+            }
+
+            // 回调即刻调一方 session-check 核实派生会话有效并同步权威角色（t04 审查 I1）
+            const checked = await introspectGrant(deps, grantId);
+            if (!checked.active) {
+                return oidcErrorPage(401, "账号状态未通过复核，请重新登录或前往账号中心确认条款。");
+            }
+            if (checked.user.id !== userId) {
+                return oidcErrorPage(401, "账号身份复核不匹配。");
+            }
+            const username =
+                checked.user.username ||
+                (typeof ui.preferred_username === "string" && ui.preferred_username !== "" ? ui.preferred_username : `user_${String(userId)}`);
+            const displayName =
+                checked.user.displayName || (typeof ui.name === "string" && ui.name !== "" ? ui.name : username);
+            const role: "user" | "admin" = checked.user.role === "admin" ? "admin" : "user";
+            // 签发本地 14 天 BFF 会话 Cookie（不保存 access_token）
+            const rawSessionToken = randomBytes(32).toString("base64url");
+            const sessionHash = sha256Base64Url("nb-site-novels/session/v1", rawSessionToken);
+            const issuedAt = deps.clock.now();
+
+            deps.db.transaction(() => {
+                upsertAuthorProfile(deps.db, {id: userId, username, displayName, role}, issuedAt);
+                deps.db
+                    .query(
+                        `INSERT INTO bff_sessions (session_hash, user_id, grant_id, last_checked_at, created_at, expires_at)
+                         VALUES (?, ?, ?, ?, ?, ?)`,
+                    )
+                    .run(sessionHash, userId, grantId, issuedAt, issuedAt, issuedAt + BFF_SESSION_TTL_MS);
+            })();
+
+            c.header("Set-Cookie", buildHostCookie(SESSION_COOKIE_NAME, rawSessionToken, BFF_SESSION_TTL_MS / 1000), {append: true});
+            return c.redirect(sanitizeNextPath(consumed.next_path), 303);
         } catch (error) {
-            deps.log.error("novels.oidc_token_network_error", "failed to call OIDC token endpoint", {
+            if (error instanceof NovelsFailure) {
+                const status: 400 | 401 | 503 = error.status === 503 ? 503 : error.status === 400 ? 400 : 401;
+                return oidcErrorPage(status, error.message);
+            }
+            deps.log.error("novels.oidc_callback_error", "unexpected error during OIDC callback", {
                 errorType: error instanceof Error ? error.name : typeof error,
             });
-            throw new NovelsFailure("unavailable", "OIDC token exchange unavailable");
+            return oidcErrorPage(503, "登录处理发生异常，请重试。");
         }
-
-        if (tokenRes.status !== 200) {
-            deps.log.warn("novels.oidc_token_rejected", "OIDC token endpoint rejected code exchange", {status: tokenRes.status});
-            throw new NovelsFailure("unauthenticated", "OIDC token exchange failed");
-        }
-
-        const tokenJson = (await tokenRes.json()) as Record<string, unknown>;
-        const accessToken = typeof tokenJson.access_token === "string" ? tokenJson.access_token : "";
-        const idToken = typeof tokenJson.id_token === "string" ? tokenJson.id_token : "";
-        const grantId = typeof tokenJson.grant_id === "string" ? tokenJson.grant_id : "";
-
-        // 强制要求一方 grant_id 存在，绝不降级（I1）
-        if (accessToken === "" || idToken === "" || grantId === "") {
-            deps.log.error("novels.oidc_missing_grant_id", "OIDC token response missing required id_token or grant_id");
-            throw new NovelsFailure("unavailable", "identity server did not issue first-party grant_id");
-        }
-
-        const verified = await verifyIdToken(idToken, consumed.nonce);
-
-        // 调 userinfo 获取最新资料与 role，并核对 sub 一致性（I1）
-        let userinfoRes: Response;
-        try {
-            userinfoRes = await callAccountBackchannel(OAUTH_ENDPOINT_PATHS.userinfo, {
-                method: "GET",
-                headers: {Authorization: `Bearer ${accessToken}`},
-            });
-        } catch {
-            throw new NovelsFailure("unavailable", "OIDC userinfo unavailable");
-        }
-        if (userinfoRes.status !== 200) {
-            throw new NovelsFailure("unauthenticated", "failed to fetch OIDC userinfo");
-        }
-        const ui = (await userinfoRes.json()) as Record<string, unknown>;
-        const uiSub = typeof ui.sub === "string" ? ui.sub : "";
-        if (uiSub !== verified.sub) {
-            throw new NovelsFailure("unauthenticated", "userinfo sub does not match id_token");
-        }
-        const userId = Number(uiSub);
-        if (!Number.isSafeInteger(userId) || userId <= 0) {
-            throw new NovelsFailure("unauthenticated", "invalid user id in OIDC sub");
-        }
-        const username = typeof ui.preferred_username === "string" && ui.preferred_username !== "" ? ui.preferred_username : `user_${String(userId)}`;
-        const displayName = typeof ui.name === "string" && ui.name !== "" ? ui.name : username;
-        const role: "user" | "admin" = ui.role === "admin" ? "admin" : "user";
-
-        // 签发本地 14 天 BFF 会话 Cookie（不保存 access_token）
-        const rawSessionToken = randomBytes(32).toString("base64url");
-        const sessionHash = sha256Base64Url("nb-site-novels/session/v1", rawSessionToken);
-        const issuedAt = deps.clock.now();
-
-        deps.db.transaction(() => {
-            upsertAuthorProfile(deps.db, {id: userId, username, displayName, role}, issuedAt);
-            deps.db
-                .query(
-                    `INSERT INTO bff_sessions (session_hash, user_id, grant_id, last_checked_at, created_at, expires_at)
-                     VALUES (?, ?, ?, ?, ?, ?)`,
-                )
-                .run(sessionHash, userId, grantId, issuedAt, issuedAt, issuedAt + BFF_SESSION_TTL_MS);
-        })();
-
-        c.header("Set-Cookie", buildHostCookie(SESSION_COOKIE_NAME, rawSessionToken, BFF_SESSION_TTL_MS / 1000), {append: true});
-        return c.redirect(sanitizeNextPath(consumed.next_path), 303);
     });
 
     // 3. POST /auth/logout（已由全局同源 Origin 中间件保护）

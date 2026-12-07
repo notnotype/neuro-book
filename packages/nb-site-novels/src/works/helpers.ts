@@ -8,6 +8,7 @@ import {
     codePointLength,
     NOVELS_API_PREFIX,
     NOVELS_LIMITS,
+    novelsPagePath,
     novelsPath,
     type AiDisclosure,
     type AuthorSummary,
@@ -173,7 +174,7 @@ export function serializeWorkDetail(
                   removeReason: row.remove_reason,
                   unlistedSharePath:
                       row.visibility === "unlisted"
-                          ? `/w/${encodeURIComponent(row.id)}?key=${encodeURIComponent(deriveUnlistedToken(options.sessionSecret, row.id, row.unlisted_token_version))}`
+                          ? `${novelsPagePath.work(row.id)}?key=${encodeURIComponent(deriveUnlistedToken(options.sessionSecret, row.id, row.unlisted_token_version))}`
                           : null,
               }
             : {}),

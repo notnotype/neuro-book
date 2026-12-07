@@ -26,10 +26,59 @@ import {NovelsFailure} from "../errors";
 export const CURRENT_SANITIZER_VERSION = 1;
 
 const BOM = /^\uFEFF/u;
-const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/u;
+const FRONTMATTER = /^---\r?\n((?:(?!(?:---)[ \t]*(?:\r?\n|$))[^\r\n]*\r?\n)*)---(?:\r?\n|$)/u;
 const COMMENT_TAG_CANDIDATE = /<\/?(?:inline-)?comment(?=[\s/>]|$)/giu;
 const MAX_NESTING_DEPTH = 32;
+const MAX_PARAGRAPH_CHARS = 16_384;
+const MAX_EMPHASIS_DELIMITERS_PER_PARAGRAPH = 600;
+const MAX_BLOCKQUOTE_DEPTH = 16;
 
+function stripLeadingFrontmatter(text: string): string {
+    const match = FRONTMATTER.exec(text);
+    if (match === null) return text;
+    const body = match[1] ?? "";
+    const lines = body.split(/\r?\n/u).filter((l) => l.trim() !== "" && !l.trimStart().startsWith("#"));
+    // 仅当内容至少包含一条合法 YAML key: value 声明，且非空非注释行均符合 YAML 映射/列表缩进形态时才视作 frontmatter，
+    // 避免以 `---` 分隔线开头的正文被误删（t04 审查 M3）。
+    const hasKeyValue = lines.some((l) => /^[A-Za-z_][A-Za-z0-9_.-]*\s*:/u.test(l));
+    const allYamlLike = lines.every((l) => /^[A-Za-z_][A-Za-z0-9_.-]*\s*:/u.test(l) || /^[ \t]+/u.test(l) || /^-\s+/u.test(l));
+    if (!hasKeyValue || !allYamlLike) return text;
+    return text.slice(match[0].length);
+}
+
+function assertMarkdownComplexityWithinBounds(text: string): void {
+    // 1. 防止极端深层嵌套引用/列表触发 marked 递归栈溢出（t04 审查 M4）
+    for (const line of text.split(/\r?\n/u)) {
+        let quotes = 0;
+        for (let i = 0; i < line.length; i += 1) {
+            const ch = line[i]!;
+            if (ch === ">") {
+                quotes += 1;
+                if (quotes > MAX_BLOCKQUOTE_DEPTH) {
+                    throw new NovelsFailure("bad_request", "markdown blockquote nesting exceeds limit");
+                }
+            } else if (ch !== " " && ch !== "\t") {
+                break;
+            }
+        }
+    }
+    // 2. 防止单段超长或超密集 `*`/`_`/`~` 触发 marked 强调二次方回溯阻塞事件循环（t04 审查 B5）
+    for (const para of text.split(/\r?\n[ \t]*\r?\n/u)) {
+        if (para.length > MAX_PARAGRAPH_CHARS) {
+            throw new NovelsFailure("bad_request", `single markdown paragraph exceeds ${String(MAX_PARAGRAPH_CHARS)} chars`);
+        }
+        let delims = 0;
+        for (let i = 0; i < para.length; i += 1) {
+            const ch = para[i]!;
+            if (ch === "*" || ch === "_" || ch === "~") {
+                delims += 1;
+                if (delims > MAX_EMPHASIS_DELIMITERS_PER_PARAGRAPH) {
+                    throw new NovelsFailure("bad_request", "markdown paragraph contains too many emphasis delimiters");
+                }
+            }
+        }
+    }
+}
 export interface SanitizedBlock {
     readonly blockIndex: number;
     readonly commentable: boolean;
@@ -239,7 +288,17 @@ function renderInlineTokens(tokens: readonly Token[], depth: number): RenderedFr
                 text += inner.text;
                 break;
             }
-            case "htmlMark":
+            case "htmlMark": {
+                const t = token as {tag?: string; tokens?: Token[]};
+                const inner = renderInlineTokens(t.tokens ?? [], depth + 1);
+                const tag =
+                    t.tag === "strong" || t.tag === "b" || t.tag === "em" || t.tag === "i" || t.tag === "del" || t.tag === "s"
+                        ? t.tag
+                        : "span";
+                html += `<${tag}>${inner.html}</${tag}>`;
+                text += inner.text;
+                break;
+            }
             case "equalsHighlight": {
                 const t = token as {tokens?: Token[]; text?: string};
                 const inner = Array.isArray(t.tokens) ? renderInlineTokens(t.tokens, depth + 1) : {html: escapeHtml(t.text ?? ""), text: t.text ?? ""};
@@ -270,24 +329,44 @@ function renderInlineTokens(tokens: readonly Token[], depth: number): RenderedFr
                 break;
             }
             case "footnoteRef": {
-                const t = token as {id?: string; label?: string; text?: string};
-                const label = String(t.label ?? t.id ?? t.text ?? "");
+                const t = token as {raw?: string};
+                const raw = typeof t.raw === "string" ? t.raw : "";
+                const m = /^\[\^([^\]\s]+)\]$/u.exec(raw);
+                if (m === null) throw new NovelsFailure("bad_request", "malformed footnote reference");
+                const label = m[1]!;
                 html += `<sup class="nb-footnote-ref">[${escapeHtml(label)}]</sup>`;
                 text += `[${label}]`;
                 break;
             }
             case "mathInline": {
-                const t = token as {text?: string; latex?: string};
-                const latex = String(t.latex ?? t.text ?? "");
+                const t = token as {raw?: string};
+                const raw = typeof t.raw === "string" ? t.raw : "";
+                let latex: string;
+                if (raw.startsWith("$$") && raw.endsWith("$$") && raw.length >= 4) {
+                    latex = raw.slice(2, -2);
+                } else if (raw.startsWith("$") && raw.endsWith("$") && raw.length >= 2) {
+                    latex = raw.slice(1, -1);
+                } else {
+                    throw new NovelsFailure("bad_request", "malformed inline math token");
+                }
+                assertNoCommentCandidate(latex, "mathInline");
                 html += `<span class="nb-math-inline">${escapeHtml(latex)}</span>`;
                 text += latex;
                 break;
             }
+            case "checkbox": {
+                const t = token as {checked?: boolean};
+                const checked = t.checked === true;
+                html += `<input type="checkbox" disabled${checked ? " checked" : ""}> `;
+                text += checked ? "[x] " : "[ ] ";
+                break;
+            }
             case "html":
             case "rawHtmlInline": {
-                // 已通过前置批注全量对账，非白名单 HTML 一律转义为纯文本
+                // 已通过前置批注全量对账；纯 HTML 注释（`<!-- ... -->`）发布时不暴露给读者，其余非白名单 HTML 转义为纯文本
                 const t = token as {raw?: string; text?: string};
                 const literal = String(t.text ?? t.raw ?? "");
+                if (/^<!--[\s\S]*?-->$/u.test(literal.trim())) break;
                 html += escapeHtml(literal);
                 text += literal;
                 break;
@@ -297,6 +376,33 @@ function renderInlineTokens(tokens: readonly Token[], depth: number): RenderedFr
         }
     }
     return {html, text};
+}
+
+/** 切除 callout 首段第一行（`[!type] title\n`），保留后续行内富文本 token（t04 审查 B4）。 */
+function stripFirstLineFromInlineTokens(tokens: readonly Token[]): Token[] {
+    for (let i = 0; i < tokens.length; i += 1) {
+        const tok = tokens[i]!;
+        if (tok.type === "br" || tok.type === "htmlBreak") {
+            return tokens.slice(i + 1);
+        }
+        if (tok.type === "text") {
+            const t = tok as Tokens.Text;
+            if (Array.isArray(t.tokens) && t.tokens.length > 0) {
+                const sub = stripFirstLineFromInlineTokens(t.tokens);
+                if (sub.length > 0 || t.text.includes("\n")) {
+                    return [...sub, ...tokens.slice(i + 1)];
+                }
+            } else {
+                const nl = t.text.indexOf("\n");
+                if (nl >= 0) {
+                    const rest = t.text.slice(nl + 1);
+                    const head: Token[] = rest === "" ? [] : [{type: "text", raw: rest, text: rest} as Tokens.Text];
+                    return [...head, ...tokens.slice(i + 1)];
+                }
+            }
+        }
+    }
+    return [];
 }
 
 interface RawBlock {
@@ -354,15 +460,18 @@ function collectBlocks(tokens: readonly Token[], depth: number): RawBlock[] {
                 const first = innerTokens[0];
                 if (first !== undefined && first.type === "paragraph") {
                     const firstPara = first as Tokens.Paragraph;
-                    const firstText = (firstPara.tokens ?? []).length > 0 ? renderInlineTokens(firstPara.tokens ?? [], depth + 1).text : "";
-                    const lines = firstText.split(/\r?\n/u);
+                    const firstInlineTokens = firstPara.tokens ?? [];
+                    const firstRendered = firstInlineTokens.length > 0 ? renderInlineTokens(firstInlineTokens, depth + 1) : {html: "", text: ""};
+                    const lines = firstRendered.text.split(/\r?\n/u);
                     const head = parseCalloutHead(lines[0] ?? "");
                     if (head !== null) {
-                        const restFirst = lines.slice(1).join("\n").trim();
+                        // 保留首段换行后剩余行内富文本格式（t04 审查 B4）：切除第一行 `[!type] title\n` 后的原始行内子单元再渲染
+                        const restTokens = stripFirstLineFromInlineTokens(firstInlineTokens);
+                        const restFirst = restTokens.length > 0 ? renderInlineTokens(restTokens, depth + 1) : {html: "", text: ""};
                         const restBlocks = renderInnerBlocks(innerTokens.slice(1), depth + 1);
                         const titleHtml = head.title ? `<div class="nb-callout-title">${escapeHtml(head.title)}</div>` : "";
-                        const bodyHtml = `${restFirst !== "" ? `<p>${escapeHtml(restFirst)}</p>` : ""}${restBlocks.html}`;
-                        const bodyText = [head.title, restFirst, restBlocks.text].filter((s) => s !== "").join("\n");
+                        const bodyHtml = `${restFirst.html.trim() !== "" ? `<p>${restFirst.html.trim()}</p>` : ""}${restBlocks.html}`;
+                        const bodyText = [head.title, restFirst.text.trim(), restBlocks.text].filter((s) => s !== "").join("\n");
                         out.push({
                             commentable: true,
                             blockType: "callout",
@@ -439,14 +548,21 @@ function collectBlocks(tokens: readonly Token[], depth: number): RawBlock[] {
                 break;
             }
             case "align": {
-                const t = token as {value?: string; align?: string; tokens?: Token[]};
-                const value = t.value ?? t.align ?? "left";
-                const safeAlign = value === "center" || value === "right" || value === "justify" ? value : "left";
+                const t = token as {
+                    open?: {attributes?: ReadonlyMap<string, string>};
+                    value?: string;
+                    align?: string;
+                    tokens?: Token[];
+                };
+                const value = t.open?.attributes?.get("value") ?? t.value ?? t.align ?? "";
+                if (value !== "left" && value !== "center" && value !== "right" && value !== "justify") {
+                    throw new NovelsFailure("bad_request", "invalid align block value");
+                }
                 const inner = renderInnerBlocks(t.tokens ?? [], depth + 1);
                 out.push({
                     commentable: true,
                     blockType: "align",
-                    html: `<div class="nb-align" data-align="${safeAlign}">${inner.html}</div>`,
+                    html: `<div class="nb-align" data-align="${value}">${inner.html}</div>`,
                     text: inner.text,
                 });
                 break;
@@ -463,11 +579,15 @@ function collectBlocks(tokens: readonly Token[], depth: number): RawBlock[] {
                 break;
             }
             case "footnoteDef": {
-                const t = token as {id?: string; label?: string; tokens?: Token[]; text?: string};
-                const label = String(t.label ?? t.id ?? "");
-                const inner = Array.isArray(t.tokens) && t.tokens.length > 0
-                    ? renderInnerBlocks(t.tokens, depth + 1)
-                    : {html: `<p>${escapeHtml(t.text ?? "")}</p>`, text: t.text ?? ""};
+                const t = token as {raw?: string};
+                const raw = typeof t.raw === "string" ? t.raw : "";
+                const m = /^\[\^([^\]\s]+)\]:[ \t]*([\s\S]*)$/u.exec(raw);
+                if (m === null) throw new NovelsFailure("bad_request", "malformed footnote definition");
+                const label = m[1]!;
+                const bodyMd = m[2]!.replace(/\r?\n[ \t]{1,4}/gu, "\n").trim();
+                assertNoCommentCandidate(bodyMd, "footnoteDef");
+                const subTokens = bodyMd === "" ? [] : defaultMarkdownLexing().lexer().lex(bodyMd);
+                const inner = subTokens.length > 0 ? renderInnerBlocks(subTokens, depth + 1) : {html: "", text: ""};
                 out.push({
                     commentable: true,
                     blockType: "footnote",
@@ -477,8 +597,13 @@ function collectBlocks(tokens: readonly Token[], depth: number): RawBlock[] {
                 break;
             }
             case "mathBlock": {
-                const t = token as {text?: string; latex?: string};
-                const latex = String(t.latex ?? t.text ?? "");
+                const t = token as {raw?: string};
+                const raw = typeof t.raw === "string" ? t.raw.trim() : "";
+                if (!raw.startsWith("$$") || !raw.endsWith("$$") || raw.length < 4) {
+                    throw new NovelsFailure("bad_request", "malformed math block");
+                }
+                const latex = raw.slice(2, -2).trim();
+                assertNoCommentCandidate(latex, "mathBlock");
                 out.push({
                     commentable: true,
                     blockType: "math",
@@ -487,20 +612,30 @@ function collectBlocks(tokens: readonly Token[], depth: number): RawBlock[] {
                 });
                 break;
             }
+            case "checkbox": {
+                const t = token as {checked?: boolean};
+                const checked = t.checked === true;
+                out.push({
+                    commentable: true,
+                    blockType: "paragraph",
+                    html: `<input type="checkbox" disabled${checked ? " checked" : ""}> `,
+                    text: checked ? "[x] " : "[ ] ",
+                });
+                break;
+            }
             case "html":
             case "rawHtmlBlock":
             case "htmlEmbed": {
-                // 已通过批注全量对账，非白名单 HTML / `<html>` 块一律转义为纯文本，确保 renderedHtml 与 plainText 一致
+                // 已通过批注全量对账；纯 HTML 注释丢弃，其余非白名单 HTML / `<html>` 块一律转义为纯文本
                 const t = token as {text?: string; raw?: string};
                 const literal = String(t.text ?? t.raw ?? "").trim();
-                if (literal !== "") {
-                    out.push({
-                        commentable: true,
-                        blockType: "paragraph",
-                        html: `<p>${escapeHtml(literal)}</p>`,
-                        text: literal,
-                    });
-                }
+                if (literal === "" || /^<!--[\s\S]*?-->$/u.test(literal)) break;
+                out.push({
+                    commentable: true,
+                    blockType: "paragraph",
+                    html: `<p>${escapeHtml(literal)}</p>`,
+                    text: literal,
+                });
                 break;
             }
             default:
@@ -534,13 +669,20 @@ export function sanitizeChapterMarkdown(rawMd: string, meta?: {readonly title?: 
     if (meta?.authorNote !== undefined) assertNoCommentCandidate(meta.authorNote, "authorNote");
 
     const withoutBom = rawMd.replace(BOM, "");
-    const stripped = withoutBom.replace(FRONTMATTER, "");
+    const stripped = stripLeadingFrontmatter(withoutBom);
+    assertMarkdownComplexityWithinBounds(stripped);
 
     // 1. 词法化
     const lexing = defaultMarkdownLexing();
-    const tokens = lexing.lexer().lex(stripped);
-
-    // 2. 批注全量对账（B2）：源文原样与实体解码后的所有批注开闭标签数，都必须精确等于 2 * 词法树认领数
+    let tokens: readonly Token[];
+    try {
+        tokens = lexing.lexer().lex(stripped);
+    } catch (error) {
+        if (error instanceof RangeError) {
+            throw new NovelsFailure("bad_request", "markdown structure too deeply nested");
+        }
+        throw error;
+    }
     const rawCandidates = countCommentCandidates(stripped);
     const decodedCandidates = countCommentCandidates(decodeHTMLStrict(stripped));
     const recognizedNodes = countRecognizedCommentNodes(tokens);
