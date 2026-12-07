@@ -1,0 +1,59 @@
+# w00043 t27 实现审查（Sonnet）：e477cf7a0 相对 8ac87ce1c
+
+审查范围：S1 到 S3 与 e477cf7a0 的 diff，先看测试再看实现。在实现 worktree（HEAD 核对为 e477cf7a0）跑过 `bun test src/server/state-migrations src/server/state-startup.test.ts src/architecture.test.ts`（81 pass 0 fail）与 `tsc --noEmit`（exit 0）。实验脚本都在 /tmp/w00043-t27/review-impl/scratch/，没有改仓库文件。
+
+### 1. `user/bots` 是空目录、`bots` 非空时报 `both-present`，说明写“都有数据”，与事实不符
+- 严重程度：建议（偏重要）。类别：正确性、错误说明。
+- 位置：`packages/neuro-book/src/server/state-migrations/0001-bots-out-of-user.ts` 第 5 步（约 140 到 143 行：`targetKind !== "missing" && !targetIsEmpty` 即抛），说明文字在同处。
+- 现象：只判断 `N`（`bots`）是否为空，不看 `L`（`user/bots`）有没有内容。`L` 是空目录、`N` 有真实数据时同样 `both-present`，说明是“A 与 B 都有数据，两处都没动。自己判断留哪一份、合并或挪走另一份后重试”。
+- 为什么是问题：这个状态不是人为造的边角。新版本迁完之后，用户或开发者再启动一次旧版本（v0.19.2 或 t27 之前的 master），旧版 bots 插件激活时一定会 `mkdir(user/bots, {recursive})`（旧版 `plugin.ts` 如此，本次 diff 的改动前那一行就是）；再回到新版本时碰到的正是“`L` 空、`N` 非空”。结果是启动被 78 挡住（桌面壳停在“整理没有完成”），而且说明让用户去“判断留哪一份、合并”，实际上要做的只是删一个空目录。没有数据丢失，但会被真实使用碰到。Spec 的 `both-present` 写的是“`L` 与非空的 `N` 都有真实数据”，代码对“`L` 有真实数据”这一半没有判。
+- 如何核实：`/tmp/w00043-t27/review-impl/scratch/p2.ts` 场景 a：建 `user/bots/`（空）与 `bots/lyra/persona.md`，跑 `migrateStateRoot`，得 `{"ok":false,"reason":"failed","migration":"0001-bots-out-of-user","code":"both-present", detail:"…都有数据，两处都没动…"}`。
+- 建议改法：二选一。（a）`L` 是空目录（`readdir` 为空）而 `N` 非空时，`rmdir(L)`（`rmdir` 只在目录为空时成功，不会误删数据）后照常做第 6 步，记一条留下的数据；（b）按开发者“窄场景选简单改法”的原则，不改代码，只把 `both-present` 的说明区分成“`user/bots` 是空目录，删掉它再启动”，并在 Spec 的已知限制里写一句“装回旧版本再升级会留下空的 `user/bots`”。无论选哪个，说明都不应再对空 `L` 说“都有数据”。
+
+### 2. 被杀在写账本的锁内时，10 秒内重启会得到假的 78（`ledger-write-failed`），与“被杀后重跑收敛”的措辞不完全一致
+- 严重程度：建议（窄场景，可记为已知限制）。类别：不变量（跨进程、被杀后恢复）。
+- 位置：`packages/neuro-book/src/server/state-migrations/ledger.ts`（`writeLedger` 经 `replaceLocked`，头注释“锁在这里是多余的保险”）；`packages/nb-file-lock/src/index.ts` 第 36、38 行（`LOCK_STALE_MS = 10_000`，等锁总计约 3 秒）；runner 的 `save` 失败分支。
+- 现象：`replaceLocked` 用 proper-lockfile 的锁目录 `<状态根>/.state-migrations.json.lock`。进程恰好在持锁的几毫秒内被杀（`running` 或 `applied` 的两次写账本各一次）会留下这个目录；它要 10 秒没刷新才被判残留，而等锁预算只有约 3 秒。所以被杀后 10 秒内再起，第一次写账本就得 `ledger-write-failed`（“写入锁一直被别的进程占着”），进程以 78 退出；超过 10 秒再起则接管成功。失败发生在写 `running` 这一次，0001 还没动数据，所以没有数据风险，只是一次假的“整理没有完成”，桌面壳上点“重试”隔几秒就好。
+- 为什么是问题：认领已经保证同一状态根只有一个服务端在迁移，这把锁没有挡住任何真实的并发写者，却引入了这个新的失败面；Spec 输出 8 与“迁移中被杀后重跑”写的是被杀后再起一次收敛，没有写“要隔 10 秒”。
+- 如何核实：`scratch/p3.ts`：建好空状态根与一个刚建的 `.state-migrations.json.lock` 目录，跑 `migrateStateRoot`，3317 毫秒后得 `{"ok":false,"reason":"failed","migration":"0001-bots-out-of-user","code":"ledger-write-failed","detail":"failed：写入锁一直被别的进程占着"}`，状态根里留着 logs 与那个锁目录。
+- 建议改法：窄场景，不加机制。写账本改成不加锁的同目录临时文件加改名（认领已是单写者），或在 `state-migrations.md` 的已知限制里加一句“被杀在写账本的几毫秒里时，10 秒内重启会得到一次 78，隔几秒重试即可”。我倾向后者。
+
+### 3. 运行器与启动序列有几条失败分支没有用例：`log-write-failed`、`ledger-write-failed`、“写不出迁移账本”的说明、插件准备抛错时放下认领
+- 严重程度：建议。类别：测试。
+- 位置：`runner.ts` 的 `log("started")` 与 `log("applied")` 的 catch、`save` 返回问题的三处（`runningProblem`、`appliedProblem`、空清单写账本）；`state-startup.ts` 的 `reportMigrationFailure` 里 `outcome.migration === null` 分支，以及 `claimMigratePrepare` 里 `prepareInstalledPlugins` 抛错后 `claim.release()` 的 catch。
+- 现象：`grep -rn "ledger-write-failed\|log-write-failed" src` 除 runner.ts 自己外没有任何命中；`state-startup.test.ts` 只测了“运行器自己抛出”的放下认领，没有测插件准备抛错的那一支。这几条分支靠删掉任意一处都不会让现有用例变红（我按读到的断言逐条对过，没有实际改文件做变异）。
+- 为什么是问题：Spec 输出 6 要求“留下的数据先于 `applied` 落盘”，日志写不进去必须让迁移算失败而不是算完成，这正是 `log-write-failed` 分支守的不变量；它没有用例，以后有人把这个 catch 改成静默吞掉也不会被发现（这条与常见返工项“静默 catch”直接相关）。
+- 如何核实：我用 `scratch/p2.ts` 场景 b（状态根下 `logs` 是一个文件）手工跑了一遍，现在的行为是对的：`{"ok":false,"code":"log-write-failed","detail":"EEXIST（…mkdir '…/logs'）"}`，所以补用例不会白写。`prepareInstalledPlugins` 本身很难让它抛（`plugins` 是普通文件时它只返回 `registryProblem`，没抛，见 `scratch/p4.ts`），所以那一支用注入不现实，可以不补，把它当防御即可。
+- 建议改法：在 `runner.test.ts` 补两条：`logs` 是文件时失败码为 `log-write-failed` 且账本里没有 `applied`；`note` 写日志失败时迁移失败（`MigrationError("log-write-failed")` 经 `context.note` 抛出）。`ledger-write-failed` 可用 `scratch/p3.ts` 的锁目录做法（会等约 3 秒，注意测试超时）。不必为插件准备抛错那一支加用例。
+
+### 4. 两处代码注释仍把 bot 目录写在 `user/bots`
+- 严重程度：建议。类别：代码质量（注释写事实）。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/avatar.ts:28`（“头像写入的暂存文件名的前缀，在 `<状态根>/user/bots/` 下”）；`packages/neuro-book/src/plugins/bots/backend/scheme.ts:2`（“落在 bot 目录 `<状态根>/user/bots/<bot id>/`”）。
+- 现象：同一个提交（f6962f4e9）改了同文件或同目录的其它注释（avatar.ts 的 6、77 行，create.ts、bots.ts、scheme.ts 的容器注释），这两处漏了，现在描述的是迁移前的位置，与代码里 `join(状态根, "bots")` 相反。`grep -rnE "user/bots" packages/neuro-book/src --include='*.ts'` 排除测试与 state-migrations 后只剩这两处与 plugin.ts 里有意写旧位置的那句。
+- 如何核实：上面的 grep；读两处注释对照 `plugin.ts` 第 96 行的 `join(…, "bots")`。
+- 建议改法：两处改成 `<状态根>/bots/`。
+
+### 5. `server-host.md` 的“实现 owner 与入口”段落在实现合入后会过时（晋升 Spec 时要改）
+- 严重程度：建议。类别：文档与代码一致。
+- 位置：主工作区 `docs/specs/runtime/server-host.md` 第 209 行。
+- 现象：该段写“启动与退出都在 `src/server/process.ts`（`runServerProcess(manifest, {kind?, config?, claim?, projectEntry?, devTask?, onListening?})`：没给 `claim` 时自己认领，认领不到写致命诊断以 1 退出，`reportClaimFailure` 写这几种诊断）”。本次实现把认领、迁移、插件准备移进了新文件 `src/server/state-startup.ts`（`claimMigratePrepare`、`reportClaimFailure` 变成它的私有函数，`claimReport` 也搬到那里，`StartupFailureReport` 同），`process.ts` 不再导出 `reportClaimFailure` 与 `claimReport`；`startServer` 多了必填的 `migrated`；`runServerProcess` 的 `onStartupFailed` 也扩到了迁移失败。该段没有提 `state-startup.ts`、`state-migrations/` 目录与 `migrated` 参数。
+- 为什么是问题：这一段是找实现入口的指路牌，读它的人会去 `process.ts` 里找一个已经不存在的导出。
+- 如何核实：`grep -n reportClaimFailure docs/specs/runtime/server-host.md packages/neuro-book/src/server/*.ts`（实现 worktree 里 `process.ts` 已无导出，`state-startup.ts` 里是内部函数）。
+- 建议改法：晋升时把这段的认领与迁移部分改指到 `state-startup.ts` 与 `state-migrations/`，`startServer` 的选项表加 `migrated`。不必现在改（Spec 现在是 planned）。
+
+## 未发现问题的方面（逐项核对过，仔细检查后没有发现）
+- 启动序列 `claimMigratePrepare`：认领、迁移、插件准备三步各自的失败都有人放下认领（认领失败无认领可放；迁移不放行与运行器抛错都 `release()`；插件准备抛错 `release()`）；迁移失败时 `plugins/` 不被写（`state-startup.test.ts` 与 `startup-process.test.ts` 都断言了，子进程用例里 `plugins/` 不存在）。`process.ts` 与 `fixture-entry.ts` 确实共用 `claimMigratePrepare`（grep 全包只有这两处调用，另有 `nbook start` 经 `runServerProcess`）；`main.ts`、`development-main.ts`、`cli/start.ts` 都经 `runServerProcess`，桌面壳拉起的是产品入口。令牌铸造只在 `runner.ts` 与 `testing/`，`architecture.test.ts` 对这条有正反用例；`startServer` 核对令牌的状态根并在不符时放下认领。
+- 账本：先 `running`（在 `run` 之前写）、成功后 `applied`、不认识的 id（含 `running`）一律 `newer`、读不懂与更新版本分开、`schema` > 1 走 `newer`、顶层与每项多出的字段原样带回；全新状态根空清单也写账本；全部 `applied` 时账本与日志一个字节不动（有用例）。没有账本的全新状态根跑一次，状态根里只多 `logs/state-migrations.log` 与 `state-migrations.json`，锁目录收尾时会删（scratch/p1.ts 实测），不会留 `.lock`。诊断日志的轮转只认 `server-*.jsonl` 的名字，不会删 `state-migrations.log`（`log-writer.ts` 第 41 行）。
+- 退出码 78、79：服务端（`STATE_MIGRATION_EXIT`）、桌面壳（`owned-server.ts` 按退出码查表、不读输出文字、排在端口占用判断之前）、`nbook start`（结果对象 `startup-failed`、`causes[0].source` 为 `state-migration`、进程退出码由 `runServerProcess` 定）、`smoke:server` S11 的用法一致；`exit-codes.ts` 不导入任何东西。`cli.test.ts` 与 `owned-server.test.ts` 的新用例覆盖。
+- 0001：判定顺序六步在代码里与 Spec 逐步对得上；`user` 是同盘链接（`realpath` 判）、`user/bots` 是 FIFO（记一条留下的数据，实测 scratch/p2.ts 场景 d）、`user` 链接到没有 bots 的外部目录（场景 c，什么都不做）、`N` 是文件或链接（`both-present` 或 `target-not-directory`）都按 Spec；win32 重试预算总计 10 秒（测试用虚拟时钟，求和断言等于 10000）、非 win32 不重试、EXDEV 不重试；改名后头像残留一步只看 `N`，被杀后重跑收敛（有用例）；迁移与 `bots/backend/plugin.ts` 换路径在同一提交 f6962f4e9 里，历史上没有“业务认新路径、数据在旧路径”的窗口。头像扩展名 `["webp","png","jpg"]` 与 `avatar.ts` 的 `USER_AVATAR_EXTENSIONS` 一致。`MigrationError` 搬到 `migration-error.ts` 后 runner、0001、测试的导入没有循环（0001 只对 runner 做类型导入）。
+- 夹具与脚本：实际 `git ls-files` 列了清单，只有两份 README 与 `user/bots/**` 下的文件（两份各 5 个，另一份多墓碑 3 个）；`grep -rIl "sk-\|identity\|credential\|api.?key\|secret\|token\|password"` 只命中两份 README 里“不收 agent/identity.key”这样的说明文字，数据文件 0 命中；`.created.json` 里没有路径与个人信息。README 逐文件标“真跑”或“手加”，与脚本 `addLegacyOnlyData` 加的三处一致（persona.md 覆盖、memory/legacy-note.md、avatar-user.png/leftover.txt）。`cad3a27e2` 与 `v0.19.2` 都在仓库里（前者是 master 的祖先）。生成脚本的临时 worktree 在 `finally` 里 `worktree remove --force` 并删临时根，服务端 `kill()`；`/usr/bin/git` 写了绝对路径。`smoke-update.ts` 新增三处只在 `--previous` 用法生效，所在 job（`upgrade-from-previous`）是独立的 windows runner、不与安装版冒烟共用缺省状态根；“数据没还原”的限制写在文件头注释里；`checkBotsAfterUpdate` 在页面显示“已更新到”之后才跑，此时服务端已就绪、迁移已完成，没有读到半成品的竞态。`facts.test.ts` 的纯函数用例按输入输出写，没有固定等待。
+- 测试：`runner.test.ts` 逐项断言账本内容、日志事件次序，“`note` 先于 `applied`”“`running` 先于第一次改动”都能区分对错；`startup-process.test.ts` 子进程用例等的是文件出现与退出事件，不是固定时长，`afterEach` 对还活着的子进程 `SIGKILL`；`0001` 的失败用例都用 `snapshot` 对比整棵树（含权限位、链接目标），不是只看存在性。
+
+## 说明（不是发现）
+- 这次审查没有跑 e2e（说明规定）。S2 报告写明三个 e2e 文件（`bot-settings`、`bots-chat`、`files-explorer`）只改了路径、没有跑；我读了 diff，改动都只是 `join(stateRoot, "bots", …)`，没有发现别的 e2e 仍依赖 `user://bots` 这个别名（grep `e2e` 与 explorer、files 的源码，无命中），但 e2e 是否通过仍要收口时跑。
+- Windows 一侧（`realpath` 的大小写与 8.3 短名、空 `N` 的改名行为、真实 EPERM 重试）仍只有注入式模拟，S1、S2 报告已如实写了“未验证”，我也没有办法验证。
+
+## 数量
+- 阻断：0
+- 重要：0
+- 建议：5（第 1 条偏重要：空的 `user/bots` 挡住升级且说明误导；第 2 条可记为已知限制；第 3 到 5 条是测试与文档收尾）

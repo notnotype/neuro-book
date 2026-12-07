@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t31-lyra-profile
-status: planned
-updated: 2026-12-03
+status: in-progress
+updated: 2026-12-07
 ---
 
 # 星璃岗位与默认岗位：去掉常驻助手
@@ -30,8 +30,10 @@ updated: 2026-12-03
 
 ## 当前状态
 
-2026-12-03 经 nbdev 新建；[计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写、已答（决定 3、4），计划第 2 稿后，决定 6 改了 key，第 3 稿已按它改好（沿用旧 key，同 key 换版本，不迁移）。第 3 稿读代码发现：去掉 `hidden` 后每次“新建会话”会先弹“选择 Profile”（现有 Spec `agent/conversation.md` 输出 1：不隐藏且可用的 Profile 多于一个时先选），e2e 里约 10 处新建要处理选择框；计划按现有 Spec 做、不改规则，写进“待开发者确认”。
+2026-12-07：S1 至 S4 做完，已合入 master（合并提交见 `git log --merges --grep t31`），分支与 worktree 已删。快速审查（Sonnet）5 条：2 条已改（元指令“渐进分享”、e2e 不断言星璃第二）、1 条接受取舍（接线只靠代码审阅）、2 条记为已知限制（人设读不出时补位、人设位置，Spec 已写）；报告与处理见 [`evidences/impl-review-sonnet.txt`](evidences/impl-review-sonnet.txt) 与 [`impl-review-disposition.txt`](evidences/impl-review-disposition.txt)。收口验证：类型检查、docs、governance、构建通过；9 个 e2e 文件在高负载下 9 条失败，其中 2 条是已知的 agent-messages-rail 724、784，其余低负载重跑全过，`test:affected` 的超时失败低负载重跑全过（[`closeout-e2e-1.txt`](evidences/closeout-e2e-1.txt)、[`closeout-e2e-rerun.txt`](evidences/closeout-e2e-rerun.txt)）。CHANGELOG 已写。Spec 晋升前的逐句核对在做（Sonnet 只读核对，报告 `evidences/promotion-check-sonnet.txt`）。
 
 ## 下一步
 
-1. 计划第 4 稿已定（审查处理见 evidences）；写 planned Spec，派 coder 按 S1–S4。
+1. 按核对报告改准 Spec 字面、补缺的测试（coder，变异检查），写实现合同与证据，去掉 t31 的 planned 标记；晋升 `implemented` 请开发者批准（与 t27 一起问）。
+2. 开发者手测清单：升级后已有的 `lyra` 主对话打开一次，会话记录里有 Profile 随版本更新的一条；书里新建会话先弹选择框、写作助手第一、回车选它、能选星璃；新建 bot 用新人设、旧 bot 的 `persona.md` 不变；bot 里的主对话读到用户级 `AGENTS.md`；fork 一次看人设。
+3. 晋升后本 Task 改 done。
