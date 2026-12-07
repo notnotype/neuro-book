@@ -58,7 +58,6 @@ export const agentConversationComposerScenes: Scene[] = [
     {id: "no-images", label: "模型不支持图片", input: {props: {ctx: composerCtx({modelKey: "deepseek-chat"})}}},
     // 插件的命令列在内置命令之后（ui/agent-conversation-view.md）：在输入框里打 `/` 看菜单。
     {id: "plugin-commands", label: "插件的命令（打 / 看菜单）", input: {props: {ctx: composerCtx({}, {interaction: {...conversationContext().interaction, commands: ["compact", "rename", "reload"], slashCommands: PLUGIN_COMMANDS}})}}},
-    {id: "plugin-commands-en", label: "插件的命令，英文界面（打 / 看菜单）", input: {props: {...({labLocale: "en-US"} as object), ctx: composerCtx({}, {interaction: {...conversationContext().interaction, commands: ["compact", "rename", "reload"], slashCommands: PLUGIN_COMMANDS}})}}},
     {id: "plain", label: "缺省实现（没有注入编辑器）", input: {props: {ctx: composerCtx({draft: {text: "/rename 雨夜", version: 1}})}}},
     // 单行版式没有附件条的位置：nb-story 这样不收附件的宿主才用它（收附件时退回两层）。
     {id: "inline", label: "单行版式", input: {props: {ctx: composerCtx({}, {...NO_FILES, usage: {...conversationContext().usage, contextTokens: 41_820, contextLimit: 200_000}}), layout: "inline"}}},
