@@ -751,6 +751,10 @@ describe("bot 与主对话", () => {
         const companion = w.service.profiles().find((profile) => profile.key === COMPANION_PROFILE);
         expect(companion).toMatchObject({status: "ok", name: "星璃"});
         expect(companion?.hidden ?? false).toBe(false);
+        // 岗位声明（bots.md 输出 3“身份与声明”）：可派与推荐的子代理、Skill 白名单、表情包白名单都是岗位自己定的，设置页与请求照它走。
+        expect(companion?.agents).toEqual({allowed: ["nbook.agent.adhoc"], recommended: ["nbook.agent.adhoc"]});
+        expect(companion?.skills).toEqual({allowed: "all"});
+        expect(companion?.stickers).toEqual({allowed: ["builtin.lyra"]});
         const system = endpoint.requests.at(-1)?.system ?? "";
         expect(system).toContain("projects://<短名>/");
         // 人设由 nbook.bots.memory 的 persona 槽交、岗位 Profile 的模板摆进系统块（memory.md 输出 5）。
