@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t05-explorer-folder-motion
-status: planned
+status: active
 updated: 2026-12-07
 ---
 
