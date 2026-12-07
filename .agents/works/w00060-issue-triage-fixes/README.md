@@ -18,7 +18,7 @@ updated: 2026-12-07
 
 | Task | 内容 | 来源与现状 |
 |---|---|---|
-| [t01](tasks/t01-archived-child-sessions/README.md) | 父会话被归档后，子会话不进顶层列表 | #273；`docs/specs/agent/conversation.md` 输出 38 已写明，是实现错。PR 274（草稿，39+/11-）改 `agent/web/session-list.ts`，可评估直接合 |
+| [t01](tasks/t01-archived-child-sessions/README.md) | 父会话被归档后，子会话不进顶层列表 | #273；已完成，PR 274 在本地合入（f049c21f6）。GitHub 上还开着 |
 | [t02](tasks/t02-preview-cache-budget/README.md) | Agent 预览缓存加总量上限 | #279；PR 281（草稿，43+/8-）：128 项、32 MiB，新错误码 `result-too-large`，改 `agent/sessions.md` 两句；数字要开发者认可 |
 | [t03](tasks/t03-restore-scroll/README.md) | 关标签再开时恢复 Markdown 的滚动位置 | #149（旧时期开的，需求仍成立，没关）；两种编辑器都要接 |
 | [t04](tasks/t04-chinese-skill-names/README.md) | Skill 名称允许中文 | PR 272；放宽了 `name` 的字符集，连全角数字也允许，和 Spec 里“遵循 Agent Skills 标准”不一致，也没处理 Unicode 归一化；字符集要开发者拍板 |
