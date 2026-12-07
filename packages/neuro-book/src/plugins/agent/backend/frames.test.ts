@@ -29,6 +29,12 @@ describe("大小", () => {
         expect(previews.put(large)).toBeString();
     });
 
+    test("预览很小也至多同时留 128 项", () => {
+        const previews = new PreviewTokens(new ManualClock());
+        for (let index = 0; index < 128; index += 1) expect(previews.put("小")).toBeString();
+        expect(previews.put("小")).toBeNull();
+    });
+
     test("输出 9：按字节分段，多字节字符不被切断，拼回来与原文相同；超出范围为 null", () => {
         const text = `a${"字".repeat(CHUNK_BYTES)}`;
         const parts: string[] = [];
