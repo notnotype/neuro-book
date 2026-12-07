@@ -109,7 +109,7 @@ describe("远程合同", () => {
     test("同一个码内核与打开会话都会给（log-broken）：远程按打开会话的收，不带详情与带存储详情都合合同；内核自己的码照旧不收详情", () => {
         // 指令可能在打开那一步就失败（例如打开时恢复批写不下）：那时 log-broken 带存储给的 {message}。收窄成“不收详情”的话，
         // 远程会把它当成不合合同的详情、改报成提供方异常。
-        for (const method of ["abort", "send", "resolve"] as const) {
+        for (const method of ["abort", "send", "resolve", "runSlashCommand"] as const) {
             const schema = (agentSessionsContract.methods[method].errors as Record<string, TSchema>)["log-broken"]!;
             expect(Value.Check(schema, undefined)).toBe(true);
             expect(Value.Check(schema, {message: "the session log is broken: a write failed earlier"})).toBe(true);

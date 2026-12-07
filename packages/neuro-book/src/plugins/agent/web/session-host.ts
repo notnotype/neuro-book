@@ -22,6 +22,7 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 import {Value} from "typebox/value";
 import type {Text} from "@notnotype/nb-ui/text";
+import {isText, isTextRef} from "@notnotype/nb-ui/text";
 
 import type {TextResolver} from "nbook/shared/localized-text";
 import type {TextRef} from "@notnotype/nb-ui/text";
@@ -1198,6 +1199,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const owners = deps.owners;
         const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null};
         current = target;
+        // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
+        pendingPlugin = null;
         sessionId.value = id;
         shownSeq.value = 0;
         if (unreadMark?.sessionId !== id) unreadMark = {sessionId: id, baseline: null, from: undefined};
@@ -1865,9 +1868,11 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     async function retryWithFreshList(target: Current, name: string, argsText: string, text: string, delivery: "prompt" | "steer" | "followup"): Promise<void> {
         if (refetchingCommands) return;
         refetchingCommands = true;
+        const typedDraft = draftText;
         try {
             const fresh = await refreshCommands(target);
-            if (current !== target) return;
+            // 重取期间用户换了会话或改了草稿：这次回车作废，不发旧文字、不清新写的。
+            if (current !== target || draftText !== typedDraft) return;
             if (!fresh) {
                 notice = agentText("conversation.slash.listFailed");
                 bump();
@@ -1882,10 +1887,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
 
     /** 插件给的文字值里没写命名空间的文字引用补成所属插件（快照里的说明在服务端补过，交回的值与拒绝的文字在这里补）。 */
     const scopedText = (value: unknown, plugin: string | null): Text | null => {
-        if (typeof value === "string") return value;
-        if (typeof value !== "object" || value === null) return null;
-        if ((value as {kind?: unknown}).kind === "text") return (value as {ns?: string}).ns === undefined && plugin !== null ? {...(value as TextRef), ns: plugin} : value as TextRef;
-        return Object.values(value).every((item) => typeof item === "string") ? value as Text : null;
+        if (!isText(value)) return null;
+        return isTextRef(value) && value.ns === undefined && plugin !== null ? {...value, ns: plugin} : value;
     };
 
     /** 结果未知后再执行同一条（同一会话、同名、同参数）用同一个指令 id；有了确定结果或换了会话之后不再沿用。 */
@@ -1913,14 +1916,16 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             bump();
         };
         if (!result.ok) {
-            if (result.code === "unknown-slash-command") void refreshCommands(target);
+            // 这个会话没有这条命令了、或所属插件停用了：清单旧了，重取。
+            if (result.code === "unknown-slash-command" || result.code === "extension-revoked") void refreshCommands(target);
             if (result.code === "slash-command-rejected") {
                 const text = scopedText((result.detail as {readonly text?: unknown}).text, plugin);
                 show(text ?? agentText("conversation.slash.rejected", {name}));
                 return;
             }
             const key = unknown ? "conversation.slash.outcomeUnknown" : SLASH_FAILURE_KEYS[result.code as keyof typeof SLASH_FAILURE_KEYS];
-            show(key === undefined ? agentText("conversation.reject.other", {code: result.code}) : agentText(key, {name}));
+            // 表外的码：只读照通用的说明，其余写码（命令没有发送任何话，不说“发送失败”）。
+            show(key !== undefined ? agentText(key, {name}) : result.code === "read-only" ? agentText("conversation.reject.readOnly") : agentText("conversation.history.failed", {code: result.code}));
             return;
         }
         const value: unknown = result.value.value.value;

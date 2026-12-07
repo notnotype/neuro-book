@@ -148,7 +148,8 @@ export async function createTestSession(options: TestSessionOptions = {}): Promi
             hostContexts.push(context);
             return {read: async () => undefined, resolve: (uri) => uri};
         },
-        sessions: {get: (id) => Promise.reject(new Error(`the test session cannot open session ${id}`))},
+        // 只认这个会话自己（斜杠命令经它发会话指令）；别的会话测试会话打不开。
+        sessions: {get: (id, issuer) => (id === session.id ? Promise.resolve(session.raw.as(issuer)) : Promise.reject(new Error(`the test session cannot open session ${id}`)))},
         clock,
         // “全部放行”只是测试的一种显式策略，不是产品缺省。
         approve: options.approve ?? (async () => ({verdict: "allow", by: "test-policy"})),

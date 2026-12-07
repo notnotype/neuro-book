@@ -4453,6 +4453,68 @@ describe("插件的斜杠命令（conversation.md 输出 69）", () => {
         await until("运行中", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.runBusy" || undefined);
     });
 
+    test("结果未知：说明可以再执行，再执行同一条用同一个指令 id；表外的码：只读照通用的说明", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        const outcomes: ({ok: false; code: string} | null)[] = [{ok: false, code: "unknown-outcome"}, null, {ok: false, code: "read-only"}];
+        const seen: string[] = [];
+        const {client} = await w.window("sh-slash-unknown");
+        const gated = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
+            return async (input: {commandId: string; name: string}) => {
+                if (input.name !== "done") return target.runSlashCommand(input as never);
+                seen.push(input.commandId);
+                return outcomes.shift() ?? target.runSlashCommand(input as never);
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: gated});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        await until("结果未知", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.outcomeUnknown" || undefined);
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        await until("完成", () => (noticeOf(h) as {key?: string} | undefined)?.key === "slash.done" || undefined);
+        expect(seen[1]).toBe(seen[0]);
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        await until("只读", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.reject.readOnly" || undefined);
+        expect(seen[2]).not.toBe(seen[1]);
+    });
+
+    test("清单重取期间改了草稿：这次回车作废，不发旧文字", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        let hold: Promise<void> | null = null;
+        let release = () => undefined as void;
+        let fetched = 0;
+        const {client} = await w.window("sh-slash-edit");
+        const slow = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "snapshot") return Reflect.get(target, key, receiver);
+            return async (input: {sessionId: string}) => {
+                if (hold !== null) await hold;
+                const result = await target.snapshot(input);
+                fetched += 1;
+                return result;
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: slow});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        hold = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const before = fetched;
+        h.host.act({type: "composer.draftChanged", text: "/nosuch 旧的"});
+        h.host.act({type: "composer.submit", text: "/nosuch 旧的", delivery: "prompt"});
+        h.host.act({type: "composer.draftChanged", text: "新写的"});
+        hold = null;
+        release();
+        await until("重取回来", () => fetched > before || undefined);
+        // 之后照常发：只有这一句到了模型，旧文字没有发出。
+        endpoint.script("收到新写的");
+        h.host.act({type: "composer.submit", text: "新写的", delivery: "prompt"});
+        await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "收到新写的");
+        const users = h.ctx().messages.filter((message) => message.kind === "user").map((message) => (message as {blocks: readonly {text?: string}[]}).blocks.map((block) => block.text ?? "").join(""));
+        expect(users).toEqual(["新写的"]);
+    });
+
     test("清单可能旧：/名字 不在清单里先重取，重取后有就执行；还是没有就按普通文字发出", async () => {
         const w = await world({}, undefined, [slashPlugin]);
         let hide = true;

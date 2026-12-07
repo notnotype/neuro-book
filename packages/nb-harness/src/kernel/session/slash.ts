@@ -103,8 +103,11 @@ export interface SlashHost {
     readonly control: RunControl;
     readonly react: ReactHost;
     readonly commands: () => HostSlashCommands | undefined;
-    /** 会话指令以用户身份发出用的视图。 */
-    readonly api: () => SessionApi;
+    /**
+     * 命令里的会话指令以用户身份经它发出：宿主给的这个会话的视图（`SessionEnv.sessions.get`），宿主包在视图上的收尾（例如 fork 之后登记
+     * 父子关系）同样生效；用会话内部的视图会绕过它们。
+     */
+    readonly api: () => Promise<SessionApi>;
     readonly readOnly: () => string | null;
     readonly closed: () => boolean;
     /** 进行中的重新装配或装上；没有时为 null。 */
@@ -295,15 +298,14 @@ export class SlashCommands {
     /** 两种命令的上下文（extensions.md 输出 38、runtime.md 输出 135）。 */
     #ctx(args: {readonly commandId: string; readonly name: string}, entry: Entry, signal: AbortSignal, closed: () => boolean, outputs: Outputs): SlashCtx<any, any, any, any> | HostSlashCtx {
         const {core, react} = this.host;
-        const api = this.host.api();
         // 派生的指令 id：同一次命令里同一个方法、同样参数的第几次调用，与调用的先后无关；重发时同一个调用得同一个 id。
         const counts = new Map<string, number>();
-        const call = async <T>(method: string, params: unknown, invoke: (commandId: string) => Promise<T>): Promise<T | SlashClosed> => {
+        const call = async <T>(method: string, params: unknown, invoke: (view: SessionApi, commandId: string) => Promise<T>): Promise<T | SlashClosed> => {
             if (closed()) return CLOSED;
             const base = `${method}:${sha256(canonicalJson(params ?? null)).slice(0, 16)}`;
             const n = (counts.get(base) ?? 0) + 1;
             counts.set(base, n);
-            return invoke(`${args.commandId}:${base}:${n}`);
+            return invoke(await this.host.api(), `${args.commandId}:${base}:${n}`);
         };
         const base = {
             name: args.name,
@@ -314,18 +316,18 @@ export class SlashCommands {
                 const target = core.assembly.order.find((item) => item.definition.id === group);
                 return target === undefined ? undefined : settingsOf(core.stateAt(), target.definition) as Record<string, JsonValue>;
             },
-            compact: (params: {requirement?: string} = {}) => call("compact", params, (commandId) => api.compact({...params, commandId})),
-            reload: () => call("reload", {}, (commandId) => api.reload({commandId})),
-            clear: () => call("clear", {}, (commandId) => api.clear({commandId})),
-            fork: (params: {leaf?: string | null} = {}) => call("fork", params, (commandId) => api.fork({...params, commandId})),
-            setTitle: (title: string) => call("setTitle", {title}, (commandId) => api.setTitle({title, commandId})),
+            compact: (params: {requirement?: string} = {}) => call("compact", params, (view, commandId) => view.compact({...params, commandId})),
+            reload: () => call("reload", {}, (view, commandId) => view.reload({commandId})),
+            clear: () => call("clear", {}, (view, commandId) => view.clear({commandId})),
+            fork: (params: {leaf?: string | null} = {}) => call("fork", params, (view, commandId) => view.fork({...params, commandId})),
+            setTitle: (title: string) => call("setTitle", {title}, (view, commandId) => view.setTitle({title, commandId})),
         };
         // `session` 每次读都是此刻的（换过 Profile 后是新的）：getter 不能放进 `base` 再展开，展开会只求一次值。
         const live = <T extends object>(ctx: T): T => Object.defineProperty(ctx, "session", {get: () => react.session(), enumerable: true});
         if (entry.kind === "host") {
             return live({
                 ...base,
-                changeSettings: (patch: Readonly<Record<string, Readonly<Record<string, JsonValue>>>>) => call("changeSettings", patch, (commandId) => api.changeSettings({patch, commandId})),
+                changeSettings: (patch: Readonly<Record<string, Readonly<Record<string, JsonValue>>>>) => call("changeSettings", patch, (view, commandId) => view.changeSettings({patch, commandId})),
             }) as unknown as HostSlashCtx;
         }
         const id = entry.item.definition.id;
@@ -363,7 +365,7 @@ export class SlashCommands {
             },
             emit: write.emit,
             set: write.set,
-            changeSettings: (values: Readonly<Record<string, JsonValue>>) => call("changeSettings", values, (commandId) => api.changeSettings({patch: {[id]: values}, commandId})),
+            changeSettings: (values: Readonly<Record<string, JsonValue>>) => call("changeSettings", values, (view, commandId) => view.changeSettings({patch: {[id]: values}, commandId})),
         }) as unknown as SlashCtx<any, any, any, any>;
     }
 }

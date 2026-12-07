@@ -195,7 +195,9 @@ const SLASH_DETAILS = {
 } as const;
 function slashErrors() {
     const table: Record<string, TSchema> = {};
-    for (const code of slashCommandErrors) table[code] = code in SLASH_DETAILS ? SLASH_DETAILS[code as keyof typeof SLASH_DETAILS] : NoDetail;
+    // 两边都有的码（`log-broken`、`session-closed`）按打开会话的收：命令可能在打开那一步就失败，那时带存储给的详情（同 `commandErrorsOf`）。
+    const opening = new Set<string>(OPEN_CODES);
+    for (const code of slashCommandErrors) table[code] = code in SLASH_DETAILS ? SLASH_DETAILS[code as keyof typeof SLASH_DETAILS] : opening.has(code) ? Detail : NoDetail;
     for (const code of OPEN_CODES) table[code] ??= Detail;
     return table as {readonly [Code in (typeof slashCommandErrors)[number] | OpenCode]: Code extends keyof typeof SLASH_DETAILS ? (typeof SLASH_DETAILS)[Code] : Code extends OpenCode ? typeof Detail : typeof NoDetail};
 }

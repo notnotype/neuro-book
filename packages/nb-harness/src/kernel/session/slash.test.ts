@@ -454,7 +454,12 @@ function hostWorld(slashCommands?: SessionEnv["slashCommands"], compaction?: Ses
         models: model.port,
         tools: {declarations: () => [], create: () => Promise.reject(new Error("no tools"))},
         resources: () => ({read: async () => undefined, resolve: (uri) => uri}),
-        sessions: {get: () => Promise.reject(new Error("no sessions"))},
+        // 斜杠命令经它取这个会话的视图发会话指令。
+        sessions: {get: async (id, issuer) => {
+            const found = sessions.find((session) => session.id === id);
+            if (found === undefined) throw new Error(`no session ${id}`);
+            return found.as(issuer);
+        }},
         clock: createTestClock(),
         approve: async () => ({verdict: "allow", by: "test-policy"}),
         ...(slashCommands === undefined ? {} : {slashCommands}),

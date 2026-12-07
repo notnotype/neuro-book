@@ -194,14 +194,12 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
     // 之后 RunControl 的监听者才向订阅者发 broken 状态帧，订阅者在帧里重入时扩展已全部失效（runtime.md 输出 128）。
     core.onBroken(() => mounts.abortAll());
     const control = new RunControl(core);
-    // 命令里的会话指令以用户身份发出：用一个与会话共用内部对象的用户视图，第一次用到时建。
-    let userApi: SessionApi | null = null;
     const slash = new SlashCommands({
         core,
         control,
         react,
         commands: () => env.slashCommands,
-        api: () => (userApi ??= buildApi(env, core, state.readOnly, {kind: "user"}, state)),
+        api: () => env.sessions.get(core.header.id, {kind: "user"}),
         readOnly: () => state.readOnly,
         closed: () => state.closed,
         assemblyBusy: () => assemblyBusy(state),

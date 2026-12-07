@@ -361,8 +361,8 @@
             "outcomeUnknown": "/{{name}} 的结果未知，可以再执行一次",
             "leafChanged": "对话变了，/{{name}} 没有写进去",
             "revoked": "/{{name}} 所在的插件已停用",
-            "argsTooLarge": "参数太长",
-            "listFailed": "读不到命令清单"
+            "argsTooLarge": "/{{name}} 的参数太长，改短一些再执行",
+            "listFailed": "读不到命令清单，文字还在输入框里，稍后再发"
         },
         "reload": {
             "running": "运行中不能重新读取，先停止。",
