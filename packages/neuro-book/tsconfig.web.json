@@ -32,6 +32,7 @@
     "vueCompilerOptions": {
         "checkUnknownProps": true,
         "checkUnknownEvents": true,
+        "checkUnknownComponents": true,
         "dataAttributes": ["data-*"]
     }
 }

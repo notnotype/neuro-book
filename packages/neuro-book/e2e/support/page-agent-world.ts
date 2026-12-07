@@ -111,13 +111,6 @@ export async function openConversation(page: Page, world: AgentWorld): Promise<v
     await expect(composer(page)).toBeVisible();
 }
 
-export async function newSession(page: Page): Promise<void> {
-    await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("新建 Agent 会话");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("[data-agent-welcome]")).toBeVisible();
-}
-
 export async function send(page: Page, text: string): Promise<void> {
     // 新会话还在载入时输入框是只读的，这时打的字被丢掉、回车什么也不发。
     await expect(composer(page)).toBeEditable();

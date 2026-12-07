@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00059-site-novels
 issueId: null
 status: active
-updated: 2026-12-03
+updated: 2026-12-07
 ---
 
 # 官方小说站（novels.neurobook.net）
@@ -18,6 +18,7 @@ updated: 2026-12-03
 - 静态宣传官网（`neurobook.net`）：[w00056-homepage-rewrite](../w00056-homepage-rewrite/README.md)。
 - 设计提案与架构决策：[`docs/proposals/site-novels.md`](../../../docs/proposals/site-novels.md)（`accepted`，2026-12-03 定稿）、[ADR 0065](../../../docs/adr/0065-official-site-subdomain-expansion-and-first-party-auth.md)、[ADR 0066](../../../docs/adr/0066-official-site-novels-content-and-comment-model.md)。
 - 目标合同（`planned`）：[`site.novels`](../../../docs/specs/site/novels.md)、[`site.novels-comments`](../../../docs/specs/site/novels-comments.md)，以及 [`site.operations`](../../../docs/specs/site/operations.md) 与 [`site.oauth-provider`](../../../docs/specs/site/oauth-provider.md) 的增量 `planned` 条目。
+- 自主推进待确认清单：[`pending-confirmations.md`](pending-confirmations.md)。
 
 ## 站群长期设想（开发者 2026-12-03）
 
@@ -43,8 +44,8 @@ updated: 2026-12-03
 | Task | 状态 | 内容 |
 |---|---|---|
 | [t01](tasks/t01-architecture-and-proposal/README.md) | `done` | 站群蓝图与小说站完整设计提案（含两路独立设计审查、ADR 0065/0066 与 `planned` Spec 定稿） |
-| [t02](tasks/t02-markdown-core-extract/README.md) | `planned` | 抽出零前端依赖的 `@notnotype/nb-markdown-core` 方言词法与计字包 |
-| [t03](tasks/t03-identity-and-server-foundation/README.md) | `planned` | 账号一方派生会话检验与 `nb-site-server` 按配置装配及备份升级 |
+| [t02](tasks/t02-markdown-core-extract/README.md) | `done` | 抽出零前端依赖的 `@notnotype/nb-markdown-core` 方言词法与计字包（[`plan.md`](tasks/t02-markdown-core-extract/plan.md)） |
+| [t03](tasks/t03-identity-and-server-foundation/README.md) | `active` | 账号一方派生会话检验与 `nb-site-server` 按配置装配及备份升级 |
 | [t04](tasks/t04-novels-backend-and-comments/README.md) | `planned` | 小说站后端模块（合同、发布、导入、三类评论与段评迁移）与黑盒合同测试 |
-| [t05](tasks/t05-novels-web-design-review/README.md) | `planned` | 小说站前端设计评审（书库、详情、沉浸阅读与段评抽屉、创作工作台） |
+| [t05](tasks/t05-novels-web-design-review/README.md) | `done` | 小说站前端设计评审（书库、详情、沉浸阅读与段评抽屉、创作工作台，3 轮 12 题定稿） |
 | [t06](tasks/t06-novels-web-and-deploy/README.md) | `planned` | 小说站前端实现（`nb-site-novels-web`）、条款更新、容器压测与上线部署 |

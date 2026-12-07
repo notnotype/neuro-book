@@ -137,6 +137,9 @@ Agent 作为内置插件接入 NeuroBook：以 master 的 nb-harness 为底座�
 | [t44](tasks/t44-task-list-followups/README.md) | 后台任务清单的余项：补断言晋升、内核停止的收口、验收 2 的偶发 | t42 |
 | [t45](tasks/t45-openrouter-app-attribution/README.md) | 给 OpenRouter 的请求带应用归属请求头，未开工 | 官方站的域名与隐私说明（w00037、w00053） |
 | [t46](tasks/t46-profile-extensions-by-id/README.md) | Profile 声明按 id 引用扩展，模式控件跟着模式扩展走，修插件 Profile 切换模式报 unknown-extension；完成：合入 master | — |
+| [t47](tasks/t47-agent-slash-commands/README.md) | Agent 输入框的斜杠命令注册点：扩展与宿主登记命令，内置命令迁到同一机制；完成：合入 master，Spec 按逐句核对晋升 | t20 |
+| [t48](tasks/t48-slash-command-model-calls/README.md) | 斜杠命令调模型并记进会话费用，未开工 | t47 |
+| [t49](tasks/t49-slash-command-result-display/README.md) | 命令写进会话的内容在对话里显示，未开工 | t47 |
 | [t23](tasks/t23-session-history/README.md) | Agent 查询会话历史：分页、搜索、视角，搁置 | t14 |
 | [t24](tasks/t24-workflow-integration/README.md) | Workflow 与 Agent 的对接，搁置 | t14 |
 | [t13](tasks/t13-history/README.md) | nb-history 接入与文件变更感知（优先级不高，排到末尾） | t08、t12 |

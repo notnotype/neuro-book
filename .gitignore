@@ -40,8 +40,6 @@ product/
 /.agents/*
 !/.agents/AGENTS.md
 !/.agents/README.md
-!/.agents/roles/
-!/.agents/roles/**
 !/.agents/skills/
 !/.agents/skills/**
 !/.agents/issues/

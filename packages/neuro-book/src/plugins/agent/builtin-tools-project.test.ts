@@ -4,7 +4,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {readFile, realpath, rm, writeFile, mkdir} from "node:fs/promises";
+import {mkdtemp, readFile, realpath, rm, writeFile, mkdir} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
@@ -22,7 +22,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {definitionAt} from "nbook/manifest";
 import {filesBackendPlugin} from "nbook/plugins/files/backend/plugin";
 import {descriptor} from "nbook/plugins/files/plugin";
-import {workspaceFilesKey} from "nbook/plugins/files/shared/contracts";
+import {SCHEMES_POINT, workspaceFilesKey} from "nbook/plugins/files/shared/contracts";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import {createProjectRegistry} from "nbook/server/projects/registry";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
@@ -34,6 +34,8 @@ import {builtinTools} from "./backend/builtin";
 import {approvalPreview} from "./backend/builtin/preview";
 import {shellBackground} from "./backend/builtin/shell-background";
 import {JobCenter} from "./backend/jobs/center";
+import {agentSchemes} from "./backend/schemes";
+import {SessionRelations} from "./backend/subagents/relations";
 import {createPermissionHook} from "./backend/permissions";
 import {ProjectNameTable} from "./backend/project-names";
 import {filesFor, sessionArtifacts, sessionResources} from "./backend/resources";
@@ -62,7 +64,7 @@ afterAll(async () => {
  * 会话的主项目是场地里真实登记的项目，按 id 给（与产品的会话头一样，不是短名）。`preview` 走审批向导的试算，与工具共用行锚快照。
  * 主项目的短名从场地真实的项目管理取（`names`），与 `nbook.agent` 一样。
  */
-async function scene(): Promise<{readonly files: WorkspaceFiles; readonly names: ProjectNameTable; readonly book: string; readonly project: string; readonly other: {readonly id: string; readonly name: string}; readonly session: SessionFiles; readonly loose: SessionFiles; run(tool: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>; preview(tool: string, args: Readonly<Record<string, unknown>>): Promise<unknown>}> {
+async function scene(): Promise<{readonly files: WorkspaceFiles; readonly names: ProjectNameTable; readonly book: string; readonly project: string; readonly other: {readonly id: string; readonly name: string}; readonly otherRoot: string; readonly session: SessionFiles; readonly loose: SessionFiles; run(tool: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>; runLoose(tool: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>; preview(tool: string, args: Readonly<Record<string, unknown>>): Promise<unknown>}> {
     const held: {files: WorkspaceFiles | null; projects: ProjectsService | null} = {files: null, projects: null};
     const consumer: PluginDefinition = {id: "nbook.agent", entries: [defineEntry({
         id: "server",
@@ -76,6 +78,19 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly names:
         },
     })]};
     const silent = {error: () => undefined};
+    // 真实的 `sessions://` 方案（没有作品的会话的工作目录 `session://` 改写到它）：会话目录由内核建，这里替 s2 先建好。
+    const sessionsRoot = await mkdtemp(join(tmp, "sessions-"));
+    await mkdir(join(sessionsRoot, "s2"));
+    const none = () => () => undefined;
+    const {sessions} = agentSchemes({
+        sessionsRoot, profilesRoot: join(sessionsRoot, "..", "profiles"), tempContainer: null, docsRoot: null,
+        evalDocs: {container: join(sessionsRoot, "..", "eval"), names: () => []},
+        listSessions: () => Promise.resolve([]), onSessionsChanged: none, onProfilesChanged: none, report: () => undefined,
+        profiles: () => [], relations: new SessionRelations(),
+        activity: () => [], allowedAgents: () => [],
+        skills: {userRoot: join(sessionsRoot, "..", "skills"), list: () => [], item: () => undefined, onChanged: none, allowed: () => new Set()},
+    });
+    const sessionsPlugin: PluginDefinition = {id: "nbook.test-sessions", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], contributions: [{capability: SCHEMES_POINT, id: "sessions", declaration: {}}], activate: () => ({contributions: {[SCHEMES_POINT]: {sessions}}})})]};
     // 场地里另有一部作品：根列表里它不是会话的主项目。
     const other = {id: "", name: ""};
     const h = await projectHarness(tmp, {prepare: async ({root, stateRoot, home}) => {
@@ -87,6 +102,7 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly names:
     }, plugins: [
         createDiagnosticsPlugin({location: "server", store: createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)}),
         definitionAt("server", descriptor, filesBackendPlugin),
+        sessionsPlugin,
         consumer,
     ]});
     harnesses.push(h);
@@ -98,28 +114,36 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly names:
     const jobs = new JobCenter({clock: createTestClock(), limits: () => ({perSession: 8, global: 16}), newId: () => crypto.randomUUID()});
     const stores = new SessionEditStores();
     const tools = builtinTools(stores, NO_OWNER_ROOTS, async () => ({ok: true}), shellBackground(jobs, {now: () => 0}));
-    const built = new Map<string, ToolImplementation>();
+    /** 没有主项目的会话（bot 会话一类）：不带 `project`，只能经 `projects://` 碰作品。 */
+    const looseContext = {sessionId: "s2", profile: "p"} as ToolSessionContext;
+    /** 按会话上下文造一个“按工具名执行”的函数；每个会话各自缓存工具实例（编辑快照在实例里，跨会话不共用）。 */
+    const runnerFor = (session: ToolSessionContext): ((tool: string, args: Readonly<Record<string, unknown>>) => Promise<ToolResult>) => {
+        const built = new Map<string, ToolImplementation>();
+        return async (tool, args) => {
+            let implementation = built.get(tool);
+            if (implementation === undefined) {
+                // 内置工具不登记任务：给一个总是交回 unavailable 的。
+                const services = {resources: sessionResources(files, session, tool, NO_OWNER_ROOTS, names), artifacts: sessionArtifacts(files, session), jobs: {begin: () => ({ok: false as const, code: "unavailable" as const})}};
+                implementation = await tools[tool]!.create(session, services);
+                built.set(tool, implementation);
+            }
+            const call = {signal: new AbortController().signal, callId: "call-1", sessionId: session.sessionId, initial: undefined, read: () => undefined} as unknown as ToolContext;
+            return await implementation.execute(args, call) as ToolResult;
+        };
+    };
     return {
         files,
         names,
         book: join(h.root, "Book"),
         project: h.project.id,
         other,
+        otherRoot: join(h.root, "Other"),
         // 没有主项目的会话（bot 会话一类）。
-        loose: filesFor(files, NO_OWNER_ROOTS, names)({sessionId: "s2", profile: "p"} as ToolSessionContext, null),
+        loose: filesFor(files, NO_OWNER_ROOTS, names)(looseContext, null),
         session: filesFor(files, NO_OWNER_ROOTS, names)(context, null),
         preview: (tool, args) => approvalPreview(tool, args, filesFor(files, NO_OWNER_ROOTS, names)(context, tool), stores, context.sessionId, new AbortController().signal),
-        run: async (tool, args) => {
-            let implementation = built.get(tool);
-            if (implementation === undefined) {
-                // 内置工具不登记任务：给一个总是交回 unavailable 的。
-                const services = {resources: sessionResources(files, context, tool, NO_OWNER_ROOTS, names), artifacts: sessionArtifacts(files, context), jobs: {begin: () => ({ok: false as const, code: "unavailable" as const})}};
-                implementation = await tools[tool]!.create(context, services);
-                built.set(tool, implementation);
-            }
-            const call = {signal: new AbortController().signal, callId: "call-1", sessionId: "s1", initial: undefined, read: () => undefined} as unknown as ToolContext;
-            return await implementation.execute(args, call) as ToolResult;
-        },
+        run: runnerFor(context),
+        runLoose: runnerFor(looseContext),
     };
 }
 
@@ -274,6 +298,92 @@ describe("内置工具在 project:// 上", () => {
         expect(looseText).not.toContain(other.id);
         expect(looseText.split("\n").filter((line) => theirs.test(line))).toHaveLength(1);
     }, 30_000);
+});
+
+describe("没有作品的会话经 projects://<短名或 id>/… 用文件类内置工具（w00043 t34 切片 1 的核对：断言现状，不改产品）", () => {
+    /** 同一组操作，按短名与按 id 各做一遍；每遍用自己的文件，互不影响。会话没有主项目，地址原样写在工具结果里。 */
+    const forms = (other: {readonly id: string; readonly name: string}) => [{form: "短名", ref: other.name, file: "short"}, {form: "id", ref: other.id, file: "byid"}] as const;
+
+    it("read、glob、grep、edit、write 对另一部作品的两种写法都读得到、写得进；结果里的地址是调用方写的那一种，短名写法不露出项目 id", async () => {
+        const {other, otherRoot, runLoose} = await scene();
+        for (const {ref, file} of forms(other)) {
+            const base = `projects://${ref}`;
+            const address = `${base}/${file}.md`;
+            await writeFile(join(otherRoot, `${file}.md`), "甲\n乙\n");
+            /** 短名写法的结果里不该出现项目 id（写成 id 时地址本身就带着它）。 */
+            const noId = (result: unknown): void => {
+                if (ref !== other.id) expect(JSON.stringify(result)).not.toContain(other.id);
+            };
+
+            const read = await runLoose("nbook.agent.read", {path: address});
+            expect(read).not.toMatchObject({status: "error"});
+            const [header, ...body] = read.text.split("\n");
+            expect(header).toMatch(/^\[.+#[0-9A-F]{4}\]$/u);
+            expect(header!.startsWith(`[${address}#`)).toBe(true);
+            expect(body).toEqual(["1:甲", "2:乙"]);
+            noId(read);
+            const tag = /#([0-9A-F]{4})\]/u.exec(read.text)![1]!;
+
+            // 搜索的范围用 `path` 给：没有主项目时缺省范围是会话目录。`.nbook/project.json` 里有项目 id：要是扫了又没过滤，这里会露出来。
+            const glob = await runLoose("nbook.agent.glob", {pattern: "**/*", path: base});
+            expect(glob.text.split("\n")).toContain(address);
+            expect(glob.text).not.toContain(".nbook");
+            noId(glob);
+            const grep = await runLoose("nbook.agent.grep", {pattern: "乙|\"id\"", path: base});
+            expect(grep.text.split("\n")).toEqual([address, "2:乙"]);
+            expect(grep.text).not.toContain(".nbook");
+            noId(grep);
+
+            const edited = await runLoose("nbook.agent.edit", {input: `[${address}#${tag}]\nPUT 2.=2:\n+丙\n`});
+            expect(edited).not.toMatchObject({status: "error"});
+            expect(edited.details).toEqual({mode: "hashline", files: [{address, status: "written"}]});
+            noId(edited);
+            expect(await readFile(join(otherRoot, `${file}.md`), "utf8")).toBe("甲\n丙\n");
+
+            const created = await runLoose("nbook.agent.write", {path: `${base}/新/${file}.md`, content: "新\n"});
+            expect(created.text).toContain(`${base}/新/${file}.md`);
+            expect(created.details).toEqual({files: [{address: `${base}/新/${file}.md`, status: "written"}]});
+            noId(created);
+            expect(await readFile(join(otherRoot, "新", `${file}.md`), "utf8")).toBe("新\n");
+        }
+    }, 60_000);
+
+    it("shell 里 cat、重定向写、grep -r 都认 projects://<短名或 id>/…；没有主项目时工作目录是会话目录，不是那部作品", async () => {
+        const {other, otherRoot, runLoose} = await scene();
+        const sessionHome = /\/sessions-[^/]+\/s2\/home$/u;
+        for (const {ref, file} of forms(other)) {
+            const base = `projects://${ref}`;
+            await writeFile(join(otherRoot, `${file}.md`), "甲\n乙\n");
+            const shell = await runLoose("nbook.agent.shell", {command: `pwd; cat ${base}/${file}.md; echo 壳 > ${base}/shell-${file}.md; grep -r 乙 ${base}`});
+            expect(shell).not.toMatchObject({status: "error"});
+            expect(shell.details).toMatchObject({exitCode: 0});
+            const lines = shell.text.split("\n");
+            expect(lines[0]).toMatch(sessionHome);
+            expect(lines.slice(1, 3)).toEqual(["甲", "乙"]);
+            // 现状：shell 把地址换成真实路径交给命令，grep -r 输出的是作品目录的本机路径，不是地址（主项目的 pwd 同样是本机路径）。
+            expect(lines[3]).toBe(`${await realpath(otherRoot)}/${file}.md:乙`);
+            expect(await readFile(join(otherRoot, `shell-${file}.md`), "utf8")).toBe("壳\n");
+        }
+        // 受保护目录同样不露出。
+        const refused = await runLoose("nbook.agent.shell", {command: `cat projects://${other.name}/.nbook/project.json`});
+        expect(refused).toMatchObject({status: "error", code: "protected-path"});
+        expect(refused.text).toContain(`projects://${other.name}/.nbook/project.json`);
+        expect(refused.text).not.toContain(other.id);
+    }, 60_000);
+
+    it("失败文字：没登记的短名是 not-found，项目控制目录是 protected-path，project:// 是 no-project；glob 把地址写进 pattern 不报错、只是没有匹配（范围要用 path 给）", async () => {
+        const {other, otherRoot, runLoose} = await scene();
+        await writeFile(join(otherRoot, "a.md"), "甲\n");
+        const base = `projects://${other.name}`;
+        expect(await runLoose("nbook.agent.read", {path: "projects://nope/a.md"})).toMatchObject({status: "error", code: "not-found", text: "not-found: 没有登记项目 nope"});
+        expect(await runLoose("nbook.agent.read", {path: `${base}/.nbook/project.json`})).toMatchObject({status: "error", code: "protected-path"});
+        expect(await runLoose("nbook.agent.write", {path: `${base}/.nbook/x.json`, content: "x"})).toMatchObject({status: "error", code: "protected-path"});
+        expect(await runLoose("nbook.agent.read", {path: "project://a.md"})).toMatchObject({status: "error", code: "no-project", text: "no-project: 这个会话不属于任何作品，project:// 不可用"});
+        expect(await runLoose("nbook.agent.write", {path: "project://a.md", content: "x"})).toMatchObject({status: "error", code: "no-project"});
+        // 现状：模式里带地址时按相对模式搜会话目录，什么也搜不到，也不提示。
+        expect(await runLoose("nbook.agent.glob", {pattern: `${base}/*.md`})).toMatchObject({text: "没有匹配", details: {matches: 0}});
+        expect(await runLoose("nbook.agent.grep", {pattern: "甲"})).toMatchObject({text: "没有匹配"});
+    }, 60_000);
 });
 
 describe("本书的短名写法（docs/specs/agent/resources.md 输出 1）", () => {

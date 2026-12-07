@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t05-novels-web-design-review
-status: active
-updated: 2026-12-04
+status: done
+updated: 2026-12-07
 ---
 
 # 小说站前端设计评审（书库、详情、沉浸阅读与段评抽屉、创作工作台）
@@ -15,7 +15,7 @@ updated: 2026-12-04
 
 ## 当前状态
 
-2026-12-04 第 1 轮（读者端）已由开发者拍板定稿；开始第 2 轮设计评审（创作工作台、作品/卷章管理、章节在线编辑器与版本历史、`.txt`/`.md` 两步导入向导，以及轻量管理员治理入口）。
+2026-12-07 已完成全部 3 轮前端设计评审（`review` v1–v3，共 12 题全部作答并确认，最后答复 `20261207T110242242Z-a2717355`），所有第 1–3 轮 Lab 静态稿已合入 `master`（第 3 轮快进提交 `00d06a1d7`，21 个场景，串行 `vitest` / `architecture.test.ts` / `tsc` / `vue-tsc` 全绿，`lab:shot` 零溢出零裁切）；`review` 产物与本 Task 收口关闭。
 
 ## 已定决策
 
@@ -33,6 +33,34 @@ updated: 2026-12-04
 7. **沉浸阅读页与段评抽屉**：采用 **A 页边气泡 + 去顶栏 + 并栏抽屉**（桌面端去顶栏，稿面顶行保留返回书名锚点，右下角轻浮工具组，右侧页边悬停气泡，开抽屉时暖纸左移与停靠抽屉并读、抽屉限容器高内滚动且发表栏常驻底部；1180px 以下自动退化为右侧磨砂覆盖；390px 手机端轻工具组收进纸面顶行、行内段评角标 >= 24×24、底部抽屉与轻点 0 评论段底部两段式轻确认条）。
 8. **作品详情页与读者端边界态**：按第 1 轮定稿——作品详情页顶部固定 36px 导航轨（`public` 留空、`unlisted` 原地放「仅凭链接可见」徽标，零垂直位移）、缺封面素纸护封、390px 紧凑左封右元信息横排、下部 `Tabs` 切换「目录（默认，去框化按卷折叠）」与「作品评论（作者置顶、脱敏占位、两层回复）」；读者端筛选空态、纯享模式、`409 revision_outdated` 原地保草稿警示条、章末与抽屉「改稿前的段评」均照此实现。
 
+第 2 轮评审板答复（开发者 2026-12-07，`review` v2，答复 `20261207T083444378Z-c13c7a24`）：
+
+9. **作品卷章管理与章节编辑器骨架**：选 **B 一体化左目录树 + 右稿面工作台（`a1-workbench`）**；批注「两种都可以，融合一下」。会话拍板（2026-12-07）：**默认一体化工作台（280px 左目录树 + 右专注稿面），支持折叠左树进入纯专注写作，并保留可切换的「目录总表」视图（批量排期、双轨状态/字数/更新时间）与「作品设置」视图**。
+10. **`.txt` / `.md` 两步导入核对预览容器**：选 **B 宽屏 `Dialog`（`b2-dialog`）**；批注指出「检测到 3 处无法识别的字符」横幅（`@notnotype/nb-ui` `Banner`）随有无通知 `v-if` 插拔导致布局重排，违反 `ui-development-spec.md` 第 3 节第 4 条。会话拍板（2026-12-07）：**单建 planned 任务 [`w00061-nb-ui-banner-deprecation` / `t01-deprecate-and-migrate-banner`](../../../w00061-nb-ui-banner-deprecation/tasks/t01-deprecate-and-migrate-banner/README.md) 退役流内插拔 `Banner` 并迁移全仓 8 个文件 19 处产品调用方**；小说站第 3 轮草稿与后续实现零条件插拔 `Banner`，统一改为固定状态槽、顶栏状态胶囊/浮层明细、`Dialog` 页脚 `status` 行或原地失败态。
+11. **章节版本历史与只读预览**：采用 **A 独立宽 `Dialog`（`c2-dialog`）**（左 280px 版本清单 + 右宋体全文只读预览与回滚二次确认）。
+12. **创作中心总览、作品设置与异常边界态**：确认同意（`r2-studio-and-states: true`）；条件插拔的 `<Banner>`（`settings-removed`、`409`/`422` 冲突与错误条）在第 3 轮草稿中统一改为零位移落位。
+13. **阅读界面精修与读者入口/翻页动效**：会话拍板（2026-12-07）四项全做，并出第 3 轮静态稿与评审板验证：
+    - **入场过渡**：书库/详情进章节的柔和转场；
+    - **切章动画**：上一章/下一章按推进方向短距滑移淡入淡出（消费 `--motion-*` / `--ease-layout`，尊重 `prefers-reduced-motion`）；
+    - **可选横排分页模式**：默认连续滚动，阅读设置可切「翻页模式」（按视口分栏/分页，点击左右缘或方向键翻页 + 页码进度 + 拟物克制翻页过渡）；
+    - **纸面排版精修**：微调纸面材质/边线层次、章标题版式、段首距与行距韵律、页边装饰与页眉页脚书房感，仍消费 `nbook` 主题 token 与零硬编码 hex。
+14. **文档与 Skill 反思回写**：会话批准（2026-12-07）三项并落库——`Banner.md` 修正 `error` → `danger` 与退役说明、`ui-development-spec.md` 第 8 节新增条件提示零位移自检项、`.agents/skills/design-review/SKILL.md` 补强多轮发布显式 `--title`。
+
+第 3 轮评审板答复（开发者 2026-12-07，`review` v3，答复 `20261207T105908563Z-52b828df` 与 `20261207T110242242Z-a2717355`）：
+
+15. **横排分页桌面默认形态（`reader-paged-layout`）**：采用 **B 宽屏双页对开（`paged-spread`）**；默认阅读模式仍为连续滚动，切入横排分页后在宽屏（`>=1160px`）默认双页对开，展开段评抽屉或窄屏自动退回单页居中（390px 永远单页），单页模式保留在阅读设置里可随时切换。
+16. **阅读页章扉版式（`reader-folio-style`）**：**两种都支持、用户可在阅读设置中切换，默认 B 居中典籍章扉（`centered`）**（开发者批注：「这两种应该都支持，用户可选」）；滚动与分页首叶共用所选章扉（居中细线章号 + 菱纹 vs 左齐 `CH. N`），正式实现在桌面与手机滚/翻页 `Aa` 浮层统一提供切换。
+17. **融合创作工作台与全零位移状态轨（`r3-studio-fused-confirm`）**：确认定稿（`true`，`20261207T110242242Z-a2717355`）——默认 `280px` 左目录树 + 右专注稿面，支持一键折叠左树进入纯专注写作，顶栏切换「目录总表」与「作品设置」（3 列可见性单选、`38px` 固定分享链接槽），版本历史采用独立宽 `Dialog`；全部 `409`/`422` 与管理员下架提示收进常驻定高状态轨零位移；390px 顶栏双行折排保底。
+18. **宽屏导入核对 Dialog 零位移方案（`r3-import-zero-shift-confirm`）**：确认定稿（`true`）——采用 `size="xl"` 宽屏 `Dialog`，彻底去除条件插拔 `Banner`，无异常、GB18030 乱码告警、超 200 章禁直发与 `409 toc_conflict` 统一复用固定 `36px` 顶轨与底栏状态槽；390px 窄屏底栏折行不截断。
+19. **阅读页纸面精修、动效与零位移段评抽屉（`r3-reader-entry-drawer-confirm`）**：确认定稿（`true`）——详情展纸入场、切章与翻页过渡仅驱动 `transform` / `opacity` 并尊重 `prefers-reduced-motion`；`nbook` token 书房纸面、`28×28` 去框页边数字（双页对称落左右外页白）、双细线作者手笺、`--bg-sidebar` 停靠抽屉及 `409 revision_outdated` 常驻 `44px` 底部状态槽。
+
+## 交付产物与验证摘要
+
+- **Lab 静态稿（`packages/neuro-book/src/plugins/lab/web/drafts/w00059-t05/`）**：第 1 轮（`196886dcf`）、第 2 轮（`dc63d8fe1`）、第 3 轮（`00d06a1d7`，含 `NovelsReaderR3`、`NovelsStudioR3`、`NovelsImportDialogR3`、`samples-r3.ts`、`fixtures.ts`）。
+- **评审板产物（`artifacts/review/`）**：`v1`（`2a39122d5`，`r1/` 27 张 WebP）、`v2`（`6e5be39b6`，`r2/` 35 张 WebP）、`v3`（`b12969866d`，`r3/` 43 张 WebP，总目录 `4.38 MiB`），完整原图留本地 `.local/agent/works/w00059-site-novels/tasks/t05-novels-web-design-review/shots/`。
+- **验证**：第 3 轮最终编辑后串行通过 `vitest`（`index.dom.test.ts` 11/11）、`architecture.test.ts`（12 pass）、`tsc --noEmit`、`vue-tsc`（`tsconfig.web.json` 与 `tsconfig.browser-test.json`），静态扫描 `*R3*.vue` 代码行零 hex / `Banner` / `cubic-bezier(`，`r3-v1`（43 张）与 `r3-v2`（15 张复拍）`lab:shot` 均零溢出零裁切，PIL 像素比对验证关键零位移状态（含 `settings-unlisted` vs `settings-removed` 删除按钮同在 `y=736..764`）。
+- **关联上游任务**：[`w00061-nb-ui-banner-deprecation / t01-deprecate-and-migrate-banner`](../../../w00061-nb-ui-banner-deprecation/tasks/t01-deprecate-and-migrate-banner/README.md)（`planned`）。
+
 ## 下一步
 
-咨询 `@designer` 顾问并搭建第 2 轮 Lab 真实 `nb-ui` 静态稿（创作工作台与作品设置、卷章管理与章节编辑器/版本历史、`.txt`/`.md` 两步导入向导），通过检查并合入 `master`，截桌面与保底窄屏图后经 `nbdev artifact publish` 发布第 2 轮评审板 `review` v2。
+本设计评审任务已完成；后续按依赖推进 `w00059` 的实现任务：`t02`（`@notnotype/nb-markdown-core`）→ `t03`（身份与 `nb-site-server` 底座）→ `t04`（小说站后端与三类评论）→ `t06`（`nb-site-novels-web` 前端实现与部署，直接按本 Task 第 1–19 条定稿决策与 Lab 第 3 轮稿落地，并在开工前把新增的阅读页分页/双章扉等行为同步补入 `planned` Spec）。

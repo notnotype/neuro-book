@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t34-cross-project-tools
-status: in-progress
+status: done
 updated: 2026-12-07
 ---
 
@@ -24,8 +24,13 @@ updated: 2026-12-07
 2026-12-07 经 nbdev 新建，尚未开工。
 
 - 2026-12-07 第 1 片（Sonnet，`61f404ef8`，分支 `w00043-t34/books`，[报告](evidences/s1-probe-report.txt)）：没有作品的会话经 `projects://<短名或 id>/…` 用 `read`、`glob`、`grep`、`edit`、`write`、`shell`，全都通，无产品缺陷；探针用例已加进 `builtin-tools-project.test.ts`。要写进跨作品 Agent 提示词的三点：`glob` 的范围只能用 `path` 给（写进 `pattern` 只回“没有匹配”）、没有主项目时 `grep` 不给 `path` 只搜会话目录、没有主项目时 `shell` 的工作目录是会话目录且没有 `$NBOOK_PROJECT`。
+- 2026-12-07 代码已并入 master（合并提交 `aa6eaa777`，分支 `w00043-t34/books`），Spec 已改字面并晋升：[`canon/agent-tools.md`](../../../../../docs/specs/canon/agent-tools.md) 去掉 t34 的全部 `（planned）`（整份仍是 `planned`，frontmatter 不动），补“实现合同”与三条证据；[`agent/permissions.md`](../../../../../docs/specs/agent/permissions.md)、[`bots/main-conversation.md`](../../../../../docs/specs/bots/main-conversation.md)、[`agent/builtin-profiles.md`](../../../../../docs/specs/agent/builtin-profiles.md) 各去掉 t34 的一处标记。逐句核对见 `/tmp/w00043-t34/review/promo.txt`、实现审查 `/tmp/w00043-t34/review/impl.txt`、修正报告 `/tmp/w00043-t34/fix-report.txt`（`/tmp` 里的文件不入库）。
+- 保留 `（planned）` 的：`canon_tags`（输出 14）与输出 23a 到 23f 加进来时同样带 `project` 那一句（输出 27），它们属 w00039 的别的 Task，随各自的输出去标。已知限制里“写别的书时那本书的 `AGENTS.md` 不进开场”一条无断言，已从 Spec 删掉（是既有行为的重述）。
+- 已知限制补了一条：分页续读的提示不带 `project`，读别的书时照提示续读而漏写会得到 `cursor-stale` 或 `no-project`，不加机制。
+- 与计划不同的实现取舍：作品标注的写入与还原回话成功与世界侧失败都标，取书失败不标；读取方法（含 `schema`、`history`）只在写了 `project` 时标。
+- 没有断言、留在 Spec 里按“窄边角”不补的几句：作品层规则文件里写 `subject` 规则、星璃岗位的工具集含设定工具、临时帮手仍不带设定工具、验收 14 里 `unknown-project` 经真实 eval 抛 `ToolCallError`（方法返回值与 eval 里 `invalid-arguments` 的转换各有断言）。
+
 
 ## 下一步
 
-1. 计划第 2 稿已按设计审查改好（[处理表](evidences/design-review-disposition.txt)）；写 planned Spec，派 coder（Sonnet high）做第 2–6 片。Spec 要等 t48 提交 `canon/agent-tools.md` 之后再写。
-2. 与 w00039 t48（情节统一）协调：t48 计划往 `canon` 对象加的新方法要走同一个取书函数；`docs/specs/canon/agent-tools.md` 在主工作区有 t48 那边的未提交改动，写 Spec 前先看它是否已提交。
+无。另：w00039 t48（情节统一）的计划里往 `canon` 对象加的新方法要走共享的取书函数（`nbook/shared/book-ref` 的 `withBook`，参数用 `BookParameter`，判定对象用 `bookSubjects`）；那是 w00039 的文件，已告知开发者，不在本 Task 改。

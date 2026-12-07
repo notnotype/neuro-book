@@ -57,7 +57,7 @@ const succeed = async () => null;
     height: 620px;
     box-sizing: border-box;
     padding: 16px;
-    background: var(--surface-panel, var(--surface-base));
+    background: var(--bg-panel);
 }
 
 .stickers-fixture.is-narrow {

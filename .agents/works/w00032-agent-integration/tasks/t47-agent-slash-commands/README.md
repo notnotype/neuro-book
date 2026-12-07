@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t47-agent-slash-commands
-status: active
+status: done
 updated: 2026-12-07
 ---
 
@@ -38,8 +38,11 @@ updated: 2026-12-07
 
 ## 当前状态（2026-12-07）
 
-- 执行位置：`.worktree/w00032-t47-slash-commands`，分支 `feat/w00032-t47-slash-commands`（一次性探针已挪出 worktree，源码副本在 `evidences/probe-t47.test.ts.txt`）。
+- 完成：合入 master `eb20b4128`（合入前把 master 并进分支 `9d3e2ddc1`，分支 worktree 已删）；Spec 晋升 `dbcfaa616`（去掉斜杠命令条目的 planned，conversation、modes、agent-conversation-view 补实现入口与合同测试；harness 两份整份仍是 planned）。收口实现审查两份（后端、前端各一个 Sonnet）的处理与逐句核对在 `plan.md` 末尾与 `evidences/promotion-check.txt`。收口验证：nb-harness 与 nb-agent-ui 的类型检查与测试、neuro-book `tsc`/`vue-tsc`、受影响的 bun 与 vitest 测试、四份 e2e 通过；失败项逐条复核为负载或原有偶发（Lab 冷启动未就绪 19 条、服务端子进程停止超时、explorer 改名偶发，单独重跑或对照 master 都过）；并 master 后再跑类型检查、agent 与 bots 测试、四份 e2e，4 条在负载 50 以上挂在“正在打开”，负载 9 时重跑通过，master 对照同样通过。
+- 执行位置（已删）：`.worktree/w00032-t47-slash-commands`，分支 `feat/w00032-t47-slash-commands`（一次性探针已挪出 worktree，源码副本在 `evidences/probe-t47.test.ts.txt`）。
 - 切片 1a 提交 `fc405bb62`：收件箱条目带来源，经 `SessionCore.takeInbox` 取出（写它的扩展已不参与的丢掉、写 `late-result-dropped`）；收口批在 `runEnded` 之后带上收件箱里排着的外部事实；收口批写下途中到达的，在 `#finish` 没开下一次运行时排一项写出。验证：新增 4 条用例（只压缩的运行、最后一步之后到达且 JSONL 重开后还在、`runEnded` 反应里到达、撤回后丢掉）；nb-harness 整包 1256 条通过（负载约 13），`tsc` 通过；三处变异（去掉收口批的写出、收口后的补写、撤回过滤）各有用例失败，恢复后通过。实现审查（一个 Sonnet，3 条）处理完：收口批写下途中到达的在收口那一项里写空（`f29c0fb3c`），处理见 plan.md 末尾。
+- 切片 5 提交 `a1cc5ad85`（端到端）：e2e 测试插件 `test.slash-command` 的 `/note`（写一条给模型看的事件，交回 `submit` 效果）；`e2e/agent-slash-commands.e2e.ts` 在真实浏览器里从菜单选中、执行，核对笔记进了模型请求、交回的话作为新消息发出、拒绝显示插件给的话，一遍通过（负载约 22）。
+- 切片 4 提交 `c2ad9d384` 等（插件命令在浏览器里）：nb-agent-ui 加 `interaction.slashCommands`（列在登记的命令之后，同名不列）；`session-host.ts` 的 `pluginCommand`（清空输入框、“正在执行”说明只在还是它时被换掉、结果未知沿用指令 id、界面效果按 TypeBox 校验、文字引用补命名空间）、`deliver()` 从 `submit()` 拆出、`/名字` 不在清单里先重取（`retryWithFreshList`）；新文案 `conversation.slash.*`（中英）；Lab 场景 `plugin-commands`（只留中文：输入框夹具不认 `labLocale`）。验证：dom 1 条、宿主 4 条、Lab e2e 1 条（另跑了相邻的“空闲”一条）；`vue-tsc` 通过；五处变异各有用例失败。
 - 切片 3 提交 `9e542e9d6`、`a2a0c1867`（内置命令迁移）：浏览器的 compact、reload、clear、fork、rename、plan、mode 改调 `runSlashCommand`，宿主命令转交的拒绝摊平成内核的码、照原码表说明；`slash-command-timeout` 进 `UNKNOWN_OUTCOME`；命令清单取自快照（快照到之前与没有会话时沿用原两张名单），没有模式的会话里没有 `/plan`、`/mode`（modes 输出 12 的 planned 句）；模式显示名改用 `AGENT_MODE_NAMES`，删了 locales 里三个旧键。验证：`session-host.test.ts` 159 条（迁移了 4 个按方法名注入故障的代理到 `runSlashCommand`，改写“没有模式的会话”一条到新规则）、`agent-conversation.e2e.ts` 与 `bots-chat.e2e.ts` 48 条通过；`tsc`、`vue-tsc`（web、browser-test）通过；三处变异各有用例失败。
 - 切片 2 提交 `1eefdfde3`、`87db13ca0`（应用接线）：`backend/slash-commands.ts` 的宿主命令（compact、reload、clear 只在有归属的会话、fork、rename、plan、mode 要模式扩展）与保留名 `new`、`model`；远程方法 `runSlashCommand` 与码表（合同不升版本）；快照的扩展命令补文字引用的命名空间；会话表视图执行期间持引用；模式显示名 `AGENT_MODE_NAMES` 放进 shared（浏览器在切片 3 改用它）。验证：`sessions.test.ts` 2 条经远程的用例、`slash-commands.test.ts` 1 条真内核用例；nb-harness 受影响 708 条、neuro-book 受影响 2441 条通过（`workspace-files.test.ts` 一条全量时偶发失败，单独连跑三遍都过，与本改动无关）；`tsc` 与 `vue-tsc`（web）通过；五处变异各有用例失败。插件扩展的贡献 id 要在插件 id 之下（与插件同名时没装上，用例里踩过）。
 - 切片 1 提交 `e02424d03`（内核）：`api/slash.ts` 的公开类型、`session/slash.ts` 的命令表（现算）与登记诊断、`runSlashCommand`、两种上下文、收口与写入；收件箱条目可带命令开始时的叶子，写出前再判。验证：`session/slash.test.ts` 18 条；nb-harness 内核 640 条通过，`tsc` 通过（含 neuro-book 后端与 nb-agent-ui）；16 处变异各有用例失败，恢复后通过。与计划不同的两处：文件放在 `session/`（目录边界不让 `dispatch/` 依赖 `run/`）；宿主命令的名字也算保留（extensions 输出 37 补了半句）。没有用例的一处：收件箱写出前判叶子（运行中回退、切分支、清空都被拒，到不了），留作防御。实现审查（一个 Sonnet，8 条）处理完：`da478c834`，处理见 plan.md 末尾；内核 642 条通过。
@@ -49,4 +52,4 @@ updated: 2026-12-07
 
 ## 下一步
 
-切片 4：nb-agent-ui 的 `interaction.slashCommands`、插件命令的执行与说明、界面效果（拆出发送部分）、清单重取、Lab 场景。
+无。后续能力另开 Task：命令调模型并记费用（t48）、命令写进会话的内容在对话里显示（t49）。

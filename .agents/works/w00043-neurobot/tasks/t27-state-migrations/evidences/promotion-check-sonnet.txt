@@ -1,0 +1,218 @@
+# w00043 t27 planned Spec 逐句核对报告
+范围：master（含 6ca9058d8）；对象 docs/specs/runtime/state-migrations.md 全文，加 server-host、desktop-shell、cli、bots、memory 里 t27 的“（planned）”句。只读；未改任何仓库文件。
+已跑：state-migrations 下 runner、0001、upgrade-fixtures、startup-process 四个测试文件，state-startup.test.ts，desktop/scripts/smoke/facts.test.ts，owned-server.test.ts 的 78/79 两例，cli.test.ts 的迁移一例，全部通过（共 75+19+2+1 例）。另写了一个 /tmp 探针对迁移中的服务端发 SIGINT、SIGHUP、SIGTERM：三者都按缺省动作立即结束（见 T2）。
+未跑：bun run smoke:server（要构建打包产物）、e2e、发布冒烟 upgrade-from-previous（只读了脚本）。
+
+## 一屏清单
+- 标记总数：29 个“（planned”标记，分布在 27 行（server-host 9 行 9 个、desktop-shell 4 行 4 个、cli 4 行 4 个、bots.md 4 行 5 个、memory.md 6 行 7 个）；另有 state-migrations.md 整份 status: planned，文内无逐句标记。
+- 没实现：0 条（备份 helper 未实现、断电不承诺、锁残留可能误报 78 都在 Spec 里写明，核对如实，不算）。
+- 与字面不一致：6 条（U1 到 U6），其中 U1、U2、U5 是句子与实现的实际行为不符，U3、U4、U6 是 Spec 漏写。
+- 没有测试：8 条（T1 到 T8），其中 T1、T2、T3、T4、T5 对应 Spec 里的具体句子，建议晋升前补；T6 到 T8 是边角，可以按“过度防御不改”处理。
+- 标记层面：22 个标记可以直接去掉标记（实现与断言对得上，或只是文字删除/证据句）；7 个暂不能：server-host 行 55（T2）、行 203（U5）、desktop-shell 行 92（T3）、行 303（T8）、bots.md 行 281（T5 的细项）、memory.md 行 26 与行 195（T5）。
+- state-migrations.md 整份晋升还差：补“实现合同”短节与“证据”里三条标签（实现入口、合同测试、Smoke，目前只有批准依据）；处理 U1 到 U5；补 T1 到 T5。
+
+## 1. 标记清单（文件:行 原句前 20 字：属 t27 / 不属）
+属 t27（共 29 个标记，下面按行列）：
+- runtime/server-host.md:53「停止结算之后放下认领：断开还连着的」中的“（planned）状态迁移失败、账本读不懂…同样放下”：属。
+- server-host.md:55「状态迁移（planned）：认领成功之后、启动序列之前」：属。
+- server-host.md:96「（planned）状态迁移没有完成：迁移失败或账本读不懂」：属。
+- server-host.md:97「（planned）状态根已被更新的版本整理过」：属。
+- server-host.md:109「退出码（下面的“停止序列”第 6 步）。（planned）还有启动序列之前的 78」：属。
+- server-host.md:141「未启动 | （planned）认领到状态根后，状态迁移失败」：属。
+- server-host.md:162「（planned）状态迁移没有完成或状态根已被更新的版本整理过」：属。
+- server-host.md:174「兼容：退出码 0、1、75、76 的含义保持不变。（planned）新增 78、79」：属。
+- server-host.md:203「22. 状态迁移失败或被更新版本整理过（planned）」：属。
+- runtime/desktop-shell.md:92「就绪与地址…（planned）退出码是 78 或 79 时」：属。
+- desktop-shell.md:256「（planned）自有服务端以 78 退出」、:257「（planned）自有服务端以 79 退出」：属（2 个）。
+- desktop-shell.md:303「21. 状态迁移失败与被更新版本整理过（planned）」：属。
+- runtime/cli.md:60「退出码…（planned）启动序列之前的状态迁移没有完成时以 78 结束」：属。
+- cli.md:66「start：已有实例不能用…（planned）状态迁移没有完成」：属。
+- cli.md:108「startup-failed | …（planned）含状态迁移没有完成」：属。
+- cli.md:128「9. 状态迁移没有完成（planned）」：属。
+- bots/bots.md:26「bot 目录里有名为 avatar-user.* 的目录时…（planned：删除，由下面两句取代）」与同一行的「（planned）搬迁时遇到这样的目录，迁移 0001…」：属（2 个）。
+- bots.md:220「（planned）bot 目录的位置整批改了」：属。
+- bots.md:281「8. 从旧位置升级（planned）」：属。
+- bots.md:301「bot 目录从 user:// 搬到状态根下的 bots/（planned：副作用与数据的第一条…验收 8）」：属（证据行）。
+- bots/memory.md:25「（planned：删除，由下一条取代）bot 目录在用户资产根下」：属。
+- memory.md:26「（planned）bot 目录搬出 user://、到状态根下的 bots/ 之后」：属。
+- memory.md:38「bot 目录…（planned）本 Spec 里所有 <状态根>/bots/… 的路径」：属。
+- memory.md:183「信任边界…（planned：删除，由下一句取代）」与「（planned）bot 目录不在 user:// 之下」：属（2 个）。
+- memory.md:195「7. 搬迁之后照常（planned）」：属。
+- memory.md:212「bot 目录搬出 user://、user://bots/… 别名消失（planned：术语的 bot 目录…验收 7）」：属（证据行）。
+不属 t27 的在第 5 节。
+
+## 2. 逐条核对表（句子 -> 实现位置 -> 测试 -> 结论）
+路径都在 packages/neuro-book/src/server/ 下。记 RUN=state-migrations/runner.ts，LED=state-migrations/ledger.ts，M01=state-migrations/0001-bots-out-of-user.ts，SS=state-startup.ts，T_run=runner.test.ts，T_01=0001-bots-out-of-user.test.ts，T_proc=startup-process.test.ts，T_ss=state-startup.test.ts，T_fx=upgrade-fixtures.test.ts。
+
+### 2.1 state-migrations.md 输入与前置条件
+- 触发：每个认领了状态根的进程跑一次（产品、nbook start、桌面壳、开发、测试入口）-> main.ts、development-main.ts、cli/start.ts 都经 process.ts 的 runServerProcess -> SS.claimMigratePrepare；测试入口 testing/fixture-entry.ts 直接调同一函数；startServer 要迁移令牌（state-migrations/token.ts，architecture.test.ts 机检只有 runner 能铸造）-> T_proc（产品入口与测试入口各一例）、T_ss 令牌核对 -> 对上。开发入口 development-main.ts 没有单独用例，但与产品入口共用 process.ts，不算缺口。
+- 账本形状（schema、writtenBy、migrations 项的 id/state/version/at，at 为 ISO UTC）-> LED.serializeLedger/withEntry，RUN 里 entry() 用 now().toISOString() -> T_run「按清单次序执行」逐字段断言 -> 对上。
+- schema 与 writtenBy 顶层永不变形状；schema 为 1 时多出的字段读时忽略、写时原样带上 -> LED.parseLedger 保留 fields/top，serializeLedger 展开 -> T_run「账本里多出来的字段（顶层与每一项）原样带上」；schema 2 时 migrations 形状不对也报 newer：T_run「schema 为 2」-> 对上。
+- 读取表次序 1（文件不存在=空账本）-> LED.readLedger ENOENT -> T_run「没有账本」-> 对上。
+- 次序 2（不是 JSON、根不是对象、schema 不是正整数）-> LED.parseLedger -> T_run 参数化 7 例（不是 JSON、数组、字符串、schema 缺失/字符串/0/小数）-> 对上。
+- 次序 3（schema 更高 -> newer 带 writtenBy）-> LED newer-schema，RUN 交回 reason newer -> T_run「schema 为 2」断言 writtenBy 与日志 -> 对上。
+- 次序 4（migrations 非数组，或某项缺 id、state 不是 running/applied）-> LED.parseLedger -> T_run 参数化（migrations 不是数组、项不是对象、项缺 id、state 不认识）-> 对上。
+- 次序 5（清单里没有的 id，running 与 applied 都算 -> newer 带 id 与 version）-> RUN 里 unknown 过滤 -> T_run 参数化 applied、running 各一例；进程级只有 applied 一例（T_proc、T_ss 里是 running 一例，合起来两种状态都有进程级覆盖）-> 对上。
+- 次序 6（applied 跳过、running 与没有的照常执行）-> RUN.pending -> T_run「applied 的跳过，running 的重跑」-> 对上。
+- 账本读不懂时不当作没有账本重跑 -> RUN 对 unreadable 直接返回失败，不碰账本 -> T_run 参数化断言账本原文不变 -> 对上。
+
+### 2.2 state-migrations.md 输出与可观察行为
+- 输出 1 何时跑：认领之后、启动序列写状态根的任何事之前；所有入口共用；迁移期间应答 starting；同一进程只跑一次 -> SS.claimMigratePrepare（认领 -> migrateStateRoot -> prepareInstalledPlugins -> 交回令牌），startServer 在 start.ts 核对令牌 -> T_ss「迁移时认领已在（应答 starting）、plugins/ 还没被写」、T_proc 的 heldServer（真实子进程里 queryNeuroBook 得 starting）-> 对上。
+- 输出 2 逐条执行与账本写入：每条第一次改动前已原子写 running；成功后改 applied 并更新 version、at；失败不再往下、失败的保持 running、已 applied 的保留；都 applied 时不改账本；每次写账本 writtenBy 是当前版本 -> RUN 循环（log started -> save running -> run -> log applied -> save applied），LED.writeLedger 用 replaceLocked -> T_run「按清单次序执行」（迁移体里读账本看到 running）、「迁移失败」、「applied 的跳过…账本与日志不变」-> 对上。
+- 输出 3 全新与已迁过的状态根 -> RUN（无账本且无待跑时也写出账本；M01 对新布局什么都不改）-> T_run「空清单：写出账本…再跑一次账本与日志一个字节都不变」、T_01「全新状态根」、T_fx「再跑一遍不改状态根里的一个字节（含账本与迁移日志）」-> 对上。
+- 输出 4 不启动（不建实例、不监听、写致命诊断与迁移日志、放下认领、专用退出码、plugins/ 登记表没被动）-> SS.reportMigrationFailure + claim.release；process.ts 返回 startup.exitCode；fixture-entry.ts process.exit -> T_proc（产品入口与测试入口各一例 79：断言 stdout 无 Listening on、套接字文件已删、plugins/ 不存在、账本原样、日志含 99.0.0；一条迁移失败 78：致命诊断带 migration、code、ledger、log 路径，账本留 running）、T_ss、cli.test、owned-server.test -> 对上。
+  - 表第 1 行（失败 78，带 migration、code、detail、账本路径、迁移日志路径）：对上（detail 字段在 SS 里写，T_proc 未断言 detail 字段本身，其余字段都断言了）。
+  - 表第 2 行（账本读不懂 78，带账本路径与原因）：fatal 字段 ledger、log、detail 没有测试逐字段断言（只断言了事件名与退出码）-> 归 T7。
+  - 表第 3 行（不认识的迁移 79 带 id 与 version）：T_proc 断言了 writtenBy 与 unknown 数组 -> 对上。
+  - 表第 4 行（schema 更高 79 带 schema 与 writtenBy）：runner 级对上（T_run），进程级（退出码 79 与致命诊断字段）没有用例 -> 归 T7。
+  - 「78 修好重试 / 79 重试没用」由 owned-server.ts 的 MIGRATION_EXIT_DETAIL 体现，见 2.7。
+- 输出 5 成功时的记录：每条执行了的迁移一条 runtime.state-migration.applied（info，带 id）；每条留下的数据一条 left-data（warn，带 id 与说明）；没有执行任何迁移时两者都没有 -> SS.withMigrationRecords，经 prepared.connectDiagnostics 在 start.ts:212 接上诊断存储 -> T_ss「迁移的记录先存着，接上诊断存储时交出，排在插件准备的记录之前」断言一条 applied 加一条 left-data 及 data 字段 -> 前两半对上；“没有执行任何迁移时两者都没有”没有测试 -> T1。
+- 输出 6 迁移日志：<状态根>/logs/state-migrations.log、追加写、每行 JSON、记开始/完成/留下的数据/失败/不启动原因；先于账本写；诊断日志轮转不删它；桌面壳“打开日志目录”能看到它 -> RUN.log（appendFileSync，事件 started、applied、left-data、failed、ledger-unreadable、newer，每行带 version），note 同步写日志后才 push；失败路径 logAfterFailure；轮转与回收：nb-host 的 log-writer 只回收 server-current.jsonl 与 server-<时间>-<pid>-<token>.jsonl（docs/specs/runtime/diagnostics.md 已写）；shell.ts:671 打开 <状态根>/logs -> T_run「note 同步写进日志（先于 applied）」「日志与账本写不出」四例（含 note 日志写不进就算失败、不会 applied）、T_run 读不懂/newer 各断言日志事件；回收不删它：packages/nb-host/src/server/diagnostics/jsonl-exporter.test.ts「只回收自己的 server-* 文件，launcher 与其它文件不动」（通用断言，放了 notes.txt，不专指本日志）；打开日志目录：无专门用例，但路径就是 logs/ -> 对上（轮转一句靠通用用例守，够用）。
+- 输出 7 对每条迁移的要求（幂等、只改认得的形状、读不懂的留着记一条、原子替换/整目录搬、钉住旧格式、不执行插件代码、只碰服务端独占数据、备份）：这是对迁移作者的规则，不是运行时输出。M01 的遵守情况：幂等（T_01「跑两遍」「被杀之后重跑」）、读不懂留着记一条（legacy-not-directory、avatar-dir-occupied，T_01 对应用例）、整目录一次 rename（T_01「5：N 不在」逐字节与权限位）、钉住旧格式（M01 里写死路径与扩展名，不 import bots 插件；T_01 无专门断言，靠 code review）、不执行插件代码不联网（M01 只用 node:fs 与 nb-file-lock 的 describe/errno）。备份：Spec 已写明只定规则、0001 不用、没有 helper，代码里也确实没有 -> 对上（规则句没有运行时可测的断言，按文字核）。
+- 输出 8 持久性（不承诺断电、不同步目录）-> LED 与 M01 里都没有 fsync 目录 -> 无需测试 -> 对上。
+- 输出 9 迁移期间的停止与信号：stop 与 stdin 结束留在管道里，迁移做完后读到并有序停止、以 0 退出，不等强制结束截止；SIGINT、SIGTERM、SIGHUP 缺省动作立即结束，迁移幂等 -> 停止通道与信号监听只在 startServer 里挂（claimMigratePrepare 在它之前，omp-process.ts 已摘掉 OMP 的信号处理）-> T_proc「迁移中标准输入写 stop / 标准输入结束」（断言迁移做完、账本 applied、退出码 0、套接字已删、无 Listening on）与「迁移中收到 SIGTERM」（断言信号结束、账本留 running、再起收敛）-> stop、stdin 结束、SIGTERM 对上；SIGINT、SIGHUP 没有测试（我用 /tmp 探针对 fixture-entry 在迁移中各发一次：SIGINT 与 SIGHUP 都是 exit=null signal=该信号，行为符合 Spec）-> T2。
+
+### 2.3 输出 10：0001（M01）
+- 清单第一条、id 0001-bots-out-of-user -> migrations.ts -> T_01「产品清单的第一条就是它」-> 对上。
+- 判定次序 1（L 不存在：N 也不存在什么都不做；N 不是真实目录 target-not-directory；N 是真实目录做第 6 步）-> M01.run + finishWithoutLegacy -> T_01「1：L 与 N 都不在」「1：N 是普通文件、链接或悬空链接」「1：N 是真实目录：不搬，只做头像残留一步」-> 对上。
+- 次序 2（L 存在而 U 是链接 -> legacy-is-link，两处不动，说明写…）-> realpath(user) 与 realpath(状态根)/user 比较 -> T_01「2：user 是同盘符号链接」「2：user 是链接、链接那头有空的 bots」断言 code 与现场不变；说明文字（FIX_LINK）未断言 -> 对上（说明文字见 T6）。
+- 次序 3（L 是链接或 junction -> legacy-is-link）-> lstat -> T_01「3：user/bots 是符号链接（有效或悬空）」-> 对上。Windows junction 本机不可测，靠 Node 把 junction 报为 isSymbolicLink。
+- 次序 4（L 是普通文件等：不动、记一条留下的数据、算完成）-> M01 legacy-not-directory -> T_01「4：user/bots 是普通文件」-> 对上（FIFO 未单测，与普通文件同一分支）。
+- 次序 5：L 是空目录 -> rmdir 后按 L 不在判 -> T_01 空目录三例（N 有数据、N 不在、N 是文件）、「2：…不去删外面的目录」-> 对上。
+- 次序 5：L 非空且 N 不存在 / N 是空目录 -> 整个 rename -> T_01「5：N 不在」与「5：N 是空目录」（后者 skipIf win32，Windows 分支靠 flaky rename 注入模拟）-> 对上。
+- 次序 5：N 是非空目录、文件、链接 -> both-present -> T_01「5：N 是非空目录、普通文件或链接」「L 与 N 都有数据仍是 both-present」-> 对上。
+- 第 6 步（头像位置残留目录：三种扩展名、名字以 . 开头的不看、-2 到 -9、占满不动记一条、每改一个记一条带原路径与新路径、看 N 不看 L）-> M01.moveAvatarResidue、freeName -> T_01「三种扩展名…」「目标名被占用时依次试 -2 到 -9」「名字 -9 之前全被占用」「bot 目录本身是符号链接：不跟」「改名之后、处理头像目录之前被杀」-> 对上。
+- 改名失败（跨磁盘 rename-cross-device；其余 rename-failed 且说明写关掉占用程序；Windows 上 EPERM、EACCES、EBUSY 总计 10 秒内退避重试；别的平台与别的错误码不重试；不先删空的 N、不退回逐个复制）-> M01.renameWithRetry、moveContainer（EXDEV -> rename-cross-device，其余 rename-failed）-> T_01「改名失败」五例（三个错误码重试成功、EBUSY 一直抛总计恰好 10_000 毫秒、别的错误码与别的平台不重试、EXDEV 任何平台不重试、真实 chmod 失败）-> 对上；与字面不一致见 U1、U2；N 是空目录时的说明文字未断言见 T6。
+
+### 2.4 输出 11、状态与转换、副作用、失败与恢复、边界
+- 输出 11 0001 做完之后（user/bots 不在；各 bot 目录、.staging-*、.upload-*、墓碑、.created.json、.removed.json、用户头像都在 bots/ 下名字与字节不变；bot 记录不改；墓碑仍是墓碑；第二遍不改字节）-> 整目录 rename；BotRecordSchema（bots/backend/store.ts）只有 id、name、preset、profile、createdAt，不记目录位置 -> T_01「5：N 不在」（OLD_LAYOUT 含 .staging-x、.upload-y、.removed-nova 逐类型逐字节逐权限位）、「跑两遍」、T_fx 两份真跑夹具逐字节、bots.test.ts 里墓碑头像 404 与目录原样 -> 对上（“不会被当成 bot”靠 bots.test.ts 的 list 只有 lyra）。
+- 状态与转换表（没有这一项 -> running；running 成功 -> applied；失败或被杀仍 running；不认识的 id 不执行 -> 79；applied 跳过）-> RUN -> T_run 各例、T_proc SIGTERM 例 -> 对上。
+- 一次启动里迁移这一步的结果表（都成功进启动序列；失败 78；读不懂 78；不认识 79）-> SS -> T_ss「迁移没有放行」、T_proc -> 对上。
+- 时序：认领先于迁移（同一状态根同一时刻一个服务端在迁移，迁移期间别人问认领应答得 starting）-> T_ss、T_proc heldServer -> 对上。
+- 失败之后认领已放下，下一次立即可认领 -> SS 在返回前 await claim.release() -> T_ss（queryNeuroBook 得 none）、T_proc（套接字文件已删）-> 对上。
+- 账本写入时机（running 在第一次改动前落盘、applied 在做完之后、留下的数据日志在 applied 之前、整份原子替换）-> T_run 迁移体里读账本、「note 的日志写不进去」-> 对上。
+- 迁移中被杀后重跑只重跑那一条、已 applied 的不重跑 -> T_proc SIGTERM 例（再起一次 held 迁移收敛）、T_run「applied 的跳过，running 的重跑」-> 对上。
+- 装回旧版本：本机制之后的版本之间 79，不改数据 -> T_proc、T_run -> 对上；“本机制发布之前的版本不读账本”是已知限制，Spec 已写。
+- 迁移期间 nbook start 等已有实例上限 60 秒（cli.md 输出 7）、桌面壳照常显示启动页 -> cli/start.ts WAIT_MS = 60_000；owned-server.ts 没有就绪超时 -> 对上（这两条是对别的模块的引用，不新增行为）。
+- 并发：同一状态根两个进程同时起，认领恰好一个成功，另一个不迁移、以 1 退出；迁移不另加锁 -> T_ss「认领不到：交回 1，写 runtime.state-root.busy，不跑迁移」（断言迁移没跑、账本文件不存在）-> 前半对上；“迁移不另加锁”与实现不一致，见 U4。
+- 副作用与数据：写 state-migrations.json（整份原子替换）、logs/state-migrations.log（追加）、migration-backups（0001 不用）；0001 只碰 user/bots 与 bots -> 实现一致；漏写 .state-migrations.json.lock 目录（U4）与次要 warn 诊断（U6）。
+- 失败与恢复表：target-not-directory、legacy-is-link、both-present、rename-cross-device、rename-failed 五个码、ledger-unreadable、newer -> M01 与 SS 里对应 -> T_01、T_run、T_ss -> 对上；代码另有 ledger-write-failed、log-write-failed、io-failed、unexpected 四个 failed 的 code，表里没有（U3）。
+- 边界与兼容：公开接口列表（账本路径与字段、78/79、三个致命诊断码与两个记录诊断码、日志路径、备份目录路径、id 写法）-> 对上；退出码 0、1、75、76 含义不变 -> 对上；清单只在末尾追加 -> migrations.ts 头注释写明。
+
+### 2.5 state-migrations.md 验收与 Smoke
+- 验收 1 从上一版升级（两份夹具：v0.19.2 真跑、pre-t27-master 真跑含墓碑与删除标记；起服务端、账本 applied、bots/ 下逐字节相同、user/bots 不在、墓碑没被当成 bot、avatar-user.png/ 已改名、再起一次一个字节不变）-> fixtures/v0.19.2、fixtures/pre-t27-master（README 写明提交号 965c90c54、cad3a27e2，符合决定 4）；T_fx 两份各三例；bots.test.ts 两份夹具加一份手造布局起真实 bots 插件（list 只有 lyra、persona 与记忆读得到、头像 200、墓碑 404、残留已改名、user 下无 bots）；scripts/smoke-server.ts S11 用打包产物起真实进程各跑两遍 -> 对上（S11 我没有运行）。
+- 验收 2 全新状态根：起一次，缺省 bot 建在 bots/ 下、账本 0001 applied、没有 user/bots -> 分拆覆盖：T_run/T_01「全新状态根」（账本 applied、没有 bots 与 user/bots）；bots 在 bots/ 下建出缺省 bot 由 bots.test.ts 的 open() 路径（stateRoot/bots）与 e2e 读 stateRoot/bots/lyra 守；没有一条真实进程用例在同一次启动里断言“账本 applied + bots/lyra 在 + user/bots 不在” -> T4。
+- 验收 3 迁移失败不启动（user/bots 与非空 bots 并存：78、致命诊断 code both-present、认领已放下、没监听端口、plugins/ 没被写、两处不动；挪走一边再起成功、账本 applied）-> T_proc「一条迁移失败」用假迁移（code test-failure）断言 78、致命诊断、账本 running、认领放下、plugins/ 不存在；真实 both-present 在 T_run/T_01「两处都有数据：失败 both-present…挪走一边后再跑成功」断言现场不变与恢复；S11 的 both 例断言 78、failed-line 含 both-present、认领放下、两处不变 -> 合起来对上；没有单个用例同时是“真 0001、真进程、plugins/ 不存在、没有监听”（S11 不查 plugins/ 与监听端口），不影响结论。
+- 验收 4 装回旧版本（applied 与 running 各一例 79 不改账本与数据；schema 为 2 79 且诊断带 writtenBy；账本不是 JSON 78 ledger-unreadable 账本原样）-> T_run 全覆盖到函数级；进程级：T_proc（applied）、T_ss（running，不认识的 0009-later）、cli.test（{not json 与 applied）-> 对上；schema 2 在进程级没有用例 -> T7。
+- 验收 5 迁移中被杀（running；再起收敛；0001 搬完之后、头像之前被杀重跑后残留已改名）-> T_proc SIGTERM 例、T_01 两例（手工 rename 后重跑；账本 running 加目录已改名再跑）-> 对上。
+- 验收 6 迁移期间的停止（stop、stdin 结束各一例；SIGTERM）-> T_proc -> 对上。
+- 验收 7 失败时现场不变（五种失败）-> T_01 逐例 snapshot 对比（含权限位）-> 对上；但第 6 步的改名失败不满足这句话，见 U1。
+- 验收 8 桌面壳与命令行 -> 见 2.7 与 2.8 -> 对上。
+- Smoke：bun run smoke:server 存在（package.json）；S11 覆盖场景 1、3、4（我没跑，只读）；发布流水线 upgrade-from-previous 存在（.github/workflows/release.yml 第 466 行，第 497 行调 smoke-update.ts --previous），脚本在上一版关闭后往缺省 bot 的 memory/ 写随机标记文件、换上后核对账本、新位置、字节相同（desktop/scripts/smoke-update.ts 的 markDefaultBot、checkBotsAfterUpdate；核对函数 smoke/facts.ts 的 botsUpdateProblems 有 facts.test.ts）；上一版已含 0001 时只验数据保留、不算证据，与 Spec 写法一致 -> 对上。
+
+### 2.6 runtime/server-host.md 的 t27 句
+- 行 53 状态迁移失败、账本读不懂、不认识的迁移时同样放下认领 -> SS（失败分支 await claim.release()）-> T_ss、T_proc -> 对上。
+- 行 55 状态迁移段落：认领成功后、启动序列前（先于待生效变化、诊断存储、日志）；迁移期间 starting；78（失败、读不懂）、79；不建运行实例不监听；停止通道与信号监听在启动序列第 1 步才挂接，stop 与 stdin 结束留在管道里随后读到；SIGINT、SIGTERM、SIGHUP 缺省动作 -> 前面各句对上（T_ss、T_proc）；SIGINT 与 SIGHUP 无测试 -> T2。结论：没有测试（局部）。
+- 行 96、97 退出码表 78、79 -> SS（migration.reason 为 newer 才 79，其余 78）、exit-codes.ts -> T_ss、T_proc、cli.test -> 对上。
+- 行 109 托管宿主凭退出码分辨 78 与 79、给用户不同说明、不读标准输出或标准错误文字 -> owned-server.ts 的 MIGRATION_EXIT_DETAIL 按 STATE_MIGRATION_EXIT 常量取 -> owned-server.test.ts「状态迁移没有放行」两例 -> 对上。
+- 行 141 状态表“未启动”一行 -> SS -> T_ss、T_proc -> 对上。
+- 行 162 失败表：写致命诊断（三个事件名）、放下认领、78 或 79、不建实例、不动 plugins/ -> 对上（事件名都在 T_ss 与 T_proc 里被断言）。
+- 行 174 兼容：0、1、75、76 含义不变，新增 78、79 只在启动序列之前出现 -> process.ts 只有 startup.exitCode 路径产生 78、79 -> 对上。
+- 行 203 验收 22：“迁移做完、照常启动后有序停止并以 0 退出” -> 实际行为是挂上停止通道（启动序列第 1 步）就读到 stop，不进入监听，T_proc 断言 stdout 无 Listening on -> 与字面不一致，见 U5。其余（79 或 78 退出、致命诊断、认领放下、没监听端口、plugins/ 没被写）对上。
+- 行 209（实现 owner 与入口）已按实现写好（claimMigratePrepare、state-startup.ts、migrated 令牌必填），不带标记，核对一致。
+
+### 2.7 runtime/desktop-shell.md 的 t27 句
+- 行 92 输出 5：退出码 78 或 79 时启动页给专门说明、凭退出码判断不读服务端输出、不再探测端口是否被占；78 说明写“升级后第一次启动整理已有的数据没有完成、原因记在日志目录的 state-migrations.log、处理之后点重试会接着整理”，79 说明“已被更新版本整理过、当前版本读不了、请装回不低于那个版本、版本号记在 state-migrations.log”；按钮仍是重试、打开日志目录、退出 -> owned-server.ts 的 MIGRATION_EXIT_DETAIL（文案与 Spec 一一对上）、shell.ts 的 #fail 用 ["retry","open-logs","exit"] 并把 detail 带“退出码 N：”前缀交给启动页、“打开日志目录”打开 <状态根>/logs -> owned-server.test.ts 两例（真实服务端读到 78/79 退出码，断言 detail 含专门说明、不含“端口”，且上次端口被占着也不报端口）-> 前半对上。“被别的进程抢先认领仍先于这两种说明判断”：代码里 taken 判断在迁移说明之前（owned-server.ts 第 143-147 行），但没有用例让“被抢先认领”与退出码 78/79 同时出现，交换两段顺序所有现有用例仍通过 -> T3。
+- 行 256、257 失败表两行 -> 同上 -> 对上。
+- 行 303 验收 21（桌面版：启动页说明、重试后工作台正常打开；Bun 子进程都已退出）-> 没有壳层面的自动化用例；零件各有测试（owned-server 两例；壳的 fail/重试循环用通用用例 shell.test.ts）-> T8。
+
+### 2.8 runtime/cli.md 的 t27 句
+- 行 60 退出码：迁移没有完成 78，被更新版本整理过 79，不是 1 -> process.ts 的 exitAfterOmpCleanup(startup.exitCode)；cli/start.ts 的 CliFailure 码虽是 1 但进程退出码由 runServerProcess 定 -> cli.test.ts「状态迁移没有放行」断言 exit 78 与 79 -> 对上。
+- 行 66 start：结果对象 startup-failed、causes 里 source 为 state-migration、reason 是迁移的失败码或 ledger-unreadable、newer、说明以“数据整理没有完成：”开头 -> cli/start.ts 的 onStartupFailed（lead 按 causes[0].source 选）、SS.reportMigrationFailure 里 reason 取 outcome.code 或固定值 -> cli.test.ts 两例断言 causes、message 以“数据整理没有完成”开头 -> 对上（reason 为迁移失败码如 both-present 的情形 cli.test 没跑，T_ss 里 reason both-present 已断言）。
+- 行 108 错误码表 startup-failed 含迁移 -> 对上（文档句，与 66 同）。
+- 行 128 验收 9 -> cli.test.ts 同上，并断言认领已放下（queryNeuroBook 得 none）；“不监听端口”由认领已放下加 stdout 无监听信息间接推出 -> 对上。
+
+### 2.9 bots/bots.md 与 bots/memory.md 的 t27 句
+- bots.md:220 与 memory.md:38（所有 <状态根>/bots/… 路径整批改成新位置；旧位置数据由 0001 在启动时搬过来；业务代码只认新位置）-> bots/backend/plugin.ts 里 root = join(stateRoot, "bots")，bot 服务、头像路由、bots:// 方案、create.ts、avatar.ts 都经这一个 root；全仓库搜 user/bots 与 user://bots 在业务代码里已无引用（只有迁移、测试、冒烟、变更记录）-> bots.test.ts 里 open() 返回的 bots 目录改成 join(stateRoot,"bots")，e2e（bot-settings、bots-chat、files-explorer）与 permissions.test.ts 同改 -> 对上。
+- bots.md:26 搬迁时遇到 avatar-user.* 目录：0001 改名成 avatar-user-<扩展名>.moved，迁移日志与诊断给出新位置；搬迁之后才出现的要在系统文件管理器里处理 -> M01 第 6 步；note 带 from、to，经 RUN 写日志、经 SS 变成 left-data 诊断（data 含 from、to、id、note）-> T_01「三种扩展名…每改一个记一条」断言 note 的 from、to；T_run 断言 note 进日志；T_ss 断言 left-data 进诊断 -> 三段各有断言，没有单个用例串起“真实 0001 -> 日志行含新路径”，不影响结论 -> 对上。旧句（planned：删除）是文字删除。
+- bots.md:281 验收 8 从旧位置升级：list 有缺省 bot、bots://lyra/persona.md 读得到、头像路由 200、改过的人设与记忆逐字节在原处、墓碑不进 list 也不挂 bots://、user/bots 不在、插件没在旧位置建空容器；迁移失败时服务端不启动 -> bots.test.ts 三例（手造布局加两份夹具）断言 list、persona、记忆、头像 200 与字节、墓碑头像 404 与目录原样、残留目录已改名、readdir(user) 不含 bots；失败不启动见验收 3 -> 除“墓碑不挂 bots://”外都对上；“不挂 bots://”没有断言（墓碑是否出现在 bots:// 的挂载点没被读过）-> T5 细项（低）。
+- bots.md:301 与 memory.md:212 证据行（批准依据里的 planned 标注）-> 只是文档，晋升时去掉括号内的 planned 说明即可 -> 对上。
+- memory.md:25（planned：删除）旧别名说明 -> 文字删除；memory.md:183 第一句（planned：删除）同 -> 文字删除。
+- memory.md:26 搬出 user:// 之后 user://bots/<id>/… 不再是别名，资源管理器里它们只出现在 Agent 组的“Bot”根下，墓碑也不再出现在用户资产根下；搬迁前按 user://bots 记下的引用静默失效（已知限制） -> files/backend/plugin.ts 把 user:// 根定为 <状态根>/user，bots 目录已不在其下，所以结构上成立；“Bot”根显示由 files-explorer.e2e.ts「Bot 根（验收 38）」断言 -> “资源管理器里只出现一次、用户资产根下没有 bots 和墓碑”没有任何用例断言 -> T5。
+- memory.md:183 第二句（bot 目录不在 user:// 之下，没有别的方案的地址能指到这批文件；bots:// 的授权是唯一入口）-> files/backend/plugin.ts:207 user 根 = state/user；仓库里只有 bots、stickers 等方案，没有指到状态根 bots/ 的别名 -> 结构上成立，没有专门断言（与 T5 一并补）-> 对上（弱）。
+- memory.md:195 验收 7 搬迁之后照常：bots://lyra/persona.md 与 memory/ 读得到且逐字节相同、墓碑不挂 bots://；主对话建立时的两个槽读到搬过来的人设与常驻记忆；资源管理器里这批文件只在“Bot”根下出现一次；user://bots 不存在 -> bots.test.ts 同上三例覆盖了前一半与最后一句；“主对话建立时的两个槽读到的是搬过来的人设与常驻记忆”没有用例（迁移后的用例只读 list、files.read、头像，没有 ensureMain 与槽）；“资源管理器里只出现一次”没有用例 -> T5。
+
+## 3. 没有测试的句子与建议补的测试
+### T1 输出 5：没有执行任何迁移时，applied 与 left-data 两种诊断都没有
+- 现状：T_ss 只有“执行了一条迁移”的用例；把 withMigrationRecords 改成对清单里每条迁移都发 applied（含已 applied 的）或总发一条，现有用例仍全过。
+- 补：在 state-startup.test.ts 加一例：状态根上账本已有该迁移 applied（或第二次起），claimMigratePrepare 之后 connectDiagnostics 交出的记录里没有 runtime.state-migration.applied 与 left-data（只剩插件准备的记录或空）。
+
+### T2 输出 9 与 server-host 行 55：SIGINT、SIGHUP 在迁移期间也是缺省动作
+- 现状：T_proc 只发 SIGTERM。我用 /tmp 探针对测试入口在迁移里各发一次，三个信号都让进程立即以该信号结束、migration-done 没有写，行为与 Spec 一致，所以只是缺断言。
+- 补：startup-process.test.ts 的 SIGTERM 用例改成对 SIGINT、SIGHUP、SIGTERM 参数化（断言 exit 为 {code:null, signal: 该信号}、账本留 running、再起收敛一次即可只在一个信号上做）。注意 CI 若在不支持 SIGHUP 的平台（Windows）上跑，要 skipIf。
+
+### T3 desktop-shell 输出 5：被别的进程抢先认领仍先于 78、79 的说明判断
+- 现状：owned-server.ts 里先查 taken 再查退出码说明；两处顺序对调后 owned-server.test.ts 全部仍通过（78/79 例里没有别的实例，taken 例里服务端不会以 78 退出）。
+- 补：owned-server.test.ts 里用脚本化入口（SCRIPTED，文件里已有）：脚本先放下自己的认领再以 78 退出，测试方在它退出之前认领同一状态根（模拟 nbook start 抢在壳查询之前认领成功）；断言 started 为 {kind:"taken", instance:{pid: 测试进程}}，不是 failed。
+
+### T4 验收 2 与 Smoke：全新状态根起一次真实进程
+- 现状：账本 applied、没有 bots 与 user/bots 在函数级有断言，bots 建在 bots/ 下在 bots 插件与 e2e 里有断言，没有一次真实启动同时断言这三件事；S11 的两份夹具与 both、newer 例不含全新状态根。
+- 补：scripts/smoke-server.ts 的 S11 加一段（空状态根起一次再停）：账本里 0001 是 applied，bots/lyra 存在，user/bots 不存在；顺手在 both、newer 两例里补查 plugins/ 不存在与没有 Listening 输出，使 Smoke 与验收 3 的句子对齐。或在 startup-process.test.ts 加产品入口的同样一例（不需要打包）。
+
+### T5 bots、memory 验收里的三个细项
+- 主对话建立时两个槽读到搬过来的人设与常驻记忆（memory 验收 7）：在 bots.test.ts 的旧布局迁移用例里，迁移后 ensureMain，再读第一次请求或会话头里的 persona、memory 两个槽，断言含 legacy-persona-7f3a 与 legacy-memory-9c1d。
+- 资源管理器里这批文件只在 Agent 组“Bot”根下出现一次、用户资产根下没有 bots 与墓碑（memory 行 26、验收 7）：files-explorer.e2e.ts 的“Bot 根”用例旁加一条：展开用户资产根，断言没有 user://bots 条目、也没有 .removed- 开头的条目（先在 agentState 里放一个 user/notes.md 之类，保证用户资产根非空，防止空过）。
+- 墓碑不挂 bots://（bots 行 281）：bots.test.ts 迁移用例里对墓碑名做一次 files.read 或列根条目，断言不在 bots:// 的挂载点里。
+
+### T6 失败说明文字（低，可按“过度防御不改”处理）
+- legacy-is-link 的说明（“把 user 目录里的 bots 挪成状态根下的真实目录 bots 后再启动”）与 N 是空目录时改名失败的说明（“状态根下有一个空的 bots 目录，删掉它再启动”）：T_01 只断言 code，说明文字改了不会失败。若要补：T_01 的 legacy-is-link 例加 expect(error.detail).toContain("真实目录 bots")，flaky 例里造一个 N 为空目录的状态再断言 detail 含“空的 bots 目录”。
+
+### T7 进程级的字段与 schema 2（低到中）
+- ledger-unreadable 的致命诊断带账本路径与读不懂的原因（输出 4 表第 2 行）：state-startup.test.ts 现只断言 event；补 expect.objectContaining({ledger, log, detail}）。
+- schema 为 2：79 且诊断带 schema 与 writtenBy（验收 4）：T_run 在函数级有，进程级没有；在 state-startup.test.ts 的“账本里有不认识的迁移”用例里加一条 schema:2 的账本，断言 exitCode 79、fatal 带 schema 与 writtenBy。
+
+### T8 桌面壳整体验收 21（低）
+- shell.test.ts 里没有“服务端以 78/79 退出后启动页显示专门说明、点重试后重起”的壳级用例；零件已覆盖（owned-server.test.ts 的 detail、shell 的失败重试循环）。若要补：shell.test.ts 加一例，假的 OwnedServer 返回 {kind:"failed", exitCode:78, detail:…}，断言 startupView 收到 reason server-failed 与 detail、动作为 retry、open-logs、exit，点 retry 后第二次起服务端。否则在验收 21 里标明“人工”并保留。
+
+## 4. 与字面不一致的句子（Spec 原句 -> 实际行为 -> 建议改法）
+### U1 输出 10“改名失败”末句与验收 7：失败时 L 与 N 现场都与迁移开始前相同
+- Spec 原句：“失败时 L 与 N 的存在性、内容与权限都与迁移开始之前相同；不先删空的 N 再搬，也不退回逐个复制。”验收 7：“0001 失败的每一种（…rename-failed）：两处的存在性、内容与权限都与迁移前相同。”
+- 实际：第 6 步（头像位置残留目录改名）失败时抛的也是 rename-failed（M01.moveAvatarResidue），此时容器已经由第 5 步搬到 N，L 不存在；第 6 步里读目录失败则是 io-failed。重跑会从第 6 步接着做，数据没有丢，但现场与“迁移开始之前”不同。T_01 的失败用例只覆盖容器改名。
+- 建议改法：把这句限定为“容器改名失败时”，并补一句“第 6 步的改名失败（rename-failed）发生在容器已搬到 N 之后，N 已是新布局，修好之后重启接着做第 6 步”；验收 7 同样限定为“容器改名阶段”。
+
+### U2 输出 10“改名失败”首句：跨磁盘（U 链到别的磁盘）失败 rename-cross-device
+- Spec 原句：“跨磁盘（U 链到别的磁盘）失败 rename-cross-device，说明同 legacy-is-link”。
+- 实际：U 是链接时第 2 步先判 legacy-is-link，根本走不到改名（T_01「2：user 是同盘符号链接」、M01 里 realpath 比较）。rename-cross-device 只在 rename 本身返回 EXDEV 时出现，即 user/bots 或 bots 本身是另一块磁盘的挂载点（或状态根被挂载分割）；说明文字复用 FIX_LINK（“把 user 目录里的 bots 挪成状态根下的真实目录 bots”），对挂载点这种情形仍然适用。
+- 建议改法：把括号改成“（user/bots 或 bots 本身是别的磁盘的挂载点，改名返回跨设备错误）”，并注明 U 是链接的情形归 legacy-is-link；失败表 rename-cross-device 一行的含义同步。
+
+### U3 失败表缺四个失败码，且 migration 可为 null
+- Spec 原句：输出 4 表“一条迁移失败：runtime.state-migration.failed，带 migration（id）、code…”；失败表只有五个 0001 码、ledger-unreadable、newer 与一行“迁移的其它读写出错”；cli.md 行 66 说 causes 的 reason 是“迁移的失败码”并指向这张表。
+- 实际：RUN 还会交回 code 为 ledger-write-failed（写 running 或 applied 的账本失败；第一次写出账本失败时 migration 为 null）、log-write-failed（写迁移日志失败，也算迁移失败）、io-failed（迁移里抛了带系统错误码的异常）、unexpected（别的异常）。它们都会成为致命诊断的 code 与 nbook start 的 causes[0].reason；ledger-write-failed 与 log-write-failed 在 T_run、T_ss 里有断言。
+- 建议改法：失败表补四行（含义、调用方怎么办），输出 4 表第 1 行注明“migration 在没有要跑的迁移、只是第一次写不出账本时为 null”；“迁移的其它读写出错”一行改成 io-failed 的说明并链接这几个码。
+
+### U4 时序“并发”末句与副作用：迁移不另加锁
+- Spec 原句：“同一状态根上的两个进程同时启动，认领恰好一个成功，另一个不迁移、以 1 退出；迁移不另加锁。”副作用与数据只列了账本、日志、备份目录。
+- 实际：LED.writeLedger 经 nb-file-lock 的 replaceLocked 写账本，会在状态根里短暂建 .state-migrations.json.lock 目录（ledger.ts 头注释称“多余的保险”）；已知限制第二条已提到这把锁的残留。
+- 建议改法：并发一句改成“迁移本身不另加跨进程锁（互斥靠认领）；写账本时用一把同目录的短暂锁，只是原子替换的实现”，并在副作用与数据里列出 <状态根>/.state-migrations.json.lock（写完即删）。
+
+### U5 server-host.md 验收 22 与 state-migrations.md 输出 9、验收 6 互相不一致
+- server-host.md:203 原句：“迁移期间标准输入上的 stop 不会让进程在迁移中途退出，迁移做完、照常启动后有序停止并以 0 退出。”
+- 实际与 state-migrations.md：迁移做完后在 startServer 挂上停止通道时读到 stop，有序停止并以 0 退出，不进入就绪后的服务（T_proc 断言标准输出没有 Listening on，认领套接字已删）。
+- 建议改法：server-host.md:203 改成“迁移做完、服务端挂上停止通道时读到 stop，有序停止并以 0 退出，不进入就绪”，与 state-migrations.md 验收 6 同一说法。
+
+### U6 公开接口只列了五个诊断码，漏了次要警告
+- Spec 原句（边界与兼容）：“三个致命诊断码与两个记录诊断码”。
+- 实际：另有写到标准错误的次要警告 runtime.state-migration.log-write-failed（失败路径上日志也写不进去）与 runtime.state-migration.ledger.<event>（replaceLocked 的次要错误，如锁释放失败）；它们不改变结果，也不进诊断存储。
+- 建议改法：边界与兼容加半句“另有不影响结果的次要警告（写标准错误，事件名以 runtime.state-migration.ledger. 与 runtime.state-migration.log-write-failed 起头），不属公开接口”。
+
+## 5. 不归 t27 的标记（本次不动；判据是内容与迁移、状态根、user/bots、退出码 78/79 无关）
+- bots/bots.md：行 23、33、73、74、76、78、79、80、88、89、90、91、92（岗位 Profile 与星璃岗位的人设、系统块节、同 key 升版本等，看内容属星璃岗位，即 t31）；行 103（未读计数的“至多 200 条”等，三个标记，归属未核对）；行 138（设置页“岗位”说明里的“常驻助手”改“星璃”）；验收行 282、283、284（书里的星璃会话、同 key 升版本后主对话、bot 主对话的 fork）。
+- bots/memory.md：行 121（读取导出 persona、memory 两个布尔值）、行 124（一次请求不重读里的一个标记）、行 182（公开接口里提到同一读取导出）：与迁移无关。
+- runtime/desktop-shell.md：行 172（33 桌面快捷方式）、行 178（34 首次启动向导）、行 299（验收 19 首次启动向导与桌面快捷方式）。
+- 同一行里夹着两类标记的只有 bots/bots.md:26（planned：删除与 planned 两个都属 t27）与 bots/memory.md:183（两个都属 t27）；没有一行是 t27 与别的 Task 混在一起的。
+
+## 6. 晋升前的最小清单（建议）
+1. 改 Spec：U1、U2、U5 必改（句子与实现不符）；U3、U4、U6 补漏。
+2. 补测试：T1、T2、T3、T4、T5 五项（各几行）；T6 到 T8 视收益取舍，按“过度防御不改”可跳过并在验收句里写“人工”或删去断言口径。
+3. 晋升动作：state-migrations.md 改 status: implemented，补“实现合同”短节（公开入口：state-migrations/runner.ts 的 migrateStateRoot 与 STATE_MIGRATIONS、state-startup.ts 的 claimMigratePrepare、exit-codes.ts、token.ts；owner：application-runtime；不变量不超过五条，例如“running 先于第一次改动落盘”“留下的数据日志先于 applied”“不认识的 id 一律拒绝”“令牌只由运行器铸造”“0001 整目录一次 rename”）与“证据”里实现入口、合同测试、Smoke 三行；README 注册表那一行从 planned 表移到已实现表；其余 22 个标记去掉“（planned）”，把“（planned：删除，…取代）”的旧句直接删去（或有编号的写成“（已删除）”留号）。
+4. 开发者决定 4（退出码分 78 与 79、第二份夹具取自 master 提交）在 Spec 证据里仍写着“尚无开发者的单独确认”，晋升时按 README 规则不需要开发者批准，但那句保留是诚实的。

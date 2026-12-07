@@ -6,9 +6,12 @@
 import {opening} from "@notnotype/nb-harness/kernel";
 import type {Resources} from "@notnotype/nb-harness/kernel/contracts";
 import {ResourceReadError} from "@notnotype/nb-harness/kit/files";
-import type {AgentExtensionImplementation} from "../../../shared/points";
+import type {ContributionDeclaration} from "@notnotype/nb-runtime/plugins";
 
-export const RULES_EXTENSION = "nbook.agent.rules";
+import {RULES_EXTENSION} from "../../../shared/contracts";
+import {EXTENSIONS_POINT} from "../../../shared/points";
+import type {AgentExtensionDeclaration, AgentExtensionImplementation} from "../../../shared/points";
+
 const LIMIT_BYTES = 32 * 1024;
 
 const FILES = [
@@ -44,6 +47,13 @@ export async function loadRules(resources: Resources, report: (code: string, mes
     }
     return parts.length === 0 ? [] : ["下面是作者写的说明，优先于上面的工作习惯。", ...parts];
 }
+
+/**
+ * 按需交出的那一份（输出 20）：Profile 在声明里引用 `nbook.agent.rules` 才装。主创内嵌的另是一份（`mainProfile` 的 `extensions`），
+ * 两份由 `rulesOpening` 造，所以读法一样；各自只在自己的会话里装，同一个会话里不会并存，装配检查不会报 `duplicate-extension-id`。
+ * 改这个扩展的 `version` 会同时改两边的 Profile 哈希。
+ */
+export const RULES_CONTRIBUTION: ContributionDeclaration<AgentExtensionDeclaration> = {capability: EXTENSIONS_POINT, id: RULES_EXTENSION, declaration: {install: "on-request"}};
 
 export function rulesOpening(report: Parameters<typeof loadRules>[1]): AgentExtensionImplementation {
     return opening({id: RULES_EXTENSION, load: ({resources}) => loadRules(resources, report)});

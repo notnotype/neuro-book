@@ -16,6 +16,8 @@ import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import type {JsonValue, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import type {ComponentType, EditRoute, EntryOp, EntryView, FieldDeclaration, Revision} from "@notnotype/nb-canon/schema";
 
+import {BookParameter, bookSubjects} from "nbook/shared/book-ref";
+
 import type {EntriesItem} from "../shared/contracts";
 import {contextOf, failed, publishEdits, resolveEntry, withWorld, worldFailed} from "./agent-core";
 import type {Call, CanonAgentServices, Context} from "./agent-core";
@@ -68,6 +70,7 @@ const QueryArgs = Type.Object({
     }, {additionalProperties: false})),
     at: At,
     limit: Type.Optional(Type.Integer({minimum: 1, maximum: QUERY_MAX, description: `至多几条，缺省 ${String(QUERY_DEFAULT)}`})),
+    project: BookParameter,
 }, {additionalProperties: false});
 const QueryItem = Type.Object({
     id: Type.String(),
@@ -89,7 +92,7 @@ const QueryReturns = Type.Object({
     items: Type.Array(QueryItem),
 }, {additionalProperties: false});
 
-const GetArgs = Type.Object({entry: Type.String({description: "条目的 id、名字或别名"}), text: Type.Optional(Type.Boolean({description: "带上主文字，缺省 true"})), at: At}, {additionalProperties: false});
+const GetArgs = Type.Object({entry: Type.String({description: "条目的 id、名字或别名"}), text: Type.Optional(Type.Boolean({description: "带上主文字，缺省 true"})), at: At, project: BookParameter}, {additionalProperties: false});
 const GetReturns = Type.Object({
     version: Type.String({description: "读到的版本，原样交给 edit"}),
     position: Type.String(),
@@ -109,7 +112,7 @@ const GetReturns = Type.Object({
     text: Type.Optional(Type.Array(Block)),
 }, {additionalProperties: false});
 
-const SchemaArgs = Type.Object({kind: Type.Optional(Type.String()), module: Type.Optional(Type.String()), tags: Type.Optional(Type.Boolean({description: "带上主文字里能写的登记标签"}))}, {additionalProperties: false});
+const SchemaArgs = Type.Object({kind: Type.Optional(Type.String()), module: Type.Optional(Type.String()), tags: Type.Optional(Type.Boolean({description: "带上主文字里能写的登记标签"})), project: BookParameter}, {additionalProperties: false});
 const Declaration = Type.Record(Type.String(), Type.Unknown(), {description: "字段声明：id、label、kind（text、number、enum、boolean、list、image、ref），以及 options、min、max、unit、precision、targets、suggestions、item 等"});
 const SchemaReturns = Type.Object({
     kinds: Type.Array(Type.Object({kind: Type.String(), modules: Type.Array(Type.String({description: "新建这个种类的条目时默认带的模块（键）"}))}, {additionalProperties: false})),
@@ -124,7 +127,7 @@ const SchemaReturns = Type.Object({
     tags: Type.Optional(Type.Array(Type.Object({name: Type.String(), plugin: Type.String(), declaration: Type.Unknown()}, {additionalProperties: false}))),
 }, {additionalProperties: false});
 
-const HistoryArgs = Type.Object({entry: Type.Optional(Type.String({description: "只看涉及这个条目的"})), limit: Type.Optional(Type.Integer({minimum: 1, maximum: 100, description: "缺省 20"}))}, {additionalProperties: false});
+const HistoryArgs = Type.Object({entry: Type.Optional(Type.String({description: "只看涉及这个条目的"})), limit: Type.Optional(Type.Integer({minimum: 1, maximum: 100, description: "缺省 20"})), project: BookParameter}, {additionalProperties: false});
 const HistoryReturns = Type.Object({revisions: Type.Array(Type.Object({revision: Type.String(), version: Type.Integer(), by: Type.String({description: "author、agent 等"}), title: Type.String(), time: Type.String(), revertable: Type.Boolean()}, {additionalProperties: false}))}, {additionalProperties: false});
 
 const WroteTo = Type.Union([
@@ -138,6 +141,7 @@ const EditArgs = Type.Object({
     at: At,
     edits: Type.Array(Type.Object({op: Type.String()}, {additionalProperties: true}), {minItems: 1, maxItems: EDIT_MAX}),
     preview: Type.Optional(Type.Boolean({description: "只预览：交回会写回哪里与带来的变化，不发布"})),
+    project: BookParameter,
 }, {additionalProperties: false});
 const EditReturns = Type.Object({
     revision: Type.Optional(Type.String({description: "发布了的修订；预览与没有改动时没有"})),
@@ -164,7 +168,7 @@ const EditReturns = Type.Object({
     }, {additionalProperties: false}),
     notes: Type.Array(Type.String({description: "交回的主文字里改了的值不写入（改值用 set 写那个字段）"})),
 }, {additionalProperties: false});
-const RevertArgs = Type.Object({revision: Type.String(), withDependents: Type.Optional(Type.Boolean({description: "后面有修订依赖它时连同一起还原"}))}, {additionalProperties: false});
+const RevertArgs = Type.Object({revision: Type.String(), withDependents: Type.Optional(Type.Boolean({description: "后面有修订依赖它时连同一起还原"})), project: BookParameter}, {additionalProperties: false});
 const RevertReturns = Type.Object({revision: Type.String(), version: Type.String()}, {additionalProperties: false});
 
 /** 失败交给代码的 `details`：第几项、内核列出的问题（至多 20 条）。 */
@@ -173,7 +177,7 @@ const FailureDetails: Record<string, unknown> = {...Type.Object({
     item: Type.Optional(Type.Integer({description: "第几项，从 1 数"})),
     problems: Type.Optional(Type.Array(Type.Object({code: Type.String(), message: Type.String(), item: Type.Optional(Type.Integer({description: "问题出在第几项，从 1 数"})), path: Type.Optional(Type.String())}, {additionalProperties: false}), {maxItems: PROBLEMS_MAX})),
 }, {additionalProperties: false})};
-const READ_CODES = ["no-project", "project-unavailable", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked"] as const;
+const READ_CODES = ["no-project", "unknown-project", "project-unavailable", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked"] as const;
 const WRITE_CODES = [...READ_CODES, "unknown-field", "bad-edit", "bad-version", "no-version", "no-edits", "stale-read", "version-conflict", "validation-failed", "value-conflict", "accumulated-value", "incomplete-field", "element-from-change", "field-unavailable", "replace-not-found", "replace-not-unique", "duplicate-address", "created-in-batch", "result-mismatch", "busy", "exclusive-lost", "world-read-only", "write-unknown", "write-failed", "stopping", "not-revertable", "has-dependents", "not-deletable", "source-not-writable", "request-id-reused", "author-source-invalid", "author-source-required"] as const;
 const errorsFor = (codes: readonly string[]): Record<string, Record<string, unknown>> => Object.fromEntries(codes.map((code) => [code, FailureDetails]));
 
@@ -184,7 +188,8 @@ const objectTool = (id: string, method: string, description: string, effect: "re
     returns: {...returns},
     errors: errorsFor(codes),
     global: {object: CANON_OBJECT, method},
-    version: "1",
+    // 2：加可选参数 project（w00043 t34）。
+    version: "2",
     effect,
     concurrency: effect === "read" ? "shared" : "exclusive",
     group: "设定",
@@ -307,17 +312,18 @@ function forCode(result: ToolResult): ToolResult {
     };
 }
 
-/** 一个方法：取租约、调世界、失败换成交给代码的 details。 */
-function method(services: Services, run: (call: Call, args: Readonly<Record<string, unknown>>, session: {readonly sessionId: string}, invocation: string) => Promise<ToolResult>): AgentToolImplementation {
+/** 一个方法：找书、取租约、调世界、失败换成交给代码的 details。 */
+function method(services: Services, effect: "read" | "write", run: (call: Call, args: Readonly<Record<string, unknown>>, session: {readonly sessionId: string}, invocation: string) => Promise<ToolResult>): AgentToolImplementation {
     return {
+        subjects: bookSubjects,
         create: (session) => ({
-            execute: async (args, ctx) => forCode(await withWorld(services.projects, services.remote, session.project, ctx.signal, (call) => run(call, args, session, ctx.invocation))),
+            execute: async (args, ctx) => forCode(await withWorld(services, session, args, ctx.signal, effect, (call) => run(call, args, session, ctx.invocation))),
         }),
     };
 }
 
 function queryMethod(services: Services): AgentToolImplementation {
-    return method(services, async (call, args) => {
+    return method(services, "read", async (call, args) => {
         const context = await contextOf(call, args.at, services.entryKinds(), false, OBJECT_VOICE);
         if ("text" in context) return context;
         let under: string | undefined;
@@ -379,7 +385,7 @@ function queryItem(item: EntriesItem, types: Readonly<Record<string, {readonly f
 }
 
 function getMethod(services: Services): AgentToolImplementation {
-    return method(services, async (call, args) => {
+    return method(services, "read", async (call, args) => {
         const context = await contextOf(call, args.at, services.entryKinds(), false, OBJECT_VOICE);
         if ("text" in context) return context;
         const resolved = await resolveEntry(context, String(args.entry), new Map());
@@ -423,7 +429,7 @@ function getMethod(services: Services): AgentToolImplementation {
 }
 
 function schemaMethod(services: Services): AgentToolImplementation {
-    return method(services, async (call, args) => {
+    return method(services, "read", async (call, args) => {
         const context = await contextOf(call, undefined, services.entryKinds(), false, OBJECT_VOICE);
         if ("text" in context) return context;
         const keys = moduleKeys(context.components);
@@ -453,7 +459,7 @@ function schemaMethod(services: Services): AgentToolImplementation {
 }
 
 function historyMethod(services: Services): AgentToolImplementation {
-    return method(services, async (call, args) => {
+    return method(services, "read", async (call, args) => {
         const context = await contextOf(call, undefined, services.entryKinds(), false, OBJECT_VOICE);
         if ("text" in context) return context;
         let entry: string | undefined;
@@ -473,7 +479,7 @@ function historyMethod(services: Services): AgentToolImplementation {
 const writerOf = (session: {readonly sessionId: string}, invocation: string) => ({by: {kind: "agent" as const, session: session.sessionId}, requestId: `agent:${session.sessionId}:${invocation}`});
 
 function editMethod(services: Services): AgentToolImplementation {
-    return method(services, async (call, args, session, invocation) => {
+    return method(services, "write", async (call, args, session, invocation) => {
         const context = await contextOf(call, args.at, services.entryKinds(), true, OBJECT_VOICE);
         if ("text" in context) return context;
         const edits = Array.isArray(args.edits) ? (args.edits as Array<Record<string, unknown> & {op: string}>) : [];
@@ -570,7 +576,7 @@ async function resultsOf(call: Call, context: Context, edits: ReadonlyArray<Reco
 }
 
 function revertMethod(services: Services): AgentToolImplementation {
-    return method(services, async (call, args, session, invocation) => {
+    return method(services, "write", async (call, args, session, invocation) => {
         const target = String(args.revision);
         const reverted = await call("revert", {revision: target, withDependents: args.withDependents === true, ...writerOf(session, invocation), title: `还原 ${target}`});
         if (!reverted.ok) return worldFailed(reverted.failure, OBJECT_VOICE);

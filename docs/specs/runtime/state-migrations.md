@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: runtime.state-migrations
 owners:
   - application-runtime
@@ -188,6 +188,20 @@ owners:
 
 Smoke：`bun run smoke:server`（打包产物里起真实进程：夹具状态根的升级、`user/bots` 与非空 `bots` 并存的 78、账本里有未知 `id` 的 79，场景 1、3、4）；发布流水线里的 `upgrade-from-previous`（`desktop/scripts/smoke-update.ts --previous`）在上一版装好、启动并关闭之后，往缺省 bot 的 `memory/` 写一个带随机标记的文件，换上本次的版本启动后核对账本、bot 目录新位置与这个标记文件字节相同（上一版已含 0001 时只验数据保留，不算跨过 0001 的证据）。
 
+## 实现合同
+
+- **公开入口**：`packages/neuro-book/src/server/state-migrations/runner.ts` 的 `migrateStateRoot` 与 `STATE_MIGRATIONS`（清单在 `migrations.ts`）；`src/server/state-startup.ts` 的 `claimMigratePrepare`（认领、迁移、插件准备三步，产品入口与测试入口共用）；退出码常量 `exit-codes.ts`；令牌类型 `token.ts` 的 `MigratedStateRoot`（`startServer` 的选项 `migrated` 必填）。
+- **owner 与依赖方向**：application-runtime。迁移只依赖 Node 文件系统与 `nb-file-lock`，不 import 任何插件；桌面壳与 `nbook start` 只凭退出码 78、79 与结果对象的字段呈现，不读服务端输出的文字。
+- **关键不变量**（各有测试锁定）：
+  - 一条迁移的 `running` 在它第一次改动数据之前就已原子落盘；失败或被杀后账本里它仍是 `running`，下次启动重跑（`runner.test.ts`、`startup-process.test.ts`）。
+  - 迁移“留下的数据”的说明先同步写进迁移日志、再改 `applied`；日志写不出算这条迁移失败，不会变成 `applied`（`runner.test.ts`）。
+  - 账本里清单没有的迁移 `id`（`running` 与 `applied` 都算）、或更高的 `schema`，一律拒绝启动（79），不改账本与数据；账本读不懂不当作没有账本重跑（78）（`runner.test.ts`、`state-startup.test.ts`、`startup-process.test.ts`）。
+  - `MigratedStateRoot` 令牌只由迁移运行器铸造，别处只能引类型，新的进程入口不跑迁移就起不了服务端（`src/architecture.test.ts` 机检）。
+  - 0001 搬 bot 目录只做一次整目录 `rename`，不先删空的目标、不逐个复制；任何一种失败都让容器改名阶段的两处现场与迁移前相同（`0001-bots-out-of-user.test.ts`、`upgrade-fixtures.test.ts`）。
+
 ## 证据
 
 - 批准依据：开发者 2026-12-01 在 [w00043 t09 的设计](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md)里的决定（兼容旧设计的迁移不写进业务代码，要么直接不兼容，要么统一做一个迁移脚本；选统一的迁移脚本）；[w00043 t27 的“决定”](../../../.agents/works/w00043-neurobot/tasks/t27-state-migrations/README.md)1 至 3 是开发者的：2026-12-03 的答复（失败不启动并说明、账本里有不认识的迁移时拒绝启动、备份规则、夹具取法）与按推荐的其余几项，2026-12-07 取消第二条迁移。同一处的决定 4 是主会话 2026-12-07 接受的计划做法（退出码分 78 与 79、第二份夹具取自删除 bot 之后的 master 提交），尚无开发者的单独确认。
+- 实现入口：[`runner.ts`](../../../packages/neuro-book/src/server/state-migrations/runner.ts)、[`ledger.ts`](../../../packages/neuro-book/src/server/state-migrations/ledger.ts)、[`migrations.ts`](../../../packages/neuro-book/src/server/state-migrations/migrations.ts)、[`0001-bots-out-of-user.ts`](../../../packages/neuro-book/src/server/state-migrations/0001-bots-out-of-user.ts)、[`exit-codes.ts`](../../../packages/neuro-book/src/server/state-migrations/exit-codes.ts)、[`token.ts`](../../../packages/neuro-book/src/server/state-migrations/token.ts)、[`state-startup.ts`](../../../packages/neuro-book/src/server/state-startup.ts)、桌面壳的失败说明 [`owned-server.ts`](../../../packages/neuro-book/src/desktop/owned-server.ts)
+- 合同测试：[`runner.test.ts`](../../../packages/neuro-book/src/server/state-migrations/runner.test.ts)、[`0001-bots-out-of-user.test.ts`](../../../packages/neuro-book/src/server/state-migrations/0001-bots-out-of-user.test.ts)、[`upgrade-fixtures.test.ts`](../../../packages/neuro-book/src/server/state-migrations/upgrade-fixtures.test.ts)、[`startup-process.test.ts`](../../../packages/neuro-book/src/server/state-migrations/startup-process.test.ts)、[`state-startup.test.ts`](../../../packages/neuro-book/src/server/state-startup.test.ts)、[`architecture.test.ts`](../../../packages/neuro-book/src/architecture.test.ts)、[`owned-server.test.ts`](../../../packages/neuro-book/src/desktop/owned-server.test.ts)、[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)
+- Smoke：[`smoke-server.ts`](../../../packages/neuro-book/scripts/smoke-server.ts)（`bun run smoke:server` 的 S11）；发布流水线 `upgrade-from-previous` 调用的 [`smoke-update.ts`](../../../packages/neuro-book/desktop/scripts/smoke-update.ts)

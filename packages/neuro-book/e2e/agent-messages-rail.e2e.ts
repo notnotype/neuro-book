@@ -18,6 +18,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
+import {choosePickedProfile} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {boxOf, rail, railSegment, savedDoc, sectionOf} from "./support/side-rail";
@@ -113,6 +114,7 @@ async function palette(page: Page, text: string): Promise<void> {
 async function createSession(page: Page, title: string): Promise<string> {
     const known = await sessions(page).evaluateAll((elements) => elements.map((element) => element.getAttribute("data-strip-session")));
     await newButton(page).click();
+    await choosePickedProfile(page);
     await expect(page.locator("[data-agent-welcome]")).toBeVisible();
     // 新会话立即出现在最近会话里并成为当前：等描边落到一个原来没有的方块上（原来的当前会话在此之前一直是当前）。
     const current = sessions(page).and(page.locator("[aria-current]"));
@@ -147,6 +149,7 @@ test("停靠时头在面板头里、左列没有“新建”：按标题不开�
     await expect(rail(page)).toHaveAttribute("data-rail-state", "collapsed");
     // 切到普通会话之后头照旧在面板头里，仍没有“新建”。
     await newButton(page).click();
+    await choosePickedProfile(page);
     await expect(page.locator("[data-agent-welcome]")).toBeVisible();
     await expect(page.locator("[data-agent-head]")).toBeHidden();
     await expect(page.locator("[data-header-new]")).toHaveCount(0);
@@ -397,6 +400,7 @@ test("揭示：右栏隐藏后点右轨里的“新对话”，右栏回来、�
     await openLyra(page);
     await hideRegion(page);
     await newButton(page).click();
+    await choosePickedProfile(page);
     await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("[data-agent-welcome]")).toBeVisible();
     await expect(input(page)).toBeFocused();

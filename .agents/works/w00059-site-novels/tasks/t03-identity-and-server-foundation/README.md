@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t03-identity-and-server-foundation
-status: planned
-updated: 2026-12-03
+status: active
+updated: 2026-12-07
 ---
 
 # 账号一方派生会话检验与 nb-site-server 按配置装配及备份升级

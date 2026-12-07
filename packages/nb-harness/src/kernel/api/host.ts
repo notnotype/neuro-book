@@ -14,6 +14,7 @@ import type {AnyExtension, CompactionMethodImpl, ContributedExtension} from "./e
 import type {Spend, ApprovalMode, CoreSettings, EffortSource, Message, ModelCaller, ModelErrorKind, ModelReasoning, ModelPort, ModelRequest, ModelResolutionChoice, ModelResolutionCode, RequestBlock, RequestPurpose, StopReason, Usage} from "./model.js";
 import type {AnyProfile} from "./profile.js";
 import type {Contract, ExportsOfContract} from "./contract.js";
+import type {HostSlashCommands, SlashCommandInfo, SlashCommandResult} from "./slash.js";
 import type {LogStore, StorageResult} from "./storage.js";
 import type {ApprovalVerdict, ToolCall, ToolDeclaration, ToolEffect, ToolImplementation, ToolInfo, ToolStatus} from "./tool.js";
 
@@ -225,6 +226,8 @@ export interface SessionSnapshot {
     /** `profile`：Profile 的代码变了、要重新解析（`AgentHost.profilesChanged`）。日志句柄坏了之后为 null：坏会话上不再重新装配。 */
     pendingReassembly: {added: string[]; removed: string[]; profile?: true} | null;
     diagnostics: {errors: number; warnings: number};
+    /** 此刻命令表里的命令（runtime.md 输出 140）：宿主命令照宿主给的顺序在前，扩展命令按名字在后。 */
+    slashCommands: SlashCommandInfo[];
 }
 
 /** 会话树的一个节点，只有结构（runtime.md 输出 80）。`label` 是经出站过滤后的文字开头，过滤掉的或没有文字的没有。 */
@@ -404,7 +407,7 @@ export interface Diagnostic {
     level: DiagnosticLevel;
     code: DiagnosticCode;
     extension: string | null;
-    entry: EntryPoint | "assembly" | "storage" | "host";
+    entry: EntryPoint | "assembly" | "storage" | "host" | "slash";
     event?: {id: string; type: string; seq: number};
     request?: number;
     /** 结构化参数（槽名、片名、限时……），界面本地化时代入。 */
@@ -507,6 +510,8 @@ export interface SessionEnv {
     readonly clock: Clock;
     readonly approve: ApproveHook;
     readonly outbound?: OutboundFilter;
+    /** 宿主的斜杠命令与保留的名字（runtime.md 输出 135）；不给时会话只有扩展的命令。 */
+    readonly slashCommands?: HostSlashCommands;
     /**
      * 压缩：方法表（按名字）、缺省顺序（Profile 的 `compaction` 写了的优先）与压缩之后放回的内容（最近读过的文件、计划，
      * 每段一条给模型的文字）。不给时压缩方法都算没有，压缩总是失败（docs/specs/harness/runtime.md 输出 46–52）。
@@ -560,6 +565,11 @@ export interface SessionApi extends SessionCommands, SessionQueries {
      * `{reason: "error", error: {kind: "local", code: "log-broken"}}` 完成（harness/runtime.md 输出 13）。
      */
     waitRun(runId: string): Promise<RunResult>;
+    /**
+     * 执行一条斜杠命令（runtime.md 输出 136–138）：只收用户发出。不是内核指令，不写受理记录；同一个 `commandId` 在会话打开期间
+     * 有过确定结果的交回同一个结果。
+     */
+    runSlashCommand(args: {readonly commandId: string; readonly name: string; readonly argsText: string}): Promise<SlashCommandResult>;
 }
 
 export interface CreateSessionOptions {

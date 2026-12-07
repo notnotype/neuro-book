@@ -16,6 +16,7 @@ export const CANON_OBJECT_DOCS = [
     "- 位置：缺省读写最新一章的末尾（同条目页的“在看”），`at` 可以换。`edit` 改设定写回这个值最近一次定下的地方，`edit` 交回的 `results[i].wroteTo` 写明是最初的值，还是哪一章的哪一笔。",
     "- 几笔累出来的数（`accumulated-value`）、不完整的值（`incomplete-field`）、剧情里加进来的列表元素（`element-from-change`）是剧情里的变化，`edit` 改不了：用 `canon.writeChanges` 或 `canon_write` 的 `intent: \"story\"` 记一笔，或告诉作者。",
     "- 失败抛 `ToolCallError`：`error.code` 是码，`error.details` 有 `item`（第几项，从 1 数）、`requestId`（若有）与 `problems`。失败以后（尤其 `write-unknown`）先用同一 `requestId` 重试或调 `canon.history` 核对写上没有，再决定重做。",
+    "- 哪本书：每个方法都可以写 `project`（作品的短名，`projects://` 列出的短名）。不写是会话所属的书；会话没有所属的书时必须写。读写别的书时每次都写，包括写入方法。写了 `project` 的读取方法结果文字行首标“作品：<短名>”，写入与还原的结果文字总是标；`version` 不绑书，别拿一本书读到的 `version` 去写另一本。写的名字不是已登记的作品抛 `unknown-project`，没写又没有所属的书抛 `no-project`，错误文字里列出已登记的作品。",
     "- 顶层不要声明叫 `canon` 的变量。",
     "",
     "```js",

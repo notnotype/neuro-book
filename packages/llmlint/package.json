@@ -17,7 +17,7 @@
         "test:vitest": "vitest run --exclude tests/agent-invocation-revision-migration.test.ts",
         "test:bun": "bun test tests/agent-invocation-revision-migration.test.ts web/tests/nuxt/use-agent-chat.test.ts evals",
         "registry:build": "cd web && bun scripts/build-registry.ts",
-        "typecheck": "bun run registry:build && tsc --noEmit --pretty false",
+        "typecheck": "bun run registry:build && tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo --pretty false",
         "verify": "bun run typecheck && bun test && bun skill/bin/llmlint.ts --version && bun skill/bin/llmlint.ts rules --detector semantic --format json && bun skill/bin/llmlint.ts guide --tier core",
         "web:dev": "cd web && bun run dev",
         "web:build": "cd web && bun run build",

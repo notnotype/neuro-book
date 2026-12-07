@@ -164,6 +164,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 运行时诊断 | [`runtime/diagnostics.md`](runtime/diagnostics.md) | 有界记录与查询、脱敏、早期缓冲补写、日志位置授予与冲突降级、关闭未完成与显式恢复；**组合 smoke 仍是旧应用的 `--services`** |
 | 服务端宿主 | [`runtime/server-host.md`](runtime/server-host.md) | 内核拥有进程、启动与停止序列、停止来源汇合、退出码、开发模式重启与停止、内核 RPC 端口与项目子进程、HTTP 端口的 `Host` 与写请求来源核对；看门狗属 `runtime.stall-watchdog` |
 | `nbook` 命令行 | [`runtime/cli.md`](runtime/cli.md) | 随应用发布的命令行：前台 `start`、已有实例时打开它、状态根缺省；离线的插件管理子命令。服务端的认领与停止属 `runtime.server-host`，安装语义属 `runtime.plugin-install` |
+| 状态根数据的统一迁移 | [`runtime/state-migrations.md`](runtime/state-migrations.md) | 认领之后、启动序列之前按清单整理状态根；账本的形状与读取规则、先记 `running` 再记 `applied`；失败不启动（退出码 78）、账本里有不认识的迁移拒绝启动（79）；迁移要守的规则；迁移期间的停止与信号；0001：bot 目录从 `user/bots/` 搬到 `bots/` |
 | 平台文件 | [`platform/files.md`](platform/files.md) | 受根约束的 I/O、授予隔离、watch 与锁、关闭门禁，不是业务文件树服务；**实现迁移中** |
 | SQLite 机制 | [`platform/sqlite.md`](platform/sqlite.md) | 具名资源 owner、连接借用、单库事务、代次与关闭，不自动迁移；**实现迁移中** |
 | Storage 插件记录 | [`storage/persistence.md`](storage/persistence.md) | `nbook.storage` 的记录定义、user 与 project 分区、读取分类、条件保存与订阅 |
@@ -176,14 +177,14 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | Agent 的会话服务 | [`agent/sessions.md`](agent/sessions.md) | 会话存放与句柄寿命、远程合同与失败码、帧的合并与补齐、大小上限、`startTask` 的幂等、停止的收口；交给后台任务清单的会话行（输出 30）标 `(planned)` |
 | Agent 的运行保护 | [`agent/run-guards.md`](agent/run-guards.md) | `nbook.agent` 默认装上的扩展：费用告警与上限、重复工具调用的提醒与停止；重发次数与卡死超时的设置、设置分区 |
 | Agent 的内置工具 | [`agent/builtin-tools.md`](agent/builtin-tools.md) | `nbook.agent` 交出的 `read`、`write`、`edit`（hashline 与 replace）、`grep`、`glob`、`shell`、`ask`：参数、输出、上限、失败码、全局地址、`shell` 的地址替换与全文、审批预览 |
-| Agent 的对话界面 | [`agent/conversation.md`](agent/conversation.md) | 对话视图接新内核：工作台位置、会话面板、发送与运行控制、审批与提问向导、状态栏 |
+| Agent 的对话界面 | [`agent/conversation.md`](agent/conversation.md) | 对话视图接新内核：工作台位置、会话面板、发送与运行控制、审批与提问向导、状态栏、新建会话先选 Profile 的次序 |
 | Agent 对话视图 | [`ui/agent-conversation-view.md`](ui/agent-conversation-view.md) | `nb-agent-ui` 包：分轮与过程时间线、工具渲染、输入框、注册表扩展点、宿主注入的 Markdown 与编辑器；2026-10-22 从归档搬回 |
 | Agent 模式 | [`agent/modes.md`](agent/modes.md) | `normal`、`discuss`、`plan`：闸门、提示、切换、退出计划的向导 |
-| Agent 的权限规则 | [`agent/permissions.md`](agent/permissions.md) | 规则的三层与合并、判定流水线、判定对象、`bash` 方言与只读清单、本会话批准的规则 |
+| Agent 的权限规则 | [`agent/permissions.md`](agent/permissions.md) | 规则的三层与合并、判定流水线、判定对象（含设定工具的 `project`）、`bash` 方言与只读清单、本会话批准的规则 |
 | Agent 的上下文压缩 | [`agent/compaction.md`](agent/compaction.md) | 三种压缩方法与缺省顺序、放回的内容、贡献点 `agent.compactionMethods` |
 | Agent 的代码执行 | [`agent/eval.md`](agent/eval.md) | `nbook.agent.eval`：常驻 JS 内核、代码里调工具与全局对象、时限与重置、审批 |
 | Agent 看懂并引导界面 | [`agent/page-agent.md`](agent/page-agent.md) | eval 对象 `ui`：选当前窗口、文字快照与引用、稳定名、界面目录、截图、高亮引导与等用户 |
-| Agent 的内置 Profile | [`agent/builtin-profiles.md`](agent/builtin-profiles.md) | 主创与会话标题：工具、规则文件进开场、标题和说明的生成时机与兜底 |
+| Agent 的内置 Profile | [`agent/builtin-profiles.md`](agent/builtin-profiles.md) | 主创与会话标题：工具、规则文件进开场与按需交出、标题和说明的生成时机与兜底 |
 | Agent 的资源地址 | [`agent/resources.md`](agent/resources.md) | 单数地址的改写与分类、`sessions://`、`profiles://`、`temps://`、`docs://`、`skills://` 的内容与权限、按需建目录、临时目录的分区与启动清理 |
 | Agent Skill | [`agent/skills.md`](agent/skills.md) | Skill 包与目录、无效的隔离、就绪与初始化（三个入口、锁、标记、后台任务）、认 `$` 标签与白名单、这一轮带上与压缩后放回、`skills://`、命令行、`$` 菜单与确认框、设置里的 Skill 页 |
 | Profile 设置页 | [`agent/profile-settings.md`](agent/profile-settings.md) | 看和改 Profile：列表、模型与审批、工具绑定、用户级 Profile 的新建打开删除 |
@@ -247,10 +248,10 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | Harness 宿主套件 | [`harness/host-kit.md`](harness/host-kit.md) | 宿主给套件的按会话文件访问：地址改写与写入分类、本机读路径、带基线与取消的读写、列出与虚拟根、按工具调用绑定、宿主写全文；套件其余块的宿主无关条目以后补 |
 | 网页工具 | [`web/tools.md`](web/tools.md) | `nbook.web` 的 `web_search`、`web_fetch`：DeepSeek 与 Tavily 的搜索与读取、一次几条查询、结果与结构值、截止与重试、内容标记、密钥文件与远程合同 |
 | 网页工具的设置页 | [`web/settings-page.md`](web/settings-page.md) | 设置窗口“搜索与网页”页：选用哪家，密钥的写入、清除与检测 |
-| bot 与预设 | [`bots/bots.md`](bots/bots.md) | `nbook.bots`：预设贡献点与缺省预设、岗位 Profile、首次启动建 bot、bot 记录与目录、远程服务；改名、换头像与设置里的“Bot”页（输出 10–19）；新建与删除 bot、置顶、预设头像路由（输出 20–26） |
-| bot 的主对话 | [`bots/main-conversation.md`](bots/main-conversation.md) | 主对话的 id 与 `ensureMain`、持有与状态、Profile 解析不到、归属的后果、打开耗时的指标、未读与看到 |
+| bot 与预设 | [`bots/bots.md`](bots/bots.md) | `nbook.bots`：预设贡献点与缺省预设、岗位 Profile（星璃岗位：系统块各节、书里的会话、bot 主对话的 fork、同 key 升版本）、首次启动建 bot、bot 记录与目录、远程服务；改名、换头像与设置里的“Bot”页（输出 10–19）；新建与删除 bot、置顶、预设头像路由（输出 20–26） |
+| bot 的主对话 | [`bots/main-conversation.md`](bots/main-conversation.md) | 主对话的 id 与 `ensureMain`、持有与状态、Profile 解析不到、同 key 的 Profile 升版本不算换 Profile、归属的后果、打开耗时的指标、未读与看到 |
 | bot 在消息视图里 | [`bots/view.md`](bots/view.md) | `nbook.bots` 当消息视图的归属插件：联系人、第二行、打开主对话、看到与未读计数；名字与头像跟着变（输出 6） |
-| bot 的人设与记忆 | [`bots/memory.md`](bots/memory.md) | `nbook.bots`：`bots://` 方案与写授权、单数地址 `bot://` 与自有根、frontmatter 常驻的快照与上限、超出时的提示、资源管理器与编辑器里看和改 |
+| bot 的人设与记忆 | [`bots/memory.md`](bots/memory.md) | `nbook.bots`：`bots://` 方案与写授权、单数地址 `bot://` 与自有根、frontmatter 常驻的快照与上限、超出时的提示、给岗位 Profile 读的读取导出、资源管理器与编辑器里看和改 |
 | 官方站：运行与部署 | [`site/operations.md`](site/operations.md) | 进程入口的四个命令、环境变量配置、迁移先于服务、两个健康检查、相邻版本可互换、备份；部署侧的几条要求是 planned |
 | 官方站：统计的写入 | [`site/telemetry-ingest.md`](site/telemetry-ingest.md) | 三个写入口的服务端行为、原始上报留 7 天、聚合、不留来源地址、限流 |
 | 官方站：账号 | [`site/accounts.md`](site/accounts.md) | 凭注册码注册、密码登录、会话与失效、同意门槛、资料、会话列表与邀请码、限流、“问身份”端点、Google 与 GitHub 的登录、注册、关联与解绑；导入码的次数与注册页预填邀请码是 planned |
@@ -272,7 +273,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 功能域 | 当前规范 | 说明 |
 |---|---|---|
 | Storage 架构边界 | [`storage/boundaries.md`](storage/boundaries.md) | Config、Storage、内存与领域数据的归属，插件与 grid 的消费边界 |
-| 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话 |
+| 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话；可选参数 `project`（写作品的短名读写别的书）：找不到书的回话、作品标注、审批对象；`canon_tags`、剧情插件追加的方法与另几项标 `(planned)` |
 | 插件清单、入口与服务依赖 | [`runtime/plugin-manifest.md`](runtime/plugin-manifest.md) | 清单格式、按入口声明的服务依赖、同一运行位置解析、受阻推导与启停顺序 |
 | 端点收集与 API 文档 | [`runtime/api-docs.md`](runtime/api-docs.md) | 对外 HTTP 路由的收集、OpenAPI 生成与展示，不含远程服务合同 |
 | 插件运行期启用与禁用 | [`runtime/plugin-hot-plug.md`](runtime/plugin-hot-plug.md) | 热插拔三档、引用账本与转发器、三步停止、在途调用结算 |
@@ -280,7 +281,6 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 插件代码的装载与回收 | [`runtime/plugin-code-loading.md`](runtime/plugin-code-loading.md) | 服务端装载与缓存回收、浏览器宿主模块表、纯度检查、插件文件端点 |
 | 插件公开 API | [`runtime/plugin-api.md`](runtime/plugin-api.md) | 远程形态约束、激活上下文、错误码、worker 池、私有存储、配置与密钥 |
 | 主线程卡死看门狗 | [`runtime/stall-watchdog.md`](runtime/stall-watchdog.md) | 卡死检测、报告、退出码 76、Manager 自动重启与桌面呈现、提示禁用与自动安全模式 |
-| 状态根数据的统一迁移 | [`runtime/state-migrations.md`](runtime/state-migrations.md) | 认领之后、启动序列之前按清单整理状态根；账本的形状与读取规则、先记 `running` 再记 `applied`；失败不启动（退出码 78）、账本里有不认识的迁移拒绝启动（79）；迁移要守的规则；迁移期间的停止与信号；0001：bot 目录从 `user/bots/` 搬到 `bots/` |
 | Component Lab 时间线回放 | [`ui/component-lab-timeline.md`](ui/component-lab-timeline.md) | fixture 声明时间线、虚拟时钟、可复现定位与播放控件 |
 | Agent harness | [`agent/harness.md`](agent/harness.md) | 只经 Profile 运行：生效工具集与会话快照、渲染即上下文、一次运行的结果与错误归类、收尾工具、单次请求、按配置给模型 |
 | Harness 会话 | [`harness/session.md`](harness/session.md) | 新内核的会话日志：会话目录与 JSONL、写入批、大块内容、锁、修复与校验、恢复、指令幂等、索引与 fork |
@@ -311,43 +311,6 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | Character | [模块需求](https://github.com/notnotype/neuro-book/blob/master/docs/modules/character/requirements.md) | 当前需求与界面字段；尚待补齐状态和失败语义 |
 | 数据迁移 | [`../packages/neuro-book/docs/migrations/README.md`](../../packages/neuro-book-legacy/docs/migrations/README.md) | 有状态升级、备份和回滚入口 |
 | 归档的 Spec | [`../archived/specs/`](../archived/README.md) | Agent、媒体、Agent 相关界面、模型角色选择等不在新应用壳子范围的 Spec |
-
-## 冻结过渡规范
-
-以下正文由旧应用持有，描述旧应用的已有实现。对应功能迁回新应用时迁入 `docs/specs/`；在此之前保持冻结，不是新规范落点：
-
-| 功能域 | 当前规范 | 固定目标 |
-|---|---|---|
-| Agent Runtime 与 Profile | [`../../packages/neuro-book/assets/reference/agent/`](../../packages/neuro-book-legacy/assets/reference/agent/) | `docs/specs/agent/` |
-| Content / Project Workspace | [`../../packages/neuro-book/assets/reference/content/`](../../packages/neuro-book-legacy/assets/reference/content/) | `docs/specs/content/` |
-| World Engine | [`../../packages/neuro-book/assets/reference/world-engine/`](../../packages/neuro-book-legacy/assets/reference/world-engine/) | `docs/specs/world-engine/` |
-| Plot | [`../../packages/neuro-book/assets/reference/plot/`](../../packages/neuro-book-legacy/assets/reference/plot/) | `docs/specs/plot/` |
-
-## 规范缺口
-
-以下功能在旧应用中已有代码、测试、ADR 或提案，但缺少足以判断当前行为的 `implemented` Spec。功能迁回新应用时先按本表建立规范归属：
-
-| 优先级 | 功能域 | 现有证据 | 缺口 |
-|---|---|---|---|
-| P0 | 应用运行时与功能插件接入 | [总体架构提案与能力地图](../../packages/neuro-book-legacy/docs/proposals/application-runtime-and-plugins.md#能力地图与规范归属)（基础方向 `accepted`）、[产品装配设计](../../packages/neuro-book-legacy/docs/proposals/application-runtime-product-integration.md) | 前两片七项 Spec 已 `implemented`，产品进程启动与 Project generation owner 已迁入 Application；日志器/既有数据库仍走旧入口。Files 第一版两项 `planned` 合同已实施单机链，跨机器基础操作与逐条验收未完成；第二版为独立草案。命令/Storage/Lab/Workbench 沿原能力接入；Project、配置与文档会话完整合同仍有缺口 |
-| P0 | 应用状态、备份与数据迁移 | `packages/neuro-book/docs/adr/0005-*`、`0008-*`、`0012-*`，`packages/neuro-book/server/backup/`、`packages/neuro-book/server/database/` | 数据所有权、备份恢复、catalog 演进和 release activation 未形成端到端规范 |
-| P0 | Project 生命周期与身份 | [ADR 0007](../../packages/neuro-book-legacy/docs/adr/0007-project-close-then-open.md)、[Project Session 产品 owner](../../packages/neuro-book-legacy/server/runtime/product-project.ts)、[Root Identity](../../packages/neuro-book-legacy/server/workspace-files/project-root-identity.ts) | Product Application 持有 Project generation；完整领域生命周期仍缺 implemented Spec。新应用的项目身份、项目代次与关闭见 [runtime.projects](runtime/projects.md)，project 分区随项目代次（[storage.persistence](storage/persistence.md)）；不因此宣称全域规范完成 |
-| P0 | Agent Session 持久化与历史 | `packages/neuro-book/docs/adr/0003-*`、`0014-agent-job-*`，`packages/neuro-book/server/agent/session/`、`packages/neuro-book/server/workspace-history/` | durable event、Job 历史、附件、租约和文件历史缺少统一状态与恢复规范 |
-| P1 | 配置、模型与凭据 | `packages/neuro-book/server/config/`、`packages/neuro-book/server/models/`、`packages/neuro-book/shared/dto/app-settings.dto.ts` | 配置优先级、敏感字段、provider identity、错误和 UI 行为没有单一规范 |
-| P1 | Markdown Studio 与编辑工作台 | [`../../vitepress/locales/zh-Hans/core/markdown-studio.md`](../archived/vitepress/locales/zh-Hans/core/markdown-studio.md)、[历史 editor plan](../../packages/neuro-book-legacy/docs/archived/plan/06-editor-workbench.md)、`packages/neuro-book/shared/editor-workbench.ts` | 用户文档与历史 plan 存在，但需要按当前代码和测试核对后转成内部当前规范 |
-| P1 | Passport 与身份 | `packages/neuro-book/server/passport/`、相关 migration 与测试 | 登录、官方 origin、凭据存储和失败语义缺少当前规范 |
-| P2 | Character 与 Low-code Form | `docs/modules/character/requirements.md`、`packages/neuro-book/server/low-code-form/` | 需求存在，但状态、校验、持久化、权限和失败语义不完整 |
-
-## Reference 迁移合同
-
-每个待迁域必须一次性完成正文分类、Profile Import、产品投影、合同测试、文档链接、工作流与打包入口切换，然后删除旧 `reference/<domain>/`。不保留两份可独立修改的正文。Project Workspace 内的 `reference/` 是用户素材协议，不属于本迁移目标。
-
-1. 新功能先检查本表是否已有规范归属。
-2. 尚未决定的跨模块方案写入 [`../proposals/README.md`](../proposals/README.md)；小型、可逆且不改变长期合同的工作可直接更新现有规范。
-3. 提案获批后，先更新或创建当前规范，再在 `.agents/works/` 创建 Work 与实现 Task。
-4. 实现期间如果行为变化，规范和代码在同一变更中更新。
-5. 验收以规范中的可观察行为为依据；Task 完成不能代替规范更新。
-6. 旧行为退出时，更新当前规范；需要保留理由时写 ADR，需要用户升级步骤时写 migration。Task 和提案保留历史但不再作为当前行为依据。
 
 ## 完成条件
 

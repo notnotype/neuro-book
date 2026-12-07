@@ -9,7 +9,7 @@ const subject = useLabSubject<typeof WorkbenchFloatRailHandle>(() => props.input
 </script>
 
 <template>
-    <div class="relative h-[300px] w-full overflow-hidden rounded-[var(--radius-card,8px)] border border-[var(--border-color)] bg-[var(--bg-panel)]">
+    <div class="relative h-[300px] w-full overflow-hidden rounded-[var(--radius-panel)] border border-[var(--border-color)] bg-[var(--bg-panel)]">
         <div class="absolute inset-y-0 right-0 border-l border-[var(--border-color)]" :style="{width: `${Number(props.input?.props?.width ?? 260)}px`}"></div>
         <WorkbenchFloatRailHandle data-lab-subject v-bind="subject.bindings.value" />
     </div>

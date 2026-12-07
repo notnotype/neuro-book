@@ -20,6 +20,11 @@ export type DocumentationCheckOptions = {
     paths?: readonly string[];
     /** 警告只逐条列出这些文件的，其余合成一行计数；省略时全部列出。 */
     warningScope?: ReadonlySet<string>;
+    /**
+     * 只对这些文件做逐份的重检查（链接、Spec 正文与章节）；省略时检查全部。登记表、编号与 capability 这类
+     * 跨文件的一致性仍看全部文件。调用方负责在删除、改名或改了标题时不给它（见 `needsFullCheck`）。
+     */
+    scope?: ReadonlySet<string>;
 };
 
 const REQUIRED_DOC_INDEXES = [
@@ -68,6 +73,8 @@ const PROPOSAL_INDEX = "docs/proposals/README.md";
 /** Spec 正文里的 Task 引用：`t52`、`w00017`（含“随 t55”、Task 目录链接）。 */
 const TASK_REFERENCE_PATTERN = /\b(?:t\d{2}|w\d{5})\b/gu;
 /** “证据”一节允许的固定标签行；批准依据之外的叙述属于 Task。 */
+/** 句级成熟度标记，例如“（planned）”“（planned，t05）”：只在 implemented Spec 里区分哪几句还没实现。 */
+const PLANNED_MARK_PATTERN = /[（(]planned[）)，,]/gu;
 const EVIDENCE_LINE_PATTERN = /^(?:[-*]\s+)?(?:\*\*)?(?:实现入口|合同测试|Smoke|批准依据)(?:\*\*)?[：:]/u;
 const COMPONENT_TAGS = new Set([
     "state:local", "state:shared-read", "state:shared-write", "state:inject",
@@ -110,13 +117,13 @@ export function checkDocumentation(repoRoot: string, options: DocumentationCheck
     checkDocsRoot(files, failures);
     checkAdrs(normalizedRoot, files, failures);
     checkProposals(normalizedRoot, files, fileSet, failures);
-    checkActiveLinks(normalizedRoot, files, fileSet, failures, warnings);
-    checkSpecRegistry(normalizedRoot, fileSet, failures);
-    checkSpecs(normalizedRoot, files, fileSet, failures, warnings);
+    const scope = options.scope;
+    const inScope = (path: string): boolean => scope === undefined || scope.has(path);
+    checkActiveLinks(normalizedRoot, files.filter(inScope), fileSet, failures, warnings);
+    checkSpecs(normalizedRoot, files, fileSet, inScope, failures, warnings);
     checkComponentDocuments(normalizedRoot, fileSet, failures);
-    checkCurrentTaskContracts(normalizedRoot, files, fileSet, warnings);
 
-    return {failures, ...scopeWarnings(warnings, options.warningScope ?? null), checkedFiles: files.length};
+    return {failures, ...scopeWarnings(warnings, options.warningScope ?? null), checkedFiles: scope === undefined ? files.length : files.filter(inScope).length};
 }
 
 
@@ -380,31 +387,6 @@ function isCurrentTaskContract(repoRoot: string, path: string): boolean {
     }
 }
 
-/**
- * current Task 必须链接具体 Spec，或明确说明“行为合同未变”。
- * v2 合同下 Task 正文只是协作参考，命中问题进 `warnings` 而不阻断。
- */
-function checkCurrentTaskContracts(
-    repoRoot: string,
-    files: readonly string[],
-    fileSet: ReadonlySet<string>,
-    warnings: FileWarning[],
-): void {
-    for (const path of files.filter((candidate) => isCurrentTaskContract(repoRoot, candidate))) {
-        const text = readFileSync(resolve(repoRoot, path), "utf8");
-        const links = collectLinkUrls(fromMarkdown(text));
-        const hasConcreteSpec = links.some((url) => {
-            const target = resolveRelativeLink(path, url);
-            if (target === null) return false;
-            const candidate = target.endsWith(".md") ? target : `${target}.md`;
-            return isSpecDocument(candidate) && fileSet.has(candidate);
-        });
-        if (!hasConcreteSpec && !text.includes("行为合同未变")) {
-            warnings.push({path, label: "新 Task 必须链接具体 Spec，或明确说明“行为合同未变”", detail: path});
-        }
-    }
-}
-
 function collectLinkUrls(tree: Root, includeImages = false): string[] {
     const urls: string[] = [];
     const visit = (node: Nodes | Root): void => {
@@ -442,22 +424,7 @@ function resolveLinkTarget(target: string, fileSet: ReadonlySet<string>): string
     return [...fileSet].some((candidate) => candidate.startsWith(directoryPrefix)) ? normalizedTarget : null;
 }
 
-function checkSpecRegistry(repoRoot: string, fileSet: ReadonlySet<string>, failures: string[]): void {
-    const registryPath = "docs/specs/README.md";
-    if (!fileSet.has(registryPath)) return;
-    const text = readFileSync(resolve(repoRoot, registryPath), "utf8");
-    const frozenSection = markdownSection(text, "冻结过渡规范");
-    if (frozenSection === null) failures.push(`${registryPath} 缺少“冻结过渡规范”章节`);
-    for (const url of collectLinkUrls(fromMarkdown(frozenSection ?? ""))) {
-        const target = resolveRelativeLink(registryPath, url);
-        if (target === null) continue;
-        if (["docs/proposals/", "docs/research/", "docs/archived/", "packages/neuro-book-legacy/docs/", ".agents/tasks/"].some((prefix) => target.startsWith(prefix))) {
-            failures.push(`冻结过渡规范指向非规范资料：${registryPath} -> ${url}（${target}）`);
-        }
-    }
-}
-
-function checkSpecs(repoRoot: string, files: readonly string[], fileSet: ReadonlySet<string>, failures: string[], warnings: FileWarning[]): void {
+function checkSpecs(repoRoot: string, files: readonly string[], fileSet: ReadonlySet<string>, inScope: (path: string) => boolean, failures: string[], warnings: FileWarning[]): void {
     const registryPath = "docs/specs/README.md";
     if (!files.includes(registryPath)) return;
     const registry = readFileSync(resolve(repoRoot, registryPath), "utf8");
@@ -480,8 +447,11 @@ function checkSpecs(repoRoot: string, files: readonly string[], fileSet: Readonl
         const otherTargets = metadata.status === "implemented" ? plannedTargets : implementedTargets;
         if (!expectedTargets.has(path)) failures.push(`Spec 未登记在“${expectedSection}”：${path}`);
         if (otherTargets.has(path)) failures.push(`Spec 登记的成熟度与 frontmatter 不一致：${path}（${metadata.status}）`);
+        if (!inScope(path)) continue;
         if (text.includes("本模板中的说明在填写后删除")) failures.push(`Spec 仍包含模板说明：${path}`);
         checkSpecProse(path, text, warnings);
+        const plannedMarks = metadata.status === "planned" ? text.match(PLANNED_MARK_PATTERN)?.length ?? 0 : 0;
+        if (plannedMarks > 0) warnings.push({path, label: "planned Spec 里逐句标了（planned）", detail: `${path}（${String(plannedMarks)} 处）：整份都是 planned，句级标记删掉`});
 
         if (metadata.kind === "behavior") {
             const sections = markdownSections(text);
@@ -754,9 +724,24 @@ function parseSpecMetadata(path: string, text: string, failures: string[]): Spec
     return {kind, status, capability};
 }
 
+/**
+ * 只查改动文件时会漏掉的情形：删了或改名的文件（别处指向它的链接会断）、改了 Markdown 标题（别处的锚点会断）。
+ * 碰到这两种就退回全量。比较基准是 `since` 与 HEAD 的分叉点，没给 `since` 时是 HEAD；工作区的未提交改动也算。
+ */
+export function needsFullCheck(repoRoot: string, changed: ReadonlySet<string>, since: string | undefined): boolean {
+    if ([...changed].some((path) => !existsSync(resolve(repoRoot, path)))) return true;
+    const markdown = [...changed].filter((path) => path.endsWith(".md"));
+    if (markdown.length === 0) return false;
+    const base = since === undefined ? "HEAD" : git(repoRoot, ["merge-base", since, "HEAD"]).trim();
+    const diff = git(repoRoot, ["diff", "-U0", "--no-renames", base, "--", ...markdown]);
+    return diff.split(/\r?\n/u).some((line) => /^[+-]#{1,6}\s/u.test(line));
+}
+
 if (import.meta.main) {
     const {repoRoot, since, all} = readChangeScopeArguments(import.meta.url);
-    const report = checkDocumentation(repoRoot, {warningScope: all ? undefined : changedFiles(repoRoot, since)});
+    const changed = all ? undefined : changedFiles(repoRoot, since);
+    const scope = changed === undefined || needsFullCheck(repoRoot, changed, since) ? undefined : changed;
+    const report = checkDocumentation(repoRoot, {warningScope: changed, scope});
     console.log(JSON.stringify(report, null, 2));
     if (report.failures.length > 0) process.exitCode = 1;
 }

@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00059-site-novels",
+    "taskId": "t05-novels-web-design-review",
+    "artifactId": "review",
+    "ackId": "20261207T110038260Z-31e29fb3",
+    "answers": [
+        "20261207T105908563Z-52b828df"
+    ],
+    "through": "20261207T105908563Z-52b828df",
+    "included": [
+        ".agents/works/w00059-site-novels/tasks/t05-novels-web-design-review/README.md"
+    ],
+    "ackedAt": "2026-12-07T11:00:38.260Z"
+}

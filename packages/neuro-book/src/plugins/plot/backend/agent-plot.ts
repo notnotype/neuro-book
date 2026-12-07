@@ -18,6 +18,8 @@ import type {Entry, Mark, Patch, Placement, ReadPosition, Revision, StoryChange,
 
 import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CanonInput, CanonMethod, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
+import {BookParameter, bookSubjects, withBook} from "nbook/shared/book-ref";
+import type {BookRef, BookSession} from "nbook/shared/book-ref";
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {plotAuthorContract} from "../shared/author";
@@ -139,28 +141,28 @@ function failureResult(failure: CanonFailure, requestId?: string): ToolResult {
     });
 }
 
-/** 取得会话项目租约并按租约路由远程调用，`finally` 保证归还租约（agent-tools.md 输出 1、23f）。 */
+/** 结果文字行首标“作品：<短名>｜”（agent-tools.md 输出 29）：写入总标，读取只在显式写了 `project` 的成功结果上标。 */
+function marked(book: BookRef, effect: "read" | "write", result: ToolResult): ToolResult {
+    if (effect === "read" && (result.status === "error" || !book.explicit)) return result;
+    return {...result, text: `作品：${book.name}｜${result.text}`};
+}
+
+/** 经 `book-ref` 取得项目租约并按租约路由远程调用，`finally` 保证归还租约（agent-tools.md 输出 1、23f、27–29）。 */
 async function withProject(
     services: PlotAgentServices,
-    project: string | undefined,
+    session: BookSession,
+    args: Readonly<Record<string, unknown>>,
     signal: AbortSignal,
+    effect: "read" | "write",
     run: (world: WorldCall, author: AuthorCall) => Promise<ToolResult>,
 ): Promise<ToolResult> {
-    if (project === undefined) return failed("no-project", "这个会话不属于任何作品，剧情编排方法用不了。");
-    if (services.projects === null) return failed("project-unavailable", "这个实例没有项目登记，剧情编排方法用不了。");
-    const acquired = await services.projects.acquire(project);
-    if (acquired.status === "rejected") return failed("project-unavailable", `作品打不开：${acquired.reason}（${acquired.detail}）`);
-    const {lease} = acquired;
-    try {
-        if (signal.aborted) return failed("cancelled", "调用已取消。");
+    return withBook<ToolResult>(services.projects, session, args["project"], signal, async (book, lease) => {
         const worldClient = services.remote.use(canonWorldContract).at({project: lease.id}) as unknown as Record<string, (input: unknown, options: {signal: AbortSignal}) => Promise<RemoteRaw>>;
         const authorClient = services.remote.use(plotAuthorContract).at({project: lease.id}) as unknown as Record<string, (input: unknown, options: {signal: AbortSignal}) => Promise<RemoteRaw>>;
         const world: WorldCall = async (method, input) => fromRemote(await worldClient[method]!(input, {signal}));
         const author: AuthorCall = async (method, input) => fromAuthorRemote(await authorClient[method]!(input, {signal}));
-        return await run(world, author);
-    } finally {
-        lease.release();
-    }
+        return marked(book, effect, await run(world, author));
+    }, (code, text) => failed(code, text));
 }
 
 const ENTRY_ID = /^e\d+$/u;
@@ -318,7 +320,7 @@ const FailureDetails: Record<string, unknown> = {...Type.Object({
     }, {additionalProperties: false}), {maxItems: PROBLEMS_MAX})),
 }, {additionalProperties: false})};
 
-const READ_CODES = ["no-project", "project-unavailable", "cancelled", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked", "stopping"] as const;
+const READ_CODES = ["no-project", "unknown-project", "project-unavailable", "cancelled", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked", "stopping"] as const;
 const WRITE_CODES = [...READ_CODES, "no-version", "bad-version", "bad-edit", "no-edits", "too-large", "stale-read", "version-conflict", "validation-failed", "busy", "exclusive-lost", "world-read-only", "write-unknown", "write-failed", "request-id-reused", "author-source-required", "author-source-invalid"] as const;
 const errorsFor = (codes: readonly string[]): Record<string, Record<string, unknown>> => Object.fromEntries(codes.map((code) => [code, FailureDetails]));
 
@@ -371,6 +373,7 @@ const ForeshadowingArgs = Type.Object({
     segment: Type.Optional(Type.Union([Type.Literal("unpaid"), Type.Literal("silent"), Type.Literal("unplanned"), Type.Literal("dropped"), Type.Literal("all")])),
     cursor: Type.Optional(Type.String()),
     limit: Type.Optional(Type.Integer({minimum: 1, maximum: 200})),
+    project: BookParameter,
 }, {additionalProperties: false});
 
 const SecretsArgs = Type.Object({
@@ -382,6 +385,7 @@ const SecretsArgs = Type.Object({
     people: Type.Optional(Type.Array(Type.String(), {maxItems: 12})),
     cursor: Type.Optional(Type.String()),
     limit: Type.Optional(Type.Integer({minimum: 1, maximum: 200})),
+    project: BookParameter,
 }, {additionalProperties: false});
 
 const GoalsArgs = Type.Object({
@@ -391,6 +395,7 @@ const GoalsArgs = Type.Object({
     finished: Type.Optional(Type.Boolean({description: "是否包含达成与放弃的目标"})),
     cursor: Type.Optional(Type.String()),
     limit: Type.Optional(Type.Integer({minimum: 1, maximum: 200})),
+    project: BookParameter,
 }, {additionalProperties: false});
 
 const WriteBatchArgs = (opsDesc: string) => Type.Object({
@@ -400,6 +405,7 @@ const WriteBatchArgs = (opsDesc: string) => Type.Object({
     requestId: Type.Optional(Type.String({minLength: 1, description: "可选幂等请求 id，重试可安全查结局"})),
     preview: Type.Optional(Type.Boolean()),
     ops: Type.Array(Type.Object({op: Type.String()}, {additionalProperties: true}), {minItems: 1, maxItems: OPS_MAX, description: opsDesc}),
+    project: BookParameter,
 }, {additionalProperties: false});
 
 const AnyRecord = Type.Record(Type.String(), Type.Unknown());
@@ -492,17 +498,19 @@ function latestPosition(chapters: readonly {readonly id: string}[]): ReadPositio
 
 function makeMethod(
     services: PlotAgentServices,
+    effect: "read" | "write",
     run: (world: WorldCall, author: AuthorCall, args: Readonly<Record<string, unknown>>, session: {readonly sessionId: string}, invocation: string) => Promise<ToolResult>,
 ): AgentToolImplementation {
     return {
+        subjects: bookSubjects,
         create: (session) => ({
-            execute: async (args, ctx) => withProject(services, session.project, ctx.signal, (world, author) => run(world, author, args, session, ctx.invocation)),
+            execute: async (args, ctx) => withProject(services, session, args, ctx.signal, effect, (world, author) => run(world, author, args, session, ctx.invocation)),
         }),
     };
 }
 
 function foreshadowingMethod(services: PlotAgentServices): AgentToolImplementation {
-    return makeMethod(services, async (world, author, args) => {
+    return makeMethod(services, "read", async (world, author, args) => {
         const chapters = await world("chapters", {});
         if (!chapters.ok) return failureResult(chapters.failure);
         const position = parseAt(args.at, chapters.value.items);
@@ -523,7 +531,7 @@ function foreshadowingMethod(services: PlotAgentServices): AgentToolImplementati
 }
 
 function secretsMethod(services: PlotAgentServices): AgentToolImplementation {
-    return makeMethod(services, async (world, author, args) => {
+    return makeMethod(services, "read", async (world, author, args) => {
         const chapters = await world("chapters", {});
         if (!chapters.ok) return failureResult(chapters.failure);
         const position = parseAt(args.at, chapters.value.items);
@@ -572,7 +580,7 @@ function secretsMethod(services: PlotAgentServices): AgentToolImplementation {
 }
 
 function goalsMethod(services: PlotAgentServices): AgentToolImplementation {
-    return makeMethod(services, async (world, author, args) => {
+    return makeMethod(services, "read", async (world, author, args) => {
         const chapters = await world("chapters", {});
         if (!chapters.ok) return failureResult(chapters.failure);
         const position = parseAt(args.at, chapters.value.items);
@@ -709,7 +717,7 @@ function prepareWrite(args: Readonly<Record<string, unknown>>, sessionId: string
 }
 
 function writeGoalMethod(services: PlotAgentServices): AgentToolImplementation {
-    return makeMethod(services, async (world, _author, args, session, invocation) => {
+    return makeMethod(services, "write", async (world, _author, args, session, invocation) => {
         const prepared = prepareWrite(args, session.sessionId, invocation);
         if ("text" in prepared) return prepared;
         const chapters = await world("chapters", {});
@@ -852,7 +860,7 @@ function writeGoalMethod(services: PlotAgentServices): AgentToolImplementation {
 }
 
 function writeForeshadowMethod(services: PlotAgentServices): AgentToolImplementation {
-    return makeMethod(services, async (world, _author, args, session, invocation) => {
+    return makeMethod(services, "write", async (world, _author, args, session, invocation) => {
         const prepared = prepareWrite(args, session.sessionId, invocation);
         if ("text" in prepared) return prepared;
         const chapters = await world("chapters", {});
@@ -1019,7 +1027,7 @@ function writeForeshadowMethod(services: PlotAgentServices): AgentToolImplementa
 }
 
 function writeSecretMethod(services: PlotAgentServices): AgentToolImplementation {
-    return makeMethod(services, async (world, _author, args, session, invocation) => {
+    return makeMethod(services, "write", async (world, _author, args, session, invocation) => {
         const prepared = prepareWrite(args, session.sessionId, invocation);
         if ("text" in prepared) return prepared;
         const chapters = await world("chapters", {});

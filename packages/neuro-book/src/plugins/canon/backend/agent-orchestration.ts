@@ -15,6 +15,8 @@ import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import type {JsonValue, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import type {Decision, Placement, Revision, StoryChange, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon/schema";
 
+import {BookParameter, bookSubjects} from "nbook/shared/book-ref";
+
 import {computeCausalHints} from "../shared/causal";
 import type {CausalChangeHint} from "../shared/causal";
 import {failed, withWorld, worldFailed} from "./agent-core";
@@ -69,11 +71,13 @@ function forCode(result: ToolResult): ToolResult {
 
 function method(
     services: CanonAgentServices,
+    effect: "read" | "write",
     run: (call: Call, args: Readonly<Record<string, unknown>>, session: {readonly sessionId: string}, invocation: string) => Promise<ToolResult>,
 ): AgentToolImplementation {
     return {
+        subjects: bookSubjects,
         create: (session) => ({
-            execute: async (args, ctx) => forCode(await withWorld(services.projects, services.remote, session.project, ctx.signal, (call) => run(call, args, session, ctx.invocation))),
+            execute: async (args, ctx) => forCode(await withWorld(services, session, args, ctx.signal, effect, (call) => run(call, args, session, ctx.invocation))),
         }),
     };
 }
@@ -244,7 +248,7 @@ const FailureDetails: Record<string, unknown> = {...Type.Object({
     }, {additionalProperties: false}), {maxItems: PROBLEMS_MAX})),
 }, {additionalProperties: false})};
 
-const READ_CODES = ["no-project", "project-unavailable", "cancelled", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked", "stopping"] as const;
+const READ_CODES = ["no-project", "unknown-project", "project-unavailable", "cancelled", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked", "stopping"] as const;
 const WRITE_CODES = [...READ_CODES, "bad-edit", "bad-version", "no-version", "no-edits", "stale-read", "version-conflict", "validation-failed", "busy", "exclusive-lost", "world-read-only", "write-unknown", "write-failed", "request-id-reused", "author-source-required", "author-source-invalid"] as const;
 const errorsFor = (codes: readonly string[]): Record<string, Record<string, unknown>> => Object.fromEntries(codes.map((code) => [code, FailureDetails]));
 
@@ -292,7 +296,7 @@ const orchestrationTool = (
     defaultForAll: true,
 });
 
-const ChaptersArgs = Type.Object({}, {additionalProperties: false});
+const ChaptersArgs = Type.Object({project: BookParameter}, {additionalProperties: false});
 const ChaptersReturns = Type.Object({
     version: Type.String(),
     chapters: Type.Array(Type.Record(Type.String(), Type.Unknown())),
@@ -312,6 +316,7 @@ const ChangesArgs = Type.Object({
     status: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("held"), Type.Literal("undone")])),
     causal: Type.Optional(Type.Union([Type.Literal("unlinked"), Type.Literal("rootless"), Type.Literal("dangling"), Type.Literal("inverted")])),
     limit: Type.Optional(Type.Integer({minimum: 1, maximum: CHANGES_MAX})),
+    project: BookParameter,
 }, {additionalProperties: false});
 
 const WriteChangesArgs = Type.Object({
@@ -321,6 +326,7 @@ const WriteChangesArgs = Type.Object({
     requestId: Type.Optional(Type.String({minLength: 1})),
     preview: Type.Optional(Type.Boolean()),
     ops: Type.Array(Type.Object({op: Type.String()}, {additionalProperties: true}), {minItems: 1, maxItems: OPS_MAX}),
+    project: BookParameter,
 }, {additionalProperties: false});
 
 const DecisionsArgs = Type.Object({
@@ -330,6 +336,7 @@ const DecisionsArgs = Type.Object({
         id: Type.String({minLength: 1}),
     }, {additionalProperties: false})),
     limit: Type.Optional(Type.Integer({minimum: 1, maximum: CHANGES_MAX})),
+    project: BookParameter,
 }, {additionalProperties: false});
 
 const WriteDecisionsArgs = Type.Object({
@@ -339,6 +346,7 @@ const WriteDecisionsArgs = Type.Object({
     requestId: Type.Optional(Type.String({minLength: 1})),
     preview: Type.Optional(Type.Boolean()),
     ops: Type.Array(Type.Object({op: Type.String()}, {additionalProperties: true}), {minItems: 1, maxItems: OPS_MAX}),
+    project: BookParameter,
 }, {additionalProperties: false});
 
 const chaptersDecl = orchestrationTool(
@@ -408,7 +416,7 @@ export const ORCHESTRATION_ACTIVATION = [
 const EMPTY_CAUSAL: CausalChangeHint = {activeCauses: [], activeEffects: [], danglingCauses: [], inbox: null, inversions: []};
 
 function chaptersMethod(services: CanonAgentServices): AgentToolImplementation {
-    return method(services, async (call) => {
+    return method(services, "read", async (call) => {
         const read = await call("chapters", {});
         if (!read.ok) return worldFailed(read.failure, OBJECT_VOICE);
         const version = stampText(read.value.version, read.value.inputDigest);
@@ -420,7 +428,7 @@ function chaptersMethod(services: CanonAgentServices): AgentToolImplementation {
 }
 
 function changesMethod(services: CanonAgentServices): AgentToolImplementation {
-    return method(services, async (call, args) => {
+    return method(services, "read", async (call, args) => {
         const chaptersRead = await call("chapters", {});
         if (!chaptersRead.ok) return worldFailed(chaptersRead.failure, OBJECT_VOICE);
         const chapterList = chaptersRead.value.items;
@@ -515,7 +523,7 @@ function changesMethod(services: CanonAgentServices): AgentToolImplementation {
 }
 
 function writeChangesMethod(services: CanonAgentServices): AgentToolImplementation {
-    return method(services, async (call, args, session, invocation) => {
+    return method(services, "write", async (call, args, session, invocation) => {
         const baseVersion = parseBaseVersion(args.version);
         if (baseVersion === null) return failed("bad-version", "version 必须是基线世界版本号或 version:digest。");
         const ops = Array.isArray(args.ops) ? (args.ops as Array<Record<string, unknown>>) : [];
@@ -641,7 +649,7 @@ function writeChangesMethod(services: CanonAgentServices): AgentToolImplementati
 }
 
 function decisionsMethod(services: CanonAgentServices): AgentToolImplementation {
-    return method(services, async (call, args) => {
+    return method(services, "read", async (call, args) => {
         const statusRead = await call("status", {});
         if (!statusRead.ok) return worldFailed(statusRead.failure, OBJECT_VOICE);
         const limit = typeof args.limit === "number" ? Math.min(args.limit, CHANGES_MAX) : CHANGES_DEFAULT;
@@ -680,7 +688,7 @@ function decisionsMethod(services: CanonAgentServices): AgentToolImplementation 
 }
 
 function writeDecisionsMethod(services: CanonAgentServices): AgentToolImplementation {
-    return method(services, async (call, args, session, invocation) => {
+    return method(services, "write", async (call, args, session, invocation) => {
         const baseVersion = parseBaseVersion(args.version);
         if (baseVersion === null) return failed("bad-version", "version 必须是基线世界版本号或 version:digest。");
         const ops = Array.isArray(args.ops) ? (args.ops as Array<Record<string, unknown>>) : [];

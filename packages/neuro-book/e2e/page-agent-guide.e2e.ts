@@ -14,7 +14,8 @@ import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 import {parse as parseJsonc} from "jsonc-parser";
 
-import {HEIGHT, WIDTH, composer, expectGuideRemoved, guidePart, guideSettled, newSession, openConversation, startEval, startLab} from "./support/page-agent-world";
+import {newAgentSession} from "./agent-chat";
+import {HEIGHT, WIDTH, composer, expectGuideRemoved, guidePart, guideSettled, openConversation, startEval, startLab} from "./support/page-agent-world";
 import type {AgentLab, AgentWorld} from "./support/page-agent-world";
 
 let lab: AgentLab;
@@ -71,7 +72,7 @@ async function sessionLogs(world: AgentWorld): Promise<string> {
 /** 开一个会话，并让模型下一次调 eval（审批与否看后端）。 */
 async function ready(page: Page, world: AgentWorld): Promise<void> {
     await openConversation(page, world);
-    await newSession(page);
+    await newAgentSession(page);
 }
 
 // ---------- 验收 1 ----------

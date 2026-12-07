@@ -94,6 +94,21 @@ const socketFile = (root: string) => instanceAddress(root, "nbook");
 
 const UNKNOWN_LEDGER = JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0", at: "2099-01-01T00:00:00.000Z"}]});
 
+describe("全新状态根上的真实启动（验收 2）", () => {
+    it("产品入口起一次再停：账本里 0001 是 applied，缺省 bot 建在状态根的 bots/ 下，user/bots 不存在", async () => {
+        const root = await nextRoot();
+        const server = spawnServer(root, {entry: MAIN});
+        await waitUntil("产品入口就绪", () => server.stdout().includes("Listening on"), {timeoutMs: 60_000});
+        // bots 插件在监听之后才激活并建缺省 bot，停在它之前会让下面的断言读到半成品。
+        await waitUntil("缺省 bot 建在 bots/ 下", () => existsSync(join(root, "bots", "lyra")), {timeoutMs: 30_000});
+        server.stdin("stop\n");
+        expect(await server.exit).toEqual({code: 0, signal: null});
+        expect(await ledgerEntries(root)).toEqual([{id: "0001-bots-out-of-user", state: "applied"}]);
+        expect(existsSync(join(root, "bots", "lyra"))).toBe(true);
+        expect(existsSync(join(root, "user", "bots"))).toBe(false);
+    }, 90_000);
+});
+
 describe("迁移没有放行：不启动", () => {
     for (const entry of [MAIN, FIXTURE]) {
         it(`账本里有不认识的迁移（${entry === MAIN ? "产品入口" : "测试入口"}）：以 79 退出，写 runtime.state-migration.newer，认领已放下，plugins/ 与账本都没动`, async () => {
@@ -149,21 +164,24 @@ describe("迁移期间的停止与信号（输出 9）", () => {
         }, 60_000);
     }
 
-    it("迁移中收到 SIGTERM：进程立即结束（缺省动作），账本留 running；再起一次迁移收敛、账本 applied，照常就绪", async () => {
-        const root = await nextRoot();
-        const server = await heldServer(root);
-        server.signal("SIGTERM");
-        expect(await server.exit).toEqual({code: null, signal: "SIGTERM"});
-        expect(existsSync(join(root, "migration-done"))).toBe(false);
-        expect(await ledgerEntries(root)).toEqual([{id: HELD_MIGRATION_ID, state: "running"}]);
+    // SIGINT、SIGHUP、SIGTERM 在迁移期间都是缺省动作（server-host.md 行 55）；Windows 没有 SIGHUP。
+    for (const name of ["SIGINT", "SIGHUP", "SIGTERM"] as const) {
+        it.skipIf(name === "SIGHUP" && process.platform === "win32")(`迁移中收到 ${name}：进程立即结束（缺省动作），账本留 running；再起一次迁移收敛、账本 applied，照常就绪`, async () => {
+            const root = await nextRoot();
+            const server = await heldServer(root);
+            server.signal(name);
+            expect(await server.exit).toEqual({code: null, signal: name});
+            expect(existsSync(join(root, "migration-done"))).toBe(false);
+            expect(await ledgerEntries(root)).toEqual([{id: HELD_MIGRATION_ID, state: "running"}]);
 
-        const again = spawnServer(root, {env: {NBOOK_TEST_MIGRATIONS: HELD}});
-        await waitUntil("再起的服务端就绪", () => again.stdout().includes("Listening on"), {timeoutMs: 30_000});
-        expect(existsSync(join(root, "migration-done"))).toBe(true);
-        expect(await ledgerEntries(root)).toEqual([{id: HELD_MIGRATION_ID, state: "applied"}]);
-        // 插件准备在迁移之后照常进行（上面“plugins/ 没被写”的断言靠它才有意义）。
-        expect(existsSync(join(root, "plugins"))).toBe(true);
-        again.stdin("stop\n");
-        expect(await again.exit).toEqual({code: 0, signal: null});
-    }, 60_000);
+            const again = spawnServer(root, {env: {NBOOK_TEST_MIGRATIONS: HELD}});
+            await waitUntil("再起的服务端就绪", () => again.stdout().includes("Listening on"), {timeoutMs: 30_000});
+            expect(existsSync(join(root, "migration-done"))).toBe(true);
+            expect(await ledgerEntries(root)).toEqual([{id: HELD_MIGRATION_ID, state: "applied"}]);
+            // 插件准备在迁移之后照常进行（上面“plugins/ 没被写”的断言靠它才有意义）。
+            expect(existsSync(join(root, "plugins"))).toBe(true);
+            again.stdin("stop\n");
+            expect(await again.exit).toEqual({code: 0, signal: null});
+        }, 60_000);
+    }
 });

@@ -14,7 +14,7 @@ updated: 2026-12-07
 
 ## 范围与授权
 
-- 范围：模板的提取与反思记录。模板在仓库外的本机目录 `~/CodeRepository/agent-project-template/`（独立的 Git 仓库，尚未提交）。
+- 范围：模板的提取与反思记录。模板在仓库外的本机目录 `~/CodeRepository/agent-project-template/`（独立的 Git 仓库，2026-12-07 首次提交 642af9b，未推送）。
 - 不做：反思里给 NeuroBook 的修改建议，开发者挑中的另建 Task 再改。
 - 授权：开发者 2026-11-12 要求提取模板、一层层来，每层确认后再决定下一层；同日要求把反思记成本 Work。
 
@@ -33,3 +33,6 @@ updated: 2026-12-07
 - [t01 提取项目模板第 1、2 层与反思](tasks/t01-template-extraction/README.md)：第 1、2 层已提取，反思 22 条见 [reflection.md](tasks/t01-template-extraction/reflection.md)
 - [t02 让模板成为通用治理的上游](tasks/t02-template-as-upstream/README.md)：计划中，未开工
 - [t03 开发速度与 token 消耗的反思](tasks/t03-speed-and-token-reflection/README.md)：统计一个月的会话记录，9 条候选见 [reflection.md](tasks/t03-speed-and-token-reflection/reflection.md)
+- [t04 类型检查开增量](tasks/t04-typecheck-incremental/README.md)：已合入，全部包热跑合计 1168 秒到 329 秒
+- [t05 治理工具与规则减量](tasks/t05-governance-tooling-trim/README.md)：已合入；docs:check 按改动范围、提交钩子修空白、test:affected 缺省对比 master，删闲置检查与过渡章节
+- [t06 两周后复测](tasks/t06-remeasure-after-two-weeks/README.md)：12-21 前后，未开工

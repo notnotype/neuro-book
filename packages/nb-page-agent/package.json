@@ -17,7 +17,7 @@
     "scripts": {
         "test": "bun test src",
         "test:e2e": "bun build e2e/bundle.ts --target browser --format iife --outfile dist/e2e/page-agent.js && playwright test -c e2e/playwright.config.ts",
-        "typecheck": "tsc --noEmit && tsc --noEmit -p e2e/tsconfig.json"
+        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc --noEmit -p e2e/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/e2e-tsconfig.tsbuildinfo"
     },
     "dependencies": {
         "@floating-ui/dom": "^1.8.0",

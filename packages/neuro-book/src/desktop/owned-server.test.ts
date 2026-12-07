@@ -5,6 +5,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {existsSync} from "node:fs";
 import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {createServer} from "node:net";
 import type {AddressInfo} from "node:net";
@@ -105,6 +106,50 @@ describe("自有服务端", () => {
         await server.ended;
         expect(crashed).toBe(false);
         await other.claim.release();
+    }, 60_000);
+
+    it("自己的服务端以 78 退出、但退出前状态根已被别的进程认领：交回 taken，不报迁移失败的专门说明（输出 5：被抢先先于 78、79 的说明判断）", async () => {
+        const root = nextRoot();
+        const entry = join(tmp, `lost-${String(sequence)}.ts`);
+        await writeFile(entry, `
+import {existsSync, watch} from "node:fs";
+import {join} from "node:path";
+import {claimNeuroBook} from ${JSON.stringify(INSTANCE)};
+const root = process.env.NBOOK_STATE_ROOT;
+const claimed = await claimNeuroBook({stateRoot: root, kind: "product", report: () => {}});
+if (!claimed.ok) process.exit(9);
+await claimed.claim.release();
+await Bun.write(join(root, "released"), "1");
+// 等测试方认领了同一个状态根，再以迁移失败的退出码结束。
+await new Promise((resolve) => {
+    const trigger = join(root, "exit-78");
+    const watcher = watch(root, () => {
+        if (!existsSync(trigger)) return;
+        watcher.close();
+        resolve(undefined);
+    });
+    if (existsSync(trigger)) {
+        watcher.close();
+        resolve(undefined);
+    }
+});
+process.exit(78);
+`);
+        const server = start({stateRoot: root, entry});
+        let crashed = false;
+        server.onUnexpectedExit(() => (crashed = true));
+        await waitUntil("拉起的服务端放下了自己的认领", () => existsSync(join(root, "released")));
+        const other = await claimNeuroBook({stateRoot: root, kind: "product", report: () => undefined});
+        if (!other.ok) throw new Error(other.reason);
+        try {
+            other.claim.publish({url: "http://127.0.0.1:1/", rpcUrl: "ws://127.0.0.1:2/rpc", extra: {plugins: {safeMode: false, items: []}}});
+            await writeFile(join(root, "exit-78"), "1");
+            expect(await server.started).toMatchObject({kind: "taken", instance: {pid: process.pid}});
+            await server.ended;
+            expect(crashed).toBe(false);
+        } finally {
+            await other.claim.release();
+        }
     }, 60_000);
 
     it("拉起的服务端在环境里标明运行形态是桌面（遥测按它分组），继承来的同名变量不算", async () => {

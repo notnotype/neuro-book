@@ -15,6 +15,8 @@
  *   转给该项目的探针，由项目入口直用 Storage。`GET /commands/<窗口实例 id>` 与 `POST /commands/<窗口实例 id>/<命令 id>`
  *   经 `nbook.commands/remote` 列出与执行那个窗口里的命令。入口关闭时打印一行。同进程测试可传入自己的状态对象直接读写。项目入口见
  *   `src/project/testing/probe-plugin.ts`。
+ * - `test.slash-command`：Agent 扩展 `test.slash-command.notes` 带一条输入框命令 `/note 笔记`（docs/specs/agent/conversation.md 输出 69）：
+ *   把笔记写成一条给模型看的对话事件，再交回 `submit` 效果，请 Agent 按笔记接着写；没写笔记时拒绝并给一句话。
  * - `test.tasks-probe`：后台任务的发起方（docs/specs/workbench/background-tasks.md 的 e2e）。依赖 `nbook.tasks/tasks`，挂控制路由：
  *   `POST /start`（正文 `{title, message?, progress?, cancellable?, retry?}`，交回 `{id}`；`retry: true` 时重试另开一件同名任务）、
  *   `POST /<id>/report|succeed|fail|cancelled`（正文分别是句柄方法的参数）、`GET /<id>/signal`（`{aborted, reason}`）、
@@ -24,6 +26,8 @@
  */
 
 import {Hono} from "hono";
+import {conv, defineExtension} from "@notnotype/nb-harness/kernel";
+import {agentExtension} from "nbook/plugins/agent/shared/points";
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 import type {HttpRouteEnv} from "@notnotype/nb-host/http/contracts";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -39,7 +43,7 @@ import {projectProbeContract, remoteProbeContract, remoteProbeDescriptor} from "
 import {tasksKey} from "nbook/plugins/tasks/shared/contracts";
 import type {ProvidedRow, StopOutcome, TaskHandle} from "nbook/plugins/tasks/shared/contracts";
 
-export const TEST_PLUGIN_IDS = ["test.slow", "test.fail-activate", "test.fail-close", "test.throw-later", "test.remote-probe", "test.tasks-probe"] as const;
+export const TEST_PLUGIN_IDS = ["test.slow", "test.fail-activate", "test.fail-close", "test.throw-later", "test.remote-probe", "test.tasks-probe", "test.slash-command"] as const;
 export type TestPluginId = typeof TEST_PLUGIN_IDS[number];
 
 /** 先发 `started\n`，`until` 完成后发 `last` 并结束正文。 */
@@ -300,8 +304,37 @@ function createTasksProbePlugin(): PluginDefinition {
     };
 }
 
+/** 带一条斜杠命令的 Agent 扩展（见文件头 `test.slash-command`）。 */
+function createSlashCommandPlugin(): PluginDefinition {
+    const contribution = agentExtension("test.slash-command.notes");
+    const notes = defineExtension({
+        id: "test.slash-command.notes",
+        events: {noted: conv<{text: string}>()},
+        render: {noted: (event) => `场景笔记：${event.data.text}`},
+        slashCommands: [{
+            name: "note",
+            description: {"zh-CN": "记一条场景笔记，再请 Agent 接着写", "en-US": "Take a scene note and ask the agent to continue"},
+            argsHint: {"zh-CN": "笔记", "en-US": "note"},
+            run: (args, ctx) => {
+                if (args === "") return {reject: {code: "empty", text: {"zh-CN": "写上笔记的内容", "en-US": "Write the note first"}}};
+                ctx.emit("noted", {text: args});
+                return {value: {kind: "submit", text: `按笔记接着写：${args}`}};
+            },
+        }],
+    });
+    return {id: "test.slash-command", entries: [defineEntry({
+        id: "server",
+        location: "server",
+        activationEvents: [contribution.activationEvent],
+        contributions: [contribution.contribution],
+        activate: () => ({contributions: {"agent.extensions": {[contribution.contribution.id]: notes}}}),
+    })]};
+}
+
 export function createTestPlugin(id: TestPluginId, hold?: Promise<void>): PluginDefinition {
     switch (id) {
+        case "test.slash-command":
+            return createSlashCommandPlugin();
         case "test.tasks-probe":
             return createTasksProbePlugin();
         case "test.remote-probe":

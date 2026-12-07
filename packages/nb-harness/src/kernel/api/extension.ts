@@ -7,6 +7,7 @@ import type {Contract, DepList, EventName, EventOf, ExportsOfContract, NoKernelN
 import type {AssistantCtx, InterceptCtx, MountCtx, ReactCtx, ViewCtx} from "./ctx.js";
 import type {EventsDecl} from "./events.js";
 import type {ModelCaller, ModelInfoLookup, ModelRequest, ModelResponse} from "./model.js";
+import type {SlashCommand, SlashCtx} from "./slash.js";
 import type {PatchIn, SlicesIn, StateDecl, StateValues} from "./state.js";
 import type {ToolCall, ToolResult} from "./tool.js";
 import type {Static, TObject, TSchema} from "typebox";
@@ -109,6 +110,8 @@ export interface ExtensionFields<Id extends string, S extends StateDecl, E exten
     intercept?: Interceptors<NoInfer<S>, SettingsOf<NoInfer<Sc>>, NoInfer<Deps>, unknown>;
     onFailure?: {tool?: "deny" | "ignore"};
     timeoutMs?: number;
+    /** 输入框的斜杠命令（extensions.md 输出 35）：只有插件贡献的扩展的生效，Profile 与它内联的扩展写了只得诊断。 */
+    slashCommands?: readonly SlashCommand<SlashCtx<NoInfer<S>, NoInfer<E>, SettingsOf<NoInfer<Sc>>, NoInfer<Deps>>>[];
 }
 
 declare const ExtensionBrand: unique symbol;

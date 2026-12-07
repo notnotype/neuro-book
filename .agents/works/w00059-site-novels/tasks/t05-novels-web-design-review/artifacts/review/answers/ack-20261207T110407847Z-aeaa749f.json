@@ -1,0 +1,16 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00059-site-novels",
+    "taskId": "t05-novels-web-design-review",
+    "artifactId": "review",
+    "ackId": "20261207T110407847Z-aeaa749f",
+    "answers": [
+        "20261207T110242242Z-a2717355"
+    ],
+    "through": "20261207T110242242Z-a2717355",
+    "included": [
+        ".agents/works/w00059-site-novels/tasks/t05-novels-web-design-review/README.md",
+        ".agents/works/w00059-site-novels/README.md"
+    ],
+    "ackedAt": "2026-12-07T11:04:07.847Z"
+}
