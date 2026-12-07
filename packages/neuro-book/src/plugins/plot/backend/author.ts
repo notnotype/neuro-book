@@ -190,7 +190,12 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
                     items: table.rows,
                     extra: {counts: table.counts},
                     name: (names: NameTable, rows: readonly AuthorLedgerRow[]) => {
-                        for (const row of rows) names.add(row.id);
+                        for (const row of rows) {
+                            names.add(row.id);
+                            names.add(row.answer);
+                            for (const object of row.objects) names.add(object);
+                            for (const related of row.related) names.add(related.id);
+                        }
                     },
                 };
             }),

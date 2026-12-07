@@ -150,6 +150,9 @@
         },
         "HeldItems": {
             "title": "名下物品"
+        },
+        "PlotlineCard": {
+            "title": "剧情线资料"
         }
     },
     "entry": {

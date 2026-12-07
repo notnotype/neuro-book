@@ -229,6 +229,18 @@ describe("plot.foreshadowing 输出 2、8：账本的筛选与放弃的显示", 
         const shown = Object.fromEntries(items.map((item) => [item.name, [item.stage, item.dropped]]));
         expect(shown).toMatchObject({"放弃的伏笔": ["planted", true], "放弃但没埋": ["unplanted", true], "主线伏笔": ["planted", false]});
     });
+
+    test("fs.相关 关联设定被变更修改时不触发 objectTouched（仅 fs.物件 触发）", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const relThing = w.thing("旧书");
+        const keyThing = w.thing("怀表");
+        const fs = w.foreshadow("时间的秘密", {物件: [{id: keyThing}], 相关: [{id: relThing, 说明: "背景参考"}]});
+        w.change(chapter("ch2"), {told: [inText(w, "ch2", "他看了看旧书和怀表", [node(fs, "plant")])]});
+        w.change(chapter("ch5"), {patches: [{op: "set", at: {entry: relThing, path: "character.状态"}, value: "翻破了"}]});
+        expect(run(w, FS_DIAGNOSTIC_IDS.objectTouched)).toEqual([]);
+        w.change(chapter("ch6"), {patches: [{op: "set", at: {entry: keyThing, path: "character.状态"}, value: "停了"}]});
+        expect(run(w, FS_DIAGNOSTIC_IDS.objectTouched)).toHaveLength(1);
+    });
 });
 
 describe("输出 5（审查补）：按线的诊断与读者的阶段各算各的", () => {

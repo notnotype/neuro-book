@@ -6,7 +6,7 @@
  * 撤回与释放是两件事：交给平台的撤回最迟 5 秒完成，真正的实现等它底层的执行都结束才释放。
  */
 
-import type {ContributionDeclarations, ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
+import type {ContributionDeclarations, ContributionDescriptor, ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {ToolContext, ToolDeclaration, ToolEffect, ToolImplementation, ToolResult, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
@@ -36,10 +36,10 @@ export interface AgentToolsOptions {
     readonly activate: (event: string) => Promise<boolean>;
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
     /**
-     * 全局对象的方法（声明带 `global`）要它的对象有效、且是同一插件登记的（contributions.md 输出 24）；不然不进工具表。
+     * 全局对象的方法（声明带 `global`）要它的对象有效，且由同一插件登记或对象声明了 `extensible: true`（contributions.md 输出 24）；
      * 缺省都有效（没有全局对象的测试场地）。
      */
-    readonly evalObjectOf?: (object: string) => {readonly plugin: string; readonly summary: string; readonly description?: Text} | undefined;
+    readonly evalObjectOf?: (object: string) => {readonly plugin: string; readonly summary: string; readonly description?: Text; readonly extensible?: boolean} | undefined;
     /** 交给工具工厂的会话服务（资源视图与全文保存），按内核给的会话上下文构造。 */
     /** `toolId` 是要构造的工具，资源视图拿它作 `call(ctx)` 的分组缺省标题。 */
     /** `scope`：这一代工具实现的登记范围（贡献它的插件、正在执行的调用、撤回），工具登记任务用。 */
@@ -61,6 +61,8 @@ export class AgentTools {
     readonly #orphans = new Map<Handle, Set<() => void>>();
     /** 报过 `eval-object-missing` 的工具：每次取工具集都会重算，同一个只报一次。 */
     readonly #missing = new Set<string>();
+    /** 报过 `eval-method-conflict` 的工具：每次取工具集都会重算，同一个只报一次。 */
+    readonly #conflicts = new Set<string>();
 
     constructor(private readonly options: AgentToolsOptions) {}
 
@@ -80,70 +82,106 @@ export class AgentTools {
         },
     };
 
-    /** 已接受的全部工具声明，按 id；对象无效的全局对象方法不在里面。 */
-    all(): ReadonlyMap<string, ToolDeclaration> {
-        const tools = new Map<string, ToolDeclaration>();
+    /** 统一的有效工具裁决索引（contributions.md 输出 24）：一次完成对象归属与同名方法冲突裁决，`all`/`catalog`/`methodsOf`/`evalMethods`/`forSession` 全部由此派生。 */
+    #resolved() {
+        type ResolvedObject = {readonly name: string; readonly plugin: string; readonly summary: string; readonly description?: Text};
+        type Entry = {readonly descriptor: ContributionDescriptor<AgentToolDeclaration>; readonly object?: ResolvedObject};
+        const candidates: Entry[] = [];
+        const byMethod = new Map<string, Entry[]>();
         for (const descriptor of this.options.declarations.list<AgentToolDeclaration>(TOOLS_POINT)) {
             const global = descriptor.declaration.global;
-            if (global !== undefined && this.options.evalObjectOf !== undefined && this.options.evalObjectOf(global.object)?.plugin !== descriptor.plugin) {
-                if (!this.#missing.has(descriptor.id)) this.options.report("eval-object-missing", `${descriptor.id} is a method of ${global.object}, which ${descriptor.plugin} does not register as a valid eval object; the tool is left out`, {tool: descriptor.id, object: global.object});
-                this.#missing.add(descriptor.id);
+            if (global === undefined) {
+                candidates.push({descriptor});
                 continue;
             }
+            let resolvedObject: ResolvedObject | undefined;
+            if (this.options.evalObjectOf !== undefined) {
+                const found = this.options.evalObjectOf(global.object);
+                if (found === undefined || (found.plugin !== descriptor.plugin && found.extensible !== true)) {
+                    if (!this.#missing.has(descriptor.id)) {
+                        this.options.report("eval-object-missing", `${descriptor.id} is a method of ${global.object}, which ${descriptor.plugin} does not register or extend as a valid eval object; the tool is left out`, {tool: descriptor.id, object: global.object});
+                        this.#missing.add(descriptor.id);
+                    }
+                    continue;
+                }
+                resolvedObject = {name: global.object, plugin: found.plugin, summary: found.summary, ...(found.description === undefined ? {} : {description: found.description})};
+            }
+            const entry: Entry = resolvedObject === undefined ? {descriptor} : {descriptor, object: resolvedObject};
+            candidates.push(entry);
+            const key = `${global.object}.${global.method}`;
+            const group = byMethod.get(key);
+            if (group === undefined) byMethod.set(key, [entry]);
+            else group.push(entry);
+        }
+        const conflicted = new Set<string>();
+        for (const group of byMethod.values()) {
+            if (group.length <= 1) continue;
+            const tools = group.map((item) => item.descriptor.id);
+            const plugins = group.map((item) => item.descriptor.plugin);
+            for (const item of group) {
+                const {id, declaration} = item.descriptor;
+                conflicted.add(id);
+                if (!this.#conflicts.has(id)) {
+                    const {object, method} = declaration.global!;
+                    this.options.report("eval-method-conflict", `${id} conflicts on ${object}.${method} with ${tools.filter((other) => other !== id).join(", ")}; none of the conflicting tools are used`, {tool: id, object, method, tools, plugins});
+                    this.#conflicts.add(id);
+                }
+            }
+        }
+        const entries = conflicted.size === 0 ? candidates : candidates.filter((item) => !conflicted.has(item.descriptor.id));
+        const methods = new Map<string, string[]>();
+        for (const item of entries) {
+            if (item.object === undefined) continue;
+            const list = methods.get(item.object.name);
+            if (list === undefined) methods.set(item.object.name, [item.descriptor.id]);
+            else list.push(item.descriptor.id);
+        }
+        return {entries, methods};
+    }
+
+    /** 已接受的全部有效工具声明，按 id；对象无效或方法名冲突的全局对象方法不在里面。 */
+    all(): ReadonlyMap<string, ToolDeclaration> {
+        const tools = new Map<string, ToolDeclaration>();
+        for (const {descriptor} of this.#resolved().entries) {
             tools.set(descriptor.id, this.#declaration(descriptor.id, descriptor.plugin, descriptor.declaration));
         }
         return tools;
     }
 
-    /** 工具目录（contributions.md 输出 17）：来自清单声明，不激活提供方。全局对象的方法带上对象（Profile 页合成一行）。 */
+    /** 工具目录（contributions.md 输出 17、24）：从有效工具索引派生，不激活提供方。全局对象的方法带上对象与所有者插件（Profile 页跨插件合成一行）。 */
     catalog(): readonly ToolCatalogEntry[] {
-        return this.options.declarations.list<AgentToolDeclaration>(TOOLS_POINT).map((descriptor) => {
-            const object = this.#objectOf(descriptor.plugin, descriptor.declaration);
-            return {
-                id: descriptor.id,
-                description: descriptor.declaration.description,
-                providerName: providerToolName({id: descriptor.id, ...(descriptor.declaration.providerName === undefined ? {} : {providerName: descriptor.declaration.providerName})}),
-                effect: descriptor.declaration.effect,
-                plugin: descriptor.plugin,
-                ...(descriptor.declaration.defaultForAll === true ? {defaultForAll: true as const} : {}),
-                ...(object === undefined ? {} : {object: {name: object.name, method: descriptor.declaration.global!.method, description: object.description ?? object.summary}}),
-            };
-        });
+        return this.#resolved().entries.map(({descriptor, object}) => ({
+            id: descriptor.id,
+            description: descriptor.declaration.description,
+            providerName: providerToolName({id: descriptor.id, ...(descriptor.declaration.providerName === undefined ? {} : {providerName: descriptor.declaration.providerName})}),
+            effect: descriptor.declaration.effect,
+            plugin: descriptor.plugin,
+            ...(descriptor.declaration.defaultForAll === true ? {defaultForAll: true as const} : {}),
+            ...(object === undefined ? {} : {object: {name: object.name, method: descriptor.declaration.global!.method, description: object.description ?? object.summary, owner: object.plugin}}),
+        }));
     }
 
-    /** 全局对象此刻的方法，按对象名；只算对象有效的（同一插件登记的）。 */
+    /** 全局对象此刻的有效方法，按对象名。 */
     methodsOf(): MethodsOf {
-        const methods = new Map<string, string[]>();
-        for (const descriptor of this.options.declarations.list<AgentToolDeclaration>(TOOLS_POINT)) {
-            const object = this.#objectOf(descriptor.plugin, descriptor.declaration);
-            if (object === undefined) continue;
-            const list = methods.get(object.name) ?? [];
-            list.push(descriptor.id);
-            methods.set(object.name, list);
-        }
+        const {methods} = this.#resolved();
         return (object) => methods.get(object) ?? [];
     }
 
-    /** 这个方法所属的有效全局对象；不是方法，或对象不是同一插件登记的有效对象时为 undefined。 */
-    #objectOf(plugin: string, declaration: AgentToolDeclaration): {readonly name: string; readonly summary: string; readonly description?: Text} | undefined {
-        const global = declaration.global;
-        if (global === undefined || this.options.evalObjectOf === undefined) return undefined;
-        const object = this.options.evalObjectOf(global.object);
-        return object?.plugin === plugin ? {...object, name: global.object} : undefined;
-    }
-
     /**
-     * 一个会话的工具集（contributions.md 输出 4）：Profile 要的 + 装到所有 Profile 的 + 绑定加的 − 绑定去掉的，必需的去不掉；
-     * 不存在的 id 忽略（必需工具缺失由内核判定）。没有人在窗口前的会话（`unattended`，由调用方按会话头与派发链判定）去掉
-     * 声明了 `foreground` 的；这样去掉的必需工具同样由内核按 `tools-missing` 收口。内核的工具表、eval 的说明与代码里的全局对象
-     * 都取这一份。
+     * 一个会话的工具集（contributions.md 输出 4、24）：从同一有效工具索引派生。Profile 要的 + 装到所有 Profile 的 + 绑定加的 − 绑定去掉的，
+     * 必需的去不掉；不存在或被排除的 id 忽略（必需工具缺失由内核判定）。没有人在窗口前的会话（`unattended`）去掉声明了 `foreground` 的。
      */
     forSession(requirements: ToolRequirements, binding: ToolBinding | undefined, unattended: boolean): ToolDeclaration[] {
-        const all = this.all();
-        const declared = this.options.declarations.list<AgentToolDeclaration>(TOOLS_POINT);
-        const defaultForAll = declared.flatMap((descriptor) => (descriptor.declaration.defaultForAll === true ? [descriptor.id] : []));
-        const foreground = new Set(unattended ? declared.flatMap((descriptor) => (descriptor.declaration.foreground === true ? [descriptor.id] : [])) : []);
-        return profileToolIds(requirements, defaultForAll, binding, this.methodsOf()).flatMap((id) => {
+        const {entries, methods} = this.#resolved();
+        const all = new Map<string, ToolDeclaration>();
+        const defaultForAll: string[] = [];
+        const foreground = new Set<string>();
+        for (const {descriptor} of entries) {
+            all.set(descriptor.id, this.#declaration(descriptor.id, descriptor.plugin, descriptor.declaration));
+            if (descriptor.declaration.defaultForAll === true) defaultForAll.push(descriptor.id);
+            if (unattended && descriptor.declaration.foreground === true) foreground.add(descriptor.id);
+        }
+        return profileToolIds(requirements, defaultForAll, binding, (object) => methods.get(object) ?? []).flatMap((id) => {
             const declaration = all.get(id);
             return declaration === undefined || foreground.has(id) ? [] : [declaration];
         });
@@ -180,10 +218,9 @@ export class AgentTools {
 
     /** 全部有效的全局对象方法，生成 `docs://eval/` 的文档用（resources.md 输出 16）。 */
     evalMethods(): EvalMethod[] {
-        const valid = this.all();
-        return this.options.declarations.list<AgentToolDeclaration>(TOOLS_POINT).flatMap((descriptor) => {
+        return this.#resolved().entries.flatMap(({descriptor}) => {
             const global = descriptor.declaration.global;
-            if (global === undefined || !valid.has(descriptor.id)) return [];
+            if (global === undefined) return [];
             const {description, parameters, returns, errors} = descriptor.declaration;
             return [{object: global.object, method: global.method, description, parameters, ...(returns === undefined ? {} : {returns}), ...(errors === undefined ? {} : {errors})}];
         });

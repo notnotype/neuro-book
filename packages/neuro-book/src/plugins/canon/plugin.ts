@@ -27,6 +27,7 @@ export const descriptor: PluginDescriptor = {
             summary: "读写这部作品的设定条目：一次查一批（query）、读一个（get）、看有哪些种类模块字段（schema）、最近的修订（history）、一次改多处成一条修订（edit）、还原（revert）",
             description: {"zh-CN": "在代码里批量读写设定条目。", "en-US": "Read and edit setting entries in batches from code."},
             docs: CANON_OBJECT_DOCS,
+            extensible: true,
         }),
     ],
 };

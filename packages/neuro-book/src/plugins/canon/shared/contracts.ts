@@ -20,17 +20,21 @@ import type {Static} from "typebox";
 
 import type {CanonReads} from "./reads";
 
-export {CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, ORG_MAIN_PRESET, PERSON_COMPONENT, PERSON_MAIN_PRESET} from "./components";
-// 作者界面的贡献点（author-ui.md 输出 36，tags.md 的视图标签）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
+export {BUILTIN_COMPONENTS, CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, ORG_MAIN_PRESET, PERSON_COMPONENT, PERSON_MAIN_PRESET, PLOTLINE_COMPONENT, REL_COMPONENT} from "./components";
+// 作者界面的贡献点（author-ui.md 输出 1、36，tags.md 的视图标签）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
 export {CANON_ENTRY_TABS_POINT} from "./entry-tabs";
+export {CANON_SIDEBAR_ITEMS_POINT} from "./sidebar-items";
+export type {SidebarItemDeclaration} from "./sidebar-items";
 export {CANON_TAG_VIEWS_POINT, CANON_TAGS_POINT} from "./tags";
 export type {TagContribution} from "./tags";
 // 条目种类的贡献点（author-ui.md 输入一节）：别的插件给一个种类追加默认的模块时用。
-export {CANON_ENTRY_KINDS_POINT, ENTRY_KINDS} from "./entry-kinds";
+export {CANON_ENTRY_KINDS_POINT, ENTRY_KINDS, hiddenEntryKinds} from "./entry-kinds";
 export type {EntryKindDeclaration} from "./entry-kinds";
 
 /** 打开一个条目的条目页（canon/author-ui.md 的命令表）；别的插件的界面点名字时执行它。 */
 export const OPEN_ENTRY_COMMAND = "nbook.canon.open-entry";
+/** 打开某一章正文文件（canon/author-ui.md 公开命令）；找不到正文文件时返回 `{opened: false, reason: "no-file"}`。 */
+export const CANON_OPEN_CHAPTER_COMMAND = "nbook.canon.open-chapter";
 export type {EntryTabDeclaration} from "./entry-tabs";
 export type {ComponentContribution} from "./components";
 // 主线的 id 与剧情线选项：剧情插件的页面按它们写“在哪条线”。

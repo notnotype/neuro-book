@@ -66,9 +66,9 @@ describe("作者用的目标表（goals.md 输出 6）", () => {
         const hui = w.person("彗");
         const jin = w.entry({...drafts.person("x", "星瑾"), init: {...drafts.person("x", "星瑾").init, data: {
             know: {type: "nbook.plot.knowing", version: 1, enabled: true, fields: {知情: [], 听过的说法: null}},
-            att: {type: "nbook.plot.attitude", version: 1, enabled: true, fields: {态度: [{id: xia, 态度: "还在生气", 起因: null, 称呼: "哥哥"}, {id: hui, 态度: "信得过", 起因: null, 称呼: "彗姐"}]}},
+            rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: [{id: xia, 态度: "还在生气", 起因: null, 称呼: "哥哥"}, {id: hui, 态度: "信得过", 起因: null, 称呼: "彗姐"}]}},
         }}});
-        w.change(chapter("ch2"), {patches: [{op: "note", at: {entry: jin, path: `att.态度[${xia}].态度`}, value: "软了一点"}]});
+        w.change(chapter("ch2"), {patches: [{op: "note", at: {entry: jin, path: `rel.关系[${xia}].态度`}, value: "软了一点"}]});
         const attitudes = personGoals(w.view(), "actual", end("ch3"), jin).attitudes;
         expect(attitudes.map((row) => [row.object, row.notReduced])).toEqual([[xia, true], [hui, false]]);
         expect(attitudes.find((row) => row.object === hui)?.态度).toBe("信得过");
@@ -79,7 +79,7 @@ describe("作者用的目标表（goals.md 输出 6）", () => {
         const xia = w.person("星瑕");
         const jin = w.entry({...drafts.person("x", "星瑾"), init: {...drafts.person("x", "星瑾").init, data: {
             know: {type: "nbook.plot.knowing", version: 1, enabled: true, fields: {知情: [], 听过的说法: null}},
-            att: {type: "nbook.plot.attitude", version: 1, enabled: true, fields: {态度: [{id: xia, 态度: "还在生气", 起因: null, 称呼: "哥哥"}]}},
+            rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: [{id: xia, 态度: "还在生气", 起因: null, 称呼: "哥哥"}]}},
         }}});
         expect(personGoals(w.view(), "actual", end("ch2"), jin)).toEqual({goals: [], attitudes: [{object: xia, 态度: "还在生气", notReduced: false, 起因: null, 称呼: "哥哥"}]});
     });
@@ -120,6 +120,29 @@ describe("作者用的伏笔账本（foreshadowing.md 输出 9）", () => {
         const stored = structuredClone(w.world.data.changes.get(fulfilled)!);
         w.publish([{ref: {kind: "change", id: fulfilled}, after: {...stored, status: "undone" as const}}]);
         expect(row()).toMatchObject({next: null, unplanned: true, nodes: [{role: "plant", chapter: "ch1", written: true}]});
+    });
+
+    test("未排章计划节点、稳定可写身份与严格未来口径 unplanned（foreshadowing.md 输出 9）", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const helper = w.person("彗");
+        const fs = w.foreshadow("魔偶的来历", {相关: [{id: helper, 说明: "制作者"}]});
+        const plantChange = w.change(chapter("ch1"), {told: [inText(w, "ch1", "魔偶动了一下", [node(fs, "plant")])]});
+        // ch2 过期的未兑现回收计划 + ch15 非回收的呼应计划 + 未排章的回收计划：在 ch5 末尾看，均不应消除 unplanned。
+        const stalePayoff = w.change(chapter("ch2"), {kind: "plan", told: [{source: "outline", chapter: "ch2", anchor: "过期回收", marks: [node(fs, "payoff")]}]});
+        const futureEcho = w.change(chapter("ch15"), {kind: "plan", told: [{source: "outline", chapter: "ch15", anchor: "呼应", marks: [node(fs, "echo")]}]});
+        const unscheduledPayoff = w.change({kind: "unscheduled"}, {kind: "plan", told: [{source: "ui", anchor: "以后再排的回收", marks: [node(fs, "payoff")]}]});
+        const row = authorLedger(w.view(), "actual", end("ch5"), "all").rows[0]!;
+        expect(row.related).toEqual([{id: helper, note: "制作者"}]);
+        expect(row.next).toEqual({role: "echo", chapter: "ch15", plan: futureEcho});
+        expect(row.unplanned).toBe(true);
+        expect(row.nodes.map((item) => ({role: item.role, chapter: item.chapter, written: item.written, ownerId: item.ownerId, markIndex: item.markIndex, source: item.source}))).toEqual([
+            {role: "plant", chapter: "ch1", written: true, ownerId: plantChange, markIndex: 0, source: "node"},
+            {role: "payoff", chapter: "ch2", written: false, ownerId: stalePayoff, markIndex: 0, source: "node"},
+            {role: "echo", chapter: "ch15", written: false, ownerId: futureEcho, markIndex: 0, source: "node"},
+        ]);
+        expect(row.unscheduledNodes).toMatchObject([
+            {role: "payoff", chapter: null, written: false, ownerKind: "change", ownerId: unscheduledPayoff, markIndex: 0, source: "node"},
+        ]);
     });
 });
 

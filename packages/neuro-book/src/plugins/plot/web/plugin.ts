@@ -181,7 +181,6 @@ export const plotBrowserPlugin: PluginDefinition = {
                     [COMMANDS_POINT]: commandImplementations,
                     [CANON_TAG_VIEWS_POINT]: {
                         [VIEW_TAG_IDS.knowing]: boardView(() => import("./components/KnowingView.vue"), reads, client),
-                        [VIEW_TAG_IDS.attitude]: boardView(() => import("./components/AttitudeView.vue"), reads, client),
                         [VIEW_TAG_IDS.point]: boardView(() => import("./components/PointView.vue"), reads, client),
                     },
                     [CANON_ENTRY_TABS_POINT]: {[EXPERIENCE_TAB]: entryTab(() => import("./components/ExperienceTab.vue"), reads, client)},

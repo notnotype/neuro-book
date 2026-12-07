@@ -52,13 +52,13 @@ describe("plot.goals 输出 5：目标表", () => {
         const w = new PlotWorld(CHAPTERS);
         const withAttitude = {init: {name: "星瑾", aliases: [], summary: "", text: [], data: {
             know: {type: COMPONENT_IDS.knowing, version: 1, enabled: true, fields: {知情: [], 听过的说法: null}},
-            att: {type: COMPONENT_IDS.attitude, version: 1, enabled: true, fields: {态度: []}},
+            rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: []}},
         }}};
         const [jin, brother, sage] = [w.person("星瑾", withAttitude), w.person("哥哥"), w.person("贤者")];
         const find = w.goal("查出哥哥在瞒什么", jin);
         const minor = w.goal("尝尝新菜", brother, {轻重: "minor"});
         const cause = w.point("哥哥瞒着她", brother);
-        w.change(chapter("ch1"), {patches: [{op: "listAdd", at: {entry: jin, path: "att.态度"}, value: {id: brother, 态度: "不接话、不看他", 起因: {ref: cause}}}]});
+        w.change(chapter("ch1"), {patches: [{op: "listAdd", at: {entry: jin, path: "rel.关系"}, value: {id: brother, 态度: "不接话、不看他", 起因: {ref: cause}}}]});
         const table = (filter = {}) => goalTable(w.view(), end("ch2"), "actual", filter);
         expect(table().map((row) => [row.holder, row.goals.map((goal) => goal.id)])).toEqual([[jin, [find]], [brother, [minor]]]);
         expect(table()[0]!.attitudes).toEqual([{object: brother, 态度: "不接话、不看他", 起因: cause, 称呼: null}]);
@@ -78,13 +78,13 @@ describe("plot.goals 验收场景 2：态度随事件变", () => {
         const w = new PlotWorld(CHAPTERS);
         const withAttitude = {init: {name: "星瑾", aliases: [], summary: "", text: [], data: {
             know: {type: COMPONENT_IDS.knowing, version: 1, enabled: true, fields: {知情: [], 听过的说法: null}},
-            att: {type: COMPONENT_IDS.attitude, version: 1, enabled: true, fields: {态度: []}},
+            rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: []}},
         }}};
         const [jin, brother] = [w.person("星瑾", withAttitude), w.person("哥哥")];
         const cause = w.point("哥哥瞒着她", brother);
         w.goal("查出哥哥在瞒什么", jin);
-        w.change(chapter("ch1"), {patches: [{op: "listAdd", at: {entry: jin, path: "att.态度"}, value: {id: brother, 态度: START, 起因: {ref: cause}}}]});
-        w.change(chapter("ch5"), {patches: [{op: "note", at: {entry: jin, path: `att.态度[${brother}].态度`}, value: EVENT}]});
+        w.change(chapter("ch1"), {patches: [{op: "listAdd", at: {entry: jin, path: "rel.关系"}, value: {id: brother, 态度: START, 起因: {ref: cause}}}]});
+        w.change(chapter("ch5"), {patches: [{op: "note", at: {entry: jin, path: `rel.关系[${brother}].态度`}, value: EVENT}]});
         const attitude = (at: ReturnType<typeof end>) => goalTable(w.view(), at, "actual").find((row) => row.holder === jin)!.attitudes;
         return {w, brother, cause, attitude};
     }

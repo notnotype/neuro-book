@@ -243,6 +243,26 @@ describe("全局对象一行（输出 28、29）", () => {
     test("页面上的改动换成绑定的改动：对象行的 id 换成按对象改", () => {
         expect(objectAwareChange({add: [objectRowId("ui"), "a.tool"], remove: ["b.tool"]})).toEqual({add: ["a.tool"], remove: ["b.tool"], addObjects: ["ui"], removeObjects: []});
     });
+
+    test("跨插件扩展的全局对象按所有者插件聚合成单一一行，去掉与加回一并作用", () => {
+        const canonQuery = tool("nbook.canon.query", "canon_query", "nbook.canon", {effect: "read", defaultForAll: true, object: {name: "canon", method: "query", description: "读写设定与剧情", owner: "nbook.canon"}});
+        const plotWrite = tool("nbook.plot.writeGoal", "plot_writeGoal", "nbook.plot", {effect: "write", defaultForAll: true, object: {name: "canon", method: "writeGoal", description: "读写设定与剧情", owner: "nbook.canon"}});
+        const tools = view({catalog: [EVAL, canonQuery, plotWrite], entry: entry({tools: {required: [], optional: ["nbook.agent.eval"]}})}).tools!;
+        const canonGroups = tools.groups.filter((group) => group.tools.some((row) => row.object === "canon"));
+        expect(canonGroups).toHaveLength(1);
+        expect(canonGroups[0]!.id).toBe("nbook.canon");
+        const canonRow = canonGroups[0]!.tools.find((row) => row.object === "canon")!;
+        expect(canonRow).toMatchObject({id: objectRowId("canon"), effect: "写"});
+        expect(canonRow.detail).toContain("canon.query");
+        expect(canonRow.detail).toContain("canon.writeGoal");
+        expect(tools.count).toBe(2);
+
+        const removed = view({catalog: [EVAL, canonQuery, plotWrite], entry: entry({tools: {required: [], optional: ["nbook.agent.eval"]}}), binding: {added: [], removed: [], objects: {added: [], removed: ["canon"]}}}).tools!;
+        expect(removed.groups.flatMap((group) => group.tools).map((row) => row.id)).toEqual(["nbook.agent.eval"]);
+        const candGroups = removed.candidates.filter((group) => group.tools.some((row) => row.object === "canon"));
+        expect(candGroups).toHaveLength(1);
+        expect(candGroups[0]!.id).toBe("nbook.canon");
+    });
 });
 
 describe("工具一节", () => {

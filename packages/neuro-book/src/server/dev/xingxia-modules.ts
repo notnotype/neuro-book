@@ -6,6 +6,7 @@
  * 不动：e2e 按条目数与模块定位，要它们的另带这一层。写在一次修订里（创作修改，只改初值）。
  */
 
+import type {EntryOp} from "@notnotype/nb-canon";
 import type {WorldService} from "@notnotype/nb-canon/node";
 
 import {BAG_COMPONENT, ITEM_COMPONENT, ORG_COMPONENT, PLACE_COMPONENT, REALM_COMPONENT, REL_COMPONENT, SKILL_COMPONENT, SPECIES_COMPONENT} from "../../plugins/canon/shared/components";
@@ -31,6 +32,18 @@ export async function writeModuleSample(service: WorldService, idOf: NameIndex):
         {id: idOf("魔法精灵（名字未定）"), 关系: "契约精灵", 备注: "嘴碎，总想让她复出"},
         {id: idOf("魔法少女部（暂名）"), 关系: "前成员", 备注: "被安了罪名后隐退"},
     ];
+    // 若剧情层先写入了 `rel`（含态度/起因/称呼），按目标 id 合并保留已有子字段而不重复加模块。
+    const storedXia = service.world.object({kind: "entry", id: xingxia}) as {readonly init?: {readonly data?: Readonly<Record<string, {readonly fields?: {readonly 关系?: readonly Record<string, unknown>[]}}>>}} | undefined;
+    const existingRel = storedXia?.init?.data?.rel?.fields?.关系;
+    const existingIds = new Set((existingRel ?? []).map((row) => String(row.id)));
+    const relOps: EntryOp[] = existingRel === undefined
+        ? [{op: "component", entry: xingxia, type: REL_COMPONENT, action: "add", fields: {关系: relations}}]
+        : relations.flatMap((row): EntryOp[] => (existingIds.has(row.id)
+            ? [
+                {op: "set", at: {entry: xingxia, path: `rel.关系[${row.id}].关系`}, value: row.关系},
+                {op: "set", at: {entry: xingxia, path: `rel.关系[${row.id}].备注`}, value: row.备注},
+            ]
+            : [{op: "listAdd", at: {entry: xingxia, path: "rel.关系"}, element: row}]));
     const result = await service.editEntries({
         requestId: "xingxia-modules",
         by: {kind: "author"},
@@ -40,7 +53,7 @@ export async function writeModuleSample(service: WorldService, idOf: NameIndex):
         ops: [
             {op: "component", entry: xingxia, type: SKILL_COMPONENT, action: "add", fields: {技能: SKILLS}},
             {op: "component", entry: xingxia, type: BAG_COMPONENT, action: "add", fields: {物品: BAG}},
-            {op: "component", entry: xingxia, type: REL_COMPONENT, action: "add", fields: {关系: relations}},
+            ...relOps,
             {op: "component", entry: xingxia, type: REALM_COMPONENT, action: "add", fields: {体系: "魔法少女", 境界: "退役的蓝星第一", 天赋: "时间系", 瓶颈: "认知滤镜一直开着，魔力回不满"}},
             {op: "component", entry: idOf("魔法少女部（暂名）"), type: ORG_COMPONENT, action: "add", fields: {
                 性质: "秘密结社",

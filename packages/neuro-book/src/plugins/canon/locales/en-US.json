@@ -150,6 +150,9 @@
         },
         "HeldItems": {
             "title": "Owned items"
+        },
+        "PlotlineCard": {
+            "title": "Plotline facts"
         }
     },
     "entry": {

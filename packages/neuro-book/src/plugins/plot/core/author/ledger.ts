@@ -13,26 +13,61 @@ import type {CanonReadView, Mode, ReadPosition, StoryChange} from "@notnotype/nb
 import {foreshadowIndex, silenceOf, tellingPositionOf} from "../foreshadowing";
 import {perViewCache} from "../view-cache";
 import {splitStillHolds} from "../plans";
-import type {Role} from "../foreshadowing";
+import type {ForeshadowNodeTarget, ForeshadowRelated, Role} from "../foreshadowing";
 
 export const LEDGER_SEGMENTS = ["unpaid", "silent", "unplanned", "dropped", "all"] as const;
 export type LedgerSegment = (typeof LEDGER_SEGMENTS)[number];
 
+export interface AuthorLedgerNodeBase {
+    readonly role: Role;
+    readonly written: boolean;
+    readonly note: string | null;
+    readonly ownerKind: "change" | "entry";
+    readonly ownerId: string;
+    readonly tellingId: string;
+    readonly markIndex: number;
+    readonly source: "node" | "reveal" | "inherited";
+    readonly editableTarget: ForeshadowNodeTarget;
+}
+
+/** 已排章节点（`chapter` 为章 id）。 */
+export interface ScheduledLedgerNode extends AuthorLedgerNodeBase {
+    readonly chapter: string;
+}
+
+/** 未排章计划节点（`chapter` 为 `null`，foreshadowing.md 输出 9）。 */
+export interface UnscheduledLedgerNode extends AuthorLedgerNodeBase {
+    readonly chapter: null;
+}
+
+export type AuthorLedgerNode = ScheduledLedgerNode | UnscheduledLedgerNode;
+
 export interface AuthorLedgerRow {
     readonly id: string;
     readonly name: string;
+    readonly kind: string | null;
     readonly importance: string | null;
     readonly stage: string;
     /** 作者把意图标成了放弃。 */
     readonly dropped: boolean;
+    /** 悬念答案指向的知识点 id。 */
+    readonly answer: string | null;
+    /** 敏感物件（`fs.物件`，触发 `objectTouched`）。 */
+    readonly objects: readonly string[];
+    /** 一般关联设定（`fs.相关`，不触发 `objectTouched`）。 */
+    readonly related: readonly ForeshadowRelated[];
+    readonly interval: number | null;
     readonly lastMentioned: string | null;
     /** 已埋、没回收时，从上次提到到读取位置所在章的章数与是否超过参考间隔；否则为 null。 */
     readonly silence: {readonly chapters: number; readonly long: boolean} | null;
-    /** 读取位置之后、生效、未兑现的最早计划节点。 */
+    /** 读取位置之后、生效、未兑现的最早已排章计划节点。 */
     readonly next: {readonly role: Role; readonly chapter: string; readonly plan: string} | null;
+    /** 本行展示阶段未放弃且未回收，且在读取位置之后不存在生效未兑现的已排章 `payoff` 计划（foreshadowing.md 输出 9）。 */
     readonly unplanned: boolean;
-    /** 写了的节点（读到这个位置为止）与打算写的节点（生效、未兑现），节点带用。 */
-    readonly nodes: readonly {readonly role: Role; readonly chapter: string; readonly written: boolean}[];
+    /** 写了的节点（读到这个位置为止）与已排章计划节点（生效、未兑现），节点带用。 */
+    readonly nodes: readonly ScheduledLedgerNode[];
+    /** 未排章计划节点（生效、未兑现）：可编辑，不计入章序与 `next`/`unplanned`。 */
+    readonly unscheduledNodes: readonly UnscheduledLedgerNode[];
 }
 
 export function authorLedger(view: CanonReadView, mode: Mode, position: ReadPosition, segment: LedgerSegment = "unpaid"): {readonly rows: readonly AuthorLedgerRow[]; readonly counts: Readonly<Record<LedgerSegment, number>>} {
@@ -57,23 +92,68 @@ function buildAuthorLedger(view: CanonReadView, mode: Mode, position: ReadPositi
     };
     const rows = index.foreshadows.map((foreshadow): AuthorLedgerRow => {
         const stage = index.stage(foreshadow.id, until);
+        const dropped = foreshadow.intent === "dropped";
         const written = index.nodesRead(foreshadow.id, until);
         const planned = index.planned.filter((node) => node.foreshadow === foreshadow.id && view.progress(node.plan, position) === "unfulfilled" && planHolds(node.plan));
+        const unscheduledPlanned = index.unscheduledPlanned.filter((node) => node.foreshadow === foreshadow.id && view.progress(node.plan, position) === "unfulfilled" && planHolds(node.plan));
+        const futurePlanned = planned.filter((node) => after(node.chapter)).sort((a, b) => (order.get(a.chapter) ?? 0) - (order.get(b.chapter) ?? 0));
         const silence = silenceOf(view, index, foreshadow, until);
-        const next = planned.filter((node) => after(node.chapter)).sort((a, b) => (order.get(a.chapter) ?? 0) - (order.get(b.chapter) ?? 0))[0];
+        const next = futurePlanned[0];
         return {
             id: foreshadow.id,
             name: foreshadow.name,
+            kind: foreshadow.kind,
             importance: foreshadow.importance,
             stage: stage.stage,
-            dropped: foreshadow.intent === "dropped",
+            dropped,
+            answer: foreshadow.answer,
+            objects: foreshadow.objects,
+            related: foreshadow.related,
+            interval: foreshadow.interval,
             lastMentioned: written.at(-1)?.occurrence.chapter ?? null,
             silence: silence === null ? null : {chapters: silence.chapters, long: silence.long},
             next: next === undefined ? null : {role: next.role, chapter: next.chapter, plan: next.plan},
-            // 没打算怎么收（foreshadowing.md 输出 9）：没回收，也没有还作数的回收计划。诊断 noPayoffPlanned 按“带回收节点的计划”算
-            // （输出 7，已取消、失效拆出的也算），这里只算上面筛过的、生效未兑现的。
-            unplanned: !["unplanted", "paidOff"].includes(index.lineStage(foreshadow.id, until)) && !planned.some((node) => node.role === "payoff"),
-            nodes: [...written.map((node) => ({role: node.role, chapter: node.occurrence.chapter, written: true})), ...planned.map((node) => ({role: node.role, chapter: node.chapter, written: false}))],
+            // 待排回收（foreshadowing.md 输出 9）：按本行展示阶段未放弃且未回收（含已埋/呼应/部分回收），
+            // 且在读取位置之后不存在生效未兑现的已排章 `payoff` 计划。
+            unplanned: !dropped && stage.stage !== "unplanted" && stage.stage !== "paidOff" && !futurePlanned.some((node) => node.role === "payoff"),
+            nodes: [
+                ...written.map((node): ScheduledLedgerNode => ({
+                    role: node.role,
+                    chapter: node.occurrence.chapter,
+                    written: true,
+                    note: node.note ?? null,
+                    ownerKind: node.ownerKind,
+                    ownerId: node.ownerId,
+                    tellingId: node.telling,
+                    markIndex: node.markIndex,
+                    source: node.source,
+                    editableTarget: node.editableTarget,
+                })),
+                ...planned.map((node): ScheduledLedgerNode => ({
+                    role: node.role,
+                    chapter: node.chapter,
+                    written: false,
+                    note: node.note ?? null,
+                    ownerKind: "change",
+                    ownerId: node.plan,
+                    tellingId: node.telling,
+                    markIndex: node.markIndex,
+                    source: "node",
+                    editableTarget: {ownerKind: "change", ownerId: node.plan, tellingId: node.telling, markIndex: node.markIndex},
+                })),
+            ],
+            unscheduledNodes: unscheduledPlanned.map((node): UnscheduledLedgerNode => ({
+                role: node.role,
+                chapter: null,
+                written: false,
+                note: node.note ?? null,
+                ownerKind: "change",
+                ownerId: node.plan,
+                tellingId: node.telling,
+                markIndex: node.markIndex,
+                source: "node",
+                editableTarget: {ownerKind: "change", ownerId: node.plan, tellingId: node.telling, markIndex: node.markIndex},
+            })),
         };
     });
     const inSegment = (row: AuthorLedgerRow, which: LedgerSegment): boolean => {

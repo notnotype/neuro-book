@@ -18,12 +18,25 @@ import {perViewCache} from "./view-cache";
 export type Role = "plant" | "echo" | "mislead" | "partial" | "payoff";
 export type Stage = "unplanted" | "planted" | "echoing" | "partial" | "paidOff";
 
+export interface ForeshadowNodeTarget {
+    readonly ownerKind: "change" | "entry";
+    readonly ownerId: string;
+    readonly tellingId: string;
+    readonly markIndex: number;
+}
+
 export interface ForeshadowNode {
     readonly foreshadow: string;
     readonly role: Role;
     readonly note?: string;
     /** 节点所在的讲述（继承的是已写变更的第一处正文讲述）。 */
     readonly telling: string;
+    readonly ownerKind: "change" | "entry";
+    readonly ownerId: string;
+    /** 原标注在 `telling.marks` 里的下标（`inherited` 为原计划讲述里的下标）。 */
+    readonly markIndex: number;
+    /** 派生节点（`reveal`/`inherited`）指向源标注的可写定位；直接 `node` 节点为自身定位。 */
+    readonly editableTarget: ForeshadowNodeTarget;
     readonly occurrence: Occurrence;
     /** `node`：正文讲述上的节点标注；`reveal`：悬念答案上的揭示；`inherited`：从兑现的计划继承来的。 */
     readonly source: "node" | "reveal" | "inherited";
@@ -36,12 +49,28 @@ export interface PlannedNode {
     readonly plan: string;
     readonly chapter: string;
     readonly telling: string;
+    readonly markIndex: number;
+}
+
+/** 未排章计划上的伏笔节点（foreshadowing.md 输出 9）：可列出与编辑，但不参与章序、下一步与待排回收计算。 */
+export interface UnscheduledPlannedNode {
+    readonly foreshadow: string;
+    readonly role: Role;
+    readonly note?: string;
+    readonly plan: string;
+    readonly telling: string;
+    readonly markIndex: number;
 }
 
 /** 继承的节点没有位置（兑现的已写变更没有生效的正文讲述）。 */
 export interface HomelessNode {
     readonly foreshadow: string;
     readonly written: string;
+}
+
+export interface ForeshadowRelated {
+    readonly id: string;
+    readonly note: string | null;
 }
 
 export interface ForeshadowEntry {
@@ -52,6 +81,7 @@ export interface ForeshadowEntry {
     readonly intent: string | null;
     readonly answer: string | null;
     readonly objects: readonly string[];
+    readonly related: readonly ForeshadowRelated[];
     readonly interval: number | null;
 }
 
@@ -66,15 +96,25 @@ const STAGE_OF: Readonly<Record<Role, {readonly stage: Stage; readonly level: nu
 /** 没设参考间隔时按重要程度的缺省（章数；用样本书量过以后再定，foreshadowing.md 输出 7）。 */
 const DEFAULT_INTERVAL: Readonly<Record<string, number>> = {main: 30, side: 20, minor: 10};
 
-const nodeMarks = (marks: readonly Mark[] | undefined) =>
-    (marks ?? []).filter((mark): mark is Mark & {foreshadow: string; role: Role; note?: string} => mark.kind === MARK_IDS.node && mark.version === 1 && typeof mark.foreshadow === "string" && typeof mark.role === "string");
+interface IndexedNodeMark {
+    readonly markIndex: number;
+    readonly mark: Mark & {foreshadow: string; role: Role; note?: string};
+}
+
+const indexedNodeMarks = (marks: readonly Mark[] | undefined): readonly IndexedNodeMark[] =>
+    (marks ?? []).flatMap((mark, markIndex) =>
+        mark.kind === MARK_IDS.node && mark.version === 1 && typeof mark.foreshadow === "string" && typeof mark.role === "string"
+            ? [{markIndex, mark: mark as Mark & {foreshadow: string; role: Role; note?: string}}]
+            : [],
+    );
 
 interface RawTellings {
     /** 带节点或揭示标注的生效讲述（整本书的讲述里只有一小部分带标注）。 */
-    readonly marked: readonly {readonly item: TellingItem; readonly occurrence: Occurrence; readonly nodeMarks: ReturnType<typeof nodeMarks>; readonly revealMarks: readonly {readonly point: string; readonly mode: "hint" | "explicit"}[]}[];
-    /** 计划的节点：计划的非正文讲述上的节点。 */
+    readonly marked: readonly {readonly item: TellingItem; readonly occurrence: Occurrence; readonly nodeMarks: readonly IndexedNodeMark[]; readonly revealMarks: readonly {readonly markIndex: number; readonly point: string; readonly mode: "hint" | "explicit"}[]}[];
+    /** 已排章计划的节点：计划的非正文讲述上的节点。 */
     readonly planned: readonly PlannedNode[];
-    /** 兑现了计划、套上了的已写变更（没有发生的不继承：计划这时回到未兑现，model.md 输出 13）。 */
+    /** 未排章计划的节点：可列出与编辑，不参与章序与下一步/待排回收。 */
+    readonly unscheduledPlanned: readonly UnscheduledPlannedNode[];
     readonly fulfilling: readonly {
         readonly written: StoryChange;
         readonly fulfilled: readonly string[];
@@ -92,33 +132,40 @@ const rawCache = perViewCache<RawTellings>();
  */
 function rawTellings(view: CanonReadView): RawTellings {
     return rawCache(view, "", () => {
-        const marked: {item: TellingItem; occurrence: Occurrence; nodeMarks: ReturnType<typeof nodeMarks>; revealMarks: {point: string; mode: "hint" | "explicit"}[]}[] = [];
+        const marked: {item: TellingItem; occurrence: Occurrence; nodeMarks: readonly IndexedNodeMark[]; revealMarks: {markIndex: number; point: string; mode: "hint" | "explicit"}[]}[] = [];
         const firstByChange = new Map<string, {telling: string; occurrence: Occurrence}>();
         for (const item of effectiveTellings(view)) {
             if (item.located.kind !== "found") continue;
             const {occurrence} = item.located;
             if (item.owner.kind === "change" && !firstByChange.has(item.owner.id)) firstByChange.set(item.owner.id, {telling: item.telling.id, occurrence});
             if ((item.telling.marks ?? []).length === 0) continue;
-            const revealMarks = (item.telling.marks ?? []).flatMap((mark) => (mark.kind === MARK_IDS.reveal && mark.version === 1 && typeof mark.point === "string" ? [{point: mark.point, mode: mark.mode === "explicit" ? ("explicit" as const) : ("hint" as const)}] : []));
-            const nodes = nodeMarks(item.telling.marks);
+            const revealMarks = (item.telling.marks ?? []).flatMap((mark, markIndex) => (mark.kind === MARK_IDS.reveal && mark.version === 1 && typeof mark.point === "string" ? [{markIndex, point: mark.point, mode: mark.mode === "explicit" ? ("explicit" as const) : ("hint" as const)}] : []));
+            const nodes = indexedNodeMarks(item.telling.marks);
             if (nodes.length > 0 || revealMarks.length > 0) marked.push({item, occurrence, nodeMarks: nodes, revealMarks});
         }
         const planned: PlannedNode[] = [];
+        const unscheduledPlanned: UnscheduledPlannedNode[] = [];
         for (const plan of view.changes({kind: "plan", status: "active"})) {
-            if (plan.at.kind !== "chapter") continue;
+            if (plan.at.kind !== "chapter" && plan.at.kind !== "unscheduled") continue;
             for (const telling of plan.told) {
                 if (telling.source === "chapter") continue;
-                for (const mark of nodeMarks(telling.marks)) planned.push({foreshadow: mark.foreshadow, role: mark.role, ...(mark.note === undefined ? {} : {note: mark.note}), plan: plan.id, chapter: plan.at.chapter, telling: telling.id});
+                for (const {markIndex, mark} of indexedNodeMarks(telling.marks)) {
+                    if (plan.at.kind === "chapter") {
+                        planned.push({foreshadow: mark.foreshadow, role: mark.role, ...(mark.note === undefined ? {} : {note: mark.note}), plan: plan.id, chapter: plan.at.chapter, telling: telling.id, markIndex});
+                    } else {
+                        unscheduledPlanned.push({foreshadow: mark.foreshadow, role: mark.role, ...(mark.note === undefined ? {} : {note: mark.note}), plan: plan.id, telling: telling.id, markIndex});
+                    }
+                }
             }
         }
         const fulfilling = view.changes({kind: "written", status: "active"}).flatMap((written) => {
             const fulfilled = written.links.filter((link) => link.kind === "fulfills").map((link) => link.plan);
             if (fulfilled.length === 0 || (written.patches.length > 0 && view.outcome(written.id)?.applied !== true)) return [];
-            const nodes = written.told.flatMap((telling) => nodeMarks(telling.marks).map((mark) => mark.foreshadow));
+            const nodes = written.told.flatMap((telling) => indexedNodeMarks(telling.marks).map(({mark}) => mark.foreshadow));
             const reveals = written.told.flatMap((telling) => (telling.marks ?? []).flatMap((mark) => (mark.kind === MARK_IDS.reveal && mark.version === 1 && typeof mark.point === "string" ? [mark.point] : [])));
             return [{written, fulfilled, own: {nodes, reveals}, first: firstByChange.get(written.id)}];
         });
-        return {marked, planned, fulfilling};
+        return {marked, planned, unscheduledPlanned, fulfilling};
     });
 }
 
@@ -133,23 +180,32 @@ function collectNodes(raw: RawTellings, answeredBy: ReadonlyMap<string, readonly
     const nodes: ForeshadowNode[] = [];
     const reveals: {point: string; mode: "hint" | "explicit"; item: TellingItem}[] = [];
     for (const {item, occurrence, nodeMarks: marks, revealMarks} of raw.marked) {
-        for (const mark of marks) nodes.push({foreshadow: mark.foreshadow, role: mark.role, ...(mark.note === undefined ? {} : {note: mark.note}), telling: item.telling.id, occurrence, source: "node"});
-        for (const {point, mode} of revealMarks) {
+        const ownerKind = item.owner.kind === "entry" ? "entry" : "change";
+        const ownerId = item.owner.id;
+        for (const {markIndex, mark} of marks) {
+            const target: ForeshadowNodeTarget = {ownerKind, ownerId, tellingId: item.telling.id, markIndex};
+            nodes.push({foreshadow: mark.foreshadow, role: mark.role, ...(mark.note === undefined ? {} : {note: mark.note}), telling: item.telling.id, ownerKind, ownerId, markIndex, editableTarget: target, occurrence, source: "node"});
+        }
+        for (const {markIndex, point, mode} of revealMarks) {
             reveals.push({point, mode, item});
-            for (const mystery of answeredBy.get(point) ?? []) nodes.push({foreshadow: mystery, role: mode === "explicit" ? "payoff" : "echo", telling: item.telling.id, occurrence, source: "reveal"});
+            const target: ForeshadowNodeTarget = {ownerKind, ownerId, tellingId: item.telling.id, markIndex};
+            for (const mystery of answeredBy.get(point) ?? []) {
+                nodes.push({foreshadow: mystery, role: mode === "explicit" ? "payoff" : "echo", telling: item.telling.id, ownerKind, ownerId, markIndex, editableTarget: target, occurrence, source: "reveal"});
+            }
         }
     }
     // 继承：兑现计划的已写变更自己没有同一伏笔的节点时，继承到它第一处生效的正文讲述上。
     const homeless: HomelessNode[] = [];
     for (const {written, fulfilled, own, first} of raw.fulfilling) {
         const owned = new Set([...own.nodes, ...own.reveals.flatMap((point) => answeredBy.get(point) ?? [])]);
-        for (const node of raw.planned) {
+        for (const node of [...raw.planned, ...raw.unscheduledPlanned]) {
             if (!fulfilled.includes(node.plan) || owned.has(node.foreshadow)) continue;
             if (first === undefined) {
                 homeless.push({foreshadow: node.foreshadow, written: written.id});
                 continue;
             }
-            nodes.push({foreshadow: node.foreshadow, role: node.role, ...(node.note === undefined ? {} : {note: node.note}), telling: first.telling, occurrence: first.occurrence, source: "inherited"});
+            const target: ForeshadowNodeTarget = {ownerKind: "change", ownerId: node.plan, tellingId: node.telling, markIndex: node.markIndex};
+            nodes.push({foreshadow: node.foreshadow, role: node.role, ...(node.note === undefined ? {} : {note: node.note}), telling: first.telling, ownerKind: "change", ownerId: written.id, markIndex: node.markIndex, editableTarget: target, occurrence: first.occurrence, source: "inherited"});
         }
     }
     return {nodes, reveals, homeless};
@@ -195,6 +251,7 @@ export class ForeshadowIndex {
     /** 这张线视图上的节点：带 `line` 的诊断用它（诊断表）。 */
     readonly lineNodes: readonly ForeshadowNode[];
     readonly planned: readonly PlannedNode[];
+    readonly unscheduledPlanned: readonly UnscheduledPlannedNode[];
     readonly homeless: readonly HomelessNode[];
     /** 每个答案知识点被哪些悬念指向。 */
     readonly answeredBy: ReadonlyMap<string, readonly string[]>;
@@ -214,8 +271,9 @@ export class ForeshadowIndex {
             const text = (field: string) => (typeof fields[field]?.value === "string" ? (fields[field]!.value as string) : null);
             const answer = (fields.答案?.value as {ref?: unknown} | null | undefined)?.ref;
             const objects = Array.isArray(fields.物件?.value) ? (fields.物件!.value as Array<{id?: unknown}>).flatMap((item) => (typeof item.id === "string" ? [item.id] : [])) : [];
+            const related = Array.isArray(fields.相关?.value) ? (fields.相关!.value as Array<{id?: unknown; 说明?: unknown}>).flatMap((item) => (typeof item.id === "string" ? [{id: item.id, note: typeof item.说明 === "string" ? item.说明 : null}] : [])) : [];
             const interval = typeof fields.参考间隔?.value === "number" ? (fields.参考间隔.value as number) : null;
-            return [{id: entry.id, name: read.name, kind: text("种类"), importance: text("重要程度"), intent: text("意图"), answer: typeof answer === "string" ? answer : null, objects, interval}];
+            return [{id: entry.id, name: read.name, kind: text("种类"), importance: text("重要程度"), intent: text("意图"), answer: typeof answer === "string" ? answer : null, objects, related, interval}];
         });
         const answeredBy = new Map<string, string[]>();
         for (const foreshadow of this.foreshadows) if (foreshadow.kind === "mystery" && foreshadow.answer !== null) answeredBy.set(foreshadow.answer, [...(answeredBy.get(foreshadow.answer) ?? []), foreshadow.id]);
@@ -225,6 +283,7 @@ export class ForeshadowIndex {
         const own = collectNodes(raw, answeredBy);
         const read = readerNodes(view, answeredBy, own);
         this.planned = raw.planned;
+        this.unscheduledPlanned = raw.unscheduledPlanned;
         this.homeless = own.homeless;
         this.#reveals = read.reveals;
         this.#lineReveals = own.reveals;
