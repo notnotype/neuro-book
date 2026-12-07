@@ -44,6 +44,7 @@ import {createPluginPackages, pluginPackagesKey} from "nbook/plugin-platform/bac
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
 import {migrateStateRoot} from "nbook/server/state-migrations/runner";
+import {filesUnder, FIXTURES, FIXTURE_SOURCES, RESIDUE_MOVED} from "nbook/server/state-migrations/testing/upgrade-fixtures";
 
 import {createBot} from "./backend/create";
 import {locateBuiltinBots} from "./backend/builtin-root";
@@ -532,6 +533,39 @@ describe("bot 与主对话", () => {
         // 旧位置：迁移搬走了、插件也没在那里建一个空的容器。
         expect(await readdir(join(state, "user"))).not.toContain("bots");
     });
+
+    for (const source of FIXTURE_SOURCES) {
+        test(`bot 验收 8、memory 验收 7（上一版夹具 ${source}，没有 SQLite 记录）：迁移 0001 之后起真实插件，缺省 bot 由创建凭据补上记录，list 只有 lyra，人设与记忆逐字节是夹具里的，头像路由 200，墓碑不进 list 也不挂头像，残留目录已改名`, async () => {
+            const path = fresh();
+            const state = join(path, "state");
+            await cp(join(FIXTURES, source, "user"), join(state, "user"), {recursive: true});
+            const fixture = await filesUnder(join(FIXTURES, source, "user", "bots"));
+            const tombstones = [...new Set([...fixture.keys()].filter((name) => name.startsWith(".removed-")).map((name) => name.split("/")[0]!))];
+            const text = (name: string): string => fixture.get(name)?.toString("utf8") ?? "";
+
+            expect(await migrateStateRoot({stateRoot: state, version: "9.9.9", report: () => undefined})).toMatchObject({ok: true, applied: ["0001-bots-out-of-user"]});
+            const http = httpRoutes();
+            const {w, client, bots} = await open(path, undefined, {plugins: [http.plugin]});
+            await waitUntil("记录补上", async () => ok(await client.list({})).length === 1);
+            expect(ok(await client.list({})).map((bot) => bot.id)).toEqual(["lyra"]);
+            const files = (await w.window(`fixture-${String((counter += 1))}`)).remote.use(schemesFilesContract);
+            const persona = await files.read({scheme: "bots", path: "lyra/persona.md"});
+            expect(persona.ok && persona.value.text).toBe(text("lyra/persona.md"));
+            const memory = await files.read({scheme: "bots", path: "lyra/memory/legacy-note.md"});
+            expect(memory.ok && memory.value.text).toBe(text("lyra/memory/legacy-note.md"));
+            const avatar = await http.request("/avatar/lyra");
+            expect(avatar.status).toBe(200);
+            expect(Buffer.from(await avatar.arrayBuffer()).equals(fixture.get("lyra/avatar.webp")!)).toBe(true);
+            // 墓碑仍是墓碑：目录原样在、不进 list、没有头像。
+            for (const tombstone of tombstones) {
+                expect((await http.request(`/avatar/${tombstone.slice(".removed-".length)}`)).status).toBe(404);
+                expect((await readdir(join(bots, tombstone))).length).toBeGreaterThan(0);
+            }
+            expect(tombstones.length).toBe(source === "pre-t27-master" ? 1 : 0);
+            expect(await readdir(join(bots, "lyra", RESIDUE_MOVED))).toEqual(["leftover.txt"]);
+            expect(await readdir(join(state, "user"))).not.toContain("bots");
+        });
+    }
 
     test("bot 输出 6：记录读不懂（版本不认识）时不当成没有 bot：不建新的、写 bots.record-unreadable", async () => {
         const path = fresh();
