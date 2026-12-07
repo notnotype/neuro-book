@@ -15,6 +15,7 @@ import {parse as parseJsonc} from "jsonc-parser";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
+import {choosePickedProfile, openConversationAt, sessionIdsIn} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
@@ -131,7 +132,7 @@ test("验收：新建的 Profile 给新会话用，去掉的工具不在请求�
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("新建 Agent 会话");
     await page.keyboard.press("Enter");
-    await page.getByRole("option", {name: /for-session/u}).click();
+    await choosePickedProfile(page, "for-session");
     const input = page.getByRole("textbox", {name: "消息输入框"});
     await input.click();
     const sent = (await requests()).length;
@@ -141,6 +142,62 @@ test("验收：新建的 Profile 给新会话用，去掉的工具不在请求�
     const request = (await requests())[sent]!;
     expect(request.tools).toContain("read");
     expect(request.tools).not.toContain("glob");
+});
+
+test("验收：星璃在可选一组，“后台”一组只有临时帮手与会话标题", async ({page}) => {
+    await openProfiles(page);
+    const rail = page.getByRole("navigation", {name: "Profile", exact: true});
+    const background = await rail.getByText("后台", {exact: true}).boundingBox();
+    expect(background).not.toBeNull();
+    // 分组靠标题分：标题以上的是可选的，以下的是后台的（左栏只给标题加了文字，没有给分组加属性）。
+    const shown: string[] = [];
+    const hidden: string[] = [];
+    for (const item of await rail.locator("[data-profile-rail-item]").all()) {
+        const box = (await item.boundingBox())!;
+        (box.y < background!.y ? shown : hidden).push((await item.getAttribute("data-profile-rail-item"))!);
+    }
+    expect(shown.slice(0, 2)).toEqual(["nbook.agent.main", "nbook.bots.companion"]);
+    expect(hidden.sort()).toEqual(["nbook.agent.adhoc", "nbook.agent.session-title"]);
+    await expect(rail.locator("[data-profile-rail-item='nbook.bots.companion']")).toContainText("星璃");
+    // 左栏上的名字：后台的两项是临时帮手与会话标题。
+    await expect(rail.locator("[data-profile-rail-item='nbook.agent.adhoc']")).toContainText("临时帮手");
+    await expect(rail.locator("[data-profile-rail-item='nbook.agent.session-title']")).toContainText("会话标题");
+});
+
+test("验收：新建会话先弹选择框（conversation.md 输出 1）：写作助手排第一、星璃第二、后台的不列，直接回车选到写作助手", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await openConversationAt(page, server.url);
+    const entries: [string, () => Promise<void>][] = [
+        ["命令面板", async () => {
+            await page.keyboard.press("Control+Shift+P");
+            await page.keyboard.type("新建 Agent 会话");
+            await page.keyboard.press("Enter");
+        }],
+        ["右轨的新对话", async () => {
+            await page.locator("[data-messages-new-session]").click();
+        }],
+    ];
+    for (const [entry, open] of entries) {
+        await control("/script", ["好的。"]);
+        const before = await sessionIdsIn(stateRoot);
+        await open();
+        await expect(page.getByRole("combobox", {name: "选择 Profile"}), entry).toBeVisible();
+        const options = page.getByRole("option");
+        await expect(options.nth(0), entry).toContainText("写作助手");
+        await expect(options.nth(1), entry).toContainText("星璃");
+        await expect(page.getByRole("option", {name: /临时帮手|会话标题/u}), entry).toHaveCount(0);
+        await page.keyboard.press("Enter");
+        await expect(page.locator("[data-agent-welcome]"), entry).toBeVisible();
+        await page.getByRole("textbox", {name: "消息输入框"}).click();
+        await page.keyboard.type("你好");
+        await page.keyboard.press("Enter");
+        await expect(page.getByText("好的。"), entry).toBeVisible();
+        // 新会话用的是写作助手：会话日志第一行（会话头）记的 Profile。
+        let created: string | undefined;
+        await expect.poll(async () => (created = (await sessionIdsIn(stateRoot)).find((id) => !before.includes(id))), {message: entry}).toBeDefined();
+        const log = await readFile(join(stateRoot, "agent/sessions", created!, "session.jsonl"), "utf8");
+        expect((JSON.parse(log.split("\n")[0]!) as {profile: string}).profile, entry).toBe("nbook.agent.main");
+    }
 });
 
 test("验收：两个窗口同时改不同 Profile、同一 Profile 的不同字段，都不丢", async ({browser}) => {

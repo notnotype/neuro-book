@@ -14,6 +14,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
+import {newAgentSession} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
@@ -110,10 +111,7 @@ test("验收 2：她等你批准时切到别的会话，状态栏活动条目点
     await send(page, "写一个");
     await expect(chat(page).locator("[data-agent-dock]")).toBeVisible();
     // 新建一个普通会话：聊天区换成它，会话档。
-    await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("新建 Agent 会话");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("[data-agent-welcome]")).toBeVisible();
+    await newAgentSession(page);
     await expect(chat(page).locator("[data-agent-dock]")).toHaveCount(0);
     const item = page.locator("[data-workbench-item='nbook.agent.activity']");
     await expect(item).toContainText("1 等你处理");
@@ -162,10 +160,7 @@ test("验收 2：未读线只标打开时就未读的回复：失焦时到的这
     await expect(chat(page).locator("[data-unread-divider]")).toHaveCount(0);
 
     // 切到一个普通会话再点回她：这是又一次打开。普通会话里没有线。
-    await page.keyboard.press("Control+Shift+P");
-    await page.keyboard.type("新建 Agent 会话");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("[data-agent-welcome]")).toBeVisible();
+    await newAgentSession(page);
     await expect(chat(page).locator("[data-day-divider]")).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await contact(page).click();
