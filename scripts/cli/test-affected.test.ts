@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {parseJunitDurations, selectAffectedTargets, type AffectedSelectionInput, type WorkspacePackageInfo} from "#scripts/cli/test-affected";
+import {defaultSince, parseJunitDurations, selectAffectedTargets, type AffectedSelectionInput, type WorkspacePackageInfo} from "#scripts/cli/test-affected";
 
 const PACKAGES: readonly WorkspacePackageInfo[] = [
     {directory: "nb-history", scripts: {"test": "bun test", "typecheck": "tsc --noEmit", "test:llm": "NBOOK_LLM_TESTS=1 bun test .llm.test.ts"}},
@@ -122,5 +122,14 @@ describe("junit 耗时", () => {
         const xml = '<testsuites><testcase name="a &quot;b&quot; &lt;c&gt;" classname="" time="0.2504" file="src/x.test.ts" line="3" /><testcase name="bad" time="x" /></testsuites>';
 
         expect(parseJunitDurations("neuro-book", xml)).toEqual([{target: "neuro-book", file: "src/x.test.ts", name: "a \"b\" <c>", ms: 250}]);
+    });
+});
+
+describe("没给 --since 时的缺省", () => {
+    it("master 以外的具名分支按 master 算，master 与分离头指针不变，给了的照用", () => {
+        expect(defaultSince(undefined, "chore/w00045-t05-trim")).toBe("master");
+        expect(defaultSince(undefined, "master")).toBeUndefined();
+        expect(defaultSince(undefined, "detached")).toBeUndefined();
+        expect(defaultSince("origin/master", "feat/x")).toBe("origin/master");
     });
 });
