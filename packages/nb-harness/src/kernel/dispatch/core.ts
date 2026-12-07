@@ -132,14 +132,35 @@ export class SessionCore {
     }
 
     /**
+     * 取出收件箱里此刻的全部条目，按到达顺序交回写入批。写它的扩展此刻已不参与（运行中被撤回）的丢掉、写诊断：撤回之后它的
+     * 入口都跳过（extensions.md 输出 26），排着的外部事实同样不写。句柄坏了时整箱丢掉，不逐条记：之后什么都写不进去。
+     */
+    takeInbox(): EventDraft[][] {
+        const entries = this.inbox.splice(0);
+        if (this.broken) return [];
+        const batches: EventDraft[][] = [];
+        for (const entry of entries) {
+            if (this.inactive(entry.source)) {
+                this.diagnostics.add({code: "late-result-dropped", extension: entry.source, entry: "mount", subject: "inactive", message: `${entry.source} is no longer active in this session; its queued external fact is dropped`}, this.head);
+                continue;
+            }
+            batches.push(entry.drafts);
+        }
+        return batches;
+    }
+
+    /**
      * 视图不拼这个扩展的槽：运行中被撤回，或句柄坏了（全部扩展，含 Profile 的 `contribute`；Profile 的模板照用，runtime.md 输出 128）。
      * 与 `inactive` 不同：`mount` 失败的扩展的槽照拼，这是闸门之前就有的行为，这里不改。
      */
     excludedFromView(id: string): boolean {
         return this.broken || this.revoked.has(id);
     }
-    /** 运行中到达的外部事实：到下一个边界按到达顺序写入（每项一个写入批）。 */
-    readonly inbox: EventDraft[][] = [];
+    /**
+     * 运行中到达的外部事实，每项一个写入批，`source` 是写它的扩展。经 `takeInbox` 取出：运行的边界与收口都写出它们
+     * （runtime.md 输出 139），不留到下一次运行。
+     */
+    readonly inbox: {readonly drafts: EventDraft[]; readonly source: string}[] = [];
     /** 幂等键：`来源\0键`。 */
     readonly #keys = new Set<string>();
     /** 刚写下的这一批里每条事件之后的状态：反应要读“这条事件写入之后”的状态。下一次写入时清空。 */

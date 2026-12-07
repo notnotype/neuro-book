@@ -3,8 +3,10 @@
  * 都经 `createTestSession` 走真内核；假的只有模型与时钟。
  */
 
-import {describe, expect, test} from "bun:test";
+import {mkdtemp, rm} from "node:fs/promises";
+import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {Type} from "typebox";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import type {LogEvent, LogStore} from "../api/index.js";
 import type {SessionEnv} from "../api/index.js";
@@ -12,6 +14,8 @@ import {createMemoryStore} from "../log/memory-store.js";
 import {closeSession, createSession, extensionState, openSession} from "../session/session.js";
 import {createTestClock} from "../testing/clock.js";
 import {createTestModel} from "../testing/model.js";
+import {heldCompaction} from "../testing/compaction.js";
+import {gate} from "../testing/gate.js";
 import {createTestSession, defaultTestProfile} from "../testing/test-session.js";
 import {opening} from "../helpers/opening.js";
 import {reminder} from "../helpers/reminder.js";
@@ -21,6 +25,15 @@ import {assemble} from "./assemble.js";
 
 const types = (events: readonly LogEvent[]) => events.map((event) => event.type);
 const ofType = (events: readonly LogEvent[], type: string) => events.filter((event) => event.type === type);
+
+/** 要用 JSONL 存储、关掉再从日志重开的用例放在这里。 */
+let storeRoot = "";
+beforeAll(async () => {
+    storeRoot = await createTestTmpRoot("nb-harness", "kernel-extension");
+});
+afterAll(async () => {
+    if (storeRoot !== "") await rm(storeRoot, {recursive: true, force: true});
+});
 
 describe("装配", () => {
     test("输出 1：id 不合规则、前缀与插件不符、重复、依赖缺失或成环时拒绝，列出全部问题", async () => {
@@ -407,6 +420,55 @@ describe("装上", () => {
         const order = types(report.events);
         expect(order.indexOf("lab.watcher/fileChanged")).toBeLessThan(order.indexOf("modelStarted"));
         expect(order.indexOf("lab.watcher/fileChanged")).toBeGreaterThan(order.indexOf("turnStarted"));
+    });
+
+    test("输出 20：只压缩的运行中到达的外部事实，在它收口时写出，排在 runEnded 之后，不等下一次运行", async () => {
+        const log: string[] = [];
+        const watcher = watcherExtension(log);
+        const held = heldCompaction();
+        const profile = defineProfile({id: "lab.compacting", version: "1", name: "压缩", description: "压缩", system: "系统", extensions: [watcher.extension], compaction: {onThreshold: ["held"]}});
+        await using session = await createTestSession({profile, compaction: {order: {onThreshold: ["held"], onOverflow: ["held"]}, methods: {held: held.method}}});
+        session.model.script("答一");
+        await session.say("第一问");
+        const compacting = await session.raw.compact({commandId: "compact-1"});
+        if (!compacting.ok || compacting.value.runId === undefined) throw new Error("compact did not start a run");
+        await held.entered;
+        watcher.change("project://压缩中.md");
+        held.release();
+        await session.raw.waitRun(compacting.value.runId);
+        const order = types((await session.raw.log({afterSeq: 0})).events);
+        expect(order.slice(-3)).toEqual(["compaction", "runEnded", "lab.watcher/fileChanged"]);
+        expect(await session.state(watcher.extension)).toEqual({changes: ["project://压缩中.md"]});
+    });
+
+    test("输出 20：最后一次模型请求进行中到达的外部事实在收口时写出；关掉会话、从日志重开之后还在", async () => {
+        const log: string[] = [];
+        const watcher = watcherExtension(log);
+        const requested = gate();
+        const firing = defineExtension({id: "lab.firing", on: {modelStarted: () => requested.open()}});
+        await using session = await createTestSession({extensions: [watcher.extension, firing], store: {root: await mkdtemp(`${storeRoot}/`)}});
+        session.model.script("好");
+        const sent = await session.raw.send({commandId: "send-1", input: {text: "你好"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send did not start a run");
+        await requested.promise;
+        watcher.change("project://最后一步.md");
+        await session.raw.waitRun(sent.value.runId);
+        const order = types((await session.raw.log({afterSeq: 0})).events);
+        expect(order.slice(-2)).toEqual(["runEnded", "lab.watcher/fileChanged"]);
+        await session.reopen();
+        expect(await session.state(watcher.extension)).toEqual({changes: ["project://最后一步.md"]});
+    });
+
+    test("输出 20：收口批写下的途中（runEnded 的反应里）到达的外部事实，收口之后写出", async () => {
+        const log: string[] = [];
+        const watcher = watcherExtension(log);
+        const atEnd = defineExtension({id: "lab.at-end", on: {runEnded: () => watcher.change("project://收口时.md")}});
+        await using session = await createTestSession({extensions: [watcher.extension, atEnd]});
+        session.model.script("好");
+        await session.say("你好");
+        await waitUntil("收口时到达的外部事实写出", async () => ((await session.state(watcher.extension)).changes.length === 1 ? true : null));
+        const order = types((await session.raw.log({afterSeq: 0})).events);
+        expect(order.indexOf("lab.watcher/fileChanged")).toBeGreaterThan(order.lastIndexOf("runEnded"));
     });
 
     test("输出 22：ctx.callback 包的回调出错只留诊断，不成为没人接的拒绝", async () => {
