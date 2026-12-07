@@ -42,7 +42,9 @@
 - **命令表现算**：不在装配时定死。每次执行与读快照时，按此刻生效的扩展（`mount` 成功、没撤回；撤回在 `Mounts.revoke` 那一刻就算，同输出 57）与宿主命令的 `requires` 算出命令表。登记的诊断在全部 `mount` 完成之后、每次重新装配之后各写一次：Profile 与它内联的扩展写了 `slashCommands` 写 `slash-command-source` 并忽略；名字不合规则写 `bad-slash-command-name`；先按会话头有没有 `owner` 套 `sessions`，再查重名；名字在 `reservedNames`（宿主命令与浏览器命令 `new`、`model` 的名字）里的扩展命令丢掉，写 `slash-command-reserved`；撞名（两个扩展之间，或同一个扩展里 `sessions` 重叠的两条）都丢掉，写 `slash-command-conflict`。
 - **快照**：`slashCommands: {name, extension: string | null, plugin: string | null, description?, argsHint?}[]`，宿主命令 `extension` 为 null、没有文字；按“宿主命令在前（照登记顺序），扩展命令按名字”排。
 
-### 执行：`SessionApi.runSlashCommand`（`dispatch/slash.ts` 新文件、`session/session.ts`）
+### 执行：`SessionApi.runSlashCommand`（`session/slash.ts` 新文件、`session/session.ts`）
+
+放在 `session/` 而不是 `dispatch/`：执行要读运行状态（`RunControl`），内核的目录边界不让 `dispatch/` 依赖 `run/`（`architecture.test.ts`）。
 
 1. 只收用户发出：经 `as()` 以会话或宿主身份发得 `not-allowed`。`argsText` 按 UTF-8 至多 32 KiB，否则 `args-too-large`。
 2. 同一个 `commandId` 还在执行时等同一个结果，参数不同得 `command-id-conflict`；在本会话打开期间已有确定结果的（成功、`slash-command-rejected`、`slash-command-threw`、`slash-command-invalid-output`、`unknown-slash-command`、`running`）交回同一个结果并标 `replayed`，会话关闭时丢掉这份记录（最近 128 条）。超时、`leaf-changed`、`extension-revoked`、`session-closed` 不记，再发重新执行。
@@ -61,7 +63,7 @@
 - 先后：`emit`、`set` 在 `run` 交回后才写，晚于处理函数里当场受理的会话指令（例如先 `emit` 再 `clear`，日志里是 `contextCleared` 在前）；写进作者文档。
 - 不给：调模型（决定 8）、等运行结束（决定 11）、发话与入队（发话交回 `submit` 效果，走浏览器的发送路径）、应答、回退、切分支、换 Profile、归档、中止、改缓冲区。插件是受信任代码（ADR 0022），这些是约定与防死锁，不是安全边界。
 
-### 命令的写入与收件箱（`dispatch/slash.ts`、`dispatch/mount.ts`、`run/loop.ts`、`run/settle.ts`）
+### 命令的写入与收件箱（`session/slash.ts`、`dispatch/mount.ts`、`run/loop.ts`、`run/settle.ts`）
 
 - `run` 成功交回后，收集的 `emit`、`set` 作为一个写入批。没声明的事件或片、值不能被 JSON 如实表示时整批不写，得 `slash-command-invalid-output`。没写幂等键的 `emit` 依次带 `${commandId}:e${序号}`：重新执行时，同一序号的 `emit` 内容不同也不再写（已知限制，写进作者文档；要按内容去重的自己写键）。
 - 收件箱的条目带来源（切片 1a 已做：`{drafts, source}`，经 `SessionCore.takeInbox` 取出，写它的扩展已不参与的丢掉）。扩展命令只在空闲时开始；它在 `run` 里调 `compact` 开了运行、交回时会话正在运行的，收集的写入进收件箱，条目另带记下的叶子，写出那一刻再判叶子（不在当前叶子的祖先链上就丢掉，写 `late-result-dropped`）；这时命令的成功值 `written` 为 false、`deferred: true`，浏览器说明一句“/名字 的结果会在这次运行之后写入”。空闲时排进队列，等那一项写完再交回。
