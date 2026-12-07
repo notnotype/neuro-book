@@ -1,0 +1,63 @@
+# w00043 t31 实现审查（Sonnet）：a8d7bd4cf 对 4d7aefd22
+
+## 已亲自复核的事实（不算发现，供处理时参考）
+- 实现 worktree HEAD 为 a8d7bd4cf。`bun test src/plugins/bots/`：293 pass、0 fail；`builtin-profiles.test.ts`、`profile-options.test.ts`、`architecture.test.ts` 共 44 pass；`bun run typecheck`（包目录）exit 0。
+- 写作助手哈希：在 agent 世界里新建一个写作助手会话，哈希是 8c685d86623c0ceb627341a089dd5658e3a59a20f41ba9148e733c2477c51a70，与 S1 报告记的起点值逐字相同。
+- 星璃岗位哈希在三次重启里稳定：新建一个书里的星璃会话（含规则扩展与记忆契约依赖），关闭再开三次，哈希不变、`profileChanged` 始终 1 条。所以 `dependsOn: [optional(memoryContract)]` 与按需规则扩展不引入“每次启动都多写一条”的不稳定。
+- `implement(memoryContract, …)` 不改装配清单（清单只有 id、version、plugin），扩展 version 仍是 "1"，别的 Profile 的哈希不因它多变。
+- 渲染出的系统块（书里有项目、没有项目两种）已逐节读过：四个 meta 标签、`lyra_persona`、`role`/`work`/`writing` 的出现条件与计划一致；`addresses`、`shell`、`eval`、`ask`、`delegate` 与写作助手 main.ts 原文逐字比对，只有“作者”换成“Master”。
+
+### 1. `pickableProfiles` 接进 `pickProfile` 这一步没有任何测试能红（“写作助手固定第一”的接线无证据）
+- 严重程度：建议　类别：测试
+- 位置：`packages/neuro-book/src/plugins/agent/web/plugin.ts:676`（`const options = pickableProfiles(profiles.value)`）；`e2e/agent-profiles.e2e.ts` 新用例 2
+- 现象：单测只测纯函数 `pickableProfiles`；e2e 用例 2 断言“第 1 项写作助手、第 2 项星璃、回车选到写作助手”，但真实世界的目录顺序本来就是写作助手在前（agent 的内置 Profile 先登记，bots 后登记）。把 plugin.ts 这一行改回旧的 `profiles.value.filter(...)`，用例 2 与 profile-options.test.ts 仍全绿。S1 报告第六条也承认这条接线“靠 S3 的 e2e 才有证据”；S3 的四个变异（M1–M4）只动了 `pickableProfiles` 自己或让 `pickProfile` 永不弹，没有一个是“接线回退”。
+- 为什么是问题：这个函数存在的唯一理由是“不靠目录顺序”（文件头注释自己写的），现在这个理由没有任何一条测试盯着。以后有人给 `pickProfile` 换过滤写法，次序保证就悄悄没了，而 Spec conversation.md 输出 1 已写“写作助手排第一，直接回车选它”。
+- 如何核实：在 plugin.ts:676 临时改回 `profiles.value.filter((profile) => profile.hidden !== true && profile.status === "ok")`，跑 `bun x vitest run src/plugins/agent/web` 与 agent-profiles 用例 2：我读代码推断都不会红（没有跑 e2e，按规则）。
+- 建议改法：窄场景，不必加机制。最便宜的是在 e2e 用例 2 里让目录里有一个排在写作助手前面的可选 Profile（例如装一个测试插件的 Profile，登记早于 agent）再断言第 1 项仍是写作助手；做不到就在 Spec 或 Task 记录里写明“接线只靠代码审阅”，不再声称有测试。
+
+### 2. `meta_daily` 仍写着已不存在的“私密习惯”，且比计划多留了一句点名的否定指令
+- 严重程度：建议　类别：提示词
+- 位置：`packages/neuro-book/src/plugins/bots/backend/profile.ts` 的 `META_DAILY`（“Sharing Gradually”那一条）
+- 现象：计划“星璃岗位的提示词”第 1 点要求这一句“改成不点名文件、只讲‘按关系与场合渐进分享设定’”。实现写成：`Share her settings gradually, according to the relationship and the occasion: her private habits and the deeper mechanics of the Atrium stay unmentioned unless Master asks about that specific detail, and 星璃 keeps intrusive questions (like her age) light and playful.` 后半仍保留了开发者原稿里“私密习惯 / 深层机制不提，除非被问到”的清单，只是去掉了文件名。
+- 为什么是问题：（1）原稿里“私密习惯”“深层设定”对应的是 08、02、03 号手记；这些文件在新 bot 与书里的会话里都不存在，剩下的是一句指向“没有东西可指”的禁忌，模型在没有这些设定的情况下会自己编出“私密习惯”来回避，或把它当成要主动提及的话题。（2）prompts.md“写什么”第 26、28 条：不列举具体负面反例、不预先写拒答台词；被点名的负面项会进入每轮注意力。这句正是“列出不能说的几类内容”。（3）与计划字面不符，S2 报告第 7 条把它写成“按计划”，实际多留了一半。
+- 如何核实：读 profile.ts 的 META_DAILY；`bots.test.ts` 的 NAMES_FILES 正则只拦文件名，拦不到这类措辞，所以测试不会红。
+- 建议改法：删到计划写的样子——只留“按关系与场合渐进分享设定”，“私密习惯 / 深层机制不提”与“年龄”那半句去掉或改成正面写法；改了要升 `VERSION`（现在是 "4"，若还没发布可以不升，但要先确认 4 没有发布过）。
+
+### 3. 人设文件在盘上但读不出来（非 UTF-8、读失败）时，bot 的人设被静默换成内置的星璃
+- 严重程度：建议　类别：边界（从代码推断，没有跑）
+- 位置：`bots/backend/memory.ts` 的 `collect`（`bodyText` 失败时 `continue`，`placedPersona` 保持 null）与 `render`（`persona` 为 null）；`bots/backend/profile.ts` 的 `slots?.persona !== true && options.persona !== null`
+- 现象：计划与 Spec 只讨论了 `persona.md` “不在”或“为空”时补位。还有第三种：文件存在、有内容，但读不出（坏的 UTF-8，例如 Windows 记事本旧版另存为 ANSI/GBK；或一次 io-failed）。此时 collect 写 `memory-unreadable` 诊断后跳过它，人设槽为 null，导出 `persona` 为假，岗位把内置的星璃人设补进系统块。
+- 为什么是问题：改动前这种情况是“没有人设”（用户能立刻看出来角色没了）；现在是“角色悄悄变成预设的星璃”，用户自己写的、名字叫别的角色的 bot 会以星璃的身份说话，而 memory 槽的说明还写着“你的人设在 bot://persona.md”。是否会碰到：写中文设定的 Windows 用户用旧编辑器保存是现实路径。影响只是体验错乱，不丢数据。
+- 如何核实：在 bots.test.ts 的 `botWith({"persona.md": ...})` 里用 `Buffer.from([0xff, 0xfe, 0x41])` 写文件再看系统块是否出现 `<lyra_persona>`（我读代码推断会出现，没有跑）。
+- 建议改法：窄场景，不加机制。记为已知限制写进 bots.md 输出 3 那一段（“人设读不出时与不在一样，补位”），或让补位只在 `persona.md` 确实不在 / 为空时发生——后者要区分三种原因，复杂度高，不建议。
+
+### 4. 人设在系统块里的位置：书里的会话在 `role` 之前，bot 主对话在全部岗位节之后
+- 严重程度：建议　类别：一致性
+- 位置：`bots/backend/profile.ts` 的 `system`（`lyra_persona` 排在 `meta_format` 与 `role` 之间）与 `prompt`（`System, Slot persona, Slot *`）
+- 现象：同一个星璃岗位，两种会话里人设的次序不同。书里的会话：meta_thinking、meta_daily、meta_format、lyra_persona、role、work、writing、addresses、shell…delegate。bot 主对话：meta_thinking、meta_memory、meta_daily、meta_format、role、work、addresses、shell…delegate，然后才是槽 persona（既有测试的 `^system: (fixed:profile \| )+slot:persona` 也只锁“人设在所有岗位节之后”）。
+- 为什么是问题：人设在书里是身份先于职责，在 bot 里是职责与全部工具说明先于身份；提示词规范“角色与伴生型提示词”强调身份先于职能。没有证据说明模型表现会差，所以只是建议；Spec 的三种会话表也没有写次序，读的人会以为一致。
+- 如何核实：我用真实世界各建一个书里与无项目的星璃会话，打印了系统块；bot 主对话的次序见上面既有测试的正则。
+- 建议改法：不改代码也行，在 bots.md 输出 3 的“哪些节出现”一段补一句“槽里的人设排在全部岗位节之后，`lyra_persona` 排在 `role` 之前”；若要一致，把 `lyra_persona` 挪到 system 末尾，但那会让书里的会话与写作助手的模型表现比较多一个变量，是否值得由开发者定。
+
+### 5. e2e 用例“星璃在可选一组”与“新建先弹选择框”都靠目录顺序断言“星璃第二”
+- 严重程度：建议　类别：测试
+- 位置：`e2e/agent-profiles.e2e.ts` 新增的两条用例（`shown.slice(0, 2)` 与 `options.nth(1)`）
+- 现象：Spec conversation.md 输出 1 只保证“写作助手排第一，其余按目录顺序”；S1 报告也写明“星璃第二取决于插件登记顺序，本片没有机制保证”。两条用例却把“第二项是星璃”写成硬断言，Profile 页左栏同理。登记顺序一变（例如 bots 插件的激活顺序调整、或加入另一个内置 Profile）就红，而红的原因不是产品错误。
+- 为什么是问题：测的是实现细节（登记顺序），违反仓库测试规则“测行为，不测实现”；此外 e2e 世界里如果前面的用例留下了用户级 Profile（同一服务里），位置也依赖用例先后（我没有核实这个服务是否跨用例共用，用例 1 在同文件早先创建过 for-session）。
+- 如何核实：读用例；没有跑 e2e（规则不许）。
+- 建议改法：改成“前两项里有写作助手与星璃，第一项是写作助手”（`options.first()` 是写作助手，`options` 的文字集合包含星璃，不含临时帮手与会话标题），不断言星璃的绝对位置。
+
+## 未发现问题的方面（逐项核对过）
+- 同 key 换版本：`profile.ts` 的 version 从 "3" 升到 "4"，旧版 Profile 在 `bots/backend/testing/legacy-companion.ts` 里与 `git show v0.19.2:…/profile.ts` 逐行一致（声明、两节文字、模板、version）；S2 用例 1 用真实内核先写日志再重开，旧事件逐条相同、只多一条 `code-updated`、manifest 多出 `nbook.agent.rules`，用例本身能红（不是两个世界都跑新代码的空过：旧世界用旧 Profile 写日志）。
+- 装配哈希：写作助手哈希复核相同；星璃哈希三次重启稳定；`nbook.bots.memory` 的 version、manifest 不变，没有别的 Profile 读它的契约（grep MEMORY_EXTENSION 只有 bots 自己）。
+- 三种会话的节：书里（有项目）、无项目、bot 主对话、bot 主对话的 fork（沿用快照）、fork 重取后、persona.md 空白，S2 用例 2、3 与我自己的渲染都对得上；用例 2 的变异（判断换成按 owner 会红）理由成立，因为 fork 没有 owner 却有槽内容。
+- 元指令里没有残留具体手记文件名（`INDEX.md`、`master.md`、`diary`、编号手记、`profile://memory`），NAMES_FILES 正则覆盖，渲染文本我也读过。分节符合 prompts.md“语言”第三条（英文元指令独立四个标签，与中文角色正文分节）。
+- `nbook.agent.rules` 按需交出：同一个世界里写作助手内嵌与按需两份不撞（S1 用例 + 我复核装配逻辑：`pluginExtensionsFor` 只在被引用时才加按需那份，`seen` 检查按会话做）；写作助手会话 manifest 里 rules 只有 1 条且 plugin 为 null。星璃在 bot 里读 `user://AGENTS.md`、没有项目时 `project://` 以 `no-project` 跳过、不报 `rules-unreadable`（resources.ts:36 与 rules.ts 对得上）。
+- 用例 4（世界 2 的内置根没有 `lyra/persona.md`）：构造成立，`locate` 返回 null 走 `not-found` 分支，诊断恰好一条，bot 照常持有（`entryInside` 的 IO 错误也只回 `{error}` 不抛，`readLyraPersona` 不会让 activate 失败）。
+- “常驻助手”改名：grep packages（排除旧应用）、docs/specs、scripts、`.agents/skills` 只剩 bots.md 输出 17 与验收 3 里的“planned：删除”历史说明，与 S2 报告一致；Task 记录里的旧词属历史，不算遗漏。
+- e2e 辅助函数：`choosePickedProfile` 先 `expect(combobox 选择 Profile).toBeVisible()` 再点选项，选择框不出现会超时失败而不是空过；`newAgentSession` 加了选择步骤后，原来“只等欢迎页”的调用点（files-explorer 等）语义变成“必须经过选择框”，S3 的基线对照已说明原来在选择框弹着时也“通过”；`page-agent-guide.e2e.ts` 多改一处只是把 `newSession` 换成共用的 `newAgentSession`，并删了 support 里已无人用的本地副本，没有越界。e2e 里其余新建入口（`/new` 斜杠命令走清空、右轨拖动不是点击）我逐个核对过，没有漏改点击后会被选择框挡住的。
+- 注释与代码质量：profile.ts 的 version 注释写了为什么与忘升的后果；memory-contract 放在不拖实现的模块；没有按错误文案分支、没有静默 catch（`readLyraPersona` 两个失败分支都写诊断）、没有测试专用分支（`open` 的 `backend` 参数只在测试辅助里）、没有跨包深导入（architecture.test 通过）。
+- 没有改任务外代码：diff 的 30 个文件都在计划范围内（含计划外的 page-agent-guide，见上）。
+
+## 数量
+阻断 0；重要 0；建议 5（第 1、5 条为测试证据，第 2、3、4 条为提示词与边界）。仔细检查后没有发现会丢数据、会让已有会话行为错误或破坏写作助手的问题。
