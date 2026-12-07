@@ -26,6 +26,7 @@ import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {ModelsService} from "nbook/plugins/models/shared/contracts";
 import type {TaskProvider} from "nbook/plugins/tasks/shared/contracts";
 import type {RunningWorkItem} from "nbook/shared/host";
+import type {ProjectsService} from "nbook/shared/projects";
 import type {SettingsService} from "nbook/shared/settings";
 
 import {agentKey, SESSION_TITLE_PROFILE, TASK_ID, taskSessionId} from "../shared/contracts";
@@ -50,6 +51,8 @@ import {SubagentTree} from "./subagents/tree";
 import {TreeSpend} from "./subagents/tree-spend";
 import {ProfileBundles} from "./profile-bundles";
 import {filesFor, sessionArtifacts, sessionResources} from "./resources";
+import {ProjectNameTable} from "./project-names";
+import type {ProjectNames} from "./project-names";
 import {createAttachmentPort} from "./attachments";
 import {ProfileCatalog} from "./profiles";
 import {SESSION_META_MATERIAL} from "./session-meta";
@@ -71,6 +74,8 @@ export interface AgentRuntimeOptions {
     readonly declarations: ContributionDeclarations;
     /** 入口激活时挑出的归属插件登记（resources.md 输出 22）：资源视图、内核资源接口与审批钩子都按它改写。 */
     readonly ownerRoots: OwnerRoots;
+    /** 项目管理：资源视图从它的登记表取主项目的短名（resources.md 输出 1）。进程里没有项目管理时为 null。 */
+    readonly projects: ProjectsService | null;
     /** 行锚的快照：内置工具与压缩后的放回共用。 */
     readonly editStores: SessionEditStores;
     readonly dialects: Dialects;
@@ -122,6 +127,8 @@ export interface AgentRuntime {
     readonly requestOwners: RequestOwners;
     /** 会话标题（索引里的，跟着打开着的会话更新）。 */
     readonly titles: Pick<SessionTitles, "of">;
+    /** 主项目的短名（resources.md 输出 1）：入口另建资源视图（审批预览）时与运行时用同一份。 */
+    readonly projectNames: ProjectNames;
     /** 插件开始停止之后为真：子代理工具据此不对子会话发中止，交给会话的关闭按 interrupted 收口（subagents.md 输出 16）。 */
     stopping(): boolean;
     /** 内核用的时钟（注入的，测试推进它）。 */
@@ -211,12 +218,19 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         };
     };
 
-    const sessionFilesFor = filesFor(options.files, options.ownerRoots);
+    const projectNames = new ProjectNameTable(options.projects, options.report);
+    // 读登记表的时机见 project-names.ts 的文件头：激活与打开会话时只发起、不等，登记表卡住时入口照常激活、会话照常打开，停止也不被
+    // 它拖住。读失败写诊断。
+    const refreshNames = (): Promise<void> => projectNames.refresh().catch((error: unknown) => {
+        options.report("project-names-unavailable", `could not read the project registry for short names: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    void refreshNames();
+    const sessionFilesFor = filesFor(options.files, options.ownerRoots, projectNames);
     // 宿主要先建好、再接收贡献；Profile 变了要通知它，它又要按 Profile 解析：用一个先占位的引用把这个环断开。
     let hostRef: AgentHost | null = null;
     // 全局对象（contributions.md 输出 25）：声明在进程生命期内不变，挑一次。
     const evalObjects = validEvalObjects(options.declarations, KERNEL_NAMES, options.report);
-    const tools = new AgentTools({catalogChanged, evalObjectOf: (object) => evalObjects.get(object), declarations: options.declarations, clock: options.clock, activate: options.trigger, report: options.report, services: (context, toolId, scope) => ({resources: sessionResources(options.files, context, toolId, options.ownerRoots), artifacts: sessionArtifacts(options.files, context), jobs: toolJobs(jobs, scope, {report: options.report})})});
+    const tools = new AgentTools({catalogChanged, evalObjectOf: (object) => evalObjects.get(object), declarations: options.declarations, clock: options.clock, activate: options.trigger, report: options.report, services: (context, toolId, scope) => ({resources: sessionResources(options.files, context, toolId, options.ownerRoots, projectNames), artifacts: sessionArtifacts(options.files, context), jobs: toolJobs(jobs, scope, {report: options.report})})});
     const profiles = new ProfileCatalog({
         declarations: options.declarations,
         activate: options.trigger,
@@ -306,6 +320,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             modeOf: (read) => read(modesContract)?.mode ?? "normal",
             report: options.report,
             ownerRoots: options.ownerRoots,
+            projectNames,
         }),
         attachments: createAttachmentPort(options.files),
         compaction: {methods: compaction.table, order: DEFAULT_COMPACTION_ORDER, restore: async (context, args) => {
@@ -359,7 +374,10 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     };
     /** 程序自己开的会话（起标题与说明）：不是用户的工作，停止服务端时不必提示（sessions.md 输出 20）。 */
     const internal = new Set<string>();
-    sessions = new SessionTable({host, clock: options.clock, beforeOpen: activateExtensions, closed: (id) => {
+    sessions = new SessionTable({host, clock: options.clock, beforeOpen: async () => {
+        void refreshNames();
+        await activateExtensions();
+    }, closed: (id) => {
         restore.forget(id);
         internal.delete(id);
         delivery?.sessionClosed(id);
@@ -418,10 +436,14 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     // 每个入口先过停止门；建会话与发起任务整段登记成在途，停止等它们登记完（sessions.md 输出 14）。
     const service: AgentRuntimeService = {
         create: async (createOptions, issuer) => {
+            table.gate();
             const created = await table.accept(() => createSession(createOptions));
             return created.ok && issuer !== undefined ? {ok: true, value: created.value.as(issuer)} : created;
         },
-        startTask: (task, issuer) => table.accept(() => startTask(task, issuer)),
+        startTask: async (task, issuer) => {
+            table.gate();
+            return table.accept(() => startTask(task, issuer));
+        },
         session: (id, issuer) => {
             table.gate();
             return table.view(id, issuer);
@@ -536,6 +558,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         requests,
         requestOwners,
         titles,
+        projectNames,
         stopping: () => stopping,
         kernelClock: clock,
         sessionsRoot,
