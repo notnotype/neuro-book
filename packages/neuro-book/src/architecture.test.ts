@@ -536,3 +536,65 @@ describe("统计插件的边界", () => {
         expect(misplacedMetricDeclarations({server: {a: {id: "test.right", entries: [{...entry, contributions: [{capability: "nbook.http.routes", id: "test.right", declaration: {}}]}]}}})).toEqual([]);
     });
 });
+
+/**
+ * 取书只经 `shared/book-ref.ts`（docs/specs/canon/agent-tools.md 输出 27、28；t34 计划“取书只在一处”）：设定与剧情插件给 Agent 的工具与
+ * eval 方法，不自己读会话所属的作品（`session.project`）、不自己取项目租约（`.acquire(`）。各写一份，失败码、文字与租约的释放就会各走各的。
+ * 这是文本扫描：拦得住照抄一份的写法，拦不住换个名字绕开。
+ */
+const BOOK_AGENT_DIRECTORIES = ["plugins/canon/backend", "plugins/plot/backend"];
+const BOOK_ACCESS = /\bsession\.project\b|\.acquire\(/u;
+
+/** 去掉块注释与行注释（注释里提到这两种写法不算）。字符串里的 `//` 会被误当注释，只会少报、不会多报。 */
+const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/(^|[^:"'`])\/\/.*$/gmu, "$1");
+
+function directBookAccess(file: string, text: string): string[] {
+    return withoutComments(text).split("\n").flatMap((line, index) => (BOOK_ACCESS.test(line) ? [`${file}:${String(index + 1)}：${line.trim()}`] : []));
+}
+
+/** 这些目录里以 `agent-` 开头的非测试源文件（目录不存在时为空：剧情插件的 Agent 方法还没落地）。 */
+function bookAgentFiles(): string[] {
+    return BOOK_AGENT_DIRECTORIES.flatMap((directory) => {
+        let names: string[];
+        try {
+            names = readdirSync(join(SRC, directory));
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+            throw error;
+        }
+        return names.filter((name) => /^agent-.*\.ts$/u.test(name) && !name.endsWith(".test.ts")).map((name) => `${directory}/${name}`);
+    });
+}
+
+/**
+ * 还没改成经 `book-ref` 取书的文件：canon 接入（t34 切片 4）时删掉这个清单。清单里的文件必须仍有直接取书的写法，
+ * 否则下面的用例失败，提醒把它从清单里去掉，规则才对它生效。
+ */
+const NOT_YET_ON_BOOK_REF = ["plugins/canon/backend/agent-core.ts", "plugins/canon/backend/agent-object.ts", "plugins/canon/backend/agent-tools.ts"];
+
+describe("取书只经 book-ref", () => {
+    const files = bookAgentFiles();
+    const accessOf = (file: string): string[] => directBookAccess(file, readFileSync(join(SRC, file), "utf8"));
+
+    it("设定与剧情插件的 Agent 源文件里没有直接取书的写法（session.project、.acquire(）", () => {
+        expect(files.length).toBeGreaterThan(3);
+        expect(files.filter((file) => !NOT_YET_ON_BOOK_REF.includes(file)).flatMap(accessOf)).toEqual([]);
+    });
+
+    it("待改清单里的文件都还在、都还有直接取书的写法", () => {
+        for (const file of NOT_YET_ON_BOOK_REF) {
+            expect(files).toContain(file);
+            expect(accessOf(file).length).toBeGreaterThan(0);
+        }
+    });
+
+    it("取书的实现只在 shared/book-ref.ts：规则没有因取书搬去别处而空过", () => {
+        expect(directBookAccess("shared/book-ref.ts", readFileSync(join(SRC, "shared", "book-ref.ts"), "utf8")).length).toBeGreaterThan(0);
+    });
+
+    it("规则能拦下违规，放过注释里的提及", () => {
+        const bad = ["const p = session.project;", "const acquired = await projects.acquire(project);", "execute: (args) => run(session.project)", "    .acquire(x);"];
+        expect(bad.map((code) => directBookAccess("x.ts", code).length)).toEqual(bad.map(() => 1));
+        expect(directBookAccess("x.ts", "// 不读 session.project，也不 .acquire(\n/** 取书经 withBook，不写 session.project */\nconst book = await withBook(services.projects, session.projectId, args.project);")).toEqual([]);
+    });
+});
