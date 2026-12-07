@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t47-agent-slash-commands
-status: planned
+status: active
 updated: 2026-12-07
 ---
 
