@@ -2488,16 +2488,17 @@ describe("重取开场（conversation.md 输出 65）", () => {
         const w = await world();
         const window = await w.window("sh-reload-gate");
         /** 每次调用的结果：null 交给真实服务端，其余是假的失败码。 */
-        const outcomes: (string | null)[] = ["unknown-outcome", null, "read-only", "log-broken"];
+        // 第一次是命令超时：与链路的结果未知一样处理（`/clear`、`/fork` 的用例覆盖链路的结果未知）。
+        const outcomes: (string | null)[] = ["slash-command-timeout", null, "read-only", "log-broken"];
         const seen: string[] = [];
-        // 内置命令经 `runSlashCommand` 执行：内核的拒绝由宿主命令转交成 `slash-command-rejected`，链路的结果未知原样。
+        // 内置命令经 `runSlashCommand` 执行：内核的拒绝由宿主命令转交成 `slash-command-rejected`，命令超时是它自己的码。
         const gated = new Proxy(window.client, {get(target, key, receiver) {
             if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
             return async (input: {commandId: string; name: string}) => {
                 if (input.name !== "reload") return target.runSlashCommand(input as never);
                 seen.push(input.commandId);
                 const code = outcomes.shift();
-                return code === null ? target.runSlashCommand(input as never) : code === "unknown-outcome" ? {ok: false, code} : {ok: false, code: "slash-command-rejected", detail: {code}};
+                return code === null ? target.runSlashCommand(input as never) : code === "slash-command-timeout" ? {ok: false, code} : {ok: false, code: "slash-command-rejected", detail: {code}};
             };
         }}) as SessionsClient;
         const h = await harness(w, {remote: gated});
