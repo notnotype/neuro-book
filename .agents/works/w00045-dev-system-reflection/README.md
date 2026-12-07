@@ -14,7 +14,7 @@ updated: 2026-12-07
 
 ## 范围与授权
 
-- 范围：模板的提取与反思记录。模板在仓库外的本机目录 `~/CodeRepository/agent-project-template/`（独立的 Git 仓库，尚未提交）。
+- 范围：模板的提取与反思记录。模板在仓库外的本机目录 `~/CodeRepository/agent-project-template/`（独立的 Git 仓库，2026-12-07 首次提交 642af9b，未推送）。
 - 不做：反思里给 NeuroBook 的修改建议，开发者挑中的另建 Task 再改。
 - 授权：开发者 2026-11-12 要求提取模板、一层层来，每层确认后再决定下一层；同日要求把反思记成本 Work。
 
