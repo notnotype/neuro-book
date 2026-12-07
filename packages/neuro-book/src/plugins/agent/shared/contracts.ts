@@ -126,7 +126,7 @@ export interface ToolCatalogEntry {
     /** 装到所有 Profile 的工具集里（输出 4）。 */
     readonly defaultForAll?: true;
     /** 全局对象的方法（输出 24、25）：对象名、方法名与对象在界面上的说明；Profile 页把同一对象的方法合成一行（profile-settings.md 输出 28）。 */
-    readonly object?: {readonly name: string; readonly method: string; readonly description: Text};
+    readonly object?: {readonly name: string; readonly method: string; readonly description: Text; readonly owner?: string};
 }
 
 export type CreateUserProfileResult = {readonly ok: true; readonly key: string; readonly address: string} | {readonly ok: false; readonly code: "invalid-name" | "exists"};

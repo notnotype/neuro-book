@@ -99,6 +99,7 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
         for (const [index, address] of objectItems(fork?.carry)) add(`fork.carry[${String(index)}].entry`, "entry", address, "entry", false);
         list("involves", "entry", record.involves, true);
         list("lines", "entry", record.lines, false);
+        list("causedBy", "change", record.causedBy, false);
         for (const [index, member] of objectItems(record.cast)) {
             add(`cast[${String(index)}].who`, "entry", member, "who", true);
             add(`cast[${String(index)}].as`, "entry", member, "as", true);

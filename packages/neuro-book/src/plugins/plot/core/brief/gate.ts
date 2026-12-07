@@ -395,7 +395,7 @@ export function makeGate(input: GateInput): Gate {
     };
     const narrativeName = (pov: string, person: string) => {
         const povBody = bodyOf(view, pov);
-        const rows = (read(povBody, frame.position)?.namespaces.att?.fields.态度?.value as Array<Record<string, unknown>> | undefined) ?? [];
+        const rows = (read(povBody, frame.position)?.namespaces.rel?.fields.关系?.value as Array<Record<string, unknown>> | undefined) ?? [];
         const callOf = (target: string) => rows.find((row) => row.id === target && typeof row.称呼 === "string" && row.称呼 !== "")?.称呼 as string | undefined;
         const mask = worn.get(person);
         if (mask !== undefined && !recognizes(povBody, person)) return callOf(mask) ?? realName(mask);

@@ -12,7 +12,7 @@ import type {Static} from "typebox";
 
 import type {ContributionDescriptor, ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 
-export const ENTRY_KINDS = {person: "人物", organization: "组织", place: "地点", item: "物品", species: "物种"} as const;
+export const ENTRY_KINDS = {person: "人物", plotline: "剧情线", organization: "组织", place: "地点", item: "物品", species: "物种"} as const;
 
 export const CANON_ENTRY_KINDS_POINT = "canon.entry-kinds";
 
@@ -37,6 +37,8 @@ export const EntryKindDeclarationSchema = Type.Object({
     order: Type.Optional(Type.Number()),
     /** 这个种类的条目页标签的图标：lucide 的类名；几条登记都写了时取内置的那一条（workbench/editor.md 输出 53）。 */
     icon: Type.Optional(Type.String({minLength: 1, pattern: "^i-lucide-[a-z0-9-]+$"})),
+    /** 为真时该种类条目在默认条目树里隐藏（经 `tree` 的 `excludeKinds` 排除）；任一登记为真即真（author-ui.md 输入与输出 2）。 */
+    hiddenInTree: Type.Optional(Type.Boolean()),
     /** 这个种类的几种有名字的模板；每条登记至多 20 种（几条登记并起来不另封顶）。一种写错，整条登记都不收。 */
     presets: Type.Optional(Type.Array(EntryKindPresetSchema, {maxItems: 20})),
 }, {additionalProperties: false});
@@ -66,6 +68,7 @@ export interface EntryKind {
     readonly components: readonly string[];
     readonly order: number;
     readonly icon?: string;
+    readonly hiddenInTree?: true;
     /** 有名字的模板，按第一次出现的先后（内置的在前，别的插件按贡献 id）。 */
     readonly presets: readonly EntryKindPreset[];
 }
@@ -92,18 +95,19 @@ interface MergedPreset {
 
 /** `mergeEntryKinds` 的并法，模板带着 `labels`；两个出口共用这一处，认“同一个种类、同一个模板”的规则只写一次。 */
 function merge(descriptors: readonly Pick<ContributionDescriptor<EntryKindDeclaration>, "id" | "declaration">[]): readonly (Omit<EntryKind, "presets"> & {readonly presets: readonly MergedPreset[]})[] {
-    const merged = new Map<string, {components: string[]; order: number; icon?: string; presets: {id: string; label?: string; labels: Set<string>; components: string[]}[]}>();
+    const merged = new Map<string, {components: string[]; order: number; icon?: string; hiddenInTree: boolean; presets: {id: string; label?: string; labels: Set<string>; components: string[]}[]}>();
     for (const {declaration} of builtinFirst(descriptors)) {
         const kind = declaration.kind.trim();
         const order = declaration.order ?? Number.POSITIVE_INFINITY;
         let held = merged.get(kind);
         if (held === undefined) {
-            held = {components: [], order, presets: []};
+            held = {components: [], order, hiddenInTree: false, presets: []};
             merged.set(kind, held);
         }
         for (const type of declaration.components ?? []) if (!held.components.includes(type)) held.components.push(type);
         held.order = Math.min(held.order, order);
         held.icon ??= declaration.icon;
+        if (declaration.hiddenInTree === true) held.hiddenInTree = true;
         for (const preset of declaration.presets ?? []) {
             const id = preset.id.trim();
             let target = held.presets.find((candidate) => candidate.id === id);
@@ -122,6 +126,7 @@ function merge(descriptors: readonly Pick<ContributionDescriptor<EntryKindDeclar
         components: held.components,
         order: held.order,
         ...(held.icon === undefined ? {} : {icon: held.icon}),
+        ...(held.hiddenInTree ? {hiddenInTree: true as const} : {}),
         presets: held.presets.map((preset) => ({id: preset.id, ...(preset.label === undefined ? {} : {label: preset.label}), labels: preset.labels, components: preset.components})),
     })).sort((a, b) => a.order - b.order || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
 }
@@ -177,4 +182,9 @@ export function presetProblems(descriptors: readonly Pick<ContributionDescriptor
 /** 默认里写到、却不在 `available` 里的类型：`{kind, type}` 一项一条。 */
 export function missingDefaults(kinds: readonly EntryKind[], available: ReadonlySet<string>): readonly {readonly kind: string; readonly type: string}[] {
     return kinds.flatMap((entry) => entry.components.filter((type) => !available.has(type)).map((type) => ({kind: entry.kind, type})));
+}
+
+/** 所有标记了 `hiddenInTree: true` 的条目种类（去重并排序，直接传给 `tree.excludeKinds`）。 */
+export function hiddenEntryKinds(kinds: readonly EntryKind[]): readonly string[] {
+    return kinds.filter((entry) => entry.hiddenInTree === true).map((entry) => entry.kind).sort();
 }

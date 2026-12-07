@@ -17,12 +17,12 @@ import type {ComponentDeclaration} from "@notnotype/nb-canon";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
-import {editorComponentsKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
+import {EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
-import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
+import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {notificationsKey, quickPickKey, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration, OverlayDeclaration} from "nbook/plugins/workbench/shared/contracts";
@@ -34,9 +34,11 @@ import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
 import {FACT_SHAPES} from "./components/groups/facts-shapes";
-import {CANON_TAG_VIEWS_POINT, FIELDS_TAG, HELD_ITEMS_TAG, INVENTORY_TAG, ITEM_FACTS_TAG, ITEMS_HERE_TAG, LOOK_FACTS_TAG, MEMBERS_TAG, ORG_FACTS_TAG, PEOPLE_HERE_TAG, PANEL_BOARD_TAG, PERSON_FACTS_TAG, PIPS_TAG, PLACE_FACTS_TAG, RELATIONS_TAG, SKILLS_TAG, SPECIES_FACTS_TAG, STAT_BAR_TAG, tagViewsPoint, TERRITORY_TAG, WARDROBE_TAG} from "../shared/tags";
+import {CANON_TAG_VIEWS_POINT, FIELDS_TAG, HELD_ITEMS_TAG, INVENTORY_TAG, ITEM_FACTS_TAG, ITEMS_HERE_TAG, LOOK_FACTS_TAG, MEMBERS_TAG, ORG_FACTS_TAG, PEOPLE_HERE_TAG, PANEL_BOARD_TAG, PERSON_FACTS_TAG, PIPS_TAG, PLACE_FACTS_TAG, PLOTLINE_CARD_TAG, RELATIONS_TAG, SKILLS_TAG, SPECIES_FACTS_TAG, STAT_BAR_TAG, tagViewsPoint, TERRITORY_TAG, WARDROBE_TAG} from "../shared/tags";
 import type {TagViewDeclaration} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
+import {CANON_SIDEBAR_ITEMS_POINT, sidebarItemsPoint} from "../shared/sidebar-items";
+import type {SidebarItemDeclaration} from "../shared/sidebar-items";
 import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
 import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
@@ -172,7 +174,7 @@ const fieldsTagView: TagViewImplementation = {
 export const canonBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
     // 贡献点在每个有本插件的实例里都定义：内置类型是顶层声明，各实例都登记它们（plugin-manifest.md 输出 11）。
-    contributionPoints: [componentsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint],
+    contributionPoints: [componentsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint, sidebarItemsPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
@@ -183,7 +185,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // 选线可选：没有工作台的窗口里没有快速选择，选线命令得到 `unavailable`。
         // Storage 可选：没有时主文字的稿只在内存里（author-ui.md 输出 45）。编辑器的组件可选：没有时整篇编辑用普通文本框。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
-        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: settingsKey, required: false}],
+        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}],
         provides: [canonClientKey, canonReadsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
@@ -203,7 +205,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             {capability: CANON_TAG_VIEWS_POINT, id: STAT_BAR_TAG, declaration: builtinTagView("StatBar", ["of", "max", "label"])},
             {capability: CANON_TAG_VIEWS_POINT, id: PIPS_TAG, declaration: builtinTagView("Pips", ["of", "count", "label"])},
             // 内置的视图标签与通用字段表（tags.md 的视图标签，w00055 t08）：模块的默认版式摆它们。
-            ...[PERSON_FACTS_TAG, LOOK_FACTS_TAG, WARDROBE_TAG, PANEL_BOARD_TAG, SKILLS_TAG, INVENTORY_TAG, RELATIONS_TAG, ORG_FACTS_TAG, PLACE_FACTS_TAG, ITEM_FACTS_TAG, SPECIES_FACTS_TAG, MEMBERS_TAG, TERRITORY_TAG, PEOPLE_HERE_TAG, ITEMS_HERE_TAG, HELD_ITEMS_TAG].map((id) => ({capability: CANON_TAG_VIEWS_POINT, id, declaration: builtinTagView(id.slice("nbook.canon.".length), [])})),
+            ...[PERSON_FACTS_TAG, LOOK_FACTS_TAG, WARDROBE_TAG, PANEL_BOARD_TAG, SKILLS_TAG, INVENTORY_TAG, RELATIONS_TAG, ORG_FACTS_TAG, PLACE_FACTS_TAG, ITEM_FACTS_TAG, SPECIES_FACTS_TAG, MEMBERS_TAG, TERRITORY_TAG, PEOPLE_HERE_TAG, ITEMS_HERE_TAG, HELD_ITEMS_TAG, PLOTLINE_CARD_TAG].map((id) => ({capability: CANON_TAG_VIEWS_POINT, id, declaration: builtinTagView(id.slice("nbook.canon.".length), [])})),
             {capability: CANON_TAG_VIEWS_POINT, id: FIELDS_TAG, declaration: builtinTagView("Fields", ["module"])},
             ...Object.entries(CANON_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
         ],
@@ -294,6 +296,22 @@ export const canonBrowserPlugin: PluginDefinition = {
             const files = await context.services.resolve(filesKey);
             // 设定里的图片（输出 53）：存进作品设置里的图片文件夹；没有设置服务时用缺省的文件夹。
             const settings = await context.services.resolve(settingsKey);
+            const publicStateService = await context.services.resolve(publicStateKey);
+            const activePageType = (): string | null => {
+                if (publicStateService.status !== "resolved") return null;
+                const read = publicStateService.instance.read(EDITOR_ACTIVE_PAGE_TYPE_KEY);
+                return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
+            };
+            const sidebarItems = () => context.declarations.list<SidebarItemDeclaration>(CANON_SIDEBAR_ITEMS_POINT)
+                .map((item) => ({
+                    id: item.id,
+                    title: item.declaration.title!,
+                    icon: item.declaration.icon,
+                    order: item.declaration.order ?? 0,
+                    command: item.declaration.command,
+                    ...(item.declaration.pageType === undefined ? {} : {pageType: item.declaration.pageType}),
+                }))
+                .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
             const images = createCanonImages(files.status === "resolved" ? files.instance : null, () => (settings.status === "resolved" ? settings.instance.get(imageFolderSetting) : IMAGE_FOLDER_DEFAULT));
             const page = createEntryPage({
                 drafts,
@@ -367,6 +385,9 @@ export const canonBrowserPlugin: PluginDefinition = {
                     world: worldOf(),
                     state,
                     open: (id) => execute(OPEN_ENTRY_COMMAND, {id}),
+                    sidebarItems,
+                    activePageType,
+                    runCommand: (command) => execute(command, {}),
                     create: {
                         dialog: (await import("./components/entries/NewEntryDialog.vue")).default,
                         call,
@@ -415,9 +436,12 @@ export const canonBrowserPlugin: PluginDefinition = {
                         [PLACE_FACTS_TAG]: moduleTagView(() => import("./components/groups/CharacterView.vue"), {shape: FACT_SHAPES.place}),
                         [ITEM_FACTS_TAG]: moduleTagView(() => import("./components/groups/CharacterView.vue"), {shape: FACT_SHAPES.item}),
                         [SPECIES_FACTS_TAG]: moduleTagView(() => import("./components/groups/CharacterView.vue"), {shape: FACT_SHAPES.species}),
+                        [PLOTLINE_CARD_TAG]: moduleTagView(() => import("./components/groups/PlotlineCard.vue"), {
+                            ...(context.declarations.get(COMMANDS_POINT, "nbook.plot.open-workshop") === undefined ? {} : {openInWorkshop: (line: string) => execute("nbook.plot.open-workshop", {line})}),
+                        }),
                         [FIELDS_TAG]: fieldsTagView,
                     },
-                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine}),
+                    [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine, openChapter}),
                 },
             };
         },

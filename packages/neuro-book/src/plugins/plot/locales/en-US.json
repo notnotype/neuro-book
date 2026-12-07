@@ -1,30 +1,48 @@
 {
     "commands": {
         "category": "Plot",
+        "open-workshop": {
+            "title": "Open Story Workshop"
+        },
         "open-secrets": {
             "title": "Open Who Knows What"
         },
         "open-ledger": {
             "title": "Open Foreshadowing Ledger"
         },
+        "open-decisions": {
+            "title": "Open Decisions & Constraints"
+        },
         "open-goals": {
             "title": "Open Goals"
-        },
-        "show-sidebar": {
-            "title": "Show Plot"
         }
     },
-    "views": {
-        "sidebar": {
-            "title": "Plot"
+    "sidebarItems": {
+        "workshop": {
+            "title": "Story Workshop"
+        },
+        "ledger": {
+            "title": "Foreshadowing Ledger"
+        },
+        "secrets": {
+            "title": "Who Knows What"
+        },
+        "decisions": {
+            "title": "Decisions & Constraints"
         }
     },
     "editorPages": {
+        "workshop": {
+            "title": "Story Workshop"
+        },
         "secrets": {
             "title": "Who Knows What"
         },
         "ledger": {
             "title": "Foreshadowing Ledger"
+        },
+        "decisions": {
+            "title": "Decisions & Constraints"
         },
         "goals": {
             "title": "Goals"
@@ -34,22 +52,17 @@
         "KnowingBoard": {
             "title": "Knows"
         },
-        "AttitudeBoard": {
-            "title": "Goals and Attitudes"
-        },
         "PointBoard": {
             "title": "Who Knows"
         }
     },
     "entryTabs": {
+        "goals": {
+            "title": "Goals"
+        },
         "experience": {
             "title": "Experience"
         }
-    },
-    "sidebar": {
-        "tables": "Tables",
-        "lines": "Plot lines",
-        "noLines": "No plot lines yet"
     },
     "page": {
         "unbound": "Available after opening a work",
@@ -57,6 +70,7 @@
         "failed": "The plot data could not be read: {{reason}}",
         "retry": "Retry",
         "lineMissing": "This line cannot be read",
+        "story": "Story",
         "plot": "Plot",
         "more": "Show more ({{count}} left)",
         "moreUnknown": "Show more",
@@ -94,6 +108,12 @@
         "prehistory": "Backstory",
         "unscheduled": "Not scheduled"
     },
+    "edit": {
+        "edit": "Edit",
+        "cancel": "Cancel",
+        "stale": "World data changed; recheck before saving",
+        "recheck": "Recheck"
+    },
     "secrets": {
         "segments": {
             "label": "Filter",
@@ -126,14 +146,60 @@
             "decided": "{{text}}: {{conclusion}}",
             "pending": "{{text}}: undecided",
             "pendingDue": "{{text}}: undecided, due {{chapter}}"
-        }
+        },
+        "create": "New secret",
+        "createTitle": "New secret",
+        "nameLabel": "Name",
+        "namePlaceholder": "Name of this secret or knowledge point",
+        "nameRequired": "Name is required",
+        "secrecyLabel": "Secrecy",
+        "subjectLabel": "Subject entry",
+        "subjectNone": "None (root)",
+        "questionLabel": "Reader question",
+        "questionPlaceholder": "Question for the reader (optional)",
+        "rulesLabel": "Rules",
+        "manifestLabel": "Public behavior",
+        "editCellLabel": "Edit {{person}}'s knowledge of \"{{secret}}\"",
+        "editPlanLabel": "Edit reveal plans and decisions for \"{{secret}}\"",
+        "scopeLabel": "Write mode",
+        "scopeStory": "Record change at chapter ({{chapter}})",
+        "scopeInitial": "Edit initial knowledge",
+        "degreeLabel": "Degree",
+        "beliefLabel": "Misbelief",
+        "beliefPlaceholder": "What the character mistakenly believes",
+        "howLabel": "How known",
+        "howNone": "Unspecified",
+        "toldByLabel": "Told by",
+        "toldByNone": "Unspecified",
+        "noteLabel": "Note",
+        "notePlaceholder": "Additional note (optional)",
+        "derivedHint": "Derived from scene presence. Saving writes an explicit knowing row.",
+        "lazyEnableHint": "This character has not enabled \"Who Knows What\" yet. Saving enables it atomically.",
+        "plannedReadOnly": "Cannot edit knowledge or reveals in planned preview. Switch back to actual mode.",
+        "planTabReveal": "New reveal plan",
+        "planTabDecision": "Attach pending decision",
+        "revealChapterLabel": "Reveal chapter",
+        "revealModeLabel": "Reveal mode",
+        "revealModeHint": "Hint",
+        "revealModeExplicit": "Explicit",
+        "revealAnchorLabel": "Hint / anchor",
+        "revealAnchorPlaceholder": "How it will be revealed (optional)",
+        "decisionTextLabel": "Pending question",
+        "decisionTextPlaceholder": "e.g. Which chapter and how should this be revealed?",
+        "decisionDueLabel": "Due chapter",
+        "decisionDueNone": "No due chapter",
+        "decisionCandidatesLabel": "Candidates (one per line)",
+        "createdTitle": "Create secret \"{{name}}\"",
+        "knowingUpdatedTitle": "Update {{person}}'s knowledge of \"{{secret}}\"",
+        "revealCreatedTitle": "Add reveal plan for \"{{secret}}\"",
+        "decisionCreatedTitle": "Attach pending decision to \"{{secret}}\""
     },
     "ledger": {
         "segments": {
             "label": "Filter",
             "unpaid": "Not paid off",
             "silent": "Silent too long",
-            "unplanned": "No payoff planned",
+            "unplanned": "Needs payoff plan",
             "dropped": "Dropped",
             "all": "All"
         },
@@ -142,7 +208,8 @@
             "stage": "Stage",
             "last": "Last mentioned",
             "next": "Next",
-            "band": "Nodes"
+            "band": "Nodes",
+            "links": "Links"
         },
         "stage": {
             "unplanted": "Not planted",
@@ -173,8 +240,8 @@
         },
         "silent": "silent for {{count}} chapters",
         "next": "{{role}} in {{chapter}}",
-        "none": "No plan",
-        "unplannedNote": "No payoff planned yet",
+        "none": "Needs payoff plan",
+        "unplannedNote": "Needs payoff plan",
         "legendWritten": "written",
         "legendPlanned": "planned",
         "legendRoles": "plant, echo, mislead, partial payoff, payoff",
@@ -182,7 +249,60 @@
         "empty": "No foreshadowing",
         "tableLabel": "Foreshadowing ledger",
         "legend": "{{written}}: ■  {{planned}}: □  {{roles}}",
-        "nodeLabel": "{{chapter}}: {{role}}, {{state}}"
+        "nodeLabel": "{{chapter}}: {{role}}, {{state}}",
+        "unscheduledShort": "Unsched",
+        "unscheduledNodeLabel": "Unscheduled: {{role}}, planned",
+        "addNode": "Add node",
+        "create": "New foreshadowing",
+        "createTitle": "New foreshadowing",
+        "editEntry": "Edit foreshadowing",
+        "editNode": "Edit node",
+        "addNodeTitle": "Add planned node",
+        "nameLabel": "Name",
+        "namePlaceholder": "Name of this foreshadowing or mystery",
+        "nameRequired": "Name is required",
+        "kindLabel": "Kind",
+        "kind": {
+            "setupPayoff": "Setup & payoff",
+            "mystery": "Mystery",
+            "prophecy": "Prophecy",
+            "motif": "Motif"
+        },
+        "importanceLabel": "Importance",
+        "intentLabel": "Intent",
+        "intent": {
+            "active": "Active",
+            "dropped": "Dropped"
+        },
+        "intervalLabel": "Reference interval (chapters)",
+        "intervalPlaceholder": "Optional positive integer",
+        "answerLabel": "Answer knowledge point",
+        "answerNone": "None",
+        "objectsLabel": "Sensitive objects (triggers object-touched check)",
+        "objectsBadge": "Object",
+        "objectsAdd": "Add sensitive object",
+        "relatedLabel": "General related entries (no object check)",
+        "relatedBadge": "Related",
+        "relatedAdd": "Add related entry",
+        "relatedNotePlaceholder": "Note (optional)",
+        "entryPickerPlaceholder": "Choose entry",
+        "removeLink": "Remove",
+        "chapterLabel": "Chapter",
+        "unscheduledOption": "Unscheduled",
+        "roleLabel": "Role",
+        "noteLabel": "Writer note",
+        "notePlaceholder": "Anchor or hint (optional)",
+        "deleteNode": "Delete node",
+        "derivedNoticeReveal": "This node is derived from a mystery answer's reveal mark. Edit the source object instead.",
+        "derivedNoticeInherited": "This node is inherited from a fulfilled plan. Edit the source plan instead.",
+        "openSource": "Open source",
+        "sourceChangeHint": "Source is change {{id}}",
+        "plannedReadOnly": "Cannot edit foreshadowing in planned preview. Switch back to actual mode.",
+        "createdTitle": "Create foreshadowing \"{{name}}\"",
+        "updatedTitle": "Edit foreshadowing \"{{name}}\"",
+        "nodeAddedTitle": "Add {{role}} node to \"{{name}}\"",
+        "nodeUpdatedTitle": "Update node on \"{{name}}\"",
+        "nodeDeletedTitle": "Delete node from \"{{name}}\""
     },
     "goals": {
         "all": "All main characters",
@@ -205,7 +325,11 @@
         "collapse": "Collapse {{name}}",
         "expand": "Expand {{name}}",
         "empty": "No main characters yet",
-        "noGoals": "No goals or attitudes yet"
+        "noGoals": "No goals or attitudes yet",
+        "add": "New goal",
+        "holderSelectLabel": "Holder",
+        "edit": "Edit",
+        "quickStatus": "Status"
     },
     "attitudes": {
         "title": "Attitudes",
@@ -230,12 +354,55 @@
             "carried": "Carried over from {{line}}"
         },
         "mainLine": "the main line",
-        "empty": "Knows nothing recorded yet"
+        "empty": "Knows nothing recorded yet",
+        "add": "Add knowing",
+        "edit": "Edit knowing",
+        "heard": "Things heard"
+    },
+    "charGoals": {
+        "add": "New goal",
+        "viewAll": "View all goals",
+        "empty": "No goals yet",
+        "plannedReadOnly": "Switch back to Actual view to edit goals",
+        "edit": "Edit",
+        "openEntry": "Open goal entry",
+        "markAs": "Mark as {{status}}",
+        "delete": "Delete goal",
+        "more": "More: {{name}}",
+        "createTitle": "New goal",
+        "editTitle": "Edit goal",
+        "save": "Save",
+        "cancel": "Cancel",
+        "nameLabel": "Goal",
+        "namePlaceholder": "What this character wants to achieve",
+        "nameRequired": "Goal name is required",
+        "statusLabel": "Status",
+        "weightLabel": "Priority",
+        "layerLabel": "Layer",
+        "whyLabel": "Why",
+        "whyPlaceholder": "Motivation or reason (optional)",
+        "weight": {
+            "major": "Major",
+            "minor": "Minor"
+        },
+        "layer": {
+            "want": "Want",
+            "need": "Need"
+        },
+        "createdTitle": "Create goal \"{{name}}\"",
+        "updatedTitle": "Edit goal \"{{name}}\"",
+        "statusTitle": "Set goal \"{{name}}\" to {{status}}",
+        "deletedTitle": "Delete goal \"{{name}}\"",
+        "deleteTitle": "Delete goal",
+        "deleteDescription": "Delete goal \"{{name}}\"? You can revert it from revision history.",
+        "deleteWithConflicts": "Goal \"{{name}}\" conflicts with {{count}} goal(s) ({{conflicts}}). You can revert it from revision history. Delete anyway?",
+        "deleteConfirm": "Delete"
     },
     "point": {
         "roles": "Characters",
         "reader": "Reader",
         "related": "Related",
+        "fields": "Secret fields",
         "restUnaware": "The other {{count}} people don't know",
         "restNoRecord": "No record for the other {{count}} people",
         "moreRows": "{{count}} more",
@@ -252,6 +419,176 @@
         "uncast": "{{count}} more without a recorded cast",
         "with": "Also present: {{names}}",
         "earlier": "Show earlier",
-        "empty": "No experience yet"
+        "empty": "No experience yet",
+        "addPrehistory": "Add backstory",
+        "prehistoryTitle": "Add backstory",
+        "prehistoryLabel": "What happened",
+        "prehistoryPlaceholder": "This character will be recorded as present",
+        "prehistorySave": "Add",
+        "prehistoryRequired": "Backstory text is required",
+        "prehistoryCreated": "Add backstory: {{text}}"
+    },
+    "decisions": {
+        "segments": {
+            "label": "Filter decisions",
+            "pending": "Pending",
+            "decided": "Decided",
+            "closed": "Dropped / Superseded",
+            "all": "All"
+        },
+        "status": {
+            "pending": "Pending",
+            "decided": "Decided",
+            "dropped": "Dropped",
+            "superseded": "Superseded"
+        },
+        "empty": "No decisions or constraints yet",
+        "create": "New pending",
+        "createTitle": "New pending decision",
+        "textLabel": "Question",
+        "textPlaceholder": "Plot or setting question to settle",
+        "textRequired": "Question is required",
+        "dueLabel": "Due chapter",
+        "dueNone": "No due chapter",
+        "dueAt": "Due {{chapter}}",
+        "overdueAt": "Due {{chapter}} (overdue)",
+        "candidatesLabel": "Candidates (one per line)",
+        "candidatesHeading": "Candidates:",
+        "aboutLabel": "Related entries",
+        "aboutNone": "None",
+        "aboutAdd": "Add link",
+        "suggestionHeading": "Suggestion (unconfirmed):",
+        "conclusionLabel": "Conclusion",
+        "conclusionPlaceholder": "Final decision",
+        "conclusionRequired": "Conclusion is required",
+        "reasonLabel": "Reason",
+        "reasonPlaceholder": "Why this was chosen (optional)",
+        "risksLabel": "Risks",
+        "risksPlaceholder": "Known risks or tradeoffs (optional)",
+        "constraintsLabel": "Constraints (one per line)",
+        "supersededBy": "Superseded by {{id}}",
+        "actionManage": "Manage",
+        "actionEdit": "Edit",
+        "actionDecide": "Finalize",
+        "actionDrop": "Drop",
+        "actionReopen": "Reopen as pending",
+        "actionSupersede": "Supersede with new",
+        "newTextLabel": "New question",
+        "newConclusionLabel": "New conclusion",
+        "authorConfirmNotice": "This is a protected decision transition. The host will sign a browser author confirmation and record it in revision history.",
+        "authorConfirmCheck": "As the author, I confirm this decision transition",
+        "authorConfirmStale": "The world has changed since preview. Please review and re-confirm.",
+        "recheck": "Re-check",
+        "staleNotice": "The world state changed. Please re-check before saving.",
+        "save": "Save",
+        "cancel": "Cancel",
+        "confirm": "Confirm",
+        "createdTitle": "Create pending: {{text}}",
+        "updatedTitle": "Edit pending: {{text}}",
+        "decidedTitle": "Finalize decision: {{text}}",
+        "editedDecidedTitle": "Edit settled constraint: {{text}}",
+        "droppedTitle": "Drop decision: {{text}}",
+        "reopenedTitle": "Reopen decision: {{text}}",
+        "supersededTitle": "Supersede decision: {{text}}"
+    },
+    "workshop": {
+        "empty": "No beats yet",
+        "modeLabel": "Workshop mode",
+        "modeCarrier": "Chapters",
+        "modeCausal": "Causal",
+        "viewLabel": "Causal view",
+        "viewOutline": "Outline",
+        "viewCanvas": "Canvas",
+        "allLines": "All plotlines",
+        "lineFilterLabel": "Filter by plotline",
+        "newBeat": "New beat",
+        "newLine": "New plotline",
+        "carrierTree": "Carriers",
+        "prehistory": "Backstory",
+        "unscheduled": "Unscheduled",
+        "orphaned": "Removed chapters",
+        "orphanedChapter": "Removed chapter {{id}}",
+        "allCarriers": "All beats",
+        "openChapter": "Open chapter text",
+        "openChapterNoFile": "This chapter has no manuscript file yet",
+        "localCausal": "Local causal",
+        "toggleLocalCausal": "Toggle local causal pane",
+        "toggleLeftDrawer": "Toggle navigation drawer",
+        "localCrossCauses": "Cross-chapter causes",
+        "localCrossEffects": "Cross-chapter effects",
+        "localUnlinked": "Unlinked in chapter",
+        "localEmpty": "No local causal items to review",
+        "beatKindWritten": "Written",
+        "beatKindPlan": "Plan",
+        "standalone": "Standalone",
+        "markStandalone": "Mark standalone",
+        "unmarkStandalone": "Unmark standalone",
+        "unlinked": "Unlinked",
+        "inverted": "Earlier than cause",
+        "invertedWith": "Earlier than cause: {{cause}}",
+        "causesLabel": "Causes",
+        "effectsLabel": "Effects",
+        "alsoFrom": "↳ Also from {{name}}",
+        "addCause": "Link cause",
+        "addEffect": "Add effect",
+        "removeCause": "Unlink cause",
+        "pickCause": "Choose cause beat",
+        "pickTarget": "Choose target beat",
+        "editBeat": "Edit beat",
+        "saveBeat": "Save",
+        "textLabel": "Beat text",
+        "textPlaceholder": "What happened or is planned",
+        "textRequired": "Beat text is required",
+        "kindLabel": "Kind",
+        "placementLabel": "Placement",
+        "orderLabel": "Order key",
+        "linesLabel": "Plotlines",
+        "castLabel": "Present characters",
+        "moveBeat": "Move beat",
+        "moveWrittenWarning": "This beat has chapter tellings. Moving placement only keeps existing tellings unchanged. Continue?",
+        "splitPlan": "Split plan",
+        "splitSecondLabel": "Second half of plan",
+        "splitPlaceholder": "Text for the split-off beat",
+        "splitConfirm": "Split atomically",
+        "mergePlan": "Merge plan",
+        "mergeWithLabel": "Merge with plan",
+        "mergeResultLabel": "Merged plan text",
+        "mergeConfirm": "Merge atomically",
+        "inboxTitle": "Inbox",
+        "inboxUnlinked": "Unlinked",
+        "inboxRootless": "Rootless",
+        "inboxDangling": "Dangling",
+        "inboxEmpty": "No beats in this inbox bucket",
+        "markConcluded": "Mark concluded",
+        "concludedText": "Concluded: {{text}}",
+        "quickAddPlaceholder": "Enter beat text, Enter to save, Esc to cancel",
+        "outlineShortcuts": "Enter sibling · Tab effect · Shift+Tab add cause · Esc exit edit",
+        "canvasEmpty": "No causal nodes to draw",
+        "fixInversion": "Fix temporal inversion",
+        "fixMoveSelfAfter": "Move this beat after its cause",
+        "fixMoveCauseBefore": "Move the cause before this beat",
+        "fixRemoveEdge": "Remove this causal edge",
+        "newLineTitle": "New plotline",
+        "lineNameLabel": "Plotline name",
+        "lineNamePlaceholder": "e.g. Sibling reconciliation",
+        "lineNameRequired": "Plotline name is required",
+        "lineTierLabel": "Tier",
+        "lineTierMain": "Main",
+        "lineTierSide": "Side",
+        "lineThemeLabel": "Theme",
+        "lineThemePlaceholder": "Optional theme",
+        "lineBriefLabel": "Brief",
+        "plannedReadOnly": "Cannot edit beats in planned preview. Switch back to actual mode.",
+        "queuePending": "Saving {{count}} change(s)…",
+        "patchCount": "{{count}} setting patch(es)",
+        "noCauses": "No causes",
+        "noEffects": "No effects",
+        "beatCreatedTitle": "Create beat: {{text}}",
+        "beatUpdatedTitle": "Update beat: {{text}}",
+        "beatMovedTitle": "Move beat: {{text}}",
+        "beatSplitTitle": "Split plan: {{text}}",
+        "beatMergedTitle": "Merge plan: {{text}}",
+        "causalUpdatedTitle": "Update causal link: {{text}}",
+        "lineCreatedTitle": "Create plotline \"{{name}}\""
     }
 }

@@ -170,24 +170,17 @@ test("形象分页是 LookFacts 加“衣柜”小标题下的 Wardrobe，数值
     await expect(blockTag(page, "PanelBoard").locator("[data-card]").first()).toBeVisible();
 });
 
-test("剧情的知道什么、目标与态度两个分页：视图标签在上、“字段”小标题、字段表在下，视图里没有字段表；字段表里点“改”开确认条", async ({page}) => {
+test("剧情的知道什么分页默认仅摆 KnowingBoard（不再拼接冗余通用字段表），内置“听过的说法”可写区且不套在按钮里", async ({page}) => {
     await open(page, "book");
     await openEntry(page, "星瑾");
-    for (const [name, tag] of [["知道什么", "KnowingBoard"], ["目标与态度", "AttitudeBoard"]] as const) {
-        await selectTab(tab(page, name));
-        const view = blockTag(page, tag);
-        await expectBlockNotInButton(view);
-        await expect(view.locator("[data-field-table]")).toHaveCount(0);
-        const heading = layoutOf(page).getByRole("heading", {name: "字段", exact: true});
-        const table = layoutOf(page).locator("[data-field-table]");
-        await expect(heading).toBeVisible();
-        await expect(table).toBeVisible();
-        expect(await isBelow(heading, view), `${name}：小标题在视图下面`).toBe(true);
-        expect(await isBelow(table, heading), `${name}：字段表在小标题下面`).toBe(true);
-        // `<Fields>` 同视图标签整块画：字段表不套在标签小块的按钮里，点表里的“改”不会连带打开标签的浮层。
-        await expect(layoutOf(page).locator("button:has([data-field-table])")).toHaveCount(0);
-    }
-
+    await selectTab(tab(page, "知道什么"));
+    const view = blockTag(page, "KnowingBoard");
+    await expectBlockNotInButton(view);
+    await expect(layoutOf(page).getByRole("heading", {name: "字段", exact: true})).toHaveCount(0);
+    const heard = view.locator("[data-knowing-heard]");
+    await expect(heard).toBeVisible();
+    await expect(heard.locator("[data-field-table]")).toBeVisible();
+    await expect(layoutOf(page).locator("button:has([data-field-table])")).toHaveCount(0);
     // 字段表是能改的：点“改听过的说法”开确认条，取消关上。
     await selectTab(tab(page, "知道什么"));
     const confirm = entryPage(page).locator("[data-confirm-bar]");

@@ -14,7 +14,7 @@
 import {computed, shallowRef, watch} from "vue";
 import type {ComputedRef, ShallowRef} from "vue";
 
-import type {Impact} from "@notnotype/nb-canon";
+import type {Impact, NeededAuthorization} from "@notnotype/nb-canon";
 import type {Text} from "@notnotype/nb-ui/text";
 
 import {canonText} from "../shared/text";
@@ -64,6 +64,12 @@ export interface RevertModel {
     readonly dependents: readonly (string | null)[];
     /** 依赖的修订里没列出标题的条数。 */
     readonly moreDependents: number;
+    /** 需要作者确认的受保护变更列表（如还原涉及已定决策，输出 22）。 */
+    readonly needed: readonly NeededAuthorization[];
+    /** 作者是否已勾选确认本次预览对应的受保护决策还原。 */
+    readonly authorConfirmed: boolean;
+    /** 预览期间世界发生变动并已重取，提醒作者重新确认。 */
+    readonly confirmStale: boolean;
     /** 不能还原的原因（`blocked`），或世界写不了的原因。 */
     readonly reason: Text | null;
     readonly error: Text | null;
@@ -82,6 +88,7 @@ export interface RevertOptions {
 
 export interface Revert {
     readonly model: ComputedRef<RevertModel | null>;
+    setAuthorConfirmed(value: boolean): void;
     confirm(): void;
     close(): void;
 }
@@ -103,13 +110,17 @@ export function useRevert(options: RevertOptions): Revert {
     const impact = shallowRef<Impact | null>(null);
     const dependents = shallowRef<readonly string[]>([]);
     const dependentTitles = shallowRef<readonly (string | null)[]>([]);
+    const needed = shallowRef<readonly NeededAuthorization[]>([]);
+    const previewVersion = shallowRef<number | null>(null);
+    const authorConfirmed = shallowRef(false);
+    const confirmStale = shallowRef(false);
     const reason = shallowRef<Text | null>(null);
     const error = shallowRef<Text | null>(null);
     const recheck = shallowRef(false);
     const saving = shallowRef(false);
-    let requestId = newRequestId();
     // 每次打开一个号：关掉或换了一次修订以后，晚到的预览作废。
     let run = 0;
+    let requestId = newRequestId();
 
     const reset = (): void => {
         title.value = null;
@@ -117,6 +128,10 @@ export function useRevert(options: RevertOptions): Revert {
         impact.value = null;
         dependents.value = [];
         dependentTitles.value = [];
+        needed.value = [];
+        previewVersion.value = null;
+        authorConfirmed.value = false;
+        confirmStale.value = false;
         reason.value = null;
         error.value = null;
         recheck.value = false;
@@ -129,43 +144,89 @@ export function useRevert(options: RevertOptions): Revert {
         return read.ok ? read.value.revision?.title ?? null : null;
     };
 
-    /** 有依赖：从新到旧列出，标题随后读（读之前写“读取中…”）。 */
-    const enterDependents = async (ids: readonly string[], mine: number): Promise<void> => {
+    /** 有依赖：从新到旧列出，标题随后读，并用最终 `withDependents: true` 与最终标题重新预览补偿内容与所需授权（输出 22）。 */
+    const enterDependents = async (target: RevertTarget, ids: readonly string[], mine: number, refreshed: boolean): Promise<void> => {
         const listed = ids.slice(0, DEPENDENTS_LISTED);
         const same = phase.value === "dependents" && JSON.stringify(dependents.value) === JSON.stringify(ids);
+        const hadConfirm = authorConfirmed.value || needed.value.length > 0;
         dependents.value = ids;
         if (!same) dependentTitles.value = listed.map(() => null);
         phase.value = "dependents";
         impact.value = null;
+        needed.value = [];
+        previewVersion.value = null;
+        authorConfirmed.value = false;
+        confirmStale.value = false;
         reason.value = null;
-        const titles = await Promise.all(listed.map(titleOf));
+        const finalTitle = options.revertTitle(title.value ?? "", ids.length);
+        const [titles, withDepsPreview] = await Promise.all([
+            Promise.all(listed.map(titleOf)),
+            call("preview", {request: {revert: target.revision, withDependents: true, requestId, by: {kind: "author"}, title: finalTitle}}),
+        ]);
         if (mine !== run) return;
         dependentTitles.value = titles;
+        if (withDepsPreview.ok) {
+            impact.value = withDepsPreview.value.revision.impact;
+            needed.value = withDepsPreview.value.needed ?? [];
+            previewVersion.value = world.status.value.data?.version ?? null;
+            confirmStale.value = refreshed && hadConfirm && needed.value.length > 0;
+            return;
+        }
+        if (withDepsPreview.failure.code === "has-dependents" && Array.isArray(withDepsPreview.failure.dependents)) {
+            const nextIds = withDepsPreview.failure.dependents as string[];
+            if (JSON.stringify(nextIds) !== JSON.stringify(ids)) {
+                await enterDependents(target, nextIds, mine, refreshed);
+                return;
+            }
+        }
+        if (withDepsPreview.failure.code === "author-source-required" && Array.isArray(withDepsPreview.failure.needed)) {
+            needed.value = withDepsPreview.failure.needed as readonly NeededAuthorization[];
+            previewVersion.value = world.status.value.data?.version ?? null;
+            confirmStale.value = refreshed && hadConfirm && needed.value.length > 0;
+            return;
+        }
+        enterBlocked(withDepsPreview.failure);
     };
 
-    /** 不能还原、要作者来源、找不到：只写原因。 */
+    /** 不能还原、找不到：只写原因。 */
     const enterBlocked = (failure: CanonFailure): void => {
         phase.value = "blocked";
         impact.value = null;
+        needed.value = [];
+        previewVersion.value = null;
+        authorConfirmed.value = false;
+        confirmStale.value = false;
         reason.value = blockedReason(failure);
     };
 
     /** 预览还原请求，按结果换阶段。预览不看请求 id，用的还是打开时定的那个。 */
-    const preview = async (target: RevertTarget, mine: number): Promise<void> => {
-        const result = await call("preview", {request: {revert: target.revision, withDependents: false, requestId, by: {kind: "author"}}});
+    const preview = async (target: RevertTarget, mine: number, refreshed = false): Promise<void> => {
+        const hadConfirm = authorConfirmed.value || needed.value.length > 0;
+        const finalTitle = options.revertTitle(title.value ?? "", 0);
+        const result = await call("preview", {request: {revert: target.revision, withDependents: false, requestId, by: {kind: "author"}, title: finalTitle}});
         if (mine !== run) return;
         if (result.ok) {
-            if ((result.value.needed?.length ?? 0) > 0) {
-                enterBlocked({code: "author-source-required"});
-                return;
-            }
             impact.value = result.value.revision.impact;
+            needed.value = result.value.needed ?? [];
+            previewVersion.value = world.status.value.data?.version ?? null;
+            authorConfirmed.value = false;
+            confirmStale.value = refreshed && hadConfirm && needed.value.length > 0;
             reason.value = null;
             phase.value = "ready";
             return;
         }
         if (result.failure.code === "has-dependents" && Array.isArray(result.failure.dependents)) {
-            await enterDependents(result.failure.dependents as string[], mine);
+            await enterDependents(target, result.failure.dependents as string[], mine, refreshed);
+            return;
+        }
+        if (result.failure.code === "author-source-required" && Array.isArray(result.failure.needed)) {
+            needed.value = result.failure.needed as readonly NeededAuthorization[];
+            previewVersion.value = world.status.value.data?.version ?? null;
+            authorConfirmed.value = false;
+            confirmStale.value = refreshed && hadConfirm && needed.value.length > 0;
+            impact.value = null;
+            reason.value = null;
+            phase.value = "ready";
             return;
         }
         enterBlocked(result.failure);
@@ -197,19 +258,33 @@ export function useRevert(options: RevertOptions): Revert {
     watch(() => world.status.value.data?.version, () => {
         const target = requests.target.value;
         if (target === null || saving.value || phase.value === "previewing") return;
-        void preview(target, ++run);
+        void preview(target, ++run, true);
     });
 
     const submit = async (): Promise<void> => {
         const target = requests.target.value;
+        const needsConfirm = needed.value.length > 0;
         if (target === null || saving.value || (phase.value !== "ready" && phase.value !== "dependents") || writeBlocked(world) !== null) return;
+        if (needsConfirm && (!authorConfirmed.value || previewVersion.value === null)) return;
+        const currentVersion = world.status.value.data?.version ?? null;
+        if (needsConfirm && currentVersion !== null && currentVersion !== previewVersion.value) {
+            await preview(target, ++run, true);
+            return;
+        }
         const withDependents = phase.value === "dependents";
         const original = title.value ?? "";
         const revertTitle = options.revertTitle(original, withDependents ? dependents.value.length : 0);
         saving.value = true;
         error.value = null;
         recheck.value = false;
-        const result = await world.write("revert", {revision: target.revision, withDependents, requestId, by: {kind: "author"}, title: revertTitle});
+        const result = await world.write("revert", {
+            revision: target.revision,
+            withDependents,
+            requestId,
+            by: {kind: "author"},
+            title: revertTitle,
+            ...(needsConfirm && previewVersion.value !== null ? {authorConfirm: {previewVersion: previewVersion.value}} : {}),
+        });
         saving.value = false;
         if (requests.target.value !== target) return;
         if (result.ok) {
@@ -221,10 +296,20 @@ export function useRevert(options: RevertOptions): Revert {
         // 写入时才知道的（预览之后世界变了）：有了依赖转到列出依赖的阶段，不能还原的转到只写原因，要作者再确认一次。
         if (result.failure.code === "has-dependents" && Array.isArray(result.failure.dependents)) {
             requestId = newRequestId();
-            await enterDependents(result.failure.dependents as string[], ++run);
+            await enterDependents(target, result.failure.dependents as string[], ++run, true);
             return;
         }
-        if (result.failure.code === "not-revertable" || result.failure.code === "author-source-required") {
+        if (result.failure.code === "version-conflict" && needsConfirm) {
+            requestId = newRequestId();
+            await preview(target, ++run, true);
+            return;
+        }
+        if (result.failure.code === "author-source-required") {
+            requestId = newRequestId();
+            await preview(target, ++run, true);
+            return;
+        }
+        if (result.failure.code === "not-revertable") {
             enterBlocked(result.failure);
             return;
         }
@@ -244,12 +329,19 @@ export function useRevert(options: RevertOptions): Revert {
                 impact: impact.value,
                 dependents: dependentTitles.value,
                 moreDependents: Math.max(0, dependents.value.length - dependentTitles.value.length),
+                needed: needed.value,
+                authorConfirmed: authorConfirmed.value,
+                confirmStale: confirmStale.value,
                 reason: phase.value === "blocked" ? reason.value : blocked,
                 error: error.value,
                 recheck: recheck.value,
                 saving: saving.value,
             };
         }),
+        setAuthorConfirmed: (value: boolean) => {
+            authorConfirmed.value = value;
+            if (value) confirmStale.value = false;
+        },
         confirm: () => void submit(),
         close: () => {
             // 结果回来之前不关（输出 22）。

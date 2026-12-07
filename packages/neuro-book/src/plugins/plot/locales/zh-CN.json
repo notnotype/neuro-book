@@ -1,30 +1,48 @@
 {
     "commands": {
         "category": "剧情",
+        "open-workshop": {
+            "title": "打开故事编排"
+        },
         "open-secrets": {
             "title": "打开谁知道什么"
         },
         "open-ledger": {
             "title": "打开伏笔账本"
         },
+        "open-decisions": {
+            "title": "打开待定与约束"
+        },
         "open-goals": {
             "title": "打开目标表"
-        },
-        "show-sidebar": {
-            "title": "显示剧情"
         }
     },
-    "views": {
-        "sidebar": {
-            "title": "剧情"
+    "sidebarItems": {
+        "workshop": {
+            "title": "故事编排"
+        },
+        "ledger": {
+            "title": "伏笔账本"
+        },
+        "secrets": {
+            "title": "谁知道什么"
+        },
+        "decisions": {
+            "title": "待定与约束"
         }
     },
     "editorPages": {
+        "workshop": {
+            "title": "故事编排"
+        },
         "secrets": {
             "title": "谁知道什么"
         },
         "ledger": {
             "title": "伏笔账本"
+        },
+        "decisions": {
+            "title": "待定与约束"
         },
         "goals": {
             "title": "目标表"
@@ -34,22 +52,17 @@
         "KnowingBoard": {
             "title": "知道什么"
         },
-        "AttitudeBoard": {
-            "title": "目标与态度"
-        },
         "PointBoard": {
             "title": "谁知道"
         }
     },
     "entryTabs": {
+        "goals": {
+            "title": "目标"
+        },
         "experience": {
             "title": "经历"
         }
-    },
-    "sidebar": {
-        "tables": "表",
-        "lines": "剧情线",
-        "noLines": "还没有剧情线"
     },
     "page": {
         "unbound": "打开作品后可用",
@@ -57,6 +70,7 @@
         "failed": "剧情的数据读不出来：{{reason}}",
         "retry": "重试",
         "lineMissing": "这条线读不到",
+        "story": "故事",
         "plot": "剧情",
         "more": "再显示（还有 {{count}} 项）",
         "moreUnknown": "再显示",
@@ -94,6 +108,12 @@
         "prehistory": "前史",
         "unscheduled": "还没排章"
     },
+    "edit": {
+        "edit": "编辑",
+        "cancel": "取消",
+        "stale": "世界数据已更新，请重新核对后再提交",
+        "recheck": "重新核对"
+    },
     "secrets": {
         "segments": {
             "label": "筛选",
@@ -126,14 +146,60 @@
             "decided": "{{text}}：{{conclusion}}",
             "pending": "{{text}}：还没定",
             "pendingDue": "{{text}}：还没定，{{chapter}}到期"
-        }
+        },
+        "create": "新建秘密",
+        "createTitle": "新建秘密",
+        "nameLabel": "名称",
+        "namePlaceholder": "写下秘密或知识点",
+        "nameRequired": "请填写秘密名称",
+        "secrecyLabel": "保密档",
+        "subjectLabel": "主体条目",
+        "subjectNone": "无（挂在根下）",
+        "questionLabel": "读者问题",
+        "questionPlaceholder": "读者要猜的问题（可选）",
+        "rulesLabel": "行内规则",
+        "manifestLabel": "人前表现",
+        "editCellLabel": "编辑{{person}}对「{{secret}}」的知情",
+        "editPlanLabel": "编辑「{{secret}}」的揭示计划与决策",
+        "scopeLabel": "写入方式",
+        "scopeStory": "按当前章记变化（{{chapter}}）",
+        "scopeInitial": "改初始知情",
+        "degreeLabel": "知情程度",
+        "beliefLabel": "他以为的",
+        "beliefPlaceholder": "写下误信的内容",
+        "howLabel": "怎么知道",
+        "howNone": "未写",
+        "toldByLabel": "谁告诉的",
+        "toldByNone": "未选",
+        "noteLabel": "备注",
+        "notePlaceholder": "补充说明（可选）",
+        "derivedHint": "当前值由在场推导得出，保存后将写入显式知情行。",
+        "lazyEnableHint": "该角色尚未启用「知道什么」模块，保存时将原子自动启用。",
+        "plannedReadOnly": "计划预览中不能修改知情或揭示，请切回实际视图",
+        "planTabReveal": "新建揭示计划",
+        "planTabDecision": "挂接待定决策",
+        "revealChapterLabel": "揭示章节",
+        "revealModeLabel": "揭示方式",
+        "revealModeHint": "暗示",
+        "revealModeExplicit": "明说",
+        "revealAnchorLabel": "提示 / 锚点",
+        "revealAnchorPlaceholder": "计划怎么揭（可选）",
+        "decisionTextLabel": "待定问题",
+        "decisionTextPlaceholder": "例如：在哪一章以何种方式揭露？",
+        "decisionDueLabel": "到期章节",
+        "decisionDueNone": "不设到期章",
+        "decisionCandidatesLabel": "候选项（每行一条）",
+        "createdTitle": "新建秘密「{{name}}」",
+        "knowingUpdatedTitle": "更新{{person}}对「{{secret}}」的知情",
+        "revealCreatedTitle": "为「{{secret}}」添加揭示计划",
+        "decisionCreatedTitle": "为「{{secret}}」挂接待定决策"
     },
     "ledger": {
         "segments": {
             "label": "筛选",
             "unpaid": "还没收",
             "silent": "很久没提",
-            "unplanned": "没打算怎么收",
+            "unplanned": "待排回收",
             "dropped": "已放弃",
             "all": "全部"
         },
@@ -142,7 +208,8 @@
             "stage": "到哪一步",
             "last": "上次提到",
             "next": "接下来",
-            "band": "节点"
+            "band": "节点",
+            "links": "关联"
         },
         "stage": {
             "unplanted": "还没埋",
@@ -173,8 +240,8 @@
         },
         "silent": "{{count}} 章没提",
         "next": "{{chapter}}{{role}}",
-        "none": "没有打算",
-        "unplannedNote": "还没打算怎么收",
+        "none": "待排回收",
+        "unplannedNote": "待排回收",
         "legendWritten": "写了",
         "legendPlanned": "打算写",
         "legendRoles": "埋下、呼应、误导、收一部分、收",
@@ -182,7 +249,60 @@
         "empty": "没有伏笔",
         "tableLabel": "伏笔账本",
         "legend": "{{written}}：■　{{planned}}：□　{{roles}}",
-        "nodeLabel": "{{chapter}}{{role}}，{{state}}"
+        "nodeLabel": "{{chapter}}{{role}}，{{state}}",
+        "unscheduledShort": "未排",
+        "unscheduledNodeLabel": "未排章{{role}}，打算写",
+        "addNode": "添加节点",
+        "create": "新建伏笔",
+        "createTitle": "新建伏笔",
+        "editEntry": "编辑伏笔属性",
+        "editNode": "编辑伏笔节点",
+        "addNodeTitle": "添加计划节点",
+        "nameLabel": "名称",
+        "namePlaceholder": "写下伏笔或悬念名称",
+        "nameRequired": "请填写伏笔名称",
+        "kindLabel": "种类",
+        "kind": {
+            "setupPayoff": "铺垫回收",
+            "mystery": "悬念",
+            "prophecy": "预言",
+            "motif": "母题"
+        },
+        "importanceLabel": "重要程度",
+        "intentLabel": "意图",
+        "intent": {
+            "active": "进行中",
+            "dropped": "已放弃"
+        },
+        "intervalLabel": "参考间隔（章）",
+        "intervalPlaceholder": "可选正整数",
+        "answerLabel": "答案知识点",
+        "answerNone": "无",
+        "objectsLabel": "敏感物件（触发物件触碰检查）",
+        "objectsBadge": "物件",
+        "objectsAdd": "添加敏感物件",
+        "relatedLabel": "一般关联设定（不触发物件检查）",
+        "relatedBadge": "相关",
+        "relatedAdd": "添加关联设定",
+        "relatedNotePlaceholder": "说明（可选）",
+        "entryPickerPlaceholder": "选择条目",
+        "removeLink": "移除",
+        "chapterLabel": "章节",
+        "unscheduledOption": "未排章",
+        "roleLabel": "角色",
+        "noteLabel": "写手提示",
+        "notePlaceholder": "锚点或提示（可选）",
+        "deleteNode": "删除节点",
+        "derivedNoticeReveal": "此节点派生自悬念答案的揭示标注，请到源对象编辑。",
+        "derivedNoticeInherited": "此节点继承自已兑现的计划，请到源计划编辑。",
+        "openSource": "打开源对象",
+        "sourceChangeHint": "源对象为变更 {{id}}",
+        "plannedReadOnly": "计划预览中不能修改伏笔，请切回实际视图",
+        "createdTitle": "新建伏笔「{{name}}」",
+        "updatedTitle": "编辑伏笔「{{name}}」",
+        "nodeAddedTitle": "伏笔「{{name}}」添加{{role}}节点",
+        "nodeUpdatedTitle": "更新伏笔「{{name}}」节点",
+        "nodeDeletedTitle": "删除伏笔「{{name}}」节点"
     },
     "goals": {
         "all": "所有主要角色",
@@ -205,7 +325,11 @@
         "collapse": "收起{{name}}",
         "expand": "展开{{name}}",
         "empty": "还没有主要角色",
-        "noGoals": "还没有目标与态度"
+        "noGoals": "还没有目标与态度",
+        "add": "新建目标",
+        "holderSelectLabel": "持有者",
+        "edit": "编辑",
+        "quickStatus": "状态"
     },
     "attitudes": {
         "title": "态度",
@@ -230,12 +354,55 @@
             "carried": "从{{line}}带过来"
         },
         "mainLine": "主线",
-        "empty": "还没有知情"
+        "empty": "还没有知情",
+        "add": "添加知情",
+        "edit": "编辑知情",
+        "heard": "听过的说法"
+    },
+    "charGoals": {
+        "add": "新建目标",
+        "viewAll": "查看全部目标",
+        "empty": "还没有目标",
+        "plannedReadOnly": "计划预览中不能修改目标，请切回实际视图",
+        "edit": "编辑",
+        "openEntry": "打开目标条目",
+        "markAs": "标为{{status}}",
+        "delete": "删除目标",
+        "more": "更多：{{name}}",
+        "createTitle": "新建目标",
+        "editTitle": "编辑目标",
+        "save": "保存",
+        "cancel": "取消",
+        "nameLabel": "目标",
+        "namePlaceholder": "写下这个角色想达成的事",
+        "nameRequired": "请填写目标名称",
+        "statusLabel": "状态",
+        "weightLabel": "轻重",
+        "layerLabel": "层次",
+        "whyLabel": "为什么",
+        "whyPlaceholder": "动机或背景（可选）",
+        "weight": {
+            "major": "主要",
+            "minor": "次要"
+        },
+        "layer": {
+            "want": "外在",
+            "need": "内在"
+        },
+        "createdTitle": "新建目标「{{name}}」",
+        "updatedTitle": "编辑目标「{{name}}」",
+        "statusTitle": "目标「{{name}}」改为{{status}}",
+        "deletedTitle": "删除目标「{{name}}」",
+        "deleteTitle": "删除目标",
+        "deleteDescription": "删除目标「{{name}}」？删除后可在改动记录中还原。",
+        "deleteWithConflicts": "目标「{{name}}」与 {{count}} 个目标存在冲突（{{conflicts}}）。删除后可在改动记录中还原，确认删除？",
+        "deleteConfirm": "确认删除"
     },
     "point": {
         "roles": "角色",
         "reader": "读者",
         "related": "和它有关的",
+        "fields": "秘密属性",
         "restUnaware": "别的 {{count}} 个人都不知道",
         "restNoRecord": "别的 {{count}} 个人没有记录",
         "moreRows": "还有 {{count}} 项",
@@ -252,6 +419,176 @@
         "uncast": "还有 {{count}} 条没记谁在场",
         "with": "同时在场：{{names}}",
         "earlier": "再显示更早的",
-        "empty": "还没有经历"
+        "empty": "还没有经历",
+        "addPrehistory": "添加前史",
+        "prehistoryTitle": "添加前史",
+        "prehistoryLabel": "发生了什么",
+        "prehistoryPlaceholder": "该人物将自动记为在场",
+        "prehistorySave": "添加",
+        "prehistoryRequired": "请填写前史内容",
+        "prehistoryCreated": "添加前史：{{text}}"
+    },
+    "decisions": {
+        "segments": {
+            "label": "决策筛选",
+            "pending": "待定",
+            "decided": "已定",
+            "closed": "已放弃 / 被取代",
+            "all": "全部"
+        },
+        "status": {
+            "pending": "待定",
+            "decided": "已定",
+            "dropped": "已放弃",
+            "superseded": "被取代"
+        },
+        "empty": "暂无待定与约束",
+        "create": "新建待定",
+        "createTitle": "新建待定问题",
+        "textLabel": "问题描述",
+        "textPlaceholder": "写下待敲定的剧情或设定问题",
+        "textRequired": "请填写问题描述",
+        "dueLabel": "到期章节",
+        "dueNone": "无到期章",
+        "dueAt": "{{chapter}}到期",
+        "overdueAt": "{{chapter}}到期（已到期）",
+        "candidatesLabel": "候选项（每行一条）",
+        "candidatesHeading": "候选：",
+        "aboutLabel": "关联条目",
+        "aboutNone": "不关联",
+        "aboutAdd": "添加关联",
+        "suggestionHeading": "建议（未确认）：",
+        "conclusionLabel": "结论",
+        "conclusionPlaceholder": "写下拍板结论",
+        "conclusionRequired": "请填写结论",
+        "reasonLabel": "理由",
+        "reasonPlaceholder": "为什么这样定（可选）",
+        "risksLabel": "风险",
+        "risksPlaceholder": "已知风险或代价（可选）",
+        "constraintsLabel": "约束清单（每行一条）",
+        "supersededBy": "已被 {{id}} 取代",
+        "actionManage": "处理",
+        "actionEdit": "编辑",
+        "actionDecide": "拍板定稿",
+        "actionDrop": "放弃",
+        "actionReopen": "重开为待定",
+        "actionSupersede": "新决策取代",
+        "newTextLabel": "新决策问题",
+        "newConclusionLabel": "新决策结论",
+        "authorConfirmNotice": "此操作为受保护决策转换，将由宿主签发本次浏览器作者确认来源并记入修订历史。",
+        "authorConfirmCheck": "我作为作者确认执行此决策转换",
+        "authorConfirmStale": "世界已变动（当前版本与预览不一致），请重新核对后再次勾选确认。",
+        "recheck": "重新核对",
+        "staleNotice": "世界状态已更新，请重新核对后再保存。",
+        "save": "保存",
+        "cancel": "取消",
+        "confirm": "确认提交",
+        "createdTitle": "新建待定：{{text}}",
+        "updatedTitle": "编辑待定：{{text}}",
+        "decidedTitle": "拍板定稿：{{text}}",
+        "editedDecidedTitle": "修改已定约束：{{text}}",
+        "droppedTitle": "放弃待定：{{text}}",
+        "reopenedTitle": "重开决策：{{text}}",
+        "supersededTitle": "以新决策取代：{{text}}"
+    },
+    "workshop": {
+        "empty": "还没有节拍",
+        "modeLabel": "编排模式",
+        "modeCarrier": "写章编排",
+        "modeCausal": "因果梳理",
+        "viewLabel": "因果视图",
+        "viewOutline": "缩进大纲",
+        "viewCanvas": "连线画布",
+        "allLines": "全部剧情线",
+        "lineFilterLabel": "按剧情线筛选",
+        "newBeat": "新建拍",
+        "newLine": "新建剧情线",
+        "carrierTree": "承载树",
+        "prehistory": "前史",
+        "unscheduled": "未排章灵感池",
+        "orphaned": "原章已移出",
+        "orphanedChapter": "已移出章 {{id}}",
+        "allCarriers": "全部拍",
+        "openChapter": "打开章节正文",
+        "openChapterNoFile": "该章尚无正文文件",
+        "localCausal": "局部因果",
+        "toggleLocalCausal": "切换局部因果栏",
+        "toggleLeftDrawer": "切换导航抽屉",
+        "localCrossCauses": "跨章前因",
+        "localCrossEffects": "跨章后果",
+        "localUnlinked": "本章未接因",
+        "localEmpty": "当前没有需要关注的局部因果",
+        "beatKindWritten": "已写",
+        "beatKindPlan": "计划",
+        "standalone": "日常独立拍",
+        "markStandalone": "标为日常",
+        "unmarkStandalone": "取消日常",
+        "unlinked": "未接因",
+        "inverted": "早于前因",
+        "invertedWith": "早于前因：{{cause}}",
+        "causesLabel": "前因",
+        "effectsLabel": "后果",
+        "alsoFrom": "↳ 另源于 {{name}}",
+        "addCause": "接前因",
+        "addEffect": "生后果",
+        "removeCause": "解除前因",
+        "pickCause": "选择前因拍",
+        "pickTarget": "选择目标拍",
+        "editBeat": "编辑拍",
+        "saveBeat": "保存",
+        "textLabel": "节拍内容",
+        "textPlaceholder": "发生了什么，或打算写什么",
+        "textRequired": "请填写节拍内容",
+        "kindLabel": "类型",
+        "placementLabel": "安放位置",
+        "orderLabel": "顺序键",
+        "linesLabel": "所属剧情线",
+        "castLabel": "在场人物",
+        "moveBeat": "移拍",
+        "moveWrittenWarning": "此拍包含正文讲述，直接跨章移动需保留正文讲述或改由正文修订处理。仍仅调整安放坐标？",
+        "splitPlan": "拆分计划",
+        "splitSecondLabel": "拆出的后半段计划",
+        "splitPlaceholder": "输入拆出拍的内容",
+        "splitConfirm": "原子拆分",
+        "mergePlan": "合并计划",
+        "mergeWithLabel": "与另一条计划合并",
+        "mergeResultLabel": "合并后的新计划内容",
+        "mergeConfirm": "原子合并",
+        "inboxTitle": "待收编",
+        "inboxUnlinked": "未接因",
+        "inboxRootless": "无根拍",
+        "inboxDangling": "悬尾未接",
+        "inboxEmpty": "该分类暂无待梳理拍",
+        "markConcluded": "标完结",
+        "concludedText": "完结收束：{{text}}",
+        "quickAddPlaceholder": "输入新拍内容，Enter 提交，Esc 取消",
+        "outlineShortcuts": "Enter 同级新建 · Tab 生后果 · Shift+Tab 补前因 · Esc 退出编辑",
+        "canvasEmpty": "暂无可绘制的因果节点",
+        "fixInversion": "修正时间倒置",
+        "fixMoveSelfAfter": "把本拍挪到前因之后",
+        "fixMoveCauseBefore": "把前因挪到本拍之前",
+        "fixRemoveEdge": "解除该因果边",
+        "newLineTitle": "新建剧情线",
+        "lineNameLabel": "剧情线名称",
+        "lineNamePlaceholder": "例如：兄妹的心结",
+        "lineNameRequired": "请填写剧情线名称",
+        "lineTierLabel": "层级",
+        "lineTierMain": "主线",
+        "lineTierSide": "支线",
+        "lineThemeLabel": "主题",
+        "lineThemePlaceholder": "这条线探讨什么（可选）",
+        "lineBriefLabel": "简介",
+        "plannedReadOnly": "计划预览中不能编排节拍，请切回实际视图",
+        "queuePending": "正在保存 {{count}} 项改动…",
+        "patchCount": "{{count}} 处设定改动",
+        "noCauses": "无前因",
+        "noEffects": "无后果",
+        "beatCreatedTitle": "新建拍：{{text}}",
+        "beatUpdatedTitle": "更新拍：{{text}}",
+        "beatMovedTitle": "移拍：{{text}}",
+        "beatSplitTitle": "拆分计划：{{text}}",
+        "beatMergedTitle": "合并计划：{{text}}",
+        "causalUpdatedTitle": "调整因果：{{text}}",
+        "lineCreatedTitle": "新建剧情线「{{name}}」"
     }
 }

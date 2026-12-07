@@ -43,6 +43,51 @@ describe("哪些对象有效（contributions.md 输出 25）", () => {
         tools.all();
         expect(reports).toEqual(["eval-object-missing", "eval-object-missing"]);
     });
+
+    test("contributions.md 输出 24、25：extensible: true 允许其他插件挂方法；同名方法冲突双方均从 all/catalog/methodsOf/evalMethods/forSession 排除并诊断 eval-method-conflict", () => {
+        const method = (plugin: string, id: string, objectName: string, methodName: string): {capability: string; id: string; plugin: string; declaration: AgentToolDeclaration} => ({
+            capability: TOOLS_POINT,
+            id,
+            plugin,
+            declaration: {description: methodName, parameters: {type: "object"}, version: "1", effect: "read", defaultForAll: true, global: {object: objectName, method: methodName}},
+        });
+        const reports: Array<{code: string; data?: Readonly<Record<string, unknown>>}> = [];
+        const source = declarations([
+            object("nbook.canon", "canon", {extensible: true}),
+            object("acme.sealed", "sealed"),
+            method("nbook.canon", "nbook.canon.query", "canon", "query"),
+            method("nbook.plot", "nbook.plot.ledger", "canon", "ledger"),
+            method("nbook.canon", "nbook.canon.dup", "canon", "dup"),
+            method("nbook.plot", "nbook.plot.dup", "canon", "dup"),
+            method("nbook.plot", "nbook.plot.bad", "sealed", "peek"),
+        ]);
+        const valid = validEvalObjects(source, KERNEL_NAMES, () => undefined);
+        expect(valid.get("canon")?.extensible).toBe(true);
+        expect(valid.get("sealed")?.extensible).toBe(false);
+        const tools = new AgentTools({
+            declarations: source,
+            evalObjectOf: (name) => valid.get(name),
+            clock: {now: () => 0} as never,
+            activate: async () => true,
+            report: (code, _message, data) => reports.push({code, ...(data === undefined ? {} : {data})}),
+            services: () => ({}) as never,
+            catalogChanged: () => undefined,
+        });
+        const expectedIds = ["nbook.canon.query", "nbook.plot.ledger"];
+        expect([...tools.all().keys()]).toEqual(expectedIds);
+        expect(tools.catalog().map((item) => item.id)).toEqual(expectedIds);
+        expect(tools.catalog().map((item) => item.object?.owner)).toEqual(["nbook.canon", "nbook.canon"]);
+        expect(tools.methodsOf()("canon")).toEqual(expectedIds);
+        expect(tools.evalMethods().map((item) => `${item.object}.${item.method}`)).toEqual(["canon.query", "canon.ledger"]);
+        expect(tools.forSession({required: [], optional: []}, undefined, false).map((item) => item.id)).toEqual(expectedIds);
+        // 再次调用不重复诊断。
+        tools.catalog();
+        expect(reports.map((item) => [item.code, item.data?.tool])).toEqual([
+            ["eval-object-missing", "nbook.plot.bad"],
+            ["eval-method-conflict", "nbook.canon.dup"],
+            ["eval-method-conflict", "nbook.plot.dup"],
+        ]);
+    });
 });
 
 describe("工具目录与会话工具集里的对象（profile-settings.md 输出 28、29）", () => {
@@ -52,9 +97,9 @@ describe("工具目录与会话工具集里的对象（profile-settings.md 输�
         const valid = validEvalObjects(source, KERNEL_NAMES, () => undefined);
         const tools = new AgentTools({declarations: source, evalObjectOf: (name) => valid.get(name), clock: {now: () => 0} as never, activate: async () => true, report: () => undefined, services: () => ({}) as never, catalogChanged: () => undefined});
         expect(tools.catalog().map((entry) => [entry.id, entry.object])).toEqual([
-            ["acme.a.look", {name: "page", method: "look", description: {"zh-CN": "看页面", "en-US": "See the page"}}],
-            ["acme.a.point", {name: "page", method: "point", description: {"zh-CN": "看页面", "en-US": "See the page"}}],
-            ["acme.b.peek", {name: "other", method: "peek", description: "other 的摘要"}],
+            ["acme.a.look", {name: "page", method: "look", description: {"zh-CN": "看页面", "en-US": "See the page"}, owner: "acme.a"}],
+            ["acme.a.point", {name: "page", method: "point", description: {"zh-CN": "看页面", "en-US": "See the page"}, owner: "acme.a"}],
+            ["acme.b.peek", {name: "other", method: "peek", description: "other 的摘要", owner: "acme.b"}],
         ]);
         const ids = (binding?: Parameters<AgentTools["forSession"]>[1]) => tools.forSession({required: [], optional: []}, binding, false).map((tool) => tool.id);
         expect(ids()).toEqual(["acme.a.look", "acme.a.point", "acme.b.peek"]);
@@ -100,7 +145,7 @@ describe("文档（resources.md 输出 16）", () => {
     });
 
     test("文档写一行摘要、插件写的说明、每个方法的签名与说明；没声明 returns 的交回文字", () => {
-        const doc = objectDoc({name: "page", plugin: "acme.a", summary: "看页面", docs: "先 snapshot 再操作。"}, [
+        const doc = objectDoc({name: "page", plugin: "acme.a", summary: "看页面", extensible: false, docs: "先 snapshot 再操作。"}, [
             {object: "page", method: "snapshot", description: "取页面的快照。", parameters: {type: "object", properties: {}}, returns: {type: "object", properties: {nodes: {type: "array", items: {type: "string"}}}, required: ["nodes"]}},
             {object: "page", method: "click", description: "点一个元素。", parameters: {type: "object", properties: {ref: {type: "string"}}, required: ["ref"]}},
         ]);
@@ -112,7 +157,7 @@ describe("文档（resources.md 输出 16）", () => {
     });
 
     test("输出 17：声明了 errors 的方法，文档按码列出 details 的形状；没声明的不写这一段", () => {
-        const doc = objectDoc({name: "page", plugin: "acme.a", summary: "看页面"}, [
+        const doc = objectDoc({name: "page", plugin: "acme.a", summary: "看页面", extensible: false}, [
             {object: "page", method: "click", description: "点一个元素。", parameters: {type: "object", properties: {}}, errors: {"stale-ref": {type: "object", properties: {ref: {type: "string"}}, required: ["ref"]}, ambiguous: {type: "object", properties: {candidates: {type: "array", items: {type: "string"}}}, required: ["candidates"]}}},
             {object: "page", method: "snapshot", description: "取页面的快照。", parameters: {type: "object", properties: {}}},
         ]);
@@ -126,14 +171,14 @@ describe("eval 按会话的说明（eval.md 输出 16）", () => {
     const base: ToolDeclaration = {id: "nbook.agent.eval", description: "基础说明", parameters: {type: "object"}, provider: "nbook.agent", version: "1", finish: false, concurrency: "exclusive", strict: true, effect: "exec", invokes: true};
 
     test("列出这个会话里的对象，每个一行摘要加文档地址；版本带这一节的哈希，对象变了版本跟着变", () => {
-        const one = evalDeclarationFor(base, [{name: "page", plugin: "acme.a", summary: "看页面"}]);
+        const one = evalDeclarationFor(base, [{name: "page", plugin: "acme.a", summary: "看页面", extensible: false}]);
         expect(one.description).toContain("基础说明");
         expect(one.description).toContain("- `page`：看页面（docs://eval/page.md）");
         expect(one.version).toMatch(/^1\+[0-9a-f]{8}$/u);
-        const two = evalDeclarationFor(base, [{name: "page", plugin: "acme.a", summary: "看页面"}, {name: "browser", plugin: "acme.b", summary: "开网页"}]);
+        const two = evalDeclarationFor(base, [{name: "page", plugin: "acme.a", summary: "看页面", extensible: false}, {name: "browser", plugin: "acme.b", summary: "开网页", extensible: false}]);
         expect(two.version).not.toBe(one.version);
         // 先后不影响：按名字排。
-        expect(evalDeclarationFor(base, [{name: "browser", plugin: "acme.b", summary: "开网页"}, {name: "page", plugin: "acme.a", summary: "看页面"}]).version).toBe(two.version);
+        expect(evalDeclarationFor(base, [{name: "browser", plugin: "acme.b", summary: "开网页", extensible: false}, {name: "page", plugin: "acme.a", summary: "看页面", extensible: false}]).version).toBe(two.version);
     });
 
     test("没有对象时说明与版本都是基础的那份", () => {

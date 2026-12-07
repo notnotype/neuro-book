@@ -8,7 +8,7 @@
  */
 
 import {placementRank, positionRank, rankBefore, type ChapterOrder, type Rank} from "../core/position";
-import type {ObjectRef, Placement, ReadPosition, StoryChange} from "../core/schema";
+import type {BinderNode, ObjectRef, Placement, ReadPosition, StoryChange} from "../core/schema";
 import type {ChangeOutcome, EntryView, Mode} from "../engine/types";
 import type {AgentBlock, AuthorBlock} from "../render/render";
 import type {TimeAnswer, TimeQuery} from "../time/queries";
@@ -88,8 +88,8 @@ export interface ViewedReads {
     /** 时间的查询（canon.time 输出 15）：网络只用上限之前安放的事；点名上限之后的事或章得到 `view-denied` 并记审计。 */
     /** 列表（一段时间里的事、浏览的这一级里的事）分页，同不带令牌的 `time`。 */
     time(query: TimeQuery, mode?: Mode, cursor?: string, limit?: number): (ReadStamp & {readonly answer: TimeAnswer; readonly cursor?: string}) | "view-denied" | "cursor-stale";
-    /** 章表（project.md 输出 28）：只到位置上限所在的章；上限是初值时一章也没有。 */
-    chapters(): (ReadStamp & {readonly items: readonly ChapterItem[]}) | "view-denied";
+    /** 章表（project.md 输出 28）：只到位置上限所在的章，并按同一可见章集自底向上裁剪 `groups`；上限是初值时一章也没有。 */
+    chapters(): (ReadStamp & {readonly items: readonly ChapterItem[]; readonly groups: readonly BinderNode[]}) | "view-denied";
     /** 带令牌调了表里不许带令牌的方法（`object`、`pending`、写入……）：记一条审计并拒。 */
     deny(method: string): "view-denied";
 }
@@ -144,6 +144,28 @@ export function chapterWithin(order: ChapterOrder, grant: ViewGrant, chapter: st
     const bound = order.index(grant.until.chapter);
     const index = order.index(chapter);
     return bound !== undefined && index !== undefined && index <= bound;
+}
+
+/** 按可见章 id 集自底向上递归裁剪活页夹分组：删掉不含可见章的分组，不泄露未来章与未来卷名（project.md 输出 28）。 */
+export function pruneBinderGroups(nodes: readonly BinderNode[], visible: ReadonlySet<string>): BinderNode[] {
+    const out: BinderNode[] = [];
+    for (const node of nodes) {
+        if (node.kind === "chapter") {
+            if (visible.has(node.id)) out.push(node);
+            continue;
+        }
+        const children = pruneBinderGroups(node.children, visible);
+        if (children.length > 0) out.push({kind: "group", title: node.title, children});
+    }
+    return out;
+}
+
+/** 受限视图读取剧情变更时裁剪 `causedBy`：仅保留指向当前受限视图可见变更的端点 id（model.md 输出 39）。 */
+export function projectViewedChange(change: StoryChange, isVisible: (id: string) => boolean): StoryChange {
+    if (change.causedBy === undefined || change.causedBy.length === 0) return change;
+    const filtered = change.causedBy.filter(isVisible);
+    if (filtered.length === change.causedBy.length) return change;
+    return {...change, causedBy: filtered};
 }
 
 /** 被拒的读取的审计：只留最近的那些。 */

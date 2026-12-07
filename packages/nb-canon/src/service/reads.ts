@@ -15,7 +15,7 @@ import {DEFAULT_TIME} from "../time/network";
 import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {compareIds} from "../core/ids";
 import {compareRanks, compareTie, defaultPosition, placementRank, positionRank, rankBefore, type ChapterOrder} from "../core/position";
-import type {Check, Address, Decision, Entry, FieldDeclaration, ObjectRef, Placement, ReadPosition, StoryChange, Telling} from "../core/schema";
+import type {BinderNode, Check, Address, Decision, Entry, FieldDeclaration, ObjectRef, Placement, ReadPosition, StoryChange, Telling} from "../core/schema";
 import {canonicalJson, stableStringify} from "../core/stable-json";
 import type {ChangeOutcome, EntryView, EventKey, Mode, OriginsPage, OriginStep, PlanProgress, WorldData} from "../engine/types";
 import {renderEntryForAgent, renderEntryPlain, type PlainOptions} from "../render/entry";
@@ -328,10 +328,11 @@ export function createWorldReadView(world: World, texts: ReadonlyMap<string, str
  * 读取的戳（model.md 输出 36）：正文快照的摘要是按章序排的 `[[章 id, 正文的摘要或 null]]` 的规范 JSON 的摘要；读取输入的
  * 摘要覆盖世界版本、章序与各章讲的线、正文快照、三张登记的版本表、插件的数据版本、历法与模糊词表（后两样随阶段 C）、登记的标签。
  */
-export function readStampOf(world: World, chapterDigest: (chapter: string) => string | null, pluginData: readonly (readonly [string, string])[]): ReadStamp {
+export function readStampOf(world: World, chapterDigest: (chapter: string) => string | null, pluginData: readonly (readonly [string, string])[], groups?: readonly BinderNode[]): ReadStamp {
     const ids = world.options.order.ids;
     const digest = world.options.digest;
     const textDigest = digest(canonicalJson(ids.map((id) => [id, chapterDigest(id)])));
+    const hasGroups = groups !== undefined && groups.some((node) => node.kind === "group");
     const inputDigest = digest(canonicalJson({
         version: world.version,
         // 章讲的线：没写的章是 "main"，写了的按段给 `[[起讲的段号, 线], …]`（model.md 输出 36）。
@@ -339,6 +340,7 @@ export function readStampOf(world: World, chapterDigest: (chapter: string) => st
             const segments = world.options.chapterLines?.get(id);
             return [id, segments === undefined || segments.length === 0 ? "main" : segments.map((segment) => [segment.from, segment.line])];
         }),
+        ...(hasGroups ? {groups: digest(canonicalJson(groups))} : {}),
         text: textDigest,
         pluginData: [...pluginData].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([plugin, version]) => [plugin, version]),
         ...declarationsInput(world),

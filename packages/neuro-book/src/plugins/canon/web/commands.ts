@@ -9,10 +9,10 @@ import type {CommandImplementation, CommandResult, CommandService, WrittenComman
 import {OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import {OPEN_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 
-import {OPEN_ENTRY_COMMAND} from "../shared/contracts";
+import {CANON_OPEN_CHAPTER_COMMAND, OPEN_ENTRY_COMMAND} from "../shared/contracts";
 import {canonText} from "../shared/text";
 
-export {OPEN_ENTRY_COMMAND};
+export {CANON_OPEN_CHAPTER_COMMAND, OPEN_ENTRY_COMMAND};
 export const OPEN_RECEIPT_COMMAND = "nbook.canon.open-receipt";
 export const OPEN_CHANGE_COMMAND = "nbook.canon.open-change";
 export const NEW_ENTRY_COMMAND = "nbook.canon.new-entry";
@@ -33,12 +33,14 @@ export const RECEIPT_PAGE = "nbook.canon.receipt";
 export const CHANGE_PAGE = "nbook.canon.change";
 
 const ID_ARGS = Type.Object({id: Type.String({minLength: 1})}, {additionalProperties: false});
+const CHAPTER_ARGS = Type.Object({chapter: Type.String({minLength: 1})}, {additionalProperties: false});
 const OPEN_RECEIPT_ARGS = Type.Object({revision: Type.String({minLength: 1})}, {additionalProperties: false});
 const NEW_ENTRY_ARGS = Type.Object({parent: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
 const NO_ARGS = Type.Object({}, {additionalProperties: false});
 
 export const CANON_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [OPEN_ENTRY_COMMAND]: {category: canonText("commands.category"), description: "Open the entry page of a lore entry by its id; an entry page already open in the window is activated instead of opened twice.", args: ID_ARGS, effect: "read"},
+    [CANON_OPEN_CHAPTER_COMMAND]: {category: canonText("commands.category"), description: "Open a chapter's binder text file in the editor by chapter id; returns {opened: false, reason: 'no-file'} when no file matches.", args: CHAPTER_ARGS, effect: "read"},
     [OPEN_RECEIPT_COMMAND]: {category: canonText("commands.category"), description: "Open the receipt page of one world revision by its id: what it changed, what followed from it, and a way to revert it.", args: OPEN_RECEIPT_ARGS, effect: "read"},
     [OPEN_CHANGE_COMMAND]: {category: canonText("commands.category"), description: "Open the detail page of one story change by its id: its text, placement, quotes, involved entries and each change it makes.", args: ID_ARGS, effect: "read"},
     // 只打开对话框，写入在作者确认以后；不给 Agent（它新建条目走世界服务的写入）。
@@ -54,11 +56,18 @@ export const CANON_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandD
  * `commands` 为 null 时（窗口里没有命令服务，只在只装世界客户端的测试窗口里）命令照样登记，执行得到 `unavailable`：声明了的
  * 贡献必须交实现。
  */
-export function canonCommands(commands: Pick<CommandService, "execute"> | null, actions: {readonly newEntry: (parent: string | null) => void; readonly pendingShown: () => void; readonly pickLine: () => Promise<CommandResult<unknown>>}): Record<string, CommandImplementation> {
+export function canonCommands(commands: Pick<CommandService, "execute"> | null, actions: {readonly newEntry: (parent: string | null) => void; readonly pendingShown: () => void; readonly pickLine: () => Promise<CommandResult<unknown>>; readonly openChapter?: (chapter: string) => Promise<boolean>}): Record<string, CommandImplementation> {
     const missing: CommandResult<unknown> = {ok: false, code: "unavailable", reason: "no command service in this window"};
     return {
         [OPEN_ENTRY_COMMAND]: {
             run: async (args): Promise<CommandResult<unknown>> => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: ENTRY_PAGE, arg: (args as {id: string}).id})),
+        },
+        [CANON_OPEN_CHAPTER_COMMAND]: {
+            run: async (args): Promise<CommandResult<unknown>> => {
+                if (commands === null || actions.openChapter === undefined) return missing;
+                const opened = await actions.openChapter((args as {chapter: string}).chapter);
+                return opened ? {ok: true, value: {opened: true}} : {ok: true, value: {opened: false, reason: "no-file"}};
+            },
         },
         [OPEN_RECEIPT_COMMAND]: {
             run: async (args): Promise<CommandResult<unknown>> => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: RECEIPT_PAGE, arg: (args as {revision: string}).revision})),

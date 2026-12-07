@@ -75,7 +75,7 @@ export function secrecyBook(seed: number): SecrecyBook {
     for (let index = 0; index < 4 + random(2); index++) {
         const name = `人${String(next())}号`;
         const draft = drafts.person(`tmp:p${name}`, name);
-        const id = put({...draft, init: {...draft.init, data: {...draft.init.data, att: {type: COMPONENT_IDS.attitude, version: 1, enabled: true, fields: {态度: []}}}}});
+        const id = put({...draft, init: {...draft.init, data: {...draft.init.data, rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: []}}}}});
         persons.push(id);
         names.set(id, name);
     }
@@ -160,7 +160,7 @@ export function secrecyBook(seed: number): SecrecyBook {
             case 3: return "清单：<V of=\"ext.清单\" />。";
             case 4: return "图：<V of=\"ext.图\" />。";
             case 5: return '<Image src="a.png" alt="一张旧图" />。';
-            case 6: return `态度：<V entry="${pick(persons)}" of="att.态度[${pick(persons)}].态度" />。`;
+            case 6: return `态度：<V entry="${pick(persons)}" of="rel.关系[${pick(persons)}].态度" />。`;
             case 7: return self === null ? "表盖有划痕。" : `<V entry="${self}" of="text[b1]" />`;
             default: return "表盖有划痕。";
         }
@@ -189,7 +189,7 @@ export function secrecyBook(seed: number): SecrecyBook {
             knowing.add(`${person}|${point}`);
         }
         // 称呼里带着被称呼的人的本名：这一行要是不该写却写了，本名就会被判据抓到。
-        for (const other of persons) if (other !== person && chance(30)) patches.push({op: "listAdd", at: {entry: person, path: "att.态度"}, value: {id: other, 态度: "崇敬", 称呼: `${names.get(other)!}大人`}});
+        for (const other of persons) if (other !== person && chance(30)) patches.push({op: "listAdd", at: {entry: person, path: "rel.关系"}, value: {id: other, 态度: "崇敬", 称呼: `${names.get(other)!}大人`}});
     }
     // 第 2 章还让一个用马甲的人戴着马甲与别人同场：之后的称谓表会遇到“以前只见过他戴马甲”。
     const wornBefore = [...masks].map(([body, mask]) => ({who: body, as: mask, role: "present" as const}));
@@ -262,7 +262,7 @@ export function secrecyBook(seed: number): SecrecyBook {
         if (chance(30)) {
             const owner = pick(cast).who;
             const other = pick(persons.filter((id) => id !== owner));
-            planPatches.push({op: "set", at: {entry: owner, path: "att.态度"}, value: [{id: other, 态度: "敬畏", 称呼: `${names.get(other)!}主公`}]});
+            planPatches.push({op: "set", at: {entry: owner, path: "rel.关系"}, value: [{id: other, 态度: "敬畏", 称呼: `${names.get(other)!}主公`}]});
         }
         const spareMask = [...spare.keys()][0];
         if (spareMask !== undefined && chance(40)) planPatches.push({op: "set", at: {entry: spareMask, path: "entry.summary"}, value: `${names.get(spareMask)!}其实是${names.get(spare.get(spareMask)!)!}，已经洗手`});

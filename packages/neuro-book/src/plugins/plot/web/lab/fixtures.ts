@@ -8,7 +8,9 @@ import type {Role} from "nbook/plugins/plot/core/foreshadowing";
 import type GoalGroup from "nbook/plugins/plot/web/components/GoalGroup.vue";
 import type {AuthorAttitude, AuthorGoal} from "nbook/plugins/plot/core/author/goals";
 import type ReadFailure from "nbook/plugins/plot/web/components/ReadFailure.vue";
-import type PlotSidebar from "nbook/plugins/plot/web/components/PlotSidebar.vue";
+import type CausalOutlineView from "nbook/plugins/plot/web/components/workshop/CausalOutlineView.vue";
+import type CausalCanvasView from "nbook/plugins/plot/web/components/workshop/CausalCanvasView.vue";
+import type {WorkshopBeat} from "nbook/plugins/plot/core/author/workshop";
 
 const name = (text: string, type = "人物") => ({name: text, type});
 const names = {
@@ -37,6 +39,13 @@ const attitudes: AuthorAttitude[] = [
 ];
 const node = (role: Role, chapter: string, written: boolean) => ({role, chapter, written});
 const candidates = [{id: "hui", name: "彗"}, {id: "xia", name: "星瑕"}, {id: "jin", name: "星瑾"}, {id: "parents", name: "父母"}, {id: "sprite", name: "魔法精灵（名字未定）"}];
+const workshopBeats: WorkshopBeat[] = [
+    {id: "b0", kind: "written", status: "active", nature: "event", at: {kind: "prehistory", order: 1}, placedOn: "main", orphaned: false, text: "星瑕在旧宅被软禁三年", lines: ["line1"], causedBy: [], standalone: false, cast: [{who: "xia", role: "present"}], castTotal: 1, patchCount: 0, patchEntries: [], marksSummary: [], links: [], hasChapterTelling: false, causal: {activeCauses: [], activeEffects: ["b1", "b2"], danglingCauses: [], inbox: null, inversions: []}},
+    {id: "b1", kind: "written", status: "active", nature: "event", at: {kind: "chapter", chapter: "1", key: 1}, placedOn: "main", orphaned: false, text: "开学日兄妹重逢却各自藏话", lines: ["line1"], causedBy: ["b0"], standalone: false, cast: [{who: "xia", role: "present"}, {who: "jin", role: "present"}], castTotal: 2, patchCount: 1, patchEntries: ["xia"], marksSummary: [], links: [], hasChapterTelling: true, causal: {activeCauses: ["b0"], activeEffects: ["b2"], danglingCauses: [], inbox: null, inversions: []}},
+    {id: "b2", kind: "plan", status: "active", nature: "event", at: {kind: "chapter", chapter: "3", key: 1}, placedOn: "main", orphaned: false, text: "雨夜质问哥哥那几年去了哪", lines: ["line2"], causedBy: ["b0", "b1"], standalone: false, cast: [{who: "xia", role: "present"}, {who: "jin", role: "present"}], castTotal: 2, patchCount: 0, patchEntries: [], marksSummary: [], links: [], hasChapterTelling: false, causal: {activeCauses: ["b0", "b1"], activeEffects: ["b3"], danglingCauses: [], inbox: null, inversions: []}},
+    {id: "b3", kind: "plan", status: "active", nature: "event", at: {kind: "chapter", chapter: "2", key: 2}, placedOn: "main", orphaned: false, text: "提前交出旧钥匙（早于前因示例）", lines: ["line2"], causedBy: ["b2"], standalone: false, cast: [{who: "xia", role: "present"}], castTotal: 1, patchCount: 0, patchEntries: [], marksSummary: [], links: [], hasChapterTelling: false, causal: {activeCauses: ["b2"], activeEffects: [], danglingCauses: [], inbox: null, inversions: [{causeId: "b2", causeAt: {kind: "chapter", chapter: "3", key: 1}, selfAt: {kind: "chapter", chapter: "2", key: 2}}]}},
+    {id: "b4", kind: "plan", status: "active", nature: "event", at: {kind: "chapter", chapter: "2", key: 1}, placedOn: "main", orphaned: false, text: "便利店买热可可（未接因）", lines: [], causedBy: [], standalone: false, cast: [], castTotal: 0, patchCount: 0, patchEntries: [], marksSummary: [], links: [], hasChapterTelling: false, causal: {activeCauses: [], activeEffects: [], danglingCauses: [], inbox: "unlinked", inversions: []}},
+];
 
 /** 剧情侧的几个零件（plot 插件，docs/specs/plot/author-ui.md 输出 1、8、12、14）：场景用带剧情数据的星瑕样本里的样子手写。 */
 export const fixtures: LabFixture[] = [
@@ -86,14 +95,20 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ReadFailureFixture.vue")).default,
     }),
-    defineLabFixture<typeof PlotSidebar>({
-        component: "PlotSidebar",
+    defineLabFixture<typeof CausalOutlineView>({
+        component: "CausalOutlineView",
         scenes: [
-            {id: "sample", label: "三张表（选中谁知道什么）与剧情线", input: {props: {lines: ["line1", "line2", "line3"], names, active: "secrets"}}},
-            {id: "no-lines", label: "还没有剧情线", input: {props: {lines: [], names}}},
-            {id: "unbound", label: "没有打开作品", input: {props: {unbound: true}}},
-            {id: "sample-english", label: "英文界面", input: {props: {lines: ["line1", "line2"], names, active: "ledger"}}},
+            {id: "sample", label: "主树缩进、多前因 ↳ 另源于、早于前因倒置与未接因虚线圈", input: {props: {beats: workshopBeats, allBeats: workshopBeats, selectedId: "b2", canWrite: true, blockedReason: "", externalDraft: null}}},
+            {id: "sample-english", label: "英文界面", input: {props: {beats: workshopBeats, allBeats: workshopBeats, selectedId: "b1", canWrite: true, blockedReason: "", externalDraft: null}}},
         ],
-        load: async () => (await import("./PlotSidebarFixture.vue")).default,
+        load: async () => (await import("./CausalOutlineFixture.vue")).default,
+    }),
+    defineLabFixture<typeof CausalCanvasView>({
+        component: "CausalCanvasView",
+        scenes: [
+            {id: "sample", label: "分层 SVG 因果连线画布（含虚线多因与红色菱形倒置标记）", input: {props: {beats: workshopBeats, selectedId: "b2"}}},
+            {id: "sample-english", label: "英文界面", input: {props: {beats: workshopBeats, selectedId: "b1"}}},
+        ],
+        load: async () => (await import("./CausalCanvasFixture.vue")).default,
     }),
 ];
