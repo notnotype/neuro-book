@@ -105,7 +105,7 @@ nbook.agent 用 TypeBox 校验，不合得 `invalid-result`。效果只作用于
 
 ### 写进会话的结果怎么显示（`kernel-transcript.ts`、对话视图）
 
-扩展事件的声明加 `display?: true`（只对 path 作用域）；快照的 `extensions[]` 带 `display` 集合。转写只跳过不在集合里的扩展事件，集合里的画成一行系统消息：按事件类型找已登记的条目渲染器，没有时画一行淡色文字（`data.text` 是字符串时取它，否则取事件名）。模型看不看得到由 conv、ext 与 `render` 决定，与显示无关。已知限制：插件卸载后快照里没有它的集合，这些行不再显示（不改日志格式）。这一行的外观是新界面，按 design-review 先出静态稿。迁过来的九条命令都用不到它。
+扩展事件的声明加 `display?: true`（只对 path 作用域）；快照的 `extensions[]` 带 `display` 集合。转写只跳过不在集合里的扩展事件，集合里的画成一行系统消息：按事件类型找已登记的条目渲染器，没有时画一行淡色文字（`data.text` 是字符串时取它，否则取事件名）。模型看不看得到由 conv、ext 与 `render` 决定，与显示无关。已知限制：插件卸载后快照里没有它的集合，这些行不再显示（不改日志格式）。这一行沿用视图已有的“信息条目”（淡色一行、可点开看全文，`ui/agent-conversation-view.md` 的“分轮视图”），系统消息的 `source` 是 `custom`，不另出静态稿。迁过来的九条命令都用不到它。
 
 ### 失败
 
@@ -151,6 +151,8 @@ P2 里“重新装配在途时命令调指令”“`waitForIdle` 中撤回、关
 - `ui/agent-conversation-view.md`：清单加载中、扩展消息一行。
 - 远程合同 `nbook.agent/sessions` 升版本（快照字段与新方法）。
 
+Spec 草稿（2026-12-07，master 上，都标 planned）：`harness/extensions.md` 输出 20 的一句与 35–40、`harness/runtime.md` 输出 135–141 与失败码、`agent/conversation.md` 输出 68–72、`agent/modes.md` 输出 12 的一句、`ui/agent-conversation-view.md` 的输入框与适配器两句。`agent/contributions.md` 等别的会话提交后再补一句（扩展可以带命令，`nbook.agent` 是保留插件）。
+
 ## 切片
 
 0. **探针**（已做，结果见上一节；真实内核、真实 JSONL 存储，写进 `evidences/`）：P1 只压缩的运行中与最后一个边界之后 `mount` 写一条外部事实，看什么时候落盘；P2 处理函数调 `compact` 时重新装配在途，以及 `waitForIdle` 中撤回插件、关会话，确认没有环；P3 结果未知后进程重启再重发，核对派生 id 与自动幂等键；P6 会话刚打开、快照没到时打 `/compact` 现在会怎样。按结果改本计划与 Spec 草稿，再交设计审查。
@@ -158,7 +160,7 @@ P2 里“重新装配在途时命令调指令”“`waitForIdle` 中撤回、关
 1. **内核**：声明、登记、`runSlashCommand`、`SlashCtx`、`display`。`nb-harness` 里用真实会话测：运行中、只压缩中、等审批时执行，命令里等会话指令，重发，撤回与关会话。
 2. **应用接线**：远程合同升版、保留插件、快照与清单、翻译的命名空间与键检查。
 3. **内置命令迁移**：`nbook.agent.commands`、模式扩展的 `plan`、`mode`，`session-host.ts` 改走 `runSlashCommand` 加界面效果，删掉两张白名单与视图的内置清单；现有命令的测试改断言，行为照旧（modes 输出 12 与无会话的说明除外）。
-4. **扩展消息的显示**：静态稿、实现、Lab 场景。
+4. **扩展消息的显示**：适配器合成 `custom` 系统消息、Lab 场景。
 5. **测试插件**：一条插件命令写 conv 事件再交回 `submit`，端到端走一遍。
 
 开发者确认要点之后先做切片 0，再做设计审查（快速审查：一个 Sonnet 审计划与 Spec 草稿）。每片单独提交；切片 1 之后派实现审查，同样是快速审查。要不要升成深入审查（Opus 加 omp），到时先问开发者。
