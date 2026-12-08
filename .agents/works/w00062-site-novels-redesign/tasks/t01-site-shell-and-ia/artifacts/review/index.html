@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 5 轮：账号站资料页</title>
+<title>第 6 轮：账号站内容区对齐</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -19,60 +19,44 @@ figcaption { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
 .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 640px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
 a.lab { font-size: 14px; color: var(--accent); }
-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-th { color: var(--muted); font-weight: 600; }
 ul.points { margin: 0 0 16px; padding-left: 1.2em; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
-<h1>第 5 轮：账号站资料页</h1>
+<h1>第 6 轮：账号站内容区对齐</h1>
 
 <section>
   <h2>这一轮改了什么</h2>
-  <p>上一版“怪、单调”，原因是一整列一样宽、一样灰的输入框：用户名不能改，却画成一个只读框；头像只是一串网址；别人看得到的资料和只有自己看得到的邮箱混在一起。这一轮只改这一页：</p>
+  <p>你说得对：上一版内容贴着侧栏放，宽屏上右边空出一大块；页标题和侧栏第一项对齐，上面空了约 80 像素。这一轮只改账号站内容区的位置，资料页本身没动：</p>
   <ul class="points">
-    <li>上方是身份区，写法和小说站的资料页一样：头像、宋体名字、<code>@用户名</code> 与加入时间、楷体签名。用户名只在这里以文字出现。</li>
-    <li>改显示名、签名、头像时，身份区跟着实时变化。头像网址打不开时，显示名字的首字。</li>
-    <li>头像下面有“更换”，点开后在身份区里出现头像网址一行，不再常驻一个长网址框。</li>
-    <li>表单分成“公开资料”和“仅自己可见”两组。输入框按内容定宽：显示名短、网址和签名长。签名带字数。</li>
+    <li>内容列在侧栏右边的区域里居中，宽屏时左右留白相等。</li>
+    <li>资料、已登录的设备等各节用同一宽度，切节时左边缘不动。</li>
+    <li>页标题上移，和侧栏的“NeuroBook”品牌行在同一高度。</li>
   </ul>
-  <figure><img src="r5/cmp-profile.webp" alt="左边第 4 轮的账号站资料页，右边这一轮"><figcaption>左边是第 4 轮，右边是这一轮</figcaption></figure>
+  <figure><img src="r6/cmp-1920.webp" alt="1920 宽的屏幕上，左边第 5 轮内容贴着侧栏，右边这一轮内容居中"><figcaption>1920 宽的屏幕：左边是第 5 轮，右边是这一轮</figcaption></figure>
 </section>
 
-<section data-nbdev-question="approve-shell-r5" data-nbdev-type="confirm" data-nbdev-label="外壳与用户中心定稿">
-  <h2>外壳与用户中心按第 4 轮加这一页定稿？</h2>
+<section data-nbdev-question="approve-shell-r6" data-nbdev-type="confirm" data-nbdev-label="外壳与用户中心定稿">
+  <h2>外壳与用户中心按这一版定稿？</h2>
   <p class="rec"><strong>推荐同意：定稿后写实现计划，两站一起迁到共用的布局件。</strong></p>
   <div class="gallery">
-    <figure><img src="r5/editing.webp" alt="编辑中：显示名改成苏砚秋，身份区同步变化，头像网址一行已展开"><figcaption>编辑中：显示名改了，身份区跟着变；头像网址一行已展开，“保存”变为可用</figcaption></figure>
-    <figure><img src="r5/new.webp" alt="刚注册的账号"><figcaption>刚注册：没有头像时显示首字，邮箱框里显示“待补”</figcaption></figure>
-    <figure><img src="r5/admin.webp" alt="管理员"><figcaption>管理员：只在加入时间后面多一个“管理员”</figcaption></figure>
-    <figure><img src="r5/phones.webp" alt="手机上的资料页"><figcaption>手机：普通用户、刚注册</figcaption></figure>
+    <figure><img src="r6/profile-1440.webp" alt="1440 宽的资料页"><figcaption>1440 宽：资料</figcaption></figure>
+    <figure><img src="r6/sessions-1440.webp" alt="1440 宽的已登录的设备"><figcaption>1440 宽：已登录的设备，左边缘和资料页相同</figcaption></figure>
+    <figure><img src="r6/admin-1440.webp" alt="管理员看到的资料页"><figcaption>管理员（侧栏多一组“管理”）</figcaption></figure>
   </div>
-  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r5-account-profile&amp;vp=1440x900&amp;cw=light">在 Lab 打开（改名字、点“更换”试试）</a>　<a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r5-account-profile-new&amp;vp=1440x900&amp;cw=light">刚注册的账号</a></p>
-</section>
-
-<section>
-  <h2>直接修，不用答</h2>
-  <table>
-    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
-    <tbody>
-      <tr><td>侧栏底部的头像菜单</td><td>有头像时仍显示首字；实现时改用同一张头像</td></tr>
-    </tbody>
-  </table>
+  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r5-account-profile&amp;vp=1920x1080&amp;cw=light">在 Lab 用 1920 宽打开</a></p>
 </section>
 
 <section>
   <h2>已定</h2>
   <ol class="decided">
-    <li>两站共用 1160 像素宽的居中网格、宋体页标题放在卡片外、字号四档、一节一张纸不套框（第 4 轮）</li>
-    <li>小说站用户中心各节按第 4 轮（第 4 轮答复没有异议）</li>
+    <li>两站共用的网格、宋体页标题放在卡片外、字号四档、一节一张纸不套框（第 4 轮）</li>
+    <li>小说站用户中心各节按第 4 轮</li>
     <li>切页用“先淡出再淡入”（第 4 轮答复）</li>
-    <li>账号站保留全高侧栏（第 2 轮）</li>
-    <li>手机导航用底部标签栏（第 1 轮）</li>
-    <li>阅读器沉浸，不带顶栏；作品工作台用自己的紧凑顶栏</li>
+    <li>账号站资料页：扉页式身份区随编辑实时变化，公开与仅自己可见分组（第 5 轮，这一轮只改了位置）</li>
+    <li>账号站保留全高侧栏（第 2 轮）；手机导航用底部标签栏（第 1 轮）</li>
   </ol>
 </section>
 </main>
