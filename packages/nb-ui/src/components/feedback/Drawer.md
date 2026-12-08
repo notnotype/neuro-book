@@ -6,13 +6,13 @@
 
 `Drawer` 是从屏幕边缘滑入的模态或非模态侧栏，支持四个方向、触发器、标题区、可滚动内容和可选页脚；与居中的 `ModalDialog` 相比，它保留主页面的空间方向关系，并可通过手势关闭。
 
-什么时候用：只给窄屏与触屏，一律挡页面（`modal` 保持缺省的 `true`，不传 `false`）。内容上任何一处按下都会开始滑动关闭，所以桌面上不用它放对话、表单：桌面上贴边、不挡页面的面板用 `SidePanel`，页面里常开的侧栏用 nb-layout 的 `Splitter`（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。
+什么时候用：只给窄屏与触屏，一律挡页面（没有不挡页面的选项）。内容上任何一处按下都会开始滑动关闭，所以桌面上不用它放对话、表单：桌面上贴边、不挡页面的面板用 `SidePanel`，页面里常开的侧栏用 nb-layout 的 `Splitter`（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。
 
 ## 布局与交互
 
 内容通过 Reka Portal 呈现并带遮罩，遮罩取 `--overlay-bg` 并模糊 4px。面板沿用菜单、气泡那档的 `--overlay-surface`，不取对话框的 `--dialog-surface`：抽屉贴在一边、不压住整个窗口，对话框分档没有评审它。`left`、`right` 方向占满视口高度，宽度为 380px 且最多为可用宽度的 90%；`top`、`bottom` 占满可用宽度，最大高度为 `85cqh`。尺寸用容器单位 `cqw`、`cqh`：宿主把目标设成尺寸容器时按目标大小计算；没有容器时按小视口单位（`svw`、`svh`）计算，桌面上与原来的视口单位相同，移动浏览器按地址栏展开时的可见区计算，比原来的 `vh` 更保守。正文独立纵向滚动。提供 `title` 或 `header` 插槽时显示标题区；有 `footer` 插槽时显示底部操作区。`handle=true` 时在内容顶部显示拖动手柄。
 
-`trigger` 插槽作为打开触发器。打开状态变化通过 `update:open` 通知父组件。关闭按钮只在标题区实际渲染时出现：既未传非空 `title`，也未提供 `header` 插槽时，组件不显示该按钮。拖动关闭、Escape、遮罩与焦点等交互由 Reka Drawer 管理；`modal=false` 时使用上游的非模态模式。
+`trigger` 插槽作为打开触发器。打开状态变化通过 `update:open` 通知父组件。关闭按钮只在标题区实际渲染时出现：既未传非空 `title`，也未提供 `header` 插槽时，组件不显示该按钮。拖动关闭、Escape、遮罩与焦点等交互由 Reka Drawer 管理，一律按模态处理；桌面上不挡页面的边缘面板用 `SidePanel`。
 
 ## 数据
 
@@ -30,8 +30,6 @@ interface DrawerProps {
     title?: string;
     /** 描述；可选，默认空字符串 */
     description?: string;
-    /** 是否模态；可选，默认 true */
-    modal?: boolean;
     /** 是否显示拖动手柄；可选，默认 false */
     handle?: boolean;
     /** 内容面板附加 class；可选，默认空字符串 */
@@ -63,7 +61,7 @@ interface DrawerSlots {
 
 ## 状态与边界
 
-`modal` 默认开启，`handle` 默认关闭。即使 `title`、`description` 未传，正文仍可显示；空 `footer` 插槽不生成页脚。自定义 `header` 替换默认的标题与描述内容；这时仍要传 `title`，它是抽屉的读屏名称，不传时读屏只听到通用的“面板”。关闭图标的读屏名称取 `closeLabel`，缺省经翻译端口取（“关闭”）。
+`handle` 默认关闭。即使 `title`、`description` 未传，正文仍可显示；空 `footer` 插槽不生成页脚。自定义 `header` 替换默认的标题与描述内容；这时仍要传 `title`，它是抽屉的读屏名称，不传时读屏只听到通用的“面板”。关闭图标的读屏名称取 `closeLabel`，缺省经翻译端口取（“关闭”）。
 
 ## 上游边界
 

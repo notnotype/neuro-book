@@ -11,7 +11,10 @@
 ## 交互
 
 - **打开与关闭**：`open` 受控，组件只发 `update:open`、自己不翻转。Escape、关闭按钮与取消按钮先发 `request-close(reason)`（`escape`、`close-button`、`cancel`），`closeOnRequest` 为真（缺省）时随即发 `update:open(false)`；宿主要自己决定时传 `:close-on-request="false"`。点窗口外面不关。确认按钮只发 `confirm`。关闭完成、内容卸载并释放焦点之后发 `closed`。`busy` 时关闭、确认与缩放都不生效，缩放手柄退出 Tab 顺序。
-- **Escape**：只有最上层的对话框或窗口收到。输入法正在组字时按的、内层控件已经处理过（`preventDefault`）的 Escape 不算关闭。
+- **Escape**：只有最上层的对话框或窗口收到，而且焦点要在这个窗口里：焦点在页面别处时窗口不处理、也不拦下这次按键，页面自己的 Escape 照常工作。输入法正在组字时按的、内层控件已经处理过（`preventDefault`）的 Escape 不算关闭。
+- **有没保存的改动**（`dirty`）：为真时，关闭请求（Escape、关闭按钮、取消）照旧先发 `request-close(reason)`，然后不关，弹出一层“放弃没保存的修改？”的确认（叠在本框之上的模态）。选“放弃”才发 `update:open(false)`；选“继续编辑”或在确认里按 Escape，确认收起，焦点回到问之前在框里的元素。`closeOnRequest` 为 `false` 时由宿主决定，不弹确认。宿主直接把 `open` 改成 `false` 时立刻关闭、不问。框里有输入控件、调用方却没传 `dirty` 时，开发构建在控制台提醒一次；确实不需要时显式传 `:dirty="false"`。
+- **默认页脚**：确认按钮只在给了 `confirmLabel` 时出现（写明这一步做什么，例如“存储”“删除”；没有缺省的“确认”）；`confirmLabel`、`showCancel`、`footer` 插槽都没给时不画页脚。正文里自己放了按钮时传 `showFooter=false`，或把按钮放进 `footer` 插槽。
+- **一个对象一个窗口**：编辑不同的对象用不同的窗口实例（按对象的 id 区分）；同一个对象再点编辑时，调用 `raise()` 把开着的窗口提到最上，不开第二个。只用一个窗口实例编辑几个对象的宿主，换对象之前窗口里有没保存的改动时，先走放弃确认，不直接换。
 - **焦点**：不锁，窗口外仍可点击与聚焦；`initialFocus` 与 `ModalDialog` 相同。关闭后焦点还给打开前的元素。
 - **位置**：打开时按容器居中（传送目标不是 `body` 时按目标的大小，否则按浏览器窗口）；拖动时至少留一角在容器里，顶上总能再抓住。开着时宿主改了数字的 `width`、`height`（例如打开后才读到记住的尺寸），这次打开后没拖过、没缩放过的窗口按新尺寸重新居中。容器变化时（通常是浏览器窗口）：这次打开后没拖过、没缩放过的窗口保持居中；拖过或缩放过的放得下就不动，放不下就推回完整可见、离边 8px；容器比窗口还小时窗口按容器收窄显示，宿主的尺寸不改，放大后恢复；容器放大时不回到推走之前的位置。
 - **从触发点展开**：与 `ModalDialog` 相同（规则见 [`ModalDialog.md`](ModalDialog.md) 的“从触发点展开”）：点按钮、菜单项打开时窗口从触发点的方向展开、关闭时收回；找不到触发点时原地缩放淡入。位移在窗口居中完成（位置写进页面）后量一次，之后拖动或缩放不影响它。关闭时窗口一直看得见，播完退场动画才卸载。
@@ -47,6 +50,8 @@ interface FloatingWindowProps {
     closeOnEsc?: boolean;
     /** 请求关闭后随即发 update:open(false)；默认 true */
     closeOnRequest?: boolean;
+    /** 有没保存的改动：为真时关闭请求先问“放弃没保存的修改？”；默认 undefined（框里有输入时开发构建会提醒，不需要时显式传 false） */
+    dirty?: boolean;
     /** CSS 宽度，或像素数字（按容器收窄）；默认由 size 决定 */
     width?: string | number;
     /** CSS 高度，或像素数字；默认由 size 决定 */
@@ -74,6 +79,7 @@ interface FloatingWindowProps {
     bodyClass?: string;
     headerClass?: string;
     cancelLabel?: string;
+    /** 默认页脚确认按钮的文字；不给就没有确认按钮 */
     confirmLabel?: string;
     closeLabel?: string;
 }
@@ -90,7 +96,7 @@ interface FloatingWindowEmits {
 }
 ```
 
-插槽与 `ModalDialog` 相同（`default`、`header`、`header-extra`、`status`、`footer`）。没有 `expose` API。没有声明为 props 的 attrs 落在面板上。
+插槽与 `ModalDialog` 相同（`default`、`header`、`header-extra`、`status`、`footer`）。`expose`：`raise()`，把这个窗口提到同一层级带的最上（与点它一下相同）。没有声明为 props 的 attrs 落在面板上。
 
 ## 不支持
 

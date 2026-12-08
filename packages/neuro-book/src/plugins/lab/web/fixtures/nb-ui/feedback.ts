@@ -148,9 +148,8 @@ export const feedbackFixtures: LabFixture[] = [
         rootless: true,
         slotPresets: {trigger: trigger("打开抽屉"), default: paragraph("抽屉里的内容：章节的修订历史、批注或素材。")},
         scenes: [
-            {id: "right", label: "右侧", input: {props: {direction: "right", title: "修订历史", description: "最近 20 次保存", modal: true, handle: false}, model: {open: false}, slots: {trigger: true, default: true}}},
-            {id: "bottom", label: "底部（带把手）", input: {props: {direction: "bottom", title: "批注", modal: true, handle: true}, model: {open: true}, slots: {trigger: true, default: true}}},
-            {id: "left", label: "左侧、非模态", input: {props: {direction: "left", title: "素材", modal: false}, model: {open: false}, slots: {trigger: true, default: true}}},
+            {id: "right", label: "右侧", input: {props: {direction: "right", title: "修订历史", description: "最近 20 次保存", handle: false}, model: {open: false}, slots: {trigger: true, default: true}}},
+            {id: "bottom", label: "底部（带把手）", input: {props: {direction: "bottom", title: "批注", handle: true}, model: {open: true}, slots: {trigger: true, default: true}}},
         ],
         subject: nbUiSubject("Drawer"),
     }),

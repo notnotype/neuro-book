@@ -11,6 +11,7 @@
 
 - 位置、尺寸与层级由宿主经 `style` 给（宿主用 `dialog-frame.ts` 的尺寸预设算）。
 - 关闭按钮与取消按钮只发 `request-close("close-button" | "cancel")`，确认按钮只发 `confirm`；判定、`busy` 拦截与 `update:open` 由宿主做。
+- 默认页脚的确认按钮只在宿主给了 `confirmText` 时画；`footer` 插槽、取消按钮与确认按钮都没有时不画页脚。
 - 二级的面由宿主传 `nested`（宿主从 `useOverlayLayer` 拿到）。外框自己不读嵌套层数的注入：它读到的是宿主刚提供的值，每一层都会判成二级。
 - 窗口的缩放手柄从 `edges` 插槽放进来；`window` 为真时标题栏标为拖动区域、外框带窗口的圆角。
 

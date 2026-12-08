@@ -175,7 +175,7 @@ describe("ModalDialog（模态）", () => {
 
     it("页脚状态行：按钮靠右的尺寸一直留着，平时是 status 插槽，status 非空时换成错误；按钮平分整行的尺寸没有", async () => {
         const wrapper = track(mount(ModalDialog, {
-            props: {open: true, title: "选择目录", size: "md"},
+            props: {open: true, title: "选择目录", size: "md", confirmLabel: "选择"},
             slots: {status: () => "已选 Documents"},
             attachTo: document.body,
         }));

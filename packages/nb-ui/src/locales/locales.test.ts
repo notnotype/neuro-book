@@ -54,8 +54,10 @@ const LEGACY: readonly Legacy[] = [
     {key: "dateInput.nextMonth", zh: "下个月"}, // 同上，日历头的下一页（新增）
     {key: "dialog.untitled", zh: "对话框"}, // feedback/Dialog.vue 标题为空时的 `props.title || "对话框"`
     {key: "dialog.cancel", zh: "取消"}, // 同上，cancelLabel 缺省
-    {key: "dialog.confirm", zh: "确认"}, // 同上，confirmLabel 缺省
     {key: "dialog.close", zh: "关闭"}, // 同上，closeLabel 缺省
+    {key: "dialog.discardTitle", zh: "放弃没保存的修改？"}, // ModalDialog、FloatingWindow 有改动（dirty）时关闭前的确认（w00063 t02）
+    {key: "dialog.discard", zh: "放弃"}, // 同上，确认按钮
+    {key: "dialog.keepEditing", zh: "继续编辑"}, // 同上，取消按钮
     {key: "drawer.untitled", zh: "面板"}, // feedback/Drawer.vue 没有 title 时只给读屏的标题（0.4 新增，原来没有）
     {key: "drawer.close", zh: "关闭"}, // 同上，closeLabel 缺省（0.4 新增，原来关闭按钮没有名字）
     {key: "emptyState.title", zh: "暂无数据"}, // display/EmptyState.vue 的 title 缺省

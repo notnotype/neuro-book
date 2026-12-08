@@ -1,10 +1,13 @@
 /**
- * `Dialog` 与 `FloatingWindow` 共用的关闭、确认与焦点处理（合同见 docs/ui-development-spec.md 的“浮层的打开与关闭”）。
+ * `ModalDialog` 与 `FloatingWindow` 共用的关闭、确认与焦点处理（合同见 docs/ui-development-spec.md 的“浮层的打开与关闭”）。
  *
- * 关闭先发 `request-close`，`closeOnRequest` 为真时随即发 `update:open(false)`；宿主要拦（脏表单、守卫）时传
- * `:close-on-request="false"` 自己决定。行为不随宿主挂了哪些监听变化。确认按钮只发 `confirm`，关不关由宿主决定。
+ * 关闭先发 `request-close`，`closeOnRequest` 为真时随即发 `update:open(false)`；宿主要自己决定（守卫）时传
+ * `:close-on-request="false"`。`dirty` 为真时不立刻关，先打开放弃确认，选“放弃”才发 `update:open(false)`；
+ * 两个都给时以 `closeOnRequest` 为准（宿主已经接手）。行为不随宿主挂了哪些监听变化。确认按钮只发 `confirm`。
  * reka 自己的外部点击与 Escape 关闭都拦下，由这里判定后发出。
  */
+import {nextTick, ref, watch} from "vue";
+import {devWarn} from "../../dev-warn";
 import {useCloseHandoff} from "./close-handoff";
 
 export type DialogCloseOptions<Reason extends string> = {
@@ -12,6 +15,15 @@ export type DialogCloseOptions<Reason extends string> = {
     readonly busy: () => boolean;
     readonly closeOnRequest: () => boolean;
     readonly closeOnEsc: () => boolean;
+    /** 有没保存的改动：为真时关闭请求先走放弃确认。`undefined` 与 `false` 在这里一样，区别只在开发构建的提醒。 */
+    readonly dirty: () => boolean | undefined;
+    /**
+     * Escape 只在焦点在外框里时处理（浮动窗口）：reka 在 window 上冒泡阶段监听，不看焦点，不加这条时页面上任何地方按
+     * Escape 都会关掉最上层的窗口。焦点不在里面时既不请求关闭，也不拦下这次按键，页面自己的 Escape 照常工作。
+     */
+    readonly escapeNeedsFocusInside: boolean;
+    /** 组件名，只用在开发构建的提醒里。 */
+    readonly name: string;
     readonly initialFocus: () => string | undefined;
     /** 外框元素：初始焦点在它里面找，找不到时聚焦它。 */
     readonly panel: {readonly value: HTMLElement | null};
@@ -22,10 +34,61 @@ export type DialogCloseOptions<Reason extends string> = {
 };
 
 export function useDialogClose<Reason extends string>(options: DialogCloseOptions<Reason>) {
+    /** 放弃确认开着没有。它是叠在本框之上的一层模态，由组件自己画（见 ModalDialog.vue、FloatingWindow.vue）。 */
+    const discardOpen = ref(false);
+    /** 打开放弃确认之前焦点在框里的哪个元素：选“继续编辑”后还回去（确认框没有触发器，自己不归还焦点）。 */
+    let focusBeforeDiscard: HTMLElement | null = null;
+    /** 这次放弃确认是不是以“放弃”结束；是的话框也在关，焦点交给框自己的关闭流程。 */
+    let discarded = false;
+    let warnedMissingDirty = false;
+
+    // 放弃确认开着时宿主自己把框关了：确认跟着收掉，下次打开不会带着它。
+    watch(options.open, (open) => {
+        if (!open) discardOpen.value = false;
+    });
+    // 面板挂上之后再看里面有没有输入：reka 的传送层比组件晚一拍挂载，打开的那一刻面板还不在。
+    watch(() => (options.open() ? options.panel.value : null), (panel) => {
+        if (panel !== null) void nextTick(warnIfInputsWithoutDirty);
+    }, {immediate: true, flush: "post"});
+
+    /**
+     * 框里有输入、调用方却没说有没有改动：开发构建提醒一次（每个实例一次）。显式传 `false` 表示调用方想过了，不提醒。
+     * 机检只看得到同一个模板里的输入，输入在子组件里时靠这里兜底（规范“4.2 同类零件的分工”）。
+     */
+    function warnIfInputsWithoutDirty(): void {
+        if (warnedMissingDirty || options.dirty() !== undefined) return;
+        const panel = options.panel.value;
+        if (panel === null || panel.querySelector("input, textarea, select, [contenteditable='true']") === null) return;
+        warnedMissingDirty = true;
+        devWarn(`${options.name} 里有输入控件，但没有传 dirty：填到一半关掉会直接丢掉内容。有改动时传 :dirty="true"，确实不需要时显式传 :dirty="false"。`);
+    }
+
     function requestClose(reason: Reason | "escape"): void {
         if (options.busy()) return;
         options.emitRequest(reason);
-        if (options.closeOnRequest()) options.emitOpen(false);
+        if (!options.closeOnRequest()) return;
+        if (options.dirty() === true) {
+            const active = document.activeElement;
+            focusBeforeDiscard = active instanceof HTMLElement && options.panel.value?.contains(active) === true ? active : null;
+            discarded = false;
+            discardOpen.value = true;
+            return;
+        }
+        options.emitOpen(false);
+    }
+
+    /** 放弃确认里选了“放弃”。 */
+    function discard(): void {
+        discarded = true;
+        discardOpen.value = false;
+        options.emitOpen(false);
+    }
+
+    /** 放弃确认关完了（`closed`）：选的是“继续编辑”时，焦点回到打开确认之前的位置。 */
+    function onDiscardClosed(): void {
+        const target = focusBeforeDiscard;
+        focusBeforeDiscard = null;
+        if (!discarded && options.open() && target?.isConnected === true) target.focus({preventScroll: true});
     }
 
     function confirm(): void {
@@ -50,9 +113,15 @@ export function useDialogClose<Reason extends string>(options: DialogCloseOption
      * 输入法正在组字时按的，都不算关闭。
      */
     function onEscapeKeyDown(event: KeyboardEvent): void {
+        if (options.escapeNeedsFocusInside && !focusInside()) return;
         const handled = event.defaultPrevented || event.isComposing || event.keyCode === 229;
         event.preventDefault();
         if (!handled && options.closeOnEsc()) requestClose("escape");
+    }
+
+    function focusInside(): boolean {
+        const active = document.activeElement;
+        return active !== null && options.panel.value?.contains(active) === true;
     }
 
     function onOpenAutoFocus(event: Event): void {
@@ -63,5 +132,5 @@ export function useDialogClose<Reason extends string>(options: DialogCloseOption
         (element?.querySelector<HTMLElement>(selector) ?? element)?.focus({preventScroll: true});
     }
 
-    return {requestClose, confirm, onCloseAutoFocus, preventDismiss, onEscapeKeyDown, onOpenAutoFocus};
+    return {requestClose, confirm, discardOpen, discard, onDiscardClosed, onCloseAutoFocus, preventDismiss, onEscapeKeyDown, onOpenAutoFocus};
 }

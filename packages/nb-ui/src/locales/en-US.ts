@@ -57,8 +57,10 @@ export default {
     dialog: {
         untitled: "Dialog",
         cancel: "Cancel",
-        confirm: "Confirm",
         close: "Close",
+        discardTitle: "Discard unsaved changes?",
+        discard: "Discard",
+        keepEditing: "Keep editing",
     },
     drawer: {
         untitled: "Panel",

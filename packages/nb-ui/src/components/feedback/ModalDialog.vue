@@ -19,6 +19,7 @@ import {useDialogOrigin} from "./dialog-origin";
 import {DIALOG_SURFACE_STYLE, resolveDialogFrame} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
 import DialogSurface from "./DialogSurface.vue";
+import AlertDialog from "./AlertDialog.vue";
 
 export type {DialogSize} from "./dialog-frame";
 /** `Dialog` 发出的关闭原因：`OverlayCloseReason` 的子集。 */
@@ -38,6 +39,8 @@ const props = withDefaults(defineProps<{
     closeOnEsc?: boolean;
     /** 请求关闭后随即发 `update:open(false)`；宿主要自己决定关不关（守卫、脏表单）时传 false。 */
     closeOnRequest?: boolean;
+    /** 有没保存的改动：为真时关闭请求先问“放弃没保存的修改？”；框里有输入时要给（不需要时显式传 false）。 */
+    dirty?: boolean;
     /** CSS 宽度，或 px 数字（按容器收窄，不会比容器宽）。 */
     width?: string | number;
     height?: string | number;
@@ -72,6 +75,8 @@ const props = withDefaults(defineProps<{
      */
     closable: false,
     closeOnRequest: true,
+    // 缺省留 undefined（不让 Vue 把缺席的布尔属性转成 false）：开发构建靠它分辨“没想过”与“想过、不需要”。
+    dirty: undefined,
     showHeader: true,
     closeOnOverlay: true,
     closeOnEsc: true,
@@ -105,7 +110,8 @@ const emit = defineEmits<{
 
 const text = useUiText();
 const cancelText = computed(() => props.cancelLabel ?? text("dialog.cancel"));
-const confirmText = computed(() => props.confirmLabel ?? text("dialog.confirm"));
+// 默认页脚的确认按钮不给缺省名字：不给 confirmLabel 就没有这颗按钮（DialogSurface）。
+const confirmText = computed(() => props.confirmLabel);
 const closeText = computed(() => props.closeLabel ?? text("dialog.close"));
 // 标题为空时屏幕阅读器仍要有对话框的名字。
 const titleText = computed(() => props.title || text("dialog.untitled"));
@@ -147,6 +153,9 @@ const close = useDialogClose<ModalDialogCloseReason>({
     busy: () => props.busy,
     closeOnRequest: () => props.closeOnRequest,
     closeOnEsc: () => props.closeOnEsc,
+    dirty: () => props.dirty,
+    escapeNeedsFocusInside: false,
+    name: "ModalDialog",
     initialFocus: () => props.initialFocus,
     panel,
     emitRequest: (reason) => emit("request-close", reason),
@@ -154,6 +163,7 @@ const close = useDialogClose<ModalDialogCloseReason>({
     emitConfirm: () => emit("confirm"),
     emitClosed: () => emit("closed"),
 });
+const discardOpen = close.discardOpen;
 
 /** 一个图层（reka 的可关闭层）的有效层级：自己或最近一个设了 z-index 的祖先。 */
 function layerZIndex(element: Element): number {
@@ -256,4 +266,15 @@ function onOverlayPointerUp(event: PointerEvent): void {
             </DialogContent>
         </DialogPortal>
     </DialogRoot>
+    <!-- 有没保存的改动时关闭之前的那一问：叠在本框之上的一层模态（dialog-close.ts 的 dirty）。 -->
+    <AlertDialog
+        :open="discardOpen"
+        :title="text('dialog.discardTitle')"
+        :confirm-label="text('dialog.discard')"
+        :cancel-label="text('dialog.keepEditing')"
+        tone="danger"
+        @update:open="(value: boolean) => { discardOpen = value; }"
+        @confirm="close.discard"
+        @closed="close.onDiscardClosed"
+    />
 </template>

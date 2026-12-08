@@ -61,8 +61,10 @@ export default {
     dialog: {
         untitled: "对话框",
         cancel: "取消",
-        confirm: "确认",
         close: "关闭",
+        discardTitle: "放弃没保存的修改？",
+        discard: "放弃",
+        keepEditing: "继续编辑",
     },
     drawer: {
         untitled: "面板",
