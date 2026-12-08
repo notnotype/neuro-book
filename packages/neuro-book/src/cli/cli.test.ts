@@ -26,6 +26,7 @@ import {PRODUCT_VERSION} from "nbook/shared/product";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {PLUGIN_SOURCES_TEST_ENV} from "nbook/plugins/plugins/shared/settings";
 import {FAKE_ATOM_TAGS, FakeGithub} from "nbook/plugin-platform/testing/fake-github";
+import {FakeMarket, marketIndexDocument} from "nbook/plugin-platform/testing/fake-market";
 
 import {buildCli} from "./testing/build-cli";
 import {writeWorkPlugin} from "./testing/work-plugin";
@@ -1096,4 +1097,99 @@ describe("没装 OMP 时（应用包装好依赖之前）", () => {
         const listed = Bun.spawnSync(["bun", bin, "--json", "plugin", "list", "--state-root", join(tmp, "bare", "state")], {env: cleanEnv()});
         expect(JSON.parse(listed.stdout.toString())).toMatchObject({ok: true});
     });
+});
+
+describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 1、3、9）", () => {
+    const servers: FakeMarket[] = [];
+    const fake = (): FakeMarket => {
+        const market = new FakeMarket();
+        servers.push(market);
+        return market;
+    };
+    afterEach(() => {
+        for (const market of servers.splice(0)) market.stop();
+    });
+
+    const index = (name: string, overrides: Record<string, unknown> = {}) => marketIndexDocument(NEUROBOOK_PROFILE, name, overrides);
+    /** 状态根的 settings.json（用户层）：raw.githubusercontent.com 与 market.example 指到假市场。 */
+    const writeMirrors = async (root: string, market: FakeMarket): Promise<void> => {
+        await mkdir(root, {recursive: true});
+        const to = `${market.origin}/`;
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.network/proxyMode": "direct", "nbook.plugins/mirrors": [{from: "https://raw.githubusercontent.com/", to}, {from: "https://market.example/", to}]}));
+    };
+    const sourcesOf = async (root: string): Promise<Array<{key: string; url: string}>> => (JSON.parse(await readFile(join(root, "plugin-sources", "markets.json"), "utf8")) as {markets: Array<{key: string; url: string}>}).markets;
+
+    it("add 不带 --yes：打印第三方警告、以 2 退出、码 confirmation-required，不联网也不写文件", async () => {
+        const market = fake();
+        market.put("/o/r/HEAD/nbook-marketplace.json", {body: index("alpha")});
+        const root = nextRoot();
+        await writeMirrors(root, market);
+        const asked = await json(["plugin", "market", "add", "o/r", "--state-root", root]);
+        expect(asked).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required"}});
+        expect(asked.stderr).toContain("第三方市场里的插件没有经过 NeuroBook 审核");
+        expect(market.requests).toEqual([]);
+        expect(await stat(join(root, "plugin-sources", "markets.json")).then(() => "exists", () => "missing")).toBe("missing");
+    }, 60_000);
+
+    it("add --yes 经镜像表取到并校验后才写；list、refresh（ETag 304）、remove 走同一份文件；重复添加 market-exists，取不到不写", async () => {
+        const market = fake();
+        market.put("/o/r/HEAD/nbook-marketplace.json", {body: index("alpha", {displayName: "阿尔法"}), etag: '"v1"'});
+        const root = nextRoot();
+        await writeMirrors(root, market);
+
+        const added = await json(["plugin", "market", "add", "o/r", "--yes", "--state-root", root]);
+        expect(added).toMatchObject({exit: 0, result: {ok: true, market: {key: "alpha", url: "https://raw.githubusercontent.com/o/r/HEAD/nbook-marketplace.json", state: "fresh", pluginCount: 1, displayName: "阿尔法"}}});
+        expect(await sourcesOf(root)).toMatchObject([{key: "alpha"}]);
+        expect((await readdir(join(root, "plugin-sources", "markets"))).sort()).toEqual(["alpha.bans.json", "alpha.json"]);
+
+        const listed = await json(["plugin", "market", "list", "--state-root", root]);
+        expect(listed.result).toMatchObject({ok: true, markets: [{key: "official", state: "unavailable", official: true}, {key: "alpha", state: "fresh", official: false}]});
+
+        const refreshed = await json(["plugin", "market", "refresh", "--state-root", root]);
+        expect(refreshed).toMatchObject({exit: 0, result: {ok: true, results: [{key: "alpha", kind: "not-modified"}]}});
+        expect(market.requests.at(-1)?.ifNoneMatch).toBe('"v1"');
+        expect(await json(["plugin", "market", "refresh", "nope", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-missing"}});
+
+        expect(await json(["plugin", "market", "add", "o/r", "--yes", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-exists"}});
+        expect(await json(["plugin", "market", "add", "nobody/nothing", "--yes", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-unreachable"}});
+        expect(await json(["plugin", "market", "add", "ftp://x.example/a.json", "--yes", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+        expect(await sourcesOf(root)).toHaveLength(1);
+
+        expect(await json(["plugin", "market", "remove", "alpha", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, key: "alpha"}});
+        expect(await sourcesOf(root)).toEqual([]);
+        expect(await readdir(join(root, "plugin-sources", "markets"))).toEqual([]);
+        expect(await json(["plugin", "market", "remove", "alpha", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-missing"}});
+    }, 90_000);
+
+    it("两个命令行同时添加同名市场：key 不撞", async () => {
+        const market = fake();
+        market.put("/one.json", {body: index("same")});
+        market.put("/two.json", {body: index("same")});
+        const root = nextRoot();
+        await writeMirrors(root, market);
+        const [first, second] = await Promise.all(["one", "two"].map((name) => json(["plugin", "market", "add", `https://market.example/${name}.json`, "--yes", "--state-root", root])));
+        expect([first!.exit, second!.exit]).toEqual([0, 0]);
+        expect((await sourcesOf(root)).map((each) => each.key).sort()).toEqual(["same", "same-2"]);
+    }, 90_000);
+
+    it("官方市场：上线前列表写尚未开放且不发请求；环境变量接入后照常刷新；可停用启用，不能删", async () => {
+        const market = fake();
+        market.put("/official.json", {body: index("official")});
+        const root = nextRoot();
+        const listed = await json(["plugin", "market", "list", "--state-root", root]);
+        expect(listed.result).toMatchObject({ok: true, markets: [{key: "official", state: "unavailable", enabled: true}]});
+        expect(await json(["plugin", "market", "refresh", "official", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, results: [{key: "official", kind: "unavailable"}]}});
+        expect(market.requests).toEqual([]);
+
+        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        expect(await json(["plugin", "market", "refresh", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, results: [{key: "official", kind: "updated", pluginCount: 1}]}});
+        expect((await json(["plugin", "market", "list", "--state-root", root], env)).result).toMatchObject({markets: [{key: "official", state: "fresh"}]});
+
+        expect(await json(["plugin", "market", "disable", "official", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, enabled: false}});
+        expect((await json(["plugin", "market", "list", "--state-root", root], env)).result).toMatchObject({markets: [{key: "official", enabled: false}]});
+        expect(await json(["plugin", "market", "refresh", "official", "--state-root", root], env)).toMatchObject({exit: 0, result: {results: [{kind: "disabled"}]}});
+        expect(await json(["plugin", "market", "enable", "official", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, enabled: true}});
+        expect(await json(["plugin", "market", "remove", "official", "--state-root", root], env)).toMatchObject({exit: 1, result: {ok: false, code: "market-official"}});
+        expect(await json(["plugin", "market", "disable", "other", "--state-root", root], env)).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+    }, 90_000);
 });

@@ -15,6 +15,8 @@ import {errno} from "@notnotype/nb-file-lock";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import {productPlugins} from "nbook/manifest";
+import {createMarkets} from "nbook/plugin-platform/backend/markets/markets";
+import type {MarketFailure, MarketState, MarketStatus, RefreshOutcome} from "nbook/plugin-platform/backend/markets/markets";
 import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure, PluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
@@ -487,4 +489,119 @@ export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>
 function stoppedAfter(failure: CliFailure, updated: ReadonlyArray<UpdatedPlugin>): CliFailure {
     if (updated.length === 0) return failure;
     return new CliFailure(failure.code, `${failure.message}\n已经更新：${updated.map((item) => item.id).join("、")}（重启服务后生效）`, failure.exitCode, {...failure.fields, updated});
+}
+
+// ---------------------------------------------------------------- 市场源（plugin-marketplace 输出 2 到 5、16）
+
+/** 与插件页添加市场的对话框同一句话（plugin-marketplace 输出 2）。 */
+const MARKET_WARNING = "第三方市场里的插件没有经过 NeuroBook 审核，插件能访问你的全部作品和这台电脑。只添加你信任的市场。";
+
+/**
+ * 命令行的市场管理：网络出口与镜像表同 `plugin install`（`cliNetwork`），官方市场的地址环境变量取进程环境。市场源与缓存在状态根的
+ * `plugin-sources/` 下，与服务端写同一份文件、用同一个 `createMarkets`（服务端运行时命令行也能改，经写入锁互斥）。
+ */
+async function openMarkets(context: PluginContext) {
+    const network = await cliNetwork(context.stateRoot);
+    const diagnostics = recorder(context);
+    const markets = createMarkets({
+        root: join(context.stateRoot, "plugin-sources"),
+        profile: NEUROBOOK_PROFILE,
+        fetch: network.egress.fetchFor(),
+        mirrors: () => network.mirrors,
+        env: process.env,
+        relaxRemote: network.relaxRemote,
+        report: (event, error) => diagnostics.record({level: "warn", event, message: `市场管理：${event}`, error}),
+    });
+    return {markets, flush: diagnostics.flush};
+}
+
+/** 打开市场管理，跑完 `task` 后（失败也一样）等诊断写完。 */
+async function withMarkets<T>(context: PluginContext, task: (markets: Awaited<ReturnType<typeof openMarkets>>["markets"]) => Promise<T>): Promise<T> {
+    const opened = await openMarkets(context);
+    try {
+        return await task(opened.markets);
+    } finally {
+        await opened.flush();
+    }
+}
+
+function marketFailed(failure: MarketFailure): CliFailure {
+    return new CliFailure(failure.code, failure.detail, 1);
+}
+
+const MARKET_STATE: Readonly<Record<MarketState, string>> = {unavailable: "官方市场尚未开放", fresh: "最新", stale: "旧副本", failed: "尚未取到"};
+
+function marketLine(market: MarketStatus): string {
+    const parts = [
+        market.key,
+        market.official ? "官方" : "第三方",
+        market.official && !market.enabled ? "已停用" : MARKET_STATE[market.state],
+        ...(market.displayName === null ? [] : [market.displayName]),
+        ...(market.pluginCount === null ? [] : [`${String(market.pluginCount)} 个插件`]),
+        ...(market.fetchedAt === null ? [] : [`更新于 ${new Date(market.fetchedAt).toISOString()}`]),
+        market.url,
+        ...(market.error === null ? [] : [`刷新失败（${market.error.code}）：${market.error.detail}`]),
+    ];
+    return parts.join("  ");
+}
+
+export function listMarkets(context: PluginContext): Promise<void> {
+    return withMarkets(context, async (markets) => {
+        const listed = await markets.list();
+        if (!listed.ok) throw marketFailed(listed);
+        context.output.result(listed.markets.map(marketLine).join("\n"), {markets: listed.markets});
+    });
+}
+
+/** `plugin market add`：不带 `--yes` 只打印警告、以 2 退出，不联网也不写文件。 */
+export function addMarket(context: PluginContext, address: string, options: {readonly yes: boolean}): Promise<void> {
+    if (!options.yes) {
+        context.output.hint(MARKET_WARNING);
+        return Promise.reject(new CliFailure("confirmation-required", `${MARKET_WARNING}\n要继续，加 --yes 再运行一次。`, 2, {address}));
+    }
+    return withMarkets(context, async (markets) => {
+        const added = await markets.add(address);
+        if (!added.ok) throw marketFailed(added);
+        context.output.hint(MARKET_WARNING);
+        context.output.result(`已添加市场 ${marketLine(added.market)}`, {market: added.market});
+    });
+}
+
+export function removeMarket(context: PluginContext, key: string): Promise<void> {
+    return withMarkets(context, async (markets) => {
+        const removed = await markets.remove(key);
+        if (!removed.ok) throw marketFailed(removed);
+        context.output.result(`已移除市场 ${key}。从它装的插件照常使用，但不再检查更新，它的封禁也不再生效。`, {key});
+    });
+}
+
+function outcomeLine(outcome: RefreshOutcome): string {
+    if (!outcome.ok) return `${outcome.key}  刷新失败（${outcome.code}）：${outcome.detail}`;
+    switch (outcome.kind) {
+        case "unavailable": return `${outcome.key}  官方市场尚未开放，没有发请求`;
+        case "disabled": return `${outcome.key}  已停用，没有刷新`;
+        case "not-modified": return `${outcome.key}  没有变化（${String(outcome.pluginCount)} 个插件）`;
+        case "updated": return `${outcome.key}  已更新（${String(outcome.pluginCount)} 个插件${outcome.problems.length === 0 ? "" : `，跳过 ${String(outcome.problems.length)} 项不合格的内容`}）`;
+    }
+}
+
+/** `plugin market refresh [key]`：不给 key 刷新全部启用且已开放的市场；有失败的以 1 退出，结果仍带每个市场的情形。 */
+export function refreshMarkets(context: PluginContext, key: string | undefined): Promise<void> {
+    return withMarkets(context, async (markets) => {
+        const outcomes = await markets.refresh(key);
+        const text = outcomes.length === 0 ? "没有需要刷新的市场。" : outcomes.map(outcomeLine).join("\n");
+        const failure = outcomes.find((outcome) => !outcome.ok);
+        if (failure !== undefined && !failure.ok) throw new CliFailure(failure.code, text, 1, {results: outcomes});
+        context.output.result(text, {results: outcomes});
+    });
+}
+
+/** `plugin market enable|disable official`：只有官方市场能停用（第三方市场停用等于移除）。 */
+export function setOfficialMarketEnabled(context: PluginContext, key: string, enabled: boolean): Promise<void> {
+    if (key !== NEUROBOOK_PROFILE.officialMarket.key) return Promise.reject(new CliFailure("usage", `只有官方市场（${NEUROBOOK_PROFILE.officialMarket.key}）能${enabled ? "启用" : "停用"}；第三方市场用 plugin market remove 移除`, 2));
+    return withMarkets(context, async (markets) => {
+        const done = await markets.setOfficialEnabled(enabled);
+        if (!done.ok) throw marketFailed(done);
+        context.output.result(`官方市场已${enabled ? "启用" : "停用"}。`, {key, enabled});
+    });
 }

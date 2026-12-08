@@ -56,6 +56,11 @@ export const NEUROBOOK_PROFILE: PlatformProfile = {
     packageSchema: "nbook.plugin-package/v1",
     packageInfoFile: "nbook-plugin.json",
     packageExtension: ".nbook.zip",
+    marketSchema: "nbook.marketplace/v1",
+    marketSourcesSchema: "nbook.plugin-markets/v1",
+    marketFile: "nbook-marketplace.json",
+    // 官方站上线随版本发布把 live 改成 true（docs/specs/runtime/plugin-marketplace.md 输出 4）；上线前不发请求，不靠“取不到就当没开放”的试探。
+    officialMarket: {key: "official", url: "https://market.neurobook.net/nbook-marketplace.json", live: false, urlEnv: "NBOOK_OFFICIAL_MARKET_URL"},
     safeModeEnv: "NEURO_BOOK_SAFE_MODE",
     authorField: "nbook",
     registryGlobal: "__NBOOK_PLUGIN_REGISTRY__",

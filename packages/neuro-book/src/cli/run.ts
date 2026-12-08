@@ -12,7 +12,7 @@ import {Command, CommanderError, Option} from "commander";
 import {BUN_ENGINE, PRODUCT_VERSION} from "nbook/shared/product";
 
 import {CliFailure, createOutput} from "./output";
-import {installPlugin, listPlugins, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
+import {addMarket, installPlugin, listMarkets, listPlugins, refreshMarkets, removeMarket, setOfficialMarketEnabled, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
 import type {PluginContext} from "./plugin";
 import {initSkill} from "./skill";
 import {defaultStateRoot, resolveStateRoot} from "./state-root";
@@ -115,6 +115,18 @@ function program(): Command {
         .action((ids: string[], options: {yes?: boolean}, command: Command) => updatePlugins(pluginContext(command), ids, {yes: options.yes === true}));
     plugin.command("pin").description("固定插件的版本：不再检查与更新").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginPinned(pluginContext(command), id, true));
     plugin.command("unpin").description("取消固定：之后跟踪来源的最新版本").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginPinned(pluginContext(command), id, false));
+    const market = plugin.command("market").description("管理插件市场：官方市场预先配好，第三方市场按地址添加");
+    market.command("list").description("列出市场与它们的状态").action((_options: unknown, command: Command) => listMarkets(pluginContext(command)));
+    market
+        .command("add")
+        .description("添加第三方市场：https 地址，或 GitHub 简写 owner/仓库（取 HEAD 上的 nbook-marketplace.json）；先取一次索引并校验，成功才保存")
+        .argument("<地址>", "索引的 https 地址，或 owner/仓库")
+        .option("--yes", "已读过第三方市场的警告，不再拦下")
+        .action((address: string, options: {yes?: boolean}, command: Command) => addMarket(pluginContext(command), address, {yes: options.yes === true}));
+    market.command("remove").description("移除第三方市场：从它装的插件照常使用，但不再检查更新，它的封禁不再生效").argument("<key>", "市场的名字（plugin market list 的第一列）").action((key: string, _options: unknown, command: Command) => removeMarket(pluginContext(command), key));
+    market.command("refresh").description("刷新市场的索引；不给名字时刷新全部启用且已开放的市场").argument("[key]", "市场的名字").action((key: string | undefined, _options: unknown, command: Command) => refreshMarkets(pluginContext(command), key));
+    market.command("enable").description("启用官方市场").argument("<key>", "只能是 official").action((key: string, _options: unknown, command: Command) => setOfficialMarketEnabled(pluginContext(command), key, true));
+    market.command("disable").description("停用官方市场：不浏览、不从它安装、不刷新").argument("<key>", "只能是 official").action((key: string, _options: unknown, command: Command) => setOfficialMarketEnabled(pluginContext(command), key, false));
     const skill = nbook.command("skill").description("管理 Skill");
     skill
         .command("init")
