@@ -1,0 +1,236 @@
+# w00038 t03 与 t04 实施计划：设计审查 r1（Sonnet，只读）
+
+被审：t03-git-install/plan.md、t04-marketplace-client/plan.md。第 0 节开发者已定的取舍不质疑，只指出实现上的漏洞。
+严重度：阻塞 = 照字面实现会得到错误行为或破坏已有合同；应改 = 有真实缺陷或安全缺口，开工前改计划；建议 = 可改可不改；未核实 = 没有把握。
+实验都在 /tmp/rev-t03 下做（真实 Bun 1.4.4、git 2.56.0、仓库里的 semver），没有改仓库文件。
+
+====================================================================
+## 一、数据格式与迁移
+====================================================================
+
+### 01 阻塞：`blocked` 不带版本，换到未封禁版本后插件仍不加载（t03 3.2、t04 0 节第 3 条与 3.4）
+- 计划位置：t03 3.2 的 `blocked: null | {market, reason, at}`、“`blocked` 不为空的插件启动时不登记”；t04 3.4 “version 或 pendingVersion 被封禁的写 blocked”“换到没被封禁的版本、或市场撤销封禁之后自动恢复”。
+- 问题：
+  1. `blocked` 是整条记录一份，不记是哪个版本被封。用户收到封禁通知后装一个没被封禁的新版本（`inventory.ts` 的 `commit` 只改 `pendingVersion`、`{...existing}` 原样带着 `blocked`），重启后 `startupPlugin` 看到 `blocked` 非空仍不登记，要等下一次市场刷新（至多 24 小时，且要服务端在跑）清掉它、再重启一次才恢复。“换版本自动恢复”在计划里没有任何一步做它。
+  2. 写入条件用“`version` 或 `pendingVersion` 被封禁”。下一次启动实际加载的是 `pendingVersion ?? version`：`version` 被封、待切换的新版本没被封时，写了 `blocked` 反而挡住好版本；反过来 `pendingVersion` 被封而 `version` 没被封时，当前运行的版本被标成不加载，而它本没被封。
+- 依据：`src/plugin-platform/backend/inventory.ts` 的 `commit`（`{...existing, pendingVersion: version}`）；`startup.ts` 的 `applyPending` 先切换、`startupPlugin` 后读登记；t04 验收映射场景 6 只写了“撤销后恢复”，没有“换版本后恢复”。
+- 建议：`blocked` 记封禁的版本范围或具体版本（`{market, versions, reason, at}`），`startupPlugin` 用“将要加载的版本”对照它，不匹配就当没封；写入只看 `pendingVersion ?? version`；`commit` 时对新版本重算（或至少清掉不再命中的项）。验收加“封禁后装未封版本、重启即加载”。这一条是 t04 “不再迁移”前提的一部分，见 07。
+
+### 02 阻塞：命令行在没有账本或状态根不存在时也报 `state-not-migrated`，破坏已有的离线合同与现有测试（t03 0 节第 2 条、3.2 末条）
+- 计划位置：“`nbook plugin` 的每个子命令先读账本，清单里还有没做完的迁移时以 1 退出、码 `state-not-migrated`”。
+- 问题：账本不存在时 `readLedger` 返回 `missing`，“按清单从头跑”，即清单里全是没做完的迁移。于是全新状态根、或状态根还不存在时，`plugin list`、`plugin install` 全部失败。已有合同与测试相反：cli.md 输出 10 与第 42 行写“只读的命令（`plugin list`）不建状态根”“不经服务端离线读写登记表”；`src/cli/cli.test.ts` 第 538 到 549 行在不存在的状态根上先 `list`（断言状态根仍不存在）、再 `install` 成功；`e2e/app-package.e2e.ts` 第 168 行同理。作者的主流程 `nbooke create` → `nbook plugin install dist/` 也是在没启动过服务端的机器上跑的，会被挡住。
+- 依据：`src/server/state-migrations/ledger.ts` 的 `readLedger`（ENOENT → `missing`）；`runner.ts` 的“全新状态根迁移什么都不改”（Spec 输出 3）。
+- 建议：判据改成“登记表文件存在且 schema 是 v1”（或账本里 0002 没 applied 且 `plugins/plugins.json` 存在且是 v1）才失败；没有登记表、或已是 v2 都照常。这样与 0002 “没有登记表的什么都不改”对称，CLI 也可以把空状态根直接写成 v2（之后 0002 是空操作）。同时写明账本 `newer-schema`、`unreadable`、未知 id 时命令行的行为（现在计划只说“没做完的迁移”）。
+
+### 03 应改：迁移 0002 写的 `origin` 与 3.3 的 `Origin` 类型对不上（t03 3.2 对 3.3）
+- 问题：3.2 写“补 `origin: {kind: "local", path: null}`”，3.3 的本地来源是 `{kind: "local"; path: string | null; file: boolean}`，`file` 必填。迁移要“钉住旧格式”（Spec 输出 7.5），照字面写就会产出读不回来的登记表：`readRecord` 的 TypeBox 校验是整表通过或整表不可用（`record.ts` 的 `RecordSchema`，`additionalProperties: false`），所有第三方插件一起不加载。
+- 建议：迁移里写全字段（`file: false`），并让 0002 的测试用 `readRecord` 读回迁移产物，不只比字节。
+
+### 04 应改：0002 的实现约束没写全：不能 import 插件平台代码、持锁语义、备份重跑（t03 3.2）
+- 问题：
+  1. Spec 的“实现合同”写迁移只依赖 Node 文件系统与 `nb-file-lock`、不 import 任何插件，且 `src/architecture.test.ts` 机检令牌。计划说“持登记表的写入锁”，但 `withRecordLock`、`RECORD_FILE` 在 `plugin-platform/backend/record.ts`，锁文件名 `.plugins.json.lock` 是该文件私有常量。迁移要自己写死锁路径（`<状态根>/plugins/.plugins.json.lock`）和 `holdLock`，并且与 `record.ts` 用同一个锁路径，否则不互斥。计划没写，也没写要加一条测试锁住两处路径一致。
+  2. `holdLock` 默认重试合计约 3 秒（`LOCK_RETRIES`：12 次、间隔 20 到 600 毫秒），拿不到返回 `locked`；迁移失败就是 78 不启动。命令行正在 `commit` 的瞬间启动服务端，会得到一次误失败。计划应写明：拿不到锁时迁移按 `io-failed` 失败还是多等一会儿。
+  3. 备份目录第一次真正被用（Spec 说“第一条迁移没用到它”）。被杀后重跑时备份文件已存在，计划没写是覆盖还是跳过；覆盖有风险（第二次读到的若已是半成品之外的 v1 没问题，但应写明“备份用 `wx`，已存在且内容与原件相同就跳过”）。
+  4. “认不出的形状记留下的数据”之后这条迁移算完成、账本写 `applied`；之后用户手工修好 v1 登记表，永远没有机会再迁。Spec 允许，但计划应写明提示语让用户知道要改成什么。
+- 建议：把 1 到 3 写进 3.2，并补测试：迁移被杀在“备份写了、替换没做”后重跑；与命令行安装并发。
+
+### 05 应改：指纹函数与现有 `directoryDigest` 重复（t03 3.2）
+- 问题：计划新建 `fingerprintDir`（路径、大小、sha256 列表再取 sha256）。`version-dir.ts` 已有 `directoryDigest(root)`（按相对路径排序、并入路径、长度与内容，取 sha256 前 16 个十六进制字符，遇符号链接跳过，逐块读），启动时 `startupPlugin` 每次都算一遍给 `installed.digest`。两个函数口径不同会各自演化，并且“本地改动”用的指纹与浏览器缓存摘要本应是同一件事。
+- 建议：复用 `directoryDigest`（必要时加长到完整 sha256，并同步改缓存键的使用方），或在计划里说明为什么要两个；同时 `startup.ts` 已经算了一遍摘要，更新预览时可以直接比对，不必再遍历一次。
+
+### 06 建议：`modified` 的定义含糊（t03 3.8）
+- “目标版本目录的指纹与记录不符”里，“目标版本”在升级预览里容易读成新版本（还没安装，没有记录）。应写成“被替换的那个已装目录（`pendingVersion ?? version`）的当前指纹与登记的 `contentHash` 或 `pendingContentHash` 不符”。另外应写：运行中的插件如果往自己的安装目录写文件（缓存），会被报成“改过”，这条提示只提示不挡，是否可接受。
+
+### 07 应改：t04 “不再迁移”的前提不成立或没写死（t03 3.2、t04 概述）
+- 问题：t04 要用的东西 t03 没留够：
+  1. 封禁要记版本（01）。
+  2. “待通知”要持久（见 20），需要在登记表或检查状态里留“已通知”标记。
+  3. `blocked.market` 记的是本地 key，而 t04 3.3 自己写“按 url 找市场（key 变了也认得）”，封禁作用范围、清除条件也应按 url 或稳定标识，不按 key（见 19）。
+  4. 预留字段在登记表里写成“只能是 null”（`signature: null; publisherVerified: null`）。以后官方站落地时把它们改成对象，同一个 v2 的旧构建读到会整表不可用（TypeBox `Type.Null()` + `additionalProperties:false`）。ADR 0068 第 4 条就是要为此留位置。
+- 建议：t03 的 schema 里 `blocked` 和预留字段按“宽读窄写”（读 `Type.Unknown()`、写 null），并在 `blocked` 内留 `versions`、`notifiedAt`、`marketUrl`；t04 开工前核对一遍，不写“不再迁移”这种断言。
+
+### 08 建议：`blocked` 一词在同一处代码里已有别的含义（t03 3.2、3.8）
+- `InstallPreview.blocked` 已是“重启后会受阻的依赖者”（`types.ts` 的 `BlockedPluginSchema`，CLI 的 `blocked`、确认框文案“受阻”），`NotLoaded` 码里 `provider-blocked` 也是依赖受阻。新加的“被市场封禁”也叫 `blocked`（登记表字段、列表项字段、`NotLoaded` 码、失败码 `plugin-blocked`）。同一个 `InstallPreview` 上可能有两个意思不同的 `blocked`。
+- 建议：封禁一律叫 `banned`（字段、码、`plugin-banned`）。成本只在改名。
+
+====================================================================
+## 二、安全边界：解包与下载
+====================================================================
+
+### 09 应改：`nbooke pack` 没用解包同一套路径与上限检查（t03 3.1 对 3.5）
+- 问题：打包用 `collectCopyRange`（`copy.ts`），它只拒符号链接与越界的 `files` 写法，不查 `uploadPathProblem`（Windows 保留名、`:`、结尾的点或空格、段长 255 字节、路径 1024 字节、大小写撞名）与 `UPLOAD_LIMITS`（1 万个文件、总 64 MiB、单个 32 MiB）。作者打出的包安装时才被 `package-invalid` 拒绝，发布后才发现。
+- 建议：`pack` 对复制范围跑同一个 `UploadPathSet` 与限额，失败当场报；顺带把解包的限额检查写成同一份函数，打包与解包不会各改各的。
+
+### 10 建议：`Bun.Archive#files()` 返回 Map，路径完全相同的两条会被合并，“撞名整包拒绝”测不出（t03 3.5、切片 3）
+- 实测（Bun 1.4.4，用 Python tarfile 造包）：`files()` 返回 `Map<path, File>`，同路径两条只剩最后一条；符号链接与硬链接条目静默丢掉；`../evil.txt`、`/abs.txt` 原样给出。所以计划里“撞名”用例，只有只差大小写或归一化形式的才能被 `UploadPathSet` 抓到，完全重复的路径已经看不见了。
+- 影响：后者只是“后一条覆盖前一条”，不构成越权，但用例要改，计划里的“已知行为”一节也应写明硬链接同样被丢。如果要真的拒绝重复条目，要自己解析 tar 头（不依赖 Bun.Archive）。
+- 另：库对损坏的 tar 会抛异常，计划应写明一律映射为 `package-invalid`。
+
+### 11 应改：第三方索引里的 `url` 允许 http 与私网地址，等于让不可信数据指挥本机去请求内网（t04 3.1、t03 3.5）
+- 问题：3.5 `download` 的规则是“只发 https，http 只许回环与私网地址”，t04 3.1 对索引里每个版本的 `url` 沿用。第三方市场（不可信）可以写 `http://192.168.1.1/…`、`http://127.0.0.1:端口/…`，用户点安装就向内网发 GET（SSRF 的弱形式：响应不回显，但会触发内网服务的 GET 副作用，错误信息和耗时也泄露存活信息）。出口 `isLocalHost` 还会对这类目标直连、绕过代理（`egress.ts` 的 `decide`）。
+- 建议：http 与回环私网只在“用户亲手输入的地址”（命令行参数、插件页输入框、镜像表的 `to`）和测试环境变量下放行；索引与 Release 应答里出现的 URL 一律要求 https 且主机不是字面回环或私网地址。需要内网市场的用户把市场索引放在内网 https 上，或配镜像。
+
+### 12 建议：重定向每一跳是否过镜像表没写（t03 3.5）
+- “先按镜像表替换前缀……重定向 manual、每跳重新经出口选路”。GitHub 的 Release 附件下载会 302 到 `release-assets.githubusercontent.com` 之类的域名；镜像表只写了 `github.com`、`api.github.com` 时，第二跳是不是替换、替换后是否回到第一跳的循环，都没写。应写：每一跳都过一次镜像表、同一次下载里每个前缀至多替换一次；至多 5 跳。
+
+### 13 建议：`Content-Encoding: gzip` 的 `.tgz` 会让校验与解包出错（t03 3.5）
+- 实测：Bun 的 `fetch` 会按 `Content-Encoding: gzip` 透明解压，即使请求头写了 `accept-encoding: identity`，服务器照样发 gzip 的也会被解开。个别镜像或对象存储会给 `.tgz` 加这个头，于是边收边算的 sha256 是解压后字节的、与登记的不符，且流给 `DecompressionStream` 的已是纯 tar。
+- 建议：响应带 `Content-Encoding` 时直接报 `source-unreachable`/`package-invalid` 并说明原因，或明确按“传输层解压后的字节”算 sha256；写进 download 的失败说明，并加一个用例。
+
+### 14 建议：解压并发与内存（t03 3.5、3.8、9 节风险）
+- 整个 `.tgz`（至多 64 MiB）读进内存，再流式解压成至多 128 MiB 的 tar，再 `files()`。暂存区同时 8 个、“全部更新”逐个暂存，但手动安装和检查更新可以并发，峰值可能到几百 MiB。实测解压到 128 MiB 就取消只要 57 毫秒，截断本身没问题。建议给“解压+落盘”加一个进程内的互斥（同一时刻至多 1 个），其余排队。
+
+### 15 应改：manifest 的 `repository` 要限定为 https，渲染要带 `noopener`（t03 3.1、3.10）
+- 问题：计划只说构建预设把 npm 写法“规范成 https 地址写进清单”；但安装的是任意第三方包，清单不一定来自这个预设，`repository` 可以是 `javascript:`、`data:`、`file:` 或 `http://` 钓鱼地址。确认框要把它做成“新窗口打开”的链接。t04 索引里的 `repository`、`homepage` 同理。
+- 建议：清单校验（`nb-runtime` 的 `plugin-manifest`）只收长度受限的 https URL，不合格就当没写（不让安装失败）；链接用 `target=_blank rel="noopener noreferrer"`，显示主机名；索引里的同类字段同规则。
+
+### 16 应改：确认框里的“发布者”不能用第三方索引自称的值（t04 3.3、3.7）
+- 问题：t04 3.3 让确认框另带“索引里的 `publisher.name`”，`displayName`、`description` 也来自索引。第三方市场可以写 `publisher.name: "NeuroBook 官方"`。信任确认是唯一的告知点（plugin-install 的“信任与授权”）。
+- 建议：发布者以清单的 `publisher` 段（插件 id 前缀）为准，并在界面标“市场自称”区分；与清单不一致（显示名、说明、仓库）时以清单为准并提示不一致。
+
+### 17 应改：安装预览应显示“来源变了”，防第三方或别的仓库顶替已装插件的 id（t03 3.8）
+- 问题：3.8 “被同 id 不同来源的安装取代时 `origin` 跟着换”，预览只有 `repositoryChanged`（清单里的 `repository`，由对方控制，很容易保持不变）。用户从 GitHub 装了 `acme.tts`，之后装一个第三方市场里同 id 的包，界面只写“升级”，来源悄悄换了。
+- 建议：`InstallPreview` 加 `originFrom`（已装的来源）并在 `origin` 不同时必弹警告行（命令行也要 `--yes`）。“同一来源、同一 id 已确认过信任”的免弹框条件（t03 0 节第 4 条）应写成“来源记录完全相同”，不是“id 相同”。
+
+### 18 建议：一键更新免弹框时，把“贡献类别增加”也当作要提醒的事（t03 0 节第 4 条、3.9）
+- 开发者已定“没有要提醒的事就直接装”，不质疑；但“要提醒的事”现在只有受阻、本地改动、仓库地址变。仓库被转让或维护者账号被盗时新版本可以加服务端代码与 Agent 工具，用户一键点过。便宜的加强：对比新旧 `contributes` 摘要，新增了“服务端代码”、新增了 Agent 工具或设置了新的 `activationEvents` 时当作要提醒；GitHub 来源另在来源记录里存 Release 上传者的数字 id（Release JSON 的 `author.id`），变化时弹框。这是实现层的补强，不改第 4 条的取舍。
+
+====================================================================
+## 三、封禁与市场（t04）
+====================================================================
+
+### 19 应改：移除市场、停用官方市场之后，已写下的 `blocked` 没有人清（t04 3.2、3.4）
+- 问题：`blocked` 只在“这个市场刷新成功”时清除（3.4 第二条）。`removeMarket(key)` 删了缓存和记录，之后再没有这个市场的刷新，由它写的 `blocked` 永远在；“被封禁的版本不能强行启用”（0 节第 3 条），用户只能卸载或装别的版本。官方市场只能停用不能删，停用后同理（而且停用的官方市场是否还拦“任何来源安装官方封禁的 id”，3.4 也没说）。另外 `blocked.market` 存的是 `key`，市场删了重加会换 key（3.2 的 `-2` 后缀），key 对不上。
+- 建议：`removeMarket` 在同一个提交里清掉 `blocked.market` 等于它的项；官方市场停用时“清掉由它写的封禁”还是“保留”写明一个答案；封禁的归属用索引 `url`，不用 key。
+
+### 20 应改：“待通知”没有持久化，且命令行写下的封禁永远没有通知（t04 3.4、3.8）
+- 问题：3.4 写“新封禁的插件记进待通知”“服务端在交出后标为已通知”，没说存在哪。
+  1. 若在服务端内存里：服务端重启（包括用户点“立即重启”）、或刷新时没有任何窗口，通知就丢了；封禁照样生效，用户不知道插件为何没了，只能在插件页看到那一行。第 9 条要求“立即停用并通知用户”。
+  2. 命令行 `plugin market refresh` 也写 `blocked`，“不处理通知”（3.8）；之后服务端的定时刷新看到 `blocked` 已经存在，不再是“新封禁”，所以这条永远不会通知。
+  3. `notices({})` 取走后才标记，窗口收到却没来得及显示（关页面）也丢。
+- 建议：在登记表 `blocked` 里留 `notifiedAt: null | 时刻`（或服务端检查状态里留已通知集合，持久），`notices` 返回所有 `notifiedAt` 为空的，窗口显示后再回一个 `ackNotice` 才写入。这样命令行写的、重启前没人看到的都能补发。
+
+### 21 应改：多个市场同时封禁时只记一条，一方撤销会让另一方的封禁短暂消失（t04 3.4）
+- “写 `blocked: {market, reason, at}`（第一条命中的）；原来由这个市场写的 `blocked` 现在不命中了就清掉”。官方与第三方都封同一插件时登记表里只有一条；官方撤销时清掉它，第三方的仍在索引缓存里却没记录，直到第三方下一次刷新（至多 24 小时）才重写，这期间重启会加载被封禁的版本。
+- 建议：每次刷新后用全部已缓存市场的封禁重算整份结果，不做逐市场的增量；`blocked` 记所有命中的来源，或记最严的一条并在重算时保持。
+
+### 22 应改：封禁范围的 semver 写法没写，`"*"` 对预发布版本不命中（t04 3.1、3.4）
+- 实测（仓库里的 semver）：`semver.satisfies("1.0.0-beta.1", "*")` 为 false，加 `includePrerelease` 才为 true；`^1.0.0` 对 `1.2.0-rc.1` 也为 false。`bannedBy` 若直接用 `pluginVersionSatisfies`（`shared/versions.ts`，注释写明按 semver 缺省规则不匹配预发布），“`"*"` 是全部”就挡不住预发布版本、`+dev.` 的构建元数据版本以外的预发布，封禁可以被换个预发布号绕过。另外 `blocked` 项的 `versions` 写法不合格（`semver.validRange` 为 null）时计划没写怎么办（3.1 只写了插件条目与版本项的宽容）。
+- 建议：封禁判断用 `includePrerelease: true`；`"*"` 直接特判为全部；`versions` 不合格的封禁项记进问题清单并跳过，不让整份索引作废；`reason` 长度设上限（例如 500 字符，超出截断），免得 8 MiB 里的一条把登记表撑大、通知文本溢出。
+
+### 23 应改：按 id 安装时官方有这个 id 但没有兼容版本，不能回退到第三方（t04 0 节第 4 条、3.3）
+- 问题：计划只写“官方优先；官方没有、第三方有两个以上时要写 `<市场>:<id>`”。官方有这个 id、但最新版要求更新的 NeuroBook（无兼容版本）时，是报 `no-compatible-version` 还是继续看第三方？若继续看，第三方写一个同 id、宽松 `engines` 的版本，就是经典的依赖混淆：用户照官方文档敲 `nbook plugin install acme.tts`，装到别人的代码。
+- 建议：规则写成“官方市场里有这个 id（不论版本是否兼容、是否被封禁）就只看官方；官方没有这个 id 时才看第三方；只有一个第三方有时也要显示‘第三方市场’并在命令行要 `--yes`”。验收场景 4 补这一例。
+
+### 24 应改：官方市场“尚未开放”会掩盖真实故障（t04 3.2）
+- “官方市场从来没取成功过时，任何失败都记为 `unavailable`”。DNS 或代理配错、TLS 被拦截、索引 `schema` 变成 v2（官方站以后升格式）、下载超限，对从没成功过的用户全是“尚未开放”，永远没有可行动的提示；官方站上线之后，旧客户端就静默地没有市场。
+- 建议：只把“主机名解析不到、404、连接被拒”之类归为 `unavailable`；`index-invalid`、未知 `schema`、5xx、超时照常报失败（未知 `schema` 写“需要更新 NeuroBook”）。官方站一上线就把 `unavailable` 的特判整段删除。
+
+### 25 应改：市场的本地 key 来自不可信的索引 `name`，要防 Windows 保留名与重名竞争（t04 3.2）
+- 缓存文件名是 `markets/<key>.json`，key 取索引的 `name`（模式是小写字母、数字、连字符）。`con`、`nul`、`aux`、`com1` 都符合模式，Windows 上 `markets/nul.json` 打开的是设备；`official` 是保留的，`name: "official"` 的第三方市场要拿到 `official-2`，这条规则只写了一半（“`official` 留给官方市场”）。另外“与已有重名加 `-2`”在 `replaceLocked` 的 `decide` 里算才安全，先算好再写会让服务端与命令行同时添加两个市场时撞同一个 key。
+- 建议：key 过 `uploadPathProblem` 的 Windows 规则或直接用 `m-<索引 url 的短哈希>`，显示用 `name`；key 的分配放进 `decide` 回调。
+
+### 26 建议：`notices` 的合同版本归属不一致（t03 3.8 对 t04 3.6）
+- t04 3.6 写“`nbook.plugins/registry` 加 `notices`（随 t03 那一版一起升）”，但 t03 3.8 列出的新方法没有 `notices`，t03 先合入后 t04 加就是再升一版。现状合同版本是 7（`contracts.ts`，t02 已升），t03 升到 8，t04 又要 9。应在两份计划里写同一个版本号序列，或者让 t03 的 8 一次留够（含 `notices`、`markets` 需要的 `origin`/`blocked` 字段）。
+
+### 27 建议：新写方法的授权没写（t03 3.8、t04 3.6）
+- plugin-install Spec 第 36 行与“信任与授权”：安装、启停、卸载、升级只允许插件所有者，其它用户 403。新增的 `stage`（服务端发网络请求、写磁盘、起 git）、`stageUpdate`、`checkUpdates`、`setPinned`、`add`/`remove`/`setOfficialEnabled`/`refresh` 都应同样限定；`browse`/`search` 对登录用户可见即可。我没在代码里找到现有 `install` 的角色检查的具体位置（`grep` 插件所有者无结果），未核实现状怎么执行；计划应写“与 `install` 同一道检查”。
+
+====================================================================
+## 四、git 子进程与 GitHub
+====================================================================
+
+### 28 应改：`#ref` 为提交时 `git clone --branch <sha>` 不可行（t03 3.7）
+- 实测（git 2.56.0，本地 file 仓库）：`git clone --depth 1 --branch <40 位 sha> --single-branch file://…` 报 `Remote branch … not found in upstream origin`，退出 128；同样的命令对标签可用。计划写“`#ref` 是分支或提交时直接克隆它”，提交这一半做不到。
+- 建议：提交用 `git init` + `git fetch --depth 1 origin <sha>` + `git checkout FETCH_HEAD`（GitHub 与多数服务允许按 sha 取，不允许时报 `git-failed` 说明）；或者本期只支持标签与分支，写明提交是后续。分支装上“即固定”之后取消固定，检查更新的候选来自标签，对分支来源没有意义，应写明取消固定对分支来源不可用或改成“跟踪分支头”。
+
+### 29 应改：git 子进程的环境加固不够，用户环境与全局配置能放宽或挂住它（t03 3.7）
+- 问题与验证：
+  1. 协议白名单只靠 `-c protocol.allow=never` 加放行。环境变量 `GIT_ALLOW_PROTOCOL` 优先于配置（实测：设 `GIT_ALLOW_PROTOCOL=file` 后，即使 `-c protocol.https.allow=always`，https 仍报 `transport 'https' not allowed`）。用户环境里若设了 `GIT_ALLOW_PROTOCOL=ext:https`，`ext::` 就放开了。子进程环境必须显式设置 `GIT_ALLOW_PROTOCOL=https:ssh`（需要 file 时加上 file），并清掉 `GIT_SSH`、`GIT_PROXY_COMMAND`、`GIT_CONFIG_*`（`GIT_CONFIG_COUNT` 注入的配置）等。
+  2. `ssh` 的口令与主机密钥提示是直接打开 `/dev/tty` 的，`GIT_TERMINAL_PROMPT=0` 管不到。`nbook start` 在前台终端运行时，ssh 地址会在用户的终端里弹“Are you sure you want to continue connecting”，卡到 2 到 10 分钟的截止。应加 `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`（保留用户在 `~/.ssh/config` 里的配置），Windows 与桌面版无控制终端的另说。
+  3. 凭据：Windows 默认装的 Git Credential Manager 在 https 失败时会弹图形登录窗，不看 `GIT_TERMINAL_PROMPT`；应加 `-c credential.helper=`（本期不支持私有仓库，GitHub 令牌是明确“不做”）与 `GCM_INTERACTIVE=never`。
+  4. `-c core.symlinks=false` 对；另应 `-c filter.lfs.smudge= -c filter.lfs.process= -c filter.lfs.required=false` 并设 `GIT_LFS_SKIP_SMUDGE=1`，计划把 LFS 写成“不做”，但装了 git-lfs 的机器上克隆会去执行 lfs 过滤器、联网拉大文件，超出出口与大小管控。
+  5. 来源写法里的 URL 以 `-` 开头时会被当成选项（`--upload-pack=…`）：命令里要用 `--` 隔开，解析时拒绝以 `-` 开头的 URL 与 scp 写法里主机名以 `-` 开头的。
+  6. 放行协议应只放用户写的那一种，不是三种全放：`protocol.allow=never` 之后只开 `parseSourceSpec` 解出的 scheme；`file://` 只在用户直接写 `git+file://` 时放，避免 https 服务器经 insteadOf 等路径转到 file。
+- 建议：把以上写进 3.7 的“每次调用 git 都带”；最低 git 版本（路径检出相关的漏洞在较老版本里存在）写进 `git-unavailable` 的判断，具体版本号我没有核实。
+
+### 30 应改：git 来源绕过了 `UPLOAD_LIMITS`，克隆大小没有上限（t03 3.7、3.8）
+- 问题：GitHub 与插件包走 `unpackPackage` 才会过 `UploadPathSet` 与限额；git 来源克隆出的目录直接当 `inspect/install` 的安装源，`collectCopyRange`/`copyRange` 不查文件数与总字节（`inventory.install` 对本地文件夹也没有）。恶意或误填的大仓库：克隆（2 或 10 分钟截止，没有字节上限）占满临时盘，再被复制进安装目录。
+- 建议：克隆用 `--filter=blob:limit=…` 或边克隆边轮询目录大小，超过 64 MiB 就杀；复制前对 `collectCopyRange` 的结果跑 `UploadPathSet` 与限额（可以做进 `inventory.prepare`，对所有来源一致，本地文件夹也受益）。
+
+### 31 应改：子进程树的清理与服务端 `stop()` 的覆盖面（t03 3.7、3.8、3.9）
+- 问题：
+  1. “中止或超时结束子进程”只杀 `git` 本身；`git clone` 会起 `git-remote-https`、`ssh`、`git-lfs` 等子进程，杀父进程留下孤儿继续下载。仓库已有 `packages/owned-process`（POSIX 进程组、Windows Job Object）但计划没提，旧应用在用、新应用没用；选型表否决了别的做法却没评估它。
+  2. 3.8 只写了“`stop()` 也取消进行中的 `fill`”。检查更新的调度器（每小时的定时器、四路并发的检查、git 克隆）、t04 的市场刷新、`stage` 的网络请求，都没写收尾：服务端收到 SIGTERM 要等最长 10 分钟的克隆；桌面壳强制结束时留下 git 孤儿与半个临时目录。
+- 建议：调度器与每个在途请求持有同一个 `AbortSignal`，`stop()` 取消它并等收尾；git 子进程用独立进程组（POSIX `detached` + 负 pid 杀，Windows `taskkill /T`）或复用 owned-process；临时目录在 `finally` 与服务端启动时回收。
+
+### 32 建议：GitHub Release 列表只取 30 个、非 semver 标签与资产名规范化（t03 3.6）
+- `per_page=30` 不翻页；仓库发布过很多版本，最新的兼容版本在 30 个之外时会误报 `no-compatible-version`。Release 的“从新到旧”的依据没写（GitHub 默认按创建时间，不是 semver）；标签不是 semver 时怎么排没写。建议：按 `包说明.version` 的 semver 选择，Release 顺序只作遍历顺序；翻页至多 3 页并记已知限制。
+- 资产名：包文件名是 `<id>-<版本>.nbook.tgz`，版本含 `+构建元数据`（`semver.valid` 允许）时，GitHub 会改写上传的资产名里的特殊字符（我记得 `+` 会被换成点，未核实），包说明里的 `file` 就与实际资产名对不上，计划 3.5 又把“文件名对不上”判为 `package-invalid`。建议 `pack` 的文件名不带 `+` 部分，或比较时只比版本与 id。
+
+### 33 建议：GitHub 限额的消耗与命令行 `outdated`（t03 3.6、3.9、3.11）
+- 命令行 `plugin outdated` 与 `update`“立即检查（不写服务端的检查状态）”：没有 ETag 缓存、没有包说明缓存，每次都发满请求，几十个 GitHub 来源的人敲一次就用掉一小时的 60 次。建议命令行至少读（不写）服务端的 `updates.json` 作 ETag 与缓存，或者自己写 CLI 专用的检查状态文件（不与服务端抢）。另外二级限流（403 带 `retry-after`）也要映射为 `rate-limited`，现在只处理了 `x-ratelimit-remaining: 0`。
+
+====================================================================
+## 五、跨进程、时序与设置
+====================================================================
+
+### 34 应改：`mirrors`、`autoCheck` 的设置层级、校验与入口没写（t03 0 节第 5、7 条，3.8）
+- 问题：
+  1. 镜像表决定插件下载去哪，也让 sha256 失去独立性。设置项必须只允许用户层（同 `networkSettings` 三项的 `layers: ["user"]`，注释写“指定网络出口与联网行为的项不让项目层改”）；计划没写层级。项目层 `.nbook/settings.json` 随作品目录走，别人给的作品能改镜像就能劫持下一次插件下载。
+  2. 镜像 `to` 的校验（只收 https，或回环/私网 http）、`from` 与 `to` 的上限与条数没写；命令行“读不懂按缺省”应与服务端同一份 schema。
+  3. 在哪里编辑镜像表没写：设置窗口的通用表单对对象数组的支持、还是插件页的专门区域；t03 的切片里没有任何一片做“设置项声明与页面”。切片 4 的假 GitHub 测试靠镜像表接入，e2e 也要写 `settings.json`。
+  4. 命令行读 `<状态根>/settings.json`（`layer-file.ts` 确认是用户层文件），不读项目层；这点是对的，应在 Spec 写明。
+- 建议：补一个小切片“设置项”：声明 `nbook.plugins/mirrors`、`autoCheck`（`layers: ["user"]`、schema）、在哪个页编辑，并写进 egress Spec。
+
+### 35 建议：检查更新、暂存与刷新的单飞与同一暂存区名额（t03 3.8、3.9；t04 3.2）
+- 定时检查与手动“检查更新”、`stageUpdate`、市场刷新可以并发，同一个 `updates.json`、同一个缓存文件被两个任务读改写，结果取决于完成顺序。建议每类任务一个单飞（进行中再请求就复用同一个 Promise）。`PluginUploads.ensureCleared` 是“第一次接收之前清空整个暂存区”，`adopt` 也要先等它，否则第一次 `stage` 的目录可能被清空（`uploads.ts` 里清空在 `receive` 里做，新方法要走同一条路）。
+
+### 36 建议：上传单个 `.nbook.tgz` 的上限与现有上传帧的上限不一致（t03 3.10、0 节第 6 条）
+- 页面拖入单个插件包走上传：`UPLOAD_LIMITS.maxFileBytes` 是 32 MiB，而包上限 64 MiB。32 到 64 MiB 的包可以经命令行与下载安装、不能拖入。要么上传路径对这种情形放宽，要么在文档里写明。另外页面如何告诉服务端“这是一个包而不是只含一个文件的文件夹”（按扩展名判断会把单文件文件夹误判）也没写。
+
+### 37 建议：同版本换来源被 `already-installed` 拦住（t03 3.8）
+- `conflict()` 只看版本：迁移来的本地 1.0.0 想改成跟踪 GitHub 的 1.0.0（那样才会收到更新）必须先卸载。卸载保留私有数据，所以可行，但 0 节第 18 条“更新按来源走”之后这是最常见的操作。建议允许“只换来源、不换版本”的安装（不动目录，只改登记表的 `origin`），或者在文档写明先卸载。
+
+### 38 建议：命令行不认迁移状态之外的版本差（t03 3.2）
+- 全局安装的旧 `nbook` 命令（`bun add -g`）遇到已迁移的 v2 登记表时，`readRecord` 返回“不符合 nbook.plugins/v1”，说明是 `registry-failed`，用户看不懂。新命令对 v1 的有 `state-not-migrated`；旧命令对 v2 的没有办法改，只能在 Spec 的已知限制里写一句，或者发布说明里写。
+
+====================================================================
+## 六、依赖与命名、验收映射、其它
+====================================================================
+
+### 39 建议：`plugin-sdk/pack-plugin.ts` 与现有 `plugin-sdk/pack.ts` 的名字（t03 3.1、切片 1）
+- `plugin-sdk/pack.ts` 已存在，是 SDK 包自己的构建脚本（`bun run build:sdk`，615 行），`pack.test.ts` 测它。新增“打插件包”的 `pack-plugin.ts` 与测试 `pack-plugin.test.ts` 很容易被误读、误搜。建议 `plugin-sdk/package-plugin.ts` 或 `plugin-package.ts`，命令名仍叫 `nbooke pack`。
+
+### 40 建议：计划里引用的机制逐个核对结果
+- 存在且语义与计划一致：`installedManifest`、`missingEntries`（`backend/version-dir.ts`）；`catalogProblemsIn`（`backend/catalogs.ts`）；`collectCopyRange`、`copyRange`（`backend/copy.ts`）；`uploadPathProblem`、`UploadPathSet`、`UPLOAD_LIMITS`（`shared/plugin-upload.ts`）；`replaceLocked`、`holdLock`（`nb-file-lock`）；`createEgress`、`fetchFor`（`nb-host/src/network/egress.ts`，不碰重定向）；`readLedger`、`STATE_MIGRATIONS`；`compareVersions`、`engineAccepts`（`shared/versions.ts`）；`networkKey`、`settingsKey`；`registrySchema`（`src/plugin-platform-profile.ts` 第 55 行）。
+- 存在但计划当成没有：`directoryDigest`（05）、`packages/owned-process`（31）。
+- 计划新建、与现有同名风险：`pack-plugin.ts`（39）。
+- `PluginManifest` 目前没有 `repository`（`nb-runtime/src/plugin-manifest/schema.ts`），要改的是通用内核包，Spec 的“输入表”之外还要给 nb-runtime 的测试。
+- `ClaimOptions.requests`（`nb-host/src/server/claim.ts` 第 120 行）存在，但两份计划都没有用到，不是依赖。
+- `Bun.Archive`：存在；`new Bun.Archive({路径: 内容}, {compress: "gzip"}).bytes()` 可用；两次打包字节相同（我的实验是同一份对象输入，计划写的“两次字节不同”可能只发生在用文件当输入时，不成立也无妨，若能做成可复现，包的 sha256 在重复构建间稳定，对 CI 有用）。`new Bun.Archive(gz)` 直接收 gzip，所以“先自己解压”的原因只能是上限控制，应在计划里这样写。
+
+### 41 建议：验收映射缺的项（t03 第 6 节、t04 第 7 节）
+- t03：第 0 节第 7 条 `autoCheck` 关闭后只在手动检查时联网（没有场景）；第 0 节第 4 条一键更新“弹框与不弹框”的各条件（场景 7 只写了目标移动、本地改动）；`pin`/`unpin` 的界面与取消固定；第 0 节第 5 条镜像对 `api.github.com`、重定向各跳；“迁移后命令行与服务端读得回来”（03）；设置项的层级（34）；`state-not-migrated` 的反例（没有账本、没有登记表）（02）。
+- t04：“换到未封禁版本后恢复”（01）、“移除市场与停用官方后的封禁”（19）、“命令行写下的封禁补发通知”（20）、“官方有 id 但无兼容版本不回退第三方”（23）、预发布版本被 `*` 封禁（22）、“官方市场从没成功过的各种失败”（24）。
+- 另外 smoke：`scripts/smoke-server.ts` 的 S11 与 `desktop/scripts/smoke-update.ts` 都引用 `STATE_MIGRATIONS` 与账本，state-migrations Spec 的 Smoke 写了“夹具状态根的升级”；加 0002 后应加一份带 v1 登记表与已装插件的夹具，计划切片 2 只提了 `upgrade-fixtures.test.ts`。
+
+### 42 建议：来源写法解析的几处边角（t03 3.3）
+- Windows 路径 `C:\x` 不存在时落到“市场写法 `<市场>:<id>`”，报出的错误莫名其妙，应先判盘符；`https://github.com/o/r/releases/tag/v1.2.0`、`https://github.com/o/r/tree/main` 这类用户常粘贴的页面地址应能解析（取 tag）或给明确提示；`o/r` 与本机相对目录同名时的提示已写。
+
+====================================================================
+## 总结
+====================================================================
+共 42 条：阻塞 2、应改 21、建议 19。
+
+阻塞：
+- 01 `blocked` 不带版本：用户装了未封禁的新版本，重启后仍不加载，要等下一次市场刷新再重启（并且写入条件用 `version` 或 `pendingVersion` 任一被封，会误挡好版本）。
+- 02 命令行遇到“没有账本”也报 `state-not-migrated`，全新或不存在的状态根上 `plugin list` 与 `install` 全部失败，违反 cli.md 输出 10 与现有 `cli.test.ts`、`app-package.e2e.ts`；判据应改成“登记表存在且为 v1”。
+
+最该先处理的应改：
+- 安全：29（git 的环境变量、ssh 的 /dev/tty 提示、凭据弹窗、LFS、`--` 与协议只放一种）、30（git 来源绕过大小与路径限额）、11（索引里的 http 与私网 url 可当 SSRF）、23（官方有 id 但无兼容版本时回退第三方，依赖混淆）、16 与 17（确认框用了索引自称的发布者；来源被顶替时预览不提示）、15（`repository` 要限 https）、34（镜像表与自动检查要只限用户层）。
+- 数据与迁移：03（迁移写的 `origin` 少了 `file` 字段，登记表会读不回来）、04（迁移不能用插件平台代码，锁路径要钉住、备份重跑）、07（t04 “不再迁移”的前提不成立：需要版本、已通知标记、按 url 归属，预留字段别写成只能 null）。
+- 封禁时序：19（移除或停用市场后 `blocked` 无人清）、20（待通知不持久，命令行写下的封禁永远不通知）、21（多个市场封禁只记一条）、22（`*` 对预发布版本不命中）、28（`git clone --branch <sha>` 实测不可行）、31（子进程树与 `stop()` 没覆盖调度器和 git 孤儿）。
+
+验证过的实验（都在 /tmp/rev-t03，不在仓库内）：Bun.Archive 的 files() 是 Map（同路径合并、链接条目被丢、`../` 与绝对路径原样给出）；解压到 128 MiB 取消只要 57 毫秒；fetch 会透明解开 Content-Encoding gzip；semver 的 `*` 不命中预发布；git `--branch` 不收 sha、`GIT_ALLOW_PROTOCOL` 压过 `-c protocol.*.allow`。
+没有把握（已标未核实）：新增写方法的角色检查在现有代码里怎么执行（27）、GitHub 对资产名里 `+` 的改写（32）、git 最低版本号（29）。

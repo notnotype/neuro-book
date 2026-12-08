@@ -1,0 +1,354 @@
+# w00038 独立设计（只读调研，未读 t03、t04、t05 的 plan.md 与 t03 evidences）
+
+读过：Work README、ADR 0068 与 0022、plugin-install、plugin-manifest（相关节）、state-migrations、cli（plugin 节）、network/egress 的 Spec，
+调研 2026-10-30-plugin-marketplace-survey；代码 plugin-platform/backend（inventory、record、uploads、version-dir、startup）、
+plugin-platform/shared（versions、plugin-upload）、plugins/plugins 的服务端入口与合同、src/cli/plugin.ts、plugin-sdk/cli.ts 与 pack.ts
+（后者打的是 SDK 自己，不是插件包）。
+
+一次真实探测（2026-12-08，本机出口 IP 152.78.0.24，未登录）：
+- `api.github.com/repos/oven-sh/bun/releases` 第一次返回 200，随即 `x-ratelimit-remaining: 0`（限额 60），之后同一地址带 If-None-Match 也是 403
+  “API rate limit exceeded for 152.78.0.24”。就是说未登录 60 次每小时是按出口 IP 算的，同一个网络里别的程序（或别的 NeuroBook 用户）就能把它用光，
+  不是“我们自己每天几次”能保证够的。
+- 同一时刻 `https://github.com/oven-sh/bun/releases/latest` 回 302（Location 是 /releases/tag/<标签>），`https://github.com/oven-sh/bun/releases.atom` 回 200 且带 ETag，
+  都不占 API 限额。
+- 本机 Bun 1.4.4 的 `Bun.Archive` 对含 `../evil.txt`、`/abs-evil.txt` 的 tar.gz 解包时把路径剥成目标目录内的相对路径、对符号链接不落盘；
+  `files()` 的键保留 `../evil.txt` 原样（所以仍要自己先验名字，不能把安全交给解包）。fflate、semver、fast-xml-parser、typebox 已是 neuro-book 的依赖。
+
+======================================================================
+第一部分：质疑（按“拉远看”的六个视角）
+======================================================================
+
+## 1. 反对与精简
+
+Q1.1 “GitHub 来源”“别的 git 服务”“离线包”“市场”是四套来源，会写成四套“解析、下载、校验、记录、更新检查”。
+  追根：它们回答的是同一个问题——“给定一个来源，有哪些版本，每个版本的包在哪、哈希是什么、要求哪一版 NeuroBook”。
+  市场索引已经回答了这个问题，GitHub Release 与 git 标签可以各自合成出同一形状的“候选版本表”。所以内核只应有一个形状
+  `Candidate {version, engines, url|gitRef, size, sha256?}` 和一个入口 `选版本 → 取包 → 现有的 inspect/install`，来源只是“怎么得到候选表”的适配器。
+  这也决定了下面的方案：不要为每种来源各写一条安装路径。
+
+Q1.2 现有的安装只认“服务端上的一个文件夹”（`inventory.inspect/install(path)`，另有“上传暂存区”）。远程安装不需要新的提交路径：
+  下载、校验、解包到一个暂存文件夹，再走现有的 `inspect` 与 `install`，提交点、登记表锁、崩溃恢复、升级预览、受阻插件提示全部复用。
+  新增的只有“来源信息怎么带进提交点”。如果方案另写一条“下载后直接装”的路径，等于把 plugin-install 的提交点表再做一遍。
+
+Q1.3 “别的 git 服务调用本机 git”值不值得做？成本：要探测 git、不能让 git 卡在凭据提示、要让 git 走应用的代理设置（egress 只管 fetch，不管子进程）、
+  要防仓库带来的 LFS、子模块、钩子与过滤器、克隆体积；要求作者把构建产物提交进仓库（污染历史与审查），与“GitHub 只认 Release 附件”不对称。
+  更省的替代：任意 https 地址的插件包 + `--sha256`（Gitee、GitLab、自家服务器的 Release 附件都能用，不要 git）。
+  但开发者 2026-12-08 已定“别的 git 服务调用 git”（第 14、20 条）；我不替他驳回，只建议它排在最后一片、可以单独推迟，并在方案里把它的安全开关写全（见方案第 7 节）。
+
+Q1.4 “检查更新”不应是一套独立机制。更新检查就是“按已记录的来源再取一次候选表，看有没有比当前有效版本新且兼容的”，
+  它与安装时的选版本是同一个函数。每天一次的定时器只是“对每个来源调用一次 refresh”。不要为 GitHub、git、市场各写一个检查器。
+
+Q1.5 “固定版本”只要一个布尔值：固定后更新检查仍然查（只是不再标红、不给一键更新），这样安全修复还能被看到。不要做“固定到范围”。
+
+Q1.6 签名、发布者认证、评级：只留字段是对的，但“留”要写成“索引条目与安装记录里有一个原样保存的未解释对象”，不要现在就设计 `signature` 的子结构，
+  否则会把以后的算法选择提前写死（ADR 0068 第 4 条也是这个意思）。
+
+## 2. 成本
+
+Q2.1 GitHub API 的限额：上面的探测说明 60 次每小时按出口 IP 计，共用网络里不可靠；而更新检查是“后台自动做的事”，
+  撞限额时用户看到的是“检查失败”，却不知道为什么。方案应当优先走不占限额的入口（`releases.atom`、固定文件名的 Release 附件），
+  只在必要时才用 API，而且不能依赖 API 才能工作。
+Q2.2 下载与解压的资源：解压炸弹、超大包、几万个小文件。必须在下载中数字节、在解压前看声明的大小、解压后的总量也设上限；
+  现有上传已有一套上限（10000 个文件、总 64 MiB、单个 32 MiB）和路径规则，远程包应当用同一套，不另立一套数字。
+Q2.3 主线程：服务端有 10 秒卡死看门狗，同步解压 64 MiB 不会超，但同步 `unzipSync` 会卡住别的请求；用 fflate 的异步 `unzip`（工作线程）或分段，别在主线程里长时间同步。
+Q2.4 市场索引每天每个市场一次条件请求（ETag 或 If-Modified-Since），索引上限几 MB；不要为每个已装插件各发一次请求。
+Q2.5 开发成本：规模最大的是“插件页的市场浏览与市场管理”和“更新检查的状态呈现”，不是下载逻辑。切片要把它们分开，先让命令行与最小的页面入口可用。
+
+## 3. 使用者体验（用户与插件作者）
+
+Q3.1 作者要为“发布”做的事越少越好：一条 `nbooke pack`，产出放进 Release 的文件；GitHub Actions 里只是 `bun run build && nbooke pack` 再上传。
+  如果要求作者手写校验和或手工编辑索引，会没人发布。所以 `pack` 要同时产出包与“发布描述”（含 sha256、engines），并自己验一遍“这个包能被安装”。
+Q3.2 用户“输入什么”要少且可猜：粘贴 GitHub 仓库网址就应该认得；不要要求记 `github:` 前缀；市场里的插件就写 id。
+Q3.3 版本选择是用户最容易困惑的地方：“最新版装不上”要说清楚原因（要求更高版本的 NeuroBook）而不是“没有找到”；已经装上的插件有更新但新版本不兼容，要显示出来，而不是沉默。
+Q3.4 第三方市场里的插件与官方的外观要区分，同一个 id 出现在两个市场时不能由程序悄悄选一个（依赖混淆：第三方市场冒用官方 id）。
+Q3.5 国内用户：GitHub 慢。镜像要一条规则管所有地址（索引、描述、包、git 地址），而不是“GitHub 镜像”“市场镜像”各一个设置；并且在确认框里写明“这次经由镜像 X 下载”，
+  因为镜像送来的哈希不能证明包没被镜像改过——哈希只能防传输损坏，不能防镜像本身（这一点要对用户和文档诚实）。
+
+## 4. 迁移与兼容
+
+Q4.1 登记表 `plugins.json` 的条目是 `additionalProperties: false`，且 `schema` 是字符串 `nbook.plugins/v1`。
+  给条目加字段，旧版本读到会判整表“不符合”，第三方插件全部不加载（`registryProblem`）。
+  处理办法有三种：改 schema 并走状态迁移（装回旧版会被 79 拦下，代价是降级一律被拒）、新字段另放一个旁路文件（旧版本读不到、安全，但两个文件要保持一致）、
+  加可选字段且不迁移（缺字段就是“本地来源”，只有“用了新功能后再降级”才会撞墙，撞墙的表现是明确的“登记表不符合”）。
+  我选第三种并把限制写进 Spec（理由见方案第 2 节）。需要开发者确认：ADR 0068 后果一句“格式变化按迁移”按字面会走第一种。
+Q4.2 已装的第三方插件没有来源记录：一律当“本地”，不检查更新，不需要搬迁；不要为它们编造来源。
+Q4.3 包格式一旦发布就是公开合同：包要自描述（根上就是 `nbooke build` 的产物，`package.json` 在根），
+  描述文件与索引条目用同一个版本化的 schema，字段只增不改，未知字段读时忽略、写时原样带上（同账本 schema 1 的规则），这样预留字段不需要迁移。
+Q4.4 包的容器格式（zip 还是 npm 的 tgz）以后可能想换：读包的入口按魔数分辨（`PK` 与 `1f 8b`），写包只写一种，换格式时不破坏已发布的包。
+
+## 5. 可观测与排障
+
+Q5.1 每次远程动作要有一条诊断记录：来源、解析出的版本、下载的主机与字节数、哈希是否一致、拒绝的原因码。现有的 `plugins.install.*` 事件只记本地路径。
+Q5.2 失败码要能区分“网络（带 egress 的 proxy-* 码）”“来源本身的问题（没有 Release、没有描述文件、索引不合格）”“包的问题（哈希不符、包不合规、超限）”“兼容（没有兼容的版本）”，
+  界面按码写一句人话，详情给出要点（例如“最新的 2.0.0 要求 NeuroBook ^0.16”）。
+Q5.3 更新检查要记“上次检查时间、每个来源的结果或原因”，插件页能看到，命令行 `plugin list` 也能看到；撞限额时写“GitHub 限额，约 HH:MM 再试”，不是一个笼统的“失败”。
+Q5.4 被封禁而停用的插件必须在列表里写明“被谁、为什么、什么时候”，因为它被停用时用户可能不在场。
+
+## 6. 长期维护
+
+Q6.1 来源适配器要小而可替换：以后加 npm、Gitee Release、GitLab Release 只是再加一个“产出候选表”的适配器，不动安装、更新、登记表。
+Q6.2 官方站上线前后，客户端不应发版才能切换：官方市场的地址已定，只有“是否已开放”要有一个明确的开关。我倾向写成代码里的一个常量，并写明“官方站上线时翻它”；
+  不做“每次启动试探一下，失败就当没开放”：那样在被墙的网络里会把“连不上”误报成“尚未开放”。
+Q6.3 封禁列表是安全能力，作用范围写错会成为攻击面：任何第三方市场都能让用户机器上的任意插件被停用，这是拒绝服务；
+  所以封禁的作用范围要按“谁有权封谁”划定（方案第 6 节）。
+Q6.4 市场条目里的 `url` 可以指向任何 https 主机，包的真实性只靠索引里的 sha256；索引本身若经镜像取得就没有独立来源。
+  这是“完全信任”模型下可以接受的，但文档要写，不要让界面暗示“已校验=安全”。
+
+======================================================================
+第二部分：方案
+======================================================================
+
+总形：一个“候选版本”的统一形状，四个来源适配器（离线包、GitHub、市场、git），一条下载校验解包管线，一条现有的 inspect/install 提交路径，
+一个每天一次的刷新作业。远程安装不新增提交路径：远程来源取回的包被解到“上传暂存区”，页面与命令行再用现有的 `inspect`、`install`；
+来源信息由服务端随暂存项保存，安装时服务端自己取，不由客户端传（客户端传的“来源”可伪造成官方市场）。
+
+## 1. 发布物格式与元数据
+
+插件包（`.nbplugin`）：一个 zip，根上就是 `nbooke build` 的产物（`package.json` 在根），不要外层目录。
+  - 内容范围：与本地安装的复制范围同一套规则（`collectCopyRange`：`files`、npm 总是包含的文件、排除 node_modules 与 .git），
+    `nbooke pack` 直接调用它，所以“包里有什么”与“从 dist 文件夹装会复制什么”不会分叉。
+  - 可复现：条目按路径排序，时间戳固定（取 `SOURCE_DATE_EPOCH`，没有则 1980-01-01），权限统一，压缩级别固定；同一输入得到同一字节，作者的 CI 与别人能对出同一个 sha256。
+  - 不放“包自带的校验和”（包不能含自己的哈希）；不放外层 manifest 文件，`package.json` 就是清单。
+  - 读包：按魔数分辨 zip 与 gzip（将来若换 tgz，旧包照样读）；写包只写 zip。
+发布描述（`nbook-plugin.json`，与包一起上传到 GitHub Release 或放在任何地方）：
+  { "schema": "nbook.plugin-release/v1", "id": "acme.tts", "version": "1.2.0", "engines": {"neurobook": "^0.15.0"},
+    "file": "acme.tts-1.2.0.nbplugin", "size": 123456, "sha256": "<64 位十六进制>",
+    "displayName"?, "description"?, "repository"?, "extra"?: <原样保存的对象，预留给签名、发布者认证等> }
+  它的形状就是“市场索引里一个版本条目”加上 id 与 schema：同一个 TypeBox 类型 `ReleaseEntry`，市场里把 `file` 换成绝对 `url`。
+  `nbooke pack [目录] [--out 目录]` 产出这两个文件，打印 sha256；产出前用安装的同一套检查（清单、`engines`、入口文件、消息目录）验一遍，
+  并把刚打好的包解到临时目录再跑一次 `inspect`，确认“这个包能被安装”。
+文件名：`<id>-<version>.nbplugin`；描述文件名固定为 `nbook-plugin.json`（固定名字是为了能不查 API 就算出下载地址，见第 5 节）。
+包上限与上传一致：至多 10000 个文件、解压后总计 64 MiB、单个文件 32 MiB；压缩包本身至多 64 MiB。数字不另立，直接引用 `UPLOAD_LIMITS`。
+
+## 2. 登记表里的来源记录与迁移
+
+分两处，各放最合适的地方：
+(a) 登记表 `plugins.json` 的每个插件条目加三个可选字段（缺省即旧数据，不迁移）：
+    - `source?`：“以后更新从哪里来”，按 `kind` 区分的联合：
+        {kind:"github", repo:"owner/repo"}                     // 版本与标签是安装证据，不放这里（见 b）
+        {kind:"market", market:"<本机的市场名>"}
+        {kind:"git",    url:"https://…/x.git", ref?:"v1.2.0"}  // 有 ref 表示用户指定了固定的引用，不跟踪新标签
+        {kind:"package", name:"acme.tts-1.2.0.nbplugin"}       // 离线包；只记文件名，不记本机路径，不更新
+        缺省 = 本地文件夹（旧数据与 `nbook plugin install <目录>`），不检查更新。
+    - `pinned?: true`：用户固定了版本；缺省为未固定。
+    - `blocked?: {market, reason, at}`：被封禁而停用的记录（见第 6 节）；用户状态同时被写成 disabled。
+    `source` 随每次安装与升级的提交写入（以最后一次提交为准：用户从 A 来源装了 1.0，又从 B 来源装 1.1，今后更新走 B；界面在这时写明来源将改变）。
+(b) 每个版本目录里放一个 `.nbook-install.json`（版本目录改名进安装目录之前写好，所以和目录一起原子出现）：
+    { schema: "nbook.install-record/v1", source: <同上，带解析细节：标签、提交、下载主机、经没经镜像>, sha256: <包的>,
+      digest: <安装完成时对目录算的 `directoryDigest`>, installedAt, extra?: <原样保存的预留对象> }
+    - `digest` 用来判断“装好的目录被改过”：更新前重算并与它比较，不同就在更新说明里加一句，不阻止更新。
+    - `directoryDigest`（现有，启动时也用它当浏览器缓存键）要跳过根上的这个文件，免得写它改变摘要。作者的 `files` 不得带出同名文件（复制时拒绝）。
+    - 为什么不把 `sha256` 与 `digest` 也放登记表：登记表条目有 `version` 与 `pendingVersion` 两个版本，启动时的切换会改写条目；
+      证据放在版本目录里，随目录搬动，切换与回收的逻辑一行不用改。
+迁移：不做状态迁移。理由：纯增字段，缺省就是旧语义，没有数据要改写。限制写进 Spec：用过 `source`、`pinned`、`blocked` 之后再装回旧版本，
+  旧版本读到未知字段会判登记表不符合（现有的 `registry-failed` 路径，第三方插件不加载、内置照常），提示重新装新版本或移走登记表。
+  替代是改 schema 走迁移，那样旧版本会被 79 拦住且是一刀切；与 ADR 0068“格式变化按迁移”的字面不一致，请开发者确认。
+  顺手：这次把条目改成“读时容忍未知字段、写时原样带上”，以后再加字段不再有这个问题（`additionalProperties` 改为允许，并在读写里保留未知键）。
+预留字段：索引条目与 `.nbook-install.json` 都有一个 `extra` 对象，客户端不解释、原样保存与回写；签名、发布者认证、评级都放进去，将来由新 ADR 定义。
+
+## 3. 来源的写法（用户输入什么）
+
+同一个输入框与同一条 `nbook plugin install <来源>`，按形状识别，识别不出时给出“你可能想写的”候选，不猜：
+  1. 本地文件夹：存在的目录（现有）。
+  2. 离线包：存在的文件，且魔数是 zip（`.nbplugin`、`.zip` 都行，看内容不看扩展名）。可选 `--sha256 <hex>`，给了就校验；没给，确认处写“未校验来源”。
+  3. GitHub：`https://github.com/<owner>/<repo>`（可带 `/releases/tag/<标签>`、`.git`、末尾斜杠）或 `github:<owner>/<repo>`。裸 `owner/repo` 不收（与相对路径撞）。
+  4. 别的 git：`git+https://主机/路径.git[#引用]`、`git+ssh://…`、`git@主机:路径.git[#引用]`。
+  5. 市场里的插件：`<id>` 或 `<id>@<市场名>`（`acme.tts`、`acme.tts@official`）。多个已启用的市场都有这个 id 且没写市场名：`ambiguous-market`，列出各市场，不自作主张。
+  6. 版本：`--version <semver>`（命令行）/ 页面的版本下拉；git 用 `#引用`。指定了版本或引用就视为固定（`pinned`），`update --unpin` 取消；不指定则装最新的兼容稳定版。
+  不收：任意 https 包地址（没有索引就没有哈希来源）。要用时走“发布描述的网址”：`https://…/nbook-plugin.json`，它给出包的位置与哈希；这是第二批的事，不在本次范围，先记着。
+
+## 4. 选版本的规则（一个纯函数 `pickVersion`，各来源共用，可单测）
+
+输入：候选表、宿主（`PlatformProfile`）、当前有效版本（`pendingVersion ?? version`，没有为空）、用户请求（精确版本 / 无）、是否允许预发布、封禁清单。
+  1. 版本必须是规范 semver（`isCanonicalVersion`）；不合格的候选丢弃并记一条诊断。
+  2. 预发布版（有 `-xxx`）默认排除；用户精确指定它时才进来。
+  3. 被封禁的版本排除（第 6 节）。
+  4. 用 `engineAccepts(profile, engines.neurobook)` 分成兼容与不兼容。不兼容的保留给说明用。
+  5. 用户指定了版本：精确匹配；不兼容或被封禁就失败并写原因（`incompatible-engine` 带 `engineMismatch` 的原话；`blocked`）。
+  6. 没指定：在兼容的里取 `compareVersions` 最大的。比不兼容的最大版本更低时，结果里带“更新的 X 要求 NeuroBook …”这句提示，安装与更新检查都显示它。
+  7. 更新检查另外要求结果严格大于当前有效版本；等于或更低就是“已是最新”。降级只在用户精确指定时发生，沿用现有的“降级要确认”。
+  8. 一个都没有：`no-compatible-version`，详情给出最近的不兼容版本与它要求的范围；候选表为空：`source-empty`。
+  身份约束：更新时取回的包的 id 必须等于已装插件的 id，否则 `id-changed`（防止一个仓库或市场条目被换成别的插件）。
+
+## 5. 下载、镜像、校验与解包的安全规则
+
+出口：所有请求经应用的网络出口（`egress.fetchFor()`）。服务端里用 `networkKey`；命令行（离线、不起服务端）自己用 `createEgress`，设置读用户层设置文件、
+  读不到时按环境变量与系统设置选路（和网络页缺省一致）。出口不跟随重定向，所以我们自己写“手动跟随”：至多 5 跳，每跳都重新选路，每跳必须 https
+  （GitHub 的下载会跳到 objects.githubusercontent.com 一类的域，所以不做主机白名单，真实性靠哈希，不靠主机名）。
+  不加 SSRF 防护：调用者是插件所有者，他本来就能装并运行任意代码；写进 Spec 的“已知限制”。
+  限制：只收 https（测试里可注入 http 的本机地址）；索引至多 5 MiB、发布描述至多 64 KiB、Atom 至多 1 MiB、包至多 64 MiB，边读边数，超了立即中止；
+  每个请求 30 秒无进度超时、整次下载 10 分钟；调用方取消即中止。
+镜像：一个用户设置 `nbook.plugins/mirrors`：前缀改写规则列表 `[{from:"https://github.com/", to:"https://mirror.example/https://github.com/"}]`，
+  对出口之前的每个地址（索引、描述、Atom、包、git 的 https 地址）取第一个匹配的前缀替换；不预置任何规则（公共代理不可靠，也是信任问题，写在文档里供用户自选）。
+  经镜像取得的内容，确认框与诊断都写“经由 <镜像主机>”；经镜像取得的哈希来自同一个镜像，只能证明传输没坏，不能证明包没被镜像改过——文档与界面写清楚，
+  不用“已校验”这类词暗示安全。
+校验：下载时边读边算 sha256（node:crypto 的 `createHash`），读完与描述或索引里的值比较，不符删掉、`checksum-mismatch`，不进入解包。
+  离线包没有哈希来源时：不校验、确认处标“未校验来源”，不是错误。
+解包（同步前先看目录再动手）：
+  1. 读 zip 中央目录（fflate 的 `unzip` 带 `filter`，只看名字与声明的大小，不解压）。
+  2. 逐项核对：名字过 `uploadPathProblem`/`UploadPathSet`（已有：Windows 也合法的相对路径、不含 `..`、保留名、大小写与归一化重名）；
+     拒绝加密项、zip64 之外的怪压缩方式（只收 store 与 deflate）、符号链接项（unix 属性里 S_IFLNK）、声明大小之和或文件数超限。
+  3. 声明的大小只是上界（fflate 按声明大小分配输出，实际更大的部分被丢弃，后面再对解出的长度核对声明值，不等就拒绝）。
+  4. 用异步 `unzip`（工作线程）解，避免主线程卡住看门狗；解出的条目按现有的上传分帧格式交给 `uploads.receive`：路径、重名、总量、单文件上限
+     由已有的一套代码再检查一次，不另写第二份。结果是一个上传 id，来源信息（`origin`）由服务端存在这个暂存项上。
+  5. 之后 `inspect`、`install` 与本地文件夹完全相同。
+  需要验证（未验）：fflate 异步 `unzip` 在 Bun 里的工作线程行为与对声明大小的处理，要写探针；本机只验证了 `Bun.Archive` 的行为，没有验 fflate。
+
+## 6. 各来源怎么取候选；检查更新；市场与封禁
+
+6.1 离线包：只有一个候选（包里的清单）。`source = package`，不检查更新。
+
+6.2 GitHub（不依赖 API）：
+  - 候选标签：`GET https://github.com/<o>/<r>/releases.atom`（ETag 条件请求；解析用现有的 fast-xml-parser），取最近 10 个条目的标签（从条目的链接 `/releases/tag/<标签>` 取）。
+  - 每个标签取 `https://github.com/<o>/<r>/releases/download/<标签>/nbook-plugin.json`（固定名字，不用 API 就能算出地址），得到版本、engines、包文件名、大小与 sha256。
+    不兼容或预发布的候选跳过；按“新到旧”取，遇到第一个兼容稳定版就停；描述按标签缓存（Release 不应改动），所以每天的检查只会为新出现的标签发请求。
+  - 包地址：`.../releases/download/<标签>/<file>`。仓库没有 Release 或没有描述文件：`source-empty`/`descriptor-missing`，提示作者怎么发布，并提示可改用 git 来源。
+  - 为什么不用 API：探测里本机 IP 的 60 次已用完；Atom 与下载地址不占 API 限额。未登录的 github.com 页面是否也会限流没有官方承诺，
+    所以遇到 429 同样按下面的限流规则退避，并在 Spec 里写明这是“长期存在但未作为 API 承诺的端点”。
+  - 不做：私有仓库、GitHub Enterprise、令牌。以后要加令牌需要先有凭据存储（Work README 的“后续”里已有这一项）。
+
+6.3 别的 git 服务（最后一片，可单独推迟）：
+  - 候选：`git ls-remote --tags --refs <url>`（一次往返，不克隆）；标签名去掉前缀 `v` 后是规范 semver 的才算候选。
+  - 取包：`git clone --depth 1 --branch <标签> --single-branch --no-tags --no-recurse-submodules`，克隆到下载暂存区，再读 `dist/`（或 `#path=` 指定的子目录，缺省 `dist`）
+    作为插件文件夹；读不到 `package.json` 时 `source-empty`，说明“这个标签里没有构建产物，作者需要提交 dist 或改发 Release”。
+    读到后用清单的版本与 `engines` 核对；不兼容就报错，不自动往回翻标签（避免克隆多次）。
+  - 安全开关：参数数组交给 `execFile`（不过 shell）、环境里设 `GIT_TERMINAL_PROMPT=0`、`GIT_ASKPASS=true`、`GIT_LFS_SKIP_SMUDGE=1`、
+    `GIT_CONFIG_NOSYSTEM=1`、`GIT_CONFIG_GLOBAL=<空文件>`，`-c core.hooksPath=<空目录> -c protocol.allow=never -c protocol.https.allow=always -c protocol.ssh.allow=always
+    -c core.symlinks=false -c transfer.fsckObjects=true`，克隆的超时 3 分钟、大小用 `--filter=blob:limit=…` 以外只靠超时与暂存区总量上限（64 MiB）兜底；
+    https 地址先经镜像规则改写，代理用 egress 选出的路传给 git（`-c http.proxy=…`，选不出路时不发起）；ssh 地址不碰代理，凭据交给用户自己的 ssh 配置。
+  - 记录提交 SHA（`git rev-parse HEAD`）写进 `.nbook-install.json`；`source.ref` 有值表示固定，无值表示跟踪最新兼容标签。
+  - 没有 git：`git-missing`，说明“只有 GitHub 之外的 git 服务才需要本机装 git”。
+
+6.4 市场：见 6.6。
+
+6.5 检查更新（一个作业，服务端 `nbook.plugins` 入口里）：
+  - 时机：服务端激活后 60 秒（等启动序列落定）若距上次检查超过 24 小时就跑一次，之后每 24 小时一次（用注入的 `RuntimeClock`，测试可手动推进）；
+    “上次检查”写在 `<State Root>/plugin-cache/state.json`，所以反复开关应用不会反复检查。第一版不自动更新；也不在命令行单次运行时检查
+    （`plugin list` 只读缓存里的结果，`plugin update --check` 才强制刷新）。
+  - 范围：按“来源”去重，不按插件：每个市场一个请求（条件请求），每个 GitHub 仓库一个 Atom 请求（条件请求，新标签才取描述），每个 git 地址一次 `ls-remote`；
+    本地与离线包不查。已固定的照查（给“有更新但已固定”这种安静的提示，不给一键更新）。并发 4，每个请求 15 秒。
+  - 限额与退避：GitHub 的 403 带 `x-ratelimit-remaining: 0` 或 429/503 带 `Retry-After` 时，本轮对该主机立即停止、记下“约何时再试”；
+    不在同一次运行里重试，不循环；用户手动点“检查更新”有 1 分钟的最短间隔，并在遇到限额时直接显示重试时间。最多 100 个来源，超出的下一轮再查（轮转）。
+  - 结果：写进 `plugin-cache/updates.json`：`{checkedAt, items: {<插件 id>: {state: "up-to-date"|"available"|"incompatible-only"|"error"|"source-gone", version?, note?, retryAt?, code?}}}`；
+    `list` 把它并进每一项（`update` 字段），页面与命令行读同一份。
+  - “一键更新”= 用保存的来源再解析一次、下载、走第 5 节与现有的 `install`（升级）；与手动安装同一条路径，所以确认框、受阻插件、降级提示都一致。
+  - 本地改动：更新前重算 digest，与 `.nbook-install.json` 里的比较；不同就在更新确认里加一行“安装目录里的文件与安装时不同，更新会用新版本替换”，不阻止。
+
+6.6 市场客户端：
+  - 市场清单：`<State Root>/plugins/markets.json`（`{schema:"nbook.markets/v1", markets:[{name, url, addedAt}]}`），与登记表同一把写入锁，因为命令行离线也要读写它。
+    官方市场不写进这个文件，由代码常量 `{name:"official", url:"https://market.neurobook.net/nbook-marketplace.json", live:false}` 提供，列表里永远第一个、不可移除。
+    上线前（`live:false`）：不发任何请求；市场页与 `market list` 显示“官方市场尚未开放”；`install <id>@official` 得到 `market-unavailable`。
+    上线 = 把常量翻成 `live:true` 随版本发布。（不做“失败就当未开放”的试探：被墙时会误报。）
+  - 缓存：`<State Root>/plugin-cache/markets/<name>.json` 与 ETag；失败保留上一份可用的，超过 7 天没刷新成功就在市场页标“已过期”；搜索只读缓存，不发请求。
+  - 添加：`nbook plugin market add <网址|github:o/r[@引用]> [--name 名字] [--yes]`。`github:o/r` 展开为 `https://raw.githubusercontent.com/o/r/<引用或 HEAD>/nbook-marketplace.json`
+    （raw 不占 API 限额；不用 git 克隆，市场是一份 JSON，不要求本机有 git）。先取一次并校验，通过后才写；
+    警告一次：“第三方市场里的插件未经 NeuroBook 审核，装上的插件拥有访问你全部作品和这台电脑的能力”，需确认（命令行 `--yes`，页面确认框）。
+    名字：缺省用索引里的 `name`；与已有的重名时拒绝并要求 `--name`。
+  - 索引格式（`nbook.marketplace/v1`，所有层级都容忍未知字段）：
+    { "schema": "nbook.marketplace/v1", "name": "acme-plugins", "displayName"?, "owner"?: {"name", "url"?},
+      "plugins": [ { "id": "acme.tts", "displayName"?, "description"?, "repository"?, "homepage"?, "license"?, "tags"?: [..],
+                      "versions": [ {"version": "1.2.0", "engines": {"neurobook": "^0.15.0"}, "url": "https://…/acme.tts-1.2.0.nbplugin",
+                                      "size": 123456, "sha256": "…", "publishedAt"?, "extra"?: {…}} ],
+                      "extra"?: {…} } ],
+      "blocked": [ {"id": "acme.bad", "versions": "<=1.2.0", "reason": "窃取密钥", "at": "2026-12-08"} ] }
+    `versions`（封禁里）是 semver 范围，`*` 表示全部；`url` 必须是 https（相对地址按索引地址解析，方便放在仓库里）。
+    没有 `sha256` 的版本条目无效，整条丢弃并记诊断（市场不允许无哈希）。
+  - 同 id 多市场：安装记录里写死市场名，更新只查那个市场，不会因为另一个市场有同 id 的更新版本而换来源；搜索结果按市场分开显示，同 id 多个来源并列，不合并去重。
+    市场里的 id 以 `nbook.` 开头的条目丢弃（内置命名空间）。
+  - 封禁的作用范围与生效方式：
+      * 官方市场的封禁清单作用于本机所有已装的同 id 插件，不论它从哪里装的（官方是安全权威）；
+        第三方市场的封禁清单只作用于“来源是这个市场”的插件（否则任何市场都能停用你的任意插件）。
+      * 刷新（每天一次与手动）发现已装版本被封禁：登记表该插件用户状态写成 disabled，写 `blocked`（市场、原因、时间），不卸载；
+        运行中的插件无法热卸载，所以“停用”在下一次启动生效，通知里同时给“立即重启”；之后的启动里该插件不登记，列表显示“已被封禁停用：<原因>”。
+      * 官方封禁不可绕过（再启用被拒绝，`blocked`）；第三方封禁可以由用户在确认框里读过原因后再启用（命令行 `--yes`），封禁标记保留。
+      * 卸载由用户决定（沿用现有卸载流程与“是否删除私有数据”）；封禁解除（清单里没了）后自动清掉 `blocked` 标记，但不自动重新启用。
+      * 普通下架（索引里没有这个 id 或版本）：已装的照常用，更新检查给 `source-gone`，只在详情里写一句。
+      * 取不到索引（离线、被墙）时用上一份缓存的封禁清单，没有缓存就什么也不做；不因“取不到”而停用任何插件。
+    被封禁的版本在安装与更新里也被 `pickVersion` 排除。
+
+## 7. 命令行与插件页
+
+命令行（`nbook plugin …`，沿用现有的输出约定与退出码：2 表示需要确认或用法错误）：
+  install <来源> [--version v] [--sha256 h] [--yes]    // 来源见第 3 节；预览行多一行来源与版本，含“经镜像”“未校验来源”
+  update [<id>…] [--all] [--check] [--yes]              // --check 只刷新并报告；无参数等于 --check；update <id> 执行更新
+  pin <id> / unpin <id>
+  list                                                  // 增加来源列、更新列、被封禁列；--json 同步增字段
+  search <词> [--market 名]                             // 只读缓存里的索引
+  market list | add <地址> [--name] [--yes] | remove <名字> | refresh [名字]
+  新退出码仍沿用：失败码（`checksum-mismatch`、`no-compatible-version`、`ambiguous-market`、`blocked`、`source-unavailable`、`git-missing`…）原样出现在失败对象里。
+SDK：`nbooke pack [目录] [--out 目录]`。
+远程合同 `nbook.plugins/registry`（版本 7→8）：
+  * `list` 每项加 `source`、`pinned`、`blocked`、`update`（来自缓存），整体加 `updatesCheckedAt`；
+  * 新方法：`resolve({spec, version?})`（取候选、下载、校验、解到上传暂存区，返回 `{upload, preview, source}`，可取消）、
+    `checkUpdates({force})`、`pin({id, pinned})`、`updatePlugin({id})`（等价于 resolve 再 install）、
+    `markets.list/add/remove/refresh`、`search({query, market?})`；
+  * `install({upload})` 不变，来源由服务端从暂存项取；`inspect` 的预览加 `source` 与 `warnings`（未校验、经镜像、目录被改过）。
+插件页：
+  * 列表每行：来源小标（本地、GitHub 仓库名、市场名、离线包）、更新徽标“有新版本 1.2.1”与“更新”按钮（走同一个确认框，已写明新增贡献与受阻插件）、固定的图钉；
+    被封禁的行突出显示原因与“立即重启”“卸载”；顶部“检查更新”与“上次检查：…”（撞限额写重试时间）。
+  * “安装…”对话框：现有的“路径/拖入文件夹”之外，一个文本框接受 GitHub 地址、git 地址、插件 id；拖入 `.nbplugin` 文件也认（扩展现有的拖入）。
+    确认框列发布者（清单的 id 前缀）、来源（仓库链接或市场名与是否官方）、版本、会贡献什么（从清单读：服务端入口、Agent 工具、视图、Skill、Profile）、
+    “插件能访问你的全部作品和这台电脑”、“经镜像”“未校验来源”“目录被改过”这些警告。
+  * 新增“市场”页签：市场选择（官方永远在，未开放时灰显写“尚未开放”）、搜索框、卡片（名称、说明、最新兼容版本、市场名、已装标记）、“管理市场”（添加地址时的第三方警告）。
+    界面不写解释性文字（遵守设计语言），警告只出现在确认框里。
+
+## 8. 切片顺序（每片可独立交付并合入）
+
+  S1 包格式与离线包：`ReleaseEntry` 与描述的类型、`nbooke pack`（含自检）、读包与解包管线（异步 unzip → 上传分帧 → `uploads.receive`）、
+     `source/pinned` 字段与 `.nbook-install.json`、登记表容忍未知字段、`plugin install <包>`、页面拖入 `.nbplugin`。这一片不联网，把格式与提交证据定死。
+  S2 联网基础与 GitHub：`fetchBounded`（出口、手动重定向、限额、镜像规则设置）、`pickVersion`、Atom 与描述的适配器、`install github:…`、列表显示来源。
+  S3 更新与固定：作业、缓存与 `updates.json`、`update`/`pin`、页面徽标与一键更新、目录被改过的提示、限额退避。
+  S4 市场：索引类型与校验、`markets.json`、官方常量、搜索、`install <id>[@市场]`、添加市场的警告、封禁、页面“市场”页签。
+  S5 别的 git 服务：git 适配器与安全开关；可以单独推迟。
+  Spec 与 ADR：S1 前先把 plugin-install 的“明确不承诺”与“路径”两条按 ADR 0068 改写，包格式单开一个 Spec（`runtime.plugin-package`），
+  市场索引另开一个（`runtime.plugin-marketplace`）；官方市场的签名与评级等落地时再写新 ADR。
+
+## 9. 技术选型与备选
+
+| 处 | 选 | 备选与否决理由 |
+|---|---|---|
+| 包容器 | zip（fflate，已是依赖） | npm 的 tgz（`bun pm pack`）：好处是将来 npm 来源免费，且作者已熟；坏处是带 `package/` 外层、Windows 用户不能直接看、读清单要解压整包、声明大小不可预先核对。读包按魔数分辨，将来可以加 tgz 而不破坏已发布的包。`Bun.Archive`：本机探测解包会剥掉 `../` 但 `files()` 原样列出，安全仍要自己写，且读包要把压缩流先解到内存，不如 zip 的中央目录先看名字与大小。 |
+| 校验和 | sha256（node:crypto 流式） | sha512（npm 用）：没有必要；SHA-1（git）：不安全；`Bun.CryptoHasher`：与 node:crypto 等价，少一个形状不统一的接口。 |
+| 版本比较 | 现有的 `semver` 封装（`compareVersions`、`engineAccepts`） | `Bun.semver`：对写错的范围当成匹配一切，仓库里 versions.ts 已写明原因。 |
+| GitHub 取候选 | `releases.atom` + 固定名 `nbook-plugin.json` | REST API：限额 60/小时按出口 IP 且这台机器已用光，条件请求在限额用尽时同样被拒（本机观测），不能作为必经路径；`/releases/latest` 的 302：只有最新一个，选不出“最新的兼容版”；解析 HTML 的 `expanded_assets`：脆弱；`git ls-remote` over https：Git 的 smart HTTP 对 GitHub 可用，不要克隆，但要本机有 git，违背决定 14。 |
+| 解析 Atom | fast-xml-parser（已是依赖） | 手写正则：不稳；新增库：不需要。 |
+| 取包与重定向 | 出口 `fetchFor()` 加手动重定向 | `redirect: "follow"`：出口不替调用方跟随，且不能逐跳选路与核对 https；Bun 的 `fetch` 直接用：绕过代理设置，违反 egress 合同。 |
+| 暂存与提交 | 现有上传暂存区（`uploads.receive`）与 `inventory.install` | 新的下载暂存区加新提交路径：重复一遍提交点、崩溃恢复、上限与路径规则。 |
+| 来源记录 | 登记表可选字段 + 版本目录里的 `.nbook-install.json` | 全放登记表：版本目录的证据要跟着 `pendingVersion` 切换，启动时的切换逻辑要改；另起 `sources.json` 旁路文件：与登记表要双写，崩溃时不一致；全放版本目录：`pinned` 是用户对插件的意图，不属于某个版本。 |
+| 市场清单存放 | `plugins/markets.json`（与登记表同锁） | 用户设置：命令行离线读不到服务端的设置层；放登记表里：混了两种数据，且旧版本读到会判整表不符。 |
+| 市场托管 | 一份 JSON，经 https 取；`github:o/r` 展开成 raw 地址 | Claude Code 式的 git 克隆：要本机有 git，慢；API：占限额。 |
+| 定时 | 服务端入口里用注入的 `RuntimeClock` 加 `plugin-cache/state.json` 记上次时间 | 系统级计划任务：应用没开着时没有意义（决定 6 是“应用开着时”）；每次启动都查：频繁；`setInterval` 裸用：测试不能推进。 |
+| 镜像 | 一个前缀改写规则列表设置 | 每类地址一个设置：用户要填四处；内置公共镜像：信任与稳定性问题。 |
+| git 子进程 | `execFile` 加参数数组与固定环境 | `isomorphic-git`（纯 JS，不需要本机 git）：体积大、对 ssh 与各家 git 服务的兼容不如原生，开发者已定调用本机 git；`Bun.spawn`：可以，仓库里这类调用多用 `execFile`/owned-process，沿用。 |
+| 提交证据摘要 | 现有 `directoryDigest`（跳过 `.nbook-install.json`） | 逐文件的哈希清单：多存一份、更新提示本来只要一句，不需要知道改了哪个文件。 |
+| 失败码 | 新增码进现有的 `PluginFailureCode`，网络类带出口的 `proxy-*` | 另起一套错误类型：命令行与页面都按码显示，分叉没有收益。 |
+
+======================================================================
+第三部分：与已定决定的出入、需要开发者确认的点
+======================================================================
+
+D1 登记表加可选字段而不走状态迁移（ADR 0068 后果一句“格式变化按迁移”按字面会走迁移）。我的理由与限制见第二部分第 2 节。
+D2 GitHub 取候选不用 REST API，改用 `releases.atom` 加固定名的 `nbook-plugin.json`：作者要多上传一个文件（`nbooke pack` 一并产出）。
+   这与 README 第 14 条“装 GitHub Release 附件里的插件包”相容，只是附件变成两个。
+D3 指定版本或引用即视为固定（pinned）。README 只说“单个插件可以固定版本”，没说显式安装是否自动固定；我倾向自动固定，理由是用户明说了要哪一版。
+D4 封禁的作用范围：官方市场的封禁管全部同 id 插件且不可绕过，第三方市场的只管来源是它的插件且可由用户确认后再启用。README 第 9 条没有区分。
+D5 官方市场“尚未开放”用代码常量开关，不做试探。
+D6 `nbook-plugin.json`（发布描述）与市场索引的版本条目是同一个类型，包文件名 `<id>-<version>.nbplugin`；任意 https 包地址不收。
+D7 git 来源要求标签里有已提交的构建产物（缺省 `dist/`），排在最后一片，可单独推迟。
+
+======================================================================
+第四部分：我最没把握的三处
+======================================================================
+
+1. GitHub 不走 API 的这条路。证据只有一次探测：本机出口 IP 的 API 限额已为 0，同一时刻 `releases.atom`（200，带 ETag）与 `/releases/latest`（302）可用。
+   没验证的有：未登录访问 github.com 的这类端点有没有自己的限流（429）、Atom 是否包含预发布（我假设包含，所以在描述里用版本号再过滤）、Atom 每页是否固定 10 条、
+   仓库改名与转移后的重定向是否被 Atom 与下载地址都跟随、经国内镜像时 `releases.atom` 是否也能取到。需要在做 S2 之前用几个真实仓库跑探针；
+   若 Atom 不可靠，备用是“API 加条件请求，限额用尽时给明确提示”，成本是更新检查在共用 IP 的网络里会常常失败。
+2. 来源与证据分两处存放（登记表可选字段加版本目录里的 `.nbook-install.json`），以及不走迁移。风险点：启动时的 `directoryDigest` 是浏览器缓存键，
+   跳过新文件才不会因为它改键，但还没读过浏览器缓存与文件端点的全部用法，可能还有别处枚举版本目录的内容（例如文件端点按目录列文件、复制范围检查）会把点文件当成插件文件；
+   另外“旧版本读到新字段整表失效”这个降级体验我没有在真实旧版本上验证，只是从 `RecordSchema` 的 `additionalProperties: false` 推断；
+   登记表条目改成容忍未知字段会触及 `entryProblem` 与写入时的原样保留，要读一遍 `startup.ts` 里所有改写条目的地方才能确认没有丢字段。
+3. 解包与安全管线的细节：（a）fflate 异步 `unzip` 在 Bun 里是否真用工作线程、`filter` 里给出的声明大小在实际数据更大时的行为，我是凭对库的印象写的，
+   没有跑探针；（b）“解到上传暂存区再复用 `uploads.receive`”需要把暂存项上加一个服务端保存的 `origin`，并让 `use` 把它交给回调；这是对现有上传服务的接口扩展，
+   我没有核对它的测试与 Spec（plugin-install 输出 11 写了上传 id 的状态机）是否允许；（c）命令行离线时的出口选路要读用户层设置文件里的代理设置，
+   我没有找到现成的“离线读设置”的函数，可能要新写一个小的只读读取器，或者命令行只按环境变量与系统设置选路（会与网络页的设置不一致，需要在 Spec 里写明）。
