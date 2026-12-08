@@ -7,8 +7,9 @@ import {
     PopoverRoot,
     PopoverTrigger,
 } from "reka-ui";
-import {computed} from "vue";
+import {computed, ref} from "vue";
 import {usePopoverLayer} from "../../composables/usePopoverLayer";
+import {elementOf} from "../../utils/element-of";
 
 const {zIndex: popoverZIndex} = usePopoverLayer();
 
@@ -75,19 +76,30 @@ const emit = defineEmits<{
 function onInteractOutside(event: Event): void {
     const target = event.target;
     if (props.anchor != null && target instanceof Node && props.anchor.contains(target)) event.preventDefault();
+    if (!event.defaultPrevented) interactedOutside = true;
 }
 
-/** 只有 Escape 关掉时把焦点还给锚点；点外面关掉时焦点留在用户点的地方（ui-development-spec 第 5 节第 5 条）。 */
-let closedByEscape = false;
-
-function onEscapeKeyDown(): void {
-    closedByEscape = true;
+const triggerRef = ref<HTMLElement | null>(null);
+function setTriggerRef(element: unknown): void {
+    triggerRef.value = elementOf(element);
 }
+
+/**
+ * 关掉后把焦点还给锚点（或触发器）：Escape 关的、宿主改 `open` 关的（例如浮层里提交之后）都还；点外面关掉的不还，焦点留在
+ * 用户点的地方（ui-development-spec 第 5 节第 5 条）。不用 reka 的还法：它不看焦点在哪就还，宿主关掉浮层后又打开了别的东西
+ * 时会被抢走；所以等一个宏任务，焦点还丢着（在 body 上或随浮层一起没了）才还。
+ */
+let interactedOutside = false;
 
 function onCloseAutoFocus(event: Event): void {
     event.preventDefault();
-    if (closedByEscape) props.anchor?.focus({preventScroll: true});
-    closedByEscape = false;
+    const returnFocus = !interactedOutside;
+    interactedOutside = false;
+    if (!returnFocus) return;
+    setTimeout(() => {
+        const active = document.activeElement;
+        if (active === null || active === document.body || !active.isConnected) (props.anchor ?? triggerRef.value)?.focus({preventScroll: true});
+    }, 0);
 }
 </script>
 
@@ -98,7 +110,7 @@ function onCloseAutoFocus(event: Event): void {
         :modal="props.modal"
         @update:open="(val) => emit('update:open', val)"
     >
-        <PopoverTrigger v-if="props.anchor === undefined" as-child>
+        <PopoverTrigger v-if="props.anchor === undefined" :ref="setTriggerRef" as-child>
             <slot name="trigger" />
         </PopoverTrigger>
 
@@ -117,7 +129,6 @@ function onCloseAutoFocus(event: Event): void {
                 class="nb-ui-popover-surface nb-ui-popover-motion relative p-3 text-[var(--text-main)] outline-none select-none max-w-[calc(100vw-32px)]"
                 :class="props.contentClass"
                 @close-auto-focus="onCloseAutoFocus"
-                @escape-key-down="onEscapeKeyDown"
                 @interact-outside="onInteractOutside"
             >
                 <slot />

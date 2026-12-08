@@ -1,6 +1,6 @@
-/** Popover（同名 .md）锚在外部元素上：开关只看 `open`；Escape 关掉后焦点回到锚点；在锚点上按下不算点外面；`label` 是对话框的可读名字。 */
+/** Popover（同名 .md）锚在外部元素上：开关只看 `open`；Escape 或调用方关掉后焦点回到锚点（没给锚点时回到触发器）；在锚点上按下不算点外面；`label` 是对话框的可读名字。 */
 import {mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, nextTick, ref, shallowRef} from "vue";
 
 import Popover from "./Popover.vue";
@@ -55,8 +55,32 @@ describe("Popover 锚在外部元素上", () => {
         inside.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
         await settle();
         expect(open.value).toBe(false);
+        await vi.waitFor(() => expect(document.activeElement).toBe(anchor()));
+    });
+
+    it("调用方改 open 关掉（例如浮层里提交之后）焦点也回到锚点", async () => {
+        const {open, anchor} = mountAnchored();
+        open.value = true;
         await settle();
-        expect(document.activeElement).toBe(anchor());
+        document.querySelector<HTMLInputElement>("[data-inside]")!.focus();
+        open.value = false;
+        await vi.waitFor(() => expect(document.activeElement).toBe(anchor()));
+    });
+
+    it("没给锚点时回到触发器", async () => {
+        const open = ref(false);
+        const Host = defineComponent({
+            setup: () => () => h(Popover, {"open": open.value, "label": "添加", "onUpdate:open": (value: boolean) => (open.value = value)}, {
+                trigger: () => h("button", {"type": "button", "data-trigger": ""}, "添加"),
+                default: () => h("input", {"data-inside": ""}),
+            }),
+        });
+        mounted.push(mount(Host, {attachTo: document.body}));
+        open.value = true;
+        await settle();
+        document.querySelector<HTMLInputElement>("[data-inside]")!.focus();
+        open.value = false;
+        await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-trigger]")));
     });
 
     it("在锚点上按下不关闭，锚点自己的点击照常切换", async () => {
