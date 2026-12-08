@@ -30,8 +30,10 @@ const mobileNavOptions: SegmentedControlOption[] = [
 ];
 
 const transitionOptions: SegmentedControlOption[] = [
+    {value: "slide-short", label: "短横移"},
+    {value: "slide-full", label: "整页推入"},
     {value: "fade", label: "淡入淡出"},
-    {value: "slide", label: "方向横移"},
+    {value: "slide", label: "r1短移"},
 ];
 
 const latencyOptions: SegmentedControlOption[] = [
@@ -56,7 +58,7 @@ function updateMobileNav(val: string | number | boolean | null): void {
 
 function updateTransition(val: string | number | boolean | null): void {
     if (shellRef.value === null) return;
-    if (val === "fade" || val === "slide") {
+    if (val === "fade" || val === "slide" || val === "slide-short" || val === "slide-full") {
         shellRef.value.activeTransition = val satisfies ShellTransitionMode;
     }
 }
@@ -105,7 +107,7 @@ watch(
                 @update:model-value="updateMobileNav"
             />
             <SegmentedControl
-                :model-value="shellRef?.activeTransition ?? 'fade'"
+                :model-value="shellRef?.activeTransition ?? 'slide-short'"
                 :options="transitionOptions"
                 size="xs"
                 aria-label="切换动效"

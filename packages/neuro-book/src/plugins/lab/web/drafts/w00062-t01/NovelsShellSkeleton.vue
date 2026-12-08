@@ -7,46 +7,56 @@ import {Skeleton} from "@notnotype/nb-ui/components";
 
 import type {ShellRouteKind} from "./samples";
 
-const props = defineProps<{
-    route: ShellRouteKind;
-}>();
+const props = withDefaults(
+    defineProps<{
+        route: ShellRouteKind;
+        /** true 时仅渲染单张分节卡片骨架（用于 /me、/admin 与账号站内部切分节，左导航保持不动）。 */
+        sectionOnly?: boolean;
+    }>(),
+    {
+        sectionOnly: false,
+    },
+);
 </script>
 
 <template>
     <div class="ns-skeleton-root" role="status" aria-busy="true" aria-live="polite" data-shell-skeleton :data-shell-skeleton-route="props.route">
         <span class="sr-only">正在加载页面</span>
 
-        <!-- 用户中心 / 管理页：左导航 + 右分节卡片骨架 -->
+        <!-- 单张分节卡片骨架（用户中心 / 管理页 / 账号站内部切分节） -->
+        <div v-if="props.sectionOnly" class="ns-skel-panel">
+            <Skeleton shape="text" width="112px" height="22px" />
+            <div class="ns-skel-rows">
+                <div v-for="i in 4" :key="i" class="ns-skel-row">
+                    <Skeleton shape="text" width="38%" height="16px" />
+                    <Skeleton shape="text" width="22%" height="14px" />
+                    <Skeleton shape="block" width="68px" height="28px" />
+                </div>
+            </div>
+        </div>
+
+        <!-- 用户中心 / 管理页：216px 贴边左导航 + 右侧居中单张分节卡片骨架 -->
         <div
-            v-if="props.route === 'me' || props.route === 'admin'"
+            v-else-if="props.route === 'me' || props.route === 'admin'"
             class="ns-skel-account"
             :class="{'ns-skel-account--wide': props.route === 'admin'}"
         >
             <div class="ns-skel-account__mobile-tabs">
-                <Skeleton v-for="i in 4" :key="i" shape="block" width="68px" height="28px" />
+                <Skeleton v-for="i in 4" :key="i" shape="block" width="68px" height="34px" />
             </div>
             <div class="ns-skel-account__rail">
                 <Skeleton v-for="i in (props.route === 'me' ? 5 : 4)" :key="i" shape="block" width="100%" height="34px" />
             </div>
-            <div class="ns-skel-account__col">
-                <div class="ns-skel-panel">
-                    <Skeleton shape="text" width="112px" height="22px" />
-                    <div class="ns-skel-form-grid">
-                        <div v-for="i in 4" :key="i" class="ns-skel-field">
-                            <Skeleton shape="text" width="56px" height="14px" />
-                            <Skeleton shape="block" width="100%" height="34px" />
-                        </div>
-                    </div>
-                    <Skeleton shape="block" width="100%" height="64px" />
-                    <Skeleton shape="block" width="136px" height="34px" />
-                </div>
-                <div class="ns-skel-panel">
-                    <Skeleton shape="text" width="96px" height="22px" />
-                    <div class="ns-skel-rows">
-                        <div v-for="i in 3" :key="i" class="ns-skel-row">
-                            <Skeleton shape="text" width="42%" height="16px" />
-                            <Skeleton shape="text" width="18%" height="14px" />
-                            <Skeleton shape="block" width="72px" height="28px" />
+            <div class="ns-skel-account__main">
+                <div class="ns-skel-account__page" :class="{'ns-skel-account__page--wide': props.route === 'admin'}">
+                    <div class="ns-skel-panel">
+                        <Skeleton shape="text" width="112px" height="22px" />
+                        <div class="ns-skel-rows">
+                            <div v-for="i in 4" :key="i" class="ns-skel-row">
+                                <Skeleton shape="text" width="38%" height="16px" />
+                                <Skeleton shape="text" width="24%" height="14px" />
+                                <Skeleton shape="block" width="68px" height="28px" />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -252,16 +262,9 @@ const props = defineProps<{
 
 .ns-skel-account {
     display: grid;
-    grid-template-columns: 196px minmax(0, 680px);
+    grid-template-columns: 216px minmax(0, 1fr);
     align-items: start;
-    justify-content: center;
-    gap: var(--space-8);
     width: 100%;
-    padding: var(--space-7) var(--space-7) 48px;
-}
-
-.ns-skel-account--wide {
-    grid-template-columns: 196px minmax(0, 860px);
 }
 
 .ns-skel-account__mobile-tabs {
@@ -271,15 +274,24 @@ const props = defineProps<{
 .ns-skel-account__rail {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-2);
+    gap: 2px;
+    padding: 20px 10px 12px;
 }
 
-.ns-skel-account__col {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
+.ns-skel-account__main {
     min-width: 0;
+}
+
+.ns-skel-account__page {
+    width: 100%;
+    max-width: 680px;
+    margin-inline: auto;
+    padding: 20px 20px 48px;
+}
+
+.ns-skel-account__page--wide {
+    max-width: 1280px;
+    padding: 14px 20px 20px 6px;
 }
 
 .ns-skel-form-grid {
@@ -388,31 +400,33 @@ const props = defineProps<{
     background-color: var(--bg-panel);
 }
 
-@container (max-width: 860px) {
+@container ns-shell (max-width: 860px) {
     .ns-skel-cards {
         grid-template-columns: minmax(0, 1fr);
     }
 }
 
-@container (max-width: 720px) {
+@container ns-shell (max-width: 720px) {
     .ns-skel-page {
         padding: var(--space-5) var(--space-6) var(--space-8);
     }
 
-    .ns-skel-account,
-    .ns-skel-account--wide {
+    .ns-skel-account {
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-5);
-        padding: var(--space-4) var(--space-6) var(--space-8);
     }
 
+    .ns-skel-account__page,
+    .ns-skel-account__page--wide {
+        padding: 8px 12px 32px;
+    }
     .ns-skel-account__rail {
         display: none;
     }
 
     .ns-skel-account__mobile-tabs {
         display: flex;
-        gap: var(--space-3);
+        gap: 6px;
+        padding: 6px 12px 8px;
         overflow: hidden;
     }
 

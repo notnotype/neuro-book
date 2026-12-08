@@ -1,17 +1,18 @@
 <script setup lang="ts">
 /**
- * novels.neurobook.net 站点外壳可交互原型（w00062-t01 R1）。
+ * novels.neurobook.net 站点外壳可交互原型（w00062-t01 R2）。
  *
  * 三层外壳架构：
  * 1. 常规站点壳（home / categories / search / work-detail / author / me / studio / admin / not-found）：
- *    常驻 NovelsShellHeader + 独立滚动内容区（内含过渡与同版式 Skeleton）+ 常驻 NovelsShellFooter + 可选移动端底部标签栏。
- *    在这些页之间跳转时顶栏与页脚不卸载、不动，只过渡内容区。
+ *    常驻全宽 NovelsShellHeader + 独立滚动内容区（内含方向性交叠过渡与同版式 Skeleton）+ 常驻 NovelsShellFooter + 可选移动端底部标签栏。
+ *    在这些页之间跳转时顶栏、页脚与底栏不卸载、不动，只过渡内容区。
  * 2. 创作工作台壳（workbench）：紧凑顶栏 + 目录树 + 稿面占满剩余高度。
  * 3. 沉浸阅读器壳（reader）：无站点顶栏，桌面端 720px 正文列宽稿纸。
  *
- * 所有跳转走统一 `navigate()` 函数，按 `transition`（fade / slide）与 `latencyMs`（0 / 400 / 1500ms）驱动进度条、骨架与方向性过渡。
+ * 用户中心 /me 与管理页 /admin 复用 NovelsShellAccountLayout（对照 nb-site-web SiteShell.vue），一节一页，
+ * 左导航与手机横滑标签保持静止，只过渡右侧单张分节卡片。
+ * 所有跳转走统一 `navigate()` 函数，慢网时先横移进骨架，数据到达后原地淡入换成内容。
  */
-import {applyColorwayVars, NB_UI_COLORWAY_HOST_CLASS} from "@notnotype/nb-ui";
 import {
     Badge,
     Breadcrumb,
@@ -34,8 +35,9 @@ import type {
     SegmentedControlOption,
     SelectOption,
 } from "@notnotype/nb-ui/components";
-import nbookTheme from "@notnotype/nb-ui/themes/nbook";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
+
+import {useLabAppearanceSync} from "./appearance";
 
 import NovelsShellAccountLayout from "./NovelsShellAccountLayout.vue";
 import NovelsShellBookCard from "./NovelsShellBookCard.vue";
@@ -46,6 +48,7 @@ import NovelsShellHeader from "./NovelsShellHeader.vue";
 import NovelsShellReader from "./NovelsShellReader.vue";
 import NovelsShellSectionCard from "./NovelsShellSectionCard.vue";
 import NovelsShellSkeleton from "./NovelsShellSkeleton.vue";
+import NovelsShellTransition from "./NovelsShellTransition.vue";
 import NovelsShellUserMenu from "./NovelsShellUserMenu.vue";
 import NovelsShellWorkbench from "./NovelsShellWorkbench.vue";
 import {
@@ -73,7 +76,9 @@ import {
     type ShellMobileNav,
     type ShellRole,
     type ShellRouteKind,
+    type ShellTransitionDirection,
     type ShellTransitionMode,
+    type ShellTransitionPhase,
 } from "./samples";
 
 interface RouteState {
@@ -98,6 +103,8 @@ const props = withDefaults(
         mobileNav?: ShellMobileNav;
         /** 页面切换动效模式。 */
         transition?: ShellTransitionMode;
+        /** 动效时长倍率；仅慢放截帧场景传入（如 8）。 */
+        motionScale?: number;
         /** 初始模拟网络延迟（ms）。 */
         initialLatencyMs?: ShellLatencyMs;
         /** 初始保持在慢网加载中途（用于 r1-loading 静态截图与评审）。 */
@@ -120,8 +127,8 @@ const props = withDefaults(
         initialRole: "admin",
         mobileNav: "tabs",
         transition: "fade",
+        motionScale: 1,
         initialLatencyMs: 0,
-        initialLoading: false,
         initialDrawerOpen: false,
         initialWorkId: "fog-harbor",
         initialMeSection: "profile",
@@ -140,7 +147,7 @@ const activeMobileNav = ref<ShellMobileNav>(props.mobileNav);
 const activeTransition = ref<ShellTransitionMode>(props.transition);
 const latencyMs = ref<ShellLatencyMs>(props.initialLatencyMs);
 const role = ref<ShellRole>(props.initialRole);
-const appearance = ref<ShellAppearance>("system");
+const {appearance, setAppearance} = useLabAppearanceSync(rootRef);
 const drawerOpen = ref<boolean>(props.initialDrawerOpen);
 const mainScrolled = ref(false);
 
@@ -164,80 +171,9 @@ const currentUser = computed(() => {
 });
 const isAdmin = computed(() => role.value === "admin");
 
-// ---- 主题外观同步（改 Lab 外层 colorway host，卸载时还原） ----
-
-let savedHosts: Array<{
-    readonly host: HTMLElement;
-    readonly appearance: string | undefined;
-    readonly vars: ReadonlyMap<string, string>;
-}> = [];
-let userChangedAppearance = false;
-
-function colorwayHosts(): HTMLElement[] {
-    const hosts = new Set<HTMLElement>([document.documentElement]);
-    for (let node = rootRef.value?.parentElement ?? null; node !== null; node = node.parentElement) {
-        if (node.classList.contains(NB_UI_COLORWAY_HOST_CLASS)) hosts.add(node);
-    }
-    if (document.body.classList.contains(NB_UI_COLORWAY_HOST_CLASS)) {
-        hosts.add(document.body);
-    }
-    return [...hosts];
-}
-
-function applyAppearanceToHost(next: ShellAppearance): void {
-    if (typeof document === "undefined") return;
-    const isDark =
-        next === "dark"
-            ? true
-            : next === "light"
-              ? false
-              : window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const vars = nbookTheme.colorways?.[isDark ? "nbook-dark" : "nbook-light"];
-    if (vars === undefined) return;
-    if (savedHosts.length === 0) {
-        savedHosts = colorwayHosts().map((host) => ({
-            host,
-            appearance: host.dataset.nbAppearance,
-            vars: new Map(Object.keys(vars).map((key) => [key, host.style.getPropertyValue(key)])),
-        }));
-    }
-    for (const {host} of savedHosts) {
-        if (host === document.documentElement || host.dataset.nbAppearance !== undefined) {
-            host.dataset.nbAppearance = isDark ? "dark" : "light";
-        }
-        applyColorwayVars(host, vars);
-    }
-}
-
-function restoreAppearanceHosts(): void {
-    if (!userChangedAppearance || savedHosts.length === 0) return;
-    for (const {host, appearance: saved, vars} of savedHosts) {
-        for (const [key, value] of vars) {
-            if (value === "") host.style.removeProperty(key);
-            else host.style.setProperty(key, value);
-        }
-        if (saved === undefined) delete host.dataset.nbAppearance;
-        else host.dataset.nbAppearance = saved;
-    }
-    savedHosts = [];
-    userChangedAppearance = false;
-}
-
-function setAppearance(next: ShellAppearance): void {
-    appearance.value = next;
-    userChangedAppearance = true;
-    applyAppearanceToHost(next);
-}
-
-onMounted(() => {
-    if (typeof document !== "undefined") {
-        const current = document.documentElement.dataset.nbAppearance;
-        if (current === "dark" || current === "light") {
-            appearance.value = current;
-        }
-    }
-});
-
+const motionRootStyle = computed<Record<string, string> | undefined>(() =>
+    props.motionScale !== 1 ? {"--ns-motion-scale": String(props.motionScale)} : undefined,
+);
 // ---- 模拟路由、统一跳转与进度条/骨架调度 ----
 
 const route = ref<RouteState>({
@@ -254,11 +190,17 @@ const route = ref<RouteState>({
 
 const searchDraft = ref<string>(props.initialSearchTerm);
 const backStack = ref<RouteState[]>([]);
-const navDirection = ref<"forward" | "back">("forward");
+const navDirection = ref<ShellTransitionDirection>("forward");
+const transitionPhase = ref<ShellTransitionPhase>("navigate");
 const isLoading = ref<boolean>(props.initialLoading);
 const loadingTarget = ref<ShellRouteKind>(props.initialRoute);
+const sectionDirection = ref<ShellTransitionDirection>("forward");
+const sectionPhase = ref<ShellTransitionPhase>("navigate");
+const sectionLoading = ref<boolean>(false);
+const pendingSectionId = ref<string>(
+    props.initialRoute === "admin" ? props.initialAdminSection : props.initialMeSection,
+);
 const progressValue = ref<number>(props.initialLoading ? 64 : 0);
-
 let navSeq = 0;
 let finishTimer: ReturnType<typeof setTimeout> | undefined;
 let progressTimer: ReturnType<typeof setTimeout> | undefined;
@@ -281,7 +223,6 @@ function clearNavTimers(): void {
 
 onBeforeUnmount(() => {
     clearNavTimers();
-    restoreAppearanceHosts();
 });
 
 const shellMode = computed<"site" | "workbench" | "reader">(() => {
@@ -291,7 +232,7 @@ const shellMode = computed<"site" | "workbench" | "reader">(() => {
     return "site";
 });
 
-function inferDirection(from: ShellRouteKind, to: ShellRouteKind, explicit?: "forward" | "back"): "forward" | "back" {
+function inferDirection(from: ShellRouteKind, to: ShellRouteKind, explicit?: ShellTransitionDirection): ShellTransitionDirection {
     if (explicit !== undefined) return explicit;
     const fromDepth = ROUTE_DEPTH[from];
     const toDepth = ROUTE_DEPTH[to];
@@ -303,9 +244,23 @@ function inferDirection(from: ShellRouteKind, to: ShellRouteKind, explicit?: "fo
     return "forward";
 }
 
+function inferSectionDirection(
+    kind: "me" | "admin",
+    fromId: string,
+    toId: string,
+    explicit?: ShellTransitionDirection,
+): ShellTransitionDirection {
+    if (explicit !== undefined) return explicit;
+    const list = kind === "me" ? ME_SECTIONS : ADMIN_SECTIONS;
+    const fromIdx = list.findIndex((item) => item.id === fromId);
+    const toIdx = list.findIndex((item) => item.id === toId);
+    if (fromIdx >= 0 && toIdx >= 0 && toIdx < fromIdx) return "back";
+    return "forward";
+}
+
 function navigate(
     patch: Partial<RouteState> & {kind: ShellRouteKind},
-    options: {direction?: "forward" | "back"; pushHistory?: boolean; forceDelay?: number} = {},
+    options: {direction?: ShellTransitionDirection; pushHistory?: boolean; forceDelay?: number} = {},
 ): void {
     drawerOpen.value = false;
     const current = route.value;
@@ -317,17 +272,81 @@ function navigate(
     if (
         !isLoading.value &&
         next.kind === current.kind &&
+        (next.kind === "me" || next.kind === "admin")
+    ) {
+        const hostKind = next.kind;
+        const currentSec = sectionLoading.value
+            ? pendingSectionId.value
+            : hostKind === "me"
+              ? current.meSection
+              : current.adminSection;
+        const targetSec = hostKind === "me" ? next.meSection : next.adminSection;
+        if (targetSec === currentSec) return;
+
+        if (options.pushHistory !== false && !sectionLoading.value) {
+            backStack.value.push({...current});
+            if (backStack.value.length > 20) backStack.value.shift();
+        }
+
+        sectionDirection.value = inferSectionDirection(hostKind, currentSec, targetSec, options.direction);
+        const delay = options.forceDelay ?? latencyMs.value;
+        const seq = ++navSeq;
+        clearNavTimers();
+
+        if (delay <= 0) {
+            sectionPhase.value = "navigate";
+            sectionLoading.value = false;
+            pendingSectionId.value = targetSec;
+            route.value = next;
+            progressValue.value = 0;
+            void nextTick(() => {
+                if (mainScrollRef.value !== null) {
+                    mainScrollRef.value.scrollTop = 0;
+                    mainScrolled.value = false;
+                }
+            });
+            return;
+        }
+
+        sectionPhase.value = "navigate";
+        pendingSectionId.value = targetSec;
+        sectionLoading.value = true;
+        progressValue.value = 24;
+
+        progressTimer = setTimeout(() => {
+            if (seq !== navSeq) return;
+            progressValue.value = delay >= 1000 ? 78 : 72;
+        }, Math.min(260, Math.round(delay * 0.32)));
+
+        finishTimer = setTimeout(() => {
+            if (seq !== navSeq) return;
+            sectionPhase.value = "resolve";
+            route.value = next;
+            sectionLoading.value = false;
+            progressValue.value = 100;
+            void nextTick(() => {
+                if (mainScrollRef.value !== null) {
+                    mainScrollRef.value.scrollTop = 0;
+                    mainScrolled.value = false;
+                }
+            });
+            hideProgressTimer = setTimeout(() => {
+                if (seq !== navSeq) return;
+                progressValue.value = 0;
+            }, 200);
+        }, delay);
+        return;
+    }
+
+    if (
+        !isLoading.value &&
+        next.kind === current.kind &&
         next.workId === current.workId &&
         next.chapterId === current.chapterId &&
         next.authorHandle === current.authorHandle &&
         next.categoryId === current.categoryId &&
         next.searchTerm === current.searchTerm
     ) {
-        if (next.kind === "me" && next.meSection !== current.meSection) {
-            route.value = next;
-        } else if (next.kind === "admin" && next.adminSection !== current.adminSection) {
-            route.value = next;
-        }
         return;
     }
 
@@ -337,18 +356,22 @@ function navigate(
     }
 
     navDirection.value = inferDirection(current.kind, next.kind, options.direction);
+    sectionLoading.value = false;
+    if (next.kind === "me") pendingSectionId.value = next.meSection;
+    else if (next.kind === "admin") pendingSectionId.value = next.adminSection;
 
     const delay = options.forceDelay ?? latencyMs.value;
     const seq = ++navSeq;
     clearNavTimers();
 
     if (delay <= 0) {
+        transitionPhase.value = "navigate";
         isLoading.value = false;
         loadingTarget.value = next.kind;
         route.value = next;
         progressValue.value = 0;
         void nextTick(() => {
-            if (mainScrollRef.value !== null && next.kind !== "me" && next.kind !== "admin") {
+            if (mainScrollRef.value !== null) {
                 mainScrollRef.value.scrollTop = 0;
                 mainScrolled.value = false;
             }
@@ -356,6 +379,7 @@ function navigate(
         return;
     }
 
+    transitionPhase.value = "navigate";
     loadingTarget.value = next.kind;
     isLoading.value = true;
     progressValue.value = 24;
@@ -367,11 +391,12 @@ function navigate(
 
     finishTimer = setTimeout(() => {
         if (seq !== navSeq) return;
+        transitionPhase.value = "resolve";
         route.value = next;
         progressValue.value = 100;
         isLoading.value = false;
         void nextTick(() => {
-            if (mainScrollRef.value !== null && next.kind !== "me" && next.kind !== "admin") {
+            if (mainScrollRef.value !== null) {
                 mainScrollRef.value.scrollTop = 0;
                 mainScrolled.value = false;
             }
@@ -567,11 +592,29 @@ const activeHeaderNavId = computed(() => {
     return "";
 });
 
+const activeMeSectionId = computed(() =>
+    sectionLoading.value && route.value.kind === "me" ? pendingSectionId.value : route.value.meSection,
+);
+
+const activeAdminSectionId = computed(() =>
+    sectionLoading.value && route.value.kind === "admin" ? pendingSectionId.value : route.value.adminSection,
+);
+
+const mePaneKey = computed(() =>
+    sectionLoading.value && route.value.kind === "me" ? `loading:${pendingSectionId.value}` : route.value.meSection,
+);
+
+const adminPaneKey = computed(() =>
+    sectionLoading.value && route.value.kind === "admin" ? `loading:${pendingSectionId.value}` : route.value.adminSection,
+);
+
+const headerLoading = computed(() => isLoading.value || sectionLoading.value);
+
 const activeMobileTabId = computed(() => {
     const kind = isLoading.value ? loadingTarget.value : route.value.kind;
     if (kind === "home") return "home";
     if (kind === "categories") return "categories";
-    if (kind === "me") return route.value.meSection === "shelf" ? "shelf" : "me";
+    if (kind === "me") return activeMeSectionId.value === "shelf" ? "shelf" : "me";
     return "";
 });
 
@@ -591,16 +634,13 @@ const userMenuFooterItems: DropdownMenuItemData[] = [
     {id: "sign-out", label: "退出", iconClass: "i-lucide-log-out", tone: "danger"},
 ];
 
-const contentTransitionName = computed(() => {
-    if (activeTransition.value === "fade") return "ns-route-fade";
-    return navDirection.value === "back" ? "ns-route-slide-back" : "ns-route-slide-forward";
-});
+function selectMeSection(id: string): void {
+    navigate({kind: "me", meSection: id});
+}
 
-const shellTransitionName = computed(() => {
-    if (activeTransition.value === "fade") return "ns-shell-fade";
-    return navDirection.value === "back" ? "ns-shell-slide-back" : "ns-shell-slide-forward";
-});
-
+function selectAdminSection(id: string): void {
+    navigate({kind: "admin", adminSection: id});
+}
 const contentViewKey = computed(() => {
     if (isLoading.value) return `loading:${loadingTarget.value}`;
     const r = route.value;
@@ -654,15 +694,20 @@ const widthOptions: SegmentedControlOption[] = [
 ];
 
 const adminSectionsLive = computed(() =>
-    ADMIN_SECTIONS.map((sec) =>
-        sec.id === "reviews"
-            ? {...sec, count: reviewItems.value.length, dot: reviewItems.value.length > 0}
-            : sec,
-    ),
+    ADMIN_SECTIONS.map((sec) => ({
+        id: sec.id,
+        label: sec.label,
+        iconClass: sec.iconClass,
+        dot: sec.id === "reviews" ? reviewItems.value.length > 0 : false,
+    })),
 );
 
 const meSectionsLive = computed(() =>
-    ME_SECTIONS.map((sec) => (sec.id === "shelf" ? {...sec, count: shelfWorks.value.length} : sec)),
+    ME_SECTIONS.map((sec) => ({
+        id: sec.id,
+        label: sec.label,
+        iconClass: sec.iconClass,
+    })),
 );
 
 const currentPathLabel = computed(() => {
@@ -672,10 +717,10 @@ const currentPathLabel = computed(() => {
     if (r.kind === "search") return r.searchTerm ? `/search?q=${r.searchTerm}` : "/search";
     if (r.kind === "work-detail") return `/works/${r.workId}`;
     if (r.kind === "author") return `/authors/${r.authorHandle}`;
-    if (r.kind === "me") return `/me#${r.meSection}`;
+    if (r.kind === "me") return `/me/${r.meSection}`;
     if (r.kind === "studio") return "/studio";
     if (r.kind === "workbench") return `/studio/${r.workId}`;
-    if (r.kind === "admin") return `/admin#${r.adminSection}`;
+    if (r.kind === "admin") return `/admin/${r.adminSection}`;
     if (r.kind === "reader") return `/works/${r.workId}/${r.chapterId}`;
     return r.missingPath;
 });
@@ -708,6 +753,7 @@ defineExpose({
     isLoading,
     currentPathLabel,
     navigate,
+    goBack,
     setAppearance,
 });
 </script>
@@ -716,39 +762,50 @@ defineExpose({
     <div
         ref="rootRef"
         class="ns-shell-root"
+        :style="motionRootStyle"
         :data-shell-mode="shellMode"
         :data-shell-route="route.kind"
         :data-shell-path="currentPathLabel"
         :data-shell-mobile-nav="activeMobileNav"
         :data-shell-transition="activeTransition"
         :data-shell-role="role"
-        :data-shell-loading="isLoading ? 'true' : 'false'"
+        :data-shell-loading="headerLoading ? 'true' : 'false'"
+        :data-shell-motion-scale="props.motionScale"
     >
-        <Transition :name="shellTransitionName" mode="out-in">
+        <NovelsShellTransition :mode="activeTransition" :direction="navDirection" fill>
             <!-- 1. 创作工作台壳 -->
-            <div v-if="shellMode === 'workbench'" key="mode-workbench" class="ns-mode-frame">
-                <NovelsShellSkeleton v-if="isLoading" route="workbench" />
-                <NovelsShellWorkbench
-                    v-else
-                    :work="activeWork"
-                    @back="goBack({kind: 'studio'})"
-                />
+            <div v-if="shellMode === 'workbench'" key="mode-workbench" class="ns-mode-frame" data-shell-layer="workbench">
+                <NovelsShellTransition mode="fade" phase="resolve" fill>
+                    <div v-if="isLoading" key="wb-loading" class="ns-mode-inner">
+                        <NovelsShellSkeleton route="workbench" />
+                    </div>
+                    <div v-else key="wb-ready" class="ns-mode-inner">
+                        <NovelsShellWorkbench
+                            :work="activeWork"
+                            @back="goBack({kind: 'studio'})"
+                        />
+                    </div>
+                </NovelsShellTransition>
             </div>
 
             <!-- 2. 沉浸阅读器壳 -->
-            <div v-else-if="shellMode === 'reader'" key="mode-reader" class="ns-mode-frame">
-                <NovelsShellSkeleton v-if="isLoading" route="reader" />
-                <NovelsShellReader
-                    v-else
-                    :work="activeWork"
-                    :chapter-id="route.chapterId"
-                    @back="goBack({kind: 'work-detail', workId: activeWork.id})"
-                    @select-chapter="navigate({kind: 'reader', workId: activeWork.id, chapterId: $event}, {pushHistory: false})"
-                />
+            <div v-else-if="shellMode === 'reader'" key="mode-reader" class="ns-mode-frame" data-shell-layer="reader">
+                <NovelsShellTransition mode="fade" phase="resolve" fill>
+                    <div v-if="isLoading" key="rd-loading" class="ns-mode-inner">
+                        <NovelsShellSkeleton route="reader" />
+                    </div>
+                    <div v-else key="rd-ready" class="ns-mode-inner">
+                        <NovelsShellReader
+                            :work="activeWork"
+                            :chapter-id="route.chapterId"
+                            @back="goBack({kind: 'work-detail', workId: activeWork.id})"
+                            @select-chapter="navigate({kind: 'reader', workId: activeWork.id, chapterId: $event}, {pushHistory: false})"
+                        />
+                    </div>
+                </NovelsShellTransition>
             </div>
-
             <!-- 3. 常规站点壳（顶栏与页脚常驻，只过渡内容区） -->
-            <div v-else key="mode-site" class="ns-site-frame">
+            <div v-else key="mode-site" class="ns-site-frame" data-shell-layer="site">
                 <NovelsShellHeader
                     brand-title="NeuroBook"
                     brand-sub="小说"
@@ -760,7 +817,7 @@ defineExpose({
                     :mobile-nav="activeMobileNav"
                     :drawer-open="drawerOpen"
                     drawer-title="NeuroBook 小说"
-                    :loading="isLoading"
+                    :loading="headerLoading"
                     :progress="progressValue"
                     :scrolled="mainScrolled"
                     @brand-click="navigate({kind: 'home'})"
@@ -965,9 +1022,13 @@ defineExpose({
                     @scroll="onMainScroll"
                 >
                     <main class="ns-site-main">
-                        <Transition :name="contentTransitionName" mode="out-in">
+                        <NovelsShellTransition
+                            :mode="activeTransition"
+                            :direction="navDirection"
+                            :phase="transitionPhase"
+                        >
                             <!-- 加载骨架 -->
-                            <div v-if="isLoading" :key="contentViewKey" class="ns-route-pane">
+                            <div v-if="isLoading" :key="contentViewKey" class="ns-route-pane" data-shell-page="loading">
                                 <NovelsShellSkeleton :route="loadingTarget" />
                             </div>
 
@@ -1186,51 +1247,52 @@ defineExpose({
                                 </div>
                             </div>
 
-                            <!-- 用户中心 /me（左导航 + 右分节卡片，对齐账号站） -->
+                            <!-- 用户中心 /me（216px 左分节导航 + 右侧单节卡片，对照账号站 SiteShell） -->
                             <div v-else-if="route.kind === 'me'" key="me" class="ns-route-pane" data-shell-page="me">
                                 <NovelsShellAccountLayout
                                     :sections="meSectionsLive"
-                                    :active-section-id="route.meSection"
+                                    :active-section-id="activeMeSectionId"
                                     nav-aria-label="用户中心分节"
                                     content-width="narrow"
-                                    heading="我的"
-                                    :scroll-container="mainScrollRef"
-                                    @update:active-section-id="route.meSection = $event"
+                                    scroll-mode="outer"
+                                    href-prefix="/me"
+                                    :transition="activeTransition"
+                                    :transition-direction="sectionDirection"
+                                    :transition-phase="sectionPhase"
+                                    :pane-key="mePaneKey"
+                                    @update:active-section-id="selectMeSection"
                                 >
-                                    <template #header-actions>
-                                        <Button
-                                            variant="secondary"
-                                            size="sm"
-                                            icon-class="i-lucide-pen-line"
-                                            data-shell-action="me-write"
-                                            @click="openStudio"
-                                        >
-                                            写作
-                                        </Button>
-                                    </template>
+                                    <NovelsShellSkeleton v-if="sectionLoading" route="me" section-only />
 
-                                    <NovelsShellSectionCard id="profile" title="账号资料">
-                                        <div class="ns-profile-head">
-                                            <span class="ns-profile-avatar select-none" aria-hidden="true">
-                                                {{ currentUser?.initial ?? "访" }}
-                                            </span>
-                                            <div class="ns-profile-identity">
-                                                <span class="ns-profile-name select-text">{{ currentUser?.displayName }}</span>
-                                                <span class="ns-profile-handle select-text">@{{ currentUser?.username }}</span>
+                                    <NovelsShellSectionCard v-else-if="route.meSection === 'profile'" id="profile" title="账号资料">
+                                        <dl class="ns-profile-rows">
+                                            <div class="ns-profile-rows__item">
+                                                <dt class="ns-profile-rows__label">头像</dt>
+                                                <dd class="ns-profile-rows__value ns-profile-rows__value--avatar">
+                                                    <span class="ns-profile-rows__avatar select-none" aria-hidden="true">
+                                                        {{ currentUser?.initial ?? "访" }}
+                                                    </span>
+                                                    <Badge v-if="isAdmin" tone="accent" variant="soft" size="sm">管理员</Badge>
+                                                </dd>
                                             </div>
-                                            <Badge v-if="isAdmin" tone="accent" variant="soft" size="sm">管理员</Badge>
-                                        </div>
-                                        <div class="ns-form-grid">
-                                            <Field label="显示名">
-                                                <Input :model-value="currentUser?.displayName ?? ''" readonly />
-                                            </Field>
-                                            <Field label="用户名">
-                                                <Input :model-value="currentUser?.username ?? ''" readonly />
-                                            </Field>
-                                            <Field class="ns-form-grid__wide" label="签名">
-                                                <Textarea :model-value="currentUser?.bio ?? ''" :rows="2" autosize readonly />
-                                            </Field>
-                                        </div>
+                                            <div class="ns-profile-rows__item">
+                                                <dt class="ns-profile-rows__label">显示名</dt>
+                                                <dd class="ns-profile-rows__value select-text">{{ currentUser?.displayName }}</dd>
+                                            </div>
+                                            <div class="ns-profile-rows__item">
+                                                <dt class="ns-profile-rows__label">用户名</dt>
+                                                <dd class="ns-profile-rows__value ns-profile-rows__value--mono select-text">{{ currentUser?.username }}</dd>
+                                            </div>
+                                            <div class="ns-profile-rows__item">
+                                                <dt class="ns-profile-rows__label">签名</dt>
+                                                <dd
+                                                    class="ns-profile-rows__value select-text"
+                                                    :class="{'ns-profile-rows__value--empty': !currentUser?.bio}"
+                                                >
+                                                    {{ currentUser?.bio || "未填写" }}
+                                                </dd>
+                                            </div>
+                                        </dl>
                                         <template #actions>
                                             <a
                                                 href="https://account.neurobook.net/account/profile"
@@ -1245,7 +1307,7 @@ defineExpose({
                                         </template>
                                     </NovelsShellSectionCard>
 
-                                    <NovelsShellSectionCard id="shelf" title="书架">
+                                    <NovelsShellSectionCard v-else-if="route.meSection === 'shelf'" id="shelf" title="书架">
                                         <template #header-extra>
                                             <span class="ns-panel__meta tabular-nums">{{ shelfWorks.length }} 本</span>
                                         </template>
@@ -1288,7 +1350,7 @@ defineExpose({
                                         </EmptyState>
                                     </NovelsShellSectionCard>
 
-                                    <NovelsShellSectionCard id="history" title="阅读历史">
+                                    <NovelsShellSectionCard v-else-if="route.meSection === 'history'" id="history" title="阅读历史">
                                         <div class="ns-row-list">
                                             <template v-for="(item, index) in SAMPLE_HISTORY" :key="item.id">
                                                 <Separator v-if="index > 0" />
@@ -1318,7 +1380,7 @@ defineExpose({
                                         </div>
                                     </NovelsShellSectionCard>
 
-                                    <NovelsShellSectionCard id="comments" title="我的评论">
+                                    <NovelsShellSectionCard v-else-if="route.meSection === 'comments'" id="comments" title="我的评论">
                                         <div class="ns-row-list">
                                             <template v-for="(item, index) in SAMPLE_COMMENTS" :key="item.id">
                                                 <Separator v-if="index > 0" />
@@ -1342,6 +1404,7 @@ defineExpose({
                                     </NovelsShellSectionCard>
 
                                     <NovelsShellSectionCard
+                                        v-else
                                         id="settings"
                                         title="小说站设置"
                                         :status-text="settingsStatus"
@@ -1449,18 +1512,24 @@ defineExpose({
                                 </div>
                             </div>
 
-                            <!-- 管理页 /admin（共用左导航 + 右分节卡片布局） -->
+                            <!-- 管理页 /admin（共用左导航 + 右单节卡片布局） -->
                             <div v-else-if="route.kind === 'admin'" key="admin" class="ns-route-pane" data-shell-page="admin">
                                 <NovelsShellAccountLayout
                                     :sections="adminSectionsLive"
-                                    :active-section-id="route.adminSection"
+                                    :active-section-id="activeAdminSectionId"
                                     nav-aria-label="管理分节"
                                     content-width="wide"
-                                    heading="管理"
-                                    :scroll-container="mainScrollRef"
-                                    @update:active-section-id="route.adminSection = $event"
+                                    scroll-mode="outer"
+                                    href-prefix="/admin"
+                                    :transition="activeTransition"
+                                    :transition-direction="sectionDirection"
+                                    :transition-phase="sectionPhase"
+                                    :pane-key="adminPaneKey"
+                                    @update:active-section-id="selectAdminSection"
                                 >
-                                    <NovelsShellSectionCard id="reviews" title="待审队列">
+                                    <NovelsShellSkeleton v-if="sectionLoading" route="admin" section-only />
+
+                                    <NovelsShellSectionCard v-else-if="route.adminSection === 'reviews'" id="reviews" title="待审队列">
                                         <template #header-extra>
                                             <Badge :tone="reviewItems.length > 0 ? 'warning' : 'success'" variant="soft" size="sm">
                                                 {{ reviewItems.length }} 项
@@ -1492,7 +1561,7 @@ defineExpose({
                                         <EmptyState v-else icon-class="i-lucide-check-circle-2" title="待审队列已清空" />
                                     </NovelsShellSectionCard>
 
-                                    <NovelsShellSectionCard id="reports" title="举报处理">
+                                    <NovelsShellSectionCard v-else-if="route.adminSection === 'reports'" id="reports" title="举报处理">
                                         <div class="ns-row-list">
                                             <template v-for="(item, index) in SAMPLE_ADMIN_REPORTS" :key="item.id">
                                                 <Separator v-if="index > 0" />
@@ -1511,7 +1580,7 @@ defineExpose({
                                         </div>
                                     </NovelsShellSectionCard>
 
-                                    <NovelsShellSectionCard id="works" title="公开作品">
+                                    <NovelsShellSectionCard v-else-if="route.adminSection === 'works'" id="works" title="公开作品">
                                         <div class="ns-row-list">
                                             <template v-for="(work, index) in publicWorks" :key="work.id">
                                                 <Separator v-if="index > 0" />
@@ -1543,7 +1612,7 @@ defineExpose({
                                         </div>
                                     </NovelsShellSectionCard>
 
-                                    <NovelsShellSectionCard id="overview" title="站点概览">
+                                    <NovelsShellSectionCard v-else id="overview" title="站点概览">
                                         <div class="ns-stat-grid tabular-nums">
                                             <div class="ns-stat-cell">
                                                 <span class="ns-stat-cell__label">公开作品</span>
@@ -1585,7 +1654,7 @@ defineExpose({
                                     </template>
                                 </EmptyState>
                             </div>
-                        </Transition>
+                        </NovelsShellTransition>
                     </main>
 
                     <NovelsShellFooter
@@ -1618,7 +1687,7 @@ defineExpose({
                     @select="handleMobileTab"
                 />
             </div>
-        </Transition>
+        </NovelsShellTransition>
 
         <!-- 登录引导对话框（复用 nb-ui Dialog） -->
         <Dialog
@@ -1684,10 +1753,12 @@ defineExpose({
 }
 
 .ns-mode-frame,
-.ns-site-frame {
+.ns-site-frame,
+.ns-mode-inner {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
+    height: 100%;
     min-height: 0;
     width: 100%;
 }
@@ -2090,38 +2161,85 @@ defineExpose({
 
 /* ---- 用户中心表单与管理概览 ---- */
 
-.ns-profile-head {
+.ns-profile-rows {
+    margin: 0;
+    padding: 0;
+}
+
+.ns-profile-rows__item {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    min-height: 48px;
+    padding: 10px 0;
+}
+
+.ns-profile-rows__item + .ns-profile-rows__item {
+    border-top: var(--border-w) solid var(--border-color);
+}
+
+.ns-profile-rows__label {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.ns-profile-rows__value {
+    margin: 0;
+    min-width: 0;
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    overflow-wrap: anywhere;
+}
+
+.ns-profile-rows__value--avatar {
     display: flex;
     align-items: center;
-    gap: var(--space-5);
-    margin-bottom: var(--space-6);
+    gap: 10px;
 }
 
-.ns-profile-identity {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.ns-profile-name {
-    color: var(--text-main);
-    font-size: var(--text-md);
+.ns-profile-rows__avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-bg);
+    color: var(--accent-text);
+    font-size: var(--text-sm);
     font-weight: var(--weight-strong);
+    line-height: 1;
 }
 
-.ns-profile-handle {
+.ns-profile-rows__value--mono {
+    font-family: var(--font-mono);
+}
+
+.ns-profile-rows__value--empty {
     color: var(--text-muted);
-    font-size: var(--text-xs);
 }
 
 .ns-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-5) var(--space-6);
+    gap: 14px 16px;
 }
 
 .ns-form-grid__wide {
     grid-column: 1 / -1;
+}
+
+@container (max-width: 480px) {
+    .ns-profile-rows__item {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+    }
+
+    .ns-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .ns-switch-row {
@@ -2314,69 +2432,6 @@ defineExpose({
     gap: var(--space-3);
 }
 
-/* ---- 过渡动效（全令牌驱动，尊重 prefers-reduced-motion） ---- */
-
-.ns-route-fade-enter-active,
-.ns-route-fade-leave-active,
-.ns-shell-fade-enter-active,
-.ns-shell-fade-leave-active {
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.ns-route-fade-enter-from,
-.ns-route-fade-leave-to,
-.ns-shell-fade-enter-from,
-.ns-shell-fade-leave-to {
-    opacity: 0;
-}
-
-.ns-route-slide-forward-enter-active,
-.ns-route-slide-forward-leave-active,
-.ns-route-slide-back-enter-active,
-.ns-route-slide-back-leave-active,
-.ns-shell-slide-forward-enter-active,
-.ns-shell-slide-forward-leave-active,
-.ns-shell-slide-back-enter-active,
-.ns-shell-slide-back-leave-active {
-    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
-}
-
-.ns-route-slide-forward-enter-from,
-.ns-shell-slide-forward-enter-from {
-    opacity: 0;
-    transform: translateX(10px);
-}
-
-.ns-route-slide-forward-leave-to,
-.ns-shell-slide-forward-leave-to {
-    opacity: 0;
-    transform: translateX(-10px);
-}
-
-.ns-route-slide-back-enter-from,
-.ns-shell-slide-back-enter-from {
-    opacity: 0;
-    transform: translateX(-10px);
-}
-
-.ns-route-slide-back-leave-to,
-.ns-shell-slide-back-leave-to {
-    opacity: 0;
-    transform: translateX(10px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .ns-route-slide-forward-enter-from,
-    .ns-route-slide-forward-leave-to,
-    .ns-route-slide-back-enter-from,
-    .ns-route-slide-back-leave-to,
-    .ns-shell-slide-forward-enter-from,
-    .ns-shell-slide-forward-leave-to,
-    .ns-shell-slide-back-enter-from,
-    .ns-shell-slide-back-leave-to {
-        transform: none;
-    }
-}
 
 /* ---- 容器响应式 ---- */
 

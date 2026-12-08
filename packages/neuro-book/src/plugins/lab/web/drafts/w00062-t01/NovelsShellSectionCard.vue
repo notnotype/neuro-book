@@ -3,7 +3,7 @@
  * 通用分节卡片（对齐账号站 AccountSection.vue）：
  * 暖白面板底、无外框描边、标题行定高、底部操作区带固定状态槽。
  */
-import {useSlots} from "vue";
+import {computed, useSlots} from "vue";
 
 const props = withDefaults(
     defineProps<{
@@ -15,14 +15,18 @@ const props = withDefaults(
         statusText?: string;
         /** 状态语调。 */
         statusTone?: "neutral" | "success" | "danger";
+        /** 无操作行或底部已放满时，将状态行放进标题行。 */
+        statusInHead?: boolean;
     }>(),
     {
         statusText: "",
         statusTone: "neutral",
+        statusInHead: false,
     },
 );
 
 const slots = useSlots();
+const statusInHeadResolved = computed(() => props.statusInHead || slots.actions === undefined);
 </script>
 
 <template>
@@ -36,6 +40,15 @@ const slots = useSlots();
             <h2 :id="`shell-section-${props.id}-title`" class="ns-section-card__title select-none">
                 {{ props.title }}
             </h2>
+            <span
+                v-if="statusInHeadResolved && !slots['header-extra']"
+                class="ns-section-card__status ns-section-card__status--head"
+                :class="[`ns-section-card__status--${props.statusTone}`, {'is-visible': props.statusText !== ''}]"
+                role="status"
+                aria-live="polite"
+            >
+                {{ props.statusText }}
+            </span>
             <div v-if="slots['header-extra']" class="ns-section-card__extra">
                 <slot name="header-extra" />
             </div>
@@ -46,6 +59,7 @@ const slots = useSlots();
         <div v-if="slots.actions" class="ns-section-card__foot">
             <slot name="actions" />
             <span
+                v-if="!statusInHeadResolved"
                 class="ns-section-card__status"
                 :class="[`ns-section-card__status--${props.statusTone}`, {'is-visible': props.statusText !== ''}]"
                 role="status"
@@ -59,7 +73,8 @@ const slots = useSlots();
 
 <style scoped>
 .ns-section-card {
-    scroll-margin-top: var(--space-7);
+    --ns-card-title-line: calc(var(--text-lg) * var(--leading-ui));
+    container-type: inline-size;
     padding: 20px 24px;
     border-radius: var(--radius-panel);
     background-color: var(--bg-panel);
@@ -69,12 +84,13 @@ const slots = useSlots();
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-5);
-    min-height: var(--control-h-sm);
-    margin-bottom: var(--space-5);
+    gap: 12px;
+    height: var(--ns-card-title-line);
+    margin-bottom: 14px;
 }
 
 .ns-section-card__title {
+    flex: none;
     margin: 0;
     color: var(--text-main);
     font-size: var(--text-lg);
@@ -97,8 +113,8 @@ const slots = useSlots();
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-5);
-    margin-top: var(--space-6);
+    gap: 12px;
+    margin-top: 16px;
 }
 
 .ns-section-card__status {
@@ -127,9 +143,9 @@ const slots = useSlots();
     color: var(--status-danger);
 }
 
-@container (max-width: 720px) {
+@container ns-shell (max-width: 560px) {
     .ns-section-card {
-        padding: var(--space-6);
+        padding: 16px;
     }
 }
 </style>

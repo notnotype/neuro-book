@@ -30,6 +30,8 @@ const props = withDefaults(
         progress?: number;
         scrolled?: boolean;
         maxWidth?: string;
+        /** 窄屏（<= 720px）是否保留底部分隔线；账号站 header 模式传 false 以对齐 sidebar 外壳。 */
+        showRuleOnMobile?: boolean;
     }>(),
     {
         brandSub: "",
@@ -44,7 +46,8 @@ const props = withDefaults(
         loading: false,
         progress: 0,
         scrolled: false,
-        maxWidth: "1120px",
+        maxWidth: "none",
+        showRuleOnMobile: true,
     },
 );
 
@@ -100,7 +103,11 @@ watch(
         :class="{'ns-header--scrolled': props.scrolled, 'ns-header--drawer': props.mobileNav === 'drawer'}"
         data-shell-header
     >
-        <div class="ns-header__inner" :style="{maxWidth: props.maxWidth}">
+        <div
+            class="ns-header__inner"
+            :class="{'ns-header__inner--no-search': !props.searchable}"
+            :style="{maxWidth: props.maxWidth}"
+        >
             <div class="ns-header__left">
                 <IconButton
                     v-if="props.mobileNav === 'drawer'"
@@ -126,7 +133,7 @@ watch(
                     <span v-if="props.brandSub" class="ns-header__sub">{{ props.brandSub }}</span>
                 </Button>
 
-                <nav class="ns-header__nav" aria-label="主导航">
+                <nav v-if="props.navItems.length > 0" class="ns-header__nav" aria-label="主导航">
                     <Button
                         v-for="item in props.navItems"
                         :key="item.id"
@@ -220,7 +227,7 @@ watch(
             </div>
         </Transition>
 
-        <div class="ns-header__rule">
+        <div class="ns-header__rule" :class="{'ns-header__rule--hide-mobile': !props.showRuleOnMobile}">
             <Separator />
         </div>
 
@@ -267,13 +274,18 @@ watch(
 
 .ns-header__inner {
     display: grid;
-    grid-template-columns: auto minmax(180px, 360px) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 380px) minmax(0, 1fr);
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-6);
     height: 58px;
     margin-inline: auto;
-    padding-inline: var(--space-7);
+    padding-inline: 10px 16px;
+}
+
+.ns-header__inner--no-search {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 }
 
 .ns-header__left {
@@ -418,22 +430,26 @@ watch(
     }
 }
 
-@container (max-width: 900px) {
+@container ns-shell (max-width: 900px) {
     .ns-header__inner {
         grid-template-columns: auto minmax(150px, 1fr) auto;
         gap: var(--space-4);
-        padding-inline: var(--space-6);
+        padding-inline: 12px;
     }
 }
 
-@container (max-width: 720px) {
+@container ns-shell (max-width: 720px) {
     .ns-header__inner {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: var(--space-3);
         height: 54px;
-        padding-inline: var(--space-5);
+        padding-inline: 12px;
+    }
+
+    .ns-header__rule--hide-mobile {
+        display: none;
     }
 
     .ns-header__menu-btn {
@@ -442,7 +458,7 @@ watch(
 
     .ns-header__brand {
         gap: var(--space-3);
-        padding-inline: var(--space-3);
+        padding-inline: 4px;
     }
 
     .ns-header__nav,

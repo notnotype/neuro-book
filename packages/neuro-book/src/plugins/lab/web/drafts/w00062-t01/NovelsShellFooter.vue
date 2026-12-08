@@ -14,7 +14,7 @@ const props = withDefaults(
         maxWidth?: string;
     }>(),
     {
-        maxWidth: "1120px",
+        maxWidth: "none",
     },
 );
 
@@ -78,7 +78,7 @@ const emit = defineEmits<{
     justify-content: space-between;
     gap: var(--space-4) var(--space-6);
     margin-inline: auto;
-    padding: var(--space-6) var(--space-7);
+    padding: var(--space-6) 20px;
 }
 
 .ns-footer__brand {
@@ -129,9 +129,9 @@ const emit = defineEmits<{
     align-items: center;
 }
 
-@container (max-width: 720px) {
+@container ns-shell (max-width: 720px) {
     .ns-footer__inner {
-        padding: var(--space-5) var(--space-6);
+        padding: var(--space-5) 16px;
     }
 
     .ns-footer__links {

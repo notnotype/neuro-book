@@ -1,30 +1,49 @@
 /**
- * w00062 t01（小说站 novels.neurobook.net 站点外壳重设计）第 1 轮可交互原型场景登记。
+ * w00062 t01（小说站 novels.neurobook.net 站点外壳与账号站外壳对比）可交互原型场景登记（含 r1 与 r2）。
  */
 import {defineLabFixture} from "../../fixtures/define";
 import type NovelsShell from "./NovelsShell.vue";
+import type SiteAccountShell from "./SiteAccountShell.vue";
 
-type Props = InstanceType<typeof NovelsShell>["$props"];
-const scene = (id: string, label: string, props: Props) => ({id, label, input: {props}});
-
+type NovelsProps = InstanceType<typeof NovelsShell>["$props"];
+type AccountProps = InstanceType<typeof SiteAccountShell>["$props"];
+const novelsScene = (id: string, label: string, props: NovelsProps) => ({id, label, input: {props}});
+const accountScene = (id: string, label: string, props: AccountProps) => ({id, label, input: {props}});
 export const fixtures = [
     defineLabFixture<typeof NovelsShell>({
         component: "NovelsShell",
         scenes: [
-            scene("r1-home-user", "首页（已登录）", {initialRoute: "home", initialRole: "user"}),
-            scene("r1-home-guest", "首页（未登录）", {initialRoute: "home", initialRole: "guest"}),
-            scene("r1-me", "用户中心 /me", {initialRoute: "me", initialRole: "user", initialMeSection: "profile"}),
-            scene("r1-studio", "创作中心列表 /studio", {initialRoute: "studio", initialRole: "user"}),
-            scene("r1-workbench", "创作工作台 /studio/:id", {initialRoute: "workbench", initialRole: "user", initialWorkId: "fog-harbor"}),
-            scene("r1-admin", "管理页 /admin", {initialRoute: "admin", initialRole: "admin", initialAdminSection: "reviews"}),
-            scene("r1-reader", "沉浸阅读器占位", {initialRoute: "reader", initialRole: "user", initialWorkId: "fog-harbor"}),
-            scene("r1-loading", "慢网加载中途（进度条 + 骨架）", {initialRoute: "home", initialRole: "user", initialLatencyMs: 1500, initialLoading: true}),
-            scene("r1-404", "404 占位（顶栏常驻）", {initialRoute: "not-found", initialRole: "user"}),
-            scene("r1-home-drawer", "首页（移动端抽屉）", {initialRoute: "home", initialRole: "admin", mobileNav: "drawer"}),
-            scene("r1-home-drawer-open", "首页（移动端抽屉展开）", {initialRoute: "home", initialRole: "admin", mobileNav: "drawer", initialDrawerOpen: true}),
-            scene("r1-me-drawer", "用户中心（移动端抽屉）", {initialRoute: "me", initialRole: "user", mobileNav: "drawer", initialMeSection: "profile"}),
-            scene("r1-slide", "首页（方向横移 + 400ms 延迟）", {initialRoute: "home", initialRole: "admin", transition: "slide", initialLatencyMs: 400}),
+            novelsScene("r1-home-user", "r1 首页（已登录）", {initialRoute: "home", initialRole: "user"}),
+            novelsScene("r1-home-guest", "r1 首页（未登录）", {initialRoute: "home", initialRole: "guest"}),
+            novelsScene("r1-me", "r1 用户中心 /me", {initialRoute: "me", initialRole: "user", initialMeSection: "profile"}),
+            novelsScene("r1-studio", "r1 创作中心列表 /studio", {initialRoute: "studio", initialRole: "user"}),
+            novelsScene("r1-workbench", "r1 创作工作台 /studio/:id", {initialRoute: "workbench", initialRole: "user", initialWorkId: "fog-harbor"}),
+            novelsScene("r1-admin", "r1 管理页 /admin", {initialRoute: "admin", initialRole: "admin", initialAdminSection: "reviews"}),
+            novelsScene("r1-reader", "r1 沉浸阅读器占位", {initialRoute: "reader", initialRole: "user", initialWorkId: "fog-harbor"}),
+            novelsScene("r1-loading", "r1 慢网加载中途", {initialRoute: "home", initialRole: "user", initialLatencyMs: 1500, initialLoading: true}),
+            novelsScene("r1-404", "r1 404 占位", {initialRoute: "not-found", initialRole: "user"}),
+            novelsScene("r1-home-drawer", "r1 首页（移动端抽屉）", {initialRoute: "home", initialRole: "admin", mobileNav: "drawer"}),
+            novelsScene("r1-home-drawer-open", "r1 首页（移动端抽屉展开）", {initialRoute: "home", initialRole: "admin", mobileNav: "drawer", initialDrawerOpen: true}),
+            novelsScene("r1-me-drawer", "r1 用户中心（移动端抽屉）", {initialRoute: "me", initialRole: "user", mobileNav: "drawer", initialMeSection: "profile"}),
+            novelsScene("r1-slide", "r1 首页（旧版短移 + 400ms 延迟）", {initialRoute: "home", initialRole: "admin", transition: "slide", initialLatencyMs: 400}),
+            novelsScene("r2-home", "r2 首页（短横移）", {initialRoute: "home", initialRole: "user", mobileNav: "tabs", transition: "slide-short"}),
+            novelsScene("r2-home-full", "r2 首页（整页推入）", {initialRoute: "home", initialRole: "user", mobileNav: "tabs", transition: "slide-full"}),
+            novelsScene("r2-me", "r2 用户中心（资料）", {initialRoute: "me", initialRole: "user", initialMeSection: "profile", mobileNav: "tabs", transition: "slide-short"}),
+            novelsScene("r2-me-shelf", "r2 用户中心（书架）", {initialRoute: "me", initialRole: "user", initialMeSection: "shelf", mobileNav: "tabs", transition: "slide-short"}),
+            novelsScene("r2-admin", "r2 管理页（管理员）", {initialRoute: "admin", initialRole: "admin", initialAdminSection: "reviews", mobileNav: "tabs", transition: "slide-short"}),
+            novelsScene("r2-loading", "r2 慢网加载中途", {initialRoute: "home", initialRole: "user", mobileNav: "tabs", transition: "slide-short", initialLatencyMs: 1500, initialLoading: true}),
+            novelsScene("r2-motion-slow", "r2 动效慢放（×8）", {initialRoute: "home", initialRole: "user", mobileNav: "tabs", transition: "slide-short", motionScale: 8}),
         ],
         load: async () => (await import("./NovelsShellFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof SiteAccountShell>({
+        component: "SiteAccountShell",
+        scenes: [
+            accountScene("r2-account-sidebar", "r2 账号站（全高侧栏 · 资料）", {layout: "sidebar", initialRole: "user", initialSection: "profile", transition: "slide-short"}),
+            accountScene("r2-account-header", "r2 账号站（顶栏+左导航 · 资料）", {layout: "header", initialRole: "user", initialSection: "profile", transition: "slide-short"}),
+            accountScene("r2-account-admin-sidebar", "r2 账号站（全高侧栏 · 看板）", {layout: "sidebar", initialRole: "admin", initialSection: "admin-dashboard", transition: "slide-short"}),
+            accountScene("r2-account-admin-header", "r2 账号站（顶栏+左导航 · 看板）", {layout: "header", initialRole: "admin", initialSection: "admin-dashboard", transition: "slide-short"}),
+        ],
+        load: async () => (await import("./SiteAccountShellFixture.vue")).default as never,
     }),
 ];

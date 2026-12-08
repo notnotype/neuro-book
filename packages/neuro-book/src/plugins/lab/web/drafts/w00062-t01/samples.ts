@@ -5,7 +5,9 @@
 import type {GenericTreeNode} from "@notnotype/nb-ui/components";
 
 export type ShellMobileNav = "tabs" | "drawer";
-export type ShellTransitionMode = "fade" | "slide";
+export type ShellTransitionMode = "fade" | "slide" | "slide-short" | "slide-full";
+export type ShellTransitionDirection = "forward" | "back";
+export type ShellTransitionPhase = "navigate" | "resolve";
 export type ShellAppearance = "light" | "dark" | "system";
 export type ShellRole = "guest" | "user" | "admin";
 export type ShellLatencyMs = 0 | 400 | 1500;
@@ -27,6 +29,8 @@ export interface ShellUser {
     readonly id: string;
     readonly displayName: string;
     readonly username: string;
+    readonly email?: string;
+    readonly avatarUrl?: string;
     readonly bio: string;
     readonly website: string;
     readonly role: "user" | "admin";
@@ -54,6 +58,51 @@ export interface ShellSectionItem {
     readonly iconClass?: string;
     readonly dot?: boolean;
     readonly count?: number;
+}
+
+export interface ShellSectionGroup {
+    readonly id: string;
+    readonly title?: string;
+    readonly items: readonly ShellSectionItem[];
+}
+
+export type AccountShellLayout = "sidebar" | "header";
+
+export type AccountShellSectionId =
+    | "profile"
+    | "security"
+    | "sessions"
+    | "invites"
+    | "apps"
+    | "admin-dashboard"
+    | "admin-surveys"
+    | "admin-users"
+    | "admin-codes"
+    | "admin-clients"
+    | "admin-audit";
+
+export interface SampleAccountSession {
+    readonly id: string;
+    readonly device: string;
+    readonly current: boolean;
+    readonly lastUsedLabel: string;
+}
+
+export interface SampleSimpleRow {
+    readonly id: string;
+    readonly main: string;
+    readonly badge?: string;
+    readonly badgeTone?: "accent" | "success" | "warning" | "danger" | "neutral";
+    readonly meta: string;
+    readonly actionLabel?: string;
+    readonly mono?: boolean;
+}
+
+export interface SampleDashboardFigure {
+    readonly id: string;
+    readonly label: string;
+    readonly value: string;
+    readonly note: string;
 }
 
 export interface SampleCategory {
@@ -133,6 +182,8 @@ export const SAMPLE_USERS: Record<"user" | "admin", ShellUser> = {
         id: "u-linxi",
         displayName: "林汐写字",
         username: "linxi",
+        email: "linxi@example.com",
+        avatarUrl: "",
         bio: "写海港悬疑与近未来短章，每周三、周六更新。",
         website: "https://linxi.example",
         role: "user",
@@ -143,6 +194,8 @@ export const SAMPLE_USERS: Record<"user" | "admin", ShellUser> = {
         id: "u-laomao",
         displayName: "老猫",
         username: "laomao",
+        email: "laomao@example.com",
+        avatarUrl: "",
         bio: "写悬疑，也写一点科幻。",
         website: "https://laomao.example",
         role: "admin",
@@ -461,3 +514,180 @@ export const ROUTE_DEPTH: Record<ShellRouteKind, number> = {
 };
 
 export const TOP_LEVEL_ORDER: readonly ShellRouteKind[] = ["home", "categories", "search", "me", "studio", "admin"];
+
+// ---- 账号站外壳原型（SiteAccountShell）样本 ----
+
+export const ACCOUNT_SHELL_USERS: Record<"user" | "admin", ShellUser> = {
+    user: {
+        id: "sa-alice",
+        displayName: "Alice",
+        username: "alice",
+        email: "alice@example.com",
+        avatarUrl: "",
+        bio: "",
+        website: "",
+        role: "user",
+        initial: "A",
+        joinedAt: "2025-06-02",
+    },
+    admin: {
+        id: "sa-root",
+        displayName: "Root",
+        username: "root",
+        email: "alice@example.com",
+        avatarUrl: "",
+        bio: "",
+        website: "",
+        role: "admin",
+        initial: "R",
+        joinedAt: "2024-09-15",
+    },
+};
+
+export const ACCOUNT_SHELL_SECTIONS: readonly ShellSectionItem[] = [
+    {id: "profile", label: "资料", iconClass: "i-lucide-user-round"},
+    {id: "security", label: "登录与安全", iconClass: "i-lucide-shield"},
+    {id: "sessions", label: "已登录的设备", iconClass: "i-lucide-monitor-smartphone"},
+    {id: "invites", label: "邀请码", iconClass: "i-lucide-user-plus"},
+    {id: "apps", label: "已授权的应用", iconClass: "i-lucide-blocks"},
+];
+
+export const ACCOUNT_ADMIN_SECTIONS: readonly ShellSectionItem[] = [
+    {id: "admin-dashboard", label: "看板", iconClass: "i-lucide-chart-line"},
+    {id: "admin-surveys", label: "问卷", iconClass: "i-lucide-clipboard-list"},
+    {id: "admin-users", label: "用户", iconClass: "i-lucide-users"},
+    {id: "admin-codes", label: "注册码与邀请码", iconClass: "i-lucide-ticket"},
+    {id: "admin-clients", label: "OAuth 客户端", iconClass: "i-lucide-key-round"},
+    {id: "admin-audit", label: "审计", iconClass: "i-lucide-scroll-text"},
+];
+
+export const ACCOUNT_SECTION_ORDER: readonly AccountShellSectionId[] = [
+    "profile",
+    "security",
+    "sessions",
+    "invites",
+    "apps",
+    "admin-dashboard",
+    "admin-surveys",
+    "admin-users",
+    "admin-codes",
+    "admin-clients",
+    "admin-audit",
+];
+
+export const SAMPLE_ACCOUNT_SESSIONS: readonly SampleAccountSession[] = [
+    {id: "sess-1", device: "Chrome · Windows", current: true, lastUsedLabel: "正在使用"},
+    {id: "sess-2", device: "Safari · iOS", current: false, lastUsedLabel: "11月25日"},
+    {id: "sess-3", device: "认不出的设备", current: false, lastUsedLabel: "11月24日"},
+];
+
+export const SAMPLE_ACCOUNT_SECURITY_ROWS: readonly SampleSimpleRow[] = [
+    {id: "sec-pw", main: "登录密码", meta: "已设置 · 上次修改于 90 天前", actionLabel: "修改"},
+    {id: "sec-totp", main: "两步验证", badge: "已开启", badgeTone: "success", meta: "验证器应用", actionLabel: "管理"},
+    {id: "sec-passkey", main: "通行密钥", meta: "未绑定", actionLabel: "添加"},
+];
+
+export const SAMPLE_ACCOUNT_INVITES: readonly SampleSimpleRow[] = [
+    {id: "inv-1", main: "NB-84K2-M9XQ", badge: "可用", badgeTone: "success", meta: "剩余 2 次", actionLabel: "复制", mono: true},
+    {id: "inv-2", main: "NB-31P7-C4TZ", badge: "已用完", badgeTone: "neutral", meta: "11月18日", mono: true},
+];
+
+export const SAMPLE_ACCOUNT_APPS: readonly SampleSimpleRow[] = [
+    {id: "app-novels", main: "NeuroBook 小说", meta: "基本资料 · 11月26日授权", actionLabel: "撤销"},
+    {id: "app-desktop", main: "NeuroBook 桌面端", meta: "同步与资料 · 10月14日授权", actionLabel: "撤销"},
+];
+
+export const SAMPLE_DASHBOARD_FIGURES: Record<"7d" | "30d" | "90d", readonly SampleDashboardFigure[]> = {
+    "7d": [
+        {id: "dau", label: "活跃账号", value: "1,284", note: "较上周期 +8.4%"},
+        {id: "signup", label: "新增注册", value: "96", note: "邀请码占比 74%"},
+        {id: "sessions", label: "在线会话", value: "412", note: "峰值 538"},
+        {id: "surveys", label: "回收问卷", value: "64", note: "完成率 81%"},
+    ],
+    "30d": [
+        {id: "dau", label: "活跃账号", value: "3,842", note: "较上周期 +14.2%"},
+        {id: "signup", label: "新增注册", value: "418", note: "邀请码占比 69%"},
+        {id: "sessions", label: "在线会话", value: "436", note: "日均并发"},
+        {id: "surveys", label: "回收问卷", value: "287", note: "完成率 79%"},
+    ],
+    "90d": [
+        {id: "dau", label: "活跃账号", value: "7,190", note: "较上周期 +31.0%"},
+        {id: "signup", label: "新增注册", value: "1,206", note: "邀请码占比 62%"},
+        {id: "sessions", label: "在线会话", value: "398", note: "日均并发"},
+        {id: "surveys", label: "回收问卷", value: "814", note: "完成率 77%"},
+    ],
+};
+
+export const SAMPLE_DASHBOARD_SERIES: Record<"7d" | "30d" | "90d", readonly {readonly label: string; readonly pct: number}[]> = {
+    "7d": [
+        {label: "12/02", pct: 54},
+        {label: "12/03", pct: 62},
+        {label: "12/04", pct: 58},
+        {label: "12/05", pct: 76},
+        {label: "12/06", pct: 84},
+        {label: "12/07", pct: 92},
+        {label: "12/08", pct: 88},
+    ],
+    "30d": [
+        {label: "第1周", pct: 48},
+        {label: "第2周", pct: 61},
+        {label: "第3周", pct: 74},
+        {label: "第4周", pct: 91},
+        {label: "本周", pct: 86},
+    ],
+    "90d": [
+        {label: "9月", pct: 42},
+        {label: "10月", pct: 58},
+        {label: "11月", pct: 79},
+        {label: "12月", pct: 94},
+    ],
+};
+
+export const SAMPLE_DASHBOARD_CLIENTS: readonly {readonly id: string; readonly label: string; readonly share: number}[] = [
+    {id: "c-web", label: "桌面浏览器", share: 52},
+    {id: "c-desktop", label: "NeuroBook 桌面端", share: 29},
+    {id: "c-mobile", label: "手机浏览器", share: 19},
+];
+
+export const SAMPLE_ADMIN_PLACEHOLDER_ROWS: Record<
+    "admin-surveys" | "admin-users" | "admin-codes" | "admin-clients" | "admin-audit",
+    {readonly title: string; readonly rows: readonly SampleSimpleRow[]}
+> = {
+    "admin-surveys": {
+        title: "问卷",
+        rows: [
+            {id: "sv-1", main: "小说站阅读器体验回访", badge: "收集中", badgeTone: "success", meta: "142 份回收", actionLabel: "查看"},
+            {id: "sv-2", main: "v2 工作区首月反馈", badge: "已结束", badgeTone: "neutral", meta: "287 份回收", actionLabel: "结果"},
+        ],
+    },
+    "admin-users": {
+        title: "用户",
+        rows: [
+            {id: "au-1", main: "root", badge: "管理员", badgeTone: "accent", meta: "alice@example.com · 2024-09-15"},
+            {id: "au-2", main: "linxi", meta: "linxi@example.com · 2025-04-12"},
+            {id: "au-3", main: "alice", meta: "alice@example.com · 2025-06-02"},
+        ],
+    },
+    "admin-codes": {
+        title: "注册码与邀请码",
+        rows: [
+            {id: "cd-1", main: "REG-2026-W49", badge: "有效", badgeTone: "success", meta: "已用 18 / 50", mono: true},
+            {id: "cd-2", main: "NB-84K2-M9XQ", badge: "有效", badgeTone: "success", meta: "alice · 剩余 2 次", mono: true},
+        ],
+    },
+    "admin-clients": {
+        title: "OAuth 客户端",
+        rows: [
+            {id: "cl-1", main: "novels.neurobook.net", badge: "启用", badgeTone: "success", meta: "公开站 · 授权码模式", mono: true},
+            {id: "cl-2", main: "neurobook-desktop", badge: "启用", badgeTone: "success", meta: "本地回环 · PKCE", mono: true},
+        ],
+    },
+    "admin-audit": {
+        title: "审计",
+        rows: [
+            {id: "ad-1", main: "session.revoke", meta: "alice · 14 分钟前", mono: true},
+            {id: "ad-2", main: "profile.update", meta: "root · 2 小时前", mono: true},
+            {id: "ad-3", main: "invite.create", meta: "root · 昨天 19:40", mono: true},
+        ],
+    },
+};

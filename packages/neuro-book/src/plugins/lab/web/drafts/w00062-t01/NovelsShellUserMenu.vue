@@ -26,6 +26,14 @@ const props = withDefaults(
         showAppearance?: boolean;
         /** 紧凑模式：触发器只展示圆形头像，适合窄屏顶栏。 */
         compact?: boolean;
+        /** 满宽左对齐，用于全高侧栏左下角。 */
+        block?: boolean;
+        /** 窄屏（<= 720px）是否仍保留用户名与箭头（账号站顶栏空间充裕时开启）。 */
+        showNameOnMobile?: boolean;
+        /** 触发器显示的文字字段。 */
+        displayField?: "displayName" | "username";
+        /** 箭头朝向；侧栏底部向上弹时传 "up"。 */
+        chevronDirection?: "down" | "up";
         /** 菜单弹出方向。 */
         side?: Side;
         /** 菜单横向对齐。 */
@@ -34,7 +42,7 @@ const props = withDefaults(
         loginLabel?: string;
         /** 触发器菜单无障碍名称。 */
         menuAriaLabel?: string;
-        /** 触发器的 data-shell-user-trigger 标记，便于测试定位。 */
+        /** 触发器的 data-shell-action 标记，便于测试定位。 */
         triggerTag?: string;
     }>(),
     {
@@ -42,6 +50,10 @@ const props = withDefaults(
         appearance: "system",
         showAppearance: true,
         compact: false,
+        block: false,
+        showNameOnMobile: false,
+        displayField: "displayName",
+        chevronDirection: "down",
         side: "bottom",
         align: "end",
         loginLabel: "登录",
@@ -55,6 +67,11 @@ const emit = defineEmits<{
     (event: "update:appearance", value: ShellAppearance): void;
     (event: "login"): void;
 }>();
+
+const triggerLabel = computed(() => {
+    if (props.user === null) return "";
+    return props.displayField === "username" ? props.user.username : props.user.displayName;
+});
 
 const composedItems = computed<DropdownMenuItemData[]>(() => {
     const list: DropdownMenuItemData[] = [...props.items];
@@ -109,14 +126,24 @@ function onSelect(id: string): void {
         <Button
             variant="ghost"
             size="md"
+            :block="props.block"
             class="ns-user-trigger"
-            :class="{'ns-user-trigger--compact': props.compact}"
-            :aria-label="`${props.menuAriaLabel}：${props.user.displayName}`"
+            :class="{
+                'ns-user-trigger--compact': props.compact,
+                'ns-user-trigger--block': props.block,
+                'ns-user-trigger--mobile-full': props.showNameOnMobile,
+            }"
+            :aria-label="`${props.menuAriaLabel}：${triggerLabel}`"
             :data-shell-action="props.triggerTag"
         >
             <span class="ns-user-avatar" aria-hidden="true">{{ props.user.initial }}</span>
-            <span v-if="!props.compact" class="ns-user-name">{{ props.user.displayName }}</span>
-            <span v-if="!props.compact" class="i-lucide-chevron-down ns-user-chevron" aria-hidden="true" />
+            <span v-if="!props.compact" class="ns-user-name">{{ triggerLabel }}</span>
+            <span
+                v-if="!props.compact"
+                :class="props.chevronDirection === 'up' ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                class="ns-user-chevron"
+                aria-hidden="true"
+            />
         </Button>
     </DropdownMenu>
     <Button
@@ -132,8 +159,20 @@ function onSelect(id: string): void {
 
 <style scoped>
 .ns-user-trigger {
-    padding-inline: var(--space-4);
-    gap: var(--space-4);
+    padding-inline: 10px;
+    gap: 10px;
+}
+
+.ns-user-trigger--block {
+    justify-content: flex-start;
+    width: 100%;
+    color: var(--text-secondary);
+}
+
+.ns-user-trigger--block .ns-user-name {
+    flex: 1 1 0;
+    max-width: none;
+    text-align: left;
 }
 
 .ns-user-trigger--compact {
@@ -144,8 +183,8 @@ function onSelect(id: string): void {
     display: grid;
     flex: none;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: var(--radius-pill);
     background-color: var(--accent-bg);
     color: var(--accent-text);
@@ -168,15 +207,25 @@ function onSelect(id: string): void {
     color: var(--text-muted);
 }
 
-@container (max-width: 720px) {
-    .ns-user-trigger {
+@container ns-shell (max-width: 720px) {
+    .ns-user-trigger:not(.ns-user-trigger--mobile-full) {
         padding-inline: var(--space-2);
         gap: 0;
     }
 
-    .ns-user-name,
-    .ns-user-chevron {
+    .ns-user-trigger:not(.ns-user-trigger--mobile-full) .ns-user-name,
+    .ns-user-trigger:not(.ns-user-trigger--mobile-full) .ns-user-chevron {
         display: none;
+    }
+
+    .ns-user-trigger--mobile-full {
+        gap: 8px;
+        padding-inline: 8px;
+    }
+
+    .ns-user-trigger--mobile-full .ns-user-name {
+        flex: none;
+        max-width: 8em;
     }
 }
 </style>
