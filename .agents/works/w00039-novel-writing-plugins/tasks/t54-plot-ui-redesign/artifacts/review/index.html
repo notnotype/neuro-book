@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 5 轮：章节编排的排法与视角</title>
+<title>第 6 轮：章节编排的排法、视角线与剧情线行</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -16,14 +16,13 @@ section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--lin
 .rec { margin: 0 0 16px; color: var(--rec); }
 .shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 .stack { display: grid; gap: 16px; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.wide-narrow { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .wide-narrow { grid-template-columns: minmax(0, 1fr); } }
 .cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cands.narrow-cands { max-width: 760px; }
 .cand { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .cand .shot + .shot { margin-top: 10px; }
-.cand table { margin-top: 10px; font-size: 14px; }
-.narrow { max-width: 300px; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-weight: 600; white-space: nowrap; }
@@ -32,51 +31,78 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 5 轮：章节编排的排法与视角</h1>
+<h1>第 6 轮：章节编排的排法、视角线与剧情线行</h1>
 
-<section data-nbdev-question="r5-arrange" data-nbdev-type="confirm" data-nbdev-label="章节编排按这版原型的方向做">
-  <h2>章节编排按这版原型的方向做？</h2>
-  <p class="rec"><strong>推荐同意：讲述顺序是主轴，读下来就是正文的顺序；选中一场时同屏的前因、后果亮起，远处的写成“← 第 105 章 …”可以预览、跳过去再返回，图上没有常驻的因果线；没讲进正文的拍默认收着。</strong></p>
-  <div class="pair">
-    <img class="shot" src="r5/v-selected.webp" alt="纵向，选中家长会上的旧部下：同章的前因后果亮起，远处的写在卡片底与底部条里">
-    <img class="shot" src="r5/long-h-selected.webp" alt="200 章长篇横向，选中铭文里的第二个名字：卡片底列出第 105、136 章的远处前因后果，标尺上亮出它们所在的章">
+<section data-nbdev-question="r6-arrange" data-nbdev-type="confirm" data-nbdev-label="章节编排按这版做：宽屏横向单轴、竖屏纵向单轴，另有横向多视角">
+  <h2>章节编排按这版做：宽屏横向单轴、竖屏纵向单轴，另有横向多视角？</h2>
+  <p class="rec"><strong>推荐同意：方向跟着编辑区的形状自动选，宽大于高就横向，竖屏就纵向，手动切过以后顶栏出现“跟随屏幕”；纵向多视角已经拿掉，多视角只做横向。讲述顺序是主轴、选中一场时前因后果亮起、远处的写成引用，这几条沿用第 5 轮。</strong></p>
+  <div class="wide-narrow">
+    <img class="shot" src="r6/h-single.webp" alt="1600 宽时自动横向单轴：每章一列，卡片默认展开，剧情线写成“做个好哥哥 第 5 场”">
+    <img class="shot" src="r6/v-single.webp" alt="590 宽竖屏时自动纵向单轴">
   </div>
 </section>
 
-<section data-nbdev-question="r5-layouts" data-nbdev-type="multi" data-nbdev-recommend="h-single,h-lanes,v-rail" data-nbdev-label="章节编排保留哪几种排法">
-  <h2>章节编排保留哪几种排法？</h2>
-  <p class="rec"><strong>推荐留横向单轴（宽屏默认）、横向多视角、纵向细轨（编辑区窄时）：横向单轴一屏看三四章、拍照常展开，挪场景跨章最顺手；横向多视角专看切镜节奏和视角的开始、退役；窄到放不下横向时，细轨只占左边约 70 像素还留着视角。纵向多视角要么把卡片挤到 212 像素，要么定宽后把场景横向挤出屏幕（最后一张图里第 4 章的第一场就在屏外）。</strong></p>
+<section data-nbdev-question="r6-povline" data-nbdev-type="single" data-nbdev-recommend="drop" data-nbdev-label="纵向的视角线留不留">
+  <h2>纵向的视角线留不留？</h2>
+  <p class="rec"><strong>推荐去掉：简化成直线加点以后，它只多告诉你“哪几个视角还活着”，这件事横向多视角按视角看得更清楚；它要占左边约 90 像素，竖屏本来就窄。去掉后，视角的“起”“终”直接写在卡片的视角胶囊上（现在只有打开视角线时才写）。</strong></p>
+  <div class="cands narrow-cands">
+    <div class="cand" data-nbdev-option="drop" data-nbdev-label="去掉，起、终写在视角胶囊上">
+      <h3>去掉，起、终写在视角胶囊上</h3>
+      <img class="shot" src="r6/v-single.webp" alt="纵向单轴，没有视角线">
+    </div>
+    <div class="cand" data-nbdev-option="keep" data-nbdev-label="留作默认关着的开关">
+      <h3>留作默认关着的开关</h3>
+      <img class="shot" src="r6/v-povline.webp" alt="打开视角线：左边每个视角一条直线，每场在自己视角的线上一个点，学校胶囊上写“起”，街区夜路写“终”">
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r6-lanes-rows" data-nbdev-type="multi" data-nbdev-recommend="pov,plot" data-nbdev-label="横向多视角的行按什么分">
+  <h2>横向多视角的行按什么分？</h2>
+  <p class="rec"><strong>推荐两种都留，行头左上角切换：按剧情线时一行从左到右就是这条线的场景顺序，点行头“看因果”只在这一行画前因，别的行淡下去，讲述顺序倒过来的前因标成红色“倒因”；一场挂两条线时，第二条线那行是影子卡。按视角专看切镜节奏和视角的起止。</strong></p>
   <div class="cands">
-    <div class="cand" data-nbdev-option="h-single" data-nbdev-label="横向单轴">
-      <h3>横向单轴</h3>
-      <img class="shot" src="r5/h-single.webp" alt="横向单轴：每章一列，章内场景从上往下，章与章左右相接">
+    <div class="cand" data-nbdev-option="plot" data-nbdev-label="按剧情线">
+      <h3>按剧情线</h3>
+      <img class="shot" src="r6/lanes-plot-causes.webp" alt="按剧情线，打开“做个好哥哥”一行的看因果：卡片上方画出带“因”字的弧线，一条红色“倒因”">
+      <img class="shot" src="r6/long-lanes-plot.webp" alt="200 章第 120 章按剧情线：铭文里的第二个名字在霜钟秘史一行是正卡，在朝局易储一行是虚线影子卡">
     </div>
-    <div class="cand" data-nbdev-option="h-lanes" data-nbdev-label="横向多视角">
-      <h3>横向多视角</h3>
-      <img class="shot" src="r5/h-lanes.webp" alt="横向多视角：每个视角一行，场景从左往右一场一格，切镜是跨行的连线">
+    <div class="cand" data-nbdev-option="pov" data-nbdev-label="按视角">
+      <h3>按视角</h3>
+      <img class="shot" src="r6/lanes-pov-folded.webp" alt="按视角：每个视角一行，相邻两场之间的竖线是切镜，雨夜封锁旧址上方写“起”，焚稿撤离写“终”">
     </div>
-    <div class="cand" data-nbdev-option="v-rail" data-nbdev-label="纵向细轨">
-      <h3>纵向细轨</h3>
-      <img class="shot" src="r5/v-rail.webp" alt="纵向细轨：左边每个视角一条细线，场景落在自己视角的线上，新开是双圈、退役是断头">
-      <img class="shot narrow" src="r5/v-rail-590.webp" alt="编辑区约 590 宽时的细轨">
+  </div>
+</section>
+
+<section data-nbdev-question="r6-lanes-fold" data-nbdev-type="single" data-nbdev-recommend="fold" data-nbdev-label="横向多视角的卡片默认收起还是展开">
+  <h2>横向多视角的卡片默认收起还是展开？</h2>
+  <p class="rec"><strong>推荐多视角默认收起、单轴默认展开：多视角是看顺序和因果的，展开时一行高约 250 像素，一屏只放下 3 行，第 4 行被截；收起后每行约 90 像素，5 条剧情线加零散拍一屏放下。两种都能用顶栏“全部展开”和章头的开关切换。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="fold" data-nbdev-label="默认收起">
+      <h3>默认收起</h3>
+      <img class="shot" src="r6/lanes-plot-folded.webp" alt="按剧情线、全部收起：5 条剧情线与零散拍都在一屏内">
     </div>
-    <div class="cand" data-nbdev-option="v-single" data-nbdev-label="纵向单轴">
-      <h3>纵向单轴</h3>
-      <img class="shot" src="r5/v-single.webp" alt="纵向单轴：一列讲述流，换视角处一条“切至”分隔">
+    <div class="cand" data-nbdev-option="open" data-nbdev-label="默认展开">
+      <h3>默认展开</h3>
+      <img class="shot" src="r6/lanes-plot-open.webp" alt="按剧情线、全部展开：一屏只放下 3 行，第 4 行只露出顶边">
     </div>
-    <div class="cand" data-nbdev-option="v-lanes" data-nbdev-label="纵向多视角（定宽、横向滚动）">
-      <h3>纵向多视角（定宽、横向滚动）</h3>
-      <img class="shot" src="r5/v-lanes-scroll.webp" alt="纵向多视角定宽：每个视角一列，列放不下时横向滚动，第 4 章第一场所在的学校一列在屏外">
-    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r6-cards" data-nbdev-type="confirm" data-nbdev-label="卡片的序号、开合与编辑弹窗按这版做">
+  <h2>卡片的序号、开合与编辑弹窗按这版做？</h2>
+  <p class="rec"><strong>推荐同意：剧情线写成“做个好哥哥 第 5 场”，点它弹出这条线的上一场、下一场，点了跳过去、可返回，挪动场景后序号跟着重算；没有单卡开合，顶栏“全部收起”和每章章头的开关让同一章的卡一起变成等高摘要；卡上不再有输入框，双击卡片或按 E 打开弹窗，改标题、一句话、视角、确定度、剧情线和拍，保存后才更新卡片，一次撤销撤回整次修改。</strong></p>
+  <div class="stack">
+    <img class="shot" src="r6/chip-popover.webp" alt="点“做个好哥哥 第 5 场”：弹出第 5/6 场，上一场是第 3 章重来的那个晚上，下一场是第 4 章便利店">
+    <img class="shot" src="r6/folded.webp" alt="全部收起：每张卡只剩标题、首条剧情线序号、+1 与拍数，高度一致">
+    <img class="shot" src="r6/edit-dialog.webp" alt="编辑场景弹窗：标题、一句话、视角、默认落章、确定度、剧情线（做个好哥哥标“主”）、四拍各带落章、明暗、上下移与删除">
   </div>
 </section>
 
 <section data-nbdev-question="r5-pov" data-nbdev-type="confirm" data-nbdev-label="视角加进剧情模型">
   <h2>视角加进剧情模型？</h2>
-  <p class="rec"><strong>推荐同意：视角是作者自己命名的叙事轴，一场一个，有开始和退役；横向多视角和细轨都靠它画出切镜、开始和退役。200 章样本有 38 个视角，同时只占 5 行，白塔议会退役后让出的一行由东宫暗卫接着用。不想管视角的作品不建视角，就是单轴。</strong></p>
-  <div class="pair">
+  <p class="rec"><strong>推荐同意：视角是作者自己命名的叙事轴，一场一个，有开始和退役；横向多视角按视角时靠它画出切镜、开始和退役。200 章样本有 38 个视角，同时只占 5 行，白塔议会退役后让出的一行由东宫暗卫接着用。不想管视角的作品不建视角，多视角就只按剧情线分行。</strong></p>
+  <div class="stack">
     <img class="shot" src="r5/long-h-lanes.webp" alt="200 章横向多视角：第 119 章白塔议会退役，第 121 章东宫暗卫在同一行新开">
-    <img class="shot" src="r5/long-v-rail.webp" alt="200 章纵向细轨：同一处的退役断头与新开双圈">
   </div>
 </section>
 
@@ -86,11 +112,13 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <tr><th>做法</th><th>理由</th></tr>
     <tr><td>横向时章列定宽约 344 像素，列内各自纵向滚动</td><td>长章不把相邻短章拖出大片空白，章头始终在一条线上</td></tr>
     <tr><td>普通滚轮只在没有纵向可滚时才横着走；触控板横扫、Shift 加滚轮、拖标尺总能横着走</td><td>不劫持正常的纵向阅读</td></tr>
-    <tr><td>横向多视角的卡片收成标题、一行摘要和拍数，选中时展开拍</td><td>一屏能看到退役那场、当前章全部场景和下一章新开那场</td></tr>
-    <tr><td>细轨同时超过 6 条时，多出的并成一条虚线，点开再展开</td><td>极端的群像章不把卡片挤窄</td></tr>
-    <tr><td>同章切镜画实线，跨章承接画虚线并标“承上章”</td><td>分开章内的蒙太奇和章首接上一章</td></tr>
-    <tr><td>编辑区 780 宽以下横向自动退成纵向，拉宽后恢复</td><td>590 宽时横向只露一章半</td></tr>
-    <tr><td>待收编只数没归场景的拍（沿用第 4 轮原型，r4-inbox 的 A）</td><td>写到后面时悬尾常年挂着，数字失去意义</td></tr>
+    <tr><td>纵向时点“多视角”自动转成横向，按钮不藏</td><td>不让人以为功能没了</td></tr>
+    <tr><td>剧情线序号在当前世界线上从头数，只数已排进章的场景；跨章场景只在第一段计一次</td><td>跳到远处的章也对得上号，同一场不重复编号</td></tr>
+    <tr><td>一场挂几条线时，第一条线那行放正卡，其余行放影子卡；远处因果的引用只挂在正卡上</td><td>引用不在几行里重复堆叠</td></tr>
+    <tr><td>看因果的弧线按跨度分层，短的贴近卡片，长的架高</td><td>少交叉，不压住卡片标题</td></tr>
+    <tr><td>弹窗里改的拍先留在弹窗里，保存时一次写入</td><td>编辑中卡片不反复伸缩，一次撤销撤回整次修改</td></tr>
+    <tr><td>跨章场景在弹窗里新加的拍落在场景所在的第一章</td><td>从当前章的卡片进去补拍时，不会悄悄落到后面的章</td></tr>
+    <tr><td>待收编只数没归场景的拍（沿用第 4 轮）</td><td>写到后面时悬尾常年挂着，数字失去意义</td></tr>
   </table>
 </section>
 
@@ -98,6 +126,11 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <h2>原型暴露的模型缺口（写 Spec 时处理）</h2>
   <table>
     <tr><th>缺口</th><th>例子</th></tr>
+    <tr><td>主剧情线</td><td>校门外的白车挂了官方的腐败和兄妹的心结，现在约定第一条是主线、正卡放在那一行；模型里没有这个字段，也表达不了两条线并重</td></tr>
+    <tr><td>删光拍的场景</td><td>场景落在哪章是从拍推出来的；在弹窗里删光一场的拍，它就悄悄退回未排章</td></tr>
+    <tr><td>跨章场景的前因挂在哪一拍</td><td>家长会上的旧部下跨第 4、5 章，它的前因是第 4 章那拍引起的还是第 5 章那拍，场景级的前因分不出</td></tr>
+    <tr><td>按剧情线拖到空格子</td><td>拖到某条线的空格子，是给场景加挂这条线、把主线换成它，还是只换章；原型暂不开放</td></tr>
+    <tr><td>剧情线序号的口径</td><td>收起暗拍时，只有暗拍的场景不计数，后面的“第 N 场”整体前移；作者口头说“第 7 场”时要固定一种口径</td></tr>
     <tr><td>视角的休眠与复出</td><td>某个角色消失 60 章后回归：拉一条连续区间白占 60 章的行，拆成两个视角又割裂归属</td></tr>
     <tr><td>开始、退役记在章上还是场景上</td><td>记在章上时，同章重排或补插一场，新开、退役的落点会漂</td></tr>
     <tr><td>声明的起止与实际出场两种口径</td><td>魔法少女部声明前史开始，但前史与第 5 章全是暗拍；收起暗拍后，第 1 到 5 章已画出它的线，第 6 章又标“新开”</td></tr>
@@ -116,6 +149,7 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <li>第 3 轮主会话画的静态稿不用；可交互原型交 Gemini 画（12-08）</li>
     <li>第 4 轮的泳道按剧情线不对：改成章节编排，讲述顺序是主轴、另一轴是视角，因果挂在讲述流上，因果网的编辑另做一个视图（12-08）</li>
     <li>视角是作者自己命名的叙事轴，一场一个；章节编排里没讲进正文的拍默认收着；剧情线保留（12-08）</li>
+    <li>横向单轴好用，竖屏用纵向单轴；纵向多视角不要；卡片不一张张开合，编辑走弹窗；卡片写“剧情线 第 N 场”（12-08）</li>
   </ol>
 </section>
 </main>
