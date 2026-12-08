@@ -218,11 +218,36 @@ export function assignParagraphKeys(
             const localHashPairs: Array<{readonly oldIdx: number; readonly newIdx: number}> = [];
             for (const [h, oc] of localOldCount) {
                 if (oc !== 1 || localNewCount.get(h) !== 1) continue;
-                // 如果全局该哈希出现次数 > 1 且局部区间未由锚点紧密夹住（且两头都是边界），说明可能是重复短段增删歧义：宁脱不错挂
+                const oi = localOldIdx.get(h)!;
+                const ni = localNewIdx.get(h)!;
+                // 如果全局该哈希出现次数 > 1 且局部区间未由锚点夹住，说明可能是重复短段增删歧义：宁脱不错挂
                 const globallyAmbiguous = (oldCount.get(h) ?? 0) > 1 || (newCount.get(h) ?? 0) > 1;
                 const boundedByAnchor = interval.oStart > 0 || interval.oEnd < oldCommentable.length;
                 if (globallyAmbiguous && !boundedByAnchor) continue;
-                localHashPairs.push({oldIdx: localOldIdx.get(h)!, newIdx: localNewIdx.get(h)!});
+                // 短段在局部精确匹配阶段也必须具备上下文或锚点夹紧证据，防止被全局阶段拒绝的孤立短段在此被重新吸附（gpt-6.2-sol #8）
+                if (codePointLength(oldCommentable[oi]!.plainText) < MIN_GLOBAL_SHORT_LENGTH) {
+                    const prevSame =
+                        oi > 0 &&
+                        ni > 0 &&
+                        oldCommentable[oi - 1]!.textHash === newBlocks[newCommentableIndices[ni - 1]!]!.textHash;
+                    const nextSame =
+                        oi + 1 < oldCommentable.length &&
+                        ni + 1 < newCommentableIndices.length &&
+                        oldCommentable[oi + 1]!.textHash === newBlocks[newCommentableIndices[ni + 1]!]!.textHash;
+                    const tightBounded =
+                        subOld.length === 1 &&
+                        subNew.length === 1 &&
+                        ((interval.oStart > 0 && interval.oEnd < oldCommentable.length) ||
+                            (oldCommentable.length === 1 && newCommentableIndices.length === 1));
+                    const anchoredPrev = oi === interval.oStart && ni === interval.nStart && interval.oStart > 0 && interval.nStart > 0;
+                    const anchoredNext =
+                        oi === interval.oEnd - 1 &&
+                        ni === interval.nEnd - 1 &&
+                        interval.oEnd < oldCommentable.length &&
+                        interval.nEnd < newCommentableIndices.length;
+                    if (!prevSame && !nextSame && !tightBounded && !anchoredPrev && !anchoredNext) continue;
+                }
+                localHashPairs.push({oldIdx: oi, newIdx: ni});
             }
             localHashPairs.sort((a, b) => a.oldIdx - b.oldIdx);
             for (const pair of longestIncreasingAnchors(localHashPairs)) {
@@ -240,8 +265,10 @@ export function assignParagraphKeys(
             const scores: number[][] = Array.from({length: remOld.length}, () => new Array<number>(remNew.length).fill(0));
             for (let i = 0; i < remOld.length; i += 1) {
                 const oText = oldCommentable[remOld[i]!]!.plainText;
+                if (codePointLength(oText) < MIN_GLOBAL_SHORT_LENGTH) continue;
                 for (let j = 0; j < remNew.length; j += 1) {
                     const nText = newBlocks[newCommentableIndices[remNew[j]!]!]!.plainText;
+                    if (codePointLength(nText) < MIN_GLOBAL_SHORT_LENGTH) continue;
                     scores[i]![j] = diceSimilarity(oText, nText);
                 }
             }

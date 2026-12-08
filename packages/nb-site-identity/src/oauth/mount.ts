@@ -187,8 +187,13 @@ function tokenEndpoint(options: OAuthMountOptions): Handler {
         if (c.req.raw.headers.has("dpop")) return oauthError(c, "invalid_request");
         const form = new URLSearchParams(await c.req.raw.text());
         form.delete("resource");
+        // RFC 6749 section 3.2：禁止同名表单参数重复出现，消除本层（取首值）与 better-call（取末值）的解析分歧（gpt-6.2-sol #3）。
+        const seenKeys = new Set<string>();
+        for (const key of form.keys()) {
+            if (seenKeys.has(key)) return oauthError(c, "invalid_request");
+            seenKeys.add(key);
+        }
         const isAuthorizationCode = form.get("grant_type") === "authorization_code";
-        // 换码前先记单调撤权水位，用于封闭“认领码→插令牌→插 grant”并发窗口（B1）。
         const watermark = isAuthorizationCode ? await conn.read((tx) => readRevocationWatermark(tx)) : 0;
         if (isAuthorizationCode && options.beforeTokenExchange !== undefined) await options.beforeTokenExchange();
         const headers = new Headers(c.req.raw.headers);

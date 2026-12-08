@@ -48,6 +48,7 @@ export interface WorksRoutesDeps extends FirstPartyAuthDeps {
     readonly blobs: BlobStore;
     readonly writeLimiter: DualRateLimiter;
     readonly clientIp: (c: Context) => string | null;
+    readonly shutdownSignal?: AbortSignal;
 }
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -300,7 +301,7 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
         return c.json(serializeWorkDetail(updated, {includeAuthorFields: true, sessionSecret: deps.config.sessionSecret}));
     });
 
-    // 软删作品（保留软删记录的封面引用以保证备份清单一致，避免 purge 误删；t04 审查 B6）
+    // 软删作品：同步解除封面引用并按全表零引用检查纳入延迟回收队列，与备份清单及隐私政策承诺一致（t04 B6 + gpt-6.2-sol #16）
     app.delete("/works/:workId", async (c) => {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
@@ -312,7 +313,22 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
             const work = queryWorkById(deps.db, workId);
             if (work === null) throw new NovelsFailure("not_found", "work not found");
             if (work.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can delete this work");
-            deps.db.query(`UPDATE works SET deleted_at = ?, updated_at = ? WHERE id = ?`).run(now, now, work.id);
+            const prevRel = work.cover_blob_rel;
+            deps.db
+                .query(
+                    `UPDATE works
+                        SET deleted_at = ?, cover_blob_rel = NULL, cover_mime = NULL, cover_width = NULL, cover_height = NULL, updated_at = ?
+                      WHERE id = ?`,
+                )
+                .run(now, now, work.id);
+            if (prevRel !== null) {
+                const stillUsed = deps.db
+                    .query<{c: number}, [string]>(`SELECT COUNT(*) AS c FROM works WHERE cover_blob_rel = ?`)
+                    .get(prevRel);
+                if ((stillUsed?.c ?? 0) === 0) {
+                    deps.db.query(`INSERT OR IGNORE INTO deleted_blobs (rel_path, deleted_at) VALUES (?, ?)`).run(prevRel, now);
+                }
+            }
         })();
         return c.body(null, 204);
     });
@@ -360,11 +376,17 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
         if (precheck.visibility === "removed") throw new NovelsFailure("forbidden", "removed work cannot upload cover");
 
         assertDiskSpaceAvailable(deps.dataDir, deps.config.minFreeBytes, deps.log);
+        if (deps.shutdownSignal?.aborted) {
+            throw new NovelsFailure("unavailable", "server is shutting down");
+        }
+        const timeoutSignal = AbortSignal.timeout(30_000);
+        const readSignal =
+            deps.shutdownSignal !== undefined ? AbortSignal.any([deps.shutdownSignal, timeoutSignal]) : timeoutSignal;
 
         const contentType = c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
         let bytes: Uint8Array;
         if (contentType === "multipart/form-data") {
-            const rawBody = await readLimitedBytes(c.req.raw, NOVELS_LIMITS.coverMaxBytes + 256 * 1024);
+            const rawBody = await readLimitedBytes(c.req.raw, NOVELS_LIMITS.coverMaxBytes + 256 * 1024, readSignal);
             const synthetic = new Request("https://novels.invalid/cover", {
                 method: "PUT",
                 headers: {"content-type": c.req.header("content-type") ?? "multipart/form-data"},
@@ -379,7 +401,7 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
             }
             bytes = new Uint8Array(await entry.arrayBuffer());
         } else if (contentType === "image/png" || contentType === "image/jpeg" || contentType === "image/webp" || contentType === "application/octet-stream") {
-            bytes = await readLimitedBytes(c.req.raw, NOVELS_LIMITS.coverMaxBytes);
+            bytes = await readLimitedBytes(c.req.raw, NOVELS_LIMITS.coverMaxBytes, readSignal);
         } else {
             throw new NovelsFailure("unsupported_media_type", "cover upload expects PNG, JPEG, WebP, or multipart/form-data");
         }
@@ -452,7 +474,8 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
             "Content-Security-Policy": "default-src 'none'; sandbox",
             "Cross-Origin-Resource-Policy": "same-origin",
             ETag: etag,
-            "Cache-Control": work!.visibility === "public" ? "public, max-age=3600" : "private, no-store",
+            // 稳定封面 URL 下架/改私密后必须立刻不可从新鲜缓存读取：公开封面改用 no-cache（每次回源鉴权后再 304，gpt-6.2-sol #10）
+            "Cache-Control": work!.visibility === "public" ? "public, no-cache" : "private, no-store",
         };
         if (c.req.header("If-None-Match") === etag) {
             return new Response(null, {status: 304, headers: securityHeaders});

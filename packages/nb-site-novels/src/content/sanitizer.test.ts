@@ -147,4 +147,32 @@ describe("NeuroBook 方言发布净化与批注保密对账", () => {
         // M4: 深层引用嵌套超限拒收
         expect(() => sanitizeChapterMarkdown(`${"> ".repeat(20)}深层嵌套`)).toThrow(NovelsFailure);
     });
+
+    it("gpt-6.2-sol #1/#2 回归：剥离中文键/引号键/纯注释 YAML frontmatter，保留双语对照译文并阻断译文中的批注标签", () => {
+        // #1: 中文键 YAML frontmatter 不得发布为章标题
+        const cnFm = ["---", "标题: 示例元数据", '"作者": "林青"', "---", "", "正文四字"].join("\n");
+        const cnRes = sanitizeChapterMarkdown(cnFm);
+        expect(cnRes.blocks).toHaveLength(1);
+        expect(cnRes.blocks[0]!.renderedHtml).toBe("<p>正文四字</p>");
+        expect(cnRes.blocks[0]!.renderedHtml).not.toContain("示例元数据");
+        expect(cnRes.wordCount).toBe(4);
+
+        // #1: 仅注释头部也正确剥离
+        const commentOnlyFm = ["---", "# 仅注释", "---", "", "正文两字"].join("\n");
+        const commentOnlyRes = sanitizeChapterMarkdown(commentOnlyFm);
+        expect(commentOnlyRes.blocks).toHaveLength(1);
+        expect(commentOnlyRes.blocks[0]!.plainText).toBe("正文两字");
+
+        // #2: 双语对照块保留译文且安全转义
+        const biMd = ['<bilingual text="译文示例 &lt;安全&gt;">', "原文示例", "</bilingual>"].join("\n");
+        const biRes = sanitizeChapterMarkdown(biMd);
+        expect(biRes.blocks).toHaveLength(1);
+        expect(biRes.blocks[0]!.renderedHtml).toContain('<p class="nb-bilingual__translation">译文示例 &lt;安全&gt;</p>');
+        expect(biRes.blocks[0]!.renderedHtml).toContain("<p>原文示例</p>");
+        expect(biRes.blocks[0]!.plainText).toBe("原文示例");
+
+        // #2: 双语译文属性内夹带批注候选标签必须失败关闭
+        const badBiMd = ['<bilingual text="含<comment>隐藏</comment>">', "原文", "</bilingual>"].join("\n");
+        expect(() => sanitizeChapterMarkdown(badBiMd)).toThrow(NovelsFailure);
+    });
 });

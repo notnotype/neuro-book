@@ -1,6 +1,6 @@
+import {Database} from "bun:sqlite";
 import {Value} from "typebox/value";
 import {afterEach, describe, expect, it} from "bun:test";
-
 import {
     CreateOAuthClientResponse,
     FirstPartySessionCheckResponse,
@@ -11,10 +11,10 @@ import {
 } from "@notnotype/nb-site-identity-contract";
 
 import {FIRST_PARTY_GRANT_TTL_MS} from "./first-party";
+import {identityMigrations} from "../migrations";
 import {TEST_SITE_URL, TEST_TERMS_VERSION} from "../testing/library";
 import {createTestIdentity, type TestIdentity} from "../testing/module";
 import {addOAuthUser, authorize, CONSENTED, TEST_REDIRECT_URI, userinfo, type TestClient} from "../testing/oauth";
-
 function basicAuth(client: {readonly clientId: string; readonly clientSecret: string}): string {
     return `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`;
 }
@@ -486,5 +486,67 @@ describe("撤销矩阵、隔离与生命周期（输出 18、验收 23）", () =
             active: true,
             user: {id: alice, username: "alice", displayName: "alice", role: "user"},
         });
+    });
+
+    it("gpt-6.2-sol #3/#14 回归：换码端点拒绝重复表单参数且不消耗授权码；备份副本清理在线会话与一方凭证", async () => {
+        identity = await createTestIdentity("identity-fp-dup-and-backup", {config: {termsVersion: TEST_TERMS_VERSION}});
+        const root = await adminCookie(identity);
+        const fp = await createClient(identity, root, {firstPartySessionIntrospect: true});
+        const client: TestClient = {clientId: fp.client.clientId, clientSecret: fp.clientSecret!};
+        const bob = await addOAuthUser(identity, "bob", CONSENTED);
+        const {cookie} = await identity.issue(bob);
+
+        // 1. 先走正常授权拿到一次性授权码（不直接调换码）
+        const authGrant = await authorize(identity, cookie, client);
+
+        // 2. 带重复 grant_type 发换码：网关直接拒收 invalid_request 且未消耗 code
+        const dupBody = new URLSearchParams();
+        dupBody.append("grant_type", "refresh_token");
+        dupBody.append("grant_type", "authorization_code");
+        dupBody.append("code", authGrant.code);
+        dupBody.append("redirect_uri", TEST_REDIRECT_URI);
+        dupBody.append("code_verifier", authGrant.verifier);
+        const dupRes = await identity.request(`${IDENTITY_AUTH_PREFIX}/oauth2/token`, {
+            method: "POST",
+            headers: {"content-type": "application/x-www-form-urlencoded", authorization: basicAuth(client)},
+            body: dupBody.toString(),
+        });
+        expect(dupRes.status).toBe(400);
+        expect((await dupRes.json()) as {error: string}).toMatchObject({error: "invalid_request"});
+
+        // 3. 同一 code 改用合法单值参数仍可正常换码并拿到 grant_id
+        const okRes = await exchangeMounted(identity, client, authGrant);
+        expect(okRes.status).toBe(200);
+        const okJson = (await okRes.json()) as {grant_id?: string};
+        expect(typeof okJson.grant_id).toBe("string");
+
+        // 4. prepareIdentityBackupCopy 在副本库上清空在线会话与一方凭证，原库保持完好
+        const {prepareIdentityBackupCopy} = await import("../index");
+        const copyDb = new Database(":memory:");
+        try {
+            for (const m of identityMigrations) copyDb.exec(m.sql);
+            copyDb.exec(`PRAGMA foreign_keys = ON;`);
+            copyDb
+                .query(
+                    `INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt, username) VALUES (1, 'bob', 'bob@example.com', 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'bob')`,
+                )
+                .run();
+            copyDb
+                .query(
+                    `INSERT INTO "session" (expiresAt, token, createdAt, updatedAt, userId) VALUES ('2026-12-31T00:00:00.000Z', 'tok1', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 1)`,
+                )
+                .run();
+            copyDb
+                .query(
+                    `INSERT INTO "verification" (identifier, value, expiresAt, createdAt, updatedAt) VALUES ('id1', 'val1', '2026-12-31T00:00:00.000Z', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+                )
+                .run();
+            prepareIdentityBackupCopy(copyDb);
+            expect(copyDb.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM "session"`).get()!.n).toBe(0);
+            expect(copyDb.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM "verification"`).get()!.n).toBe(0);
+            expect(copyDb.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM "user"`).get()!.n).toBe(1);
+        } finally {
+            copyDb.close();
+        }
     });
 });

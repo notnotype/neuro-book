@@ -56,6 +56,19 @@ describe("段落评论锚点迁移与一键回滚重锚", () => {
         expect(assigned[0]!.paragraphKey).not.toBe("p_old_1");
     });
 
+    it("gpt-6.2-sol #8 回归：孤立短段删后在无上下文锚点的新位置重现时分配新键，有邻居佐证的未改短段仍保键", () => {
+        // 反例：无全局锚点，旧开头“好。”被删、其余全改、新末尾另写“好。”，绝不复用旧键
+        const oldIsolated = makeOld(["好。", "旧第一段很长用于充当对照背景内容。", "旧第二段也很长用于充当对照背景内容。"]);
+        const newIsolated = makeNew(["完全不同的新开头段落内容很长。", "完全不同的新中间段落内容也很长。", "好。"]);
+        const isolatedAssigned = assignParagraphKeys(oldIsolated, newIsolated, "auto");
+        expect(isolatedAssigned[2]!.paragraphKey).not.toBe("p_old_0");
+
+        // 正例：未改短段被两侧未改长段锚点夹住时保留原键
+        const oldBounded = makeOld(["前文未改的长段落内容一模一样。", "好。", "后文未改的长段落内容一模一样。"]);
+        const newBounded = makeNew(["前文未改的长段落内容一模一样。", "好。", "后文未改的长段落内容一模一样。"]);
+        const boundedAssigned = assignParagraphKeys(oldBounded, newBounded, "auto");
+        expect(boundedAssigned[1]!.paragraphKey).toBe("p_old_1");
+    });
     it("reset 模式全部发放新键，一键回滚完整恢复目标修订的 paragraphKey", () => {
         const v1Old = makeOld([
             "第一段足够长的内容用于验证唯一键。",

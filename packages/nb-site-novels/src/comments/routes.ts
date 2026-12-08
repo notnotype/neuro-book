@@ -25,6 +25,7 @@ import {
     type PlaceholderReason,
 } from "@notnotype/nb-site-novels-contract";
 
+import {hasValidUnlistedTicket} from "../auth/cookies";
 import {evaluateWorkAccess, requireUser, type FirstPartyAuthDeps} from "../auth/session";
 import {buildAnchorQuote} from "../content/sanitizer";
 import {generateId, isoTime} from "../crypto";
@@ -220,12 +221,24 @@ function queryPublishedChapter(db: Database, workId: string, chapterId: string):
     return {id: row.id, published_revision_id: row.published_revision_id};
 }
 
-/** 事务内复查作品仍可被发评（未删、非 draft/removed、未关评，t04 审查 I18）。 */
-function assertWorkCommentableInTx(db: Database, workId: string): void {
+/** 事务内复查作品仍可被发评（未删、非 draft/removed、unlisted 票据仍有效且未关评，t04 I18 + gpt-6.2-sol #7）。 */
+function assertWorkCommentableInTx(
+    db: Database,
+    workId: string,
+    viewerUserId: number,
+    cookieHeader: string | undefined,
+    sessionSecret: string,
+    now: number,
+): void {
     const work = queryWorkById(db, workId);
     if (work === null) throw new NovelsFailure("not_found", "work not found");
     if (work.visibility === "draft" || work.visibility === "removed") {
         throw new NovelsFailure("forbidden", "cannot comment on draft or removed work");
+    }
+    if (work.visibility === "unlisted" && work.author_id !== viewerUserId) {
+        if (!hasValidUnlistedTicket(cookieHeader, sessionSecret, work.id, work.unlisted_token_version, now)) {
+            throw new NovelsFailure("not_found", "work not found");
+        }
     }
     if (work.comments_enabled !== 1) {
         throw new NovelsFailure("comments_disabled", "comments are disabled for this work");
@@ -380,7 +393,7 @@ export function mountCommentsRoutes(app: Hono, deps: CommentsRoutesDeps): void {
         const id = generateId("cmt");
         const now = deps.clock.now();
         deps.db.transaction(() => {
-            assertWorkCommentableInTx(deps.db, workId);
+            assertWorkCommentableInTx(deps.db, workId, user.userId, c.req.header("Cookie"), deps.config.sessionSecret, now);
             if (parentId !== null) {
                 validateReplyTarget(deps.db, {workId, chapterId: null, targetType: "work"}, parentId, replyToId);
             }
@@ -463,7 +476,7 @@ export function mountCommentsRoutes(app: Hono, deps: CommentsRoutesDeps): void {
         const id = generateId("cmt");
         const now = deps.clock.now();
         deps.db.transaction(() => {
-            assertWorkCommentableInTx(deps.db, chRow.work_id);
+            assertWorkCommentableInTx(deps.db, chRow.work_id, user.userId, c.req.header("Cookie"), deps.config.sessionSecret, now);
             queryPublishedChapter(deps.db, chRow.work_id, chRow.id);
             const storedTargetType: CommentTargetType =
                 parentId !== null
@@ -608,7 +621,7 @@ export function mountCommentsRoutes(app: Hono, deps: CommentsRoutesDeps): void {
         const now = deps.clock.now();
 
         deps.db.transaction(() => {
-            assertWorkCommentableInTx(deps.db, chRow.work_id);
+            assertWorkCommentableInTx(deps.db, chRow.work_id, user.userId, c.req.header("Cookie"), deps.config.sessionSecret, now);
             const freshChapter = queryPublishedChapter(deps.db, chRow.work_id, chRow.id);
 
             if (parentId !== null) {

@@ -21,6 +21,7 @@ import type {DualRateLimiter} from "../rate-limit";
 import {
     BFF_SESSION_TTL_MS,
     buildHostCookie,
+    buildOidcFlowCookieName,
     clearHostCookie,
     OIDC_BIND_COOKIE_NAME,
     OIDC_STATE_TTL_MS,
@@ -190,9 +191,11 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
         const nextPath = sanitizeNextPath(c.req.query("next"));
         const now = deps.clock.now();
 
-        // 复用或签发浏览器的 `__Host-nbnovels.oidc_bind`（B3 多标签不互踩）
+        // 已有浏览器绑定 Cookie 直接复用；无绑定 Cookie 时为本次登录流签发独立每流 Cookie + 共享绑定 Cookie，
+        // 避免无 Cookie 状态下并行打开两个登录标签页互相覆盖绑定 Cookie（B3 + gpt-6.2-sol #5）。
         const existingBind = parseCookieHeader(c.req.header("Cookie")).get(OIDC_BIND_COOKIE_NAME);
-        const browserBind = existingBind !== undefined && existingBind.length >= 24 ? existingBind : randomBytes(24).toString("base64url");
+        const hasExistingBind = existingBind !== undefined && existingBind.length >= 24;
+        const browserBind = hasExistingBind ? existingBind : randomBytes(24).toString("base64url");
         const browserBindHash = sha256Base64Url("nb-site-novels/oidc-bind/v1", browserBind);
 
         const state = randomBytes(24).toString("base64url");
@@ -200,7 +203,6 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
         const nonce = randomBytes(24).toString("base64url");
         const codeVerifier = randomBytes(32).toString("base64url");
         const codeChallenge = pkceChallengeS256(codeVerifier);
-
         deps.db.transaction(() => {
             deps.db.query(`DELETE FROM oidc_states WHERE expires_at <= ?`).run(now);
             deps.db
@@ -247,7 +249,13 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
         authorizeUrl.searchParams.set("code_challenge_method", "S256");
 
         c.header("Cache-Control", "no-store");
-        c.header("Set-Cookie", buildHostCookie(OIDC_BIND_COOKIE_NAME, browserBind, OIDC_STATE_TTL_MS / 1000));
+        c.header("Set-Cookie", buildHostCookie(OIDC_BIND_COOKIE_NAME, browserBind, OIDC_STATE_TTL_MS / 1000), {append: true});
+        if (!hasExistingBind) {
+            const flowCookieName = buildOidcFlowCookieName(state);
+            if (flowCookieName !== null) {
+                c.header("Set-Cookie", buildHostCookie(flowCookieName, browserBind, OIDC_STATE_TTL_MS / 1000), {append: true});
+            }
+        }
         return c.redirect(authorizeUrl.toString(), 302);
     });
 
@@ -270,16 +278,22 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
             if (iss !== issuer) {
                 return oidcErrorPage(401, "授权回调签发方校验失败。");
             }
-            const browserBind = parseCookieHeader(c.req.header("Cookie")).get(OIDC_BIND_COOKIE_NAME);
-            if (!browserBind) {
+            const cookies = parseCookieHeader(c.req.header("Cookie"));
+            const flowCookieName = buildOidcFlowCookieName(state);
+            const flowBind = flowCookieName !== null ? cookies.get(flowCookieName) : undefined;
+            const sharedBind = cookies.get(OIDC_BIND_COOKIE_NAME);
+            const candidateBinds: string[] = [];
+            if (flowBind !== undefined && flowBind !== "") candidateBinds.push(flowBind);
+            if (sharedBind !== undefined && sharedBind !== "" && sharedBind !== flowBind) candidateBinds.push(sharedBind);
+            if (candidateBinds.length === 0) {
                 return oidcErrorPage(401, "缺少登录会话绑定 Cookie，请在当前浏览器重新发起登录。");
             }
 
             const stateHash = sha256Base64Url("nb-site-novels/oidc-state/v1", state);
-            const browserBindHash = sha256Base64Url("nb-site-novels/oidc-bind/v1", browserBind);
+            const candidateHashes = new Set(candidateBinds.map((b) => sha256Base64Url("nb-site-novels/oidc-bind/v1", b)));
             const now = deps.clock.now();
 
-            // 原子消费一次性 state，并核对 browser_bind_hash（B3 防登录 CSRF）
+            // 原子消费一次性 state，并核对 browser_bind_hash（B3 防登录 CSRF + #5 首次并行标签页不互踩）
             const consumed = deps.db.transaction(() => {
                 const row = deps.db
                     .query<{
@@ -294,16 +308,19 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
                     )
                     .get(stateHash);
                 if (row === null) return null;
-                if (row.browser_bind_hash !== browserBindHash) return "mismatch" as const;
+                if (!candidateHashes.has(row.browser_bind_hash)) return "mismatch" as const;
                 deps.db.query(`DELETE FROM oidc_states WHERE state_hash = ?`).run(stateHash);
                 if (row.expires_at <= now) return null;
                 return row;
             })();
 
+            if (flowCookieName !== null && flowBind !== undefined) {
+                c.header("Set-Cookie", clearHostCookie(flowCookieName), {append: true});
+            }
+
             if (consumed === null || consumed === "mismatch") {
                 return oidcErrorPage(401, "登录请求已过期或已被使用，请重新登录。");
             }
-
             const nextPath = consumed.next_path;
             // 用 authorization_code + PKCE code_verifier 换取 token（在事务外完成全部 HTTP）
             const form = new URLSearchParams();

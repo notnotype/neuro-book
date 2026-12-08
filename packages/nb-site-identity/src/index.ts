@@ -73,6 +73,22 @@ export async function createIdentityModule(options: IdentityModuleOptions): Prom
     };
 }
 
+/**
+ * 供 `nb-site-server` 备份时脱敏账号库副本（`site.operations`、gpt-6.2-sol #14）：
+ * 清空副本中的在线会话与短期一次性校验态（`session`、`verification`、`oauthAccessToken`、`oauthRefreshToken`、`identity_first_party_grant`），
+ * 保证每日备份不含可直接重放的在线登录会话或短期凭据，不影响在线运行库，还原后用户可重新登录。
+ */
+export function prepareIdentityBackupCopy(copy: Database): undefined {
+    copy.transaction(() => {
+        copy.exec(`DELETE FROM "session"`);
+        copy.exec(`DELETE FROM "verification"`);
+        copy.exec(`DELETE FROM "oauthAccessToken"`);
+        copy.exec(`DELETE FROM "oauthRefreshToken"`);
+        copy.exec(`DELETE FROM identity_first_party_grant`);
+    })();
+    return undefined;
+}
+
 /** 入口交给模块命令的东西里本模块用到的部分；形状是入口 `CommandContext` 的子集，适配器原样转交。 */
 export interface IdentityCommandContext {
     /** 命令自己的库连接，迁移已全部执行；命令返回后由入口关掉。这里交给 `IdentityConnection`，与模块实例同一条规则。 */

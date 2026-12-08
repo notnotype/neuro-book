@@ -130,12 +130,20 @@ docker compose up -d && docker compose ps
 - 仅临时停用小说站（保留账号中心、统计、反馈与数据）：从 `.env` 注释掉 `NB_SITE_NOVELS_URL`、`NB_SITE_NOVELS_OIDC_CLIENT_ID`、`NB_SITE_NOVELS_OIDC_CLIENT_SECRET`、`NB_SITE_NOVELS_SESSION_SECRET` 并 `docker compose up -d`；撤掉 `/etc/nginx/conf.d/nb-site-novels.conf` 并 reload Nginx。`novels.db` 与封面 blobs 完整留在 `/srv/nb-site/data/` 中。
 - 回滚到不含 `0005_first_party_session` 的旧镜像后再重升时，按上文提示先停服务并清空 `identity_first_party_grant`。
 
-### 账号注销时的小说站人工清理流程（`novels.db` + 封面 blobs）
+### 账号注销时的人工清理与匿名化流程（`identity.db` + `novels.db` + 封面 blobs）
 
-在账号中心人工处理注销邮件并删除账号记录后，按用户在核实邮件中的指示处理其在 `novels.db` 中的内容（执行前先跑一次 `backup`，以下操作在停服或单连接事务内完成；`novels.db` 的外键未启用 `ON DELETE CASCADE`，需按依赖逆序清理）：
+执行前先跑一次 `backup`，以下数据库操作在停服或单连接事务内完成（确认已执行 `PRAGMA foreign_keys = ON;`）：
 
-1. 始终清理其私密作品与所有未发布草稿：先记录对应 `works.cover_blob_rel` 并在文件系统删除 `/srv/nb-site/data/blobs/novels/<cover_blob_rel>`；再按 `comments -> import_items -> import_sessions -> publish_idempotency -> chapter_revision_blocks -> chapter_revisions -> chapter_drafts -> chapters -> volumes -> works` 逆序删除对应行（含 `deleted_blobs` 记录清理）。
-2. 对已公开作品与评论：
-   - 若用户要求**一并删除**：按上述依赖逆序删除该 `author_id` 名下 `works` 及其关联表记录并删除对应的 `/srv/nb-site/data/blobs/novels/<cover_blob_rel>`；对其在其他作品下发表的独立评论，无子回复（无其他 `comments.parent_id` 指向它）的直接 `DELETE`，有子回复的改写为去身份占位（`author_id = 0, body = '', author_deleted_at = <当前毫秒时间戳>`），并删除 `author_profiles`、`bff_sessions` 中对应 `user_id` 行。
+1. **账号库（`identity.db`）去身份化与凭据清除**：
+   - 账号库设计中 `identity_audit` 具有不可变触发器且外键阻止直接 `DELETE FROM "user"`（同时需要保留原用户名以防冒用）。因此人工注销通过单事务彻底清除登录能力与个人资料：
+     - 删除该账号在 `"session"`、`"account"`、`identity_social_link`、`"oauthAccessToken"`、`"oauthRefreshToken"`、`"oauthConsent"`、`identity_first_party_grant` 中的全部行，并向 `identity_first_party_revocation_log` 写入一条该 `user_id` 的撤权记录；
+     - 停用该账号名下所有 `identity_invite_code`（写 `disabled_at`）；
+     - 清空 `identity_profile` 中对应 `user_id` 的公开资料字段（`bio = ''`, `website = ''`, `avatar_url = ''` 等）；
+     - 将 `"user"` 表对应行更新为不可登录的匿名占位（`banned = 1`, `name = '已注销用户'`, `email = 'deleted-' || id || '@deleted.invalid'`, `image = NULL`, `displayUsername = NULL`），保留 `id` 与 `username` 以维持不可变审计完整并防止原用户名被再次注册冒用。
+2. **小说库（`novels.db`）私密内容始终清理（严禁直接手工删除共享封面文件）**：
+   - 封面对象按内容哈希去重存储，可能被其他作者的同图作品共享，**禁止**直接 `rm /srv/nb-site/data/blobs/novels/<cover_blob_rel>`，否则会破坏其他作品封面并导致后续 `backup` 报 `blob_failed`。
+   - 先记录待清私密作品与未发布草稿的 `cover_blob_rel`，在事务内将对应 `cover_blob_rel` 写入 `deleted_blobs (rel_path, deleted_at)`（`INSERT OR IGNORE`），再按 `comments -> import_items -> import_sessions -> publish_idempotency -> chapter_revision_blocks -> chapter_revisions -> chapter_drafts -> chapters -> volumes -> works` 逆序删除对应行（`novels.db` 未启用 `ON DELETE CASCADE`）。服务重启后由 `purge` 定期任务在全表零引用复查与宽限期后安全回收无引用封面文件。
+3. **小说库（`novels.db`）已公开作品与评论（按用户在核实邮件中的指示二选一）**：
+   - 若用户要求**一并删除**：同样先将待删公开作品的 `cover_blob_rel` 登记入 `deleted_blobs`（不直接删文件），再按上述依赖逆序删除该 `author_id` 名下 `works` 及其关联表记录；对其在其他作品下发表的评论，**必须同时检查 `parent_id` 与 `reply_to_comment_id` 两类外键引用**——仅当既无其他评论以 `parent_id = c.id` 指向它、也无其他评论以 `reply_to_comment_id = c.id` 指向它时才可直接 `DELETE`，其余被指向的评论改写为去身份占位（`author_id = 0, body = '', author_deleted_at = <当前毫秒时间戳>`）；最后删除 `author_profiles`、`bff_sessions` 中对应 `user_id` 行。
    - 若用户要求**保留公开内容并去身份化**：将 `author_profiles` 中对应 `user_id` 的 `username` / `display_name` 替换为已注销占位（例如 `deleted_<uid>` / `已注销用户`）并删除 `bff_sessions`；其余公开作品与评论保留结构关联。
-3. 清理完成后在 `/srv/nb-site/data/` 下执行 `PRAGMA foreign_key_check;` 核验一致性，再启动服务并抽检公开页与 `/health/ready`。
+4. **核验与重启**：清理完成后对 `identity.db` 与 `novels.db` 分别执行 `PRAGMA foreign_key_check;` 核验零违例，再启动服务并抽检公开页与 `/health/ready`。

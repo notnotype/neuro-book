@@ -4,12 +4,12 @@
  */
 
 import {beforeAll, describe, expect, it} from "bun:test";
+import {Value} from "typebox/value";
 import {mkdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {IDENTITY_PATHS, identityPath, type RegistrationCodeItem} from "@notnotype/nb-site-identity-contract";
-import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, novelsPagePath, novelsPath} from "@notnotype/nb-site-novels-contract";
-
+import {ImportItemContentResponse, NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, novelsPagePath, novelsPath} from "@notnotype/nb-site-novels-contract";
 import {cookieJar, createAdmin, identityRequest, IDENTITY_SITE_ENV, login, type CookieJar} from "./testing/identity";
 import {registerOAuthClient, siteFetch, step, type RegisteredClient} from "./testing/oauth-client";
 import {REQUEST_TIMEOUT_MS, type SiteProcess} from "./testing/process";
@@ -870,5 +870,82 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         });
         expect(blocked.status).toBe(403);
         expect((blocked.body as {error: string}).error).toBe("account_banned");
+    });
+
+    it("gpt-6.2-sol 回归：首次并行双标签登录、未授权 SEO 404、公开封面/SEO no-cache 及单章导入 Schema", async () => {
+        // 1. 两个无 Cookie 标签页并发访问 /auth/login，两个 Set-Cookie 都落到同一浏览器后分别完成回调（#5）
+        const freshJar = cookieJar();
+        const [login1, login2] = await Promise.all([
+            novelsFetch(`${NOVELS_AUTH_PREFIX}/login?next=/studio`, {jar: freshJar, from: nextIp()}),
+            novelsFetch(`${NOVELS_AUTH_PREFIX}/login?next=/`, {jar: freshJar, from: nextIp()}),
+        ]);
+        expect(login1.status).toBe(302);
+        expect(login2.status).toBe(302);
+        for (const loginRes of [login1, login2]) {
+            const authorizeUrl = loginRes.headers.get("location")!;
+            const first = await step(site.url, authorAccountJar, authorizeUrl, client);
+            expect(first.kind).toBe("redirect-back");
+            const cbUrl = first.location;
+            const cbRes = await novelsFetch(`${cbUrl.pathname}${cbUrl.search}`, {jar: freshJar, from: nextIp()});
+            expect(cbRes.status).toBe(303);
+        }
+        expect((await novelsJson("/me", {jar: freshJar})).status).toBe(200);
+
+        // 2. 未授权/不存在 SEO HTML 路由返 404，公开作品 SEO 返 no-cache + ETag（#10/#11）
+        const missingSeo = await novelsFetch(`/novels/w_does_not_exist`);
+        expect(missingSeo.status).toBe(404);
+        expect(missingSeo.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+
+        const createdWork = await novelsJson("/works", {
+            method: "POST",
+            jar: authorNovelsJar,
+            body: {title: "SEO缓存与404测试书", aiDisclosure: "human"},
+        });
+        expect(createdWork.status).toBe(201);
+        const wId = (createdWork.body as {id: string}).id;
+        expect((await novelsFetch(`/novels/${wId}`)).status).toBe(404);
+
+        // 3. 导入预览单章响应严格符合 ImportItemContentResponse Schema（#4）
+        const fd = new FormData();
+        fd.append("file", new File(["第一章 开端\n\n正文内容足够作为测试段落。\n"], "book.txt", {type: "text/plain"}));
+        const previewRes = await novelsFetch(`${NOVELS_API_PREFIX}/works/${wId}/imports/preview`, {
+            method: "POST",
+            jar: authorNovelsJar,
+            body: fd,
+        });
+        expect(previewRes.status).toBe(201);
+        const previewBody = previewRes.body as {importId: string; items: Array<{id: string}>};
+        const itemRes = await novelsJson(`/works/${wId}/imports/${previewBody.importId}/items/${previewBody.items[0]!.id}`, {
+            jar: authorNovelsJar,
+        });
+        expect(itemRes.status).toBe(200);
+        expect(Value.Check(ImportItemContentResponse, itemRes.body)).toBe(true);
+        await novelsJson(`/works/${wId}/imports/${previewBody.importId}`, {method: "DELETE", jar: authorNovelsJar});
+
+        // 4. 公开作品 SEO 与封面均返 public, no-cache + ETag，且条件请求返 304（#10）
+        expect((await novelsJson(`/works/${wId}`, {method: "PATCH", jar: authorNovelsJar, body: {visibility: "public"}})).status).toBe(200);
+        const coverPut = await novelsFetch(`${NOVELS_API_PREFIX}/works/${wId}/cover`, {
+            method: "PUT",
+            jar: authorNovelsJar,
+            headers: {"Content-Type": "image/png"},
+            body: makeMinimalPng(320, 480),
+        });
+        expect(coverPut.status).toBe(200);
+        const coverGet = await novelsFetch(`${NOVELS_API_PREFIX}/works/${wId}/cover`);
+        expect(coverGet.status).toBe(200);
+        expect(coverGet.headers.get("cache-control")).toBe("public, no-cache");
+
+        const pubSeo = await novelsFetch(`/novels/${wId}`);
+        expect(pubSeo.status).toBe(200);
+        expect(pubSeo.headers.get("cache-control")).toBe("public, no-cache");
+        const etag = pubSeo.headers.get("etag");
+        expect(etag).toBeTruthy();
+        const notMod = await novelsFetch(`/novels/${wId}`, {headers: {"If-None-Match": etag!}});
+        expect(notMod.status).toBe(304);
+
+        // 5. 软删作品后封面访问立即 404，且 SEO 返回 404（#11/#16）
+        expect((await novelsJson(`/works/${wId}`, {method: "DELETE", jar: authorNovelsJar})).status).toBe(204);
+        expect((await novelsFetch(`${NOVELS_API_PREFIX}/works/${wId}/cover`)).status).toBe(404);
+        expect((await novelsFetch(`/novels/${wId}`)).status).toBe(404);
     });
 });

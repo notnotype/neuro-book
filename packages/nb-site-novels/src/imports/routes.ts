@@ -136,7 +136,7 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
 
         const now = deps.clock.now();
         const declaredLen = Number(c.req.header("content-length"));
-        const reserveBytes =
+        let reservedBytes =
             Number.isFinite(declaredLen) && declaredLen > 0
                 ? Math.min(declaredLen, NOVELS_LIMITS.importMaxBytes)
                 : NOVELS_LIMITS.importMaxBytes;
@@ -161,18 +161,17 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
                     `SELECT COALESCE(SUM(total_bytes), 0) AS s FROM import_sessions WHERE status = 'staged' AND expires_at > ?`,
                 )
                 .get(now)?.s ?? 0;
-        if (dbGlobalBytes + inFlightReservedBytes + reserveBytes > GLOBAL_STAGING_MAX_BYTES) {
+        if (dbGlobalBytes + inFlightReservedBytes + reservedBytes > GLOBAL_STAGING_MAX_BYTES) {
             throw new NovelsFailure("storage_low", "global import staging quota exceeded; try again later");
         }
 
         activeParseSlots += 1;
-        inFlightReservedBytes += reserveBytes;
+        inFlightReservedBytes += reservedBytes;
         inFlightAuthorUploads.set(user.userId, authorInFlight + 1);
 
         const importId = generateId("imp");
         const dir = importSessionDir(deps.dataDir, importId);
         let dirCreated = false;
-
         try {
             const timeoutSignal = AbortSignal.timeout(IMPORT_PARSE_TIMEOUT_MS);
             const readSignal =
@@ -208,9 +207,34 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
             }
 
             const parsed = parseUploadedFiles(uploaded);
+
+            // 解析后、落盘前复查作品权限与冻结态，防止在途上传绕过下架/删除（gpt-6.2-sol #12）
+            const postReadWork = queryWorkById(deps.db, work.id);
+            if (postReadWork === null) throw new NovelsFailure("not_found", "work not found");
+            if (postReadWork.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can import chapters");
+            if (postReadWork.visibility === "removed") throw new NovelsFailure("forbidden", "removed work cannot import chapters");
+
+            // 按实际 UTF-8 落盘字节补足全站暂存配额预占，防止 UTF-16→UTF-8 扩张突破 128 MB 上限（gpt-6.2-sol #6）
+            const stagedBytes = parsed.items.reduce((sum, item) => sum + Buffer.byteLength(item.contentMd, "utf8"), 0);
+            const quotaBytes = Math.max(totalFileBytes, stagedBytes);
+            if (quotaBytes > reservedBytes) {
+                const delta = quotaBytes - reservedBytes;
+                const freshGlobalBytes =
+                    deps.db
+                        .query<{s: number | null}, [number]>(
+                            `SELECT COALESCE(SUM(total_bytes), 0) AS s FROM import_sessions WHERE status = 'staged' AND expires_at > ?`,
+                        )
+                        .get(deps.clock.now())?.s ?? 0;
+                if (freshGlobalBytes + inFlightReservedBytes + delta > GLOBAL_STAGING_MAX_BYTES) {
+                    throw new NovelsFailure("storage_low", "global import staging quota exceeded; try again later");
+                }
+                inFlightReservedBytes += delta;
+                reservedBytes = quotaBytes;
+            }
+            assertDiskSpaceAvailable(deps.dataDir, deps.config.minFreeBytes, deps.log);
+
             mkdirSync(dir, {recursive: true, mode: 0o700});
             dirCreated = true;
-
             const itemsToInsert: Array<{
                 readonly id: string;
                 readonly seq: number;
@@ -244,6 +268,12 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
 
             const expiresAt = now + IMPORT_TTL_MS;
             deps.db.transaction(() => {
+                // 写事务内再次确权（gpt-6.2-sol #12）
+                const txWork = queryWorkById(deps.db, work.id);
+                if (txWork === null) throw new NovelsFailure("not_found", "work not found");
+                if (txWork.author_id !== user.userId) throw new NovelsFailure("forbidden", "only the work author can import chapters");
+                if (txWork.visibility === "removed") throw new NovelsFailure("forbidden", "removed work cannot import chapters");
+
                 deps.db
                     .query(
                         `INSERT INTO import_sessions (
@@ -256,7 +286,7 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
                         work.id,
                         user.userId,
                         parsed.mode,
-                        totalFileBytes,
+                        quotaBytes,
                         parsed.encoding,
                         parsed.encodingWarning ? 1 : 0,
                         now,
@@ -293,7 +323,7 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
                     mode: parsed.mode,
                     encodingDetected: parsed.encoding,
                     encodingWarning: parsed.encodingWarning,
-                    totalBytes: totalFileBytes,
+                    totalBytes: quotaBytes,
                     expiresAt: isoTime(expiresAt),
                     items: itemsToInsert.map((item) => ({
                         id: item.id,
@@ -314,7 +344,7 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
             throw error;
         } finally {
             activeParseSlots = Math.max(0, activeParseSlots - 1);
-            inFlightReservedBytes = Math.max(0, inFlightReservedBytes - reserveBytes);
+            inFlightReservedBytes = Math.max(0, inFlightReservedBytes - reservedBytes);
             const nextInFlight = (inFlightAuthorUploads.get(user.userId) ?? 1) - 1;
             if (nextInFlight <= 0) inFlightAuthorUploads.delete(user.userId);
             else inFlightAuthorUploads.set(user.userId, nextInFlight);
@@ -377,7 +407,14 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
             throw new NovelsFailure("not_found", "import item content missing");
         }
         return c.json({
-            ...serializePreviewItem(item),
+            id: item.id,
+            seq: item.seq,
+            title: item.title,
+            sourceName: item.source_name,
+            sourceRange: item.source_range,
+            isPreface: item.is_preface === 1,
+            wordCount: item.word_count,
+            warnings: parseWarnings(item.warnings_json),
             contentMd,
         });
     });

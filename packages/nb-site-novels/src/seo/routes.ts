@@ -14,9 +14,9 @@ import {Hono} from "hono";
 
 import {NOVELS_API_PREFIX, novelsPagePath, novelsPath, sliceCodePoints} from "@notnotype/nb-site-novels-contract";
 
-import {buildUnlistedTicketCookie, verifyUnlistedToken} from "../auth/cookies";
+import {buildUnlistedTicketCookie, hasValidUnlistedTicket, verifyUnlistedToken} from "../auth/cookies";
 import {escapeHtml} from "../content/sanitizer";
-import {isoTime} from "../crypto";
+import {isoTime, sha256Hex} from "../crypto";
 import {queryWorkById} from "../works/helpers";
 
 export interface SeoRoutesDeps {
@@ -139,7 +139,7 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
             status: 200,
             headers: {
                 "Content-Type": "application/xml; charset=utf-8",
-                "Cache-Control": "public, max-age=300",
+                "Cache-Control": "public, no-cache",
             },
         });
     });
@@ -184,9 +184,14 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
 
         const template = readShellTemplate(deps.novelsWebDir);
         if (work === null || work.visibility !== "public") {
+            // 持有效 unlisted 票据访问返回 200 中性壳（不含元数据）；其余未授权/不存在/下架统一返回 404 中性壳避免软 404（gpt-6.2-sol #11）
+            const isAuthorizedUnlisted =
+                work !== null &&
+                work.visibility === "unlisted" &&
+                hasValidUnlistedTicket(c.req.header("Cookie"), deps.sessionSecret, work.id, work.unlisted_token_version, deps.clock.now());
             const neutral = injectHeadMeta(template, "NeuroBook Novels", `<meta name="robots" content="noindex, nofollow">`);
             return new Response(neutral, {
-                status: 200,
+                status: isAuthorizedUnlisted ? 200 : 404,
                 headers: {
                     ...PAGE_SECURITY_HEADERS,
                     "Content-Type": "text/html; charset=utf-8",
@@ -211,14 +216,17 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
         ].join("");
 
         const html = injectHeadMeta(template, `${work.title} · NeuroBook Novels`, headTags);
-        return new Response(html, {
-            status: 200,
-            headers: {
-                ...PAGE_SECURITY_HEADERS,
-                "Content-Type": "text/html; charset=utf-8",
-                "Cache-Control": "public, max-age=60",
-            },
-        });
+        const etag = `"${sha256Hex(html).slice(0, 24)}"`;
+        const headers = {
+            ...PAGE_SECURITY_HEADERS,
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "public, no-cache",
+            ETag: etag,
+        };
+        if (c.req.header("If-None-Match") === etag) {
+            return new Response(null, {status: 304, headers});
+        }
+        return new Response(html, {status: 200, headers});
     });
 
     // 4. 章节阅读页 `/novels/:workId/chapters/:chapterId`（挂在 /novels 下）
@@ -261,8 +269,8 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
         }
 
         const template = readShellTemplate(deps.novelsWebDir);
-        const chapter =
-            work !== null && work.visibility === "public"
+        const publishedChapter =
+            work !== null
                 ? deps.db
                       .query<{id: string; title: string}, [string, string]>(
                           `SELECT id, title FROM chapters WHERE id = ? AND work_id = ? AND status = 'published' AND deleted_at IS NULL`,
@@ -270,10 +278,15 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
                       .get(chapterId, work.id)
                 : null;
 
-        if (work === null || work.visibility !== "public" || chapter === null) {
+        if (work === null || work.visibility !== "public" || publishedChapter === null) {
+            const isAuthorizedUnlisted =
+                work !== null &&
+                work.visibility === "unlisted" &&
+                publishedChapter !== null &&
+                hasValidUnlistedTicket(c.req.header("Cookie"), deps.sessionSecret, work.id, work.unlisted_token_version, deps.clock.now());
             const neutral = injectHeadMeta(template, "NeuroBook Novels", `<meta name="robots" content="noindex, nofollow">`);
             return new Response(neutral, {
-                status: 200,
+                status: isAuthorizedUnlisted ? 200 : 404,
                 headers: {
                     ...PAGE_SECURITY_HEADERS,
                     "Content-Type": "text/html; charset=utf-8",
@@ -283,15 +296,15 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
             });
         }
 
-        const canonical = `${deps.novelsOrigin}${novelsPagePath.chapter(work.id, chapter.id)}`;
-        const pageTitle = `${chapter.title} - ${work.title} · NeuroBook Novels`;
+        const canonical = `${deps.novelsOrigin}${novelsPagePath.chapter(work.id, publishedChapter.id)}`;
+        const pageTitle = `${publishedChapter.title} - ${work.title} · NeuroBook Novels`;
         const description = sliceCodePoints(work.synopsis || work.title, 180);
         const ogImage = work.cover_blob_rel !== null ? `${deps.novelsOrigin}${NOVELS_API_PREFIX}${novelsPath.workCover(work.id)}` : null;
         const headTags = [
             `<link rel="canonical" href="${escapeHtml(canonical)}">`,
             `<meta name="description" content="${escapeHtml(description)}">`,
             `<meta property="og:type" content="article">`,
-            `<meta property="og:title" content="${escapeHtml(`${chapter.title} - ${work.title}`)}">`,
+            `<meta property="og:title" content="${escapeHtml(`${publishedChapter.title} - ${work.title}`)}">`,
             `<meta property="og:description" content="${escapeHtml(description)}">`,
             `<meta property="og:url" content="${escapeHtml(canonical)}">`,
             ...(ogImage !== null ? [`<meta property="og:image" content="${escapeHtml(ogImage)}">`] : []),
@@ -299,14 +312,17 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
         ].join("");
 
         const html = injectHeadMeta(template, pageTitle, headTags);
-        return new Response(html, {
-            status: 200,
-            headers: {
-                ...PAGE_SECURITY_HEADERS,
-                "Content-Type": "text/html; charset=utf-8",
-                "Cache-Control": "public, max-age=60",
-            },
-        });
+        const etag = `"${sha256Hex(html).slice(0, 24)}"`;
+        const headers = {
+            ...PAGE_SECURITY_HEADERS,
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "public, no-cache",
+            ETag: etag,
+        };
+        if (c.req.header("If-None-Match") === etag) {
+            return new Response(null, {status: 304, headers});
+        }
+        return new Response(html, {status: 200, headers});
     });
 
     return {pages, robots, sitemap};

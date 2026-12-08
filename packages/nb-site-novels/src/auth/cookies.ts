@@ -12,6 +12,13 @@ export const SESSION_COOKIE_NAME = "__Host-nbnovels.session_token";
 export const OIDC_BIND_COOKIE_NAME = "__Host-nbnovels.oidc_bind";
 export const UNLISTED_COOKIE_NAME = "__Host-nbnovels.unlisted";
 
+export function buildOidcFlowCookieName(state: string): string | null {
+    if (state.length < 12) return null;
+    const prefix = state.slice(0, 12);
+    if (!/^[A-Za-z0-9_-]{12}$/u.test(prefix)) return null;
+    return `${OIDC_BIND_COOKIE_NAME}.${prefix}`;
+}
+
 export const BFF_SESSION_TTL_MS = 14 * 86_400_000;
 export const OIDC_STATE_TTL_MS = 30 * 60_000;
 export const UNLISTED_TICKET_TTL_MS = 24 * 3_600_000;

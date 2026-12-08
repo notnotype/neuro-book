@@ -54,6 +54,8 @@ export interface NovelsModuleHandle {
     readonly blobs: BlobStore;
     ready(): boolean;
     purge(): NovelsPurgeSummary;
+    /** 宿主进入停机排空前同步调用：立即中断在途导入与封面上传流读取（gpt-6.2-sol #9）。 */
+    stop(): void;
     close(): void;
 }
 
@@ -99,7 +101,7 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
             novelsUrl: novelsOrigin,
         });
     });
-    mountWorksRoutes(api, {...sharedAuth, dataDir: init.dataDir, blobs, writeLimiter, clientIp});
+    mountWorksRoutes(api, {...sharedAuth, dataDir: init.dataDir, blobs, writeLimiter, clientIp, shutdownSignal: shutdownController.signal});
     mountChaptersRoutes(api, {...sharedAuth, writeLimiter, clientIp});
     mountImportsRoutes(api, {...sharedAuth, dataDir: init.dataDir, writeLimiter, clientIp, shutdownSignal: shutdownController.signal});
     mountCommentsRoutes(api, {...sharedAuth, commentLimiter, writeLimiter, clientIp});
@@ -157,6 +159,9 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
                 limiters: [loginLimiter, writeLimiter, commentLimiter],
                 log: init.log,
             });
+        },
+        stop(): void {
+            shutdownController.abort();
         },
         close(): void {
             shutdownController.abort();

@@ -33,16 +33,21 @@ const MAX_PARAGRAPH_CHARS = 16_384;
 const MAX_EMPHASIS_DELIMITERS_PER_PARAGRAPH = 600;
 const MAX_BLOCKQUOTE_DEPTH = 16;
 
+const YAML_KEY_LINE = /^(?:[^\s:#"'{}\[\],&*!|>%@`][^:\r\n]*|"(?:\\.|[^"\r\n])+"|'(?:''|[^'\r\n])+')\s*:(?:\s|$)/u;
+
 function stripLeadingFrontmatter(text: string): string {
     const match = FRONTMATTER.exec(text);
     if (match === null) return text;
     const body = match[1] ?? "";
-    const lines = body.split(/\r?\n/u).filter((l) => l.trim() !== "" && !l.trimStart().startsWith("#"));
-    // 仅当内容至少包含一条合法 YAML key: value 声明，且非空非注释行均符合 YAML 映射/列表缩进形态时才视作 frontmatter，
-    // 避免以 `---` 分隔线开头的正文被误删（t04 审查 M3）。
-    const hasKeyValue = lines.some((l) => /^[A-Za-z_][A-Za-z0-9_.-]*\s*:/u.test(l));
-    const allYamlLike = lines.every((l) => /^[A-Za-z_][A-Za-z0-9_.-]*\s*:/u.test(l) || /^[ \t]+/u.test(l) || /^-\s+/u.test(l));
-    if (!hasKeyValue || !allYamlLike) return text;
+    const rawLines = body.split(/\r?\n/u);
+    const nonEmptyLines = rawLines.filter((l) => l.trim() !== "");
+    const lines = nonEmptyLines.filter((l) => !l.trimStart().startsWith("#"));
+    // 仅当内容包含合法 YAML key: value（支持 Unicode/引号键）或纯注释头部，且所有非空非注释行均符合 YAML 映射/列表缩进形态时才视作 frontmatter，
+    // 避免以 `---` 分隔线开头的正文被误删（t04 审查 M3、gpt-6.2-sol #1）。
+    const hasOnlyComments = nonEmptyLines.length > 0 && lines.length === 0;
+    const hasKeyValue = lines.some((l) => YAML_KEY_LINE.test(l));
+    const allYamlLike = lines.every((l) => YAML_KEY_LINE.test(l) || /^[ \t]+/u.test(l) || /^-\s+/u.test(l));
+    if (!hasOnlyComments && (!hasKeyValue || !allYamlLike)) return text;
     return text.slice(match[0].length);
 }
 
@@ -568,12 +573,21 @@ function collectBlocks(tokens: readonly Token[], depth: number): RawBlock[] {
                 break;
             }
             case "bilingual": {
-                const t = token as {tokens?: Token[]};
+                const t = token as {
+                    open?: {attributes?: ReadonlyMap<string, string>};
+                    tokens?: Token[];
+                };
+                const translation = t.open?.attributes?.get("text") ?? "";
+                if (translation !== "") {
+                    assertNoCommentCandidate(translation, "bilingual.text");
+                }
                 const inner = renderInnerBlocks(t.tokens ?? [], depth + 1);
+                const translationHtml =
+                    translation.trim() !== "" ? `<p class="nb-bilingual__translation">${escapeHtml(translation)}</p>` : "";
                 out.push({
                     commentable: true,
                     blockType: "bilingual",
-                    html: `<div class="nb-bilingual">${inner.html}</div>`,
+                    html: `<div class="nb-bilingual">${translationHtml}${inner.html}</div>`,
                     text: inner.text,
                 });
                 break;
