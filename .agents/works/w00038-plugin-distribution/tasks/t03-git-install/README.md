@@ -22,7 +22,7 @@ nbooke pack 打插件包；登记表记安装来源；从 GitHub Release 与其�
   - 插件包改为 zip；
   - 封禁不进登记表。
 - Spec `runtime/plugin-sources.md`、`runtime/plugin-marketplace.md` 已写成 planned。
-- 切片 1“插件包”完成（`5970c1718`，主会话补 `d97d1e3799`：id 校验复用 `isPluginId`）。平台档案加了 `packageSchema`、`packageInfoFile`、`packageExtension`。
+- 切片 1“插件包”完成（`5970c1718`，主会话补 `d97d1b0e8`：id 校验复用 `isPluginId`）。平台档案加了 `packageSchema`、`packageInfoFile`、`packageExtension`。
 - 切片 2“登记表 v2 与迁移”完成，已合并（`b3f94347c`）：
   - 迁移 id 是 `0002-plugin-registry-origin`：runner 的 id 规则不许后缀里有数字。
   - 主会话补了 `e636ec849`：迁移跳过的 v1 登记表，命令行报 `registry-failed`。
