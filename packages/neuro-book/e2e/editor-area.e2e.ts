@@ -264,7 +264,7 @@ async function open(page: Page): Promise<void> {
 async function closeAll(page: Page): Promise<void> {
     for (let guard = 0; guard < 20 && await tabs(page).count() > 0; guard += 1) {
         await page.locator("[data-editor-tab-close]").first().click();
-        const discard = page.locator("[data-editor-close-discard]");
+        const discard = page.locator("[data-editor-close-dialog] [data-alert-alternate]");
         if (await discard.isVisible()) await discard.click();
     }
 }
@@ -349,7 +349,7 @@ test("关闭 dirty 标签先问：取消不关，不保存则丢弃；向右拆�
     await page.keyboard.type("草稿");
     await page.keyboard.press("Control+w");
     await expect(page.locator("[data-editor-close-dialog]")).toBeVisible();
-    await page.locator("[data-editor-close-cancel]").click();
+    await page.locator("[data-editor-close-dialog] [data-alert-cancel]").click();
     await expect(labels(page)).toHaveText(["d.md"]);
 
     await prose(page).click();
@@ -1033,7 +1033,7 @@ test("编辑器标签浮动（docs/specs/ui/workbench-layout.md 输出 39）：�
     await expect(windows).toHaveCount(1);
     await tabs(page).filter({hasText: "b.md"}).focus();
     await page.keyboard.press("Delete");
-    await page.locator("[data-editor-close-discard]").click();
+    await page.locator("[data-editor-close-dialog] [data-alert-alternate]").click();
     await expect(windows).toHaveCount(0);
     await expect(page.locator("[data-editor-group]")).toHaveCount(1);
     await expect(page.locator("[data-editor-group-head-active]")).toHaveCount(1);
@@ -1110,7 +1110,7 @@ test("编辑器标签和工具面板（docs/specs/ui/workbench-layout.md 输出 
     expect(await leftOf(explorer)).toBe(explorerLeft);
     expect(await explorerSection(page)).toBe(explorerHome);
     await headOf(page, id).locator("[data-editor-tab-close]").click();
-    const discard = page.locator("[data-editor-close-discard]");
+    const discard = page.locator("[data-editor-close-dialog] [data-alert-alternate]");
     if (await discard.isVisible()) await discard.click();
     await closeAll(page);
 });
