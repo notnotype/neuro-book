@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：小说站外壳</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 640px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.gallery figure { margin: 0; }
+.gallery figcaption { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+a.lab { font-size: 14px; color: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：小说站外壳</h1>
+
+<section data-nbdev-question="mobile-nav" data-nbdev-type="single" data-nbdev-recommend="tabs">
+  <h2>手机上的站内导航用底部标签栏还是左侧抽屉？</h2>
+  <p class="rec"><strong>推荐 A 底部标签栏：首页、分类、书架、我的都是一次点到，抽屉每次多一步。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="tabs" data-nbdev-label="A 底部标签栏">
+      <h3>A 底部标签栏</h3>
+      <img src="r1/phone-tabs.webp" alt="首页与用户中心，底部四个标签">
+      <p>“写作”放在“我的”页顶上与头像菜单里。</p>
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r1-home-user&amp;vp=390x844&amp;cw=light">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="drawer" data-nbdev-label="B 左侧抽屉">
+      <h3>B 左侧抽屉</h3>
+      <img src="r1/phone-drawer.webp" alt="首页收起与展开抽屉">
+      <p>顶栏左上角开抽屉，导航、写作、账号菜单都在里面。</p>
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r1-home-drawer&amp;vp=390x844&amp;cw=light">在 Lab 打开</a>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="page-transition" data-nbdev-type="single" data-nbdev-recommend="fade">
+  <h2>切页时内容区淡入淡出，还是按进退方向横移？</h2>
+  <p class="rec"><strong>推荐 A 淡入淡出：首页、分类、搜索是同级页，横移会让同级切换也有方向感，慢网换骨架时还会多晃一下。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="fade" data-nbdev-label="A 淡入淡出">
+      <h3>A 淡入淡出</h3>
+      <p>顶栏不动，只有内容区换。页脚的“延迟”可切 0、400、1500 毫秒看进度条与骨架。</p>
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r1-home-user&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="slide" data-nbdev-label="B 方向横移">
+      <h3>B 方向横移</h3>
+      <p>进详情、阅读、工作台向左推入，返回向右退出；场景预设 400 毫秒延迟。</p>
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r1-slide&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="approve-shell" data-nbdev-type="confirm" data-nbdev-label="外壳按这一版往下做">
+  <h2>外壳按这一版往下做？</h2>
+  <p class="rec"><strong>推荐同意：顶栏在各页常驻、切页只换内容区，工作台与阅读器各自全屏；各页的内容留给后面的 Task 画。</strong></p>
+  <div class="gallery">
+    <figure><img src="r1/desk-home.webp" alt="首页"><figcaption>首页</figcaption></figure>
+    <figure><img src="r1/desk-me.webp" alt="用户中心"><figcaption>用户中心 /me</figcaption></figure>
+    <figure><img src="r1/desk-studio.webp" alt="创作中心"><figcaption>创作中心 /studio</figcaption></figure>
+    <figure><img src="r1/desk-workbench.webp" alt="作品工作台"><figcaption>作品工作台</figcaption></figure>
+    <figure><img src="r1/desk-reader.webp" alt="阅读器"><figcaption>阅读器</figcaption></figure>
+    <figure><img src="r1/desk-loading.webp" alt="慢网加载"><figcaption>慢网加载：进度条与骨架</figcaption></figure>
+    <figure><img src="r1/desk-admin.webp" alt="管理页"><figcaption>管理页 /admin</figcaption></figure>
+  </div>
+  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r1-home-user&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a></p>
+</section>
+
+<section data-nbdev-question="account-shell" data-nbdev-type="confirm" data-nbdev-label="账号站也换成顶栏加左侧分节导航">
+  <h2>账号站也换成“顶栏 + 左侧分节导航”，和小说站的用户中心同一个样子？</h2>
+  <p class="rec"><strong>推荐同意：从小说站点“在账号中心编辑”过去时，顶栏、头像菜单的位置不变；现在账号站是全高侧栏、头像菜单在左下角，跨站像换了一个产品。</strong></p>
+  <div class="cands">
+    <div class="cand">
+      <h3>迁过去以后的账号站，版式同这张</h3>
+      <img src="r1/desk-me.webp" alt="顶栏加左侧分节导航">
+      <p>顶栏左边是“NeuroBook / 账号”；左侧是现在侧栏里的分节（管理员多一组“管理”），子页面地址不变。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>直接修，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
+    <tbody>
+      <tr><td>用户中心的分节</td><td>原型是一页滚动；实现时改成子页面 <code>/me/书架</code> 这类，和账号站现在的 <code>/account/profile</code> 一样</td></tr>
+      <tr><td>账号资料一节</td><td>只读信息用文字行，不用灰掉的输入框；内容在用户中心那个 Task 里画</td></tr>
+      <tr><td>管理页、用户中心各节的内容</td><td>原型里是占位；实现时沿用现有功能，只换外壳</td></tr>
+      <tr><td>页脚的“延迟”切换</td><td>只是原型的试验开关，不进站点</td></tr>
+      <tr><td>nb-ui 抽屉</td><td>同时给标题与自定义页头时缺读屏标题，控制台报警告；在 nb-ui 里修</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>顶栏：品牌标识加“小说”、首页与分类、常驻搜索框、书架、写作、头像菜单；在阅读器与工作台以外的页面常驻</li>
+    <li>创作中心列表用站点顶栏；作品工作台用自己的紧凑顶栏，稿面占满</li>
+    <li>用户中心 /me：账号资料（只读，编辑跳账号站）、书架、阅读历史、我的评论、小说站设置</li>
+    <li>阅读器沉浸，不带顶栏</li>
+    <li>两站共用一套布局件（顶栏、用户菜单、左侧分节导航与分节卡片），账号站一起迁</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

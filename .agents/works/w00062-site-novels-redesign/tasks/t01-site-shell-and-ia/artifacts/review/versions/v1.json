@@ -1,0 +1,103 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t01-site-shell-and-ia",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：小说站外壳",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "16cf256c4a1a90cd262597161e2c31c4f5f2c0d18a03c5bad73d9fb0babeca9e",
+    "files": [
+        "index.html",
+        "r1/desk-admin.webp",
+        "r1/desk-home.webp",
+        "r1/desk-loading.webp",
+        "r1/desk-me.webp",
+        "r1/desk-reader.webp",
+        "r1/desk-studio.webp",
+        "r1/desk-workbench.webp",
+        "r1/phone-drawer.webp",
+        "r1/phone-tabs.webp"
+    ],
+    "questions": [
+        {
+            "id": "mobile-nav",
+            "type": "single",
+            "label": "手机上的站内导航用底部标签栏还是左侧抽屉？",
+            "options": [
+                {
+                    "value": "tabs",
+                    "label": "A 底部标签栏"
+                },
+                {
+                    "value": "drawer",
+                    "label": "B 左侧抽屉"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "tabs"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "page-transition",
+            "type": "single",
+            "label": "切页时内容区淡入淡出，还是按进退方向横移？",
+            "options": [
+                {
+                    "value": "fade",
+                    "label": "A 淡入淡出"
+                },
+                {
+                    "value": "slide",
+                    "label": "B 方向横移"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "fade"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell",
+            "type": "confirm",
+            "label": "外壳按这一版往下做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "account-shell",
+            "type": "confirm",
+            "label": "账号站也换成顶栏加左侧分节导航",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-08T09:45:18.149Z"
+}
