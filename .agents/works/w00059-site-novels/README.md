@@ -49,3 +49,7 @@ updated: 2026-12-07
 | [t04](tasks/t04-novels-backend-and-comments/README.md) | `done` | 小说站后端模块（合同、发布、导入、三类评论与段评迁移）与黑盒合同测试（[`plan.md`](tasks/t04-novels-backend-and-comments/plan.md)） |
 | [t05](tasks/t05-novels-web-design-review/README.md) | `done` | 小说站前端设计评审（书库、详情、沉浸阅读与段评抽屉、创作工作台，3 轮 12 题定稿） |
 | [t06](tasks/t06-novels-web-and-deploy/README.md) | `active` | 小说站前端实现（`nb-site-novels-web`）、条款更新、镜像与 3-Host smoke、容器压测与独立实现审查已完成，待开发者审批后合入与生产部署 |
+
+## 合入时要做
+
+2026-12-08 为了让 CI 能往下跑，`docs/specs/site/oauth-provider.md`“证据”里的两处、`operations.md` 里的一处链接改成了纯路径文字并标“（在 w00059 分支，未合入）”：指向的文件只在 `feat/w00059-site-novels` 上。代码合入 `master` 时把这三处改回链接。
