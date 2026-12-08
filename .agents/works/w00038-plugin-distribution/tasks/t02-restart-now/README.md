@@ -29,6 +29,10 @@ updated: 2026-12-08
   - 实现审查：后端与前端各一个 Sonnet（[impl-review-backend-r1.txt](evidences/impl-review-backend-r1.txt)、[impl-review-frontend-r1.txt](evidences/impl-review-frontend-r1.txt)）。R3（子进程环境用例换掉快照也能过）不改：父进程不加载模型服务的代码已从结构上守住这条；其余（R1 进程启动早期的 Ctrl-C 以 1 结束、R2 手动运行 `--serve-child` 会误开按钮、F1 自动重新加载没有回退、F3 补场景 18 的真实编辑器 e2e 等）已由 coder 修完（9f01cbc30、a684504ef、a9599fba7、aed56985e、317005429；F3 加了场景 18 的 e2e：关自动保存、两个页面、真实编辑器；R1、R2、F1 到 F4 各做了变异检查）。主会话抽查 diff，Spec 按实现对齐（379a3c5f8：插件页文案、5 秒回退）。
   - 最后一轮验证（[final-verification.txt](evidences/final-verification.txt)）：11 个单测文件 162 例、插件页 dom 38 例、`app-package`（经 `prox`）、`plugins`、`browser-host` 三个 e2e 文件 25 例全过；开发服务上手点一遍，4.5 秒自动回到新进程（[dev-after-restart.png](evidences/dev-after-restart.png)）。
 
+## 合入
+
+2026-12-08 合入 master（`33deaa1f0`）。合入前 `git merge-tree` 试算无冲突，master 在分支之后的 30 个提交与分支没有共同改动的文件、没有新 workspace 包，本 Task 的 Spec 只有本 Task 自己的提交。
+
 ## 没验证的
 
 - 桌面壳的 Electrobun 适配层（“重启没有成功”的对话框文案，只过了 tsc），要开发者在桌面版上点一次。
@@ -37,4 +41,4 @@ updated: 2026-12-08
 
 ## 下一步
 
-等开发者同意合入 master；合入后补 Spec 的实现合同与证据，把 cli、desktop-shell、browser-host 里本 Task 的 planned 条目与 server-host 的“重启请求”晋升，plugin-install 输出 12 去掉 planned 依整份 Spec 的状态而定。
+无。t02 完成：2026-12-08 开发者同意合入，合并提交 `33deaa1f0`；之后在 master 上把 server-host 的“重启请求”、cli 输出 14 与场景 10、desktop-shell 输出 36、browser-host 输出 13 与场景 18 晋升为已实现，补了实现合同与证据（逐条对过用例）。desktop-shell 场景 22 标“待桌面版实测”。plugin-install 整份仍是 planned，输出 12 随它晋升。
