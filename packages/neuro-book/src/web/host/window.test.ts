@@ -762,7 +762,7 @@ function rescueProvider(): {descriptor: PluginDescriptor; definition: PluginDefi
 /**
  * 真实后端加只回引导接口的服务：后端换进程由测试真做（停旧的、在同一个 HTTP 端口起新的），引导里的 `runId`、
  * `restartedFrom` 由 `bootstrapIds` 给出，对应真实后端在 `--restarted` 与重启标记下给的值（`src/server/restart.test.ts`
- * 逐项验证过）。`navigated` 记下窗口的整页导航。
+ * 逐项验证过）。`reloads` 记下窗口发出的整页重新加载。
  */
 async function restartedWindow(options: {readonly withRescue?: boolean; readonly runId?: string | null} = {}) {
     const clock = new ManualClock();
@@ -775,19 +775,20 @@ async function restartedWindow(options: {readonly withRescue?: boolean; readonly
     const rescue = rescueProvider();
     const builtin = options.withRescue === true ? [...builtinBrowserPlugins, rescue.descriptor] : builtinBrowserPlugins;
     const stub = serveBootstrap(() => Response.json({protocolVersion: BROWSER_PROTOCOL_VERSION, rpc: rpcOf(server), revision: "r", catalogs: [], plugins: builtin.map(({id, version}) => ({id, version})), ...(runId === null ? {} : {runId}), restartedFrom: ids.restartedFrom}));
-    const navigated: string[] = [];
+    const reloads: string[] = [];
     const opened = openWindow({
         url: stub.url,
         builtin,
         definitions: {...browserPluginDefinitions, [rescue.descriptor.id]: rescue.definition},
         clock,
-        navigation: {navigateDocument: (href) => void navigated.push(href), reloadDocument: () => undefined, openExternal: () => "opened", currentUrl: () => "http://localhost/workbench?tab=plugins", replaceUrl: () => undefined},
+        navigation: {navigateDocument: () => undefined, reloadDocument: () => void reloads.push("reload"), openExternal: () => "opened", currentUrl: () => "http://localhost/workbench?tab=plugins", replaceUrl: () => undefined},
     });
     await opened.browserWindow.start();
     expect(readyOf(opened.browserWindow.state).connection).toBe("online");
     return {
         ...opened,
-        navigated,
+        reloads,
+        clock,
         ids,
         /** 旧后端停下、新后端起在同一个 HTTP 端口；之后窗口的重连才会发现换了进程。 */
         async replaceBackend(): Promise<void> {
@@ -808,16 +809,33 @@ async function restartedWindow(options: {readonly withRescue?: boolean; readonly
 }
 
 describe("说好的重启（输出 13、场景 18）", () => {
-    it("重取的引导里 restartedFrom 等于本窗口首次引导的 runId、没有未保存正文：整页重新加载当前地址，不停在服务端已重启页", async () => {
+    it("重取的引导里 restartedFrom 等于本窗口首次引导的 runId、没有未保存正文：整页重新加载，不停在服务端已重启页", async () => {
         const harness = await restartedWindow();
         const seen: string[] = [];
         harness.browserWindow.onChange((state) => seen.push(state.status));
         await harness.replaceBackend();
         harness.ids.restartedFrom = "run-1";
         harness.reconnect();
-        await waitUntil("窗口整页重新加载", () => harness.navigated.length > 0);
-        expect(harness.navigated).toEqual(["http://localhost/workbench?tab=plugins"]);
+        await waitUntil("窗口整页重新加载", () => harness.reloads.length > 0);
+        expect(harness.reloads).toEqual(["reload"]);
         expect(seen).not.toContain("server-restarted");
+        // 页面卸载就没有后话：回退定时器没到点，窗口仍是离线的 ready（真实页面此时已被换掉）。
+        expect(harness.browserWindow.state).toMatchObject({status: "ready", connection: "offline"});
+        await harness.finish();
+    }, 20_000);
+
+    it("整页重新加载发出了但页面还在（导航被 beforeunload 拦下或被拒）：到回退时间转入服务端已重启页，不再重载", async () => {
+        const harness = await restartedWindow();
+        await harness.replaceBackend();
+        harness.ids.restartedFrom = "run-1";
+        harness.reconnect();
+        await waitUntil("窗口整页重新加载", () => harness.reloads.length > 0);
+        // 几秒内页面还在时还没有回退：窗口没有转入失败页。
+        harness.clock.advance(4_000);
+        expect(harness.browserWindow.state).toMatchObject({status: "ready", connection: "offline"});
+        harness.clock.advance(1_000);
+        expect(harness.browserWindow.state).toMatchObject({status: "server-restarted"});
+        expect(harness.reloads).toEqual(["reload"]);
         await harness.finish();
     }, 20_000);
 
@@ -828,7 +846,7 @@ describe("说好的重启（输出 13、场景 18）", () => {
         harness.reconnect();
         await waitUntil("窗口转为服务端已重启", () => harness.browserWindow.state.status === "server-restarted");
         expect(harness.browserWindow.state).toMatchObject({status: "server-restarted", rescued: [{path: "chapter.md", text: "没保存的正文"}]});
-        expect(harness.navigated).toEqual([]);
+        expect(harness.reloads).toEqual([]);
         await harness.finish();
     }, 20_000);
 
@@ -837,7 +855,7 @@ describe("说好的重启（输出 13、场景 18）", () => {
         await harness.replaceBackend();
         harness.reconnect();
         await waitUntil("窗口转为服务端已重启", () => harness.browserWindow.state.status === "server-restarted");
-        expect(harness.navigated).toEqual([]);
+        expect(harness.reloads).toEqual([]);
         await harness.finish();
     }, 20_000);
 
@@ -847,7 +865,7 @@ describe("说好的重启（输出 13、场景 18）", () => {
         harness.ids.restartedFrom = "run-2";
         harness.reconnect();
         await waitUntil("窗口转为服务端已重启", () => harness.browserWindow.state.status === "server-restarted");
-        expect(harness.navigated).toEqual([]);
+        expect(harness.reloads).toEqual([]);
         await harness.finish();
     }, 20_000);
 
@@ -857,7 +875,7 @@ describe("说好的重启（输出 13、场景 18）", () => {
         harness.ids.restartedFrom = "run-1";
         harness.reconnect();
         await waitUntil("窗口转为服务端已重启", () => harness.browserWindow.state.status === "server-restarted");
-        expect(harness.navigated).toEqual([]);
+        expect(harness.reloads).toEqual([]);
         await harness.finish();
     }, 20_000);
 });

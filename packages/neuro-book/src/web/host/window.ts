@@ -56,6 +56,12 @@ import {refreshEndpoint} from "./endpoint-refresh";
 import {createHostTextEngine} from "./text-engine";
 import {createWindowPlugins} from "./window-plugins";
 
+/**
+ * 说好的重启后整页重新加载发出之后等多久，页面还在就当作导航没有发生。导航通常在一帧内落地，几秒足够；
+ * 取得太短会在慢机器上抢在导航落地之前把界面换成失败页。
+ */
+const RELOAD_FALLBACK_MS = 5_000;
+
 /** `connection-failed` 与 `project-unavailable` 可以原地重试；其余要刷新页面。 */
 export type WindowFailure = "connection-failed" | "project-unavailable" | "incompatible" | "startup-failed" | "server-restarted" | "project-gone";
 
@@ -266,9 +272,18 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
                 // 插件停止之前先收集未保存的正文：停止之后它们就随插件一起没了。
                 const rescued = rescue.collect();
                 // 说好的重启且没有要抢救的正文：整页重新加载进新进程，不经“服务端已重启”页。窗口留在离线的 ready，页面卸载时
-                // 才结束；这里不停插件，免得整页导航落地前界面先变成半个工作台。
+                // 才结束；这里不停插件，免得整页导航落地前界面先变成半个工作台。导航可能没发生（页面上某个 `beforeunload`
+                // 监听请求了离开确认而用户选“留下”，或浏览器拒绝了导航）：会话在 `server-restarted` 之后不再重连，窗口会永远
+                // 停在离线，所以排一次回退，到点页面还在就按原流程转入“服务端已重启”页。页面真的换掉时定时器随它消失。
                 if (next === "server-restarted" && rescued.length === 0 && runId !== null && restartedFrom === runId) {
-                    options.navigation.navigateDocument(options.navigation.currentUrl());
+                    options.navigation.reloadDocument();
+                    clock.schedule(() => {
+                        if (closed || state.status !== "ready" || state.instanceId !== instanceId) return;
+                        // 等待期间用户可能又敲了字：回退时重新收集。
+                        const left = rescue.collect();
+                        setState(left.length === 0 ? {status: next, reason: reason ?? next} : {status: next, reason: reason ?? next, rescued: left});
+                        void host?.destroy();
+                    }, RELOAD_FALLBACK_MS);
                     return;
                 }
                 setState(rescued.length === 0 ? {status: next, reason: reason ?? next} : {status: next, reason: reason ?? next, rescued});
