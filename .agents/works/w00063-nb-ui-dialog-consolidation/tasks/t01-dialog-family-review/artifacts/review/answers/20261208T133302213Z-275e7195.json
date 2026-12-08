@@ -1,0 +1,25 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00063-nb-ui-dialog-consolidation",
+    "taskId": "t01-dialog-family-review",
+    "artifactId": "review",
+    "answerId": "20261208T133302213Z-275e7195",
+    "artifactVersion": 1,
+    "contentHash": "e9beafa5ebb1adf9822e6666b1e398af78531b4e4ae90a012680215b6f3f825c",
+    "submittedAt": "2026-12-08T13:32:55.426Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "merge-window": "merge",
+        "alert-preset": true,
+        "defaults": [
+            "modeless",
+            "keep-dirty",
+            "named-button"
+        ]
+    },
+    "comments": {},
+    "note": "AlertDialog DetailDialog ImagePreviewDialog 这些是不是也可以合并？（就是：AlertDialog 改成在 Dialog 上包的成品，或者干脆直接删除 AlertDialog？）\nSidePanel Drawer 右侧 这两个是不是冲突了？这个组件有用吗？"
+}
