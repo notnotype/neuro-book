@@ -32,18 +32,6 @@ const title = computed(() => {
     }
 });
 
-/**
- * 关闭请求。点确认时 `update:open(false)` 先于 `confirm` 发出，同一次事件派发里 `ui.answer("close")` 紧接着就到，
- * 把这次询问收掉；所以“取消”的答复推迟到微任务里，并且只答复发出请求时的那一问：已经答复过、或下一问已经开了，
- * 都不再答复，只有 Escape 这种没有后续事件的关闭才落成取消。
- */
-function onPromptOpen(open: boolean): void {
-    if (open) return;
-    const asked = prompt.value;
-    queueMicrotask(() => {
-        if (prompt.value === asked) props.ui.answer("cancel");
-    });
-}
 </script>
 
 <template>
@@ -67,7 +55,6 @@ function onPromptOpen(open: boolean): void {
         :confirm-label="t(hostText('close.confirm'))"
         :cancel-label="t(hostText('close.cancel'))"
         data-close-prompt
-        @update:open="onPromptOpen"
         @cancel="ui.answer('cancel')"
         @confirm="ui.answer('close')"
     >

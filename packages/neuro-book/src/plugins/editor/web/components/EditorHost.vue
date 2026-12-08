@@ -40,25 +40,6 @@ const dialog = computed(() => props.area.dialog.value);
 const windowDialog = computed(() => props.area.windowDialog.value);
 const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
 
-/**
- * `AlertDialog` 的 Escape 只发 `update:open(false)`，不发 `cancel`；点按钮时 `update:open(false)` 也先于 `cancel`、`alternate`、
- * `confirm` 发出，同一次事件派发里 `area.answer*` 紧接着就到、把这次询问收掉。所以 Escape 的“取消”推迟到微任务里，
- * 并且只答复发出请求时的那一问：按钮已经答复过，或者下一问已经开了，都不再答复；只有没有后续事件的关闭才落成取消。
- */
-const onDialogOpen = (open: boolean): void => {
-    if (open) return;
-    const asked = props.area.dialog.value;
-    queueMicrotask(() => {
-        if (props.area.dialog.value === asked) props.area.answer("cancel");
-    });
-};
-const onWindowDialogOpen = (open: boolean): void => {
-    if (open) return;
-    const asked = props.area.windowDialog.value;
-    queueMicrotask(() => {
-        if (props.area.windowDialog.value === asked) props.area.answerWindow("cancel");
-    });
-};
 </script>
 
 <template>
@@ -71,7 +52,6 @@ const onWindowDialogOpen = (open: boolean): void => {
         :alternate-label="dialog?.saveable === false ? undefined : t('closeDialog.discard')"
         :tone="dialog?.saveable === false ? 'danger' : 'neutral'"
         data-editor-close-dialog
-        @update:open="onDialogOpen"
         @cancel="area.answer('cancel')"
         @alternate="area.answer('discard')"
         @confirm="area.answer(dialog?.saveable === false ? 'discard' : 'save')"
@@ -89,7 +69,6 @@ const onWindowDialogOpen = (open: boolean): void => {
         :alternate-label="windowDialog?.saveable === false ? undefined : t('windowCloseDialog.discard')"
         :tone="windowDialog?.saveable === false ? 'danger' : 'neutral'"
         data-editor-window-close-dialog
-        @update:open="onWindowDialogOpen"
         @cancel="area.answerWindow('cancel')"
         @alternate="area.answerWindow('discard')"
         @confirm="area.answerWindow(windowDialog?.saveable === false ? 'discard' : 'save')"

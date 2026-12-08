@@ -85,9 +85,12 @@ function closeWith(event: "confirm" | "cancel" | "alternate" | null): void {
     else if (event === "alternate") emit("alternate");
 }
 
-function onRequestClose(reason: ModalDialogCloseReason): void {
-    // ModalDialog 在 busy 时不发关闭请求；点遮罩已关掉（closeOnOverlay=false），关闭按钮不画。
-    closeWith(reason === "cancel" ? "cancel" : null);
+/**
+ * 取消按钮与 Escape 都是取消：先关再发 `cancel`。ModalDialog 在 busy 时不发关闭请求；点遮罩已关掉（closeOnOverlay=false），
+ * 关闭按钮不画，所以只有这两种。宿主在 `cancel` 里答复“不做了”，不用再从 `update:open(false)` 里猜是不是 Escape。
+ */
+function onRequestClose(_reason: ModalDialogCloseReason): void {
+    closeWith("cancel");
 }
 
 function onConfirm(): void {

@@ -24,7 +24,7 @@ type Props = {
   - 关闭前的检查出错：原因写在 `[data-close-reason]`；
   - 宿主页上未保存的正文会丢失：文件路径列在 `[data-close-items]`；
   - 在跑的工作会被中断：各项按窗口语言显示在 `[data-close-items]`，取不到时多一行 `[data-close-uncertain]`。
-- 按钮“取消”`[data-alert-cancel]`（打开时的焦点）与“仍然关闭”`[data-alert-confirm]`（`AlertDialog` 自带的标记）；Escape 等于取消，点遮罩不关。`AlertDialog` 的 Escape 只发 `update:open(false)`，由本组件补成取消的答复。
+- 按钮“取消”`[data-alert-cancel]`（打开时的焦点）与“仍然关闭”`[data-alert-confirm]`（`AlertDialog` 自带的标记）；Escape 等于取消（`AlertDialog` 发 `cancel`），点遮罩不关。
 - 参与方（例如编辑器）自己的对话框在询问期间打开，同样叠在层上面。
 - 桌面窗口的外框（[`DesktopFrame`](DesktopFrame.md)）是例外：询问期间窗口照样能最小化、最大化，再点关闭交给壳。盖层时不给它的根设 `inert`。拖动不行：层的遮罩盖满窗口，浮层都不是拖动区域。
 

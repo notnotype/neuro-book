@@ -144,35 +144,6 @@ const commitDisplay = (): void => {
     emit("display-commit", displayTitle.value, displayIcon.value);
 };
 
-/**
- * `AlertDialog` 的 Escape 只发 `update:open(false)`，不发 `cancel`；点按钮时 `update:open(false)` 也先于 `cancel`、`alternate`、
- * `confirm` 发出。所以 Escape 的“取消”推迟到微任务里：按钮的答复在同一次派发里已经到了（`answer` 包住的处理会记下），
- * 就不再补发，只有没有后续事件的关闭才落成取消。
- */
-function escapeAsCancel(cancel: () => void) {
-    let answered = false;
-    return {
-        onOpen: (open: boolean): void => {
-            if (open) return;
-            answered = false;
-            queueMicrotask(() => {
-                if (!answered) cancel();
-            });
-        },
-        answer: (handler: () => void) => (): void => {
-            answered = true;
-            handler();
-        },
-    };
-}
-const deleteEscape = escapeAsCancel(() => emit("dialog-close"));
-const onDeleteConfirm = deleteEscape.answer(() => emit("delete-confirm"));
-const onDeleteCancel = deleteEscape.answer(() => emit("dialog-close"));
-const dirtyCopyEscape = escapeAsCancel(() => emit("dirty-copy", "cancel"));
-const onDirtyCopyCancel = dirtyCopyEscape.answer(() => emit("dirty-copy", "cancel"));
-const onDirtyCopyDisk = dirtyCopyEscape.answer(() => emit("dirty-copy", "disk"));
-const onDirtyCopySave = dirtyCopyEscape.answer(() => emit("dirty-copy", "save"));
-
 const collisionDialog = computed(() => (props.dialog?.kind === "collision" ? props.dialog : null));
 const collisionName = ref("");
 const collisionAll = ref(false);
@@ -263,9 +234,8 @@ defineExpose({focusTree});
             :confirm-label="text('dialog.delete.confirm')"
             :cancel-label="text('common.cancel')"
             tone="danger"
-            @update:open="deleteEscape.onOpen"
-            @confirm="onDeleteConfirm"
-            @cancel="onDeleteCancel"
+            @confirm="emit('delete-confirm')"
+            @cancel="emit('dialog-close')"
             @closed="focusTree"
         >
             <template #description>
@@ -290,10 +260,9 @@ defineExpose({focusTree});
             :alternate-label="dirtyCopyDialog?.saveable === false ? undefined : text('dialog.dirtyCopy.disk')"
             tone="neutral"
             data-explorer-dirty-copy-dialog
-            @update:open="dirtyCopyEscape.onOpen"
-            @cancel="onDirtyCopyCancel"
-            @alternate="onDirtyCopyDisk"
-            @confirm="dirtyCopyDialog?.saveable === false ? onDirtyCopyDisk() : onDirtyCopySave()"
+            @cancel="emit('dirty-copy', 'cancel')"
+            @alternate="emit('dirty-copy', 'disk')"
+            @confirm="emit('dirty-copy', dirtyCopyDialog?.saveable === false ? 'disk' : 'save')"
         >
             <template #description>
                 <div class="flex flex-col gap-2" data-explorer-dirty-copy>

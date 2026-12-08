@@ -16,7 +16,7 @@
 
 ## 交互
 
-- **打开与关闭**：`open` 受控，组件只发 `update:open`。点取消、确认、第三个按钮与按 Escape 关闭，一律**先**发 `update:open(false)`，**再**发 `cancel`、`confirm`、`alternate`（Escape 只发 `update:open(false)`，不发 `cancel`）。宿主不要在 `update:open` 里清掉确认要用的目标（例如待删除的条目），等 `confirm` 或 `cancel` 处理完再清，否则确认分支拿到的是空目标。点遮罩不关。关闭完成、内容卸载、焦点还回打开前的元素之后发 `closed`。
+- **打开与关闭**：`open` 受控，组件只发 `update:open`。点取消、确认、第三个按钮与按 Escape 关闭，一律**先**发 `update:open(false)`，**再**发 `cancel`、`confirm`、`alternate`；Escape 等于取消，也发 `cancel`。宿主不要在 `update:open` 里清掉确认要用的目标（例如待删除的条目），等 `confirm` 或 `cancel` 处理完再清，否则确认分支拿到的是空目标。点遮罩不关。关闭完成、内容卸载、焦点还回打开前的元素之后发 `closed`。
 - **不给 `run`**：点确认就关，然后发 `confirm`，由宿主去做。
 - **给了 `run`**：点确认后在框里等结果，不发 `confirm`。
   - 进行中：确认按钮显示进行中并停用，取消与第三个按钮停用，Escape 不关；再点确认不会重复执行。
@@ -56,7 +56,7 @@ interface AlertDialogEmits {
     (event: "update:open", value: boolean): void;
     /** 没给 run 时点确认，关闭之后发出 */
     (event: "confirm"): void;
-    /** 点取消，关闭之后发出 */
+    /** 点取消或按 Escape，关闭之后发出 */
     (event: "cancel"): void;
     /** 点第三个按钮，关闭之后发出 */
     (event: "alternate"): void;

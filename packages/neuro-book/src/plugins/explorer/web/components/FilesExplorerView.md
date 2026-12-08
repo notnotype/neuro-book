@@ -13,7 +13,7 @@
 
 - 右键菜单（nb-ui `ContextMenu`，键盘可操作）按 `menu` 的位置与菜单项显示：不可用的项禁用、原因作悬停提示与读屏描述，勾选项画成 `menuitemcheckbox`；点一项发出它的 key（固定动作是命令 id，别的插件经 `explorer.context` 贡献的是 `menu:<贡献 id>`）；菜单关闭时发出 `menu-close`；选择、Escape 或 Tab 关闭时焦点回到树上（菜单项开始的内联输入或对话框会再把焦点拿走），点菜单外关闭时焦点留在被点的地方。
 - 删除确认（nb-ui `AlertDialog`）列出受影响的最外层项与数量，说明不能恢复，焦点默认在取消上；受影响项多时只有列表在框内滚动，按钮始终可见。有会丢失未保存修改的打开文档时（`dialog.unsaved`）另列一段。关闭完成（`closed`）后焦点回到树上。
-- 复制有未保存修改的文件（`dialog.kind === "dirty-copy"`，nb-ui `AlertDialog`，面板带 `data-explorer-dirty-copy-dialog`）：列出这些文档，按钮依次是取消、复制磁盘版本（第三个出口 `[data-alert-alternate]`）、先保存再复制（确认 `[data-alert-confirm]`）；`saveable` 为假（其中有文档的视图写不出，editor 输出 61）时没有“先保存再复制”，“复制磁盘版本”顶上确认，说明改为只能复制磁盘版本。Escape 等于取消，点遮罩不关；`AlertDialog` 的 Escape 只发 `update:open(false)`，本组件补成取消的答复。删除确认的 Escape 同样补成 `dialog-close`。
+- 复制有未保存修改的文件（`dialog.kind === "dirty-copy"`，nb-ui `AlertDialog`，面板带 `data-explorer-dirty-copy-dialog`）：列出这些文档，按钮依次是取消、复制磁盘版本（第三个出口 `[data-alert-alternate]`）、先保存再复制（确认 `[data-alert-confirm]`）；`saveable` 为假（其中有文档的视图写不出，editor 输出 61）时没有“先保存再复制”，“复制磁盘版本”顶上确认，说明改为只能复制磁盘版本。Escape 等于取消（`AlertDialog` 发 `cancel`），点遮罩不关。删除确认的 Escape 同样发 `dialog-close`。
 - 展示名小浮层（nb-ui `Popover`，贴在被改的那一行上；行不在虚拟窗口里时贴整个视图）有展示名与图标两个输入框，留空即去掉；回车或“保存”发 `display-commit`，“取消”、点外面与 Escape 发 `dialog-close`；提交中禁用输入与按钮，也不因点外面而关。
 - 碰撞对话框（nb-ui `ModalDialog`，挡页面的“阻断”：复制或移动在这一项上暂停等答复；点遮罩不关，不绑 `dirty`）：粘贴或拖动移入遇到同名时逐项出现，显示真实的源与目标地址，新名字预填候选名（`名字 (2).扩展名`），有“对其余同名项都这样”；按钮为取消剩余、跳过、改名，Enter 即改名。换到下一项时换成它的候选名；名字不能用时原位提示（`role="alert"`，经 `aria-describedby` 关联输入框）。关闭等于取消剩余。
 - 提示条：项目根没有绑定时显示“尚未打开项目”与“打开项目”；某个根停止同步时显示是哪个根、原因与“重新连接”；偏好记录读不到、损坏或没保存上时显示原因与相应按钮（重新读取或重试、放弃）。提示条都在树之外，可用 Tab 到达。
