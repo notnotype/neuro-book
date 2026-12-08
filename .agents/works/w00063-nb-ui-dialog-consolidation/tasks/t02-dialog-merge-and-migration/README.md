@@ -63,7 +63,16 @@ updated: 2026-12-08
   - nb-ui 628 条测试通过；`docs:check` 通过。
   - 改名脚本漏了两种写法，靠类型检查与测试抓到后已改：`typeof Dialog`；测试里期望的英文缺省名 "Dialog"。
 - 读 Reka 源码确认：`DismissableLayer` 的 Esc 用 vueuse `onKeyStroke` 挂在 window 的冒泡阶段。窗口的 Esc 只在焦点在窗口里时处理；焦点在外面时不处理、不阻止默认行为，页面自己的 Esc 照常工作。
-- S1b 在做：`dirty`、默认页脚、窗口 Esc、`raise`、`Drawer` 删 `modal`、开发构建警告。
+- S1b `61b53e9c0`：
+  - `ModalDialog`、`FloatingWindow` 加 `dirty`：关闭请求先问“放弃没保存的修改？”，选“继续编辑”时焦点归还；`closeOnRequest=false` 时以宿主为准。
+  - 框里有输入、却没声明 `dirty` 时，开发构建提醒一次（新增内部零件 `src/dev-warn.ts`，测试经注入接住）。
+  - 默认页脚只在给了 `confirmLabel` 时画确认按钮，删掉 `dialog.confirm` 文案键，加放弃确认的三个文案键。
+  - `FloatingWindow` 的 Esc 只在焦点在窗口里时处理，并外露 `raise()`。
+  - `Drawer` 删 `modal`，Lab 删掉“左侧、非模态”场景。
+  - 组件文档同步改了。
+  - 新测试 `dialog-guard.test.ts` 25 条；nb-ui 弹窗相关的 208 条测试通过；nb-ui 与 neuro-book 网页部分的类型检查通过。
+  - 变异检查 6 项都被抓到：dirty 分支、窗口 Esc 看焦点、确认按钮要名字、开发构建提醒、`raise` 外露、继续编辑后焦点归还。
+- 下一步 S2：`AlertDialog` 改成成品。
 
 ## 下一步
 
