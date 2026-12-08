@@ -849,7 +849,7 @@ describe("PluginsPage 的文件夹上传", () => {
             restartButton()!.click();
             await flushPromises();
             const items = [...document.querySelectorAll("[data-plugins-restart-work] li")].map((item) => item.textContent);
-            expect(items).toEqual(["Agent 会话“改第三章”正在回答", "月光：检查《月光》", "项目 旧稿 的工作没有取到"]);
+            expect(items).toEqual(["Agent 会话“改第三章”正在回答", "月光：检查《月光》", "项目“旧稿”的工作没有取到"]);
             expect(document.activeElement?.hasAttribute("data-plugins-restart-cancel")).toBe(true);
             expect(restartButton()?.textContent).toContain("立即重启");
 

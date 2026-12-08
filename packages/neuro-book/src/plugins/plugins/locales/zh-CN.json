@@ -144,7 +144,7 @@
         "work": {
             "inProject": "{{project}}：{{work}}",
             "pluginUnknown": "{{plugin}} 的工作没有取到",
-            "projectUnknown": "项目 {{project}} 的工作没有取到"
+            "projectUnknown": "项目“{{project}}”的工作没有取到"
         }
     },
     "errors": {
