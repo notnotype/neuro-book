@@ -69,7 +69,7 @@ owners:
 11. **plugin list。** 列出内置与第三方插件：id、版本、来源、启用与否、待生效的变化、没有登记的原因（清单无效、入口文件缺失、不兼容、安全模式；离线就能算出）。服务端运行时的入口失败只有服务端知道，列表末尾给出日志目录。`--json` 时结果对象是 `{ok: true, safeMode, running, plugins: [...]}`，`running` 是运行中实例的 pid 与地址或 null。
 12. **plugin install。** 参数是本地目录（相对路径按当前目录）。先预览：打印“插件完全信任”的说明、与已装版本的关系（新装、升级、降级）、重启后会受阻的插件与没核对的插件。降级或有插件会受阻时要 `--yes`，没有就以 2 退出、码 `confirmation-required`，说明要加的参数；其余情形执行命令本身就算确认。成功后说明写入了哪个状态根、“重启服务后生效”；`--json` 时结果对象是 `{ok: true, preview, plugin, stateRoot, restartRequired: true}`，`preview` 是预览（`id`、`version`、`installed`、`relation`、`blocked`、`unchecked`），`plugin` 是这个插件的目标状态；`confirmation-required` 的失败对象也带 `preview`。失败码原样给出；`manifest-invalid` 逐条列出出错的字段（失败对象带 `problems`）；路径不存在或不是目录时提示确认路径、传 `nbooke build` 构建出的 `dist` 目录；`already-installed` 提示开发中用 `nbooke build --dev` 出新的开发版本号。
 13. **plugin enable、disable、uninstall。** 对内置插件得到 `builtin-fixed`，对没装的得到 `not-installed`；重复启用、重复禁用照样成功。卸载保留插件的私有数据。`--json` 时结果对象是 `{ok: true, plugin, restartRequired: true}`。
-14. **start：父进程看着服务端（planned）。** 第 5 条“没有实例”时，`nbook start` 不再在本进程里运行服务端，而是作为父进程拉起一个服务端子进程，由子进程认领状态根、运行服务端，第 5 条的输出照旧（第一轮由子进程写结果对象、提示与打开浏览器）。子进程带 [`runtime.server-host`](server-host.md) 的 `--restart-supervised`，服务端为重启而以 77 退出（插件页的“立即重启”，[`runtime.plugin-install`](plugin-install.md) 输出 12）时父进程用上一轮实际监听的两个端口、同样的 `--safe-mode`，另加 `--restarted` 再拉起一个，标准错误写一行“NeuroBook 已重启”；之后各轮不写结果对象、不打开浏览器。第 6、7、8 条“已有实例”的分支不拉子进程，照旧在 `nbook` 自己的进程里。
+14. **start：父进程看着服务端。** 第 5 条“没有实例”时，`nbook start` 不再在本进程里运行服务端，而是作为父进程拉起一个服务端子进程，由子进程认领状态根、运行服务端，第 5 条的输出照旧（第一轮由子进程写结果对象、提示与打开浏览器）。子进程带 [`runtime.server-host`](server-host.md) 的 `--restart-supervised`，服务端为重启而以 77 退出（插件页的“立即重启”，[`runtime.plugin-install`](plugin-install.md) 输出 12）时父进程用上一轮实际监听的两个端口、同样的 `--safe-mode`，另加 `--restarted` 再拉起一个，标准错误写一行“NeuroBook 已重启”；之后各轮不写结果对象、不打开浏览器。第 6、7、8 条“已有实例”的分支不拉子进程，照旧在 `nbook` 自己的进程里。
     - 停止：父进程收到 SIGINT、SIGTERM、SIGHUP 时经子进程的标准输入请求停止（终端的 Ctrl-C 同时也送到子进程，两者汇合为同一次停止），此后不再拉起，即使子进程以 77 结束；两轮之间（上一个子进程已退出、下一个还没拉起）收到信号同样不再拉起。父进程被强制结束时，子进程读到标准输入结束，有序停止。
     - 退出码：父进程以子进程的退出码结束，但从不以 77 结束（停止请求之后的 77 按 0）；子进程被信号结束时以 1 结束。
     - 再拉起失败（端口被占、启动失败、状态根被别的 `nbook start` 抢先认领）时不再重试：标准错误写原因与日志目录，以 1 结束；已打开的窗口停在离线。
@@ -90,7 +90,7 @@ owners:
 时序与寿命：
 
 - 结果对象在运行实例可用之后才写出；写出时 `url` 已能打开、health 返回 200。
-- `start` 自己运行的服务端停止后，进程以服务端的退出码结束；认领随之放下，下一次 `start` 立即可以认领。（planned）父进程看着服务端之后，退出码的规则见第 14 条。
+- `start` 自己运行的服务端停止后，进程以服务端的退出码结束；认领随之放下，下一次 `start` 立即可以认领。父进程看着服务端时，退出码的规则见第 14 条。
 - 已有实例时 `start` 不改变它，只读它的应答。
 
 ## 副作用与数据
@@ -132,7 +132,7 @@ owners:
 7. **插件。** 服务端运行时 `nbook plugin install` 一个用 `nbooke build` 构建的插件、`list --json` 列出待生效的安装，重启服务后插件页列出它；降级不带 `--yes` 以 2 退出。
 8. **托管入口。** 从 tarball 装好的应用包里，以 `--stop-stdin` 运行 `server/main.js`：认领应答就绪后 `nbook start --json` 报告它（`started: false`、同一个 pid），页面打开书架（新状态根，经“启动时打开”的路由落到书架）；标准输入写 `stop` 或关闭标准输入都以 0 退出；同一状态根上再起一个以 1 退出、致命诊断是 `runtime.state-root.busy`。
 9. **状态迁移没有完成。** 状态根的账本里有本版本不认识的迁移时 `nbook start --json`：结果对象是 `startup-failed`、`causes[0].source` 为 `state-migration`、`reason` 为 `newer`，进程以 79 结束、不监听端口；账本读不懂或一条迁移失败时同样是 `startup-failed`，进程以 78 结束；两种情形下认领都已放下（[`runtime/state-migrations.md`](state-migrations.md) 验收 3、4、8）。
-10. **立即重启（planned）。** `nbook start --json --port 0` 起服务端，经插件管理请求重启：服务端子进程换了一个、两个端口不变、标准输出仍只有第一轮的一个结果对象；带 `--safe-mode` 时重启前后都是安全模式（插件管理给 `restart-unavailable`，不重启）。只对父进程发 SIGINT、SIGTERM、SIGHUP，各以 0 结束、不留子进程；重启的停止还在排空时发 SIGINT，以 0 结束、不再拉起；`SIGKILL` 父进程后子进程有序停止、放下认领；重启时占住原端口，父进程以 1 结束。
+10. **立即重启。** `nbook start --json --port 0` 起服务端，经插件管理请求重启：服务端子进程换了一个、两个端口不变、标准输出仍只有第一轮的一个结果对象；带 `--safe-mode` 时重启前后都是安全模式（插件管理给 `restart-unavailable`，不重启）。只对父进程发 SIGINT、SIGTERM、SIGHUP，各以 0 结束、不留子进程；重启的停止还在排空时发 SIGINT，以 0 结束、不再拉起；`SIGKILL` 父进程后子进程有序停止、放下认领；重启时占住原端口，父进程以 1 结束。
 
 Smoke：`bun test src/cli` 把命令行与项目宿主构建到临时目录，用真实进程运行场景 1 到 7（场景 7 用临时目录里只有清单的插件，以重启后的实例应答核对登记）；`e2e/app-package.e2e.ts` 用 `scripts/pack-app.ts` 打出的 tarball `bun add -g` 装上 `nbook`，在本机 Chrome 上跑场景 1 的启动与打开作品、场景 7 的安装与重启生效。`bun run release:smoke`（仓库根）用发布前打好的 tarball，在仓库外的临时 `BUN_INSTALL` 下装上应用，跑场景 1 的启动与打开书架、场景 8 的托管入口（装好的包与组装出的桌面载荷各一次），再用 `bunx -p` 装 SDK 生成插件，跑场景 7 的安装与重启生效；发布后 `--from registry` 对 registry 上的版本再跑一遍。
 
@@ -140,16 +140,16 @@ Smoke：`bun test src/cli` 把命令行与项目宿主构建到临时目录，�
 
 - **实现 owner 与入口**：application-runtime。入口 `packages/neuro-book/src/cli/main.ts`（commander 的命令表、中文帮助与错误、退出码），打包成应用包的 `server/nbook.js`（与托管入口 `server/main.js` 一次打包、共用 chunk，`scripts/pack-app.ts`），应用包的 `bin` 指向它；`start.ts` 的 `start(context, options)`，`plugin.ts` 的 `listPlugins`、`installPlugin`、`setPluginEnabled`、`uninstallPlugin`，`state-root.ts` 的 `resolveStateRoot`、`defaultStateRoot`，`output.ts` 的 `CliFailure(code, message, exitCode)` 与 `createOutput(json)`。依赖方向：命令行依赖服务端的认领与进程入口（`src/server/instance.ts` 的 NeuroBook 认领档案，认领本身在 `@notnotype/nb-host/server`；`src/server/process.ts`）和插件平台的插件管理（`createPluginInventory`、`previewInstalledPlugins`），它们都不依赖命令行。
 - **关键不变量**：
-  - `start` 在本进程里运行服务端，不另起子进程：先认领状态根，认领到才运行；认领报 `running` 时回去问实例，不当作失败。（planned，第 14 条实现后改为：服务端在子进程里，认领由子进程做。）
+  - `start` 在 `nbook` 自己的进程里只问实例（已有实例、等待、不能用的分支，`existing-instance.ts` 的 `awaitFreeStateRoot`）；要运行服务端时由父进程（`supervise.ts` 的 `supervise`，只依赖 Bun 与启动环境快照，不加载服务端、产品清单与 OMP）经 IPC 拉起 `nbook start --serve-child`，认领与服务端都在子进程里（`start.ts`）；子进程只在有 IPC 通道时才带 `--restart-supervised`。停止只经子进程的标准输入转发，“要停”记下后不再拉起，父进程从不以 77 结束。测试从外面请求重启用 `src/server/testing/restart-client.ts`。
   - 状态根的缺省只在命令行这一层定，服务端进程仍要求显式的状态根；`--state-root` 的空串是用法错误，不回落到缺省。
   - 插件子命令与插件页用同一套插件管理与失败码，只写登记表、不连服务端；列表的待生效变化有实例时按实例应答里的启动集合算，没有时按下一次启动算。
   - commander 的错误不让它自己打印，按错误码换成中文、以 2 退出；`--json` 时标准输出只有一个结果对象，提示与诊断走标准错误。
-- **合同测试**：`src/cli/cli.test.ts`（真实进程，命令行与项目宿主构建到临时目录：场景 1 到 7）、`src/cli/state-root.test.ts`（三个平台的缺省与取值顺序）；应用包 `scripts/pack-app.test.ts`（含场景 8 的标准输入结束、状态根被占用与打包时托管核对的失败分支）。
+- **合同测试**：`src/cli/cli.test.ts`（真实进程，命令行与项目宿主构建到临时目录：场景 1 到 7）、`src/cli/state-root.test.ts`（三个平台的缺省与取值顺序）；应用包 `scripts/pack-app.test.ts`（含场景 8 的标准输入结束、状态根被占用与打包时托管核对的失败分支）。父进程监管与立即重启（输出 14、场景 10）：`src/cli/cli.test.ts` 的真实进程用例（重启后端口不变与只有一个结果对象、只给父进程发三种信号、排空中发信号、结果对象出现之前对进程组发 SIGINT、`SIGKILL` 父进程、原端口被占、重启那一轮被抢先认领、安全模式、手动运行 `--serve-child`、子进程启动环境），`src/cli/supervise.test.ts`（替身：重启空档收到信号、从不以 77 结束）。
 - **实际 smoke**：`bun test src/cli`；`e2e/app-package.e2e.ts`（`bun run test:e2e`）从 tarball 装上 `nbook`，在本机 Chrome 上跑场景 1 与 7；发布前后的 `bun run release:smoke`（`scripts/release/pack-smoke.ts`）在仓库外装上应用与 SDK 跑场景 1 与 7。
 
 ## 证据
 
-- 批准依据：开发者 2026-10-24、2026-10-25 与 2026-10-27 的决定，见 [t15 第二期计划](../../../.agents/works/w00027-plugin-platform/tasks/t15-author-api-round2/plan-phase2.md) 的 Context（D1 到 D4）；[ADR 0033](../../adr/0033-app-delivered-as-built-npm-package.md)。；`start` 的父进程监管与立即重启（输出 14、场景 10，planned）依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。
-- 实现入口：[`main.ts`](../../../packages/neuro-book/src/cli/main.ts)、[`start.ts`](../../../packages/neuro-book/src/cli/start.ts)、[`plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`state-root.ts`](../../../packages/neuro-book/src/cli/state-root.ts)
-- 合同测试：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)、[`state-root.test.ts`](../../../packages/neuro-book/src/cli/state-root.test.ts)、[`pack-app.test.ts`](../../../packages/neuro-book/scripts/pack-app.test.ts)
+- 批准依据：开发者 2026-10-24、2026-10-25 与 2026-10-27 的决定，见 [t15 第二期计划](../../../.agents/works/w00027-plugin-platform/tasks/t15-author-api-round2/plan-phase2.md) 的 Context（D1 到 D4）；[ADR 0033](../../adr/0033-app-delivered-as-built-npm-package.md)。；`start` 的父进程监管与立即重启（输出 14、场景 10）依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。
+- 实现入口：[`main.ts`](../../../packages/neuro-book/src/cli/main.ts)、[`start.ts`](../../../packages/neuro-book/src/cli/start.ts)、[`plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`state-root.ts`](../../../packages/neuro-book/src/cli/state-root.ts)、[`supervise.ts`](../../../packages/neuro-book/src/cli/supervise.ts)、[`existing-instance.ts`](../../../packages/neuro-book/src/cli/existing-instance.ts)
+- 合同测试：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)、[`state-root.test.ts`](../../../packages/neuro-book/src/cli/state-root.test.ts)、[`pack-app.test.ts`](../../../packages/neuro-book/scripts/pack-app.test.ts)、[`supervise.test.ts`](../../../packages/neuro-book/src/cli/supervise.test.ts)
 - Smoke：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)（`bun test src/cli`）、[`app-package.e2e.ts`](../../../packages/neuro-book/e2e/app-package.e2e.ts)（`bun run test:e2e`）、[`pack-smoke.ts`](../../../scripts/release/pack-smoke.ts)（`bun run release:smoke`）
