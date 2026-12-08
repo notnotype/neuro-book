@@ -171,6 +171,25 @@ describe("NewEntryDialog", () => {
         expect(root().querySelector("[aria-live='polite']")?.textContent?.trim()).toBe("这次改动没有成功");
     });
 
+    it("关窗：没填东西直接关；填了名字（草稿比打开时多了东西）先问“放弃没保存的修改”，选“放弃”才发 update:open；预填的上级不算填的", async () => {
+        const discardButton = (): HTMLButtonElement | undefined => [...document.body.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((item) => item.textContent?.trim() === "放弃");
+        const prefilled = await dialog(emptyDraft({parent: {id: "e1", name: "学院"}}));
+        prefilled.button("取消").click();
+        await waitUntil("没填东西直接请求关上", () => prefilled.wrapper.emitted("update:open") !== undefined);
+        expect(discardButton()).toBeUndefined();
+        mounted.pop()!.unmount();
+        document.body.innerHTML = "";
+
+        const typed = await dialog(emptyDraft());
+        await typed.wrapper.setProps({draft: {...emptyDraft(), name: "魔杖"}});
+        typed.button("取消").click();
+        await waitUntil("先问放弃", () => discardButton() !== undefined);
+        expect(typed.wrapper.emitted("update:open")).toBeUndefined();
+        discardButton()!.click();
+        await waitUntil("放弃后请求关上", () => typed.wrapper.emitted("update:open") !== undefined);
+        expect(typed.wrapper.emitted("update:open")!.at(-1)).toEqual([false]);
+    });
+
     it("名字框里回车新建；名字为空、输入法组字时的回车不新建；从“新建人物”打开时标题写“新建人物”", async () => {
         const empty = await dialog(emptyDraft());
         empty.inputs()[0]!.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));

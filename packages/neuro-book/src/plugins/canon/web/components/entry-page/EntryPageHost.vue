@@ -9,7 +9,7 @@ import type {Component, PropType} from "vue";
 
 import type {Entry, EntryOp, FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
 import {displayText} from "@notnotype/nb-canon/schema";
-import {AlertDialog, Button, ModalDialog, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
 import type {PopoverReference} from "@notnotype/nb-ui/components";
 import type {Text} from "@notnotype/nb-ui/text";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -511,33 +511,19 @@ const record = async (path: string, input: {readonly text: string; readonly delt
 };
 
 /**
- * 删除条目（输出 19）：一次改几处里的一项 `delete`（加墓碑，canon.revisions 输出 25）。对话框在结果回来前不关、按钮不可用；失败时原因
- * 写在对话框里。
- * 成功后标签留着，按输出 8 显示已删除。
+ * 删除条目（输出 19）：一次改几处里的一项 `delete`（加墓碑，canon.revisions 输出 25）。确认框的 `run`：结果回来前框不关、按钮不可用；
+ * 失败时原因写在框里。成功后标签留着，按输出 8 显示已删除。
  */
 const deleteOpen = shallowRef(false);
-const deleting = shallowRef(false);
-const deleteError = shallowRef("");
-const confirmDelete = async (): Promise<void> => {
-    if (deleting.value) return;
-    deleting.value = true;
-    deleteError.value = "";
+const runDelete = async (): Promise<string | null> => {
     const name = view.value?.name ?? "";
     const baseVersion = world.status.value.data?.version;
-    if (baseVersion === undefined) {
-        deleting.value = false;
-        deleteError.value = port.t(failureText({code: "version-conflict"}).text);
-        return;
-    }
+    if (baseVersion === undefined) return port.t(failureText({code: "version-conflict"}).text);
     const title = text("entry.deleteSaved", {name});
     const result = await world.write("editEntries", {input: {requestId: `delete-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", title, baseVersion, ops: [{op: "delete", entry: props.id}]}});
-    deleting.value = false;
-    if (!result.ok) {
-        deleteError.value = port.t(failureText(result.failure).text);
-        return;
-    }
-    deleteOpen.value = false;
+    if (!result.ok) return port.t(failureText(result.failure).text);
     props.notices.show({revision: result.value.revision, title});
+    return null;
 };
 
 /**
@@ -598,14 +584,12 @@ const openAddMenu = (): void => {
     menuBase = version();
 };
 /**
- * 发一批操作；成功给保存后的提示。对话框里的写入带打开时的版本，失败写在对话框里；页头的写入（`head`）与菜单里的写入（`menu`，
- * 带菜单打开时的版本）失败写进浮动提示的失败那一行。
+ * 发一批操作；成功给保存后的提示，失败交回给人看的原因（成功为 null）。对话框里的写入带打开时的版本，页头的写入（`head`）与菜单里的
+ * 写入（`menu`，带菜单打开时的版本）失败写进浮动提示的失败那一行（`runEntries`）；确认框的 `run` 直接用这一个，原因由它写在框里。
  */
-const runEntries = async (ops: EntryOp[], title: string, intent: EditIntent = "creative", from: "dialog" | "head" | "menu" = "dialog", explain?: (failure: CanonFailure) => Text | null): Promise<boolean> => {
-    if (acting.value) return false;
+const writeEntries = async (ops: EntryOp[], title: string, intent: EditIntent = "creative", from: "dialog" | "head" | "menu" = "dialog", explain?: (failure: CanonFailure) => Text | null): Promise<string | null> => {
+    if (acting.value) return port.t(text("edit.busy"));
     acting.value = true;
-    const error = from === "dialog" ? dialogError : actionError;
-    error.value = "";
     const base = from === "dialog" ? dialogBase : from === "menu" ? menuBase : null;
     if (from === "menu") menuBase = null;
     const baseVersion = base ?? version();
@@ -614,11 +598,19 @@ const runEntries = async (ops: EntryOp[], title: string, intent: EditIntent = "c
     if (!result.ok) {
         const changed = from !== "head" && result.failure.code === "version-conflict";
         if (changed && from === "dialog") dialogBase = null;
-        error.value = port.t(changed ? text(from === "menu" ? "entry.menuChangedElsewhere" : "edit.changedElsewhere") : explain?.(result.failure) ?? failureText(result.failure).text);
-        return false;
+        return port.t(changed ? text(from === "menu" ? "entry.menuChangedElsewhere" : "edit.changedElsewhere") : explain?.(result.failure) ?? failureText(result.failure).text);
     }
     props.notices.show({revision: result.value.revision, title});
-    return true;
+    return null;
+};
+/** `writeEntries` 加上“失败的原因写在哪”：对话框里的写入写进 `dialogError`，别处的写进 `actionError`。 */
+const runEntries = async (ops: EntryOp[], title: string, intent: EditIntent = "creative", from: "dialog" | "head" | "menu" = "dialog", explain?: (failure: CanonFailure) => Text | null): Promise<boolean> => {
+    if (acting.value) return false;
+    const error = from === "dialog" ? dialogError : actionError;
+    error.value = "";
+    const failed = await writeEntries(ops, title, intent, from, explain);
+    if (failed !== null) error.value = failed;
+    return failed === null;
 };
 const changeAliases = (change: {readonly add?: readonly string[]; readonly remove?: readonly string[]}): void => {
     const name = view.value?.name ?? "";
@@ -661,6 +653,7 @@ const presetsByKind = computed<Readonly<Record<string, readonly ChecklistPreset[
 });
 const kindNames = computed(() => (props.entryKinds ?? []).map((kind) => kind.kind));
 const propertiesOpen = shallowRef(false);
+const propertiesWindow = shallowRef<{raise(): void} | null>(null);
 const propertiesFocus = shallowRef<PropertiesFocus>("kind");
 const propertiesDraft = shallowRef<PropertiesDraft | null>(null);
 /** 打开时读到的位置与身份：确认时只带改了的几项（`place`）。 */
@@ -744,6 +737,11 @@ const refRead = useWorldRead(world, "entry", () => (refId.value === null ? null 
 const refName = computed(() => refRead.value?.data?.view?.name);
 /** 打开条目属性（输出 41）：`focus` 是入口（页头的种类、出场，或分页上的“＋”）。 */
 const openProperties = async (focus: PropertiesFocus): Promise<void> => {
+    // 已经开着：同一个条目只有一个属性窗口，提到最上，填的东西留着。
+    if (propertiesOpen.value && propertiesWindow.value !== null) {
+        propertiesWindow.value.raise();
+        return;
+    }
     actionError.value = "";
     const stored = await props.client.call("object", {ref: {kind: "entry", id: props.id}});
     const raw = stored.ok ? (stored.value.object as Entry | null) : null;
@@ -832,6 +830,18 @@ const elementDraft = shallowRef<ElementDraft | null>(null);
 const elementRefNames = shallowRef<Readonly<Record<string, string>>>({});
 let elementOpens = 0;
 const elementOpen = shallowRef(false);
+const elementWindow = shallowRef<{raise(): void} | null>(null);
+/**
+ * 元素窗口里有没有没保存的改动：键、名字或某个子字段与打开时不一样（加一项时键与名字的原值是空的）。意图只是这次写的方式，不算。
+ */
+const elementDirty = computed(() => {
+    const draft = elementDraft.value;
+    if (draft === null) return false;
+    return (draft.mode === "add" && draft.key !== null) || draft.label !== draft.originalLabel || elementFields.value.some((field) => JSON.stringify(draft.values[field.id]) !== JSON.stringify(draft.original[field.id]));
+});
+/** 窗口开着、有没保存的改动时又点了另一项：先问放弃不放弃，同一时刻只有一个元素窗口。 */
+const elementSwitch = shallowRef<{readonly namespace: string; readonly field: string; readonly element?: string; readonly enableType?: string} | null>(null);
+const elementSwitchOpen = shallowRef(false);
 const listDeclaration = (namespace: string, field: string, enableType?: string): FieldDeclaration | undefined => {
     const live = entry.value?.declarations?.[namespace]?.find((item) => item.id === field);
     if (live !== undefined) return live;
@@ -860,6 +870,19 @@ const elementRefFind = useEntryFind(() => {
 const openElement = (namespace: string, field: string, element?: string, enableType?: string): void => {
     const declaration = listDeclaration(namespace, field, enableType);
     if (declaration?.kind !== "list") return;
+    const shown = elementDraft.value;
+    if (elementOpen.value && shown !== null) {
+        // 开着的就是这一项：提到最上，不开第二个；是另一项：没动过就换过去，动过先问。
+        if (shown.namespace === namespace && shown.field === field && shown.element === element && shown.enableType === enableType) {
+            elementWindow.value?.raise();
+            return;
+        }
+        if (elementDirty.value) {
+            elementSwitch.value = {namespace, field, ...(element === undefined ? {} : {element}), ...(enableType === undefined ? {} : {enableType})};
+            elementSwitchOpen.value = true;
+            return;
+        }
+    }
     const items = (view.value?.namespaces[namespace]?.fields[field]?.value ?? []) as Array<Record<string, unknown>>;
     const item = element === undefined ? undefined : items.find((candidate) => String(candidate.id) === element);
     const values = Object.fromEntries((declaration.item ?? []).map((sub) => [sub.id, draftText(item === undefined ? undefined : {value: item[sub.id] ?? null}, kindOf(sub))]));
@@ -877,6 +900,14 @@ const openElement = (namespace: string, field: string, element?: string, enableT
     })).then((names) => {
         if (opened === elementOpens) elementRefNames.value = Object.fromEntries(names.filter((pair): pair is readonly [string, string] => pair[1] !== undefined));
     });
+};
+/** 放弃当前窗口里没保存的改动，改去点的那一项。 */
+const switchElement = (): void => {
+    const target = elementSwitch.value;
+    elementSwitch.value = null;
+    if (target === null) return;
+    elementOpen.value = false;
+    openElement(target.namespace, target.field, target.element, target.enableType);
 };
 /** 填的值换成字段的值：空的是未知（null）；数填得不成形时为 undefined。 */
 const elementValue = (value: unknown, kind: ElementField["kind"]): unknown => (value === "" || value === null ? null : parsed(value, kind));
@@ -952,19 +983,23 @@ const confirmElement = async (): Promise<void> => {
         if (draft.enableType !== undefined) state.tab = `${DATA}${draft.namespace}`;
     }
 };
-// 去掉一项：先确认，可选意图。来自某章变更的一项按“改设定”去不掉（element-from-change），原因写在对话框里，改选“剧情里变了”再去。
+// 去掉一项：先确认，可选意图。来自某章变更的一项按“改设定”去不掉（element-from-change），原因写在确认框里，改选“剧情里变了”再去。
 const removeElementDraft = shallowRef<{readonly namespace: string; readonly field: string; readonly element: string; readonly item: string; readonly intent: EditIntent} | null>(null);
+/** 确认框开着没有；草稿等收起的动画结束（`closed`）才清，标题在动画里不先变空。 */
+const removeElementOpen = shallowRef(false);
 const openRemoveElement = (namespace: string, field: string, element: string): void => {
     const items = (view.value?.namespaces[namespace]?.fields[field]?.value ?? []) as Array<Record<string, unknown>>;
     const item = items.find((candidate) => String(candidate.id) === element);
     openDialog();
     removeElementDraft.value = {namespace, field, element, item: item === undefined ? element : displayText([item]), intent: intentsHere()[0]!};
+    removeElementOpen.value = true;
 };
-const confirmRemoveElement = async (): Promise<void> => {
+/** 确认框的 `run`：成功 resolve `null` 关掉框，被内核拒收的原因（例如来自某章变更的一项要改选“剧情里变了”）写在框里。 */
+const runRemoveElement = async (): Promise<string | null> => {
     const draft = removeElementDraft.value;
-    if (draft === null) return;
+    if (draft === null) return null;
     const title = port.t(text("list.removed", {name: view.value?.name ?? "", field: listDeclaration(draft.namespace, draft.field)?.label ?? draft.field, item: draft.item}));
-    if (await runEntries([{op: "listRemove", at: {entry: props.id, path: `${draft.namespace}.${draft.field}[${draft.element}]`}}], title, draft.intent)) removeElementDraft.value = null;
+    return writeEntries([{op: "listRemove", at: {entry: props.id, path: `${draft.namespace}.${draft.field}[${draft.element}]`}}], title, draft.intent);
 };
 
 /* ---------- 主文字（输出 39、44 到 46）：整篇的编辑在 `text-tab.ts`，这里只接线 ---------- */
@@ -1106,19 +1141,18 @@ const layoutRich = computed((): RichContext => ({
 /* ---------- 恢复默认版式：不经稿，直接写一次 `source: null` ---------- */
 
 const restoreOpen = shallowRef(false);
-const restoreError = shallowRef("");
 /** 恢复默认不可用的原因：已经是默认、版式稿正在提交或等结局、写不了。 */
 const restoreBlocked = computed((): string => {
     if (layout.value?.isDefault === true) return port.t(text("layoutEdit.isDefault"));
     if (layoutEditing.value && props.layoutDraft.state.phase !== "idle") return port.t(text("layoutEdit.submitting"));
     return layoutTab.editor.value.submitBlocked;
 });
-const restoreLayout = async (): Promise<void> => {
+/** 确认框的 `run`：成功 resolve `null` 关掉框，不能恢复的原因交回写在框里。 */
+const restoreLayout = async (): Promise<string | null> => {
     const [namespace, seen] = [dataNamespace.value, layout.value];
     const type = namespace === null ? undefined : view.value?.namespaces[namespace]?.type;
-    if (namespace === null || seen === null || type === undefined || restoring.value) return;
+    if (namespace === null || seen === null || type === undefined || restoring.value) return null;
     restoring.value = true;
-    restoreError.value = "";
     const title = port.t(text("layoutEdit.restored", {name: view.value?.name ?? "", module: typeLabel(type)}));
     const send = (stamp: {readonly version: number; readonly input: string}) => world.write("editEntries", {input: {requestId: `layout-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", title, baseVersion: stamp.version, readStamp: stamp, intent: "creative", ops: [{op: "layout", entry: props.id, type, source: null}]}});
     /** 现在的版式源文字；读不出来时为 null。 */
@@ -1132,8 +1166,7 @@ const restoreLayout = async (): Promise<void> => {
         if (!result.ok && result.failure.code === "stale-read") {
             const now = await current();
             if (now === null || now.source !== seen.source) {
-                restoreError.value = port.t(text("layoutEdit.changedElsewhere"));
-                return;
+                return port.t(text("layoutEdit.changedElsewhere"));
             }
             result = await send({version: now.version, input: now.inputDigest});
         }
@@ -1143,17 +1176,15 @@ const restoreLayout = async (): Promise<void> => {
             if (result.failure.code === "unknown-outcome" || result.failure.code === "write-unknown" || (result.failure.code === "write-failed" && "after" in result.failure)) {
                 const now = await current();
                 if (now?.isDefault !== true) {
-                    restoreError.value = port.t(text("layoutEdit.restoreUnknown"));
-                    return;
+                    return port.t(text("layoutEdit.restoreUnknown"));
                 }
             } else {
-                restoreError.value = port.t(failureText(result.failure).text);
-                return;
+                return port.t(failureText(result.failure).text);
             }
         } else props.notices.show({revision: result.value.revision, title});
-        restoreOpen.value = false;
         // 这个模块的版式稿作废：版式已经回到默认。
         if (layoutTab.namespace.value === namespace) await layoutTab.leave();
+        return null;
     } finally {
         restoring.value = false;
     }
@@ -1170,7 +1201,6 @@ const onLayoutMenu = (id: string): void => {
     else if (id === "restore") openRestore();
 };
 const openRestore = (): void => {
-    restoreError.value = "";
     restoreOpen.value = true;
 };
 /** 版式画出来没有内容（删空了）：分页画空态，带“编辑版式”与“恢复默认版式”。 */
@@ -1285,15 +1315,15 @@ onBeforeUnmount(() => {
 // 去掉当前数据分页这个模块：先确认，数据留着。
 const removeOpen = shallowRef(false);
 const removableGroup = computed(() => (dataNamespace.value === null ? "" : typeLabel(view.value?.namespaces[dataNamespace.value]?.type ?? "")));
-const confirmRemove = async (): Promise<void> => {
+/** 确认框的 `run`：成功 resolve `null` 关掉框，失败交回原因。 */
+const runRemove = async (): Promise<string | null> => {
     const namespace = dataNamespace.value;
     const type = namespace === null ? undefined : view.value?.namespaces[namespace]?.type;
-    if (type === undefined) return;
-    if (await runEntries([{op: "component", entry: props.id, type, action: "remove"}], port.t(text("entry.groupRemoved", {name: typeLabel(type)})))) {
-        removeOpen.value = false;
-        // 去掉的分页没了：回到第一个分页。
-        state.tab = null;
-    }
+    if (type === undefined) return null;
+    const failed = await writeEntries([{op: "component", entry: props.id, type, action: "remove"}], port.t(text("entry.groupRemoved", {name: typeLabel(type)})));
+    // 去掉的分页没了：回到第一个分页。
+    if (failed === null) state.tab = null;
+    return failed;
 };
 
 /* ---------- 数据分页 ---------- */
@@ -1814,7 +1844,7 @@ const setPosition = (value: string): void => {
             @update:tab="(value: string) => (state.tab = value)"
             @open-entry="(id: string) => props.open({kind: 'entry', id})"
             @retry="world.retry()"
-            @delete="deleteOpen = true; deleteError = ''"
+            @delete="deleteOpen = true"
         >
             <template #bar>
                 <ConfirmBar
@@ -2009,6 +2039,7 @@ const setPosition = (value: string): void => {
         </EntryPage>
         <ElementDialog
             v-if="elementDraft !== null"
+            ref="elementWindow"
             :open="elementOpen"
             :title="text(elementDraft.mode === 'add' ? 'list.addTitle' : 'list.editTitle', {field: listDeclaration(elementDraft.namespace, elementDraft.field, elementDraft.enableType)?.label ?? elementDraft.field})"
             :keyed="elementDraft.keyed"
@@ -2023,6 +2054,7 @@ const setPosition = (value: string): void => {
             :ref-names="elementRefNames"
             :intents="intentsHere()"
             :intent="elementDraft.intent"
+            :dirty="elementDirty"
             :saving="acting"
             :error="dialogError"
             @update:open="(value: boolean) => (elementOpen = value)"
@@ -2034,23 +2066,31 @@ const setPosition = (value: string): void => {
             @update:intent="(value: EditIntent) => (elementDraft = {...elementDraft!, intent: value})"
             @confirm="confirmElement()"
         />
-        <ModalDialog
-            :open="removeElementDraft !== null"
-            size="sm"
+        <AlertDialog
+            :open="elementSwitchOpen"
+            :title="text('list.switchTitle')"
+            :description="text('list.switchDescription')"
+            :confirm-label="text('list.switchConfirm')"
+            :cancel-label="text('list.switchCancel')"
+            @update:open="(value: boolean) => (elementSwitchOpen = value)"
+            @confirm="switchElement()"
+        />
+        <AlertDialog
+            :open="removeElementOpen"
             :title="text('list.removeTitle', {item: removeElementDraft?.item ?? ''})"
-            show-cancel
             :confirm-label="text('list.removeConfirm')"
-            :busy="acting"
-            :close-on-request="!acting"
-            @update:open="(value: boolean) => { if (!value) removeElementDraft = null; }"
-            @confirm="confirmRemoveElement()"
+            :cancel-label="text('edit.cancel')"
+            :run="runRemoveElement"
+            @update:open="(value: boolean) => (removeElementOpen = value)"
+            @closed="removeElementDraft = null"
         >
-            <div v-if="intentsHere().length > 1" class="flex items-center gap-2 text-[length:var(--text-sm)]">
-                <span class="text-[var(--text-secondary)]">{{ text("edit.intent") }}</span>
-                <SegmentedControl size="sm" :aria-label="text('edit.intent')" :model-value="removeElementDraft?.intent ?? 'creative'" :options="intentsHere().map((intent) => ({value: intent, label: text(intent === 'creative' ? 'edit.creative' : 'edit.story')}))" @update:model-value="(value) => (removeElementDraft = removeElementDraft === null ? null : {...removeElementDraft, intent: value as EditIntent})" />
-            </div>
-            <p v-if="dialogError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ dialogError }}</p>
-        </ModalDialog>
+            <template v-if="intentsHere().length > 1" #description>
+                <div class="flex items-center gap-2 text-[length:var(--text-sm)]">
+                    <span class="text-[var(--text-secondary)]">{{ text("edit.intent") }}</span>
+                    <SegmentedControl size="sm" :aria-label="text('edit.intent')" :model-value="removeElementDraft?.intent ?? 'creative'" :options="intentsHere().map((intent) => ({value: intent, label: text(intent === 'creative' ? 'edit.creative' : 'edit.story')}))" @update:model-value="(value) => (removeElementDraft = removeElementDraft === null ? null : {...removeElementDraft, intent: value as EditIntent})" />
+                </div>
+            </template>
+        </AlertDialog>
         <TextConflictDialog
             :open="textTab.asking.value"
             :items="textTab.conflicts.value"
@@ -2067,21 +2107,16 @@ const setPosition = (value: string): void => {
             @confirm="layoutTab.confirmConflicts()"
             @update:open="(value: boolean) => (layoutTab.asking.value = value)"
         />
-        <ModalDialog
+        <AlertDialog
             :open="restoreOpen"
-            size="sm"
             :title="text('layoutEdit.restoreTitle', {module: removableGroup})"
-            show-cancel
+            :description="text('layoutEdit.restoreDescription')"
             :confirm-label="text('layoutEdit.restore')"
-            :busy="restoring"
-            :close-on-request="!restoring"
+            :cancel-label="text('edit.cancel')"
+            :run="restoreLayout"
             data-layout-restore-dialog
             @update:open="(value: boolean) => (restoreOpen = value)"
-            @confirm="restoreLayout()"
-        >
-            <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("layoutEdit.restoreDescription") }}</p>
-            <p v-if="restoreError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ restoreError }}</p>
-        </ModalDialog>
+        />
         <AlertDialog
             v-model:open="orphanDiscardOpen"
             :title="text('textEdit.discardTitle')"
@@ -2093,6 +2128,7 @@ const setPosition = (value: string): void => {
         />
         <EntryPropertiesDialog
             v-if="propertiesDraft !== null && propertiesFrom !== null"
+            ref="propertiesWindow"
             :open="propertiesOpen"
             :entry="{id: props.id, name: view?.name ?? ''}"
             :from="propertiesFrom"
@@ -2113,34 +2149,24 @@ const setPosition = (value: string): void => {
             @confirm="confirmProperties()"
             @closed="afterPropertiesDialog()"
         />
-        <ModalDialog
+        <AlertDialog
             :open="removeOpen"
-            size="sm"
             :title="text('entry.removeComponent', {name: removableGroup})"
-            show-cancel
+            :description="text('entry.removeComponentDescription')"
             :confirm-label="text('entry.removeComponentConfirm')"
-            :busy="acting"
-            :close-on-request="!acting"
+            :cancel-label="text('edit.cancel')"
+            :run="runRemove"
             @update:open="(value: boolean) => (removeOpen = value)"
-            @confirm="confirmRemove()"
-        >
-            <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("entry.removeComponentDescription") }}</p>
-            <p v-if="dialogError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ dialogError }}</p>
-        </ModalDialog>
-        <ModalDialog
+        />
+        <AlertDialog
             :open="deleteOpen"
-            size="sm"
             :title="text('entry.deleteTitle', {name: view?.name ?? ''})"
-            show-cancel
+            :description="text('entry.deleteDescription')"
             :confirm-label="text('entry.deleteConfirm')"
-            :busy="deleting"
-            :close-on-request="!deleting"
+            :cancel-label="text('edit.cancel')"
+            :run="runDelete"
             @update:open="(value: boolean) => (deleteOpen = value)"
-            @confirm="confirmDelete()"
-        >
-            <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("entry.deleteDescription") }}</p>
-            <p v-if="deleteError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ deleteError }}</p>
-        </ModalDialog>
+        />
         <!-- 名字、简介的就地改：锚在页头的按钮上，同人物分页的短项（输出 38、51）。 -->
         <component :is="headEditor" path="name" :anchor="headAnchors.name" />
         <component :is="headEditor" path="summary" :anchor="headAnchors.summary" />

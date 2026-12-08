@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
- * 列表元素的对话框（同名 .md）：受控，各值与查找结果都由宿主给。
+ * 列表元素的窗口（同名 .md）：受控，各值与查找结果都由宿主给。
  */
-import {ModalDialog, Field, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {shallowRef} from "vue";
+
+import {FloatingWindow, Field, Input, SegmentedControl} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 import type {EditIntent} from "./confirm-bar";
@@ -26,6 +28,8 @@ const props = withDefaults(defineProps<{
     refResults: EntryResults;
     intents: readonly EditIntent[];
     intent: EditIntent;
+    /** 有没有没保存的改动（宿主按草稿与打开时的原值比出来）：为真时关窗先问“放弃没保存的修改？”。 */
+    dirty: boolean;
     saving?: boolean;
     error?: string;
 }>(), {keyName: undefined, refNames: () => ({}), saving: false, error: ""});
@@ -42,15 +46,20 @@ const emit = defineEmits<{
 }>();
 
 const text = useCanonText();
+const frame = shallowRef<{raise(): void} | null>(null);
+/** 同一项再点编辑时，宿主把已经开着的窗口提到最上，不开第二个。 */
+defineExpose({raise: (): void => frame.value?.raise()});
 </script>
 
 <template>
-    <ModalDialog
+    <FloatingWindow
+        ref="frame"
         :open="props.open"
         :title="props.title"
         show-cancel
         :confirm-label="text('edit.save')"
         :busy="props.saving"
+        :dirty="props.dirty"
         :close-on-request="!props.saving"
         @update:open="(value: boolean) => emit('update:open', value)"
         @confirm="emit('confirm')"
@@ -85,5 +94,5 @@ const text = useCanonText();
             </div>
             <p v-if="props.error !== ''" role="alert" class="text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ props.error }}</p>
         </div>
-    </ModalDialog>
+    </FloatingWindow>
 </template>

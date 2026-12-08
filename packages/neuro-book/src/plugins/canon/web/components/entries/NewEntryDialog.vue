@@ -5,11 +5,11 @@
  * 选定种类（点种类的按钮、种类的输入框失焦）时按 `withKind` 套这个种类的默认模块，打字时不套；勾选列表的“适用于”与模板也只跟着
  * 选定的种类（草稿的 `kindChosen`）换，打字时列表不跳。
  */
-import {computed, ref, useId} from "vue";
+import {computed, ref, shallowRef, useId, watch} from "vue";
 
-import {Button, Collapsible, ModalDialog, Field, Input, SearchSelect} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, FloatingWindow, Field, Input, SearchSelect} from "@notnotype/nb-ui/components";
 
-import {byKind, restoreDefaults, withKind} from "../../new-entry";
+import {byKind, newEntryChanged, restoreDefaults, withKind} from "../../new-entry";
 import type {NewEntryDraft} from "../../new-entry";
 import {useCanonText} from "../../text";
 import ComponentChecklist from "../entry-page/ComponentChecklist.vue";
@@ -51,6 +51,15 @@ const emit = defineEmits<{
 }>();
 
 const text = useCanonText();
+const frame = shallowRef<{raise(): void} | null>(null);
+/** 窗口开着时又点了“新建”，宿主把它提到最上，填的东西留着，不开第二个。 */
+defineExpose({raise: (): void => frame.value?.raise()});
+/** 打开那一刻的草稿：之后填的东西与它比，决定关窗要不要先问（预填的上级与分组、“新建人物”预填的种类不算作者填的）。 */
+const initial = shallowRef(props.draft);
+watch(() => props.open, (open) => {
+    if (open) initial.value = props.draft;
+});
+const dirty = computed(() => newEntryChanged(initial.value, props.draft));
 const START = "start";
 const groupsLabel = `new-entry-groups-${useId()}`;
 
@@ -112,12 +121,14 @@ const appearsOptions = computed(() => [{value: START, label: text("newEntry.from
 </script>
 
 <template>
-    <ModalDialog
+    <FloatingWindow
+        ref="frame"
         :open="props.open"
         size="lg"
         :title="props.draft.startKind !== '' && props.draft.kindChosen === props.draft.startKind ? text('newEntry.titleKind', {kind: props.draft.startKind}) : text('newEntry.title')"
         show-cancel
         :busy="props.saving"
+        :dirty="dirty"
         :status="props.error"
         :close-on-request="!props.saving"
         @update:open="(value: boolean) => emit('update:open', value)"
@@ -230,7 +241,7 @@ const appearsOptions = computed(() => [{value: START, label: text("newEntry.from
             <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text("edit.cancel") }}</Button>
             <Button variant="primary" :disabled="!ready" @click="emit('confirm')">{{ text("newEntry.confirm") }}</Button>
         </template>
-    </ModalDialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>
