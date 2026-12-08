@@ -263,6 +263,7 @@ describe("nbook start：父进程看着服务端（cli.md 输出 14，场景 10�
         const stalled = new AbortController();
         const body = new ReadableStream<Uint8Array>({start: (controller) => controller.enqueue(new Uint8Array(8))});
         fetch(new URL("/api/nbook.plugins/uploads", url), {method: "POST", body, duplex: "half", signal: stalled.signal} as RequestInit).catch(() => undefined);
+        // test-lint-allow fixed-wait: 服务端开始读上传正文没有可观察的信号，只能给请求到达服务端留出时间
         await Bun.sleep(300);
         expect(await requestRestart(url)).toEqual({ok: true, value: {}});
         await waitUntil("服务端在排空", async () => {
