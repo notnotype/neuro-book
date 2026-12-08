@@ -642,7 +642,7 @@ function confirmResetLink(): void {
         </main>
 
         <!-- 新建作品精简弹窗 -->
-        <ModalDialog
+        <ModalDialog :dirty="false"
             v-model:open="createOpen"
             size="md"
             title="新建作品"
@@ -676,7 +676,7 @@ function confirmResetLink(): void {
         </ModalDialog>
 
         <!-- 下架原因全文弹窗 -->
-        <ModalDialog
+        <ModalDialog :dirty="false"
             :open="removalDetailWork !== null"
             size="md"
             title="作品下架说明"
@@ -700,7 +700,7 @@ function confirmResetLink(): void {
         </ModalDialog>
 
         <!-- 重置分享链接二次确认 -->
-        <ModalDialog
+        <ModalDialog :dirty="false"
             v-model:open="resetLinkConfirmOpen"
             size="sm"
             title="重置分享链接？"

@@ -1,6 +1,5 @@
 /**
- * CloseLayer（同名 .md）：宿主自己的询问是 AlertDialog。点“仍然关闭”答复 close，点“取消”与按 Escape 都答复 cancel
- * （AlertDialog 的 Escape 只发 update:open(false)，由本组件补成取消）。
+ * CloseLayer（同名 .md）：宿主自己的询问是 AlertDialog。点“仍然关闭”答复 close，点“取消”与按 Escape 都答复 cancel。
  */
 
 import {mount} from "@vue/test-utils";

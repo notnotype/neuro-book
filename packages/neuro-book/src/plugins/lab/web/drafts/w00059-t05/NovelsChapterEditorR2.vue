@@ -604,7 +604,7 @@ function selectChapter(ch: StudioTocChapter): void {
         </div>
 
         <!-- 发布确认弹层（二次改稿态，安静克制） -->
-        <ModalDialog
+        <ModalDialog :dirty="false"
             v-model:open="publishDialogOpen"
             size="md"
             title="发布第 4 版"
@@ -646,7 +646,7 @@ function selectChapter(ch: StudioTocChapter): void {
         </ModalDialog>
 
         <!-- 推荐 C2：版本历史独立宽 Dialog（左清单 + 右宋体全文只读预览） -->
-        <ModalDialog
+        <ModalDialog :dirty="false"
             v-model:open="historyDialogOpen"
             size="xl"
             title="版本历史 · 第十四章 灯塔下的发条声"
@@ -720,7 +720,7 @@ function selectChapter(ch: StudioTocChapter): void {
         </ModalDialog>
 
         <!-- 回滚二次确认 -->
-        <ModalDialog
+        <ModalDialog :dirty="false"
             :open="rollbackConfirmRev !== null"
             size="sm"
             :title="rollbackConfirmRev ? `回滚到第 ${rollbackConfirmRev.versionNo} 版？` : ''"

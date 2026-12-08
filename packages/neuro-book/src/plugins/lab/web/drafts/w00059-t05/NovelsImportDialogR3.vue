@@ -195,7 +195,7 @@ function resolveTocConflict(): void {
             </div>
         </main>
 
-        <ModalDialog
+        <ModalDialog :dirty="false"
             v-model:open="dialogOpen"
             size="xl"
             :title="dialogTitle"

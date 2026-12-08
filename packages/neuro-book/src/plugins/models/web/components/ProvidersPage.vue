@@ -222,6 +222,11 @@ onBeforeUnmount(stopDetect);
  * 名单才知道，所以由这里的点击处理决定开不开，不是触发器自己切换。
  */
 const checkConfirm = ref<{provider: string; name: string; models: readonly string[]} | null>(null);
+/** 浮层里写的名单：收起时留着上一次的，退场动画里文字不变空。 */
+const checkShown = ref<{provider: string; name: string; models: readonly string[]} | null>(null);
+watch(checkConfirm, (value) => {
+    if (value !== null) checkShown.value = value;
+});
 const checkAnchor = ref<HTMLElement | null>(null);
 async function checkAll(provider: SnapshotProvider): Promise<void> {
     // 浮层开着时再点按钮是收起它。
@@ -648,15 +653,15 @@ function focusVisible(selectors: readonly string[]): void {
             @done="(change) => applyManage(manageProvider!, change)"
         />
         <Popover
-            v-if="checkConfirm !== null"
-            :open="true"
+            v-if="checkShown !== null"
+            :open="checkConfirm !== null"
             :anchor="checkAnchor"
-            :label="text('models.confirmCheckAll.title', {count: String(checkConfirm.models.length), provider: checkConfirm.name})"
+            :label="text('models.confirmCheckAll.title', {count: String(checkShown.models.length), provider: checkShown.name})"
             align="end"
             @update:open="(value: boolean) => { if (!value) checkConfirm = null; }"
         >
             <div class="providers-page__check-confirm" data-check-all-confirm>
-                <p class="providers-page__check-title">{{ text("models.confirmCheckAll.title", {count: String(checkConfirm.models.length), provider: checkConfirm.name}) }}</p>
+                <p class="providers-page__check-title">{{ text("models.confirmCheckAll.title", {count: String(checkShown.models.length), provider: checkShown.name}) }}</p>
                 <p class="providers-page__check-description">{{ text("models.confirmCheckAll.description", {concurrency: String(CHECK_CONCURRENCY)}) }}</p>
                 <Button size="sm" variant="primary" data-check-all-start @click="confirmCheckAll">{{ text("models.confirmCheckAll.action") }}</Button>
             </div>

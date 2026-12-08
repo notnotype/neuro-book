@@ -127,7 +127,8 @@ test("编辑中关窗（自动保存关着）：接下、盖层、编辑器询�
     await chmod(join(projectDir, "notes"), 0o555);
     await shell(page, {type: "close-query", generation: 2, reason: "window"});
     await page.locator("[data-editor-window-close-dialog] [data-alert-confirm]").click();
-    await expect(windowDialog(page)).toContainText("没能保存");
+    // 询问框退场时失败说明已经在进场，两个框都带这个标记：认文字。
+    await expect(windowDialog(page).filter({hasText: "没能保存"})).toBeVisible();
     await page.locator("[data-editor-window-close-cancel]").click();
     await expect.poll(async () => (await answers(page)).at(-1)).toEqual({type: "close-answer", generation: 2, answer: "deny"});
     expect(await disk("notes/a46.md")).toBe("甲\n");

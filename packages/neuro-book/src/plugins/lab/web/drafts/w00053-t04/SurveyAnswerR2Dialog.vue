@@ -30,7 +30,7 @@ const progress = computed(() => step.value === "answer" ? `已答 ${body.value?.
 </script>
 
 <template>
-    <ModalDialog
+    <ModalDialog :dirty="false"
         :open="true"
         size="md"
         :height="answering ? 680 : undefined"

@@ -48,7 +48,7 @@ const IDLE = {kind: "idle"} as const;
 </script>
 
 <template>
-    <ModalDialog :open="true" size="lg" title="星瑕的条目属性" show-cancel>
+    <ModalDialog :dirty="false" :open="true" size="lg" title="星瑕的条目属性" show-cancel>
         <div class="properties-frame">
             <div class="properties" :data-tab="tab" data-properties-draft>
                 <div class="properties__tabs">

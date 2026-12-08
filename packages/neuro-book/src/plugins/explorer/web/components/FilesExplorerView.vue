@@ -157,12 +157,21 @@ watch(() => collisionDialog.value === null, (closed) => {
 const collisionError = computed(() => (collisionDialog.value?.error == null ? "" : nameErrorText(port, collisionDialog.value.error)));
 
 /**
- * 菜单关闭：选择、Escape 与 Tab 让焦点回到树上（菜单项开始的内联输入或对话框随后会再拿走焦点）；外部点击时焦点已随
- * 用户落到被点的地方，不抢回。
+ * 菜单关闭：Escape 与 Tab 让焦点回到树上；外部点击时焦点已随用户落到被点的地方，不抢回。选了一项时，那一项可能已经打开
+ * 浮层（展示名）并把焦点放了进去，抢回树上浮层会以为焦点出去而自己关掉；所以等一个宏任务（浮层挂上、取焦点都在渲染之后），
+ * 焦点还在菜单上或已经丢了才回树。内联输入、确认框这类随后才取焦点的，照样从树上把焦点拿走。
  */
 const closeMenu = (reason: ContextMenuCloseReason): void => {
     emit("menu-close");
-    if (reason !== "outside") focusTree();
+    if (reason === "outside") return;
+    if (reason !== "select") {
+        focusTree();
+        return;
+    }
+    setTimeout(() => {
+        const active = document.activeElement;
+        if (active === null || active === document.body || !active.isConnected || active.closest("[role='menu']") !== null) tree.value?.focus();
+    }, 0);
 };
 
 defineExpose({focusTree});

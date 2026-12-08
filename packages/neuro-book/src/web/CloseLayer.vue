@@ -3,8 +3,7 @@
  * 关闭前询问的“正在关闭”层与宿主自己的询问（docs/specs/runtime/browser-host.md 输出 10）。状态与挡输入的做法在
  * `host/close-ui.ts`；这里只按状态画两个模态对话框：层在下，询问在上（后打开的模态叠在先打开的上面）。
  *
- * 询问是 `AlertDialog`：点“取消”发 `cancel`，点“仍然关闭”发 `confirm`，Escape 只发 `update:open(false)`、不发 `cancel`
- * （nb-ui 的 AlertDialog 合同），所以 Escape 要在这里补成“取消”。
+ * 询问是 `AlertDialog`：点“取消”与按 Escape 都发 `cancel`，点“仍然关闭”发 `confirm`。
  */
 import {computed} from "vue";
 

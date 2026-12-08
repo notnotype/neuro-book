@@ -71,7 +71,7 @@ const result = computed(() => step.value === "done" ? "已提交，谢谢" : "�
     </div>
 
     <!-- A：对话框。标题是问卷标题，按钮在最后一块；状态行放对话框的状态位。 -->
-    <ModalDialog
+    <ModalDialog :dirty="false"
         v-else
         :open="true"
         size="md"
