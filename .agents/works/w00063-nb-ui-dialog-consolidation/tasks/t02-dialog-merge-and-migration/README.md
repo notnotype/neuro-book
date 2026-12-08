@@ -72,8 +72,21 @@ updated: 2026-12-08
   - 组件文档同步改了。
   - 新测试 `dialog-guard.test.ts` 25 条；nb-ui 弹窗相关的 208 条测试通过；nb-ui 与 neuro-book 网页部分的类型检查通过。
   - 变异检查 6 项都被抓到：dirty 分支、窗口 Esc 看焦点、确认按钮要名字、开发构建提醒、`raise` 外露、继续编辑后焦点归还。
-- 下一步 S2：`AlertDialog` 改成成品。
+- S2 `c0a944319`：
+  - `AlertDialog` 改建在 `ModalDialog` 上：固定 `alertdialog` 角色、点遮罩不关、打开时焦点在取消、`default` 尺寸。标题与确认按钮的名字改成必填，删掉文案键 `alertDialog.title`、`alertDialog.confirm`，加 `alertDialog.failed`。
+  - 新增 `run`：进行中按钮停用、Esc 不关、不重复执行；resolve `null` 关闭；resolve 字符串留着，写进正文的失败段落；reject 写通用失败文字；进行中关掉或卸载时结果作废。新增 `alternateLabel`。保留 `#description`，删掉触发器插槽与 `defaultOpen`。
+  - 偏离计划一处：reject 的错误不“再抛”，交给新的内部零件 `src/report-error.ts`（浏览器的 `reportError`，没有时 `console.error`）。理由：再抛会变成没人接的 Promise 拒绝，测试里没法断言；`reportError` 同样不吞，全局错误处理看得到，与 nb-layout `useGridLayout` 落账后通知的做法一致。测试经注入接住。
+  - 循环引用：`ModalDialog` 的放弃确认就是 `AlertDialog`，`AlertDialog` 又建在 `ModalDialog` 上。放弃确认改成第一次要用时才挂上，否则一层套一层挂不完。
+  - `role="alertdialog"` 盖得过 Reka 给的 `dialog`（测试验证），`DialogSurface` 不用加角色参数。
+  - 先钉后换：7 条现有行为的用例先在旧实现上通过（含 `update:open(false)` 先于 `confirm`），换实现后照样通过。`lab-command-scene.ts` 里说反了先后的注释已改正。
+  - nb-story 问答页改成受控写法。Lab 换成自己的夹具，场景有危险、普通、第三个出口、等结果、失败留着、长英文；playground 夹具补上 `confirmLabel`。
+  - 文档：`AlertDialog.md` 重写；`ModalDialog.md`、规范的 4.2 与“打开态”“事件”两条、自检清单里事件先后那条改成新行为。
+  - 补上 S1b 漏改的一个用例（`components.test.ts` 期望默认页脚两颗按钮）：S1b 只跑了弹窗相关的测试，没跑 nb-ui 全量。
+  - 验证：nb-ui 全量 664 条通过；7 个包的类型检查通过；`governance:check`、`docs:check` 通过，没有新增警告。变异检查 11 项都被抓到；第一轮有 2 项活下来（焦点在取消、晚到的结果），补强了这两条用例。
+  - e2e 待跑：当时负载 23。等降下来跑 nb-ui `dialog-surfaces.spec.ts`、nb-story `qa.e2e.ts`，以及 neuro-book 里几处代表（设置窗口里的确认、文件删除、书架）。
 
 ## 下一步
 
-1. 建 worktree `.worktree/w00063-t02-nb-ui-dialog-consolidation`（分支 `refactor/w00063-t02-nb-ui-dialog-consolidation`），先派 S0 补全清单，同时开始 S1。
+1. 跑完 S2 的 e2e。
+2. S3 机检 `scripts/ci/ui-conventions.ts`，报告模式接入 `governance:check`。
+3. S4、S5 按清单派 Sonnet 编码子代理分批迁移。
