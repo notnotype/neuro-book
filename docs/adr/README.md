@@ -28,7 +28,7 @@ ADR 0001–0021 是旧应用的决策，随旧包留在 [`../../packages/neuro-b
 | [0026](0026-plugin-definitions-as-constants.md) | 插件定义是常量，宿主的东西走宿主能力服务；沿用 0025 的服务 id 与合同模块约定 |
 | [0027](0027-builtin-and-third-party-plugins-are-equal.md) | 内置插件与第三方插件能力相同，信任所有插件：删除代理允许清单，内部服务对所有插件开放 |
 | [0028](0028-tailwind-only-host-compiles-nb-ui.md) | 全仓只用 Tailwind v4 一套原子 CSS 引擎，nb-ui 不发预编译产物，宿主编译 nb-ui 源码并按 Tailwind 标准分层 |
-| [0029](0029-workspace-packages-publish-source-to-npm.md) | nb-story 与它依赖的 8 个工作区包以源码发布到 npm，只承诺 Bun，内部依赖 `workspace:^`，版本手工管理（nb-story 的平台限制已被 0031 取代；发布清单加 `nb-flock` 见 0052；发布阶段与变更记录见 0053） |
+| [0029](0029-workspace-packages-publish-source-to-npm.md) | nb-story 与它依赖的 8 个工作区包以源码发布到 npm，只承诺 Bun，内部依赖 `workspace:^`，版本手工管理（nb-story 的平台限制已被 0031 取代；发布清单加 `nb-flock` 见 0052、加 `nb-markdown-core` 见 0067；发布阶段与变更记录见 0053） |
 | [0030](0030-plugin-platform-layering.md) | 内核与应用无关（应用名由平台档案传入），第三方插件的通用管理暂留应用的 `src/plugin-platform/` 并按目录机检，作者材料留在应用包的 `plugin-sdk/`（其中 `plugin-platform` 的搬包条件已被 0045 取代） |
 | [0031](0031-nb-story-supports-windows.md) | nb-story 支持 Windows：书库锁用 `LockFileEx`，去掉 `os` 限制（Bun 对 `os` 不匹配的包静默跳过安装） |
 | [0032](0032-nb-story-keys-from-startup-env.md) | nb-story 的密钥只认进程启动时的环境（shell 导出与 Bun 加载的当前目录 `.env`），OMP 导入时读进来的家目录 `.env` 不算，各命令结论一致 |
@@ -66,3 +66,4 @@ ADR 0001–0021 是旧应用的决策，随旧包留在 [`../../packages/neuro-b
 | [0064](0064-entry-text-uses-tags-and-the-chapter-parser.md) | 条目的主文字改用标签写法（`<V>`、`<If>`），与章节共用 marked 与同一份 Markdown 配置；给 Agent 的值只给看、交回时去掉；给作者的渲染是源文加值表 |
 | [0065](0065-official-site-subdomain-expansion-and-first-party-auth.md) | 官方站子域扩展与按配置装配：业务新域走独立子域与 OIDC + BFF 会话，同进程模块未配置即零装配，一方派生会话检验与 `skipConsent` 解耦，跨库先业务库后账号库顺序备份并由硬链接池保护库外 Blob（补充 0059 决策 1、5） |
 | [0066](0066-official-site-novels-content-and-comment-model.md) | 官方小说站内容与评论模型：草稿可变（带 `draft_version`）、修订不可变、目录带 `toc_version`、段评永久绑定原修订与原句哈希（高置信迁移、歧义宁脱不错挂）、三类评论三态独立软删除、共享 `@notnotype/nb-markdown-core` 且安全 HTML 可按净化器版本重建 |
+| [0067](0067-nb-markdown-core-publish-source-package.md) | 共享 Markdown 核心包 `nb-markdown-core` 以源码随 `nb-markdown` 发布到 npm（AGPL-3.0-only，首发 `0.1.0`），供桌面端与官方小说站共用方言与字数口径（补充 0029 决策 6 的发布清单） |
