@@ -6,7 +6,7 @@
  * - 与小说站用户中心共享同一套字号层级（24px 宋体 500 卡外页标题、16px 宋体 500 组标题、14px 无衬线正文与控件、12px 辅助）、
  *   零等宽字体、定宽行轨道、ghost 行尾操作与默认 `crossfade` 淡入淡出过渡。
  */
-import {Badge, Button, Input, Progress, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Badge, Button, Progress, SegmentedControl} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, SegmentedControlOption} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
 
@@ -17,7 +17,9 @@ import NovelsShellHeader from "./NovelsShellHeader.vue";
 import NovelsShellSectionCard from "./NovelsShellSectionCard.vue";
 import NovelsShellSkeleton from "./NovelsShellSkeleton.vue";
 import NovelsShellUserMenu from "./NovelsShellUserMenu.vue";
+import SiteAccountShellProfile, {type AccountProfileSavePayload} from "./SiteAccountShellProfile.vue";
 import {
+    ACCOUNT_PROFILE_PRESETS,
     ACCOUNT_ADMIN_SECTIONS,
     ACCOUNT_SECTION_ORDER,
     ACCOUNT_SHELL_SECTIONS,
@@ -30,12 +32,14 @@ import {
     SAMPLE_DASHBOARD_CLIENTS,
     SAMPLE_DASHBOARD_FIGURES,
     SAMPLE_DASHBOARD_SERIES,
+    type AccountProfilePreset,
     type AccountShellLayout,
     type AccountShellSectionId,
     type SampleAccountSession,
     type ShellLatencyMs,
     type ShellSectionGroup,
     type ShellTransitionDirection,
+    type ShellUser,
     type ShellTransitionMode,
     type ShellTransitionPhase,
 } from "./samples";
@@ -56,6 +60,8 @@ const props = withDefaults(
         motionScale?: number;
         /** 是否展示待补邮箱提醒点。 */
         emailPending?: boolean;
+        /** r5 资料页样本预设；缺省按 initialRole 取 ACCOUNT_SHELL_USERS。 */
+        profilePreset?: AccountProfilePreset;
     }>(),
     {
         layout: "sidebar",
@@ -65,6 +71,7 @@ const props = withDefaults(
         initialLatencyMs: 0,
         motionScale: 1,
         emailPending: false,
+        profilePreset: "default",
     },
 );
 
@@ -103,7 +110,18 @@ onMounted(() => {
 });
 
 const isAdmin = computed(() => role.value === "admin");
-const currentUser = computed(() => ACCOUNT_SHELL_USERS[role.value]);
+function resolveBaseProfile(nextRole: "user" | "admin"): {user: ShellUser; emailPending: boolean} {
+    if (props.profilePreset !== "default" && nextRole === props.initialRole) {
+        const preset = ACCOUNT_PROFILE_PRESETS[props.profilePreset];
+        return {user: {...preset.user}, emailPending: preset.emailPending || props.emailPending};
+    }
+    return {user: {...ACCOUNT_SHELL_USERS[nextRole]}, emailPending: props.emailPending};
+}
+
+const initialProfileState = resolveBaseProfile(role.value);
+const profileUser = ref<ShellUser>(initialProfileState.user);
+const effectiveEmailPending = ref<boolean>(initialProfileState.emailPending);
+const currentUser = computed(() => profileUser.value);
 
 const motionRootStyle = computed<Record<string, string> | undefined>(() =>
     props.motionScale !== 1 ? {"--ns-motion-scale": String(props.motionScale)} : undefined,
@@ -152,8 +170,19 @@ watch(role, (nextRole) => {
     if (nextRole !== "admin" && (activeSection.value.startsWith("admin-") || pendingSection.value.startsWith("admin-"))) {
         selectSection("profile");
     }
-    resetProfileDraft();
+    const nextState = resolveBaseProfile(nextRole);
+    profileUser.value = nextState.user;
+    effectiveEmailPending.value = nextState.emailPending;
 });
+
+watch(
+    () => [props.profilePreset, props.emailPending] as const,
+    () => {
+        const nextState = resolveBaseProfile(role.value);
+        profileUser.value = nextState.user;
+        effectiveEmailPending.value = nextState.emailPending;
+    },
+);
 
 function isAccountSectionId(id: string): id is AccountShellSectionId {
     return (ACCOUNT_SECTION_ORDER as readonly string[]).includes(id);
@@ -220,7 +249,7 @@ const paneKey = computed(() =>
 
 const navGroups = computed<readonly ShellSectionGroup[]>(() => {
     const accountItems = ACCOUNT_SHELL_SECTIONS.map((item) =>
-        props.emailPending
+        effectiveEmailPending.value
             ? {...item, dot: item.id === "profile"}
             : item,
     );
@@ -245,64 +274,29 @@ function onUserMenuSelect(id: string): void {
     }
 }
 
-// ---- 资料页可编辑表单（对照 ProfileSection.vue） ----
+// ---- 资料页保存回写（表单与实时扉页见 SiteAccountShellProfile.vue） ----
 
-const displayName = ref(currentUser.value.displayName);
-const email = ref(currentUser.value.email ?? "");
-const website = ref(currentUser.value.website);
-const avatarUrl = ref(currentUser.value.avatarUrl ?? "");
-const bio = ref(currentUser.value.bio);
-const savedSnapshot = ref({
-    displayName: displayName.value,
-    email: email.value,
-    website: website.value,
-    avatarUrl: avatarUrl.value,
-    bio: bio.value,
-});
-const profileStatus = ref("");
-
-function resetProfileDraft(): void {
-    const u = currentUser.value;
-    displayName.value = u.displayName;
-    email.value = u.email ?? "";
-    website.value = u.website;
-    avatarUrl.value = u.avatarUrl ?? "";
-    bio.value = u.bio;
-    savedSnapshot.value = {
-        displayName: u.displayName,
-        email: u.email ?? "",
-        website: u.website,
-        avatarUrl: u.avatarUrl ?? "",
-        bio: u.bio,
-    };
-    profileStatus.value = "";
+function extractInitial(displayName: string, username: string): string {
+    const source = displayName.trim() !== "" ? displayName.trim() : username.trim();
+    for (const ch of source) {
+        return /^[a-z]$/u.test(ch) ? ch.toUpperCase() : ch;
+    }
+    return "?";
 }
 
-const profileDirty = computed(() => {
-    const s = savedSnapshot.value;
-    return (
-        displayName.value !== s.displayName ||
-        email.value !== s.email ||
-        website.value !== s.website ||
-        avatarUrl.value !== s.avatarUrl ||
-        bio.value !== s.bio
-    );
-});
-
-function saveProfile(): void {
-    if (!profileDirty.value) return;
-    savedSnapshot.value = {
-        displayName: displayName.value,
-        email: email.value,
-        website: website.value,
-        avatarUrl: avatarUrl.value,
-        bio: bio.value,
+function handleSaveProfile(payload: AccountProfileSavePayload): void {
+    const prev = profileUser.value;
+    profileUser.value = {
+        ...prev,
+        displayName: payload.displayName,
+        email: payload.email ?? undefined,
+        website: payload.website ?? "",
+        avatarUrl: payload.avatarUrl ?? "",
+        bio: payload.bio ?? "",
+        initial: extractInitial(payload.displayName, prev.username),
     };
-    profileStatus.value = "已保存";
-}
-
-function clearProfileStatus(): void {
-    if (profileStatus.value !== "") profileStatus.value = "";
+    effectiveEmailPending.value = payload.emailPending;
+    shellNotice.value = "";
 }
 
 // ---- 已登录的设备（对照 SessionsSection.vue） ----
@@ -468,59 +462,18 @@ defineExpose({
             <!-- 慢网单节骨架 -->
             <NovelsShellSkeleton v-if="isLoading" :route="currentArea === 'wide' ? 'admin' : 'me'" section-only />
 
-            <!-- 资料（可编辑表单，对照 ProfileSection.vue；卡外页标题 + 统一 72px 左定宽标签） -->
+            <!-- 资料（扉页式身份卡 + 按可见范围分组的可编辑表单） -->
             <div v-else-if="activeSection === 'profile'" class="sa-page">
                 <header class="sa-page__head select-none">
                     <h1 id="sa-heading-profile" class="sa-page__title">资料</h1>
                 </header>
-                <NovelsShellSectionCard
-                    id="profile"
-                    aria-labelledby="sa-heading-profile"
-                    :status-text="profileStatus || shellNotice"
-                    :status-tone="profileStatus ? 'success' : 'neutral'"
-                    actions-inset="96px"
-                >
-                    <form id="sa-profile-form" class="sa-form" novalidate @submit.prevent="saveProfile">
-                        <div class="sa-form-row">
-                            <label class="sa-form-row__label select-none" for="sa-f-username">用户名</label>
-                            <Input id="sa-f-username" :model-value="currentUser.username" name="username" readonly />
-                        </div>
-                        <div class="sa-form-row">
-                            <label class="sa-form-row__label select-none" for="sa-f-display">显示名</label>
-                            <Input id="sa-f-display" v-model="displayName" name="displayName" @update:model-value="clearProfileStatus" />
-                        </div>
-                        <div class="sa-form-row">
-                            <label class="sa-form-row__label select-none" for="sa-f-email">邮箱</label>
-                            <div class="sa-email-field">
-                                <Input id="sa-f-email" v-model="email" name="email" @update:model-value="clearProfileStatus" />
-                                <Badge v-if="props.emailPending" tone="warning" variant="soft" size="md">待补</Badge>
-                            </div>
-                        </div>
-                        <div class="sa-form-row">
-                            <label class="sa-form-row__label select-none" for="sa-f-website">网站</label>
-                            <Input id="sa-f-website" v-model="website" name="website" inputmode="url" @update:model-value="clearProfileStatus" />
-                        </div>
-                        <div class="sa-form-row">
-                            <label class="sa-form-row__label select-none" for="sa-f-avatar">头像地址</label>
-                            <Input id="sa-f-avatar" v-model="avatarUrl" name="avatarUrl" inputmode="url" @update:model-value="clearProfileStatus" />
-                        </div>
-                        <div class="sa-form-row sa-form-row--top">
-                            <label class="sa-form-row__label sa-form-row__label--top select-none" for="sa-f-bio">签名</label>
-                            <Textarea id="sa-f-bio" v-model="bio" name="bio" :rows="3" autosize :max-rows="6" @update:model-value="clearProfileStatus" />
-                        </div>
-                    </form>
-                    <template #actions>
-                        <Button
-                            variant="primary"
-                            type="submit"
-                            form="sa-profile-form"
-                            :disabled="!profileDirty"
-                            data-account-save-profile
-                        >
-                            保存
-                        </Button>
-                    </template>
-                </NovelsShellSectionCard>
+                <SiteAccountShellProfile
+                    :user="currentUser"
+                    :email-pending="effectiveEmailPending"
+                    :notice="shellNotice"
+                    heading-id="sa-heading-profile"
+                    @save="handleSaveProfile"
+                />
             </div>
 
             <!-- 登录与安全 -->
@@ -817,62 +770,6 @@ defineExpose({
     font-size: var(--text-xs);
     font-weight: var(--weight-normal);
     line-height: var(--leading-ui);
-}
-
-/* ---- 资料表单（与小说站设置页同轴：72px 左定宽标签 + 24px 间距） ---- */
-
-.sa-form {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.sa-form-row {
-    display: grid;
-    grid-template-columns: 72px minmax(0, 1fr);
-    align-items: center;
-    gap: 24px;
-    min-height: var(--control-h-md);
-}
-
-.sa-form-row--top {
-    align-items: start;
-}
-
-.sa-form-row__label {
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-normal);
-    line-height: var(--leading-ui);
-    white-space: nowrap;
-}
-
-.sa-form-row__label--top {
-    padding-top: 7px;
-}
-
-.sa-email-field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-}
-
-.sa-email-field > :first-child {
-    flex: 1 1 0;
-    min-width: 0;
-}
-
-@container (max-width: 560px) {
-    .sa-form-row {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 6px;
-        min-height: 0;
-    }
-
-    .sa-form-row__label--top {
-        padding-top: 0;
-    }
 }
 
 /* ---- 账号行列表（定宽列轨道：主信息 / 徽标 / 右对齐等宽时间 / ghost 动作） ---- */
