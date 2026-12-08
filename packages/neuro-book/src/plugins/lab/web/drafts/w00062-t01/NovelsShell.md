@@ -4,7 +4,7 @@
 
 # NovelsShell
 
-`w00062 t01` 第 2 轮可交互原型：`novels.neurobook.net` 的站点外壳，覆盖常规站点壳（全宽常驻顶栏、独立滚动内容区、常驻页脚、移动端底部标签栏与保留的抽屉）、创作工作台紧凑壳与沉浸阅读器壳（720px 正文列宽）。用户中心 `/me` 与管理页 `/admin` 对照账号站 `SiteShell.vue` 重画为“216px 左分节导航 + 右侧单节卡片”一节一页结构，并与 `SiteAccountShell` 复用同一批布局件与过渡件。
+`w00062 t01` 第 3 轮可交互原型：`novels.neurobook.net` 的站点外壳，覆盖常规站点壳（全宽常驻顶栏、独立滚动内容区、常驻页脚、移动端底部标签栏与保留的抽屉）、创作工作台紧凑壳与沉浸阅读器壳（720px 正文列宽）。缺省切页动效已定为 `slide-full`（整页推入）；第 3 轮重画用户中心 `/me` 五个分节的卡片内部内容（`profile` 提供 `a`/`b` 两套候选版式、`settings` 带实时预览与零位移保存反馈、`shelf`/`history`/`comments` 统一列表行高与列对齐并补齐空态）。
 
 ## 内部拆分
 
@@ -18,6 +18,7 @@
 - `NovelsShellTransition`：通用方向性过渡舞台（`slide-short` 交叠短横移、`slide-full` 整页推入、保留 `fade`/`slide`、慢网骨架就地淡入 `resolve`、过渡期间 `overflow: hidden`、`--ns-motion-scale` 慢放倍率）。
 - `NovelsShellBrandMark`：基于本地副本 `neurobook-mark.svg` 的 CSS mask 品牌徽记，随明暗主题自动跟随 `currentColor`。
 - `NovelsShellBookCard` / `NovelsShellSkeleton` / `NovelsShellWorkbench` / `NovelsShellReader`：轻量占位视图与同版式骨架（支持 `sectionOnly` 单节卡片骨架）。
+- `NovelsShellMeProfile` / `NovelsShellMeSettings` / `NovelsShellMeLists`：用户中心 `/me` 五节内容组件（只读账号资料 `a`/`b` 双版式、带固定高度实时预览的小说站设置表单、统一小封面与等高列的书架/历史/评论列表与空态）。
 
 ## Props
 
@@ -40,7 +41,7 @@ type Props = {
     initialRole?: "guest" | "user" | "admin";
     /** 移动端（<= 720px）导航形态；默认 "tabs"。 */
     mobileNav?: "tabs" | "drawer";
-    /** 页面切换动效模式；默认 "fade"（r2 场景使用 "slide-short" / "slide-full"）。 */
+    /** 页面切换动效模式；默认 "slide-full"（保留 "slide-short" / "fade" / "slide"）。 */
     transition?: "fade" | "slide" | "slide-short" | "slide-full";
     /** 动效时长倍率；仅慢放截帧场景传入（如 8）；默认 1。 */
     motionScale?: number;
@@ -59,12 +60,16 @@ type Props = {
     initialCategoryId?: string;
     /** 初始搜索词；默认 ""。 */
     initialSearchTerm?: string;
+    /** `/me/profile` 账号资料版式候选；默认 "a"。 */
+    profileVariant?: "a" | "b";
+    /** 是否将用户中心各节切为空态；默认 false。 */
+    meEmpty?: boolean;
 };
 ```
 
 ## Expose
 
-`NovelsShell` 暴露 `activeMobileNav`、`activeTransition`、`latencyMs`、`role`、`route`、`isLoading`、`currentPathLabel`、`navigate`、`goBack`、`setAppearance`，供 Lab 台子控制条（`NovelsShellFixture`）实时切换状态。
+`NovelsShell` 暴露 `activeMobileNav`、`activeTransition`、`activeProfileVariant`、`isMeEmpty`、`latencyMs`、`role`、`route`、`isLoading`、`currentPathLabel`、`navigate`、`goBack`、`setAppearance`，供 Lab 台子控制条（`NovelsShellFixture`）实时切换状态。
 
 ## 状态与动效
 

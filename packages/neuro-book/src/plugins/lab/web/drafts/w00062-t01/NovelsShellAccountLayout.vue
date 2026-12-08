@@ -56,7 +56,7 @@ const props = withDefaults(
         contentWidth: "narrow",
         scrollMode: "self",
         showGroupTitles: undefined,
-        transition: "slide-short",
+        transition: "slide-full",
         transitionDirection: "forward",
         transitionPhase: "navigate",
         paneKey: undefined,

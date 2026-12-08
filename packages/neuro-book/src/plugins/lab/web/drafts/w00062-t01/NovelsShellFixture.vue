@@ -11,7 +11,7 @@ import LabFixtureControls from "../../LabFixtureControls.vue";
 import {useLabSubject} from "../../lab-subject";
 import type {LabFixtureProps} from "../../lab-subject";
 import NovelsShell from "./NovelsShell.vue";
-import type {ShellLatencyMs, ShellMobileNav, ShellRole, ShellTransitionMode} from "./samples";
+import type {ShellLatencyMs, ShellMobileNav, ShellProfileVariant, ShellRole, ShellTransitionMode} from "./samples";
 
 const props = defineProps<LabFixtureProps>();
 const subject = useLabSubject<typeof NovelsShell>(() => props.input, []);
@@ -30,10 +30,20 @@ const mobileNavOptions: SegmentedControlOption[] = [
 ];
 
 const transitionOptions: SegmentedControlOption[] = [
-    {value: "slide-short", label: "短横移"},
     {value: "slide-full", label: "整页推入"},
+    {value: "slide-short", label: "短横移"},
     {value: "fade", label: "淡入淡出"},
     {value: "slide", label: "r1短移"},
+];
+
+const profileVariantOptions: SegmentedControlOption[] = [
+    {value: "a", label: "资料A"},
+    {value: "b", label: "资料B"},
+];
+
+const meEmptyOptions: SegmentedControlOption[] = [
+    {value: "filled", label: "有数据"},
+    {value: "empty", label: "空态"},
 ];
 
 const latencyOptions: SegmentedControlOption[] = [
@@ -67,6 +77,20 @@ function updateLatency(val: string | number | boolean | null): void {
     if (shellRef.value === null) return;
     if (val === 0 || val === 400 || val === 1500) {
         shellRef.value.latencyMs = val satisfies ShellLatencyMs;
+    }
+}
+
+function updateProfileVariant(val: string | number | boolean | null): void {
+    if (shellRef.value === null) return;
+    if (val === "a" || val === "b") {
+        shellRef.value.activeProfileVariant = val satisfies ShellProfileVariant;
+    }
+}
+
+function updateMeEmpty(val: string | number | boolean | null): void {
+    if (shellRef.value === null) return;
+    if (val === "filled" || val === "empty") {
+        shellRef.value.isMeEmpty = val === "empty";
     }
 }
 
@@ -107,11 +131,25 @@ watch(
                 @update:model-value="updateMobileNav"
             />
             <SegmentedControl
-                :model-value="shellRef?.activeTransition ?? 'slide-short'"
+                :model-value="shellRef?.activeTransition ?? 'slide-full'"
                 :options="transitionOptions"
                 size="xs"
                 aria-label="切换动效"
                 @update:model-value="updateTransition"
+            />
+            <SegmentedControl
+                :model-value="shellRef?.activeProfileVariant ?? 'a'"
+                :options="profileVariantOptions"
+                size="xs"
+                aria-label="资料页版式"
+                @update:model-value="updateProfileVariant"
+            />
+            <SegmentedControl
+                :model-value="shellRef?.isMeEmpty ? 'empty' : 'filled'"
+                :options="meEmptyOptions"
+                size="xs"
+                aria-label="用户中心数据状态"
+                @update:model-value="updateMeEmpty"
             />
             <SegmentedControl
                 :model-value="shellRef?.latencyMs ?? 0"

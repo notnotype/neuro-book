@@ -28,8 +28,8 @@ const roleOptions: SegmentedControlOption[] = [
 ];
 
 const transitionOptions: SegmentedControlOption[] = [
-    {value: "slide-short", label: "短横移"},
     {value: "slide-full", label: "整页推入"},
+    {value: "slide-short", label: "短横移"},
     {value: "fade", label: "淡入淡出"},
     {value: "slide", label: "r1短移"},
 ];
@@ -101,7 +101,7 @@ watch(
                 @update:model-value="updateRole"
             />
             <SegmentedControl
-                :model-value="shellRef?.activeTransition ?? 'slide-short'"
+                :model-value="shellRef?.activeTransition ?? 'slide-full'"
                 :options="transitionOptions"
                 size="xs"
                 aria-label="切换动效"

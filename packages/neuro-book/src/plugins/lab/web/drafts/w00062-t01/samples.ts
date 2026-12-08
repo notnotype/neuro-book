@@ -11,6 +11,31 @@ export type ShellTransitionPhase = "navigate" | "resolve";
 export type ShellAppearance = "light" | "dark" | "system";
 export type ShellRole = "guest" | "user" | "admin";
 export type ShellLatencyMs = 0 | 400 | 1500;
+export type ShellProfileVariant = "a" | "b";
+export type SampleReaderTheme = "follow" | "paper" | "warm" | "night";
+export type SamplePageMode = "scroll" | "paged";
+export type SampleWidthPreset = "compact" | "standard" | "wide";
+
+export interface SampleReadingPrefs {
+    readonly fontSize: number;
+    readonly lineHeight: number;
+    readonly widthPreset: SampleWidthPreset;
+    readonly theme: SampleReaderTheme;
+    readonly pageMode: SamplePageMode;
+}
+
+export interface SampleAuthorProfile {
+    readonly enabled: boolean;
+    readonly isPublic: boolean;
+    readonly penName: string;
+    readonly bio: string;
+    readonly handle: string;
+    readonly publishedWorks: number;
+}
+
+export interface SampleMeStatsBase {
+    readonly chaptersRead: number;
+}
 
 export type ShellRouteKind =
     | "home"
@@ -162,7 +187,9 @@ export interface SampleCommentEntry {
     readonly id: string;
     readonly workId: string;
     readonly workTitle: string;
+    readonly chapterId: string;
     readonly chapterTitle: string;
+    readonly quote: string;
     readonly excerpt: string;
     readonly createdAt: string;
 }
@@ -203,6 +230,47 @@ export const SAMPLE_USERS: Record<"user" | "admin", ShellUser> = {
         joinedAt: "2024-11-03",
     },
 };
+
+export const SAMPLE_ME_STATS_BASE: Record<"user" | "admin", SampleMeStatsBase> = {
+    user: {chaptersRead: 42},
+    admin: {chaptersRead: 128},
+};
+
+export const SAMPLE_AUTHOR_PROFILES: Record<"user" | "admin", SampleAuthorProfile> = {
+    user: {
+        enabled: true,
+        isPublic: true,
+        penName: "林汐写字",
+        bio: "写海港悬疑与近未来短章，偏爱潮汐与旧档案，每周三、周六晚八点更新。",
+        handle: "linxi",
+        publishedWorks: 2,
+    },
+    admin: {
+        enabled: true,
+        isPublic: true,
+        penName: "老猫",
+        bio: "写悬疑，也写一点科幻。长期连载《雾港钟声》与短篇档案集。",
+        handle: "laomao",
+        publishedWorks: 3,
+    },
+};
+
+export const DEFAULT_READING_PREFS: SampleReadingPrefs = {
+    fontSize: 17,
+    lineHeight: 1.85,
+    widthPreset: "standard",
+    theme: "follow",
+    pageMode: "scroll",
+};
+
+export const READING_WIDTH_PX: Record<SampleWidthPreset, number> = {
+    compact: 640,
+    standard: 720,
+    wide: 780,
+};
+
+export const SAMPLE_PREVIEW_PARAGRAPH =
+    "十月的第三个星期四，北岬的雾在日落前两个钟头便贴着海面铺了过来。防波堤外侧的浮标先隐没在白灰色的潮气里，紧接着是旧修船厂那座生锈的龙门吊。林砚把值班室的煤油灯拨高了一分，玻璃罩内壁立刻浮起一圈细密的水汽。";
 
 export const SAMPLE_CATEGORIES: readonly SampleCategory[] = [
     {id: "all", label: "全部"},
@@ -387,15 +455,19 @@ export const SAMPLE_COMMENTS: readonly SampleCommentEntry[] = [
         id: "c-1",
         workId: "fog-harbor",
         workTitle: "雾港钟声",
+        chapterId: "ch-1",
         chapterTitle: "第一章 十三声铜钟",
-        excerpt: "退潮时间与灯塔日志差了整整二十分钟，这里的伏笔埋得很克制。",
+        quote: "可就在退潮表指向九点零七分的那一刻，一声低沉而湿润的震颤穿透了厚重的花岗岩塔壁。",
+        excerpt: "退潮时间与灯塔日志差了整整二十分钟，这里的伏笔埋得很克制，回头重读才发现守塔人早就看过那张表。",
         createdAt: "2026-12-07",
     },
     {
         id: "c-2",
         workId: "glass-astrolabe",
         workTitle: "玻璃星盘与七夜雨",
+        chapterId: "ch-2",
         chapterTitle: "第二章 裂纹指针",
+        quote: "修表学徒把雨量杯搁上铜秤，细针停在第三道暗刻之前。",
         excerpt: "用雨水刻度替代沙漏的设定一立住，整座山谷的节奏就慢下来了。",
         createdAt: "2026-12-03",
     },
@@ -403,7 +475,9 @@ export const SAMPLE_COMMENTS: readonly SampleCommentEntry[] = [
         id: "c-3",
         workId: "orbital-archive",
         workTitle: "近地轨道档案室",
+        chapterId: "ch-3",
         chapterTitle: "第三章 返航清单",
+        quote: "编号零九之后只剩一行铅笔字，他用橡皮擦掉了一半。",
         excerpt: "最后划掉自己日记本那一段很有分量。",
         createdAt: "2026-11-28",
     },

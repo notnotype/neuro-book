@@ -21,7 +21,7 @@ const props = withDefaults(
         fill?: boolean;
     }>(),
     {
-        mode: "slide-short",
+        mode: "slide-full",
         direction: "forward",
         phase: "navigate",
         fill: false,

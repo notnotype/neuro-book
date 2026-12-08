@@ -34,7 +34,7 @@ type Props = {
         | "admin-codes"
         | "admin-clients"
         | "admin-audit";
-    /** 分节切换动效模式；默认 "slide-short"。 */
+    /** 分节切换动效模式；默认 "slide-full"。 */
     transition?: "fade" | "slide" | "slide-short" | "slide-full";
     /** 初始模拟网络延迟（ms）；默认 0。 */
     initialLatencyMs?: 0 | 400 | 1500;
