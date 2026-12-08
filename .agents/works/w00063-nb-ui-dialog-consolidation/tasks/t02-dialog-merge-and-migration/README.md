@@ -100,9 +100,14 @@ updated: 2026-12-08
   - `DropdownMenu` 收起时不再把焦点从选中项打开的窗口、浮层里抢回触发器（Reka 缺省延后一拍、不看焦点在哪就还）：从“更多”菜单打开的条目属性窗口原先焦点落在窗口外、Esc 不生效；canon 为此在测试里手动聚焦的绕法改回了自然流程。会话改名浮层多半也是这个原因，开发服务上再点一遍确认。
   - 两处都有测试与变异检查（各 3 项都被抓到）。
 - Spec：plot、agent、bots 与 canon 两批的措辞已在 master 改（`aaab46997`、`d9dc36dff`）。`canon/author-ui.md:277` 一处迁移前就与实现不符（元素列表的整段文字），不属本 Task，留着。
+- S4 又合入两批：
+  - models、plugins、feedback、settings、telemetry、stats、stickers（5 个提交）：模型编辑、管理模型、添加服务商、问卷、表情包名字改窗口并绑 `dirty`（问卷自带的丢弃确认与四个文案键删了）；“检测全部模型”改 `Popover`；插件的安装、重启、卸载与清除统计、删除表情改 `AlertDialog` 加 `run`。三处单窗口宿主合入后接上 `confirmDiscard`（模型用例改成“先问再换”）。接受的取舍：导入冲突框有两个要等结果的出口，保留 `ModalDialog`；设置窗口 `dirty` 写 `false`（设置模型自己先问一次，免得问两次）；删除服务商不改 `run`；插件降级用危险色调、安装与升级用中性；表情包删除失败时框里与通知栏各一份（模型对每次写入失败都发通知，只为删除改要连 Spec 一起动，收益小）。
+  - projects、desktop、editor、explorer、workbench 与 `src/web`（7 个提交）：书架新建与作品信息按例外保留居中模态、绑 `dirty`；选目录、粘贴撞名按“阻断”；关闭询问、编辑器的关标签与关窗询问、资源管理器的删除与“复制未保存的文件”改 `AlertDialog`（后两者带第三个出口）；展示名改 `Popover`；主题编辑器 `dirty` 写 `false`（改动随改随写）。编辑器“全部保存后仍有失败”只有一颗“知道了”，`AlertDialog` 装不下，保留 `ModalDialog`。
+  - 这批暴露出 S2 的一处设计问题：`AlertDialog` 按 Esc 只发 `update:open(false)`、不发 `cancel`（照搬了 Reka 的旧行为），三处宿主各自在微任务里把 Esc 补成取消。改上游：Esc 等于取消，先关再发 `cancel`；三处补丁删了，原有的 Esc 用例照样通过，变异检查 nb-ui 1 条、宿主 5 条失败。还在跑的官方站一批已告知并允许并入这次修复。
+- Spec：models、feedback、stats、stickers、插件安装（`159915052`）与书架、资源管理器（`26621e28d`）的措辞已在 master 改。
 - 已知、不在本 Task 修：canon 条目页在写入被挡或条目被删时直接关掉条目属性窗口（不经关闭请求），已填的内容不提示就丢；plot 的待定、伏笔等表单里还有裸 `<textarea>`。
 
 ## 下一步
 
-1. S4、S5 其余四批：models 等七个插件一批在跑，projects 等一批在跑，官方站、工具包两批待派；每批迁完，机检在那批文件上应为零。
+1. S5 两批在跑：官方站两个前端、工具包（dev-panel、nb-story、nb-agent-ui、nb-ui）；合入后全仓库机检应为零，再跑类型检查、受影响的单元与 dom 测试，以及受影响的 e2e（各批报告第 4 节列了改过与可能受影响的文件）。
 2. S6 把机检改成失败，补迁移说明、`PLUGIN_API_SINCE`、CHANGELOG 与版本号。
