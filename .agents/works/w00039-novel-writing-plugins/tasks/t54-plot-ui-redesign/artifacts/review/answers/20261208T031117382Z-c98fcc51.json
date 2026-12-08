@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261208T031117382Z-c98fcc51",
+    "artifactVersion": 2,
+    "contentHash": "ee97eeddee0703d57cc4d79c951190767dfde471ad9210bc5578408757e5d41d",
+    "submittedAt": "2026-12-08T03:11:16.094Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r2-model": true
+    },
+    "comments": {
+        "r2-model": "这个剧情模型草图我觉得目前看起来挺好用的，算是挺清晰明白的。可以以此为基础设计"
+    },
+    "note": "这个几个互斥的设想，和待定决策是不是同一件事？是什么东西？\n---\n"
+}
