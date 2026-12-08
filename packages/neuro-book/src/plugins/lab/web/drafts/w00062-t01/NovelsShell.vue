@@ -1548,7 +1548,7 @@ defineExpose({
             </div>
         </NovelsShellTransition>
 
-        <!-- 登录引导对话框（复用 nb-ui Dialog） -->
+        <!-- 登录引导对话框 -->
         <ModalDialog
             :open="loginDialogOpen"
             size="sm"

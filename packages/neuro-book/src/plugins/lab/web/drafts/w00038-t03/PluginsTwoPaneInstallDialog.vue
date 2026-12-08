@@ -8,8 +8,8 @@
  * - 失败原因与详情写入预留的固定高度提示区，空闲 / 获取中 / 失败三态外框尺寸稳定；
  * - 获取成功后由宿主先关本框，等待 `closed` 事件再打开统一确认框 `PluginsConfirmDialog`。
  */
-import {Button, Dialog, Field, Input} from "@notnotype/nb-ui/components";
-import type {DialogCloseReason} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
+import type {ModalDialogCloseReason} from "@notnotype/nb-ui/components";
 import {nextTick, ref, watch} from "vue";
 
 import type {ActionFailure} from "./model";
@@ -53,7 +53,7 @@ watch(
     },
 );
 
-function handleRequestClose(reason: DialogCloseReason): void {
+function handleRequestClose(reason: ModalDialogCloseReason): void {
     if (reason === "outside") return;
     if (props.staging) {
         emit("cancel-stage");
@@ -84,7 +84,7 @@ defineExpose({focusInput});
 
 <template>
     <!-- 模态：安装插件需先完成来源获取或取消，成功后再无缝交接至安装确认框。 -->
-    <Dialog
+    <ModalDialog :dirty="false"
         :open="open"
         size="md"
         title="安装插件"
@@ -172,7 +172,7 @@ defineExpose({focusInput});
                 {{ staging ? "正在获取…" : "安装…" }}
             </Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

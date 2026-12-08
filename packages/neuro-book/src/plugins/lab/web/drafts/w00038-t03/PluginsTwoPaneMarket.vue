@@ -6,7 +6,7 @@
  * - 市场源支持添加（带第三方常驻警告与框内错误态）、刷新、移除（确认框）与官方源停用/启用；
  * - 浏览支持搜索、多可用源时才出现的范围筛选、等高结果行与原地淡入空态，“安装”走统一确认框。
  */
-import {Badge, Button, Dialog, EmptyState, Field, InfoTip, Input, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, EmptyState, Field, InfoTip, Input, Select} from "@notnotype/nb-ui/components";
 import type {SelectOption} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
@@ -403,7 +403,7 @@ function clearSearch(): void {
         </section>
 
         <!-- 模态：添加第三方市场需在写入前确认安全警告，并在框内等待远程索引校验结果。 -->
-        <Dialog
+        <ModalDialog :dirty="false"
             :open="addOpen"
             size="md"
             title="添加第三方市场"
@@ -449,10 +449,10 @@ function clearSearch(): void {
                     {{ adding ? "正在获取…" : "添加市场" }}
                 </Button>
             </template>
-        </Dialog>
+        </ModalDialog>
 
         <!-- 模态：移除第三方市场会清除缓存与封禁记录，属于不可逆操作。 -->
-        <Dialog
+        <ModalDialog :dirty="false"
             :open="removeOpen"
             size="sm"
             title="移除市场"
@@ -465,7 +465,7 @@ function clearSearch(): void {
                 <Button class="flex-1" variant="secondary" @click="cancel">取消</Button>
                 <Button class="flex-1" variant="danger" data-plugin-market-remove-confirm @click="confirmRemove">移除市场</Button>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>
 

@@ -52,7 +52,7 @@ export default defineNuxtConfig({
 ## 手动导入
 
 ```ts
-import {Button, Dialog, IconButton, Notification, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, IconButton, Notification, SegmentedControl} from "@notnotype/nb-ui/components";
 import {useNotification} from "@notnotype/nb-ui/composables";
 ```
 

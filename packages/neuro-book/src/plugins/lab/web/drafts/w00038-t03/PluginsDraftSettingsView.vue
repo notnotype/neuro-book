@@ -2,11 +2,11 @@
 /**
  * 插件页原型主视图（w00038 t03 切片 7 + t04 切片 5，第 1 轮，同名 .md）。
  *
- * 沿用 `PluginsPage.vue` 的视觉骨架（不画框的说明行、发丝线分隔的分组与行、Badge、Dialog、失败说明区），
+ * 沿用 `PluginsPage.vue` 的视觉骨架（不画框的说明行、发丝线分隔的分组与行、Badge、ModalDialog、失败说明区），
  * 并按 nb-ui 开发规范第 3 节第 4–6 条保证行等高、同列对齐与状态变化尽量零位移。
  * 所有业务状态变化交由 `model.ts` 纯函数计算。
  */
-import {Badge, Button, Dialog, DropdownMenu, IconButton, Input, Notification, Spinner, Switch, Tabs} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, DropdownMenu, IconButton, Input, Notification, Spinner, Switch, Tabs} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, TabsItem} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, ref} from "vue";
 
@@ -1098,7 +1098,7 @@ function sublineFor(plugin: PluginEntry): RowSubline {
             />
 
             <!-- 模态：确认卸载第三方插件（重启后删除安装目录，确认后到重启前不可撤回）。 -->
-            <Dialog
+            <ModalDialog :dirty="false"
                 :open="uninstallOpen"
                 size="sm"
                 title="卸载插件"
@@ -1120,7 +1120,7 @@ function sublineFor(plugin: PluginEntry): RowSubline {
                         卸载
                     </Button>
                 </template>
-            </Dialog>
+            </ModalDialog>
         </div>
     </div>
 </template>

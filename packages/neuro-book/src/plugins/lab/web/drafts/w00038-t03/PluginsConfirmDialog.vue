@@ -3,7 +3,7 @@
  * 统一插件安装 / 升级 / 降级 / 更换来源确认框（w00038 t03 + t04 第 1 轮原型内部零件）。
  * 关闭期间保留上一次的预览对象，避免淡出动画里正文先变空（沿用 PluginsPage.md 约定）。
  */
-import {Badge, Button, Dialog} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import {
@@ -77,7 +77,7 @@ function warningAttr(kind: string): Record<string, string> {
 
 <template>
     <!-- 模态：确认安装或升级完全受信任的第三方插件（可执行任意本机代码），需阻断页面完成确认并等待提交结果。 -->
-    <Dialog
+    <ModalDialog :dirty="false"
         :open="open"
         size="md"
         :title="copy.title"
@@ -189,7 +189,7 @@ function warningAttr(kind: string): Record<string, string> {
                 {{ busy ? copy.busy : copy.confirm }}
             </Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

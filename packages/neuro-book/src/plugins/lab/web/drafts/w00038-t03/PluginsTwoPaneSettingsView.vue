@@ -8,7 +8,7 @@
  * - 宽 ≤ 600px 时左栏收成顶部 `Select` 下拉加“安装”，并保留“检查更新 / 全部更新”；
  * - 统一确认框直接复用第 1 轮 `PluginsConfirmDialog.vue`。
  */
-import {Button, Dialog, Notification, Select} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Notification, Select} from "@notnotype/nb-ui/components";
 import type {SelectOption, Tone} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 
@@ -890,7 +890,7 @@ defineExpose({triggerBan, openInstallWith, resetWorld});
         />
 
         <!-- 模态：卸载插件会在重启后删除安装目录且重启前不可撤回，需在框内等待提交结果。 -->
-        <Dialog
+        <ModalDialog :dirty="false"
             :open="uninstallOpen"
             size="sm"
             title="卸载插件"
@@ -915,7 +915,7 @@ defineExpose({triggerBan, openInstallWith, resetWorld});
                     {{ uninstallBusy ? "正在卸载…" : "卸载" }}
                 </Button>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>
 
