@@ -5,6 +5,16 @@
             "description": "Install and manage third-party plugins"
         }
     },
+    "settings": {
+        "mirrors": {
+            "title": "Plugin download mirrors",
+            "description": "Rewrites the address prefix of every plugin download and lookup: an address that starts with the prefix gets that part replaced by the mirror address; the longest prefix wins, and every redirect hop is rewritten too. A checksum obtained through a mirror only guards against transfer corruption, not against a malicious mirror. Use https for the mirror address; a mirror on your own network may use http."
+        },
+        "autoCheck": {
+            "title": "Check for plugin updates automatically",
+            "description": "While the app is open, check once a day whether the installed plugins have new versions. When off, it only goes online when you click Check for updates."
+        }
+    },
     "page": {
         "restartNote": "Installing, uninstalling, upgrading, enabling and disabling take effect the next time NeuroBook starts.",
         "pendingNote": "Some changes are pending. Restart NeuroBook to apply them.",

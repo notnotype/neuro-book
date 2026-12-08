@@ -19,6 +19,10 @@ import zhCN from "./locales/zh-CN.json";
 const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
     "settingsPages.installed.title": {"zh-CN": "插件", "en-US": "Plugins"},
     "settingsPages.installed.description": {"zh-CN": "安装与管理第三方插件", "en-US": "Install and manage third-party plugins"},
+    "settings.mirrors.title": {"zh-CN": "插件下载镜像", "en-US": "Plugin download mirrors"},
+    "settings.mirrors.description": {"zh-CN": "插件的一切下载与查询地址按前缀替换：地址以“前缀”开头时，把这一段换成“镜像地址”，写得最长的优先，重定向的每一跳也会换。镜像取得的校验值只防传输损坏，不防镜像作恶。镜像地址用 https，内网镜像可以用 http。", "en-US": "Rewrites the address prefix of every plugin download and lookup: an address that starts with the prefix gets that part replaced by the mirror address; the longest prefix wins, and every redirect hop is rewritten too. A checksum obtained through a mirror only guards against transfer corruption, not against a malicious mirror. Use https for the mirror address; a mirror on your own network may use http."},
+    "settings.autoCheck.title": {"zh-CN": "自动检查插件更新", "en-US": "Check for plugin updates automatically"},
+    "settings.autoCheck.description": {"zh-CN": "应用开着时每天检查一次已装插件有没有新版本。关闭后只在点“检查更新”时联网。", "en-US": "While the app is open, check once a day whether the installed plugins have new versions. When off, it only goes online when you click Check for updates."},
     "page.restartNote": {"zh-CN": "安装、卸载、升级、启用与禁用在下一次启动后生效。", "en-US": "Installing, uninstalling, upgrading, enabling and disabling take effect the next time NeuroBook starts."},
     "page.pendingNote": {"zh-CN": "有待生效的变化，重启 NeuroBook 后生效。", "en-US": "Some changes are pending. Restart NeuroBook to apply them."},
     "page.safeMode": {"zh-CN": "安全模式：第三方插件没有加载，可以在这里禁用或卸载它们。", "en-US": "Safe mode: third-party plugins are not loaded. You can disable or uninstall them here."},

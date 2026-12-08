@@ -1,0 +1,37 @@
+/**
+ * 取得来源时的失败（docs/specs/runtime/plugin-sources.md 的“失败与恢复”）。下载、GitHub 与以后的 git 共用这一份形状，
+ * 暂存与命令行按 `code` 映射成合同的失败码；`detail` 给人看，不按文字分支。
+ */
+
+/** 本目录的模块会产生的码；`git-*`、`package-invalid` 与 `state-not-migrated` 由别的模块产生。 */
+export type SourceFailureCode =
+    | "source-invalid"
+    | "source-not-found"
+    | "source-unreachable"
+    | "rate-limited"
+    | "checksum-mismatch"
+    | "no-compatible-version"
+    | "package-invalid";
+
+/**
+ * `source-unreachable` 的细分，给测试和诊断用：`too-large` 应答超过上限；`timeout` 超过截止；`cancelled` 调用方中止；
+ * `redirects` 重定向太多；`egress` 出口选不出路；`status` 应答的状态码不对；`parse` 应答读不懂；`network` 其余的网络错误。
+ */
+export type FailureCause = "too-large" | "timeout" | "cancelled" | "redirects" | "egress" | "status" | "parse" | "network";
+
+export interface SourceFailure {
+    readonly ok: false;
+    readonly code: SourceFailureCode;
+    readonly detail: string;
+    readonly cause?: FailureCause;
+    /** 应答的状态码，有的话。 */
+    readonly status?: number;
+    /** `rate-limited`：恢复时刻（ISO 8601），应答没说时为 null。 */
+    readonly retryAt?: string | null;
+    /** `egress` 出口选不出路时出口自己的码，例如 `proxy-invalid`。 */
+    readonly egressCode?: string;
+}
+
+export function failure(code: SourceFailureCode, detail: string, extra: Partial<Omit<SourceFailure, "ok" | "code" | "detail">> = {}): SourceFailure {
+    return {ok: false, code, detail, ...extra};
+}
