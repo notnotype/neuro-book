@@ -92,7 +92,7 @@ const dialogOpen = shallowRef(false);
 const draft = shallowRef<GoalDraft | null>(null);
 const saving = shallowRef(false);
 const formError = shallowRef("");
-const goalWindow = shallowRef<{raise: () => void} | null>(null);
+const goalWindow = shallowRef<{raise: () => void; confirmDiscard: () => Promise<boolean>} | null>(null);
 
 /** 草稿与打开时的原值逐项比较：有差别才算有没保存的改动，关窗时先问“放弃没保存的修改？”。 */
 const draftDirty = computed(() => {
@@ -100,16 +100,19 @@ const draftDirty = computed(() => {
     return d !== null && (d.name !== d.originalName || d.status !== d.originalStatus || d.weight !== d.originalWeight || d.layer !== d.originalLayer || d.why !== d.originalWhy);
 });
 
-/** 窗口已开着时的再次打开：同一个目标、或当前草稿有没保存的改动，都只把窗口提到最上，不换内容。 */
-const windowStaysOpen = (id: string | null): boolean => {
-    if (!dialogOpen.value || draft.value === null) return false;
-    if (draft.value.id !== id && !draftDirty.value) return false;
+/**
+ * 窗口已开着时的再次打开（只用一个窗口编辑几个目标，FloatingWindow.md 的“一个对象一个窗口”）：先把窗口提到最上；
+ * 同一个目标不换内容；换成别的目标前，草稿有改动就先问“放弃没保存的修改？”，答“不换”就留着。
+ */
+const mayReplace = async (id: string | null): Promise<boolean> => {
+    if (!dialogOpen.value || draft.value === null) return true;
     goalWindow.value?.raise();
-    return true;
+    if (draft.value.id === id) return false;
+    return (await goalWindow.value?.confirmDiscard()) ?? true;
 };
 
-const openCreate = (): void => {
-    if (!canWrite.value || windowStaysOpen(null)) return;
+const openCreate = async (): Promise<void> => {
+    if (!canWrite.value || !(await mayReplace(null))) return;
     formError.value = "";
     draft.value = {
         id: null,
@@ -128,8 +131,8 @@ const openCreate = (): void => {
     dialogOpen.value = true;
 };
 
-const openEdit = (goal: AuthorGoal): void => {
-    if (!canWrite.value || windowStaysOpen(goal.id)) return;
+const openEdit = async (goal: AuthorGoal): Promise<void> => {
+    if (!canWrite.value || !(await mayReplace(goal.id))) return;
     formError.value = "";
     const status: GoalStatus = goal.状态 !== null && goal.状态 in STATUS_KEYS ? (goal.状态 as GoalStatus) : "active";
     const weight: "major" | "minor" = goal.轻重 === "minor" ? "minor" : "major";
@@ -294,7 +297,7 @@ const rowMenu = (goal: AuthorGoal) => {
 };
 
 const onRowAction = (goal: AuthorGoal, action: string): void => {
-    if (action === "edit") openEdit(goal);
+    if (action === "edit") void openEdit(goal);
     else if (action === "open") props.context.open({kind: "entry", id: goal.id});
     else if (action === "delete") deleting.value = goal;
     else if (action.startsWith("status:")) void quickStatus(goal, action.slice("status:".length) as GoalStatus);
@@ -305,7 +308,7 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
     <div class="flex flex-col gap-4 text-[length:var(--text-sm)]" data-character-goals-tab>
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-3">
-                <Button size="sm" variant="secondary" :disabled="!canWrite" :title="blockedReason || undefined" data-char-goal-add @click="openCreate">
+                <Button size="sm" variant="secondary" :disabled="!canWrite" :title="blockedReason || undefined" data-char-goal-add @click="void openCreate()">
                     <span class="i-lucide-plus size-3.5" aria-hidden="true" />
                     {{ text("charGoals.add") }}
                 </Button>
@@ -328,7 +331,7 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
                 <li v-for="goal in goals" :key="goal.id" class="flex flex-col gap-1 py-2.5" :data-char-goal="goal.id">
                     <div class="flex items-center gap-2">
                         <Badge size="sm" :tone="statusTone(goal.状态)" class="shrink-0">{{ statusLabel(goal.状态) }}</Badge>
-                        <button type="button" class="min-w-0 truncate text-left font-medium text-[var(--text-main)] hover:underline nb-ui-focus-ring" @click="canWrite ? openEdit(goal) : props.context.open({kind: 'entry', id: goal.id})">{{ goal.name }}</button>
+                        <button type="button" class="min-w-0 truncate text-left font-medium text-[var(--text-main)] hover:underline nb-ui-focus-ring" @click="canWrite ? void openEdit(goal) : props.context.open({kind: 'entry', id: goal.id})">{{ goal.name }}</button>
                         <Badge v-if="goal.隐秘 !== null" size="sm" tone="neutral" class="shrink-0">{{ text("goals.hidden") }}</Badge>
                         <span v-if="goal.轻重 === 'minor'" class="shrink-0 text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("charGoals.weight.minor") }}</span>
                         <span v-if="goal.层次 === 'need'" class="shrink-0 text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("charGoals.layer.need") }}</span>

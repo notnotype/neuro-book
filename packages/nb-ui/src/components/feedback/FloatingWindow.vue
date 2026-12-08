@@ -103,8 +103,6 @@ const closeText = computed(() => props.closeLabel ?? text("dialog.close"));
 const titleText = computed(() => props.title || text("dialog.untitled"));
 
 const {zIndex, nested, raise} = useOverlayLayer({kind: "window", open: () => props.open});
-// 宿主把已经开着的窗口提到最上（同一个对象再点编辑时，不开第二个窗口），见同名 .md。
-defineExpose({raise});
 const teleportTo = useTeleportTarget(() => (typeof props.teleportTarget === "string" ? props.teleportTarget : undefined));
 
 const surface = ref<InstanceType<typeof DialogSurface> | null>(null);
@@ -154,6 +152,9 @@ const close = useDialogClose<FloatingWindowCloseReason>({
     emitClosed: () => emit("closed"),
 });
 const {discardOpen, discardMounted} = close;
+// 宿主把已经开着的窗口提到最上（同一个对象再点编辑时，不开第二个窗口）；只用一个窗口编辑几个对象时，换对象前用
+// confirmDiscard 先问一句（见同名 .md）。
+defineExpose({raise, confirmDiscard: close.confirmDiscard});
 </script>
 
 <template>

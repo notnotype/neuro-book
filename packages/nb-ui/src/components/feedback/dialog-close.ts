@@ -6,7 +6,7 @@
  * 两个都给时以 `closeOnRequest` 为准（宿主已经接手）。行为不随宿主挂了哪些监听变化。确认按钮只发 `confirm`。
  * reka 自己的外部点击与 Escape 关闭都拦下，由这里判定后发出。
  */
-import {nextTick, ref, watch} from "vue";
+import {nextTick, onScopeDispose, ref, watch} from "vue";
 import {devWarn} from "../../dev-warn";
 import {useCloseHandoff} from "./close-handoff";
 
@@ -46,11 +46,26 @@ export function useDialogClose<Reason extends string>(options: DialogCloseOption
     /** 这次放弃确认是不是以“放弃”结束；是的话框也在关，焦点交给框自己的关闭流程。 */
     let discarded = false;
     let warnedMissingDirty = false;
+    /**
+     * `confirmDiscard` 正在等的答复。这一问不是关闭：选“放弃”时框不关，答复交给宿主去换内容；选“继续编辑”、
+     * 宿主关了框或组件卸载时答“不换”。
+     */
+    let discardWaiter: ((discarded: boolean) => void) | null = null;
+    const answerDiscard = (discarded: boolean): void => {
+        const waiter = discardWaiter;
+        discardWaiter = null;
+        waiter?.(discarded);
+    };
 
     // 放弃确认开着时宿主自己把框关了：确认跟着收掉，下次打开不会带着它。
     watch(options.open, (open) => {
         if (!open) discardOpen.value = false;
     });
+    // 放弃确认收起而不是因为“放弃”（继续编辑、Esc、框关了）：等着的宿主得到“不换”。
+    watch(discardOpen, (open) => {
+        if (!open) answerDiscard(false);
+    });
+    onScopeDispose(() => answerDiscard(false));
     // 面板挂上之后再看里面有没有输入：reka 的传送层比组件晚一拍挂载，打开的那一刻面板还不在。
     watch(() => (options.open() ? options.panel.value : null), (panel) => {
         if (panel !== null) void nextTick(warnIfInputsWithoutDirty);
@@ -68,24 +83,48 @@ export function useDialogClose<Reason extends string>(options: DialogCloseOption
         devWarn(`${options.name} 里有输入控件，但没有传 dirty：填到一半关掉会直接丢掉内容。有改动时传 :dirty="true"，确实不需要时显式传 :dirty="false"。`);
     }
 
+    function openDiscard(): void {
+        const active = document.activeElement;
+        focusBeforeDiscard = active instanceof HTMLElement && options.panel.value?.contains(active) === true ? active : null;
+        discarded = false;
+        discardMounted.value = true;
+        discardOpen.value = true;
+    }
+
     function requestClose(reason: Reason | "escape"): void {
         if (options.busy()) return;
         options.emitRequest(reason);
         if (!options.closeOnRequest()) return;
         if (options.dirty() === true) {
-            const active = document.activeElement;
-            focusBeforeDiscard = active instanceof HTMLElement && options.panel.value?.contains(active) === true ? active : null;
-            discarded = false;
-            discardMounted.value = true;
-            discardOpen.value = true;
+            openDiscard();
             return;
         }
         options.emitOpen(false);
     }
 
-    /** 放弃确认里选了“放弃”。 */
+    /**
+     * 宿主换对象之前问一句（只用一个窗口编辑几个对象时）：没有改动直接答“可以换”；有改动时弹同一个放弃确认，
+     * 选“放弃”答“可以换”、框不关，选“继续编辑”答“不换”。已经在问的时候再问，答“不换”。
+     */
+    function confirmDiscard(): Promise<boolean> {
+        if (!options.open() || options.dirty() !== true) return Promise.resolve(true);
+        if (discardOpen.value) return Promise.resolve(false);
+        openDiscard();
+        return new Promise((resolve) => {
+            discardWaiter = resolve;
+        });
+    }
+
+    /** 放弃确认里选了“放弃”：宿主在等（换对象）时把答复交给它、框不关；否则是关闭请求，关掉框。 */
     function discard(): void {
         discarded = true;
+        if (discardWaiter !== null) {
+            const waiter = discardWaiter;
+            discardWaiter = null;
+            discardOpen.value = false;
+            waiter(true);
+            return;
+        }
         discardOpen.value = false;
         options.emitOpen(false);
     }
@@ -138,5 +177,5 @@ export function useDialogClose<Reason extends string>(options: DialogCloseOption
         (element?.querySelector<HTMLElement>(selector) ?? element)?.focus({preventScroll: true});
     }
 
-    return {requestClose, confirm, discardOpen, discardMounted, discard, onDiscardClosed, onCloseAutoFocus, preventDismiss, onEscapeKeyDown, onOpenAutoFocus};
+    return {requestClose, confirmDiscard, confirm, discardOpen, discardMounted, discard, onDiscardClosed, onCloseAutoFocus, preventDismiss, onEscapeKeyDown, onOpenAutoFocus};
 }

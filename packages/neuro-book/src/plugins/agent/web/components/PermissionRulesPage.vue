@@ -44,27 +44,30 @@ const editing = ref<number | "new" | null>(props.initialEdit);
 const form = ref<RuleForm>(props.initialEdit === null ? emptyRuleForm() : props.initialEdit === "new" ? emptyRuleForm() : ruleToForm(props.rules[props.initialEdit]!));
 const problem = ref<string | null>(null);
 let openedRule = typeof props.initialEdit === "number" ? JSON.stringify(props.rules[props.initialEdit]) : "";
-const editWindow = ref<{raise: () => void} | null>(null);
+const editWindow = ref<{raise: () => void; confirmDiscard: () => Promise<boolean>} | null>(null);
 /** 打开时的表单内容：与现在的表单不同就是有没保存的改动，关窗先问“放弃没保存的修改？”。 */
 let openedForm = JSON.stringify(form.value);
 const dirty = computed(() => JSON.stringify(form.value) !== openedForm);
 
-/** 窗口已开着时的再次打开：同一条、或当前表单有没保存的改动，都只把窗口提到最上，不换内容。 */
-function windowStaysOpen(target: number | "new"): boolean {
-    if (editing.value === null) return false;
-    if (editing.value !== target && !dirty.value) return false;
+/**
+ * 窗口已开着时的再次打开（只用一个窗口编辑几条规则，FloatingWindow.md 的“一个对象一个窗口”）：先把窗口提到最上；
+ * 同一条不换内容；换成别的前，表单有改动就先问“放弃没保存的修改？”，答“不换”就留着。
+ */
+async function mayReplace(target: number | "new"): Promise<boolean> {
+    if (editing.value === null) return true;
     editWindow.value?.raise();
-    return true;
+    if (editing.value === target) return false;
+    return (await editWindow.value?.confirmDiscard()) ?? true;
 }
-function startAdd(): void {
-    if (windowStaysOpen("new")) return;
+async function startAdd(): Promise<void> {
+    if (!(await mayReplace("new"))) return;
     form.value = emptyRuleForm();
     openedForm = JSON.stringify(form.value);
     problem.value = null;
     editing.value = "new";
 }
-function startEdit(index: number): void {
-    if (windowStaysOpen(index)) return;
+async function startEdit(index: number): Promise<void> {
+    if (!(await mayReplace(index))) return;
     openedRule = JSON.stringify(props.rules[index]);
     form.value = ruleToForm(props.rules[index]!);
     openedForm = JSON.stringify(form.value);
@@ -111,7 +114,7 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
                     <h3>{{ t("permissions.user.title") }}</h3>
                     <p>{{ t("permissions.user.hint") }}</p>
                 </div>
-                <Button size="sm" variant="subtle" icon-class="i-lucide-plus" :disabled="!writable" data-permission-add @click="startAdd">{{ t("permissions.add") }}</Button>
+                <Button size="sm" variant="subtle" icon-class="i-lucide-plus" :disabled="!writable" data-permission-add @click="void startAdd()">{{ t("permissions.add") }}</Button>
             </header>
             <EmptyState v-if="rules.length === 0" icon-class="i-lucide-shield" :title="t('permissions.empty.title')" :description="t('permissions.empty.description')" />
             <ul v-else class="permission-rules__list">
@@ -124,7 +127,7 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
                     <div class="permission-rules__actions">
                         <IconButton size="sm" icon-class="i-lucide-arrow-up" :disabled="!writable || index === 0" :title="t('permissions.moveUp')" :aria-label="t('permissions.moveUp')" @click="move(index, -1)" />
                         <IconButton size="sm" icon-class="i-lucide-arrow-down" :disabled="!writable || index === rules.length - 1" :title="t('permissions.moveDown')" :aria-label="t('permissions.moveDown')" @click="move(index, 1)" />
-                        <IconButton size="sm" icon-class="i-lucide-pencil" :disabled="!writable" :title="t('permissions.edit')" :aria-label="t('permissions.edit')" data-permission-edit @click="startEdit(index)" />
+                        <IconButton size="sm" icon-class="i-lucide-pencil" :disabled="!writable" :title="t('permissions.edit')" :aria-label="t('permissions.edit')" data-permission-edit @click="void startEdit(index)" />
                         <IconButton size="sm" icon-class="i-lucide-trash-2" :disabled="!writable" :title="t('permissions.remove')" :aria-label="t('permissions.remove')" data-permission-remove @click="remove(index)" />
                     </div>
                 </li>

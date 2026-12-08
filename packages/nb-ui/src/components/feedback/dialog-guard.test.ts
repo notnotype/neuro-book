@@ -199,6 +199,62 @@ describe("宿主把开着的窗口提到最上", () => {
     });
 });
 
+describe("宿主换对象之前先问一句（confirmDiscard）", () => {
+    /** 一个可以拿到实例的窗口：`confirmDiscard` 是外露的方法。 */
+    function mountWindow(dirty: boolean) {
+        const frame = ref<InstanceType<typeof FloatingWindow> | null>(null);
+        const order: string[] = [];
+        const open = ref(true);
+        const Host = defineComponent({
+            setup: () => () => h(FloatingWindow, {
+                "ref": frame,
+                "open": open.value,
+                "title": "改名",
+                "dirty": dirty,
+                "teleportTarget": false,
+                "onUpdate:open": (value: boolean) => order.push(`update:open:${String(value)}`),
+            }, {default: () => h("input", {"data-frame-input": ""})}),
+        });
+        track(mount(Host, {attachTo: document.body}));
+        return {frame, order, open};
+    }
+
+    it("没有改动时直接答“可以换”，不弹确认", async () => {
+        const {frame, order} = mountWindow(false);
+        await flushPromises();
+        await expect(frame.value?.confirmDiscard()).resolves.toBe(true);
+        expect(discardConfirm()).toBeNull();
+        expect(order).toEqual([]);
+    });
+
+    it("有改动时弹放弃确认：选“放弃”答“可以换”，窗口不关", async () => {
+        const {frame, order} = mountWindow(true);
+        await flushPromises();
+        const answer = frame.value?.confirmDiscard();
+        await vi.waitFor(() => expect(discardConfirm()).not.toBeNull());
+        buttonNamed("放弃", discardConfirm() ?? document.body).click();
+        await expect(answer).resolves.toBe(true);
+        expect(order).toEqual([]);
+        expect(document.body.querySelector("[data-dialog-surface][data-dialog-window]")).not.toBeNull();
+    });
+
+    it("选“继续编辑”答“不换”；问着的时候宿主关了窗口也答“不换”", async () => {
+        const {frame, order, open} = mountWindow(true);
+        await flushPromises();
+        const kept = frame.value?.confirmDiscard();
+        await vi.waitFor(() => expect(discardConfirm()).not.toBeNull());
+        buttonNamed("继续编辑", discardConfirm() ?? document.body).click();
+        await expect(kept).resolves.toBe(false);
+        expect(order).toEqual([]);
+        await vi.waitFor(() => expect(discardConfirm()).toBeNull());
+
+        const dropped = frame.value?.confirmDiscard();
+        await vi.waitFor(() => expect(discardConfirm()).not.toBeNull());
+        open.value = false;
+        await expect(dropped).resolves.toBe(false);
+    });
+});
+
 describe("框里有输入却没声明 dirty", () => {
     it.each(["modal", "window"] as const)("%s：开发构建警告一次；显式传 false 不警告", async (kind) => {
         const warnings: string[] = [];

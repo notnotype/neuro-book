@@ -3,7 +3,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {readonly, ref} from "vue";
 import type {Ref} from "vue";
 
@@ -157,6 +157,32 @@ describe("权限规则页", () => {
         await removeFirst().trigger("click");
         await flushPromises();
         expect(stored(settings)).toEqual([rule("c *")]);
+    });
+
+    it("编辑窗口里改过表单再点别的规则：先问“放弃没保存的修改？”，选“继续编辑”留着，选“放弃”才换（FloatingWindow 的 confirmDiscard）", async () => {
+        const {wrapper} = open({rules: [rule("a *"), rule("b *")]});
+        await flushPromises();
+        const edit = (index: number) => wrapper.findAll("[data-permission-edit]")[index]!.trigger("click");
+        const field = () => document.body.querySelector<HTMLInputElement>("[data-permission-dialog] [data-permission-field='value'] input, [data-permission-dialog] input[data-permission-field='value']");
+        const confirm = () => document.body.querySelector<HTMLElement>("[role=alertdialog]");
+        const button = (name: string) => [...(confirm()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((node) => node.textContent?.trim() === name);
+        await edit(0);
+        await flushPromises();
+        expect(field()?.value).toBe("a *");
+        field()!.value = "a b *";
+        field()!.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+
+        await edit(1);
+        await vi.waitFor(() => expect(confirm()).not.toBeNull());
+        button("继续编辑")!.click();
+        await vi.waitFor(() => expect(confirm()).toBeNull());
+        expect(field()?.value).toBe("a b *");
+
+        await edit(1);
+        await vi.waitFor(() => expect(confirm()).not.toBeNull());
+        button("放弃")!.click();
+        await vi.waitFor(() => expect(field()?.value).toBe("b *"));
     });
 
     it("上移：顺序写回；不能写时按钮都停用", async () => {
