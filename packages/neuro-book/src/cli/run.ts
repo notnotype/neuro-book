@@ -12,7 +12,7 @@ import {Command, CommanderError, Option} from "commander";
 import {BUN_ENGINE, PRODUCT_VERSION} from "nbook/shared/product";
 
 import {CliFailure, createOutput} from "./output";
-import {installPlugin, listPlugins, setPluginEnabled, uninstallPlugin} from "./plugin";
+import {installPlugin, listPlugins, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
 import type {PluginContext} from "./plugin";
 import {initSkill} from "./skill";
 import {defaultStateRoot, resolveStateRoot} from "./state-root";
@@ -90,13 +90,22 @@ function program(): Command {
     plugin.command("list").description("列出内置与第三方插件，以及待生效的变化").action((_options: unknown, command: Command) => listPlugins(pluginContext(command)));
     plugin
         .command("install")
-        .description("安装或升级插件：本地目录（nbooke build 的产物 dist）、插件包（nbooke pack 的产物 .nbook.zip），或 GitHub 的 owner/仓库名[@版本]")
-        .argument("<来源>", "插件目录、.nbook.zip 文件，或 GitHub 来源写法（owner/仓库名[@版本]、github:owner/仓库名、Release 页面地址）")
+        .description("安装或升级插件：本地目录（nbooke build 的产物 dist）、插件包（nbooke pack 的产物 .nbook.zip）、GitHub 的 owner/仓库名[@版本]，或 git 地址（git+https://…#ref）")
+        .argument("<来源>", "插件目录、.nbook.zip 文件，GitHub 或 git 来源写法（owner/仓库名[@版本]、github:owner/仓库名、Release 页面地址、git+https://…#ref）")
         .option("--yes", "降级、有插件会受阻、来源变了或新增服务端代码与 Agent 工具时也继续")
         .action((directory: string, options: {yes?: boolean}, command: Command) => installPlugin(pluginContext(command), directory, {yes: options.yes === true}));
     plugin.command("enable").description("启用插件").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginEnabled(pluginContext(command), id, true));
     plugin.command("disable").description("禁用插件").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginEnabled(pluginContext(command), id, false));
     plugin.command("uninstall").description("卸载插件，保留它的私有数据").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => uninstallPlugin(pluginContext(command), id));
+    plugin.command("outdated").description("立即检查更新：列出可更新、只有不兼容的新版本与检查失败的插件").action((_options: unknown, command: Command) => outdatedPlugins(pluginContext(command)));
+    plugin
+        .command("update")
+        .description("更新插件到来源的最新兼容版本；不给 id 时更新全部可更新的，写进登记表，重启服务后生效")
+        .argument("[id...]", "要更新的插件 id")
+        .option("--yes", "来源变了、安装目录被改过、新增服务端代码或 Agent 工具、有插件会受阻时也继续")
+        .action((ids: string[], options: {yes?: boolean}, command: Command) => updatePlugins(pluginContext(command), ids, {yes: options.yes === true}));
+    plugin.command("pin").description("固定插件的版本：不再检查与更新").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginPinned(pluginContext(command), id, true));
+    plugin.command("unpin").description("取消固定：之后跟踪来源的最新版本").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginPinned(pluginContext(command), id, false));
     const skill = nbook.command("skill").description("管理 Skill");
     skill
         .command("init")

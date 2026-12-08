@@ -15,6 +15,8 @@ import type {Application} from "@notnotype/nb-runtime/application";
 import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {createRemoteNode, createRemoteRouter} from "@notnotype/nb-runtime/remote";
 import {createLinkPair} from "@notnotype/nb-runtime/remote/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -29,8 +31,10 @@ import type {PackageInfo} from "nbook/plugin-platform/shared/package-format";
 import {createPluginUploads, pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {encodeFrameHeader} from "nbook/plugin-platform/shared/plugin-upload";
+import {canUpdateWithoutConfirm} from "nbook/plugin-platform/shared/update-reminders";
+import type {InstallPreview} from "nbook/plugin-platform/shared/types";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
-import {serverRestartKey, startupEnvKey} from "nbook/shared/host";
+import {clockKey, serverRestartKey, startupEnvKey} from "nbook/shared/host";
 import type {ServerRestart} from "nbook/shared/host";
 
 import {descriptor as networkDescriptor} from "nbook/plugins/network/plugin";
@@ -75,6 +79,8 @@ function hostRestart(outcome: Awaited<ReturnType<ServerRestart["request"]>>, ava
 interface WorldOptions {
     /** 用户层设置文件（`<状态根>/settings.json`）的内容；缺省只关掉系统代理探测，让本机假 GitHub 直连。 */
     readonly userSettings?: Record<string, unknown>;
+    /** 服务端的时钟；缺省是系统时钟。检查更新的节流与自动检查的时机要用手动时钟。 */
+    readonly clock?: RuntimeClock;
 }
 
 /**
@@ -93,7 +99,7 @@ async function world(restart: ServerRestart = hostRestart({ok: true}).restart, o
     const hub = createApplication(
         {identity: {location: "server", instanceId: "hub"}, stopSignal: new AbortController().signal, emergency: () => undefined},
         {
-            capabilities: [...standalone.capabilities, {
+            capabilities: [...standalone.capabilities.filter((capability) => options.clock === undefined || capability.key !== clockKey), ...(options.clock === undefined ? [] : [{id: "host.clock", key: clockKey, create: () => options.clock!}]), {
                 id: "host.startup-env",
                 key: startupEnvKey,
                 create: () => ({env: Object.freeze({[PLUGIN_SOURCES_TEST_ENV]: "1"})}),
@@ -166,7 +172,7 @@ describe("nbook.plugins/registry", () => {
         await mkdir(source, {recursive: true});
         await writeFile(join(source, "package.json"), JSON.stringify({publisher: "example", name: "hello", version: "1.0.0", engines: {neurobook: ">=0.1.0"}}));
 
-        expect(await registry.list({})).toEqual({ok: true, value: {safeMode: false, restart: {available: true}, plugins: [{id: "nbook.plugins", version: "0.1.0", source: "builtin", state: "enabled", pending: [], notLoaded: null, displayName: null, description: null, problems: []}]}});
+        expect(await registry.list({})).toEqual({ok: true, value: {safeMode: false, restart: {available: true}, checkedAt: null, plugins: [{id: "nbook.plugins", version: "0.1.0", source: "builtin", state: "enabled", pending: [], notLoaded: null, displayName: null, description: null, problems: []}]}});
         expect(await registry.inspect({path: source})).toMatchObject({ok: true, value: {id: "example.hello", version: "1.0.0", installed: null, relation: "install", blocked: [], unchecked: [], publisher: "example", origin: {kind: "local", file: false}}});
         expect(await registry.install({path: source})).toMatchObject({ok: true, value: {plugin: {id: "example.hello", pending: [{kind: "install"}]}}});
         expect(await registry.disable({id: "example.hello"})).toMatchObject({ok: true, value: {plugin: {state: "disabled", pending: [{kind: "install"}, {kind: "disable"}]}}});
@@ -530,5 +536,201 @@ describe("nbook.plugins/registry 的 stage：git 来源（plugin-sources 输出 
         expect(await readdir(join(base, "state", "plugin-uploads")).catch(() => [])).toEqual([]);
         // 失败的取得不留下系统临时目录里的克隆（临时目录指到这个用例自己的目录，不受别的进程影响）。
         expect(await readdir(scratch)).toEqual([]);
+    });
+});
+
+describe("nbook.plugins/registry 的检查更新与一键更新（plugin-sources 输出 15 到 18、验收 6 与 7）", () => {
+    const [rc, stable, older] = FAKE_ATOM_TAGS as unknown as [string, string, string];
+    const ID = "example.stage-demo";
+    let github: FakeGithub;
+    beforeAll(() => {
+        github = new FakeGithub("vuejs/core", NEUROBOOK_PROFILE.packageInfoFile);
+    });
+    afterAll(() => {
+        github.stop();
+    });
+    beforeEach(() => {
+        github.releases = new Map();
+        github.requests = [];
+    });
+
+    /** 手动时钟，镜像表指到假 GitHub；自动检查缺省关掉，免得推进时钟时它插进来数请求。 */
+    const manual = (autoCheck = false) => {
+        const clock = new ManualClock();
+        return {clock, options: {clock, userSettings: {"nbook.plugins/mirrors": github.mirrors, "nbook.plugins/autoCheck": autoCheck}} satisfies WorldOptions};
+    };
+    const put = (tag: string, version: string, files: Record<string, string> = {}): void => void github.releases.set(tag, release(version, {}, files));
+    const atomRequests = (): number => github.requests.filter((request) => request.path.endsWith("releases.atom")).length;
+
+    /** 装上 1.0.0（来自旧标签的 Release）。 */
+    async function installed(registry: Awaited<ReturnType<typeof world>>["registry"]): Promise<void> {
+        put(older, "1.0.0");
+        const staged = await registry.stage({source: "vuejs/core"});
+        expect(await registry.install({upload: (staged as {value: {upload: string}}).value.upload})).toMatchObject({ok: true});
+        // 安装自己读过一次 Atom：之后数请求只数检查的。
+        github.requests = [];
+    }
+    const entryOf = async (registry: Awaited<ReturnType<typeof world>>["registry"], id = ID) => {
+        const listed = await registry.list({});
+        if (!listed.ok) throw new Error("list 失败");
+        return {listed: listed.value, entry: listed.value.plugins.find((plugin) => plugin.id === id)!};
+    };
+    const upload = (staged: unknown): string => (staged as {value: {upload: string}}).value.upload;
+
+    it("检查标出可更新；更新时目标又移动了，装的是最新的；没有提醒时直接可装，装后检查结果作废", async () => {
+        const {clock, options} = manual();
+        const {base, registry} = await world(undefined, options);
+        await installed(registry);
+        expect((await entryOf(registry)).entry.update).toBeNull();
+        expect((await entryOf(registry)).listed.checkedAt).toBeNull();
+
+        put(stable, "1.1.0");
+        expect(await registry.checkUpdates({})).toEqual({ok: true, value: {checkedAt: 0, throttled: false}});
+        expect((await entryOf(registry)).entry.update).toEqual({latest: "1.1.0", newestIncompatible: null, checkedAt: 0, error: null});
+
+        // 检查之后作者又发了 1.2.0：一键更新重新求，装的是它。
+        put(rc, "1.2.0");
+        const staged = await registry.stageUpdate({id: ID});
+        expect(staged).toMatchObject({ok: true, value: {upToDate: false, origin: {kind: "github", repo: "vuejs/core", tag: rc}}});
+        const preview = await registry.inspect({upload: upload(staged)});
+        expect(preview).toMatchObject({ok: true, value: {version: "1.2.0", installed: "1.0.0", relation: "upgrade"}});
+        expect(canUpdateWithoutConfirm((preview as {value: InstallPreview}).value)).toBe(true);
+
+        expect(await registry.install({upload: upload(staged)})).toMatchObject({ok: true, value: {plugin: {pending: [{kind: "install"}], origin: {tag: rc}}}});
+        // 目标版本变了，旧的检查结果作废，等下次检查。
+        expect((await entryOf(registry)).entry.update).toBeNull();
+        clock.advance(60_000);
+        await registry.checkUpdates({});
+        expect((await entryOf(registry)).entry.update).toEqual({latest: "1.2.0", newestIncompatible: null, checkedAt: 60_000, error: null});
+        // 已经是最新：一键更新什么也不暂存。
+        expect(await registry.stageUpdate({id: ID})).toEqual({ok: true, value: {upToDate: true}});
+        expect(await readdir(join(base, "state", "plugin-uploads"))).toEqual([]);
+    });
+
+    it("手动检查两次至少隔 1 分钟：间隔内不联网；固定的不查，取消固定后再查", async () => {
+        const {clock, options} = manual();
+        const {registry} = await world(undefined, options);
+        await installed(registry);
+        put(stable, "1.1.0");
+
+        await registry.checkUpdates({});
+        expect(atomRequests()).toBe(1);
+        clock.advance(59_999);
+        expect(await registry.checkUpdates({})).toEqual({ok: true, value: {checkedAt: 0, throttled: true}});
+        expect(atomRequests()).toBe(1);
+
+        clock.advance(1);
+        expect(await registry.setPinned({id: ID, pinned: true})).toMatchObject({ok: true, value: {plugin: {pinned: true}}});
+        await registry.checkUpdates({});
+        expect(atomRequests()).toBe(1);
+        expect((await entryOf(registry)).entry).toMatchObject({pinned: true, update: null});
+        expect(await registry.stageUpdate({id: ID})).toMatchObject({ok: false, code: "source-invalid"});
+
+        clock.advance(60_000);
+        expect(await registry.setPinned({id: ID, pinned: false})).toMatchObject({ok: true, value: {plugin: {pinned: false}}});
+        await registry.checkUpdates({});
+        expect(atomRequests()).toBe(2);
+        expect((await entryOf(registry)).entry.update).toMatchObject({latest: "1.1.0"});
+    });
+
+    it("本地改动、来源变了、新增服务端代码各要确认", async () => {
+        const {options} = manual();
+        const {base, registry} = await world(undefined, options);
+        await installed(registry);
+
+        // 新版本只是换标签：直接可装。
+        put(stable, "1.1.0");
+        const plain = await registry.inspect({upload: upload(await registry.stageUpdate({id: ID}))});
+        expect(canUpdateWithoutConfirm((plain as {value: InstallPreview}).value)).toBe(true);
+
+        // 安装目录里的文件被改过。
+        await writeFile(join(base, "state", "plugins", ID, "1.0.0", "notes.txt"), "手改的");
+        const modified = await registry.inspect({upload: upload(await registry.stageUpdate({id: ID}))});
+        expect(modified).toMatchObject({ok: true, value: {modified: true}});
+        expect(canUpdateWithoutConfirm((modified as {value: InstallPreview}).value)).toBe(false);
+        await rm(join(base, "state", "plugins", ID, "1.0.0", "notes.txt"));
+
+        // 新版本新增了服务端代码。
+        put(rc, "1.3.0", {"package.json": JSON.stringify({publisher: "example", name: "stage-demo", version: "1.3.0", engines: {neurobook: ">=0.1.0"}, entries: {server: {location: "server", main: "server.js"}}}), "server.js": "export {};\n"});
+        const code = await registry.inspect({upload: upload(await registry.stageUpdate({id: ID}))});
+        expect(code).toMatchObject({ok: true, value: {version: "1.3.0", addedContributions: {serverCode: true}}});
+        expect(canUpdateWithoutConfirm((code as {value: InstallPreview}).value)).toBe(false);
+
+        // 同一个插件换了一个来源（这里是本地文件夹）装上来。
+        const folder = join(base, "elsewhere");
+        await mkdir(folder, {recursive: true});
+        await writeFile(join(folder, "package.json"), MANIFEST("stage-demo", "1.5.0"));
+        const moved = await registry.inspect({path: folder});
+        expect(moved).toMatchObject({ok: true, value: {relation: "upgrade", originFrom: {kind: "github"}, origin: {kind: "local"}}});
+        expect(canUpdateWithoutConfirm((moved as {value: InstallPreview}).value)).toBe(false);
+    });
+
+    it("失败按码到达窗口：没装的插件 not-installed；本地来源的插件没有可更新的来源 source-invalid；仓库里换了别的插件 package-invalid", async () => {
+        const {options} = manual();
+        const {base, registry} = await world(undefined, options);
+        expect(await registry.stageUpdate({id: "example.nothing"})).toMatchObject({ok: false, code: "not-installed"});
+        expect(await registry.setPinned({id: "example.nothing", pinned: true})).toMatchObject({ok: false, code: "not-installed"});
+
+        const folder = join(base, "local-plugin");
+        await mkdir(folder, {recursive: true});
+        await writeFile(join(folder, "package.json"), MANIFEST("local-demo", "1.0.0"));
+        expect(await registry.install({path: folder})).toMatchObject({ok: true});
+        expect(await registry.stageUpdate({id: "example.local-demo"})).toMatchObject({ok: false, code: "source-invalid"});
+
+        await installed(registry);
+        put(stable, "1.1.0");
+        github.releases.set(stable, {...release("1.1.0"), info: {...release("1.1.0").info, id: "example.someone-else", file: `example.someone-else-1.1.0${NEUROBOOK_PROFILE.packageExtension}`}});
+        expect(await registry.stageUpdate({id: ID})).toMatchObject({ok: false, code: "package-invalid"});
+    });
+
+    it("自动检查：开着时就绪 60 秒后查一次；关着时到点也不联网，手动检查才联网", async () => {
+        const on = manual(true);
+        const {registry} = await world(undefined, on.options);
+        await installed(registry);
+        put(stable, "1.1.0");
+        on.clock.advance(60_000);
+        await waitUntil("自动检查把结果写进状态", async () => (await entryOf(registry)).entry.update !== null);
+        expect((await entryOf(registry)).entry.update).toMatchObject({latest: "1.1.0"});
+
+        github.requests = [];
+        const off = manual(false);
+        const second = await world(undefined, off.options);
+        await installed(second.registry);
+        github.requests = [];
+        off.clock.advance(60_000);
+        for (let hour = 0; hour < 25; hour += 1) off.clock.advance(3_600_000);
+        expect(github.requests).toEqual([]);
+        await second.registry.checkUpdates({});
+        expect(atomRequests()).toBe(1);
+    });
+
+    it("git 来源：检查标出新标签；一键更新取到新版本；分支装上的固定，取消固定后改为跟踪最新标签", async () => {
+        const {clock, options} = manual();
+        const repo = join(tmp, "git-update-repo");
+        await mkdir(repo, {recursive: true});
+        git(repo, "init", "-q", "-b", "main");
+        await commitVersion(repo, "1.0.0");
+        git(repo, "tag", "v1.0.0");
+        await commitVersion(repo, "1.1.0");
+        git(repo, "branch", "dev");
+        const {registry} = await world(undefined, options);
+        const gitId = "example.git-demo";
+
+        const staged = await registry.stage({source: `git+file://${repo}#dev`});
+        expect(await registry.install({upload: upload(staged)})).toMatchObject({ok: true, value: {plugin: {pinned: true}}});
+        await registry.checkUpdates({});
+        expect((await entryOf(registry, gitId)).entry).toMatchObject({pinned: true, update: null});
+
+        git(repo, "tag", "v1.1.0");
+        await commitVersion(repo, "1.2.0");
+        git(repo, "tag", "v1.2.0");
+        expect(await registry.setPinned({id: gitId, pinned: false})).toMatchObject({ok: true});
+        clock.advance(60_000);
+        await registry.checkUpdates({});
+        expect((await entryOf(registry, gitId)).entry.update).toMatchObject({latest: "1.2.0", error: null});
+
+        const update = await registry.stageUpdate({id: gitId});
+        expect(update).toMatchObject({ok: true, value: {upToDate: false, origin: {kind: "git", ref: "v1.2.0"}}});
+        expect(await registry.inspect({upload: upload(update)})).toMatchObject({ok: true, value: {version: "1.2.0", installed: "1.1.0", relation: "upgrade"}});
     });
 });

@@ -736,7 +736,7 @@ describe("nbook skill init（真实进程）", () => {
     }, 60_000);
 });
 
-describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17）", () => {
+describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17）；outdated、update、pin", () => {
     const [newest] = FAKE_ATOM_TAGS as unknown as [string];
     const servers: FakeGithub[] = [];
     const fake = (): FakeGithub => {
@@ -833,6 +833,87 @@ describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17�
         expect(planted.requests).toEqual([]);
         expect(trusted.requests.length).toBeGreaterThan(0);
     }, 60_000);
+
+    describe("outdated、update、pin、unpin（输出 15 到 20，验收 7、10）", () => {
+        const [rc, stable, older] = FAKE_ATOM_TAGS as unknown as [string, string, string];
+        const ID = "example.remote";
+        const updatesFile = (root: string): string => join(root, "plugin-sources", "updates.json");
+        const registryOf = async (root: string) => JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8")) as {plugins: Record<string, {version: string; pendingVersion: string | null; pinned: boolean; origin: {tag?: string}}>};
+        const atomRequests = (github: FakeGithub): number => github.requests.filter((request) => request.path.endsWith("releases.atom")).length;
+
+        /** 假 GitHub 上放着旧版 1.0.0，装上它（来源是 GitHub、不固定）。 */
+        async function installedOld(): Promise<{readonly github: FakeGithub; readonly root: string}> {
+            const github = fake();
+            put(github, older, "1.0.0");
+            const root = nextRoot();
+            await writeMirrors(root, github);
+            expect(await json(["plugin", "install", "vuejs/core", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, plugin: {version: "1.0.0"}}});
+            github.requests = [];
+            return {github, root};
+        }
+
+        it("outdated 立即检查并列出可更新的，只读不写检查状态；update 更新到最新兼容版本，之后没有可更新的", async () => {
+            const {github, root} = await installedOld();
+            put(github, stable, "1.1.0");
+
+            const outdated = await json(["plugin", "outdated", "--state-root", root], testEnv);
+            expect(outdated).toMatchObject({exit: 0, result: {ok: true, plugins: [{id: ID, installed: "1.0.0", latest: "1.1.0", newestIncompatible: null, error: null}]}});
+            await expect(readFile(updatesFile(root), "utf8")).rejects.toThrow();
+
+            const updated = await json(["plugin", "update", "--state-root", root], testEnv);
+            expect(updated).toMatchObject({exit: 0, result: {ok: true, updated: [{id: ID, from: "1.0.0", to: "1.1.0"}], restartRequired: true}});
+            expect((await registryOf(root)).plugins[ID]).toMatchObject({origin: {tag: stable}, pinned: false});
+
+            expect(await json(["plugin", "outdated", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, plugins: []}});
+            expect(await json(["plugin", "update", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, updated: [], restartRequired: false}});
+            expect(await leftovers()).toEqual([]);
+        }, 90_000);
+
+        it("outdated 把服务端写的检查状态当缓存：用它的 ETag 与包说明，自己不写文件", async () => {
+            const {github, root} = await installedOld();
+            put(github, stable, "1.1.0");
+            const info = github.releases.get(stable)!.info;
+            const atom = {etag: github.etag, tags: FAKE_ATOM_TAGS};
+            await mkdir(join(root, "plugin-sources"), {recursive: true});
+            const cached = JSON.stringify({schema: "plugin-sources.updates/v1", checkedAt: 1, plugins: {}, atoms: {"vuejs/core": atom}, infos: {"vuejs/core": {[stable]: info, [rc]: info}}, git: {}});
+            await writeFile(updatesFile(root), cached);
+
+            const outdated = await json(["plugin", "outdated", "--state-root", root], testEnv);
+
+            expect(outdated).toMatchObject({exit: 0, result: {ok: true, plugins: [{id: ID, latest: "1.1.0"}]}});
+            expect(github.requests.filter((request) => request.path.endsWith("releases.atom"))[0]!.ifNoneMatch).toBe(github.etag);
+            expect(github.downloads).toEqual([]);
+            expect(await readFile(updatesFile(root), "utf8")).toBe(cached);
+        }, 60_000);
+
+        it("pin 之后不检查也不更新；unpin 之后跟踪最新版本", async () => {
+            const {github, root} = await installedOld();
+            put(github, stable, "1.1.0");
+
+            expect(await json(["plugin", "pin", ID, "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, pinned: true, plugin: {id: ID, pinned: true}}});
+            expect((await registryOf(root)).plugins[ID]!.pinned).toBe(true);
+            expect(await json(["plugin", "outdated", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, plugins: []}});
+            expect(atomRequests(github)).toBe(0);
+            expect(await json(["plugin", "update", ID, "--state-root", root], testEnv)).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+
+            expect(await json(["plugin", "unpin", ID, "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, pinned: false}});
+            expect(await json(["plugin", "outdated", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, plugins: [{id: ID, latest: "1.1.0"}]}});
+            expect(await json(["plugin", "pin", "example.nothing", "--state-root", root], testEnv)).toMatchObject({exit: 1, result: {ok: false, code: "not-installed"}});
+        }, 90_000);
+
+        it("安装目录被改过：update 没有 --yes 以 2 退出、码 confirmation-required、不动登记表；加 --yes 才更新；没装的 id not-installed", async () => {
+            const {github, root} = await installedOld();
+            put(github, stable, "1.1.0");
+            await writeFile(join(root, "plugins", ID, "1.0.0", "notes.txt"), "手改的");
+
+            const asked = await json(["plugin", "update", ID, "--state-root", root], testEnv);
+            expect(asked).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required", updated: [], preview: {modified: true}}});
+            expect((await registryOf(root)).plugins[ID]).toMatchObject({version: "1.0.0", pendingVersion: null});
+
+            expect(await json(["plugin", "update", ID, "--yes", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, updated: [{id: ID, to: "1.1.0"}]}});
+            expect(await json(["plugin", "update", "example.nothing", "--state-root", root], testEnv)).toMatchObject({exit: 1, result: {ok: false, code: "not-installed"}});
+        }, 90_000);
+    });
 });
 
 /** 测试用的 git：不读开发者本机的全局配置，只管造仓库。 */

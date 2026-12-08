@@ -40,10 +40,14 @@ export interface AcquireOptions {
     /** 测试用：来自应答的地址也按用户的规则（`download` 的 `relaxRemote`）。 */
     readonly relaxRemote?: boolean;
     readonly now?: () => number;
+    /** 更新时已装插件的 id：取到的是别的插件时 `package-invalid`（仓库换了东西）。 */
+    readonly expectId?: string;
 }
 
 export interface Acquisition {
     readonly ok: true;
+    /** 取到的插件版本（选出的最新兼容版本）；一键更新拿它与已装版本比，判断有没有更新。 */
+    readonly version: string;
     /** 装上后登记表里的来源记录，服务端自己得出。 */
     readonly origin: Origin;
     /** 用户指定了版本、标签、分支或提交：装上即固定（输出 12）。 */
@@ -78,6 +82,7 @@ async function acquireGithub(spec: Extract<RemoteSpec, {readonly kind: "github"}
         fetch: options.fetch,
         mirrors: options.mirrors,
         current: null,
+        ...(options.expectId === undefined ? {} : {expectId: options.expectId}),
         ...(options.signal === undefined ? {} : {signal: options.signal}),
         ...(options.cache === undefined ? {} : {cache: options.cache}),
         ...(options.relaxRemote === undefined ? {} : {relaxRemote: options.relaxRemote}),
@@ -89,6 +94,7 @@ async function acquireGithub(spec: Extract<RemoteSpec, {readonly kind: "github"}
     const plan = latest.fetch;
     return {
         ok: true,
+        version: latest.version,
         origin: githubOrigin(plan),
         pinned: spec.sel !== null,
         fill: async (directory, signal) => {
@@ -124,6 +130,7 @@ async function acquireGit(spec: Extract<RemoteSpec, {readonly kind: "git"}>, opt
             mirrors: options.mirrors,
             into: join(scratch, "clone"),
             current: null,
+            ...(options.expectId === undefined ? {} : {expectId: options.expectId}),
             ...(options.route === undefined ? {} : {route: options.route}),
             ...(options.signal === undefined ? {} : {signal: options.signal}),
         });
@@ -138,6 +145,7 @@ async function acquireGit(spec: Extract<RemoteSpec, {readonly kind: "git"}>, opt
         const from = resolved.directory;
         return {
             ok: true,
+            version: resolved.manifest.version,
             origin: resolved.origin,
             pinned: resolved.pinned,
             release,

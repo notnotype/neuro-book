@@ -40,6 +40,22 @@ const StageOutput = Type.Object({
     origin: OriginSchema,
     hint: Type.Optional(Type.String()),
 }, {additionalProperties: false});
+/**
+ * `checkUpdates` 的结果（plugin-sources 输出 17）：`checkedAt` 是上次检查结束的时刻（毫秒），一次也没查成过为 null；`throttled`
+ * 为真表示距上次手动检查不满一分钟，没有联网，各插件的结果以 `list` 为准。检查本身的失败记在各插件的结果里，不是这里的错误。
+ */
+const CheckUpdatesOutput = Type.Object({checkedAt: Type.Union([Type.Number(), Type.Null()]), throttled: Type.Boolean()}, {additionalProperties: false});
+/**
+ * `stageUpdate` 的结果（plugin-sources 输出 18）：重新求过最新兼容版本，没有比已装版本新的是 `upToDate: true`；否则已暂存，
+ * 交回 `upload` 与 `origin`，之后用 `inspect({upload})` 取预览（只会是升级）、`install({upload})` 安装。
+ */
+const StageUpdateOutput = Type.Object({
+    upToDate: Type.Boolean(),
+    upload: Type.Optional(Type.String({minLength: 1})),
+    origin: Type.Optional(OriginSchema),
+}, {additionalProperties: false});
+const SetPinnedInput = Type.Object({id: Type.String({minLength: 1}), pinned: Type.Boolean()}, {additionalProperties: false});
+const stageUpdateFailureDetails = {...sourceFailureDetails, "not-installed": FailureDetail, "registry-failed": FailureDetail} as const;
 const RestartInput = Type.Object({force: Type.Boolean()}, {additionalProperties: false});
 /**
  * 立即重启的失败（plugin-install 的“失败与恢复”）：`restart-unavailable` 没有托管宿主或在安全模式（`list` 的 `restart.reason` 已说明，
@@ -62,6 +78,9 @@ export const pluginsRegistryContract = defineRemoteService({
         inspect: {input: SourceInput, output: InstallPreviewSchema, effect: "read", errors: installFailureDetails},
         install: {input: SourceInput, output: One, effect: "write", errors: installFailureDetails},
         stage: {input: StageInput, output: StageOutput, effect: "write", errors: sourceFailureDetails},
+        checkUpdates: {input: Type.Object({}, {additionalProperties: false}), output: CheckUpdatesOutput, effect: "write", errors: {"registry-failed": FailureDetail}},
+        stageUpdate: {input: IdInput, output: StageUpdateOutput, effect: "write", errors: stageUpdateFailureDetails},
+        setPinned: {input: SetPinnedInput, output: One, effect: "write", errors: manageFailureDetails},
         enable: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},
         disable: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},
         uninstall: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},

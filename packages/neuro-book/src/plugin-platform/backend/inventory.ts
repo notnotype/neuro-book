@@ -57,6 +57,22 @@ export interface PluginInventory {
     install(sourcePath: string, options?: InstallOptions): Promise<InventoryResult<PluginListItem, InstallFailureCode>>;
     setEnabled(id: string, enabled: boolean): Promise<InventoryResult<PluginListItem, ManageFailureCode>>;
     uninstall(id: string): Promise<InventoryResult<PluginListItem, ManageFailureCode>>;
+    /**
+     * 固定或取消固定（plugin-sources 输出 12）：只改登记表里的 `pinned`，下一次启动不受影响。取消固定之后，分支或提交来源改为
+     * 跟踪最新的 semver 标签：检查与更新本来就只看来源的仓库或地址，不看装时的标签、分支或提交，所以不需要另存。
+     */
+    setPinned(id: string, pinned: boolean): Promise<InventoryResult<PluginListItem, ManageFailureCode>>;
+    /** 检查与更新要用的登记表内容：每个第三方插件的目标版本、来源、是否固定与状态；只读。 */
+    targets(): Promise<InventoryResult<ReadonlyArray<RegistryTarget>, "registry-failed">>;
+}
+
+/** `targets` 的一项：登记表里这个插件的目标版本（`pendingVersion ?? version`）、来源与是否固定。 */
+export interface RegistryTarget {
+    readonly id: string;
+    readonly version: string;
+    readonly origin: Origin;
+    readonly pinned: boolean;
+    readonly state: "enabled" | "disabled" | "uninstalling";
 }
 
 /** 服务端宿主提供的宿主能力，应用的插件管理界面（插件页的远程服务）经它实现。服务 id 不带应用名：它属于通用的插件管理。 */
@@ -463,6 +479,22 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
             if (result.ok) options.record({level: "info", event: `plugins.${enabled ? "enable" : "disable"}`, message: `${id} 将在下一次启动时${enabled ? "启用" : "禁用"}`, data: {id}});
             return result;
         }),
+        setPinned: (id, pinned) => serial(async () => {
+            if (isBuiltin(id)) return failure("builtin-fixed", "内置插件没有来源，不能固定");
+            const result = await update((record) => {
+                const entry = record.plugins[id];
+                if (entry === undefined) return failure("not-installed", `没有安装 ${id}`);
+                if (entry.state === "uninstalling") return failure("uninstall-pending", `${id} 正在卸载，重启后再操作`);
+                return {ok: true, value: entry.pinned === pinned ? null : {...entry, pinned}};
+            }, id);
+            if (result.ok) options.record({level: "info", event: pinned ? "plugins.pin" : "plugins.unpin", message: `${id} 已${pinned ? "固定" : "取消固定"}`, data: {id}});
+            return result;
+        }),
+        targets: async () => {
+            const read = await readRecord(root, options.profile);
+            if (!read.ok) return failure("registry-failed", read.detail);
+            return {ok: true, value: Object.entries(read.record.plugins).map(([id, entry]) => ({id, version: targetOf(entry).version, origin: entry.origin, pinned: entry.pinned, state: entry.state})).sort(byId)};
+        },
         uninstall: (id) => serial(async () => {
             if (isBuiltin(id)) return failure("builtin-fixed", "内置插件不能卸载");
             const result = await update((record) => {

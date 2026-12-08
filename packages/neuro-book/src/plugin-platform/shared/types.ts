@@ -40,7 +40,7 @@ export const PluginListItemSchema = Type.Object({
     notLoaded: Type.Union([NotLoadedSchema, Type.Null()]),
     /**
      * 第三方插件的来源记录（目标版本的）与是否固定（plugin-sources 输出 12、边界与兼容）；内置插件没有这两项。检查结果 `update`
-     * 随检查更新（w00038 t03 切片 6）加进来，这一版还没有。
+     * 只在 `list` 的条目上有（`PluginListEntrySchema`）。
      */
     origin: Type.Optional(OriginSchema),
     pinned: Type.Optional(Type.Boolean()),
@@ -104,6 +104,16 @@ export type PluginProblem = Static<typeof PluginProblemSchema>;
  * 列表里的一项：插件管理的条目加上给人看的名字、说明与此刻的问题。只有 `list` 返回它；安装、启停、卸载的结果下一次启动才
  * 生效，它们返回不带运行状态的 `PluginListItem`。
  */
+/** 一个插件的检查结果：最新兼容版本、比已装版本新的最新不兼容版本、检查时刻（毫秒）与失败（码与说明）。 */
+export const UpdateInfoSchema = Type.Object({
+    latest: Type.Union([Type.String({minLength: 1}), Type.Null()]),
+    newestIncompatible: Type.Union([Type.String({minLength: 1}), Type.Null()]),
+    checkedAt: Type.Number(),
+    error: Type.Union([Type.Object({code: Type.String(), detail: Type.String()}, {additionalProperties: false}), Type.Null()]),
+}, {additionalProperties: false});
+
+export type UpdateInfoWire = Static<typeof UpdateInfoSchema>;
+
 export const PluginListEntrySchema = Type.Object({
     ...PluginListItemSchema.properties,
     /** 清单的显示名与说明；内置插件没有清单，为 null。 */
@@ -111,6 +121,11 @@ export const PluginListEntrySchema = Type.Object({
     description: Type.Union([Type.String(), Type.Null()]),
     /** 服务端实例里的问题（浏览器一侧的由窗口自己查）；按入口、贡献点与 id 排好。 */
     problems: Type.Array(PluginProblemSchema),
+    /**
+     * 第三方插件的检查更新结果（plugin-sources 输出 16）：没有检查（本地来源、已固定、卸载中）、还没查过或目标版本与来源已变而
+     * 结果作废时为 null。内置插件没有这一项。
+     */
+    update: Type.Optional(Type.Union([UpdateInfoSchema, Type.Null()])),
 }, {additionalProperties: false});
 
 export type PluginListEntry = Static<typeof PluginListEntrySchema>;
@@ -131,14 +146,16 @@ export const PluginListSchema = Type.Object({
     safeMode: Type.Boolean(),
     /** 立即重启可不可用；插件管理（`inventory`）不知道，由插件的服务端入口按宿主能力补上。 */
     restart: RestartAvailabilitySchema,
+    /** 上次检查更新结束的时刻（毫秒）；没查过为 null。插件管理（`inventory`）不知道，由插件的服务端入口补上。 */
+    checkedAt: Type.Union([Type.Number(), Type.Null()]),
     /** 内置插件在前、第三方插件在后，各自按 id 排序；界面照这个顺序画。 */
     plugins: Type.Array(PluginListEntrySchema),
 }, {additionalProperties: false});
 
 export type PluginList = Static<typeof PluginListSchema>;
 
-/** 插件管理（`inventory.list`）交回的列表：不含 `restart`，那是宿主的事。 */
-export type InventoryList = Omit<PluginList, "restart">;
+/** 插件管理（`inventory.list`）交回的列表：不含 `restart` 与 `checkedAt`，那是宿主的事。 */
+export type InventoryList = Omit<PluginList, "restart" | "checkedAt">;
 
 /**
  * 换版本之后、重启时会受阻的插件入口（plugin-install.md 输出 8.1）：版本不在别的插件 `pluginVersions` 的范围里，或经必需依赖

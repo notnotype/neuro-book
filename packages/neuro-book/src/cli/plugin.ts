@@ -19,13 +19,16 @@ import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure, PluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
 import {acquireRemote, failureOfThrown} from "nbook/plugin-platform/backend/sources/acquire";
+import type {Acquisition} from "nbook/plugin-platform/backend/sources/acquire";
 import type {SourceFailure} from "nbook/plugin-platform/backend/sources/failure";
 import {parseSourceSpec} from "nbook/plugin-platform/backend/sources/spec";
+import {createUpdateChecker, hasUpdate, openUpdateStore, prepareUpdate} from "nbook/plugin-platform/backend/sources/updates";
+import type {UpdateEntry, UpdateTarget} from "nbook/plugin-platform/backend/sources/updates";
 import {NO_INSTALLED_PLUGINS, previewInstalledPlugins} from "nbook/plugin-platform/backend/startup";
 import type {StartupPlugins} from "nbook/plugin-platform/backend/startup";
-import {originSourceChanged} from "nbook/plugin-platform/shared/origin";
 import type {Origin} from "nbook/plugin-platform/shared/origin";
 import type {ContributionSummary} from "nbook/plugin-platform/shared/package-format";
+import {hasReminders, remindersOf} from "nbook/plugin-platform/shared/update-reminders";
 import type {InstallPreview, PendingChange, PluginListEntry} from "nbook/plugin-platform/shared/types";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {queryNeuroBook} from "nbook/server/instance";
@@ -207,14 +210,18 @@ function contributesText(summary: ContributionSummary): string {
     return parts.length === 0 ? "没有贡献" : parts.join("、");
 }
 
-/** 预览里需要用户留意的几件事（plugin-sources 输出 11、14）；只提醒，不挡安装。 */
+/**
+ * 预览里需要用户留意的几件事（plugin-sources 输出 11、14）的文字；是哪几件由与插件页共用的 `remindersOf` 判断，这里只管措辞。
+ * 重启后会受阻的插件另有一段，不在这里。
+ */
 function warningsOf(preview: InstallPreview): string[] {
+    const reminders = remindersOf(preview);
     return [
-        ...(preview.originFrom !== null && originSourceChanged(preview.originFrom, preview.origin) ? [`来源变了：已装的来自 ${originText(preview.originFrom)}`] : []),
-        ...(preview.modified ? ["安装目录里的文件与安装时不同，安装会替换它们。"] : []),
-        ...(preview.repositoryChanged ? ["代码仓库地址与已装版本不同。"] : []),
-        ...(preview.addedContributions.serverCode ? ["新版本新增了服务端代码。"] : []),
-        ...(preview.addedContributions.agentTools > 0 ? [`新版本新增了 ${String(preview.addedContributions.agentTools)} 个 Agent 工具。`] : []),
+        ...(reminders.sourceChanged && preview.originFrom !== null ? [`来源变了：已装的来自 ${originText(preview.originFrom)}`] : []),
+        ...(reminders.modified ? ["安装目录里的文件与安装时不同，安装会替换它们。"] : []),
+        ...(reminders.repositoryChanged ? ["代码仓库地址与已装版本不同。"] : []),
+        ...(reminders.addedServerCode ? ["新版本新增了服务端代码。"] : []),
+        ...(reminders.addedAgentTools > 0 ? [`新版本新增了 ${String(reminders.addedAgentTools)} 个 Agent 工具。`] : []),
     ];
 }
 
@@ -258,6 +265,11 @@ async function withSource<T>(context: PluginContext, text: string, run: (directo
     const network = await cliNetwork(context.stateRoot);
     const acquired = await acquireRemote(spec, {profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: network.mirrors, relaxRemote: network.relaxRemote});
     if (!acquired.ok) throw sourceFailed(acquired);
+    return runAcquired(acquired, run);
+}
+
+/** 把取得的包放进系统临时目录再跑 `run`，用完删掉；来源与固定取自取得的结果。结束时释放 git 来源的克隆目录。 */
+async function runAcquired<T>(acquired: Acquisition, run: (directory: string, options: InstallOptions) => Promise<T>): Promise<T> {
     try {
         return await inScratch(async (scratch) => {
             const directory = join(scratch, "package");
@@ -286,27 +298,32 @@ async function inScratch<T>(task: (scratch: string) => Promise<T>): Promise<T> {
     }
 }
 
+/** 与确认框同一组信息：做什么、发布者、来源、仓库、贡献，再接上要留意的事、降级说明与受阻的插件。 */
+function previewLines(preview: InstallPreview, installOptions: InstallOptions): string[] {
+    const {id, version, installed, relation, blocked, unchecked} = preview;
+    return [
+        relation === "install" ? `安装 ${id}@${version}` : relation === "same-content" ? `更新 ${id}@${version} 的来源记录（内容与已装版本相同，不复制文件）` : `${relation === "upgrade" ? "升级" : "降级"} ${id}：${installed ?? ""} → ${version}`,
+        `发布者：${preview.publisher}${preview.displayName === null ? "" : `；显示名：${preview.displayName}`}`,
+        `来源：${originText(preview.origin)}${installOptions.pinned === true ? "（指定了版本，装上即固定）" : ""}`,
+        ...(preview.repository === null ? [] : [`代码仓库：${preview.repository}`]),
+        `带有：${contributesText(preview.contributes)}`,
+        ...warningsOf(preview),
+        ...(relation === "downgrade" ? ["降级后新版本迁移过的插件数据可能读不了。"] : []),
+        ...(blocked.length === 0 ? [] : ["重启后会受阻的插件：", ...blocked.map((item) => `  - ${item.plugin}（${item.entries.join("、")}）：${item.reason}${item.range === undefined ? "" : ` 要求 ${item.range}`}`)]),
+        ...(unchecked.length === 0 ? [] : [`清单读不了、没有核对的插件：${unchecked.join("、")}`]),
+    ];
+}
+
 export function installPlugin(context: PluginContext, source: string, options: {readonly yes: boolean}): Promise<void> {
     return withInventory(context, ({inventory}) => withSource(context, source, async (folder, installOptions) => {
         const preview = await inventory.inspect(folder, installOptions);
         if (!preview.ok) throw withHint(failed(preview), preview.code);
-        const {id, version, installed, relation, blocked, unchecked} = preview.value;
+        const {relation, blocked} = preview.value;
         context.output.hint(TRUST);
-        const warnings = warningsOf(preview.value);
-        const lines = [
-            relation === "install" ? `安装 ${id}@${version}` : relation === "same-content" ? `更新 ${id}@${version} 的来源记录（内容与已装版本相同，不复制文件）` : `${relation === "upgrade" ? "升级" : "降级"} ${id}：${installed ?? ""} → ${version}`,
-            `发布者：${preview.value.publisher}${preview.value.displayName === null ? "" : `；显示名：${preview.value.displayName}`}`,
-            `来源：${originText(preview.value.origin)}${installOptions.pinned === true ? "（指定了版本，装上即固定）" : ""}`,
-            ...(preview.value.repository === null ? [] : [`代码仓库：${preview.value.repository}`]),
-            `带有：${contributesText(preview.value.contributes)}`,
-            ...warnings,
-            ...(relation === "downgrade" ? ["降级后新版本迁移过的插件数据可能读不了。"] : []),
-            ...(blocked.length === 0 ? [] : ["重启后会受阻的插件：", ...blocked.map((item) => `  - ${item.plugin}（${item.entries.join("、")}）：${item.reason}${item.range === undefined ? "" : ` 要求 ${item.range}`}`)]),
-            ...(unchecked.length === 0 ? [] : [`清单读不了、没有核对的插件：${unchecked.join("、")}`]),
-        ];
+        const lines = previewLines(preview.value, installOptions);
         // 与确认框同一组要用户留意的事（plugin-sources 输出 11、20）：降级、有受阻插件，或来源变了、安装目录被改过、仓库地址变了、
         // 新增服务端代码或 Agent 工具。没有 `--yes` 时只打印，不安装。
-        if ((relation === "downgrade" || blocked.length > 0 || warnings.length > 0) && !options.yes) {
+        if ((relation === "downgrade" || blocked.length > 0 || hasReminders(remindersOf(preview.value))) && !options.yes) {
             throw new CliFailure("confirmation-required", `${lines.join("\n")}\n要继续，加 --yes 再运行一次。`, 2, {preview: preview.value, origin: preview.value.origin});
         }
         const done = await inventory.install(folder, installOptions);
@@ -336,4 +353,132 @@ export function uninstallPlugin(context: PluginContext, id: string): Promise<voi
         if (!done.ok) throw failed(done);
         context.output.result(`${id} 已标记为卸载，${RESTART}插件的私有数据保留。`, {plugin: done.value, restartRequired: true});
     });
+}
+
+// ---------------------------------------------------------------- 检查更新、更新、固定
+
+/**
+ * 命令行的检查更新环境：登记表里的目标、命令行自己的网络出口，以及服务端写的检查状态（只读，当缓存用：Atom 的 ETag 与包说明
+ * 让重复检查只为新标签发请求）。命令行自己的检查结果只留在这一次命令里，不写回状态文件——那个文件只有服务端写
+ * （plugin-sources“副作用与数据”）。
+ */
+async function updateEnvironment(context: PluginContext, inventory: PluginInventory) {
+    const targets = await inventory.targets();
+    if (!targets.ok) throw failed(targets);
+    const network = await cliNetwork(context.stateRoot);
+    const store = await openUpdateStore(join(context.stateRoot, "plugin-sources", "updates.json"), {readOnly: true});
+    const acquireOptions = {profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: network.mirrors, relaxRemote: network.relaxRemote, cache: store};
+    const checker = createUpdateChecker({store, profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: () => network.mirrors, relaxRemote: network.relaxRemote, now: () => Date.now()});
+    return {targets: targets.value, checker, acquireOptions};
+}
+
+/** 检查结果里值得列出的：可更新、只有不兼容的新版本、检查失败。 */
+function reportable(target: UpdateTarget, entry: UpdateEntry): boolean {
+    return hasUpdate({latest: entry.latest, newestIncompatible: entry.newestIncompatible, checkedAt: entry.checkedAt, error: entry.error}, target.version) || entry.newestIncompatible !== null || entry.error !== null;
+}
+
+/** `plugin outdated`：立即检查（不受自动检查开关与 24 小时的限制），列出可更新、只有不兼容新版本与检查失败的插件。 */
+export function outdatedPlugins(context: PluginContext): Promise<void> {
+    return withInventory(context, async ({inventory}) => {
+        const {targets, checker} = await updateEnvironment(context, inventory);
+        const checked = await checker.check(targets);
+        const rows = checked.flatMap(({id, entry}) => {
+            const target = targets.find((candidate) => candidate.id === id)!;
+            return reportable(target, entry) ? [{target, entry}] : [];
+        });
+        const plugins = rows.map(({target, entry}) => ({
+            id: target.id,
+            installed: target.version,
+            latest: entry.latest,
+            newestIncompatible: entry.newestIncompatible,
+            error: entry.error,
+        }));
+        const text = rows.length === 0
+            ? "没有可更新的插件。"
+            : rows.map(({target, entry}) => {
+                const upgrade = hasUpdate({latest: entry.latest, newestIncompatible: entry.newestIncompatible, checkedAt: entry.checkedAt, error: entry.error}, target.version);
+                const notes = [
+                    ...(upgrade ? [`可更新到 ${entry.latest ?? ""}`] : []),
+                    ...(entry.newestIncompatible === null ? [] : [`${entry.newestIncompatible} 要求更新 ${NEUROBOOK_PROFILE.productName}`]),
+                    ...(entry.error === null ? [] : [`检查失败（${entry.error.code}）：${entry.error.detail}`]),
+                ];
+                return `${target.id}  ${target.version}  ${notes.join("；")}`;
+            }).join("\n");
+        context.output.result(text, {plugins});
+    });
+}
+
+/** `plugin pin`、`plugin unpin`：只改登记表里的固定，不需要重启。 */
+export function setPluginPinned(context: PluginContext, id: string, pinned: boolean): Promise<void> {
+    return withInventory(context, async ({inventory}) => {
+        const done = await inventory.setPinned(id, pinned);
+        if (!done.ok) throw failed(done);
+        const text = pinned
+            ? `${id} 已固定在 ${done.value.version}，不再检查更新；取消固定用 nbook plugin unpin ${id}。`
+            : `${id} 已取消固定，之后检查与更新会跟踪来源的最新版本。`;
+        context.output.result(text, {plugin: done.value, pinned});
+    });
+}
+
+interface UpdatedPlugin {
+    readonly id: string;
+    readonly from: string;
+    readonly to: string;
+}
+
+/**
+ * `plugin update [id…] [--yes]`：不给 id 时先立即检查，更新全部可更新的；给了 id 就只更新它们（重新求最新版本，不看检查结果）。
+ * 逐个进行，遇到要确认的（降级以外的 plugin-sources 输出 11 提醒、有受阻的插件）而没有 `--yes` 就停下，已经更新好的不回滚，
+ * 失败码 `confirmation-required` 的 `updated` 字段列出它们；遇到来源失败同样停下。更新写进登记表，重启后生效。
+ */
+export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>, options: {readonly yes: boolean}): Promise<void> {
+    return withInventory(context, async ({inventory}) => {
+        const {targets, checker, acquireOptions} = await updateEnvironment(context, inventory);
+        for (const id of ids) {
+            if (!targets.some((target) => target.id === id)) throw new CliFailure("not-installed", `没有安装第三方插件 ${id}`, 1);
+        }
+        let chosen: UpdateTarget[];
+        if (ids.length > 0) {
+            chosen = ids.map((id) => targets.find((target) => target.id === id)!);
+        } else {
+            const checked = await checker.check(targets);
+            chosen = checked.flatMap(({id, entry}) => {
+                const target = targets.find((candidate) => candidate.id === id)!;
+                return hasUpdate({latest: entry.latest, newestIncompatible: entry.newestIncompatible, checkedAt: entry.checkedAt, error: entry.error}, target.version) ? [target] : [];
+            });
+        }
+        const updated: UpdatedPlugin[] = [];
+        const upToDate: string[] = [];
+        for (const target of chosen) {
+            const prepared = await prepareUpdate(target, acquireOptions);
+            if (!prepared.ok) throw stoppedAfter(sourceFailed(prepared), updated);
+            if (prepared.upToDate) {
+                upToDate.push(target.id);
+                continue;
+            }
+            await runAcquired(prepared.acquisition, async (folder, installOptions) => {
+                const preview = await inventory.inspect(folder, installOptions);
+                if (!preview.ok) throw stoppedAfter(withHint(failed(preview), preview.code), updated);
+                const lines = previewLines(preview.value, installOptions);
+                if ((preview.value.blocked.length > 0 || hasReminders(remindersOf(preview.value))) && !options.yes) {
+                    context.output.hint(TRUST);
+                    throw new CliFailure("confirmation-required", `${lines.join("\n")}\n要继续，加 --yes 再运行一次。${updated.length === 0 ? "" : `\n已经更新：${updated.map((item) => item.id).join("、")}（重启服务后生效）`}`, 2, {preview: preview.value, origin: preview.value.origin, updated});
+                }
+                const done = await inventory.install(folder, installOptions);
+                if (!done.ok) throw stoppedAfter(withHint(failed(done), done.code), updated);
+                context.output.hint(lines.join("\n"));
+                updated.push({id: target.id, from: target.version, to: preview.value.version});
+            });
+        }
+        const text = updated.length === 0
+            ? "没有需要更新的插件。"
+            : `${updated.map((item) => `${item.id}：${item.from} → ${item.to}`).join("\n")}\n已写入 ${context.stateRoot} 的插件登记表，${RESTART}`;
+        context.output.result(text, {updated, upToDate, stateRoot: context.stateRoot, restartRequired: updated.length > 0});
+    });
+}
+
+/** 停下的失败里带上已经更新好的插件：它们不回滚，调用方要知道。 */
+function stoppedAfter(failure: CliFailure, updated: ReadonlyArray<UpdatedPlugin>): CliFailure {
+    if (updated.length === 0) return failure;
+    return new CliFailure(failure.code, `${failure.message}\n已经更新：${updated.map((item) => item.id).join("、")}（重启服务后生效）`, failure.exitCode, {...failure.fields, updated});
 }

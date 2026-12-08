@@ -3,7 +3,12 @@
  *
  * 安装目录、登记表与本次启动的插件集合都归服务端宿主：宿主在装配插件之前就要确定集合，所以由它创建插件管理并作为宿主
  * 能力提供，本入口只做合同的输入输出与失败码映射。
+ *
+ * 另外在这里装配检查更新（plugin-sources 输出 15 到 18）：检查状态、检查器、手动与自动共用的检查服务、自动检查的定时器，
+ * 都随本入口的激活创建、随停止结束；`autoCheck` 与镜像表只读用户层。
  */
+
+import {join} from "node:path";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -17,20 +22,23 @@ import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure} from "nbook/plugin-platform/backend/inventory";
 import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
-import {createMemoryGithubCache} from "nbook/plugin-platform/backend/sources/github";
+import {createUpdateChecker, currentUpdate, openUpdateStore} from "nbook/plugin-platform/backend/sources/updates";
+import type {UpdateTarget} from "nbook/plugin-platform/backend/sources/updates";
 import {readMirrors} from "nbook/plugin-platform/shared/mirrors";
 import {pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
-import {serverRestartKey, startupEnvKey} from "nbook/shared/host";
+import {clockKey, serverRestartKey, startupEnvKey, stateRootKey} from "nbook/shared/host";
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
 import type {InstallFailureCode, ManageFailureCode} from "nbook/plugin-platform/shared/types";
 
 import {descriptor} from "../plugin";
 import {pluginsRegistryContract} from "../shared/contracts";
-import {mirrorsSetting, PLUGIN_SOURCES_TEST_ENV} from "../shared/settings";
+import {autoCheckSetting, mirrorsSetting, PLUGIN_SOURCES_TEST_ENV} from "../shared/settings";
 import {createPluginUploadRoutes} from "./upload-route";
-import {stageSource} from "./stage";
+import {stageSource, stageUpdate} from "./stage";
+import {createUpdateSchedule} from "./update-schedule";
+import {createUpdateService} from "./update-service";
 
 /** 安装与预览的失败：清单或目录无效时带上逐条问题，其余码只带说明。 */
 function refusedInstall(failure: InventoryFailure<InstallFailureCode>) {
@@ -85,10 +93,10 @@ export const pluginsBackendPlugin: PluginDefinition = {
         // 启动即激活：上传路由（`/api/nbook.plugins/uploads`）随入口挂上，插件页不必先发一次远程调用才有它。
         activationEvents: ["onStartup"],
         // 依赖诊断：诊断先于其余插件激活（docs/specs/runtime/server-host.md）。
-        dependencies: [{key: diagnosticsKey}, {key: pluginInventoryKey}, {key: pluginUploadsKey}, {key: serverRestartKey}, {key: networkKey}, {key: settingsKey}, {key: startupEnvKey}],
+        dependencies: [{key: diagnosticsKey}, {key: pluginInventoryKey}, {key: pluginUploadsKey}, {key: serverRestartKey}, {key: networkKey}, {key: settingsKey}, {key: startupEnvKey}, {key: clockKey}, {key: stateRootKey}],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
         remoteProvides: [pluginsRegistryContract],
-        activate: (context) => {
+        activate: async (context) => {
             const inventory = context.services.require(pluginInventoryKey);
             const uploads = context.services.require(pluginUploadsKey);
             const serverRestart = context.services.require(serverRestartKey);
@@ -96,8 +104,11 @@ export const pluginsBackendPlugin: PluginDefinition = {
             const network = context.services.require(networkKey);
             const settings = context.services.require(settingsKey);
             const relaxRemote = context.services.require(startupEnvKey).env[PLUGIN_SOURCES_TEST_ENV] === "1";
-            // 进程内的缓存：持久的检查状态（切片 6）接上之前，同一次运行里重复安装不必反复读 Atom。
-            const githubCache = createMemoryGithubCache();
+            const clock = context.services.require(clockKey);
+            // 检查状态（plugin-sources“副作用与数据”）：只有这里写它；Atom 与包说明的缓存也存在里面，安装与检查共用。
+            const store = await openUpdateStore(join(context.services.require(stateRootKey).path, "plugin-sources", "updates.json"), {
+                onSaveError: (error) => diagnostics.record({level: "warn", event: "plugins.update-state-write-failed", message: "写入插件检查更新的状态失败", error, source: {plugin: descriptor.id}}),
+            });
             /** 镜像表每次用时现读：用户改了设置，下一次下载就生效。不合格的项忽略并记一条诊断，不让整张表作废。 */
             const currentMirrors = () => {
                 const read = readMirrors(userLayerValue(settings, mirrorsSetting));
@@ -106,6 +117,36 @@ export const pluginsBackendPlugin: PluginDefinition = {
                 }
                 return read.mirrors;
             };
+            const checker = createUpdateChecker({
+                store,
+                profile: NEUROBOOK_PROFILE,
+                fetch: network.fetchFor(),
+                route: network.routeFor(),
+                mirrors: currentMirrors,
+                relaxRemote,
+                now: () => clock.now(),
+                // 失败只进检查状态与诊断，不打扰用户（plugin-sources 输出 15）。
+                onFailure: (failure, target) => diagnostics.record({level: "warn", event: "plugins.update-check-failed", message: `检查 ${target.id} 的更新失败`, data: {id: target.id, code: failure.code, detail: failure.detail}, source: {plugin: descriptor.id}}),
+            });
+            const registryTargets = async (): Promise<ReadonlyArray<UpdateTarget>> => {
+                const read = await inventory.targets();
+                if (!read.ok) throw new Error(read.detail);
+                return read.value;
+            };
+            const updates = createUpdateService({store, checker, targets: registryTargets, now: () => clock.now()});
+            const schedule = createUpdateSchedule({
+                clock,
+                enabled: () => userLayerValue(settings, autoCheckSetting) === true,
+                lastCheckedAt: () => store.checkedAt(),
+                check: () => updates.check("auto"),
+                onError: (error) => diagnostics.record({level: "warn", event: "plugins.update-check-failed", message: "自动检查插件更新出错", error, source: {plugin: descriptor.id}}),
+            });
+            // 停止时先停定时器再中止进行中的检查，不等它们自然结束。
+            context.onStop(async () => {
+                await schedule.stop();
+                await updates.stop();
+            });
+            schedule.start();
             /** 上传的文件夹失效了（不存在、已删、已过期）：和路径不存在一样是 `path-rejected`。 */
             const expired = {ok: false as const, code: "path-rejected" as const, detail: {detail: "上传已失效，重新拖入文件夹"}};
             const ambiguous = {ok: false as const, code: "path-rejected" as const, detail: {detail: "要给 path 或 upload 其中一个"}};
@@ -116,7 +157,16 @@ export const pluginsBackendPlugin: PluginDefinition = {
                         list: async () => {
                             const listed = await inventory.list();
                             const restart = serverRestart.available ? {available: true} : {available: false, reason: serverRestart.unavailableReason ?? "not-supervised" as const};
-                            return listed.ok ? {ok: true as const, value: {...listed.value, restart}} : {ok: false as const, code: "registry-failed" as const, detail: {detail: listed.detail}};
+                            if (!listed.ok) return {ok: false as const, code: "registry-failed" as const, detail: {detail: listed.detail}};
+                            // 第三方项带上检查结果；目标版本或来源变了的结果作废，读出来是 null（plugin-sources 输出 16）。
+                            const targets = await inventory.targets();
+                            const byId = new Map(targets.ok ? targets.value.map((target) => [target.id, target]) : []);
+                            const plugins = listed.value.plugins.map((entry) => {
+                                if (entry.source !== "third-party") return entry;
+                                const target = byId.get(entry.id);
+                                return {...entry, update: target === undefined ? null : currentUpdate(store, target)};
+                            });
+                            return {ok: true as const, value: {...listed.value, plugins, restart, checkedAt: store.checkedAt()}};
                         },
                         inspect: async (input) => {
                             if ((input.path === undefined) === (input.upload === undefined)) return ambiguous;
@@ -149,7 +199,7 @@ export const pluginsBackendPlugin: PluginDefinition = {
                                 fetch: network.fetchFor(),
                                 route: network.routeFor(),
                                 mirrors: currentMirrors(),
-                                cache: githubCache,
+                                cache: store,
                                 relaxRemote,
                                 signal: AbortSignal.any([ctx.signal, context.signal]),
                             });
@@ -157,6 +207,38 @@ export const pluginsBackendPlugin: PluginDefinition = {
                             return staged.code === "rate-limited"
                                 ? {ok: false as const, code: staged.code, detail: {detail: staged.detail, retryAt: staged.retryAt ?? null}}
                                 : {ok: false as const, code: staged.code, detail: {detail: staged.detail}};
+                        },
+                        checkUpdates: async () => {
+                            try {
+                                return {ok: true as const, value: await updates.check("manual")};
+                            } catch (error) {
+                                diagnostics.record({level: "warn", event: "plugins.update-check-failed", message: "检查插件更新出错", error, source: {plugin: descriptor.id}});
+                                return {ok: false as const, code: "registry-failed" as const, detail: {detail: error instanceof Error ? error.message : String(error)}};
+                            }
+                        },
+                        stageUpdate: async ({id}, ctx) => {
+                            const targets = await inventory.targets();
+                            if (!targets.ok) return {ok: false as const, code: "registry-failed" as const, detail: {detail: targets.detail}};
+                            const target = targets.value.find((candidate) => candidate.id === id);
+                            if (target === undefined) return {ok: false as const, code: "not-installed" as const, detail: {detail: `没有安装第三方插件 ${id}`}};
+                            if (target.state === "uninstalling") return {ok: false as const, code: "source-invalid" as const, detail: {detail: `${id} 正在卸载，重启后再更新`}};
+                            const staged = await stageUpdate(target, {
+                                uploads,
+                                fetch: network.fetchFor(),
+                                route: network.routeFor(),
+                                mirrors: currentMirrors(),
+                                cache: store,
+                                relaxRemote,
+                                signal: AbortSignal.any([ctx.signal, context.signal]),
+                            });
+                            if (staged.ok) return {ok: true as const, value: staged.upToDate ? {upToDate: true} : {upToDate: false, upload: staged.upload, origin: staged.origin}};
+                            return staged.code === "rate-limited"
+                                ? {ok: false as const, code: staged.code, detail: {detail: staged.detail, retryAt: staged.retryAt ?? null}}
+                                : {ok: false as const, code: staged.code, detail: {detail: staged.detail}};
+                        },
+                        setPinned: async ({id, pinned}) => {
+                            const done = await inventory.setPinned(id, pinned);
+                            return done.ok ? {ok: true as const, value: {plugin: done.value}} : refusedManage(done);
                         },
                         enable: async ({id}) => {
                             const enabled = await inventory.setEnabled(id, true);
