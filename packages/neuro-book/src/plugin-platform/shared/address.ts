@@ -101,3 +101,8 @@ export function addressProblem(url: URL, trust: Trust, relaxRemote = false): str
     if (url.protocol === "http:" && !isLocalAddress(url.hostname)) return "http 地址只能指向本机或内网地址，请用 https";
     return null;
 }
+
+/** 去掉文字里地址的凭据（`https://user:token@host/` 的 `user:token@`）：说明文字会进界面、日志与诊断，不能带着令牌。 */
+export function redactCredentials(text: string): string {
+    return text.replace(/(\/\/)[^/@\s]*@/gu, "$1***@");
+}

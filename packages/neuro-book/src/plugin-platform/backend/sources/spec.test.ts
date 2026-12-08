@@ -114,6 +114,22 @@ describe("git", () => {
         expect(invalid("http://example.com/o/r.git")).toBeTruthy();
     });
 
+    it("https 与 http 地址带用户名或口令一律拒绝（含 GitHub 与 git 的 https 地址），说明里不回显凭据；ssh 的用户名照收，口令不收", () => {
+        for (const text of ["https://user:secret@github.com/acme/nbook-tts", "https://secret@github.com/acme/nbook-tts", "git+https://user:secret@example.com/o/r.git#v1", "https://user:secret@gitlab.com/o/r.git", "http://user:secret@127.0.0.1/o/r.git", "git+http://secret@example.com/o/r"]) {
+            const detail = invalid(text);
+            expect(detail).toContain("用户名或口令");
+            expect(detail).not.toContain("secret");
+        }
+        expect(spec("git+ssh://git@example.com/o/r.git")).toEqual({kind: "git", url: "ssh://git@example.com/o/r.git", ref: null});
+        expect(spec("git@example.com:o/r.git")).toEqual({kind: "git", url: "git@example.com:o/r.git", ref: null});
+        const password = invalid("ssh://git:secret@example.com/o/r.git");
+        expect(password).toContain("口令");
+        expect(password).not.toContain("secret");
+        // `@` 在路径或片段里不是凭据。
+        expect(spec("https://github.com/acme/nbook-tts@1.2.0")).toEqual({kind: "github", repo: "acme/nbook-tts", sel: "1.2.0"});
+        expect(spec("git+https://example.com/o/r#v1@x")).toEqual({kind: "git", url: "https://example.com/o/r", ref: "v1@x"});
+    });
+
     it("主机、用户段或 ref 以 - 开头一律拒绝", () => {
         expect(invalid("git+https://-oProxyCommand=x/o/r")).toContain("-");
         expect(invalid("git+ssh://-oProxyCommand=touch/tmp/x/o/r")).toContain("-");

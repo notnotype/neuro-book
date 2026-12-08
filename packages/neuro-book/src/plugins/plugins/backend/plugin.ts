@@ -147,6 +147,7 @@ export const pluginsBackendPlugin: PluginDefinition = {
                             const staged = await stageSource(source, {
                                 uploads,
                                 fetch: network.fetchFor(),
+                                route: network.routeFor(),
                                 mirrors: currentMirrors(),
                                 cache: githubCache,
                                 relaxRemote,

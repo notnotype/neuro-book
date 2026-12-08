@@ -27,6 +27,7 @@ import type {Origin} from "../../shared/origin";
 import {checkPackageRange} from "../../shared/package-format";
 import type {PlatformProfile} from "../../shared/profile";
 import {compareVersions, isCanonicalVersion} from "../../shared/versions";
+import {redactCredentials} from "../../shared/address";
 import {pickMirror} from "../../shared/mirrors";
 import type {Mirror} from "../../shared/mirrors";
 import {collectCopyRange} from "../copy";
@@ -69,27 +70,26 @@ export type GitAddress = {readonly ok: true; readonly protocol: GitProtocol} | S
 export function classifyGitUrl(url: string): GitAddress {
     const bad = (detail: string): SourceFailure => failure("source-invalid", detail);
     if (url === "" || CONTROL.test(url)) return bad("git 地址不能为空，也不能含空白或控制字符");
-    if (url.startsWith("-")) return bad(`git 地址不能以 - 开头：${redact(url)}`);
+    if (url.startsWith("-")) return bad(`git 地址不能以 - 开头：${redactCredentials(url)}`);
     const scp = SCP_ADDRESS.exec(url);
     if (scp !== null && !/^[A-Za-z][A-Za-z0-9+.-]*:\/\//u.test(url)) {
         return scp[1]!.startsWith("-") ? bad(`主机不能以 - 开头：${scp[1]!}`) : {ok: true, protocol: "ssh"};
     }
     const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//u.exec(url)?.[1]?.toLowerCase();
-    if (scheme !== "https" && scheme !== "ssh" && scheme !== "file") return bad(`git 来源只收 https、ssh 与 git+file://：${redact(url)}`);
+    if (scheme !== "https" && scheme !== "ssh" && scheme !== "file") return bad(`git 来源只收 https、ssh 与 git+file://：${redactCredentials(url)}`);
     let parsed: URL;
     try {
         parsed = new URL(url);
     } catch {
-        return bad(`不是合法的地址：${redact(url)}`);
+        return bad(`不是合法的地址：${redactCredentials(url)}`);
     }
-    if (scheme !== "file" && (parsed.hostname === "" || parsed.hostname.startsWith("-"))) return bad(`地址里的主机不对：${redact(url)}`);
+    if (scheme !== "file" && (parsed.hostname === "" || parsed.hostname.startsWith("-"))) return bad(`地址里的主机不对：${redactCredentials(url)}`);
+    // 凭据不收（输出 4）：https 地址的用户名与口令会随请求发出、写进登记表；ssh 的用户名（`ssh://git@host/…`）是登录名，照收，口令不收。
+    if (scheme === "https" && (parsed.username !== "" || parsed.password !== "")) return bad(`地址里不能带用户名或口令：${redactCredentials(url)}`);
+    if (scheme === "ssh" && parsed.password !== "") return bad(`ssh 地址里不能带口令：${redactCredentials(url)}`);
     return {ok: true, protocol: scheme};
 }
 
-/** 去掉地址里的凭据（`https://user:token@host/` 的 `user:token@`）：错误说明会进界面与诊断。 */
-function redact(text: string): string {
-    return text.replace(/(\/\/)[^/@\s]*@/gu, "$1***@");
-}
 
 /**
  * https 地址经镜像表改写（每个前缀至多用一次，与下载共用 `pickMirror` 的规则），再按改写后的地址决定放行哪一种协议：
@@ -109,7 +109,7 @@ export function gitAddressFor(url: string, mirrors: ReadonlyArray<Mirror>): {rea
     }
     if (current.startsWith("http://")) return {url: current, protocol: "http"};
     if (current.startsWith("https://")) return {url: current, protocol: "https"};
-    return failure("source-invalid", `镜像把地址改写成了 git 不收的写法：${redact(current)}`);
+    return failure("source-invalid", `镜像把地址改写成了 git 不收的写法：${redactCredentials(current)}`);
 }
 
 // ---------------------------------------------------------------- 调用 git
@@ -235,7 +235,7 @@ const TERMINATION: Readonly<Record<"timeout" | "cancelled" | "too-large", OwnedP
 
 /** git 的错误输出尾部，给人看：去掉凭据与首尾空白，留最后几行。 */
 function stderrTail(stderr: string): string {
-    const lines = redact(stderr).split(/\r?\n/u).map((line) => line.trim()).filter((line) => line !== "");
+    const lines = redactCredentials(stderr).split(/\r?\n/u).map((line) => line.trim()).filter((line) => line !== "");
     return lines.slice(-6).join("；");
 }
 

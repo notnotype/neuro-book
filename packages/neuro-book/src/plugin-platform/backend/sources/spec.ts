@@ -7,6 +7,8 @@
 
 import {isPluginId} from "@notnotype/nb-runtime/plugin-manifest";
 
+import {redactCredentials} from "../../shared/address";
+
 export type SourceSpec =
     /** `file`：路径以插件包的扩展名结尾（插件包），否则是文件夹。 */
     | {readonly kind: "local"; readonly path: string; readonly file: boolean}
@@ -39,6 +41,8 @@ const REPO_NAME = "[A-Za-z0-9._-]+";
 const SHORT_GITHUB = new RegExp(`^(${OWNER})/(${REPO_NAME})(?:@(.+))?$`, "u");
 const SCP_GIT = /^[A-Za-z0-9._~-]+@([^:/\s]+):(?!\/\/)([^#\s]+)(?:#(.+))?$/u;
 const SEL_LIMIT = 128;
+/** `https://user:token@host/…`、`git+https://…`：authority 里有 `@` 就是带了凭据。ssh 的 `git@host` 是登录名，不在这里拦。 */
+const HTTP_CREDENTIALS = /^(?:git\+)?https?:\/\/[^/?#]*@/iu;
 
 const fail = (detail: string): SourceSpecResult => ({ok: false, code: "source-invalid", detail});
 const ok = (spec: SourceSpec, hint?: string): SourceSpecResult => (hint === undefined ? {ok: true, spec} : {ok: true, spec, hint});
@@ -140,6 +144,7 @@ function parseGit(text: string): SourceSpecResult | null {
     } catch {
         return fail(`不是合法的地址：${address}`);
     }
+    if (scheme === "ssh" && url.password !== "") return fail(`ssh 地址里不能带口令：${redactCredentials(address)}`);
     if (scheme !== "file") {
         if (url.hostname === "") return fail(`地址里没有主机：${address}`);
         const problem = gitHostProblem(url.hostname);
@@ -178,6 +183,9 @@ export function parseSourceSpec(input: string, options: SourceSpecOptions): Sour
             : ok({kind: "local", path: text, file: text.toLowerCase().endsWith(extension)}, `本机有这个路径，按路径安装；要装 GitHub 上的 ${shadowed[1]!}/${shadowed[2]!} 请写 github:${shadowed[1]!}/${shadowed[2]!}`);
     }
     if (/^\.{1,2}[\\/]/u.test(text) || text.toLowerCase().endsWith(extension)) return fail(`找不到路径：${text}`);
+
+    // https 与 http 地址带用户名或口令一律拒绝（输出 4）：令牌会写进登记表。放在各来源的解析之前，说明才讲得清楚；说明里不回显它。
+    if (HTTP_CREDENTIALS.test(text)) return fail(`地址里不能带用户名或口令：${redactCredentials(text)}`);
 
     // 2、3、4. GitHub、git、市场。git 的显式前缀先于 GitHub：`git+https://github.com/o/r` 是用户要走本机 git。
     for (const parse of [parseGit, parseGithub, parseMarket]) {

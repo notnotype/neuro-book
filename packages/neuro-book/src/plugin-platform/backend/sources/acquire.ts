@@ -7,6 +7,10 @@
  * 之后 `fill` 才下载、核对 sha256、解包，并核对包里的清单与包说明一致。
  */
 
+import {cp, mkdtemp, rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {basename, dirname, join} from "node:path";
+
 import {installedManifest} from "../version-dir";
 import type {Origin} from "../../shared/origin";
 import type {PlatformProfile} from "../../shared/profile";
@@ -17,6 +21,8 @@ import {failure, SourceFailureError} from "./failure";
 import type {SourceFailure} from "./failure";
 import {downloadGithubPackage, githubOrigin, resolveGithub} from "./github";
 import type {GithubCache} from "./github";
+import {resolveGit} from "./git";
+import type {GitRoute} from "./git";
 import {noCompatibleDetail} from "./select";
 import type {SourceSpec} from "./spec";
 
@@ -29,6 +35,8 @@ export interface AcquireOptions {
     /** 取消：选版本与下载都按它中止。 */
     readonly signal?: AbortSignal;
     readonly cache?: GithubCache;
+    /** git 的 https 地址按出口选路（服务端 `networkKey` 的 `routeFor()`，命令行 `egress.routeFor()`）；不给时直连。 */
+    readonly route?: GitRoute;
     /** 测试用：来自应答的地址也按用户的规则（`download` 的 `relaxRemote`）。 */
     readonly relaxRemote?: boolean;
     readonly now?: () => number;
@@ -45,6 +53,11 @@ export interface Acquisition {
      * 取消的原因；失败时 `directory` 里不留半成品由调用方负责删（暂存区与命令行的临时目录都会整个删掉）。
      */
     readonly fill: (directory: string, signal: AbortSignal) => Promise<void>;
+    /**
+     * 放弃这次取得时释放它占的临时目录（git 来源在选版本时已经克隆了仓库）；`fill` 结束（成功或失败）会自己调用，调用方在
+     * 没有调用 `fill` 就放弃（暂存被拒、命令行中途失败）时也要调用一次。幂等；GitHub 来源没有这一项。
+     */
+    readonly release?: () => Promise<void>;
 }
 
 export type AcquireResult = Acquisition | SourceFailure;
@@ -53,8 +66,7 @@ export type AcquireResult = Acquisition | SourceFailure;
 export async function acquireRemote(spec: RemoteSpec, options: AcquireOptions): Promise<AcquireResult> {
     switch (spec.kind) {
         case "github": return acquireGithub(spec, options);
-        // git 来源（w00038 t03 切片 5）接在这里：`acquireGit(spec, options)` 交回同一种 `Acquisition`。
-        case "git": return failure("source-invalid", "git 来源尚未支持（后续版本提供）：GitHub 上的插件请写 owner/仓库名，或先下载插件包文件再安装");
+        case "git": return acquireGit(spec, options);
         // 市场（w00038 t04）同理。
         case "market": return failure("source-invalid", "插件市场尚未支持（后续版本提供）：请写 GitHub 的 owner/仓库名，或插件包文件的路径");
     }
@@ -96,6 +108,53 @@ async function acquireGithub(spec: Extract<RemoteSpec, {readonly kind: "github"}
             }
         },
     };
+}
+
+/**
+ * git 来源：与 GitHub 不同，来源记录里的提交要克隆之后才知道，所以选版本时就克隆进系统临时目录的一个新子目录；`fill` 再把构建产物
+ * （仓库根或 `dist/`，不含 `.git`）复制进暂存区或命令行给的目录，随后删掉临时目录。清单不兼容时报 `no-compatible-version`，
+ * 没写 `#ref` 的说明里带“可以写 #<旧标签>”。
+ */
+async function acquireGit(spec: Extract<RemoteSpec, {readonly kind: "git"}>, options: AcquireOptions): Promise<AcquireResult> {
+    const scratch = await mkdtemp(join(tmpdir(), "plugin-git-"));
+    const release = (): Promise<void> => rm(scratch, {recursive: true, force: true});
+    try {
+        const resolved = await resolveGit({url: spec.url, ref: spec.ref}, {
+            profile: options.profile,
+            mirrors: options.mirrors,
+            into: join(scratch, "clone"),
+            current: null,
+            ...(options.route === undefined ? {} : {route: options.route}),
+            ...(options.signal === undefined ? {} : {signal: options.signal}),
+        });
+        if (!resolved.ok) {
+            await release();
+            return resolved;
+        }
+        if (resolved.selection.latest === null) {
+            await release();
+            return failure("no-compatible-version", resolved.incompatible ?? noCompatibleDetail(resolved.selection, options.profile) ?? "没有可安装的版本");
+        }
+        const from = resolved.directory;
+        return {
+            ok: true,
+            origin: resolved.origin,
+            pinned: resolved.pinned,
+            release,
+            fill: async (directory, signal) => {
+                try {
+                    signal.throwIfAborted();
+                    // 仓库根作插件目录时带着 `.git`；安装按复制范围本来就排除它，这里不复制，暂存区里不留仓库历史。
+                    await cp(from, directory, {recursive: true, verbatimSymlinks: true, filter: (path) => basename(path) !== ".git" || dirname(path) !== from});
+                } finally {
+                    await release();
+                }
+            },
+        };
+    } catch (error) {
+        await release();
+        throw error;
+    }
 }
 
 /** 把 `fill` 抛出的来源失败与包不合格还原成失败结果；别的错误（取消、系统错误）不认，返回 null 由调用方处理。 */

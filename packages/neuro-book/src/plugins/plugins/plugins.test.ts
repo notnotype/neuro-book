@@ -393,12 +393,12 @@ describe("nbook.plugins/registry 的 stage（plugin-sources 输出 3 到 13）",
         expect(await registry.stage({source: "vuejs/core"})).toMatchObject({ok: true});
     });
 
-    it("失败按码到达窗口：git 与市场写法尚未支持、认不出的写法 source-invalid；没有兼容版本 no-compatible-version；sha256 不符不留暂存", async () => {
+    it("失败按码到达窗口：市场写法尚未支持、认不出的写法与带凭据的地址 source-invalid；没有兼容版本 no-compatible-version；sha256 不符不留暂存", async () => {
         const {base, registry} = await world(undefined, withMirror());
-        for (const source of ["git+https://example.com/o/r.git#v1.0.0", "example.stage-demo", "???"]) {
+        for (const source of ["example.stage-demo", "???", "https://user:token@github.com/vuejs/core"]) {
             expect(await registry.stage({source})).toMatchObject({ok: false, code: "source-invalid", detail: {detail: expect.any(String)}});
         }
-        expect((await registry.stage({source: "git+https://example.com/o/r.git"}))).toMatchObject({detail: {detail: expect.stringContaining("尚未支持")}});
+        expect(await registry.stage({source: "example.stage-demo"})).toMatchObject({detail: {detail: expect.stringContaining("尚未支持")}});
 
         put(newest, "2.0.0", {engines: {neurobook: "^99.0.0"}});
         expect(await registry.stage({source: "vuejs/core"})).toMatchObject({ok: false, code: "no-compatible-version", detail: {detail: expect.stringContaining("2.0.0")}});
@@ -423,5 +423,112 @@ describe("nbook.plugins/registry 的 stage（plugin-sources 输出 3 到 13）",
         expect(staged).toMatchObject({ok: true, value: {path: file, origin: {kind: "local", path: file, file: true}}});
         expect(staged).not.toHaveProperty("value.upload");
         expect(await registry.install({path: file})).toMatchObject({ok: true, value: {plugin: {id: "example.local-demo", origin: {kind: "local", file: true}}}});
+    });
+});
+
+
+/** 测试用的 git：不读开发者本机的全局配置，只管造仓库。 */
+function git(cwd: string, ...args: string[]): string {
+    const result = Bun.spawnSync(["git", ...args], {
+        cwd,
+        env: {...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com"},
+        stderr: "pipe",
+    });
+    if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} 失败：${result.stderr.toString()}`);
+    return result.stdout.toString().trim();
+}
+
+/** 构建好的清单在仓库根、入口文件在 `dist/`：这是 git 来源要的形状（plugin-sources 输出 8）。 */
+async function commitVersion(repo: string, version: string): Promise<string> {
+    await mkdir(join(repo, "dist"), {recursive: true});
+    await writeFile(join(repo, "package.json"), JSON.stringify({publisher: "example", name: "git-demo", version, engines: {neurobook: ">=0.1.0"}, entries: {ui: {location: "browser", main: "dist/ui.js"}}, contributes: []}));
+    await writeFile(join(repo, "dist", "ui.js"), `export const version = "${version}";\n`);
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", version);
+    return git(repo, "rev-parse", "HEAD");
+}
+
+describe("nbook.plugins/registry 的 stage：git 来源（plugin-sources 输出 8、12，验收 5）", () => {
+    let repo = "";
+    let commits: {readonly first: string; readonly second: string} | null = null;
+    // 用例会把 TMPDIR 指到自己的目录，免得检查“没留下克隆”时看到别的进程的目录。
+    const savedTmpdir = process.env.TMPDIR;
+    afterEach(() => {
+        if (savedTmpdir === undefined) delete process.env.TMPDIR;
+        else process.env.TMPDIR = savedTmpdir;
+    });
+    beforeAll(async () => {
+        repo = join(tmp, "git-demo-repo");
+        await mkdir(repo, {recursive: true});
+        git(repo, "init", "-q", "-b", "main");
+        const first = await commitVersion(repo, "1.0.0");
+        git(repo, "tag", "v1.0.0");
+        const second = await commitVersion(repo, "1.1.0");
+        git(repo, "tag", "v1.1.0");
+        git(repo, "branch", "dev");
+        commits = {first, second};
+    });
+    const registryJson = async (base: string) => JSON.parse(await readFile(join(base, "state", "plugins", "plugins.json"), "utf8")) as {plugins: Record<string, {origin: unknown; pinned: boolean}>};
+
+    it("git+file:// 本机仓库：取最新的标签，暂存、预览与安装；登记表 origin.kind 是 git，不固定；暂存里没有 .git", async () => {
+        const {base, registry, uploads} = await world();
+        const staged = await registry.stage({source: `git+file://${repo}`});
+        expect(staged).toMatchObject({ok: true, value: {origin: {kind: "git", url: `file://${repo}`, ref: "v1.1.0", commit: commits!.second}}});
+        const upload = (staged as {value: {upload: string}}).value.upload;
+        const files = await uploads.use(upload, async (directory) => readdir(directory));
+        expect(files).toEqual({ok: true, value: expect.not.arrayContaining([".git"])});
+        expect(await registry.inspect({upload})).toMatchObject({ok: true, value: {id: "example.git-demo", version: "1.1.0", relation: "install", origin: {kind: "git", ref: "v1.1.0"}}});
+        expect(await registry.install({upload})).toMatchObject({ok: true, value: {plugin: {id: "example.git-demo", origin: {kind: "git", ref: "v1.1.0"}, pinned: false}}});
+        expect((await registryJson(base)).plugins["example.git-demo"]).toMatchObject({pinned: false, origin: {kind: "git", url: `file://${repo}`, ref: "v1.1.0", commit: commits!.second}});
+        expect(await readdir(join(base, "state", "plugin-uploads"))).toEqual([]);
+    });
+
+    it("分支与提交装上即固定，显式写的标签也固定；取到的版本是它们各自的", async () => {
+        const {base, registry} = await world();
+        const branch = await registry.stage({source: `git+file://${repo}#dev`});
+        expect(branch).toMatchObject({ok: true, value: {origin: {kind: "git", ref: "dev", commit: commits!.second}}});
+        expect(await registry.install({upload: (branch as {value: {upload: string}}).value.upload})).toMatchObject({ok: true, value: {plugin: {pinned: true}}});
+        expect((await registryJson(base)).plugins["example.git-demo"]).toMatchObject({pinned: true});
+
+        const first = await registry.stage({source: `git+file://${repo}#${commits!.first}`});
+        expect(first).toMatchObject({ok: true, value: {origin: {kind: "git", commit: commits!.first}}});
+        expect(await registry.inspect({upload: (first as {value: {upload: string}}).value.upload})).toMatchObject({ok: true, value: {version: "1.0.0", relation: "downgrade", installed: "1.1.0"}});
+        const tag = await registry.stage({source: `git+file://${repo}#v1.0.0`});
+        expect(tag).toMatchObject({ok: true, value: {origin: {ref: "v1.0.0", commit: commits!.first}}});
+    });
+
+    it("失败按码到达窗口：不兼容 no-compatible-version（带可写 #旧标签 的提示）、没有构建产物 source-not-built、不存在的标签 git-failed；带凭据的 https 地址 source-invalid；不留暂存", async () => {
+        const {base, registry} = await world();
+        const scratch = join(base, "scratch");
+        await mkdir(scratch, {recursive: true});
+        process.env.TMPDIR = scratch;
+        const incompatible = join(tmp, "git-incompatible");
+        await mkdir(incompatible, {recursive: true});
+        git(incompatible, "init", "-q", "-b", "main");
+        await commitVersion(incompatible, "1.0.0");
+        await writeFile(join(incompatible, "package.json"), JSON.stringify({publisher: "example", name: "git-demo", version: "2.0.0", engines: {neurobook: "^99.0.0"}, entries: {ui: {location: "browser", main: "dist/ui.js"}}, contributes: []}));
+        git(incompatible, "add", "-A");
+        git(incompatible, "commit", "-q", "-m", "2.0.0");
+        git(incompatible, "tag", "v2.0.0");
+        expect(await registry.stage({source: `git+file://${incompatible}`})).toMatchObject({ok: false, code: "no-compatible-version", detail: {detail: expect.stringContaining("#<旧标签>")}});
+
+        const source = join(tmp, "git-source-only");
+        await mkdir(source, {recursive: true});
+        git(source, "init", "-q", "-b", "main");
+        await writeFile(join(source, "package.json"), JSON.stringify({name: "x", version: "1.0.0"}));
+        git(source, "add", "-A");
+        git(source, "commit", "-q", "-m", "src");
+        git(source, "tag", "v1.0.0");
+        expect(await registry.stage({source: `git+file://${source}`})).toMatchObject({ok: false, code: "source-not-built"});
+
+        expect(await registry.stage({source: `git+file://${repo}#v9.9.9`})).toMatchObject({ok: false, code: "git-failed"});
+        for (const url of ["https://user:token@example.com/o/r.git", "git+https://token@example.com/o/r.git#v1.0.0"]) {
+            const refused = await registry.stage({source: url});
+            expect(refused).toMatchObject({ok: false, code: "source-invalid"});
+            expect(JSON.stringify(refused)).not.toContain("token");
+        }
+        expect(await readdir(join(base, "state", "plugin-uploads")).catch(() => [])).toEqual([]);
+        // 失败的取得不留下系统临时目录里的克隆（临时目录指到这个用例自己的目录，不受别的进程影响）。
+        expect(await readdir(scratch)).toEqual([]);
     });
 });

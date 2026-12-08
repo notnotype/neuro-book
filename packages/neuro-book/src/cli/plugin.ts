@@ -228,7 +228,8 @@ function sourceFailed(failure: SourceFailure): CliFailure {
  * - 本地文件夹：原样交给插件管理；
  * - 本地插件包（`.nbook.zip`）：解到系统临时目录，来源记为“插件包”；
  * - GitHub：经命令行自己的网络出口（`cliNetwork`）选版本、下载、解到系统临时目录，来源与固定由取得的结果给出；
- * - git 与市场：这一版回 `source-invalid` 说明尚未支持（`acquireRemote` 的接入点）。
+ * - git：本机 `git` 克隆进系统临时目录，构建产物复制到上面那个目录（https 地址经出口选路）；
+ * - 市场：这一版回 `source-invalid` 说明尚未支持（`acquireRemote` 的接入点）。
  */
 async function withSource<T>(context: PluginContext, text: string, run: (directory: string, options: InstallOptions) => Promise<T>): Promise<T> {
     const parsed = parseSourceSpec(text, {exists: (path) => existsSync(resolve(context.cwd, path)), packageExtension: NEUROBOOK_PROFILE.packageExtension});
@@ -255,19 +256,24 @@ async function withSource<T>(context: PluginContext, text: string, run: (directo
         });
     }
     const network = await cliNetwork(context.stateRoot);
-    const acquired = await acquireRemote(spec, {profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), mirrors: network.mirrors, relaxRemote: network.relaxRemote});
+    const acquired = await acquireRemote(spec, {profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: network.mirrors, relaxRemote: network.relaxRemote});
     if (!acquired.ok) throw sourceFailed(acquired);
-    return inScratch(async (scratch) => {
-        const directory = join(scratch, "package");
-        try {
-            await acquired.fill(directory, new AbortController().signal);
-        } catch (error) {
-            const known = failureOfThrown(error);
-            if (known !== null) throw sourceFailed(known);
-            throw error;
-        }
-        return run(directory, {origin: acquired.origin, pinned: acquired.pinned});
-    });
+    try {
+        return await inScratch(async (scratch) => {
+            const directory = join(scratch, "package");
+            try {
+                await acquired.fill(directory, new AbortController().signal);
+            } catch (error) {
+                const known = failureOfThrown(error);
+                if (known !== null) throw sourceFailed(known);
+                throw error;
+            }
+            return run(directory, {origin: acquired.origin, pinned: acquired.pinned});
+        });
+    } finally {
+        // git 来源的克隆在另一个临时目录里；`fill` 没跑到时在这里释放。
+        await acquired.release?.();
+    }
 }
 
 /** 在系统临时目录里建一个目录跑 `task`，结束（成功或失败）就整个删掉。 */

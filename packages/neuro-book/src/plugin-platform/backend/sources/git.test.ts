@@ -138,6 +138,14 @@ describe("地址", () => {
         expect(gitAddressFor("https://example.com/o/r.git", mirrors)).toEqual({url: "http://127.0.0.1:9/o/r.git", protocol: "http"});
         expect(gitAddressFor("https://other.test/o/r.git", mirrors)).toEqual({url: "https://other.test/o/r.git", protocol: "https"});
         expect(gitAddressFor("ssh://git@example.com/o/r.git", [{from: "ssh://", to: "https://m.test/"}])).toEqual({url: "ssh://git@example.com/o/r.git", protocol: "ssh"});
+        // 凭据不收（输出 4）：https 的用户名与口令都拒绝，说明里不回显；ssh 的用户名照收、口令不收。
+        for (const url of ["https://user:secret@example.com/o/r.git", "https://secret@example.com/o/r.git"]) {
+            const denied = classifyGitUrl(url);
+            expect(denied).toMatchObject({ok: false, code: "source-invalid"});
+            expect(JSON.stringify(denied)).not.toContain("secret");
+        }
+        expect(classifyGitUrl("ssh://git:secret@example.com/o/r.git")).toMatchObject({ok: false, code: "source-invalid"});
+        expect(classifyGitUrl("ssh://deploy@example.com/o/r.git")).toMatchObject({ok: true, protocol: "ssh"});
         const refused = classifyGitUrl("https://user:secret@-bad/o/r.git");
         expect(refused.ok).toBe(false);
         expect(JSON.stringify(refused)).not.toContain("secret");

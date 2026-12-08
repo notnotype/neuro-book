@@ -4,7 +4,8 @@
  * - GitHub：解析写法、选版本、下载、核 sha256、解包进安装源暂存区（与上传共用名额与淘汰），交回 `{upload, origin}`；
  * - 本地（文件夹或插件包路径）：不暂存，原样交回 `{path, origin}`，之后照旧用 `inspect({path})`、`install({path})`
  *   （路径是插件包时它们自己解包）；
- * - git 与市场：这一版回 `source-invalid` 并说明尚未支持，接入点在 `acquireRemote`。
+ * - git：本机 `git` 克隆到系统临时目录，构建产物复制进暂存区（`acquireRemote` 的 git 分支）；
+ * - 市场：这一版回 `source-invalid` 并说明尚未支持，接入点在 `acquireRemote`。
  *
  * 来源记录与“是否固定”都由这里（服务端）得出并记在暂存项上，之后的预览与安装读它们，页面传来的不算。
  */
@@ -59,5 +60,8 @@ export async function stageSource(text: string, options: StageSourceOptions): Pr
         // 取消：页面离开或服务端在停止；暂存区已删掉目录。
         if (options.signal.aborted) return failure("source-unreachable", "获取已取消", {cause: "cancelled"});
         throw error;
+    } finally {
+        // git 来源的克隆在系统临时目录里；`fill` 没跑到（名额满了、服务端在停止）时在这里释放。
+        await acquired.release?.();
     }
 }

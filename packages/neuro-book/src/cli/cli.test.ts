@@ -774,7 +774,7 @@ describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17�
     const testEnv = {[PLUGIN_SOURCES_TEST_ENV]: "1"};
     const leftovers = async (): Promise<string[]> => (await readdir(tmpdir())).filter((name) => name.startsWith("nbook-plugin-") && name.includes(String(process.pid)));
 
-    it("经镜像表装上最新兼容的 Release：结果带 GitHub 来源，@版本装上即固定，下载的临时文件用完即删；git 写法暂不支持", async () => {
+    it("经镜像表装上最新兼容的 Release：结果带 GitHub 来源，@版本装上即固定，下载的临时文件用完即删；带凭据的 git 地址被拒", async () => {
         const github = fake();
         put(github, newest, "1.1.0");
         put(github, "v1.0.0", "1.0.0");
@@ -791,7 +791,10 @@ describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17�
         expect(pinned).toMatchObject({exit: 0, result: {ok: true, pinned: true, origin: {kind: "github", tag: "v1.0.0"}, plugin: {version: "1.0.0"}}});
         expect(await leftovers()).toEqual([]);
 
-        expect(await json(["plugin", "install", "https://example.com/a/b.git", "--state-root", nextRoot()], testEnv)).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+        // 凭据在解析时就被拒（输出 4），不联网；说明里不回显它。
+        const credentials = await json(["plugin", "install", "https://user:token@example.com/a/b.git", "--state-root", nextRoot()], testEnv);
+        expect(credentials).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+        expect(JSON.stringify(credentials)).not.toContain("token");
     }, 60_000);
 
     it("来源变了（本地装的同版本改从 GitHub 装）或降级时：没有 --yes 以 2 退出，带 --yes 才装", async () => {
@@ -829,6 +832,67 @@ describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17�
         expect(done).toMatchObject({exit: 0, result: {ok: true, plugin: {version: "1.0.0"}}});
         expect(planted.requests).toEqual([]);
         expect(trusted.requests.length).toBeGreaterThan(0);
+    }, 60_000);
+});
+
+/** 测试用的 git：不读开发者本机的全局配置，只管造仓库。 */
+function git(cwd: string, ...args: string[]): string {
+    const result = Bun.spawnSync(["git", ...args], {
+        cwd,
+        env: {...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com"},
+        stderr: "pipe",
+    });
+    if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} 失败：${result.stderr.toString()}`);
+    return result.stdout.toString().trim();
+}
+
+describe("nbook plugin install 经本机 git 仓库（plugin-sources 输出 8、12，验收 5、10）", () => {
+    /** 仓库根是构建好的清单（带 entries），入口文件在 dist/：两个版本，v1.1.0 之后 main 上还有一个没打标签的提交。 */
+    async function makeRepo(): Promise<{readonly url: string; readonly first: string; readonly second: string}> {
+        sequence += 1;
+        const repo = join(tmp, "git-repos", `repo-${String(sequence)}`);
+        await mkdir(join(repo, "dist"), {recursive: true});
+        git(repo, "init", "-q", "-b", "main");
+        const commit = async (version: string): Promise<string> => {
+            await writeFile(join(repo, "package.json"), JSON.stringify({publisher: "example", name: "gitted", version, engines: {neurobook: `^${PRODUCT_VERSION}`}, entries: {ui: {location: "browser", main: "dist/ui.js"}}, contributes: []}));
+            await writeFile(join(repo, "dist", "ui.js"), `export const version = "${version}";\n`);
+            git(repo, "add", "-A");
+            git(repo, "commit", "-q", "-m", version);
+            return git(repo, "rev-parse", "HEAD");
+        };
+        const first = await commit("1.0.0");
+        git(repo, "tag", "v1.0.0");
+        const second = await commit("1.1.0");
+        git(repo, "tag", "v1.1.0");
+        git(repo, "branch", "dev");
+        return {url: `git+file://${repo}`, first, second};
+    }
+
+    it("git+file:// 装最新标签：来源是 git、不固定、登记表有提交；#分支 与 #提交 装上即固定；克隆用的临时目录用完即删", async () => {
+        const repo = await makeRepo();
+        const scratch = join(tmp, "scratch", String(sequence));
+        await mkdir(scratch, {recursive: true});
+        const env = {TMPDIR: scratch};
+        const root = nextRoot();
+
+        const latest = await json(["plugin", "install", repo.url, "--state-root", root], env);
+        expect(latest).toMatchObject({exit: 0, result: {ok: true, pinned: false, origin: {kind: "git", ref: "v1.1.0", commit: repo.second}, plugin: {id: "example.gitted", version: "1.1.0"}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.gitted": {origin: {kind: "git", url: repo.url.slice("git+".length), ref: "v1.1.0", commit: repo.second}, pinned: false}}});
+        expect(await readdir(join(root, "plugins", "example.gitted", "1.1.0"))).toEqual(expect.arrayContaining(["package.json", "dist"]));
+
+        const branchRoot = nextRoot();
+        expect(await json(["plugin", "install", `${repo.url}#dev`, "--state-root", branchRoot], env)).toMatchObject({exit: 0, result: {ok: true, pinned: true, origin: {kind: "git", ref: "dev", commit: repo.second}}});
+        const commitRoot = nextRoot();
+        expect(await json(["plugin", "install", `${repo.url}#${repo.first}`, "--state-root", commitRoot], env)).toMatchObject({exit: 0, result: {ok: true, pinned: true, origin: {kind: "git", commit: repo.first}, plugin: {version: "1.0.0"}}});
+        expect(await readdir(scratch)).toEqual([]);
+    }, 60_000);
+
+    it("失败：标签不存在 git-failed、带凭据的地址 source-invalid，都不写登记表", async () => {
+        const repo = await makeRepo();
+        const root = nextRoot();
+        expect(await json(["plugin", "install", `${repo.url}#v9.9.9`, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "git-failed"}});
+        expect(await json(["plugin", "install", "git+https://user:token@example.com/o/r.git", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+        expect(await stat(join(root, "plugins", "plugins.json")).then(() => "exists", () => "missing")).toBe("missing");
     }, 60_000);
 });
 
