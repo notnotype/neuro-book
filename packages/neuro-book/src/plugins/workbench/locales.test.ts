@@ -389,6 +389,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "settings.dropSectors.title": {"zh-CN": "落点分区", "en-US": "Drop sectors"},
     "settings.dropSectors.description": {"zh-CN": "拖动视图或标签到面板上时，画出上下左右中能放的位置", "en-US": "When dragging a view or tab over a panel, show the places it can go"},
     "shell.editorUnavailable": {"zh-CN": "编辑器现在不可用：提供它的插件不在，标签都还在，它回来后恢复。", "en-US": "The editor is unavailable: the plugin providing it is not here. Your tabs are kept and come back when it returns."},
+    "shell.returnToEditor": {"zh-CN": "返回正文", "en-US": "Return to editor"},
     "shell.missing.view": {"zh-CN": "提供这个视图的插件现在不在：{viewId}", "en-US": "The plugin providing this view is not here: {viewId}"},
     "shell.missing.close": {"zh-CN": "关闭这个标签", "en-US": "Close this tab"},
     "state.nonPhone.reason": {"zh-CN": "手机呈现下不可用", "en-US": "Not available in the phone layout"},

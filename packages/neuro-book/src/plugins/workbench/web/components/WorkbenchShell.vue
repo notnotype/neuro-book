@@ -112,8 +112,17 @@ const renderedDoc = computed(() => props.layout.actions.rendered());
 const catalog = computed(() => state.value.catalog);
 
 function run(id: string, args: Record<string, unknown> = {}): void {
-    void props.commands.execute(id, args, {source: "user"});
+    const returning = id === TOGGLE_PANEL_MAXIMIZED_COMMAND && state.value.overlayPanel !== null && state.value.overlayPanel === args.panelId;
+    void props.commands.execute(id, args, {source: "user"}).then((result) => {
+        if (returning && result.ok) void nextTick(() => run("nbook.editor.focus"));
+    });
 }
+
+// 文件树与剧情里的导航都走编辑器命令；成功打开后让出临时面板，目标页仍由原编辑器宿主接管。
+onBeforeUnmount(props.commands.onDidExecute((event) => {
+    const panel = state.value.overlayPanel;
+    if (panel !== null && event.invocation.source === "user" && event.result.ok && (event.id === "nbook.editor.open" || event.id === "nbook.editor.open-page")) props.layout.actions.toggleMaximized(panel);
+}));
 
 // ── 编辑器 ────────────────────────────────────────────────────────────────
 
@@ -410,6 +419,7 @@ function frameActionsOf(panelId: string): PanelFrameAction[] {
         return {id, icon, label: message(title), disabled: !(enabled.ok && enabled.value), ...(enabled.ok ? {} : {reason: resolver.t(enabled.reason)}), ...(pressed === undefined ? {} : {pressed})};
     };
     if (isFloating(renderedDoc.value, panelId)) return [describe(DOCK_COMMAND, DOCK_ICON, "commands.nbook.view.dock.title")];
+    if (state.value.overlayPanel === panelId) return [describe(TOGGLE_PANEL_MAXIMIZED_COMMAND, "i-lucide-arrow-left", "shell.returnToEditor", true)];
     const viewId = viewIdOf(panel?.active ?? "");
     const floatable = viewId !== null && catalog.value.get(viewId)?.floatable !== false && catalog.value.get(viewId)?.movable !== false;
     return [
@@ -736,6 +746,11 @@ function prepareRegionSwap(region: PanelName, next: string): void {
  * 焦点不在这里管：鼠标点不抢焦点，原处看不见了由下面“焦点”一节的规则接走（输出 42）。
  */
 function selectRegionEntry(region: PanelName, container: string): void {
+    const overlay = state.value.overlayPanel;
+    if (overlay !== null && doc.value.panels[overlay]?.container === container) {
+        run(TOGGLE_PANEL_MAXIMIZED_COMMAND, {panelId: overlay});
+        return;
+    }
     const intent = regionEntryIntent(doc.value, region, container, {regionVisible: regionShowing(region)});
     if (intent.kind === "show") {
         prepareRegionSwap(region, intent.container);

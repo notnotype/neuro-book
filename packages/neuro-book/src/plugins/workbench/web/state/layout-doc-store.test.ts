@@ -697,6 +697,31 @@ describe("呈现事实", () => {
         expect(JSON.stringify(store.state.projection.input)).toContain(aux);
     });
 
+    it("窄屏显式打开被预算收走的视图：临时展示并可返回，尺寸不写回；放宽后恢复普通布局", async () => {
+        const {store} = await open();
+        const side = sectionOf(store, "test.side");
+        const before = store.actions.document();
+        store.actions.acceptExtent({width: 390, height: 844});
+        expect(store.actions.partVisible("sidebar")).toBe(false);
+        expect(store.actions.showContainer("view:test.side").ok).toBe(true);
+        expect(store.state.maximized).toBe(side);
+        expect(store.actions.partVisible("sidebar")).toBe(true);
+        expect(JSON.stringify(store.state.projection.input)).toContain(side);
+        store.actions.acceptPresented({[side]: {width: 280, height: 790}, [INITIAL_EDITOR_PANEL]: {width: 12, height: 790}});
+        expect(store.actions.activate("view:test.side").ok).toBe(true);
+        expect(store.actions.document().tree).toEqual(before.tree);
+        expect(store.actions.toggleMaximized(side)).toBe(true);
+        expect(store.state.maximized).toBeNull();
+        expect(store.actions.partVisible("sidebar")).toBe(false);
+        expect(store.actions.revealView("test.side").ok).toBe(true);
+        expect(store.state.maximized).toBe(side);
+        store.actions.acceptExtent({width: 1440, height: 900});
+        expect(store.state.maximized).toBeNull();
+        expect(store.actions.partVisible("sidebar")).toBe(true);
+        expect(store.actions.document().tree).toEqual(before.tree);
+        expect(store.state.field.queue).toBe(0);
+    });
+
     it("结构操作之前把呈现尺寸写回意图；手势落账立刻存，区域拖到零记在锚上", async () => {
         const {store, storage} = await open();
         const [side, aux] = [sectionOf(store, "test.side"), sectionOf(store, "test.aux")];

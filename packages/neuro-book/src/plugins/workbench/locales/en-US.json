@@ -280,6 +280,7 @@
         "retry": "Retry"
     },
     "shell": {
+        "returnToEditor": "Return to editor",
         "editorUnavailable": "The editor is unavailable: the plugin providing it is not here. Your tabs are kept and come back when it returns.",
         "welcome": {
             "noProject": "The workbench is ready. No project is open.",
