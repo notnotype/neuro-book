@@ -3,79 +3,281 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 1 轮：故事编排一页</title>
+<title>第 2 轮：剧情模型草图</title>
 <style>
-:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
-main { max-width: 1240px; margin: 0 auto; padding: 32px 24px 64px; }
+main { max-width: 1330px; margin: 0 auto; padding: 32px 24px 64px; }
 h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
 h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+h3 { margin: 0 0 8px; font-size: 16px; }
 section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .rec { margin: 0 0 16px; color: var(--rec); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 0 0 18px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+svg.model { display: block; max-width: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.chip { display: inline-block; padding: 0 7px; border-radius: 8px; font-size: 12px; line-height: 16px; color: #fff; background: var(--c); }
+.chip.dark { color: var(--c); background: #fff; border: 1.2px dashed var(--c); }
 .cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
-.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.cand h3 { margin: 0 0 8px; font-size: 16px; }
-.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
-.shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
-.stack { display: grid; gap: 16px; }
-.stack figure { margin: 0; }
-.stack figcaption { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
-.ref { display: grid; grid-template-columns: 600fr 1100fr; gap: 16px; align-items: start; }
-@media (max-width: 760px) { .ref { grid-template-columns: minmax(0, 1fr); } }
-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-th { color: var(--muted); font-weight: 600; }
+.cand { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.mini { display: grid; gap: 8px; font-size: 14px; }
+.card { padding: 8px 10px; border: 1.3px solid #3a362f; border-radius: 6px; background: #fff; }
+.card.idea { border: 1.4px dotted #8a8478; color: var(--muted); background: #fbfaf6; }
+.card.plan { border-style: dashed; }
+.card .k { font-size: 12px; color: var(--muted); }
+.row { display: flex; gap: 8px; align-items: stretch; }
+.row > * { flex: 1; }
+.or { align-self: center; flex: 0 0 auto; font-size: 13px; color: var(--muted); }
+.arrow { text-align: center; color: var(--muted); font-size: 13px; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
-<h1>第 1 轮：故事编排一页</h1>
+<h1>第 2 轮：剧情模型草图</h1>
 
-<section data-nbdev-question="r1-desk-wide" data-nbdev-type="confirm" data-nbdev-label="宽时按这一版排故事编排">
-  <h2>宽时故事编排这样排？</h2>
-  <p class="rec"><strong>推荐同意：一页里左边挑章、中间是这一章的拍、右边是选中那一拍的前因与后果，写章和理因果不用切模式。</strong></p>
-  <div class="stack">
-    <img class="shot" src="r1/wide.webp" alt="宽：卷章树、本章、选中拍的因果链">
-    <img class="shot" src="r1/wide-unlinked.webp" alt="宽：选中没接因的一拍">
-    <img class="shot" src="r1/wide-inbox.webp" alt="宽：待收编点开">
+<section data-nbdev-question="r2-model" data-nbdev-type="confirm" data-nbdev-label="剧情模型按这张图">
+  <h2>剧情模型按这张图？</h2>
+  <p class="rec"><strong>推荐同意：因果连在场景之间，拍挂在场景里、各在自己那一章讲；场景跨章、跨世界线的前因、暗线里不讲的戏、以后可能的走向都放得下。</strong></p>
+  <table>
+    <tr><th>对象</th><th>有什么</th><th>和别的对象</th></tr>
+    <tr><td>剧情线</td><td>名字、主线或支线、明线或暗线、状态、意图、核心人物</td><td>和场景多对多</td></tr>
+    <tr><td>场景</td><td>一句话（谁、要什么、结果如何）、确定度、前因</td><td>在一条世界线上；前因是别的场景，可以跨世界线；章的范围由它的拍推出</td></tr>
+    <tr><td>拍</td><td>描述、在第几章讲、设定补丁、参与者、讲述</td><td>属于一个场景，或者不归场景（日常、待收编）；拍与拍之间的前因可选</td></tr>
+    <tr><td>世界线</td><td>主线与分叉出来的线（已有）</td><td>分叉是父线上的一拍；切口之前的场景两条线共用</td></tr>
+    <tr><td>确定度</td><td>已发生、计划、设想</td><td>设想不进设定计算，可以没有拍和章，几个设想可以互斥</td></tr>
+  </table>
+
+<div class="legend">
+  <span><svg width="34" height="18" aria-hidden="true"><rect x="1" y="1" width="32" height="16" rx="3" fill="#fff" stroke="#3a362f" stroke-width="1.3"/></svg>已发生</span>
+  <span><svg width="34" height="18" aria-hidden="true"><rect x="1" y="1" width="32" height="16" rx="3" fill="#fff" stroke="#3a362f" stroke-width="1.3" stroke-dasharray="6 3"/></svg>计划</span>
+  <span><svg width="34" height="18" aria-hidden="true"><rect x="1" y="1" width="32" height="16" rx="3" fill="#fbfaf6" stroke="#8a8478" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/></svg>设想</span>
+  <span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="3.4" fill="#2b2823"/></svg>讲进正文</span>
+  <span><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="3.2" fill="#fff" stroke="#2b2823" stroke-width="1.1"/></svg>没讲</span>
+  <span><span class="chip" style="--c:#2f6fb5">好哥哥</span><span class="chip" style="--c:#b5532f">心结</span>明线</span>
+  <span><span class="chip dark" style="--c:#6b4fa0">腐败</span><span class="chip dark" style="--c:#3f8a5a">双王</span>暗线</span>
+</div>
+  <div class="scroll">
+<svg class="model" viewBox="0 0 1226 826" width="1226" height="826" role="img" aria-label="星瑕的场景、拍、剧情线与两条世界线" font-family="system-ui, -apple-system, &quot;PingFang SC&quot;, &quot;Noto Sans CJK SC&quot;, sans-serif">
+<defs>
+<marker id="a-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2b2823"/></marker>
+<marker id="a-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8478"/></marker>
+<marker id="a-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b42318"/></marker>
+</defs>
+<text x="73.0" y="18" font-size="13" font-weight="600" fill="#6b665c" text-anchor="middle">前史</text>
+<text x="253.0" y="18" font-size="13" font-weight="600" fill="#6b665c" text-anchor="middle">第 1 章</text>
+<line x1="163.0" y1="26" x2="163.0" y2="826" stroke="#e4dfd4" stroke-width="1"/>
+<text x="433.0" y="18" font-size="13" font-weight="600" fill="#6b665c" text-anchor="middle">第 2 章</text>
+<line x1="343.0" y1="26" x2="343.0" y2="826" stroke="#e4dfd4" stroke-width="1"/>
+<text x="613.0" y="18" font-size="13" font-weight="600" fill="#6b665c" text-anchor="middle">第 3 章</text>
+<line x1="523.0" y1="26" x2="523.0" y2="826" stroke="#e4dfd4" stroke-width="1"/>
+<text x="793.0" y="18" font-size="13" font-weight="600" fill="#6b665c" text-anchor="middle">第 4 章</text>
+<line x1="703.0" y1="26" x2="703.0" y2="826" stroke="#e4dfd4" stroke-width="1"/>
+<text x="973.0" y="18" font-size="13" font-weight="600" fill="#6b665c" text-anchor="middle">第 5 章</text>
+<line x1="883.0" y1="26" x2="883.0" y2="826" stroke="#e4dfd4" stroke-width="1"/>
+<text x="1153.0" y="18" font-size="13" font-weight="600" fill="#6b665c" text-anchor="middle">未排章与设想</text>
+<line x1="1063.0" y1="26" x2="1063.0" y2="826" stroke="#e4dfd4" stroke-width="1"/>
+<rect x="0" y="40" width="1226" height="380" rx="8" fill="#f6f3ec" opacity="0.75"/>
+<text x="8" y="59" font-size="12.5" font-weight="650" fill="#6b665c">主线</text>
+<rect x="470" y="438" width="756" height="380" rx="8" fill="#edf2f8" opacity="0.85"/>
+<text x="504" y="457" font-size="12.5" font-weight="650" fill="#6b665c">世界线：重来的那个晚上</text>
+<path d="M73.0,160 L73.0,172" fill="none" stroke="#2b2823" stroke-width="1.3" marker-end="url(#a-ink)"/>
+<path d="M73.0,300 L73.0,312" fill="none" stroke="#2b2823" stroke-width="1.3" marker-end="url(#a-ink)"/>
+<path d="M146,359.0 C162.0,359.0 162.0,133.0 178,133.0" fill="none" stroke="#2b2823" stroke-width="1.3" marker-end="url(#a-ink)"/>
+<path d="M326,133.0 C342.0,133.0 342.0,124.0 358,124.0" fill="none" stroke="#2b2823" stroke-width="1.3" marker-end="url(#a-ink)"/>
+<path d="M433.0,178 L433.0,190" fill="none" stroke="#2b2823" stroke-width="1.3" marker-end="url(#a-ink)"/>
+<path d="M506,151.0 C522.0,151.0 522.0,534.96 538,534.96" fill="none" stroke="#2b2823" stroke-width="1.3" marker-end="url(#a-ink)"/>
+<path d="M506,251.4 C576,251.4 664,376 664,466" fill="none" stroke="#b42318" stroke-width="1.6" marker-end="url(#a-red)"/>
+<path d="M686,522.0 C702.0,522.0 702.0,531.0 718,531.0" fill="none" stroke="#2b2823" stroke-width="1.3" stroke-dasharray="6 3" marker-end="url(#a-ink)"/>
+<path d="M973.0,594 L973.0,606" fill="none" stroke="#2b2823" stroke-width="1.3" stroke-dasharray="6 3" marker-end="url(#a-ink)"/>
+<path d="M613.0,576 L613.0,738.0 Q613.0,748.0 623.0,748.0 L1078,748.0" fill="none" stroke="#8a8478" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round" marker-end="url(#a-muted)"/>
+<path d="M494,300 L494,442" fill="none" stroke="#b42318" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#a-red)"/>
+<text x="486" y="434" font-size="11.5" font-weight="600" fill="#b42318" text-anchor="end">分叉</text>
+<rect x="0" y="70" width="146" height="90" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3"/>
+<text x="9" y="89" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">大灾难</text>
+<rect x="9" y="97" width="36" height="16" rx="8" fill="#fff" stroke="#3f8a5a" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="27.0" y="109" font-size="11" font-weight="500" fill="#3f8a5a" text-anchor="middle">双王</text>
+<rect x="49" y="97" width="36" height="16" rx="8" fill="#b5532f"/>
+<text x="67.0" y="109" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">心结</text>
+<circle cx="12" cy="125" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="21" y="129.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">父母“死亡”</text>
+<circle cx="12" cy="143" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="21" y="147.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">觉醒成魔法少女</text>
+<rect x="0" y="174" width="146" height="126" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3"/>
+<text x="9" y="193" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">被利用，又被抛弃</text>
+<rect x="9" y="201" width="36" height="16" rx="8" fill="#fff" stroke="#6b4fa0" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="27.0" y="213" font-size="11" font-weight="500" fill="#6b4fa0" text-anchor="middle">腐败</text>
+<rect x="49" y="201" width="36" height="16" rx="8" fill="#b5532f"/>
+<text x="67.0" y="213" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">心结</text>
+<circle cx="12" cy="229" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="21" y="233.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">被官方带走</text>
+<circle cx="12" cy="247" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="21" y="251.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">星瑾寄人篱下</text>
+<circle cx="12" cy="265" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="21" y="269.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">被安罪名、软禁</text>
+<circle cx="12" cy="283" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="21" y="287.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">靠魔偶逃脱、隐退</text>
+<rect x="0" y="314" width="146" height="90" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3"/>
+<text x="9" y="333" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">回家</text>
+<rect x="9" y="341" width="48" height="16" rx="8" fill="#2f6fb5"/>
+<text x="33.0" y="353" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">好哥哥</text>
+<circle cx="12" cy="369" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="21" y="373.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">以哥哥的样子回家</text>
+<circle cx="12" cy="387" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="21" y="391.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">接回星瑾同住</text>
+<rect x="180" y="70" width="146" height="126" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3"/>
+<text x="189" y="89" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">第一个早上</text>
+<rect x="189" y="97" width="48" height="16" rx="8" fill="#2f6fb5"/>
+<text x="213.0" y="109" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">好哥哥</text>
+<rect x="241" y="97" width="36" height="16" rx="8" fill="#b5532f"/>
+<text x="259.0" y="109" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">心结</text>
+<circle cx="192" cy="125" r="3.2" fill="#2b2823"/>
+<text x="201" y="129.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">不吃煎蛋</text>
+<circle cx="192" cy="143" r="3.2" fill="#2b2823"/>
+<text x="201" y="147.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">松开滤镜</text>
+<circle cx="192" cy="161" r="3.2" fill="#2b2823"/>
+<text x="201" y="165.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">阳台读书</text>
+<circle cx="192" cy="179" r="3.2" fill="#2b2823"/>
+<text x="201" y="183.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">问彗，得五条建议</text>
+<rect x="360" y="70" width="146" height="108" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3"/>
+<text x="369" y="89" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">用钱说话</text>
+<rect x="369" y="97" width="48" height="16" rx="8" fill="#2f6fb5"/>
+<text x="393.0" y="109" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">好哥哥</text>
+<circle cx="372" cy="125" r="3.2" fill="#2b2823"/>
+<text x="381" y="129.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">办卡存两万</text>
+<circle cx="372" cy="143" r="3.2" fill="#2b2823"/>
+<text x="381" y="147.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">订草莓蛋糕</text>
+<circle cx="372" cy="161" r="3.2" fill="#2b2823"/>
+<text x="381" y="165.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">变回哥哥的样子</text>
+<rect x="360" y="192" width="146" height="108" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3"/>
+<text x="369" y="211" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">那句话</text>
+<rect x="369" y="219" width="36" height="16" rx="8" fill="#b5532f"/>
+<text x="387.0" y="231" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">心结</text>
+<rect x="409" y="219" width="58" height="16" rx="3" fill="#fff" stroke="#b42318" stroke-width="1"/>
+<text x="438.0" y="231" font-size="11" font-weight="500" fill="#b42318" text-anchor="middle">只在主线</text>
+<circle cx="372" cy="247" r="3.2" fill="#2b2823"/>
+<text x="381" y="251.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">星瑾没碰那张卡</text>
+<circle cx="372" cy="265" r="3.2" fill="#2b2823"/>
+<text x="381" y="269.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">“一个电话都没有”</text>
+<circle cx="372" cy="283" r="3.2" fill="#2b2823"/>
+<text x="381" y="287.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">倒回那个晚上</text>
+<rect x="360" y="314" width="118" height="26" rx="13" fill="#fff" stroke="#a39d90" stroke-width="1"/>
+<circle cx="374" cy="327" r="3.2" fill="#2b2823"/>
+<text x="384" y="331.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">工资到账</text>
+<text x="466" y="331.5" font-size="11.5" font-weight="500" fill="#6b665c" text-anchor="end">日常</text>
+<rect x="540" y="468" width="146" height="108" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3"/>
+<text x="549" y="487" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">重来的那个晚上</text>
+<rect x="549" y="495" width="36" height="16" rx="8" fill="#b5532f"/>
+<text x="567.0" y="507" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">心结</text>
+<rect x="589" y="495" width="48" height="16" rx="8" fill="#2f6fb5"/>
+<text x="613.0" y="507" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">好哥哥</text>
+<circle cx="552" cy="523" r="3.2" fill="#2b2823"/>
+<text x="561" y="527.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">没拿出卡</text>
+<circle cx="552" cy="541" r="3.2" fill="#2b2823"/>
+<text x="561" y="545.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">先说了那几年</text>
+<circle cx="552" cy="559" r="3.2" fill="#2b2823"/>
+<text x="561" y="563.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">星瑾知道被软禁</text>
+<rect x="720" y="468" width="326" height="126" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3" stroke-dasharray="6 3"/>
+<text x="729" y="487" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">家长会上的旧部下</text>
+<rect x="729" y="495" width="48" height="16" rx="8" fill="#2f6fb5"/>
+<text x="753.0" y="507" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">好哥哥</text>
+<rect x="781" y="495" width="36" height="16" rx="8" fill="#fff" stroke="#6b4fa0" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="799.0" y="507" font-size="11" font-weight="500" fill="#6b4fa0" text-anchor="middle">腐败</text>
+<line x1="883.0" y1="514" x2="883.0" y2="588" stroke="#a39d90" stroke-dasharray="2 3"/>
+<circle cx="732" cy="523" r="3.2" fill="#2b2823"/>
+<text x="741" y="527.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">替星瑾开家长会</text>
+<circle cx="732" cy="541" r="3.2" fill="#2b2823"/>
+<text x="741" y="545.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">撞见当年的旧部下</text>
+<circle cx="912" cy="559" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="921" y="563.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">旧部下回去上报</text>
+<text x="729" y="581.5" font-size="12" font-weight="400" fill="#6b665c" text-anchor="start">← 前史：被利用，又被抛弃</text>
+<rect x="900" y="608" width="146" height="72" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3" stroke-dasharray="6 3"/>
+<text x="909" y="627" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">巡检组重查</text>
+<rect x="909" y="635" width="36" height="16" rx="8" fill="#fff" stroke="#6b4fa0" stroke-width="1.2" stroke-dasharray="3 2"/>
+<text x="927.0" y="647" font-size="11" font-weight="500" fill="#6b4fa0" text-anchor="middle">腐败</text>
+<circle cx="912" cy="663" r="3" fill="#fff" stroke="#2b2823" stroke-width="1.1"/>
+<text x="921" y="667.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">下令重查旧址魔偶</text>
+<rect x="1080" y="468" width="146" height="72" rx="6" fill="#fff" stroke="#3a362f" stroke-width="1.3" stroke-dasharray="6 3"/>
+<text x="1089" y="487" font-size="13.5" font-weight="650" fill="#2b2823" text-anchor="start">适度示弱</text>
+<rect x="1089" y="495" width="48" height="16" rx="8" fill="#2f6fb5"/>
+<text x="1113.0" y="507" font-size="11" font-weight="500" fill="#fff" text-anchor="middle">好哥哥</text>
+<circle cx="1092" cy="523" r="3.2" fill="#2b2823"/>
+<text x="1101" y="527.5" font-size="12.5" font-weight="400" fill="#2b2823" text-anchor="start">示弱，搞砸</text>
+<rect x="1080" y="554" width="146" height="126" rx="6" fill="#fbfaf6" stroke="#8a8478" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/>
+<text x="1089" y="572" font-size="13" font-weight="650" fill="#6b665c" text-anchor="start">父母怎么回来</text>
+<rect x="1088" y="580" width="130" height="26" rx="4" fill="#fbfaf6" stroke="#8a8478" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/>
+<text x="1096" y="597" font-size="12.5" font-weight="400" fill="#6b665c" text-anchor="start">以双王的身份</text>
+<text x="1153.0" y="620" font-size="11.5" font-weight="600" fill="#6b665c" text-anchor="middle">或</text>
+<rect x="1088" y="624" width="130" height="26" rx="4" fill="#fbfaf6" stroke="#8a8478" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/>
+<text x="1096" y="641" font-size="12.5" font-weight="400" fill="#6b665c" text-anchor="start">成了失忆的普通人</text>
+<text x="1089" y="667.5" font-size="12" font-weight="400" fill="#6b665c" text-anchor="start">← 前史：大灾难</text>
+<rect x="1080" y="694" width="146" height="108" rx="6" fill="#fbfaf6" stroke="#8a8478" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/>
+<text x="1089" y="712" font-size="13" font-weight="650" fill="#6b665c" text-anchor="start">星瑾认出哥哥</text>
+<rect x="1088" y="720" width="130" height="26" rx="4" fill="#fbfaf6" stroke="#8a8478" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/>
+<text x="1096" y="737" font-size="12.5" font-weight="400" fill="#6b665c" text-anchor="start">自己撞见变身</text>
+<text x="1153.0" y="760" font-size="11.5" font-weight="600" fill="#6b665c" text-anchor="middle">或</text>
+<rect x="1088" y="764" width="130" height="26" rx="4" fill="#fbfaf6" stroke="#8a8478" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/>
+<text x="1096" y="781" font-size="12.5" font-weight="400" fill="#6b665c" text-anchor="start">彗说漏了嘴</text>
+<text x="536" y="243.4" font-size="11.5" font-weight="600" fill="#b42318">跨线：记得那句话</text>
+</svg>
   </div>
 </section>
 
-<section data-nbdev-question="r1-desk-medium" data-nbdev-type="single" data-nbdev-recommend="inline">
-  <h2>编辑区只有 600 宽左右时怎么排？</h2>
-  <p class="rec"><strong>推荐 A：链收进展开的那一拍，不盖住下面的拍；章用章名旁的下拉和“在看”切换，章节树不占宽度。</strong></p>
+<section data-nbdev-question="r2-choice" data-nbdev-type="single" data-nbdev-recommend="decision">
+  <h2>几个互斥的设想，和待定决策是不是同一件事？</h2>
+  <p class="rec"><strong>推荐 A：“父母以什么身份回来”现在已经是一条待定决策，候选只是两句话；让候选直接是设想的场景，拍板时选中的那个转成计划，同一个悬而未决的问题只记一处。</strong></p>
   <div class="cands">
-    <div class="cand" data-nbdev-option="inline" data-nbdev-label="A 单列，链在展开的拍里">
-      <h3>A 单列，链在展开的拍里</h3>
-      <img class="shot" src="r1/medium-inline.webp" alt="中等宽度 A">
+    <div class="cand" data-nbdev-option="decision" data-nbdev-label="A 合一：决策的候选就是设想">
+      <h3>A 合一：决策的候选就是设想</h3>
+      <div class="mini">
+        <div class="card"><div class="k">待定决策</div>父母以什么身份回来</div>
+        <div class="row">
+          <div class="card idea"><div class="k">设想</div>以双王的身份</div>
+          <span class="or">或</span>
+          <div class="card idea"><div class="k">设想</div>成了失忆的普通人</div>
+        </div>
+        <div class="arrow">拍板选“双王”</div>
+        <div class="card plan"><div class="k">计划</div>以双王的身份回来</div>
+      </div>
     </div>
-    <div class="cand" data-nbdev-option="rail" data-nbdev-label="B 章节窄条，链在浮层">
-      <h3>B 章节窄条，链在浮层</h3>
-      <img class="shot" src="r1/medium-rail.webp" alt="中等宽度 B">
+    <div class="cand" data-nbdev-option="separate" data-nbdev-label="B 分开：设想自带“或”，决策另记">
+      <h3>B 分开：设想自带“或”，决策另记</h3>
+      <div class="mini">
+        <div class="row">
+          <div class="card idea"><div class="k">设想</div>以双王的身份</div>
+          <span class="or">或</span>
+          <div class="card idea"><div class="k">设想</div>成了失忆的普通人</div>
+        </div>
+        <div class="card"><div class="k">待定决策</div>父母以什么身份回来<br><span class="k">候选：双王；失忆的普通人</span></div>
+        <div class="arrow">各改各的</div>
+      </div>
     </div>
   </div>
 </section>
 
 <section>
-  <h2>现状与参照</h2>
-  <div class="ref">
-    <div style="margin:0"><h3 style="margin:0 0 6px;font-size:15px">现在：默认布局，编辑区约 590 宽</h3><img class="shot" src="r1/now-default.webp" alt="现在的默认布局"></div>
-    <div style="margin:0"><h3 style="margin:0 0 6px;font-size:15px">现在：放宽到三栏</h3><img class="shot" src="r1/now-wide.webp" alt="现在放宽到三栏"></div>
-  </div>
-  <div style="margin:16px 0 0"><h3 style="margin:0 0 6px;font-size:15px">t48 第 3 轮定稿：写章编排</h3><img class="shot" src="r1/t48-approved.webp" alt="t48 第 3 轮定稿"></div>
+  <h2>照这样做，不用答</h2>
+  <table>
+    <tr><th>改什么</th><th>为什么</th></tr>
+    <tr><td>界面上的“已写”改叫“已发生”，讲没讲进正文另外标</td><td>暗线里不讲的戏也是发生了的，叫“已写”说不通。内核现在就允许发生了的拍没有讲述，暗线不用新机制</td></tr>
+  </table>
 </section>
 
 <section>
   <h2>已定</h2>
   <ol class="decided">
-    <li>重新出稿再评审，范围是 t48 的全部前端；后端不动（12-07）</li>
-    <li>进来先看“在看”那一章的拍（12-07）</li>
-    <li>写章与理因果不分模式，选中一拍旁边就是它的前因后果；全书因果图另作全屏视图（12-07）</li>
-    <li>一拍默认只露标题与前因、后果在哪，其余收进展开（12-07）</li>
-    <li>待收编平时只是章名旁与顶栏的数字，点开才列出（12-07）</li>
+    <li>重新出稿再评审，范围从 t48 的全部前端扩大到剧情模型一起改（12-07、12-08）</li>
+    <li>第 1 轮的两版故事编排都不用，组件逐个讨论（12-08）</li>
+    <li>因果分两级：场景之间连因果，拍挂在场景里；场景可以跨章；以后再看要不要在场景之上再加一级（12-08）</li>
+    <li>剧情线从设定条目独立出来，成为剧情系统里的对象（12-08）</li>
+    <li>拍不强制属于场景；拍与拍之间的前因保留为可选；确定度加“设想”，可以互斥；明线暗线是剧情线的属性（12-08）</li>
+    <li>要能表示重生、回溯；一个场景只在一条世界线上，前因可以跨世界线（12-08）</li>
   </ol>
 </section>
 </main>
