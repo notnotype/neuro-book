@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 3 轮：用户中心各节的内容</title>
+<title>第 6 轮：账号站内容区对齐</title>
 <style>
-:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
 main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
@@ -13,82 +13,50 @@ h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
 h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
 section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .rec { margin: 0 0 16px; color: var(--rec); }
-.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.cands.stack { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 640px) { .cands { grid-template-columns: minmax(0, 1fr); } }
-.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.cand h3 { margin: 0 0 8px; font-size: 16px; }
-.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figure { margin: 0 0 16px; }
+figcaption { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
 .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.gallery figure { margin: 0; }
-.gallery figcaption { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+@media (max-width: 640px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
 a.lab { font-size: 14px; color: var(--accent); }
-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-th { color: var(--muted); font-weight: 600; }
+ul.points { margin: 0 0 16px; padding-left: 1.2em; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
-<h1>第 3 轮：用户中心各节的内容</h1>
-
-<section data-nbdev-question="profile-variant" data-nbdev-type="single" data-nbdev-recommend="a">
-  <h2>账号资料 /me/profile 用哪一种？</h2>
-  <p class="rec"><strong>推荐 A 单卡：和书架、阅读历史等其它四节一样是一张卡、标题左上，切页时版面不跳；一屏放得下。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="a" data-nbdev-label="A 单卡">
-      <h3>A 单卡：身份区、三个数、作者公开主页摘要放在同一张卡里</h3>
-      <img src="r3/profile-a.webp" alt="资料页 A：左对齐的身份区，下面一排数字和作者主页摘要">
-      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r3-me-profile-a&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a>
-    </div>
-    <div class="cand" data-nbdev-option="b" data-nbdev-label="B 上下两张卡">
-      <h3>B 上下两张卡：上面是居中的账号身份，下面单独一张作者公开主页</h3>
-      <img src="r3/profile-b.webp" alt="资料页 B：居中大头像的身份卡，下面一张作者主页卡">
-      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r3-me-profile-b&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a>
-    </div>
-  </div>
-  <p>两种都只读：头像、名字、签名在账号中心改（按钮跳过去），笔名与简介在小说站设置里改。</p>
-</section>
-
-<section data-nbdev-question="approve-shell-r3" data-nbdev-type="confirm" data-nbdev-label="外壳与用户中心定稿">
-  <h2>外壳与用户中心按这一版定稿？</h2>
-  <p class="rec"><strong>推荐同意：定稿后开始写实现计划，两站一起迁到共用布局件。</strong></p>
-  <div class="gallery">
-    <figure><img src="r3/settings.webp" alt="小说站设置"><figcaption>小说站设置：左边调阅读偏好、右边实时预览；下面是作者公开主页。没改动时保存不可用</figcaption></figure>
-    <figure><img src="r3/history.webp" alt="阅读历史"><figcaption>阅读历史：进度条、最后读到的章节、继续阅读</figcaption></figure>
-    <figure><img src="r3/shelf.webp" alt="书架"><figcaption>书架：连载状态、更新到哪一章</figcaption></figure>
-    <figure><img src="r3/comments.webp" alt="我的评论"><figcaption>我的评论：评的是哪一段原文，评论正文最多两行</figcaption></figure>
-    <figure><img src="r3/empty.webp" alt="书架空态"><figcaption>空态（书架；其余各节同一写法）</figcaption></figure>
-    <figure><img src="r3/phones.webp" alt="手机上的资料、设置与评论"><figcaption>手机：资料 A、设置、评论</figcaption></figure>
-  </div>
-  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r3-me-settings&amp;vp=1440x900&amp;cw=light">设置页在 Lab 打开（拖滑块看预览，改了才能保存）</a>　<a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r3-me-empty&amp;vp=1440x900&amp;cw=light">空态在 Lab 打开</a></p>
-</section>
+<h1>第 6 轮：账号站内容区对齐</h1>
 
 <section>
-  <h2>直接修，不用答</h2>
-  <table>
-    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
-    <tbody>
-      <tr><td>nb-ui 滑块</td><td>拖过的那段原来没有颜色（填充条高度是 0），已在 nb-ui 里修好，全应用的滑块一起好</td></tr>
-      <tr><td>我的评论</td><td>原稿每行写死同一高度，一行的短评论下面空一截；改成按内容高</td></tr>
-      <tr><td>nb-ui 滑块的读屏名</td><td>放在表单项里时读不到表单项的标题；实现时补上</td></tr>
-    </tbody>
-  </table>
+  <h2>这一轮改了什么</h2>
+  <p>你说得对：上一版内容贴着侧栏放，宽屏上右边空出一大块；页标题和侧栏第一项对齐，上面空了约 80 像素。这一轮只改账号站内容区的位置，资料页本身没动：</p>
+  <ul class="points">
+    <li>内容列在侧栏右边的区域里居中，宽屏时左右留白相等。</li>
+    <li>资料、已登录的设备等各节用同一宽度，切节时左边缘不动。</li>
+    <li>页标题上移，和侧栏的“NeuroBook”品牌行在同一高度。</li>
+  </ul>
+  <figure><img src="r6/cmp-1920.webp" alt="1920 宽的屏幕上，左边第 5 轮内容贴着侧栏，右边这一轮内容居中"><figcaption>1920 宽的屏幕：左边是第 5 轮，右边是这一轮</figcaption></figure>
+</section>
+
+<section data-nbdev-question="approve-shell-r6" data-nbdev-type="confirm" data-nbdev-label="外壳与用户中心定稿">
+  <h2>外壳与用户中心按这一版定稿？</h2>
+  <p class="rec"><strong>推荐同意：定稿后写实现计划，两站一起迁到共用的布局件。</strong></p>
+  <div class="gallery">
+    <figure><img src="r6/profile-1440.webp" alt="1440 宽的资料页"><figcaption>1440 宽：资料</figcaption></figure>
+    <figure><img src="r6/sessions-1440.webp" alt="1440 宽的已登录的设备"><figcaption>1440 宽：已登录的设备，左边缘和资料页相同</figcaption></figure>
+    <figure><img src="r6/admin-1440.webp" alt="管理员看到的资料页"><figcaption>管理员（侧栏多一组“管理”）</figcaption></figure>
+  </div>
+  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r5-account-profile&amp;vp=1920x1080&amp;cw=light">在 Lab 用 1920 宽打开</a></p>
 </section>
 
 <section>
   <h2>已定</h2>
   <ol class="decided">
-    <li>顶栏：品牌标识加“小说”、首页与分类、常驻搜索框、书架、写作、头像菜单；在阅读器与工作台以外的页面常驻，全宽</li>
-    <li>创作中心列表用站点顶栏；作品工作台用自己的紧凑顶栏，稿面占满</li>
-    <li>用户中心 /me：账号资料（只读，编辑跳账号站）、书架、阅读历史、我的评论、小说站设置；照账号站的版式，一个分节一页</li>
-    <li>阅读器沉浸，不带顶栏</li>
-    <li>两站共用一套布局件（顶栏、头像菜单、左侧分节导航、分节卡片）</li>
-    <li>手机导航用底部标签栏（第 1 轮）</li>
-    <li>切页一律整页平移（第 2 轮）</li>
-    <li>账号站保留全高侧栏，只换品牌标识与共用布局件（第 2 轮）</li>
+    <li>两站共用的网格、宋体页标题放在卡片外、字号四档、一节一张纸不套框（第 4 轮）</li>
+    <li>小说站用户中心各节按第 4 轮</li>
+    <li>切页用“先淡出再淡入”（第 4 轮答复）</li>
+    <li>账号站资料页：扉页式身份区随编辑实时变化，公开与仅自己可见分组（第 5 轮，这一轮只改了位置）</li>
+    <li>账号站保留全高侧栏（第 2 轮）；手机导航用底部标签栏（第 1 轮）</li>
   </ol>
 </section>
 </main>

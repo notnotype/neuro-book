@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t01-site-shell-and-ia",
+    "artifactId": "review",
+    "answerId": "20261208T155851223Z-afa8c311",
+    "artifactVersion": 5,
+    "contentHash": "c1374a8a526bff968363547aaabb9e6b0117fd692544ac688048490de81fff93",
+    "submittedAt": "2026-12-08T15:58:45.301Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "approve-shell-r5": false
+    },
+    "comments": {
+        "approve-shell-r5": "感觉现在右边这个内容区没有对齐啊。就是例如这个资料上面留了很多空白。内容区右边如果宽度太宽是不是也会留很多空白？\n"
+    },
+    "note": null
+}

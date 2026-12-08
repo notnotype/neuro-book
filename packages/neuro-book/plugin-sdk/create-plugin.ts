@@ -19,7 +19,7 @@ import {basename, dirname, join, relative, resolve} from "node:path";
 
 import {ID_SEGMENT_RULE, isIdSegment} from "@notnotype/nb-runtime/plugin-manifest";
 
-import {manifestFormat} from "../src/plugin-platform-profile";
+import {manifestFormat, NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
 
 const SDK_PACKAGE = "@notnotype/nb-plugin-sdk";
 
@@ -42,7 +42,7 @@ export interface CreatePluginOptions {
     readonly directory: string;
     /** 缺省 `my`。 */
     readonly publisher?: string;
-    /** 缺省取已有 `package.json` 的 `name`，再缺省取目录名。 */
+    /** 缺省取已有 `package.json` 的 `name`，再缺省取目录名；取来的名字以仓库名前缀 `nbook-` 开头时去掉它，显式给的照原样用。 */
     readonly name?: string;
     /** 模板目录（SDK 包里的 `template/`）。 */
     readonly templateDir: string;
@@ -54,6 +54,8 @@ export interface CreatePluginOptions {
 
 export interface CreatePluginResult {
     readonly id: string;
+    /** id 的后一段。 */
+    readonly name: string;
     readonly directory: string;
     /** 相对插件目录、写下或改过的文件。 */
     readonly files: ReadonlyArray<string>;
@@ -66,7 +68,9 @@ export async function createPlugin(options: CreatePluginOptions): Promise<Create
     const existingText = await existingPackage(directory);
     const existing = existingText === null ? null : parsePackage(directory, existingText);
     const publisher = options.publisher ?? "my";
-    const name = options.name ?? (typeof existing?.name === "string" ? existing.name : segmentOf(basename(directory)));
+    // 仓库名带 `nbook-`、插件 name 不带（docs/specs/runtime/plugin-api.md 的“作者工具”）：从目录名或已有的 name 推导时去掉前缀，
+    // `create nbook-tts` 得到 `my.tts`。显式的 `--name` 是作者的决定，照原样用。
+    const name = options.name ?? withoutRepositoryPrefix(typeof existing?.name === "string" ? existing.name : segmentOf(basename(directory)));
     for (const [field, value] of [["publisher", publisher], ["name", name]] as const) {
         if (!isIdSegment(value)) throw new PluginCreateError(`${field} 不合规：${value}（${ID_SEGMENT_RULE}；插件 id 是 publisher.name，definePlugin 用它拼出各项贡献的 id）；用 --${field} 指定`);
     }
@@ -93,7 +97,7 @@ export async function createPlugin(options: CreatePluginOptions): Promise<Create
         planned.push({target, content});
     }
     await writeAll(directory, planned, existingText);
-    return {id, directory, files: planned.map(({target}) => relative(directory, target)).sort()};
+    return {id, name, directory, files: planned.map(({target}) => relative(directory, target)).sort()};
 }
 
 /** 依次写下；失败时撤掉这次写下的（见文件头），再以 `PluginCreateError` 报出原因。 */
@@ -195,6 +199,16 @@ async function templateFiles(directory: string): Promise<string[]> {
 /** 目录名转成 id 段：转小写，别的字符换成连字符。结果仍不合规（例如数字开头）时由调用方报错，不猜。 */
 function segmentOf(directoryName: string): string {
     return directoryName.toLowerCase().replace(/[^a-z0-9-]+/gu, "-").replace(/-+/gu, "-").replace(/^-|-$/gu, "");
+}
+
+function withoutRepositoryPrefix(name: string): string {
+    const prefix = NEUROBOOK_PROFILE.repositoryPrefix;
+    return name.startsWith(prefix) ? name.slice(prefix.length) : name;
+}
+
+/** 建议的仓库名：`nbook-<name>`。 */
+export function repositoryNameOf(name: string): string {
+    return `${NEUROBOOK_PROFILE.repositoryPrefix}${name}`;
 }
 
 function displayNameOf(name: string): string {

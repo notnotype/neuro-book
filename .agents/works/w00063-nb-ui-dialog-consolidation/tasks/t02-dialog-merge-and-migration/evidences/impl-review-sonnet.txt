@@ -1,0 +1,103 @@
+# w00063 t02 前端实现审查报告（76a23e23a..d860d0322）
+# 审查者：reviewer（Sonnet）。只读；探针脚本在 /tmp/claude-w63/review-impl/probe*.ts。
+
+## 发现 1：confirmDiscard 选“放弃”后焦点可能丢在 body，FloatingWindow 的 Esc 随之失效（待核实）
+- 严重程度：建议（核实为真则升为重要）；类别：正确性（从代码推断，未跑）
+- 不确定之处：我读 Reka 源码（DialogContentModal 的 closeAutoFocus 先 preventDefault 再 `triggerElement?.focus()`）推出无触发器的模态关闭后不归还焦点，与 dialog-close.ts 的注释一致；但 base 的 Dialog.test.ts“关闭后焦点回到打开它的元素”与新的 AlertDialog.test.ts“关完发一次 closed，这时焦点已回到打开之前的元素”都是无触发器的框，且断言通过，说明有我没读到的归还路径。若这条归还路径对放弃确认同样成立，本条不成立，onDiscardClosed 里的手动还焦点也就多余。先按“如何核实”跑一遍再定。
+- 位置：packages/nb-ui/src/components/feedback/dialog-close.ts:onDiscardClosed（133 行）；调用方 EntryPageHost.vue:875、ProvidersPage、PermissionRulesPage 等 14 个文件
+- 现象：onDiscardClosed 只在 `!discarded` 时把焦点还回去。关闭请求路径选“放弃”时框跟着关，没问题；但 confirmDiscard 路径选“放弃”时框不关、宿主换内容，此时 `discarded=true`，焦点不还。放弃确认是建在 ModalDialog 上的模态，Reka DialogContentModal 的 closeAutoFocus 只还给 triggerElement（放弃确认没有触发器），确认按钮又随框卸载，所以焦点落到 body。
+- 为什么是问题：FloatingWindow 设了 escapeNeedsFocusInside，焦点在 body 时窗口 Esc 既不关也不拦。用户在“换对象”后键盘 Esc 对窗口无效，要先点一下窗口。这正是迁移说明里为 DropdownMenu 修的同一类问题（“窗口的 Escape 不生效”）。dialog-guard.test.ts 的 confirmDiscard 用例只断言答复与窗口还在，不断言焦点。
+- 如何核实：dom 测试里 mountWindow(true)，聚焦窗口内的 input，调 confirmDiscard，点“放弃”，等放弃确认消失后断言 document.activeElement 在窗口内（现在应是 body）；或在开发服务上：条目页打开元素窗口、改一个字，再点另一个元素，选“放弃”，按 Esc。
+- 建议改法：waiter 路径选“放弃”后也还焦点：onDiscardClosed 里 `if (options.open() && target?.isConnected)` 还原（宿主换内容后元素可能已不在，则退到聚焦面板：`options.panel.value?.focus()`），把 `discarded` 只用于“框在关”的分支。
+
+## 发现 2：同时开着两个以上的 FloatingWindow 时，Esc 只对最后打开的那个有可能生效；焦点在较早打开的窗口里按 Esc 什么也不发生
+- 严重程度：重要；类别：正确性（从 Reka 源码与代码推断，未跑）
+- 位置：packages/nb-ui/src/components/feedback/dialog-close.ts:onEscapeKeyDown（160 行）与 `escapeNeedsFocusInside`；FloatingWindow.vue:129
+- 现象：Reka 的 DismissableLayer 对 Escape 只通知“最高的层”（node_modules/reka-ui/dist/DismissableLayer/DismissableLayer.js:72-76，`index === layers.size - 1`，层按挂载先后登记，`raise()` 改的只是 z-index，不改登记序）。新逻辑在这个回调里再问“焦点在不在本窗口里”，不在就直接 return（不请求关闭、也不拦）。于是窗口 A 先开、窗口 B 后开，焦点在 A 里按 Esc：Reka 只问 B，B 发现焦点不在自己里面就放弃，A 永远收不到。改动前（base）是不管焦点、关最上层的那个，至少有一个窗口会响应。
+- 为什么是问题：这次迁移把大量表单改成了窗口，并且规范明确鼓励“一个对象一个窗口、可以同时开几个”（canon 的条目属性窗口加元素窗口、模型的编辑窗口加管理窗口、会话的几个窗口）。键盘用户在较早的窗口里按 Esc 关不掉它；README 说明的“Esc 只在焦点在窗口里时处理”本意是不抢页面的 Esc，不是让较早的窗口收不到 Esc。dialog-guard.test.ts 只测了单个窗口。
+- 如何核实：dom 测试里挂两个 FloatingWindow（后开的带输入框），聚焦先开那个窗口里的输入框，派发 Escape，断言先开那个发出 `request-close:escape`（当前应不发）。
+- 建议改法：窗口自己在面板的 keydown（冒泡阶段）里处理 Esc：焦点在本窗口内才 `requestClose("escape")` 并标记已处理；Reka 的 escapeKeyDown 回调只对本框 `preventDefault()` 防止它自行 dismiss，不再做关闭判定。这样 Esc 属于焦点所在的窗口，与层的登记序无关。
+
+## 发现 3：CloseLayer.vue 的头注释与 CloseLayer.dom.test.ts 的头注释还在说“AlertDialog 的 Escape 只发 update:open(false)，由本组件补成取消”，代码里早已没有这个补丁
+- 严重程度：建议；类别：文档
+- 位置：packages/neuro-book/src/web/CloseLayer.vue:6-7；packages/neuro-book/src/web/CloseLayer.dom.test.ts:3
+- 现象：S4 把 Esc 改成“先 update:open(false) 再 cancel”后，三处宿主补丁都删了（README 已写），CloseLayer 的 `@cancel="ui.answer('cancel')"` 现在就是 Esc 的出口，但这两段注释没改，读的人会去找不存在的补丁，或以为 Esc 与取消是两条路。
+- 如何核实：`git grep -nE "Escape 只发|由本组件补成取消" -- packages`（现在恰是这两处）。
+- 建议改法：删掉“Escape 只发 …… 补成取消”整句，改写成“Escape 与“取消”按钮一样发 `cancel`”。
+
+## 发现 4：ui-conventions.ts 的识别面比规则想管的窄，且按正则读 import 会被注释与字符串骗
+- 严重程度：建议；类别：正确性 / 代码质量（已在 /tmp/claude-w63/review-impl/probe1.ts、probe2.ts 用真实实现跑过）
+- 位置：scripts/ci/ui-conventions.ts:44（`NB_UI_INPUTS`）、57-76（`componentKinds` 的 import 正则）、124-131（`visit`）
+- 现象（都是跑出来的）：
+  a. 规则 2 只认 `Input、Textarea、Select、SearchSelect、NumberInput、TagInput、DateInput` 与原生 input/textarea/select。nb-ui 的 `Checkbox、CheckboxGroup、RadioGroup、Slider、Switch、ColorPickerPanel`（packages/nb-ui/src/components/form/、controls/Switch.vue）都不在名单里：一个只有开关或单选的 `ModalDialog` 不绑 `dirty` 机检不报（NUMBER 用例结果 `[]`）。运行时的提醒查的是 DOM 里的 `input, textarea, select`，Switch、Slider 若不渲染这三种元素也漏。
+  b. 注释掉的 import（`// import {ModalDialog} from "x"`）和字符串里的 `import {ModalDialog} from 'x'` 都会让该文件被当成用了 ModalDialog（importInComment、fromInString 用例均报 `modal-reason`）：误报会让 `governance:check` 失败、挡别人的提交；`import * as ui` 加 `<ui.ModalDialog>` 则整个漏掉（starImport `[]`）。
+  c. 本地同名包装也按名字认：`import {ModalDialog} from "./wrapper"` 被当成 nb-ui 的（localWrapperNamed 报 `modal-reason`）；与之相对，`import ModalDialog from "./ModalDialog.vue"` 在非 nb-ui 目录里不认（localSame `[]`）——一边多报一边漏报，规则 `NB_UI_SOURCE` 只用在输入组件上。
+  d. `v-if`/`v-else` 链：`<ModalDialog v-if>` 与 `<ModalDialog v-else>` 各要一条紧挨着的注释，写在 v-if 前一条不够（vElseChain 用例报第二个）；这是按“紧挨着”字面做的，但读规范的人不会想到 v-else 分支还要补一条，建议在 4.2 里写明或让 v-else 沿用上一分支的注释。
+- 为什么是问题：它现在让 `governance:check` 失败，误报的代价是挡别人的提交；漏报的代价是下一个 agent 写出没绑 dirty 的开关类表单仍然通过。
+- 如何核实：`bun run /tmp/claude-w63/review-impl/probe1.ts`、`probe2.ts`。
+- 建议改法：a. 名单补齐（或改成“nb-ui 里除 Button 类以外的表单组件”按目录 form/ 认）；b. 用 `descriptor.scriptSetup` 的 AST（`compileScript` 的 `imports` 绑定表：`vue/compiler-sfc` 的 `compileScript(descriptor, {id})` 返回的 `imports` 给出本地名、来源、是否类型导入）代替正则，同时解决注释、字符串、多行、`import X, {Y}`、`as` 别名这些边角；c. 本地名到种类统一先看来源再看名字。
+
+## 发现 5：保存进行中点了页面上另一个对象，confirmDiscard 照样弹放弃确认；选“放弃”后宿主换了对象，保存完成时关掉的是新对象的窗口
+- 严重程度：重要；类别：正确性 / 不变量（从代码推断，未跑）
+- 位置：packages/nb-ui/src/components/feedback/dialog-close.ts:confirmDiscard（109 行，不看 `busy`，而 `requestClose` 看）；宿主 packages/neuro-book/src/plugins/models/web/components/ProvidersPage.vue:356-367（saveModel）与 :340-352（openEdit）；canon 的 EntryPageHost.vue:897-962（confirmElement，`runEntries` 后无条件 `elementOpen.value = false`）；同形状的还有 ManageModelsDialog 的 `applyManage`、stickers、plot CharacterGoalsTab
+- 现象：窗口不挡页面，保存期间（`busy`）页面上别的“编辑”按钮仍可点。`requestClose` 在 busy 时直接 return，`confirmDiscard` 却不判断：dirty 仍为真（草稿与打开时的基线不同，提交中不变），于是弹放弃确认，选“放弃”答“可以换”。以 ProvidersPage 为例：窗口编辑模型 X，点保存（`editBusy=true`），再点模型 Y 的编辑并选“放弃”→ `editTarget` 换成 Y、`:key` 变了窗口整个重挂；X 的 `upsertModel` 完成：成功时执行 `editTarget.value = null`，把刚打开的 Y 的窗口关掉；失败时 `editError` 写进 Y 的窗口。canon 的元素窗口是同一个形状：`elementOpen` 被共用，保存完成就关。
+- 为什么是问题：用户看到的是“刚点开的另一个对象的窗口自己关了”或“别的对象的窗口里出现了上一个对象的失败原因”；X 的保存结果在界面上无处交代。改动前窗口是模态的，这条路走不到；是这次“改窗口 + 换对象前问”才打开的。
+- 如何核实：dom 测试：ProvidersPage 里让 `upsertModel` 悬着不完成，窗口里改名称、点保存、再点另一个模型的编辑、在放弃确认里点“放弃”，然后让保存 resolve，断言新模型的窗口仍开着、没有错误文字。
+- 建议改法：根治在 nb-ui：`confirmDiscard()` 在 `options.busy()` 为真时直接答 `false`（与 requestClose 一致，换对象本就不该在保存中进行），并在 FloatingWindow.md 写明；宿主仍要在保存完成后只关“自己保存的那个对象”（比较目标是否还是保存时的，不是就只更新结果），这一条可记为各宿主的已知限制。
+
+
+## 发现 6：确认类框关闭的退场动画里，按钮标签、色调与第三个出口随宿主状态翻转
+- 严重程度：建议；类别：正确性（视觉，从代码推断，未在页面上看）
+- 位置：packages/neuro-book/src/plugins/editor/web/components/EditorHost.vue:46-75（`dialog?.saveable === false ? … : …` 决定确认文案、`alternate-label`、`tone`）；packages/neuro-book/src/plugins/explorer/web/components/FilesExplorerView.vue:254-264（dirty-copy，同形）；packages/dev-panel/src/web/parts/ScreenConfirmDialog.vue 与 packages/neuro-book/src/web/CloseLayer.vue（title 为 `""`、正文 v-if 全假、`screen ?? null` 变成“读不到屏幕”）
+- 现象：这些宿主的 `:open` 来自状态 `dialog !== null`，选完后状态置空、`open` 变假，但退场动画还要播约一个过渡：这时 `dialog?.saveable` 变成 undefined，“不可保存”的框里确认键从“不保存”（danger）变回“保存”（neutral）、多出一个“不保存”第三按钮，标题里的名字变空；ScreenConfirmDialog 的屏幕摘录变成“读不到屏幕”。canon 的 EntryPageHost 已经为此专门做了“等 `closed` 再清草稿”（`@closed="removeElementDraft = null"`，注释写明“标题在动画里不先变空”），说明这是已知的坑，别的宿主没跟上。
+- 为什么是问题：规范要求出现与消失有过渡，而过渡里内容乱跳，等于看到一个不同的框在淡出。base 里标题已有同样问题（`nameOf` 为空），这次多了按钮与色调。
+- 如何核实：开发服务上让一个不可表示的文档（`saveable === false`）关标签，点“不保存”，慢放或截帧看退场。
+- 建议改法：宿主把展示用的数据留到 `closed`（与 canon 同做法）；或在 AlertDialog 内部对 title、confirmLabel、alternateLabel、tone 在 `open` 为假的那一刻快照、`closed` 后才放开（一处解决，宿主都不用改）。
+
+## 发现 7：ProvidersPage 的“检测全部”确认浮层用 `v-if` 挂载并写死 `:open="true"`，收起时没有退场过渡
+- 严重程度：建议；类别：正确性（UI，从代码推断）
+- 位置：packages/neuro-book/src/plugins/models/web/components/ProvidersPage.vue:651-662
+- 现象：`<Popover v-if="checkConfirm !== null" :open="true" …>`：点按钮、Esc、点外面都是把 `checkConfirm` 置空，组件被直接卸载，Popover 自带的退场动画不会播。其它迁移出来的 Popover 都是 `:open="… !== null"` 或 `v-model:open`。
+- 为什么是问题：违反“出现与消失都有过渡”；与同页其它浮层的手感不一致。
+- 如何核实：开发服务上点“检测全部”（超过 20 个模型的服务商），再点按钮收起，对比其它 Popover。
+- 建议改法：改成 `:open="checkConfirm !== null"`，内容用 `checkConfirm?.…` 取值并留到 `closed`（同发现 6），或让 Popover 常驻。
+
+## 发现 8：AlertDialog 的失败段落用 `v-if` 直接插入，没有过渡，框高度一下子跳变
+- 严重程度：建议；类别：正确性（UI）
+- 位置：packages/nb-ui/src/components/feedback/AlertDialog.vue:147
+- 现象：`run` 返回字符串时 `failure` 变非空，`<p role="alert" v-if="failure !== ''">` 瞬间出现，面板高度突变；再试一次时 `failure.value = ""` 又瞬间消失。
+- 为什么是问题：`.agents/skills/ui-development/SKILL.md` 第三节要求出现与消失有过渡；失败原因正是用户最该看清的内容，高度跳变还会让按钮在指针下移位（用户正要点“再试”）。
+- 如何核实：开发服务上让任一 `run` 返回字符串（如 PluginsPage 卸载一个已不存在的插件）。
+- 建议改法：包一层 `<Transition>`（opacity 加 grid-template-rows 0fr→1fr 这类高度过渡，沿用 nb-ui 现有的折叠过渡类），减弱动效偏好下无过渡。
+
+## 发现 9：“换对象前先问”在各宿主里写了十来遍，包装方法的写法就有四种
+- 严重程度：建议；类别：代码质量
+- 位置：ProvidersPage.vue:349、:406；EntryPageHost.vue:875；nb-story SettingsPage.vue:190、DrawerCard.vue:68；PermissionRulesPage.vue:60；CharacterGoalsTab.vue:111；StickerPacksPage.vue:138；以及中间层 ProviderDialog.vue:93、ReviseDialog.vue:49、ManageModelsDialog.vue:64、ModelEditDialog.vue:78、ElementDialog.vue:49-54、StickerPackNameDialog.vue:40
+- 现象：每个宿主都是“窗口开着？→ raise → 同一个对象就 return → `await win?.confirmDiscard() ?? true`”；中间层组件各自再包一层 `defineExpose({raise, confirmDiscard})`，空值写法有 `?? true`、`?? Promise.resolve(true)`、`async … ?? true` 三种。
+- 为什么是问题：同一形状的逻辑重复，每处都要自己想“窗口没挂上时答什么”“问的过程中窗口被关了答什么”（nb-ui 此时答 false，宿主的点击被吞掉，见下）；发现 5 的 busy 判断也要在每处补一遍。
+- 如何核实：`git grep -n "confirmDiscard" -- 'packages/*/src/**/*.vue'`。
+- 建议改法：nb-ui 出一个组合函数（例如 `useSingleWindow(windowRef, {same})` 返回 `swap(target, apply)`：负责 raise、同一个对象不换、busy 时不换、问放弃、答复后再调 `apply`），中间层用 `defineExpose(frame)` 式转发或 `expose` 直接透出子组件方法。另外：问的过程中窗口被宿主关了（`open` 变假）时答 false，用户这次点击没有任何反馈，窗口已经关了却不会开新的；宿主应在答 false 且窗口已关时继续换（可让 confirmDiscard 在这种情况答 true）。
+
+## 发现 10：ModalDialog 与 AlertDialog 互相导入，靠“第一次要用才挂上”和运行时才求值才没出事
+- 严重程度：建议；类别：代码质量
+- 位置：packages/nb-ui/src/components/feedback/ModalDialog.vue:21（import AlertDialog）与 AlertDialog.vue:15-16（import ModalDialog）；dialog-close.ts 的 `discardMounted`
+- 现象：循环导入在 `<script setup>` 编译产物里只在 setup 或渲染函数里使用对方，当前不会报 TDZ；但这是编译器实现细节，且 nb-ui 以源码交给宿主 Vite（没有 lib 构建时的循环警告兜底），今后任何人在 AlertDialog 顶层引用了 ModalDialog 的值（例如 `defineComponent` 外的常量）就会在特定导入顺序下崩。“放弃确认”需要的其实只是一个小的、不带放弃确认的确认框。
+- 为什么是问题：靠“别人不会在顶层引用”维持的不变量，且为此还引入了 `discardMounted` 这个只增不减的状态。
+- 如何核实：`git grep -n "ModalDialog.vue\|AlertDialog.vue" packages/nb-ui/src/components/feedback/*.vue`。
+- 建议改法：把“确认框的外观与 run 逻辑”抽成不依赖 ModalDialog 的内部零件（建在 DialogSurface 与 reka 的 DialogRoot 上），ModalDialog 与 AlertDialog 都用它，去掉循环；或在 AlertDialog.md 与 dialog-close.ts 里写一条“这两个文件的顶层不得互相引用值”并加一个 import 顺序反转的测试。若判断为可接受，也要把这个约束写进 AlertDialog.vue 头注释。
+
+## 未发现问题的方面（仔细检查后）
+- DropdownMenu 收起还焦点（popup/DropdownMenu.vue:onCloseAutoFocus）：与 Reka 自己的 DropdownMenuContent.handleCloseAutoFocus 逐行对过（node_modules/reka-ui/dist/DropdownMenu/DropdownMenuContent.js:118-125、140-146），时序相同（同一个宏任务延后）、`interactedOutside` 的置位条件与 Reka 的 `hasInteractedOutsideRef` 一致（根为 `modal=false`，任何未被拦下的 interact-outside 都算）；新增的只是“焦点还在 body 或已断开才还”，宿主经 `contentProps` 先 `preventDefault` 的由 v-bind 在前的合并顺序保证先于组件自己的处理。新增三条用例的“不抢回”断言不空过：FocusScope 的 unmount 事件在卸载时同步派发，组件的 setTimeout 排在测试的 `nextMacrotask` 之前。键盘 Escape、选中项打开窗口、点外面三种情形都没找到会把焦点留错地方的路径。
+- AlertDialog 的 `run` 令牌：打开、关闭、卸载都换号，晚到的结果与失败的处理、`reportError` 的上报都对；宿主在 run 里自己关掉框时 `running` 可能留着为真，但重开时重置，只影响退场动画里按钮的样子，无功能问题。
+- dialog-close.ts 的等待者：选“放弃”交出答复而框不关、“继续编辑”与宿主关框与卸载都答 false，没找到悬着的 Promise（同时问两次时第二次答 false）。
+- CloseLayer、AdminConfirmDialog、PluginsPage、EditorHost、FilesExplorerView、EntryPageHost 的 `run`、`@cancel`、`@closed` 先后：与 base 对照后没有发现顺序回归；编辑器关标签、关窗询问的 e2e 选择器都已迁到 `data-alert-*`，没有遗漏的旧 `data-editor-close-*` 引用。
+- 新写的 nb-ui 测试（AlertDialog.test.ts、dialog-guard.test.ts）：没有 spy、假计时器与固定等待，用 `vi.waitFor` 等可观察状态；dirty 的 7 种关闭方式、`closeOnRequest=false`、直接关 open 都有用例。缺口只有前面发现 1、2、5 里写的几条。
+- ui-conventions.ts：全仓库（633 个 .vue）解析零错误、零模板语言非 html、扫描耗时 2.4 秒，现状零发现；`v-for` 的 `<template>` 与多行 import 处理正确。
+- 迁移说明与 CHANGELOG：`PLUGIN_API_SINCE` 留到发版时改与 docs/standards/releasing.md 第 28 行一致，不算问题。
+
+## 有效发现与数量
+有效发现：1、2、3、4、5、6、7、8、9、10（均未撤回）。
+- 阻断：0
+- 重要：2（第 2 条、第 5 条）
+- 建议：8（第 1 条为待核实，核实为真则升为重要；第 3、4、6、7、8、9、10 条）
+- 未能验证的说明：按规则没跑测试、类型检查、e2e 与开发服务；第 1、2、5、6、7、8 条是从代码与 Reka 源码推断，各条“如何核实”给了具体步骤；第 4 条已用真实实现跑过（/tmp/claude-w63/review-impl/probe1.ts、probe2.ts）。

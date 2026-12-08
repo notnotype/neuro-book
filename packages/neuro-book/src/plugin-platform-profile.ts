@@ -59,6 +59,7 @@ export const NEUROBOOK_PROFILE: PlatformProfile = {
     styleDataset: "nbookPluginStyle",
     filesMount: "/api/runtime",
     buildTempPrefix: ".nbook-plugin-build-",
+    repositoryPrefix: "nbook-",
     // nb-harness：Agent 的定义写法只从 SDK 的 `/agent` 取，插件自带一份内核定义会与宿主的不一致（品牌标记、模板节点）。
     hostPackages: ["@notnotype/nb-ui", "@notnotype/nb-plugin-sdk", "@notnotype/nb-runtime", "@notnotype/nb-harness", "typebox"],
     // nb-ui 不发布，作者项目里本来装不到它；仓库里照着内置插件的写法直接导入时提示改法。

@@ -5,7 +5,7 @@
 import type {GenericTreeNode} from "@notnotype/nb-ui/components";
 
 export type ShellMobileNav = "tabs" | "drawer";
-export type ShellTransitionMode = "fade" | "slide" | "slide-short" | "slide-full";
+export type ShellTransitionMode = "crossfade" | "fade-through" | "fade" | "slide" | "slide-short" | "slide-full";
 export type ShellTransitionDirection = "forward" | "back";
 export type ShellTransitionPhase = "navigate" | "resolve";
 export type ShellAppearance = "light" | "dark" | "system";
@@ -92,6 +92,7 @@ export interface ShellSectionGroup {
 }
 
 export type AccountShellLayout = "sidebar" | "header";
+export type AccountProfilePreset = "default" | "r5-user" | "r5-new" | "r5-admin";
 
 export type AccountShellSectionId =
     | "profile"
@@ -154,6 +155,7 @@ export interface SampleWork {
     readonly categoryLabel: string;
     readonly serialStatus: "ongoing" | "completed" | "hiatus";
     readonly serialLabel: string;
+    readonly hasUpdate?: boolean;
     readonly aiLabel: string;
     readonly words: number;
     readonly chapterCount: number;
@@ -317,6 +319,7 @@ export const SAMPLE_WORKS: readonly SampleWork[] = [
         categoryLabel: "悬疑",
         serialStatus: "ongoing",
         serialLabel: "连载中",
+        hasUpdate: true,
         aiLabel: "纯人类创作",
         words: 246800,
         chapterCount: 64,
@@ -441,7 +444,7 @@ export const SAMPLE_WORKS: readonly SampleWork[] = [
     },
 ];
 
-export const INITIAL_SHELF_IDS: readonly string[] = ["fog-harbor", "glass-astrolabe", "salt-road-ledger"];
+export const INITIAL_SHELF_IDS: readonly string[] = ["fog-harbor", "glass-astrolabe", "orbital-archive", "salt-road-ledger"];
 
 export const SAMPLE_HISTORY: readonly SampleHistoryEntry[] = [
     {id: "h-1", workId: "fog-harbor", workTitle: "雾港钟声", chapterId: "ch-3", chapterTitle: "第三章 北岬守塔人", progress: 68, readAt: "今天 09:42"},
@@ -615,6 +618,63 @@ export const ACCOUNT_SHELL_USERS: Record<"user" | "admin", ShellUser> = {
         role: "admin",
         initial: "R",
         joinedAt: "2024-09-15",
+    },
+};
+
+const SAMPLE_AVATAR_LINXI_URL = "https://cdn.neurobook.net/avatars/linxi.svg";
+const SAMPLE_AVATAR_LOCAL_ASSETS: Readonly<Record<string, string>> = {
+    [SAMPLE_AVATAR_LINXI_URL]: new URL("./sample-avatar-linxi.svg", import.meta.url).href,
+};
+
+/** 将草稿内置的示例头像网址解析为同目录本地 SVG（保证离线截图稳定），其余网址原样直连。 */
+export function resolveSampleAvatarSrc(url: string): string {
+    return SAMPLE_AVATAR_LOCAL_ASSETS[url] ?? url;
+}
+
+export const ACCOUNT_PROFILE_PRESETS: Record<Exclude<AccountProfilePreset, "default">, {readonly user: ShellUser; readonly emailPending: boolean}> = {
+    "r5-user": {
+        user: {
+            id: "sa-r5-linxi",
+            displayName: "林汐写字",
+            username: "linxi",
+            email: "linxi@example.com",
+            avatarUrl: SAMPLE_AVATAR_LINXI_URL,
+            bio: "写海港悬疑与近未来短章，每周三、周六更新。",
+            website: "https://linxi.example",
+            role: "user",
+            initial: "林",
+            joinedAt: "2025-04-12",
+        },
+        emailPending: false,
+    },
+    "r5-new": {
+        user: {
+            id: "sa-r5-chenmo",
+            displayName: "陈默",
+            username: "chenmo",
+            avatarUrl: "",
+            bio: "",
+            website: "",
+            role: "user",
+            initial: "陈",
+            joinedAt: "2026-12-08",
+        },
+        emailPending: true,
+    },
+    "r5-admin": {
+        user: {
+            id: "sa-r5-laomao",
+            displayName: "老猫",
+            username: "laomao",
+            email: "laomao@neurobook.net",
+            avatarUrl: "",
+            bio: "维护站点基础设施与内容审校。",
+            website: "https://neurobook.net",
+            role: "admin",
+            initial: "老",
+            joinedAt: "2024-09-15",
+        },
+        emailPending: false,
     },
 };
 

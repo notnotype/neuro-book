@@ -11,7 +11,7 @@ import LabFixtureControls from "../../LabFixtureControls.vue";
 import {useLabSubject} from "../../lab-subject";
 import type {LabFixtureProps} from "../../lab-subject";
 import NovelsShell from "./NovelsShell.vue";
-import type {ShellLatencyMs, ShellMobileNav, ShellProfileVariant, ShellRole, ShellTransitionMode} from "./samples";
+import type {ShellLatencyMs, ShellMobileNav, ShellRole, ShellTransitionMode} from "./samples";
 
 const props = defineProps<LabFixtureProps>();
 const subject = useLabSubject<typeof NovelsShell>(() => props.input, []);
@@ -30,15 +30,12 @@ const mobileNavOptions: SegmentedControlOption[] = [
 ];
 
 const transitionOptions: SegmentedControlOption[] = [
+    {value: "crossfade", label: "淡入淡出"},
+    {value: "fade-through", label: "先淡出再淡入"},
     {value: "slide-full", label: "整页推入"},
     {value: "slide-short", label: "短横移"},
-    {value: "fade", label: "淡入淡出"},
+    {value: "fade", label: "旧淡出"},
     {value: "slide", label: "r1短移"},
-];
-
-const profileVariantOptions: SegmentedControlOption[] = [
-    {value: "a", label: "资料A"},
-    {value: "b", label: "资料B"},
 ];
 
 const meEmptyOptions: SegmentedControlOption[] = [
@@ -68,7 +65,7 @@ function updateMobileNav(val: string | number | boolean | null): void {
 
 function updateTransition(val: string | number | boolean | null): void {
     if (shellRef.value === null) return;
-    if (val === "fade" || val === "slide" || val === "slide-short" || val === "slide-full") {
+    if (val === "crossfade" || val === "fade-through" || val === "fade" || val === "slide" || val === "slide-short" || val === "slide-full") {
         shellRef.value.activeTransition = val satisfies ShellTransitionMode;
     }
 }
@@ -80,12 +77,6 @@ function updateLatency(val: string | number | boolean | null): void {
     }
 }
 
-function updateProfileVariant(val: string | number | boolean | null): void {
-    if (shellRef.value === null) return;
-    if (val === "a" || val === "b") {
-        shellRef.value.activeProfileVariant = val satisfies ShellProfileVariant;
-    }
-}
 
 function updateMeEmpty(val: string | number | boolean | null): void {
     if (shellRef.value === null) return;
@@ -131,18 +122,11 @@ watch(
                 @update:model-value="updateMobileNav"
             />
             <SegmentedControl
-                :model-value="shellRef?.activeTransition ?? 'slide-full'"
+                :model-value="shellRef?.activeTransition ?? 'fade-through'"
                 :options="transitionOptions"
                 size="xs"
                 aria-label="切换动效"
                 @update:model-value="updateTransition"
-            />
-            <SegmentedControl
-                :model-value="shellRef?.activeProfileVariant ?? 'a'"
-                :options="profileVariantOptions"
-                size="xs"
-                aria-label="资料页版式"
-                @update:model-value="updateProfileVariant"
             />
             <SegmentedControl
                 :model-value="shellRef?.isMeEmpty ? 'empty' : 'filled'"

@@ -107,7 +107,7 @@ owners:
 
 25. 设置里的 Skill 页：按来源分组，我的在前、内置在后（插件的各组排在两者之间，见输出 34）；一行一个 Skill，先是名字，下面一行说明（无效的、上次初始化失败的写原因）；状态不是可用时出状态徽标（未初始化、正在初始化、无效）；“初始化”只在未初始化时出现，“打开”常在；许可、兼容性、外部依赖、`metadata`、上次安装的输出（上次初始化失败时）、位置收在行的展开里。徽标与按钮每行落在同一列，没有的那一格空着。页头只有“打开 Skill 文件夹”：用系统的文件管理器打开 `user://skills/` 对应的文件夹（还没有就先建）；应用所在的机器没有桌面（SSH 会话、没有图形会话）时得 `no-desktop`，打开没有成功时得 `open-failed`，两种都发一条通知写出文件夹的路径。没有 Skill 时写一句怎样放进来。
 26. 输入框打 `$`：菜单列出白名单里、目录中有、不是无效的 Skill，名字与一行说明；最近用过的在前（本窗口里经菜单选过的，刷新后清空），其余按名字；查询词按名字找，带 `.` 时按 id 找；重名时显示 id（同名的另一个即使无效，只要在白名单里也算重名）；每行行尾留一列状态图标，未初始化、正在初始化的各画一个图标，指针停在图标上时显示它的意思。白名单为空时写一句说明；刚打 `$` 时另带去 Profile 设置的入口，`$` 后面已经有字时不带（回车照常发送）。选了插入 `$名字 `，名字写不出 `$名字` 或有重名时插 `${id} `。
-27. 选了未初始化的 Skill 时先问：写明要装几个包（没有锁时是直接依赖，并说明会生成锁文件）、要联网、不运行安装脚本。确认后按输出 19 初始化；装的时候能关掉对话框，安装照常进行，进度与结果见输出 29；失败写原因并能重试。对话框中间一块在确认前与安装中列出直接依赖，失败后是安装输出的最后几行；安装中不显示实时输出。确认、关掉、失败、选“先不初始化”，标签都插进输入框。对话框在确认、正在安装、失败几种状态之间尺寸与版式相同，只换文字与按钮（[UI 规范](../../../packages/nb-ui/docs/ui-development-spec.md)“几何、排版与动效”）。
+27. 选了未初始化的 Skill 时先问：写明要装几个包（没有锁时是直接依赖，并说明会生成锁文件）、要联网、不运行安装脚本。确认后按输出 19 初始化；装的时候能关掉窗口（它不挡页面），安装照常进行，进度与结果见输出 29；失败写原因并能重试。窗口中间一块在确认前与安装中列出直接依赖，失败后是安装输出的最后几行；安装中不显示实时输出。确认、关掉、失败、选“先不初始化”，标签都插进输入框。窗口在确认、正在安装、失败几种状态之间尺寸与版式相同，只换文字与按钮（[UI 规范](../../../packages/nb-ui/docs/ui-development-spec.md)“几何、排版与动效”）。
 28. 用户消息里的 Skill 标签照常显示，带上了的与没带上的样子相同；点标签打开它的 `SKILL.md`：用户的经 `user://skills/<名字>/SKILL.md`（能改），其余经 `skills://<id>/SKILL.md`（只读）；标签按名字现认（输出 7，白名单取这个会话的 Profile 的），认不到时提示这个 Skill 已不在或不能用。
 29. 应用里开始的初始化（Skill 页、`$` 的确认）登记成一件后台任务（[`workbench/background-tasks`](../workbench/background-tasks.md)）：标题“初始化 Skill 名字”，进展写要装几个包（没有锁时写正在解析依赖），不确定进度，能取消。成功时结束为成功，进展“已可用”；失败时结束为失败，原因“安装没有成功”，详情是安装输出的最后几行，能重试（按同样的 `resolve` 再初始化一次）；用户取消时结束安装，按输出 21 写标记，任务结束为已取消。并入正在进行的那一次的请求不另登记；应用停止时任务按后台任务的规则转为已中断。
 
@@ -186,7 +186,7 @@ Smoke：`packages/neuro-book/e2e/agent-skills.e2e.ts`（场景 2、3、4 在界�
 ## 实现合同
 
 - **公开入口**：远程 `skills`、`skillsChanged`、`skillInitPlan`、`initSkill`、`openSkillsFolder`（`nbook.agent` 的会话合同）；Profile 声明的 `skills`（`agent.profiles`）与 `profileSettings[key].skills`；地址 `skills://`；扩展 `nbook.agent.skills`（事件 `skill`、`skillMissing`）；贡献点 `agent.skills`（`@notnotype/nb-plugin-sdk/agent` 的 `agentSkills`）；命令行 `nbook skill init`；`$` 标签的写法与分词经 `@notnotype/nb-markdown/prompt-text`（`promptSkillTokens`、`promptSkillText`）。
-- **owner 与依赖方向**：`nbook.agent` 的服务端持有 Skill 目录、初始化与带上、放回；初始化登记到 `nbook.tasks` 的后台任务（可选依赖，没有时照常装）；`skills://` 是 `nbook.files` 的挂载；插件的 Skill 目录经平台服务 `plugin-platform/packages` 取路径（可选依赖），打包在作者工具 `nbooke build` 里（`plugin-sdk/skills-build.ts`）；跨进程锁取自 `@notnotype/nb-flock`，放回接在 nb-harness 内核的放回参数（`kept`）之后。浏览器端的 `$` 菜单、确认框、Skill 页与 Profile 页一节在 Agent 插件的 `web/`，菜单行尾的状态列在 nb-ui 的 `SuggestionMenu`。
+- **owner 与依赖方向**：`nbook.agent` 的服务端持有 Skill 目录、初始化与带上、放回；初始化登记到 `nbook.tasks` 的后台任务（可选依赖，没有时照常装）；`skills://` 是 `nbook.files` 的挂载；插件的 Skill 目录经平台服务 `plugin-platform/packages` 取路径（可选依赖），打包在作者工具 `nbooke build` 里（`plugin-sdk/skills-build.ts`）；跨进程锁取自 `@notnotype/nb-flock`，放回接在 nb-harness 内核的放回参数（`kept`）之后。浏览器端的 `$` 菜单、初始化前先问的窗口、Skill 页与 Profile 页一节在 Agent 插件的 `web/`，菜单行尾的状态列在 nb-ui 的 `SuggestionMenu`。
 - **关键不变量**：
   - 认 `$` 标签只有一个规则（`shared/skills.ts` 的 `matchSkillToken`）：服务端带上、菜单插入的写法与点开标签共用，菜单插入的文字经同一套分词读回同一个 Skill（`catalog.test.ts`“认标签”，`skill-menu.test.ts`“插入的标签分词读回同一个 Skill”）。
   - 同一个 Skill 同一时间只装一次：进程内并入，跨进程靠按 Skill 分文件的系统文件锁（锁文件建好不删）；停止或取消在任一步到达都结束这次安装，锁只在一处放（`install.test.ts`“同一个进程里同时请求两次”“场景 5”“输出 21”“用户取消”）。
