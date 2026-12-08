@@ -292,3 +292,4 @@ const store = createThemeStore({storageKey: "my-app-theme", defaultId: "nbook"})
 - [设计语言](docs/design-language.md)：材质、层级、中文排版与动效的判据和取舍。
 - [主题作者规范](docs/authoring-themes.md)：主题包的结构、合同与装载。
 - [从 0.3 升级到 0.4](docs/migration-0.4.md)：公开 API 收成一套写法后的逐项对照。
+- [从 0.4 升级到 0.5](docs/migration-0.5.md)：弹窗分成挡页面的 `ModalDialog` 与不挡页面的 `FloatingWindow` 后的改法。

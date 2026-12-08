@@ -6,6 +6,7 @@
 - [设计语言](design-language.md)：视觉判据与设计取舍。
 - [主题作者规范](authoring-themes.md)：主题包格式与作者指南。
 - [从 0.3 升级到 0.4](migration-0.4.md)：公开 API 的逐项对照。
+- [从 0.4 升级到 0.5](migration-0.5.md)：弹窗分成挡页面与不挡页面两种后的改法。
 - [使用说明](../README.md)：安装、接入与公开入口。
 - [项目状态](../PROJECT-STATUS.md)：包的现状。
 

@@ -7,7 +7,7 @@ import {afterAll, beforeAll, describe, expect, it} from "vitest";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {scanUiConventions, uiConventionFindings} from "#scripts/ci/ui-conventions";
+import {scanUiConventions, uiConventionFailures, uiConventionFindings} from "#scripts/ci/ui-conventions";
 
 const execFile = promisify(execFileCallback);
 const REPOSITORY = resolve(import.meta.dirname, "../..");
@@ -112,6 +112,10 @@ describe("扫描范围与运行环境", () => {
             "packages/neuro-book/src/plugins/lab/web/drafts/w1/Draft.vue": bare,
         });
         expect(uiConventionFindings(root).map((finding) => finding.path)).toEqual(["packages/a/src/Product.vue"]);
+        // governance:check 把每处违规记成一条失败，写出规则、位置与规范的出处。
+        const [failure] = uiConventionFailures(root);
+        expect(failure).toMatch(/^弹窗规则 modal-reason：packages\/a\/src\/Product\.vue:6 /u);
+        expect(failure).toContain("4.2 同类零件的分工");
     });
 
     it("NODE_ENV=production 时注释照样保留，写了理由的框不报", async () => {

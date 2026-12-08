@@ -1,6 +1,6 @@
 /**
- * 弹窗用法的机检（packages/nb-ui/docs/ui-development-spec.md 的“4.2 同类零件的分工”）：由 `governance:check` 调用，也可以单独运行。
- * w00063 迁移期间只给警告（按改动范围列出）；调用处迁移完之后改成失败。
+ * 弹窗用法的机检（packages/nb-ui/docs/ui-development-spec.md 的“4.2 同类零件的分工”）：由 `governance:check` 调用，违反即失败；
+ * 也可以单独运行。
  *
  * 三条规则，都只看同一个 `.vue` 模板里写出来的东西：
  * 1. 挡页面要写理由：每个 `ModalDialog` 元素前面紧挨着一行 `<!-- 挡页面：<类别>，<理由> -->`，类别是确认、阻断、只看、网页表单、例外之一。
@@ -21,7 +21,6 @@ import {parse} from "vue/compiler-sfc";
 import type {SFCDescriptor} from "vue/compiler-sfc";
 
 import {git} from "#scripts/ci/agent-governance-contract";
-import type {FileWarning} from "#scripts/ci/change-scope";
 
 export type UiConventionRule = "modal-reason" | "dirty" | "window-in-modal";
 
@@ -176,9 +175,9 @@ export function uiConventionFindings(repoRoot: string): UiConventionFinding[] {
     return findings;
 }
 
-/** 迁移期间的报告模式：每条发现是一条警告，由 `governance:check` 按改动范围列出。 */
-export function uiConventionWarnings(repoRoot: string): FileWarning[] {
-    return uiConventionFindings(repoRoot).map((finding) => ({path: finding.path, label: `弹窗规则 ${finding.rule}`, detail: `${finding.path}:${String(finding.line)} ${finding.detail}`}));
+/** `governance:check` 的失败条目：每处违规一条。 */
+export function uiConventionFailures(repoRoot: string): string[] {
+    return uiConventionFindings(repoRoot).map((finding) => `弹窗规则 ${finding.rule}：${finding.path}:${String(finding.line)} ${finding.detail}`);
 }
 
 if (import.meta.main) {
