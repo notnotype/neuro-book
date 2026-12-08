@@ -83,10 +83,24 @@ const THIRD_PARTY: Readonly<Record<string, PluginListEntry[]>> = {
     "busy": [third("example.hello", "1.0.0"), third("example.quiet", "2.1.0")],
 };
 
+/** 预览里与来源、已装版本比较有关的字段：Lab 里都是“没有可提醒的事”；确认框的提醒画法随设计评审（w00038 t03 切片 7）。 */
+const PREVIEW_FACTS = {
+    publisher: "example",
+    displayName: null,
+    repository: null,
+    contributes: {serverCode: false, browserCode: true, agentTools: 0, views: 1, skills: 0, profiles: 0},
+    origin: {kind: "local", path: "/work/hello/dist", file: false},
+    originFrom: {kind: "local", path: "/work/hello/dist", file: false},
+    modified: false,
+    repositoryChanged: false,
+    addedContributions: {serverCode: false, agentTools: 0},
+} as const;
+
 const PREVIEW: Readonly<Record<string, InstallPreview>> = {
-    pending: {id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", blocked: [], unchecked: []},
-    downgrade: {id: "example.hello", version: "0.9.0", installed: "1.0.0", relation: "downgrade", blocked: [], unchecked: []},
+    pending: {...PREVIEW_FACTS, id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", blocked: [], unchecked: []},
+    downgrade: {...PREVIEW_FACTS, id: "example.hello", version: "0.9.0", installed: "1.0.0", relation: "downgrade", blocked: [], unchecked: []},
     blocked: {
+        ...PREVIEW_FACTS,
         id: "example.tts",
         version: "2.0.0",
         installed: "1.0.0",

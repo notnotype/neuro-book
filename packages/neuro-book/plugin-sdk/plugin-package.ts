@@ -17,12 +17,13 @@ import {mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile} from "n
 import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 
-import {unzipSync, zipSync} from "fflate";
+import {zipSync} from "fflate";
 import type {Zippable} from "fflate";
 
 import {catalogProblemsIn} from "../src/plugin-platform/backend/catalogs";
 import {collectCopyRange} from "../src/plugin-platform/backend/copy";
 import {filesOf, createPluginInventory} from "../src/plugin-platform/backend/inventory";
+import {PackageInvalidError, unpackPackage} from "../src/plugin-platform/backend/sources/archive";
 import {NO_INSTALLED_PLUGINS} from "../src/plugin-platform/backend/startup";
 import {installedManifest, missingEntries} from "../src/plugin-platform/backend/version-dir";
 import {checkPackageRange, packageFileName, parsePackageInfo, summarizeContributions} from "../src/plugin-platform/shared/package-format";
@@ -67,23 +68,6 @@ export interface PackPluginResult {
     readonly info: PackageInfo;
     /** 不让打包失败、但作者该知道的事。 */
     readonly warnings: ReadonlyArray<string>;
-}
-
-/**
- * 把 zip 解成「路径到内容」，路径与上限检查同打包。只供打包的自检与测试用：一次把整个包解进内存、解完才查，没有解压
- * 上限；收下载的包要用切片 3 的 `unpackPackage`（流式，先按文件名过滤、逐块解压并数实际字节），不用这个。
- */
-export function unpackForCheck(bytes: Uint8Array, limits: UploadLimits = UPLOAD_LIMITS): Map<string, Uint8Array> {
-    let entries: Record<string, Uint8Array>;
-    try {
-        entries = unzipSync(bytes);
-    } catch (error) {
-        throw new PluginPackError("插件包解不开", [error instanceof Error ? error.message : String(error)]);
-    }
-    const files = new Map(Object.entries(entries).filter(([name]) => !name.endsWith("/")));
-    const checked = checkPackageRange([...files].map(([path, data]) => ({path, size: data.length})), limits);
-    if (!checked.ok) throw new PluginPackError("插件包里的文件不合格", [checked.detail]);
-    return files;
 }
 
 export async function packPlugin(options: PackPluginOptions): Promise<PackPluginResult> {
@@ -184,22 +168,24 @@ async function writeAtomically(path: string, data: string | Uint8Array): Promise
     }
 }
 
-/** 解出来的文件与打进去的逐个相同，并且 `inventory.install` 能装上。 */
+/** 用安装时同一个 `unpackPackage` 解到临时目录：解出来的文件与打进去的逐个相同，并且 `inventory.install` 能装上。 */
 async function selfCheck(bytes: Uint8Array, contents: ReadonlyMap<string, Uint8Array>, limits: UploadLimits): Promise<void> {
-    const unpacked = unpackForCheck(bytes, limits);
-    const different = [...contents].filter(([name, data]) => {
-        const back = unpacked.get(name);
-        return back === undefined || back.length !== data.length || !Buffer.from(back).equals(data);
-    }).map(([name]) => name);
-    if (different.length > 0 || unpacked.size !== contents.size) throw new PluginPackError("打好的包解出来与源文件不一致", different);
-
     const scratch = await mkdtemp(join(tmpdir(), "nbooke-pack-"));
     try {
         const source = join(scratch, "source");
-        for (const [name, data] of unpacked) {
-            await mkdir(dirname(join(source, name)), {recursive: true});
-            await writeFile(join(source, name), data);
+        try {
+            await unpackPackage(bytes, source, {limits});
+        } catch (error) {
+            if (error instanceof PackageInvalidError) throw new PluginPackError("插件包里的文件不合格", [error.message]);
+            throw error;
         }
+        const different: string[] = [];
+        for (const [name, data] of contents) {
+            const back = await readFile(join(source, ...name.split("/"))).catch(() => null);
+            if (back === null || !back.equals(Buffer.from(data))) different.push(name);
+        }
+        if (different.length > 0) throw new PluginPackError("打好的包解出来与源文件不一致", different);
+
         const inventory = createPluginInventory({root: join(scratch, "plugins"), profile: NEUROBOOK_PROFILE, builtin: [], startup: NO_INSTALLED_PLUGINS, record: () => undefined});
         const installed = await inventory.install(source);
         if (!installed.ok) throw new PluginPackError("打好的包装不上", [`${installed.code}：${installed.detail}`, ...(installed.problems ?? [])]);

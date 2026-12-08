@@ -5,7 +5,8 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {mkdir, readdir, rm, writeFile} from "node:fs/promises";
+import {zipSync} from "fflate";
+import {mkdir, readdir, readFile, realpath, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
@@ -66,7 +67,7 @@ async function world(restart: ServerRestart = hostRestart({ok: true}).restart) {
     cases += 1;
     const base = join(tmp, `case-${String(cases)}`);
     // 能力在第一次被依赖时才建；测试要直接用它造上传，所以先建好、能力只交出这一份。
-    const uploads = createPluginUploads({root: join(base, "state", "plugin-uploads"), clock: systemClock, record: () => undefined});
+    const uploads = createPluginUploads({root: join(base, "state", "plugin-uploads"), clock: systemClock, record: () => undefined, packageExtension: NEUROBOOK_PROFILE.packageExtension});
     const hubNode = createRemoteNode({instance: {id: "hub", kind: "server", role: "hub", project: null, client: null}});
     const hub = createApplication(
         {identity: {location: "server", instanceId: "hub"}, stopSignal: new AbortController().signal, emergency: () => undefined},
@@ -126,6 +127,13 @@ async function uploaded(uploads: PluginUploads, files: Record<string, string>): 
     return (await uploads.receive(new Blob([bytes]).stream())).id;
 }
 
+/** 一个插件包（zip）的字节：根上是清单与文件。 */
+function packageBytes(files: Record<string, string>): Uint8Array {
+    return zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)])));
+}
+
+const MANIFEST = (name: string, version = "1.0.0") => JSON.stringify({publisher: "example", name, version, engines: {neurobook: ">=0.1.0"}});
+
 describe("nbook.plugins/registry", () => {
     it("列表、安装、禁用、卸载经合同往返；内置插件标为内置", async () => {
         const {base, registry} = await world();
@@ -134,7 +142,7 @@ describe("nbook.plugins/registry", () => {
         await writeFile(join(source, "package.json"), JSON.stringify({publisher: "example", name: "hello", version: "1.0.0", engines: {neurobook: ">=0.1.0"}}));
 
         expect(await registry.list({})).toEqual({ok: true, value: {safeMode: false, restart: {available: true}, plugins: [{id: "nbook.plugins", version: "0.1.0", source: "builtin", state: "enabled", pending: [], notLoaded: null, displayName: null, description: null, problems: []}]}});
-        expect(await registry.inspect({path: source})).toEqual({ok: true, value: {id: "example.hello", version: "1.0.0", installed: null, relation: "install", blocked: [], unchecked: []}});
+        expect(await registry.inspect({path: source})).toMatchObject({ok: true, value: {id: "example.hello", version: "1.0.0", installed: null, relation: "install", blocked: [], unchecked: [], publisher: "example", origin: {kind: "local", file: false}}});
         expect(await registry.install({path: source})).toMatchObject({ok: true, value: {plugin: {id: "example.hello", pending: [{kind: "install"}]}}});
         expect(await registry.disable({id: "example.hello"})).toMatchObject({ok: true, value: {plugin: {state: "disabled", pending: [{kind: "install"}, {kind: "disable"}]}}});
         expect(await registry.uninstall({id: "example.hello"})).toMatchObject({ok: true, value: {plugin: {state: "uninstalling", pending: [{kind: "uninstall"}]}}});
@@ -145,7 +153,7 @@ describe("nbook.plugins/registry", () => {
         const id = await uploaded(uploads, {"package.json": JSON.stringify({publisher: "example", name: "dropped", version: "1.0.0", engines: {neurobook: ">=0.1.0"}}), "dist/index.js": "export {};\n"});
         const uploadsRoot = join(base, "state", "plugin-uploads");
 
-        expect(await registry.inspect({upload: id})).toEqual({ok: true, value: {id: "example.dropped", version: "1.0.0", installed: null, relation: "install", blocked: [], unchecked: []}});
+        expect(await registry.inspect({upload: id})).toMatchObject({ok: true, value: {id: "example.dropped", version: "1.0.0", installed: null, relation: "install", blocked: [], unchecked: [], origin: {kind: "local", path: null, file: false}}});
         expect(await readdir(uploadsRoot)).toEqual([id]);
         expect(await registry.install({upload: id})).toMatchObject({ok: true, value: {plugin: {id: "example.dropped", pending: [{kind: "install"}]}}});
         expect(await readdir(uploadsRoot)).toEqual([]);
@@ -156,6 +164,44 @@ describe("nbook.plugins/registry", () => {
         // 路径与上传二者给一个：两个都给、都不给都是 path-rejected，不碰文件系统。
         expect(await registry.inspect({path: base, upload: id})).toMatchObject({ok: false, code: "path-rejected", detail: {detail: expect.stringContaining("其中一个")}});
         expect(await registry.install({})).toMatchObject({ok: false, code: "path-rejected"});
+    });
+
+    it("上传单个插件包：服务端解包后预览与安装，来源是“本地插件包、没有路径”；包不合格在上传时就被拒绝，不留暂存", async () => {
+        const {base, registry, uploads} = await world();
+        const uploadsRoot = join(base, "state", "plugin-uploads");
+        const bytes = packageBytes({"package.json": MANIFEST("packed"), "dist/index.js": "export {};\n"});
+        const received = await uploads.receive(new Blob([encodeFrameHeader("packed-1.0.0.nbook.zip", bytes.length), bytes]).stream());
+        expect(received).toMatchObject({files: 2});
+
+        expect(await registry.inspect({upload: received.id})).toMatchObject({ok: true, value: {id: "example.packed", relation: "install", origin: {kind: "local", path: null, file: true}}});
+        expect(await registry.install({upload: received.id})).toMatchObject({ok: true, value: {plugin: {id: "example.packed", pending: [{kind: "install"}]}}});
+        expect(await readdir(uploadsRoot)).toEqual([]);
+        expect(JSON.parse(await readFile(join(base, "state", "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.packed": {origin: {kind: "local", path: null, file: true}}}});
+        expect(await readdir(join(base, "state", "plugins", "example.packed", "1.0.0"))).toEqual(["dist", "package.json"]);
+
+        const broken = packageBytes({"package.json": MANIFEST("broken"), "../escape.txt": "x"});
+        await expect(uploads.receive(new Blob([encodeFrameHeader("broken.nbook.zip", broken.length), broken]).stream())).rejects.toMatchObject({code: "package-invalid"});
+        expect(await readdir(uploadsRoot)).toEqual([]);
+    });
+
+    it("路径是 .nbook.zip：服务端解到暂存目录再预览与安装，来源记路径与“是包”；解包失败是 package-invalid，登记表不变；用完不留暂存", async () => {
+        const {base, registry} = await world();
+        const uploadsRoot = join(base, "state", "plugin-uploads");
+        await mkdir(base, {recursive: true});
+        const file = join(base, "packed-1.0.0.nbook.zip");
+        await writeFile(file, packageBytes({"package.json": MANIFEST("packed")}));
+
+        expect(await registry.inspect({path: file})).toMatchObject({ok: true, value: {id: "example.packed", relation: "install", origin: {kind: "local", path: await realpath(file), file: true}}});
+        expect(await registry.install({path: file})).toMatchObject({ok: true, value: {plugin: {id: "example.packed"}}});
+        expect(JSON.parse(await readFile(join(base, "state", "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.packed": {origin: {kind: "local", path: await realpath(file), file: true}}}});
+        expect(await readdir(uploadsRoot)).toEqual([]);
+
+        const garbage = join(base, "garbage.nbook.zip");
+        await writeFile(garbage, "not a zip");
+        expect(await registry.inspect({path: garbage})).toMatchObject({ok: false, code: "package-invalid", detail: {detail: expect.any(String)}});
+        expect(await registry.install({path: garbage})).toMatchObject({ok: false, code: "package-invalid"});
+        expect(await registry.install({path: join(base, "missing.nbook.zip")})).toMatchObject({ok: false, code: "path-rejected"});
+        expect(await readdir(uploadsRoot)).toEqual([]);
     });
 
     it("发出安装之后立刻关掉窗口：服务端的安装照常做完，暂存的上传被删掉", async () => {

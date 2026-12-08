@@ -12,6 +12,7 @@
 import {randomUUID} from "node:crypto";
 import {lstat, mkdir, realpath, rename, rm, stat} from "node:fs/promises";
 import {join, resolve} from "node:path";
+import {isDeepStrictEqual} from "node:util";
 
 import {errno, holdLock} from "@notnotype/nb-file-lock";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
@@ -22,6 +23,7 @@ import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {InstallFailureCode, InstallPreview, ManageFailureCode, PendingChange, PluginFailureCode, InventoryList, PluginListEntry, PluginListItem, PluginProblem} from "nbook/plugin-platform/shared/types";
 import type {Origin} from "nbook/plugin-platform/shared/origin";
 import type {PlatformProfile} from "nbook/plugin-platform/shared/profile";
+import {checkPackageRange, summarizeContributions} from "nbook/plugin-platform/shared/package-format";
 import {compareVersions, engineAccepts, engineMismatch} from "nbook/plugin-platform/shared/versions";
 
 import {catalogProblemsIn} from "./catalogs";
@@ -31,17 +33,28 @@ import {assertHeld, brief, byId, isLink, LockLost, ownedPath, readRecord, STAGIN
 import type {PluginRecord, RecordEntry} from "./record";
 import {blockedAfter} from "./preview";
 import type {StartupPlugins} from "./startup";
-import {directoryDigest, installedManifest, missingEntries} from "./version-dir";
+import {directoryDigest, filesDigest, installedManifest, missingEntries} from "./version-dir";
 
 export type InventoryFailure<Code extends PluginFailureCode = PluginFailureCode> = {readonly ok: false; readonly code: Code; readonly detail: string; readonly problems?: ReadonlyArray<string>};
 export type InventoryResult<T, Code extends PluginFailureCode = PluginFailureCode> = {readonly ok: true; readonly value: T} | InventoryFailure<Code>;
 
+/** 一次安装的附带信息：来源由调用方（服务端自己）给出，页面传来的不算。 */
+export interface InstallOptions {
+    /** 缺省为本地文件夹：`{kind: "local", path: 源文件夹的真实路径, file: false}`。 */
+    readonly origin?: Origin;
+    /** 用户显式指定了版本、标签、分支或提交时为真，写进登记表；缺省不固定。 */
+    readonly pinned?: boolean;
+}
+
 export interface PluginInventory {
     list(): Promise<InventoryResult<InventoryList, "registry-failed">>;
-    /** 只读：安装这个文件夹会是首次安装、升级还是降级；校验与 `install` 相同，但不复制、不写登记表。 */
-    inspect(sourcePath: string): Promise<InventoryResult<InstallPreview, InstallFailureCode>>;
-    /** `sourcePath` 是服务端本地的插件文件夹；已安装另一版本时按升级处理。 */
-    install(sourcePath: string): Promise<InventoryResult<PluginListItem, InstallFailureCode>>;
+    /** 只读：安装这个文件夹会是首次安装、升级、降级还是只换来源；校验与 `install` 相同，但不复制、不写登记表。 */
+    inspect(sourcePath: string, options?: InstallOptions): Promise<InventoryResult<InstallPreview, InstallFailureCode>>;
+    /**
+     * `sourcePath` 是服务端本地的插件文件夹（插件包由调用方先解到文件夹）；已安装另一版本时按升级处理。版本相同、来源不同时，
+     * 内容相同只改登记表里的来源与固定，内容不同仍是 `already-installed`（plugin-sources 输出 13）。
+     */
+    install(sourcePath: string, options?: InstallOptions): Promise<InventoryResult<PluginListItem, InstallFailureCode>>;
     setEnabled(id: string, enabled: boolean): Promise<InventoryResult<PluginListItem, ManageFailureCode>>;
     uninstall(id: string): Promise<InventoryResult<PluginListItem, ManageFailureCode>>;
 }
@@ -72,6 +85,13 @@ interface Prepared {
     readonly files: ReadonlyArray<string> | null;
     /** 已安装的当前版本；没有安装为 null。 */
     readonly installed: string | null;
+    /** 登记表里已有的这一项（没有为 undefined）：预览与提交时拿来与已装目录比较。 */
+    readonly existing: RecordEntry | undefined;
+    /** 复制范围（相对源文件夹、已过 `checkPackageRange`）。 */
+    readonly range: ReadonlyArray<string>;
+    readonly origin: Origin;
+    /** 版本与已装的目标版本相同、来源不同，而且内容相同：安装只改来源记录。 */
+    readonly sameContent: boolean;
 }
 
 /** 目录有问题时的失败：说明写第一处问题，逐条问题另给（与清单无效同一种写法）。 */
@@ -93,6 +113,15 @@ async function exists(path: string): Promise<boolean> {
         if (errno(error) === "ENOENT") return false;
         throw error;
     }
+}
+
+/** 这一项登记的目标版本（`pendingVersion ?? version`），来源与指纹都属于它。 */
+const targetOf = (entry: RecordEntry): {readonly version: string; readonly contentHash: string | null} =>
+    entry.pendingVersion === null ? {version: entry.version, contentHash: entry.contentHash} : {version: entry.pendingVersion, contentHash: entry.pendingContentHash};
+
+/** 版本与登记的目标版本相同、来源不同：可能是“同版本只换来源”，要再比内容才定。 */
+function mayChangeSource(entry: RecordEntry | undefined, version: string, origin: Origin): entry is RecordEntry {
+    return entry !== undefined && entry.state !== "uninstalling" && targetOf(entry).version === version && !isDeepStrictEqual(entry.origin, origin);
 }
 
 /** 已安装的记录不接受这次安装的原因；没有为 null。 */
@@ -168,7 +197,7 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
     }
 
     /** 安装前的核对，`inspect` 与 `install` 共用：源路径、清单、兼容、`files` 写法、安装源里的消息目录与登记表里的冲突。 */
-    async function prepare(sourcePath: string): Promise<InventoryResult<Prepared, InstallFailureCode>> {
+    async function prepare(sourcePath: string, installOptions: InstallOptions): Promise<InventoryResult<Prepared, InstallFailureCode>> {
         let source: string;
         try {
             source = await realpath(resolve(sourcePath));
@@ -199,30 +228,87 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
         const catalogs = await catalogProblemsIn(source, manifest);
         if (catalogs.length > 0) return catalogFailure(catalogs);
 
+        // 复制范围对所有来源跑同一套路径与上限检查（本地文件夹、上传与插件包装出来的东西受同一份限制，打包时也是它）。
+        const collected = await collectCopyRange(source, files, raw);
+        if (!collected.ok) return failure(collected.code, collected.detail);
+        let sized: Array<{readonly path: string; readonly size: number}>;
+        try {
+            sized = await Promise.all(collected.files.map(async (path) => ({path, size: (await stat(join(source, path))).size})));
+        } catch (error) {
+            return failure("copy-failed", `读取插件文件夹失败：${brief(error)}`);
+        }
+        const checked = checkPackageRange(sized);
+        if (!checked.ok) return failure(checked.code === "too-large" ? "copy-failed" : "path-rejected", checked.detail);
+        const origin: Origin = installOptions.origin ?? {kind: "local", path: source, file: false};
+
         // 不持锁的核对：免得白复制，也让确认界面先知道结果；提交时持锁再核对。
         const record = await readRecord(root, options.profile);
         if (!record.ok) return failure("registry-failed", record.detail);
         const existing = record.record.plugins[manifest.id];
         const early = conflict(existing, manifest.id, manifest.version);
-        if (early !== null) return early;
-        return {ok: true, value: {source, manifest, raw, files, installed: existing?.version ?? null}};
+        let sameContent = false;
+        if (early !== null) {
+            if (!mayChangeSource(existing, manifest.version, origin)) return early;
+            // 同版本、不同来源：范围的摘要（等于复制之后安装目录的摘要）与已装目录相同才放行。
+            const staged = await filesDigest(source, collected.files).catch(() => null);
+            const installedDigest = await directoryDigest(ownedPath(root, manifest.id, manifest.version)).catch(() => null);
+            if (staged === null || staged !== installedDigest) return early;
+            sameContent = true;
+        }
+        return {ok: true, value: {source, manifest, raw, files, installed: existing?.version ?? null, existing, range: collected.files, origin, sameContent}};
     }
 
-    async function inspect(sourcePath: string): Promise<InventoryResult<InstallPreview, InstallFailureCode>> {
-        const prepared = await prepare(sourcePath);
-        if (!prepared.ok) return prepared;
-        const {manifest, installed} = prepared.value;
-        const relation = installed === null ? "install" : compareVersions(manifest.version, installed) > 0 ? "upgrade" : "downgrade";
-        const preview = relation === "install" ? {blocked: [], unchecked: []} : await blockedAfter(root, options.profile, manifest);
-        return {ok: true, value: {id: manifest.id, version: manifest.version, installed, relation, ...preview}};
+    /**
+     * 与已装的目标版本相比的几项事实（plugin-sources 输出 11、14）：被替换的目录有没有被改过、代码仓库地址变没变、新增了什么。
+     * 首次安装没有可比的；已装目录或清单读不了时只说“没改过”“没变”“没新增”，不拿读不到的东西报警。
+     */
+    async function compareWithInstalled(existing: RecordEntry | undefined, manifest: PluginManifest): Promise<Pick<InstallPreview, "originFrom" | "modified" | "repositoryChanged" | "addedContributions">> {
+        if (existing === undefined) return {originFrom: null, modified: false, repositoryChanged: false, addedContributions: {serverCode: false, agentTools: 0}};
+        const target = targetOf(existing);
+        const directory = ownedPath(root, manifest.id, target.version);
+        // 登记的指纹是 null（迁移来的）时不知道原来是什么，不报；目录读不了就是“与安装时不同”。
+        const modified = target.contentHash !== null && (await directoryDigest(directory).catch(() => null)) !== target.contentHash;
+        const read = await installedManifest(directory, options.profile.format);
+        if (!read.ok) return {originFrom: existing.origin, modified, repositoryChanged: false, addedContributions: {serverCode: false, agentTools: 0}};
+        const before = summarizeContributions(read.manifest);
+        const after = summarizeContributions(manifest);
+        return {
+            originFrom: existing.origin,
+            modified,
+            repositoryChanged: read.manifest.repository !== null && read.manifest.repository !== manifest.repository,
+            addedContributions: {serverCode: after.serverCode && !before.serverCode, agentTools: Math.max(0, after.agentTools - before.agentTools)},
+        };
     }
 
-    async function install(sourcePath: string): Promise<InventoryResult<PluginListItem, InstallFailureCode>> {
-        const prepared = await prepare(sourcePath);
+    async function inspect(sourcePath: string, installOptions: InstallOptions): Promise<InventoryResult<InstallPreview, InstallFailureCode>> {
+        const prepared = await prepare(sourcePath, installOptions);
         if (!prepared.ok) return prepared;
-        const {source, manifest, raw, files} = prepared.value;
-        // 缺省来源：本地文件夹。带来源的安装（下载、插件包）由后续切片的 `install` 参数给出。
-        const origin: Origin = {kind: "local", path: source, file: false};
+        const {manifest, installed, existing, origin, sameContent} = prepared.value;
+        const relation = sameContent ? "same-content" : installed === null ? "install" : compareVersions(manifest.version, installed) > 0 ? "upgrade" : "downgrade";
+        const preview = relation === "install" || relation === "same-content" ? {blocked: [], unchecked: []} : await blockedAfter(root, options.profile, manifest);
+        return {
+            ok: true,
+            value: {
+                id: manifest.id,
+                version: manifest.version,
+                installed: sameContent ? manifest.version : installed,
+                relation,
+                ...preview,
+                publisher: manifest.publisher,
+                displayName: manifest.displayName,
+                repository: manifest.repository,
+                contributes: summarizeContributions(manifest),
+                origin,
+                ...(await compareWithInstalled(existing, manifest)),
+            },
+        };
+    }
+
+    async function install(sourcePath: string, installOptions: InstallOptions): Promise<InventoryResult<PluginListItem, InstallFailureCode>> {
+        const prepared = await prepare(sourcePath, installOptions);
+        if (!prepared.ok) return prepared;
+        const {source, manifest, range, origin} = prepared.value;
+        const pinned = installOptions.pinned ?? false;
 
         const staging = join(root, STAGING_DIR, randomUUID());
         try {
@@ -234,16 +320,14 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
         if (!stagingLock.ok) return failure("copy-failed", `无法锁定准备目录：${stagingLock.detail}`);
         try {
             await mkdir(staging);
-            const range = await collectCopyRange(source, files, raw);
-            if (!range.ok) return failure(range.code, range.detail);
-            const copied = await copyRange(source, staging, range.files);
+            const copied = await copyRange(source, staging, range);
             if (!copied.ok) return failure(copied.code, copied.detail);
             const missing = await missingEntries(staging, manifest);
             if (missing.length > 0) return failure("entry-missing", `复制范围里缺少入口文件：${missing.join("、")}`, missing);
             // 安装源里的目录 prepare 已查过；这里查复制范围（`files` 漏了目录文件时只有这里发现）。
             const catalogs = await catalogProblemsIn(staging, manifest);
             if (catalogs.length > 0) return catalogFailure(catalogs);
-            return await commit(manifest.id, manifest.version, staging, origin);
+            return await commit(manifest.id, manifest.version, staging, origin, pinned);
         } catch (error) {
             options.record({level: "error", event: "plugins.install.failed", message: `安装 ${manifest.id}@${manifest.version} 失败`, error});
             return failure("copy-failed", `安装失败：${brief(error)}`);
@@ -259,7 +343,7 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
      * 持锁提交：再核对一次、改名进安装目录、写登记表，提交之后在同一把锁里删除被取代的待切换版本。每一步删改之前核对仍
      * 持有锁；失去锁之后什么都不再删：接管者可能已经提交了同名目录，留下的残留由下次启动的回收处理。
      */
-    async function commit(id: string, version: string, staging: string, origin: Origin): Promise<InventoryResult<PluginListItem, InstallFailureCode>> {
+    async function commit(id: string, version: string, staging: string, origin: Origin, pinned: boolean): Promise<InventoryResult<PluginListItem, InstallFailureCode>> {
         // 指纹在准备目录上算（改名之前），记下的就是复制范围的真实内容；不放进写入锁里，免得大插件的逐块读拖长持锁时间。
         // 准备目录有自己的锁，别的进程不会回收它。
         let contentHash: string;
@@ -273,7 +357,21 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
             if (!read.ok) return failure("registry-failed", read.detail);
             const existing = read.record.plugins[id];
             const late = conflict(existing, id, version);
-            if (late !== null) return late;
+            if (late !== null) {
+                if (!mayChangeSource(existing, version, origin)) return late;
+                // 同版本只换来源：准备目录与已装目录内容相同，就只改来源记录与固定，不复制文件；之后准备目录由调用方删掉。
+                const present = await directoryDigest(ownedPath(root, id, version)).catch(() => null);
+                if (present !== contentHash) return late;
+                const changed: RecordEntry = {...existing, origin, pinned, ...(existing.pendingVersion === null ? {contentHash} : {pendingContentHash: contentHash})};
+                try {
+                    await writeRecord(root, {...read.record, plugins: {...read.record.plugins, [id]: changed}}, lock);
+                } catch (error) {
+                    options.record({level: "error", event: "plugins.registry.write-failed", message: "写入插件登记表失败", data: {id, version}, error});
+                    return failure("registry-failed", `写入插件登记表失败：${brief(error)}`);
+                }
+                options.record({level: "info", event: "plugins.install.source-changed", message: `${id}@${version} 内容没变，只更新了来源记录`, data: {id, version}});
+                return {ok: true, value: itemOf(id, changed)};
+            }
             // 走到这里的版本目录不被登记表引用（`conflict` 已挡掉 `version` 与 `pendingVersion`），是崩溃留下的残留：运行中的
             // 服务端只用登记表里的 `version`（一个状态根只跑一个服务端），不会在用它。
             const target = ownedPath(root, id, version);
@@ -291,8 +389,8 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
             }
             // `origin` 与 `pinned` 属于目标版本：这次安装的版本就是目标，所以升级时也换成这次的。
             const entry: RecordEntry = existing === undefined
-                ? {version, pendingVersion: null, state: "enabled", deleteData: false, origin, pinned: false, contentHash, pendingContentHash: null, extra: null}
-                : {...existing, pendingVersion: version, origin, pinned: false, pendingContentHash: contentHash};
+                ? {version, pendingVersion: null, state: "enabled", deleteData: false, origin, pinned, contentHash, pendingContentHash: null, extra: null}
+                : {...existing, pendingVersion: version, origin, pinned, pendingContentHash: contentHash};
             try {
                 await writeRecord(root, {...read.record, plugins: {...read.record.plugins, [id]: entry}}, lock);
             } catch (error) {
@@ -345,9 +443,9 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
             }));
             return {ok: true, value: {safeMode: options.startup.safeMode, plugins: [...builtin, ...thirdParty]}};
         },
-        inspect: (sourcePath) => inspect(sourcePath),
-        install: (sourcePath) => serial(async () => {
-            const result = await install(sourcePath);
+        inspect: (sourcePath, installOptions = {}) => inspect(sourcePath, installOptions),
+        install: (sourcePath, installOptions = {}) => serial(async () => {
+            const result = await install(sourcePath, installOptions);
             if (!result.ok) options.record({level: "warn", event: "plugins.install.rejected", message: "安装没有完成", data: {source: sourcePath, code: result.code, detail: result.detail}});
             return result;
         }),

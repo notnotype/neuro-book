@@ -24,6 +24,7 @@
         "overlay": "松开以安装插件",
         "progress": "正在上传 {{percent}}%",
         "source": "拖入的文件夹 {{name}}（{{files}} 个文件，{{size}}）",
+        "sourcePackage": "拖入的插件包 {{name}}（{{files}} 个文件）",
         "expired": "上传的文件夹已经失效，重新选择或拖入",
         "notFolder": "拖入一个插件文件夹",
         "archive": "先解压，再拖入解出的文件夹",
@@ -44,6 +45,7 @@
             "upload-busy": "同时在上传的文件夹太多，稍后再试",
             "upload-path-invalid": "文件夹里有不能上传的文件名",
             "upload-malformed": "上传的内容不完整，重试一次",
+            "package-invalid": "这个插件包不合格，没有安装",
             "upload-failed": "服务端没有收下这个文件夹",
             "unreachable": "读取或上传没有完成"
         }
@@ -116,6 +118,10 @@
             "title": "降级插件",
             "confirm": "降级"
         },
+        "sameContent": {
+            "title": "更新插件的来源",
+            "confirm": "更新来源"
+        },
         "downgradeWarning": "降级后插件可能读到新版本已迁移过的数据。",
         "blockedTitle": "重启后这些插件的部分功能将不可用：",
         "blockedReasons": {
@@ -159,7 +165,8 @@
         "copy-failed": "复制插件文件失败",
         "not-installed": "这个插件已经不在了",
         "builtin-fixed": "内置插件不能这样操作",
-        "registry-failed": "读写插件登记表失败"
+        "registry-failed": "读写插件登记表失败",
+        "package-invalid": "插件包不合格"
     },
     "builtin": {
         "nbook-agent": {

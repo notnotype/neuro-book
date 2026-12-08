@@ -7,8 +7,11 @@
 
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it} from "bun:test";
 import type {Subprocess} from "bun";
-import {chmod, cp, mkdir, readFile, rm, stat, symlink, writeFile} from "node:fs/promises";
+import {chmod, cp, mkdir, readdir, readFile, realpath, rm, stat, symlink, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
+
+import {zipSync} from "fflate";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -557,6 +560,48 @@ describe("nbook plugin（真实进程）", () => {
         expect(await json(["plugin", "uninstall", "example.missing", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "not-installed"}});
         expect(await json(["plugin", "uninstall", "example.hello", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, plugin: {state: "uninstalling"}}});
         expect(await readFile(join(root, "logs", "cli.jsonl"), "utf8")).toContain("plugins.uninstall.pending");
+    }, 30_000);
+
+    it("从 .nbook.zip 安装：来源记为插件包（带路径）；同版本换来源，内容相同只改来源，内容不同仍 already-installed；坏包整包拒绝", async () => {
+        const root = nextRoot();
+        const manifest = (version: string, description = "") => JSON.stringify({publisher: "example", name: "packed", version, engines: {neurobook: `^${PRODUCT_VERSION}`}, contributes: [], ...(description === "" ? {} : {description})});
+        const packageAt = async (name: string, files: Record<string, string>): Promise<string> => {
+            sequence += 1;
+            const file = join(tmp, "sources", `${String(sequence)}-${name}.nbook.zip`);
+            await mkdir(join(tmp, "sources"), {recursive: true});
+            await writeFile(file, zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)]))));
+            return file;
+        };
+        const file = await packageAt("packed-1.0.0", {"package.json": manifest("1.0.0")});
+        const installed = await json(["plugin", "install", file, "--state-root", root]);
+        expect(installed.result).toMatchObject({ok: true, origin: {kind: "local", path: file, file: true}, preview: {id: "example.packed", relation: "install", publisher: "example", origin: {kind: "local", file: true}}, plugin: {id: "example.packed"}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.packed": {origin: {kind: "local", path: file, file: true}, pinned: false}}});
+        // 解出来的临时目录用完就删：命令行的下载与解包不留在系统临时目录里。
+        expect((await readdir(tmpdir())).filter((name) => name.startsWith("nbook-plugin-") && name.includes(String(process.pid)))).toEqual([]);
+
+        // 同一个包再装：来源相同，仍是 already-installed。
+        expect(await json(["plugin", "install", file, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "already-installed"}});
+        // 同版本、同内容的文件夹：只改来源记录。
+        const folder = join(tmp, "sources", `same-content-${String(sequence)}`);
+        await mkdir(folder, {recursive: true});
+        await writeFile(join(folder, "package.json"), manifest("1.0.0"));
+        expect(await json(["plugin", "install", folder, "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, preview: {relation: "same-content"}, origin: {kind: "local", path: await realpath(folder), file: false}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.packed": {version: "1.0.0", pendingVersion: null, origin: {kind: "local", file: false}}}});
+        // 同版本、内容不同的包：仍拒绝。
+        const different = await packageAt("packed-1.0.0-other", {"package.json": manifest("1.0.0", "不同的内容")});
+        expect(await json(["plugin", "install", different, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "already-installed"}});
+
+        // 坏包：不是 zip、路径越界；整包拒绝，登记表不变。
+        const before = await readFile(join(root, "plugins", "plugins.json"), "utf8");
+        sequence += 1;
+        const garbage = join(tmp, "sources", `${String(sequence)}-garbage.nbook.zip`);
+        await writeFile(garbage, "not a zip at all");
+        expect(await json(["plugin", "install", garbage, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "package-invalid"}});
+        const escaping = await packageAt("escape", {"package.json": manifest("9.0.0"), "../escape.txt": "x"});
+        const rejected = await json(["plugin", "install", escaping, "--state-root", root]);
+        expect(rejected).toMatchObject({exit: 1, result: {ok: false, code: "package-invalid"}});
+        expect(String(rejected.result.message)).toContain("..");
+        expect(await readFile(join(root, "plugins", "plugins.json"), "utf8")).toBe(before);
     }, 30_000);
 
     it("登记表还是 v1（迁移 0002 还没在服务端启动时跑过）：每个子命令以 1 退出、码 state-not-migrated，不读不写登记表；迁移之后照常可用", async () => {

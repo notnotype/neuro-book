@@ -24,6 +24,7 @@
         "overlay": "Drop to install the plugin",
         "progress": "Uploading {{percent}}%",
         "source": "Dropped folder {{name}} ({{files}} files, {{size}})",
+        "sourcePackage": "Dropped plugin package {{name}} ({{files}} files)",
         "expired": "The uploaded folder is no longer available. Choose or drop it again",
         "notFolder": "Drop one plugin folder",
         "archive": "Extract it first, then drop the extracted folder",
@@ -44,6 +45,7 @@
             "upload-busy": "Too many folders are being uploaded. Try again shortly",
             "upload-path-invalid": "The folder has a file name that cannot be uploaded",
             "upload-malformed": "The upload was incomplete. Try again",
+            "package-invalid": "This plugin package is not valid and was not installed",
             "upload-failed": "The server did not accept this folder",
             "unreachable": "Reading or uploading did not finish"
         }
@@ -119,6 +121,10 @@
             "title": "Downgrade plugin",
             "confirm": "Downgrade"
         },
+        "sameContent": {
+            "title": "Update the plugin's source",
+            "confirm": "Update source"
+        },
         "downgradeWarning": "After a downgrade the plugin may read data already migrated by the newer version.",
         "blockedTitle": "After the restart, parts of these plugins will be unavailable:",
         "blockedReasons": {
@@ -162,7 +168,8 @@
         "copy-failed": "Copying the plugin files failed",
         "not-installed": "This plugin is no longer installed",
         "builtin-fixed": "Built-in plugins cannot be changed",
-        "registry-failed": "Reading or writing the plugin registry failed"
+        "registry-failed": "Reading or writing the plugin registry failed",
+        "package-invalid": "The plugin package is not valid"
     },
     "builtin": {
         "nbook-agent": {

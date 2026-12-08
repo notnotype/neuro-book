@@ -6,7 +6,7 @@
 import {createHash} from "node:crypto";
 import {createReadStream} from "node:fs";
 import {lstat, readdir, readFile, stat} from "node:fs/promises";
-import {join, relative} from "node:path";
+import {join, relative, sep} from "node:path";
 
 import {errno} from "@notnotype/nb-file-lock";
 import type {ManifestFormat, PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
@@ -30,10 +30,18 @@ export async function directoryDigest(root: string): Promise<string> {
         }
     };
     await walk(root);
+    return filesDigest(root, files.map((path) => relative(root, path).split(sep).join("/")));
+}
+
+/**
+ * `root` 下这几个文件（`/` 分隔的相对路径）的摘要，与 `directoryDigest` 同一个算法：安装源文件夹里只有复制范围会进安装目录，
+ * 对这份范围算出的摘要等于复制之后安装目录的摘要，不用先复制就能与已装目录比较（plugin-sources 输出 13）。
+ */
+export async function filesDigest(root: string, files: ReadonlyArray<string>): Promise<string> {
     const hash = createHash("sha256");
     // 逐块读：插件可能带几百 MB 的资源，整份读进内存会让启动的内存峰值等于最大的那个文件。
-    for (const file of files.map((path) => relative(root, path)).sort()) {
-        const path = join(root, file);
+    for (const file of [...files].sort()) {
+        const path = join(root, ...file.split("/"));
         hash.update(`${file}\0${String((await stat(path)).size)}\0`);
         for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
     }

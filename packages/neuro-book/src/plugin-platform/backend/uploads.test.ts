@@ -6,6 +6,8 @@ import {afterAll, beforeAll, describe, expect, it} from "bun:test";
 import {mkdir, readdir, readFile, rm, stat, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {zipSync} from "fflate";
+
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -303,5 +305,81 @@ describe("个数上限与清理", () => {
         await child.exited;
         expect(out).toBe("upload-failed");
         expect(await readdir(root).catch(() => [])).toEqual([]);
+    });
+});
+
+describe("来源与插件包", () => {
+    const zip = (files: Record<string, string>): Uint8Array => zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, encoder.encode(text)])));
+    const PACKAGE = ".nbook.zip";
+
+    it("上传的文件夹来源是“本地、没有路径、不是包”；use 把来源与目录一起交给调用方", async () => {
+        const {uploads} = setup({packageExtension: PACKAGE});
+        const received = await uploads.receive(body(frames({"package.json": "{}"})));
+        expect(await uploads.use(received.id, async (_directory, origin) => origin)).toEqual({ok: true, value: {kind: "local", path: null, file: false}});
+    });
+
+    it("只有一个顶层文件且是插件包：服务端解包，暂存目录里是包的内容、来源标为包；文件数与字节数是解出来的", async () => {
+        const {uploads, root} = setup({packageExtension: PACKAGE});
+        const bytes = zip({"package.json": '{"name":"x"}', "dist/index.js": "export {};\n"});
+        const request = new Uint8Array([...encodeFrameHeader("hello-1.0.0.nbook.zip", bytes.length), ...bytes]);
+        const received = await uploads.receive(body(request));
+        expect(received).toMatchObject({files: 2});
+        const used = await uploads.use(received.id, async (directory, origin) => ({origin, names: (await readdir(directory)).sort(), nested: await readFile(join(directory, "dist", "index.js"), "utf8")}));
+        expect(used).toEqual({ok: true, value: {origin: {kind: "local", path: null, file: true}, names: ["dist", "package.json"], nested: "export {};\n"}});
+        expect(await listing(root)).toEqual([received.id]);
+    });
+
+    it("不是单个顶层包时照常当文件夹：包与别的文件一起、包在子目录里、没给扩展名", async () => {
+        const bytes = zip({"package.json": "{}"});
+        const one = (path: string) => new Uint8Array([...encodeFrameHeader(path, bytes.length), ...bytes]);
+        const {uploads} = setup({packageExtension: PACKAGE});
+        for (const request of [new Uint8Array([...one("a.nbook.zip"), ...frames({"b.txt": "1"})]), one("dist/a.nbook.zip")]) {
+            const received = await uploads.receive(body(request));
+            expect(await uploads.use(received.id, async (_directory, origin) => origin)).toEqual({ok: true, value: {kind: "local", path: null, file: false}});
+        }
+        const plain = setup();
+        const received = await plain.uploads.receive(body(one("a.nbook.zip")));
+        expect(await plain.uploads.use(received.id, async (directory) => readdir(directory))).toEqual({ok: true, value: ["a.nbook.zip"]});
+    });
+
+    it("包不合格（不是 zip、路径越界）：package-invalid，暂存区里什么也不留", async () => {
+        const {uploads, root} = setup({packageExtension: PACKAGE});
+        const one = (bytes: Uint8Array) => new Uint8Array([...encodeFrameHeader("bad.nbook.zip", bytes.length), ...bytes]);
+        for (const bytes of [encoder.encode("not a zip"), zip({"package.json": "{}", "../evil.txt": "x"})]) {
+            await expect(uploads.receive(body(one(bytes)))).rejects.toMatchObject({code: "package-invalid"});
+        }
+        expect(await listing(root)).toEqual([]);
+    });
+
+    it("adopt：调用方填目录并给来源，use 拿到同一个来源；填失败原样抛出并删掉目录", async () => {
+        const {uploads, root} = setup();
+        const origin = {kind: "local", path: "/somewhere/hello.nbook.zip", file: true} as const;
+        const adopted = await uploads.adopt(origin, async (directory) => writeFile(join(directory, "package.json"), "{}"));
+        expect(await uploads.use(adopted.id, async (directory, seen) => ({seen, text: await readFile(join(directory, "package.json"), "utf8")}))).toEqual({ok: true, value: {seen: origin, text: "{}"}});
+
+        const failure = new Error("填不进去");
+        await expect(uploads.adopt(origin, async (directory) => {
+            await writeFile(join(directory, "half.txt"), "半截");
+            throw failure;
+        })).rejects.toBe(failure);
+        expect(await listing(root)).toEqual([adopted.id]);
+
+        await uploads.discard(adopted.id);
+        expect(await listing(root)).toEqual([]);
+    });
+
+    it("stop 中止正在填的 adopt：fill 的 signal 被取消，之后不再接纳，目录删光", async () => {
+        const {uploads, root} = setup();
+        let seen: AbortSignal | null = null;
+        const pending = uploads.adopt({kind: "local", path: null, file: true}, (_directory, signal) => new Promise<void>((_resolve, reject) => {
+            seen = signal;
+            signal.addEventListener("abort", () => reject(new Error("中止")), {once: true});
+        }));
+        const settled = pending.then(() => "ok", (error: unknown) => (error as {code?: string}).code ?? "error");
+        await waitUntil("fill 已开始", () => seen !== null);
+        await uploads.stop();
+        expect(await settled).toBe("upload-failed");
+        expect(await listing(root)).toEqual([]);
+        await expect(uploads.adopt({kind: "local", path: null, file: true}, async () => {})).rejects.toMatchObject({code: "upload-failed"});
     });
 });

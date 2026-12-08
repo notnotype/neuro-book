@@ -13,11 +13,12 @@ import {fileURLToPath} from "node:url";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {createPluginInventory} from "../src/plugin-platform/backend/inventory";
+import {unpackPackageFile} from "../src/plugin-platform/backend/sources/archive";
 import {NO_INSTALLED_PLUGINS} from "../src/plugin-platform/backend/startup";
 import {parsePackageInfo, summarizeContributions} from "../src/plugin-platform/shared/package-format";
 import {manifestFormat, NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
 import {buildExample} from "./build-examples";
-import {packPlugin, PluginPackError, unpackForCheck} from "./plugin-package";
+import {packPlugin, PluginPackError} from "./plugin-package";
 
 // 每条用例都打包、自检并真的安装一遍，机器忙时超过缺省的 5 秒。
 setDefaultTimeout(60_000);
@@ -83,10 +84,7 @@ describe("nbooke pack", () => {
 
         // 解包、装进一个空的状态根：与作者之外的人拿到包之后做的事一样。
         const source = join(tmp, "unpacked-notes");
-        for (const [name, data] of unpackForCheck(bytes)) {
-            await mkdir(dirname(join(source, name)), {recursive: true});
-            await writeFile(join(source, name), data);
-        }
+        await unpackPackageFile(result.file, source);
         const inventory = createPluginInventory({root: join(tmp, "state-notes", "plugins"), profile: NEUROBOOK_PROFILE, builtin: [], startup: NO_INSTALLED_PLUGINS, record: () => undefined});
         expect(await inventory.install(source)).toMatchObject({ok: true, value: {id: "example.notes"}});
     });

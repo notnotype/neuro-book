@@ -9,7 +9,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef} from "vue";
 
 import type {DisplayLocale} from "nbook/shared/localized-text";
-import {UPLOAD_LIMITS} from "nbook/plugin-platform/shared/plugin-upload";
+import {frameBytes, UPLOAD_LIMITS} from "nbook/plugin-platform/shared/plugin-upload";
 import {collectFolder, collectInputFiles, dragHasFiles, readDrop} from "nbook/ui/dropped-folder";
 import type {CollectProblem, CollectResult, DroppedItem} from "nbook/ui/dropped-folder";
 
@@ -42,6 +42,7 @@ const PREVIEW_KEYS: Readonly<Record<InstallPreview["relation"], {readonly title:
     install: {title: "preview.install.title", confirm: "preview.install.confirm"},
     upgrade: {title: "preview.upgrade.title", confirm: "preview.upgrade.confirm"},
     downgrade: {title: "preview.downgrade.title", confirm: "preview.downgrade.confirm"},
+    "same-content": {title: "preview.sameContent.title", confirm: "preview.sameContent.confirm"},
 };
 
 const PENDING_KEYS: Readonly<Record<PendingChange["kind"], PluginsTextKey>> = {
@@ -81,10 +82,11 @@ const FAILURE_KEYS: Readonly<Record<PluginFailureCode, PluginsTextKey>> = {
     "not-installed": "errors.not-installed",
     "builtin-fixed": "errors.builtin-fixed",
     "registry-failed": "errors.registry-failed",
+    "package-invalid": "errors.package-invalid",
 };
 
 /** 服务端详情能补充信息的码；其余的码固定文字已经说全，详情只会重复。 */
-const DETAIL_CODES: ReadonlySet<PluginFailureCode> = new Set<PluginFailureCode>(["manifest-invalid", "catalog-invalid", "path-rejected", "copy-failed", "entry-missing", "registry-failed", "incompatible-engine"]);
+const DETAIL_CODES: ReadonlySet<PluginFailureCode> = new Set<PluginFailureCode>(["manifest-invalid", "catalog-invalid", "path-rejected", "copy-failed", "entry-missing", "registry-failed", "incompatible-engine", "package-invalid"]);
 /** 失败后列表可能已过时的码：写出原因之后重新读列表。 */
 const STALE_CODES: ReadonlySet<FailureCode> = new Set<FailureCode>(["unknown-outcome", "not-installed", "uninstall-pending", "already-installed"]);
 
@@ -134,7 +136,7 @@ const retryButton = ref<{$el?: Element} | null>(null);
 const previewOpen = ref(false);
 const preview = ref<InstallPreview | null>(null);
 /** 预览的来源：服务端上的路径，或上传的文件夹（上传时记下页面上传的 id，取消预览时删它）。 */
-type Source = {readonly kind: "path"; readonly path: string} | {readonly kind: "upload"; readonly id: string; readonly name: string; readonly files: number; readonly bytes: number};
+type Source = {readonly kind: "path"; readonly path: string} | {readonly kind: "upload"; readonly id: string; readonly name: string; readonly files: number; readonly bytes: number; readonly archive: boolean};
 const previewSource = ref<Source>({kind: "path", path: ""});
 /** 上传进度（百分比）；没有在上传为 null。 */
 const uploadPercent = ref<number | null>(null);
@@ -166,7 +168,11 @@ const MIB = 1024 * 1024;
 const mib = (bytes: number): string => `${String(bytes / MIB)} MiB`;
 const sizeText = (bytes: number): string => (bytes < MIB ? `${String(Math.max(1, Math.round(bytes / 1024)))} KiB` : `${(bytes / MIB).toFixed(1)} MiB`);
 /** 预览里“从哪来”一行：路径原样，上传的写文件夹名、文件数与大小。 */
-const previewSourceText = computed(() => (previewSource.value.kind === "path" ? previewSource.value.path : text("upload.source", {name: previewSource.value.name, files: previewSource.value.files, size: sizeText(previewSource.value.bytes)})));
+const previewSourceText = computed(() => {
+    const source = previewSource.value;
+    if (source.kind === "path") return source.path;
+    return source.archive ? text("upload.sourcePackage", {name: source.name, files: source.files}) : text("upload.source", {name: source.name, files: source.files, size: sizeText(source.bytes)});
+});
 
 const hasPending = computed(() => items.value.some((item) => item.pending.length > 0));
 
@@ -379,7 +385,7 @@ function collectProblemLines(found: CollectProblem): {readonly reason: string; r
  * 一个文件夹走完“收集、检查、上传、预览”：收集与检查在页面里（拒绝的当场说明、不上传），上传成功后对上传的文件夹调 `inspect`，
  * 之后与路径安装同一个确认框。任何一步失败都不留下上传：预览失败就删。
  */
-async function installFolder(collect: () => Promise<CollectResult>): Promise<void> {
+async function installFolder(collect: () => Promise<CollectResult>, archive = false): Promise<void> {
     const client = props.folderUpload;
     if (client === null || client === undefined) return;
     if (busy.value !== null || previewOpen.value) {
@@ -397,12 +403,13 @@ async function installFolder(collect: () => Promise<CollectResult>): Promise<voi
             return;
         }
         const {folder} = collected;
-        const verdict = pluginFolderProblem(folder);
+        // 单个插件包没有“根上有 package.json”可查：包里的内容由服务端解开后预览。
+        const verdict = archive ? null : pluginFolderProblem(folder);
         if (verdict !== null) {
             await showProblem("no-manifest", verdict.kind === "nested" ? text("upload.nested", {name: verdict.name}) : text("upload.noManifest"), []);
             return;
         }
-        const collision = pathCollision(folder);
+        const collision = archive ? null : pathCollision(folder);
         if (collision !== null) {
             await showProblem("path-invalid", text("upload.problem.path-invalid"), [collision]);
             return;
@@ -429,7 +436,7 @@ async function installFolder(collect: () => Promise<CollectResult>): Promise<voi
             return;
         }
         problem.value = null;
-        previewSource.value = {kind: "upload", id: uploaded.id, name: folder.name, files: uploaded.files, bytes: uploaded.bytes};
+        previewSource.value = {kind: "upload", id: uploaded.id, name: folder.name, files: uploaded.files, bytes: uploaded.bytes, archive};
         preview.value = result.value;
         previewOpen.value = true;
     } finally {
@@ -440,10 +447,20 @@ async function installFolder(collect: () => Promise<CollectResult>): Promise<voi
 }
 
 const ARCHIVE = /\.(?:zip|tgz|tar|tar\.gz|gz|7z|rar)$/iu;
+/** 插件包（plugin-sources 的“插件包”）：只有这种压缩包收，由服务端解包；别的压缩包请先解压。 */
+const PLUGIN_PACKAGE = /\.nbook\.zip$/iu;
 
-/** 拖进来的东西：恰好一个文件夹才收，别的说明为什么不收。 */
+/** 拖进来的东西：恰好一个文件夹或一个插件包才收，别的说明为什么不收。 */
 async function dropped(items: ReadonlyArray<DroppedItem>): Promise<void> {
     const only = items.length === 1 ? items[0]! : null;
+    if (only !== null && only.kind === "file" && only.file !== null && PLUGIN_PACKAGE.test(only.name)) {
+        const file = only.file;
+        // 作为只有一个顶层文件的“文件夹”上传：服务端按这一次上传只有一个插件包的判据解包（plugin-sources 输出 19）。
+        await installFolder(() => Promise.resolve(file.size > UPLOAD_LIMITS.maxFileBytes
+            ? {ok: false, problem: {kind: "file-too-large", path: file.name}}
+            : {ok: true, folder: {name: file.name, files: [{path: file.name, file}], bytes: frameBytes(file.name, file.size)}}), true);
+        return;
+    }
     if (only === null || only.kind === "file") {
         const archive = only !== null && ARCHIVE.test(only.name);
         await showProblem(archive ? "archive" : "not-folder", text(archive ? "upload.archive" : "upload.notFolder"), []);

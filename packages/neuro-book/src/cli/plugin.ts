@@ -6,18 +6,23 @@
  * `previewInstalledPlugins` 算出的下一次启动，此时列表就是重启后的样子，离线也能给出不登记的原因。
  */
 
-import {appendFile, mkdir, readFile} from "node:fs/promises";
-import {join, resolve} from "node:path";
+import {appendFile, mkdir, mkdtemp, readFile, rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {basename, join, resolve} from "node:path";
+import {isDeepStrictEqual} from "node:util";
 
 import {errno} from "@notnotype/nb-file-lock";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import {productPlugins} from "nbook/manifest";
 import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
-import type {InventoryFailure, PluginInventory} from "nbook/plugin-platform/backend/inventory";
+import type {InstallOptions, InventoryFailure, PluginInventory} from "nbook/plugin-platform/backend/inventory";
+import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
 import {NO_INSTALLED_PLUGINS, previewInstalledPlugins} from "nbook/plugin-platform/backend/startup";
 import type {StartupPlugins} from "nbook/plugin-platform/backend/startup";
-import type {PendingChange, PluginListEntry} from "nbook/plugin-platform/shared/types";
+import type {Origin} from "nbook/plugin-platform/shared/origin";
+import type {ContributionSummary} from "nbook/plugin-platform/shared/package-format";
+import type {InstallPreview, PendingChange, PluginListEntry} from "nbook/plugin-platform/shared/types";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {queryNeuroBook} from "nbook/server/instance";
 import type {InstanceInfo} from "nbook/server/instance";
@@ -174,15 +179,76 @@ export function listPlugins(context: PluginContext): Promise<void> {
     });
 }
 
+/** 来源写成一句话（与确认框的来源一行同一种写法）。 */
+function originText(origin: Origin): string {
+    switch (origin.kind) {
+        case "local": return origin.path === null ? (origin.file ? "插件包" : "文件夹") : origin.file ? `插件包 ${basename(origin.path)}（${origin.path}）` : `文件夹 ${origin.path}`;
+        case "github": return `GitHub ${origin.repo}，Release ${origin.tag}`;
+        case "git": return `git ${origin.url} ${origin.ref}`;
+        case "market": return `市场 ${origin.market}`;
+    }
+}
+
+/** 贡献摘要写成一句话：“服务端代码、3 个 Agent 工具、1 个视图”；什么也没有时写“没有贡献”。 */
+function contributesText(summary: ContributionSummary): string {
+    const parts = [
+        ...(summary.serverCode ? ["服务端代码"] : []),
+        ...(summary.browserCode ? ["界面代码"] : []),
+        ...(summary.agentTools > 0 ? [`${String(summary.agentTools)} 个 Agent 工具`] : []),
+        ...(summary.views > 0 ? [`${String(summary.views)} 个视图`] : []),
+        ...(summary.skills > 0 ? [`${String(summary.skills)} 个 Skill`] : []),
+        ...(summary.profiles > 0 ? [`${String(summary.profiles)} 个 Profile`] : []),
+    ];
+    return parts.length === 0 ? "没有贡献" : parts.join("、");
+}
+
+/** 预览里需要用户留意的几件事（plugin-sources 输出 11、14）；只提醒，不挡安装。 */
+function warningsOf(preview: InstallPreview): string[] {
+    return [
+        ...(preview.originFrom !== null && !isDeepStrictEqual(preview.originFrom, preview.origin) ? [`来源变了：已装的来自 ${originText(preview.originFrom)}`] : []),
+        ...(preview.modified ? ["安装目录里的文件与安装时不同，安装会替换它们。"] : []),
+        ...(preview.repositoryChanged ? ["代码仓库地址与已装版本不同。"] : []),
+        ...(preview.addedContributions.serverCode ? ["新版本新增了服务端代码。"] : []),
+        ...(preview.addedContributions.agentTools > 0 ? [`新版本新增了 ${String(preview.addedContributions.agentTools)} 个 Agent 工具。`] : []),
+    ];
+}
+
+/**
+ * 来源是插件包（`.nbook.zip`）时先解到系统临时目录、用完就删，再以解出的文件夹和“插件包”来源跑 `run`；不碰服务端的暂存区
+ * （命令行离线工作，服务端可能没在运行）。别的路径原样交给插件管理。
+ */
+async function withSource<T>(source: string, run: (directory: string, options: InstallOptions) => Promise<T>): Promise<T> {
+    const file = await packageFileAt(source, NEUROBOOK_PROFILE.packageExtension);
+    if (file === null) return run(source, {});
+    const scratch = await mkdtemp(join(tmpdir(), "nbook-plugin-"));
+    try {
+        const directory = join(scratch, "package");
+        try {
+            await unpackPackageFile(file, directory);
+        } catch (error) {
+            if (error instanceof PackageInvalidError) throw new CliFailure("package-invalid", `插件包不合格：${error.message}`, 1);
+            throw error;
+        }
+        return await run(directory, {origin: {kind: "local", path: file, file: true}});
+    } finally {
+        await rm(scratch, {recursive: true, force: true});
+    }
+}
+
 export function installPlugin(context: PluginContext, directory: string, options: {readonly yes: boolean}): Promise<void> {
     const source = resolve(context.cwd, directory);
-    return withInventory(context, async ({inventory}) => {
-        const preview = await inventory.inspect(source);
+    return withInventory(context, ({inventory}) => withSource(source, async (folder, installOptions) => {
+        const preview = await inventory.inspect(folder, installOptions);
         if (!preview.ok) throw withHint(failed(preview), preview.code);
         const {id, version, installed, relation, blocked, unchecked} = preview.value;
         context.output.hint(TRUST);
         const lines = [
-            relation === "install" ? `安装 ${id}@${version}` : `${relation === "upgrade" ? "升级" : "降级"} ${id}：${installed ?? ""} → ${version}`,
+            relation === "install" ? `安装 ${id}@${version}` : relation === "same-content" ? `更新 ${id}@${version} 的来源记录（内容与已装版本相同，不复制文件）` : `${relation === "upgrade" ? "升级" : "降级"} ${id}：${installed ?? ""} → ${version}`,
+            `发布者：${preview.value.publisher}${preview.value.displayName === null ? "" : `；显示名：${preview.value.displayName}`}`,
+            `来源：${originText(preview.value.origin)}`,
+            ...(preview.value.repository === null ? [] : [`代码仓库：${preview.value.repository}`]),
+            `带有：${contributesText(preview.value.contributes)}`,
+            ...warningsOf(preview.value),
             ...(relation === "downgrade" ? ["降级后新版本迁移过的插件数据可能读不了。"] : []),
             ...(blocked.length === 0 ? [] : ["重启后会受阻的插件：", ...blocked.map((item) => `  - ${item.plugin}（${item.entries.join("、")}）：${item.reason}${item.range === undefined ? "" : ` 要求 ${item.range}`}`)]),
             ...(unchecked.length === 0 ? [] : [`清单读不了、没有核对的插件：${unchecked.join("、")}`]),
@@ -190,15 +256,15 @@ export function installPlugin(context: PluginContext, directory: string, options
         if ((relation === "downgrade" || blocked.length > 0) && !options.yes) {
             throw new CliFailure("confirmation-required", `${lines.join("\n")}\n要继续，加 --yes 再运行一次。`, 2, {preview: preview.value});
         }
-        const done = await inventory.install(source);
+        const done = await inventory.install(folder, installOptions);
         if (!done.ok) throw withHint(failed(done), done.code);
-        context.output.result(`${lines.join("\n")}\n已写入 ${context.stateRoot} 的插件登记表，${RESTART}`, {preview: preview.value, plugin: done.value, stateRoot: context.stateRoot, restartRequired: true});
-    });
+        context.output.result(`${lines.join("\n")}\n已写入 ${context.stateRoot} 的插件登记表，${RESTART}`, {preview: preview.value, origin: preview.value.origin, plugin: done.value, stateRoot: context.stateRoot, restartRequired: true});
+    }));
 }
 
 /** 命令行特有的补充：作者最常撞上的两种失败，告诉他下一步。 */
 function withHint(failure: CliFailure, code: string): CliFailure {
-    if (code === "path-rejected") return new CliFailure(failure.code, `${failure.message}\n确认这个路径存在，并且是 nbooke build 构建出的 dist 目录。`, 1, failure.fields);
+    if (code === "path-rejected") return new CliFailure(failure.code, `${failure.message}\n确认这个路径存在，并且是 nbooke build 构建出的 dist 目录，或 nbooke pack 打出的 .nbook.zip 插件包。`, 1, failure.fields);
     if (code === "already-installed") return new CliFailure(failure.code, `${failure.message}\n开发中改了代码不想改版本号：用 nbooke build --dev 构建，每次得到一个更新的开发版本号。`, 1, failure.fields);
     return failure;
 }

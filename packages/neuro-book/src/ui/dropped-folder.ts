@@ -20,7 +20,8 @@ export const MAX_DEPTH = 64;
 /** 一个拖入的条目。 */
 export type DroppedItem =
     | {readonly kind: "folder"; readonly name: string; readonly entry: FileSystemDirectoryEntry}
-    | {readonly kind: "file"; readonly name: string};
+    /** `file` 是拖入的文件本身（只能在 `drop` 事件的同步段里取，所以此时就取）；取不到为 null。 */
+    | {readonly kind: "file"; readonly name: string; readonly file: File | null};
 
 /** `drop` 事件里读出所有条目；只能在事件的同步段里调用。拿不到条目信息的（网页里的文字、链接）不在结果里。 */
 export function readDrop(dataTransfer: DataTransfer): DroppedItem[] {
@@ -30,11 +31,11 @@ export function readDrop(dataTransfer: DataTransfer): DroppedItem[] {
         const entry = item.webkitGetAsEntry();
         if (entry === null) {
             const file = item.getAsFile();
-            if (file !== null) items.push({kind: "file", name: file.name});
+            if (file !== null) items.push({kind: "file", name: file.name, file});
         } else if (entry.isDirectory) {
             items.push({kind: "folder", name: entry.name, entry: entry as FileSystemDirectoryEntry});
         } else {
-            items.push({kind: "file", name: entry.name});
+            items.push({kind: "file", name: entry.name, file: item.getAsFile()});
         }
     }
     return items;

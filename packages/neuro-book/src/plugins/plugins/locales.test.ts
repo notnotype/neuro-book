@@ -33,6 +33,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "upload.overlay": {"zh-CN": "松开以安装插件", "en-US": "Drop to install the plugin"},
     "upload.progress": {"zh-CN": "正在上传 {percent}%", "en-US": "Uploading {percent}%"},
     "upload.source": {"zh-CN": "拖入的文件夹 {name}（{files} 个文件，{size}）", "en-US": "Dropped folder {name} ({files} files, {size})"},
+    "upload.sourcePackage": {"zh-CN": "拖入的插件包 {name}（{files} 个文件）", "en-US": "Dropped plugin package {name} ({files} files)"},
     "upload.expired": {"zh-CN": "上传的文件夹已经失效，重新选择或拖入", "en-US": "The uploaded folder is no longer available. Choose or drop it again"},
     "upload.notFolder": {"zh-CN": "拖入一个插件文件夹", "en-US": "Drop one plugin folder"},
     "upload.archive": {"zh-CN": "先解压，再拖入解出的文件夹", "en-US": "Extract it first, then drop the extracted folder"},
@@ -52,6 +53,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "upload.errors.upload-malformed": {"zh-CN": "上传的内容不完整，重试一次", "en-US": "The upload was incomplete. Try again"},
     "upload.errors.upload-failed": {"zh-CN": "服务端没有收下这个文件夹", "en-US": "The server did not accept this folder"},
     "upload.errors.unreachable": {"zh-CN": "读取或上传没有完成", "en-US": "Reading or uploading did not finish"},
+    "upload.errors.package-invalid": {"zh-CN": "这个插件包不合格，没有安装", "en-US": "This plugin package is not valid and was not installed"},
     "groups.thirdParty": {"zh-CN": "第三方插件", "en-US": "Third-party plugins"},
     "groups.builtin": {"zh-CN": "内置插件", "en-US": "Built-in plugins"},
     "groups.noThirdParty": {"zh-CN": "还没有安装第三方插件。", "en-US": "No third-party plugins installed."},
@@ -92,6 +94,8 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "problems.rejectedReasons.implementation-not-accepted": {"zh-CN": "这个贡献点只收声明，不收实现", "en-US": "this contribution point takes declarations only"},
     "problems.rejectedReasons.duplicate-contribution": {"zh-CN": "别的插件用了同一个 id", "en-US": "another plugin uses the same id"},
     "preview.install.title": {"zh-CN": "安装插件", "en-US": "Install plugin"},
+    "preview.sameContent.title": {"zh-CN": "更新插件的来源", "en-US": "Update the plugin's source"},
+    "preview.sameContent.confirm": {"zh-CN": "更新来源", "en-US": "Update source"},
     "preview.install.confirm": {"zh-CN": "安装", "en-US": "Install"},
     "preview.upgrade.title": {"zh-CN": "升级插件", "en-US": "Upgrade plugin"},
     "preview.upgrade.confirm": {"zh-CN": "升级", "en-US": "Upgrade"},
@@ -129,6 +133,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "errors.not-installed": {"zh-CN": "这个插件已经不在了", "en-US": "This plugin is no longer installed"},
     "errors.builtin-fixed": {"zh-CN": "内置插件不能这样操作", "en-US": "Built-in plugins cannot be changed"},
     "errors.registry-failed": {"zh-CN": "读写插件登记表失败", "en-US": "Reading or writing the plugin registry failed"},
+    "errors.package-invalid": {"zh-CN": "插件包不合格", "en-US": "The plugin package is not valid"},
 };
 
 /**

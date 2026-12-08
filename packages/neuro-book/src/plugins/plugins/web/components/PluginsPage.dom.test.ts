@@ -46,6 +46,19 @@ interface Fake {
     setRestart(availability: RestartAvailability): void;
 }
 
+/** 预览里与来源、已装版本比较有关的字段：这个文件的用例不看它们，都取“没有可提醒的事”。 */
+const PREVIEW_FACTS = {
+    publisher: "example",
+    displayName: null,
+    repository: null,
+    contributes: {serverCode: false, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 0},
+    origin: {kind: "local", path: null, file: false},
+    originFrom: null,
+    modified: false,
+    repositoryChanged: false,
+    addedContributions: {serverCode: false, agentTools: 0},
+} as const;
+
 function registry(initial: PluginListEntry[], options: {readonly safeMode?: boolean; readonly preview?: InstallPreview; readonly restart?: RestartAvailability} = {}): Fake {
     let plugins = [...initial];
     let restartNow = options.restart;
@@ -89,7 +102,7 @@ function registry(initial: PluginListEntry[], options: {readonly safeMode?: bool
             }
             return {ok: true as const, value: {safeMode: options.safeMode ?? false, restart: restartNow ?? (options.safeMode === true ? {available: false, reason: "safe-mode" as const} : {available: true}), plugins}};
         },
-        inspect: ({path, upload}: {path?: string; upload?: string}) => write(`inspect ${path ?? `upload:${String(upload)}`}`, () => ({ok: true as const, value: options.preview ?? {id: "example.new", version: "1.0.0", installed: null, relation: "install" as const, blocked: [], unchecked: []}})),
+        inspect: ({path, upload}: {path?: string; upload?: string}) => write(`inspect ${path ?? `upload:${String(upload)}`}`, () => ({ok: true as const, value: options.preview ?? {...PREVIEW_FACTS, id: "example.new", version: "1.0.0", installed: null, relation: "install" as const, blocked: [], unchecked: []}})),
         install: ({path, upload}: {path?: string; upload?: string}) => write(`install ${path ?? `upload:${String(upload)}`}`, () => ({ok: true as const, value: {plugin: set({id: "example.new", version: "1.0.0", source: "third-party", state: "enabled", pending: [{kind: "install"}], notLoaded: null})}})),
         enable: ({id}: {id: string}) => write(`enable ${id}`, () => ({ok: true as const, value: {plugin: set({...find(id), state: "enabled", pending: []})}})),
         disable: ({id}: {id: string}) => write(`disable ${id}`, () => ({ok: true as const, value: {plugin: set({...find(id), state: "disabled", pending: [{kind: "disable"}]})}})),
@@ -306,7 +319,7 @@ describe("PluginsPage", () => {
     });
 
     it("降级的确认框写出版本变化与数据提示", async () => {
-        const fake = registry([BUILTIN, HELLO], {preview: {id: "example.hello", version: "0.9.0", installed: "1.0.0", relation: "downgrade", blocked: [], unchecked: []}});
+        const fake = registry([BUILTIN, HELLO], {preview: {...PREVIEW_FACTS, id: "example.hello", version: "0.9.0", installed: "1.0.0", relation: "downgrade", blocked: [], unchecked: []}});
         const wrapper = await open(fake.client);
         await submitPath(wrapper, "/plugins/old");
         const dialog = document.querySelector("[role=dialog]");
@@ -315,8 +328,19 @@ describe("PluginsPage", () => {
         expect(dialog?.textContent).toContain("新版本已迁移过的数据");
     });
 
+    it("同版本换来源（same-content）的确认框写“更新插件的来源”，确认按钮是“更新来源”，不写降级提示", async () => {
+        const fake = registry([BUILTIN, HELLO], {preview: {...PREVIEW_FACTS, id: "example.hello", version: "1.0.0", installed: "1.0.0", relation: "same-content", blocked: [], unchecked: []}});
+        const wrapper = await open(fake.client);
+        await submitPath(wrapper, "/plugins/copy");
+        const dialog = document.querySelector("[role=dialog]");
+        expect(dialog?.textContent).toContain("更新插件的来源");
+        expect(dialog?.textContent).not.toContain("新版本已迁移过的数据");
+        expect(document.querySelector("[data-plugin-install-confirm]")?.textContent).toContain("更新来源");
+    });
+
     it("升级的确认框列出重启后会受阻的插件与要求的范围，确认照常可点；读不了清单的插件写明没有核对", async () => {
         const fake = registry([BUILTIN, HELLO], {preview: {
+            ...PREVIEW_FACTS,
             id: "example.hello",
             version: "2.0.0",
             installed: "1.0.0",
@@ -335,6 +359,7 @@ describe("PluginsPage", () => {
     it("英文界面：文字取英文目录，数量徽标按英文的复数形取，列表按英文连接", async () => {
         const failed: PluginProblem = {kind: "entry-failed", plugin: "example.hello", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"};
         const fake = registry([BUILTIN, {...HELLO, problems: [failed]}], {preview: {
+            ...PREVIEW_FACTS,
             id: "example.hello",
             version: "2.0.0",
             installed: "1.0.0",
@@ -555,7 +580,7 @@ describe("PluginsPage 的文件夹上传", () => {
     /** 在这个元素上派发一个拖放事件，`dataTransfer` 是替身；交回事件，用来看有没有被 `preventDefault`。 */
     function drag(target: Element | Window, type: string, entries: unknown[] = [], types: string[] = ["Files"], related: EventTarget | null = null): Event {
         const event = Object.assign(new Event(type, {bubbles: true, cancelable: true}), {
-            dataTransfer: {types, dropEffect: "none", items: entries.map((entry) => ({kind: "file", webkitGetAsEntry: () => entry, getAsFile: () => null}))},
+            dataTransfer: {types, dropEffect: "none", items: entries.map((entry) => ({kind: "file", webkitGetAsEntry: () => entry, getAsFile: () => ((entry as {isFile: boolean}).isFile ? new File(["PK"], (entry as {name: string}).name) : null)}))},
             relatedTarget: related,
         });
         target.dispatchEvent(event);
@@ -611,6 +636,32 @@ describe("PluginsPage 的文件夹上传", () => {
         expect(fake.calls).toContain(`install upload:${UPLOAD_ID}`);
         expect(up.calls.filter((call) => call.startsWith("discard"))).toEqual([]);
         expect(row("example.new")).not.toBeNull();
+    });
+
+    it("拖入单个 .nbook.zip：按只有一个文件的上传交给服务端解包，不做文件夹的清单与撞名检查；预览与确认框的来源写“拖入的插件包”，确认后装上传的", async () => {
+        const fake = registry([BUILTIN]);
+        const up = uploader();
+        await open(fake.client, "zh-CN", null, up.client);
+        await drop([fileEntry("hello-1.0.0.nbook.zip", "PK")]);
+        expect(up.calls).toEqual(["upload hello-1.0.0.nbook.zip hello-1.0.0.nbook.zip"]);
+        expect(fake.calls).toEqual(["list", `inspect upload:${UPLOAD_ID}`]);
+        expect(document.querySelector("[data-plugin-preview-source]")?.textContent).toBe("拖入的插件包 hello-1.0.0.nbook.zip（1 个文件）");
+        click("[data-plugin-install-confirm]");
+        await flushPromises();
+        expect(fake.calls).toContain(`install upload:${UPLOAD_ID}`);
+        expect(up.calls.filter((call) => call.startsWith("discard"))).toEqual([]);
+    });
+
+    it("包不合格：服务端的 package-invalid 写出原因与详情，不开确认框", async () => {
+        const fake = registry([BUILTIN]);
+        const up = uploader();
+        await open(fake.client, "zh-CN", null, up.client);
+        up.answerNext({ok: false, code: "package-invalid", detail: "插件包里的路径不合格：../evil.txt"});
+        await drop([fileEntry("bad.nbook.zip", "PK")]);
+        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(problemReason()).toBe("这个插件包不合格，没有安装");
+        expect(document.querySelector(".plugins-page__problem-line")?.textContent).toBe("插件包里的路径不合格：../evil.txt");
+        expect(fake.calls).toEqual(["list"]);
     });
 
     it("取消预览：删掉页面上传的文件夹；预览失败也删，原因按失败码写；上传失效（path-rejected）写“已经失效”，不是“路径不能用”", async () => {

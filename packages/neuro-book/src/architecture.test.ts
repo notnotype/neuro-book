@@ -186,7 +186,7 @@ function violationsOf(uses: ReadonlyArray<ImportUse>): string[] {
  * 列名的通用件，不引用应用的插件、合同与档案；“这是哪个应用”的事实都由调用方交来的平台档案给出，源码里不写应用名。
  * 构建预设所在的 `build/` 另可以用打包器。测试与 `testing/` 不受限。
  */
-const PLATFORM_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/[a-z-]+|@notnotype\/nb-file-lock|typebox|typebox\/value|semver|bun|node:.+)$/u;
+const PLATFORM_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/[a-z-]+|@notnotype\/nb-file-lock|typebox|typebox\/value|semver|fflate|bun|node:.+)$/u;
 const PLATFORM_BUILD_PACKAGES = /^(?:vite|rolldown|@vitejs\/plugin-vue|vue\/compiler-sfc|@iconify\/utils)$/u;
 const APP_NAMES = /nbook|neurobook/iu;
 

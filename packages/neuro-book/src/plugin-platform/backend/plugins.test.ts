@@ -12,6 +12,7 @@ import {lock} from "@notnotype/nb-file-lock";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import type {Origin} from "../shared/origin";
 import type {PlatformProfile} from "../shared/profile";
 import {acmeAt, ACME_PROFILE} from "../testing/profile";
 import {createPluginInventory} from "./inventory";
@@ -407,17 +408,17 @@ describe("升级（输出 8、场景 12、16）", () => {
         const v3 = await w.inventory.install(await w.source("v3", manifest("3.0.0")));
         expect(v3).toMatchObject({ok: true, value: {version: "1.0.0", pending: [{kind: "upgrade", version: "3.0.0"}]}});
         expect(await namesIn(join(w.root, "example.hello"))).toEqual(["1.0.0", "3.0.0"]);
-        // 与当前版本或待切换版本相同都拒绝：待切换不能靠再装旧版本撤销。
+        // 与当前版本或待切换版本相同而内容不同都拒绝：待切换不能靠再装旧版本撤销（内容相同只换来源，见下一组）。
         // 确认之前的预览：只读，区分升级与降级，冲突照样报出。
-        expect(await w.inventory.inspect(await w.source("v4", manifest("4.0.0")))).toEqual({ok: true, value: {id: "example.hello", version: "4.0.0", installed: "1.0.0", relation: "upgrade", blocked: [], unchecked: []}});
-        expect(await w.inventory.inspect(await w.source("v0", manifest("0.9.0")))).toEqual({ok: true, value: {id: "example.hello", version: "0.9.0", installed: "1.0.0", relation: "downgrade", blocked: [], unchecked: []}});
-        expect(await w.inventory.inspect(await w.source("v3-peek", manifest("3.0.0")))).toMatchObject({ok: false, code: "already-installed"});
+        expect(await w.inventory.inspect(await w.source("v4", manifest("4.0.0")))).toMatchObject({ok: true, value: {id: "example.hello", version: "4.0.0", installed: "1.0.0", relation: "upgrade", blocked: [], unchecked: []}});
+        expect(await w.inventory.inspect(await w.source("v0", manifest("0.9.0")))).toMatchObject({ok: true, value: {id: "example.hello", version: "0.9.0", installed: "1.0.0", relation: "downgrade", blocked: [], unchecked: []}});
+        expect(await w.inventory.inspect(await w.source("v3-peek", manifest("3.0.0"), {"other.txt": "不同的内容"}))).toMatchObject({ok: false, code: "already-installed"});
         // 只差构建元数据的版本不是降级；`v1.0.0` 这类非规范写法不是合法版本，免得同一版本装成两个目录。
         expect(await w.inventory.inspect(await w.source("v1-build", manifest("1.0.0+build.2")))).toMatchObject({ok: true, value: {relation: "upgrade", blocked: [], unchecked: []}});
         expect(await w.inventory.inspect(await w.source("v1-alias", manifest("v1.0.0")))).toMatchObject({ok: false, code: "manifest-invalid"});
         expect(await namesIn(join(w.root, "example.hello"))).toEqual(["1.0.0", "3.0.0"]);
-        expect(await w.inventory.install(await w.source("v1-again", manifest("1.0.0")))).toMatchObject({ok: false, code: "already-installed"});
-        expect(await w.inventory.install(await w.source("v3-again", manifest("3.0.0")))).toMatchObject({ok: false, code: "already-installed"});
+        expect(await w.inventory.install(await w.source("v1-again", manifest("1.0.0"), {"other.txt": "不同的内容"}))).toMatchObject({ok: false, code: "already-installed"});
+        expect(await w.inventory.install(await w.source("v3-again", manifest("3.0.0"), {"other.txt": "不同的内容"}))).toMatchObject({ok: false, code: "already-installed"});
 
         const startup = await w.restart();
         expect(startup.plugins).toMatchObject([{id: "example.hello", version: "3.0.0", state: "enabled"}]);
@@ -469,6 +470,100 @@ describe("升级（输出 8、场景 12、16）", () => {
         await w.inventory.install(await w.source("v2", manifest("2.0.0")));
         const startup = await w.restart();
         expect(startup.plugins).toEqual([{id: "example.hello", version: "2.0.0", state: "disabled", descriptor: null, installed: null, notLoaded: null}]);
+    });
+});
+
+describe("来源与预览的新事实（plugin-sources 输出 11、13、14）", () => {
+    const entryOf = async (w: World) => ((await w.record()) as {plugins: Record<string, Record<string, unknown>>}).plugins["example.hello"]!;
+
+    it("预览带发布者、显示名、仓库、贡献摘要与来源；首次安装没有已装来源；调用方给的来源与固定写进登记表，不给时是源文件夹", async () => {
+        const w = await world();
+        const source = await w.source("hello", manifest("1.0.0", {displayName: "Hello", repository: "https://example.com/hello"}));
+        const archive: Origin = {kind: "local", path: null, file: true};
+        expect(await w.inventory.inspect(source, {origin: archive})).toMatchObject({ok: true, value: {
+            id: "example.hello", publisher: "example", displayName: "Hello", repository: "https://example.com/hello",
+            contributes: {serverCode: false, browserCode: false, agentTools: 0},
+            origin: archive, originFrom: null, modified: false, repositoryChanged: false, addedContributions: {serverCode: false, agentTools: 0},
+        }});
+        // 不给来源时预览的来源是源文件夹的真实路径。
+        expect(await w.inventory.inspect(source)).toMatchObject({ok: true, value: {origin: {kind: "local", path: await realpath(source), file: false}}});
+        expect(await exists(join(w.root, "plugins.json"))).toBe(false);
+
+        expect(await w.inventory.install(source, {origin: archive, pinned: true})).toMatchObject({ok: true});
+        expect(await entryOf(w)).toMatchObject({origin: archive, pinned: true});
+    });
+
+    it("升级预览：已装目标版本的来源、已装目录被改过、仓库地址变了、新增的服务端代码与 Agent 工具个数", async () => {
+        const w = await world();
+        const tools = (count: number) => Array.from({length: count}, (_, index) => ({capability: "agent.tools", id: `example.hello/tool-${String(index)}`, declaration: {}}));
+        const first = await w.source("v1", manifest("1.0.0", {repository: "https://example.com/hello", contributes: tools(1)}));
+        expect(await w.inventory.install(first)).toMatchObject({ok: true});
+        await w.restart();
+        const next = await w.source("v2", manifest("2.0.0", {repository: "https://example.com/other", contributes: tools(3), entries: {server: {location: "server", main: "dist/server.js"}}}), {"dist/server.js": "export {};"});
+
+        expect(await w.inventory.inspect(next)).toMatchObject({ok: true, value: {
+            relation: "upgrade",
+            originFrom: {kind: "local", path: await realpath(first), file: false},
+            modified: false, repositoryChanged: true, addedContributions: {serverCode: true, agentTools: 2},
+        }});
+
+        // 已装目录里的文件被改过：指纹与登记的不符。
+        await writeFile(join(w.root, "example.hello", "1.0.0", "package.json"), JSON.stringify(manifest("1.0.0", {repository: "https://example.com/hello", contributes: tools(1), description: "手改过"})));
+        expect(await w.inventory.inspect(next)).toMatchObject({ok: true, value: {modified: true}});
+        // 去掉仓库地址也算变了；已装版本没写地址时换成什么都不算。
+        const noRepository = await w.source("v3", manifest("3.0.0", {contributes: tools(1)}));
+        expect(await w.inventory.inspect(noRepository)).toMatchObject({ok: true, value: {repositoryChanged: true}});
+    });
+
+    it("同版本只换来源：内容相同时预览为 same-content、安装只改登记表的来源与固定、不复制；内容不同仍是 already-installed", async () => {
+        const w = await world();
+        const first = await w.source("first", manifest("1.0.0"), {"a.txt": "一"});
+        expect(await w.inventory.install(first)).toMatchObject({ok: true});
+        await w.restart();
+        const before = await entryOf(w);
+
+        // 内容相同的另一个文件夹：来源换了、版本目录没动。
+        const copy = await w.source("copy", manifest("1.0.0"), {"a.txt": "一"});
+        const preview = await w.inventory.inspect(copy);
+        expect(preview).toMatchObject({ok: true, value: {relation: "same-content", installed: "1.0.0", originFrom: {kind: "local", path: await realpath(first)}, origin: {kind: "local", path: await realpath(copy)}}});
+        expect(await entryOf(w)).toEqual(before);
+        const marker = join(w.root, "example.hello", "1.0.0", "marker.txt");
+        await writeFile(marker, "留着");
+        // 目录被手改过之后内容不再相同：同版本换来源回到 already-installed。
+        expect(await w.inventory.install(copy)).toMatchObject({ok: false, code: "already-installed"});
+        await rm(marker);
+
+        const changed = await w.inventory.install(copy, {pinned: true});
+        expect(changed).toMatchObject({ok: true, value: {id: "example.hello", version: "1.0.0", pending: []}});
+        expect(await entryOf(w)).toMatchObject({version: "1.0.0", pendingVersion: null, origin: {kind: "local", path: await realpath(copy)}, pinned: true, contentHash: before.contentHash});
+        expect(await namesIn(join(w.root, "example.hello"))).toEqual(["1.0.0"]);
+        expect(await namesIn(join(w.root, ".staging"))).toEqual([]);
+
+        // 来源与上次相同，或内容不同：照旧 already-installed。
+        expect(await w.inventory.install(copy, {pinned: true})).toMatchObject({ok: false, code: "already-installed"});
+        const other = await w.source("other", manifest("1.0.0"), {"a.txt": "二"});
+        expect(await w.inventory.inspect(other)).toMatchObject({ok: false, code: "already-installed"});
+        expect(await w.inventory.install(other)).toMatchObject({ok: false, code: "already-installed"});
+    });
+
+    it("同版本换来源时目标是待切换版本：只改待切换版本的指纹，不动当前版本", async () => {
+        const w = await world();
+        await w.inventory.install(await w.source("v1", manifest("1.0.0")));
+        await w.restart();
+        await w.inventory.install(await w.source("v2", manifest("2.0.0"), {"a.txt": "二"}));
+        const before = await entryOf(w);
+        const again = await w.source("v2-again", manifest("2.0.0"), {"a.txt": "二"});
+        expect(await w.inventory.inspect(again)).toMatchObject({ok: true, value: {relation: "same-content", installed: "2.0.0"}});
+        expect(await w.inventory.install(again)).toMatchObject({ok: true, value: {version: "1.0.0", pending: [{kind: "upgrade", version: "2.0.0"}]}});
+        expect(await entryOf(w)).toMatchObject({version: "1.0.0", pendingVersion: "2.0.0", origin: {kind: "local", path: await realpath(again)}, contentHash: before.contentHash, pendingContentHash: before.pendingContentHash});
+    });
+
+    it("复制范围与插件包、上传同一套路径与上限规则：Windows 保留名是 path-rejected，超过单个文件上限是 copy-failed；都不复制、不登记", async () => {
+        const w = await world();
+        expect(await w.inventory.install(await w.source("reserved", manifest("1.0.0"), {"aux.txt": "x"}))).toMatchObject({ok: false, code: "path-rejected"});
+        expect(await w.inventory.install(await w.source("big", manifest("1.0.0"), {"data.bin": "x".repeat(32 * 1024 * 1024 + 1)}))).toMatchObject({ok: false, code: "copy-failed"});
+        expect(await exists(join(w.root, "plugins.json"))).toBe(false);
+        expect(await namesIn(join(w.root, ".staging"))).toEqual([]);
     });
 });
 
@@ -680,7 +775,7 @@ describe("服务端运行时命令行写登记表（场景 15）", () => {
         await writeFile(join(w.root, "example.broken", "1.0.0", "package.json"), "{");
 
         const preview = await w.inventory.inspect(await w.source("tts2", plugin("tts", "2.0.0", entry({provides: ["example.tts/voice"]})), {"main.js": ""}));
-        expect(preview).toEqual({ok: true, value: {
+        expect(preview).toMatchObject({ok: true, value: {
             id: "example.tts",
             version: "2.0.0",
             installed: "1.0.0",

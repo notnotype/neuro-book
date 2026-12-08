@@ -13,8 +13,11 @@ import {provideRemote} from "@notnotype/nb-runtime/remote";
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 
 import {pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
-import type {InventoryFailure} from "nbook/plugin-platform/backend/inventory";
+import type {InstallOptions, InventoryFailure} from "nbook/plugin-platform/backend/inventory";
+import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
 import {pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
+import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
+import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {serverRestartKey} from "nbook/shared/host";
 import type {InstallFailureCode, ManageFailureCode} from "nbook/plugin-platform/shared/types";
 
@@ -27,6 +30,29 @@ function refusedInstall(failure: InventoryFailure<InstallFailureCode>) {
     return failure.code === "manifest-invalid" || failure.code === "catalog-invalid"
         ? {ok: false as const, code: failure.code, detail: {detail: failure.detail, problems: [...(failure.problems ?? [])]}}
         : {ok: false as const, code: failure.code, detail: {detail: failure.detail}};
+}
+
+/**
+ * 按路径安装或预览：路径是插件包（`.nbook.zip` 文件）时服务端先解到暂存区、用完删掉，来源记为 `{local, path, file: true}`；
+ * 别的路径原样交给插件管理（文件夹，或不存在、不是文件夹时它的 `path-rejected`）。解包不合格是 `package-invalid`。
+ */
+async function atPath<T>(uploads: PluginUploads, path: string, run: (source: string, options: InstallOptions) => Promise<T>): Promise<T | InventoryFailure<"package-invalid">> {
+    const file = await packageFileAt(path, NEUROBOOK_PROFILE.packageExtension);
+    if (file === null) return run(path, {});
+    let staged;
+    try {
+        staged = await uploads.adopt({kind: "local", path: file, file: true}, async (directory, signal) => void (await unpackPackageFile(file, directory, {signal})));
+    } catch (error) {
+        if (error instanceof PackageInvalidError) return {ok: false, code: "package-invalid", detail: error.message};
+        throw error;
+    }
+    try {
+        const used = await uploads.use(staged.id, (directory, origin) => run(directory, {origin}));
+        // 刚暂存就失效只会发生在服务端正在停止或暂存区被淘汰时：当作暂存失败。
+        return used.ok ? used.value : {ok: false, code: "package-invalid", detail: "暂存的插件包已失效，重试一次"};
+    } finally {
+        await uploads.discard(staged.id);
+    }
 }
 
 /** 启停与卸载的失败：都只带说明。 */
@@ -63,7 +89,9 @@ export const pluginsBackendPlugin: PluginDefinition = {
                         },
                         inspect: async (input) => {
                             if ((input.path === undefined) === (input.upload === undefined)) return ambiguous;
-                            const preview = input.upload === undefined ? {ok: true as const, value: await inventory.inspect(input.path!)} : await uploads.use(input.upload, (directory) => inventory.inspect(directory));
+                            const preview = input.upload === undefined
+                                ? {ok: true as const, value: await atPath(uploads, input.path!, (source, options) => inventory.inspect(source, options))}
+                                : await uploads.use(input.upload, (directory, origin) => inventory.inspect(directory, {origin}));
                             if (!preview.ok) return expired;
                             return preview.value.ok ? {ok: true as const, value: preview.value.value} : refusedInstall(preview.value);
                         },
@@ -73,12 +101,12 @@ export const pluginsBackendPlugin: PluginDefinition = {
                             if (input.upload !== undefined) {
                                 // 安装结束（成功或失败）服务端自己删上传：页面发出安装请求之后不再删，免得请求还在复制时目录被删。
                                 try {
-                                    installed = await uploads.use(input.upload, (directory) => inventory.install(directory));
+                                    installed = await uploads.use(input.upload, (directory, origin) => inventory.install(directory, {origin}));
                                 } finally {
                                     await uploads.discard(input.upload);
                                 }
                             } else {
-                                installed = {ok: true as const, value: await inventory.install(input.path!)};
+                                installed = {ok: true as const, value: await atPath(uploads, input.path!, (source, options) => inventory.install(source, options))};
                             }
                             if (!installed.ok) return expired;
                             return installed.value.ok ? {ok: true as const, value: {plugin: installed.value.value}} : refusedInstall(installed.value);

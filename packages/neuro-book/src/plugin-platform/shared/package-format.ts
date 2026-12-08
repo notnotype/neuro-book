@@ -83,6 +83,16 @@ export function packageFileName(profile: PlatformProfile, id: string, version: s
 const NonEmpty = Type.String({minLength: 1});
 const Count = Type.Integer({minimum: 0});
 
+/** 贡献摘要的 TypeBox 定义：包说明与安装预览（`InstallPreview.contributes`）共用。 */
+export const ContributionSummarySchema = Type.Object({
+    serverCode: Type.Boolean(),
+    browserCode: Type.Boolean(),
+    agentTools: Count,
+    views: Count,
+    skills: Count,
+    profiles: Count,
+});
+
 /** 包说明的 TypeBox 定义；模式标记取自平台档案。 */
 export function packageInfoSchema(profile: PlatformProfile) {
     return Type.Object({
@@ -95,14 +105,7 @@ export function packageInfoSchema(profile: PlatformProfile) {
         description: Type.Optional(Type.String()),
         license: Type.Optional(Type.String()),
         repository: Type.Optional(Type.String()),
-        contributes: Type.Object({
-            serverCode: Type.Boolean(),
-            browserCode: Type.Boolean(),
-            agentTools: Count,
-            views: Count,
-            skills: Count,
-            profiles: Count,
-        }),
+        contributes: ContributionSummarySchema,
         file: NonEmpty,
         size: Type.Integer({minimum: 1}),
         sha256: Type.String({pattern: "^[0-9a-f]{64}$"}),

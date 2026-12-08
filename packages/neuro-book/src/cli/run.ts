@@ -90,8 +90,8 @@ function program(): Command {
     plugin.command("list").description("列出内置与第三方插件，以及待生效的变化").action((_options: unknown, command: Command) => listPlugins(pluginContext(command)));
     plugin
         .command("install")
-        .description("安装或升级一个本地插件目录（nbooke build 的产物 dist）")
-        .argument("<目录>", "插件目录")
+        .description("安装或升级一个本地插件：目录（nbooke build 的产物 dist）或插件包（nbooke pack 的产物 .nbook.zip）")
+        .argument("<目录或插件包>", "插件目录，或 .nbook.zip 文件")
         .option("--yes", "降级或有插件会受阻时也继续")
         .action((directory: string, options: {yes?: boolean}, command: Command) => installPlugin(pluginContext(command), directory, {yes: options.yes === true}));
     plugin.command("enable").description("启用插件").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginEnabled(pluginContext(command), id, true));

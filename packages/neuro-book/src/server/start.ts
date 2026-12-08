@@ -279,7 +279,7 @@ export function startServer(options: StartServerOptions): RunningServer {
             {
                 id: "host.plugin-uploads",
                 key: pluginUploadsKey,
-                create: () => (pluginUploads ??= createPluginUploads({root: join(options.config.stateRoot, "plugin-uploads"), clock: systemClock, record: (record) => void context.store.record(record)})),
+                create: () => (pluginUploads ??= createPluginUploads({root: join(options.config.stateRoot, "plugin-uploads"), clock: systemClock, packageExtension: NEUROBOOK_PROFILE.packageExtension, record: (record) => void context.store.record(record)})),
                 // 兜底：停止开始时扩展已经停过它；`stop` 幂等。
                 release: (uploads: PluginUploads) => uploads.stop(),
             },

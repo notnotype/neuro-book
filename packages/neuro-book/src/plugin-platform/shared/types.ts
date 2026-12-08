@@ -6,6 +6,9 @@
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
+import {OriginSchema} from "./origin";
+import {ContributionSummarySchema} from "./package-format";
+
 /** 待生效变化：已写入登记表、下一次启动才生效（plugin-install 输出 9）。 */
 export const PendingChangeSchema = Type.Union([
     Type.Object({kind: Type.Literal("install")}, {additionalProperties: false}),
@@ -151,6 +154,8 @@ export const BlockedPluginSchema = Type.Object({
 
 export type BlockedPlugin = Static<typeof BlockedPluginSchema>;
 
+const Count = Type.Integer({minimum: 0});
+
 /**
  * 安装前的预览（plugin-install 输出 8.1）：确认界面据此区分首次安装、升级与降级，降级时提示数据可能已被新版本迁移。
  * `installed` 是已安装的当前版本，没有安装为 null。
@@ -159,10 +164,31 @@ export const InstallPreviewSchema = Type.Object({
     id: Type.String({minLength: 1}),
     version: Type.String({minLength: 1}),
     installed: Type.Union([Type.String({minLength: 1}), Type.Null()]),
-    relation: Type.Union([Type.Literal("install"), Type.Literal("upgrade"), Type.Literal("downgrade")]),
+    /**
+     * `same-content`：版本相同、来源不同，但暂存内容与已装目录的内容相同；安装只改登记表里的来源与固定，不复制文件
+     * （plugin-sources 输出 13）。内容不同的同版本仍是 `already-installed` 失败。
+     */
+    relation: Type.Union([Type.Literal("install"), Type.Literal("upgrade"), Type.Literal("downgrade"), Type.Literal("same-content")]),
     blocked: Type.Array(BlockedPluginSchema),
     /** 清单读不了、没参与预览的已安装插件。 */
     unchecked: Type.Array(Type.String({minLength: 1})),
+    /** 清单的发布者段（id 里点之前的部分）。 */
+    publisher: Type.String({minLength: 1}),
+    displayName: Type.Union([Type.String(), Type.Null()]),
+    /** 清单里的代码仓库地址；没写为 null。 */
+    repository: Type.Union([Type.String(), Type.Null()]),
+    /** 这个版本带了什么（plugin-sources 的“贡献摘要”）。 */
+    contributes: ContributionSummarySchema,
+    /** 这次安装的来源，由服务端得出。 */
+    origin: OriginSchema,
+    /** 已装的目标版本（`pendingVersion ?? version`）的来源；首次安装为 null。 */
+    originFrom: Type.Union([OriginSchema, Type.Null()]),
+    /** 被替换的已装目录现在的指纹与安装时登记的不符（plugin-sources 输出 14）；登记的指纹是 null、没有已装版本时为 false。 */
+    modified: Type.Boolean(),
+    /** 已装版本写了代码仓库地址，这个版本的地址与它不同（含去掉了地址）。 */
+    repositoryChanged: Type.Boolean(),
+    /** 比已装版本新增的服务端代码（已装版本没有、这个版本有）与 Agent 工具个数；首次安装或已装清单读不了时为没有。 */
+    addedContributions: Type.Object({serverCode: Type.Boolean(), agentTools: Count}),
 }, {additionalProperties: false});
 
 export type InstallPreview = Static<typeof InstallPreviewSchema>;
@@ -185,6 +211,8 @@ export const installFailureDetails = {
     "entry-missing": FailureDetail,
     "copy-failed": FailureDetail,
     "registry-failed": FailureDetail,
+    /** 插件包不合格：路径、上限、加密、损坏等（plugin-sources 输出 6）。 */
+    "package-invalid": FailureDetail,
 } as const;
 
 export const manageFailureDetails = {
