@@ -57,8 +57,12 @@ updated: 2026-12-08
 
 Gemini 交回的、实现时要记住的：共享的分节布局要有 `scrollMode`（自己滚动的账号站与嵌在外层滚动里的小说站），手机宽时主区 `flex` 叠 `container-type: inline-size` 会把卡片宽度压塌；头像菜单要能放在右上角（向下展开）与侧栏底部（向上、满宽）两处；慢网分节切换只换右侧卡片的骨架。设计语言缺“整页导航”的动效规则，第 1 轮套用“同一块地方换内容”的 0.12 秒配方才像闪切，定档后补进 `packages/nb-ui/docs/design-language.md` 的“七、动效”。
 
+2026-12-08 第 3 轮：Gemini 重画用户中心各节的内容（拆成 `NovelsShellMeProfile`、`NovelsShellMeSettings`、`NovelsShellMeLists`），资料页做了 A 单卡、B 上下两张卡两种，切页与账号站外壳的缺省改成 `slide-full`、`sidebar`。主会话复核：约束 grep 干净，Gemini 的 Playwright 走查无报错；看图发现两处并已修：评论行写死等高、短评论下面空一截（改成按内容高）；nb-ui `Slider` 的 `SliderRange` 横向没有撑满高度，填充条是 0 像素（`packages/nb-ui/src/components/form/Slider.vue`，全应用的滑块受影响）。合入前三项检查与 nb-ui typecheck 通过，已合进 master，第 3 轮评审板已发布（资料页 A、B，外壳与用户中心定稿）。
+
+Gemini 交回的、实现时要记住的：小说站要存两类自己的数据，阅读偏好（字号 14 到 22、行距 1.50 到 2.20、正文宽度三档、主题、翻页方式）与作者公开主页（是否公开、笔名必填 24 字以内、简介 160 字以内、主页路径段与账号用户名的关系待定）；资料页的数字要一个轻量计数接口（书架、读过章节、评论数、公开作品数），清空阅读历史是否归零“读过章节”待定；评论列表要存评论时引的原文快照；从账号中心改完资料回来要重新拉会话资料。nb-ui `Slider` 不读 `Field` 上下文，放进表单项时要显式给 `aria-label` 或在 nb-ui 补上。
+
 ## 下一步
 
-1. 第 3 轮交 Gemini：用户中心的账号资料与小说站设置重画，切页缺省改成整页平移。
+1. 等第 3 轮评审板的答复（资料页 A、B，外壳与用户中心定稿）。
 2. 定共享布局件的落点：倾向新建只依赖 nb-ui 的站点包（暂名 `nb-site-ui`），加进 `nb-site-server/src/architecture.test.ts` 的包清单与两个前端包各自 `boundary.test.ts` 的白名单；品牌与账号站链接这类官方站专有的东西不进 nb-ui。
 3. 写 `plan.md`，改 Spec，派 `coder` 实现两站迁移，派 `reviewer` 审查。
