@@ -52,7 +52,8 @@ const route = useRoute();
 const router = useRouter();
 
 const workId = computed(() => String(route.params.workId ?? ""));
-const activeTab = ref<"write" | "toc" | "settings">("write");
+const initialTab = route.query.tab === "toc" || route.query.tab === "settings" ? route.query.tab : "write";
+const activeTab = ref<"write" | "toc" | "settings">(initialTab);
 const treeCollapsed = ref(false);
 const openVolumes = ref<Record<string, boolean>>({});
 
