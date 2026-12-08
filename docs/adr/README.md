@@ -21,7 +21,7 @@ ADR 0001–0021 是旧应用的决策，随旧包留在 [`../../packages/neuro-b
 
 | 编号 | 决策 |
 |---|---|
-| [0022](0022-extensible-platform-and-plugin-trust.md) | 可扩展应用平台与第一版插件信任模型 |
+| [0022](0022-extensible-platform-and-plugin-trust.md) | 可扩展应用平台与第一版插件信任模型（其中“不做插件市场、在线分发、签名”已被 0068 取代） |
 | [0023](0023-v2-frontend-backend-stack.md) | NeuroBook v2 去掉 Nuxt，前端 Vue + Vite，后端 Bun + Hono，校验统一 TypeBox（其中的 UnoCSS 已被 0028 取代，vue-i18n 已被 0034 取代） |
 | [0024](0024-multi-instance-runtime-topology.md) | 多实例运行时拓扑：项目子进程、内核路由的远程服务与专用 RPC 端口 |
 | [0025](0025-service-keys-by-id.md) | 服务键按服务 id 识别，插件之间可引用对方的合同模块（已被 0026 取代） |
@@ -67,3 +67,4 @@ ADR 0001–0021 是旧应用的决策，随旧包留在 [`../../packages/neuro-b
 | [0065](0065-official-site-subdomain-expansion-and-first-party-auth.md) | 官方站子域扩展与按配置装配：业务新域走独立子域与 OIDC + BFF 会话，同进程模块未配置即零装配，一方派生会话检验与 `skipConsent` 解耦，跨库先业务库后账号库顺序备份并由硬链接池保护库外 Blob（补充 0059 决策 1、5） |
 | [0066](0066-official-site-novels-content-and-comment-model.md) | 官方小说站内容与评论模型：草稿可变（带 `draft_version`）、修订不可变、目录带 `toc_version`、段评永久绑定原修订与原句哈希（高置信迁移、歧义宁脱不错挂）、三类评论三态独立软删除、共享 `@notnotype/nb-markdown-core` 且安全 HTML 可按净化器版本重建 |
 | [0067](0067-nb-markdown-core-publish-source-package.md) | 共享 Markdown 核心包 `nb-markdown-core` 以源码随 `nb-markdown` 发布到 npm（AGPL-3.0-only，首发 `0.1.0`），供桌面端与官方小说站共用方言与字数口径（补充 0029 决策 6 的发布清单） |
+| [0068](0068-plugin-distribution-sources-and-marketplaces.md) | 插件从 git 与市场在线分发（预先构建、市场是一份 JSON 索引、官方市场预置），签名与评级先留字段、现在只校验 sha256；插件页“立即重启”，热插拔推迟（部分取代 0022） |

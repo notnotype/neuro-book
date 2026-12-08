@@ -1,0 +1,84 @@
+# t02 设计审查报告（只读，对象：plan.md 与 adr-0068.md 的决策 6）
+
+## 1. 阻塞：父进程“SIGINT 空处理器”破坏现有的信号语义，且在等待与重启空档里吞掉 Ctrl-C
+- 位置：plan 3.7；现有测试 `packages/neuro-book/src/cli/cli.test.ts:147-155`、`packages/neuro-book/e2e/app-package.e2e.ts` 的 `stop()`。
+- 问题：计划让父进程给 SIGINT 装空处理器，假设 Ctrl-C 总是送给整个前台进程组、子进程自己收到。但 SIGINT 只发给父进程 pid 时（`kill -INT <pid>`、测试里的 `child.kill("SIGINT")`、IDE 停止按钮、`timeout -s INT`、systemd `KillSignal=SIGINT` 配 `KillMode=process`）子进程收不到，父进程又什么都不做，进程永远不退出。计划自己的验收“SIGINT 以 0 结束”如果沿用 cli.test.ts 的写法（只给 pid 发信号）会直接挂住；`app-package.e2e.ts` 的 `stop()` 同理（`server.child.kill("SIGINT")` 之后 `expect(await server.exit).toBe(0)`）。
+- 另外两个窗口：(a) 父进程在“等已有实例”的 60 秒循环里、子进程还没拉起时，按计划（空处理器何时装没写）若早装则 Ctrl-C 失效，现在这一段是缺省动作、Ctrl-C 立即结束；(b) 子进程以 77 退出到下一个子进程拉起之间没有子进程可转发，此时到的 SIGINT/SIGTERM/SIGHUP 被空处理器吞掉，重启照旧进行，用户的停止请求丢了。
+- 依据：`nb-host/src/server/host.ts` 的 `requestStop` 对重复来源幂等（`if (this.#stopping || this.detached) return this.stopped`），所以“为避免子进程收到两次而不转发 SIGINT”没有必要：转发 SIGINT 与前台组投递叠加无害。
+- 建议：SIGINT、SIGTERM、SIGHUP 一律由父进程转发给子进程；父进程记下“已收到停止信号”，之后不再拉起新子进程、以 0（或子进程的实际码）结束；处理器只在子进程已拉起之后才装，等待分支与拉起之前保持缺省动作。验收加：只给父进程 pid 发 SIGINT/SIGTERM/SIGHUP 各一次；重启空档里发信号；重启排空期间发信号。
+
+## 2. 应改：重启请求之后到达的用户停止被吞掉，进程仍以 77 退出并被重新拉起；桌面壳还会误记“没有正常停止”
+- 位置：plan 3.2（“停止来源是 restart 时以 77 结束”）、3.6、3.7。
+- 问题：停止来源只认第一个：`ServerHostImpl.requestStop` 记下 `stopSource` 后对后续来源直接返回。重启请求先到、排空进行中（最长 RPC/HTTP 排空截止，加项目子进程停止，可达几十秒）时，用户按 Ctrl-C、`kill`、桌面壳“退出”写 `stop\n`，来源仍是 `restart`，进程以 77 退出，托管宿主照样重启。用户明确要停，结果服务端又起来了。
+- 桌面壳的具体后果：`#stopAndExit` → `#stopOwnedServer` 把 `stop\n` 写给正在停的服务端，`stopping=true` 所以不触发意外退出回调，但 `outcome.exitCode !== 0`（77）→ `#recordUnclean`（`shell.ts:624`）写 `unclean-stop.json`，下次启动壳弹“上次没有正常停止”（`shell.ts:#noticeUncleanStop`）。正常的立即重启因此后接一次退出会产生误报。
+- 建议：退出码按“更具体的原因”规则要有明确优先级：先到的 `restart` 之后再收到信号/stdin 的 stop/`fatal:*` 时，要么降级为 0（用户停止优先，宿主不重启），要么至少让宿主能区分；nb-host 的 `requestStop` 需要能记录“后到的来源”。desktop 的 `#stopOwnedServer` 也要把 77 视为干净。把优先级写进 server-host.md 的退出码规则（现在写的是“75 > 1 > 0”，没有 77 的位置）。
+
+## 3. 应改：`NBOOK_RESTART_SUPERVISED=1` 走环境变量会被后代进程继承，造成“没人托管却显示重启”，退出 77 后服务端直接消失
+- 位置：plan 3.2、3.6、3.7、3.8。
+- 问题：服务端的子孙进程继承环境：项目子进程（`projects/manager.ts` 里 `env: {...process.env}`）、Agent 的 shell 工具、插件起的进程。本仓库的开发方式正是在 Agent 里跑 `nbdev dev start`、`bun test`、`nbook start`；这些嵌套起的服务端（含 `server/main.js` 直接运行、测试的 `fixture-entry`）都会读到继承来的 `NBOOK_RESTART_SUPERVISED=1`，把插件页的按钮显示出来，用户点了之后进程以 77 退出，没有任何宿主重新拉起，服务端消失、窗口停在离线。这是计划“没有托管宿主的服务端不显示按钮”这条保证的反例，而且失败是静默的。
+- 建议：改用不会被后代继承的通道：命令行参数（`readServerConfig` 已经只收 `--stop-stdin`，加 `--restart-supervised`；桌面壳与开发监督已经传 `--stop-stdin`，`nbook start` 子进程同理），或父子之间的 IPC（子进程 `process.send` 存在才可重启）。`NBOOK_RESTARTED` 同理，建议改成启动参数（见第 4 条）。同时 nb-host/应用在进程内测试里需要选项传入，不要靠改 `process.env`。
+
+## 4. 应改：计划只在 3.1 写了“宿主设 NBOOK_RESTARTED”，桌面壳与开发服务两节没有，实现路径还会把崩溃重启也标成“说好的重启”
+- 位置：plan 3.6、3.8；`desktop/shell.ts:559-585`（`#serverExited`）、`dev/run.ts` 的 `backendEnv()`、`dev/supervisor.ts` 的 `launch`。
+- 问题：(a) 桌面壳的“重新启动服务”走的是崩溃后用户选择重启的同一条 `#startServer`；计划写“直接按重新启动服务那条路拉起”但没有说如何只在 77 这一次带标记。若把标记放进 `startOwnedServer` 的共用选项，之后用户选“重新启动服务”处理真崩溃也会带上，窗口会在崩溃后被当作说好的重启自动重载（与计划 3.4 的“意外退出不变”矛盾）；标记必须一次性。(b) 开发监督的 `launch: () => spawnBackend(options.backend(backendEnv()))` 不知道上一个后端是怎么退出的，`backendEnv()` 每次用 `process.env` 现拼，没有地方传“上次以 77 退出”。supervisor 的 `restarting` 阶段（文件改动与重启请求同时发生，后端以 77 而非 0 退出）也走 `launch()`，是否带标记计划没有区分。(c) 桌面壳与开发服务的验收映射里没有一条检查“重启后窗口自动重载”，只有 `window.test.ts` 单窗口。
+- 另：桌面壳 77 重启失败后回到 `askServerExited(exitCode=77…)` 的对话循环，文案是“服务意外退出（退出码 77）”，不准确。
+- 建议：supervisor 的 `launch(reason)` 带上“上一个后端的退出码是否 77”；桌面壳 `#startServer` 加一次性参数；失败对话单列文案。
+
+## 5. 应改：`nbook start` 父进程会先求值 OMP 与整个服务端，并把被 OMP 并入的环境传给子进程，破坏启动环境快照
+- 位置：plan 3.7；`src/cli/run.ts:63-70`、`src/server/startup-env.ts`、`src/server/omp-process.ts`。
+- 问题：`start` 命令的 action 先 `await import("nbook/server/omp-process")`（求值 OMP，OMP 的 `pi-utils` 会把家目录、`~/.omp`、`~/.omp/agent` 的 `.env` 并进 `process.env`），再把 `env: process.env` 交给 `start()`。计划让父进程在 `start()` 里拉起子进程；若父进程沿用 `context.env`/`process.env` 作子进程环境，子进程的 `startupEnv` 快照就包含那些被并入的变量，而 `startup-env.ts` 注释与 `models/service.md` 输出 1 明确说那些不算（`nbook.models` 的 `env:<变量名>` 只认启动快照）。另外父进程会白白求值产品清单与 OMP，常驻内存翻倍，并且 OMP 的进程级处理被接管一份没有用的。
+- 建议：监管分支在 `run.ts` 里早于 `omp-process` 与 `./start` 的导入；父进程做成独立的轻模块，只依赖 `queryNeuroBook` 之类认领档案与 `Bun.spawn`；子进程环境取 `startupEnv`（或 main.ts 第一行拍下的快照），不取 `process.env`。验收加：父进程的 `.env` 注入不进入子进程的 `startupEnv`。
+
+## 6. 应改：退出码 77 的优先级、类型与周边消费者没有定义完
+- 位置：plan 3.2、3.7、3.8、第 4 节 server-host.md 一行；`nb-host/src/server/start.ts:42`（`ExitCode = 0 | 1`）、`start.ts` 末尾的退出码计算、`dev/supervisor.ts` 的 `stop()`。
+- 问题：(a) 计划只说“停止来源是 restart 时 77，停止中有步骤失败也是 77”。`fatalSeen`（重启排空期间的未捕获异常）、`startup.status === "failed"`、将来的 75 与 76 谁赢没写；Spec 现有规则是“取更具体的原因：75 > 1 > 0”，77 放哪里要写进表。75（租约失效）后再 77 仍重启是否合理，需要决定。(b) `ExitCode` 类型现在是 `0|1`（75/76 在 Spec 里但类型没有），加 77 要改 `HostStopOutcome`、`RunningServer.stopped`、`process.ts` 的 `onStopped` 与 `exitAfterOmpCleanup`；`onStopped(exitCode)` 的提示在 77 时会打印“NeuroBook 已停止（退出码 77，详情见 …）”，重启不是失败，文案要区分。(c) 开发监督 `stop()` 把 `exitCode === 0 ? 0 : 1` 当会话结果：重启排空中用户 Ctrl-C，后端 77 退出，会话以 1 结束；父进程“以子进程的退出码结束”在同一情形下会以 77 结束，77 对脚本是“要重启”，不应作为 `nbook start` 的最终退出码泄露给外面（cli.md 输出 2 的退出码列表也没有它）。(d) `nbook start` 子进程若被信号杀死，`exitCode` 为 null，“以子进程的退出码结束”未定义（POSIX 常用 128+信号）。
+- 备注：77 与 sysexits 的 EX_NOPERM 数值相同，但本仓库已用 75/76/78 对应 EX_TEMPFAIL/EX_PROTOCOL/EX_CONFIG 之外的含义，搜索源码、smoke 脚本（`scripts/smoke-server.ts` 只认 0/1）与桌面壳没有发现别处使用 77，数值本身不冲突。
+- 建议：在 Spec 里给 77 一个确定位置并写出各并发来源的结果表；父进程把 77 与“后到的停止”都收敛成 0 或明确的码，不把 77 作为自身退出码。
+
+## 7. 应改：`refreshEndpoint` 没有把 `restartedFrom` 交给窗口的通道；计划的改动清单漏了 nb-host/web
+- 位置：plan 3.4；`nb-host/src/web/remote-session.ts:27`（`EndpointRefresh = RpcEndpoint | {incompatible} | {retry}`）、`src/web/host/endpoint-refresh.ts`（只 `return raw.rpc`）。
+- 问题：计划写“refreshEndpoint 会重取引导：把新的 restartedFrom 交给窗口”，但会话只拿 `RpcEndpoint`，`createRemoteSession` 把 `refreshed` 直接交给 `connectOnce`，应用没有带出别的值的地方。实现只能在窗口里包一层闭包旁路记下最近一次引导（可行，但要写明：用最近一次成功取到的引导，并且与随后 `server-restarted` 的那次连接是同一次尝试），或扩展 `EndpointRefresh`/`onState` 的原因。计划的“改什么”表没有 nb-host/web，也没说选哪一种，合同文档（browser-host.md 的 `createRemoteSession` 描述）要同步。
+- 关联：`BROWSER_PROTOCOL_VERSION` 升一版与文档不合。`browser-bootstrap.ts` 头注释写“读取方容忍多出来的字段，只有破坏性变更才升协议版本”，`runId`、`restartedFrom` 是可选新增字段，不是破坏性变更；而 `refreshEndpoint` 遇到版本不同直接返回 `incompatible`，升版会让升级前就开着的窗口在服务端换成新构建后显示“版本不一致”页而不是自动重载。若 `runId` 要求必填则要升版，但可以按可选字段加，旧窗口读不到就当没有。
+- 另：窗口来自“更早的进程”时（连续两次重启，或窗口在后台被节流掉了一次）`restartedFrom` 是上一个进程的 id，不等于窗口记的 `runId`，窗口停在“服务端已重启”页；计划 3.4 没有写这种情形，可接受，但要写进 Spec 作为已知行为。
+
+## 8. 应改：自动重载会静默丢掉编辑器以外的未保存状态；“没有要抢救的正文”不等于“没有未保存的东西”
+- 位置：plan 3.4、第 9 节“风险”。
+- 依据：`windowRescueKey` 在仓库里只有 `src/plugins/editor/web/plugin.ts` 一个提供者（`grep` 整个 `packages/`）。browser-host.md 第 128 行写的不自动刷新原因是“避免以后丢失页面上未保存的内容”，不只是编辑器正文；浏览器一侧其它未保存状态（Agent 输入框草稿、正在填写的表单与设置页的编辑中控件、第三方插件的页面状态，以及抢救页只收文本、不收结构化状态）不经过任何提供者。
+- 影响：开发者已定“不走逐窗口询问、由抢救页兜底”，这个决定本身没问题；问题是计划把“兜底”说成对所有未保存内容成立。自动重载之后，非编辑器的未保存输入被清掉且没有任何提示。
+- 建议：在 Spec 的“已知限制”写清覆盖范围；或让重载前先问 `window.closeParticipants()` 里不需要弹窗的那类脏状态判断（现有 `CloseParticipant` 都是会弹对话框的，要加一个只读的“是否有未保存”能力）；至少让 Agent 输入框草稿登记到抢救提供者。同时 3.5 把确认框列“在跑的工作”之外，对“这个窗口自己有没有未保存内容”不用提示即可。
+- 次要：抢救收集发生在服务端已重启之后（窗口发现换进程时），用户在排空与重启期间的输入仍在提供者里，所以仍被收集到，这条成立；但编辑器若在断线期间触发自动保存失败，是否仍算“脏”需要用真实的编辑器抢救提供者验证（计划第 9 节已写用真实提供者，保留）。
+
+## 9. 应改：重启标记文件的约束没写完（位置、时机、写失败、陈旧）
+- 位置：plan 3.3；状态根布局（搜不到 `run/` 目录的先例）。
+- 问题：(a) 目录：`<状态根>/run/restart.json` 是新目录；状态根的布局受 `runtime/state-migrations` 管，计划没说目录谁创建、权限、是否要进布局 Spec；(b) 时机：“新服务端启动时不论有没有变量都删掉标记”——在认领之前删会让一个认领不到的 `nbook start`（认领报 `running`）把运行中新实例还没读的标记删掉；必须在认领成功之后、读完 `restartedFrom` 之后删，并且要在 `startServer` 前取出放进引导路由里；(c) 写失败：磁盘满、只读状态根时 `restart` 方法怎么办没写。应当降级：记诊断、照常重启、窗口回到手动刷新，不能让重启请求因标记写不进去而失败或停在半途（标记写在“先回应成功”之前，抛错会把请求变成 `restart-failed`）；(d) 陈旧：旧服务端写了标记，之后停止来源被第 2 条的竞争改掉，没有 77 退出，标记留到下次启动才被删——没有变量就删，是安全的，但“用户手动启动紧接着被别的宿主以 NBOOK_RESTARTED 再启动”的组合下会读到更早的陈旧标记；用 `runId` 当文件内容无法判断它写于多久之前。
+- 另：多窗口：每个窗口都比较自己的 `runId`，同一进程的所有窗口都自动重载，这符合预期；但标记在整个新进程寿命内一直是 `restartedFrom`，窗口只要晚到（休眠唤醒后很久）都会触发重载，没有时间上限，也算已定行为，写进 Spec。
+- 建议：标记内容加 `writtenAt` 与 `host`/`pid`，读时要求写入时间在合理范围内且 `NBOOK_RESTARTED` 与之配对；或更简单：由旧服务端把 `runId` 经认领 `extra` 发布，宿主在拉起前 `queryNeuroBook` 取出，以启动参数传给新进程，不落文件。
+
+## 10. 应改：`nbook start` 重新拉起的参数不完整（RPC 端口、安全模式、顺延、环境里的端口变量）
+- 位置：plan 3.1 第 5 步、3.7；`cli/start.ts:serve`。
+- 问题：(a) 计划只说“带上第一次实际监听的端口”。`serve()` 的规则是只给 `--port` 时 RPC 端口取 `port + 1`（`--port 0` 时取 0）。首次若是 `--port 0`（e2e 就是），或缺省端口被顺延（4219/4220 之类），实际 RPC 端口不是 `http + 1`；重拉起必须同时带 `--port` 与 `--rpc-port`（IPC 里已有 `rpcUrl`，要明确用它）。(b) 首次是缺省端口时重启后端口变成显式，`shiftPorts` 变假，原来空闲检测的容错没了：重启期间端口被占时不会顺延，计划已决定失败不重试，这点要写进 Spec（窗口若端口变了再也找不到服务）。(c) 安全模式：`--safe-mode` 经 `process.env.NEURO_BOOK_SAFE_MODE = "1"` 只在子进程里设；父进程要自己把 `--safe-mode` 原样传给每个新子进程，计划写“照旧”但没写机制，也没有验收。(d) 用户自己环境里的 `NBOOK_PORT`/`NBOOK_RPC_PORT` 与显式 `--port` 的叠加顺序要明确。
+- 另：安全模式下的“立即重启”只会再进安全模式，待生效的变化里“启用某个第三方插件”不会生效；按钮文案与 `plugin-install.md` 输出 7 的安全模式显示要对齐（安全模式下可以不显示按钮，或提示“仍在安全模式”）。
+
+## 11. 应改：`nbook start` 父子分工的几个未定义行为（谁打印、已有实例分支、认领被抢）
+- 位置：plan 3.7、3.1。
+- 问题：(a) 子进程运行完整的 `start()`，包含 `existing`/等待/`CliFailure` 输出与 `onStopped` 的“NeuroBook 已停止。”提示。计划写“只有第一轮打印结果对象与‘已启动’”，但没有写子进程的失败输出（`startup-failed` 的 JSON 与退出码 78/79/2）走谁：若子进程直接继承标准输出，`--json` 下“标准输出只有一个结果对象”会被破坏；若经父进程转发，要定格式。每个 77 轮次都会打印一次“NeuroBook 已停止（退出码 77…）”，也要抑制。(b) 认领被抢：旧子进程放下认领、新子进程拉起之间有几百毫秒到数秒（Bun 冷启动、模块求值）。cli.md 输出 7 规定别的 `nbook start` 在“正在停止”时等它停完后自己启动，所以此刻恰有别的 `nbook start`（另一个终端、或写了 `nbook start` 的开机脚本）等着时，它会赢得认领；新子进程走 `existing` 分支，打印“已在运行”、打开浏览器并以 0 退出，父进程随之以 0 退出，窗口去连一个不是由本监管者托管、没有 `NBOOK_RESTARTED`、也没有 `NBOOK_RESTART_SUPERVISED` 的实例。应写成已知限制，或让新子进程把“认领失败/已有实例”以专门的码交回，父进程提示后以非 0 结束。(c) `--json` 结果对象的 `pid` 是首轮子进程的 pid；一次重启之后它指向已经不存在的进程（可能被系统复用），而 cli.md 第 114 行规定公开字段“只加不改”。`pid` 原本等于用户启动的那个 `nbook` 进程，现在不是。建议结果对象加稳定标识（`supervisorPid`），`pid` 的语义改动写进 Spec，并让 `nbook plugin list` 里 `running.pid`、`hello` 应答的 `pid` 与它的关系说明白。(d) 强制结束父进程时（SIGKILL）：子进程经 stdin 关闭有序停止，要几秒；`app-package.e2e.ts` 的 `afterAll` 对父进程 `SIGKILL` 后立刻 `rm -rf` 临时目录，子进程此刻可能仍在排空与写日志（是否等得到取决于 `track()` 是否也等子进程继承的标准错误关闭，计划没有核对）。
+
+## 12. 应改：Spec 与现有文字里与计划冲突、而 plan 第 4 节没列到的句子
+- `runtime/browser-host.md:59`、`:108`、`:128`、`:173`、验收 9：“服务端已换进程……不自动刷新”“开发模式改后端文件导致后端重启时同样出现这一页”。计划只写“说好的重启自动重新加载”，没说这几句哪些保留、哪些改；特别是开发模式下文件改动重启（不带标记）仍应停在该页，要明写。
+- `runtime/cli.md:60`（输出 2 的退出码列表：0、1、75、76）、`:63`（输出 5：“在本进程里运行服务端”“Ctrl-C 走服务端的有序停止”）、`:87`、`:136`（“不另起子进程”），以及“已知限制”里 Windows 控制台的一句；`runtime/stall-watchdog.md:49`“前台运行的 `start` 命令不自动重启，只输出退出码与报告路径”：父进程看着子进程之后，76/75 是否也由它重启要显式写“不重启”，否则与“Manager 重启”的描述互相引用不清；`:86` 还写着“v2 不恢复 Manager，重启职责在后台运行与桌面壳的提案里重新分配”，父进程监管是 Manager 职责的一小块，应在 ADR/Spec 里说明与它的边界。
+- `runtime/desktop-shell.md` 输出 21 与第 6 条（端口）、状态表（225、226、262 行的“自有服务端意外退出”行）要加“计划内重启不弹框、托盘不变”。
+- `runtime/server-host.md:99`（“75 > 1 > 0”）、`:147`、`:174`（兼容：“退出码 0、1、75、76 的含义保持不变”）。
+- ADR 0068 决策 6 写“由托管服务端的宿主重新拉起”，没有提及它改变了 ADR 0033 决定 5（“`nbook start` 前台运行，终端拥有服务的寿命”）的进程模型与决定 7（不恢复旧 Manager）；ADR 背景一句“插件 SDK 已作为 npm 包发布（ADR 0033）”，0033 讲的是应用包与 `nbook` 命令，SDK 打包在 0030/0029，引用不准；其余背景事实（0022 原文“第一版不做插件市场、在线分发、签名、权限沙箱、独立扩展宿主进程”，部分取代范围）与原文一致。
+
+## 13. 建议：验收映射漏掉计划自己承诺的行为，一部分测试也不是真实对象
+- 漏掉：(a) 父进程只收到信号（SIGINT/SIGTERM/SIGHUP）、重启空档与排空期间收到信号（第 1、2 条）；(b) `--safe-mode`、`--port 0`、缺省顺延端口的重拉起（第 10 条）；(c) 桌面壳与开发服务的“重启后窗口自动重载”，以及“崩溃后重新启动服务不重载”；(d) 标记写失败；(e) 多窗口、窗口来自更早的进程；(f) 非监管服务端（`NBOOK_RESTART_SUPERVISED` 未设）下按钮不显示与 `restart-unavailable`，`list.restart.available` 在 `nbook.plugins` 的 Lab 与 e2e 里；(g) 重启排空期间用户请求停止的退出码；(h) 有第三方插件且其激活挂住/关闭失败时重启仍以 77 退出、宿主照拉；(i) `work-running` 的 `projects.work()` 在项目子进程不应答（5 秒）时的耗时与列出“取不到的项目”。
+- 测试对象：`window.test.ts` 的“说好的重启自动重载”需要一个真实的新进程带着 `restartedFrom` 的引导；同进程里再起一个 `startServer` 要经选项（不是 `process.env`）注入标记，计划里 `NBOOK_RESTARTED` 只是环境变量，进程内测试没有入口。`cli.test.ts` 的“强制结束父进程后子进程有序停止”应以真实父子进程，计划写了，保留；`shell.test.ts` 用的壳端口替身与 `owned-server` 真实进程之间要有一条连起来的用例（见第 4 条）。
+- e2e 一例：`app-package.e2e.ts` 现有用例把 `stop()` 设计成 `kill("SIGINT")` 打父进程 pid 并 `expect(exit).toBe(0)`；与第 1 条同一个问题；点按钮重启后 `--json` 的结果对象不会再打印第二次，`start()` 辅助函数返回的 `url` 在 `--port 0` 之后保持不变，计划里的 e2e 描述没说用例怎么知道新 pid 与重载完成（`data-window-instance` 变化即可，要写进“测试分工”）。
+
+## 14. 建议：几处小的边界
+- plan 3.1 第 3 步“停止放到下一轮事件循环再发”的理由（停止要排空 RPC，请求本身在途）核对为成立但不必须：`router.drain` 等的是请求结算，处理函数返回后结算，排空随即继续；延后一轮只是避免在处理函数里同步触发 `beforeStop`。保留可以，但注释要说真实原因，避免读者以为不延后会死锁。
+- 3.1 第 2 步“`force: true` 的工作确认”存在检查与停止之间新工作启动的窗口（排空 10 秒内 Agent 新开一轮）。已知且无害（`force` 路径本就允许中断），写进 Spec 的已知限制一句即可。
+- 3.1 第 5 步 vs 3.7：重启发生在“停止中”，别的 `nbook start`/`nbook plugin` 查询看到的是 `stopping`；窗口之外的客户端（TUI、脚本直连 RPC 端口）收到的是普通断线，没有标记，这是预期，但 cli.md 输出 7 的 60 秒等待在慢机上（项目子进程停止 20 秒 × 数个）可能被撞到。
+- 3.5 `restart` 与现有“插件管理限插件所有者”（plugin-install.md:36 与 :139）：计划写“现在没有鉴权，安装也不判所有者，不另加判断”，核对属实（`nbook.plugins` 后端入口没有任何所有者判断）；但要在 Spec 的 `restart` 一行沿用同一句“只允许插件所有者”，免得鉴权上线时漏掉它。
+- 3.7 Windows：计划“代码核对”。Bun 在 Windows 上没有 SIGTERM/SIGHUP，父进程被 `taskkill` 终止时靠 stdin 管道关闭使子进程停止是可行的（开发服务与桌面壳已经这样用），但父进程“转发 SIGTERM”在 Windows 上没有对应物；`nbook start` 的有序停止用向子进程 stdin 写 `stop` 行比转发信号可移植，建议父进程统一用 stdin `stop`，只把 SIGINT 用于组投递（子进程的 SIGINT 处理本来就在）。
+- 核对通过（无问题）：窗口转入 `server-restarted` 前一定先经过 `refreshEndpoint`（`remote-session.ts` 的 `retry()` 总是先调它再 `connectOnce`）；`server-restarted` 的判定在路由 `#screen` 里先于项目绑定检查（`router.ts:183`），绑定了项目的窗口也先得到 `server-restarted` 而不是 `project-gone`；抢救提供者在 `window.ts` 的 `onState` 里于 `setState` 与 `host.destroy()` 之前同步收集；退出码 77 在源码、smoke 脚本、桌面壳里没有别的用法。
