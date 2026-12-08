@@ -2,7 +2,8 @@
 /**
  * PluginsPage 的 Lab 场景：`nbook.plugins/registry` 的客户端是内存里的插件表，按场景摆出列表的各种状态。写操作照常改这张
  * 表并记进事件 tab；安装总是预览为首次安装 `example.new`（“pending”场景预览为升级、“downgrade”场景为降级、“blocked”场景
- * 为升级并列出重启后受阻的插件）。“write-failed”场景的写操作都以带出错字段的“清单无效”失败，“busy”场景的写操作永不结算。“problems”场景摆出显示名、说明、服务端与本窗口的问题。
+ * 为升级并列出重启后受阻的插件）。“restartable”“restart-unsupervised”“restart-work”三个场景摆出立即重启：可重启、没有托管者（没有按钮）、
+ * 不带 force 的重启请求以 `work-running` 拒绝（确认后带 force 才通过）；重启成功后页面停在“正在重启”，Lab 里没有窗口替它重新加载。“write-failed”场景的写操作都以带出错字段的“清单无效”失败，“busy”场景的写操作永不结算。“problems”场景摆出显示名、说明、服务端与本窗口的问题。
  * 场景名带 `-english` 的是同一场景的英文界面。
  *
  * 页面的文字来自注入的翻译端口，而 Lab 窗口的端口跟着窗口的界面语言：这里另建一个宿主引擎、登记本插件的目录，语言跟着场景的
@@ -30,6 +31,18 @@ const third = (id: string, version: string, extra: Partial<PluginListEntry> = {}
 /** “problems”场景里本窗口的问题：浏览器入口缺服务受阻。 */
 const WINDOW_PROBLEMS: ReadonlyArray<PluginProblem> = [{kind: "entry-blocked", plugin: "example.daily-goal", entry: "browser", location: "browser", reason: "missing-service", key: "example.daily-goal/progress"}];
 
+/** 立即重启三个场景共用：有待生效的变化，提示行才有“立即重启”。 */
+const RESTART_PENDING: PluginListEntry[] = [
+    third("example.hello", "1.0.0", {pending: [{kind: "upgrade", version: "1.1.0"}]}),
+    third("example.notes-lite", "0.2.0", {pending: [{kind: "install"}]}),
+];
+
+/** “restart-work”场景里有在跑的工作：服务端自己的一项、项目里的一项，以及一个不应答的项目。 */
+const RUNNING_WORK = {
+    items: [{plugin: "nbook.agent", project: null, text: "Agent 会话“改第三章”正在回答"}, {plugin: "nbook.agent", project: "月光", text: "检查《月光》"}],
+    failed: [{plugin: null, project: "旧稿"}],
+};
+
 /** 场景 → 第三方插件。 */
 const THIRD_PARTY: Readonly<Record<string, PluginListEntry[]>> = {
     "empty": [],
@@ -40,6 +53,9 @@ const THIRD_PARTY: Readonly<Record<string, PluginListEntry[]>> = {
         third("example.quiet", "2.1.0", {state: "disabled", pending: [{kind: "disable"}]}),
         third("example.rollback", "1.2.0", {pending: [{kind: "upgrade", version: "1.1.0"}]}),
     ],
+    "restartable": RESTART_PENDING,
+    "restart-unsupervised": RESTART_PENDING,
+    "restart-work": RESTART_PENDING,
     "problems": [
         third("example.daily-goal", "0.1.0", {
             displayName: "Daily Goal",
@@ -116,7 +132,7 @@ const registry: PluginsRegistry = {
         // “loading”场景的读取永不结算，摆出加载指示；“failed”场景读不了登记表。
         if (props.scene === "loading") return never();
         if (props.scene === "failed") return Promise.resolve({ok: false as const, code: "registry-failed" as const, detail: {detail: "插件登记表不是合法 JSON"}});
-        return Promise.resolve({ok: true as const, value: {safeMode: props.scene === "safe-mode", restart: props.scene === "safe-mode" ? {available: false, reason: "safe-mode" as const} : {available: true}, plugins}});
+        return Promise.resolve({ok: true as const, value: {safeMode: props.scene === "safe-mode", restart: props.scene === "safe-mode" ? {available: false, reason: "safe-mode" as const} : base === "restart-unsupervised" ? {available: false, reason: "not-supervised" as const} : {available: true}, plugins}});
     },
     inspect: async ({path, upload}: {path?: string; upload?: string}) => {
         record("inspect", {path, upload});
@@ -140,6 +156,7 @@ const registry: PluginsRegistry = {
     },
     restart: async ({force}: {force: boolean}) => {
         record("restart", {force});
+        if (base === "restart-work" && !force) return {ok: false as const, code: "work-running" as const, detail: {work: RUNNING_WORK}};
         return {ok: true as const, value: {}};
     },
 };
