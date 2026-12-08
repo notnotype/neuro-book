@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ModalDialog, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
+import {FloatingWindow, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, ref, shallowRef, watch} from "vue";
 
 import type {ProfileToolCandidate, ProfileToolCandidateGroup, ToolChange} from "../profile-view";
@@ -65,13 +65,14 @@ function done(): void {
 </script>
 
 <template>
-    <ModalDialog
+    <FloatingWindow
         :open="open"
         size="md"
         :title="text(key('add.title'))"
         closable
         :confirm-label="text(key('add.done'))"
         :busy="busy"
+        :dirty="picked.size > 0"
         :status="status"
         data-profile-add-tools
         @update:open="(value: boolean) => emit('update:open', value)"
@@ -108,7 +109,7 @@ function done(): void {
                 </section>
             </div>
         </div>
-    </ModalDialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>

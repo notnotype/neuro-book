@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, ModalDialog} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import type {SkillInitPlan} from "../../shared/skills";
@@ -51,7 +51,7 @@ const close = (): void => emit("update:open", false);
 </script>
 
 <template>
-    <ModalDialog
+    <FloatingWindow
         :open="props.open"
         size="sm"
         :title="text('skills.init.title', {name: props.name})"
@@ -85,7 +85,7 @@ const close = (): void => emit("update:open", false);
                 <Button variant="primary" class="flex-1" :disabled="props.phase === 'loading'" data-skill-init-confirm @click="emit('confirm')">{{ text("skills.init.confirm") }}</Button>
             </template>
         </template>
-    </ModalDialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>

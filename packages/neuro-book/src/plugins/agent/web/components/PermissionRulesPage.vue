@@ -3,7 +3,7 @@
  * 权限规则设置页（见同名 `.md`）。只吃普通的属性，写入由包装交给配置服务，所以能在 Lab 里直接摆。
  */
 import {computed, ref} from "vue";
-import {Badge, Button, ModalDialog, EmptyState, IconButton, Input, Select, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Badge, Button, FloatingWindow, EmptyState, IconButton, Input, Select, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 
 import type {Rule, RuleAction} from "../../shared/permissions";
 import {emptyRuleForm, formToRule, moveRule, ruleSummary, ruleToForm} from "../permission-rules";
@@ -44,15 +44,30 @@ const editing = ref<number | "new" | null>(props.initialEdit);
 const form = ref<RuleForm>(props.initialEdit === null ? emptyRuleForm() : props.initialEdit === "new" ? emptyRuleForm() : ruleToForm(props.rules[props.initialEdit]!));
 const problem = ref<string | null>(null);
 let openedRule = typeof props.initialEdit === "number" ? JSON.stringify(props.rules[props.initialEdit]) : "";
+const editWindow = ref<{raise: () => void} | null>(null);
+/** 打开时的表单内容：与现在的表单不同就是有没保存的改动，关窗先问“放弃没保存的修改？”。 */
+let openedForm = JSON.stringify(form.value);
+const dirty = computed(() => JSON.stringify(form.value) !== openedForm);
 
+/** 窗口已开着时的再次打开：同一条、或当前表单有没保存的改动，都只把窗口提到最上，不换内容。 */
+function windowStaysOpen(target: number | "new"): boolean {
+    if (editing.value === null) return false;
+    if (editing.value !== target && !dirty.value) return false;
+    editWindow.value?.raise();
+    return true;
+}
 function startAdd(): void {
+    if (windowStaysOpen("new")) return;
     form.value = emptyRuleForm();
+    openedForm = JSON.stringify(form.value);
     problem.value = null;
     editing.value = "new";
 }
 function startEdit(index: number): void {
+    if (windowStaysOpen(index)) return;
     openedRule = JSON.stringify(props.rules[index]);
     form.value = ruleToForm(props.rules[index]!);
+    openedForm = JSON.stringify(form.value);
     problem.value = null;
     editing.value = index;
 }
@@ -162,7 +177,8 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
             </dl>
         </section>
 
-        <ModalDialog
+        <FloatingWindow
+            ref="editWindow"
             :open="editing !== null"
             size="md"
             :title="editing === 'new' ? t('permissions.dialog.add') : t('permissions.dialog.edit')"
@@ -171,9 +187,10 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
             closable
             :confirm-label="t('permissions.dialog.save')"
             :cancel-label="t('permissions.dialog.cancel')"
+            :dirty="dirty"
             data-permission-dialog
             @confirm="save"
-            @request-close="editing = null"
+            @update:open="(value: boolean) => { if (!value) editing = null; }"
         >
             <div class="permission-rules__form">
                 <label class="permission-rules__field">
@@ -209,7 +226,7 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
                     <Input v-model="form.reason" size="sm" :placeholder="t('permissions.placeholder.reason')" />
                 </label>
             </div>
-        </ModalDialog>
+        </FloatingWindow>
     </div>
 </template>
 

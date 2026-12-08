@@ -6,7 +6,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {StoryChange} from "@notnotype/nb-canon/schema";
-import {Button, ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
+import {Button, Field, Input, Popover} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -65,11 +65,16 @@ const prehistoryText = shallowRef("");
 const saving = shallowRef(false);
 const formError = shallowRef("");
 
-const openAddPrehistory = (): void => {
-    if (!canAddPrehistory.value) return;
-    prehistoryText.value = "";
-    formError.value = "";
-    dialogOpen.value = true;
+/** 点触发按钮切换浮层；打开时清掉上次的文字与错误，保存进行中不因点外面而关。 */
+const onPopoverOpen = (value: boolean): void => {
+    if (value) {
+        if (!canAddPrehistory.value) return;
+        prehistoryText.value = "";
+        formError.value = "";
+    } else if (saving.value) {
+        return;
+    }
+    dialogOpen.value = value;
 };
 
 const savePrehistory = async (): Promise<void> => {
@@ -121,10 +126,38 @@ const savePrehistory = async (): Promise<void> => {
 <template>
     <div class="flex flex-col gap-4 text-[length:var(--text-sm)]" data-experience>
         <div class="flex items-center justify-end">
-            <Button size="sm" variant="ghost" :disabled="!canAddPrehistory" :title="blockedReason || undefined" data-experience-add-prehistory @click="openAddPrehistory">
-                <span class="i-lucide-plus size-3.5" aria-hidden="true" />
-                {{ text("experience.addPrehistory") }}
-            </Button>
+            <Popover
+                :open="dialogOpen"
+                side="bottom"
+                align="end"
+                :label="text('experience.prehistoryTitle')"
+                content-class="w-80 select-text"
+                @update:open="onPopoverOpen"
+            >
+                <template #trigger>
+                    <Button size="sm" variant="ghost" :disabled="!canAddPrehistory" :title="blockedReason || undefined" data-experience-add-prehistory>
+                        <span class="i-lucide-plus size-3.5" aria-hidden="true" />
+                        {{ text("experience.addPrehistory") }}
+                    </Button>
+                </template>
+                <div class="flex flex-col gap-2 text-[length:var(--text-xs)]" data-experience-prehistory-dialog>
+                    <Field :label="text('experience.prehistoryLabel')">
+                        <Input
+                            size="sm"
+                            :model-value="prehistoryText"
+                            :disabled="saving"
+                            :placeholder="text('experience.prehistoryPlaceholder')"
+                            data-experience-prehistory-input
+                            @update:model-value="(value: string) => (prehistoryText = value)"
+                        />
+                    </Field>
+                    <p v-if="formError !== ''" role="alert" class="text-[var(--status-danger)]">{{ formError }}</p>
+                    <div class="flex items-center justify-end gap-1.5">
+                        <Button size="sm" variant="ghost" :disabled="saving" @click="dialogOpen = false">{{ text("charGoals.cancel") }}</Button>
+                        <Button size="sm" :disabled="saving" data-experience-prehistory-save @click="savePrehistory">{{ text("experience.prehistorySave") }}</Button>
+                    </div>
+                </div>
+            </Popover>
         </div>
         <!-- 读到过的留着旧内容，失败的那一条放在上面；没读到过时只有它（canon/author-ui.md 输出 26）。 -->
         <ReadFailure v-if="list.state.value?.error" :failure="list.state.value.error" @retry="props.reads.retry()" />
@@ -144,24 +177,5 @@ const savePrehistory = async (): Promise<void> => {
             <Button v-if="list.state.value.more" size="sm" variant="ghost" @click="list.more()">{{ text("experience.earlier") }}</Button>
             <p v-if="(data?.uncast ?? 0) > 0" class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("experience.uncast", {count: data?.uncast ?? 0}) }}</p>
         </template>
-        <ModalDialog
-            :open="dialogOpen"
-            size="sm"
-            :title="text('experience.prehistoryTitle')"
-            show-cancel
-            :confirm-label="text('experience.prehistorySave')"
-            :busy="saving"
-            :close-on-request="!saving"
-            data-experience-prehistory-dialog
-            @update:open="(value: boolean) => (dialogOpen = value)"
-            @confirm="savePrehistory"
-        >
-            <div class="flex flex-col gap-2">
-                <Field :label="text('experience.prehistoryLabel')">
-                    <Input :model-value="prehistoryText" :placeholder="text('experience.prehistoryPlaceholder')" data-experience-prehistory-input @update:model-value="(value: string) => (prehistoryText = value)" />
-                </Field>
-                <p v-if="formError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ formError }}</p>
-            </div>
-        </ModalDialog>
     </div>
 </template>

@@ -13,7 +13,7 @@
 import {computed, shallowRef, watch} from "vue";
 
 import type {Placement, StoryChange, WriteRequest} from "@notnotype/nb-canon/schema";
-import {Button, ModalDialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, Field, Input, SegmentedControl, Select, Textarea} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {ENTRY_KINDS, MAIN_LINE, PLOTLINE_COMPONENT} from "nbook/plugins/canon/shared/contracts";
@@ -797,7 +797,7 @@ const handleRemoveInversionEdge = (target: InversionFixTarget): void => {
     });
 };
 
-// 新建剧情线 Dialog
+// 新建剧情线窗口
 const createLineOpen = shallowRef(false);
 const createLineSaving = shallowRef(false);
 const createLineError = shallowRef("");
@@ -805,8 +805,18 @@ const newLineName = shallowRef("");
 const newLineTier = shallowRef<"main" | "side">("side");
 const newLineTheme = shallowRef("");
 const newLineBrief = shallowRef("");
+const createLineWindow = shallowRef<{raise: () => void} | null>(null);
+
+/** 与打开时的初值比较：改过任一项就算有没保存的改动，关窗先问“放弃没保存的修改？”。 */
+const createLineDirty = computed(
+    () => newLineName.value !== "" || newLineTier.value !== "side" || newLineTheme.value !== "" || newLineBrief.value !== "",
+);
 
 const openCreateLine = (): void => {
+    if (createLineOpen.value) {
+        createLineWindow.value?.raise();
+        return;
+    }
     createLineError.value = "";
     newLineName.value = "";
     newLineTier.value = "side";
@@ -1226,12 +1236,13 @@ const loadMore = (): void => {
             @remove-edge="handleRemoveInversionEdge"
         />
 
-        <ModalDialog
+        <FloatingWindow
+            ref="createLineWindow"
             :open="createLineOpen"
             size="sm"
             :title="text('workshop.newLineTitle')"
             :busy="createLineSaving"
-            :close-on-request="!createLineSaving"
+            :dirty="createLineDirty"
             @update:open="(v: boolean) => (createLineOpen = v)"
         >
             <div class="flex flex-col gap-3 text-[length:var(--text-sm)]" data-workshop-create-line-dialog>
@@ -1248,18 +1259,13 @@ const loadMore = (): void => {
                     <Input size="sm" :disabled="createLineSaving" :placeholder="text('workshop.lineThemePlaceholder')" :model-value="newLineTheme" @update:model-value="(v: string) => (newLineTheme = v)" />
                 </Field>
                 <Field :label="text('workshop.lineBriefLabel')">
-                    <textarea
-                        v-model="newLineBrief"
-                        rows="2"
-                        :disabled="createLineSaving"
-                        class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[length:var(--text-sm)] text-[var(--text-main)] nb-ui-focus-ring"
-                    />
+                    <Textarea :rows="2" :disabled="createLineSaving" :model-value="newLineBrief" @update:model-value="(v: string) => (newLineBrief = v)" />
                 </Field>
-                <div class="flex items-center justify-end gap-2 pt-1">
-                    <Button size="sm" variant="ghost" :disabled="createLineSaving" @click="createLineOpen = false">{{ text("edit.cancel") }}</Button>
-                    <Button size="sm" variant="primary" :disabled="createLineSaving" data-new-line-submit @click="void submitCreateLine()">{{ text("workshop.saveBeat") }}</Button>
-                </div>
             </div>
-        </ModalDialog>
+            <template #footer="{cancel}">
+                <Button variant="ghost" :disabled="createLineSaving" @click="cancel()">{{ text("edit.cancel") }}</Button>
+                <Button :disabled="createLineSaving" data-new-line-submit @click="void submitCreateLine()">{{ text("workshop.saveBeat") }}</Button>
+            </template>
+        </FloatingWindow>
     </div>
 </template>

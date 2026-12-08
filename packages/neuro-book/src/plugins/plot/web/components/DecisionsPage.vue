@@ -8,7 +8,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {Decision} from "@notnotype/nb-canon/schema";
-import {Badge, Button, ModalDialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, FloatingWindow, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -119,7 +119,7 @@ const recheckPopover = (): void => {
     popover.rebind(snap, {...prev, item: found});
 };
 
-/* ---------- 新建待定对话框 ---------- */
+/* ---------- 新建待定窗口 ---------- */
 const NONE = "__none__";
 const createOpen = shallowRef(false);
 const createSaving = shallowRef(false);
@@ -131,8 +131,14 @@ const createAbout = shallowRef<string[]>([]);
 const pickAbout = shallowRef(NONE);
 const entryOptions = shallowRef<readonly {readonly id: string; readonly name: string; readonly kind: string}[]>([]);
 
+const createWindow = shallowRef<{raise: () => void} | null>(null);
+
 const openCreate = async (): Promise<void> => {
     if (!canWrite.value) return;
+    if (createOpen.value) {
+        createWindow.value?.raise();
+        return;
+    }
     createText.value = "";
     createDue.value = NONE;
     createCandidates.value = "";
@@ -143,6 +149,11 @@ const openCreate = async (): Promise<void> => {
     const res = await props.client.canonRead("findEntries", {query: "", limit: 200, ...(position.value === null ? {} : {position: position.value.position})});
     if (res.ok) entryOptions.value = res.value.items.map((item) => ({id: item.id, name: item.name, kind: item.kind}));
 };
+
+/** 填了任一项就算有没保存的改动：关窗先问“放弃没保存的修改？”。 */
+const createDirty = computed(
+    () => createText.value !== "" || createDue.value !== NONE || createCandidates.value !== "" || createAbout.value.length > 0 || pickAbout.value !== NONE,
+);
 
 const dueOptions = computed(() => [
     {value: NONE, label: text("decisions.dueNone")},
@@ -295,12 +306,13 @@ const submitCreate = async (): Promise<void> => {
             @recheck="recheckPopover"
         />
 
-        <ModalDialog
+        <FloatingWindow
+            ref="createWindow"
             :open="createOpen"
             size="md"
             :title="text('decisions.createTitle')"
             :busy="createSaving"
-            :close-on-request="!createSaving"
+            :dirty="createDirty"
             @update:open="(v: boolean) => (createOpen = v)"
         >
             <div class="flex flex-col gap-3 text-[length:var(--text-sm)]" data-decisions-create-dialog>
@@ -337,6 +349,6 @@ const submitCreate = async (): Promise<void> => {
                 <Button variant="ghost" :disabled="createSaving" @click="cancel()">{{ text("decisions.cancel") }}</Button>
                 <Button :disabled="createSaving" data-decisions-create-submit @click="submitCreate">{{ text("decisions.save") }}</Button>
             </template>
-        </ModalDialog>
+        </FloatingWindow>
     </div>
 </template>
