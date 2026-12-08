@@ -15,6 +15,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import type {Origin} from "../shared/origin";
 import type {PlatformProfile} from "../shared/profile";
 import {acmeAt, ACME_PROFILE} from "../testing/profile";
+import {readMarketBans} from "./markets/bans";
+import {serializeSources} from "./markets/store";
 import {createPluginInventory} from "./inventory";
 import type {PluginInventory} from "./inventory";
 import {createPluginPackages} from "./packages";
@@ -39,6 +41,8 @@ afterAll(async () => {
 interface World {
     readonly base: string;
     readonly root: string;
+    /** `<状态根>/plugin-sources`：市场缓存里的封禁列表在这里（封禁用例写它）。 */
+    readonly sourcesRoot: string;
     readonly diagnostics: DiagnosticInput[];
     startup: StartupPlugins;
     inventory: PluginInventory;
@@ -54,18 +58,20 @@ async function world(initial: PlatformProfile = acmeAt(PRODUCT)): Promise<World>
     cases += 1;
     const base = join(tmp, `case-${String(cases)}`);
     const root = join(base, "state", "plugins");
+    const sourcesRoot = join(base, "state", "plugin-sources");
     await mkdir(join(base, "sources"), {recursive: true});
     const diagnostics: DiagnosticInput[] = [];
-    const make = (startup: StartupPlugins, profile: PlatformProfile): PluginInventory => createPluginInventory({root, profile, builtin: BUILTIN, startup, record: (input) => diagnostics.push(input)});
+    const make = (startup: StartupPlugins, profile: PlatformProfile): PluginInventory => createPluginInventory({root, profile, builtin: BUILTIN, startup, record: (input) => diagnostics.push(input), bans: () => readMarketBans(sourcesRoot, profile)});
     const self: World = {
         base,
         root,
+        sourcesRoot,
         diagnostics,
         startup: {safeMode: false, registryProblem: null, plugins: []},
         inventory: make({safeMode: false, registryProblem: null, plugins: []}, initial),
         restart: async (options = {}) => {
             const profile = options.productVersion === undefined && options.pluginApiSince === undefined ? initial : acmeAt(options.productVersion ?? PRODUCT, options.pluginApiSince);
-            const prepared = await prepareInstalledPlugins({root, profile, safeMode: options.safeMode ?? false});
+            const prepared = await prepareInstalledPlugins({root, profile, safeMode: options.safeMode ?? false, sourcesRoot});
             prepared.connectDiagnostics((input) => diagnostics.push(input));
             self.startup = prepared.startup;
             self.inventory = make(prepared.startup, profile);
@@ -817,3 +823,102 @@ describe("服务端运行时命令行写登记表（场景 15）", () => {
     });
 });
 
+
+describe("封禁（plugin-marketplace 输出 9 到 13，验收 6）", () => {
+    const ALPHA = "https://alpha.example/alpha.json";
+    const BETA = "https://beta.example/beta.json";
+    const fromMarket = (market: string): Origin => ({kind: "market", market, sha256: "a".repeat(64)});
+    const ban = (versions: string, reason: string) => ({id: "example.hello", versions, reason, at: "2026-12-08"});
+
+    /** 某个市场缓存里的封禁文件（刷新时另存的那份）；不给 `blocked` 时删掉它。 */
+    async function writeBans(w: World, key: string, url: string, blocked: unknown[]): Promise<void> {
+        await mkdir(join(w.sourcesRoot, "markets"), {recursive: true});
+        await writeFile(join(w.sourcesRoot, "markets", `${key}.bans.json`), JSON.stringify({url, blocked}));
+    }
+    /** 市场源文件：官方市场之外还有这些第三方市场。 */
+    async function listMarkets(w: World, markets: ReadonlyArray<{readonly key: string; readonly url: string}>): Promise<void> {
+        await mkdir(w.sourcesRoot, {recursive: true});
+        await writeFile(join(w.sourcesRoot, "markets.json"), serializeSources(ACME_PROFILE, {official: {enabled: true}, markets: markets.map((market) => ({...market, addedAt: "2026-12-08T00:00:00Z"}))}));
+    }
+    const hello = (w: World, version: string, origin: Origin) => w.source(`hello-${version}`, manifest(version)).then((path) => w.inventory.install(path, {origin}));
+    const loaded = (startup: StartupPlugins) => startup.plugins.find((plugin) => plugin.id === "example.hello")!;
+
+    it("官方封禁：重启后不登记，原因与市场可查，用户状态不变；换到没被封禁的版本、封禁撤销之后重启恢复", async () => {
+        const w = await world();
+        await hello(w, "1.0.0", {kind: "local", path: null, file: false});
+        await writeBans(w, "official", "https://market.acme.example/acme-marketplace.json", [ban("<1.5.0", "有漏洞")]);
+
+        const banned = loaded(await w.restart());
+        expect(banned).toMatchObject({state: "enabled", descriptor: null, installed: null, notLoaded: {code: "banned", bans: [{market: "official", reason: "有漏洞"}]}});
+        expect(itemOf(await w.inventory.list(), "example.hello")).toMatchObject({state: "enabled", notLoaded: {code: "banned"}, banned: [{market: "official", reason: "有漏洞"}]});
+        // 登记表本身没有封禁的痕迹。
+        expect(JSON.stringify(await w.record())).not.toContain("有漏洞");
+
+        // 装一个没被封禁的新版本（拒装只针对被封的版本），重启后切过去就恢复。
+        expect(await hello(w, "1.5.0", {kind: "local", path: null, file: false})).toMatchObject({ok: true});
+        expect(loaded(await w.restart())).toMatchObject({version: "1.5.0", notLoaded: null});
+
+        // 封禁覆盖到新版本、再撤销：撤销之后重启恢复。
+        await writeBans(w, "official", "https://market.acme.example/acme-marketplace.json", [ban("*", "整个下架")]);
+        expect(loaded(await w.restart()).notLoaded?.code).toBe("banned");
+        await writeBans(w, "official", "https://market.acme.example/acme-marketplace.json", []);
+        expect(loaded(await w.restart())).toMatchObject({notLoaded: null});
+        expect(loaded(w.startup).descriptor).not.toBeNull();
+    });
+
+    it("官方封禁对所有同 id 的插件生效，即使官方市场被停用；第三方市场的封禁只对来源是它的插件生效，移除这个市场后恢复", async () => {
+        const w = await world();
+        await hello(w, "1.0.0", fromMarket(BETA));
+        await listMarkets(w, [{key: "alpha", url: ALPHA}, {key: "beta", url: BETA}]);
+        await writeBans(w, "alpha", ALPHA, [ban("*", "alpha 的封禁")]);
+        // alpha 封的是别的市场装的插件：不作数。
+        expect(loaded(await w.restart()).notLoaded).toBeNull();
+
+        // 换成 alpha 来源的版本（装的时候它还没被封），封禁之后的下一次启动才不加载。
+        await writeBans(w, "alpha", ALPHA, [ban(">=2.0.0", "还没封到这个版本")]);
+        await hello(w, "1.1.0", fromMarket(ALPHA));
+        expect(loaded(await w.restart())).toMatchObject({version: "1.1.0", notLoaded: null});
+        await writeBans(w, "alpha", ALPHA, [ban("*", "alpha 的封禁")]);
+        expect(loaded(await w.restart())).toMatchObject({version: "1.1.0", notLoaded: {code: "banned", bans: [{market: "alpha"}]}});
+        // 移除 alpha：封禁文件即使还在也不再算数，下次启动恢复。
+        await listMarkets(w, [{key: "beta", url: BETA}]);
+        expect(loaded(await w.restart()).notLoaded).toBeNull();
+
+        // 官方封禁：来源是本地也封；官方市场停用后照样算数。
+        await writeBans(w, "official", "https://market.acme.example/acme-marketplace.json", [ban("*", "官方封禁")]);
+        await writeFile(join(w.sourcesRoot, "markets.json"), serializeSources(ACME_PROFILE, {official: {enabled: false}, markets: []}));
+        expect(loaded(await w.restart()).notLoaded).toMatchObject({code: "banned", bans: [{market: "official"}]});
+    });
+
+    it("几个市场同时封禁时全部列出；预发布版本被通配符命中", async () => {
+        const w = await world();
+        await hello(w, "2.0.0-rc.1", fromMarket(ALPHA));
+        await listMarkets(w, [{key: "alpha", url: ALPHA}]);
+        await writeBans(w, "alpha", ALPHA, [ban("*", "第三方的原因")]);
+        await writeBans(w, "official", "https://market.acme.example/acme-marketplace.json", [ban("<3.0.0", "官方的原因")]);
+        expect(loaded(await w.restart()).notLoaded).toMatchObject({code: "banned", bans: [{market: "official", reason: "官方的原因"}, {market: "alpha", reason: "第三方的原因"}]});
+    });
+
+    it("封禁文件读不懂：当作没有封禁，插件照常登记，原因记进诊断", async () => {
+        const w = await world();
+        await hello(w, "1.0.0", {kind: "local", path: null, file: false});
+        await mkdir(join(w.sourcesRoot, "markets"), {recursive: true});
+        await writeFile(join(w.sourcesRoot, "markets", "official.bans.json"), "{坏的");
+        expect(loaded(await w.restart()).notLoaded).toBeNull();
+        expect(w.diagnostics.map((input) => input.event)).toContain("plugins.markets.bans-invalid");
+    });
+
+    it("拒装：被封禁的版本装不上，不留文件与记录；启用一个被封禁的插件照常写登记表，只是重启后仍不加载", async () => {
+        const w = await world();
+        await writeBans(w, "official", "https://market.acme.example/acme-marketplace.json", [ban(">=1.0.0 <2.0.0", "有漏洞")]);
+        expect(await hello(w, "1.2.0", {kind: "local", path: null, file: false})).toMatchObject({ok: false, code: "plugin-banned"});
+        expect(await namesIn(w.root)).not.toContain("example.hello");
+        expect(await hello(w, "2.0.0", fromMarket(ALPHA))).toMatchObject({ok: true});
+
+        await writeBans(w, "official", "https://market.acme.example/acme-marketplace.json", [ban("*", "整个下架")]);
+        expect(loaded(await w.restart()).notLoaded?.code).toBe("banned");
+        expect(await w.inventory.setEnabled("example.hello", false)).toMatchObject({ok: true});
+        expect(await w.inventory.setEnabled("example.hello", true)).toMatchObject({ok: true});
+        expect(itemOf(await w.inventory.list(), "example.hello")).toMatchObject({state: "enabled", notLoaded: {code: "banned"}});
+    });
+});

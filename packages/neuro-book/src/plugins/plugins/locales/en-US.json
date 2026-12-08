@@ -90,7 +90,8 @@
             "entry-missing": "Entry file missing",
             "unreadable": "Install directory unreadable",
             "incompatible-engine": "Incompatible",
-            "safe-mode": "Not loaded in safe mode"
+            "safe-mode": "Not loaded in safe mode",
+            "banned": "Banned by a market"
         }
     },
     "problems": {
@@ -290,6 +291,11 @@
     "updateErrors": {
         "unknown": "Checking for updates failed ({{code}})"
     },
+    "banNotice": {
+        "message": "{{plugin}} was banned by {{market}}: {{reason}}. It will not load from the next start.",
+        "restart": "Restart now",
+        "openPage": "Open the plugins page"
+    },
     "errors": {
         "manifest-invalid": "The plugin manifest is invalid",
         "catalog-invalid": "The plugin's message catalogs are invalid",
@@ -302,7 +308,8 @@
         "not-installed": "This plugin is no longer installed",
         "builtin-fixed": "Built-in plugins cannot be changed",
         "registry-failed": "Reading or writing the plugin registry failed",
-        "package-invalid": "The plugin package is not valid"
+        "package-invalid": "The plugin package is not valid",
+        "plugin-banned": "This version is banned by a market and cannot be installed"
     },
     "builtin": {
         "nbook-agent": {

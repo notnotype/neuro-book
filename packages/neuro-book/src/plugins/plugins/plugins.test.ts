@@ -17,6 +17,7 @@ import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/pl
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
+import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import {createRemoteNode, createRemoteRouter} from "@notnotype/nb-runtime/remote";
 import {createLinkPair} from "@notnotype/nb-runtime/remote/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -25,6 +26,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
 import {createPluginInventory, pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
+import {readMarketBans} from "nbook/plugin-platform/backend/markets/bans";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {FAKE_ATOM_TAGS, FakeGithub} from "nbook/plugin-platform/testing/fake-github";
 import {FakeMarket, marketIndexDocument} from "nbook/plugin-platform/testing/fake-market";
@@ -37,6 +39,12 @@ import {canUpdateWithoutConfirm} from "nbook/plugin-platform/shared/update-remin
 import type {InstallPreview} from "nbook/plugin-platform/shared/types";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {clockKey, serverRestartKey, startupEnvKey} from "nbook/shared/host";
+import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
+import type {CommandService} from "nbook/plugins/commands/shared/contracts";
+import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
+import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
+import {createNotifications} from "nbook/plugins/workbench/web/notifications";
+import {testTextPort} from "nbook/shared/testing/text-port";
 import type {ServerRestart} from "nbook/shared/host";
 
 import {descriptor as networkDescriptor} from "nbook/plugins/network/plugin";
@@ -45,7 +53,9 @@ import {standaloneSettings} from "nbook/plugins/settings/testing/standalone";
 
 import {descriptor} from "./plugin";
 import {pluginsBackendPlugin} from "./backend/plugin";
-import {pluginsRegistryContract} from "./shared/contracts";
+import {noticesEntry} from "./web/notices";
+import {pluginsCatalogs} from "./web/text";
+import {PLUGINS_SECTION, pluginsRegistryContract} from "./shared/contracts";
 import {PLUGIN_SOURCES_TEST_ENV} from "./shared/settings";
 
 let tmp = "";
@@ -110,7 +120,7 @@ async function world(restart: ServerRestart = hostRestart({ok: true}).restart, o
             }, {
                 id: "host.plugin-inventory",
                 key: pluginInventoryKey,
-                create: () => createPluginInventory({root: join(base, "state", "plugins"), profile: NEUROBOOK_PROFILE, builtin: [{id: "nbook.plugins", version: "0.1.0"}], startup: NO_INSTALLED_PLUGINS, record: () => undefined}),
+                create: () => createPluginInventory({root: join(base, "state", "plugins"), profile: NEUROBOOK_PROFILE, builtin: [{id: "nbook.plugins", version: "0.1.0"}], startup: NO_INSTALLED_PLUGINS, record: () => undefined, bans: () => readMarketBans(join(base, "state", "plugin-sources"), NEUROBOOK_PROFILE)}),
             }, {
                 id: "host.server-restart",
                 key: serverRestartKey,
@@ -130,23 +140,27 @@ async function world(restart: ServerRestart = hostRestart({ok: true}).restart, o
     expect(await hub.startup).toMatchObject({status: "available", failures: []});
     const router = createRemoteRouter(hubNode, {bindProject: async () => ({ok: false, reason: "project-unavailable", message: "没有项目"})});
 
-    const node = createRemoteNode({instance: {id: "window-1", kind: "browser", role: "client", project: null, client: "profile-1"}});
-    const pair = createLinkPair();
-    router.accept(pair.right);
-    expect(await node.connect(pair.left)).toEqual({ok: true});
-    let captured: ActivationContext | null = null;
-    const page: PluginDefinition = {id: "test.page", entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
-        captured = context;
-        return {};
-    }}]};
-    const window = createApplication(
-        {identity: {location: "browser", instanceId: "window-1", client: "profile-1"}, stopSignal: new AbortController().signal, emergency: () => undefined},
-        {capabilities: [], plugins: [page], gates: [], remote: node},
-    );
-    apps.push(window);
-    expect(await window.startup).toMatchObject({status: "available"});
-    const registry = (captured as unknown as ActivationContext).remote.use(pluginsRegistryContract);
-    return {base, registry, uploads, window};
+    /** 再开一个窗口（浏览器端的实例）：`extra` 是窗口里另装的插件；交回它的合同客户端。 */
+    const openWindow = async (id: string, extra: ReadonlyArray<PluginDefinition> = []) => {
+        const node = createRemoteNode({instance: {id, kind: "browser", role: "client", project: null, client: "profile-1"}});
+        const pair = createLinkPair();
+        router.accept(pair.right);
+        expect(await node.connect(pair.left)).toEqual({ok: true});
+        let captured: ActivationContext | null = null;
+        const page: PluginDefinition = {id: `test.page-${id}`, entries: [{id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+            captured = context;
+            return {};
+        }}]};
+        const window = createApplication(
+            {identity: {location: "browser", instanceId: id, client: "profile-1"}, stopSignal: new AbortController().signal, emergency: () => undefined},
+            {capabilities: [], plugins: [page, ...extra], gates: [], remote: node},
+        );
+        apps.push(window);
+        expect(await window.startup).toMatchObject({status: "available"});
+        return {registry: (captured as unknown as ActivationContext).remote.use(pluginsRegistryContract), window};
+    };
+    const first = await openWindow("window-1");
+    return {base, registry: first.registry, uploads, window: first.window, openWindow};
 }
 
 /** 一个上传的文件夹：分帧的请求体交给上传暂存区，交回它的 id。 */
@@ -494,6 +508,215 @@ describe("nbook.plugins/registry 的 stage：市场来源（plugin-marketplace �
         const {registry} = await world(undefined, withMarket());
         expect(await registry.stage({source: "example.absent"})).toMatchObject({ok: false, code: "source-not-found"});
         expect(await registry.stage({source: "nope:example.market-demo"})).toMatchObject({ok: false, code: "market-missing"});
+    });
+});
+
+describe("nbook.plugins/registry 的封禁（plugin-marketplace 输出 9 到 13，验收 6）", () => {
+    const OFFICIAL_URL = "https://off.example/off.json";
+    const ID = "example.market-demo";
+    let market: FakeMarket;
+    beforeAll(() => {
+        market = new FakeMarket();
+    });
+    afterAll(() => {
+        market.stop();
+    });
+    beforeEach(() => {
+        market.documents.clear();
+        market.requests.length = 0;
+    });
+
+    const blocked = (versions: string, reason: string) => ({id: ID, versions, reason, at: "2026-12-08"});
+    /** 官方市场的索引：上架这些版本、封禁这些范围。 */
+    const putIndex = (versions: string[], bans: ReadonlyArray<ReturnType<typeof blocked>> = []): void => {
+        market.put("/off.json", {body: marketIndexDocument(NEUROBOOK_PROFILE, "official", {blocked: bans, plugins: [{id: ID, displayName: "Demo", versions: versions.map((version) => publish(NEUROBOOK_PROFILE, market, "official", ID, version))}]})});
+    };
+    const setup = (clock: ManualClock) => world(undefined, {
+        clock,
+        env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL},
+        userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
+    });
+    const upload = (staged: unknown): string => (staged as {value: {upload: string}}).value.upload;
+    const bannedOf = async (registry: Awaited<ReturnType<typeof world>>["registry"]) => {
+        const listed = await registry.list({});
+        if (!listed.ok) throw new Error("list 失败");
+        return listed.value.plugins.find((plugin) => plugin.id === ID)?.banned;
+    };
+
+    it("拒装：被封禁的版本装不上（指定版本给 plugin-banned），选版本时跳过被封禁的，没有可装的是 no-compatible-version", async () => {
+        putIndex(["1.0.0", "1.1.0"], [blocked("<1.1.0", "旧版有漏洞")]);
+        const {registry} = await setup(new ManualClock());
+        expect(await registry.stage({source: `${ID}@1.0.0`})).toMatchObject({ok: false, code: "plugin-banned"});
+        const staged = await registry.stage({source: ID});
+        expect(await registry.inspect({upload: upload(staged)})).toMatchObject({ok: true, value: {version: "1.1.0"}});
+
+        putIndex(["1.0.0", "1.1.0"], [blocked("*", "整个下架")]);
+        const {registry: other} = await setup(new ManualClock());
+        expect(await other.stage({source: ID})).toMatchObject({ok: false, code: "no-compatible-version"});
+        expect(await other.stage({source: `${ID}@1.1.0`})).toMatchObject({ok: false, code: "plugin-banned"});
+    });
+
+    it("检查更新发现新封禁：列表带 banned、待通知一条、开着的窗口收到推送；确认之后不再送；撤销封禁后 banned 消失", async () => {
+        putIndex(["1.0.0"]);
+        const clock = new ManualClock();
+        const {registry} = await setup(clock);
+        expect(await registry.install({upload: upload(await registry.stage({source: ID}))})).toMatchObject({ok: true});
+        expect(await bannedOf(registry)).toBeUndefined();
+        expect(await registry.notices({})).toEqual({ok: true, value: {items: []}});
+
+        const pushed: Array<ReadonlyArray<{readonly id: string; readonly version: string; readonly market: string; readonly reason: string}>> = [];
+        const subscribed = await registry.events.noticesChanged.subscribe({}, (payload) => void pushed.push(payload.items));
+        expect(subscribed.ok).toBe(true);
+
+        putIndex(["1.0.0"], [blocked("*", "有漏洞")]);
+        clock.advance(60_000);
+        expect(await registry.checkUpdates({})).toMatchObject({ok: true});
+        expect(await bannedOf(registry)).toEqual([{market: "official", reason: "有漏洞"}]);
+        const pending = await registry.notices({});
+        expect(pending).toMatchObject({ok: true, value: {items: [{id: ID, version: "1.0.0", market: "official", reason: "有漏洞"}]}});
+        await waitUntil("窗口收到封禁推送", () => pushed.length > 0);
+        expect(pushed[0]).toMatchObject([{id: ID, market: "official"}]);
+
+        // 没确认之前每次都送（窗口刷新、命令行刷新后补发）；确认之后不再送，再检查也不重新记。
+        expect(await registry.notices({})).toEqual(pending);
+        expect(await registry.ackNotice({id: ID, version: "1.0.0", market: "official"})).toEqual({ok: true, value: {}});
+        expect(await registry.notices({})).toEqual({ok: true, value: {items: []}});
+        clock.advance(60_000);
+        await registry.checkUpdates({});
+        expect(await registry.notices({})).toEqual({ok: true, value: {items: []}});
+
+        putIndex(["1.0.0"]);
+        clock.advance(60_000);
+        await registry.checkUpdates({});
+        expect(await bannedOf(registry)).toBeUndefined();
+    });
+
+    it("已禁用的插件被封禁时不通知；确认一条不存在的通知不算错", async () => {
+        putIndex(["1.0.0"]);
+        const clock = new ManualClock();
+        const {registry} = await setup(clock);
+        expect(await registry.install({upload: upload(await registry.stage({source: ID}))})).toMatchObject({ok: true});
+        expect(await registry.disable({id: ID})).toMatchObject({ok: true});
+        putIndex(["1.0.0"], [blocked("*", "有漏洞")]);
+        clock.advance(60_000);
+        await registry.checkUpdates({});
+        expect(await registry.notices({})).toEqual({ok: true, value: {items: []}});
+        expect(await registry.ackNotice({id: ID, version: "9.9.9", market: "official"})).toEqual({ok: true, value: {}});
+    });
+});
+
+describe("封禁通知的浏览器入口（plugin-marketplace 输出 12）", () => {
+    const OFFICIAL_URL = "https://off.example/off.json";
+    const ID = "example.market-demo";
+    let market: FakeMarket;
+    beforeAll(() => {
+        market = new FakeMarket();
+    });
+    afterAll(() => {
+        market.stop();
+    });
+    beforeEach(() => {
+        market.documents.clear();
+    });
+
+    const putIndex = (bans: unknown[] = []): void => {
+        market.put("/off.json", {body: marketIndexDocument(NEUROBOOK_PROFILE, "official", {blocked: bans, plugins: [{id: ID, displayName: "Demo", versions: [publish(NEUROBOOK_PROFILE, market, "official", ID, "1.0.0")]}]})});
+    };
+    const ban = {id: ID, versions: "*", reason: "有漏洞", at: "2026-12-08"};
+    const upload = (staged: unknown): string => (staged as {value: {upload: string}}).value.upload;
+
+    /** 窗口里装封禁通知的入口，另装工作台真实的通知服务与只记 `execute` 的命令服务。 */
+    function noticeWindow(id: string, options: {readonly withNotifications?: boolean} = {}) {
+        const text = testTextPort("zh-CN", {"nbook.plugins": pluginsCatalogs});
+        const notifications = createNotifications(() => undefined, text);
+        const executed: Array<[string, unknown]> = [];
+        const commands = {execute: (command: string, args?: unknown) => {
+            executed.push([command, args]);
+            return Promise.resolve({ok: true, value: undefined});
+        }} as unknown as CommandService;
+        const workbench: PluginDefinition = {id: "nbook.workbench", entries: [defineEntry({id: "notifications", location: "browser", activationEvents: ["onStartup"], provides: [notificationsKey], activate: () => ({services: [provideService(notificationsKey, notifications)]})})]};
+        const commandPlugin: PluginDefinition = {id: "nbook.commands", entries: [defineEntry({id: "service", location: "browser", activationEvents: ["onStartup"], provides: [commandServiceKey], activate: () => ({services: [provideService(commandServiceKey, commands)]})})]};
+        const plugins = [silentDiagnostics("browser", id), ...(options.withNotifications === false ? [] : [workbench]), commandPlugin, {id: descriptor.id, entries: [noticesEntry]} satisfies PluginDefinition];
+        const entries = () => notifications.center.entries.value;
+        return {plugins, notifications, executed, entries, text};
+    }
+    /** 装上插件，再让索引封禁它并检查更新：服务端记下一条待通知的封禁。 */
+    async function banned(restart: ServerRestart) {
+        putIndex();
+        const clock = new ManualClock();
+        const opened = await world(restart, {
+            clock,
+            env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL},
+            userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
+        });
+        expect(await opened.registry.install({upload: upload(await opened.registry.stage({source: ID}))})).toMatchObject({ok: true});
+        putIndex([ban]);
+        clock.advance(60_000);
+        expect(await opened.registry.checkUpdates({})).toMatchObject({ok: true});
+        return opened;
+    }
+
+    it("窗口打开时服务端已有待通知的封禁（命令行刷新、没人开着时记下的）：发一条警告通知，写明插件、市场与原因；通知显示后确认，服务端不再把它算作待通知", async () => {
+        const {restart, requests} = hostRestart({ok: true});
+        const opened = await banned(restart);
+        const window = noticeWindow("window-2");
+        await opened.openWindow("window-2", window.plugins);
+        await waitUntil("发了封禁通知", () => window.entries().length === 1);
+        const [entry] = window.entries();
+        expect(entry!.tone).toBe("warning");
+        expect(window.text.t(entry!.message)).toBe(`${ID} 已被 official 封禁：有漏洞。下次启动起不再加载。`);
+        expect(window.text.t(entry!.action!.label)).toBe("立即重启");
+        await waitUntil("通知已确认", async () => {
+            const pending = await opened.registry.notices({});
+            return pending.ok && pending.value.items.length === 0;
+        });
+        window.notifications.center.run(entry!.id);
+        await waitUntil("请求了重启", () => requests.length === 1);
+        expect(requests).toEqual([false]);
+    });
+
+    it("现在不能重启时动作是“去插件页”，点了打开设置窗口的插件页；重启要用户确认时也转去插件页", async () => {
+        const {restart} = hostRestart({ok: true}, {available: false, unavailableReason: "not-supervised"});
+        const opened = await banned(restart);
+        const window = noticeWindow("window-2");
+        await opened.openWindow("window-2", window.plugins);
+        await waitUntil("发了封禁通知", () => window.entries().length === 1);
+        const [entry] = window.entries();
+        expect(window.text.t(entry!.action!.label)).toBe("去插件页");
+        window.notifications.center.run(entry!.id);
+        await waitUntil("打开了插件页", () => window.executed.length === 1);
+        expect(window.executed).toEqual([[OPEN_SETTINGS_COMMAND, {section: PLUGINS_SECTION}]]);
+
+        const confirm = hostRestart({ok: false, code: "work-running", detail: "有工作在跑", work: {sources: [], unknown: []}} as never);
+        const second = await banned(confirm.restart);
+        const another = noticeWindow("window-2");
+        await second.openWindow("window-2", another.plugins);
+        await waitUntil("发了封禁通知", () => another.entries().length === 1);
+        another.notifications.center.run(another.entries()[0]!.id);
+        await waitUntil("打开了插件页", () => another.executed.length === 1);
+        expect(another.executed[0]![0]).toBe(OPEN_SETTINGS_COMMAND);
+    });
+
+    it("窗口开着时检查更新发现新封禁：服务端推来，窗口发通知；没有通知服务的窗口不取、不确认", async () => {
+        putIndex();
+        const clock = new ManualClock();
+        const opened = await world(undefined, {
+            clock,
+            env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL},
+            userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
+        });
+        expect(await opened.registry.install({upload: upload(await opened.registry.stage({source: ID}))})).toMatchObject({ok: true});
+        const window = noticeWindow("window-2");
+        const bare = noticeWindow("window-3", {withNotifications: false});
+        await opened.openWindow("window-2", window.plugins);
+        await opened.openWindow("window-3", bare.plugins);
+        expect(window.entries()).toHaveLength(0);
+
+        putIndex([ban]);
+        clock.advance(60_000);
+        await opened.registry.checkUpdates({});
+        await waitUntil("开着的窗口发了通知", () => window.entries().length === 1);
+        expect(bare.entries()).toHaveLength(0);
     });
 });
 

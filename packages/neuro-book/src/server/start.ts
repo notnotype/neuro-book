@@ -19,6 +19,7 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {createPluginInventory, pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
+import {readMarketBans} from "nbook/plugin-platform/backend/markets/bans";
 import {createPluginUploads, pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {createPluginPackages, pluginPackagesKey} from "nbook/plugin-platform/backend/packages";
@@ -283,6 +284,8 @@ export function startServer(options: StartServerOptions): RunningServer {
                     builtin: builtinManifest.map(({id, version}) => ({id, version})),
                     startup: prepared.startup,
                     record: (record) => void context.store.record(record),
+                    // 封禁列表每次用时现读：刷新随时会写新的；读不懂的文件当没有，诊断照记。
+                    bans: () => readMarketBans(join(options.config.stateRoot, "plugin-sources"), NEUROBOOK_PROFILE, (event, error) => void context.store.record({level: "warn", event: `plugins.${event}`, message: "读市场的封禁列表出错，按没有封禁处理", error})),
                     // 插件页列表时才调用，那时运行实例已经建好：本实例（服务端）此刻的入口失败、受阻与被拒的贡献。
                     problems: () => (application === null ? [] : pluginProblems(application.plugins.catalog(), "server")),
                 }),

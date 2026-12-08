@@ -68,10 +68,26 @@ const restartFailureDetails = {
     "work-running": Type.Object({work: RunningWorkReportSchema}, {additionalProperties: false}),
 } as const;
 const One = Type.Object({plugin: PluginListItemSchema}, {additionalProperties: false});
+/**
+ * 待通知的封禁（plugin-marketplace 输出 12）：某个已安装插件的某个版本被某个市场（本地名字）封禁，窗口据此发工作台通知。`notices`
+ * 只交还没通知过的；窗口显示之后用同一组 `id`、`version`、`market` 调 `ackNotice`。
+ */
+const BanNoticeItem = Type.Object({
+    id: Type.String({minLength: 1}),
+    version: Type.String({minLength: 1}),
+    market: Type.String({minLength: 1}),
+    reason: Type.String(),
+    at: Type.String(),
+}, {additionalProperties: false});
+const NoticesOutput = Type.Object({items: Type.Array(BanNoticeItem)}, {additionalProperties: false});
+const AckNoticeInput = Type.Object({id: Type.String({minLength: 1}), version: Type.String({minLength: 1}), market: Type.String({minLength: 1})}, {additionalProperties: false});
+
+/** 设置分区 id：内置插件以 `nbook.` 开头，点分小写段。插件页与封禁通知（要打开这一页）共用。 */
+export const PLUGINS_SECTION = "nbook.plugins.installed";
 
 export const pluginsRegistryContract = defineRemoteService({
     id: "nbook.plugins/registry",
-    version: 8,
+    version: 9,
     provider: "server",
     callers: ["browser"],
     methods: {
@@ -86,6 +102,12 @@ export const pluginsRegistryContract = defineRemoteService({
         disable: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},
         uninstall: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},
         restart: {input: RestartInput, output: Type.Object({}, {additionalProperties: false}), effect: "write", errors: restartFailureDetails},
+        notices: {input: Type.Object({}, {additionalProperties: false}), output: NoticesOutput, effect: "read"},
+        ackNotice: {input: AckNoticeInput, output: Type.Object({}, {additionalProperties: false}), effect: "write", errors: {"notices-failed": FailureDetail}},
+    },
+    events: {
+        /** 刷新发现了新的封禁、窗口开着时推来：载荷是此刻还没通知过的全部项（同 `notices`）。 */
+        noticesChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: NoticesOutput},
     },
 });
 

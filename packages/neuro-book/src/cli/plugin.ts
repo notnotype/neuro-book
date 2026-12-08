@@ -15,6 +15,8 @@ import {errno} from "@notnotype/nb-file-lock";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import {productPlugins} from "nbook/manifest";
+import {readMarketBans} from "nbook/plugin-platform/backend/markets/bans";
+import {syncNoticesFromRegistry} from "nbook/plugin-platform/backend/markets/notices";
 import {createMarkets} from "nbook/plugin-platform/backend/markets/markets";
 import type {MarketFailure, Markets, MarketState, MarketStatus, RefreshOutcome} from "nbook/plugin-platform/backend/markets/markets";
 import {marketOfPreview} from "nbook/plugin-platform/backend/markets/preview";
@@ -137,13 +139,15 @@ async function assertRegistryMigrated(context: PluginContext, root: string): Pro
 
 async function inventoryFor(context: PluginContext): Promise<Opened> {
     const root = join(context.stateRoot, "plugins");
+    const sourcesRoot = join(context.stateRoot, "plugin-sources");
     await assertRegistryMigrated(context, root);
     const instance = await running(context.stateRoot);
-    const startup = instance !== null ? startupOf(instance) : await previewInstalledPlugins({root, profile: NEUROBOOK_PROFILE, safeMode: false});
+    const startup = instance !== null ? startupOf(instance) : await previewInstalledPlugins({root, profile: NEUROBOOK_PROFILE, safeMode: false, sourcesRoot});
     const diagnostics = recorder(context);
     const inventory = createPluginInventory({
         root,
         profile: NEUROBOOK_PROFILE,
+        bans: () => readMarketBans(sourcesRoot, NEUROBOOK_PROFILE, (event, error) => diagnostics.record({level: "warn", event: `plugins.${event}`, message: "读市场的封禁列表出错，按没有封禁处理", error})),
         builtin: productPlugins.map(({id, version}) => ({id, version})),
         startup: startup.registryProblem === null ? startup : NO_INSTALLED_PLUGINS,
         record: diagnostics.record,
@@ -164,7 +168,11 @@ const STATE: Readonly<Record<PluginListEntry["state"], string>> = {enabled: "已
 
 function describeEntry(entry: PluginListEntry): string {
     const pending = entry.pending.map((change) => (change.kind === "upgrade" ? `${PENDING.upgrade}到 ${change.version}` : PENDING[change.kind]));
-    const notes = [...pending, ...(entry.notLoaded === null ? [] : [`没有登记：${entry.notLoaded.detail || entry.notLoaded.code}`])];
+    // 被封禁的写原因（plugin-marketplace 输出 13）；已经没登记的那条与它重复，只写一句。
+    const banned = entry.banned ?? [];
+    const bannedNote = banned.length === 0 ? [] : [`已被封禁，下次启动起不加载：${banned.map((ban) => `${ban.market}：${ban.reason}`).join("；")}`];
+    const notLoaded = entry.notLoaded === null || (entry.notLoaded.code === "banned" && banned.length > 0) ? [] : [`没有登记：${entry.notLoaded.detail || entry.notLoaded.code}`];
+    const notes = [...pending, ...bannedNote, ...notLoaded];
     const name = entry.displayName === null ? "" : `  ${entry.displayName}`;
     return `${entry.id}@${entry.version}  ${entry.source === "builtin" ? "内置" : "第三方"}  ${STATE[entry.state]}${name}${notes.length === 0 ? "" : `  （${notes.join("；")}）`}`;
 }
@@ -427,6 +435,7 @@ export function outdatedPlugins(context: PluginContext): Promise<void> {
         const {targets, checker, markets} = await updateEnvironment(context, inventory);
         // 市场来源的检查只读缓存；这是用户要“立即检查”，所以先把启用的市场刷新一遍（失败的留旧缓存，检查里会标出）。
         await markets.refresh();
+        await recordBanNotices(context);
         const checked = await checker.check(targets);
         const rows = checked.flatMap(({id, entry}) => {
             const target = targets.find((candidate) => candidate.id === id)!;
@@ -488,6 +497,7 @@ export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>
             chosen = ids.map((id) => targets.find((target) => target.id === id)!);
         } else {
             await markets.refresh();
+            await recordBanNotices(context);
             const checked = await checker.check(targets);
             chosen = checked.flatMap(({id, entry}) => {
                 const target = targets.find((candidate) => candidate.id === id)!;
@@ -628,10 +638,26 @@ function outcomeLine(outcome: RefreshOutcome): string {
     }
 }
 
+/**
+ * 刷新之后把新命中已安装插件的封禁记为待通知（plugin-marketplace 输出 12）：命令行没有窗口，服务端的窗口下次打开时补发。
+ * 记不下来只提示，不让刷新失败：通知是补充，封禁本身按缓存判断，下次启动照样不加载。
+ */
+async function recordBanNotices(context: PluginContext): Promise<void> {
+    const diagnostics = recorder(context);
+    const synced = await syncNoticesFromRegistry(
+        {pluginsRoot: join(context.stateRoot, "plugins"), sourcesRoot: join(context.stateRoot, "plugin-sources")},
+        NEUROBOOK_PROFILE,
+        {add: true, report: (event, error) => diagnostics.record({level: "warn", event: `plugins.${event}`, message: "记录待通知的封禁出错", error})},
+    );
+    if (!synced.ok) context.output.hint(`没有记下待通知的封禁：${synced.detail}`);
+    await diagnostics.flush();
+}
+
 /** `plugin market refresh [key]`：不给 key 刷新全部启用且已开放的市场；有失败的以 1 退出，结果仍带每个市场的情形。 */
 export function refreshMarkets(context: PluginContext, key: string | undefined): Promise<void> {
     return withMarkets(context, async (markets) => {
         const outcomes = await markets.refresh(key);
+        await recordBanNotices(context);
         const text = outcomes.length === 0 ? "没有需要刷新的市场。" : outcomes.map(outcomeLine).join("\n");
         const failure = outcomes.find((outcome) => !outcome.ok);
         if (failure !== undefined && !failure.ok) throw new CliFailure(failure.code, text, 1, {results: outcomes});

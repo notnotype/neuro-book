@@ -113,10 +113,32 @@ export async function writeCache(root: string, key: string, cache: MarketCache, 
     if (options.bans) await replaceFile(pathOf(root, key, ".bans.json"), {url: cache.url, blocked: cache.index.blocked});
 }
 
-/** 读封禁文件（启动时判断封禁用）；没有或坏了得到 null，由调用方当作没有封禁并记诊断。 */
-export async function readBans(root: string, key: string): Promise<{readonly url: string; readonly blocked: ReadonlyArray<MarketBan>} | null> {
-    const parsed = await readJson(pathOf(root, key, ".bans.json"));
-    return Value.Check(BansWire, parsed) ? parsed : null;
+/**
+ * 读封禁文件（启动时判断封禁用）：没有（还没刷新过）得到 null，不是问题；有但读不懂也得到 null，调用方当作没有封禁，这里经 `report`
+ * 记一条诊断（缓存坏了不能让插件停用，也不能悄悄放过）。
+ */
+export async function readBans(root: string, key: string, report?: (event: string, error: unknown) => void): Promise<{readonly url: string; readonly blocked: ReadonlyArray<MarketBan>} | null> {
+    const file = pathOf(root, key, ".bans.json");
+    let text: string;
+    try {
+        text = await readFile(file, "utf8");
+    } catch (error) {
+        if (errno(error) === null) throw error;
+        // 不存在是常态；是目录、没权限则文件在却读不了。
+        if (errno(error) !== "ENOENT") report?.("markets.bans-invalid", new Error(`市场 ${key} 的封禁文件读不了（${errno(error) ?? ""}），当作没有封禁`));
+        return null;
+    }
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(text);
+    } catch {
+        parsed = null;
+    }
+    if (!Value.Check(BansWire, parsed)) {
+        report?.("markets.bans-invalid", new Error(`市场 ${key} 的封禁文件不符合格式，当作没有封禁`));
+        return null;
+    }
+    return parsed;
 }
 
 /** 删掉一个市场的两份缓存；不存在不算错。 */

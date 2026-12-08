@@ -24,7 +24,9 @@ export type SourceFailureCode =
     | "market-missing"
     | "source-ambiguous"
     /** 市场源文件读不懂或写不进（不覆盖它）。 */
-    | "markets-file-failed";
+    | "markets-file-failed"
+    /** 指定的版本被市场封禁（plugin-marketplace 输出 11）。 */
+    | "plugin-banned";
 
 /**
  * `source-unreachable` 与 `git-failed` 的细分，给测试和诊断用：`too-large` 应答（或 git 取到的内容）超过上限；`timeout` 超过截止；`cancelled` 调用方中止；

@@ -90,7 +90,8 @@
             "entry-missing": "入口文件缺失",
             "unreadable": "安装目录读不了",
             "incompatible-engine": "不兼容",
-            "safe-mode": "安全模式未加载"
+            "safe-mode": "安全模式未加载",
+            "banned": "已被市场封禁"
         }
     },
     "problems": {
@@ -281,6 +282,11 @@
     "updateErrors": {
         "unknown": "检查更新没有成功（{{code}}）"
     },
+    "banNotice": {
+        "message": "{{plugin}} 已被 {{market}} 封禁：{{reason}}。下次启动起不再加载。",
+        "restart": "立即重启",
+        "openPage": "去插件页"
+    },
     "errors": {
         "manifest-invalid": "插件的清单无效",
         "catalog-invalid": "插件的消息目录无效",
@@ -293,7 +299,8 @@
         "not-installed": "这个插件已经不在了",
         "builtin-fixed": "内置插件不能这样操作",
         "registry-failed": "读写插件登记表失败",
-        "package-invalid": "插件包不合格"
+        "package-invalid": "插件包不合格",
+        "plugin-banned": "这个版本已被市场封禁，不能安装"
     },
     "builtin": {
         "nbook-agent": {

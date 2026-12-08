@@ -27,6 +27,8 @@ import {checkPackageRange, summarizeContributions} from "nbook/plugin-platform/s
 import {compareVersions, engineAccepts, engineMismatch} from "nbook/plugin-platform/shared/versions";
 
 import {catalogProblemsIn} from "./catalogs";
+import {banFor, marketUrlOf} from "./markets/bans";
+import type {BanHit, MarketBans} from "./markets/bans";
 import {collectCopyRange, copyRange} from "./copy";
 import {isInside} from "./paths";
 import {assertHeld, brief, byId, isLink, LockLost, ownedPath, readRecord, STAGING_DIR, withRecordLock, writeRecord} from "./record";
@@ -91,7 +93,15 @@ export interface PluginInventoryOptions {
      * 内核目录；没给时列表不带问题。
      */
     readonly problems?: () => ReadonlyArray<PluginProblem>;
+    /**
+     * 现在算数的市场封禁列表（`readMarketBans`），每次用时现读：安装前拒绝被封禁的版本，列表给每个插件标出目标版本是否被封禁
+     * （plugin-marketplace 输出 9、11、13）。不给时不判断。
+     */
+    readonly bans?: () => Promise<ReadonlyArray<MarketBans>>;
 }
+
+/** 命中的封禁写成一句话，给失败说明用。 */
+const banText = (hits: ReadonlyArray<BanHit>): string => hits.map((hit) => `${hit.market}：${hit.reason}`).join("；");
 
 /** `prepare` 核对通过的安装源。 */
 interface Prepared {
@@ -258,6 +268,9 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
         const checked = checkPackageRange(sized);
         if (!checked.ok) return failure(checked.code === "too-large" ? "copy-failed" : "path-rejected", checked.detail);
         const origin: Origin = installOptions.origin ?? {kind: "local", path: source, file: false};
+        // 被封禁的版本拒装，不论来源：官方市场的封禁对所有来源作数，第三方市场的只对从它来的作数（plugin-marketplace 输出 9、11）。
+        const hits = banFor(manifest.id, manifest.version, marketUrlOf(origin), await options.bans?.() ?? []);
+        if (hits.length > 0) return failure("plugin-banned", `${manifest.id}@${manifest.version} 已被封禁（${banText(hits)}）`);
 
         // 不持锁的核对：免得白复制，也让确认界面先知道结果；提交时持锁再核对。
         const record = await readRecord(root, options.profile);
@@ -448,6 +461,7 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
             if (!read.ok) return failure("registry-failed", read.detail);
             const problems = options.problems?.() ?? [];
             const problemsOf = (id: string): PluginProblem[] => problems.filter((problem) => problem.plugin === id);
+            const bans = await options.bans?.() ?? [];
             const builtin: PluginListEntry[] = options.builtin
                 .map((plugin): PluginListEntry => ({id: plugin.id, version: plugin.version, source: "builtin", state: "enabled", pending: [], notLoaded: null, displayName: null, description: null, problems: problemsOf(plugin.id)}))
                 .sort(byId);
@@ -459,7 +473,10 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
                 const manifest = item.version === "" ? null : await installedManifest(join(root, id, item.version), options.profile.format);
                 const shown = manifest?.ok === true ? manifest.manifest : null;
                 const shownFields = shown === null ? {} : {publisher: shown.publisher, repository: shown.repository, contributes: summarizeContributions(shown)};
-                return {...item, displayName: shown?.displayName ?? null, description: shown?.description ?? null, ...shownFields, problems: problemsOf(id)};
+                // 封禁按目标版本算（下次启动要加载的），刷新刚发现的封禁在重启之前就能在这里看到。
+                const entry = read.record.plugins[id];
+                const hits = entry === undefined || entry.state === "uninstalling" ? [] : banFor(id, entry.pendingVersion ?? entry.version, marketUrlOf(entry.origin), bans);
+                return {...item, displayName: shown?.displayName ?? null, description: shown?.description ?? null, ...shownFields, problems: problemsOf(id), ...(hits.length === 0 ? {} : {banned: hits.map((hit) => ({market: hit.market, reason: hit.reason}))})};
             }));
             return {ok: true, value: {safeMode: options.startup.safeMode, plugins: [...builtin, ...thirdParty]}};
         },

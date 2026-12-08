@@ -77,6 +77,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "row.notLoaded.unreadable": {"zh-CN": "安装目录读不了", "en-US": "Install directory unreadable"},
     "row.notLoaded.incompatible-engine": {"zh-CN": "不兼容", "en-US": "Incompatible"},
     "row.notLoaded.safe-mode": {"zh-CN": "安全模式未加载", "en-US": "Not loaded in safe mode"},
+    "row.notLoaded.banned": {"zh-CN": "已被市场封禁", "en-US": "Banned by a market"},
     "problems.entryFailed": {"zh-CN": "入口 {entry}（{location}）激活失败：{reason}", "en-US": "Entry {entry} ({location}) failed to activate: {reason}"},
     "problems.entryBlocked": {"zh-CN": "入口 {entry}（{location}）受阻：{reason}", "en-US": "Entry {entry} ({location}) is blocked: {reason}"},
     "problems.contributionRejected": {"zh-CN": "{capability} 的 {id} 被拒：{reason}", "en-US": "{id} for {capability} was rejected: {reason}"},
@@ -137,6 +138,10 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "errors.builtin-fixed": {"zh-CN": "内置插件不能这样操作", "en-US": "Built-in plugins cannot be changed"},
     "errors.registry-failed": {"zh-CN": "读写插件登记表失败", "en-US": "Reading or writing the plugin registry failed"},
     "errors.package-invalid": {"zh-CN": "插件包不合格", "en-US": "The plugin package is not valid"},
+    "errors.plugin-banned": {"zh-CN": "这个版本已被市场封禁，不能安装", "en-US": "This version is banned by a market and cannot be installed"},
+    "banNotice.message": {"zh-CN": "{plugin} 已被 {market} 封禁：{reason}。下次启动起不再加载。", "en-US": "{plugin} was banned by {market}: {reason}. It will not load from the next start."},
+    "banNotice.restart": {"zh-CN": "立即重启", "en-US": "Restart now"},
+    "banNotice.openPage": {"zh-CN": "去插件页", "en-US": "Open the plugins page"},
 };
 
 /**

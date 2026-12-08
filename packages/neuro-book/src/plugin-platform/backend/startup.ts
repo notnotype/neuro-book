@@ -26,6 +26,9 @@ import type {NotLoaded} from "nbook/plugin-platform/shared/types";
 import type {PlatformProfile} from "nbook/plugin-platform/shared/profile";
 import {engineAccepts, engineMismatch} from "nbook/plugin-platform/shared/versions";
 
+import {banFor, marketUrlOf, readMarketBans} from "./markets/bans";
+import type {MarketBans} from "./markets/bans";
+
 import type {InstalledPlugin} from "./installed";
 import {assertHeld, brief, byId, isLink, isRecordTemporary, ownedPath, readRecord, STAGING_DIR, withRecordLock, writeRecord} from "./record";
 import type {PluginRecord, RecordEntry} from "./record";
@@ -74,6 +77,11 @@ export interface PrepareOptions {
     readonly root: string;
     readonly profile: PlatformProfile;
     readonly safeMode: boolean;
+    /**
+     * `<State Root>/plugin-sources`：读各市场缓存里的封禁列表，命中的插件不登记（`banned`，plugin-marketplace 输出 10）。不给时
+     * 不判断封禁（测试与不接市场的宿主）。
+     */
+    readonly sourcesRoot?: string;
 }
 
 export interface PluginsPreparation {
@@ -130,9 +138,11 @@ export async function prepareInstalledPlugins(options: PrepareOptions): Promise<
         record = read.record;
     }
 
+    // 封禁按切换之后的登记表判断：上面的切换已经把 `pendingVersion` 换成了 `version`。读不懂的封禁文件当没有，诊断记在这里。
+    const bans = await bansOf(options, (event, error) => warn(`plugins.${event}`, "读市场的封禁列表出错，按没有封禁处理", undefined, error));
     const plugins: StartupPlugin[] = [];
     for (const [id, entry] of Object.entries(record.plugins)) {
-        const plugin = await startupPlugin(options, id, entry);
+        const plugin = await startupPlugin(options, id, entry, bans);
         if (plugin.notLoaded !== null && plugin.notLoaded.code !== "safe-mode") {
             warn("plugins.startup.not-loaded", `第三方插件 ${id}@${entry.version} 没有完整登记`, {id, version: entry.version, ...plugin.notLoaded});
         }
@@ -268,18 +278,29 @@ export async function previewInstalledPlugins(options: PrepareOptions): Promise<
     const read = await readRecord(options.root, options.profile);
     if (!read.ok) return {safeMode: options.safeMode, registryProblem: read.detail, plugins: []};
     const plugins: StartupPlugin[] = [];
+    const bans = await bansOf(options, undefined);
     for (const [id, entry] of Object.entries(read.record.plugins)) {
         if (entry.state === "uninstalling") continue;
-        plugins.push(await startupPlugin(options, id, entry.pendingVersion === null ? entry : {...entry, version: entry.pendingVersion, pendingVersion: null, contentHash: entry.pendingContentHash, pendingContentHash: null}));
+        plugins.push(await startupPlugin(options, id, entry.pendingVersion === null ? entry : {...entry, version: entry.pendingVersion, pendingVersion: null, contentHash: entry.pendingContentHash, pendingContentHash: null}, bans));
     }
     return {safeMode: options.safeMode, registryProblem: null, plugins: plugins.sort(byId)};
 }
 
+/** 市场的封禁列表；没给 `sourcesRoot` 的宿主没有。 */
+async function bansOf(options: PrepareOptions, report: ((event: string, error: unknown) => void) | undefined): Promise<ReadonlyArray<MarketBans>> {
+    return options.sourcesRoot === undefined ? [] : readMarketBans(options.sourcesRoot, options.profile, report);
+}
+
 /** 一个已安装插件在本次启动的情况：读清单、核对与登记表一致、兼容、入口文件都在。 */
-async function startupPlugin(options: PrepareOptions, id: string, entry: RecordEntry): Promise<StartupPlugin> {
+async function startupPlugin(options: PrepareOptions, id: string, entry: RecordEntry, bans: ReadonlyArray<MarketBans>): Promise<StartupPlugin> {
     const base = {id, version: entry.version, state: entry.state, installed: null};
     if (entry.state !== "enabled") return {...base, descriptor: null, notLoaded: null};
     if (options.safeMode) return {...base, descriptor: null, notLoaded: {code: "safe-mode", detail: "安全模式下不加载第三方插件"}};
+    // 被封禁的版本不登记：只看当下的市场缓存，登记表里不存标记，所以换版本、撤销封禁、移除市场之后下一次启动自然恢复。
+    const hits = banFor(id, entry.version, marketUrlOf(entry.origin), bans);
+    if (hits.length > 0) {
+        return {...base, descriptor: null, notLoaded: {code: "banned", detail: hits.map((hit) => `${hit.market}：${hit.reason}`).join("；"), bans: hits.map((hit) => ({market: hit.market, reason: hit.reason}))}};
+    }
     const read = await installedManifest(join(options.root, id, entry.version), options.profile.format);
     if (!read.ok) return {...base, descriptor: null, notLoaded: {code: "manifest-invalid", detail: read.detail}};
     const {manifest} = read;

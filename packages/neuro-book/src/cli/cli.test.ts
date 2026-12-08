@@ -1225,4 +1225,27 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
         expect(await json(["plugin", "install", "example.both", "--state-root", root], env)).toMatchObject({exit: 1, result: {ok: false, code: "source-ambiguous"}});
         expect(await json(["plugin", "install", "two:example.both", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, plugin: {id: "example.both", version: "2.0.0"}}});
     }, 120_000);
+
+    it("封禁：market refresh 把命中已装插件的封禁记为待通知，列表标出，被封禁的版本装不上；撤销后待通知删掉", async () => {
+        const market = fake();
+        const publishIndex = (bans: unknown[]): void => market.put("/official.json", {body: index("official", {blocked: bans, plugins: [{id: "example.official-demo", displayName: "Demo", versions: [publish(NEUROBOOK_PROFILE, market, "official", "example.official-demo", "1.0.0")]}]})});
+        publishIndex([]);
+        const root = nextRoot();
+        await writeInstallMirrors(root, market);
+        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        expect(await json(["plugin", "install", "example.official-demo", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true}});
+        const noticesOf = async (): Promise<Array<{id: string; market: string; reason: string; ackedAt: number | null}>> => (JSON.parse(await readFile(join(root, "plugin-sources", "ban-notices.json"), "utf8")) as {items: Array<{id: string; market: string; reason: string; ackedAt: number | null}>}).items;
+
+        publishIndex([{id: "example.official-demo", versions: "*", reason: "有漏洞", at: "2026-12-08"}]);
+        expect(await json(["plugin", "market", "refresh", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true}});
+        expect(await noticesOf()).toMatchObject([{id: "example.official-demo", market: "official", reason: "有漏洞", ackedAt: null}]);
+        const listed = (await json(["plugin", "list", "--state-root", root], env)).result as {plugins: Array<{id: string; banned?: unknown; notLoaded?: {code: string} | null}>};
+        expect(listed.plugins.find((plugin) => plugin.id === "example.official-demo")).toMatchObject({banned: [{market: "official", reason: "有漏洞"}], notLoaded: {code: "banned"}});
+        // 被封禁的版本装不上。
+        expect(await json(["plugin", "install", "example.official-demo@1.0.0", "--state-root", root], env)).toMatchObject({exit: 1, result: {ok: false, code: "plugin-banned"}});
+
+        publishIndex([]);
+        expect(await json(["plugin", "market", "refresh", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true}});
+        expect(await noticesOf()).toEqual([]);
+    }, 120_000);
 });

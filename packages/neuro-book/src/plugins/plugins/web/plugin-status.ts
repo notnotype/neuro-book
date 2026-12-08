@@ -97,6 +97,7 @@ const NOT_LOADED_TEXT = {
     "unreadable": "row.notLoaded.unreadable",
     "incompatible-engine": "row.notLoaded.incompatible-engine",
     "safe-mode": "row.notLoaded.safe-mode",
+    "banned": "row.notLoaded.banned",
 } as const;
 
 export const notLoadedText = (text: PluginText, code: keyof typeof NOT_LOADED_TEXT): string => text(NOT_LOADED_TEXT[code]);

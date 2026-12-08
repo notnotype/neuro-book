@@ -13,13 +13,14 @@ import {join} from "node:path";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import {provideRemote} from "@notnotype/nb-runtime/remote";
+import {eventSource, provideRemote} from "@notnotype/nb-runtime/remote";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 
 import {networkKey} from "nbook/plugins/network/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {createMarkets} from "nbook/plugin-platform/backend/markets/markets";
+import {ackNotice, pendingNotices, syncNoticesFromRegistry} from "nbook/plugin-platform/backend/markets/notices";
 import {marketOfPreview} from "nbook/plugin-platform/backend/markets/preview";
 import {pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure} from "nbook/plugin-platform/backend/inventory";
@@ -121,6 +122,11 @@ export const pluginsBackendPlugin: PluginDefinition = {
                 return read.mirrors;
             };
             const sourcesRoot = join(context.services.require(stateRootKey).path, "plugin-sources");
+            const noticeRoots = {pluginsRoot: join(context.services.require(stateRootKey).path, "plugins"), sourcesRoot};
+            const noticeReport = (event: string, error: unknown): void => void diagnostics.record({level: "warn", event: `plugins.${event}`, message: `待通知的封禁：${event}`, error, source: {plugin: descriptor.id}});
+            /** 此刻还没通知过的封禁（`ackedAt` 为空的项）。 */
+            const pending = async () => ({items: (await pendingNotices(sourcesRoot, noticeReport)).map(({id, version, market, reason, at}) => ({id, version, market, reason, at}))});
+            const noticesChanged = eventSource<{readonly items: Awaited<ReturnType<typeof pending>>["items"]}>();
             // 市场源与缓存（plugin-marketplace）：与命令行写同一批文件，经写入锁互斥；刷新随服务端停止中止。
             const markets = createMarkets({
                 root: sourcesRoot,
@@ -160,6 +166,10 @@ export const pluginsBackendPlugin: PluginDefinition = {
                     for (const outcome of await markets.refresh()) {
                         if (!outcome.ok) diagnostics.record({level: "warn", event: "plugins.market-refresh-failed", message: `刷新市场 ${outcome.key} 失败`, data: {key: outcome.key, code: outcome.code, detail: outcome.detail}, source: {plugin: descriptor.id}});
                     }
+                    // 新命中已安装插件的封禁记为待通知，开着的窗口立刻收到（plugin-marketplace 输出 12）；记不下来只记诊断，检查照常。
+                    const synced = await syncNoticesFromRegistry(noticeRoots, NEUROBOOK_PROFILE, {add: true, report: noticeReport});
+                    if (!synced.ok) diagnostics.record({level: "warn", event: "plugins.ban-notices-failed", message: "没有记下待通知的封禁", data: {detail: synced.detail}, source: {plugin: descriptor.id}});
+                    else if (noticesChanged.size > 0) noticesChanged.emit(await pending());
                 },
             });
             /** 预览的来源是市场时补上市场的显示名、是否官方与索引自称的发布者（plugin-marketplace 输出 7）。 */
@@ -187,6 +197,7 @@ export const pluginsBackendPlugin: PluginDefinition = {
             return {
                 contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: createPluginUploadRoutes(uploads)}},
                 remote: [provideRemote(pluginsRegistryContract, () => ({
+                    events: {noticesChanged},
                     methods: {
                         list: async () => {
                             const listed = await inventory.list();
@@ -288,6 +299,15 @@ export const pluginsBackendPlugin: PluginDefinition = {
                         uninstall: async ({id}) => {
                             const removed = await inventory.uninstall(id);
                             return removed.ok ? {ok: true as const, value: {plugin: removed.value}} : refusedManage(removed);
+                        },
+                        notices: async () => {
+                            // 取通知前先按现在的封禁列表清掉不再命中的（撤销了封禁、换了版本、移除了市场）；不记新的：新的是刷新时发现的。
+                            await syncNoticesFromRegistry(noticeRoots, NEUROBOOK_PROFILE, {add: false, report: noticeReport});
+                            return {ok: true as const, value: await pending()};
+                        },
+                        ackNotice: async ({id, version, market}) => {
+                            const acked = await ackNotice(sourcesRoot, {id, version, market}, clock.now(), noticeReport);
+                            return acked.ok ? {ok: true as const, value: {}} : {ok: false as const, code: "notices-failed" as const, detail: {detail: acked.detail}};
                         },
                         restart: async ({force}) => {
                             const requested = await serverRestart.request({force});

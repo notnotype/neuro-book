@@ -20,10 +20,24 @@ export const PendingChangeSchema = Type.Union([
 
 export type PendingChange = Static<typeof PendingChangeSchema>;
 
-/** 本次启动没有登记的原因（plugin-install 输出 1、6、7）：清单无效、入口文件缺失、安装目录读不了、不兼容、安全模式。 */
+/**
+ * 一条命中这个插件的封禁（plugin-marketplace 输出 9）：哪个市场（本地名字）封的、写的原因。
+ */
+export const BanSchema = Type.Object({
+    market: Type.String({minLength: 1}),
+    reason: Type.String(),
+}, {additionalProperties: false});
+
+export type Ban = Static<typeof BanSchema>;
+
+/**
+ * 本次启动没有登记的原因（plugin-install 输出 1、6、7）：清单无效、入口文件缺失、安装目录读不了、不兼容、安全模式、被市场封禁
+ * （plugin-marketplace 输出 10；`bans` 列出命中的全部封禁）。
+ */
 export const NotLoadedSchema = Type.Object({
-    code: Type.Union([Type.Literal("manifest-invalid"), Type.Literal("entry-missing"), Type.Literal("unreadable"), Type.Literal("incompatible-engine"), Type.Literal("safe-mode")]),
+    code: Type.Union([Type.Literal("manifest-invalid"), Type.Literal("entry-missing"), Type.Literal("unreadable"), Type.Literal("incompatible-engine"), Type.Literal("safe-mode"), Type.Literal("banned")]),
     detail: Type.String(),
+    bans: Type.Optional(Type.Array(BanSchema)),
 }, {additionalProperties: false});
 
 export type NotLoaded = Static<typeof NotLoadedSchema>;
@@ -133,6 +147,11 @@ export const PluginListEntrySchema = Type.Object({
      * 结果作废时为 null。内置插件没有这一项。
      */
     update: Type.Optional(Type.Union([UpdateInfoSchema, Type.Null()])),
+    /**
+     * 目标版本（下次启动要加载的）现在被哪些市场封禁（plugin-marketplace 输出 9、13）；只在被封禁时出现。与 `notLoaded` 的
+     * `banned` 不同：封禁是刷新时发现的，运行中的插件在重启之前不会有 `notLoaded`，这里先有。
+     */
+    banned: Type.Optional(Type.Array(BanSchema)),
 }, {additionalProperties: false});
 
 export type PluginListEntry = Static<typeof PluginListEntrySchema>;
@@ -255,6 +274,8 @@ export const installFailureDetails = {
     "registry-failed": FailureDetail,
     /** 插件包不合格：路径、上限、加密、损坏等（plugin-sources 输出 6）。 */
     "package-invalid": FailureDetail,
+    /** 要装的版本被市场封禁（plugin-marketplace 输出 11）。 */
+    "plugin-banned": FailureDetail,
 } as const;
 
 /** 限流：`retryAt` 是恢复时刻（ISO 8601），应答没说时为 null。 */
@@ -281,6 +302,8 @@ export const sourceFailureDetails = {
     "market-missing": FailureDetail,
     "source-ambiguous": FailureDetail,
     "markets-file-failed": FailureDetail,
+    /** 指定的版本被市场封禁（plugin-marketplace 输出 11）。 */
+    "plugin-banned": FailureDetail,
     /** 暂存区的名额满了、写盘失败或服务端在停止（码同上传的路由）。 */
     "upload-busy": FailureDetail,
     "upload-failed": FailureDetail,

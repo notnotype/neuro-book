@@ -22,6 +22,8 @@ import type {Trust} from "../../shared/address";
 import type {Mirror} from "../../shared/mirrors";
 import type {PlatformProfile} from "../../shared/profile";
 import type {SourceFetch} from "../sources/download";
+import {readMarketBans} from "./bans";
+import type {MarketBans} from "./bans";
 import {readCache, removeCache, writeCache} from "./cache";
 import type {MarketCache} from "./cache";
 import {fetchIndex} from "./refresh";
@@ -119,6 +121,11 @@ export interface Markets {
      * 失败照常交回，调用方决定是用旧缓存还是报错。
      */
     ensureFresh(key: string, maxAgeMs: number): Promise<RefreshOutcome | null>;
+    /**
+     * 现在算数的封禁列表（plugin-marketplace 输出 9）：官方市场不论是否停用都算，第三方市场只算还在市场源里的。读的是刷新时另存
+     * 的封禁文件，不联网；读不懂的当没有并记诊断。
+     */
+    bans(): Promise<ReadonlyArray<MarketBans>>;
     /** 官方市场在前，之后是第三方市场（添加的先后）。 */
     list(): Promise<{readonly ok: true; readonly markets: ReadonlyArray<MarketStatus>} | MarketFailure>;
     /** 添加第三方市场：先取一次并校验，成功才写。调用方先给用户看警告。 */
@@ -312,6 +319,7 @@ export function createMarkets(options: MarketsOptions): Markets {
     return {
         list,
         entries,
+        bans: () => readMarketBans(root, profile, options.report),
 
         async ensureFresh(key, maxAgeMs) {
             const read = await entries();

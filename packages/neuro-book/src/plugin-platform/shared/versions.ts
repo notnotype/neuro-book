@@ -60,3 +60,12 @@ export function pluginVersionSatisfies(version: string, range: string): boolean 
 export function compareVersions(left: string, right: string): number {
     return semver.compareBuild(left, right);
 }
+
+/**
+ * 版本在不在市场封禁项的范围里（docs/specs/runtime/plugin-marketplace.md 输出 9）：`"*"` 是全部；范围包含预发布，
+ * 否则 `*` 与 `>=1.0.0` 这类范围按 semver 的缺省规则放过 `2.0.0-beta.1`，封禁就能被预发布号绕开。范围写法读索引时已核对过，
+ * 读不懂的范围当作不命中。
+ */
+export function versionInBanRange(version: string, range: string): boolean {
+    return range === "*" || semver.satisfies(version, range, {includePrerelease: true});
+}

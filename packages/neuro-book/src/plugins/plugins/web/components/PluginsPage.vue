@@ -70,10 +70,11 @@ const FAILURE_KEYS: Readonly<Record<PluginFailureCode, PluginsTextKey>> = {
     "builtin-fixed": "errors.builtin-fixed",
     "registry-failed": "errors.registry-failed",
     "package-invalid": "errors.package-invalid",
+    "plugin-banned": "errors.plugin-banned",
 };
 
 /** 服务端详情能补充信息的码；其余的码固定文字已经说全，详情只会重复。 */
-const DETAIL_CODES: ReadonlySet<string> = new Set<string>(["manifest-invalid", "catalog-invalid", "path-rejected", "copy-failed", "entry-missing", "registry-failed", "incompatible-engine", "package-invalid", "git-failed"]);
+const DETAIL_CODES: ReadonlySet<string> = new Set<string>(["manifest-invalid", "catalog-invalid", "path-rejected", "copy-failed", "entry-missing", "registry-failed", "incompatible-engine", "package-invalid", "git-failed", "plugin-banned"]);
 /** 失败后列表可能已过时的码：写出原因之后重新读列表。 */
 const STALE_CODES: ReadonlySet<string> = new Set<string>(["unknown-outcome", "not-installed", "uninstall-pending", "already-installed"]);
 

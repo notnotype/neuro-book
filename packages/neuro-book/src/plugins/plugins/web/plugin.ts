@@ -20,14 +20,14 @@ import type {WindowPlugins} from "nbook/shared/host";
 import type {DisplayLocale} from "nbook/shared/localized-text";
 
 import {descriptor} from "../plugin";
-import {pluginsRegistryContract} from "../shared/contracts";
+import {PLUGINS_SECTION, pluginsRegistryContract} from "../shared/contracts";
 import type {PluginsRegistry} from "../shared/contracts";
 import {createFolderUploadClient} from "./folder-upload";
 import type {FolderUploadClient} from "./folder-upload";
+import {noticesEntry} from "./notices";
 import {pluginsText} from "./text";
 
-/** 设置分区 id：内置插件以 `nbook.` 开头，点分小写段。 */
-export const PLUGINS_SECTION = "nbook.plugins.installed";
+export {PLUGINS_SECTION};
 
 /** 标题省略，登记时补成约定键 `settingsPages.installed.title`；说明是可选字段，不补键，要自己写引用。 */
 const SECTION: WrittenSettingsPageDeclaration = {
@@ -60,7 +60,7 @@ export const pluginsBrowserPlugin: PluginDefinition = {
             };
             return {contributions: {[SETTINGS_PAGES_POINT]: {[PLUGINS_SECTION]: page}}};
         },
-    })],
+    }), noticesEntry],
 };
 
 /**

@@ -10,6 +10,8 @@
  */
 
 import {installedManifest} from "../version-dir";
+import {banFor, bannedVersion} from "../markets/bans";
+import type {MarketBans} from "../markets/bans";
 import type {MarketEntry, MarketFailure, Markets, RefreshOutcome} from "../markets/markets";
 import {MARKET_CACHE_MAX_AGE_MS} from "../markets/markets";
 import type {MarketPlugin, MarketVersion} from "../../shared/marketplace-format";
@@ -100,7 +102,7 @@ export async function acquireMarket(spec: MarketSpec, options: AcquireOptions): 
         found = picked.found;
         confirm = picked.confirm;
     }
-    return selectAndPlan(spec, found, confirm, options);
+    return selectAndPlan(spec, found, confirm, options, await markets.bans());
 }
 
 /** 只写了 id：官方优先，官方没有再看第三方（一个装它并要确认，多个报歧义）。 */
@@ -141,12 +143,17 @@ function candidateOf(options: AcquireOptions, item: MarketVersion): Candidate<Ma
     return {version: item.version, engines: item.engines[options.profile.format.platform.engine]!, ...(item.pluginVersions === undefined ? {} : {pluginVersions: item.pluginVersions}), fetch: item};
 }
 
-function selectAndPlan(spec: MarketSpec, found: Found, confirm: "third-party-market" | undefined, options: AcquireOptions): AcquireResult {
+function selectAndPlan(spec: MarketSpec, found: Found, confirm: "third-party-market" | undefined, options: AcquireOptions, bans: ReadonlyArray<MarketBans>): AcquireResult {
     const {entry, plugin} = found;
     const host = {productVersion: options.profile.productVersion, pluginApiSince: options.profile.pluginApiSince};
     const candidates = plugin.versions.map((item) => candidateOf(options, item)).filter((candidate) => spec.version === null || candidate.version === spec.version);
     if (candidates.length === 0) return failure("source-not-found", `${spec.id} 在市场 ${entry.key} 里没有版本 ${spec.version ?? ""}`);
-    const selection = pickVersion(candidates, {host, current: null, explicit: spec.version !== null});
+    // 指定了被封禁的版本要明说；没指定时被封禁的版本只是不参选（plugin-marketplace 输出 11）。
+    if (spec.version !== null) {
+        const hits = banFor(spec.id, spec.version, entry.url, bans);
+        if (hits.length > 0) return failure("plugin-banned", `${spec.id}@${spec.version} 已被${hits.map((hit) => `${hit.market}`).join("、")}封禁：${hits.map((hit) => hit.reason).join("；")}`);
+    }
+    const selection = pickVersion(candidates, {host, current: null, explicit: spec.version !== null, exclude: bannedVersion(spec.id, entry.url, bans)});
     const latest = selection.latest;
     if (latest === null) return failure("no-compatible-version", noCompatibleDetail(selection, options.profile) ?? "没有可安装的版本");
     const item = latest.fetch;

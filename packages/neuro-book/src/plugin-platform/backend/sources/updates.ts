@@ -32,6 +32,8 @@ import type {AcquireOptions, Acquisition, RemoteSpec} from "./acquire";
 import type {SourceFetch} from "./download";
 import {failure} from "./failure";
 import type {SourceFailure} from "./failure";
+import {bannedVersion} from "../markets/bans";
+import type {MarketBans} from "../markets/bans";
 import type {MarketEntry, Markets} from "../markets/markets";
 import {listGitCandidates, resolveGit} from "./git";
 import type {GitRoute} from "./git";
@@ -325,9 +327,11 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
     const {store, profile} = options;
     const host = {productVersion: profile.productVersion, pluginApiSince: profile.pluginApiSince};
 
-    async function githubVerdict(repo: string, expectId: string | undefined, signal: AbortSignal | undefined): Promise<Verdict> {
+    async function githubVerdict(repo: string, expectId: string | undefined, signal: AbortSignal | undefined, bans: ReadonlyArray<MarketBans>): Promise<Verdict> {
         const resolved = await resolveGithub({repo, sel: null}, {
             profile,
+            // 被封禁的版本不当最新（plugin-marketplace 输出 11）；几个插件共用一个仓库、不知道是哪个 id 时不排除。
+            ...(expectId === undefined ? {} : {exclude: bannedVersion(expectId, null, bans)}),
             fetch: options.fetch,
             mirrors: options.mirrors(),
             current: null,
@@ -341,7 +345,7 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
         return {ok: true, latest: resolved.selection.latest?.version ?? null, newestIncompatible: resolved.selection.newestIncompatible?.version ?? null};
     }
 
-    async function gitVerdict(url: string, expectId: string | undefined, signal: AbortSignal | undefined): Promise<Verdict> {
+    async function gitVerdict(url: string, expectId: string | undefined, signal: AbortSignal | undefined, bans: ReadonlyArray<MarketBans>): Promise<Verdict> {
         const network = {mirrors: options.mirrors(), ...(options.route === undefined ? {} : {route: options.route}), ...(signal === undefined ? {} : {signal})};
         const listed = await listGitCandidates(url, network);
         if (!listed.ok) return listed;
@@ -361,12 +365,12 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
                 await rm(scratch, {recursive: true, force: true});
             }
         }
-        const selection = pickVersion([{version: conclusion.version, engines: conclusion.engines, ...(conclusion.pluginVersions === undefined ? {} : {pluginVersions: conclusion.pluginVersions}), fetch: null}], {host, current: null});
+        const selection = pickVersion([{version: conclusion.version, engines: conclusion.engines, ...(conclusion.pluginVersions === undefined ? {} : {pluginVersions: conclusion.pluginVersions}), fetch: null}], {host, current: null, ...(expectId === undefined ? {} : {exclude: bannedVersion(expectId, null, bans)})});
         return {ok: true, latest: selection.latest?.version ?? null, newestIncompatible: selection.newestIncompatible?.version ?? null};
     }
 
     /** 市场来源：用刚刷新的缓存求候选，按索引地址找市场（用户删了再加、key 变了也认得）。 */
-    function marketVerdict(target: UpdateTarget, entries: ReadonlyArray<MarketEntry> | SourceFailure): Verdict {
+    function marketVerdict(target: UpdateTarget, entries: ReadonlyArray<MarketEntry> | SourceFailure, bans: ReadonlyArray<MarketBans>): Verdict {
         if (!Array.isArray(entries)) return entries as SourceFailure;
         if (target.origin.kind !== "market") throw new Error("marketVerdict 只处理市场来源");
         const url = target.origin.market;
@@ -377,12 +381,14 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
         const plugin = entry.cache.index.plugins.find((candidate) => candidate.id === target.id);
         if (plugin === undefined) return {ok: false, code: "delisted", detail: "市场里已没有这个插件"};
         const candidates = plugin.versions.map((item): Candidate<null> => ({version: item.version, engines: item.engines[profile.format.platform.engine]!, ...(item.pluginVersions === undefined ? {} : {pluginVersions: item.pluginVersions}), fetch: null}));
-        const selection = pickVersion(candidates, {host, current: null});
+        const selection = pickVersion(candidates, {host, current: null, exclude: bannedVersion(target.id, url, bans)});
         return {ok: true, latest: selection.latest?.version ?? null, newestIncompatible: selection.newestIncompatible?.version ?? null};
     }
 
     async function check(targets: ReadonlyArray<UpdateTarget>, signal?: AbortSignal): Promise<ReadonlyArray<CheckResult>> {
         const wanted = targets.filter(isCheckable);
+        // 封禁列表这一轮读一次：刷新是检查之前做的，读的是刷新后的文件。
+        const bans = options.markets === undefined ? [] : await options.markets.bans();
         // 按来源去重：同一个仓库、同一个地址只取一次。
         const groups = new Map<string, UpdateTarget[]>();
         for (const target of wanted) {
@@ -426,7 +432,7 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
                 // 一个来源对应一个插件时核对 id；几个插件共用一个来源（少见）不核对，留给安装时的预览。
                 const expectId = members.length === 1 ? first.id : undefined;
                 try {
-                    verdict = first.origin.kind === "market" ? marketVerdict(first, await readMarkets()) : first.origin.kind === "github" ? await githubVerdict(first.origin.repo, expectId, signal) : await gitVerdict(first.origin.kind === "git" ? first.origin.url : "", expectId, signal);
+                    verdict = first.origin.kind === "market" ? marketVerdict(first, await readMarkets(), bans) : first.origin.kind === "github" ? await githubVerdict(first.origin.repo, expectId, signal, bans) : await gitVerdict(first.origin.kind === "git" ? first.origin.url : "", expectId, signal, bans);
                 } catch (error) {
                     verdict = failure("source-unreachable", `检查更新时出错：${error instanceof Error ? error.message : String(error)}`);
                 }

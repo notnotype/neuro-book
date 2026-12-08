@@ -24,6 +24,7 @@ import type {GithubCache} from "./github";
 import {resolveGit} from "./git";
 import type {GitRoute} from "./git";
 import {acquireMarket} from "./market";
+import {bannedVersion} from "../markets/bans";
 import type {Markets} from "../markets/markets";
 import {noCompatibleDetail} from "./select";
 import type {SourceSpec} from "./spec";
@@ -75,6 +76,15 @@ export interface Acquisition {
 
 export type AcquireResult = Acquisition | SourceFailure;
 
+/**
+ * 更新时（已知插件 id）选版本要跳过被市场封禁的版本（plugin-marketplace 输出 11）；GitHub 与 git 来源不是从市场来的，只有官方市场
+ * 的封禁作数。首次安装时还不知道 id，由插件管理的安装核对（`plugin-banned`）把关。
+ */
+async function banExclusion(options: AcquireOptions): Promise<{readonly exclude?: (candidate: {readonly version: string}) => boolean}> {
+    if (options.expectId === undefined || options.markets === undefined) return {};
+    return {exclude: bannedVersion(options.expectId, null, await options.markets.bans())};
+}
+
 /** 来源写法已经解析、不是本地的来源：选版本，交回来源记录与 `fill`。 */
 export async function acquireRemote(spec: RemoteSpec, options: AcquireOptions): Promise<AcquireResult> {
     switch (spec.kind) {
@@ -90,6 +100,7 @@ async function acquireGithub(spec: Extract<RemoteSpec, {readonly kind: "github"}
         fetch: options.fetch,
         mirrors: options.mirrors,
         current: null,
+        ...(await banExclusion(options)),
         ...(options.expectId === undefined ? {} : {expectId: options.expectId}),
         ...(options.signal === undefined ? {} : {signal: options.signal}),
         ...(options.cache === undefined ? {} : {cache: options.cache}),
@@ -138,6 +149,7 @@ async function acquireGit(spec: Extract<RemoteSpec, {readonly kind: "git"}>, opt
             mirrors: options.mirrors,
             into: join(scratch, "clone"),
             current: null,
+            ...(await banExclusion(options)),
             ...(options.expectId === undefined ? {} : {expectId: options.expectId}),
             ...(options.route === undefined ? {} : {route: options.route}),
             ...(options.signal === undefined ? {} : {signal: options.signal}),
