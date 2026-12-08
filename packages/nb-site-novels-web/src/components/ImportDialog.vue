@@ -346,12 +346,15 @@ watch(
 </script>
 
 <template>
+    <!-- 挡页面：网页表单，官方站是给访客看的网页，导入核对居中挡页面；选好文件、解析出核对结果之后，点外面或 Esc 先问再关 -->
     <ModalDialog
         :open="open"
         size="xl"
         :title="preview ? `导入核对 · 共 ${rows.length} 章` : t('imports.title')"
         :closable="true"
         :show-footer="true"
+        :close-on-overlay="false"
+        :dirty="preview !== null"
         body-class="!p-0 flex flex-col overflow-hidden"
         @update:open="emit('update:open', $event)"
     >
