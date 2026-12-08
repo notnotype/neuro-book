@@ -57,7 +57,13 @@ updated: 2026-12-08
   - 全文在本地 `inventory-extra.txt`、`inventory-specs.txt`（与 t01 的清单放在一起）。
   - 主会话按规则定：dev-panel、nb-story 是工具应用，不是给访客看的网页，按分工规则走，不算网页表单的例外；官方站小说前端算官方站，按例外处理。开发者有异议再改。
 - 改名脚本在本地 `/tmp/claude-w63/rename_dialog.py`：只改从 nb-ui 导入的 `Dialog`，跳过旧应用与 llmlint。dry run 命中 81 个文件、190 处标签。
-- worktree `.worktree/w00063-t02-nb-ui-dialog-consolidation` 已建，依赖已装；S1 在做。
+- worktree `.worktree/w00063-t02-nb-ui-dialog-consolidation` 已建，依赖已装。
+- S1a `a02dc1859`：全仓库 `Dialog` 改名 `ModalDialog`，行为不变。共 141 个文件：组件、测试、Lab、草稿、e2e 里的 `c=Dialog`、SDK 转出，以及各组件同名 `.md`。
+  - 7 个包的类型检查都通过：nb-ui、nb-agent-ui、nb-story、dev-panel、官方站、官方站小说、neuro-book。
+  - nb-ui 628 条测试通过；`docs:check` 通过。
+  - 改名脚本漏了两种写法，靠类型检查与测试抓到后已改：`typeof Dialog`；测试里期望的英文缺省名 "Dialog"。
+- 读 Reka 源码确认：`DismissableLayer` 的 Esc 用 vueuse `onKeyStroke` 挂在 window 的冒泡阶段。窗口的 Esc 只在焦点在窗口里时处理；焦点在外面时不处理、不阻止默认行为，页面自己的 Esc 照常工作。
+- S1b 在做：`dirty`、默认页脚、窗口 Esc、`raise`、`Drawer` 删 `modal`、开发构建警告。
 
 ## 下一步
 
