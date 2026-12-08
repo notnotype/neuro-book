@@ -37,8 +37,8 @@ updated: 2026-12-08
   - resources 输出 8。
   - 没有测试、仍标 planned 的三处：启动中的实例等它就绪、版本不同或没有应答时报的码、`restart-timeout`。
   - plugin-api 整份仍是 planned，作者工具里的几句随整份晋升。
+- 合入后 `release:smoke` 通过（[`evidences/release-smoke-after-merge.txt`](evidences/release-smoke-after-merge.txt)），其中包括 `bunx -p @notnotype/nb-plugin-sdk nbooke create` 的构建与类型检查。
 
 ## 下一步
 
-1. 合入后的 `release:smoke`。
-2. S4（发布到 GitHub：模板的发布工作流、插件规范第 2、3、5 条、README 的“发布”）等 t03 合入；S5（上架市场）等 t04 合入。
+S4（发布到 GitHub：模板的发布工作流、插件规范第 2、3、5 条、README 的“发布”）等 t03 合入；S5（上架市场）等 t04 合入。
