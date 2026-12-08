@@ -47,8 +47,12 @@ updated: 2026-12-08
 - nb-ui `Drawer` 同时给 `title` 与 `#header` 插槽时不渲染读屏标题（`packages/nb-ui/src/components/feedback/Drawer.vue` 第 115 到 127 行），控制台报 `DrawerContent requires a DrawerTitle`；在 nb-ui 修。
 - nb-ui `Button` 不能当链接用，原型的外链手写了 `<a>`；实现前查 nb-ui 有没有链接按钮，没有就补。
 
+2026-12-08 第 2 轮：账号站现状用 `nb-site-web` 的 e2e 假接口截了（本地 `shots/account-now/`）；Gemini 在第 1 轮草稿上做了横移两档（`slide-short`、`slide-full`，加 `motionScale` 慢放场景）、用户中心照账号站（一个分节一页、左导航 216 像素、卡片 640 像素）、账号站两种外壳原型 `SiteAccountShell`（`sidebar`、`header`，与小说站共用同一批布局件）。主会话复核：约束 grep 干净，Playwright 走过两档切页、用户中心五节正反向、管理页、账号站四个场景，无报错；合入前三项检查通过，已合进 master，第 2 轮评审板已发布（横移力度、账号站外壳、外壳定稿）。
+
+Gemini 交回的、实现时要记住的：共享的分节布局要有 `scrollMode`（自己滚动的账号站与嵌在外层滚动里的小说站），手机宽时主区 `flex` 叠 `container-type: inline-size` 会把卡片宽度压塌；头像菜单要能放在右上角（向下展开）与侧栏底部（向上、满宽）两处；慢网分节切换只换右侧卡片的骨架。设计语言缺“整页导航”的动效规则，第 1 轮套用“同一块地方换内容”的 0.12 秒配方才像闪切，定档后补进 `packages/nb-ui/docs/design-language.md` 的“七、动效”。
+
 ## 下一步
 
-1. 拿账号站现在的真实截图（资料页、管理页，宽屏与手机），写第 2 轮说明交 Gemini：横移动效、用户中心照账号站、账号站两种外壳并排。
+1. 读第 2 轮答复，把决定写进“已定决策”。
 2. 定共享布局件的落点：倾向新建只依赖 nb-ui 的站点包（暂名 `nb-site-ui`），加进 `nb-site-server/src/architecture.test.ts` 的包清单与两个前端包各自 `boundary.test.ts` 的白名单；品牌与账号站链接这类官方站专有的东西不进 nb-ui。
 3. 写 `plan.md`，改 Spec，派 `coder` 实现两站迁移，派 `reviewer` 审查。
