@@ -178,6 +178,57 @@ describe("窗口的 Esc 只在焦点在窗口里时生效", () => {
         expect(order).toEqual([]);
         expect(event.defaultPrevented).toBe(false);
     });
+
+    it("两个窗口都开着：焦点在先开的那个里按 Esc，关的是它，后开的不动", async () => {
+        const order: string[] = [];
+        const windowWith = (title: string, marker: string) => h(FloatingWindow, {
+            "open": true,
+            title,
+            "dirty": false,
+            "teleportTarget": false,
+            "onRequest-close": (reason: string) => order.push(`${title}:${reason}`),
+        }, {default: () => h("input", {[marker]: ""})});
+        const Host = defineComponent({setup: () => () => [windowWith("甲", "data-first-input"), windowWith("乙", "data-second-input")]});
+        track(mount(Host, {attachTo: document.body}));
+        await flushPromises();
+        const first = query<HTMLInputElement>("[data-first-input]");
+        first.focus();
+        pressEscape(first);
+        await flushPromises();
+        expect(order).toEqual(["甲:escape"]);
+    });
+
+    it("焦点所在的元素被移走、落到 body 上时，Esc 归最后用过的窗口；指针按过页面别处之后不再归它", async () => {
+        const shown = ref(true);
+        const order: string[] = [];
+        const outside = document.createElement("div");
+        document.body.append(outside);
+        const Host = defineComponent({
+            setup: () => () => h(FloatingWindow, {
+                "open": true,
+                "title": "排序",
+                "dirty": false,
+                "teleportTarget": false,
+                "onRequest-close": (reason: string) => order.push(reason),
+            }, {default: () => (shown.value ? h("button", {"data-moving": ""}, "上移") : h("span", "空"))}),
+        });
+        track(mount(Host, {attachTo: document.body}));
+        await flushPromises();
+        query<HTMLButtonElement>("[data-moving]").focus();
+        shown.value = false;
+        await flushPromises();
+        expect(document.activeElement).toBe(document.body);
+        pressEscape(document.body);
+        await flushPromises();
+        expect(order).toEqual(["escape"]);
+
+        outside.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+        const event = new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true});
+        document.body.dispatchEvent(event);
+        await flushPromises();
+        expect(order).toEqual(["escape"]);
+        expect(event.defaultPrevented).toBe(false);
+    });
 });
 
 describe("宿主把开着的窗口提到最上", () => {
@@ -200,23 +251,25 @@ describe("宿主把开着的窗口提到最上", () => {
 });
 
 describe("宿主换对象之前先问一句（confirmDiscard）", () => {
-    /** 一个可以拿到实例的窗口：`confirmDiscard` 是外露的方法。 */
-    function mountWindow(dirty: boolean) {
+    /** 一个可以拿到实例的窗口：`confirmDiscard` 是外露的方法。换 `subject` 等于宿主换了要编辑的对象（输入框重建）。 */
+    function mountWindow(dirty: boolean, busy = false) {
         const frame = ref<InstanceType<typeof FloatingWindow> | null>(null);
         const order: string[] = [];
         const open = ref(true);
+        const subject = ref("甲");
         const Host = defineComponent({
             setup: () => () => h(FloatingWindow, {
                 "ref": frame,
                 "open": open.value,
                 "title": "改名",
                 "dirty": dirty,
+                "busy": busy,
                 "teleportTarget": false,
                 "onUpdate:open": (value: boolean) => order.push(`update:open:${String(value)}`),
-            }, {default: () => h("input", {"data-frame-input": ""})}),
+            }, {default: () => h("input", {"key": subject.value, "data-frame-input": ""})}),
         });
         track(mount(Host, {attachTo: document.body}));
-        return {frame, order, open};
+        return {frame, order, open, subject};
     }
 
     it("没有改动时直接答“可以换”，不弹确认", async () => {
@@ -227,15 +280,27 @@ describe("宿主换对象之前先问一句（confirmDiscard）", () => {
         expect(order).toEqual([]);
     });
 
-    it("有改动时弹放弃确认：选“放弃”答“可以换”，窗口不关", async () => {
-        const {frame, order} = mountWindow(true);
+    it("有改动时弹放弃确认：选“放弃”答“可以换”，窗口不关；宿主换了内容后焦点回到窗口里", async () => {
+        const {frame, order, subject} = mountWindow(true);
         await flushPromises();
+        query<HTMLInputElement>("[data-frame-input]").focus();
         const answer = frame.value?.confirmDiscard();
         await vi.waitFor(() => expect(discardConfirm()).not.toBeNull());
         buttonNamed("放弃", discardConfirm() ?? document.body).click();
         await expect(answer).resolves.toBe(true);
+        subject.value = "乙";
         expect(order).toEqual([]);
-        expect(document.body.querySelector("[data-dialog-surface][data-dialog-window]")).not.toBeNull();
+        const panel = query<HTMLElement>("[data-dialog-surface][data-dialog-window]");
+        await vi.waitFor(() => expect(discardConfirm()).toBeNull());
+        await vi.waitFor(() => expect(panel.contains(document.activeElement)).toBe(true));
+    });
+
+    it.each([true, false])("进行中（busy）答“不换”，不弹确认（有改动：%s）", async (dirty) => {
+        const {frame, order} = mountWindow(dirty, true);
+        await flushPromises();
+        await expect(frame.value?.confirmDiscard()).resolves.toBe(false);
+        expect(discardConfirm()).toBeNull();
+        expect(order).toEqual([]);
     });
 
     it("选“继续编辑”答“不换”；问着的时候宿主关了窗口也答“不换”", async () => {
