@@ -12,7 +12,7 @@ import {parseArgs} from "node:util";
 import {PRODUCT_VERSION} from "../src/shared/product";
 
 import {buildPlugin, PluginBuildError} from "./build";
-import {createPlugin, PluginCreateError} from "./create-plugin";
+import {createPlugin, PluginCreateError, repositoryNameOf} from "./create-plugin";
 
 const USAGE = `用法：
   nbooke create <目录> [--publisher <段>] [--name <段>] [--sdk <依赖写法>]
@@ -46,6 +46,7 @@ async function create(args: ReadonlyArray<string>): Promise<number> {
     console.log("  bun run build        # 产物在 dist/");
     console.log(`  nbook plugin install ${join(result.directory, "dist")}   # 装进 NeuroBook（要先 bun add -g @notnotype/neuro-book），重启服务后生效`);
     console.log("  也可以在 NeuroBook 的“设置 → 插件”里点“安装…”，填同一个路径");
+    console.log(`发布前：仓库名用 ${repositoryNameOf(result.name)}（插件 id 不带这个前缀）；把 --publisher 的缺省值 my 换成自己的发布者；加上 LICENSE 与 package.json 的 license。规则见包里的 GUIDELINES.md`);
     return 0;
 }
 
