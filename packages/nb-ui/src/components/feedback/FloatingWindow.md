@@ -6,6 +6,8 @@
 
 `FloatingWindow` 是受控的**浮动窗口**：没有遮罩，页面仍可交互，可拖动，可选缩放，点外面不关。外框与 [`Dialog`](Dialog.md) 共用（内部零件 [`DialogSurface`](DialogSurface.md)）：面、标题、可滚动正文、页脚、状态行与滚动时才出现的分隔线，以及尺寸预设、`header` 插槽与 `showHeader=false` 时角上的关闭按钮，都与 `Dialog` 的“布局”一节相同。两者的区别见 `Dialog.md` 的“与 FloatingWindow 的区别”。
 
+什么时候用：应用里表单与工作面板的缺省选择（新建或编辑一个对象、设置、主题编辑），填的时候还能对照页面。同一个对象再点编辑时，把开着的窗口提到最上，不开第二个；关窗时有没保存的改动，用 `AlertDialog` 问一句（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。不要从挡页面的 `Dialog` 里打开它（见“叠放与层级”）。
+
 ## 交互
 
 - **打开与关闭**：`open` 受控，组件只发 `update:open`、自己不翻转。Escape、关闭按钮与取消按钮先发 `request-close(reason)`（`escape`、`close-button`、`cancel`），`closeOnRequest` 为真（缺省）时随即发 `update:open(false)`；宿主要自己决定时传 `:close-on-request="false"`。点窗口外面不关。确认按钮只发 `confirm`。关闭完成、内容卸载并释放焦点之后发 `closed`。`busy` 时关闭、确认与缩放都不生效，缩放手柄退出 Tab 顺序。

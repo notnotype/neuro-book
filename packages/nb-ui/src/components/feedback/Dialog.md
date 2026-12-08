@@ -6,6 +6,8 @@
 
 `Dialog` 是受控的**模态对话框**（遮罩、居中、焦点锁定、背景不可交互）。没有遮罩、页面仍可交互、可拖动、可选缩放的**浮动窗口**是 [`FloatingWindow`](FloatingWindow.md)。两者共用同一个外框（内部零件 [`DialogSurface`](DialogSurface.md)）：面、标题、可滚动正文、页脚与滚动时才出现的分隔线只有这一份。宿主通过插槽呈现业务内容，可接管关闭请求或确认流程。它与 `AlertDialog` 的区别是可承载任意正文，页脚可自定义，也可点遮罩关闭。
 
+什么时候用：只用于可以挡页面的几种例外：确认收不回的操作（优先用 `AlertDialog`），完成前页面用不了的，只看一样东西的；官方站这类给访客看的网页，表单也用它。应用里的表单与工作面板用 `FloatingWindow`，几下就完的小事用 `Popover`，常开的侧栏用 nb-layout 的 `Splitter`（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。调用处用一行注释写明属于哪一种。框里有输入时传 `closeOnOverlay=false`；正文里自己放了按钮时传 `showFooter=false`，否则默认页脚还会多一颗“确认”。
+
 ## 与 FloatingWindow 的区别
 
 | | `Dialog` | `FloatingWindow` |

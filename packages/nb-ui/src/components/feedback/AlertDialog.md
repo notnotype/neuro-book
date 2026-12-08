@@ -6,6 +6,8 @@
 
 `AlertDialog` 是用于破坏性或重要操作的模态确认框，固定提供取消与确认按钮，并通过 `tone` 区分危险确认与普通确认；它与可承载任意内容和页脚操作的 `Dialog` 不同，范围限定为一次确认决策。
 
+什么时候用：确认删除、覆盖、吊销这类做了收不回的操作。它点确认就关（Reka 的行为），不能在框里等结果、写失败原因；要等结果的确认，用挡页面的 `Dialog` 加 `busy` 与 `status`（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。`tone` 缺省是 `danger`，收得回的普通确认传 `neutral`；只是会花费用、并非收不回的操作（例如“检测全部模型”），用贴在按钮上的 `Popover`。
+
 ## 布局与交互
 
 内容以 Portal 放在页面上方，最大宽度为 420px，居中显示并带全屏遮罩，遮罩取 `--overlay-bg` 并模糊 4px。外框圆角取主题层变量 `--radius-dialog-compact`（修饰类 `.nb-ui-dialog-surface--compact`），不取 `Dialog` 的 `--radius-dialog`：小确认框常叠在另一个窗口上，圆角不该大于底下的窗口；缺省等于 `--radius-dialog`，nbook 主题让它等于浮动窗口的 `--radius-window`（12px）。面取对话框那档 `--dialog-surface`；放在 `Dialog` 内容里时算二级，面取 `--dialog-surface-nested`，圆角不大于 `--radius-window`（规则同 `Dialog` 的“叠放与层级”）。标题始终显示；描述仅在 `description` 非空或提供 `description` 插槽时显示。底部固定为取消、确认两颗按钮。`tone="danger"`（缺省）时确认按钮使用危险样式，`neutral` 使用主按钮样式。
