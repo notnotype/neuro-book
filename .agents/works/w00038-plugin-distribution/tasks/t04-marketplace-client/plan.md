@@ -1,0 +1,167 @@
+# t04 实施计划：插件市场客户端
+
+共同格式（插件包与包说明、登记表 v2 的来源记录与 `blocked` 字段、求最新兼容版本、下载与镜像、检查更新的调度）在 [t03 的计划](../t03-git-install/plan.md)里定，本计划只写市场这一层，引用处写“t03 的 3.x”。t04 在 t03 的切片 1 到 4、6 合入之后开工。
+
+## 0. 已定的事
+
+开发者 2026-12-08 答复“都按推荐走”：下面各条都按推荐做，备选不做。
+
+先定义：**市场**是一份 JSON 索引（下称索引），列出插件与每个版本的下载地址；**市场源**是用户配置的一个市场（地址加本地名字）；**官方市场**是预先配好、不能删的那一个；**封禁**是索引里按 id 与版本范围列出的“不能再用”；**下架**是插件从索引里消失。
+
+1. **官方市场的地址与上线前的行为。** 推荐预置 `https://market.neurobook.net/nbook-marketplace.json`（w00037 定的主域名下留给市场的子域名；子域名按推荐先用 `market`，官方站上线前开发者可以再改）；官方站出索引之前取不到，插件页写“官方市场尚未开放”，不当作错误、不通知。备选：先用一个 GitHub 仓库（例如 `notnotype/nbook-plugins`）当官方市场，现在就能用，但没有 w00037 的扫描与审核，以后换地址要发新版本。
+2. **封禁的作用范围。** 推荐：官方市场的封禁对所有同 id 的已安装插件生效（不论从哪里装的，同 VS Code）；第三方市场的封禁只对从它装的插件生效（免得一个第三方市场能封掉别人的插件）。
+3. **“立即停用”的含义。** 内核没有热卸载（第 13 条），推荐：刷新时发现封禁，立即在登记表记下封禁，下一次启动起不再加载；同时通知用户，通知的动作是 t02 的“立即重启”与“去插件页”。被封禁的版本不能强行启用；换到没被封禁的版本、或市场撤销封禁之后自动恢复；是否卸载由用户在插件页决定（第 9 条）。
+4. **同一个 id 在几个市场里都有。** 按 id 安装时官方市场优先；官方没有、而第三方有两个以上时要写 `<市场>:<id>`。更新只跟装它的那个市场走。
+5. **市场源存在哪。** 推荐存在 `<状态根>/plugin-sources/markets.json`，只经插件页与命令行增删（都带第三方警告），不做成普通设置项：设置窗口的通用表单会绕过警告。
+6. **Agent 搜索推荐与单个 Skill 上架推到后续 Task。** 本 Task 只交出市场的 `search` 服务接口（第 11 条的基础）；Agent 工具与“Agent 提议安装、用户在确认框确认”另开 Task。单个 Skill 包成插件（第 10 条）的命令放在 w00035 的 `nbook plugin` 下，也另开 Task；第 6 节写了它们的边界。
+
+## 1. Context
+
+w00038 第 2、3、9、11、12 条（2026-10-30）与第 17 条（2026-12-08）、[ADR 0068](../../../../../docs/adr/0068-plugin-distribution-sources-and-marketplaces.md) 第 3、4 条：市场参照 Claude Code，一个市场就是一份索引，用户按地址添加第三方市场，官方市场是预先配好的一个，官方站以后按同一格式出索引，客户端只有一套；索引直接写出每个版本的下载地址、sha256 与 `engines.neurobook`，读一个文件就够；索引与下载地址都能配镜像；签名、发布者认证与评级先留字段，现在只校验 sha256；市场有封禁列表。
+
+与 Claude Code 的 marketplace 的关系：同样是“一份可托管在 git 仓库里的 JSON，用户按地址添加，有 `name` 与 `owner`，按条目列插件”；不同处是每个版本直接给构建好的包的地址与 sha256（第 3、14 条：用户机器上不构建），另有封禁列表，没有 Claude Code 那种指向别的仓库的 `source`。
+
+## 2. 技术选型
+
+无新的通用问题：下载、镜像、校验、解包、semver 与跨进程写文件都用 t03 的 3.4、3.5 与 `@notnotype/nb-file-lock` 的 `replaceLocked`；索引的结构校验用已有的 TypeBox（`Value.Check` 与 `Value.Errors`）。搜索在本地缓存的索引上做子串与前缀匹配，几百个插件的量不需要全文检索库（否决 `minisearch`、`fuse.js`：多一个依赖，排序规则写死几条就够）。
+
+## 3. 关键设计
+
+### 3.1 索引格式：`src/plugin-platform/shared/marketplace-format.ts`
+
+```ts
+{
+  schema: "nbook.marketplace/v1",
+  name: string,                 // 市场自报的名字（小写字母、数字、连字符）
+  displayName?: string, description?: string,
+  owner?: {name: string, url?: string},
+  plugins: Array<{
+    id: string,                 // publisher.name
+    displayName?: string, description?: string, keywords?: string[], categories?: string[],
+    publisher?: {name: string, url?: string, verified?: unknown},   // verified 预留
+    repository?: string, homepage?: string, license?: string,
+    rating?: unknown,           // 预留
+    versions: Array<包说明去掉 file，加上 url: string, publishedAt?: string>,   // t03 的 3.1；signature 预留
+  }>,
+  blocked?: Array<{id: string, versions: string /* semver 范围，"*" 是全部 */, reason: string, at: string}>,
+  signature?: unknown,          // 预留
+}
+```
+
+- 读取宽容：不认识的字段与预留字段现在都忽略；单个插件条目或版本项不合格时跳过它、记进这次刷新的问题清单，不让整份索引作废；顶层不合格（`schema` 不对、`plugins` 不是数组）时这次刷新失败、沿用旧缓存。
+- 版本项的 `sha256` 必填（第 4 条：有 sha256 的来源安装前校验；市场一律要有），`url` 只许 https（回环与私网可以 http，同 t03 的 3.5）。
+- 同一个插件条目里版本重复、条目的 `id` 与版本项的 `id` 不同：跳过这一项。
+- 上限：索引 8 MiB；超了刷新失败。
+
+### 3.2 市场源与缓存：`src/plugin-platform/backend/markets/`
+
+- 市场源文件 `<状态根>/plugin-sources/markets.json`（`schema: "nbook.plugin-markets/v1"`）：`official: {enabled: boolean}`、`markets: [{key, url, addedAt}]`。服务端与命令行都写，经 `replaceLocked` 互斥。`key` 是本地名字：取索引的 `name`，与已有的重名时加 `-2`、`-3`；`official` 留给官方市场。
+- 官方市场：地址由应用的平台档案给（`plugin-platform-profile.ts` 加 `officialMarket: {key, url}`），环境变量 `NBOOK_OFFICIAL_MARKET_URL` 可以换掉（测试与预发布用，同 `NBOOK_NETWORK_TEST_URL` 的先例）。不能删，可以停用（`official.enabled`）。
+- 缓存 `<状态根>/plugin-sources/markets/<key>.json`：`{url, etag, fetchedAt, index, problems}`，原子替换。读缓存不联网。
+- 刷新 `refreshMarket(key)`：经镜像替换与出口下载（t03 的 `download`，30 秒截止），带 `If-None-Match`；304 只更新 `fetchedAt`。官方市场从来没取成功过时，任何失败都记为 `unavailable`（界面写“尚未开放”），取成功过一次之后照常报失败。
+- 添加 `addMarket(text)`：写法是 https 地址，或 GitHub 简写 `o/r`（展开成 `https://raw.githubusercontent.com/o/r/HEAD/nbook-marketplace.json`，镜像表照样生效）；先取一次并校验，取不到 `market-unreachable`、不合格 `index-invalid`，地址已在 `market-exists`，都不写文件。调用方先给用户看警告（第 8 条），命令行要 `--yes`。
+- 移除 `removeMarket(key)`：删记录与缓存；从它装的插件照常使用，检查更新时报 `market-missing`。
+- 刷新时机跟 t03 的检查更新同一个调度（`autoCheck` 开着时每天一次，先刷新全部启用的市场、处理封禁，再检查更新）；插件页与命令行可以手动刷新。
+
+### 3.3 从市场安装与更新：`backend/sources/market.ts`
+
+- 来源写法（t03 的 3.3 末尾的那一档）：`<id>[@版本]` 在启用的市场里找（官方优先，见第 0 节第 4 条，多个第三方时 `source-ambiguous`，详情列出各市场的 key）；`<key>:<id>[@版本]` 指定市场。缓存超过 24 小时或没有时先刷新这个市场。
+- 候选是索引里这个插件的版本项；选择用 t03 的 3.4，另传入封禁判断（3.4）。下载按版本项的 `url`、`sha256` 走 t03 的下载与解包；包说明里的字段与包里清单不一致时 `package-invalid`。
+- 来源记录 `{kind: "market", market: key, url: 索引地址, sha256}`；`@版本` 装上即固定（t03 第 0 节第 3 条）。
+- 确认框的信息（t03 的 3.8）另带：市场的显示名与是否官方、索引里的 `publisher.name`；第三方市场的插件在来源一行带“第三方市场”。
+- 检查更新：t03 的检查器加上 `market` 这一种，用刚刷新的缓存求候选，不另发请求。按 `url` 找市场（用户删了再加、`key` 变了也认得）；找不到 `market-missing`；插件不在索引里了（下架）记 `delisted`，界面写“市场里已没有这个插件”，照常可用（第 9 条）。
+
+### 3.4 封禁：`backend/markets/bans.ts`、`backend/inventory.ts`
+
+- 判断 `bannedBy(market, id, version)`：版本满足某条 `blocked` 的范围（`"*"` 全部）。
+- 刷新某个市场成功后，持登记表的写入锁逐项核对：作用范围按第 0 节第 2 条；登记表里 `version` 或 `pendingVersion` 被封禁的，写 `blocked: {market: key, reason, at}`（第一条命中的）；原来由这个市场写的 `blocked` 现在不命中了就清掉。写法复用 `inventory.ts` 的 `update`（同一把锁、同一个提交点）。新封禁的插件各写一条诊断，记进“待通知”。
+- 不登记：t03 的 3.2 已让 `blocked` 不为空的插件启动时不加载（`notLoaded: blocked`）。
+- 拒装：选版本时跳过被封禁的；`@版本` 指定了被封禁的版本时 `plugin-blocked`。任何来源（本地、GitHub、git）安装官方市场封禁的 id 与版本也以 `plugin-blocked` 拒绝（用官方市场的缓存判断，没有缓存时不拦）。
+- 通知：`nbook.plugins` 另加一个浏览器入口 `notices`，`onStartup` 激活（现有的设置页入口只在打开插件分区时激活；`onStartup` 的浏览器入口 bots、canon 已有先例），经远程合同的新方法 `notices({})` 取“待通知”的封禁，发工作台通知（[`workbench.notifications`](../../../../../docs/specs/workbench/notifications.md)，warning 色）：“<插件> 已被 <市场> 封禁：<原因>。下次启动起不再加载。”，动作“立即重启”（t02 的可重启时才有）与“去插件页”；服务端在交出后标为已通知，别的窗口与之后的刷新不再重复。插件页的这一行写封禁的市场与原因，开关停用，“卸载”照常。
+
+### 3.5 搜索：`backend/markets/search.ts`
+
+`search({query, limit})` 在启用的市场缓存上做：按 id、显示名、关键词、说明各自不区分大小写地匹配，排序是 id 或显示名完全相同 > 前缀 > 关键词 > 说明里的子串，同档按市场（官方在前）与 id；每项交回 id、显示名、说明、市场、发布者、代码仓库、贡献摘要（最新兼容版本的）、最新兼容版本（没有时给 `newestIncompatible`）、是否已装与已装版本。服务键 `pluginMarketsKey`（`src/plugins/plugins/shared/contracts.ts`）交出 `search`，给以后的 Agent 工具用；远程合同里同名方法给插件页用。
+
+### 3.6 远程合同与服务端：`src/plugins/plugins/shared/contracts.ts`、`backend/plugin.ts`
+
+新合同 `nbook.plugins/markets`（版本 1，提供方服务端，调用方浏览器）：`list`（市场源、状态：`fresh`、`stale`、`failed`、`unavailable`，上次成功的时刻，插件数，这次刷新的问题数）、`add({source})`、`remove({key})`、`setOfficialEnabled({enabled})`、`refresh({key?})`、`browse({key, query?})`（一个市场里的插件，结果同 `search` 的项）、`search({query, limit})`。从市场安装用 t03 的 `stage({source: "<key>:<id>"})`，不另加方法。`nbook.plugins/registry` 加 `notices`（随 t03 那一版一起升）。
+
+### 3.7 插件页：市场（外观走设计评审）
+
+交互与可观察状态：
+
+- 插件页分“已安装”与“市场”两处（分页签还是分节由设计评审定）。
+- 市场源一节：每个源一行，名字、地址、状态（“刚刚更新”“上次更新于 <时刻>”“刷新失败：<原因>，用的是 <时刻> 的副本”“官方市场尚未开放”）、插件数、“刷新”；第三方源有“移除”（确认框写“从它装的插件保留，但不再检查更新”）；官方源有“停用/启用”。“添加市场…”打开对话框：输入地址，确认前写第三方警告（“第三方市场里的插件没有经过 NeuroBook 审核，插件能访问你的全部作品和这台电脑。只添加你信任的市场。”），确认后取索引，失败原位写原因、对话框不关。
+- 浏览：搜索框加结果列表（全部启用的市场，或选中的一个）；每项写显示名与 id、发布者、市场（第三方带标记）、说明、最新兼容版本与贡献摘要，按钮“安装”（走 t03 的确认框）、“已安装”、“可更新到 x”；只有不兼容版本的写“要求更新的 NeuroBook”、没有安装按钮；被封禁的不列出。
+- 已安装一节：来源一行写市场名；被封禁的行写原因（危险色），开关停用。
+- 新增 `data-*`：`data-plugin-markets`、`data-plugin-market-row`（key）、`data-plugin-market-state`、`data-plugin-market-refresh`、`data-plugin-market-remove`、`data-plugin-market-add`、`data-plugin-market-warning`、`data-plugin-market-search`、`data-plugin-market-result`（id）、`data-plugin-market-install`、`data-plugin-blocked`（行上，值是市场 key）。
+
+### 3.8 命令行：`src/cli/run.ts`、`src/cli/plugin.ts`
+
+- `plugin market list`、`plugin market add <地址或 o/r> [--yes]`（不带 `--yes` 打印警告并以 2 退出、码 `confirmation-required`）、`plugin market remove <key>`、`plugin market refresh [key]`、`plugin market enable official`、`plugin market disable official`。
+- `plugin search <词> [--limit N]`；`plugin install <id>`、`<key>:<id>[@版本]`（t03 的 `install` 认这些写法）。
+- 命令行刷新写缓存（同一个 `replaceLocked`）；不处理封禁的通知，但封禁照样写进登记表（与服务端同一个函数）。
+
+## 4. Spec 与文档改动
+
+- 新建 `docs/specs/runtime/plugin-marketplace.md`（`runtime.plugin-marketplace`，planned）：索引格式与读取的宽容规则、预留字段、市场源的增删与警告、官方市场的预置与上线前行为、缓存与刷新、从市场安装与更新、封禁与下架、搜索、插件页与命令行的市场部分、失败码 `market-unreachable`、`index-invalid`、`market-exists`、`market-missing`、`source-ambiguous`、`plugin-blocked`。
+- `runtime/plugin-sources.md`（t03 新建）：来源写法加市场一档；来源记录 `market` 的语义；检查更新加市场来源、`delisted`、`market-missing`。
+- `runtime/plugin-install.md`：输出 1 的 `blocked` 写明由 plugin-marketplace 写入与清除；安装的失败码加 `plugin-blocked`。
+- `runtime/cli.md`：子命令表加 `market …` 与 `search`，失败码随之。
+- `workbench/notifications.md` 不改（只是使用方）。
+- `docs/specs/README.md` 注册表加 `runtime.plugin-marketplace`。
+
+## 5. 切片
+
+各片一个提交，自跑 `bun run test:affected`、`bun run typecheck`。
+
+1. **索引与市场源**（3.1、3.2）：格式与宽容读取、`markets.json`、缓存、刷新（ETag、镜像、官方上线前）、添加移除、命令行 `market …`。测试用本机假市场（`Bun.serve` 出索引，经 `NBOOK_OFFICIAL_MARKET_URL` 与镜像表接入）。
+2. **从市场安装与更新**（3.3）：来源写法、选版本、`stage`、来源记录、检查器的市场来源、下架与市场被删。
+3. **封禁**（3.4）：刷新后写与清 `blocked`、拒装、作用范围、`notices` 与浏览器入口的通知。测试覆盖官方与第三方两种范围、撤销封禁后恢复、待切换版本被封禁。
+4. **搜索与市场合同**（3.5、3.6）。
+5. **插件页的市场**（3.7）：设计评审定稿后做；Lab 场景加“官方尚未开放”“刷新失败用旧副本”“添加市场的警告”“搜索结果（含不兼容与已装）”“被封禁的已安装行”。
+6. **Spec 收口**：核对验收映射，晋升。
+
+## 6. 后续 Task 的边界（不在本 Task 实现）
+
+- **Agent 搜索与推荐（第 11 条）**：`nbook.plugins` 贡献 `agent.tools` 的一个只读工具，参数是查询词，结果来自 `pluginMarketsKey.search`；另一个工具“提议安装”只把来源交给用户所在窗口，打开 t03 的确认框，用户确认才装，Agent 拿到的结果只有“已安装、已取消、已拒绝”。需要的窗口通道与 [`agent.contributions`](../../../../../docs/specs/agent/contributions.md) 的前台工具（`foreground`）在那个 Task 里定。
+- **单个 Skill 上架（第 10 条）**：`nbook plugin pack-skill <Skill 目录> --publisher <段> [--name <段>]` 生成只含这个 Skill 的插件（清单的 `entries` 为空、顶层声明 `agent.skills`，[`runtime.plugin-manifest`](../../../../../docs/specs/runtime/plugin-manifest.md) 允许没有入口的插件），用 SDK 的 Skill 打包规则处理脚本，再出 t03 的插件包与包说明；作者把版本项贴进市场索引。要核对的是应用包里能不能跑 Skill 打包（它依赖的打包器是否随应用发布）。
+
+## 7. 验收映射
+
+plugin-marketplace 的场景（新 Spec 里按这个编号写）：
+
+| 场景 | 覆盖 |
+|---|---|
+| 1 添加第三方市场：警告、取到并校验、重名改 key、地址不可用时不写 | `markets/markets.test.ts`、`cli.test.ts` |
+| 2 索引宽容：坏条目跳过、预留字段忽略、顶层坏了沿用缓存 | `marketplace-format.test.ts`、`markets/refresh.test.ts` |
+| 3 官方市场上线前写“尚未开放”，不通知；上线后照常 | `markets/refresh.test.ts`、`PluginsPage.dom.test.ts` |
+| 4 从市场安装：官方优先、歧义、指定市场与版本、sha256 不符拒装 | `sources/market.test.ts`、`e2e/plugin-marketplace.e2e.ts` |
+| 5 从市场更新、下架后照常可用、市场被删报 `market-missing` | `updates.test.ts`、`sources/market.test.ts` |
+| 6 封禁：写登记表、重启后不加载、通知一次、撤销后恢复、作用范围、拒装 | `markets/bans.test.ts`、`plugins.test.ts`、`e2e/plugin-marketplace.e2e.ts` |
+| 7 镜像替换索引与下载地址 | `markets/refresh.test.ts` |
+| 8 搜索的匹配与排序 | `markets/search.test.ts` |
+| 9 命令行 `market …`、`search`、按 id 安装 | `src/cli/cli.test.ts`（真实进程） |
+
+## 8. 验证
+
+- 单测与真实进程：各片的测试；`bun test src/cli`。
+- e2e（合入前跑一次）：新 `e2e/plugin-marketplace.e2e.ts`（假官方市场经环境变量接入：浏览与安装、重启后出现、发新版本后更新、索引加封禁后刷新出通知与重启后不加载）与 `e2e/plugins.e2e.ts`。两个文件。开工前在起点上各跑一遍记基线；实施中只重跑改到的那个。
+- 手动：在一个真实 GitHub 仓库放索引，`nbook plugin market add o/r` 走 raw 地址与一个真实镜像各一次。
+- 未验证边界：官方站的真实索引（w00037 还没有）；几千个插件的索引的搜索与刷新耗时（现在按几百个设计）。
+
+## 9. 测试分工
+
+e2e 交 Sonnet 子代理（同 t03 的第 8 节）：第一段在切片 2 之前写假市场辅助与安装用例，第二段在切片 5 之后写封禁通知与市场界面的断言，用 3.7 的 `data-*`。
+
+## 10. 不做与风险
+
+不做：签名与发布者认证的校验、评级的显示（只留字段）；付费插件、权限沙箱（第 12 条）；市场的分类浏览与排行；索引分页或增量更新；企业白名单与禁用第三方市场的策略；自动更新。
+
+风险：
+
+- **一个第三方市场可以给出别人的插件 id**：作用范围（第 0 节第 2 条）让它封不掉别人的插件；按 id 安装时官方优先，同 id 的第三方条目要用户显式写市场名才装。由 `bans.test.ts` 与 `market.test.ts` 的跨市场用例兜底。
+- **官方市场地址一旦发布不能改**：第 0 节第 1 条定下后写进平台档案；以后要搬，靠索引里加“已搬到”的字段（预留，不在本 Task 实现）。
+- **封禁的“立即”实际是下一次启动**：通知必须带“立即重启”，t02 不可重启时（没有托管宿主）只能提示手动重启；`e2e` 覆盖可重启的那一种。
+- **索引变大**：8 MiB 上限与整份读入内存；超过时再做分片，现在记已知限制。

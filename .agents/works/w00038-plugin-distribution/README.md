@@ -41,6 +41,8 @@ updated: 2026-12-08
 18. 登记表记每个插件的安装来源（本地、git、市场），更新按来源走。
 19. 开工前写一份 ADR 部分取代 [ADR 0022](../../../docs/adr/0022-extensible-platform-and-plugin-trust.md) 的“第一版不做插件市场、在线分发、签名”。
 
+20. t03 到 t05 的计划第 0 节全部按推荐定（开发者 2026-12-08“都按推荐走”）：GitHub 只认 Release 附件，没有 Release 的写 `git+https`；作者项目与清单的 `name` 不带 `nbook-`，`nbooke create nbook-tts` 去掉前缀，npm 包名以后另定；教学示例不改名，也不新增 `nbook-tts` 示例；官方市场地址 `https://market.neurobook.net/nbook-marketplace.json`，上线前写“尚未开放”。
+
 上面“要讨论的问题”的前两条由第 14、17 条回答。
 
 ## 要讨论的问题
@@ -62,6 +64,12 @@ updated: 2026-12-08
 | [t03](tasks/t03-git-install/README.md) | `nbooke pack`、安装来源记录、GitHub 与 git 安装和更新 |
 | [t04](tasks/t04-marketplace-client/README.md) | 市场客户端：多市场源、官方市场预置、签名与评级字段预留 |
 | [t05](tasks/t05-author-docs-and-examples/README.md) | 插件规范、作者文档、开发流程与示例 |
+
+## 后续
+
+- 写真实插件缺的接口（t05 计划第 0 节第 3 条）：浏览器端读当前章节或选区、插件经网络出口发请求、凭据存储。`nbook-tts` 示例等这三项。
+- 作者测试替身：SDK 的 `/testing` 子路径（t05 计划第 0 节第 7 条），另做 API 设计。
+- Agent 搜索市场与提议安装、单个 Skill 上架（t04 计划第 6 节）。
 
 ## 前置
 
