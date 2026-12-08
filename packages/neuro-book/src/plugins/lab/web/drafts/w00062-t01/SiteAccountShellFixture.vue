@@ -28,9 +28,10 @@ const roleOptions: SegmentedControlOption[] = [
 ];
 
 const transitionOptions: SegmentedControlOption[] = [
+    {value: "crossfade", label: "淡入淡出"},
     {value: "slide-full", label: "整页推入"},
     {value: "slide-short", label: "短横移"},
-    {value: "fade", label: "淡入淡出"},
+    {value: "fade", label: "旧淡出"},
     {value: "slide", label: "r1短移"},
 ];
 
@@ -56,7 +57,7 @@ function updateRole(val: string | number | boolean | null): void {
 
 function updateTransition(val: string | number | boolean | null): void {
     if (shellRef.value === null) return;
-    if (val === "fade" || val === "slide" || val === "slide-short" || val === "slide-full") {
+    if (val === "crossfade" || val === "fade" || val === "slide" || val === "slide-short" || val === "slide-full") {
         shellRef.value.activeTransition = val satisfies ShellTransitionMode;
     }
 }
@@ -101,7 +102,7 @@ watch(
                 @update:model-value="updateRole"
             />
             <SegmentedControl
-                :model-value="shellRef?.activeTransition ?? 'slide-full'"
+                :model-value="shellRef?.activeTransition ?? 'crossfade'"
                 :options="transitionOptions"
                 size="xs"
                 aria-label="切换动效"

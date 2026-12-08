@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * 账号站 account.neurobook.net 两种外壳对比原型（w00062-t01 R2）。
- * - `layout="sidebar"`：全高左侧栏（品牌图标 + NeuroBook、分组导航、左下角头像菜单）+ 右侧单节内容；
- * - `layout="header"`：站点顶栏（品牌图标 + NeuroBook / 账号、右侧头像菜单，无搜索与主导航）+ 左侧分节导航 + 右侧单节内容；
- * - 两种形态在桌面端保持完全一致的 216px 左栏与右侧卡片宽度/水平位置（账号分节 640px 净宽居中，管理区 1280px 封顶居中），
- *   在手机端（<= 720px）均收为 54px 顶行 + 一排可横滑的圆角分节标签。
+ * 账号站 account.neurobook.net 两种外壳对比原型（w00062-t01 r4）。
+ * - `layout="sidebar"`：232px 全高独立层级侧栏（`--bg-sidebar` + `--divider` 右线）+ 固定 48px 间距紧邻的内容列（不居中悬空）；
+ * - `layout="header"`：1160px 居中站点顶栏（无搜索与一级导航）+ 208px 左导航 + 48px 固定间距紧邻的内容列；
+ * - 与小说站用户中心共享同一套字号层级（24px 宋体 500 卡外页标题、16px 宋体 500 组标题、14px 无衬线正文与控件、12px 辅助）、
+ *   零等宽字体、定宽行轨道、ghost 行尾操作与默认 `crossfade` 淡入淡出过渡。
  */
-import {Badge, Button, Field, Input, Progress, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Badge, Button, Input, Progress, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, SegmentedControlOption} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
 
@@ -61,7 +61,7 @@ const props = withDefaults(
         layout: "sidebar",
         initialRole: "user",
         initialSection: "profile",
-        transition: "slide-full",
+        transition: "crossfade",
         initialLatencyMs: 0,
         motionScale: 1,
         emailPending: false,
@@ -209,9 +209,10 @@ const displayedSectionId = computed<AccountShellSectionId>(() =>
     isLoading.value ? pendingSection.value : activeSection.value,
 );
 
-const currentArea = computed<"narrow" | "wide">(() =>
-    displayedSectionId.value.startsWith("admin-") ? "wide" : "narrow",
-);
+const currentArea = computed<"form" | "list" | "wide">(() => {
+    if (displayedSectionId.value.startsWith("admin-")) return "wide";
+    return displayedSectionId.value === "profile" ? "form" : "list";
+});
 
 const paneKey = computed(() =>
     isLoading.value ? `loading:${pendingSection.value}` : activeSection.value,
@@ -385,7 +386,7 @@ defineExpose({
             :loading="isLoading"
             :progress="progressValue"
             :show-rule-on-mobile="false"
-            max-width="none"
+            max-width="1160px"
             @brand-click="selectSection('profile')"
         >
             <template #brand-mark>
@@ -467,133 +468,178 @@ defineExpose({
             <!-- 慢网单节骨架 -->
             <NovelsShellSkeleton v-if="isLoading" :route="currentArea === 'wide' ? 'admin' : 'me'" section-only />
 
-            <!-- 资料（可编辑表单，对照 ProfileSection.vue） -->
-            <NovelsShellSectionCard
-                v-else-if="activeSection === 'profile'"
-                id="profile"
-                title="资料"
-                :status-text="profileStatus || shellNotice"
-                :status-tone="profileStatus ? 'success' : 'neutral'"
-            >
-                <form id="sa-profile-form" class="sa-profile-form" novalidate @submit.prevent="saveProfile">
-                    <Field label="用户名">
-                        <Input :model-value="currentUser.username" name="username" readonly />
-                    </Field>
-                    <Field label="显示名">
-                        <Input v-model="displayName" name="displayName" @update:model-value="clearProfileStatus" />
-                    </Field>
-                    <Field label="邮箱">
-                        <div class="sa-email-field">
-                            <Input v-model="email" name="email" @update:model-value="clearProfileStatus" />
-                            <Badge v-if="props.emailPending" tone="warning" variant="soft" size="sm">待补</Badge>
+            <!-- 资料（可编辑表单，对照 ProfileSection.vue；卡外页标题 + 统一 72px 左定宽标签） -->
+            <div v-else-if="activeSection === 'profile'" class="sa-page">
+                <header class="sa-page__head select-none">
+                    <h1 id="sa-heading-profile" class="sa-page__title">资料</h1>
+                </header>
+                <NovelsShellSectionCard
+                    id="profile"
+                    aria-labelledby="sa-heading-profile"
+                    :status-text="profileStatus || shellNotice"
+                    :status-tone="profileStatus ? 'success' : 'neutral'"
+                    actions-inset="96px"
+                >
+                    <form id="sa-profile-form" class="sa-form" novalidate @submit.prevent="saveProfile">
+                        <div class="sa-form-row">
+                            <label class="sa-form-row__label select-none" for="sa-f-username">用户名</label>
+                            <Input id="sa-f-username" :model-value="currentUser.username" name="username" readonly />
                         </div>
-                    </Field>
-                    <Field label="网站">
-                        <Input v-model="website" name="website" inputmode="url" @update:model-value="clearProfileStatus" />
-                    </Field>
-                    <Field class="sa-profile-form__wide" label="头像地址">
-                        <Input v-model="avatarUrl" name="avatarUrl" inputmode="url" @update:model-value="clearProfileStatus" />
-                    </Field>
-                    <Field class="sa-profile-form__wide" label="签名">
-                        <Textarea v-model="bio" name="bio" :rows="2" autosize :max-rows="6" @update:model-value="clearProfileStatus" />
-                    </Field>
-                </form>
-                <template #actions>
-                    <Button
-                        variant="primary"
-                        type="submit"
-                        form="sa-profile-form"
-                        :disabled="!profileDirty"
-                        data-account-save-profile
-                    >
-                        保存
-                    </Button>
-                </template>
-            </NovelsShellSectionCard>
+                        <div class="sa-form-row">
+                            <label class="sa-form-row__label select-none" for="sa-f-display">显示名</label>
+                            <Input id="sa-f-display" v-model="displayName" name="displayName" @update:model-value="clearProfileStatus" />
+                        </div>
+                        <div class="sa-form-row">
+                            <label class="sa-form-row__label select-none" for="sa-f-email">邮箱</label>
+                            <div class="sa-email-field">
+                                <Input id="sa-f-email" v-model="email" name="email" @update:model-value="clearProfileStatus" />
+                                <Badge v-if="props.emailPending" tone="warning" variant="soft" size="md">待补</Badge>
+                            </div>
+                        </div>
+                        <div class="sa-form-row">
+                            <label class="sa-form-row__label select-none" for="sa-f-website">网站</label>
+                            <Input id="sa-f-website" v-model="website" name="website" inputmode="url" @update:model-value="clearProfileStatus" />
+                        </div>
+                        <div class="sa-form-row">
+                            <label class="sa-form-row__label select-none" for="sa-f-avatar">头像地址</label>
+                            <Input id="sa-f-avatar" v-model="avatarUrl" name="avatarUrl" inputmode="url" @update:model-value="clearProfileStatus" />
+                        </div>
+                        <div class="sa-form-row sa-form-row--top">
+                            <label class="sa-form-row__label sa-form-row__label--top select-none" for="sa-f-bio">签名</label>
+                            <Textarea id="sa-f-bio" v-model="bio" name="bio" :rows="3" autosize :max-rows="6" @update:model-value="clearProfileStatus" />
+                        </div>
+                    </form>
+                    <template #actions>
+                        <Button
+                            variant="primary"
+                            type="submit"
+                            form="sa-profile-form"
+                            :disabled="!profileDirty"
+                            data-account-save-profile
+                        >
+                            保存
+                        </Button>
+                    </template>
+                </NovelsShellSectionCard>
+            </div>
 
             <!-- 登录与安全 -->
-            <NovelsShellSectionCard v-else-if="activeSection === 'security'" id="security" title="登录与安全">
-                <ul class="sa-rows">
-                    <li v-for="row in SAMPLE_ACCOUNT_SECURITY_ROWS" :key="row.id">
-                        <span class="sa-rows__main">
-                            <span>{{ row.main }}</span>
-                            <Badge v-if="row.badge" :tone="row.badgeTone ?? 'neutral'" variant="soft" size="sm">
-                                {{ row.badge }}
-                            </Badge>
-                        </span>
-                        <span class="sa-rows__meta">{{ row.meta }}</span>
-                        <span v-if="row.actionLabel" class="sa-rows__actions">
-                            <Button variant="secondary" size="sm">{{ row.actionLabel }}</Button>
-                        </span>
-                    </li>
-                </ul>
-            </NovelsShellSectionCard>
+            <div v-else-if="activeSection === 'security'" class="sa-page">
+                <header class="sa-page__head select-none">
+                    <h1 id="sa-heading-security" class="sa-page__title">登录与安全</h1>
+                </header>
+                <NovelsShellSectionCard id="security" aria-labelledby="sa-heading-security" padding="list">
+                    <ul class="sa-rows">
+                        <li v-for="row in SAMPLE_ACCOUNT_SECURITY_ROWS" :key="row.id">
+                            <span class="sa-rows__main">
+                                <span class="sa-rows__title">{{ row.main }}</span>
+                            </span>
+                            <span class="sa-rows__badge">
+                                <Badge v-if="row.badge" :tone="row.badgeTone ?? 'neutral'" variant="soft" size="md">
+                                    {{ row.badge }}
+                                </Badge>
+                            </span>
+                            <span class="sa-rows__meta">{{ row.meta }}</span>
+                            <span class="sa-rows__actions">
+                                <Button v-if="row.actionLabel" variant="ghost" size="sm">{{ row.actionLabel }}</Button>
+                            </span>
+                        </li>
+                    </ul>
+                </NovelsShellSectionCard>
+            </div>
 
             <!-- 已登录的设备（对照 SessionsSection.vue） -->
-            <NovelsShellSectionCard
-                v-else-if="activeSection === 'sessions'"
-                id="sessions"
-                title="已登录的设备"
-                :status-text="sessionsStatus"
-                status-tone="success"
-            >
-                <ul class="sa-rows">
-                    <li v-for="session in sessions" :key="session.id" :data-account-session="session.id">
-                        <span class="sa-rows__main">
-                            <span>{{ session.device }}</span>
-                            <Badge v-if="session.current" tone="accent" variant="soft" size="sm">这台设备</Badge>
-                        </span>
-                        <span class="sa-rows__meta tabular-nums">{{ session.lastUsedLabel }}</span>
-                        <span v-if="!session.current" class="sa-rows__actions">
-                            <Button variant="secondary" size="sm" @click="endSession(session.id)">退出</Button>
-                        </span>
-                    </li>
-                </ul>
-                <template #actions>
-                    <Button
-                        variant="secondary"
-                        :disabled="otherSessions.length === 0"
-                        data-account-end-others
-                        @click="endOtherSessions"
-                    >
-                        退出其它所有设备
-                    </Button>
-                </template>
-            </NovelsShellSectionCard>
+            <div v-else-if="activeSection === 'sessions'" class="sa-page">
+                <header class="sa-page__head select-none">
+                    <h1 id="sa-heading-sessions" class="sa-page__title">已登录的设备</h1>
+                    <span class="sa-page__count tabular-nums">{{ sessions.length }} 台</span>
+                </header>
+                <NovelsShellSectionCard
+                    id="sessions"
+                    aria-labelledby="sa-heading-sessions"
+                    padding="list"
+                    :status-text="sessionsStatus"
+                    status-tone="success"
+                >
+                    <ul class="sa-rows">
+                        <li v-for="session in sessions" :key="session.id" :data-account-session="session.id">
+                            <span class="sa-rows__main">
+                                <span class="sa-rows__title">{{ session.device }}</span>
+                            </span>
+                            <span class="sa-rows__badge">
+                                <Badge v-if="session.current" tone="accent" variant="soft" size="md">这台设备</Badge>
+                            </span>
+                            <span class="sa-rows__meta tabular-nums">{{ session.lastUsedLabel }}</span>
+                            <span class="sa-rows__actions">
+                                <Button v-if="!session.current" variant="ghost" size="sm" @click="endSession(session.id)">
+                                    退出
+                                </Button>
+                            </span>
+                        </li>
+                    </ul>
+                    <template #actions>
+                        <Button
+                            variant="secondary"
+                            :disabled="otherSessions.length === 0"
+                            data-account-end-others
+                            @click="endOtherSessions"
+                        >
+                            退出其它所有设备
+                        </Button>
+                    </template>
+                </NovelsShellSectionCard>
+            </div>
 
             <!-- 邀请码 -->
-            <NovelsShellSectionCard v-else-if="activeSection === 'invites'" id="invites" title="邀请码">
-                <ul class="sa-rows">
-                    <li v-for="row in SAMPLE_ACCOUNT_INVITES" :key="row.id">
-                        <span class="sa-rows__main">
-                            <span :class="{'sa-mono': row.mono}">{{ row.main }}</span>
-                            <Badge v-if="row.badge" :tone="row.badgeTone ?? 'neutral'" variant="soft" size="sm">
-                                {{ row.badge }}
-                            </Badge>
-                        </span>
-                        <span class="sa-rows__meta tabular-nums">{{ row.meta }}</span>
-                        <span v-if="row.actionLabel" class="sa-rows__actions">
-                            <Button variant="secondary" size="sm">{{ row.actionLabel }}</Button>
-                        </span>
-                    </li>
-                </ul>
-                <template #actions>
-                    <Button variant="secondary">生成邀请码</Button>
-                </template>
-            </NovelsShellSectionCard>
+            <div v-else-if="activeSection === 'invites'" class="sa-page">
+                <header class="sa-page__head select-none">
+                    <h1 id="sa-heading-invites" class="sa-page__title">邀请码</h1>
+                    <span class="sa-page__count tabular-nums">{{ SAMPLE_ACCOUNT_INVITES.length }} 个</span>
+                </header>
+                <NovelsShellSectionCard id="invites" aria-labelledby="sa-heading-invites" padding="list">
+                    <ul class="sa-rows">
+                        <li v-for="row in SAMPLE_ACCOUNT_INVITES" :key="row.id">
+                            <span class="sa-rows__main">
+                                <span class="sa-rows__title tabular-nums">{{ row.main }}</span>
+                            </span>
+                            <span class="sa-rows__badge">
+                                <Badge v-if="row.badge" :tone="row.badgeTone ?? 'neutral'" variant="soft" size="md">
+                                    {{ row.badge }}
+                                </Badge>
+                            </span>
+                            <span class="sa-rows__meta tabular-nums">{{ row.meta }}</span>
+                            <span class="sa-rows__actions">
+                                <Button v-if="row.actionLabel" variant="ghost" size="sm">{{ row.actionLabel }}</Button>
+                            </span>
+                        </li>
+                    </ul>
+                    <template #actions>
+                        <Button variant="secondary">生成邀请码</Button>
+                    </template>
+                </NovelsShellSectionCard>
+            </div>
 
             <!-- 已授权的应用 -->
-            <NovelsShellSectionCard v-else-if="activeSection === 'apps'" id="apps" title="已授权的应用">
-                <ul class="sa-rows">
-                    <li v-for="row in SAMPLE_ACCOUNT_APPS" :key="row.id">
-                        <span class="sa-rows__main">{{ row.main }}</span>
-                        <span class="sa-rows__meta">{{ row.meta }}</span>
-                        <span v-if="row.actionLabel" class="sa-rows__actions">
-                            <Button variant="secondary" size="sm">{{ row.actionLabel }}</Button>
-                        </span>
-                    </li>
-                </ul>
-            </NovelsShellSectionCard>
+            <div v-else-if="activeSection === 'apps'" class="sa-page">
+                <header class="sa-page__head select-none">
+                    <h1 id="sa-heading-apps" class="sa-page__title">已授权的应用</h1>
+                    <span class="sa-page__count tabular-nums">{{ SAMPLE_ACCOUNT_APPS.length }} 个</span>
+                </header>
+                <NovelsShellSectionCard id="apps" aria-labelledby="sa-heading-apps" padding="list">
+                    <ul class="sa-rows">
+                        <li v-for="row in SAMPLE_ACCOUNT_APPS" :key="row.id">
+                            <span class="sa-rows__main">
+                                <span class="sa-rows__title">{{ row.main }}</span>
+                            </span>
+                            <span class="sa-rows__badge" />
+                            <span class="sa-rows__meta">{{ row.meta }}</span>
+                            <span class="sa-rows__actions">
+                                <Button v-if="row.actionLabel" variant="ghost" size="sm">{{ row.actionLabel }}</Button>
+                            </span>
+                        </li>
+                    </ul>
+                </NovelsShellSectionCard>
+            </div>
 
             <!-- 管理员看板（宽内容占位，对照 DashboardPage.vue） -->
             <div v-else-if="activeSection === 'admin-dashboard'" class="sa-dashboard" data-shell-section="admin-dashboard">
@@ -655,26 +701,34 @@ defineExpose({
             </div>
 
             <!-- 管理员其余分节占位 -->
-            <NovelsShellSectionCard
-                v-else-if="activeAdminPlaceholder !== null"
-                :id="activeSection"
-                :title="activeAdminPlaceholder.title"
-            >
-                <ul class="sa-rows">
-                    <li v-for="row in activeAdminPlaceholder.rows" :key="row.id">
-                        <span class="sa-rows__main">
-                            <span :class="{'sa-mono': row.mono}">{{ row.main }}</span>
-                            <Badge v-if="row.badge" :tone="row.badgeTone ?? 'neutral'" variant="soft" size="sm">
-                                {{ row.badge }}
-                            </Badge>
-                        </span>
-                        <span class="sa-rows__meta tabular-nums">{{ row.meta }}</span>
-                        <span v-if="row.actionLabel" class="sa-rows__actions">
-                            <Button variant="secondary" size="sm">{{ row.actionLabel }}</Button>
-                        </span>
-                    </li>
-                </ul>
-            </NovelsShellSectionCard>
+            <div v-else-if="activeAdminPlaceholder !== null" class="sa-page">
+                <header class="sa-page__head select-none">
+                    <h1 :id="`sa-heading-${activeSection}`" class="sa-page__title">{{ activeAdminPlaceholder.title }}</h1>
+                    <span class="sa-page__count tabular-nums">{{ activeAdminPlaceholder.rows.length }} 项</span>
+                </header>
+                <NovelsShellSectionCard
+                    :id="activeSection"
+                    :aria-labelledby="`sa-heading-${activeSection}`"
+                    padding="list"
+                >
+                    <ul class="sa-rows">
+                        <li v-for="row in activeAdminPlaceholder.rows" :key="row.id">
+                            <span class="sa-rows__main">
+                                <span class="sa-rows__title tabular-nums">{{ row.main }}</span>
+                            </span>
+                            <span class="sa-rows__badge">
+                                <Badge v-if="row.badge" :tone="row.badgeTone ?? 'neutral'" variant="soft" size="md">
+                                    {{ row.badge }}
+                                </Badge>
+                            </span>
+                            <span class="sa-rows__meta tabular-nums">{{ row.meta }}</span>
+                            <span class="sa-rows__actions">
+                                <Button v-if="row.actionLabel" variant="ghost" size="sm">{{ row.actionLabel }}</Button>
+                            </span>
+                        </li>
+                    </ul>
+                </NovelsShellSectionCard>
+            </div>
         </NovelsShellAccountLayout>
     </div>
 </template>
@@ -720,8 +774,7 @@ defineExpose({
 
 .sa-brand-btn {
     justify-content: flex-start;
-    gap: var(--space-4);
-    margin-left: -10px;
+    gap: 10px;
     padding-inline: 10px;
     color: var(--text-main);
 }
@@ -729,27 +782,80 @@ defineExpose({
 .sa-brand-btn__wordmark {
     font-family: var(--font-display);
     font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-medium);
     letter-spacing: var(--tracking-ui);
     color: var(--text-main);
 }
 
-/* ---- 资料表单 ---- */
+/* ---- 统一卡外页标题 ---- */
 
-.sa-profile-form {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px 16px;
+.sa-page {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
 }
 
-.sa-profile-form__wide {
-    grid-column: 1 / -1;
+.sa-page__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: var(--control-h-md);
+}
+
+.sa-page__title {
+    margin: 0;
+    color: var(--text-main);
+    font-family: var(--font-display);
+    font-size: calc(var(--text-xl) * 1.2);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+}
+
+.sa-page__count {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-ui);
+}
+
+/* ---- 资料表单（与小说站设置页同轴：72px 左定宽标签 + 24px 间距） ---- */
+
+.sa-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.sa-form-row {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+    min-height: var(--control-h-md);
+}
+
+.sa-form-row--top {
+    align-items: start;
+}
+
+.sa-form-row__label {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-ui);
+    white-space: nowrap;
+}
+
+.sa-form-row__label--top {
+    padding-top: 7px;
 }
 
 .sa-email-field {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
 }
 
 .sa-email-field > :first-child {
@@ -757,13 +863,19 @@ defineExpose({
     min-width: 0;
 }
 
-@container (max-width: 480px) {
-    .sa-profile-form {
+@container (max-width: 560px) {
+    .sa-form-row {
         grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+        min-height: 0;
+    }
+
+    .sa-form-row__label--top {
+        padding-top: 0;
     }
 }
 
-/* ---- 账号行列表（对照 account.css .account-rows） ---- */
+/* ---- 账号行列表（定宽列轨道：主信息 / 徽标 / 右对齐等宽时间 / ghost 动作） ---- */
 
 .sa-rows {
     margin: 0;
@@ -772,65 +884,90 @@ defineExpose({
 }
 
 .sa-rows > li {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 84px 128px 72px;
     align-items: center;
-    gap: 12px;
-    min-height: 48px;
+    gap: 20px;
+    min-height: 60px;
 }
 
 .sa-rows > li + li {
-    border-top: var(--border-w) solid var(--border-color);
+    border-top: var(--border-w) solid var(--divider);
 }
 
 .sa-rows__main {
     display: flex;
     align-items: center;
-    gap: 8px;
     min-width: 0;
+}
+
+.sa-rows__title {
     color: var(--text-main);
     font-size: var(--text-sm);
-    overflow-wrap: anywhere;
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-ui);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sa-rows__badge {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
 }
 
 .sa-rows__meta {
-    margin-left: auto;
     color: var(--text-muted);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-ui);
     text-align: right;
     white-space: nowrap;
 }
 
 .sa-rows__actions {
     display: flex;
-    flex: none;
-    gap: 8px;
+    justify-content: flex-end;
+    margin-right: -10px;
 }
 
-.sa-mono {
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-}
-
-@container (max-width: 480px) {
+@container (max-width: 560px) {
     .sa-rows > li {
-        flex-wrap: wrap;
-        row-gap: 2px;
-        padding: 10px 0;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto;
+        gap: 4px 12px;
+        min-height: 0;
+        padding-block: 14px;
     }
 
     .sa-rows__main {
-        flex: 1 1 0;
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .sa-rows__title {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .sa-rows__badge {
+        display: none;
     }
 
     .sa-rows__meta {
-        order: 3;
-        flex: 1 1 100%;
-        margin-left: 0;
+        grid-column: 1;
+        grid-row: 2;
         text-align: left;
         white-space: normal;
     }
-}
 
+    .sa-rows__actions {
+        grid-column: 2;
+        grid-row: 1 / 3;
+        align-self: center;
+    }
+}
 /* ---- 管理员看板（对照 DashboardPage.vue） ---- */
 
 .sa-dashboard {
@@ -852,9 +989,10 @@ defineExpose({
 .sa-admin-head__title {
     margin: 0;
     color: var(--text-main);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-ui);
+    font-family: var(--font-display);
+    font-size: calc(var(--text-xl) * 1.2);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
     white-space: nowrap;
 }
 
@@ -883,9 +1021,10 @@ defineExpose({
 .sa-panel__title {
     margin: 0;
     color: var(--text-main);
-    font-size: var(--text-md);
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-ui);
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
 }
 
 .sa-panel__meta {
@@ -917,7 +1056,7 @@ defineExpose({
     margin-top: 4px;
     color: var(--text-main);
     font-size: var(--text-xl);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-medium);
     line-height: var(--leading-tight);
 }
 

@@ -1,5 +1,5 @@
 /**
- * w00062 t01（小说站 novels.neurobook.net 站点外壳与账号站外壳对比）可交互原型场景登记（含 r1、r2 与 r3）。
+ * w00062 t01（小说站 novels.neurobook.net 站点外壳与账号站外壳对比）可交互原型场景登记（含 r1、r2、r3 与 r4）。
  */
 import {defineLabFixture} from "../../fixtures/define";
 import type NovelsShell from "./NovelsShell.vue";
@@ -40,6 +40,14 @@ export const fixtures = [
             novelsScene("r3-me-history", "r3 用户中心（阅读历史）", {initialRoute: "me", initialRole: "user", initialMeSection: "history", mobileNav: "tabs", transition: "slide-full"}),
             novelsScene("r3-me-comments", "r3 用户中心（我的评论）", {initialRoute: "me", initialRole: "user", initialMeSection: "comments", mobileNav: "tabs", transition: "slide-full"}),
             novelsScene("r3-me-empty", "r3 用户中心（各节空态）", {initialRoute: "me", initialRole: "user", initialMeSection: "shelf", meEmpty: true, mobileNav: "tabs", transition: "slide-full"}),
+            novelsScene("r4-home", "r4 首页（对齐 1160px 容器）", {initialRoute: "home", initialRole: "user", mobileNav: "tabs", transition: "crossfade"}),
+            novelsScene("r4-me-profile", "r4 用户中心（资料 · 扉页双卡）", {initialRoute: "me", initialRole: "user", initialMeSection: "profile", profileVariant: "b", mobileNav: "tabs", transition: "crossfade"}),
+            novelsScene("r4-me-shelf", "r4 用户中心（书架）", {initialRoute: "me", initialRole: "user", initialMeSection: "shelf", mobileNav: "tabs", transition: "crossfade"}),
+            novelsScene("r4-me-history", "r4 用户中心（阅读历史）", {initialRoute: "me", initialRole: "user", initialMeSection: "history", mobileNav: "tabs", transition: "crossfade"}),
+            novelsScene("r4-me-comments", "r4 用户中心（我的评论）", {initialRoute: "me", initialRole: "user", initialMeSection: "comments", mobileNav: "tabs", transition: "crossfade"}),
+            novelsScene("r4-me-settings", "r4 用户中心（小说站设置）", {initialRoute: "me", initialRole: "user", initialMeSection: "settings", mobileNav: "tabs", transition: "crossfade"}),
+            novelsScene("r4-me-empty", "r4 用户中心（空态）", {initialRoute: "me", initialRole: "user", initialMeSection: "shelf", meEmpty: true, mobileNav: "tabs", transition: "crossfade"}),
+            novelsScene("r4-motion-slow", "r4 淡入淡出慢放（×8）", {initialRoute: "me", initialRole: "user", initialMeSection: "profile", profileVariant: "b", mobileNav: "tabs", transition: "crossfade", motionScale: 8}),
         ],
         load: async () => (await import("./NovelsShellFixture.vue")).default as never,
     }),
@@ -50,6 +58,8 @@ export const fixtures = [
             accountScene("r2-account-header", "r2 账号站（顶栏+左导航 · 资料）", {layout: "header", initialRole: "user", initialSection: "profile", transition: "slide-short"}),
             accountScene("r2-account-admin-sidebar", "r2 账号站（全高侧栏 · 看板）", {layout: "sidebar", initialRole: "admin", initialSection: "admin-dashboard", transition: "slide-short"}),
             accountScene("r2-account-admin-header", "r2 账号站（顶栏+左导航 · 看板）", {layout: "header", initialRole: "admin", initialSection: "admin-dashboard", transition: "slide-short"}),
+            accountScene("r4-account-profile", "r4 账号站（全高侧栏 · 资料）", {layout: "sidebar", initialRole: "user", initialSection: "profile", transition: "crossfade"}),
+            accountScene("r4-account-sessions", "r4 账号站（全高侧栏 · 设备）", {layout: "sidebar", initialRole: "user", initialSection: "sessions", transition: "crossfade"}),
         ],
         load: async () => (await import("./SiteAccountShellFixture.vue")).default as never,
     }),

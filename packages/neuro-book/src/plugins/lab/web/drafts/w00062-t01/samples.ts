@@ -5,7 +5,7 @@
 import type {GenericTreeNode} from "@notnotype/nb-ui/components";
 
 export type ShellMobileNav = "tabs" | "drawer";
-export type ShellTransitionMode = "fade" | "slide" | "slide-short" | "slide-full";
+export type ShellTransitionMode = "crossfade" | "fade" | "slide" | "slide-short" | "slide-full";
 export type ShellTransitionDirection = "forward" | "back";
 export type ShellTransitionPhase = "navigate" | "resolve";
 export type ShellAppearance = "light" | "dark" | "system";
@@ -154,6 +154,7 @@ export interface SampleWork {
     readonly categoryLabel: string;
     readonly serialStatus: "ongoing" | "completed" | "hiatus";
     readonly serialLabel: string;
+    readonly hasUpdate?: boolean;
     readonly aiLabel: string;
     readonly words: number;
     readonly chapterCount: number;
@@ -317,6 +318,7 @@ export const SAMPLE_WORKS: readonly SampleWork[] = [
         categoryLabel: "悬疑",
         serialStatus: "ongoing",
         serialLabel: "连载中",
+        hasUpdate: true,
         aiLabel: "纯人类创作",
         words: 246800,
         chapterCount: 64,
@@ -441,7 +443,7 @@ export const SAMPLE_WORKS: readonly SampleWork[] = [
     },
 ];
 
-export const INITIAL_SHELF_IDS: readonly string[] = ["fog-harbor", "glass-astrolabe", "salt-road-ledger"];
+export const INITIAL_SHELF_IDS: readonly string[] = ["fog-harbor", "glass-astrolabe", "orbital-archive", "salt-road-ledger"];
 
 export const SAMPLE_HISTORY: readonly SampleHistoryEntry[] = [
     {id: "h-1", workId: "fog-harbor", workTitle: "雾港钟声", chapterId: "ch-3", chapterTitle: "第三章 北岬守塔人", progress: 68, readAt: "今天 09:42"},

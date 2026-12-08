@@ -1,17 +1,17 @@
 <script setup lang="ts">
 /**
- * novels.neurobook.net 站点外壳可交互原型（w00062-t01 R3）。
+ * novels.neurobook.net 站点外壳可交互原型（w00062-t01 r4）。
  *
  * 三层外壳架构：
  * 1. 常规站点壳（home / categories / search / work-detail / author / me / studio / admin / not-found）：
- *    常驻全宽 NovelsShellHeader + 独立滚动内容区（内含方向性交叠过渡与同版式 Skeleton）+ 常驻 NovelsShellFooter + 可选移动端底部标签栏。
- *    在这些页之间跳转时顶栏、页脚与底栏不卸载、不动，只过渡内容区。
+ *    1160px 居中站点容器（顶栏底线与背景全宽、内容与左导航/页脚同轴）+ 粘性常驻 NovelsShellHeader +
+ *    统一滚动区（内含无实底背景同格叠放 crossfade 过渡与同版式 Skeleton）+ 单行安静页脚 + 可选移动端底栏。
  * 2. 创作工作台壳（workbench）：紧凑顶栏 + 目录树 + 稿面占满剩余高度。
  * 3. 沉浸阅读器壳（reader）：无站点顶栏，桌面端 720px 正文列宽稿纸。
  *
- * 用户中心 /me 与管理页 /admin 复用 NovelsShellAccountLayout（对照 nb-site-web SiteShell.vue），一节一页，
- * 左导航与手机横滑标签保持静止，只过渡右侧单张分节卡片。
- * 所有跳转走统一 `navigate()` 函数，慢网时先横移进骨架，数据到达后原地淡入换成内容。
+ * 用户中心 /me 与管理页 /admin 复用 NovelsShellAccountLayout，208px 定宽左导航 + 48px 固定间距 + 紧邻内容列；
+ * 左导航与手机横滑标签保持静止，只过渡右侧内容列。页脚不再放延迟调试控件（已归位 Lab 控制栏）。
+ * 所有跳转走统一 `navigate()` 函数，淡入前先同步复位滚动位置；慢网先淡入骨架，数据到达后原地淡入换成内容。
  */
 import {
     Badge,
@@ -29,8 +29,7 @@ import type {
     DropdownMenuItemData,
     SegmentedControlOption,
 } from "@notnotype/nb-ui/components";
-import {computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
-
+import {computed, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 import {useLabAppearanceSync} from "./appearance";
 
 import NovelsShellAccountLayout from "./NovelsShellAccountLayout.vue";
@@ -126,16 +125,16 @@ const props = withDefaults(
         initialCategoryId?: string;
         /** 初始搜索词。 */
         initialSearchTerm?: string;
-        /** `/me/profile` 账号资料版式候选：a 单卡名刺 / b 双卡分离。 */
+        /** `/me/profile` 账号资料版式（r4 已定稿双卡 B 版式，保留 prop 兼容 r3 场景）。 */
         profileVariant?: ShellProfileVariant;
-        /** 是否将用户中心各节切为空态（用于 r3-me-empty 场景与 Lab 实时切换）。 */
+        /** 是否将用户中心各节切为空态（用于空态场景与 Lab 实时切换）。 */
         meEmpty?: boolean;
     }>(),
     {
         initialRoute: "home",
         initialRole: "admin",
         mobileNav: "tabs",
-        transition: "slide-full",
+        transition: "crossfade",
         motionScale: 1,
         initialLatencyMs: 0,
         initialDrawerOpen: false,
@@ -144,7 +143,7 @@ const props = withDefaults(
         initialAdminSection: "reviews",
         initialCategoryId: "all",
         initialSearchTerm: "",
-        profileVariant: "a",
+        profileVariant: "b",
         meEmpty: false,
     },
 );
@@ -313,20 +312,16 @@ function navigate(
         clearNavTimers();
 
         if (delay <= 0) {
+            resetMainScroll();
             sectionPhase.value = "navigate";
             sectionLoading.value = false;
             pendingSectionId.value = targetSec;
             route.value = next;
             progressValue.value = 0;
-            void nextTick(() => {
-                if (mainScrollRef.value !== null) {
-                    mainScrollRef.value.scrollTop = 0;
-                    mainScrolled.value = false;
-                }
-            });
             return;
         }
 
+        resetMainScroll();
         sectionPhase.value = "navigate";
         pendingSectionId.value = targetSec;
         sectionLoading.value = true;
@@ -339,16 +334,11 @@ function navigate(
 
         finishTimer = setTimeout(() => {
             if (seq !== navSeq) return;
+            resetMainScroll();
             sectionPhase.value = "resolve";
             route.value = next;
             sectionLoading.value = false;
             progressValue.value = 100;
-            void nextTick(() => {
-                if (mainScrollRef.value !== null) {
-                    mainScrollRef.value.scrollTop = 0;
-                    mainScrolled.value = false;
-                }
-            });
             hideProgressTimer = setTimeout(() => {
                 if (seq !== navSeq) return;
                 progressValue.value = 0;
@@ -384,20 +374,16 @@ function navigate(
     clearNavTimers();
 
     if (delay <= 0) {
+        resetMainScroll();
         transitionPhase.value = "navigate";
         isLoading.value = false;
         loadingTarget.value = next.kind;
         route.value = next;
         progressValue.value = 0;
-        void nextTick(() => {
-            if (mainScrollRef.value !== null) {
-                mainScrollRef.value.scrollTop = 0;
-                mainScrolled.value = false;
-            }
-        });
         return;
     }
 
+    resetMainScroll();
     transitionPhase.value = "navigate";
     loadingTarget.value = next.kind;
     isLoading.value = true;
@@ -410,16 +396,11 @@ function navigate(
 
     finishTimer = setTimeout(() => {
         if (seq !== navSeq) return;
+        resetMainScroll();
         transitionPhase.value = "resolve";
         route.value = next;
         progressValue.value = 100;
         isLoading.value = false;
-        void nextTick(() => {
-            if (mainScrollRef.value !== null) {
-                mainScrollRef.value.scrollTop = 0;
-                mainScrolled.value = false;
-            }
-        });
         hideProgressTimer = setTimeout(() => {
             if (seq !== navSeq) return;
             progressValue.value = 0;
@@ -717,16 +698,16 @@ function onDetailCrumbClick(item: BreadcrumbItemData, event: MouseEvent): void {
     }
 }
 
+function resetMainScroll(): void {
+    if (mainScrollRef.value !== null) {
+        mainScrollRef.value.scrollTop = 0;
+    }
+    mainScrolled.value = false;
+}
+
 function onMainScroll(): void {
     mainScrolled.value = (mainScrollRef.value?.scrollTop ?? 0) > 4;
 }
-
-const latencyOptions: SegmentedControlOption[] = [
-    {value: 0, label: "0ms"},
-    {value: 400, label: "400ms"},
-    {value: 1500, label: "1500ms"},
-];
-
 const appearanceOptions: SegmentedControlOption[] = [
     {value: "light", label: "浅色"},
     {value: "dark", label: "深色"},
@@ -743,12 +724,26 @@ const adminSectionsLive = computed(() =>
 );
 
 const meSectionsLive = computed(() =>
-    ME_SECTIONS.map((sec) => ({
-        id: sec.id,
-        label: sec.label,
-        iconClass: sec.iconClass,
-    })),
+    ME_SECTIONS.map((sec) => {
+        let count: number | undefined;
+        if (sec.id === "shelf") {
+            const n = isMeEmpty.value ? 0 : shelfWorks.value.length;
+            count = n > 0 ? n : undefined;
+        } else if (sec.id === "comments") {
+            const n = isMeEmpty.value ? 0 : commentItems.value.length;
+            count = n > 0 ? n : undefined;
+        }
+        return {
+            id: sec.id,
+            label: sec.label,
+            iconClass: sec.iconClass,
+            count,
+        };
+    }),
 );
+
+// 只有设置页是表单，限 720px 保住行长；资料页是展示页，与列表同宽，右缘与顶栏头像对齐
+const meContentWidth = computed<"form" | "list">(() => (activeMeSectionId.value === "settings" ? "form" : "list"));
 
 const currentPathLabel = computed(() => {
     const r = route.value;
@@ -765,11 +760,6 @@ const currentPathLabel = computed(() => {
     return r.missingPath;
 });
 
-function setLatency(value: string | number | boolean | null): void {
-    if (value === 0 || value === 400 || value === 1500) {
-        latencyMs.value = value;
-    }
-}
 
 function setAppearanceFromSegment(value: string | number | boolean | null): void {
     if (value === "light" || value === "dark" || value === "system") {
@@ -825,7 +815,7 @@ defineExpose({
 
             <!-- 2. 沉浸阅读器壳 -->
             <div v-else-if="shellMode === 'reader'" key="mode-reader" class="ns-mode-frame" data-shell-layer="reader">
-                <NovelsShellTransition mode="fade" phase="resolve" fill>
+                <NovelsShellTransition mode="crossfade" phase="resolve" fill>
                     <div v-if="isLoading" key="rd-loading" class="ns-mode-inner">
                         <NovelsShellSkeleton route="reader" />
                     </div>
@@ -841,6 +831,12 @@ defineExpose({
             </div>
             <!-- 3. 常规站点壳（顶栏与页脚常驻，只过渡内容区） -->
             <div v-else key="mode-site" class="ns-site-frame" data-shell-layer="site">
+                <div
+                    ref="mainScrollRef"
+                    class="ns-site-scroll"
+                    data-shell-scroll
+                    @scroll="onMainScroll"
+                >
                 <NovelsShellHeader
                     brand-title="NeuroBook"
                     brand-sub="小说"
@@ -1050,17 +1046,12 @@ defineExpose({
                     </template>
                 </NovelsShellHeader>
 
-                <div
-                    ref="mainScrollRef"
-                    class="ns-site-scroll"
-                    data-shell-scroll
-                    @scroll="onMainScroll"
-                >
                     <main class="ns-site-main">
                         <NovelsShellTransition
                             :mode="activeTransition"
                             :direction="navDirection"
                             :phase="transitionPhase"
+                            @before-enter="resetMainScroll"
                         >
                             <!-- 加载骨架 -->
                             <div v-if="isLoading" :key="contentViewKey" class="ns-route-pane" data-shell-page="loading">
@@ -1282,13 +1273,13 @@ defineExpose({
                                 </div>
                             </div>
 
-                            <!-- 用户中心 /me（216px 左分节导航 + 右侧单节卡片，对照账号站 SiteShell） -->
+                            <!-- 用户中心 /me（1160px 容器内 208px 左分节导航 + 48px 固定间距 + 紧邻内容列） -->
                             <div v-else-if="route.kind === 'me'" key="me" class="ns-route-pane" data-shell-page="me">
                                 <NovelsShellAccountLayout
                                     :sections="meSectionsLive"
                                     :active-section-id="activeMeSectionId"
                                     nav-aria-label="用户中心分节"
-                                    content-width="narrow"
+                                    :content-width="meContentWidth"
                                     scroll-mode="outer"
                                     href-prefix="/me"
                                     :transition="activeTransition"
@@ -1296,6 +1287,7 @@ defineExpose({
                                     :transition-phase="sectionPhase"
                                     :pane-key="mePaneKey"
                                     @update:active-section-id="selectMeSection"
+                                    @before-pane-enter="resetMainScroll"
                                 >
                                     <NovelsShellSkeleton v-if="sectionLoading" route="me" section-only />
 
@@ -1541,20 +1533,8 @@ defineExpose({
                         :links="SITE_FOOTER_LINKS"
                         @link-click="handleFooterLink"
                     >
-                        <template #extra>
-                            <div class="ns-latency-control">
-                                <span v-if="footerNotice" class="ns-footer-notice" role="status">{{ footerNotice }}</span>
-                                <span class="ns-latency-label">延迟</span>
-                                <SegmentedControl
-                                    :model-value="latencyMs"
-                                    :options="latencyOptions"
-                                    size="xs"
-                                    variant="raised"
-                                    aria-label="模拟网络延迟"
-                                    data-shell-latency
-                                    @update:model-value="setLatency"
-                                />
-                            </div>
+                        <template v-if="footerNotice" #extra>
+                            <span class="ns-footer-notice" role="status">{{ footerNotice }}</span>
                         </template>
                     </NovelsShellFooter>
                 </div>
@@ -1675,13 +1655,14 @@ defineExpose({
 /* ---- 常规页面与面板布局 ---- */
 
 .ns-page {
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: var(--space-6);
+    gap: 20px;
     width: 100%;
-    max-width: 1120px;
+    max-width: 1160px;
     margin-inline: auto;
-    padding: var(--space-7) var(--space-7) 48px;
+    padding: 32px 24px 56px;
 }
 
 .ns-page__head {
@@ -1702,8 +1683,8 @@ defineExpose({
     margin: 0;
     color: var(--text-main);
     font-family: var(--font-display);
-    font-size: var(--text-xl);
-    font-weight: var(--weight-strong);
+    font-size: calc(var(--text-xl) * 1.2);
+    font-weight: var(--weight-medium);
     line-height: var(--leading-tight);
 }
 
@@ -2089,7 +2070,7 @@ defineExpose({
     background-color: var(--accent-bg);
     color: var(--accent-text);
     font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-medium);
 }
 
 .ns-drawer-user__text {
@@ -2100,7 +2081,7 @@ defineExpose({
 
 .ns-drawer-user__name {
     color: var(--text-main);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-medium);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2122,18 +2103,12 @@ defineExpose({
     font-size: var(--text-xs);
 }
 
-/* ---- 页脚延迟控件 ---- */
+/* ---- 页脚轻量提示（延迟调试控件已移入 Lab 控制栏） ---- */
 
-.ns-latency-control {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-}
-
-.ns-latency-label,
 .ns-footer-notice {
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
 }
 
 /* ---- 登录对话框 ---- */
@@ -2167,7 +2142,7 @@ defineExpose({
 
 @container ns-shell (max-width: 720px) {
     .ns-page {
-        padding: var(--space-5) var(--space-6) var(--space-8);
+        padding: 20px 16px 40px;
     }
 
     .ns-panel {

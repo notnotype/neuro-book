@@ -1,18 +1,17 @@
 <script setup lang="ts">
 /**
- * 用户中心 `/me/shelf`、`/me/history`、`/me/comments` 统一列表分节（w00062-t01 r3）。
- * 遵循 ui-development-spec 第 3 节第 4–6 条：
- * - 同一列表行高严格一致；
- * - 同种零件（小封面、状态徽标、进度条、日期、操作按钮）落入共用 grid 列；
- * - 书架与阅读历史复用首页 `NovelsShellBookCard` 的素纸文字护封语言（无字面颜色、无贴色条）；
- * - 三节均提供 `EmptyState` 空态与可产生内容的行动按钮。
+ * 用户中心 `/me/shelf`、`/me/history`、`/me/comments` 统一列表分节（w00062-t01 r4）。
+ * - 页标题落在卡片外侧内容列顶部（24px 宋体 500），计数与分节操作在同行右侧；
+ * - 三节共享同一组定宽轨道：46px 小封面列（2:3 比例）、伸缩标题列、96px 右对齐等宽时间列、80px 行尾 ghost 动作列；
+ * - 状态徽标只给例外（有更新 / 已完结 / 暂停），常态“连载中”写入元数据行；
+ * - 评论引文使用楷体（`--font-emphasis`）与次要字色，不套灰框、不加左侧色条；
+ * - 填充态纸面零实底按钮，行尾统一使用 `ghost` 按钮。
  */
-import {Badge, Button, EmptyState, Progress, Separator} from "@notnotype/nb-ui/components";
+import {Badge, Button, EmptyState, Progress} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import NovelsShellSectionCard from "./NovelsShellSectionCard.vue";
 import {
-    serialStatusTone,
     type SampleCommentEntry,
     type SampleHistoryEntry,
     type SampleWork,
@@ -24,7 +23,7 @@ const props = withDefaults(
         shelfWorks: readonly SampleWork[];
         historyItems: readonly SampleHistoryEntry[];
         commentItems: readonly SampleCommentEntry[];
-        /** 用于给历史记录查作者名渲染小封面。 */
+        /** 用于给历史与评论查作品信息。 */
         allWorks: readonly SampleWork[];
         /** true 时强制展示各节空态。 */
         empty?: boolean;
@@ -48,12 +47,21 @@ const visibleShelf = computed(() => (props.empty ? [] : props.shelfWorks));
 const visibleHistory = computed(() => (props.empty ? [] : props.historyItems));
 const visibleComments = computed(() => (props.empty ? [] : props.commentItems));
 
-const workMap = computed(() => new Map(props.allWorks.map((work) => [work.id, work])));
-
 function latestChapterLabel(work: SampleWork): string {
     const published = work.chapters.filter((ch) => ch.status === "published");
     const last = published[published.length - 1] ?? work.chapters[work.chapters.length - 1];
-    return last ? `更新至 ${last.title}` : "暂无已发布章节";
+    const chapterText = last ? `更新至 ${last.title}` : "暂无已发布章节";
+    if (work.serialStatus === "ongoing" && !work.hasUpdate) {
+        return `${work.authorName} · 连载中 · ${chapterText}`;
+    }
+    return `${work.authorName} · ${chapterText}`;
+}
+
+function shelfExceptionBadge(work: SampleWork): {label: string; tone: "accent" | "success" | "warning"} | null {
+    if (work.hasUpdate) return {label: "有更新", tone: "accent"};
+    if (work.serialStatus === "completed") return {label: "已完结", tone: "success"};
+    if (work.serialStatus === "hiatus") return {label: "暂停", tone: "warning"};
+    return null;
 }
 
 function firstReadableChapterId(work: SampleWork): string {
@@ -64,6 +72,8 @@ function coverShortTitle(title: string): string {
     return [...title].slice(0, 4).join("");
 }
 
+const workMap = computed(() => new Map(props.allWorks.map((work) => [work.id, work])));
+
 function authorOfWork(workId: string): string {
     return workMap.value.get(workId)?.authorName ?? "";
 }
@@ -71,40 +81,57 @@ function authorOfWork(workId: string): string {
 
 <template>
     <!-- 书架 -->
-    <NovelsShellSectionCard v-if="props.section === 'shelf'" id="shelf" title="书架">
-        <template #header-extra>
-            <span class="ns-me-list-count tabular-nums select-none">{{ visibleShelf.length }} 本</span>
-        </template>
+    <div v-if="props.section === 'shelf'" class="ns-list-page">
+        <header class="ns-list-page__head select-none">
+            <h1 id="shell-me-shelf-heading" class="ns-list-page__title">书架</h1>
+            <div class="ns-list-page__right">
+                <span class="ns-list-page__count tabular-nums">{{ visibleShelf.length }} 本</span>
+            </div>
+        </header>
 
-        <div v-if="visibleShelf.length > 0" class="ns-me-list" data-shell-me-list="shelf">
-            <template v-for="(work, index) in visibleShelf" :key="work.id">
-                <Separator v-if="index > 0" />
-                <article class="ns-shelf-row" data-shell-list-item="shelf">
-                    <div class="ns-mini-cover select-none" aria-hidden="true">
+        <NovelsShellSectionCard
+            id="shelf"
+            aria-labelledby="shell-me-shelf-heading"
+            :padding="visibleShelf.length > 0 ? 'list' : 'default'"
+        >
+            <div v-if="visibleShelf.length > 0" class="ns-me-list" data-shell-me-list="shelf">
+                <article
+                    v-for="work in visibleShelf"
+                    :key="work.id"
+                    class="ns-shelf-row"
+                    data-shell-list-item="shelf"
+                >
+                    <a
+                        :href="`/works/${work.id}`"
+                        class="ns-mini-cover nb-ui-focus-ring select-none"
+                        tabindex="-1"
+                        aria-hidden="true"
+                        @click.prevent="emit('open-work', work.id)"
+                    >
                         <span class="ns-mini-cover__title">{{ coverShortTitle(work.title) }}</span>
                         <span class="ns-mini-cover__rule" />
-                        <span class="ns-mini-cover__author">{{ work.authorName }}</span>
-                    </div>
+                    </a>
 
                     <div class="ns-row-main">
-                        <div class="ns-row-title-line">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                class="ns-row-title-btn"
-                                :data-shell-shelf-work="work.id"
-                                @click="emit('open-work', work.id)"
-                            >
-                                <span class="ns-row-title-text">{{ work.title }}</span>
-                            </Button>
-                            <span class="ns-row-author select-none">{{ work.authorName }}</span>
-                        </div>
+                        <a
+                            :href="`/works/${work.id}`"
+                            class="ns-row-title-link nb-ui-focus-ring"
+                            :data-shell-shelf-work="work.id"
+                            @click.prevent="emit('open-work', work.id)"
+                        >
+                            {{ work.title }}
+                        </a>
                         <span class="ns-row-sub select-none">{{ latestChapterLabel(work) }}</span>
                     </div>
 
                     <div class="ns-shelf-row__badge">
-                        <Badge :tone="serialStatusTone(work.serialStatus)" variant="soft" size="sm">
-                            {{ work.serialLabel }}
+                        <Badge
+                            v-if="shelfExceptionBadge(work) !== null"
+                            :tone="shelfExceptionBadge(work)!.tone"
+                            variant="soft"
+                            size="md"
+                        >
+                            {{ shelfExceptionBadge(work)!.label }}
                         </Badge>
                     </div>
 
@@ -112,7 +139,7 @@ function authorOfWork(workId: string): string {
 
                     <div class="ns-row-action">
                         <Button
-                            variant="secondary"
+                            variant="ghost"
                             size="sm"
                             @click="emit('open-reader', {workId: work.id, chapterId: firstReadableChapterId(work)})"
                         >
@@ -120,72 +147,89 @@ function authorOfWork(workId: string): string {
                         </Button>
                     </div>
                 </article>
-            </template>
-        </div>
+            </div>
 
-        <EmptyState
-            v-else
-            icon-class="i-lucide-bookmark"
-            title="书架里还没有作品"
-            data-shell-me-empty="shelf"
-        >
-            <template #action>
-                <Button variant="secondary" size="md" @click="emit('browse-home')">浏览书库</Button>
-            </template>
-        </EmptyState>
-    </NovelsShellSectionCard>
+            <EmptyState
+                v-else
+                icon-class="i-lucide-bookmark"
+                title="书架里还没有作品"
+                description="在公开书库里收藏喜欢的长篇，更新后会出现在这里。"
+                data-shell-me-empty="shelf"
+            >
+                <template #action>
+                    <Button variant="secondary" size="md" @click="emit('browse-home')">浏览书库</Button>
+                </template>
+            </EmptyState>
+        </NovelsShellSectionCard>
+    </div>
 
     <!-- 阅读历史 -->
-    <NovelsShellSectionCard
-        v-else-if="props.section === 'history'"
-        id="history"
-        title="阅读历史"
-        :status-text="props.historyStatus"
-        status-tone="neutral"
-    >
-        <template #header-extra>
-            <span class="ns-me-list-count tabular-nums select-none">{{ visibleHistory.length }} 条</span>
-            <Button
-                v-if="visibleHistory.length > 0"
-                variant="ghost"
-                size="sm"
-                data-shell-action="clear-history"
-                @click="emit('clear-history')"
-            >
-                清空
-            </Button>
-        </template>
+    <div v-else-if="props.section === 'history'" class="ns-list-page">
+        <header class="ns-list-page__head select-none">
+            <h1 id="shell-me-history-heading" class="ns-list-page__title">阅读历史</h1>
+            <div class="ns-list-page__right">
+                <span
+                    class="ns-list-page__status"
+                    :class="{'is-visible': props.historyStatus !== ''}"
+                    role="status"
+                    aria-live="polite"
+                >
+                    {{ props.historyStatus }}
+                </span>
+                <span class="ns-list-page__count tabular-nums">{{ visibleHistory.length }} 条</span>
+                <Button
+                    v-if="visibleHistory.length > 0"
+                    variant="ghost"
+                    size="sm"
+                    class="ns-list-page__head-btn"
+                    data-shell-action="clear-history"
+                    @click="emit('clear-history')"
+                >
+                    清空
+                </Button>
+            </div>
+        </header>
 
-        <div v-if="visibleHistory.length > 0" class="ns-me-list" data-shell-me-list="history">
-            <template v-for="(item, index) in visibleHistory" :key="item.id">
-                <Separator v-if="index > 0" />
-                <article class="ns-history-row" data-shell-list-item="history">
-                    <div class="ns-mini-cover select-none" aria-hidden="true">
+        <NovelsShellSectionCard
+            id="history"
+            aria-labelledby="shell-me-history-heading"
+            :padding="visibleHistory.length > 0 ? 'list' : 'default'"
+        >
+            <div v-if="visibleHistory.length > 0" class="ns-me-list" data-shell-me-list="history">
+                <article
+                    v-for="item in visibleHistory"
+                    :key="item.id"
+                    class="ns-history-row"
+                    data-shell-list-item="history"
+                >
+                    <a
+                        :href="`/works/${item.workId}`"
+                        class="ns-mini-cover nb-ui-focus-ring select-none"
+                        tabindex="-1"
+                        aria-hidden="true"
+                        @click.prevent="emit('open-work', item.workId)"
+                    >
                         <span class="ns-mini-cover__title">{{ coverShortTitle(item.workTitle) }}</span>
                         <span class="ns-mini-cover__rule" />
-                        <span class="ns-mini-cover__author">{{ authorOfWork(item.workId) }}</span>
-                    </div>
+                    </a>
 
                     <div class="ns-row-main">
-                        <div class="ns-row-title-line">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                class="ns-row-title-btn"
-                                @click="emit('open-work', item.workId)"
-                            >
-                                <span class="ns-row-title-text">{{ item.workTitle }}</span>
-                            </Button>
-                        </div>
-                        <span class="ns-row-sub select-none">{{ item.chapterTitle }}</span>
+                        <a
+                            :href="`/works/${item.workId}`"
+                            class="ns-row-title-link nb-ui-focus-ring"
+                            @click.prevent="emit('open-work', item.workId)"
+                        >
+                            {{ item.workTitle }}
+                        </a>
+                        <span class="ns-row-sub select-none">
+                            {{ authorOfWork(item.workId) ? `${authorOfWork(item.workId)} · ` : "" }}{{ item.chapterTitle }}
+                        </span>
                     </div>
 
                     <div class="ns-history-progress select-none">
                         <div class="ns-history-progress__head tabular-nums">
                             <span class="ns-history-progress__pct">{{ item.progress }}%</span>
-                            <span class="ns-history-progress__tag" :class="{'is-done': item.progress >= 100}">
-                                {{ item.progress >= 100 ? "已读完" : "在读" }}
-                            </span>
+                            <span v-if="item.progress >= 100" class="ns-history-progress__done">已读完</span>
                         </div>
                         <Progress
                             :model-value="item.progress"
@@ -199,7 +243,7 @@ function authorOfWork(workId: string): string {
 
                     <div class="ns-row-action">
                         <Button
-                            variant="secondary"
+                            variant="ghost"
                             size="sm"
                             @click="emit('open-reader', {workId: item.workId, chapterId: item.chapterId})"
                         >
@@ -207,85 +251,154 @@ function authorOfWork(workId: string): string {
                         </Button>
                     </div>
                 </article>
-            </template>
-        </div>
+            </div>
 
-        <EmptyState
-            v-else
-            icon-class="i-lucide-history"
-            title="还没有阅读记录"
-            data-shell-me-empty="history"
-        >
-            <template #action>
-                <Button variant="secondary" size="md" @click="emit('browse-home')">浏览书库</Button>
-            </template>
-        </EmptyState>
-    </NovelsShellSectionCard>
+            <EmptyState
+                v-else
+                icon-class="i-lucide-history"
+                title="还没有阅读记录"
+                description="读过的章节与进度会自动留在这里。"
+                data-shell-me-empty="history"
+            >
+                <template #action>
+                    <Button variant="secondary" size="md" @click="emit('browse-home')">浏览书库</Button>
+                </template>
+            </EmptyState>
+        </NovelsShellSectionCard>
+    </div>
 
     <!-- 我的评论 -->
-    <NovelsShellSectionCard v-else id="comments" title="我的评论">
-        <template #header-extra>
-            <span class="ns-me-list-count tabular-nums select-none">{{ visibleComments.length }} 条</span>
-        </template>
+    <div v-else class="ns-list-page">
+        <header class="ns-list-page__head select-none">
+            <h1 id="shell-me-comments-heading" class="ns-list-page__title">我的评论</h1>
+            <div class="ns-list-page__right">
+                <span class="ns-list-page__count tabular-nums">{{ visibleComments.length }} 条</span>
+            </div>
+        </header>
 
-        <div v-if="visibleComments.length > 0" class="ns-me-list" data-shell-me-list="comments">
-            <template v-for="(item, index) in visibleComments" :key="item.id">
-                <Separator v-if="index > 0" />
-                <article class="ns-comment-item" data-shell-list-item="comments">
-                    <div class="ns-comment-item__head">
-                        <div class="ns-comment-item__target">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                class="ns-row-title-btn"
-                                @click="emit('open-work', item.workId)"
-                            >
-                                <span class="ns-row-title-text">{{ item.workTitle }}</span>
-                            </Button>
-                            <span class="ns-comment-item__chapter select-none">{{ item.chapterTitle }}</span>
-                        </div>
-                        <span class="ns-row-date tabular-nums select-none">{{ item.createdAt }}</span>
-                        <div class="ns-row-action">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                @click="emit('open-reader', {workId: item.workId, chapterId: item.chapterId})"
-                            >
-                                查看章节
-                            </Button>
-                        </div>
-                    </div>
-
-                    <div class="ns-comment-item__quote">
-                        <span class="i-lucide-quote ns-comment-item__quote-icon select-none" aria-hidden="true" />
-                        <span class="ns-comment-item__quote-text select-text">
-                            {{ item.quote || "章节评论" }}
-                        </span>
-                    </div>
-
-                    <p class="ns-comment-item__body select-text">{{ item.excerpt }}</p>
-                </article>
-            </template>
-        </div>
-
-        <EmptyState
-            v-else
-            icon-class="i-lucide-message-square"
-            title="还没有发表过评论"
-            data-shell-me-empty="comments"
+        <NovelsShellSectionCard
+            id="comments"
+            aria-labelledby="shell-me-comments-heading"
+            :padding="visibleComments.length > 0 ? 'list' : 'default'"
         >
-            <template #action>
-                <Button variant="secondary" size="md" @click="emit('browse-home')">浏览书库</Button>
-            </template>
-        </EmptyState>
-    </NovelsShellSectionCard>
+            <div v-if="visibleComments.length > 0" class="ns-me-list" data-shell-me-list="comments">
+                <article
+                    v-for="item in visibleComments"
+                    :key="item.id"
+                    class="ns-comment-row"
+                    data-shell-list-item="comments"
+                >
+                    <a
+                        :href="`/works/${item.workId}`"
+                        class="ns-mini-cover ns-comment-row__cover nb-ui-focus-ring select-none"
+                        tabindex="-1"
+                        aria-hidden="true"
+                        @click.prevent="emit('open-work', item.workId)"
+                    >
+                        <span class="ns-mini-cover__title">{{ coverShortTitle(item.workTitle) }}</span>
+                        <span class="ns-mini-cover__rule" />
+                    </a>
+
+                    <div class="ns-comment-row__body-col">
+                        <div class="ns-comment-row__target">
+                            <a
+                                :href="`/works/${item.workId}`"
+                                class="ns-row-title-link nb-ui-focus-ring"
+                                @click.prevent="emit('open-work', item.workId)"
+                            >
+                                {{ item.workTitle }}
+                            </a>
+                            <span class="ns-comment-row__chapter select-none">{{ item.chapterTitle }}</span>
+                        </div>
+
+                        <p v-if="item.quote" class="ns-comment-row__quote select-text">
+                            「{{ item.quote }}」
+                        </p>
+
+                        <p class="ns-comment-row__excerpt select-text">{{ item.excerpt }}</p>
+                    </div>
+
+                    <span class="ns-row-date ns-comment-row__date tabular-nums select-none">{{ item.createdAt }}</span>
+
+                    <div class="ns-row-action ns-comment-row__action">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            @click="emit('open-reader', {workId: item.workId, chapterId: item.chapterId})"
+                        >
+                            查看章节
+                        </Button>
+                    </div>
+                </article>
+            </div>
+
+            <EmptyState
+                v-else
+                icon-class="i-lucide-message-square"
+                title="还没有发表过评论"
+                description="阅读时留下的章节想法与摘句评论会汇总在这里。"
+                data-shell-me-empty="comments"
+            >
+                <template #action>
+                    <Button variant="secondary" size="md" @click="emit('browse-home')">浏览书库</Button>
+                </template>
+            </EmptyState>
+        </NovelsShellSectionCard>
+    </div>
 </template>
 
 <style scoped>
-.ns-me-list-count {
+.ns-list-page {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.ns-list-page__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: var(--control-h-md);
+}
+
+.ns-list-page__title {
+    margin: 0;
+    color: var(--text-main);
+    font-family: var(--font-display);
+    font-size: calc(var(--text-xl) * 1.2);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+}
+
+.ns-list-page__right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.ns-list-page__status {
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
     line-height: var(--leading-ui);
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.ns-list-page__status.is-visible {
+    opacity: 1;
+}
+
+.ns-list-page__count {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-ui);
+}
+
+.ns-list-page__head-btn {
+    margin-right: -10px;
 }
 
 .ns-me-list {
@@ -293,48 +406,48 @@ function authorOfWork(workId: string): string {
     flex-direction: column;
 }
 
-/* ---- 素纸小文字封面（与首页 NovelsShellBookCard 同源，无字面颜色、无贴色条） ---- */
+/* ---- 素纸小封面（46×69，严格 2:3 比例，与首页护封同源：带书脊压痕与墨线，无 11px 缩字） ---- */
 
 .ns-mini-cover {
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    width: 40px;
-    height: 56px;
-    padding: 5px 4px;
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-control);
-    background-color: var(--bg-main);
+    width: 46px;
+    height: 69px;
+    padding: 7px 6px 8px 8px;
+    border-radius: 3px var(--radius-control) var(--radius-control) 3px;
+    background-color: var(--bg-sidebar);
+    box-shadow:
+        inset 3px 0 0 color-mix(in srgb, var(--text-main) 7%, transparent),
+        inset 0 0 0 1px var(--divider),
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
     color: var(--text-main);
     font-family: var(--font-display);
+    text-decoration: none;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.ns-mini-cover:hover {
+    background-color: var(--bg-hover);
 }
 
 .ns-mini-cover__title {
     display: -webkit-box;
     overflow: hidden;
-    font-size: var(--text-2xs);
-    font-weight: var(--weight-strong);
-    line-height: 1.15;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: 1.28;
+    letter-spacing: 0.02em;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
 }
 
 .ns-mini-cover__rule {
-    width: 10px;
+    width: 14px;
     height: var(--border-w);
-    background-color: var(--border-strong);
-}
-
-.ns-mini-cover__author {
-    overflow: hidden;
-    color: var(--text-muted);
-    font-family: var(--font-ui);
-    font-size: var(--text-2xs);
-    line-height: 1;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    transform-origin: left bottom;
-    transform: scale(0.82);
+    background-color: var(--page-rule);
 }
 
 /* ---- 共用列表列排版 ---- */
@@ -342,53 +455,37 @@ function authorOfWork(workId: string): string {
 .ns-row-main {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     justify-content: center;
-    gap: var(--space-1);
+    gap: 5px;
     min-width: 0;
 }
 
-.ns-row-title-line {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-}
-
-.ns-row-title-btn {
-    flex: 0 1 auto;
+.ns-row-title-link {
     max-width: 100%;
-    min-width: 0;
-    height: 24px;
-    padding-inline: var(--space-2);
-    margin-left: calc(var(--space-2) * -1);
+    overflow: hidden;
+    border-radius: 3px;
+    color: var(--text-main);
     font-family: var(--font-display);
-    font-weight: var(--weight-strong);
-    justify-content: flex-start;
-}
-
-.ns-row-title-text {
-    overflow: hidden;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+    text-decoration: none;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: color var(--motion-fast) var(--ease-layout);
 }
 
-/* 同行两段文字：作者名 / 章节名先收完，不挤占书名。 */
-.ns-row-author,
-.ns-comment-item__chapter {
-    flex: 1 1 0;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    line-height: var(--leading-ui);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.ns-row-title-link:hover {
+    color: var(--accent-text);
 }
 
 .ns-row-sub {
+    max-width: 100%;
     overflow: hidden;
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
     line-height: var(--leading-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -397,6 +494,7 @@ function authorOfWork(workId: string): string {
 .ns-row-date {
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
     line-height: var(--leading-ui);
     text-align: right;
     white-space: nowrap;
@@ -405,37 +503,45 @@ function authorOfWork(workId: string): string {
 .ns-row-action {
     display: flex;
     justify-content: flex-end;
+    margin-right: -10px;
 }
 
-/* ---- 书架行（等高 76px，同列对齐） ---- */
+/* ---- 书架行（等高 100px，状态列仅例外出现徽标） ---- */
 
 .ns-shelf-row {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) 64px 76px 60px;
+    grid-template-columns: 46px minmax(0, 1fr) 76px 96px 80px;
     align-items: center;
-    gap: var(--space-5);
-    height: 76px;
+    gap: 20px;
+    height: 100px;
+}
+
+.ns-shelf-row + .ns-shelf-row,
+.ns-history-row + .ns-history-row,
+.ns-comment-row + .ns-comment-row {
+    border-top: var(--border-w) solid var(--divider);
 }
 
 .ns-shelf-row__badge {
     display: flex;
     justify-content: flex-start;
+    align-items: center;
 }
 
-/* ---- 阅读历史行（同书架等高 76px，左封面列对齐） ---- */
+/* ---- 阅读历史行（同书架等高 100px，左封面/标题/时间/动作列同轴） ---- */
 
 .ns-history-row {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) 96px 72px 84px;
+    grid-template-columns: 46px minmax(0, 1fr) 116px 96px 80px;
     align-items: center;
-    gap: var(--space-5);
-    height: 76px;
+    gap: 20px;
+    height: 100px;
 }
 
 .ns-history-progress {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 6px;
     min-width: 0;
 }
 
@@ -443,95 +549,99 @@ function authorOfWork(workId: string): string {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: var(--space-1);
-    font-size: var(--text-2xs);
-    line-height: 1.2;
+    gap: 6px;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
+    line-height: 1.25;
 }
 
 .ns-history-progress__pct {
-    color: var(--text-main);
-    font-weight: var(--weight-medium);
+    color: var(--text-secondary);
 }
 
-.ns-history-progress__tag {
-    color: var(--text-muted);
-}
-
-.ns-history-progress__tag.is-done {
+.ns-history-progress__done {
     color: var(--status-success);
 }
 
-/* ---- 我的评论行（定高头 + 定高原文引文 + 最多两行评论正文） ---- */
+/* ---- 我的评论行（共用 46px 封面 / 伸缩正文 / 96px 时间 / 80px 动作列；楷体引文无框无色条） ---- */
 
-.ns-comment-item {
+.ns-comment-row {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) 96px 80px;
+    align-items: start;
+    gap: 20px;
+    padding-block: 22px;
+}
+
+.ns-comment-row__cover {
+    margin-top: 2px;
+}
+
+.ns-comment-row__body-col {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    padding-block: var(--space-5);
-}
-
-.ns-comment-item__head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 76px 76px;
-    align-items: center;
-    gap: var(--space-4);
-    height: var(--control-h-sm);
-}
-
-.ns-comment-item__target {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
+    gap: 8px;
     min-width: 0;
 }
 
-.ns-comment-item__quote {
+.ns-comment-row__target {
     display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    height: 32px;
-    padding: 0 var(--space-4);
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-control);
-    background-color: var(--bg-main);
+    flex-wrap: nowrap;
+    align-items: baseline;
+    gap: 10px;
     min-width: 0;
 }
 
-.ns-comment-item__quote-icon {
-    flex: none;
-    width: 12px;
-    height: 12px;
-    color: var(--text-muted);
-}
-
-.ns-comment-item__quote-text {
+.ns-comment-row__chapter {
+    flex: 1 1 0;
+    min-width: 0;
     overflow: hidden;
-    color: var(--text-secondary);
-    font-family: var(--font-display);
+    color: var(--text-muted);
     font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
     line-height: var(--leading-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.ns-comment-item__body {
+.ns-comment-row__quote {
+    margin: 0;
+    color: var(--text-secondary);
+    font-family: var(--font-emphasis);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-ui);
+    overflow-wrap: anywhere;
+}
+
+.ns-comment-row__excerpt {
     display: -webkit-box;
     margin: 0;
     overflow: hidden;
     color: var(--text-main);
+    font-family: var(--font-ui);
     font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
     line-height: var(--leading-ui);
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
 }
 
-/* ---- 窄容器响应式（按卡片宽度，仍保持同列表严格等高） ---- */
+.ns-comment-row__date {
+    padding-top: 4px;
+}
 
-@container (max-width: 500px) {
+.ns-comment-row__action {
+    margin-top: -3px;
+}
+
+/* ---- 窄容器响应式（按卡片宽度） ---- */
+
+@container (max-width: 580px) {
     .ns-shelf-row {
-        grid-template-columns: 40px minmax(0, 1fr) auto;
-        gap: var(--space-4);
-        height: 76px;
+        grid-template-columns: 46px minmax(0, 1fr) auto;
+        gap: 14px;
+        height: 96px;
     }
 
     .ns-shelf-row__badge,
@@ -540,11 +650,12 @@ function authorOfWork(workId: string): string {
     }
 
     .ns-history-row {
-        grid-template-columns: 40px minmax(0, 1fr) auto;
+        grid-template-columns: 46px minmax(0, 1fr) auto;
         grid-template-rows: auto auto;
-        gap: var(--space-2) var(--space-4);
-        height: 88px;
-        padding-block: var(--space-3);
+        gap: 6px 14px;
+        height: auto;
+        min-height: 96px;
+        padding-block: 14px;
     }
 
     .ns-history-row .ns-mini-cover {
@@ -559,19 +670,21 @@ function authorOfWork(workId: string): string {
     .ns-history-progress {
         grid-column: 2;
         grid-row: 2;
-        gap: var(--space-1);
+        gap: 4px;
     }
 
     .ns-history-row .ns-row-date {
         display: none;
     }
 
-    .ns-comment-item__head {
+    .ns-comment-row {
         grid-template-columns: minmax(0, 1fr) auto;
-        gap: var(--space-3);
+        gap: 12px;
+        padding-block: 18px;
     }
 
-    .ns-comment-item__head .ns-row-date {
+    .ns-comment-row__cover,
+    .ns-comment-row__date {
         display: none;
     }
 }
