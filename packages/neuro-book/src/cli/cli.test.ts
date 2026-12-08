@@ -14,6 +14,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {claimNeuroBook, queryNeuroBook} from "nbook/server/instance";
+import {requestRestart} from "nbook/server/testing/restart-client";
+import {BROWSER_BOOTSTRAP_PATH} from "nbook/shared/browser-bootstrap";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import {SERVER_EXTERNALS} from "../../scripts/pack-app";
@@ -88,6 +90,8 @@ interface Run {
     readonly result: Promise<Record<string, unknown>>;
     readonly exit: Promise<number | null>;
     readonly stderr: () => string;
+    /** 到目前为止写到标准输出的全部文字。 */
+    readonly stdout: () => string;
     signal(name: NodeJS.Signals): void;
 }
 
@@ -98,17 +102,24 @@ function run(args: readonly string[], env: Record<string, string | undefined> = 
     void (async () => {
         for await (const chunk of child.stderr.pipeThrough(new TextDecoderStream())) stderr += chunk;
     })();
-    const result = (async () => {
-        let out = "";
+    // 标准输出一直读到结束：只关心第一行的用例从 `result` 取，要核对“只有一个结果对象”的用例看 `stdout()`。
+    let out = "";
+    const first = Promise.withResolvers<Record<string, unknown>>();
+    void (async () => {
+        let reported = false;
         for await (const chunk of child.stdout.pipeThrough(new TextDecoderStream())) {
             out += chunk;
             const newline = out.indexOf("\n");
-            if (newline >= 0) return JSON.parse(out.slice(0, newline)) as Record<string, unknown>;
+            if (!reported && newline >= 0) {
+                reported = true;
+                first.resolve(JSON.parse(out.slice(0, newline)) as Record<string, unknown>);
+            }
         }
-        throw new Error(`nbook 没有写出结果；stderr：${stderr}`);
+        if (!reported) first.reject(new Error(`nbook 没有写出结果；stderr：${stderr}`));
     })();
+    const result = first.promise;
     result.catch(() => undefined);
-    return {pid: child.pid, result, exit: child.exited, stderr: () => stderr, signal: (name) => child.kill(name)};
+    return {pid: child.pid, result, exit: child.exited, stderr: () => stderr, stdout: () => out, signal: (name) => child.kill(name)};
 }
 
 async function openedUrls(): Promise<string[]> {
@@ -120,7 +131,9 @@ describe("nbook start（真实进程）", () => {
         const root = nextRoot();
         const first = run(["start", "--state-root", root, "--port", "0", "--json"]);
         const started = await first.result;
-        expect(started).toMatchObject({ok: true, started: true, pid: first.pid, version: PRODUCT_VERSION, stateRoot: root});
+        // 服务端在 nbook 拉起的子进程里：pid 是服务端的，supervisorPid 才是用户启动的那个 nbook 进程（cli.md 输出 14）。
+        expect(started).toMatchObject({ok: true, started: true, supervisorPid: first.pid, version: PRODUCT_VERSION, stateRoot: root});
+        expect(started.pid).not.toBe(first.pid);
         const url = started.url as string;
         expect((await fetch(`${url}api/runtime/health`)).status).toBe(200);
         expect(await (await fetch(url)).text()).toContain("nbook test");
@@ -133,7 +146,7 @@ describe("nbook start（真实进程）", () => {
 
         // 不给子命令等于 start；选项写在前面也行。
         const second = run(["--state-root", root, "--json", "--port", "4999", "--safe-mode"]);
-        expect(await second.result).toMatchObject({ok: true, started: false, pid: first.pid, url});
+        expect(await second.result).toMatchObject({ok: true, started: false, pid: started.pid, url});
         expect(await second.exit).toBe(0);
         expect(second.stderr()).toContain("忽略 --port");
         expect(second.stderr()).toContain("没有以安全模式启动");
@@ -169,6 +182,184 @@ describe("nbook start（真实进程）", () => {
     }, 30_000);
 });
 
+function alive(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** 页面引导里的 `runId` 与 `restartedFrom`（server-host.md 重启请求第 4 条）。 */
+async function bootstrapIds(url: string): Promise<{readonly runId: string; readonly restartedFrom: string | null}> {
+    const body = await (await fetch(new URL(BROWSER_BOOTSTRAP_PATH, url))).json() as {runId: string; restartedFrom: string | null};
+    return {runId: body.runId, restartedFrom: body.restartedFrom};
+}
+
+/** 等状态根上换了一个就绪的实例（pid 不同于 `previous`），交回它。 */
+function nextInstance(root: string, previous: number) {
+    return waitUntil("重启后的服务端就绪", async () => {
+        const found = await queryNeuroBook(root);
+        return found.state === "running" && found.instance.pid !== previous && found.instance.status === "ready" ? found.instance : undefined;
+    }, {timeoutMs: 20_000});
+}
+
+describe("nbook start：父进程看着服务端（cli.md 输出 14，场景 10）", () => {
+    it("立即重启：服务端换了进程、两个端口不变（含 --port 0）、标准输出仍只有一个结果对象、窗口认得这是说好的重启；重启后父进程仍是同一个，对它 SIGINT 以 0 结束", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const started = await server.result;
+        const url = started.url as string;
+        const first = await queryNeuroBook(root);
+        if (first.state !== "running") throw new Error("没有实例");
+        const before = await bootstrapIds(url);
+        expect(before.restartedFrom).toBeNull();
+
+        // 连着重启两次：第二次的端口取自第一次重启后的实例，仍然不变。
+        let previous = started.pid as number;
+        let previousRun = before.runId;
+        for (let round = 1; round <= 2; round += 1) {
+            expect(await requestRestart(url)).toEqual({ok: true, value: {}});
+            const instance = await nextInstance(root, previous);
+            expect({url: instance.url, rpcUrl: instance.rpcUrl}).toEqual({url, rpcUrl: first.instance.rpcUrl});
+            expect(alive(previous)).toBe(false);
+            const ids = await bootstrapIds(url);
+            expect(ids).toEqual({runId: expect.any(String), restartedFrom: previousRun});
+            expect(await waitUntil("写了重启提示", () => (server.stderr().split("NeuroBook 已重启").length - 1 === round ? true : undefined))).toBe(true);
+            previous = instance.pid;
+            previousRun = ids.runId;
+        }
+        // 结果对象只在第一轮写；77 那几轮没有“已停止”，也没有结果对象。
+        expect(server.stdout().trim().split("\n")).toHaveLength(1);
+        expect(server.stderr()).not.toContain("已停止");
+
+        server.signal("SIGINT");
+        expect(await server.exit).toBe(0);
+        expect(server.stderr()).toContain("NeuroBook 已停止。");
+        expect(alive(previous)).toBe(false);
+        expect(await queryNeuroBook(root)).toEqual({state: "none"});
+    }, 90_000);
+
+    it("只给父进程发 SIGINT、SIGTERM、SIGHUP：各以 0 结束，服务端子进程有序停止、不留进程、放下状态根", async () => {
+        for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+            const root = nextRoot();
+            const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+            const child = (await server.result).pid as number;
+            server.signal(name);
+            expect(await server.exit).toBe(0);
+            expect(alive(child)).toBe(false);
+            expect(server.stderr()).toContain("NeuroBook 已停止。");
+            expect(await queryNeuroBook(root)).toEqual({state: "none"});
+        }
+    }, 60_000);
+
+    it("重启的停止还在排空时发信号：以 0 结束，不再拉起，也没有“已重启”", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const started = await server.result;
+        const url = started.url as string;
+        // 一个停在半路的上传请求占住 HTTP 排空：重启的停止要等它，排空期间实例的状态是 stopping。
+        const stalled = new AbortController();
+        const body = new ReadableStream<Uint8Array>({start: (controller) => controller.enqueue(new Uint8Array(8))});
+        fetch(new URL("/api/nbook.plugins/uploads", url), {method: "POST", body, duplex: "half", signal: stalled.signal} as RequestInit).catch(() => undefined);
+        await Bun.sleep(300);
+        expect(await requestRestart(url)).toEqual({ok: true, value: {}});
+        await waitUntil("服务端在排空", async () => {
+            const found = await queryNeuroBook(root);
+            return found.state === "running" && found.instance.status === "stopping" ? true : undefined;
+        }, {timeoutMs: 20_000});
+        server.signal("SIGINT");
+        stalled.abort();
+        expect(await server.exit).toBe(0);
+        expect(alive(started.pid as number)).toBe(false);
+        expect(server.stderr()).not.toContain("NeuroBook 已重启");
+        expect(await queryNeuroBook(root)).toEqual({state: "none"});
+    }, 60_000);
+
+    it("SIGKILL 父进程：服务端子进程读到标准输入结束，有序停止并放下状态根", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const child = (await server.result).pid as number;
+        server.signal("SIGKILL");
+        await server.exit;
+        // “已停止”是子进程有序停止的证据：它继承了父进程的标准错误，管道在它退出之前一直开着。
+        expect(await waitUntil("子进程有序停止", () => (server.stderr().includes("NeuroBook 已停止。") && !alive(child) ? true : undefined), {timeoutMs: 20_000})).toBe(true);
+        expect(await queryNeuroBook(root)).toEqual({state: "none"});
+    }, 60_000);
+
+    it("重启时原端口被别的程序占住：新服务端起不来，父进程写原因与日志目录、以 1 结束，不重试", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const started = await server.result;
+        const port = Number(new URL(started.url as string).port);
+        expect(await requestRestart(started.url as string)).toEqual({ok: true, value: {}});
+        // 旧服务端一放掉端口就占住它：新进程冷启动要上百毫秒，来得及。
+        let holder: ReturnType<typeof Bun.serve> | null = null;
+        await waitUntil("占住原端口", () => {
+            try {
+                holder = Bun.serve({hostname: "127.0.0.1", port, fetch: () => new Response()});
+                return true;
+            } catch {
+                return undefined;
+            }
+        }, {timeoutMs: 20_000, intervalMs: 5});
+        try {
+            expect(await server.exit).toBe(1);
+        } finally {
+            await (holder as ReturnType<typeof Bun.serve> | null)?.stop(true);
+        }
+        expect(server.stderr()).toContain("NeuroBook 重启没有成功");
+        expect(server.stderr()).toContain(join(root, "logs"));
+        expect(server.stdout().trim().split("\n")).toHaveLength(1);
+        expect(await queryNeuroBook(root)).toEqual({state: "none"});
+    }, 60_000);
+
+    it("为重启再拉起的那一轮发现状态根已被别的实例认领：不报告它、不打开浏览器，写原因、以 1 退出，标准输出没有东西", async () => {
+        const root = nextRoot();
+        const other = await claimNeuroBook({stateRoot: root, kind: "product", report: () => undefined});
+        if (!other.ok) throw new Error(other.reason);
+        try {
+            other.claim.publish({url: "http://127.0.0.1:1/", rpcUrl: "ws://127.0.0.1:2/", extra: {plugins: {safeMode: false, items: []}}});
+            const attempt = run(["--state-root", root, "start", "--serve-child", "--restarted", "--port", "0"]);
+            expect(await attempt.exit).toBe(1);
+            expect(attempt.stderr()).toContain("重启没有接上");
+            expect(attempt.stdout()).toBe("");
+            expect((await openedUrls())).toEqual([]);
+        } finally {
+            await other.claim.release();
+        }
+        // --restarted 只给服务端子进程用。
+        const misuse = run(["--json", "start", "--restarted"]);
+        expect(await misuse.result).toMatchObject({ok: false, code: "usage"});
+        expect(await misuse.exit).toBe(2);
+    }, 30_000);
+
+    it("--safe-mode：重启前后都是安全模式，插件管理给 restart-unavailable、服务端不重启", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json", "--safe-mode"]);
+        const started = await server.result;
+        expect(await requestRestart(started.url as string)).toMatchObject({ok: false, code: "restart-unavailable"});
+        expect(await queryNeuroBook(root)).toMatchObject({state: "running", instance: {pid: started.pid, plugins: {safeMode: true}}});
+        server.signal("SIGTERM");
+        expect(await server.exit).toBe(0);
+    }, 30_000);
+
+    it.skipIf(process.platform !== "linux")("子进程的启动环境是父进程启动时的环境：模型服务读进来的 .env 不在其中（models/service.md 输出 1）", async () => {
+        const home = join(tmp, "home-with-env");
+        await mkdir(join(home, ".omp", "agent"), {recursive: true});
+        await writeFile(join(home, ".omp", "agent", ".env"), "NB_OMP_MERGED_PROBE=from-dotenv\n");
+        const server = run(["start", "--state-root", nextRoot(), "--port", "0", "--no-open", "--json"], {HOME: home, NB_PARENT_ENV_PROBE: "from-parent"});
+        const child = (await server.result).pid as number;
+        // 子进程的初始环境块：它自己的 OMP 之后并入 `process.env` 的变量不会出现在这里，出现的只会是父进程交给它的。
+        const environment = (await readFile(`/proc/${String(child)}/environ`, "utf8")).split("\0");
+        expect(environment).toContain("NB_PARENT_ENV_PROBE=from-parent");
+        expect(environment.some((entry) => entry.startsWith("NB_OMP_MERGED_PROBE="))).toBe(false);
+        server.signal("SIGTERM");
+        expect(await server.exit).toBe(0);
+    }, 30_000);
+});
+
 describe("nbook start 遇到已有实例", () => {
     it("还在启动：等它就绪后报告它（started 为 false）", async () => {
         const root = nextRoot();
@@ -193,7 +384,7 @@ describe("nbook start 遇到已有实例", () => {
         const next = run(["start", "--state-root", root, "--json", "--no-open", "--port", "0"]);
         await waitUntil("nbook 看到实例在停止、开始等", () => (next.stderr().includes("等它停完") ? true : undefined));
         await claimed.claim.release();
-        expect(await next.result).toMatchObject({ok: true, started: true, pid: next.pid});
+        expect(await next.result).toMatchObject({ok: true, started: true, supervisorPid: next.pid});
         next.signal("SIGTERM");
         expect(await next.exit).toBe(0);
     }, 30_000);
@@ -340,10 +531,11 @@ describe("nbook plugin（真实进程）", () => {
     it("服务端运行时安装：列表带运行中的实例与“重启后安装”；重启服务之后服务端登记了它", async () => {
         const root = nextRoot();
         const first = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
-        expect(await first.result).toMatchObject({ok: true, started: true});
+        const firstStarted = await first.result;
+        expect(firstStarted).toMatchObject({ok: true, started: true});
         expect((await json(["plugin", "install", await pluginSource("live", PRODUCT_VERSION), "--state-root", root])).result).toMatchObject({ok: true});
         const listed = (await json(["plugin", "list", "--state-root", root])).result;
-        expect(listed).toMatchObject({running: {pid: first.pid}});
+        expect(listed).toMatchObject({running: {pid: firstStarted.pid}});
         expect(thirdParty(listed)).toEqual([expect.objectContaining({id: "example.live", pending: [{kind: "install"}]})]);
 
         first.signal("SIGTERM");
