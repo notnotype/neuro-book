@@ -25,29 +25,29 @@ updated: 2026-12-08
 | 日期 | 决定 |
 |---|---|
 | 2026-12-08 | 开发者同意计划草稿里交确认的五点：（1）有改动时关窗的放弃确认，文案“放弃没保存的修改？”，按钮“放弃”“继续编辑”；（2）不给 `confirmLabel` 就不画确认按钮，删掉缺省的“确认”文案；（3）`AlertDialog` 去掉带触发器的非受控用法；（4）nb-ui 升 0.5，插件 SDK 去掉 `FloatingWindow`，按 0.4 写的插件靠 `engines` 范围拒装；（5）77 处调用的迁移按包分批派 Sonnet 编码子代理做，主会话审 diff、跑验证。 |
+| 2026-12-08 | 设计审查后开发者答“都按推荐走”：（1）不合并 `Dialog` 与 `FloatingWindow`（取代 t01 `merge-window` 选的合并）：保持两个组件，`Dialog` 改名 `ModalDialog`，不再有叫 `Dialog` 的组件，`FloatingWindow` 是缺省选择；没迁移的调用编译报错，不会无声变成不挡页面。依据是 w00030 t05 拆分时的理由（lib-review L12）仍成立。（2）书架的新建作品、作品信息保留居中挡页面（开发者 2026-10-11 在 w00017 t77 定的），写进规则的例外。（3）`AlertDialog` 仍删掉触发器插槽（上一条第 3 点），nb-story 问答页的 2 处改成受控写法；`#description` 插槽保留。 |
 
 ## 当前状态
 
-计划已经开发者确认。Sonnet 前端设计审查交回 23 条（阻断 4、重要 11、建议 8），见 [evidences/design-review-sonnet.txt](evidences/design-review-sonnet.txt)。还没有建 worktree，没有改代码。
-
-三条要开发者重新定：
-
-- **F4**：`Dialog` 与 `FloatingWindow` 是 w00030 t05 在 0.4 里刻意拆开的（lib-review L12：一个组件两种模式，一半参数只对一种有用，开着时不能切换）。更早书架提案里还把 `DialogWindow` 并进过 `Dialog`。主会话改推荐“保持两个、`Dialog` 改名 `ModalDialog`、不再有叫 `Dialog` 的组件”：没迁移的调用会编译报错，不会无声变成不挡页面。
-- **F13**：书架的新建作品、作品信息是开发者 2026-10-11（t77）特意从浮动窗口改成居中模态的，`bookshelf.md` 输出 11 与验收 9 写的也是模态。
-- **F1**：`AlertDialog` 的触发器插槽其实有调用方（nb-story 问答页 2 处），开发者同意删它时依据的是主会话错误的说法。
-
-其余各条不需要开发者定，处理完写进计划：
-
-- 清单漏了 dev-panel、nb-story、官方站小说前端的 30 处，以及 Lab 与草稿的 23 处；
-- 插件的兼容门是 `PLUGIN_API_SINCE`，不是 `engines`；
-- `sm` 尺寸没有状态行，失败原因要写在正文里；
-- `run` 的并发与寿命，事件先后，`dirty` 的边界；
-- 忘了传 `dirty` 要有开发警告与机检；
-- 窗口的 Esc 只在焦点在窗口里时生效；
-- 一个对象一个窗口；
-- 转成不挡页面的约 29 处有 Spec 条目要改；
-- 机检解析模板要保留注释。
+- 计划已按设计审查与开发者的三条改定重写：不合并，`Dialog` 改名 `ModalDialog`。
+- 审查报告见 [evidences/design-review-sonnet.txt](evidences/design-review-sonnet.txt)，处理如下：
+  - F4 交开发者定，改成改名方案。这个方案同时消掉了 F5（开着时切换模式）、F14（nb-ui 内部靠缺省模态）、F16（缺省翻转的中间状态）。
+  - F17 的出口问题，由新增的开发构建警告零件解决。
+  - 其余各条都成立，写进了计划的对应小节：
+    - F1：删触发器插槽，保留 `#description`；
+    - F2：S0 补全清单；
+    - F3：`PLUGIN_API_SINCE` 与 CHANGELOG；
+    - F6：失败原因写在正文里；
+    - F7 到 F9：`run` 与 `dirty` 的边界；
+    - F10：开发构建警告与机检规则 2；
+    - F11：窗口的 Esc；
+    - F12、F23：一个对象一个窗口，`raise`；
+    - F13：Spec 对照列；
+    - F15：解析模板时保留注释，显式声明 `vue`；
+    - F18 到 F22：行为变化、规范条目、验收映射。
+- 规范 4.2 已加上书架两处的例外。
+- 还没有建 worktree，没有改代码。
 
 ## 下一步
 
-1. 开发者确认计划、设计审查处理完以后，建 worktree `.worktree/w00063-nb-ui-dialog-consolidation`（分支 `refactor/w00063-nb-ui-dialog-consolidation`），按切片 S1 开始。
+1. 建 worktree `.worktree/w00063-nb-ui-dialog-consolidation`（分支 `refactor/w00063-nb-ui-dialog-consolidation`），先派 S0 补全清单，同时开始 S1。
