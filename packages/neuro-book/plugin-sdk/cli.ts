@@ -65,18 +65,25 @@ async function build(args: ReadonlyArray<string>): Promise<number> {
     return 0;
 }
 
-/** 开发循环：Ctrl-C（SIGINT）、SIGTERM、SIGHUP 都是“停止监视”，自己起的实例有序停止后以 0 退出。 */
+/**
+ * 开发循环：Ctrl-C（SIGINT）、SIGTERM、SIGHUP 都是“停止监视”，自己起的实例有序停止后以 0 退出；有序停止期间再收到一个信号就强制结束
+ * 实例、以 130 退出（服务端排空卡住时用户还有办法退出）。
+ */
 async function dev(args: ReadonlyArray<string>): Promise<number> {
     const {values, positionals} = parseArgs({args: [...args], options: {"state-root": {type: "string"}, "no-open": {type: "boolean"}, help: {type: "boolean", short: "h"}}, allowPositionals: true});
     if (values.help === true) return usage();
     if (positionals.length > 1) throw new UsageError("dev 至多一个作者目录");
     const root = resolve(positionals[0] ?? ".");
     const stop = new AbortController();
-    const onSignal = (): void => stop.abort();
+    const force = new AbortController();
+    const onSignal = (): void => {
+        if (stop.signal.aborted) force.abort();
+        else stop.abort();
+    };
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
     for (const name of signals) process.on(name, onSignal);
     try {
-        return await runDev({root, stateRoot: values["state-root"] === undefined ? join(root, ".nbook-dev") : resolve(values["state-root"]), open: values["no-open"] !== true, sdkVersion: PRODUCT_VERSION, signal: stop.signal});
+        return await runDev({root, stateRoot: values["state-root"] === undefined ? join(root, ".nbook-dev") : resolve(values["state-root"]), open: values["no-open"] !== true, sdkVersion: PRODUCT_VERSION, signal: stop.signal, forceSignal: force.signal});
     } finally {
         for (const name of signals) process.off(name, onSignal);
     }

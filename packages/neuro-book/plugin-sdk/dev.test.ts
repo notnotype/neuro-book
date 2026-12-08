@@ -7,7 +7,7 @@
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import type {Subprocess} from "bun";
 import {chmod, mkdir, readFile, rm, writeFile} from "node:fs/promises";
-import {join} from "node:path";
+import {join, resolve} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -15,7 +15,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {buildCli} from "../src/cli/testing/build-cli";
 import {writeWorkPlugin} from "../src/cli/testing/work-plugin";
 import {compareVersions} from "../src/plugin-platform/shared/versions";
-import {queryNeuroBook} from "../src/server/instance";
+import {claimNeuroBook, queryNeuroBook} from "../src/server/instance";
 import type {InstanceInfo} from "../src/server/instance";
 
 import {authorDirectory, cliOf} from "./testing/author";
@@ -27,6 +27,8 @@ let bin = "";
 let web = "";
 /** 本用例起的进程：断言失败时 `afterEach` 结束还活着的。 */
 const spawned = new Set<Subprocess>();
+/** 本用例用过的开发状态根：`nbooke dev` 自己起的实例不在 `spawned` 里，收尾时按状态根上的认领找到并结束。 */
+const stateRoots = new Set<string>();
 
 beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-sdk", "dev");
@@ -40,12 +42,37 @@ beforeAll(async () => {
     await chmod(join(bin, "nbook"), 0o755);
 }, 240_000);
 
+const alive = (pid: number): boolean => {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/** 一个进程的父进程号（POSIX 的 `ps`）；进程不在了为 undefined。 */
+function parentOf(pid: number): number | undefined {
+    const ppid = Number(Bun.spawnSync(["ps", "-o", "ppid=", "-p", String(pid)], {stdout: "pipe"}).stdout.toString().trim());
+    return Number.isInteger(ppid) && ppid > 0 ? ppid : undefined;
+}
+
 afterEach(async () => {
+    // 先结束 nbooke 与手动起的进程：nbooke 起的实例随它的结束一起收掉（owned-process 的宿主断开），不依赖用例走到末尾的 Ctrl-C。
     for (const child of spawned) {
         if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
         await child.exited;
     }
     spawned.clear();
+    // 状态根上还有实例（用例中途失败，或这条收口本身坏了）：等它退出，等不到就按认领里的 pid 结束，不留进程占着端口与状态根。
+    for (const stateRoot of stateRoots) {
+        const gone = await waitUntil("状态根上的实例退出", async () => ((await queryNeuroBook(stateRoot)).state === "none" ? true : undefined), {timeoutMs: 40_000, intervalMs: 200}).catch(() => false);
+        if (gone !== true) {
+            const found = await queryNeuroBook(stateRoot);
+            if (found.state === "running") process.kill(found.instance.pid, "SIGKILL");
+        }
+    }
+    stateRoots.clear();
 });
 
 afterAll(async () => {
@@ -78,6 +105,8 @@ interface Dev {
 }
 
 function startDev(author: string, options: {readonly withNbook?: boolean; readonly args?: ReadonlyArray<string>} = {}): Dev {
+    const stateRootArg = options.args?.indexOf("--state-root") ?? -1;
+    stateRoots.add(stateRootArg >= 0 ? resolve(author, options.args![stateRootArg + 1]!) : join(author, ".nbook-dev"));
     const child = Bun.spawn([process.execPath, cliOf(author), "dev", "--no-open", ...(options.args ?? [])], {cwd: author, env: env(options.withNbook ?? true), stdin: "ignore", stdout: "pipe", stderr: "pipe"});
     spawned.add(child);
     let output = "";
@@ -197,6 +226,7 @@ describe("nbooke dev（plugin-api 场景 13）", () => {
     it("开发状态根上已有实例：不另起，装完之后重启它；Ctrl-C 之后它还在运行", async () => {
         const author = await newAuthor("existing");
         const stateRoot = join(author, ".nbook-dev");
+        stateRoots.add(stateRoot);
         const existing = Bun.spawn([join(bin, "nbook"), "start", "--state-root", stateRoot, "--port", "0", "--no-open", "--json"], {env: env(), stdin: "ignore", stdout: "ignore", stderr: "ignore"});
         spawned.add(existing);
         const first = await waitUntil("已有实例就绪", () => readyInstance(stateRoot), LONG);
@@ -216,6 +246,138 @@ describe("nbooke dev（plugin-api 场景 13）", () => {
         existing.kill("SIGTERM");
         expect(await existing.exited).toBe(0);
     }, 300_000);
+
+    it("实例还没就绪时又改了一次：装完之后等它就绪再请求重启（不是只留在登记表里）", async () => {
+        const author = await newAuthor("pending-start");
+        const stateRoot = join(author, ".nbook-dev");
+        // 测试自己认领状态根并停在“启动中”：nbooke 起的 `nbook start` 看到它就等，实例迟迟不就绪，窗口是确定的。
+        const claimed = await claimNeuroBook({stateRoot, kind: "product", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        stateRoots.add(stateRoot);
+        try {
+            const dev = startDev(author);
+            await outputAfter(dev, 0, "启动 NeuroBook");
+            const mark = dev.output().length;
+            await editView(author, "实例还在启动");
+            await outputAfter(dev, mark, "等它就绪后重启");
+            // 就绪（没有页面地址，命令不去取在跑的工作；这个认领没有接重启处理器，请求会被它以 not-ready 拒绝）：nbooke 在就绪之后确实发了重启请求。
+            claimed.claim.publish({url: null, rpcUrl: "ws://127.0.0.1:2/", extra: {plugins: {safeMode: false, items: []}}});
+            await outputAfter(dev, mark, "不接受重启（not-ready）");
+
+            dev.process.kill("SIGINT");
+            expect(await dev.exit).toBe(0);
+        } finally {
+            await claimed.claim.release();
+        }
+    }, 300_000);
+
+    it("在跑的工作只有“取不到”的项目时：不重启，提示里也列出它们", async () => {
+        const author = await newAuthor("failed-only");
+        const stateRoot = join(author, ".nbook-dev");
+        // 状态根上已有一个就绪的实例，它的在跑的工作汇总只有取不到的项目（真实的汇总在项目子进程应答不了时才有，这里直接给应答）。
+        const work = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: () => Response.json({items: [], failed: [{plugin: null, project: "book-7"}]})});
+        const claimed = await claimNeuroBook({stateRoot, kind: "product", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        stateRoots.add(stateRoot);
+        try {
+            claimed.claim.publish({url: work.url.href, rpcUrl: "ws://127.0.0.1:2/", extra: {plugins: {safeMode: false, items: []}}});
+            const dev = startDev(author);
+            await outputAfter(dev, 0, "没有重启：有工作在跑");
+            await outputAfter(dev, 0, "项目 book-7");
+            dev.process.kill("SIGINT");
+            expect(await dev.exit).toBe(0);
+        } finally {
+            await claimed.claim.release();
+            await work.stop(true);
+        }
+    }, 300_000);
+
+    it("实例刚起时又改了一次：最终加载的是第二次构建的版本", async () => {
+        const author = await newAuthor("starting");
+        const stateRoot = join(author, ".nbook-dev");
+        const dev = startDev(author);
+
+        // 第一轮起了实例、还没就绪时再改一次：这一轮装完登记表后，实例若已读过登记表加载的就是旧版本，要靠“就绪后重启”补上。
+        await outputAfter(dev, 0, "启动 NeuroBook");
+        await editView(author, "启动窗口里改的");
+        const builtVersions = await waitUntil("第二次构建完成", () => {
+            const versions = [...dev.output().matchAll(/已构建 \S+@(\S+)/gu)].map((match) => match[1]!);
+            return versions.length >= 2 ? versions : undefined;
+        }, LONG);
+        const latest = builtVersions.at(-1)!;
+        expect(latest).not.toBe(builtVersions[0]!);
+        const instance = await waitUntil("就绪的实例加载的是第二次构建的版本", async () => {
+            const ready = await readyInstance(stateRoot);
+            return ready !== undefined && loadedVersion(ready, "my.starting") === latest ? ready : undefined;
+        }, LONG);
+        expect(registeredVersion(stateRoot, "my.starting")).toBe(loadedVersion(instance, "my.starting"));
+
+        dev.process.kill("SIGINT");
+        expect(await dev.exit).toBe(0);
+    }, 300_000);
+
+    it("--state-root 在作者目录里：实例的日志与登记表写入不触发重新构建；一串改动合成一轮", async () => {
+        const author = await newAuthor("inside-state");
+        const stateRoot = join(author, "var", "state");
+        const dev = startDev(author, {args: ["--state-root", stateRoot]});
+        await waitUntil("开发状态根上有就绪的实例", () => readyInstance(stateRoot), LONG);
+        const builds = (): number => (dev.output().match(/已构建 /gu) ?? []).length;
+        expect(builds()).toBe(1);
+
+        // 一串紧挨着的改动：去抖合成一轮，只构建、重启一次。
+        let mark = dev.output().length;
+        for (const label of ["一", "二", "三"]) await editView(author, `连改${label}`);
+        await outputAfter(dev, mark, "已重启（pid");
+        // nbooke 自己的“已重启（pid …）”，不是重启后的实例写的“NeuroBook 已重启。”（它可能先到）。
+        // 再改一次当屏障：它的一轮也走完之后，构建总数是 1（第一次）+ 1（那串改动）+ 1（屏障）；状态根里的写入若触发了构建，数会多出来。
+        mark = dev.output().length;
+        await editView(author, "屏障");
+        await outputAfter(dev, mark, "已重启（pid");
+        expect(builds()).toBe(3);
+
+        dev.process.kill("SIGINT");
+        expect(await dev.exit).toBe(0);
+    }, 300_000);
+
+    it("nbooke dev 被 SIGKILL：它起的实例（nbook start 父进程与服务端）也退出，状态根放下", async () => {
+        const author = await newAuthor("killed");
+        const stateRoot = join(author, ".nbook-dev");
+        const dev = startDev(author);
+        const instance = await waitUntil("开发状态根上有就绪的实例", () => readyInstance(stateRoot), LONG);
+        const supervisor = parentOf(instance.pid);
+        expect(supervisor).toBeDefined();
+
+        dev.process.kill("SIGKILL");
+        await dev.exit;
+        await waitUntil("实例的两层进程都退出了", () => (!alive(instance.pid) && !alive(supervisor!) ? true : undefined), LONG);
+        expect((await queryNeuroBook(stateRoot)).state).toBe("none");
+    }, 300_000);
+
+    it("有序停止期间再收到一个信号：强制结束实例，以 130 退出", async () => {
+        const author = await newAuthor("forced");
+        const stateRoot = join(author, ".nbook-dev");
+        const dev = startDev(author);
+        const instance = await waitUntil("开发状态根上有就绪的实例", () => readyInstance(stateRoot), LONG);
+
+        // 同一个信号在处理前再来会合并成一个：等第一次已经开始有序停止（日志有提示），再发第二次。
+        dev.process.kill("SIGINT");
+        await waitUntil("开始有序停止", () => (dev.output().includes("再按一次 Ctrl-C") ? true : undefined), {timeoutMs: 30_000, intervalMs: 5});
+        dev.process.kill("SIGINT");
+        expect(await dev.exit).toBe(130);
+        await waitUntil("实例已结束", () => (!alive(instance.pid) ? true : undefined), LONG);
+        expect(dev.output()).toContain("已强制停止");
+    }, 300_000);
+
+    it("第一轮还没走完就 Ctrl-C：以 0 退出，不起实例、不把被结束的命令报成失败", async () => {
+        const author = await newAuthor("early-stop");
+        const stateRoot = join(author, ".nbook-dev");
+        const dev = startDev(author);
+        await outputAfter(dev, 0, "监视");
+        dev.process.kill("SIGINT");
+        expect(await dev.exit).toBe(0);
+        expect(dev.output()).not.toContain("失败");
+        expect((await queryNeuroBook(stateRoot)).state).toBe("none");
+    }, 120_000);
 
     it("找不到 nbook：以 1 退出，提示怎么安装", async () => {
         const author = await newAuthor("no-nbook");

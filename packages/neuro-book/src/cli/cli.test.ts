@@ -677,6 +677,32 @@ describe("nbook restart（真实进程，cli.md 输出 15，场景 11）", () =>
         expect(await server.exit).toBe(0);
     }, 90_000);
 
+    it("实例正在停止：码 instance-busy、以 1 退出，不发重启请求", async () => {
+        const root = nextRoot();
+        const claimed = await claimNeuroBook({stateRoot: root, kind: "product", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            claimed.claim.publish({url: "http://127.0.0.1:1/", rpcUrl: "ws://127.0.0.1:2/", extra: {plugins: {safeMode: false, items: []}}});
+            claimed.claim.stopping();
+            expect(await json(["restart", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "instance-busy", pid: process.pid}});
+        } finally {
+            await claimed.claim.release();
+        }
+    }, 30_000);
+
+    it("开发实例（没有页面地址）：不取在跑的工作就直接请求重启；认领之后还没装配好时应答 not-ready，命令报 restart-unavailable", async () => {
+        const root = nextRoot();
+        const claimed = await claimNeuroBook({stateRoot: root, kind: "development", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            claimed.claim.publish({url: null, rpcUrl: "ws://127.0.0.1:2/", extra: {plugins: {safeMode: false, items: []}}});
+            // `url` 为 null 时若还去取工作，会报 instance-unresponsive；走到 not-ready 说明请求确实发给了实例。
+            expect(await json(["restart", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "restart-unavailable", reason: "not-ready"}});
+        } finally {
+            await claimed.claim.release();
+        }
+    }, 30_000);
+
     it("--safe-mode 起的实例：restart-unavailable、原因 safe-mode，实例照常；手动直接运行的服务端：原因 not-supervised", async () => {
         const root = nextRoot();
         const safe = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json", "--safe-mode"]);
