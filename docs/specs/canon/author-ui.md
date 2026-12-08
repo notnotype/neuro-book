@@ -56,7 +56,7 @@ owners:
 | 公开状态（字符串） | `nbook.canon/line` | 窗口在看的线的 id，空串是按章节自动（输出 34） |
 | 公开状态（布尔，planned） | `nbook.canon/lineReady` | 窗口绑定了项目、线表已经读到（输出 34） |
 | 贡献点 | `canon.entry-tabs` | 条目页的附加分页（输出 36） |
-| 贡献点（planned） | `canon.sidebar-items` | 统一“故事”侧栏顶部的总览入口（只接受浏览器入口，输出 1） |
+| 贡献点（planned） | `canon.sidebar-items` | 统一“故事”侧栏顶部的总览入口（只有声明，写在贡献方插件描述的顶层贡献里；只有窗口有这个贡献点，输出 1） |
 | 贡献点 | `canon.tag-views` | 登记的标签在作者界面里的样子（[`canon.tags`](tags.md)，输出 10、48） |
 | 服务 | `canonReadsKey` | 窗口的读取层与页头，给别的浏览器入口（输出 35） |
 
