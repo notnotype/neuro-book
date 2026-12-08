@@ -1478,7 +1478,7 @@ test("资源管理器的结算：未保存时剪切、保存、粘贴，标签�
     await item(page, "project://target").click();
     await page.keyboard.press("Control+v");
     await expect(page.locator("[data-explorer-dirty-copy]")).toContainText("project://moving/k.md");
-    await page.locator("[data-explorer-dirty-copy-disk]").click();
+    await page.locator("[data-explorer-dirty-copy-dialog] [data-alert-alternate]").click();
     await expect.poll(() => disk("target/k.md").catch(() => "")).toBe("复\n");
 
     await item(page, "project://moving/k.md").click();
