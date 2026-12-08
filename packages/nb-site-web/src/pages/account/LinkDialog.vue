@@ -32,6 +32,9 @@ const form = useTemplateRef<HTMLFormElement>("form");
 const feedback = useFormFeedback<LinkField>(form, clock);
 const {statusSteady, fieldError} = feedback;
 
+/** 填了密码就算有没保存的改动；`ModalDialog` 据此在关闭前问一句。 */
+const dirty = computed(() => currentPassword.value !== "");
+
 const canSubmit = computed(() => currentPassword.value !== "" && !starting.value && !feedback.waiting.value);
 
 watch(
@@ -63,12 +66,15 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
+    <!-- 挡页面：网页表单，官方站是给访客看的网页，表单居中挡页面；提交后要跳去上游，密码填在框里不能随点外面丢 -->
     <ModalDialog
         :open="props.open"
         size="md"
         :title="t('account.security.linkTitle', {provider: t(`account.security.provider.${props.provider}`)})"
         :status="statusSteady"
         :busy="starting"
+        :close-on-overlay="false"
+        :dirty="dirty"
         initial-focus="input"
         data-site-account-link-dialog
         @update:open="emit('update:open', $event)"
