@@ -18,6 +18,7 @@ import {communityFileFailures} from "#scripts/ci/community-files";
 import {componentInjectFailures} from "#scripts/ci/component-inject-tags";
 import {messageCatalogFailures} from "#scripts/ci/message-catalogs";
 import {testConventionReport} from "#scripts/ci/test-conventions";
+import {uiConventionWarnings} from "#scripts/ci/ui-conventions";
 
 const {repoRoot, since, all} = readChangeScopeArguments(import.meta.url);
 const failures: string[] = [];
@@ -76,6 +77,6 @@ failures.push(...componentInjectFailures(repoRoot));
 
 const testConventions = testConventionReport(repoRoot);
 failures.push(...testConventions.failures);
-const warnings = scopeWarnings([...rareDocumentSymbolWarnings(repoRoot), ...ruleDocumentSizeWarnings(repoRoot), ...testConventions.warnings], all ? null : changedFiles(repoRoot, since));
+const warnings = scopeWarnings([...rareDocumentSymbolWarnings(repoRoot), ...ruleDocumentSizeWarnings(repoRoot), ...testConventions.warnings, ...uiConventionWarnings(repoRoot)], all ? null : changedFiles(repoRoot, since));
 console.log(JSON.stringify({schema: "nbook.governance-report/v1", repoRoot, failures, ...warnings}, null, 2));
 if (failures.length > 0) process.exitCode = 1;
