@@ -7,7 +7,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {EntryOp} from "@notnotype/nb-canon/schema";
-import {AlertDialog, Badge, Button, ModalDialog, DropdownMenu, Field, IconButton, Input, Select, Switch} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, FloatingWindow, DropdownMenu, Field, IconButton, Input, Select, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -92,9 +92,24 @@ const dialogOpen = shallowRef(false);
 const draft = shallowRef<GoalDraft | null>(null);
 const saving = shallowRef(false);
 const formError = shallowRef("");
+const goalWindow = shallowRef<{raise: () => void} | null>(null);
+
+/** 草稿与打开时的原值逐项比较：有差别才算有没保存的改动，关窗时先问“放弃没保存的修改？”。 */
+const draftDirty = computed(() => {
+    const d = draft.value;
+    return d !== null && (d.name !== d.originalName || d.status !== d.originalStatus || d.weight !== d.originalWeight || d.layer !== d.originalLayer || d.why !== d.originalWhy);
+});
+
+/** 窗口已开着时的再次打开：同一个目标、或当前草稿有没保存的改动，都只把窗口提到最上，不换内容。 */
+const windowStaysOpen = (id: string | null): boolean => {
+    if (!dialogOpen.value || draft.value === null) return false;
+    if (draft.value.id !== id && !draftDirty.value) return false;
+    goalWindow.value?.raise();
+    return true;
+};
 
 const openCreate = (): void => {
-    if (!canWrite.value) return;
+    if (!canWrite.value || windowStaysOpen(null)) return;
     formError.value = "";
     draft.value = {
         id: null,
@@ -114,7 +129,7 @@ const openCreate = (): void => {
 };
 
 const openEdit = (goal: AuthorGoal): void => {
-    if (!canWrite.value) return;
+    if (!canWrite.value || windowStaysOpen(goal.id)) return;
     formError.value = "";
     const status: GoalStatus = goal.状态 !== null && goal.状态 in STATUS_KEYS ? (goal.状态 as GoalStatus) : "active";
     const weight: "major" | "minor" = goal.轻重 === "minor" ? "minor" : "major";
@@ -228,7 +243,7 @@ const quickStatus = async (goal: AuthorGoal, next: GoalStatus): Promise<void> =>
 const deleting = shallowRef<AuthorGoal | null>(null);
 const deleteOpen = computed({
     get: () => deleting.value !== null,
-    set: (value: boolean) => { if (!value && !saving.value) deleting.value = null; },
+    set: (value: boolean) => { if (!value) deleting.value = null; },
 });
 const deleteDescription = computed(() => {
     const target = deleting.value;
@@ -239,11 +254,11 @@ const deleteDescription = computed(() => {
     return port.t(text("charGoals.deleteWithConflicts", {name: target.name, count: conflicts.length, conflicts: listText}));
 });
 
-const confirmDelete = async (): Promise<void> => {
+/** AlertDialog 的 run：成功 resolve null，失败把原因交回写在框里；确认框里没有 formError 的位置。 */
+const confirmDelete = async (): Promise<string | null> => {
     const target = deleting.value;
-    if (target === null || saving.value) return;
+    if (target === null || saving.value) return null;
     saving.value = true;
-    formError.value = "";
     try {
         const res = await props.reads.write("editEntries", {
             input: {
@@ -257,11 +272,8 @@ const confirmDelete = async (): Promise<void> => {
                 ops: [{op: "delete", entry: target.id}],
             },
         });
-        if (!res.ok) {
-            formError.value = typeof res.failure.detail === "string" ? res.failure.detail : res.failure.code;
-            return;
-        }
-        deleting.value = null;
+        if (!res.ok) return typeof res.failure.detail === "string" ? res.failure.detail : res.failure.code;
+        return null;
     } finally {
         saving.value = false;
     }
@@ -341,15 +353,16 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
             </ul>
         </template>
 
-        <ModalDialog
+        <FloatingWindow
             v-if="draft !== null"
+            ref="goalWindow"
             :open="dialogOpen"
             size="sm"
             :title="text(draft.id === null ? 'charGoals.createTitle' : 'charGoals.editTitle')"
             show-cancel
             :confirm-label="text('charGoals.save')"
             :busy="saving"
-            :close-on-request="!saving"
+            :dirty="draftDirty"
             data-char-goal-dialog
             @update:open="(value: boolean) => (dialogOpen = value)"
             @confirm="saveGoal"
@@ -374,7 +387,7 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
                 </Field>
                 <p v-if="formError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ formError }}</p>
             </div>
-        </ModalDialog>
+        </FloatingWindow>
 
         <AlertDialog
             v-model:open="deleteOpen"
@@ -382,8 +395,8 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
             :description="deleteDescription"
             :confirm-label="text('charGoals.deleteConfirm')"
             :cancel-label="text('charGoals.cancel')"
+            :run="confirmDelete"
             data-char-goal-delete-dialog
-            @confirm="confirmDelete"
         />
     </div>
 </template>
