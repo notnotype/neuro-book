@@ -77,7 +77,7 @@ owners:
     - 子进程的环境是父进程启动时的环境：父进程不加载服务端与模型服务的代码，模型服务读进来的 `.env` 不进子进程的启动快照（[`models.service`](../models/service.md) 输出 1）。
     - 结果对象另带 `supervisorPid`（父进程）；`pid` 是第一轮服务端子进程的，不再等于 `nbook` 自己的进程号。
 
-15. **restart（planned）。** 找状态根上的实例：没有实例以 1 退出、码 `no-instance`；连上了但没有应答、版本不同时同第 8 条的码；开发服务的实例照常重启（开发会话的后端遇到 77 同样重新拉起，[`runtime.server-host`](server-host.md) 的“重启请求”）。没有 `--yes` 时先取实例的 `GET /api/runtime/work`，有在跑的工作以 2 退出、码 `confirmation-required`，结果对象带 `work`（同那份汇总），文本模式列出工作。然后经认领套接字请求重启（`{"type":"restart"}`，带 `force`）：实例拒绝时以 1 退出、码 `restart-unavailable`、带 `reason`（`not-supervised`、`safe-mode`）。请求通过后至多等 60 秒，直到状态根上有一个 `ready`、pid 与原来不同的实例：文本模式打印“NeuroBook 已重启：<地址>”（开发会话没有页面地址时只写已重启），`--json` 时结果对象是 `{ok: true, pid, previousPid, url}`，以 0 退出；超时以 1 退出、码 `restart-timeout`。查工作与请求重启之间新起的工作照样被打断（已知限制，同插件页的“立即重启”）。
+15. **restart（planned）。** 找状态根上的实例：没有实例以 1 退出、码 `no-instance`；连上了但没有应答、版本不同时同第 8 条的码；实例正在启动时等它就绪（至多 60 秒），正在停止时以 1 退出、码 `instance-busy`；开发服务的实例照常重启（开发会话的后端遇到 77 同样重新拉起，[`runtime.server-host`](server-host.md) 的“重启请求”）。没有 `--yes` 时先取实例的 `GET /api/runtime/work`（开发会话的后端没有页面地址，不查工作），有在跑的工作以 2 退出、码 `confirmation-required`，结果对象带 `work`（同那份汇总），文本模式列出工作。然后经认领套接字请求重启（`{"type":"restart"}`，带 `force`）：实例拒绝时以 1 退出、码 `restart-unavailable`、带 `reason`（`not-supervised`、`safe-mode`，认领之后服务端还没装配好时为 `not-ready`）。请求通过后至多等 60 秒，直到状态根上有一个 `ready`、pid 与原来不同的实例：文本模式打印“NeuroBook 已重启：<地址>”（开发会话没有页面地址时只写已重启），`--json` 时结果对象是 `{ok: true, pid, previousPid, url}`，以 0 退出；超时以 1 退出、码 `restart-timeout`。查工作与请求重启之间新起的工作照样被打断（已知限制，同插件页的“立即重启”）。
 ## 状态与转换
 
 `start` 每一轮问一次状态根上的实例：
