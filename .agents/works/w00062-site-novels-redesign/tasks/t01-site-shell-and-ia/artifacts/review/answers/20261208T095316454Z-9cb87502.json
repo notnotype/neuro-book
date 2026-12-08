@@ -1,0 +1,26 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t01-site-shell-and-ia",
+    "artifactId": "review",
+    "answerId": "20261208T095316454Z-9cb87502",
+    "artifactVersion": 1,
+    "contentHash": "16cf256c4a1a90cd262597161e2c31c4f5f2c0d18a03c5bad73d9fb0babeca9e",
+    "submittedAt": "2026-12-08T09:53:14.833Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "mobile-nav": "tabs",
+        "page-transition": "slide",
+        "approve-shell": false,
+        "account-shell": false
+    },
+    "comments": {
+        "page-transition": "动画不太明显。特别是这个淡入淡出看上去就像是直接闪切",
+        "approve-shell": "这个用户中心的布局是不是和 accounts.neurobook.net 不一样？要改一下。",
+        "account-shell": "两种做法都做出来看一下效果。"
+    },
+    "note": null
+}
