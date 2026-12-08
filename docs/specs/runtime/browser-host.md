@@ -56,7 +56,7 @@ owners:
 **断线与重连：** 窗口可用后 RPC 链路意外断开时，窗口转为离线：界面保留，页面根元素标注离线并显示一条离线横幅，远程调用返回 `unavailable`。窗口按退避间隔重连（0.5、1、2、4、8 秒，之后每 10 秒），每次先重新取引导（服务端重启后 RPC 端口可能已变），再连接与握手：
 
 - 连回同一服务端进程（绑定了项目时还要是同一项目代次，即在宽限期内重连）：转回在线，横幅消失，仍有效的订阅重建并收到 `onResync`；
-- 服务端已换进程（握手的 `boot` 不同）：转为“服务端已重启”宿主页，不再重连、不自动刷新，只给刷新；
+- 服务端已换进程（握手的 `boot` 不同）：转为“服务端已重启”宿主页，不再重连、不自动刷新，只给刷新；说好的重启除外（输出 13，planned）；
 - 绑定的项目代次已结束（握手以 `project-gone` 被拒，或服务端回复的绑定与原来的不同）：转为“项目已关闭”宿主页，不再重连，只给刷新与“回到 `/`”（不打开项目）；刷新即按地址栏重新打开项目，得到新代次；
 - 握手以 `wire-version` 被拒：转为版本不一致页；
 - 其它失败：继续退避。
@@ -87,6 +87,8 @@ owners:
     - **文字选择**：外框开着时，界面框架的文字（标题栏、标签、面包屑、导航、工具栏、按钮、菜单、状态栏、空态说明、书架）不能选中，像原生应用；内容可选、可复制：Markdown 正文（编辑器纸面里的不可编辑节点也算）与展示器、对话里的消息与工具输出、审批向导的命令与参数、上下文检查器与请求详情、代码块与详情对话框、设置项的名字、说明与值、批注意见、错误提示（`role="alert"`）与对话框的出错行、宿主页的文字、路径与命令输出。输入框、文本域与可编辑的正文照常能选、能编辑。通知、确认对话框与气泡面板不可选（复制原文走详情对话框）。HTML 预览的 iframe 是另一份文档，不受这条影响。没有能力标记（普通浏览器）时没有这条全局规则：框架控件自己声明不可选，内容自己声明可选，其余照浏览器默认（组件怎样声明见 [nb-ui 开发规范](../../../packages/nb-ui/docs/ui-development-spec.md)的“文字能否选中”）。
     - 静态加载页阶段还没有窗口按钮：整页是拖动区域，关闭用 Alt+F4 与任务栏。
 
+13. **说好的重启（planned）。** 引导应答另带服务端本次运行的 `runId` 与 `restartedFrom`（[`runtime.server-host`](server-host.md) 的“重启请求”；可选字段，协议版本不变）。窗口记下首次引导的 `runId`；重连时每次重取的引导里，最近一次取到的 `restartedFrom` 等于这个 `runId`、随后的握手发现服务端已换进程时，窗口先照“失败呈现”收集未保存的正文：没有时整页重新加载当前地址，不显示“服务端已重启”页；有时照旧显示该页与正文。其余情形照旧停在“服务端已重启”页：意外退出、桌面壳崩溃后的“重新启动服务”、开发模式改后端文件的重启（这几种 `restartedFrom` 为空），以及窗口来自更早的进程（连续两次重启，`restartedFrom` 对不上）。已知限制：未保存内容只认经 `windowRescueKey` 交出的，目前只有编辑器正文；Agent 输入框的草稿、填了一半的表单等在自动重新加载时丢失。
+
 **可分离的三条边界：**
 
 1. 浏览器与服务端之间的通信只经连接对象，服务端地址可配置；
@@ -105,7 +107,7 @@ owners:
 | 可用 | 插件集合变化 | 按依赖逆序停止、按依赖顺序启动受影响的浏览器入口 |
 | 可用（在线） | RPC 链路断开 | 离线：标注离线，按退避重连 |
 | 离线 | 重连到同一服务端进程 | 在线；重建订阅并 `onResync`（按当时的插件集合对齐随热插拔） |
-| 离线 | 重连发现服务端已换进程 | 服务端已重启页，只给刷新，不再重连 |
+| 离线 | 重连发现服务端已换进程 | 服务端已重启页，只给刷新，不再重连；说好的重启且没有未保存正文时整页重新加载（输出 13，planned） |
 | 离线 | 重连时 wire 版本不一致 | 版本不一致页 |
 | 离线 | 重连发现绑定的项目代次已结束 | 项目已关闭页，只给刷新与回到 `/`，不再重连 |
 | 可用 | 窗口关闭或刷新 | 尽力停止入口，关闭链路；服务端结算本窗口的在途请求与订阅 |
@@ -125,7 +127,7 @@ owners:
 - 启动必需的浏览器入口（例如 `nbook.workbench`）在本窗口激活失败：本窗口显示启动失败页并附原因，不挂载根组件；服务端与其它窗口不受影响。
 - 单个浏览器入口失败：只影响该入口；其它入口与窗口照常。
 - 远程服务链路断开：界面显示离线状态并持续退避重连，用户操作经远程服务调用时返回 `unavailable`。
-- 服务端已换进程：显示服务端已重启页，由用户刷新；不自动刷新，避免以后丢失页面上未保存的内容。开发模式改后端文件导致后端重启时同样出现这一页。
+- 服务端已换进程：显示服务端已重启页，由用户刷新；不自动刷新，避免以后丢失页面上未保存的内容。开发模式改后端文件导致后端重启时同样出现这一页。说好的重启见输出 13（planned）。
 - 无法打开项目：显示原因（服务端的说明）、重试与回到 `/`；不回退为不绑定项目的窗口。
 - 项目已关闭（宽限期满、项目子进程崩溃、服务端停止后又启动）：显示项目已关闭页，由用户刷新或回到 `/`；不把窗口改投新的项目代次。
 - 页面被强制卸载：不保证清理；服务端以链路断开为准（WebSocket ping 不回应时空闲 120 秒断开）。
@@ -158,6 +160,7 @@ owners:
 15. **关闭前询问。** 两个参与方，第一个询问用户：取消时回答 `deny`、第二个没有被调用；同意后两个都调用、回答 `allow`；询问期间在正文里打字不生效。原因是 `quit`、服务端报出一项在跑的工作时，页面提示并列出它，“取消”回答 `deny`；取不到工作时提示“无法确认”。第一个参与方在保存时壳结束这次询问：它的 `signal` abort，保存完成后第二个参与方没有被调用，页面上没有留下这次询问的对话框，壳没有收到回答。“项目已关闭”页上以 `quit` 询问：照样取工作并提示。
 16. **窗口外框。** 带能力标记打开工作台：只有窗口按钮，没有后备标题栏；标题栏空白处是拖动区域，菜单触发器、按钮、搜索、条目都不是；按钮贴住窗口右上角，右栏不压在它下面，两侧够宽时搜索在窗口正中。“页面不存在”：有后备标题栏，内容从 36px 处开始，视口没有滚动条。书架首页：没有后备标题栏，页面从窗口顶端开始，顶端 36px 的透明行是拖动区域、与窗口按钮同高，窗口按钮左边没有分隔线，滚动后这一行仍在顶端。点三个按钮，壳依次收到最小化、切换、关闭；壳推来最大化后按钮名是“还原”。关闭前询问开着时按钮照样能点。命令面板盖在标题栏上时不是拖动区域。不带标记时什么都不画，工作台占满视口。
 17. **文字选择。** 带能力标记打开工作台：编辑器标签、面包屑、Markdown 工具栏、面板头、状态栏与会话面板的空态说明选不中；Markdown 正文与其中不可编辑的原样块、设置项的名字与说明、打不开的文件的说明、“页面不存在”的标题能选中复制，双击标题选中词；设置的搜索框照常能输入、全选。对话里的回复与停靠区里审批向导的路径能选中。没有能力标记时，会话面板的空态说明能选中，编辑器标签、面包屑、工具栏、设置导航与小组标题、书架卡片仍选不中。
+18. **说好的重启（planned）。** 两个窗口打开同一个服务端，一个窗口的编辑器里有没保存的修改；When 经插件页立即重启；Then 没有未保存内容的窗口自动重新加载、进入新进程，另一个窗口停在“服务端已重启”页并列出那段正文；之后直接结束服务端进程再由托管者拉起（意外退出），两个窗口都停在“服务端已重启”页。
 
 Smoke：生产构建的服务端与本机 Chrome 运行场景 1、2、4、13 与协议不兼容（`bun run test:e2e`）；场景 6 的离线与重连部分、场景 8、9 由测试外壳与探针插件在本机 Chrome 上运行（`e2e/rpc.e2e.ts`）；场景 10、11 由测试外壳、探针插件的项目入口与真实项目子进程在本机 Chrome 上运行（`e2e/projects.e2e.ts`）；场景 3、5、7 与场景 6 的插件集合部分随懒激活与插件热插拔实现后补上。Electron 与 WebKitGTK 随桌面版删除，不再列入。 场景 16 由 `e2e/desktop-frame.e2e.ts` 在本机 Chrome 上运行（能力标记与壳由初始化脚本代替；拖动区域只断言计算样式，系统命中见 [`runtime.desktop-shell`](desktop-shell.md) 场景 15 的 Windows 证据）。场景 17 由 `e2e/text-selection.e2e.ts`（生产构建）与 `e2e/lab-agent-ui.e2e.ts` 的“桌面壳里的文字选择”（Lab 场景里的对话与停靠区）在本机 Chrome 上运行，判法是把含某段文案的文本节点整个选中、读用户能复制走的文字。
 
@@ -184,4 +187,4 @@ Smoke：生产构建的服务端与本机 Chrome 运行场景 1、2、4、13 与
 - 实现入口：[`web/main.ts`](../../../packages/neuro-book/src/web/main.ts)、[`web/boot.ts`](../../../packages/neuro-book/src/web/boot.ts)、[`web/mount.ts`](../../../packages/neuro-book/src/web/mount.ts)、[`web/router.ts`](../../../packages/neuro-book/src/web/router.ts)、[`web/host/window.ts`](../../../packages/neuro-book/src/web/host/window.ts)、[`web/host/endpoint-refresh.ts`](../../../packages/neuro-book/src/web/host/endpoint-refresh.ts)、[`web/host/connection.ts`](../../../packages/neuro-book/src/web/host/connection.ts)、[`web/host/close-query.ts`](../../../packages/neuro-book/src/web/host/close-query.ts)、[`shared/desktop-bridge.ts`](../../../packages/neuro-book/src/shared/desktop-bridge.ts)、nb-host [`web/remote-session.ts`](../../../packages/nb-host/src/web/remote-session.ts)、[`web/browser-host.ts`](../../../packages/nb-host/src/web/browser-host.ts)、[`web/rpc-socket.ts`](../../../packages/nb-host/src/web/rpc-socket.ts)、[`web/plugins.ts`](../../../packages/neuro-book/src/web/plugins.ts)、[`shared/browser-bootstrap.ts`](../../../packages/neuro-book/src/shared/browser-bootstrap.ts)、[`server/browser-bootstrap.ts`](../../../packages/neuro-book/src/server/browser-bootstrap.ts)
 - 合同测试：[`web/host/window-catalogs.test.ts`](../../../packages/neuro-book/src/web/host/window-catalogs.test.ts)、[`web/host/window.test.ts`](../../../packages/neuro-book/src/web/host/window.test.ts)、[`web/host/close-query.test.ts`](../../../packages/neuro-book/src/web/host/close-query.test.ts)、[`shared/desktop-bridge.test.ts`](../../../packages/neuro-book/src/shared/desktop-bridge.test.ts)、[`plugins/editor/window-close.test.ts`](../../../packages/neuro-book/src/plugins/editor/window-close.test.ts)、[`web/host/endpoint-refresh.test.ts`](../../../packages/neuro-book/src/web/host/endpoint-refresh.test.ts)、[`web/host/client-identity.dom.test.ts`](../../../packages/neuro-book/src/web/host/client-identity.dom.test.ts)、nb-host [`web/remote-session.test.ts`](../../../packages/nb-host/src/web/remote-session.test.ts)、[`web/rpc-socket.test.ts`](../../../packages/nb-host/src/web/rpc-socket.test.ts)、[`web/client-identity.test.ts`](../../../packages/nb-host/src/web/client-identity.test.ts)、[`web/browser-host.test.ts`](../../../packages/nb-host/src/web/browser-host.test.ts)、[`web/host/appearance-hint.dom.test.ts`](../../../packages/neuro-book/src/web/host/appearance-hint.dom.test.ts)、[`web/router.dom.test.ts`](../../../packages/neuro-book/src/web/router.dom.test.ts)、[`web/mount.dom.test.ts`](../../../packages/neuro-book/src/web/mount.dom.test.ts)、[`web/FailurePage.dom.test.ts`](../../../packages/neuro-book/src/web/FailurePage.dom.test.ts)、[`server/browser-bootstrap.test.ts`](../../../packages/neuro-book/src/server/browser-bootstrap.test.ts)、[`architecture.test.ts`](../../../packages/neuro-book/src/architecture.test.ts)
 - Smoke：[`e2e/browser-host.e2e.ts`](../../../packages/neuro-book/e2e/browser-host.e2e.ts)、[`e2e/projects.e2e.ts`](../../../packages/neuro-book/e2e/projects.e2e.ts)、[`e2e/rpc.e2e.ts`](../../../packages/neuro-book/e2e/rpc.e2e.ts)、[`e2e/desktop-close.e2e.ts`](../../../packages/neuro-book/e2e/desktop-close.e2e.ts)；Windows 实测：[`windows-shell-r2.txt`](../../../.agents/works/w00046-desktop-release/tasks/t08-desktop-shell/evidences/windows-shell-r2.txt)
-- 批准依据：消息目录索引、窗口取目录与 `catalog-unavailable` 依据[《界面文字的消息目录》](../../proposals/i18n-message-catalogs.md)（2026-10-27 接受）；[可扩展应用平台设计](../../proposals/extensible-application-platform.md) P7 与 P11（2026-09-28 启动流程走查批准同源部署加可分离边界与浏览器启动序列，风险门验证见 [G1 报告](../../../.agents/works/w00017-application-runtime-architecture/tasks/t27-platform-risk-gates/evidences/g1/REPORT.md)）；v2 的前端入口见 [NeuroBook v2：并排重建应用](../../proposals/neuro-book-v2-rebuild.md) 方案第 4 节与 [ADR 0023](../../adr/0023-v2-frontend-backend-stack.md)；项目绑定、无法打开项目页与项目已关闭页依据 [多实例运行时拓扑](../../proposals/multi-instance-runtime-topology.md) 第 3 节与开发者 2026-10-07 在 [t54 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t54-project-child-process/plan.md) 中的确认；加载页跟随上次的明暗（启动序列第 1 步、场景 13）为 [t79 计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t79-workbench-polish/plan.md)第二轮第 7 节，开发者 2026-10-12 确认；浏览器宿主中与应用无关的部分抽进 nb-host 依据 [ADR 0045](../../adr/0045-shared-host-packages-for-second-app.md)（开发者 2026-11-10 同意）。
+- 批准依据：消息目录索引、窗口取目录与 `catalog-unavailable` 依据[《界面文字的消息目录》](../../proposals/i18n-message-catalogs.md)（2026-10-27 接受）；[可扩展应用平台设计](../../proposals/extensible-application-platform.md) P7 与 P11（2026-09-28 启动流程走查批准同源部署加可分离边界与浏览器启动序列，风险门验证见 [G1 报告](../../../.agents/works/w00017-application-runtime-architecture/tasks/t27-platform-risk-gates/evidences/g1/REPORT.md)）；v2 的前端入口见 [NeuroBook v2：并排重建应用](../../proposals/neuro-book-v2-rebuild.md) 方案第 4 节与 [ADR 0023](../../adr/0023-v2-frontend-backend-stack.md)；项目绑定、无法打开项目页与项目已关闭页依据 [多实例运行时拓扑](../../proposals/multi-instance-runtime-topology.md) 第 3 节与开发者 2026-10-07 在 [t54 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t54-project-child-process/plan.md) 中的确认；加载页跟随上次的明暗（启动序列第 1 步、场景 13）为 [t79 计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t79-workbench-polish/plan.md)第二轮第 7 节，开发者 2026-10-12 确认；浏览器宿主中与应用无关的部分抽进 nb-host 依据 [ADR 0045](../../adr/0045-shared-host-packages-for-second-app.md)（开发者 2026-11-10 同意）。；说好的重启（输出 13、场景 18，planned）依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。
