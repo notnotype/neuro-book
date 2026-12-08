@@ -47,6 +47,6 @@ updated: 2026-12-08
   - 架构检查：`packages/nb-site-server/src/architecture.test.ts` + `tests/architecture.test.ts` 21/21 通过。
 - 生产上线验收：[`evidences/production-deploy-verification.txt`](evidences/production-deploy-verification.txt)（`nb-site:e7c6cb713` 4 模块 healthy、三主机隔离 404、OIDC 302 授权跳转、4 模块在线备份 `20261208T063626398Z`、真 Chromium 线上访问零错误）。
 
-## 后续事项
+## npm 首发与后续维护
 
-- `@notnotype/nb-markdown-core@0.1.0` 已通过 `NBOOK_TELEMETRY=off bun run release:smoke` 本地打包验证，完成浏览器 Web 2FA 确认后即可落 npm 首发并配置信任发布（见 ADR 0067）。
+- 2026-12-08：`@notnotype/nb-markdown-core@0.1.0` 已成功首发至 npm（shasum `20da8b7a96b0a2af3c2c0e716cbd8984957652c5`）；按 ADR 0067，请在 npm 包设置中配置 GitHub Actions Trusted Publishing，并在下一次发布 `@notnotype/nb-markdown` 前同步提升其版本号。
