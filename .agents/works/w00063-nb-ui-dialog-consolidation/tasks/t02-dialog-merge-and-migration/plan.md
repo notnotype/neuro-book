@@ -43,7 +43,7 @@
 
 工作方式：
 
-- **分支与 worktree**：Work 分支 `refactor/w00063-nb-ui-dialog-consolidation`，worktree `.worktree/w00063-nb-ui-dialog-consolidation`。
+- **分支与 worktree**：Work 分支 `refactor/w00063-t02-nb-ui-dialog-consolidation`，worktree `.worktree/w00063-t02-nb-ui-dialog-consolidation`。
 - **分工**：nb-ui、机检与改名由主会话做；调用处迁移按包分批派 Sonnet 编码子代理，主会话审 diff、跑验证。
 - **约束**：不 push。
 

@@ -46,8 +46,19 @@ updated: 2026-12-08
     - F15：解析模板时保留注释，显式声明 `vue`；
     - F18 到 F22：行为变化、规范条目、验收映射。
 - 规范 4.2 已加上书架两处的例外。
-- 还没有建 worktree，没有改代码。
+- S0（Sonnet 只读整理，2026-12-08）：
+  - 全仓库共 139 处弹窗调用。旧清单 77 处；补漏 62 处，其中 56 处要迁移或登记，llmlint 的 6 处用的是它自己的 `components/common/Dialog.vue`，不在范围内。要处理的合计 133 处。
+  - 补漏的分布：dev-panel 6、官方站小说前端 18、nb-story 6、nb-ui 自身 2、playground 1、Lab 与草稿 23。
+  - `AlertDialog` 用 `#trigger` 的只有 nb-story 问答页 1 处（另有 nb-ui 测试 2 个用例）；用 `#description` 的 2 处；没人传 `defaultOpen`。
+  - Spec 对照：
+    - 18 条要改，落在 8 个文件：`models/settings-pages.md`、`feedback/surveys.md`、`plot/author-ui.md`、`canon/author-ui.md`、`bots/bots.md`、`agent/profile-settings.md`、`ui/agent-conversation-view.md`、`workbench/files-explorer.md`；
+    - 12 条要看最后的归类；
+    - 另有两处迁移前就与实现不符：`plot/author-ui.md:127`、`:141` 写的是锚定浮层，实现是居中模态；`canon/author-ui.md:277` 待核。
+  - 全文在本地 `inventory-extra.txt`、`inventory-specs.txt`（与 t01 的清单放在一起）。
+  - 主会话按规则定：dev-panel、nb-story 是工具应用，不是给访客看的网页，按分工规则走，不算网页表单的例外；官方站小说前端算官方站，按例外处理。开发者有异议再改。
+- 改名脚本在本地 `/tmp/claude-w63/rename_dialog.py`：只改从 nb-ui 导入的 `Dialog`，跳过旧应用与 llmlint。dry run 命中 81 个文件、190 处标签。
+- worktree `.worktree/w00063-t02-nb-ui-dialog-consolidation` 已建，依赖已装；S1 在做。
 
 ## 下一步
 
-1. 建 worktree `.worktree/w00063-nb-ui-dialog-consolidation`（分支 `refactor/w00063-nb-ui-dialog-consolidation`），先派 S0 补全清单，同时开始 S1。
+1. 建 worktree `.worktree/w00063-t02-nb-ui-dialog-consolidation`（分支 `refactor/w00063-t02-nb-ui-dialog-consolidation`），先派 S0 补全清单，同时开始 S1。
