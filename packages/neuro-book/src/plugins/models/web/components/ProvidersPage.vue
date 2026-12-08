@@ -3,7 +3,7 @@ import {referenceOf, rolesUsing} from "@notnotype/nb-models/config";
 import type {ModelConfig} from "@notnotype/nb-models/config";
 import {PROVIDER_ICON_FILES} from "nbook/ui/provider-icons";
 import type {ModelRow, SnapshotProvider} from "@notnotype/nb-models/contract";
-import {AlertDialog, Button, EmptyState, IconButton, Select, Tooltip} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, EmptyState, IconButton, Popover, Select, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
@@ -216,28 +216,43 @@ watch(selected, stopDetect);
 onBeforeUnmount(stopDetect);
 
 // ---- 检测全部 ----
-/** 超过 `CHECK_CONFIRM_ABOVE` 个先确认：个数与“会产生真实调用”。确认的是这一份名单，检测的也是它。 */
+/**
+ * 超过 `CHECK_CONFIRM_ABOVE` 个先确认：个数与“会产生真实调用”。只是会花费用、不是收不回的操作，所以确认是贴在“检测全部”按钮上的
+ * 小浮层，不挡页面。确认的是这一份名单，检测的也是它。按钮在 `ProviderDetail` 里，浮层经 `anchor` 贴上去；是否要确认要先读完
+ * 名单才知道，所以由这里的点击处理决定开不开，不是触发器自己切换。
+ */
 const checkConfirm = ref<{provider: string; name: string; models: readonly string[]} | null>(null);
-const checkConfirmOpen = ref(false);
+const checkAnchor = ref<HTMLElement | null>(null);
 async function checkAll(provider: SnapshotProvider): Promise<void> {
+    // 浮层开着时再点按钮是收起它。
+    if (checkConfirm.value !== null) {
+        checkConfirm.value = null;
+        return;
+    }
     const models = await props.store.checkTargets(provider.id);
     if (models.length <= CHECK_CONFIRM_ABOVE) {
         void props.store.checkAll(provider.id, models);
         return;
     }
+    checkAnchor.value = page.value?.querySelector<HTMLElement>("[data-models-check-all]") ?? null;
+    if (checkAnchor.value === null) return;
     checkConfirm.value = {provider: provider.id, name: provider.name, models};
-    checkConfirmOpen.value = true;
 }
 function confirmCheckAll(): void {
     const target = checkConfirm.value;
-    if (target !== null) void props.store.checkAll(target.provider, target.models);
-}
-/** 对话框没有触发器：关上后焦点回到模型区头上（确认了就是“取消检测”，取消了就是“检测全部”）。 */
-async function onCheckConfirmClosed(): Promise<void> {
     checkConfirm.value = null;
+    if (target === null) return;
+    void props.store.checkAll(target.provider, target.models);
+    focusCheckButton();
+}
+/** 浮层关上不还焦点：确认了模型区头上是“取消检测”，收起了是“检测全部”，都回到那里。 */
+async function focusCheckButton(): Promise<void> {
     await nextTick();
     page.value?.querySelector<HTMLElement>("[data-models-cancel], [data-models-check-all]")?.focus();
 }
+watch(selected, () => {
+    checkConfirm.value = null;
+});
 
 /** 模型行转回设置的形状（启用开关只改 `enabled`，其余照原样；服务端会去掉来源模型没改过的字段）。 */
 function configOf(model: ModelRow, enabled: boolean): ModelConfig {
@@ -321,7 +336,19 @@ watch([editProvider, editModel], ([provider, model]) => {
     if (provider === null || (editTarget.value.model !== null && model === null)) editTarget.value = null;
 });
 
+const editWindow = ref<InstanceType<typeof ModelEditDialog> | null>(null);
+/**
+ * 窗口只有一个实例，同一时刻编辑一个模型：再点同一个模型只把窗口提到最上；点了别的模型而当前草稿有改动时也只提到最上、不换内容
+ * （要换，用户先存或放弃）；没有改动才换到新模型。
+ */
 function openEdit(provider: string, model: string | null): void {
+    const open = editTarget.value;
+    if (open !== null) {
+        if ((open.provider === provider && open.model === model) || editWindow.value?.dirty === true) {
+            editWindow.value?.raise();
+            return;
+        }
+    }
     editError.value = "";
     editTarget.value = {provider, model};
     void props.store.loadRows(provider);
@@ -342,6 +369,10 @@ async function saveModel(model: ModelConfig): Promise<void> {
 
 // ---- 管理模型 ----
 const managing = ref(false);
+/** 窗口管理着的服务商（按 id：窗口开着时用户可以去选别家，窗口不跟着换）。 */
+const manageId = ref<string | null>(null);
+const manageProvider = computed(() => providers.value.find((provider) => provider.id === manageId.value) ?? null);
+const manageWindow = ref<InstanceType<typeof ManageModelsDialog> | null>(null);
 const candidates = ref<readonly ModelCandidate[] | null>(null);
 const manageError = ref("");
 const manageBusy = ref(false);
@@ -365,7 +396,16 @@ async function loadCandidates(provider: SnapshotProvider): Promise<void> {
 /** 打开“管理模型”时这家列表里的模型：“完成”只提交相对它的改动，打开期间别处加的模型不会被当成“要移出”。 */
 const manageOpenedWith = ref<readonly string[]>([]);
 
+/**
+ * 窗口只有一个实例，同一时刻管理一家：再点同一家只把窗口提到最上；点了别家而当前有没提交的加减时也只提到最上、不换内容
+ * （要换，用户先完成或放弃）；没有改动才换到新的一家。
+ */
 function openManage(provider: SnapshotProvider): void {
+    if (managing.value && (manageId.value === provider.id || manageWindow.value?.dirty === true)) {
+        manageWindow.value?.raise();
+        return;
+    }
+    manageId.value = provider.id;
     manageOpenedWith.value = props.store.rowsOf(provider.id).rows.map((model) => model.id);
     managing.value = true;
     void loadCandidates(provider);
@@ -374,9 +414,9 @@ function openManage(provider: SnapshotProvider): void {
 watch(managing, (open) => {
     if (!open) manageToken += 1;
 });
-// 管理着的服务商被别处删了：关掉对话框（否则选中另一家时它会带着上一家的候选自己弹出来）。
-watch(current, (provider, previous) => {
-    if (managing.value && provider?.id !== previous?.id) managing.value = false;
+// 管理着的服务商被别处删了：关掉窗口。
+watch(manageProvider, (provider) => {
+    if (managing.value && provider === null) managing.value = false;
 });
 
 async function applyManage(provider: SnapshotProvider, change: {add: ModelCandidate[]; remove: string[]}): Promise<void> {
@@ -584,6 +624,8 @@ function focusVisible(selectors: readonly string[]): void {
         <AddProviderDialog v-model:open="adding" :templates="templates" :added="addedTemplates" :error="addError" :busy="addBusy" @add="addProvider" />
         <ModelEditDialog
             v-if="editProvider !== null"
+            ref="editWindow"
+            :key="`${editTarget?.provider}/${editTarget?.model ?? ''}`"
             :open="editTarget !== null"
             :model="editModel"
             :taken-ids="editRows.map((model) => model.id)"
@@ -593,27 +635,32 @@ function focusVisible(selectors: readonly string[]): void {
             @save="saveModel"
         />
         <ManageModelsDialog
-            v-if="current !== null"
+            v-if="manageProvider !== null"
+            ref="manageWindow"
+            :key="manageProvider.id"
             v-model:open="managing"
-            :provider-name="current.name"
+            :provider-name="manageProvider.name"
             :candidates="candidates"
             :current="manageOpenedWith"
-            :role-usage="roleUsage(current)"
+            :role-usage="roleUsage(manageProvider)"
             :error="manageError"
             :busy="manageBusy"
-            @done="(change) => applyManage(current!, change)"
+            @done="(change) => applyManage(manageProvider!, change)"
         />
-        <AlertDialog
+        <Popover
             v-if="checkConfirm !== null"
-            v-model:open="checkConfirmOpen"
-            :title="text('models.confirmCheckAll.title', {count: String(checkConfirm.models.length), provider: checkConfirm.name})"
-            :description="text('models.confirmCheckAll.description', {concurrency: String(CHECK_CONCURRENCY)})"
-            :confirm-label="text('models.confirmCheckAll.action')"
-            tone="neutral"
-            data-check-all-confirm
-            @confirm="confirmCheckAll"
-            @closed="onCheckConfirmClosed"
-        />
+            :open="true"
+            :anchor="checkAnchor"
+            :label="text('models.confirmCheckAll.title', {count: String(checkConfirm.models.length), provider: checkConfirm.name})"
+            align="end"
+            @update:open="(value: boolean) => { if (!value) checkConfirm = null; }"
+        >
+            <div class="providers-page__check-confirm" data-check-all-confirm>
+                <p class="providers-page__check-title">{{ text("models.confirmCheckAll.title", {count: String(checkConfirm.models.length), provider: checkConfirm.name}) }}</p>
+                <p class="providers-page__check-description">{{ text("models.confirmCheckAll.description", {concurrency: String(CHECK_CONCURRENCY)}) }}</p>
+                <Button size="sm" variant="primary" data-check-all-start @click="confirmCheckAll">{{ text("models.confirmCheckAll.action") }}</Button>
+            </div>
+        </Popover>
         <AlertDialog v-if="removeTarget !== null" v-model:open="removing" :title="text('remove.title', {name: removeTarget.name})" :description="removeDescription" :confirm-label="text('remove.confirm')" @confirm="removeProvider" @closed="onRemoveClosed" />
     </div>
 </template>
@@ -655,6 +702,30 @@ function focusVisible(selectors: readonly string[]): void {
 
 .providers-page__picker {
     display: none;
+}
+
+/* 贴在“检测全部”上的确认浮层：说明折行，按钮靠右。 */
+.providers-page__check-confirm {
+    display: flex;
+    max-width: 320px;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-2);
+}
+
+.providers-page__check-title,
+.providers-page__check-description {
+    align-self: stretch;
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
+.providers-page__check-title {
+    font-weight: var(--weight-strong);
+}
+
+.providers-page__check-description {
+    color: var(--text-muted);
 }
 
 /* 页面不到 600px：左栏收成顶上的下拉加“添加”（输出 1）。 */

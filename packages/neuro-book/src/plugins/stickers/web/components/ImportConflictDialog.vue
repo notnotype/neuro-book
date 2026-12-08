@@ -32,6 +32,7 @@ const note = computed(() => (props.status !== "" ? props.status : props.canRepla
 </script>
 
 <template>
+    <!-- 挡页面：确认，覆盖已有表情包收不回；“另存”与“覆盖”两个出口都要在框里等结果并写失败原因，AlertDialog 的第三个出口不支持 run，暂不能换成品 -->
     <ModalDialog
         :open="open"
         size="sm"

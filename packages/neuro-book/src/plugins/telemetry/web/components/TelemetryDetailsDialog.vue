@@ -14,6 +14,7 @@ const SUMMARY = ["basic", "heartbeat", "usage", "never", "server"] as const;
 </script>
 
 <template>
+    <!-- 挡页面：只看，只读一段说明；首次启动向导（本身挡页面）里也会打开它，浮动窗口落在模态之下用不了 -->
     <ModalDialog v-model:open="open" size="md" :width="560" :title="text('notice.full.title')" data-telemetry-details-dialog>
         <div class="telemetry-details">
             <p v-for="line in SUMMARY" :key="line">{{ text(`notice.full.summary.${line}`) }}</p>

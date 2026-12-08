@@ -271,24 +271,27 @@ describe("协议检测（输出 21）", () => {
 });
 
 describe("检测全部", () => {
-    it("超过 20 个先确认个数，确认后检测的正是这一份、进度写已检几个，取消则什么都不发、焦点回到按钮", async () => {
+    it("超过 20 个先在按钮旁确认个数，确认后检测的正是这一份、进度写已检几个；收起则什么都不发、不挡页面", async () => {
         const many = generatedRows(25);
         const {store} = await render({rows: {...SAMPLE_ROWS, deepseek: many}, slowWrites: true});
         await waitUntil("模型行读到", () => store.rowsOf("deepseek").rows.length === 25, {timeoutMs: 10_000});
 
         query<HTMLButtonElement>("[data-models-check-all]").click();
-        await waitUntil("确认对话框", () => document.querySelector("[role='alertdialog']") !== null, {timeoutMs: 10_000});
-        expect(query("[role='alertdialog']").textContent).toContain("检测DeepSeek的 25 个模型？");
-        expect(query("[role='alertdialog']").textContent).toContain("同时检测 4 个");
-        const button = (label: string): HTMLButtonElement => [...document.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((item) => item.textContent?.trim() === label)!;
-        button("取消").click();
-        await waitUntil("对话框关上、焦点回到按钮", () => document.querySelector("[role='alertdialog']") === null && document.activeElement?.hasAttribute("data-models-check-all") === true, {timeoutMs: 10_000});
+        await waitUntil("确认浮层", () => document.querySelector("[data-check-all-confirm]") !== null, {timeoutMs: 10_000});
+        expect(query("[data-check-all-confirm]").textContent).toContain("检测DeepSeek的 25 个模型？");
+        expect(query("[data-check-all-confirm]").textContent).toContain("同时检测 4 个");
+        // 浮层不挡页面：没有确认框，页面上的按钮照常能点。
+        expect(document.querySelector("[role='alertdialog']")).toBeNull();
+        // 再点一次“检测全部”收起浮层，什么都不发。
+        query<HTMLButtonElement>("[data-models-check-all]").click();
+        await waitUntil("浮层收起", () => document.querySelector("[data-check-all-confirm]") === null, {timeoutMs: 10_000});
         expect(many.some((row) => store.checks.has(checkKey("deepseek", row.id)))).toBe(false);
 
         query<HTMLButtonElement>("[data-models-check-all]").click();
-        await waitUntil("确认对话框", () => document.querySelector("[role='alertdialog']") !== null, {timeoutMs: 10_000});
-        button("检测").click();
+        await waitUntil("确认浮层", () => document.querySelector("[data-check-all-confirm]") !== null, {timeoutMs: 10_000});
+        query<HTMLButtonElement>("[data-check-all-start]").click();
         await waitUntil("进度写已检几个", () => /^已检 [1-9]\d* \/ 共 25$/u.test(document.querySelector("[data-models-check-progress]")?.textContent?.trim() ?? ""), {timeoutMs: 10_000});
+        expect(document.querySelector("[data-check-all-confirm]")).toBeNull();
         expect(query("[data-models-check-announce]").textContent).toBe("正在检测 25 个模型");
         await waitUntil("全部检完", () => many.every((row) => store.checks.get(checkKey("deepseek", row.id))?.status === "done"), {timeoutMs: 10_000});
         expect(store.checkRuns.has("deepseek")).toBe(false);
@@ -301,7 +304,7 @@ describe("检测全部", () => {
         const {store} = await render();
         query<HTMLButtonElement>("[data-models-check-all]").click();
         await waitUntil("两个都检完", () => store.checks.get(checkKey("deepseek", "deepseek-flash"))?.status === "done" && store.checks.get(checkKey("deepseek", "deepseek-pro"))?.status === "done", {timeoutMs: 10_000});
-        expect(document.querySelector("[role='alertdialog']")).toBeNull();
+        expect(document.querySelector("[data-check-all-confirm]")).toBeNull();
     });
 });
 
@@ -391,5 +394,39 @@ describe("列表里没有的已配置模型（决定 30）", () => {
         await waitUntil("行出来", () => document.querySelector("[data-model-row='deepseek-v4-flash']") !== null);
         expect(query("[data-model-row='deepseek-v4-flash'] [data-model-unlisted]").textContent?.trim()).toBe("列表里没有");
         expect(document.querySelectorAll("[data-model-unlisted]")).toHaveLength(1);
+    });
+});
+
+describe("模型编辑窗口（一个窗口、同一时刻编辑一个模型）", () => {
+    const editButton = (name: string): HTMLButtonElement => query<HTMLButtonElement>(`button[aria-label='编辑 ${name}']`);
+    const editWindows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-model-edit-dialog]")];
+    const discardConfirm = (): HTMLElement | null => document.querySelector<HTMLElement>("[role=alertdialog]");
+    const idInput = (): HTMLInputElement => query<HTMLInputElement>("[data-model-edit-dialog] [data-field='id'] input, [data-model-edit-dialog] input[data-field='id']");
+
+    it("再点同一个模型不开第二个窗口；没改动时点别的模型换到它；有改动时只提到最上、不换内容", async () => {
+        await render();
+        await waitUntil("选中 DeepSeek", () => selected() === "deepseek", {timeoutMs: 10_000});
+        await waitUntil("模型行画出", () => document.querySelector("button[aria-label='编辑 DeepSeek Flash']") !== null, {timeoutMs: 10_000});
+
+        editButton("DeepSeek Flash").click();
+        await waitUntil("编辑窗口打开", () => editWindows().length === 1);
+        expect(idInput().value).toBe("deepseek-flash");
+        editButton("DeepSeek Flash").click();
+        await flushPromises();
+        expect(editWindows()).toHaveLength(1);
+
+        // 没改动：换到另一个模型。
+        editButton("DeepSeek Pro").click();
+        await waitUntil("换到 Pro", () => editWindows().length === 1 && idInput().value === "deepseek-pro");
+
+        // 改了名称：再点别的模型只提到最上，内容与草稿都留着。
+        const name = query<HTMLInputElement>("[data-model-edit-dialog] [data-field='name'] input, [data-model-edit-dialog] input[data-field='name']");
+        await type(name, "我的 Pro");
+        editButton("DeepSeek Flash").click();
+        await flushPromises();
+        expect(editWindows()).toHaveLength(1);
+        expect(idInput().value).toBe("deepseek-pro");
+        expect(name.value).toBe("我的 Pro");
+        expect(discardConfirm()).toBeNull();
     });
 });

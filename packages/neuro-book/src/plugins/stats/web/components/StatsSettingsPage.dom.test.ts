@@ -1,6 +1,6 @@
 /**
- * 设置里的“统计”页（docs/specs/stats/local.md 输出 14）：确认之后才清除，行下写进行中与结果；取消不清除；失败按失败码写原因、可以
- * 再点。清除函数是这里给的：页面只管确认与结果，真的清除在 `stats.test.ts`，真实窗口里的一遍在 `e2e/stats-view.e2e.ts`。
+ * 设置里的“统计”页（docs/specs/stats/local.md 输出 14）：确认之后才清除，进行中与失败原因写在确认框里、成功后行下写已清除；取消不清除；失败按失败码写原因、可以
+ * 在同一个框里再点。清除函数是这里给的：页面只管确认与结果，真的清除在 `stats.test.ts`，真实窗口里的一遍在 `e2e/stats-view.e2e.ts`。
  */
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -36,6 +36,7 @@ async function render(results: StatsClearResult[]) {
     const root = wrapper.element as HTMLElement;
     const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>("[role='alertdialog']");
     const status = (): string | undefined => root.querySelector<HTMLElement>("[data-stats-clear-status]")?.dataset["statsClearStatus"];
+    const failure = (): string => dialog()?.querySelector<HTMLElement>("[data-alert-failure]")?.textContent?.trim() ?? "";
     const statusText = (): string => root.querySelector("[data-settings-action-status]")?.textContent?.trim() ?? "";
     const open = async (): Promise<HTMLElement> => {
         root.querySelector<HTMLElement>("[data-stats-clear]")!.click();
@@ -47,11 +48,11 @@ async function render(results: StatsClearResult[]) {
         pending.shift()?.(results.shift() ?? {ok: true});
         await flushPromises();
     };
-    return {root, dialog, status, statusText, open, buttons, settle, calls: () => calls};
+    return {root, dialog, failure, status, statusText, open, buttons, settle, calls: () => calls};
 }
 
 describe("设置里的“统计”页", () => {
-    it("点“清除…”先弹确认框；确认后清除，行下先写正在清除，成功写已清除", async () => {
+    it("点“清除…”先弹确认框；确认后清除，框里等结果，成功后框关上、行下写已清除", async () => {
         const page = await render([{ok: true}]);
         expect(page.status()).toBe("idle");
         const dialog = await page.open();
@@ -60,9 +61,10 @@ describe("设置里的“统计”页", () => {
 
         const confirm = page.buttons(dialog).find((button) => button.textContent?.trim() === "清除")!;
         confirm.click();
-        await waitUntil("进入清除中", () => page.status() === "running");
-        expect(page.calls()).toBe(1);
-        expect(page.statusText()).toBe("正在清除…");
+        await waitUntil("开始清除", () => page.calls() === 1);
+        // 等结果期间框还开着，行下还没有结果。
+        expect(page.dialog()).not.toBeNull();
+        expect(page.status()).toBe("idle");
 
         await page.settle();
         expect(page.status()).toBe("done");
@@ -86,30 +88,31 @@ describe("设置里的“统计”页", () => {
         expect(page.status()).toBe("idle");
     });
 
-    it("失败时按失败码写原因，可以再点一次", async () => {
+    it("失败时按失败码写在确认框里，框不关，可以在同一个框里再点", async () => {
         const page = await render([{ok: false, code: "stats_unavailable"}, {ok: false, code: "unavailable"}, {ok: true}]);
-        const confirmIn = (dialog: HTMLElement): HTMLElement => page.buttons(dialog).find((button) => button.textContent?.trim() === "清除")!;
+        const dialog = await page.open();
+        const confirm = (): HTMLElement => page.buttons(page.dialog()!).find((button) => button.textContent?.trim() === "清除")!;
 
-        confirmIn(await page.open()).click();
-        await waitUntil("进入清除中", () => page.status() === "running");
+        confirm().click();
+        await waitUntil("开始清除", () => page.calls() === 1);
         await page.settle();
-        expect(page.status()).toBe("failed");
-        const unavailable = page.statusText();
+        await waitUntil("框里写出原因", () => page.failure() !== "");
+        const unavailable = page.failure();
         expect(unavailable).not.toContain("stats_unavailable");
-        await waitUntil("确认框关上", () => page.dialog() === null);
+        expect(page.dialog()).toBe(dialog);
+        expect(page.status()).toBe("idle");
 
-        confirmIn(await page.open()).click();
-        await waitUntil("进入清除中", () => page.status() === "running");
+        confirm().click();
+        await waitUntil("再次开始清除", () => page.calls() === 2);
         await page.settle();
-        expect(page.status()).toBe("failed");
         // 连不上本机服务与统计不可用是两种原因。
-        expect(page.statusText()).not.toBe(unavailable);
-        await waitUntil("确认框关上", () => page.dialog() === null);
+        await waitUntil("换成另一种原因", () => page.failure() !== "" && page.failure() !== unavailable);
+        expect(page.status()).toBe("idle");
 
-        confirmIn(await page.open()).click();
-        await waitUntil("进入清除中", () => page.status() === "running");
+        confirm().click();
+        await waitUntil("第三次开始清除", () => page.calls() === 3);
         await page.settle();
+        await waitUntil("确认框关上", () => page.dialog() === null);
         expect(page.status()).toBe("done");
-        expect(page.calls()).toBe(3);
     });
 });

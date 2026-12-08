@@ -114,6 +114,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "restart.title": {"zh-CN": "立即重启", "en-US": "Restart now"},
     "restart.body": {"zh-CN": "这些工作正在进行，重启会中断它们。", "en-US": "These tasks are running and a restart will interrupt them."},
     "restart.confirm": {"zh-CN": "仍然重启", "en-US": "Restart anyway"},
+    "restart.workChanged": {"zh-CN": "又有新的工作开始了，上面是最新的清单。", "en-US": "More work started in the meantime. The list above is up to date."},
     "restart.work.inProject": {"zh-CN": "{project}：{work}", "en-US": "{project}: {work}"},
     "restart.work.pluginUnknown": {"zh-CN": "{plugin} 的工作没有取到", "en-US": "Tasks of {plugin} could not be read"},
     "restart.work.projectUnknown": {"zh-CN": "项目“{project}”的工作没有取到", "en-US": "Tasks of project {project} could not be read"},
