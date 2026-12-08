@@ -11,9 +11,12 @@ import {join, resolve} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {BROWSER_BOOTSTRAP_PATH} from "../../shared/browser-bootstrap";
+import {requestRestart} from "../testing/restart-client";
 import {spawnBackend} from "./backend-process";
+import type {BackendProcess} from "./backend-process";
 import {createDevSupervisor} from "./supervisor";
-import type {DevEvent, DevSupervisor} from "./supervisor";
+import type {DevEvent, DevSupervisor, LaunchReason} from "./supervisor";
 
 const PACKAGE_ROOT = resolve(import.meta.dir, "../../..");
 const FIXTURE = join(PACKAGE_ROOT, "src/server/testing/fixture-entry.ts");
@@ -23,6 +26,8 @@ let port = 0;
 /** 下一次启动的后端加载哪些测试插件：模拟“改了后端文件，新代码启动失败或会崩溃”。 */
 let plugins = "";
 let events: DevEvent[] = [];
+/** 每次启动的由来，按先后。 */
+let reasons: LaunchReason[] = [];
 const backendOutput: string[] = [];
 
 beforeAll(async () => {
@@ -36,6 +41,7 @@ afterAll(async () => {
 beforeEach(async () => {
     plugins = "";
     events = [];
+    reasons = [];
     const probe = Bun.serve({hostname: "127.0.0.1", port: 0, fetch: () => new Response()});
     port = probe.port as number;
     await probe.stop(true);
@@ -66,12 +72,15 @@ function supervisorWith(clock: ReturnType<typeof manualClock>): DevSupervisor {
     return createDevSupervisor({
         clock,
         onEvent: (event) => events.push(event),
-        launch: () => spawnBackend({
-            command: [process.execPath, FIXTURE, "--stop-stdin"],
-            cwd: PACKAGE_ROOT,
-            env: {...process.env, NBOOK_STATE_ROOT: join(tmp, "state"), NBOOK_PORT: String(port), NBOOK_RPC_PORT: "0", NBOOK_WEB_ROOT: "", NBOOK_TEST_PLUGINS: plugins},
-            output: (line) => backendOutput.push(line),
-        }),
+        launch: (reason) => {
+            reasons.push(reason);
+            return spawnBackend({
+                command: [process.execPath, FIXTURE, "--stop-stdin"],
+                cwd: PACKAGE_ROOT,
+                env: {...process.env, NBOOK_STATE_ROOT: join(tmp, "state"), NBOOK_PORT: String(port), NBOOK_RPC_PORT: "0", NBOOK_WEB_ROOT: "", NBOOK_TEST_PLUGINS: plugins},
+                output: (line) => backendOutput.push(line),
+            }, reason);
+        },
     });
 }
 
@@ -189,4 +198,143 @@ describe("开发监督进程：后端重启", () => {
         expect(await supervisor.admit()).toBe("stopping");
         expect(supervisor.phase).toBe("stopped");
     }, 30_000);
+});
+
+/** 页面引导里的上一次运行 id（`--restarted` 带来的 `restartedFrom`），即后端是否知道自己是被说好的重启接上的。 */
+async function restartedFrom(url: string): Promise<string | null> {
+    const body = await (await fetch(new URL(BROWSER_BOOTSTRAP_PATH, url))).json() as {restartedFrom?: string | null};
+    return body.restartedFrom ?? null;
+}
+
+describe("开发监督进程：后端说好的重启（退出码 77）", () => {
+    it("插件管理请求立即重启：不进等待改动，立即再启动一个带 --restarted 的后端接上同一端口；文件改动的重启不带", async () => {
+        const clock = manualClock();
+        const supervisor = supervisorWith(clock);
+        supervisor.start();
+        await untilCount("backend-ready", 1);
+        const first = events.find((event) => event.type === "backend-ready");
+        const firstUrl = first?.type === "backend-ready" ? first.url : "";
+        const firstRun = await runIdOf(firstUrl);
+        expect(await restartedFrom(firstUrl)).toBeNull();
+
+        expect((await requestRestart(firstUrl)).ok).toBe(true);
+        await untilCount("backend-ready", 2);
+        expect(types()).toEqual(["backend-starting", "backend-ready", "backend-exited", "backend-starting", "backend-ready"]);
+        expect(events[2]).toMatchObject({type: "backend-exited", exitCode: 77, expected: true});
+        expect(reasons).toEqual(["start", "restart"]);
+        expect(await supervisor.admit()).toBe("open");
+        const second = events.filter((event) => event.type === "backend-ready")[1];
+        const secondUrl = second?.type === "backend-ready" ? second.url : "";
+        expect(secondUrl).toBe(firstUrl);
+        expect(await restartedFrom(secondUrl)).toBe(firstRun);
+
+        supervisor.notifyChange("server/a.ts");
+        clock.fire();
+        await untilCount("backend-ready", 3);
+        expect(reasons).toEqual(["start", "restart", "change"]);
+        expect(await restartedFrom(secondUrl)).toBeNull();
+        expect(await supervisor.stop()).toBe(0);
+    }, 60_000);
+
+    it("重启之后结束会话：有序停止，结果为 0，不再启动", async () => {
+        const supervisor = supervisorWith(manualClock());
+        supervisor.start();
+        await untilCount("backend-ready", 1);
+        const first = events.find((event) => event.type === "backend-ready");
+        expect((await requestRestart(first?.type === "backend-ready" ? first.url : "")).ok).toBe(true);
+        await untilCount("backend-starting", 2);
+        // 新后端还在启动时停止请求到了：它照常有序停止，之后不会有第三个。
+        expect(await supervisor.stop()).toBe(0);
+        expect(count("backend-starting")).toBe(2);
+        expect(supervisor.phase).toBe("stopped");
+    }, 60_000);
+});
+
+async function runIdOf(url: string): Promise<string> {
+    const body = await (await fetch(new URL(BROWSER_BOOTSTRAP_PATH, url))).json() as {runId: string};
+    return body.runId;
+}
+
+/** 手动结算的后端替身：测退出码在各状态下的归类，不用起真进程。 */
+function fakeBackend(pid: number) {
+    const ready = Promise.withResolvers<string>();
+    const exited = Promise.withResolvers<number | null>();
+    ready.promise.catch(() => undefined);
+    let stops = 0;
+    const backend: BackendProcess = {
+        pid,
+        ready: ready.promise,
+        exited: exited.promise,
+        requestStop: () => void (stops += 1),
+        kill: () => exited.resolve(null),
+    };
+    return {backend, becomeReady: () => ready.resolve("http://127.0.0.1:1/"), exit: (code: number | null) => exited.resolve(code), stops: () => stops};
+}
+
+describe("开发监督进程：退出码 77 在各状态下的归类（替身后端）", () => {
+    function withFakes() {
+        const fakes: Array<ReturnType<typeof fakeBackend>> = [];
+        const launched: LaunchReason[] = [];
+        const log: DevEvent[] = [];
+        const clock = manualClock();
+        const supervisor = createDevSupervisor({
+            clock,
+            onEvent: (event) => log.push(event),
+            launch: (reason) => {
+                launched.push(reason);
+                const fake = fakeBackend(100 + fakes.length);
+                fakes.push(fake);
+                return fake.backend;
+            },
+        });
+        return {supervisor, clock, fakes, launched, log};
+    }
+
+    it("重启（文件改动）期间旧后端以 77 退出：与 0 相同，新后端不带 --restarted", async () => {
+        const {supervisor, clock, fakes, launched} = withFakes();
+        supervisor.start();
+        fakes[0]?.becomeReady();
+        await waitUntil("运行中", () => supervisor.phase === "running", {timeoutMs: 5_000});
+        supervisor.notifyChange("a.ts");
+        clock.fire();
+        expect(supervisor.phase).toBe("restarting");
+        fakes[0]?.exit(77);
+        await waitUntil("新后端启动", () => fakes.length === 2, {timeoutMs: 5_000});
+        expect(launched).toEqual(["start", "change"]);
+    });
+
+    it("启动中（就绪前）以 77 退出：算启动失败，等待改动，不重启", async () => {
+        const {supervisor, fakes, launched, log} = withFakes();
+        supervisor.start();
+        fakes[0]?.exit(77);
+        await waitUntil("进入等待", () => supervisor.phase === "waiting", {timeoutMs: 5_000});
+        expect(log.at(-1)).toMatchObject({type: "backend-start-failed", exitCode: 77});
+        expect(launched).toEqual(["start"]);
+    });
+
+    it("结束会话时后端以 77 退出（撞在自己的重启上）：结果为 0；重启后的新后端被停止时同样不再启动", async () => {
+        const {supervisor, fakes, launched} = withFakes();
+        supervisor.start();
+        fakes[0]?.becomeReady();
+        await waitUntil("运行中", () => supervisor.phase === "running", {timeoutMs: 5_000});
+        fakes[0]?.exit(77);
+        await waitUntil("以重启为由再启动", () => fakes.length === 2, {timeoutMs: 5_000});
+        expect(launched).toEqual(["start", "restart"]);
+        const stopped = supervisor.stop();
+        expect(fakes[1]?.stops()).toBe(1);
+        fakes[1]?.exit(77);
+        expect(await stopped).toBe(0);
+        expect(fakes.length).toBe(2);
+    });
+
+    it("停止中旧后端以 77 退出：不再启动，结果为 0", async () => {
+        const {supervisor, fakes, launched} = withFakes();
+        supervisor.start();
+        fakes[0]?.becomeReady();
+        await waitUntil("运行中", () => supervisor.phase === "running", {timeoutMs: 5_000});
+        const stopped = supervisor.stop();
+        fakes[0]?.exit(77);
+        expect(await stopped).toBe(0);
+        expect(launched).toEqual(["start"]);
+    });
 });

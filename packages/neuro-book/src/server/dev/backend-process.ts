@@ -46,9 +46,14 @@ export class BackendStartError extends Error {
     }
 }
 
-export function spawnBackend(spec: BackendSpec): BackendProcess {
+/**
+ * 启动后端。命令之后总追加 `--restart-supervised`（有监督进程在，后端才接受“立即重启”）；监督进程因后端自己
+ * 要求重启（退出码 77）而再启动时另加 `--restarted`，让新后端知道要接上上一个的认领与端口。
+ */
+export function spawnBackend(spec: BackendSpec, reason: "start" | "change" | "restart" = "start"): BackendProcess {
     const output = spec.output ?? forwardToOwnOutput;
-    const child = Bun.spawn([...spec.command], {cwd: spec.cwd, env: {...spec.env}, stdin: "pipe", stdout: "pipe", stderr: "pipe"});
+    const command = [...spec.command, "--restart-supervised", ...(reason === "restart" ? ["--restarted"] : [])];
+    const child = Bun.spawn(command, {cwd: spec.cwd, env: {...spec.env}, stdin: "pipe", stdout: "pipe", stderr: "pipe"});
     const ready = Promise.withResolvers<string>();
     // 调用方可能只关心 exited（例如启动中就被要求停止）；没有人等 ready 时它的 reject 不算未处理。
     ready.promise.catch(() => undefined);

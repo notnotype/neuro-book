@@ -5,7 +5,14 @@
  * 状态：starting → running；改动（去抖后）→ restarting：经标准输入停止旧进程、等它退出，再启动新进程；
  * 启动失败或意外退出 → waiting，下一次改动直接启动；stop() 之后 → stopped，不再启动。
  * restarting 期间的新改动不追加重启：新进程启动时读到的已经是最新文件。
+ *
+ * 退出码 77 是后端说好的重启（插件管理的“立即重启”，runtime.server-host）：运行中收到它不进 waiting，
+ * 立即以 `restart` 为由再启动一个，让新进程带 `--restarted` 接上上一个的端口与认领；它不是故障，所以事件里
+ * `expected` 为 true。restarting 期间退出码 77 与 0 同样对待：那是改动触发的重启，新进程不带 `--restarted`。
+ * 启动失败（就绪前退出）不论退出码都进 waiting，不循环重启。
  */
+
+import {RESTART_EXIT_CODE} from "@notnotype/nb-host/server";
 
 import type {BackendProcess} from "./backend-process";
 
@@ -26,8 +33,11 @@ export type GateDecision = "open" | "unavailable" | "stopping";
 
 export type DevPhase = "starting" | "running" | "restarting" | "waiting" | "stopping" | "stopped";
 
+/** 这次启动的由来：会话开始、文件改动、后端自己要求的重启（退出码 77）。 */
+export type LaunchReason = "start" | "change" | "restart";
+
 export interface DevSupervisorOptions {
-    readonly launch: () => BackendProcess;
+    readonly launch: (reason: LaunchReason) => BackendProcess;
     readonly clock: DevClock;
     readonly onEvent: (event: DevEvent) => void;
     /** 合并一次保存产生的多个文件事件；缺省 100 ms。 */
@@ -41,7 +51,7 @@ export interface DevSupervisor {
     /** 后端启动或重启中时等它有结果；后端可用为 open。 */
     admit(): Promise<GateDecision>;
     /**
-     * 有序停止当前后端并结束会话；结果为最近一个后端是否干净退出（0 或 1），等待改动时最近一个已失败，结果为 1。
+     * 有序停止当前后端并结束会话；结果为最近一个后端是否干净退出（退出码 0 或 77），等待改动时最近一个已失败，结果为 1。
      * 重复调用共享同一结果。
      */
     stop(): Promise<0 | 1>;
@@ -66,9 +76,9 @@ export function createDevSupervisor(options: DevSupervisorOptions): DevSuperviso
         for (const resolve of pending) resolve(decision);
     };
 
-    const launch = (): void => {
+    const launch = (reason: LaunchReason): void => {
         phase = "starting";
-        const backend = options.launch();
+        const backend = options.launch(reason);
         current = backend;
         options.onEvent({type: "backend-starting", pid: backend.pid});
         let ready = false;
@@ -84,11 +94,16 @@ export function createDevSupervisor(options: DevSupervisorOptions): DevSuperviso
             current = null;
             if (phase === "restarting") {
                 options.onEvent({type: "backend-exited", pid: backend.pid, exitCode, expected: true});
-                launch();
+                launch("change");
                 return;
             }
             if (phase === "stopping") {
                 options.onEvent({type: "backend-exited", pid: backend.pid, exitCode, expected: true});
+                return;
+            }
+            if (ready && phase === "running" && exitCode === RESTART_EXIT_CODE) {
+                options.onEvent({type: "backend-exited", pid: backend.pid, exitCode, expected: true});
+                launch("restart");
                 return;
             }
             options.onEvent(ready
@@ -102,7 +117,7 @@ export function createDevSupervisor(options: DevSupervisorOptions): DevSuperviso
     const restart = (): void => {
         cancelDebounce = null;
         if (phase === "waiting") {
-            launch();
+            launch("change");
             return;
         }
         if (phase !== "starting" && phase !== "running") return;
@@ -116,7 +131,7 @@ export function createDevSupervisor(options: DevSupervisorOptions): DevSuperviso
             return phase;
         },
         start() {
-            launch();
+            launch("start");
         },
         notifyChange(path) {
             if (phase === "stopping" || phase === "stopped") return;
@@ -158,7 +173,8 @@ export function createDevSupervisor(options: DevSupervisorOptions): DevSuperviso
                 backend.requestStop();
                 const exitCode = await backend.exited;
                 phase = "stopped";
-                return exitCode === 0 ? 0 : 1;
+                // 停止指令撞上后端自己要求的重启：它以 77 退出，同样是有序结束。
+                return exitCode === 0 || exitCode === RESTART_EXIT_CODE ? 0 : 1;
             })();
             return stopping;
         },
