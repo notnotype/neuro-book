@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t01-site-shell-and-ia",
+    "artifactId": "review",
+    "ackId": "20261208T130107939Z-8cc3465d",
+    "answers": [
+        "20261208T130042344Z-284778e7"
+    ],
+    "through": "20261208T130042344Z-284778e7",
+    "included": [
+        ".agents/works/w00062-site-novels-redesign/tasks/t01-site-shell-and-ia/README.md"
+    ],
+    "ackedAt": "2026-12-08T13:01:07.939Z"
+}
