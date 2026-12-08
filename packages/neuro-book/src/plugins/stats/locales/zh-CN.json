@@ -111,7 +111,6 @@
             "confirmDescription": "本机记下的每天字数、模型用量与错误次数都会删除，无法恢复。作品、设置与 Agent 会话不受影响。",
             "confirm": "清除",
             "cancel": "取消",
-            "running": "正在清除…",
             "done": "已清除",
             "failed": {
                 "stats_unavailable": "没有清除：统计数据暂时不可用，请再试一次",

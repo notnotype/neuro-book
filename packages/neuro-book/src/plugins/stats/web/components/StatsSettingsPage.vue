@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * 设置里的“统计”页（同名 .md）：“查看”一组一行“打开统计”（调宿主给的 `open`：关掉设置窗口、打开统计视图）；“数据”一组一行
- * “清除全部统计数据”，确认后调宿主给的 `clear`，行下写进行中与结果。
+ * “清除全部统计数据”，确认后调宿主给的 `clear`：进行中与失败的原因都在确认框里，成功后框关闭、行下写“已清除”。
  */
 import {AlertDialog, Button} from "@notnotype/nb-ui/components";
-import {computed, onBeforeUnmount, ref, useId} from "vue";
+import {computed, ref, useId} from "vue";
 
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 
@@ -21,14 +21,10 @@ const text = useStatsText();
 const groupId = useId();
 const viewId = useId();
 
-type Step = {readonly status: "idle" | "running" | "done"} | {readonly status: "failed"; readonly code: string};
-const step = ref<Step>({status: "idle"});
+/** 上一次清除成功了：行下写“已清除”。再次确认清除时先清掉。 */
+const cleared = ref(false);
 const confirming = ref(false);
 const button = ref<{$el: HTMLElement} | null>(null);
-let unmounted = false;
-onBeforeUnmount(() => {
-    unmounted = true;
-});
 
 /** 失败码到原因：清除接口自己的 `stats_unavailable`、结果未知的 `unknown-outcome`，其余是连不上本机服务。 */
 function reason(code: string): string {
@@ -37,20 +33,15 @@ function reason(code: string): string {
     return text("settings.clear.failed.other");
 }
 
-const status = computed(() => {
-    const current = step.value;
-    if (current.status === "running") return {text: text("settings.clear.running"), tone: "info" as const};
-    if (current.status === "done") return {text: text("settings.clear.done"), tone: "success" as const};
-    if (current.status === "failed") return {text: reason(current.code), tone: "danger" as const};
-    return {text: null, tone: "info" as const};
-});
+const status = computed(() => (cleared.value ? {text: text("settings.clear.done"), tone: "success" as const} : {text: null, tone: "info" as const}));
 
-async function run(): Promise<void> {
-    if (step.value.status === "running") return;
-    step.value = {status: "running"};
+/** 确认框的 `run`：成功交回 null 关框；失败的原因写在框里，用户可以再点“清除”。 */
+async function run(): Promise<string | null> {
+    cleared.value = false;
     const result = await props.clear();
-    if (unmounted) return;
-    step.value = result.ok ? {status: "done"} : {status: "failed", code: result.code};
+    if (!result.ok) return reason(result.code);
+    cleared.value = true;
+    return null;
 }
 
 /** 确认框没有触发器，自己不还焦点：关上之后交回“清除…”。 */
@@ -78,7 +69,7 @@ function restoreFocus(): void {
                 :description="text('settings.clear.description')"
                 :status="status.text"
                 :tone="status.tone"
-                :data-stats-clear-status="step.status"
+                :data-stats-clear-status="cleared ? 'done' : 'idle'"
             >
                 <Button ref="button" variant="danger" size="md" :aria-describedby="action.describedby" data-stats-clear @click="confirming = true">{{ text("settings.clear.button") }}</Button>
             </SettingsActionRow>
@@ -90,7 +81,7 @@ function restoreFocus(): void {
             :confirm-label="text('settings.clear.confirm')"
             :cancel-label="text('settings.clear.cancel')"
             tone="danger"
-            @confirm="run"
+            :run="run"
             @closed="restoreFocus"
         />
     </div>
