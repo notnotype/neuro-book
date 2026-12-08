@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t02-restart-now
-status: planned
+status: done
 updated: 2026-12-08
 ---
 
