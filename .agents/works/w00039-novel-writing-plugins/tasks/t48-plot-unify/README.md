@@ -40,6 +40,8 @@ updated: 2026-12-07
 
 ## 当前状态
 
+2026-12-08 推送后发现 t48 带来两处测试失败（`builtin-manifest.test.ts` 的 `nbook.plot`；Lab 场景覆盖认不到 `CausalOutlineView`、`CausalCanvasView`），开发者让 w00060 的会话顺手修掉：`aeebbf525`，合并 `c6f856fee`（本地，未 push）。侧栏 4 条声明移到插件描述（id 常量在 `plot/shared/sidebar.ts`），两个组件补了同名 `.md`，`canon/author-ui.md` 的贡献点一行改了说法（`5aa5f4bbf`）。验证：受影响测试与类型检查、`plot-author` e2e 8 项通过；`lab-scenes` 因别的组件的控制台报错停在版面比对前，4 个因果场景另用 `nbdev shot` 量过，越界与裁切为 0。晋升 Spec 时另看：`plot/author-ui.md` 侧栏入口表写的贡献 id（`nbook.plot.nav.*`）与两个图标和代码不一致，这次没改。
+
 2026-12-07 S1–S7 全部实施、与最新 `master`（含 `w00043 t34` `book-ref` / `project` 参数合同）集成验证完成，已合入本地 `master`（合并提交 **`f06c2601c`**，未 push），`.worktree/w00039-t48-plot-unify` 与分支 `feat/w00039-t48-plot-unify` 已清理；保留 `status: active` 待开发者手测 Web UI 与按需推进 Spec 晋升：
 
 - `510d7e368` S1：内核因果图（`causedBy` / `standalone`）、树隐藏提升、`binder` 卷→章、临时 HMAC 作者确认签名与快照扩展。
