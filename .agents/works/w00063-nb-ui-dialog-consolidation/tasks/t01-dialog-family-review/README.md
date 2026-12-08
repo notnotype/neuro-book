@@ -21,6 +21,12 @@ updated: 2026-12-08
 
 合同：各组件的行为合同在同名 `.md`（`packages/nb-ui/src/components/feedback/`、`popup/`）；分工规则在 UI 开发规范的“同类零件的分工”。
 
+## 决定
+
+| 日期 | 决定 |
+|---|---|
+| 2026-12-08 | 开发者答评审板第 1 轮：（1）`merge-window` 选合并：`Dialog` 与 `FloatingWindow` 合成一个组件，名字留 `Dialog`，用 `modal` 开关区分，缺省不挡页面，删掉 `FloatingWindow`；（2）`alert-preset` 同意：`AlertDialog` 改成在 `Dialog` 上包的成品，能等结果、能写失败；（3）`defaults` 三条都改：缺省不挡页面，有没保存的改动时点外面不关、先问，用默认页脚时按钮必须写名字。整板附言另问两件：`AlertDialog`、`DetailDialog`、`ImagePreviewDialog` 能不能也合并，或者干脆删掉 `AlertDialog`；`SidePanel` 与右侧的 `Drawer` 是不是冲突、有没有用。主会话在会话里答复并给推荐，等开发者回复。 |
+
 ## 当前状态
 
 主会话 2026-12-08 读代码得到的现状：
@@ -51,6 +57,6 @@ updated: 2026-12-08
 
 ## 下一步
 
-1. 等开发者答评审板第 1 轮（`review v1`，已发布）：现状截图与对照表，三问 `merge-window`（合并 `Dialog` 与 `FloatingWindow`，推荐合并）、`alert-preset`（`AlertDialog` 改成在 `Dialog` 上包的成品，推荐同意）、`defaults`（缺省不挡页面、有没保存的改动时点外面不关、默认页脚按钮必须写名字，推荐三条都改）。截图用草稿开发服务截，抽屉、侧面板、小浮层等动画走完后用自写脚本重截，原图在本地 `shots/`。
+1. 等开发者回复附言两问的推荐（见会话）；同时整理调用处清单：`Dialog`、`FloatingWindow`、`AlertDialog` 的每处调用按新分工归到挡页面、浮动窗口、小浮层。
 2. 按答复写方案（接口与迁移步骤），再出调用处归类清单（挡页面、浮动窗口、小浮层）。
 3. 方案定了以后另建实现 Task。

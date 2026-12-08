@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00063-nb-ui-dialog-consolidation",
+    "taskId": "t01-dialog-family-review",
+    "artifactId": "review",
+    "ackId": "20261208T133433276Z-6034613d",
+    "answers": [
+        "20261208T133302213Z-275e7195"
+    ],
+    "through": "20261208T133302213Z-275e7195",
+    "included": [
+        ".agents/works/w00063-nb-ui-dialog-consolidation/tasks/t01-dialog-family-review/README.md"
+    ],
+    "ackedAt": "2026-12-08T13:34:33.276Z"
+}
