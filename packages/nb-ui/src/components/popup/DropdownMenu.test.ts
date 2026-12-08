@@ -291,6 +291,25 @@ describe("DropdownMenu", () => {
         }
     });
 
+    it("点了菜单外面而收起：不把焦点抢回触发器", async () => {
+        const outside = document.createElement("div");
+        document.body.append(outside);
+        try {
+            const wrapper = mountDropdownMenu({items: [{label: "重命名", id: "rename"}]});
+            await open(wrapper);
+            // Reka 打开后让出一拍才开始监听外部按下（免得把打开它的那一下当成点外面）。
+            await nextMacrotask();
+            outside.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+            await flush();
+            await nextMacrotask();
+            await flush();
+            expect(document.querySelector("[role=menu]")).toBeNull();
+            expect(document.activeElement).not.toBe(wrapper.get(".test-trigger").element);
+        } finally {
+            outside.remove();
+        }
+    });
+
     it("Escape 关闭后焦点还给触发器", async () => {
         vi.useFakeTimers();
         try {
