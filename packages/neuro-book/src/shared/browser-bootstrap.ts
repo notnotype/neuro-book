@@ -7,7 +7,8 @@
  * 第三方插件不在页面构建里，窗口据此在运行期登记它们。版本 4 改为带第三方插件的清单（浏览器用得到的部分）与文件 URL
  * 的前缀：窗口要按清单登记入口、经插件文件端点取回代码与样式（docs/specs/runtime/plugin-code-loading.md）。版本 5 加入
  * `catalogs`（第三方插件的消息目录索引）：窗口在挂载界面前取齐目录并登记进翻译引擎，旧窗口不认识它，会把插件文字显示成
- * 键名（docs/specs/runtime/browser-host.md 输出 2）。
+ * 键名（docs/specs/runtime/browser-host.md 输出 2）。`runId` 与 `restartedFrom` 是可选字段，协议版本不升：读取方容忍多出来的字段，
+ * 升版本会让开着的旧窗口在服务端升级后进“版本不一致”页。
  */
 
 import {Type} from "typebox";
@@ -50,6 +51,15 @@ export const BrowserBootstrapSchema = Type.Object({
     rpc: Type.Object({port: Type.Integer({minimum: 1, maximum: 65_535}), path: Type.String({pattern: "^/"})}),
     /** 请求带 `project` 且这部作品已登记时才有：界面上的显示名（书名，没有书名时是目录原名）。 */
     project: Type.Optional(Type.Object({title: Type.String({minLength: 1})})),
+    /**
+     * 这次服务端进程启动的身份（每次启动新生成，不是登记表里的任何 id）；窗口记下首次引导的值，重连时对照，认出服务端换了进程。
+     */
+    runId: Type.Optional(Type.String({minLength: 1})),
+    /**
+     * 说好的重启（立即重启，进程以退出码 77 结束，新进程带 `--restarted`）里，上一个服务端进程的 `runId`；其余情形为 null
+     * （首次启动、崩溃后重拉、开发模式改文件的重启，或标记没写成）。窗口据此决定是不是自动重新加载。
+     */
+    restartedFrom: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
 });
 
 export type BrowserBootstrap = Static<typeof BrowserBootstrapSchema>;

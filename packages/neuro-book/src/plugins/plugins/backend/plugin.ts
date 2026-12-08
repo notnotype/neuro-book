@@ -15,6 +15,7 @@ import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 import {pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
 import type {InventoryFailure} from "nbook/plugin-platform/backend/inventory";
 import {pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
+import {serverRestartKey} from "nbook/shared/host";
 import type {InstallFailureCode, ManageFailureCode} from "nbook/plugin-platform/shared/types";
 
 import {descriptor} from "../plugin";
@@ -41,12 +42,13 @@ export const pluginsBackendPlugin: PluginDefinition = {
         // 启动即激活：上传路由（`/api/nbook.plugins/uploads`）随入口挂上，插件页不必先发一次远程调用才有它。
         activationEvents: ["onStartup"],
         // 依赖诊断：诊断先于其余插件激活（docs/specs/runtime/server-host.md）。
-        dependencies: [{key: diagnosticsKey}, {key: pluginInventoryKey}, {key: pluginUploadsKey}],
+        dependencies: [{key: diagnosticsKey}, {key: pluginInventoryKey}, {key: pluginUploadsKey}, {key: serverRestartKey}],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
         remoteProvides: [pluginsRegistryContract],
         activate: (context) => {
             const inventory = context.services.require(pluginInventoryKey);
             const uploads = context.services.require(pluginUploadsKey);
+            const serverRestart = context.services.require(serverRestartKey);
             /** 上传的文件夹失效了（不存在、已删、已过期）：和路径不存在一样是 `path-rejected`。 */
             const expired = {ok: false as const, code: "path-rejected" as const, detail: {detail: "上传已失效，重新拖入文件夹"}};
             const ambiguous = {ok: false as const, code: "path-rejected" as const, detail: {detail: "要给 path 或 upload 其中一个"}};
@@ -56,7 +58,8 @@ export const pluginsBackendPlugin: PluginDefinition = {
                     methods: {
                         list: async () => {
                             const listed = await inventory.list();
-                            return listed.ok ? {ok: true as const, value: listed.value} : {ok: false as const, code: "registry-failed" as const, detail: {detail: listed.detail}};
+                            const restart = serverRestart.available ? {available: true} : {available: false, reason: serverRestart.unavailableReason ?? "not-supervised" as const};
+                            return listed.ok ? {ok: true as const, value: {...listed.value, restart}} : {ok: false as const, code: "registry-failed" as const, detail: {detail: listed.detail}};
                         },
                         inspect: async (input) => {
                             if ((input.path === undefined) === (input.upload === undefined)) return ambiguous;
@@ -91,6 +94,13 @@ export const pluginsBackendPlugin: PluginDefinition = {
                         uninstall: async ({id}) => {
                             const removed = await inventory.uninstall(id);
                             return removed.ok ? {ok: true as const, value: {plugin: removed.value}} : refusedManage(removed);
+                        },
+                        restart: async ({force}) => {
+                            const requested = await serverRestart.request({force});
+                            if (requested.ok) return {ok: true as const, value: {}};
+                            return requested.code === "work-running"
+                                ? {ok: false as const, code: "work-running" as const, detail: {work: requested.work}}
+                                : {ok: false as const, code: "restart-unavailable" as const, detail: {detail: "服务端现在不能重启"}};
                         },
                     },
                 }))],

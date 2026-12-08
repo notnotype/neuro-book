@@ -25,12 +25,20 @@ describe("后端启动参数", () => {
             rpcPort: 4218,
             shiftPorts: true,
             allowedOrigins: [],
+            restartSupervised: false,
+            restarted: false,
             projects: {graceMs: 300_000, startMs: 30_000, stopMs: 20_000},
         });
         expect(readServerConfig([], {NBOOK_STATE_ROOT: "/data", NBOOK_WEB_ROOT: "dist/web"}, "/work").webRoot).toBe("/work/dist/web");
         expect(readServerConfig([], {NBOOK_STATE_ROOT: "/data", NBOOK_WEB_ROOT: " "}, "/work").webRoot).toBeNull();
         expect(readServerConfig(["--stop-stdin"], {NBOOK_STATE_ROOT: "/data", NBOOK_HOST: "::1", NBOOK_PORT: "0"}, "/work"))
             .toMatchObject({host: "::1", port: 0, stateRoot: "/data", stopStdin: true});
+    });
+
+    it("`--restart-supervised` 与 `--restarted` 只由启动参数说明，环境变量不起作用", () => {
+        expect(readServerConfig(["--restart-supervised"], {NBOOK_STATE_ROOT: "/data"}, "/work")).toMatchObject({restartSupervised: true, restarted: false});
+        expect(readServerConfig(["--restart-supervised", "--restarted"], {NBOOK_STATE_ROOT: "/data"}, "/work")).toMatchObject({restartSupervised: true, restarted: true});
+        expect(readServerConfig([], {NBOOK_STATE_ROOT: "/data", NBOOK_RESTART_SUPERVISED: "1", NBOOK_RESTARTED: "1"}, "/work")).toMatchObject({restartSupervised: false, restarted: false});
     });
 
     it("拒绝缺少状态根、非回环地址、非法端口与未知参数", () => {

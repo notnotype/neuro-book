@@ -68,14 +68,21 @@ export function browserBootstrap(builtin: ReadonlyArray<PluginDescriptor>, insta
     return {protocolVersion: BROWSER_PROTOCOL_VERSION, revision, plugins, catalogs, rpc: {port: rpc.port, path: rpc.path}};
 }
 
-export function createBrowserBootstrapRoute(builtin: ReadonlyArray<PluginDescriptor>, installed: ReadonlyArray<InstalledPlugin>, rpc: BrowserBootstrap["rpc"], projectTitle: (reference: string) => Promise<string | null>): HostRoute {
-    const body = browserBootstrap(builtin, installed, rpc);
+/** 本次服务端进程的身份（见 `BrowserBootstrap.runId`）；`restartedFrom` 要等重启标记读完，所以是异步的。 */
+export interface RunIdentity {
+    readonly runId: string;
+    restartedFrom(): Promise<string | null>;
+}
+
+export function createBrowserBootstrapRoute(builtin: ReadonlyArray<PluginDescriptor>, installed: ReadonlyArray<InstalledPlugin>, rpc: BrowserBootstrap["rpc"], projectTitle: (reference: string) => Promise<string | null>, run: RunIdentity): HostRoute {
+    const fixed = browserBootstrap(builtin, installed, rpc);
     return {
         method: "GET",
         path: ROUTE_PATH,
         handle: async (request) => {
             const reference = new URL(request.url).searchParams.get("project");
             const title = reference === null || reference === "" ? null : await projectTitle(reference);
+            const body: BrowserBootstrap = {...fixed, runId: run.runId, restartedFrom: await run.restartedFrom()};
             // 页面与服务端版本对齐依赖每次都取到当前集合，不能被浏览器或代理缓存。
             return Response.json(title === null ? body : {...body, project: {title}}, {headers: {"cache-control": "no-store"}});
         },

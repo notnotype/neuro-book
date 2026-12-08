@@ -27,6 +27,13 @@ export interface ServerConfig {
     readonly shiftPorts: boolean;
     /** 额外放行的页面来源（已规范化），给页面不由本进程 HTTP 端口提供的情形，即开发模式的页面服务。 */
     readonly allowedOrigins: ReadonlyArray<string>;
+    /**
+     * 有托管它的宿主（桌面壳、`nbook start` 的父进程、开发监督进程）：由启动参数 `--restart-supervised` 说明，不用环境变量，
+     * 环境变量会被项目子进程、Agent 的 shell 工具与嵌套起的服务端继承，没人托管的服务端也会显示重启按钮。
+     */
+    readonly restartSupervised: boolean;
+    /** 这个进程由托管宿主为一次说好的重启（退出码 77）拉起（`--restarted`）；崩溃后重拉、首次启动不带。 */
+    readonly restarted: boolean;
     /** 项目子进程的时限（毫秒）：宽限期、等启动结果的截止、每个子进程的停止截止。 */
     readonly projects: {readonly graceMs: number; readonly startMs: number; readonly stopMs: number};
 }
@@ -54,8 +61,12 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export function readServerConfig(argv: readonly string[], env: Readonly<Record<string, string | undefined>>, cwd: string): ServerConfig {
     let stopStdin = false;
+    let restartSupervised = false;
+    let restarted = false;
     for (const argument of argv) {
         if (argument === "--stop-stdin") stopStdin = true;
+        else if (argument === "--restart-supervised") restartSupervised = true;
+        else if (argument === "--restarted") restarted = true;
         else throw new ServerConfigError("unknown-argument", `未知参数：${argument}`);
     }
     const host = env.NBOOK_HOST?.trim() || DEFAULT_HOST;
@@ -76,7 +87,7 @@ export function readServerConfig(argv: readonly string[], env: Readonly<Record<s
         stopMs: parseDuration("NBOOK_PROJECT_STOP_MS", env.NBOOK_PROJECT_STOP_MS, PROJECT_LIMIT_DEFAULTS.stopMs),
     };
     const shiftPorts = isUnset(env.NBOOK_PORT) && isUnset(env.NBOOK_RPC_PORT);
-    return {host, port, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot, stopStdin, rpcPort, shiftPorts, allowedOrigins, projects};
+    return {host, port, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot, stopStdin, rpcPort, shiftPorts, allowedOrigins, restartSupervised, restarted, projects};
 }
 
 function parseDuration(name: string, value: string | undefined, fallback: number): number {

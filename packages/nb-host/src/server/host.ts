@@ -51,10 +51,15 @@ export interface ServerHostOptions {
 
 export interface ServerHost {
     readonly application: Application;
-    /** 所有停止来源汇合于同一结算；只记录首次来源，重复调用不重入。 */
+    /** 所有停止来源汇合于同一结算；首次来源决定 `stopSource`，之后的不同来源另记在 `laterStopSource`，重复调用不重入。 */
     requestStop(source: string): Promise<StopResult>;
     /** 生效的停止来源；未请求为 null。 */
     readonly stopSource: string | null;
+    /**
+     * 首个来源之后、停止结算之前又收到的第一个不同的来源；没有为 null。重启（来源 `restart`）之后又来别的来源表示用户要停：
+     * 装配方据此不再按重启算退出码。同一来源重复请求不算。
+     */
+    readonly laterStopSource: string | null;
     /** 本实例首次停止的结算（无论由哪个来源或启动失败触发）。 */
     readonly stopped: Promise<StopResult>;
     readonly beforeStopError: unknown;
@@ -70,6 +75,7 @@ type Listener = {readonly event: string; readonly listener: (...args: unknown[])
 class ServerHostImpl implements ServerHost {
     readonly application: Application;
     stopSource: string | null = null;
+    laterStopSource: string | null = null;
     beforeStopError: unknown;
     detached = false;
     readonly #controller = new AbortController();
@@ -110,7 +116,11 @@ class ServerHostImpl implements ServerHost {
     }
 
     requestStop(source: string): Promise<StopResult> {
-        if (this.#stopping || this.detached) return this.stopped;
+        if (this.#stopping || this.detached) {
+            // 结算之后（监听已移除）到达的来源影响不了退出码，不记。
+            if (this.#stopping && !this.detached && this.laterStopSource === null && source !== this.stopSource) this.laterStopSource = source;
+            return this.stopped;
+        }
         this.#stopping = true;
         this.stopSource = source;
         void this.#stop();

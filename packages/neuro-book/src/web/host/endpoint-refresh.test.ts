@@ -31,6 +31,20 @@ describe("重取 RPC 端点", () => {
         expect(await refreshEndpoint(createConnection(url), live())).toEqual({port: 4100, path: "/"});
     });
 
+    it("引导合法时把它交给 observe（窗口靠它记下 restartedFrom）；结构不符或取不到时不交", async () => {
+        const seen: unknown[] = [];
+        const observe = (bootstrap: unknown) => void seen.push(bootstrap);
+        const url = serveBootstrap(() => Response.json({...valid, runId: "run-2", restartedFrom: "run-1"}));
+        await refreshEndpoint(createConnection(url), live(), observe);
+        expect(seen).toMatchObject([{runId: "run-2", restartedFrom: "run-1"}]);
+
+        const broken = serveBootstrap(() => Response.json({...valid, rpc: {port: 0, path: "/"}}));
+        await refreshEndpoint(createConnection(broken), live(), observe);
+        const restarting = serveBootstrap(() => Response.json({error: {code: "server-starting"}}, {status: 503}));
+        await refreshEndpoint(createConnection(restarting), live(), observe);
+        expect(seen).toHaveLength(1);
+    });
+
     it("协议版本不是本页面的：交回 incompatible，原因写明本页面的版本；先于结构校验", async () => {
         const url = serveBootstrap(() => Response.json({protocolVersion: BROWSER_PROTOCOL_VERSION + 1}));
         expect(await refreshEndpoint(createConnection(url), live())).toEqual({incompatible: `服务端的引导协议版本已不是 ${String(BROWSER_PROTOCOL_VERSION)}`});

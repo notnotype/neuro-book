@@ -6,7 +6,8 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {EventEmitter} from "node:events";
+import {EventEmitter, once} from "node:events";
+import {PassThrough} from "node:stream";
 import {connect} from "node:net";
 import {rm} from "node:fs/promises";
 import {join} from "node:path";
@@ -238,6 +239,99 @@ describe("扩展钩子的时序", () => {
         const second = await problems.server.stopped;
         expect(second.exitCode).toBe(1);
         expect(second.failures.map(String)).toContain("Error: 停止步骤失败：acme 的收尾没完成");
+    });
+});
+
+describe("重启的退出码 77", () => {
+    /** 停止卡在一个由测试放手的扩展步骤里：来源可以在停止进行中到达。 */
+    async function restartingWithHeldStop(options: {readonly stopFails?: boolean} = {}) {
+        const hold = Promise.withResolvers<void>();
+        const process = new EventEmitter();
+        const stopInput = new PassThrough();
+        const extension: HostServerExtension = {stopping: () => hold.promise.then(() => (options.stopFails === true ? Promise.reject(new Error("injected stopping failure")) : undefined))};
+        const started = await start({process, signals: ["SIGINT"], stopInput, extensions: [extension]});
+        await started.server.ready;
+        started.server.requestStop("restart");
+        await untilDraining(started.server);
+        return {...started, process, stopInput, release: () => hold.resolve()};
+    }
+
+    /** 停止开始：认领已改为停止中，新的请求拿到 503。 */
+    function untilDraining(server: HostServer): Promise<void> {
+        return waitUntil("停止开始，health 返回 503", async () => {
+            const response = await fetch(`${server.url}api/runtime/health`);
+            await response.body?.cancel();
+            return response.status === 503 ? true : null;
+        }).then(() => undefined);
+    }
+
+    it("来源是 restart 且停止期间没有别的来源：以 77 结束，认领照常放下", async () => {
+        const {server, root} = await start();
+        await server.ready;
+        server.requestStop("restart");
+        const outcome = await server.stopped;
+        expect(outcome).toMatchObject({exitCode: 77, failures: []});
+        expect(await queryInstance(root, ACME_CLAIM)).toMatchObject({state: "none"});
+    });
+
+    it("停止中有步骤失败也是 77：失败照常写诊断，宿主照样重启", async () => {
+        const {server, fatal, release} = await restartingWithHeldStop({stopFails: true});
+        release();
+        const outcome = await server.stopped;
+        expect(outcome.exitCode).toBe(77);
+        expect(outcome.failures.map(String)).toContain("Error: 停止步骤失败：排空");
+        expect(fatal.join("")).toContain("runtime.stop.incomplete");
+    });
+
+    it("重复请求 restart 不算别的来源", async () => {
+        const {server, release} = await restartingWithHeldStop();
+        server.requestStop("restart");
+        release();
+        expect((await server.stopped).exitCode).toBe(77);
+    });
+
+    it("重启之后又来信号：按没有重启请求的规则，正常停止是 0", async () => {
+        const {server, process, release} = await restartingWithHeldStop();
+        process.emit("SIGINT");
+        release();
+        expect((await server.stopped).exitCode).toBe(0);
+    });
+
+    it("重启之后标准输入又来 stop 或被关闭：是 0", async () => {
+        const stop = await restartingWithHeldStop();
+        // 写入的回调在数据交给读端（readline）之后调用，此时 stop 行已被处理。
+        await new Promise<void>((resolve) => stop.stopInput.write("stop\n", () => resolve()));
+        stop.release();
+        expect((await stop.server.stopped).exitCode).toBe(0);
+        const closed = await restartingWithHeldStop();
+        // readline 先于这里挂的监听收到 end。
+        const ended = once(closed.stopInput, "end");
+        closed.stopInput.end();
+        closed.stopInput.resume();
+        await ended;
+        closed.release();
+        expect((await closed.server.stopped).exitCode).toBe(0);
+    });
+
+    it("重启之后又来致命错误：是 1；停止中有步骤失败加信号也是 1", async () => {
+        const fatalCase = await restartingWithHeldStop();
+        fatalCase.process.emit("uncaughtException", new Error("injected fatal"));
+        fatalCase.release();
+        expect((await fatalCase.server.stopped).exitCode).toBe(1);
+        const failedStop = await restartingWithHeldStop({stopFails: true});
+        failedStop.process.emit("SIGINT");
+        failedStop.release();
+        expect((await failedStop.server.stopped).exitCode).toBe(1);
+    });
+
+    it("首个来源不是 restart：之后再请求 restart 也不是 77", async () => {
+        const hold = Promise.withResolvers<void>();
+        const {server} = await start({extensions: [{stopping: () => hold.promise}]});
+        await server.ready;
+        server.requestStop("signal:SIGINT");
+        server.requestStop("restart");
+        hold.resolve();
+        expect((await server.stopped).exitCode).toBe(0);
     });
 });
 

@@ -605,7 +605,7 @@ describe("头像路由经真实宿主（产品的服务端装配、真实端口�
         counter += 1;
         const stateRoot = join(tmp, `host${String(counter)}`, "state");
         const server = await startClaimedServer({
-            config: {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], projects: PROJECT_LIMIT_DEFAULTS},
+            config: {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS},
             process: new EventEmitter(),
             writeFatal: () => undefined,
         });

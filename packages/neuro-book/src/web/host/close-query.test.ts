@@ -41,7 +41,7 @@ async function backendAt(port: number): Promise<RunningServer> {
     sequence += 1;
     const stateRoot = join(tmp, `state-${String(sequence)}`);
     return startClaimedServer({
-        config: {host: "127.0.0.1", port, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], projects: PROJECT_LIMIT_DEFAULTS},
+        config: {host: "127.0.0.1", port, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS},
         plugins: (context) => manifestServerPlugins(context),
         process: new EventEmitter(),
         writeFatal: () => undefined,

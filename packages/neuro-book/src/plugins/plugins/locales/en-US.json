@@ -137,6 +137,20 @@
     "dialog": {
         "cancel": "Cancel"
     },
+    "restart": {
+        "now": "Restart now",
+        "restarting": "Restarting",
+        "unavailable": "NeuroBook cannot restart right now. Restart it manually.",
+        "title": "Restart now",
+        "body": "These tasks are running and a restart will interrupt them.",
+        "confirm": "Restart anyway",
+        "work": {
+            "inProject": "{{project}}: {{work}}",
+            "pluginUnknown": "Tasks of {{plugin}} could not be read",
+            "projectUnknown": "Tasks of project {{project}} could not be read",
+            "unknown": "Some tasks could not be read"
+        }
+    },
     "errors": {
         "manifest-invalid": "The plugin manifest is invalid",
         "catalog-invalid": "The plugin's message catalogs are invalid",

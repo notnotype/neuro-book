@@ -56,6 +56,11 @@ export interface OwnedServerOptions {
     readonly env: Readonly<Record<string, string | undefined>>;
     /** 重新启动时给上一次的两个端口（输出 6、21）；第一次拉起不给，用缺省与顺延。 */
     readonly ports?: {readonly http: number; readonly rpc: number};
+    /**
+     * 这一次拉起是服务端为说好的重启（退出码 77）退出之后的那一个（输出 36）：带 `--restarted`，窗口据此自动重新加载。崩溃后
+     * 用户点“重新启动服务”与第一次拉起都不是。
+     */
+    readonly restarted?: boolean;
     readonly report: (event: string, error: unknown) => void;
     readonly clock?: DeadlineClock;
     /** 只有测试给：替换按配置算出的停止截止。 */
@@ -94,7 +99,7 @@ export function startOwnedServer(options: OwnedServerOptions): OwnedServer {
     const log = rotatingLog(join(options.stateRoot, "logs", "desktop", "server-output.log"), OUTPUT_LIMIT_BYTES, options.report);
     let lease: OwnedProcessLease;
     try {
-        lease = spawnOwnedProcess({command: options.bun, args: [options.entry, "--stop-stdin"], env, stdin: "pipe", stdout: "pipe", stderr: "pipe"});
+        lease = spawnOwnedProcess({command: options.bun, args: [options.entry, "--stop-stdin", "--restart-supervised", ...(options.restarted === true ? ["--restarted"] : [])], env, stdin: "pipe", stdout: "pipe", stderr: "pipe"});
     } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         const failed: StartOutcome = {kind: "failed", exitCode: null, detail};

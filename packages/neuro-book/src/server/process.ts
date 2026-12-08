@@ -96,7 +96,7 @@ export interface ServerProcessOptions {
      * 致命诊断照样写标准错误。`nbook start` 用它把失败换成命令行自己的输出。认领不到时不调用。
      */
     readonly onStartupFailed?: (failure: StartupFailureReport) => void;
-    /** 服务端停止结算之后、进程退出之前调用（启动中被停下也算；启动失败时不调）：给前台运行的命令行写一句“已停止”。 */
+    /** 服务端停止结算之后、进程退出之前调用（启动中被停下也算；启动失败时不调；退出码 77 的重启不调）：给前台运行的命令行写一句“已停止”。 */
     readonly onStopped?: (exitCode: number) => void;
 }
 
@@ -142,7 +142,8 @@ export async function runServerProcess(manifest: ReadonlyArray<PluginDescriptor>
         },
     );
     const {exitCode} = await server.stopped;
-    if (ran) options.onStopped?.(exitCode);
+    // 退出码 77 是说好的重启：托管宿主马上拉起新进程，不是“已停止”，前台命令不写这一句。
+    if (ran && exitCode !== 77) options.onStopped?.(exitCode);
     return exitAfterOmpCleanup(exitCode);
 }
 

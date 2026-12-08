@@ -65,7 +65,7 @@ export async function runDev(options: DevRunOptions): Promise<0 | 1> {
         NBOOK_ALLOWED_ORIGINS: pageUrl === null ? "" : loopbackOrigins(pageUrl).join(","),
     });
     const supervisor = createDevSupervisor({
-        launch: () => spawnBackend(options.backend(backendEnv())),
+        launch: (reason) => spawnBackend(options.backend(backendEnv()), reason),
         clock: systemClock,
         onEvent: (event) => output(describeEvent(event)),
     });

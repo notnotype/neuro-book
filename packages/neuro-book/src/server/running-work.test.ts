@@ -76,7 +76,7 @@ function workPlugin(id: string, reporters: ReadonlyArray<() => ReadonlyArray<Run
 
 function config(name: string) {
     const stateRoot = join(tmp, name);
-    return {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], projects: PROJECT_LIMIT_DEFAULTS};
+    return {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS};
 }
 
 async function started(name: string, plugins: ReadonlyArray<PluginDefinition>): Promise<RunningServer> {

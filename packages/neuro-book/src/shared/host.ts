@@ -12,6 +12,7 @@ import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {PluginProblem} from "nbook/plugin-platform/shared/types";
 import type {CloseReason, DesktopSettingValues, InstallFacts} from "nbook/shared/desktop-bridge";
 import type {DisplayText} from "nbook/shared/localized-text";
+import type {RunningWorkReport} from "nbook/shared/running-work";
 
 /** 服务端的状态根。宿主拥有根的位置，根下的布局归各插件（例如 Storage 的 `storage/user.sqlite`）。 */
 export interface StateRoot {
@@ -204,3 +205,31 @@ export interface WindowDesktop {
 }
 
 export const windowDesktopKey: ServiceKey<WindowDesktop> = defineServiceKey<WindowDesktop>("nbook/window-desktop");
+
+/** 服务端不能重启的原因：没有托管它的宿主（`not-supervised`），或本次是安全模式（重启沿用安全模式，待生效的变化仍不生效）。 */
+export type RestartUnavailableReason = "not-supervised" | "safe-mode";
+
+/** `ServerRestart.request` 的结果：已受理（服务端稍后有序停止），或为什么没有。 */
+export type ServerRestartResult =
+    | {readonly ok: true}
+    | {readonly ok: false; readonly code: "restart-unavailable"}
+    /** 有在跑的工作（服务端自己的与各项目子进程的；取不到的项目也列出）且没有 `force`；`work` 与 `GET /api/runtime/work` 同一份汇总。 */
+    | {readonly ok: false; readonly code: "work-running"; readonly work: RunningWorkReport};
+
+/**
+ * 立即重启服务端（docs/specs/runtime/plugin-install.md）：服务端有序停止、以退出码 77 结束，托管它的宿主在原端口拉起新进程。
+ * 由服务端装配（`src/server/start.ts`）提供，因为只有那里同时拿得到在跑的工作的两半；只在服务端。
+ */
+export interface ServerRestart {
+    /** 能不能重启：启动参数 `--restart-supervised` 说明有宿主托管，安全模式下不可。进程生命期内不变。 */
+    readonly available: boolean;
+    /** `available` 为假时的原因；否则为 null。 */
+    readonly unavailableReason: RestartUnavailableReason | null;
+    /**
+     * 请求重启。受理时先写重启标记再交回，停止在下一轮事件循环才开始：调用方的应答能先发出去。已经在重启中时再请求照样受理，
+     * 不重复写标记。
+     */
+    request(options: {readonly force: boolean}): Promise<ServerRestartResult>;
+}
+
+export const serverRestartKey: ServiceKey<ServerRestart> = defineServiceKey<ServerRestart>("nbook/server-restart");

@@ -2,7 +2,7 @@
  * `nbook.plugins` 的远程服务合同（docs/specs/runtime/plugin-install.md）：列出插件，安装、启用、禁用与卸载第三方插件。
  *
  * 服务端拥有安装目录与登记表，窗口只经这份合同操作。所有操作都在下一次启动生效：插件集合在进程生命期内不变
- * （运行中即时生效归 docs/specs/runtime/plugin-hot-plug.md，尚未实现）。业务失败码照 Spec 的失败码表，窗口按码显示
+ * （运行中即时生效归 docs/specs/runtime/plugin-hot-plug.md，尚未实现）；`restart` 让服务端立即重启，换上新的集合。业务失败码照 Spec 的失败码表，窗口按码显示
  * 文字；`detail` 是补充说明，文件系统错误只带错误码（例如 `EACCES`），完整错误记在服务端诊断里。
  */
 
@@ -13,10 +13,11 @@ import type {TextRef} from "@notnotype/nb-ui/text";
 import {Type} from "typebox";
 
 import {FailureDetail, installFailureDetails, InstallPreviewSchema, manageFailureDetails, PluginListItemSchema, PluginListSchema} from "nbook/plugin-platform/shared/types";
+import {RunningWorkReportSchema} from "nbook/shared/running-work";
 
 import {builtinPluginTextKey} from "./builtin-names";
 
-export type {BlockedPlugin, InstallPreview, NotLoaded, PendingChange, PluginFailureCode, PluginList, PluginListEntry, PluginListItem, PluginProblem} from "nbook/plugin-platform/shared/types";
+export type {BlockedPlugin, InstallPreview, NotLoaded, PendingChange, PluginFailureCode, PluginList, PluginListEntry, PluginListItem, PluginProblem, RestartAvailability} from "nbook/plugin-platform/shared/types";
 
 const IdInput = Type.Object({id: Type.String({minLength: 1})}, {additionalProperties: false});
 /**
@@ -24,11 +25,21 @@ const IdInput = Type.Object({id: Type.String({minLength: 1})}, {additionalProper
  * 交回的上传 id），二者给一个；两个都给或都不给，服务端以 `path-rejected` 拒绝。远程合同的输入必须是对象 schema，所以不写联合。
  */
 const SourceInput = Type.Object({path: Type.Optional(Type.String({minLength: 1})), upload: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
+const RestartInput = Type.Object({force: Type.Boolean()}, {additionalProperties: false});
+/**
+ * 立即重启的失败（plugin-install 的“失败与恢复”）：`restart-unavailable` 没有托管宿主或在安全模式（`list` 的 `restart.reason` 已说明，
+ * 页面不会在这时给按钮，这里是防着页面的状态过期）；`work-running` 有在跑的工作且没有 `force`，详情带工作清单，与
+ * `GET /api/runtime/work` 同一份汇总。
+ */
+const restartFailureDetails = {
+    "restart-unavailable": FailureDetail,
+    "work-running": Type.Object({work: RunningWorkReportSchema}, {additionalProperties: false}),
+} as const;
 const One = Type.Object({plugin: PluginListItemSchema}, {additionalProperties: false});
 
 export const pluginsRegistryContract = defineRemoteService({
     id: "nbook.plugins/registry",
-    version: 6,
+    version: 7,
     provider: "server",
     callers: ["browser"],
     methods: {
@@ -38,11 +49,12 @@ export const pluginsRegistryContract = defineRemoteService({
         enable: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},
         disable: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},
         uninstall: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},
+        restart: {input: RestartInput, output: Type.Object({}, {additionalProperties: false}), effect: "write", errors: restartFailureDetails},
     },
 });
 
 /** 插件页用到的合同方法（浏览器入口经 `context.remote.use` 取得的客户端满足它）。 */
-export type PluginsRegistry = Pick<RemoteClient<typeof pluginsRegistryContract>, "list" | "inspect" | "install" | "enable" | "disable" | "uninstall">;
+export type PluginsRegistry = Pick<RemoteClient<typeof pluginsRegistryContract>, "list" | "inspect" | "install" | "enable" | "disable" | "uninstall" | "restart">;
 
 /**
  * 内置插件的显示名的文字引用（别的插件按提供者分组时用）；不是内置插件时交回 null，第三方的显示名在 `list` 的结果里。目录在窗口挂载界面前

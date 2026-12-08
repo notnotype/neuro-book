@@ -13,6 +13,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {queryNeuroBook} from "../server/instance";
+import {requestRestart} from "../server/testing/restart-client";
+import {BROWSER_BOOTSTRAP_PATH} from "../shared/browser-bootstrap";
 import {PRODUCT_VERSION} from "../shared/product";
 import {systemClock} from "./deadline";
 import {acquireDesktopLock, askRunningShell} from "./lock";
@@ -71,6 +73,8 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
     const quitWork: Array<WorkCheck | "close"> = [];
     /** 每次服务端意外退出对话框的 `background`。 */
     const exitedAsks: boolean[] = [];
+    /** 每次重新拉起失败交给对话框的说明。 */
+    const restartFailures: Array<{detail: string; planned: boolean}> = [];
     let shell!: DesktopShell;
     const windows: WindowPort = {
         open() {
@@ -104,7 +108,7 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
                 const choice = options.onServerExited ?? "later";
                 return choice === "hold" ? new Promise(() => undefined) : Promise.resolve(choice);
             },
-            tellRestartFailed: () => undefined,
+            tellRestartFailed: (detail, planned) => void restartFailures.push({detail, planned}),
             openPath: () => undefined,
             setTray: (view) => void trays.push(view),
             trayShown: () => options.trayFails !== true && trays.at(-1)?.visible === true,
@@ -136,14 +140,14 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
     };
     /** 开窗转交开的、托盘打开开的最近一个窗口。 */
     const newest = () => Math.max(...open);
-    return {shell, views, loaded, asks, open, events, facts, trays, focused, quitWork, exitedAsks, closeAndAllow, newest, exitCode: () => exitCode};
+    return {shell, views, loaded, asks, open, events, facts, trays, focused, quitWork, exitedAsks, restartFailures, closeAndAllow, newest, exitCode: () => exitCode};
 }
 
 /** 脚本入口在状态根上记下的各代（`testing/scripted-server.ts`）。 */
-async function records(stateRoot: string, file: "targets.jsonl" | "stopped.jsonl"): Promise<Array<{generation: number; pid?: number; supervisor?: number}>> {
+async function records(stateRoot: string, file: "targets.jsonl" | "stopped.jsonl"): Promise<Array<{generation: number; pid?: number; supervisor?: number; args?: string[]; ports?: {http: string | null; rpc: string | null}}>> {
     const path = join(stateRoot, file);
     if (!existsSync(path)) return [];
-    return (await readFile(path, "utf8")).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as {generation: number; pid?: number; supervisor?: number});
+    return (await readFile(path, "utf8")).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as {generation: number; pid?: number; supervisor?: number; args?: string[]; ports?: {http: string | null; rpc: string | null}});
 }
 
 function alive(pid: number): boolean {
@@ -659,5 +663,110 @@ describe("托盘与后台（输出 28 到 31）", () => {
         a.shell.setCloseLastWindow("tray");
         expect(a.closeAndAllow(1)).toBe("quit");
         await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 50});
+    }, 60_000);
+});
+
+describe("说好的重启（输出 36）", () => {
+    it("服务端以 77 退出：不弹对话框，用上一次的端口带 --restarted 再拉起；之后退出壳，第二代经停止路径以 0 停完，不记没有正常停止", async () => {
+        const root = nextRoot();
+        const a = fakeShell(root, {entry: SCRIPTED});
+        void a.shell.run();
+        await waitUntil("窗口加载了页面", () => a.loaded.length === 1, {timeoutMs: 30_000, intervalMs: 50});
+        await waitUntil("第一代就绪", async () => (await queryNeuroBook(root)).state === "running", {timeoutMs: 30_000, intervalMs: 50});
+        await writeFile(join(root, "exit-1"), "77");
+        await waitUntil("第二代认领", async () => (await records(root, "targets.jsonl")).length === 2, {timeoutMs: 30_000, intervalMs: 50});
+        await waitUntil("第二代就绪", () => a.facts.filter((fact) => fact.startsWith("desktop.server.ready")).length === 2, {timeoutMs: 30_000, intervalMs: 50});
+        const [first, second] = await records(root, "targets.jsonl");
+        // 第一次拉起带 --restart-supervised（服务端才肯接受重启请求），第二代另带一次性的 --restarted 与第一代报来的端口。
+        expect(first?.args).toEqual(["--stop-stdin", "--restart-supervised"]);
+        expect(second?.args).toEqual(["--stop-stdin", "--restart-supervised", "--restarted"]);
+        expect(second?.ports).toEqual({http: "1", rpc: "2"});
+        expect(a.exitedAsks).toEqual([]);
+        expect(a.restartFailures).toEqual([]);
+
+        expect(a.closeAndAllow(1)).toBe("quit");
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 50});
+        expect(a.exitCode()).toBe(0);
+        expect(await records(root, "stopped.jsonl")).toEqual([{generation: 2}]);
+        expect(await readUncleanStop(root)).toBeNull();
+    }, 60_000);
+
+    it("真实服务端：插件管理请求重启，壳不弹框、原端口拉起新进程，页面引导交出 restartedFrom；再退出壳不记没有正常停止", async () => {
+        const root = nextRoot();
+        const a = fakeShell(root);
+        void a.shell.run();
+        await waitUntil("窗口加载了页面", () => a.loaded.length === 1, {timeoutMs: 60_000, intervalMs: 50});
+        const url = a.loaded[0]![1];
+        const bootstrap = async () => (await (await fetch(new URL(BROWSER_BOOTSTRAP_PATH, url))).json()) as {runId: string; restartedFrom: string | null};
+        const before = await bootstrap();
+        const first = await queryNeuroBook(root);
+        if (first.state !== "running") throw new Error("没有实例");
+        expect(await requestRestart(url)).toEqual({ok: true, value: {}});
+        const next = await waitUntil("新服务端就绪", async () => {
+            const found = await queryNeuroBook(root);
+            return found.state === "running" && found.instance.pid !== first.instance.pid && found.instance.status === "ready" ? found.instance : undefined;
+        }, {timeoutMs: 60_000, intervalMs: 50});
+        expect({url: next.url, rpcUrl: next.rpcUrl}).toEqual({url: first.instance.url, rpcUrl: first.instance.rpcUrl});
+        const after = await bootstrap();
+        expect(after.restartedFrom).toBe(before.runId);
+        expect(after.runId).not.toBe(before.runId);
+        expect(a.exitedAsks).toEqual([]);
+        expect(a.facts.filter((fact) => fact.startsWith("desktop.server.exited"))).toEqual(["desktop.server.exited exitCode=77"]);
+
+        a.closeAndAllow(1);
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 60_000, intervalMs: 50});
+        expect(a.exitCode()).toBe(0);
+        expect(await readUncleanStop(root)).toBeNull();
+        expect((await queryNeuroBook(root)).state).toBe("none");
+    }, 120_000);
+
+    it("崩溃后选“重新启动服务”：不带 --restarted（窗口照旧停在“服务端已重启”页）", async () => {
+        const root = nextRoot();
+        const a = fakeShell(root, {entry: SCRIPTED, onServerExited: "restart"});
+        void a.shell.run();
+        await waitUntil("窗口加载了页面", () => a.loaded.length === 1, {timeoutMs: 30_000, intervalMs: 50});
+        process.kill((await records(root, "targets.jsonl"))[0]?.pid ?? 0, "SIGKILL");
+        await waitUntil("第二代认领", async () => (await records(root, "targets.jsonl")).length === 2, {timeoutMs: 30_000, intervalMs: 50});
+        expect((await records(root, "targets.jsonl"))[1]?.args).toEqual(["--stop-stdin", "--restart-supervised"]);
+        expect(a.exitedAsks).toEqual([false]);
+        a.closeAndAllow(1);
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 50});
+    }, 60_000);
+
+    it("77 之后拉起失败：用单独的文案（planned）弹一次对话框，之后的选择与崩溃相同；选“重新启动服务”那一次不带 --restarted", async () => {
+        const root = nextRoot();
+        const a = fakeShell(root, {entry: SCRIPTED, env: {NBOOK_TEST_TARGET_FAIL: "2"}, onServerExited: "restart"});
+        void a.shell.run();
+        await waitUntil("窗口加载了页面", () => a.loaded.length === 1, {timeoutMs: 30_000, intervalMs: 50});
+        await waitUntil("第一代就绪", async () => (await queryNeuroBook(root)).state === "running", {timeoutMs: 30_000, intervalMs: 50});
+        await writeFile(join(root, "exit-1"), "77");
+        // 第二代（带 --restarted）起不来，对话框才出现；选“重新启动服务”后第三代就绪。
+        await waitUntil("第三代就绪", () => a.facts.filter((fact) => fact.startsWith("desktop.server.ready")).length === 2, {timeoutMs: 30_000, intervalMs: 50});
+        expect(a.restartFailures).toEqual([{detail: "服务端在就绪前退出", planned: true}]);
+        expect(a.exitedAsks).toEqual([false]);
+        const generations = await records(root, "targets.jsonl");
+        expect(generations.map((entry) => entry.args?.includes("--restarted"))).toEqual([false, true, false]);
+        a.closeAndAllow(1);
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 50});
+    }, 60_000);
+
+    it("其它退出码照旧弹意外退出的对话框；用户退出壳时服务端以 77 结束（撞在重启的排空上）不算没有正常停止", async () => {
+        const root = nextRoot();
+        const crashed = fakeShell(root, {entry: SCRIPTED, onServerExited: "hold"});
+        void crashed.shell.run();
+        await waitUntil("窗口加载了页面", () => crashed.loaded.length === 1, {timeoutMs: 30_000, intervalMs: 50});
+        await waitUntil("第一代就绪", async () => (await queryNeuroBook(root)).state === "running", {timeoutMs: 30_000, intervalMs: 50});
+        await writeFile(join(root, "exit-1"), "3");
+        await waitUntil("问用户", () => crashed.exitedAsks.length === 1, {timeoutMs: 30_000, intervalMs: 50});
+        expect((await records(root, "targets.jsonl")).length).toBe(1);
+
+        const drainRoot = nextRoot();
+        const draining = fakeShell(drainRoot, {entry: SCRIPTED, env: {NBOOK_TEST_TARGET_STOP_EXIT: "77"}});
+        void draining.shell.run();
+        await waitUntil("窗口加载了页面", () => draining.loaded.length === 1, {timeoutMs: 30_000, intervalMs: 50});
+        draining.closeAndAllow(1);
+        await waitUntil("壳退出", () => draining.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 50});
+        expect(draining.facts).toContain("desktop.server.stopped forced=false exitCode=77");
+        expect(await readUncleanStop(drainRoot)).toBeNull();
     }, 60_000);
 });

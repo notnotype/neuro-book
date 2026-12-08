@@ -37,7 +37,7 @@ afterAll(async () => {
 function nextConfig(): ServerConfig {
     sequence += 1;
     const stateRoot = join(tmp, `state-${String(sequence)}`);
-    return {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], projects: PROJECT_LIMIT_DEFAULTS};
+    return {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS};
 }
 
 /** 收集写到标准错误的行（致命诊断与警告）。 */

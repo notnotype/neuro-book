@@ -74,7 +74,7 @@ beforeAll(async () => {
     if (plugin === undefined) throw new Error("插件没有登记");
     prefix = pluginFilesPrefix(NEUROBOOK_PROFILE.filesMount, plugin.id, plugin.digest);
     server = await startClaimedServer({
-        config: {host: "127.0.0.1", port: 0, stateRoot: join(tmp, "state"), logDirectory: join(tmp, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], projects: PROJECT_LIMIT_DEFAULTS},
+        config: {host: "127.0.0.1", port: 0, stateRoot: join(tmp, "state"), logDirectory: join(tmp, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS},
         prepared,
         process: new EventEmitter(),
         writeFatal: () => undefined,

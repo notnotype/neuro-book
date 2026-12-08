@@ -7,7 +7,7 @@
 import {homedir} from "node:os";
 import {createInterface} from "node:readline/promises";
 
-import {Command, CommanderError} from "commander";
+import {Command, CommanderError, Option} from "commander";
 
 import {BUN_ENGINE, PRODUCT_VERSION} from "nbook/shared/product";
 
@@ -54,20 +54,33 @@ function program(): Command {
         .option("--rpc-port <端口>", "内核 RPC 端口（缺省跟着 --port 加 1，都不给时是 4218）", portOption)
         .option("--no-open", "不打开浏览器")
         .option("--safe-mode", "安全模式：不加载第三方插件")
+        // 内部选项（不进帮助）：父进程拉起的服务端子进程，与为一次说好的重启再拉起的那一轮（cli.md 输出 14）。
+        .addOption(new Option("--serve-child").hideHelp())
+        .addOption(new Option("--restarted").hideHelp())
         // 拼错的子命令会被当成缺省的 start 的参数：收下它们，在下面报“不认识的命令”。
         .allowExcessArguments()
-        .action(async (options: {port?: number; rpcPort?: number; open: boolean; safeMode?: boolean}, command: Command) => {
+        .action(async (options: {port?: number; rpcPort?: number; open: boolean; safeMode?: boolean; serveChild?: boolean; restarted?: boolean}, command: Command) => {
             const [unknown] = command.args;
             if (unknown !== undefined) throw new CliFailure("usage", `不认识的命令 ${unknown}；可用的命令：${nbook.commands.map((each) => each.name()).join("、")}（nbook --help 查看用法）`, 2);
+            if (options.restarted === true && options.serveChild !== true) throw new CliFailure("usage", "--restarted 只能与 --serve-child 一起用", 2);
             const globals = command.optsWithGlobals<GlobalOptions>();
-            // 只有起服务端的 start 才求值 OMP：先接管它要装的进程级处理，再加载服务端（server/omp-process.ts）。--version、
-            // --help 与插件管理不碰 OMP，没装 OMP 的原生包也能用。
-            await import("nbook/server/omp-process");
-            const {start} = await import("./start");
-            await start(
-                {stateRoot: stateRootOf(globals), output: createOutput(globals.json === true), env: process.env, cwd: process.cwd()},
-                {port: options.port, rpcPort: options.rpcPort, open: options.open, safeMode: options.safeMode === true},
-            );
+            const stateRoot = stateRootOf(globals);
+            const startOptions = {port: options.port, rpcPort: options.rpcPort, open: options.open, safeMode: options.safeMode === true};
+            if (options.serveChild === true) {
+                // 服务端子进程：只有它求值 OMP、加载服务端。先接管 OMP 要装的进程级处理，再加载服务端（server/omp-process.ts）。
+                // --version、--help、插件管理与父进程都不碰 OMP，没装 OMP 的原生包也能用。
+                await import("nbook/server/omp-process");
+                const {start} = await import("./start");
+                await start({stateRoot, output: createOutput(globals.json === true), env: process.env, cwd: process.cwd()}, {...startOptions, restarted: options.restarted === true});
+                return;
+            }
+            // 父进程：先在自己的进程里问状态根上的实例（已有实例、等待、不能用都照旧在这里报告，等待期间 Ctrl-C 是缺省动作），
+            // 要自己运行服务端时才拉起子进程看着它。这里不加载服务端与 OMP。
+            const context = {stateRoot, output: createOutput(globals.json === true), env: process.env, cwd: process.cwd()};
+            const {awaitFreeStateRoot} = await import("./existing-instance");
+            if (await awaitFreeStateRoot(context, startOptions, () => Promise.resolve({taken: true as const})) === null) return;
+            const {supervise} = await import("./supervise");
+            process.exit(await supervise({stateRoot, json: globals.json === true, ...startOptions}, context.output));
         });
     const plugin = nbook.command("plugin").description("管理第三方插件：只写登记表，重启服务后生效");
     const pluginContext = (command: Command): PluginContext => {

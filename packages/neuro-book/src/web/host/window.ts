@@ -3,8 +3,8 @@
  * 本外壳构建进去的浏览器插件，激活 `nbook.workbench` 并解析它交出的根界面。登记插件之前先把内置插件随构建的消息目录与
  * 引导目录索引列出的第三方目录登记进翻译引擎；目录取不到或坏了只记成该插件的目录问题，窗口照常启动。解析到根界面之前窗口不是 ready，
  * 界面据此只在工作台与失败页之间二选一，不出现半个工作台。首连先于建立运行实例：插件激活时远程服务已可用。
- * 可用之后链路断开只把 ready 标成离线并退避重连；服务端已换进程时转入只能刷新的 `server-restarted`，绑定的项目
- * 代次已结束时转入 `project-gone`。地址栏指定了项目时首连同时绑定它，绑定结果随 ready 给出，并以本地能力
+ * 可用之后链路断开只把 ready 标成离线并退避重连；服务端已换进程时转入只能刷新的 `server-restarted`（说好的重启除外：
+ * 没有未保存的正文时整页重新加载，几秒后页面还在就照旧转入该页，见 `createRemoteSession` 的 `onState`），绑定的项目代次已结束时转入 `project-gone`。地址栏指定了项目时首连同时绑定它，绑定结果随 ready 给出，并以本地能力
  * `windowProjectKey` 交给本窗口的插件；整页导航同样以本地能力 `windowNavigationKey` 交出。
  *
  * 不依赖 Vue 与 DOM：连接对象、页面事件目标、console 与时钟由装配方传入，界面经 `onChange` 订阅状态。
@@ -55,6 +55,12 @@ import type {Connection} from "./connection";
 import {refreshEndpoint} from "./endpoint-refresh";
 import {createHostTextEngine} from "./text-engine";
 import {createWindowPlugins} from "./window-plugins";
+
+/**
+ * 说好的重启后整页重新加载发出之后等多久，页面还在就当作导航没有发生。导航通常在一帧内落地，几秒足够；
+ * 取得太短会在慢机器上抢在导航落地之前把界面换成失败页。
+ */
+const RELOAD_FALLBACK_MS = 5_000;
 
 /** `connection-failed` 与 `project-unavailable` 可以原地重试；其余要刷新页面。 */
 export type WindowFailure = "connection-failed" | "project-unavailable" | "incompatible" | "startup-failed" | "server-restarted" | "project-gone";
@@ -223,8 +229,9 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
         let endpoint: RpcEndpoint;
         let projectTitle: string | null;
         let catalogIndex: BrowserBootstrap["catalogs"];
+        let runId: string | null;
         try {
-            ({selected, endpoint, projectTitle, catalogIndex} = selectPlugins(raw, builtin, definitions, hostPlugins));
+            ({selected, endpoint, projectTitle, catalogIndex, runId} = selectPlugins(raw, builtin, definitions, hostPlugins));
         } catch (error) {
             if (!(error instanceof BootstrapRejected)) throw error;
             setState({status: error.kind, reason: error.message});
@@ -237,6 +244,9 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
         const rescue = createRescue((error) => store.record({level: "warn", event: "browser-host.rescue.failed", message: "抢救未保存正文的提供者抛错", error}));
         const store = createDiagnosticsStore({identity: {location: "browser", instanceId}});
         diagnostics = store;
+        // 说好的重启（browser-host 输出 13）：会话每次重连都先重取引导再握手，所以转入 server-restarted 时这里记着的就是同一次
+        // 尝试取到的引导。重取没成功的轮次不更新它，没有记过时为 null。
+        let restartedFrom: string | null = null;
         const link = createLinkState((error) => store.record({level: "warn", event: "browser-host.connection-listener.failed", message: "连接状态的监听抛错", error}));
         const node = createRemoteNode({
             instance: {id: instanceId, kind: "browser", role: "client", project: null, client: clientIdentity},
@@ -246,7 +256,9 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
         });
         const current = createRemoteSession({
             openRemote: (target) => options.connection.openRemote(target),
-            refreshEndpoint: (signal) => refreshEndpoint(options.connection, signal),
+            refreshEndpoint: (signal) => refreshEndpoint(options.connection, signal, (latest) => {
+                restartedFrom = latest.restartedFrom ?? null;
+            }),
             node,
             clock,
             onState: (next, reason) => {
@@ -259,6 +271,21 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
                 }
                 // 插件停止之前先收集未保存的正文：停止之后它们就随插件一起没了。
                 const rescued = rescue.collect();
+                // 说好的重启且没有要抢救的正文：整页重新加载进新进程，不经“服务端已重启”页。窗口留在离线的 ready，页面卸载时
+                // 才结束；这里不停插件，免得整页导航落地前界面先变成半个工作台。导航可能没发生（页面上某个 `beforeunload`
+                // 监听请求了离开确认而用户选“留下”，或浏览器拒绝了导航）：会话在 `server-restarted` 之后不再重连，窗口会永远
+                // 停在离线，所以排一次回退，到点页面还在就按原流程转入“服务端已重启”页。页面真的换掉时定时器随它消失。
+                if (next === "server-restarted" && rescued.length === 0 && runId !== null && restartedFrom === runId) {
+                    options.navigation.reloadDocument();
+                    clock.schedule(() => {
+                        if (closed || state.status !== "ready" || state.instanceId !== instanceId) return;
+                        // 等待期间用户可能又敲了字：回退时重新收集。
+                        const left = rescue.collect();
+                        setState(left.length === 0 ? {status: next, reason: reason ?? next} : {status: next, reason: reason ?? next, rescued: left});
+                        void host?.destroy();
+                    }, RELOAD_FALLBACK_MS);
+                    return;
+                }
                 setState(rescued.length === 0 ? {status: next, reason: reason ?? next} : {status: next, reason: reason ?? next, rescued});
                 if (next === "server-restarted" || next === "project-gone" || next === "incompatible") void host?.destroy();
             },
@@ -444,7 +471,7 @@ function selectPlugins(
     builtin: ReadonlyArray<PluginDescriptor>,
     definitions: Readonly<Record<string, PluginDefinition>>,
     hostPlugins: Readonly<Record<BrowserHostPluginId, BrowserHostPluginFactory>>,
-): {readonly selected: SelectedPlugin[]; readonly endpoint: RpcEndpoint; readonly projectTitle: string | null; readonly catalogIndex: BrowserBootstrap["catalogs"]} {
+): {readonly selected: SelectedPlugin[]; readonly endpoint: RpcEndpoint; readonly projectTitle: string | null; readonly catalogIndex: BrowserBootstrap["catalogs"]; readonly runId: string | null} {
     const version = declaredProtocolVersion(raw);
     if (version !== null && version !== BROWSER_PROTOCOL_VERSION) {
         throw new BootstrapRejected("incompatible", `服务端的引导协议版本是 ${String(version)}，本页面是 ${String(BROWSER_PROTOCOL_VERSION)}`);
@@ -486,7 +513,7 @@ function selectPlugins(
     for (const id of REQUIRED_PLUGINS) {
         if (!selected.some((item) => item.id === id)) throw new BootstrapRejected("startup-failed", `引导集合缺少必需插件 ${id}`);
     }
-    return {selected, endpoint: raw.rpc, projectTitle: raw.project?.title ?? null, catalogIndex: raw.catalogs};
+    return {selected, endpoint: raw.rpc, projectTitle: raw.project?.title ?? null, catalogIndex: raw.catalogs, runId: raw.runId ?? null};
 }
 
 type CatalogProblem = Extract<PluginProblem, {kind: "catalog-unavailable"}>;

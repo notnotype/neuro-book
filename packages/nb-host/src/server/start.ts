@@ -34,7 +34,15 @@ import {isAddressInUse, listenWithShift, PORT_SHIFT_ATTEMPTS} from "./ports";
 import {startRpcListener} from "./rpc-listener";
 import type {RpcGateResult, RpcListener} from "./rpc-listener";
 
-export type ExitCode = 0 | 1;
+/**
+ * 退出码：0 正常停止，1 失败，77 说好的重启（停止来源是 `restart`，且停止期间没有别的来源；托管宿主见 77 就在原端口拉起新进程）。
+ * 75、76（停滞看门狗的两种退出）实现之后优先于 77。
+ */
+export type ExitCode = 0 | 1 | 77;
+/** 请求重启的停止来源（`HostServer.requestStop`）。 */
+export const RESTART_STOP_SOURCE = "restart";
+/** 重启的退出码。 */
+export const RESTART_EXIT_CODE = 77;
 type ExtraInfo<E extends TProperties> = Parameters<StateRootClaim<E>["publish"]>[0]["extra"];
 
 /** 服务端进程的实例 id。 */
@@ -443,7 +451,10 @@ export function startHostServer<E extends TProperties>(options: HostServerOption
                 writeFatal(fatalLine("runtime.diagnostics.flushFailed", {error: serializeDiagnosticError(error)}));
             }
         }
-        const exitCode: ExitCode = startup.status === "failed" || fatalSeen || failures.length > 0 ? 1 : 0;
+        // 重启：来源是 `restart` 且之后没有别的来源时是 77，停止中有步骤失败也一样（失败已写诊断，宿主照样重启）。之后又来信号、
+        // 标准输入的 `stop` 或致命错误，表示用户要停，按没有重启请求时的规则算。
+        const restartRequested = host.stopSource === RESTART_STOP_SOURCE && host.laterStopSource === null && startup.status !== "failed" && !fatalSeen;
+        const exitCode: ExitCode = restartRequested ? RESTART_EXIT_CODE : startup.status === "failed" || fatalSeen || failures.length > 0 ? 1 : 0;
         // 最后放下认领：此后同一状态根上的下一次启动不会再看到本实例。
         await options.claim.release();
         return {exitCode, failures, result};

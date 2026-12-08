@@ -102,7 +102,7 @@ async function newCase(): Promise<Case> {
 async function serve(world: Case, owner: ReturnType<typeof notesOwner>): Promise<{readonly server: RunningServer; readonly startup: StartupPlugins}> {
     const prepared = await prepareInstalledPlugins({root: join(world.stateRoot, "plugins"), profile: NEUROBOOK_PROFILE, safeMode: false});
     const server = await startClaimedServer({
-        config: {host: "127.0.0.1", port: 0, stateRoot: world.stateRoot, logDirectory: join(world.stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], projects: PROJECT_LIMIT_DEFAULTS},
+        config: {host: "127.0.0.1", port: 0, stateRoot: world.stateRoot, logDirectory: join(world.stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS},
         manifest: [...productPlugins, owner.descriptor],
         prepared,
         process: new EventEmitter(),
