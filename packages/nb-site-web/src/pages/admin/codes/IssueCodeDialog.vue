@@ -59,6 +59,9 @@ const feedback = useFormFeedback<IssueField>(form, clock, {
 });
 const {statusSteady, fieldError} = feedback;
 
+/** 表单步里任一项填过就算有没保存的改动；发出码之后没有输入，不算。`ModalDialog` 据此在关闭前问一句。 */
+const dirty = computed(() => issued.value === undefined && (maxUses.value !== "" || expiresAt.value !== null || note.value !== ""));
+
 const canSubmit = computed(() => maxUsesValue.value !== undefined && expiresFits.value && noteFits.value && !submitting.value && !feedback.waiting.value);
 
 // 每次打开都从空白开始。发出的码也在这里丢：`closed` 只在关完时发，关到一半又打开（人点了“完成”马上又点“发放”）时不发。
@@ -111,12 +114,15 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
+    <!-- 挡页面：网页表单，官方站是给访客看的网页，表单居中挡页面；发出码之后同框换成显示码（码在列表里一直看得到，点遮罩照样可关） -->
     <ModalDialog
         :open="props.open"
         size="md"
         :title="t(issued === undefined ? 'admin.codes.issue.title' : 'admin.codes.issue.doneTitle')"
         :status="statusSteady"
         :busy="submitting"
+        :close-on-overlay="issued !== undefined"
+        :dirty="dirty"
         :initial-focus="issued === undefined ? 'input' : undefined"
         data-site-admin-issue-dialog
         :data-site-admin-issue-step="issued === undefined ? 'form' : 'issued'"

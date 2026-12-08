@@ -63,6 +63,7 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
+    <!-- 挡页面：确认，轮换后旧密钥立刻失效；成功后同一个框里换成只显示一次的新密钥，`AlertDialog` 的成品做不到换内容，所以用 `ModalDialog` -->
     <ModalDialog
         :open="props.open"
         size="md"

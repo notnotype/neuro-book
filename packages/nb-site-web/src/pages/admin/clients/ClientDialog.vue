@@ -14,7 +14,7 @@
 
 import {OAUTH_CLIENT_NAME, OAUTH_CLIENT_TYPES, REDIRECT_URI, codePointLength} from "@notnotype/nb-site-identity-contract/constants";
 import type {CreateOAuthClientResponse, OAuthClientItem, OAuthClientType, PatchOAuthClientRequest} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, Checkbox, CopyButton, ModalDialog, Field, Input, RadioGroup, Textarea} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, Checkbox, CopyButton, ModalDialog, Field, Input, RadioGroup, Textarea} from "@notnotype/nb-ui/components";
 import type {RadioOption} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useTemplateRef, watch} from "vue";
 
@@ -95,6 +95,16 @@ const changes = computed<PatchOAuthClientRequest>(() => {
 const canSubmit = computed(() => {
     if (!nameFits.value || !urisCountFits.value || !urisLengthFit.value || submitting.value || feedback.waiting.value) return false;
     return editing.value === undefined || Object.keys(changes.value).length > 0;
+});
+
+/**
+ * 有没保存的改动：登记时任一项离开空白的起点；改动时与打开时那一项比有变化（`changes`）。显示密钥那一步没有输入，不算；
+ * `ModalDialog` 据此在关闭前问一句。
+ */
+const dirty = computed(() => {
+    if (created.value !== undefined) return false;
+    if (editing.value !== undefined) return Object.keys(changes.value).length > 0;
+    return name.value !== "" || redirectText.value !== "" || type.value !== "confidential" || skipConsent.value || firstPartySessionIntrospect.value;
 });
 
 const typeOptions = computed<RadioOption[]>(() =>
@@ -193,20 +203,21 @@ async function submit(confirmedDisableIntrospect = false): Promise<void> {
 }
 
 function onConfirmDisableIntrospect(): void {
-    confirmDisableIntrospectOpen.value = false;
     void submit(true);
 }
 </script>
 
 <template>
+    <!-- 挡页面：网页表单，官方站是给访客看的网页，表单居中挡页面；登记后同框换成只显示一次的密钥，那一步只能点“完成”关 -->
     <ModalDialog
         :open="props.open"
         size="md"
         :title="title"
         :status="statusSteady"
         :busy="submitting"
-        :close-on-overlay="created === undefined"
+        :close-on-overlay="false"
         :close-on-esc="created === undefined"
+        :dirty="dirty"
         :initial-focus="created === undefined ? 'input' : undefined"
         data-site-admin-client-dialog
         :data-site-admin-client-step="created === undefined ? 'form' : 'created'"
@@ -267,21 +278,16 @@ function onConfirmDisableIntrospect(): void {
             </Transition>
         </template>
     </ModalDialog>
-    <ModalDialog
+    <!-- 点确认后转去提交上面的表单（失败写在表单的状态行），不在这个框里等结果，所以不传 `run`。 -->
+    <AlertDialog
         :open="confirmDisableIntrospectOpen"
-        size="md"
         :title="t('admin.clients.form.disableIntrospectTitle')"
+        :description="t('admin.clients.form.disableIntrospectDescription')"
+        :confirm-label="t('admin.clients.form.disableIntrospectConfirm')"
         data-site-admin-client-disable-introspect-confirm
         @update:open="confirmDisableIntrospectOpen = $event"
-    >
-        <p class="client-dialog__note">{{ t("admin.clients.form.disableIntrospectDescription") }}</p>
-        <template #footer="{cancel}">
-            <Button variant="secondary" @click="cancel">{{ t("admin.list.cancel") }}</Button>
-            <Button variant="danger" data-site-admin-client-disable-introspect-button @click="onConfirmDisableIntrospect">
-                {{ t("admin.clients.form.disableIntrospectConfirm") }}
-            </Button>
-        </template>
-    </ModalDialog>
+        @confirm="onConfirmDisableIntrospect"
+    />
 </template>
 
 <style scoped>

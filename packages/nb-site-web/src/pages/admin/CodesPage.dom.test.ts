@@ -102,6 +102,11 @@ function dialogStatus(found: HTMLElement): string {
     return found.querySelector("[data-dialog-status]")?.textContent?.trim() ?? "";
 }
 
+/** 确认框（`AlertDialog`）正文里写的失败原因。 */
+function confirmFailure(found: HTMLElement): string {
+    return found.querySelector("[data-alert-failure]")?.textContent?.trim() ?? "";
+}
+
 describe("两份列表与页签", () => {
     it("进页时两份列表都取第 1 页；页签上写着注册码的总数（counts.all）与邀请码的总数", async () => {
         const harness = await openCodes();
@@ -268,7 +273,7 @@ describe("停用注册码", () => {
         expect(found.textContent).toContain(text.disable.description);
         expect(writes(harness)).toEqual([]);
 
-        found.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        found.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await vi.waitFor(() => expect(document.body.querySelector("[data-site-admin-confirm]")).toBeNull(), {timeout: SETTLE_TIMEOUT_MS});
         expect(writes(harness)).toEqual([{method: "PATCH", path: identityUrl(identityPath.adminRegistrationCode(2)), body: {disabled: true}}]);
         await vi.waitFor(() => expect(queriesOf(harness, ADMIN_LIST_URLS.registrationCodes)).toHaveLength(before + 1));
@@ -282,26 +287,25 @@ describe("停用注册码", () => {
         expect(items[0]!.hasAttribute("data-disabled") || items[0]!.getAttribute("aria-disabled") === "true").toBe(true);
     });
 
-    it("码已经不在了（not_found）：原因写在对话框的状态行，列表重取", async () => {
+    it("码已经不在了（not_found）：原因写在确认框里，列表重取", async () => {
         const harness = await openCodes("/admin/codes", {[PATCH]: () => failure({error: {code: "not_found"}}, 404)});
         const before = queriesOf(harness, ADMIN_LIST_URLS.registrationCodes).length;
         (await openRowMenu(harness, code))[0]!.click();
         const found = await confirmDialog();
-        found.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
-        await vi.waitFor(() => expect(dialogStatus(found)).toBe(errors.not_found));
+        found.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
+        await vi.waitFor(() => expect(confirmFailure(found)).toBe(errors.not_found));
         await vi.waitFor(() => expect(queriesOf(harness, ADMIN_LIST_URLS.registrationCodes)).toHaveLength(before + 1));
     });
 
-    it("太频繁（rate_limited）：状态行写一句不带秒数的话，倒数完之前确认按钮不可用", async () => {
+    it("太频繁（rate_limited）：确认框里写一句不带秒数的话，框留着，确认按钮可再点", async () => {
         const harness = await openCodes("/admin/codes", {[PATCH]: () => failure({error: {code: "rate_limited"}}, 429, {"Retry-After": "3"})});
         (await openRowMenu(harness, code))[0]!.click();
         const found = await confirmDialog();
-        const confirm = found.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!;
+        const confirm = found.querySelector<HTMLButtonElement>("[data-alert-confirm]")!;
         confirm.click();
-        await vi.waitFor(() => expect(dialogStatus(found)).toBe(zhCN.form.rateLimitedSpoken));
-        expect(confirm.disabled).toBe(true);
-        harness.clock.advance(3_000);
-        await vi.waitFor(() => expect(confirm.disabled).toBe(false));
+        await vi.waitFor(() => expect(confirmFailure(found)).toBe(zhCN.form.rateLimitedSpoken));
+        expect(found.isConnected).toBe(true);
+        expect(confirm.disabled).toBe(false);
     });
 });
 
