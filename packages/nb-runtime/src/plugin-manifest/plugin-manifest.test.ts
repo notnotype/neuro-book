@@ -136,6 +136,30 @@ describe("读清单", () => {
         expect(manifestOf({...base, description: ""})).toMatchObject({displayName: null, description: null});
     });
 
+    it("代码仓库只收 https 地址：别的写法当没写，清单照常有效", () => {
+        expect(manifestOf({...base, repository: "https://github.com/acme/notes"}).repository).toBe("https://github.com/acme/notes");
+        expect(manifestOf(base).repository).toBeNull();
+        const rejected = [
+            "http://github.com/acme/notes",
+            "git+https://github.com/acme/notes.git",
+            "github:acme/notes",
+            "javascript:alert(1)",
+            "https://user:secret@github.com/acme/notes",
+            " https://github.com/acme/notes",
+            "https://github.com/acme/notes\n",
+            "https://github.com/a b",
+            `https://github.com/${"a".repeat(500)}`,
+            "",
+            {type: "git", url: "https://github.com/acme/notes"},
+            42,
+        ];
+        for (const repository of rejected) expect(manifestOf({...base, repository}).repository).toBeNull();
+        // 恰好 512 个字符的地址收下，多一个字符不收。
+        const exact = `https://github.com/${"a".repeat(512 - "https://github.com/".length)}`;
+        expect(manifestOf({...base, repository: exact}).repository).toBe(exact);
+        expect(manifestOf({...base, repository: `${exact}a`}).repository).toBeNull();
+    });
+
     it("样式表路径原样保留，没写为 null", () => {
         expect(manifestOf({...base, style: "dist/style.css"}).style).toBe("dist/style.css");
         expect(manifestOf(base).style).toBeNull();
@@ -351,6 +375,18 @@ describe("生成清单：代码定义写成清单", () => {
         if (result.status !== "valid") throw new Error(JSON.stringify(result.problems));
         expect(result.json).toMatchObject({description: "笔记", license: "MIT", engines: {acme: "^0.1.0"}});
         expect(result.manifest).toMatchObject({id: "example.notes", engine: "^0.1.0"});
+    });
+
+    it("生成清单时 repository 只在合格时写进去", () => {
+        const withRepository = (repository: string) => build({descriptor, definitions: [server], engine: "^0.1.0", repository});
+        const good = withRepository("https://github.com/acme/notes");
+        if (good.status !== "valid") throw new Error(JSON.stringify(good.problems));
+        expect(good.json).toMatchObject({repository: "https://github.com/acme/notes"});
+        expect(good.manifest.repository).toBe("https://github.com/acme/notes");
+        const bad = withRepository("git+https://github.com/acme/notes.git");
+        if (bad.status !== "valid") throw new Error(JSON.stringify(bad.problems));
+        expect(bad.json).not.toHaveProperty("repository");
+        expect(bad.manifest.repository).toBeNull();
     });
 
     it("生成的清单读不回来时给出读清单的问题：第三方插件用了保留发布者", () => {

@@ -364,8 +364,8 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
     };
 }
 
-/** `files`：没有写为 null；写了但不是字符串数组为 undefined。 */
-function filesOf(raw: unknown): ReadonlyArray<string> | null | undefined {
+/** `files`：没有写为 null；写了但不是字符串数组为 undefined。打包与安装用同一个读法。 */
+export function filesOf(raw: unknown): ReadonlyArray<string> | null | undefined {
     if (typeof raw !== "object" || raw === null || !("files" in raw) || raw.files === undefined) return null;
     const files = raw.files;
     return Array.isArray(files) && files.every((item): item is string => typeof item === "string" && item.trim() !== "") ? files : undefined;

@@ -17,6 +17,7 @@ import {createTestTmpRoot, resolveTmpRoot} from "@notnotype/neuro-book-test-supp
 import {createPluginInventory} from "../src/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "../src/plugin-platform/backend/startup";
 import {BROWSER_SHARED_MODULES, manifestFormat, NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
+import {normalizeRepository} from "../src/plugin-platform/build/repository";
 import {buildExample, EXAMPLES_ROOT, IN_REPO_BUILD} from "./build-examples";
 import {buildPlugin, PluginBuildError} from "./build";
 import {registeredFactory, runFactory} from "./testing/browser-artifact";
@@ -534,5 +535,57 @@ describe("消息目录（locales/）", () => {
         expect(await failure(await catalogProject("unsourced", undefined, {"locales/en-US.json": en}))).toEqual([expect.stringContaining("l10n.source")]);
         expect(await failure(await catalogProject("listed", {source: "en-US", locales: ["en-US"]}, {"locales/en-US.json": en}))).toEqual([expect.stringContaining("语言列表由 locales/ 里的文件得出")]);
         expect(await failure(await catalogProject("named", {source: "en-US"}, {"locales/en-US.json": en}, {displayName: "Named"}))).toEqual([expect.stringContaining("manifest.displayName，不写在 package.json")]);
+    }, 60_000);
+});
+
+describe("代码仓库（repository）", () => {
+    const ENTRY = "export const p = {id: \"acme.NAME\", entries: [{id: \"browser\", location: \"browser\", activate: () => ({})}]};\n";
+    async function projectWith(name: string, repository: unknown): Promise<string> {
+        const root = await authorProject(name, {"web/plugin.ts": ENTRY.replace("NAME", name)});
+        await writeFile(join(root, "package.json"), JSON.stringify({publisher: "acme", name, version: "1.0.0", type: "module", ...(repository === undefined ? {} : {repository})}));
+        return root;
+    }
+
+    it("npm 的各种写法规范成 https 地址：字符串、github:o/r、o/r、{type, url}、git+https、.git 结尾、scp 与 ssh 写法", () => {
+        const expected = "https://github.com/acme/nbook-tts";
+        for (const written of [
+            "acme/nbook-tts",
+            "github:acme/nbook-tts",
+            "https://github.com/acme/nbook-tts",
+            "https://github.com/acme/nbook-tts/",
+            "https://github.com/acme/nbook-tts.git",
+            "git+https://github.com/acme/nbook-tts.git",
+            "git+https://github.com/acme/nbook-tts.git#main",
+            "git://github.com/acme/nbook-tts.git",
+            "git+ssh://git@github.com/acme/nbook-tts.git",
+            "ssh://git@github.com:22/acme/nbook-tts.git",
+            "git@github.com:acme/nbook-tts.git",
+            {type: "git", url: "git+https://github.com/acme/nbook-tts.git"},
+            {url: "acme/nbook-tts"},
+            "  acme/nbook-tts  ",
+        ]) {
+            expect(normalizeRepository(written)).toBe(expected);
+        }
+        expect(normalizeRepository("gitlab:acme/tts")).toBe("https://gitlab.com/acme/tts");
+        expect(normalizeRepository("bitbucket:acme/tts")).toBe("https://bitbucket.org/acme/tts");
+        expect(normalizeRepository("https://git.example.com/group/sub/tts.git")).toBe("https://git.example.com/group/sub/tts");
+    });
+
+    it("认不出的写法为 null：别的协议、没有主机、缺字段、不是字符串", () => {
+        for (const written of [undefined, null, 42, [], {}, {type: "git"}, "", "not a url", "file:///repo", "javascript:alert(1)", "ftp://example.com/x", "unknown:acme/tts"]) {
+            expect(normalizeRepository(written)).toBeNull();
+        }
+    });
+
+    it("构建把规范后的地址写进清单；认不出的给警告、清单里没有这个字段，构建照常成功", async () => {
+        const good = await build(await projectWith("repo-good", {type: "git", url: "git+https://github.com/acme/tts.git"}));
+        expect(good.manifest).toMatchObject({repository: "https://github.com/acme/tts"});
+        expect(good.warnings).toEqual([]);
+        const bad = await build(await projectWith("repo-bad", "file:///home/me/tts"));
+        expect(bad.manifest).not.toHaveProperty("repository");
+        expect(bad.warnings).toEqual([expect.stringContaining("repository")]);
+        const none = await build(await projectWith("repo-none", undefined));
+        expect(none.manifest).not.toHaveProperty("repository");
+        expect(none.warnings).toEqual([]);
     }, 60_000);
 });

@@ -22,6 +22,12 @@ export interface PlatformProfile {
     readonly pluginApiSince: string;
     /** 登记表文件的模式标记。已经写进用户的状态根，改了旧文件就读不了。 */
     readonly registrySchema: string;
+    /** 包说明（`package-format.ts`）的模式标记，例如 `<应用>.plugin-package/v1`。写进作者发布的文件，改了旧说明就读不了。 */
+    readonly packageSchema: string;
+    /** 包说明的固定文件名：发布方式（Release、索引）按它找说明，不用先下载整个包。 */
+    readonly packageInfoFile: string;
+    /** 插件包的扩展名，含开头的点，例如 `.<应用>.zip`；包文件名是 `<插件 id>-<版本><扩展名>`。 */
+    readonly packageExtension: string;
     /** 安全模式的环境变量：值为 `1` 时本次启动不加载任何第三方插件。 */
     readonly safeModeEnv: string;
     /** 作者 `package.json` 里放构建设置（例如入口定义模块）的字段名。已经写进作者的目录，改了旧目录就读不到。 */

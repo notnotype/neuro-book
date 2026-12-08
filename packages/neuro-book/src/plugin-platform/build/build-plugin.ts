@@ -6,7 +6,8 @@
  * 一层绑定自己档案的封装给作者用。
  *
  * 作者合同：
- * - `package.json` 给 `publisher`、`name`、`version`，可选 `displayName`、`description`、`license`、`engines.<引擎键>`（缺省取
+ * - `package.json` 给 `publisher`、`name`、`version`，可选 `displayName`、`description`、`license`、`repository`（npm 的写法，规范成
+ *   https 地址写进清单，认不出的给警告）、`engines.<引擎键>`（缺省取
  *   `^<产品版本>`）、`pluginVersions`，以及 `<档案的 authorField>.definitions`（入口定义模块，缺省 `backend/plugin.ts`、
  *   `web/plugin.ts` 里存在的）；
  * - 要带消息目录时，`package.json` 写 `l10n.source`（源语言），目录放在 `locales/<语言>.json`，语言列表由这些文件得出；
@@ -51,6 +52,8 @@ import {DESCRIPTOR_CHECK} from "../shared/descriptor-check";
 import type {DescriptorCheck} from "../shared/descriptor-check";
 import {notSharedMessage} from "../shared/plugin-code-error";
 import type {PlatformProfile} from "../shared/profile";
+
+import {normalizeRepository} from "./repository";
 
 const DEFAULT_DEFINITIONS = ["backend/plugin.ts", "web/plugin.ts"];
 const BUILT_LOCATIONS = ["server", "project", "browser"] as const;
@@ -147,6 +150,8 @@ interface AuthorPackage {
     readonly displayName?: string;
     readonly description?: string;
     readonly license?: string;
+    /** npm 的写法（字符串或 `{type, url}`），形状不限；规范成 https 地址见 `normalizeRepository`。 */
+    readonly repository?: unknown;
     readonly engines?: Readonly<Record<string, string>>;
     readonly pluginVersions?: Readonly<Record<string, string>>;
 }
@@ -673,6 +678,7 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
     for (const message of check?.() ?? []) problems.push({path: "plugin.ts", message});
     if (problems.length > 0) throw new PluginBuildError("入口定义不合格", problems);
 
+    const repository = author.repository === undefined ? null : normalizeRepository(author.repository);
     const source: ManifestSource = {
         descriptor: {...descriptor, version: options.dev === undefined ? descriptor.version : devVersion(author.version, options.dev.now)},
         definitions,
@@ -682,6 +688,7 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
         ...(typeof description === "string" ? {description} : {}),
         ...(catalogs === null ? {} : {l10n: catalogs.l10n}),
         ...(author.license === undefined ? {} : {license: author.license}),
+        ...(repository === null ? {} : {repository}),
         mainOf: (entry: PluginEntryDefinition) => `${entry.id}.js`,
     };
     // 清单表达不了的定义（入口 id 重复、schema 进不了 JSON……）在构建前就报出：下面要按入口 id 写文件，入口 id 的规则由
@@ -773,7 +780,8 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
         }
         await writeFile(join(outDir, "package.json"), `${JSON.stringify(manifest, null, 4)}\n`);
         files.push("package.json");
-        return {manifest, files: files.sort(), warnings: icons.warnings};
+        const repositoryWarnings = author.repository !== undefined && repository === null ? ["package.json 的 repository 认不出是 https 可访问的地址（支持 https 地址、github:o/r、o/r、git+https://…、scp 写法），没有写进清单"] : [];
+        return {manifest, files: files.sort(), warnings: [...icons.warnings, ...repositoryWarnings]};
     } finally {
         await rm(workDir, {recursive: true, force: true});
     }

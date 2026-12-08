@@ -2,7 +2,7 @@
  * 作者命令 `nbooke`（docs/specs/runtime/plugin-api.md 的“作者工具”），SDK 包的 bin：`build:sdk` 把它打包成 `cli.js`，
  * 模板目录 `template/` 放在它旁边。只用 Bun 运行（`cli.js` 的抬头行是 `bun`）。这个模块只作命令入口，被导入就会执行。
  *
- * 退出码：0 成功（构建只有警告时也是 0，警告打到标准错误）；1 构建或生成失败，标准错误逐行列出问题；2 用法不对。
+ * 退出码：0 成功（构建、打包只有警告时也是 0，警告打到标准错误）；1 构建、打包或生成失败，标准错误逐行列出问题；2 用法不对。
  */
 
 import {join, resolve} from "node:path";
@@ -13,10 +13,12 @@ import {PRODUCT_VERSION} from "../src/shared/product";
 
 import {buildPlugin, PluginBuildError} from "./build";
 import {createPlugin, PluginCreateError} from "./create-plugin";
+import {packPlugin, PluginPackError} from "./plugin-package";
 
 const USAGE = `用法：
   nbooke create <目录> [--publisher <段>] [--name <段>] [--sdk <依赖写法>]
-  nbooke build [作者目录，缺省 .] [--out <目录>，缺省 <作者目录>/dist] [--clean] [--dev] [--verbose]`;
+  nbooke build [作者目录，缺省 .] [--out <目录>，缺省 <作者目录>/dist] [--clean] [--dev] [--verbose]
+  nbooke pack [构建目录，缺省 ./dist] [--out <目录>，缺省 ./release]`;
 
 class UsageError extends Error {}
 
@@ -62,17 +64,35 @@ async function build(args: ReadonlyArray<string>): Promise<number> {
     return 0;
 }
 
+async function pack(args: ReadonlyArray<string>): Promise<number> {
+    const {values, positionals} = parseArgs({args: [...args], options: {out: {type: "string"}, help: {type: "boolean", short: "h"}}, allowPositionals: true});
+    if (values.help === true) return usage();
+    if (positionals.length > 1) throw new UsageError("pack 至多一个构建目录");
+    const result = await packPlugin({directory: positionals[0] ?? "dist", outDir: values.out ?? "release"});
+    for (const warning of result.warnings) console.error(`警告：${warning}`);
+    console.log(`已打包 ${result.info.id}@${result.info.version}：${result.file}`);
+    console.log(`包说明：${result.infoFile}`);
+    console.log(`sha256：${result.info.sha256}（${String(result.info.size)} 字节）`);
+    return 0;
+}
+
 async function main(argv: ReadonlyArray<string>): Promise<number> {
     const [command, ...rest] = argv;
     try {
         if (command === "create") return await create(rest);
         if (command === "build") return await build(rest);
+        if (command === "pack") return await pack(rest);
         if (command === "--help" || command === "-h" || command === "help") return usage();
         throw new UsageError(command === undefined ? "缺少子命令" : `不认识的子命令：${command}`);
     } catch (error) {
         if (error instanceof PluginBuildError) {
             console.error(error.summary);
             for (const problem of error.problems) console.error(`  ${problem.path === "" ? problem.message : `${problem.path}：${problem.message}`}`);
+            return 1;
+        }
+        if (error instanceof PluginPackError) {
+            console.error(error.summary);
+            for (const problem of error.problems) console.error(`  ${problem}`);
             return 1;
         }
         if (error instanceof PluginCreateError) {
