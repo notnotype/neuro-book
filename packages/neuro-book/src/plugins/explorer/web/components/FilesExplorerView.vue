@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /** 资源管理器视图的界面（同名 .md）。 */
-import {AlertDialog, Button, ContextMenu, ModalDialog, Checkbox, Input} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, ContextMenu, ModalDialog, Checkbox, Input, Popover} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, nextTick, ref, watch} from "vue";
+import {computed, nextTick, ref, shallowRef, watch} from "vue";
 
 import type {DropAction, DropOver} from "../actions/drop";
 import type {CollisionChoice} from "../actions/paste-plan";
@@ -119,11 +119,59 @@ const displayDialog = computed(() => (props.dialog?.kind === "display" ? props.d
 const dirtyCopyDialog = computed(() => (props.dialog?.kind === "dirty-copy" ? props.dialog : null));
 const displayTitle = ref("");
 const displayIcon = ref("");
-watch(displayDialog, (dialog) => {
+const viewRoot = ref<HTMLElement | null>(null);
+/**
+ * 展示名小浮层贴着的元素：被改的那一行。打开那一刻行已经画在页面上（命令从行上发起）；树是虚拟列表，行不在窗口里时
+ * 退回贴整个视图，浮层不会因为找不到锚点而打不开。关闭后保留，让浮层播完退场动画。
+ */
+const displayAnchor = shallowRef<HTMLElement | null>(null);
+// 只在换了要改的那一项（或视图刚挂上）时重新取值：提交中控制器会换一个带 busy 的新对象，输入不该跟着被还原。
+watch([() => displayDialog.value?.address, viewRoot], () => {
+    const dialog = displayDialog.value;
     if (dialog === null) return;
     displayTitle.value = dialog.title;
     displayIcon.value = dialog.icon;
+    const row = props.rows.find((candidate) => candidate.kind === "entry" && candidate.address === dialog.address);
+    const element = row === undefined ? null : [...viewRoot.value?.querySelectorAll<HTMLElement>("[data-explorer-row]") ?? []].find((candidate) => candidate.dataset.explorerRow === row.id) ?? null;
+    displayAnchor.value = element ?? viewRoot.value;
 }, {immediate: true});
+/** 点外面或 Escape 关浮层 = 放弃这次修改；提交中不关，结果出来控制器自己收。 */
+const onDisplayOpen = (open: boolean): void => {
+    if (!open && displayDialog.value?.busy !== true) emit("dialog-close");
+};
+const commitDisplay = (): void => {
+    if (displayDialog.value?.busy === true) return;
+    emit("display-commit", displayTitle.value, displayIcon.value);
+};
+
+/**
+ * `AlertDialog` 的 Escape 只发 `update:open(false)`，不发 `cancel`；点按钮时 `update:open(false)` 也先于 `cancel`、`alternate`、
+ * `confirm` 发出。所以 Escape 的“取消”推迟到微任务里：按钮的答复在同一次派发里已经到了（`answer` 包住的处理会记下），
+ * 就不再补发，只有没有后续事件的关闭才落成取消。
+ */
+function escapeAsCancel(cancel: () => void) {
+    let answered = false;
+    return {
+        onOpen: (open: boolean): void => {
+            if (open) return;
+            answered = false;
+            queueMicrotask(() => {
+                if (!answered) cancel();
+            });
+        },
+        answer: (handler: () => void) => (): void => {
+            answered = true;
+            handler();
+        },
+    };
+}
+const deleteEscape = escapeAsCancel(() => emit("dialog-close"));
+const onDeleteConfirm = deleteEscape.answer(() => emit("delete-confirm"));
+const onDeleteCancel = deleteEscape.answer(() => emit("dialog-close"));
+const dirtyCopyEscape = escapeAsCancel(() => emit("dirty-copy", "cancel"));
+const onDirtyCopyCancel = dirtyCopyEscape.answer(() => emit("dirty-copy", "cancel"));
+const onDirtyCopyDisk = dirtyCopyEscape.answer(() => emit("dirty-copy", "disk"));
+const onDirtyCopySave = dirtyCopyEscape.answer(() => emit("dirty-copy", "save"));
 
 const collisionDialog = computed(() => (props.dialog?.kind === "collision" ? props.dialog : null));
 const collisionName = ref("");
@@ -150,7 +198,7 @@ defineExpose({focusTree});
 </script>
 
 <template>
-    <div class="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_fit-content(40%)] text-sm" data-explorer-view>
+    <div ref="viewRoot" class="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_fit-content(40%)] text-sm" data-explorer-view>
         <div class="min-w-0">
             <div v-if="unbound" class="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-secondary)]" data-explorer-unbound>
                 <span>{{ text("tree.noProject") }}</span>
@@ -215,8 +263,9 @@ defineExpose({focusTree});
             :confirm-label="text('dialog.delete.confirm')"
             :cancel-label="text('common.cancel')"
             tone="danger"
-            @confirm="emit('delete-confirm')"
-            @cancel="emit('dialog-close')"
+            @update:open="deleteEscape.onOpen"
+            @confirm="onDeleteConfirm"
+            @cancel="onDeleteCancel"
             @closed="focusTree"
         >
             <template #description>
@@ -232,54 +281,62 @@ defineExpose({focusTree});
                 </template>
             </template>
         </AlertDialog>
-        <ModalDialog
+        <!-- 复制含未保存文档的文件：取消、用磁盘版本（第三个出口）、先保存（确认）；写不出的视图没有“先保存”，“用磁盘版本”顶上确认 -->
+        <AlertDialog
             :open="dirtyCopyDialog !== null"
             :title="text('dialog.dirtyCopy.title')"
-            size="sm"
-            @request-close="emit('dirty-copy', 'cancel')"
+            :cancel-label="text('common.cancel')"
+            :confirm-label="text(dirtyCopyDialog?.saveable === false ? 'dialog.dirtyCopy.disk' : 'dialog.dirtyCopy.save')"
+            :alternate-label="dirtyCopyDialog?.saveable === false ? undefined : text('dialog.dirtyCopy.disk')"
+            tone="neutral"
+            data-explorer-dirty-copy-dialog
+            @update:open="dirtyCopyEscape.onOpen"
+            @cancel="onDirtyCopyCancel"
+            @alternate="onDirtyCopyDisk"
+            @confirm="dirtyCopyDialog?.saveable === false ? onDirtyCopyDisk() : onDirtyCopySave()"
         >
-            <div class="flex flex-col gap-2 text-sm" data-explorer-dirty-copy>
-                <p>{{ text(dirtyCopyDialog?.saveable === false ? "dialog.dirtyCopy.unrepresentable" : "dialog.dirtyCopy.body") }}</p>
-                <ul class="max-h-[30vh] overflow-y-auto break-words text-xs">
-                    <li v-for="address in dirtyCopyDialog?.documents ?? []" :key="address">{{ address }}</li>
-                </ul>
-            </div>
-            <template #footer>
-                <div class="flex flex-wrap justify-end gap-2">
-                    <Button variant="ghost" size="sm" data-explorer-dirty-copy-cancel @click="emit('dirty-copy', 'cancel')">{{ text("common.cancel") }}</Button>
-                    <Button variant="secondary" size="sm" data-explorer-dirty-copy-disk @click="emit('dirty-copy', 'disk')">{{ text("dialog.dirtyCopy.disk") }}</Button>
-                    <Button v-if="dirtyCopyDialog?.saveable !== false" variant="primary" size="sm" data-explorer-dirty-copy-save @click="emit('dirty-copy', 'save')">{{ text("dialog.dirtyCopy.save") }}</Button>
+            <template #description>
+                <div class="flex flex-col gap-2" data-explorer-dirty-copy>
+                    <p>{{ text(dirtyCopyDialog?.saveable === false ? "dialog.dirtyCopy.unrepresentable" : "dialog.dirtyCopy.body") }}</p>
+                    <ul class="max-h-[30vh] overflow-y-auto break-words text-xs">
+                        <li v-for="address in dirtyCopyDialog?.documents ?? []" :key="address">{{ address }}</li>
+                    </ul>
                 </div>
             </template>
-        </ModalDialog>
-        <ModalDialog
-            :open="displayDialog !== null"
-            :title="text('dialog.display.title', {name: displayDialog?.name ?? ''})"
-            :busy="displayDialog?.busy === true"
-            :show-cancel="true"
-            :confirm-label="text('dialog.display.save')"
-            :cancel-label="text('common.cancel')"
-            size="sm"
-            @confirm="emit('display-commit', displayTitle, displayIcon)"
-            @request-close="emit('dialog-close')"
+        </AlertDialog>
+        <Popover
+            :open="displayDialog !== null && displayAnchor !== null"
+            :anchor="displayAnchor"
+            side="bottom"
+            align="start"
+            content-class="w-[18rem]"
+            :label="text('dialog.display.title', {name: displayDialog?.name ?? ''})"
+            @update:open="onDisplayOpen"
         >
-            <div class="flex flex-col gap-3 text-sm" data-explorer-display>
+            <form class="flex flex-col gap-3 text-sm" data-explorer-display @submit.prevent="commitDisplay">
                 <label class="flex flex-col gap-1">
                     <span class="text-xs text-[var(--text-secondary)]">{{ text("dialog.display.name") }}</span>
-                    <Input v-model="displayTitle" size="sm" data-explorer-display-title />
+                    <Input v-model="displayTitle" size="sm" :disabled="displayDialog?.busy === true" data-explorer-display-title />
                 </label>
                 <label class="flex flex-col gap-1">
                     <span class="text-xs text-[var(--text-secondary)]">{{ text("dialog.display.icon") }}</span>
-                    <Input v-model="displayIcon" size="sm" data-explorer-display-icon />
+                    <Input v-model="displayIcon" size="sm" :disabled="displayDialog?.busy === true" data-explorer-display-icon />
                 </label>
                 <p class="text-xs text-[var(--text-muted)]">{{ text("dialog.display.hint") }}</p>
-            </div>
-        </ModalDialog>
+                <div class="flex justify-end gap-2">
+                    <Button variant="ghost" size="sm" :disabled="displayDialog?.busy === true" data-explorer-display-cancel @click="emit('dialog-close')">{{ text("common.cancel") }}</Button>
+                    <Button variant="primary" size="sm" type="submit" :loading="displayDialog?.busy === true" data-explorer-display-save>{{ text("dialog.display.save") }}</Button>
+                </div>
+            </form>
+        </Popover>
+        <!-- 挡页面：阻断，复制或移动在这一项上暂停等答复，答完才接着做；关闭就是取消剩余，没有要保存的东西，所以 dirty 为 false -->
         <ModalDialog
             :open="collisionDialog !== null"
             :title="text('dialog.collision.title')"
             :cancel-label="text('dialog.collision.cancel')"
             size="sm"
+            :close-on-overlay="false"
+            :dirty="false"
             @request-close="emit('dialog-close')"
         >
             <form class="flex flex-col gap-3 text-sm" data-explorer-collision @submit.prevent="emit('collision', {kind: 'rename', name: collisionName}, collisionAll)">

@@ -122,6 +122,7 @@ const contentKey = computed(() => `step-${props.step}`);
 </script>
 
 <template>
+    <!-- 挡页面：阻断，首次启动向导走完（或跳过）之前不该使用应用 -->
     <ModalDialog
         :open="open"
         size="md"
