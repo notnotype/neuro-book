@@ -173,11 +173,11 @@ extra: unknown;                     // 预留；读时任何值都收，写时�
 - **不变量**：`pendingContentHash` 与 `pendingVersion` 要么同为空，要么同不为空。启动时切换版本（`startup.ts` 的 `applyPending`）把它挪进 `contentHash`。
 - **来源只记目标版本的**：从 GitHub 装了 1.0，再从文件夹装 1.1，之后按本地处理，不再查更新。
 - **指纹**：在 `inventory.ts` 的 `commit` 里对准备目录算（改名之前），所以记下的是复制范围的真实内容。
-- **迁移 `0002-plugin-registry-v2`**：
+- **迁移 `0002-plugin-registry-origin`**：
   - 不 import 插件平台代码，只依赖 Node 文件系统与 `nb-file-lock`（state-migrations 的实现合同）。
   - 自己写死锁路径 `<状态根>/plugins/.plugins.json.lock` 与 `holdLock`，用测试核对它与 `record.ts` 的 `LOCK_NAME` 一致。
   - 拿不到锁（命令行正在写）时多等，至多 30 秒，再按 `io-failed` 失败。
-  - 读到 `nbook.plugins/v1` 时，先备份原件到 `migration-backups/0002-plugin-registry-v2/plugins.json`。备份用 `wx` 写；文件已存在、内容又与原件相同就跳过，内容不同就失败，不覆盖。
+  - 读到 `nbook.plugins/v1` 时，先备份原件到 `migration-backups/0002-plugin-registry-origin/plugins.json`。备份用 `wx` 写；文件已存在、内容又与原件相同就跳过，内容不同就失败，不覆盖。
   - 每项补 `origin: {kind: "local", path: null, file: false}`、`pinned: false`、两个指纹 `null`、`extra: null`，然后原子替换。
   - 没有登记表的、已经是 v2 的，什么都不改。认不出的形状记进“留下的数据”，说明写清要改成什么样。
   - 旧值写死在迁移里，钉住旧格式。
@@ -539,7 +539,7 @@ type Origin =
      - 包说明的 sha256 与包一致。
 2. **登记表 v2 与迁移 0002**（3.2）
    - 内容：schema、指纹、启动切换时挪指纹、迁移、命令行的 `state-not-migrated`。
-   - 测试：`0002-plugin-registry-v2.test.ts`：
+   - 测试：`0002-plugin-registry-origin.test.ts`：
      - 用本版本之前真实产出的 v1 登记表作夹具，照 `upgrade-fixtures.test.ts` 的做法；
      - 迁移产物用 `readRecord` 读回；
      - 跑两遍字节不变；
@@ -593,7 +593,7 @@ plugin-sources 的场景，新 Spec 里按这个编号写：
 
 | 条目 | 覆盖 |
 |---|---|
-| state-migrations 新场景：v1 登记表升级、读回、重跑、与命令行并发 | `0002-plugin-registry-v2.test.ts`、`startup-process.test.ts` |
+| state-migrations 新场景：v1 登记表升级、读回、重跑、与命令行并发 | `0002-plugin-registry-origin.test.ts`、`startup-process.test.ts` |
 | plugin-install 输出 2.2：确认信息 | `plugins.test.ts`、`PluginsPage.dom.test.ts` |
 | plugin-manifest 的 `repository`：只收 https | `build-plugin.test.ts`，nb-runtime 的清单测试 |
 
