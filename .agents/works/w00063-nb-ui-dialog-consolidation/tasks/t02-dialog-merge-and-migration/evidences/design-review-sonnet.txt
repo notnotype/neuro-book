@@ -1,0 +1,195 @@
+# w00063 t02 plan.md 设计审查（Sonnet，只读）
+审查对象：.agents/works/w00063-nb-ui-dialog-consolidation/tasks/t02-dialog-merge-and-migration/plan.md
+证据都来自本次读到的源码与实际跑的探针（探针在 /tmp，没有改仓库）。“从代码推断”处已注明。
+
+## F1 [阻断][合同与遗漏] AlertDialog 新接口丢了现有调用用到的插槽，“没有调用方用 trigger”不成立
+- 位置：plan.md 的“AlertDialog.vue（成品）”小节，接口注释“删掉现在没有调用方用的 trigger 插槽与 defaultOpen”；接口里 description 只是 string，没有 title、description、默认插槽。
+- 现象：用 compiler-sfc 扫全仓（排除 nb-ui 自己与 neuro-book-legacy）共 33 处 `<AlertDialog>`。
+  - `packages/nb-story/src/web/pages/QaPage.vue:565` 用 `#trigger` 加 `v-model:open`（点垃圾桶图标开确认）。
+  - `packages/neuro-book/src/plugins/explorer/web/components/FilesExplorerView.vue:212` 用 `#description` 放“删除清单”（带 ul、li、未保存提示的多块内容）。
+  - `packages/neuro-book/src/plugins/workbench/web/lab/LabCommandSceneLayer.vue:26` 用 `#description` 放多行请求详情。
+  - 另外 plan 里“13 处在框里等结果的用 run”里有大正文的确认：RevertDialog（影响列表、依赖项、作者确认勾选框、重新检查按钮）、PluginsPage:766（安装预览，多段加列表）。这些都需要正文插槽，接口里没有。
+- 为什么是问题：S2 照字面实现后，这几处没法迁移；“成品放不下的保留 Dialog”又会把挡页面的 Dialog 留在一类本来要消灭的写法里（t01 的目标就是让成品覆盖这些）。
+- 核实：`rg -n 'AlertDialog' -A12 packages/nb-story/src/web/pages/QaPage.vue`；FilesExplorerView 第 212 到 234 行。
+- 建议：成品保留 `title`、`description` 插槽，加默认插槽放正文；`trigger` 要么保留，要么先把 QaPage 迁成受控再删，并在 plan 里写明。把“没有调用方用”改成有数的清单。
+
+## F2 [阻断][遗漏] 调用处清单漏了 30 处，加上 Lab 与草稿 23 处，S4、S5 的范围与验证清单都对不上
+- 位置：plan.md“调用处迁移”表、切片 S4（62 处）、S5（15 处）、“验证”一节的类型检查清单。
+- 现象：清单只盖 neuro-book、nb-site-web、nb-agent-ui（62+11+4=77）。同样从 `@notnotype/nb-ui/components` 导入的还有：
+  - dev-panel：Dialog 5、AlertDialog 1（共 6）；
+  - nb-story：Dialog 3、AlertDialog 3（共 6）；
+  - nb-site-novels-web：Dialog 9、AlertDialog 9（共 18，StudioWorkPage 一个文件 7 个 AlertDialog，ChapterHistoryDialog、CommentThreadList、AdminModerationPage 等）。
+  - neuro-book 的 Lab 夹具与草稿：Dialog 19、AlertDialog 3、FloatingWindow 1，另有 `FloatingWindowFixture.vue`、`feedback.ts` 场景登记、`packages/nb-ui/playground/app/acceptance/DialogSurfacesFixture.vue`。这些在 `vue-tsc` 范围内，S6 删 FloatingWindow 和 `confirmLabel` 必填时会直接报错。
+  （llmlint 自带 Dialog，不依赖 nb-ui，不算。）
+- 为什么是问题：S6 把缺省翻成不挡页面时，这 30 处会无声地变成非模态；dev-panel 的“接管键盘”“有别人没提交的改动”、官方小说站的删除类确认都靠挡页面。“验证”里的类型检查只列了“neuro-book 前后端、官方站与 nb-agent-ui”，没有 dev-panel、nb-story、nb-site-novels-web，也没有 `bun run test:affected` 之外的补救。
+- 核实：`rg -l '<(Dialog|AlertDialog|FloatingWindow)\b' packages --glob '*.vue'` 排除 nb-ui 与 legacy；或用 /tmp/rv-probe/c.ts 的做法按 AST 数。
+- 建议：先重做清单（总数按 AST 计，不按 rg 行计），把 dev-panel、nb-story、nb-site-novels-web 划进 S5 并写进验证清单；Lab 与草稿要么列入迁移、要么在 plan 里写明“用 `// @ts-expect-error` 之外的什么办法让它们过类型检查”。
+
+## F3 [阻断][兼容与迁移] 插件 API 的兼容门是 PLUGIN_API_SINCE，不是 engines；plan 没提，第三方插件会无声地从挡页面变成不挡
+- 位置：plan.md“版本与插件 SDK”“验证”的“未验证的边界”。
+- 现象：`packages/neuro-book/src/shared/product.ts:12-19` 写明：插件 API 有不兼容改动时，发版前把 `PLUGIN_API_SINCE` 提到那一版，第三方插件 `engines.neurobook` 与“起点到当前版本”有交集才算兼容；变更记录要写“不兼容的改动”（`packages/neuro-book/CHANGELOG.md`、docs/standards/releasing.md）。plan 只写“升 nb-ui 到 0.5.0”“靠 engines 范围拒装保护”，没有提 `PLUGIN_API_SINCE`、CHANGELOG、docs/specs/runtime/plugin-api.md 与 plugin-code-loading.md 的“共享入口即兼容承诺”。nb-ui 是私有包不发布（`sdk/components.ts` 头注释），0.5.0 对插件作者没有任何约束力。
+- 为什么是问题：三类破坏：FloatingWindow 与 FloatingWindowCloseReason 的导出没了（插件加载失败）；AlertDialog 的 confirmLabel 必填、trigger 没了（类型错）；`<Dialog>` 缺省从挡页面变成不挡页面（类型检查与加载都通过，行为静默改变，删除类确认变成点哪都不拦）。第三个最危险，且 engines 机制对 `engines.neurobook: ">=…"` 的插件根本不拦。
+- 核实：读 product.ts 与 CHANGELOG 0.19.0 的“不兼容的改动”段；`docs/standards/releasing.md` 的“发版”。
+- 建议：plan 加一条：S6 随改动提 `PLUGIN_API_SINCE`、写 CHANGELOG“不兼容的改动”、改 plugin-api Spec；并重新评估“缺省翻转”是否值得（见 F4、F14）。
+
+## F4 [重要][上游选择] 合并是把 w00030 t05 在 0.4 里刻意拆开的东西又合上，plan 没提那次的理由
+- 位置：plan.md“关键设计”“只对一种模式有用的参数”。
+- 现象：w00029 t05 的 lib-review（`.agents/works/w00029-nb-ui-cleanup/tasks/t05-docs-and-specs/evidences/lib-review.txt` L12，[重要][API 形状]）写明：“一个组件承担模态与浮动窗口两种用法，约 30 个 prop 里一半只对其中一种生效；`modal` 打开期间不能切换；`teleportTarget` 两种模式含义不同；Dialog 成为全库最难改的文件”，w00030 t05 在 2026-11-02 提交 30540854d 拆成 FloatingWindow（见 `.agents/works/w00030-nb-ui-library-structure/tasks/t05-public-api-alignment/plan.md` 第 120 到 125 行）。plan 用“开发构建警告一次”补这个洞，实质是把 L12 的问题原样带回，还把 0.4 迁移说明里“Dialog 的 `modal` 删掉”“`modal=false` 改 FloatingWindow”的两行逆过来：0.3 的 `modal` 缺省 true，0.5 的缺省 false，同名参数缺省相反，0.3 到 0.5 直接升级的人会读反。
+- 为什么是问题：开发者决定合并（t01 决定表），这是已定项，不翻案；但 plan 没说明“拆开当时的理由现在为什么不再成立”，也没有让错用在编译期失败的方案：两套互斥参数现在靠运行时警告，而 t01 的目标正是“错的写法写不出来”。
+- 核实：lib-review L12；`git show 30540854d --stat`；migration-0.4.md 最后两行。
+- 建议：plan 里写一段“为什么现在合并可以”并引用 L12；让类型挡住错用：对外的 `Dialog` 用判别联合的属性类型（`modal: true` 时没有 resizable、minWidth、update:width，`modal: false` 时没有 overlayType、closeOnOverlay），内部仍可是一个 DialogShell；0.5 迁移说明单列“`modal` 的缺省值与 0.3 相反”。
+
+## F5 [重要][正确性] 开着时宿主改 `modal`：plan 没说，现有机制也撑不住
+- 位置：plan.md“Dialog.vue（合并）”：“`modal=false` 时行为等于现在的 FloatingWindow……”，没有写 modal 是否响应式。
+- 现象（读实现确认）：
+  1. Reka 的 `DialogContent.js` 按 `rootContext.modal.value` 用 `v-if` 在 `DialogContentModal`（key 0）与 `DialogContentNonModal`（key 1）之间切，切换时整棵插槽子树卸载重建，表单里没提交的输入、焦点、滚动位置都丢。
+  2. `useOverlayLayer`（useOverlayLayer.ts:1、37-81）文件头写“各在 setup 里调一次，只调一次”；`kind` 决定 `provide(NB_DIALOG_WINDOW_DEPTH)`、`provide(NB_POPOVER_Z_INDEX)` 与是否登记进 `openTopWindows` 或 `openLayers`，provide 只能在 setup 里做，之后不能换。
+  3. 现在 `Dialog.vue:117` 的 `pageModal = !contained` 是 setup 里算一次的常量。
+- 为什么是问题：宿主常把 `modal` 绑在条件上（比如“还没选完才挡页面”）；开着时翻转会出现层级带错、popover 的 z-index 不对、遮罩残留。
+- 核实：`node_modules/reka-ui/dist/Dialog/DialogContent.js`；useOverlayLayer.ts 头注释。
+- 建议：plan 明确“`modal` 只在挂载时读一次，开着时改它无效并在开发构建警告”，或者按 `modal` 值 `:key` 强制重建并写明丢状态；两者都要给用例（Dialog.test.ts 里加“开着时翻转 modal”）。
+
+## F6 [阻断][合同] AlertDialog 固定 `sm` 尺寸，但 sm 没有状态行，`run` 的失败文字显示不出来
+- 位置：plan.md AlertDialog“固定这些：……尺寸 sm”，`run` 注释“字符串留着写进状态行”。
+- 现象：`dialog-frame.ts` 的 `footerFillsRow(size)` 对 sm 与 default 返回 true；`DialogSurface.vue:150` 的状态行 `<p v-if="!fillsRow()">` 只在 md 及以上画。Dialog.vue 的 status 注释与规范“4.2”最后一条也写明“中号及以上才有状态行”。
+- 为什么是问题：`run` 返回错误字符串或 reject 时，用户看不到任何失败原因，框还卡在那；这正是 AdminConfirmDialog 要取代的功能。另外 sm 的页脚是“按钮平分整行”：三个按钮（覆盖、另存、取消，每个带较长文字）在 360px 里会挤。
+- 核实：dialog-frame.ts 末段；DialogSurface.vue 第 142 到 170 行。
+- 建议：AlertDialog 自己把失败文字画在正文底部（`role="alert"`，可选中复制，与 canon 现有的 `role=alert` 写法统一），不借 `status`；三按钮时改成纵向或换 md 档，写进 plan。
+
+## F7 [重要][正确性] `run` 的并发与生命周期没有设计
+- 位置：plan.md AlertDialog 的 `run` 注释与测试清单“等结果、失败留着、成功关闭、第三个出口、焦点在取消”。
+- 现象与缺口：
+  1. 重入：确认按钮的停用要靠 `busy` 属性，更新在下一个微任务；同一任务内两次触发（键盘回车重复、测试里 `click()` 两次）会调两次 `run`。没有写“进行中忽略新的确认”。
+  2. 期间宿主把 `open` 改成 false 或卸载：`run` 完成后还会改本地状态、发 `update:open(false)`、`closed`；没有取消令牌。`close-handoff.ts` 已有 token 的写法可借，plan 没用。
+  3. 重新打开：上一次失败留下的状态行、进行中标志没有说在 `open` 变 true 时清掉；若上一次 `run` 还没结束，旧结果会关掉新开的框。
+  4. `run` 抛错：“写通用失败文案并留着”，原始错误被吞掉，没有诊断出口，排错时看不到。
+  5. 卡死：`busy` 会拦 Esc、取消（`dialog-close.ts` 的 `requestClose` 一开头 `if (options.busy()) return`），`run` 永不 settle 时用户出不来框。
+  6. 能力缺口：t01 清单里 RotateSecretDialog:66、UserActionDialog:113（重置密码）是“成功后同框换成显示新密钥或新密码”，`run` 只有“关闭”或“留着写错误”两种结果，表达不了“成功并换内容”。plan 的 13 处里包含这两处。
+- 为什么是问题：这是新增的并发状态机，且接口只有一个函数，后续切片照字面写会漏。
+- 建议：把状态表写进 AlertDialog.md（空闲、进行中、失败、关闭四态，和每个输入事件在各态的结果）；`run` 的结果类型加一种 `{keepOpen: …}` 或让这两处保留自己的 Dialog 并在 plan 里写明；`run` 不 settle 的出口用超时或允许“取消”忽略。
+
+## F8 [重要][兼容] 事件时序：plan 的“confirm 随后关闭，与现在相同”与现有合同相反
+- 位置：plan.md AlertDialog 的 emits 注释；第 8 节最后一条易错项（ui-development-spec.md:307）。
+- 现象：`AlertDialog.md`（“update:open(false) 先于 confirm、cancel 发出”）与规范 307 行都写“先 update:open(false)，后 confirm”；但 `lab-command-scene.ts:143` 的注释写的是“Reka 的确认按钮先发 confirm 再发 update:open(false)”。仓库内两处说法相反，plan 又写“confirm … 随后关闭，与现在相同”，没有选定。另外现在 `cancel` 只在点取消按钮时发，Esc 只发 `update:open(false)`；SettingsWindow 的 `onLeaveOpen` 用 `queueMicrotask` 补 Esc 的取消，新实现若在 Esc 时也发 `cancel`，会调两次 `model.cancelLeave()`。
+- 为什么是问题：17 处加 16 处调用（共 33）对这个顺序有各自的补丁写法，顺序一变，等于悄悄改了一份合同；规范 307 行那条易错项还会过期。
+- 核实：components.test.ts 里 AlertDialog 的用例没有断言先后；可在 nb-ui 里加一个断言真实顺序的测试再定。
+- 建议：先用真实运行时量出现在的顺序，plan 里写死“保持 update:open(false) 先于 confirm 与 cancel，Esc 只发 update:open(false)”，写进测试；若要改，同批改规范 307 行与 lab-command-scene 的注释。
+
+## F9 [重要][合同] `dirty` 的放弃确认：边界没定，验收也没测到
+- 位置：plan.md“dirty”小节与验收映射“dirty 的放弃确认（四种关闭请求，放弃与继续编辑）”。
+- 缺口：
+  1. `request-close` 事件在“弹确认之前”还是“选放弃之后”发？现在 `useDialogClose.requestClose` 是先发 `request-close` 再按 `closeOnRequest` 发 `update:open(false)`。已有宿主在 `request-close` 里自己弹确认（SurveyDialog、ProjectInfoDialog、AddProviderDialog 的守卫），迁到 `dirty` 时若保持先发，会出现两次确认。
+  2. `closeOnRequest=false` 与 `dirty` 同时给：plan 只写“照旧留给宿主”，没有说是否还弹内置确认、选放弃后是否发 `update:open`。
+  3. 内置确认的打开状态在 Dialog 内部；宿主在确认还开着时把 `open` 改成 false（对象被删、路由离开、父组件 v-if 以外的关闭），确认没有说要跟着关，下次打开时可能直接出现。
+  4. `busy` 为真时确认弹不弹；`dirty` 在确认开着时变 false 怎么办。
+  5. 焦点：确认关闭后焦点回哪里；Esc 在确认开着时只关确认；`closed` 事件先后（确认的 closed 与 Dialog 的 closed）。窗口里开模态已有 useOverlayLayer 层级，但 plan 的验收只对到“四种关闭请求，放弃与继续编辑”，没有焦点、Esc 只关最上层、`closed` 次序、宿主中途关闭的用例。
+- 建议：plan 加一段 dirty 状态表，并把上面五项逐条写成 Dialog.test.ts 的用例；确认组件实例放在 Dialog 自己的模板里并 watch `props.open`。
+
+## F10 [重要][防错] “接口挡住错用”对最常见的错误并不成立：忘了 `dirty` 没有任何东西发现
+- 位置：plan.md Context 的“接口：……`dirty` 让‘点外面丢内容’变成内置行为”，机检只有两条规则。
+- 现象：`dirty` 是调用方自己传的布尔值，忘了传就等于现状（Esc、关闭按钮、取消直接丢内容；挡页面时点遮罩也丢）。机检规则 1 只检查“挡页面要有理由注释”，规则 2 只查旧组件名；非模态窗口加表单不传 `dirty` 没有任何检查。再看迁移表：官方站 5 处表单“挡页面 Dialog，注释写网页表单”，没有写加 `dirty`，而这 5 处恰是 t01 清单里“有输入且点外面就关”的 31 处之内；novels-web 的表单也会这样。
+- 为什么是问题：开发者原话是“重点是要防止今后的 agent 不会犯错”。今后 agent 新写一个表单窗口，最省事的写法（不传 dirty）就是丢内容的写法。
+- 建议：任选一条或几条：(a) `dirty` 做成三态，开发构建里检测到正文含输入控件而宿主从没传过 `dirty`（`undefined`）就警告；(b) 机检规则 3：`<Dialog>` 的模板子树里出现 Input、Textarea、Select 等控件而没有 `dirty`、没有 `:close-on-request` 绑定、没有 `show-footer="false"`，报警告；(c) 把注释类别与必须的属性绑起来：“网页表单”必须带 `dirty`，“阻断”必须带 `:close-on-overlay="false"`，“确认”必须是 AlertDialog。第三条是纯语法检查，compiler-sfc 能做。
+
+## F11 [重要][正确性] 非模态窗口会收到页面里任何位置的 Esc（reka 在 window 上监听）
+- 位置：plan.md 对“表单与工作面板”22 处加 7 处转非模态的迁移；`dialog-close.ts:52-56`。
+- 现象：Reka 的 `DismissableLayer.js:72-76`：`onKeyStroke("Escape", …)` 挂在 window 上，只判断“自己是不是最高层”，不看焦点在不在窗口内。`dialog-close.ts` 只排除 `defaultPrevented`、输入法组字。所以窗口开着、焦点在编辑器或页面其他地方按 Esc，最上层窗口会收到 `escape` 并关闭（有 dirty 则弹确认）。页面自己用 Esc 的地方很多：文件树的重命名取消（ExplorerRow、keys.ts）、CausalOutlineView、StatsHeatmap、SettingsFileView 等。现在只有 SettingsWindow 与主题编辑器 2 个窗口，把数量放大到约 30 个，这个行为就成了普遍问题。再者，“最上层”按图层登记顺序，不按“最近聚焦”，两个窗口都开着时 Esc 关的是后开的，不一定是用户在用的那个。
+- 核实：`node_modules/reka-ui/dist/DismissableLayer/DismissableLayer.js` 第 72 到 77 行；“从代码推断”：没有实际在页面上按 Esc 验证。
+- 建议：非模态的 `onEscapeKeyDown` 只在焦点在窗口内（或窗口是最近聚焦的那个）时算关闭请求，其余 `preventDefault()` 后忽略；写进 Dialog.md 与测试。
+
+## F12 [重要][遗漏] 非模态以后，同一个窗口被别的对象“重新指向”时会丢草稿；plan 的风险只写了“被改或被删”
+- 位置：plan.md“不做与风险”第一条；Spec 4.2“同一个对象再点编辑时提到最上”。
+- 现象：多数宿主是单实例（`createOpen`、`editing` 之类一个 ref 加一个草稿状态）。模态时用户没法在第一个窗口开着时去点另一行的“编辑”；非模态后可以。宿主多半会把 `editing` 换成新对象，窗口内容被无声替换，第一份草稿没问过就没了，`dirty` 管不到（没有发关闭请求）。`defineExpose({raise})` 只覆盖“同一个对象”的情形。从代码推断（ModelEditDialog:158、EntryPropertiesDialog、ElementDialog 一类“编辑”窗口最可能；DecisionsPage 的新建是幂等的，不受影响），未逐个验证。
+- 建议：规范与 Dialog.md 加一条：编辑类窗口在 dirty 时不允许换目标，要么确认、要么另开第二个窗口；迁移时对每个“编辑”窗口逐个核对，列进审查清单。
+
+## F13 [重要][遗漏] 约 29 处转非模态的对话框有 Spec 条目与验收句，plan 说“没有 docs/specs 条目要改”
+- 位置：plan.md“Spec 与文档改动”最后一行：“设置窗口、主题编辑器的行为不变，没有 docs/specs/ 条目要改”。
+- 现象：被改成非模态、加 dirty、挪到 Popover 的调用处，有些在 Spec 里明写是模态与点遮罩语义。例如 docs/specs/workbench/bookshelf.md:72（点遮罩，没改过输入时关闭，改过不关）、:76、:159（“Given 新建作品的对话框，When 点遮罩，Then…”，并且书架 proposal 2026-10-11 的 t77 是开发者特意把新建与编辑信息从浮动窗口改成居中模态，bookshelf proposal 里“`DialogWindow` 并入 `Dialog`（`modal=false` 为浮动窗口）”）；canon/author-ui.md、agent/profile-settings.md、models/settings-pages.md、agent/stickers.md、bots/bots.md、workbench/files-explorer.md 也写到对话框。plan 把 ProjectInfoDialog 归“浮动窗口”，等于推翻 2026-10-11 的开发者决定，却没说。
+- 为什么是问题：规范要求行为变化先改 Spec（docs/specs/AGENTS.md），Spec 的验收句对应 e2e；现在是改了代码而 Spec 与 e2e 的验收句留着旧语义。
+- 核实：`rg -n '遮罩|点外面|模态|对话框' docs/specs --glob '*.md'`。
+- 建议：S4 开始前，按转换的 29 处逐个 grep Spec，列一张“Spec 条目改不改”的表，随各插件批次一起改；在 plan 里引用 2026-10-11 的决定并标明被 2026-12-08 取代。
+
+## F14 [重要][合同] nb-ui 自己的包装组件靠 Dialog 缺省模态，S6 翻缺省后会无声变成非模态
+- 位置：plan.md“不动的组件：……`DetailDialog`、`ImagePreviewDialog` 的接口不改”；S6“翻缺省 `modal=false`”；机检“排除 nb-ui 自己”。
+- 现象：`DetailDialog.vue:43` 与 `ImagePreviewDialog.vue:141` 的 `<Dialog …>` 都没写 `modal`，靠缺省 true。S6 翻缺省后它们变成没遮罩、不锁焦点的窗口（“只看”这一类本该挡页面）；机检又排除 nb-ui，抓不到。plan 说“接口不改”，没有说要给它们加 `modal`。
+- 建议：S1 就把 nb-ui 内部所有 `<Dialog>`（含 Lab 夹具）改成显式写 `modal`；机检要求仓库内每个 `<Dialog>` 都显式写 `modal`（见 F16）。
+
+## F15 [重要][机检] ui-conventions 规则 1 在几种常见写法下会漏或误报；有一处“用 compiler-sfc 解析”的坑已用探针复现
+- 位置：plan.md“scripts/ci/ui-conventions.ts”与“技术选型”的“机检解析模板”。
+- 已实测（/tmp/rv-probe/p.ts，`vue/compiler-sfc` 的 `parse`）：
+  1. 可行：模板 AST 保留注释节点（type 3）与属性（`modal`、`bind:modal`、`bind`，v-bind 展开是无参的 `bind`）；`<Dialog>` 与原生 `<dialog>` 的 tag 大小写不同，可区分。
+  2. 坑：`NODE_ENV=production` 时默认丢注释，规则 1 会把所有挡页面框都报成“没写理由”。要传 `parse(src, {templateParseOptions: {comments: true}})`，已验证加上后两种环境都保留。
+  3. 依赖：根 `package.json` 没有直接依赖 `vue`（只有 vue-tsc、vitest 等），plan 写“vue 本来就是依赖”靠的是 bun 的提升，`bun install --frozen-lockfile` 的 CI 里目前能解析，但这是碰巧；其它机检脚本用 `yaml` 都在根里声明了。应在根 devDependencies 声明 `vue`（或 `@vue/compiler-sfc`）。
+- 会漏或会误报的写法（从 AST 形状推断，未全部做成规则测试）：
+  - `v-bind="props"`、`v-bind="{modal: true}"` 展开：规则看不到 `modal`。
+  - `:modal="cond"` 动态值：“带 modal（真）”的“真”没有定义；按“不是字面 false 就要注释”最稳。
+  - 别名导入（`import {Dialog as NbDialog}`）、`<component :is="Dialog" modal>`、小写 kebab `<nb-dialog>`：要先解析 import 说明符，再按本地名匹配。
+  - 转发 `modal` 的二次封装组件（如 `<Dialog :modal="props.modal">`）：宿主那一层才该有理由，规则会误报到封装层。
+  - 同一父节点下两个相邻 `<Dialog>`（CloseLayer.vue:34、:47）：一行注释只能紧挨一个；“紧挨着”要定义成“上一个非空白兄弟节点”，规则文字里没有。
+  - 非 `.vue`：`h(Dialog, {modal: true})` 的 `.ts`、`.tsx` 渲染函数不扫。
+  - 插件 SDK 的第三方插件在仓库外，扫不到（见 F3）。
+- 建议：规则文字写成“上一个非空白兄弟是形如 `<!-- 挡页面：类别 … -->` 的注释”；先做 import 别名解析；测试把上面每种写法各写一条（含 `NODE_ENV=production` 下的一条）。
+
+## F16 [建议][迁移顺序] 缺省翻转放在 S6，机检又在 S6 才开，中间状态没有把“漏标”拦住
+- 位置：plan.md“Dialog.vue”的 `modal` 条、切片 S1 到 S6。
+- 现象：S1 到 S5 缺省 true 保证每片提交行为不变，这是对的；但 S6 一翻，所有没显式写 `modal` 的 `<Dialog>`（F2 里的 30 处、F14 的两个包装、第三方插件）立刻变成非模态。机检规则 1 只管“显式模态要理由”，管不到“没写 modal 的”。
+- 建议：S3 的机检先加一条“仓库内每个 `<Dialog>` 必须显式写 `modal`（任一值）”，S4、S5 迁移时写上；S6 翻缺省时仓库内零影响，翻缺省只影响第三方（由 F3 的兼容门挡住）。S6 之后可以把这条改成“`modal` 为 false 可省略”或保留。这比靠审查看更稳，也让 S1 到 S6 每一片都可独立回滚。
+
+## F17 [建议][别扭] “开发构建警告一次”依赖的“现有开发检查出口”不存在，且无法判断参数是不是“传了”
+- 位置：plan.md“只对一种模式有用的参数”：“经 nb-ui 现有的开发检查出口警告一次”。
+- 现象：nb-ui 里只有两处裸 `console.warn`（`useOverlayLayer.ts:51`、`DropdownMenu.vue:110`），没有 DEV 判断，没有“只一次”。要判断“传了 `closeOnOverlay`（缺省 true）、`overlayType`（缺省 "opaque"）、`resizable`（缺省 false）”，现有 `withDefaults` 的缺省值使“没传”与“传了缺省值”不可区分；得读 `getCurrentInstance().vnode.props` 的原始键，或把这几个缺省改成 undefined。`update:width`、`update:height` 是事件，要查 `onUpdate:width`。
+- 另外，类型上 `DialogCloseReason` 含 `outside`，非模态窗口运行时不发它，宿主在窗口里写 `switch (reason)` 要处理一个不可能的分支；用 F4 的判别联合可同时解决。
+- 建议：先在 nb-ui 里补一个小的 `warnOnce(key, message)`（带 `import.meta.env.DEV`）并写明它是出口，再用；验收里“传错模式的参数有开发警告”要写成能在 Dialog.test.ts 里断言的形式。
+
+## F18 [建议][合同] AlertDialog 改建在 Dialog 上会带来几处没写进 plan 的行为变化
+- 位置：plan.md“AlertDialog.vue（成品）”“确认框”技术选型。
+- 逐项（读 AlertDialog.vue、Dialog.vue 得出）：
+  1. 焦点归还：现在无触发器时 `preventTriggerlessCloseFocus` 阻止 Reka 归还焦点，`closed` 后由宿主自己放焦点（SettingsWindow.onLeaveClosed、FilesExplorerView 的 `@closed="focusTree"`）。`Dialog` 的 `onCloseAutoFocus` 不阻止，会先把焦点还给打开前的元素，宿主的 `closed` 处理在其后执行，多数情况仍对，但要明写取舍并留一条用例。
+  2. 画布模式：现在的 AlertDialog 用 Reka 原语，总是锁整页；新的跟着 `useTeleportContained()` 在 Lab 画布里不锁整页。是好事，但 Lab 的 e2e 与 `useTeleportTarget.test.ts:69` 要对。
+  3. 无障碍：现在标题与描述由 Reka 的 AlertDialogTitle、AlertDialogDescription 关联；`Dialog.vue:218` 写死 `:aria-describedby="undefined"`。plan 只写“标题加说明”，没写怎么把说明关联到面板。
+  4. 默认文案：`default-text.test.ts:96` 的 AlertDialog 用例读缺省标题“确认操作”、按钮“确定”（props 只有 `open: true`）；plan 让 title、confirmLabel 必填，该用例与 `alertDialog.title`、`alertDialog.confirm` 两个文案键一起要删或改。plan 只提了 `dialog.confirm` 的删除。
+  5. 传给调用处的 `data-*`（EntryPageHost 的 `data-layout-orphan-dialog`、SettingsWindow 的 `data-settings-leave`）：现在 AlertDialog 的根是无元素的 Reka 根，文档写明 attrs 不稳定；新实现会落到面板上，要写进 AlertDialog.md，并核对这几个标记有没有被测试依赖（`rg data-settings-leave` 目前只有源码一处）。
+  6. 新增的 `dirty` 确认文案（“放弃没保存的修改？”“放弃”“继续编辑”）要进 nb-ui 的 locales（中英）与 `message-catalogs` 检查，plan 没写。
+- 建议：把以上六项加到 S2 的验收清单里。
+
+## F19 [建议][核实] 默认页脚“没给 confirmLabel 就不画确认按钮”：用 AST 核实，产品里只有一处依赖缺省“确认”
+- 位置：plan.md“默认页脚”。
+- 核实（/tmp/rv-probe/d.ts，扫全部非 nb-ui、非 llmlint 的 `<Dialog>`，条件：没有 `#footer`、没有 `show-footer=false`、没有 `confirm-label`）：产品代码只有 StoryWorkshopPage.vue:1229（t01 已列）；另有 Lab 夹具 `plugins/lab/web/fixtures/nb-ui/DialogFixture.vue:39`（`@confirm` 加 `show-cancel`，靠缺省“确认”）。没有“只监听 @confirm 不给 label”的产品用例。t01 的结论成立。
+- 补充：新规则会让 DialogFixture:39 的 Lab 场景少一个按钮，场景与 e2e（lab-nb-ui.e2e.ts）要同步改。`default-text.test.ts:91`（Dialog 页脚按钮“取消|确认”）要改成带 `confirmLabel` 的用例，plan 的验收映射已提该文件，但没提这条会失败。
+
+## F20 [建议][遗漏] 窗口里不该开窗口的规则，换缺省后更容易被违反，没有机检
+- 位置：useOverlayLayer.ts 头注释“窗口里可以开模态，模态里不该开窗口”；plan.md 的机检。
+- 现象：模态的层级带在窗口带之上，在挡页面的 Dialog 里打开一个不挡页面的 Dialog，窗口会被遮罩压在下面、点不到（FloatingWindow.md 写了约束，但没有任何运行期检查）。缺省翻成非模态后，“在模态里随手写 `<Dialog>`”变成默认行为。
+- 建议：`useOverlayLayer` 的 window 分支检测到祖先有模态（需要 provide 一个“模态深度”）时开发构建警告；这比文档更能防错。
+
+## F21 [建议][文档] 规范里受影响的条目比 plan 列的多
+- 位置：plan.md“Spec 与文档改动”。
+- 漏列（逐行核对 ui-development-spec.md）：4.4 第 166 行（“`AlertDialog`、`Drawer`、`Popover`… 支持带触发器的不受控用法”）与 167 行（“`AlertDialog`、`Drawer` 由 reka 直接关闭，不发请求”）；第 8 节 307 行（AlertDialog 的开关顺序易错项，见 F8）、308 行（“77 处”的数字与“先归类再选组件”）、309 与 310 行（默认页脚与有输入的框，改成 dirty 后措辞要改）；第 58 行层级表（plan 只写了“层级表里的浮动窗口各层”）。还有 `migration-0.4.md` 与 plugin-sdk README 第 359 行的“`FloatingWindow` 等”描述需要加一句指向 0.5；`docs/components.md` 由 pack 生成，要核对一次；`useOverlayLayer.ts`、`dialog-close.ts`、`dialog-frame.ts`、`DialogSurface.vue` 的头注释都还写“Dialog 与 FloatingWindow”。
+- 建议：S6 的文档清单用 `rg -n 'FloatingWindow|浮动窗口' packages docs` 的结果逐条勾，不凭记忆列。
+
+## F22 [建议][验收映射] 几项合同没有对应的测试，或测不出要测的东西
+- 位置：plan.md“验收映射”。
+- 逐项：
+  1. “`Drawer` 没有 `modal`——类型检查（checkUnknownProps）”：只对打开该选项的宿主生效，plan 没核对哪些宿主开着（Drawer 调用在 dev-panel 与 nb-site-web，F2 里的包）；且没有任何调用处现在传 `modal=false`（rg 未见），这条测试其实在验空集。
+  2. “层级：窗口里开 AlertDialog | useOverlayLayer.test.ts”：层级是 z-index 数字，焦点归还、Esc 只关最上层需要 DOM 测试，不是这个文件的职责；应补 Dialog.test.ts 里的真实用例（用 Reka 真组件）。
+  3. “各调用处行为 | 受影响的 e2e”：没有估算会挂几个文件。非模态后背景不再 `aria-hidden`，`getByRole`、按名字找按钮的定位可能出现多个匹配（仓库已有“内置数据让文字定位撞名”的先例），会成批失败；plan 的“按失败逐个改”没有数字。
+  4. F5、F9、F11、F7 提到的状态与时序，现在都没有用例；这些正是“能用真实运行时写出来”的那类。
+
+## F23 [建议][别扭] `raise` 的暴露方式只覆盖“同一个对象”，宿主要自己持 ref
+- 位置：plan.md“`defineExpose({raise})`”。
+- 现象：宿主要为每个窗口持一个组件 ref 才能调 `raise()`；多实例（v-for 里按对象各开一个窗口）下 ref 是数组。更直接的写法是 `<Dialog v-model:open … :raise-on="key">` 一类的声明式信号，或 `open` 保持 true 时宿主每次“再点”递增一个计数 prop。plan 没比较。
+- 建议：先看有几处宿主真需要它（SettingsWindow 的“再点设置”已有处理吗），没有就不做。
+
+## 未发现问题的方面（读过实现并确认）
+- 层级带：窗口带在模态带之下、窗口里开模态时层级正确（useOverlayLayer.ts 的 openTopWindows 与 useModalLayer 分带），“窗口里开 AlertDialog”本身没有层级冲突。
+- `Drawer` 的 `modal` 删除：全仓没有调用处传 `modal=false`，删除本身安全；Drawer.vue 第 28、39、84 行与 Drawer.md 要同步改。
+- 默认页脚缺省按钮名的现状核实：见 F19，t01 的“只有 1 处”成立。
+- 默认 `tone` 为 danger：t01 说子代理“5 处删除类没标 danger”不成立，这一点我也核对了 AlertDialog.vue 第 36 行，plan 没有受影响。
+- `useCloseHandoff` 的作废令牌机制足以支持 `closed` 的重开与卸载（close-handoff.ts），F7 里的 `run` 可以复用同一种写法。
+- `role="alertdialog"` 覆盖 Reka 的 `role="dialog"`：Vue 的 `cloneVNode` 合并里子节点（DialogSurface 的 attrs）后写，应能覆盖，但**没有实测**，列为 S2 要先验证的一件小事。
+
+## 数量
+- 阻断：4（F1、F2、F3、F6）
+- 重要：11（F4、F5、F7、F8、F9、F10、F11、F12、F13、F14、F15）
+- 建议：8（F16、F17、F18、F19、F20、F21、F22、F23）
+- 合计 23 条（阻断 4 + 重要 11 + 建议 8）。

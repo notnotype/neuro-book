@@ -28,7 +28,25 @@ updated: 2026-12-08
 
 ## 当前状态
 
-计划已经开发者确认；Sonnet 前端设计审查在跑，处理完再开工。还没有建 worktree，没有改代码。
+计划已经开发者确认。Sonnet 前端设计审查交回 23 条（阻断 4、重要 11、建议 8），见 [evidences/design-review-sonnet.txt](evidences/design-review-sonnet.txt)。还没有建 worktree，没有改代码。
+
+三条要开发者重新定：
+
+- **F4**：`Dialog` 与 `FloatingWindow` 是 w00030 t05 在 0.4 里刻意拆开的（lib-review L12：一个组件两种模式，一半参数只对一种有用，开着时不能切换）。更早书架提案里还把 `DialogWindow` 并进过 `Dialog`。主会话改推荐“保持两个、`Dialog` 改名 `ModalDialog`、不再有叫 `Dialog` 的组件”：没迁移的调用会编译报错，不会无声变成不挡页面。
+- **F13**：书架的新建作品、作品信息是开发者 2026-10-11（t77）特意从浮动窗口改成居中模态的，`bookshelf.md` 输出 11 与验收 9 写的也是模态。
+- **F1**：`AlertDialog` 的触发器插槽其实有调用方（nb-story 问答页 2 处），开发者同意删它时依据的是主会话错误的说法。
+
+其余各条不需要开发者定，处理完写进计划：
+
+- 清单漏了 dev-panel、nb-story、官方站小说前端的 30 处，以及 Lab 与草稿的 23 处；
+- 插件的兼容门是 `PLUGIN_API_SINCE`，不是 `engines`；
+- `sm` 尺寸没有状态行，失败原因要写在正文里；
+- `run` 的并发与寿命，事件先后，`dirty` 的边界；
+- 忘了传 `dirty` 要有开发警告与机检；
+- 窗口的 Esc 只在焦点在窗口里时生效；
+- 一个对象一个窗口；
+- 转成不挡页面的约 29 处有 Spec 条目要改；
+- 机检解析模板要保留注释。
 
 ## 下一步
 
