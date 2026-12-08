@@ -1,0 +1,63 @@
+/**
+ * `stage({source})`（docs/specs/runtime/plugin-sources.md 输出 10）：服务端按来源写法取得插件，交回可以预览与安装的暂存项。
+ *
+ * - GitHub：解析写法、选版本、下载、核 sha256、解包进安装源暂存区（与上传共用名额与淘汰），交回 `{upload, origin}`；
+ * - 本地（文件夹或插件包路径）：不暂存，原样交回 `{path, origin}`，之后照旧用 `inspect({path})`、`install({path})`
+ *   （路径是插件包时它们自己解包）；
+ * - git 与市场：这一版回 `source-invalid` 并说明尚未支持，接入点在 `acquireRemote`。
+ *
+ * 来源记录与“是否固定”都由这里（服务端）得出并记在暂存项上，之后的预览与安装读它们，页面传来的不算。
+ */
+
+import {existsSync} from "node:fs";
+
+import {UploadServerError} from "nbook/plugin-platform/backend/uploads";
+import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
+import {acquireRemote, failureOfThrown} from "nbook/plugin-platform/backend/sources/acquire";
+import type {AcquireOptions} from "nbook/plugin-platform/backend/sources/acquire";
+import type {SourceFailure} from "nbook/plugin-platform/backend/sources/failure";
+import {failure} from "nbook/plugin-platform/backend/sources/failure";
+import {parseSourceSpec} from "nbook/plugin-platform/backend/sources/spec";
+import type {Origin} from "nbook/plugin-platform/shared/origin";
+import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+
+/** 暂存区自己的失败（名额满了、写盘失败、服务端在停止），码与上传路由一致。 */
+export interface StagingFailure {
+    readonly ok: false;
+    readonly code: "upload-busy" | "upload-failed";
+    readonly detail: string;
+}
+
+export type StageOutcome =
+    | {readonly ok: true; readonly upload?: string; readonly path?: string; readonly origin: Origin; readonly hint?: string}
+    | SourceFailure
+    | StagingFailure;
+
+export interface StageSourceOptions extends Omit<AcquireOptions, "signal" | "profile"> {
+    readonly uploads: PluginUploads;
+    /** 取消：页面取消了获取，或服务端在停止。 */
+    readonly signal: AbortSignal;
+    /** 本机有没有这个路径；缺省读真实文件系统（测试注入）。 */
+    readonly exists?: (path: string) => boolean;
+}
+
+export async function stageSource(text: string, options: StageSourceOptions): Promise<StageOutcome> {
+    const parsed = parseSourceSpec(text, {exists: options.exists ?? existsSync, packageExtension: NEUROBOOK_PROFILE.packageExtension});
+    if (!parsed.ok) return parsed;
+    const spec = parsed.spec;
+    if (spec.kind === "local") return {ok: true, path: spec.path, origin: {kind: "local", path: spec.path, file: spec.file}, ...(parsed.hint === undefined ? {} : {hint: parsed.hint})};
+
+    const acquired = await acquireRemote(spec, {...options, profile: NEUROBOOK_PROFILE, signal: options.signal});
+    if (!acquired.ok) return acquired;
+    try {
+        const staged = await options.uploads.adopt(acquired.origin, acquired.fill, {pinned: acquired.pinned, signal: options.signal});
+        return {ok: true, upload: staged.id, origin: acquired.origin};
+    } catch (error) {
+        const known = failureOfThrown(error);
+        if (known !== null) return known;
+        if (error instanceof UploadServerError && !options.signal.aborted) return {ok: false, code: error.code, detail: error.message};
+        // 取消：页面离开或服务端在停止；暂存区已删掉目录。
+        if (options.signal.aborted) return failure("source-unreachable", "获取已取消", {cause: "cancelled"});
+        throw error;
+    }
+}

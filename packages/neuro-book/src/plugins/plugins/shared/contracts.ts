@@ -12,7 +12,8 @@ import {textRef} from "@notnotype/nb-ui/text";
 import type {TextRef} from "@notnotype/nb-ui/text";
 import {Type} from "typebox";
 
-import {FailureDetail, installFailureDetails, InstallPreviewSchema, manageFailureDetails, PluginListItemSchema, PluginListSchema} from "nbook/plugin-platform/shared/types";
+import {OriginSchema} from "nbook/plugin-platform/shared/origin";
+import {FailureDetail, installFailureDetails, InstallPreviewSchema, manageFailureDetails, PluginListItemSchema, PluginListSchema, sourceFailureDetails} from "nbook/plugin-platform/shared/types";
 import {RunningWorkReportSchema} from "nbook/shared/running-work";
 
 import {builtinPluginTextKey} from "./builtin-names";
@@ -25,6 +26,20 @@ const IdInput = Type.Object({id: Type.String({minLength: 1})}, {additionalProper
  * 交回的上传 id），二者给一个；两个都给或都不给，服务端以 `path-rejected` 拒绝。远程合同的输入必须是对象 schema，所以不写联合。
  */
 const SourceInput = Type.Object({path: Type.Optional(Type.String({minLength: 1})), upload: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
+/** `stage` 的输入：用户在安装输入框或命令行里写的那串来源写法（plugin-sources 输入里的“来源写法”）。 */
+const StageInput = Type.Object({source: Type.String({minLength: 1, maxLength: 2048})}, {additionalProperties: false});
+/**
+ * `stage` 的结果（plugin-sources 输出 10）：非本地来源取得后在暂存区里，交回 `upload`，之后用 `inspect({upload})`、
+ * `install({upload})`；本地来源（文件夹或插件包路径）不暂存，交回服务端认得的 `path`，之后用 `inspect({path})`、
+ * `install({path})`。二者恰有一个。`origin` 是服务端得出的来源，只用来展示，安装时记下的来源以服务端暂存项为准。
+ * `hint` 是解析时值得告诉用户的一句话（例如本机路径盖住了 `o/r` 的写法）。
+ */
+const StageOutput = Type.Object({
+    upload: Type.Optional(Type.String({minLength: 1})),
+    path: Type.Optional(Type.String({minLength: 1})),
+    origin: OriginSchema,
+    hint: Type.Optional(Type.String()),
+}, {additionalProperties: false});
 const RestartInput = Type.Object({force: Type.Boolean()}, {additionalProperties: false});
 /**
  * 立即重启的失败（plugin-install 的“失败与恢复”）：`restart-unavailable` 没有托管宿主或在安全模式（`list` 的 `restart.reason` 已说明，
@@ -39,13 +54,14 @@ const One = Type.Object({plugin: PluginListItemSchema}, {additionalProperties: f
 
 export const pluginsRegistryContract = defineRemoteService({
     id: "nbook.plugins/registry",
-    version: 7,
+    version: 8,
     provider: "server",
     callers: ["browser"],
     methods: {
         list: {input: Type.Object({}, {additionalProperties: false}), output: PluginListSchema, effect: "read", errors: {"registry-failed": FailureDetail}},
         inspect: {input: SourceInput, output: InstallPreviewSchema, effect: "read", errors: installFailureDetails},
         install: {input: SourceInput, output: One, effect: "write", errors: installFailureDetails},
+        stage: {input: StageInput, output: StageOutput, effect: "write", errors: sourceFailureDetails},
         enable: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},
         disable: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},
         uninstall: {input: IdInput, output: One, effect: "write", errors: manageFailureDetails},

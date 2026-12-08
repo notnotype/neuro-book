@@ -39,3 +39,17 @@ export const UNKNOWN_ORIGIN: Origin = Object.freeze({kind: "local", path: null, 
 export function readOrigin(value: unknown): Origin {
     return Value.Check(OriginSchema, value) ? value : UNKNOWN_ORIGIN;
 }
+
+/**
+ * 装的来源与已装的来源是不是“来源变了”（plugin-sources 输出 11 的提醒）：种类不同，或同种里指向另一个地方（另一个仓库、
+ * 另一个 git 地址、另一个市场）。同一仓库的另一个标签、本地路径换了都不算：升级本来就换标签，开发者常常从不同目录构建。
+ */
+export function originSourceChanged(from: Origin, to: Origin): boolean {
+    if (from.kind !== to.kind) return true;
+    switch (from.kind) {
+        case "local": return false;
+        case "github": return from.repo !== (to as typeof from).repo;
+        case "git": return from.url !== (to as typeof from).url;
+        case "market": return from.market !== (to as typeof from).market;
+    }
+}

@@ -35,3 +35,17 @@ export interface SourceFailure {
 export function failure(code: SourceFailureCode, detail: string, extra: Partial<Omit<SourceFailure, "ok" | "code" | "detail">> = {}): SourceFailure {
     return {ok: false, code, detail, ...extra};
 }
+
+/**
+ * 在需要抛出的地方（暂存的 `fill` 回调、命令行的临时目录流程）携带一个来源失败：调用方在边界处用 `failureOf` 取回，
+ * 其余错误照常往上抛。
+ */
+export class SourceFailureError extends Error {
+    readonly failure: SourceFailure;
+
+    constructor(failure: SourceFailure) {
+        super(failure.detail);
+        this.name = "SourceFailureError";
+        this.failure = failure;
+    }
+}

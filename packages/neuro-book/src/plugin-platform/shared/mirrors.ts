@@ -19,8 +19,16 @@ export const MirrorSchema = Type.Object({
     to: Type.String({minLength: 1, maxLength: MAX_MIRROR_TEXT}),
 });
 
-/** 设置项 `<插件>/mirrors` 的 schema：条数在这里就卡住，设置窗口的列表到界时停用“添加”。 */
-export const MirrorsSchema = Type.Array(MirrorSchema, {maxItems: MAX_MIRRORS});
+/**
+ * 设置项 `<插件>/mirrors` 的 schema：条数在这里就卡住，设置窗口的列表到界时停用“添加”。表单里字段的标题取 `x-form.label`
+ * （文字值，可以是文字引用）；平台这一层不认识应用的文案目录，所以由声明设置项的应用传入，不传时表单显示键名。
+ */
+export function mirrorsSchema(labels: {readonly from?: unknown; readonly to?: unknown} = {}) {
+    const field = (label: unknown) => Type.String({minLength: 1, maxLength: MAX_MIRROR_TEXT, ...(label === undefined ? {} : {"x-form": {label}})});
+    return Type.Array(Type.Object({from: field(labels.from), to: field(labels.to)}), {maxItems: MAX_MIRRORS});
+}
+
+export const MirrorsSchema = mirrorsSchema();
 
 export type Mirror = Static<typeof MirrorSchema>;
 

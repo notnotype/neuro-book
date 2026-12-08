@@ -39,4 +39,15 @@ describe("nbook.plugins 的设置项", () => {
         expect(mirrorsSetting.declaration.ui).toEqual({itemLabel: "from"});
         expect(resolveForm(autoCheckSetting.declaration.schema).root.kind).toBe("boolean");
     });
+
+    it("镜像表每项的两个字段有标题（文字引用，随界面语言），表单不再退回键名", () => {
+        const root = resolveForm(mirrorsSetting.declaration.schema).root;
+        if (root.kind !== "object-list") throw new Error("镜像表不是对象列表");
+        if (root.item === undefined) throw new Error("镜像表没有项的形状");
+        const labels = Object.fromEntries(root.item.children.map((field) => [field.path[field.path.length - 1], field.hints.label]));
+        expect(labels).toEqual({
+            from: {kind: "text", ns: "nbook.plugins", key: "settings.mirrors.fields.from"},
+            to: {kind: "text", ns: "nbook.plugins", key: "settings.mirrors.fields.to"},
+        });
+    });
 });

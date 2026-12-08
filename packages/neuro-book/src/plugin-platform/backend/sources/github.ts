@@ -201,11 +201,13 @@ function noPackageInfo(profile: PlatformProfile, repo: string, skipped: Readonly
 /**
  * 求 GitHub 仓库的候选与最新兼容版本。
  * - 不写 `sel`：读 Atom，从新到旧取每个 Release 的包说明，找到第一个兼容的稳定版就停（只看最近 10 个）；
- * - 写了 `sel`：不读 Atom，依次试标签 `sel` 与 `v<sel>`，包说明的版本必须等于 `sel` 或去掉 `v` 的 `sel`；用户指定的版本不去预发布。
+ * - 写了 `sel`：不读 Atom，依次试标签 `sel` 与 `v<sel>`，包说明的版本必须等于 `sel` 或去掉 `v` 的 `sel`；用户指定的版本不去预发布；
+ * - `exactTag`（粘贴的 Release 页面地址，`sel` 是页面上的标签）：只取这个标签，不试 `v<sel>`，也不比对包说明的版本（标签叫什么
+ *   与里面的版本无关，页面地址指的就是这个 Release）；同样不去预发布。
  * 结果的 `selection.latest` 为 null 表示一个兼容的都没有，安装时按 `noCompatibleDetail` 报 `no-compatible-version`。
  */
-export async function resolveGithub(source: {readonly repo: string; readonly sel: string | null}, options: GithubOptions): Promise<GithubResolution> {
-    const {repo, sel} = source;
+export async function resolveGithub(source: {readonly repo: string; readonly sel: string | null; readonly exactTag?: boolean}, options: GithubOptions): Promise<GithubResolution> {
+    const {repo, sel, exactTag = false} = source;
     if (!REPO.test(repo)) return failure("source-invalid", `仓库写得不对：${repo}`);
     const host = {productVersion: options.profile.productVersion, pluginApiSince: options.profile.pluginApiSince};
     const skipped: SkippedRelease[] = [];
@@ -221,14 +223,15 @@ export async function resolveGithub(source: {readonly repo: string; readonly sel
 
     if (sel !== null) {
         const wanted = new Set([sel, sel.replace(/^v/u, "")]);
-        for (const tag of [...new Set([sel, `v${sel}`])]) {
+        const tried = exactTag ? [sel] : [...new Set([sel, `v${sel}`])];
+        for (const tag of tried) {
             const read = await readPackageInfo(repo, tag, options);
             if ("skip" in read) {
                 skipped.push(read.skip);
                 continue;
             }
             if (!read.ok) return read;
-            if (!wanted.has(read.info.version)) {
+            if (!exactTag && !wanted.has(read.info.version)) {
                 skipped.push({tag, reason: "version-mismatch", detail: `包说明的版本是 ${read.info.version}`});
                 continue;
             }
@@ -260,6 +263,21 @@ export async function resolveGithub(source: {readonly repo: string; readonly sel
     }
     if (collected.length === 0) return noPackageInfo(options.profile, repo, skipped);
     return {ok: true, selection: pickVersion(collected, {host, current: options.current, ...(options.exclude === undefined ? {} : {exclude: options.exclude})}), skipped};
+}
+
+/**
+ * 进程内的 Atom 与包说明缓存。持久的检查状态（w00038 t03 切片 6）接上之前，服务端用它让同一次运行里重复的安装、预览不必
+ * 反复读 Atom；进程退出就丢，丢了只是多请求一次。
+ */
+export function createMemoryGithubCache(): GithubCache {
+    const atoms = new Map<string, {readonly etag: string; readonly tags: ReadonlyArray<string>}>();
+    const infos = new Map<string, PackageInfo>();
+    return {
+        atom: (repo) => atoms.get(repo),
+        setAtom: (repo, entry) => void atoms.set(repo, entry),
+        info: (repo, tag) => infos.get(`${repo}\u0000${tag}`),
+        setInfo: (repo, tag, info) => void infos.set(`${repo}\u0000${tag}`, info),
+    };
 }
 
 /** 下载计划里的包：上限取包说明里写的字节数，sha256 按包说明核对；取回的字节交给解包。 */

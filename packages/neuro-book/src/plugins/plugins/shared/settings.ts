@@ -7,7 +7,7 @@
 
 import {Type} from "typebox";
 
-import {MirrorsSchema} from "nbook/plugin-platform/shared/mirrors";
+import {mirrorsSchema} from "nbook/plugin-platform/shared/mirrors";
 import {defineSettings} from "nbook/shared/settings";
 
 import {pluginsSharedText} from "./text";
@@ -17,7 +17,8 @@ export const PLUGIN_SOURCES_TEST_ENV = "NBOOK_PLUGIN_SOURCES_TEST";
 
 export const pluginsSettings = defineSettings("nbook.plugins", {
     mirrors: {
-        schema: MirrorsSchema,
+        // 对象列表里每项两个文字框；框的标题给了文字引用，设置窗口按界面语言显示（否则显示键名 from、to）。
+        schema: mirrorsSchema({from: pluginsSharedText("settings.mirrors.fields.from"), to: pluginsSharedText("settings.mirrors.fields.to")}),
         default: [],
         description: pluginsSharedText("settings.mirrors.description"),
         layers: ["user"],

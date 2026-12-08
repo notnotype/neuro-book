@@ -38,6 +38,12 @@ export const PluginListItemSchema = Type.Object({
     pending: Type.Array(PendingChangeSchema),
     /** 本次启动没有登记的原因；登记了为 null。 */
     notLoaded: Type.Union([NotLoadedSchema, Type.Null()]),
+    /**
+     * 第三方插件的来源记录（目标版本的）与是否固定（plugin-sources 输出 12、边界与兼容）；内置插件没有这两项。检查结果 `update`
+     * 随检查更新（w00038 t03 切片 6）加进来，这一版还没有。
+     */
+    origin: Type.Optional(OriginSchema),
+    pinned: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 
 export type PluginListItem = Static<typeof PluginListItemSchema>;
@@ -215,6 +221,29 @@ export const installFailureDetails = {
     "package-invalid": FailureDetail,
 } as const;
 
+/** 限流：`retryAt` 是恢复时刻（ISO 8601），应答没说时为 null。 */
+const RateLimitedDetail = Type.Object({detail: Type.String(), retryAt: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false});
+
+/**
+ * 按来源写法取得插件（`stage`）的失败（plugin-sources 的“失败与恢复”）。`git-*` 与 `source-not-built` 由切片 5 的 git 来源产生，
+ * 码先在合同里定下，免得接上时再升合同版本。
+ */
+export const sourceFailureDetails = {
+    "source-invalid": FailureDetail,
+    "source-not-found": FailureDetail,
+    "source-unreachable": FailureDetail,
+    "rate-limited": RateLimitedDetail,
+    "no-compatible-version": FailureDetail,
+    "checksum-mismatch": FailureDetail,
+    "package-invalid": FailureDetail,
+    "git-unavailable": FailureDetail,
+    "git-failed": FailureDetail,
+    "source-not-built": FailureDetail,
+    /** 暂存区的名额满了、写盘失败或服务端在停止（码同上传的路由）。 */
+    "upload-busy": FailureDetail,
+    "upload-failed": FailureDetail,
+} as const;
+
 export const manageFailureDetails = {
     "builtin-fixed": FailureDetail,
     "not-installed": FailureDetail,
@@ -224,4 +253,5 @@ export const manageFailureDetails = {
 
 export type InstallFailureCode = keyof typeof installFailureDetails;
 export type ManageFailureCode = keyof typeof manageFailureDetails;
+export type SourceFailureCode = keyof typeof sourceFailureDetails;
 export type PluginFailureCode = InstallFailureCode | ManageFailureCode;

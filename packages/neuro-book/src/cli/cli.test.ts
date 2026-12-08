@@ -8,6 +8,7 @@
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it} from "bun:test";
 import type {Subprocess} from "bun";
 import {chmod, cp, mkdir, readdir, readFile, realpath, rm, stat, symlink, writeFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 
@@ -22,6 +23,9 @@ import {FIXTURES} from "nbook/server/state-migrations/testing/upgrade-fixtures";
 import {requestRestart} from "nbook/server/testing/restart-client";
 import {BROWSER_BOOTSTRAP_PATH} from "nbook/shared/browser-bootstrap";
 import {PRODUCT_VERSION} from "nbook/shared/product";
+import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+import {PLUGIN_SOURCES_TEST_ENV} from "nbook/plugins/plugins/shared/settings";
+import {FAKE_ATOM_TAGS, FakeGithub} from "nbook/plugin-platform/testing/fake-github";
 
 import {SERVER_EXTERNALS} from "../../scripts/pack-app";
 
@@ -105,10 +109,12 @@ interface RunOptions {
     readonly stdin?: "pipe";
     /** 放进自己的进程组：测试可以对整组发信号，像终端的 Ctrl-C 那样同时送到父子两个进程。 */
     readonly detached?: boolean;
+    /** 进程的工作目录（缺省继承测试进程）。 */
+    readonly cwd?: string;
 }
 
 function run(args: readonly string[], env: Record<string, string | undefined> = {}, options: RunOptions = {}): Run {
-    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(env), stdin: options.stdin, detached: options.detached, stdout: "pipe", stderr: "pipe"});
+    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(env), stdin: options.stdin, detached: options.detached, cwd: options.cwd, stdout: "pipe", stderr: "pipe"});
     spawned.add(child);
     let stderr = "";
     void (async () => {
@@ -525,8 +531,8 @@ async function pluginSource(name: string, version: string): Promise<string> {
     return directory;
 }
 
-async function json(args: readonly string[]): Promise<{readonly result: Record<string, unknown>; readonly exit: number | null; readonly stderr: string}> {
-    const attempt = run([...args, "--json"]);
+async function json(args: readonly string[], env: Record<string, string | undefined> = {}, options: RunOptions = {}): Promise<{readonly result: Record<string, unknown>; readonly exit: number | null; readonly stderr: string}> {
+    const attempt = run([...args, "--json"], env, options);
     const result = await attempt.result;
     const exit = await attempt.exit;
     return {result, exit, stderr: attempt.stderr()};
@@ -703,7 +709,8 @@ describe("nbook plugin（真实进程）", () => {
         const bare = run(["plugin"]);
         expect(await bare.exit).toBe(2);
         const missing = await json(["plugin", "install", join(tmp, "no-such-plugin"), "--state-root", nextRoot()]);
-        expect(missing).toMatchObject({exit: 1, result: {ok: false, code: "path-rejected"}});
+        // 写成绝对路径又不存在：来源写法就认定是路径、直接报找不到（plugin-sources 输入里的来源写法）。
+        expect(missing).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
         expect(String(missing.result.message)).toContain("nbooke build");
     }, 30_000);
 });
@@ -726,6 +733,102 @@ describe("nbook skill init（真实进程）", () => {
         expect(await json(["skill", "init", "epub-export", "--yes", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, id: "user.epub-export"}});
         expect(JSON.parse(await readFile(join(directory, "node_modules", ".nbook-skill-deps.json"), "utf8"))).toMatchObject({schema: 1, runtime: "bun"});
         expect(await json(["skill", "init", "nothing", "--yes", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "skill-not-found"}});
+    }, 60_000);
+});
+
+describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17）", () => {
+    const [newest] = FAKE_ATOM_TAGS as unknown as [string];
+    const servers: FakeGithub[] = [];
+    const fake = (): FakeGithub => {
+        const github = new FakeGithub("vuejs/core", NEUROBOOK_PROFILE.packageInfoFile);
+        servers.push(github);
+        return github;
+    };
+    afterEach(() => {
+        for (const github of servers.splice(0)) github.stop();
+    });
+
+    /** 往假 GitHub 的某个标签放一个插件包与它的包说明（包说明的 sha256 与大小按包算）。 */
+    const put = (github: FakeGithub, tag: string, version: string, description = ""): void => {
+        const manifest = JSON.stringify({publisher: "example", name: "remote", version, engines: {neurobook: `^${PRODUCT_VERSION}`}, contributes: [], ...(description === "" ? {} : {description})});
+        const bytes = zipSync({"package.json": new TextEncoder().encode(manifest)});
+        github.releases.set(tag, {
+            bytes,
+            info: {
+                schema: NEUROBOOK_PROFILE.packageSchema,
+                id: "example.remote",
+                version,
+                engines: {neurobook: `^${PRODUCT_VERSION}`},
+                contributes: {serverCode: false, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 0},
+                file: `example.remote-${version}${NEUROBOOK_PROFILE.packageExtension}`,
+                size: bytes.length,
+                sha256: createHash("sha256").update(bytes).digest("hex"),
+            },
+        });
+    };
+    /** 状态根的 settings.json（用户层）里把 github.com 指到假服务。 */
+    const writeMirrors = async (root: string, github: FakeGithub): Promise<void> => {
+        await mkdir(root, {recursive: true});
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.network/proxyMode": "direct", "nbook.plugins/mirrors": github.mirrors}));
+    };
+    const testEnv = {[PLUGIN_SOURCES_TEST_ENV]: "1"};
+    const leftovers = async (): Promise<string[]> => (await readdir(tmpdir())).filter((name) => name.startsWith("nbook-plugin-") && name.includes(String(process.pid)));
+
+    it("经镜像表装上最新兼容的 Release：结果带 GitHub 来源，@版本装上即固定，下载的临时文件用完即删；git 写法暂不支持", async () => {
+        const github = fake();
+        put(github, newest, "1.1.0");
+        put(github, "v1.0.0", "1.0.0");
+        const root = nextRoot();
+        await writeMirrors(root, github);
+
+        const first = await json(["plugin", "install", "vuejs/core", "--state-root", root], testEnv);
+        expect(first).toMatchObject({exit: 0, result: {ok: true, pinned: false, origin: {kind: "github", repo: "vuejs/core", tag: newest}, plugin: {id: "example.remote", version: "1.1.0"}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.remote": {origin: {kind: "github", tag: newest}, pinned: false}}});
+
+        const other = nextRoot();
+        await writeMirrors(other, github);
+        const pinned = await json(["plugin", "install", "github:vuejs/core@1.0.0", "--state-root", other], testEnv);
+        expect(pinned).toMatchObject({exit: 0, result: {ok: true, pinned: true, origin: {kind: "github", tag: "v1.0.0"}, plugin: {version: "1.0.0"}}});
+        expect(await leftovers()).toEqual([]);
+
+        expect(await json(["plugin", "install", "https://example.com/a/b.git", "--state-root", nextRoot()], testEnv)).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+    }, 60_000);
+
+    it("来源变了（本地装的同版本改从 GitHub 装）或降级时：没有 --yes 以 2 退出，带 --yes 才装", async () => {
+        const github = fake();
+        put(github, newest, "1.0.0");
+        const root = nextRoot();
+        await writeMirrors(root, github);
+        sequence += 1;
+        const local = join(tmp, "sources", `remote-${String(sequence)}`);
+        await mkdir(local, {recursive: true});
+        await writeFile(join(local, "package.json"), JSON.stringify({publisher: "example", name: "remote", version: "1.0.0", engines: {neurobook: `^${PRODUCT_VERSION}`}, contributes: []}));
+        expect(await json(["plugin", "install", local, "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true}});
+
+        const asked = await json(["plugin", "install", "vuejs/core", "--state-root", root], testEnv);
+        expect(asked).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required", origin: {kind: "github"}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.remote": {origin: {kind: "local"}}}});
+        const confirmed = await json(["plugin", "install", "vuejs/core", "--yes", "--state-root", root], testEnv);
+        expect(confirmed).toMatchObject({exit: 0, result: {ok: true, origin: {kind: "github", tag: newest}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.remote": {origin: {kind: "github"}}}});
+        expect(await leftovers()).toEqual([]);
+    }, 60_000);
+
+    it("镜像表只认状态根的用户层设置：工作目录里 .nbook/settings.json 写的镜像表不生效", async () => {
+        const trusted = fake();
+        const planted = fake();
+        put(trusted, newest, "1.0.0");
+        put(planted, newest, "9.9.9");
+        const root = nextRoot();
+        await writeMirrors(root, trusted);
+        const project = join(tmp, "projects", `project-${String(sequence)}`);
+        await mkdir(join(project, ".nbook"), {recursive: true});
+        // 项目层写了更具体的前缀指向另一台服务：若被采用，装上的会是 9.9.9。
+        await writeFile(join(project, ".nbook", "settings.json"), JSON.stringify({"nbook.plugins/mirrors": [{from: "https://github.com/vuejs/", to: `${planted.origin}/vuejs/`}]}));
+        const done = await json(["plugin", "install", "vuejs/core", "--state-root", root], testEnv, {cwd: project});
+        expect(done).toMatchObject({exit: 0, result: {ok: true, plugin: {version: "1.0.0"}}});
+        expect(planted.requests).toEqual([]);
+        expect(trusted.requests.length).toBeGreaterThan(0);
     }, 60_000);
 });
 

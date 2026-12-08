@@ -12,18 +12,25 @@ import {provideRemote} from "@notnotype/nb-runtime/remote";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 
+import {networkKey} from "nbook/plugins/network/shared/contracts";
+import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure} from "nbook/plugin-platform/backend/inventory";
 import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
+import {createMemoryGithubCache} from "nbook/plugin-platform/backend/sources/github";
+import {readMirrors} from "nbook/plugin-platform/shared/mirrors";
 import {pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
-import {serverRestartKey} from "nbook/shared/host";
+import {serverRestartKey, startupEnvKey} from "nbook/shared/host";
+import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
 import type {InstallFailureCode, ManageFailureCode} from "nbook/plugin-platform/shared/types";
 
 import {descriptor} from "../plugin";
 import {pluginsRegistryContract} from "../shared/contracts";
+import {mirrorsSetting, PLUGIN_SOURCES_TEST_ENV} from "../shared/settings";
 import {createPluginUploadRoutes} from "./upload-route";
+import {stageSource} from "./stage";
 
 /** 安装与预览的失败：清单或目录无效时带上逐条问题，其余码只带说明。 */
 function refusedInstall(failure: InventoryFailure<InstallFailureCode>) {
@@ -60,6 +67,16 @@ function refusedManage(failure: InventoryFailure<ManageFailureCode>) {
     return {ok: false as const, code: failure.code, detail: {detail: failure.detail}};
 }
 
+/**
+ * 设置项在用户层的值，没写（或这一层读不了）时取缺省。镜像表与自动检查只认用户层（plugin-sources“边界与兼容”）：它们决定
+ * 插件从哪里下载，项目层文件可能来自别人的仓库。声明里已限定 `layers: ["user"]`，这里再按层读一遍，不依赖那条限定。
+ */
+function userLayerValue<T>(settings: SettingsService, setting: SettingDefinition<T>): unknown {
+    const inspected = settings.inspect(setting);
+    const layer = inspected.user;
+    return (layer.status === "ok" || layer.status === "invalid") && layer.value !== undefined ? layer.value : inspected.default;
+}
+
 export const pluginsBackendPlugin: PluginDefinition = {
     id: descriptor.id,
     entries: [defineEntry({
@@ -68,13 +85,27 @@ export const pluginsBackendPlugin: PluginDefinition = {
         // 启动即激活：上传路由（`/api/nbook.plugins/uploads`）随入口挂上，插件页不必先发一次远程调用才有它。
         activationEvents: ["onStartup"],
         // 依赖诊断：诊断先于其余插件激活（docs/specs/runtime/server-host.md）。
-        dependencies: [{key: diagnosticsKey}, {key: pluginInventoryKey}, {key: pluginUploadsKey}, {key: serverRestartKey}],
+        dependencies: [{key: diagnosticsKey}, {key: pluginInventoryKey}, {key: pluginUploadsKey}, {key: serverRestartKey}, {key: networkKey}, {key: settingsKey}, {key: startupEnvKey}],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
         remoteProvides: [pluginsRegistryContract],
         activate: (context) => {
             const inventory = context.services.require(pluginInventoryKey);
             const uploads = context.services.require(pluginUploadsKey);
             const serverRestart = context.services.require(serverRestartKey);
+            const diagnostics = context.services.require(diagnosticsKey);
+            const network = context.services.require(networkKey);
+            const settings = context.services.require(settingsKey);
+            const relaxRemote = context.services.require(startupEnvKey).env[PLUGIN_SOURCES_TEST_ENV] === "1";
+            // 进程内的缓存：持久的检查状态（切片 6）接上之前，同一次运行里重复安装不必反复读 Atom。
+            const githubCache = createMemoryGithubCache();
+            /** 镜像表每次用时现读：用户改了设置，下一次下载就生效。不合格的项忽略并记一条诊断，不让整张表作废。 */
+            const currentMirrors = () => {
+                const read = readMirrors(userLayerValue(settings, mirrorsSetting));
+                for (const item of read.ignored) {
+                    diagnostics.record({level: "warn", event: "plugins.mirror-ignored", message: "忽略了一条不合格的插件镜像", data: {index: item.index, reason: item.reason}, source: {plugin: descriptor.id}});
+                }
+                return read.mirrors;
+            };
             /** 上传的文件夹失效了（不存在、已删、已过期）：和路径不存在一样是 `path-rejected`。 */
             const expired = {ok: false as const, code: "path-rejected" as const, detail: {detail: "上传已失效，重新拖入文件夹"}};
             const ambiguous = {ok: false as const, code: "path-rejected" as const, detail: {detail: "要给 path 或 upload 其中一个"}};
@@ -101,7 +132,7 @@ export const pluginsBackendPlugin: PluginDefinition = {
                             if (input.upload !== undefined) {
                                 // 安装结束（成功或失败）服务端自己删上传：页面发出安装请求之后不再删，免得请求还在复制时目录被删。
                                 try {
-                                    installed = await uploads.use(input.upload, (directory, origin) => inventory.install(directory, {origin}));
+                                    installed = await uploads.use(input.upload, (directory, origin, pinned) => inventory.install(directory, {origin, pinned}));
                                 } finally {
                                     await uploads.discard(input.upload);
                                 }
@@ -110,6 +141,21 @@ export const pluginsBackendPlugin: PluginDefinition = {
                             }
                             if (!installed.ok) return expired;
                             return installed.value.ok ? {ok: true as const, value: {plugin: installed.value.value}} : refusedInstall(installed.value);
+                        },
+                        stage: async ({source}, ctx) => {
+                            // 页面取消（请求被中止）与服务端停止都中止获取：暂存区随之删掉没做完的目录。
+                            const staged = await stageSource(source, {
+                                uploads,
+                                fetch: network.fetchFor(),
+                                mirrors: currentMirrors(),
+                                cache: githubCache,
+                                relaxRemote,
+                                signal: AbortSignal.any([ctx.signal, context.signal]),
+                            });
+                            if (staged.ok) return {ok: true as const, value: {...(staged.upload === undefined ? {} : {upload: staged.upload}), ...(staged.path === undefined ? {} : {path: staged.path}), origin: staged.origin, ...(staged.hint === undefined ? {} : {hint: staged.hint})}};
+                            return staged.code === "rate-limited"
+                                ? {ok: false as const, code: staged.code, detail: {detail: staged.detail, retryAt: staged.retryAt ?? null}}
+                                : {ok: false as const, code: staged.code, detail: {detail: staged.detail}};
                         },
                         enable: async ({id}) => {
                             const enabled = await inventory.setEnabled(id, true);

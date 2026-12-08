@@ -8,7 +8,11 @@
     "settings": {
         "mirrors": {
             "title": "Plugin download mirrors",
-            "description": "Rewrites the address prefix of every plugin download and lookup: an address that starts with the prefix gets that part replaced by the mirror address; the longest prefix wins, and every redirect hop is rewritten too. A checksum obtained through a mirror only guards against transfer corruption, not against a malicious mirror. Use https for the mirror address; a mirror on your own network may use http."
+            "description": "Rewrites the address prefix of every plugin download and lookup: an address that starts with the prefix gets that part replaced by the mirror address; the longest prefix wins, and every redirect hop is rewritten too. A checksum obtained through a mirror only guards against transfer corruption, not against a malicious mirror. Use https for the mirror address; a mirror on your own network may use http.",
+            "fields": {
+                "from": "Address prefix",
+                "to": "Mirror address"
+            }
         },
         "autoCheck": {
             "title": "Check for plugin updates automatically",

@@ -10,8 +10,11 @@ import {isPluginId} from "@notnotype/nb-runtime/plugin-manifest";
 export type SourceSpec =
     /** `file`：路径以插件包的扩展名结尾（插件包），否则是文件夹。 */
     | {readonly kind: "local"; readonly path: string; readonly file: boolean}
-    /** `repo` 是 `owner/name`；`sel` 是 `@` 后面的版本或标签，没写为 null（装上即固定）。 */
-    | {readonly kind: "github"; readonly repo: string; readonly sel: string | null}
+    /**
+     * `repo` 是 `owner/name`；`sel` 是 `@` 后面的版本或标签，没写为 null（装上即固定）。`exactTag` 只在粘贴的 Release 页面地址
+     * （`…/releases/tag/<标签>`）上为真：`sel` 就是这个 Release 的标签，原样取，不试 `v` 前缀也不比对包说明的版本。
+     */
+    | {readonly kind: "github"; readonly repo: string; readonly sel: string | null; readonly exactTag?: true}
     /** `url` 是交给 git 的地址（`git+` 已去掉）；`ref` 是 `#` 后面的标签、分支或提交，没写为 null。 */
     | {readonly kind: "git"; readonly url: string; readonly ref: string | null}
     /** 市场（w00038 t04）：`market` 是 `<市场>:` 前缀，没写为 null。 */
@@ -62,10 +65,10 @@ function parseGithub(text: string): SourceSpecResult | null {
     return short === null ? null : githubSpec(short[1]!, short[2]!, short[3] ?? null);
 }
 
-function githubSpec(owner: string, name: string, sel: string | null): SourceSpecResult {
+function githubSpec(owner: string, name: string, sel: string | null, exactTag = false): SourceSpecResult {
     if (name === "." || name === "..") return fail(`仓库名不合法：${name}`);
-    if (sel !== null && badRefText(sel)) return fail(`@ 后面的版本写得不对：${sel}`);
-    return ok({kind: "github", repo: `${owner}/${name}`, sel});
+    if (sel !== null && badRefText(sel)) return fail(exactTag ? `Release 页面地址里的标签写得不对：${sel}` : `@ 后面的版本写得不对：${sel}`);
+    return ok({kind: "github", repo: `${owner}/${name}`, sel, ...(exactTag && sel !== null ? {exactTag: true as const} : {})});
 }
 
 /** `https://github.com/o/r[@sel]` 与用户常粘贴的页面地址。`.git` 结尾的是 git 写法，轮不到这里。 */
@@ -97,7 +100,7 @@ function parseGithubUrl(text: string): SourceSpecResult | null {
     }
     if (area === "releases") {
         if (kind === undefined || kind === "latest") return githubSpec(owner, name, inline);
-        if (kind === "tag" && rest.length > 0) return githubSpec(owner, name, rest.join("/"));
+        if (kind === "tag" && rest.length > 0) return githubSpec(owner, name, rest.join("/"), true);
         if (kind === "download") return fail(`这是 Release 附件的地址，请写 github:${owner}/${name}@<标签>`);
     }
     return fail(`认不出这个 GitHub 地址；安装请写 ${owner}/${name}，指定版本再加 @版本，或粘贴 Release 页面地址`);

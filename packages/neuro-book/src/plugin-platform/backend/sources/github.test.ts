@@ -9,6 +9,7 @@ import {join} from "node:path";
 
 import {afterAll, beforeAll, beforeEach, describe, expect, it} from "bun:test";
 
+import {FAKE_ATOM, FAKE_ATOM_TAGS, FakeGithub} from "../../testing/fake-github";
 import {ACME_PROFILE} from "../../testing/profile";
 import type {PackageInfo} from "../../shared/package-format";
 import type {Mirror} from "../../shared/mirrors";
@@ -18,72 +19,10 @@ import {atomUrl, downloadGithubPackage, githubOrigin, listReleaseTags, parseAtom
 import type {GithubCache, GithubOptions, GithubPlan} from "./github";
 import {noCompatibleDetail} from "./select";
 
-const ATOM = readFileSync(join(import.meta.dir, "fixtures/vuejs-core-releases.atom"), "utf8");
-const REAL_TAGS = ["v3.6.0-rc.18", "v3.5.47", "v3.6.0-rc.17", "v3.6.0-rc.16", "v3.5.46", "v3.6.0-rc.15", "v3.5.45", "v3.6.0-rc.14", "v3.6.0-rc.13", "v3.6.0-rc.12"];
+const ATOM = FAKE_ATOM;
+const REAL_TAGS: string[] = [...FAKE_ATOM_TAGS];
 const INFO_FILE = ACME_PROFILE.packageInfoFile;
 const sha256Of = (bytes: Uint8Array | string): string => createHash("sha256").update(bytes).digest("hex");
-
-/** 假 GitHub 上一个标签的内容。`info` 是包说明（对象，或原文），没有就是 404；`bytes` 是包。 */
-interface FakeRelease {
-    info?: PackageInfo | string;
-    bytes?: Uint8Array;
-    /** 包的下载先 302 到这里。 */
-    redirectTo?: string;
-}
-
-class FakeGithub {
-    readonly server: ReturnType<typeof Bun.serve>;
-    atom: string | {status: number; retryAfter?: string} = ATOM;
-    etag = "W/\"atom-1\"";
-    releases = new Map<string, FakeRelease>();
-    /** 收到的请求：方法、路径与 If-None-Match。 */
-    requests: Array<{path: string; ifNoneMatch: string | null}> = [];
-
-    constructor(private readonly repo: string) {
-        this.server = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: (request) => this.handle(request)});
-    }
-
-    get mirrors(): Mirror[] {
-        return [{from: "https://github.com/", to: `http://127.0.0.1:${String(this.server.port)}/`}];
-    }
-
-    get origin(): string {
-        return `http://127.0.0.1:${String(this.server.port)}`;
-    }
-
-    private handle(request: Request): Response {
-        const url = new URL(request.url);
-        this.requests.push({path: url.pathname, ifNoneMatch: request.headers.get("if-none-match")});
-        const prefix = `/${this.repo}/`;
-        if (url.pathname === `${prefix}releases.atom`) {
-            if (typeof this.atom !== "string") return new Response("", {status: this.atom.status, headers: this.atom.retryAfter === undefined ? {} : {"retry-after": this.atom.retryAfter}});
-            if (request.headers.get("if-none-match") === this.etag) return new Response(null, {status: 304, headers: {etag: this.etag}});
-            return new Response(this.atom, {headers: {"content-type": "application/atom+xml", etag: this.etag}});
-        }
-        const download = new RegExp(`^${prefix.replace(/\//gu, "\\/")}releases\\/download\\/([^/]+)\\/([^/]+)$`, "u").exec(url.pathname);
-        if (download !== null) {
-            const release = this.releases.get(decodeURIComponent(download[1]!));
-            const file = decodeURIComponent(download[2]!);
-            if (release === undefined) return new Response("not found", {status: 404});
-            if (file === INFO_FILE) {
-                if (release.info === undefined) return new Response("not found", {status: 404});
-                return new Response(typeof release.info === "string" ? release.info : JSON.stringify(release.info));
-            }
-            if (release.redirectTo !== undefined) return new Response(null, {status: 302, headers: {location: release.redirectTo}});
-            return release.bytes === undefined ? new Response("not found", {status: 404}) : new Response(release.bytes);
-        }
-        return new Response("not found", {status: 404});
-    }
-
-    stop(): void {
-        void this.server.stop(true);
-    }
-
-    /** 请求过的、不是 Atom 的路径里的标签与文件。 */
-    get downloads(): string[] {
-        return this.requests.filter((item) => !item.path.endsWith("releases.atom")).map((item) => item.path.replace(/^.*\/releases\/download\//u, ""));
-    }
-}
 
 function infoOf(version: string, overrides: Partial<PackageInfo> = {}, bytes: Uint8Array = new TextEncoder().encode(`package ${version}`)): PackageInfo {
     return {
@@ -117,7 +56,7 @@ function memoryCache(): GithubCache & {readonly atoms: Map<string, {etag: string
 
 let github: FakeGithub;
 beforeAll(() => {
-    github = new FakeGithub("vuejs/core");
+    github = new FakeGithub("vuejs/core", INFO_FILE);
 });
 afterAll(() => {
     github.stop();
@@ -245,13 +184,25 @@ describe("@sel 与页面地址", () => {
         expect(mismatch).toMatchObject({ok: false, code: "source-not-found"});
     });
 
-    it("粘贴 Release 页面地址等于 @标签", async () => {
+    it("粘贴 Release 页面地址按其中的标签原样取：不试 v 前缀，也不比对包说明的版本", async () => {
         const {parseSourceSpec} = await import("./spec");
-        const parsed = parseSourceSpec("https://github.com/vuejs/core/releases/tag/v1.0.0", {exists: () => false});
-        if (!parsed.ok || parsed.spec.kind !== "github") throw new Error("没有解析成 GitHub 来源");
+        const parse = (url: string) => {
+            const parsed = parseSourceSpec(url, {exists: () => false});
+            if (!parsed.ok || parsed.spec.kind !== "github") throw new Error("没有解析成 GitHub 来源");
+            return parsed.spec;
+        };
+        // 标签 release-2025 里的版本是 1.0.0：`@release-2025` 会因为版本对不上而找不到，页面地址指的就是这个 Release。
+        github.releases.set("release-2025", {info: infoOf("1.0.0")});
+        const page = await resolveGithub(parse("https://github.com/vuejs/core/releases/tag/release-2025"), options());
+        expect(page.ok && page.selection.latest?.fetch.tag).toBe("release-2025");
+        expect(github.downloads).toEqual(["release-2025/acme-plugin.json"]);
+        expect(await resolveGithub({repo: "vuejs/core", sel: "release-2025"}, options())).toMatchObject({ok: false, code: "source-not-found"});
+
+        // 只取这个标签：页面写 1.0.0 时不会去试 v1.0.0。
         github.releases.set("v1.0.0", {info: infoOf("1.0.0")});
-        const result = await resolveGithub(parsed.spec, options());
-        expect(result.ok && result.selection.latest?.version).toBe("1.0.0");
+        github.requests = [];
+        expect(await resolveGithub(parse("https://github.com/vuejs/core/releases/tag/1.0.0"), options())).toMatchObject({ok: false, code: "source-not-found"});
+        expect(github.downloads).toEqual(["1.0.0/acme-plugin.json"]);
     });
 
     it("显式指定的预发布不去掉；不兼容的显式版本 latest 为空", async () => {
@@ -344,7 +295,7 @@ describe("失败", () => {
     });
 
     it("连不上：source-unreachable", async () => {
-        const dead = new FakeGithub("vuejs/core");
+        const dead = new FakeGithub("vuejs/core", INFO_FILE);
         const mirrors = dead.mirrors;
         dead.stop();
         expect(await resolveGithub({repo: "vuejs/core", sel: null}, options({mirrors}))).toMatchObject({ok: false, code: "source-unreachable", cause: "network"});

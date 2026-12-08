@@ -4,7 +4,8 @@
  * `src/plugin-platform/backend/plugins.test.ts` 覆盖，这里核对合同的输入输出与失败码到得了窗口。
  */
 
-import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it} from "bun:test";
+import {createHash} from "node:crypto";
 import {zipSync} from "fflate";
 import {mkdir, readdir, readFile, realpath, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -20,17 +21,26 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {createApplication} from "nbook/application";
+import {definitionAt} from "nbook/manifest";
 import {createPluginInventory, pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
+import {FAKE_ATOM_TAGS, FakeGithub} from "nbook/plugin-platform/testing/fake-github";
+import type {PackageInfo} from "nbook/plugin-platform/shared/package-format";
 import {createPluginUploads, pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {encodeFrameHeader} from "nbook/plugin-platform/shared/plugin-upload";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
-import {serverRestartKey} from "nbook/shared/host";
+import {serverRestartKey, startupEnvKey} from "nbook/shared/host";
 import type {ServerRestart} from "nbook/shared/host";
 
+import {descriptor as networkDescriptor} from "nbook/plugins/network/plugin";
+import {networkBackendPlugin} from "nbook/plugins/network/backend/plugin";
+import {standaloneSettings} from "nbook/plugins/settings/testing/standalone";
+
+import {descriptor} from "./plugin";
 import {pluginsBackendPlugin} from "./backend/plugin";
 import {pluginsRegistryContract} from "./shared/contracts";
+import {PLUGIN_SOURCES_TEST_ENV} from "./shared/settings";
 
 let tmp = "";
 let cases = 0;
@@ -62,17 +72,32 @@ function hostRestart(outcome: Awaited<ReturnType<ServerRestart["request"]>>, ava
     }}};
 }
 
-/** 服务端装 `nbook.plugins`，窗口里一个只用合同的插件；返回它的合同客户端与临时目录。 */
-async function world(restart: ServerRestart = hostRestart({ok: true}).restart) {
+interface WorldOptions {
+    /** 用户层设置文件（`<状态根>/settings.json`）的内容；缺省只关掉系统代理探测，让本机假 GitHub 直连。 */
+    readonly userSettings?: Record<string, unknown>;
+}
+
+/**
+ * 服务端装 `nbook.plugins`，窗口里一个只用合同的插件；返回它的合同客户端与临时目录。服务端带真实的配置服务（读状态根的
+ * 用户层设置文件）与网络出口：`stage` 经它们取镜像表与发请求；`NBOOK_PLUGIN_SOURCES_TEST=1` 让假 GitHub（回环地址）的应答地址可用。
+ */
+async function world(restart: ServerRestart = hostRestart({ok: true}).restart, options: WorldOptions = {}) {
     cases += 1;
     const base = join(tmp, `case-${String(cases)}`);
+    await mkdir(join(base, "state"), {recursive: true});
+    await writeFile(join(base, "state", "settings.json"), JSON.stringify({"nbook.network/proxyMode": "direct", ...options.userSettings}));
+    const standalone = standaloneSettings("server", base);
     // 能力在第一次被依赖时才建；测试要直接用它造上传，所以先建好、能力只交出这一份。
     const uploads = createPluginUploads({root: join(base, "state", "plugin-uploads"), clock: systemClock, record: () => undefined, packageExtension: NEUROBOOK_PROFILE.packageExtension});
     const hubNode = createRemoteNode({instance: {id: "hub", kind: "server", role: "hub", project: null, client: null}});
     const hub = createApplication(
         {identity: {location: "server", instanceId: "hub"}, stopSignal: new AbortController().signal, emergency: () => undefined},
         {
-            capabilities: [{
+            capabilities: [...standalone.capabilities, {
+                id: "host.startup-env",
+                key: startupEnvKey,
+                create: () => ({env: Object.freeze({[PLUGIN_SOURCES_TEST_ENV]: "1"})}),
+            }, {
                 id: "host.plugin-inventory",
                 key: pluginInventoryKey,
                 create: () => createPluginInventory({root: join(base, "state", "plugins"), profile: NEUROBOOK_PROFILE, builtin: [{id: "nbook.plugins", version: "0.1.0"}], startup: NO_INSTALLED_PLUGINS, record: () => undefined}),
@@ -86,7 +111,7 @@ async function world(restart: ServerRestart = hostRestart({ok: true}).restart) {
                 create: () => uploads,
                 release: (created: PluginUploads) => created.stop(),
             }],
-            plugins: [silentDiagnostics("server", "hub"), pluginsBackendPlugin],
+            plugins: [silentDiagnostics("server", "hub"), ...standalone.plugins, definitionAt("server", networkDescriptor, networkBackendPlugin), definitionAt("server", descriptor, pluginsBackendPlugin)],
             gates: [],
             remote: hubNode,
         },
@@ -271,5 +296,132 @@ describe("nbook.plugins/registry", () => {
         const work = {items: [{plugin: "example.writer", project: "book-1", text: "整理第三章"}], failed: [{plugin: null, project: "book-2"}]};
         const busy = await (await world(hostRestart({ok: false, code: "work-running", work}).restart)).registry.restart({force: false});
         expect(busy).toEqual({ok: false, code: "work-running", detail: {work}});
+    });
+});
+
+/** 假 GitHub 上一个 Release 的包与包说明：包是真实的插件包（zip），包说明的 sha256 与大小按包算。 */
+function release(version: string, overrides: Partial<PackageInfo> = {}, files: Record<string, string> = {}): {readonly info: PackageInfo; readonly bytes: Uint8Array} {
+    const bytes = packageBytes({"package.json": MANIFEST("stage-demo", version), ...files});
+    return {
+        bytes,
+        info: {
+            schema: NEUROBOOK_PROFILE.packageSchema,
+            id: "example.stage-demo",
+            version,
+            engines: {neurobook: ">=0.1.0"},
+            contributes: {serverCode: false, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 0},
+            file: `example.stage-demo-${version}${NEUROBOOK_PROFILE.packageExtension}`,
+            size: bytes.length,
+            sha256: createHash("sha256").update(bytes).digest("hex"),
+            ...overrides,
+        },
+    };
+}
+
+describe("nbook.plugins/registry 的 stage（plugin-sources 输出 3 到 13）", () => {
+    const [newest, middle, oldest] = FAKE_ATOM_TAGS as unknown as [string, string, string];
+    let github: FakeGithub;
+    beforeAll(() => {
+        github = new FakeGithub("vuejs/core", NEUROBOOK_PROFILE.packageInfoFile);
+    });
+    afterAll(() => {
+        github.stop();
+    });
+    beforeEach(() => {
+        github.releases = new Map();
+        github.requests = [];
+        github.gate = null;
+    });
+
+    /** 镜像表只写在用户层设置文件里，把 github.com 指到假服务。 */
+    const withMirror = (): WorldOptions => ({userSettings: {"nbook.plugins/mirrors": github.mirrors}});
+    const put = (tag: string, version: string, overrides: Partial<PackageInfo> = {}): void => {
+        const made = release(version, overrides);
+        github.releases.set(tag, made);
+    };
+    const registryJson = async (base: string) => JSON.parse(await readFile(join(base, "state", "plugins", "plugins.json"), "utf8")) as {plugins: Record<string, {origin: unknown; pinned: boolean}>};
+
+    it("三个 Release（最新的不兼容）：装上最新兼容的，预览带 GitHub 来源，装后登记表记来源且不固定；列表带 origin 与 pinned", async () => {
+        const {base, registry} = await world(undefined, withMirror());
+        put(newest, "1.2.0", {engines: {neurobook: "^99.0.0"}});
+        put(middle, "1.1.0");
+        put(oldest, "1.0.0");
+
+        const staged = await registry.stage({source: "vuejs/core"});
+        expect(staged).toMatchObject({ok: true, value: {origin: {kind: "github", repo: "vuejs/core", tag: middle}}});
+        // 不在 toMatchObject 里用 expect.any 去匹配要接着用的值：它会把收到的对象里那个字段替换成匹配器。
+        const upload = (staged as {value: {upload: string}}).value.upload;
+        expect(typeof upload).toBe("string");
+        expect(await registry.inspect({upload})).toMatchObject({ok: true, value: {id: "example.stage-demo", version: "1.1.0", relation: "install", origin: {kind: "github", repo: "vuejs/core", tag: middle}, originFrom: null}});
+        expect(await registry.install({upload})).toMatchObject({ok: true, value: {plugin: {id: "example.stage-demo", origin: {kind: "github", tag: middle}, pinned: false}}});
+        expect(await registryJson(base)).toMatchObject({plugins: {"example.stage-demo": {origin: {kind: "github", repo: "vuejs/core", tag: middle}, pinned: false}}});
+        expect(await readdir(join(base, "state", "plugin-uploads"))).toEqual([]);
+        expect(await registry.list({})).toMatchObject({ok: true, value: {plugins: expect.arrayContaining([expect.objectContaining({id: "example.stage-demo", pinned: false, origin: expect.objectContaining({kind: "github"})})])}});
+        // 内置插件没有来源与固定。
+        const listed = await registry.list({});
+        expect(listed.ok && listed.value.plugins.find((item) => item.source === "builtin")).not.toHaveProperty("origin");
+    });
+
+    it("@版本装上即固定；粘贴的 Release 页面地址按其中的标签原样取（标签与版本不一致也行），同样固定", async () => {
+        const {base, registry} = await world(undefined, withMirror());
+        put("v1.0.0", "1.0.0");
+        const pinned = await registry.stage({source: "github:vuejs/core@1.0.0"});
+        expect(pinned).toMatchObject({ok: true, value: {origin: {kind: "github", tag: "v1.0.0"}}});
+        expect(await registry.install({upload: (pinned as {value: {upload: string}}).value.upload})).toMatchObject({ok: true, value: {plugin: {pinned: true}}});
+        expect((await registryJson(base)).plugins["example.stage-demo"]).toMatchObject({pinned: true, origin: {tag: "v1.0.0"}});
+
+        put("release-2025", "1.1.0");
+        const page = await registry.stage({source: "https://github.com/vuejs/core/releases/tag/release-2025"});
+        expect(page).toMatchObject({ok: true, value: {origin: {kind: "github", tag: "release-2025"}}});
+        expect(await registry.inspect({upload: (page as {value: {upload: string}}).value.upload})).toMatchObject({ok: true, value: {version: "1.1.0", relation: "upgrade", installed: "1.0.0", originFrom: {kind: "github", tag: "v1.0.0"}}});
+    });
+
+    it("获取中取消：中止请求、暂存区里不留文件；取消之后服务端还能继续暂存", async () => {
+        const {base, registry} = await world(undefined, withMirror());
+        put(newest, "1.0.0");
+        const gate = Promise.withResolvers<void>();
+        github.gate = gate.promise;
+        const abort = new AbortController();
+        const pending = registry.stage({source: "vuejs/core"}, {signal: abort.signal});
+        await waitUntil("包的下载请求到了假服务", () => github.requests.some((item) => item.path.includes("/releases/download/") && item.path.endsWith(".nbook.zip")));
+        abort.abort();
+        await pending.catch(() => undefined);
+        gate.resolve();
+        await waitUntil("暂存区里没有文件", async () => (await readdir(join(base, "state", "plugin-uploads"))).length === 0);
+
+        github.gate = null;
+        expect(await registry.stage({source: "vuejs/core"})).toMatchObject({ok: true});
+    });
+
+    it("失败按码到达窗口：git 与市场写法尚未支持、认不出的写法 source-invalid；没有兼容版本 no-compatible-version；sha256 不符不留暂存", async () => {
+        const {base, registry} = await world(undefined, withMirror());
+        for (const source of ["git+https://example.com/o/r.git#v1.0.0", "example.stage-demo", "???"]) {
+            expect(await registry.stage({source})).toMatchObject({ok: false, code: "source-invalid", detail: {detail: expect.any(String)}});
+        }
+        expect((await registry.stage({source: "git+https://example.com/o/r.git"}))).toMatchObject({detail: {detail: expect.stringContaining("尚未支持")}});
+
+        put(newest, "2.0.0", {engines: {neurobook: "^99.0.0"}});
+        expect(await registry.stage({source: "vuejs/core"})).toMatchObject({ok: false, code: "no-compatible-version", detail: {detail: expect.stringContaining("2.0.0")}});
+        expect(await registry.stage({source: "vuejs/no-such-repo"})).toMatchObject({ok: false, code: "source-not-found"});
+
+        github.releases.set("v1.0.0", {...release("1.0.0"), info: {...release("1.0.0").info, sha256: "0".repeat(64)}});
+        expect(await registry.stage({source: "vuejs/core@1.0.0"})).toMatchObject({ok: false, code: "checksum-mismatch"});
+        // 包说明与包对不上（sha256 与大小都是别的包的、清单里是另一个版本）：整包不合格。
+        const swapped = release("1.3.0");
+        const other = release("1.4.0");
+        github.releases.set("v1.3.0", {info: {...swapped.info, size: other.bytes.length, sha256: createHash("sha256").update(other.bytes).digest("hex")}, bytes: other.bytes});
+        expect(await registry.stage({source: "vuejs/core@1.3.0"})).toMatchObject({ok: false, code: "package-invalid"});
+        expect(await readdir(join(base, "state", "plugin-uploads"))).toEqual([]);
+    });
+
+    it("本地路径不暂存：交回 path 与本地来源，之后照旧用 inspect、install 的 path", async () => {
+        const {base, registry} = await world(undefined, withMirror());
+        const file = join(base, "local-1.0.0.nbook.zip");
+        await mkdir(base, {recursive: true});
+        await writeFile(file, packageBytes({"package.json": MANIFEST("local-demo")}));
+        const staged = await registry.stage({source: file});
+        expect(staged).toMatchObject({ok: true, value: {path: file, origin: {kind: "local", path: file, file: true}}});
+        expect(staged).not.toHaveProperty("value.upload");
+        expect(await registry.install({path: file})).toMatchObject({ok: true, value: {plugin: {id: "example.local-demo", origin: {kind: "local", file: true}}}});
     });
 });

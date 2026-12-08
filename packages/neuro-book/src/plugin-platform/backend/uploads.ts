@@ -8,7 +8,7 @@
  *
  * id 是服务端签发的 UUID，进来的 id 先查本次运行的表，查不到不拼路径：别的字符串碰不到文件系统。
  *
- * 来源：暂存项记下服务端自己得出的来源记录（`Origin`），预览与安装读它，页面传来的不算。接收的文件夹是“拖入的本地文件夹”（没有路径）；
+ * 来源：暂存项记下服务端自己得出的来源记录（`Origin`）与是否固定（用户指定了版本、标签、分支或提交），预览与安装读它们，页面传来的不算。接收的文件夹是“拖入的本地文件夹”（没有路径）；
  * 这次上传只有一个顶层文件、扩展名是平台档案的插件包扩展名时按插件包处理：服务端解包，暂存的是解出的文件夹，来源是“拖入的
  * 本地插件包”。别的来源（下载来的包等）经 `adopt` 暂存：调用方负责把内容填进暂存目录，暂存区只管名额、清理与来源。
  *
@@ -48,13 +48,14 @@ export interface PluginUploads {
      * 用这个上传的目录做一件事（预览、安装）。上传不存在、已删、已过期、还在接收中时 `{ok: false}`。`fn` 期间收到的删除请求
      * 等它结束再执行。
      */
-    use<T>(id: string, fn: (directory: string, origin: Origin) => Promise<T>): Promise<{readonly ok: true; readonly value: T} | {readonly ok: false}>;
+    use<T>(id: string, fn: (directory: string, origin: Origin, pinned: boolean) => Promise<T>): Promise<{readonly ok: true; readonly value: T} | {readonly ok: false}>;
     /**
      * 暂存别处取得的内容（下载的包、本机的插件包）：先等第一次使用前的清空，占一个名额（与上传共用），建目录后调 `fill` 把内容
-     * 放进去；`fill` 完成才登记为可用并交回 id，失败就删掉目录并原样抛出它的错误。`origin` 由调用方（服务端自己）给出。
-     * `stop` 会中止 `fill` 的 `signal`。
+     * 放进去；`fill` 完成才登记为可用并交回 id，失败就删掉目录并原样抛出它的错误。`origin` 与 `options.pinned`（缺省不固定）由
+     * 调用方（服务端自己）给出。`stop` 会中止 `fill` 的 `signal`；`options.signal` 是调用方自己的取消（例如页面取消了获取），
+     * 中止后同样删掉目录。
      */
-    adopt(origin: Origin, fill: (directory: string, signal: AbortSignal) => Promise<void>): Promise<{readonly id: string}>;
+    adopt(origin: Origin, fill: (directory: string, signal: AbortSignal) => Promise<void>, options?: {readonly pinned?: boolean; readonly signal?: AbortSignal}): Promise<{readonly id: string}>;
     /** 删除；不存在算成功；使用中的等用完再删。 */
     discard(id: string): Promise<void>;
     /**
@@ -94,6 +95,8 @@ interface Entry {
     deleting: boolean;
     /** 服务端得出的来源；登记为可用时才有。 */
     origin: Origin | null;
+    /** 用户指定了版本、标签、分支或提交（装上即固定）。 */
+    pinned: boolean;
 }
 
 const ID_FORMAT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -162,7 +165,7 @@ export function createPluginUploads(options: PluginUploadsOptions): PluginUpload
             entries.delete(evicted);
         }
         const id = randomUUID();
-        entries.set(id, {state: "receiving", users: 0, lastUsed: options.clock.now(), deleting: false, origin: null});
+        entries.set(id, {state: "receiving", users: 0, lastUsed: options.clock.now(), deleting: false, origin: null, pinned: false});
         return {id, evicted};
     }
 
@@ -193,8 +196,9 @@ export function createPluginUploads(options: PluginUploadsOptions): PluginUpload
      * （接收）不认识的错误译成 `upload-failed`，文字不带暂存目录的绝对路径；为假时（`adopt`）调用方自己的错误原样抛出。
      */
     async function stage(
-        run: (directory: string, signal: AbortSignal) => Promise<{readonly origin: Origin; readonly files: number; readonly bytes: number}>,
+        run: (directory: string, signal: AbortSignal) => Promise<{readonly origin: Origin; readonly pinned?: boolean; readonly files: number; readonly bytes: number}>,
         mapUnknown: boolean,
+        outer?: AbortSignal,
     ): Promise<{readonly id: string; readonly files: number; readonly bytes: number}> {
         if (stopped) throw new UploadServerError("upload-failed", "服务端正在停止");
         await ensureCleared();
@@ -203,6 +207,10 @@ export function createPluginUploads(options: PluginUploadsOptions): PluginUpload
         if (evicted !== null) void purge(evicted);
         const directory = directoryOf(id);
         const abort = new AbortController();
+        // 调用方的取消与停止同样中止 `run`：这条链只在这一次暂存里有效，用完摘掉。
+        const forward = (): void => abort.abort(outer?.reason);
+        if (outer?.aborted === true) forward();
+        else outer?.addEventListener("abort", forward, {once: true});
         const task = (async () => {
             try {
                 await mkdir(directory, {recursive: true});
@@ -212,6 +220,7 @@ export function createPluginUploads(options: PluginUploadsOptions): PluginUpload
                 if (entry === undefined) throw new UploadServerError("upload-failed", "上传在接收期间被清掉了");
                 entry.state = "ready";
                 entry.origin = result.origin;
+                entry.pinned = result.pinned ?? false;
                 entry.lastUsed = options.clock.now();
                 return {id, files: result.files, bytes: result.bytes};
             } catch (error) {
@@ -229,6 +238,7 @@ export function createPluginUploads(options: PluginUploadsOptions): PluginUpload
             return await task;
         } finally {
             receiving.delete(tracked);
+            outer?.removeEventListener("abort", forward);
         }
     }
 
@@ -257,11 +267,13 @@ export function createPluginUploads(options: PluginUploadsOptions): PluginUpload
             }
         }, true),
 
-        adopt: async (origin, fill) => {
+        adopt: async (origin, fill, adoptOptions) => {
             const staged = await stage(async (directory, signal) => {
                 await fill(directory, signal);
-                return {origin, files: 0, bytes: 0};
-            }, false);
+                // 调用方的 `fill` 不一定认得取消：中止之后才返回的当作失败，删掉目录。
+                signal.throwIfAborted();
+                return {origin, pinned: adoptOptions?.pinned ?? false, files: 0, bytes: 0};
+            }, false, adoptOptions?.signal);
             return {id: staged.id};
         },
 
@@ -271,7 +283,7 @@ export function createPluginUploads(options: PluginUploadsOptions): PluginUpload
             entry.users += 1;
             entry.lastUsed = options.clock.now();
             try {
-                return {ok: true, value: await fn(directoryOf(id), entry.origin!)};
+                return {ok: true, value: await fn(directoryOf(id), entry.origin!, entry.pinned)};
             } finally {
                 entry.users -= 1;
                 entry.lastUsed = options.clock.now();

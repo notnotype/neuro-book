@@ -62,9 +62,9 @@ describe("GitHub", () => {
     });
 
     it("Release 页面地址：tag 页等于 @标签，列表与 latest 页不指定版本，查询串与锚点不算", () => {
-        expect(spec("https://github.com/acme/nbook-tts/releases/tag/v1.2.0")).toEqual({kind: "github", repo: "acme/nbook-tts", sel: "v1.2.0"});
-        expect(spec("https://github.com/acme/nbook-tts/releases/tag/v1.2.0?expanded=true#x")).toEqual({kind: "github", repo: "acme/nbook-tts", sel: "v1.2.0"});
-        expect(spec("https://github.com/acme/nbook-tts/releases/tag/feature%2Fx")).toEqual({kind: "github", repo: "acme/nbook-tts", sel: "feature/x"});
+        expect(spec("https://github.com/acme/nbook-tts/releases/tag/v1.2.0")).toEqual({kind: "github", repo: "acme/nbook-tts", sel: "v1.2.0", exactTag: true});
+        expect(spec("https://github.com/acme/nbook-tts/releases/tag/v1.2.0?expanded=true#x")).toEqual({kind: "github", repo: "acme/nbook-tts", sel: "v1.2.0", exactTag: true});
+        expect(spec("https://github.com/acme/nbook-tts/releases/tag/feature%2Fx")).toEqual({kind: "github", repo: "acme/nbook-tts", sel: "feature/x", exactTag: true});
         expect(spec("https://github.com/acme/nbook-tts/releases")).toEqual({kind: "github", repo: "acme/nbook-tts", sel: null});
         expect(spec("https://github.com/acme/nbook-tts/releases/latest")).toEqual({kind: "github", repo: "acme/nbook-tts", sel: null});
     });

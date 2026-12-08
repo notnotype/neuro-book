@@ -1,0 +1,106 @@
+/**
+ * 按来源写法取得插件（docs/specs/runtime/plugin-sources.md 输出 3 到 10 的取得部分）：把已解析的非本地来源（`SourceSpec`）
+ * 变成“来源记录、是否固定与一个把包放进目录的 `fill`”。服务端的暂存（`stage`）与命令行（临时目录）共用，各自决定 `fill`
+ * 把内容放在哪、什么时候调用。
+ *
+ * 分两步是为了让来源记录先于下载确定：暂存区的 `adopt(origin, fill)` 要先知道来源；而选版本只读 Atom 与包说明，不下载包。
+ * 之后 `fill` 才下载、核对 sha256、解包，并核对包里的清单与包说明一致。
+ */
+
+import {installedManifest} from "../version-dir";
+import type {Origin} from "../../shared/origin";
+import type {PlatformProfile} from "../../shared/profile";
+import type {Mirror} from "../../shared/mirrors";
+import {PackageInvalidError, unpackPackage} from "./archive";
+import type {SourceFetch} from "./download";
+import {failure, SourceFailureError} from "./failure";
+import type {SourceFailure} from "./failure";
+import {downloadGithubPackage, githubOrigin, resolveGithub} from "./github";
+import type {GithubCache} from "./github";
+import {noCompatibleDetail} from "./select";
+import type {SourceSpec} from "./spec";
+
+export type RemoteSpec = Exclude<SourceSpec, {readonly kind: "local"}>;
+
+export interface AcquireOptions {
+    readonly profile: PlatformProfile;
+    readonly fetch: SourceFetch;
+    readonly mirrors: ReadonlyArray<Mirror>;
+    /** 取消：选版本与下载都按它中止。 */
+    readonly signal?: AbortSignal;
+    readonly cache?: GithubCache;
+    /** 测试用：来自应答的地址也按用户的规则（`download` 的 `relaxRemote`）。 */
+    readonly relaxRemote?: boolean;
+    readonly now?: () => number;
+}
+
+export interface Acquisition {
+    readonly ok: true;
+    /** 装上后登记表里的来源记录，服务端自己得出。 */
+    readonly origin: Origin;
+    /** 用户指定了版本、标签、分支或提交：装上即固定（输出 12）。 */
+    readonly pinned: boolean;
+    /**
+     * 下载并解包到 `directory`（空目录或不存在）。下载失败抛 `SourceFailureError`，包不合格抛 `PackageInvalidError`，取消抛
+     * 取消的原因；失败时 `directory` 里不留半成品由调用方负责删（暂存区与命令行的临时目录都会整个删掉）。
+     */
+    readonly fill: (directory: string, signal: AbortSignal) => Promise<void>;
+}
+
+export type AcquireResult = Acquisition | SourceFailure;
+
+/** 来源写法已经解析、不是本地的来源：选版本，交回来源记录与 `fill`。 */
+export async function acquireRemote(spec: RemoteSpec, options: AcquireOptions): Promise<AcquireResult> {
+    switch (spec.kind) {
+        case "github": return acquireGithub(spec, options);
+        // git 来源（w00038 t03 切片 5）接在这里：`acquireGit(spec, options)` 交回同一种 `Acquisition`。
+        case "git": return failure("source-invalid", "git 来源尚未支持（后续版本提供）：GitHub 上的插件请写 owner/仓库名，或先下载插件包文件再安装");
+        // 市场（w00038 t04）同理。
+        case "market": return failure("source-invalid", "插件市场尚未支持（后续版本提供）：请写 GitHub 的 owner/仓库名，或插件包文件的路径");
+    }
+}
+
+async function acquireGithub(spec: Extract<RemoteSpec, {readonly kind: "github"}>, options: AcquireOptions): Promise<AcquireResult> {
+    const resolved = await resolveGithub({repo: spec.repo, sel: spec.sel, ...(spec.exactTag === true ? {exactTag: true} : {})}, {
+        profile: options.profile,
+        fetch: options.fetch,
+        mirrors: options.mirrors,
+        current: null,
+        ...(options.signal === undefined ? {} : {signal: options.signal}),
+        ...(options.cache === undefined ? {} : {cache: options.cache}),
+        ...(options.relaxRemote === undefined ? {} : {relaxRemote: options.relaxRemote}),
+        ...(options.now === undefined ? {} : {now: options.now}),
+    });
+    if (!resolved.ok) return resolved;
+    const latest = resolved.selection.latest;
+    if (latest === null) return failure("no-compatible-version", noCompatibleDetail(resolved.selection, options.profile) ?? "没有可安装的版本");
+    const plan = latest.fetch;
+    return {
+        ok: true,
+        origin: githubOrigin(plan),
+        pinned: spec.sel !== null,
+        fill: async (directory, signal) => {
+            const downloaded = await downloadGithubPackage(plan, {
+                fetch: options.fetch,
+                mirrors: options.mirrors,
+                signal,
+                ...(options.relaxRemote === undefined ? {} : {relaxRemote: options.relaxRemote}),
+                ...(options.now === undefined ? {} : {now: options.now}),
+            });
+            if (!downloaded.ok) throw new SourceFailureError(downloaded);
+            await unpackPackage(downloaded.bytes, directory, {signal});
+            // 包说明与包对不上（id、版本）：包说明是选版本的依据，对不上说明发布有误或被调换。清单本身不合格留给预览报告。
+            const manifest = await installedManifest(directory, options.profile.format);
+            if (manifest.ok && (manifest.manifest.id !== plan.info.id || manifest.manifest.version !== plan.info.version)) {
+                throw new PackageInvalidError(`包说明写的是 ${plan.info.id}@${plan.info.version}，包里的清单是 ${manifest.manifest.id}@${manifest.manifest.version}`);
+            }
+        },
+    };
+}
+
+/** 把 `fill` 抛出的来源失败与包不合格还原成失败结果；别的错误（取消、系统错误）不认，返回 null 由调用方处理。 */
+export function failureOfThrown(error: unknown): SourceFailure | null {
+    if (error instanceof SourceFailureError) return error.failure;
+    if (error instanceof PackageInvalidError) return failure("package-invalid", error.message);
+    return null;
+}

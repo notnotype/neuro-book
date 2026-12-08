@@ -174,6 +174,8 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
             state: entry?.state ?? "uninstalling",
             pending,
             notLoaded: atStartup?.notLoaded ?? null,
+            // 来源与固定属于目标版本；登记表里没有这一项（已不在登记表里的卸载残留）时不带。
+            ...(entry === undefined ? {} : {origin: entry.origin, pinned: entry.pinned}),
         };
     }
 

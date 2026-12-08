@@ -90,9 +90,9 @@ function program(): Command {
     plugin.command("list").description("列出内置与第三方插件，以及待生效的变化").action((_options: unknown, command: Command) => listPlugins(pluginContext(command)));
     plugin
         .command("install")
-        .description("安装或升级一个本地插件：目录（nbooke build 的产物 dist）或插件包（nbooke pack 的产物 .nbook.zip）")
-        .argument("<目录或插件包>", "插件目录，或 .nbook.zip 文件")
-        .option("--yes", "降级或有插件会受阻时也继续")
+        .description("安装或升级插件：本地目录（nbooke build 的产物 dist）、插件包（nbooke pack 的产物 .nbook.zip），或 GitHub 的 owner/仓库名[@版本]")
+        .argument("<来源>", "插件目录、.nbook.zip 文件，或 GitHub 来源写法（owner/仓库名[@版本]、github:owner/仓库名、Release 页面地址）")
+        .option("--yes", "降级、有插件会受阻、来源变了或新增服务端代码与 Agent 工具时也继续")
         .action((directory: string, options: {yes?: boolean}, command: Command) => installPlugin(pluginContext(command), directory, {yes: options.yes === true}));
     plugin.command("enable").description("启用插件").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginEnabled(pluginContext(command), id, true));
     plugin.command("disable").description("禁用插件").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginEnabled(pluginContext(command), id, false));
