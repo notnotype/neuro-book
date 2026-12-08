@@ -810,11 +810,7 @@
         "badValue": "“{{field}}” is not valid",
         "needKey": "Pick the entry this row points to first",
         "needLabel": "Give this item a name",
-        "subLabel": "{{field}} of {{item}}",
-        "switchTitle": "Discard unsaved changes?",
-        "switchDescription": "The changes in the item window are not saved yet. Editing another item would lose them.",
-        "switchConfirm": "Discard",
-        "switchCancel": "Keep editing"
+        "subLabel": "{{field}} of {{item}}"
     },
     "block": {
         "empty": "No main text yet"

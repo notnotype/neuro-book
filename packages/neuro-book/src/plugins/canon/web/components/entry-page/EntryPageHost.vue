@@ -830,7 +830,7 @@ const elementDraft = shallowRef<ElementDraft | null>(null);
 const elementRefNames = shallowRef<Readonly<Record<string, string>>>({});
 let elementOpens = 0;
 const elementOpen = shallowRef(false);
-const elementWindow = shallowRef<{raise(): void} | null>(null);
+const elementWindow = shallowRef<{raise(): void; confirmDiscard(): Promise<boolean>} | null>(null);
 /**
  * 元素窗口里有没有没保存的改动：键、名字或某个子字段与打开时不一样（加一项时键与名字的原值是空的）。意图只是这次写的方式，不算。
  */
@@ -839,9 +839,6 @@ const elementDirty = computed(() => {
     if (draft === null) return false;
     return (draft.mode === "add" && draft.key !== null) || draft.label !== draft.originalLabel || elementFields.value.some((field) => JSON.stringify(draft.values[field.id]) !== JSON.stringify(draft.original[field.id]));
 });
-/** 窗口开着、有没保存的改动时又点了另一项：先问放弃不放弃，同一时刻只有一个元素窗口。 */
-const elementSwitch = shallowRef<{readonly namespace: string; readonly field: string; readonly element?: string; readonly enableType?: string} | null>(null);
-const elementSwitchOpen = shallowRef(false);
 const listDeclaration = (namespace: string, field: string, enableType?: string): FieldDeclaration | undefined => {
     const live = entry.value?.declarations?.[namespace]?.find((item) => item.id === field);
     if (live !== undefined) return live;
@@ -867,21 +864,15 @@ const elementRefFind = useEntryFind(() => {
     const sub = draft === null ? undefined : listDeclaration(draft.namespace, draft.field, draft.enableType)?.item?.find((item) => item.id === elementRefField.value);
     return finderFor(sub?.targets ?? []);
 });
-const openElement = (namespace: string, field: string, element?: string, enableType?: string): void => {
+const openElement = async (namespace: string, field: string, element?: string, enableType?: string): Promise<void> => {
     const declaration = listDeclaration(namespace, field, enableType);
     if (declaration?.kind !== "list") return;
     const shown = elementDraft.value;
+    // 同一时刻只有一个元素窗口：开着的就是这一项，提到最上；是另一项，先问放弃不放弃没保存的改动（没改动直接换）。
     if (elementOpen.value && shown !== null) {
-        // 开着的就是这一项：提到最上，不开第二个；是另一项：没动过就换过去，动过先问。
-        if (shown.namespace === namespace && shown.field === field && shown.element === element && shown.enableType === enableType) {
-            elementWindow.value?.raise();
-            return;
-        }
-        if (elementDirty.value) {
-            elementSwitch.value = {namespace, field, ...(element === undefined ? {} : {element}), ...(enableType === undefined ? {} : {enableType})};
-            elementSwitchOpen.value = true;
-            return;
-        }
+        elementWindow.value?.raise();
+        if (shown.namespace === namespace && shown.field === field && shown.element === element && shown.enableType === enableType) return;
+        if (!(await (elementWindow.value?.confirmDiscard() ?? Promise.resolve(true)))) return;
     }
     const items = (view.value?.namespaces[namespace]?.fields[field]?.value ?? []) as Array<Record<string, unknown>>;
     const item = element === undefined ? undefined : items.find((candidate) => String(candidate.id) === element);
@@ -900,14 +891,6 @@ const openElement = (namespace: string, field: string, element?: string, enableT
     })).then((names) => {
         if (opened === elementOpens) elementRefNames.value = Object.fromEntries(names.filter((pair): pair is readonly [string, string] => pair[1] !== undefined));
     });
-};
-/** 放弃当前窗口里没保存的改动，改去点的那一项。 */
-const switchElement = (): void => {
-    const target = elementSwitch.value;
-    elementSwitch.value = null;
-    if (target === null) return;
-    elementOpen.value = false;
-    openElement(target.namespace, target.field, target.element, target.enableType);
 };
 /** 填的值换成字段的值：空的是未知（null）；数填得不成形时为 undefined。 */
 const elementValue = (value: unknown, kind: ElementField["kind"]): unknown => (value === "" || value === null ? null : parsed(value, kind));
@@ -1597,8 +1580,8 @@ const contextFor = (namespace: string): ComponentViewContext => {
             },
             edit: (path, options) => openInline(`${namespace}.${path}`, options),
             record: (path, input) => record(`${namespace}.${path}`, input),
-            listAdd: (path) => openElement(namespace, path),
-            listEdit: (path, element) => openElement(namespace, path, element),
+            listAdd: (path) => void openElement(namespace, path),
+            listEdit: (path, element) => void openElement(namespace, path, element),
             listRemove: (path, element) => openRemoveElement(namespace, path, element),
             open: props.open,
             other: (type) => otherFor(namespace, type),
@@ -2024,7 +2007,7 @@ const setPosition = (value: string): void => {
                         :disabled="editBlocked !== null || view?.deleted === true"
                         :title="editBlocked === null ? undefined : port.t(editBlocked)"
                         data-virtual-tab-add
-                        @click="openElement(virtualType === REL_COMPONENT ? 'rel' : 'know', virtualType === REL_COMPONENT ? '关系' : '知情', undefined, virtualType)"
+                        @click="void openElement(virtualType === REL_COMPONENT ? 'rel' : 'know', virtualType === REL_COMPONENT ? '关系' : '知情', undefined, virtualType)"
                     >
                         <span class="i-lucide-plus size-3.5" aria-hidden="true" />
                         {{ text(virtualType === REL_COMPONENT ? "virtualTab.relAdd" : "virtualTab.knowAdd") }}
@@ -2065,15 +2048,6 @@ const setPosition = (value: string): void => {
             @search-ref="(field: string, query: string) => { elementRefField = field; elementRefFind.search(query); }"
             @update:intent="(value: EditIntent) => (elementDraft = {...elementDraft!, intent: value})"
             @confirm="confirmElement()"
-        />
-        <AlertDialog
-            :open="elementSwitchOpen"
-            :title="text('list.switchTitle')"
-            :description="text('list.switchDescription')"
-            :confirm-label="text('list.switchConfirm')"
-            :cancel-label="text('list.switchCancel')"
-            @update:open="(value: boolean) => (elementSwitchOpen = value)"
-            @confirm="switchElement()"
         />
         <AlertDialog
             :open="removeElementOpen"

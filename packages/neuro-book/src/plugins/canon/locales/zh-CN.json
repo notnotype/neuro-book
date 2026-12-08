@@ -810,11 +810,7 @@
         "badValue": "“{{field}}”填得不对",
         "needKey": "先选这一行指向的条目",
         "needLabel": "给这一项起个名字",
-        "subLabel": "{{item}}的{{field}}",
-        "switchTitle": "放弃没保存的修改？",
-        "switchDescription": "元素窗口里的改动还没保存，换去改另一项会丢掉它们。",
-        "switchConfirm": "放弃",
-        "switchCancel": "继续编辑"
+        "subLabel": "{{item}}的{{field}}"
     },
     "block": {
         "empty": "还没有主文字"

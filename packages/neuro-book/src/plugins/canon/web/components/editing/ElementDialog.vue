@@ -46,9 +46,12 @@ const emit = defineEmits<{
 }>();
 
 const text = useCanonText();
-const frame = shallowRef<{raise(): void} | null>(null);
-/** 同一项再点编辑时，宿主把已经开着的窗口提到最上，不开第二个。 */
-defineExpose({raise: (): void => frame.value?.raise()});
+const frame = shallowRef<{raise(): void; confirmDiscard(): Promise<boolean>} | null>(null);
+/** 同一项再点编辑时，宿主把已经开着的窗口提到最上，不开第二个；换去改另一项之前用 `confirmDiscard` 先问（FloatingWindow.md）。 */
+defineExpose({
+    raise: (): void => frame.value?.raise(),
+    confirmDiscard: (): Promise<boolean> => frame.value?.confirmDiscard() ?? Promise.resolve(true),
+});
 </script>
 
 <template>
