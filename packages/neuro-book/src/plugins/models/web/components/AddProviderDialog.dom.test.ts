@@ -1,6 +1,6 @@
 /**
- * AddProviderDialog（同名 .md）的关闭：自定义服务商表单里，页脚的“返回”退回目录、窗口不关；关闭按钮与 Esc 关窗。
- * 窗口传了 `:close-on-request="false"`，关不关由它自己按关闭原因决定（nb-ui Dialog 的“浮层的打开与关闭”）。
+ * AddProviderDialog（同名 .md）的关闭：自定义服务商表单里，页脚的“返回”退回目录、窗口不关；关闭按钮与 Esc 关窗；
+ * 表单里填过东西（`dirty`）时关窗先问“放弃没保存的修改？”，目录一步与没动过的表单直接关。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
@@ -131,5 +131,38 @@ describe("AddProviderDialog 的关闭", () => {
         query("[data-dialog-surface]").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         await flushPromises();
         expect(wrapper.emitted("update:open")).toEqual([[false], [false]]);
+    });
+
+    it("表单填过东西：关窗先问，“继续编辑”不关，“放弃”才关；填了又清空不算", async () => {
+        const wrapper = await openCustomForm();
+        const confirmOf = (): HTMLElement | null => document.body.querySelector<HTMLElement>("[role=alertdialog]");
+        const name = query<HTMLInputElement>("[data-field='name'] input, input[data-field='name']");
+        name.value = "本机";
+        name.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        buttonNamed("关闭").click();
+        await waitUntil("出现放弃确认", () => confirmOf() !== null);
+        expect(confirmOf()!.textContent).toContain("放弃没保存的修改？");
+        expect(wrapper.emitted("update:open")).toBeUndefined();
+
+        [...confirmOf()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "继续编辑")!.click();
+        await waitUntil("确认收起", () => confirmOf() === null);
+        expect(wrapper.emitted("update:open")).toBeUndefined();
+
+        name.value = "";
+        name.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        buttonNamed("关闭").click();
+        await flushPromises();
+        expect(confirmOf()).toBeNull();
+        expect(wrapper.emitted("update:open")).toEqual([[false]]);
+    });
+
+    it("目录一步（还没选模板）直接关，不问", async () => {
+        const wrapper = await openDialog();
+        buttonNamed("关闭").click();
+        await flushPromises();
+        expect(document.body.querySelector("[role=alertdialog]")).toBeNull();
+        expect(wrapper.emitted("update:open")).toEqual([[false]]);
     });
 });

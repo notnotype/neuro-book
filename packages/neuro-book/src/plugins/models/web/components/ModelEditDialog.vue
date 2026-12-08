@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import type {CompactionSetting, ModelConfig} from "@notnotype/nb-models/config";
 import type {ModelRow} from "@notnotype/nb-models/contract";
-import {Collapsible, ModalDialog, Input, NumberInput, Select, Switch} from "@notnotype/nb-ui/components";
+import {Collapsible, FloatingWindow, Input, NumberInput, Select, Switch} from "@notnotype/nb-ui/components";
 import {computed, reactive, ref, watch} from "vue";
 
 import {useModelsText} from "../text";
 import HeadersEditor from "./HeadersEditor.vue";
 
 /**
- * 编辑模型的对话框（docs/specs/models/settings-pages.md 输出 9）；`model` 为 null 时是“手动添加”（只有自定义服务商有）。
- * 表单是这里的草稿，“保存”时校验，合格才交出模型配置，关闭不写。目录模型的能力、上限与单价来自目录，只读。
+ * 编辑模型的窗口（docs/specs/models/settings-pages.md 输出 9）；`model` 为 null 时是“手动添加”（只有自定义服务商有）。
+ * 表单是这里的草稿，“保存”时校验，合格才交出模型配置，关闭不写；草稿与打开时不同时关窗先问（`dirty`）。目录模型的能力、上限与单价来自目录，只读。
  */
 const props = withDefaults(defineProps<{
     open: boolean;
@@ -68,6 +68,15 @@ const headers = ref<Record<string, string>>({});
 const headersPending = ref(false);
 const touched = ref(false);
 
+/** 草稿的可比较形状：请求头按名称排序，交出的顺序不同不算改动。 */
+const draftKey = (): string => JSON.stringify([{...form}, Object.entries(headers.value).sort(([a], [b]) => (a < b ? -1 : 1))]);
+/** 打开时的草稿；有没保存的改动是现在的草稿与它不同，或请求头里还有没填完的行。 */
+const baseline = ref("");
+const dirty = computed(() => headersPending.value || draftKey() !== baseline.value);
+const frame = ref<InstanceType<typeof FloatingWindow> | null>(null);
+/** 宿主在同一个模型上再点编辑时把已开着的窗口提到最上；`dirty` 给宿主判断换模型前要不要先问。 */
+defineExpose({raise: () => frame.value?.raise(), dirty});
+
 // 只在打开时从当前的模型填一次（关掉再开丢掉没保存的改动）；开着时别处改了这个模型不打断正在填的表单（输出 16）。
 watch(() => props.open, (open) => {
     if (!open) return;
@@ -87,6 +96,7 @@ watch(() => props.open, (open) => {
     });
     headers.value = {...model?.headers};
     headersPending.value = false;
+    baseline.value = draftKey();
 }, {immediate: true});
 
 /** 三种模式的数值不是同一种量（窗口大小、百分比、token 数）：换模式时清掉，不让上一种模式的数字当成下一种的值通过校验。 */
@@ -155,7 +165,8 @@ const title = computed(() => (props.model === null ? text("edit.addTitle") : tex
 </script>
 
 <template>
-    <ModalDialog
+    <FloatingWindow
+        ref="frame"
         :open="open"
         size="md"
         :title="title"
@@ -163,6 +174,7 @@ const title = computed(() => (props.model === null ? text("edit.addTitle") : tex
         closable
         :confirm-label="text('edit.save')"
         :cancel-label="text('edit.cancel')"
+        :dirty="dirty"
         :busy="busy"
         :status="error"
         data-model-edit-dialog
@@ -241,7 +253,7 @@ const title = computed(() => (props.model === null ? text("edit.addTitle") : tex
                 </div>
             </Collapsible>
         </div>
-    </ModalDialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>
