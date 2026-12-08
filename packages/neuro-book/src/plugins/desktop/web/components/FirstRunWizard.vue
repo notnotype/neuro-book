@@ -132,6 +132,7 @@ const contentKey = computed(() => `step-${props.step}`);
         :show-header="false"
         :close-on-overlay="false"
         :close-on-request="false"
+        :dirty="false"
         :status="error ?? ''"
         initial-focus="[data-first-run-primary]"
         body-class="first-run__body"

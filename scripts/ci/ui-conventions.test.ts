@@ -42,11 +42,23 @@ describe("挡页面要写理由", () => {
         expect(found(`<!-- 挡页面：例外， -->\n<ModalDialog :open="o" />`), "逗号后面空着也不算").toEqual(["7:modal-reason"]);
     });
 
-    it("认 as 别名与短横线写法；没从 nb-ui 导入的同名标签也按名字认", () => {
+    it("认 as 别名、短横线写法、多行导入、默认与具名混写、整包导入与插件 SDK 的组件入口", () => {
         expect(found(`<Frame :open="o" />`, `import {ModalDialog as Frame} from ${NB_UI};`)).toEqual(["6:modal-reason"]);
         expect(found(`<modal-dialog :open="o" />`)).toEqual(["6:modal-reason"]);
+        expect(found(`<ModalDialog :open="o" />`, `import {\n    Button,\n    ModalDialog,\n} from ${NB_UI};`)).toEqual(["9:modal-reason"]);
+        expect(found(`<Frame :open="o" />`, `import kit, {ModalDialog as Frame} from ${NB_UI};`)).toEqual(["6:modal-reason"]);
+        expect(found(`<ui.ModalDialog :open="o" />`, `import * as ui from ${NB_UI};`)).toEqual(["6:modal-reason"]);
         expect(found(`<ModalDialog :open="o" />`, `import {ModalDialog} from "#sdk/components";`)).toEqual(["6:modal-reason"]);
+        expect(found(`<ModalDialog :open="o" />`, `import {ModalDialog} from "@notnotype/nb-plugin-sdk/components";`)).toEqual(["6:modal-reason"]);
         expect(found(`<ModalDialog :open="o" />`, `import type {ModalDialog} from ${NB_UI};`), "只导入类型时模板里的同名标签不是它").toEqual([]);
+        expect(found(`<ModalDialog :open="o" />`, `import {type ModalDialog} from ${NB_UI};`), "具名的类型导入也不算").toEqual([]);
+    });
+
+    it("注释与字符串里的 import 不算；别的来源的同名组件不认", () => {
+        expect(found(`<ModalDialog :open="o" />`, `// import {ModalDialog} from ${NB_UI};`)).toEqual([]);
+        expect(found(`<ModalDialog :open="o" />`, `const example = "import {ModalDialog} from '@notnotype/nb-ui/components'";`)).toEqual([]);
+        expect(found(`<ModalDialog :open="o" />`, 'import {ModalDialog} from "./wrapper";')).toEqual([]);
+        expect(found(`<ui.ModalDialog :open="o" />`, 'import * as ui from "@other/kit";')).toEqual([]);
     });
 
     it("nb-ui 自己按相对路径默认导入的也认；AlertDialog 的源码本身符合规则", async () => {
@@ -61,6 +73,7 @@ describe("挡页面要写理由", () => {
 describe("有输入要绑 dirty", () => {
     it("框里有 nb-ui 的输入或原生输入、没绑 dirty 时报在框上", () => {
         expect(found(`<FloatingWindow :open="o">\n<Input v-model="name" />\n</FloatingWindow>`)).toEqual(["6:dirty"]);
+        expect(found(`<FloatingWindow :open="o">\n<Switch v-model="on" />\n</FloatingWindow>`, `import {FloatingWindow, Switch} from ${NB_UI};`), "开关、勾选、单选、滑块也是输入").toEqual(["6:dirty"]);
         expect(found(`<FloatingWindow :open="o">\n<template #footer><textarea /></template>\n</FloatingWindow>`)).toEqual(["6:dirty"]);
         expect(found(`${REASON}\n<ModalDialog :open="o">\n<div><select /></div>\n</ModalDialog>`)).toEqual(["7:dirty"]);
     });

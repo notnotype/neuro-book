@@ -8,8 +8,9 @@
  *    包括 `:dirty="false"`）。`v-bind="对象"` 展开时看不出里面有没有，不报。输入在子组件里时这里看不到，由组件在开发构建里的提醒兜住。
  * 3. 挡页面的框里不开窗口：`ModalDialog` 的子树里出现 `FloatingWindow`（窗口会落在遮罩之下，用不了）。
  *
- * 组件按 `<script>` 里的导入认：具名导入的 `ModalDialog`、`FloatingWindow`（任何模块，含 `as` 别名），nb-ui 的输入组件（从 nb-ui 或插件
- * SDK 的组件入口导入），以及 nb-ui 自己按相对路径默认导入的同名文件。`<component :is>` 不追。
+ * 组件按 `<script>` 里的导入认（解析成语法树，注释与字符串里的 `import` 不算）：从 nb-ui 或插件 SDK 的组件入口具名导入的
+ * `ModalDialog`、`FloatingWindow` 与输入组件（含 `as` 别名），`import * as ui` 之后模板里的 `<ui.ModalDialog>`，以及 nb-ui 自己按
+ * 相对路径默认导入的同名文件。别的来源的同名组件不认；`<component :is>` 与本地再导出的包装不追。
  *
  * 解析模板必须传 `comments: true`：`NODE_ENV=production` 时编译器缺省丢掉注释，规则 1 会把每个框都报出来。
  */
@@ -17,8 +18,8 @@
 import {readFileSync} from "node:fs";
 import {dirname, join, normalize} from "node:path";
 
-import {parse} from "vue/compiler-sfc";
-import type {SFCDescriptor} from "vue/compiler-sfc";
+import {babelParse, parse} from "vue/compiler-sfc";
+import type {SFCDescriptor, SFCScriptBlock} from "vue/compiler-sfc";
 
 import {git} from "#scripts/ci/agent-governance-contract";
 
@@ -37,10 +38,11 @@ const COMMENT_NODE = 3;
 
 const SPEC = "packages/nb-ui/docs/ui-development-spec.md 的“4.2 同类零件的分工”";
 const REASON = /^\s*挡页面：(?:确认|阻断|只看|网页表单|例外)，\S/u;
-const NB_UI_INPUTS: ReadonlySet<string> = new Set(["Input", "Textarea", "Select", "SearchSelect", "NumberInput", "TagInput", "DateInput"]);
+// nb-ui 里填值的组件：框里有它们就算有输入。
+const NB_UI_INPUTS: ReadonlySet<string> = new Set(["Input", "Textarea", "Select", "SearchSelect", "NumberInput", "TagInput", "DateInput", "Checkbox", "CheckboxGroup", "RadioGroup", "Switch", "Slider"]);
 const NATIVE_INPUTS: ReadonlySet<string> = new Set(["input", "textarea", "select"]);
-// 输入组件只认从这些入口导入的（别的包可能有自己的同名组件）；`ModalDialog`、`FloatingWindow` 的名字只有 nb-ui 用，从哪里导入都算。
-const NB_UI_SOURCE = /(?:^@notnotype\/nb-ui(?:\/|$)|\/sdk\/components$|^#sdk\/components$)/u;
+// 组件只认从这些入口导入的：别的包可能有自己的同名组件。
+const NB_UI_SOURCE = /^(?:@notnotype\/nb-ui(?:\/|$)|@notnotype\/nb-plugin-sdk\/components$|#sdk\/components$)/u;
 const NB_UI_COMPONENTS_DIR = "packages/nb-ui/src/components/";
 
 // 只读的旧应用不查；Lab 场景、草稿与测试不是产品里的调用处。
@@ -48,36 +50,47 @@ const SKIPPED = [/^packages\/neuro-book-legacy\//u, /\/lab\//u, /\/drafts\//u, /
 
 type Kind = "modal" | "window" | "input";
 
-/** 本文件里组件的本地名到种类。 */
-function componentKinds(path: string, scripts: readonly string[]): Map<string, Kind> {
-    const kinds = new Map<string, Kind>();
-    const kindOf = (name: string, fromNbUi: boolean): Kind | null => {
-        if (name === "ModalDialog") return "modal";
-        if (name === "FloatingWindow") return "window";
-        return fromNbUi && NB_UI_INPUTS.has(name) ? "input" : null;
-    };
+const kindByName = (name: string): Kind | null => {
+    if (name === "ModalDialog") return "modal";
+    if (name === "FloatingWindow") return "window";
+    return NB_UI_INPUTS.has(name) ? "input" : null;
+};
+
+/** 本文件里 nb-ui 组件的本地名到种类，以及整包导入的命名空间（模板里写成 `<ui.ModalDialog>`）。 */
+type ComponentKinds = {readonly tags: ReadonlyMap<string, Kind>; readonly namespaces: ReadonlySet<string>};
+
+function componentKinds(path: string, scripts: ReadonlyArray<SFCScriptBlock | null>): ComponentKinds {
+    const tags = new Map<string, Kind>();
+    const namespaces = new Set<string>();
     for (const script of scripts) {
-        for (const match of script.matchAll(/\bimport\s+(?!type\b)([\s\S]*?)\s+from\s+["']([^"']+)["']/gu)) {
-            const clause = match[1] ?? "";
-            const source = match[2] ?? "";
-            const named = /\{([\s\S]*)\}/u.exec(clause)?.[1];
-            const fromNbUi = NB_UI_SOURCE.test(source) || (source.startsWith(".") && normalize(join(dirname(path), source)).startsWith(NB_UI_COMPONENTS_DIR));
-            for (const specifier of named?.split(",") ?? []) {
-                const parts = /^\s*(?!type\s)(\w+)(?:\s+as\s+(\w+))?\s*$/u.exec(specifier);
-                if (parts === null) continue;
-                const kind = kindOf(parts[1] ?? "", fromNbUi);
-                if (kind !== null) kinds.set(parts[2] ?? parts[1] ?? "", kind);
-            }
-            // 默认导入：只认 nb-ui 组件目录里的 `.vue`（nb-ui 自己按相对路径用）。
-            const local = /^\s*(\w+)/u.exec(clause.replace(/\{[\s\S]*\}/u, ""))?.[1];
-            const file = /(\w+)\.vue$/u.exec(source)?.[1];
-            if (local !== undefined && file !== undefined && source.startsWith(".") && fromNbUi) {
-                const kind = kindOf(file, true);
-                if (kind !== null) kinds.set(local, kind);
+        if (script === null) continue;
+        let body;
+        try {
+            body = babelParse(script.content, {sourceType: "module", plugins: script.lang === "tsx" || script.lang === "jsx" ? ["typescript", "jsx"] : ["typescript"]}).program.body;
+        } catch {
+            // 脚本的语法错误由类型检查与构建报。
+            continue;
+        }
+        for (const statement of body) {
+            if (statement.type !== "ImportDeclaration" || statement.importKind === "type") continue;
+            const source = statement.source.value;
+            const relativeNbUi = source.startsWith(".") && normalize(join(dirname(path), source)).startsWith(NB_UI_COMPONENTS_DIR);
+            if (!relativeNbUi && !NB_UI_SOURCE.test(source)) continue;
+            for (const specifier of statement.specifiers) {
+                if (specifier.type === "ImportNamespaceSpecifier") {
+                    namespaces.add(specifier.local.name);
+                    continue;
+                }
+                // 默认导入只认 nb-ui 自己按相对路径导入的同名 `.vue`。
+                const name = specifier.type === "ImportSpecifier"
+                    ? specifier.importKind === "type" ? null : specifier.imported.type === "Identifier" ? specifier.imported.name : specifier.imported.value
+                    : relativeNbUi ? /(\w+)\.vue$/u.exec(source)?.[1] ?? null : null;
+                const kind = name === null ? null : kindByName(name);
+                if (kind !== null) tags.set(specifier.local.name, kind);
             }
         }
     }
-    return kinds;
+    return {tags, namespaces};
 }
 
 const pascal = (tag: string): string => tag.replace(/(?:^|-)([a-z])/gu, (_, letter: string) => letter.toUpperCase());
@@ -104,11 +117,13 @@ export function scanUiConventions(path: string, source: string): UiConventionFin
     const {descriptor, errors} = parse(source, {filename: path, templateParseOptions: {comments: true}});
     const root = descriptor.template?.ast;
     if (errors.length > 0 || root === undefined || root === null) return [];
-    const kinds = componentKinds(path, [descriptor.script?.content ?? "", descriptor.scriptSetup?.content ?? ""]);
+    const kinds = componentKinds(path, [descriptor.script, descriptor.scriptSetup]);
     const kindOf = (node: TemplateChild): Kind | null => {
         if (!isElement(node)) return null;
         if (NATIVE_INPUTS.has(node.tag)) return "input";
-        return kinds.get(node.tag) ?? kinds.get(pascal(node.tag)) ?? null;
+        const dot = node.tag.indexOf(".");
+        if (dot > 0) return kinds.namespaces.has(node.tag.slice(0, dot)) ? kindByName(node.tag.slice(dot + 1)) : null;
+        return kinds.tags.get(node.tag) ?? kinds.tags.get(pascal(node.tag)) ?? null;
     };
     const findings: UiConventionFinding[] = [];
     const report = (node: TemplateElement, rule: UiConventionRule, detail: string): void => {
