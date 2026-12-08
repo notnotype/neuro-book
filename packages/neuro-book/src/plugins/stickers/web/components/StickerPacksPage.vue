@@ -124,21 +124,36 @@ async function commitSticker(item: GridItem, change: {name?: string | null; desc
 // ---- 新建与改包名 ----
 /** 打开改包名对话框那一刻的文件夹令牌：之后文件夹被别处换掉，改名就不做（Spec 33）。 */
 const tokenOf = (id: string): string | null => (props.detail !== null && props.detail.summary.id === id ? props.detail.token : null);
-const nameDialog = ref({open: false, mode: "create" as "create" | "rename", busy: false, status: "", usage: undefined as readonly string[] | null | undefined, token: null as string | null});
+/** `id` 与 `current` 是改名的对象与它打开时的包名：窗口不挡页面，开着时用户可以去选别的包，提交不能跟着当前选中走。 */
+const nameDialog = ref({open: false, mode: "create" as "create" | "rename", id: null as string | null, current: "", busy: false, status: "", usage: undefined as readonly string[] | null | undefined, token: null as string | null});
+const nameWindow = ref<InstanceType<typeof StickerPackNameDialog> | null>(null);
+/**
+ * 窗口只有一个实例，同一时刻处理一个对象（新建，或改某一个包的名）：再点同一个只把窗口提到最上；点了另一个而当前草稿有改动时也
+ * 只提到最上、不换内容（要换，用户先提交或放弃）；没有改动才换到新的。
+ */
+function keepOpenWindow(mode: "create" | "rename", id: string | null): boolean {
+    if (!nameDialog.value.open) return false;
+    if (nameDialog.value.mode === mode && nameDialog.value.id === id || nameWindow.value?.dirty === true) {
+        nameWindow.value?.raise();
+        return true;
+    }
+    return false;
+}
 function openCreate(): void {
-    nameDialog.value = {open: true, mode: "create", busy: false, status: "", usage: undefined, token: null};
+    if (keepOpenWindow("create", null)) return;
+    nameDialog.value = {open: true, mode: "create", id: null, current: "", busy: false, status: "", usage: undefined, token: null};
 }
 function openRename(): void {
     const id = props.selected;
-    if (id === null) return;
-    nameDialog.value = {open: true, mode: "rename", busy: false, status: "", usage: undefined, token: tokenOf(id)};
+    if (id === null || keepOpenWindow("rename", id)) return;
+    nameDialog.value = {open: true, mode: "rename", id, current: current.value?.folder ?? "", busy: false, status: "", usage: undefined, token: tokenOf(id)};
     void props.allowlistUsage(id).then((names) => {
-        if (nameDialog.value.open && props.selected === id) nameDialog.value = {...nameDialog.value, usage: names};
+        if (nameDialog.value.open && nameDialog.value.id === id) nameDialog.value = {...nameDialog.value, usage: names};
     });
 }
 async function submitName(value: {folder: string; title: string}): Promise<void> {
     nameDialog.value = {...nameDialog.value, busy: true, status: ""};
-    const id = props.selected;
+    const id = nameDialog.value.id;
     const result = nameDialog.value.mode === "create" ? await props.createPack(value.folder, value.title) : id === null ? {reason: ""} : await props.renamePack(id, value.folder, nameDialog.value.token);
     if ("reason" in result) {
         nameDialog.value = {...nameDialog.value, busy: false, status: result.reason};
@@ -153,7 +168,7 @@ const removeSticker = ref<{open: boolean; key: string | null}>({open: false, key
 /** 打开确认框时定下删谁（含当时的文件夹令牌）：确认框不跟着当前选中挂载，删掉之后选中变了它还要发 `closed`。 */
 const removing = ref<{id: string; name: string; count: number; token: string | null} | null>(null);
 const removingItem = ref<GridItem | null>(null);
-/** 确认之后的删除：关闭动画先结束，移焦点要等它做完。 */
+/** 删除成功之后焦点去哪：框关闭（`closed`）之后才放，等动画先结束。 */
 let pendingFocus: (() => Promise<void>) | null = null;
 /** 打开确认框前焦点在哪：取消或删除失败时还回去（确认框没有触发器，组件库不自动归还焦点）。 */
 let returnFocus: HTMLElement | null = null;
@@ -181,18 +196,17 @@ function askRemovePack(): void {
     removing.value = {id: current.value.id, name: current.value.title, count: current.value.count, token: tokenOf(current.value.id)};
     removePack.value = true;
 }
-function confirmRemovePack(): void {
+/** 删包确认框的 `run`：失败的原因写在框里（模型同时发了通知），成功后框关闭，焦点在 `closed` 里去别处。 */
+async function runRemovePack(): Promise<string | null> {
     const target = removing.value;
-    if (target === null) return;
+    if (target === null) return null;
+    const failure = await props.deletePack(target.id, target.token);
+    if (failure !== null) return failure.reason;
     pendingFocus = async () => {
-        const failure = await props.deletePack(target.id, target.token);
-        if (failure !== null) {
-            restoreFocus();
-            return;
-        }
         await nextTick();
         focusAfterPackRemoval();
     };
+    return null;
 }
 function askRemoveItem(key: string): void {
     const item = gridItems.value.find((candidate) => candidate.key === key);
@@ -201,22 +215,21 @@ function askRemoveItem(key: string): void {
     removingItem.value = item;
     removeSticker.value = {open: true, key};
 }
-function confirmRemoveItem(): void {
+/** 删单个表情确认框的 `run`：同 `runRemovePack`。 */
+async function runRemoveItem(): Promise<string | null> {
     const item = removingItem.value;
     const id = props.selected;
-    if (item === null || id === null) return;
+    if (item === null || id === null) return null;
     const next = grid.value?.afterRemoval(item.key) ?? null;
+    const failure = item.reason === "unlisted" ? await props.deleteFile(id, item.file) : await props.deleteSticker(id, targetOf(item));
+    if (failure !== null) return failure.reason;
     pendingFocus = async () => {
-        const failure = item.reason === "unlisted" ? await props.deleteFile(id, item.file) : await props.deleteSticker(id, targetOf(item));
-        if (failure !== null) {
-            restoreFocus();
-            return;
-        }
         selectedKey.value = next;
         await nextTick();
         if (next !== null) grid.value?.focusKey(next);
         else page.value?.querySelector<HTMLElement>("[data-sticker-add]")?.focus();
     };
+    return null;
 }
 async function onRemoveClosed(): Promise<void> {
     const run = pendingFocus;
@@ -441,9 +454,11 @@ const uploadsHere = computed(() => props.uploads.filter((upload) => upload.packI
 
         <input ref="zipInput" class="sticker-page__file" type="file" accept=".zip,application/zip" tabindex="-1" aria-hidden="true" data-sticker-zip @change="zipChosen" />
         <StickerPackNameDialog
+            ref="nameWindow"
+            :key="`${nameDialog.mode}:${nameDialog.id ?? ''}`"
             v-model:open="nameDialog.open"
             :mode="nameDialog.mode"
-            :current="current?.folder ?? ''"
+            :current="nameDialog.current"
             :busy="nameDialog.busy"
             :status="nameDialog.status"
             :usage="nameDialog.usage"
@@ -468,8 +483,8 @@ const uploadsHere = computed(() => props.uploads.filter((upload) => upload.packI
             :title="text('dialog.deletePack.title', {name: removing.name})"
             :description="text('dialog.deletePack.description', {count: String(removing.count)})"
             :confirm-label="text('dialog.deletePack.confirm')"
+            :run="runRemovePack"
             data-sticker-remove-pack
-            @confirm="confirmRemovePack"
             @closed="onRemoveClosed"
         />
         <AlertDialog
@@ -478,8 +493,8 @@ const uploadsHere = computed(() => props.uploads.filter((upload) => upload.packI
             :title="text('dialog.deleteSticker.title', {name: removingItem.label})"
             :description="text('dialog.deleteSticker.description')"
             :confirm-label="text('dialog.deleteSticker.confirm')"
+            :run="runRemoveItem"
             data-sticker-remove-sticker
-            @confirm="confirmRemoveItem"
             @closed="onRemoveClosed"
         />
     </div>
