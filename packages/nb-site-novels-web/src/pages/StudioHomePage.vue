@@ -521,7 +521,7 @@ onMounted(() => {
                 </div>
             </template>
 
-            <!-- 精简新建作品弹窗（对齐 t05 R2） -->
+            <!-- 挡页面：网页表单，官方站是给访客看的网页，新建作品的三个字段居中挡页面（精简新建作品弹窗，对齐 t05 R2） -->
             <ModalDialog
                 :open="createOpen"
                 size="md"
@@ -529,6 +529,8 @@ onMounted(() => {
                 :closable="true"
                 :busy="creating"
                 :status="createError"
+                :close-on-overlay="false"
+                :dirty="formTitle !== '' || formAi !== 'human' || formSerialStatus !== 'ongoing'"
                 @update:open="createOpen = $event"
             >
                 <div class="nsh-dialog-stack">
@@ -572,7 +574,7 @@ onMounted(() => {
                 </template>
             </ModalDialog>
 
-            <!-- 下架说明弹窗 -->
+            <!-- 挡页面：只看，只读一段下架说明，没有要保存的东西 -->
             <ModalDialog
                 :open="removalDetailWork !== null"
                 size="md"
