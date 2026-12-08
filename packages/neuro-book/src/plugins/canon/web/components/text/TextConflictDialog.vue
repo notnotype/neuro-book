@@ -44,8 +44,10 @@ const rows = computed(() => props.items.map((item) => ({item, diff: item.mine !=
 </script>
 
 <template>
+    <!-- 挡页面：阻断，冲突没逐项选定就不能继续保存，选择也留在宿主里，点外面不该顺手丢掉这一轮 -->
     <ModalDialog
         :open="props.open"
+        :close-on-overlay="false"
         :title="text('textEdit.conflictTitle')"
         :confirm-label="text('textEdit.conflictConfirm')"
         :cancel-label="text('textEdit.conflictBack')"
