@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：插件页的来源、更新与市场</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; --warn: #9a6100; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cands.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .cands, .cands.three { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.lab { font-size: 13px; }
+.lab a { color: var(--accent); }
+.row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 14px; }
+.row .name { flex: 1; min-width: 0; }
+.row .sub { display: block; font-size: 12px; color: var(--muted); }
+.badge { padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; background: #f6efe0; color: var(--warn); white-space: nowrap; }
+.badge.blue { background: #e8f0fb; color: var(--accent); }
+.flow { margin: 0; padding-left: 1.3em; font-size: 14px; color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：插件页的来源、更新与市场</h1>
+
+<section>
+  <h2>现状</h2>
+  <div class="cands">
+    <div class="cand">
+      <img src="r1/now.webp" alt="现在的插件页">
+    </div>
+    <div class="cand">
+      <table>
+        <tbody>
+          <tr><td>安装</td><td>只收服务端上的文件夹路径，或拖入文件夹</td></tr>
+          <tr><td>列表</td><td>第三方、内置两组，按 id；没有来源与更新</td></tr>
+          <tr><td>确认框</td><td>关系（新装、升级、降级）、受阻插件、信任一句</td></tr>
+          <tr><td>市场</td><td>没有</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r1-direction" data-nbdev-type="confirm" data-nbdev-label="按这一版定两个页签的版式">
+  <h2>“已安装”“市场”两个页签与确认框，按这一版定稿？</h2>
+  <p class="rec"><strong>推荐同意：从现有页面的行、徽标与确认框改出来，已定的三条（页签、要处理的置顶、一个输入框）都照做了，主路径在 Lab 里都能点通。</strong></p>
+  <div class="cands">
+    <div class="cand">
+      <h3>已安装</h3>
+      <img src="r1/installed.webp" alt="已安装页签">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsDraftSettingsView&amp;s=r1-installed">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>市场</h3>
+      <img src="r1/market.webp" alt="市场页签">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsDraftSettingsView&amp;s=r1-market">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>确认框：从 GitHub 安装</h3>
+      <img src="r1/confirm-github.webp" alt="从 GitHub 安装的确认框">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsDraftSettingsView&amp;s=r1-confirm-github">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>确认框：升级时的五种提醒</h3>
+      <img src="r1/confirm-warnings.webp" alt="带提醒的升级确认框">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsDraftSettingsView&amp;s=r1-confirm-warnings">在 Lab 里打开</a></p>
+    </div>
+  </div>
+  <div class="cands" style="margin-top:16px">
+    <div class="cand">
+      <h3>窄窗口</h3>
+      <img src="r1/narrow.webp" alt="窄窗口">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsDraftSettingsView&amp;s=r1-narrow">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>在 Lab 里可以点的</h3>
+      <ol class="flow">
+        <li>输入 <code>acme/nbook-tts</code> 回车：正在获取（可取消），然后是确认框</li>
+        <li>输入 <code>acme/missing</code>：获取失败，写在失败说明区</li>
+        <li>“检查更新”，再点“全部更新”：静默装一个，停在要确认的那个</li>
+        <li>行末“…”：固定在此版本、取消固定</li>
+        <li>市场：刷新、停用官方源、添加市场（地址含 offline 会失败）、移除、搜索、安装</li>
+        <li>顶上“刷新出封禁”：行写市场与原因，开关停用</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r1-row-badges" data-nbdev-type="single" data-nbdev-recommend="one">
+  <h2>一行同时有两种状态时（例如“已固定”又“重启后禁用”），徽标怎么画？</h2>
+  <p class="rec"><strong>推荐 A：行保持等高、徽标同列对齐；次要的状态写进第二行，悬停看全文。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="one" data-nbdev-label="A 一枚主徽标">
+      <h3>A 一枚主徽标，其余进第二行</h3>
+      <div class="row"><span class="name">quill.name-gen 0.8.2<span class="sub">GitHub quill-studio/name-gen · 已固定</span></span><span class="badge">重启后禁用</span></div>
+      <p>按“待生效 &gt; 封禁 &gt; 问题 &gt; 可更新 &gt; 已固定 &gt; 检查失败 &gt; 只有不兼容的新版本”取最前一种。</p>
+    </div>
+    <div class="cand" data-nbdev-option="two" data-nbdev-label="B 最多两枚徽标">
+      <h3>B 最多两枚徽标</h3>
+      <div class="row"><span class="name">quill.name-gen 0.8.2<span class="sub">GitHub quill-studio/name-gen</span></span><span class="badge">重启后禁用</span><span class="badge blue">已固定</span></div>
+      <p>一眼看全，但徽标列宽度不一，窄窗口里会挤到下一行。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r1-update-all" data-nbdev-type="single" data-nbdev-recommend="continue">
+  <h2>“全部更新”停在要确认的插件，确认之后怎么走？</h2>
+  <p class="rec"><strong>推荐 A：点“全部更新”的意思就是都更新，确认一个之后接着做剩下的。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="continue" data-nbdev-label="A 确认后继续剩下的">
+      <h3>A 确认后继续剩下的</h3>
+      <ol class="flow"><li>静默更新 amber.word-cadence</li><li>停在 inkworks.scene-cards，弹确认框</li><li>点“升级”后接着更新 lantern.dict-cn</li><li>点“取消”则停止，剩下的不动</li></ol>
+    </div>
+    <div class="cand" data-nbdev-option="stop" data-nbdev-label="B 停下，再点一次">
+      <h3>B 停下，再点一次</h3>
+      <ol class="flow"><li>静默更新 amber.word-cadence</li><li>停在 inkworks.scene-cards，弹确认框</li><li>点“升级”后停下</li><li>要更新剩下的，再点一次“全部更新”</li></ol>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>直接修，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
+    <tbody>
+      <tr><td>官方市场的地址</td><td>样本改成已定的 <code>market.neurobook.net/nbook-marketplace.json</code>（已改）</td></tr>
+      <tr><td>“安装…”变成“正在获取…”</td><td>按钮最小宽度加到 120px，不再变宽 6px</td></tr>
+      <tr><td>封禁通知</td><td>原型挂在页面右上角；实施时走工作台通知（任何窗口都看得到），页面不放浮层</td></tr>
+      <tr><td>市场搜索框的 <code>data-*</code></td><td>挂在原生 <code>input</code> 上，e2e 能直接填</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>市场放在“插件”分区里，分“已安装”“市场”两个页签（2026-12-08）</li>
+    <li>“已安装”里要处理的排在前面，顶部一行写可更新数、配“全部更新”“检查更新”（2026-12-08）</li>
+    <li>安装只有一个输入框，收文件夹、插件包、GitHub 与 git 写法，先获取再弹同一个确认框（2026-12-08）</li>
+    <li>官方市场上线前写“尚未开放”，不发请求；被封禁的下一次启动起不加载（第 20 条与 t04 计划）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>
