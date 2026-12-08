@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import {Button, EmptyState, Popover, SegmentedControl, SidePanel, Tabs} from "@notnotype/nb-ui/components";
-import type {SegmentedControlOption, SegmentedControlValue, TabsItem} from "@notnotype/nb-ui/components";
+import {
+    Button,
+    EmptyState,
+    IconButton,
+    Popover,
+    SegmentedControl,
+    Tabs,
+    Textarea,
+} from "@notnotype/nb-ui/components";
+import type {SegmentedControlValue, TabsItem} from "@notnotype/nb-ui/components";
 import {
     novelsPagePath,
     type CommentThreadItem,
@@ -10,7 +18,7 @@ import {
     type TocResponse,
     type WorkDetail,
 } from "@notnotype/nb-site-novels-contract/constants";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
@@ -26,14 +34,6 @@ import {
     type FolioStyle,
     type ReadingMode,
 } from "../host/storage";
-import {
-    findAnchorPageIndex,
-    paginateMeasuredBlocks,
-    shouldHandleReaderArrowKey,
-    stripHtmlToText,
-    type MeasuredBlock,
-    type PageSheet,
-} from "../reader/pagination";
 import {useNovelsText} from "../text";
 
 const ctx = useAppContext();
@@ -44,1484 +44,2428 @@ const router = useRouter();
 const workId = computed(() => String(route.params.workId ?? ""));
 const chapterId = computed(() => String(route.params.chapterId ?? ""));
 
+const prefs = ref(readReaderPrefs(ctx.storage));
 const work = ref<WorkDetail | null>(null);
-const toc = ref<TocResponse | null>(null);
 const chapter = ref<PublicChapterResponse | null>(null);
+const toc = ref<TocResponse | null>(null);
 const paragraphCounts = ref<Record<string, number>>({});
-const detachedCount = ref(0);
+const serverDetachedCount = ref(0);
 const loading = ref(true);
 const errorMsg = ref("");
-
-// 阅读偏好（桌面与手机 Aa 浮层共用，持久化 localStorage）
-const initialPrefs = readReaderPrefs(ctx.storage);
-const readingMode = ref<ReadingMode>(initialPrefs.mode);
-const folioStyle = ref<FolioStyle>(initialPrefs.folio);
-const fontSize = ref<number>(initialPrefs.fontSize);
-const showBubbles = ref<boolean>(initialPrefs.showBubbles);
-
-// 视口宽度与分页状态
-const viewportWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1440);
-const pageIndex = ref(0);
+const rootEl = ref<HTMLElement | null>(null);
+const scrollStageEl = ref<HTMLElement | null>(null);
+const containerWidth = ref(1440);
+const scrollProgress = ref(0);
+const chapterDirection = ref<"next" | "prev">("next");
 const turnDirection = ref<"forward" | "backward">("forward");
-const measureRef = ref<HTMLElement | null>(null);
-const measuredHeights = ref<Record<number, number>>({});
-const settingsOpen = ref(false);
-const mobileEmptyTapKey = ref<string | null>(null);
+const pageIndex = ref(0);
+const creasePulse = ref(false);
+let creaseTimer: ReturnType<typeof setTimeout> | null = null;
 
-// 抽屉状态：paragraph | detached | chapter | toc
-const drawerOpen = ref(false);
-const drawerKind = ref<"paragraph" | "detached" | "chapter" | "toc">("paragraph");
+// 抽屉与浮层状态（唯一停靠抽屉，底面 --bg-sidebar）
+type DrawerMode = "closed" | "paragraph" | "detached" | "toc";
+const drawerMode = ref<DrawerMode>("closed");
 const activeParagraphKey = ref<string | null>(null);
-const activeParagraphQuote = ref<string>("");
+const mobileEmptyParagraphKey = ref<string | null>(null);
+const settingsOpen = ref(false);
+const mobileSettingsOpen = ref(false);
 
-// 段评 / 历史段评 / 章评数据
-const paragraphThreads = ref<CommentThreadItem[]>([]);
-const paragraphCursor = ref<string | null>(null);
-const paragraphLoading = ref(false);
-const paragraphDraft = ref("");
-const paragraphSubmitting = ref(false);
-const paragraphStatus = ref("");
-const paragraphStatusTone = ref<"neutral" | "error" | "warning">("neutral");
-const revisionOutdated = ref(false);
+// 段评数据
+const paraThreads = ref<CommentThreadItem[]>([]);
+const paraTotal = ref(0);
+const paraCursor = ref<string | null>(null);
+const paraLoading = ref(false);
+const paraLoadingMore = ref(false);
+const paraDraft = ref("");
+const paraSubmitting = ref(false);
+const paraStatus = ref("");
+const paraStatusTone = ref<"neutral" | "warning" | "error">("neutral");
+const paraOutdated = ref(false);
 
+// 章末评论与改稿前段评（连续滚动底部 + 抽屉切换）
+const endTab = ref<string>("chapter");
 const chapterThreads = ref<CommentThreadItem[]>([]);
 const chapterCommentsTotal = ref(0);
-const chapterCursor = ref<string | null>(null);
-const chapterDraft = ref("");
-const chapterSubmitting = ref(false);
-const chapterStatus = ref("");
-const chapterStatusTone = ref<"neutral" | "error">("neutral");
+const chapterCommentsCursor = ref<string | null>(null);
+const chapterCommentsLoading = ref(false);
+const chapterCommentsLoadingMore = ref(false);
+const chapterCommentDraft = ref("");
+const chapterCommentSubmitting = ref(false);
+const chapterCommentStatus = ref("");
+const chapterCommentStatusTone = ref<"neutral" | "error">("neutral");
 
 const detachedThreads = ref<CommentThreadItem[]>([]);
+const detachedTotal = ref(0);
 const detachedCursor = ref<string | null>(null);
-const endCommentTab = ref<string>("chapter");
+const detachedLoading = ref(false);
+const detachedLoadingMore = ref(false);
 
 let loadSeq = 0;
-let activeAbort: AbortController | null = null;
-let pendingChapterEntryPage: "first" | "last" = "first";
+let controller: AbortController | null = null;
+let resizeObserver: ResizeObserver | null = null;
 
-const isMobile = computed(() => viewportWidth.value < 768);
-const effectiveReadingMode = computed<ReadingMode>(() => {
-    if (readingMode.value === "scroll") return "scroll";
-    if (isMobile.value) return "paged-single";
-    if (readingMode.value === "paged-spread") {
-        // 视口 < 1160px 或段评抽屉展开时自动退回单页居中
-        return viewportWidth.value >= 1160 && !drawerOpen.value ? "paged-spread" : "paged-single";
-    }
-    return "paged-single";
-});
+const isPaged = computed(() => prefs.value.mode !== "scroll");
+const isMobile = computed(() => containerWidth.value <= 640);
+const drawerOpen = computed(() => drawerMode.value !== "closed");
 
-const allPublishedChapters = computed<TocChapterItem[]>(() =>
-    (toc.value?.chapters ?? []).filter((c) => c.status === "published"),
+const effectiveSpread = computed(
+    () => prefs.value.mode === "paged-spread" && containerWidth.value >= 1040 && !drawerOpen.value,
 );
+const stepSize = computed(() => (effectiveSpread.value ? 2 : 1));
 
-const currentChapterIndex = computed(() => allPublishedChapters.value.findIndex((c) => c.id === chapterId.value));
-const prevChapter = computed(() => (currentChapterIndex.value > 0 ? allPublishedChapters.value[currentChapterIndex.value - 1]! : null));
-const nextChapter = computed(() =>
-    currentChapterIndex.value >= 0 && currentChapterIndex.value < allPublishedChapters.value.length - 1
-        ? allPublishedChapters.value[currentChapterIndex.value + 1]!
-        : null,
-);
-
-const modeOptions = computed<SegmentedControlOption[]>(() =>
-    isMobile.value
-        ? [
-              {value: "scroll", label: t("reader.modeScroll")},
-              {value: "paged-single", label: t("reader.modeSingle")},
-          ]
-        : [
-              {value: "scroll", label: t("reader.modeScroll")},
-              {value: "paged-single", label: t("reader.modeSingle")},
-              {value: "paged-spread", label: t("reader.modeSpread")},
-          ],
-);
-
-const folioOptions = computed<SegmentedControlOption[]>(() => [
-    {value: "centered", label: t("reader.folioCentered")},
-    {value: "left", label: t("reader.folioLeft")},
+const modeOptions = computed(() => [
+    {value: "scroll", label: "滚动"},
+    {value: "paged-single", label: "单页"},
+    {value: "paged-spread", label: "双页"},
 ]);
 
-const fontSizeOptions: SegmentedControlOption[] = [
+const fontSizeOptions = [
     {value: 16, label: "16"},
     {value: 17, label: "17"},
     {value: 19, label: "19"},
     {value: 21, label: "21"},
 ];
 
-const bubbleOptions = computed<SegmentedControlOption[]>(() => [
-    {value: "on", label: t("reader.bubblesOn")},
-    {value: "off", label: t("reader.bubblesOff")},
-]);
+const folioOptions = [
+    {value: "left", label: "左齐轻扉"},
+    {value: "centered", label: "居中典籍"},
+];
 
-const endCommentTabs = computed<TabsItem[]>(() => [
-    {value: "chapter", label: `${t("reader.chapterCommentsTab")}（${chapterCommentsTotal.value}）`},
-    {value: "detached", label: t("reader.detachedCommentsTab", {count: detachedCount.value})},
-]);
+const publishedChapters = computed<TocChapterItem[]>(() =>
+    (toc.value?.chapters ?? []).filter((c) => c.status === "published"),
+);
 
-function persistPrefs(): void {
-    writeReaderPrefs(ctx.storage, {
-        mode: readingMode.value,
-        folio: folioStyle.value,
-        fontSize: fontSize.value,
-        showBubbles: showBubbles.value,
-    });
-}
+const currentChapterIndex = computed(() =>
+    publishedChapters.value.findIndex((c) => c.id === chapterId.value),
+);
 
-function setMode(v: SegmentedControlValue): void {
-    if (v === "scroll" || v === "paged-single" || v === "paged-spread") {
-        // 宽屏首次从滚动切入分页时优先提供所选档位
-        readingMode.value = v;
-        persistPrefs();
-        void nextTick(measureBlocks);
+const prevChapter = computed<TocChapterItem | null>(() => {
+    const idx = currentChapterIndex.value;
+    return idx > 0 ? publishedChapters.value[idx - 1] ?? null : null;
+});
+
+const nextChapter = computed<TocChapterItem | null>(() => {
+    const idx = currentChapterIndex.value;
+    return idx >= 0 && idx + 1 < publishedChapters.value.length
+        ? publishedChapters.value[idx + 1] ?? null
+        : null;
+});
+
+const workTitle = computed(() => work.value?.title ?? t("reader.backToWork"));
+const workAuthorId = computed(() => work.value?.author.id ?? 0);
+const commentsEnabled = computed(() => work.value?.commentsEnabled ?? true);
+
+const chapterVolumeTitle = computed(() => {
+    const volId = chapter.value?.volumeId ?? null;
+    if (!volId || !toc.value) return null;
+    return toc.value.volumes.find((v) => v.id === volId)?.title ?? null;
+});
+const tocVolumeGroups = computed(() => {
+    const groups: Array<{key: string; title: string; chapters: TocChapterItem[]}> = [];
+    const ungrouped = publishedChapters.value.filter((c) => c.volumeId === null);
+    if (ungrouped.length > 0) {
+        groups.push({key: "__ungrouped__", title: t("work.ungroupedVolume"), chapters: ungrouped});
     }
-}
-
-function setFolio(v: SegmentedControlValue): void {
-    if (v === "centered" || v === "left") {
-        folioStyle.value = v;
-        persistPrefs();
-        void nextTick(measureBlocks);
+    for (const v of toc.value?.volumes ?? []) {
+        const chs = publishedChapters.value.filter((c) => c.volumeId === v.id);
+        if (chs.length > 0) groups.push({key: v.id, title: v.title, chapters: chs});
     }
+    return groups;
+});
+
+interface PageChunk {
+    readonly index: number;
+    readonly blocks: readonly RenderedBlock[];
+    readonly showChapterHead: boolean;
+    readonly showChapterEnd: boolean;
 }
 
-function setFontSize(v: SegmentedControlValue): void {
-    const n = Number(v);
-    if ([16, 17, 19, 21].includes(n)) {
-        const anchor = currentPageAnchor();
-        fontSize.value = n;
-        persistPrefs();
-        void nextTick(() => {
-            measureBlocks();
-            pageIndex.value = findAnchorPageIndex(pages.value, anchor);
-        });
-    }
-}
-
-function setBubbles(v: SegmentedControlValue): void {
-    showBubbles.value = v === "on";
-    persistPrefs();
-}
-
-const measuredBlocks = computed<MeasuredBlock[]>(() => {
+const pageChunks = computed<PageChunk[]>(() => {
     const blocks = chapter.value?.blocks ?? [];
-    return blocks.map((block, index) => {
-        const plain = stripHtmlToText(block.renderedHtml);
-        return {
-            block,
-            index,
-            heightPx: measuredHeights.value[index] ?? Math.max(44, Math.ceil(plain.length / 26) * (fontSize.value * 1.92) + 18),
-        };
-    });
-});
-
-const pages = computed<PageSheet[]>(() => {
-    const pageBodyHeightPx = isMobile.value ? 520 : 620;
-    const folioHeightPx = folioStyle.value === "centered" ? 168 : 124;
-    return paginateMeasuredBlocks(measuredBlocks.value, {
-        pageBodyHeightPx,
-        folioHeightPx,
-        blockGapPx: 16,
-    });
-});
-
-const spreadPairs = computed<Array<{left: PageSheet; right: PageSheet | null}>>(() => {
-    const list = pages.value;
-    const pairs: Array<{left: PageSheet; right: PageSheet | null}> = [];
-    for (let i = 0; i < list.length; i += 2) {
-        pairs.push({left: list[i]!, right: list[i + 1] ?? null});
+    if (blocks.length === 0) {
+        return [{index: 0, blocks: [], showChapterHead: true, showChapterEnd: true}];
     }
-    return pairs;
-});
+    const fontScale = 17 / Math.max(14, prefs.value.fontSize);
+    const maxWeight = Math.max(
+        340,
+        Math.round((effectiveSpread.value ? 560 : 720) * fontScale),
+    );
+    const pages: RenderedBlock[][] = [];
+    let current: RenderedBlock[] = [];
+    // 首屏给章扉留出高度权重
+    let used = 220;
 
-const currentSinglePage = computed<PageSheet | null>(() => pages.value[pageIndex.value] ?? pages.value[0] ?? null);
-const currentSpreadIndex = computed(() => Math.floor(pageIndex.value / 2));
-const currentSpread = computed(() => spreadPairs.value[currentSpreadIndex.value] ?? spreadPairs.value[0] ?? null);
-
-function currentPageAnchor(): {paragraphKey?: string | null; blockIndex?: number} {
-    const first = pages.value[pageIndex.value]?.items[0];
-    if (!first) return {};
-    return {paragraphKey: first.block.paragraphKey, blockIndex: first.blockIndex};
-}
-
-function measureBlocks(): void {
-    const el = measureRef.value;
-    if (!el) return;
-    const children = el.querySelectorAll<HTMLElement>("[data-measure-index]");
-    if (children.length === 0) return;
-    const next: Record<number, number> = {};
-    for (const node of children) {
-        const idx = Number(node.dataset.measureIndex);
-        const rect = node.getBoundingClientRect();
-        if (Number.isInteger(idx) && rect.height > 0) {
-            next[idx] = Math.ceil(rect.height);
+    for (const block of blocks) {
+        const plainLen = block.renderedHtml.replace(/<[^>]+>/g, "").trim().length;
+        const w = block.blockType === "hr" ? 45 : Math.max(70, plainLen + 55);
+        if (current.length > 0 && used + w > maxWeight) {
+            pages.push(current);
+            current = [block];
+            used = w;
+        } else {
+            current.push(block);
+            used += w;
         }
     }
-    if (Object.keys(next).length > 0) {
-        measuredHeights.value = next;
+    if (current.length > 0) pages.push(current);
+
+    return pages.map((pBlocks, idx) => ({
+        index: idx,
+        blocks: pBlocks,
+        showChapterHead: idx === 0,
+        showChapterEnd: idx === pages.length - 1,
+    }));
+});
+
+const clampedPageIndex = computed(() => Math.min(pageIndex.value, Math.max(0, pageChunks.value.length - 1)));
+const leftPage = computed(() => pageChunks.value[clampedPageIndex.value] ?? pageChunks.value[0]);
+const rightPage = computed(() =>
+    effectiveSpread.value ? (pageChunks.value[clampedPageIndex.value + 1] ?? null) : null,
+);
+
+const pageLabel = computed(() => {
+    const total = pageChunks.value.length;
+    if (effectiveSpread.value && rightPage.value) {
+        return `${clampedPageIndex.value + 1}–${clampedPageIndex.value + 2} / ${total}`;
+    }
+    return `${clampedPageIndex.value + 1} / ${total}`;
+});
+
+const progressPercent = computed(() => {
+    if (!isPaged.value) return scrollProgress.value;
+    const endPage = effectiveSpread.value && rightPage.value ? clampedPageIndex.value + 2 : clampedPageIndex.value + 1;
+    return Math.min(100, Math.round((endPage / Math.max(1, pageChunks.value.length)) * 100));
+});
+
+const canGoPrevPage = computed(() => clampedPageIndex.value > 0 || prevChapter.value !== null);
+const canGoNextPage = computed(
+    () => clampedPageIndex.value + stepSize.value < pageChunks.value.length || nextChapter.value !== null,
+);
+
+const detachedCount = computed(() =>
+    Math.max(serverDetachedCount.value, detachedTotal.value),
+);
+
+const endTabs = computed<TabsItem[]>(() => {
+    const items: TabsItem[] = [
+        {value: "chapter", label: t("reader.chapterCommentsTab"), count: chapterCommentsTotal.value},
+    ];
+    if (detachedCount.value > 0) {
+        items.push({value: "detached", label: "改稿前段评", count: detachedCount.value});
+    }
+    return items;
+});
+
+const activeBlock = computed(() => {
+    if (!activeParagraphKey.value || !chapter.value) return null;
+    return chapter.value.blocks.find((b) => b.paragraphKey === activeParagraphKey.value) ?? null;
+});
+
+const mobileSelectedBlock = computed(() => {
+    if (!mobileEmptyParagraphKey.value || !chapter.value) return null;
+    return chapter.value.blocks.find((b) => b.paragraphKey === mobileEmptyParagraphKey.value) ?? null;
+});
+
+function plainQuoteOf(block: RenderedBlock | null): string {
+    if (!block) return "";
+    const text = block.renderedHtml.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    return text.length > 76 ? `${text.slice(0, 76)}…` : text;
+}
+
+function paragraphCount(paragraphKey: string | null): number {
+    if (!paragraphKey) return 0;
+    return paragraphCounts.value[paragraphKey] ?? 0;
+}
+
+function updatePrefs(patch: Partial<typeof prefs.value>): void {
+    prefs.value = {...prefs.value, ...patch};
+    writeReaderPrefs(ctx.storage, prefs.value);
+}
+
+function onModeUpdate(v: SegmentedControlValue): void {
+    if (v === "scroll" || v === "paged-single" || v === "paged-spread") {
+        updatePrefs({mode: v as ReadingMode});
+        pageIndex.value = 0;
     }
 }
 
-function stepForward(): void {
-    turnDirection.value = "forward";
-    if (effectiveReadingMode.value === "paged-spread") {
-        const nextIdx = (currentSpreadIndex.value + 1) * 2;
-        if (nextIdx < pages.value.length) {
-            pageIndex.value = nextIdx;
-            return;
-        }
-    } else if (effectiveReadingMode.value === "paged-single") {
-        if (pageIndex.value + 1 < pages.value.length) {
-            pageIndex.value += 1;
-            return;
-        }
-    }
-    if (nextChapter.value && work.value) {
-        pendingChapterEntryPage = "first";
-        void router.push(novelsPagePath.chapter(work.value.id, nextChapter.value.id));
+function onFontSizeUpdate(v: SegmentedControlValue): void {
+    if (v === null) return;
+    const n = Number(v);
+    if (!Number.isNaN(n)) updatePrefs({fontSize: n});
+}
+
+function onFolioUpdate(v: SegmentedControlValue): void {
+    if (v === "left" || v === "centered") {
+        updatePrefs({folio: v as FolioStyle});
     }
 }
 
-function stepBackward(): void {
+function toggleParagraphComments(): void {
+    updatePrefs({showBubbles: !prefs.value.showBubbles});
+    if (!prefs.value.showBubbles) {
+        mobileEmptyParagraphKey.value = null;
+        if (drawerMode.value === "paragraph") drawerMode.value = "closed";
+    }
+}
+
+function triggerCreasePulse(): void {
+    if (!effectiveSpread.value) return;
+    creasePulse.value = true;
+    if (creaseTimer) clearTimeout(creaseTimer);
+    creaseTimer = setTimeout(() => {
+        creasePulse.value = false;
+    }, 300);
+}
+
+function goPrevPage(): void {
     turnDirection.value = "backward";
-    if (effectiveReadingMode.value === "paged-spread") {
-        const prevIdx = (currentSpreadIndex.value - 1) * 2;
-        if (prevIdx >= 0) {
-            pageIndex.value = prevIdx;
-            return;
-        }
-    } else if (effectiveReadingMode.value === "paged-single") {
-        if (pageIndex.value > 0) {
-            pageIndex.value -= 1;
-            return;
-        }
+    if (clampedPageIndex.value > 0) {
+        pageIndex.value = Math.max(0, clampedPageIndex.value - stepSize.value);
+        triggerCreasePulse();
+        return;
     }
-    if (prevChapter.value && work.value) {
-        pendingChapterEntryPage = "last";
-        void router.push(novelsPagePath.chapter(work.value.id, prevChapter.value.id));
+    if (prevChapter.value) {
+        void navigateChapter(prevChapter.value.id, "prev");
     }
 }
 
-function onKeydown(event: KeyboardEvent): void {
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-    if (!shouldHandleReaderArrowKey(event, drawerOpen.value || settingsOpen.value)) return;
-    if (effectiveReadingMode.value === "scroll") return;
-    event.preventDefault();
-    if (event.key === "ArrowRight") stepForward();
-    else stepBackward();
+function goNextPage(): void {
+    turnDirection.value = "forward";
+    if (clampedPageIndex.value + stepSize.value < pageChunks.value.length) {
+        pageIndex.value = clampedPageIndex.value + stepSize.value;
+        triggerCreasePulse();
+        return;
+    }
+    if (nextChapter.value) {
+        void navigateChapter(nextChapter.value.id, "next");
+    }
 }
 
-async function loadChapterData(): Promise<void> {
-    if (activeAbort) activeAbort.abort();
+async function navigateChapter(targetId: string, dir: "next" | "prev"): Promise<void> {
+    chapterDirection.value = dir;
+    turnDirection.value = dir === "next" ? "forward" : "backward";
+    pageIndex.value = 0;
+    closeDrawer();
+    await router.push(novelsPagePath.chapter(workId.value, targetId));
+}
+
+function closeDrawer(): void {
+    drawerMode.value = "closed";
+    activeParagraphKey.value = null;
+    mobileEmptyParagraphKey.value = null;
+}
+
+function openTocDrawer(): void {
+    mobileEmptyParagraphKey.value = null;
+    drawerMode.value = "toc";
+}
+
+function openDetachedDrawer(): void {
+    mobileEmptyParagraphKey.value = null;
+    drawerMode.value = "detached";
+    if (detachedThreads.value.length === 0) void loadDetachedComments(false);
+}
+
+async function openParagraphDrawer(paragraphKey: string): Promise<void> {
+    mobileEmptyParagraphKey.value = null;
+    activeParagraphKey.value = paragraphKey;
+    drawerMode.value = "paragraph";
+    paraStatus.value = "";
+    paraOutdated.value = false;
+    const restored = consumePendingCommentDraft(ctx.sessionStorage, `para:${chapterId.value}:${paragraphKey}`);
+    if (restored !== null) paraDraft.value = restored;
+    await loadParagraphComments(paragraphKey, false);
+}
+
+function onBlockClick(block: RenderedBlock): void {
+    if (!prefs.value.showBubbles || !block.paragraphKey || !block.commentable) return;
+    if (!isMobile.value) return;
+    const count = paragraphCount(block.paragraphKey);
+    if (count > 0) {
+        void openParagraphDrawer(block.paragraphKey);
+        return;
+    }
+    mobileEmptyParagraphKey.value =
+        mobileEmptyParagraphKey.value === block.paragraphKey ? null : block.paragraphKey;
+}
+
+function onScrollStage(): void {
+    const el = scrollStageEl.value;
+    if (!el) return;
+    const max = el.scrollHeight - el.clientHeight;
+    if (max <= 0) {
+        scrollProgress.value = 100;
+        return;
+    }
+    scrollProgress.value = Math.min(100, Math.max(0, Math.round((el.scrollTop / max) * 100)));
+}
+
+async function loadChapter(preserveDrawer = false): Promise<void> {
+    if (controller) controller.abort();
     const ac = new AbortController();
-    activeAbort = ac;
-    const mySeq = ++loadSeq;
+    controller = ac;
+    const seq = ++loadSeq;
     loading.value = true;
     errorMsg.value = "";
-    revisionOutdated.value = false;
+    if (!preserveDrawer) {
+        closeDrawer();
+        pageIndex.value = 0;
+        scrollProgress.value = 0;
+    }
 
-    const [workRes, tocRes, chRes, countsRes, chCommentsRes, detachedRes] = await Promise.all([
+    const [chRes, workRes, tocRes, countsRes] = await Promise.all([
+        ctx.api.getChapterPublished(chapterId.value, ac.signal),
         ctx.api.getWork(workId.value, ac.signal),
         ctx.api.getWorkToc(workId.value, false, ac.signal),
-        ctx.api.getChapterPublished(chapterId.value, ac.signal),
         ctx.api.getParagraphCounts(chapterId.value, ac.signal),
-        ctx.api.listChapterComments(chapterId.value, {detached: false}, ac.signal),
-        ctx.api.listChapterComments(chapterId.value, {detached: true}, ac.signal),
     ]);
 
-    if (mySeq !== loadSeq) return;
+    if (seq !== loadSeq) return;
     loading.value = false;
 
     if (!chRes.ok) {
+        if (chRes.failure.kind === "aborted") return;
         chapter.value = null;
         errorMsg.value = ctx.formatFailure(chRes.failure);
         return;
     }
-    if (!workRes.ok) {
-        chapter.value = null;
-        errorMsg.value = ctx.formatFailure(workRes.failure);
-        return;
-    }
-
-    work.value = workRes.value;
-    if (tocRes.ok) toc.value = tocRes.value;
     chapter.value = chRes.value;
+    if (workRes.ok) work.value = workRes.value;
+    if (tocRes.ok) toc.value = tocRes.value;
     if (countsRes.ok) {
         paragraphCounts.value = {...countsRes.value.counts};
-        detachedCount.value = countsRes.value.detachedCount;
+        serverDetachedCount.value = countsRes.value.detachedCount;
     } else {
         paragraphCounts.value = {};
-        detachedCount.value = 0;
-    }
-    if (chCommentsRes.ok) {
-        chapterThreads.value = [...chCommentsRes.value.items];
-        chapterCommentsTotal.value = chCommentsRes.value.total;
-        chapterCursor.value = chCommentsRes.value.nextCursor;
-    }
-    if (detachedRes.ok) {
-        detachedThreads.value = [...detachedRes.value.items];
-        detachedCursor.value = detachedRes.value.nextCursor;
+        serverDetachedCount.value = 0;
     }
 
     const restoredChapterDraft = consumePendingCommentDraft(ctx.sessionStorage, `chapter:${chapterId.value}`);
-    if (restoredChapterDraft !== null) {
-        chapterDraft.value = restoredChapterDraft;
+    if (restoredChapterDraft !== null) chapterCommentDraft.value = restoredChapterDraft;
+
+    void loadChapterComments(false);
+    if (serverDetachedCount.value > 0) {
+        void loadDetachedComments(false);
+    } else {
+        detachedThreads.value = [];
+        detachedTotal.value = 0;
+        detachedCursor.value = null;
     }
-
-    await nextTick();
-    measureBlocks();
-    pageIndex.value = pendingChapterEntryPage === "last" ? Math.max(0, pages.value.length - 1) : 0;
-    pendingChapterEntryPage = "first";
+    if (preserveDrawer && activeParagraphKey.value && drawerMode.value === "paragraph") {
+        void loadParagraphComments(activeParagraphKey.value, false);
+    }
 }
 
-async function openParagraphDrawer(block: RenderedBlock): Promise<void> {
-    if (!block.paragraphKey) return;
-    activeParagraphKey.value = block.paragraphKey;
-    activeParagraphQuote.value = stripHtmlToText(block.renderedHtml).slice(0, 120);
-    drawerKind.value = "paragraph";
-    drawerOpen.value = true;
-    paragraphStatus.value = "";
-    revisionOutdated.value = false;
-    mobileEmptyTapKey.value = null;
-
-    const restored = consumePendingCommentDraft(ctx.sessionStorage, `para:${chapterId.value}:${block.paragraphKey}`);
-    if (restored !== null) paragraphDraft.value = restored;
-
-    await loadParagraphComments(false);
-}
-
-function openTocDrawer(): void {
-    drawerKind.value = "toc";
-    drawerOpen.value = true;
-}
-
-function openDetachedDrawer(): void {
-    drawerKind.value = "detached";
-    drawerOpen.value = true;
-}
-
-function openChapterCommentsDrawer(): void {
-    drawerKind.value = "chapter";
-    drawerOpen.value = true;
-}
-
-async function loadParagraphComments(append = false): Promise<void> {
-    if (!activeParagraphKey.value) return;
-    paragraphLoading.value = !append;
+async function loadParagraphComments(paragraphKey: string, append = false): Promise<void> {
+    if (append) paraLoadingMore.value = true;
+    else paraLoading.value = true;
     const res = await ctx.api.listParagraphComments(
         chapterId.value,
-        activeParagraphKey.value,
-        append ? (paragraphCursor.value ?? undefined) : undefined,
+        paragraphKey,
+        append ? (paraCursor.value ?? undefined) : undefined,
     );
-    paragraphLoading.value = false;
+    paraLoading.value = false;
+    paraLoadingMore.value = false;
     if (!res.ok) return;
-    paragraphCursor.value = res.value.nextCursor;
-    paragraphThreads.value = append ? [...paragraphThreads.value, ...res.value.items] : [...res.value.items];
+    paraTotal.value = res.value.total;
+    paraCursor.value = res.value.nextCursor;
+    paraThreads.value = append ? [...paraThreads.value, ...res.value.items] : [...res.value.items];
 }
 
-async function refreshAfterRevisionOutdated(): Promise<void> {
-    const keepKey = activeParagraphKey.value;
-    const keepDraft = paragraphDraft.value;
-    await loadChapterData();
-    if (!keepKey) return;
-    const stillExists = chapter.value?.blocks.some((b) => b.paragraphKey === keepKey) ?? false;
-    if (stillExists) {
-        paragraphDraft.value = keepDraft;
-        revisionOutdated.value = false;
-        paragraphStatus.value = "已刷新至最新修订，可继续发表。";
-        paragraphStatusTone.value = "neutral";
-        await loadParagraphComments(false);
-    } else {
-        // 原段落已随改稿移除，草稿迁至章节评论并清晰提示（I7）
-        chapterDraft.value = keepDraft;
-        drawerOpen.value = false;
-        endCommentTab.value = "chapter";
-        chapterStatus.value = t("reader.anchorLostHint");
-        chapterStatusTone.value = "neutral";
-    }
+async function loadChapterComments(append = false): Promise<void> {
+    if (append) chapterCommentsLoadingMore.value = true;
+    else chapterCommentsLoading.value = true;
+    const res = await ctx.api.listChapterComments(
+        chapterId.value,
+        append ? {cursor: chapterCommentsCursor.value ?? undefined} : undefined,
+    );
+    chapterCommentsLoading.value = false;
+    chapterCommentsLoadingMore.value = false;
+    if (!res.ok) return;
+    chapterCommentsTotal.value = res.value.total;
+    chapterCommentsCursor.value = res.value.nextCursor;
+    chapterThreads.value = append ? [...chapterThreads.value, ...res.value.items] : [...res.value.items];
+}
+
+async function loadDetachedComments(append = false): Promise<void> {
+    if (append) detachedLoadingMore.value = true;
+    else detachedLoading.value = true;
+    const res = await ctx.api.listChapterComments(chapterId.value, {
+        detached: true,
+        cursor: append ? (detachedCursor.value ?? undefined) : undefined,
+    });
+    detachedLoadingMore.value = false;
+    if (!res.ok) return;
+    detachedTotal.value = res.value.total;
+    detachedCursor.value = res.value.nextCursor;
+    detachedThreads.value = append ? [...detachedThreads.value, ...res.value.items] : [...res.value.items];
 }
 
 async function submitParagraphComment(): Promise<void> {
-    if (!activeParagraphKey.value || !chapter.value || paragraphDraft.value.trim() === "") return;
-    paragraphSubmitting.value = true;
-    paragraphStatus.value = "";
-    const res = await ctx.api.postParagraphComment(chapterId.value, activeParagraphKey.value, {
-        body: paragraphDraft.value.trim(),
+    if (!chapter.value || !activeParagraphKey.value || paraDraft.value.trim() === "") return;
+    paraSubmitting.value = true;
+    paraStatus.value = "";
+    paraOutdated.value = false;
+    const res = await ctx.api.postParagraphComment(chapter.value.id, activeParagraphKey.value, {
+        body: paraDraft.value.trim(),
         revisionId: chapter.value.revisionId,
     });
-    paragraphSubmitting.value = false;
+    paraSubmitting.value = false;
     if (!res.ok) {
         if (res.failure.kind === "code" && res.failure.code === "revision_outdated") {
-            revisionOutdated.value = true;
-            paragraphStatus.value = t("reader.revisionOutdated");
-            paragraphStatusTone.value = "warning";
+            paraOutdated.value = true;
+            paraStatus.value = t("reader.revisionOutdated");
+            paraStatusTone.value = "warning";
             return;
         }
-        paragraphStatus.value = ctx.formatFailure(res.failure);
-        paragraphStatusTone.value = "error";
+        paraStatus.value = ctx.formatFailure(res.failure);
+        paraStatusTone.value = "error";
         return;
     }
-    paragraphDraft.value = "";
-    revisionOutdated.value = false;
-    paragraphStatus.value = "段评已发布";
-    paragraphStatusTone.value = "neutral";
-    await Promise.all([loadParagraphComments(false), refreshCounts()]);
+    paraDraft.value = "";
+    paraStatus.value = "";
+    paragraphCounts.value = {
+        ...paragraphCounts.value,
+        [activeParagraphKey.value]: (paragraphCounts.value[activeParagraphKey.value] ?? 0) + 1,
+    };
+    await loadParagraphComments(activeParagraphKey.value, false);
 }
 
-async function submitParagraphReply(payload: {parentId: string; replyToCommentId?: string; body: string; onSuccess: () => void}): Promise<void> {
-    if (!activeParagraphKey.value || !chapter.value) return;
-    const res = await ctx.api.postParagraphComment(chapterId.value, activeParagraphKey.value, {
+async function submitParagraphReply(payload: {
+    parentId: string;
+    replyToCommentId?: string;
+    body: string;
+    onSuccess: () => void;
+}): Promise<void> {
+    if (!chapter.value || !activeParagraphKey.value) return;
+    const res = await ctx.api.postParagraphComment(chapter.value.id, activeParagraphKey.value, {
         body: payload.body,
         revisionId: chapter.value.revisionId,
         parentId: payload.parentId,
         replyToCommentId: payload.replyToCommentId ?? null,
     });
     if (!res.ok) {
-        paragraphStatus.value = ctx.formatFailure(res.failure);
-        paragraphStatusTone.value = "error";
+        if (res.failure.kind === "code" && res.failure.code === "revision_outdated") {
+            paraOutdated.value = true;
+            paraStatus.value = t("reader.revisionOutdated");
+            paraStatusTone.value = "warning";
+            return;
+        }
+        paraStatus.value = ctx.formatFailure(res.failure);
+        paraStatusTone.value = "error";
         return;
     }
     payload.onSuccess();
-    await Promise.all([loadParagraphComments(false), refreshCounts()]);
+    await loadParagraphComments(activeParagraphKey.value, false);
+}
+
+async function refreshAfterOutdated(): Promise<void> {
+    const savedDraft = paraDraft.value;
+    const savedKey = activeParagraphKey.value;
+    paraOutdated.value = false;
+    paraStatus.value = "";
+    await loadChapter(true);
+    paraDraft.value = savedDraft;
+    if (savedKey && chapter.value?.blocks.some((b) => b.paragraphKey === savedKey)) {
+        activeParagraphKey.value = savedKey;
+        drawerMode.value = "paragraph";
+        await loadParagraphComments(savedKey, false);
+    } else {
+        paraStatus.value = "原段落已改写，草稿已保留，可粘贴到章末评论。";
+        paraStatusTone.value = "warning";
+    }
 }
 
 async function submitChapterComment(): Promise<void> {
-    if (chapterDraft.value.trim() === "") return;
-    chapterSubmitting.value = true;
-    chapterStatus.value = "";
-    const res = await ctx.api.postChapterComment(chapterId.value, {body: chapterDraft.value.trim()});
-    chapterSubmitting.value = false;
+    if (!chapter.value || chapterCommentDraft.value.trim() === "") return;
+    chapterCommentSubmitting.value = true;
+    chapterCommentStatus.value = "";
+    const res = await ctx.api.postChapterComment(chapter.value.id, {
+        body: chapterCommentDraft.value.trim(),
+    });
+    chapterCommentSubmitting.value = false;
     if (!res.ok) {
-        chapterStatus.value = ctx.formatFailure(res.failure);
-        chapterStatusTone.value = "error";
+        chapterCommentStatus.value = ctx.formatFailure(res.failure);
+        chapterCommentStatusTone.value = "error";
         return;
     }
-    chapterDraft.value = "";
-    chapterStatus.value = "章节评论已发布";
-    chapterStatusTone.value = "neutral";
-    await reloadChapterComments();
+    chapterCommentDraft.value = "";
+    await loadChapterComments(false);
 }
 
-async function submitChapterOrDetachedReply(payload: {parentId: string; replyToCommentId?: string; body: string; onSuccess: () => void}): Promise<void> {
-    const res = await ctx.api.postChapterComment(chapterId.value, {
+async function submitChapterReply(payload: {
+    parentId: string;
+    replyToCommentId?: string;
+    body: string;
+    onSuccess: () => void;
+}): Promise<void> {
+    if (!chapter.value) return;
+    const res = await ctx.api.postChapterComment(chapter.value.id, {
         body: payload.body,
         parentId: payload.parentId,
         replyToCommentId: payload.replyToCommentId ?? null,
     });
     if (!res.ok) {
-        chapterStatus.value = ctx.formatFailure(res.failure);
-        chapterStatusTone.value = "error";
+        chapterCommentStatus.value = ctx.formatFailure(res.failure);
+        chapterCommentStatusTone.value = "error";
         return;
     }
     payload.onSuccess();
-    await reloadChapterComments();
+    await loadChapterComments(false);
 }
 
-async function loadMoreChapterComments(): Promise<void> {
-    if (!chapterCursor.value) return;
-    const res = await ctx.api.listChapterComments(chapterId.value, {detached: false, cursor: chapterCursor.value});
-    if (!res.ok) return;
-    chapterCursor.value = res.value.nextCursor;
-    chapterThreads.value = [...chapterThreads.value, ...res.value.items];
-}
-
-async function loadMoreDetachedComments(): Promise<void> {
-    if (!detachedCursor.value) return;
-    const res = await ctx.api.listChapterComments(chapterId.value, {detached: true, cursor: detachedCursor.value});
-    if (!res.ok) return;
-    detachedCursor.value = res.value.nextCursor;
-    detachedThreads.value = [...detachedThreads.value, ...res.value.items];
-}
-
-async function refreshCounts(): Promise<void> {
-    const countsRes = await ctx.api.getParagraphCounts(chapterId.value);
-    if (countsRes.ok) {
-        paragraphCounts.value = {...countsRes.value.counts};
-        detachedCount.value = countsRes.value.detachedCount;
-    }
-}
-
-async function reloadChapterComments(): Promise<void> {
-    const [chRes, detRes] = await Promise.all([
-        ctx.api.listChapterComments(chapterId.value, {detached: false}),
-        ctx.api.listChapterComments(chapterId.value, {detached: true}),
-    ]);
-    if (chRes.ok) {
-        chapterThreads.value = [...chRes.value.items];
-        chapterCommentsTotal.value = chRes.value.total;
-        chapterCursor.value = chRes.value.nextCursor;
-    }
-    if (detRes.ok) {
-        detachedThreads.value = [...detRes.value.items];
-        detachedCursor.value = detRes.value.nextCursor;
-    }
-}
-
-async function handleCommentAction(
-    kind: "delete" | "pin" | "unpin" | "hide" | "adminRemove",
-    commentId: string,
-    scope: "paragraph" | "chapter",
+async function mutateCommentAndReload(
+    scope: "para" | "chapter" | "detached",
+    action: () => Promise<{ok: boolean; failure?: Parameters<typeof ctx.formatFailure>[0]}>,
 ): Promise<void> {
-    const res =
-        kind === "delete"
-            ? await ctx.api.deleteComment(commentId)
-            : kind === "pin"
-              ? await ctx.api.pinComment(commentId)
-              : kind === "unpin"
-                ? await ctx.api.unpinComment(commentId)
-                : kind === "hide"
-                  ? await ctx.api.hideComment(commentId)
-                  : await ctx.api.adminRemoveComment(commentId, {reason: "阅读页行内下架"});
-    if (!res.ok) {
-        if (scope === "paragraph") {
-            paragraphStatus.value = ctx.formatFailure(res.failure);
-            paragraphStatusTone.value = "error";
+    const res = await action();
+    if (!res.ok && res.failure) {
+        if (scope === "para") {
+            paraStatus.value = ctx.formatFailure(res.failure);
+            paraStatusTone.value = "error";
         } else {
-            chapterStatus.value = ctx.formatFailure(res.failure);
-            chapterStatusTone.value = "error";
+            chapterCommentStatus.value = ctx.formatFailure(res.failure);
+            chapterCommentStatusTone.value = "error";
         }
         return;
     }
-    if (scope === "paragraph") {
-        await Promise.all([loadParagraphComments(false), refreshCounts()]);
-    } else {
-        await Promise.all([reloadChapterComments(), refreshCounts()]);
-    }
+    if (scope === "para" && activeParagraphKey.value) await loadParagraphComments(activeParagraphKey.value, false);
+    else if (scope === "detached") await loadDetachedComments(false);
+    else await loadChapterComments(false);
 }
 
-function loginFromParagraph(draft: string): void {
-    if (activeParagraphKey.value) {
-        savePendingCommentDraft(ctx.sessionStorage, `para:${chapterId.value}:${activeParagraphKey.value}`, draft);
-    }
+function handleLoginWithDraft(scopeKey: string, draft: string): void {
+    savePendingCommentDraft(ctx.sessionStorage, scopeKey, draft);
     ctx.navigateExternal(ctx.loginUrl(route.fullPath));
 }
 
-function loginFromChapter(draft: string): void {
-    savePendingCommentDraft(ctx.sessionStorage, `chapter:${chapterId.value}`, draft);
-    ctx.navigateExternal(ctx.loginUrl(route.fullPath));
+function onKeydown(e: KeyboardEvent): void {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "TEXTAREA" || tag === "INPUT") return;
+    if (e.key === "Escape" && drawerOpen.value) {
+        closeDrawer();
+        return;
+    }
+    if (!isPaged.value) return;
+    if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        goPrevPage();
+    } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        goNextPage();
+    }
 }
 
-function onBlockTapMobile(block: RenderedBlock): void {
-    if (!isMobile.value || !showBubbles.value || !block.paragraphKey) return;
-    const cnt = paragraphCounts.value[block.paragraphKey] ?? 0;
-    if (cnt > 0) return;
-    mobileEmptyTapKey.value = mobileEmptyTapKey.value === block.paragraphKey ? null : block.paragraphKey;
-}
+watch(effectiveSpread, (isSp) => {
+    if (isSp && pageIndex.value % 2 === 1) {
+        pageIndex.value = Math.max(0, pageIndex.value - 1);
+    }
+});
 
-function onResize(): void {
-    const anchor = currentPageAnchor();
-    viewportWidth.value = window.innerWidth;
-    void nextTick(() => {
-        measureBlocks();
-        if (effectiveReadingMode.value !== "scroll") {
-            pageIndex.value = findAnchorPageIndex(pages.value, anchor);
-        }
-    });
-}
-
-watch([workId, chapterId], () => {
-    drawerOpen.value = false;
-    void loadChapterData();
+watch(chapterId, () => {
+    void loadChapter(false);
 });
 
 onMounted(() => {
-    window.addEventListener("resize", onResize);
+    if (rootEl.value) {
+        containerWidth.value = rootEl.value.clientWidth || window.innerWidth || 1440;
+        if (typeof ResizeObserver !== "undefined") {
+            resizeObserver = new ResizeObserver((entries) => {
+                const w = entries[0]?.contentRect.width;
+                if (w) containerWidth.value = w;
+            });
+            resizeObserver.observe(rootEl.value);
+        }
+    }
     window.addEventListener("keydown", onKeydown);
-    void loadChapterData();
+    void loadChapter(false);
 });
 
 onBeforeUnmount(() => {
-    if (activeAbort) activeAbort.abort();
-    window.removeEventListener("resize", onResize);
+    if (controller) controller.abort();
+    resizeObserver?.disconnect();
     window.removeEventListener("keydown", onKeydown);
+    if (creaseTimer) clearTimeout(creaseTimer);
 });
 </script>
 
 <template>
+    <!-- 沉浸阅读态隐藏全站顶栏，只留纸上书眉、书脚与桌面右下轻工具组（对齐 t05 R3） -->
     <AppShell hide-chrome>
-        <div class="reader-root novels-study-backdrop" :data-reading-mode="effectiveReadingMode">
-            <!-- 极简书眉操作栏 -->
-            <header class="reader-bar">
-                <div class="reader-bar__left">
-                    <RouterLink :to="novelsPagePath.work(workId)" class="reader-bar__back" data-reader-back>
-                        ← {{ work?.title ?? t("reader.backToWork") }}
-                    </RouterLink>
+        <div
+            ref="rootEl"
+            class="nr-root"
+            :class="{
+                'is-paged': isPaged,
+                'is-spread': effectiveSpread,
+                'is-drawer-open': drawerOpen,
+            }"
+            :style="{'--nr-size': `${prefs.fontSize}px`}"
+            data-reader-root
+        >
+            <div class="nr-lamp" aria-hidden="true" />
+
+            <!-- 加载与错误态 -->
+            <div v-if="loading" class="nr-center-state">
+                <span class="nr-muted">{{ t("common.loading") }}</span>
+            </div>
+
+            <div v-else-if="errorMsg || !chapter" class="nr-center-state">
+                <EmptyState
+                    icon-class="i-lucide-book-x"
+                    :title="errorMsg || t('errors.not_found')"
+                    description="该章节可能尚未发布、已撤回或作品访问权限已变更。"
+                >
+                    <template #action>
+                        <Button variant="primary" size="sm" @click="router.push(novelsPagePath.work(workId))">
+                            返回作品详情
+                        </Button>
+                    </template>
+                </EmptyState>
+            </div>
+
+            <!-- 正式阅读舞台 -->
+            <div v-else class="nr-viewport">
+                <div
+                    ref="scrollStageEl"
+                    class="nr-stage"
+                    :class="{'nr-stage--paged': isPaged, 'nr-stage--scroll': !isPaged}"
+                    @scroll.passive="onScrollStage"
+                >
+                    <!-- ==================== 模式 A：连续滚动（默认） ==================== -->
+                    <div v-if="!isPaged" class="nr-scroll-area">
+                        <Transition :name="chapterDirection === 'next' ? 'novels-ch-next' : 'novels-ch-prev'" mode="out-in">
+                            <article :key="chapter.id" class="nr-paper nr-paper--scroll novels-paper-sheet">
+                                <!-- 纸上书眉（30px）：左返作品，中/右卷名，390px 显示紧凑工具按钮 -->
+                                <header class="nr-running-head">
+                                    <RouterLink
+                                        :to="novelsPagePath.work(workId)"
+                                        class="nr-crumb-back"
+                                        data-reader-back-work
+                                    >
+                                        <span class="i-lucide-arrow-left nr-icon-xs" aria-hidden="true" />
+                                        <span>{{ workTitle }}</span>
+                                    </RouterLink>
+                                    <span class="nr-running-head__vol">
+                                        {{ chapterVolumeTitle || t(`chapterKind.${chapter.kind}` as const) }}
+                                    </span>
+                                    <div class="nr-mobile-tools" role="toolbar" aria-label="阅读工具">
+                                        <IconButton icon-class="i-lucide-list" size="sm" title="目录" aria-label="目录" @click="openTocDrawer" />
+                                        <IconButton
+                                            icon-class="i-lucide-message-square-text"
+                                            size="sm"
+                                            :variant="prefs.showBubbles ? 'accent' : 'default'"
+                                            :title="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                                            :aria-label="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                                            @click="toggleParagraphComments"
+                                        />
+                                        <Popover v-model:open="mobileSettingsOpen" align="end" label="阅读设置">
+                                            <template #trigger>
+                                                <Button variant="ghost" size="sm" class="nr-aa-btn">Aa</Button>
+                                            </template>
+                                            <div class="nr-settings-pop">
+                                                <div class="nr-settings-row">
+                                                    <span class="nr-settings-label">模式</span>
+                                                    <SegmentedControl :model-value="prefs.mode" :options="modeOptions" size="xs" aria-label="阅读模式" @update:model-value="onModeUpdate" />
+                                                </div>
+                                                <div class="nr-settings-row">
+                                                    <span class="nr-settings-label">字号</span>
+                                                    <SegmentedControl :model-value="prefs.fontSize" :options="fontSizeOptions" size="xs" aria-label="正文字号" @update:model-value="onFontSizeUpdate" />
+                                                </div>
+                                                <div class="nr-settings-row">
+                                                    <span class="nr-settings-label">章扉</span>
+                                                    <SegmentedControl :model-value="prefs.folio" :options="folioOptions" size="xs" aria-label="章扉版式" @update:model-value="onFolioUpdate" />
+                                                </div>
+                                            </div>
+                                        </Popover>
+                                    </div>
+                                </header>
+
+                                <!-- 双候选章扉 -->
+                                <ChapterFolio
+                                    :title="chapter.title"
+                                    :volume-title="chapterVolumeTitle"
+                                    :kind="chapter.kind"
+                                    :word-count="chapter.wordCount"
+                                    :published-at="chapter.publishedAt"
+                                    :version-no="chapter.versionNo"
+                                    :style-mode="prefs.folio"
+                                />
+
+                                <!-- 正文段落与去框化页边批注 -->
+                                <div class="nr-prose novels-prose" :style="{fontSize: `${prefs.fontSize}px`}" data-reader-blocks>
+                                    <template v-for="(block, idx) in chapter.blocks" :key="block.paragraphKey ?? `b-${idx}`">
+                                        <div v-if="block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
+                                            <span>*</span><span>*</span><span>*</span>
+                                        </div>
+
+                                        <div
+                                            v-else
+                                            class="nr-para"
+                                            :class="{
+                                                'nr-para--p': block.blockType === 'p',
+                                                'is-active': block.paragraphKey && activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph',
+                                                'is-mobile-picked': block.paragraphKey && mobileEmptyParagraphKey === block.paragraphKey,
+                                            }"
+                                            :data-paragraph-key="block.paragraphKey ?? undefined"
+                                            @click="onBlockClick(block)"
+                                        >
+                                            <SanitizedBlockHtml :html="block.renderedHtml" class="select-text" />
+
+                                            <!-- 手机端段尾淡底线角标（有评段落直开） -->
+                                            <button
+                                                v-if="prefs.showBubbles && block.commentable && block.paragraphKey && paragraphCount(block.paragraphKey) > 0"
+                                                type="button"
+                                                class="nr-inline-mark"
+                                                :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
+                                                :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
+                                                @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                            >
+                                                {{ paragraphCount(block.paragraphKey) }}
+                                            </button>
+
+                                            <!-- 桌面去框化页边批注（常态淡墨数字 + 短底线，0 评 hover 淡现 +，热区 28×28） -->
+                                            <div v-if="prefs.showBubbles && block.commentable && block.paragraphKey" class="nr-margin-rail nr-margin-rail--right">
+                                                <button
+                                                    v-if="paragraphCount(block.paragraphKey) > 0"
+                                                    type="button"
+                                                    class="nr-margin-num"
+                                                    :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
+                                                    :data-para-bubble="block.paragraphKey"
+                                                    :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
+                                                    @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                >
+                                                    <span>{{ paragraphCount(block.paragraphKey) }}</span>
+                                                </button>
+                                                <button
+                                                    v-else
+                                                    type="button"
+                                                    class="nr-margin-add"
+                                                    :data-para-bubble="block.paragraphKey"
+                                                    title="写这一段的评论"
+                                                    aria-label="写这一段的评论"
+                                                    @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                >
+                                                    <span class="i-lucide-plus nr-icon-2xs" aria-hidden="true" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <!-- 章末手笺 + 切章 + 章末评论 / 改稿前段评 -->
+                                <footer class="nr-ch-footer">
+                                    <aside v-if="chapter.authorNote" class="nr-note-card" aria-label="作者的话">
+                                        <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
+                                        <p class="nr-note-card__body select-text">{{ chapter.authorNote }}</p>
+                                    </aside>
+
+                                    <nav class="nr-ch-nav" aria-label="章节切换">
+                                        <button
+                                            type="button"
+                                            class="nr-ch-nav__btn"
+                                            :disabled="!prevChapter"
+                                            @click="prevChapter && navigateChapter(prevChapter.id, 'prev')"
+                                        >
+                                            <span class="i-lucide-arrow-left nr-icon-xs" aria-hidden="true" />
+                                            <span>{{ prevChapter ? `上一章 · ${prevChapter.title}` : "已是首章" }}</span>
+                                        </button>
+                                        <Button variant="ghost" size="sm" icon-class="i-lucide-list" @click="openTocDrawer">
+                                            {{ t("reader.toc") }}
+                                        </Button>
+                                        <button
+                                            type="button"
+                                            class="nr-ch-nav__btn nr-ch-nav__btn--right"
+                                            :disabled="!nextChapter"
+                                            @click="nextChapter && navigateChapter(nextChapter.id, 'next')"
+                                        >
+                                            <span>{{ nextChapter ? `下一章 · ${nextChapter.title}` : "已是最新章" }}</span>
+                                            <span class="i-lucide-arrow-right nr-icon-xs" aria-hidden="true" />
+                                        </button>
+                                    </nav>
+
+                                    <section class="nr-end-comments" aria-label="章末评论">
+                                        <Tabs v-model="endTab" :items="endTabs" size="sm" />
+                                        <div v-if="endTab === 'chapter'" class="nr-end-list">
+                                            <CommentThreadList
+                                                v-model:draft-value="chapterCommentDraft"
+                                                :threads="chapterThreads"
+                                                :total="chapterCommentsTotal"
+                                                :next-cursor="chapterCommentsCursor"
+                                                :loading="chapterCommentsLoading"
+                                                :loading-more="chapterCommentsLoadingMore"
+                                                :comments-enabled="commentsEnabled"
+                                                :work-author-id="workAuthorId"
+                                                :submitting="chapterCommentSubmitting"
+                                                :status-message="chapterCommentStatus"
+                                                :status-tone="chapterCommentStatusTone"
+                                                placeholder-text="写下读完这一章的想法…"
+                                                compact
+                                                @submit-thread="submitChapterComment"
+                                                @submit-reply="submitChapterReply"
+                                                @load-more="loadChapterComments(true)"
+                                                @delete-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.deleteComment(id))"
+                                                @toggle-pin="(p) => mutateCommentAndReload('chapter', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
+                                                @hide-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.hideComment(id))"
+                                                @admin-remove="(id) => mutateCommentAndReload('chapter', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                                                @login-with-draft="(d) => handleLoginWithDraft(`chapter:${chapter!.id}`, d)"
+                                            />
+                                        </div>
+                                        <div v-else class="nr-end-list">
+                                            <CommentThreadList
+                                                :threads="detachedThreads"
+                                                :total="detachedTotal"
+                                                :next-cursor="detachedCursor"
+                                                :loading="detachedLoading"
+                                                :loading-more="detachedLoadingMore"
+                                                :comments-enabled="false"
+                                                :work-author-id="workAuthorId"
+                                                :show-composer="false"
+                                                show-detached-quote
+                                                empty-title="暂无改稿前的段评"
+                                                compact
+                                                @load-more="loadDetachedComments(true)"
+                                                @delete-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.deleteComment(id))"
+                                                @hide-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.hideComment(id))"
+                                                @admin-remove="(id) => mutateCommentAndReload('detached', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                                            />
+                                        </div>
+                                    </section>
+                                </footer>
+
+                                <!-- 纸上书脚（30px） -->
+                                <footer class="nr-running-foot">
+                                    <span class="nr-running-foot__title">{{ chapter.title }}</span>
+                                    <div class="nr-foot-progress">
+                                        <span>{{ progressPercent }}%</span>
+                                        <div class="nr-progress-track" aria-hidden="true">
+                                            <span class="nr-progress-fill" :style="{width: `${progressPercent}%`}" />
+                                        </div>
+                                    </div>
+                                </footer>
+                            </article>
+                        </Transition>
+                    </div>
+
+                    <!-- ==================== 模式 B：横排分页（单页居中 vs 双页对开） ==================== -->
+                    <div v-else class="nr-paged-shell">
+                        <div class="nr-book-frame" :class="{'nr-book-frame--spread': effectiveSpread}">
+                            <button
+                                type="button"
+                                class="nr-edge-hit nr-edge-hit--left"
+                                :disabled="!canGoPrevPage"
+                                aria-label="上一页"
+                                title="上一页 (←)"
+                                @click="goPrevPage"
+                            >
+                                <span class="nr-edge-hit__badge">
+                                    <span class="i-lucide-chevron-left nr-icon-sm" aria-hidden="true" />
+                                </span>
+                            </button>
+
+                            <Transition :name="turnDirection === 'forward' ? 'novels-turn-forward' : 'novels-turn-backward'" mode="out-in">
+                                <article
+                                    :key="`${chapter.id}-${clampedPageIndex}-${effectiveSpread ? 'sp' : 'sg'}`"
+                                    class="nr-paper nr-paper--paged novels-paper-sheet"
+                                    :class="{'nr-paper--spread': effectiveSpread}"
+                                >
+                                    <!-- 双页书脊中缝折影 -->
+                                    <div
+                                        v-if="effectiveSpread"
+                                        class="nr-crease"
+                                        :class="{'is-pulsing': creasePulse}"
+                                        aria-hidden="true"
+                                    />
+
+                                    <header class="nr-running-head nr-running-head--paged">
+                                        <RouterLink :to="novelsPagePath.work(workId)" class="nr-crumb-back" data-reader-back-work>
+                                            <span class="i-lucide-arrow-left nr-icon-xs" aria-hidden="true" />
+                                            <span>{{ workTitle }}</span>
+                                        </RouterLink>
+                                        <span class="nr-running-head__vol">
+                                            {{ effectiveSpread ? chapter.title : (chapterVolumeTitle || chapter.title) }}
+                                        </span>
+                                        <div class="nr-mobile-tools" role="toolbar" aria-label="阅读工具">
+                                            <IconButton icon-class="i-lucide-list" size="sm" title="目录" aria-label="目录" @click="openTocDrawer" />
+                                            <IconButton
+                                                icon-class="i-lucide-message-square-text"
+                                                size="sm"
+                                                :variant="prefs.showBubbles ? 'accent' : 'default'"
+                                                :title="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                                                :aria-label="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                                                @click="toggleParagraphComments"
+                                            />
+                                            <Popover v-model:open="mobileSettingsOpen" align="end" label="阅读设置">
+                                                <template #trigger>
+                                                    <Button variant="ghost" size="sm" class="nr-aa-btn">Aa</Button>
+                                                </template>
+                                                <div class="nr-settings-pop">
+                                                    <div class="nr-settings-row">
+                                                        <span class="nr-settings-label">模式</span>
+                                                        <SegmentedControl :model-value="prefs.mode" :options="modeOptions" size="xs" aria-label="阅读模式" @update:model-value="onModeUpdate" />
+                                                    </div>
+                                                    <div class="nr-settings-row">
+                                                        <span class="nr-settings-label">字号</span>
+                                                        <SegmentedControl :model-value="prefs.fontSize" :options="fontSizeOptions" size="xs" aria-label="正文字号" @update:model-value="onFontSizeUpdate" />
+                                                    </div>
+                                                </div>
+                                            </Popover>
+                                        </div>
+                                    </header>
+
+                                    <div class="nr-paged-grid" :class="{'nr-paged-grid--spread': effectiveSpread}" data-reader-blocks>
+                                        <!-- 左页 / 单页 -->
+                                        <section class="nr-leaf">
+                                            <ChapterFolio
+                                                v-if="leftPage.showChapterHead"
+                                                :title="chapter.title"
+                                                :volume-title="chapterVolumeTitle"
+                                                :kind="chapter.kind"
+                                                :word-count="chapter.wordCount"
+                                                :published-at="chapter.publishedAt"
+                                                :version-no="chapter.versionNo"
+                                                :style-mode="prefs.folio"
+                                                compact
+                                            />
+                                            <div class="nr-prose nr-prose--paged novels-prose" :style="{fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}">
+                                                <template v-for="(block, idx) in leftPage.blocks" :key="block.paragraphKey ?? `l-${idx}`">
+                                                    <div v-if="block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
+                                                        <span>*</span><span>*</span><span>*</span>
+                                                    </div>
+                                                    <div
+                                                        v-else
+                                                        class="nr-para"
+                                                        :class="{'is-active': block.paragraphKey && activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
+                                                        :data-paragraph-key="block.paragraphKey ?? undefined"
+                                                        @click="onBlockClick(block)"
+                                                    >
+                                                        <SanitizedBlockHtml :html="block.renderedHtml" class="select-text" />
+                                                        <div
+                                                            v-if="prefs.showBubbles && block.commentable && block.paragraphKey"
+                                                            class="nr-margin-rail"
+                                                            :class="effectiveSpread ? 'nr-margin-rail--left' : 'nr-margin-rail--right'"
+                                                        >
+                                                            <button
+                                                                v-if="paragraphCount(block.paragraphKey) > 0"
+                                                                type="button"
+                                                                class="nr-margin-num"
+                                                                :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
+                                                                :data-para-bubble="block.paragraphKey"
+                                                                :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
+                                                                @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                            >
+                                                                <span>{{ paragraphCount(block.paragraphKey) }}</span>
+                                                            </button>
+                                                            <button
+                                                                v-else
+                                                                type="button"
+                                                                class="nr-margin-add"
+                                                                :data-para-bubble="block.paragraphKey"
+                                                                title="写这一段的评论"
+                                                                aria-label="写这一段的评论"
+                                                                @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                            >
+                                                                <span class="i-lucide-plus nr-icon-2xs" aria-hidden="true" />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                            <aside v-if="leftPage.showChapterEnd && chapter.authorNote" class="nr-note-card nr-note-card--compact">
+                                                <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
+                                                <p class="nr-note-card__body">{{ chapter.authorNote }}</p>
+                                            </aside>
+                                        </section>
+
+                                        <!-- 右页（双页对开） -->
+                                        <section v-if="effectiveSpread" class="nr-leaf">
+                                            <template v-if="rightPage">
+                                                <div class="nr-prose nr-prose--paged novels-prose" :style="{fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}">
+                                                    <template v-for="(block, idx) in rightPage.blocks" :key="block.paragraphKey ?? `r-${idx}`">
+                                                        <div v-if="block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
+                                                            <span>*</span><span>*</span><span>*</span>
+                                                        </div>
+                                                        <div
+                                                            v-else
+                                                            class="nr-para"
+                                                            :class="{'is-active': block.paragraphKey && activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
+                                                            :data-paragraph-key="block.paragraphKey ?? undefined"
+                                                        >
+                                                            <SanitizedBlockHtml :html="block.renderedHtml" class="select-text" />
+                                                            <div v-if="prefs.showBubbles && block.commentable && block.paragraphKey" class="nr-margin-rail nr-margin-rail--right">
+                                                                <button
+                                                                    v-if="paragraphCount(block.paragraphKey) > 0"
+                                                                    type="button"
+                                                                    class="nr-margin-num"
+                                                                    :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
+                                                                    :data-para-bubble="block.paragraphKey"
+                                                                    :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
+                                                                    @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                                >
+                                                                    <span>{{ paragraphCount(block.paragraphKey) }}</span>
+                                                                </button>
+                                                                <button
+                                                                    v-else
+                                                                    type="button"
+                                                                    class="nr-margin-add"
+                                                                    :data-para-bubble="block.paragraphKey"
+                                                                    title="写这一段的评论"
+                                                                    aria-label="写这一段的评论"
+                                                                    @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                                >
+                                                                    <span class="i-lucide-plus nr-icon-2xs" aria-hidden="true" />
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                                <aside v-if="rightPage.showChapterEnd && chapter.authorNote" class="nr-note-card nr-note-card--compact">
+                                                    <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
+                                                    <p class="nr-note-card__body">{{ chapter.authorNote }}</p>
+                                                </aside>
+                                            </template>
+                                            <div v-else class="nr-colophon">
+                                                <div class="nr-colophon__orn" aria-hidden="true">◆</div>
+                                                <p class="nr-colophon__label">本章完 · 共 {{ chapter.wordCount.toLocaleString("zh-CN") }} 字</p>
+                                                <Button
+                                                    v-if="nextChapter"
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    icon-class="i-lucide-arrow-right"
+                                                    @click="navigateChapter(nextChapter.id, 'next')"
+                                                >
+                                                    翻至 {{ nextChapter.title }}
+                                                </Button>
+                                            </div>
+                                        </section>
+                                    </div>
+
+                                    <footer class="nr-running-foot nr-running-foot--paged">
+                                        <span class="nr-page-num">第 {{ pageLabel }} 页</span>
+                                        <div class="nr-paged-controls">
+                                            <button type="button" class="nr-foot-btn" :disabled="!canGoPrevPage" @click="goPrevPage">
+                                                <span class="i-lucide-chevron-left nr-icon-xs" aria-hidden="true" />
+                                                <span>{{ clampedPageIndex === 0 && prevChapter ? "上一章" : "上一页" }}</span>
+                                            </button>
+                                            <div class="nr-progress-track nr-progress-track--wide" aria-hidden="true">
+                                                <span class="nr-progress-fill" :style="{width: `${progressPercent}%`}" />
+                                            </div>
+                                            <button type="button" class="nr-foot-btn" :disabled="!canGoNextPage" @click="goNextPage">
+                                                <span>{{ clampedPageIndex + stepSize >= pageChunks.length && nextChapter ? "下一章" : "下一页" }}</span>
+                                                <span class="i-lucide-chevron-right nr-icon-xs" aria-hidden="true" />
+                                            </button>
+                                        </div>
+                                        <span class="nr-page-num">{{ progressPercent }}%</span>
+                                    </footer>
+                                </article>
+                            </Transition>
+
+                            <button
+                                type="button"
+                                class="nr-edge-hit nr-edge-hit--right"
+                                :disabled="!canGoNextPage"
+                                aria-label="下一页"
+                                title="下一页 (→)"
+                                @click="goNextPage"
+                            >
+                                <span class="nr-edge-hit__badge">
+                                    <span class="i-lucide-chevron-right nr-icon-sm" aria-hidden="true" />
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- ==================== 停靠段评 / 改稿前 / 目录抽屉（底面 --bg-sidebar，零位移 409 底轨） ==================== -->
+                    <aside
+                        v-if="drawerOpen"
+                        class="nr-drawer"
+                        :aria-label="drawerMode === 'toc' ? '章节目录' : '段落评论'"
+                        data-reader-paragraph-drawer
+                    >
+                        <header class="nr-drawer__head">
+                            <div class="nr-drawer__title-group">
+                                <span class="nr-drawer__title">
+                                    {{
+                                        drawerMode === "toc"
+                                            ? t("reader.toc")
+                                            : drawerMode === "detached"
+                                                ? "改稿前段评"
+                                                : t("reader.paragraphDrawerTitle")
+                                    }}
+                                </span>
+                                <span v-if="drawerMode === 'paragraph'" class="nr-drawer__count">
+                                    {{ paraTotal }}
+                                </span>
+                                <span v-else-if="drawerMode === 'detached'" class="nr-drawer__count">
+                                    {{ detachedCount }}
+                                </span>
+                            </div>
+                            <div class="nr-drawer__head-right">
+                                <button
+                                    v-if="drawerMode === 'paragraph' && detachedCount > 0"
+                                    type="button"
+                                    class="nr-drawer__switch"
+                                    @click="openDetachedDrawer"
+                                >
+                                    改稿前 {{ detachedCount }}
+                                </button>
+                                <button
+                                    v-else-if="drawerMode === 'detached' && activeParagraphKey"
+                                    type="button"
+                                    class="nr-drawer__switch"
+                                    @click="drawerMode = 'paragraph'"
+                                >
+                                    返回本段
+                                </button>
+                                <IconButton icon-class="i-lucide-x" size="sm" aria-label="关闭面板" title="关闭面板" @click="closeDrawer" />
+                            </div>
+                        </header>
+
+                        <div class="nr-drawer__body">
+                            <!-- 目录列表 -->
+                            <template v-if="drawerMode === 'toc'">
+                                <div v-for="group in tocVolumeGroups" :key="group.key" class="nr-toc-group">
+                                    <div class="nr-toc-group__title">{{ group.title }}</div>
+                                    <button
+                                        v-for="ch in group.chapters"
+                                        :key="ch.id"
+                                        type="button"
+                                        class="nr-toc-item"
+                                        :class="{'is-active': ch.id === chapter.id}"
+                                        @click="navigateChapter(ch.id, 'next')"
+                                    >
+                                        <span class="nr-toc-item__title">{{ ch.title }}</span>
+                                        <span class="nr-toc-item__words">{{ ch.wordCount.toLocaleString("zh-CN") }} 字</span>
+                                    </button>
+                                </div>
+                            </template>
+
+                            <!-- 改稿前段评 -->
+                            <template v-else-if="drawerMode === 'detached'">
+                                <CommentThreadList
+                                    :threads="detachedThreads"
+                                    :total="detachedTotal"
+                                    :next-cursor="detachedCursor"
+                                    :loading="detachedLoading"
+                                    :loading-more="detachedLoadingMore"
+                                    :comments-enabled="false"
+                                    :work-author-id="workAuthorId"
+                                    :show-composer="false"
+                                    show-detached-quote
+                                    empty-title="暂无改稿前的段评"
+                                    compact
+                                    @load-more="loadDetachedComments(true)"
+                                    @delete-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.deleteComment(id))"
+                                    @hide-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.hideComment(id))"
+                                    @admin-remove="(id) => mutateCommentAndReload('detached', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                                />
+                            </template>
+
+                            <!-- 当前段评列表（发表框在下方常驻底区） -->
+                            <template v-else>
+                                <blockquote v-if="activeBlock" class="nr-quote-mini">
+                                    <span>{{ plainQuoteOf(activeBlock) }}</span>
+                                </blockquote>
+
+                                <CommentThreadList
+                                    :threads="paraThreads"
+                                    :total="paraTotal"
+                                    :next-cursor="paraCursor"
+                                    :loading="paraLoading"
+                                    :loading-more="paraLoadingMore"
+                                    :comments-enabled="commentsEnabled"
+                                    :work-author-id="workAuthorId"
+                                    :show-composer="false"
+                                    empty-title="这一段还没有评论"
+                                    empty-description="在下方写下第一条批注，与其他读者并读交流。"
+                                    compact
+                                    @submit-reply="submitParagraphReply"
+                                    @load-more="activeParagraphKey && loadParagraphComments(activeParagraphKey, true)"
+                                    @delete-comment="(id) => mutateCommentAndReload('para', () => ctx.api.deleteComment(id))"
+                                    @toggle-pin="(p) => mutateCommentAndReload('para', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
+                                    @hide-comment="(id) => mutateCommentAndReload('para', () => ctx.api.hideComment(id))"
+                                    @admin-remove="(id) => mutateCommentAndReload('para', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                                />
+                            </template>
+                        </div>
+
+                        <!-- 段评底部发表区 + 常驻 44px 零位移状态底轨（常态 vs 409 revision_outdated 原位替换） -->
+                        <footer v-if="drawerMode === 'paragraph'" class="nr-composer">
+                            <template v-if="!commentsEnabled">
+                                <div class="nr-composer__foot">
+                                    <span class="nr-composer__ver">{{ t("work.commentsClosed") }}</span>
+                                </div>
+                            </template>
+                            <template v-else>
+                                <div class="nr-composer__input">
+                                    <Textarea
+                                        v-model="paraDraft"
+                                        :rows="2"
+                                        placeholder="写下对这一段的评论…"
+                                        data-comment-input
+                                    />
+                                </div>
+                                <div
+                                    class="nr-composer__foot"
+                                    :class="{
+                                        'nr-composer__foot--warning': paraOutdated || (paraStatusTone === 'warning' && paraStatus),
+                                        'nr-composer__foot--danger': paraStatusTone === 'error' && paraStatus,
+                                    }"
+                                    :role="paraOutdated ? 'alert' : 'status'"
+                                    aria-live="polite"
+                                >
+                                    <template v-if="paraOutdated">
+                                        <span class="nr-composer__warn">
+                                            <span class="i-lucide-alert-triangle nr-icon-xs" aria-hidden="true" />
+                                            <span>章节刚更新 · 草稿已保留</span>
+                                        </span>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            class="nr-compact-btn"
+                                            data-reader-refresh-revision
+                                            @click="refreshAfterOutdated"
+                                        >
+                                            刷新并保留
+                                        </Button>
+                                    </template>
+                                    <template v-else-if="ctx.sessionState.value === 'anonymous'">
+                                        <span class="nr-composer__ver">{{ t("session.loginToContinue") }}</span>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            data-comment-login
+                                            @click="handleLoginWithDraft(`para:${chapter.id}:${activeParagraphKey}`, paraDraft)"
+                                        >
+                                            {{ t("brand.login") }}
+                                        </Button>
+                                    </template>
+                                    <template v-else-if="ctx.sessionState.value !== 'authenticated'">
+                                        <span class="nr-composer__ver">{{ t("session.consentDesc") }}</span>
+                                    </template>
+                                    <template v-else>
+                                        <span v-if="paraStatus" class="nr-composer__status">{{ paraStatus }}</span>
+                                        <span v-else class="nr-composer__ver">第 {{ chapter.versionNo }} 版</span>
+                                        <Button
+                                            variant="primary"
+                                            size="sm"
+                                            :disabled="paraSubmitting || !paraDraft.trim()"
+                                            data-comment-submit
+                                            @click="submitParagraphComment"
+                                        >
+                                            {{ paraSubmitting ? t("common.saving") : t("reader.submitComment") }}
+                                        </Button>
+                                    </template>
+                                </div>
+                            </template>
+                        </footer>
+                    </aside>
                 </div>
 
-                <div class="reader-bar__right">
-                    <Button variant="ghost" size="sm" data-reader-toc-btn @click="openTocDrawer">
-                        {{ t("reader.toc") }}
-                    </Button>
-                    <Button
-                        v-if="effectiveReadingMode !== 'scroll'"
-                        variant="ghost"
+                <!-- 桌面右下角克制轻工具组（唯一浮层玻璃，抽屉打开时自动退让） -->
+                <div class="nr-float-tools nb-ui-popover-surface" role="toolbar" aria-label="阅读工具">
+                    <IconButton icon-class="i-lucide-list" size="sm" title="目录" aria-label="目录" @click="openTocDrawer" />
+                    <IconButton
+                        icon-class="i-lucide-message-square-text"
                         size="sm"
-                        data-reader-chapter-comments-btn
-                        @click="openChapterCommentsDrawer"
-                    >
-                        {{ t("reader.chapterCommentsTab") }}（{{ chapterCommentsTotal }}）
-                    </Button>
-                    <Button
-                        v-if="detachedCount > 0"
-                        variant="ghost"
+                        :variant="prefs.showBubbles ? 'accent' : 'default'"
+                        :title="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                        :aria-label="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                        @click="toggleParagraphComments"
+                    />
+                    <IconButton
+                        :icon-class="isPaged ? 'i-lucide-scroll-text' : 'i-lucide-book-open'"
                         size="sm"
-                        @click="openDetachedDrawer"
-                    >
-                        历史段评（{{ detachedCount }}）
-                    </Button>
-
-                    <!-- 桌面与移动端共用同一份 Aa 阅读设置（滚动/单页/对开、居中/左齐双章扉、字号、段评开关） -->
-                    <Popover v-model:open="settingsOpen" side="bottom" align="end">
+                        :variant="isPaged ? 'accent' : 'default'"
+                        :title="isPaged ? '切回连续滚动' : '切到横排翻页'"
+                        :aria-label="isPaged ? '切回连续滚动' : '切到横排翻页'"
+                        @click="onModeUpdate(isPaged ? 'scroll' : 'paged-spread')"
+                    />
+                    <Popover v-model:open="settingsOpen" align="end" side="top" label="阅读设置">
                         <template #trigger>
-                            <Button variant="subtle" size="sm" data-reader-aa-btn>Aa</Button>
+                            <Button variant="ghost" size="sm" class="nr-aa-btn" data-reader-settings>Aa</Button>
                         </template>
-                        <div class="reader-settings-panel" data-reader-settings>
-                            <div class="reader-setting-row">
-                                <span class="reader-setting-label">{{ t("reader.modeLabel") }}</span>
-                                <SegmentedControl
-                                    :model-value="readingMode"
-                                    :options="modeOptions"
-                                    size="sm"
-                                    @update:model-value="setMode"
-                                />
+                        <div class="nr-settings-pop">
+                            <div class="nr-settings-row">
+                                <span class="nr-settings-label">模式</span>
+                                <SegmentedControl :model-value="prefs.mode" :options="modeOptions" size="xs" aria-label="阅读模式" @update:model-value="onModeUpdate" />
                             </div>
-                            <div class="reader-setting-row">
-                                <span class="reader-setting-label">{{ t("reader.folioLabel") }}</span>
-                                <SegmentedControl
-                                    :model-value="folioStyle"
-                                    :options="folioOptions"
-                                    size="sm"
-                                    @update:model-value="setFolio"
-                                />
+                            <div class="nr-settings-row">
+                                <span class="nr-settings-label">字号</span>
+                                <SegmentedControl :model-value="prefs.fontSize" :options="fontSizeOptions" size="xs" aria-label="正文字号" @update:model-value="onFontSizeUpdate" />
                             </div>
-                            <div class="reader-setting-row">
-                                <span class="reader-setting-label">{{ t("reader.fontSizeLabel") }}</span>
-                                <SegmentedControl
-                                    :model-value="fontSize"
-                                    :options="fontSizeOptions"
-                                    size="sm"
-                                    @update:model-value="setFontSize"
-                                />
-                            </div>
-                            <div class="reader-setting-row">
-                                <span class="reader-setting-label">{{ t("reader.bubblesLabel") }}</span>
-                                <SegmentedControl
-                                    :model-value="showBubbles ? 'on' : 'off'"
-                                    :options="bubbleOptions"
-                                    size="sm"
-                                    @update:model-value="setBubbles"
-                                />
+                            <div class="nr-settings-row">
+                                <span class="nr-settings-label">章扉</span>
+                                <SegmentedControl :model-value="prefs.folio" :options="folioOptions" size="xs" aria-label="章扉版式" @update:model-value="onFolioUpdate" />
                             </div>
                         </div>
                     </Popover>
                 </div>
-            </header>
 
-            <div class="reader-stage">
-                <p v-if="loading" class="reader-loading">{{ t("common.loading") }}</p>
-                <EmptyState
-                    v-else-if="errorMsg || !chapter || !work"
-                    :title="errorMsg || t('errors.not_found')"
-                >
-                    <template #action>
-                        <Button variant="primary" size="sm" @click="router.push(novelsPagePath.work(workId))">
-                            {{ t("reader.backToWork") }}
-                        </Button>
-                    </template>
-                </EmptyState>
-
-                <template v-else>
-                    <!-- 隐藏测量容器：按当前阅读字号与实际排版宽度测量每块像素高度（I8） -->
-                    <div
-                        ref="measureRef"
-                        class="reader-measure-box"
-                        :style="{fontSize: `${fontSize}px`}"
-                        aria-hidden="true"
-                    >
-                        <div
-                            v-for="(block, idx) in chapter.blocks"
-                            :key="idx"
-                            :data-measure-index="idx"
-                            class="reader-measure-item"
-                        >
-                            <SanitizedBlockHtml :html="block.renderedHtml" />
-                        </div>
-                    </div>
-
-                    <!-- 1. 连续滚动模式（默认） -->
-                    <article
-                        v-if="effectiveReadingMode === 'scroll'"
-                        class="reader-paper novels-paper-sheet"
-                        :style="{fontSize: `${fontSize}px`}"
-                        data-reader-scroll
-                    >
-                        <div class="reader-running-head">
-                            <span>{{ work.title }}</span>
-                            <span>{{ chapter.title }}</span>
-                        </div>
-
-                        <ChapterFolio
-                            :style-mode="folioStyle"
-                            :chapter-number="currentChapterIndex + 1"
-                            :title="chapter.title"
-                            :word-count="chapter.wordCount"
-                            :published-at="chapter.publishedAt"
-                        />
-
-                        <div class="reader-blocks">
-                            <div
-                                v-for="(block, idx) in chapter.blocks"
-                                :key="block.paragraphKey ?? `blk-${idx}`"
-                                class="reader-block-row"
-                                :class="{'reader-block-row--active': block.paragraphKey !== null && activeParagraphKey === block.paragraphKey && drawerOpen}"
-                                :data-paragraph-key="block.paragraphKey ?? undefined"
-                                @click="onBlockTapMobile(block)"
-                            >
-                                <div class="reader-block-content">
-                                    <SanitizedBlockHtml :html="block.renderedHtml" />
-                                </div>
-
-                                <!-- 页边批注按钮：有评显示数字（>=28x28 桌面，>=24x24 手机），0 评支持悬停/键盘聚焦/手机轻点两段式 -->
-                                <div
-                                    v-if="showBubbles && block.paragraphKey"
-                                    class="reader-margin-slot"
-                                    :class="{
-                                        'reader-margin-slot--has-count': (paragraphCounts[block.paragraphKey] ?? 0) > 0,
-                                        'reader-margin-slot--revealed': mobileEmptyTapKey === block.paragraphKey,
-                                    }"
-                                >
-                                    <button
-                                        type="button"
-                                        class="reader-bubble-btn"
-                                        :aria-label="(paragraphCounts[block.paragraphKey] ?? 0) > 0 ? `查看段落评论（${paragraphCounts[block.paragraphKey]} 条）` : t('reader.writeParagraphComment')"
-                                        :data-para-bubble="block.paragraphKey"
-                                        @click.stop="openParagraphDrawer(block)"
-                                    >
-                                        <span v-if="(paragraphCounts[block.paragraphKey] ?? 0) > 0" class="tabular-nums">
-                                            {{ paragraphCounts[block.paragraphKey] }}
-                                        </span>
-                                        <span v-else>+</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <section v-if="chapter.authorNote" class="reader-author-note">
-                            <h2 class="reader-author-note__title">{{ t("reader.authorNoteTitle") }}</h2>
-                            <p class="reader-author-note__body">{{ chapter.authorNote }}</p>
-                        </section>
-
-                        <nav class="reader-chapter-nav" aria-label="章节切换">
-                            <Button
-                                variant="secondary"
-                                :disabled="!prevChapter"
-                                data-reader-prev-chapter
-                                @click="prevChapter && router.push(novelsPagePath.chapter(work.id, prevChapter.id))"
-                            >
-                                ← {{ prevChapter ? prevChapter.title : t("reader.prevChapter") }}
-                            </Button>
-                            <Button
-                                variant="primary"
-                                :disabled="!nextChapter"
-                                data-reader-next-chapter
-                                @click="nextChapter && router.push(novelsPagePath.chapter(work.id, nextChapter.id))"
-                            >
-                                {{ nextChapter ? nextChapter.title : t("reader.nextChapter") }} →
-                            </Button>
-                        </nav>
-
-                        <!-- 章末评论区：Tabs 切换章节评论与改稿前历史段评 -->
-                        <section class="reader-end-comments">
-                            <Tabs v-model="endCommentTab" :items="endCommentTabs" />
-                            <div class="reader-end-comments__body">
-                                <CommentThreadList
-                                    v-if="endCommentTab === 'chapter'"
-                                    v-model:draft-value="chapterDraft"
-                                    :threads="chapterThreads"
-                                    :total="chapterCommentsTotal"
-                                    :next-cursor="chapterCursor"
-                                    :comments-enabled="work.commentsEnabled"
-                                    :work-author-id="work.author.id"
-                                    :submitting="chapterSubmitting"
-                                    :status-message="chapterStatus"
-                                    :status-tone="chapterStatusTone"
-                                    @submit-thread="submitChapterComment"
-                                    @submit-reply="submitChapterOrDetachedReply"
-                                    @load-more="loadMoreChapterComments"
-                                    @delete-comment="(id) => handleCommentAction('delete', id, 'chapter')"
-                                    @toggle-pin="({commentId, pinned}) => handleCommentAction(pinned ? 'unpin' : 'pin', commentId, 'chapter')"
-                                    @hide-comment="(id) => handleCommentAction('hide', id, 'chapter')"
-                                    @admin-remove="(id) => handleCommentAction('adminRemove', id, 'chapter')"
-                                    @login-with-draft="loginFromChapter"
-                                />
-                                <CommentThreadList
-                                    v-else
-                                    :threads="detachedThreads"
-                                    :total="detachedCount"
-                                    :next-cursor="detachedCursor"
-                                    :comments-enabled="work.commentsEnabled"
-                                    :work-author-id="work.author.id"
-                                    :allow-new-thread="false"
-                                    @submit-reply="submitChapterOrDetachedReply"
-                                    @load-more="loadMoreDetachedComments"
-                                    @delete-comment="(id) => handleCommentAction('delete', id, 'chapter')"
-                                    @hide-comment="(id) => handleCommentAction('hide', id, 'chapter')"
-                                    @admin-remove="(id) => handleCommentAction('adminRemove', id, 'chapter')"
-                                />
-                            </div>
-                        </section>
-                    </article>
-
-                    <!-- 2. 横排分页模式（单页居中 / 宽屏双页对开） -->
-                    <div
-                        v-else
-                        class="reader-paged-wrap"
-                        :class="`reader-paged-wrap--${effectiveReadingMode}`"
-                        :style="{fontSize: `${fontSize}px`}"
-                        data-reader-paged
-                    >
-                        <button
-                            type="button"
-                            class="reader-edge-turn reader-edge-turn--left"
-                            :aria-label="t('reader.prevPage')"
-                            data-reader-prev-page
-                            @click="stepBackward"
-                        >
-                            ‹
-                        </button>
-
-                        <Transition :name="turnDirection === 'forward' ? 'novels-turn-forward' : 'novels-turn-backward'" mode="out-in">
-                            <!-- 双页对开：左页批注在左外页白，右页批注在右外页白 -->
-                            <div
-                                v-if="effectiveReadingMode === 'paged-spread' && currentSpread"
-                                :key="`spread-${chapter.id}-${currentSpreadIndex}`"
-                                class="reader-spread novels-paper-sheet"
-                                data-reader-spread
-                            >
-                                <section class="reader-leaf reader-leaf--left">
-                                    <div class="reader-running-head">
-                                        <span>{{ work.title }}</span>
-                                        <span class="tabular-nums">{{ currentSpread.left.pageNumber }} / {{ pages.length }}</span>
-                                    </div>
-                                    <ChapterFolio
-                                        v-if="currentSpread.left.hasFolio"
-                                        :style-mode="folioStyle"
-                                        :chapter-number="currentChapterIndex + 1"
-                                        :title="chapter.title"
-                                        :word-count="chapter.wordCount"
-                                        :published-at="chapter.publishedAt"
-                                    />
-                                    <div class="reader-blocks">
-                                        <div
-                                            v-for="(item, idx) in currentSpread.left.items"
-                                            :key="`${item.blockIndex}-${idx}`"
-                                            class="reader-block-row reader-block-row--margin-left"
-                                        >
-                                            <div
-                                                v-if="showBubbles && item.block.paragraphKey && !item.isContinuation"
-                                                class="reader-margin-slot reader-margin-slot--left"
-                                                :class="{'reader-margin-slot--has-count': (paragraphCounts[item.block.paragraphKey] ?? 0) > 0}"
-                                            >
-                                                <button
-                                                    type="button"
-                                                    class="reader-bubble-btn"
-                                                    @click="openParagraphDrawer(item.block)"
-                                                >
-                                                    {{ (paragraphCounts[item.block.paragraphKey] ?? 0) || "+" }}
-                                                </button>
-                                            </div>
-                                            <div class="reader-block-content">
-                                                <SanitizedBlockHtml :html="item.sliceHtml ?? item.block.renderedHtml" />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </section>
-
-                                <div class="reader-crease" aria-hidden="true" />
-
-                                <section class="reader-leaf reader-leaf--right">
-                                    <template v-if="currentSpread.right">
-                                        <div class="reader-running-head">
-                                            <span>{{ chapter.title }}</span>
-                                            <span class="tabular-nums">{{ currentSpread.right.pageNumber }} / {{ pages.length }}</span>
-                                        </div>
-                                        <div class="reader-blocks">
-                                            <div
-                                                v-for="(item, idx) in currentSpread.right.items"
-                                                :key="`${item.blockIndex}-${idx}`"
-                                                class="reader-block-row"
-                                            >
-                                                <div class="reader-block-content">
-                                                    <SanitizedBlockHtml :html="item.sliceHtml ?? item.block.renderedHtml" />
-                                                </div>
-                                                <div
-                                                    v-if="showBubbles && item.block.paragraphKey && !item.isContinuation"
-                                                    class="reader-margin-slot"
-                                                    :class="{'reader-margin-slot--has-count': (paragraphCounts[item.block.paragraphKey] ?? 0) > 0}"
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        class="reader-bubble-btn"
-                                                        @click="openParagraphDrawer(item.block)"
-                                                    >
-                                                        {{ (paragraphCounts[item.block.paragraphKey] ?? 0) || "+" }}
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </template>
-                                    <div v-else class="reader-leaf-end">
-                                        <p class="reader-leaf-end__hint">本章完</p>
-                                        <Button
-                                            v-if="nextChapter"
-                                            variant="primary"
-                                            size="sm"
-                                            @click="stepForward"
-                                        >
-                                            下一章：{{ nextChapter.title }}
-                                        </Button>
-                                    </div>
-                                </section>
-                            </div>
-
-                            <!-- 单页居中（手机恒单页、窄屏或开抽屉退单页） -->
-                            <article
-                                v-else-if="currentSinglePage"
-                                :key="`single-${chapter.id}-${pageIndex}`"
-                                class="reader-single-page novels-paper-sheet"
-                                data-reader-single-page
-                            >
-                                <div class="reader-running-head">
-                                    <span>{{ chapter.title }}</span>
-                                    <span class="tabular-nums" data-reader-page-num>
-                                        {{ t("reader.pageIndicator", {current: currentSinglePage.pageNumber, total: pages.length}) }}
-                                    </span>
-                                </div>
-                                <ChapterFolio
-                                    v-if="currentSinglePage.hasFolio"
-                                    :style-mode="folioStyle"
-                                    :chapter-number="currentChapterIndex + 1"
-                                    :title="chapter.title"
-                                    :word-count="chapter.wordCount"
-                                    :published-at="chapter.publishedAt"
-                                />
-                                <div class="reader-blocks">
-                                    <div
-                                        v-for="(item, idx) in currentSinglePage.items"
-                                        :key="`${item.blockIndex}-${idx}`"
-                                        class="reader-block-row"
-                                        @click="onBlockTapMobile(item.block)"
-                                    >
-                                        <div class="reader-block-content">
-                                            <SanitizedBlockHtml :html="item.sliceHtml ?? item.block.renderedHtml" />
-                                        </div>
-                                        <div
-                                            v-if="showBubbles && item.block.paragraphKey && !item.isContinuation"
-                                            class="reader-margin-slot"
-                                            :class="{
-                                                'reader-margin-slot--has-count': (paragraphCounts[item.block.paragraphKey] ?? 0) > 0,
-                                                'reader-margin-slot--revealed': mobileEmptyTapKey === item.block.paragraphKey,
-                                            }"
-                                        >
-                                            <button
-                                                type="button"
-                                                class="reader-bubble-btn"
-                                                @click.stop="openParagraphDrawer(item.block)"
-                                            >
-                                                {{ (paragraphCounts[item.block.paragraphKey] ?? 0) || "+" }}
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </article>
-                        </Transition>
-
-                        <button
-                            type="button"
-                            class="reader-edge-turn reader-edge-turn--right"
-                            :aria-label="t('reader.nextPage')"
-                            data-reader-next-page
-                            @click="stepForward"
-                        >
-                            ›
-                        </button>
-                    </div>
-                </template>
+                <!-- 390px 手机端轻点 0 评论段底部两段式确认条 -->
+                <div v-if="mobileSelectedBlock && mobileSelectedBlock.paragraphKey" class="nr-mobile-tapbar" data-mobile-tapbar>
+                    <span class="nr-mobile-tapbar__quote">{{ plainQuoteOf(mobileSelectedBlock) }}</span>
+                    <Button variant="primary" size="sm" @click="openParagraphDrawer(mobileSelectedBlock.paragraphKey)">
+                        写段评
+                    </Button>
+                    <IconButton icon-class="i-lucide-x" size="sm" aria-label="取消选中" title="取消选中" @click="mobileEmptyParagraphKey = null" />
+                </div>
             </div>
-
-            <!-- 复用 nb-ui SidePanel 承担段评 / 历史段评 / 目录抽屉（带焦点回位、Esc 关闭） -->
-            <SidePanel
-                :open="drawerOpen"
-                :label="
-                    drawerKind === 'paragraph'
-                        ? t('reader.paragraphDrawerTitle')
-                        : drawerKind === 'detached'
-                          ? t('reader.detachedCommentsTab', {count: detachedCount})
-                          : drawerKind === 'chapter'
-                            ? t('reader.chapterCommentsTab')
-                            : t('reader.toc')
-                "
-                width="420px"
-                @update:open="drawerOpen = $event"
-            >
-                <div v-if="drawerKind === 'toc' && toc && work" class="drawer-toc">
-                    <ul class="drawer-toc__list">
-                        <li v-for="ch in allPublishedChapters" :key="ch.id">
-                            <RouterLink
-                                :to="novelsPagePath.chapter(work.id, ch.id)"
-                                class="drawer-toc__item"
-                                :class="{'drawer-toc__item--active': ch.id === chapterId}"
-                                @click="drawerOpen = false"
-                            >
-                                <span>{{ ch.title }}</span>
-                                <span class="tabular-nums">{{ ch.wordCount }} 字</span>
-                            </RouterLink>
-                        </li>
-                    </ul>
-                </div>
-
-                <div v-else-if="drawerKind === 'detached' && work" class="drawer-body">
-                    <CommentThreadList
-                        :threads="detachedThreads"
-                        :total="detachedCount"
-                        :next-cursor="detachedCursor"
-                        :comments-enabled="work.commentsEnabled"
-                        :work-author-id="work.author.id"
-                        :allow-new-thread="false"
-                        @submit-reply="submitChapterOrDetachedReply"
-                        @load-more="loadMoreDetachedComments"
-                        @delete-comment="(id) => handleCommentAction('delete', id, 'chapter')"
-                        @hide-comment="(id) => handleCommentAction('hide', id, 'chapter')"
-                        @admin-remove="(id) => handleCommentAction('adminRemove', id, 'chapter')"
-                    />
-                </div>
-
-                <div v-else-if="drawerKind === 'chapter' && work" class="drawer-body">
-                    <CommentThreadList
-                        v-model:draft-value="chapterDraft"
-                        :threads="chapterThreads"
-                        :total="chapterCommentsTotal"
-                        :next-cursor="chapterCursor"
-                        :comments-enabled="work.commentsEnabled"
-                        :work-author-id="work.author.id"
-                        :submitting="chapterSubmitting"
-                        :status-message="chapterStatus"
-                        :status-tone="chapterStatusTone"
-                        @submit-thread="submitChapterComment"
-                        @submit-reply="submitChapterOrDetachedReply"
-                        @load-more="loadMoreChapterComments"
-                        @delete-comment="(id) => handleCommentAction('delete', id, 'chapter')"
-                        @toggle-pin="({commentId, pinned}) => handleCommentAction(pinned ? 'unpin' : 'pin', commentId, 'chapter')"
-                        @hide-comment="(id) => handleCommentAction('hide', id, 'chapter')"
-                        @admin-remove="(id) => handleCommentAction('adminRemove', id, 'chapter')"
-                        @login-with-draft="loginFromChapter"
-                    />
-                </div>
-
-                <div v-else-if="work" class="drawer-body" data-reader-paragraph-drawer>
-                    <blockquote v-if="activeParagraphQuote" class="drawer-quote">
-                        {{ activeParagraphQuote }}
-                    </blockquote>
-
-                    <!-- 固定高度 44px 状态轨，专门承载 409 revision_outdated 刷新操作，零位移 -->
-                    <div class="drawer-fixed-rail" :data-outdated="revisionOutdated">
-                        <template v-if="revisionOutdated">
-                            <span class="drawer-fixed-rail__text">{{ t("reader.revisionOutdated") }}</span>
-                            <Button variant="primary" size="sm" data-reader-refresh-revision @click="refreshAfterRevisionOutdated">
-                                {{ t("reader.revisionRefresh") }}
-                            </Button>
-                        </template>
-                        <span v-else-if="paragraphStatus" class="drawer-fixed-rail__text" :data-tone="paragraphStatusTone">
-                            {{ paragraphStatus }}
-                        </span>
-                    </div>
-
-                    <CommentThreadList
-                        v-model:draft-value="paragraphDraft"
-                        :threads="paragraphThreads"
-                        :next-cursor="paragraphCursor"
-                        :loading="paragraphLoading"
-                        :comments-enabled="work.commentsEnabled"
-                        :work-author-id="work.author.id"
-                        :submitting="paragraphSubmitting"
-                        @submit-thread="submitParagraphComment"
-                        @submit-reply="submitParagraphReply"
-                        @load-more="loadParagraphComments(true)"
-                        @delete-comment="(id) => handleCommentAction('delete', id, 'paragraph')"
-                        @toggle-pin="({commentId, pinned}) => handleCommentAction(pinned ? 'unpin' : 'pin', commentId, 'paragraph')"
-                        @hide-comment="(id) => handleCommentAction('hide', id, 'paragraph')"
-                        @admin-remove="(id) => handleCommentAction('adminRemove', id, 'paragraph')"
-                        @login-with-draft="loginFromParagraph"
-                    />
-                </div>
-            </SidePanel>
         </div>
     </AppShell>
 </template>
 
 <style scoped>
-.reader-root {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
+.nr-root {
+    container-type: size;
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    overflow: hidden;
 }
 
-.reader-bar {
-    position: sticky;
-    top: 0;
-    z-index: 25;
-    height: 44px;
-    padding: 0 20px;
+.nr-lamp {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(
+        ellipse 66% 52% at 50% 0%,
+        color-mix(in srgb, var(--page-surface, var(--bg-panel)) 42%, transparent),
+        transparent 72%
+    );
+}
+
+.nr-center-state {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.nr-muted {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.nr-viewport {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.nr-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    gap: 20px;
+    overflow: hidden;
+}
+
+.nr-stage--scroll {
+    overflow-y: auto;
+    align-items: flex-start;
+    padding: 24px 28px 56px;
+    scrollbar-gutter: stable;
+}
+
+.nr-stage--paged {
+    padding: 20px 28px 24px;
+    align-items: center;
+}
+
+.nr-scroll-area {
+    display: flex;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.nr-paper {
+    position: relative;
+}
+
+.nr-paper--scroll {
+    width: min(760px, 100%);
+    padding: 28px 88px 34px 80px;
+}
+
+/* 书眉 / 书脚（30px，单横线） */
+.nr-running-head {
+    height: 30px;
+    padding-bottom: 8px;
+    margin-bottom: 34px;
+    border-bottom: 1px solid var(--page-rule, var(--divider));
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    border-bottom: var(--border-w) solid var(--border-color);
-    background: color-mix(in srgb, var(--bg-main) 88%, transparent);
-    backdrop-filter: blur(8px);
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
 }
 
-.reader-bar__back {
+.nr-running-head--paged {
+    margin-bottom: 18px;
+}
+
+.nr-crumb-back {
+    min-height: 24px;
+    padding: 0 4px 0 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     color: var(--text-secondary);
     text-decoration: none;
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
+    letter-spacing: 0.03em;
+    transition: color var(--motion-fast) var(--ease-layout);
+    white-space: nowrap;
+}
+
+.nr-crumb-back:hover {
+    color: var(--page-ink, var(--text-main));
+}
+
+.nr-running-head__vol {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.reader-bar__back:hover {
-    color: var(--text-main);
-}
-
-.reader-bar__right {
-    display: flex;
+.nr-mobile-tools {
+    display: none;
     align-items: center;
-    gap: 6px;
+    gap: 2px;
+    flex-shrink: 0;
 }
 
-.reader-settings-panel {
-    width: 280px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.reader-setting-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.reader-setting-label {
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-}
-
-.reader-stage {
-    flex: 1;
-    position: relative;
-    padding: 20px 16px 48px;
-    display: flex;
-    justify-content: center;
-}
-
-.reader-loading {
-    color: var(--text-secondary);
-    padding: 40px 0;
-}
-
-.reader-measure-box {
-    position: fixed;
-    left: -99999px;
-    top: 0;
-    width: min(620px, calc(100vw - 96px));
-    visibility: hidden;
-    pointer-events: none;
-}
-
-.reader-paper {
-    width: 100%;
-    max-width: 780px;
-    padding: 24px 56px 40px;
-}
-
-@media (max-width: 768px) {
-    .reader-paper {
-        padding: 18px 20px 32px;
-    }
-}
-
-.reader-running-head {
+.nr-running-foot {
     height: 30px;
+    padding-top: 10px;
+    margin-top: 32px;
+    border-top: 1px solid var(--page-rule, var(--divider));
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
     color: var(--text-muted);
-    margin-bottom: 12px;
-}
-
-.reader-blocks {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.reader-block-row {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-}
-
-.reader-block-row--active {
-    background: color-mix(in srgb, var(--accent-primary) 7%, transparent);
-    border-radius: 4px;
-}
-
-.reader-block-content {
-    flex: 1;
-    min-width: 0;
-}
-
-.reader-margin-slot {
-    width: 32px;
+    font-variant-numeric: tabular-nums;
     flex-shrink: 0;
-    display: flex;
-    justify-content: flex-end;
-    opacity: 0;
-    transition: opacity var(--motion-fast, 140ms) ease;
 }
 
-.reader-margin-slot--left {
+.nr-running-foot--paged {
+    margin-top: 12px;
+}
+
+.nr-running-foot__title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nr-foot-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.nr-progress-track {
+    width: 88px;
+    height: 1.5px;
+    background: var(--page-rule, var(--divider));
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+}
+
+.nr-progress-track--wide {
+    width: 140px;
+}
+
+.nr-progress-fill {
+    display: block;
+    height: 100%;
+    background: var(--accent-main);
+    opacity: 0.78;
+    transition: width var(--motion-move) var(--ease-layout);
+}
+
+/* 正文段落与去框化页边批注 */
+.nr-prose {
+    max-width: var(--reading-measure, 34em);
+}
+
+.nr-prose--paged {
+    line-height: 1.84;
+    max-width: none;
+}
+
+.nr-para {
+    position: relative;
+    margin-bottom: 0.9em;
+    border-radius: 3px;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.nr-para.is-active {
+    background: color-mix(in srgb, var(--accent-main) 5%, transparent);
+}
+
+.nr-para.is-active::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: -14px;
+    width: 2px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--accent-main) 72%, transparent);
+}
+
+.nr-para.is-mobile-picked {
+    background: color-mix(in srgb, var(--accent-main) 8%, transparent);
+}
+
+.nr-scene-break {
+    margin: 1.35em 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--page-ink, var(--text-main));
+    opacity: 0.34;
+}
+
+.nr-margin-rail {
+    position: absolute;
+    top: 2px;
+    width: 36px;
+    display: flex;
+    align-items: center;
+}
+
+.nr-margin-rail--right {
+    right: -54px;
     justify-content: flex-start;
 }
 
-.reader-margin-slot--has-count,
-.reader-margin-slot--revealed,
-.reader-block-row:hover .reader-margin-slot,
-.reader-block-row:focus-within .reader-margin-slot {
-    opacity: 1;
+.nr-margin-rail--left {
+    left: -54px;
+    justify-content: flex-end;
 }
 
-.reader-bubble-btn {
+.nr-margin-num,
+.nr-margin-add {
     min-width: 28px;
     min-height: 28px;
-    padding: 0 4px;
+    padding: 0 6px;
     border: 0;
-    border-bottom: 1.5px solid var(--border-color);
+    border-radius: var(--radius-control);
     background: transparent;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    cursor: pointer;
+    color: var(--page-ink, var(--text-main));
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-}
-
-.reader-bubble-btn:hover,
-.reader-bubble-btn:focus-visible {
-    color: var(--accent-primary);
-    border-bottom-color: var(--accent-primary);
-}
-
-@media (max-width: 768px) {
-    .reader-bubble-btn {
-        min-width: 24px;
-        min-height: 24px;
-    }
-}
-
-.reader-author-note {
-    margin-top: 32px;
-    padding: 14px 16px;
-    border-left: 3px solid var(--accent-primary);
-    background: var(--bg-surface, var(--bg-main));
-    border-radius: 0 var(--radius-control) var(--radius-control) 0;
-}
-
-.reader-author-note__title {
-    margin: 0 0 6px;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--text-secondary);
-}
-
-.reader-author-note__body {
-    margin: 0;
-    white-space: pre-wrap;
-    font-size: var(--text-sm);
-    line-height: 1.65;
-}
-
-.reader-chapter-nav {
-    margin-top: 32px;
-    padding-top: 20px;
-    border-top: var(--border-w) solid var(--border-color);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
-.reader-end-comments {
-    margin-top: 28px;
-    padding-top: 20px;
-    border-top: var(--border-w) solid var(--border-color);
-}
-
-.reader-end-comments__body {
-    margin-top: 16px;
-}
-
-/* 横排分页布局 */
-.reader-paged-wrap {
-    width: 100%;
-    max-width: 1240px;
-    display: flex;
-    align-items: stretch;
-    justify-content: center;
-    gap: 12px;
-}
-
-.reader-edge-turn {
-    width: 36px;
-    min-height: 44px;
-    border: 0;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 26px;
     cursor: pointer;
-    flex-shrink: 0;
+    transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
 }
 
-.reader-edge-turn:hover {
+.nr-margin-num {
+    opacity: 0.56;
+}
+
+.nr-margin-num span {
+    padding-bottom: 1px;
+    border-bottom: 1px solid var(--page-rule, var(--divider));
+    line-height: 1.15;
+}
+
+.nr-margin-num:hover {
+    opacity: 1;
+    background: var(--bg-hover);
+}
+
+.nr-margin-num.is-selected {
+    opacity: 1;
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+
+.nr-margin-num.is-selected span {
+    border-bottom-color: currentColor;
+}
+
+.nr-margin-add {
+    opacity: 0;
+    color: var(--text-muted);
+}
+
+.nr-para:hover .nr-margin-add,
+.nr-margin-add:focus-visible {
+    opacity: 0.72;
+}
+
+.nr-margin-add:hover {
+    opacity: 1;
+    background: var(--bg-hover);
     color: var(--text-main);
 }
 
-.reader-spread {
-    flex: 1;
-    min-height: 700px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
-    padding: 20px 28px;
+.nr-inline-mark {
+    display: none;
+    margin-left: 6px;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0 5px;
+    border: 0;
+    border-bottom: 1px solid var(--page-rule, var(--divider));
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--bg-subtle) 70%, transparent);
+    color: var(--text-secondary);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.nr-inline-mark.is-selected {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    border-bottom-color: transparent;
+}
+
+/* 章末手笺与切章 */
+.nr-ch-footer {
+    margin-top: 38px;
+    display: flex;
+    flex-direction: column;
     gap: 24px;
 }
 
-.reader-crease {
-    background: linear-gradient(
-        to bottom,
-        transparent,
-        var(--border-color) 12%,
-        var(--border-color) 88%,
-        transparent
-    );
+.nr-note-card {
+    padding: 16px 22px;
+    border-top: 3px double var(--page-rule, var(--divider));
+    border-bottom: 1px solid var(--page-rule, var(--divider));
+    background: color-mix(in srgb, var(--bg-subtle) 52%, var(--page-surface, var(--bg-panel)));
 }
 
-.reader-leaf {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+.nr-note-card--compact {
+    margin-top: auto;
+    padding: 12px 16px;
 }
 
-.reader-leaf-end {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-}
-
-.reader-leaf-end__hint {
+.nr-note-card__head {
+    font-size: var(--text-2xs);
+    letter-spacing: 0.08em;
     color: var(--text-muted);
-    font-family: var(--font-serif, Georgia, serif);
+    margin-bottom: 6px;
 }
 
-.reader-single-page {
-    width: 100%;
-    max-width: 720px;
-    min-height: 620px;
-    padding: 20px 32px;
-}
-
-@media (max-width: 768px) {
-    .reader-single-page {
-        padding: 16px 18px;
-        min-height: 520px;
-    }
-    .reader-edge-turn {
-        width: 24px;
-        font-size: 20px;
-    }
-}
-
-.drawer-toc__list {
-    list-style: none;
+.nr-note-card__body {
     margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
+    font-family: var(--font-emphasis, var(--font-display));
+    font-size: 14px;
+    line-height: 1.75;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
 }
 
-.drawer-toc__item {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 8px;
-    border-bottom: var(--border-w) solid var(--border-color);
-    text-decoration: none;
+.nr-ch-nav {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+}
+
+.nr-ch-nav__btn {
+    min-height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--page-rule, var(--divider));
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: var(--text-xs);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    min-width: 0;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.nr-ch-nav__btn span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nr-ch-nav__btn--right {
+    justify-content: flex-end;
+}
+
+.nr-ch-nav__btn:hover:not(:disabled) {
+    background: var(--bg-hover);
     color: var(--text-main);
 }
 
-.drawer-toc__item--active {
-    color: var(--accent-primary);
-    font-weight: 600;
+.nr-ch-nav__btn:disabled {
+    opacity: 0.4;
+    cursor: default;
 }
 
-.drawer-body {
+.nr-end-comments {
+    border-top: 1px solid var(--page-rule, var(--divider));
+    padding-top: 12px;
+}
+
+.nr-end-list {
+    padding-top: 12px;
+}
+
+/* 横排分页与双页书脊中缝 */
+.nr-paged-shell {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nr-book-frame {
+    position: relative;
+    width: min(760px, 100%);
+    height: min(820px, 100%);
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+}
+
+.nr-book-frame--spread {
+    width: min(1180px, 100%);
+}
+
+.nr-paper--paged {
+    width: 100%;
+    height: 100%;
+    padding: 22px 76px 18px 68px;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
+}
+
+.nr-paper--spread {
+    padding: 22px 72px 18px 72px;
+}
+
+.nr-crease {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 56px;
+    transform: translateX(-50%);
+    pointer-events: none;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--shadow-color) 6%, transparent) 38%,
+        color-mix(in srgb, var(--shadow-color) 14%, transparent) 50%,
+        color-mix(in srgb, var(--shadow-color) 5%, transparent) 64%,
+        transparent 100%
+    );
+    opacity: 0.82;
+    transition: opacity var(--motion-move) var(--ease-layout);
+}
+
+.nr-crease::after {
+    content: "";
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    left: 50%;
+    width: 1px;
+    background: var(--page-rule, var(--divider));
+    opacity: 0.6;
+}
+
+.nr-crease.is-pulsing {
+    opacity: 1;
+}
+
+.nr-paged-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.nr-paged-grid--spread {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 88px;
+}
+
+.nr-leaf {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: visible;
+    overflow-y: clip;
+    padding-top: 4px;
+}
+
+.nr-colophon {
+    margin: auto;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     gap: 12px;
 }
 
-.drawer-quote {
+.nr-colophon__orn {
+    font-size: 12px;
+    color: var(--page-ink, var(--text-main));
+    opacity: 0.28;
+}
+
+.nr-colophon__label {
     margin: 0;
-    padding: 8px 10px;
-    border-left: 3px solid var(--accent-primary);
-    background: var(--bg-surface, var(--bg-main));
+    font-family: var(--font-display);
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.nr-paged-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.nr-foot-btn {
+    min-height: 24px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: var(--text-2xs);
+    white-space: nowrap;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.nr-foot-btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.nr-foot-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.nr-page-num {
+    min-width: 72px;
+    font-variant-numeric: tabular-nums;
+}
+
+.nr-page-num:last-child {
+    text-align: right;
+}
+
+.nr-edge-hit {
+    position: absolute;
+    top: 56px;
+    bottom: 52px;
+    width: 48px;
+    border: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 4;
+    color: var(--text-muted);
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.nr-edge-hit--left {
+    left: -52px;
+}
+
+.nr-edge-hit--right {
+    right: -52px;
+}
+
+.nr-edge-hit__badge {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.42;
+    transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+.nr-edge-hit:hover:not(:disabled) .nr-edge-hit__badge {
+    opacity: 1;
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.nr-edge-hit:disabled {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* 停靠段评/目录抽屉（底面退至 --bg-sidebar，拉开纸亮器退层级） */
+.nr-drawer {
+    position: sticky;
+    top: 0;
+    width: 388px;
+    height: calc(100vh - 48px);
+    max-height: 820px;
+    flex-shrink: 0;
+    background: var(--bg-sidebar);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: var(--shell-card-shadow);
+}
+
+.nr-drawer__head {
+    height: 46px;
+    padding: 0 10px 0 16px;
+    border-bottom: 1px solid var(--divider);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+}
+
+.nr-drawer__title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.nr-drawer__title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.nr-drawer__count {
     font-size: var(--text-xs);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.nr-drawer__head-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.nr-drawer__switch {
+    min-height: 26px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.nr-drawer__switch:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.nr-drawer__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 16px;
+    scrollbar-gutter: stable;
+}
+
+.nr-quote-mini {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-left: 2px solid var(--page-rule, var(--divider));
+    background: color-mix(in srgb, var(--page-surface, var(--bg-panel)) 72%, transparent);
+    font-family: var(--font-emphasis, var(--font-display));
+    font-size: 13px;
+    line-height: 1.62;
     color: var(--text-secondary);
 }
 
-.drawer-fixed-rail {
-    min-height: 44px;
-    padding: 6px 10px;
+.nr-toc-group {
+    margin-bottom: 14px;
+}
+
+.nr-toc-group__title {
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: 4px 8px;
+}
+
+.nr-toc-item {
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 8px;
+    border: 0;
     border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: var(--text-xs);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    background: var(--bg-surface, var(--bg-main));
-    font-size: var(--text-xs);
+    cursor: pointer;
+    text-align: left;
 }
 
-.drawer-fixed-rail[data-outdated="true"] {
-    border: var(--border-w) solid var(--accent-primary);
+.nr-toc-item:hover {
+    background: var(--bg-hover);
 }
 
-.drawer-fixed-rail__text {
-    color: var(--text-secondary);
+.nr-toc-item.is-active {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-weight: 500;
 }
 
-.drawer-fixed-rail__text[data-tone="error"] {
-    color: var(--color-danger);
+.nr-toc-item__title {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.tabular-nums {
+.nr-toc-item__words {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
     font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+/* 段评发表区 + 常驻 44px 零位移状态底轨 */
+.nr-composer {
+    border-top: 1px solid var(--divider);
+    background: var(--bg-panel);
+    flex-shrink: 0;
+}
+
+.nr-composer__input {
+    padding: 10px 14px 8px;
+}
+
+.nr-composer__foot {
+    height: 44px;
+    padding: 0 14px;
+    border-top: 1px solid var(--divider);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.nr-composer__foot--warning {
+    background: var(--status-warning-bg);
+    border-top-color: var(--status-warning-border);
+    box-shadow: inset 3px 0 0 var(--status-warning);
+}
+
+.nr-composer__foot--danger {
+    background: var(--status-danger-bg);
+    border-top-color: var(--status-danger-border);
+    box-shadow: inset 3px 0 0 var(--status-danger);
+}
+
+.nr-composer__ver {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nr-composer__status {
+    font-size: var(--text-2xs);
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nr-composer__warn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    color: var(--status-warning);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nr-compact-btn {
+    height: 26px;
+    padding-inline: 8px;
+    font-size: var(--text-2xs);
+    flex-shrink: 0;
+}
+
+/* 桌面右下角极简轻浮工具组（全页唯一玻璃层） */
+.nr-float-tools {
+    position: absolute;
+    right: 22px;
+    bottom: 20px;
+    z-index: 12;
+    padding: 4px;
+    border-radius: var(--radius-panel);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.nr-root.is-drawer-open .nr-float-tools {
+    display: none;
+}
+
+.nr-aa-btn {
+    font-family: var(--font-display);
+    font-weight: 600;
+    min-width: 30px;
+    padding-inline: 6px;
+}
+
+.nr-settings-pop {
+    width: 248px;
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.nr-settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.nr-settings-label {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    flex-shrink: 0;
+}
+
+.nr-mobile-tapbar {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 24;
+    padding: 8px 10px 8px 14px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--elevation-popover);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.nr-mobile-tapbar__quote {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nr-icon-sm {
+    width: 15px;
+    height: 15px;
+}
+
+.nr-icon-xs {
+    width: 13px;
+    height: 13px;
+}
+
+.nr-icon-2xs {
+    width: 11px;
+    height: 11px;
+}
+
+/* 中窄屏抽屉退为右侧覆盖 */
+@container (max-width: 1180px) {
+    .nr-drawer {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        bottom: 12px;
+        height: auto;
+        max-height: none;
+        z-index: 20;
+        box-shadow: var(--elevation-popover);
+    }
+
+    .nr-edge-hit--left {
+        left: 6px;
+    }
+
+    .nr-edge-hit--right {
+        right: 6px;
+    }
+}
+
+/* 390px 手机端满宽纸面 + 顶行工具 + 底部抽屉 */
+@container (max-width: 640px) {
+    .nr-stage--scroll,
+    .nr-stage--paged {
+        padding: 0;
+    }
+
+    .nr-scroll-area {
+        width: 100%;
+    }
+
+    .nr-book-frame {
+        width: 100%;
+        height: 100%;
+    }
+
+    .nr-paper,
+    .nr-paper--scroll,
+    .nr-paper--paged {
+        width: 100%;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        padding: 14px 20px 28px;
+    }
+
+    .nr-running-head__vol {
+        display: none;
+    }
+
+    .nr-mobile-tools {
+        display: flex;
+    }
+
+    .nr-float-tools,
+    .nr-margin-rail,
+    .nr-edge-hit {
+        display: none;
+    }
+
+    .nr-para--p {
+        text-indent: 2em;
+    }
+
+    .nr-para--p :deep(.novels-prose),
+    .nr-para--p :deep(.novels-prose > p) {
+        display: inline;
+        margin: 0;
+        text-indent: 0;
+    }
+
+    .nr-inline-mark {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-indent: 0;
+        vertical-align: middle;
+    }
+
+    .nr-drawer {
+        left: 0;
+        right: 0;
+        top: auto;
+        bottom: 0;
+        width: 100%;
+        height: 68vh;
+        border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    }
+
+    .nr-paged-controls {
+        gap: 8px;
+    }
+
+    .nr-progress-track--wide {
+        width: 56px;
+    }
+
+    .nr-page-num {
+        min-width: auto;
+        white-space: nowrap;
+    }
+
+    .nr-page-num:last-child {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nr-crease,
+    .nr-progress-fill {
+        transition: none;
+    }
 }
 </style>

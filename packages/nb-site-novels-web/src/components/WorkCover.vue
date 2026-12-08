@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import {computed} from "vue";
 import {THEME_COLOR_PATTERN} from "@notnotype/nb-site-novels-contract/constants";
+import {computed} from "vue";
 
 const props = withDefaults(
     defineProps<{
@@ -13,12 +13,11 @@ const props = withDefaults(
     {size: "md"},
 );
 
-const accentStripStyle = computed(() => {
-    if (props.themeColor && THEME_COLOR_PATTERN.test(props.themeColor)) {
-        return {backgroundColor: props.themeColor};
-    }
-    return undefined;
-});
+const validThemeColor = computed(() =>
+    props.themeColor && THEME_COLOR_PATTERN.test(props.themeColor) ? props.themeColor : null,
+);
+
+const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: validThemeColor.value} : undefined));
 </script>
 
 <template>
@@ -31,9 +30,11 @@ const accentStripStyle = computed(() => {
             loading="lazy"
         >
         <div v-else class="work-cover__paper" aria-hidden="true">
-            <span class="work-cover__spine" :style="accentStripStyle" />
-            <span class="work-cover__title">{{ title }}</span>
-            <span class="work-cover__author">{{ authorName }}</span>
+            <div class="work-cover__frame">
+                <div class="work-cover__title">{{ title || "未命名作品" }}</div>
+                <div class="work-cover__rule" :style="ruleStyle" />
+                <div class="work-cover__author">{{ authorName }}</div>
+            </div>
         </div>
     </div>
 </template>
@@ -41,24 +42,29 @@ const accentStripStyle = computed(() => {
 <style scoped>
 .work-cover {
     position: relative;
-    aspect-ratio: 2 / 3;
+    flex-shrink: 0;
     border-radius: 4px;
     overflow: hidden;
-    border: var(--border-w) solid var(--border-color);
-    background: var(--bg-panel);
-    flex-shrink: 0;
+    border: 1px solid var(--border-color);
+    background: var(--bg-subtle);
+    container-type: inline-size;
 }
 
 .work-cover--sm {
-    width: 64px;
+    width: 56px;
+    height: 84px;
 }
 
 .work-cover--md {
-    width: 96px;
+    width: 88px;
+    height: 132px;
 }
 
 .work-cover--lg {
-    width: 152px;
+    width: 156px;
+    height: 234px;
+    border-radius: 6px;
+    box-shadow: var(--elevation-raised);
 }
 
 .work-cover__img {
@@ -68,43 +74,113 @@ const accentStripStyle = computed(() => {
     display: block;
 }
 
+/* 素纸缺省护封（对齐 t05 R1 NovelsLibraryR1 / NovelsWorkDetailR1） */
 .work-cover__paper {
-    position: relative;
     width: 100%;
     height: 100%;
-    padding: 12px 10px 10px 16px;
+    padding: 7px;
+    background: var(--bg-subtle);
     display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    background: var(--bg-panel);
 }
 
-.work-cover__spine {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 5px;
-    background: var(--accent-primary);
+.work-cover--sm .work-cover__paper {
+    padding: 5px;
+}
+
+:where(.work-cover--lg) .work-cover__paper {
+    padding: 12px;
+}
+
+.work-cover__frame {
+    flex: 1;
+    border: 1px solid var(--page-rule, var(--divider));
+    padding: 8px 7px 6px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.work-cover--sm .work-cover__frame {
+    padding: 5px 4px;
+}
+
+:where(.work-cover--lg) .work-cover__frame {
+    padding: 14px 12px 10px;
 }
 
 .work-cover__title {
-    font-family: var(--font-serif, Georgia, serif);
-    font-size: var(--text-sm);
+    font-family: var(--font-display);
+    font-size: 13px;
     font-weight: 600;
     line-height: 1.35;
     color: var(--text-main);
     display: -webkit-box;
-    -webkit-line-clamp: 4;
+    -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
 
+.work-cover--sm .work-cover__title {
+    font-size: 11px;
+    line-height: 1.3;
+}
+
+:where(.work-cover--lg) .work-cover__title {
+    font-size: 18px;
+    line-height: 1.4;
+}
+
+.work-cover__rule {
+    width: 18px;
+    height: 1px;
+    margin-top: 8px;
+    background: var(--page-rule, var(--divider));
+}
+
+.work-cover--sm .work-cover__rule {
+    width: 12px;
+    margin-top: 5px;
+}
+
+:where(.work-cover--lg) .work-cover__rule {
+    width: 24px;
+    margin-top: 12px;
+}
+
 .work-cover__author {
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
+    margin-top: auto;
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+}
+
+:where(.work-cover--lg) .work-cover__author {
+    font-size: var(--text-xs);
+}
+
+@container (min-width: 68px) and (max-width: 112px) {
+    .work-cover__paper {
+        padding: 7px;
+    }
+
+    .work-cover__frame {
+        padding: 8px 7px 6px;
+    }
+
+    .work-cover__title {
+        font-size: 13px;
+        line-height: 1.35;
+    }
+
+    .work-cover__rule {
+        width: 18px;
+        margin-top: 8px;
+    }
+
+    .work-cover__author {
+        font-size: var(--text-2xs);
+    }
 }
 </style>

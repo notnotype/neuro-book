@@ -425,7 +425,7 @@ onMounted(() => {
 
 .form-error {
     margin: 0;
-    color: var(--color-danger);
+    color: var(--status-danger);
     font-size: var(--text-xs);
 }
 

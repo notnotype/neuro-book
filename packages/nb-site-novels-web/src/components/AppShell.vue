@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button} from "@notnotype/nb-ui/components";
+import {Button, IconButton} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
@@ -35,6 +35,18 @@ const appearanceLabel = computed(() => {
     return t("brand.appearanceSystem");
 });
 
+const appearanceIcon = computed(() => {
+    const cur = ctx.theme.appearance.value;
+    if (cur === "light") return "i-lucide-sun";
+    if (cur === "dark") return "i-lucide-moon";
+    return "i-lucide-monitor";
+});
+
+const userInitial = computed(() => {
+    const name = ctx.user.value?.displayName.trim();
+    return name ? Array.from(name)[0] ?? "读" : "读";
+});
+
 function cycleAppearance(): void {
     ctx.theme.setAppearance(nextAppearance.value);
 }
@@ -57,14 +69,23 @@ async function onLogout(): Promise<void> {
             <div class="novels-topbar__inner">
                 <div class="novels-topbar__left">
                     <RouterLink to="/" class="novels-brand" data-novels-brand>
-                        <span class="novels-brand__mark" aria-hidden="true">NB</span>
-                        <span class="novels-brand__text">{{ t("brand.name") }}</span>
+                        <span class="novels-brand__en">NeuroBook</span>
+                        <span class="novels-brand__sep" aria-hidden="true">/</span>
+                        <span class="novels-brand__cn">小说</span>
                     </RouterLink>
                     <nav class="novels-nav" aria-label="主导航">
-                        <RouterLink to="/" class="novels-nav__link" active-class="novels-nav__link--active">
+                        <RouterLink
+                            to="/"
+                            class="novels-nav__link"
+                            exact-active-class="novels-nav__link--active"
+                        >
                             {{ t("brand.library") }}
                         </RouterLink>
-                        <RouterLink to="/studio" class="novels-nav__link" active-class="novels-nav__link--active">
+                        <RouterLink
+                            to="/studio"
+                            class="novels-nav__link"
+                            active-class="novels-nav__link--active"
+                        >
                             {{ t("brand.studio") }}
                         </RouterLink>
                         <RouterLink
@@ -79,26 +100,30 @@ async function onLogout(): Promise<void> {
                 </div>
 
                 <div class="novels-topbar__right">
-                    <Button
-                        variant="ghost"
+                    <IconButton
+                        :icon-class="appearanceIcon"
                         size="sm"
+                        :title="`${t('brand.appearance')}：${appearanceLabel}`"
+                        :aria-label="`${t('brand.appearance')}：${appearanceLabel}`"
                         data-novels-appearance
                         @click="cycleAppearance"
-                    >
-                        {{ t("brand.appearance") }}：{{ appearanceLabel }}
-                    </Button>
+                    />
 
                     <template v-if="ctx.sessionState.value === 'authenticated' && ctx.user.value">
                         <a
                             v-if="ctx.meta.value"
                             :href="ctx.meta.value.accountUrl"
-                            class="novels-user-link"
+                            class="novels-user-pill"
                             rel="noopener"
                         >
-                            {{ ctx.user.value.displayName }}
+                            <span class="novels-avatar" aria-hidden="true">{{ userInitial }}</span>
+                            <span class="novels-user-name">{{ ctx.user.value.displayName }}</span>
                         </a>
-                        <span v-else class="novels-user-link">{{ ctx.user.value.displayName }}</span>
-                        <Button variant="subtle" size="sm" data-novels-logout @click="onLogout">
+                        <span v-else class="novels-user-pill">
+                            <span class="novels-avatar" aria-hidden="true">{{ userInitial }}</span>
+                            <span class="novels-user-name">{{ ctx.user.value.displayName }}</span>
+                        </span>
+                        <Button variant="ghost" size="sm" data-novels-logout @click="onLogout">
                             {{ t("brand.logout") }}
                         </Button>
                     </template>
@@ -111,7 +136,7 @@ async function onLogout(): Promise<void> {
                         >
                             {{ t("session.consentAction") }}
                         </a>
-                        <Button variant="subtle" size="sm" @click="onLogout">
+                        <Button variant="ghost" size="sm" @click="onLogout">
                             {{ t("brand.logout") }}
                         </Button>
                     </template>
@@ -121,13 +146,13 @@ async function onLogout(): Promise<void> {
                         </Button>
                     </template>
                     <template v-else-if="ctx.sessionState.value === 'loading'">
-                        <span class="novels-user-link">{{ t("common.loading") }}</span>
+                        <span class="novels-user-muted">{{ t("common.loading") }}</span>
                     </template>
                     <template v-else-if="ctx.sessionState.value === 'banned'">
-                        <span class="novels-user-link">{{ t("session.bannedTitle") }}</span>
+                        <span class="novels-user-muted">{{ t("session.bannedTitle") }}</span>
                     </template>
                     <template v-else>
-                        <Button variant="primary" size="sm" data-novels-login @click="goLogin">
+                        <Button variant="secondary" size="sm" data-novels-login @click="goLogin">
                             {{ t("brand.login") }}
                         </Button>
                     </template>
@@ -135,10 +160,14 @@ async function onLogout(): Promise<void> {
             </div>
         </header>
 
-        <!-- 固定预留槽位用于全站会话异常通知（consent_required / banned / unavailable），避免常规流 Banner 跳动 -->
+        <!-- 会话异常固定提示轨（consent_required / banned / unavailable） -->
         <div
             v-if="!props.hideChrome && (ctx.sessionState.value === 'consent_required' || ctx.sessionState.value === 'banned' || ctx.sessionState.value === 'unavailable')"
             class="novels-session-rail"
+            :class="{
+                'novels-session-rail--danger': ctx.sessionState.value === 'banned',
+                'novels-session-rail--warning': ctx.sessionState.value !== 'banned',
+            }"
             role="status"
             data-novels-session-rail
         >
@@ -186,108 +215,187 @@ async function onLogout(): Promise<void> {
     flex-direction: column;
     background: var(--bg-main);
     color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
 }
 
 .novels-topbar {
     position: sticky;
     top: 0;
     z-index: 30;
-    border-bottom: var(--border-w) solid var(--border-color);
-    background: color-mix(in srgb, var(--bg-main) 92%, transparent);
-    backdrop-filter: blur(8px);
+    background: var(--toolbar-surface);
+    backdrop-filter: var(--overlay-blur);
+    border-bottom: 1px solid var(--divider);
 }
 
 .novels-topbar__inner {
-    max-width: 1120px;
+    max-width: 1080px;
     margin: 0 auto;
-    min-height: 52px;
-    padding: 8px 20px;
+    height: 52px;
+    padding: 0 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
+    gap: 16px;
 }
 
-.novels-topbar__left,
+.novels-topbar__left {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    min-width: 0;
+}
+
 .novels-topbar__right {
     display: flex;
     align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
+    gap: 6px;
+    flex-shrink: 0;
 }
 
 .novels-brand {
     display: inline-flex;
-    align-items: center;
-    gap: 8px;
+    align-items: baseline;
+    gap: 6px;
     text-decoration: none;
     color: var(--text-main);
-    font-weight: 600;
+    white-space: nowrap;
 }
 
-.novels-brand__mark {
-    width: 24px;
-    height: 24px;
-    border-radius: 4px;
-    background: var(--accent-primary);
-    color: var(--accent-on-primary, var(--bg-panel));
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--font-serif, Georgia, serif);
+.novels-brand__en {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.novels-brand__sep {
+    color: var(--text-muted);
     font-size: var(--text-xs);
-    font-weight: 700;
+}
+
+.novels-brand__cn {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
 }
 
 .novels-nav {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 4px;
 }
 
 .novels-nav__link {
-    min-height: 32px;
-    padding: 0 10px;
-    border-radius: var(--radius-control);
     display: inline-flex;
     align-items: center;
-    text-decoration: none;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: var(--radius-control);
     color: var(--text-secondary);
+    text-decoration: none;
     font-size: var(--text-sm);
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
-.novels-nav__link:hover,
+.novels-nav__link:hover {
+    background: var(--overlay-item-active);
+    color: var(--text-main);
+}
+
 .novels-nav__link--active {
     color: var(--text-main);
-    background: var(--bg-surface, var(--bg-panel));
+    font-weight: 500;
+    background: var(--overlay-item-active);
 }
 
-.novels-user-link,
+.novels-user-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 8px 0 4px;
+    border-radius: var(--radius-control);
+    color: var(--text-main);
+    text-decoration: none;
+    font-size: var(--text-xs);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.novels-user-pill:hover {
+    background: var(--bg-hover);
+}
+
+.novels-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.novels-user-name {
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.novels-user-muted {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
 .novels-consent-link,
 .novels-rail-link {
-    color: var(--accent-primary);
+    color: var(--accent-text);
     text-decoration: none;
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: 500;
 }
 
+.novels-consent-link:hover,
+.novels-rail-link:hover {
+    text-decoration: underline;
+}
+
 .novels-session-rail {
-    border-bottom: var(--border-w) solid var(--border-color);
-    background: var(--bg-surface, var(--bg-panel));
+    border-bottom: 1px solid var(--divider);
+    background: var(--bg-subtle);
+}
+
+.novels-session-rail--warning {
+    background: var(--status-warning-bg);
+    border-bottom-color: var(--status-warning-border);
+    box-shadow: inset 3px 0 0 var(--status-warning);
+}
+
+.novels-session-rail--danger {
+    background: var(--status-danger-bg);
+    border-bottom-color: var(--status-danger-border);
+    box-shadow: inset 3px 0 0 var(--status-danger);
 }
 
 .novels-session-rail__inner {
-    max-width: 1120px;
+    max-width: 1080px;
     margin: 0 auto;
-    padding: 8px 20px;
+    min-height: 40px;
+    padding: 6px 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
     font-size: var(--text-xs);
-    color: var(--text-secondary);
+    color: var(--text-main);
 }
 
 .novels-session-rail__actions {
@@ -300,17 +408,18 @@ async function onLogout(): Promise<void> {
     flex: 1;
     display: flex;
     flex-direction: column;
+    min-height: 0;
 }
 
 .novels-footer {
-    border-top: var(--border-w) solid var(--border-color);
+    border-top: 1px solid var(--divider);
     background: var(--bg-main);
 }
 
 .novels-footer__inner {
-    max-width: 1120px;
+    max-width: 1080px;
     margin: 0 auto;
-    padding: 16px 20px;
+    padding: 16px 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -333,5 +442,51 @@ async function onLogout(): Promise<void> {
 
 .novels-footer__links a:hover {
     color: var(--text-main);
+}
+
+@media (max-width: 760px) {
+    .novels-topbar__inner {
+        padding: 0 12px;
+        gap: 6px;
+    }
+
+    .novels-topbar__left {
+        gap: 8px;
+    }
+
+    .novels-brand__en {
+        font-size: 15px;
+    }
+
+    .novels-brand__sep,
+    .novels-brand__cn {
+        display: none;
+    }
+
+    .novels-nav {
+        gap: 2px;
+    }
+
+    .novels-nav__link {
+        padding: 0 7px;
+        font-size: var(--text-xs);
+    }
+
+    .novels-topbar__right {
+        gap: 2px;
+    }
+
+    .novels-user-pill {
+        padding: 0 4px;
+    }
+
+    .novels-user-name {
+        display: none;
+    }
+
+    .novels-session-rail__inner,
+    .novels-footer__inner {
+        padding-inline: 16px;
+    }
 }
 </style>

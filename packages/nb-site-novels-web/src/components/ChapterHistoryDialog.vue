@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import {Badge, Button, Dialog, EmptyState} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, Dialog, EmptyState} from "@notnotype/nb-ui/components";
 import type {RevisionDetail, RevisionSummary} from "@notnotype/nb-site-novels-contract/constants";
-import {ref, watch} from "vue";
+import {computed, ref, watch} from "vue";
 
 import {useAppContext} from "../app-context";
-import SanitizedBlockHtml from "./SanitizedBlockHtml.vue";
 import {useNovelsText} from "../text";
 
-const props = defineProps<{
-    readonly open: boolean;
-    readonly chapterId: string;
-    readonly draftVersion: number;
-    readonly readonlyMode?: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        readonly open: boolean;
+        readonly chapterId: string | null;
+        readonly chapterTitle?: string;
+        readonly publishedRevisionId?: string | null;
+        readonly draftVersion?: number;
+    }>(),
+    {chapterTitle: "", publishedRevisionId: null, draftVersion: 1},
+);
 
 const emit = defineEmits<{
     (e: "update:open", value: boolean): void;
@@ -22,217 +25,470 @@ const emit = defineEmits<{
 const ctx = useAppContext();
 const t = useNovelsText();
 
-const revisions = ref<RevisionSummary[]>([]);
-const selectedId = ref<string | null>(null);
-const selectedDetail = ref<RevisionDetail | null>(null);
 const loading = ref(false);
 const detailLoading = ref(false);
+const errorMsg = ref("");
+const items = ref<RevisionSummary[]>([]);
+const selectedId = ref<string | null>(null);
+const selectedDetail = ref<RevisionDetail | null>(null);
+const rollbackTarget = ref<RevisionSummary | null>(null);
 const rollingBack = ref(false);
-const statusMsg = ref("");
 
-async function loadRevisions(): Promise<void> {
+const selectedSummary = computed(
+    () => items.value.find((it) => it.id === selectedId.value) ?? items.value[0] ?? null,
+);
+
+const latestVersionNo = computed(() =>
+    items.value.reduce((max, r) => Math.max(max, r.versionNo), 0),
+);
+
+const isSelectedCurrent = computed(
+    () =>
+        selectedSummary.value !== null &&
+        props.publishedRevisionId !== null &&
+        selectedSummary.value.id === props.publishedRevisionId,
+);
+
+const previewParagraphs = computed(() => {
+    const raw = selectedDetail.value?.contentMd ?? "";
+    return raw
+        .split(/\n{2,}/)
+        .map((p: string) => p.trim())
+        .filter((p: string) => p.length > 0);
+});
+
+function formatWordCount(count: number): string {
+    if (count >= 10_000) return `${(count / 10_000).toFixed(1)} 万字`;
+    return `${count.toLocaleString("zh-CN")} 字`;
+}
+
+function formatTime(iso: string): string {
+    return iso.slice(0, 16).replace("T", " ");
+}
+
+function sourceLabel(rev: RevisionSummary): string {
+    if (rev.sourceKind === "rollback") return "回滚";
+    if (rev.sourceKind === "import") return "导入";
+    return "发布";
+}
+
+async function loadList(): Promise<void> {
     if (!props.chapterId) return;
     loading.value = true;
-    statusMsg.value = "";
+    errorMsg.value = "";
+    items.value = [];
+    selectedId.value = null;
+    selectedDetail.value = null;
     const res = await ctx.api.listChapterRevisions(props.chapterId);
     loading.value = false;
     if (!res.ok) {
-        statusMsg.value = ctx.formatFailure(res.failure);
+        errorMsg.value = ctx.formatFailure(res.failure);
         return;
     }
-    revisions.value = [...res.value.items];
-    if (revisions.value.length > 0) {
-        await selectRevision(revisions.value[0]!.id);
-    } else {
-        selectedId.value = null;
-        selectedDetail.value = null;
+    items.value = [...res.value.items];
+    if (items.value[0]) {
+        await selectRevision(items.value[0].id);
     }
 }
 
-async function selectRevision(revisionId: string): Promise<void> {
-    selectedId.value = revisionId;
+async function selectRevision(revId: string): Promise<void> {
+    if (!props.chapterId) return;
+    selectedId.value = revId;
     detailLoading.value = true;
-    const res = await ctx.api.getChapterRevision(props.chapterId, revisionId);
+    const res = await ctx.api.getChapterRevision(props.chapterId, revId);
     detailLoading.value = false;
-    if (res.ok) selectedDetail.value = res.value;
-    else statusMsg.value = ctx.formatFailure(res.failure);
+    if (!res.ok) {
+        errorMsg.value = ctx.formatFailure(res.failure);
+        return;
+    }
+    selectedDetail.value = res.value;
 }
 
-async function rollbackSelected(): Promise<void> {
-    if (!selectedId.value || props.readonlyMode) return;
+async function confirmRollback(): Promise<void> {
+    if (!props.chapterId || !rollbackTarget.value) return;
     rollingBack.value = true;
-    const res = await ctx.api.rollbackChapter(props.chapterId, selectedId.value, {
+    const res = await ctx.api.rollbackChapter(props.chapterId, rollbackTarget.value.id, {
         expectedDraftVersion: props.draftVersion,
     });
     rollingBack.value = false;
+    rollbackTarget.value = null;
     if (!res.ok) {
-        statusMsg.value = ctx.formatFailure(res.failure);
+        errorMsg.value = ctx.formatFailure(res.failure);
         return;
     }
-    statusMsg.value = `已回滚至新修订 v${String(res.value.versionNo)}（重挂载历史段评 ${String(res.value.reattachedCount)} 条）。`;
     emit("rolledBack");
-    await loadRevisions();
+    emit("update:open", false);
 }
 
 watch(
-    () => props.open,
-    (open) => {
-        if (open) void loadRevisions();
+    () => [props.open, props.chapterId] as const,
+    ([open]) => {
+        if (open) void loadList();
     },
+    {immediate: true},
 );
 </script>
 
 <template>
     <Dialog
-        :open="props.open"
-        size="lg"
-        :title="t('studio.history')"
+        :open="open"
+        size="xl"
+        :title="chapterTitle ? `${t('studio.history')} · ${chapterTitle}` : t('studio.history')"
+        :closable="true"
+        :show-footer="true"
+        body-class="!p-0 flex flex-col overflow-hidden"
         @update:open="emit('update:open', $event)"
     >
-        <div class="history-layout">
-            <aside class="history-list">
-                <p v-if="loading" class="history-hint">{{ t("common.loading") }}</p>
-                <EmptyState v-else-if="revisions.length === 0" title="暂无已发布修订" />
-                <button
-                    v-for="rev in revisions"
-                    :key="rev.id"
-                    type="button"
-                    class="history-item"
-                    :class="{'history-item--active': selectedId === rev.id}"
-                    @click="selectRevision(rev.id)"
-                >
-                    <div class="history-item__head">
-                        <span class="tabular-nums">v{{ rev.versionNo }}</span>
-                        <Badge tone="neutral" size="sm">{{ rev.sourceKind }}</Badge>
-                    </div>
-                    <div class="history-item__meta tabular-nums">
-                        <span>{{ rev.wordCount }} 字</span>
-                        <span>·</span>
-                        <span>{{ rev.createdAt.slice(0, 16).replace("T", " ") }}</span>
-                    </div>
-                </button>
-            </aside>
-
-            <section class="history-preview">
-                <p v-if="statusMsg" class="history-status">{{ statusMsg }}</p>
-                <p v-if="detailLoading" class="history-hint">{{ t("common.loading") }}</p>
-                <template v-else-if="selectedDetail">
-                    <div class="history-preview__head">
-                        <h3>{{ selectedDetail.title }}（v{{ selectedDetail.versionNo }}）</h3>
-                        <Button
-                            v-if="!props.readonlyMode"
-                            variant="secondary"
-                            size="sm"
-                            :disabled="rollingBack"
-                            @click="rollbackSelected"
-                        >
-                            回滚至此版本
-                        </Button>
-                    </div>
-                    <div class="history-preview__body">
-                        <SanitizedBlockHtml
-                            v-for="(blk, i) in selectedDetail.blocks"
-                            :key="blk.paragraphKey ?? i"
-                            :html="blk.renderedHtml"
-                        />
+        <div class="chd-wrap" data-history-dialog>
+            <!-- 常驻 40px 顶部版本摘要轨（0px 位移） -->
+            <div
+                class="chd-top-rail"
+                :class="{
+                    'chd-top-rail--danger': Boolean(errorMsg),
+                    'chd-top-rail--info': !errorMsg && selectedSummary && !isSelectedCurrent,
+                }"
+                :role="errorMsg ? 'alert' : 'status'"
+                aria-live="polite"
+            >
+                <template v-if="errorMsg">
+                    <div class="chd-top-rail__left">
+                        <span class="i-lucide-circle-alert chd-rail-icon chd-rail-icon--danger" aria-hidden="true" />
+                        <span class="chd-top-rail__copy"><strong>{{ errorMsg }}</strong></span>
                     </div>
                 </template>
-            </section>
+                <template v-else-if="selectedSummary">
+                    <div class="chd-top-rail__left">
+                        <span
+                            class="chd-rail-icon"
+                            :class="isSelectedCurrent ? 'i-lucide-check-circle-2 chd-rail-icon--success' : 'i-lucide-history chd-rail-icon--info'"
+                            aria-hidden="true"
+                        />
+                        <span class="chd-top-rail__copy">
+                            <strong>
+                                第 {{ selectedSummary.versionNo }} 版{{ isSelectedCurrent ? "（当前线上）" : "（只读历史）" }}
+                            </strong>
+                            <span>
+                                {{ formatTime(selectedSummary.createdAt) }}
+                                <template v-if="selectedSummary.changeNote"> · {{ selectedSummary.changeNote }}</template>
+                            </span>
+                        </span>
+                    </div>
+                    <span class="chd-words">{{ formatWordCount(selectedSummary.wordCount) }}</span>
+                </template>
+                <template v-else>
+                    <div class="chd-top-rail__left">
+                        <span class="chd-top-rail__copy">
+                            <span>{{ loading ? t("common.loading") : "暂无已发布历史版本" }}</span>
+                        </span>
+                    </div>
+                </template>
+            </div>
+
+            <!-- 固定高度双栏 -->
+            <div v-if="items.length === 0 && !loading" class="chd-empty">
+                <EmptyState icon-class="i-lucide-history" title="暂无已发布历史版本" description="章节发布后会自动记录历史修订，可随时预览或回滚。" />
+            </div>
+
+            <div v-else class="chd-split">
+                <ul class="chd-list" aria-label="历史版本清单">
+                    <li v-for="rev in items" :key="rev.id">
+                        <button
+                            type="button"
+                            class="chd-item"
+                            :class="{'is-active': rev.id === selectedSummary?.id}"
+                            :data-revision-id="rev.id"
+                            @click="selectRevision(rev.id)"
+                        >
+                            <div class="chd-item__top">
+                                <span class="chd-item__ver">v{{ rev.versionNo }}</span>
+                                <Badge v-if="rev.id === publishedRevisionId" size="sm" variant="soft" tone="success">
+                                    当前
+                                </Badge>
+                                <Badge v-else size="sm" variant="outline" tone="neutral">
+                                    {{ sourceLabel(rev) }}
+                                </Badge>
+                                <span class="chd-item__time">{{ formatTime(rev.createdAt) }}</span>
+                            </div>
+                            <p class="chd-item__note">{{ rev.changeNote || formatWordCount(rev.wordCount) }}</p>
+                        </button>
+                    </li>
+                </ul>
+
+                <article class="chd-preview select-text">
+                    <p v-if="detailLoading" class="chd-preview__muted">{{ t("common.loading") }}</p>
+                    <template v-else-if="selectedDetail">
+                        <h3 class="chd-preview__title">{{ selectedDetail.title }}</h3>
+                        <p v-for="(p, idx) in previewParagraphs" :key="idx" class="chd-preview__p">{{ p }}</p>
+                    </template>
+                </article>
+            </div>
         </div>
+
+        <template #footer>
+            <div class="chd-foot">
+                <span class="chd-foot__hint">
+                    回滚会创建新修订 v{{ latestVersionNo + 1 }}，不覆盖历史记录。
+                </span>
+                <div class="chd-foot__btns">
+                    <Button variant="ghost" size="sm" @click="emit('update:open', false)">{{ t("common.close") }}</Button>
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        :disabled="!selectedSummary || isSelectedCurrent || rollingBack"
+                        data-history-rollback
+                        @click="rollbackTarget = selectedSummary"
+                    >
+                        {{ selectedSummary ? `回滚到 v${selectedSummary.versionNo}` : "回滚到此版本" }}
+                    </Button>
+                </div>
+            </div>
+        </template>
     </Dialog>
+
+    <AlertDialog
+        :open="rollbackTarget !== null"
+        title="确认回滚到此版本"
+        :description="rollbackTarget ? `将以第 ${rollbackTarget.versionNo} 版正文创建新的线上修订（v${latestVersionNo + 1}），可随时再次回滚。` : ''"
+        confirm-label="确认回滚"
+        cancel-label="取消"
+        tone="neutral"
+        @update:open="(v) => { if (!v) rollbackTarget = null; }"
+        @confirm="confirmRollback"
+    />
 </template>
 
 <style scoped>
-.history-layout {
-    display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: 16px;
-    min-height: 360px;
-    max-height: 62vh;
-}
-
-@media (max-width: 720px) {
-    .history-layout {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-
-.history-list {
-    overflow-y: auto;
-    border-right: var(--border-w) solid var(--border-color);
-    padding-right: 10px;
+.chd-wrap {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    border-top: 1px solid var(--divider);
+    border-bottom: 1px solid var(--divider);
 }
 
-.history-item {
+.chd-top-rail {
+    height: 40px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--bg-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.chd-top-rail--info {
+    background: var(--status-info-bg);
+    border-bottom-color: var(--status-info-border);
+    box-shadow: inset 3px 0 0 var(--status-info);
+    color: var(--text-main);
+}
+
+.chd-top-rail--danger {
+    background: var(--status-danger-bg);
+    border-bottom-color: var(--status-danger-border);
+    box-shadow: inset 3px 0 0 var(--status-danger);
+    color: var(--text-main);
+}
+
+.chd-top-rail__left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+}
+
+.chd-rail-icon {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+
+.chd-rail-icon--success {
+    color: var(--status-success);
+}
+
+.chd-rail-icon--info {
+    color: var(--status-info);
+}
+
+.chd-rail-icon--danger {
+    color: var(--status-danger);
+}
+
+.chd-top-rail__copy {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chd-top-rail__copy strong {
+    font-weight: 600;
+    color: var(--text-main);
+    flex-shrink: 0;
+}
+
+.chd-words {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.chd-empty {
+    flex: 1;
+    min-height: 280px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.chd-split {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    min-height: 0;
+}
+
+.chd-list {
+    list-style: none;
+    margin: 0;
+    padding: 8px;
+    border-right: 1px solid var(--divider);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: var(--bg-sidebar);
+}
+
+.chd-item {
     width: 100%;
-    text-align: left;
-    padding: 8px 10px;
-    border: var(--border-w) solid var(--border-color);
+    padding: 10px;
+    border: 1px solid transparent;
     border-radius: var(--radius-control);
-    background: var(--bg-panel);
+    background: transparent;
+    text-align: left;
     cursor: pointer;
     display: flex;
     flex-direction: column;
     gap: 4px;
+    font-family: inherit;
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
 }
 
-.history-item--active {
-    border-color: var(--accent-primary);
-    background: var(--bg-surface, var(--bg-main));
+.chd-item:hover {
+    background: var(--bg-hover);
 }
 
-.history-item__head {
+.chd-item.is-active {
+    background: var(--accent-bg);
+    border-color: color-mix(in srgb, var(--accent-main) 28%, transparent);
+}
+
+.chd-item__top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 6px;
+}
+
+.chd-item__ver {
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--text-main);
+    font-variant-numeric: tabular-nums;
 }
 
-.history-item__meta {
-    display: flex;
-    gap: 6px;
+.chd-item__time {
+    margin-left: auto;
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.chd-item__note {
+    margin: 0;
     font-size: var(--text-xs);
     color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.history-preview {
+.chd-preview {
     overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-width: 0;
+    padding: 24px 32px;
+    background: var(--page-surface, var(--bg-panel));
+    color: var(--page-ink, var(--text-main));
+    font-family: var(--font-display);
 }
 
-.history-preview__head {
+.chd-preview__muted {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.chd-preview__title {
+    margin: 0 0 14px;
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.chd-preview__p {
+    margin: 0 0 0.85em;
+    font-size: 15.5px;
+    line-height: 1.88;
+    text-indent: 2em;
+    white-space: pre-wrap;
+}
+
+.chd-foot {
+    width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 12px;
 }
 
-.history-preview__head h3 {
-    margin: 0;
-    font-size: var(--text-base, 15px);
+.chd-foot__hint {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
 }
 
-.history-preview__body {
+.chd-foot__btns {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
 }
 
-.history-status,
-.history-hint {
-    margin: 0;
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-}
+@media (max-width: 720px) {
+    .chd-split {
+        grid-template-columns: minmax(0, 1fr);
+        height: auto;
+        max-height: 62vh;
+        overflow-y: auto;
+    }
 
-.tabular-nums {
-    font-variant-numeric: tabular-nums;
+    .chd-list {
+        border-right: 0;
+        border-bottom: 1px solid var(--divider);
+        max-height: 180px;
+    }
+
+    .chd-foot__hint {
+        display: none;
+    }
 }
 </style>
