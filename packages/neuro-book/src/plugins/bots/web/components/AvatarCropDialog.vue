@@ -82,10 +82,13 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
+    <!-- 挡页面：阻断，换头像裁完才能回到设置页，取景拖到一半不该被点外面丢掉。取消与 Esc 本来就是放弃取景（bots.md 输出 16），所以不再问一次：dirty 写 false -->
     <ModalDialog
         :open="open"
         size="sm"
         :title="t('crop.title')"
+        :close-on-overlay="false"
+        :dirty="false"
         show-cancel
         :confirm-label="t('crop.use')"
         initial-focus="[data-avatar-crop-stage]"
