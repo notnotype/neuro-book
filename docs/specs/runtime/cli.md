@@ -17,7 +17,7 @@ owners:
 
 - 不在后台运行：`nbook start` 在前台运行，终端拥有服务的寿命；后台运行（注册成系统服务，`nbook service …`）另行设计。
 - 没有停止、查询状态、作品管理、配置的子命令。
-- 插件子命令不连运行中的服务端：只写登记表，变化在服务端下一次启动生效；不支持从 npm 包名或 tarball 安装，只收本地目录。
+- 插件子命令不连运行中的服务端：只写登记表，变化在服务端下一次启动生效；不支持从 npm 包名或 tarball 安装；插件包、GitHub 与 git 来源见输出 16（planned）。
 - 不替用户选状态根之外的目录（作品目录见 [`runtime.projects`](projects.md)）。
 - 已知限制：Windows 与 macOS 上未实测（状态根缺省由单元测试覆盖）；Windows 没有 SIGTERM 与 SIGHUP，`nbook start` 只能在它自己的控制台里按 Ctrl-C 有序停止，关掉控制台窗口不保证有序停止；Bun 低于最低版本时入口拦下，但 `npm` 与 `bun add` 安装时都不拦。
 
@@ -46,7 +46,8 @@ owners:
 |---|---|---|
 | `start`（不给子命令时就是它） | `--port <端口>`、`--rpc-port <端口>`、`--no-open`、`--safe-mode` | 前台运行服务端；已有实例时打开它。给了的端口被占用时启动失败，不顺延 |
 | `plugin list` | 无 | 列出内置与第三方插件 |
-| `plugin install <目录>` | `--yes` | 安装或升级一个本地插件目录 |
+| `plugin install <目录>` | `--yes` | 安装或升级一个本地插件目录；参数也可以是插件包与来源写法（planned，输出 16） |
+| `plugin outdated`、`plugin update [id…]`、`plugin pin <id>`、`plugin unpin <id>` | `update` 有 `--yes` | 检查更新、更新、固定与取消固定（planned，输出 16） |
 | `plugin enable <id>`、`plugin disable <id>` | 无 | 启用、禁用 |
 | `plugin uninstall <id>` | 无 | 卸载，保留插件的私有数据 |
 | `restart` | `--yes` | 重启状态根上运行的服务端（planned） |
@@ -78,6 +79,9 @@ owners:
     - 结果对象另带 `supervisorPid`（父进程）；`pid` 是第一轮服务端子进程的，不再等于 `nbook` 自己的进程号。
 
 15. **restart（planned）。** 找状态根上的实例：没有实例以 1 退出、码 `no-instance`；连上了但没有应答、版本不同时同第 8 条的码；实例正在启动时等它就绪（至多 60 秒），正在停止时以 1 退出、码 `instance-busy`；开发服务的实例照常重启（开发会话的后端遇到 77 同样重新拉起，[`runtime.server-host`](server-host.md) 的“重启请求”）。没有 `--yes` 时先取实例的 `GET /api/runtime/work`（开发会话的后端没有页面地址，不查工作），有在跑的工作以 2 退出、码 `confirmation-required`，结果对象带 `work`（同那份汇总），文本模式列出工作。然后经认领套接字请求重启（`{"type":"restart"}`，带 `force`）：实例拒绝时以 1 退出、码 `restart-unavailable`、带 `reason`（`not-supervised`、`safe-mode`，认领之后服务端还没装配好时为 `not-ready`）。请求通过后至多等 60 秒，直到状态根上有一个 `ready`、pid 与原来不同的实例：文本模式打印“NeuroBook 已重启：<地址>”（开发会话没有页面地址时只写已重启），`--json` 时结果对象是 `{ok: true, pid, previousPid, url}`，以 0 退出；超时以 1 退出、码 `restart-timeout`。查工作与请求重启之间新起的工作照样被打断（已知限制，同插件页的“立即重启”）。
+
+16. **插件来源与更新（planned）。** `plugin install` 的参数按 [`runtime.plugin-sources`](plugin-sources.md) 的来源写法解析：本地目录、插件包文件、GitHub、git 与市场。非本地来源先打印与插件页确认框同一组信息；降级、有受阻插件、来源变了、新增服务端代码或 Agent 工具时要 `--yes`。`--json` 的结果对象加 `origin`。`plugin outdated` 立即检查并列出可更新、只有不兼容新版本与检查失败的插件，`--json` 为 `{ok, plugins: [{id, installed, latest, newestIncompatible, error}]}`；`plugin update` 不给 id 时更新全部可更新的，有要提醒的事时要 `--yes`；`plugin pin`、`plugin unpin` 固定与取消固定。命令行只读状态根的用户层设置（代理与镜像表），下载放在系统临时目录、装完删掉。登记表还是旧格式时各 `plugin` 子命令以 1 退出、码 `state-not-migrated`；没有登记表时照常。
+
 ## 状态与转换
 
 `start` 每一轮问一次状态根上的实例：
@@ -114,6 +118,7 @@ owners:
 | `claim-failed` | 认领的其它失败 | 看说明 |
 | `config-<码>` | 服务端配置不合法（以 2 退出） | 按说明改端口或环境变量 |
 | `startup-failed` | 自己运行的服务端启动失败；含状态迁移没有完成、状态根已被更新版本整理过（`causes` 里 `source` 为 `state-migration`，退出 78 或 79） | 按 `causes` 修（Web 产物、端口、插件；迁移的失败看日志目录里的 `state-migrations.log`，被更新版本整理过的要装回更高的版本），看状态根的日志 |
+| `state-not-migrated` | 登记表还是旧格式，迁移在服务端启动时进行（planned） | 先运行一次 `nbook start` |
 | `confirmation-required` | 降级或有插件会受阻，没有 `--yes`（以 2 退出）；`restart` 时有在跑的工作（planned） | 确认后加 `--yes` |
 | `no-instance` | `restart` 时状态根上没有运行的实例（planned） | 先 `nbook start` |
 | `restart-unavailable` | 实例不接受重启：不是由能重新拉起它的进程托管、或以安全模式运行（planned） | 手动停掉再启动 |
