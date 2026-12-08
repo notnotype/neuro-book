@@ -36,7 +36,7 @@ const withStack = (): boolean => props.scene === "stacked";
             <Button variant="primary" @click="subject.write('model', 'open', false)">创建</Button>
         </template>
     </ModalDialog>
-    <ModalDialog v-model:open="stackedOpen" size="sm" title="第二层" :show-cancel="true" data-lab-dialog-second @confirm="stackedOpen = false">
+    <ModalDialog v-model:open="stackedOpen" size="sm" title="第二层" :show-cancel="true" confirm-label="完成" data-lab-dialog-second @confirm="stackedOpen = false">
         <p class="text-sm">后打开的对话框压在先打开的上面；Esc 与点遮罩只关这一层。</p>
     </ModalDialog>
     <LabFixtureControls>
