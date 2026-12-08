@@ -31,19 +31,20 @@ import {
     type AuthorVisibility,
     type ChapterDraftResponse,
     type ChapterKind,
+    type HiddenCommentItem,
     type SerialStatus,
     type TocChapterItem,
     type TocResponse,
     type WorkDetail,
 } from "@notnotype/nb-site-novels-contract/constants";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {useRoute, useRouter} from "vue-router";
-
+import {onBeforeRouteLeave, useRoute, useRouter} from "vue-router";
 import {useAppContext} from "../app-context";
 import AppShell from "../components/AppShell.vue";
 import ChapterHistoryDialog from "../components/ChapterHistoryDialog.vue";
 import ImportDialog from "../components/ImportDialog.vue";
 import WorkCover from "../components/WorkCover.vue";
+import {generateIdempotencyKey} from "../http/idempotency";
 import {useNovelsText} from "../text";
 
 const ctx = useAppContext();
@@ -72,6 +73,9 @@ const editAuthorNote = ref("");
 const editVolumeId = ref<string>("__none__");
 const draftDirty = ref(false);
 const saving = ref(false);
+const draftLoading = ref(false);
+const loadRemoteConfirmOpen = ref(false);
+const publishIdempotencyKey = ref<string | null>(null);
 const publishing = ref(false);
 const saveStatus = ref("");
 const lastSavedLabel = ref("");
@@ -92,7 +96,15 @@ const newVolumeTitle = ref("");
 const renameVolumeTarget = ref<{id: string; title: string} | null>(null);
 const renameVolumeTitle = ref("");
 const deleteVolumeTarget = ref<{id: string; title: string} | null>(null);
+const deleteVolumeConfirmOpen = ref(false);
 const deleteChapterTarget = ref<TocChapterItem | null>(null);
+const deleteChapterConfirmOpen = ref(false);
+const tocMutating = ref(false);
+const deletingWork = ref(false);
+const unpublishing = ref(false);
+const coverDeleting = ref(false);
+const coverDeleteConfirmOpen = ref(false);
+const rotateShareConfirmOpen = ref(false);
 
 // 发布 / 撤回 / 历史 / 导入 Dialog
 const publishDialogOpen = ref(false);
@@ -101,6 +113,11 @@ const unpublishConfirmOpen = ref(false);
 const historyOpen = ref(false);
 const importOpen = ref(false);
 
+// 已隐藏评论抽屉（恢复作者 unhideComment 入口）
+const hiddenComments = ref<HiddenCommentItem[]>([]);
+const hiddenCommentsLoading = ref(false);
+const hiddenCommentsError = ref("");
+const unhidingCommentId = ref<string | null>(null);
 // 作品设置状态
 const setTitle = ref("");
 const setSubtitle = ref("");
@@ -123,12 +140,15 @@ const coverFileRef = ref<HTMLInputElement | null>(null);
 const coverUploading = ref(false);
 const coverPreviewUrl = ref<string | null>(null);
 
-// 草稿串行保存队列（I6）
+// 草稿串行保存队列（I6）+ 加载竞态序号
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let draftEditSeq = 0;
+let draftLoadSeq = 0;
+let draftLoadController: AbortController | null = null;
 let saveDrainPromise: Promise<void> | null = null;
 let activeController: AbortController | null = null;
 
+const hasUnsavedChanges = computed(() => draftDirty.value || settingsDirty.value);
 const isRemovedWork = computed(() => work.value?.visibility === "removed");
 
 const topTabs = computed<TabsItem[]>(() => [
@@ -278,9 +298,9 @@ function onEditorMoreSelect(id: string): void {
         unpublishConfirmOpen.value = true;
     } else if (id === "delete" && activeChapterMeta.value) {
         deleteChapterTarget.value = activeChapterMeta.value;
+        deleteChapterConfirmOpen.value = true;
     }
 }
-
 function formatWordCount(count: number): string {
     if (count >= 10_000) return `${(count / 10_000).toFixed(1)} 万字`;
     return `${count.toLocaleString("zh-CN")} 字`;
@@ -333,9 +353,13 @@ function toggleAllVolumes(): void {
 }
 
 function onTopTabUpdate(v: string | number): void {
-    if (v === "write" || v === "toc" || v === "settings") activeTab.value = v;
+    if (v === "write" || v === "toc" || v === "settings") {
+        activeTab.value = v;
+        if (v === "settings" && work.value) {
+            void loadHiddenComments();
+        }
+    }
 }
-
 function syncSettingsFromWork(w: WorkDetail): void {
     setTitle.value = w.title;
     setSubtitle.value = w.subtitle ?? "";
@@ -361,11 +385,75 @@ function discardSettings(): void {
     if (work.value) syncSettingsFromWork(work.value);
 }
 
-async function loadWorkAndToc(preserveChapterId?: string | null): Promise<void> {
+async function loadHiddenComments(): Promise<void> {
+    if (!work.value) return;
+    hiddenCommentsLoading.value = true;
+    hiddenCommentsError.value = "";
+    const res = await ctx.api.listHiddenComments(work.value.id);
+    hiddenCommentsLoading.value = false;
+    if (!res.ok) {
+        hiddenCommentsError.value = ctx.formatFailure(res.failure);
+        return;
+    }
+    hiddenComments.value = [...res.value.items];
+}
+
+async function unhideCommentItem(commentId: string): Promise<void> {
+    if (unhidingCommentId.value) return;
+    unhidingCommentId.value = commentId;
+    hiddenCommentsError.value = "";
+    const res = await ctx.api.unhideComment(commentId);
+    unhidingCommentId.value = null;
+    if (!res.ok) {
+        hiddenCommentsError.value = ctx.formatFailure(res.failure);
+        return;
+    }
+    hiddenComments.value = hiddenComments.value.filter((c) => c.id !== commentId);
+    settingsStatus.value = "评论已恢复显示";
+}
+
+/** 仅刷新目录元数据与作品概要，不覆盖本地未保存草稿或设置表单（Blocker #2）。 */
+async function refreshTocOnly(preserveChapterId?: string | null): Promise<void> {
+    if (!workId.value) return;
+    const [wRes, tRes] = await Promise.all([
+        ctx.api.getWork(workId.value),
+        ctx.api.getWorkToc(workId.value, true),
+    ]);
+    if (wRes.ok) {
+        work.value = wRes.value;
+        if (!settingsDirty.value) {
+            syncSettingsFromWork(wRes.value);
+        }
+    }
+    if (!tRes.ok) {
+        tocStatus.value = ctx.formatFailure(tRes.failure);
+        return;
+    }
+    toc.value = tRes.value;
+    tocConflict.value = false;
+    const nextTarget =
+        preserveChapterId && tRes.value.chapters.some((c) => c.id === preserveChapterId)
+            ? preserveChapterId
+            : activeChapterId.value && tRes.value.chapters.some((c) => c.id === activeChapterId.value)
+                ? activeChapterId.value
+                : tRes.value.chapters[0]?.id ?? null;
+    if (!nextTarget) {
+        activeChapterId.value = null;
+        draft.value = null;
+        draftDirty.value = false;
+    } else if (nextTarget !== activeChapterId.value || draft.value === null) {
+        await loadChapterDraft(nextTarget);
+    }
+}
+
+async function loadWorkAndToc(preserveChapterId?: string | null, forceReloadDraft = false): Promise<void> {
     if (activeController) activeController.abort();
     const ac = new AbortController();
     activeController = ac;
-    loading.value = true;
+    // 仅首次无数据时显示整页加载，避免目录变更/发布整页闪白（Important #12）
+    if (!work.value) {
+        loading.value = true;
+    }
     errorMsg.value = "";
     tocConflict.value = false;
 
@@ -373,6 +461,7 @@ async function loadWorkAndToc(preserveChapterId?: string | null): Promise<void> 
         ctx.api.getWork(workId.value, ac.signal),
         ctx.api.getWorkToc(workId.value, true, ac.signal),
     ]);
+    if (ac.signal.aborted) return;
     loading.value = false;
     if (!wRes.ok) {
         if (wRes.failure.kind === "aborted") return;
@@ -380,7 +469,9 @@ async function loadWorkAndToc(preserveChapterId?: string | null): Promise<void> 
         return;
     }
     work.value = wRes.value;
-    syncSettingsFromWork(wRes.value);
+    if (!settingsDirty.value || forceReloadDraft) {
+        syncSettingsFromWork(wRes.value);
+    }
     if (tRes.ok) {
         toc.value = tRes.value;
         const targetId =
@@ -389,11 +480,18 @@ async function loadWorkAndToc(preserveChapterId?: string | null): Promise<void> 
                 : activeChapterId.value && tRes.value.chapters.some((c) => c.id === activeChapterId.value)
                     ? activeChapterId.value
                     : tRes.value.chapters[0]?.id ?? null;
-        if (targetId) await loadChapterDraft(targetId);
-        else {
+        if (targetId) {
+            if (forceReloadDraft || targetId !== activeChapterId.value || draft.value === null || !draftDirty.value) {
+                await loadChapterDraft(targetId);
+            }
+        } else {
             activeChapterId.value = null;
             draft.value = null;
+            draftDirty.value = false;
         }
+    }
+    if (activeTab.value === "settings") {
+        void loadHiddenComments();
     }
 }
 
@@ -402,13 +500,22 @@ async function loadChapterDraft(chapterId: string): Promise<void> {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = null;
     }
+    if (draftLoadController) draftLoadController.abort();
+    const ac = new AbortController();
+    draftLoadController = ac;
+    const loadSeq = ++draftLoadSeq;
+
     activeChapterId.value = chapterId;
+    draftLoading.value = true;
     draftConflict.value = false;
     malformedLine.value = null;
     highlightMalformed.value = false;
     saveStatus.value = "";
-    const res = await ctx.api.getChapterDraft(chapterId);
+    const res = await ctx.api.getChapterDraft(chapterId, ac.signal);
+    if (ac.signal.aborted || loadSeq !== draftLoadSeq) return;
+    draftLoading.value = false;
     if (!res.ok) {
+        if (res.failure.kind === "aborted") return;
         saveStatus.value = ctx.formatFailure(res.failure);
         return;
     }
@@ -419,17 +526,23 @@ async function loadChapterDraft(chapterId: string): Promise<void> {
     editAuthorNote.value = res.value.authorNote;
     editVolumeId.value = res.value.volumeId ?? "__none__";
     draftDirty.value = false;
+    draftEditSeq += 1;
     lastSavedLabel.value = formatShortTime(res.value.updatedAt);
 }
-
-function selectChapter(ch: TocChapterItem): void {
+async function selectChapter(ch: TocChapterItem): Promise<void> {
     activeTab.value = "write";
     if (activeChapterId.value === ch.id && draft.value !== null) {
         return;
     }
-    void loadChapterDraft(ch.id);
+    if (draftDirty.value && activeChapterId.value && !isRemovedWork.value) {
+        const saved = await saveDraft(false);
+        if (!saved) {
+            // 保存失败（含 409 冲突）时留在原章节，禁止静默丢稿
+            return;
+        }
+    }
+    await loadChapterDraft(ch.id);
 }
-
 function markDraftDirty(): void {
     draftDirty.value = true;
     draftEditSeq += 1;
@@ -442,7 +555,7 @@ function markDraftDirty(): void {
 }
 
 async function runSingleSave(force: boolean): Promise<boolean> {
-    if (!draft.value || !activeChapterId.value) return false;
+    if (!draft.value || !activeChapterId.value || draftLoading.value) return false;
     if (isRemovedWork.value) return false;
     if (draftConflict.value && !force) return false;
     const mySeq = draftEditSeq;
@@ -527,8 +640,13 @@ async function saveDraft(force = false): Promise<boolean> {
     return lastOk;
 }
 
+function openPublishDialog(): void {
+    publishIdempotencyKey.value = generateIdempotencyKey();
+    publishDialogOpen.value = true;
+}
+
 async function submitPublish(): Promise<void> {
-    if (!draft.value || !activeChapterId.value) return;
+    if (!draft.value || !activeChapterId.value || publishing.value || draftLoading.value) return;
     if (draftDirty.value) {
         const saved = await saveDraft(false);
         if (!saved) {
@@ -540,10 +658,13 @@ async function submitPublish(): Promise<void> {
     malformedLine.value = null;
     highlightMalformed.value = false;
     saveStatus.value = "";
+    const idemKey = publishIdempotencyKey.value ?? generateIdempotencyKey();
+    publishIdempotencyKey.value = idemKey;
 
     const res = await ctx.api.publishChapter(activeChapterId.value, {
         expectedDraftVersion: draft.value.draftVersion,
         changeNote: publishNote.value.trim() || undefined,
+        idempotencyKey: idemKey,
     });
     publishing.value = false;
     publishDialogOpen.value = false;
@@ -553,19 +674,30 @@ async function submitPublish(): Promise<void> {
             const detailLine = typeof res.failure.details?.line === "number" ? res.failure.details.line : 1;
             malformedLine.value = detailLine;
             highlightMalformed.value = true;
+            publishIdempotencyKey.value = null;
             return;
         }
         if (res.failure.kind === "code" && res.failure.code === "draft_conflict") {
             draftConflict.value = true;
+            const detailVer =
+                typeof res.failure.details?.draftVersion === "number"
+                    ? res.failure.details.draftVersion
+                    : typeof res.failure.details?.serverVersion === "number"
+                        ? res.failure.details.serverVersion
+                        : null;
+            draftConflictServerVersion.value = detailVer;
+            saveStatus.value = t("studio.draftConflict", {serverVersion: detailVer ?? draft.value.draftVersion});
+            publishIdempotencyKey.value = null;
             return;
         }
         saveStatus.value = ctx.formatFailure(res.failure);
         return;
     }
+    publishIdempotencyKey.value = null;
     publishNote.value = "";
     saveStatus.value = "";
     lastSavedLabel.value = nowTimeLabel();
-    await loadWorkAndToc(activeChapterId.value);
+    await loadWorkAndToc(activeChapterId.value, true);
 }
 
 function jumpToMalformedLine(): void {
@@ -584,14 +716,19 @@ function jumpToMalformedLine(): void {
 }
 
 async function confirmUnpublish(): Promise<void> {
-    if (!activeChapterId.value) return;
-    const res = await ctx.api.unpublishChapter(activeChapterId.value);
+    if (!activeChapterId.value || unpublishing.value) return;
+    unpublishing.value = true;
     unpublishConfirmOpen.value = false;
+    const res = await ctx.api.unpublishChapter(activeChapterId.value);
+    unpublishing.value = false;
     if (!res.ok) {
         saveStatus.value = ctx.formatFailure(res.failure);
         return;
     }
-    await loadWorkAndToc(activeChapterId.value);
+    await refreshTocOnly(activeChapterId.value);
+    if (draft.value) {
+        draft.value = {...draft.value, status: "draft", publishedRevisionId: null};
+    }
 }
 
 function openCreateChapter(volumeId: string | null = null): void {
@@ -601,28 +738,36 @@ function openCreateChapter(volumeId: string | null = null): void {
 }
 
 async function submitCreateChapter(): Promise<void> {
-    if (!work.value || !toc.value) return;
+    if (!work.value || !toc.value || tocMutating.value) return;
+    if (draftDirty.value && activeChapterId.value && !isRemovedWork.value) {
+        const saved = await saveDraft(false);
+        if (!saved) return;
+    }
+    tocMutating.value = true;
     const title = newChapterTitle.value.trim() || "未命名章节";
     const res = await ctx.api.createChapter(work.value.id, {
         title,
         volumeId: newChapterVolumeId.value === "__none__" ? null : newChapterVolumeId.value,
         kind: "chapter",
     });
+    tocMutating.value = false;
     if (!res.ok) {
         tocStatus.value = ctx.formatFailure(res.failure);
         return;
     }
     newChapterDialogOpen.value = false;
     activeTab.value = "write";
-    await loadWorkAndToc(res.value.id);
+    await refreshTocOnly(res.value.id);
 }
 
 async function submitCreateVolume(): Promise<void> {
-    if (!work.value || !toc.value || newVolumeTitle.value.trim() === "") return;
+    if (!work.value || !toc.value || newVolumeTitle.value.trim() === "" || tocMutating.value) return;
+    tocMutating.value = true;
     const res = await ctx.api.createVolume(work.value.id, {
         title: newVolumeTitle.value.trim(),
         expectedTocVersion: toc.value.tocVersion,
     });
+    tocMutating.value = false;
     if (!res.ok) {
         if (res.failure.kind === "code" && res.failure.code === "toc_conflict") {
             tocConflict.value = true;
@@ -634,25 +779,31 @@ async function submitCreateVolume(): Promise<void> {
     }
     newVolumeTitle.value = "";
     newVolumeDialogOpen.value = false;
-    await loadWorkAndToc(activeChapterId.value);
+    await refreshTocOnly(activeChapterId.value);
 }
 
 async function submitRenameVolume(): Promise<void> {
-    if (!renameVolumeTarget.value || renameVolumeTitle.value.trim() === "") return;
+    if (!renameVolumeTarget.value || renameVolumeTitle.value.trim() === "" || tocMutating.value) return;
+    tocMutating.value = true;
     const res = await ctx.api.updateVolume(renameVolumeTarget.value.id, {title: renameVolumeTitle.value.trim()});
+    tocMutating.value = false;
     if (!res.ok) {
         tocStatus.value = ctx.formatFailure(res.failure);
         return;
     }
     renameVolumeTarget.value = null;
-    await loadWorkAndToc(activeChapterId.value);
+    await refreshTocOnly(activeChapterId.value);
 }
 
 async function confirmDeleteVolume(): Promise<void> {
-    if (!deleteVolumeTarget.value || !toc.value) return;
-    const res = await ctx.api.deleteVolume(deleteVolumeTarget.value.id, {
+    const target = deleteVolumeTarget.value;
+    if (!target || !toc.value || tocMutating.value) return;
+    tocMutating.value = true;
+    deleteVolumeConfirmOpen.value = false;
+    const res = await ctx.api.deleteVolume(target.id, {
         expectedTocVersion: toc.value.tocVersion,
     });
+    tocMutating.value = false;
     deleteVolumeTarget.value = null;
     if (!res.ok) {
         if (res.failure.kind === "code" && res.failure.code === "toc_conflict") {
@@ -662,23 +813,32 @@ async function confirmDeleteVolume(): Promise<void> {
         tocStatus.value = ctx.formatFailure(res.failure);
         return;
     }
-    await loadWorkAndToc(activeChapterId.value);
+    await refreshTocOnly(activeChapterId.value);
 }
 
 async function confirmDeleteChapter(): Promise<void> {
-    if (!deleteChapterTarget.value) return;
-    const targetId = deleteChapterTarget.value.id;
+    const target = deleteChapterTarget.value;
+    if (!target || tocMutating.value) return;
+    tocMutating.value = true;
+    deleteChapterConfirmOpen.value = false;
+    const targetId = target.id;
     const res = await ctx.api.deleteChapter(targetId);
+    tocMutating.value = false;
     deleteChapterTarget.value = null;
     if (!res.ok) {
         tocStatus.value = ctx.formatFailure(res.failure);
         return;
     }
-    await loadWorkAndToc(activeChapterId.value === targetId ? null : activeChapterId.value);
+    if (activeChapterId.value === targetId) {
+        draftDirty.value = false;
+        activeChapterId.value = null;
+        draft.value = null;
+    }
+    await refreshTocOnly(activeChapterId.value);
 }
 
 async function moveChapter(chapter: TocChapterItem, delta: -1 | 1): Promise<void> {
-    if (!work.value || !toc.value) return;
+    if (!work.value || !toc.value || tocMutating.value) return;
     const sameVol = toc.value.chapters.filter((c) => c.volumeId === chapter.volumeId);
     const idx = sameVol.findIndex((c) => c.id === chapter.id);
     const swapIdx = idx + delta;
@@ -704,10 +864,12 @@ async function moveChapter(chapter: TocChapterItem, delta: -1 | 1): Promise<void
         });
     }
 
+    tocMutating.value = true;
     const res = await ctx.api.reorderChapters(work.value.id, {
         expectedTocVersion: toc.value.tocVersion,
         groups,
     });
+    tocMutating.value = false;
     if (!res.ok) {
         if (res.failure.kind === "code" && res.failure.code === "toc_conflict") {
             tocConflict.value = true;
@@ -716,9 +878,8 @@ async function moveChapter(chapter: TocChapterItem, delta: -1 | 1): Promise<void
         tocStatus.value = ctx.formatFailure(res.failure);
         return;
     }
-    await loadWorkAndToc(activeChapterId.value);
+    await refreshTocOnly(activeChapterId.value);
 }
-
 function volumeMenuItems(vol: TocVolumeGroup): DropdownMenuItemData[] {
     if (vol.id === null) return [];
     return [
@@ -745,6 +906,7 @@ function onVolumeMenuSelect(vol: TocVolumeGroup, id: string): void {
         renameVolumeTitle.value = vol.title;
     } else if (id === "delete") {
         deleteVolumeTarget.value = {id: vol.id, title: vol.title};
+        deleteVolumeConfirmOpen.value = true;
     }
 }
 
@@ -783,11 +945,14 @@ function onChapterRowMenuSelect(ch: TocChapterItem, id: string): void {
     } else if (id === "down") {
         void moveChapter(ch, 1);
     } else if (id === "history") {
-        void loadChapterDraft(ch.id).then(() => {
-            historyOpen.value = true;
+        void selectChapter(ch).then(() => {
+            if (activeChapterId.value === ch.id) {
+                historyOpen.value = true;
+            }
         });
     } else if (id === "delete") {
         deleteChapterTarget.value = ch;
+        deleteChapterConfirmOpen.value = true;
     }
 }
 
@@ -821,7 +986,8 @@ async function saveWorkSettings(): Promise<void> {
     settingsStatus.value = "已保存";
 }
 
-async function rotateShareKey(): Promise<void> {
+async function confirmRotateShareKey(): Promise<void> {
+    rotateShareConfirmOpen.value = false;
     if (!work.value || isRemovedWork.value) return;
     const res = await ctx.api.rotateUnlistedToken(work.value.id);
     if (!res.ok) {
@@ -831,7 +997,6 @@ async function rotateShareKey(): Promise<void> {
     work.value = {...work.value, unlistedSharePath: res.value.unlistedSharePath};
     settingsStatus.value = "分享密钥已重置";
 }
-
 async function onCoverFileChange(ev: Event): Promise<void> {
     const input = ev.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -864,9 +1029,12 @@ async function onCoverFileChange(ev: Event): Promise<void> {
     settingsStatus.value = "封面已更新";
 }
 
-async function deleteCover(): Promise<void> {
-    if (!work.value || isRemovedWork.value) return;
+async function confirmDeleteCover(): Promise<void> {
+    coverDeleteConfirmOpen.value = false;
+    if (!work.value || isRemovedWork.value || coverDeleting.value) return;
+    coverDeleting.value = true;
     const res = await ctx.api.deleteCover(work.value.id);
+    coverDeleting.value = false;
     if (!res.ok) {
         settingsError.value = ctx.formatFailure(res.failure);
         return;
@@ -877,15 +1045,38 @@ async function deleteCover(): Promise<void> {
 }
 
 async function confirmDeleteWork(): Promise<void> {
-    if (!work.value) return;
-    const res = await ctx.api.deleteWork(work.value.id);
+    if (!work.value || deletingWork.value) return;
+    deletingWork.value = true;
     deleteWorkConfirmOpen.value = false;
+    const res = await ctx.api.deleteWork(work.value.id);
+    deletingWork.value = false;
     if (!res.ok) {
         settingsError.value = ctx.formatFailure(res.failure);
         return;
     }
+    draftDirty.value = false;
+    settingsDirty.value = false;
     await router.push("/studio");
 }
+
+function onBeforeUnload(e: BeforeUnloadEvent): void {
+    if (!hasUnsavedChanges.value) return;
+    e.preventDefault();
+    e.returnValue = "";
+}
+
+onBeforeRouteLeave(async () => {
+    if (draftDirty.value && activeChapterId.value && !isRemovedWork.value) {
+        const saved = await saveDraft(false);
+        if (saved && !settingsDirty.value) return true;
+    }
+    if (hasUnsavedChanges.value) {
+        if (typeof window !== "undefined" && typeof window.confirm === "function") {
+            return window.confirm("还有未保存的修改，确定要离开当前页面吗？");
+        }
+    }
+    return true;
+});
 
 function onKeydown(e: KeyboardEvent): void {
     if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
@@ -900,18 +1091,21 @@ function onKeydown(e: KeyboardEvent): void {
 }
 
 watch(workId, () => {
-    void loadWorkAndToc(null);
+    void loadWorkAndToc(null, true);
 });
 
 onMounted(() => {
     window.addEventListener("keydown", onKeydown);
-    void loadWorkAndToc(null);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    void loadWorkAndToc(null, true);
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener("keydown", onKeydown);
+    window.removeEventListener("beforeunload", onBeforeUnload);
     if (autoSaveTimer) clearTimeout(autoSaveTimer);
     if (activeController) activeController.abort();
+    if (draftLoadController) draftLoadController.abort();
 });
 </script>
 
@@ -969,7 +1163,7 @@ onBeforeUnmount(() => {
                         <Button
                             variant="secondary"
                             size="sm"
-                            :disabled="!activeChapterId || saving || draftConflict || isRemovedWork"
+                            :disabled="!activeChapterId || draftLoading || saving || draftConflict || isRemovedWork"
                             data-studio-save-draft
                             @click="saveDraft(false)"
                         >
@@ -978,9 +1172,9 @@ onBeforeUnmount(() => {
                         <Button
                             variant="primary"
                             size="sm"
-                            :disabled="!activeChapterId || publishing || editorAlert !== 'none' || isRemovedWork"
+                            :disabled="!activeChapterId || draftLoading || saving || publishing || editorAlert !== 'none' || isRemovedWork"
                             data-studio-publish
-                            @click="publishDialogOpen = true"
+                            @click="openPublishDialog"
                         >
                             {{ publishing ? t("common.saving") : t("studio.publish") }}
                         </Button>
@@ -1068,7 +1262,7 @@ onBeforeUnmount(() => {
                 class="ns-workbench"
                 :class="{'is-tree-collapsed': treeCollapsed}"
             >
-                <aside class="ns-tree" :aria-hidden="treeCollapsed" aria-label="作品目录树">
+                <aside class="ns-tree" :aria-hidden="treeCollapsed" :inert="treeCollapsed" aria-label="作品目录树">
                     <div class="ns-tree__inner">
                         <div class="ns-tree__head">
                             <span class="ns-tree__summary">
@@ -1119,6 +1313,7 @@ onBeforeUnmount(() => {
                                             @click="selectChapter(ch)"
                                         >
                                             <span class="ns-dot" :class="statusDotClass(ch)" aria-hidden="true" />
+                                            <span class="sr-only">{{ ch.status === "published" ? "已发布" : "草稿" }}</span>
                                             <span class="ns-tree-item__name">{{ ch.title }}</span>
                                             <span class="ns-tree-item__words">{{ ch.wordCount.toLocaleString("zh-CN") }}</span>
                                         </button>
@@ -1142,9 +1337,9 @@ onBeforeUnmount(() => {
                     <div
                         class="ns-status-rail"
                         :class="{
-                            'ns-status-rail--danger': editorAlert !== 'none' || isRemovedWork || Boolean(saveStatus),
+                            'ns-status-rail--danger': editorAlert !== 'none' || isRemovedWork || Boolean(saveStatus) || Boolean(tocStatus),
                         }"
-                        :role="editorAlert !== 'none' || isRemovedWork ? 'alert' : 'status'"
+                        :role="editorAlert !== 'none' || isRemovedWork || Boolean(saveStatus) || Boolean(tocStatus) ? 'alert' : 'status'"
                         aria-live="polite"
                         data-studio-status-rail
                     >
@@ -1177,7 +1372,7 @@ onBeforeUnmount(() => {
                                     size="sm"
                                     class="ns-rail-btn"
                                     data-conflict-reload
-                                    @click="activeChapterId && loadChapterDraft(activeChapterId)"
+                                    @click="loadRemoteConfirmOpen = true"
                                 >
                                     {{ t("studio.loadRemoteDraft") }}
                                 </Button>
@@ -1214,15 +1409,15 @@ onBeforeUnmount(() => {
                             </div>
                         </template>
 
-                        <template v-else-if="saveStatus">
+                        <template v-else-if="saveStatus || tocStatus">
                             <div class="ns-status-rail__left">
                                 <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
                                 <span class="ns-status-rail__copy">
-                                    <strong>{{ saveStatus }}</strong>
+                                    <strong>{{ saveStatus || tocStatus }}</strong>
                                 </span>
                             </div>
                             <div class="ns-status-rail__actions">
-                                <Button variant="ghost" size="sm" class="ns-rail-btn" @click="saveStatus = ''">知道了</Button>
+                                <Button variant="ghost" size="sm" class="ns-rail-btn" @click="saveStatus = ''; tocStatus = ''">知道了</Button>
                             </div>
                         </template>
 
@@ -1304,7 +1499,7 @@ onBeforeUnmount(() => {
                                         v-model="editKind"
                                         size="sm"
                                         :options="chapterKindOptions"
-                                        :disabled="isRemovedWork"
+                                        :disabled="isRemovedWork || draftLoading"
                                         aria-label="章节类型"
                                         @update:model-value="markDraftDirty"
                                     />
@@ -1316,7 +1511,7 @@ onBeforeUnmount(() => {
                                     class="ns-title-input"
                                     placeholder="输入章节标题"
                                     aria-label="章节标题"
-                                    :disabled="isRemovedWork"
+                                    :disabled="isRemovedWork || draftLoading"
                                     data-editor-title
                                     @input="markDraftDirty"
                                 >
@@ -1332,7 +1527,7 @@ onBeforeUnmount(() => {
                                     class="ns-body-textarea select-text"
                                     placeholder="开始写作… 使用 <comment>…</comment> 记录仅自己可见的私有批注"
                                     aria-label="章节正文"
-                                    :disabled="isRemovedWork"
+                                    :disabled="isRemovedWork || draftLoading"
                                     data-studio-draft-body
                                     @input="markDraftDirty"
                                 />
@@ -1347,7 +1542,7 @@ onBeforeUnmount(() => {
                                     v-model="editAuthorNote"
                                     :rows="2"
                                     placeholder="写给读者的章末附言…"
-                                    :disabled="isRemovedWork"
+                                    :disabled="isRemovedWork || draftLoading"
                                     @update:model-value="markDraftDirty"
                                 />
                             </section>
@@ -1375,7 +1570,7 @@ onBeforeUnmount(() => {
                                     </span>
                                 </div>
                                 <div class="ns-status-rail__actions">
-                                    <Button variant="secondary" size="sm" class="ns-rail-btn" icon-class="i-lucide-refresh-cw" @click="loadWorkAndToc(activeChapterId)">
+                                    <Button variant="secondary" size="sm" class="ns-rail-btn" icon-class="i-lucide-refresh-cw" @click="refreshTocOnly(activeChapterId)">
                                         刷新目录
                                     </Button>
                                 </div>
@@ -1690,8 +1885,8 @@ onBeforeUnmount(() => {
                                                 v-if="work.coverUrl"
                                                 variant="ghost"
                                                 size="sm"
-                                                :disabled="coverUploading || isRemovedWork"
-                                                @click="deleteCover"
+                                                :disabled="coverUploading || coverDeleting || isRemovedWork"
+                                                @click="coverDeleteConfirmOpen = true"
                                             >
                                                 移除
                                             </Button>
@@ -1727,7 +1922,7 @@ onBeforeUnmount(() => {
                                             class="ns-rail-btn"
                                             icon-class="i-lucide-refresh-cw"
                                             :disabled="isRemovedWork"
-                                            @click="rotateShareKey"
+                                            @click="rotateShareConfirmOpen = true"
                                         >
                                             重置密钥
                                         </Button>
@@ -1742,7 +1937,7 @@ onBeforeUnmount(() => {
                                         <span class="ns-share-slot__note">
                                             {{
                                                 setVisibility === "public"
-                                                    ? `公开作品经 ${novelsPagePath.work(work.id)} 访问，无需分享密钥。`
+                                                    ? "公开作品面向所有读者开放，无需分享密钥。"
                                                     : "切换为「仅凭链接可见」后将在此生成带密钥的试读链接。"
                                             }}
                                         </span>
@@ -1760,6 +1955,47 @@ onBeforeUnmount(() => {
                                         @update:model-value="markSettingsDirty"
                                     />
                                 </div>
+                            </section>
+
+                            <section class="ns-section" aria-label="已隐藏的读者评论">
+                                <div class="ns-hidden-head">
+                                    <h2 class="ns-section__title">已隐藏的读者评论</h2>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        icon-class="i-lucide-refresh-cw"
+                                        :disabled="hiddenCommentsLoading"
+                                        @click="loadHiddenComments"
+                                    >
+                                        刷新
+                                    </Button>
+                                </div>
+                                <p v-if="hiddenCommentsError" class="ns-hidden-err" role="alert">{{ hiddenCommentsError }}</p>
+                                <p v-else-if="hiddenCommentsLoading" class="ns-hidden-muted">{{ t("common.loading") }}</p>
+                                <p v-else-if="hiddenComments.length === 0" class="ns-hidden-muted">
+                                    暂无隐藏评论。你在作品或章节页隐藏的评论会在此列出，可随时恢复公开显示。
+                                </p>
+                                <ul v-else class="ns-hidden-list" data-studio-hidden-comments>
+                                    <li v-for="hc in hiddenComments" :key="hc.id" class="ns-hidden-item" :data-hidden-comment="hc.id">
+                                        <div class="ns-hidden-item__main">
+                                            <div class="ns-hidden-item__meta">
+                                                <strong>{{ hc.author.displayName }}</strong>
+                                                <span class="ns-sep" aria-hidden="true">·</span>
+                                                <span>{{ formatShortTime(hc.createdAt) }}</span>
+                                            </div>
+                                            <p class="ns-hidden-item__body">{{ hc.body }}</p>
+                                        </div>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            :disabled="unhidingCommentId === hc.id || isRemovedWork"
+                                            data-unhide-comment
+                                            @click="unhideCommentItem(hc.id)"
+                                        >
+                                            {{ unhidingCommentId === hc.id ? t("common.saving") : "恢复显示" }}
+                                        </Button>
+                                    </li>
+                                </ul>
                             </section>
 
                             <section class="ns-section ns-section--danger">
@@ -1790,18 +2026,18 @@ onBeforeUnmount(() => {
                 :title="`发布章节 · ${editTitle || '未命名章节'}`"
                 :confirm-label="draft?.status === 'published' ? '确认更新发布' : '确认发布本章'"
                 cancel-label="取消"
-                :busy="publishing"
-                @update:open="publishDialogOpen = $event"
+                :busy="publishing || saving || draftLoading"
+                @update:open="(v) => { publishDialogOpen = v; if (!v) publishIdempotencyKey = null; }"
                 @confirm="submitPublish"
             >
                 <div class="ns-pub-body">
                     <p class="ns-pub-summary">
                         将把当前草稿（{{ cleanWordCount.toLocaleString("zh-CN") }} 字）发布为新的线上修订；
                         <template v-if="closedCommentCount > 0">
-                            {{ closedCommentCount }} 处私有 &lt;comment&gt; 批注会自动剥离，读者不可见。
+                            {{ closedCommentCount }} 处私有批注仅自己可见，不会向读者展示。
                         </template>
                         <template v-else>
-                            所有私有 &lt;comment&gt; 批注都会自动剥离，读者不可见。
+                            所有私有批注仅自己可见，不会向读者展示。
                         </template>
                     </p>
                     <Field label="修订备注（选填）">
@@ -1817,6 +2053,7 @@ onBeforeUnmount(() => {
                 :title="t('studio.addChapter')"
                 confirm-label="创建"
                 cancel-label="取消"
+                :busy="tocMutating"
                 @update:open="newChapterDialogOpen = $event"
                 @confirm="submitCreateChapter"
             >
@@ -1837,6 +2074,7 @@ onBeforeUnmount(() => {
                 :title="t('studio.addVolume')"
                 confirm-label="创建"
                 cancel-label="取消"
+                :busy="tocMutating"
                 @update:open="newVolumeDialogOpen = $event"
                 @confirm="submitCreateVolume"
             >
@@ -1852,6 +2090,7 @@ onBeforeUnmount(() => {
                 title="重命名分卷"
                 confirm-label="保存"
                 cancel-label="取消"
+                :busy="tocMutating"
                 @update:open="(v) => { if (!v) renameVolumeTarget = null; }"
                 @confirm="submitRenameVolume"
             >
@@ -1874,25 +2113,27 @@ onBeforeUnmount(() => {
 
             <!-- 删除分卷确认 -->
             <AlertDialog
-                :open="deleteVolumeTarget !== null"
+                :open="deleteVolumeConfirmOpen"
                 title="删除此分卷？"
                 :description="deleteVolumeTarget ? `将删除分卷「${deleteVolumeTarget.title}」，该卷下的章节会保留并移至「未分卷」。` : ''"
                 confirm-label="删除分卷"
                 cancel-label="取消"
                 tone="danger"
-                @update:open="(v) => { if (!v) deleteVolumeTarget = null; }"
+                @update:open="(v) => { deleteVolumeConfirmOpen = v; }"
+                @cancel="deleteVolumeTarget = null"
                 @confirm="confirmDeleteVolume"
             />
 
             <!-- 删除章节确认 -->
             <AlertDialog
-                :open="deleteChapterTarget !== null"
+                :open="deleteChapterConfirmOpen"
                 title="删除此章节？"
-                :description="deleteChapterTarget ? `将软删除章节「${deleteChapterTarget.title}」及其草稿与段评，读者链接立即不可访问。` : ''"
+                :description="deleteChapterTarget ? `将删除章节「${deleteChapterTarget.title}」及其草稿与段评，读者链接立即不可访问。` : ''"
                 confirm-label="删除章节"
                 cancel-label="取消"
                 tone="danger"
-                @update:open="(v) => { if (!v) deleteChapterTarget = null; }"
+                @update:open="(v) => { deleteChapterConfirmOpen = v; }"
+                @cancel="deleteChapterTarget = null"
                 @confirm="confirmDeleteChapter"
             />
 
@@ -1900,12 +2141,48 @@ onBeforeUnmount(() => {
             <AlertDialog
                 :open="deleteWorkConfirmOpen"
                 title="确认删除这部作品？"
-                :description="work ? `将软删除「${work.title}」的全部卷章、草稿与评论，读者链接立即失效。` : ''"
+                :description="work ? `将删除「${work.title}」的全部卷章、草稿与评论，读者链接立即失效。` : ''"
                 confirm-label="确认删除作品"
                 cancel-label="取消"
                 tone="danger"
                 @update:open="deleteWorkConfirmOpen = $event"
                 @confirm="confirmDeleteWork"
+            />
+
+            <!-- 移除封面确认 -->
+            <AlertDialog
+                :open="coverDeleteConfirmOpen"
+                title="移除当前封面？"
+                description="移除后作品将恢复默认文字封面，可随时重新上传。"
+                confirm-label="移除封面"
+                cancel-label="取消"
+                tone="danger"
+                @update:open="coverDeleteConfirmOpen = $event"
+                @confirm="confirmDeleteCover"
+            />
+
+            <!-- 重置分享密钥确认 -->
+            <AlertDialog
+                :open="rotateShareConfirmOpen"
+                title="重置私密分享密钥？"
+                description="重置后旧分享链接与读者已持有的访问票据将立即失效，需要向读者发送新链接。"
+                confirm-label="重置密钥"
+                cancel-label="取消"
+                tone="danger"
+                @update:open="rotateShareConfirmOpen = $event"
+                @confirm="confirmRotateShareKey"
+            />
+
+            <!-- 载入远端草稿二次确认（防止误点丢弃本地未保存改动，Important #24） -->
+            <AlertDialog
+                :open="loadRemoteConfirmOpen"
+                title="载入远端最新草稿？"
+                description="当前浏览器中未保存的修改将被远端版本替换，无法恢复。"
+                confirm-label="载入远端草稿"
+                cancel-label="保留本地修改"
+                tone="danger"
+                @update:open="loadRemoteConfirmOpen = $event"
+                @confirm="() => { loadRemoteConfirmOpen = false; if (activeChapterId) void loadChapterDraft(activeChapterId); }"
             />
 
             <!-- C2 独立宽 Dialog：版本历史 -->
@@ -1915,8 +2192,9 @@ onBeforeUnmount(() => {
                 :chapter-title="editTitle"
                 :published-revision-id="draft?.publishedRevisionId ?? null"
                 :draft-version="draft?.draftVersion ?? 1"
+                :readonly-mode="isRemovedWork"
                 @update:open="historyOpen = $event"
-                @rolled-back="loadWorkAndToc(activeChapterId)"
+                @rolled-back="loadWorkAndToc(activeChapterId, true)"
             />
 
             <!-- B2 独立宽 Dialog：本地导入与核对 -->
@@ -1927,8 +2205,8 @@ onBeforeUnmount(() => {
                 :toc-version="toc.tocVersion"
                 :volumes="toc.volumes"
                 @update:open="importOpen = $event"
-                @imported="loadWorkAndToc(activeChapterId)"
-                @refresh-toc="loadWorkAndToc(activeChapterId)"
+                @imported="refreshTocOnly(activeChapterId)"
+                @refresh-toc="refreshTocOnly(activeChapterId)"
             />
         </div>
     </AppShell>
@@ -2950,5 +3228,75 @@ onBeforeUnmount(() => {
     .ns-vis-radio {
         grid-template-columns: minmax(0, 1fr) !important;
     }
+}
+
+.ns-title-input:focus-visible,
+.ns-body-textarea:focus-visible {
+    outline: 2px solid var(--accent-main);
+    outline-offset: 4px;
+    border-radius: var(--radius-control);
+}
+
+.ns-hidden-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ns-hidden-muted {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    line-height: 1.6;
+}
+
+.ns-hidden-err {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--status-danger);
+}
+
+.ns-hidden-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ns-hidden-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+}
+
+.ns-hidden-item__main {
+    min-width: 0;
+    flex: 1;
+}
+
+.ns-hidden-item__meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin-bottom: 4px;
+}
+
+.ns-hidden-item__body {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-main);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
 }
 </style>

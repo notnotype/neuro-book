@@ -13,8 +13,9 @@ const props = withDefaults(
         readonly chapterTitle?: string;
         readonly publishedRevisionId?: string | null;
         readonly draftVersion?: number;
+        readonly readonlyMode?: boolean;
     }>(),
-    {chapterTitle: "", publishedRevisionId: null, draftVersion: 1},
+    {chapterTitle: "", publishedRevisionId: null, draftVersion: 1, readonlyMode: false},
 );
 
 const emit = defineEmits<{
@@ -31,9 +32,11 @@ const errorMsg = ref("");
 const items = ref<RevisionSummary[]>([]);
 const selectedId = ref<string | null>(null);
 const selectedDetail = ref<RevisionDetail | null>(null);
+const rollbackConfirmOpen = ref(false);
 const rollbackTarget = ref<RevisionSummary | null>(null);
 const rollingBack = ref(false);
-
+let loadSeq = 0;
+let detailSeq = 0;
 const selectedSummary = computed(
     () => items.value.find((it) => it.id === selectedId.value) ?? items.value[0] ?? null,
 );
@@ -74,12 +77,16 @@ function sourceLabel(rev: RevisionSummary): string {
 
 async function loadList(): Promise<void> {
     if (!props.chapterId) return;
+    const seq = ++loadSeq;
+    detailSeq += 1;
+    const chapterId = props.chapterId;
     loading.value = true;
     errorMsg.value = "";
     items.value = [];
     selectedId.value = null;
     selectedDetail.value = null;
-    const res = await ctx.api.listChapterRevisions(props.chapterId);
+    const res = await ctx.api.listChapterRevisions(chapterId);
+    if (seq !== loadSeq) return;
     loading.value = false;
     if (!res.ok) {
         errorMsg.value = ctx.formatFailure(res.failure);
@@ -93,9 +100,13 @@ async function loadList(): Promise<void> {
 
 async function selectRevision(revId: string): Promise<void> {
     if (!props.chapterId) return;
+    const seq = ++detailSeq;
+    const chapterId = props.chapterId;
     selectedId.value = revId;
     detailLoading.value = true;
-    const res = await ctx.api.getChapterRevision(props.chapterId, revId);
+    errorMsg.value = "";
+    const res = await ctx.api.getChapterRevision(chapterId, revId);
+    if (seq !== detailSeq) return;
     detailLoading.value = false;
     if (!res.ok) {
         errorMsg.value = ctx.formatFailure(res.failure);
@@ -104,10 +115,18 @@ async function selectRevision(revId: string): Promise<void> {
     selectedDetail.value = res.value;
 }
 
+function openRollbackConfirm(): void {
+    if (props.readonlyMode || !selectedSummary.value || isSelectedCurrent.value || rollingBack.value) return;
+    rollbackTarget.value = selectedSummary.value;
+    rollbackConfirmOpen.value = true;
+}
+
 async function confirmRollback(): Promise<void> {
-    if (!props.chapterId || !rollbackTarget.value) return;
+    const target = rollbackTarget.value;
+    if (!props.chapterId || !target || rollingBack.value || props.readonlyMode) return;
     rollingBack.value = true;
-    const res = await ctx.api.rollbackChapter(props.chapterId, rollbackTarget.value.id, {
+    rollbackConfirmOpen.value = false;
+    const res = await ctx.api.rollbackChapter(props.chapterId, target.id, {
         expectedDraftVersion: props.draftVersion,
     });
     rollingBack.value = false;
@@ -119,7 +138,6 @@ async function confirmRollback(): Promise<void> {
     emit("rolledBack");
     emit("update:open", false);
 }
-
 watch(
     () => [props.open, props.chapterId] as const,
     ([open]) => {
@@ -234,9 +252,9 @@ watch(
                     <Button
                         variant="primary"
                         size="sm"
-                        :disabled="!selectedSummary || isSelectedCurrent || rollingBack"
+                        :disabled="props.readonlyMode || !selectedSummary || isSelectedCurrent || rollingBack"
                         data-history-rollback
-                        @click="rollbackTarget = selectedSummary"
+                        @click="openRollbackConfirm"
                     >
                         {{ selectedSummary ? `回滚到 v${selectedSummary.versionNo}` : "回滚到此版本" }}
                     </Button>
@@ -246,13 +264,14 @@ watch(
     </Dialog>
 
     <AlertDialog
-        :open="rollbackTarget !== null"
+        :open="rollbackConfirmOpen"
         title="确认回滚到此版本"
         :description="rollbackTarget ? `将以第 ${rollbackTarget.versionNo} 版正文创建新的线上修订（v${latestVersionNo + 1}），可随时再次回滚。` : ''"
         confirm-label="确认回滚"
         cancel-label="取消"
         tone="neutral"
-        @update:open="(v) => { if (!v) rollbackTarget = null; }"
+        @update:open="(v) => { rollbackConfirmOpen = v; }"
+        @cancel="rollbackTarget = null"
         @confirm="confirmRollback"
     />
 </template>

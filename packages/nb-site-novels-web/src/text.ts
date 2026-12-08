@@ -33,3 +33,14 @@ export function errorTextKey(code: string): NovelsTextKey {
     }
     return "common.unknownError";
 }
+
+export function formatNovelsErrorCode(code: string, params?: Record<string, string | number>): string {
+    const errorsMap = zhCN.errors as Record<string, string>;
+    let template = Object.hasOwn(errorsMap, code) ? errorsMap[code]! : zhCN.common.unknownError;
+    if (params) {
+        for (const [k, v] of Object.entries(params)) {
+            template = template.replaceAll(`{{${k}}}`, String(v));
+        }
+    }
+    return template;
+}

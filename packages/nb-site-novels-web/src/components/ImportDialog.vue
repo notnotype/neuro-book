@@ -35,7 +35,6 @@ const emit = defineEmits<{
     (e: "imported"): void;
     (e: "refreshToc"): void;
 }>();
-
 const ctx = useAppContext();
 const t = useNovelsText();
 
@@ -65,8 +64,29 @@ const onlyWarnings = ref(false);
 const targetVolumeId = ref<string>("__none__");
 const initialStatus = ref<"draft" | "published">("draft");
 const tocConflict = ref(false);
+const retryingAfterRefresh = ref(false);
 const errorMsg = ref("");
+const commitIdempotencyKey = ref<string>("");
+let contentLoadSeq = 0;
 
+function generateIdempotencyKey(): string {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return `imp_${crypto.randomUUID()}`;
+    }
+    return `imp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function cancelStagingIfAny(importId: string | null | undefined): void {
+    if (!importId) return;
+    void ctx.api.cancelImport(props.workId, importId);
+}
+
+function canMergeWithPrevious(row: EditableRow): boolean {
+    if (!row.include) return false;
+    const idx = rows.value.findIndex((r) => r.id === row.id);
+    if (idx <= 0) return false;
+    return rows.value.slice(0, idx).some((r) => r.include);
+}
 const volumeOptions = computed(() => [
     {value: "__none__", label: t("work.ungroupedVolume")},
     ...props.volumes.map((v) => ({value: v.id, label: v.title})),
@@ -90,7 +110,9 @@ const initialStatusOptions = computed(() => [
 const warningRows = computed(() => rows.value.filter((r) => r.warnings.length > 0));
 const garbledRows = computed(() => rows.value.filter((r) => r.warnings.includes("encoding_warning")));
 
-const visibleRows = computed(() => (onlyWarnings.value ? warningRows.value : rows.value));
+const visibleRows = computed(() =>
+    onlyWarnings.value ? (garbledRows.value.length > 0 ? garbledRows.value : warningRows.value) : rows.value,
+);
 
 const selectedRow = computed(
     () =>
@@ -159,7 +181,11 @@ function focusGarbledItems(): void {
     if (first) void selectItem(first.id);
 }
 
-function resetState(): void {
+function resetState(cancelRemote = false): void {
+    if (cancelRemote && preview.value) {
+        cancelStagingIfAny(preview.value.importId);
+    }
+    contentLoadSeq += 1;
     preview.value = null;
     rows.value = [];
     selectedItemId.value = null;
@@ -169,15 +195,19 @@ function resetState(): void {
     targetVolumeId.value = "__none__";
     initialStatus.value = "draft";
     tocConflict.value = false;
+    retryingAfterRefresh.value = false;
     errorMsg.value = "";
+    commitIdempotencyKey.value = "";
 }
 
 async function onFilesPicked(ev: Event): Promise<void> {
+    if (uploading.value || committing.value) return;
     const input = ev.target as HTMLInputElement;
     const fileList = input.files ? Array.from(input.files) : [];
     input.value = "";
     if (fileList.length === 0) return;
 
+    const prevImportId = preview.value?.importId ?? null;
     uploading.value = true;
     errorMsg.value = "";
     tocConflict.value = false;
@@ -187,8 +217,13 @@ async function onFilesPicked(ev: Event): Promise<void> {
         errorMsg.value = ctx.formatFailure(res.failure);
         return;
     }
+    if (prevImportId && prevImportId !== res.value.importId) {
+        cancelStagingIfAny(prevImportId);
+    }
     preview.value = res.value;
     previewContentCache.value = {};
+    contentLoadSeq += 1;
+    commitIdempotencyKey.value = generateIdempotencyKey();
     rows.value = res.value.items.map((item: ImportPreviewItem) => ({
         id: item.id,
         sourceName: item.sourceName,
@@ -213,34 +248,54 @@ async function onFilesPicked(ev: Event): Promise<void> {
 async function selectItem(itemId: string): Promise<void> {
     selectedItemId.value = itemId;
     if (!preview.value || previewContentCache.value[itemId] !== undefined) return;
+    const importId = preview.value.importId;
+    const seq = ++contentLoadSeq;
     contentLoading.value = true;
-    const res = await ctx.api.getImportItemContent(props.workId, preview.value.importId, itemId);
+    const res = await ctx.api.getImportItemContent(props.workId, importId, itemId);
+    if (seq !== contentLoadSeq || preview.value?.importId !== importId) return;
     contentLoading.value = false;
     if (res.ok) {
         previewContentCache.value = {...previewContentCache.value, [itemId]: res.value.contentMd};
+    } else {
+        errorMsg.value = ctx.formatFailure(res.failure);
     }
 }
 
 function toggleMergeWithPrev(row: EditableRow): void {
+    if (!canMergeWithPrevious(row)) return;
     row.mergeWithPrevious = !row.mergeWithPrevious;
 }
 
+function onToggleInclude(row: EditableRow, checked: boolean): void {
+    row.include = checked;
+    if (!checked) row.mergeWithPrevious = false;
+    for (const r of rows.value) {
+        if (r.mergeWithPrevious && !canMergeWithPrevious(r)) {
+            r.mergeWithPrevious = false;
+        }
+    }
+}
+
 async function commitImport(): Promise<void> {
-    if (!preview.value || includedCount.value === 0) return;
+    if (!preview.value || includedCount.value === 0 || committing.value) return;
     committing.value = true;
     errorMsg.value = "";
     tocConflict.value = false;
+    if (!commitIdempotencyKey.value) {
+        commitIdempotencyKey.value = generateIdempotencyKey();
+    }
 
     const effectiveStatus = over200Limit.value ? "draft" : initialStatus.value;
     const res = await ctx.api.commitImport(props.workId, preview.value.importId, {
         expectedTocVersion: props.tocVersion,
         volumeId: targetVolumeId.value === "__none__" ? null : targetVolumeId.value,
         initialStatus: effectiveStatus,
+        idempotencyKey: commitIdempotencyKey.value,
         items: rows.value.map((r) => ({
             itemId: r.id,
             title: r.title.trim() || "未命名章节",
             exclude: !r.include,
-            mergeWithPrevious: r.mergeWithPrevious,
+            mergeWithPrevious: r.include && canMergeWithPrevious(r) ? r.mergeWithPrevious : false,
         })),
     });
 
@@ -248,19 +303,33 @@ async function commitImport(): Promise<void> {
     if (!res.ok) {
         if (res.failure.kind === "code" && res.failure.code === "toc_conflict") {
             tocConflict.value = true;
+            commitIdempotencyKey.value = generateIdempotencyKey();
             return;
         }
         errorMsg.value = ctx.formatFailure(res.failure);
         return;
     }
+    // 导入已提交成功，清空本地引用避免关闭时重复调用 cancelImport
+    preview.value = null;
     emit("imported");
     emit("update:open", false);
 }
 
 function refreshAndRetry(): void {
     tocConflict.value = false;
+    retryingAfterRefresh.value = true;
     emit("refreshToc");
 }
+
+watch(
+    () => props.tocVersion,
+    (next, prev) => {
+        if (retryingAfterRefresh.value && next !== prev && props.open && preview.value) {
+            retryingAfterRefresh.value = false;
+            void commitImport();
+        }
+    },
+);
 
 watch(over200Limit, (over) => {
     if (over && initialStatus.value === "published") {
@@ -271,7 +340,7 @@ watch(over200Limit, (over) => {
 watch(
     () => props.open,
     (open) => {
-        if (!open) resetState();
+        if (!open) resetState(true);
     },
 );
 </script>
@@ -407,7 +476,7 @@ watch(
 
                     <ul class="nid-item-list">
                         <li
-                            v-for="(item, idx) in visibleRows"
+                            v-for="item in visibleRows"
                             :key="item.id"
                             class="nid-item-row"
                             :class="{
@@ -419,7 +488,7 @@ watch(
                             <div class="nid-item-check">
                                 <Checkbox
                                     :model-value="item.include"
-                                    @update:model-value="(v) => { item.include = Boolean(v); }"
+                                    @update:model-value="(v) => onToggleInclude(item, Boolean(v))"
                                 >
                                     <span class="sr-only">导入 {{ item.title }}</span>
                                 </Checkbox>
@@ -476,7 +545,7 @@ watch(
                                     aria-label="并入上一章"
                                     title="并入上一章"
                                     size="sm"
-                                    :disabled="idx === 0 || !item.include"
+                                    :disabled="!canMergeWithPrevious(item)"
                                     @click="toggleMergeWithPrev(item)"
                                 />
                             </div>
@@ -592,7 +661,7 @@ watch(
                     <div class="nid-footer__right">
                         <Button variant="ghost" size="sm" @click="emit('update:open', false)">放弃导入</Button>
                         <Button
-                            variant="primary"
+                            :variant="preview ? 'primary' : 'secondary'"
                             size="sm"
                             :disabled="!preview || includedCount === 0 || committing"
                             data-import-commit

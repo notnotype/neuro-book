@@ -457,4 +457,364 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         expect(draftGetCount).toBe(1);
         expect(bodyInput!.value).toBe("未保存的本地改动");
     });
+
+    it("阻断 #1：编辑后立即切章先保存旧章再载入新章，且新章加载期间禁止串章保存", async () => {
+        const callOrder: string[] = [];
+        let resolveChapter2Get!: (res: Response) => void;
+
+        const fakeFetch: typeof fetch = (async (input, init) => {
+            const url = String(input);
+            const method = init?.method ?? "GET";
+            if (url.includes("/api/novels/v1/meta")) {
+                return jsonResponse({accountUrl: "https://account.neurobook.net", novelsUrl: "https://novels.neurobook.net", currentTermsVersion: "2026-12-07"});
+            }
+            if (url.includes("/api/novels/v1/me")) {
+                return jsonResponse({user: {id: 1, username: "alice", displayName: "林青", role: "user"}});
+            }
+            if (url.endsWith("/api/novels/v1/works/w_demo")) return jsonResponse(makeWork());
+            if (url.includes("/api/novels/v1/works/w_demo/toc")) return jsonResponse(makeToc());
+            if (url.endsWith("/api/novels/v1/chapters/c_1/draft") && method === "GET") {
+                callOrder.push("GET:c_1");
+                return jsonResponse({
+                    chapterId: "c_1",
+                    workId: "w_demo",
+                    volumeId: "v_1",
+                    status: "published",
+                    title: "第一章 雾起",
+                    kind: "chapter",
+                    contentMd: "旧正文一",
+                    authorNote: "",
+                    draftVersion: 2,
+                    publishedRevisionId: "rev_1",
+                    latestRevisionId: "rev_1",
+                    updatedAt: "2026-12-02T00:00:00.000Z",
+                });
+            }
+            if (url.endsWith("/api/novels/v1/chapters/c_1/draft") && method === "PUT") {
+                const body = JSON.parse(String(init?.body ?? "{}")) as {contentMd: string};
+                callOrder.push(`PUT:c_1:${body.contentMd}`);
+                return jsonResponse({
+                    chapterId: "c_1",
+                    workId: "w_demo",
+                    volumeId: "v_1",
+                    status: "published",
+                    title: "第一章 雾起",
+                    kind: "chapter",
+                    contentMd: body.contentMd,
+                    authorNote: "",
+                    draftVersion: 3,
+                    publishedRevisionId: "rev_1",
+                    latestRevisionId: "rev_1",
+                    updatedAt: "2026-12-02T00:01:00.000Z",
+                });
+            }
+            if (url.endsWith("/api/novels/v1/chapters/c_2/draft") && method === "GET") {
+                callOrder.push("GET:c_2");
+                return new Promise<Response>((resolve) => {
+                    resolveChapter2Get = resolve;
+                });
+            }
+            if (url.endsWith("/api/novels/v1/chapters/c_2/draft") && method === "PUT") {
+                callOrder.push("PUT:c_2:FORBIDDEN");
+                return jsonResponse({error: "bad_request"}, 400);
+            }
+            return jsonResponse({error: "not_found"}, 404);
+        }) as typeof fetch;
+
+        const site = mountWithFetch(fakeFetch, "/studio/works/w_demo");
+        await site.router.isReady();
+        await flushUi();
+        await flushUi();
+
+        const bodyInput = mountEl!.querySelector<HTMLTextAreaElement>("[data-studio-draft-body]");
+        expect(bodyInput).not.toBeNull();
+        bodyInput!.value = "新写的一章内容";
+        bodyInput!.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushUi();
+
+        // 立即点击第二章：必须先 PUT c_1 再 GET c_2
+        const ch2Btn = mountEl!.querySelector<HTMLButtonElement>('[data-studio-chapter="c_2"]');
+        expect(ch2Btn).not.toBeNull();
+        ch2Btn!.click();
+        await flushUi();
+        await flushUi();
+
+        expect(callOrder).toEqual(["GET:c_1", "PUT:c_1:新写的一章内容", "GET:c_2"]);
+        // c_2 草稿尚未返回时，保存按钮应禁用且编辑框禁用，防止把 c_1 文本写进 c_2
+        const saveBtn = mountEl!.querySelector<HTMLButtonElement>("[data-studio-save-draft]");
+        expect(saveBtn?.disabled).toBe(true);
+        expect(bodyInput?.disabled).toBe(true);
+
+        resolveChapter2Get(
+            jsonResponse({
+                chapterId: "c_2",
+                workId: "w_demo",
+                volumeId: "v_1",
+                status: "published",
+                title: "第二章 渡口",
+                kind: "chapter",
+                contentMd: "第二章正文",
+                authorNote: "",
+                draftVersion: 1,
+                publishedRevisionId: "rev_2",
+                latestRevisionId: "rev_2",
+                updatedAt: "2026-12-03T00:00:00.000Z",
+            }),
+        );
+        await flushUi();
+        await flushUi();
+        expect(bodyInput!.value).toBe("第二章正文");
+        expect(callOrder).not.toContain("PUT:c_2:FORBIDDEN");
+    });
+
+    it("阻断 #3 与重要 #16：AlertDialog 确认回滚正常发出 POST，且作品设置支持取消隐藏评论", async () => {
+        const rolledBackUrls: string[] = [];
+        const unhiddenComments: string[] = [];
+
+        const fakeFetch: typeof fetch = (async (input, init) => {
+            const url = String(input);
+            const method = init?.method ?? "GET";
+            if (url.includes("/api/novels/v1/meta")) {
+                return jsonResponse({accountUrl: "https://account.neurobook.net", novelsUrl: "https://novels.neurobook.net", currentTermsVersion: "2026-12-07"});
+            }
+            if (url.includes("/api/novels/v1/me")) {
+                return jsonResponse({user: {id: 1, username: "alice", displayName: "林青", role: "user"}});
+            }
+            if (url.endsWith("/api/novels/v1/works/w_demo")) return jsonResponse(makeWork());
+            if (url.includes("/api/novels/v1/works/w_demo/toc")) return jsonResponse(makeToc());
+            if (url.includes("/api/novels/v1/chapters/c_1/draft")) {
+                return jsonResponse({
+                    chapterId: "c_1",
+                    workId: "w_demo",
+                    volumeId: "v_1",
+                    status: "published",
+                    title: "第一章 雾起",
+                    kind: "chapter",
+                    contentMd: "正文",
+                    authorNote: "",
+                    draftVersion: 2,
+                    publishedRevisionId: "rev_1",
+                    latestRevisionId: "rev_1",
+                    updatedAt: "2026-12-02T00:00:00.000Z",
+                });
+            }
+            if (url.endsWith("/api/novels/v1/chapters/c_1/revisions") && method === "GET") {
+                return jsonResponse({
+                    items: [
+                        {
+                            id: "rev_1",
+                            chapterId: "c_1",
+                            versionNo: 2,
+                            wordCount: 1600,
+                            changeNote: "最新修订",
+                            sourceKind: "publish",
+                            createdAt: "2026-12-02T00:00:00.000Z",
+                        },
+                        {
+                            id: "rev_0",
+                            chapterId: "c_1",
+                            versionNo: 1,
+                            wordCount: 1500,
+                            changeNote: "初版",
+                            sourceKind: "publish",
+                            createdAt: "2026-12-01T00:00:00.000Z",
+                        },
+                    ],
+                });
+            }
+            if (url.includes("/revisions/rev_0") && url.includes("/rollback") && method === "POST") {
+                rolledBackUrls.push(url);
+                return jsonResponse({revisionId: "rev_2", versionNo: 3, draftVersion: 3});
+            }
+            if (url.includes("/revisions/rev_") && method === "GET") {
+                const revId = url.endsWith("rev_0") ? "rev_0" : "rev_1";
+                return jsonResponse({
+                    id: revId,
+                    chapterId: "c_1",
+                    versionNo: revId === "rev_0" ? 1 : 2,
+                    wordCount: 1500,
+                    changeNote: "",
+                    sourceKind: "publish",
+                    contentMd: revId === "rev_0" ? "初版正文内容" : "新版正文内容",
+                    authorNote: "",
+                    createdAt: "2026-12-01T00:00:00.000Z",
+                });
+            }
+            if (url.includes("/api/novels/v1/studio/works/w_demo/hidden-comments")) {
+                return jsonResponse({
+                    items: unhiddenComments.length > 0
+                        ? []
+                        : [
+                              {
+                                  id: "cm_hidden_1",
+                                  workId: "w_demo",
+                                  targetType: "work",
+                                  chapterId: null,
+                                  chapterTitle: null,
+                                  parentId: null,
+                                  body: "被隐藏的读者评论",
+                                  author: {id: 2, username: "bob", displayName: "读者乙"},
+                                  hiddenAt: "2026-12-04T00:00:00.000Z",
+                                  createdAt: "2026-12-04T00:00:00.000Z",
+                              },
+                          ],
+                    total: unhiddenComments.length > 0 ? 0 : 1,
+                    nextCursor: null,
+                });
+            }
+            if (url.endsWith("/api/novels/v1/comments/cm_hidden_1/hide") && method === "DELETE") {
+                unhiddenComments.push("cm_hidden_1");
+                return jsonResponse({ok: true});
+            }
+            return jsonResponse({error: "not_found"}, 404);
+        }) as typeof fetch;
+
+        const site = mountWithFetch(fakeFetch, "/studio/works/w_demo");
+        await site.router.isReady();
+        await flushUi();
+        await flushUi();
+
+        // 打开历史弹窗 -> 选中历史版本 rev_0 -> 点击回滚 -> 在 AlertDialog 点确认 -> 断言发出 POST rollback
+        mountEl!.querySelector<HTMLButtonElement>("[data-studio-history]")!.click();
+        await flushUi();
+        await flushUi();
+        const revBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-history-dialog] button")).filter(
+            (b) => b.textContent?.includes("v1"),
+        );
+        expect(revBtns.length).toBeGreaterThanOrEqual(1);
+        revBtns[0]!.click();
+        await flushUi();
+        await flushUi();
+
+        const rollbackBtn = document.querySelector<HTMLButtonElement>("[data-history-rollback]");
+        expect(rollbackBtn).not.toBeNull();
+        expect(rollbackBtn!.disabled).toBe(false);
+        rollbackBtn!.click();
+        await flushUi();
+
+        const confirmBtn = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+            (b) => b.textContent?.trim() === "确认回滚",
+        );
+        expect(confirmBtn).not.toBeNull();
+        confirmBtn!.click();
+        await flushUi();
+        await flushUi();
+        expect(rolledBackUrls.length).toBe(1);
+
+        // 切换到作品设置 tab，加载已隐藏评论并点击恢复显示
+        const tabs = Array.from(mountEl!.querySelectorAll<HTMLButtonElement>("[data-studio-tabs] [role='tab']"));
+        expect(tabs.length).toBe(3);
+        tabs[2]!.click();
+        await flushUi();
+        await flushUi();
+        const unhideBtn = mountEl!.querySelector<HTMLButtonElement>('[data-hidden-comment="cm_hidden_1"] button');
+        expect(unhideBtn).not.toBeNull();
+        unhideBtn!.click();
+        await flushUi();
+        await flushUi();
+        expect(unhiddenComments).toEqual(["cm_hidden_1"]);
+    });
+
+    it("阻断 #4/#5 与重要 #6/#10：抽屉位于滚动容器外、分页模式含真实测量层与章末评论入口、409 删段迁草稿", async () => {
+        let revId = "rev_1";
+        let blocks = [
+            {blockIndex: 0, paragraphKey: "p_a", commentable: true, blockType: "paragraph", renderedHtml: "<p>雾从桥下升起来，带着苔藓气息。</p>"},
+        ];
+
+        const fakeFetch: typeof fetch = (async (input, init) => {
+            const url = String(input);
+            const method = init?.method ?? "GET";
+            if (url.includes("/api/novels/v1/meta")) {
+                return jsonResponse({accountUrl: "https://account.neurobook.net", novelsUrl: "https://novels.neurobook.net", currentTermsVersion: "2026-12-07"});
+            }
+            if (url.includes("/api/novels/v1/me")) {
+                return jsonResponse({user: {id: 2, username: "bob", displayName: "读者乙", role: "user"}});
+            }
+            if (url.endsWith("/api/novels/v1/works/w_demo")) return jsonResponse(makeWork());
+            if (url.includes("/api/novels/v1/works/w_demo/toc")) return jsonResponse(makeToc());
+            if (url.endsWith("/api/novels/v1/chapters/c_1")) {
+                return jsonResponse({
+                    id: "c_1",
+                    workId: "w_demo",
+                    volumeId: "v_1",
+                    title: "第一章 雾起",
+                    kind: "chapter",
+                    revisionId: revId,
+                    versionNo: revId === "rev_1" ? 1 : 2,
+                    wordCount: 1600,
+                    authorNote: "",
+                    publishedAt: "2026-12-02T00:00:00.000Z",
+                    updatedAt: "2026-12-02T00:00:00.000Z",
+                    prevChapterId: null,
+                    nextChapterId: "c_2",
+                    blocks,
+                });
+            }
+            if (url.includes("/paragraph-counts")) return jsonResponse({counts: {p_a: 2}, detachedCount: 0});
+            if (url.includes("/paragraphs/p_a/comments") && method === "GET") {
+                return jsonResponse({items: [], total: 0, nextCursor: null});
+            }
+            if (url.includes("/paragraphs/p_a/comments") && method === "POST") {
+                // 模拟改稿后原段 p_a 已被删除，返回 409 revision_outdated
+                revId = "rev_2";
+                blocks = [
+                    {blockIndex: 0, paragraphKey: "p_new", commentable: true, blockType: "paragraph", renderedHtml: "<p>全新改写的段落。</p>"},
+                ];
+                return jsonResponse({error: "revision_outdated", message: "revision outdated"}, 409);
+            }
+            if (url.includes("/chapters/c_1/comments")) {
+                return jsonResponse({items: [], total: 0, nextCursor: null});
+            }
+            return jsonResponse({error: "not_found"}, 404);
+        }) as typeof fetch;
+
+        const site = mountWithFetch(fakeFetch, "/novels/w_demo/chapters/c_1");
+        await site.router.isReady();
+        await flushUi();
+        await flushUi();
+
+        // Blocker #5：打开段评抽屉后，抽屉必须是 .nr-stage 的同级节点（不在滚动容器 .nr-stage 内）
+        const bubble = mountEl!.querySelector<HTMLButtonElement>('[data-para-bubble="p_a"]');
+        expect(bubble).not.toBeNull();
+        bubble!.click();
+        await flushUi();
+
+        const stage = mountEl!.querySelector(".nr-stage");
+        const drawer = mountEl!.querySelector("[data-reader-paragraph-drawer]");
+        expect(stage).not.toBeNull();
+        expect(drawer).not.toBeNull();
+        expect(stage!.contains(drawer)).toBe(false);
+
+        // Important #10：发评 409 后刷新，原段 p_a 已删除 -> 草稿自动迁入章末评论抽屉
+        const textarea = drawer!.querySelector<HTMLTextAreaElement>("textarea");
+        expect(textarea).not.toBeNull();
+        textarea!.value = "这段非常精彩";
+        textarea!.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushUi();
+        drawer!.querySelector<HTMLButtonElement>("[data-comment-submit]")!.click();
+        await flushUi();
+        await flushUi();
+
+        const refreshBtn = drawer!.querySelector<HTMLButtonElement>("[data-reader-refresh-revision]");
+        expect(refreshBtn).not.toBeNull();
+        refreshBtn!.click();
+        await flushUi();
+        await flushUi();
+
+        const migratedTextarea = mountEl!.querySelector<HTMLTextAreaElement>("[data-reader-paragraph-drawer] textarea");
+        expect(migratedTextarea?.value).toBe("这段非常精彩");
+        expect(mountEl!.querySelector("[data-reader-paragraph-drawer]")?.textContent).toContain("原段落已改写");
+
+        // Blocker #4 & Important #6：切到分页模式后存在离屏测量层与章末评论按钮
+        localStorage.setItem("nb-site-novels.reader-prefs", JSON.stringify({mode: "paged-single", fontSize: 17, folio: "centered", showBubbles: true}));
+        site.unmount();
+        mountEl!.remove();
+        const pagedSite = mountWithFetch(fakeFetch, "/novels/w_demo/chapters/c_1");
+        await pagedSite.router.isReady();
+        await flushUi();
+        await flushUi();
+        expect(mountEl!.querySelector(".nr-measure-layer")).not.toBeNull();
+        const pagedEndCommentsBtn = mountEl!.querySelector<HTMLButtonElement>("[data-paged-chapter-comments]");
+        expect(pagedEndCommentsBtn).not.toBeNull();
+    });
 });

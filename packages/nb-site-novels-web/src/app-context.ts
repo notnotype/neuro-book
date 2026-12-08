@@ -4,7 +4,7 @@ import {inject, provide, readonly, ref, type InjectionKey, type Ref} from "vue";
 
 import type {NovelsApiClient, NovelsApiFailure, SessionUser} from "./http/api";
 import type {NovelsTheme} from "./host/theme";
-import {errorTextKey, useNovelsText} from "./text";
+import {formatNovelsErrorCode} from "./text";
 
 export type SessionState =
     | "loading"
@@ -111,8 +111,7 @@ export function createAppContext(options: {
             if (failure.code === "revision_outdated") {
                 return "作者刚更新了本章，请刷新到最新修订后重试。";
             }
-            const t = useNovelsText();
-            return t(errorTextKey(failure.code), {seconds: failure.retryAfterSeconds ?? 30});
+            return formatNovelsErrorCode(failure.code, {seconds: failure.retryAfterSeconds ?? 30});
         }
         if (failure.kind === "network") {
             return failure.status ? `服务端响应异常（HTTP ${String(failure.status)}）。` : "网络连接异常，请检查网络后重试。";

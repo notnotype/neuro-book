@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import {Badge, Button, EmptyState, Textarea} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, EmptyState, Textarea} from "@notnotype/nb-ui/components";
 import type {CommentReplyItem, CommentThreadItem, PlaceholderReason} from "@notnotype/nb-site-novels-contract/constants";
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 
 import {useAppContext} from "../app-context";
 import {useNovelsText} from "../text";
-
 const props = withDefaults(
     defineProps<{
         readonly threads: readonly CommentThreadItem[];
@@ -20,6 +19,7 @@ const props = withDefaults(
         readonly statusMessage?: string;
         readonly statusTone?: "neutral" | "warning" | "error";
         readonly statusActionLabel?: string;
+        readonly listError?: string;
         readonly showComposer?: boolean;
         readonly showDetachedQuote?: boolean;
         readonly placeholderText?: string;
@@ -33,6 +33,7 @@ const props = withDefaults(
         statusMessage: "",
         statusTone: "neutral",
         statusActionLabel: "",
+        listError: "",
         showComposer: true,
         showDetachedQuote: false,
         placeholderText: "",
@@ -41,12 +42,21 @@ const props = withDefaults(
         compact: false,
     },
 );
-
 const emit = defineEmits<{
     (e: "update:draftValue", value: string): void;
     (e: "submitThread"): void;
-    (e: "submitReply", payload: {parentId: string; replyToCommentId?: string; body: string; onSuccess: () => void}): void;
+    (
+        e: "submitReply",
+        payload: {
+            parentId: string;
+            replyToCommentId?: string;
+            body: string;
+            onSuccess: () => void;
+            onSettled?: () => void;
+        },
+    ): void;
     (e: "loadMore"): void;
+    (e: "retryList"): void;
     (e: "deleteComment", commentId: string): void;
     (e: "togglePin", payload: {commentId: string; pinned: boolean}): void;
     (e: "hideComment", commentId: string): void;
@@ -62,7 +72,14 @@ const replyingTarget = ref<{parentId: string; replyToCommentId?: string; replyTo
 const replyDraft = ref("");
 const replySubmitting = ref(false);
 const expandedReplies = ref<Record<string, {items: CommentReplyItem[]; nextCursor: string | null; loading: boolean}>>({});
-
+const pendingConfirm = ref<{kind: "delete" | "hide" | "adminRemove"; commentId: string} | null>(null);
+watch(
+    () => props.threads,
+    () => {
+        expandedReplies.value = {};
+    },
+);
+const pendingConfirmOpen = ref(false);
 const currentUserId = computed(() => ctx.user.value?.id ?? null);
 const isAdmin = computed(() => ctx.user.value?.role === "admin");
 const isWorkAuthor = computed(() => currentUserId.value !== null && currentUserId.value === props.workAuthorId);
@@ -159,19 +176,59 @@ function cancelReply(): void {
     replyDraft.value = "";
 }
 
+function requestConfirm(kind: "delete" | "hide" | "adminRemove", commentId: string): void {
+    pendingConfirm.value = {kind, commentId};
+    pendingConfirmOpen.value = true;
+}
+
+function executePendingConfirm(): void {
+    const target = pendingConfirm.value;
+    pendingConfirmOpen.value = false;
+    pendingConfirm.value = null;
+    if (!target) return;
+    if (target.kind === "delete") emit("deleteComment", target.commentId);
+    else if (target.kind === "hide") emit("hideComment", target.commentId);
+    else emit("adminRemove", target.commentId);
+}
+
+const confirmTitle = computed(() => {
+    if (pendingConfirm.value?.kind === "delete") return "删除这条评论？";
+    if (pendingConfirm.value?.kind === "hide") return "隐藏这条评论？";
+    return "下架这条评论？";
+});
+
+const confirmDescription = computed(() => {
+    if (pendingConfirm.value?.kind === "delete") return "删除后无法撤销；若下方有回复，原位置将保留匿名占位。";
+    if (pendingConfirm.value?.kind === "hide") return "隐藏后读者不可见，你可随时在创作台作品设置中恢复显示。";
+    return "下架后评论将对全站读者不可见，操作会写入管理员审计日志。";
+});
+
+const confirmLabel = computed(() => {
+    if (pendingConfirm.value?.kind === "delete") return "确认删除";
+    if (pendingConfirm.value?.kind === "hide") return "确认隐藏";
+    return "确认下架";
+});
+
 function sendReply(): void {
-    if (!replyingTarget.value || replyDraft.value.trim() === "") return;
+    if (!replyingTarget.value || replyDraft.value.trim() === "" || replySubmitting.value) return;
+    const targetParentId = replyingTarget.value.parentId;
+    const targetReplyToId = replyingTarget.value.replyToCommentId;
+    const body = replyDraft.value.trim();
     replySubmitting.value = true;
     emit("submitReply", {
-        parentId: replyingTarget.value.parentId,
-        replyToCommentId: replyingTarget.value.replyToCommentId,
-        body: replyDraft.value.trim(),
+        parentId: targetParentId,
+        replyToCommentId: targetReplyToId,
+        body,
         onSuccess: () => {
             replySubmitting.value = false;
-            cancelReply();
+            if (replyingTarget.value?.parentId === targetParentId) {
+                cancelReply();
+            }
+        },
+        onSettled: () => {
+            replySubmitting.value = false;
         },
     });
-    replySubmitting.value = false;
 }
 </script>
 
@@ -195,7 +252,7 @@ function sendReply(): void {
                         'ctl-status-rail--warning': statusTone === 'warning' && statusMessage,
                         'ctl-status-rail--error': statusTone === 'error' && statusMessage,
                     }"
-                    role="status"
+                    :role="statusTone === 'error' && statusMessage ? 'alert' : 'status'"
                     aria-live="polite"
                 >
                     <span class="ctl-status-text">
@@ -243,12 +300,34 @@ function sendReply(): void {
                     </Button>
                 </div>
             </template>
+            <template v-else-if="ctx.sessionState.value === 'consent_required'">
+                <p class="ctl-disabled">{{ t("session.consentTitle") }}</p>
+            </template>
+            <template v-else-if="ctx.sessionState.value === 'banned'">
+                <p class="ctl-disabled">{{ t("session.bannedTitle") }}</p>
+            </template>
+            <template v-else-if="ctx.sessionState.value === 'unavailable'">
+                <div class="ctl-status-rail">
+                    <span class="ctl-status-text">{{ t("session.unavailableNotice") }}</span>
+                    <Button variant="secondary" size="sm" @click="ctx.refreshSession()">{{ t("common.retry") }}</Button>
+                </div>
+            </template>
             <template v-else>
-                <p class="ctl-disabled">{{ t("session.consentDesc") }}</p>
+                <p class="ctl-disabled">{{ t("common.loading") }}</p>
             </template>
         </div>
 
         <p v-if="loading" class="ctl-loading">{{ t("common.loading") }}</p>
+
+        <EmptyState
+            v-else-if="listError && threads.length === 0"
+            icon-class="i-lucide-circle-alert"
+            :title="listError"
+        >
+            <template #action>
+                <Button variant="secondary" size="sm" @click="emit('retryList')">{{ t("common.retry") }}</Button>
+            </template>
+        </EmptyState>
 
         <EmptyState
             v-else-if="threads.length === 0"
@@ -256,7 +335,6 @@ function sendReply(): void {
             :title="emptyTitle || t('common.empty')"
             :description="emptyDescription || undefined"
         />
-
         <ol v-else class="ctl-list">
             <li v-for="thread in threads" :key="thread.id" class="ctl-thread" :data-comment-id="thread.id">
                 <blockquote v-if="showDetachedQuote && thread.anchorQuote" class="ctl-quote">
@@ -307,7 +385,7 @@ function sendReply(): void {
                         v-if="canHideThread(thread)"
                         type="button"
                         class="ctl-act"
-                        @click="emit('hideComment', thread.id)"
+                        @click="requestConfirm('hide', thread.id)"
                     >
                         {{ t("reader.hide") }}
                     </button>
@@ -315,7 +393,7 @@ function sendReply(): void {
                         v-if="canDeleteThread(thread)"
                         type="button"
                         class="ctl-act ctl-act--danger"
-                        @click="emit('deleteComment', thread.id)"
+                        @click="requestConfirm('delete', thread.id)"
                     >
                         {{ t("common.delete") }}
                     </button>
@@ -323,7 +401,7 @@ function sendReply(): void {
                         v-if="canAdminRemoveThread(thread)"
                         type="button"
                         class="ctl-act ctl-act--danger"
-                        @click="emit('adminRemove', thread.id)"
+                        @click="requestConfirm('adminRemove', thread.id)"
                     >
                         {{ t("reader.adminRemove") }}
                     </button>
@@ -361,7 +439,7 @@ function sendReply(): void {
                                 v-if="canHideReply(rep)"
                                 type="button"
                                 class="ctl-act"
-                                @click="emit('hideComment', rep.id)"
+                                @click="requestConfirm('hide', rep.id)"
                             >
                                 {{ t("reader.hide") }}
                             </button>
@@ -369,7 +447,7 @@ function sendReply(): void {
                                 v-if="canDeleteReply(rep)"
                                 type="button"
                                 class="ctl-act ctl-act--danger"
-                                @click="emit('deleteComment', rep.id)"
+                                @click="requestConfirm('delete', rep.id)"
                             >
                                 {{ t("common.delete") }}
                             </button>
@@ -377,7 +455,7 @@ function sendReply(): void {
                                 v-if="isAdmin"
                                 type="button"
                                 class="ctl-act ctl-act--danger"
-                                @click="emit('adminRemove', rep.id)"
+                                @click="requestConfirm('adminRemove', rep.id)"
                             >
                                 {{ t("reader.adminRemove") }}
                             </button>
@@ -421,6 +499,18 @@ function sendReply(): void {
                 {{ loadingMore ? t("common.loading") : t("common.loadMore") }}
             </Button>
         </div>
+
+        <AlertDialog
+            :open="pendingConfirmOpen"
+            :title="confirmTitle"
+            :description="confirmDescription"
+            :confirm-label="confirmLabel"
+            cancel-label="取消"
+            tone="danger"
+            @update:open="(v) => { pendingConfirmOpen = v; }"
+            @cancel="pendingConfirm = null"
+            @confirm="executePendingConfirm"
+        />
     </div>
 </template>
 

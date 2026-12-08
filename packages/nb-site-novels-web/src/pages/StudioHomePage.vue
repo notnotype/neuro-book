@@ -218,6 +218,7 @@ function openCreate(): void {
 }
 
 async function submitCreate(): Promise<void> {
+    if (creating.value) return;
     if (formTitle.value.trim() === "") {
         createError.value = "请填写作品标题。";
         return;
@@ -247,12 +248,18 @@ watch(
     (state) => {
         if (state === "authenticated" && works.value.length === 0) {
             void loadWorks(false);
+        } else if (state !== "loading" && state !== "authenticated") {
+            loading.value = false;
         }
     },
 );
 
 onMounted(() => {
-    void loadWorks(false);
+    if (ctx.sessionState.value === "authenticated" || ctx.sessionState.value === "loading") {
+        void loadWorks(false);
+    } else {
+        loading.value = false;
+    }
 });
 </script>
 
@@ -292,6 +299,41 @@ onMounted(() => {
                 </EmptyState>
             </section>
 
+            <section v-else-if="ctx.sessionState.value === 'consent_required'" class="nsh-empty-panel">
+                <EmptyState
+                    icon-class="i-lucide-file-text"
+                    :title="t('session.consentTitle')"
+                    :description="t('session.consentDesc')"
+                >
+                    <template #action>
+                        <Button v-if="ctx.meta.value" variant="primary" size="sm" @click="ctx.navigateExternal(ctx.meta.value.accountUrl)">
+                            {{ t("session.consentAction") }}
+                        </Button>
+                    </template>
+                </EmptyState>
+            </section>
+
+            <section v-else-if="ctx.sessionState.value === 'banned'" class="nsh-empty-panel">
+                <EmptyState
+                    icon-class="i-lucide-ban"
+                    :title="t('session.bannedTitle')"
+                    :description="t('session.bannedDesc')"
+                />
+            </section>
+
+            <section v-else-if="ctx.sessionState.value === 'unavailable'" class="nsh-empty-panel">
+                <EmptyState
+                    icon-class="i-lucide-wifi-off"
+                    :title="t('session.unavailableNotice')"
+                >
+                    <template #action>
+                        <Button variant="secondary" size="sm" @click="ctx.refreshSession().then(() => loadWorks(false))">
+                            {{ t("common.retry") }}
+                        </Button>
+                    </template>
+                </EmptyState>
+            </section>
+
             <p v-else-if="loading" class="nsh-loading">{{ t("common.loading") }}</p>
 
             <section v-else-if="errorMsg" class="nsh-empty-panel">
@@ -301,7 +343,6 @@ onMounted(() => {
                     </template>
                 </EmptyState>
             </section>
-
             <section v-else-if="works.length === 0" class="nsh-empty-panel">
                 <EmptyState
                     icon-class="i-lucide-book-open"
@@ -330,7 +371,13 @@ onMounted(() => {
                         />
                     </div>
                     <div class="nsh-filter-bar__meta" role="status">
-                        <span class="nsh-meta-num">共 {{ filteredWorks.length }} 部</span>
+                        <span class="nsh-meta-num">
+                            {{
+                                hasActiveFilter && nextCursor
+                                    ? `当前已加载中匹配 ${filteredWorks.length} / ${works.length} 部`
+                                    : `共 ${filteredWorks.length} 部`
+                            }}
+                        </span>
                         <button
                             v-if="hasActiveFilter"
                             type="button"

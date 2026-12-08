@@ -11,9 +11,18 @@ export interface ReaderPrefs {
 }
 
 const READER_PREFS_KEY = "nb-site-novels.reader-prefs";
+const READER_POSITION_PREFIX = "nb-site-novels.reading-pos:";
 const COMMENT_DRAFT_PREFIX = "nb-site-novels.comment-draft:";
 const COMMENT_DRAFT_TTL_MS = 10 * 60 * 1000;
 
+export interface ReadingPosition {
+    readonly chapterId: string;
+    readonly paragraphKey?: string | null;
+    readonly blockIndex?: number;
+    readonly scrollTop?: number;
+    readonly pageIndex?: number;
+    readonly updatedAt: number;
+}
 export const DEFAULT_READER_PREFS: ReaderPrefs = {
     mode: "scroll",
     folio: "centered",
@@ -108,5 +117,34 @@ export function consumePendingCommentDraft(
         return parsed.body;
     } catch {
         return null;
+    }
+}
+
+export function readReadingPosition(storage: Storage | null, workId: string): ReadingPosition | null {
+    if (storage === null || !workId) return null;
+    try {
+        const raw = storage.getItem(`${READER_POSITION_PREFIX}${workId}`);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<ReadingPosition>;
+        if (typeof parsed.chapterId !== "string" || parsed.chapterId.length === 0) return null;
+        return {
+            chapterId: parsed.chapterId,
+            paragraphKey: typeof parsed.paragraphKey === "string" ? parsed.paragraphKey : null,
+            blockIndex: typeof parsed.blockIndex === "number" ? parsed.blockIndex : undefined,
+            scrollTop: typeof parsed.scrollTop === "number" ? parsed.scrollTop : undefined,
+            pageIndex: typeof parsed.pageIndex === "number" ? parsed.pageIndex : undefined,
+            updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0,
+        };
+    } catch {
+        return null;
+    }
+}
+
+export function writeReadingPosition(storage: Storage | null, workId: string, pos: ReadingPosition): void {
+    if (storage === null || !workId) return;
+    try {
+        storage.setItem(`${READER_POSITION_PREFIX}${workId}`, JSON.stringify(pos));
+    } catch {
+        // 静默降级
     }
 }

@@ -18,7 +18,7 @@ import {
     type TocResponse,
     type WorkDetail,
 } from "@notnotype/nb-site-novels-contract/constants";
-import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
@@ -29,13 +29,23 @@ import SanitizedBlockHtml from "../components/SanitizedBlockHtml.vue";
 import {
     consumePendingCommentDraft,
     readReaderPrefs,
+    readReadingPosition,
     savePendingCommentDraft,
     writeReaderPrefs,
+    writeReadingPosition,
     type FolioStyle,
     type ReadingMode,
 } from "../host/storage";
+import {
+    findAnchorPageIndex,
+    paginateMeasuredBlocks,
+    shouldHandleReaderArrowKey,
+    stripHtmlToText,
+    type MeasuredBlock,
+    type PageBlockSlice,
+    type PageSheet,
+} from "../reader/pagination";
 import {useNovelsText} from "../text";
-
 const ctx = useAppContext();
 const t = useNovelsText();
 const route = useRoute();
@@ -54,16 +64,21 @@ const loading = ref(true);
 const errorMsg = ref("");
 const rootEl = ref<HTMLElement | null>(null);
 const scrollStageEl = ref<HTMLElement | null>(null);
+const pagedMeasureEl = ref<HTMLElement | null>(null);
+const pagedLeafEl = ref<HTMLElement | null>(null);
 const containerWidth = ref(1440);
+const containerHeight = ref(860);
+const measuredHeights = ref<Record<number, number>>({});
 const scrollProgress = ref(0);
 const chapterDirection = ref<"next" | "prev">("next");
 const turnDirection = ref<"forward" | "backward">("forward");
 const pageIndex = ref(0);
 const creasePulse = ref(false);
 let creaseTimer: ReturnType<typeof setTimeout> | null = null;
+let posSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 // 抽屉与浮层状态（唯一停靠抽屉，底面 --bg-sidebar）
-type DrawerMode = "closed" | "paragraph" | "detached" | "toc";
+type DrawerMode = "closed" | "paragraph" | "chapter" | "detached" | "toc";
 const drawerMode = ref<DrawerMode>("closed");
 const activeParagraphKey = ref<string | null>(null);
 const mobileEmptyParagraphKey = ref<string | null>(null);
@@ -76,19 +91,21 @@ const paraTotal = ref(0);
 const paraCursor = ref<string | null>(null);
 const paraLoading = ref(false);
 const paraLoadingMore = ref(false);
+const paraListError = ref("");
 const paraDraft = ref("");
 const paraSubmitting = ref(false);
 const paraStatus = ref("");
 const paraStatusTone = ref<"neutral" | "warning" | "error">("neutral");
 const paraOutdated = ref(false);
 
-// 章末评论与改稿前段评（连续滚动底部 + 抽屉切换）
+// 章末评论与改稿前段评（连续滚动底部 + 分页抽屉入口）
 const endTab = ref<string>("chapter");
 const chapterThreads = ref<CommentThreadItem[]>([]);
 const chapterCommentsTotal = ref(0);
 const chapterCommentsCursor = ref<string | null>(null);
 const chapterCommentsLoading = ref(false);
 const chapterCommentsLoadingMore = ref(false);
+const chapterCommentsError = ref("");
 const chapterCommentDraft = ref("");
 const chapterCommentSubmitting = ref(false);
 const chapterCommentStatus = ref("");
@@ -99,25 +116,39 @@ const detachedTotal = ref(0);
 const detachedCursor = ref<string | null>(null);
 const detachedLoading = ref(false);
 const detachedLoadingMore = ref(false);
+const detachedError = ref("");
 
 let loadSeq = 0;
+let paraLoadSeq = 0;
+let chapterCommentsSeq = 0;
+let detachedSeq = 0;
+let pendingJumpToLastPage = false;
+const paraDraftsByKey = new Map<string, string>();
 let controller: AbortController | null = null;
 let resizeObserver: ResizeObserver | null = null;
-
 const isPaged = computed(() => prefs.value.mode !== "scroll");
 const isMobile = computed(() => containerWidth.value <= 640);
 const drawerOpen = computed(() => drawerMode.value !== "closed");
 
+// 对开阈值对齐定稿与 Spec：1160px（Important #9）
+const canSpread = computed(() => containerWidth.value >= 1160);
 const effectiveSpread = computed(
-    () => prefs.value.mode === "paged-spread" && containerWidth.value >= 1040 && !drawerOpen.value,
+    () => prefs.value.mode === "paged-spread" && canSpread.value && !drawerOpen.value,
 );
 const stepSize = computed(() => (effectiveSpread.value ? 2 : 1));
 
-const modeOptions = computed(() => [
-    {value: "scroll", label: "滚动"},
-    {value: "paged-single", label: "单页"},
-    {value: "paged-spread", label: "双页"},
-]);
+const modeOptions = computed(() =>
+    canSpread.value
+        ? [
+              {value: "scroll", label: "滚动"},
+              {value: "paged-single", label: "单页"},
+              {value: "paged-spread", label: "双页"},
+          ]
+        : [
+              {value: "scroll", label: "滚动"},
+              {value: "paged-single", label: "单页"},
+          ],
+);
 
 const fontSizeOptions = [
     {value: 16, label: "16"},
@@ -175,47 +206,84 @@ const tocVolumeGroups = computed(() => {
 
 interface PageChunk {
     readonly index: number;
-    readonly blocks: readonly RenderedBlock[];
+    readonly items: readonly PageBlockSlice[];
     readonly showChapterHead: boolean;
     readonly showChapterEnd: boolean;
 }
 
+function estimateBlockHeight(block: RenderedBlock, leafWidthPx: number, fontSize: number): number {
+    if (block.blockType === "hr") return 36;
+    const text = stripHtmlToText(block.renderedHtml);
+    const charsPerLine = Math.max(14, Math.floor((Math.max(260, leafWidthPx) - 16) / Math.max(12, fontSize * 1.02)));
+    const lines = Math.max(1, Math.ceil((text.length + 2) / charsPerLine));
+    const lineH = fontSize * 1.92;
+    return Math.ceil(lines * lineH + 14);
+}
+
+const leafColumnWidth = computed(() => {
+    if (effectiveSpread.value) {
+        const frameW = Math.min(1180, containerWidth.value - 56);
+        return Math.max(280, Math.floor((frameW - 144 - 56) / 2));
+    }
+    if (isMobile.value) return Math.max(260, containerWidth.value - 40);
+    const frameW = Math.min(760, containerWidth.value - 56);
+    return Math.max(300, frameW - 144);
+});
+
+const pageBodyHeightPx = computed(() => {
+    const frameH = Math.min(820, Math.max(360, containerHeight.value - (isMobile.value ? 0 : 44)));
+    // 减去纸面上下 padding、书眉、书脚及一点安全余量，避免末行被 overflow:hidden 裁切
+    return Math.max(240, frameH - (isMobile.value ? 140 : 176));
+});
+
 const pageChunks = computed<PageChunk[]>(() => {
     const blocks = chapter.value?.blocks ?? [];
     if (blocks.length === 0) {
-        return [{index: 0, blocks: [], showChapterHead: true, showChapterEnd: true}];
+        return [{index: 0, items: [], showChapterHead: true, showChapterEnd: true}];
     }
-    const fontScale = 17 / Math.max(14, prefs.value.fontSize);
-    const maxWeight = Math.max(
-        340,
-        Math.round((effectiveSpread.value ? 560 : 720) * fontScale),
-    );
-    const pages: RenderedBlock[][] = [];
-    let current: RenderedBlock[] = [];
-    // 首屏给章扉留出高度权重
-    let used = 220;
-
-    for (const block of blocks) {
-        const plainLen = block.renderedHtml.replace(/<[^>]+>/g, "").trim().length;
-        const w = block.blockType === "hr" ? 45 : Math.max(70, plainLen + 55);
-        if (current.length > 0 && used + w > maxWeight) {
-            pages.push(current);
-            current = [block];
-            used = w;
-        } else {
-            current.push(block);
-            used += w;
-        }
+    const fontSize = Math.max(14, prefs.value.fontSize - 0.5);
+    const measured: MeasuredBlock[] = blocks.map((block, index) => ({
+        block,
+        index,
+        heightPx:
+            measuredHeights.value[index] ??
+            estimateBlockHeight(block, leafColumnWidth.value, fontSize),
+    }));
+    const sheets: PageSheet[] = paginateMeasuredBlocks(measured, {
+        pageBodyHeightPx: pageBodyHeightPx.value,
+        folioHeightPx: prefs.value.folio === "centered" ? 168 : 124,
+        blockGapPx: 14,
+    });
+    if (sheets.length === 0) {
+        return [{index: 0, items: [], showChapterHead: true, showChapterEnd: true}];
     }
-    if (current.length > 0) pages.push(current);
-
-    return pages.map((pBlocks, idx) => ({
+    return sheets.map((s, idx) => ({
         index: idx,
-        blocks: pBlocks,
-        showChapterHead: idx === 0,
-        showChapterEnd: idx === pages.length - 1,
+        items: s.items,
+        showChapterHead: s.hasFolio,
+        showChapterEnd: idx === sheets.length - 1,
     }));
 });
+
+function measurePagedBlocks(): void {
+    if (!isPaged.value) return;
+    const host = pagedMeasureEl.value;
+    if (!host) return;
+    const nodes = host.querySelectorAll<HTMLElement>("[data-measure-idx]");
+    const next: Record<number, number> = {};
+    let hasRealMeasurement = false;
+    for (const node of nodes) {
+        const idx = Number(node.dataset.measureIdx);
+        const h = node.getBoundingClientRect().height || node.offsetHeight;
+        if (!Number.isNaN(idx) && h > 0) {
+            next[idx] = Math.ceil(h);
+            hasRealMeasurement = true;
+        }
+    }
+    if (hasRealMeasurement) {
+        measuredHeights.value = next;
+    }
+}
 
 const clampedPageIndex = computed(() => Math.min(pageIndex.value, Math.max(0, pageChunks.value.length - 1)));
 const leftPage = computed(() => pageChunks.value[clampedPageIndex.value] ?? pageChunks.value[0]);
@@ -236,7 +304,6 @@ const progressPercent = computed(() => {
     const endPage = effectiveSpread.value && rightPage.value ? clampedPageIndex.value + 2 : clampedPageIndex.value + 1;
     return Math.min(100, Math.round((endPage / Math.max(1, pageChunks.value.length)) * 100));
 });
-
 const canGoPrevPage = computed(() => clampedPageIndex.value > 0 || prevChapter.value !== null);
 const canGoNextPage = computed(
     () => clampedPageIndex.value + stepSize.value < pageChunks.value.length || nextChapter.value !== null,
@@ -282,25 +349,97 @@ function updatePrefs(patch: Partial<typeof prefs.value>): void {
     writeReaderPrefs(ctx.storage, prefs.value);
 }
 
+function currentReadingAnchor(): {paragraphKey?: string | null; blockIndex?: number} {
+    if (isPaged.value) {
+        const first = leftPage.value?.items[0];
+        return {paragraphKey: first?.block.paragraphKey ?? null, blockIndex: first?.blockIndex ?? 0};
+    }
+    const el = scrollStageEl.value;
+    if (!el) return {blockIndex: 0};
+    const stageTop = el.getBoundingClientRect().top;
+    const nodes = el.querySelectorAll<HTMLElement>("[data-paragraph-key]");
+    for (const node of nodes) {
+        const rect = node.getBoundingClientRect();
+        if (rect.bottom >= stageTop + 24) {
+            return {paragraphKey: node.dataset.paragraphKey ?? null};
+        }
+    }
+    return {blockIndex: 0};
+}
+
+function persistReadingPosition(): void {
+    if (!workId.value || !chapterId.value) return;
+    const anchor = currentReadingAnchor();
+    writeReadingPosition(ctx.storage, workId.value, {
+        chapterId: chapterId.value,
+        paragraphKey: anchor.paragraphKey ?? null,
+        blockIndex: anchor.blockIndex,
+        scrollTop: !isPaged.value ? scrollStageEl.value?.scrollTop : undefined,
+        pageIndex: isPaged.value ? clampedPageIndex.value : undefined,
+        updatedAt: Date.now(),
+    });
+}
+
+function schedulePersistPosition(): void {
+    if (posSaveTimer) clearTimeout(posSaveTimer);
+    posSaveTimer = setTimeout(() => {
+        persistReadingPosition();
+    }, 400);
+}
+
 function onModeUpdate(v: SegmentedControlValue): void {
     if (v === "scroll" || v === "paged-single" || v === "paged-spread") {
+        const anchor = currentReadingAnchor();
         updatePrefs({mode: v as ReadingMode});
-        pageIndex.value = 0;
+        if (v !== "scroll") {
+            void nextTick(() => {
+                measurePagedBlocks();
+                const target = findAnchorPageIndex(
+                    pageChunks.value.map((c) => ({pageNumber: c.index + 1, hasFolio: c.showChapterHead, items: c.items})),
+                    anchor,
+                );
+                pageIndex.value = effectiveSpread.value && target % 2 === 1 ? Math.max(0, target - 1) : target;
+                persistReadingPosition();
+            });
+        } else {
+            void nextTick(() => {
+                if (anchor.paragraphKey && scrollStageEl.value) {
+                    const el = scrollStageEl.value.querySelector<HTMLElement>(
+                        `[data-paragraph-key="${anchor.paragraphKey}"]`,
+                    );
+                    el?.scrollIntoView({block: "start"});
+                }
+                persistReadingPosition();
+            });
+        }
     }
 }
 
 function onFontSizeUpdate(v: SegmentedControlValue): void {
     if (v === null) return;
     const n = Number(v);
-    if (!Number.isNaN(n)) updatePrefs({fontSize: n});
+    if (!Number.isNaN(n)) {
+        const anchor = currentReadingAnchor();
+        updatePrefs({fontSize: n});
+        void nextTick(() => {
+            measurePagedBlocks();
+            if (isPaged.value) {
+                const target = findAnchorPageIndex(
+                    pageChunks.value.map((c) => ({pageNumber: c.index + 1, hasFolio: c.showChapterHead, items: c.items})),
+                    anchor,
+                );
+                pageIndex.value = effectiveSpread.value && target % 2 === 1 ? Math.max(0, target - 1) : target;
+            }
+        });
+    }
 }
 
 function onFolioUpdate(v: SegmentedControlValue): void {
     if (v === "left" || v === "centered") {
         updatePrefs({folio: v as FolioStyle});
+        void nextTick(() => measurePagedBlocks());
     }
 }
-
 function toggleParagraphComments(): void {
     updatePrefs({showBubbles: !prefs.value.showBubbles});
     if (!prefs.value.showBubbles) {
@@ -323,6 +462,7 @@ function goPrevPage(): void {
     if (clampedPageIndex.value > 0) {
         pageIndex.value = Math.max(0, clampedPageIndex.value - stepSize.value);
         triggerCreasePulse();
+        schedulePersistPosition();
         return;
     }
     if (prevChapter.value) {
@@ -335,16 +475,17 @@ function goNextPage(): void {
     if (clampedPageIndex.value + stepSize.value < pageChunks.value.length) {
         pageIndex.value = clampedPageIndex.value + stepSize.value;
         triggerCreasePulse();
+        schedulePersistPosition();
         return;
     }
     if (nextChapter.value) {
         void navigateChapter(nextChapter.value.id, "next");
     }
 }
-
 async function navigateChapter(targetId: string, dir: "next" | "prev"): Promise<void> {
     chapterDirection.value = dir;
     turnDirection.value = dir === "next" ? "forward" : "backward";
+    pendingJumpToLastPage = dir === "prev" && isPaged.value;
     pageIndex.value = 0;
     closeDrawer();
     await router.push(novelsPagePath.chapter(workId.value, targetId));
@@ -361,20 +502,41 @@ function openTocDrawer(): void {
     drawerMode.value = "toc";
 }
 
+function openChapterCommentsDrawer(): void {
+    mobileEmptyParagraphKey.value = null;
+    drawerMode.value = "chapter";
+    if (chapterThreads.value.length === 0 && !chapterCommentsLoading.value) {
+        void loadChapterComments(false);
+    }
+}
+
 function openDetachedDrawer(): void {
     mobileEmptyParagraphKey.value = null;
     drawerMode.value = "detached";
     if (detachedThreads.value.length === 0) void loadDetachedComments(false);
 }
-
 async function openParagraphDrawer(paragraphKey: string): Promise<void> {
+    if (activeParagraphKey.value && activeParagraphKey.value !== paragraphKey) {
+        paraDraftsByKey.set(`${chapterId.value}:${activeParagraphKey.value}`, paraDraft.value);
+    }
     mobileEmptyParagraphKey.value = null;
+    const changedParagraph = activeParagraphKey.value !== paragraphKey;
     activeParagraphKey.value = paragraphKey;
     drawerMode.value = "paragraph";
     paraStatus.value = "";
     paraOutdated.value = false;
+    if (changedParagraph) {
+        paraThreads.value = [];
+        paraTotal.value = 0;
+        paraCursor.value = null;
+        paraListError.value = "";
+    }
     const restored = consumePendingCommentDraft(ctx.sessionStorage, `para:${chapterId.value}:${paragraphKey}`);
-    if (restored !== null) paraDraft.value = restored;
+    if (restored !== null) {
+        paraDraft.value = restored;
+    } else {
+        paraDraft.value = paraDraftsByKey.get(`${chapterId.value}:${paragraphKey}`) ?? "";
+    }
     await loadParagraphComments(paragraphKey, false);
 }
 
@@ -396,17 +558,20 @@ function onScrollStage(): void {
     const max = el.scrollHeight - el.clientHeight;
     if (max <= 0) {
         scrollProgress.value = 100;
-        return;
+    } else {
+        scrollProgress.value = Math.min(100, Math.max(0, Math.round((el.scrollTop / max) * 100)));
     }
-    scrollProgress.value = Math.min(100, Math.max(0, Math.round((el.scrollTop / max) * 100)));
+    schedulePersistPosition();
 }
-
-async function loadChapter(preserveDrawer = false): Promise<void> {
+async function loadChapter(preserveDrawer = false): Promise<boolean> {
     if (controller) controller.abort();
     const ac = new AbortController();
     controller = ac;
     const seq = ++loadSeq;
-    loading.value = true;
+    // 仅首次无内容时展示整页加载，切章与刷新保留舞台以播放切章过渡动画（Important #10, #11）
+    if (!chapter.value) {
+        loading.value = true;
+    }
     errorMsg.value = "";
     if (!preserveDrawer) {
         closeDrawer();
@@ -421,14 +586,16 @@ async function loadChapter(preserveDrawer = false): Promise<void> {
         ctx.api.getParagraphCounts(chapterId.value, ac.signal),
     ]);
 
-    if (seq !== loadSeq) return;
+    if (seq !== loadSeq) return false;
     loading.value = false;
 
     if (!chRes.ok) {
-        if (chRes.failure.kind === "aborted") return;
-        chapter.value = null;
+        if (chRes.failure.kind === "aborted") return false;
+        if (!preserveDrawer) {
+            chapter.value = null;
+        }
         errorMsg.value = ctx.formatFailure(chRes.failure);
-        return;
+        return false;
     }
     chapter.value = chRes.value;
     if (workRes.ok) work.value = workRes.value;
@@ -455,64 +622,135 @@ async function loadChapter(preserveDrawer = false): Promise<void> {
     if (preserveDrawer && activeParagraphKey.value && drawerMode.value === "paragraph") {
         void loadParagraphComments(activeParagraphKey.value, false);
     }
+    measuredHeights.value = {};
+    await nextTick();
+    measurePagedBlocks();
+    if (!preserveDrawer) {
+        if (pendingJumpToLastPage && isPaged.value) {
+            pendingJumpToLastPage = false;
+            const lastIdx = Math.max(0, pageChunks.value.length - 1);
+            pageIndex.value = effectiveSpread.value && lastIdx % 2 === 1 ? Math.max(0, lastIdx - 1) : lastIdx;
+            persistReadingPosition();
+            return true;
+        }
+        pendingJumpToLastPage = false;
+        const saved = readReadingPosition(ctx.storage, workId.value);
+        if (saved && saved.chapterId === chapterId.value) {
+            if (isPaged.value) {
+                const target =
+                    saved.paragraphKey || saved.blockIndex !== undefined
+                        ? findAnchorPageIndex(
+                              pageChunks.value.map((c) => ({
+                                  pageNumber: c.index + 1,
+                                  hasFolio: c.showChapterHead,
+                                  items: c.items,
+                              })),
+                              {paragraphKey: saved.paragraphKey, blockIndex: saved.blockIndex},
+                          )
+                        : (saved.pageIndex ?? 0);
+                pageIndex.value = effectiveSpread.value && target % 2 === 1 ? Math.max(0, target - 1) : target;
+            } else if (scrollStageEl.value) {
+                if (typeof saved.scrollTop === "number" && saved.scrollTop > 0) {
+                    scrollStageEl.value.scrollTop = saved.scrollTop;
+                } else if (saved.paragraphKey) {
+                    const el = scrollStageEl.value.querySelector<HTMLElement>(
+                        `[data-paragraph-key="${saved.paragraphKey}"]`,
+                    );
+                    el?.scrollIntoView({block: "start"});
+                }
+            }
+        }
+    }
+    return true;
 }
 
 async function loadParagraphComments(paragraphKey: string, append = false): Promise<void> {
+    const seq = ++paraLoadSeq;
     if (append) paraLoadingMore.value = true;
-    else paraLoading.value = true;
+    else {
+        paraLoading.value = true;
+        paraListError.value = "";
+    }
     const res = await ctx.api.listParagraphComments(
         chapterId.value,
         paragraphKey,
         append ? (paraCursor.value ?? undefined) : undefined,
     );
+    if (seq !== paraLoadSeq) return;
     paraLoading.value = false;
     paraLoadingMore.value = false;
-    if (!res.ok) return;
+    if (!res.ok) {
+        paraListError.value = ctx.formatFailure(res.failure);
+        return;
+    }
+    paraListError.value = "";
     paraTotal.value = res.value.total;
     paraCursor.value = res.value.nextCursor;
     paraThreads.value = append ? [...paraThreads.value, ...res.value.items] : [...res.value.items];
 }
 
 async function loadChapterComments(append = false): Promise<void> {
+    const seq = ++chapterCommentsSeq;
     if (append) chapterCommentsLoadingMore.value = true;
-    else chapterCommentsLoading.value = true;
+    else {
+        chapterCommentsLoading.value = true;
+        chapterCommentsError.value = "";
+    }
     const res = await ctx.api.listChapterComments(
         chapterId.value,
         append ? {cursor: chapterCommentsCursor.value ?? undefined} : undefined,
     );
+    if (seq !== chapterCommentsSeq) return;
     chapterCommentsLoading.value = false;
     chapterCommentsLoadingMore.value = false;
-    if (!res.ok) return;
+    if (!res.ok) {
+        chapterCommentsError.value = ctx.formatFailure(res.failure);
+        return;
+    }
+    chapterCommentsError.value = "";
     chapterCommentsTotal.value = res.value.total;
     chapterCommentsCursor.value = res.value.nextCursor;
     chapterThreads.value = append ? [...chapterThreads.value, ...res.value.items] : [...res.value.items];
 }
 
 async function loadDetachedComments(append = false): Promise<void> {
+    const seq = ++detachedSeq;
     if (append) detachedLoadingMore.value = true;
-    else detachedLoading.value = true;
+    else {
+        detachedLoading.value = true;
+        detachedError.value = "";
+    }
     const res = await ctx.api.listChapterComments(chapterId.value, {
         detached: true,
         cursor: append ? (detachedCursor.value ?? undefined) : undefined,
     });
+    if (seq !== detachedSeq) return;
+    detachedLoading.value = false;
     detachedLoadingMore.value = false;
-    if (!res.ok) return;
+    if (!res.ok) {
+        detachedError.value = ctx.formatFailure(res.failure);
+        return;
+    }
+    detachedError.value = "";
     detachedTotal.value = res.value.total;
     detachedCursor.value = res.value.nextCursor;
     detachedThreads.value = append ? [...detachedThreads.value, ...res.value.items] : [...res.value.items];
 }
-
 async function submitParagraphComment(): Promise<void> {
     if (!chapter.value || !activeParagraphKey.value || paraDraft.value.trim() === "") return;
+    const targetChapterId = chapter.value.id;
+    const targetKey = activeParagraphKey.value;
+    const body = paraDraft.value.trim();
     paraSubmitting.value = true;
     paraStatus.value = "";
     paraOutdated.value = false;
-    const res = await ctx.api.postParagraphComment(chapter.value.id, activeParagraphKey.value, {
-        body: paraDraft.value.trim(),
+    const res = await ctx.api.postParagraphComment(targetChapterId, targetKey, {
+        body,
         revisionId: chapter.value.revisionId,
     });
     paraSubmitting.value = false;
     if (!res.ok) {
+        if (chapter.value?.id !== targetChapterId || activeParagraphKey.value !== targetKey) return;
         if (res.failure.kind === "code" && res.failure.code === "revision_outdated") {
             paraOutdated.value = true;
             paraStatus.value = t("reader.revisionOutdated");
@@ -523,13 +761,17 @@ async function submitParagraphComment(): Promise<void> {
         paraStatusTone.value = "error";
         return;
     }
-    paraDraft.value = "";
-    paraStatus.value = "";
+    paraDraftsByKey.delete(`${targetChapterId}:${targetKey}`);
+    if (chapter.value?.id !== targetChapterId) return;
     paragraphCounts.value = {
         ...paragraphCounts.value,
-        [activeParagraphKey.value]: (paragraphCounts.value[activeParagraphKey.value] ?? 0) + 1,
+        [targetKey]: (paragraphCounts.value[targetKey] ?? 0) + 1,
     };
-    await loadParagraphComments(activeParagraphKey.value, false);
+    if (activeParagraphKey.value === targetKey) {
+        paraDraft.value = "";
+        paraStatus.value = "";
+        await loadParagraphComments(targetKey, false);
+    }
 }
 
 async function submitParagraphReply(payload: {
@@ -537,27 +779,46 @@ async function submitParagraphReply(payload: {
     replyToCommentId?: string;
     body: string;
     onSuccess: () => void;
+    onSettled?: () => void;
 }): Promise<void> {
-    if (!chapter.value || !activeParagraphKey.value) return;
-    const res = await ctx.api.postParagraphComment(chapter.value.id, activeParagraphKey.value, {
-        body: payload.body,
-        revisionId: chapter.value.revisionId,
-        parentId: payload.parentId,
-        replyToCommentId: payload.replyToCommentId ?? null,
-    });
-    if (!res.ok) {
-        if (res.failure.kind === "code" && res.failure.code === "revision_outdated") {
-            paraOutdated.value = true;
-            paraStatus.value = t("reader.revisionOutdated");
-            paraStatusTone.value = "warning";
-            return;
-        }
-        paraStatus.value = ctx.formatFailure(res.failure);
-        paraStatusTone.value = "error";
+    if (!chapter.value || !activeParagraphKey.value) {
+        payload.onSettled?.();
         return;
     }
-    payload.onSuccess();
-    await loadParagraphComments(activeParagraphKey.value, false);
+    const targetChapterId = chapter.value.id;
+    const targetKey = activeParagraphKey.value;
+    try {
+        const res = await ctx.api.postParagraphComment(targetChapterId, targetKey, {
+            body: payload.body,
+            revisionId: chapter.value.revisionId,
+            parentId: payload.parentId,
+            replyToCommentId: payload.replyToCommentId ?? null,
+        });
+        if (!res.ok) {
+            if (chapter.value?.id === targetChapterId && activeParagraphKey.value === targetKey) {
+                if (res.failure.kind === "code" && res.failure.code === "revision_outdated") {
+                    paraOutdated.value = true;
+                    paraStatus.value = t("reader.revisionOutdated");
+                    paraStatusTone.value = "warning";
+                    return;
+                }
+                paraStatus.value = ctx.formatFailure(res.failure);
+                paraStatusTone.value = "error";
+            }
+            return;
+        }
+        payload.onSuccess();
+        if (chapter.value?.id !== targetChapterId) return;
+        paragraphCounts.value = {
+            ...paragraphCounts.value,
+            [targetKey]: (paragraphCounts.value[targetKey] ?? 0) + 1,
+        };
+        if (activeParagraphKey.value === targetKey) {
+            await loadParagraphComments(targetKey, false);
+        }
+    } finally {
+        payload.onSettled?.();
+    }
 }
 
 async function refreshAfterOutdated(): Promise<void> {
@@ -565,15 +826,26 @@ async function refreshAfterOutdated(): Promise<void> {
     const savedKey = activeParagraphKey.value;
     paraOutdated.value = false;
     paraStatus.value = "";
-    await loadChapter(true);
+    const ok = await loadChapter(true);
     paraDraft.value = savedDraft;
+    if (!ok) {
+        paraOutdated.value = true;
+        paraStatus.value = errorMsg.value || t("common.unknownError");
+        paraStatusTone.value = "error";
+        return;
+    }
     if (savedKey && chapter.value?.blocks.some((b) => b.paragraphKey === savedKey)) {
         activeParagraphKey.value = savedKey;
         drawerMode.value = "paragraph";
         await loadParagraphComments(savedKey, false);
     } else {
-        paraStatus.value = "原段落已改写，草稿已保留，可粘贴到章末评论。";
-        paraStatusTone.value = "warning";
+        // 原段落在新修订中已被改写/移除：保留用户草稿并引导切换至章末评论
+        activeParagraphKey.value = null;
+        chapterCommentDraft.value = savedDraft;
+        drawerMode.value = "chapter";
+        endTab.value = "chapter";
+        chapterCommentStatus.value = "原段落已改写，你的草稿已自动转入章末评论输入框。";
+        chapterCommentStatusTone.value = "neutral";
     }
 }
 
@@ -599,20 +871,28 @@ async function submitChapterReply(payload: {
     replyToCommentId?: string;
     body: string;
     onSuccess: () => void;
+    onSettled?: () => void;
 }): Promise<void> {
-    if (!chapter.value) return;
-    const res = await ctx.api.postChapterComment(chapter.value.id, {
-        body: payload.body,
-        parentId: payload.parentId,
-        replyToCommentId: payload.replyToCommentId ?? null,
-    });
-    if (!res.ok) {
-        chapterCommentStatus.value = ctx.formatFailure(res.failure);
-        chapterCommentStatusTone.value = "error";
+    if (!chapter.value) {
+        payload.onSettled?.();
         return;
     }
-    payload.onSuccess();
-    await loadChapterComments(false);
+    try {
+        const res = await ctx.api.postChapterComment(chapter.value.id, {
+            body: payload.body,
+            parentId: payload.parentId,
+            replyToCommentId: payload.replyToCommentId ?? null,
+        });
+        if (!res.ok) {
+            chapterCommentStatus.value = ctx.formatFailure(res.failure);
+            chapterCommentStatusTone.value = "error";
+            return;
+        }
+        payload.onSuccess();
+        await loadChapterComments(false);
+    } finally {
+        payload.onSettled?.();
+    }
 }
 
 async function mutateCommentAndReload(
@@ -641,26 +921,25 @@ function handleLoginWithDraft(scopeKey: string, draft: string): void {
 }
 
 function onKeydown(e: KeyboardEvent): void {
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === "TEXTAREA" || tag === "INPUT") return;
     if (e.key === "Escape" && drawerOpen.value) {
         closeDrawer();
         return;
     }
     if (!isPaged.value) return;
-    if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        goPrevPage();
-    } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        goNextPage();
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    if (!shouldHandleReaderArrowKey(e, drawerOpen.value || settingsOpen.value || mobileSettingsOpen.value)) {
+        return;
     }
+    e.preventDefault();
+    if (e.key === "ArrowLeft") goPrevPage();
+    else goNextPage();
 }
 
 watch(effectiveSpread, (isSp) => {
     if (isSp && pageIndex.value % 2 === 1) {
         pageIndex.value = Math.max(0, pageIndex.value - 1);
     }
+    void nextTick(() => measurePagedBlocks());
 });
 
 watch(chapterId, () => {
@@ -670,10 +949,13 @@ watch(chapterId, () => {
 onMounted(() => {
     if (rootEl.value) {
         containerWidth.value = rootEl.value.clientWidth || window.innerWidth || 1440;
+        containerHeight.value = rootEl.value.clientHeight || window.innerHeight || 860;
         if (typeof ResizeObserver !== "undefined") {
             resizeObserver = new ResizeObserver((entries) => {
-                const w = entries[0]?.contentRect.width;
-                if (w) containerWidth.value = w;
+                const rect = entries[0]?.contentRect;
+                if (rect?.width) containerWidth.value = rect.width;
+                if (rect?.height) containerHeight.value = rect.height;
+                void nextTick(() => measurePagedBlocks());
             });
             resizeObserver.observe(rootEl.value);
         }
@@ -683,10 +965,12 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    persistReadingPosition();
     if (controller) controller.abort();
     resizeObserver?.disconnect();
     window.removeEventListener("keydown", onKeydown);
     if (creaseTimer) clearTimeout(creaseTimer);
+    if (posSaveTimer) clearTimeout(posSaveTimer);
 });
 </script>
 
@@ -900,11 +1184,13 @@ onBeforeUnmount(() => {
                                                 :submitting="chapterCommentSubmitting"
                                                 :status-message="chapterCommentStatus"
                                                 :status-tone="chapterCommentStatusTone"
+                                                :list-error="chapterCommentsError"
                                                 placeholder-text="写下读完这一章的想法…"
                                                 compact
                                                 @submit-thread="submitChapterComment"
                                                 @submit-reply="submitChapterReply"
                                                 @load-more="loadChapterComments(true)"
+                                                @retry-list="loadChapterComments(false)"
                                                 @delete-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.deleteComment(id))"
                                                 @toggle-pin="(p) => mutateCommentAndReload('chapter', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
                                                 @hide-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.hideComment(id))"
@@ -921,11 +1207,13 @@ onBeforeUnmount(() => {
                                                 :loading-more="detachedLoadingMore"
                                                 :comments-enabled="false"
                                                 :work-author-id="workAuthorId"
+                                                :list-error="detachedError"
                                                 :show-composer="false"
                                                 show-detached-quote
                                                 empty-title="暂无改稿前的段评"
                                                 compact
                                                 @load-more="loadDetachedComments(true)"
+                                                @retry-list="loadDetachedComments(false)"
                                                 @delete-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.deleteComment(id))"
                                                 @hide-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.hideComment(id))"
                                                 @admin-remove="(id) => mutateCommentAndReload('detached', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
@@ -1009,6 +1297,10 @@ onBeforeUnmount(() => {
                                                         <span class="nr-settings-label">字号</span>
                                                         <SegmentedControl :model-value="prefs.fontSize" :options="fontSizeOptions" size="xs" aria-label="正文字号" @update:model-value="onFontSizeUpdate" />
                                                     </div>
+                                                    <div class="nr-settings-row">
+                                                        <span class="nr-settings-label">章扉</span>
+                                                        <SegmentedControl :model-value="prefs.folio" :options="folioOptions" size="xs" aria-label="章扉样式" @update:model-value="onFolioUpdate" />
+                                                    </div>
                                                 </div>
                                             </Popover>
                                         </div>
@@ -1028,43 +1320,53 @@ onBeforeUnmount(() => {
                                                 :style-mode="prefs.folio"
                                                 compact
                                             />
-                                            <div class="nr-prose nr-prose--paged novels-prose" :style="{fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}">
-                                                <template v-for="(block, idx) in leftPage.blocks" :key="block.paragraphKey ?? `l-${idx}`">
-                                                    <div v-if="block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
+                                            <div ref="pagedLeafEl" class="nr-prose nr-prose--paged novels-prose" :style="{fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}">
+                                                <template v-for="(slice, idx) in leftPage.items" :key="`${slice.block.paragraphKey ?? slice.blockIndex}-${idx}`">
+                                                    <div v-if="slice.block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
                                                         <span>*</span><span>*</span><span>*</span>
                                                     </div>
                                                     <div
                                                         v-else
                                                         class="nr-para"
-                                                        :class="{'is-active': block.paragraphKey && activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
-                                                        :data-paragraph-key="block.paragraphKey ?? undefined"
-                                                        @click="onBlockClick(block)"
+                                                        :class="{'is-active': slice.block.paragraphKey && activeParagraphKey === slice.block.paragraphKey && drawerMode === 'paragraph'}"
+                                                        :data-paragraph-key="slice.block.paragraphKey ?? undefined"
+                                                        @click="onBlockClick(slice.block)"
                                                     >
-                                                        <SanitizedBlockHtml :html="block.renderedHtml" class="select-text" />
+                                                        <SanitizedBlockHtml :html="slice.sliceHtml ?? slice.block.renderedHtml" class="select-text" />
+                                                        <button
+                                                            v-if="prefs.showBubbles && slice.block.commentable && slice.block.paragraphKey && !slice.isContinuation && paragraphCount(slice.block.paragraphKey) > 0"
+                                                            type="button"
+                                                            class="nr-inline-mark"
+                                                            :data-para-bubble-inline="slice.block.paragraphKey"
+                                                            :aria-label="`查看本段 ${paragraphCount(slice.block.paragraphKey)} 条评论`"
+                                                            @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
+                                                        >
+                                                            {{ paragraphCount(slice.block.paragraphKey) }}
+                                                        </button>
                                                         <div
-                                                            v-if="prefs.showBubbles && block.commentable && block.paragraphKey"
+                                                            v-if="prefs.showBubbles && slice.block.commentable && slice.block.paragraphKey && !slice.isContinuation"
                                                             class="nr-margin-rail"
                                                             :class="effectiveSpread ? 'nr-margin-rail--left' : 'nr-margin-rail--right'"
                                                         >
                                                             <button
-                                                                v-if="paragraphCount(block.paragraphKey) > 0"
+                                                                v-if="paragraphCount(slice.block.paragraphKey) > 0"
                                                                 type="button"
                                                                 class="nr-margin-num"
-                                                                :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
-                                                                :data-para-bubble="block.paragraphKey"
-                                                                :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
-                                                                @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                                :class="{'is-selected': activeParagraphKey === slice.block.paragraphKey && drawerMode === 'paragraph'}"
+                                                                :data-para-bubble="slice.block.paragraphKey"
+                                                                :aria-label="`查看本段 ${paragraphCount(slice.block.paragraphKey)} 条评论`"
+                                                                @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
                                                             >
-                                                                <span>{{ paragraphCount(block.paragraphKey) }}</span>
+                                                                <span>{{ paragraphCount(slice.block.paragraphKey) }}</span>
                                                             </button>
                                                             <button
                                                                 v-else
                                                                 type="button"
                                                                 class="nr-margin-add"
-                                                                :data-para-bubble="block.paragraphKey"
+                                                                :data-para-bubble="slice.block.paragraphKey"
                                                                 title="写这一段的评论"
                                                                 aria-label="写这一段的评论"
-                                                                @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                                @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
                                                             >
                                                                 <span class="i-lucide-plus nr-icon-2xs" aria-hidden="true" />
                                                             </button>
@@ -1076,43 +1378,52 @@ onBeforeUnmount(() => {
                                                 <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
                                                 <p class="nr-note-card__body">{{ chapter.authorNote }}</p>
                                             </aside>
+                                            <div v-if="leftPage.showChapterEnd && !effectiveSpread" class="nr-paged-end-actions">
+                                                <Button variant="secondary" size="sm" icon-class="i-lucide-message-square" data-paged-chapter-comments @click="openChapterCommentsDrawer">
+                                                    章末评论（{{ chapterCommentsTotal }}）
+                                                </Button>
+                                                <Button v-if="detachedCount > 0" variant="ghost" size="sm" @click="openDetachedDrawer">
+                                                    改稿前段评（{{ detachedCount }}）
+                                                </Button>
+                                            </div>
                                         </section>
 
                                         <!-- 右页（双页对开） -->
                                         <section v-if="effectiveSpread" class="nr-leaf">
                                             <template v-if="rightPage">
                                                 <div class="nr-prose nr-prose--paged novels-prose" :style="{fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}">
-                                                    <template v-for="(block, idx) in rightPage.blocks" :key="block.paragraphKey ?? `r-${idx}`">
-                                                        <div v-if="block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
+                                                    <template v-for="(slice, idx) in rightPage.items" :key="`${slice.block.paragraphKey ?? slice.blockIndex}-r-${idx}`">
+                                                        <div v-if="slice.block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
                                                             <span>*</span><span>*</span><span>*</span>
                                                         </div>
                                                         <div
                                                             v-else
                                                             class="nr-para"
-                                                            :class="{'is-active': block.paragraphKey && activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
-                                                            :data-paragraph-key="block.paragraphKey ?? undefined"
+                                                            :class="{'is-active': slice.block.paragraphKey && activeParagraphKey === slice.block.paragraphKey && drawerMode === 'paragraph'}"
+                                                            :data-paragraph-key="slice.block.paragraphKey ?? undefined"
+                                                            @click="onBlockClick(slice.block)"
                                                         >
-                                                            <SanitizedBlockHtml :html="block.renderedHtml" class="select-text" />
-                                                            <div v-if="prefs.showBubbles && block.commentable && block.paragraphKey" class="nr-margin-rail nr-margin-rail--right">
+                                                            <SanitizedBlockHtml :html="slice.sliceHtml ?? slice.block.renderedHtml" class="select-text" />
+                                                            <div v-if="prefs.showBubbles && slice.block.commentable && slice.block.paragraphKey && !slice.isContinuation" class="nr-margin-rail nr-margin-rail--right">
                                                                 <button
-                                                                    v-if="paragraphCount(block.paragraphKey) > 0"
+                                                                    v-if="paragraphCount(slice.block.paragraphKey) > 0"
                                                                     type="button"
                                                                     class="nr-margin-num"
-                                                                    :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
-                                                                    :data-para-bubble="block.paragraphKey"
-                                                                    :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
-                                                                    @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                                    :class="{'is-selected': activeParagraphKey === slice.block.paragraphKey && drawerMode === 'paragraph'}"
+                                                                    :data-para-bubble="slice.block.paragraphKey"
+                                                                    :aria-label="`查看本段 ${paragraphCount(slice.block.paragraphKey)} 条评论`"
+                                                                    @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
                                                                 >
-                                                                    <span>{{ paragraphCount(block.paragraphKey) }}</span>
+                                                                    <span>{{ paragraphCount(slice.block.paragraphKey) }}</span>
                                                                 </button>
                                                                 <button
                                                                     v-else
                                                                     type="button"
                                                                     class="nr-margin-add"
-                                                                    :data-para-bubble="block.paragraphKey"
+                                                                    :data-para-bubble="slice.block.paragraphKey"
                                                                     title="写这一段的评论"
                                                                     aria-label="写这一段的评论"
-                                                                    @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                                    @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
                                                                 >
                                                                     <span class="i-lucide-plus nr-icon-2xs" aria-hidden="true" />
                                                                 </button>
@@ -1124,21 +1435,58 @@ onBeforeUnmount(() => {
                                                     <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
                                                     <p class="nr-note-card__body">{{ chapter.authorNote }}</p>
                                                 </aside>
+                                                <div v-if="rightPage.showChapterEnd" class="nr-paged-end-actions">
+                                                    <Button variant="secondary" size="sm" icon-class="i-lucide-message-square" data-paged-chapter-comments @click="openChapterCommentsDrawer">
+                                                        章末评论（{{ chapterCommentsTotal }}）
+                                                    </Button>
+                                                    <Button v-if="detachedCount > 0" variant="ghost" size="sm" @click="openDetachedDrawer">
+                                                        改稿前段评（{{ detachedCount }}）
+                                                    </Button>
+                                                </div>
                                             </template>
                                             <div v-else class="nr-colophon">
                                                 <div class="nr-colophon__orn" aria-hidden="true">◆</div>
                                                 <p class="nr-colophon__label">本章完 · 共 {{ chapter.wordCount.toLocaleString("zh-CN") }} 字</p>
-                                                <Button
-                                                    v-if="nextChapter"
-                                                    variant="secondary"
-                                                    size="sm"
-                                                    icon-class="i-lucide-arrow-right"
-                                                    @click="navigateChapter(nextChapter.id, 'next')"
-                                                >
-                                                    翻至 {{ nextChapter.title }}
-                                                </Button>
+                                                <div class="nr-colophon__actions">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        icon-class="i-lucide-message-square"
+                                                        data-paged-chapter-comments
+                                                        @click="openChapterCommentsDrawer"
+                                                    >
+                                                        章末评论（{{ chapterCommentsTotal }}）
+                                                    </Button>
+                                                    <Button
+                                                        v-if="nextChapter"
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        icon-class="i-lucide-arrow-right"
+                                                        @click="navigateChapter(nextChapter.id, 'next')"
+                                                    >
+                                                        翻至 {{ nextChapter.title }}
+                                                    </Button>
+                                                </div>
                                             </div>
                                         </section>
+                                    </div>
+
+                                    <!-- 离屏真实块高测量层（供 paginateMeasuredBlocks 准确分页，不占布局空间） -->
+                                    <div
+                                        ref="pagedMeasureEl"
+                                        class="nr-measure-layer novels-prose"
+                                        aria-hidden="true"
+                                        :style="{width: `${leafColumnWidth}px`, fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}"
+                                    >
+                                        <div
+                                            v-for="(block, idx) in chapter.blocks"
+                                            :key="`m-${idx}`"
+                                            :data-measure-idx="idx"
+                                            class="nr-measure-item"
+                                        >
+                                            <div v-if="block.blockType === 'hr'" class="nr-scene-break"><span>*</span><span>*</span><span>*</span></div>
+                                            <SanitizedBlockHtml v-else :html="block.renderedHtml" />
+                                        </div>
                                     </div>
 
                                     <footer class="nr-running-foot nr-running-foot--paged">
@@ -1176,192 +1524,242 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
 
-                    <!-- ==================== 停靠段评 / 改稿前 / 目录抽屉（底面 --bg-sidebar，零位移 409 底轨） ==================== -->
-                    <aside
-                        v-if="drawerOpen"
-                        class="nr-drawer"
-                        :aria-label="drawerMode === 'toc' ? '章节目录' : '段落评论'"
-                        data-reader-paragraph-drawer
-                    >
-                        <header class="nr-drawer__head">
-                            <div class="nr-drawer__title-group">
-                                <span class="nr-drawer__title">
-                                    {{
-                                        drawerMode === "toc"
-                                            ? t("reader.toc")
+                </div>
+
+                <!-- ==================== 停靠段评 / 章末评论 / 改稿前 / 目录抽屉 ==================== -->
+                <!-- 置于 .nr-viewport 下（与 .nr-stage 同级），宽屏右侧停靠，中窄屏/手机端覆盖视口且永不随正文滚出视口（Blocker #5） -->
+                <aside
+                    v-if="drawerOpen"
+                    class="nr-drawer"
+                    :aria-label="drawerMode === 'toc' ? '章节目录' : drawerMode === 'chapter' ? '章末评论' : '段落评论'"
+                    data-reader-paragraph-drawer
+                >
+                    <header class="nr-drawer__head">
+                        <div class="nr-drawer__title-group">
+                            <span class="nr-drawer__title">
+                                {{
+                                    drawerMode === "toc"
+                                        ? t("reader.toc")
+                                        : drawerMode === "chapter"
+                                            ? t("reader.chapterCommentsTab")
                                             : drawerMode === "detached"
                                                 ? "改稿前段评"
                                                 : t("reader.paragraphDrawerTitle")
-                                    }}
-                                </span>
-                                <span v-if="drawerMode === 'paragraph'" class="nr-drawer__count">
-                                    {{ paraTotal }}
-                                </span>
-                                <span v-else-if="drawerMode === 'detached'" class="nr-drawer__count">
-                                    {{ detachedCount }}
-                                </span>
-                            </div>
-                            <div class="nr-drawer__head-right">
-                                <button
-                                    v-if="drawerMode === 'paragraph' && detachedCount > 0"
-                                    type="button"
-                                    class="nr-drawer__switch"
-                                    @click="openDetachedDrawer"
-                                >
-                                    改稿前 {{ detachedCount }}
-                                </button>
-                                <button
-                                    v-else-if="drawerMode === 'detached' && activeParagraphKey"
-                                    type="button"
-                                    class="nr-drawer__switch"
-                                    @click="drawerMode = 'paragraph'"
-                                >
-                                    返回本段
-                                </button>
-                                <IconButton icon-class="i-lucide-x" size="sm" aria-label="关闭面板" title="关闭面板" @click="closeDrawer" />
-                            </div>
-                        </header>
-
-                        <div class="nr-drawer__body">
-                            <!-- 目录列表 -->
-                            <template v-if="drawerMode === 'toc'">
-                                <div v-for="group in tocVolumeGroups" :key="group.key" class="nr-toc-group">
-                                    <div class="nr-toc-group__title">{{ group.title }}</div>
-                                    <button
-                                        v-for="ch in group.chapters"
-                                        :key="ch.id"
-                                        type="button"
-                                        class="nr-toc-item"
-                                        :class="{'is-active': ch.id === chapter.id}"
-                                        @click="navigateChapter(ch.id, 'next')"
-                                    >
-                                        <span class="nr-toc-item__title">{{ ch.title }}</span>
-                                        <span class="nr-toc-item__words">{{ ch.wordCount.toLocaleString("zh-CN") }} 字</span>
-                                    </button>
-                                </div>
-                            </template>
-
-                            <!-- 改稿前段评 -->
-                            <template v-else-if="drawerMode === 'detached'">
-                                <CommentThreadList
-                                    :threads="detachedThreads"
-                                    :total="detachedTotal"
-                                    :next-cursor="detachedCursor"
-                                    :loading="detachedLoading"
-                                    :loading-more="detachedLoadingMore"
-                                    :comments-enabled="false"
-                                    :work-author-id="workAuthorId"
-                                    :show-composer="false"
-                                    show-detached-quote
-                                    empty-title="暂无改稿前的段评"
-                                    compact
-                                    @load-more="loadDetachedComments(true)"
-                                    @delete-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.deleteComment(id))"
-                                    @hide-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.hideComment(id))"
-                                    @admin-remove="(id) => mutateCommentAndReload('detached', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
-                                />
-                            </template>
-
-                            <!-- 当前段评列表（发表框在下方常驻底区） -->
-                            <template v-else>
-                                <blockquote v-if="activeBlock" class="nr-quote-mini">
-                                    <span>{{ plainQuoteOf(activeBlock) }}</span>
-                                </blockquote>
-
-                                <CommentThreadList
-                                    :threads="paraThreads"
-                                    :total="paraTotal"
-                                    :next-cursor="paraCursor"
-                                    :loading="paraLoading"
-                                    :loading-more="paraLoadingMore"
-                                    :comments-enabled="commentsEnabled"
-                                    :work-author-id="workAuthorId"
-                                    :show-composer="false"
-                                    empty-title="这一段还没有评论"
-                                    empty-description="在下方写下第一条批注，与其他读者并读交流。"
-                                    compact
-                                    @submit-reply="submitParagraphReply"
-                                    @load-more="activeParagraphKey && loadParagraphComments(activeParagraphKey, true)"
-                                    @delete-comment="(id) => mutateCommentAndReload('para', () => ctx.api.deleteComment(id))"
-                                    @toggle-pin="(p) => mutateCommentAndReload('para', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
-                                    @hide-comment="(id) => mutateCommentAndReload('para', () => ctx.api.hideComment(id))"
-                                    @admin-remove="(id) => mutateCommentAndReload('para', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
-                                />
-                            </template>
+                                }}
+                            </span>
+                            <span v-if="drawerMode === 'paragraph'" class="nr-drawer__count">
+                                {{ paraTotal }}
+                            </span>
+                            <span v-else-if="drawerMode === 'chapter'" class="nr-drawer__count">
+                                {{ chapterCommentsTotal }}
+                            </span>
+                            <span v-else-if="drawerMode === 'detached'" class="nr-drawer__count">
+                                {{ detachedCount }}
+                            </span>
                         </div>
+                        <div class="nr-drawer__head-right">
+                            <button
+                                v-if="(drawerMode === 'paragraph' || drawerMode === 'chapter') && detachedCount > 0"
+                                type="button"
+                                class="nr-drawer__switch"
+                                @click="openDetachedDrawer"
+                            >
+                                改稿前 {{ detachedCount }}
+                            </button>
+                            <button
+                                v-else-if="drawerMode === 'detached' && activeParagraphKey"
+                                type="button"
+                                class="nr-drawer__switch"
+                                @click="drawerMode = 'paragraph'"
+                            >
+                                返回本段
+                            </button>
+                            <IconButton icon-class="i-lucide-x" size="sm" aria-label="关闭面板" title="关闭面板" @click="closeDrawer" />
+                        </div>
+                    </header>
 
-                        <!-- 段评底部发表区 + 常驻 44px 零位移状态底轨（常态 vs 409 revision_outdated 原位替换） -->
-                        <footer v-if="drawerMode === 'paragraph'" class="nr-composer">
-                            <template v-if="!commentsEnabled">
-                                <div class="nr-composer__foot">
-                                    <span class="nr-composer__ver">{{ t("work.commentsClosed") }}</span>
-                                </div>
-                            </template>
-                            <template v-else>
-                                <div class="nr-composer__input">
-                                    <Textarea
-                                        v-model="paraDraft"
-                                        :rows="2"
-                                        placeholder="写下对这一段的评论…"
-                                        data-comment-input
-                                    />
-                                </div>
-                                <div
-                                    class="nr-composer__foot"
-                                    :class="{
-                                        'nr-composer__foot--warning': paraOutdated || (paraStatusTone === 'warning' && paraStatus),
-                                        'nr-composer__foot--danger': paraStatusTone === 'error' && paraStatus,
-                                    }"
-                                    :role="paraOutdated ? 'alert' : 'status'"
-                                    aria-live="polite"
+                    <div class="nr-drawer__body">
+                        <!-- 目录列表 -->
+                        <template v-if="drawerMode === 'toc'">
+                            <div v-for="group in tocVolumeGroups" :key="group.key" class="nr-toc-group">
+                                <div class="nr-toc-group__title">{{ group.title }}</div>
+                                <button
+                                    v-for="ch in group.chapters"
+                                    :key="ch.id"
+                                    type="button"
+                                    class="nr-toc-item"
+                                    :class="{'is-active': ch.id === chapter.id}"
+                                    @click="navigateChapter(ch.id, 'next')"
                                 >
-                                    <template v-if="paraOutdated">
-                                        <span class="nr-composer__warn">
-                                            <span class="i-lucide-alert-triangle nr-icon-xs" aria-hidden="true" />
-                                            <span>章节刚更新 · 草稿已保留</span>
-                                        </span>
-                                        <Button
-                                            variant="secondary"
-                                            size="sm"
-                                            class="nr-compact-btn"
-                                            data-reader-refresh-revision
-                                            @click="refreshAfterOutdated"
-                                        >
-                                            刷新并保留
-                                        </Button>
-                                    </template>
-                                    <template v-else-if="ctx.sessionState.value === 'anonymous'">
-                                        <span class="nr-composer__ver">{{ t("session.loginToContinue") }}</span>
-                                        <Button
-                                            variant="secondary"
-                                            size="sm"
-                                            data-comment-login
-                                            @click="handleLoginWithDraft(`para:${chapter.id}:${activeParagraphKey}`, paraDraft)"
-                                        >
-                                            {{ t("brand.login") }}
-                                        </Button>
-                                    </template>
-                                    <template v-else-if="ctx.sessionState.value !== 'authenticated'">
-                                        <span class="nr-composer__ver">{{ t("session.consentDesc") }}</span>
-                                    </template>
-                                    <template v-else>
-                                        <span v-if="paraStatus" class="nr-composer__status">{{ paraStatus }}</span>
-                                        <span v-else class="nr-composer__ver">第 {{ chapter.versionNo }} 版</span>
-                                        <Button
-                                            variant="primary"
-                                            size="sm"
-                                            :disabled="paraSubmitting || !paraDraft.trim()"
-                                            data-comment-submit
-                                            @click="submitParagraphComment"
-                                        >
-                                            {{ paraSubmitting ? t("common.saving") : t("reader.submitComment") }}
-                                        </Button>
-                                    </template>
-                                </div>
-                            </template>
-                        </footer>
-                    </aside>
-                </div>
+                                    <span class="nr-toc-item__title">{{ ch.title }}</span>
+                                    <span class="nr-toc-item__words">{{ ch.wordCount.toLocaleString("zh-CN") }} 字</span>
+                                </button>
+                            </div>
+                        </template>
+
+                        <!-- 分页模式章末评论抽屉（Important #6） -->
+                        <template v-else-if="drawerMode === 'chapter'">
+                            <CommentThreadList
+                                v-model:draft-value="chapterCommentDraft"
+                                :threads="chapterThreads"
+                                :total="chapterCommentsTotal"
+                                :next-cursor="chapterCommentsCursor"
+                                :loading="chapterCommentsLoading"
+                                :loading-more="chapterCommentsLoadingMore"
+                                :comments-enabled="commentsEnabled"
+                                :work-author-id="workAuthorId"
+                                :submitting="chapterCommentSubmitting"
+                                :status-message="chapterCommentStatus"
+                                :status-tone="chapterCommentStatusTone"
+                                :list-error="chapterCommentsError"
+                                placeholder-text="写下读完这一章的想法…"
+                                compact
+                                @submit-thread="submitChapterComment"
+                                @submit-reply="submitChapterReply"
+                                @load-more="loadChapterComments(true)"
+                                @retry-list="loadChapterComments(false)"
+                                @delete-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.deleteComment(id))"
+                                @toggle-pin="(p) => mutateCommentAndReload('chapter', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
+                                @hide-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.hideComment(id))"
+                                @admin-remove="(id) => mutateCommentAndReload('chapter', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                                @login-with-draft="(d) => handleLoginWithDraft(`chapter:${chapter!.id}`, d)"
+                            />
+                        </template>
+
+                        <!-- 改稿前段评 -->
+                        <template v-else-if="drawerMode === 'detached'">
+                            <CommentThreadList
+                                :threads="detachedThreads"
+                                :total="detachedTotal"
+                                :next-cursor="detachedCursor"
+                                :loading="detachedLoading"
+                                :loading-more="detachedLoadingMore"
+                                :comments-enabled="false"
+                                :work-author-id="workAuthorId"
+                                :list-error="detachedError"
+                                :show-composer="false"
+                                show-detached-quote
+                                empty-title="暂无改稿前的段评"
+                                compact
+                                @load-more="loadDetachedComments(true)"
+                                @retry-list="loadDetachedComments(false)"
+                                @delete-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.deleteComment(id))"
+                                @hide-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.hideComment(id))"
+                                @admin-remove="(id) => mutateCommentAndReload('detached', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                            />
+                        </template>
+
+                        <!-- 当前段评列表（发表框在下方常驻底区） -->
+                        <template v-else>
+                            <blockquote v-if="activeBlock" class="nr-quote-mini">
+                                <span>{{ plainQuoteOf(activeBlock) }}</span>
+                            </blockquote>
+
+                            <CommentThreadList
+                                :threads="paraThreads"
+                                :total="paraTotal"
+                                :next-cursor="paraCursor"
+                                :loading="paraLoading"
+                                :loading-more="paraLoadingMore"
+                                :comments-enabled="commentsEnabled"
+                                :work-author-id="workAuthorId"
+                                :list-error="paraListError"
+                                :show-composer="false"
+                                empty-title="这一段还没有评论"
+                                empty-description="在下方写下第一条批注，与其他读者并读交流。"
+                                compact
+                                @submit-reply="submitParagraphReply"
+                                @load-more="activeParagraphKey && loadParagraphComments(activeParagraphKey, true)"
+                                @retry-list="activeParagraphKey && loadParagraphComments(activeParagraphKey, false)"
+                                @delete-comment="(id) => mutateCommentAndReload('para', () => ctx.api.deleteComment(id))"
+                                @toggle-pin="(p) => mutateCommentAndReload('para', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
+                                @hide-comment="(id) => mutateCommentAndReload('para', () => ctx.api.hideComment(id))"
+                                @admin-remove="(id) => mutateCommentAndReload('para', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                            />
+                        </template>
+                    </div>
+
+                    <!-- 段评底部发表区 + 常驻 44px 零位移状态底轨（常态 vs 409 revision_outdated 原位替换） -->
+                    <footer v-if="drawerMode === 'paragraph'" class="nr-composer">
+                        <template v-if="!commentsEnabled">
+                            <div class="nr-composer__foot">
+                                <span class="nr-composer__ver">{{ t("work.commentsClosed") }}</span>
+                            </div>
+                        </template>
+                        <template v-else>
+                            <div class="nr-composer__input">
+                                <Textarea
+                                    v-model="paraDraft"
+                                    :rows="2"
+                                    placeholder="写下对这一段的评论…"
+                                    data-comment-input
+                                />
+                            </div>
+                            <div
+                                class="nr-composer__foot"
+                                :class="{
+                                    'nr-composer__foot--warning': paraOutdated || (paraStatusTone === 'warning' && paraStatus),
+                                    'nr-composer__foot--danger': paraStatusTone === 'error' && paraStatus,
+                                }"
+                                :role="paraOutdated || (paraStatusTone === 'error' && paraStatus) ? 'alert' : 'status'"
+                                aria-live="polite"
+                            >
+                                <template v-if="paraOutdated">
+                                    <span class="nr-composer__warn">
+                                        <span class="i-lucide-alert-triangle nr-icon-xs" aria-hidden="true" />
+                                        <span>章节刚更新 · 草稿已保留</span>
+                                    </span>
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        class="nr-compact-btn"
+                                        data-reader-refresh-revision
+                                        @click="refreshAfterOutdated"
+                                    >
+                                        刷新并保留
+                                    </Button>
+                                </template>
+                                <template v-else-if="ctx.sessionState.value === 'anonymous'">
+                                    <span class="nr-composer__ver">{{ t("session.loginToContinue") }}</span>
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        data-comment-login
+                                        @click="handleLoginWithDraft(`para:${chapter.id}:${activeParagraphKey}`, paraDraft)"
+                                    >
+                                        {{ t("brand.login") }}
+                                    </Button>
+                                </template>
+                                <template v-else-if="ctx.sessionState.value === 'consent_required'">
+                                    <span class="nr-composer__ver">{{ t("session.consentTitle") }}</span>
+                                </template>
+                                <template v-else-if="ctx.sessionState.value === 'banned'">
+                                    <span class="nr-composer__ver">{{ t("session.bannedTitle") }}</span>
+                                </template>
+                                <template v-else-if="ctx.sessionState.value === 'unavailable'">
+                                    <span class="nr-composer__ver">{{ t("session.unavailableNotice") }}</span>
+                                    <Button variant="secondary" size="sm" @click="ctx.refreshSession()">{{ t("common.retry") }}</Button>
+                                </template>
+                                <template v-else-if="ctx.sessionState.value === 'loading'">
+                                    <span class="nr-composer__ver">{{ t("common.loading") }}</span>
+                                </template>
+                                <template v-else>
+                                    <span v-if="paraStatus" class="nr-composer__status">{{ paraStatus }}</span>
+                                    <span v-else class="nr-composer__ver">第 {{ chapter.versionNo }} 版</span>
+                                    <Button
+                                        variant="primary"
+                                        size="sm"
+                                        :disabled="paraSubmitting || !paraDraft.trim()"
+                                        data-comment-submit
+                                        @click="submitParagraphComment"
+                                    >
+                                        {{ paraSubmitting ? t("common.saving") : t("reader.submitComment") }}
+                                    </Button>
+                                </template>
+                            </div>
+                        </template>
+                    </footer>
+                </aside>
 
                 <!-- 桌面右下角克制轻工具组（唯一浮层玻璃，抽屉打开时自动退让） -->
                 <div class="nr-float-tools nb-ui-popover-surface" role="toolbar" aria-label="阅读工具">
@@ -1460,13 +1858,16 @@ onBeforeUnmount(() => {
     width: 100%;
     height: 100%;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
     overflow: hidden;
 }
 
 .nr-stage {
     position: relative;
     flex: 1;
+    min-width: 0;
     min-height: 0;
     display: flex;
     justify-content: center;
@@ -2055,8 +2456,9 @@ onBeforeUnmount(() => {
 
 /* 停靠段评/目录抽屉（底面退至 --bg-sidebar，拉开纸亮器退层级） */
 .nr-drawer {
-    position: sticky;
-    top: 0;
+    position: relative;
+    align-self: center;
+    margin: 24px 24px 24px 0;
     width: 388px;
     height: calc(100vh - 48px);
     max-height: 820px;
@@ -2357,6 +2759,7 @@ onBeforeUnmount(() => {
 @container (max-width: 1180px) {
     .nr-drawer {
         position: absolute;
+        margin: 0;
         top: 12px;
         right: 12px;
         bottom: 12px;
@@ -2365,7 +2768,6 @@ onBeforeUnmount(() => {
         z-index: 20;
         box-shadow: var(--elevation-popover);
     }
-
     .nr-edge-hit--left {
         left: 6px;
     }
@@ -2435,6 +2837,7 @@ onBeforeUnmount(() => {
     }
 
     .nr-drawer {
+        margin: 0;
         left: 0;
         right: 0;
         top: auto;
@@ -2443,7 +2846,6 @@ onBeforeUnmount(() => {
         height: 68vh;
         border-radius: var(--radius-panel) var(--radius-panel) 0 0;
     }
-
     .nr-paged-controls {
         gap: 8px;
     }
@@ -2467,5 +2869,29 @@ onBeforeUnmount(() => {
     .nr-progress-fill {
         transition: none;
     }
+}
+
+.nr-measure-layer {
+    position: absolute;
+    left: -99999px;
+    top: 0;
+    visibility: hidden;
+    pointer-events: none;
+    height: auto;
+    overflow: visible;
+}
+
+.nr-measure-item {
+    margin-bottom: 14px;
+}
+
+.nr-paged-end-actions,
+.nr-colophon__actions {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
 }
 </style>

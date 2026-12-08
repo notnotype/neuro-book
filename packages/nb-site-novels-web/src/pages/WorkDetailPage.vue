@@ -17,7 +17,7 @@ import {useAppContext} from "../app-context";
 import AppShell from "../components/AppShell.vue";
 import CommentThreadList from "../components/CommentThreadList.vue";
 import WorkCover from "../components/WorkCover.vue";
-import {consumePendingCommentDraft, savePendingCommentDraft} from "../host/storage";
+import {consumePendingCommentDraft, readReadingPosition, savePendingCommentDraft} from "../host/storage";
 import {useNovelsText} from "../text";
 
 const ctx = useAppContext();
@@ -46,7 +46,8 @@ const commentDraft = ref("");
 const commentSubmitting = ref(false);
 const commentStatus = ref("");
 const commentStatusTone = ref<"neutral" | "error">("neutral");
-
+const commentsError = ref("");
+const tocError = ref("");
 let seq = 0;
 let controller: AbortController | null = null;
 
@@ -64,6 +65,20 @@ const publishedChapters = computed<TocChapterItem[]>(() =>
 
 const firstReadableChapter = computed(() => publishedChapters.value[0] ?? null);
 const latestChapter = computed(() => publishedChapters.value[publishedChapters.value.length - 1] ?? null);
+const resumeChapter = computed<TocChapterItem | null>(() => {
+    if (!work.value) return null;
+    const saved = readReadingPosition(ctx.storage, work.value.id);
+    if (!saved) return null;
+    return publishedChapters.value.find((c) => c.id === saved.chapterId) ?? null;
+});
+
+const canCopyShareLink = computed(() => {
+    if (!work.value) return false;
+    if (work.value.visibility === "unlisted") {
+        return Boolean(work.value.unlistedSharePath);
+    }
+    return true;
+});
 
 const orderedVolumes = computed<VolumeGroup[]>(() => {
     const groups: VolumeGroup[] = [];
@@ -127,8 +142,12 @@ function toggleAllVolumes(): void {
 
 async function copyShareLink(): Promise<void> {
     if (typeof window === "undefined") return;
+    const targetUrl =
+        work.value?.visibility === "unlisted" && work.value.unlistedSharePath
+            ? `${window.location.origin}${work.value.unlistedSharePath}`
+            : window.location.href;
     try {
-        await navigator.clipboard.writeText(window.location.href);
+        await navigator.clipboard.writeText(targetUrl);
         copiedLink.value = true;
         if (copyTimer) clearTimeout(copyTimer);
         copyTimer = setTimeout(() => {
@@ -138,7 +157,6 @@ async function copyShareLink(): Promise<void> {
         // 无剪贴板权限时静默降级
     }
 }
-
 async function loadWork(): Promise<void> {
     if (controller) controller.abort();
     const ac = new AbortController();
@@ -163,11 +181,19 @@ async function loadWork(): Promise<void> {
         return;
     }
     work.value = workRes.value;
-    if (tocRes.ok) toc.value = tocRes.value;
+    if (tocRes.ok) {
+        toc.value = tocRes.value;
+        tocError.value = "";
+    } else if (tocRes.failure.kind !== "aborted") {
+        tocError.value = ctx.formatFailure(tocRes.failure);
+    }
     if (commentsRes.ok) {
         comments.value = [...commentsRes.value.items];
         commentsTotal.value = commentsRes.value.total;
         commentsCursor.value = commentsRes.value.nextCursor;
+        commentsError.value = "";
+    } else if (commentsRes.failure.kind !== "aborted") {
+        commentsError.value = ctx.formatFailure(commentsRes.failure);
     }
 
     const restored = consumePendingCommentDraft(ctx.sessionStorage, `work:${workId.value}`);
@@ -183,12 +209,15 @@ async function reloadComments(append = false): Promise<void> {
     const res = await ctx.api.listWorkComments(workId.value, append ? (commentsCursor.value ?? undefined) : undefined);
     commentsLoading.value = false;
     commentsLoadingMore.value = false;
-    if (!res.ok) return;
+    if (!res.ok) {
+        commentsError.value = ctx.formatFailure(res.failure);
+        return;
+    }
+    commentsError.value = "";
     commentsTotal.value = res.value.total;
     commentsCursor.value = res.value.nextCursor;
     comments.value = append ? [...comments.value, ...res.value.items] : [...res.value.items];
 }
-
 async function submitWorkComment(): Promise<void> {
     if (commentDraft.value.trim() === "") return;
     commentSubmitting.value = true;
@@ -201,24 +230,34 @@ async function submitWorkComment(): Promise<void> {
         return;
     }
     commentDraft.value = "";
-    commentStatus.value = "评论已发布";
+    commentStatus.value = "";
     commentStatusTone.value = "neutral";
     await reloadComments(false);
 }
 
-async function submitWorkReply(payload: {parentId: string; replyToCommentId?: string; body: string; onSuccess: () => void}): Promise<void> {
-    const res = await ctx.api.postWorkComment(workId.value, {
-        body: payload.body,
-        parentId: payload.parentId,
-        replyToCommentId: payload.replyToCommentId ?? null,
-    });
-    if (!res.ok) {
-        commentStatus.value = ctx.formatFailure(res.failure);
-        commentStatusTone.value = "error";
-        return;
+async function submitWorkReply(payload: {
+    parentId: string;
+    replyToCommentId?: string;
+    body: string;
+    onSuccess: () => void;
+    onSettled?: () => void;
+}): Promise<void> {
+    try {
+        const res = await ctx.api.postWorkComment(workId.value, {
+            body: payload.body,
+            parentId: payload.parentId,
+            replyToCommentId: payload.replyToCommentId ?? null,
+        });
+        if (!res.ok) {
+            commentStatus.value = ctx.formatFailure(res.failure);
+            commentStatusTone.value = "error";
+            return;
+        }
+        payload.onSuccess();
+        await reloadComments(false);
+    } finally {
+        payload.onSettled?.();
     }
-    payload.onSuccess();
-    await reloadComments(false);
 }
 
 async function handleDeleteComment(commentId: string): Promise<void> {
@@ -383,16 +422,17 @@ onBeforeUnmount(() => {
 
                         <div class="nd-actions">
                             <Button
-                                v-if="firstReadableChapter"
+                                v-if="resumeChapter || firstReadableChapter"
                                 variant="primary"
                                 size="md"
                                 icon-class="i-lucide-book-open"
                                 data-work-start-reading
-                                @click="router.push(novelsPagePath.chapter(work.id, firstReadableChapter.id))"
+                                @click="router.push(novelsPagePath.chapter(work.id, (resumeChapter ?? firstReadableChapter)!.id))"
                             >
-                                {{ t("work.startReading") }}
+                                {{ resumeChapter ? t("work.continueReading") : t("work.startReading") }}
                             </Button>
                             <Button
+                                v-if="canCopyShareLink"
                                 variant="secondary"
                                 size="md"
                                 :icon-class="copiedLink ? 'i-lucide-check' : 'i-lucide-link-2'"
@@ -421,7 +461,16 @@ onBeforeUnmount(() => {
 
                     <!-- 目录面板 -->
                     <div v-if="activeTab === 'toc'" class="nd-toc" role="tabpanel">
-                        <div v-if="publishedChapters.length === 0" class="nd-toc-empty">
+                        <div v-if="tocError && publishedChapters.length === 0" class="nd-toc-empty">
+                            <EmptyState icon-class="i-lucide-circle-alert" title="目录加载失败" :description="tocError">
+                                <template #action>
+                                    <Button variant="secondary" size="sm" @click="loadWork">
+                                        {{ t("common.retry") }}
+                                    </Button>
+                                </template>
+                            </EmptyState>
+                        </div>
+                        <div v-else-if="publishedChapters.length === 0" class="nd-toc-empty">
                             <EmptyState icon-class="i-lucide-book-open" :title="t('work.noChapters')" />
                         </div>
 
@@ -524,9 +573,11 @@ onBeforeUnmount(() => {
                             :submitting="commentSubmitting"
                             :status-message="commentStatus"
                             :status-tone="commentStatusTone"
+                            :list-error="commentsError"
                             @submit-thread="submitWorkComment"
                             @submit-reply="submitWorkReply"
                             @load-more="reloadComments(true)"
+                            @retry-list="reloadComments(false)"
                             @delete-comment="handleDeleteComment"
                             @toggle-pin="handleTogglePin"
                             @hide-comment="handleHideComment"
