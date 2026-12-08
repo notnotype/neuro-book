@@ -10,7 +10,7 @@
 
 ## 布局
 
-`md` 尺寸的模态窗：一句说明，下面是屏幕末尾（等宽、保留空白、最多约 20 行高，超出滚动），页脚右侧是“取消”与确认按钮。390 宽时窗口收进视口（`md` 的宽度是 `100vw - 32px`）。
+nb-ui 的 `AlertDialog`（确认框成品，宽度跟它的缺省档）：一句说明，下面是屏幕末尾（等宽、保留空白、最多约 20 行高，超出滚动），页脚是“取消”与确认按钮（平分整行）。往别人的终端写入收不回，所以是挡页面的确认框。
 
 ## 数据
 
@@ -26,16 +26,13 @@ interface ScreenConfirmDialogProps {
     screen: string | null;
     /** 确认按钮的文字；必填 */
     confirmLabel: string;
-    /** 确认按钮的色调；可选，默认 "danger" */
-    tone?: "danger" | "primary";
-    /** 确认的请求进行中；可选，默认 false */
-    pending?: boolean;
+    /** 点确认后做的事；必填：进行中框里等着（按钮转圈、取消停用、Esc 不关），resolve null 关框，resolve 字符串留着并把它写在正文里，reject 写通用失败文字 */
+    run: () => Promise<string | null>;
 }
 interface ScreenConfirmDialogEmits {
-    (event: "confirm"): void;
-    /** 取消、点遮罩或按 Escape */
+    /** 取消按钮或按 Escape；点遮罩不关 */
     (event: "cancel"): void;
 }
 ```
 
-没有插槽与 expose。内容经 nb-ui 的 `ModalDialog` 渲染到 `body`（`env:portal`），Esc 与点遮罩关闭（`env:global`，都发 `cancel`）。
+没有插槽与 expose。零件不自己翻转 `open`：`run` 成功后由宿主清掉状态关框（宿主在 `run` 里又换了一份确认时，框留着、显示新的）。内容经 nb-ui 的 `AlertDialog` 渲染到 `body`（`env:portal`），Esc 的监听是 `env:global`。

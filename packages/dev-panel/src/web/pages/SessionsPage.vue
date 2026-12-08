@@ -180,9 +180,11 @@ const titleNote = computed(() => {
 
 /** 确认框只有一个：会话页自己的（按键、文字），或通知的（手动发送判定不可投）。 */
 const activeConfirm = computed(() => host.confirm.value ?? notifyActions.confirm.value);
-function runConfirm(): void {
-    if (host.confirm.value) void host.confirmRun();
-    else void notifyActions.confirmRun();
+/** 给确认框的 `run`：结果与失败都由 `host`、`notifyActions` 写进页面的提示，框随它们的 `confirm` 清掉而关，所以总是 resolve null。 */
+async function runConfirm(): Promise<null> {
+    if (host.confirm.value) await host.confirmRun();
+    else await notifyActions.confirmRun();
+    return null;
 }
 function cancelConfirm(): void {
     if (host.confirm.value) host.cancelConfirm();
@@ -353,8 +355,8 @@ const phoneDetail = computed(() => tier.value === "phone" && showDetailOnPhone.v
                 </section>
             </div>
             <DeveloperMessageDialog :open="notifyActions.compose.value !== null" :compose="notifyActions.compose.value" :pending="notifyActions.pending.value" @send="(job, target, text) => notifyActions.deliver(job, target, text)" @skip="(job) => notifyActions.skip(job)" @cancel="notifyActions.compose.value = null" />
-            <TakeoverDialog :open="host.takeoverAsk.value !== null" :current="{cols: terminal?.state.cols ?? 0, rows: terminal?.state.rows ?? 0, known: terminal?.state.sizeKnown ?? false}" :next="{cols: host.takeoverAsk.value?.cols ?? 0, rows: host.takeoverAsk.value?.rows ?? 0}" :conflict="host.takeoverAsk.value?.force ? host.lastConflict.value : null" :pending="terminal?.state.pending ?? false" @confirm="host.confirmTakeover" @cancel="host.cancelTakeover" />
-            <ScreenConfirmDialog :open="activeConfirm !== null" :title="activeConfirm?.title ?? ''" :message="activeConfirm?.message ?? ''" :screen="activeConfirm?.screen ?? null" :confirm-label="activeConfirm?.confirmLabel ?? '确认'" :pending="notifyActions.pending.value || host.pending.value" @confirm="runConfirm" @cancel="cancelConfirm" />
+            <TakeoverDialog :open="host.takeoverAsk.value !== null" :current="{cols: terminal?.state.cols ?? 0, rows: terminal?.state.rows ?? 0, known: terminal?.state.sizeKnown ?? false}" :next="{cols: host.takeoverAsk.value?.cols ?? 0, rows: host.takeoverAsk.value?.rows ?? 0}" :conflict="host.takeoverAsk.value?.force ? host.lastConflict.value : null" @confirm="host.confirmTakeover" @cancel="host.cancelTakeover" />
+            <ScreenConfirmDialog :open="activeConfirm !== null" :title="activeConfirm?.title ?? ''" :message="activeConfirm?.message ?? ''" :screen="activeConfirm?.screen ?? null" :confirm-label="activeConfirm?.confirmLabel ?? '确认'" :run="runConfirm" @cancel="cancelConfirm" />
         </PageShell>
     </div>
 </template>

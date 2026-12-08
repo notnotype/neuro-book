@@ -33,6 +33,7 @@ const ROWS = [
 </script>
 
 <template>
+    <!-- 挡页面：确认，切换前的知情确认，确认键故意停用 3 秒；AlertDialog 成品没有停用确认键的出口，所以用 ModalDialog 自己搭 -->
     <ModalDialog
         :open="open" size="md" title="两种读书方式" closable data-testid="mode-notice"
         @request-close="emit('cancel')"

@@ -59,10 +59,20 @@ const reviseItems = computed<DropdownMenuItemData[]>(() => [
     {id: "sep-1", label: "", separator: true},
     {id: "list", label: `这个对象的修订（${revisionTotal.data.value?.total ?? 0}）`, iconClass: "i-lucide-history"},
 ]);
+const reviseWindow = ref<{raise: () => void; confirmDiscard: () => Promise<boolean>} | null>(null);
+/** 修订窗口不挡页面，开着时还能再点菜单：同一种只提到最上，换成别的种类先问有没有改动可放弃（窗口按种类换新实例，选择从初值开始）。 */
+async function openRevise(mode: "link" | "kind" | "name"): Promise<void> {
+    if (reviseMode.value !== null) {
+        reviseWindow.value?.raise();
+        if (reviseMode.value === mode) return;
+        if (!(await reviseWindow.value?.confirmDiscard() ?? true)) return;
+    }
+    reviseMode.value = mode;
+}
 function onRevise(value: string): void {
     if (value === "swap") scope?.swap();
     else if (value === "list") book.jump("revisions", {kind: "entity", id: props.entity});
-    else reviseMode.value = value as "link" | "kind" | "name";
+    else void openRevise(value as "link" | "kind" | "name");
 }
 /** 断开“同一身份”里的一条连接：驳回把它连进来的那条说法（输出 64）。用户自己加的连接（“你加的”）要到待确认页的已处理里撤销。 */
 const {busy: reviseBusy, error: reviseError, run: runRevise} = useRevise();
@@ -141,7 +151,7 @@ const FAMILY_WORD: Record<string, string> = {
                 <p v-if="unlinked" class="text-[length:var(--text-xs)]" data-testid="identity-unlinked"><span role="status">{{ unlinked.text }}</span><button type="button" class="ml-2 text-[var(--accent-text)]" data-testid="identity-unlink-undo" @click="undoUnlink">撤销</button></p>
                 <p v-if="reviseError" class="text-[length:var(--text-xs)] text-[var(--status-danger)]" role="alert">{{ reviseError }}</p>
             </header>
-            <ReviseDialog v-if="reviseMode" v-model:open="reviseOpen" :mode="reviseMode" :entity="card.data.value.id" :label="card.data.value.label" :kind="card.data.value.kind" :names="card.data.value.names.map(item => item.text)" />
+            <ReviseDialog v-if="reviseMode" :key="reviseMode" ref="reviseWindow" v-model:open="reviseOpen" :mode="reviseMode" :entity="card.data.value.id" :label="card.data.value.label" :kind="card.data.value.kind" :names="card.data.value.names.map(item => item.text)" />
             <Tabs class="px-3" size="sm" :model-value="tab" :items="tabs" aria-label="人物卡" @update:model-value="setTab" />
             <div class="story-scroll-y min-h-0 flex-1 px-3 pb-2">
                 <template v-if="tab === 'summary'">

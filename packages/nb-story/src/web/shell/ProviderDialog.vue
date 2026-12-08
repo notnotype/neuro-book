@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 添加或编辑一个自定义服务商（同名 .md）。校验用配置的 schema（ProviderSchema），不另写一份规则。
 import {computed, ref, watch} from "vue";
-import {Badge, Button, Checkbox, ModalDialog, Field, IconButton, Input, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, Checkbox, FloatingWindow, Field, IconButton, Input, Select} from "@notnotype/nb-ui/components";
 import {Compile} from "typebox/compile";
 
 import {ENV_NAME_PATTERN, PROVIDER_ID_PATTERN, ProviderSchema, type CustomModelConfig, type ProviderApi, type ProviderConfig} from "../../contract/config-schema";
@@ -66,8 +66,16 @@ function rowOf(model: CustomModelConfig): Row {
     };
 }
 
-// 每次打开都按 provider 重新填：上一次没保存的改动属于上一次。
-watch(() => props.open, open => {
+/** 表单现在的内容（不含只在界面里用的行号）：与打开时那一份比较，得出有没有没保存的改动。 */
+const formState = () => JSON.stringify([name.value, api.value, baseUrl.value, apiKeyEnv.value, rows.value.map(({key: _key, ...row}) => row)]);
+const opened = ref("");
+const dirty = computed(() => formState() !== opened.value);
+
+/**
+ * 每次打开、或开着时页面换了要编辑的服务商，都按 provider 重新填：上一次没保存的改动属于上一次。
+ * 开着时换服务商由页面先问过 `confirmDiscard`（窗口不挡页面，开着时还能点别的服务商的编辑）。
+ */
+watch([() => props.open, () => props.provider], ([open]) => {
     if (!open) return;
     const config = props.provider?.config;
     name.value = config?.name ?? props.provider?.id ?? "";
@@ -78,7 +86,11 @@ watch(() => props.open, open => {
     error.value = "";
     discovered.value = null;
     pickedFound.value = [];
+    opened.value = formState();
 }, {immediate: true});
+
+const frame = ref<{raise: () => void; confirmDiscard: () => Promise<boolean>} | null>(null);
+defineExpose({raise: () => frame.value?.raise(), confirmDiscard: async () => (await frame.value?.confirmDiscard()) ?? true});
 
 /** 新建时的 id：名称里的小写字母、数字连成一串，用连字符分开；没有可用的字（例如全是中文）时用 custom-N。 */
 const newId = computed(() => {
@@ -208,7 +220,7 @@ function save(): void {
 </script>
 
 <template>
-    <ModalDialog :open="props.open" :title="props.provider === null ? '添加自定义服务商' : `编辑服务商 ${props.provider.id}`" size="lg" closable @update:open="emit('update:open', $event)">
+    <FloatingWindow ref="frame" :open="props.open" :title="props.provider === null ? '添加自定义服务商' : `编辑服务商 ${props.provider.id}`" size="lg" closable :dirty="dirty" @update:open="emit('update:open', $event)">
         <div class="pd" data-provider-dialog>
             <div class="pd-grid">
                 <Field label="名称" :description="props.provider === null ? `id：${id}（由名称生成，建好后不能改）` : `id：${id}`">
@@ -262,14 +274,14 @@ function save(): void {
                 <Button size="sm" variant="secondary" :disabled="pickedFound.length === 0" data-provider-add-found @click="addFound">加入（{{ pickedFound.length }}）</Button>
             </div>
         </div>
-        <template #footer>
+        <template #footer="{cancel}">
             <div class="pd-foot">
                 <span class="pd-error" role="alert" data-provider-error>{{ error }}</span>
-                <Button variant="secondary" @click="emit('update:open', false)">取消</Button>
+                <Button variant="secondary" @click="cancel">取消</Button>
                 <Button variant="primary" data-provider-save @click="save">保存</Button>
             </div>
         </template>
-    </ModalDialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>
