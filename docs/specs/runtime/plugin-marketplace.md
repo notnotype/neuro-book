@@ -53,7 +53,7 @@ owners:
 }
 ```
 
-包说明见 [`runtime.plugin-sources`](plugin-sources.md)。`verified`、`rating`、`signature` 与版本项的 `extra` 是预留字段。
+包说明见 [`runtime.plugin-sources`](plugin-sources.md)；版本项里的 `schema` 可以省略，写了就必须是包说明的格式标记。封禁项缺 `at` 时照收（封禁不因缺记账时刻而失效）。`verified`、`rating`、`signature` 与版本项的 `extra` 是预留字段。
 
 **来源写法**：`<id>[@版本]`、`<key>:<id>[@版本]`（[`runtime.plugin-sources`](plugin-sources.md) 的来源写法表）。
 
@@ -82,7 +82,7 @@ owners:
    - 与已有的重名时加 `-2`、`-3`；
    - 服务端与命令行同时添加时，key 也不会撞。
 3. **移除。** 删掉市场源与它的缓存。从它装的插件照常使用：检查更新时报 `market-missing`，它的封禁也不再生效。移除的确认要写明这两点。
-4. **官方市场。** 不能删，可以停用；停用后不浏览、不从它安装、不刷新，但它最后一份缓存里的封禁照样生效。官方站上线之前，官方市场的状态是“尚未开放”：不发任何请求，不算错误，不通知。
+4. **官方市场。** 不能删，可以停用；停用后不浏览、不从它安装、不刷新，但它最后一份缓存里的封禁照样生效。官方站上线之前，官方市场的状态是“尚未开放”：不发任何请求，不算错误，不通知。测试与预发布可以经环境变量换掉官方市场的地址并视为已上线，这个地址按用户自己输入的地址对待。
 5. **刷新。** 经镜像表与网络出口取索引（30 秒截止，带上次的 ETag）。失败照常报出，沿用旧缓存；遇到不认识的 `schema` 时写“需要更新 NeuroBook”。刷新随 `nbook.plugins/autoCheck` 每天一次，与检查更新同一个调度：先刷新全部启用的市场，再检查更新。插件页与命令行可以手动刷新。市场源的状态有四种：
    - 刚刚更新；
    - 上次更新于 <时刻>；
@@ -147,7 +147,7 @@ owners:
 ## 副作用与数据
 
 - 市场源 `<状态根>/plugin-sources/markets.json`（`nbook.plugin-markets/v1`）：`official: {enabled}`、`markets: [{key, url, addedAt}]`。服务端与命令行都写，加锁替换。不做成普通设置项：设置窗口的通用表单会绕过第三方警告。
-- 缓存 `<状态根>/plugin-sources/markets/<key>.json`：内容是 `{url, etag, fetchedAt, index, problems}`。另有 `<key>.bans.json`，只存封禁列表，启动时只读它。缓存坏了当作没有，记一条诊断，不会因此停用插件。
+- 缓存 `<状态根>/plugin-sources/markets/<key>.json`：内容是 `{url, etag, fetchedAt, index, problems, error}`，`error` 是最近一次刷新失败的码、说明与时刻（成功时为 null），所以服务端与命令行看到的“旧副本”状态一致。另有 `<key>.bans.json`，只存封禁列表，启动时只读它。缓存坏了当作没有，记一条诊断，不会因此停用插件。
 - 待通知 `<状态根>/plugin-sources/ban-notices.json`。
 
 ## 失败与恢复
@@ -160,6 +160,9 @@ owners:
 | `market-missing` | 插件的来源市场已被移除 | 重新添加市场，或改从别的来源安装 |
 | `source-ambiguous` | 几个第三方市场都有这个 id | 写成 `<key>:<id>` |
 | `plugin-banned` | 要装的版本被封禁 | 换一个版本，或不装 |
+| `market-official` | 试图移除官方市场 | 改用停用 |
+| `markets-file-failed` | 市场源文件读不懂或写不进（不覆盖它） | 看说明，修好或移走那个文件 |
+| `source-invalid` | 添加市场时给的既不是 https 地址也不是 `o/r` | 改写法 |
 
 ## 边界与兼容
 
