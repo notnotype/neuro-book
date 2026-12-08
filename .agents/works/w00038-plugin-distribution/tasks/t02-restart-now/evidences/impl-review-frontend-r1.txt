@@ -1,0 +1,38 @@
+# w00038 t02 前端实现审查报告
+
+## F1 建议（偏应改） 自动重新加载没有回退：导航没发生时窗口永久停在离线的 ready
+位置：`packages/neuro-book/src/web/host/window.ts:268-273`（相对 `21cea9c6a..HEAD`），配合 `packages/nb-host/src/web/remote-session.ts:147-151`。
+问题：`server-restarted` 是会话终态，`onState` 返回后 `retry()` 直接 return，不再 `scheduleRetry`。新代码在这个分支里只调 `navigateDocument` 就 return，不 `setState`、不 `destroy`。若整页导航最终没有发生（页面上任一 `beforeunload` 监听请求离开确认而用户选“留下”；第三方插件的监听同样；`location.assign` 被拒），窗口就停在 `ready + connection: offline`，没有重连、没有失败页、没有刷新入口，插件全留着继续接收用户输入。旧行为在同一处给出“服务端已重启”页与刷新。导航发出到新文档提交之间也是同一状态：这段时间用户新敲的字不在刚收集的抢救内容里，页面一换就丢（窗口通常很短，不单独算问题）。
+依据：编辑器的 `beforeunload`（`plugins/editor/web/plugin.ts:274-281`）判的是 `needsLeaveConfirm()`（`area.ts:1298`），与 `documents.rescue()`（`documents/store.ts:917`）判的是两套条件；目前编辑器这两套基本重合（dirty、candidates、blocked、conflict 都在抢救里），所以对内置编辑器触发面窄，但任何别的 `beforeunload` 都能让它成立。window.test.ts 里的 navigateDocument 是 `navigated.push` 的空实现，从没测过“导航没发生”。
+建议：`navigateDocument` 之后用窗口的 `clock` 排一次回退（例如几秒），到点页面还活着就走原来的 `setState(server-restarted…)` 与 `destroy()`；页面卸载时定时器自然消失。用 ManualClock 能测。
+
+## F2 应改 dom 测试的标题与文档声明“按钮随之收起”，断言并没有测到
+位置：`PluginsPage.dom.test.ts` 新增的“服务端说不能重启（页面状态过期）……”用例；对应 `PluginsPage.md` 的“得到 `restart-unavailable`……按钮随之收起”。
+问题：测试替身 `registry()` 的 `list` 对 `restart` 恒返回 `options.restart ?? {available: true}`（文件内 `list:` 一行），重读列表后仍是可重启。用例只断言 `fake.calls.at(-1) === "list"` 与 `disabled(restartButton()) === false`，后者恰好说明按钮还在并可点。`requestRestart` 里“重读后按钮因 `restart.available` 为假而收起”这条行为没有被任何断言覆盖；把 `restart.value = result.value.restart` 删掉（或让 list 永远不更新）该用例照样通过。已本地跑过该文件 36 条全过，未做变异，依据是读代码。
+建议：让替身在 `restart-unavailable` 之后的 `list` 返回 `{available: false, reason: "not-supervised"}`（例如给 `registry` 加一个可切换的开关），断言 `restartButton()` 为 null 且提示行回到“重启 NeuroBook 后生效”。
+
+## F3 应改 抢救正文的窗口测试用了替身提供者，计划与 Spec 场景 18 里的“真实编辑器抢救”没有任何一层覆盖
+位置：`packages/neuro-book/src/web/host/window.test.ts` 新增的 `rescueProvider()` 与“有未保存的正文”用例；计划第 6、9 节；`docs/specs/runtime/browser-host.md` 场景 18。
+问题：计划第 9 节明写“测试用真实的编辑器抢救提供者（`src/plugins/editor/web/plugin.ts`），不用替身”，验收映射也引用它。实际 window.test 用的是常量数组提供者；e2e 只改了 `app-package.e2e.ts` 一个单窗口、无未保存正文的用例。场景 18（两个窗口、一个有未保存修改、另一个自动重载）没有对应用例。所以“编辑器真有未保存正文时，自动重载被它拦住、正文出现在服务端已重启页”这条本次改动最关键的数据保护路径只被替身验证过；窗口里 `rescue.collect()` 的先后（先于导航、先于 destroy）依赖真实编辑器的 `flush`/`isDirty` 语义，替身看不出。
+建议：补一条用真实编辑器提供者的用例（最小做法：e2e 里两窗口场景 18；或 dom/窗口测试里挂真实 `nbook.editor` 浏览器入口、打字后触发重启），否则在计划与 Spec 里改写成已知未覆盖。
+
+## F4 建议 “正在重启”对辅助技术不可见，确认框关闭后焦点落到被停用的按钮
+位置：`PluginsPage.vue` 提示行模板与 `requestRestart`；`PluginsPage.md` 的“重启中”状态。
+问题：(1) `role="status"` 被改套在只含固定文案的 `<span>` 上，文案在“重启中”不变，按钮标签与 `loading` 的 aria-busy 不是 live region，屏幕阅读器用户点完得不到“正在重启”的播报。(2) 从确认框走“仍然重启”成功后 `restartOpen=false`，对话框关闭时焦点回到打开前的活动元素也就是“立即重启”按钮，而它此时 `disabled`，焦点实际落到 body，键盘用户回到文档起点。(3) Md 写明“没有退出这个状态的路径”：服务端受理了请求但进程没真正换掉（停止卡住、托管者在请求之后没了）时，页面所有写控件永久停用，只能手动刷新。
+依据：读代码；未在真实页面验证焦点落点（nb-ui Dialog 的焦点恢复行为未逐行核）。
+建议：重启中把提示行的 status 文案换成“正在重启”（或加一个 status 区），顺带处理焦点（把焦点移到提示行容器或保持在可聚焦元素上，比如只用 `aria-disabled` 而不用 `disabled`）；(3) 记为已知限制或给一个超时后恢复按钮的出口。
+
+## F5 建议 确认框的列表键与取不到工作的写法有两处边角
+位置：`PluginsPage.vue` 的 `restartLines` 与 `<li v-for="line in restartLines" :key="line">`。
+问题：(1) 以文字作 key；服务端自己的两项文字相同（同一类工作两条，`project` 都为 null，文字由插件给，没有保证不重复）时 Vue 报重复 key，渲染会错位。(2) `failed` 项 `plugin` 与 `project` 都是 null 时（schema 允许）显示“项目“”的工作没有取到”；`plugin` 非空时把内部插件 id（如 `nbook.agent`）直接写给用户。
+建议：key 用 `${index}:${line}`；两个为 null 时给一个通用文案，插件 id 换显示名或不显示。属低概率，可记已知限制。
+
+## F6 建议 整页重载用 `navigateDocument(currentUrl())` 而不是 `reloadDocument()`
+位置：`window.ts:271`。
+问题：`WindowNavigation` 已有语义就是“地址不变重新载入”的 `reloadDocument()`（生产是 `location.reload`，工作台的刷新命令也用它，`app-commands.ts:44`）。`location.assign(当前地址)` 在地址带 fragment 时按 HTML 规范是片段导航，不会重新加载；应用现在没用 fragment（`grep` 只在 appearance-hint 里见到对 hash 的拒绝），所以是潜在问题，不是现状 bug。另外没有使用既有的“刷新”动作，测试里 `reloadDocument: () => undefined` 也就测不到它。
+建议：改用 `reloadDocument()`，测试里断言它被调用而不是 `navigateDocument`。
+
+## F7 建议 新增 describe 嵌套进了“文件夹上传”的 describe
+位置：`PluginsPage.dom.test.ts` 末尾，“立即重启（plugin-install 输出 12）”紧接在“文件夹上传”最后一个用例之后、缩进在其内。
+问题：它实际是 `describe("PluginsPage 的文件夹上传")` 的子组，按名字过滤或看报告时归错组，且与上一个 `it` 之间没有空行。
+建议：移到最外层 `describe("PluginsPage")` 里与别的组并列。

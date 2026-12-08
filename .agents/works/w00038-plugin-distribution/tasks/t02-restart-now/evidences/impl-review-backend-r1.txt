@@ -1,0 +1,40 @@
+# w00038 t02 后端与进程部分实现审查报告
+
+审查范围：提交 21cea9c6a..3cc5384af 的后端、进程与桌面壳代码（前端不审）。工作树里还有一处未提交的改动 `packages/neuro-book/e2e/app-package.e2e.ts`，不在审查范围内，也不是审查者造成的。
+
+## R1 应改：Ctrl-C 落在子进程装信号处理器之前，父进程静默以 1 结束
+
+- 位置：`packages/neuro-book/src/cli/supervise.ts:117-118`（`if (stopRequested) return code === null ? 1 : ...`）；`packages/nb-host/src/server/host.ts:84-90`（处理器在 `startServerHost` 里才装）。
+- 问题：终端 Ctrl-C 把 SIGINT 同时发给父进程与子进程。子进程要走完 Bun 启动、导入服务端、认领与状态迁移，到 `startHostServer` 才装 SIGINT/SIGTERM/SIGHUP 处理器，此前 Bun 的缺省动作直接杀掉子进程。父进程已记下 `stopRequested`，看到 `code === null` 返回 1，不写任何提示。
+- 实测：`setsid` 起 `bun src/cli/main.ts start --state-root <空目录> --port 0 --no-open --json`，向整个进程组发 SIGINT。启动后 0.1 秒是 130（父进程处理器还没装，缺省动作），0.35 秒与 0.7 秒是 exit=1 且 stdout 与 stderr 都是空，1.0 秒与 1.6 秒才是 exit=0 并写“NeuroBook 已停止。”。机器负载 5 到 14，这个窗口在负载高时更宽。只给父进程发信号不会触发，因为 `stop` 会缓冲在管道里，子进程建好宿主之后读到。
+- 依据：cli.md 输出 14 与场景 10 写“收到 SIGINT、SIGTERM、SIGHUP 各以 0 结束”。现有真实进程测试都在结果对象出现（服务端就绪）之后才发信号，没有覆盖这一段。旧实现里这段是缺省动作（130），新实现把它拉长并且改成了无声的 1。
+- 建议改法：`ChildHandle` 交出结束信号（`child.signalCode`）。已记下“要停”且子进程被 SIGINT、SIGTERM、SIGHUP 结束时按 0 结束，必要时写一行提示。补一个真实进程用例：结果对象出现之前对进程组发 SIGINT，要求以 0 结束且不留子进程。
+
+## R2 建议：隐藏选项 `--serve-child` 手动运行时也打开“立即重启”，却没有人托管
+
+- 位置：`packages/neuro-book/src/cli/start.ts:53`、`packages/neuro-book/src/cli/run.ts:58-59` 与 `run.ts:66-72`。
+- 问题：`serve()` 无条件加 `--restart-supervised`。用户手动运行（或脚本、文档里抄到）`nbook start --serve-child` 时，没有 IPC 通道、没有父进程，插件页却显示“立即重启”。点下去服务端以 77 退出，没人拉起，窗口停在离线。
+- 依据：plan 3.2 明确要“没人托管的服务端不显示按钮”，所以才不用环境变量而用启动参数。`--serve-child` 绕过了这条设计意图。
+- 建议改法：只在 `typeof process.send === "function"`（父进程用 `ipc` 拉起）时加 `--restart-supervised`；或 `--serve-child` 没有 IPC 通道就以 `usage` 失败。两种都很便宜。
+
+## R3 建议：cli.test 的“.env 不进子进程启动快照”用例改不动 `startupEnv` 的选择，不能证明它要证明的事
+
+- 位置：`packages/neuro-book/src/cli/cli.test.ts` 里“子进程的启动环境是父进程启动时的环境”用例；对应实现 `supervise.ts:147` 的 `env: {...startupEnv}`。
+- 问题：该用例读子进程 `/proc/<pid>/environ`，断言没有 `NB_OMP_MERGED_PROBE`。实测父进程这条路径（`startup-env`、`existing-instance`、`supervise` 与它们的传递导入）不会把 `~/.omp/agent/.env` 并进 `process.env`（用同一份 HOME 与 `.env` 导入这些模块后 `process.env.NB_OMP_MERGED_PROBE` 缺席；再导入 `omp-process` 才出现）。所以把 `{...startupEnv}` 换成 `{...process.env}` 用例照样通过，没有变异能让它失败，除非同时让父进程导入 OMP。它只证明“子进程的初始环境没有 `.env` 变量”，守不住“父进程用快照而不是活的 `process.env`”这条规则。（变异只做了推断与导入实验，没有改代码跑该用例。）
+- 建议改法：让用例真能区分，例如在父进程里先让它并入变量再起子进程是做不到的黑盒测试；更实际的做法是把“快照”这件事挪到 `supervise.test.ts` 的 `SuperviseEnvironment` 之外单测，或者在用例注释里写明它只保证“父进程路径不加载 OMP”，把“快照”的保证记为靠 `startup-env.ts` 与代码审查。收益有限，改不改都可以。
+
+## R4 建议：`owned-server.ts` 多出一个空行
+
+- 位置：`packages/neuro-book/src/desktop/owned-server.ts:77-78`（`export type StopOutcome` 之后连着两个空行）。
+- 问题：本次提交无意加的空行，与前后风格不一致；若格式检查对连续空行报警则会挡提交。
+- 建议改法：删掉一个空行。
+
+## 逐项核对后没有发现问题的部分（只列结论）
+
+- nb-host `host.ts`/`start.ts` 的 77 规则与 `laterStopSource`：同一来源重复不算，别的来源在停止期间才记，结算后不记；停止中步骤失败仍 77，致命错误与启动失败为 1。`process.ts` 77 不写“已停止”。`start.test.ts` 的七个用例是同进程真实服务端，覆盖信号、`stdin` 的 `stop` 与关闭、致命错误、停止步骤失败各一次，否定断言都有对照（与 0、1 的区分）。
+- 重启标记认领时序：`takeRestartMarker` 在 `startServer` 里，晚于认领与状态迁移；没有 `--restarted` 也读也删；写失败只记诊断。`restart.test.ts` 用真实服务端与真实子进程核对。
+- 父进程的信号与空档：`supervise.ts` 处理器在第一个子进程拉起后同一同步段里装、只装一次；空档收到信号记入 `stopRequested`、拉起前核对；写 `stop` 在管道已断时同步抛 EPIPE 被 `try/catch` 吃掉（实测 Bun 里是同步抛，没有未处理的拒绝）；父进程被 SIGKILL 时子进程靠标准输入关闭有序停止（有真实进程用例）。`process.send` 在父进程已死时不抛（实测）。
+- 77 的退出码映射：父进程从不以 77 结束；要停之后的 77 为 0；重启没有就绪返回 1。
+- 桌面壳：`#serverExited` 的 `planned` 分支在 `#finishing` 时直接返回，与停止路径的接手一致；`planned` 失败后降级为非 planned，选择“重新启动服务”不带 `--restarted`；`#stopOwnedServer` 把 77 当作有序退出。桌面壳对应用例用真实脚本入口与真实服务端各一个。Electrobun 适配层 `bun/index.ts` 与 `views/shell/index.html` 的 `restart-failed` 状态字段（`planned`、`logDir`）两边一致。
+- 开发监督：`launch(reason)` 起因传递；77 只在“就绪且运行中”时重启，启动失败、重启中、停止中各按 Spec 归类，`stop()` 把 77 当 0。文件改动与重启请求在排空中撞上时，新后端不带 `--restarted`（后端先收到 `stdin:stop` 退出码为 0），窗口退回手动刷新，与 plan 3.4 的“行为不变”一致。
+- Windows 代码核对：`supervise.ts` 的信号注册对没有 SIGHUP、SIGTERM 的平台有 `try/catch`，标准输入转发可移植，`Bun.main` 在符号链接下是真实路径（实测）；`restart.lock` 取锁有重试上限；没有发现 POSIX 专有调用进入产品路径。没有在 Windows 上实测。

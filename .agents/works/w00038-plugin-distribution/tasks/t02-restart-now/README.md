@@ -23,7 +23,10 @@ updated: 2026-12-08
 
 - S1 服务端：分支提交 e7b8519b4（coder Sonnet 写，主会话审 diff 并自跑 nb-host `start.test.ts` 18 例、应用 `restart`/`restart-marker`/`plugins`/`config`/`browser-bootstrap` 5 个文件 34 例全过）。`test:affected --typecheck` 唯一失败是 `src/server/dev/watch.test.ts`，master 上同样失败（监视列表多了 nb-markdown-core），与本 Task 无关。
 - S2 三个宿主：分支提交 f03663961（`nbook start` 父子进程）、d153dbe9f（桌面壳）、472d73f58（开发服务）、9552c42fd（测试注释）。主会话审 diff，自跑 cli、supervise、shell、owned-server、dev supervisor、dev run 6 个文件 89 例全过。coder 做了三处变异检查。没验证：Electrobun 适配层（`desktop/src/bun/index.ts`、`views/shell/index.html` 的“重启没有成功”分支，只过了 tsc）、Windows 上的 `ipc` 与标准输入停止。`window-catalogs.test.ts` 一条在负载 20 时超时，单独重跑通过。
-- S3 窗口与插件页：已派 coder，进行中。
+- S3 窗口与插件页：分支提交 6a2189ad7、86ab524ea、cdd79fefc，主会话改一条文案 3cc5384af。主会话审 diff、看了 Lab 三张截图，自跑插件页 dom 测试 36 例全过。`server-projects.test.ts` 的 3 条在负载 40 以上超时，低负载（约 9）下整份 9 条全过。
+- S4 收口：
+  - e2e：`app-package.e2e.ts` 改成在插件页点“立即重启”（a16197d3e、b28a5ce19：重启那几秒旧页面的警告不算，重启前与新页面上要求没有警告）。`plugins`、`browser-host` 两个文件 23 条通过；`app-package` 第一轮 `beforeAll` 卡在 `bun add -g`（直连 npm 被限速，单独计时 300 秒没动），加 `prox` 后通过（[e2e-app-package-r3.txt](evidences/e2e-app-package-r3.txt)）。
+  - 实现审查：后端与前端各一个 Sonnet（[impl-review-backend-r1.txt](evidences/impl-review-backend-r1.txt)、[impl-review-frontend-r1.txt](evidences/impl-review-frontend-r1.txt)）。R3（子进程环境用例换掉快照也能过）不改：父进程不加载模型服务的代码已从结构上守住这条；其余（R1 进程启动早期的 Ctrl-C 以 1 结束、R2 手动运行 `--serve-child` 会误开按钮、F1 自动重新加载没有回退、F3 补场景 18 的真实编辑器 e2e 等）已派 coder 修，进行中。
 
 ## 下一步
 
