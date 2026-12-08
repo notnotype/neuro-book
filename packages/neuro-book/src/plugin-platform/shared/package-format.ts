@@ -12,6 +12,7 @@
 
 import {Type} from "typebox";
 import {Value} from "typebox/value";
+import {isPluginId} from "@notnotype/nb-runtime/plugin-manifest";
 import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 
 import type {PlatformProfile} from "./profile";
@@ -131,7 +132,7 @@ export function parsePackageInfo(profile: PlatformProfile, value: unknown): Pack
         if (!npmVersions.isRange(range)) problems.push(`pluginVersions.${pluginId}：必须是版本范围：${range}`);
     }
     if (!isCanonicalVersion(info.version)) problems.push(`version：必须是规范的 semver：${info.version}`);
-    if (!/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/u.test(info.id)) problems.push(`id：必须是 <发布者>.<名字>：${info.id}`);
+    if (!isPluginId(info.id)) problems.push(`id：必须是 <发布者>.<名字>：${info.id}`);
     if (info.file !== packageFileName(profile, info.id, info.version)) problems.push(`file：必须是 ${packageFileName(profile, info.id, info.version)}：${info.file}`);
     return problems.length > 0 ? {ok: false, problems} : {ok: true, info};
 }
