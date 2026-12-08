@@ -40,7 +40,9 @@ const controls = ref<Record<string, string | boolean>>({});
 const floating = props.sceneId === "window-probe" || props.sceneId === "alert-in-window";
 /** 外层与内层用同一种：浮动窗口场景两层都是窗口，其余都是模态对话框。 */
 const Frame = floating ? FloatingWindow : ModalDialog;
-const outer = ref(true);
+const longAlert = ref(props.sceneId === "alert-long-labels");
+/** 长名字的确认框单独看：外层不开，免得它把并列的确认框挡在读屏之外。 */
+const outer = ref(!longAlert.value);
 const inner = ref(props.sceneId === "nested" || props.sceneId === "nested-probe" || props.sceneId === "window-probe");
 const alert = ref(props.sceneId === "alert" || props.sceneId === "alert-probe" || props.sceneId === "alert-in-window");
 const drawer = ref(props.sceneId === "drawer-in-dialog");
@@ -57,6 +59,16 @@ const drawer = ref(props.sceneId === "drawer-in-dialog");
                 <AlertDialog v-model:open="alert" title="删除服务商？" description="确认框叠在外层上。" confirm-label="删除" />
                 <Drawer v-model:open="drawer" title="设定详情" data-fixture-drawer><p>从对话框里打开的抽屉。</p></Drawer>
             </component>
+            <AlertDialog
+                v-model:open="longAlert"
+                title="Close this window?"
+                description="Some documents have changes that are not saved yet."
+                cancel-label="Keep editing"
+                alternate-label="Discard changes"
+                confirm-label="Save all changes"
+                tone="neutral"
+                data-fixture-long-alert
+            />
         </div>
     </FixtureShell>
 </template>

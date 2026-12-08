@@ -156,14 +156,32 @@ async function execute(run: () => Promise<string | null>): Promise<void> {
             </div>
         </Transition>
         <template #footer="{cancel}">
-            <Button variant="secondary" class="flex-1" :disabled="running" data-alert-cancel @click="cancel">{{ cancelText }}</Button>
-            <Button v-if="props.alternateLabel !== undefined" variant="secondary" class="flex-1" :disabled="running" data-alert-alternate @click="closeWith('alternate')">{{ props.alternateLabel }}</Button>
-            <Button :variant="props.tone === 'danger' ? 'danger' : 'primary'" class="flex-1" :loading="running" data-alert-confirm @click="onConfirm">{{ props.confirmLabel }}</Button>
+            <div class="nb-alert-dialog__actions">
+                <Button variant="secondary" class="nb-alert-dialog__action" :disabled="running" data-alert-cancel @click="cancel">{{ cancelText }}</Button>
+                <Button v-if="props.alternateLabel !== undefined" variant="secondary" class="nb-alert-dialog__action" :disabled="running" data-alert-alternate @click="closeWith('alternate')">{{ props.alternateLabel }}</Button>
+                <Button :variant="props.tone === 'danger' ? 'danger' : 'primary'" class="nb-alert-dialog__action" :loading="running" data-alert-confirm @click="onConfirm">{{ props.confirmLabel }}</Button>
+            </div>
         </template>
     </ModalDialog>
 </template>
 
 <style scoped>
+/*
+ * 按钮放得下时等宽排一行；名字长（英文、三个出口）放不下时折到下一行并铺满，不溢出框。等宽靠从 0 长起（flex-basis 0），
+ * 不窄于自己的字靠 min-width: fit-content（它不超过可用宽度，单个名字比框还长时才截断）。
+ */
+.nb-alert-dialog__actions {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+}
+.nb-alert-dialog__action {
+    flex: 1 1 0;
+    min-width: fit-content;
+}
+
 /* 失败原因是后来补上的一段：出现与消失时高度从 0 展开（grid 的 0fr 到 1fr）并淡入淡出，框不一下子跳高，按钮不在指针下跳开。 */
 .nb-alert-dialog__failure {
     display: grid;

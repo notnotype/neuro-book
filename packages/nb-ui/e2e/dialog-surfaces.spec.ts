@@ -107,6 +107,23 @@ test("抽屉不画二级的面；窗口里的确认框画二级；模态遮罩�
     expect(alertZ, "窗口里开的模态压在窗口之上").toBeGreaterThan(windowZ);
 });
 
+test("确认框三个出口的名字都长：窄屏下折行铺满，按钮都在框里、字不被截", async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await gotoScene(page, "alert-long-labels", "nbook-light");
+    const panel = page.locator("[data-fixture-long-alert]");
+    await settled(panel);
+    const panelBox = await panel.boundingBox();
+    if (panelBox === null) throw new Error("量不到确认框");
+    for (const name of ["Keep editing", "Discard changes", "Save all changes"]) {
+        const button = panel.getByRole("button", {name});
+        const box = await button.boundingBox();
+        if (box === null) throw new Error(`量不到 ${name}`);
+        expect(box.x, `${name} 的左边在框里`).toBeGreaterThanOrEqual(panelBox.x);
+        expect(box.x + box.width, `${name} 的右边在框里`).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+        expect(await button.evaluate((element) => element.scrollWidth <= element.clientWidth), `${name} 的字没被截`).toBe(true);
+    }
+});
+
 test("减少透明度：菜单、对话框与二级对话框都是实心，不模糊", async ({page}) => {
     // Playwright 的 emulateMedia 还不收这个特性，经 Chrome 的调试协议设（配置只跑 Chromium）。
     const session = await page.context().newCDPSession(page);
