@@ -8,9 +8,8 @@ import type {Catalog} from "../text";
 
 export default {
     alertDialog: {
-        title: "确认操作",
-        confirm: "确定",
         cancel: "取消",
+        failed: "没有完成，可以再试一次。",
     },
     banner: {
         close: "关闭",

@@ -153,7 +153,7 @@ const close = useDialogClose<FloatingWindowCloseReason>({
     emitConfirm: () => emit("confirm"),
     emitClosed: () => emit("closed"),
 });
-const discardOpen = close.discardOpen;
+const {discardOpen, discardMounted} = close;
 </script>
 
 <template>
@@ -222,6 +222,7 @@ const discardOpen = close.discardOpen;
     </DialogRoot>
     <!-- 有没保存的改动时关闭之前的那一问：叠在本框之上的一层模态（dialog-close.ts 的 dirty）。 -->
     <AlertDialog
+        v-if="discardMounted"
         :open="discardOpen"
         :title="text('dialog.discardTitle')"
         :confirm-label="text('dialog.discard')"

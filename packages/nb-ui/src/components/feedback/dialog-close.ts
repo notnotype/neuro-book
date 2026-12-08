@@ -36,6 +36,11 @@ export type DialogCloseOptions<Reason extends string> = {
 export function useDialogClose<Reason extends string>(options: DialogCloseOptions<Reason>) {
     /** 放弃确认开着没有。它是叠在本框之上的一层模态，由组件自己画（见 ModalDialog.vue、FloatingWindow.vue）。 */
     const discardOpen = ref(false);
+    /**
+     * 放弃确认第一次要用时才挂上：它自己建在 ModalDialog 上，常驻的话每个框都带一个、而它里面的 ModalDialog 又带一个，
+     * 一层套一层挂不完。挂上之后不再卸，留着它的退场动画与 `closed`。
+     */
+    const discardMounted = ref(false);
     /** 打开放弃确认之前焦点在框里的哪个元素：选“继续编辑”后还回去（确认框没有触发器，自己不归还焦点）。 */
     let focusBeforeDiscard: HTMLElement | null = null;
     /** 这次放弃确认是不是以“放弃”结束；是的话框也在关，焦点交给框自己的关闭流程。 */
@@ -71,6 +76,7 @@ export function useDialogClose<Reason extends string>(options: DialogCloseOption
             const active = document.activeElement;
             focusBeforeDiscard = active instanceof HTMLElement && options.panel.value?.contains(active) === true ? active : null;
             discarded = false;
+            discardMounted.value = true;
             discardOpen.value = true;
             return;
         }
@@ -132,5 +138,5 @@ export function useDialogClose<Reason extends string>(options: DialogCloseOption
         (element?.querySelector<HTMLElement>(selector) ?? element)?.focus({preventScroll: true});
     }
 
-    return {requestClose, confirm, discardOpen, discard, onDiscardClosed, onCloseAutoFocus, preventDismiss, onEscapeKeyDown, onOpenAutoFocus};
+    return {requestClose, confirm, discardOpen, discardMounted, discard, onDiscardClosed, onCloseAutoFocus, preventDismiss, onEscapeKeyDown, onOpenAutoFocus};
 }

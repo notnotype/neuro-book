@@ -126,7 +126,7 @@ const teleportTo = useTeleportTarget(() => (typeof props.teleportTarget === "str
 const surface = ref<InstanceType<typeof DialogSurface> | null>(null);
 const panel = computed(() => surface.value?.panel ?? null);
 
-// 有触发点（点按钮、菜单项打开）时，面从那个方向展开、关闭时收回去；AlertDialog 没有来处，不接入。
+// 有触发点（点按钮、菜单项打开）时，面从那个方向展开、关闭时收回去；建在本组件上的 AlertDialog 同样如此。
 const origin = useDialogOrigin({open: () => props.open, panel: () => panel.value});
 
 const panelStyle = computed(() => {
@@ -163,7 +163,7 @@ const close = useDialogClose<ModalDialogCloseReason>({
     emitConfirm: () => emit("confirm"),
     emitClosed: () => emit("closed"),
 });
-const discardOpen = close.discardOpen;
+const {discardOpen, discardMounted} = close;
 
 /** 一个图层（reka 的可关闭层）的有效层级：自己或最近一个设了 z-index 的祖先。 */
 function layerZIndex(element: Element): number {
@@ -268,6 +268,7 @@ function onOverlayPointerUp(event: PointerEvent): void {
     </DialogRoot>
     <!-- 有没保存的改动时关闭之前的那一问：叠在本框之上的一层模态（dialog-close.ts 的 dirty）。 -->
     <AlertDialog
+        v-if="discardMounted"
         :open="discardOpen"
         :title="text('dialog.discardTitle')"
         :confirm-label="text('dialog.discard')"

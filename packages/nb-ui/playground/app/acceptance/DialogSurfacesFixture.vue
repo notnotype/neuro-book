@@ -54,7 +54,7 @@ const drawer = ref(props.sceneId === "drawer-in-dialog");
                 <component :is="Frame" v-model:open="inner" title="二级对话框" :show-footer="false" data-fixture-inner>
                     <p>叠在外层上的对话框。</p>
                 </component>
-                <AlertDialog v-model:open="alert" title="删除服务商？" description="确认框叠在外层上。" />
+                <AlertDialog v-model:open="alert" title="删除服务商？" description="确认框叠在外层上。" confirm-label="删除" />
                 <Drawer v-model:open="drawer" title="设定详情" data-fixture-drawer><p>从对话框里打开的抽屉。</p></Drawer>
             </component>
         </div>

@@ -4,9 +4,8 @@ import type {Catalog} from "../text";
 
 export default {
     alertDialog: {
-        title: "Confirm action",
-        confirm: "OK",
         cancel: "Cancel",
+        failed: "That didn't work. You can try again.",
     },
     banner: {
         close: "Close",

@@ -125,15 +125,17 @@ export const feedbackFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./FloatingWindowFixture.vue")).default,
     }),
-    defineSubjectFixture<typeof AlertDialog>({
+    defineLabFixture<typeof AlertDialog>({
         component: "AlertDialog",
-        events: ["confirm", "cancel", "closed"],
-        slotPresets: {trigger: trigger("删除章节…")},
         scenes: [
-            {id: "danger", label: "危险操作", input: {props: {title: "删除「第十七章 雪线」？", description: "文件会移到系统回收站，编辑器里未保存的修改一并丢弃。", confirmLabel: "删除", cancelLabel: "取消", tone: "danger"}, model: {open: false}, slots: {trigger: true}}},
-            {id: "neutral", label: "普通确认", input: {props: {title: "外部修改", description: "磁盘上的文件已被其它程序改动，覆盖会丢掉那些改动。", confirmLabel: "覆盖", cancelLabel: "重新载入", tone: "neutral"}, model: {open: true}, slots: {trigger: true}}},
+            {id: "danger", label: "危险操作", input: {props: {title: "删除「第十七章 雪线」？", description: "文件会移到系统回收站，编辑器里未保存的修改一并丢弃。", confirmLabel: "删除", tone: "danger"}, model: {open: true}}},
+            {id: "neutral", label: "普通确认", input: {props: {title: "外部修改", description: "磁盘上的文件已被其它程序改动，覆盖会丢掉那些改动。", confirmLabel: "覆盖", cancelLabel: "重新载入", tone: "neutral"}, model: {open: true}}},
+            {id: "alternate", label: "第三个出口", input: {props: {title: "关闭前存储「第十七章 雪线」？", description: "不存储的话，这次的修改会丢掉。", confirmLabel: "存储", cancelLabel: "取消", alternateLabel: "不存储", tone: "neutral"}, model: {open: true}}},
+            {id: "run", label: "在框里等结果", input: {props: {title: "吊销这个密钥？", description: "用它的客户端会立刻连不上。", confirmLabel: "吊销"}, model: {open: true}}},
+            {id: "run-fails", label: "失败留着，原因写在正文里", input: {props: {title: "删除「第十七章 雪线」？", description: "文件会移到系统回收站。", confirmLabel: "删除"}, model: {open: true}}},
+            {id: "long-english", label: "长英文按钮（390 宽看换行）", input: {props: {title: "Discard the unsaved changes in “Chapter Seventeen”?", description: "Your edits since the last save will be lost.", confirmLabel: "Discard changes", cancelLabel: "Keep editing", alternateLabel: "Save a copy"}, model: {open: true}}},
         ],
-        subject: nbUiSubject("AlertDialog"),
+        load: async () => (await import("./AlertDialogFixture.vue")).default,
     }),
     defineLabFixture<typeof ContextMenu>({
         component: "ContextMenu",

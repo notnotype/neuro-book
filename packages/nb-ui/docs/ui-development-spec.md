@@ -150,7 +150,7 @@
   用挡页面的 `ModalDialog` 时，在调用处用一行注释写明属于哪一种，审查时对着这一行看。
 - 官方站这类给访客看的网页不按上面几条分：账号、后台里的表单照旧用居中、挡页面的 `ModalDialog`。填这些表单时不用对照页面，手机上能拖的窗口也不好用。这里的分工管的是应用里的工作界面（开发者 2026-12-08 在 w00063 t01 定）。
 - 书架的新建作品、作品信息照旧用居中、挡页面的 `ModalDialog`：开发者 2026-10-11 特意从浮动窗口改成模态（w00017 t77，[`bookshelf.md`](../../../docs/specs/workbench/bookshelf.md) 输出 11），2026-12-08 在 w00063 t02 确认保留。
-- 确认后要在框里等结果的确认框（提交中按钮停用、失败原因写在框里）：`AlertDialog` 现在点确认就关，做不到。w00063 把它改成能等结果的成品之前，用挡页面的 `ModalDialog` 加 `busy`，失败原因写进 `status`（中号及以上才有状态行）。不要每处各自另起一种写法。
+- 确认后要在框里等结果的确认框（进行中按钮停用、失败原因写在框里）：`AlertDialog` 传 `run`。不要用 `ModalDialog` 加 `busy` 各自另起一种写法；成功后要在同一个框里换内容的（例如轮换密钥后显示新密钥）才用 `ModalDialog`。
 
 ### 4.3 取值词表与文案属性
 
@@ -164,8 +164,8 @@
 
 ### 4.4 浮层的打开与关闭
 
-- **打开态**：一律 `open` 加 `update:open`。`ModalDialog`、`QuickPick`、`ContextMenu` 是受控的：`open` 必填，组件只发事件、自己不翻转，宿主不接 `update:open` 时浮层保持打开。`AlertDialog`、`Drawer`、`Popover`、`DropdownMenu` 另外支持带触发器的不受控用法。
-- **事件**：`request-close(reason)` 是关闭请求，随后发 `update:open(false)`；打开态受控，宿主不接 `update:open`（或 `ModalDialog`、`FloatingWindow` 传 `:close-on-request="false"`）就等于拒绝，浮层保持打开；`closed` 在关闭完成、内容卸载并释放焦点之后发，宿主在它之后才执行命令或打开下一层，不用固定毫秒数代替。`AlertDialog`、`Drawer` 由 reka 直接关闭，不发请求。
+- **打开态**：一律 `open` 加 `update:open`。`ModalDialog`、`QuickPick`、`ContextMenu` 是受控的：`open` 必填，组件只发事件、自己不翻转，宿主不接 `update:open` 时浮层保持打开。`AlertDialog` 也是受控的，没有触发器插槽。`Drawer`、`Popover`、`DropdownMenu` 另外支持带触发器的不受控用法。
+- **事件**：`request-close(reason)` 是关闭请求，随后发 `update:open(false)`；打开态受控，宿主不接 `update:open`（或 `ModalDialog`、`FloatingWindow` 传 `:close-on-request="false"`）就等于拒绝，浮层保持打开；`closed` 在关闭完成、内容卸载并释放焦点之后发，宿主在它之后才执行命令或打开下一层，不用固定毫秒数代替。`AlertDialog` 关不关由它自己决定（点按钮、Escape），不发请求；`Drawer` 由 reka 直接关闭，不发请求。
 - **关闭原因** `OverlayCloseReason`（`shared-types.ts`）：`escape`、`outside`、`close-button`、`cancel`、`select`、`tab`，各浮层只发自己有的那几种，保留各自的子集类型（`ModalDialogCloseReason` 等）。“取消”与“关闭按钮”分开：宿主可能用取消按钮退回上一步、用关闭按钮关窗。
 - **点外面关闭不回滚值**：回滚是 Escape 的语义，点外面只是不再编辑。
 - **从正在编辑的内容旁打开的菜单**：选了一项后焦点回到内容，不回触发按钮（`closeAutoFocus` 里阻止默认行为）；Esc 和点外面仍按原语的规则。原语在关闭动画之后才还焦点，不拦的话会抢走用户接着点进内容的焦点。
@@ -305,7 +305,7 @@ nb-ui 组件的场景登记在新应用的 Component Lab，行为合同见 [`ui/
 - [ ] **要在 Lab 里单独出场景的组件，文档不写 `验证入口`**：`验证入口` 把组件标成“只能在宿主集成场景里观察”，Lab 因此不让登记场景（登记处的测试报“指向不存在的组件名或不可挂载的组件”）。组件的 props 里有运行期的东西（锚点、菜单、媒体能力）时，仍可以不写这一行、在夹具里按场景造出来，输入里只留可以序列化的几项（w00025 t09 的 `MarkdownImageCard`）；确实只能经宿主链观察的才写。
 - [ ] **画在伪元素里的字会进读屏名**：按钮旁的快捷键提示、计数这类用 `::before`、`::after` 的 `content` 画出来的字，看得见时算进按钮的可访问名称（“保存 Ctrl ↵”），按文字精确找按钮的测试与读屏都会碰到；要名字不变，给按钮写 `aria-label`，或把提示放进 `aria-hidden` 的元素。快捷键按平台写（Mac 上是 ⌘）（w00039 t42 S8 的实现审查）；
 - [ ] **一个组件几种样子只改一种时核对另外几种**：计划只改共用组件的其中一种样子、别的要保持（例如只改编辑卡、页顶确认条不换样子）时，改完把没要改的那几种逐项对照改前（标题、标签、预览与进行中的那一行、按钮位置），在它们的 dom 测试里留住这些断言，别让共用的模板分支把它们一起带变（w00039 t42 S8：重写编辑卡时页顶确认条丢了“写回哪里”与“正在预览”，测试里对应的断言也被一并删掉，审查才发现）。
-- [ ] **`AlertDialog` 的开关布尔值与目标 ref 分离**：Reka AlertDialog 关闭时先发出 `update:open(false)` 再触发 `confirm` / `cancel`（见 [`AlertDialog.md`](../src/components/feedback/AlertDialog.md)）。若用 `computed` 或 `@update:open="v => { if (!v) target = null }"` 把目标 ref 绑定为开关状态，点确认瞬间目标会被先清空，导致删除/回滚回调静默空跑。打开状态必须用独立布尔 ref（`*Open`），等 `confirm` / `cancel` 处理器取完目标后再清（w00059 t06：作品删除、章节回滚等 3 处确认框因此失效）。
+- [ ] **`AlertDialog` 的开关布尔值与目标 ref 分离**：`AlertDialog` 关闭时先发出 `update:open(false)` 再触发 `confirm` / `cancel` / `alternate`（见 [`AlertDialog.md`](../src/components/feedback/AlertDialog.md)）。若用 `computed` 或 `@update:open="v => { if (!v) target = null }"` 把目标 ref 绑定为开关状态，点确认瞬间目标会被先清空，导致删除/回滚回调静默空跑。打开状态必须用独立布尔 ref（`*Open`），等 `confirm` / `cancel` 处理器取完目标后再清（w00059 t06：作品删除、章节回滚等 3 处确认框因此失效）。
 - [ ] **弹窗先归类再选组件**：写弹窗之前，先按“4.2 同类零件的分工”的最后两段归类：贴在触发点的小浮层、浮动窗口、页面侧栏，还是那几种可以挡页面的例外。挡页面的在调用处用一行注释写明属于哪一种。不要因为 `ModalDialog` 的名字像缺省就直接用它：w00063 t01 盘点的 77 处弹窗里，有 23 处表单与工作面板、4 处一个字段的小事用了挡页面的框。
 - [ ] **正文里自己放了按钮，就关掉默认页脚**：`ModalDialog` 在没给 `#footer` 时会画默认页脚。默认页脚的确认按钮缺省叫“确认”，不接 `@confirm` 就点了没反应。按钮写在正文里时传 `:show-footer="false"`，或者把按钮放进 `#footer`（w00063 t01：剧情工坊的“新建剧情线”因此多出一颗点了没反应的“确认”）。用默认页脚时给 `confirmLabel`，写明这一步做什么。
 - [ ] **有输入的框，点外面不能丢内容**：`ModalDialog` 缺省点遮罩就关。框里有表单、或者有没提交的选择时，传 `:close-on-overlay="false"`，或者有改动时拦住关闭请求再问一句。只写 `:close-on-request="!saving"` 只拦住了“正在保存”，填到一半点到外面照样全丢（w00063 t01：31 处有输入的框点外面就关，另有 16 处只拦了“正在保存”）。

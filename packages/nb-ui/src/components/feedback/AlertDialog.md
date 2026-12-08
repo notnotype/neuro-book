@@ -4,17 +4,29 @@
 
 # AlertDialog
 
-`AlertDialog` 是用于破坏性或重要操作的模态确认框，固定提供取消与确认按钮，并通过 `tone` 区分危险确认与普通确认；它与可承载任意内容和页脚操作的 `ModalDialog` 不同，范围限定为一次确认决策。
+`AlertDialog` 是收不回的操作前的确认框：一个标题、一段说明、取消与确认两颗按钮（可加第三颗）。它是建在 [`ModalDialog`](ModalDialog.md) 上的成品，固定了确认框该有的样子，调用方只给文字和要做的事。
 
-什么时候用：确认删除、覆盖、吊销这类做了收不回的操作。它点确认就关（Reka 的行为），不能在框里等结果、写失败原因；要等结果的确认，用挡页面的 `ModalDialog` 加 `busy` 与 `status`（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。`tone` 缺省是 `danger`，收得回的普通确认传 `neutral`；只是会花费用、并非收不回的操作（例如“检测全部模型”），用贴在按钮上的 `Popover`。
+什么时候用：确认删除、覆盖、吊销这类做了收不回的操作（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。会失败、要在框里等结果的，传 `run`；“不保存”旁边还要“另存一份”这种第三个出口，传 `alternateLabel`。`tone` 缺省是 `danger`，收得回的普通确认传 `neutral`；只是会花费用、并非收不回的操作（例如“检测全部模型”），用贴在按钮上的 `Popover`。成功后要在同一个框里换内容的（例如轮换密钥后显示新密钥），不归它，用 `ModalDialog`。
 
-## 布局与交互
+## 布局
 
-内容以 Portal 放在页面上方，最大宽度为 420px，居中显示并带全屏遮罩，遮罩取 `--overlay-bg` 并模糊 4px。外框圆角取主题层变量 `--radius-dialog-compact`（修饰类 `.nb-ui-dialog-surface--compact`），不取 `ModalDialog` 的 `--radius-dialog`：小确认框常叠在另一个窗口上，圆角不该大于底下的窗口；缺省等于 `--radius-dialog`，nbook 主题让它等于浮动窗口的 `--radius-window`（12px）。面取对话框那档 `--dialog-surface`；放在 `ModalDialog` 内容里时算二级，面取 `--dialog-surface-nested`，圆角不大于 `--radius-window`（规则同 `ModalDialog` 的“叠放与层级”）。标题始终显示；描述仅在 `description` 非空或提供 `description` 插槽时显示。底部固定为取消、确认两颗按钮。`tone="danger"`（缺省）时确认按钮使用危险样式，`neutral` 使用主按钮样式。
+- 居中、带遮罩，宽度是 `ModalDialog` 的 `default` 档（420px，按容器收窄）；面、标题、正文与页脚的画法与 `ModalDialog` 相同。外框圆角取 `--radius-dialog-compact`（修饰类 `.nb-ui-dialog-surface--compact`），不取 `--radius-dialog`：小确认框常叠在另一个窗口上，圆角不该大于底下的窗口；缺省等于 `--radius-dialog`，nbook 主题让它等于浮动窗口的 `--radius-window`（12px）。叠在另一个对话框或窗口里时画二级的面（规则同 `ModalDialog` 的“叠放与层级”）。
+- 正文是说明（`description` 或 `#description` 插槽，可放几段），失败时下面多一段失败原因（红色，`role="alert"`）。失败原因写在正文里，不用页脚的状态行：窄框没有状态行。
+- 页脚按钮平分整行，从左到右是取消、第三个出口（给了 `alternateLabel` 时）、确认。`tone="danger"` 时确认按钮是危险样式，`neutral` 是主按钮样式。
 
-可选 `trigger` 插槽作为触发器；受控用法不提供它时，组件不渲染空的 Reka 触发器节点。点击取消发出 `cancel`，点击确认发出 `confirm`；两者的关闭与受控状态同步由 Reka Alert Dialog 管理，`update:open(false)` 先于 `confirm`、`cancel` 发出。宿主不要在关闭事件里清掉确认要用的目标（例如待删除的条目），等 `confirm` 或 `cancel` 处理完再清，否则确认分支拿到的是空目标。没有触发器时不执行 Reka 的自动焦点归还。组件不提供 outside-click 或 Escape 关闭流程。
+## 交互
 
-以下来自 Reka 的 Alert Dialog，本组件保留不改：面板是 `role="alertdialog"`；打开时焦点落在取消按钮；点外面不关。确认与取消由 Reka 直接关闭，不经可拒绝的 `request-close`（与 `ModalDialog` 不同）。叠放与 `ModalDialog` 同一个模态序列，叠在另一个对话框或窗口里时画二级的面，并向内容树提供模态的局部浮层层级（`useOverlayLayer`）。
+- **打开与关闭**：`open` 受控，组件只发 `update:open`。点取消、确认、第三个按钮与按 Escape 关闭，一律**先**发 `update:open(false)`，**再**发 `cancel`、`confirm`、`alternate`（Escape 只发 `update:open(false)`，不发 `cancel`）。宿主不要在 `update:open` 里清掉确认要用的目标（例如待删除的条目），等 `confirm` 或 `cancel` 处理完再清，否则确认分支拿到的是空目标。点遮罩不关。关闭完成、内容卸载、焦点还回打开前的元素之后发 `closed`。
+- **不给 `run`**：点确认就关，然后发 `confirm`，由宿主去做。
+- **给了 `run`**：点确认后在框里等结果，不发 `confirm`。
+  - 进行中：确认按钮显示进行中并停用，取消与第三个按钮停用，Escape 不关；再点确认不会重复执行。
+  - `run` resolve `null`：关闭（只发 `update:open(false)` 与之后的 `closed`）。
+  - resolve 字符串：留着，把字符串写进正文的失败段落，按钮恢复，可以再试或取消；再试时先清掉上次的原因。
+  - reject：正文写通用的失败文字（经翻译端口，中文“没有完成，可以再试一次。”），错误交给浏览器的 `reportError`（没有时 `console.error`），不吞掉。宿主应在 `run` 里自己 catch，按错误码交回给人看的原因。
+  - 进行中宿主把 `open` 改成 `false`，或组件卸载：这次的结果作废，不再改界面、不发事件；reject 的错误照样上报。重新打开时没有上次的失败原因，按钮可用。
+- **焦点**：打开时落在取消上；焦点锁在框里，关闭后还给打开前的元素（`ModalDialog` 的行为）。
+- **从触发点展开**：与 `ModalDialog` 相同。
+- **可访问性**：面板是 `role="alertdialog"`，标题是它的名字（`aria-labelledby`），说明是它的描述（`aria-describedby`），带 `aria-modal`。
 
 ## 数据
 
@@ -22,60 +34,56 @@
 type AlertDialogTone = "danger" | "neutral";
 
 interface AlertDialogProps {
-    /** 是否打开；可选，传入后为受控值；默认 undefined（非受控） */
-    open?: boolean;
-    /** 非受控模式的初始打开值；可选，默认 false */
-    defaultOpen?: boolean;
-    /** 标题；可选，缺省按界面语言取（中文 "确认操作"） */
-    title?: string;
-    /** 描述；可选，默认空字符串 */
+    /** 是否打开；必填、受控 */
+    open: boolean;
+    /** 标题；必填 */
+    title: string;
+    /** 说明；默认空字符串。几段内容用 description 插槽 */
     description?: string;
-    /** 确认按钮文字；可选，缺省按界面语言取（中文 "确定"） */
-    confirmLabel?: string;
-    /** 取消按钮文字；可选，缺省按界面语言取（中文 "取消"） */
+    /** 确认按钮写这一步做什么（“删除”“吊销”）；必填，没有缺省的“确定” */
+    confirmLabel: string;
+    /** 取消按钮文字；缺省经翻译端口（中文“取消”） */
     cancelLabel?: string;
-    /** 确认按钮色调；可选，默认 "danger" */
+    /** 确认按钮色调；默认 "danger" */
     tone?: AlertDialogTone;
+    /** 第三个出口的文字；给了才画这颗按钮 */
+    alternateLabel?: string;
+    /** 给了就在框里等结果：resolve null 关闭，resolve 字符串留着并写出原因，reject 写通用失败文字并上报 */
+    run?: () => Promise<string | null>;
 }
 
 interface AlertDialogEmits {
-    /** Reka open 状态变化时发出 */
     (event: "update:open", value: boolean): void;
-    /** 点击确认按钮时发出 */
+    /** 没给 run 时点确认，关闭之后发出 */
     (event: "confirm"): void;
-    /** 点击取消按钮时发出 */
+    /** 点取消，关闭之后发出 */
     (event: "cancel"): void;
-    /** 关闭完成、内容卸载且 Reka 焦点清理结束后发出；有触发器时焦点已归还 */
+    /** 点第三个按钮，关闭之后发出 */
+    (event: "alternate"): void;
+    /** 关闭完成、内容卸载且焦点归还之后发出 */
     (event: "closed"): void;
 }
 
 interface AlertDialogSlots {
-    /** 可选触发器；按 Reka as-child 方式承载 */
-    trigger?: () => any;
-    /** 替换标题文字 */
-    title?: () => any;
-    /** 替换描述内容 */
+    /** 替换说明，可放几段 */
     description?: () => any;
 }
 ```
 
-`open` 未提供时由 Reka 内部持有当前状态，`defaultOpen` 只决定其初始值；`open` 提供后由父组件持有。组件没有 `expose` API。attrs 不属于稳定公共合同：唯一根是 Reka `AlertDialogRoot`，最终 DOM 落点由上游决定，不应依赖其透传位置。
+没有声明为 props 的 attrs 落在面板上。组件没有 `expose`。
 
-## 状态与边界
+## 不支持
 
-没有单独的 busy、disabled 或 loading 状态。描述为空且无描述插槽时不渲染描述节点。没有 trigger 时关闭完成仍会发出 `closed`，但组件会阻止焦点自动归还。`closed` 不是关闭请求：它等到内容确实卸载且 Reka 的焦点栈与指针锁已释放后才触发，宿主需要在关闭后接续另一个交互层时应监听它，而不是估算等待时长。
-
-## 已知限制
-
-- `trigger` 插槽里的内容也在组件树里，拿到的是模态的局部浮层层级（9010）：触发器里若放了下拉或提示，它们会压过页面上的其它浮层。触发器一般只是一颗按钮，碰不到。
-
-## 上游边界
-
-Reka UI 负责 Alert Dialog 的模态语义、焦点管理、Portal、受控/非受控状态与关闭生命周期。本组件承诺标题/描述及按钮文案、色调映射、事件名称和 `closed` 的完成时机；其余行为以及 Reka 升级后的实现细节不属于本组件合同。
+- 触发器插槽与不受控用法（`defaultOpen`）：宿主自己放按钮，`@click` 里把 `open` 设成 `true`。
+- 框里放输入控件：要输入的是表单，用 `FloatingWindow`。
+- 点遮罩关闭、角上的关闭按钮。
 
 ## 隐藏通道理由
 
-- `env:portal`：确认框必须脱离宿主的局部层叠上下文显示在页面上方；组件使用 Reka Portal，不提供目标选择 prop；默认在 `body`，宿主可用 `provideTeleportTarget(选择器)` 在组件树上给一个更近的目标（例如组件 Lab 的画布）；组件自己写明的 `teleportTarget` 优先，目标查不到时回退 `body`（`useTeleportTarget`）。
-- `env:global`：与 `ModalDialog` 共用全应用一份的已打开模态列表，按打开顺序叠放（后打开的在上面）；它只做叠放协调、不承载数据，理由见 [`ModalDialog.md`](ModalDialog.md) 的隐藏通道理由。
-- `env:timer`：`closed` 需等 Reka 的卸载清理结束后才上报；关闭交接使用一次零延迟定时器，并在重开或卸载时作废，避免宿主过早激活下一交互层。
-- `state:inject`（翻译端口）：读宿主注入的翻译端口（`useUiText()`，`TEXT_PORT_KEY`）取标题与两个按钮的缺省文案，语言跟着端口走，换语言不重新挂载；没有宿主注入时用 nb-ui 的缺省端口（`zh-CN`，自带目录 `@notnotype/nb-ui/locales`）。调用方显式传 `title`、`confirmLabel`、`cancelLabel` 时以属性为准，不读端口。这类读屏名称与空态文案每个调用方都要有，逐处传属性不现实，所以由组件自己经端口取。
+与 `ModalDialog` 相同（传送、模态叠放列表、关闭交接的零延迟定时器、翻译端口），见 [`ModalDialog.md`](ModalDialog.md) 的隐藏通道理由。另外：
+
+- `state:inject`（翻译端口）：取消按钮的缺省文字与 `run` reject 时的通用失败文字；显式传 `cancelLabel` 时以属性为准。
+
+## 上游边界
+
+外框、遮罩、焦点、叠放与关闭交接都由 `ModalDialog` 负责，本组件只决定关不关、何时发哪个事件，以及 `run` 的进行中与失败。
