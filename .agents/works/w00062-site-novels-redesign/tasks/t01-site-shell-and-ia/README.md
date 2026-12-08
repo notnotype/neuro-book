@@ -110,8 +110,22 @@ Gemini 交回的、实现时要记住的：小说站要存两类自己的数据�
     - 页标题与侧栏品牌行齐平（都在 y 25 到 59 之间）。
     这取代了第 4 轮说明里“内容紧跟侧栏”那条规则。第 6 轮评审板已发布，只有定稿一题。
 
+第 6 轮评审（2026-12-08）：
+
+18. 外壳与用户中心定稿（`approve-shell-r6` 同意）。定稿版是 master 上的 `drafts/w00062-t01/`：
+    - 小说站：Lab 场景 `NovelsShell` 的 `r4-*`；
+    - 账号站：`SiteAccountShell` 的 `r5-account-profile*` 与 `r4-account-sessions`；
+    - 账号站全高侧栏态的内容列居中；
+    - 切页缺省 `fade-through`。
+    草稿里 r1 到 r3 的场景与 `crossfade`、`slide-*` 只作对比，不进实现。
+
 ## 下一步
 
-1. 等第 6 轮答复。定稿后定共享布局件的落点，把“整页导航用先淡出再淡入”补进 `packages/nb-ui/docs/design-language.md` 的“七、动效”。
+建议开新会话做实现阶段，按本节与上面的“当前状态”接手；草稿开发服务已停。
+
+1. 把“整页导航用先淡出再淡入”补进 `packages/nb-ui/docs/design-language.md` 的“七、动效”：
+   - 时长：旧页 `--motion-fast` 淡出，新页延后同样时长、用 `--motion-enter` 淡入；
+   - 两页同格叠放，不用 out-in，不带实底；
+   - 减弱动效时只留短淡化。
 2. 定共享布局件的落点：倾向新建只依赖 nb-ui 的站点包（暂名 `nb-site-ui`），加进 `nb-site-server/src/architecture.test.ts` 的包清单与两个前端包各自 `boundary.test.ts` 的白名单；品牌与账号站链接这类官方站专有的东西不进 nb-ui。
 3. 写 `plan.md`，改 Spec，派 `coder` 实现两站迁移，派 `reviewer` 审查。
