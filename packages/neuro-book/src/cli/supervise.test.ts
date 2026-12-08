@@ -16,7 +16,7 @@ const OPTIONS: SuperviseOptions = {stateRoot: "/state", json: true, port: 0, rpc
 
 interface FakeChild extends ChildHandle {
     /** 子进程退出。`ready` 先于退出交来，与真实子进程一致。 */
-    exit(code: number | null, ready?: ReadyReport): void;
+    exit(code: number | null, ready?: ReadyReport, signal?: NodeJS.Signals): void;
     readonly stops: () => number;
 }
 
@@ -24,13 +24,18 @@ function fakeChild(): FakeChild {
     const exited = Promise.withResolvers<number | null>();
     let ready: ReadyReport | null = null;
     let stops = 0;
+    let signalCode: NodeJS.Signals | null = null;
     return {
         pid: 1,
         ready: () => ready,
         exited: exited.promise,
+        get signalCode() {
+            return signalCode;
+        },
         requestStop: () => void (stops += 1),
-        exit: (code, report) => {
+        exit: (code, report, signal) => {
             if (report !== undefined) ready = report;
+            signalCode = signal ?? null;
             exited.resolve(code);
         },
         stops: () => stops,
@@ -143,6 +148,21 @@ describe("父进程的监管规则", () => {
             world.spawned[0]!.child.exit(code);
             expect(await finished).toBe(code);
         }
+    });
+
+    it("已记下要停时子进程被停止信号结束（终端 Ctrl-C 先于服务端装好处理器）：以 0 结束；被别的信号结束仍是 1", async () => {
+        for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+            const world = harness();
+            const finished = world.run();
+            world.deliverSignal();
+            world.spawned[0]!.child.exit(null, undefined, signal);
+            expect(await finished).toBe(0);
+        }
+        const killed = harness();
+        const killedFinished = killed.run();
+        killed.deliverSignal();
+        killed.spawned[0]!.child.exit(null, undefined, "SIGKILL");
+        expect(await killedFinished).toBe(1);
     });
 
     it("重新拉起失败（那一轮没有就绪就退出）：写原因与日志目录、以 1 结束，不重试", async () => {

@@ -49,8 +49,10 @@ async function serve(claim: StateRootClaim, context: StartContext, options: Star
     if (options.rpcPort !== undefined) env.NBOOK_RPC_PORT = String(options.rpcPort);
     let config;
     try {
-        // 本进程是父进程拉起的：标准输入关闭或写 `stop` 即有序停止（父进程被强制结束时不留孤儿），服务端接受重启请求。
-        config = readServerConfig(["--stop-stdin", "--restart-supervised", ...(options.restarted === true ? ["--restarted"] : [])], env, context.cwd);
+        // 本进程是父进程拉起的：标准输入关闭或写 `stop` 即有序停止（父进程被强制结束时不留孤儿）。只有父进程用 IPC 拉起时才有人托管，
+        // 才接受重启请求；手动直接运行 `--serve-child` 时没有 IPC 通道，插件页不能给“立即重启”（77 退出了没人拉起）。
+        const supervised = typeof process.send === "function";
+        config = readServerConfig(["--stop-stdin", ...(supervised ? ["--restart-supervised"] : []), ...(options.restarted === true ? ["--restarted"] : [])], env, context.cwd);
     } catch (error) {
         await claim.release();
         if (error instanceof ServerConfigError) throw new CliFailure(`config-${error.code}`, error.message, 2);

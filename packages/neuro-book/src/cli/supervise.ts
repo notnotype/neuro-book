@@ -20,6 +20,9 @@ import {startupEnv} from "nbook/server/startup-env";
 
 import type {Output} from "./output";
 
+/** 用户要停止的三个信号：父进程登记处理器，子进程被它们结束也算有序的停止。 */
+const STOP_SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
+
 /** 服务端为重启而结束的退出码，同 `@notnotype/nb-host/server` 的 `RESTART_EXIT_CODE`；本模块不导入 nb-host。 */
 const RESTART_EXIT_CODE = 77;
 
@@ -36,6 +39,8 @@ export interface ChildHandle {
     ready(): ReadyReport | null;
     /** 退出码；被信号结束为 null。 */
     readonly exited: Promise<number | null>;
+    /** 结束子进程的信号；不是被信号结束为 null。在 `exited` 结算之后读。 */
+    readonly signalCode: NodeJS.Signals | null;
     /** 经标准输入请求有序停止；进程已退出或管道已断开时无副作用。 */
     requestStop(): void;
 }
@@ -63,7 +68,7 @@ interface Ports {
 }
 
 /**
- * 子进程的命令行。全局选项写在子命令前；`--restart-supervised` 由 `--serve-child` 隐含。重启那一轮不带 `--json`：标准输出
+ * 子进程的命令行。全局选项写在子命令前；服务端是否接受重启请求由子进程看自己有没有 IPC 通道（`start.ts`）。重启那一轮不带 `--json`：标准输出
  * 已经有第一轮写的那一个结果对象，这一轮的失败与提示只写标准错误的文字。
  */
 function childArguments(options: SuperviseOptions, ports: Ports, restarted: boolean): string[] {
@@ -120,8 +125,12 @@ export async function supervise(options: SuperviseOptions, output: Output, envir
                 restarted = true;
                 continue;
             }
-            // 要停之后的 77 是排空中用户又要停，按 0。
-            if (stopRequested) return code === null ? 1 : code === RESTART_EXIT_CODE ? 0 : code;
+            // 要停之后的 77 是排空中用户又要停，按 0。子进程被停止信号结束：终端的 Ctrl-C 同时送到子进程，它在服务端装好处理器之前
+            // 收到就是缺省动作（被信号结束，没有退出码），这也是用户要的停止，按 0；被别的信号结束（例如 SIGKILL）仍是 1。
+            if (stopRequested) {
+                if (code === null) return child.signalCode !== null && STOP_SIGNALS.includes(child.signalCode) ? 0 : 1;
+                return code === RESTART_EXIT_CODE ? 0 : code;
+            }
             if (restarted && ready === null) {
                 output.hint(`NeuroBook 重启没有成功（子进程退出码 ${String(code)}），详情见 ${join(options.stateRoot, "logs")}。`);
                 return 1;
@@ -136,8 +145,6 @@ export async function supervise(options: SuperviseOptions, output: Output, envir
         unsubscribe();
     }
 }
-
-const STOP_SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 const systemEnvironment: SuperviseEnvironment = {
     spawn(args) {
@@ -156,6 +163,9 @@ const systemEnvironment: SuperviseEnvironment = {
             pid: child.pid,
             ready: () => ready,
             exited: child.exited.then(() => child.exitCode),
+            get signalCode() {
+                return child.signalCode;
+            },
             requestStop() {
                 if (child.exitCode !== null || child.signalCode !== null) return;
                 try {

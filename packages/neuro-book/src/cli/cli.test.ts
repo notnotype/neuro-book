@@ -95,8 +95,15 @@ interface Run {
     signal(name: NodeJS.Signals): void;
 }
 
-function run(args: readonly string[], env: Record<string, string | undefined> = {}): Run {
-    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(env), stdout: "pipe", stderr: "pipe"});
+interface RunOptions {
+    /** 给 `pipe`：标准输入保持打开（缺省接 /dev/null，读到结束就是“有序停止”）。 */
+    readonly stdin?: "pipe";
+    /** 放进自己的进程组：测试可以对整组发信号，像终端的 Ctrl-C 那样同时送到父子两个进程。 */
+    readonly detached?: boolean;
+}
+
+function run(args: readonly string[], env: Record<string, string | undefined> = {}, options: RunOptions = {}): Run {
+    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(env), stdin: options.stdin, detached: options.detached, stdout: "pipe", stderr: "pipe"});
     spawned.add(child);
     let stderr = "";
     void (async () => {
@@ -254,6 +261,24 @@ describe("nbook start：父进程看着服务端（cli.md 输出 14，场景 10�
         }
     }, 60_000);
 
+    it.skipIf(process.platform !== "linux")("服务端子进程还没装好信号处理器时 Ctrl-C（对整个进程组发 SIGINT）：父进程以 0 结束，不留子进程，状态根没有残留", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"], {}, {detached: true});
+        // 父进程在拉起第一个子进程之后同一个同步段里装处理器：看到子进程、并且三个停止信号都有处理器，就是“子进程还在启动”的那一段。
+        const child = await waitUntil("父进程拉起了服务端子进程", async () => {
+            const found = Bun.spawnSync(["pgrep", "-P", String(server.pid)]).stdout.toString().trim();
+            const status = await readFile(`/proc/${String(server.pid)}/status`, "utf8").catch(() => "");
+            const caught = BigInt(`0x${/^SigCgt:\s*([0-9a-f]+)/mu.exec(status)?.[1] ?? "0"}`);
+            const handled = [1, 2, 15].every((signal) => (caught >> BigInt(signal - 1)) & 1n);
+            return found !== "" && handled ? Number(found.split("\n")[0]) : undefined;
+        });
+        // 这时子进程还在 Bun 启动与导入服务端，没走到 startHostServer 装处理器：缺省动作结束它（没有退出码，只有信号）。
+        process.kill(-server.pid, "SIGINT");
+        expect(await server.exit).toBe(0);
+        expect(alive(child)).toBe(false);
+        expect(await queryNeuroBook(root)).toEqual({state: "none"});
+    }, 60_000);
+
     it("重启的停止还在排空时发信号：以 0 结束，不再拉起，也没有“已重启”", async () => {
         const root = nextRoot();
         const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
@@ -342,6 +367,16 @@ describe("nbook start：父进程看着服务端（cli.md 输出 14，场景 10�
         const started = await server.result;
         expect(await requestRestart(started.url as string)).toMatchObject({ok: false, code: "restart-unavailable"});
         expect(await queryNeuroBook(root)).toMatchObject({state: "running", instance: {pid: started.pid, plugins: {safeMode: true}}});
+        server.signal("SIGTERM");
+        expect(await server.exit).toBe(0);
+    }, 30_000);
+
+    it("手动直接运行 --serve-child（没有父进程与 IPC 通道）：没人托管，服务端不接受立即重启", async () => {
+        const root = nextRoot();
+        // 标准输入保持打开：读到结束服务端就有序停止。
+        const server = run(["--json", "--state-root", root, "start", "--serve-child", "--port", "0", "--no-open"], {}, {stdin: "pipe"});
+        const started = await server.result;
+        expect(await requestRestart(started.url as string)).toMatchObject({ok: false, code: "restart-unavailable"});
         server.signal("SIGTERM");
         expect(await server.exit).toBe(0);
     }, 30_000);

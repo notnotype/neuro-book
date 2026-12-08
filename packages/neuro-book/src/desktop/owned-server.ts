@@ -76,7 +76,6 @@ export type StartOutcome =
 
 export type StopOutcome = {readonly exitCode: number | null; readonly forced: boolean};
 
-
 export interface OwnedServer {
     /** 就绪、被抢先或失败；`stop()` 之后也会结算（失败）。 */
     readonly started: Promise<StartOutcome>;
