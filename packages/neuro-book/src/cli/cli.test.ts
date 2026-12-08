@@ -14,6 +14,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {claimNeuroBook, queryNeuroBook} from "nbook/server/instance";
+import {migrateStateRoot} from "nbook/server/state-migrations/runner";
+import {FIXTURES} from "nbook/server/state-migrations/testing/upgrade-fixtures";
 import {requestRestart} from "nbook/server/testing/restart-client";
 import {BROWSER_BOOTSTRAP_PATH} from "nbook/shared/browser-bootstrap";
 import {PRODUCT_VERSION} from "nbook/shared/product";
@@ -547,12 +549,47 @@ describe("nbook plugin（真实进程）", () => {
         expect(installed.stderr).toContain("插件完全受信任");
         expect(thirdParty((await json(["plugin", "list", "--state-root", root])).result)).toEqual([expect.objectContaining({id: "example.hello", state: "enabled", pending: []})]);
         expect(await json(["plugin", "install", source, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "already-installed"}});
+        // 没有登记表的状态根上，命令行直接写本版本的格式（v2）与来源：之后迁移 0002 是空操作。
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({schema: "nbook.plugins/v2", plugins: {"example.hello": {origin: {kind: "local", path: source, file: false}, pinned: false, extra: null}}});
 
         expect(await json(["plugin", "disable", "example.hello", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, plugin: {state: "disabled"}}});
         expect(await json(["plugin", "enable", "nbook.http", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "builtin-fixed"}});
         expect(await json(["plugin", "uninstall", "example.missing", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "not-installed"}});
         expect(await json(["plugin", "uninstall", "example.hello", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, plugin: {state: "uninstalling"}}});
         expect(await readFile(join(root, "logs", "cli.jsonl"), "utf8")).toContain("plugins.uninstall.pending");
+    }, 30_000);
+
+    it("登记表还是 v1（迁移 0002 还没在服务端启动时跑过）：每个子命令以 1 退出、码 state-not-migrated，不读不写登记表；迁移之后照常可用", async () => {
+        const root = nextRoot();
+        await cp(join(FIXTURES, "plugin-registry-v1", "plugins"), join(root, "plugins"), {recursive: true});
+        const before = await readFile(join(root, "plugins", "plugins.json"), "utf8");
+        for (const args of [["list"], ["install", await pluginSource("late", "1.0.0")], ["enable", "example.off"], ["disable", "example.hello"], ["uninstall", "example.hello"]]) {
+            const attempt = await json(["plugin", ...args, "--state-root", root]);
+            expect({args, exit: attempt.exit, result: attempt.result}).toMatchObject({args, exit: 1, result: {ok: false, code: "state-not-migrated"}});
+            expect(String(attempt.result.message)).toContain("nbook start");
+        }
+        expect(await readFile(join(root, "plugins", "plugins.json"), "utf8")).toBe(before);
+        await expect(stat(join(root, "logs", "cli.jsonl"))).rejects.toThrow();
+
+        expect(await migrateStateRoot({stateRoot: root, version: PRODUCT_VERSION, report: () => undefined})).toMatchObject({ok: true});
+        const listed = await json(["plugin", "list", "--state-root", root]);
+        expect(listed).toMatchObject({exit: 0, result: {ok: true}});
+        expect(thirdParty(listed.result).map((plugin) => plugin.id).sort()).toEqual(["example.gone", "example.hello", "example.off", "example.pend"]);
+        expect(await json(["plugin", "install", await pluginSource("late", "1.0.0"), "--state-root", root])).toMatchObject({exit: 0, result: {ok: true}});
+    }, 30_000);
+
+    it("状态根已被更新的版本整理过：登记表不是本版本的格式时，沿用 start 的码与说明（startup-failed、causes 里 newer），不是 state-not-migrated", async () => {
+        const root = nextRoot();
+        await cp(join(FIXTURES, "plugin-registry-v1", "plugins"), join(root, "plugins"), {recursive: true});
+        await writeFile(join(root, "state-migrations.json"), JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0", at: "2099-01-01T00:00:00.000Z"}]}));
+        const attempt = await json(["plugin", "list", "--state-root", root]);
+        expect(attempt).toMatchObject({exit: 1, result: {ok: false, code: "startup-failed", causes: [{source: "state-migration", reason: "newer"}]}});
+        expect(String(attempt.result.message)).toContain("99.0.0");
+        // 登记表是本版本的格式时账本再新也不拦：命令行只管登记表。
+        const fine = nextRoot();
+        await mkdir(fine, {recursive: true});
+        await writeFile(join(fine, "state-migrations.json"), JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0", at: "2099-01-01T00:00:00.000Z"}]}));
+        expect(await json(["plugin", "list", "--state-root", fine])).toMatchObject({exit: 0, result: {ok: true}});
     }, 30_000);
 
     it("降级要 --yes：没有时以 2 退出、码 confirmation-required，不动登记表；加上之后装成", async () => {

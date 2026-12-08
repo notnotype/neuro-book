@@ -1,0 +1,1 @@
+{"publisher":"example","name":"pend","version":"1.1.0","displayName":"pend","engines":{"neurobook":">=0.0.1"},"contributes":[{"capability":"settings.properties","id":"example.pend/greeting","declaration":{"schema":{"type":"string"},"default":"hi-1.1.0","layers":["user","project"],"applies":"now"}}]}

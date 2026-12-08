@@ -6,9 +6,10 @@
  * `previewInstalledPlugins` 算出的下一次启动，此时列表就是重启后的样子，离线也能给出不登记的原因。
  */
 
-import {appendFile, mkdir} from "node:fs/promises";
+import {appendFile, mkdir, readFile} from "node:fs/promises";
 import {join, resolve} from "node:path";
 
+import {errno} from "@notnotype/nb-file-lock";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import {productPlugins} from "nbook/manifest";
@@ -20,6 +21,8 @@ import type {PendingChange, PluginListEntry} from "nbook/plugin-platform/shared/
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {queryNeuroBook} from "nbook/server/instance";
 import type {InstanceInfo} from "nbook/server/instance";
+import {readLedger} from "nbook/server/state-migrations/ledger";
+import {STATE_MIGRATIONS} from "nbook/server/state-migrations/migrations";
 
 import {CliFailure} from "./output";
 import type {Output} from "./output";
@@ -33,6 +36,8 @@ export interface PluginContext {
 /** 与插件页的确认框同一句话（plugin-install 输出 2.2）。 */
 const TRUST = "插件完全受信任：安装后它可以访问全部作品、服务器与本机资源。只安装你信任的来源。";
 const RESTART = "重启服务后生效。";
+/** 迁移 0002 之前的登记表格式；写死在这里，不随 `NEUROBOOK_PROFILE` 变。 */
+const OLD_REGISTRY_SCHEMA = "nbook.plugins/v1";
 
 /** 运行中的实例（就绪的才有本次启动的集合）；没有、开发服务或不应答为 null。 */
 async function running(stateRoot: string): Promise<InstanceInfo | null> {
@@ -71,8 +76,46 @@ interface Opened {
     readonly flush: () => Promise<void>;
 }
 
+/** 登记表文件里写的 `schema`；文件不存在、读不出或不是带字符串 `schema` 的对象时为 null（后面的读取会给出自己的失败）。 */
+async function registrySchemaOf(root: string): Promise<string | null> {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(await readFile(join(root, "plugins.json"), "utf8"));
+    } catch (error) {
+        if (error instanceof SyntaxError || errno(error) !== null) return null;
+        throw error;
+    }
+    const schema = typeof parsed === "object" && parsed !== null && "schema" in parsed ? parsed.schema : null;
+    return typeof schema === "string" ? schema : null;
+}
+
+/**
+ * 登记表是更早的格式时，命令行不读也不写它：迁移只在服务端启动时跑（docs/specs/runtime/state-migrations.md），命令行改写 v1
+ * 会让迁移与它互相覆盖。只有登记表文件存在、`schema` 不是本版本的才拦；没有登记表的状态根（全新的、`plugin list` 不建的）
+ * 照常可用，命令行直接写本版本的格式，之后迁移是空操作。
+ *
+ * 状态根已被更新的版本整理过（账本里有本版本不认识的迁移，或 `schema` 更高）时，登记表多半也是更新的格式：与 `nbook start`
+ * 同一句说明、同样的码与 `causes`；命令行的退出码只有 1 与 2，所以不像 `start` 那样以 79 结束。
+ */
+async function assertRegistryMigrated(context: PluginContext, root: string): Promise<void> {
+    const schema = await registrySchemaOf(root);
+    if (schema === null || schema === NEUROBOOK_PROFILE.registrySchema) return;
+    const ledger = await readLedger(context.stateRoot);
+    const known = new Set(STATE_MIGRATIONS.map((migration) => migration.id));
+    const writtenBy = (value: unknown): string => (typeof value === "string" ? value : "未知版本");
+    if (ledger.kind === "newer-schema" || (ledger.kind === "ok" && ledger.ledger.entries.some((entry) => !known.has(entry.id)))) {
+        const by = writtenBy(ledger.kind === "newer-schema" ? ledger.writtenBy : ledger.kind === "ok" ? ledger.ledger.top.writtenBy : null);
+        const message = `状态根已被更新的版本（${by}）整理过，本版本不认得它的插件登记表；请装回不低于该版本的 NeuroBook`;
+        throw new CliFailure("startup-failed", `数据整理没有完成：${message}`, 1, {stateRoot: context.stateRoot, causes: [{source: "state-migration", reason: "newer", message}]});
+    }
+    if (schema === OLD_REGISTRY_SCHEMA) {
+        throw new CliFailure("state-not-migrated", "插件登记表还是旧格式，迁移在服务端启动时进行：先运行一次 nbook start 或打开桌面版，再用 nbook plugin", 1, {stateRoot: context.stateRoot});
+    }
+}
+
 async function inventoryFor(context: PluginContext): Promise<Opened> {
     const root = join(context.stateRoot, "plugins");
+    await assertRegistryMigrated(context, root);
     const instance = await running(context.stateRoot);
     const startup = instance !== null ? startupOf(instance) : await previewInstalledPlugins({root, profile: NEUROBOOK_PROFILE, safeMode: false});
     const diagnostics = recorder(context);

@@ -103,7 +103,7 @@ describe("全新状态根上的真实启动（验收 2）", () => {
         await waitUntil("缺省 bot 建在 bots/ 下", () => existsSync(join(root, "bots", "lyra")), {timeoutMs: 30_000});
         server.stdin("stop\n");
         expect(await server.exit).toEqual({code: 0, signal: null});
-        expect(await ledgerEntries(root)).toEqual([{id: "0001-bots-out-of-user", state: "applied"}]);
+        expect(await ledgerEntries(root)).toEqual([{id: "0001-bots-out-of-user", state: "applied"}, {id: "0002-plugin-registry-origin", state: "applied"}]);
         expect(existsSync(join(root, "bots", "lyra"))).toBe(true);
         expect(existsSync(join(root, "user", "bots"))).toBe(false);
     }, 90_000);
