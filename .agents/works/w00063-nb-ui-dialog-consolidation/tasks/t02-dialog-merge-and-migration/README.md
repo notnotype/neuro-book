@@ -105,9 +105,17 @@ updated: 2026-12-08
   - projects、desktop、editor、explorer、workbench 与 `src/web`（7 个提交）：书架新建与作品信息按例外保留居中模态、绑 `dirty`；选目录、粘贴撞名按“阻断”；关闭询问、编辑器的关标签与关窗询问、资源管理器的删除与“复制未保存的文件”改 `AlertDialog`（后两者带第三个出口）；展示名改 `Popover`；主题编辑器 `dirty` 写 `false`（改动随改随写）。编辑器“全部保存后仍有失败”只有一颗“知道了”，`AlertDialog` 装不下，保留 `ModalDialog`。
   - 这批暴露出 S2 的一处设计问题：`AlertDialog` 按 Esc 只发 `update:open(false)`、不发 `cancel`（照搬了 Reka 的旧行为），三处宿主各自在微任务里把 Esc 补成取消。改上游：Esc 等于取消，先关再发 `cancel`；三处补丁删了，原有的 Esc 用例照样通过，变异检查 nb-ui 1 条、宿主 5 条失败。还在跑的官方站一批已告知并允许并入这次修复。
 - Spec：models、feedback、stats、stickers、插件安装（`159915052`）与书架、资源管理器（`26621e28d`）的措辞已在 master 改。
+- S5 两批合入：
+  - 官方站两个前端（4 个提交，期间按主会话的许可并进了 Work 分支一次）：表单按“网页表单”例外保留 `ModalDialog`、绑 `dirty`；管理后台的通用确认 `AdminConfirmDialog` 改成 `AlertDialog` 上的薄壳（12 处调用不动），账号页撤销、停用与创作台的删除改 `run`；轮换密钥、重置密码、签发注册码这类成功后同框换内容的保留 `ModalDialog` 写“确认”；创作台四个表单补上了缺的取消按钮。计划点名的“注册码第二步点外面就丢码”前提不成立：码在列表里一直可见，没有锁结果步。接受的取舍：限流（`rate_limited`）后确认框不再倒数，只写一句“稍后再试”（`AlertDialog` 没有倒数，服务端照样限）；评论列表的删除、隐藏结果走页面事件，不改 `run`。
+  - dev-panel、nb-story、nb-agent-ui、nb-ui（4 个提交）：dev-panel 的消息窗口、nb-story 的服务商与修订表单、对话视图的上下文检查器与分支树、模型目录改窗口；dev-panel 用 `Dialog` 搭的四个确认改 `AlertDialog`；nb-ui 自己的 `DetailDialog`、`ImagePreviewDialog` 补“只看”注释。nb-story 的模式提示要确认键倒数 3 秒，`AlertDialog` 做不到，保留 `ModalDialog`。
+  - 合入后全仓库机检为零。
+- Spec：对话视图与 nb-story 修订表单（`41e1928aa`）已在 master 改；官方站的 Spec 只写接口，不用改。
+- 收口验证（合入全部六批之后）：7 个包的类型检查、`governance:check`、`docs:check` 通过；nb-ui、nb-agent-ui、nb-story、dev-panel、官方站两个前端与 scripts 的测试全过；neuro-book 改过的 19 个目录 bun test 4081 条全过、vitest 1246 条有 1 条失败：`ProvidersPage.dom.test.ts` 的协议检测“焦点留在按钮上”，单独连跑 10 次全过，这次改的焦点逻辑（`focusCheckButton`）只在“检测全部”的确认里调用、走不到这条，归为 19 个目录一起跑时的偶发。
+- S6 `d860d0322`：机检改成失败（临时删掉一处注释，`governance:check` 以 1 退出并报出位置）；`migration-0.5.md`、nb-ui 与 SDK README 的链接；应用 CHANGELOG 的“不兼容的改动”与“改动”。与计划不同的两处，都照仓库已有的做法：
+  - `PLUGIN_API_SINCE` 不在分支上改：发布手册“发版”第 2 步规定有不兼容改动时在发版那一步改成当次版本，CHANGELOG 的“不兼容的改动”就是给发版人的信号。
+  - nb-ui 版本号不在分支上升到 0.5.0：0.4 那次也是发版时才改，因为要连带改主题的 `hostVersion`、`NB_UI_VERSION` 与依赖它的包；写进了 `migration-0.5.md` 末尾的“发版时一起改”。
 - 已知、不在本 Task 修：canon 条目页在写入被挡或条目被删时直接关掉条目属性窗口（不经关闭请求），已填的内容不提示就丢；plot 的待定、伏笔等表单里还有裸 `<textarea>`。
 
 ## 下一步
 
-1. S5 两批在跑：官方站两个前端、工具包（dev-panel、nb-story、nb-agent-ui、nb-ui）；合入后全仓库机检应为零，再跑类型检查、受影响的单元与 dom 测试，以及受影响的 e2e（各批报告第 4 节列了改过与可能受影响的文件）。
-2. S6 把机检改成失败，补迁移说明、`PLUGIN_API_SINCE`、CHANGELOG 与版本号。
+1. S7：受影响的 e2e 在跑（nb-ui、nb-story 四个、官方站假接口一组、neuro-book 30 个）；开发服务上逐个点一遍（会话改名浮层、从菜单打开窗口后的 Esc、放弃确认、确认框等结果与失败、设置窗口里的确认）；前端实现审查（Sonnet）。
