@@ -82,6 +82,15 @@ function program(): Command {
             const {supervise} = await import("./supervise");
             process.exit(await supervise({stateRoot, json: globals.json === true, ...startOptions}, context.output));
         });
+    nbook
+        .command("restart")
+        .description("重启状态根上运行的服务端：有序停止后在原端口重新拉起，等新实例就绪")
+        .option("--yes", "有在跑的工作时也重启（会打断它们）")
+        .action(async (options: {yes?: boolean}, command: Command) => {
+            const globals = command.optsWithGlobals<GlobalOptions>();
+            const {restart} = await import("./restart");
+            await restart({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)}, {yes: options.yes === true});
+        });
     const plugin = nbook.command("plugin").description("管理第三方插件：只写登记表，重启服务后生效");
     const pluginContext = (command: Command): PluginContext => {
         const globals = command.optsWithGlobals<GlobalOptions>();

@@ -7,8 +7,8 @@
 
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it} from "bun:test";
 import type {Subprocess} from "bun";
-import {chmod, cp, mkdir, readFile, rm, stat, symlink, writeFile} from "node:fs/promises";
-import {join, resolve} from "node:path";
+import {chmod, cp, mkdir, readFile, rm, stat, writeFile} from "node:fs/promises";
+import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -18,9 +18,8 @@ import {requestRestart} from "nbook/server/testing/restart-client";
 import {BROWSER_BOOTSTRAP_PATH} from "nbook/shared/browser-bootstrap";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
-import {SERVER_EXTERNALS} from "../../scripts/pack-app";
-
-const PACKAGE_ROOT = resolve(import.meta.dir, "..", "..");
+import {buildCli} from "./testing/build-cli";
+import {writeWorkPlugin} from "./testing/work-plugin";
 
 let tmp = "";
 let nbook = "";
@@ -33,19 +32,7 @@ const spawned = new Set<Subprocess>();
 
 beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-cli", "nbook");
-    const server = join(tmp, "app", "server");
-    const externals = SERVER_EXTERNALS.flatMap((pattern) => ["--external", pattern]);
-    // 命令行开代码分割（入口 cli/main.ts 的说明）：入口是 nbook.js，本体在旁边的 chunk 里。
-    for (const [entry, output] of [["src/cli/main.ts", ["--splitting", "--outdir", server, "--entry-naming", "nbook.js", "--chunk-naming", "nbook-[hash].[ext]"]], ["src/project/main.ts", ["--outfile", join(server, "project.js")]], ["src/plugins/agent/backend/eval/kernel-entry.ts", ["--outfile", join(server, "eval-kernel.js")]]] as const) {
-        const built = Bun.spawnSync(["bun", "build", entry, "--target", "bun", ...externals, ...output], {cwd: PACKAGE_ROOT, stderr: "pipe"});
-        if (built.exitCode !== 0) throw new Error(`构建 ${entry} 失败：${built.stderr.toString()}`);
-    }
-    // OMP 不打进 bundle，装包时由 npm 装（scripts/pack-app.ts 的 SERVER_EXTERNALS）：把本仓库的 node_modules 链到应用旁边，相当于装过。
-    await symlink(resolve(PACKAGE_ROOT, "../../node_modules"), join(tmp, "app", "node_modules"), "dir");
-    nbook = join(server, "nbook.js");
-    web = join(tmp, "web");
-    await mkdir(web, {recursive: true});
-    await writeFile(join(web, "index.html"), "<!doctype html><title>nbook test</title>");
+    ({nbook, web} = await buildCli(tmp));
     fakeBin = join(tmp, "bin");
     await mkdir(fakeBin, {recursive: true});
     await writeFile(join(fakeBin, "xdg-open"), `#!/bin/sh\necho "$1" >> "$NBOOK_TEST_OPENED"\n`);
@@ -127,6 +114,14 @@ function run(args: readonly string[], env: Record<string, string | undefined> = 
     const result = first.promise;
     result.catch(() => undefined);
     return {pid: child.pid, result, exit: child.exited, stderr: () => stderr, stdout: () => out, signal: (name) => child.kill(name)};
+}
+
+/** 文本模式的命令（`run` 只认 `--json` 的标准输出）：等它结束，交回退出码与两路输出。 */
+async function runText(args: readonly string[]): Promise<{readonly exit: number; readonly stdout: string; readonly stderr: string}> {
+    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(), stdout: "pipe", stderr: "pipe"});
+    spawned.add(child);
+    const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+    return {exit, stdout, stderr};
 }
 
 async function openedUrls(): Promise<string[]> {
@@ -615,6 +610,90 @@ describe("nbook plugin（真实进程）", () => {
         expect(missing).toMatchObject({exit: 1, result: {ok: false, code: "path-rejected"}});
         expect(String(missing.result.message)).toContain("nbooke build");
     }, 30_000);
+});
+
+/** 登记一项工作的第三方插件的源目录（`nbook plugin install` 的参数）。 */
+async function workPluginSource(name: string, text: string): Promise<string> {
+    sequence += 1;
+    return writeWorkPlugin(join(tmp, "sources", `${name}-work-${String(sequence)}`), name, text);
+}
+
+describe("nbook restart（真实进程，cli.md 输出 15，场景 11）", () => {
+    it("没有实例：码 no-instance、以 1 退出，不建状态根", async () => {
+        const root = nextRoot();
+        expect(await json(["restart", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "no-instance"}});
+        expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
+    }, 30_000);
+
+    it("没有在跑的工作：pid 换了、previousPid 是原来的、两个端口不变；文本模式写新地址", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const started = await server.result;
+        const first = await queryNeuroBook(root);
+        if (first.state !== "running") throw new Error("没有实例");
+
+        const restarted = await json(["restart", "--state-root", root]);
+        expect(restarted.exit).toBe(0);
+        expect(restarted.result).toMatchObject({ok: true, previousPid: started.pid, url: started.url});
+        expect(restarted.result.pid).not.toBe(started.pid);
+        const second = await queryNeuroBook(root);
+        expect(second).toMatchObject({state: "running", instance: {pid: restarted.result.pid, status: "ready", url: first.instance.url, rpcUrl: first.instance.rpcUrl}});
+        expect(alive(started.pid as number)).toBe(false);
+
+        const text = await runText(["restart", "--state-root", root]);
+        expect(text).toMatchObject({exit: 0, stdout: `NeuroBook 已重启：${started.url as string}\n`});
+
+        server.signal("SIGINT");
+        expect(await server.exit).toBe(0);
+    }, 90_000);
+
+    it("有工作在跑：不带 --yes 以 2 退出、码 confirmation-required、列出工作，实例不动；带 --yes 照样重启", async () => {
+        const root = nextRoot();
+        expect((await json(["plugin", "install", await workPluginSource("busy", "整理第三章"), "--state-root", root])).result).toMatchObject({ok: true});
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const started = await server.result;
+        // 第三方插件的入口在后台激活，服务端就绪时它可能还没登记：等工作出现。
+        const work = await waitUntil("插件登记了工作", async () => {
+            const report = await (await fetch(new URL("/api/runtime/work", started.url as string))).json() as {items: unknown[]; failed: unknown[]};
+            return report.items.length > 0 ? report : undefined;
+        });
+        expect(work).toEqual({items: [{plugin: "example.busy", project: null, text: "整理第三章"}], failed: []});
+
+        const refused = await json(["restart", "--state-root", root]);
+        expect(refused).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required", work: {items: [{plugin: "example.busy", project: null, text: "整理第三章"}], failed: []}}});
+        expect(await queryNeuroBook(root)).toMatchObject({state: "running", instance: {pid: started.pid, status: "ready"}});
+        // 文本模式把工作列出来，让人看得见要打断什么。
+        const readable = await runText(["restart", "--state-root", root]);
+        expect(readable.exit).toBe(2);
+        expect(readable.stderr).toContain("整理第三章");
+        expect(readable.stderr).toContain("--yes");
+
+        const forced = await json(["restart", "--state-root", root, "--yes"]);
+        expect(forced).toMatchObject({exit: 0, result: {ok: true, previousPid: started.pid, url: started.url}});
+        expect(forced.result.pid).not.toBe(started.pid);
+        expect(alive(started.pid as number)).toBe(false);
+
+        server.signal("SIGINT");
+        expect(await server.exit).toBe(0);
+    }, 90_000);
+
+    it("--safe-mode 起的实例：restart-unavailable、原因 safe-mode，实例照常；手动直接运行的服务端：原因 not-supervised", async () => {
+        const root = nextRoot();
+        const safe = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json", "--safe-mode"]);
+        const started = await safe.result;
+        expect(await json(["restart", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "restart-unavailable", reason: "safe-mode"}});
+        expect(await queryNeuroBook(root)).toMatchObject({state: "running", instance: {pid: started.pid, status: "ready"}});
+        safe.signal("SIGTERM");
+        expect(await safe.exit).toBe(0);
+
+        const manualRoot = nextRoot();
+        const manual = run(["--json", "--state-root", manualRoot, "start", "--serve-child", "--port", "0", "--no-open"], {}, {stdin: "pipe"});
+        const manualStarted = await manual.result;
+        expect(await json(["restart", "--state-root", manualRoot])).toMatchObject({exit: 1, result: {ok: false, code: "restart-unavailable", reason: "not-supervised"}});
+        expect(await queryNeuroBook(manualRoot)).toMatchObject({state: "running", instance: {pid: manualStarted.pid, status: "ready"}});
+        manual.signal("SIGTERM");
+        expect(await manual.exit).toBe(0);
+    }, 90_000);
 });
 
 describe("nbook skill init（真实进程）", () => {
