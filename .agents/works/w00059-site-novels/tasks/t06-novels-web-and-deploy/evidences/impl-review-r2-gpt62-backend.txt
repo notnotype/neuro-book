@@ -1,0 +1,221 @@
+# w00059 后端实现审查
+
+- 审查范围：`990d7bef99ae2837e9099dce4bcd1c4bbb619306..29a0e25f3c8a7720da6f260c2800a3412b2ac77a`；对照 `site.novels`、`site.novels-comments`、`site.oauth-provider`、`site.operations`、t04/t06 既有审查及已确认决定。
+- 发现清单：严重程度为阻断 0、重要 15、建议 2；#17 已撤回，不计数。
+
+## 发现清单
+
+| 编号 | 严重程度 | 结论 | 位置 |
+|---|---|---|---|
+| 1 | 重要 | 中文键 YAML frontmatter 被发布为章内容 | `packages/nb-site-novels/src/content/sanitizer.ts` |
+| 2 | 重要 | 双语对照块发布后丢失译文 | 同上 |
+| 3 | 重要 | 重复 OAuth 表单字段在网关和 Better Auth 间解析不一致 | `packages/nb-site-identity/src/oauth/mount.ts` |
+| 4 | 建议 | 导入预览单章响应不符合其严格 Schema | `packages/nb-site-novels-contract/src/imports.ts` |
+| 5 | 重要 | 首次并行 OIDC 登录标签页的绑定 Cookie 会互相覆盖 | `packages/nb-site-novels/src/auth/oidc.ts` |
+| 6 | 重要 | 导入暂存配额按上传字节计数，未约束 UTF-8 落盘大小 | `packages/nb-site-novels/src/imports/routes.ts` |
+| 7 | 重要 | 发评写事务不复核已失效的 `unlisted` 票据 | `packages/nb-site-novels/src/comments/routes.ts` |
+| 8 | 重要 | 评论迁移的局部精确匹配会复用无上下文依据的孤立短段键 | `packages/nb-site-novels/src/comments/migration.ts` |
+| 9 | 重要 | 产品装配未将小说站上传取消接到排空前钩子 | `packages/nb-site-server/src/modules.ts` |
+| 10 | 重要 | 下架后稳定封面 URL 的新鲜 HTTP 缓存仍可返回旧内容 | `packages/nb-site-novels/src/works/routes.ts` |
+| 11 | 建议 | 未授权或不存在的 SEO HTML 路由返回 200 软 404 | `packages/nb-site-novels/src/seo/routes.ts` |
+| 12 | 重要 | 作品下架后在途导入预览仍能新建暂存会话 | `packages/nb-site-novels/src/imports/routes.ts` |
+| 13 | 重要 | 注销手册将内容寻址去重封面当作作品独占对象删除 | `packages/nb-site-server/deploy/README.md` |
+| 14 | 重要 | 隐私政策称备份不含在线会话，但身份库快照未脱敏 | `packages/nb-site-web/src/legal/zh-CN/privacy.md` |
+| 15 | 重要 | 注销手册要求删除账号，但账号外键与不可变审计阻止该步骤 | `packages/nb-site-identity/migrations/0001_init.sql` |
+| 16 | 重要 | 软删作品保留封面引用，不会进入承诺的回收队列 | `packages/nb-site-novels/src/works/routes.ts` |
+| 18 | 重要 | 注销手册未检查回复的 `reply_to_comment_id` 引用，删除评论会违反外键 | `packages/nb-site-server/deploy/README.md` |
+
+### 1. [重要] 合法中文键 YAML frontmatter 被发布为章标题，字数却将其剥离
+- **类别**：正确性
+- **位置**：`packages/nb-site-novels/src/content/sanitizer.ts:28–46,671–679,710–711`；`packages/nb-markdown-core/src/word-count.ts:29–30,68–70`；`packages/nb-site-novels/src/chapters/routes.ts:927–930,974–1010`
+- **现象**：发布净化器只接受 ASCII 形式的 YAML 键。Bun 1.4.4 调用实际发布所用的净化入口，首部为 `---`、`标题: 示例元数据`、`---` 的正常 Markdown 返回 `<h2>标题: 示例元数据</h2>`，同时仅计其后的 4 字正文。
+- **为什么是问题**：中文键是合法 YAML；`site.novels` 输出 9 要求剥离 frontmatter，桌面方言也不把头部交给读者。元数据本应私有，此处还成了可评论块，因而会进入段评摘录；不是已确认的“计数与桌面共用”所必然造成的差别。
+- **如何核实**：对照 `workspace.markdown-dialect` 的 frontmatter 定义和 `sanitizer.ts:36–46` 的 ASCII 检查；发布、直发导入、回滚均由同一净化入口生成并存储公开块。
+- **建议改法**：统一桌面与发布的头部识别合同，至少正确识别合法 Unicode/引号键；用中文键、仅注释/含空行、普通分隔线正文各补一条公开输出断言。
+
+### 2. [重要] 合法双语对照块发布后丢失全部译文
+- **类别**：正确性
+- **位置**：`packages/nb-site-novels/src/content/sanitizer.ts:570–579`；`packages/nb-markdown-core/src/marked/tags.ts:257–263`；`packages/nb-markdown/src/language/syntax/bilingual/index.ts:54–58`
+- **现象**：词法保留了开标签已解码的 `text` 属性，桌面读取它作原文上方的译文；服务端只渲染子块。Bun 1.4.4 用真实净化入口处理 `text="译文示例"`、正文为 `原文示例` 的双语块，得到 `<div class="nb-bilingual"><p>原文示例</p></div>`，译文不在任何公开字段中。
+- **为什么是问题**：`site.novels` 输出 9 与验收 5 承诺合法双语对照正常呈现；只有容器类名并不能显示译文。文章标题与正文正常，发布仍报告成功，作者不会收到任何丢字段提示。
+- **如何核实**：看 `workspace.markdown-dialect` 输出 13 的“原文上方显示弱色的译文行”；对同一正文检查净化块 `renderedHtml`（发布直接存储该字段）。现有净化测试没有断言双语译文。
+- **建议改法**：以类型化的 `BlockTagToken.open.attributes.get("text")` 读取译文，扫描批注候选并作为转义文本节点输出；不改变已确认的桌面字数口径。补充实体和普通文本译文的公开输出断言。
+
+### 3. [重要] 换码网关与 Better Auth 对重复表单字段的判定不一致
+- **类别**：正确性 / 安全与性能
+- **位置**：`packages/nb-site-identity/src/oauth/mount.ts:188–192,198–209,222–238`；已安装的 `better-call/dist/utils.mjs:37–43`、`@better-auth/oauth-provider/dist/authorize-DXnMh0ha.mjs:1512–1520,7935–7940`
+- **现象**：网关以 `URLSearchParams.get("grant_type")` 读取第一个值，并据此决定是否读撤权水位、是否拦截并发撤权、是否签发 `grant_id`；传给库的请求却保留了重复字段。锁定版本的表单解码对同名字段取最后一个值，换码端点没有拒绝重复的 `grant_type`。
+- **为什么是问题**：同一请求可以在库里作为授权码换码成功、在外层却走不检查撤权水位的原样透传路径。一方客户端的成功响应缺 `grant_id`，且不能依赖新增的换码后撤权保护；这也不符合 OAuth 对参数不得重复的约束。本条不判为可凭此绕过派生会话检验。
+- **如何核实**：静态核对本分支真正加载的解析器和上述两个分支；普通换码通过，现有 `first-party.test.ts:68–79` 始终发单值参数，没有覆盖这一边界。
+- **建议改法**：在任何读水位或调用库之前拒绝重复的标准单值参数，统一回 `invalid_request`；通过真实挂载的 token 路由断言重复字段拒收且不消耗授权码。
+
+### 4. [建议] 导入预览单章响应不能通过自己的严格 Schema
+- **类别**：正确性 / 测试
+- **位置**：`packages/nb-site-novels-contract/src/imports.ts:34–44`、`src/schema.ts:4–6`；`packages/nb-site-novels/src/imports/routes.ts:97–108,373–382`
+- **现象**：单章全文路由展开 `serializePreviewItem` 再追加 `contentMd`；前者总带 `excerpt`，但 `ImportItemContentResponse` 不声明该字段，且明确 `additionalProperties: false`。
+- **为什么是问题**：用共享 Schema 做响应校验的调用方会拒绝每个正常的单章查询；TypeScript 结构赋值与当前请求 Schema 测试挡不住这类额外字段。
+- **如何核实**：逐项比对两个路由序列化对象与响应 Schema；用真实预览文件的单章 GET 回包做 `Value.Check(ImportItemContentResponse, body)`，返回 `false`。
+- **建议改法**：决定详情要不要同时给摘录，统一响应投影与 Schema；合同测试校验真实响应，不只断言 `contentMd`。
+
+### 5. [重要] 无绑定 Cookie 的两个首登标签页仍会互相覆盖
+- **类别**：正确性 / 测试
+- **位置**：`packages/nb-site-novels/src/auth/oidc.ts:193–211,250–251,273–305`；`packages/nb-site-novels/src/auth/cookies.ts:11–12,33–35`
+- **现象**：只有请求已携带绑定 Cookie 才会复用；首次打开两个标签页并行发起登录时，两请求都可能不带该 Cookie。此时各自生成随机绑定、写入不同 `state`，却用同名、同路径 Cookie 回包。浏览器只保留最后写入的绑定，另一条合法回调在验证绑定时失败，尚未到换码。
+- **为什么是问题**：`site.novels` 输出 1 承诺同浏览器多标签并发；修正 `__Host-` 的 `Path=/` 与复用已有绑定，只解决了有 Cookie 时的情况。这是 t04 设计审查已点出的首次并发边界，仍未收口。
+- **如何核实**：静态核对两次初始响应的 Cookie 身份键和回调的哈希比较；现有合同登录助手完成整个往返后才复用 Cookie，不覆盖两个开始请求都已发出、两个回包都落 Cookie 后再回调的顺序。
+- **建议改法**：采用不会相互覆盖的单次绑定，或先完成共享浏览器绑定再登记每个 state；保留一次性消费、过期、并发上限，并补首次与已有绑定两种多标签顺序测试。
+
+### 6. [重要] 导入暂存按上传字节记账，而不是按落盘字节记账
+- **类别**：不变量 / 安全与性能
+- **位置**：`packages/nb-site-novels/src/imports/routes.ts:137–170,196–200,227–230,246–264`；`packages/nb-site-novels/src/imports/parser.ts:43–59`
+- **现象**：配额预占按 HTTP 字节，提交账本时存上传附件的 `totalFileBytes`，但暂存文件已解码并统一以 UTF-8 写盘。BMP 汉字从 UTF-16 的每字 2 字节变为 UTF-8 的每字 3 字节；约 120 MiB 的有效 UTF-16 附件仍可在全站 128 MiB 的计数内，实际正文暂存接近 180 MiB。
+- **为什么是问题**：全站暂存上限没有约束它要保护的磁盘消耗。解析后、创建暂存目录前也没有按真实写入量补占配额；预先查看的磁盘水位不能代替这一步。
+- **如何核实**：静态追踪同一导入请求的 `reserveBytes`、`totalFileBytes` 与 `writeFileSync(..., {encoding: "utf8"})`，对照 `site.novels` 输入上限及输出 10。扩张不依赖错误编码或畸形文件。
+- **建议改法**：区分上传字节和暂存字节；读前保守预占，或解码后按 UTF-8 字节增补预占，落盘与清理按同一口径记账并复核水位。响应的上传大小可以保持不变。
+
+### 7. [重要] 发评事务未复核 `unlisted` 票据，已失效的访问仍可写入
+- **类别**：不变量 / 安全与性能
+- **位置**：`packages/nb-site-novels/src/comments/routes.ts:223–233,367–385,449–474,587–617`；`packages/nb-site-novels/src/auth/session.ts:347–371`
+- **现象**：书评、章评、段评只在前置读阶段检查票据，随后等待会话复核或请求体；最后事务只禁止 `draft`/`removed`、检查关评和章节状态，不复核当前 `unlisted_token_version`。已有票据在这期间被轮换，或原公开作品在这期间切为 `unlisted`，请求仍可插入评论。
+- **为什么是问题**：`site.novels` 输出 3 要求票据立即作废，`site.novels-comments` 输出 1 要求对非作者的私链评论以有效票据为前提。段评已修的修订重读及禁止下架/关闭评论的检查不会挡住这一格。
+- **如何核实**：静态跟踪三个 POST 在异步等待前后的读写；账号内网复核本身即可产生真实等待窗口，不依赖测试替身或强行在同步事务中插队。
+- **建议改法**：让三种发评共享一个事务内授权判断，以当前作品可见性、最新票据版本和已复核账号为输入；补齐轮换、切为私链两种交叉时序的合同测试。
+
+### 8. [重要] 局部精确匹配重新接受全局阶段拒绝的孤立短段
+- **类别**：正确性 / 测试
+- **位置**：`packages/nb-site-novels/src/comments/migration.ts:147–165,179–188,203–232`；`packages/nb-site-novels/src/chapters/routes.ts:233–241,931–936,1023`
+- **现象**：全局匹配要求短段至少有一个同哈希邻居；未找到邻居就拒绝作为锚点。随后局部精确匹配却只对“同哈希全局重复”的段要求锚点。旧版开头的唯一「好。」被删、其余段落重写、新版末尾另写唯一「好。」时，整章就是一个无锚区间，第二阶段仍原样复用旧段落键。
+- **为什么是问题**：评论跟到同文但不同语境的新段，不会按 `site.novels-comments` 输出 7 进入历史脱钩区；一致性检查只查键是否存在，识别不了复用错了位置。现有用例覆盖重复短句，不覆盖全局各出现一次、两边都无上下文佐证的短段。
+- **如何核实**：静态代入两侧该哈希各出现一次、其余文本完全不同的块序列；第一阶段跳过，第二阶段 `globallyAmbiguous === false` 无条件通过，发布事务保留 `attached`。
+- **建议改法**：全局、局部与模糊匹配共用短段上下文证据规则；无可信邻居或明确位置约束则分新键。先补「短段删后异处重现」与「未改短段仍留位」一正一反。
+
+### 9. [重要] 产品装配没有把小说站的上传取消接到排空前钩子
+- **类别**：不变量 / 测试
+- **位置**：`packages/nb-site-server/src/modules.ts:148–160`、`src/commands/serve.ts:198–223,232–244`；`packages/nb-site-novels/src/index.ts:76,102–104,161–164`、`src/imports/routes.ts:176–182`
+- **现象**：小说站导入读取确实监听模块的取消信号，宿主也确实在排空前执行 `onStopping`，但真实 `novels` 适配器只把 `module.close()` 接在排空后的 `close`，没有提供 `onStopping`。封面读取连该信号也没有。
+- **为什么是问题**：在途导入即使尚在等数据，也得等自己完成、30 秒读取超时或宿主的 10 秒强制断开；不会按 `site.operations` 输出 13 和 `site.novels` 输出 10 立即收手。已声明的 21 秒容器宽限并不能替代早取消，慢上传可耗满 HTTP 排空预算。
+- **如何核实**：静态核对生产 `SITE_MODULES` 的实例对象与 `serve` 的先后；只测宿主的夹具钩子或手动调用模块 `close()` 都不能覆盖这个装配缺口。
+- **建议改法**：把停止接收/取消在途上传接到同步 `onStopping`，导入与封面共用该信号，`close` 幂等兜底；用真实活动模块的在途上传合同测试断言不耗满排空预算。
+
+### 10. [重要] 下架后同一 URL 的旧封面仍可由 HTTP 缓存直接返回
+- **类别**：不变量 / 安全与性能
+- **位置**：`packages/nb-site-novels/src/works/routes.ts:439–466`、`packages/nb-site-novels/src/seo/routes.ts:137–143,213–220,301–308`；`docs/specs/site/novels.md:87–93,170`
+- **现象**：公开封面按作品 ID 使用固定 URL，返回 `public, max-age=3600`；SEO HTML 和站点地图也可分别新鲜 60 秒、300 秒。变更可见性时，没有让已缓存的公开响应重新鉴权的机制。
+- **影响**：下架、转私密或删封面后，浏览器或共享缓存仍可以不访问源站、返回旧封面以及旧书名/简介。源站正确返回 404 或 `no-store` 不能撤销仍新鲜的旧缓存。这不是要求收回用户已下载的内容，而是同一在线资源不可用旧缓存绕过访问判定。
+- **核实**：静态核对读路由的缓存头、稳定 URL 和可见性写路径；现有合同直连源站，不模拟使用仍新鲜的 HTTP 缓存。
+- **改法**：封面及可撤回的公开元信息用每次回源复核的缓存策略；先做访问判断再处理 304。按「公开载入 → 下架 → 同一 URL」补缓存合同。
+
+### 11. [建议] 未授权的作品或章节页返回 200 软 404
+- **类别**：正确性 / 对照需求 / 测试
+- **位置**：`packages/nb-site-novels/src/seo/routes.ts:185–196,263–282`；`docs/specs/site/novels.md:166,170`
+- **现象**：普通 HTML 导航命中 SEO 路由后，匿名访问下架作品、无票据的非公开作品、未发布章或不归属 URL 中作品的章，会得到 200 中性壳；只有无效 `?key=` 分支回 404。
+- **影响**：不泄露标题、简介，且有 `noindex, nofollow`，但不满足下架/凭票据隔离的 HTTP 状态合同；仅看 HTTP 响应的治理巡检会把下架旧 URL 当成可访问。
+- **核实**：静态沿宿主 `/novels` 挂载至两个 `new Response(neutral, {status: 200})` 分支；非「未匹配 → SPA 回退」。合同用例只断言下架时 JSON API 的 404。
+- **改法**：中性 HTML 壳仍可供 SPA 渲染错误页；对下架、不存在、跨作品、无权导航以 404 返回，合法非公开导航仅发不含元数据的壳。补 `GET`、`HEAD` 状态和中性头断言。
+
+### 12. [重要] 导入预览可在作品已下架后新建暂存会话
+- **类别**：不变量 / 正确性
+- **位置**：`packages/nb-site-novels/src/imports/routes.ts:118–125,176–210,227–287`；同文件确认导入的对照 `:516–537`
+- **现象**：预览在读流前检查作者和 `removed`，随后等待请求体、表单、文件字节；落盘及插入 `import_sessions` 时沿用第一次读到的作品行，没有重读。确认导入有事务内的重查，预览没有。
+- **影响**：管理员下架或作者删除作品后，已经开始的预览仍能返回 201、新建暂存并占用作者和全站配额。不能用此途径正式发布；问题是冻结动作没有覆盖在途写入，也为已删除作品留下暂存直到清理。
+- **核实**：静态核对两条真实路由的 await 与写入次序；读流期间可处理另一条下架请求，现有外键只查作品行存在、不查软删与可见性。
+- **改法**：解析后、落盘前复查可写，注册会话时在写事务内再确权；复用既有失败清理，按「上传在途 → 下架/软删 → 完成上传」补合同。
+
+### 13. [重要] 注销手册把按内容去重的封面当成每部作品独占文件
+- **类别**：不变量 / 运维
+- **位置**：`packages/nb-site-server/deploy/README.md:133–141`；`packages/nb-site-novels/src/blobs.ts:39–52`、`src/purge.ts:87–106`、`src/index.ts:168–175`；`packages/nb-site-server/src/commands/backup.ts:275–285,304–305`
+- **现象**：手册让运维先按待注销作品的 `cover_blob_rel` 删文件，再删库行；BlobStore 按内容哈希去重，没有按作者或作品划分。在线回收则明确查全表零引用后才删。
+- **影响**：两位作者上传同一张图时，按手册注销一人会删掉另一作者仍在用的封面；其公开封面读 404，后续在线备份读不到该引用的源对象并报 `blob_failed`。SQL 回滚或 `foreign_key_check` 都挽不回文件侧损坏。
+- **核实**：静态对照 `put` 的路径、`purge` 引用条件、备份取清单后 `lstat` 源对象的次序；不需要执行真实注销。保留本轮已确认的人工流程与公开内容取舍不变。
+- **改法**：先事务性清理库行并登记候选对象，复用全量引用检查和延迟回收；不手工删 `_blobs` 中仍被历史快照引用的对象。用两作品复用同一封面的注销演练作验收。
+
+### 14. [重要] 隐私政策承诺备份不含在线会话，账号库仍原样复制
+- **类别**：对照需求 / 安全
+- **位置**：`packages/nb-site-web/src/legal/zh-CN/privacy.md:25,32`；`packages/nb-site-server/src/modules.ts:16–48,162–163`、`src/commands/backup.ts:379–405`；`packages/nb-site-identity/migrations/0001_init.sql:26`
+- **现象**：本次更新给整份每日备份加了「不含临时导入预览和在线会话」。`novels.db` 副本确实会清掉 BFF 会话及导入表；真实 `identity` 模块却无 `prepareBackupCopy`，直接快照带 `token` 的账号会话表。
+- **影响**：留存或还原账号备份仍携带快照时有效的会话数据，与新政策的无条件表述不一致。小说站副本脱敏通过不能证明整个备份集合都不含在线会话。
+- **核实**：静态核对真实模块列表、SQLite 表和备份条件分支；既有备份合同仅验证新登录可用，未断言已有账号会话不在副本。
+- **改法**：上线前对齐披露与行为；若承诺覆盖账号中心，应在副本上通过账号模块公开钩子移除在线会话与相应临时态，并测两库脱敏、旧会话还原后失效及可重新登录；不改在线库。
+
+### 15. [重要] 注销手册与隐私政策要求删除账号，但账号库的外键与审计触发器拒绝删除
+- **类别**：正确性 / 文档
+- **位置**：`packages/nb-site-server/deploy/README.md:135–140`；`packages/nb-site-web/src/legal/zh-CN/privacy.md:66`；`packages/nb-site-identity/migrations/0001_init.sql:13,55,67,85–105,108–129`；`0002_oauth.sql:34,37`；`0003_social.sql:15–24`；`0005_first_party_session.sql:16–25`
+- **现象**：注销手册要求先“删除账号记录”，隐私政策承诺删除账号与资料且使管理员记录不再可识别；但 `user` 有 `identity_profile`、同意、审计操作者、邀请码主人/创建者和社交身份等无级联外键，`identity_audit` 又拒绝 UPDATE/DELETE。故对有常规资料与历史审计的账号执行 `DELETE FROM "user"` 会触发 `SQLITE_CONSTRAINT_FOREIGNKEY`，保留审计后也不能把其 `actor_id` 改成匿名值。
+- **影响**：按现有手册无法完成账号删除；照隐私政策描述做注销会停在外键错误，或为绕过错误删掉不可变审计/关联历史。现有账号模块及 API 没有注销删除路径；这不是单纯漏写 novels 库清理步骤。
+- **核实**：静态枚举迁移外键与审计触发器；`src/db/schema.test.ts:267–270,282–298` 已用真实 SQLite 断言资料行和社交身份存在时删除账号返回 `SQLITE_CONSTRAINT_FOREIGNKEY`。未运行人工注销。
+- **建议改法**：上线前将可执行注销合同与文字对齐：为注销提供事务性匿名化/删除流程，覆盖 Better Auth 账号字段、社交身份、Profile、分享/授权及小说侧引用，同时保留不含可识别主体的审计；为不可变审计定义主体去关联策略与迁移，再按含全部关联表和历史审计的真实账号跑注销验收。不要在没有此策略时声称账号记录可删除。
+
+### 16. [重要] 软删作品不会将其封面加入回收队列，隐私政策却承诺会回收
+- **类别**：对照需求 / 文档
+- **位置**：`packages/nb-site-web/src/legal/zh-CN/privacy.md:28`；`packages/nb-site-novels/src/works/routes.ts:303–318,470–498`、`src/purge.ts:84–106`、`src/index.ts:168–175`
+- **现象**：新版政策在“界面删除作品/章节”后称封面由定期任务回收。实际软删作品只写 `deleted_at`、`updated_at`，特意保留 `cover_blob_rel` 且不排队。只有单独替换/删除封面才登记回收候选；回收查引用时也包含软删作品，备份依然会收录其封面。
+- **影响**：只删除作品的作者看不到封面，但在线磁盘与滚动备份可无期限继续保存该图；与“封面文件进入清理队列”不符。上一轮隐私问题修正了软删措辞和 Cookie 名，未修好封面留存这一格。
+- **核实**：对照真实软删事务、回收任务、备份清单 SQL 与现行政策。不要求改变已确认的备份可还原及人工硬删除策略。
+- **改法**：若设计保留软删封面，就明确披露保留时机与人工清理路径；若决定自动回收，则先在同一事务解除引用并登记候选，回收仍须全库零引用。用实际软删后的库行、回收任务和备份共同验收。
+
+### 17. [重要] 作者软删已下架作品后，治理列表与恢复入口不再显示该记录（撤回）
+- **类别**：权限 / 治理不变量
+- **位置**：`packages/nb-site-novels/src/works/routes.ts:303–317`；`src/admin/routes.ts:81–95,159–193`；`src/works/helpers.ts:124–132`
+- **现象**：作品删除路由仅校验作者身份，不拒绝 `visibility === "removed"`，直接写入 `deleted_at`。管理员作品列表和恢复路由都经 `queryWorkById` / SQL 排除 `deleted_at IS NOT NULL`，因此作者可以在下架后把它从治理列表移除，之后管理员列表查不到、恢复接口也回 `not_found`。
+- **影响**：管理员下架后的恢复流程无法完成；记录仍留数据库，但已失去产品提供的管理/恢复入口。服务条款称下架作品仅本人可见且禁止修改发布，Spec 还承诺管理员可恢复作品。
+- **核实**：静态追踪 DELETE 写事务、管理员列表过滤和共用作品读取查询；工作区已有下架/恢复真实进程合同，但没有覆盖下架后作者 DELETE 的顺序。本项未实际执行该序列。
+- **建议改法**：在删除写事务拒绝 `removed` 作品，或定义管理员仍可查看/恢复软删下架作品的合同；以“下架 → 作者 DELETE → 管理员列表与恢复”覆盖。
+- **撤回依据**：`site.novels` 输出 4 允许作者软删自己的作品，状态表把管理员恢复对象限定为「未删作品」；t05 已确认的 `settings-removed` 稿也保留「删除作品」按钮。作者软删不公开作品，也不删除不可变处置记录。原先按「管理员可恢复」推断软删不允许，超出合同，本条不计入统计。
+
+### 18. [重要] 注销手册只查父评论引用，删除仍被回复指向的评论会失败
+- **类别**：正确性 / 运维
+- **位置**：`packages/nb-site-server/deploy/README.md:139`；`packages/nb-site-novels/migrations/0001_init.sql:180–189`；`packages/nb-site-novels/src/comments/routes.ts:272–276,299–315`；`packages/nb-site-server/src/db/open.ts:39–43`
+- **现象**：手册用「没有 `parent_id` 指向它」判定能否直接删除注销者在他人作品中的评论。小说站把楼内回复平铺，`parent_id` 始终指向根，但另一条回复可通过外键 `reply_to_comment_id` 指向待删回复。于是这条回复无子评论，却仍不能直接删除。
+- **影响**：对存在此类对话的注销者，照手册执行会因外键约束停在小说库清理；本条是 t06 既有注销手册问题修订后仍未覆盖的引用类型，不质疑人工注销选择。
+- **核实**：用 `bun --no-env-file -` 对 `:memory:` 加载真实 `novelsMigrations` 并启用外键；以同一根下两条平铺回复构造合法数据，结果 `parents=0`、`mentions=1`、直接删除回 `SQLITE_CONSTRAINT_FOREIGNKEY`（`tmp/novels-comment-retention.log`）。未修改站点数据。
+- **建议改法**：清理判定覆盖 `parent_id` 与 `reply_to_comment_id`；在事务中依保留结构的规则去身份占位或解除引用，再检查外键。加入含楼内互相指向的注销演练。
+
+## 七个实现审查维度
+
+1. **正确性**：发现 #1–#8、#12、#13、#15、#18，涉及内容净化/呈现、OAuth 参数解释、导入合同、评论状态迁移及注销操作。
+2. **不变量**：发现 #5–#10、#12–#16、#18，涉及跨请求授权、配额、停机、访问缓存、备份与删除生命周期。
+3. **对照需求与参照**：发现 #1、#2、#10–#16、#18；这些分别违反公开内容、权限缓存、合同或运维/隐私口径。下架后作者软删作品一项按 Spec 允许的删除行为撤回，见 #17。
+4. **测试**：已有缺口仅随对应发现列出；本轮没有发现独立于具体行为缺陷的测试质量问题。既有合同覆盖了登录、撤权、恢复、评论和备份，但未覆盖报告所述边界。
+5. **代码质量**：未发现新的独立结构、命名或维护性问题。
+6. **安全与性能**：发现 #3、#5–#7、#9、#10、#14；未把未执行的最大导入容量压测推断成缺陷。
+7. **常见返工项**：未发现额外的测试绕行、错误文案分支、跨包源码深导入或任务外改动问题。
+
+## 未发现新问题的方面
+
+- OIDC 回调对 `iss`、PKCE、`nonce`、签名、issuer、audience 与 subject 的校验；`next` 单斜杠路径约束；固定内网端点、禁止重定向及 3 秒超时边界。首发双标签 Cookie 并发问题单列为 #5。
+- 小说站 Cookie 属性、CSRF Origin 校验、会话撤权与管理员实时复核边界；首方派生会话拒绝并发撤权的现有测试通过。OAuth 重复参数的例外见 #3。
+- 批注候选标签失败关闭、公开 HTML 与纯文本 XSS 净化；代码跨度、代码块及 raw HTML 中 candidate 返回 422 的已确认合同。本轮专项未发现新的独立泄漏路径。
+- 部署只读容器、临时盘、Nginx 与 Compose 上限、legal manifest 校验和管理员页面行为；没有把过时注释重复报为问题。在线备份与注销文本不一致的发现见 #13–#16、#18。
+- 单元及契约测试结果如下；t06 既有容器证据只覆盖 100 并发读取、备份与停机，不包含计划中的最大并发导入组合。本轮遵守限制，没有运行该压测、e2e、dev server、Docker build 或 `smoke:image`。
+
+## 验证命令与结果
+
+以下包测试均从仓库根以对应目录为工作目录运行，统一命令形式为 `bun --no-env-file test --timeout=30000 <所列文件>`；测试 Temp 根按测试规范设置于 `/tmp` 下，详细输出在本报告旁的 `tmp/`：
+
+| 包 | 测试文件 | 结果 |
+|---|---|---:|
+| `nb-markdown` | `./src/marked/lexing.test.ts ./src/language/codec/dialects.test.ts ./src/language/codec/frontmatter.test.ts` | 75 通过，0 失败 |
+| `nb-site-identity` | `./src/architecture.test.ts ./src/db/schema.test.ts ./src/oauth/first-party.test.ts ./src/oauth/mount.test.ts ./src/admin/oauth-clients.test.ts` | 76 通过，0 失败 |
+| `nb-site-novels-contract` | `./src` | 6 通过，0 失败 |
+| `nb-site-novels` | `./src/migrations.test.ts ./src/covers-and-imports.test.ts ./src/comments/migration.test.ts` | 9 通过，0 失败 |
+| `nb-site-server` | `./src/architecture.test.ts ./src/config.test.ts ./src/foundation.test.ts ./src/modules.test.ts` | 53 通过，0 失败 |
+| `nb-site-contract-tests` | `./src/boundary.test.ts ./src/novels.test.ts ./src/operations.test.ts ./src/oauth-admin.test.ts ./src/oauth-first-party.test.ts` | 136 通过，0 失败 |
+| `nb-site-web` | `./tests/legal-docs.test.ts ./tests/e2e-fixtures.test.ts` | 11 通过，0 失败 |
+
+合计 **366 通过、0 失败**。另运行：
+
+- 在 `packages/nb-markdown`：`node ../../node_modules/vue-tsc/bin/vue-tsc.js --noEmit --incremental false -p tsconfig.vue.json`，退出码 0。
+- 在 `packages/nb-site-web`：`node ../../node_modules/vue-tsc/bin/vue-tsc.js --noEmit --incremental false -p tsconfig.json`，退出码 0。
+- `packages/nb-site-web/src/pages/admin/ClientsPage.dom.test.ts` 经 Node `vitest/node` 的 `startVitest("test", ["src/pages/admin/ClientsPage.dom.test.ts"], {run:true, configLoader:"runner", cache:false, maxWorkers:1}, {cacheDir: process.env.NBOOK_AGENT_TEMP_ROOT + "/vite-cache"})`，19/19 通过。
+- 在 novels `:memory:` 数据库按真实 `novelsMigrations` 创建平铺评论引用并尝试删除，输出 `parents=0`、`mentions=1`、`SQLITE_CONSTRAINT_FOREIGNKEY`；核实 #18。
+- `git diff --check 990d7bef9..29a0e25f3c`，退出码 0，无输出。
+
+首次用 Bun 运行的两个 Vue 类型检查未能解析 `.vue` 模块（`TS2307`）；按项目测试规范改用 Node `vue-tsc` 后上述两个目标均通过。没有运行 e2e、开发服务、镜像构建与镜像 smoke。
+
+## 严重程度与有效发现
+
+- 阻断：0
+- 重要：15
+- 建议：2
+
+有效发现：#1–#16、#18。#17 撤回；报告编号保留以避免后续交叉引用歧义。

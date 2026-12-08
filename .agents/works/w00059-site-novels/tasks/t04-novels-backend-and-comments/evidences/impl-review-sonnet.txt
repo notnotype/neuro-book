@@ -1,0 +1,125 @@
+Warning: this sign-in ends between 2026-12-14 and 2026-12-17 (in 7 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+# w00059 t04 实现审查报告（`b6fc1c83db..9141f62a37`）
+
+**结论：不建议合入。** Blocker 8 条，Important 18 条，Minor 10 条。
+
+- 【复现】指用内存探针跑出来的（`:memory:` 库、内存对象存储，没写文件，worktree 仍干净）；其余是只读代码得出，未运行。
+- **现有单测、合同测试和 `nb-site-server` 测试都没有跑。** 按要求没有开子代理。
+- 路径相对 `.worktree/w00059-site-novels/packages/`；`novels/` 是 `nb-site-novels/src/` 的简写。
+
+## Blocker
+
+**B1 慢请求体可以撤销管理员下架【复现】** `novels/works/routes.ts:237-266`
+- 触发：作者发 `PATCH` 请求头后扣住请求体，管理员下架，再发 `{"visibility":"public"}`。返回 200，库里变回 `public`。
+- 原因：`work` 在 `await readJsonBody` 之前读取，243 行的判断和 253 行的回填都用旧值。发 `{}` 也会写回旧值。
+- 修复：读完请求体后在写事务里重读再判断；`UPDATE` 加 `AND visibility <> 'removed'`。
+
+**B2 段评可写出悬空的 `attached`，`revisionId` 还可省略【复现】** `novels/comments/routes.ts:509-575`、`nb-site-novels-contract/src/comments.ts:71`
+- 触发一：段评请求体发完之前，作者用 `reset` 重发。返回 201，评论是 `attached`，段落键却不在当前修订里。
+- 触发二：主评不带 `revisionId` 也返回 201。
+- 修复：事务内重读当前修订与目标块后再插入；主评缺 `revisionId` 时拒收。
+
+**B3 旧分享链接会复活【复现】** `novels/works/routes.ts:253-266`、`novels/admin/routes.ts:130-143`
+- 触发：`unlisted` 切到 `draft` 再切回，旧 `?key=` 仍返回 303；下架再恢复也一样，令牌版本一直是 1。
+- 修复：两处转换在同一条 `UPDATE` 里递增 `unlisted_token_version`。
+
+**B4 发布后脚注、公式、对齐内容静默丢失【复现】** `novels/content/sanitizer.ts:272-285、361、441-447、465-490`
+- 反例：
+  - 脚注引用输出 `<sup>[]</sup>`，脚注定义输出空段落。
+  - `$x+y$` 输出空的公式元素。
+  - `<align value="center">` 输出 `data-align="left"`。
+  - 提示块首段的加粗和链接被压成纯文本。
+- 原因：脚注与公式单元没有代码读取的字段，内容只在 `raw` 里；对齐值在 `token.open.attributes`。
+- 修复：按实际单元形状解析，读不到就失败关闭。不要整段转义 `raw`；脚注正文要重新词法化，保证批注对账仍成立。补输出内容断言。
+
+**B5 一章正文能让整个进程停住几十秒【复现】** `novels/content/sanitizer.ts:541`
+- 反例：`"*a ".repeat(n)`。7.5k 字符 0.65 秒，15k 2.6 秒，30k 约 10 秒，60k 整次净化 34 秒。上限是 10 万码点。
+- 影响：发布、回滚、导入直发都会同步执行它，账号、统计、反馈与小说站共用事件循环。
+- 修复：先查 `marked` 上游 issue（原版在同样输入上也是二次方）。本仓库侧把净化放进可超时终止的 Worker，或限制单段长度与定界符数量。
+
+**B6 删除带封面的作品，过宽限期后备份持续失败** `novels/purge.ts:90-93`、`novels/index.ts:156-163`、`nb-site-server/src/commands/backup.ts:281`
+- 【复现】`purge` 删掉了软删作品的封面，备份清单仍列出它。
+- 代码推断：备份对缺失文件 `lstat` 抛错，整次报 `blob_failed`，之后每次都一样。
+- 修复：删盘前查 `works` 全表（含软删）无引用，与备份清单口径一致。
+
+**B7 撤回章节功能整个缺失【复现 404】** `novels/chapters/routes.ts`，没有 `unpublish` 路由
+- 违反 Spec 输出 8；发错章只能删章。
+- 修复时注意：`:851` 起的发布只以 `published_revision_id` 为迁移基准。只补撤回接口的话，重发后段评会全部脱钩，应改用 `latest_revision_id`。
+
+**B8 OIDC 回调完全不校验 `iss`** `novels/auth/oidc.ts:204` 起
+- 触发：回调去掉 `iss` 或改成别的值，照常换码建会话。违反 Spec 输出 1 与计划。
+- 当前只有一个签发方，实际攻击面小，但这是明文的安全要求。
+- 修复：要求 `iss === issuer`，缺失即拒。账号侧我只在错误跳转路径上看到带 `iss`，修复时先确认成功回调也带。
+
+## Important
+
+| 编号 | 问题与触发 | 位置 | 最小修复 |
+|---|---|---|---|
+| I1 | 账号侧用户信息不返回 `role`，每次登录都把投影写成 `user`；管理员在一个复核周期内看下架作品得 404。计划要求的 `session-check` 没做 | `novels/auth/oidc.ts:315-330` | 回调里调 `introspectGrant` |
+| I2 | 回程响应无大小上限，超时 5 秒（要求 256 KB、3 秒）；非 JSON 响应变 500 | `oidc.ts:35、104、278、304` | 复用有界读取 |
+| I3 | 缺全站 1 万条 `oidc_states` 上限，不带 Cookie 的请求不受单浏览器 5 条限制 | `oidc.ts:160-186` | 超限驱逐最旧 |
+| I4 | 【复现】回复自删后，指向它的回复仍返回其编号和作者资料 | `comments/routes.ts:105-115、132` | 不可见时置 `null` |
+| I5 | 【复现】置顶 4 条全部成功，上限常量零引用 | `comments/routes.ts:698-715` | 事务内计数 |
+| I6 | 【复现】章节软删后，楼内回复仍可匿名读 | `comments/routes.ts:618-641` | 同时校验章节 |
+| I7 | 【复现】脱钩段评经段落路由和章评路由回复都是 404 | `comments/routes.ts:245` | 按计划放行 |
+| I8 | 【复现】下架作品的作者仍可改标题、发布、轮换链接 | `works/routes.ts:232、300、323`，`chapters/routes.ts:851` | 一律 403 |
+| I9 | 【复现】对公开作品调 `restore`，它变成 `draft` | `admin/routes.ts:156-185` | 非 `removed` 拒绝 |
+| I10 | 【复现】标题含 `` $` `` 时整段文档头插进 `og:title`，属性边界被打破（未演示出脚本执行） | `seo/routes.ts:58-60` | `replace` 用函数形式 |
+| I11 | `/w` 页面缺 CSP、`X-Frame-Options`、`Vary`【复现】；封面缺沙箱 CSP 与 `Cross-Origin-Resource-Policy` | `seo/routes.ts:129-265`，`works/routes.ts:402-411` | 按 Spec 输出 5、11 补头 |
+| I13 | 重复提交导入回 404 而非 409；`comment_target_invalid` 从未使用；`draft_conflict` 不带最新版本与时间 | `imports/routes.ts:346-358`，`chapters/routes.ts:803` | 按合同返回 |
+| I15 | 单作品 5,000 章上限零引用 | `chapters/routes.ts:634`，`imports/routes.ts:435` | 事务内核对 |
+| I16 | 没有 `prepareBackupCopy`，备份带着会话、`grant_id`、`code_verifier` 和导入暂存记录 | `nb-site-server/src/modules.ts:112-163` | 备份副本清空这些表 |
+| I17 | 【复现】任务列表 `- [ ]` 回 400，无法发布 | `sanitizer.ts:506` | `checkbox` 单元进白名单 |
+
+**I12 公开路径偏离 Spec 与计划【部分复现 404】** `nb-site-server/src/modules.ts:152` 及各路由文件
+- 页面是 `/w/:id`、`/w/:id/c/:ch`，应为 `/novels/:id`、`/novels/:id/chapters/:ch`。
+- 另有 `me/works`、`reorder`、`imports`、`unpin`、`unhide` 和章节接口多套 `works/:workId` 等偏离。
+- 在 Work 记录、ADR 0065/0066 和提案里没搜到改动理由。建议默认改回 Spec；要保留现状需开发者决定并改 Spec，且必须在 t06 之前。
+
+**I14 导入的资源保护基本没做** `imports/routes.ts:110-145、417`
+- 缺 2 个解析槽、30 秒超时、全站 128 MB 配额、停机中断、分批让出事件循环。
+- 3 个会话的计数在读流之前，并发上传可绕过。
+- 损坏的 multipart 回 500（`works/routes.ts:343` 同样）。
+- Spec 的导入“调序”不支持。
+- 修复：读流前原子占槽与配额。
+
+**I18 测试盲区与同类竞态**
+- 计划列的 `novels-comments.test.ts` 和运维验收 7（三 Host 隔离、备份还原）没写。
+- 合同测试只有 5 条，缺三态软删、置顶与隐藏、限流、幂等、`toc_conflict`、`revision_outdated`、GB18030 导入。
+- `architecture.test.ts:171` 的前缀嵌套检查没纳入 `/auth`、`/w`。
+- 草稿保存用请求体到达前读的 `chapter.status`，并发发布后会把未发布标题写进公开目录（`chapters/routes.ts:785-808`）。
+- 并发封面上传会留下永不回收的对象（`works/routes.ts:323` 起）；评论可写进刚下架或刚关评论的作品。
+- 书库、评论、管理列表全量载入内存后分页（`works/routes.ts:126`、`comments/routes.ts:190`）。
+
+## Minor
+
+1. `auth/session.ts:360`：持票访问 `unlisted` 时，作者身份来自未复核会话，仍返回分享路径。
+2. `auth/session.ts:363-379`：草稿或下架作品对部分登录者回 403 或 503 而非 404，可探出存在。
+3. `sanitizer.ts:29`【复现】：以 `---` 开头且后面还有 `---` 的正文，中间内容被当 frontmatter 丢掉。
+4. `sanitizer.ts:541`【复现】：2 万层引用抛 `RangeError`，回 500。
+5. `blobs.ts:44-45`、`imports/routes.ts:77`：对象路径与暂存目录和 Spec 写法不一致。
+6. `covers.ts:54` 起：接受没有 `IDAT` 的 PNG。
+7. `commands/serve.ts:86` 附近、`module.ts:136-138`、`boundary.test.ts:35` 删了原有注释；OIDC 失败返回 JSON 而非可重新登录的错误页。
+8. `auth/oidc.ts:44` 起【复现】：`sanitizeNextPath("/..//evil.com")` 单次返回 `//evil.com`。现在靠跳转前第二次调用挡住；应在解析后再查一次开头的 `//`。
+9. `admin/routes.ts:118-120` 等：复核在读请求体之前，与 Spec 顺序相反，慢请求体会得到 503（失败关闭，不是安全问题）。
+10. 【复现】HTML 注释 `<!-- 私记 -->` 会作为可见文字发布，但不计字数。桌面编辑器也显示源码，所以不算泄漏；是否应在发布时剔除值得确认。
+
+## 已核实通过
+
+- SQL 全部参数化。
+- `/api/novels/v1` 与 `/auth` 挂了统一 `Origin` 守卫，请求体有界读取。
+- `__Host-` Cookie、PKCE S256、RS256 固定、`id_token` 的 `iss`/`aud`/`nonce`、`grant_id` 非空强制、`state` 单次消费。
+- 一方端点两种路由无回退；登出撤销。
+- `oauthBackchannel` 进程内桥：账号 OAuth 子应用没有用 `clientAddress` 或 `c.env`。
+- 管理员实时复核与事务内 2 秒门控（顺序问题见 Minor 9）；审计表触发器。
+- 写事务回调都是同步的。
+- 批注保密【复现】：链接、图片说明、表格、提示块、脚注、公式、代码、嵌套等输入没发现批注意见泄漏。
+- 无并发时的草稿乐观锁、发布幂等、回滚重锚、两层回复、占位优先级、段评计数。
+- 对象相对路径校验与原子落盘。
+- 未启用 novels 时，从 diff 看没有回归。
+
+## 建议修复顺序
+
+先修 B5、B1、B2、B3、B4、B6，再做 B7、B8 和 I12。每条先加一个会失败的用例（慢请求体用 `ReadableStream` 控制发送时机），最后跑 `bun run test:affected`。
+
+当前处于计划模式，但没有可用的退出计划模式工具，所以报告直接放在这里；计划文件里那份是复核前的初稿，以本条回复为准。

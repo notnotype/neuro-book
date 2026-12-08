@@ -43,7 +43,8 @@ export const canonProjectPlugin: PluginDefinition = {
         remoteProvides: [canonWorldContract],
         activate: (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
-            const host = createWorldHost(context.services.require(currentProjectKey).root, (input) => void diagnostics.record(input));
+            const currentProject = context.services.require(currentProjectKey);
+            const host = createWorldHost(currentProject.root, (input) => void diagnostics.record(input), currentProject.id);
             // 作品设置里的历法与词表（canon.time）：先交一次当前值，之后变了再交。没有配置服务时用内置的公历与词表。
             // 不在 activate 里等它：内置类型要在 activate 返回前交完（见下）。世界打开前到的设置由宿主先记下。
             // 入口在解析完成之前停了：不再交设置、不订阅（作用域已经关了，登记会抛错，订阅也就没有地方释放）。
@@ -208,9 +209,9 @@ export const canonProjectPlugin: PluginDefinition = {
             const holdingsOf = new WeakMap<object, CallerHoldings>();
             const remote = provideRemote(
                 canonWorldContract,
-                () => {
+                (consumer) => {
                     const holdings: CallerHoldings = {tokens: new Set(), views: new Set()};
-                    const implementation = remoteWorld(host, holdings);
+                    const implementation = remoteWorld(host, holdings, consumer);
                     holdingsOf.set(implementation, holdings);
                     return implementation;
                 },

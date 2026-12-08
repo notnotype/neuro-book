@@ -1,0 +1,108 @@
+Warning: this sign-in ends between 2026-12-14 and 2026-12-17 (in 7 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+# w00059 t03 实现审查报告（提交 `449fddd52`）
+
+**结论：不建议原样合入。** 有 1 条 Blocker、10 条 Important、11 条 Suggestion。Slice 1 的鉴权、Origin 豁免和撤权调用点基本正确；问题集中在换码竞态的测试、备份与启动校验、运维文档。
+
+**我没有运行任何测试、类型检查或变异实验，结论都从代码和文档推断。** I1、I8 的变异确认留给修复方。除计划模式的报告文件外，没有改任何文件。
+
+路径简写（相对 worktree `.worktree/w00059-site-novels`）：`server/` 指 `packages/nb-site-server/src`，`identity/` 指 `packages/nb-site-identity/src`。
+
+## Blocker
+
+**B1. 备份读 Blob 的根目录与 Spec、计划不一致**
+- 位置：`server/commands/backup.ts:230`、`server/module.ts:231`、`server/foundation.test.ts:415`
+- 根因：实现到 `<数据目录>/<模块名>/<rel>` 找源文件。`docs/specs/site/novels.md:130`、提案和计划都规定对象在 `<数据目录>/blobs/novels/`，而 `<数据目录>/novels/staging/` 是不进备份的暂存区。
+- 复现：t04 按 Spec 把封面写到 `blobs/novels/ab/<sha>`，备份会去 `novels/ab/<sha>` 找，报 `blob_failed`。相对路径禁止 `..`，模块绕不过去。
+- 修法：源根改为 `join(dataDir, "blobs", module.name)`，同步接口注释和测试夹具。现在还没有产品模块使用它，改起来最便宜。
+
+## Important
+
+**I1. 一条换码竞态测试是假绿**
+- 位置：`identity/oauth/first-party.test.ts:205-231`、`:233-262`
+- 根因：第一条在 `beforeTokenExchange` 里封禁，封禁会先删掉授权码（`identity/oauth/revoke.ts:59`），所以是库自己回 `invalid_grant`，新代码没走到，令牌也从没发出过。
+- 后果：“认领码之后、插令牌之前”这个窗口没被复现。删掉 `identity/oauth/first-party.ts:301` 或 `:303` 的账号级水位分支，现有用例预计照样全过。
+- 修法：在插 `oauthAccessToken` 之前注入改密或撤授权；断言响应体恰为 `{error:"invalid_grant"}`、令牌已撤、没有 grant。
+
+**I2. 503 降级不记日志**
+- 位置：`identity/oauth/mount.ts:225-230`、`first-party.ts:333-344`
+- 根因：`failureResponse` 不写日志，`catch {}` 吞掉所有撤销错误，注释却说外层会记错误日志。这个分支也没有测试。
+- 修法：改走 `failureFor(error, log)`；撤销失败记 warn（只带 `errorType`）；补 `SQLITE_BUSY` 用例。
+
+**I3. 第三方客户端换码也依赖账号库写锁**
+- 位置：`identity/oauth/mount.ts:224`
+- 根因：所有授权码换码都多开一个 `BEGIN IMMEDIATE`。别的进程持写锁时（例如 `create-admin`），第三方客户端也得 503，令牌还会被撤。这与计划的“第三方零破坏”不符。
+- 修法：先用只读事务判断是否一方客户端（要覆盖刚关能力的情况），不是就原样返回。
+- 附带：`first-party.ts:309-321` 在并发撤权时也让第三方得 400 或 401。这比原来严，不算回归，但与 `:262` 的注释矛盾。
+
+**I4. 小说站产物的条款清单没有核对**
+- 位置：`server/config.ts:251-254`
+- 根因：只查了 `webDir`，计划要求 `novelsWebDir` 也查。小说站目录里放旧版或损坏清单，`serve` 照常启动。
+- 修法：两个目录各查一次，问题里的变量名做成参数。
+
+**I5. 未启用小说站时，`NB_SITE_NOVELS_WEB_DIR` 仍能让命令失败**
+- 位置：`server/config.ts:240-242`
+- 根因：无条件解析这个目录。残留一个已不存在的路径时，`serve`、`migrate`、`backup` 都报 `config_invalid`，违反“未启用时行为完全一致”。
+- 修法：只在 `novelsUrl` 生效时解析。
+
+**I6. Blob 备份循环不能中断**
+- 位置：`server/commands/backup.ts:243-259`、`:153`
+- 根因：计划要求每 32 个对象让出事件循环并检查停止请求，没有实现。跨盘复制还把整个文件读进内存。
+- 修法：改为异步分批；复制用 `copyFileSync` 到临时文件，再 `fsync`、`rename`。
+
+**I7. 池里一个大小不符的对象会让备份一直失败**
+- 位置：`server/commands/backup.ts:186-200`
+- 根因：已存在且大小不符就抛错，而 GC 只在备份成功后运行，清不掉它。计划要求删除后重写。例如残缺的源文件被备份过一次，之后换成了完好的新文件。
+- 修法：没有留存清单引用时删掉重建；有引用时保留旧对象，给出可区分的错误和处置步骤。
+
+**I8. 备份测试的“不误删”断言证明不了什么**
+- 位置：`server/foundation.test.ts:454-462`
+- 根因：坏清单那一轮，新快照本身仍引用 `a.webp`，GC 就算跳过坏清单，它也不会被删。`prune_failed` 的断言是有效的。
+- 修法：先删掉 `a.webp` 的库记录，让它只被坏清单引用。
+- 另缺测试：跨文件系统复制回退、源文件缺失、还原到空目录、备份中收到停止信号。
+
+**I9. 运维文档缺失，回退限制的处置写错**
+- 位置：分支上 `docs/specs/site/oauth-provider.md` 输出 18 末句；`packages/nb-site-server/AGENTS.md` 与 `deploy/README.md` 未改
+- 根因：Spec 写“恢复升级后需重新登录或撤销”，但重新登录不会作废旧 grant。`pending-confirmations.md` 说文档规定清空 `identity_first_party_grant`，实际没找到这样写的文档。
+- 修法：写明清表步骤，补还原步骤、`_blobs/` 异地拷贝、条款升版须同步部署新产物。
+
+**I10. Spec 改在分支上，晋升超出证据**
+- 位置：`docs/specs/site/oauth-provider.md`、`operations.md`
+- 根因：仓库规则要求在主工作区 `master` 上改 Spec。
+- 超出证据的部分：
+  - 输出 15 已晋升，但小说站产物没核对（I4）。
+  - 输出 18 列了 `create-admin` 撤权，但本次测试没有断言它撤 grant。
+  - 输出 16 和 `client_public` 的说明没按计划补。
+  - `image/build.ts:66` 只查 `index.html`，没按计划校验清单。清单缺失时 `serve` 会静默放行。
+
+## Suggestion
+
+| # | 位置 | 问题 | 建议 |
+|---|---|---|---|
+| S1 | `backup.ts:253`、`:186` | 清单没有计划要求的 `size`；同名同大小会复用旧对象；接口没写对象必须不可变 | 记 `size`，把约束写进 `module.ts` |
+| S2 | `backup.ts:204-209`、`:253` | 等 `EEXIST` 的分支走不到；清单和目录没有 `fsync` | 删死分支，按需补 `fsync` |
+| S3 | `backup.ts:468-474` | 留存快照缺清单时按“无引用”处理 | 缺清单时中止 GC |
+| S4 | `backup.ts:501-503` | 按模块名 `identity` 硬编码顺序 | 按计划用 `backupPhase` |
+| S5 | `identity/oauth/first-party.ts:281`、`:293` | 查不到令牌行时放行，一方客户端拿到没有 `grant_id` 的 200 | 记 warn，能确认是一方时拒绝 |
+| S6 | `first-party.ts:74`、`:347-354` | Basic 解析拒收无填充 base64，比库严；不带前缀的两条豁免用不到 | 对齐库，删多余分支 |
+| S7 | `server/config.ts:252`、`legal-manifest.ts:2` | 入口直接读账号模块的环境变量；文件头引错输出编号（应为 15） | 按计划取解析后的配置 |
+| S8 | `commands/serve.ts:80`、`config.ts:27` 附近、`identity/oauth/revoke.ts:109-115` | 注释被误删，`serve.ts:80` 只剩半句；`serve` 步骤说明和清理令牌的理由也丢了 | 恢复 |
+| S9 | `foundation.test.ts:26`、`:57-62`、`:123`、`:475` | 没用 `createTestTmpRoot`；忙等毫秒；有未用的夹具路由和无意义的 `chmod` | 清理 |
+| S10 | 测试缺口 | 停用客户端时的并发换码、`onStopping` 异常、重复的 `firstPartyIdentity`、`serve` 装配小说站网页 | 按风险补 |
+| S11 | 其他 | `FIRST_PARTY_GRANT_ID` 的长度字段未用；过期清理后回 `revoked` 没写进 Spec；计划的三个提交合成了一个 | 顺手处理 |
+
+## 读代码核对通过的部分
+
+- **数据表**：迁移 0005 只建三张自有表；撤权水位在旧行清理后仍然单调。
+- **撤权矩阵**：封禁、改角色、重设密码、结束全部会话、自己改密、`create-admin`、撤授权、停用客户端、关闭能力都有调用点。换密钥和单次登出不撤 grant。
+- **鉴权**：状态码符合输出 18；密钥按定长哈希做 `timingSafeEqual`；别的客户端查询只得到 `revoked`。
+- **边界**：Origin 豁免按精确路径加 POST；函数桥和 HTTP 共用同一个子应用；只开了授权码流程，没有 refresh token 的旁路。
+- **停止与备份**：`onStopping` 在排空前调用；业务库先于账号库；逐段拒绝符号链接；坏清单会中止回收。
+- **泄露**：日志和响应里没看到密钥、`grant_id` 或文件路径。
+
+## 建议处理顺序
+
+1. 修 B1、I4 到 I7（进程入口）。
+2. 修 I2、I3（账号模块）。
+3. 补 I1、I8 的测试，各做一次变异确认。
+4. 在 `master` 上处理 I9、I10。
+5. 只跑账号、进程入口和合同测试三个包的受影响测试与类型检查。

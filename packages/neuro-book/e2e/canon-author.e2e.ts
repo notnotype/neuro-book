@@ -120,7 +120,7 @@ test("验收 1：设定树与条目页：马甲在本体下面、标签标题与
     // 不能按入口判断；状态栏的面板开关写着“显示面板”。
     await expect(statusBar(page).getByText("显示面板")).toBeVisible();
     await expect(page.locator("[data-pending-view]")).toHaveCount(0);
-    await expect(crumbs(page)).toHaveText(["设定", "人物", "星瑕"]);
+    await expect(crumbs(page)).toHaveText(["故事", "人物", "星瑕"]);
     await expect(positionSelect(page)).toHaveText(/第 3 章末尾/u);
 
     // 马甲“哥哥”挂在星瑕下面；它的面包屑多一级，点其中的“星瑕”回到星瑕的页。
@@ -128,13 +128,13 @@ test("验收 1：设定树与条目页：马甲在本体下面、标签标题与
     if ((await star.getAttribute("aria-expanded")) !== "true") await star.locator("[data-tree-toggle]").click();
     await row(page, "哥哥").click();
     await expect(activeTabLabel(page)).toHaveText("哥哥");
-    await expect(crumbs(page)).toHaveText(["设定", "人物", "星瑕", "哥哥"]);
+    await expect(crumbs(page)).toHaveText(["故事", "人物", "星瑕", "哥哥"]);
     await crumbs(page).filter({hasText: "星瑕"}).click();
     await expect(activeTabLabel(page)).toHaveText("星瑕");
     // 人物的条目先看人物分页，形象跟在后面、文字在它们之后（输出 9）。
     await expect(entryPage(page).getByRole("tab", {selected: true})).toHaveText("人物");
     // 编辑区窄时没选中的分页只剩图标（author-ui 输出 9），名字在可访问名里。
-    await expect.poll(() => tabNames(page)).toEqual(["人物", "形象", "文字", "数值", "经历", "情节"]);
+    await expect.poll(() => tabNames(page)).toEqual(["人物", "关系", "目标", "知道什么", "经历", "形象", "文字", "数值", "情节"]);
     await textTab(page);
 
     const latest = await value(page, "panel.存款").innerText();
@@ -694,7 +694,8 @@ test("验收 11：同一个字段在正文里出现两次时，只有被点的�
     await entryPage(page).getByRole("button", {name: "编辑", exact: true}).click();
     const editable = entryPage(page).locator("[data-rich-input][contenteditable=\"true\"], [data-rich-input] [contenteditable=\"true\"]").first();
     await expect(editable).toBeVisible();
-    await editable.click();
+    // 用 focus 而不是无坐标 click()：正文折行后元素几何中心可能正好落在行内取值小块上，触发 NodeSelection 与小块菜单。
+    await editable.focus();
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Enter");
     await page.keyboard.type("再说一遍，存款是");

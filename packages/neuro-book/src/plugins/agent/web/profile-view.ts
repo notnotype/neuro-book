@@ -555,8 +555,15 @@ function toolsField(entry: ProfileEntry, input: ProfileViewsInput): ProfileTools
     const goneObjects = (binding?.objects?.added ?? []).filter((object) => methodsOf(object).length === 0);
     if (entry.hidden === true && visible.length === 0 && gone.length === 0 && goneObjects.length === 0) return null;
     const hasEval = visible.includes(EVAL_TOOL);
+    const objectOwners = new Map<string, string>();
+    for (const tool of catalog) {
+        if (tool.object === undefined) continue;
+        if (tool.object.owner !== undefined) objectOwners.set(tool.object.name, tool.object.owner);
+        else if (!objectOwners.has(tool.object.name)) objectOwners.set(tool.object.name, tool.plugin);
+    }
+    const ownerPluginOf = (tool: ToolCatalogEntry): string => (tool.object === undefined ? tool.plugin : (objectOwners.get(tool.object.name) ?? tool.plugin));
     const rows = visible.map((id) => byId.get(id)!);
-    const groups: ProfileToolGroup[] = byProvider(rows, (tool) => tool.plugin, input).map((group) => ({id: group.id, provider: group.provider, tools: toolRows(group.tools, required, hasEval, text)}));
+    const groups: ProfileToolGroup[] = byProvider(rows, ownerPluginOf, input).map((group) => ({id: group.id, provider: group.provider, tools: toolRows(group.tools, required, hasEval, text)}));
     if (gone.length > 0 || goneObjects.length > 0) {
         const goneSummary = text.t(agentText("profiles.tools.goneSummary"));
         groups.push({
@@ -570,7 +577,7 @@ function toolsField(entry: ProfileEntry, input: ProfileViewsInput): ProfileTools
     }
     const shown = new Set(visible);
     const shownObjects = new Set(rows.flatMap((tool) => (tool.object === undefined ? [] : [tool.object.name])));
-    const candidates = byProvider(catalog.filter((tool) => !shown.has(tool.id) && (tool.object === undefined || !shownObjects.has(tool.object.name))), (tool) => tool.plugin, input).map((group) => ({
+    const candidates = byProvider(catalog.filter((tool) => !shown.has(tool.id) && (tool.object === undefined || !shownObjects.has(tool.object.name))), ownerPluginOf, input).map((group) => ({
         id: group.id,
         provider: group.provider,
         tools: toolRows(group.tools, new Set(), hasEval, text).map((row): ProfileToolCandidate => {

@@ -101,7 +101,8 @@ describe("设定视图", () => {
         await publish(other.canon, [person("哥哥", {parent: ids[star.id]!})]);
 
         const wrapper = view();
-        await waitUntil("根这一层", () => rowTexts(wrapper).join("|") === "人物|地点");
+        // 首次打开默认展开“人物”与“剧情线”，“地点”保持收起（author-ui.md 输出 2）。
+        await waitUntil("根这一层", () => rowTexts(wrapper).join("|") === "人物|星瑕|地点");
         state.expanded.value = ["folder:人物", "folder:地点"];
         await waitUntil("分组展开", () => rowTexts(wrapper).join("|") === "人物|星瑕|地点|学院");
         expect(parents()).not.toContain(ids[star.id]);
@@ -120,9 +121,7 @@ describe("设定视图", () => {
         await publish(other.canon, [person("星瑕")]);
         const visible = ref(true);
         const wrapper = view(visible);
-        await waitUntil("根这一层", () => rowTexts(wrapper).join("|") === "人物");
-        state.expanded.value = ["folder:人物"];
-        await waitUntil("分组展开", () => rowTexts(wrapper).join("|") === "人物|星瑕");
+        await waitUntil("根这一层", () => rowTexts(wrapper).join("|") === "人物|星瑕");
 
         visible.value = false;
         await nextTick();
@@ -270,7 +269,7 @@ describe("设定视图", () => {
         expect(kind!.value).toBe("人物");
         expect(dialog().textContent).toContain("新建人物");
         // 种类的候选：登记的四个在前。
-        expect([...dialog().querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "组织", "地点", "物品", "物种"]);
+        expect([...dialog().querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "剧情线", "组织", "地点", "物品", "物种"]);
         name!.value = "星瑾";
         name!.dispatchEvent(new Event("input", {bubbles: true}));
         const create = (): HTMLButtonElement => [...dialog().querySelectorAll("button")].find((button) => button.textContent?.trim() === "新建")!;
@@ -318,7 +317,8 @@ describe("设定视图", () => {
         const star = person("星瑕");
         star.init.aliases = ["阿瑕"];
         const ids = await publish(other.canon, [star]);
-        // 不展开“人物”：星瑕没被树读到，候选只能来自世界里的查找。
+        // 手动标记已调整过展开状态以保持“人物”收起：星瑕没被树读到，候选只能来自世界里的查找。
+        state.expandedTouched!.value = true;
         const wrapper = view();
         await waitUntil("分组出现", () => rowTexts(wrapper).includes("人物"));
         expect(rowTexts(wrapper)).not.toContain("星瑕");
@@ -353,6 +353,6 @@ describe("设定视图", () => {
         await waitUntil("条目出现", () => rowTexts(wrapper).includes("魔杖") && rowTexts(wrapper).includes("短剑"));
         startNewEntry(state, null);
         await waitUntil("对话框", () => document.body.querySelector("[data-new-entry-kinds]") !== null);
-        expect([...document.body.querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "组织", "地点", "物品", "物种", "法器"]);
+        expect([...document.body.querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "剧情线", "组织", "地点", "物品", "物种", "法器"]);
     });
 });

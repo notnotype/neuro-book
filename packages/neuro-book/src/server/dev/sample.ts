@@ -106,7 +106,7 @@ async function generate(path: string, parent: string, paths: ProjectPathOptions,
     const checked = await ensureParentDirectory(parent, paths, signal);
     if (!checked.ok) return {ok: false, reason: `样例目录不能放在这里（${checked.reason}）：${checked.detail}`};
     signal.throwIfAborted();
-    await writeCanonSample(path, {plot: true, tags: true, modules: true, ...(projectId === undefined ? {} : {projectId})});
+    await writeCanonSample(path, {plot: true, story: true, tags: true, modules: true, ...(projectId === undefined ? {} : {projectId})});
     return {ok: true};
 }
 

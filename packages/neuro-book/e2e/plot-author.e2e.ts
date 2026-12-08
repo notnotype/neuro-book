@@ -18,8 +18,8 @@ import type {ProductServer} from "./fixtures";
 import {selectTab} from "./support/entry-page";
 
 test.describe.configure({mode: "serial"});
-// 宽屏：编辑区要宽过 640 像素才画成表格（输出 6）；1280 宽时侧栏与右侧面板开着，编辑区不到 640。窄的版式由验收 6 量。
-test.use({viewport: {width: 1440, height: 900}});
+// 宽屏：编辑区要宽过 640 像素才画成表格（输出 6）；当前左右栏默认 340 + 400 + 双活动栏 96，1440 宽时编辑区约 592 < 640，用 1600 宽测表格版式。窄的版式由验收 6 量。
+test.use({viewport: {width: 1600, height: 900}});
 
 let tmp = "";
 let server: ProductServer;
@@ -57,9 +57,10 @@ async function open(page: Page): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
-const plotEntry = (page: Page) => page.locator("[data-tool-view=\"nbook.plot.sidebar\"]");
-const sidebar = (page: Page) => page.locator("[data-plot-sidebar]");
-const plotPage = (page: Page, table: "secrets" | "ledger" | "goals") => page.locator(`[data-plot-page="${table}"]`);
+const storyEntry = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
+const legacyPlotEntry = (page: Page) => page.locator("[data-tool-view=\"nbook.plot.sidebar\"]");
+const sidebarNav = (page: Page) => page.locator("[data-sidebar-items]");
+const plotPage = (page: Page, table: "workshop" | "secrets" | "ledger" | "decisions" | "goals") => page.locator(`[data-plot-page="${table}"]`);
 const entryPage = (page: Page) => page.locator("[data-entry-page]");
 const activeTabLabel = (page: Page) => page.locator("[data-editor-tab][aria-selected=\"true\"] [data-editor-tab-label]");
 const statusBar = (page: Page) => page.locator("[data-workbench-surface] > [data-grid-scope] > [data-leaf='statusbar']");
@@ -77,10 +78,11 @@ async function personCell(page: Page, secret: string, person: string): Promise<L
     return secretRow(page, secret).locator("th, td").nth(column);
 }
 
-/** 显示侧栏“剧情”，点一张表。 */
+/** 显示统一「故事」侧栏，点顶部无框总览入口。 */
 async function openTable(page: Page, title: string): Promise<void> {
-    if (!(await sidebar(page).isVisible())) await plotEntry(page).click();
-    await sidebar(page).getByRole("button", {name: title, exact: true}).click();
+    if (!(await sidebarNav(page).isVisible())) await storyEntry(page).click();
+    await expect(sidebarNav(page)).toBeVisible();
+    await sidebarNav(page).getByRole("button", {name: title, exact: true}).click();
     await expect(activeTabLabel(page)).toHaveText(title);
 }
 
@@ -102,10 +104,13 @@ async function openEntry(page: Page, name: string, parents: readonly string[]): 
 
 const entryTab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name: new RegExp(`^${name}`, "u")});
 
-test("验收 1：活动栏有“剧情”；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
+test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧栏列四项无框总览；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
     await open(page);
-    await expect(plotEntry(page)).toBeVisible();
+    await expect(legacyPlotEntry(page)).toHaveCount(0);
+    await expect(storyEntry(page)).toBeVisible();
     await openTable(page, "谁知道什么");
+    await expect(sidebarNav(page).getByRole("button")).toHaveText(["故事编排", "伏笔账本", "谁知道什么", "待定与约束"]);
+    await expect(sidebarNav(page).getByRole("button", {name: "谁知道什么", exact: true})).toHaveAttribute("data-active", "true");
     const table = plotPage(page, "secrets");
     await expect(table.locator("[data-secret-row]")).toHaveCount(5);
     await expect(table.locator("th[scope=\"rowgroup\"]")).toHaveText(["关于星瑕", "关于父母"]);
@@ -121,7 +126,7 @@ test("验收 1：活动栏有“剧情”；谁知道什么按主体分组，哥
     await expect(table.locator("[data-secret-row]")).toHaveText([/软禁处留着的是魔偶/u]);
 });
 
-test("验收 2：伏笔账本“还没收”不含收了与放弃的，“已放弃”里有放弃的那条，没打算的写“没有打算”；目标表有瞒着别人的目标与打架的对方，打开开关多出达成的", async ({page}) => {
+test("验收 2：伏笔账本“还没收”不含收了与放弃的，“已放弃”里有放弃的那条，没打算的写“待排回收”；经人物页“目标”分页可进全局目标表，有瞒着别人的目标与打架的对方，打开开关多出达成的", async ({page}) => {
     await open(page);
     await openTable(page, "伏笔账本");
     const ledger = plotPage(page, "ledger");
@@ -129,11 +134,16 @@ test("验收 2：伏笔账本“还没收”不含收了与放弃的，“已放
     await expect(rows.first()).toBeVisible();
     await expect(rows.filter({hasText: "彗的五条建议"})).toHaveCount(0);
     await expect(rows.filter({hasText: "被划掉的第五条"})).toHaveCount(0);
-    await expect(rows.filter({hasText: "星瑾不吃煎蛋"}).locator("[data-cell=\"next\"]")).toHaveText("没有打算");
+    await expect(rows.filter({hasText: "星瑾不吃煎蛋"}).locator("[data-cell=\"next\"]")).toHaveText("待排回收");
     await ledger.getByRole("radio").filter({hasText: /^已放弃/u}).click();
     await expect(rows).toHaveText([/被划掉的第五条/u]);
 
-    await openTable(page, "目标表");
+    // 目标条目不在默认条目树显示；经星瑕人物页「目标」分页右上快捷入口进入全局目标表。
+    await openEntry(page, "星瑕", ["人物"]);
+    await selectTab(entryTab(page, "目标"));
+    await expect(entryPage(page).locator("[data-character-goals-tab]")).toBeVisible();
+    await entryPage(page).locator("[data-char-goal-all]").click();
+    await expect(activeTabLabel(page)).toHaveText("目标表");
     const goals = plotPage(page, "goals");
     const xia = goals.locator("[data-goal-group]", {has: page.getByRole("button", {name: "星瑕", exact: true})});
     await expect(xia.locator("[data-goal]", {hasText: "不让星瑾知道那几年的事"})).toContainText("瞒着别人");
@@ -143,32 +153,27 @@ test("验收 2：伏笔账本“还没收”不含收了与放弃的，“已放
     await expect(xia.locator("[data-goal]", {hasText: "把星瑾接回家"})).toBeVisible();
 });
 
-test("验收 3：星瑾的条目页有知道什么、目标与态度、经历；信错了写她以为的那句、忘了的写忘了，视图在上、“字段”一节在下且能改；换到第 1 章末尾，经历只列到第 1 章", async ({page}) => {
+test("验收 3：星瑾的条目页固定五个核心分页（人物/关系/目标/知道什么/经历）；信错了写她以为的那句、忘了的写忘了，无冗余通用字段表且保留“听过的说法”可写区；换到第 1 章末尾，经历只列到第 1 章", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑾", ["人物"]);
-    for (const name of ["知道什么", "目标与态度", "经历"]) await expect(entryTab(page, name)).toBeVisible();
+    const names = await entryPage(page).getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => (tab.getAttribute("aria-label") ?? tab.textContent ?? "").replace(/\s*\d+$/u, "").trim()));
+    expect(names.slice(0, 5)).toEqual(["人物", "关系", "目标", "知道什么", "经历"]);
     await selectTab(entryTab(page, "知道什么"));
     const knowing = entryPage(page).locator("[data-knowing-view]");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"})).toContainText("信错了");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"})).toContainText("哥哥那几年不想回家，也不想管她");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "星瑕做过魔法少女"})).toContainText("忘了");
 
-    // “字段”一节在版式里（视图标签下面的小标题加通用字段表），不在知情视图里面：视图在上、小标题在中间、字段表在下；表里的“改”开确认条。
-    await expect(knowing.locator("[data-field-table]")).toHaveCount(0);
-    const fieldsHeading = entryPage(page).getByRole("heading", {name: "字段", exact: true});
-    const fieldTable = entryPage(page).locator("[data-field-table]");
-    await expect(fieldsHeading).toBeVisible();
-    await expect(fieldTable).toBeVisible();
-    const below = async (upper: Locator, lower: Locator): Promise<boolean> => (await upper.boundingBox())!.y + (await upper.boundingBox())!.height <= (await lower.boundingBox())!.y;
-    expect(await below(knowing, fieldsHeading)).toBe(true);
-    expect(await below(fieldsHeading, fieldTable)).toBe(true);
+    // 去掉默认版式末尾冗余通用“字段”小节，保留独立的“听过的说法”可写区；点“改”开确认条。
+    await expect(entryPage(page).getByRole("heading", {name: "字段", exact: true})).toHaveCount(0);
+    const heard = knowing.locator("[data-knowing-heard]");
+    await expect(heard).toBeVisible();
     const confirm = entryPage(page).locator("[data-confirm-bar]");
     await expect(confirm).toHaveCount(0);
-    await fieldTable.getByRole("button", {name: "改听过的说法"}).click();
+    await heard.getByRole("button", {name: "改听过的说法"}).click();
     await expect(confirm).toBeVisible();
     await confirm.getByRole("button", {name: "取消"}).click();
     await expect(confirm).toHaveCount(0);
-
     await viewPoint(page).click();
     await viewMenu(page).getByRole("radio", {name: /第 1 章末尾/u}).click();
     await expect(viewMenu(page)).toHaveCount(0);
@@ -183,10 +188,9 @@ test("验收 4：秘密“那几年哥哥是被软禁”的条目页有“知识
     await openEntry(page, "那几年哥哥是被软禁", ["人物", "星瑕"]);
     await selectTab(entryTab(page, "知识点"));
     const view = entryPage(page).locator("[data-point-view]");
-    // 下面的“字段”一节是版式里的通用字段表，不在视图里面。
-    await expect(entryPage(page).getByRole("heading", {name: "字段", exact: true})).toBeVisible();
-    await expect(entryPage(page).locator("[data-field-table]")).toBeVisible();
-    await expect(view.locator("[data-field-table]")).toHaveCount(0);
+    // 默认版式仅呈现 PointBoard（无外层冗余“字段”小节），内置可写知识点字段区。
+    await expect(entryPage(page).getByRole("heading", {name: "字段", exact: true})).toHaveCount(0);
+    await expect(view.locator("[data-point-fields] [data-field-table]")).toBeVisible();
     await expect(view.getByText("保密", {exact: true}).first()).toBeVisible();
     await expect(view.locator("[data-point-reader]")).toHaveText(/^怀疑，从第 2 章第 10 段起：/u);
     const decision = view.locator("[data-point-related] li", {hasText: "什么时候让星瑾知道那几年的事"});
@@ -311,8 +315,30 @@ async function segmentsReadable(root: Locator): Promise<void> {
 }
 
 // 侧栏不在这里量：390 宽时工作台把侧栏让给编辑区。
-test("验收 6：390 与 600 像素宽时三张表与四个分页都没有横向滚动，谁知道什么是一行一个秘密的列表", async ({page}) => {
+test("验收 6：故事编排双模式（写章编排 / 因果梳理）与待定与约束页可打开切换；390 与 600 像素宽时总览页与人物/秘密分页均无横向滚动", async ({page}) => {
     await open(page);
+    await openTable(page, "故事编排");
+    const workshop = plotPage(page, "workshop");
+    await expect(workshop).toHaveAttribute("data-workshop-mode", "write");
+    await workshop.locator("[data-workshop-mode-switch]").getByRole("radio", {name: "因果梳理"}).click();
+    await expect(workshop).toHaveAttribute("data-workshop-mode", "causal");
+    // 1600 宽下双侧栏开着时编辑区约 752px（略低于 NARROW_WORKSHOP=760），待收编收在抽屉按钮里。
+    if ((await workshop.getAttribute("data-workshop-narrow")) === "true") {
+        await workshop.locator("[data-toggle-left-drawer]").click();
+        await expect(workshop.locator("[data-causal-inbox]")).toBeVisible();
+        await workshop.locator("[data-toggle-left-drawer]").click();
+    } else {
+        await expect(workshop.locator("[data-causal-inbox]")).toBeVisible();
+    }
+    await workshop.locator("[data-causal-view-switch]").getByRole("radio", {name: "连线画布"}).click();
+    await expect(workshop.locator("[data-causal-canvas] svg")).toBeVisible();
+    await workshop.locator("[data-workshop-mode-switch]").getByRole("radio", {name: "写章编排"}).click();
+    await expect(workshop).toHaveAttribute("data-workshop-mode", "write");
+
+    await openTable(page, "待定与约束");
+    const decisions = plotPage(page, "decisions");
+    await expect(decisions.locator("[data-decision-row]").first()).toBeVisible();
+
     const narrow = async (root: Locator, check?: () => Promise<void>): Promise<void> => {
         for (const width of [600, 390]) {
             await page.setViewportSize({width, height: 844});
@@ -320,8 +346,12 @@ test("验收 6：390 与 600 像素宽时三张表与四个分页都没有横向
             await check?.();
             expect(await horizontalScrolls(root), `${String(width)} 宽`).toEqual([]);
         }
-        await page.setViewportSize({width: 1440, height: 900});
+        await page.setViewportSize({width: 1600, height: 900});
     };
+    await openTable(page, "故事编排");
+    await narrow(plotPage(page, "workshop"));
+    await openTable(page, "待定与约束");
+    await narrow(plotPage(page, "decisions"));
     await openTable(page, "谁知道什么");
     await narrow(plotPage(page, "secrets"), async () => {
         await expect(plotPage(page, "secrets").locator("[data-secrets-list]")).toBeVisible();
@@ -330,15 +360,16 @@ test("验收 6：390 与 600 像素宽时三张表与四个分页都没有横向
     });
     await openTable(page, "伏笔账本");
     await narrow(plotPage(page, "ledger"), () => segmentsReadable(plotPage(page, "ledger")));
-    await openTable(page, "目标表");
-    await narrow(plotPage(page, "goals"));
     // 分页量分页的内容（连同它外面的滚动容器，页头宽了也量得到）；分页的标签条本来就是横着滚的（nb-ui 的 Tabs），不算。
     const panel = entryPage(page).getByRole("tabpanel");
     await openEntry(page, "星瑾", ["人物"]);
-    for (const tab of ["知道什么", "目标与态度", "经历"]) {
+    for (const tab of ["关系", "目标", "知道什么", "经历"]) {
         await selectTab(entryTab(page, tab));
         await narrow(panel);
     }
+    await selectTab(entryTab(page, "目标"));
+    await entryPage(page).locator("[data-char-goal-all]").click();
+    await narrow(plotPage(page, "goals"));
     await openEntry(page, "那几年哥哥是被软禁", ["人物", "星瑕"]);
     await selectTab(entryTab(page, "知识点"));
     await narrow(panel);

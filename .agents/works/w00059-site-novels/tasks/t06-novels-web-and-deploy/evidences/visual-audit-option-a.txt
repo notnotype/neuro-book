@@ -1,0 +1,45 @@
+t06 Option A Lab R1-R3 静态稿全量还原与真 Chromium 视觉验收证据
+日期：2026-12-08
+分支：feat/w00059-site-novels
+提交：8de1e9e6194c2b1d7b09c9e3a71e3b4666f1ed01
+
+一、还原范围与 Token 审计
+1. 全量清理 packages/nb-site-novels-web/src 中 5 处未定义旧 CSS 变量（--accent-primary / --color-danger / --color-warning / --font-serif / --bg-surface），grep 结果 0 命中。
+2. 对齐 Lab R1-R3 静态稿完整还原：
+   - src/styles/novels.css
+   - src/components/AppShell.vue / WorkCover.vue / ChapterFolio.vue / CommentThreadList.vue / ChapterHistoryDialog.vue / ImportDialog.vue
+   - src/pages/LibraryPage.vue / WorkDetailPage.vue / ReaderPage.vue / StudioWorkPage.vue / StudioHomePage.vue / AdminModerationPage.vue
+3. 保留所有 Slice E 行为修复（NovelsErrorBody 契约、Studio 草稿保存串行排空与切章竞态隔离、CSP img-src data: 封面预览回滚、唯一 v-html 边界 SanitizedBlockHtml.vue、data-* DOM 测试钩子）。
+
+二、真 Chromium 视觉审计与 6 项修复实测（dist/ + 生产等价 CSP + mock /api/novels/v1/*）
+1. 全局基准：
+   - 全页（1440x900 明/暗、390x844 亮）水平溢出 overflowX = false；
+   - Fraunces 字体加载完成；
+   - console.error / pageerror / CSP 违例 = 0（auditErrors = []）；
+   - 暗色模式通过 data-nb-appearance="dark"（localStorage key: nb-site-novels.appearance）正常生效。
+2. 零位移不变量实测：
+   - 沉浸阅读页并栏停靠抽屉 409 底部状态轨：.nr-composer__foot 位置 {top: 799, height: 44}，shiftPx = 0；
+   - 创作工作台设置页 38px 分享链接槽（仅凭链接访问 <-> 公开）：.ns-share-slot 位置 {top: 639, height: 38}，shareShiftPx = 0。
+3. 首轮 13 截图发现并修复、复拍核验通过的 6 项缺陷：
+   - ReaderPage.vue 双页对开分页截断（pageChunks 溢出前漏 push 当前页）：修复后 re-06-reader-spread-1440-dark 显示 "第 1–2 / 3 页"，leafCount = 2，paraCount = 6。
+   - StudioWorkPage.vue 可见范围 3 列单选折行：修复后 re-08-studio-settings-1440-light 为 3 列等宽（239.328px x 3，均 top = 578）。
+   - ChapterHistoryDialog.vue & ImportDialog.vue 在 size="xl" 弹窗内底部垂直死区：改为 flex: 1 + min-height: 0 撑满后，re-09-studio-history-1440-light（deadGapPx = 1px 分隔线）与 re-10-studio-import-1440-dark（deadGapPx = 0px）均完全消除死区。
+   - AppShell.vue 390px 移动端顶栏左右撞车：修复后 re-11-library-390-light 与 re-12-detail-390-light 的 leftRightGap = 35px，零重叠。
+   - WorkCover.vue 88x132 紧凑封面标题裁切：添加 container-type: inline-size 与 @container (min-width: 68px) and (max-width: 112px) 缩放后，re-12-detail-390-light 封面字号 13px，标题两行完整显示。
+   - ReaderPage.vue 390px 移动端段末内联评论徽章掉行：在 @container (max-width: 640px) 中令 .nr-para--p :deep(.novels-prose > p) 为 inline，re-13-reader-390-tapbar-light 中数字徽章紧贴句末同行且轻点 0 评论段底部两段式确认条正常弹出。
+
+三、最终串行验证命令与结果（全部退出码 0）
+1. (cd .worktree/w00059-site-novels/packages/nb-site-novels-web && bun run typecheck && bun test && bun run test:dom && bun run build)
+   - vue-tsc + tsc (tsconfig.tests.json): 通过
+   - bun test: 8 pass / 0 fail（4 files，含 design-guards.test.ts）
+   - vitest run (test:dom): 5 pass / 0 fail（1 file）
+   - vite build: 零警告；入口 chunk index-CW26q0Zl.js gzip 15.30 kB，AppShell-B4OfRfxS.js gzip 77.15 kB（均 <= 90 KB 预算）
+2. (cd .worktree/w00059-site-novels/packages/nb-site-server && bun run typecheck && bun test src/architecture.test.ts --timeout 30000)
+   - tsc: 通过
+   - src/architecture.test.ts: 18 pass / 0 fail
+3. (cd .worktree/w00059-site-novels && bun test tests/architecture.test.ts --timeout 30000)
+   - 3 pass / 0 fail
+4. (cd .worktree/w00059-site-novels/packages/nb-site-server && NB_SITE_RELEASE=1 bun run build:image && bun run smoke:image)
+   - 镜像构建成功（nb-site:local，image id 67fdc0273e4c）
+   - host-dir: 3-Host novels SPA/SEO/meta & container backup (20261208T033044969Z) passed
+   - busy / named-volume / test-control 全部通过，smoke:image passed

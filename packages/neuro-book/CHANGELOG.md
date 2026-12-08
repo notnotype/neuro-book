@@ -12,6 +12,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ### 改动
 
+- 关掉文件标签（包括单击浏览时预览标签被替换）后再打开，回到上次看到的地方：富文本与源码编辑器记住光标和视野顶端是哪一段、哪一行，按作品分开，最多 50 个文件（#149）。
 - 作品的短名（地址栏 `/?project=<短名>`、日志目录与 Agent 地址 `projects://<短名>/` 里的那个名字）保留汉字等文字：目录 `雾港` 的短名是 `雾港`，不再一律是 `project`、`project-2`。空格与标点换成 `-`，全角字母与圈码数字转成普通写法，至多 40 个字；`con`、`nul` 这类 Windows 保留名加后缀（`con-2`）。只对之后新登记的作品生效，已在书架上的作品短名不变。想让已有的作品换上新短名，把它移出书架再加回：
   - 移出前要先关掉这部作品的全部窗口、等它停下，开着的作品移不出；
   - 旧短名的书签（`/?project=<旧短名>`）与别处写下的 `projects://<旧短名>/…`（例如 bot 的记忆、笔记）随之失效，作品的 id 不变，用 id 写的地址照旧有效；
@@ -21,6 +22,13 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 - 看板娘的人设改写成“星璃”：新建的 bot 用新的自带人设，已有的 bot 保留自己的 `persona.md` 不变。星璃在 bot 的主对话里也会读用户资产根下的 `AGENTS.md`。每次新建 Agent 会话都会先弹出 Profile 选择框（写作助手排第一，回车选它），新建路径（命令面板、右轨按钮、会话面板）一致。已有的看板娘主对话在升级后第一次打开时，会话记录里记一条 Profile 随版本更新。
 - 设定工具（`canon_*` 四个）与代码执行里的 `canon` 对象多了可选参数 `project`（作品短名）：没有所属作品的对话（例如 bot 的主对话）能指定一本书读写设定，绑作品的会话也能读写别的书。绑作品的会话不写 `project` 则照旧是它自己的那一本。写入与还原的回话行首多一句“作品：<短名>｜”；读别的书时，结果行首也标出是哪本书。
+- Skill 的名字可以用汉字，例如 `人物设定`，目录名与 `name` 照旧要一致；兼容汉字、全角字母与数字、别的文字仍不能用（[#272](https://github.com/notnotype/neuro-book/pull/272) by [@sevenfate](https://github.com/sevenfate)）。
+
+### 修复
+
+- 归档父对话后，子代理会话不会单独出现在会话面板、侧栏和首页的最近对话中（[#273](https://github.com/notnotype/neuro-book/issues/273)，[#274](https://github.com/notnotype/neuro-book/pull/274) by [@Danieldexter](https://github.com/Danieldexter)）。
+- 连续打开大型 Agent 上下文或审批预览时，服务会限制预览缓存占用。缓存已满时，新预览返回容量错误，之前打开的预览仍可在五分钟有效期内读取（[#279](https://github.com/notnotype/neuro-book/issues/279)，[#281](https://github.com/notnotype/neuro-book/pull/281) by [@Danieldexter](https://github.com/Danieldexter)）。
+- 修复资源管理器展开和收起目录时子项短暂盖住相邻行的问题，保留滑动和淡入淡出动画；几处目录同时开合（例如“全部收起”）时直接换，不放动画。设定树同样（[#271](https://github.com/notnotype/neuro-book/pull/271) by [@sevenfate](https://github.com/sevenfate)，移植到现在的树由 [@Danieldexter](https://github.com/Danieldexter) 完成）。
 
 ## [0.19.2] - 2026-12-02
 

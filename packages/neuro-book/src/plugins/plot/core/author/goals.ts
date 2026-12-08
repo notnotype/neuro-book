@@ -66,11 +66,11 @@ function authorGoal(view: CanonReadView, goal: GoalRead, position: ReadPosition,
     return {...goal, conflicts, last, quiet, stalled: goal.状态 === "active" && quiet > STALLED_AFTER_CHAPTERS};
 }
 
-/** 一个人的态度表（他身上 `att.态度` 的每一行）。 */
+/** 一个人的态度表（他身上 `rel.关系` 的每一行）。 */
 export function attitudesOf(view: CanonReadView, person: string, position: ReadPosition, mode: Mode): AuthorAttitude[] {
     const read = view.entry(person, position, mode);
     if (read === null || read === "chapter-not-found") return [];
-    const field = read.namespaces.att?.fields.态度;
+    const field = read.namespaces.rel?.fields.关系;
     const rows = Array.isArray(field?.value) ? (field.value as Array<Record<string, unknown>>) : [];
     // 没归纳的只是内核列出的那几行（components.md 输出 20），不是整张表。
     const unreduced = new Set(field?.notReducedElements ?? []);

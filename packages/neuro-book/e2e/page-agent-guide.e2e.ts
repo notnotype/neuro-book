@@ -485,7 +485,7 @@ return JSON.stringify({outcome: result.outcome, clicked: result.clicked});`, {ti
     await expect(other).toHaveAttribute("aria-pressed", "true");
     const result = JSON.parse(await run.result()) as {outcome: string; clicked: unknown};
     expect(result.outcome).toBe("missed");
-    expect(JSON.stringify(result.clicked)).toContain("设定");
+    expect(JSON.stringify(result.clicked)).toContain("故事");
     await expectGuideRemoved(page);
     expect(Math.abs(luminance(await pixel(page, ...far)) - luminance(plain.far))).toBeLessThan(4);
 });

@@ -1,0 +1,54 @@
+# w00059 / t06 第二轮独立深审（后端 + 前端 Option A）整改与验证证据
+
+记录日期：2026-12-08
+审查基线：`feat/w00059-site-novels` @ `29a0e25f3c`
+整改提交（`feat/w00059-site-novels`）：
+- 后端/安全/部署与运维手册：`5afe17153a` (`fix(site-novels,site-identity,site-server): remediate gpt-6.2-sol backend review findings`)
+- 隐私政策独立提交（保持法律文档隔离）：`0997332093` (`docs(legal): align privacy.md with per-flow OIDC cookie and manual anonymization`)
+- 前端 Option A 与 DOM 回归测试：`af6aa17f69` (`fix(site-novels-web): remediate Sonnet Option A review findings`)
+
+## 一、后端 / 安全 / 部署审查整改（`impl-review-r2-gpt62-backend.txt`）
+
+基线发现：0 阻断、15 重要、2 建议（#17 已撤回）。全部落地于 `5afe17153a` 与 `0997332093`：
+- #1 / #2 (`nb-site-novels/src/content/sanitizer.ts`)：支持 Unicode/引号/纯注释 YAML frontmatter 剥离；支持双语 `text` 属性译文安全渲染并保持批注扫描失败关闭。
+- #3 (`nb-site-identity/src/oauth/mount.ts`)：RFC 6749 重复 OAuth token 表单参数一律拒绝（`invalid_request`）。
+- #4 / #6 / #12 (`nb-site-novels/src/imports/routes.ts`)：严格投影 `ImportItemContentResponse` 去除多余 `excerpt`；按实际 UTF-8 字节累计 `stagedBytes` 校核 `GLOBAL_STAGING_MAX_BYTES`；解析后与写事务内重检作品归属与未下架状态。
+- #5 (`nb-site-novels/src/auth/cookies.ts`, `oidc.ts`, `privacy.md`)：无会话并发 `/login` 签发按流隔离的 `__Host-nbnovels.oidc_bind.<prefix>` Cookie，`/callback` 消费后清理；隐私政策同步登记。
+- #7 (`nb-site-novels/src/comments/routes.ts`)：写评论事务内复核 `hasValidUnlistedTicket`。
+- #8 (`nb-site-novels/src/comments/migration.ts`)：短段落精确匹配要求邻接/锚点/紧边界上下文证据，提高模糊匹配最短长度。
+- #9 / #10 / #11 / #16 (`nb-site-novels/src/index.ts`, `works/routes.ts`, `seo/routes.ts`, `nb-site-server/src/modules.ts`)：暴露 `stop()` 接入 `onStopping` 中止上传；公开封面/SEO HTML/sitemap 改用 `Cache-Control: public, no-cache` + ETag/304；不存在/草稿/已下架/无权限 SEO 页面返回 HTTP 404 中性壳页；作品软删除时清理封面字段并将零引用 blob 写入 `deleted_blobs`。
+- #14 (`nb-site-identity/src/index.ts`, `nb-site-server/src/modules.ts`)：`prepareIdentityBackupCopy` 清除备份副本中的会话、验证、OAuth 令牌与第一方授权表。
+- #13 / #15 / #18 (`nb-site-server/deploy/README.md`, `privacy.md`)：人工注销/匿名化步骤对齐 `identity_audit` 不可变外键约束、`deleted_blobs` + `purge` 回收以及评论父子回复完整性。
+
+## 二、前端 Option A 审查整改（`impl-review-r2-sonnet-frontend.txt`）
+
+基线发现：5 阻断、21 重要、7 建议。落地于 `af6aa17f69`：
+- 阻断 #1（切章丢稿与串章）：`StudioWorkPage.vue` 切章前排干 `saveDraft(false)`；草稿加载加 `AbortController`、单调序号与 `draftLoading` 锁，加载中禁用编辑与保存。
+- 阻断 #2（离开守卫与目录操作覆盖）：恢复 `onBeforeRouteLeave` + `beforeunload` 脏稿/脏设置守卫；拆出 `refreshTocOnly()` 避免目录操作覆盖本地草稿。
+- 阻断 #3（确认框无效）：`StudioWorkPage.vue` 与 `ChapterHistoryDialog.vue` 将 `AlertDialog` 的 `*Open` 布尔状态与 `*Target` 目标对象分离，修复 Reka UI 先发 `update:open(false)` 再发 `confirm` 导致目标被清空的问题。
+- 阻断 #4（分页裁字）：`ReaderPage.vue` 接回 `reader/pagination.ts` 的 `paginateMeasuredBlocks` 与离屏真实测量层 `.nr-measure-layer`，超长段按真实行高拆页、零裁切。
+- 阻断 #5（窄屏段评抽屉滚出视口）：将 `<aside class="nr-drawer">` 移出滚动容器 `.nr-stage` 到 `.nr-viewport` 同级，390px/1024px 下滚屏后抽屉固定在视口内。
+- 重要 #6–#25 与附带修复：
+  - 分页模式章末评论抽屉与入口（#6）；方向键接入 `shouldHandleReaderArrowKey`（#7）；阅读位置读写、对开/字号锚点保持与回上一章落末页，并在作品详情页提供“继续阅读”（#8, #31）；对开阈值对齐 1160px、手机分页补章扉项与段评角标并隐藏双页选项（#9）；409 `revision_outdated` 刷新不卸载舞台、加载失败不误报删段、原段被删时草稿自动迁入章末评论（#10）；切章/创作台刷新仅首次显示整页加载，保留切章过渡（#11, #12）；统一四态会话提示并补 `unavailable` 重试（#13）；评论列表单调序号防竞态、草稿按段隔离、提交前快照目标防 `paragraphs/null`（#14）；回复防连点、按 `parentId` 精准清框、列表刷新清空旧展开缓存（#15）；恢复作者已隐藏评论列表与 `unhideComment` 入口（#16）；恢复下架作品历史只读锁与预览竞态守卫（#17, #18）；补齐发布/导入 `idempotencyKey` 与提交防连点（#19）；导入关闭/重传/放弃时调用 `cancelImport`（#20）；写作视图状态轨显示目录操作错误（#21）；`unlisted` 作品使用 `unlistedSharePath` 且无路径时隐藏复制按钮（#22）；历史/导入/评论/目录区分失败态与空态并带重试（#23）；评论删除/隐藏/下架、删封面、重置密钥、载入远端草稿全部补齐确认框（#24）；编辑器补 `:focus-visible`、收起目录树加 `:inert`、章节状态补无障碍文字（#25）；修复 `app-context.ts` 的 `formatFailure()` 在异步回调外调用 `useNovelsText()`（`inject()`）导致的运行时异常。
+  - 建议项未一并大改的说明：#28（创作台跨页服务端筛选，待后端接口扩展）、#30（少量零散中文文案全量迁移至 `zh-CN.json`）、#32（组件同名 `.md` 动效说明）已留作后续整理，不影响发布正确性。
+
+## 三、最终验证记录（全部在最后一次代码提交 `af6aa17f69` 之后运行）
+
+1. `nb-site-novels-web` 类型、单测、设计守卫、DOM 集成测试与生产构建：
+   - 命令：`(cd .worktree/w00059-site-novels/packages/nb-site-novels-web && bun run typecheck && bun test && bun run test:dom && bun run build)`
+   - 结果：`vue-tsc` + `tsc` 0 错误；`bun test` 8 pass / 0 fail（含 `design-guards.test.ts` 与 `pagination.test.ts`）；`vitest run` 8 passed / 0 failed（含新增阻断 #1/#3/#4/#5 与重要 #6/#10/#16 回归用例）；`vite build` 0 警告，入口块 gzip 13.51 kB（预算 ≤ 90 kB）。
+2. 真 Chromium 浏览器行为与视觉复测（针对 `dist/` 生产构建）：
+   - 390×844 手机滚动模式向下滚动 900px 后点击第 10 段段评：抽屉固定在视口底部完整可见（验证阻断 #5）。
+   - 1280×860 桌面单页分页模式加载含 1620 字超长段章节：分页为 `第 1 / 5 页`，`measureCount = 13`，`leafScrollHeight = 516`、`leafClientHeight = 516`、`overflowPx = 0`，句末自然分页无裁字（验证阻断 #4）。
+   - 1280×860 创作台作品设置页：`已隐藏的读者评论` 列表与 `恢复显示` 按钮正常渲染，无内部路由路径外露（验证重要 #16 与建议 #29）。
+3. `nb-site-web`（含更新后 `privacy.md` 与 `legal-manifest.json`）：
+   - 命令：`(cd .worktree/w00059-site-novels/packages/nb-site-web && bun run typecheck && bun test && bun run build)`
+   - 结果：`vue-tsc` / `tsc` 0 错误；139 pass / 0 fail；`vite build` 0 警告。
+4. 容器镜像重建与 3-Host `smoke:image`：
+   - 命令：`(cd .worktree/w00059-site-novels/packages/nb-site-server && NB_SITE_RELEASE=1 bun run build:image && bun run smoke:image)`
+   - 结果：镜像 `nb-site:local` 构建成功，`3-Host novels SPA/SEO/meta & container backup`、`busy`、`named-volume`、`test-control` 全部通过（`smoke:image passed`）。
+5. 架构边界测试：
+   - 命令：`(cd .worktree/w00059-site-novels && bun test --timeout 30000 packages/nb-site-server/src/architecture.test.ts tests/architecture.test.ts)`
+   - 结果：21 pass / 0 fail。
+6. 后端与契约包回归测试（在 `5afe17153a` 之后，后端代码未再变更）：
+   - `nb-site-identity` (`tsc` + `first-party.test.ts` 9/9)、`nb-site-novels-contract` (`tsc` + 6/6)、`nb-site-novels` (`tsc` + 16/16)、`nb-site-server` (`tsc` + 201/201)、`nb-site-contract-tests` (`oauth-first-party.test.ts` + `operations.test.ts` + `novels.test.ts` 7/7) 均通过。

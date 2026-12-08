@@ -67,3 +67,33 @@ describe("章的标题（canon.project 输出 28）", () => {
         }
     });
 });
+
+describe("活页夹分组树（canon.project 输出 28）", () => {
+    it("递归保留嵌套 <group>、同名分组不合并、空分组不影响扁平 chapters", () => {
+        const parsed = parseBinder(`<binder>
+            <group title="卷一">
+                <chapter id="1"/>
+                <group title="幕间"><chapter id="2"/></group>
+            </group>
+            <group title="卷一"><chapter id="3"/></group>
+            <group title="待写卷"/>
+            <chapter id="4"/>
+        </binder>`);
+        expect(parsed.ok).toBe(true);
+        if (!parsed.ok) return;
+        expect(parsed.chapters).toEqual(["1", "2", "3", "4"]);
+        expect(parsed.groups).toEqual([
+            {
+                kind: "group",
+                title: "卷一",
+                children: [
+                    {kind: "chapter", id: "1"},
+                    {kind: "group", title: "幕间", children: [{kind: "chapter", id: "2"}]},
+                ],
+            },
+            {kind: "group", title: "卷一", children: [{kind: "chapter", id: "3"}]},
+            {kind: "group", title: "待写卷", children: []},
+            {kind: "chapter", id: "4"},
+        ]);
+    });
+});

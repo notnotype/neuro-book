@@ -44,7 +44,7 @@ describe("条目种类的登记", () => {
             {id: "acme.magic.kind", declaration: {kind: "法器", components: ["x.magic"], order: -1}},
             ...BUILTIN_ENTRY_KINDS,
         ]);
-        expect(kinds.map((kind) => kind.kind)).toEqual(["法器", "人物", "组织", "地点", "物品", "物种"]);
+        expect(kinds.map((kind) => kind.kind)).toEqual(["法器", "人物", "剧情线", "组织", "地点", "物品", "物种"]);
         expect(kinds.find((kind) => kind.kind === "人物")).toMatchObject({kind: "人物", components: ["nbook.canon.person", "nbook.canon.look", "x.magic"], order: 0, icon: "i-lucide-user-round"});
         const available = new Set(["nbook.canon.person", "nbook.canon.look"]);
         expect(defaultComponents(kinds, " 人物 ", available)).toEqual(["nbook.canon.person", "nbook.canon.look"]);
@@ -56,7 +56,7 @@ describe("条目种类的登记", () => {
             // 按贡献 id 排在内置前面的别的插件：往“主要角色”里追加，另给一种自己的；显示名写得与内置的不同。
             {id: "acme.magic.person", declaration: {kind: "人物", presets: [{id: "main", label: "主角", components: ["nbook.canon.panel", "x.magic"]}, {id: "acme", label: "魔法使", components: ["x.magic"]}, {id: "nameless", components: ["nbook.canon.person"]}]}},
             ...BUILTIN_ENTRY_KINDS,
-            {id: "nbook.plot.person", declaration: {kind: " 人物 ", presets: [{id: " main ", components: ["nbook.plot.knowing", "nbook.plot.attitude"]}]}},
+            {id: "nbook.plot.person", declaration: {kind: " 人物 ", presets: [{id: " main ", components: ["nbook.plot.knowing", "x.missing"]}]}},
             // 显示名只差首尾空白：同一个名字，不算写了不同的。
             {id: "zz.other.person", declaration: {kind: "人物", presets: [{id: "basic", label: " 基本 ", components: ["nbook.canon.person"]}]}},
         ];
@@ -64,7 +64,7 @@ describe("条目种类的登记", () => {
         expect(kinds.find((kind) => kind.kind === "人物")?.presets).toEqual([
             {id: "minor", label: "龙套", components: ["nbook.canon.person"]},
             {id: "basic", label: "基本", components: ["nbook.canon.person", "nbook.canon.look"]},
-            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "x.magic", "nbook.plot.knowing", "nbook.plot.attitude"]},
+            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "x.magic", "nbook.plot.knowing", "x.missing"]},
             {id: "acme", label: "魔法使", components: ["x.magic"]},
             {id: "nameless", components: ["nbook.canon.person"]},
         ]);
@@ -81,7 +81,7 @@ describe("条目种类的登记", () => {
         // 这里只看人物：内置的组织、地点、物品、物种的模板写到的类型不在这个 `available` 里，各有自己的问题。
         expect(presetProblems(descriptors, available).filter((problem) => problem.kind === "人物")).toEqual([
             {kind: "人物", preset: "main", problem: "missing-component", type: "x.magic"},
-            {kind: "人物", preset: "main", problem: "missing-component", type: "nbook.plot.attitude"},
+            {kind: "人物", preset: "main", problem: "missing-component", type: "x.missing"},
             {kind: "人物", preset: "main", problem: "label-conflict"},
             // 一个能用的也没有：整个不列，报一条，不再逐个报类型。
             {kind: "人物", preset: "acme", problem: "nothing-usable"},
@@ -89,15 +89,17 @@ describe("条目种类的登记", () => {
         ]);
     });
 
-    it("剧情插件的真实登记往内置人物的“主要角色”里追加知情、态度，往组织的“主要势力”里追加知情，声明合得上贡献点的形状", () => {
+    it("剧情插件的真实登记往内置人物的“主要角色”与组织的“主要势力”追加知情，并登记伏笔、知识点与树隐藏的目标，声明合得上贡献点的形状", () => {
         const plot = (plotDescriptor.contributions ?? []).filter((item) => item.capability === CANON_ENTRY_KINDS_POINT).map((item) => ({id: item.id, declaration: item.declaration as EntryKindDeclaration}));
-        expect(plot).toHaveLength(2);
+        expect(plot).toHaveLength(5);
         for (const item of plot) expect(Value.Check(EntryKindDeclarationSchema, item.declaration)).toBe(true);
         const merged = mergeEntryKinds([...BUILTIN_ENTRY_KINDS, ...plot]);
         const main = merged.find((kind) => kind.kind === "人物")?.presets.find((preset) => preset.id === "main");
-        expect(main).toEqual({id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "nbook.plot.knowing", "nbook.plot.attitude"]});
+        expect(main).toEqual({id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "nbook.plot.knowing"]});
         const power = merged.find((kind) => kind.kind === "组织")?.presets.find((preset) => preset.id === "main");
         expect(power).toEqual({id: "main", label: "主要势力", components: ["nbook.canon.org", "nbook.canon.rel", "nbook.plot.knowing"]});
+        expect(merged.find((kind) => kind.kind === "目标")?.hiddenInTree).toBe(true);
+        expect(merged.find((kind) => kind.kind === "剧情线")?.components).toEqual(["nbook.canon.plotline"]);
     });
 
     it("内置的组织、地点、物品、物种：默认各带同名的模块，各有几种模板；内置与剧情插件的类型都在时，全部登记合起来没有一条问题", () => {

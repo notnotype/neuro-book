@@ -15,6 +15,14 @@ import {defineStore} from "nbook/shared/store/store";
 import {LANGUAGE_ID_PATTERN, PAGE_ARG_MAX_LENGTH, PAGE_ICON_PATTERN} from "../shared/contracts";
 import type {TabsSnapshot} from "./groups/groups";
 
+export const EDITOR_ID_PATTERN = "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$";
+
+/** 记下的光标（输出 30）；`editor.positions` 记的也是它。 */
+export const TabCursorSchema = Type.Union([
+    Type.Object({offset: Type.Integer({minimum: 0})}, {additionalProperties: false}),
+    Type.Object({line: Type.Integer({minimum: 1}), column: Type.Integer({minimum: 1})}, {additionalProperties: false}),
+]);
+
 const TabsSchema = Type.Object({
     tabs: Type.Record(Type.String({minLength: 1, maxLength: 64}), Type.Union([
         // 页面标签（docs/specs/workbench/editor.md 输出 33）：不恢复的只留这个记号；要恢复的另记页面 id、参数与记着的标题。
@@ -29,15 +37,12 @@ const TabsSchema = Type.Object({
         }, {additionalProperties: false}),
         Type.Object({
             address: Type.String({pattern: ADDRESS_PATTERN}),
-            editor: Type.String({pattern: "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$"}),
+            editor: Type.String({pattern: EDITOR_ID_PATTERN}),
             preview: Type.Boolean(),
             // 固定（docs/specs/workbench/editor.md 输出 50）。
             pinned: Type.Optional(Type.Literal(true)),
             // 上次的光标（输出 30）。
-            cursor: Type.Optional(Type.Union([
-                Type.Object({offset: Type.Integer({minimum: 0})}, {additionalProperties: false}),
-                Type.Object({line: Type.Integer({minimum: 1}), column: Type.Integer({minimum: 1})}, {additionalProperties: false}),
-            ])),
+            cursor: Type.Optional(TabCursorSchema),
             // 选定的语言（输出 45）。
             language: Type.Optional(Type.String({pattern: LANGUAGE_ID_PATTERN})),
         }, {additionalProperties: false}),

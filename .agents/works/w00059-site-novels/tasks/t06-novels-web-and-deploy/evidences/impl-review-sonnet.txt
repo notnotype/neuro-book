@@ -1,0 +1,97 @@
+Warning: this sign-in ends between 2026-12-14 and 2026-12-17 (in 7 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+# w00059 t06 实现审查结论
+
+**不能合入：阻断 3 项，重要 14 项。** 最严重的是前端解析不了后端的任何错误码，匿名访客打开首页就会看到“服务不可用”。
+
+**审查范围**：`232ea0a72` 不是这条分支的祖先，给定区间会带进 t02–t04 和 master 的反向差异，所以我按 t06 的 6 个提交 `a3dd5bcb5^..d6339860e` 审。如果你确实要审整个区间，t02–t04 部分这次没看。
+
+**验证程度**：没跑测试、构建、镜像和 smoke。只有阻断 1 做了内存内实测，其余从代码阅读得出。
+
+下文 `web/` 指 `packages/nb-site-novels-web/src/`，只写文件名的前端页面和组件也在其中。
+
+## 阻断
+
+**1. 前端解析不了任何后端错误码（已实测）**
+- `web/http/api.ts:170-174` 按 `{error:{code}}` 解析，而合同 `NovelsErrorBody` 和后端返回的是 `{error:"<码>", message, details}`。
+- 实测 `unauthenticated`、`consent_required`、`draft_conflict`、`revision_outdated`、`unavailable` 全部变成 `{kind:"network"}`。
+- 后果：匿名访客的 `/me` 401 被判为“服务不可用”；条款、封禁、409 恢复、422、429 的界面全走不到。
+- `web/novels-app.dom.test.ts`（125、191、281 行等）的替身用了同样的错误形状，所以测试照过。
+- 修复：读字符串 `payload.error` 和 `payload.details`；测试响应体用 `NovelsErrorBody` 类型或经真实 `respondError` 生成。
+
+**2. 创作台会丢稿，还可能把一章写进另一章**（`StudioWorkPage.vue`）
+- 258-262 行：保存成功后无条件 `dirty=false`，请求在途时继续输入的内容被当作已保存。
+- 266-275 行：有排队保存时，发布或切章只等第一次请求。第二次的回包还会把旧章版本号写进当前 `draftVersion`。
+- 188-203 行：取草稿没有过期丢弃。回包乱序或取 B 章失败时，编辑器里是 A 章正文、保存目标是 B 章；版本号相同（新章常见）就会覆盖。
+- 189 行：有未保存内容时再点当前章节，本地输入被服务端草稿直接覆盖。
+- 修复：每章一个编辑会话（章节 id、版本、本地修订号）；保存队列排空才完成；修订号没变才清 `dirty`；加载中禁用编辑；点当前章节不重取。
+
+**3. 隐私政策与实现不符**（`packages/nb-site-web/src/legal/zh-CN/privacy.md`）
+- 52 行 Cookie 名写成 `__Host-nbnovels.session`，实际是 `__Host-nbnovels.session_token`。
+- 漏了 `__Host-nbnovels.unlisted`（匿名开分享链接也写，24 小时）和 `__Host-nbnovels.oidc_bind`。54 行说状态 Cookie 10 分钟、一次性，小说站实际 30 分钟且多标签复用。
+- 28 行承诺删除评论和作品记录。实际都只是软删，评论正文和封面引用保留，`purge.ts` 不清。要改文字或补清理。
+- 55 行列了不存在的“行距、沉浸顶栏”，漏了段评开关。
+
+## 重要
+
+**会话状态**
+
+4. `CommentThreadList.vue:128` 把 `consent_required`、`unavailable`、`loading` 都显示成“请登录”，`AppShell.vue:118` 在 `unavailable` 时给登录按钮，违反 I4。
+5. `web/app-context.ts:89` 的 `logout()` 不看结果，网络失败也显示已登出，而 Cookie 仍有效。
+6. `AdminModerationPage.vue`：直接打开或刷新 `/admin` 时会话还没回来，加载被跳过且之后不重试，列表一直空。
+
+**阅读与评论**
+
+7. `ReaderPage.vue` 草稿串位：
+   - 换段不清段评草稿，换章不清章评草稿，可能发错地方。
+   - 修订过期后刷新会覆盖已有章评草稿；刷新失败也按“段落已删”处理。
+   - 段评列表没有过期丢弃。
+   - 登录后段评草稿要手动重开同一段才恢复。
+8. `CommentThreadList.vue:86`：回复在结果返回前就清空输入框，失败即丢字。
+9. 章评和历史段评的“加载更多”没有监听器，点了没反应。治理台、创作中心、已隐藏评论只能看到第一页。
+10. 分页模式没有“作者的话”、章末评论和章节导航（只有对开末页有“下一章”）。迁到章评的草稿在这个模式下看不见。
+
+**创作台**
+
+11. `ImportDialog.vue:108`：`committing` 置 true 后从不复位。提交一次（无论成败）后一直忙碌、按钮禁用。
+12. 历史回滚后编辑器不重取草稿，仍是旧正文和旧版本号；修好阻断 1 后点“覆盖保存”会抹掉回滚。回滚按钮也没有防连点。
+13. `toc_conflict` 后不刷新目录，导入框一直带旧版本号，只能整页刷新。
+14. 删除章节、删除分卷单击即执行，没有确认。
+
+**部署与运维**
+
+15. `deploy/README.md` 注销手册用了不存在的列 `is_deleted`、`body_plain`、`cover_blob_key`；库里没有 `CASCADE`；还漏了 `author_profiles`、修订表和备份对象池。照做会报错，兑现不了 15 天删除。
+16. `deploy/README.md:19` 仍让人用 `sed > /etc/nginx/conf.d/nb-site.conf` 整份覆盖。首页的 vhost 是手工并进这个文件的，照做会删掉首页。
+17. `image/smoke.ts:211-213` 注释说验证 Host 隔离，实际只请求了遥测 Host 的 `/health/ready`；计划要求的 4 模块断言也没看到。
+
+（15–17 的文件都在 `packages/nb-site-server/` 下。）
+
+## 建议
+
+- `api.ts`：`moveChapter` 用 `PATCH`，后端和 Spec 是 `POST`；审计日志的 `action` 参数后端不读。
+- `api.ts:334` 导出了 `ReturnType<typeof createNovelsApi>`，改为显式接口。
+- 死代码：`allowEmpty`（登出回 204，用不到）、从未接线的 `onUnavailable`。
+- `SanitizedBlockHtml.vue:14` 只认 hex，后端还放行颜色名、`rgb()`、`hsl()`，这些颜色会丢。
+- 封面超限提示写 2 MiB，实际上限 5 MiB；上传失败后预览仍显示新图。
+- 多处删除、隐藏、取消隐藏操作失败时没有提示。
+- 页面里大量内联中文，与计划的“完整文案目录”不符。
+- 方向键守卫没排除按钮焦点（计划 I8 明列）。
+- `nb-site-novels.conf` 注释写 10 MiB，实际导入上限 15 MiB；`nb-site-server/AGENTS.md:63` 和 `build.ts` 头注释没提 `novels-web`；清单复制后再比较恒相等。
+- `ClientDialog.vue:277` 的 `client-dialog__note` 没有对应样式。
+- 管理员评论和已隐藏评论接口全量取行后在内存分页；后者对非作者回 403，能借此判断私密作品是否存在（影响很小）。
+
+## 已核对、未发现问题
+
+- **XSS**：`v-html` 全包只有 `SanitizedBlockHtml.vue` 一处；色值经正则后赋给 `style.color`，无注入。分页切片经本地转义。
+- **CSP 与跳转**：`img-src 'self' data:`，封面预览用 `data:`；外链只来自服务端元数据；`next` 由服务端净化。
+- **一方会话开关**：未发现绕过确认弹窗或重复提交。
+- **Slice 0 鉴权**：两个新接口的权限检查正确；只有确认是作者（或下架作品的管理员）后才透传复核错误，其他人仍是 404。
+- **部署一致性**：环境变量名、21 秒宽限、端口 31448、`16m` 上传上限、条款清单同步、备份清掉会话与导入暂存，都对得上。
+- **测试计时**：新增测试里没搜到 `setTimeout`、`Date.now`、`sleep`。
+
+## 修复后建议验证
+
+1. 前端测试改用真实错误形状，补阻断 2 的四个竞态用例。
+2. 构建镜像并跑 smoke，补 Host 隔离断言。
+3. 实起进程在浏览器里走一遍：匿名首页、直接刷新 `/admin`、两标签页草稿冲突、连续导入两次。阻断 1 在匿名首页就能看到，计划里的浏览器自检值得确认是否真的做过。
+
+本次没有改仓库里的任何文件。当前是计划模式，报告另存了一份到计划文件；退出计划模式的工具在本会话不可用，审查到此结束。

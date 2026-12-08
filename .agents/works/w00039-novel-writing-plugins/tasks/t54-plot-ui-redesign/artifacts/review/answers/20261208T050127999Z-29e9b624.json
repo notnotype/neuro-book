@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261208T050127999Z-29e9b624",
+    "artifactVersion": 4,
+    "contentHash": "2c423ea0fd890a0f58c3cfb3a845b3ea9f9e7336a440a771bed0f720a82616a9",
+    "submittedAt": "2026-12-08T05:01:27.999Z",
+    "submittedBy": {
+        "kind": "agent-transcribed"
+    },
+    "values": {
+        "r4-workbench": false
+    },
+    "comments": {
+        "r4-workbench": "开发者在会话里：交互原型做得可以，但方向要改：（1）连线连的是什么看不出；（2）纵向看表达不出一章里拍的先后；（3）横轴用错了，横轴适合表达视角（机位），因果网是上帝视角，叙述要有视角，例如皇宫写 3 章再跳到遗迹；（4）这个视图适合把因果网挂到承载树上，是章节编排视图，因果网编辑另作一个视图，纵向按写出来的顺序排场景或拍；（5）横轴是视角，可以多视角也可以一根；超长篇可能有 200 个视角、大部分会退役、同时活跃的不多，要考虑怎么展示"
+    },
+    "note": null
+}

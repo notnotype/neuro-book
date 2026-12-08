@@ -201,7 +201,7 @@ const avatarName = computed(() => (name.value.trim() === "" ? (preset.value?.nam
 
 .new-bot-swap-enter-active,
 .new-bot-swap-leave-active {
-    transition: opacity var(--motion-fast) var(--ease-standard);
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .new-bot-swap-enter-from,

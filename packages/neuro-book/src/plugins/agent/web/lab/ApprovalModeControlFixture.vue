@@ -56,7 +56,7 @@ function select(key: string): void {
     width: 520px;
     box-sizing: border-box;
     padding: 16px;
-    background: var(--surface-panel, var(--surface-base));
+    background: var(--bg-panel);
 }
 
 .approval-control-fixture.is-narrow {

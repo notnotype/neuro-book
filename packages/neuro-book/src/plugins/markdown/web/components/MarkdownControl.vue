@@ -332,6 +332,59 @@ const reload = (binding: TextEditorBinding, view: MarkdownViewState): void => {
     view.held = false;
 };
 
+/**
+ * 视野顶端是第几个顶层块（docs/specs/workbench/editor.md 输出 74），从 1 起；第一块的顶边还在视野里（顶端露着属性面板或
+ * 留白）时为 0。各块自上而下排列，按它们的位置二分找，长章节滚动时不逐块量。
+ */
+const topBlock = (current: Editor, box: HTMLElement): number => {
+    if (box.scrollTop <= 0) return 0;
+    const offsets: number[] = [];
+    current.state.doc.forEach((_node, offset) => offsets.push(offset));
+    const rectOf = (index: number): DOMRect | null => {
+        const dom = current.view.nodeDOM(offsets[index] ?? 0);
+        return dom instanceof HTMLElement ? dom.getBoundingClientRect() : null;
+    };
+    const edge = box.getBoundingClientRect().top;
+    let low = 0;
+    let high = offsets.length - 1;
+    while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        const rect = rectOf(middle);
+        if (rect !== null && rect.bottom > edge + 1) high = middle;
+        else low = middle + 1;
+    }
+    return low === 0 && (rectOf(0)?.top ?? 0) >= edge ? 0 : low + 1;
+};
+
+/** 把第 `top` 个顶层块滚到视野顶端（`topBlock` 的反向）；正文变短、没有那么多块时取最后一块。 */
+const revealBlock = (current: Editor, box: HTMLElement, top: number): void => {
+    if (top === 0) {
+        box.scrollTop = 0;
+        return;
+    }
+    const index = Math.min(top, current.state.doc.childCount) - 1;
+    let offset = 0;
+    for (let before = 0; before < index; before += 1) offset += current.state.doc.child(before).nodeSize;
+    const dom = current.view.nodeDOM(offset);
+    if (dom instanceof HTMLElement) box.scrollTop += dom.getBoundingClientRect().top - box.getBoundingClientRect().top;
+};
+
+/**
+ * 把光标滚到视野中间（已经看得见就不动）。不用编辑器的 `scrollIntoView`：ProseMirror 只在页面选区落在编辑器里时才滚，刚建好、
+ * 还没聚焦的视图上它什么也不做。
+ */
+const revealCursor = (current: Editor, box: HTMLElement): void => {
+    const caret = current.view.coordsAtPos(current.state.selection.head);
+    const area = box.getBoundingClientRect();
+    if (caret.top < area.top || caret.bottom > area.bottom) box.scrollTop += caret.top - area.top - box.clientHeight / 2;
+};
+
+const onScroll = (): void => {
+    const box = scroller.value;
+    // 隐藏着（没有高度）时量不出位置。
+    if (bound !== null && editor !== null && box !== null && box.clientHeight > 0) bound.rememberTop(topBlock(editor, box));
+};
+
 const enter = (binding: TextEditorBinding): void => {
     if (editor === null) return;
     bound = binding;
@@ -349,8 +402,15 @@ const enter = (binding: TextEditorBinding): void => {
     }
     editor.setEditable(!props.readonly);
     if (scroller.value !== null) scroller.value.scrollTop = view?.scroll ?? 0;
-    // 按记下的光标新建的视图：滚到光标处。
-    if (fresh && binding.cursor !== null) editor.commands.scrollIntoView();
+    // 按记下的位置新建的视图：有视野顶端就回到那一块（输出 74），否则滚到记下的光标（输出 30）。绑定可能在外层还没显示出来
+    // 时就到了（`v-show` 与这次换绑定在同一轮更新里），量位置要等这一轮 DOM 更新完。
+    if (fresh && (binding.top !== null || binding.cursor !== null)) {
+        void nextTick(() => {
+            if (bound !== binding || editor === null || scroller.value === null) return;
+            if (binding.top !== null) revealBlock(editor, scroller.value, binding.top);
+            else revealCursor(editor, scroller.value);
+        });
+    }
     // 第二个参数：停手的计时还没到，或输入法在组字，或属性面板里有还没写回的输入，手里就有没交出的输入（自动保存的“停手后”据此顺延）。
     detach = binding.attach(commitNow, () => timer !== null || editor?.view.composing === true || properties.value?.pending === true);
     refreshOutline(true);
@@ -589,7 +649,8 @@ const handle: EditorControlHandle = {
     })}}),
     outline,
     revealHeading,
-    focus: () => editor?.commands.focus(),
+    // 不滚动：Tiptap 缺省聚焦后滚到光标，会把切回、重新打开时恢复好的视野拉走（输出 10、74）。
+    focus: () => editor?.commands.focus(null, {scrollIntoView: false}),
     undo: () => editor?.commands.undo(),
     redo: () => editor?.commands.redo(),
     flushPendingChange: commitNow,
@@ -715,7 +776,7 @@ onBeforeUnmount(() => {
         </Teleport>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
         <div class="markdown-control__margin markdown-control__margin--right" aria-hidden="true" data-markdown-margin="right"></div>
-        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown">
+        <div ref="scroller" class="markdown-control__scroller relative min-h-0 w-full flex-1 overflow-auto" :style="marginDrawn ? {paddingInlineEnd: `${MARGIN_WIDTH + MARGIN_GAP}px`} : undefined" data-editor-control="markdown" @scroll.passive="onScroll">
             <div class="markdown-control">
                 <MarkdownProperties v-if="frontmatter !== null && isWholeFrontmatter(frontmatter)" :key="props.binding?.token" ref="properties" class="markdown-control__properties" :raw="frontmatter" :open="propertiesShown" :readonly="props.readonly" :describe="describeProperty" @commit="commitFrontmatter" @update:open="setPropertiesOpen" @leave="leaveProperties" />
                 <div ref="root" @keydown="onBodyKeydown"></div>

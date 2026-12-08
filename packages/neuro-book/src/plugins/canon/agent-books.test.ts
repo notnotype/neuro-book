@@ -74,28 +74,33 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
             [AGENT_TOOL_IDS.read, "3"],
             [AGENT_TOOL_IDS.write, "4"],
         ]);
-        const valid: Record<string, Record<string, unknown>> = {
-            [OBJECT_TOOL_IDS.query]: {},
-            [OBJECT_TOOL_IDS.get]: {entry: "x"},
-            [OBJECT_TOOL_IDS.schema]: {},
-            [OBJECT_TOOL_IDS.history]: {},
-            [OBJECT_TOOL_IDS.edit]: {title: "t", edits: [{op: "set"}]},
-            [OBJECT_TOOL_IDS.revert]: {revision: "r"},
+        const valid: Record<string, {readonly args: Record<string, unknown>; readonly version: string}> = {
+            [OBJECT_TOOL_IDS.query]: {args: {}, version: "2"},
+            [OBJECT_TOOL_IDS.get]: {args: {entry: "x"}, version: "2"},
+            [OBJECT_TOOL_IDS.schema]: {args: {}, version: "2"},
+            [OBJECT_TOOL_IDS.history]: {args: {}, version: "2"},
+            [OBJECT_TOOL_IDS.edit]: {args: {title: "t", edits: [{op: "set"}]}, version: "2"},
+            [OBJECT_TOOL_IDS.revert]: {args: {revision: "r"}, version: "2"},
+            [OBJECT_TOOL_IDS.chapters]: {args: {}, version: "1"},
+            [OBJECT_TOOL_IDS.changes]: {args: {}, version: "1"},
+            [OBJECT_TOOL_IDS.writeChanges]: {args: {title: "t", version: 1, ops: [{op: "create"}]}, version: "1"},
+            [OBJECT_TOOL_IDS.decisions]: {args: {}, version: "1"},
+            [OBJECT_TOOL_IDS.writeDecisions]: {args: {title: "t", version: 1, ops: [{op: "create"}]}, version: "1"},
         };
         for (const contribution of CANON_OBJECT_CONTRIBUTIONS) {
             const parameters = contribution.declaration.parameters as never;
-            const args = valid[contribution.id]!;
-            expect(Value.Check(parameters, args), contribution.id).toBe(true);
-            expect(Value.Check(parameters, {...args, project: "other"}), contribution.id).toBe(true);
-            expect(Value.Check(parameters, {...args, project: ""}), contribution.id).toBe(false);
-            expect(Value.Check(parameters, {...args, project: 3}), contribution.id).toBe(false);
-            expect(contribution.declaration.version, contribution.id).toBe("2");
+            const spec = valid[contribution.id]!;
+            expect(Value.Check(parameters, spec.args), contribution.id).toBe(true);
+            expect(Value.Check(parameters, {...spec.args, project: "other"}), contribution.id).toBe(true);
+            expect(Value.Check(parameters, {...spec.args, project: ""}), contribution.id).toBe(false);
+            expect(Value.Check(parameters, {...spec.args, project: 3}), contribution.id).toBe(false);
+            expect(contribution.declaration.version, contribution.id).toBe(spec.version);
         }
     });
 
-    it("审批对象：十个工具与方法写了 project 时交出 {kind: project, value}，没写交空", () => {
+    it("审批对象：十五个工具与方法写了 project 时交出 {kind: project, value}，没写交空", () => {
         const implementations = {...canonAgentTools(NO_SERVICES), ...canonObjectMethods(NO_SERVICES)};
-        expect(Object.keys(implementations)).toHaveLength(10);
+        expect(Object.keys(implementations)).toHaveLength(15);
         for (const [id, implementation] of Object.entries(implementations)) {
             expect(implementation.subjects?.({project: "other"}), id).toEqual([{kind: "project", value: "other"}]);
             expect(implementation.subjects?.({}), id).toEqual([]);
@@ -179,14 +184,14 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
         await close();
     }, 90_000);
 
-    it("作品标注按效果（输出 29）：十处调用点（四个工具、六个 eval 方法）逐个核对，写入与还原不写 project 也标、成功与世界侧失败都标，读取只在写了 project 时标；取书失败不标", async () => {
+    it("作品标注按效果（输出 29）：十五处调用点（四个工具、十一个 eval 方法）逐个核对，写入与还原不写 project 也标、成功与世界侧失败都标，读取只在写了 project 时标；取书失败不标", async () => {
         const {run, other, close} = await bound();
-        // 表要覆盖全部十处，且各行的效果与声明表一致：声明的效果与调用点传给 withWorld 的各写一份，两头不对就会在这里露出来。
+        // 表要覆盖全部十五处，且各行的效果与声明表一致：声明的效果与调用点传给 withWorld 的各写一份，两头不对就会在这里露出来。
         const declaredEffects = Object.fromEntries([...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS].map((item) => [item.id, (item.declaration as unknown as {effect: string}).effect]));
         let serial = 0;
         const create = (): Record<string, unknown> => ({title: "建", edits: [{op: "create", name: `新${String(++serial)}`, kind: "物品"}]});
-        /** `revision` 是同一本书里刚写的一条修订，只有还原用。 */
-        const rows: ReadonlyArray<{id: string; effect: "read" | "write"; args: (revision: string) => Record<string, unknown>}> = [
+        /** `revision` 是同一本书里刚写的一条修订（还原用）；`version` 是同一本书当前版本串（编排写用）。 */
+        const rows: ReadonlyArray<{id: string; effect: "read" | "write"; args: (revision: string, version: string) => Record<string, unknown>}> = [
             {id: AGENT_TOOL_IDS.lookup, effect: "read", args: () => ({names: ["甲"]})},
             {id: AGENT_TOOL_IDS.tree, effect: "read", args: () => ({})},
             {id: AGENT_TOOL_IDS.read, effect: "read", args: () => ({entry: "甲"})},
@@ -197,6 +202,11 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
             {id: OBJECT_TOOL_IDS.history, effect: "read", args: () => ({})},
             {id: OBJECT_TOOL_IDS.edit, effect: "write", args: create},
             {id: OBJECT_TOOL_IDS.revert, effect: "write", args: (revision) => ({revision})},
+            {id: OBJECT_TOOL_IDS.chapters, effect: "read", args: () => ({})},
+            {id: OBJECT_TOOL_IDS.changes, effect: "read", args: () => ({})},
+            {id: OBJECT_TOOL_IDS.writeChanges, effect: "write", args: (_r, version) => ({title: "记拍", version, ops: [{op: "create", id: `tmp:c${String(++serial)}`, kind: "plan", at: {kind: "unscheduled"}, text: `想法${String(serial)}`}]})},
+            {id: OBJECT_TOOL_IDS.decisions, effect: "read", args: () => ({})},
+            {id: OBJECT_TOOL_IDS.writeDecisions, effect: "write", args: (_r, version) => ({title: "记待定", version, ops: [{op: "create", id: `tmp:d${String(++serial)}`, text: `待定${String(serial)}`}]})},
         ];
         expect(rows.map((row) => row.id).toSorted()).toEqual(Object.keys(declaredEffects).toSorted());
         expect(rows.map((row) => [row.id, row.effect])).toEqual(rows.map((row) => [row.id, declaredEffects[row.id]]));
@@ -206,7 +216,9 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
         for (const row of rows) {
             for (const mode of [{label: "不写 project", project: {}, book: "book", writtenProject: false}, {label: "写别的书", project: {project: other.name}, book: "other", writtenProject: true}]) {
                 const made = row.id === OBJECT_TOOL_IDS.revert ? await run(AGENT_TOOL_IDS.write, {...mode.project, ...create()}) : null;
-                const result = await run(row.id, {...mode.project, ...row.args(made === null ? "" : (made.details as {revision: string}).revision)});
+                const snap = row.id === OBJECT_TOOL_IDS.writeChanges || row.id === OBJECT_TOOL_IDS.writeDecisions ? await run(OBJECT_TOOL_IDS.chapters, {...mode.project}) : null;
+                const version = snap === null ? "" : (snap.details as {version: string}).version;
+                const result = await run(row.id, {...mode.project, ...row.args(made === null ? "" : (made.details as {revision: string}).revision, version)});
                 const label = `${row.id}（${mode.label}）`;
                 expect(result.status, `${label}：${result.text}`).not.toBe("error");
                 const marked = row.effect === "write" || mode.writtenProject;
@@ -214,7 +226,6 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
                 if (!marked) expect(result.text.startsWith("作品："), label).toBe(false);
             }
         }
-
         // 世界侧的写入失败也标：漏写 project 时最先露出来的常是回落的那本书里找不到条目，书名是模型发现落错书的线索。
         const missing = {title: "挂在不存在的上级下", edits: [{op: "create", name: "孤儿", kind: "物品", parent: "不存在的上级"}]};
         for (const id of [AGENT_TOOL_IDS.write, OBJECT_TOOL_IDS.edit]) {

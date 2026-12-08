@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 4 轮：故事编排可交互原型</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1280px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+h3 { margin: 0 0 8px; font-size: 16px; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.stack { display: grid; gap: 16px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+.narrow { max-width: 590px; }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.cand table { font-size: 14px; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 4 轮：故事编排可交互原型</h1>
+
+<section data-nbdev-question="r4-workbench" data-nbdev-type="confirm" data-nbdev-label="故事编排按这版原型的方向做">
+  <h2>故事编排按这版原型的方向做？</h2>
+  <p class="rec"><strong>推荐同意：主路径都能点通（选中看因果链、搜着接前因、场景里记一拍、拍板把设想转成计划、收编零散拍、切世界线、撤销），数据真的会变；细处可以在 Lab 里试着用，再逐条提。</strong></p>
+  <div class="stack">
+    <img class="shot" src="r4/wide.webp" alt="在看第 4 章：顶部全书章序标尺，前后章收进边缘槽，右侧未排章与设想">
+    <img class="shot" src="r4/selected.webp" alt="选中家长会上的旧部下：因果链亮起，底部是全书因果链条">
+    <div class="pair">
+      <img class="shot" src="r4/cause-picker.webp" alt="给便利店接前因：搜索场景，标出跨世界线与将构成倒置">
+      <img class="shot" src="r4/decide.webp" alt="拍板星瑾怎么认出哥哥：选候选、排入章节与主泳道">
+      <img class="shot" src="r4/inbox.webp" alt="待收编抽屉：零散拍指派章节、放进场景、标日常、合并成场景">
+      <img class="shot" src="r4/world-main.webp" alt="切到主线：只在重来的那个晚上的场景淡显">
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r4-medium" data-nbdev-type="confirm" data-nbdev-label="编辑区约 590 宽时按当前章单栏">
+  <h2>编辑区约 590 宽时按当前章单栏？</h2>
+  <p class="rec"><strong>推荐同意：只留当前章，剧情线成分隔头，前因、后果挂在场景上下，顶上翻章、标尺与倒置、待收编、设想三个数。</strong></p>
+  <img class="shot narrow" src="r4/medium.webp" alt="编辑区约 590 宽：第 4 章单栏">
+</section>
+
+<section data-nbdev-question="r4-inbox" data-nbdev-type="single" data-nbdev-recommend="loose">
+  <h2>待收编的数字数什么？</h2>
+  <p class="rec"><strong>推荐 A（原型就是这样做的）：写到第 200 章时，刚写的十几章都还没有后果，把悬尾算进来数字会常年挂着一大串；只数没归场景的拍，倒置另有一个警示数。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="loose" data-nbdev-label="A 只数没归场景的拍">
+      <h3>A 只数没归场景的拍</h3>
+      <table>
+        <tr><th>待收编（计数）</th><td>没归场景的拍</td></tr>
+        <tr><th>倒置（计数）</th><td>顶栏单独一个警示数</td></tr>
+        <tr><th>场景上的标记</th><td>未接因、悬尾，不计数</td></tr>
+      </table>
+    </div>
+    <div class="cand" data-nbdev-option="all" data-nbdev-label="B 照旧：未接因、无根、悬尾都算">
+      <h3>B 照旧：未接因、无根、悬尾都算</h3>
+      <table>
+        <tr><th>待收编（计数）</th><td>没归场景的拍，加未接因、无根、悬尾的场景</td></tr>
+        <tr><th>倒置（计数）</th><td>同左</td></tr>
+        <tr><th>场景上的标记</th><td>同左</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>原型里 Gemini 自己定的做法</h2>
+  <table>
+    <tr><th>做法</th><th>理由</th></tr>
+    <tr><td>顶部一条全书章序标尺，框出当前窗口，可拖动跳章；选中时标出前因、后果所在的章</td><td>几百章时不用横着翻</td></tr>
+    <tr><td>选中一场时，底部停一条单行的全书因果链条，点节点先预览再跳；跳过去后顶栏给“返回第 N 章”</td><td>查一次远处的前因不丢写作现场</td></tr>
+    <tr><td>接前因两条路：视野内拖锚点连线；远的按 L 搜索，标出“跨世界线”“将构成倒置”</td><td>近拖远搜</td></tr>
+    <tr><td>记一拍三处：场景里、本章零散拍行、顶栏速记（可写 @4 落到第 4 章）</td><td>闪过的半句话先记下</td></tr>
+    <tr><td>拍板时没选中的候选折进“已弃备选”，可以重拾</td><td>几十章后常把当初放弃的分支改头换面捡回来</td></tr>
+    <tr><td>场景卡合拢时留一行摘要；选中别章的场景只亮链、不展开拍</td><td>扫图时看得懂，点击查链时画面不跳</td></tr>
+    <tr><td>编辑区 1140 以下设想栏收成抽屉，800 以下当前章单栏</td><td>中等宽度时把宽度让给章</td></tr>
+    <tr><td>撤销与重做（Ctrl+Z），点泳道头可单线聚焦</td><td>编排时常试着挪</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>原型暴露的模型缺口（写 Spec 时处理）</h2>
+  <table>
+    <tr><th>缺口</th><th>例子</th></tr>
+    <tr><td>确定度记在场景还是拍上</td><td>跨章场景“前段已发生、后段计划”要两者都能表达</td></tr>
+    <tr><td>多层分叉</td><td>从“重来的那个晚上”再分出一条线时，哪些场景共用要按分叉点推出，不能用一个布尔值</td></tr>
+    <tr><td>跨世界线的前因缺原因</td><td>“记得那句话”是记忆带过去，还是道具留下来</td></tr>
+    <tr><td>跨章场景在各章里的顺序</td><td>一场戏跨第 4、5 章，第 5 章里它排在哪</td></tr>
+    <tr><td>决策挂哪条世界线、到期章要结构化、改判能撤回</td><td>同一个问题在两条线上拍板不同</td></tr>
+    <tr><td>空场景</td><td>先占住第 6 章、还没拆拍的场景，现在会掉进未排章</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>重新出稿再评审，范围从 t48 的全部前端扩大到剧情模型一起改（12-07、12-08）</li>
+    <li>剧情模型按第 2 轮草图：剧情线独立、场景与拍两级、场景可以跨章、前因可以跨世界线、确定度分已发生、计划、设想；互斥的设想就是一条待定决策（12-08）</li>
+    <li>故事编排与因果网是同一张图；以“在看”那一章为中心，远处的章收起，只有当前章展开拍；泳道按剧情线，世界线一次看一条（12-08）</li>
+    <li>第 3 轮主会话画的静态稿不用：只有外观、没考虑 UX；改由 Gemini 画可交互原型（12-08）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

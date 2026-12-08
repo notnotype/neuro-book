@@ -6,16 +6,21 @@
 
 import type {DelegatedRemoteAccess} from "@notnotype/nb-runtime/plugins";
 
-import type {CanonResult} from "nbook/plugins/canon/shared/contracts";
+import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contracts";
+import type {CanonInput, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
 
+import type {BinderNode, ChapterItem} from "@notnotype/nb-canon/schema";
+
+import type {AuthorDecisionCounts, AuthorDecisionItem} from "../core/author/decisions";
 import type {AuthorExperienceItem} from "../core/author/experience";
 import type {AuthorAttitude, AuthorGoal, AuthorHolder} from "../core/author/goals";
 import type {AuthorKnowing, AuthorName, PointRelated} from "../core/author/knowing";
 import type {AuthorLedgerRow, LedgerSegment} from "../core/author/ledger";
+import type {PlotLineSummary} from "../core/author/lines";
 import type {SecretRow, SecretSegment} from "../core/author/secrets";
+import type {WorkshopBeat, WorkshopCounts} from "../core/author/workshop";
 import {plotAuthorContract} from "../shared/author";
 import type {PlotAuthorInput, PlotAuthorMethod} from "../shared/author";
-
 /** 每个结果都带的：读取输入、实际读的线、名字表。 */
 export interface AuthorStamp {
     readonly version: number;
@@ -31,6 +36,14 @@ export interface AuthorPage<Item> extends AuthorStamp {
 }
 
 export interface AuthorOutputs {
+    readonly workshop: AuthorPage<WorkshopBeat> & {
+        readonly chapters: readonly ChapterItem[];
+        readonly groups: readonly BinderNode[];
+        readonly counts: WorkshopCounts;
+        readonly orphanedChapters: readonly {readonly chapter: string; readonly count: number}[];
+        readonly plotLines: readonly PlotLineSummary[];
+        readonly total: number;
+    };
     readonly person: AuthorStamp & {readonly person: string; readonly secrets: readonly AuthorKnowing[]; readonly others: readonly AuthorKnowing[]; readonly goals: readonly AuthorGoal[]; readonly attitudes: readonly AuthorAttitude[]};
     readonly point: AuthorStamp & {
         readonly point: string;
@@ -44,14 +57,19 @@ export interface AuthorOutputs {
         readonly relatedTotals: Readonly<Record<keyof PointRelated, number>>;
     };
     readonly secrets: AuthorPage<SecretRow & {readonly plansMore: number}> & {readonly counts: Readonly<Record<SecretSegment, number>>; readonly candidates: readonly string[]; readonly main: readonly string[]; readonly people: readonly string[]};
-    readonly plotLines: AuthorStamp & {readonly items: readonly string[]};
+    readonly plotLines: AuthorStamp & {readonly items: readonly string[]; readonly details: readonly PlotLineSummary[]};
     readonly goals: AuthorPage<AuthorHolder>;
     readonly ledger: AuthorPage<AuthorLedgerRow> & {readonly counts: Readonly<Record<LedgerSegment, number>>};
+    readonly decisions: AuthorPage<AuthorDecisionItem> & {readonly counts: AuthorDecisionCounts};
     readonly experience: AuthorPage<AuthorExperienceItem> & {readonly uncast: number};
 }
 
+/** 仅允许只读的 canon 远程方法（所有写入一律经 `CanonReads.write` 走窗口协调层）。 */
+export type CanonReadOnlyMethod = "object" | "entry" | "findEntries" | "status" | "preview" | "changes";
+
 export interface PlotAuthorClient {
     call<M extends PlotAuthorMethod>(method: M, input: PlotAuthorInput<M>): Promise<CanonResult<AuthorOutputs[M]>>;
+    canonRead<M extends CanonReadOnlyMethod>(method: M, input: CanonInput<M>): Promise<CanonResult<CanonOutputs[M]>>;
 }
 
 type Raw = {readonly ok: true; readonly value: unknown} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
@@ -65,6 +83,11 @@ export function createPlotAuthorClient(access: () => DelegatedRemoteAccess): Plo
             if (raw.ok) return {ok: true, value: raw.value as never};
             const inner = (raw.detail as {readonly code?: unknown} | undefined)?.code;
             return {ok: false, failure: {code: typeof inner === "string" ? inner : raw.code, ...(raw.detail === undefined ? {} : {detail: raw.detail})}};
+        },
+        canonRead: async (method, input) => {
+            const invoke = access().use(canonWorldContract)[method] as (input: unknown) => Promise<RemoteRaw>;
+            const raw = await invoke(input);
+            return fromRemote<CanonOutputs[typeof method]>(raw);
         },
     };
 }

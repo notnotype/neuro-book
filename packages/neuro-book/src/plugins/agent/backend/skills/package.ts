@@ -12,8 +12,12 @@ import type {SkillExternal, SkillProblem} from "../../shared/skills";
 
 export const SKILL_FILE = "SKILL.md";
 
-/** `name` 的写法：小写字母、数字与单个连字符，不以连字符开头或结尾。 */
-const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/**
+ * `name` 的写法：小写英文字母、数字、汉字与单个连字符，不以连字符开头或结尾。汉字只收统一汉字（`Unified_Ideograph`）：它们没有
+ * 第二种编码写法，名字与目录名按码点比较就够了；兼容汉字与统一汉字长得一样、码点不同，不收。放宽时仍须能由 `promptSkillTokens`
+ * 原样读回。
+ */
+const NAME_PATTERN = /^[a-z0-9\p{Unified_Ideograph}]+(?:-[a-z0-9\p{Unified_Ideograph}]+)*$/u;
 const NAME_MAX = 64;
 const DESCRIPTION_MAX = 1024;
 const COMPATIBILITY_MAX = 500;
@@ -77,7 +81,7 @@ export async function readSkillPackage(directory: string, folder: string): Promi
     if (!isRecord(data)) return {ok: false, problem: {code: "frontmatter-unreadable", detail: "frontmatter is not a mapping"}};
     const name = data.name;
     if (name === undefined || name === null || name === "") return {ok: false, problem: {code: "field-missing", field: "name"}};
-    if (typeof name !== "string" || name.length > NAME_MAX || !NAME_PATTERN.test(name)) return {ok: false, problem: {code: "field-invalid", field: "name"}};
+    if (typeof name !== "string" || length(name) > NAME_MAX || !NAME_PATTERN.test(name)) return {ok: false, problem: {code: "field-invalid", field: "name"}};
     if (name !== folder) return {ok: false, problem: {code: "name-mismatch", name}};
     const description = data.description;
     if (description === undefined || description === null || description === "") return {ok: false, problem: {code: "field-missing", field: "description"}};

@@ -18,7 +18,33 @@ const At = {position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mod
 /** 列表的一页（同 canon.project 输出 18）：一页至多 200 条。 */
 const Page = {cursor: Type.Optional(Type.String()), limit: Type.Optional(Type.Integer({minimum: 1, maximum: 200}))};
 
+const WorkshopCarrierSchema = Type.Union([
+    Type.Object({kind: Type.Literal("prehistory")}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("unscheduled")}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("orphaned")}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("chapter"), chapter: Type.String({minLength: 1})}, {additionalProperties: false}),
+]);
+
+const DecisionAboutFilterSchema = Type.Object({
+    kind: Type.Union([Type.Literal("entry"), Type.Literal("change"), Type.Literal("chapter"), Type.Literal("decision")]),
+    id: Type.String({minLength: 1}),
+}, {additionalProperties: false});
+
 const methods = {
+    /** 双树故事编排工作台有界视图（plot/author-ui.md 输出 7–9）：卷章承载树、全量有效图因果计数与分页轻量摘要拍。 */
+    workshop: {
+        input: Type.Object({
+            ...At,
+            carrier: Type.Optional(WorkshopCarrierSchema),
+            plotline: Type.Optional(Type.String({minLength: 1})),
+            causal: Type.Optional(Type.Union([Type.Literal("unlinked"), Type.Literal("rootless"), Type.Literal("dangling"), Type.Literal("inverted")])),
+            includeInactive: Type.Optional(Type.Boolean()),
+            ...Page,
+        }),
+        output: Out,
+        effect: "read",
+        errors,
+    },
     /** 人物页：他的知情（plot/knowledge.md 输出 16）、目标与态度（plot/goals.md 输出 6）。 */
     person: {input: Type.Object({person: Type.String(), ...At}), output: Out, effect: "read", errors},
     /** 秘密的“谁知道”（plot/knowledge.md 输出 15）。 */
@@ -44,13 +70,25 @@ const methods = {
         effect: "read",
         errors,
     },
-    /** 侧栏的剧情线（plot/author-ui.md 输出 1）：种类为“剧情线”的条目，按条目树的顺序。 */
+    /** 待定与约束决策列表（plot/author-ui.md 输出 14–15）：按紧迫度排序并分页。 */
+    decisions: {
+        input: Type.Object({
+            ...At,
+            segment: Type.Optional(Type.Union([Type.Literal("pending"), Type.Literal("decided"), Type.Literal("closed"), Type.Literal("all")])),
+            status: Type.Optional(Type.Union([Type.Literal("pending"), Type.Literal("decided"), Type.Literal("superseded"), Type.Literal("dropped")])),
+            about: Type.Optional(DecisionAboutFilterSchema),
+            ...Page,
+        }),
+        output: Out,
+        effect: "read",
+        errors,
+    },
+    /** 剧情线列表（plot/author-ui.md 输入表）：种类为“剧情线”的条目，含 `plotline` 字段与节拍数。 */
     plotLines: {input: Type.Object({...At}), output: Out, effect: "read", errors},
-    /** 作者用的经历（plot/knowledge.md 输出 17）：从新到旧分页。 */
-    experience: {input: Type.Object({person: Type.String(), ...At, ...Page}), output: Out, effect: "read", errors},
+    /** 作者用的经历（plot/knowledge.md 输出 17）：从新到旧分页；无章作品未传 `position` 或传 `includePrehistory: true` 时涵盖前史。 */
+    experience: {input: Type.Object({person: Type.String(), ...At, includePrehistory: Type.Optional(Type.Boolean()), ...Page}), output: Out, effect: "read", errors},
 } as const;
 
-export const plotAuthorContract = defineRemoteService({id: "nbook.plot/author", version: 1, provider: "project", callers: ["browser"], methods, events: {}});
-
+export const plotAuthorContract = defineRemoteService({id: "nbook.plot/author", version: 1, provider: "project", callers: ["browser", "server"], methods, events: {}});
 export type PlotAuthorMethod = keyof typeof methods;
 export type PlotAuthorInput<M extends PlotAuthorMethod> = Static<(typeof methods)[M]["input"]>;

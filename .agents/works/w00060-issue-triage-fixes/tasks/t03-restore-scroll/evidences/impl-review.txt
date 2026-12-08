@@ -1,0 +1,84 @@
+# w00060 t03 实现审查（37dbe2f7d..20d562744）
+
+（逐条追加，最终排序见文末清单）
+
+## R1 [重要][测试] “关着时文件变短，停在末尾”空过
+位置：packages/neuro-book/e2e/editor-positions.e2e.ts:192-195
+现象：文件改成 `lines(8)`，整份都在视野里；断言只看“第 8 行可见”。
+为什么是问题：不管取没取记录、夹没夹到末尾、甚至恢复逻辑整段删掉，第 8 行都可见。场景 55 的“停在末尾”没有被测到。富文本 `revealBlock` 的“超出取最后一块”（MarkdownControl.vue 的 `Math.min(top, childCount)`）没有任何用例。
+核实：读代码即得（Monaco 视野远高于 8 行，`scrollBeyondLastLine:false`）。变异：删掉 MonacoControl 里两处 fresh 定位，这一段仍应通过。
+改法：缩到“大于一屏、小于记下的顶端行号”（先滚到约 200 行，再缩到 100 行），断言末行可见且第 1 行不在视野；富文本补一条同样的。
+
+## R2 [建议][测试] session 的“等位置记录读完”没有测试
+位置：packages/neuro-book/src/plugins/editor/web/session.ts:104-105；session.test.ts:104
+现象：session.test.ts 只传 `createPositionsStore: null`。
+为什么是问题：新增了编辑器区的启动门槛，“没读完不建”“读不了照样建”两条都没有断言；删掉 settled 里新增的半句，单测全过；写错成只等 ready 之外的条件导致界面一直不出来也只有 e2e 兜底。
+核实：grep createPositionsStore 的测试。
+改法：session.test.ts 仿 tabs 记录补两例（延迟打开、打开失败）。
+
+## R3 [建议][记录] 一次写失败或结果不确定后，本窗口之后的位置都不再落盘，且无诊断
+位置：web/positions-record.ts:52（`void positions.commit`）；shared/store/persisted.ts `#pause`
+现象：队首 failed/unknown 后队列暂停，后续 put 只改 display 并排队；编辑器从不 retry/discard（tabs-record 有 recover 出口）。`failed` 结果不记诊断，只在停止时记 `store.intents-cancelled`。
+为什么是问题：例如保存时 RPC 断线得到 unknown-outcome，之后关掉的标签在刷新后全部丢位置。editor.recent 是同一写法（既有模式）。
+核实：读 persisted.ts：`#pump` 只发 `state === "queued"` 的队首。
+改法：put 里 commit 结果为 failed/unknown 时 `discardAll()`（位置可丢），或至少记一条诊断；或明写为已知限制。
+
+## R4 [重要][正确性] 刷新后恢复、从没显示过的标签一关，记下的视野顶端被只有光标的条目盖掉
+位置：packages/neuro-book/src/plugins/editor/web/area.ts:390-397（keepPosition）
+现象：keepPosition 以“光标和顶端都没有”当作“从没显示过”。但会话恢复的标签在 `restoredFile`（groups/groups.ts）里就带着 `editor.tabs` 的光标，`tops` 只在内存里、刷新后是空的。于是没激活过就关掉（关闭按钮、关闭其他、关闭右侧、全部关闭）时 `put({cursor})`，整条替换掉原来带 `top` 的记录。
+为什么是问题：次序“关 A（光标在开头、看到第 50 段）→ 重新打开（回到第 50 段）→ 刷新页面，A 不是活动标签 → 不点它直接关掉 → 再打开”会回到开头，用户最后一次看到的位置丢了。注释“两样都没有（从没显示过）时不写，留着以前记的”对恢复出来的标签不成立。area.test 的“从没显示过”只造了没有光标的新标签。
+核实：从代码推断（restoredFile 带 cursor；keepPosition 无其他判断；positions.put 整条替换），未跑用例。可在 area.test 里用 reopen（initial 快照）加预置 positions 复现。
+改法：按“有没有建过绑定”判断是否显示过（`!bindings.has(tab.id)` 且 tops 里没有就不写；控件回收后绑定仍在），并补恢复标签的用例。
+
+## R5 [建议][测试] 源码编辑器只测了“刷新后重新打开”，没测同一会话内关掉再打开与预览替换
+位置：packages/neuro-book/e2e/editor-positions.e2e.ts:163-196
+现象：同一会话里 Monaco 已加载，控件常在文档读完前就挂上；绑定到达时外层 `v-show` 还没生效（vShow 在 updated 钩子里改 display，控件的 sync watch 先跑），`setScrollTop` 作用在 5×5 的编辑器上。作者只为富文本加了 nextTick，源码路径靠 Monaco 重排时保持首行。
+核实：单独用 monaco-editor 0.55.1 min 构建加 headless Chrome 做了探针（/home/notnotype/.claude/jobs/638021da/tmp/review-t03-impl/probe.mjs，wordWrap 开）：隐藏时 setScrollTop 到第 150 行，显示后首行仍是 150，长行折行时同样。所以目前没发现缺陷，但这条依赖没有任何注释或用例守着。
+改法：e2e 场景 55 加一次“不刷新直接重新打开”（最好含折行长行）；MonacoControl 定位处写一句“隐藏时设的滚动位置由 Monaco 按首行保持”。
+
+## R6 [建议][文档] 两个控件的同名说明没跟上
+位置：markdown/web/components/MarkdownControl.md:39、50、51；editor/web/components/MonacoControl.md:39、43
+现象：说明仍写“第一次建编辑状态、标签记着光标时……滚到它/滚到中间”，没有 `binding.top`/`rememberTop`、“有顶端位置时不滚到光标”、“富文本 focus() 不滚动”。
+为什么是问题：组件说明是改控件前的必读合同，现在与行为相反的一句仍在。
+核实：grep 两份 .md，diff 范围内没有改动。
+改法：随本次提交各补两句。
+
+## 更正
+R4 的严重程度由“重要”改为“建议”：路径较窄（要刷新页面、该标签不是活动标签、不激活就关掉），后果是回到光标处而不是上次看到的位置；改法一行，仍值得改。
+
+## 发现清单（按影响排序）
+1. R1 [重要] e2e“文件变短停在末尾”空过（8 行整份可见）；富文本超出取末块无用例。e2e/editor-positions.e2e.ts:192-195
+2. R4 [建议] 刷新后没显示过的恢复标签一关，用只有光标的条目盖掉带视野顶端的记录。web/area.ts:390-397
+3. R3 [建议] editor.positions 一次写失败/结果不确定后本窗口不再落盘，且无诊断。web/positions-record.ts:52
+4. R2 [建议] session“等位置记录读完/读不了照样建”没有测试。web/session.ts:104-105
+5. R5 [建议] 源码编辑器同会话重开路径无用例（探针未发现缺陷）。e2e/editor-positions.e2e.ts:163-196
+6. R6 [建议] MarkdownControl.md、MonacoControl.md 没更新。
+
+## 未发现问题的方面
+- 重点 1（focus() 不再滚动）：在 src/plugins 里查了 handle.focus() 的调用方：area.ts 的 pendingReveal（关闭、移动、拆分、移到浮窗、activate focusView、恢复会话、reveal end/cursor）、EditorGroup.returnFocus（面包屑 Escape）、命令 nbook.editor.focus。恢复与拆分靠 enter 里的 revealCursor；移动不重建控件（nb-layout 内容项按标签留着）；revealEnd、revealHeading、工具栏与菜单走 Tiptap 缺省 focus，未变；revealRange 不经 handle.focus；别的插件只经 nbook.editor.open 打开。变化只有一处可见：面包屑选当前组已开着的文件时不再滚到光标，与输出 10 一致。
+  旁注（原有行为，非本次引入，未实测）：revealRange 先派发 scrollIntoView 后 view.focus()，按作者本次发现的 ProseMirror 行为，页面选区在编辑器外时“定位”不会滚；调换两行顺序即可。
+- 重点 2：nextTick 定位早于 pendingReveal 的 clock.schedule(0)；revealEnd 不会被盖；继续写作的新标签不取记录；绑定换掉时 `bound !== binding` 放弃。未发现问题。
+- 重点 3：Monaco 换模型途中 bound 为空；富文本卸载、换绑定后不上报；rememberTop 经 current() 挡掉过时绑定；折行时首行换算正确。折叠区只读代码、未实测。
+- 重点 4：标签移除只经 groups.remove（close、closeWithin、换编辑器并到已有标签）与预览替换；记与不记符合计划；tops 随 dropTabState/dropEditorState 释放。
+- 重点 5：地址路径上限 4096 字节，50 条在 256 KiB 内；读失败、记录损坏时编辑器区照样建。
+- area.test.ts 输出 74 的否定断言按读代码不是空过（未做变异运行）；positions.test.ts 与声称一致。
+- 未跑构建、e2e 与单测。
+
+## R7 [建议][代码质量] closeOne 连着找两次标签，原因没写
+位置：packages/neuro-book/src/plugins/editor/web/area.ts:861-865
+现象：`closing = find(tabId)` → `captureCursor` → `current = find(tabId)`，中间没有 await，读起来像多余的一次。
+为什么是问题：第二次是必需的（`setCursor` 换掉了标签对象，不重取就记到旧光标），下一个改动者很容易把它合掉；`keepPosition` 依赖这一点而代码里看不出。
+改法：加一句注释说明原因。同类：web/positions-record.ts 的 `EditorPositions` 注释“记录读完之前 get 取不到”可顺手补上调用方的做法（编辑器区等读完才建）。
+
+## 请主会话跑（本审查只读，没做）
+变异检查，各改一处、跑对应用例、改回：
+- a. MarkdownControl 的 `focus` 改回 `editor?.commands.focus()`：预期 e2e 第二条（关掉旁边的标签后不跳回光标）失败。
+- b. 删掉 keepPosition 里“两样都没有就不写”那一行：预期 area.test 输出 74 第三例失败。
+- c. 去掉 open 里的 `!before.has(tab.id)`：预期第二例的 `not.toHaveProperty("cursor")` 失败。
+- d. 删掉 MonacoControl 的两处 fresh 定位：预期 R1 那一段照样通过（证实空过）。
+手动看一次（未验证）：长 Markdown、光标停在中段，向右拆分，新组里光标应可见。富文本拆分后现在只靠 enter 里量一次（旧路径还有 Tiptap 聚焦后的滚动）。按 useContentLayer.bodyStyle 与 editor-area.e2e“新组一开始就是最终宽度”推断没问题；在 editor-area、markdown-editing 两份 e2e 里搜拆分与 toBeInViewport，没搜到断言拆分后光标可见的用例。
+因此上文“未发现问题的方面”里“拆分靠 revealCursor”一项按“未实测”看。
+
+## 结论
+没有阻断合入的问题。R1 修好之前，那段 e2e 不能当作场景 55“文件变短停在末尾”的证据写进 Spec。
+清单补充：7. R7 [建议] closeOne 两次 find 的原因没写。web/area.ts:861-865

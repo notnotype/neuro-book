@@ -230,10 +230,10 @@ describe("plot.brief 输出 7、8、10：称谓、伏笔、读者已知", () => 
         const w = new PlotWorld(CHAPTERS);
         const withAttitude = {init: {name: "星瑾", aliases: [], summary: "", text: [], data: {
             know: {type: COMPONENT_IDS.knowing, version: 1, enabled: true, fields: {知情: [], 听过的说法: null}},
-            att: {type: COMPONENT_IDS.attitude, version: 1, enabled: true, fields: {态度: []}},
+            rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: []}},
         }}};
         const [jin, brother, stranger] = [w.person("星瑾", withAttitude), w.person("哥哥"), w.person("路人")];
-        w.change(chapter("ch1"), {patches: [{op: "listAdd", at: {entry: jin, path: "att.态度"}, value: {id: brother, 态度: "冷淡", 称呼: "阿哥"}}]});
+        w.change(chapter("ch1"), {patches: [{op: "listAdd", at: {entry: jin, path: "rel.关系"}, value: {id: brother, 态度: "冷淡", 称呼: "阿哥"}}]});
         w.change(chapter("ch2"), {cast: [{who: jin, role: "present"}, {who: stranger, role: "present"}]});
         w.change(chapter("ch5"), {kind: "plan", text: "三人一起", cast: [{who: jin, role: "present"}, {who: brother, role: "present"}, {who: stranger, role: "present"}, {label: "挑夫", role: "present"}]});
         const result = brief(w, "ch5", {instruction: instruction("ch5", {pov: {kind: "entry", id: jin}, povMode: "first"})});
@@ -462,13 +462,13 @@ describe("plot.brief 输出 2、4：本章计划与隐秘目标的写法", () =>
         const brother = w.person("哥哥");
         const stranger = w.person("路人");
         const draft = drafts.person("tmp:j", "星瑾");
-        const jin = w.publish([{ref: {kind: "entry", id: "tmp:j"}, after: {...draft, init: {...draft.init, data: {...draft.init.data, att: {type: COMPONENT_IDS.attitude, version: 1, enabled: true, fields: {态度: []}}}}}}])["tmp:j"]!;
-        w.change(chapter("ch3"), {patches: [{op: "listAdd", at: {entry: jin, path: "att.态度"}, value: {id: brother, 态度: "冷淡"}}]});
-        w.change(chapter("ch4"), {kind: "plan", text: "松动", cast: [{who: jin, role: "present"}], patches: [{op: "note", at: {entry: jin, path: `att.态度[${brother}].态度`}, value: "略松动"}]});
-        w.change(chapter("ch4", 20), {kind: "plan", text: "认识路人", cast: [{who: jin, role: "present"}], patches: [{op: "listAdd", at: {entry: jin, path: "att.态度"}, value: {id: stranger, 态度: "戒备"}}]});
+        const jin = w.publish([{ref: {kind: "entry", id: "tmp:j"}, after: {...draft, init: {...draft.init, data: {...draft.init.data, rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: []}}}}}}])["tmp:j"]!;
+        w.change(chapter("ch3"), {patches: [{op: "listAdd", at: {entry: jin, path: "rel.关系"}, value: {id: brother, 态度: "冷淡"}}]});
+        w.change(chapter("ch4"), {kind: "plan", text: "松动", cast: [{who: jin, role: "present"}], patches: [{op: "note", at: {entry: jin, path: `rel.关系[${brother}].态度`}, value: "略松动"}]});
+        w.change(chapter("ch4", 20), {kind: "plan", text: "认识路人", cast: [{who: jin, role: "present"}], patches: [{op: "listAdd", at: {entry: jin, path: "rel.关系"}, value: {id: stranger, 态度: "戒备"}}]});
         const plan = section(brief(w, "ch4"), "plan");
         expect(plan).toContain("星瑾对哥哥的态度：冷淡 → ");
-        expect(plan).toContain("星瑾的态度：加上路人（态度：戒备）");
+        expect(plan).toContain("星瑾的关系：加上路人（态度：戒备）");
         expect(plan).not.toContain('"id"');
     });
 
@@ -489,7 +489,7 @@ describe("plot.brief 输出 2、4：本章计划与隐秘目标的写法", () =>
 describe("plot.brief 晋升前补的用例：读哪个位置、在场的人、称谓、伏笔、决策、涉及条目", () => {
     const attitudePerson = (w: PlotWorld, name: string) => {
         const draft = drafts.person(`tmp:att-${name}`, name);
-        return w.publish([{ref: {kind: "entry", id: draft.id}, after: {...draft, init: {...draft.init, data: {...draft.init.data, att: {type: COMPONENT_IDS.attitude, version: 1, enabled: true, fields: {态度: []}}}}}}])[draft.id]!;
+        return w.publish([{ref: {kind: "entry", id: draft.id}, after: {...draft, init: {...draft.init, data: {...draft.init.data, rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: []}}}}}}])[draft.id]!;
     };
 
     test("输出 2、14：写作指示的时间方式是补叙某处安放时，涉及条目的样子读那一章章首，不读本章", () => {
@@ -538,9 +538,9 @@ describe("plot.brief 晋升前补的用例：读哪个位置、在场的人、�
         w.goal("躲开哥哥", jin, {状态: "blocked"});
         w.goal("已经办成的事", jin, {状态: "achieved"});
         w.change(chapter("ch1"), {patches: [
-            {op: "listAdd", at: {entry: jin, path: "att.态度"}, value: {id: brother, 态度: "冷淡"}},
-            {op: "listAdd", at: {entry: jin, path: "att.态度"}, value: {id: watch, 态度: "舍不得"}},
-            {op: "listAdd", at: {entry: jin, path: "att.态度"}, value: {id: passerby, 态度: "戒备"}},
+            {op: "listAdd", at: {entry: jin, path: "rel.关系"}, value: {id: brother, 态度: "冷淡"}},
+            {op: "listAdd", at: {entry: jin, path: "rel.关系"}, value: {id: watch, 态度: "舍不得"}},
+            {op: "listAdd", at: {entry: jin, path: "rel.关系"}, value: {id: passerby, 态度: "戒备"}},
         ]});
         w.change(chapter("ch5"), {kind: "plan", text: "兄妹看表", cast: [{who: jin, role: "present"}, {who: brother, role: "present"}], patches: [setState(watch, "停了")]});
         const people = section(brief(w, "ch5"), "people");

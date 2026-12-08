@@ -35,7 +35,7 @@ function withText(w: PlotWorld, draft: Entry, blocks: string[]): string {
 /** 带态度表的人物。 */
 function attitudePerson(w: PlotWorld, name: string): string {
     const draft = drafts.person(`tmp:a${name}`, name);
-    return w.publish([{ref: {kind: "entry", id: draft.id}, after: {...draft, init: {...draft.init, data: {...draft.init.data, att: {type: COMPONENT_IDS.attitude, version: 1, enabled: true, fields: {态度: []}}}}}}])[draft.id]!;
+    return w.publish([{ref: {kind: "entry", id: draft.id}, after: {...draft, init: {...draft.init, data: {...draft.init.data, rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: []}}}}}}])[draft.id]!;
 }
 function remove(w: PlotWorld, id: string): void {
     w.publish([{ref: {kind: "entry", id}, after: {...structuredClone(w.world.data.entries.get(id)!), deleted: true}}]);
@@ -57,7 +57,7 @@ function lordInDisguise(level: "secret" | "topSecret" = "topSecret") {
     const mask = w.person("灰袍客", {sameAs: lord});
     const unmask = w.point("灰袍客就是王爷", lord, {保密: level, 揭穿: {ref: mask}});
     const guilt = w.point("王爷毒死了先帝", lord, {保密: "topSecret", 表现: "提到宫里就岔开"});
-    w.change(chapter("ch2"), {patches: [addRow(lord, guilt, {程度: "knows"}), addRow(lord, unmask, {程度: "knows"}), {op: "listAdd", at: {entry: guard, path: "att.态度"}, value: {id: lord, 态度: "崇敬", 称呼: "殿下"}}]});
+    w.change(chapter("ch2"), {patches: [addRow(lord, guilt, {程度: "knows"}), addRow(lord, unmask, {程度: "knows"}), {op: "listAdd", at: {entry: guard, path: "rel.关系"}, value: {id: lord, 态度: "崇敬", 称呼: "殿下"}}]});
     return {w, lord, guard, mask, unmask, guilt};
 }
 
@@ -239,7 +239,7 @@ describe("brief 输出 16：两轮计划审查的复现", () => {
 
     test("P2 第 2 条：作者文字按条目选出对用马甲的人那一行：那一块扣下", () => {
         const {w, lord, guard, mask} = lordInDisguise();
-        const note = withText(w, drafts.thing("tmp:n", "卫兵的日记"), [`卫兵见到<V entry="${guard}" of="att.态度[${lord}].称呼" />就下跪。`, "日记写到一半。"]);
+        const note = withText(w, drafts.thing("tmp:n", "卫兵的日记"), [`卫兵见到<V entry="${guard}" of="rel.关系[${lord}].称呼" />就下跪。`, "日记写到一半。"]);
         w.change(chapter("ch4"), {kind: "plan", text: "灰袍客进了酒馆", cast: [present(guard), {who: lord, as: mask, role: "present"}], patches: [setState(note, "翻开")]});
         const result = brief(w, "ch4");
         expect(section(result, "appearance")).toContain(fixed.WITHHELD_BLOCK);
@@ -340,7 +340,7 @@ describe("brief 输出 16：变异检查补的用例", () => {
             const guard = w.person("卫兵");
             const mask = w.person("灰袍客", {sameAs: lord});
             w.point("灰袍客就是王爷", lord, {保密: level, 揭穿: {ref: mask}});
-            w.change(chapter("ch4"), {kind: "plan", text: "盯着卫兵", cast: [present(guard), {who: lord, as: mask, role: "present"}], patches: [{op: "listAdd", at: {entry: lord, path: "att.态度"}, value: {id: guard, 态度: "提防"}}]});
+            w.change(chapter("ch4"), {kind: "plan", text: "盯着卫兵", cast: [present(guard), {who: lord, as: mask, role: "present"}], patches: [{op: "listAdd", at: {entry: lord, path: "rel.关系"}, value: {id: guard, 态度: "提防"}}]});
             const plan = section(brief(w, "ch4"), "plan");
             expect(plan).not.toContain("王爷");
             if (level === "secret") expect(plan).toContain("灰袍客的");
@@ -431,7 +431,7 @@ describe("brief 输出 16：实现审查（第一轮）的复现", () => {
 
     test("第 7 条：本章计划改卫兵对王爷那一行（王爷这一场用马甲、卫兵不认得他）：不写这一行", () => {
         const {w, lord, guard, mask} = lordInDisguise();
-        w.change(chapter("ch4"), {kind: "plan", text: "卫兵改口", cast: [present(guard), {who: lord, as: mask, role: "present"}], patches: [{op: "set", at: {entry: guard, path: `att.态度[${lord}].称呼`}, value: "主公"}]});
+        w.change(chapter("ch4"), {kind: "plan", text: "卫兵改口", cast: [present(guard), {who: lord, as: mask, role: "present"}], patches: [{op: "set", at: {entry: guard, path: `rel.关系[${lord}].称呼`}, value: "主公"}]});
         const result = brief(w, "ch4");
         noLeak(result, "殿下", "主公", "王爷");
     });
@@ -471,7 +471,7 @@ describe("brief 输出 16：实现审查（第一轮）的复现", () => {
 describe("brief 输出 16：实现审查（第二轮）的复现", () => {
     test("第 1 条：本章计划整张换掉卫兵的态度表：以身份不给写手的王爷为键的那一行不写", () => {
         const {w, lord, guard, mask} = lordInDisguise();
-        w.change(chapter("ch4"), {kind: "plan", text: "卫兵改口", cast: [present(guard), {who: lord, as: mask, role: "present"}], patches: [{op: "set", at: {entry: guard, path: "att.态度"}, value: [{id: lord, 态度: "敬畏", 称呼: "主公"}]}]});
+        w.change(chapter("ch4"), {kind: "plan", text: "卫兵改口", cast: [present(guard), {who: lord, as: mask, role: "present"}], patches: [{op: "set", at: {entry: guard, path: "rel.关系"}, value: [{id: lord, 态度: "敬畏", 称呼: "主公"}]}]});
         noLeak(brief(w, "ch4"), "殿下", "主公", "敬畏", "王爷");
     });
 
@@ -549,11 +549,29 @@ describe("brief 输出 16：实现审查（第三轮）的复现", () => {
         noLeak(result, "铲除奸相", "王爷");
     });
 
-    test("第 3 条：身份给了写手、卫兵不认得他：本章计划整张换掉卫兵的态度表，对王爷那一行不写", () => {
+    test("第 3 条：身份给了写手、卫兵不认得他：本章计划整张换掉卫兵的态度表，对王爷那一行不写；默认样子段也过滤主人不认得的关系行", () => {
         const {w, lord, guard, mask} = lordInDisguise("secret");
-        w.change(chapter("ch4"), {kind: "plan", text: "卫兵改口", cast: [present(guard), {who: lord, as: mask, role: "present"}], patches: [{op: "set", at: {entry: guard, path: "att.态度"}, value: [{id: lord, 态度: "敬畏", 称呼: "主公"}]}]});
-        const plan = section(brief(w, "ch4"), "plan");
+        w.change(chapter("ch3"), {patches: [{op: "set", at: {entry: guard, path: `rel.关系[${lord}].关系`}, value: "君臣"}, {op: "set", at: {entry: guard, path: `rel.关系[${lord}].备注`}, value: "护卫"}]});
+        w.change(chapter("ch4"), {kind: "plan", text: "卫兵改口", cast: [present(guard), {who: lord, as: mask, role: "present"}], patches: [{op: "set", at: {entry: guard, path: "rel.关系"}, value: [{id: lord, 态度: "敬畏", 称呼: "主公"}]}]});
+        const result = brief(w, "ch4");
+        const plan = section(result, "plan");
         for (const word of ["殿下", "主公", "敬畏"]) expect(plan).not.toContain(word);
+        const appearance = section(result, "appearance");
+        for (const word of ["崇敬", "殿下", "主公", "敬畏", "君臣", "护卫"]) expect(appearance).not.toContain(word);
+    });
+
+    test("brief.md 输出 13：默认样子段对 rel.关系 无条件只投影关系与备注，绝不泄露态度/起因/称呼（即使目标不在场）", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const jin = attitudePerson(w, "星瑾");
+        const brother = w.person("哥哥");
+        const cause = w.point("秘密起因", brother, {保密: "secret"});
+        w.change(chapter("ch2"), {patches: [{op: "listAdd", at: {entry: jin, path: "rel.关系"}, value: {id: brother, 关系: "兄妹", 备注: "同住", 态度: "暗中怨恨", 起因: {ref: cause}, 称呼: "臭哥哥"}}]});
+        // 哥哥不在本章，仅星瑾在场。
+        w.change(chapter("ch4"), {kind: "plan", text: "星瑾独自出门", cast: [present(jin)]});
+        const appearance = section(brief(w, "ch4"), "appearance");
+        expect(appearance).toContain("兄妹");
+        expect(appearance).toContain("同住");
+        for (const leaked of ["暗中怨恨", "秘密起因", "臭哥哥"]) expect(appearance).not.toContain(leaked);
     });
 
     test("第 4 条：别的条目的正文写到身份不给写手的他（<Ref> 或以他为键的行）：那一块整块扣下", () => {

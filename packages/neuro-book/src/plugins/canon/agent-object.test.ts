@@ -56,13 +56,15 @@ async function call(run: Awaited<ReturnType<typeof agentScene>>["run"], id: stri
 const scene = (project: string | null = "book") => agentScene(tmp, harnesses, project);
 
 describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
-    it("声明：插件描述登记对象 canon；六个方法都是它的方法、只从代码里调；查是读、改是写；改法说明里没有剧情意图与 canon_read", () => {
-        const object = descriptor.contributions!.find((item) => item.capability === "agent.evalObjects") as {declaration: {name: string; docs: string}} | undefined;
+    it("声明：插件描述登记对象 canon（可扩展）；十一个方法都是它的方法、只从代码里调；查是读、改是写；改法说明里没有剧情意图与 canon_read", () => {
+        const object = descriptor.contributions!.find((item) => item.capability === "agent.evalObjects") as {declaration: {name: string; docs: string; extensible?: boolean}} | undefined;
         expect(object?.declaration.name).toBe(CANON_OBJECT);
+        expect(object?.declaration.extensible).toBe(true);
         expect(object?.declaration.docs).toContain("version");
         const methods = CANON_OBJECT_CONTRIBUTIONS.map((item) => item.declaration as unknown as Declared);
         expect(methods.map((method) => [method.global.object, method.global.method, method.effect])).toEqual([
             ["canon", "query", "read"], ["canon", "get", "read"], ["canon", "schema", "read"], ["canon", "history", "read"], ["canon", "edit", "write"], ["canon", "revert", "write"],
+            ["canon", "chapters", "read"], ["canon", "changes", "read"], ["canon", "writeChanges", "write"], ["canon", "decisions", "read"], ["canon", "writeDecisions", "write"],
         ]);
         expect(methods.every((method) => method.providerName === undefined)).toBe(true);
         // 工具 id、并发、组与给所有会话：读的方法可以并发，写的方法独占。
@@ -72,6 +74,8 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         })).toEqual([
             ["nbook.canon.query", "shared", "设定", true], ["nbook.canon.get", "shared", "设定", true], ["nbook.canon.schema", "shared", "设定", true],
             ["nbook.canon.history", "shared", "设定", true], ["nbook.canon.edit", "exclusive", "设定", true], ["nbook.canon.revert", "exclusive", "设定", true],
+            ["nbook.canon.chapters", "shared", "设定", true], ["nbook.canon.changes", "shared", "设定", true], ["nbook.canon.writeChanges", "exclusive", "设定", true],
+            ["nbook.canon.decisions", "shared", "设定", true], ["nbook.canon.writeDecisions", "exclusive", "设定", true],
         ]);
         const edit = declared(OBJECT_TOOL_IDS.edit).description;
         expect(edit).toContain("listAdd");

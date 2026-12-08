@@ -347,20 +347,24 @@ describe("各方案对 Agent 的权限", () => {
     test("输出 15：skills:// 的根列出 Skill 目录并标出能不能 $；挂载点是 Skill 的目录，能读、能列、能取真实路径，只读", async () => {
         const w = await world();
         const {resources} = await open(w);
-        const directory = join(w.stateRoot, "user", "skills", "style-guide");
-        await mkdir(directory, {recursive: true});
-        await writeFile(join(directory, "SKILL.md"), "---\nname: style-guide\ndescription: 按本书的文风改写\n---\n\n正文\n");
+        const name = "文风指南";
+        const directory = join(w.stateRoot, "user", "skills", name);
+        const address = `skills://user.${name}`;
+        await mkdir(join(directory, "references"), {recursive: true});
+        await writeFile(join(directory, "references", "对白.md"), "对白规范");
+        await writeFile(join(directory, "SKILL.md"), `---\nname: ${name}\ndescription: 按本书的文风改写\n---\n\n正文\n`);
         // 目录的重扫按宿主时钟防抖，场地的时钟是手动的：等文件事件到的同时推时钟。
         const listed = await waitUntil("Skill 出现在根里", async () => {
             w.settings.clock.advance(1_000);
             const result = await resources.list("skills://");
             return result.ok && "kind" in result.value && result.value.entries.length > 0 ? result.value : undefined;
         }, {timeoutMs: 10_000});
-        expect(listed.entries).toEqual([{name: "user.style-guide", title: "style-guide", address: "skills://user.style-guide", meta: {status: "可用", description: "按本书的文风改写", invoke: "不在白名单"}}]);
-        expect(await textOf(resources.read("skills://user.style-guide/SKILL.md"))).toContain("正文");
-        expect(await resources.readPath("skills://user.style-guide/SKILL.md")).toMatchObject({ok: true, value: {path: join(await realpath(w.stateRoot), "user", "skills", "style-guide", "SKILL.md")}});
+        expect(listed.entries).toEqual([{name: `user.${name}`, title: name, address, meta: {status: "可用", description: "按本书的文风改写", invoke: "不在白名单"}}]);
+        expect(await textOf(resources.read(`${address}/SKILL.md`))).toContain("正文");
+        expect(await textOf(resources.read(`${address}/references/对白.md`))).toContain("对白规范");
+        expect(await resources.readPath(`${address}/SKILL.md`)).toMatchObject({ok: true, value: {path: join(await realpath(w.stateRoot), "user", "skills", name, "SKILL.md")}});
         // 与 docs:// 一样：方案本身只读。
-        expect(await resources.write("skills://user.style-guide/SKILL.md", "改", {expect: "any"})).toMatchObject({ok: false, code: "unsupported-capability"});
+        expect(await resources.write(`${address}/SKILL.md`, "改", {expect: "any"})).toMatchObject({ok: false, code: "unsupported-capability"});
         expect(await resources.read("skills://user.nothing/SKILL.md")).toMatchObject({ok: false, code: "not-found"});
     }, 20_000);
 

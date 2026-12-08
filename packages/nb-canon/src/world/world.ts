@@ -387,6 +387,18 @@ export class World {
         }
         const puts = [...working.values()].map(({ref, value}) => ({ref, after: value === undefined ? null : value}));
         const request: WriteRequest = {requestId: meta.requestId, by: meta.by, what: "revert", title: meta.title ?? `还原 ${target}`, baseVersion: this.version, puts};
+        const changedChangeIds: string[] = [];
+        for (const put of puts) if (put.ref.kind === "change") changedChangeIds.push(put.ref.id);
+        if (changedChangeIds.length > 0) {
+            const candidateChanges = new Map(this.data.changes);
+            for (const put of puts) {
+                if (put.ref.kind !== "change") continue;
+                if (put.after === null) candidateChanges.delete(put.ref.id);
+                else candidateChanges.set(put.ref.id, put.after as StoryChange);
+            }
+            const causal = causalProblems(this, {...this.data, changes: candidateChanges}, changedChangeIds, true);
+            if (causal.length > 0) return {failure: {code: "validation-failed", problems: causal}};
+        }
         const needed: NeededAuthorization[] = [];
         for (const put of puts) {
             if (put.ref.kind !== "decision") continue;
@@ -592,8 +604,10 @@ export class World {
             }
         }
         const engine = lines.main.engine;
-        // 补偿修订只恢复旧值：恢复出来的记录套不上时不拒收，进待处理（输出 11）。
+        // 补偿修订只恢复旧值：恢复出来的记录套不上时不拒收，进待处理（输出 11）；
+        // 但因果 DAG 属于全局图不变量，普通发布与补偿还原都要守住（model.md 输出 39）。
         if (!compensation) problems.push(...validate(this, data, lines, request, changed));
+        if (compensation && changed.changes.length > 0) problems.push(...causalProblems(this, data, changed.changes, true));
         if (!compensation) problems.push(...lineRuleProblems(data, this.options.order, changed));
         if (!compensation) problems.push(...forkProblems({before: this.data, after: data, order: this.options.order, registry: this.options.registry, calendar: (this.options.time ?? DEFAULT_TIME).calendar, changed: changed.changes, issuedLines: new Set(Object.values(ids).filter((id) => id.startsWith(ID_PREFIX.line))), slotAfter: slotOn}));
         const refs = writtenReferences(this, data, ops);
@@ -816,8 +830,7 @@ export type RevertFailure =
     | {readonly code: "not-found"}
     | {readonly code: "not-revertable"}
     | {readonly code: "has-dependents"; readonly dependents: readonly string[]}
-    | Extract<WriteFailure, {code: "author-source-invalid" | "author-source-required"}>;
-
+    | Extract<WriteFailure, {code: "author-source-invalid" | "author-source-required" | "validation-failed"}>;
 /**
  * 补偿一次修改：每个改过的叶子恢复成改前的值；没有 id 的数组里这次追加的元素（改后以改前为开头），只移除这些元素，
  * 后来别的修订追加的保留（revisions.md 输出 11）。
@@ -1699,16 +1712,20 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
             }
             if (link.kind === "replaces" && change.kind === "plan" && change.status === "active") {
                 if ((replacements.get(link.plan) ?? []).length > 1) problems.push({code: "invalid-link", ref, path: "links", message: "a plan can be replaced by at most one active plan"});
-                let cursor: string | undefined = link.plan;
+                // 多计划合并时一条计划可带多条 replaces 边，必须遍历全部 replaces 边判环。
+                const stack: string[] = [link.plan];
                 const seen = new Set<string>([id]);
-                while (cursor !== undefined) {
-                    if (seen.has(cursor)) {
+                while (stack.length > 0) {
+                    const cursor = stack.pop()!;
+                    if (cursor === id) {
                         problems.push({code: "invalid-link", ref, path: "links", message: "replaces forms a cycle"});
                         break;
                     }
+                    if (seen.has(cursor)) continue;
                     seen.add(cursor);
-                    const next: StoryChange | undefined = data.changes.get(cursor);
-                    cursor = next?.status === "active" ? next.links.find((other) => other.kind === "replaces")?.plan : undefined;
+                    const next = data.changes.get(cursor);
+                    if (next?.status !== "active") continue;
+                    for (const other of next.links) if (other.kind === "replaces") stack.push(other.plan);
                 }
             }
         }
@@ -1770,6 +1787,7 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
             problems.push({code, ref, path: `patches[${String(index)}]`, message: `patch does not apply (${why})`});
         }
     }
+    if (changed.changes.length > 0) problems.push(...causalProblems(world, data, changed.changes, false));
 
     for (const id of changed.checks) {
         const check = data.checks.get(id);
@@ -1779,6 +1797,90 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
         const previousCheck = world.object(ref) as Check | undefined;
         problems.push(...tellingProblems(ref, "told", [check.told], previousCheck === undefined ? [] : [previousCheck.told]));
         if (check.anchor !== undefined && !data.changes.has(check.anchor.change)) problems.push({code: "invalid-link", ref, path: "anchor", message: "anchor change does not exist"});
+    }
+    return problems;
+}
+
+/**
+ * 因果边与独立拍校验（model.md 输出 39、revisions.md 输出 3）：
+ * - 普通发布按改前/改后边集合差分，只对新增或改绑的边查“目标存在且非 undone”；原样留着指向已撤销前因的旧边放行。
+ * - `standalone: true` 与非空 `causedBy` 互斥；不允许自环与重复前因。
+ * - 普通发布与补偿还原都必须在完整候选图上守住无有向环（DAG）。
+ */
+function causalProblems(world: World, data: WorldData, changedIds: readonly string[], compensation: boolean): Problem[] {
+    const problems: Problem[] = [];
+    for (const id of changedIds) {
+        const change = data.changes.get(id);
+        if (change === undefined) continue;
+        const ref: ObjectRef = {kind: "change", id};
+        const causes = change.causedBy ?? [];
+        if (change.standalone === true && causes.length > 0) {
+            problems.push({code: "invalid-causal", ref, path: "standalone", message: "standalone change cannot have causedBy edges"});
+        }
+        const previous = world.object(ref) as StoryChange | undefined;
+        const beforeSet = new Set(previous?.causedBy ?? []);
+        const seen = new Set<string>();
+        for (const [index, targetId] of causes.entries()) {
+            const path = `causedBy[${String(index)}]`;
+            if (targetId === id) {
+                problems.push({code: "invalid-causal", ref, path, message: "causedBy cannot reference itself"});
+                continue;
+            }
+            if (seen.has(targetId)) {
+                problems.push({code: "invalid-causal", ref, path, message: `duplicate causedBy target "${targetId}"`});
+                continue;
+            }
+            seen.add(targetId);
+            if (compensation) {
+                if (!data.changes.has(targetId)) {
+                    problems.push({code: "invalid-causal", ref, path, message: `causedBy target "${targetId}" does not exist`});
+                }
+                continue;
+            }
+            // 原样留着的旧边不因前因已被撤销而误拒；只有新增或改绑的边要求目标存在且非 undone。
+            if (!beforeSet.has(targetId)) {
+                const target = data.changes.get(targetId);
+                if (target === undefined || target.status === "undone") {
+                    problems.push({code: "invalid-causal", ref, path, message: `causedBy target "${targetId}" does not exist or is undone`});
+                }
+            }
+        }
+    }
+    // 三色 DFS 判环（undefined 未访问，1 在当前栈中，2 已确认无环）。
+    const color = new Map<string, 1 | 2>();
+    const inCycle = new Set<string>();
+    const stack: string[] = [];
+    const dfs = (nodeId: string) => {
+        color.set(nodeId, 1);
+        stack.push(nodeId);
+        const node = data.changes.get(nodeId);
+        for (const causeId of node?.causedBy ?? []) {
+            if (!data.changes.has(causeId)) continue;
+            const state = color.get(causeId);
+            if (state === 1) {
+                const at = stack.indexOf(causeId);
+                for (let i = at; i < stack.length; i += 1) inCycle.add(stack[i]!);
+            } else if (state === undefined) {
+                dfs(causeId);
+            }
+        }
+        stack.pop();
+        color.set(nodeId, 2);
+    };
+    for (const id of data.changes.keys()) if (color.get(id) === undefined) dfs(id);
+    if (inCycle.size > 0) {
+        const reported = changedIds.filter((id) => inCycle.has(id));
+        const targets = reported.length > 0 ? reported : [[...inCycle][0]!];
+        for (const id of targets) {
+            const causes = data.changes.get(id)?.causedBy ?? [];
+            const badIndex = causes.findIndex((causeId) => inCycle.has(causeId));
+            problems.push({
+                code: "invalid-causal",
+                ref: {kind: "change", id},
+                path: badIndex >= 0 ? `causedBy[${String(badIndex)}]` : "causedBy",
+                message: "causedBy forms a cycle",
+            });
+        }
     }
     return problems;
 }

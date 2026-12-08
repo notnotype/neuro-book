@@ -533,7 +533,7 @@ describe("剧情插件的目标表与冲突经远程合同", () => {
             return status.ok && status.value.version >= 1;
         });
         const jinDraft = drafts.person("tmp:jin", "星瑾");
-        const jin: Entry = {...jinDraft, init: {...jinDraft.init, data: {...jinDraft.init.data, att: {type: COMPONENT_IDS.attitude, version: 1, enabled: true, fields: {态度: []}}}}};
+        const jin: Entry = {...jinDraft, init: {...jinDraft.init, data: {...jinDraft.init.data, rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: []}}}}};
         const entries = await publish(window.canon, {requestId: "goals-1", by: {kind: "author"}, what: "edit", title: "人与目标", baseVersion: 1, puts: [
             {ref: {kind: "entry", id: "tmp:jin"}, after: jin},
             {ref: {kind: "entry", id: "tmp:brother"}, after: drafts.person("tmp:brother", "哥哥")},
@@ -544,7 +544,7 @@ describe("剧情插件的目标表与冲突经远程合同", () => {
         const goals = await publish(window.canon, {requestId: "goals-2", by: {kind: "author"}, what: "edit", title: "目标", baseVersion: 2, puts: [
             {ref: {kind: "entry", id: "tmp:find"}, after: drafts.goal("tmp:find", "查出哥哥在瞒什么", jinId)},
             {ref: {kind: "entry", id: "tmp:keep"}, after: drafts.goal("tmp:keep", "不让妹妹卷进来", brother, {冲突: [{id: "tmp:find"}]})},
-            {ref: {kind: "change", id: "tmp:c"}, after: drafts.change("tmp:c", {kind: "chapter", chapter: "1", key: 0}, {patches: [{op: "listAdd", at: {entry: jinId, path: "att.态度"}, value: {id: brother, 态度: "不接话、不看他", 起因: {ref: cause}}}]})},
+            {ref: {kind: "change", id: "tmp:c"}, after: drafts.change("tmp:c", {kind: "chapter", chapter: "1", key: 0}, {patches: [{op: "listAdd", at: {entry: jinId, path: "rel.关系"}, value: {id: brother, 态度: "不接话、不看他", 起因: {ref: cause}}}]})},
         ]});
         if (!goals.ok) throw new Error(JSON.stringify(goals.failure));
         const [find, keepGoal] = [goals.value.ids["tmp:find"]!, goals.value.ids["tmp:keep"]!];

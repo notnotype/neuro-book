@@ -108,6 +108,26 @@ describe("目录", () => {
         expect(reports.find((report) => report.code === "skill-field-ignored")?.data).toEqual({id: "user.loose", fields: ["compatibility"]});
     });
 
+    test("汉字名与目录名一致即可用，按字数限 64；全角字符、兼容汉字、部首与别的文字不收", async () => {
+        const {user, make} = await open();
+        // 扩展区的字占两个 UTF-16 码元：按字数算，不按码元算。这里 40 个字、80 个码元、160 字节（目录名放得下）。
+        const rare = "𠮷".repeat(40);
+        const accepted = ["人物设定-2", rare, "文".repeat(64)];
+        // 依次：空格、带音标字母、连续连字符、结尾连字符、全角数字、兼容汉字 U+F900、叠字符号、康熙部首 U+2F00、假名、65 个字。
+        const rejected = ["人物 设定", "人物-Ä", "人物--设定", "人物-", "人物-２", "\uF900", "々木", "\u2F00", "かな", "文".repeat(65)];
+        for (const name of accepted) await put(user, name, {"SKILL.md": skillMd(name)});
+        await put(user, "skill_123", {"SKILL.md": skillMd("人物设定-2")});
+        for (const [index, name] of rejected.entries()) await put(user, `invalid-${String(index)}`, {"SKILL.md": skillMd(name)});
+        const catalog = await make();
+        opened.push(catalog);
+
+        for (const name of accepted) expect(catalog.item(`user.${name}`)?.entry).toMatchObject({name, status: "ready"});
+        expect(catalog.item("user.skill_123")?.entry.problem).toEqual({code: "name-mismatch", name: "人物设定-2"});
+        for (const index of rejected.keys()) {
+            expect(catalog.item(`user.invalid-${String(index)}`)?.entry.problem).toEqual({code: "field-invalid", field: "name"});
+        }
+    });
+
     test("依赖：有 package.json 没有标记是未初始化；标记与现状一致才可用；改了 bun.lock 回到未初始化；失败的标记带原因；在装时是正在初始化", async () => {
         let installing = false;
         const {user, make} = await open({installing: () => installing});

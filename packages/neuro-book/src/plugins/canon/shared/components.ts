@@ -50,6 +50,8 @@ export const PLACE_COMPONENT = "nbook.canon.place";
 export const ITEM_COMPONENT = "nbook.canon.item";
 export const SPECIES_COMPONENT = "nbook.canon.species";
 export const REALM_COMPONENT = "nbook.canon.realm";
+/** 剧情线（w00039 t48，author-ui.md 输出 58）。 */
+export const PLOTLINE_COMPONENT = "nbook.canon.plotline";
 
 /** 文字的预设项（一点就加，components.md 输出 24）。 */
 const textPresets = (names: readonly string[]) => names.map((name) => ({id: name, label: name, kind: "text" as const}));
@@ -153,8 +155,20 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         namespace: "rel",
         version: 1,
         kinds: [ENTRY_KINDS.person, ENTRY_KINDS.organization],
-        // 以对象条目为键：同一个人只记一行。“现在怎么看他”在剧情插件的态度里，两边合一行放到 w00039 t48。
-        fields: [{id: "关系", label: "关系", kind: "list", keyedBy: "ref", targets: [ENTRY_KINDS.person, ENTRY_KINDS.organization], item: [{id: "关系", label: "关系", kind: "text"}, {id: "备注", label: "备注", kind: "text"}]}],
+        // 以对象条目为键：同一对象只记一行；目标种类不限，合入态度/起因/称呼子字段（author-ui.md 输出 58，开发期破坏性切口）。
+        fields: [{
+            id: "关系",
+            label: "关系",
+            kind: "list",
+            keyedBy: "ref",
+            item: [
+                {id: "关系", label: "关系", kind: "text"},
+                {id: "备注", label: "备注", kind: "text"},
+                {id: "态度", label: "态度", kind: "text", precision: "semantic"},
+                {id: "起因", label: "起因", kind: "ref", targets: ["知识点"]},
+                {id: "称呼", label: "称呼", kind: "text"},
+            ],
+        }],
         icon: "i-lucide-users-round",
         layout: "<Relations />",
     },
@@ -256,6 +270,22 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         ],
         icon: "i-lucide-mountain",
     },
+    {
+        id: PLOTLINE_COMPONENT,
+        label: "剧情线",
+        namespace: "plotline",
+        version: 1,
+        kinds: [ENTRY_KINDS.plotline],
+        fields: [
+            {id: "层级", label: "层级", kind: "enum", options: ["main", "side"]},
+            {id: "状态", label: "状态", kind: "enum", options: ["active", "paused", "resolved", "abandoned"]},
+            {id: "主题", label: "主题", kind: "text"},
+            {id: "核心人物", label: "核心人物", kind: "list", keyedBy: "ref", targets: [ENTRY_KINDS.person, ENTRY_KINDS.organization], item: [{id: "角色", label: "角色", kind: "text"}]},
+            {id: "简介", label: "简介", kind: "text", precision: "semantic"},
+        ],
+        icon: "i-lucide-git-branch",
+        layout: "<PlotlineCard />",
+    },
 ];
 
 /**
@@ -288,6 +318,7 @@ export const BUILTIN_ENTRY_KINDS: readonly {readonly id: string; readonly declar
         {id: "basic", label: "基本", components: [PERSON_COMPONENT, LOOK_COMPONENT]},
         {id: PERSON_MAIN_PRESET, label: "主要角色", components: [PERSON_COMPONENT, LOOK_COMPONENT, PANEL_COMPONENT, SKILL_COMPONENT, BAG_COMPONENT, REL_COMPONENT]},
     ]}},
+    {id: "nbook.canon.plotline", declaration: {kind: ENTRY_KINDS.plotline, components: [PLOTLINE_COMPONENT], order: 0.5, icon: "i-lucide-git-branch"}},
     {id: "nbook.canon.organization", declaration: {kind: ENTRY_KINDS.organization, components: [ORG_COMPONENT], order: 1, icon: "i-lucide-building-2", presets: [
         {id: "basic", label: "一般", components: [ORG_COMPONENT, REL_COMPONENT]},
         {id: ORG_MAIN_PRESET, label: "主要势力", components: [ORG_COMPONENT, REL_COMPONENT]},

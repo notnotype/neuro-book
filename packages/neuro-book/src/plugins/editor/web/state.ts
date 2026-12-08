@@ -13,6 +13,7 @@ import type {PublicBindings} from "nbook/shared/store/public";
 import {editorText} from "../shared/text";
 import type {EditorArea} from "./area";
 import type {TextDocument} from "./documents/store";
+import {pageIdOf} from "./pages";
 
 export const editorState = definePublicState("nbook.editor", {
     focused: {type: "boolean", unready: false, reason: editorText("state.focused.reason")},
@@ -32,6 +33,8 @@ export const editorState = definePublicState("nbook.editor", {
     hasDocument: {type: "boolean", unready: false, reason: editorText("state.hasDocument.reason")},
     // 活动标签的编辑器 id（输出 36）；页面或空组为空串。
     activeEditor: {type: "string", unready: ""},
+    // 活动标签的页面类型 id（canon 统一侧栏总览入口高亮用）；普通文件或空组为空串。
+    activePageType: {type: "string", unready: ""},
     // 活动标签的文件有预览编辑器、它本身不是预览视图（输出 46）：“打开预览”据此可用。
     hasPreview: {type: "boolean", unready: false, reason: editorText("state.hasPreview.reason")},
     // 活动控件交出了一行状态（输出 42）：状态栏的编辑器状态条目据此显示。
@@ -77,6 +80,10 @@ export function editorStateValues(area: Readonly<ShallowRef<EditorArea | null>>,
         const tab = area.value?.groups.activeTab() ?? null;
         return tab === null || tab.kind === "page" ? null : tab;
     });
+    const pageTab = computed(() => {
+        const tab = area.value?.groups.activeTab() ?? null;
+        return tab !== null && tab.kind === "page" ? tab : null;
+    });
     const active = (action: string) => computed(() => handle.value?.editing?.active(action) === true);
     return {
         focused: computed(() => area.value?.focused.value === true),
@@ -95,6 +102,7 @@ export function editorStateValues(area: Readonly<ShallowRef<EditorArea | null>>,
         activeDocument: computed(() => fileTab.value?.address ?? ""),
         hasDocument: computed(() => document.value !== null),
         activeEditor: computed(() => fileTab.value?.editor ?? ""),
+        activePageType: computed(() => (pageTab.value === null ? "" : (pageIdOf(pageTab.value.address) ?? ""))),
         hasPreview: computed(() => area.value?.previewEditor() != null),
         hasEditorStatus: computed(() => fileTab.value !== null && handle.value?.status?.value != null),
         hasLanguage: computed(() => fileTab.value !== null && handle.value?.language?.value != null),

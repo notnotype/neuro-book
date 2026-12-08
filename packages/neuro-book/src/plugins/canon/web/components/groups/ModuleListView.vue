@@ -16,7 +16,10 @@ const props = defineProps<{context: ComponentViewContext; shape: ModuleListShape
 const port = useText();
 const context = props.context;
 const slots = MODULE_LISTS[props.shape];
-const rows = computed(() => moduleListRows(props.shape, context.fields[slots.list]?.value));
+const rows = computed(() => {
+    const state = context.fields[slots.list] as {readonly value?: unknown; readonly notReducedElements?: readonly string[]} | undefined;
+    return moduleListRows(props.shape, state?.value, {refNames: context.refNames, notReducedElements: state?.notReducedElements});
+});
 const editReason = computed(() => (context.blocked === null ? "" : port.t(context.blocked)));
 /** 数量的路径（这个命名空间里的）：一项的子字段，就地改按地址写回（canon.revisions 输出 8）。 */
 const countPath = (id: string): string => `${slots.list}[${id}].${slots.count ?? ""}`;

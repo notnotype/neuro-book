@@ -4,6 +4,9 @@
         "open-entry": {
             "title": "打开条目"
         },
+        "open-chapter": {
+            "title": "打开章节正文"
+        },
         "new-entry": {
             "title": "新建条目"
         },
@@ -25,7 +28,8 @@
     },
     "views": {
         "entries": {
-            "title": "设定",
+            "title": "故事",
+            "overviewLabel": "故事总览",
             "actions": {
                 "nbook": {
                     "canon": {
@@ -150,6 +154,9 @@
         },
         "HeldItems": {
             "title": "名下物品"
+        },
+        "PlotlineCard": {
+            "title": "剧情线资料"
         }
     },
     "entry": {
@@ -430,6 +437,10 @@
         "confirm": "还原",
         "notRevertable": "调整章序的改动不能还原",
         "authorSource": "这次改动里有对决定的修改，要作者亲自确认，这里还不能还原",
+        "authorConfirmHeading": "这次还原会改动以下受保护的决定，需要作者确认：",
+        "authorConfirmCheck": "我已确认还原以上决定",
+        "authorConfirmAction": "确认并还原",
+        "authorConfirmStale": "世界已更新，已重新预览，请再次确认",
         "notFound": "找不到这次改动",
         "untitled": "一次改动",
         "saved": "还原“{{title}}”",
@@ -785,6 +796,8 @@
         "key": "指向的条目",
         "label": "名字",
         "semanticReadOnly": "（语义档：在剧情里记一句来改）",
+        "semanticAnchorHint": "改设定会更新起点",
+        "semanticNoteHint": "记一句剧情里的新变化（留空则不记）",
         "addTitle": "给“{{field}}”加一项",
         "editTitle": "改“{{field}}”的一项",
         "removeTitle": "去掉“{{item}}”",
@@ -1019,6 +1032,15 @@
         "count": "{{name}}的数量：{{count}}",
         "unknown": "未知",
         "noRelation": "什么关系",
+        "notReduced": "还没归纳",
+        "rel": {
+            "target": "对象",
+            "relation": "关系",
+            "attitude": "态度",
+            "appellation": "称呼",
+            "causePrefix": "起因：",
+            "emptyValue": "—"
+        },
         "empty": {
             "skill": "还没有技能",
             "bag": "还没有随身物品",
@@ -1037,5 +1059,35 @@
         "empty": "还没有",
         "retry": "重试",
         "more": "再显示更多"
+    },
+    "plotline": {
+        "level": {
+            "main": "主线",
+            "side": "支线",
+            "unset": "未设层级"
+        },
+        "status": {
+            "active": "进行中",
+            "paused": "暂停",
+            "resolved": "已收束",
+            "abandoned": "已放弃",
+            "unset": "未设状态"
+        },
+        "themeLabel": "主题",
+        "summaryLabel": "简介",
+        "summaryEmpty": "写一句这条剧情线的核心走向…",
+        "fillPlaceholder": "填写",
+        "corePeopleLabel": "核心人物",
+        "corePeopleEmpty": "还没有核心人物",
+        "roleEmpty": "担当角色",
+        "addPerson": "添加核心人物",
+        "openInWorkshop": "在故事编排中按此线查看"
+    },
+    "virtualTab": {
+        "relEmpty": "还没有记下关系",
+        "relAdd": "添加关系",
+        "knowEmpty": "还没有记下知情",
+        "knowAdd": "添加知情",
+        "removedHint": "该模块曾被移除，首次添加会自动恢复"
     }
 }

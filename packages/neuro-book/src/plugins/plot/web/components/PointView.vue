@@ -91,6 +91,10 @@ const relatedMore = computed(() => {
                 </ul>
                 <p v-if="relatedMore > 0" class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("point.moreRows", {count: relatedMore}) }}</p>
             </section>
+            <section class="border-t border-[var(--divider)] pt-4" data-point-fields>
+                <h3 class="mb-1 text-[length:var(--text-xs)] font-semibold text-[var(--text-muted)]">{{ text("point.fields") }}</h3>
+                <component :is="props.context.FieldTable" />
+            </section>
         </template>
     </div>
 </template>

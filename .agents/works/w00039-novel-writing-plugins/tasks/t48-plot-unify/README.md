@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t48-plot-unify
 status: active
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 
 # 剧情与设定统一
@@ -40,9 +40,38 @@ updated: 2026-12-04
 
 ## 当前状态
 
-2026-12-04 全部设计评审完成拍板（`review v6` 全部确认并关闭）。正在定稿 `docs/specs/canon/` 与 `docs/specs/plot/` 行为规范，并编写实施计划 `plan.md`。
+2026-12-08 推送后发现 t48 带来两处测试失败（`builtin-manifest.test.ts` 的 `nbook.plot`；Lab 场景覆盖认不到 `CausalOutlineView`、`CausalCanvasView`），开发者让 w00060 的会话顺手修掉：`aeebbf525`，合并 `c6f856fee`（本地，未 push）。侧栏 4 条声明移到插件描述（id 常量在 `plot/shared/sidebar.ts`），两个组件补了同名 `.md`，`canon/author-ui.md` 的贡献点一行改了说法（`5aa5f4bbf`）。验证：受影响测试与类型检查、`plot-author` e2e 8 项通过；`lab-scenes` 因别的组件的控制台报错停在版面比对前，4 个因果场景另用 `nbdev shot` 量过，越界与裁切为 0。晋升 Spec 时另看：`plot/author-ui.md` 侧栏入口表写的贡献 id（`nbook.plot.nav.*`）与两个图标和代码不一致，这次没改。
+
+2026-12-07 S1–S7 全部实施、与最新 `master`（含 `w00043 t34` `book-ref` / `project` 参数合同）集成验证完成，已合入本地 `master`（合并提交 **`f06c2601c`**，未 push），`.worktree/w00039-t48-plot-unify` 与分支 `feat/w00039-t48-plot-unify` 已清理；保留 `status: active` 待开发者手测 Web UI 与按需推进 Spec 晋升：
+
+- `510d7e368` S1：内核因果图（`causedBy` / `standalone`）、树隐藏提升、`binder` 卷→章、临时 HMAC 作者确认签名与快照扩展。
+- `0129c934f` S2：可扩展 `eval` `canon` 对象、`PLOTLINE_COMPONENT`、`att → rel` 合并、`fs.相关` 与未排章计划节点（`editableTarget`）。
+- `18b1d956e` S3：有界作者后端（`workshop` / `decisions`）与 Agent 剧情编排。
+- `e4381b88b` S4：统一「故事」侧栏（退役 `nbook.plot.sidebar`）、人物 5 核心分页（含 `目标` 独立分页与 `rel` 4 列）、`PlotlineCard` 与受保护还原对话框。
+- `cd4bcbaf5` S5：串行写入队列与可写总览页（伏笔账本、谁知道什么、待定与约束、全局目标表）及锚定浮层。
+- `c2f0b91e4` S6：双树「故事编排」工作台（写章编排 / 因果梳理大纲 + SVG 画布 / 倒置修正 / 390px 单栏抽屉）与 Lab 夹具。
+- `ccde59cdf` S7：更新 5 个 e2e 与 `ElementDialog.dom.test.ts`；补齐 `StoryWorkshopPage.vue` 缺失的 `LocalCausalPane` 导入；将 21 个前端文件中未定义的 `--surface-*` / `--bg-base` / `--border-subtle` / `--border-control` 替换为 `nb-ui` 配色契约变量；`ModuleList.vue` 关系表窄态折叠改为 `@container (max-width: 480px)` 并修复 `GoalsPage` / `BeatStreamPane` 窄屏溢出。
+- `a8c5c6330` 合入 `master`（`82374ae413`）：解 `agent-object-docs.ts` / `GoalsPage.vue` / `PlotSidebar.vue` 冲突，将 `agent-orchestration.ts`（5 个编排方法）与 `agent-plot.ts`（6 个剧情方法）全部接入 `nbook/shared/book-ref`（可选 `project` 参数、`withBook` / `withWorld`、`bookSubjects` 与作品标注）并扩展 `agent-books.test.ts` 覆盖全部 15 个 `canon` 工具与方法；`f06c2601c` 合入本地 `master`。
+
+### 验证记录（合入前在 `a8c5c6330` 全量跑过，合入 `f06c2601c` 与期间 `w00060` 改动无文件重叠）
+
+- **静态与构建**：`bun run --cwd packages/nb-canon typecheck`、`tsc --noEmit`、`vue-tsc --noEmit -p tsconfig.web.json`（已开启 `checkUnknownComponents: true`）与 `tsconfig.browser-test.json` 全部 0 错误；`bun run build:server && bun run build:web && bun run check:dist && bun run build:e2e` 通过。
+- **架构与 CSS 变量机检**：`src/architecture.test.ts` 15/15（含 `取书只经 book-ref`）；`src/ui/theme/style-tokens.dom.test.ts` 1/1（`t48` 全部前端源码 0 未声明 CSS 变量）。
+- **单元与集成**：`canon/agent-books.test.ts` 9/9（301 断言，覆盖 15 个工具与方法）；`canon/agent-books-session.test.ts`、`canon/agent-object.test.ts`、`canon/{backend,shared}/`、`plot/{backend/agent-plot.test.ts,plot.test.ts,core/,locales.test.ts}` 合入后合计 395/395 通过；S7 基线另已通过 `nb-canon/tests/` 1016/1016、`agent/backend/eval/` 32/32、`server/dev/` 39/39。
+- **Vitest DOM**：`canon/web`、`plot/web`、`style-tokens.dom.test.ts` 51/51 文件、422/422 用例通过。
+- **Playwright E2E（4 个文件，57/57 通过，10.0m）**：`canon-author.e2e.ts`、`canon-write.e2e.ts`、`page-agent-guide.e2e.ts`、`plot-author.e2e.ts` 全过（此前 `ccde59cdf` 另已通过 `canon-entry-tree-drag.e2e.ts`、`canon-layouts.e2e.ts`）。
+- **1,000 章规模与 `< 960 KiB` RPC 预算（`ccde59cdf`）**：1,000 章 / 200 人物 / 500 秘密 / 60 目标 / 30 伏笔 / 1,050 拍；`workshop` 首算 83.3 ms、缓存复用 12.6 ms、单章筛选 5.5 ms、200 条分页 396,961 B；`secrets` 127,446 B、`ledger` 7,989 B、`goals` 13,701 B、`decisions` 11,385 B，全部 `< 983,040 B`。
+- **真实 Chromium 视觉自检（`ccde59cdf`）**：`1440×860` / `1280×860` 与 `390×860` 核查统一「故事」侧栏、`故事编排` 三栏（含 `LocalCausalPane`）、因果梳理 SVG 画布、人物 `关系` 4 列与 `目标` 分页；`390×860` 0 横向溢出，控制台 0 报错。
+
+### 未验证与待关注边界
+
+- 真实外部 LLM 对 `eval` `canon` 新方法的多轮自动编排效果（需单独授权真实模型评测）。
+- 本轮未顺手修改的 S1 边角项（后续可按需复核）：`nb-canon/src/service/service.ts` `setChapters` 并发捕获顺序、`nb-canon/src/service/views.ts` 全隐藏前因返回 `[]`、`canon/shared/causal.ts` 被取代计划活跃态过滤、`canon/backend/remote.ts` `authorConfirm` 与 `by.kind === "author"` 联合校验、`canon/testing/text-scene.ts` 可选签名器 stub。
+- `e2e/canon-layout-edit.e2e.ts` 未重跑（未改版式编辑逻辑）。
 
 ## 下一步
 
-1. 定稿 `docs/specs/canon/` 与 `docs/specs/plot/` 规范变更并通过 `bun run docs:check`。
-2. 编写 `plan.md` 实施计划，经设计审查核实后交开发者确认，再按切片实施。
+2026-12-07 开发者看了交付：前端没按定稿还原，定为重新出稿再评审、前端全部重写，转 [t54](../t54-plot-ui-redesign/README.md)（对照记录在那里）；本 Task 的后端留用。
+
+1. 开发者在 `master` 上手测 Web UI（故事编排、总览页、人物 5 分页等），反馈体验问题。
+2. 确认无阻塞后将本 Task `status` 标为 `done`，并按需推进相关 Spec 的 `planned` 标记晋升。

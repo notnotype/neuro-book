@@ -1,0 +1,132 @@
+**结论**：没有阻断项，1 条重要，8 条建议。重要的一条是批注保密边界的文档写得不够，照着它做发布净化仍会漏出批注意见。纯 TS 源码的迁移，我对照旧实现没有发现行为差异。
+
+下文 core 指 `packages/nb-markdown-core`，行号以 `fb22e8483` 为准。
+
+## 发现清单
+
+| 编号 | 严重程度 | 一句话结论 | 位置 |
+|---|---|---|---|
+| 1 | 重要 | 保密说明让净化器查“原样单元与 `<html>` 块”，批注原文还会出现在这个范围以外 | core `src/marked/dialects.ts:15-20`、`README.md:22-26`、`AGENTS.md:13` |
+| 2 | 建议（原有问题） | `onlyColor` 对长空格串是立方级回溯，约 2 KB 输入耗时 2 秒 | core `src/color.ts:47`、`:24` |
+| 3 | 建议 | 多处注释与文档仍指向旧位置，其中一处是计划点名要改而没改的 | `packages/nb-canon/src/grammar/index.ts:2` 等 |
+| 4 | 建议 | 未首发的包被写进“已发布”表，ADR 0066 被引作发布依据 | `README.md:179`、`README.en.md:173`、`docs/standards/releasing.md:79`、`docs/modules/monorepo-boundaries.md:27` |
+| 5 | 建议 | token 类型改成通用名 `align`、`bilingual`，撞名没有任何检查 | core `src/marked/dialects.ts:94`、`:109` |
+| 6 | 建议 | 共用判据没有收拢干净，还有几处重复副本 | core `src/marked/tags.ts:183-184` 等 |
+| 7 | 建议 | 新增的词法等价测试基本是同一份代码自己比自己 | `packages/nb-markdown/src/marked/lexing.test.ts:72` |
+| 8 | 建议 | 声明类型的“防漂移”守卫拦不住新增可选字段 | `packages/neuro-book/src/plugins/markdown/shared/dialects.ts:64-68` |
+| 9 | 建议 | 两个边界测试有缺口或残留了过时规则 | core `src/boundary.test.ts:27`；`packages/nb-markdown/src/boundary.test.ts:34`、`:67` |
+
+## 论证
+
+### 1. 保密边界说明不足（重要；安全、文档准确性）
+
+**现象**：三处文档都说认不出的批注会落进原样 HTML 或 `htmlEmbed`，要求净化器检查“所有原样单元与 `<html>` 块内容”。包里没有定义哪些类型算“原样单元”。
+
+**核实**：我用 `defaultMarkdownLexing()` 实跑，批注意见写 `SECRET`。
+
+| 写法 | `SECRET` 落在哪 |
+|---|---|
+| 链接标题 `[文](/a '<comment body="SECRET">字</comment>')` | `link.title` |
+| 引用定义的标题 | `def` 单元与定义表 `tokens.links` |
+| 图片说明 `![<comment body="SECRET">字</comment>](a.png)` | 有 `commentInline` 子单元，但 `image.text` 仍是带 `body` 的整段原文 |
+| 链接文字里的批注 | 父单元 `link.text` 同样带原文 |
+| 表格多出来的单元格 | 单元格被丢掉，只剩 `table.raw` |
+| 脚注定义、`$$` 块、行内数学 | `footnoteDef`、`mathBlock`、`mathInline` |
+| 代码块、行内代码 | `code`、`codespan` |
+| `<!-- x --><comment …>` 写在同一行 | `html` |
+| 未闭合、自闭合、跨空行的行内批注 | `rawHtmlInline` |
+
+**为什么是问题**：
+- t04 的作者若按这份说明实现，即“跳过批注单元，再查原样 HTML 和 `htmlEmbed`”，链接标题、图片说明、定义表这几路会外泄。
+- 图片说明这一例更隐蔽：词法树里确实有批注单元，拿 `image.text` 当 alt 输出照样带出意见。
+- 跨空行的批注是作者容易写出的情形，三条列举里没有。
+
+**建议改法**：
+- 把要求改成按白名单逐字段取公开内容，未知单元和未知字段一律失败关闭。
+- 写明父单元的 `raw`、`text`，以及 `title`、定义表都不可信。
+- 要求对最终产物再查一遍 `<comment`。
+- 代码里的 `<comment>` 算正文还是要拒绝，留给 t04 决定，但要写出来。
+- 在 `dialects.test.ts` 里固定链接标题、图片说明、定义表、跨空行这几个样例。
+- `docs/modules/monorepo-boundaries.md` 那一行的括注同步改。
+
+### 2. 颜色校验的回溯（建议；原有问题，性能）
+
+**现象**：`onlyColor` 的正则里 `[^;]+?` 后面接 `\s*;?\s*$`，两个相邻的 `\s*` 造成立方级回溯。`NUMBER` 里的 `\d+\.?\d*` 对长数字串是平方级。
+
+**实测**：
+
+| 输入 | 耗时 |
+|---|---|
+| `color:a` 加 500、1000、2000 个空格再加 `b` | 29 毫秒、222 毫秒、1739 毫秒 |
+| 同样内容写成 `<span style="…">` 走分词（2000 个空格） | 2081 毫秒 |
+| `rgb(` 加 4 万个数字 | 8.8 秒 |
+
+**为什么现在要提**：代码是原样搬来的，不是本次引入。但 `color.ts` 的注释把它定为官方站发布净化共用的判断，那里是服务端处理不可信输入，一章里放几千个空格就能卡住进程。
+
+**建议改法**：本 Task 不改行为，记给 t04，并在 t04 之前修掉。可以改用字符串切分加 `trim`，或先设长度上限。
+
+### 3. 过时的注释与文档（建议）
+
+- `packages/nb-canon/src/grammar/index.ts:2` 仍写“只依赖 `@notnotype/nb-markdown/marked`”。计划的 `packages/nb-canon` 一节明确要求更新这处注释。
+- `docs/specs/canon/rendering.md:168` 仍写“建在 `nb-markdown/marked` 上”，而 `nb-canon` 已经不依赖 `nb-markdown`。
+- `packages/nb-markdown/src/language/codec/render/escape.ts:15` 指向已删除的 `syntax/tags.ts`。
+- `packages/nb-markdown/src/language/language.ts` 里关于 `lexer()`、`blockTokens` 与组装顺序的三处注释，仍指向 `syntax/tags.ts` 和本包的 `marked/lexing.ts`，两者都不在了。
+- 根 `AGENTS.md` 的“仓库结构”没有列 `nb-markdown-core`。
+
+### 4. 发布状态与依据写得超前（建议；文档准确性）
+
+- 根 README 两份把计数改成 14，并把 core 列进“已发布的 npm 包”。core 还没首发，`pending-confirmations.md` 里仍是“待开发者追认”。`releasing.md` 对 nb-layout 的做法是首发时才加进这张表。
+- `releasing.md` 与 `monorepo-boundaries.md` 把 ADR 0066 和 0029、0052 并列，当作这批包发布到 npm 的依据。ADR 0066 决策 4 只决定抽包，没有决定发布。ADR 0029 决策 6 要求另作决定，待确认清单也写明追认后才补 ADR。
+- **建议改法**：首发前在 README 里标“待首发”或暂不列入。去掉对 ADR 0066 的发布依据引用，或注明发布决定待追认。
+
+### 5. 通用的 token 类型名（建议；不变量，从代码推断，未复现）
+
+**现象**：原来的类型名是 `markdownAlign`、`markdownBilingual`，现在是 `align`、`bilingual`。读法表按 token 类型把所有语法模块的读法串在一起（`language.ts` 的 `table()`），而 `namesOf` 不查 token 类型。
+
+**失败情形**：宿主方言的 `marked` 扩展恰好叫 `align` 或 `bilingual` 时，不会被判撞名。内置读法排在前面时会拿到宿主的 token，在 `value.open.attributes` 处抛 `TypeError`。
+
+**另外**：`@notnotype/nb-markdown` 0.3.0 已发布，经 `./language` 拿 token 的宿主能观察到类型改名，`textMark.mark` 字段也没了。下次提版时应写明。
+
+**建议改法**：把 token 类型名纳入保留名检查，或换成带前缀但与编辑器无关的名字。
+
+### 6. 重复副本（建议；代码质量）
+
+- `<html>` 开闭行正则：core `tags.ts:183-184` 与 `packages/nb-markdown/src/language/codec/source.ts:95-96` 仍各写一份。`dialect.ts` 文件头说共用以避免分叉，实际没有覆盖写回和嵌套配对这两处。
+- `emptyToNull` 在 core `dialects.ts:45` 和 `nb-markdown` 的 `comment/index.ts:262` 各一份。结果是行内批注的 `id` 在 token 里已归一化，块批注的要消费方自己再做。
+- `ALIGN_VALUES`（`dialects.ts:87`）与 `ALIGN_ALLOWED`（`:90`）是同一份清单写两遍。
+
+### 7. 等价测试证明力很弱（建议；测试）
+
+编辑器的语法模块现在是 `...xxxLexing` 展开同一批对象。所以“`defaultMarkdownLexing()` 与编辑器词法树逐字相同”只能发现组装清单或顺序的差异，发现不了分词规则迁移时的偏差。
+
+语料对每种方言都有样例，行为上的兜底实际靠 `codec/*.test.ts`。建议把这个测试的名字和说明改成“组装清单一致”，不要把它当迁移等价的证据。
+
+### 8. 类型守卫偏弱（建议）
+
+`[DialectDeclaration] extends [DialectDeclarationLike]` 在 `DialectDeclaration` 新增可选字段时仍然成立。下面的映射又逐字段抄写，`DialectDeclarationLike` 新增字段会被静默丢掉。那时桌面端与小说站的计字规则会分叉。
+
+建议改成双向的键集合断言，映射用整体复制。
+
+### 9. 边界测试（建议；测试）
+
+- core 的根入口规则没有用 `ImportRule` 现成的 `excluding` 指向 `src/marked`。手写的正则匹配不到 `import("./marked/…")`，而 `scanImports` 认为它在 `src` 内，所以根入口动态引入 `marked` 两道检查都放行（从代码推断）。
+- `nb-markdown` 的 `./marked` 现在只做再导出，规则仍放行 `marked`、`marked-cjk-friendly`、`entities`，其中第二个已从依赖里删掉。
+- 同一文件 `:67` 的用例标题还写着“与 `tags.ts`”。
+
+## 未发现问题的方面
+
+- **行为等价**：属性读写与方言常量、颜色白名单、各内置方言的分词规则（含 `==` 侧翼）、计字器，对照旧实现没有发现差异。`tags`、`core`、`lexing`、`raw` 只改了导入路径。
+- **共享正则**：`HTML_EMBED_CLOSE_LINE`、计字的闭行正则、`parseCalloutHead` 与旧正则等价。计字的 `CALLOUT` 多了捕获组，但调用处只用整段匹配。
+- **单实例缓存**：旧的 `tags.ts` 已删除，仓库里 `lexingInline` 只有一份。
+- **入口与依赖**：core 只有 `.` 和 `./marked` 两个入口，根入口的源文件没有引 `marked`。`nb-markdown` 根入口、`./marked`、`./language` 的原导出名都还在。公开类型里没有 TipTap 标记名映射。
+- **指纹与清单**：内置声明内容与顺序未变，测试锁定了 `b18aaf7b`。发布顺序、`files` 白名单、`LICENSE`（与根文件一致）、`workspace:^` 写法没有发现问题。
+- **版本号**：`nb-markdown` 暂不提版、core 需本机首发，这两项计划与待确认清单已记录，不重复报。
+
+**数量**：阻断 0，重要 1，建议 8（其中第 2 条是原有问题）。
+
+## 本次审查的范围与操作说明
+
+- 没有跑测试、类型检查、`release:check` 或打包。实跑的只有上面的分词和耗时探针。
+- 仓库没有改动，没有提交。
+- 本会话处于计划模式，但我为分词探针在仓库外的系统临时目录写了一个脚本 `w59-probe/probe.ts`，超出了该模式“只读”的限制。脚本还留着，可以直接删。
+- 没有写计划文件，审查报告按你的要求全部放在本回复里。

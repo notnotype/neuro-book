@@ -71,6 +71,10 @@ test.beforeAll(async () => {
         "plain/index.md": "PI",
         "story.binder/binder.xml": "<binder/>",
         "story.binder/ch1.md": "C1",
+        "aaa-prefix.binder/binder.xml": "<binder/>",
+        ...Object.fromEntries(Array.from({length: MANY}, (_, index) => [`aaa-prefix.binder/${String(index).padStart(5, "0")}.md`, "前置行"])),
+        "manuscripts.binder/binder.xml": "<binder/>",
+        ...Object.fromEntries(Array.from({length: 120}, (_, index) => [`manuscripts.binder/${String(index).padStart(5, "0")}-章节.md`, `第 ${String(index)} 章`])),
         "plain/a.md": "PA",
         "moves/m1.md": "M1",
         "moves/m2.md": "M2",
@@ -152,7 +156,52 @@ async function open(page: Page, bound = true): Promise<void> {
     }
 }
 
-test("项目根是作品名、标题行五个动作；展开时新行滑下淡入、动画后撤掉标记；鼠标点行不画焦点线、方向键之后画 1.5px 内嵌线；减少动态时不动画（验收 18、19）", async ({page}) => {
+/**
+ * 沿用 sevenfate 的 PR #271 逐帧量子树与相邻行的判据；同时覆盖虚拟窗口只渲染部分子项的长目录。
+ * 裁剪后的矩形才是实际绘制范围，退场节点在 DOM 里仍参与检查。
+ */
+async function sampleFolderMotion(page: Page, folder: string) {
+    return page.evaluateHandle((folder) => {
+        const tree = document.querySelector<HTMLElement>("[data-tree]")!;
+        const samples: Array<{overlap: number; pair: string[]; fading: boolean; children: number; scrollTop: number}> = [];
+        let request: number;
+        function sample(): void {
+            const viewport = tree.getBoundingClientRect();
+            const boxes = [...tree.querySelectorAll<HTMLElement>("[data-tree-row]")].flatMap((element) => {
+                const style = getComputedStyle(element);
+                const opacity = Number(style.opacity);
+                if (opacity <= 0 || style.visibility === "hidden") return [];
+                const box = element.getBoundingClientRect();
+                const [insetTop = 0, , insetBottom = insetTop] = style.clipPath.startsWith("inset(")
+                    ? style.clipPath.slice(6, -1).split(" ").map(Number.parseFloat)
+                    : [];
+                const top = Math.max(viewport.top, box.top + Math.max(0, insetTop));
+                const bottom = Math.min(viewport.bottom, box.bottom - Math.max(0, insetBottom));
+                return top < bottom ? [{id: element.dataset.treeRow!, top, bottom, opacity}] : [];
+            });
+            const children = boxes.filter((box) => box.id.startsWith(folder + "/"));
+            let overlap = 0;
+            let pair: string[] = [];
+            for (let index = 0; index < boxes.length; index += 1) {
+                const child = boxes[index]!;
+                for (const neighbor of boxes.slice(index + 1)) {
+                    if (!child.id.startsWith(folder + "/") && !neighbor.id.startsWith(folder + "/")) continue;
+                    const distance = Math.min(child.bottom, neighbor.bottom) - Math.max(child.top, neighbor.top);
+                    if (distance > overlap) {
+                        overlap = distance;
+                        pair = [child.id, neighbor.id];
+                    }
+                }
+            }
+            samples.push({overlap, pair, fading: children.some((child) => child.opacity < 1), children: children.length, scrollTop: tree.scrollTop});
+            request = requestAnimationFrame(sample);
+        }
+        request = requestAnimationFrame(sample);
+        return {stop: () => {cancelAnimationFrame(request); return samples;}};
+    }, folder);
+}
+
+test("项目根是作品名、标题行五个动作；目录开合子项不盖相邻行，已滚动长活页夹同样成立；鼠标与键盘焦点线、减少动态（验收 18、19）", async ({page}, testInfo) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await open(page);
     // 作品没有书名：项目根显示目录原名。
@@ -191,7 +240,81 @@ test("项目根是作品名、标题行五个动作；展开时新行滑下淡�
     await item(page, "project://ops").click();
     await expect(item(page, "project://ops/keep.md")).toHaveCount(0);
 
+    // 短目录有相邻行一起让位；长活页夹只挂载视口与余量内的章节，目录行已经离开列表顶部。
+    const motions = [];
+    for (const folder of ["project://ops", "project://manuscripts.binder"]) {
+        if (folder.endsWith(".binder")) {
+            await item(page, "project://aaa-prefix.binder").click();
+            await expect(item(page, "project://aaa-prefix.binder/00000.md")).toBeVisible();
+            // 先等前置目录让位完成，再按终点位置滚动；动画中的旧行不能作 scrollIntoView 的目标。
+            await expect(tree(page)).not.toHaveAttribute("data-motion");
+            await tree(page).evaluate((element) => {element.scrollTop = element.scrollHeight;});
+            await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+            await expect(item(page, folder)).toBeVisible();
+            await item(page, folder).evaluate((element) => element.scrollIntoView({block: "center"}));
+            await expect(item(page, folder)).toBeInViewport();
+            await expect.poll(() => tree(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+            await expect(tree(page)).not.toHaveAttribute("data-motion");
+        }
+        for (const opening of [true, false]) {
+            const frames = await sampleFolderMotion(page, folder);
+            await item(page, folder).locator("[data-explorer-twisty]").click();
+            await expect(item(page, folder)).toHaveAttribute("aria-expanded", String(opening));
+            await expect(tree(page)).not.toHaveAttribute("data-motion");
+            const samples = await frames.evaluate(({stop}) => stop());
+            await frames.dispose();
+            motions.push({folder, opening, samples});
+            console.log(JSON.stringify({folder, opening, frames: samples.length, overlapFrames: samples.filter((sample) => sample.overlap > 0.5).length, maxOverlap: Math.max(...samples.map((sample) => sample.overlap)), fadingFrames: samples.filter((sample) => sample.fading).length, minScrollTop: Math.min(...samples.map((sample) => sample.scrollTop))}));
+        }
+    }
+    await testInfo.attach("folder-motion.json", {body: JSON.stringify(motions, null, 2), contentType: "application/json"});
+    for (const {folder, opening, samples} of motions) {
+        expect(samples.some((sample) => sample.fading), `${folder} ${String(opening)} 保留淡入淡出`).toBe(true);
+        expect(samples.filter((sample) => sample.overlap > 0.5), `${folder} ${String(opening)} 子项与相邻行不重叠`).toEqual([]);
+        if (folder.endsWith(".binder")) expect(samples.every((sample) => sample.scrollTop > 0), "长活页夹的每个采样帧都已滚动").toBe(true);
+    }
+
+    const binder = "project://manuscripts.binder";
+    const chapter = item(page, binder + "/00000-章节.md");
+    // 动画没有结束就反向，再次展开的章节不能沿用退场节点的 inert 或 hidden。
+    const reversing = await sampleFolderMotion(page, binder);
+    for (const opening of [true, false, true]) {
+        await item(page, binder).locator("[data-explorer-twisty]").evaluate((element) => (element as HTMLElement).click());
+        await expect(item(page, binder)).toHaveAttribute("aria-expanded", String(opening));
+        await expect(tree(page)).toHaveAttribute("data-folder-motion");
+    }
+    await expect(tree(page)).not.toHaveAttribute("data-motion");
+    const reversingSamples = await reversing.evaluate(({stop}) => stop());
+    await reversing.dispose();
+    await testInfo.attach("folder-reverse-motion.json", {body: JSON.stringify(reversingSamples, null, 2), contentType: "application/json"});
+    console.log(JSON.stringify({folder: binder, reversing: true, frames: reversingSamples.length, overlapFrames: reversingSamples.filter((sample) => sample.overlap > 0.5).length, maxOverlap: Math.max(...reversingSamples.map((sample) => sample.overlap))}));
+    expect(reversingSamples.filter((sample) => sample.overlap > 0.5), "快速开合不叠字").toEqual([]);
+    await expect(chapter).toBeVisible();
+    expect(await chapter.evaluate((element) => (element as HTMLElement).inert)).toBe(false);
+    await chapter.click();
+    await expect(chapter).toHaveAttribute("aria-selected", "true");
+    await item(page, binder).locator("[data-explorer-twisty]").click();
+    await expect(tree(page)).not.toHaveAttribute("data-motion");
+
+    // 动画中滚动会换掉虚拟窗口的一批行，新进入的行不能与旧动画中的行叠在一起。
+    const scrolling = await sampleFolderMotion(page, binder);
+    await item(page, binder).locator("[data-explorer-twisty]").click();
+    await expect(tree(page)).toHaveAttribute("data-folder-motion");
+    await tree(page).evaluate((element) => {element.scrollTop += 100;});
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const scrollingMotion = await tree(page).getAttribute("data-folder-motion");
+    const scrollingSamples = await scrolling.evaluate(({stop}) => stop());
+    await scrolling.dispose();
+    await testInfo.attach("folder-scroll-motion.json", {body: JSON.stringify(scrollingSamples, null, 2), contentType: "application/json"});
+    console.log(JSON.stringify({folder: binder, scrolling: true, frames: scrollingSamples.length, overlapFrames: scrollingSamples.filter((sample) => sample.overlap > 0.5).length, maxOverlap: Math.max(...scrollingSamples.map((sample) => sample.overlap))}));
+    expect(scrollingSamples.filter((sample) => sample.overlap > 0.5), "动画中滚动不叠字").toEqual([]);
+    expect(scrollingMotion, "滚动改变虚拟窗口后终止旧动画").toBeNull();
+
     await page.emulateMedia({reducedMotion: "reduce"});
+    await tree(page).evaluate((element) => {element.scrollTop = element.scrollHeight;});
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(item(page, "project://ops")).toBeVisible();
+    await item(page, "project://ops").evaluate((element) => element.scrollIntoView({block: "center"}));
     await record();
     await item(page, "project://ops").click();
     await expect(item(page, "project://ops/keep.md")).toBeVisible();

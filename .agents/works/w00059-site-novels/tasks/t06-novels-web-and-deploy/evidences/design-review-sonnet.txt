@@ -1,0 +1,155 @@
+Warning: this sign-in ends between 2026-12-14 and 2026-12-17 (in 7 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+**结论：现稿暂不批准，修改后批准。** 三条 Blocker 要先定范围（改后端还是砍前端功能），其余 Important 补进计划即可，不需要整份重审。
+
+结论来自读代码，没有跑测试。代码路径相对 `.worktree/w00059-site-novels/packages/`，分级用 B（Blocker）、I（Important）、M（Minor）。
+
+## 一、Blocker：计划当作能直接做，合同却不支持
+
+**B1 评论治理和“取消隐藏”没有入口。**
+- 合同和后端只有 `POST admin/comments/:id/remove` 与 `restore`，没有评论列表接口。
+- 被隐藏或移除的评论，没有可见回复时整条不返回，有回复时只返回占位。作者和管理员看到的与读者一样（`nb-site-novels/src/comments/routes.ts:117`、`:151`）。
+- 所以刷新后，作者找不到要取消隐藏的评论。管理员恢复只能靠审计日志里的 ID，看不到正文。
+- 需要决定：补后端接口，还是 `/admin` 只做审计日志恢复、移除放在阅读页行内，并接受取消隐藏不可达。
+
+**B2 小说站前端拿不到账号站地址。**
+- 小说站没有 meta 接口，CSP 是 `connect-src 'self'`，主机之间路由隔离。
+- 条款链接、隐私链接、账号中心和补签条款的指引都需要这个地址。
+- 建议后端加一个只读 meta 接口或固定跳转地址，不在前端写死域名。
+
+**B3 定稿要求的数据或功能不存在。**
+- `WorkListResponse` 和 `CommentListResponse` 只有 `items` 与 `nextCursor`。t05 第 3 条的“作品评论（带条数）”和第 6 条的书库计数行没有数据来源。
+- t05 第 9 条写了“批量排期”，`novels.md` 明确不承诺定时发布。计划应写明目录总表不做排期。
+
+## 二、包边界、依赖与架构守卫
+
+**I1 新增包会撞上几处逐项列出的清单，计划一处都没写。**
+- 根 `package.json` 的 `workspaces` 要加新包，并更新锁文件（CI 用 `--frozen-lockfile`）。
+- `nb-site-server/src/architecture.test.ts:67` 的开发依赖只允许测试支持包和 `nb-site-web`，现稿会让它失败。
+- 同文件 `:200` 的“`src/` 不导入前端包”只拦 `nb-site-web`，要扩到新包。
+- `scripts/ci/message-catalogs.ts` 要登记新包的文案目录。计划也完全没提文案目录，而 t05 第 5 条要求结构预留多语言。
+
+**I2 计划里“经 `./constants` 导入类型”现在做不到。** 小说合同包的 `constants.ts` 没有导出 `WorkSummary` 等 DTO 类型。照账号合同包的写法加 `export type * from "./works"` 等即可，编译后会擦除，不带入 TypeBox。
+
+**I3 跨包读条款源会碰边界。**
+- 按相对路径读 `nb-site-web` 违反“相对导入不出本包”。该包只导出 `package.json`，解析插件也没有导出。
+- `test:affected` 的依赖图看不到这条关系，改条款不会选中新包的测试。
+- 推荐更简单的做法：新包不生成清单，由 `image/build.ts` 把 `web/legal-manifest.json` 拷进 `novels-web/`。清单缺失时服务端放行，单独构建不受影响。
+- 备选：把 `nb-site-web` 声明为开发依赖并显式导出解析模块。
+
+## 三、安全与浏览器契约
+
+**I4 缺会话与错误状态矩阵。**
+- 计划只提了几个 409 和 422，没有 401、`consent_required`、`account_banned`、`comments_disabled`、413、415、429、503、507。
+- `/me` 的 403 `consent_required` 会保留会话，503 也不等于已登出，两者都不能当匿名处理。
+- 作者处于 `consent_required` 或账号服务不可达时，读自己的草稿作品得到 **404**，因为复核异常被改写成 `not_found`（`nb-site-novels/src/auth/session.ts:389` 起，unlisted 和 removed 分支同样）。这与 Spec 输出 2 不一致。应排一个后端修复，或让前端先查 `/me` 再解释 404。
+- `/auth/error` 到不了：后端在 `/auth/callback` 当场返回错误页（`auth/oidc.ts:60`），从不跳转。建议删掉这个路由。错误页的“重新发起登录”也不带 `next`。
+
+**I5 计划完全没写 `v-html`。**
+- 应规定只有一个组件绑定服务端的 `renderedHtml`（阅读页与版本预览共用）。
+- 评论、简介、作者的话、`anchorQuote`、导入项的 `contentMd` 一律按文本渲染。
+- 方言块需要样式：`nb-callout`、`nb-align`、`nb-bilingual`、脚注、公式、表格、图片降级文字。
+- 颜色输出为 `data-color` 属性（`content/sanitizer.ts:282`、`:284`），纯 CSS 用不上。前端不处理，彩色文字就不显示。
+
+**I6 创作端的写入竞态没有设计，有丢稿风险。**
+- 同一标签页的保存要串行，否则自己和自己撞 `draft_conflict`。
+- 发布前先等保存完成，再用返回的 `draftVersion`。
+- 离开路由或关页时要有未保存保护。
+- 409 时保留本地输入，并给出刷新或覆盖的明确操作。
+- 发布和导入提交每次都带 `idempotencyKey`，重试时复用同一个。
+- 关闭导入对话框要 `DELETE` 暂存会话。每人只有 3 个名额，刷新后丢了 `importId` 就会占满。
+
+**I7 阅读端的恢复流程不完整。**
+- `409 revision_outdated` 之后要重取正文和段评计数。原 `paragraphKey` 可能已经消失，要说明保留的评论草稿挂到哪里。
+- 快速切章和书库搜索要丢弃过期响应。
+- 未登录时写评论，跳去登录后要能找回草稿。
+
+**已核实没有缺口：**
+- 三个 `__Host-nbnovels.*` Cookie 的属性齐全（`auth/cookies.ts`）。
+- 非 GET、HEAD、OPTIONS 请求都核对 Origin。同源 `fetch` 会自动带上，不需要另设 CSRF 头。
+- 登出删除本地会话、尽力撤权，不结束账号中心会话。
+- `next` 参数限定为站内路径。
+- `422 malformed_comment_tag` 在后端失败关闭，计划已给了状态轨。
+
+## 四、UI 规范与 t05 决策
+
+**I8 分页没有算法，是最大的技术风险。**
+- 定稿静态稿按字数估算切页，从不拆段（`samples-r3.ts` 的 `paginateChapterParagraphs`）。长段、表格、代码块、ruby 放进真实正文会溢出。
+- 计划要定下：分页手段、哪些块不跨页、拆开的段落把气泡挂在哪一片、字号或宽度变化后怎样保住阅读位置。建议先做浏览器探针。
+- 静态稿的方向键处理只排除 TEXTAREA 和 INPUT，会和 `Aa` 浮层里的单选组抢方向键。还要判断 `defaultPrevented`、浮层或对话框打开、修饰键、输入法组字。
+
+**I9 “严格继承 19 条”没有逐条映射。** 建议加一张验收表。现稿没写到的有：
+- 书库和详情进章节的入场过渡，点击左右缘翻页；
+- 0 评论段的悬停或轻点两段式入口；
+- 1180px 以下抽屉改为覆盖；
+- 手机段评角标至少 24×24，页边数字 28×28；
+- 创作台 390px 顶栏双行，创作与治理页窄屏不横向溢出；
+- 评论的自删、置顶、隐藏操作，以及关闭评论后的表现；
+- 分卷增删改与调序、章节新建删除移动、封面、重置分享链接、删除作品；
+- 键盘与焦点：气泡和“写段评”不能只靠悬停。静态稿的抽屉是手写 `aside`，应先确认 nb-ui 的 `Drawer` 或 `SidePanel` 能否承担。
+
+零 hex、零 `Banner`、零 `cubic-bezier` 和 Reduced Motion 目前只是文字约束，守卫见 I13。
+
+## 五、条款、镜像、部署与容量
+
+**I10 条款有两个问题。**
+- **合入时机：** 新版本日期一旦进 `master`，之后任何一次账号站热修镜像都会带上它，让全部老用户重新同意。建议条款改动单独成提交，上线窗口确定后才合入。
+- **承诺没有实现：** 注销时删除或匿名化小说站数据，在小说模块里没搜到任何对应实现。至少要有运维手册，覆盖作品、评论、作者投影、封面和备份对象池。“匿名化或按要求删除”要由开发者定成一种明确口径。
+- 正文要改的不止新增段落：两份里“不接收作品内容”的原句、Cookie 与本地存储、公开内容对谁可见、境外存放范围、备份内容。
+
+**条款升版对现有测试的影响：**
+
+| 位置 | 是否要改 |
+|---|---|
+| `deploy/env.example` 的 `2026-12-01` | 要改 |
+| `e2e/fixtures/identity.ts:68` | 建议同步，是否有场景比对正文版本我没核实 |
+| `e2e/real` 与 `smoke.ts` | 从正文或清单读取，自动跟随 |
+| 合同测试和 dom 测试里写死的日期 | 用的是自带版本，不受影响 |
+
+**I11 部署模板漏项。**
+- 80 端口 server 块的 `server_name` 要加 `NOVELS_HOST`，否则签不了证书。
+- `deploy/cron/nb-site` 的证书续期要加 `NOVELS_HOST`。
+- README 说线上 `nb-site.conf` 末尾还放着首页的 server 块，而现有 `sed` 命令整份覆盖该文件。回滚清单必须避免抹掉首页，建议小说站单独一个 conf 文件。
+- 新虚拟主机要写 `gzip` 与 `gzip_types`，计划列的指令里没有。
+- `image/smoke.ts:38` 的 19 秒和 `nb-site-server/AGENTS.md` 里“三个模块、19 秒”两处要改。
+- 首次启用的顺序要写清：先用新镜像在不设小说站地址时启动，建 OAuth 客户端，再填环境变量重启。
+
+**I12 容量实测口径不够。**
+- 导入把整个请求体放进内存，之后还有多次复制。应测两个并发的最大导入，叠加封面上传和账号登录。
+- 内存看 cgroup 峰值，不只看进程 RSS。
+- 四个模块在同一个进程里。大批量提交是同步写事务，要同时量 `/health/ready`（超时 5 秒）和账号、遥测请求的延迟。
+
+**已核实没有缺口：**
+- `16m` 刚好等于后端的 15 MiB 加 1 MiB 表单开销。超过它由 Nginx 回 HTML 的 413，所以前端上传前要先查大小。
+- `stop_grace_period` 21 秒符合公式。
+- 导入暂存落在数据目录，不占 `/tmp` 的 64m。
+- 未启用小说站时，Dockerfile 里的新环境变量不生效。
+- 现有 logrotate 通配能覆盖新的错误日志。
+
+## 六、可测试性
+
+**I13 计划只列了边界和构建测试，高风险契约没有测试方案。** 实现前应补上：
+- **真实浏览器场景**（对照 `nb-site-web/e2e/real`，经 TLS 转发）：OIDC 登录与登出、`__Host-` Cookie、补签条款、封禁、unlisted 分享链接、无 CSP 拦截。
+- **fake 接口场景：** 分页与对开、跨章断言、抽屉退回单页、零位移、390px、Reduced Motion。
+- **dom 测试：** 保存与发布的串行和 409、幂等键复用、`revision_outdated`、过期响应丢弃。
+- **静态守卫：** 字面 hex、`cubic-bezier`、`Banner`、`v-html` 的唯一出口。
+- **smoke 追加：** `/novels/:workId` 的 SEO 注入、`/studio` 回退、容器内备份。
+
+## Minor
+- **M1** 网页 CSP 的 `img-src` 没有 `blob:`，封面本地预览用 `createObjectURL` 会被拦。首帧明暗脚本要像 `nb-site-web` 那样用外部文件，不能内联。
+- **M2** `?key=` 链接必须整页导航，不能交给前端路由。密钥错误时用户看到的是裸 JSON 404。
+- **M3** SEO 页面缓存 60 秒，换镜像后短时间内可能引用已不存在的旧产物。
+- **M4** 导入解析槽满时后端回 429（`imports/routes.ts:146`），Spec 写的是 503 `unavailable`，要对齐一边。
+- **M5** 开发代理要像 `nb-site-web` 一样改写 `Origin`，并覆盖 `/auth` 和带 `key` 的 `/novels`。
+- **M6** 管理台关闭 `firstPartySessionIntrospect` 会吊销该客户端名下全部派生会话，要二次确认。`ClientDialog` 的字段清单和 PATCH 差量也要加这一项。
+- **M7** `novels.md` 的 t05 同步在主工作区还没提交。`operations.md` 的数据目录布局缺 `novels.db` 和封面目录。
+- **M8** 收口步骤没写 Spec 证据回填和晋升。
+- **M9** 你清单里的 `pages/admin/clients/ClientsPage.vue` 实际是 `pages/admin/ClientsPage.vue`，计划写的是对的。
+
+## 批准前的修改清单
+1. 就 B1、B2、B3 做出决定，把需要的后端和合同改动单列成一个切片，放在 Slice B 之前。
+2. 把 I1 到 I3 写进 Slice A。
+3. 把 I4 到 I9 写进 Slice B 和 C，其中分页先做探针。
+4. 把 I10 到 I12 写进 Slice D。条款版本日期仍按现稿记入待确认项，它不挡实施，但挡生产镜像。
+5. 按 I13 增加测试分工小节。
+
+仓库文件没有改动。会话处于计划模式，我只写了一份提纲到计划文件；这里没有退出计划模式的工具，完整报告以本回复为准。

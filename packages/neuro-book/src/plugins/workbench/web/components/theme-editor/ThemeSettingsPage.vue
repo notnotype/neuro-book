@@ -93,7 +93,7 @@ const mine = computed(() => props.themes.filter((entry) => entry.plugin === USER
     gap: var(--space-5);
     padding: var(--space-5) var(--space-6);
     border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-panel);
     background: color-mix(in srgb, var(--accent-main) 6%, transparent);
 }
 
@@ -104,7 +104,7 @@ const mine = computed(() => props.themes.filter((entry) => entry.plugin === USER
     justify-content: center;
     width: 44px;
     height: 44px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-control);
     background: var(--accent-bg);
     color: var(--accent-text);
     font-size: 22px;
@@ -168,7 +168,7 @@ const mine = computed(() => props.themes.filter((entry) => entry.plugin === USER
     gap: var(--space-3);
     padding: var(--space-3);
     border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-panel);
     font-size: var(--text-sm);
 }
 
@@ -184,7 +184,7 @@ const mine = computed(() => props.themes.filter((entry) => entry.plugin === USER
     justify-content: center;
     height: 72px;
     border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-control);
 }
 
 .theme-settings-page__swatch-text {

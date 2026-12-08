@@ -14,7 +14,7 @@ import type {TagDeclaration} from "@notnotype/nb-canon/grammar";
 import {conventionCompleter} from "nbook/shared/convention-keys";
 import {TextSchema} from "nbook/shared/text";
 
-import {BAG_COMPONENT, ITEM_COMPONENT, LOOK_COMPONENT, ORG_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT, PLACE_COMPONENT, REL_COMPONENT, SKILL_COMPONENT, SPECIES_COMPONENT} from "./components";
+import {BAG_COMPONENT, ITEM_COMPONENT, LOOK_COMPONENT, ORG_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT, PLACE_COMPONENT, PLOTLINE_COMPONENT, REL_COMPONENT, SKILL_COMPONENT, SPECIES_COMPONENT} from "./components";
 
 export const CANON_TAGS_POINT = "canon.tags";
 export const CANON_TAG_VIEWS_POINT = "canon.tag-views";
@@ -91,6 +91,8 @@ export const TERRITORY_TAG = "nbook.canon.Territory";
 export const PEOPLE_HERE_TAG = "nbook.canon.PeopleHere";
 export const ITEMS_HERE_TAG = "nbook.canon.ItemsHere";
 export const HELD_ITEMS_TAG = "nbook.canon.HeldItems";
+/** 剧情线资料卡（w00039 t48，author-ui.md 输出 58）。 */
+export const PLOTLINE_CARD_TAG = "nbook.canon.PlotlineCard";
 /** 通用字段表：没写默认版式的模块用它（`withDefaultLayout`）；按 `module` 属性找模块，不写 `component`。 */
 export const FIELDS_TAG = "nbook.canon.Fields";
 
@@ -108,7 +110,7 @@ export const BUILTIN_VIEW_TAGS: readonly {readonly id: string; readonly declarat
     view("PanelBoard", "数值", PANEL_COMPONENT, "数值模块的各个值与流水", "一列值卡，旁边是选中的那个值的流水。"),
     view("Skills", "技能", SKILL_COMPONENT, "会的各项技能", "一行一项：名字、等级与消耗，下面是说明。"),
     view("Inventory", "物品栏", BAG_COMPONENT, "随身带的东西", "一行一件：名字、说明与数量。"),
-    view("Relations", "关系", REL_COMPONENT, "和谁是什么关系", "一行一个对象：名字、关系，下面是备注。"),
+    view("Relations", "关系", REL_COMPONENT, "和谁是什么关系与态度", "等高四列表：对象、关系与备注、态度与起因、称呼。"),
     view("OrgFacts", "组织资料", ORG_COMPONENT, "组织的徽记、短资料与现状", "左边徽记，右边一行一项的资料，下面是现状。"),
     view("PlaceFacts", "地点资料", PLACE_COMPONENT, "地点的图片、短资料与现状", "左边横版的图，右边一行一项的资料，下面是现状。"),
     view("ItemFacts", "物品资料", ITEM_COMPONENT, "物品的图片、短资料与状态", "左边的图，右边一行一项的资料，下面是状态。"),
@@ -119,6 +121,7 @@ export const BUILTIN_VIEW_TAGS: readonly {readonly id: string; readonly declarat
     view("PeopleHere", "在这里的人", PLACE_COMPONENT, "现在在这个地点的人物（人物的“现在在哪”指向它）", "一行一个人：名字与身份。"),
     view("ItemsHere", "放在这里的东西", PLACE_COMPONENT, "存放在这个地点的物品（物品的“存放地”指向它）", "一行一件物品的名字。"),
     view("HeldItems", "名下物品", BAG_COMPONENT, "这个条目持有的物品条目（物品的“持有者”指向它）", "一行一件物品的名字。"),
+    view("PlotlineCard", "剧情线资料", PLOTLINE_COMPONENT, "剧情线的层级、状态、主题、核心人物与简介", "资料卡展示层级、状态、主题、核心人物、简介与节拍摘要。"),
     {
         id: FIELDS_TAG,
         declaration: {
