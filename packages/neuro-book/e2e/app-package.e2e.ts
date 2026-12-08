@@ -111,9 +111,13 @@ test("从 npm 包装上的 nbook：打开作品（项目子进程）、装插件
     const before = await root.getAttribute("data-window-instance");
     await page.locator("[data-activity-item='nbook.settings']").click();
     await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    expect(problems).toEqual([]);
     await page.locator("[data-plugins-restart-now]").click();
     await expect(root).not.toHaveAttribute("data-window-instance", before ?? "", {timeout: 60_000});
     await expect(root).toHaveAttribute("data-rpc-state", "online");
+    // 旧服务端停下到新页面加载之间，旧页面的连接断开、设置层与布局的订阅结束、重连被拒，会记几条警告：那是重启本身的结果
+    // （与手动停服务端时一样）。只要求重启之前与新页面上没有问题。
+    problems.length = 0;
     await expect(page.locator("[data-browser-host-status]")).toHaveCount(0);
     expect(nbookJson(["plugin", "list"])).toMatchObject({running: {url: server.url}});
     await page.locator("[data-activity-item='nbook.settings']").click();
