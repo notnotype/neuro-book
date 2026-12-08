@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 3 轮：故事编排一张图</title>
+<title>第 4 轮：故事编排可交互原型</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -16,6 +16,8 @@ section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--lin
 .rec { margin: 0 0 16px; color: var(--rec); }
 .shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 .stack { display: grid; gap: 16px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } }
 .narrow { max-width: 590px; }
 .cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
@@ -29,39 +31,46 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 3 轮：故事编排一张图</h1>
+<h1>第 4 轮：故事编排可交互原型</h1>
 
-<section data-nbdev-question="r3-map" data-nbdev-type="confirm" data-nbdev-label="宽时故事编排按这一版">
-  <h2>宽时故事编排按这一版？</h2>
-  <p class="rec"><strong>推荐同意：在看第 4 章时，前后两章展开、当前章的场景展开拍，剧情线一条一道；选中一场就亮出它整条前因后果，不用另开因果图。</strong></p>
+<section data-nbdev-question="r4-workbench" data-nbdev-type="confirm" data-nbdev-label="故事编排按这版原型的方向做">
+  <h2>故事编排按这版原型的方向做？</h2>
+  <p class="rec"><strong>推荐同意：主路径都能点通（选中看因果链、搜着接前因、场景里记一拍、拍板把设想转成计划、收编零散拍、切世界线、撤销），数据真的会变；细处可以在 Lab 里试着用，再逐条提。</strong></p>
   <div class="stack">
-    <img class="shot" src="r3/wide.webp" alt="在看第 4 章：前史至第 1 章收进左槽，第 2 到 5 章展开，右侧未排章与设想">
-    <img class="shot" src="r3/wide-selected.webp" alt="选中家长会上的旧部下：前因链与后果亮起，其余退淡">
-    <img class="shot" src="r3/wide-decision.webp" alt="选中待定决策星瑾怎么认出哥哥：从第 3 章连过来">
+    <img class="shot" src="r4/wide.webp" alt="在看第 4 章：顶部全书章序标尺，前后章收进边缘槽，右侧未排章与设想">
+    <img class="shot" src="r4/selected.webp" alt="选中家长会上的旧部下：因果链亮起，底部是全书因果链条">
+    <div class="pair">
+      <img class="shot" src="r4/cause-picker.webp" alt="给便利店接前因：搜索场景，标出跨世界线与将构成倒置">
+      <img class="shot" src="r4/decide.webp" alt="拍板星瑾怎么认出哥哥：选候选、排入章节与主泳道">
+      <img class="shot" src="r4/inbox.webp" alt="待收编抽屉：零散拍指派章节、放进场景、标日常、合并成场景">
+      <img class="shot" src="r4/world-main.webp" alt="切到主线：只在重来的那个晚上的场景淡显">
+    </div>
   </div>
 </section>
 
-<section data-nbdev-question="r3-medium" data-nbdev-type="confirm" data-nbdev-label="编辑区约 590 宽时按当前章单栏">
+<section data-nbdev-question="r4-medium" data-nbdev-type="confirm" data-nbdev-label="编辑区约 590 宽时按当前章单栏">
   <h2>编辑区约 590 宽时按当前章单栏？</h2>
-  <p class="rec"><strong>推荐同意：窄时放不下几章并排，只留当前章；剧情线成了分隔头，前因、后果写在场景上下，翻章在标题位，设想与待收编收成两个数。</strong></p>
-  <img class="shot narrow" src="r3/medium.webp" alt="编辑区约 590 宽：第 4 章单栏">
+  <p class="rec"><strong>推荐同意：只留当前章，剧情线成分隔头，前因、后果挂在场景上下，顶上翻章、标尺与倒置、待收编、设想三个数。</strong></p>
+  <img class="shot narrow" src="r4/medium.webp" alt="编辑区约 590 宽：第 4 章单栏">
 </section>
 
-<section data-nbdev-question="r3-inbox" data-nbdev-type="single" data-nbdev-recommend="loose">
+<section data-nbdev-question="r4-inbox" data-nbdev-type="single" data-nbdev-recommend="loose">
   <h2>待收编的数字数什么？</h2>
-  <p class="rec"><strong>推荐 A：写到第 200 章时，刚写的十几章都还没有后果，把悬尾算进来数字会常年挂着一大串，作者看久了就不看了；只数没归场景的拍，数字才是真要清的。</strong></p>
+  <p class="rec"><strong>推荐 A（原型就是这样做的）：写到第 200 章时，刚写的十几章都还没有后果，把悬尾算进来数字会常年挂着一大串；只数没归场景的拍，倒置另有一个警示数。</strong></p>
   <div class="cands">
     <div class="cand" data-nbdev-option="loose" data-nbdev-label="A 只数没归场景的拍">
       <h3>A 只数没归场景的拍</h3>
       <table>
         <tr><th>待收编（计数）</th><td>没归场景的拍</td></tr>
-        <tr><th>场景上的标记</th><td>未接因、悬尾、倒置（倒置用危险色），不计数</td></tr>
+        <tr><th>倒置（计数）</th><td>顶栏单独一个警示数</td></tr>
+        <tr><th>场景上的标记</th><td>未接因、悬尾，不计数</td></tr>
       </table>
     </div>
     <div class="cand" data-nbdev-option="all" data-nbdev-label="B 照旧：未接因、无根、悬尾都算">
       <h3>B 照旧：未接因、无根、悬尾都算</h3>
       <table>
         <tr><th>待收编（计数）</th><td>没归场景的拍，加未接因、无根、悬尾的场景</td></tr>
+        <tr><th>倒置（计数）</th><td>同左</td></tr>
         <tr><th>场景上的标记</th><td>同左</td></tr>
       </table>
     </div>
@@ -69,14 +78,30 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </section>
 
 <section>
-  <h2>照这样做，不用答</h2>
+  <h2>原型里 Gemini 自己定的做法</h2>
   <table>
-    <tr><th>做法</th><th>为什么</th></tr>
-    <tr><td>更早、更晚的章各收进一条边缘槽，不一章一条</td><td>几百章时一章一条会变成一排条码；收进一条，十章和一千章一样宽</td></tr>
-    <tr><td>窗口里没有场景的剧情线收进底部一行“其余 N 条线”</td><td>十几条支线时，早收尾的、还没开场的线不占整条道</td></tr>
-    <tr><td>未排章与设想是右侧独立一栏，不跟泳道对齐；平时写“← 第 3 章：重来的那个晚上”，选中时才连线</td><td>设想攒多了不把泳道撑高，也不在图底拉一捆长线</td></tr>
-    <tr><td>属于两条线的场景，在另一条线的道里留一个锚点</td><td>沿一条线看节奏时，交汇的那场不显得断档</td></tr>
-    <tr><td>连线平时退在后面，只画两端都在图上的；选中时整条链换强调色</td><td>场景一多，常显的线会把纸面切成网</td></tr>
+    <tr><th>做法</th><th>理由</th></tr>
+    <tr><td>顶部一条全书章序标尺，框出当前窗口，可拖动跳章；选中时标出前因、后果所在的章</td><td>几百章时不用横着翻</td></tr>
+    <tr><td>选中一场时，底部停一条单行的全书因果链条，点节点先预览再跳；跳过去后顶栏给“返回第 N 章”</td><td>查一次远处的前因不丢写作现场</td></tr>
+    <tr><td>接前因两条路：视野内拖锚点连线；远的按 L 搜索，标出“跨世界线”“将构成倒置”</td><td>近拖远搜</td></tr>
+    <tr><td>记一拍三处：场景里、本章零散拍行、顶栏速记（可写 @4 落到第 4 章）</td><td>闪过的半句话先记下</td></tr>
+    <tr><td>拍板时没选中的候选折进“已弃备选”，可以重拾</td><td>几十章后常把当初放弃的分支改头换面捡回来</td></tr>
+    <tr><td>场景卡合拢时留一行摘要；选中别章的场景只亮链、不展开拍</td><td>扫图时看得懂，点击查链时画面不跳</td></tr>
+    <tr><td>编辑区 1140 以下设想栏收成抽屉，800 以下当前章单栏</td><td>中等宽度时把宽度让给章</td></tr>
+    <tr><td>撤销与重做（Ctrl+Z），点泳道头可单线聚焦</td><td>编排时常试着挪</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>原型暴露的模型缺口（写 Spec 时处理）</h2>
+  <table>
+    <tr><th>缺口</th><th>例子</th></tr>
+    <tr><td>确定度记在场景还是拍上</td><td>跨章场景“前段已发生、后段计划”要两者都能表达</td></tr>
+    <tr><td>多层分叉</td><td>从“重来的那个晚上”再分出一条线时，哪些场景共用要按分叉点推出，不能用一个布尔值</td></tr>
+    <tr><td>跨世界线的前因缺原因</td><td>“记得那句话”是记忆带过去，还是道具留下来</td></tr>
+    <tr><td>跨章场景在各章里的顺序</td><td>一场戏跨第 4、5 章，第 5 章里它排在哪</td></tr>
+    <tr><td>决策挂哪条世界线、到期章要结构化、改判能撤回</td><td>同一个问题在两条线上拍板不同</td></tr>
+    <tr><td>空场景</td><td>先占住第 6 章、还没拆拍的场景，现在会掉进未排章</td></tr>
   </table>
 </section>
 
@@ -84,10 +109,9 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <h2>已定</h2>
   <ol class="decided">
     <li>重新出稿再评审，范围从 t48 的全部前端扩大到剧情模型一起改（12-07、12-08）</li>
-    <li>剧情模型按第 2 轮草图：剧情线独立、场景与拍两级、场景可以跨章、前因可以跨世界线、确定度分已发生、计划、设想（12-08）</li>
-    <li>互斥的设想就是一条待定决策，拍板时选中的转成计划（12-08）</li>
-    <li>故事编排与因果网是同一张图；以“在看”那一章为中心，远处的章收起，只有当前章展开拍（12-08）</li>
-    <li>泳道按剧情线分，世界线一次看一条，只在另一条线上的场景淡显（12-08）</li>
+    <li>剧情模型按第 2 轮草图：剧情线独立、场景与拍两级、场景可以跨章、前因可以跨世界线、确定度分已发生、计划、设想；互斥的设想就是一条待定决策（12-08）</li>
+    <li>故事编排与因果网是同一张图；以“在看”那一章为中心，远处的章收起，只有当前章展开拍；泳道按剧情线，世界线一次看一条（12-08）</li>
+    <li>第 3 轮主会话画的静态稿不用：只有外观、没考虑 UX；改由 Gemini 画可交互原型（12-08）</li>
   </ol>
 </section>
 </main>

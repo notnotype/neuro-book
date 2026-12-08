@@ -1,0 +1,225 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "version": 4,
+    "supersedes": 3,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：故事编排一页",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "2c423ea0fd890a0f58c3cfb3a845b3ea9f9e7336a440a771bed0f720a82616a9",
+    "files": [
+        "index.html",
+        "r1/medium-inline.webp",
+        "r1/medium-rail.webp",
+        "r1/now-default.webp",
+        "r1/now-wide.webp",
+        "r1/t48-approved.webp",
+        "r1/wide-inbox.webp",
+        "r1/wide-unlinked.webp",
+        "r1/wide.webp",
+        "r3/medium.webp",
+        "r3/wide-decision.webp",
+        "r3/wide-selected.webp",
+        "r3/wide.webp",
+        "r4/cause-picker.webp",
+        "r4/decide.webp",
+        "r4/inbox.webp",
+        "r4/medium.webp",
+        "r4/selected.webp",
+        "r4/wide.webp",
+        "r4/world-main.webp"
+    ],
+    "questions": [
+        {
+            "id": "r1-desk-wide",
+            "type": "confirm",
+            "label": "宽时按这一版排故事编排",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-desk-medium",
+            "type": "single",
+            "label": "编辑区只有 600 宽左右时怎么排？",
+            "options": [
+                {
+                    "value": "inline",
+                    "label": "A 单列，链在展开的拍里"
+                },
+                {
+                    "value": "rail",
+                    "label": "B 章节窄条，链在浮层"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "inline"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "r2-model",
+            "type": "confirm",
+            "label": "剧情模型按这张图",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-choice",
+            "type": "single",
+            "label": "几个互斥的设想，和待定决策是不是同一件事？",
+            "options": [
+                {
+                    "value": "decision",
+                    "label": "A 合一：决策的候选就是设想"
+                },
+                {
+                    "value": "separate",
+                    "label": "B 分开：设想自带“或”，决策另记"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "decision"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r3-map",
+            "type": "confirm",
+            "label": "宽时故事编排按这一版",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "r3-medium",
+            "type": "confirm",
+            "label": "编辑区约 590 宽时按当前章单栏",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": {
+                "kind": "superseded",
+                "in": 4,
+                "by": null
+            }
+        },
+        {
+            "id": "r3-inbox",
+            "type": "single",
+            "label": "待收编的数字数什么？",
+            "options": [
+                {
+                    "value": "loose",
+                    "label": "A 只数没归场景的拍"
+                },
+                {
+                    "value": "all",
+                    "label": "B 照旧：未接因、无根、悬尾都算"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "loose"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": {
+                "kind": "superseded",
+                "in": 4,
+                "by": null
+            }
+        },
+        {
+            "id": "r4-workbench",
+            "type": "confirm",
+            "label": "故事编排按这版原型的方向做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 4,
+            "outcome": null
+        },
+        {
+            "id": "r4-medium",
+            "type": "confirm",
+            "label": "编辑区约 590 宽时按当前章单栏",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 4,
+            "outcome": null
+        },
+        {
+            "id": "r4-inbox",
+            "type": "single",
+            "label": "待收编的数字数什么？",
+            "options": [
+                {
+                    "value": "loose",
+                    "label": "A 只数没归场景的拍"
+                },
+                {
+                    "value": "all",
+                    "label": "B 照旧：未接因、无根、悬尾都算"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "loose"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 4,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-08T04:22:45.944Z"
+}
