@@ -213,6 +213,23 @@ describe("ModalDialog（模态）", () => {
         expect(document.activeElement).toBe(query("[data-a]"));
     });
 
+    it("description 插槽是面板的可访问描述", async () => {
+        track(mount(ModalDialog, {
+            props: {open: true, title: "导入", showFooter: false},
+            slots: {description: () => "会覆盖同名章节。", default: () => h("p", "正文")},
+            attachTo: document.body,
+        }));
+        await flushPromises();
+        const describedBy = query("[data-dialog-surface]").getAttribute("aria-describedby") ?? "";
+        expect(document.getElementById(describedBy)?.textContent).toBe("会覆盖同名章节。");
+    });
+
+    it("不给 description 时面板不带 aria-describedby", async () => {
+        track(mount(ModalDialog, {props: {open: true, title: "导入", showFooter: false}, slots: {default: () => h("p", "正文")}, attachTo: document.body}));
+        await flushPromises();
+        expect(query("[data-dialog-surface]").hasAttribute("aria-describedby")).toBe(false);
+    });
+
     it("关闭后焦点回到打开它的元素", async () => {
         const Host = defineComponent({
             setup() {

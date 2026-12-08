@@ -5,8 +5,11 @@
  * 不用 Reka 的 AlertDialog 原语：它的确认按钮点了就关，框里等不了结果、也写不了失败原因（`run` 要的正是这个）。
  * 关闭全由这里决定（ModalDialog 的 `closeOnRequest=false`），所以 `update:open(false)` 先于 `confirm`、`cancel`、
  * `alternate` 发出，与换底座之前的先后相同。
+ *
+ * 与 ModalDialog 互相导入（它的放弃确认是本组件）：两边只在渲染时用到对方，顶层代码不要引用对方导出的值，否则按导入
+ * 先后会读到还没初始化的模块。
  */
-import {computed, onBeforeUnmount, ref, useId, watch} from "vue";
+import {computed, onBeforeUnmount, ref, watch} from "vue";
 
 import {reportUnexpectedError} from "../../report-error";
 import {useUiText} from "../../text-port";
@@ -53,7 +56,6 @@ const emit = defineEmits<{
 
 const text = useUiText();
 const cancelText = computed(() => props.cancelLabel ?? text("alertDialog.cancel"));
-const descriptionId = useId();
 
 /** `run` 进行中：按钮停用、Esc 不关（经 ModalDialog 的 `busy`）。 */
 const running = ref(false);
@@ -131,7 +133,6 @@ async function execute(run: () => Promise<string | null>): Promise<void> {
         :title="props.title"
         size="default"
         role="alertdialog"
-        :aria-describedby="props.description || $slots.description ? descriptionId : undefined"
         class="nb-ui-dialog-surface--compact"
         :close-on-overlay="false"
         :close-on-request="false"
@@ -141,13 +142,19 @@ async function execute(run: () => Promise<string | null>): Promise<void> {
         @request-close="onRequestClose"
         @closed="emit('closed')"
     >
-        <div v-if="props.description || $slots.description" :id="descriptionId" class="text-[var(--text-secondary)]">
+        <template v-if="props.description || $slots.description" #description>
             <slot name="description">{{ props.description }}</slot>
-        </div>
-        <p v-if="failure !== ''" role="alert" class="nb-alert-dialog__failure m-0 flex items-start gap-1.5 text-[var(--status-danger)] select-text" data-alert-failure>
-            <span class="i-lucide-circle-alert mt-[0.2em] h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-            <span>{{ failure }}</span>
-        </p>
+        </template>
+        <Transition name="nb-alert-dialog-failure">
+            <div v-if="failure !== ''" class="nb-alert-dialog__failure">
+                <div class="min-h-0 overflow-hidden">
+                    <p role="alert" class="nb-alert-dialog__failure-text m-0 flex items-start gap-1.5 text-[var(--status-danger)] select-text" data-alert-failure>
+                        <span class="i-lucide-circle-alert mt-[0.2em] h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
+                        <span>{{ failure }}</span>
+                    </p>
+                </div>
+            </div>
+        </Transition>
         <template #footer="{cancel}">
             <Button variant="secondary" class="flex-1" :disabled="running" data-alert-cancel @click="cancel">{{ cancelText }}</Button>
             <Button v-if="props.alternateLabel !== undefined" variant="secondary" class="flex-1" :disabled="running" data-alert-alternate @click="closeWith('alternate')">{{ props.alternateLabel }}</Button>
@@ -157,8 +164,22 @@ async function execute(run: () => Promise<string | null>): Promise<void> {
 </template>
 
 <style scoped>
-/* 说明与失败原因之间留一档：失败是后来补上的一段，不贴着说明。 */
-.nb-alert-dialog__failure:not(:first-child) {
-    margin-top: var(--space-3);
+/* 失败原因是后来补上的一段：出现与消失时高度从 0 展开（grid 的 0fr 到 1fr）并淡入淡出，框不一下子跳高，按钮不在指针下跳开。 */
+.nb-alert-dialog__failure {
+    display: grid;
+    grid-template-rows: 1fr;
+}
+.nb-alert-dialog-failure-enter-active,
+.nb-alert-dialog-failure-leave-active {
+    transition: grid-template-rows var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+}
+.nb-alert-dialog-failure-enter-from,
+.nb-alert-dialog-failure-leave-to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+}
+/* 说明与失败原因之间留一档，留在收起的那一层里，跟着一起收掉。 */
+.nb-alert-dialog__failure:not(:first-child) .nb-alert-dialog__failure-text {
+    padding-top: var(--space-3);
 }
 </style>

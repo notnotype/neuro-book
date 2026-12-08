@@ -52,7 +52,7 @@
 - **从触发点展开**：用户点按钮、菜单项，或在它们上面按 Enter、空格打开时，面从触发点长出来、关闭时收回去。起点的中心差不多就在触发点上（“面中心指向触发点”这段距离的 85%），起始缩放 0.3；入场用 `--motion-dialog` 与 `--ease-layout`，退场用 `--motion-dialog-leave` 与 `--ease-dialog-leave`：收回是先慢后快，起步看得出它在往回走。触发点取 `open` 变 true 那一刻：600ms 内的最近一次按下的坐标；否则焦点所在的按钮、链接或菜单项的中心；都没有（全局快捷键、命令面板、程序打开、恢复）就没有来处，原地缩放淡入。系统要求减少动态效果时没有位移与缩放。`AlertDialog` 建在本组件上，同样接入。取点与算法在 `dialog-origin.ts`，动画在 [`DialogSurface`](DialogSurface.md)。
 - **默认页脚**：确认按钮只在给了 `confirmLabel` 时出现（写明这一步做什么，例如“存储”“删除”；没有缺省的“确认”）；`confirmLabel`、`showCancel`、`footer` 插槽都没给时不画页脚。正文里自己放了按钮时传 `showFooter=false`，或把按钮放进 `footer` 插槽。`sm`、`default` 的默认按钮等宽填满一行，其它尺寸靠右排列。自定义 `footer` 插槽时组件只提供 `confirm`、`cancel` 回调。
 - **状态行**：按钮靠右排列时，按钮左边一直留着一行状态（空着也在）。平时显示 `status` 插槽里的中性状态（例如“已选 …”，淡色），`status` 非空时换成这条错误（危险色，带图标），按钮与正文都不动；一行放不下时截断，悬停看全文；读屏以礼貌方式播报。表单提交之后才知道的错误写在这里（[UI 开发规范](../../../docs/ui-development-spec.md) 的“表单与无障碍”第 8 条）。按钮平分整行的 `sm`、`default` 没有状态行。
-- **可访问性**：面板是 `role="dialog"`，锁整页的模态带 `aria-modal="true"`（宿主声明 `contained` 时不带）；标题（或 `header` 插槽）经 `aria-labelledby` 作可访问名称，没有标题时用视觉隐藏的“对话框”。关闭按钮有可访问名称 `closeLabel`。
+- **可访问性**：面板是 `role="dialog"`，锁整页的模态带 `aria-modal="true"`（宿主声明 `contained` 时不带）；标题（或 `header` 插槽）经 `aria-labelledby` 作可访问名称，没有标题时用视觉隐藏的“对话框”。`description` 插槽画在正文最前面（次要文字色），是面板的可访问描述（`aria-describedby`），读屏在打开时连同标题一起读；不给时面板不带 `aria-describedby`。关闭按钮有可访问名称 `closeLabel`。
 
 ## 叠放与层级
 
@@ -139,6 +139,8 @@ interface ModalDialogSlots {
     header?: () => any;
     /** 标题右侧、关闭按钮之前的附加内容 */
     "header-extra"?: () => any;
+    /** 说明：画在正文最前面，作面板的 aria-describedby */
+    description?: () => any;
     /** 状态行平时的中性状态（status 为空时显示）；只在 md 及以上尺寸有 */
     status?: () => any;
     /** 替换默认页脚按钮；接收确认与取消回调 */

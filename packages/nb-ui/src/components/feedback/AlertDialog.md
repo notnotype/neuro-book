@@ -11,7 +11,7 @@
 ## 布局
 
 - 居中、带遮罩，宽度是 `ModalDialog` 的 `default` 档（420px，按容器收窄）；面、标题、正文与页脚的画法与 `ModalDialog` 相同。外框圆角取 `--radius-dialog-compact`（修饰类 `.nb-ui-dialog-surface--compact`），不取 `--radius-dialog`：小确认框常叠在另一个窗口上，圆角不该大于底下的窗口；缺省等于 `--radius-dialog`，nbook 主题让它等于浮动窗口的 `--radius-window`（12px）。叠在另一个对话框或窗口里时画二级的面（规则同 `ModalDialog` 的“叠放与层级”）。
-- 正文是说明（`description` 或 `#description` 插槽，可放几段），失败时下面多一段失败原因（红色，`role="alert"`）。失败原因写在正文里，不用页脚的状态行：窄框没有状态行。
+- 正文是说明（`description` 或 `#description` 插槽，可放几段），失败时下面多一段失败原因（红色，`role="alert"`），出现与消失时高度展开、收起并淡入淡出。失败原因写在正文里，不用页脚的状态行：窄框没有状态行。
 - 页脚按钮平分整行，从左到右是取消、第三个出口（给了 `alternateLabel` 时）、确认。`tone="danger"` 时确认按钮是危险样式，`neutral` 是主按钮样式。
 
 ## 交互
@@ -86,4 +86,6 @@ interface AlertDialogSlots {
 
 ## 上游边界
 
-外框、遮罩、焦点、叠放与关闭交接都由 `ModalDialog` 负责，本组件只决定关不关、何时发哪个事件，以及 `run` 的进行中与失败。
+外框、遮罩、焦点、叠放与关闭交接都由 `ModalDialog` 负责，说明经它的 `description` 插槽画（可访问描述也由它接上），本组件只决定关不关、何时发哪个事件，以及 `run` 的进行中与失败。
+
+`ModalDialog` 与本组件互相导入：`ModalDialog` 的放弃确认是一个 `AlertDialog`。两边都只在渲染时用到对方，且放弃确认第一次要用才挂上（见 `dialog-close.ts` 的 `discardMounted`），所以不会无限递归、也没有初始化顺序问题；两个文件的顶层代码不要引用对方导出的值。

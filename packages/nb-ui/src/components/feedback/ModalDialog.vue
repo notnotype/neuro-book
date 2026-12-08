@@ -8,7 +8,7 @@ import type {HTMLAttributes} from "vue";
  * 关闭一律经 `request-close`：reka 自己的外部点击与 Escape 关闭都拦下，由这里判定后发出。
  */
 import {computed, ref} from "vue";
-import {DialogContent, DialogOverlay, DialogPortal, DialogRoot} from "reka-ui";
+import {DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot} from "reka-ui";
 
 import {useOverlayLayer} from "../../composables/useOverlayLayer";
 import {useTeleportContained, useTeleportTarget} from "../../composables/useTeleportTarget";
@@ -223,9 +223,10 @@ function onOverlayPointerUp(event: PointerEvent): void {
                 @pointerup="onOverlayPointerUp"
                 @contextmenu.prevent
             />
+            <!-- 有说明时 aria-describedby 由 reka 指向它的 DialogDescription；没有时显式去掉，免得指向不存在的元素。 -->
             <DialogContent
                 as-child
-                :aria-describedby="undefined"
+                v-bind="$slots.description ? {} : {'aria-describedby': undefined}"
                 @open-auto-focus="close.onOpenAutoFocus"
                 @close-auto-focus="close.onCloseAutoFocus"
                 @escape-key-down="close.onEscapeKeyDown"
@@ -259,6 +260,7 @@ function onOverlayPointerUp(event: PointerEvent): void {
                 >
                     <template v-if="$slots.header" #header><slot name="header" /></template>
                     <template #header-extra><slot name="header-extra" /></template>
+                    <DialogDescription v-if="$slots.description" as="div" class="text-[var(--text-secondary)]" data-dialog-description><slot name="description" /></DialogDescription>
                     <slot />
                     <template #status><slot name="status" /></template>
                     <template v-if="$slots.footer" #footer="footer"><slot name="footer" v-bind="footer" /></template>

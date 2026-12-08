@@ -1,6 +1,6 @@
 ---
 标签: [state:local]
-验证入口: Dialog
+验证入口: ModalDialog
 ---
 
 # DialogSurface（内部零件）
