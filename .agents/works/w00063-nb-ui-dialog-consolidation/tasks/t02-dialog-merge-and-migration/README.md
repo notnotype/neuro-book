@@ -133,8 +133,15 @@ updated: 2026-12-08
 - 修 e2e 时多出的一处 nb-ui 改动：`ModalDialog` 加 `description` 插槽（Reka 的 `DialogDescription`，`aria-describedby` 由 Reka 指过去），`AlertDialog` 的说明经它画。
 - 修完的验证：nb-ui、neuro-book 的类型检查与 `governance:check` 通过；新测试的变异检查弹窗 5 项、机检 4 项都被抓到。`test:affected` 因根 `package.json` 动过跑了全部包，4 条失败都在分支没碰过的代码里：nb-site-identity 的两条架构测试（`index.ts` 被认成写会话与令牌的文件）与 `watch.test.ts`（监视列表多了 `nb-markdown-core`）单独跑也稳定失败，基线上就有；`browse.test.ts` 的“展开的目录改名”单独连跑 3 次全过，是全量并发下的偶发。
 - S7 第二轮 e2e（`29f765d93`）：nb-ui 42 条通过；neuro-book 8 个文件（第一轮挂的 6 个，加改过的 `models`、`lab-nb-ui`）115 过、2 挂：`files-explorer.e2e.ts:758` 原有；`lab-scenes.e2e.ts:41` 剩下的都与弹窗无关、代码分支没碰过：ThemeEditor 的 404（已有记录）、BotAvatar 的 404、HomepageSanctum 换幕时“工作台不在”，第一轮里也有，判为原有（推断，没在 master 上对照）。
+- 开发服务走查（Sonnet 子代理，开发构建、亮色，10 个场景，报告在本地 `/tmp/claude-w63/walk/report.txt`）：从菜单打开窗口后的 Esc、放弃确认、两个窗口的 Esc、焦点被移走后的 Esc、确认框的第三个出口、等结果与失败的过渡、设置窗口里的确认、右键菜单打开的浮层、条目属性窗口在 390 宽都通过。3 条产品问题，都已修、在开发服务上复跑通过：
+  - 会话改名浮层贴在整个列表的底边、超出视口，关闭后焦点落在 body：宿主按 `data-session` 找行，行上没有这个属性。会话面板的行按钮加 `data-session`（`nb-agent-ui` 的合同写明）；改名后列表重排时把焦点还给这一行；补 e2e。
+  - 设置窗口里选完下拉，焦点落在 body，Esc 关不掉窗口：nb-ui `Select` 原来整个拦下 Reka 的还焦点（为了不让焦点环闪一下），键盘用户选完就丢了位置。改成与 `DropdownMenu` 一样，等一个宏任务、焦点还丢着才还给触发器；nb-ui e2e 补鼠标、键盘、Escape 三种收起。
+  - 确认框三个长英文出口在 390 宽溢出 19px：按钮放不下时折到下一行并铺满，放得下时照旧等宽一行；nb-ui 验收页加窄屏场景与 e2e。
+  - 顺带改的上游一处：nb-ui `Popover` 原来只在 Escape 关时把焦点还给锚点，宿主提交后改 `open` 关掉、没给锚点的触发器模式都落在 body，违反规范第 5 节第 5 条（关浮层后焦点回触发器，点外面关的除外）。改成点外面以外都还。
+  - 变异检查：`Select` 1 项、确认框折行 1 项、`Popover` 2 项，都被抓到。
+  - 两条没算问题：改名后右栏另一份列表隔一会儿才变成新名字（会话列表原有的 15 秒轮询）；取消关标签时控制台的 `refusal.closeCancelled` 警告（编辑器命令返回“不可用”时原有的日志）。走查在 git 忽略的 `.dev-sample`、`.dev-state` 里留了样例改动（一章加了字、一个内容文件夹、一个服务商、状态栏顺序）。
 
 ## 下一步
 
-1. S7：开发服务上逐个点一遍（会话改名浮层、从菜单打开窗口后的 Esc、两个窗口的 Esc、放弃确认、确认框等结果与第三个出口、设置窗口里的确认、390 宽）。
+1. 走查修正后的一轮验证在跑：nb-ui、nb-agent-ui、neuro-book 的类型检查与单测，nb-ui、nb-story 四个文件与 neuro-book 31 个文件的 e2e（`Select`、`Popover` 收起后的焦点去向改了，用到它们的页面都要重跑）。
 2. 清理批次与审查用的 worktree；问开发者合入 master。
