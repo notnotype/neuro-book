@@ -60,4 +60,4 @@
 | 文档页渲染 Markdown 里的外站图片（例如仓库根 `README.md` 的徽章）被面板的 CSP 拦下，控制台报错、图片空着 | t15 阶段 2 浏览器验收时看到 | 并入 t15 阶段 4 第 4 批 |
 | 评审板与面板的提问（单选、多选、文字、确认）改用全项目共用的低代码 schema 表单与 nb-ui 统一控件合同 | 开发者 2026-10-20 在 w00027 定：nbdev 的提问也用这套低代码（[w00027 t07](../w00027-plugin-platform/tasks/t07-low-code-forms/README.md)） | 待 w00027 t07 完成 |
 | CI 在 GitHub 机器上失败 3 例（2026-10-27 新 `ci.yml` 第一次跑全量 dev-panel，run 40494796939）：“GitHub 只读页（场景 5）”两例假定 runner 上没有 `gh`（GitHub 的 ubuntu 机器预装了 gh 且有令牌）；“记录锁：两个等待者看到同一个死锁”一例时序。本地不复现 | w00027 t15 的 CI 重建后发现 | 待定 |
-| `nbdev worktree new` 给同一个 Task 再建 worktree（编码子代理分批迁移时每批一个）会把登记表里这个 Task 的 `home` 改成最后建的那个；没有命令把 `home` 改回 Work 的 worktree，删批次 worktree 后 `home` 指向不存在的目录。可以加 `--no-home`（批次 worktree 不改 `home`），或加一条设 `home` 的命令 | w00063 t02 收口：六个批次之后 `home` 停在最后一批，用 dev-panel 的写事务手动改回 | 待排期 |
+| 2026-12-08 | w00063 t02 收口：六个批次之后 `home` 停在最后一批，用 dev-panel 的写事务手动改回 | `nbdev worktree new` 给同一个 Task 再建 worktree（编码子代理分批迁移时每批一个）会把登记表里这个 Task 的 `home` 改成最后建的那个；没有命令改回 Work 的 worktree，删掉批次 worktree 后 `home` 指向不存在的目录。可以加 `--no-home`（批次 worktree 不改 `home`），或加一条设 `home` 的命令 | | 待排期 |
