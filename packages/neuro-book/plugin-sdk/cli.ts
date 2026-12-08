@@ -13,10 +13,12 @@ import {PRODUCT_VERSION} from "../src/shared/product";
 
 import {buildPlugin, PluginBuildError} from "./build";
 import {createPlugin, PluginCreateError, repositoryNameOf} from "./create-plugin";
+import {runDev} from "./dev";
 
 const USAGE = `用法：
   nbooke create <目录> [--publisher <段>] [--name <段>] [--sdk <依赖写法>]
-  nbooke build [作者目录，缺省 .] [--out <目录>，缺省 <作者目录>/dist] [--clean] [--dev] [--verbose]`;
+  nbooke build [作者目录，缺省 .] [--out <目录>，缺省 <作者目录>/dist] [--clean] [--dev] [--verbose]
+  nbooke dev [作者目录，缺省 .] [--state-root <目录>，缺省 <作者目录>/.nbook-dev] [--no-open]`;
 
 class UsageError extends Error {}
 
@@ -63,11 +65,29 @@ async function build(args: ReadonlyArray<string>): Promise<number> {
     return 0;
 }
 
+/** 开发循环：Ctrl-C（SIGINT）、SIGTERM、SIGHUP 都是“停止监视”，自己起的实例有序停止后以 0 退出。 */
+async function dev(args: ReadonlyArray<string>): Promise<number> {
+    const {values, positionals} = parseArgs({args: [...args], options: {"state-root": {type: "string"}, "no-open": {type: "boolean"}, help: {type: "boolean", short: "h"}}, allowPositionals: true});
+    if (values.help === true) return usage();
+    if (positionals.length > 1) throw new UsageError("dev 至多一个作者目录");
+    const root = resolve(positionals[0] ?? ".");
+    const stop = new AbortController();
+    const onSignal = (): void => stop.abort();
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+    for (const name of signals) process.on(name, onSignal);
+    try {
+        return await runDev({root, stateRoot: values["state-root"] === undefined ? join(root, ".nbook-dev") : resolve(values["state-root"]), open: values["no-open"] !== true, sdkVersion: PRODUCT_VERSION, signal: stop.signal});
+    } finally {
+        for (const name of signals) process.off(name, onSignal);
+    }
+}
+
 async function main(argv: ReadonlyArray<string>): Promise<number> {
     const [command, ...rest] = argv;
     try {
         if (command === "create") return await create(rest);
         if (command === "build") return await build(rest);
+        if (command === "dev") return await dev(rest);
         if (command === "--help" || command === "-h" || command === "help") return usage();
         throw new UsageError(command === undefined ? "缺少子命令" : `不认识的子命令：${command}`);
     } catch (error) {
