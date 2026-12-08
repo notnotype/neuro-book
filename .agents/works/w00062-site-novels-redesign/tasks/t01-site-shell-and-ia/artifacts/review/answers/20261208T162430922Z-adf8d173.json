@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t01-site-shell-and-ia",
+    "artifactId": "review",
+    "answerId": "20261208T162430922Z-adf8d173",
+    "artifactVersion": 6,
+    "contentHash": "31da80dd7f38c3ef81ae6fe3fa11aeb6b95198ad33d66fe1b71f3b5bd59a64e9",
+    "submittedAt": "2026-12-08T16:24:29.473Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "approve-shell-r6": true
+    },
+    "comments": {},
+    "note": null
+}
