@@ -51,6 +51,7 @@ const DEFLATED = 8;
 /** zip 的签名。 */
 const SIG_EOCD = 0x06054b50;
 const SIG_CENTRAL = 0x02014b50;
+const SIG_LOCAL = 0x04034b50;
 
 interface CentralEntry {
     /** 原样的条目名（解码后）：流里的本地头要写同一个名字。 */
@@ -91,6 +92,7 @@ function readCentralDirectory(bytes: Uint8Array): ReadonlyArray<CentralEntry> {
         const nameLength = view.getUint16(at + 28, true);
         const tail = view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
         const attributes = view.getUint32(at + 38, true);
+        const localAt = view.getUint32(at + 42, true);
         const nameBytes = bytes.subarray(at + 46, at + 46 + nameLength);
         if (at + 46 + nameLength + tail > eocd) throw new PackageInvalidError("zip 的目录已损坏");
         at += 46 + nameLength + tail;
@@ -111,9 +113,36 @@ function readCentralDirectory(bytes: Uint8Array): ReadonlyArray<CentralEntry> {
         }
         // 由 Unix 系统写出的条目，外部属性的高 16 位是 st_mode；符号链接的内容是链接目标，不能当文件展开。
         if ((madeBy >> 8) === 3 && ((attributes >>> 16) & 0xf000) === 0xa000) throw new PackageInvalidError(`${name}：符号链接，不支持`);
+        checkLocalHeader(bytes, view, localAt, offset, {name, nameBytes, flags, method, crc, compressed, original});
         entries.push({name, directory, method, crc, size: original});
     }
     return entries;
+}
+
+/**
+ * 目录里的一条与它指向的本地头逐字段一致：流式解压读的是本地头，别的工具可能只读目录，两边说法不同的包按损坏拒收。
+ * 本地头置了数据描述符位（bit 3）时，CRC 与两个大小允许写 0（真实值在数据之后），写了就要一致。
+ */
+function checkLocalHeader(
+    bytes: Uint8Array,
+    view: DataView,
+    at: number,
+    centralOffset: number,
+    central: {readonly name: string; readonly nameBytes: Uint8Array; readonly flags: number; readonly method: number; readonly crc: number; readonly compressed: number; readonly original: number},
+): void {
+    const mismatch = (): PackageInvalidError => new PackageInvalidError(`${central.name}：包里的文件头与目录对不上`);
+    if (at + 30 > centralOffset || view.getUint32(at, true) !== SIG_LOCAL) throw mismatch();
+    const flags = view.getUint16(at + 6, true);
+    const nameLength = view.getUint16(at + 26, true);
+    if (at + 30 + nameLength > centralOffset) throw mismatch();
+    if (flags !== central.flags || view.getUint16(at + 8, true) !== central.method) throw mismatch();
+    const name = bytes.subarray(at + 30, at + 30 + nameLength);
+    if (name.length !== central.nameBytes.length || name.some((byte, index) => byte !== central.nameBytes[index])) throw mismatch();
+    const deferred = (flags & 0x8) !== 0;
+    const fields: ReadonlyArray<readonly [number, number]> = [[view.getUint32(at + 14, true), central.crc], [view.getUint32(at + 18, true), central.compressed], [view.getUint32(at + 22, true), central.original]];
+    for (const [local, expected] of fields) {
+        if (local !== expected && !(deferred && local === 0)) throw mismatch();
+    }
 }
 
 /** 解压到内存里、等着写盘的一个文件。 */

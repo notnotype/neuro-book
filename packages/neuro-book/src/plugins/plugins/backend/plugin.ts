@@ -138,10 +138,10 @@ export const pluginsBackendPlugin: PluginDefinition = {
                 clock,
                 enabled: () => userLayerValue(settings, autoCheckSetting) === true,
                 lastCheckedAt: () => store.checkedAt(),
-                check: () => updates.check("auto"),
+                check: (signal) => updates.check("auto", signal),
                 onError: (error) => diagnostics.record({level: "warn", event: "plugins.update-check-failed", message: "自动检查插件更新出错", error, source: {plugin: descriptor.id}}),
             });
-            // 停止时先停定时器再中止进行中的检查，不等它们自然结束。
+            // 停止时调度器中止它发起的检查（信号传到检查器），检查服务再挡住之后的请求；两步都不等检查自然结束。
             context.onStop(async () => {
                 await schedule.stop();
                 await updates.stop();

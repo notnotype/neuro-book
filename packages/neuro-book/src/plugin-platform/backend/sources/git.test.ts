@@ -328,6 +328,27 @@ describe("安全", () => {
         expect(existsSync(marker)).toBe(false);
     });
 
+    it("仓库的 .gitattributes 指向用户全局配置里定义的过滤器：检出时不执行", async () => {
+        const home = newDir("home-filter");
+        const marker = join(home, "filter-ran");
+        await mkdir(home, {recursive: true});
+        await writeFile(join(home, ".gitconfig"), `[filter "probe"]\n\tsmudge = touch ${marker} && cat\n`);
+        const env = {...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config")};
+        const repo = initRepo("filter");
+        await commit(repo, {".gitattributes": "* filter=probe\n", "package.json": JSON.stringify(builtManifest("1.0.0")), "dist/ui.js": ""}, "filter");
+        git(repo, "tag", "v1.0.0");
+        // 对照：同一份用户配置下，直接 clone 会执行这个过滤器。
+        const raw = Bun.spawnSync(["git", "clone", "-q", fileUrl(repo), newDir("control-filter")], {env: {...env, GIT_CONFIG_NOSYSTEM: "1"}});
+        expect(raw.exitCode).toBe(0);
+        expect(existsSync(marker)).toBe(true);
+        await rm(marker);
+
+        expect(await fetchGitRef(fileUrl(repo), "v1.0.0", into(), options({env}))).toMatchObject({ok: true});
+        const head = git(repo, "rev-parse", "HEAD");
+        expect(await fetchGitRef(fileUrl(repo), head, into(), options({env}))).toMatchObject({ok: true});
+        expect(existsSync(marker)).toBe(false);
+    });
+
     it("克隆出的文件里的符号链接不会被检出成链接", async () => {
         const repo = initRepo("symlink");
         await commit(repo, {"package.json": JSON.stringify(builtManifest("1.0.0")), "dist/ui.js": ""}, "x");
@@ -363,6 +384,16 @@ describe("结束与限额", () => {
         expect(existsSync(target)).toBe(false);
         expect(pid).toBeGreaterThan(0);
         expect(groupAlive(pid)).toBe(false);
+    });
+
+    it("git 在两次计数之间就写完退出：成功前再数一次，超过上限照样 too-large，目录不留", async () => {
+        const repo = initRepo("big-fast");
+        await commit(repo, {"package.json": JSON.stringify(builtManifest("1.0.0")), "dist/ui.js": "", "dist/blob.bin": randomBytes(4 * 1024 * 1024)}, "big");
+        git(repo, "tag", "v1.0.0");
+        const target = into();
+        const result = await fetchGitRef(fileUrl(repo), "v1.0.0", target, options({maxBytes: 1024 * 1024, sizeCheckIntervalMs: 600_000}));
+        expect(result).toMatchObject({ok: false, code: "git-failed", cause: "too-large"});
+        expect(existsSync(target)).toBe(false);
     });
 
     it("调用方中止：整棵结束，失败为 cancelled；已经中止的信号根本不启动 git", async () => {

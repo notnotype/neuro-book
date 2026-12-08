@@ -14,7 +14,7 @@
  * `into` 是调用方的临时目录：本模块在取代码失败时清空它，成功后的清理（也包括清单不兼容时）归调用方。
  */
 
-import {mkdir, mkdtemp, lstat, readdir, realpath, rm, stat} from "node:fs/promises";
+import {mkdir, mkdtemp, lstat, readdir, realpath, rm, stat, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import type {Readable} from "node:stream";
@@ -130,7 +130,7 @@ export interface GitRunOptions {
     readonly timeoutMs: number;
     /** 子进程环境的底：缺省 `process.env`。再经上面的删除与设置，测试用它放进“用户环境里的恶意变量”。 */
     readonly env?: NodeJS.ProcessEnv;
-    /** 盯住这个目录的大小：每 `intervalMs` 数一次，超过 `maxBytes` 整棵结束（`cause: "too-large"`）。 */
+    /** 盯住这个目录的大小：每 `intervalMs` 数一次，超过 `maxBytes` 整棵结束（`cause: "too-large"`）；git 成功退出后再数一次，超过同样失败。 */
     readonly sizeGuard?: {readonly directory: string; readonly maxBytes: number; readonly intervalMs: number};
     /** 目标进程创建后回报它的 pid（它是独立进程组的组长）：测试用它核对结束后没有留下子进程。 */
     readonly onSpawn?: (pid: number) => void;
@@ -138,7 +138,12 @@ export interface GitRunOptions {
 
 export type GitRun = {readonly ok: true; readonly stdout: string; readonly stderr: string} | SourceFailure;
 
-function envFor(base: NodeJS.ProcessEnv, protocol: GitProtocol): NodeJS.ProcessEnv {
+/**
+ * 子进程环境。用户全局配置（`~/.gitconfig`、`$XDG_CONFIG_HOME/git/config`）换成一份空文件：仓库的 `.gitattributes` 可以把文件
+ * 指给任意名字的过滤器，名字在用户配置里有定义时 git 会在检出时执行它，只关 LFS 的过滤器挡不住。git 2.32 之前不认
+ * `GIT_CONFIG_GLOBAL`，仍会读用户配置（已知限制，见 plugin-sources 的“目标与非目标”）。
+ */
+function envFor(base: NodeJS.ProcessEnv, protocol: GitProtocol, globalConfig: string): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = {};
     for (const [key, value] of Object.entries(base)) {
         if (value === undefined || STRIPPED_ENV.test(key) || PROXY_ENV.test(key)) continue;
@@ -153,6 +158,7 @@ function envFor(base: NodeJS.ProcessEnv, protocol: GitProtocol): NodeJS.ProcessE
         GIT_SSH_COMMAND: "ssh -o BatchMode=yes",
         GIT_LFS_SKIP_SMUDGE: "1",
         GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: globalConfig,
     };
 }
 
@@ -246,13 +252,15 @@ function stderrTail(stderr: string): string {
  */
 export async function runGit(args: ReadonlyArray<string>, options: GitRunOptions): Promise<GitRun> {
     if (options.signal?.aborted === true) return failure("git-failed", "已取消", {cause: "cancelled"});
-    const env = envFor(options.env ?? process.env, options.protocol);
     // 带上 PATH 之外的环境变量找不到 git 时，用户装 git、或改用别的来源；不把它说成别的失败。
     const git = findGit(options.env ?? process.env);
     if (git === null) return failure("git-unavailable", "本机找不到 git：请安装 git，或改用 GitHub Release 与插件包安装");
 
     // 空目录同时当缺省工作目录与钩子目录：不在任何仓库里，也没有钩子可执行。
     const scratch = await mkdtemp(join(tmpdir(), "plugin-git-"));
+    const globalConfig = join(scratch, "empty.gitconfig");
+    await writeFile(globalConfig, "");
+    const env = envFor(options.env ?? process.env, options.protocol, globalConfig);
     let stopped: "timeout" | "cancelled" | "too-large" | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let guard: ReturnType<typeof setInterval> | undefined;
@@ -320,6 +328,10 @@ export async function runGit(args: ReadonlyArray<string>, options: GitRunOptions
         if (completion.exitCode !== 0) {
             const tail = stderrTail(stderr);
             return failure("git-failed", `git ${args[0] ?? ""} 失败（${completion.exitCode === null ? `被信号 ${completion.signal ?? "?"} 结束` : `退出码 ${String(completion.exitCode)}`}）${tail === "" ? "" : `：${tail}`}`);
+        }
+        // 定时数只能限制超出的程度：两次计数之间 git 就可能写完退出。成功前再数一次，结果不超过上限才算取到。
+        if (options.sizeGuard !== undefined && await directoryBytes(options.sizeGuard.directory) > options.sizeGuard.maxBytes) {
+            return failure("git-failed", "取到的内容超过大小上限，已结束", {cause: "too-large"});
         }
         return {ok: true, stdout, stderr};
     } finally {

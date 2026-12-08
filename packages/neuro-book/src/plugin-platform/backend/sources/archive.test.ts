@@ -234,6 +234,29 @@ describe("恶意的包整包拒绝，不留文件", () => {
         await expectRejected(swapped, /对不上/u);
     });
 
+    it("本地头的标志、CRC、展开大小与目录不一致：拒绝，即使按目录解出的内容是对的", async () => {
+        const good = zipSync({"package.json": text("{}"), "a.txt": text("content")});
+        /** 复制一份，改 a.txt 本地头里偏移 `field` 处的字段。 */
+        const tampered = (field: number, write: (view: DataView, at: number) => void): Uint8Array => {
+            const copy = good.slice();
+            const view = new DataView(copy.buffer);
+            const name = text("a.txt");
+            for (let at = 0; at + 30 < copy.length; at += 1) {
+                if (view.getUint32(at, true) !== 0x04034b50 || view.getUint16(at + 26, true) !== name.length) continue;
+                if (copy.subarray(at + 30, at + 30 + name.length).every((byte, index) => byte === name[index])) {
+                    write(view, at + field);
+                    return copy;
+                }
+            }
+            throw new Error("找不到 a.txt 的本地头");
+        };
+        await expectRejected(tampered(6, (view, at) => view.setUint16(at, 0x1, true)), /对不上/u);
+        await expectRejected(tampered(14, (view, at) => view.setUint32(at, 1, true)), /对不上/u);
+        await expectRejected(tampered(22, (view, at) => view.setUint32(at, 1, true)), /对不上/u);
+        // 对照：没改过的包能解。
+        expect(await unpackPackage(good, (await sandbox()).into)).toEqual({files: 2, bytes: 2 + 7});
+    });
+
     it("没有文件的包", async () => {
         await expectRejected(rawZip([{name: "dist/", method: 0}]), /没有文件/u);
     });

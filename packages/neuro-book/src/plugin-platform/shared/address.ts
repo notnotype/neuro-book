@@ -62,13 +62,15 @@ function isLocalIPv6(groups: readonly number[]): boolean {
         if (g5 === 0xffff || g5 === 0) return embedded(); // IPv4 映射 ::ffff:a.b.c.d 与已弃用的 IPv4 兼容 ::a.b.c.d
     }
     if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) return embedded(); // NAT64 前缀里嵌着的 IPv4
+    // 64:ff9b:1::/48 是本地用途的转换前缀（RFC 8215），IPv4 嵌在哪几位随所用前缀的长度变，从地址本身看不出：整段不收。
+    if (g0 === 0x64 && g1 === 0xff9b && g2 === 1) return true;
     return (g0 & 0xfe00) === 0xfc00 // fc00::/7 唯一本地地址
         || (g0 & 0xffc0) === 0xfe80; // fe80::/10 链路本地
 }
 
 /**
  * 主机是不是字面的回环或私网地址：`localhost` 与 `*.localhost`、IPv4 的回环、私网、链路本地、运营商级 NAT 与 `0.0.0.0/8`，
- * IPv6 的 `::`、`::1`、唯一本地、链路本地，以及嵌着上述 IPv4 的映射、兼容与 NAT64 写法。参数取 `URL#hostname` 的形式，
+ * IPv6 的 `::`、`::1`、唯一本地、链路本地、本地用途的转换前缀 `64:ff9b:1::/48`，以及嵌着上述 IPv4 的映射、兼容与 NAT64 写法。参数取 `URL#hostname` 的形式，
  * 带方括号的 IPv6 与末尾的点也认。域名（不是 `localhost`）一律不算。
  */
 export function isLocalAddress(host: string): boolean {

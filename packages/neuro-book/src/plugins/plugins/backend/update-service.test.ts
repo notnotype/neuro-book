@@ -104,4 +104,21 @@ describe("检查服务", () => {
         await stopping;
         await running;
     });
+
+    it("调用方给的信号中止这一次检查；停止之后的检查不再调用检查器", async () => {
+        const {service, calls, hold, release} = await harness();
+        hold();
+        const caller = new AbortController();
+        const running = service.check("auto", caller.signal);
+        await waitUntil("检查器开始检查", () => calls.signals.length === 1);
+        caller.abort();
+        expect(calls.signals[0]!.aborted).toBe(true);
+        release();
+        await running;
+
+        await service.stop();
+        await service.check("manual");
+        await service.check("auto");
+        expect(calls.count).toBe(1);
+    });
 });

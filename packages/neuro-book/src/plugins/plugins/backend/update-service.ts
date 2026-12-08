@@ -3,7 +3,9 @@
  * 与插件页的手动检查都经这里，所以：
  * - 同一时刻只有一次检查：进行中再请求，得到的是同一次检查的结果，不会并发两次；
  * - 手动检查两次之间至少隔一分钟，间隔内不联网，交回上次的结果（`throttled`）；自动检查不受这条限制，也不占手动的间隔；
- * - `stop()` 中止进行中的检查并等它结束（服务端停止不等检查自然完成）。
+ * - `stop()` 中止进行中的检查并等它结束（服务端停止不等检查自然完成）；之后的检查不再联网，交回上次的结果；
+ * - 调用方给的 `signal` 同样中止这一次检查：自动检查的调度器停止时靠它，不必等 `stop()` 先被调用。进行中的检查被后来的请求
+ *   共用，所以它被中止时，共用它的请求拿到的也是中止后的结果。
  *
  * 检查结果落在检查状态里（`updates.json`）；落盘失败只记诊断，不让检查失败。
  */
@@ -29,7 +31,7 @@ export interface CheckOutcome {
 }
 
 export interface UpdateService {
-    check(kind: "auto" | "manual"): Promise<CheckOutcome>;
+    check(kind: "auto" | "manual", signal?: AbortSignal): Promise<CheckOutcome>;
     stop(): Promise<void>;
 }
 
@@ -38,20 +40,21 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
     let inflight: Promise<void> | null = null;
     let lastManualAt: number | null = null;
 
-    const run = async (): Promise<void> => {
+    const run = async (signal: AbortSignal | undefined): Promise<void> => {
         const targets = await options.targets();
-        await options.checker.check(targets, abort.signal);
+        await options.checker.check(targets, signal === undefined ? abort.signal : AbortSignal.any([abort.signal, signal]));
         await options.store.save();
     };
 
     return {
-        check: async (kind) => {
+        check: async (kind, signal) => {
+            if (abort.signal.aborted) return {checkedAt: options.store.checkedAt(), throttled: false};
             if (inflight === null) {
                 if (kind === "manual") {
                     if (lastManualAt !== null && options.now() - lastManualAt < MANUAL_CHECK_INTERVAL_MS) return {checkedAt: options.store.checkedAt(), throttled: true};
                     lastManualAt = options.now();
                 }
-                inflight = run().finally(() => {
+                inflight = run(signal).finally(() => {
                     inflight = null;
                 });
             }
