@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00038-plugin-distribution
 issueId: null
 status: active
-updated: 2026-10-30
+updated: 2026-12-08
 ---
 
 # 插件分发：安装来源、市场客户端、更新与下架
@@ -29,6 +29,20 @@ updated: 2026-10-30
 11. Agent 可以搜索市场、给出推荐；安装要经用户在第 8 条的确认框确认。
 12. 不做：付费插件、权限沙箱。签名随官方市场在 w00037 讨论；评分与评论随 w00037 的社区讨论。
 
+## 2026-12-08 的决定（开发者）
+
+开发者提出插件与社区五项：热重载、git 与官方站更新、GitHub 安装、为官方市场打基础（参照 Claude Code，以后做签名与评分评级）、完善插件规范与示例。讨论后按推荐定：
+
+13. 热重载（[`runtime.plugin-hot-plug`](../../../docs/specs/runtime/plugin-hot-plug.md) 的 L1）推迟：内核还没有热卸载，工作量相当于一个 Work。先做插件页的“立即重启”（[t02](tasks/t02-restart-now/README.md)）。
+14. 从 git 安装要求作者预先构建：装 GitHub Release 附件里的插件包，或所选提交里已有构建产物；用户机器上不装依赖、不跑构建。GitHub 走 HTTPS 下载、经网络出口、可配镜像，不要求本机有 git；只有别的 git 服务才调用 git。
+15. `nbook start` 前台运行时，“立即重启”由 `nbook start` 的父进程重新拉起服务端子进程，按钮在桌面版、命令行与开发服务上都可用。
+16. 命名约定：git 仓库名与 npm 包名用 `nbook-<名字>`（例如 `nbook-tts`）；清单里的 `name` 仍写 `tts`，插件 id 是 `<发布者>.tts`。
+17. 市场参照 Claude Code：一个市场就是一份索引，官方市场是预先配好的一个；官方站以后按同一格式出索引，客户端只有一套。索引与安装记录先留签名、发布者认证与评级字段，现在只校验 sha256。
+18. 登记表记每个插件的安装来源（本地、git、市场），更新按来源走。
+19. 开工前写一份 ADR 部分取代 [ADR 0022](../../../docs/adr/0022-extensible-platform-and-plugin-trust.md) 的“第一版不做插件市场、在线分发、签名”。
+
+上面“要讨论的问题”的前两条由第 14、17 条回答。
+
 ## 要讨论的问题
 
 - 从 git 安装时插件要不要预先构建好：推荐要求所选的提交里已有构建产物（同 Obsidian 的 Release 资产），用户机器上不构建；否则要在用户机器上装依赖、跑构建。
@@ -44,6 +58,10 @@ updated: 2026-10-30
 | Task | 内容 |
 |---|---|
 | [t01](tasks/t01-design/README.md) | 设计定稿：Spec 与实施计划 |
+| [t02](tasks/t02-restart-now/README.md) | 插件页的立即重启（先做） |
+| [t03](tasks/t03-git-install/README.md) | `nbooke pack`、安装来源记录、GitHub 与 git 安装和更新 |
+| [t04](tasks/t04-marketplace-client/README.md) | 市场客户端：多市场源、官方市场预置、签名与评级字段预留 |
+| [t05](tasks/t05-author-docs-and-examples/README.md) | 插件规范、作者文档、开发流程与示例 |
 
 ## 前置
 
