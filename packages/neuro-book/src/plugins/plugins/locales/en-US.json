@@ -291,6 +291,9 @@
     "updateErrors": {
         "unknown": "Checking for updates failed ({{code}})"
     },
+    "market": {
+        "warning": "Plugins from third-party marketplaces have not been reviewed by NeuroBook. A plugin can access all your books and this computer. Only add marketplaces you trust."
+    },
     "banNotice": {
         "message": "{{plugin}} was banned by {{market}}: {{reason}}. It will not load from the next start.",
         "restart": "Restart now",

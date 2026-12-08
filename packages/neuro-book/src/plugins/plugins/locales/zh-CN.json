@@ -282,6 +282,9 @@
     "updateErrors": {
         "unknown": "检查更新没有成功（{{code}}）"
     },
+    "market": {
+        "warning": "第三方市场里的插件没有经过 NeuroBook 审核，插件能访问你的全部作品和这台电脑。只添加你信任的市场。"
+    },
     "banNotice": {
         "message": "{{plugin}} 已被 {{market}} 封禁：{{reason}}。下次启动起不再加载。",
         "restart": "立即重启",

@@ -8,13 +8,18 @@
 
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import {textRef} from "@notnotype/nb-ui/text";
 import type {TextRef} from "@notnotype/nb-ui/text";
 import {Type} from "typebox";
 
+import {marketAddFailureDetails, marketBrowseFailureDetails, marketRemoveFailureDetails, MarketSearchOutputSchema, marketsFileFailureDetails, MarketStatusSchema, RefreshResultSchema} from "nbook/plugin-platform/shared/market-types";
+import type {MarketSearchOutput} from "nbook/plugin-platform/shared/market-types";
 import {OriginSchema} from "nbook/plugin-platform/shared/origin";
 import {FailureDetail, installFailureDetails, InstallPreviewSchema, manageFailureDetails, PluginListItemSchema, PluginListSchema, sourceFailureDetails} from "nbook/plugin-platform/shared/types";
 import {RunningWorkReportSchema} from "nbook/shared/running-work";
+import {TextRefSchema} from "nbook/shared/text";
 
 import {builtinPluginTextKey} from "./builtin-names";
 
@@ -110,6 +115,51 @@ export const pluginsRegistryContract = defineRemoteService({
         noticesChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: NoticesOutput},
     },
 });
+
+const NoInput = Type.Object({}, {additionalProperties: false});
+const KeyInput = Type.Object({key: Type.String({minLength: 1})}, {additionalProperties: false});
+/** 搜索与浏览一次至多交回的项数（合同的输入上限；超出的靠 `total` 告诉界面）。 */
+export const MARKET_SEARCH_MAX = 200;
+const MarketSearchInput = Type.Object({query: Type.String({maxLength: 200}), limit: Type.Integer({minimum: 1, maximum: MARKET_SEARCH_MAX})}, {additionalProperties: false});
+
+/**
+ * 插件市场的远程合同（docs/specs/runtime/plugin-marketplace.md“边界与兼容”）：市场源的增删与刷新、浏览与搜索。会改市场源文件或缓存的
+ * 方法（`add`、`remove`、`setOfficialEnabled`、`refresh`）是 `write`，与 `nbook.plugins/registry` 的写方法同一道检查；`list`、`browse`、
+ * `search` 只读本地文件与缓存，不联网。从市场安装用 `nbook.plugins/registry` 的 `stage({source: "<key>:<id>"})`，这里没有安装方法。
+ *
+ * `list` 同时交回添加市场前要给用户看的警告（文字引用），界面不必自己带一份。刷新失败不是方法的失败：`refresh` 总是成功，
+ * 各市场的结果（含 `market-unreachable` 等失败码）在 `results` 里。
+ */
+export const pluginMarketsContract = defineRemoteService({
+    id: "nbook.plugins/markets",
+    version: 1,
+    provider: "server",
+    callers: ["browser"],
+    methods: {
+        list: {input: NoInput, output: Type.Object({markets: Type.Array(MarketStatusSchema), warning: TextRefSchema}, {additionalProperties: false}), effect: "read", errors: marketsFileFailureDetails},
+        add: {input: Type.Object({source: Type.String({minLength: 1, maxLength: 2048})}, {additionalProperties: false}), output: Type.Object({market: MarketStatusSchema}, {additionalProperties: false}), effect: "write", errors: marketAddFailureDetails},
+        remove: {input: KeyInput, output: NoInput, effect: "write", errors: marketRemoveFailureDetails},
+        setOfficialEnabled: {input: Type.Object({enabled: Type.Boolean()}, {additionalProperties: false}), output: NoInput, effect: "write", errors: marketsFileFailureDetails},
+        /** 不给 `key` 刷新全部启用且已开放的市场。 */
+        refresh: {input: Type.Object({key: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false}), output: Type.Object({results: Type.Array(RefreshResultSchema)}, {additionalProperties: false}), effect: "write", errors: marketsFileFailureDetails},
+        /** 一个市场里的插件（至多 `MARKET_SEARCH_MAX` 项）；`query` 缺省或为空列出全部。 */
+        browse: {input: Type.Object({key: Type.String({minLength: 1}), query: Type.Optional(Type.String({maxLength: 200}))}, {additionalProperties: false}), output: MarketSearchOutputSchema, effect: "read", errors: marketBrowseFailureDetails},
+        search: {input: MarketSearchInput, output: MarketSearchOutputSchema, effect: "read", errors: marketsFileFailureDetails},
+    },
+});
+
+export type PluginMarkets = RemoteClient<typeof pluginMarketsContract>;
+
+/**
+ * 进程内的市场搜索服务（plugin-marketplace“边界与兼容”）：别的服务端插件（以后的 Agent 工具）依赖它搜市场，不经远程合同。
+ * 只读本地缓存、不联网；`market` 缺省搜全部启用的市场。
+ */
+export interface PluginMarketSearch {
+    search(input: {readonly query: string; readonly limit: number; readonly market?: string}): Promise<({readonly ok: true} & MarketSearchOutput) | {readonly ok: false; readonly code: "market-missing" | "markets-file-failed"; readonly detail: string}>;
+}
+
+/** 服务 id 不用 `nbook.plugins/markets`：那是远程合同的 id，两张表里同名容易混。 */
+export const pluginMarketsKey: ServiceKey<PluginMarketSearch> = defineServiceKey<PluginMarketSearch>("nbook.plugins/market-search");
 
 /** 插件页用到的合同方法（浏览器入口经 `context.remote.use` 取得的客户端满足它）。 */
 export type PluginsRegistry = Pick<RemoteClient<typeof pluginsRegistryContract>, "list" | "inspect" | "install" | "stage" | "checkUpdates" | "stageUpdate" | "setPinned" | "enable" | "disable" | "uninstall" | "restart">;

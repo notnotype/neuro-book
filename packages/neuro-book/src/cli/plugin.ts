@@ -20,6 +20,9 @@ import {syncNoticesFromRegistry} from "nbook/plugin-platform/backend/markets/not
 import {createMarkets} from "nbook/plugin-platform/backend/markets/markets";
 import type {MarketFailure, Markets, MarketState, MarketStatus, RefreshOutcome} from "nbook/plugin-platform/backend/markets/markets";
 import {marketOfPreview} from "nbook/plugin-platform/backend/markets/preview";
+import {createMarketSearch} from "nbook/plugin-platform/backend/markets/search";
+import type {InstalledPlugin} from "nbook/plugin-platform/backend/markets/search";
+import type {MarketSearchItem} from "nbook/plugin-platform/shared/market-types";
 import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure, PluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
@@ -36,6 +39,7 @@ import type {ContributionSummary} from "nbook/plugin-platform/shared/package-for
 import {hasReminders, remindersOf} from "nbook/plugin-platform/shared/update-reminders";
 import type {InstallPreview, PendingChange, PluginListEntry} from "nbook/plugin-platform/shared/types";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+import {MARKET_WARNING} from "nbook/plugins/plugins/shared/market-warning";
 import {queryNeuroBook} from "nbook/server/instance";
 import type {InstanceInfo} from "nbook/server/instance";
 import {readLedger} from "nbook/server/state-migrations/ledger";
@@ -543,9 +547,6 @@ function stoppedAfter(failure: CliFailure, updated: ReadonlyArray<UpdatedPlugin>
 
 // ---------------------------------------------------------------- 市场源（plugin-marketplace 输出 2 到 5、16）
 
-/** 与插件页添加市场的对话框同一句话（plugin-marketplace 输出 2）。 */
-const MARKET_WARNING = "第三方市场里的插件没有经过 NeuroBook 审核，插件能访问你的全部作品和这台电脑。只添加你信任的市场。";
-
 /**
  * 命令行的市场管理：网络出口与镜像表同 `plugin install`（`cliNetwork`），官方市场的地址环境变量取进程环境。市场源与缓存在状态根的
  * `plugin-sources/` 下，与服务端写同一份文件、用同一个 `createMarkets`（服务端运行时命令行也能改，经写入锁互斥）。
@@ -673,4 +674,52 @@ export function setOfficialMarketEnabled(context: PluginContext, key: string, en
         if (!done.ok) throw marketFailed(done);
         context.output.result(`官方市场已${enabled ? "启用" : "停用"}。`, {key, enabled});
     });
+}
+
+// ---------------------------------------------------------------- 搜索（plugin-marketplace 输出 14、16）
+
+/** `plugin search` 缺省与上限的项数；上限同插件页的远程合同。 */
+const SEARCH_DEFAULT_LIMIT = 20;
+const SEARCH_MAX_LIMIT = 200;
+
+/** 一项结果写成一行：id、版本、市场、显示名，之后是状态说明（已装、待生效、要求更新的 NeuroBook）。 */
+function searchLine(item: MarketSearchItem): string {
+    const notes: string[] = [];
+    if (item.installed !== null) {
+        const pending = item.installed.pending.map((change) => (change.kind === "upgrade" ? `${PENDING.upgrade}到 ${change.version}` : PENDING[change.kind]));
+        notes.push(`已安装 ${item.installed.version}${item.installed.fromThisMarket ? "" : "（不是从这个市场装的）"}`, ...pending);
+    }
+    if (item.latest === null && item.newestIncompatible !== null) notes.push(`没有兼容的版本：${item.newestIncompatible.version} 要求 NeuroBook ${item.newestIncompatible.engines}`);
+    const parts = [
+        item.id,
+        item.latest === null ? "-" : item.latest.version,
+        `${item.market.official ? "官方" : "第三方"}市场 ${item.market.key}`,
+        ...(item.displayName === null ? [] : [item.displayName]),
+        ...(item.description === null ? [] : [item.description]),
+        ...(notes.length === 0 ? [] : [`（${notes.join("；")}）`]),
+    ];
+    return parts.join("  ");
+}
+
+/**
+ * `plugin search <词> [--limit N]`：只搜启用市场的本地缓存，不联网（缓存由 `plugin market refresh` 与服务端的每日刷新更新）。
+ * 与插件页的搜索同一个函数；已登记的插件标“已安装”。
+ */
+export function searchPlugins(context: PluginContext, query: string, options: {readonly limit?: string}): Promise<void> {
+    const limit = options.limit === undefined ? SEARCH_DEFAULT_LIMIT : Number(options.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_MAX_LIMIT) {
+        return Promise.reject(new CliFailure("usage", `--limit 要写 1 到 ${String(SEARCH_MAX_LIMIT)} 的整数：${options.limit ?? ""}`, 2));
+    }
+    return withInventory(context, ({inventory}) => withMarkets(context, async (markets) => {
+        const installed = async (): Promise<ReadonlyArray<InstalledPlugin>> => {
+            const listed = await inventory.list();
+            if (!listed.ok) throw failed(listed);
+            return listed.value.plugins.filter((entry) => entry.source === "third-party").map((entry) => ({id: entry.id, version: entry.version, origin: entry.origin ?? null, pending: entry.pending}));
+        };
+        const found = await createMarketSearch({markets, profile: NEUROBOOK_PROFILE, installed}).search({query, limit});
+        if (!found.ok) throw new CliFailure(found.code, found.detail, 1);
+        if (found.total > found.items.length) context.output.hint(`共 ${String(found.total)} 项，只列出前 ${String(found.items.length)} 项；用 --limit 多列一些，或写得更具体。`);
+        const text = found.items.length === 0 ? "没有匹配的插件。" : found.items.map(searchLine).join("\n");
+        context.output.result(text, {total: found.total, items: found.items});
+    }));
 }

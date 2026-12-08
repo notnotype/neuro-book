@@ -55,7 +55,8 @@ import {descriptor} from "./plugin";
 import {pluginsBackendPlugin} from "./backend/plugin";
 import {noticesEntry} from "./web/notices";
 import {pluginsCatalogs} from "./web/text";
-import {PLUGINS_SECTION, pluginsRegistryContract} from "./shared/contracts";
+import {PLUGINS_SECTION, pluginMarketsContract, pluginMarketsKey, pluginsRegistryContract} from "./shared/contracts";
+import type {PluginMarketSearch} from "./shared/contracts";
 import {PLUGIN_SOURCES_TEST_ENV} from "./shared/settings";
 
 let tmp = "";
@@ -95,6 +96,8 @@ interface WorldOptions {
     readonly clock?: RuntimeClock;
     /** 启动环境变量（加在 `NBOOK_PLUGIN_SOURCES_TEST=1` 之上）：官方市场的地址从这里指到假市场。 */
     readonly env?: Record<string, string>;
+    /** 服务端另装的插件（测试用来依赖 `nbook.plugins` 交出的服务）。 */
+    readonly serverPlugins?: ReadonlyArray<PluginDefinition>;
 }
 
 /**
@@ -131,7 +134,7 @@ async function world(restart: ServerRestart = hostRestart({ok: true}).restart, o
                 create: () => uploads,
                 release: (created: PluginUploads) => created.stop(),
             }],
-            plugins: [silentDiagnostics("server", "hub"), ...standalone.plugins, definitionAt("server", networkDescriptor, networkBackendPlugin), definitionAt("server", descriptor, pluginsBackendPlugin)],
+            plugins: [silentDiagnostics("server", "hub"), ...standalone.plugins, definitionAt("server", networkDescriptor, networkBackendPlugin), definitionAt("server", descriptor, pluginsBackendPlugin), ...(options.serverPlugins ?? [])],
             gates: [],
             remote: hubNode,
         },
@@ -157,10 +160,11 @@ async function world(restart: ServerRestart = hostRestart({ok: true}).restart, o
         );
         apps.push(window);
         expect(await window.startup).toMatchObject({status: "available"});
-        return {registry: (captured as unknown as ActivationContext).remote.use(pluginsRegistryContract), window};
+        const remote = (captured as unknown as ActivationContext).remote;
+        return {registry: remote.use(pluginsRegistryContract), markets: remote.use(pluginMarketsContract), window};
     };
     const first = await openWindow("window-1");
-    return {base, registry: first.registry, uploads, window: first.window, openWindow};
+    return {base, registry: first.registry, markets: first.markets, uploads, window: first.window, openWindow};
 }
 
 /** 一个上传的文件夹：分帧的请求体交给上传暂存区，交回它的 id。 */
@@ -740,6 +744,193 @@ async function commitVersion(repo: string, version: string): Promise<string> {
     git(repo, "commit", "-q", "-m", version);
     return git(repo, "rev-parse", "HEAD");
 }
+
+describe("nbook.plugins/markets（plugin-marketplace 输出 2 到 5、14，边界与兼容）", () => {
+    const OFFICIAL_URL = "https://off.example/off.json";
+    const ALPHA_URL = "https://alpha.example/alpha.json";
+    const ID = "example.market-demo";
+    let market: FakeMarket;
+    beforeAll(() => {
+        market = new FakeMarket();
+    });
+    afterAll(() => {
+        market.stop();
+    });
+    beforeEach(() => {
+        market.documents.clear();
+        market.requests.length = 0;
+    });
+
+    const mirrors = () => ["off.example", "alpha.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}));
+    /** `official` 为假时不接官方市场（官方站尚未开放）。 */
+    const setup = (options: {readonly official?: boolean; readonly serverPlugins?: ReadonlyArray<PluginDefinition>} = {}) => world(undefined, {
+        ...(options.official === false ? {} : {env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL}}),
+        userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": mirrors()},
+        ...(options.serverPlugins === undefined ? {} : {serverPlugins: options.serverPlugins}),
+    });
+    const putOfficial = (plugins: ReadonlyArray<{readonly id: string; readonly displayName?: string; readonly keywords?: string[]; readonly versions?: string[]}>, bans: unknown[] = []): void => {
+        market.put("/off.json", {body: marketIndexDocument(NEUROBOOK_PROFILE, "official", {displayName: "官方市场", blocked: bans, plugins: plugins.map((plugin) => ({id: plugin.id, ...(plugin.displayName === undefined ? {} : {displayName: plugin.displayName}), ...(plugin.keywords === undefined ? {} : {keywords: plugin.keywords}), versions: (plugin.versions ?? ["1.0.0"]).map((version) => publish(NEUROBOOK_PROFILE, market, "official", plugin.id, version))}))})});
+    };
+    const putAlpha = (): void => market.put("/alpha.json", {body: marketIndexDocument(NEUROBOOK_PROFILE, "alpha", {displayName: "阿尔法", plugins: [{id: "example.alpha-tool", displayName: "Alpha tool", versions: [publish(NEUROBOOK_PROFILE, market, "alpha", "example.alpha-tool", "1.0.0")]}]})});
+    const upload = (staged: unknown): string => (staged as {value: {upload: string}}).value.upload;
+
+    it("方法的读写：会改市场源文件或缓存的是 write，只读缓存的是 read（与 registry 的写方法同一类检查）", () => {
+        const effects = Object.fromEntries(Object.entries(pluginMarketsContract.methods).map(([name, method]) => [name, method.effect]));
+        expect(effects).toEqual({list: "read", add: "write", remove: "write", setOfficialEnabled: "write", refresh: "write", browse: "read", search: "read"});
+        expect(pluginMarketsContract.id).toBe("nbook.plugins/markets");
+        expect(pluginMarketsContract.version).toBe(1);
+    });
+
+    it("list：官方站未开放时写尚未开放且不发请求；警告文字是目录里的文字引用", async () => {
+        const {markets} = await setup({official: false});
+        const listed = await markets.list({});
+        expect(listed).toMatchObject({ok: true, value: {
+            markets: [{key: "official", official: true, enabled: true, state: "unavailable", fetchedAt: null, pluginCount: null, problems: 0, error: null}],
+            warning: {kind: "text", ns: "nbook.plugins", key: "market.warning"},
+        }});
+        expect(await markets.refresh({key: "official"})).toMatchObject({ok: true, value: {results: [{key: "official", ok: true, kind: "unavailable"}]}});
+        // 不给 key 只刷新启用且已开放的市场：这里一个也没有。
+        expect(await markets.refresh({})).toEqual({ok: true, value: {results: []}});
+        expect(market.requests).toEqual([]);
+    });
+
+    it("add：取到并校验后才写；list 给状态、时刻、插件数与问题数；重复、写法不对、取不到各给码，什么都不写", async () => {
+        putAlpha();
+        putOfficial([{id: ID}]);
+        const {markets} = await setup();
+        expect(await markets.refresh({key: "official"})).toMatchObject({ok: true, value: {results: [{key: "official", ok: true, kind: "updated", pluginCount: 1}]}});
+        expect(await markets.add({source: ALPHA_URL})).toMatchObject({ok: true, value: {market: {key: "alpha", url: ALPHA_URL, state: "fresh", displayName: "阿尔法", pluginCount: 1, official: false}}});
+        const listed = await markets.list({});
+        expect(listed).toMatchObject({ok: true, value: {markets: [
+            {key: "official", state: "fresh", displayName: "官方市场", pluginCount: 1, url: OFFICIAL_URL, error: null},
+            {key: "alpha", state: "fresh", displayName: "阿尔法", pluginCount: 1},
+        ]}});
+        const fetchedAt = (listed as {value: {markets: Array<{fetchedAt: number | null}>}}).value.markets.map((each) => each.fetchedAt);
+        expect(fetchedAt.every((at) => typeof at === "number")).toBe(true);
+
+        expect(await markets.add({source: ALPHA_URL})).toMatchObject({ok: false, code: "market-exists"});
+        expect(await markets.add({source: "ftp://x.example/a.json"})).toMatchObject({ok: false, code: "source-invalid"});
+        expect(await markets.add({source: "https://alpha.example/missing.json"})).toMatchObject({ok: false, code: "market-unreachable"});
+        market.put("/bad.json", {body: {schema: "nope", plugins: []}});
+        expect(await markets.add({source: "https://alpha.example/bad.json"})).toMatchObject({ok: false, code: "index-invalid"});
+        expect((await markets.list({}) as {value: {markets: unknown[]}}).value.markets).toHaveLength(2);
+    });
+
+    it("刷新失败沿用旧副本：list 的状态是 stale，带失败的码；再次成功回到 fresh；refresh 不给 key 时只刷新启用且已开放的，未知 key 在结果里是 market-missing", async () => {
+        putOfficial([{id: ID}]);
+        const {markets} = await setup();
+        await markets.refresh({});
+        market.put("/off.json", {body: "不是 JSON", status: 200});
+        expect(await markets.refresh({key: "official"})).toMatchObject({ok: true, value: {results: [{key: "official", ok: false, code: "index-invalid"}]}});
+        expect(await markets.list({})).toMatchObject({ok: true, value: {markets: [{key: "official", state: "stale", pluginCount: 1, error: {code: "index-invalid"}}]}});
+        putOfficial([{id: ID}]);
+        await markets.refresh({});
+        expect(await markets.list({})).toMatchObject({ok: true, value: {markets: [{key: "official", state: "fresh", error: null}]}});
+        expect(await markets.refresh({key: "nope"})).toMatchObject({ok: true, value: {results: [{key: "nope", ok: false, code: "market-missing"}]}});
+    });
+
+    it("remove：删第三方市场与它的缓存；官方不能删（market-official），没有的 key 是 market-missing；setOfficialEnabled 停用后不浏览不刷新", async () => {
+        putAlpha();
+        putOfficial([{id: ID, displayName: "Demo"}]);
+        const {markets} = await setup();
+        await markets.refresh({});
+        await markets.add({source: ALPHA_URL});
+        expect(await markets.remove({key: "official"})).toMatchObject({ok: false, code: "market-official"});
+        expect(await markets.remove({key: "nope"})).toMatchObject({ok: false, code: "market-missing"});
+        expect(await markets.remove({key: "alpha"})).toEqual({ok: true, value: {}});
+        expect((await markets.list({}) as {value: {markets: Array<{key: string}>}}).value.markets.map((each) => each.key)).toEqual(["official"]);
+
+        expect(await markets.setOfficialEnabled({enabled: false})).toEqual({ok: true, value: {}});
+        expect(await markets.list({})).toMatchObject({ok: true, value: {markets: [{key: "official", enabled: false}]}});
+        expect(await markets.search({query: "demo", limit: 10})).toEqual({ok: true, value: {items: [], total: 0}});
+        market.requests.length = 0;
+        expect(await markets.refresh({})).toMatchObject({ok: true, value: {results: []}});
+        expect(await markets.refresh({key: "official"})).toMatchObject({ok: true, value: {results: [{key: "official", kind: "disabled"}]}});
+        expect(market.requests).toEqual([]);
+        expect(await markets.setOfficialEnabled({enabled: true})).toEqual({ok: true, value: {}});
+    });
+
+    it("search 与 browse：排序与范围；不兼容的版本、封禁、已装与待生效的安装；只读缓存不联网", async () => {
+        putAlpha();
+        putOfficial([
+            {id: ID, displayName: "Market demo", keywords: ["demo"]},
+            {id: "example.banned-one", displayName: "Demo banned"},
+            {id: "example.future", displayName: "Demo future", versions: ["1.0.0"]},
+        ], [{id: "example.banned-one", versions: "*", reason: "有漏洞", at: "2026-12-08"}]);
+        const {registry, markets} = await setup();
+        await markets.refresh({});
+        await markets.add({source: ALPHA_URL});
+        market.requests.length = 0;
+
+        const found = await markets.search({query: "demo", limit: 10});
+        expect(found).toMatchObject({ok: true, value: {total: 2}});
+        const items = (found as {value: {items: Array<{id: string; market: {key: string}; latest: {version: string} | null; installed: unknown; contributes: unknown}>}}).value.items;
+        // 前缀（显示名以 demo 开头）的 future 在前；id 与显示名里含有 demo 的 market-demo 在后。被封禁的不列出。
+        expect(items.map((item) => item.id)).toEqual(["example.future", ID]);
+        expect(items[0]).toMatchObject({market: {key: "official"}, latest: {version: "1.0.0"}, installed: null, contributes: {serverCode: false, views: 0}});
+        expect(await markets.search({query: "", limit: 1})).toMatchObject({ok: true, value: {total: 3}});
+        expect((await markets.search({query: "", limit: 1}) as {value: {items: unknown[]}}).value.items).toHaveLength(1);
+
+        expect(await markets.browse({key: "alpha"})).toMatchObject({ok: true, value: {total: 1, items: [{id: "example.alpha-tool", market: {key: "alpha", displayName: "阿尔法", official: false}}]}});
+        expect(await markets.browse({key: "official", query: "future"})).toMatchObject({ok: true, value: {total: 1, items: [{id: "example.future"}]}});
+        expect(await markets.browse({key: "nope"})).toMatchObject({ok: false, code: "market-missing"});
+        expect(market.requests).toEqual([]);
+
+        // 装上之后（重启前）搜索带已装版本与“重启后安装”的待生效变化。
+        expect(await registry.install({upload: upload(await registry.stage({source: ID}))})).toMatchObject({ok: true});
+        market.requests.length = 0;
+        const after = await markets.search({query: ID, limit: 10});
+        expect(after).toMatchObject({ok: true, value: {items: [{id: ID, installed: {version: "1.0.0", pending: [{kind: "install"}], fromThisMarket: true}}]}});
+        expect(market.requests).toEqual([]);
+    });
+
+    it("读不了市场源文件时 list、search、refresh 都是 markets-file-failed，不当作没有市场", async () => {
+        putOfficial([{id: ID}]);
+        const {base, markets} = await setup();
+        await markets.refresh({});
+        await writeFile(join(base, "state", "plugin-sources", "markets.json"), "不是 JSON");
+        expect(await markets.list({})).toMatchObject({ok: false, code: "markets-file-failed"});
+        expect(await markets.search({query: "", limit: 5})).toMatchObject({ok: false, code: "markets-file-failed"});
+        expect(await markets.refresh({})).toMatchObject({ok: false, code: "markets-file-failed"});
+        expect(await markets.setOfficialEnabled({enabled: false})).toMatchObject({ok: false, code: "markets-file-failed"});
+    });
+
+    it("手动刷新发现封禁：已安装的插件记为待通知并推给开着的窗口（与每日检查同一条路）", async () => {
+        putOfficial([{id: ID}]);
+        const {registry, markets} = await setup();
+        expect(await registry.install({upload: upload(await registry.stage({source: ID}))})).toMatchObject({ok: true});
+        const pushed: number[] = [];
+        expect((await registry.events.noticesChanged.subscribe({}, (payload) => void pushed.push(payload.items.length))).ok).toBe(true);
+        putOfficial([{id: ID}], [{id: ID, versions: "*", reason: "有漏洞", at: "2026-12-08"}]);
+        expect(await markets.refresh({})).toMatchObject({ok: true});
+        await waitUntil("窗口收到封禁推送", () => pushed.length > 0);
+        expect(await registry.notices({})).toMatchObject({ok: true, value: {items: [{id: ID, market: "official", reason: "有漏洞"}]}});
+    });
+
+    it("服务 pluginMarketsKey 交出 search，给别的服务端插件用：不经远程合同，结果与合同一致", async () => {
+        putOfficial([{id: ID, displayName: "Market demo"}]);
+        const captured: {service?: PluginMarketSearch} = {};
+        const consumer: PluginDefinition = {id: "test.market-consumer", entries: [defineEntry({
+            id: "server",
+            location: "server",
+            activationEvents: ["onStartup"],
+            dependencies: [{key: pluginMarketsKey}],
+            activate: (context) => {
+                captured.service = context.services.require(pluginMarketsKey);
+                return {};
+            },
+        })]};
+        const {markets} = await setup({serverPlugins: [consumer]});
+        await markets.refresh({});
+        const service = captured.service!;
+        expect(service).toBeDefined();
+        const viaService = await service.search({query: "demo", limit: 5});
+        expect(viaService).toMatchObject({ok: true, total: 1, items: [{id: ID}]});
+        const viaRemote = await markets.search({query: "demo", limit: 5});
+        expect((viaRemote as {value: unknown}).value).toEqual({items: (viaService as {items: unknown[]}).items, total: 1});
+        expect(await service.search({query: "", limit: 5, market: "nope"})).toMatchObject({ok: false, code: "market-missing"});
+    });
+});
 
 describe("nbook.plugins/registry 的 stage：git 来源（plugin-sources 输出 8、12，验收 5）", () => {
     let repo = "";

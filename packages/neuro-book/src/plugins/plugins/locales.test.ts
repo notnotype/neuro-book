@@ -139,6 +139,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "errors.registry-failed": {"zh-CN": "读写插件登记表失败", "en-US": "Reading or writing the plugin registry failed"},
     "errors.package-invalid": {"zh-CN": "插件包不合格", "en-US": "The plugin package is not valid"},
     "errors.plugin-banned": {"zh-CN": "这个版本已被市场封禁，不能安装", "en-US": "This version is banned by a market and cannot be installed"},
+    "market.warning": {"zh-CN": "第三方市场里的插件没有经过 NeuroBook 审核，插件能访问你的全部作品和这台电脑。只添加你信任的市场。", "en-US": "Plugins from third-party marketplaces have not been reviewed by NeuroBook. A plugin can access all your books and this computer. Only add marketplaces you trust."},
     "banNotice.message": {"zh-CN": "{plugin} 已被 {market} 封禁：{reason}。下次启动起不再加载。", "en-US": "{plugin} was banned by {market}: {reason}. It will not load from the next start."},
     "banNotice.restart": {"zh-CN": "立即重启", "en-US": "Restart now"},
     "banNotice.openPage": {"zh-CN": "去插件页", "en-US": "Open the plugins page"},

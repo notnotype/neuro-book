@@ -1226,6 +1226,44 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
         expect(await json(["plugin", "install", "two:example.both", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, plugin: {id: "example.both", version: "2.0.0"}}});
     }, 120_000);
 
+    it("plugin search：只读本地缓存不联网；排序、已装与不兼容有标注；--limit 截断并给出总数；--limit 不合格以 2 退出", async () => {
+        const market = fake();
+        withPackages(market, "/official.json", "official", {"example.notes-official": ["1.0.0"], "example.zzz": ["1.0.0"]});
+        market.put("/one.json", {body: index("one", {plugins: [
+            {id: "example.notes-third", displayName: "Notes third", versions: [publish(NEUROBOOK_PROFILE, market, "one", "example.notes-third", "1.0.0")]},
+            {id: "example.future", displayName: "Notes future", versions: [publish(NEUROBOOK_PROFILE, market, "one", "example.future", "9.0.0", {item: {engines: {neurobook: "^99.0.0"}}})]},
+        ]})});
+        const root = nextRoot();
+        await writeInstallMirrors(root, market);
+        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+
+        // 还没有缓存：不联网，也不是失败。
+        expect(await json(["plugin", "search", "notes", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, total: 0, items: []}});
+        expect(market.requests).toEqual([]);
+
+        expect((await json(["plugin", "market", "add", "https://market.example/one.json", "--yes", "--state-root", root], env)).exit).toBe(0);
+        expect((await json(["plugin", "market", "refresh", "official", "--state-root", root], env)).exit).toBe(0);
+        const requests = market.requests.length;
+
+        const found = await json(["plugin", "search", "NOTES", "--state-root", root], env);
+        expect(found).toMatchObject({exit: 0, result: {ok: true, total: 3}});
+        const items = (found.result as {items: Array<{id: string; market: {key: string; official: boolean}; latest: {version: string} | null; newestIncompatible: {version: string} | null; installed: unknown}>}).items;
+        // 显示名以 notes 开头的两项（前缀）在前，id 里含有 notes 的官方那项在后。
+        expect(items.map((item) => `${item.market.key}:${item.id}`)).toEqual(["one:example.future", "one:example.notes-third", "official:example.notes-official"]);
+        expect(items[0]).toMatchObject({latest: null, newestIncompatible: {version: "9.0.0"}});
+        expect(market.requests.length).toBe(requests);
+
+        expect(await json(["plugin", "install", "example.notes-official", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true}});
+        const afterInstall = (await json(["plugin", "search", "notes-official", "--state-root", root], env)).result as {items: Array<{installed: unknown}>};
+        // 没有运行中的服务端时列表就是下次启动的样子（见 plugin list），所以没有待生效的变化。
+        expect(afterInstall.items[0]!.installed).toEqual({version: "1.0.0", pending: [], fromThisMarket: true});
+
+        const limited = await json(["plugin", "search", "", "--limit", "1", "--state-root", root], env);
+        expect(limited).toMatchObject({exit: 0, result: {ok: true, total: 4}});
+        expect((limited.result as {items: unknown[]}).items).toHaveLength(1);
+        for (const bad of ["0", "201", "x", "1.5"]) expect(await json(["plugin", "search", "notes", "--limit", bad, "--state-root", root], env)).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+    }, 120_000);
+
     it("封禁：market refresh 把命中已装插件的封禁记为待通知，列表标出，被封禁的版本装不上；撤销后待通知删掉", async () => {
         const market = fake();
         const publishIndex = (bans: unknown[]): void => market.put("/official.json", {body: index("official", {blocked: bans, plugins: [{id: "example.official-demo", displayName: "Demo", versions: [publish(NEUROBOOK_PROFILE, market, "official", "example.official-demo", "1.0.0")]}]})});

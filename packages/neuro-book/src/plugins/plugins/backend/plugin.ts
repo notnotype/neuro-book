@@ -11,7 +11,7 @@
 import {join} from "node:path";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
-import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {eventSource, provideRemote} from "@notnotype/nb-runtime/remote";
 
@@ -21,22 +21,28 @@ import {networkKey} from "nbook/plugins/network/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {createMarkets} from "nbook/plugin-platform/backend/markets/markets";
 import {ackNotice, pendingNotices, syncNoticesFromRegistry} from "nbook/plugin-platform/backend/markets/notices";
+import type {MarketFailure} from "nbook/plugin-platform/backend/markets/markets";
 import {marketOfPreview} from "nbook/plugin-platform/backend/markets/preview";
+import {createMarketSearch} from "nbook/plugin-platform/backend/markets/search";
+import type {InstalledPlugin} from "nbook/plugin-platform/backend/markets/search";
 import {pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure} from "nbook/plugin-platform/backend/inventory";
 import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
 import {createUpdateChecker, currentUpdate, openUpdateStore} from "nbook/plugin-platform/backend/sources/updates";
 import type {UpdateTarget} from "nbook/plugin-platform/backend/sources/updates";
+import type {RefreshResultWire} from "nbook/plugin-platform/shared/market-types";
 import {readMirrors} from "nbook/plugin-platform/shared/mirrors";
 import {pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {clockKey, serverRestartKey, startupEnvKey, stateRootKey} from "nbook/shared/host";
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
+import {marketAddFailureDetails, marketBrowseFailureDetails, marketRemoveFailureDetails, marketsFileFailureDetails} from "nbook/plugin-platform/shared/market-types";
 import type {InstallFailureCode, InstallPreview, ManageFailureCode} from "nbook/plugin-platform/shared/types";
 
 import {descriptor} from "../plugin";
-import {pluginsRegistryContract} from "../shared/contracts";
+import {MARKET_SEARCH_MAX, pluginMarketsContract, pluginMarketsKey, pluginsRegistryContract} from "../shared/contracts";
+import {marketWarningRef} from "../shared/market-warning";
 import {autoCheckSetting, mirrorsSetting, PLUGIN_SOURCES_TEST_ENV} from "../shared/settings";
 import {createPluginUploadRoutes} from "./upload-route";
 import {stageSource, stageUpdate} from "./stage";
@@ -79,6 +85,23 @@ function refusedManage(failure: InventoryFailure<ManageFailureCode>) {
 }
 
 /**
+ * 市场方法的失败：码必须在这个方法合同声明的集合里。市场管理按自己的整套失败码交回，某个方法不可能遇到的码（例如添加遇到
+ * `market-official`）出现了就是程序错误，抛出让远程层记为内部错误，不悄悄换成别的码。
+ */
+function marketRefused<Details extends Record<string, unknown>>(failure: MarketFailure, declared: Details) {
+    if (!Object.hasOwn(declared, failure.code)) throw new Error(`市场管理交回了这个方法没有声明的失败码 ${failure.code}：${failure.detail}`);
+    return {ok: false as const, code: failure.code as keyof Details & string, detail: {detail: failure.detail}};
+}
+
+/** 刷新结果的传输形状（只是把只读数组换成合同的可变数组）。 */
+function refreshResult(outcome: Awaited<ReturnType<ReturnType<typeof createMarkets>["refresh"]>>[number]): RefreshResultWire {
+    if (!outcome.ok) return {key: outcome.key, ok: false, code: outcome.code, detail: outcome.detail};
+    return outcome.kind === "updated" || outcome.kind === "not-modified"
+        ? {key: outcome.key, ok: true, kind: outcome.kind, pluginCount: outcome.pluginCount, problems: [...outcome.problems], fetchedAt: outcome.fetchedAt}
+        : {key: outcome.key, ok: true, kind: outcome.kind};
+}
+
+/**
  * 设置项在用户层的值，没写（或这一层读不了）时取缺省。镜像表与自动检查只认用户层（plugin-sources“边界与兼容”）：它们决定
  * 插件从哪里下载，项目层文件可能来自别人的仓库。声明里已限定 `layers: ["user"]`，这里再按层读一遍，不依赖那条限定。
  */
@@ -98,7 +121,8 @@ export const pluginsBackendPlugin: PluginDefinition = {
         // 依赖诊断：诊断先于其余插件激活（docs/specs/runtime/server-host.md）。
         dependencies: [{key: diagnosticsKey}, {key: pluginInventoryKey}, {key: pluginUploadsKey}, {key: serverRestartKey}, {key: networkKey}, {key: settingsKey}, {key: startupEnvKey}, {key: clockKey}, {key: stateRootKey}],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
-        remoteProvides: [pluginsRegistryContract],
+        provides: [pluginMarketsKey],
+        remoteProvides: [pluginMarketsContract, pluginsRegistryContract],
         activate: async (context) => {
             const inventory = context.services.require(pluginInventoryKey);
             const uploads = context.services.require(pluginUploadsKey);
@@ -139,6 +163,15 @@ export const pluginsBackendPlugin: PluginDefinition = {
                 signal: context.signal,
                 report: (event, error) => diagnostics.record({level: "warn", event: `plugins.${event}`, message: `市场管理：${event}`, error, source: {plugin: descriptor.id}}),
             });
+            /**
+             * 刷新之后把新命中已安装插件的封禁记为待通知，开着的窗口立刻收到（plugin-marketplace 输出 12）。定时检查与手动刷新都经它；
+             * 记不下来只记诊断，不让刷新或检查失败。
+             */
+            const recordBanNotices = async (): Promise<void> => {
+                const synced = await syncNoticesFromRegistry(noticeRoots, NEUROBOOK_PROFILE, {add: true, report: noticeReport});
+                if (!synced.ok) diagnostics.record({level: "warn", event: "plugins.ban-notices-failed", message: "没有记下待通知的封禁", data: {detail: synced.detail}, source: {plugin: descriptor.id}});
+                else if (noticesChanged.size > 0) noticesChanged.emit(await pending());
+            };
             const checker = createUpdateChecker({
                 store,
                 markets,
@@ -166,10 +199,7 @@ export const pluginsBackendPlugin: PluginDefinition = {
                     for (const outcome of await markets.refresh()) {
                         if (!outcome.ok) diagnostics.record({level: "warn", event: "plugins.market-refresh-failed", message: `刷新市场 ${outcome.key} 失败`, data: {key: outcome.key, code: outcome.code, detail: outcome.detail}, source: {plugin: descriptor.id}});
                     }
-                    // 新命中已安装插件的封禁记为待通知，开着的窗口立刻收到（plugin-marketplace 输出 12）；记不下来只记诊断，检查照常。
-                    const synced = await syncNoticesFromRegistry(noticeRoots, NEUROBOOK_PROFILE, {add: true, report: noticeReport});
-                    if (!synced.ok) diagnostics.record({level: "warn", event: "plugins.ban-notices-failed", message: "没有记下待通知的封禁", data: {detail: synced.detail}, source: {plugin: descriptor.id}});
-                    else if (noticesChanged.size > 0) noticesChanged.emit(await pending());
+                    await recordBanNotices();
                 },
             });
             /** 预览的来源是市场时补上市场的显示名、是否官方与索引自称的发布者（plugin-marketplace 输出 7）。 */
@@ -194,9 +224,56 @@ export const pluginsBackendPlugin: PluginDefinition = {
             /** 上传的文件夹失效了（不存在、已删、已过期）：和路径不存在一样是 `path-rejected`。 */
             const expired = {ok: false as const, code: "path-rejected" as const, detail: {detail: "上传已失效，重新拖入文件夹"}};
             const ambiguous = {ok: false as const, code: "path-rejected" as const, detail: {detail: "要给 path 或 upload 其中一个"}};
+            // 搜索给结果标“已装”用登记表里的第三方插件；读不了登记表时不标（装已装的插件会被 `already-installed` 拦住），只记诊断。
+            const installedPlugins = async (): Promise<ReadonlyArray<InstalledPlugin>> => {
+                const listed = await inventory.list();
+                if (!listed.ok) {
+                    diagnostics.record({level: "warn", event: "plugins.market-search-installed-failed", message: "搜索市场时读不了已安装的插件", data: {detail: listed.detail}, source: {plugin: descriptor.id}});
+                    return [];
+                }
+                return listed.value.plugins.filter((entry) => entry.source === "third-party").map((entry) => ({id: entry.id, version: entry.version, origin: entry.origin ?? null, pending: entry.pending}));
+            };
+            const marketSearch = createMarketSearch({markets, profile: NEUROBOOK_PROFILE, installed: installedPlugins});
             return {
                 contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: createPluginUploadRoutes(uploads)}},
-                remote: [provideRemote(pluginsRegistryContract, () => ({
+                services: [provideService(pluginMarketsKey, marketSearch)],
+                remote: [provideRemote(pluginMarketsContract, () => ({
+                    methods: {
+                        list: async () => {
+                            const listed = await markets.list();
+                            return listed.ok ? {ok: true as const, value: {markets: [...listed.markets], warning: marketWarningRef()}} : marketRefused(listed, marketsFileFailureDetails);
+                        },
+                        add: async ({source}) => {
+                            const added = await markets.add(source);
+                            return added.ok ? {ok: true as const, value: {market: added.market}} : marketRefused(added, marketAddFailureDetails);
+                        },
+                        remove: async ({key}) => {
+                            const removed = await markets.remove(key);
+                            return removed.ok ? {ok: true as const, value: {}} : marketRefused(removed, marketRemoveFailureDetails);
+                        },
+                        setOfficialEnabled: async ({enabled}) => {
+                            const done = await markets.setOfficialEnabled(enabled);
+                            return done.ok ? {ok: true as const, value: {}} : marketRefused(done, marketsFileFailureDetails);
+                        },
+                        refresh: async ({key}) => {
+                            const outcomes = await markets.refresh(key);
+                            // 读不了市场源文件时 `refresh()` 交回的是一项带空 key 的失败：升成方法的失败，不当作某个市场的刷新失败。
+                            const unreadable = outcomes.find((outcome) => !outcome.ok && outcome.code === "markets-file-failed");
+                            if (unreadable !== undefined && !unreadable.ok) return marketRefused(unreadable, marketsFileFailureDetails);
+                            const results = outcomes.map(refreshResult);
+                            await recordBanNotices();
+                            return {ok: true as const, value: {results}};
+                        },
+                        browse: async ({key, query}) => {
+                            const found = await marketSearch.search({query: query ?? "", limit: MARKET_SEARCH_MAX, market: key});
+                            return found.ok ? {ok: true as const, value: {items: found.items, total: found.total}} : marketRefused(found, marketBrowseFailureDetails);
+                        },
+                        search: async ({query, limit}) => {
+                            const found = await marketSearch.search({query, limit});
+                            return found.ok ? {ok: true as const, value: {items: found.items, total: found.total}} : marketRefused(found, marketsFileFailureDetails);
+                        },
+                    },
+                })), provideRemote(pluginsRegistryContract, () => ({
                     events: {noticesChanged},
                     methods: {
                         list: async () => {

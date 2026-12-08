@@ -12,7 +12,7 @@ import {Command, CommanderError, Option} from "commander";
 import {BUN_ENGINE, PRODUCT_VERSION} from "nbook/shared/product";
 
 import {CliFailure, createOutput} from "./output";
-import {addMarket, installPlugin, listMarkets, listPlugins, refreshMarkets, removeMarket, setOfficialMarketEnabled, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
+import {addMarket, installPlugin, listMarkets, listPlugins, refreshMarkets, removeMarket, searchPlugins, setOfficialMarketEnabled, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
 import type {PluginContext} from "./plugin";
 import {initSkill} from "./skill";
 import {defaultStateRoot, resolveStateRoot} from "./state-root";
@@ -115,6 +115,12 @@ function program(): Command {
         .action((ids: string[], options: {yes?: boolean}, command: Command) => updatePlugins(pluginContext(command), ids, {yes: options.yes === true}));
     plugin.command("pin").description("固定插件的版本：不再检查与更新").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginPinned(pluginContext(command), id, true));
     plugin.command("unpin").description("取消固定：之后跟踪来源的最新版本").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginPinned(pluginContext(command), id, false));
+    plugin
+        .command("search")
+        .description("在启用的市场的本地缓存里搜插件（不联网）：按 id、显示名、关键词与说明匹配；缓存用 plugin market refresh 更新")
+        .argument("<词>", "要搜的词；写空串列出全部")
+        .option("--limit <n>", "至多列出几项（1 到 200）", "20")
+        .action((query: string, options: {limit?: string}, command: Command) => searchPlugins(pluginContext(command), query, options));
     const market = plugin.command("market").description("管理插件市场：官方市场预先配好，第三方市场按地址添加");
     market.command("list").description("列出市场与它们的状态").action((_options: unknown, command: Command) => listMarkets(pluginContext(command)));
     market
