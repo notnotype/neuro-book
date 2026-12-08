@@ -2,7 +2,7 @@
 /**
  * 把会话面板接到数据（`session-list.ts`）与这个位置的宿主；下拉和左栏视图放的都是它，面板动作（选 Profile、改名小窗、刷新）只写在这里。
  */
-import {computed, onBeforeUnmount, onMounted, ref} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref} from "vue";
 
 import {AgentSessionPanel} from "@notnotype/nb-agent-ui/vue";
 import type {AgentViewAction} from "@notnotype/nb-agent-ui";
@@ -29,7 +29,7 @@ const renameOpen = ref(false);
 const renameAnchor = ref<HTMLElement | null>(null);
 const panel = ref<{$el: unknown} | null>(null);
 
-/** 找被改名的那一行（行上有 `data-session`）；找不到（行已不在列表里）就贴在整个面板上。 */
+/** 找被改名的那一行（打开会话的按钮带 `data-session`，见 AgentSessionPanel.md）；找不到（行已不在列表里）就贴在整个面板上。 */
 function rowOf(sessionId: string): HTMLElement | null {
     const root = panel.value?.$el;
     if (!(root instanceof HTMLElement)) return null;
@@ -65,12 +65,16 @@ async function onAction(action: AgentViewAction): Promise<void> {
     else if (action.type === "session.archive" || action.type === "session.restore") void props.store.refresh();
 }
 
-function confirmRename(): void {
+async function confirmRename(): Promise<void> {
     const current = renaming.value;
     renameOpen.value = false;
     if (current === null || current.title.trim() === "") return;
     props.host.act({type: "session.rename", sessionId: current.sessionId, title: current.title.trim()});
-    void props.store.refresh();
+    await props.store.refresh();
+    // 改名算一次活动，列表按最近活动重排：这一行被挪走时焦点掉到 body，还给它（浮层还开着、焦点还在浮层里时不动）。
+    await nextTick();
+    const active = document.activeElement;
+    if (active === null || active === document.body) rowOf(current.sessionId)?.focus({preventScroll: true});
 }
 </script>
 

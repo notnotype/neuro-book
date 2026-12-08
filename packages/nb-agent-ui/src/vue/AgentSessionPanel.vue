@@ -179,7 +179,7 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
             <p v-if="props.error === null && props.items.length === 0" class="acv-panel__empty">{{ props.loading ? t("panel.loading") : t("panel.empty") }}</p>
             <template v-for="{item, children} in rows" :key="item.id">
                 <div class="acv-panel__row" :class="{'is-current': item.id === props.selectedId, 'is-archived': item.archived === true, 'is-dimmed': item.dimmed === true, 'has-children': children.length > 0}">
-                    <button type="button" class="acv-panel__open" :aria-current="item.id === props.selectedId ? 'true' : undefined" data-panel-row @click="emit('action', {type: 'session.select', sessionId: item.id})">
+                    <button type="button" class="acv-panel__open" :aria-current="item.id === props.selectedId ? 'true' : undefined" data-panel-row :data-session="item.id" @click="emit('action', {type: 'session.select', sessionId: item.id})">
                         <span :class="[item.icon ?? 'i-lucide-bot', 'acv-panel__icon']" :title="item.iconTitle" aria-hidden="true" />
                         <span class="acv-panel__body">
                             <span class="acv-panel__line">
