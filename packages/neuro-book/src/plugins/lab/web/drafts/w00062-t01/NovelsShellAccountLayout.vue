@@ -443,15 +443,15 @@ watch(
     max-width: none;
 }
 
-/* 全高侧栏态：紧跟侧栏留出固定 48px 左间距，不居中；顶部 78px 与侧栏第一项顶端齐平。 */
+/* 全高侧栏态：内容列在侧栏右边的区域里居中，宽屏时两侧留白相等，不只堆在右边（第 5 轮评审）。
+ * 资料表单与列表同宽，切节时左缘不动；页标题与侧栏的品牌行齐平，不再空出一段。 */
 .ns-account-layout--full-rail .ns-account-layout__page {
-    padding: 78px 48px 56px;
+    width: 100%;
+    margin-inline: auto;
+    padding: 24px 48px 56px;
 }
 
-.ns-account-layout--full-rail .ns-account-layout__page--form {
-    max-width: calc(720px + 96px);
-}
-
+.ns-account-layout--full-rail .ns-account-layout__page--form,
 .ns-account-layout--full-rail .ns-account-layout__page--list {
     max-width: calc(856px + 96px);
 }
