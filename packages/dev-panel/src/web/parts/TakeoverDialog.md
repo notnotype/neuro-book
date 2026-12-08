@@ -10,7 +10,7 @@
 
 ## 布局
 
-`md` 尺寸的模态窗：一句说明，几条要点（尺寸从多少改成多少；读不到原尺寸时写“释放时不改回”），页脚“取消”与确认按钮。390 宽时收进视口（手机上不给接管，一般不会出现）。
+nb-ui 的 `AlertDialog`（确认框成品）：一句说明，几条要点（尺寸从多少改成多少；读不到原尺寸时写“释放时不改回”），页脚“取消”与确认按钮；“抢过来”是危险样式，普通接管是主按钮样式。接管会断开别处的控制，所以挡页面。点确认只发 `confirm`、随即关框：接管的结果经终端连接回来，不在框里等。
 
 ## 数据
 
@@ -24,14 +24,12 @@ interface TakeoverDialogProps {
     next: {cols: number; rows: number};
     /** 别处已经在控制时的说明；为 null 时是普通的接管提示；必填 */
     conflict: {reason: "controlled_elsewhere" | "other_browser"; text: string | null; since: string | null} | null;
-    /** 请求在途；可选，默认 false */
-    pending?: boolean;
 }
 interface TakeoverDialogEmits {
     (event: "confirm"): void;
-    /** 取消、点遮罩或按 Escape */
+    /** 取消按钮或按 Escape；点遮罩不关 */
     (event: "cancel"): void;
 }
 ```
 
-没有插槽与 expose。内容经 nb-ui 的 `ModalDialog` 渲染到 `body`（`env:portal`），Esc 与点遮罩关闭（`env:global`）。
+没有插槽与 expose。内容经 nb-ui 的 `AlertDialog` 渲染到 `body`（`env:portal`），Esc 的监听是 `env:global`。

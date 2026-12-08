@@ -16,14 +16,13 @@ interface UncommittedDialogProps {
     path: string;
     /** 服务端 409 `uncommitted_changes` 的 details 里的改动；必填，可为 null */
     changes: UncommittedChanges | null;
-    /** 确认的请求进行中；必填 */
-    pending: boolean;
+    /** 点确认后做的事；必填：进行中框里等着（按钮转圈、取消停用、Esc 不关），resolve null 关框，resolve 字符串留着并把它写在正文里，reject 写通用失败文字 */
+    run: () => Promise<string | null>;
 }
 interface UncommittedDialogEmits {
-    (event: "confirm"): void;
-    /** 取消、点遮罩或按 Escape */
+    /** 取消按钮或按 Escape；点遮罩不关 */
     (event: "cancel"): void;
 }
 ```
 
-没有插槽与 expose。内容经 nb-ui 的 `ModalDialog` 渲染到 `body`（`env:portal`），Esc 与点遮罩关闭（`env:global`，都发 `cancel`）。
+没有插槽与 expose。零件不自己翻转 `open`：`run` 结束后由宿主清掉状态关框。内容经 nb-ui 的 `AlertDialog` 渲染到 `body`（`env:portal`），Esc 的监听是 `env:global`。这些改动会以面板名义进 master、收不回，所以是挡页面的确认框；两段差异各自在框内滚动。
