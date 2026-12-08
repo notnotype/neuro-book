@@ -62,8 +62,10 @@ updated: 2026-12-08
 - 评审板第 3 轮（`review v3`）已发布：宽时故事编排一张图（`r3-map`）、约 590 宽时当前章单栏（`r3-medium`）、待收编只数没归场景的拍还是照旧（`r3-inbox`）。出稿前请 omp `@designer` 看过（意见在本地 `designer/advice.txt`），采纳的几条列在板上“照这样做”：远处的章收进边缘槽、没有场景的线收进底部一行、未排章与设想独立一栏且平时只写引用、交汇场景留锚点、连线平时退后。草稿 `drafts/w00039-t54/StoryMapDraft.vue`（分支 `t54/drafts`）。
 - 草稿暴露的实现缺口：剧情线要一组分类色，nb-ui 现在没有分类色令牌（草稿里由样本数据给 `oklch` 值）。
 
+- 第 4 轮（`review v4`）已发布：omp `@designer`（Gemini）在草稿 worktree 画的数据驱动可交互原型 `StoryWorkbench`（`drafts/w00039-t54/StoryWorkbench*.vue` 与 `story-workbench-model.ts`，约 9300 行，提交 `61d3c3e91`，分支 `t54/drafts`）。Gemini 的会话不能跑命令与浏览器；主会话在 Lab 里用 Playwright 走了主路径（选中看链、搜索接前因、场景里记一拍、拍板转计划、待收编抽屉、切世界线），数据都改了、页面无报错；修了一处 v-for 里字符串 ref 收成数组导致的 `querySelector is not a function`。板上问 `r4-workbench`、`r4-medium`、`r4-inbox`，另列 Gemini 自定的做法与原型暴露的模型缺口（确定度挂场景还是拍、多层分叉的共用判定、跨线前因的原因、跨章场景各章内的顺序、决策挂世界线与结构化到期章、空场景）。报告在本地 `designer/r4.txt`。
+
 ## 下一步
 
-1. 第 4 轮：omp `@designer`（Gemini）在草稿 worktree 画数据驱动的可交互原型（`StoryWorkbench`），主会话核对主路径、截图、出评审板。
+1. 等第 4 轮答复；方向定了再按同样的方式出人物页分页与侧栏，然后写提案（剧情模型改动）与 Spec。
 2. 按新模型重排组件清单，逐个讨论。
 3. 模型与界面都定了以后写提案或 Spec 与计划，再实施。
