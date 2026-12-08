@@ -12,6 +12,9 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {FAKE_ATOM, FAKE_ATOM_TAGS, FakeGithub} from "../../testing/fake-github";
+import {marketIndexDocument} from "../../testing/fake-market";
+import {marketsWorld} from "../../testing/markets-world";
+import {publish} from "../../testing/market-packages";
 import {ACME_PROFILE} from "../../testing/profile";
 import type {Mirror} from "../../shared/mirrors";
 import type {Origin} from "../../shared/origin";
@@ -374,5 +377,86 @@ describe("来源的小工具", () => {
         expect(trackingSpec({kind: "git", url: "git+https://example.com/a/b.git", ref: "dev", commit: "a".repeat(40)})).toEqual({kind: "git", url: "git+https://example.com/a/b.git", ref: null});
         expect(trackingSpec({kind: "local", path: null, file: false})).toBeNull();
         expect([githubOrigin("v1"), {kind: "git", url: "git@Example.com:a/b.git", ref: "x", commit: "c"}, {kind: "git", url: "https://Git.example.org/a/b", ref: "x", commit: "c"}, {kind: "git", url: "file:///tmp/r", ref: "x", commit: "c"}].map((origin) => hostOfOrigin(origin as Origin))).toEqual(["github.com", "example.com", "git.example.org", "file"]);
+    });
+});
+
+describe("检查与更新市场来源", () => {
+    const INDEX_URL = "https://m1.example/m1.json";
+    const marketOrigin = (url = INDEX_URL): Origin => ({kind: "market", market: url, sha256: "0".repeat(64)});
+
+    /** 一个带第三方市场的场地：市场里的 example.notes 有给定的几个版本（包是真的）。 */
+    async function marketHarness(versions: ReadonlyArray<string>) {
+        const world = await marketsWorld();
+        const markets = world.build({mirrors: world.mirrorOf("m1.example", "pkg.example")});
+        const putIndex = (ids: Record<string, ReadonlyArray<string>>): void => {
+            world.market.put("/m1.json", {body: marketIndexDocument(ACME_PROFILE, "third", {plugins: Object.entries(ids).map(([id, list]) => ({id, displayName: id, versions: list.map((version) => publish(ACME_PROFILE, world.market, "third", id, version))}))})});
+        };
+        putIndex({"example.notes": versions});
+        const added = await markets.add(INDEX_URL);
+        if (!added.ok) throw new Error(added.detail);
+        const store = await openUpdateStore(stateFile());
+        const checker = createUpdateChecker({store, profile: ACME_PROFILE, fetch: realFetch, mirrors: () => world.mirrorOf("pkg.example"), now: () => 2_000, markets});
+        return {world, markets, store, checker, putIndex};
+    }
+
+    it("用刚刷新的缓存求最新兼容版本，检查本身不发任何请求；比已装的新才算可更新", async () => {
+        const {world, store, checker} = await marketHarness(["1.0.0", "1.2.0"]);
+        try {
+            const installed = target("example.notes", "1.0.0", marketOrigin());
+            const before = world.market.requests.length;
+            const [result] = await checker.check([installed]);
+            expect(result).toMatchObject({id: "example.notes", entry: {latest: "1.2.0", error: null, checkedAt: 2_000}});
+            expect(hasUpdate(currentUpdate(store, installed)!, "1.0.0")).toBe(true);
+            expect(world.market.requests.length).toBe(before);
+        } finally {
+            await world.cleanup();
+        }
+    });
+
+    it("索引里已没有这个插件：记 delisted，不是失败（不触发失败回调），已有的“最新版本”结论清空", async () => {
+        const {world, store, checker, putIndex, markets} = await marketHarness(["1.0.0"]);
+        try {
+            const installed = target("example.notes", "1.0.0", marketOrigin());
+            await checker.check([installed]);
+            putIndex({"example.other": ["1.0.0"]});
+            await markets.refresh();
+            const [result] = await checker.check([installed]);
+            expect(result!.entry).toMatchObject({latest: null, error: {code: "delisted"}});
+            expect(hasUpdate(currentUpdate(store, installed)!, "1.0.0")).toBe(false);
+        } finally {
+            await world.cleanup();
+        }
+    });
+
+    it("装它的市场已经移除：market-missing，找市场按索引地址，不按 key", async () => {
+        const {world, store, checker, markets} = await marketHarness(["1.0.0"]);
+        try {
+            const removed = await markets.remove("third");
+            expect(removed.ok).toBe(true);
+            const installed = target("example.notes", "1.0.0", marketOrigin());
+            const [result] = await checker.check([installed]);
+            expect(result!.entry.error?.code).toBe("market-missing");
+            expect(currentUpdate(store, installed)).toMatchObject({error: {code: "market-missing"}});
+            // 换了 key 重新添加同一个地址：又找得到。
+            expect((await markets.add(INDEX_URL)).ok).toBe(true);
+            const [again] = await checker.check([installed]);
+            expect(again!.entry).toMatchObject({latest: "1.0.0", error: null});
+        } finally {
+            await world.cleanup();
+        }
+    });
+
+    it("一键更新取最新兼容版本：来源记录里是市场的索引地址", async () => {
+        const {world, markets} = await marketHarness(["1.0.0", "1.2.0"]);
+        try {
+            const options = {profile: ACME_PROFILE, fetch: realFetch, mirrors: world.mirrorOf("pkg.example"), markets, now: () => world.clock.now};
+            const prepared = await prepareUpdate(target("example.notes", "1.0.0", marketOrigin()), options);
+            if (!prepared.ok || prepared.upToDate) throw new Error("应有可更新的取得结果");
+            expect(prepared.acquisition).toMatchObject({version: "1.2.0", pinned: false, origin: {kind: "market", market: INDEX_URL}});
+            expect(await prepareUpdate(target("example.notes", "1.2.0", marketOrigin()), options)).toEqual({ok: true, upToDate: true});
+            expect(await prepareUpdate(target("example.notes", "1.0.0", marketOrigin("https://gone.example/x.json")), options)).toMatchObject({ok: false, code: "market-missing"});
+        } finally {
+            await world.cleanup();
+        }
     });
 });

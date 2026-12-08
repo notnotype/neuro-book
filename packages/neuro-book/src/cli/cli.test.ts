@@ -27,6 +27,7 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {PLUGIN_SOURCES_TEST_ENV} from "nbook/plugins/plugins/shared/settings";
 import {FAKE_ATOM_TAGS, FakeGithub} from "nbook/plugin-platform/testing/fake-github";
 import {FakeMarket, marketIndexDocument} from "nbook/plugin-platform/testing/fake-market";
+import {publish} from "nbook/plugin-platform/testing/market-packages";
 
 import {buildCli} from "./testing/build-cli";
 import {writeWorkPlugin} from "./testing/work-plugin";
@@ -1192,4 +1193,36 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
         expect(await json(["plugin", "market", "remove", "official", "--state-root", root], env)).toMatchObject({exit: 1, result: {ok: false, code: "market-official"}});
         expect(await json(["plugin", "market", "disable", "other", "--state-root", root], env)).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
     }, 90_000);
+    /** 一份索引：每个插件（id 到版本列表）的包都是真实的 zip，放在假市场上，下载地址经镜像表指回来。 */
+    const withPackages = (market: FakeMarket, path: string, name: string, plugins: Record<string, string[]>): void => {
+        market.put(path, {body: index(name, {plugins: Object.entries(plugins).map(([id, versions]) => ({id, displayName: id, versions: versions.map((version) => publish(NEUROBOOK_PROFILE, market, name, id, version))}))})});
+    };
+    const writeInstallMirrors = async (root: string, market: FakeMarket): Promise<void> => {
+        await mkdir(root, {recursive: true});
+        const to = `${market.origin}/`;
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.network/proxyMode": "direct", "nbook.plugins/mirrors": ["market.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to}))}));
+    };
+
+    it("plugin install <id>：官方市场有就装官方的（预览写明市场，不要 --yes）；官方没有而第三方有，没有 --yes 以 2 退出，加了才装；多个第三方有时歧义", async () => {
+        const market = fake();
+        withPackages(market, "/official.json", "official", {"example.official-demo": ["1.0.0"]});
+        withPackages(market, "/one.json", "one", {"example.third-demo": ["1.0.0"], "example.both": ["1.0.0"]});
+        withPackages(market, "/two.json", "two", {"example.both": ["2.0.0"]});
+        const root = nextRoot();
+        await writeInstallMirrors(root, market);
+        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        for (const name of ["one", "two"]) expect((await json(["plugin", "market", "add", `https://market.example/${name}.json`, "--yes", "--state-root", root], env)).exit).toBe(0);
+
+        const official = await json(["plugin", "install", "example.official-demo", "--state-root", root], env);
+        expect(official).toMatchObject({exit: 0, result: {ok: true, plugin: {id: "example.official-demo"}, preview: {market: {key: "official", official: true}, origin: {kind: "market"}}}});
+
+        const asked = await json(["plugin", "install", "example.third-demo", "--state-root", root], env);
+        expect(asked).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required", preview: {market: {key: "one", official: false}}}});
+        expect(JSON.stringify(asked.result)).toContain("第三方市场");
+        expect(thirdParty((await json(["plugin", "list", "--state-root", root], env)).result).map((plugin) => plugin.id)).toEqual(["example.official-demo"]);
+        expect(await json(["plugin", "install", "example.third-demo", "--yes", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, plugin: {id: "example.third-demo"}}});
+
+        expect(await json(["plugin", "install", "example.both", "--state-root", root], env)).toMatchObject({exit: 1, result: {ok: false, code: "source-ambiguous"}});
+        expect(await json(["plugin", "install", "two:example.both", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, plugin: {id: "example.both", version: "2.0.0"}}});
+    }, 120_000);
 });

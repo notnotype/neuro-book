@@ -19,6 +19,8 @@ import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 
 import {networkKey} from "nbook/plugins/network/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {createMarkets} from "nbook/plugin-platform/backend/markets/markets";
+import {marketOfPreview} from "nbook/plugin-platform/backend/markets/preview";
 import {pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure} from "nbook/plugin-platform/backend/inventory";
 import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
@@ -30,7 +32,7 @@ import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {clockKey, serverRestartKey, startupEnvKey, stateRootKey} from "nbook/shared/host";
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
-import type {InstallFailureCode, ManageFailureCode} from "nbook/plugin-platform/shared/types";
+import type {InstallFailureCode, InstallPreview, ManageFailureCode} from "nbook/plugin-platform/shared/types";
 
 import {descriptor} from "../plugin";
 import {pluginsRegistryContract} from "../shared/contracts";
@@ -103,7 +105,8 @@ export const pluginsBackendPlugin: PluginDefinition = {
             const diagnostics = context.services.require(diagnosticsKey);
             const network = context.services.require(networkKey);
             const settings = context.services.require(settingsKey);
-            const relaxRemote = context.services.require(startupEnvKey).env[PLUGIN_SOURCES_TEST_ENV] === "1";
+            const startupEnv = context.services.require(startupEnvKey).env;
+            const relaxRemote = startupEnv[PLUGIN_SOURCES_TEST_ENV] === "1";
             const clock = context.services.require(clockKey);
             // 检查状态（plugin-sources“副作用与数据”）：只有这里写它；Atom 与包说明的缓存也存在里面，安装与检查共用。
             const store = await openUpdateStore(join(context.services.require(stateRootKey).path, "plugin-sources", "updates.json"), {
@@ -117,8 +120,22 @@ export const pluginsBackendPlugin: PluginDefinition = {
                 }
                 return read.mirrors;
             };
+            const sourcesRoot = join(context.services.require(stateRootKey).path, "plugin-sources");
+            // 市场源与缓存（plugin-marketplace）：与命令行写同一批文件，经写入锁互斥；刷新随服务端停止中止。
+            const markets = createMarkets({
+                root: sourcesRoot,
+                profile: NEUROBOOK_PROFILE,
+                fetch: network.fetchFor(),
+                mirrors: currentMirrors,
+                env: startupEnv,
+                relaxRemote,
+                now: () => clock.now(),
+                signal: context.signal,
+                report: (event, error) => diagnostics.record({level: "warn", event: `plugins.${event}`, message: `市场管理：${event}`, error, source: {plugin: descriptor.id}}),
+            });
             const checker = createUpdateChecker({
                 store,
+                markets,
                 profile: NEUROBOOK_PROFILE,
                 fetch: network.fetchFor(),
                 route: network.routeFor(),
@@ -133,7 +150,24 @@ export const pluginsBackendPlugin: PluginDefinition = {
                 if (!read.ok) throw new Error(read.detail);
                 return read.value;
             };
-            const updates = createUpdateService({store, checker, targets: registryTargets, now: () => clock.now()});
+            const updates = createUpdateService({
+                store,
+                checker,
+                targets: registryTargets,
+                now: () => clock.now(),
+                // 先刷新全部启用的市场，检查更新再读它们的缓存（plugin-marketplace 输出 5）；失败沿用旧缓存，只记诊断。
+                beforeCheck: async () => {
+                    for (const outcome of await markets.refresh()) {
+                        if (!outcome.ok) diagnostics.record({level: "warn", event: "plugins.market-refresh-failed", message: `刷新市场 ${outcome.key} 失败`, data: {key: outcome.key, code: outcome.code, detail: outcome.detail}, source: {plugin: descriptor.id}});
+                    }
+                },
+            });
+            /** 预览的来源是市场时补上市场的显示名、是否官方与索引自称的发布者（plugin-marketplace 输出 7）。 */
+            const withMarket = async (preview: InstallPreview): Promise<InstallPreview> => {
+                const read = await markets.entries();
+                const market = read.ok ? marketOfPreview(read.entries, preview) : undefined;
+                return market === undefined ? preview : {...preview, market};
+            };
             const schedule = createUpdateSchedule({
                 clock,
                 enabled: () => userLayerValue(settings, autoCheckSetting) === true,
@@ -174,7 +208,7 @@ export const pluginsBackendPlugin: PluginDefinition = {
                                 ? {ok: true as const, value: await atPath(uploads, input.path!, (source, options) => inventory.inspect(source, options))}
                                 : await uploads.use(input.upload, (directory, origin) => inventory.inspect(directory, {origin}));
                             if (!preview.ok) return expired;
-                            return preview.value.ok ? {ok: true as const, value: preview.value.value} : refusedInstall(preview.value);
+                            return preview.value.ok ? {ok: true as const, value: await withMarket(preview.value.value)} : refusedInstall(preview.value);
                         },
                         install: async (input) => {
                             if ((input.path === undefined) === (input.upload === undefined)) return ambiguous;
@@ -200,6 +234,7 @@ export const pluginsBackendPlugin: PluginDefinition = {
                                 route: network.routeFor(),
                                 mirrors: currentMirrors(),
                                 cache: store,
+                                markets,
                                 relaxRemote,
                                 signal: AbortSignal.any([ctx.signal, context.signal]),
                             });
@@ -228,6 +263,7 @@ export const pluginsBackendPlugin: PluginDefinition = {
                                 route: network.routeFor(),
                                 mirrors: currentMirrors(),
                                 cache: store,
+                                markets,
                                 relaxRemote,
                                 signal: AbortSignal.any([ctx.signal, context.signal]),
                             });

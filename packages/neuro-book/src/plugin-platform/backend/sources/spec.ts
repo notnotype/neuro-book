@@ -20,7 +20,7 @@ export type SourceSpec =
     /** `url` 是交给 git 的地址（`git+` 已去掉）；`ref` 是 `#` 后面的标签、分支或提交，没写为 null。 */
     | {readonly kind: "git"; readonly url: string; readonly ref: string | null}
     /** 市场（w00038 t04）：`market` 是 `<市场>:` 前缀，没写为 null。 */
-    | {readonly kind: "market"; readonly market: string | null; readonly id: string; readonly version: string | null};
+    | {readonly kind: "market"; readonly market: string | null; readonly id: string; readonly version: string | null; /** 检查更新与一键更新用：按索引地址找市场（用户写的写法里没有它）。 */ readonly marketUrl?: string};
 
 export type SourceSpecResult =
     /** `hint`：解析成功但值得告诉用户的一句话（例如本地路径盖住了 `o/r` 的写法）。 */

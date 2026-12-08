@@ -16,7 +16,8 @@ import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import {productPlugins} from "nbook/manifest";
 import {createMarkets} from "nbook/plugin-platform/backend/markets/markets";
-import type {MarketFailure, MarketState, MarketStatus, RefreshOutcome} from "nbook/plugin-platform/backend/markets/markets";
+import type {MarketFailure, Markets, MarketState, MarketStatus, RefreshOutcome} from "nbook/plugin-platform/backend/markets/markets";
+import {marketOfPreview} from "nbook/plugin-platform/backend/markets/preview";
 import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure, PluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
@@ -238,15 +239,21 @@ function sourceFailed(failure: SourceFailure): CliFailure {
     return new CliFailure(failure.code, failure.detail, 1, failure.code === "rate-limited" ? {retryAt: failure.retryAt ?? null} : {});
 }
 
+/** 取得之后调用方还要用的东西：要用户确认什么，和给预览补市场信息用的市场管理（本地来源没有）。 */
+interface AcquiredSource {
+    readonly confirm?: Acquisition["confirm"];
+    readonly markets?: Markets;
+}
+
 /**
  * 按来源写法取得插件文件夹，用完就删，再以文件夹和来源记录跑 `run`；不碰服务端的暂存区（命令行离线工作，服务端可能没在运行）：
  * - 本地文件夹：原样交给插件管理；
  * - 本地插件包（`.nbook.zip`）：解到系统临时目录，来源记为“插件包”；
  * - GitHub：经命令行自己的网络出口（`cliNetwork`）选版本、下载、解到系统临时目录，来源与固定由取得的结果给出；
  * - git：本机 `git` 克隆进系统临时目录，构建产物复制到上面那个目录（https 地址经出口选路）；
- * - 市场：这一版回 `source-invalid` 说明尚未支持（`acquireRemote` 的接入点）。
+ * - 市场：`<id>`、`<市场>:<id>`（可带 `@版本`）经命令行自己的市场管理（缓存过期先刷新）选市场与版本，包按索引里的 sha256 核对。
  */
-async function withSource<T>(context: PluginContext, text: string, run: (directory: string, options: InstallOptions) => Promise<T>): Promise<T> {
+async function withSource<T>(context: PluginContext, text: string, run: (directory: string, options: InstallOptions, source: AcquiredSource) => Promise<T>): Promise<T> {
     const parsed = parseSourceSpec(text, {exists: (path) => existsSync(resolve(context.cwd, path)), packageExtension: NEUROBOOK_PROFILE.packageExtension});
     if (!parsed.ok) {
         // 写成路径却找不到：作者最常撞上的情形，告诉他这里该是什么。
@@ -258,7 +265,7 @@ async function withSource<T>(context: PluginContext, text: string, run: (directo
     if (spec.kind === "local") {
         const source = resolve(context.cwd, spec.path);
         const file = await packageFileAt(source, NEUROBOOK_PROFILE.packageExtension);
-        if (file === null) return run(source, {});
+        if (file === null) return run(source, {}, {});
         return inScratch(async (scratch) => {
             const directory = join(scratch, "package");
             try {
@@ -267,17 +274,23 @@ async function withSource<T>(context: PluginContext, text: string, run: (directo
                 if (error instanceof PackageInvalidError) throw new CliFailure("package-invalid", `插件包不合格：${error.message}`, 1);
                 throw error;
             }
-            return run(directory, {origin: {kind: "local", path: file, file: true}});
+            return run(directory, {origin: {kind: "local", path: file, file: true}}, {});
         });
     }
     const network = await cliNetwork(context.stateRoot);
-    const acquired = await acquireRemote(spec, {profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: network.mirrors, relaxRemote: network.relaxRemote});
-    if (!acquired.ok) throw sourceFailed(acquired);
-    return runAcquired(acquired, run);
+    const diagnostics = recorder(context);
+    const markets = cliMarkets(context, network, diagnostics);
+    try {
+        const acquired = await acquireRemote(spec, {profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: network.mirrors, relaxRemote: network.relaxRemote, markets});
+        if (!acquired.ok) throw sourceFailed(acquired);
+        return await runAcquired(acquired, run, markets);
+    } finally {
+        await diagnostics.flush();
+    }
 }
 
 /** 把取得的包放进系统临时目录再跑 `run`，用完删掉；来源与固定取自取得的结果。结束时释放 git 来源的克隆目录。 */
-async function runAcquired<T>(acquired: Acquisition, run: (directory: string, options: InstallOptions) => Promise<T>): Promise<T> {
+async function runAcquired<T>(acquired: Acquisition, run: (directory: string, options: InstallOptions, source: AcquiredSource) => Promise<T>, markets?: Markets): Promise<T> {
     try {
         return await inScratch(async (scratch) => {
             const directory = join(scratch, "package");
@@ -288,7 +301,7 @@ async function runAcquired<T>(acquired: Acquisition, run: (directory: string, op
                 if (known !== null) throw sourceFailed(known);
                 throw error;
             }
-            return run(directory, {origin: acquired.origin, pinned: acquired.pinned});
+            return run(directory, {origin: acquired.origin, pinned: acquired.pinned}, {...(acquired.confirm === undefined ? {} : {confirm: acquired.confirm}), ...(markets === undefined ? {} : {markets})});
         });
     } finally {
         // git 来源的克隆在另一个临时目录里；`fill` 没跑到时在这里释放。
@@ -307,12 +320,31 @@ async function inScratch<T>(task: (scratch: string) => Promise<T>): Promise<T> {
 }
 
 /** 与确认框同一组信息：做什么、发布者、来源、仓库、贡献，再接上要留意的事、降级说明与受阻的插件。 */
+/** 市场来源的预览多两行：哪个市场、官方还是第三方；索引自称的发布者与清单不同时列出来，免得当成真正的发布者。 */
+function marketLines(market: InstallPreview["market"]): string[] {
+    if (market === undefined) return [];
+    return [
+        `市场：${market.displayName ?? market.key}（${market.official ? "官方市场" : `第三方市场 ${market.key}，没有经过 NeuroBook 审核`}）`,
+        ...(market.marketPublisher === undefined ? [] : [`市场写的发布者是“${market.marketPublisher}”，发布者以清单为准`]),
+    ];
+}
+
+/** 给预览补上市场信息（来源是市场时）。 */
+async function withMarketInfo(preview: InstallPreview, source: AcquiredSource): Promise<InstallPreview> {
+    if (source.markets === undefined || preview.origin.kind !== "market") return preview;
+    const read = await source.markets.entries();
+    if (!read.ok) return preview;
+    const market = marketOfPreview(read.entries, preview);
+    return market === undefined ? preview : {...preview, market};
+}
+
 function previewLines(preview: InstallPreview, installOptions: InstallOptions): string[] {
     const {id, version, installed, relation, blocked, unchecked} = preview;
     return [
         relation === "install" ? `安装 ${id}@${version}` : relation === "same-content" ? `更新 ${id}@${version} 的来源记录（内容与已装版本相同，不复制文件）` : `${relation === "upgrade" ? "升级" : "降级"} ${id}：${installed ?? ""} → ${version}`,
         `发布者：${preview.publisher}${preview.displayName === null ? "" : `；显示名：${preview.displayName}`}`,
         `来源：${originText(preview.origin)}${installOptions.pinned === true ? "（指定了版本，装上即固定）" : ""}`,
+        ...marketLines(preview.market),
         ...(preview.repository === null ? [] : [`代码仓库：${preview.repository}`]),
         `带有：${contributesText(preview.contributes)}`,
         ...warningsOf(preview),
@@ -323,15 +355,17 @@ function previewLines(preview: InstallPreview, installOptions: InstallOptions): 
 }
 
 export function installPlugin(context: PluginContext, source: string, options: {readonly yes: boolean}): Promise<void> {
-    return withInventory(context, ({inventory}) => withSource(context, source, async (folder, installOptions) => {
-        const preview = await inventory.inspect(folder, installOptions);
-        if (!preview.ok) throw withHint(failed(preview), preview.code);
+    return withInventory(context, ({inventory}) => withSource(context, source, async (folder, installOptions, acquired) => {
+        const inspected = await inventory.inspect(folder, installOptions);
+        if (!inspected.ok) throw withHint(failed(inspected), inspected.code);
+        const preview = {...inspected, value: await withMarketInfo(inspected.value, acquired)};
         const {relation, blocked} = preview.value;
         context.output.hint(TRUST);
         const lines = previewLines(preview.value, installOptions);
         // 与确认框同一组要用户留意的事（plugin-sources 输出 11、20）：降级、有受阻插件，或来源变了、安装目录被改过、仓库地址变了、
         // 新增服务端代码或 Agent 工具。没有 `--yes` 时只打印，不安装。
-        if ((relation === "downgrade" || blocked.length > 0 || hasReminders(remindersOf(preview.value))) && !options.yes) {
+        // 只写 id 而装到第三方市场的东西（plugin-marketplace 输出 6）也要明确同意：用户没有指名过这个市场。
+        if ((relation === "downgrade" || blocked.length > 0 || acquired.confirm !== undefined || hasReminders(remindersOf(preview.value))) && !options.yes) {
             throw new CliFailure("confirmation-required", `${lines.join("\n")}\n要继续，加 --yes 再运行一次。`, 2, {preview: preview.value, origin: preview.value.origin});
         }
         const done = await inventory.install(folder, installOptions);
@@ -375,9 +409,11 @@ async function updateEnvironment(context: PluginContext, inventory: PluginInvent
     if (!targets.ok) throw failed(targets);
     const network = await cliNetwork(context.stateRoot);
     const store = await openUpdateStore(join(context.stateRoot, "plugin-sources", "updates.json"), {readOnly: true});
-    const acquireOptions = {profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: network.mirrors, relaxRemote: network.relaxRemote, cache: store};
-    const checker = createUpdateChecker({store, profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: () => network.mirrors, relaxRemote: network.relaxRemote, now: () => Date.now()});
-    return {targets: targets.value, checker, acquireOptions};
+    // 刷新失败的诊断不单独记：失败码已经在检查结果与命令的输出里。
+    const markets = cliMarkets(context, network);
+    const acquireOptions = {profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: network.mirrors, relaxRemote: network.relaxRemote, cache: store, markets};
+    const checker = createUpdateChecker({store, profile: NEUROBOOK_PROFILE, fetch: network.egress.fetchFor(), route: network.egress.routeFor(), mirrors: () => network.mirrors, relaxRemote: network.relaxRemote, now: () => Date.now(), markets});
+    return {targets: targets.value, checker, acquireOptions, markets};
 }
 
 /** 检查结果里值得列出的：可更新、只有不兼容的新版本、检查失败。 */
@@ -388,7 +424,9 @@ function reportable(target: UpdateTarget, entry: UpdateEntry): boolean {
 /** `plugin outdated`：立即检查（不受自动检查开关与 24 小时的限制），列出可更新、只有不兼容新版本与检查失败的插件。 */
 export function outdatedPlugins(context: PluginContext): Promise<void> {
     return withInventory(context, async ({inventory}) => {
-        const {targets, checker} = await updateEnvironment(context, inventory);
+        const {targets, checker, markets} = await updateEnvironment(context, inventory);
+        // 市场来源的检查只读缓存；这是用户要“立即检查”，所以先把启用的市场刷新一遍（失败的留旧缓存，检查里会标出）。
+        await markets.refresh();
         const checked = await checker.check(targets);
         const rows = checked.flatMap(({id, entry}) => {
             const target = targets.find((candidate) => candidate.id === id)!;
@@ -441,7 +479,7 @@ interface UpdatedPlugin {
  */
 export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>, options: {readonly yes: boolean}): Promise<void> {
     return withInventory(context, async ({inventory}) => {
-        const {targets, checker, acquireOptions} = await updateEnvironment(context, inventory);
+        const {targets, checker, acquireOptions, markets} = await updateEnvironment(context, inventory);
         for (const id of ids) {
             if (!targets.some((target) => target.id === id)) throw new CliFailure("not-installed", `没有安装第三方插件 ${id}`, 1);
         }
@@ -449,6 +487,7 @@ export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>
         if (ids.length > 0) {
             chosen = ids.map((id) => targets.find((target) => target.id === id)!);
         } else {
+            await markets.refresh();
             const checked = await checker.check(targets);
             chosen = checked.flatMap(({id, entry}) => {
                 const target = targets.find((candidate) => candidate.id === id)!;
@@ -464,9 +503,10 @@ export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>
                 upToDate.push(target.id);
                 continue;
             }
-            await runAcquired(prepared.acquisition, async (folder, installOptions) => {
-                const preview = await inventory.inspect(folder, installOptions);
-                if (!preview.ok) throw stoppedAfter(withHint(failed(preview), preview.code), updated);
+            await runAcquired(prepared.acquisition, async (folder, installOptions, acquired) => {
+                const inspected = await inventory.inspect(folder, installOptions);
+                if (!inspected.ok) throw stoppedAfter(withHint(failed(inspected), inspected.code), updated);
+                const preview = {...inspected, value: await withMarketInfo(inspected.value, acquired)};
                 const lines = previewLines(preview.value, installOptions);
                 if ((preview.value.blocked.length > 0 || hasReminders(remindersOf(preview.value))) && !options.yes) {
                     context.output.hint(TRUST);
@@ -476,7 +516,7 @@ export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>
                 if (!done.ok) throw stoppedAfter(withHint(failed(done), done.code), updated);
                 context.output.hint(lines.join("\n"));
                 updated.push({id: target.id, from: target.version, to: preview.value.version});
-            });
+            }, markets);
         }
         const text = updated.length === 0
             ? "没有需要更新的插件。"
@@ -500,19 +540,22 @@ const MARKET_WARNING = "第三方市场里的插件没有经过 NeuroBook 审核
  * 命令行的市场管理：网络出口与镜像表同 `plugin install`（`cliNetwork`），官方市场的地址环境变量取进程环境。市场源与缓存在状态根的
  * `plugin-sources/` 下，与服务端写同一份文件、用同一个 `createMarkets`（服务端运行时命令行也能改，经写入锁互斥）。
  */
-async function openMarkets(context: PluginContext) {
-    const network = await cliNetwork(context.stateRoot);
-    const diagnostics = recorder(context);
-    const markets = createMarkets({
+function cliMarkets(context: PluginContext, network: Awaited<ReturnType<typeof cliNetwork>>, diagnostics?: ReturnType<typeof recorder>): Markets {
+    return createMarkets({
         root: join(context.stateRoot, "plugin-sources"),
         profile: NEUROBOOK_PROFILE,
         fetch: network.egress.fetchFor(),
         mirrors: () => network.mirrors,
         env: process.env,
         relaxRemote: network.relaxRemote,
-        report: (event, error) => diagnostics.record({level: "warn", event, message: `市场管理：${event}`, error}),
+        ...(diagnostics === undefined ? {} : {report: (event: string, error: unknown) => diagnostics.record({level: "warn", event, message: `市场管理：${event}`, error})}),
     });
-    return {markets, flush: diagnostics.flush};
+}
+
+async function openMarkets(context: PluginContext) {
+    const network = await cliNetwork(context.stateRoot);
+    const diagnostics = recorder(context);
+    return {markets: cliMarkets(context, network, diagnostics), flush: diagnostics.flush};
 }
 
 /** 打开市场管理，跑完 `task` 后（失败也一样）等诊断写完。 */

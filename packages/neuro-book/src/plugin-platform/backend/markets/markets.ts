@@ -95,7 +95,30 @@ export interface MarketsOptions {
     readonly report?: (event: string, error: unknown) => void;
 }
 
+/** 安装与检查更新读到的缓存超过这个年纪就先刷新（plugin-marketplace 输出 6）。 */
+export const MARKET_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** 一个市场加上它此刻的缓存，给“从市场安装”“检查更新”“封禁判断”读（不联网）。 */
+export interface MarketEntry {
+    readonly key: string;
+    readonly url: string;
+    readonly official: boolean;
+    /** 官方市场可以停用；第三方市场总是启用。 */
+    readonly enabled: boolean;
+    /** 官方站是否已上线；第三方市场总是 true。 */
+    readonly live: boolean;
+    /** 取得它的地址与现在的市场地址一致的缓存；没取到过或地址换了为 null。 */
+    readonly cache: MarketCache | null;
+}
+
 export interface Markets {
+    /** 官方市场在前；每个市场带上它的缓存。读不了市场源文件时是失败，不当作没有市场。 */
+    entries(): Promise<{readonly ok: true; readonly entries: ReadonlyArray<MarketEntry>} | MarketFailure>;
+    /**
+     * 缓存没有或比 `maxAgeMs` 老就刷新这个市场，交回刷新的结果；够新、官方站未开放或官方市场已停用时不联网，交回 null。
+     * 失败照常交回，调用方决定是用旧缓存还是报错。
+     */
+    ensureFresh(key: string, maxAgeMs: number): Promise<RefreshOutcome | null>;
     /** 官方市场在前，之后是第三方市场（添加的先后）。 */
     list(): Promise<{readonly ok: true; readonly markets: ReadonlyArray<MarketStatus>} | MarketFailure>;
     /** 添加第三方市场：先取一次并校验，成功才写。调用方先给用户看警告。 */
@@ -274,8 +297,31 @@ export function createMarkets(options: MarketsOptions): Markets {
         return task;
     }
 
+    async function entries(): Promise<{readonly ok: true; readonly entries: ReadonlyArray<MarketEntry>} | MarketFailure> {
+        const read = await readSources();
+        if (!read.ok) return read;
+        const top = official();
+        const usable = (cache: MarketCache | null, url: string): MarketCache | null => (cache !== null && cache.url === url ? cache : null);
+        const result: MarketEntry[] = [{key: top.key, url: top.url, official: true, enabled: read.sources.official.enabled, live: top.live, cache: usable(await readCache(root, top.key, cacheOptions), top.url)}];
+        for (const source of read.sources.markets) {
+            result.push({key: source.key, url: source.url, official: false, enabled: true, live: true, cache: usable(await readCache(root, source.key, cacheOptions), source.url)});
+        }
+        return {ok: true, entries: result};
+    }
+
     return {
         list,
+        entries,
+
+        async ensureFresh(key, maxAgeMs) {
+            const read = await entries();
+            if (!read.ok) return {...read, key};
+            const entry = read.entries.find((candidate) => candidate.key === key);
+            if (entry === undefined) return {ok: false, key, code: "market-missing", detail: `没有名为 ${key} 的市场`};
+            if (!entry.live || !entry.enabled) return null;
+            if (entry.cache !== null && now() - entry.cache.fetchedAt < maxAgeMs) return null;
+            return await refreshOne(key);
+        },
 
         async add(text) {
             const address = marketAddress(profile, text);

@@ -22,6 +22,11 @@ export interface UpdateServiceOptions {
     /** 登记表里的全部第三方插件；读不到时抛出，这一次检查失败。 */
     readonly targets: () => Promise<ReadonlyArray<UpdateTarget>>;
     readonly now: () => number;
+    /**
+     * 每次检查开始时先做的事（plugin-marketplace 输出 5：先刷新全部启用的市场，再检查更新）。它失败不拦检查：沿用旧缓存，
+     * 失败的原因由它自己记诊断。
+     */
+    readonly beforeCheck?: () => Promise<void>;
 }
 
 export interface CheckOutcome {
@@ -44,6 +49,7 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
     let lastManualAt: number | null = null;
 
     const run = async (signal: AbortSignal | undefined): Promise<void> => {
+        await options.beforeCheck?.();
         const targets = await options.targets();
         await options.checker.check(targets, signal === undefined ? abort.signal : AbortSignal.any([abort.signal, signal]));
         await options.store.save();

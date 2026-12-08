@@ -23,6 +23,8 @@ import {downloadGithubPackage, githubOrigin, resolveGithub} from "./github";
 import type {GithubCache} from "./github";
 import {resolveGit} from "./git";
 import type {GitRoute} from "./git";
+import {acquireMarket} from "./market";
+import type {Markets} from "../markets/markets";
 import {noCompatibleDetail} from "./select";
 import type {SourceSpec} from "./spec";
 
@@ -42,6 +44,8 @@ export interface AcquireOptions {
     readonly now?: () => number;
     /** 更新时已装插件的 id：取到的是别的插件时 `package-invalid`（仓库换了东西）。 */
     readonly expectId?: string;
+    /** 市场来源要用（`<id>` 与 `<市场>:<id>` 的写法与市场来源的更新）；没给时市场来源报 `source-invalid`。 */
+    readonly markets?: Markets;
 }
 
 export interface Acquisition {
@@ -62,6 +66,11 @@ export interface Acquisition {
      * 没有调用 `fill` 就放弃（暂存被拒、命令行中途失败）时也要调用一次。幂等；GitHub 来源没有这一项。
      */
     readonly release?: () => Promise<void>;
+    /**
+     * 这次取得需要用户明确同意才能继续（命令行要 `--yes`）：只写了 id、官方市场没有、恰有一个第三方市场有这个插件时，装的是
+     * 第三方市场的东西（plugin-marketplace 输出 6）。插件页的确认框本来就总会显示来源，不看它。
+     */
+    readonly confirm?: "third-party-market";
 }
 
 export type AcquireResult = Acquisition | SourceFailure;
@@ -71,8 +80,7 @@ export async function acquireRemote(spec: RemoteSpec, options: AcquireOptions): 
     switch (spec.kind) {
         case "github": return acquireGithub(spec, options);
         case "git": return acquireGit(spec, options);
-        // 市场（w00038 t04）同理。
-        case "market": return failure("source-invalid", "插件市场尚未支持（后续版本提供）：请写 GitHub 的 owner/仓库名，或插件包文件的路径");
+        case "market": return acquireMarket(spec, options);
     }
 }
 

@@ -17,7 +17,14 @@ export type SourceFailureCode =
     /** git 命令失败：含需要凭据、服务不允许按提交取、超时、被中止与超过大小上限（`cause` 说明是哪种）。 */
     | "git-failed"
     /** 所选提交里没有构建产物。 */
-    | "source-not-built";
+    | "source-not-built"
+    /** 市场（plugin-marketplace）：取不到索引、索引不合格、来源市场已被移除、几个第三方市场都有这个 id。 */
+    | "market-unreachable"
+    | "index-invalid"
+    | "market-missing"
+    | "source-ambiguous"
+    /** 市场源文件读不懂或写不进（不覆盖它）。 */
+    | "markets-file-failed";
 
 /**
  * `source-unreachable` 与 `git-failed` 的细分，给测试和诊断用：`too-large` 应答（或 git 取到的内容）超过上限；`timeout` 超过截止；`cancelled` 调用方中止；

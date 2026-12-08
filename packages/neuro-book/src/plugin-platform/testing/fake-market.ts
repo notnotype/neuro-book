@@ -6,7 +6,7 @@
 import type {PlatformProfile} from "../shared/profile";
 
 export interface FakeDocument {
-    /** 对象按 JSON 写出；字符串原样。 */
+    /** 对象按 JSON 写出；字符串与字节原样（插件包）。 */
     body: unknown;
     etag?: string;
     status?: number;
@@ -41,7 +41,7 @@ export class FakeMarket {
         if (document === undefined) return new Response("not found", {status: 404});
         if (document.gate !== undefined) await document.gate;
         if (document.etag !== undefined && ifNoneMatch === document.etag) return new Response(null, {status: 304, headers: {etag: document.etag}});
-        const body = typeof document.body === "string" ? document.body : JSON.stringify(document.body);
+        const body = typeof document.body === "string" || document.body instanceof Uint8Array ? document.body : JSON.stringify(document.body);
         return new Response(body, {status: document.status ?? 200, headers: {"content-type": "application/json", ...(document.etag === undefined ? {} : {etag: document.etag})}});
     }
 

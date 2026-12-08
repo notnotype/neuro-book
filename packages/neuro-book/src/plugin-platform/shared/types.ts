@@ -221,6 +221,16 @@ export const InstallPreviewSchema = Type.Object({
     previousRepository: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     /** 比已装版本新增的服务端代码（已装版本没有、这个版本有）与 Agent 工具个数；首次安装或已装清单读不了时为没有。 */
     addedContributions: Type.Object({serverCode: Type.Boolean(), agentTools: Count}),
+    /**
+     * 来源是市场时（plugin-marketplace 输出 7）：市场的 key 与显示名、是否官方；`marketPublisher` 是索引自称的发布者，只在与
+     * 清单的发布者段（`publisher`）不同时给。由服务端按来源记录里的索引地址查出，不是安装源自己带的。
+     */
+    market: Type.Optional(Type.Object({
+        key: Type.String({minLength: 1}),
+        displayName: Type.Union([Type.String(), Type.Null()]),
+        official: Type.Boolean(),
+        marketPublisher: Type.Optional(Type.String({minLength: 1})),
+    }, {additionalProperties: false})),
 }, {additionalProperties: false});
 
 export type InstallPreview = Static<typeof InstallPreviewSchema>;
@@ -265,6 +275,12 @@ export const sourceFailureDetails = {
     "git-unavailable": FailureDetail,
     "git-failed": FailureDetail,
     "source-not-built": FailureDetail,
+    /** 市场（plugin-marketplace 的“失败与恢复”）：取不到索引、索引不合格、来源市场已被移除、几个第三方市场都有这个 id。 */
+    "market-unreachable": FailureDetail,
+    "index-invalid": FailureDetail,
+    "market-missing": FailureDetail,
+    "source-ambiguous": FailureDetail,
+    "markets-file-failed": FailureDetail,
     /** 暂存区的名额满了、写盘失败或服务端在停止（码同上传的路由）。 */
     "upload-busy": FailureDetail,
     "upload-failed": FailureDetail,

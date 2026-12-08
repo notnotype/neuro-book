@@ -1,5 +1,5 @@
 /**
- * 检查更新（docs/specs/runtime/plugin-sources.md 输出 15 到 18）：对登记表里来源是 GitHub 或 git、没有固定、不在卸载中的插件，
+ * 检查更新（docs/specs/runtime/plugin-sources.md 输出 15 到 18）：对登记表里来源是 GitHub、git 或市场、没有固定、不在卸载中的插件，
  * 求“最新兼容版本”与“比已装版本新的最新不兼容版本”，结果记在检查状态里；以及一键更新要用的“重新求一次最新版本”（`prepareUpdate`）。
  *
  * 检查状态 `<状态根>/plugin-sources/updates.json` 是缓存，不是接口：丢了、坏了都当没有，下一次检查重写。只有服务端写它（原子
@@ -32,11 +32,13 @@ import type {AcquireOptions, Acquisition, RemoteSpec} from "./acquire";
 import type {SourceFetch} from "./download";
 import {failure} from "./failure";
 import type {SourceFailure} from "./failure";
+import type {MarketEntry, Markets} from "../markets/markets";
 import {listGitCandidates, resolveGit} from "./git";
 import type {GitRoute} from "./git";
 import {resolveGithub} from "./github";
 import type {GithubCache} from "./github";
 import {pickVersion} from "./select";
+import type {Candidate} from "./select";
 
 export const UPDATE_STATE_SCHEMA = "plugin-sources.updates/v1";
 
@@ -216,19 +218,21 @@ export async function openUpdateStore(file: string, options: UpdateStoreOptions 
 
 // ---------------------------------------------------------------- 谁要查
 
-/** 来源是 GitHub 或 git、没有固定、不在卸载中的才查（输出 15）。本地与市场（w00038 t04）这一版不查。 */
+/** 来源是 GitHub、git 或市场、没有固定、不在卸载中的才查（输出 15）。本地来源不查。 */
 export function isCheckable(target: UpdateTarget): boolean {
-    return (target.origin.kind === "github" || target.origin.kind === "git") && !target.pinned && target.state !== "uninstalling";
+    return (target.origin.kind === "github" || target.origin.kind === "git" || target.origin.kind === "market") && !target.pinned && target.state !== "uninstalling";
 }
 
 /**
- * 跟踪最新版本用的来源写法：GitHub 仓库的最新 Release，git 地址的最新 semver 标签。分支与提交来源取消固定之后也走这里，所以
- * 改为跟踪最新标签（输出 12）：取消固定只改登记表里的 `pinned`，不需要另存“跟踪什么”。
+ * 跟踪最新版本用的来源写法：GitHub 仓库的最新 Release，git 地址的最新 semver 标签，市场里这个 id 的最新版本。分支与提交来源取消
+ * 固定之后也走这里，所以改为跟踪最新标签（输出 12）：取消固定只改登记表里的 `pinned`，不需要另存“跟踪什么”。市场来源要知道
+ * 插件 id（来源记录里只有索引地址），没给 `id` 时没有可跟踪的东西。
  */
-export function trackingSpec(origin: Origin): RemoteSpec | null {
+export function trackingSpec(origin: Origin, id?: string): RemoteSpec | null {
     switch (origin.kind) {
         case "github": return {kind: "github", repo: origin.repo, sel: null};
         case "git": return {kind: "git", url: origin.url, ref: null};
+        case "market": return id === undefined ? null : {kind: "market", market: null, id, version: null, marketUrl: origin.market};
         default: return null;
     }
 }
@@ -282,6 +286,11 @@ export interface CheckerOptions {
     readonly profile: PlatformProfile;
     readonly fetch: SourceFetch;
     readonly route?: GitRoute;
+    /**
+     * 市场来源的候选取自这里的缓存：不联网，刷新是调用方在检查之前做的（服务端的检查服务、命令行的 `plugin outdated`）。
+     * 没给时市场来源的插件记 `market-missing`。
+     */
+    readonly markets?: Markets;
     /** 镜像表每次用时现读（用户改了设置，下一次检查就生效）。 */
     readonly mirrors: () => ReadonlyArray<Mirror>;
     readonly relaxRemote?: boolean;
@@ -305,7 +314,12 @@ export interface UpdateChecker {
     check(targets: ReadonlyArray<UpdateTarget>, signal?: AbortSignal): Promise<ReadonlyArray<CheckResult>>;
 }
 
-type Verdict = {readonly ok: true; readonly latest: string | null; readonly newestIncompatible: string | null} | SourceFailure;
+/**
+ * `delisted`：插件已不在市场的索引里（plugin-marketplace 输出 8）。它不是失败：已装的照常可用，结论就是“没有可更新的”，
+ * 只是检查结果里带一条说明，界面写“市场里已没有这个插件”。
+ */
+type Delisted = {readonly ok: false; readonly code: "delisted"; readonly detail: string};
+type Verdict = {readonly ok: true; readonly latest: string | null; readonly newestIncompatible: string | null} | SourceFailure | Delisted;
 
 export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
     const {store, profile} = options;
@@ -351,24 +365,48 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
         return {ok: true, latest: selection.latest?.version ?? null, newestIncompatible: selection.newestIncompatible?.version ?? null};
     }
 
+    /** 市场来源：用刚刷新的缓存求候选，按索引地址找市场（用户删了再加、key 变了也认得）。 */
+    function marketVerdict(target: UpdateTarget, entries: ReadonlyArray<MarketEntry> | SourceFailure): Verdict {
+        if (!Array.isArray(entries)) return entries as SourceFailure;
+        if (target.origin.kind !== "market") throw new Error("marketVerdict 只处理市场来源");
+        const url = target.origin.market;
+        const entry = (entries as ReadonlyArray<MarketEntry>).find((candidate) => candidate.url === url);
+        if (entry === undefined) return failure("market-missing", `装它的市场已经移除（${url}），不再检查更新`);
+        if (!entry.enabled) return failure("market-missing", "官方市场已停用，不检查更新");
+        if (entry.cache === null) return failure("market-unreachable", "还没有取到这个市场的索引");
+        const plugin = entry.cache.index.plugins.find((candidate) => candidate.id === target.id);
+        if (plugin === undefined) return {ok: false, code: "delisted", detail: "市场里已没有这个插件"};
+        const candidates = plugin.versions.map((item): Candidate<null> => ({version: item.version, engines: item.engines[profile.format.platform.engine]!, ...(item.pluginVersions === undefined ? {} : {pluginVersions: item.pluginVersions}), fetch: null}));
+        const selection = pickVersion(candidates, {host, current: null});
+        return {ok: true, latest: selection.latest?.version ?? null, newestIncompatible: selection.newestIncompatible?.version ?? null};
+    }
+
     async function check(targets: ReadonlyArray<UpdateTarget>, signal?: AbortSignal): Promise<ReadonlyArray<CheckResult>> {
         const wanted = targets.filter(isCheckable);
         // 按来源去重：同一个仓库、同一个地址只取一次。
         const groups = new Map<string, UpdateTarget[]>();
         for (const target of wanted) {
-            const key = target.origin.kind === "github" ? `github\u0000${target.origin.repo}` : `git\u0000${target.origin.kind === "git" ? target.origin.url : ""}`;
+            const key = target.origin.kind === "github" ? `github\u0000${target.origin.repo}` : target.origin.kind === "market" ? `market\u0000${target.id}` : `git\u0000${target.origin.kind === "git" ? target.origin.url : ""}`;
             groups.set(key, [...(groups.get(key) ?? []), target]);
         }
         const results: CheckResult[] = [];
         /** 限流了的主机与它的失败：这一轮不再请求它。 */
         const limited = new Map<string, SourceFailure>();
+        /** 市场缓存这一轮只读一次；没接入市场管理时市场来源的插件都按“市场已移除”处理。 */
+        let marketEntries: Promise<ReadonlyArray<MarketEntry> | SourceFailure> | null = null;
+        const readMarkets = (): Promise<ReadonlyArray<MarketEntry> | SourceFailure> => {
+            marketEntries ??= options.markets === undefined
+                ? Promise.resolve([])
+                : options.markets.entries().then((read) => (read.ok ? read.entries : failure("markets-file-failed", read.detail)));
+            return marketEntries;
+        };
 
         const record = (target: UpdateTarget, verdict: Verdict): void => {
             const previous = store.entry(target.id);
             const kept = previous !== undefined && entryIsCurrent(previous, target) ? previous : undefined;
             const base = {for: {version: target.version, origin: target.origin}, checkedAt: options.now()};
-            const entry: UpdateEntry = verdict.ok
-                ? {...base, latest: verdict.latest, newestIncompatible: verdict.newestIncompatible !== null && compareVersions(verdict.newestIncompatible, target.version) > 0 ? verdict.newestIncompatible : null, error: null}
+            const entry: UpdateEntry = verdict.ok || verdict.code === "delisted"
+                ? {...base, latest: verdict.ok ? verdict.latest : null, newestIncompatible: verdict.ok && verdict.newestIncompatible !== null && compareVersions(verdict.newestIncompatible, target.version) > 0 ? verdict.newestIncompatible : null, error: verdict.ok ? null : {code: verdict.code, detail: verdict.detail}}
                 : {...base, latest: kept?.latest ?? null, newestIncompatible: kept?.newestIncompatible ?? null, error: {code: verdict.code, detail: verdict.detail}};
             store.setEntry(target.id, entry);
             results.push({id: target.id, entry});
@@ -388,7 +426,7 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
                 // 一个来源对应一个插件时核对 id；几个插件共用一个来源（少见）不核对，留给安装时的预览。
                 const expectId = members.length === 1 ? first.id : undefined;
                 try {
-                    verdict = first.origin.kind === "github" ? await githubVerdict(first.origin.repo, expectId, signal) : await gitVerdict(first.origin.kind === "git" ? first.origin.url : "", expectId, signal);
+                    verdict = first.origin.kind === "market" ? marketVerdict(first, await readMarkets()) : first.origin.kind === "github" ? await githubVerdict(first.origin.repo, expectId, signal) : await gitVerdict(first.origin.kind === "git" ? first.origin.url : "", expectId, signal);
                 } catch (error) {
                     verdict = failure("source-unreachable", `检查更新时出错：${error instanceof Error ? error.message : String(error)}`);
                 }
@@ -398,7 +436,7 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
             }
             for (const member of members) {
                 record(member, verdict);
-                if (!verdict.ok && blocked === undefined) options.onFailure?.(verdict, member);
+                if (!verdict.ok && verdict.code !== "delisted" && blocked === undefined) options.onFailure?.(verdict, member);
             }
         };
 
@@ -436,8 +474,8 @@ export type PreparedUpdate =
  */
 export async function prepareUpdate(target: UpdateTarget, options: Omit<AcquireOptions, "expectId">): Promise<PreparedUpdate> {
     if (target.pinned) return failure("source-invalid", `${target.id} 已固定在 ${target.version}，先取消固定再更新`);
-    const spec = trackingSpec(target.origin);
-    if (spec === null) return failure("source-invalid", `${target.id} 的来源不是 GitHub 或 git，没有可更新的地方`);
+    const spec = trackingSpec(target.origin, target.id);
+    if (spec === null) return failure("source-invalid", `${target.id} 的来源不是 GitHub、git 或市场，没有可更新的地方`);
     const acquired = await acquireRemote(spec, {...options, expectId: target.id});
     if (!acquired.ok) return acquired;
     if (compareVersions(acquired.version, target.version) <= 0) {

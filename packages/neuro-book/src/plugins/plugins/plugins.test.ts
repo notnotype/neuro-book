@@ -27,6 +27,8 @@ import {definitionAt} from "nbook/manifest";
 import {createPluginInventory, pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {FAKE_ATOM_TAGS, FakeGithub} from "nbook/plugin-platform/testing/fake-github";
+import {FakeMarket, marketIndexDocument} from "nbook/plugin-platform/testing/fake-market";
+import {publish} from "nbook/plugin-platform/testing/market-packages";
 import type {PackageInfo} from "nbook/plugin-platform/shared/package-format";
 import {createPluginUploads, pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
@@ -81,6 +83,8 @@ interface WorldOptions {
     readonly userSettings?: Record<string, unknown>;
     /** 服务端的时钟；缺省是系统时钟。检查更新的节流与自动检查的时机要用手动时钟。 */
     readonly clock?: RuntimeClock;
+    /** 启动环境变量（加在 `NBOOK_PLUGIN_SOURCES_TEST=1` 之上）：官方市场的地址从这里指到假市场。 */
+    readonly env?: Record<string, string>;
 }
 
 /**
@@ -102,7 +106,7 @@ async function world(restart: ServerRestart = hostRestart({ok: true}).restart, o
             capabilities: [...standalone.capabilities.filter((capability) => options.clock === undefined || capability.key !== clockKey), ...(options.clock === undefined ? [] : [{id: "host.clock", key: clockKey, create: () => options.clock!}]), {
                 id: "host.startup-env",
                 key: startupEnvKey,
-                create: () => ({env: Object.freeze({[PLUGIN_SOURCES_TEST_ENV]: "1"})}),
+                create: () => ({env: Object.freeze({[PLUGIN_SOURCES_TEST_ENV]: "1", ...options.env})}),
             }, {
                 id: "host.plugin-inventory",
                 key: pluginInventoryKey,
@@ -399,12 +403,13 @@ describe("nbook.plugins/registry 的 stage（plugin-sources 输出 3 到 13）",
         expect(await registry.stage({source: "vuejs/core"})).toMatchObject({ok: true});
     });
 
-    it("失败按码到达窗口：市场写法尚未支持、认不出的写法与带凭据的地址 source-invalid；没有兼容版本 no-compatible-version；sha256 不符不留暂存", async () => {
+    it("失败按码到达窗口：认不出的写法与带凭据的地址 source-invalid、没有市场可找 source-not-found；没有兼容版本 no-compatible-version；sha256 不符不留暂存", async () => {
         const {base, registry} = await world(undefined, withMirror());
-        for (const source of ["example.stage-demo", "???", "https://user:token@github.com/vuejs/core"]) {
+        for (const source of ["???", "https://user:token@github.com/vuejs/core"]) {
             expect(await registry.stage({source})).toMatchObject({ok: false, code: "source-invalid", detail: {detail: expect.any(String)}});
         }
-        expect(await registry.stage({source: "example.stage-demo"})).toMatchObject({detail: {detail: expect.stringContaining("尚未支持")}});
+        // 只写 id 是市场写法；官方市场没开放、也没有添加第三方市场时没有地方可找。
+        expect(await registry.stage({source: "example.stage-demo"})).toMatchObject({ok: false, code: "source-not-found", detail: {detail: expect.stringContaining("没有可用的插件市场")}});
 
         put(newest, "2.0.0", {engines: {neurobook: "^99.0.0"}});
         expect(await registry.stage({source: "vuejs/core"})).toMatchObject({ok: false, code: "no-compatible-version", detail: {detail: expect.stringContaining("2.0.0")}});
@@ -432,6 +437,65 @@ describe("nbook.plugins/registry 的 stage（plugin-sources 输出 3 到 13）",
     });
 });
 
+describe("nbook.plugins/registry 的 stage：市场来源（plugin-marketplace 输出 6、7）", () => {
+    const OFFICIAL_URL = "https://off.example/off.json";
+    let market: FakeMarket;
+    beforeAll(() => {
+        market = new FakeMarket();
+    });
+    afterAll(() => {
+        market.stop();
+    });
+    beforeEach(() => {
+        market.documents.clear();
+        market.requests.length = 0;
+    });
+
+    /** 官方市场经环境变量指到假市场；包与索引的主机经镜像表指过去。 */
+    const withMarket = (): WorldOptions => ({
+        env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL},
+        userSettings: {"nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
+    });
+    const putOfficial = (id: string, version: string, publisher?: string): void => {
+        market.put("/off.json", {body: marketIndexDocument(NEUROBOOK_PROFILE, "official", {displayName: "官方市场", plugins: [{id, displayName: id, ...(publisher === undefined ? {} : {publisher: {name: publisher}}), versions: [publish(NEUROBOOK_PROFILE, market, "official", id, version)]}]})});
+    };
+
+    it("按 id 从官方市场装：预览带市场与来源，装后登记表记索引地址与 sha256 且不固定；指定版本才固定", async () => {
+        putOfficial("example.market-demo", "1.0.0");
+        const {base, registry} = await world(undefined, withMarket());
+
+        const staged = await registry.stage({source: "example.market-demo"});
+        expect(staged).toMatchObject({ok: true, value: {origin: {kind: "market", market: OFFICIAL_URL}}});
+        const upload = (staged as {value: {upload: string}}).value.upload;
+        const previewed = await registry.inspect({upload});
+        expect(previewed).toMatchObject({ok: true, value: {id: "example.market-demo", version: "1.0.0", origin: {kind: "market", market: OFFICIAL_URL}, market: {key: "official", official: true, displayName: "官方市场"}}});
+        // 发布者以清单为准、与索引一致时不另列。
+        expect(previewed).not.toHaveProperty("value.market.marketPublisher");
+        expect(await registry.install({upload})).toMatchObject({ok: true, value: {plugin: {id: "example.market-demo", origin: {kind: "market", market: OFFICIAL_URL}, pinned: false}}});
+        const registered = JSON.parse(await readFile(join(base, "state", "plugins", "plugins.json"), "utf8")) as {plugins: Record<string, {origin: {sha256: string}; pinned: boolean}>};
+        expect(registered.plugins["example.market-demo"]!.origin.sha256).toMatch(/^[0-9a-f]{64}$/u);
+
+        // 另一个干净的场地：同一个插件不能再装一次。
+        const other = await world(undefined, withMarket());
+        const pinned = await other.registry.stage({source: "example.market-demo@1.0.0"});
+        expect(pinned).toMatchObject({ok: true, value: {origin: {kind: "market"}}});
+        expect(await other.registry.install({upload: (pinned as {value: {upload: string}}).value.upload})).toMatchObject({ok: true, value: {plugin: {pinned: true}}});
+    });
+
+    it("索引自称的发布者与清单的不同：预览里另列 marketPublisher", async () => {
+        putOfficial("example.market-demo", "1.0.0", "Someone Else");
+        const {registry} = await world(undefined, withMarket());
+        const staged = await registry.stage({source: "official:example.market-demo"});
+        expect(await registry.inspect({upload: (staged as {value: {upload: string}}).value.upload})).toMatchObject({ok: true, value: {publisher: "example", market: {marketPublisher: "Someone Else"}}});
+    });
+
+    it("市场里没有的 id 与不存在的市场按码到达窗口", async () => {
+        putOfficial("example.market-demo", "1.0.0");
+        const {registry} = await world(undefined, withMarket());
+        expect(await registry.stage({source: "example.absent"})).toMatchObject({ok: false, code: "source-not-found"});
+        expect(await registry.stage({source: "nope:example.market-demo"})).toMatchObject({ok: false, code: "market-missing"});
+    });
+});
 
 /** 测试用的 git：不读开发者本机的全局配置，只管造仓库。 */
 function git(cwd: string, ...args: string[]): string {
@@ -605,6 +669,38 @@ describe("nbook.plugins/registry 的检查更新与一键更新（plugin-sources
         // 已经是最新：一键更新什么也不暂存。
         expect(await registry.stageUpdate({id: ID})).toEqual({ok: true, value: {upToDate: true}});
         expect(await readdir(join(base, "state", "plugin-uploads"))).toEqual([]);
+    });
+
+    it("市场来源：检查前先刷新市场，上架了新版本就标出可更新，一键更新装它；插件下架记 delisted，已装的照常", async () => {
+        const market = new FakeMarket();
+        try {
+            const officialUrl = "https://off.example/off.json";
+            const index = (...versions: string[]) => market.put("/off.json", {body: marketIndexDocument(NEUROBOOK_PROFILE, "official", {plugins: versions.length === 0 ? [] : [{id: "example.market-demo", displayName: "Demo", versions: versions.map((version) => publish(NEUROBOOK_PROFILE, market, "official", "example.market-demo", version))}]})});
+            index("1.0.0");
+            const clock = new ManualClock();
+            const {registry} = await world(undefined, {
+                clock,
+                env: {NBOOK_OFFICIAL_MARKET_URL: officialUrl},
+                userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
+            });
+            const staged = await registry.stage({source: "example.market-demo"});
+            expect(await registry.install({upload: upload(staged)})).toMatchObject({ok: true});
+
+            index("1.0.0", "1.1.0");
+            clock.advance(60_000);
+            expect(await registry.checkUpdates({})).toMatchObject({ok: true, value: {throttled: false}});
+            expect((await entryOf(registry, "example.market-demo")).entry.update).toMatchObject({latest: "1.1.0", error: null});
+            const updated = await registry.stageUpdate({id: "example.market-demo"});
+            expect(updated).toMatchObject({ok: true, value: {upToDate: false, origin: {kind: "market", market: officialUrl}}});
+            expect(await registry.inspect({upload: upload(updated)})).toMatchObject({ok: true, value: {version: "1.1.0", installed: "1.0.0", relation: "upgrade", market: {key: "official"}}});
+
+            index();
+            clock.advance(60_000);
+            await registry.checkUpdates({});
+            expect((await entryOf(registry, "example.market-demo")).entry.update).toMatchObject({latest: null, error: {code: "delisted"}});
+        } finally {
+            market.stop();
+        }
     });
 
     it("手动检查两次至少隔 1 分钟：间隔内不联网；固定的不查，取消固定后再查", async () => {

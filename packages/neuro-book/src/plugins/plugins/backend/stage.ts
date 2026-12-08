@@ -5,7 +5,7 @@
  * - 本地（文件夹或插件包路径）：不暂存，原样交回 `{path, origin}`，之后照旧用 `inspect({path})`、`install({path})`
  *   （路径是插件包时它们自己解包）；
  * - git：本机 `git` 克隆到系统临时目录，构建产物复制进暂存区（`acquireRemote` 的 git 分支）；
- * - 市场：这一版回 `source-invalid` 并说明尚未支持，接入点在 `acquireRemote`。
+ * - 市场：按 id 或 `<市场>:<id>` 在市场缓存里选版本、下载与核对（`sources/market.ts`），之后同 GitHub。
  *
  * `stageUpdate` 是同一条路上的一键更新。
  *
