@@ -31,13 +31,14 @@ updated: 2026-12-08
   - 实现中补进 Spec 的行为：开发实例不查工作；正在停止的实例报 `instance-busy`；还没装配好时 `not-ready`。
 - 合入前验证见 [`evidences/pre-merge-verification.txt`](evidences/pre-merge-verification.txt)：`app-package` 与 `plugin-authoring` 两个 e2e 共 3 条通过。
 
+- 开发者 2026-12-08 同意，S1 到 S3 合入 master（`eaa346bc8`）。逐句核对后晋升（`76c1dd77b`）：
+  - cli 的 `restart`（输出 15、场景 11、失败码）；
+  - server-host 重启请求第 5 条；
+  - resources 输出 8。
+  - 没有测试、仍标 planned 的三处：启动中的实例等它就绪、版本不同或没有应答时报的码、`restart-timeout`。
+  - plugin-api 整份仍是 planned，作者工具里的几句随整份晋升。
+
 ## 下一步
 
-1. 开发者同意后把 S1 到 S3 合入 master。
-2. 逐句核对后晋升这些 Spec 条目：
-   - cli 的 `restart`；
-   - server-host 重启请求第 5 条；
-   - resources 输出 8；
-   - plugin-api 的作者工具（整份仍是 planned，句子随整份晋升）。
-3. 再按计划第 7 节在工作树干净时跑 `release:smoke`。
-4. S4 等 t03 合入，S5 等 t04 合入。
+1. 合入后的 `release:smoke`。
+2. S4（发布到 GitHub：模板的发布工作流、插件规范第 2、3、5 条、README 的“发布”）等 t03 合入；S5（上架市场）等 t04 合入。
