@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 设置窗口的插件页（同名 .md）：列出第三方与内置插件，从服务端上的文件夹安装（先预览），启用、禁用与卸载；全部在下一次
- * 启动生效（docs/specs/runtime/plugin-install.md 输出 1–4、7–9）。
+ * 启动生效（docs/specs/runtime/plugin-install.md 输出 1–4、7–9）；服务端有重启托管者时，有待生效变化的提示行给“立即重启”（输出 12）。
  */
 import type {RemoteFailureCode} from "@notnotype/nb-runtime/remote";
 import {Badge, Button, Dialog, Input, Spinner, Switch} from "@notnotype/nb-ui/components";
@@ -17,7 +17,8 @@ import {compareVersions} from "nbook/plugin-platform/shared/versions";
 import type {WindowPlugins} from "nbook/shared/host";
 import {codeText, isRemoteFailureCode, remoteFailureText} from "nbook/web/failure-text";
 
-import type {BlockedPlugin, InstallPreview, PendingChange, PluginFailureCode, PluginListEntry, PluginListItem, PluginProblem, PluginsRegistry} from "../../shared/contracts";
+import type {BlockedPlugin, InstallPreview, PendingChange, PluginFailureCode, PluginListEntry, PluginListItem, PluginProblem, PluginsRegistry, RestartAvailability} from "../../shared/contracts";
+import type {RunningWorkReport} from "nbook/shared/running-work";
 import {pluginsText, usePluginsText} from "../text";
 import type {PluginsTextKey} from "../text";
 import {builtinPluginTextKey} from "../../shared/builtin-names";
@@ -116,7 +117,12 @@ const state = ref<"loading" | "failed" | "ready">("loading");
 const loadFailure = ref<string>("");
 const items = ref<ReadonlyArray<PluginListEntry>>([]);
 const safeMode = ref(false);
-/** 进行中的写操作：`preview`、`install`、`toggle:<id>`、`uninstall:<id>`；没有为 null。 */
+/** 服务端能不能立即重启（`list` 的 `restart`）；没读到列表之前不给按钮。 */
+const restart = ref<RestartAvailability>({available: false});
+/**
+ * 进行中的写操作：`preview`、`install`、`toggle:<id>`、`uninstall:<id>`、`restart`；没有为 null。重启请求成功之后 `restart` 一直留着：
+ * 服务端马上停止，窗口随后自己整页重新加载（browser-host 输出 13），这之间别的写操作都不该再发。
+ */
 const busy = ref<string | null>(null);
 const problem = ref<Problem | null>(null);
 let serial = 0;
@@ -143,6 +149,11 @@ let uploadAbort: AbortController | null = null;
 let disposed = false;
 const uninstallOpen = ref(false);
 const uninstalling = ref<PluginListItem | null>(null);
+/** 重启请求已被服务端受理；按钮显示“正在重启”。 */
+const restarting = ref(false);
+/** 有在跑的工作时的确认框：开合与内容分开，内容留到下一次打开。 */
+const restartOpen = ref(false);
+const restartWork = ref<RunningWorkReport | null>(null);
 /** 打开对话框的控件不在了时焦点的落点（第三方插件的小标题）；函数 ref 记下。 */
 let thirdPartyTitle: HTMLElement | null = null;
 function rememberTitle(key: string, element: unknown): void {
@@ -274,6 +285,7 @@ async function refresh(): Promise<"failed" | "ready" | null> {
     }
     items.value = result.value.plugins;
     safeMode.value = result.value.safeMode;
+    restart.value = result.value.restart;
     state.value = "ready";
     return "ready";
 }
@@ -538,6 +550,50 @@ function pendingText(change: PendingChange, current: string): string {
     return text(compareVersions(change.version, current) < 0 ? "row.pending.downgrade" : PENDING_KEYS.upgrade, {version: change.version});
 }
 
+/**
+ * 点“立即重启”先不带 `force`；有在跑的工作时服务端以 `work-running` 拒绝，弹确认框列出工作，确认后带 `force` 再请求。成功后不清 `busy`：
+ * 按钮停在“正在重启”，之后交给窗口的自动重新加载。
+ */
+async function requestRestart(force: boolean): Promise<void> {
+    if (busy.value !== null) return;
+    busy.value = "restart";
+    const result = await props.registry.restart({force});
+    if (result.ok) {
+        problem.value = null;
+        restartOpen.value = false;
+        restarting.value = true;
+        return;
+    }
+    busy.value = null;
+    if (result.code === "work-running") {
+        restartWork.value = result.detail.work;
+        restartOpen.value = true;
+        return;
+    }
+    restartOpen.value = false;
+    if (result.code === "restart-unavailable") {
+        await showProblem(result.code, text("restart.unavailable"), []);
+        // 页面的状态过期了（托管者不在了）：重读列表，按钮随 `restart.available` 收起。
+        await refresh();
+        return;
+    }
+    await report(result);
+}
+
+/** 确认框里的一行行工作：服务端自己的、项目里的，以及登记方抛错或项目不应答而取不到的。 */
+const restartLines = computed<ReadonlyArray<string>>(() => {
+    const work = restartWork.value;
+    if (work === null) return [];
+    return [
+        ...work.items.map((item) => (item.project === null ? port.t(item.text) : text("restart.work.inProject", {project: item.project, work: port.t(item.text)}))),
+        ...work.failed.map((item) => (item.plugin !== null ? text("restart.work.pluginUnknown", {plugin: item.plugin}) : text("restart.work.projectUnknown", {project: item.project ?? ""}))),
+    ];
+});
+
+function closeRestart(open: boolean): void {
+    if (!open && busy.value !== "restart") restartOpen.value = false;
+}
+
 function openUninstall(item: PluginListItem): void {
     uninstalling.value = item;
     uninstallOpen.value = true;
@@ -581,10 +637,24 @@ onBeforeUnmount(() => {
             <span>{{ text('upload.overlay') }}</span>
         </div>
         <!-- 与设置窗口画在分区顶部的层状态说明同一种写法：一行图标加文字，不画框。 -->
-        <p class="plugins-page__note" :class="{'plugins-page__note--warning': hasPending}" role="status" data-plugins-restart>
+        <div class="plugins-page__note" :class="{'plugins-page__note--warning': hasPending}" data-plugins-restart>
             <span :class="hasPending ? 'i-lucide-triangle-alert' : 'i-lucide-info'" class="plugins-page__note-icon" aria-hidden="true"></span>
-            <span>{{ text(hasPending ? 'page.pendingNote' : 'page.restartNote') }}</span>
-        </p>
+            <span role="status">{{ text(hasPending ? 'page.pendingNote' : 'page.restartNote') }}</span>
+            <!-- 没有托管者或在安全模式时没有按钮，提示行照旧只写“重启后生效”。 -->
+            <Button
+                v-if="hasPending && restart.available"
+                class="plugins-page__restart"
+                size="sm"
+                variant="secondary"
+                :loading="busy === 'restart'"
+                :disabled="restarting || blockedFor('restart')"
+                :data-plugins-restarting="restarting ? '' : undefined"
+                data-plugins-restart-now
+                @click="requestRestart(false)"
+            >
+                {{ text(restarting ? 'restart.restarting' : 'restart.now') }}
+            </Button>
+        </div>
         <p v-if="safeMode" class="plugins-page__note plugins-page__note--warning" data-plugins-safe-mode>
             <span class="i-lucide-shield-alert plugins-page__note-icon" aria-hidden="true"></span>
             <span>{{ text('page.safeMode') }}</span>
@@ -697,6 +767,24 @@ onBeforeUnmount(() => {
         </Dialog>
 
         <Dialog
+            :open="restartOpen"
+            size="sm"
+            :title="text('restart.title')"
+            :busy="busy === 'restart'"
+            initial-focus="[data-plugins-restart-cancel]"
+            @update:open="closeRestart"
+        >
+            <p class="plugins-page__dialog-text">{{ text('restart.body') }}</p>
+            <ul class="plugins-page__dialog-list" data-plugins-restart-work>
+                <li v-for="line in restartLines" :key="line">{{ line }}</li>
+            </ul>
+            <template #footer="{cancel}">
+                <Button class="flex-1" variant="secondary" :disabled="busy === 'restart'" data-plugins-restart-cancel @click="cancel">{{ text('dialog.cancel') }}</Button>
+                <Button class="flex-1" variant="danger" :loading="busy === 'restart'" data-plugins-restart-confirm @click="requestRestart(true)">{{ text('restart.confirm') }}</Button>
+            </template>
+        </Dialog>
+
+        <Dialog
             :open="uninstallOpen"
             size="sm"
             :title="text('uninstall.title')"
@@ -774,6 +862,15 @@ onBeforeUnmount(() => {
 
 .plugins-page__note--warning {
     color: var(--status-warning);
+}
+
+/* 窄屏放不下时按钮换到文字下面，不挤掉文字。 */
+.plugins-page__note:has(.plugins-page__restart) {
+    flex-wrap: wrap;
+}
+
+.plugins-page__restart {
+    flex-shrink: 0;
 }
 
 .plugins-page__note-icon {

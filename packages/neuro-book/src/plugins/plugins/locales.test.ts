@@ -4,7 +4,7 @@
  * 第一条防止迁移改错文字：`LEGACY` 是迁移前（提交 8dfda688b）代码里的双语字面量，按迁移后的键原样抄下，占位符还是旧的
  * `{name}` 写法。目录里的每个键都要在表里、表里的每个键都要在目录里，值换成 `{{name}}` 后逐字相同；数量键的各复数形都与
  * 旧文字相同，英文的单数形另列在 `ENGLISH_ONE`（三个数量键的英文复数形同时从 `(s)` 改成了正确的复数）。以后有意改文字时，
- * 同一次改动里同步改这张表。`builtin.*`（内置插件的名称与说明）不在这张表里，它们的逐字对照在 `shared/builtin-names.test.ts`。
+ * 同一次改动里同步改这张表；新加的键（例如立即重启的 `restart.*`）也照此补进来。`builtin.*`（内置插件的名称与说明）不在这张表里，它们的逐字对照在 `shared/builtin-names.test.ts`。
  */
 
 import {describe, expect, it} from "bun:test";
@@ -108,6 +108,15 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "uninstall.title": {"zh-CN": "卸载插件", "en-US": "Uninstall plugin"},
     "uninstall.body": {"zh-CN": "卸载 {id}？重启后删除插件的安装目录，配置与私有数据保留。确认后到重启之前不能撤回。", "en-US": "Uninstall {id}? Its install folder is removed after restart; its settings and private data are kept. This cannot be undone before the restart."},
     "dialog.cancel": {"zh-CN": "取消", "en-US": "Cancel"},
+    "restart.now": {"zh-CN": "立即重启", "en-US": "Restart now"},
+    "restart.restarting": {"zh-CN": "正在重启", "en-US": "Restarting"},
+    "restart.unavailable": {"zh-CN": "现在不能重启，请手动重新启动 NeuroBook。", "en-US": "NeuroBook cannot restart right now. Restart it manually."},
+    "restart.title": {"zh-CN": "立即重启", "en-US": "Restart now"},
+    "restart.body": {"zh-CN": "这些工作正在进行，重启会中断它们。", "en-US": "These tasks are running and a restart will interrupt them."},
+    "restart.confirm": {"zh-CN": "仍然重启", "en-US": "Restart anyway"},
+    "restart.work.inProject": {"zh-CN": "{project}：{work}", "en-US": "{project}: {work}"},
+    "restart.work.pluginUnknown": {"zh-CN": "{plugin} 的工作没有取到", "en-US": "Tasks of {plugin} could not be read"},
+    "restart.work.projectUnknown": {"zh-CN": "项目 {project} 的工作没有取到", "en-US": "Tasks of project {project} could not be read"},
     "errors.manifest-invalid": {"zh-CN": "插件的清单无效", "en-US": "The plugin manifest is invalid"},
     "errors.catalog-invalid": {"zh-CN": "插件的消息目录无效", "en-US": "The plugin's message catalogs are invalid"},
     "errors.incompatible-engine": {"zh-CN": "插件与当前版本的 NeuroBook 不兼容", "en-US": "The plugin is not compatible with this version of NeuroBook"},

@@ -10,7 +10,7 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
-import type {InstallPreview, PluginListEntry, PluginListItem, PluginProblem, PluginsRegistry} from "../../shared/contracts";
+import type {InstallPreview, PluginListEntry, PluginListItem, PluginProblem, PluginsRegistry, RestartAvailability} from "../../shared/contracts";
 import type {FolderUploadClient, UploadOutcome} from "../folder-upload";
 import {pluginsCatalogs} from "../text";
 import PluginsPage from "./PluginsPage.vue";
@@ -44,7 +44,7 @@ interface Fake {
     hangNextList(): void;
 }
 
-function registry(initial: PluginListEntry[], options: {readonly safeMode?: boolean; readonly preview?: InstallPreview} = {}): Fake {
+function registry(initial: PluginListEntry[], options: {readonly safeMode?: boolean; readonly preview?: InstallPreview; readonly restart?: RestartAvailability} = {}): Fake {
     let plugins = [...initial];
     const calls: string[] = [];
     let nextList: Outcome | null = null;
@@ -84,12 +84,13 @@ function registry(initial: PluginListEntry[], options: {readonly safeMode?: bool
                 nextList = null;
                 return outcome;
             }
-            return {ok: true as const, value: {safeMode: options.safeMode ?? false, restart: options.safeMode === true ? {available: false, reason: "safe-mode" as const} : {available: true}, plugins}};
+            return {ok: true as const, value: {safeMode: options.safeMode ?? false, restart: options.restart ?? (options.safeMode === true ? {available: false, reason: "safe-mode" as const} : {available: true}), plugins}};
         },
         inspect: ({path, upload}: {path?: string; upload?: string}) => write(`inspect ${path ?? `upload:${String(upload)}`}`, () => ({ok: true as const, value: options.preview ?? {id: "example.new", version: "1.0.0", installed: null, relation: "install" as const, blocked: [], unchecked: []}})),
         install: ({path, upload}: {path?: string; upload?: string}) => write(`install ${path ?? `upload:${String(upload)}`}`, () => ({ok: true as const, value: {plugin: set({id: "example.new", version: "1.0.0", source: "third-party", state: "enabled", pending: [{kind: "install"}], notLoaded: null})}})),
         enable: ({id}: {id: string}) => write(`enable ${id}`, () => ({ok: true as const, value: {plugin: set({...find(id), state: "enabled", pending: []})}})),
         disable: ({id}: {id: string}) => write(`disable ${id}`, () => ({ok: true as const, value: {plugin: set({...find(id), state: "disabled", pending: [{kind: "disable"}]})}})),
+        restart: ({force}: {force: boolean}) => write(`restart force=${String(force)}`, () => ({ok: true as const, value: {}})),
         uninstall: ({id}: {id: string}) => write(`uninstall ${id}`, () => ({ok: true as const, value: {plugin: set({...find(id), state: "uninstalling", pending: [{kind: "uninstall"}]})}})),
     };
     return {
@@ -786,5 +787,108 @@ describe("PluginsPage 的文件夹上传", () => {
         expect(problemReason()).toBe("文件夹里有不能上传的文件名");
         expect(document.querySelector(".plugins-page__problem-line")?.textContent).toContain("index.js");
         expect(up.calls).toEqual([]);
+    });
+    describe("立即重启（plugin-install 输出 12）", () => {
+        const PENDING: PluginListEntry = {...HELLO, state: "disabled", pending: [{kind: "disable"}]};
+        const restartButton = (): HTMLButtonElement | null => document.querySelector("[data-plugins-restart-now]");
+        const WORK = {ok: false as const, code: "work-running", detail: {work: {items: [{plugin: "nbook.agent", project: null, text: "Agent 会话“改第三章”正在回答"}, {plugin: "nbook.agent", project: "月光", text: "检查《月光》"}], failed: [{plugin: null, project: "旧稿"}]}}};
+
+        it("按钮只在有待生效变化且服务端可重启时出现：没有待生效变化、没有托管者、安全模式都没有", async () => {
+            await open(registry([BUILTIN, PENDING]).client);
+            expect(restartButton()?.textContent).toContain("立即重启");
+            expect(document.querySelector("[data-plugins-restart]")?.textContent).toContain("重启 NeuroBook 后生效");
+            for (const wrapper of mounted.splice(0)) wrapper.unmount();
+
+            await open(registry([BUILTIN, HELLO]).client);
+            expect(restartButton()).toBeNull();
+            for (const wrapper of mounted.splice(0)) wrapper.unmount();
+
+            await open(registry([BUILTIN, PENDING], {restart: {available: false, reason: "not-supervised"}}).client);
+            expect(restartButton()).toBeNull();
+            expect(document.querySelector("[data-plugins-restart]")?.textContent).toContain("重启 NeuroBook 后生效");
+            for (const wrapper of mounted.splice(0)) wrapper.unmount();
+
+            await open(registry([BUILTIN, PENDING], {safeMode: true}).client);
+            expect(restartButton()).toBeNull();
+            expect(document.querySelector("[data-plugins-safe-mode]")).not.toBeNull();
+        });
+
+        it("安装成功后提示行里出现按钮", async () => {
+            const wrapper = await open(registry([BUILTIN]).client);
+            expect(restartButton()).toBeNull();
+            await submitPath(wrapper, "/plugins/new");
+            click("[data-plugin-install-confirm]");
+            await flushPromises();
+            expect(restartButton()).not.toBeNull();
+        });
+
+        it("点“立即重启”：先不带 force 请求；成功后按钮显示“正在重启”并停用，别的写控件也停用", async () => {
+            const fake = registry([BUILTIN, PENDING]);
+            await open(fake.client);
+            const settle = fake.holdNext();
+            restartButton()!.click();
+            await flushPromises();
+            expect(fake.calls.at(-1)).toBe("restart force=false");
+            expect(restartButton()?.getAttribute("aria-busy")).toBe("true");
+            expect(restartButton()?.hasAttribute("data-plugins-restarting")).toBe(false);
+            settle();
+            await flushPromises();
+            expect(restartButton()?.textContent).toContain("正在重启");
+            expect(restartButton()?.hasAttribute("data-plugins-restarting")).toBe(true);
+            expect(disabled(restartButton())).toBe(true);
+            expect(disabled(row("example.hello").querySelector("[data-plugin-toggle]"))).toBe(true);
+            expect(disabled(document.querySelector("[data-plugin-install]"))).toBe(true);
+            expect(document.querySelector("[role=dialog]")).toBeNull();
+            expect(fake.calls.filter((call) => call.startsWith("restart"))).toEqual(["restart force=false"]);
+        });
+
+        it("有在跑的工作：确认框列出工作、焦点在“取消”；取消不再发请求；“仍然重启”带 force", async () => {
+            const fake = registry([BUILTIN, PENDING]);
+            await open(fake.client);
+            fake.answerNext(WORK);
+            restartButton()!.click();
+            await flushPromises();
+            const items = [...document.querySelectorAll("[data-plugins-restart-work] li")].map((item) => item.textContent);
+            expect(items).toEqual(["Agent 会话“改第三章”正在回答", "月光：检查《月光》", "项目 旧稿 的工作没有取到"]);
+            expect(document.activeElement?.hasAttribute("data-plugins-restart-cancel")).toBe(true);
+            expect(restartButton()?.textContent).toContain("立即重启");
+
+            dialogButton("取消").click();
+            await flushPromises();
+            expect(document.querySelector("[role=dialog]")).toBeNull();
+            expect(fake.calls.filter((call) => call.startsWith("restart"))).toEqual(["restart force=false"]);
+            expect(disabled(restartButton())).toBe(false);
+
+            fake.answerNext(WORK);
+            restartButton()!.click();
+            await flushPromises();
+            const settle = fake.holdNext();
+            dialogButton("仍然重启").click();
+            await flushPromises();
+            expect(fake.calls.at(-1)).toBe("restart force=true");
+            expect(document.querySelector("[role=dialog]")).not.toBeNull();
+            settle();
+            await flushPromises();
+            expect(document.querySelector("[role=dialog]")).toBeNull();
+            expect(restartButton()?.hasAttribute("data-plugins-restarting")).toBe(true);
+        });
+
+        it("服务端说不能重启（页面状态过期）：写出原因，重读列表，按钮随之收起；别的失败给页内错误提示", async () => {
+            const fake = registry([BUILTIN, PENDING]);
+            await open(fake.client);
+            fake.answerNext({ok: false, code: "restart-unavailable", detail: {detail: "服务端现在不能重启"}});
+            restartButton()!.click();
+            await flushPromises();
+            expect(document.querySelector("[data-plugin-problem]")?.getAttribute("data-plugin-problem")).toBe("restart-unavailable");
+            expect(document.querySelector(".plugins-page__problem-reason")?.textContent).toContain("现在不能重启");
+            expect(fake.calls.at(-1)).toBe("list");
+            expect(disabled(restartButton())).toBe(false);
+
+            fake.answerNext({ok: false, code: "timeout"});
+            restartButton()!.click();
+            await flushPromises();
+            expect(document.querySelector("[data-plugin-problem]")?.getAttribute("data-plugin-problem")).toBe("timeout");
+            expect(disabled(restartButton())).toBe(false);
+        });
     });
 });

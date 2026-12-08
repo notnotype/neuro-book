@@ -134,6 +134,19 @@
     "dialog": {
         "cancel": "取消"
     },
+    "restart": {
+        "now": "立即重启",
+        "restarting": "正在重启",
+        "unavailable": "现在不能重启，请手动重新启动 NeuroBook。",
+        "title": "立即重启",
+        "body": "这些工作正在进行，重启会中断它们。",
+        "confirm": "仍然重启",
+        "work": {
+            "inProject": "{{project}}：{{work}}",
+            "pluginUnknown": "{{plugin}} 的工作没有取到",
+            "projectUnknown": "项目 {{project}} 的工作没有取到"
+        }
+    },
     "errors": {
         "manifest-invalid": "插件的清单无效",
         "catalog-invalid": "插件的消息目录无效",
