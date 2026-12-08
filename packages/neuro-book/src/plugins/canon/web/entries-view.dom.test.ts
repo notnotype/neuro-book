@@ -301,9 +301,17 @@ describe("设定视图", () => {
         await waitUntil("记下选中的那一项的位置", () => state.near.value !== null);
         startNewEntry(state, null, {nearSelected: true});
         expect(state.creating.value).toMatchObject({parent: ids[academy.id], parentName: "学院", folder: "学院组织", folderTouched: true});
+        // 窗口开着时再点“新建”：不重置作者填的草稿，只通知宿主把窗口提到最上。
+        const draft = state.creating.value;
+        const raised = state.raised!.value;
+        startNewEntry(state, null);
+        expect(state.creating.value).toBe(draft);
+        expect(state.raised!.value).toBe(raised + 1);
+        state.creating.value = null;
         // 树里右键空白处、分组行（不带 nearSelected）：照旧建在最上面一层，不跟着选中项。
         startNewEntry(state, null);
         expect(state.creating.value).toMatchObject({parent: null, parentName: "", folder: "", folderTouched: false});
+        state.creating.value = null;
 
         // 选中项的分组就是它种类的缺省：只预填上级，分组留给新条目的种类。
         state.selected.value = ids[club.id]!;

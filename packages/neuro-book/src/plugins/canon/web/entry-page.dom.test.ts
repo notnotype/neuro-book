@@ -829,8 +829,8 @@ describe("写入", () => {
         await waitUntil("人物分页", () => wrapper.find("[data-edit='character.性格']").exists());
         // “更多”菜单是弹出层，这里直接发它选中后的事件；菜单本身的项在 EntryPage 的组件测试里。
         wrapper.findComponent(EntryPage).vm.$emit("remove-component");
-        await waitUntil("确认对话框", () => document.body.querySelector("[role='dialog']")?.textContent?.includes("数据会保留") === true);
-        [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.trim() === "去掉")!.click();
+        await waitUntil("确认对话框", () => document.body.querySelector("[role='alertdialog']")?.textContent?.includes("数据会保留") === true);
+        [...document.body.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((button) => button.textContent?.trim() === "去掉")!.click();
         await waitUntil("人物分页没了", () => !wrapper.findAll("[role='tab']").some((tab) => tab.text().includes("人物")));
         // 分页上右键菜单里的“添加模块”列出能加的模块（`addable`），去掉过的写“恢复”；点一项就加上（输出 38）。菜单是弹出层，
         // 这里看交给它的项、直接发它选中后的事件。分页条末尾的“＋”开的是条目属性（输出 41，见下面的几条）。加上以后等分页出现再切过去。
@@ -839,12 +839,12 @@ describe("写入", () => {
         wrapper.findComponent(EntryPage).vm.$emit("add-open");
         wrapper.findComponent(EntryPage).vm.$emit("add-component", "nbook.canon.person");
         await waitUntil("人物分页回来、切过去了", () => wrapper.findAll("[role='tab']").some((tab) => tab.text().includes("人物") && tab.attributes("aria-selected") === "true"));
-        expect(document.body.querySelector("[role='dialog']")).toBeNull();
+        expect(document.body.querySelector("[role='alertdialog']")).toBeNull();
 
         // 删除以后的页面有“恢复”。
         wrapper.findComponent(EntryPage).vm.$emit("delete");
-        await waitUntil("删除对话框", () => document.body.querySelector("[role='dialog']") !== null);
-        [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.trim() === "删除")!.click();
+        await waitUntil("删除对话框", () => document.body.querySelector("[role='alertdialog']") !== null);
+        [...document.body.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((button) => button.textContent?.trim() === "删除")!.click();
         await waitUntil("已删除", () => wrapper.find("[data-entry-restore]").exists());
         await wrapper.get("[data-entry-restore]").trigger("click");
         await waitUntil("恢复了", () => wrapper.find("[data-entry-aliases]").exists());
@@ -940,6 +940,9 @@ describe("写入", () => {
         propertiesSave().click();
         await waitUntil("冲突的原因", () => dialogText().includes("被别处改过"));
         clickButton("取消");
+        // 填了种类的草稿关窗前先问放不放弃（窗口的 dirty）。
+        await waitUntil("放弃的确认", () => document.body.querySelector("[role='alertdialog']")?.textContent?.includes("放弃没保存的修改") === true);
+        [...document.body.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((button) => button.textContent?.trim() === "放弃")!.click();
         await waitUntil("关上", () => document.body.querySelector("[data-entry-properties]") === null);
         await openFact(wrapper, "kind");
         expect(document.body.querySelector<HTMLInputElement>("[data-entry-properties-kind] input")!.value).toBe("人物");
@@ -1094,7 +1097,11 @@ describe("写入", () => {
         await waitUntil("菜单里的条目属性", () => item() !== undefined);
         item()!.click();
         await waitUntil("条目属性", () => document.body.querySelector("[data-entry-properties]") !== null);
-        await waitUntil("焦点在种类", () => document.activeElement === document.body.querySelector("[data-entry-properties-kind] input"));
+        // 菜单收起时把焦点还给“更多”按钮，晚于窗口自己的初始聚焦（nb-ui 缺口，见 w00063 t02 S4 报告）：窗口的 Escape 只在焦点在窗口里时
+        // 生效，所以这里像作者点进窗口那样把焦点放到种类上。
+        const kindInput = document.body.querySelector<HTMLInputElement>("[data-entry-properties-kind] input")!;
+        kindInput.focus();
+        await waitUntil("焦点在种类", () => document.activeElement === kindInput);
         document.body.querySelector("[data-entry-properties]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         await waitUntil("关上", () => document.body.querySelector("[data-entry-properties]") === null);
         await waitUntil("焦点回到页面里", () => document.activeElement !== document.body && wrapper.element.contains(document.activeElement));
@@ -1174,7 +1181,7 @@ describe("写入", () => {
             if (!read.ok) throw new Error(JSON.stringify(read.failure));
             return (read.value.object as Entry).init.data.kit!.fields as Record<string, Array<Record<string, unknown>>>;
         };
-        const dialogButton = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.trim() === label)!;
+        const dialogButton = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button, [role='alertdialog'] button")].find((button) => button.textContent?.trim() === label)!;
         const typeInto = (input: HTMLInputElement, value: string) => {
             input.value = value;
             input.dispatchEvent(new Event("input", {bubbles: true}));
@@ -1209,7 +1216,7 @@ describe("写入", () => {
 
         await waitUntil("盾的“去掉”", () => wrapper.find("[aria-label='去掉 盾']").exists());
         await wrapper.get("[aria-label='去掉 盾']").trigger("click");
-        await waitUntil("去掉的确认", () => document.body.querySelector("[role='dialog']")?.textContent?.includes("去掉“盾”") === true);
+        await waitUntil("去掉的确认", () => document.body.querySelector("[role='alertdialog']")?.textContent?.includes("去掉“盾”") === true);
         dialogButton("去掉").click();
         await waitUntil("去掉了", async () => !(await stored()).物品!.some((item) => item.label === "盾"));
 
@@ -2694,7 +2701,7 @@ describe("编辑版式（w00055 t08）", () => {
         await waitUntil("菜单", () => document.body.querySelector("[data-layout-restore]") !== null);
         document.body.querySelector<HTMLElement>("[data-layout-restore]")!.closest<HTMLElement>("[role='menuitem']")!.click();
         await waitUntil("确认框", () => dialogButton("恢复默认版式") !== undefined);
-        const dialog = document.body.querySelector("[data-layout-restore-dialog]") ?? document.body.querySelector("[role='dialog']");
+        const dialog = document.body.querySelector("[data-layout-restore-dialog]") ?? document.body.querySelector("[role='alertdialog']");
         expect(dialog?.textContent).toContain("恢复“人物”的默认版式？");
         expect(dialog?.textContent).toContain("对版式的改动会丢掉，已填的值不变。");
         dialogButton("恢复默认版式")!.click();

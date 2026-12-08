@@ -367,7 +367,8 @@
         "valueFollows": "{{label}}跟着变成 {{value}}",
         "noImpact": "别的都不变",
         "moreImpact": "{{first}}，还有 {{count}} 项",
-        "unsupported": "这种字段还不能在这里改"
+        "unsupported": "这种字段还不能在这里改",
+        "busy": "上一次保存还没完成，稍后再试。"
     },
     "record": {
         "heading": "记一笔",
@@ -631,7 +632,8 @@
             "title": "强行解除“{{holder}}”的独占写入？",
             "body": "解除以后，它的下一次写入会失败。只在确定它已经不再写的时候这样做。",
             "confirm": "强行解除",
-            "cancel": "取消"
+            "cancel": "取消",
+            "holderChanged": "现在独占写入的换成了“{{holder}}”，请再确认一次。"
         },
         "what": {
             "change": "“{{text}}”",
@@ -808,7 +810,11 @@
         "badValue": "“{{field}}”填得不对",
         "needKey": "先选这一行指向的条目",
         "needLabel": "给这一项起个名字",
-        "subLabel": "{{item}}的{{field}}"
+        "subLabel": "{{item}}的{{field}}",
+        "switchTitle": "放弃没保存的修改？",
+        "switchDescription": "元素窗口里的改动还没保存，换去改另一项会丢掉它们。",
+        "switchConfirm": "放弃",
+        "switchCancel": "继续编辑"
     },
     "block": {
         "empty": "还没有主文字"

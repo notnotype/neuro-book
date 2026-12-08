@@ -320,7 +320,7 @@ test("场景 7：形象分页改了版式不提交，经分页菜单去掉形象
     // 分页上右键开菜单：去掉“形象”模块，确认。
     await tab(page, "形象").click({button: "right"});
     await page.getByRole("menuitem", {name: "去掉“形象”模块"}).click();
-    await page.getByRole("dialog").getByRole("button", {name: "去掉", exact: true}).click();
+    await page.getByRole("alertdialog").getByRole("button", {name: "去掉", exact: true}).click();
     await expect(tab(page, "形象")).toHaveCount(0);
 
     await expect(orphan).toBeVisible();

@@ -5,7 +5,7 @@
  */
 import {computed, ref, shallowRef, useId, watch} from "vue";
 
-import {Button, Collapsible, ModalDialog, Field, Input, SearchSelect, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, FloatingWindow, Field, Input, SearchSelect, SegmentedControl} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 import EntryPicker from "../entries/EntryPicker.vue";
@@ -50,6 +50,9 @@ const emit = defineEmits<{
 }>();
 
 const text = useCanonText();
+const frame = shallowRef<{raise(): void} | null>(null);
+/** 同一个条目再点属性时，宿主把已经开着的窗口提到最上，不开第二个。 */
+defineExpose({raise: (): void => frame.value?.raise()});
 const START = "start";
 const modulesLabel = `entry-properties-modules-${useId()}`;
 
@@ -64,7 +67,7 @@ watch(() => props.open, (open) => {
     page.value = props.focus === "modules" ? "modules" : "basic";
     placeOpen.value = false;
 }, {immediate: true});
-/** 打开时焦点给入口对应的那一项（`Dialog` 的 `initial-focus`）。 */
+/** 打开时焦点给入口对应的那一项（`FloatingWindow` 的 `initial-focus`）。 */
 const initialFocus = computed(() => ({kind: "[data-entry-properties-kind] input", appears: "[data-entry-properties-appears] input, [data-entry-properties-appears] button", modules: "[data-component-checklist] input"})[props.focus]);
 
 const labelOf = (type: string): string => props.items.find((item) => item.value === type)?.label ?? type;
@@ -111,12 +114,14 @@ const onKeydown = (event: KeyboardEvent): void => {
 </script>
 
 <template>
-    <ModalDialog
+    <FloatingWindow
+        ref="frame"
         :open="props.open"
         size="lg"
         :title="text('properties.title', {name: props.entry.name})"
         show-cancel
         :busy="props.saving"
+        :dirty="changed"
         :status="props.error"
         :close-on-request="!props.saving"
         :initial-focus="initialFocus"
@@ -228,7 +233,7 @@ const onKeydown = (event: KeyboardEvent): void => {
             <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text("edit.cancel") }}</Button>
             <Button variant="primary" :disabled="!ready" data-entry-properties-save @click="submit">{{ text("properties.save") }}</Button>
         </template>
-    </ModalDialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>
