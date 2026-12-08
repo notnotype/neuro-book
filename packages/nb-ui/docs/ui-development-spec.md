@@ -148,7 +148,7 @@
   - 只看一样东西、与背景无关的（`ImagePreviewDialog` 看大图、`DetailDialog` 看诊断原文、`QuickPick` 命令面板）。
 
   用挡页面的 `ModalDialog` 时，紧挨在元素前面写一行注释 `<!-- 挡页面：<类别>，<一句理由> -->`，类别是确认、阻断、只看、网页表单、例外之一（网页表单、例外见下面官方站与书架两条），审查时对着这一行看。
-- 机检：`governance:check` 经 `scripts/ci/ui-conventions.ts` 查三件事：`ModalDialog` 前面有没有这行注释；`ModalDialog`、`FloatingWindow` 自己的模板里有输入控件时绑没绑 `dirty`（不需要时写 `:dirty="false"`；输入在子组件里时由开发构建的提醒兜住）；挡页面的框里有没有开 `FloatingWindow`。违反即失败。
+- 机检：`governance:check` 经 `scripts/ci/ui-conventions.ts` 查三件事：`ModalDialog` 前面有没有这行注释；`ModalDialog`、`FloatingWindow` 自己的模板里有输入控件（原生输入，nb-ui 的输入框、下拉、勾选、单选、开关、滑块）时绑没绑 `dirty`（不需要时写 `:dirty="false"`；输入在子组件里时由开发构建的提醒兜住）；挡页面的框里有没有开 `FloatingWindow`。违反即失败。组件按从 nb-ui（或插件 SDK 的组件入口）的导入认，本地再包一层的不追；注释要紧挨着每个 `ModalDialog` 元素，`v-if`、`v-else` 各画一个框时每个分支前各写一行。
 - 官方站这类给访客看的网页不按上面几条分：账号、后台里的表单照旧用居中、挡页面的 `ModalDialog`。填这些表单时不用对照页面，手机上能拖的窗口也不好用。这里的分工管的是应用里的工作界面（开发者 2026-12-08 在 w00063 t01 定）。
 - 书架的新建作品、作品信息照旧用居中、挡页面的 `ModalDialog`：开发者 2026-10-11 特意从浮动窗口改成模态（w00017 t77，[`bookshelf.md`](../../../docs/specs/workbench/bookshelf.md) 输出 11），2026-12-08 在 w00063 t02 确认保留。
 - 确认后要在框里等结果的确认框（进行中按钮停用、失败原因写在框里）：`AlertDialog` 传 `run`。不要用 `ModalDialog` 加 `busy` 各自另起一种写法；成功后要在同一个框里换内容的（例如轮换密钥后显示新密钥）才用 `ModalDialog`。
