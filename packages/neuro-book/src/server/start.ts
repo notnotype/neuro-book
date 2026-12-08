@@ -6,10 +6,11 @@
  * 打开）。项目管理器在运行实例建立后的同一个同步段里建（项目实例是它的子实例）；路由的回调、宿主能力与宿主接口都晚绑定它。
  */
 
+import {randomUUID} from "node:crypto";
 import {homedir} from "node:os";
 import {join} from "node:path";
 
-import {startHostServer} from "@notnotype/nb-host/server";
+import {RESTART_STOP_SOURCE, startHostServer} from "@notnotype/nb-host/server";
 import type {DrainClock, ExitCode, HostServerExtension, ProcessEvents} from "@notnotype/nb-host/server";
 import type {Application, StopResult} from "@notnotype/nb-runtime/application";
 import type {DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
@@ -27,7 +28,8 @@ import type {PluginsPreparation} from "nbook/plugin-platform/backend/startup";
 import {productPlugins} from "nbook/manifest";
 import {NEUROBOOK_PLATFORM, NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import type {PluginDescriptor} from "nbook/manifest";
-import {clockKey, runningWorkKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
+import {clockKey, runningWorkKey, serverRestartKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
+import type {ServerRestart} from "nbook/shared/host";
 import {projectsKey} from "nbook/shared/projects";
 import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
 
@@ -36,8 +38,9 @@ import type {ServerConfig} from "./config";
 import type {StateRootClaim} from "./instance";
 import type {MigratedStateRoot} from "./state-migrations/token";
 import {createPluginCatalogsRoute, createPluginFilesRoute} from "./plugin-files";
-import {createRunningWork, createRunningWorkRoute} from "./running-work";
+import {createRunningWork, createRunningWorkRoute, mergeRunningWork} from "./running-work";
 import type {RunningWorkRegistry} from "./running-work";
+import {takeRestartMarker, writeRestartMarker} from "./restart-marker";
 import {startupEnv} from "./startup-env";
 import {resolveUserDirectories} from "./user-directories";
 import {HTTP_PLUGIN_ID, manifestServerPlugins} from "./plugins";
@@ -152,6 +155,12 @@ export function startServer(options: StartServerOptions): RunningServer {
     let runningWork: RunningWorkRegistry | null = null;
     const runningWorkOf = (store: DiagnosticsStore): RunningWorkRegistry => (runningWork ??= createRunningWork((record) => void store.record(record)));
 
+    // 本次启动的身份与上一个进程交来的重启标记（docs/specs/runtime/server-host.md）。认领已经成功才读，读完即删；没有 `--restarted`
+    // 时标记也读也删（上一次重启没接上留下的陈旧标记不能留给下一次），但不交出 `restartedFrom`。
+    const runId = randomUUID();
+    const marker = takeRestartMarker(options.config.stateRoot);
+    const restartedFrom = async (): Promise<string | null> => (options.config.restarted ? (await marker).runId : null);
+
     const extensions: HostServerExtension[] = [];
     const makeDevTask = options.devTask;
     if (makeDevTask !== undefined) {
@@ -192,6 +201,34 @@ export function startServer(options: StartServerOptions): RunningServer {
         problems: () => projects?.shutdownProblems() ?? [],
     });
 
+    /**
+     * 立即重启（`serverRestartKey`）：核对能不能重启与有没有在跑的工作，写重启标记，应答之后才请求停止。`server` 在下面赋值，
+     * 但 `request` 只会在服务端就绪之后被调用。
+     */
+    const createServerRestart = (store: DiagnosticsStore): ServerRestart => {
+        const unavailableReason = !options.config.restartSupervised ? "not-supervised" as const : prepared.startup.safeMode ? "safe-mode" as const : null;
+        let requested = false;
+        return {
+            available: unavailableReason === null,
+            unavailableReason,
+            request: async ({force}) => {
+                if (unavailableReason !== null) return {ok: false, code: "restart-unavailable"};
+                if (requested) return {ok: true};
+                if (!force) {
+                    const work = mergeRunningWork(runningWorkOf(store).collect(), projects === null ? {items: [], failed: []} : await projects.work());
+                    if (work.items.length > 0 || work.failed.length > 0) return {ok: false, code: "work-running", work};
+                }
+                requested = true;
+                const written = await writeRestartMarker(options.config.stateRoot, runId, new Date(), (event, error) => store.record({level: "warn", event: `server.restart.marker.${event}`, message: "写重启标记时的次要错误", error}));
+                // 标记写失败照常重启，只是窗口认不出这是说好的重启、退回手动刷新。
+                if (!written.ok) store.record({level: "warn", event: "server.restart.marker-failed", message: `重启标记没有写成：${written.detail}`});
+                // 下一轮事件循环才停：停止的排空等的是请求结算，应答要先发出去；在处理函数里同步停会让排空等着自己。
+                setTimeout(() => server.requestStop(RESTART_STOP_SOURCE), 0);
+                return {ok: true};
+            },
+        };
+    };
+
     const server = startHostServer({
         product: {name: NEUROBOOK_PROFILE.productName},
         platform: NEUROBOOK_PLATFORM,
@@ -201,12 +238,17 @@ export function startServer(options: StartServerOptions): RunningServer {
         http: {
             id: HTTP_PLUGIN_ID,
             staticRoot: options.config.webRoot,
-            hostRoutes: ({store, rpc}) => [
-                createBrowserBootstrapRoute(builtinManifest, installed, rpc, projectTitle),
-                createPluginFilesRoute(installed, (input) => store.record(input)),
-                createPluginCatalogsRoute(installed, (input) => store.record(input)),
-                createRunningWorkRoute(runningWorkOf(store), () => (projects === null ? Promise.resolve({items: [], failed: []}) : projects.work())),
-            ],
+            hostRoutes: ({store, rpc}) => {
+                void marker.then(({problem}) => {
+                    if (problem !== null) store.record({level: "warn", event: "server.restart.marker-unreadable", message: problem});
+                });
+                return [
+                    createBrowserBootstrapRoute(builtinManifest, installed, rpc, projectTitle, {runId, restartedFrom}),
+                    createPluginFilesRoute(installed, (input) => store.record(input)),
+                    createPluginCatalogsRoute(installed, (input) => store.record(input)),
+                    createRunningWorkRoute(runningWorkOf(store), () => (projects === null ? Promise.resolve({items: [], failed: []}) : projects.work())),
+                ];
+            },
         },
         plugins: (context) => {
             prepared.connectDiagnostics((record) => void context.store.record(record));
@@ -219,6 +261,7 @@ export function startServer(options: StartServerOptions): RunningServer {
             {id: "host.user-directories", key: userDirectoriesKey, create: () => userDirectories},
             {id: "host.clock", key: clockKey, create: () => systemClock},
             {id: "host.running-work", key: runningWorkKey, create: () => runningWorkOf(context.store).provision},
+            {id: "host.server-restart", key: serverRestartKey, create: () => createServerRestart(context.store)},
             {
                 id: "host.plugin-inventory",
                 key: pluginInventoryKey,

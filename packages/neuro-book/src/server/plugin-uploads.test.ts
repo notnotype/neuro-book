@@ -28,7 +28,7 @@ describe("上传暂存区与服务端停止", () => {
     it("半个帧头的上传在停止开始时被取消：排空不等截止、以 0 退出，上传得到失败应答，暂存目录里没有它", async () => {
         const stateRoot = join(tmp, "state");
         const server = await startClaimedServer({
-            config: {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], projects: PROJECT_LIMIT_DEFAULTS},
+            config: {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS},
             plugins: (context) => manifestServerPlugins(context),
             process: new EventEmitter(),
             writeFatal: () => undefined,

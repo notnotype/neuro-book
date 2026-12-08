@@ -103,6 +103,14 @@ export function createRunningWork(report: (record: DiagnosticInput) => void): Ru
 /** `ProjectManager.work` 的结果：各项目的工作与取不到的项目，形状同宿主接口的应答。 */
 export type ProjectsRunningWork = RunningWorkReport;
 
+/** 服务端自己的工作加各项目的：宿主接口 `GET /api/runtime/work` 与“立即重启”核对在跑的工作用同一份汇总。 */
+export function mergeRunningWork(own: RunningWorkCollection, fromProjects: ProjectsRunningWork): RunningWorkReport {
+    return {
+        items: [...own.items.map(({plugin, text}) => ({plugin, project: null, text})), ...fromProjects.items],
+        failed: [...own.failed.map((plugin) => ({plugin, project: null})), ...fromProjects.failed],
+    };
+}
+
 /**
  * 宿主接口 `GET /api/runtime/work`（路径相对 `/api/runtime/`，完整路径见 `RUNNING_WORK_PATH`）。准入与停止后的 503 由
  * nb-host 的宿主接口门负责。`projects` 不会失败：取不到的项目已经记进它的 `failed`。
@@ -114,11 +122,7 @@ export function createRunningWorkRoute(server: RunningWorkRegistry, projects: ()
         handle: async () => {
             const own = server.collect();
             const fromProjects = await projects();
-            const body: RunningWorkReport = {
-                items: [...own.items.map(({plugin, text}) => ({plugin, project: null, text})), ...fromProjects.items],
-                failed: [...own.failed.map((plugin) => ({plugin, project: null})), ...fromProjects.failed],
-            };
-            return Response.json(body, {headers: {"cache-control": "no-store"}});
+            return Response.json(mergeRunningWork(own, fromProjects), {headers: {"cache-control": "no-store"}});
         },
     };
 }

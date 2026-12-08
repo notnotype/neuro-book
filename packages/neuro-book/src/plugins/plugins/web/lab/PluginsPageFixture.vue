@@ -116,7 +116,7 @@ const registry: PluginsRegistry = {
         // “loading”场景的读取永不结算，摆出加载指示；“failed”场景读不了登记表。
         if (props.scene === "loading") return never();
         if (props.scene === "failed") return Promise.resolve({ok: false as const, code: "registry-failed" as const, detail: {detail: "插件登记表不是合法 JSON"}});
-        return Promise.resolve({ok: true as const, value: {safeMode: props.scene === "safe-mode", plugins}});
+        return Promise.resolve({ok: true as const, value: {safeMode: props.scene === "safe-mode", restart: props.scene === "safe-mode" ? {available: false, reason: "safe-mode" as const} : {available: true}, plugins}});
     },
     inspect: async ({path, upload}: {path?: string; upload?: string}) => {
         record("inspect", {path, upload});
@@ -137,6 +137,10 @@ const registry: PluginsRegistry = {
     uninstall: async ({id}: {id: string}) => {
         record("uninstall", {id});
         return failingManage() ?? {ok: true as const, value: {plugin: set({...find(id), state: "uninstalling", pending: [{kind: "uninstall"}]})}};
+    },
+    restart: async ({force}: {force: boolean}) => {
+        record("restart", {force});
+        return {ok: true as const, value: {}};
     },
 };
 /** 上传的客户端也是替身：收下文件夹、交回一个 id，并记进事件 tab；真实的请求体与路由由单元测试与 e2e 覆盖。 */

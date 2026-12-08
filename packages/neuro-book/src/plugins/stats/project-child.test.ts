@@ -210,7 +210,7 @@ describe("服务端整体正常退出", () => {
         const start = async (extra: ReadonlyArray<PluginDefinition>, output: ReturnType<typeof observed<string>>) => {
             const forward = trackedProjectOutput(output);
             const server = await startClaimedServer({
-                config: {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], projects: PROJECT_LIMIT_DEFAULTS},
+                config: {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS},
                 plugins: (context) => [...manifestServerPlugins(context), statsProbeServerPlugin, ...extra],
                 process: new EventEmitter(),
                 writeFatal: () => undefined,

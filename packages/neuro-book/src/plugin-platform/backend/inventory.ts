@@ -19,7 +19,7 @@ import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
-import type {InstallFailureCode, InstallPreview, ManageFailureCode, PendingChange, PluginFailureCode, PluginList, PluginListEntry, PluginListItem, PluginProblem} from "nbook/plugin-platform/shared/types";
+import type {InstallFailureCode, InstallPreview, ManageFailureCode, PendingChange, PluginFailureCode, InventoryList, PluginListEntry, PluginListItem, PluginProblem} from "nbook/plugin-platform/shared/types";
 import type {PlatformProfile} from "nbook/plugin-platform/shared/profile";
 import {compareVersions, engineAccepts, engineMismatch} from "nbook/plugin-platform/shared/versions";
 
@@ -36,7 +36,7 @@ export type InventoryFailure<Code extends PluginFailureCode = PluginFailureCode>
 export type InventoryResult<T, Code extends PluginFailureCode = PluginFailureCode> = {readonly ok: true; readonly value: T} | InventoryFailure<Code>;
 
 export interface PluginInventory {
-    list(): Promise<InventoryResult<PluginList, "registry-failed">>;
+    list(): Promise<InventoryResult<InventoryList, "registry-failed">>;
     /** 只读：安装这个文件夹会是首次安装、升级还是降级；校验与 `install` 相同，但不复制、不写登记表。 */
     inspect(sourcePath: string): Promise<InventoryResult<InstallPreview, InstallFailureCode>>;
     /** `sourcePath` 是服务端本地的插件文件夹；已安装另一版本时按升级处理。 */

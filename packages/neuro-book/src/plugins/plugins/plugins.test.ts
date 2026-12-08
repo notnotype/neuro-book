@@ -25,6 +25,8 @@ import {createPluginUploads, pluginUploadsKey} from "nbook/plugin-platform/backe
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {encodeFrameHeader} from "nbook/plugin-platform/shared/plugin-upload";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+import {serverRestartKey} from "nbook/shared/host";
+import type {ServerRestart} from "nbook/shared/host";
 
 import {pluginsBackendPlugin} from "./backend/plugin";
 import {pluginsRegistryContract} from "./shared/contracts";
@@ -50,8 +52,17 @@ function silentDiagnostics(location: string, instanceId: string): PluginDefiniti
     return createDiagnosticsPlugin({location, store: createDiagnosticsStore({identity: {location, instanceId}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)});
 }
 
+/** 宿主的立即重启（真实的装配在 `src/server/restart.test.ts`）：这里只核对合同方法与它的映射，所以记下被请求的 `force`。 */
+function hostRestart(outcome: Awaited<ReturnType<ServerRestart["request"]>>, availability: Pick<ServerRestart, "available" | "unavailableReason"> = {available: true, unavailableReason: null}): {readonly restart: ServerRestart; readonly requests: boolean[]} {
+    const requests: boolean[] = [];
+    return {requests, restart: {...availability, request: ({force}) => {
+        requests.push(force);
+        return Promise.resolve(outcome);
+    }}};
+}
+
 /** 服务端装 `nbook.plugins`，窗口里一个只用合同的插件；返回它的合同客户端与临时目录。 */
-async function world() {
+async function world(restart: ServerRestart = hostRestart({ok: true}).restart) {
     cases += 1;
     const base = join(tmp, `case-${String(cases)}`);
     // 能力在第一次被依赖时才建；测试要直接用它造上传，所以先建好、能力只交出这一份。
@@ -64,6 +75,10 @@ async function world() {
                 id: "host.plugin-inventory",
                 key: pluginInventoryKey,
                 create: () => createPluginInventory({root: join(base, "state", "plugins"), profile: NEUROBOOK_PROFILE, builtin: [{id: "nbook.plugins", version: "0.1.0"}], startup: NO_INSTALLED_PLUGINS, record: () => undefined}),
+            }, {
+                id: "host.server-restart",
+                key: serverRestartKey,
+                create: () => restart,
             }, {
                 id: "host.plugin-uploads",
                 key: pluginUploadsKey,
@@ -118,7 +133,7 @@ describe("nbook.plugins/registry", () => {
         await mkdir(source, {recursive: true});
         await writeFile(join(source, "package.json"), JSON.stringify({publisher: "example", name: "hello", version: "1.0.0", engines: {neurobook: ">=0.1.0"}}));
 
-        expect(await registry.list({})).toEqual({ok: true, value: {safeMode: false, plugins: [{id: "nbook.plugins", version: "0.1.0", source: "builtin", state: "enabled", pending: [], notLoaded: null, displayName: null, description: null, problems: []}]}});
+        expect(await registry.list({})).toEqual({ok: true, value: {safeMode: false, restart: {available: true}, plugins: [{id: "nbook.plugins", version: "0.1.0", source: "builtin", state: "enabled", pending: [], notLoaded: null, displayName: null, description: null, problems: []}]}});
         expect(await registry.inspect({path: source})).toEqual({ok: true, value: {id: "example.hello", version: "1.0.0", installed: null, relation: "install", blocked: [], unchecked: []}});
         expect(await registry.install({path: source})).toMatchObject({ok: true, value: {plugin: {id: "example.hello", pending: [{kind: "install"}]}}});
         expect(await registry.disable({id: "example.hello"})).toMatchObject({ok: true, value: {plugin: {state: "disabled", pending: [{kind: "install"}, {kind: "disable"}]}}});
@@ -187,5 +202,28 @@ describe("nbook.plugins/registry", () => {
         expect(await registry.install({path: join(base, "nothing")})).toMatchObject({ok: false, code: "path-rejected", detail: {detail: expect.any(String)}});
         expect(await registry.enable({id: "nbook.plugins"})).toMatchObject({ok: false, code: "builtin-fixed"});
         expect(await registry.uninstall({id: "example.none"})).toMatchObject({ok: false, code: "not-installed"});
+    });
+
+    it("restart：列表带可不可重启与原因；请求转给宿主，force 原样传，受理时成功", async () => {
+        const unsupervised = hostRestart({ok: false, code: "restart-unavailable"}, {available: false, unavailableReason: "not-supervised"});
+        expect(await (await world(unsupervised.restart)).registry.list({})).toMatchObject({ok: true, value: {restart: {available: false, reason: "not-supervised"}}});
+        const safe = hostRestart({ok: false, code: "restart-unavailable"}, {available: false, unavailableReason: "safe-mode"});
+        expect(await (await world(safe.restart)).registry.list({})).toMatchObject({ok: true, value: {restart: {available: false, reason: "safe-mode"}}});
+
+        const accepted = hostRestart({ok: true});
+        const {registry} = await world(accepted.restart);
+        expect(await registry.list({})).toMatchObject({ok: true, value: {restart: {available: true}}});
+        expect(await registry.restart({force: false})).toEqual({ok: true, value: {}});
+        expect(await registry.restart({force: true})).toEqual({ok: true, value: {}});
+        expect(accepted.requests).toEqual([false, true]);
+    });
+
+    it("restart 的失败按失败码到达窗口：不可重启只带说明，有在跑的工作带工作清单", async () => {
+        const refused = await (await world(hostRestart({ok: false, code: "restart-unavailable"}).restart)).registry.restart({force: false});
+        expect(refused).toMatchObject({ok: false, code: "restart-unavailable", detail: {detail: expect.any(String)}});
+
+        const work = {items: [{plugin: "example.writer", project: "book-1", text: "整理第三章"}], failed: [{plugin: null, project: "book-2"}]};
+        const busy = await (await world(hostRestart({ok: false, code: "work-running", work}).restart)).registry.restart({force: false});
+        expect(busy).toEqual({ok: false, code: "work-running", detail: {work}});
     });
 });

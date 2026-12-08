@@ -84,7 +84,7 @@ function registry(initial: PluginListEntry[], options: {readonly safeMode?: bool
                 nextList = null;
                 return outcome;
             }
-            return {ok: true as const, value: {safeMode: options.safeMode ?? false, plugins}};
+            return {ok: true as const, value: {safeMode: options.safeMode ?? false, restart: options.safeMode === true ? {available: false, reason: "safe-mode" as const} : {available: true}, plugins}};
         },
         inspect: ({path, upload}: {path?: string; upload?: string}) => write(`inspect ${path ?? `upload:${String(upload)}`}`, () => ({ok: true as const, value: options.preview ?? {id: "example.new", version: "1.0.0", installed: null, relation: "install" as const, blocked: [], unchecked: []}})),
         install: ({path, upload}: {path?: string; upload?: string}) => write(`install ${path ?? `upload:${String(upload)}`}`, () => ({ok: true as const, value: {plugin: set({id: "example.new", version: "1.0.0", source: "third-party", state: "enabled", pending: [{kind: "install"}], notLoaded: null})}})),
@@ -438,7 +438,7 @@ describe("PluginsPage", () => {
         button.click();
         await flushPromises();
         fake.answerNext({ok: false, code: "uninstall-pending"});
-        fake.failNextList({ok: true, value: {safeMode: false, plugins: [BUILTIN, {...HELLO, state: "uninstalling", pending: [{kind: "uninstall"}]}]}});
+        fake.failNextList({ok: true, value: {safeMode: false, restart: {available: true}, plugins: [BUILTIN, {...HELLO, state: "uninstalling", pending: [{kind: "uninstall"}]}]}});
         click("[data-plugin-uninstall-confirm]");
         await flushPromises();
         expect(document.querySelector("[data-plugin-problem]")?.getAttribute("data-plugin-problem")).toBe("uninstall-pending");

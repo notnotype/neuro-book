@@ -15,5 +15,5 @@ export {startServerHost} from "./host";
 export type {FatalKind, ProcessEvents, ServerHost, ServerHostOptions} from "./host";
 export {createServerDiagnosticsPlugin} from "./diagnostics/plugin";
 export type {ServerDiagnosticsPluginOptions} from "./diagnostics/plugin";
-export {SERVER_INSTANCE_ID, ServerAssemblyError, ServerStartupError, startHostServer} from "./start";
+export {RESTART_EXIT_CODE, RESTART_STOP_SOURCE, SERVER_INSTANCE_ID, ServerAssemblyError, ServerStartupError, startHostServer} from "./start";
 export type {ExitCode, HostAttachContext, HostListen, HostPluginContext, HostServer, HostServerExtension, HostServerOptions, HostStopOutcome} from "./start";

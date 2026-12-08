@@ -106,14 +106,30 @@ export const PluginListEntrySchema = Type.Object({
 
 export type PluginListEntry = Static<typeof PluginListEntrySchema>;
 
+/**
+ * 服务端能不能立即重启（plugin-install 输出 9）：`available` 为假时 `reason` 说明原因，`not-supervised` 没有托管它的宿主，
+ * `safe-mode` 重启沿用安全模式、待生效的变化仍不生效。
+ */
+export const RestartAvailabilitySchema = Type.Object({
+    available: Type.Boolean(),
+    reason: Type.Optional(Type.Union([Type.Literal("not-supervised"), Type.Literal("safe-mode")])),
+}, {additionalProperties: false});
+
+export type RestartAvailability = Static<typeof RestartAvailabilitySchema>;
+
 export const PluginListSchema = Type.Object({
     /** 本次启动是否为安全模式（plugin-install 输出 7）。 */
     safeMode: Type.Boolean(),
+    /** 立即重启可不可用；插件管理（`inventory`）不知道，由插件的服务端入口按宿主能力补上。 */
+    restart: RestartAvailabilitySchema,
     /** 内置插件在前、第三方插件在后，各自按 id 排序；界面照这个顺序画。 */
     plugins: Type.Array(PluginListEntrySchema),
 }, {additionalProperties: false});
 
 export type PluginList = Static<typeof PluginListSchema>;
+
+/** 插件管理（`inventory.list`）交回的列表：不含 `restart`，那是宿主的事。 */
+export type InventoryList = Omit<PluginList, "restart">;
 
 /**
  * 换版本之后、重启时会受阻的插件入口（plugin-install.md 输出 8.1）：版本不在别的插件 `pluginVersions` 的范围里，或经必需依赖
