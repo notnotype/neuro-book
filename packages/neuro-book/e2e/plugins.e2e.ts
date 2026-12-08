@@ -133,7 +133,7 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     expect(await exists(join(stateRoot, "plugins", "example.hello", "1.0.0", "package.json"))).toBe(true);
 
     await restart(page);
-    expect(await readJson(join(stateRoot, "plugins", "plugins.json"))).toEqual({schema: "nbook.plugins/v1", plugins: {}});
+    expect(await readJson(join(stateRoot, "plugins", "plugins.json"))).toEqual({schema: "nbook.plugins/v2", plugins: {}});
     expect(await exists(join(stateRoot, "plugins", "example.hello"))).toBe(false);
     await openSettings(page, "nbook.plugins.installed");
     await expect(pluginRow(page, "example.hello")).toHaveCount(0);

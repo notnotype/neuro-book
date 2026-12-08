@@ -52,7 +52,7 @@ export const NEUROBOOK_PROFILE: PlatformProfile = {
     productName: "NeuroBook",
     productVersion: PRODUCT_VERSION,
     pluginApiSince: PLUGIN_API_SINCE,
-    registrySchema: "nbook.plugins/v1",
+    registrySchema: "nbook.plugins/v2",
     safeModeEnv: "NEURO_BOOK_SAFE_MODE",
     authorField: "nbook",
     registryGlobal: "__NBOOK_PLUGIN_REGISTRY__",

@@ -19,6 +19,7 @@ import type {PluginInventory} from "./inventory";
 import {createPluginPackages} from "./packages";
 import {installedPlugins, prepareInstalledPlugins} from "./startup";
 import type {StartupPlugins} from "./startup";
+import {directoryDigest} from "./version-dir";
 
 const PRODUCT = ACME_PROFILE.productVersion;
 const BUILTIN = [{id: "acme.settings", version: PRODUCT}];
@@ -84,6 +85,9 @@ async function world(initial: PlatformProfile = acmeAt(PRODUCT)): Promise<World>
     return self;
 }
 
+/** 登记表里一项除版本与状态外的字段（来源、固定与指纹的缺省值）。 */
+const ENTRY_FIELDS = {pendingVersion: null, deleteData: false, origin: {kind: "local", path: null, file: false}, pinned: false, contentHash: null, pendingContentHash: null, extra: null};
+
 function manifest(version = "1.0.0", extra: Record<string, unknown> = {}): Record<string, unknown> {
     return {
         publisher: "example",
@@ -114,7 +118,17 @@ describe("安装与列表（输出 1、2、9）", () => {
         const source = await w.source("hello", manifest("1.0.0", {displayName: "Hello", description: "打个招呼"}), {"README.md": "说明"});
         const installed = await w.inventory.install(source);
         expect(installed).toMatchObject({ok: true, value: {id: "example.hello", version: "1.0.0", source: "third-party", state: "enabled", pending: [{kind: "install"}], notLoaded: null}});
-        expect(await w.record()).toEqual({schema: "acme.plugins/v1", plugins: {"example.hello": {version: "1.0.0", pendingVersion: null, state: "enabled", deleteData: false}}});
+        expect(await w.record()).toEqual({schema: "acme.plugins/v2", plugins: {"example.hello": {
+            version: "1.0.0",
+            pendingVersion: null,
+            state: "enabled",
+            deleteData: false,
+            origin: {kind: "local", path: await realpath(source), file: false},
+            pinned: false,
+            contentHash: await directoryDigest(join(w.root, "example.hello", "1.0.0")),
+            pendingContentHash: null,
+            extra: null,
+        }}});
         expect(await namesIn(join(w.root, "example.hello", "1.0.0"))).toEqual(["README.md", "package.json"]);
         expect(await namesIn(join(w.root, ".staging"))).toEqual([]);
 
@@ -412,6 +426,31 @@ describe("升级（输出 8、场景 12、16）", () => {
         expect(w.diagnostics.some((record) => record.event === "plugins.upgrade.switched")).toBe(true);
     });
 
+    it("登记表记下目录指纹与来源：指纹是准备目录的 directoryDigest，待切换版本的指纹重启时挪进 contentHash，被取代的待切换版本的指纹随它换掉", async () => {
+        const w = await world();
+        const digestOf = (version: string) => directoryDigest(join(w.root, "example.hello", version));
+        const entry = async () => ((await w.record()) as {plugins: Record<string, Record<string, unknown>>}).plugins["example.hello"]!;
+
+        const first = await w.source("v1", manifest("1.0.0"), {"a.txt": "一"});
+        await w.inventory.install(first);
+        expect(await entry()).toMatchObject({contentHash: await digestOf("1.0.0"), pendingContentHash: null, pinned: false});
+        await w.restart();
+
+        const second = await w.source("v2", manifest("2.0.0"), {"a.txt": "二"});
+        await w.inventory.install(second);
+        const afterSecond = await entry();
+        expect(afterSecond).toMatchObject({contentHash: await digestOf("1.0.0"), pendingContentHash: await digestOf("2.0.0"), origin: {kind: "local", path: await realpath(second)}});
+        expect(afterSecond.pendingContentHash).not.toBe(afterSecond.contentHash);
+
+        // 再换一个待切换版本：指纹与来源都跟着换成最后一次安装的。
+        const third = await w.source("v3", manifest("3.0.0"), {"a.txt": "三"});
+        await w.inventory.install(third);
+        expect(await entry()).toMatchObject({contentHash: await digestOf("1.0.0"), pendingContentHash: await digestOf("3.0.0"), origin: {kind: "local", path: await realpath(third)}});
+
+        await w.restart();
+        expect(await entry()).toMatchObject({version: "3.0.0", pendingVersion: null, contentHash: await digestOf("3.0.0"), pendingContentHash: null});
+    });
+
     it("首次安装后、重启之前又换了版本：列表写重启后要装上的版本", async () => {
         const w = await world();
         await w.inventory.install(await w.source("v1", manifest("1.0.0")));
@@ -460,7 +499,7 @@ describe("启停与卸载（输出 3、4、场景 13、14、16）", () => {
         expect(await w.inventory.setEnabled("example.hello", true)).toMatchObject({ok: false, code: "uninstall-pending"});
 
         expect((await w.restart()).plugins).toEqual([]);
-        expect(await w.record()).toEqual({schema: "acme.plugins/v1", plugins: {}});
+        expect(await w.record()).toEqual({schema: "acme.plugins/v2", plugins: {}});
         expect(await exists(join(w.root, "example.hello"))).toBe(false);
         expect(await w.inventory.install(source)).toMatchObject({ok: true});
     });
@@ -522,11 +561,27 @@ describe("启动时的登记（输出 6、7）与回收（提交点表）", () =
         await w.inventory.install(await w.source("hello", manifest()));
         await writeFile(join(w.root, "plugins.json"), JSON.stringify({schema: "acme.plugins/v0"}));
         const startup = await w.restart();
-        expect(startup).toMatchObject({plugins: [], registryProblem: expect.stringContaining("acme.plugins/v1")});
+        expect(startup).toMatchObject({plugins: [], registryProblem: expect.stringContaining("acme.plugins/v2")});
         expect(await exists(join(w.root, "example.hello", "1.0.0", "package.json"))).toBe(true);
         expect(await w.inventory.list()).toMatchObject({ok: false, code: "registry-failed"});
         expect(await w.inventory.install(await w.source("other", {...manifest(), name: "other"}))).toMatchObject({ok: false, code: "registry-failed"});
         expect(JSON.parse(await readFile(join(w.root, "plugins.json"), "utf8"))).toEqual({schema: "acme.plugins/v0"});
+    });
+
+    it("来源的种类认不出时只那一项按本地处理，整表照常可用；预留的 extra 写回时原样带上；没有待切换版本却有它的指纹则整表不可用", async () => {
+        const w = await world();
+        const source = await w.source("hello", manifest("1.0.0"));
+        await w.inventory.install(source);
+        const entry = ((await w.record()) as {plugins: Record<string, Record<string, unknown>>}).plugins["example.hello"]!;
+        const written = (change: Record<string, unknown>) => writeFile(join(w.root, "plugins.json"), JSON.stringify({schema: "acme.plugins/v2", plugins: {"example.hello": {...entry, ...change}}}));
+
+        await written({origin: {kind: "from-the-future", url: "x"}, extra: {signature: "abc"}});
+        expect((await w.restart()).registryProblem).toBeNull();
+        expect(await w.inventory.setEnabled("example.hello", false)).toMatchObject({ok: true});
+        expect(await w.record()).toMatchObject({plugins: {"example.hello": {state: "disabled", origin: {kind: "local", path: null, file: false}, extra: {signature: "abc"}}}});
+
+        await written({pendingVersion: null, pendingContentHash: "0123456789abcdef"});
+        expect((await w.restart()).registryProblem).toEqual(expect.any(String));
     });
 
     it("登记表里的 id 或版本不能当路径用：整表不可用，启动不删安装根之外的任何东西", async () => {
@@ -536,10 +591,10 @@ describe("启动时的登记（输出 6、7）与回收（提交点表）", () =
         await writeFile(join(victim, "keep.txt"), "作品数据");
         await mkdir(w.root, {recursive: true});
         for (const plugins of [
-            {"../user-data": {version: "1.0.0", pendingVersion: null, state: "uninstalling", deleteData: false}},
-            {"example.hello": {version: "../../user-data", pendingVersion: null, state: "enabled", deleteData: false}},
+            {"../user-data": {...ENTRY_FIELDS, version: "1.0.0", state: "uninstalling"}},
+            {"example.hello": {...ENTRY_FIELDS, version: "../../user-data", state: "enabled"}},
         ]) {
-            await writeFile(join(w.root, "plugins.json"), JSON.stringify({schema: "acme.plugins/v1", plugins}));
+            await writeFile(join(w.root, "plugins.json"), JSON.stringify({schema: "acme.plugins/v2", plugins}));
             expect((await w.restart()).registryProblem).toEqual(expect.any(String));
             expect(await readFile(join(victim, "keep.txt"), "utf8")).toBe("作品数据");
         }
