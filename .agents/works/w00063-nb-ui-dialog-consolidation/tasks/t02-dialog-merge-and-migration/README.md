@@ -141,7 +141,14 @@ updated: 2026-12-08
   - 变异检查：`Select` 1 项、确认框折行 1 项、`Popover` 2 项，都被抓到。
   - 两条没算问题：改名后右栏另一份列表隔一会儿才变成新名字（会话列表原有的 15 秒轮询）；取消关标签时控制台的 `refusal.closeCancelled` 警告（编辑器命令返回“不可用”时原有的日志）。走查在 git 忽略的 `.dev-sample`、`.dev-state` 里留了样例改动（一章加了字、一个内容文件夹、一个服务商、状态栏顺序）。
 
+- S7 第三轮（走查修正之后，`610e561de` 记的几处改动都在内）：nb-ui、nb-agent-ui、neuro-book 的类型检查与单测，nb-ui、nb-story 四个文件的 e2e 全过；neuro-book 31 个文件 406 过、9 挂、12 没跑到。9 条都与这次改动无关：
+  - 原有 7 条：`canon-character.e2e.ts:90`、`canon-modules.e2e.ts:322`、`canon-layout-edit.e2e.ts:162`（见第一轮）；`canon-modules.e2e.ts:188`：基线之前的 `0129c934f` 给关系加了“起因”引用字段，“添加关系”窗口里有两个条目选择框，用例按 `getByRole('combobox')` 取一个，写在那之前（第一轮也挂在这里，当时漏了归类）；`canon-author.e2e.ts:688`、`settings.e2e.ts:371`、`files-explorer.e2e.ts:758`（已有记录）。
+  - `lab-scenes.e2e.ts:41`：只剩 ThemeEditor 与 BotAvatar 的 404、HomepageSanctum 换幕，同第二轮。
+  - `bot-settings.e2e.ts:471`（名字清空后失去焦点，框里回到改名之前的旧名）：分支没碰 `BotIdentity` 与 nb-ui 的输入控件，第一轮通过，单独连跑 6 次全过，归为连跑 31 个文件时的偶发。
+- 规范与迁移说明（`e8bd7f2c8`）：`ui-development-spec` 4.4 加“其余浮层收起后的焦点”（不整个拦下原语的还焦点，等一个宏任务、焦点还丢着才还），自检清单加“浮层收起后焦点不落在 body”；`migration-0.5.md` 的“行为变了的”写 `Select`、`Popover` 的新焦点去向。
+- 合入前并进 master（`76a23e23a` 之后的 64 个提交，没有冲突）：master 新带进的 w00038 t03 插件页草稿 6 个文件还用 `Dialog`，迁到 `ModalDialog`（草稿不受机检，照分支上迁过的草稿写 `:dirty="false"`）；另改了分支自己漏的旧名：nb-ui README 的导入示例、首次启动向导的说明（`21d02110b`）。master 那 64 个提交在草稿之外只改了插件 SDK、命令行与服务端启动，不碰界面，前三轮的 e2e 结论不受影响。并进后 neuro-book 类型检查、`governance:check` 通过；`lab-scenes.e2e.ts` 重跑，所有场景都挂上，新迁的草稿没有报错与警告，失败的仍只有上面三类原有问题（挂在第 151 行，后面的版面比对没跑到，master 上同样）。
+
 ## 下一步
 
-1. 走查修正后的一轮验证在跑：nb-ui、nb-agent-ui、neuro-book 的类型检查与单测，nb-ui、nb-story 四个文件与 neuro-book 31 个文件的 e2e（`Select`、`Popover` 收起后的焦点去向改了，用到它们的页面都要重跑）。
-2. 清理批次与审查用的 worktree；问开发者合入 master。
+1. 等开发者同意后合入 master（Work 分支 `refactor/w00063-t02-nb-ui-dialog-consolidation`）。
+2. 已知、不在本 Task 修的照旧：canon 条目页写入被挡或条目被删时直接关掉属性窗口；plot 表单里的裸 `<textarea>`；上面四条 canon 原有失败与 `bot-settings:471` 的偶发。
