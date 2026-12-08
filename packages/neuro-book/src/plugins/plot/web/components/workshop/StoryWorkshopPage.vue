@@ -1264,7 +1264,7 @@ const loadMore = (): void => {
             </div>
             <template #footer="{cancel}">
                 <Button variant="ghost" :disabled="createLineSaving" @click="cancel()">{{ text("edit.cancel") }}</Button>
-                <Button :disabled="createLineSaving" data-new-line-submit @click="void submitCreateLine()">{{ text("workshop.saveBeat") }}</Button>
+                <Button variant="primary" :disabled="createLineSaving" data-new-line-submit @click="void submitCreateLine()">{{ text("workshop.saveBeat") }}</Button>
             </template>
         </FloatingWindow>
     </div>
