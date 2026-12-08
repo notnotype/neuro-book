@@ -83,10 +83,15 @@ updated: 2026-12-08
   - 文档：`AlertDialog.md` 重写；`ModalDialog.md`、规范的 4.2 与“打开态”“事件”两条、自检清单里事件先后那条改成新行为。
   - 补上 S1b 漏改的一个用例（`components.test.ts` 期望默认页脚两颗按钮）：S1b 只跑了弹窗相关的测试，没跑 nb-ui 全量。
   - 验证：nb-ui 全量 664 条通过；7 个包的类型检查通过；`governance:check`、`docs:check` 通过，没有新增警告。变异检查 11 项都被抓到；第一轮有 2 项活下来（焦点在取消、晚到的结果），补强了这两条用例。
-  - e2e 待跑：当时负载 23。等降下来跑 nb-ui `dialog-surfaces.spec.ts`、nb-story `qa.e2e.ts`，以及 neuro-book 里几处代表（设置窗口里的确认、文件删除、书架）。
+  - e2e：nb-ui `dialog-surfaces.spec.ts` 7 条、nb-story `qa.e2e.ts` 14 条通过（含问答页删除对话的确认）。neuro-book 的 `settings`、`bookshelf`、`models` 三个文件 65 条通过、1 条失败：`settings.e2e.ts:371` 在第一条断言期望活动栏底部 2 个按钮，实际 3 个（w00053 t09 给统计插件加了图标，用例没跟着改），分支起点之前就有，与弹窗无关；这条后面开设置窗口的步骤没跑到。
+- S3 `2ab324c6f`：
+  - 新机检 `scripts/ci/ui-conventions.ts`，用报告模式接入 `governance:check`：三条规则（挡页面要写理由、有输入要绑 `dirty`、挡页面的框里不开窗口），按导入认组件（含 `as` 别名、nb-ui 内部的相对路径默认导入），跳过旧应用、Lab、草稿与测试。解析模板传 `comments: true`，测试用 `NODE_ENV=production` 的子进程验证注释照样保留。
+  - 根 `package.json` 的 devDependencies 显式声明 `vue`（锁文件只多一行，没有新下载）。
+  - 规范 4.2 补上注释的确切写法、机检与 `dirty`，并改掉 `Drawer` 还写着 `modal` 的旧句子。
+  - 10 条测试；变异检查 8 项都被抓到，第一轮“理由可空”活下来，补了“逗号后面空着”的用例。
+  - 现在仓库里报 119 条：`modal-reason` 77、`dirty` 42，没有“框里开窗口”。按包：neuro-book 72、官方站小说前端 16、官方站 14、dev-panel 6、nb-story 5、nb-agent-ui 4、nb-ui 2。全表存在本地 `ui-conventions-findings-s3.json`（与 t01 的清单放在一起），是 S4、S5 迁移的核对表。
 
 ## 下一步
 
-1. 跑完 S2 的 e2e。
-2. S3 机检 `scripts/ci/ui-conventions.ts`，报告模式接入 `governance:check`。
-3. S4、S5 按清单派 Sonnet 编码子代理分批迁移。
+1. S4、S5 按清单派 Sonnet 编码子代理分批迁移；每批迁完，机检在那批文件上应为零。
+2. S6 把机检改成失败，补迁移说明、`PLUGIN_API_SINCE`、CHANGELOG 与版本号。
