@@ -91,7 +91,18 @@ updated: 2026-12-08
   - 10 条测试；变异检查 8 项都被抓到，第一轮“理由可空”活下来，补了“逗号后面空着”的用例。
   - 现在仓库里报 119 条：`modal-reason` 77、`dirty` 42，没有“框里开窗口”。按包：neuro-book 72、官方站小说前端 16、官方站 14、dev-panel 6、nb-story 5、nb-agent-ui 4、nb-ui 2。全表存在本地 `ui-conventions-findings-s3.json`（与 t01 的清单放在一起），是 S4、S5 迁移的核对表。
 
+- S4、S5 的做法：六批，每批一个 Sonnet 编码子代理、一个 worktree（`.worktree/w00063-t02-<批>`，从 Work 分支开），共同说明与各批说明在本地 `/tmp/claude-w63/s4/`。主会话审 diff、合入 Work 分支、补修，Spec 在 master 上按各批报告改。六批：canon；plot、agent、bots；models、plugins、feedback、settings、telemetry、stats、stickers；projects、desktop、editor、explorer、workbench 与 `src/web`；官方站两个前端；dev-panel、nb-story、nb-agent-ui、nb-ui。拿不准的几处按规则 4.2 定：“检测全部模型”用 `Popover`；选目录、裁头像、保存撞上别人的改动算“阻断”；新建表情包、新建 Profile 用窗口；dev-panel、nb-story 是工具应用，不算网页表单例外；官方站两个前端的表单全按“网页表单”例外。
+- S4 已合入两批：
+  - plot、agent、bots（3 个提交）：表单改窗口并绑 `dirty`，添加前史与会话改名改 `Popover`，删除目标在框里等结果；剧情工坊“新建剧情线”多出的确认与裸 `<textarea>` 一并修了（保存按钮丢了主样式，合入后补回）。删除 Profile、删除 Bot 的确认没改 `run`：失败走宿主通知与页面模型，改要先动返回值与 Spec。
+  - canon（2 个提交）：条目属性、新建条目、元素对话框改窗口；删除条目、去掉模块、去掉元素、恢复默认版式、强行解除独占改 `AlertDialog` 加 `run`；还原与文字冲突保留 `ModalDialog`（还原要按阶段换内容，`AlertDialog` 装不下）；人物改名改 `Popover`。
+- 迁移中补到 nb-ui 的两处缺口：
+  - `FloatingWindow.confirmDiscard()`：只用一个窗口编辑几个对象的宿主，换对象前先问；没改动直接答可以。目标分页、权限规则页、canon 的元素窗口改用它，canon 原先为此自搭的确认框与四个文案键删了。
+  - `DropdownMenu` 收起时不再把焦点从选中项打开的窗口、浮层里抢回触发器（Reka 缺省延后一拍、不看焦点在哪就还）：从“更多”菜单打开的条目属性窗口原先焦点落在窗口外、Esc 不生效；canon 为此在测试里手动聚焦的绕法改回了自然流程。会话改名浮层多半也是这个原因，开发服务上再点一遍确认。
+  - 两处都有测试与变异检查（各 3 项都被抓到）。
+- Spec：plot、agent、bots 与 canon 两批的措辞已在 master 改（`aaab46997`、`d9dc36dff`）。`canon/author-ui.md:277` 一处迁移前就与实现不符（元素列表的整段文字），不属本 Task，留着。
+- 已知、不在本 Task 修：canon 条目页在写入被挡或条目被删时直接关掉条目属性窗口（不经关闭请求），已填的内容不提示就丢；plot 的待定、伏笔等表单里还有裸 `<textarea>`。
+
 ## 下一步
 
-1. S4、S5 按清单派 Sonnet 编码子代理分批迁移；每批迁完，机检在那批文件上应为零。
+1. S4、S5 其余四批：models 等七个插件一批在跑，projects 等一批在跑，官方站、工具包两批待派；每批迁完，机检在那批文件上应为零。
 2. S6 把机检改成失败，补迁移说明、`PLUGIN_API_SINCE`、CHANGELOG 与版本号。
