@@ -90,8 +90,20 @@ Gemini 交回的、实现时要记住的：小说站要存两类自己的数据�
   - `tokens.css` 减弱动效时把 `--motion-enter` 归零却保留 `--motion-base`。
 - 本地开发服务在会话中途停止响应改动（写入后没有 HMR 记录），重启后恢复。
 
+2026-12-08 第 5 轮：切页缺省已改为 `fade-through`。Gemini 只重画了账号站资料页（新拆出 `SiteAccountShellProfile.vue`，场景 `r5-account-profile`、`-new`、`-admin`）：
+- 上方是扉页式身份区，编辑时实时预览；
+- 头像下面放“更换”，点开就地出现网址行；
+- 表单分“公开资料”和“仅自己可见”两组，输入框按内容定宽。
+
+主会话复核：截图零问题；Playwright 改名、展开头像都无报错。合入前三项检查通过（架构测试在负载 27 下超时，加 `--timeout 60000` 后通过），已合进 master。第 5 轮评审板已发布，一题：外壳与用户中心定稿。
+
+实现时要记住的（第 5 轮）：
+- 草稿把合同的校验常量与 `isWebUrl` 复制了一份，迁入 `nb-site-web` 时直接引用 `nb-site-identity-contract`；
+- 示例头像的本地映射（`resolveSampleAvatarSrc`）只给 Lab 用；
+- 侧栏底部的头像菜单要用同一张头像。
+
 ## 下一步
 
-1. 第 5 轮：只重画账号站资料页（`SiteAccountShell` 的 `profile` 分节），其它沿用第 4 轮；切页缺省改成 `fade-through`。
+1. 等第 5 轮答复。定稿后定共享布局件的落点，把“整页导航用先淡出再淡入”补进 `packages/nb-ui/docs/design-language.md` 的“七、动效”。
 2. 定共享布局件的落点：倾向新建只依赖 nb-ui 的站点包（暂名 `nb-site-ui`），加进 `nb-site-server/src/architecture.test.ts` 的包清单与两个前端包各自 `boundary.test.ts` 的白名单；品牌与账号站链接这类官方站专有的东西不进 nb-ui。
 3. 写 `plan.md`，改 Spec，派 `coder` 实现两站迁移，派 `reviewer` 审查。

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 4 轮：两站共用的版式与切页淡入淡出</title>
+<title>第 5 轮：账号站资料页</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -13,10 +13,6 @@ h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
 h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
 section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .rec { margin: 0 0 16px; color: var(--rec); }
-.cands { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.cand h3 { margin: 0 0 8px; font-size: 16px; }
-.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 figure { margin: 0 0 16px; }
 figcaption { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
@@ -32,59 +28,30 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 4 轮：两站共用的版式与切页淡入淡出</h1>
+<h1>第 5 轮：账号站资料页</h1>
 
 <section>
   <h2>这一轮改了什么</h2>
-  <p>上一轮的平移确实没做好：新页带着实底背景推进来，第一帧就把旧页盖住了，看起来是旧卡片先消失、新卡片再滑进来。这一轮改成淡入淡出，两页都不带底色，旧页从头到尾看得见。</p>
-  <p>缺少正式感，主要原因在两站共用的版式，不在卡片内部。这一轮改了这几处：</p>
+  <p>上一版“怪、单调”，原因是一整列一样宽、一样灰的输入框：用户名不能改，却画成一个只读框；头像只是一串网址；别人看得到的资料和只有自己看得到的邮箱混在一起。这一轮只改这一页：</p>
   <ul class="points">
-    <li>顶栏、左侧导航、内容和页脚放进同一个 1160 像素宽的居中区域。品牌标识的左边和导航对齐，头像的右边和内容右边对齐。</li>
-    <li>页标题用宋体，放在卡片外面，和导航第一项齐平。全站只用 24、16、14、12 四档字号，资料页的名字是唯一例外。</li>
-    <li>每一节是一张纸，纸里不再套灰框。书架、评论的条数挪到左侧导航旁边。“连载中”这类常态不再挂徽标，只有“有更新”“已完结”这类例外才挂。</li>
-    <li>评论引的原文用楷体，不加框，也不加竖条。</li>
-    <li>页脚只有一行，Lab 的“延迟”控件挪回了 Lab 控制栏。账号站保留全高侧栏，内容紧跟在侧栏右边。</li>
+    <li>上方是身份区，写法和小说站的资料页一样：头像、宋体名字、<code>@用户名</code> 与加入时间、楷体签名。用户名只在这里以文字出现。</li>
+    <li>改显示名、签名、头像时，身份区跟着实时变化。头像网址打不开时，显示名字的首字。</li>
+    <li>头像下面有“更换”，点开后在身份区里出现头像网址一行，不再常驻一个长网址框。</li>
+    <li>表单分成“公开资料”和“仅自己可见”两组。输入框按内容定宽：显示名短、网址和签名长。签名带字数。</li>
   </ul>
-  <figure><img src="r4/cmp-profile.webp" alt="左边第 3 轮资料页，右边第 4 轮资料页"><figcaption>账号资料：左边是第 3 轮，右边是这一轮</figcaption></figure>
-  <figure><img src="r4/cmp-shelf.webp" alt="左边第 3 轮书架，右边第 4 轮书架"><figcaption>书架：左边是第 3 轮，右边是这一轮</figcaption></figure>
-  <figure><img src="r4/cmp-account.webp" alt="左边账号站现状，右边第 4 轮账号站"><figcaption>账号站“已登录的设备”：左边是现状，右边是这一轮</figcaption></figure>
+  <figure><img src="r5/cmp-profile.webp" alt="左边第 4 轮的账号站资料页，右边这一轮"><figcaption>左边是第 4 轮，右边是这一轮</figcaption></figure>
 </section>
 
-<section data-nbdev-question="page-transition" data-nbdev-type="single" data-nbdev-recommend="through">
-  <h2>切页用哪一种淡入淡出？</h2>
-  <p class="rec"><strong>推荐“先淡出再淡入”：两页的字不会叠在一起，读起来像翻过一页；总时长约 0.4 秒，比叠化多 0.1 秒。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="crossfade" data-nbdev-label="叠化">
-      <h3>叠化：旧页淡出的同时新页淡入（约 0.3 秒）</h3>
-      <img src="r4/motion.webp" alt="叠化慢放三帧：开头、中间两页的字叠在一起、结束">
-      <p>8 倍慢放的三帧：开头、中间、结束。中间那一帧两页的标题和行叠在一起，原速下约持续十分之一秒。</p>
-      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r4-motion-slow&amp;vp=1440x900&amp;cw=light">在 Lab 打开慢放（点左侧书架）</a>
-    </div>
-    <div class="cand" data-nbdev-option="through" data-nbdev-label="先淡出再淡入">
-      <h3>先淡出再淡入：旧页先在 0.09 秒内淡出，新页再用 0.32 秒淡入</h3>
-      <img src="r4/motion-through.webp" alt="先淡出再淡入慢放三帧：旧页淡出、新页刚开始淡入、结束">
-      <p>8 倍慢放的三帧：旧页正在淡出、新页刚开始淡入、结束。两页不同时出现，中间有一瞬只剩导航和空的底色。</p>
-      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r4-motion-slow-through&amp;vp=1440x900&amp;cw=light">在 Lab 打开慢放（点左侧书架）</a>
-    </div>
-  </div>
-  <p>原速对比：打开下面任意一页，在 Lab 控制栏的切页方式里换“淡入淡出”或“先淡出再淡入”，再点左侧各节和顶栏的首页。减弱动效时两种都只做 0.07 到 0.14 秒的淡化。</p>
-</section>
-
-<section data-nbdev-question="approve-shell-r4" data-nbdev-type="confirm" data-nbdev-label="外壳与用户中心定稿">
-  <h2>外壳与用户中心按这一版定稿？</h2>
+<section data-nbdev-question="approve-shell-r5" data-nbdev-type="confirm" data-nbdev-label="外壳与用户中心定稿">
+  <h2>外壳与用户中心按第 4 轮加这一页定稿？</h2>
   <p class="rec"><strong>推荐同意：定稿后写实现计划，两站一起迁到共用的布局件。</strong></p>
   <div class="gallery">
-    <figure><img src="r4/profile.webp" alt="账号资料"><figcaption>账号资料：照你选的 B 改成扉页式，签名用楷体，编辑放右上</figcaption></figure>
-    <figure><img src="r4/settings.webp" alt="小说站设置"><figcaption>小说站设置：一张纸分两组，预览不再套框。只有这一页限宽 720，保持表单行不过长</figcaption></figure>
-    <figure><img src="r4/shelf.webp" alt="书架"><figcaption>书架：日期右对齐，行尾“阅读”不再是灰底按钮</figcaption></figure>
-    <figure><img src="r4/history.webp" alt="阅读历史"><figcaption>阅读历史</figcaption></figure>
-    <figure><img src="r4/comments.webp" alt="我的评论"><figcaption>我的评论：原文用楷体，评论正文用黑体</figcaption></figure>
-    <figure><img src="r4/empty.webp" alt="书架空态"><figcaption>空态：整张纸只有一个实底按钮</figcaption></figure>
-    <figure><img src="r4/home.webp" alt="首页"><figcaption>首页：页标题和书目卡跟着新的网格走，书目卡本身没有重画</figcaption></figure>
-    <figure><img src="r4/account-profile.webp" alt="账号站资料"><figcaption>账号站资料：侧栏是单独一层，内容紧跟着侧栏</figcaption></figure>
+    <figure><img src="r5/editing.webp" alt="编辑中：显示名改成苏砚秋，身份区同步变化，头像网址一行已展开"><figcaption>编辑中：显示名改了，身份区跟着变；头像网址一行已展开，“保存”变为可用</figcaption></figure>
+    <figure><img src="r5/new.webp" alt="刚注册的账号"><figcaption>刚注册：没有头像时显示首字，邮箱框里显示“待补”</figcaption></figure>
+    <figure><img src="r5/admin.webp" alt="管理员"><figcaption>管理员：只在加入时间后面多一个“管理员”</figcaption></figure>
+    <figure><img src="r5/phones.webp" alt="手机上的资料页"><figcaption>手机：普通用户、刚注册</figcaption></figure>
   </div>
-  <figure><img src="r4/phones.webp" alt="手机上的资料、书架、设置与账号站设备页"><figcaption>手机：资料、书架、设置、账号站“已登录的设备”</figcaption></figure>
-  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r4-me-profile&amp;vp=1440x900&amp;cw=light">用户中心在 Lab 打开</a>　<a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r4-account-sessions&amp;vp=1440x900&amp;cw=light">账号站在 Lab 打开</a></p>
+  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r5-account-profile&amp;vp=1440x900&amp;cw=light">在 Lab 打开（改名字、点“更换”试试）</a>　<a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r5-account-profile-new&amp;vp=1440x900&amp;cw=light">刚注册的账号</a></p>
 </section>
 
 <section>
@@ -92,24 +59,7 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <table>
     <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
     <tbody>
-      <tr><td>资料页宽度</td><td>原稿资料页比书架窄，切节时右边缘跳动；改成和列表同宽，右边和顶栏头像对齐（已改）</td></tr>
-      <tr><td>设置页笔名字数</td><td>原稿笔名的字数在框右边，简介的在框下面，两个输入框右边对不齐；统一放到框下面（已改）</td></tr>
-      <tr><td>手机上的分节横条</td><td>右边直接截断，看不出能横滑；实现时加渐隐</td></tr>
-      <tr><td>切节后页脚</td><td>旧页比新页高时，淡化结束那一刻页脚会上移一截；实现时改成淡化开始就按新页高度定</td></tr>
-    </tbody>
-  </table>
-</section>
-
-<section>
-  <h2>nb-ui 里看到的问题，不在这一轮改</h2>
-  <p>这几处改了会影响全应用，定稿后单独评估。</p>
-  <table>
-    <thead><tr><th>组件</th><th>问题</th></tr></thead>
-    <tbody>
-      <tr><td>徽标</td><td>字重写死 600，小号用 11 像素，所以页面上多出一档字重和一档字号</td></tr>
-      <tr><td>次要按钮</td><td>底色用正文色按比例混出来，在暖色纸面上发灰（“写作”“退出其它所有设备”）</td></tr>
-      <tr><td>输入框</td><td>浅色纸面上底色偏深，看起来像纸里又套了灰框</td></tr>
-      <tr><td>减弱动效</td><td>入场时长被归零、基础时长却保留，入场和退场不对称，用的地方要各自绕开</td></tr>
+      <tr><td>侧栏底部的头像菜单</td><td>有头像时仍显示首字；实现时改用同一张头像</td></tr>
     </tbody>
   </table>
 </section>
@@ -117,15 +67,12 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 <section>
   <h2>已定</h2>
   <ol class="decided">
-    <li>顶栏：品牌标识加“小说”、首页与分类、常驻搜索框、书架、写作、头像菜单；在阅读器与工作台以外的页面常驻</li>
-    <li>创作中心列表用站点顶栏；作品工作台用自己的紧凑顶栏，稿面占满</li>
-    <li>用户中心 /me：账号资料（只读，编辑跳账号站）、书架、阅读历史、我的评论、小说站设置；一个分节一页</li>
-    <li>阅读器沉浸，不带顶栏</li>
-    <li>两站共用一套布局件（顶栏、头像菜单、左侧分节导航、分节卡片）</li>
-    <li>手机导航用底部标签栏（第 1 轮）</li>
+    <li>两站共用 1160 像素宽的居中网格、宋体页标题放在卡片外、字号四档、一节一张纸不套框（第 4 轮）</li>
+    <li>小说站用户中心各节按第 4 轮（第 4 轮答复没有异议）</li>
+    <li>切页用“先淡出再淡入”（第 4 轮答复）</li>
     <li>账号站保留全高侧栏（第 2 轮）</li>
-    <li>切页改淡入淡出，不再平移（第 3 轮答复）</li>
-    <li>资料页用上下两张卡，在这个基础上重画（第 3 轮答复）</li>
+    <li>手机导航用底部标签栏（第 1 轮）</li>
+    <li>阅读器沉浸，不带顶栏；作品工作台用自己的紧凑顶栏</li>
   </ol>
 </section>
 </main>
