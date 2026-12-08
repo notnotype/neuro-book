@@ -27,17 +27,18 @@ owners:
 - **运行实例**：`runtime.application` 定义的一次启动；本能力中每个进程一个。
 - **产品清单**：`packages/neuro-book/src/manifest.ts`，列出本应用加载的插件；后端按它装配插件的后端入口。
 - **启动必需插件**：服务端入口失败即启动失败的插件。当前清单中有服务端入口的插件（`runtime.diagnostics`、`nbook.http`、`nbook.commands`）都是启动必需。它们的浏览器入口按窗口判定（[`runtime.browser-host`](browser-host.md)）。
-- **停止来源**：进程信号（SIGTERM、SIGINT、SIGHUP；关掉终端时进程收到 SIGHUP）、标准输入停止通道、Session Store 租约失效、启动失败、进程级未处理异常。启动失败由内核自行关闭已取得的资源；就绪前的请求都在等待、没有被接纳，因此不需要排空。
+- **停止来源**：进程信号（SIGTERM、SIGINT、SIGHUP；关掉终端时进程收到 SIGHUP）、标准输入停止通道、Session Store 租约失效、启动失败、进程级未处理异常、重启请求（planned，见“重启请求”）。启动失败由内核自行关闭已取得的资源；就绪前的请求都在等待、没有被接纳，因此不需要排空。
 - **标准输入停止通道**：以 `--stop-stdin` 启动时，标准输入读到一行 `stop`、或标准输入结束（父进程已不在），都请求停止。Windows 上外部进程不能合作发送信号，开发监督进程与 smoke 用它停止后端。
 - **排空**：停止接纳新请求、等待在途请求结束的阶段。
 - **开发监督进程**：开发模式下启动并在后端文件变化时有序重启后端进程的进程。
+- **重启托管者**（planned）：拉起服务端、在它为重启而退出（退出码 77）时重新拉起的进程：桌面壳（[`runtime.desktop-shell`](desktop-shell.md)）、`nbook start` 的父进程（[`runtime.cli`](cli.md)）与开发监督进程。
 - **项目子进程**：服务端为每个打开的项目起的 Bun 子进程，里面是 `project` 位置的运行实例（[`runtime.projects`](projects.md)）；归服务端的项目管理器所有。
 - **实例认领**：进程在状态根派生的本地地址上监听一个套接字（Unix 域套接字；Windows 上是命名管道），监听成功即认领了这个状态根。套接字由内核持有：进程活着（包括被暂停）就一直占着，进程结束立即释放。
 - **实例应答**：已认领的进程在认领套接字上回答 `hello` 请求，说明自己是谁、在什么状态、地址在哪；`nbook` 命令行（[`runtime.cli`](cli.md)）据此找到运行中的实例。
 
 ## 输入与前置条件
 
-- 启动参数：环境变量 `NBOOK_STATE_ROOT`（状态根，必填；日志写在 `<状态根>/logs/`）、`NBOOK_HOST`（缺省 `127.0.0.1`）、`NBOOK_PORT`（缺省 4217，0 表示由系统分配）、`NBOOK_WEB_ROOT`（前端构建产物目录，可选；相对路径按工作目录解析）、`NBOOK_RPC_PORT`（内核 RPC 端口，缺省 4218，0 表示由系统分配；浏览器总是经引导接口得知实际端口，固定缺省让 TUI 与脚本不经引导接口也能连上。两个端口都没有给出、缺省端口有一个被占用时，两者成对加 100 顺延再试（4317 与 4318、4417 与 4418，依次类推），至多 10 组，用上顺延的端口时记一条 `server.ports.shifted` 警告；显式给出的端口被占用照旧启动失败）、`NBOOK_ALLOWED_ORIGINS`（逗号分隔的额外页面来源，给页面不由本进程 HTTP 端口提供的情形，即开发模式的页面服务）、`NBOOK_PROJECT_GRACE_MS`（项目宽限期，缺省 300000）、`NBOOK_PROJECT_START_MS`（项目子进程报告启动结果的截止，缺省 30000）、`NBOOK_PROJECT_STOP_MS`（每个项目子进程的停止截止，缺省 20000；三项都是 1..2^31-1 的整数毫秒）；命令行 `--stop-stdin`。参数无效时写出一行致命诊断并以 1 退出，不建立运行实例。内核不自行扫描替代根。
+- 启动参数：环境变量 `NBOOK_STATE_ROOT`（状态根，必填；日志写在 `<状态根>/logs/`）、`NBOOK_HOST`（缺省 `127.0.0.1`）、`NBOOK_PORT`（缺省 4217，0 表示由系统分配）、`NBOOK_WEB_ROOT`（前端构建产物目录，可选；相对路径按工作目录解析）、`NBOOK_RPC_PORT`（内核 RPC 端口，缺省 4218，0 表示由系统分配；浏览器总是经引导接口得知实际端口，固定缺省让 TUI 与脚本不经引导接口也能连上。两个端口都没有给出、缺省端口有一个被占用时，两者成对加 100 顺延再试（4317 与 4318、4417 与 4418，依次类推），至多 10 组，用上顺延的端口时记一条 `server.ports.shifted` 警告；显式给出的端口被占用照旧启动失败）、`NBOOK_ALLOWED_ORIGINS`（逗号分隔的额外页面来源，给页面不由本进程 HTTP 端口提供的情形，即开发模式的页面服务）、`NBOOK_PROJECT_GRACE_MS`（项目宽限期，缺省 300000）、`NBOOK_PROJECT_START_MS`（项目子进程报告启动结果的截止，缺省 30000）、`NBOOK_PROJECT_STOP_MS`（每个项目子进程的停止截止，缺省 20000；三项都是 1..2^31-1 的整数毫秒）；命令行 `--stop-stdin`；（planned）`--restart-supervised` 表示有重启托管者，`--restarted` 表示这次是重启托管者在退出码 77 之后拉起的（见“重启请求”）。这两项只经命令行给出，不读环境变量：环境变量会被项目子进程与服务端起的其它进程继承，没有托管者的服务端会误以为自己可以重启。参数无效时写出一行致命诊断并以 1 退出，不建立运行实例。内核不自行扫描替代根。
 - 未加载鉴权插件时只允许监听回环地址（`127.0.0.1`、`::1`、`localhost`），其它地址按参数无效处理；HTTP 与 RPC 端口监听同一地址。`NBOOK_ALLOWED_ORIGINS` 的每一项必须是回环主机上的 `http` 来源（`http://127.0.0.1:<端口>` 之类，不带路径），否则同样按参数无效处理。
 - 内置插件随产品清单构建；已安装插件来自状态根（[`runtime.plugin-install`](plugin-install.md)）。
 - 生产与开发都运行在 Bun 上。
@@ -93,10 +94,11 @@ owners:
 | 启动失败；进程级未处理异常；或停止中有步骤失败、超时 | 1 |
 | Session Store 租约失效触发的停止（无论关闭是否完成；随 Session Store 插件实现） | 75 |
 | 主线程卡死被看门狗结束 | 76（[`runtime.stall-watchdog`](stall-watchdog.md)） |
+| （planned）重启请求触发的停止，停止期间没有再收到别的停止来源；停止中有步骤失败、超时也是它 | 77（见“重启请求”） |
 | 状态迁移没有完成：迁移失败或账本读不懂；发生在启动序列之前，认领已放下 | 78（[`runtime/state-migrations.md`](state-migrations.md)） |
 | 状态根已被更新的版本整理过：账本里有本版本不认识的迁移，或账本的 `schema` 更高；发生在启动序列之前，认领已放下 | 79（[`runtime/state-migrations.md`](state-migrations.md)） |
 
-- 多个停止来源先后到达时只执行一次停止；退出码取更具体的原因：已请求 75 后再请求 1 仍以 75 退出。
+- 多个停止来源先后到达时只执行一次停止；退出码取更具体的原因：已请求 75 后再请求 1 仍以 75 退出。75、76 优先于 77。（planned）重启请求之后又收到别的停止来源（信号、标准输入停止、进程级未处理异常），表示要停而不是重启：退出码按没有重启请求时的规则算（0 或 1），托管者不再拉起。
 - 启动失败时先同步写出一行致命诊断（原因、失败的门禁或插件入口），再有序停止已取得的资源，然后以 1 退出；不依赖未捕获异常终止进程。内核关闭完成后再写一行 `runtime.startup.causes`，列出各失败入口的具体错误（紧急通道只带入口与代号，不带错误正文）。等待就绪的请求在致命诊断写出时即得到 503 `startup-failed`，先于监听关闭。按清单装配插件本身失败（还没有运行实例）时同样先写出致命诊断，再以 1 退出。
 - 进程级未处理异常（未捕获异常、未处理的 Promise 拒绝）：同步写出致命诊断，按停止序列有序停止，以 1 退出。
 - 关闭未完成时，进程退出前补写诊断存储中已接受的记录。
@@ -108,7 +110,16 @@ owners:
 - 就绪与页面地址从认领应答读（`status` 为 `ready` 时的 `url`），不读标准输出的文字；
 - 退出码（下面的“停止序列”第 6 步）。还有启动序列之前的 78（状态根数据的整理没有完成，处理后重试）与 79（状态根已被更新的版本整理过，要装回不低于它的版本）：托管宿主凭退出码分辨这两种、给用户不同的说明，不读标准输出或标准错误的文字。
 
+- （planned）重启：托管宿主能在退出码 77 之后重新拉起时，以 `--restart-supervised` 启动；重新拉起时用同样的参数与上一次实际监听的两个端口，另加一次性的 `--restarted`。不带 `--restart-supervised` 的服务端不接受重启请求（见“重启请求”）。
+
 托管入口的标准输出与标准错误内容不是接口。
+
+**重启请求（planned）：** 服务端经宿主能力 `serverRestartKey` 接受重启请求，插件管理的“立即重启”经它（[`runtime.plugin-install`](plugin-install.md) 输出 12）。
+
+1. 不带 `--restart-supervised`、或以安全模式运行（重启后仍是安全模式，待生效的变化不会生效）时，请求以 `restart-unavailable` 被拒，原因分别是 `not-supervised`、`safe-mode`。
+2. 请求不带 `force` 且有在跑的工作时，以 `work-running` 被拒，详情是与 `GET /api/runtime/work` 同一份汇总（服务端自己的与各项目子进程的，取不到的项目也列出）；带 `force` 不查。查过之后到停止封闭接纳之前新起的工作照样被停止打断（已知限制）。
+3. 通过后服务端写重启标记 `<状态根>/run/restart.json`（`{runId, writtenAt}`，加锁替换），先应答请求，再以停止来源 `restart` 进入停止序列。标记写不进去时记一条诊断，照常重启，窗口退回手动刷新。
+4. 每次启动生成一个运行标识 `runId`，经浏览器引导交给窗口（[`runtime.browser-host`](browser-host.md)）。服务端认领成功之后读重启标记、读完即删（认领不到的进程不碰它）；带 `--restarted` 时把标记里的 `runId` 作为 `restartedFrom` 交给窗口，否则为空。标记不按时间判断新旧，`writtenAt` 只用于诊断。
 
 **在跑的工作：** 停止服务端会中断一些还在进行的工作（Agent 的运行、后台命令、插件的后台任务）。关掉桌面版最后一个窗口之前要能问出它们（[`runtime.browser-host`](browser-host.md) 输出 10）：
 
@@ -128,8 +139,8 @@ owners:
 - 一条命令 `bun run dev` 同时启动页面服务（Vite，前端热更新）与后端子进程。页面在 `NBOOK_DEV_PORT`（缺省 4217），后端的 RPC 端口为 `NBOOK_DEV_RPC_PORT`（缺省 4218），后端 HTTP 在 `NBOOK_DEV_BACKEND_PORT`（缺省 4219，页面服务把 `/api` 代理到它；0 表示启动时取一个空闲端口），都只监听 `127.0.0.1`。三个都取缺省时作为一组顺延：任一被占用就一起加 100 再试，至多 10 组（与正式运行的规则相同），所以与正式运行的服务端可以同时跑；显式给出任何一个就不顺延：页面端口被占用时以 1 退出、不启动后端，后端或 RPC 端口被占用时后端启动失败、等待下一次文件变化。端口在整个开发会话中固定，后端重启前后 RPC 端口与代理目标都不变。监督进程把 RPC 端口与页面服务在三个回环别名上的来源（`NBOOK_ALLOWED_ORIGINS`）传给后端；页面经引导接口得知 RPC 端口后直连后端，不经页面服务代理 WebSocket，后端每次重启对已打开的页面都是服务端重启。未设置 `NBOOK_STATE_ROOT` 时状态根是 `packages/neuro-book/.dev-state/`（git 忽略，每个 worktree 一份）。
 - 页面服务把 `/api` 代理到后端，代理前先过一道门：后端启动或重启中时请求等它就绪；后端启动失败或已退出时直接返回 503 `backend-unavailable`，浏览器显示连接失败页；会话结束中返回 503 `stopping`。
 - 后端子进程跑开发入口 `src/server/development-main.ts`：与产品入口相同，另在产品清单之外加载开发清单（`src/development-manifest.ts`，目前是 Component Lab，见 [`ui.component-lab`](../ui/component-lab.md)），引导接口随之列出它们；生产构建只打包产品入口。项目子进程同样跑项目宿主的开发入口；后端重启时按停止序列先停它打开的项目子进程。
-- 监督进程以 `--stop-stdin` 启动后端子进程，就绪以 `GET /api/runtime/health` 返回 200 为准（`Listening on` 只说明端口已监听）。后端文件（本包 `src/` 与后端用到的 workspace 包源码中的 `.ts`、`.json`；不含前端 `web/` 与 `ui/`、测试、`testing/` 与监督进程自身 `server/dev/`；后端用到的 workspace 包取包的 `dependencies`，只进前端构建的包放在 `devDependencies`）变化时，去抖 100 ms 后经停止通道按停止序列有序停止旧进程，等它退出后再启动新进程；同一时刻只有一个后端进程持有进程级资源。重启中的新改动不追加重启。新进程启动失败或运行中退出时，监督进程报告原因并等待下一次文件变化，不循环重启。
-- 监督进程收到第一个 SIGTERM、SIGINT 时，停止监视，先有序停止后端子进程，再停止页面服务后退出：后端以 0 退出时会话以 0 结束，否则以 1；等待改动时最近一个后端已经失败，同样以 1 结束。第二个信号不再等排空，直接结束后端，以 1 结束。终端 Ctrl+C 同时发给后端的 SIGINT 与停止通道汇合为同一次停止。页面端口被占用时以 1 退出，不启动后端。
+- 监督进程以 `--stop-stdin` 启动后端子进程，就绪以 `GET /api/runtime/health` 返回 200 为准（`Listening on` 只说明端口已监听）。后端文件（本包 `src/` 与后端用到的 workspace 包源码中的 `.ts`、`.json`；不含前端 `web/` 与 `ui/`、测试、`testing/` 与监督进程自身 `server/dev/`；后端用到的 workspace 包取包的 `dependencies`，只进前端构建的包放在 `devDependencies`）变化时，去抖 100 ms 后经停止通道按停止序列有序停止旧进程，等它退出后再启动新进程；同一时刻只有一个后端进程持有进程级资源。重启中的新改动不追加重启。新进程启动失败或运行中退出时，监督进程报告原因并等待下一次文件变化，不循环重启。（planned）后端以 `--restart-supervised` 启动；运行中以 77 退出时监督进程立即起新后端并带 `--restarted`，文件变化触发的重启不带；重启中旧后端以 77 退出与以 0 退出同样处理。
+- 监督进程收到第一个 SIGTERM、SIGINT 时，停止监视，先有序停止后端子进程，再停止页面服务后退出：后端以 0（或 77）退出时会话以 0 结束，否则以 1；等待改动时最近一个后端已经失败，同样以 1 结束。第二个信号不再等排空，直接结束后端，以 1 结束。终端 Ctrl+C 同时发给后端的 SIGINT 与停止通道汇合为同一次停止。页面端口被占用时以 1 退出，不启动后端。
 - 插件热插拔（[`runtime.plugin-hot-plug`](plugin-hot-plug.md)）实现后，改为只重载变化的插件。
 
 ## 状态与转换
@@ -144,7 +155,8 @@ owners:
 | 启动中、可用 | 任一停止来源 | 停止中（封闭接纳 → HTTP 与 RPC 排空 → 停止项目子进程 → 依赖逆序关闭 → 关闭 RPC 链路与监听） |
 | 停止中 | 再次收到停止来源 | 不重复执行；按上表更新退出码 |
 | 停止中 | 全部关闭完成 | 退出（0 或原因对应的退出码） |
-| 停止中 | 某步失败或超时 | 继续其余步骤，结束时退出码 1（或 75、76） |
+| 停止中 | 某步失败或超时 | 继续其余步骤，结束时退出码 1（或 75、76、77） |
+| 停止中（来源为重启请求） | 再收到别的停止来源 | 不重复执行；结束时退出码按没有重启请求时的规则算，托管者不再拉起（planned） |
 
 开发模式重启：旧后端进程停止中 → 旧进程退出 → 新后端进程启动中。
 
@@ -171,7 +183,7 @@ owners:
 ## 边界与兼容
 
 - **owner**：application-runtime（宿主适配器）；内核合同沿用 [`runtime.application`](application.md)、[`runtime.lifecycle`](lifecycle.md)。
-- **兼容**：退出码 0、1、75、76 的含义保持不变。新增 78、79，只在启动序列之前出现，含义见 [`runtime/state-migrations.md`](state-migrations.md)。v2 去掉了旧应用的 `.output/server/index.mjs` 入口、`PRODUCT_SHUTDOWN_PATH` 控制请求与产品启动包装进程；它们服务的 Manager 与桌面版已在 v2 分支删除。
+- **兼容**：退出码 0、1、75、76 的含义保持不变。新增 78、79，只在启动序列之前出现，含义见 [`runtime/state-migrations.md`](state-migrations.md)。（planned）新增 77：服务端为重启而退出，只在带 `--restart-supervised` 时出现，托管者以外的进程看到它按非 0 处理。v2 去掉了旧应用的 `.output/server/index.mjs` 入口、`PRODUCT_SHUTDOWN_PATH` 控制请求与产品启动包装进程；它们服务的 Manager 与桌面版已在 v2 分支删除。
 - **实例应答**：`hello` 的应答是给 `nbook` 命令行与桌面壳（[`runtime.desktop-shell`](desktop-shell.md)）的接口，`schema` 变了就加新版本号；以后的停止、查询等请求加在同一个协议上。
 - **鉴权**：鉴权是可选的内置插件，向 `nbook.http` 贡献请求守卫；未加载时宿主只监听回环地址。
 - **开发模式问题** 对应 [#244](https://github.com/notnotype/neuro-book/issues/244)。
@@ -201,6 +213,8 @@ owners:
 20. **项目宿主入口被更换。** 服务端运行期间换掉项目宿主入口：之后打开作品得到 `project-unavailable`，提示重启服务。
 21. **路由抛错。** Hono 写的路由同步或异步抛错：响应是 JSON 的 `internal-error`，诊断有 `http.request.failed`；`HTTPException` 保持自己的状态码；客户端上传到一半断开：诊断是 `http.request.aborted`，不是错误。
 22. **状态迁移失败或被更新版本整理过。** Given 状态根上账本里有本版本不认识的迁移，或一条迁移失败；When 起服务端；Then 进程以 79 或 78 退出，标准错误有对应的致命诊断，认领已放下（立即可以再起一个）、没有监听端口、`plugins/` 登记表没有被写；迁移期间标准输入上的 `stop` 不会让进程在迁移中途退出，迁移做完、服务端挂上停止通道时读到 `stop`，有序停止并以 0 退出，不进入就绪（[`runtime/state-migrations.md`](state-migrations.md) 验收 3、4、6）。
+23. **重启请求（planned）。** Given 带 `--restart-supervised` 运行、有一个在途的长请求；When 经 `serverRestartKey` 请求重启；Then 请求先得到成功应答，服务端按停止序列有序停止、长请求完成，进程以 77 退出，状态根里有重启标记；不带 `--restart-supervised` 或以安全模式运行时请求以 `restart-unavailable` 被拒、服务端照常；有在跑的工作（含项目子进程里的）且不带 `force` 时以 `work-running` 被拒。
+24. **重启后又要停（planned）。** 重启请求触发的停止还在排空时发 SIGINT（或标准输入 `stop`）：进程以 0 退出；排空中注入一个插件关闭失败而没有别的来源：仍以 77 退出。以 `--restarted` 再起时引导交出的 `restartedFrom` 等于上一个进程的 `runId`、标记已被删掉；不带 `--restarted` 起时 `restartedFrom` 为空，标记同样被删掉。
 
 Smoke：`bun run release:smoke`（仓库根）在 `bun add -g` 装好的应用包与组装出的桌面载荷里各以托管方式运行一次 `server/main.js`（托管宿主）；生产打包产物在 Bun 下用临时状态根运行场景 1、2、4、11、18，以及一次 RPC 握手（场景 12 的来源核对）和一次打开项目（登记临时目录、经 RPC 绑定、项目子进程报告身份）；开发模式运行场景 7、8，并核对页面直连 RPC 端口、后端重启后页面显示服务端已重启。
 
@@ -224,7 +238,7 @@ Smoke：`bun run release:smoke`（仓库根）在 `bun add -g` 装好的应用�
 
 ## 证据
 
-- 批准依据：[可扩展应用平台设计](../../proposals/extensible-application-platform.md) P6 与 P11（2026-09-30 开发者同意生命周期部分按验证证据写入，风险门验证见 [G0 报告](../../../.agents/works/w00017-application-runtime-architecture/tasks/t27-platform-risk-gates/evidences/g0/REPORT.md)）；[ADR 0022](../../adr/0022-extensible-platform-and-plugin-trust.md) 第 2 条；v2 的宿主与开发模式见 [NeuroBook v2：并排重建应用](../../proposals/neuro-book-v2-rebuild.md) 方案第 4 节（2026-10-03 `accepted`）与 [ADR 0023](../../adr/0023-v2-frontend-backend-stack.md)；内核 RPC 端口与项目子进程依据 [多实例运行时拓扑](../../proposals/multi-instance-runtime-topology.md) 第 2、6 节（2026-10-07 `accepted`）与开发者 2026-10-07 在 [t53 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t53-rpc-port-browser-connection/plan.md)、[t54 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t54-project-child-process/plan.md) 中的确认；实例认领依据开发者 2026-10-27 在 [t15 第二期计划](../../../.agents/works/w00027-plugin-platform/tasks/t15-author-api-round2/plan-phase2.md)（D1）中的确认；宿主中与应用无关的部分抽进 nb-host 依据 [ADR 0045](../../adr/0045-shared-host-packages-for-second-app.md)（开发者 2026-11-10 同意）。
+- 批准依据：[可扩展应用平台设计](../../proposals/extensible-application-platform.md) P6 与 P11（2026-09-30 开发者同意生命周期部分按验证证据写入，风险门验证见 [G0 报告](../../../.agents/works/w00017-application-runtime-architecture/tasks/t27-platform-risk-gates/evidences/g0/REPORT.md)）；[ADR 0022](../../adr/0022-extensible-platform-and-plugin-trust.md) 第 2 条；v2 的宿主与开发模式见 [NeuroBook v2：并排重建应用](../../proposals/neuro-book-v2-rebuild.md) 方案第 4 节（2026-10-03 `accepted`）与 [ADR 0023](../../adr/0023-v2-frontend-backend-stack.md)；内核 RPC 端口与项目子进程依据 [多实例运行时拓扑](../../proposals/multi-instance-runtime-topology.md) 第 2、6 节（2026-10-07 `accepted`）与开发者 2026-10-07 在 [t53 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t53-rpc-port-browser-connection/plan.md)、[t54 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t54-project-child-process/plan.md) 中的确认；实例认领依据开发者 2026-10-27 在 [t15 第二期计划](../../../.agents/works/w00027-plugin-platform/tasks/t15-author-api-round2/plan-phase2.md)（D1）中的确认；宿主中与应用无关的部分抽进 nb-host 依据 [ADR 0045](../../adr/0045-shared-host-packages-for-second-app.md)（开发者 2026-11-10 同意）。重启请求、退出码 77 与重启托管者依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。
 - 实现入口：[`main.ts`](../../../packages/neuro-book/src/server/main.ts)、[`start.ts`](../../../packages/neuro-book/src/server/start.ts)、[`running-work.ts`](../../../packages/neuro-book/src/server/running-work.ts)、[`projects/manager.ts`](../../../packages/neuro-book/src/server/projects/manager.ts)、[`shared/running-work.ts`](../../../packages/neuro-book/src/shared/running-work.ts)、Agent 插件 [`backend/running-work.ts`](../../../packages/neuro-book/src/plugins/agent/backend/running-work.ts)、nb-host [`server/start.ts`](../../../packages/nb-host/src/server/start.ts)、[`server/host.ts`](../../../packages/nb-host/src/server/host.ts)、[`server/claim.ts`](../../../packages/nb-host/src/server/claim.ts)、[`http/plugin.ts`](../../../packages/nb-host/src/http/plugin.ts)、开发模式 [`run.ts`](../../../packages/neuro-book/src/server/dev/run.ts) 与 [`supervisor.ts`](../../../packages/neuro-book/src/server/dev/supervisor.ts)
 - 合同测试：[`server.test.ts`](../../../packages/neuro-book/src/server/server.test.ts)、[`server-projects.test.ts`](../../../packages/neuro-book/src/server/server-projects.test.ts)、[`manager.test.ts`](../../../packages/neuro-book/src/server/projects/manager.test.ts)、[`config.test.ts`](../../../packages/neuro-book/src/server/config.test.ts)、[`running-work.test.ts`](../../../packages/neuro-book/src/server/running-work.test.ts)、[`running-work.test.ts`（Agent 插件）](../../../packages/neuro-book/src/plugins/agent/running-work.test.ts)、nb-host [`start.test.ts`](../../../packages/nb-host/src/server/start.test.ts)、[`claim.test.ts`](../../../packages/nb-host/src/server/claim.test.ts)、[`rpc-listener.test.ts`](../../../packages/nb-host/src/server/rpc-listener.test.ts)、[`admission.test.ts`](../../../packages/nb-host/src/http/admission.test.ts)、[`dispatch.test.ts`](../../../packages/nb-host/src/http/dispatch.test.ts)、[`static.test.ts`](../../../packages/nb-host/src/http/static.test.ts)、[`supervisor.test.ts`](../../../packages/neuro-book/src/server/dev/supervisor.test.ts)、[`run.test.ts`](../../../packages/neuro-book/src/server/dev/run.test.ts)
 - Smoke：[`smoke-server.ts`](../../../packages/neuro-book/scripts/smoke-server.ts)（`bun run smoke:server`）、[`dev.e2e.ts`](../../../packages/neuro-book/e2e/dev.e2e.ts)（`bun run test:e2e`）、[`projects.e2e.ts`](../../../packages/neuro-book/e2e/projects.e2e.ts)

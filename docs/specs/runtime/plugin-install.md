@@ -15,7 +15,7 @@ owners:
 
 明确不承诺：
 
-- 不做插件市场、在线分发、签名与权限；信任所有插件（[ADR 0027](../../adr/0027-builtin-and-third-party-plugins-are-equal.md)）。
+- 不做权限；信任所有插件（[ADR 0027](../../adr/0027-builtin-and-third-party-plugins-are-equal.md)）。本 Spec 只收本地文件夹与上传；从 git 与市场安装、更新，以及签名与评级的预留，按 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 另行写入。
 - 内置插件不可安装、卸载、单独升级，也不能启用或禁用；它们随 NeuroBook 升级（NeuroBook 升级需要重启）。
 - 不回滚插件自己迁移过的数据；升级后新版本激活失败时不自动回到旧版本。
 - 不支持多个用户各自安装插件：服务端部署时插件集合对整个实例生效。
@@ -57,7 +57,7 @@ owners:
    2. **记下：** 用户确认后登记表记下待切换版本，用户状态不变；本次运行中旧版本照常。待切换期间再安装另一个版本时，它取代原待切换版本：登记表先改记它为待切换版本，之后才删除原待切换版本的目录。
    3. **切换：** 下一次启动时，先把登记表改指新版本，再按新版本的清单登记；旧版本目录在切换后删除。已禁用的插件只切换文件与登记，不激活。
    4. **数据：** 私有存储、配置与密钥跨版本保留。数据格式的迁移由插件自己完成；激活时 SDK 提供上一次成功激活的版本号（首次安装为空，[`runtime.plugin-api`](plugin-api.md)）。
-9. **生效时机可见。** 插件管理界面写明安装、卸载、升级、启用与禁用在下一次启动后生效；有待生效变化时，列表在对应插件上显示它，并提示重启。
+9. **生效时机可见。** 插件管理界面写明安装、卸载、升级、启用与禁用在下一次启动后生效；有待生效变化时，列表在对应插件上显示它，并提示重启；能立即重启时给“立即重启”（输出 12）。
 10. **显示名与问题。** 列表的每一项另带清单的显示名与说明（`displayName`、`description`，内置插件与没写的为空），以及服务端实例此刻的问题：入口激活失败（阶段、原因与错误消息）、入口受阻（原因与缺的服务）、贡献被拒（贡献点、贡献 id、原因与说明）。浏览器一侧的问题由各窗口经 `window.plugins.problems()` 查本窗口的（[`runtime.browser-host`](browser-host.md)）。插件页在 id 旁边写显示名、下面写说明（内置插件的名称与说明由插件页按界面语言给出），有问题的插件标出问题数并逐条列出原因（服务端的是打开页面时的快照，本窗口的随变化更新）；没有的不占位。作者装上插件后不开控制台就能看到“为什么没出现”。
 
 11. **上传的文件夹（planned）。** 插件页接受从系统拖入的一个文件夹，也提供“选择文件夹”（键盘与浏览器的入口，同一条路），页面把文件夹一次上传到上传暂存区，之后的预览、确认、安装与路径输入相同；预览的来源写“拖入的文件夹 <名字>（N 个文件，大小）”。
@@ -68,6 +68,12 @@ owners:
     - 上传 id 由服务端签发，只认本次运行内登记过的；`inspect`、`install` 的输入带 `path`（服务端上的文件夹）或 `upload`（上传 id）其中一个，两个都给或都不给以 `path-rejected` 拒绝；用不了的上传 id（不存在、已删、已过期）以 `path-rejected` 拒绝，详情说明上传已失效。上传交回之后只读：状态是“可用”或“使用中”（预览或安装正在读它）；使用中收到删除请求，等用完再删。
     - 页面在预览失败、取消、页面离开时请求删除，**已经发出安装请求的上传页面不再删**，由服务端在安装结束（成功或失败）时删。删除不存在的上传算成功。服务端另外每 10 分钟删掉 1 小时没有被用过的可用上传；第一次用到暂存区时清空整个目录（只跑一次）；删除失败只记诊断，留给下次清空。
     - 同时存在的上传至多 8 个，接收开始就占位；满了时淘汰最久没被用过的可用上传，没有可淘汰的才以 `upload-busy` 拒绝。服务端停止时取消正在接收的上传。
+
+12. **立即重启。** 列表的结果另带 `restart: {available, reason?}`：服务端有重启托管者（桌面壳、`nbook start`、开发服务，[`runtime.server-host`](server-host.md) 的“重启请求”）且不在安全模式时 `available` 为真；否则为假，`reason` 是 `not-supervised` 或 `safe-mode`。插件管理接口的 `restart({force})` 转给服务端的重启请求，权限同安装（只允许插件所有者）。
+    - 插件页在有待生效变化、且 `available` 为真时，在重启提示里给“立即重启”；安装成功后的提示里同样给。`available` 为假时不给按钮：没有托管者时写“重新启动 NeuroBook 后生效”，安全模式下沿用安全模式的提示。
+    - 点“立即重启”先不带 `force` 请求；得到 `work-running` 时弹确认框列出在跑的工作，按钮“仍然重启”“取消”，焦点默认在“取消”；选“仍然重启”带 `force` 再请求。
+    - 请求成功后按钮显示“正在重启”并禁用；服务端有序停止、托管者在原端口拉起新进程，窗口按 [`runtime.browser-host`](browser-host.md) 的规则自动重新加载，待生效的变化随新进程生效。
+    - 重启沿用原来的启动参数；重新拉起失败时窗口停在离线，原因由托管者报告（桌面壳的对话框、`nbook start` 的标准错误）。
 
 ## 状态与转换
 
@@ -107,7 +113,7 @@ owners:
 
 ## 失败与恢复
 
-插件管理接口的业务失败码。每个方法只返回自己的那一组：列表只有 `registry-failed`；预览与安装（输入 `{upload}` 时的失效按 `path-rejected`）是 `manifest-invalid`、`catalog-invalid`、`incompatible-engine`、`already-installed`、`uninstall-pending`、`path-rejected`、`entry-missing`、`copy-failed`、`registry-failed`；启用、禁用与卸载是 `builtin-fixed`、`not-installed`、`uninstall-pending`、`registry-failed`。
+插件管理接口的业务失败码。每个方法只返回自己的那一组：列表只有 `registry-failed`；预览与安装（输入 `{upload}` 时的失效按 `path-rejected`）是 `manifest-invalid`、`catalog-invalid`、`incompatible-engine`、`already-installed`、`uninstall-pending`、`path-rejected`、`entry-missing`、`copy-failed`、`registry-failed`；启用、禁用与卸载是 `builtin-fixed`、`not-installed`、`uninstall-pending`、`registry-failed`；重启是 `restart-unavailable`、`work-running`。
 
 | 码 | 含义 | 调用方怎么办 |
 |---|---|---|
@@ -127,6 +133,8 @@ owners:
 | `upload-malformed` | 上传请求体的分帧不对，或空请求体（planned；400） | 重试；反复出现是页面与服务端版本不一致 |
 | `upload-failed` | 上传写盘失败（planned；500） | 排除原因后重试 |
 | `registry-failed` | 插件登记表读不了、结构不符合，或写入失败（含拿不到写入锁）；本次操作没有生效，已复制的目录已删除 | 查看服务端诊断，排除原因后重试；登记表结构损坏时修复或移走它 |
+| `restart-unavailable` | 服务端不能重启：没有重启托管者，或在安全模式；详情带原因 | 手动重新启动 NeuroBook |
+| `work-running` | 有在跑的工作且请求没带 `force`；详情是在跑工作的汇总 | 确认后带 `force` 重试，或等工作结束 |
 
 - **登记表写入失败**：本次操作失败，已复制的目录删除，登记表与运行状态回到操作前。
 - **进程在安装、升级、卸载或启动时切换中途崩溃**：按上表的提交点恢复；登记表中没有记录的版本目录视为残留并删除；登记表指向的版本目录缺失或清单无效时，该插件以“清单无效”不登记，用户可以卸载。
@@ -163,9 +171,10 @@ owners:
 17. **消息目录。** 清单 `l10n` 列出的某份目录不是合法 JSON、叶子不是字符串或缺了源语言的目录时，预览与安装都得到 `catalog-invalid`，详情指出文件与键路径；`files` 没有包含 `locales/` 时预览通过、安装得到 `catalog-invalid`；两种情况都不留下安装目录与登记表记录。
 
 18. **上传的文件夹（planned）。** Given 一个已构建的示例插件文件夹（含一个 `node_modules` 子目录）；When 在插件页“选择文件夹”选它；Then 预览显示文件数与大小且没有 `node_modules` 里的文件，确认安装后列表显示“重启后安装”，暂存目录被删；拖入单个文件、压缩包、少了 `package.json` 的文件夹时给出对应提示、不上传；路径含 `..`、保留名或只差大小写的两个文件的上传被服务端拒绝并不留下上传；发出安装后立即关闭窗口，安装照常完成；上传请求中途断开，暂存区不留目录。
+19. **立即重启。** Given 由 `nbook start` 运行的 NeuroBook，已打开插件页；When 用命令行装一个插件，插件页出现待生效变化后点“立即重启”；Then 服务端换了进程、端口不变，窗口不经“服务端已重启”页自动重新加载，插件的贡献出现；有在跑的 Agent 时先出现确认框，选“取消”不重启；直接运行托管入口（不带 `--restart-supervised`）时插件页不给按钮。
 
 Smoke：示例外部插件完成场景 1、3、8、12、13，在真实服务端与 Chromium 上运行，使用临时 State Root（[测试与临时根合同](../../testing/README.md)）。
 
 ## 证据
 
-- 批准依据：消息目录的复制与 `catalog-invalid` 依据[《界面文字的消息目录》](../../proposals/i18n-message-catalogs.md)（2026-10-27 接受）；[可扩展应用平台设计](../../proposals/extensible-application-platform.md) P8 与 P11；[ADR 0022](../../adr/0022-extensible-platform-and-plugin-trust.md) 第 1、3、4 条；[ADR 0027](../../adr/0027-builtin-and-third-party-plugins-are-equal.md)；插件登记表文件名 `plugins.json`、复制范围与路径边界、拒绝同版本重装、允许降级并提示、各操作的提交点、插件管理限插件所有者、安全模式环境变量名、插件管理由内置插件 `nbook.plugins` 提供，由 [w00017 t28](../../../.agents/works/w00017-application-runtime-architecture/tasks/t28-platform-planned-specs/README.md) 选定，2026-09-30 开发者确认；这些值尚无实现验证，实现中可按实测修订，修订时同步本文；操作在下一次启动生效、热升级移至 `runtime.plugin-hot-plug`、重启生效的升级、内置插件列出但不能启停与卸载、产品版本，上传的文件夹（输出 11、上传接口、失败码 `upload-*`、场景 18，planned）由开发者 2026-11-17 在 [w00046 t16 的计划](../../../.agents/works/w00046-desktop-release/tasks/t16-plugin-drag-install/plan.md)中确认（上限与 nb-host 的转交改为流式）；由开发者 2026-10-17 在 [w00027 t01 实施计划](../../../.agents/works/w00027-plugin-platform/tasks/t01-requirements/plan.md) 中确认。
+- 批准依据：消息目录的复制与 `catalog-invalid` 依据[《界面文字的消息目录》](../../proposals/i18n-message-catalogs.md)（2026-10-27 接受）；[可扩展应用平台设计](../../proposals/extensible-application-platform.md) P8 与 P11；[ADR 0022](../../adr/0022-extensible-platform-and-plugin-trust.md) 第 1、3、4 条；[ADR 0027](../../adr/0027-builtin-and-third-party-plugins-are-equal.md)；插件登记表文件名 `plugins.json`、复制范围与路径边界、拒绝同版本重装、允许降级并提示、各操作的提交点、插件管理限插件所有者、安全模式环境变量名、插件管理由内置插件 `nbook.plugins` 提供，由 [w00017 t28](../../../.agents/works/w00017-application-runtime-architecture/tasks/t28-platform-planned-specs/README.md) 选定，2026-09-30 开发者确认；这些值尚无实现验证，实现中可按实测修订，修订时同步本文；操作在下一次启动生效、热升级移至 `runtime.plugin-hot-plug`、重启生效的升级、内置插件列出但不能启停与卸载、产品版本，上传的文件夹（输出 11、上传接口、失败码 `upload-*`、场景 18，planned）由开发者 2026-11-17 在 [w00046 t16 的计划](../../../.agents/works/w00046-desktop-release/tasks/t16-plugin-drag-install/plan.md)中确认（上限与 nb-host 的转交改为流式）；由开发者 2026-10-17 在 [w00027 t01 实施计划](../../../.agents/works/w00027-plugin-platform/tasks/t01-requirements/plan.md) 中确认。立即重启（输出 12、失败码 `restart-unavailable`、`work-running`、场景 19）依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。
