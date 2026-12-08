@@ -55,7 +55,7 @@ describe.each([...FIXTURE_SOURCES])("从夹具 %s 升级", (source) => {
     it("迁移之后 bots/ 下的每个文件与夹具逐字节相同，user/bots 不在，目录残留改名，账本记 applied", async () => {
         const {stateRoot, fixture} = await stateRootFrom(source);
         const outcome = await migrateStateRoot({stateRoot, version: "9.9.9", report: () => undefined});
-        expect(outcome).toMatchObject({ok: true, applied: [ID]});
+        expect(outcome).toMatchObject({ok: true, applied: expect.arrayContaining([ID])});
 
         // 旧位置：user/bots 不在（user 目录本身可以在）。
         expect(await readdir(join(stateRoot, "user"))).not.toContain("bots");
@@ -67,7 +67,7 @@ describe.each([...FIXTURE_SOURCES])("从夹具 %s 升级", (source) => {
         await expect(lstat(join(stateRoot, "bots", "lyra", RESIDUE))).rejects.toMatchObject({code: "ENOENT"});
 
         const ledger = JSON.parse(await readFile(join(stateRoot, "state-migrations.json"), "utf8")) as {migrations: Array<{id: string; state: string}>};
-        expect(ledger.migrations.map(({id, state}) => ({id, state}))).toEqual([{id: ID, state: "applied"}]);
+        expect(ledger.migrations.map(({id, state}) => ({id, state}))).toEqual([{id: ID, state: "applied"}, {id: "0002-plugin-registry-origin", state: "applied"}]);
     });
 
     it("再跑一遍不改状态根里的一个字节（含账本与迁移日志）", async () => {

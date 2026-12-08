@@ -173,7 +173,8 @@ async function applyPending(
                 delete plugins[id];
                 done.push(() => info("plugins.uninstall.completed", `已卸载 ${id}`, {id, version: entry.version}));
             } else if (entry.pendingVersion !== null) {
-                plugins[id] = {...entry, version: entry.pendingVersion, pendingVersion: null};
+                // 指纹跟着版本走：待切换版本的指纹变成当前版本的（迁移时已有待切换版本的那一项，它是 null）。
+                plugins[id] = {...entry, version: entry.pendingVersion, pendingVersion: null, contentHash: entry.pendingContentHash, pendingContentHash: null};
                 done.push(() => info("plugins.upgrade.switched", `${id} 已切换到 ${entry.pendingVersion}`, {id, from: entry.version, to: entry.pendingVersion}));
             }
         }
@@ -269,7 +270,7 @@ export async function previewInstalledPlugins(options: PrepareOptions): Promise<
     const plugins: StartupPlugin[] = [];
     for (const [id, entry] of Object.entries(read.record.plugins)) {
         if (entry.state === "uninstalling") continue;
-        plugins.push(await startupPlugin(options, id, entry.pendingVersion === null ? entry : {...entry, version: entry.pendingVersion, pendingVersion: null}));
+        plugins.push(await startupPlugin(options, id, entry.pendingVersion === null ? entry : {...entry, version: entry.pendingVersion, pendingVersion: null, contentHash: entry.pendingContentHash, pendingContentHash: null}));
     }
     return {safeMode: options.safeMode, registryProblem: null, plugins: plugins.sort(byId)};
 }

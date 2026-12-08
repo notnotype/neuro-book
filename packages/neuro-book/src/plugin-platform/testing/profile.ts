@@ -13,7 +13,7 @@ export const ACME_PROFILE: PlatformProfile = {
     productName: "Acme",
     productVersion: "0.1.0",
     pluginApiSince: "0.1.0",
-    registrySchema: "acme.plugins/v1",
+    registrySchema: "acme.plugins/v2",
     packageSchema: "acme.plugin-package/v1",
     packageInfoFile: "acme-plugin.json",
     packageExtension: ".acme.zip",

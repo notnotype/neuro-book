@@ -20,6 +20,7 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
 import type {InstallFailureCode, InstallPreview, ManageFailureCode, PendingChange, PluginFailureCode, InventoryList, PluginListEntry, PluginListItem, PluginProblem} from "nbook/plugin-platform/shared/types";
+import type {Origin} from "nbook/plugin-platform/shared/origin";
 import type {PlatformProfile} from "nbook/plugin-platform/shared/profile";
 import {compareVersions, engineAccepts, engineMismatch} from "nbook/plugin-platform/shared/versions";
 
@@ -30,7 +31,7 @@ import {assertHeld, brief, byId, isLink, LockLost, ownedPath, readRecord, STAGIN
 import type {PluginRecord, RecordEntry} from "./record";
 import {blockedAfter} from "./preview";
 import type {StartupPlugins} from "./startup";
-import {installedManifest, missingEntries} from "./version-dir";
+import {directoryDigest, installedManifest, missingEntries} from "./version-dir";
 
 export type InventoryFailure<Code extends PluginFailureCode = PluginFailureCode> = {readonly ok: false; readonly code: Code; readonly detail: string; readonly problems?: ReadonlyArray<string>};
 export type InventoryResult<T, Code extends PluginFailureCode = PluginFailureCode> = {readonly ok: true; readonly value: T} | InventoryFailure<Code>;
@@ -220,6 +221,8 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
         const prepared = await prepare(sourcePath);
         if (!prepared.ok) return prepared;
         const {source, manifest, raw, files} = prepared.value;
+        // 缺省来源：本地文件夹。带来源的安装（下载、插件包）由后续切片的 `install` 参数给出。
+        const origin: Origin = {kind: "local", path: source, file: false};
 
         const staging = join(root, STAGING_DIR, randomUUID());
         try {
@@ -240,7 +243,7 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
             // 安装源里的目录 prepare 已查过；这里查复制范围（`files` 漏了目录文件时只有这里发现）。
             const catalogs = await catalogProblemsIn(staging, manifest);
             if (catalogs.length > 0) return catalogFailure(catalogs);
-            return await commit(manifest.id, manifest.version, staging);
+            return await commit(manifest.id, manifest.version, staging, origin);
         } catch (error) {
             options.record({level: "error", event: "plugins.install.failed", message: `安装 ${manifest.id}@${manifest.version} 失败`, error});
             return failure("copy-failed", `安装失败：${brief(error)}`);
@@ -256,7 +259,15 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
      * 持锁提交：再核对一次、改名进安装目录、写登记表，提交之后在同一把锁里删除被取代的待切换版本。每一步删改之前核对仍
      * 持有锁；失去锁之后什么都不再删：接管者可能已经提交了同名目录，留下的残留由下次启动的回收处理。
      */
-    async function commit(id: string, version: string, staging: string): Promise<InventoryResult<PluginListItem, InstallFailureCode>> {
+    async function commit(id: string, version: string, staging: string, origin: Origin): Promise<InventoryResult<PluginListItem, InstallFailureCode>> {
+        // 指纹在准备目录上算（改名之前），记下的就是复制范围的真实内容；不放进写入锁里，免得大插件的逐块读拖长持锁时间。
+        // 准备目录有自己的锁，别的进程不会回收它。
+        let contentHash: string;
+        try {
+            contentHash = await directoryDigest(staging);
+        } catch (error) {
+            return failure("copy-failed", `计算安装目录的指纹失败：${brief(error)}`);
+        }
         const locked = await withRecordLock(root, reportLock, async (lock): Promise<InventoryResult<PluginListItem, InstallFailureCode>> => {
             const read = await readRecord(root, options.profile);
             if (!read.ok) return failure("registry-failed", read.detail);
@@ -278,9 +289,10 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
                 if (error instanceof LockLost) return failure("registry-failed", error.message);
                 return failure("copy-failed", `移入安装目录失败：${brief(error)}`);
             }
+            // `origin` 与 `pinned` 属于目标版本：这次安装的版本就是目标，所以升级时也换成这次的。
             const entry: RecordEntry = existing === undefined
-                ? {version, pendingVersion: null, state: "enabled", deleteData: false}
-                : {...existing, pendingVersion: version};
+                ? {version, pendingVersion: null, state: "enabled", deleteData: false, origin, pinned: false, contentHash, pendingContentHash: null, extra: null}
+                : {...existing, pendingVersion: version, origin, pinned: false, pendingContentHash: contentHash};
             try {
                 await writeRecord(root, {...read.record, plugins: {...read.record.plugins, [id]: entry}}, lock);
             } catch (error) {

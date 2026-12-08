@@ -5,6 +5,7 @@
  */
 
 import {botsOutOfUser} from "./0001-bots-out-of-user";
+import {pluginRegistryV2} from "./0002-plugin-registry-origin";
 import type {StateMigration} from "./runner";
 
-export const STATE_MIGRATIONS: ReadonlyArray<StateMigration> = [botsOutOfUser];
+export const STATE_MIGRATIONS: ReadonlyArray<StateMigration> = [botsOutOfUser, pluginRegistryV2];

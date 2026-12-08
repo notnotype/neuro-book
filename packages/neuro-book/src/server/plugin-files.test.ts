@@ -108,7 +108,7 @@ describe("插件文件端点", () => {
         }
         const plain = await rawGet(`${prefix}../../../../plugins.json`);
         expect(plain.status).not.toBe(200);
-        expect(plain.body).not.toContain("nbook.plugins/v1");
+        expect(plain.body).not.toContain("nbook.plugins/v2");
     });
 
     it("摘要不是当前的、插件没有登记、文件不存在或是目录、经过符号链接：404，不缓存", async () => {

@@ -457,16 +457,16 @@ describe("0001 在清单里经运行器跑", () => {
     const run1 = (root: string) => migrateStateRoot({stateRoot: root, version: VERSION, report: () => undefined});
 
     it("产品清单的第一条就是它", () => {
-        expect(STATE_MIGRATIONS.map((migration) => migration.id)).toEqual([ID]);
+        expect(STATE_MIGRATIONS[0]?.id).toBe(ID);
     });
 
     it("旧布局：账本 applied、数据搬过去；再启动一次账本、日志与数据一个字节都不变", async () => {
         const {root} = await nextRoot();
         await lay(root, {...OLD_LAYOUT, "user/bots/lyra/avatar-user.png/inside.txt": "残留"});
         const first = await run1(root);
-        expect(first).toMatchObject({ok: true, applied: [ID]});
+        expect(first).toMatchObject({ok: true, applied: expect.arrayContaining([ID])});
         const ledger = JSON.parse(await readFile(join(root, "state-migrations.json"), "utf8")) as {migrations: Array<{id: string; state: string}>};
-        expect(ledger.migrations.map(({id, state}) => ({id, state}))).toEqual([{id: ID, state: "applied"}]);
+        expect(ledger.migrations.map(({id, state}) => ({id, state}))).toEqual([{id: ID, state: "applied"}, {id: "0002-plugin-registry-origin", state: "applied"}]);
         expect(await kindOf(join(root, "user", "bots"))).toBeNull();
         const once = await snapshot(root);
         expect(await run1(root)).toMatchObject({ok: true, applied: []});
@@ -475,7 +475,7 @@ describe("0001 在清单里经运行器跑", () => {
 
     it("全新状态根：账本里是 applied，没有 bots 也没有 user/bots", async () => {
         const {root} = await nextRoot();
-        expect(await run1(root)).toMatchObject({ok: true, applied: [ID]});
+        expect(await run1(root)).toMatchObject({ok: true, applied: expect.arrayContaining([ID])});
         expect(await kindOf(join(root, "bots"))).toBeNull();
         expect(await kindOf(join(root, "user"))).toBeNull();
     });
@@ -492,7 +492,7 @@ describe("0001 在清单里经运行器跑", () => {
         expect(await snapshot(join(root, "user"))).toEqual(before);
         expect(await snapshot(join(root, "bots"))).toEqual(beforeBots);
         await rm(join(root, "bots"), {recursive: true});
-        expect(await run1(root)).toMatchObject({ok: true, applied: [ID]});
+        expect(await run1(root)).toMatchObject({ok: true, applied: expect.arrayContaining([ID])});
         expect(await readFile(join(root, "bots", "lyra", "persona.md"), "utf8")).toBe("旧版人设");
     });
 
@@ -501,7 +501,7 @@ describe("0001 在清单里经运行器跑", () => {
         await lay(root, {"user/bots/lyra/avatar-user.png/inside.txt": "残留"});
         await realRename(join(root, "user", "bots"), join(root, "bots"));
         await writeFile(join(root, "state-migrations.json"), `${JSON.stringify({schema: 1, writtenBy: VERSION, migrations: [{id: ID, state: "running", version: VERSION, at: "2026-12-07T00:00:00.000Z"}]})}\n`);
-        expect(await run1(root)).toMatchObject({ok: true, applied: [ID]});
+        expect(await run1(root)).toMatchObject({ok: true, applied: expect.arrayContaining([ID])});
         expect(await readFile(join(root, "bots", "lyra", "avatar-user-png.moved", "inside.txt"), "utf8")).toBe("残留");
         expect(await kindOf(join(root, "bots", "lyra", "avatar-user.png"))).toBeNull();
     });
