@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 4 轮：故事编排可交互原型</title>
+<title>第 5 轮：章节编排的排法与视角</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -18,62 +18,65 @@ section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--lin
 .stack { display: grid; gap: 16px; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } }
-.narrow { max-width: 590px; }
 .cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
 .cand { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand .shot + .shot { margin-top: 10px; }
+.cand table { margin-top: 10px; font-size: 14px; }
+.narrow { max-width: 300px; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-weight: 600; white-space: nowrap; }
-.cand table { font-size: 14px; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
-<h1>第 4 轮：故事编排可交互原型</h1>
+<h1>第 5 轮：章节编排的排法与视角</h1>
 
-<section data-nbdev-question="r4-workbench" data-nbdev-type="confirm" data-nbdev-label="故事编排按这版原型的方向做">
-  <h2>故事编排按这版原型的方向做？</h2>
-  <p class="rec"><strong>推荐同意：主路径都能点通（选中看因果链、搜着接前因、场景里记一拍、拍板把设想转成计划、收编零散拍、切世界线、撤销），数据真的会变；细处可以在 Lab 里试着用，再逐条提。</strong></p>
-  <div class="stack">
-    <img class="shot" src="r4/wide.webp" alt="在看第 4 章：顶部全书章序标尺，前后章收进边缘槽，右侧未排章与设想">
-    <img class="shot" src="r4/selected.webp" alt="选中家长会上的旧部下：因果链亮起，底部是全书因果链条">
-    <div class="pair">
-      <img class="shot" src="r4/cause-picker.webp" alt="给便利店接前因：搜索场景，标出跨世界线与将构成倒置">
-      <img class="shot" src="r4/decide.webp" alt="拍板星瑾怎么认出哥哥：选候选、排入章节与主泳道">
-      <img class="shot" src="r4/inbox.webp" alt="待收编抽屉：零散拍指派章节、放进场景、标日常、合并成场景">
-      <img class="shot" src="r4/world-main.webp" alt="切到主线：只在重来的那个晚上的场景淡显">
+<section data-nbdev-question="r5-arrange" data-nbdev-type="confirm" data-nbdev-label="章节编排按这版原型的方向做">
+  <h2>章节编排按这版原型的方向做？</h2>
+  <p class="rec"><strong>推荐同意：讲述顺序是主轴，读下来就是正文的顺序；选中一场时同屏的前因、后果亮起，远处的写成“← 第 105 章 …”可以预览、跳过去再返回，图上没有常驻的因果线；没讲进正文的拍默认收着。</strong></p>
+  <div class="pair">
+    <img class="shot" src="r5/v-selected.webp" alt="纵向，选中家长会上的旧部下：同章的前因后果亮起，远处的写在卡片底与底部条里">
+    <img class="shot" src="r5/long-h-selected.webp" alt="200 章长篇横向，选中铭文里的第二个名字：卡片底列出第 105、136 章的远处前因后果，标尺上亮出它们所在的章">
+  </div>
+</section>
+
+<section data-nbdev-question="r5-layouts" data-nbdev-type="multi" data-nbdev-recommend="h-single,h-lanes,v-rail" data-nbdev-label="章节编排保留哪几种排法">
+  <h2>章节编排保留哪几种排法？</h2>
+  <p class="rec"><strong>推荐留横向单轴（宽屏默认）、横向多视角、纵向细轨（编辑区窄时）：横向单轴一屏看三四章、拍照常展开，挪场景跨章最顺手；横向多视角专看切镜节奏和视角的开始、退役；窄到放不下横向时，细轨只占左边约 70 像素还留着视角。纵向多视角要么把卡片挤到 212 像素，要么定宽后把场景横向挤出屏幕（最后一张图里第 4 章的第一场就在屏外）。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="h-single" data-nbdev-label="横向单轴">
+      <h3>横向单轴</h3>
+      <img class="shot" src="r5/h-single.webp" alt="横向单轴：每章一列，章内场景从上往下，章与章左右相接">
+    </div>
+    <div class="cand" data-nbdev-option="h-lanes" data-nbdev-label="横向多视角">
+      <h3>横向多视角</h3>
+      <img class="shot" src="r5/h-lanes.webp" alt="横向多视角：每个视角一行，场景从左往右一场一格，切镜是跨行的连线">
+    </div>
+    <div class="cand" data-nbdev-option="v-rail" data-nbdev-label="纵向细轨">
+      <h3>纵向细轨</h3>
+      <img class="shot" src="r5/v-rail.webp" alt="纵向细轨：左边每个视角一条细线，场景落在自己视角的线上，新开是双圈、退役是断头">
+      <img class="shot narrow" src="r5/v-rail-590.webp" alt="编辑区约 590 宽时的细轨">
+    </div>
+    <div class="cand" data-nbdev-option="v-single" data-nbdev-label="纵向单轴">
+      <h3>纵向单轴</h3>
+      <img class="shot" src="r5/v-single.webp" alt="纵向单轴：一列讲述流，换视角处一条“切至”分隔">
+    </div>
+    <div class="cand" data-nbdev-option="v-lanes" data-nbdev-label="纵向多视角（定宽、横向滚动）">
+      <h3>纵向多视角（定宽、横向滚动）</h3>
+      <img class="shot" src="r5/v-lanes-scroll.webp" alt="纵向多视角定宽：每个视角一列，列放不下时横向滚动，第 4 章第一场所在的学校一列在屏外">
     </div>
   </div>
 </section>
 
-<section data-nbdev-question="r4-medium" data-nbdev-type="confirm" data-nbdev-label="编辑区约 590 宽时按当前章单栏">
-  <h2>编辑区约 590 宽时按当前章单栏？</h2>
-  <p class="rec"><strong>推荐同意：只留当前章，剧情线成分隔头，前因、后果挂在场景上下，顶上翻章、标尺与倒置、待收编、设想三个数。</strong></p>
-  <img class="shot narrow" src="r4/medium.webp" alt="编辑区约 590 宽：第 4 章单栏">
-</section>
-
-<section data-nbdev-question="r4-inbox" data-nbdev-type="single" data-nbdev-recommend="loose">
-  <h2>待收编的数字数什么？</h2>
-  <p class="rec"><strong>推荐 A（原型就是这样做的）：写到第 200 章时，刚写的十几章都还没有后果，把悬尾算进来数字会常年挂着一大串；只数没归场景的拍，倒置另有一个警示数。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="loose" data-nbdev-label="A 只数没归场景的拍">
-      <h3>A 只数没归场景的拍</h3>
-      <table>
-        <tr><th>待收编（计数）</th><td>没归场景的拍</td></tr>
-        <tr><th>倒置（计数）</th><td>顶栏单独一个警示数</td></tr>
-        <tr><th>场景上的标记</th><td>未接因、悬尾，不计数</td></tr>
-      </table>
-    </div>
-    <div class="cand" data-nbdev-option="all" data-nbdev-label="B 照旧：未接因、无根、悬尾都算">
-      <h3>B 照旧：未接因、无根、悬尾都算</h3>
-      <table>
-        <tr><th>待收编（计数）</th><td>没归场景的拍，加未接因、无根、悬尾的场景</td></tr>
-        <tr><th>倒置（计数）</th><td>同左</td></tr>
-        <tr><th>场景上的标记</th><td>同左</td></tr>
-      </table>
-    </div>
+<section data-nbdev-question="r5-pov" data-nbdev-type="confirm" data-nbdev-label="视角加进剧情模型">
+  <h2>视角加进剧情模型？</h2>
+  <p class="rec"><strong>推荐同意：视角是作者自己命名的叙事轴，一场一个，有开始和退役；横向多视角和细轨都靠它画出切镜、开始和退役。200 章样本有 38 个视角，同时只占 5 行，白塔议会退役后让出的一行由东宫暗卫接着用。不想管视角的作品不建视角，就是单轴。</strong></p>
+  <div class="pair">
+    <img class="shot" src="r5/long-h-lanes.webp" alt="200 章横向多视角：第 119 章白塔议会退役，第 121 章东宫暗卫在同一行新开">
+    <img class="shot" src="r5/long-v-rail.webp" alt="200 章纵向细轨：同一处的退役断头与新开双圈">
   </div>
 </section>
 
@@ -81,14 +84,13 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <h2>原型里 Gemini 自己定的做法</h2>
   <table>
     <tr><th>做法</th><th>理由</th></tr>
-    <tr><td>顶部一条全书章序标尺，框出当前窗口，可拖动跳章；选中时标出前因、后果所在的章</td><td>几百章时不用横着翻</td></tr>
-    <tr><td>选中一场时，底部停一条单行的全书因果链条，点节点先预览再跳；跳过去后顶栏给“返回第 N 章”</td><td>查一次远处的前因不丢写作现场</td></tr>
-    <tr><td>接前因两条路：视野内拖锚点连线；远的按 L 搜索，标出“跨世界线”“将构成倒置”</td><td>近拖远搜</td></tr>
-    <tr><td>记一拍三处：场景里、本章零散拍行、顶栏速记（可写 @4 落到第 4 章）</td><td>闪过的半句话先记下</td></tr>
-    <tr><td>拍板时没选中的候选折进“已弃备选”，可以重拾</td><td>几十章后常把当初放弃的分支改头换面捡回来</td></tr>
-    <tr><td>场景卡合拢时留一行摘要；选中别章的场景只亮链、不展开拍</td><td>扫图时看得懂，点击查链时画面不跳</td></tr>
-    <tr><td>编辑区 1140 以下设想栏收成抽屉，800 以下当前章单栏</td><td>中等宽度时把宽度让给章</td></tr>
-    <tr><td>撤销与重做（Ctrl+Z），点泳道头可单线聚焦</td><td>编排时常试着挪</td></tr>
+    <tr><td>横向时章列定宽约 344 像素，列内各自纵向滚动</td><td>长章不把相邻短章拖出大片空白，章头始终在一条线上</td></tr>
+    <tr><td>普通滚轮只在没有纵向可滚时才横着走；触控板横扫、Shift 加滚轮、拖标尺总能横着走</td><td>不劫持正常的纵向阅读</td></tr>
+    <tr><td>横向多视角的卡片收成标题、一行摘要和拍数，选中时展开拍</td><td>一屏能看到退役那场、当前章全部场景和下一章新开那场</td></tr>
+    <tr><td>细轨同时超过 6 条时，多出的并成一条虚线，点开再展开</td><td>极端的群像章不把卡片挤窄</td></tr>
+    <tr><td>同章切镜画实线，跨章承接画虚线并标“承上章”</td><td>分开章内的蒙太奇和章首接上一章</td></tr>
+    <tr><td>编辑区 780 宽以下横向自动退成纵向，拉宽后恢复</td><td>590 宽时横向只露一章半</td></tr>
+    <tr><td>待收编只数没归场景的拍（沿用第 4 轮原型，r4-inbox 的 A）</td><td>写到后面时悬尾常年挂着，数字失去意义</td></tr>
   </table>
 </section>
 
@@ -96,12 +98,13 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <h2>原型暴露的模型缺口（写 Spec 时处理）</h2>
   <table>
     <tr><th>缺口</th><th>例子</th></tr>
-    <tr><td>确定度记在场景还是拍上</td><td>跨章场景“前段已发生、后段计划”要两者都能表达</td></tr>
-    <tr><td>多层分叉</td><td>从“重来的那个晚上”再分出一条线时，哪些场景共用要按分叉点推出，不能用一个布尔值</td></tr>
-    <tr><td>跨世界线的前因缺原因</td><td>“记得那句话”是记忆带过去，还是道具留下来</td></tr>
-    <tr><td>跨章场景在各章里的顺序</td><td>一场戏跨第 4、5 章，第 5 章里它排在哪</td></tr>
-    <tr><td>决策挂哪条世界线、到期章要结构化、改判能撤回</td><td>同一个问题在两条线上拍板不同</td></tr>
-    <tr><td>空场景</td><td>先占住第 6 章、还没拆拍的场景，现在会掉进未排章</td></tr>
+    <tr><td>视角的休眠与复出</td><td>某个角色消失 60 章后回归：拉一条连续区间白占 60 章的行，拆成两个视角又割裂归属</td></tr>
+    <tr><td>开始、退役记在章上还是场景上</td><td>记在章上时，同章重排或补插一场，新开、退役的落点会漂</td></tr>
+    <tr><td>声明的起止与实际出场两种口径</td><td>魔法少女部声明前史开始，但前史与第 5 章全是暗拍；收起暗拍后，第 1 到 5 章已画出它的线，第 6 章又标“新开”</td></tr>
+    <tr><td>退役与跨章场景的约束</td><td>视角在第 120 章退役，又把它的一场的一拍拖到第 122 章：自动延后退役，还是告警</td></tr>
+    <tr><td>场景内换视角</td><td>高潮戏在相邻两拍之间快速切视角，一场一个视角表达不了</td></tr>
+    <tr><td>视角与世界线</td><td>某视角在分支世界线里提前退役，在主线仍在</td></tr>
+    <tr><td>视角与条目的关联</td><td>“街区夜路”这类不是人物的视角，与可选关联到角色、地点的视角怎么分；条目改名或合并时跟着变</td></tr>
   </table>
 </section>
 
@@ -110,8 +113,9 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <ol class="decided">
     <li>重新出稿再评审，范围从 t48 的全部前端扩大到剧情模型一起改（12-07、12-08）</li>
     <li>剧情模型按第 2 轮草图：剧情线独立、场景与拍两级、场景可以跨章、前因可以跨世界线、确定度分已发生、计划、设想；互斥的设想就是一条待定决策（12-08）</li>
-    <li>故事编排与因果网是同一张图；以“在看”那一章为中心，远处的章收起，只有当前章展开拍；泳道按剧情线，世界线一次看一条（12-08）</li>
-    <li>第 3 轮主会话画的静态稿不用：只有外观、没考虑 UX；改由 Gemini 画可交互原型（12-08）</li>
+    <li>第 3 轮主会话画的静态稿不用；可交互原型交 Gemini 画（12-08）</li>
+    <li>第 4 轮的泳道按剧情线不对：改成章节编排，讲述顺序是主轴、另一轴是视角，因果挂在讲述流上，因果网的编辑另做一个视图（12-08）</li>
+    <li>视角是作者自己命名的叙事轴，一场一个；章节编排里没讲进正文的拍默认收着；剧情线保留（12-08）</li>
   </ol>
 </section>
 </main>
