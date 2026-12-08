@@ -338,16 +338,15 @@ watch([editProvider, editModel], ([provider, model]) => {
 
 const editWindow = ref<InstanceType<typeof ModelEditDialog> | null>(null);
 /**
- * 窗口只有一个实例，同一时刻编辑一个模型：再点同一个模型只把窗口提到最上；点了别的模型而当前草稿有改动时也只提到最上、不换内容
- * （要换，用户先存或放弃）；没有改动才换到新模型。
+ * 窗口只有一个实例，同一时刻编辑一个模型（FloatingWindow.md 的“一个对象一个窗口”）：先把窗口提到最上；再点同一个模型不换；
+ * 点了别的模型，当前草稿有改动就先问“放弃没保存的修改？”，答“放弃”才换（没有改动直接换）。
  */
-function openEdit(provider: string, model: string | null): void {
+async function openEdit(provider: string, model: string | null): Promise<void> {
     const open = editTarget.value;
     if (open !== null) {
-        if ((open.provider === provider && open.model === model) || editWindow.value?.dirty === true) {
-            editWindow.value?.raise();
-            return;
-        }
+        editWindow.value?.raise();
+        if (open.provider === provider && open.model === model) return;
+        if (!(await (editWindow.value?.confirmDiscard() ?? Promise.resolve(true)))) return;
     }
     editError.value = "";
     editTarget.value = {provider, model};
@@ -397,13 +396,14 @@ async function loadCandidates(provider: SnapshotProvider): Promise<void> {
 const manageOpenedWith = ref<readonly string[]>([]);
 
 /**
- * 窗口只有一个实例，同一时刻管理一家：再点同一家只把窗口提到最上；点了别家而当前有没提交的加减时也只提到最上、不换内容
- * （要换，用户先完成或放弃）；没有改动才换到新的一家。
+ * 窗口只有一个实例，同一时刻管理一家：先把窗口提到最上；再点同一家不换；点了别家，有没提交的加减就先问“放弃没保存的修改？”，
+ * 答“放弃”才换（没有改动直接换）。
  */
-function openManage(provider: SnapshotProvider): void {
-    if (managing.value && (manageId.value === provider.id || manageWindow.value?.dirty === true)) {
+async function openManage(provider: SnapshotProvider): Promise<void> {
+    if (managing.value) {
         manageWindow.value?.raise();
-        return;
+        if (manageId.value === provider.id) return;
+        if (!(await (manageWindow.value?.confirmDiscard() ?? Promise.resolve(true)))) return;
     }
     manageId.value = provider.id;
     manageOpenedWith.value = props.store.rowsOf(provider.id).rows.map((model) => model.id);
@@ -608,9 +608,9 @@ function focusVisible(selectors: readonly string[]): void {
                         @adopt="(api, connection) => adoptApi(current!, api, connection)"
                         @cancel-checks="store.cancel(current!.id)"
                         @cancel-check="(id) => store.cancel(current!.id, id)"
-                        @edit-model="(id) => openEdit(current!.id, id)"
-                        @add-model="openEdit(current!.id, null)"
-                        @manage="openManage(current!)"
+                        @edit-model="(id) => void openEdit(current!.id, id)"
+                        @add-model="void openEdit(current!.id, null)"
+                        @manage="void openManage(current!)"
                         :source-error="sourceErrors.get(current.id) ?? ''"
                         @refresh-source="refreshSource(current!)"
                     />

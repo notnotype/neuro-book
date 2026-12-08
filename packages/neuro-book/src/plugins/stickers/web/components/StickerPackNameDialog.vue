@@ -37,7 +37,7 @@ watch(() => props.open, (open) => {
 const dirty = computed(() => folder.value !== initialFolder.value || title.value !== "");
 const frame = ref<InstanceType<typeof FloatingWindow> | null>(null);
 /** 宿主在同一个对象上再点新建或改名时把已开着的窗口提到最上；`dirty` 给宿主判断换对象前要不要先问。 */
-defineExpose({raise: () => frame.value?.raise(), dirty});
+defineExpose({raise: () => frame.value?.raise(), confirmDiscard: (): Promise<boolean> => frame.value?.confirmDiscard() ?? Promise.resolve(true), dirty});
 
 const field = ref<HTMLElement | null>(null);
 watch(() => props.status, (status) => {

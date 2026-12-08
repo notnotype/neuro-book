@@ -128,24 +128,22 @@ const tokenOf = (id: string): string | null => (props.detail !== null && props.d
 const nameDialog = ref({open: false, mode: "create" as "create" | "rename", id: null as string | null, current: "", busy: false, status: "", usage: undefined as readonly string[] | null | undefined, token: null as string | null});
 const nameWindow = ref<InstanceType<typeof StickerPackNameDialog> | null>(null);
 /**
- * 窗口只有一个实例，同一时刻处理一个对象（新建，或改某一个包的名）：再点同一个只把窗口提到最上；点了另一个而当前草稿有改动时也
- * 只提到最上、不换内容（要换，用户先提交或放弃）；没有改动才换到新的。
+ * 窗口只有一个实例，同一时刻处理一个对象（新建，或改某一个包的名）：先把窗口提到最上；再点同一个不换；点了另一个，当前草稿有改动
+ * 就先问“放弃没保存的修改？”，答“放弃”才换（没有改动直接换）。返回能不能换成新的。
  */
-function keepOpenWindow(mode: "create" | "rename", id: string | null): boolean {
-    if (!nameDialog.value.open) return false;
-    if (nameDialog.value.mode === mode && nameDialog.value.id === id || nameWindow.value?.dirty === true) {
-        nameWindow.value?.raise();
-        return true;
-    }
-    return false;
+async function mayReplace(mode: "create" | "rename", id: string | null): Promise<boolean> {
+    if (!nameDialog.value.open) return true;
+    nameWindow.value?.raise();
+    if (nameDialog.value.mode === mode && nameDialog.value.id === id) return false;
+    return (await nameWindow.value?.confirmDiscard()) ?? true;
 }
-function openCreate(): void {
-    if (keepOpenWindow("create", null)) return;
+async function openCreate(): Promise<void> {
+    if (!(await mayReplace("create", null))) return;
     nameDialog.value = {open: true, mode: "create", id: null, current: "", busy: false, status: "", usage: undefined, token: null};
 }
-function openRename(): void {
+async function openRename(): Promise<void> {
     const id = props.selected;
-    if (id === null || keepOpenWindow("rename", id)) return;
+    if (id === null || !(await mayReplace("rename", id))) return;
     nameDialog.value = {open: true, mode: "rename", id, current: current.value?.folder ?? "", busy: false, status: "", usage: undefined, token: tokenOf(id)};
     void props.allowlistUsage(id).then((names) => {
         if (nameDialog.value.open && nameDialog.value.id === id) nameDialog.value = {...nameDialog.value, usage: names};
@@ -369,7 +367,7 @@ const problemText = computed(() => {
 function onMenu(id: string): void {
     if (props.selected === null) return;
     if (id === "reveal") emit("reveal", props.selected);
-    else if (id === "rename") openRename();
+    else if (id === "rename") void openRename();
     else if (id === "delete") askRemovePack();
 }
 const pickerOptions = computed(() => props.packs.map((pack) => ({value: pack.id, label: pack.title, description: String(pack.count)})));
@@ -390,16 +388,16 @@ const uploadsHere = computed(() => props.uploads.filter((upload) => upload.packI
         <template v-else>
             <EmptyState v-if="packs.length === 0" class="sticker-page__empty" icon-class="i-lucide-sticker" :title="text('page.emptyTitle')" data-sticker-empty-page>
                 <div class="sticker-page__empty-actions">
-                    <Button variant="primary" size="sm" icon-class="i-lucide-plus" data-sticker-create @click="openCreate">{{ text("rail.new") }}</Button>
+                    <Button variant="primary" size="sm" icon-class="i-lucide-plus" data-sticker-create @click="void openCreate()">{{ text("rail.new") }}</Button>
                     <Button size="sm" variant="secondary" icon-class="i-lucide-file-up" data-sticker-import @click="chooseZip">{{ text("rail.import") }}</Button>
                 </div>
             </EmptyState>
             <div v-else class="sticker-page__split">
-                <StickerPackRail class="sticker-page__rail" :groups="groups" :current="selected" @select="(id: string) => emit('select', id)" @create="openCreate" @import="chooseZip" />
+                <StickerPackRail class="sticker-page__rail" :groups="groups" :current="selected" @select="(id: string) => emit('select', id)" @create="void openCreate()" @import="chooseZip" />
                 <div class="sticker-main">
                     <div class="sticker-main__picker">
                         <Select :model-value="selected ?? ''" :options="pickerOptions" size="sm" :aria-label="text('rail.label')" data-sticker-picker @update:model-value="(id: string) => emit('select', id)" />
-                        <IconButton size="sm" icon-class="i-lucide-plus" :title="text('rail.new')" :aria-label="text('rail.new')" @click="openCreate" />
+                        <IconButton size="sm" icon-class="i-lucide-plus" :title="text('rail.new')" :aria-label="text('rail.new')" @click="void openCreate()" />
                         <IconButton size="sm" icon-class="i-lucide-file-up" :title="text('rail.import')" :aria-label="text('rail.import')" @click="chooseZip" />
                     </div>
                     <template v-if="current !== null">

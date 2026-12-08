@@ -403,7 +403,7 @@ describe("模型编辑窗口（一个窗口、同一时刻编辑一个模型）"
     const discardConfirm = (): HTMLElement | null => document.querySelector<HTMLElement>("[role=alertdialog]");
     const idInput = (): HTMLInputElement => query<HTMLInputElement>("[data-model-edit-dialog] [data-field='id'] input, [data-model-edit-dialog] input[data-field='id']");
 
-    it("再点同一个模型不开第二个窗口；没改动时点别的模型换到它；有改动时只提到最上、不换内容", async () => {
+    it("再点同一个模型不开第二个窗口；没改动时点别的模型换到它；有改动时先问放弃，选“继续编辑”留着、选“放弃”才换", async () => {
         await render();
         await waitUntil("选中 DeepSeek", () => selected() === "deepseek", {timeoutMs: 10_000});
         await waitUntil("模型行画出", () => document.querySelector("button[aria-label='编辑 DeepSeek Flash']") !== null, {timeoutMs: 10_000});
@@ -419,14 +419,22 @@ describe("模型编辑窗口（一个窗口、同一时刻编辑一个模型）"
         editButton("DeepSeek Pro").click();
         await waitUntil("换到 Pro", () => editWindows().length === 1 && idInput().value === "deepseek-pro");
 
-        // 改了名称：再点别的模型只提到最上，内容与草稿都留着。
+        // 改了名称：再点别的模型先问放弃；选“继续编辑”内容与草稿都留着。
         const name = query<HTMLInputElement>("[data-model-edit-dialog] [data-field='name'] input, [data-model-edit-dialog] input[data-field='name']");
         await type(name, "我的 Pro");
         editButton("DeepSeek Flash").click();
-        await flushPromises();
+        await waitUntil("问放弃", () => discardConfirm() !== null);
+        const answer = (label: string) => [...(discardConfirm()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((button) => button.textContent?.trim() === label)!;
+        answer("继续编辑").click();
+        await waitUntil("确认收起", () => discardConfirm() === null);
         expect(editWindows()).toHaveLength(1);
         expect(idInput().value).toBe("deepseek-pro");
         expect(name.value).toBe("我的 Pro");
-        expect(discardConfirm()).toBeNull();
+
+        // 再点一次选“放弃”：换到 Flash。
+        editButton("DeepSeek Flash").click();
+        await waitUntil("问放弃", () => discardConfirm() !== null);
+        answer("放弃").click();
+        await waitUntil("换到 Flash", () => editWindows().length === 1 && idInput().value === "deepseek-flash");
     });
 });

@@ -61,7 +61,7 @@ const dirty = computed(() => added.value.size !== baseline.value.size || [...add
 
 const frame = ref<InstanceType<typeof FloatingWindow> | null>(null);
 /** 宿主在同一家再点“管理”时把已开着的窗口提到最上；`dirty` 给宿主判断换服务商前要不要先问。 */
-defineExpose({raise: () => frame.value?.raise(), dirty});
+defineExpose({raise: () => frame.value?.raise(), confirmDiscard: (): Promise<boolean> => frame.value?.confirmDiscard() ?? Promise.resolve(true), dirty});
 
 /** 类型不明那一组的键：系列名来自模型 id，不会以 NUL 开头，不会撞。 */
 const UNKNOWN_KEY = "\u0000unknown";

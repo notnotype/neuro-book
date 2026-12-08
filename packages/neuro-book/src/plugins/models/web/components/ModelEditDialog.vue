@@ -75,7 +75,7 @@ const baseline = ref("");
 const dirty = computed(() => headersPending.value || draftKey() !== baseline.value);
 const frame = ref<InstanceType<typeof FloatingWindow> | null>(null);
 /** 宿主在同一个模型上再点编辑时把已开着的窗口提到最上；`dirty` 给宿主判断换模型前要不要先问。 */
-defineExpose({raise: () => frame.value?.raise(), dirty});
+defineExpose({raise: () => frame.value?.raise(), confirmDiscard: (): Promise<boolean> => frame.value?.confirmDiscard() ?? Promise.resolve(true), dirty});
 
 // 只在打开时从当前的模型填一次（关掉再开丢掉没保存的改动）；开着时别处改了这个模型不打断正在填的表单（输出 16）。
 watch(() => props.open, (open) => {
