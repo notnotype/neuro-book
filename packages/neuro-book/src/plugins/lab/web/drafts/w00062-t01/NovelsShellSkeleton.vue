@@ -1,0 +1,439 @@
+<script setup lang="ts">
+/**
+ * 慢网加载时的同版式骨架占位（全部复用 nb-ui `Skeleton`）。
+ * 按目标路由精确匹配真实页面的列数、卡片间距、护封比例与行高，加载完成切换时不产生内容跳动。
+ */
+import {Skeleton} from "@notnotype/nb-ui/components";
+
+import type {ShellRouteKind} from "./samples";
+
+const props = defineProps<{
+    route: ShellRouteKind;
+}>();
+</script>
+
+<template>
+    <div class="ns-skeleton-root" role="status" aria-busy="true" aria-live="polite" data-shell-skeleton :data-shell-skeleton-route="props.route">
+        <span class="sr-only">正在加载页面</span>
+
+        <!-- 用户中心 / 管理页：左导航 + 右分节卡片骨架 -->
+        <div
+            v-if="props.route === 'me' || props.route === 'admin'"
+            class="ns-skel-account"
+            :class="{'ns-skel-account--wide': props.route === 'admin'}"
+        >
+            <div class="ns-skel-account__mobile-tabs">
+                <Skeleton v-for="i in 4" :key="i" shape="block" width="68px" height="28px" />
+            </div>
+            <div class="ns-skel-account__rail">
+                <Skeleton v-for="i in (props.route === 'me' ? 5 : 4)" :key="i" shape="block" width="100%" height="34px" />
+            </div>
+            <div class="ns-skel-account__col">
+                <div class="ns-skel-panel">
+                    <Skeleton shape="text" width="112px" height="22px" />
+                    <div class="ns-skel-form-grid">
+                        <div v-for="i in 4" :key="i" class="ns-skel-field">
+                            <Skeleton shape="text" width="56px" height="14px" />
+                            <Skeleton shape="block" width="100%" height="34px" />
+                        </div>
+                    </div>
+                    <Skeleton shape="block" width="100%" height="64px" />
+                    <Skeleton shape="block" width="136px" height="34px" />
+                </div>
+                <div class="ns-skel-panel">
+                    <Skeleton shape="text" width="96px" height="22px" />
+                    <div class="ns-skel-rows">
+                        <div v-for="i in 3" :key="i" class="ns-skel-row">
+                            <Skeleton shape="text" width="42%" height="16px" />
+                            <Skeleton shape="text" width="18%" height="14px" />
+                            <Skeleton shape="block" width="72px" height="28px" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 作品详情骨架 -->
+        <div v-else-if="props.route === 'work-detail'" class="ns-skel-page">
+            <Skeleton shape="text" width="210px" height="16px" />
+            <div class="ns-skel-panel ns-skel-detail-hero">
+                <Skeleton shape="block" width="128px" height="192px" class="ns-skel-cover-lg" />
+                <div class="ns-skel-detail-meta">
+                    <Skeleton shape="text" width="220px" height="28px" />
+                    <Skeleton shape="text" width="180px" height="16px" />
+                    <Skeleton shape="text" width="92%" height="16px" />
+                    <Skeleton shape="text" width="76%" height="16px" />
+                    <div class="ns-skel-btn-row">
+                        <Skeleton shape="block" width="108px" height="34px" />
+                        <Skeleton shape="block" width="108px" height="34px" />
+                    </div>
+                </div>
+            </div>
+            <div class="ns-skel-panel">
+                <Skeleton shape="text" width="84px" height="22px" />
+                <div class="ns-skel-rows">
+                    <div v-for="i in 5" :key="i" class="ns-skel-row">
+                        <Skeleton shape="text" width="46%" height="16px" />
+                        <Skeleton shape="text" width="16%" height="14px" />
+                        <Skeleton shape="text" width="84px" height="14px" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 创作中心作品列表骨架 -->
+        <div v-else-if="props.route === 'studio'" class="ns-skel-page">
+            <div class="ns-skel-head">
+                <Skeleton shape="text" width="120px" height="26px" />
+                <Skeleton shape="block" width="104px" height="34px" />
+            </div>
+            <div class="ns-skel-panel">
+                <div class="ns-skel-rows">
+                    <div v-for="i in 4" :key="i" class="ns-skel-row">
+                        <Skeleton shape="text" width="36%" height="18px" />
+                        <Skeleton shape="block" width="60px" height="22px" />
+                        <Skeleton shape="text" width="76px" height="14px" />
+                        <Skeleton shape="block" width="88px" height="28px" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 沉浸阅读器稿纸骨架 -->
+        <div v-else-if="props.route === 'reader'" class="ns-skel-reader">
+            <div class="ns-skel-reader__sheet">
+                <div class="ns-skel-reader__measure">
+                    <Skeleton shape="text" width="240px" height="28px" />
+                    <Skeleton shape="text" width="160px" height="14px" />
+                    <div class="ns-skel-reader__paras">
+                        <div v-for="p in 4" :key="p" class="ns-skel-reader__para">
+                            <Skeleton shape="text" width="96%" height="16px" />
+                            <Skeleton shape="text" width="100%" height="16px" />
+                            <Skeleton shape="text" width="94%" height="16px" />
+                            <Skeleton shape="text" width="72%" height="16px" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 创作工作台骨架 -->
+        <div v-else-if="props.route === 'workbench'" class="ns-skel-workbench">
+            <div class="ns-skel-workbench__rail">
+                <Skeleton v-for="i in 6" :key="i" shape="text" :width="i === 1 || i === 4 ? '68%' : '88%'" height="20px" />
+            </div>
+            <div class="ns-skel-workbench__paper">
+                <Skeleton shape="text" width="220px" height="26px" />
+                <Skeleton shape="text" width="100%" height="16px" />
+                <Skeleton shape="text" width="95%" height="16px" />
+                <Skeleton shape="text" width="98%" height="16px" />
+                <Skeleton shape="text" width="68%" height="16px" />
+            </div>
+        </div>
+
+        <!-- 首页 / 分类 / 搜索 / 作者主页：标准宽页 + 双列等高书目卡骨架 -->
+        <div v-else class="ns-skel-page">
+            <div class="ns-skel-head">
+                <Skeleton shape="text" width="112px" height="26px" />
+                <Skeleton shape="text" width="88px" height="16px" />
+            </div>
+            <div v-if="props.route === 'categories'" class="ns-skel-chips">
+                <Skeleton v-for="i in 5" :key="i" shape="block" width="72px" height="32px" />
+            </div>
+            <div class="ns-skel-cards">
+                <div v-for="i in 4" :key="i" class="ns-skel-card">
+                    <Skeleton shape="block" width="84px" height="126px" class="ns-skel-card__cover" />
+                    <div class="ns-skel-card__body">
+                        <div class="ns-skel-card__top">
+                            <Skeleton shape="text" width="52%" height="20px" />
+                            <Skeleton shape="block" width="56px" height="22px" />
+                        </div>
+                        <Skeleton shape="text" width="38%" height="14px" />
+                        <Skeleton shape="text" width="96%" height="14px" />
+                        <Skeleton shape="text" width="80%" height="14px" />
+                        <div class="ns-skel-card__foot">
+                            <Skeleton shape="text" width="120px" height="14px" />
+                            <Skeleton shape="text" width="72px" height="14px" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.ns-skeleton-root {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+    width: 100%;
+}
+
+.ns-skeleton-root[data-shell-skeleton-route="workbench"] {
+    flex: 1 1 0;
+    height: 100%;
+    min-height: 0;
+}
+
+.ns-skel-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    width: 100%;
+    max-width: 1120px;
+    margin-inline: auto;
+    padding: var(--space-7) var(--space-7) 48px;
+}
+
+.ns-skel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-5);
+    min-height: var(--control-h-md);
+}
+
+.ns-skel-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+
+.ns-skel-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6);
+}
+
+.ns-skel-card {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: var(--space-6);
+    min-height: 162px;
+    padding: var(--space-6);
+    border-radius: var(--radius-panel);
+    background-color: var(--bg-panel);
+}
+
+.ns-skel-card__cover {
+    border-radius: var(--radius-control);
+}
+
+.ns-skel-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.ns-skel-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+}
+
+.ns-skel-card__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
+}
+
+.ns-skel-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding: 20px 24px;
+    border-radius: var(--radius-panel);
+    background-color: var(--bg-panel);
+}
+
+.ns-skel-account {
+    display: grid;
+    grid-template-columns: 196px minmax(0, 680px);
+    align-items: start;
+    justify-content: center;
+    gap: var(--space-8);
+    width: 100%;
+    padding: var(--space-7) var(--space-7) 48px;
+}
+
+.ns-skel-account--wide {
+    grid-template-columns: 196px minmax(0, 860px);
+}
+
+.ns-skel-account__mobile-tabs {
+    display: none;
+}
+
+.ns-skel-account__rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-2);
+}
+
+.ns-skel-account__col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    min-width: 0;
+}
+
+.ns-skel-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-6);
+}
+
+.ns-skel-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.ns-skel-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+}
+
+.ns-skel-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-5);
+    min-height: 44px;
+}
+
+.ns-skel-detail-hero {
+    display: grid;
+    grid-template-columns: 128px minmax(0, 1fr);
+    gap: var(--space-7);
+}
+
+.ns-skel-cover-lg {
+    border-radius: var(--radius-control);
+}
+
+.ns-skel-detail-meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.ns-skel-btn-row {
+    display: flex;
+    gap: var(--space-4);
+    margin-top: auto;
+}
+
+.ns-skel-reader {
+    width: 100%;
+    max-width: 840px;
+    margin-inline: auto;
+    padding: var(--space-7) var(--space-6) 56px;
+}
+
+.ns-skel-reader__sheet {
+    padding: 40px 60px;
+    border-radius: var(--radius-panel);
+    background-color: var(--bg-panel);
+}
+
+.ns-skel-reader__measure {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    max-width: 720px;
+    margin-inline: auto;
+}
+
+.ns-skel-reader__paras {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-7);
+    margin-top: var(--space-5);
+}
+
+.ns-skel-reader__para {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.ns-skel-workbench {
+    display: grid;
+    grid-template-columns: 252px minmax(0, 1fr);
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+.ns-skel-workbench__rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding: var(--space-6);
+    background-color: var(--bg-main);
+}
+
+.ns-skel-workbench__paper {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding: var(--space-8);
+    background-color: var(--bg-panel);
+}
+
+@container (max-width: 860px) {
+    .ns-skel-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@container (max-width: 720px) {
+    .ns-skel-page {
+        padding: var(--space-5) var(--space-6) var(--space-8);
+    }
+
+    .ns-skel-account,
+    .ns-skel-account--wide {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-5);
+        padding: var(--space-4) var(--space-6) var(--space-8);
+    }
+
+    .ns-skel-account__rail {
+        display: none;
+    }
+
+    .ns-skel-account__mobile-tabs {
+        display: flex;
+        gap: var(--space-3);
+        overflow: hidden;
+    }
+
+    .ns-skel-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ns-skel-detail-hero {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ns-skel-reader__sheet {
+        padding: var(--space-7) var(--space-6);
+    }
+
+    .ns-skel-workbench {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ns-skel-workbench__rail {
+        display: none;
+    }
+}
+</style>
