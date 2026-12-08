@@ -115,7 +115,26 @@ updated: 2026-12-08
   - `PLUGIN_API_SINCE` 不在分支上改：发布手册“发版”第 2 步规定有不兼容改动时在发版那一步改成当次版本，CHANGELOG 的“不兼容的改动”就是给发版人的信号。
   - nb-ui 版本号不在分支上升到 0.5.0：0.4 那次也是发版时才改，因为要连带改主题的 `hostVersion`、`NB_UI_VERSION` 与依赖它的包；写进了 `migration-0.5.md` 末尾的“发版时一起改”。
 - 已知、不在本 Task 修：canon 条目页在写入被挡或条目被删时直接关掉条目属性窗口（不经关闭请求），已填的内容不提示就丢；plot 的待定、伏笔等表单里还有裸 `<textarea>`。
+- S7 第一轮 e2e（`d860d0322`）：nb-ui、nb-story 四个文件通过；官方站假接口一组 144 过 7 挂，都在 `legal.e2e.ts`（条款版本日期写死，原有）；neuro-book 31 个文件 404 过、12 挂、10 没跑到。逐条归类：
+  - 原有 5 条：`settings.e2e.ts:371`、`files-explorer.e2e.ts:758`（已有记录）；`canon-character.e2e.ts:90`、`canon-modules.e2e.ts:322`、`canon-layout-edit.e2e.ts:162`：基线提交 `e4381b88b` 给人物加了五个分页、把“编辑版式”挪进“…”菜单，三个用例没跟着改。
+  - 这次带来的 6 条，都已修：
+    - `agent-conversation.e2e.ts:581`：设置窗口里点“上移”后列表重排，焦点所在的按钮被移走、焦点掉到 body，窗口不再认 Esc（与审查第 1 条同类）；
+    - `files-explorer.e2e.ts:507`：右键菜单选“修改展示名”后，宿主把焦点还给树，展示名浮层以为焦点出去而关掉；
+    - `desktop-close.e2e.ts:93`：关窗询问框退场时失败说明已经进场，两个框带同一个标记，用例改按文字认；
+    - `lab-explorer.e2e.ts:51`、`lab-scenes.e2e.ts:41`：`DialogSurface.md` 的验证入口还指向 `Dialog`；`AlertDialog` 的说明自己起 id，与 Reka 分配的描述 id 对不上，开发构建报“缺描述”；7 个 Lab 草稿的模态框有输入却没传 `dirty`。
+  - `page-agent-guide.e2e.ts:318`（弹层一项的背景色）第二轮通过，归为偶发。
+- 实现审查（Sonnet，报告见 [evidences/impl-review-sonnet.txt](evidences/impl-review-sonnet.txt)）：0 阻断、2 重要、8 建议。处理：
+  - 第 1、2 条（换对象选“放弃”后焦点丢在 body；几个窗口同时开着时 Esc 只给最后打开的那个，焦点在较早的窗口里按 Esc 没反应）：在 nb-ui 一处改。Esc 归焦点所在的窗口；焦点在 body 上时归最后用过的窗口，指针按在窗口以外或焦点进了页面别处之后不再算。放弃确认收起后，框还开着就把焦点放回框里，原来的元素不在了就给外框。`88ed059f3`。
+  - 第 5 条（保存进行中 `confirmDiscard` 照样弹确认）：进行中答“不换”，不管有没有改动，与进行中不能关一致。`88ed059f3`。
+  - 第 3 条（`CloseLayer` 的旧注释）、第 7 条（“检测全部”浮层没有退场）、第 8 条（失败原因没有过渡）、第 10 条（两个组件互相导入的约束写进注释）：改了，`dd99bd829`、`2e3411a3c`。
+  - 第 4 条（机检用正则读导入）：改成语法树，只认 nb-ui 与插件 SDK 的组件入口，认整包导入；开关、勾选、单选、滑块也算输入，全仓库因此多报的一处（首次启动向导，开关当场生效、框关不掉）写 `:dirty="false"`；规范 4.2 写明 `v-if`、`v-else` 各画一个框时每个分支前各写一行。`d7092afe4`。
+  - 第 6 条（确认框退场动画里，按钮名字与色调随宿主状态翻转）：记为已知限制。只出现在关闭的那一下退场里，要改得每个宿主把显示用的数据留到 `closed`，或让 `AlertDialog` 在关的那一刻快照全部属性，收益小于改动面。
+  - 第 9 条（“换对象前先问”在各宿主里各写一遍）：不改。进行中不换已经收进 nb-ui，宿主剩下的只是 `raise` 与“是不是同一个对象”，各宿主判断同一对象、换内容的方式不同，收成组合函数要多一个公开接口。
+- 修 e2e 时多出的一处 nb-ui 改动：`ModalDialog` 加 `description` 插槽（Reka 的 `DialogDescription`，`aria-describedby` 由 Reka 指过去），`AlertDialog` 的说明经它画。
+- 修完的验证：nb-ui、neuro-book 的类型检查与 `governance:check` 通过；新测试的变异检查弹窗 5 项、机检 4 项都被抓到。`test:affected` 因根 `package.json` 动过跑了全部包，4 条失败都在分支没碰过的代码里：nb-site-identity 的两条架构测试（`index.ts` 被认成写会话与令牌的文件）与 `watch.test.ts`（监视列表多了 `nb-markdown-core`）单独跑也稳定失败，基线上就有；`browse.test.ts` 的“展开的目录改名”单独连跑 3 次全过，是全量并发下的偶发。
+- S7 第二轮 e2e（`29f765d93`）：nb-ui 42 条通过；neuro-book 8 个文件（第一轮挂的 6 个，加改过的 `models`、`lab-nb-ui`）115 过、2 挂：`files-explorer.e2e.ts:758` 原有；`lab-scenes.e2e.ts:41` 剩下的都与弹窗无关、代码分支没碰过：ThemeEditor 的 404（已有记录）、BotAvatar 的 404、HomepageSanctum 换幕时“工作台不在”，第一轮里也有，判为原有（推断，没在 master 上对照）。
 
 ## 下一步
 
-1. S7：受影响的 e2e 在跑（nb-ui、nb-story 四个、官方站假接口一组、neuro-book 30 个）；开发服务上逐个点一遍（会话改名浮层、从菜单打开窗口后的 Esc、放弃确认、确认框等结果与失败、设置窗口里的确认）；前端实现审查（Sonnet）。
+1. S7：开发服务上逐个点一遍（会话改名浮层、从菜单打开窗口后的 Esc、两个窗口的 Esc、放弃确认、确认框等结果与第三个出口、设置窗口里的确认、390 宽）。
+2. 清理批次与审查用的 worktree；问开发者合入 master。
