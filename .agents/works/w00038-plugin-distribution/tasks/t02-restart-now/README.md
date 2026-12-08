@@ -19,7 +19,10 @@ updated: 2026-12-08
 
 ## 当前状态
 
-2026-12-08 开发者确认计划、要求编排模式实施（主会话派 coder 子代理编码、审 diff、跑验证）。计划经快速审查（Sonnet，14 条，[design-review-r1.txt](evidences/design-review-r1.txt)）后修订：开关改用启动参数、后到的停止取消重启、`nbook start` 父进程经标准输入转发停止、标记一次性且认领后才读、协议版本不升、Spec 清单补全。第 8 条（抢救只覆盖编辑器）记为已知限制，Agent 草稿的抢救提供者留作后续。下一步派 coder 做 S1。
+2026-12-08 开发者确认计划、要求编排模式实施（主会话派 coder 子代理编码、审 diff、跑验证）。计划经快速审查（Sonnet，14 条，[design-review-r1.txt](evidences/design-review-r1.txt)）后修订：开关改用启动参数、后到的停止取消重启、`nbook start` 父进程经标准输入转发停止、标记一次性且认领后才读、协议版本不升、Spec 清单补全。第 8 条（抢救只覆盖编辑器）记为已知限制，Agent 草稿的抢救提供者留作后续。Spec 已在 master 改好（server-host、plugin-install、cli、desktop-shell、browser-host、stall-watchdog，提交 679e1dc70、ca26ecfa7）。
+
+- S1 服务端：分支提交 e7b8519b4（coder Sonnet 写，主会话审 diff 并自跑 nb-host `start.test.ts` 18 例、应用 `restart`/`restart-marker`/`plugins`/`config`/`browser-bootstrap` 5 个文件 34 例全过）。`test:affected --typecheck` 唯一失败是 `src/server/dev/watch.test.ts`，master 上同样失败（监视列表多了 nb-markdown-core），与本 Task 无关。
+- S2 三个宿主：已派 coder，进行中。
 
 ## 下一步
 
