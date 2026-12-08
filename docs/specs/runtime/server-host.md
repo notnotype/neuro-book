@@ -120,6 +120,7 @@ owners:
 2. 请求不带 `force` 且有在跑的工作时，以 `work-running` 被拒，详情是与 `GET /api/runtime/work` 同一份汇总（服务端自己的与各项目子进程的，取不到的项目也列出）；带 `force` 不查。查过之后到停止封闭接纳之前新起的工作照样被停止打断（已知限制）。
 3. 通过后服务端写重启标记 `<状态根>/run/restart.json`（`{runId, writtenAt}`，加锁替换），先应答请求，再以停止来源 `restart` 进入停止序列。标记写不进去时记一条诊断，照常重启，窗口退回手动刷新。
 4. 每次启动生成一个运行标识 `runId`，经浏览器引导交给窗口（[`runtime.browser-host`](browser-host.md)）。服务端认领成功之后读重启标记、读完即删（认领不到的进程不碰它）；带 `--restarted` 时把标记里的 `runId` 作为 `restartedFrom` 交给窗口，否则为空。标记不按时间判断新旧，`writtenAt` 只用于诊断。
+5. 认领套接字上也能请求重启（planned）：请求 `{"type":"restart"}` 等同带 `force` 的重启请求，应答在第 3 条“先应答”的位置发出：通过回 `{ok: true}`，被拒回 `{ok: false, code: "restart-unavailable", reason}`。认领套接字只有同一用户连得上，所以不另做来源检查；命令行的 `nbook restart`（[`runtime.cli`](cli.md) 输出 15）经它。
 
 **在跑的工作：** 停止服务端会中断一些还在进行的工作（Agent 的运行、后台命令、插件的后台任务）。关掉桌面版最后一个窗口之前要能问出它们（[`runtime.browser-host`](browser-host.md) 输出 10）：
 

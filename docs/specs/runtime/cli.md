@@ -49,6 +49,7 @@ owners:
 | `plugin install <目录>` | `--yes` | 安装或升级一个本地插件目录 |
 | `plugin enable <id>`、`plugin disable <id>` | 无 | 启用、禁用 |
 | `plugin uninstall <id>` | 无 | 卸载，保留插件的私有数据 |
+| `restart` | `--yes` | 重启状态根上运行的服务端（planned） |
 
 - 端口是 0 到 65535 的整数，0 表示由系统分配。只给 `--port` 时 RPC 端口取它加 1（`--port 0` 时也是 0）；都不给时沿用服务端的缺省与成对顺延。`--safe-mode` 等于以环境变量 `NEURO_BOOK_SAFE_MODE=1` 启动（[`runtime.plugin-install`](plugin-install.md) 的安全模式）。
 - 应用包另带服务端的托管入口 `server/main.js`，给桌面壳这类托管宿主用，合同见 [`runtime.server-host`](server-host.md) 的“托管宿主”；`nbook` 不经它。桌面版与 `nbook` 共用这里的状态根缺省（[`runtime.desktop-shell`](desktop-shell.md)），桌面壳起的服务端对 `nbook start` 来说是同种类的已有实例。
@@ -76,6 +77,7 @@ owners:
     - 子进程的环境是父进程启动时的环境：父进程不加载服务端与模型服务的代码，模型服务读进来的 `.env` 不进子进程的启动快照（[`models.service`](../models/service.md) 输出 1）。
     - 结果对象另带 `supervisorPid`（父进程）；`pid` 是第一轮服务端子进程的，不再等于 `nbook` 自己的进程号。
 
+15. **restart（planned）。** 找状态根上的实例：没有实例以 1 退出、码 `no-instance`；连上了但没有应答、版本不同时同第 8 条的码；开发服务的实例照常重启（开发会话的后端遇到 77 同样重新拉起，[`runtime.server-host`](server-host.md) 的“重启请求”）。没有 `--yes` 时先取实例的 `GET /api/runtime/work`，有在跑的工作以 2 退出、码 `confirmation-required`，结果对象带 `work`（同那份汇总），文本模式列出工作。然后经认领套接字请求重启（`{"type":"restart"}`，带 `force`）：实例拒绝时以 1 退出、码 `restart-unavailable`、带 `reason`（`not-supervised`、`safe-mode`）。请求通过后至多等 60 秒，直到状态根上有一个 `ready`、pid 与原来不同的实例：文本模式打印“NeuroBook 已重启：<地址>”（开发会话没有页面地址时只写已重启），`--json` 时结果对象是 `{ok: true, pid, previousPid, url}`，以 0 退出；超时以 1 退出、码 `restart-timeout`。查工作与请求重启之间新起的工作照样被打断（已知限制，同插件页的“立即重启”）。
 ## 状态与转换
 
 `start` 每一轮问一次状态根上的实例：
@@ -112,7 +114,10 @@ owners:
 | `claim-failed` | 认领的其它失败 | 看说明 |
 | `config-<码>` | 服务端配置不合法（以 2 退出） | 按说明改端口或环境变量 |
 | `startup-failed` | 自己运行的服务端启动失败；含状态迁移没有完成、状态根已被更新版本整理过（`causes` 里 `source` 为 `state-migration`，退出 78 或 79） | 按 `causes` 修（Web 产物、端口、插件；迁移的失败看日志目录里的 `state-migrations.log`，被更新版本整理过的要装回更高的版本），看状态根的日志 |
-| `confirmation-required` | 降级或有插件会受阻，没有 `--yes`（以 2 退出） | 确认后加 `--yes` |
+| `confirmation-required` | 降级或有插件会受阻，没有 `--yes`（以 2 退出）；`restart` 时有在跑的工作（planned） | 确认后加 `--yes` |
+| `no-instance` | `restart` 时状态根上没有运行的实例（planned） | 先 `nbook start` |
+| `restart-unavailable` | 实例不接受重启：不是由能重新拉起它的进程托管、或以安全模式运行（planned） | 手动停掉再启动 |
+| `restart-timeout` | `restart` 请求通过后 60 秒内没有出现新的就绪实例（planned） | 看日志目录；用 `nbook start` 起 |
 | 插件管理的失败码 | 见 [`runtime.plugin-install`](plugin-install.md) | 同插件页 |
 
 ## 边界与兼容
@@ -133,6 +138,7 @@ owners:
 8. **托管入口。** 从 tarball 装好的应用包里，以 `--stop-stdin` 运行 `server/main.js`：认领应答就绪后 `nbook start --json` 报告它（`started: false`、同一个 pid），页面打开书架（新状态根，经“启动时打开”的路由落到书架）；标准输入写 `stop` 或关闭标准输入都以 0 退出；同一状态根上再起一个以 1 退出、致命诊断是 `runtime.state-root.busy`。
 9. **状态迁移没有完成。** 状态根的账本里有本版本不认识的迁移时 `nbook start --json`：结果对象是 `startup-failed`、`causes[0].source` 为 `state-migration`、`reason` 为 `newer`，进程以 79 结束、不监听端口；账本读不懂或一条迁移失败时同样是 `startup-failed`，进程以 78 结束；两种情形下认领都已放下（[`runtime/state-migrations.md`](state-migrations.md) 验收 3、4、8）。
 10. **立即重启。** `nbook start --json --port 0` 起服务端，经插件管理请求重启：服务端子进程换了一个、两个端口不变、标准输出仍只有第一轮的一个结果对象；带 `--safe-mode` 时重启前后都是安全模式（插件管理给 `restart-unavailable`，不重启）。只对父进程发 SIGINT、SIGTERM、SIGHUP，各以 0 结束、不留子进程；重启的停止还在排空时发 SIGINT，以 0 结束、不再拉起；`SIGKILL` 父进程后子进程有序停止、放下认领；重启时占住原端口，父进程以 1 结束。
+11. **命令行重启（planned）。** `nbook start --json --port 0` 起服务端；`nbook restart --json` 得到新的 pid、`previousPid` 是原来的，两个端口不变；有一个在跑的工作时不带 `--yes` 以 2 退出并列出它，带 `--yes` 照样重启；没有实例时 `no-instance`；以 `--safe-mode` 起时 `restart-unavailable`、实例照常。
 
 Smoke：`bun test src/cli` 把命令行与项目宿主构建到临时目录，用真实进程运行场景 1 到 7（场景 7 用临时目录里只有清单的插件，以重启后的实例应答核对登记）；`e2e/app-package.e2e.ts` 用 `scripts/pack-app.ts` 打出的 tarball `bun add -g` 装上 `nbook`，在本机 Chrome 上跑场景 1 的启动与打开作品、场景 7 的安装与重启生效。`bun run release:smoke`（仓库根）用发布前打好的 tarball，在仓库外的临时 `BUN_INSTALL` 下装上应用，跑场景 1 的启动与打开书架、场景 8 的托管入口（装好的包与组装出的桌面载荷各一次），再用 `bunx -p` 装 SDK 生成插件，跑场景 7 的安装与重启生效；发布后 `--from registry` 对 registry 上的版本再跑一遍。
 
