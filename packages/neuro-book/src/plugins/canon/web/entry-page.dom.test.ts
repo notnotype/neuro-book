@@ -1097,11 +1097,8 @@ describe("写入", () => {
         await waitUntil("菜单里的条目属性", () => item() !== undefined);
         item()!.click();
         await waitUntil("条目属性", () => document.body.querySelector("[data-entry-properties]") !== null);
-        // 菜单收起时把焦点还给“更多”按钮，晚于窗口自己的初始聚焦（nb-ui 缺口，见 w00063 t02 S4 报告）：窗口的 Escape 只在焦点在窗口里时
-        // 生效，所以这里像作者点进窗口那样把焦点放到种类上。
-        const kindInput = document.body.querySelector<HTMLInputElement>("[data-entry-properties-kind] input")!;
-        kindInput.focus();
-        await waitUntil("焦点在种类", () => document.activeElement === kindInput);
+        // 从菜单打开的窗口：菜单收起时不把焦点抢回“更多”按钮，焦点留在窗口的种类上，Esc 才对窗口生效。
+        await waitUntil("焦点在种类", () => document.activeElement === document.body.querySelector("[data-entry-properties-kind] input"));
         document.body.querySelector("[data-entry-properties]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         await waitUntil("关上", () => document.body.querySelector("[data-entry-properties]") === null);
         await waitUntil("焦点回到页面里", () => document.activeElement !== document.body && wrapper.element.contains(document.activeElement));
