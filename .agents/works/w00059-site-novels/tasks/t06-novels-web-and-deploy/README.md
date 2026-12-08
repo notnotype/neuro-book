@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t06-novels-web-and-deploy
-status: active
+status: done
 updated: 2026-12-08
 ---
 
@@ -15,7 +15,7 @@ updated: 2026-12-08
 
 ## 当前状态
 
-2026-12-08 已在隔离工作区 `.worktree/w00059-site-novels`（分支 `feat/w00059-site-novels`，最新提交 `af6aa17f69`）完成 `t06` 上线前全部代码实现、Option A 静态稿全量还原（含第 6 份 `NovelsStudioHomeR2.vue`）、真 Chromium 视觉审计、容器构建与压测，以及两轮独立深度实现审查（R1 Sonnet + R2 `gpt-6.2-sol` 后端与 Sonnet 前端 Option A）的全部阻断与重要问题闭环，并已补齐 ADR 0067。现按授权边界**暂停在条款日期定稿、合入 `master`、远端 `push` 与 VPS 上线切换之前**，等待开发者逐项确认。
+2026-12-08 已完成 `t06` 全部实现、两轮独立深度审查整改、法律条款最终日期定稿（`2026-12-08`）、ADR 0067 补录、合入 `master`（`e7c6cb713`）并推送远端，以及生产 VPS（`64.186.225.48`）上的两步 OAuth 引导、证书签发、独立 Nginx 接入与 `https://novels.neurobook.net` 线上验收；相关行为规范（`site.novels`、`site.novels-comments` 及 `site.operations`/`site.oauth-provider` 增量条目）已全部晋升为 `implemented`。
 
 ### 实现分支提交栈（`feat/w00059-site-novels`，`232ea0a721..af6aa17f69`）
 
@@ -45,9 +45,8 @@ updated: 2026-12-08
   - `nb-site-web`：`typecheck` 0 错误；`bun test` 139/139 通过；`build` 0 警告。
   - `nb-site-server`：`NB_SITE_RELEASE=1 bun run build:image && bun run smoke:image` 通过（3-Host + 在线备份 + 锁冲突 + 优雅停机）。
   - 架构检查：`packages/nb-site-server/src/architecture.test.ts` + `tests/architecture.test.ts` 21/21 通过。
-## 下一步
+- 生产上线验收：[`evidences/production-deploy-verification.txt`](evidences/production-deploy-verification.txt)（`nb-site:e7c6cb713` 4 模块 healthy、三主机隔离 404、OIDC 302 授权跳转、4 模块在线备份 `20261208T063626398Z`、真 Chromium 线上访问零错误）。
 
-等待开发者确认 [`pending-confirmations.md`](../../pending-confirmations.md) 全部待决项并明确授权后，再执行：
-1. 确认条款版本日期及是否随本次一并合入 `master`（或暂缓条款提交）；
-2. 合并 `feat/w00059-site-novels` 到 `master` 并推送远端；
-3. 在生产 VPS 执行两步 OAuth 引导、签发证书、挂入 `nb-site-novels.conf` 与 `stream-map.conf` 并完成上线验收，随后将 `t06` 标记 `done` 并更新相关 Spec 为 `implemented`。
+## 后续事项
+
+- `@notnotype/nb-markdown-core@0.1.0` 已通过 `NBOOK_TELEMETRY=off bun run release:smoke` 本地打包验证，完成浏览器 Web 2FA 确认后即可落 npm 首发并配置信任发布（见 ADR 0067）。

@@ -54,7 +54,7 @@ owners:
 | `POST oauth/authorization` | 用户 | 同意或拒绝这次授权，请求带 `request` 与 `accept`（布尔） |
 | `GET me/grants`、`DELETE me/grants/:id` | 用户 | 列出、撤销自己给过的授权 |
 | `GET admin/oauth-clients`、`POST admin/oauth-clients`、`PATCH admin/oauth-clients/:id`、`POST admin/oauth-clients/:id/rotate-secret` | 管理员 | 列出、登记、改动客户端，换密钥；`:id` 是客户端 id |
-| `POST oauth/first-party/session-check` | 具备一方会话检验能力的机密客户端（`client_secret_basic`） | 检验本客户端某次 OIDC 授权派生的会话凭证是否仍有效、账号状态、角色与最新条款同意（planned） |
+| `POST oauth/first-party/session-check` | 具备一方会话检验能力的机密客户端（`client_secret_basic`） | 检验本客户端某次 OIDC 授权派生的会话凭证是否仍有效、账号状态、角色与最新条款同意 |
 
 客户端的属性：名字（1 到 100 个字符，按码点计）、回调地址（一到五个）、种类（机密或公开，登记后不能改）、是否免确认（只用于自家的应用）、是否停用。机密客户端的认证方式是 `client_secret_basic`，公开客户端是 `none`。
 

@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: site.novels
 owners:
   - nb-site-novels
@@ -176,6 +176,15 @@ owners:
 
 Smoke：合同测试包里起真实进程覆盖 OIDC 登录、建书发章、导入预览提交与公开读的端到端用例。
 
+## 实现合同
+
+- 公开入口：`@notnotype/nb-site-novels` 导出 `createNovelsModule`、`prepareNovelsBackupCopy` 与配置校验入口；前端 `@notnotype/nb-site-novels-web` 仅从 `@notnotype/nb-site-novels-contract/constants` 读取公开常量与上限；跨进程/同进程一方会话检验统一经 `nb-site-identity` 的 `POST /api/identity/v1/oauth/first-party/session-check` 与 `session-revoke`。
+- owner 为 `nb-site-novels`（后端与 SEO）及 `nb-site-novels-web`（前端）；模块不反向依赖 `nb-site-server`，不直接访问 `identity.db`。
+- 关键不变量：1) 批注清洗走失败关闭（非法/未闭合 `<comment>`/`<inline-comment>` 拒发 `422 malformed_comment_tag`）；2) 草稿更新受 `draftVersion` 乐观锁保护，发布走 `idempotencyKey` 幂等落库，目录重排与导入提交受 `tocVersion` 保护；3) 封面按 SHA-256 去重落盘，软删除通过 `deleted_blobs` + `purge` 零引用复查回收，严禁直接删共享文件；4) `nb-site-novels-web` 全包仅有 `SanitizedBlockHtml.vue` 一处 `v-html` 边界（架构/设计守卫测试锁定）。
+
 ## 证据
 
 - 批准依据：[官方站扩展蓝图与官方小说站](../../proposals/site-novels.md)、[ADR 0065](../../adr/0065-official-site-subdomain-expansion-and-first-party-auth.md)、[ADR 0066](../../adr/0066-official-site-novels-content-and-comment-model.md)
+- 实现入口：[`packages/nb-site-novels/src/index.ts`](../../../packages/nb-site-novels/src/index.ts)、[`packages/nb-site-novels-web/src/site.ts`](../../../packages/nb-site-novels-web/src/site.ts)
+- 合同测试：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)、[`packages/nb-site-novels/src/content/sanitizer.test.ts`](../../../packages/nb-site-novels/src/content/sanitizer.test.ts)、[`packages/nb-site-novels/src/covers-and-imports.test.ts`](../../../packages/nb-site-novels/src/covers-and-imports.test.ts)、[`packages/nb-site-novels-web/src/novels-app.dom.test.ts`](../../../packages/nb-site-novels-web/src/novels-app.dom.test.ts)、[`packages/nb-site-novels-web/tests/design-guards.test.ts`](../../../packages/nb-site-novels-web/tests/design-guards.test.ts)
+- Smoke：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)、[`packages/nb-site-server/image/smoke.ts`](../../../packages/nb-site-server/image/smoke.ts)

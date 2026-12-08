@@ -56,8 +56,8 @@ owners:
 | 停止时限 | `NB_SITE_SHUTDOWN_TIMEOUT_MS` | 否 | 停止时等在途请求的上限，1 到 2147483647 的整数，缺省 10000 毫秒 |
 | 测试控制口令 | `NB_SITE_TEST_CONTROL` | 否 | 只给合同测试用：设了它，进程才提供输出 11 的测试控制入口，值是调用时要带的口令：32 到 256 个字符，只含大小写字母、数字、`-`、`_`（它要原样放进请求头）；只许在监听地址是本机回环（`127.0.0.0/8` 或 `::1`）时设。生产环境与镜像都不设 |
 | 前端产物目录 | `NB_SITE_WEB_DIR` | 否 | 官方站网页的构建产物；绝对路径，必须是已经存在、里面有 `index.html` 的目录（`index.html` 经符号链接落到目录之外、或读不了，都不算有）；目录在启动时解开一次，换了指向要重启。设了才发网页（输出 12），不设时不发，未知地址照旧 404；镜像里设好 |
-| 小说站地址 | `NB_SITE_NOVELS_URL` | 否 | 小说站对外的 HTTPS 根地址，不带路径，主机名不得与站点地址、遥测写入口地址相同；设了才装配 `novels` 模块与对应主机入口，未设时完全不建库、不持锁、不影响就绪检查与备份（planned） |
-| 小说站前端产物目录 | `NB_SITE_NOVELS_WEB_DIR` | 否 | 小说站网页的构建产物目录，校验规则同 `NB_SITE_WEB_DIR`；仅在设了 `NB_SITE_NOVELS_URL` 时生效（planned） |
+| 小说站地址 | `NB_SITE_NOVELS_URL` | 否 | 小说站对外的 HTTPS 根地址，不带路径，主机名不得与站点地址、遥测写入口地址相同；设了才装配 `novels` 模块与对应主机入口，未设时完全不建库、不持锁、不影响就绪检查与备份 |
+| 小说站前端产物目录 | `NB_SITE_NOVELS_WEB_DIR` | 否 | 小说站网页的构建产物目录，校验规则同 `NB_SITE_WEB_DIR`；仅在设了 `NB_SITE_NOVELS_URL` 时生效 |
 | 各功能开关与时限 | `NB_SITE_<模块>_*` | 否 | 见各模块的 Spec |
 
 请求按主机名分到两处：主机名与遥测写入口地址相同的请求只到三个写入口与 [`feedback.protocol`](../feedback/protocol.md) 的两个地址，其余的到站点的接口。比较不分大小写、不看端口、忽略末尾的一个点。请求里读不出主机名（没有 `Host`，或 `Host` 不合语法）时回 400 `bad_request`，健康检查也不例外。两个健康检查在任何读得出的主机名上都可用；部署时只让本机回环访问它们：反向代理对外回 404。写入口所在的反向代理不记访问日志；它的错误日志不带客户端地址，或单独成文件并在 3 天内轮转。这两条由部署配置做到（见实现合同）。
@@ -85,8 +85,8 @@ owners:
     - **缓存**：`/assets/` 下的文件（前端构建把带内容哈希的产物放在这里）带 `Cache-Control: public, max-age=31536000, immutable`；`index.html`（含回退）与别的文件带 `Cache-Control: no-cache`。
     - **安全头**：所有网页响应（含网页自己回的 404）带 `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`、`X-Content-Type-Options: nosniff` 与 `Referrer-Policy: same-origin`。HSTS 由终结 TLS 的反向代理加。
     - **日志**：每个请求照输出 8 记一行，`module` 是 `web`。
-13. **按配置装配小说站入口与停止前中断钩子（planned）。** 设了 `NB_SITE_NOVELS_URL` 时，`novels` 模块加入 `serve`、`migrate` 与 `backup` 的活动模块清单：请求按主机名分到 `site`、`ingest`、`novels` 三处（彼此路由隔离，未知主机名仍到 `site`）；`GET /health/ready` 逐个报告活动模块（含 `novels`）；收到 `SIGTERM` 或 `SIGINT` 后在等待在途请求排空之前先通知模块中止长耗时在途上传。未设 `NB_SITE_NOVELS_URL` 时，`serve`、`migrate`、`backup` 与 `/health/ready` 的行为与仅装原三个模块时完全一致。
-14. **跨库顺序备份与库外 Blob 自包含恢复（planned）。** 启用了含库外对象存储的业务模块（如 `novels`）时，`nb-site backup` 严格先备份业务模块库、最后备份 `identity.db`，保证同一份快照中账号库时间点不早于业务库；快照目录内附带对象引用清单（如 `novels.blobs.json`），并通过同盘去重备份对象池 `<数据目录>/backups/_blobs/` 硬链接保护所引用的不可变文件（跨文件系统退回复制），在校验全部清单对象就绪后才原子发布快照；清理过期快照时同步回收不再被任何留存快照引用的备份池对象。
+13. **按配置装配小说站入口与停止前中断钩子。** 设了 `NB_SITE_NOVELS_URL` 时，`novels` 模块加入 `serve`、`migrate` 与 `backup` 的活动模块清单：请求按主机名分到 `site`、`ingest`、`novels` 三处（彼此路由隔离，未知主机名仍到 `site`）；`GET /health/ready` 逐个报告活动模块（含 `novels`）；收到 `SIGTERM` 或 `SIGINT` 后在等待在途请求排空之前先通知模块中止长耗时在途上传。未设 `NB_SITE_NOVELS_URL` 时，`serve`、`migrate`、`backup` 与 `/health/ready` 的行为与仅装原三个模块时完全一致。
+14. **跨库顺序备份与库外 Blob 自包含恢复。** 启用了含库外对象存储的业务模块（如 `novels`）时，`nb-site backup` 严格先备份业务模块库、最后备份 `identity.db`，保证同一份快照中账号库时间点不早于业务库；快照目录内附带对象引用清单（如 `novels.blobs.json`），并通过同盘去重备份对象池 `<数据目录>/backups/_blobs/` 硬链接保护所引用的不可变文件（跨文件系统退回复制），在校验全部清单对象就绪后才原子发布快照；清理过期快照时同步回收不再被任何留存快照引用的备份池对象。
 15. **法律条款构建版本与运行版本一致性。** 前端构建产物根目录附带 `legal-manifest.json`（`schema: "nbook.site-legal-manifest/v1"`、`termsVersion`），`nb-site serve` 启动核对配置时若该清单存在，确认其格式合法且 `termsVersion` 与 `NB_SITE_IDENTITY_TERMS_VERSION` 一致，不一致报 `config_invalid`（`legal_version_mismatch`），格式损坏或路径越界报 `bad_format`；`migrate`、`backup` 与模块命令不受此限。
 
 ## 状态与转换
@@ -169,7 +169,7 @@ owners:
 4. 去掉会话密钥启动：非零码退出，端口不可连，标准错误里没有其它密钥的值。
 5. 测试控制入口：没设口令时两个地址回 404；设了口令，不带或带错口令时回 404，带对时拨时间得到往前走了的 `now`；设了口令而监听地址不是本机回环时以 `config_invalid` 退出、端口不可连。
 6. 网页：设了前端产物目录启动，`/`、`/account` 回 `index.html` 与安全头，`/assets/` 下的文件带长缓存头；`/api/identity/nope`（不在任何模块的挂载下）、`/.well-known/nope`、`/test-control/clock`（没设口令）与 `/x.js` 回 404；`/..%2fpackage.json` 这类编码在一段里的分隔符回 404；遥测写入口的主机名上 `/` 回 404。不设前端产物目录时 `/` 回 404。
-7. **小说站按配置启停与三主机隔离（planned）**：未设 `NB_SITE_NOVELS_URL` 启动，就绪检查仅含原三个模块、数据目录不生成 `novels.db`；设了 `NB_SITE_NOVELS_URL` 与必填配置启动，三个主机名路由互不串站，备份快照含 `novels.db` 与 `novels.blobs.json` 且还原至空目录后封面完整可读。
+7. **小说站按配置启停与三主机隔离**：未设 `NB_SITE_NOVELS_URL` 启动，就绪检查仅含原三个模块、数据目录不生成 `novels.db`；设了 `NB_SITE_NOVELS_URL` 与必填配置启动，三个主机名路由互不串站，备份快照含 `novels.db` 与 `novels.blobs.json` 且还原至空目录后封面完整可读。
 
 Smoke：合同测试包里起真实进程的启动与健康检查用例。
 

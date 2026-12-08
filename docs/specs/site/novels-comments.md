@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: site.novels-comments
 owners:
   - nb-site-novels
@@ -134,6 +134,15 @@ owners:
 
 Smoke：合同测试包里覆盖三类评论发表、段评计数、改稿迁移与三态删除的端到端用例。
 
+## 实现合同
+
+- 公开入口：`@notnotype/nb-site-novels` 在 `createNovelsModule` 内挂载三类评论路由与段评锚点迁移逻辑；合同 schema 由 `@notnotype/nb-site-novels-contract` 导出。
+- owner 为 `nb-site-novels`；评论与迁移算法仅依赖模块内 `novels.db` 与已净化公开块树，不直接跨库读取账号库。
+- 关键不变量：1) 评论严格两层，顶层段评永久冻结 `originRevisionId`/`originParagraphKey`/`originTextHash`/`anchorQuote`；2) 三态软删除位（`author_deleted_at`、`work_author_hidden_at`、`admin_removed_at`）彼此独立，脱敏占位不计入 `paragraph-counts`；3) 改稿迁移按“精确唯一匹配 → 上下文高置信匹配 → 歧义脱离”执行，宁可 `detached` 绝不错挂；4) 回滚仅在原文本哈希完全一致时重锚。
+
 ## 证据
 
 - 批准依据：[官方站扩展蓝图与官方小说站](../../proposals/site-novels.md)、[ADR 0066](../../adr/0066-official-site-novels-content-and-comment-model.md)
+- 实现入口：[`packages/nb-site-novels/src/comments/routes.ts`](../../../packages/nb-site-novels/src/comments/routes.ts)、[`packages/nb-site-novels/src/comments/migration.ts`](../../../packages/nb-site-novels/src/comments/migration.ts)
+- 合同测试：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)、[`packages/nb-site-novels/src/comments/migration.test.ts`](../../../packages/nb-site-novels/src/comments/migration.test.ts)
+- Smoke：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)

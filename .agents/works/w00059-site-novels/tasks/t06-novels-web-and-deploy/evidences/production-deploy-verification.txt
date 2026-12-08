@@ -1,0 +1,39 @@
+# w00059 / t06 生产部署与上线验收记录
+
+记录日期：2026-12-08
+上线基线：`master` @ `e7c6cb713`（合并自 `feat/w00059-site-novels`，法律条款最终生效日期 `2026-12-08`）
+生产镜像：`nb-site:e7c6cb713`（镜像 ID `e1c2a9ef1b61`，`NB_SITE_RELEASE=1` 构建并通过 3-Host `smoke:image`）
+生产主机：`64.186.225.48`（DMIT 洛杉矶）
+
+## 一、生产部署与两步 OAuth 引导
+
+1. **前置备份与镜像加载**：
+   - 升级前由运行中的旧容器执行在线备份：`backup.done` `20261208T061439507Z`（`identity`、`telemetry`、`feedback`）。
+   - `nb-site:e7c6cb713` 压缩包 SHA-256 `d96beb76e84446c37305172d215bc0ca898f9f32a2ed376bb324acad0f03fdcc` 核验一致后载入 Docker；保留旧镜像 `nb-site:fe07b6b75` 备快速换回。
+   - `/srv/nb-site/compose.yml` 的 `stop_grace_period` 调为 `21s`（4 模块），`/srv/nb-site/.env` 备份至 `/srv/nb-site/ops/` 后升级 `NB_SITE_IMAGE=nb-site:e7c6cb713` 与 `NB_SITE_IDENTITY_TERMS_VERSION=2026-12-08`。
+   - 第一步重启完成账号库 `0005_first_party_session` 迁移，`/health/ready` 3 模块就绪，`https://account.neurobook.net/api/identity/v1/meta` 返回 `termsVersion: "2026-12-08"`。
+2. **DNS、TLS 证书与独立 Nginx 配置**：
+   - DNSPod 配置 `novels.neurobook.net` A 记录指向 `64.186.225.48`。
+   - 备份 `/etc/nginx` 至 `/srv/nb-site/ops/nginx-backup-20261208T*.tar.gz`，在 80 端口 ACME 块追加 `novels.neurobook.net`，经 acme.sh（Let's Encrypt ECC）签发并安装证书至 `/etc/nginx/nb-site/tls/novels.neurobook.net.{crt,key}`（有效期至 2027-03-08），并写入 `/etc/cron.d/nb-site` 自动续期列表。
+   - 独立部署 `/etc/nginx/conf.d/nb-site-novels.conf`（监听 `127.0.0.1:31448 ssl proxy_protocol`，`access_log off`，`error_log /var/log/nginx/nb-site/novels-error.log`，`client_max_body_size 16m`，屏蔽 `/health/`），并在 `/etc/nginx/stream.d/task128-preflight.conf` 添加 `novels.neurobook.net 127.0.0.1:31448`。`nginx -t && systemctl reload nginx` 通过。
+3. **第二步开启小说站模块**：
+   - 开发者在 `https://account.neurobook.net/admin/clients` 登记机密客户端 `NeuroBook 小说站`（回调 `https://novels.neurobook.net/auth/callback`，开启 `skipConsent` 与 `firstPartySessionIntrospect`）。
+   - 向 `/srv/nb-site/.env` 写入 `NB_SITE_NOVELS_URL`、`NB_SITE_NOVELS_OIDC_CLIENT_ID`、`NB_SITE_NOVELS_OIDC_CLIENT_SECRET` 及随机 48B base64 `NB_SITE_NOVELS_SESSION_SECRET`（权限 `0600`），重建容器完成 `novels` `0001_init` 迁移。
+
+## 二、生产上线验收结果
+
+- 容器状态：`nb-site-site-1` (`nb-site:e7c6cb713`) `Up ... (healthy)`，本机 `/health/ready` 返回 `{"status":"ready","modules":{"identity":"ready","telemetry":"ready","feedback":"ready","novels":"ready"}}`。
+- 公开元信息与安全头：
+  - `GET https://novels.neurobook.net/api/novels/v1/meta` → HTTP/2 200，返回 `siteUrl`/`accountUrl`/`termsUrl`/`privacyUrl`/`novelsUrl` 与 `Strict-Transport-Security`。
+  - `GET https://novels.neurobook.net/` → HTTP/2 200，带完整 `Content-Security-Policy`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: same-origin`、`Cache-Control: no-cache`、`Strict-Transport-Security`。
+  - `GET http://novels.neurobook.net/` → 301 重定向至 `https://novels.neurobook.net/`。
+- 安全边界与三主机隔离：
+  - `https://novels.neurobook.net/health/ready` → 404；`https://account.neurobook.net/health/ready` → 404。
+  - `https://account.neurobook.net/api/novels/v1/meta` → 404；`https://novels.neurobook.net/api/identity/v1/meta` → 404；`https://telemetry.neurobook.net/` → 404。
+  - `https://novels.neurobook.net/novels/nonexistent-smoke-id` → HTTP/2 404，`Cache-Control: private, no-store`，`X-Robots-Tag: noindex, nofollow`。
+  - `https://novels.neurobook.net/sitemap.xml` → 200；`https://novels.neurobook.net/api/novels/v1/works` → 200。
+- OIDC 登录跳转：`GET https://novels.neurobook.net/auth/login` → 302 跳转 `https://account.neurobook.net/api/identity/auth/oauth2/authorize`（含 `S256` PKCE、`state`、`nonce`）并签发 `__Host-nbnovels.oidc_bind` + 按流后缀 Cookie（`HttpOnly; Secure; SameSite=Lax`）。
+- 既有站点零回退：`https://neurobook.net/` 200、`https://account.neurobook.net/` 200。
+- 四模块在线备份：`backup.done` `20261208T063626398Z`（`["telemetry","feedback","novels","identity"]`，严格顺序备份）。
+- 真 Chromium 线上首屏检查：打开 `https://novels.neurobook.net/` 正常渲染书库空态与底栏链接，零 `pageerror`，横向无溢出。
+- Nginx 错误日志：`/var/log/nginx/nb-site/novels-error.log` 0 字节。
