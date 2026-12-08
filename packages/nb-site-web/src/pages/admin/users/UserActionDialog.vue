@@ -15,7 +15,7 @@
  */
 
 import type {AdminUserItem} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, CopyButton, Dialog} from "@notnotype/nb-ui/components";
+import {Button, CopyButton, ModalDialog} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, watch} from "vue";
 
 import {useSite} from "../../../context";
@@ -110,7 +110,7 @@ function fail(failure: Parameters<typeof feedback.showFailure>[0]): void {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="title"
@@ -152,7 +152,7 @@ function fail(failure: Parameters<typeof feedback.showFailure>[0]): void {
                 </div>
             </Transition>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

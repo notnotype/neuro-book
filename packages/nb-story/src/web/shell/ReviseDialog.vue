@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, Dialog, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Input, SegmentedControl} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {parseAt, useBook} from "../host/book";
@@ -88,7 +88,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Dialog :open="open" :title="title" size="lg" closable :busy="busy" :status="status" @update:open="emit('update:open', $event)">
+    <ModalDialog :open="open" :title="title" size="lg" closable :busy="busy" :status="status" @update:open="emit('update:open', $event)">
         <div class="flex flex-col gap-2" data-testid="revise-dialog" :data-mode="mode">
             <template v-if="mode === 'name'">
                 <p id="revise-name-label" class="lab">哪个称呼</p>
@@ -131,7 +131,7 @@ async function submit(): Promise<void> {
                 <Button variant="primary" size="sm" :disabled="!ready || busy" data-testid="revise-submit" @click="submit">{{ submitText }}</Button>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

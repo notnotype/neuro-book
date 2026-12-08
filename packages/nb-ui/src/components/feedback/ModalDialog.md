@@ -2,15 +2,15 @@
 标签: [state:local, state:inject, env:portal, env:global]
 ---
 
-# Dialog
+# ModalDialog
 
-`Dialog` 是受控的**模态对话框**（遮罩、居中、焦点锁定、背景不可交互）。没有遮罩、页面仍可交互、可拖动、可选缩放的**浮动窗口**是 [`FloatingWindow`](FloatingWindow.md)。两者共用同一个外框（内部零件 [`DialogSurface`](DialogSurface.md)）：面、标题、可滚动正文、页脚与滚动时才出现的分隔线只有这一份。宿主通过插槽呈现业务内容，可接管关闭请求或确认流程。它与 `AlertDialog` 的区别是可承载任意正文，页脚可自定义，也可点遮罩关闭。
+`ModalDialog` 是受控的**模态对话框**（遮罩、居中、焦点锁定、背景不可交互）。没有遮罩、页面仍可交互、可拖动、可选缩放的**浮动窗口**是 [`FloatingWindow`](FloatingWindow.md)。两者共用同一个外框（内部零件 [`DialogSurface`](DialogSurface.md)）：面、标题、可滚动正文、页脚与滚动时才出现的分隔线只有这一份。宿主通过插槽呈现业务内容，可接管关闭请求或确认流程。它与 `AlertDialog` 的区别是可承载任意正文，页脚可自定义，也可点遮罩关闭。
 
 什么时候用：只用于可以挡页面的几种例外：确认收不回的操作（优先用 `AlertDialog`），完成前页面用不了的，只看一样东西的；官方站这类给访客看的网页，表单也用它。应用里的表单与工作面板用 `FloatingWindow`，几下就完的小事用 `Popover`，常开的侧栏用 nb-layout 的 `Splitter`（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。调用处用一行注释写明属于哪一种。框里有输入时传 `closeOnOverlay=false`；正文里自己放了按钮时传 `showFooter=false`，否则默认页脚还会多一颗“确认”。
 
 ## 与 FloatingWindow 的区别
 
-| | `Dialog` | `FloatingWindow` |
+| | `ModalDialog` | `FloatingWindow` |
 | --- | --- | --- |
 | 遮罩 | 有，按 `overlayType` 画；`transparent` 时也有，只是看不见 | 没有 |
 | 位置 | 居中，不能拖动 | 打开时按容器居中；按住拖动区域可拖动，至少留一角在容器里 |
@@ -57,9 +57,9 @@
 
 层级规则见 [UI 开发规范](../../../docs/ui-development-spec.md) 的“叠放层级”一节，数值只在 `theme/z-index.ts`。
 
-- 同时打开的模态（`Dialog` 与 `AlertDialog`）按**打开顺序**叠放，后打开的在上面，与 DOM 顺序无关；最多 5 层，再多的都落在第 5 层。
+- 同时打开的模态（`ModalDialog` 与 `AlertDialog`）按**打开顺序**叠放，后打开的在上面，与 DOM 顺序无关；最多 5 层，再多的都落在第 5 层。
 - 浮动窗口（`FloatingWindow`）按**最近聚焦**叠放，窗口里开出的窗口跟着外层压住它，整档在模态之下。
-- **二级对话框**：放在另一个 `Dialog`、`FloatingWindow` 或 `AlertDialog` 内容里的 `Dialog`、`AlertDialog`，面取 `--dialog-surface-nested`，圆角收到不大于 `--radius-window`（修饰类 `.nb-ui-dialog-surface--nested`）。按组件树数层数，在组件建立时取定。它传送到 `body`，不是外层面板的后代，模糊采得到外层与页面，仍是玻璃；`teleportTarget` 为 `false` 时它成了外层面板的后代，模糊只采到外层面板之内（[设计语言](../../../docs/design-language.md) 第二节边界 4），不要这样用。
+- **二级对话框**：放在另一个 `ModalDialog`、`FloatingWindow` 或 `AlertDialog` 内容里的 `ModalDialog`、`AlertDialog`，面取 `--dialog-surface-nested`，圆角收到不大于 `--radius-window`（修饰类 `.nb-ui-dialog-surface--nested`）。按组件树数层数，在组件建立时取定。它传送到 `body`，不是外层面板的后代，模糊采得到外层与页面，仍是玻璃；`teleportTarget` 为 `false` 时它成了外层面板的后代，模糊只采到外层面板之内（[设计语言](../../../docs/design-language.md) 第二节边界 4），不要这样用。
 - 向内容树提供局部浮层层级（`NB_POPOVER_Z_INDEX`），里面的下拉、提示、取色面板显示在面板之上：一个高于所有模态层的固定值。叠放与二级的判断由 `useOverlayLayer` 统一处理。
 - **宿主声明 `contained`**（`provideTeleportTarget(选择器, {contained: true})`，组件 Lab 的画布就是这样）时，模态只在传送目标里画遮罩并居中，以非模态方式挂载：不锁整页、不把目标外的界面设为读屏不可见、不锁焦点。点遮罩与 Escape 的判定不变。
 
@@ -67,9 +67,9 @@
 
 ```ts
 type DialogSize = "sm" | "default" | "md" | "lg" | "xl" | "full";
-type DialogCloseReason = "escape" | "outside" | "close-button" | "cancel"; // OverlayCloseReason 的子集
+type ModalDialogCloseReason = "escape" | "outside" | "close-button" | "cancel"; // OverlayCloseReason 的子集
 
-interface DialogProps {
+interface ModalDialogProps {
     /** 是否打开；必填、受控（组件只发 update:open，自己不翻转） */
     open: boolean;
     /** 尺寸预设；默认 "default" */
@@ -118,18 +118,18 @@ interface DialogProps {
     closeOnRequest?: boolean;
 }
 
-interface DialogEmits {
+interface ModalDialogEmits {
     /** closeOnRequest 为真时，紧跟 request-close 发出 false */
     (event: "update:open", value: boolean): void;
     /** 默认确认按钮触发；不关闭 */
     (event: "confirm"): void;
     /** 请求关闭及原因 */
-    (event: "request-close", reason: DialogCloseReason): void;
+    (event: "request-close", reason: ModalDialogCloseReason): void;
     /** 关闭完成：内容已卸载、焦点栈已释放 */
     (event: "closed"): void;
 }
 
-interface DialogSlots {
+interface ModalDialogSlots {
     /** 正文 */
     default?: () => any;
     /** 替换标题文字；仍作为可访问名称 */
@@ -158,7 +158,7 @@ interface DialogSlots {
 ## 已知限制
 
 - 模态开着时，reka 会把面板以外的界面设为读屏不可见，通知视口也在其中：读屏不播报这段时间里的新通知。
-- 二级对话框按组件树判定：不在外层对话框内容里的对话框，视觉上压在别的对话框上也算一级，面与圆角按一级画。例如从应用根上的服务打开的对话框，或两个并排的组件靠共享状态先后打开的两个 `Dialog`（Lab 的 `stacked` 场景就是这样）。要画成二级，把内层放进外层的内容里。
+- 二级对话框按组件树判定：不在外层对话框内容里的对话框，视觉上压在别的对话框上也算一级，面与圆角按一级画。例如从应用根上的服务打开的对话框，或两个并排的组件靠共享状态先后打开的两个 `ModalDialog`（Lab 的 `stacked` 场景就是这样）。要画成二级，把内层放进外层的内容里。
 - 模态给内容的浮层层级是固定值：下层对话框里的浮层在上层对话框打开时还开着，会盖住上层。点上层的入口按钮时外部点击已经把浮层关掉了，正常操作碰不到。
 
 ## 注意事项

@@ -22,7 +22,7 @@ import DialogSurface from "./DialogSurface.vue";
 
 export type {DialogSize} from "./dialog-frame";
 /** `Dialog` 发出的关闭原因：`OverlayCloseReason` 的子集。 */
-export type DialogCloseReason = Extract<OverlayCloseReason, "escape" | "outside" | "close-button" | "cancel">;
+export type ModalDialogCloseReason = Extract<OverlayCloseReason, "escape" | "outside" | "close-button" | "cancel">;
 
 // 根是 reka 的 DialogRoot（不渲染元素）：未声明的 attrs 显式交给面板。
 defineOptions({inheritAttrs: false});
@@ -99,7 +99,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
     (e: "update:open", value: boolean): void;
     (e: "confirm"): void;
-    (e: "request-close", reason: DialogCloseReason): void;
+    (e: "request-close", reason: ModalDialogCloseReason): void;
     (e: "closed"): void;
 }>();
 
@@ -142,7 +142,7 @@ const panelStyle = computed(() => {
 /** 遮罩的底色与模糊；入退场的淡入淡出来自 `.nb-ui-overlay`。 */
 const overlayClass = computed(() => (props.overlayType === "transparent" ? "bg-transparent" : props.overlayType === "blur" ? "bg-[var(--overlay-bg)] backdrop-blur-sm" : "bg-[var(--overlay-bg)]"));
 
-const close = useDialogClose<DialogCloseReason>({
+const close = useDialogClose<ModalDialogCloseReason>({
     open: () => props.open,
     busy: () => props.busy,
     closeOnRequest: () => props.closeOnRequest,

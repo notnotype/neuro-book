@@ -2,7 +2,7 @@
 /**
  * 列表元素的对话框（同名 .md）：受控，各值与查找结果都由宿主给。
  */
-import {Dialog, Field, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {ModalDialog, Field, Input, SegmentedControl} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 import type {EditIntent} from "./confirm-bar";
@@ -45,7 +45,7 @@ const text = useCanonText();
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         :title="props.title"
         show-cancel
@@ -85,5 +85,5 @@ const text = useCanonText();
             </div>
             <p v-if="props.error !== ''" role="alert" class="text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ props.error }}</p>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>

@@ -3,7 +3,7 @@
  * 权限规则设置页（见同名 `.md`）。只吃普通的属性，写入由包装交给配置服务，所以能在 Lab 里直接摆。
  */
 import {computed, ref} from "vue";
-import {Badge, Button, Dialog, EmptyState, IconButton, Input, Select, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, EmptyState, IconButton, Input, Select, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 
 import type {Rule, RuleAction} from "../../shared/permissions";
 import {emptyRuleForm, formToRule, moveRule, ruleSummary, ruleToForm} from "../permission-rules";
@@ -162,7 +162,7 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
             </dl>
         </section>
 
-        <Dialog
+        <ModalDialog
             :open="editing !== null"
             size="md"
             :title="editing === 'new' ? t('permissions.dialog.add') : t('permissions.dialog.edit')"
@@ -209,7 +209,7 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
                     <Input v-model="form.reason" size="sm" :placeholder="t('permissions.placeholder.reason')" />
                 </label>
             </div>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>
 

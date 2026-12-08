@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** “Bot”页的新建对话框（同名 .md）：选预设、起名字；写法照 Profile 页的 `NewProfileDialog`。 */
-import {Button, Dialog, Field, Input, RadioGroup, Spinner} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Field, Input, RadioGroup, Spinner} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, useId, watch} from "vue";
 
 import {presetsFailedText} from "../failure-text";
@@ -111,7 +111,7 @@ const avatarName = computed(() => (name.value.trim() === "" ? (preset.value?.nam
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="md"
         :width="440"
@@ -156,7 +156,7 @@ const avatarName = computed(() => (name.value.trim() === "" ? (preset.value?.nam
         <template #footer>
             <Button variant="primary" :loading="busy" :disabled="!ready" :aria-describedby="blockedReason" data-new-bot-confirm @click="submit">{{ t("create.confirm") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

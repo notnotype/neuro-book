@@ -12,7 +12,7 @@
 
 import {REGISTRATION_CODE_NOTE, codePointLength} from "@notnotype/nb-site-identity-contract/constants";
 import type {CreateRegistrationCodeRequest, RegistrationCodeItem} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, CopyButton, DateInput, Dialog, Field, Input} from "@notnotype/nb-ui/components";
+import {Button, CopyButton, DateInput, ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useTemplateRef, watch} from "vue";
 
 import {useSite} from "../../../context";
@@ -111,7 +111,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="t(issued === undefined ? 'admin.codes.issue.title' : 'admin.codes.issue.doneTitle')"
@@ -154,7 +154,7 @@ async function submit(): Promise<void> {
                 </div>
             </Transition>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

@@ -8,7 +8,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {Decision} from "@notnotype/nb-canon/schema";
-import {Badge, Button, Dialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -295,7 +295,7 @@ const submitCreate = async (): Promise<void> => {
             @recheck="recheckPopover"
         />
 
-        <Dialog
+        <ModalDialog
             :open="createOpen"
             size="md"
             :title="text('decisions.createTitle')"
@@ -337,6 +337,6 @@ const submitCreate = async (): Promise<void> => {
                 <Button variant="ghost" :disabled="createSaving" @click="cancel()">{{ text("decisions.cancel") }}</Button>
                 <Button :disabled="createSaving" data-decisions-create-submit @click="submitCreate">{{ text("decisions.save") }}</Button>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>

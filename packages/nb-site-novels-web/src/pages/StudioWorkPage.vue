@@ -5,7 +5,7 @@ import {
     Button,
     Collapsible,
     CopyButton,
-    Dialog,
+    ModalDialog,
     DropdownMenu,
     EmptyState,
     Field,
@@ -2020,7 +2020,7 @@ onBeforeUnmount(() => {
             </main>
 
             <!-- 发布确认 Dialog -->
-            <Dialog
+            <ModalDialog
                 :open="publishDialogOpen"
                 size="md"
                 :title="`发布章节 · ${editTitle || '未命名章节'}`"
@@ -2044,10 +2044,10 @@ onBeforeUnmount(() => {
                         <Input v-model="publishNote" placeholder="简述本次修改内容" />
                     </Field>
                 </div>
-            </Dialog>
+            </ModalDialog>
 
             <!-- 新建章节 Dialog -->
-            <Dialog
+            <ModalDialog
                 :open="newChapterDialogOpen"
                 size="sm"
                 :title="t('studio.addChapter')"
@@ -2065,10 +2065,10 @@ onBeforeUnmount(() => {
                         <Select v-model="newChapterVolumeId" size="sm" :options="volumeSelectOptions" />
                     </Field>
                 </div>
-            </Dialog>
+            </ModalDialog>
 
             <!-- 新建分卷 Dialog -->
-            <Dialog
+            <ModalDialog
                 :open="newVolumeDialogOpen"
                 size="sm"
                 :title="t('studio.addVolume')"
@@ -2081,10 +2081,10 @@ onBeforeUnmount(() => {
                 <Field label="分卷名称">
                     <Input v-model="newVolumeTitle" placeholder="例如：第一卷 雾港钟塔" data-new-volume-title />
                 </Field>
-            </Dialog>
+            </ModalDialog>
 
             <!-- 重命名分卷 Dialog -->
-            <Dialog
+            <ModalDialog
                 :open="renameVolumeTarget !== null"
                 size="sm"
                 title="重命名分卷"
@@ -2097,7 +2097,7 @@ onBeforeUnmount(() => {
                 <Field label="新分卷名称">
                     <Input v-model="renameVolumeTitle" />
                 </Field>
-            </Dialog>
+            </ModalDialog>
 
             <!-- 撤回发布二次确认 -->
             <AlertDialog

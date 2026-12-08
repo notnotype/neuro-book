@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref} from "vue";
-import {Button, Dialog, QuickPick} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, QuickPick} from "@notnotype/nb-ui/components";
 
 import LabFixtureControls from "../../LabFixtureControls.vue";
 import {useLabSubject} from "../../lab-subject";
@@ -19,9 +19,9 @@ function openOverDialog(): void {
 </script>
 
 <template>
-    <Dialog v-model:open="hostOpen" title="章节属性" size="sm" :show-footer="false">
+    <ModalDialog v-model:open="hostOpen" title="章节属性" size="sm" :show-footer="false">
         <p class="text-sm leading-relaxed">下层的对话框。快速输入关掉之后，焦点应回到这里。</p>
-    </Dialog>
+    </ModalDialog>
     <QuickPick v-bind="subject.bindings.value" data-lab-subject />
     <LabFixtureControls>
         <Button size="sm" variant="secondary" @click="subject.write('model', 'open', true)">打开快速输入</Button>

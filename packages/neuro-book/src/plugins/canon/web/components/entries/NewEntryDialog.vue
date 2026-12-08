@@ -7,7 +7,7 @@
  */
 import {computed, ref, useId} from "vue";
 
-import {Button, Collapsible, Dialog, Field, Input, SearchSelect} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, ModalDialog, Field, Input, SearchSelect} from "@notnotype/nb-ui/components";
 
 import {byKind, restoreDefaults, withKind} from "../../new-entry";
 import type {NewEntryDraft} from "../../new-entry";
@@ -112,7 +112,7 @@ const appearsOptions = computed(() => [{value: START, label: text("newEntry.from
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         size="lg"
         :title="props.draft.startKind !== '' && props.draft.kindChosen === props.draft.startKind ? text('newEntry.titleKind', {kind: props.draft.startKind}) : text('newEntry.title')"
@@ -230,7 +230,7 @@ const appearsOptions = computed(() => [{value: START, label: text("newEntry.from
             <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text("edit.cancel") }}</Button>
             <Button variant="primary" :disabled="!ready" @click="emit('confirm')">{{ text("newEntry.confirm") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

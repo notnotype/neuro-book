@@ -34,4 +34,4 @@ interface TakeoverDialogEmits {
 }
 ```
 
-没有插槽与 expose。内容经 nb-ui 的 `Dialog` 渲染到 `body`（`env:portal`），Esc 与点遮罩关闭（`env:global`）。
+没有插槽与 expose。内容经 nb-ui 的 `ModalDialog` 渲染到 `body`（`env:portal`），Esc 与点遮罩关闭（`env:global`）。

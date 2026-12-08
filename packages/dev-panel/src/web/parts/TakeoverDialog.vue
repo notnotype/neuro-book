@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {relativeTime} from "../host/format.js";
 
 /** 接管键盘之前的提示与确认；契约见同名 .md。 */
@@ -14,7 +14,7 @@ const emit = defineEmits<{confirm: []; cancel: []}>();
 </script>
 
 <template>
-    <Dialog :open="open" :title="conflict ? '别处正在控制这个终端' : '接管键盘'" size="md" :busy="pending" @request-close="emit('cancel')">
+    <ModalDialog :open="open" :title="conflict ? '别处正在控制这个终端' : '接管键盘'" size="md" :busy="pending" @request-close="emit('cancel')">
         <div class="flex flex-col gap-3">
             <p v-if="conflict?.reason === 'other_browser'">面板的另一个浏览器正在接管它<template v-if="conflict.since">（{{ relativeTime(conflict.since) }}起）</template>。抢过来之后那边回到观看。</p>
             <p v-else-if="conflict">可能有别的程序在控制这个终端<template v-if="conflict.text">（herdr：{{ conflict.text }}）</template>。抢过来之后那边会断开。</p>
@@ -31,5 +31,5 @@ const emit = defineEmits<{confirm: []; cancel: []}>();
                 <Button :variant="conflict ? 'danger' : 'primary'" :loading="pending" @click="emit('confirm')">{{ conflict ? "抢过来" : "接管" }}</Button>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

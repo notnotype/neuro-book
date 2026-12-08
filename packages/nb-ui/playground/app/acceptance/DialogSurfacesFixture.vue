@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {onBeforeUnmount, onMounted, ref} from "vue";
 import AlertDialog from "../../../src/components/feedback/AlertDialog.vue";
-import Dialog from "../../../src/components/feedback/Dialog.vue";
+import ModalDialog from "../../../src/components/feedback/ModalDialog.vue";
 import Drawer from "../../../src/components/feedback/Drawer.vue";
 import FloatingWindow from "../../../src/components/feedback/FloatingWindow.vue";
 import FixtureShell from "./AcceptanceShell.vue";
@@ -39,7 +39,7 @@ onBeforeUnmount(() => {
 const controls = ref<Record<string, string | boolean>>({});
 const floating = props.sceneId === "window-probe" || props.sceneId === "alert-in-window";
 /** 外层与内层用同一种：浮动窗口场景两层都是窗口，其余都是模态对话框。 */
-const Frame = floating ? FloatingWindow : Dialog;
+const Frame = floating ? FloatingWindow : ModalDialog;
 const outer = ref(true);
 const inner = ref(props.sceneId === "nested" || props.sceneId === "nested-probe" || props.sceneId === "window-probe");
 const alert = ref(props.sceneId === "alert" || props.sceneId === "alert-probe" || props.sceneId === "alert-in-window");

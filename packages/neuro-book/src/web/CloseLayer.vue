@@ -5,7 +5,7 @@
  */
 import {computed} from "vue";
 
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CloseUi} from "./host/close-ui";
@@ -31,7 +31,7 @@ const title = computed(() => {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="layerOpen"
         :title="t(hostText('close.layer.title'))"
         size="sm"
@@ -43,8 +43,8 @@ const title = computed(() => {
         @closed="ui.restoreFocus()"
     >
         <p class="text-sm text-[var(--text-muted)]">{{ t(hostText("close.layer.hint")) }}</p>
-    </Dialog>
-    <Dialog
+    </ModalDialog>
+    <ModalDialog
         :open="prompt !== null"
         :title="title"
         size="sm"
@@ -75,5 +75,5 @@ const title = computed(() => {
                 <Button variant="danger" size="sm" data-close-confirm @click="ui.answer('close')">{{ t(hostText("close.confirm")) }}</Button>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

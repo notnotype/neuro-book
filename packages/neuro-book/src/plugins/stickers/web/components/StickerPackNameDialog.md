@@ -4,7 +4,7 @@
 
 # StickerPackNameDialog
 
-表情包页的“新建表情包”与“改包名”对话框（[`agent/stickers.md`](../../../../../../../docs/specs/agent/stickers.md) 输出 31、33）：一个骨架两种用法，包名输入、校验、`Dialog` 的 `status` 行、忙碌、提交后焦点回到输入框都一样，差别是新建多一个显示名，改名多一条警示（旧包名写下的表情会认不出来）与用到这个包的 Profile 名单。
+表情包页的“新建表情包”与“改包名”对话框（[`agent/stickers.md`](../../../../../../../docs/specs/agent/stickers.md) 输出 31、33）：一个骨架两种用法，包名输入、校验、`ModalDialog` 的 `status` 行、忙碌、提交后焦点回到输入框都一样，差别是新建多一个显示名，改名多一条警示（旧包名写下的表情会认不出来）与用到这个包的 Profile 名单。
 
 ## 布局
 

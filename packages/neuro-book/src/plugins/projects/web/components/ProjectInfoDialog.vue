@@ -11,8 +11,8 @@
  * 主题色与保存位置两个字段不用 `Field`：它的根是 `<label>`，点到标签里的空白会把点击转给第一个可标记的控件，色板里那就是
  * “自动”那一格；这两个字段自己画标签行。
  */
-import {Button, ColorSwatches, Dialog, Field, Input, Textarea, InfoTip} from "@notnotype/nb-ui/components";
-import type {DialogCloseReason} from "@notnotype/nb-ui/components";
+import {Button, ColorSwatches, ModalDialog, Field, Input, Textarea, InfoTip} from "@notnotype/nb-ui/components";
+import type {ModalDialogCloseReason} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, useId, watch} from "vue";
 
 import {PROJECT_COLOR_PATTERN, PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_TITLE_MAX_LENGTH} from "../../shared/contracts";
@@ -89,7 +89,7 @@ const dirty = computed(() => title.value !== opened.value.title
     || (props.mode === "create" && props.location !== opened.value.location)
     || coverChange.value.kind !== "keep");
 
-function onRequestClose(reason: DialogCloseReason): void {
+function onRequestClose(reason: ModalDialogCloseReason): void {
     if (reason === "outside" && dirty.value) return;
     emit("cancel");
 }
@@ -179,7 +179,7 @@ function onConfirm(): void {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         :title="windowTitle"
         size="lg"
@@ -258,7 +258,7 @@ function onConfirm(): void {
             <Button variant="secondary" :disabled="busy" data-project-cancel @click="emit('cancel')">{{ text('projectInfo.cancel') }}</Button>
             <Button variant="primary" :loading="busy" :disabled="submittable === null" data-project-confirm @click="onConfirm">{{ confirmLabel }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

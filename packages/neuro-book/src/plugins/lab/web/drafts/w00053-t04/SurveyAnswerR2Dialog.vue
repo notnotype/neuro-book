@@ -4,7 +4,7 @@
  * 两步：作答、看将要发送的内容；最后是结果（已提交，或已保存、稍后自动发送），对话框随之收矮。
  * 状态行平时是安静的“已答 n / 共”，漏答时原地换成危险色的原因；按钮与正文都不动。
  */
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {computed, ref, useTemplateRef, watch} from "vue";
 
 import SurveyR2Body from "./SurveyR2Body.vue";
@@ -30,7 +30,7 @@ const progress = computed(() => step.value === "answer" ? `已答 ${body.value?.
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="true"
         size="md"
         :height="answering ? 680 : undefined"
@@ -75,7 +75,7 @@ const progress = computed(() => step.value === "answer" ? `已答 ${body.value?.
             </template>
             <Button v-else variant="primary">完成</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

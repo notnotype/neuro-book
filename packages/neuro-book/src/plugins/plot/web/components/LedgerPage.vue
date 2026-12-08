@@ -6,7 +6,7 @@
  */
 import {computed, shallowRef} from "vue";
 
-import {Badge, Button, Dialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
@@ -413,7 +413,7 @@ const submitCreate = async (): Promise<void> => {
             @open-entry="props.open"
         />
 
-        <Dialog
+        <ModalDialog
             :open="createOpen"
             size="md"
             :title="text('ledger.createTitle')"
@@ -469,6 +469,6 @@ const submitCreate = async (): Promise<void> => {
                 <Button variant="ghost" :disabled="createSaving" @click="cancel()">{{ text("decisions.cancel") }}</Button>
                 <Button :disabled="createSaving" data-ledger-create-submit @click="submitCreate">{{ text("decisions.save") }}</Button>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>

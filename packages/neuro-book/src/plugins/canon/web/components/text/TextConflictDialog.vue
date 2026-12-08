@@ -2,7 +2,7 @@
 /** 提交主文字时逐条选的冲突（同名 .md）。受控。 */
 import {computed, shallowRef, watch} from "vue";
 
-import {Dialog} from "@notnotype/nb-ui/components";
+import {ModalDialog} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 import type {ConflictChoice, ConflictItem} from "./text-conflict-dialog";
@@ -44,7 +44,7 @@ const rows = computed(() => props.items.map((item) => ({item, diff: item.mine !=
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         :title="text('textEdit.conflictTitle')"
         :confirm-label="text('textEdit.conflictConfirm')"
@@ -91,7 +91,7 @@ const rows = computed(() => props.items.map((item) => ({item, diff: item.mine !=
         <Transition name="text-conflicts-hint">
             <p v-if="tried && !complete" class="mt-3 text-[length:var(--text-sm)] text-[var(--status-danger)]" role="alert" data-text-conflicts-incomplete>{{ text(needsBack ? "textEdit.conflictNeedsBack" : "textEdit.conflictIncomplete") }}</p>
         </Transition>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

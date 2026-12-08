@@ -15,7 +15,7 @@ import Progress from "./display/Progress.vue";
 import Table from "./display/Table.vue";
 import AlertDialog from "./feedback/AlertDialog.vue";
 import Banner from "./feedback/Banner.vue";
-import Dialog from "./feedback/Dialog.vue";
+import ModalDialog from "./feedback/ModalDialog.vue";
 import FloatingWindow from "./feedback/FloatingWindow.vue";
 import Drawer from "./feedback/Drawer.vue";
 import Notification from "./feedback/Notification.vue";
@@ -1299,7 +1299,7 @@ describe("nb-ui floating window (FloatingWindow)", () => {
  */
 describe("nb-ui dialog scroll separators", () => {
     function mountDialog() {
-        return mount(Dialog, {
+        return mount(ModalDialog, {
             props: {open: true, title: "标题", showCancel: true, teleportTarget: false},
             slots: {default: "<p>正文</p>"},
             attachTo: document.body,
@@ -1347,7 +1347,7 @@ describe("nb-ui dialog anatomy", () => {
      * 头尾条一旦回来，留白就会从 section 漏回三个条各自持有，这三条会同时红。
      */
     function mountDialog(props: Record<string, unknown> = {}) {
-        return mount(Dialog, {
+        return mount(ModalDialog, {
             props: {open: true, title: "标题", showCancel: true, teleportTarget: false, ...props},
             slots: {default: "<p>正文</p>"},
             attachTo: document.body,

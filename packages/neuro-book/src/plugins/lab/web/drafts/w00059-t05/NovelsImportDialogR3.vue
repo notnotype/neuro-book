@@ -12,7 +12,7 @@ import {
     Badge,
     Button,
     Checkbox,
-    Dialog,
+    ModalDialog,
     IconButton,
     SegmentedControl,
     Select,
@@ -195,7 +195,7 @@ function resolveTocConflict(): void {
             </div>
         </main>
 
-        <Dialog
+        <ModalDialog
             v-model:open="dialogOpen"
             size="xl"
             :title="dialogTitle"
@@ -444,7 +444,7 @@ function resolveTocConflict(): void {
                     </template>
                 </div>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>
 

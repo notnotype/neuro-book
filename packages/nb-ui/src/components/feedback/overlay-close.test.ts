@@ -1,6 +1,6 @@
 /**
  * 浮层的关闭合同（docs/ui-development-spec.md 的“浮层的打开与关闭”与各组件同名 .md）：每种关闭方式发对的
- * `request-close(reason)`，随后 `update:open(false)`；`Dialog` 的关不关只看 `closeOnRequest`，不看宿主挂了哪些监听；
+ * `request-close(reason)`，随后 `update:open(false)`；`ModalDialog` 的关不关只看 `closeOnRequest`，不看宿主挂了哪些监听；
  * 打开态受控，宿主不接 `update:open` 时浮层保持打开。
  *
  * 不适用的格子：`AlertDialog`、`Drawer` 由 reka 直接关闭，不发可拒绝的请求，也不发原因；`ContextMenu` 没有遮罩，
@@ -10,7 +10,7 @@ import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, ref} from "vue";
 
-import Dialog from "./Dialog.vue";
+import ModalDialog from "./ModalDialog.vue";
 import FloatingWindow from "./FloatingWindow.vue";
 import ContextMenu from "../popup/ContextMenu.vue";
 import QuickPick from "../popup/QuickPick.vue";
@@ -58,7 +58,7 @@ const DIALOG_WAYS: ReadonlyArray<{reason: string; act: () => void}> = [
 /** 按发出的先后记下关闭相关的事件。 */
 function mountDialog(props: Record<string, unknown> = {}) {
     const order: string[] = [];
-    const wrapper = track(mount(Dialog, {
+    const wrapper = track(mount(ModalDialog, {
         props: {
             "open": true,
             "title": "改名",
@@ -73,7 +73,7 @@ function mountDialog(props: Record<string, unknown> = {}) {
     return {wrapper, order};
 }
 
-describe("Dialog 的关闭", () => {
+describe("ModalDialog 的关闭", () => {
     it.each(DIALOG_WAYS)("$reason：先发 request-close($reason)，再发 update:open(false)", async ({reason, act}) => {
         const {order} = mountDialog();
         await flushPromises();
@@ -82,7 +82,7 @@ describe("Dialog 的关闭", () => {
     });
 
     it("没挂任何监听也照样发 update:open：行为不随监听变化", async () => {
-        const wrapper = track(mount(Dialog, {props: {open: true, title: "改名"}, attachTo: document.body}));
+        const wrapper = track(mount(ModalDialog, {props: {open: true, title: "改名"}, attachTo: document.body}));
         await flushPromises();
         clickOverlay();
         expect(wrapper.emitted("update:open")).toEqual([[false]]);
@@ -111,7 +111,7 @@ describe("Dialog 的关闭", () => {
     });
 
     it("受控：宿主不接 update:open 时，关闭请求之后对话框还开着", async () => {
-        const Host = defineComponent({setup: () => () => h(Dialog, {open: true, title: "改名"})});
+        const Host = defineComponent({setup: () => () => h(ModalDialog, {open: true, title: "改名"})});
         track(mount(Host, {attachTo: document.body}));
         await flushPromises();
         pressEscape(query("[data-dialog-surface]"));

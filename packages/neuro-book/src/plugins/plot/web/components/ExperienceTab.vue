@@ -6,7 +6,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {StoryChange} from "@notnotype/nb-canon/schema";
-import {Button, Dialog, Field, Input} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -144,7 +144,7 @@ const savePrehistory = async (): Promise<void> => {
             <Button v-if="list.state.value.more" size="sm" variant="ghost" @click="list.more()">{{ text("experience.earlier") }}</Button>
             <p v-if="(data?.uncast ?? 0) > 0" class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("experience.uncast", {count: data?.uncast ?? 0}) }}</p>
         </template>
-        <Dialog
+        <ModalDialog
             :open="dialogOpen"
             size="sm"
             :title="text('experience.prehistoryTitle')"
@@ -162,6 +162,6 @@ const savePrehistory = async (): Promise<void> => {
                 </Field>
                 <p v-if="formError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ formError }}</p>
             </div>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>

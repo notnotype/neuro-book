@@ -3,7 +3,7 @@
  * 强行解除独占写入的二次确认（同名 .md；docs/specs/canon/author-ui.md 输出 23）。受控：结果回来之前宿主让 `saving` 为真，
  * 对话框不关、按钮不可用，失败的原因写在对话框里。
  */
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 
@@ -24,7 +24,7 @@ const text = useCanonText();
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="text('pending.breakExclusive.title', {holder: props.holder})"
@@ -41,5 +41,5 @@ const text = useCanonText();
             <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text("pending.breakExclusive.cancel") }}</Button>
             <Button variant="primary" :disabled="props.saving" @click="emit('confirm')">{{ text("pending.breakExclusive.confirm") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

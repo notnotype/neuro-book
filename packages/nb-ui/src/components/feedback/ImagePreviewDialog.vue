@@ -5,7 +5,7 @@ import {useUiText} from "../../text-port";
 import Button from "../controls/Button.vue";
 import CopyButton from "../controls/CopyButton.vue";
 import Spinner from "../display/Spinner.vue";
-import Dialog from "./Dialog.vue";
+import ModalDialog from "./ModalDialog.vue";
 import {previewImageSize} from "./image-preview-size";
 
 const props = withDefaults(defineProps<{
@@ -44,7 +44,7 @@ const requestUrl = computed(() => retryNonce.value === 0 || /^(?:blob|data):/u.t
 
 /** 尺寸未知（加载中、失败、SVG 没写宽高）时占的区域。 */
 const PLACEHOLDER = {width: 320, height: 200};
-/** 浮层宿主四周留给遮罩的空白，与 Dialog 宿主的 p-4 一致。 */
+/** 浮层宿主四周留给遮罩的空白，与 ModalDialog 宿主的 p-4 一致。 */
 const HOST_GAP = 16;
 /** 卡片最窄的宽度：很小的图片也要放得下标题和头部的几个按钮。 */
 const MIN_STAGE_WIDTH = 240;
@@ -69,7 +69,7 @@ watch(() => [props.open, props.src], () => {
 });
 
 /**
- * 图片按原始尺寸显示（长边不到 `minSize` 的放大到它），超出时等比缩小，卡片贴着图片。可用空间取浮层宿主（Dialog 面板的
+ * 图片按原始尺寸显示（长边不到 `minSize` 的放大到它），超出时等比缩小，卡片贴着图片。可用空间取浮层宿主（ModalDialog 面板的
  * 父元素：产品里是窗口，Lab 就地渲染时是画布）扣掉四周空白和卡片自己的头部与留白。
  * 纯 CSS 做不到：卡片高度随内容，图片的百分比高度在这里没有参照。
  */
@@ -133,12 +133,12 @@ function retry(): void {
 /*
  * 模板（写在这里，不放在模板根上：见设计语言“踩过的坑”第 74 条）：
  * 只在打开时挂载 img，缩略图列表不会提前请求原图。
- * 宽度写 fit-content：Dialog 的面板四边贴住容器再 margin auto 居中，写 auto 会撑满整个容器，卡片就不贴着图片了。
+ * 宽度写 fit-content：ModalDialog 的面板四边贴住容器再 margin auto 居中，写 auto 会撑满整个容器，卡片就不贴着图片了。
  */
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         :title="props.alt"
         closable
@@ -169,12 +169,12 @@ function retry(): void {
                 </Button>
             </div>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>
 /*
- * 标题不参与卡片宽度的计算：卡片贴着图片，长标题在头部里截断。Dialog 的头部在组件外，
+ * 标题不参与卡片宽度的计算：卡片贴着图片，长标题在头部里截断。ModalDialog 的头部在组件外，
  * 这个类经 header-class 挂上去，所以用 :global。
  */
 :global(.nb-image-preview__header) {

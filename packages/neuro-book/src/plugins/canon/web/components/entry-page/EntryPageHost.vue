@@ -9,7 +9,7 @@ import type {Component, PropType} from "vue";
 
 import type {Entry, EntryOp, FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
 import {displayText} from "@notnotype/nb-canon/schema";
-import {AlertDialog, Button, Dialog, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, ModalDialog, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
 import type {PopoverReference} from "@notnotype/nb-ui/components";
 import type {Text} from "@notnotype/nb-ui/text";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -2034,7 +2034,7 @@ const setPosition = (value: string): void => {
             @update:intent="(value: EditIntent) => (elementDraft = {...elementDraft!, intent: value})"
             @confirm="confirmElement()"
         />
-        <Dialog
+        <ModalDialog
             :open="removeElementDraft !== null"
             size="sm"
             :title="text('list.removeTitle', {item: removeElementDraft?.item ?? ''})"
@@ -2050,7 +2050,7 @@ const setPosition = (value: string): void => {
                 <SegmentedControl size="sm" :aria-label="text('edit.intent')" :model-value="removeElementDraft?.intent ?? 'creative'" :options="intentsHere().map((intent) => ({value: intent, label: text(intent === 'creative' ? 'edit.creative' : 'edit.story')}))" @update:model-value="(value) => (removeElementDraft = removeElementDraft === null ? null : {...removeElementDraft, intent: value as EditIntent})" />
             </div>
             <p v-if="dialogError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ dialogError }}</p>
-        </Dialog>
+        </ModalDialog>
         <TextConflictDialog
             :open="textTab.asking.value"
             :items="textTab.conflicts.value"
@@ -2067,7 +2067,7 @@ const setPosition = (value: string): void => {
             @confirm="layoutTab.confirmConflicts()"
             @update:open="(value: boolean) => (layoutTab.asking.value = value)"
         />
-        <Dialog
+        <ModalDialog
             :open="restoreOpen"
             size="sm"
             :title="text('layoutEdit.restoreTitle', {module: removableGroup})"
@@ -2081,7 +2081,7 @@ const setPosition = (value: string): void => {
         >
             <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("layoutEdit.restoreDescription") }}</p>
             <p v-if="restoreError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ restoreError }}</p>
-        </Dialog>
+        </ModalDialog>
         <AlertDialog
             v-model:open="orphanDiscardOpen"
             :title="text('textEdit.discardTitle')"
@@ -2113,7 +2113,7 @@ const setPosition = (value: string): void => {
             @confirm="confirmProperties()"
             @closed="afterPropertiesDialog()"
         />
-        <Dialog
+        <ModalDialog
             :open="removeOpen"
             size="sm"
             :title="text('entry.removeComponent', {name: removableGroup})"
@@ -2126,8 +2126,8 @@ const setPosition = (value: string): void => {
         >
             <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("entry.removeComponentDescription") }}</p>
             <p v-if="dialogError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ dialogError }}</p>
-        </Dialog>
-        <Dialog
+        </ModalDialog>
+        <ModalDialog
             :open="deleteOpen"
             size="sm"
             :title="text('entry.deleteTitle', {name: view?.name ?? ''})"
@@ -2140,7 +2140,7 @@ const setPosition = (value: string): void => {
         >
             <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("entry.deleteDescription") }}</p>
             <p v-if="deleteError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ deleteError }}</p>
-        </Dialog>
+        </ModalDialog>
         <!-- 名字、简介的就地改：锚在页头的按钮上，同人物分页的短项（输出 38、51）。 -->
         <component :is="headEditor" path="name" :anchor="headAnchors.name" />
         <component :is="headEditor" path="summary" :anchor="headAnchors.summary" />

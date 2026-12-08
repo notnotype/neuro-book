@@ -17,7 +17,7 @@ import {
     Badge,
     Breadcrumb,
     Button,
-    Dialog,
+    ModalDialog,
     EmptyState,
     IconButton,
     SegmentedControl,
@@ -1569,7 +1569,7 @@ defineExpose({
         </NovelsShellTransition>
 
         <!-- 登录引导对话框（复用 nb-ui Dialog） -->
-        <Dialog
+        <ModalDialog
             :open="loginDialogOpen"
             size="sm"
             title="登录 NeuroBook"
@@ -1609,7 +1609,7 @@ defineExpose({
                     </Button>
                 </div>
             </div>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>
 

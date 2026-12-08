@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, Dialog, Textarea} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Textarea} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 import {HERDR_STATUS_LABEL, shortSession, taskLabel, workLabel} from "../host/format.js";
 import type {NotifyCandidate, NotifyJob} from "../host/types.js";
@@ -28,7 +28,7 @@ function send(): void {
 </script>
 
 <template>
-    <Dialog :open="open" :title="replaced ? '提问的会话已经换了' : '通知持有租约的会话'" size="md" :busy="pending" :close-on-overlay="!replaced" :close-on-esc="!replaced" @request-close="!replaced && emit('cancel')">
+    <ModalDialog :open="open" :title="replaced ? '提问的会话已经换了' : '通知持有租约的会话'" size="md" :busy="pending" :close-on-overlay="!replaced" :close-on-esc="!replaced" @request-close="!replaced && emit('cancel')">
         <div v-if="compose" class="flex flex-col gap-3">
             <p v-if="replaced">{{ workLabel(compose.job.workId) }}/{{ taskLabel(compose.job.taskId) }} 有新的答复，提问的会话已经不在了，它原来的窗格上换成了另一个会话。</p>
             <p v-else>{{ workLabel(compose.job.workId) }}/{{ taskLabel(compose.job.taskId) }} 有新的答复，提问的会话不在 herdr 里。下面这个会话持有这个 Task 的租约。</p>
@@ -49,5 +49,5 @@ function send(): void {
                 <Button variant="primary" :loading="pending" :disabled="!compose || problem !== null" @click="send">{{ replaced ? "发给现在的会话" : "发送" }}</Button>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

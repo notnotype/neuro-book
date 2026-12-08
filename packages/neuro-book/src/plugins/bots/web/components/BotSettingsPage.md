@@ -64,4 +64,4 @@ type Emits = {
 
 - `state:local`：根、身份一组与选文件框的引用（裁切对话框关掉之后把焦点放回头像按钮，建完删完把焦点放到左列）、正在调整的源图与几个对话框开没开、新建的状态行与等回执、要删的 bot 与打开确认框的地方。
 - `state:inject`：经 `useBotsPageText()` 取状态文字与失败原因。
-- `env:portal`：“调整头像”与新建对话框由 `Dialog`、删除确认框由 `AlertDialog` 传送到宿主提供的目标（缺省 `body`）。
+- `env:portal`：“调整头像”与新建对话框由 `ModalDialog`、删除确认框由 `AlertDialog` 传送到宿主提供的目标（缺省 `body`）。

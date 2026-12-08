@@ -13,7 +13,7 @@
 import {computed, shallowRef, watch} from "vue";
 
 import type {Placement, StoryChange, WriteRequest} from "@notnotype/nb-canon/schema";
-import {Button, Dialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {ENTRY_KINDS, MAIN_LINE, PLOTLINE_COMPONENT} from "nbook/plugins/canon/shared/contracts";
@@ -1226,7 +1226,7 @@ const loadMore = (): void => {
             @remove-edge="handleRemoveInversionEdge"
         />
 
-        <Dialog
+        <ModalDialog
             :open="createLineOpen"
             size="sm"
             :title="text('workshop.newLineTitle')"
@@ -1260,6 +1260,6 @@ const loadMore = (): void => {
                     <Button size="sm" variant="primary" :disabled="createLineSaving" data-new-line-submit @click="void submitCreateLine()">{{ text("workshop.saveBeat") }}</Button>
                 </div>
             </div>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>

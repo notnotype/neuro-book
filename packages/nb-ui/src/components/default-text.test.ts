@@ -2,7 +2,7 @@
  * 组件的缺省文案走翻译端口（docs/specs/ui/i18n.md 输出 8）：没有宿主时是中文，宿主注入端口后跟着端口的语言，
  * 调用方显式传属性时以属性为准，换语言不重新挂载。迁移前写死的中文由 `../locales/locales.test.ts` 逐字核对。
  *
- * 浮层类组件（Dialog、AlertDialog）的内容在 body 里，所以统一从 body 读。
+ * 浮层类组件（ModalDialog、AlertDialog）的内容在 body 里，所以统一从 body 读。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
@@ -17,7 +17,7 @@ import {createMinimalTranslator} from "../text/minimal";
 import CopyButton from "./controls/CopyButton.vue";
 import Spinner from "./display/Spinner.vue";
 import Banner from "./feedback/Banner.vue";
-import Dialog from "./feedback/Dialog.vue";
+import ModalDialog from "./feedback/ModalDialog.vue";
 import DetailDialog from "./feedback/DetailDialog.vue";
 import FloatingWindow from "./feedback/FloatingWindow.vue";
 import AlertDialog from "./feedback/AlertDialog.vue";
@@ -88,9 +88,9 @@ const CASES: readonly Case[] = [
     {name: "Notification 关闭按钮", component: Notification, props: {dismissible: true, message: "m"}, read: attr("button[aria-label]", "aria-label"), zh: "关闭通知", en: "Dismiss notification", override: {props: {closeLabel: "知道了"}, expected: "知道了"}},
     {name: "Notification 不确定进度", component: Notification, props: {message: "m", progress: null}, read: attr("[role=progressbar]", "aria-valuetext"), zh: "进行中", en: "In progress"},
     {name: "NotificationStack 关闭按钮", component: NotificationStack, props: {queue}, read: attr("button[aria-label]", "aria-label"), zh: "关闭通知", en: "Dismiss notification", override: {props: {closeLabel: "知道了"}, expected: "知道了"}},
-    {name: "Dialog 页脚按钮", component: Dialog, props: {open: true, showCancel: true, title: "标题"}, read: () => [...document.body.querySelectorAll("footer button")].map((node) => node.textContent?.trim()).join("|"), zh: "取消|确认", en: "Cancel|Confirm", override: {props: {cancelLabel: "算了", confirmLabel: "好的"}, expected: "算了|好的"}},
-    {name: "Dialog 关闭按钮", component: Dialog, props: {open: true, closable: true, title: "标题"}, read: attr("header button[aria-label]", "aria-label"), zh: "关闭", en: "Close", override: {props: {closeLabel: "收起"}, expected: "收起"}},
-    {name: "Dialog 无标题时的名字", component: Dialog, props: {open: true, title: ""}, read: text("[role=dialog] h2"), zh: "对话框", en: "Dialog"},
+    {name: "ModalDialog 页脚按钮", component: ModalDialog, props: {open: true, showCancel: true, title: "标题"}, read: () => [...document.body.querySelectorAll("footer button")].map((node) => node.textContent?.trim()).join("|"), zh: "取消|确认", en: "Cancel|Confirm", override: {props: {cancelLabel: "算了", confirmLabel: "好的"}, expected: "算了|好的"}},
+    {name: "ModalDialog 关闭按钮", component: ModalDialog, props: {open: true, closable: true, title: "标题"}, read: attr("header button[aria-label]", "aria-label"), zh: "关闭", en: "Close", override: {props: {closeLabel: "收起"}, expected: "收起"}},
+    {name: "ModalDialog 无标题时的名字", component: ModalDialog, props: {open: true, title: ""}, read: text("[role=dialog] h2"), zh: "对话框", en: "Dialog"},
     {name: "FloatingWindow 缩放手柄", component: FloatingWindow, props: {open: true, resizable: true, teleportTarget: false, title: "窗口"}, read: attr("[data-dialog-resize='right']", "aria-label"), zh: "调整窗口宽度", en: "Resize window width"},
     {name: "DetailDialog 截断说明与页脚按钮", component: DetailDialog, props: {open: true, title: "t", detail: "x", truncated: true}, read: () => [text("[data-detail-dialog-truncated]")(), ...[...document.body.querySelectorAll("footer button")].map((node) => node.textContent?.trim() ?? "")].join("|"), zh: "原文过长，已截断|复制原文|关闭", en: "Output too long; truncated|Copy output|Close"},
     {name: "AlertDialog 标题与按钮", component: AlertDialog, props: {open: true}, read: () => [text("[role=alertdialog] h2")(), ...[...document.body.querySelectorAll("[role=alertdialog] button")].map((node) => node.textContent?.trim() ?? "")].join("|"), zh: "确认操作|取消|确定", en: "Confirm action|Cancel|OK", override: {props: {title: "删除？", cancelLabel: "留着", confirmLabel: "删掉"}, expected: "删除？|留着|删掉"}},

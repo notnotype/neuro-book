@@ -7,7 +7,7 @@
 
 import {CLOSES_WITHIN_DAYS, MAX_RESPONSES} from "@notnotype/nb-site-feedback-contract/constants";
 import type {PatchSurveyRequest, SurveyDetail} from "@notnotype/nb-site-feedback-contract/constants";
-import {Button, Dialog, NumberInput} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, NumberInput} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useId, watch} from "vue";
 
 import {useSite} from "../../../context";
@@ -119,7 +119,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Dialog :open="open" size="md" :title="t('admin.surveys.results.limitsDialog.title')" :status="statusSteady" :busy="submitting" data-survey-limits @update:open="emit('update:open', $event)">
+    <ModalDialog :open="open" size="md" :title="t('admin.surveys.results.limitsDialog.title')" :status="statusSteady" :busy="submitting" data-survey-limits @update:open="emit('update:open', $event)">
         <form id="survey-limits-form" class="survey-limits" novalidate @submit.prevent="submit">
             <div class="survey-limits__field">
                 <label :for="closesId">{{ t("admin.surveys.results.limitsDialog.closesAt") }}</label>
@@ -146,7 +146,7 @@ async function submit(): Promise<void> {
             <Button variant="secondary" :disabled="submitting" @click="cancel">{{ t("admin.list.cancel") }}</Button>
             <Button variant="primary" type="submit" form="survey-limits-form" :disabled="!canSubmit" :loading="submitting">{{ t("admin.surveys.results.limitsDialog.submit") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

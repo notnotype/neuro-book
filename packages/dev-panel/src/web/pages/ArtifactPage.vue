@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type {SplitterGestureState} from "@notnotype/nb-layout";
 import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
-import {Badge, Button, Dialog, Select, Tabs} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, Select, Tabs} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import {relativeTime, taskLabel, workLabel} from "../host/format.js";
@@ -283,7 +283,7 @@ async function openAnswer(): Promise<void> {
                     </component>
                 </template>
             </Splitter>
-            <Dialog :open="closeAsking" :title="`${closeLabel}？`" size="sm" :busy="write.pending.value" @request-close="closeAsking = false">
+            <ModalDialog :open="closeAsking" :title="`${closeLabel}？`" size="sm" :busy="write.pending.value" @request-close="closeAsking = false">
                 <p>{{ closeMessage }}</p>
                 <template #footer>
                     <div class="flex justify-end gap-2">
@@ -291,7 +291,7 @@ async function openAnswer(): Promise<void> {
                         <Button variant="danger" :loading="write.pending.value" @click="closeReview">{{ closeLabel }}</Button>
                     </div>
                 </template>
-            </Dialog>
+            </ModalDialog>
             <DeveloperMessageDialog :open="notifyActions.compose.value !== null" :compose="notifyActions.compose.value" :pending="notifyActions.pending.value" @send="(job, target, text) => notifyActions.deliver(job, target, text)" @skip="(job) => notifyActions.skip(job)" @cancel="notifyActions.compose.value = null" />
             <ScreenConfirmDialog :open="notifyActions.confirm.value !== null" :title="notifyActions.confirm.value?.title ?? ''" :message="notifyActions.confirm.value?.message ?? ''" :screen="notifyActions.confirm.value?.screen ?? null" :confirm-label="notifyActions.confirm.value?.confirmLabel ?? '确认'" :pending="notifyActions.pending.value" @confirm="notifyActions.confirmRun()" @cancel="notifyActions.confirm.value = null" />
         </PageShell>

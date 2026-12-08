@@ -100,7 +100,7 @@ Surface 的结构主判据是这块面**压在什么上面**：直接压在窗�
 | 承载关系 | 分栏的正确形态 |
 | --- | --- |
 | 直接压在窗体底纹上（独立页面、路由页） | 导航与详情各自是材质层的**面板**：可以有边、有底色、有圆角，彼此靠间距分开 |
-| 压在浮层里（`Dialog` 与 `FloatingWindow` 的 body） | 浮层已经占了材质层，里面的分栏属于层级轴 → **不给面**：一条分割线 + 统一内边距成组 |
+| 压在浮层里（`ModalDialog` 与 `FloatingWindow` 的 body） | 浮层已经占了材质层，里面的分栏属于层级轴 → **不给面**：一条分割线 + 统一内边距成组 |
 
 组件不猜自己压在什么上面，由宿主用显式变体声明（现有实例：`Tree` 的 `surface="card" | "plain"`，Lab 的侧栏是它的 `plain` 用法，
 见 `packages/neuro-book/src/plugins/lab/web/LabNavPanel.vue`）。
@@ -332,7 +332,7 @@ Apple 的官方落点是 UIKit 的 `containerConcentricRadius` 与 SwiftUI 的 `
 ### 叠在窗口上的浮层
 
 叠在另一个窗口上的浮层，圆角不大于底下窗口的圆角，否则两条弧线不同心。小确认框（`AlertDialog`）取 `--radius-dialog-compact`，
-浮动窗口取 `--radius-window`；`Dialog`、`AlertDialog` 叠在对话框里时由 `.nb-ui-dialog-surface--nested` 收到不大于 `--radius-window`。
+浮动窗口取 `--radius-window`；`ModalDialog`、`AlertDialog` 叠在对话框里时由 `.nb-ui-dialog-surface--nested` 收到不大于 `--radius-window`。
 
 ### 控件圆角的来源
 

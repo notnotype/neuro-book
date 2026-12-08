@@ -4,7 +4,7 @@
  * 原文由 `../answers.ts` 的 `rawBodyOf`（`shared/compose.ts`）组出，发送一步显示的与交给 `submit` 的是同一个字符串。
  */
 import type {Answer, Environment} from "@notnotype/nb-site-feedback-contract/constants";
-import {AlertDialog, Button, Dialog} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {answeredCount, blockReason, problemOf, rawBodyOf} from "../answers";
@@ -180,7 +180,7 @@ const RESULT_HEIGHT = 280;
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         v-bind="$attrs"
         v-model:open="open"
         size="md"
@@ -252,7 +252,7 @@ const RESULT_HEIGHT = 280;
             </template>
             <Button v-else data-feedback-primary variant="primary" @click="close">{{ text("dialog.finish") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 
     <AlertDialog
         v-model:open="confirming"

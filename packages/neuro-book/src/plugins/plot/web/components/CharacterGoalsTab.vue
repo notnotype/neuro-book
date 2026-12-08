@@ -7,7 +7,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {EntryOp} from "@notnotype/nb-canon/schema";
-import {AlertDialog, Badge, Button, Dialog, DropdownMenu, Field, IconButton, Input, Select, Switch} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, ModalDialog, DropdownMenu, Field, IconButton, Input, Select, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -341,7 +341,7 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
             </ul>
         </template>
 
-        <Dialog
+        <ModalDialog
             v-if="draft !== null"
             :open="dialogOpen"
             size="sm"
@@ -374,7 +374,7 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
                 </Field>
                 <p v-if="formError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ formError }}</p>
             </div>
-        </Dialog>
+        </ModalDialog>
 
         <AlertDialog
             v-model:open="deleteOpen"

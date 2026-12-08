@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 编辑器区级的东西（同名 .md）：无布局，工作台挂一次。关闭询问、标签的拖动，以及看焦点有没有离开编辑器区。组的键位、提示条在 `EditorGroup`。 */
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, onBeforeUnmount, onMounted} from "vue";
 
@@ -42,7 +42,7 @@ const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="dialog !== null"
         :title="t(dialog?.saveable === false ? 'closeDialog.titleUnrepresentable' : 'closeDialog.title', {name: dialog === null ? '' : nameOf(dialog.address)})"
         size="sm"
@@ -56,8 +56,8 @@ const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
                 <Button v-if="dialog?.saveable !== false" variant="primary" size="sm" data-editor-close-save @click="area.answer('save')">{{ t("closeDialog.save") }}</Button>
             </div>
         </template>
-    </Dialog>
-    <Dialog
+    </ModalDialog>
+    <ModalDialog
         :open="windowDialog !== null"
         :title="t(windowDialog?.kind === 'failed' ? 'windowCloseDialog.failedTitle' : 'windowCloseDialog.title')"
         size="sm"
@@ -81,5 +81,5 @@ const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
                 <Button v-if="windowDialog?.saveable !== false" variant="primary" size="sm" data-editor-window-close-save @click="area.answerWindow('save')">{{ t("windowCloseDialog.saveAll") }}</Button>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

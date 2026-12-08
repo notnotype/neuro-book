@@ -3,7 +3,7 @@ import {
     Badge,
     Button,
     Checkbox,
-    Dialog,
+    ModalDialog,
     EmptyState,
     IconButton,
     Input,
@@ -346,7 +346,7 @@ watch(
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="xl"
         :title="preview ? `导入核对 · 共 ${rows.length} 章` : t('imports.title')"
@@ -673,7 +673,7 @@ watch(
                 </template>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

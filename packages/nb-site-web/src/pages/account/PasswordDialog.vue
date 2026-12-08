@@ -11,7 +11,7 @@
 
 import {PASSWORD, codePointLength} from "@notnotype/nb-site-identity-contract/constants";
 import type {ChangePasswordRequest} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, Dialog, Field, Input} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useTemplateRef, watch} from "vue";
 
 import type {Failure} from "../../http/core";
@@ -97,7 +97,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="t(hasPassword ? 'account.security.changePassword' : 'account.security.setPassword')"
@@ -119,5 +119,5 @@ async function submit(): Promise<void> {
             <Button variant="secondary" :disabled="submitting" @click="cancel">{{ t("account.cancel") }}</Button>
             <Button variant="primary" type="submit" form="account-password-form" :disabled="!canSubmit" :loading="submitting">{{ t("account.save") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

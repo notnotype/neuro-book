@@ -60,4 +60,4 @@ type Emits = {
 
 - `state:local`：点过“提交”而还有没选的（只管列表下面那一句）。
 - `state:inject`：经 `useCanonText()` 取翻译端口。
-- `env:portal`：对话框渲染到 nb-ui `Dialog` 的 Teleport 目标（宿主提供的目标或 `body`）。
+- `env:portal`：对话框渲染到 nb-ui `ModalDialog` 的 Teleport 目标（宿主提供的目标或 `body`）。

@@ -4,7 +4,7 @@
  * A 对话框（`placement="dialog"`），B 工作台编辑区里的一个标签页（`placement="tab"`，按钮行贴底常驻）。
  * 步骤：作答 → 看将要发送的内容 → 结果（已提交，或已保存、稍后自动发送）。
  */
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {computed, ref, useTemplateRef, watch} from "vue";
 
 import SurveyAnswerBody from "./SurveyAnswerBody.vue";
@@ -71,7 +71,7 @@ const result = computed(() => step.value === "done" ? "已提交，谢谢" : "�
     </div>
 
     <!-- A：对话框。标题是问卷标题，按钮在最后一块；状态行放对话框的状态位。 -->
-    <Dialog
+    <ModalDialog
         v-else
         :open="true"
         size="md"
@@ -103,7 +103,7 @@ const result = computed(() => step.value === "done" ? "已提交，谢谢" : "�
             </template>
             <Button v-else variant="primary">关闭</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

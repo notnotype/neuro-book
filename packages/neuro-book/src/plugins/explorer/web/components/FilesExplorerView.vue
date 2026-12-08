@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 资源管理器视图的界面（同名 .md）。 */
-import {AlertDialog, Button, ContextMenu, Dialog, Checkbox, Input} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, ContextMenu, ModalDialog, Checkbox, Input} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, ref, watch} from "vue";
@@ -232,7 +232,7 @@ defineExpose({focusTree});
                 </template>
             </template>
         </AlertDialog>
-        <Dialog
+        <ModalDialog
             :open="dirtyCopyDialog !== null"
             :title="text('dialog.dirtyCopy.title')"
             size="sm"
@@ -251,8 +251,8 @@ defineExpose({focusTree});
                     <Button v-if="dirtyCopyDialog?.saveable !== false" variant="primary" size="sm" data-explorer-dirty-copy-save @click="emit('dirty-copy', 'save')">{{ text("dialog.dirtyCopy.save") }}</Button>
                 </div>
             </template>
-        </Dialog>
-        <Dialog
+        </ModalDialog>
+        <ModalDialog
             :open="displayDialog !== null"
             :title="text('dialog.display.title', {name: displayDialog?.name ?? ''})"
             :busy="displayDialog?.busy === true"
@@ -274,8 +274,8 @@ defineExpose({focusTree});
                 </label>
                 <p class="text-xs text-[var(--text-muted)]">{{ text("dialog.display.hint") }}</p>
             </div>
-        </Dialog>
-        <Dialog
+        </ModalDialog>
+        <ModalDialog
             :open="collisionDialog !== null"
             :title="text('dialog.collision.title')"
             :cancel-label="text('dialog.collision.cancel')"
@@ -309,6 +309,6 @@ defineExpose({focusTree});
                     <Button variant="primary" size="sm" data-explorer-collision-rename @click="emit('collision', {kind: 'rename', name: collisionName}, collisionAll)">{{ text("dialog.collision.rename") }}</Button>
                 </div>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>

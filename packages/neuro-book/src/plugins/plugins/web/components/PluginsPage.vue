@@ -4,7 +4,7 @@
  * 启动生效（docs/specs/runtime/plugin-install.md 输出 1–4、7–9）；服务端有重启托管者时，有待生效变化的提示行给“立即重启”（输出 12）。
  */
 import type {RemoteFailureCode} from "@notnotype/nb-runtime/remote";
-import {Badge, Button, Dialog, Input, Spinner, Switch} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, Input, Spinner, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef} from "vue";
 
@@ -763,7 +763,7 @@ onBeforeUnmount(() => {
             </section>
         </div>
 
-        <Dialog
+        <ModalDialog
             :open="previewOpen"
             size="sm"
             :title="preview === null ? '' : text(PREVIEW_KEYS[preview.relation].title)"
@@ -787,9 +787,9 @@ onBeforeUnmount(() => {
                 <Button class="flex-1" variant="secondary" :disabled="busy === 'install'" @click="cancel">{{ text('dialog.cancel') }}</Button>
                 <Button variant="primary" class="flex-1" :loading="busy === 'install'" data-plugin-install-confirm @click="confirmInstall">{{ preview === null ? "" : text(PREVIEW_KEYS[preview.relation].confirm) }}</Button>
             </template>
-        </Dialog>
+        </ModalDialog>
 
-        <Dialog
+        <ModalDialog
             :open="restartOpen"
             size="sm"
             :title="text('restart.title')"
@@ -806,9 +806,9 @@ onBeforeUnmount(() => {
                 <Button class="flex-1" variant="secondary" :disabled="busy === 'restart'" data-plugins-restart-cancel @click="cancel">{{ text('dialog.cancel') }}</Button>
                 <Button class="flex-1" variant="danger" :loading="busy === 'restart'" data-plugins-restart-confirm @click="requestRestart(true)">{{ text('restart.confirm') }}</Button>
             </template>
-        </Dialog>
+        </ModalDialog>
 
-        <Dialog
+        <ModalDialog
             :open="uninstallOpen"
             size="sm"
             :title="text('uninstall.title')"
@@ -820,7 +820,7 @@ onBeforeUnmount(() => {
                 <Button class="flex-1" variant="secondary" :disabled="busy !== null" @click="cancel">{{ text('dialog.cancel') }}</Button>
                 <Button class="flex-1" variant="danger" :loading="busy !== null && busy.startsWith('uninstall:')" data-plugin-uninstall-confirm @click="confirmUninstall">{{ text('row.uninstall') }}</Button>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>
 

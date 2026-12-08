@@ -2,7 +2,7 @@
 import {
     Badge,
     Button,
-    Dialog,
+    ModalDialog,
     DropdownMenu,
     EmptyState,
     Field,
@@ -522,7 +522,7 @@ onMounted(() => {
             </template>
 
             <!-- 精简新建作品弹窗（对齐 t05 R2） -->
-            <Dialog
+            <ModalDialog
                 :open="createOpen"
                 size="md"
                 :title="t('studio.createWorkTitle')"
@@ -570,10 +570,10 @@ onMounted(() => {
                         创建作品
                     </Button>
                 </template>
-            </Dialog>
+            </ModalDialog>
 
             <!-- 下架说明弹窗 -->
-            <Dialog
+            <ModalDialog
                 :open="removalDetailWork !== null"
                 size="md"
                 title="作品下架说明"
@@ -596,7 +596,7 @@ onMounted(() => {
                         {{ removalDetailLoading ? t("common.loading") : removalDetailReason }}
                     </p>
                 </div>
-            </Dialog>
+            </ModalDialog>
         </section>
     </AppShell>
 </template>

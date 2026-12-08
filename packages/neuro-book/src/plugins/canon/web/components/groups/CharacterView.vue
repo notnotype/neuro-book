@@ -7,7 +7,7 @@
 import {computed, inject, onBeforeUnmount, shallowRef, watch} from "vue";
 
 import type {FieldDraft} from "@notnotype/nb-canon";
-import {Button, Dialog, Input, Popover} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Input, Popover} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {LOOK_COMPONENT} from "../../../shared/components";
@@ -250,7 +250,7 @@ const confirm = async (write: () => Promise<{readonly ok: boolean; readonly reas
         <Popover :open="originsOpen" :anchor="detailAnchor" side="bottom" align="start" content-class="w-[34rem] max-w-[calc(100vw-32px)] select-text" @update:open="(open: boolean) => { if (!open) context.showDetail?.(null); }">
             <component :is="context.FieldDetail" v-if="originsOpen && context.FieldDetail !== undefined" :path="context.detail!" />
         </Popover>
-        <Dialog :open="renaming !== null" size="sm" :title="text('card.renameTitle', {label: renaming?.label ?? ''})" show-cancel :busy="busy" @update:open="(open: boolean) => { if (!open) renaming = null; }">
+        <ModalDialog :open="renaming !== null" size="sm" :title="text('card.renameTitle', {label: renaming?.label ?? ''})" show-cancel :busy="busy" @update:open="(open: boolean) => { if (!open) renaming = null; }">
             <form class="flex flex-col gap-2" @submit.prevent="submitRename">
                 <Input v-model="newName" size="sm" :aria-label="text('card.newName')" autofocus />
                 <p v-if="dialogError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ dialogError }}</p>
@@ -259,14 +259,14 @@ const confirm = async (write: () => Promise<{readonly ok: boolean; readonly reas
                 <Button variant="ghost" :disabled="busy" @click="cancel()">{{ text("edit.cancel") }}</Button>
                 <Button variant="primary" :disabled="!canRename" @click="submitRename">{{ text("card.rename") }}</Button>
             </template>
-        </Dialog>
-        <Dialog :open="removing !== null" size="sm" :title="text('card.removeTitle', {label: removing?.label ?? ''})" show-cancel :busy="busy" @update:open="(open: boolean) => { if (!open) removing = null; }">
+        </ModalDialog>
+        <ModalDialog :open="removing !== null" size="sm" :title="text('card.removeTitle', {label: removing?.label ?? ''})" show-cancel :busy="busy" @update:open="(open: boolean) => { if (!open) removing = null; }">
             <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("card.removeDescription") }}</p>
             <p v-if="dialogError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ dialogError }}</p>
             <template #footer="{cancel}">
                 <Button variant="ghost" :disabled="busy" @click="cancel()">{{ text("edit.cancel") }}</Button>
                 <Button variant="danger" :disabled="busy" @click="confirm(() => context.fieldRemove?.(removing!.id), () => (removing = null))">{{ text("card.remove") }}</Button>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>

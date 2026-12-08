@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type {CompactionSetting, ModelConfig} from "@notnotype/nb-models/config";
 import type {ModelRow} from "@notnotype/nb-models/contract";
-import {Collapsible, Dialog, Input, NumberInput, Select, Switch} from "@notnotype/nb-ui/components";
+import {Collapsible, ModalDialog, Input, NumberInput, Select, Switch} from "@notnotype/nb-ui/components";
 import {computed, reactive, ref, watch} from "vue";
 
 import {useModelsText} from "../text";
@@ -155,7 +155,7 @@ const title = computed(() => (props.model === null ? text("edit.addTitle") : tex
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="md"
         :title="title"
@@ -241,7 +241,7 @@ const title = computed(() => (props.model === null ? text("edit.addTitle") : tex
                 </div>
             </Collapsible>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

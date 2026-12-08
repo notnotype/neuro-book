@@ -10,7 +10,7 @@
 
 import {PASSWORD} from "@notnotype/nb-site-identity-contract/constants";
 import type {SocialProvider} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, Dialog, Field, Input} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useTemplateRef, watch} from "vue";
 
 import {useSite} from "../../context";
@@ -63,7 +63,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="t('account.security.linkTitle', {provider: t(`account.security.provider.${props.provider}`)})"
@@ -82,5 +82,5 @@ async function submit(): Promise<void> {
             <Button variant="secondary" :disabled="starting" @click="cancel">{{ t("account.cancel") }}</Button>
             <Button variant="primary" type="submit" form="account-link-form" :disabled="!canSubmit" :loading="starting">{{ t("account.security.linkContinue") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

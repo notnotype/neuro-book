@@ -1,5 +1,5 @@
 /**
- * Dialog 的模态用法（同名 .md）：点遮罩与 Esc 的关闭判定、同时打开的模态按打开顺序叠放、内容里的浮层压在对话框之上、
+ * ModalDialog 的模态用法（同名 .md）：点遮罩与 Esc 的关闭判定、同时打开的模态按打开顺序叠放、内容里的浮层压在对话框之上、
  * 初始焦点与关闭后的焦点归还。浮动窗口用法的拖动与缩放在 components.test.ts。
  *
  * 层级断言读的是行内 z-index：happy-dom 不排版，“谁盖住谁”在产品页的 e2e（bookshelf.e2e.ts）里看。
@@ -8,7 +8,7 @@ import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {defineComponent, h, nextTick, ref} from "vue";
 
-import Dialog from "./Dialog.vue";
+import ModalDialog from "./ModalDialog.vue";
 import {captureDialogOrigin} from "./dialog-origin";
 import Select from "../popup/Select.vue";
 
@@ -52,7 +52,7 @@ const TwoDialogs = defineComponent({
     },
     render() {
         return h("div", [
-            h(Dialog, {
+            h(ModalDialog, {
                 "open": this.second,
                 "title": "第二层",
                 "showFooter": false,
@@ -62,7 +62,7 @@ const TwoDialogs = defineComponent({
                     this.second = false;
                 },
             }, () => h("input", {"data-second-input": ""})),
-            h(Dialog, {
+            h(ModalDialog, {
                 "open": this.first,
                 "title": "第一层",
                 "showFooter": false,
@@ -76,9 +76,9 @@ const TwoDialogs = defineComponent({
     },
 });
 
-describe("Dialog（模态）", () => {
+describe("ModalDialog（模态）", () => {
     it("遮罩上按下并松开同一个键才请求关闭；从面板里按下拖到遮罩松开不算；closeOnOverlay=false 时不关", async () => {
-        const wrapper = track(mount(Dialog, {props: {"open": true, "title": "移除作品", "onRequest-close": () => undefined}, attachTo: document.body}));
+        const wrapper = track(mount(ModalDialog, {props: {"open": true, "title": "移除作品", "onRequest-close": () => undefined}, attachTo: document.body}));
         await flushPromises();
         const overlay = query("[data-dialog-overlay]");
         expect(query("[data-dialog-surface]").getAttribute("aria-modal")).toBe("true");
@@ -100,7 +100,7 @@ describe("Dialog（模态）", () => {
     });
 
     it("对话框里开着下拉时，点遮罩只关下拉，不关对话框；下拉压在对话框之上", async () => {
-        const wrapper = track(mount(Dialog, {
+        const wrapper = track(mount(ModalDialog, {
             props: {"open": true, "title": "体裁", "onRequest-close": () => undefined},
             slots: {default: () => h(Select, {modelValue: "novel", options: [{label: "长篇", value: "novel"}, {label: "短篇", value: "stories"}]})},
             attachTo: document.body,
@@ -118,7 +118,7 @@ describe("Dialog（模态）", () => {
     });
 
     it("Esc 请求关闭；输入法组字时、内层控件已经处理过的 Esc、closeOnEsc=false 时都不关", async () => {
-        const wrapper = track(mount(Dialog, {
+        const wrapper = track(mount(ModalDialog, {
             props: {"open": true, "title": "改名", "onRequest-close": () => undefined},
             slots: {
                 default: () => [
@@ -174,7 +174,7 @@ describe("Dialog（模态）", () => {
     });
 
     it("页脚状态行：按钮靠右的尺寸一直留着，平时是 status 插槽，status 非空时换成错误；按钮平分整行的尺寸没有", async () => {
-        const wrapper = track(mount(Dialog, {
+        const wrapper = track(mount(ModalDialog, {
             props: {open: true, title: "选择目录", size: "md"},
             slots: {status: () => "已选 Documents"},
             attachTo: document.body,
@@ -197,7 +197,7 @@ describe("Dialog（模态）", () => {
     it("初始焦点：按 initialFocus 找；找不到时聚焦面板；不给时是第一个可聚焦元素", async () => {
         const body = () => [h("button", {"data-a": ""}, "甲"), h("input", {"data-b": ""})];
         const open = async (initialFocus?: string): Promise<void> => {
-            track(mount(Dialog, {props: {open: true, title: "焦点", showFooter: false, initialFocus}, slots: {default: body}, attachTo: document.body}));
+            track(mount(ModalDialog, {props: {open: true, title: "焦点", showFooter: false, initialFocus}, slots: {default: body}, attachTo: document.body}));
             await flushPromises();
         };
 
@@ -224,7 +224,7 @@ describe("Dialog（模态）", () => {
                     h("button", {"data-opener": "", "onClick": () => {
                         this.open = true;
                     }}, "打开"),
-                    h(Dialog, {"open": this.open, "title": "确认", "onUpdate:open": (value: boolean) => {
+                    h(ModalDialog, {"open": this.open, "title": "确认", "onUpdate:open": (value: boolean) => {
                         this.open = value;
                     }}, () => h("input")),
                 ]);
@@ -260,7 +260,7 @@ describe("Dialog（模态）", () => {
                     h("button", {"data-opener": "", "onClick": () => {
                         this.open = true;
                     }}, "打开"),
-                    h(Dialog, {"open": this.open, "title": "确认", "onUpdate:open": (value: boolean) => {
+                    h(ModalDialog, {"open": this.open, "title": "确认", "onUpdate:open": (value: boolean) => {
                         this.open = value;
                     }}, () => h("input")),
                 ]);
@@ -282,7 +282,7 @@ describe("Dialog（模态）", () => {
         });
 
         it("没有按下、焦点也不在按钮上时（程序打开）原地展开，不写位移", async () => {
-            const wrapper = track(mount(Dialog, {props: {open: false, title: "确认"}, attachTo: document.body}));
+            const wrapper = track(mount(ModalDialog, {props: {open: false, title: "确认"}, attachTo: document.body}));
             await wrapper.setProps({open: true});
             await flushPromises();
             expect(fromOffset()).toEqual({x: 0, y: 0, scale: ""});

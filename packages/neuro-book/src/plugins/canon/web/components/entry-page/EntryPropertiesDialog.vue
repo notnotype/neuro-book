@@ -5,7 +5,7 @@
  */
 import {computed, ref, shallowRef, useId, watch} from "vue";
 
-import {Button, Collapsible, Dialog, Field, Input, SearchSelect, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, ModalDialog, Field, Input, SearchSelect, SegmentedControl} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 import EntryPicker from "../entries/EntryPicker.vue";
@@ -111,7 +111,7 @@ const onKeydown = (event: KeyboardEvent): void => {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         size="lg"
         :title="text('properties.title', {name: props.entry.name})"
@@ -228,7 +228,7 @@ const onKeydown = (event: KeyboardEvent): void => {
             <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text("edit.cancel") }}</Button>
             <Button variant="primary" :disabled="!ready" data-entry-properties-save @click="submit">{{ text("properties.save") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

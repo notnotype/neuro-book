@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
-import {Button, Dialog, IconButton, ImagePreviewDialog, OverlayScrollbar, Spinner} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, IconButton, ImagePreviewDialog, OverlayScrollbar, Spinner} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import type {
     ContextInspectionView,
@@ -622,7 +622,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             @toggle="(id: string) => emit('action', {type: 'statusLine.toggle', id})"
             @open-settings="emit('action', {type: 'statusLine.openSettings'})"
         />
-        <Dialog
+        <ModalDialog
             :open="inspectorOpen"
             size="default"
             :title="t('panel.context.title')"
@@ -641,8 +641,8 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                 :usage="props.ctx.usage"
                 @load-system-prompt="emit('action', {type: 'systemPrompt.load', refresh: false})"
             />
-        </Dialog>
-        <Dialog
+        </ModalDialog>
+        <ModalDialog
             :open="treeOpen"
             size="default"
             :title="t('panel.tree.title')"
@@ -659,7 +659,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                 @activate="onTreeActivate"
                 @copy="emit('action', {type: 'tree.copyId', entryId: $event})"
             />
-        </Dialog>
+        </ModalDialog>
         <ImagePreviewDialog
             v-if="preview !== null"
             v-model:open="previewOpen"

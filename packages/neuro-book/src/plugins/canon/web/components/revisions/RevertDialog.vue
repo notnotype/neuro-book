@@ -6,7 +6,7 @@
  */
 import {computed} from "vue";
 
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import type {NeededAuthorization} from "@notnotype/nb-canon";
 
 import type {RevertPhase} from "../../revert";
@@ -53,7 +53,7 @@ const confirmable = computed(() => (props.phase === "ready" || props.phase === "
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="props.title === '' ? text('revert.titleUnknown') : text('revert.title', {title: props.title})"
@@ -98,5 +98,5 @@ const confirmable = computed(() => (props.phase === "ready" || props.phase === "
             <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text(props.phase === "blocked" ? "notice.close" : "edit.cancel") }}</Button>
             <Button variant="primary" v-if="props.phase !== 'blocked'" :disabled="!confirmable" @click="emit('confirm')">{{ text(needsConfirm ? "revert.authorConfirmAction" : props.phase === "dependents" ? "revert.withDependents" : "revert.confirm") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

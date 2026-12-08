@@ -8,7 +8,7 @@
 
 ## 布局
 
-`Dialog` 的小号，一个字段：名字；字段说明写规则，填了名字时写文件地址与 key。提交之后才知道的错（同名、新建失败）写在页脚左侧的状态行，字段标红并得到焦点。
+`ModalDialog` 的小号，一个字段：名字；字段说明写规则，填了名字时写文件地址与 key。提交之后才知道的错（同名、新建失败）写在页脚左侧的状态行，字段标红并得到焦点。
 
 ## 交互
 
@@ -31,10 +31,10 @@ defineEmits<{
 }>();
 ```
 
-没有 slots 与 expose；attrs 落在 `Dialog` 的面板上。
+没有 slots 与 expose；attrs 落在 `ModalDialog` 的面板上。
 
 ## 隐藏通道理由
 
 - `state:local`：名字。
 - `state:inject`：文字经宿主注入的翻译端口取。
-- `env:portal`：nb-ui `Dialog` 传送到 `body`。
+- `env:portal`：nb-ui `ModalDialog` 传送到 `body`。

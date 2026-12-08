@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {AlertDialog, Badge, Button, Dialog, EmptyState} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, ModalDialog, EmptyState} from "@notnotype/nb-ui/components";
 import type {RevisionDetail, RevisionSummary} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, ref, watch} from "vue";
 
@@ -148,7 +148,7 @@ watch(
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="xl"
         :title="chapterTitle ? `${t('studio.history')} · ${chapterTitle}` : t('studio.history')"
@@ -261,7 +261,7 @@ watch(
                 </div>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 
     <AlertDialog
         :open="rollbackConfirmOpen"

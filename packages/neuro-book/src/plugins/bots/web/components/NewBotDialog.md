@@ -10,7 +10,7 @@
 
 ## 布局
 
-`Dialog` 的 `md` 尺寸收窄到 440px（页脚靠右一个主按钮“新建”，左边是状态行）、带关闭按钮。正文按预设的状态换：
+`ModalDialog` 的 `md` 尺寸收窄到 440px（页脚靠右一个主按钮“新建”，左边是状态行）、带关闭按钮。正文按预设的状态换：
 
 - **取的过程中**：转圈与“正在读取预设…”；**取失败**：警示图标、“读不到预设：<原因>”与“重试”；**没有可用的预设**：一行“没有可用的预设”。这三种正文给接近表单的最小高度（`min-height: 7.5rem`），取到之后表单换进来时对话框不先缩再长。
 - **一个预设**：不画单选。左边 48px 的预设头像，右边名字字段，成对排在一行。
@@ -52,13 +52,13 @@ type Emits = {
 };
 ```
 
-没有 slots、expose；不声明的属性落到 `Dialog` 的面板上。可观察的属性：面板 `data-new-bot-dialog`，名字框 `data-new-bot-name`，“新建” `data-new-bot-confirm`，“重试” `data-new-bot-retry`；多个预设时单选组 `data-new-bot-presets`，每项是 `role="radio"`、可访问名称是预设名、选中 `aria-checked="true"`；失败原因读 `Dialog` 的状态行。
+没有 slots、expose；不声明的属性落到 `ModalDialog` 的面板上。可观察的属性：面板 `data-new-bot-dialog`，名字框 `data-new-bot-name`，“新建” `data-new-bot-confirm`，“重试” `data-new-bot-retry`；多个预设时单选组 `data-new-bot-presets`，每项是 `role="radio"`、可访问名称是预设名、选中 `aria-checked="true"`；失败原因读 `ModalDialog` 的状态行。
 
 ## 状态
 
 - 取的过程中、取失败、没有预设、取到四种正文之间淡入淡出（`opacity`，`--motion-fast`）。
 - 头像随所选预设换时淡入淡出（同上）。
-- 状态行的出现与消失由 `Dialog` 负责。
+- 状态行的出现与消失由 `ModalDialog` 负责。
 
 ## 不支持
 
@@ -70,4 +70,4 @@ type Emits = {
 
 - `state:local`：所选预设、名字框里的字与“改过”的标记、名字框的引用（全选与焦点）。
 - `state:inject`：经 `useBotsPageText()` 取文字。
-- `env:portal`：`Dialog` 传送到宿主提供的目标（缺省 `body`）。
+- `env:portal`：`ModalDialog` 传送到宿主提供的目标（缺省 `body`）。

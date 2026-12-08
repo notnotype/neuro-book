@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Dialog, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
+import {ModalDialog, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, ref, shallowRef, watch} from "vue";
 
 import type {ProfileToolCandidate, ProfileToolCandidateGroup, ToolChange} from "../profile-view";
@@ -65,7 +65,7 @@ function done(): void {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="md"
         :title="text(key('add.title'))"
@@ -108,7 +108,7 @@ function done(): void {
                 </section>
             </div>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

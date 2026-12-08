@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 添加或编辑一个自定义服务商（同名 .md）。校验用配置的 schema（ProviderSchema），不另写一份规则。
 import {computed, ref, watch} from "vue";
-import {Badge, Button, Checkbox, Dialog, Field, IconButton, Input, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, Checkbox, ModalDialog, Field, IconButton, Input, Select} from "@notnotype/nb-ui/components";
 import {Compile} from "typebox/compile";
 
 import {ENV_NAME_PATTERN, PROVIDER_ID_PATTERN, ProviderSchema, type CustomModelConfig, type ProviderApi, type ProviderConfig} from "../../contract/config-schema";
@@ -208,7 +208,7 @@ function save(): void {
 </script>
 
 <template>
-    <Dialog :open="props.open" :title="props.provider === null ? '添加自定义服务商' : `编辑服务商 ${props.provider.id}`" size="lg" closable @update:open="emit('update:open', $event)">
+    <ModalDialog :open="props.open" :title="props.provider === null ? '添加自定义服务商' : `编辑服务商 ${props.provider.id}`" size="lg" closable @update:open="emit('update:open', $event)">
         <div class="pd" data-provider-dialog>
             <div class="pd-grid">
                 <Field label="名称" :description="props.provider === null ? `id：${id}（由名称生成，建好后不能改）` : `id：${id}`">
@@ -269,7 +269,7 @@ function save(): void {
                 <Button variant="primary" data-provider-save @click="save">保存</Button>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

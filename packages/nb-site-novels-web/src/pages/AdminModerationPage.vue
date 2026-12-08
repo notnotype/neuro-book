@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Badge, Button, Dialog, EmptyState, Input, Select, Tabs, Textarea} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, EmptyState, Input, Select, Tabs, Textarea} from "@notnotype/nb-ui/components";
 import type {TabsItem} from "@notnotype/nb-ui/components";
 import {
     WORK_VISIBILITIES,
@@ -237,7 +237,7 @@ onMounted(() => {
                     </ul>
                 </div>
 
-                <Dialog
+                <ModalDialog
                     :open="reasonDialogOpen"
                     size="sm"
                     :title="reasonTarget?.kind === 'work' ? t('admin.removeWork') : t('admin.removeComment')"
@@ -249,7 +249,7 @@ onMounted(() => {
                         <Button variant="ghost" @click="cancel">{{ t("common.cancel") }}</Button>
                         <Button variant="danger" :disabled="submitting" @click="confirmRemove">{{ t("common.confirm") }}</Button>
                     </template>
-                </Dialog>
+                </ModalDialog>
             </template>
         </section>
     </AppShell>

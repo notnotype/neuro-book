@@ -26,10 +26,10 @@ defineEmits<{
 }>();
 ```
 
-没有 slots 与 expose；attrs 落在 `Dialog` 的面板上。钩子：`data-add-provider-dialog`、`data-add-provider-search`、每行 `data-add-provider="<模板 id>"`、分组 `data-add-group`、第二步输入 `data-field="name|baseUrl"` 与地区单选 `data-region`。
+没有 slots 与 expose；attrs 落在 `ModalDialog` 的面板上。钩子：`data-add-provider-dialog`、`data-add-provider-search`、每行 `data-add-provider="<模板 id>"`、分组 `data-add-group`、第二步输入 `data-field="name|baseUrl"` 与地区单选 `data-region`。
 
 ## 隐藏通道理由
 
 - `state:local`：搜索词、是否在第二步与表单草稿。
 - `state:inject`：文字经宿主注入的翻译端口取。
-- `env:portal`：nb-ui `Dialog` 传送到 `body`。
+- `env:portal`：nb-ui `ModalDialog` 传送到 `body`。

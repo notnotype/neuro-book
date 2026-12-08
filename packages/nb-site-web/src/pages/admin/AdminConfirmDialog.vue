@@ -7,7 +7,7 @@
  * 过时（问卷各页的 `stale_revision`、`not_published` 这类）时，页面据此重读。统一处理接走的失败（`handled`）不发。
  */
 
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {shallowRef, watch} from "vue";
 
 import {useSite} from "../../context";
@@ -69,7 +69,7 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-    <Dialog :open="props.open" size="md" :title="props.title" :status="statusSteady" :busy="submitting" data-site-admin-confirm @update:open="emit('update:open', $event)">
+    <ModalDialog :open="props.open" size="md" :title="props.title" :status="statusSteady" :busy="submitting" data-site-admin-confirm @update:open="emit('update:open', $event)">
         <p class="admin-confirm__text">{{ props.description }}</p>
         <!-- 说明之后的补充（问卷发布前的摘要）；多数处置只有一句说明，不传。 -->
         <slot />
@@ -77,7 +77,7 @@ async function confirm(): Promise<void> {
             <Button variant="secondary" :disabled="submitting" @click="cancel">{{ t("admin.list.cancel") }}</Button>
             <Button :variant="props.danger ? 'danger' : 'primary'" :disabled="feedback.waiting.value" :loading="submitting" data-site-admin-confirm-button @click="confirm">{{ props.confirmLabel }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

@@ -6,7 +6,7 @@ import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 
 import {AgentSessionPanel} from "@notnotype/nb-agent-ui/vue";
 import type {AgentViewAction} from "@notnotype/nb-agent-ui";
-import {Button, Dialog, Input} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Input} from "@notnotype/nb-ui/components";
 
 import type {SessionHost} from "./session-host";
 import type {SessionListStore} from "./session-list";
@@ -82,11 +82,11 @@ function confirmRename(): void {
         @update:show-archived="props.store.setShowArchived($event)"
         @toggle-profile="props.store.toggleProfile($event)"
     />
-    <Dialog v-model:open="renameOpen" :title="props.labels.renameTitle" size="sm">
+    <ModalDialog v-model:open="renameOpen" :title="props.labels.renameTitle" size="sm">
         <Input v-if="renaming !== null" v-model="renaming.title" data-session-rename-input @keydown.enter="confirmRename" />
         <template #footer>
             <Button size="sm" variant="subtle" @click="renameOpen = false">{{ props.labels.cancel }}</Button>
             <Button size="sm" variant="primary" data-session-rename-confirm @click="confirmRename">{{ props.labels.rename }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

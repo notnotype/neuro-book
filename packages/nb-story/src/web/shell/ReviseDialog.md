@@ -26,7 +26,7 @@ defineEmits<{"update:open": [value: boolean]}>();
 - `state:inject`：经 `useBook()` 读阅读位置（手写的依据位置不能晚于它）。
 - `io:read`：取依据段（`revisions.evidence`，随对象与所选称呼变）与对象搜索（`entities.list`，随输入变）；两者的参数都由对话框里的选择决定，放在宿主要把选择状态传出去再传回来。
 - `io:mutate`：提交时写入（`revisions.link`、`revisions.kind`、`revisions.moveName`），请求期间对话框不能取消，失败写在页脚状态行；写入与它的忙、错误是一件事，经 `useRevise`。
-- `env:portal`：nb-ui `Dialog` 脱离调用处渲染。
+- `env:portal`：nb-ui `ModalDialog` 脱离调用处渲染。
 
 ## 注意事项
 

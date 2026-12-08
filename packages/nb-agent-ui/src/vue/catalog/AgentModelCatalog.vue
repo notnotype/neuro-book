@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
-import {Button, Checkbox, Dialog, Input, Select} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, ModalDialog, Input, Select} from "@notnotype/nb-ui/components";
 import {hitCounts, orderCatalog, orderProviders, providerSelectable, searchCatalog, type CatalogHit, type CatalogModelView, type CatalogProviderView} from "../../model-catalog";
 import type {AgentLocale} from "../../types";
 import {provideAgentText} from "../text";
@@ -114,7 +114,7 @@ function confirm(): void {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         :title="t('catalog.title')"
         size="xl"
@@ -245,7 +245,7 @@ function confirm(): void {
                 <Button variant="primary" :disabled="picked.length === 0" data-catalog-confirm @click="confirm">{{ t("catalog.confirm", {count: picked.length}) }}</Button>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

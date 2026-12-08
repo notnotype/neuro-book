@@ -2,7 +2,7 @@
 import {BLANK_API} from "@notnotype/nb-models/config";
 import type {BlankTemplate, ProviderApi} from "@notnotype/nb-models/config";
 import type {Template} from "@notnotype/nb-models/contract";
-import {Badge, Button, Dialog, Input, RadioGroup, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, Input, RadioGroup, Select} from "@notnotype/nb-ui/components";
 import {computed, nextTick, reactive, ref, watch} from "vue";
 
 import {composing} from "../composing";
@@ -150,7 +150,7 @@ watch(step, async (value) => {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="lg"
         :title="text('add.title')"
@@ -220,7 +220,7 @@ watch(step, async (value) => {
                 <RadioGroup v-model="form.region" :options="step.regions.map((region) => ({value: region.id, label: regionName(region.id), description: region.baseUrl}))" size="sm" :aria-label="text('add.region.label')" data-region-group />
             </fieldset>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

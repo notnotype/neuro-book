@@ -37,7 +37,7 @@ interface DeveloperMessageDialogEmits {
 }
 ```
 
-编辑框的内容是零件自己的（`state:local`），`compose` 换了就重置为 `job.developerMessage`。没有插槽与 expose。内容经 nb-ui 的 `Dialog` 渲染到 `body`（`env:portal`）；`Dialog` 的键盘监听是 `env:global`。
+编辑框的内容是零件自己的（`state:local`），`compose` 换了就重置为 `job.developerMessage`。没有插槽与 expose。内容经 nb-ui 的 `ModalDialog` 渲染到 `body`（`env:portal`）；`ModalDialog` 的键盘监听是 `env:global`。
 
 ## 不支持
 

@@ -5,7 +5,7 @@
  */
 import {computed, shallowRef} from "vue";
 
-import {Button, Collapsible, Dialog, Field, Input, SearchSelect, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, Collapsible, ModalDialog, Field, Input, SearchSelect, SegmentedControl} from "@notnotype/nb-ui/components";
 
 import EntryPicker from "nbook/plugins/canon/web/components/entries/EntryPicker.vue";
 import SuggestInput from "nbook/plugins/canon/web/components/editing/SuggestInput.vue";
@@ -48,7 +48,7 @@ const IDLE = {kind: "idle"} as const;
 </script>
 
 <template>
-    <Dialog :open="true" size="lg" title="星瑕的条目属性" show-cancel>
+    <ModalDialog :open="true" size="lg" title="星瑕的条目属性" show-cancel>
         <div class="properties-frame">
             <div class="properties" :data-tab="tab" data-properties-draft>
                 <div class="properties__tabs">
@@ -113,7 +113,7 @@ const IDLE = {kind: "idle"} as const;
             <Button variant="ghost" @click="cancel()">取消</Button>
             <Button variant="primary" :disabled="summary === ''">保存</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

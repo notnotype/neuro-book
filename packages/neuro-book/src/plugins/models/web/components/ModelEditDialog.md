@@ -22,10 +22,10 @@ defineEmits<{
 }>();
 ```
 
-没有 slots 与 expose；attrs 落在 `Dialog` 的面板上。
+没有 slots 与 expose；attrs 落在 `ModalDialog` 的面板上。
 
 ## 隐藏通道理由
 
 - `state:local`：表单草稿（“保存”之前不写，取消即丢）。
 - `state:inject`：文字经宿主注入的翻译端口取。
-- `env:portal`：nb-ui `Dialog` 传送到 `body`。
+- `env:portal`：nb-ui `ModalDialog` 传送到 `body`。

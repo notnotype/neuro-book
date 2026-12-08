@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Banner, Dialog, Field, Input} from "@notnotype/nb-ui/components";
+import {Banner, ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {FOLDER_NAME} from "../../shared/contracts";
@@ -62,7 +62,7 @@ function submit(): void {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="sm"
         :title="mode === 'create' ? text('dialog.create.title') : text('dialog.rename.title')"
@@ -89,7 +89,7 @@ function submit(): void {
                 <p v-if="usageText !== ''" class="name-dialog__hint" data-sticker-usage>{{ usageText }}</p>
             </template>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

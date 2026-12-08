@@ -5,7 +5,7 @@
 
 # PathPickerDialog
 
-选一个服务端上的目录的模态对话框（[书架页](../../../../../../../docs/specs/workbench/bookshelf.md) 输出 12）：nb-ui [`Dialog`](../../../../../../nb-ui/src/components/feedback/Dialog.md) 包 [`FileBrowser`](FileBrowser.md)，数据经 `source.list` 取（产品里是 `nbook.projects/projects` 的 `browse`）。两种用途：`project` 选一部作品（“打开已有作品”），`directory` 选一个目录（“更改作品目录”）。
+选一个服务端上的目录的模态对话框（[书架页](../../../../../../../docs/specs/workbench/bookshelf.md) 输出 12）：nb-ui [`ModalDialog`](../../../../../../nb-ui/src/components/feedback/Dialog.md) 包 [`FileBrowser`](FileBrowser.md)，数据经 `source.list` 取（产品里是 `nbook.projects/projects` 的 `browse`）。两种用途：`project` 选一部作品（“打开已有作品”），`directory` 选一个目录（“更改作品目录”）。
 
 ## 布局
 
@@ -41,7 +41,7 @@ type Emits = {pick: [path: string]; cancel: []};
 
 ## 隐藏通道理由
 
-`state:local`：列出的目录与选中项随本次打开，关了就丢。`env:portal`、`env:global`：来自 `Dialog`（传送到宿主目标；模态的焦点、Escape 与滚动锁，以及全应用一份的已打开模态列表）。
+`state:local`：列出的目录与选中项随本次打开，关了就丢。`env:portal`、`env:global`：来自 `ModalDialog`（传送到宿主目标；模态的焦点、Escape 与滚动锁，以及全应用一份的已打开模态列表）。
 
 `state:inject`：经 `useText()` 取宿主注入的翻译端口，界面文字都在本插件的目录（命名空间 `nbook.projects`，`../../locales/`）；语言随端口切换，不重新挂载。没有宿主注入时得到 nb-ui 的缺省端口，那里没有本插件的目录，只显示键名，所以测试与 Lab 场景要注入登记了本插件目录的宿主引擎端口。
 

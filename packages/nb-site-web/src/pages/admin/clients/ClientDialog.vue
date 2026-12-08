@@ -14,7 +14,7 @@
 
 import {OAUTH_CLIENT_NAME, OAUTH_CLIENT_TYPES, REDIRECT_URI, codePointLength} from "@notnotype/nb-site-identity-contract/constants";
 import type {CreateOAuthClientResponse, OAuthClientItem, OAuthClientType, PatchOAuthClientRequest} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, Checkbox, CopyButton, Dialog, Field, Input, RadioGroup, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, CopyButton, ModalDialog, Field, Input, RadioGroup, Textarea} from "@notnotype/nb-ui/components";
 import type {RadioOption} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useTemplateRef, watch} from "vue";
 
@@ -199,7 +199,7 @@ function onConfirmDisableIntrospect(): void {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="title"
@@ -266,8 +266,8 @@ function onConfirmDisableIntrospect(): void {
                 </div>
             </Transition>
         </template>
-    </Dialog>
-    <Dialog
+    </ModalDialog>
+    <ModalDialog
         :open="confirmDisableIntrospectOpen"
         size="md"
         :title="t('admin.clients.form.disableIntrospectTitle')"
@@ -281,7 +281,7 @@ function onConfirmDisableIntrospect(): void {
                 {{ t("admin.clients.form.disableIntrospectConfirm") }}
             </Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

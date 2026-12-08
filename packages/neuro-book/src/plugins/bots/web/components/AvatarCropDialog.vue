@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** “调整头像”对话框（同名 .md）：方形取景区、圆形取景框，拖动与方向键平移、滑块缩放；几何在 `avatar-crop.ts`。 */
-import {Dialog, Slider} from "@notnotype/nb-ui/components";
+import {ModalDialog, Slider} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, watch} from "vue";
 
 import {CROP_STAGE, CROP_VIEWFINDER, AVATAR_ZOOM_MAX, AVATAR_ZOOM_MIN, displayedSize, initialView, panBy, zoomTo} from "../avatar-crop";
@@ -82,7 +82,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="sm"
         :title="t('crop.title')"
@@ -117,7 +117,7 @@ function onKeydown(event: KeyboardEvent): void {
                 <span class="i-lucide-zoom-in" aria-hidden="true" />
             </div>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

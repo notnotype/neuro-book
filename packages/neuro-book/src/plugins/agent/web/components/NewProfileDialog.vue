@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Dialog, Field, Input} from "@notnotype/nb-ui/components";
+import {ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {USER_PROFILE_NAME} from "../../shared/profile-tools";
@@ -48,7 +48,7 @@ function submit(): void {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="sm"
         :title="text('profiles.create.title')"
@@ -65,5 +65,5 @@ function submit(): void {
                 <Input v-model="name" size="sm" autofocus data-profile-new-name @update:model-value="emit('edit')" @keydown.enter.prevent="submit" />
             </Field>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>

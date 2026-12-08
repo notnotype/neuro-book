@@ -8,7 +8,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {EntryOp} from "@notnotype/nb-canon/schema";
-import {Button, Dialog, Field, Input, Popover, Select, Switch} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Field, Input, Popover, Select, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -327,7 +327,7 @@ const submitCreate = async (): Promise<void> => {
             </div>
         </Popover>
 
-        <Dialog :open="createOpen" size="md" :title="text('charGoals.createTitle')" :busy="createSaving" :close-on-request="!createSaving" @update:open="(v: boolean) => (createOpen = v)">
+        <ModalDialog :open="createOpen" size="md" :title="text('charGoals.createTitle')" :busy="createSaving" :close-on-request="!createSaving" @update:open="(v: boolean) => (createOpen = v)">
             <div class="flex flex-col gap-3 text-[length:var(--text-sm)]" data-goals-create-dialog>
                 <Field :label="text('goals.holderSelectLabel')">
                     <Select size="sm" :disabled="createSaving" :options="holderSelectOptions" :model-value="createHolder" data-goals-create-holder @update:model-value="(v: string) => (createHolder = v)" />
@@ -352,6 +352,6 @@ const submitCreate = async (): Promise<void> => {
                 <Button variant="ghost" :disabled="createSaving" @click="cancel()">{{ text("charGoals.cancel") }}</Button>
                 <Button :disabled="createSaving || createHolder === ''" data-goals-create-submit @click="submitCreate">{{ text("charGoals.save") }}</Button>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>

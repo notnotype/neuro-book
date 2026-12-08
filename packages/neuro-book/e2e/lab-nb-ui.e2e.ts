@@ -194,7 +194,7 @@ test("非模态窗口在手机画布里：按画布宽度收窄，落在画布�
 
 test("模态对话框在 Lab 画布里只遮住画布：Lab 自己的控件照常可点可聚焦，对话框不被关掉", async ({page}) => {
     await page.setViewportSize({width: 1600, height: 1000});
-    await openScene(page, "c=Dialog&s=default");
+    await openScene(page, "c=ModalDialog&s=default");
     const dialog = page.locator("[data-lab-overlay-root] [role='dialog']");
     await expect(dialog).toBeVisible();
     await expect(page.locator("[data-lab-overlay-root] [data-dialog-overlay]")).toBeVisible();

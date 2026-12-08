@@ -9,7 +9,7 @@
 
 ## 布局
 
-nb-ui `Dialog`（`size="md"`，宽 640、高 540，不显示标题区，可访问名称是 `title`），正文不要 Dialog 的内边距，自己排三块：
+nb-ui `ModalDialog`（`size="md"`，宽 640、高 540，不显示标题区，可访问名称是 `title`），正文不要 Dialog 的内边距，自己排三块：
 
 - **进度**：顶上每步一段等宽的细条（段数随 `steps`），走过与当前的一段用强调色；旁边一段视觉隐藏、礼貌播报的文字“第 N 步，共 M 步：<步名>”。
 - **看板娘**：[`NeuroBookMood`](../../../../ui/brand/NeuroBookMood.md)，放在进度条下居中的固定位置，128px 见方。第一步放大居中（`transform` 下移、原尺寸），其余步缩到 48px（`scale(0.375)`，原点在顶边中点）；只改 `transform`，不改布局。心情：欢迎 `idle`、外观 `idea`、桌面与发送哪些数据 `focus`、准备好了 `done`。
@@ -104,4 +104,4 @@ type Emits = {
 ## 隐藏通道理由
 
 - `state:inject`：经 `useDesktopText()` 取宿主注入的翻译端口，文字都在 `nbook.desktop` 的目录里，语言换了当场换；没有宿主注入时只显示键名，测试与 Lab 场景要注入登记了本插件目录的端口。
-- `env:portal`：外框是 nb-ui `Dialog`，渲染到宿主提供的传送目标（缺省 `body`），目标规则见 Dialog 的文档。
+- `env:portal`：外框是 nb-ui `ModalDialog`，渲染到宿主提供的传送目标（缺省 `body`），目标规则见 Dialog 的文档。

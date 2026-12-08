@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {seriesOf} from "@notnotype/nb-models/config";
-import {Badge, Button, Dialog, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {useModelsText} from "../text";
@@ -119,7 +119,7 @@ function done(): void {
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="open"
         size="md"
         :title="text('manage.title', {name: providerName})"
@@ -170,7 +170,7 @@ function done(): void {
             </div>
             <p v-if="hidden > 0" class="manage-models__muted" data-manage-more>{{ text("models.more", {count: hidden}) }}</p>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>
