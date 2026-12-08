@@ -161,6 +161,43 @@ describe("nbooke", () => {
         expect(refused.stderr).toContain("--name");
     }, 120_000);
 
+    it("仓库名前缀 nbook- 不进插件 id：create nbook-tts 得到 my.tts，已有 package.json 的 name 带前缀时去掉，显式的 --name 照原样；结束时提示仓库名与发布前要做的事", async () => {
+        const nameOf = async (directory: string): Promise<string> => (JSON.parse(await readFile(join(directory, "package.json"), "utf8")) as {name: string}).name;
+        const runner = await authorDirectoryNamed("prefix-runner");
+
+        const fromDirectory = cli(runner, "create", join(tmp, "nbook-tts"));
+        expect([fromDirectory.code, fromDirectory.stderr]).toEqual([0, ""]);
+        expect(fromDirectory.stdout).toContain("已生成插件 my.tts");
+        expect(fromDirectory.stdout).toContain("仓库名用 nbook-tts");
+        expect(await nameOf(join(tmp, "nbook-tts"))).toBe("tts");
+        expect(await readFile(join(tmp, "nbook-tts/shared/contracts.ts"), "utf8")).toContain('"my.tts"');
+
+        const existing = await authorDirectoryNamed("prefix-existing");
+        await writeFile(join(existing, "package.json"), JSON.stringify({name: "nbook-x", devDependencies: {"@notnotype/nb-plugin-sdk": "../sdk.tgz"}}));
+        expect(cli(existing, "create", ".").stdout).toContain("已生成插件 my.x");
+        expect(await nameOf(existing)).toBe("x");
+
+        const explicit = cli(runner, "create", join(tmp, "nbook-keep"), "--name", "nbook-keep");
+        expect(explicit.code).toBe(0);
+        expect(explicit.stdout).toContain("已生成插件 my.nbook-keep");
+        expect(await nameOf(join(tmp, "nbook-keep"))).toBe("nbook-keep");
+
+        // 只剩前缀、去掉后没有名字：id 段规则拒绝，提示用 --name。
+        const bareDirectory = await authorDirectoryNamed("prefix-bare");
+        await writeFile(join(bareDirectory, "package.json"), JSON.stringify({name: "nbook-"}));
+        const bare = cli(bareDirectory, "create", ".");
+        expect(bare.code).toBe(1);
+        expect(bare.stderr).toContain("--name");
+    }, 120_000);
+
+    it("模板的脚本与忽略清单：dev 是 nbooke dev，build:dev 保留单次开发构建，.nbook-dev/ 不进版本库", async () => {
+        const author = await authorDirectoryNamed("template-scripts");
+        expect(cli(author, "create", ".").code).toBe(0);
+        const manifest = JSON.parse(await readFile(join(author, "package.json"), "utf8")) as {scripts: Record<string, string>};
+        expect(manifest.scripts).toMatchObject({build: "nbooke build --clean", dev: "nbooke dev", "build:dev": "nbooke build --clean --dev"});
+        expect((await readFile(join(author, ".gitignore"), "utf8")).split("\n")).toEqual(expect.arrayContaining(["dist/", ".nbook-dev/"]));
+    }, 120_000);
+
     it("开发版本每次构建都比上一次新，同一秒里也分得出先后", () => {
         const first = devVersion("0.1.0", new Date("2026-10-23T18:15:00.123Z"));
         const second = devVersion("0.1.0", new Date("2026-10-23T18:15:00.124Z"));

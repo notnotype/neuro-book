@@ -219,16 +219,31 @@ describe("生成的 SDK 包", () => {
         expect(tokens).toContain("`--accent-main`");
         // nb-ui 给布局组件的桥接不列给插件作者（docs/specs/theme/system.md 的“布局组件的桥接”）。
         expect(tokens).not.toContain("--nb-layout-");
-        // 仓库里的作者文档指向 docs/specs/ 的每一份 Spec，包里都有副本。
-        const sourceReadme = fileURLToPath(new URL("./README.md", import.meta.url));
+        // 作者文档有两份：怎么写的 README 与发布规范的 GUIDELINES。仓库里的每份都指向 docs/specs/ 的 Spec 或另一份作者文档，
+        // Spec 在包里都有副本，作者文档之间的链接保持原样。
         const specsRoot = fileURLToPath(new URL("../../../docs/specs/", import.meta.url));
-        const referenced = [...new Set(relativeLinks(await readFile(sourceReadme, "utf8")).map((url) => relative(specsRoot, resolve(dirname(sourceReadme), url))))];
-        expect(referenced.length).toBeGreaterThan(0);
-        expect(referenced.filter((spec) => !existsSync(join(sdk, "specs", spec)))).toEqual([]);
-        // 包里的 README 不指向包外：作者装的包里只有这些文件。
-        const links = relativeLinks(await readFile(join(sdk, "README.md"), "utf8"));
-        expect(links.length).toBe(relativeLinks(await readFile(sourceReadme, "utf8")).length);
-        expect(links.filter((url) => relative(sdk, resolve(sdk, url)).startsWith("..") || !existsSync(resolve(sdk, url)))).toEqual([]);
+        const referenced = new Set<string>();
+        for (const doc of ["README.md", "GUIDELINES.md"]) {
+            const source = fileURLToPath(new URL(`./${doc}`, import.meta.url));
+            const sourceLinks = relativeLinks(await readFile(source, "utf8"));
+            for (const url of sourceLinks) {
+                if (url === "README.md" || url === "GUIDELINES.md") continue;
+                referenced.add(relative(specsRoot, resolve(dirname(source), url)));
+            }
+            // 包里的文档不指向包外：作者装的包里只有这些文件，链接数不变（改写不增删链接）。
+            const links = relativeLinks(await readFile(join(sdk, doc), "utf8"));
+            expect(links.length).toBe(sourceLinks.length);
+            expect(links.filter((url) => relative(sdk, resolve(sdk, url)).startsWith("..") || !existsSync(resolve(sdk, url)))).toEqual([]);
+        }
+        expect(referenced.size).toBeGreaterThan(0);
+        expect([...referenced].filter((spec) => !existsSync(join(sdk, "specs", spec)))).toEqual([]);
+        // 插件规范随包，逐条标出由谁检查、链接到的 Spec 是同一份副本；README 指向它。
+        const guidelines = await readFile(join(sdk, "GUIDELINES.md"), "utf8");
+        expect(guidelines).toContain("## 1. 命名");
+        expect(guidelines).toContain("nbook-tts");
+        expect(guidelines).toContain("](specs/runtime/plugin-manifest.md");
+        expect(await readFile(join(sdk, "README.md"), "utf8")).toContain("](GUIDELINES.md)");
+        expect((JSON.parse(await readFile(join(sdk, "package.json"), "utf8")) as {files: string[]}).files).toContain("GUIDELINES.md");
         // Spec 副本里指向没随包的文档的链接改成文字：包里的链接都打得开，包外的那份写明在仓库里的路径。
         const broken: string[] = [];
         for (const file of await readdir(join(sdk, "specs"), {recursive: true})) {

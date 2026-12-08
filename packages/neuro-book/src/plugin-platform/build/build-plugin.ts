@@ -625,6 +625,10 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
     await prepareOutDir(profile, root, outDir, options.clean === true);
     const {author, raw} = await readAuthor(root);
     const id = `${author.publisher}.${author.name}`;
+    // 前缀只属于仓库名：name 带着它也能构建（id 已经发出去就改不了），只提醒作者。
+    const warnings: string[] = author.name.startsWith(profile.repositoryPrefix)
+        ? [`package.json 的 name 是 ${author.name}，插件 id 会是 ${id}：${profile.repositoryPrefix} 只用在仓库名与目录名上，name 不带它（${author.name.slice(profile.repositoryPrefix.length)}）；已经发布过的插件 id 不能改，所以只给警告`]
+        : [];
     const catalogs = await readAuthorCatalogs(root, raw, author);
     const displayName = catalogs === null ? author.displayName : catalogs.displayName;
     const description = catalogs === null ? author.description : catalogs.description;
@@ -773,7 +777,7 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
         }
         await writeFile(join(outDir, "package.json"), `${JSON.stringify(manifest, null, 4)}\n`);
         files.push("package.json");
-        return {manifest, files: files.sort(), warnings: icons.warnings};
+        return {manifest, files: files.sort(), warnings: [...warnings, ...icons.warnings]};
     } finally {
         await rm(workDir, {recursive: true, force: true});
     }

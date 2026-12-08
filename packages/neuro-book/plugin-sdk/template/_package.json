@@ -9,7 +9,8 @@
     },
     "scripts": {
         "build": "nbooke build --clean",
-        "dev": "nbooke build --clean --dev",
+        "dev": "nbooke dev",
+        "build:dev": "nbooke build --clean --dev",
         "typecheck": "vue-tsc --noEmit"
     },
     "devDependencies": {

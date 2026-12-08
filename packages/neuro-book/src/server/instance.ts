@@ -7,10 +7,11 @@
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
-import {claimStateRoot, defineClaimProfile, queryInstance} from "@notnotype/nb-host/server";
-import type {ClaimOptions, ClaimProfile, ClaimResult as HostClaimResult, InstanceInfo as HostInstanceInfo, InstanceQuery as HostInstanceQuery, StateRootClaim as HostStateRootClaim} from "@notnotype/nb-host/server";
+import {claimStateRoot, defineClaimProfile, queryInstance, sendRequest} from "@notnotype/nb-host/server";
+import type {ClaimOptions, ClaimProfile, ClaimResult as HostClaimResult, InstanceInfo as HostInstanceInfo, InstanceQuery as HostInstanceQuery, RequestResult, StateRootClaim as HostStateRootClaim} from "@notnotype/nb-host/server";
 
 import {NotLoadedSchema} from "nbook/plugin-platform/shared/types";
+import type {RestartUnavailableReason} from "nbook/shared/host";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
 const InstancePluginSchema = Type.Object({
@@ -38,10 +39,47 @@ function neuroBookClaim(version: string): ClaimProfile<NeuroBookFields> {
 
 const NBOOK_CLAIM = neuroBookClaim(PRODUCT_VERSION);
 
+/**
+ * 认领套接字上 `restart` 请求的应答（docs/specs/runtime/server-host.md 的“重启请求”第 5 条）。`not-ready` 是认领之后、
+ * 服务端装配好之前收到请求：还没有谁能回答能不能重启。
+ */
+export type RestartRequestReply =
+    | {readonly ok: true}
+    | {readonly ok: false; readonly code: "restart-unavailable"; readonly reason: RestartUnavailableReason | "not-ready"};
+
+/** 处理器同步核对能否重启、通过时同步发起重启（不等它完成），交回应答。 */
+export type RestartRequestHandler = () => RestartRequestReply;
+
+/**
+ * 认领时就要登记请求处理器，而能回答“能不能重启”的服务端装配在认领之后：所以认领交出的句柄在这里记下“接上处理器”的
+ * 开关，`bindRestartRequest` 由装配服务端的地方（`start.ts`）调用。没有经 `claimNeuroBook` 认领的句柄（测试替身）不在表里，
+ * 绑定时什么也不做。
+ */
+const restartBinders = new WeakMap<object, (handler: RestartRequestHandler) => void>();
+
+const NOT_READY: RestartRequestReply = {ok: false, code: "restart-unavailable", reason: "not-ready"};
+
 /** 认领状态根。`version` 缺省是本产品的版本，只有测试给别的值（模拟版本不同的已有实例）。 */
-export function claimNeuroBook(options: Omit<ClaimOptions<NeuroBookFields>, "profile"> & {readonly version?: string}): Promise<ClaimResult> {
+export async function claimNeuroBook(options: Omit<ClaimOptions<NeuroBookFields>, "profile" | "requests" | "unknownReply"> & {readonly version?: string}): Promise<ClaimResult> {
     const profile = options.version === undefined ? NBOOK_CLAIM : neuroBookClaim(options.version);
-    return claimStateRoot({stateRoot: options.stateRoot, kind: options.kind, report: options.report, profile});
+    let handler: RestartRequestHandler | null = null;
+    const claimed = await claimStateRoot({stateRoot: options.stateRoot, kind: options.kind, report: options.report, profile, requests: {restart: () => handler?.() ?? NOT_READY}});
+    if (claimed.ok) {
+        restartBinders.set(claimed.claim, (next) => {
+            handler = next;
+        });
+    }
+    return claimed;
+}
+
+/** 把 `restart` 请求接到服务端的重启上（认领句柄必须来自 `claimNeuroBook`）。 */
+export function bindRestartRequest(claim: StateRootClaim, handler: RestartRequestHandler): void {
+    restartBinders.get(claim)?.(handler);
+}
+
+/** 问状态根上的实例要不要重启（`nbook restart`）：交回应答的原样内容，由调用方校验；没有实例或没有应答照 `queryNeuroBook` 的分类。 */
+export async function requestNeuroBookRestart(stateRoot: string): Promise<RequestResult> {
+    return sendRequest(stateRoot, NBOOK_CLAIM, {type: "restart"});
 }
 
 /** 问状态根上有没有实例；应答按 NeuroBook 的形状完整校验。 */

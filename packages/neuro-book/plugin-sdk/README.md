@@ -2,7 +2,7 @@
 
 `@notnotype/nb-plugin-sdk` 给 NeuroBook 插件的作者用：类型、构建期实现、构建预设与命令 `nbooke`。插件运行时用的是 NeuroBook 自己的那一份（宿主模块表），这个包里的实现只在你构建插件、写测试时执行。
 
-本文讲怎么做。规则细节链接到包里 `specs/` 下的 Spec 副本，它们与这个 SDK 是同一个版本；副本之间的链接在包里能打开；指向没有随包的文档（别的 Spec、架构决策、提案）的链接改成了文字，标出它在 NeuroBook 仓库里的路径。三份附表：
+本文讲怎么做。要把插件发给别人之前，先读同一个包里的 [插件规范](GUIDELINES.md)：仓库与插件怎么命名、清单写什么、版本怎么升、README 与许可怎么写、安全与隐私要自觉做到什么，每条标明由谁检查。规则细节链接到包里 `specs/` 下的 Spec 副本，它们与这个 SDK 是同一个版本；副本之间的链接在包里能打开；指向没有随包的文档（别的 Spec、架构决策、提案）的链接改成了文字，标出它在 NeuroBook 仓库里的路径。三份附表：
 
 - `docs/exports.md`：每个子路径导出了什么，服务端入口能不能用；
 - `docs/components.md`：能用的界面组件；
@@ -28,7 +28,7 @@
 ## 前置条件
 
 - **一个能装插件的 NeuroBook**：`bun add -g @notnotype/neuro-book` 装上命令 `nbook`，运行 `nbook` 在前台启动并打开浏览器。装好的插件放在它的状态根里（平台的数据目录，或 `--state-root`、`NBOOK_STATE_ROOT` 给的目录）。
-- **重启**：安装、升级、启停与卸载都在下一次启动后生效。在运行 NeuroBook 的终端里按 Ctrl+C 停掉，再运行一次 `nbook`。
+- **重启**：安装、升级、启停与卸载都在下一次启动后生效。插件页在有待生效变化、并且服务端有重启托管者（`nbook` 前台启动的服务、桌面版）时给“立即重启”，点它就换上新进程，有工作在跑时先列出来让你确认；没有托管者时手动重启：在运行 NeuroBook 的终端里按 Ctrl+C 停掉，再运行一次 `nbook`。规则见 [plugin-install 的“输出与可观察行为”](../../../docs/specs/runtime/plugin-install.md#输出与可观察行为)第 12 条。
 - **在哪里看到插件**：设置窗口（书架页右上角、作品工作台左下角的齿轮）的“插件”页管安装与启停；视图、状态栏条目只在打开一部作品之后的工作台里出现，书架页没有。
 
 ## 生成插件
@@ -48,7 +48,7 @@ nbook plugin install dist
 - 只用 Bun（版本见 SDK 包 `package.json` 的 `engines.bun`）。例外是类型检查：`vue-tsc` 在 Bun 的运行时里认不出 `.vue` 文件，`bun run typecheck` 按它自己的抬头行用 Node 运行，所以机器上要有 Node。
 - `create` 也可以写进已有的目录：目录里只有 `package.json`、`bun.lock`、`node_modules`、`.git` 与 `.npmrc` 时照写，有别的文件时拒绝、什么也不写。已有的 `package.json` 合并：你写的字段与依赖保留（自己钉的 SDK 版本也保留），`publisher`、`name`、`version` 与 `type` 用生成的，脚本与开发依赖只补缺的。
 - 要试 SDK 还没发布的改动：在 NeuroBook 仓库的 `packages/neuro-book` 里 `bun run build:sdk`，最后一行打印 tarball 的路径；`create` 加 `--sdk file:<tarball 路径>`，SDK 依赖就写成它。
-- 插件 id 是 `<publisher>.<name>`。`--publisher` 缺省 `my`，发出去的插件请写自己的；`--name` 缺省取 `package.json` 的 `name`，没有时取目录名。两段都要以小写字母开头、只含小写字母、数字与连字符，不合规时 `create` 报错并提示用哪个开关指定。
+- 插件 id 是 `<publisher>.<name>`。`--publisher` 缺省 `my`，发出去的插件请写自己的；`--name` 缺省取 `package.json` 的 `name`，没有时取目录名；取来的名字以 `nbook-` 开头时去掉这个前缀（`nbooke create nbook-tts` 得到 `my.tts`），显式给的 `--name` 照原样使用。仓库名与目录名用 `nbook-<名字>`，插件 id 不带前缀，理由见 [插件规范](GUIDELINES.md) 的“命名”。两段都要以小写字母开头、只含小写字母、数字与连字符，不合规时 `create` 报错并提示用哪个开关指定。
 - 完整的行为（合并规则、`--sdk`、退出码）见 [plugin-api 的“作者工具”](../../../docs/specs/runtime/plugin-api.md#作者工具)。
 
 生成的插件能直接构建、类型检查（`bun run typecheck`）并安装：侧栏里一个视图显示设置里的问候语，命令面板里一条命令让视图里的计数加一。
@@ -395,9 +395,15 @@ SDK 还没有给作者的测试替身（内存里的存储、设置与时钟，�
 
 ## 开发循环
 
-1. 改代码，`bun run dev`（`nbooke build --clean --dev`）。产物的版本是 `<version>+dev.<UTC 时间到秒>.<毫秒>`，例如 `0.1.0+dev.20261023101500.123`。
+`bun run dev`（`nbooke dev`）把下面三步连起来：构建、装进开发用的 NeuroBook、随源码改动自动重新构建并重启。开发用的 NeuroBook 状态根放在作者项目的 `.nbook-dev/`（模板的 `.gitignore` 已排除），和你日常写书的那份分开，半成品不会装进你的书库；那里没有实例时 `nbooke dev` 自己起一个。开发状态根里的书是空的，自己建一部测试用的书，或者用 `--state-root` 指向别的目录。
+
+`nbooke dev [作者目录] [--state-root <目录>] [--no-open]`：`--no-open` 让它自己起实例时不打开浏览器。重启经 `nbook restart`（不带 `--yes`）：实例里有 Agent 在跑、后台命令这类工作时不重启，终端里列出这些工作，到插件页点“立即重启”再让新版本生效；实例不接受重启（安全模式、不是由能重新拉起它的进程托管）时提示手动重启。构建或安装失败时打印问题、继续监视。Ctrl-C 停止监视，它自己起的实例随之停止（实例排空卡住时再按一次 Ctrl-C 强制结束，以 130 退出；`nbooke dev` 被 SIGKILL 或崩溃时，它起的实例也会跟着结束），开发状态根上本来就有的实例不会被停。源码目录里的编辑器临时文件（`*~`、`.*.swp`、`.#*`、`*.tmp` 等）和开发状态根不触发重新构建。它只经 PATH 上的 `nbook` 命令行操作状态根，所以要先装好 `nbook`。
+
+手动做同样的事：
+
+1. 改代码，`bun run build:dev`（`nbooke build --clean --dev`）。产物的版本是 `<version>+dev.<UTC 时间到秒>.<毫秒>`，例如 `0.1.0+dev.20261023101500.123`。
 2. `nbook plugin install dist`（应用的命令行，`bun add -g @notnotype/neuro-book` 装上；在服务端那台机器上运行，`--state-root` 或 `NBOOK_STATE_ROOT` 与启动 NeuroBook 时用的一致），或者在 NeuroBook 的“设置 → 插件”里点“安装…”、填 `dist` 的完整路径并确认。开发版本每次都比上一次新，按升级处理，不用改版本号，也不用先卸载。
-3. 重启 NeuroBook（前台运行的 `nbook start` 按 Ctrl-C 后再启动），新版本生效。
+3. 在插件页点“立即重启”，新版本生效（没有“立即重启”时手动重启 NeuroBook：前台运行的 `nbook start` 按 Ctrl-C 后再启动）。
 
 开发版本也比同号的正式版本新：装过 `0.1.0+dev.…` 之后再装 `bun run build` 的 `0.1.0`，插件页按降级处理并提示数据迁移的风险，命令行安装降级要加 `--yes`。发布前先提高版本号。用 `bun run build` 构建的版本与已安装的相同时，安装会被拒绝（“已安装相同版本”）：提高版本号（`package.json` 与 `definePlugin` 一起改），或者先卸载、重启后再装。安装、升级、启停与卸载都在下一次启动后生效，规则见 [plugin-install](../../../docs/specs/runtime/plugin-install.md)。
 
@@ -413,12 +419,22 @@ SDK 还没有给作者的测试替身（内存里的存储、设置与时钟，�
 
 `dist` 整个目录就是可以安装的插件：`package.json`（构建生成的清单）、每个入口一个 `.js` 与 `.map`、`style.css`。依赖已经打进入口文件，目录里没有也不需要 `node_modules`。把这个目录交给用户，用户在插件页填它在服务端机器上的路径安装。
 
+发布前的步骤：
+
+1. 按 [插件规范](GUIDELINES.md) 检查命名、清单字段、README 与许可、安全与隐私。
+2. 提高版本号（`package.json` 与 `definePlugin` 一起改），`bun run build`（不带 `--dev`）。
+3. 把 `dist` 交给用户。发布格式（打包命令、Release 附件）见 t03 完成后的说明。
+
+规则不在这里重复，下面两条只说兼容：
+
 - 兼容的 NeuroBook 版本写在 `package.json` 的 `engines.neurobook`，缺省是构建时 SDK 版本的 `^<版本>`。NeuroBook 记着插件 API 从哪一版起没有不兼容的改动（兼容起点），你写的范围与“兼容起点到当前版本”有交集就算兼容：NeuroBook 提版而插件 API 没破时，按旧版本构建的插件不用重新构建。插件 API 有不兼容的改动时，变更记录的“不兼容的改动”里会写，兼容起点随之提到那一版。
 - 布局组件（`NestedGrid`、`Splitter`、`SortableList`、拖放反馈与浮动窗把手）与它们的类型来自 nb-layout，在 nb-layout 里标 `@experimental`（编辑器悬停时看得到）：它们在 nb-layout 1.0 之前会变。变了照样按上一条处理，不兼容就提兼容起点，所以用到它们的插件预期比只用 nb-ui 组件的更常需要重新构建。
-- 依赖别的第三方插件的版本范围写在 `package.json` 的 `pluginVersions`。
+
+依赖别的第三方插件的版本范围写在 `package.json` 的 `pluginVersions`。
 
 ## 附表与 Spec
 
+- `GUIDELINES.md`：插件规范（命名、清单字段、版本、README 与许可、安全与隐私，以及每条由谁检查）。
 - `docs/components.md`：组件清单，由 SDK 的组件入口生成。
 - `docs/tokens.md`：主题变量清单，由 NeuroBook 的主题文件生成。
 - `examples/`：示例插件的源码，`plugins/` 下每个目录是一个插件，`external/declarative`、`external/theme-dusk` 是只有声明的插件。
