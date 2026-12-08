@@ -5,7 +5,7 @@
 import type {GenericTreeNode} from "@notnotype/nb-ui/components";
 
 export type ShellMobileNav = "tabs" | "drawer";
-export type ShellTransitionMode = "crossfade" | "fade" | "slide" | "slide-short" | "slide-full";
+export type ShellTransitionMode = "crossfade" | "fade-through" | "fade" | "slide" | "slide-short" | "slide-full";
 export type ShellTransitionDirection = "forward" | "back";
 export type ShellTransitionPhase = "navigate" | "resolve";
 export type ShellAppearance = "light" | "dark" | "system";

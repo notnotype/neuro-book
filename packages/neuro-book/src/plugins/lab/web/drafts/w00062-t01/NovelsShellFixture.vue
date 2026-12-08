@@ -31,6 +31,7 @@ const mobileNavOptions: SegmentedControlOption[] = [
 
 const transitionOptions: SegmentedControlOption[] = [
     {value: "crossfade", label: "淡入淡出"},
+    {value: "fade-through", label: "先淡出再淡入"},
     {value: "slide-full", label: "整页推入"},
     {value: "slide-short", label: "短横移"},
     {value: "fade", label: "旧淡出"},
@@ -64,7 +65,7 @@ function updateMobileNav(val: string | number | boolean | null): void {
 
 function updateTransition(val: string | number | boolean | null): void {
     if (shellRef.value === null) return;
-    if (val === "crossfade" || val === "fade" || val === "slide" || val === "slide-short" || val === "slide-full") {
+    if (val === "crossfade" || val === "fade-through" || val === "fade" || val === "slide" || val === "slide-short" || val === "slide-full") {
         shellRef.value.activeTransition = val satisfies ShellTransitionMode;
     }
 }

@@ -5,6 +5,8 @@
  *   旧页 opacity 1→0 消费 `--motion-base`，新页 0→1 消费 `--motion-enter`，同时开始、零位移零缩放；
  *   过渡期间锁定容器最小高度为两者较高值，避免旧页先退场时高度中途跳变；
  *   `prefers-reduced-motion: reduce` 下仍保留纯 opacity 过渡、时长减半。
+ * - `fade-through`：同样同格叠放、无位移，但旧页先在 `--motion-fast` 内淡出，新页等它淡完再用 `--motion-enter` 淡入；
+ *   两页文字不会在同一时刻叠在一起，代价是中间有一瞬只剩空纸面；
  * - `fade` / `slide`：保留 r1 的 `out-in` 轻量过渡；
  * - `slide-short` / `slide-full`：保留 r2 的横移与推入模式供 Lab 控制栏对比；
  * - `phase="resolve"`：慢网骨架换真实内容时原地交叠淡入淡出，不再横移；
@@ -40,7 +42,7 @@ const activeEls = new Set<Element>();
 const isTransitioning = ref(false);
 const lockedHeightPx = ref<number | null>(null);
 
-const usesGridStack = computed(() => props.mode === "crossfade" || props.phase === "resolve");
+const usesGridStack = computed(() => props.mode === "crossfade" || props.mode === "fade-through" || props.phase === "resolve");
 
 function captureMaxHeight(el: Element): void {
     if (props.fill || !usesGridStack.value) return;
@@ -84,6 +86,7 @@ const stageStyle = computed<Record<string, string> | undefined>(() => {
 
 const transitionName = computed(() => {
     if (props.mode === "crossfade") return "ns-tx-crossfade";
+    if (props.mode === "fade-through") return "ns-tx-through";
     if (props.phase === "resolve") return "ns-tx-resolve";
     if (props.mode === "fade") return "ns-tx-fade";
     if (props.mode === "slide") {
@@ -96,7 +99,7 @@ const transitionName = computed(() => {
 });
 
 const transitionMode = computed<"out-in" | undefined>(() => {
-    if (props.mode === "crossfade" || props.phase === "resolve") return undefined;
+    if (props.mode === "crossfade" || props.mode === "fade-through" || props.phase === "resolve") return undefined;
     if (props.mode === "fade" || props.mode === "slide") return "out-in";
     return undefined;
 });
@@ -203,6 +206,35 @@ const transitionMode = computed<"out-in" | undefined>(() => {
 
 .ns-tx-crossfade-enter-to,
 .ns-tx-crossfade-leave-from {
+    opacity: 1;
+}
+
+/* ---- 先淡出再淡入：同格叠放，新页的淡入推迟到旧页淡完（不用 out-in，旧页留在格子里撑住高度） ---- */
+
+.ns-tx-through-enter-active {
+    position: relative;
+    z-index: 2;
+    background-color: transparent;
+    will-change: opacity;
+    transition: opacity var(--ns-tx-enter) var(--ease-layout) var(--ns-tx-fast);
+}
+
+.ns-tx-through-leave-active {
+    position: relative;
+    z-index: 1;
+    background-color: transparent;
+    pointer-events: none;
+    will-change: opacity;
+    transition: opacity var(--ns-tx-fast) linear;
+}
+
+.ns-tx-through-enter-from,
+.ns-tx-through-leave-to {
+    opacity: 0;
+}
+
+.ns-tx-through-enter-to,
+.ns-tx-through-leave-from {
     opacity: 1;
 }
 
@@ -373,11 +405,13 @@ const transitionMode = computed<"out-in" | undefined>(() => {
 
 @media (prefers-reduced-motion: reduce) {
     .ns-tx-crossfade-enter-active,
+    .ns-tx-through-enter-active,
     .ns-tx-resolve-enter-active {
         transition: opacity max(calc(var(--motion-enter) * 0.5 * var(--ns-motion-scale, 1)), calc(var(--motion-base) * var(--ns-motion-scale, 1))) var(--ease-layout);
     }
 
     .ns-tx-crossfade-leave-active,
+    .ns-tx-through-leave-active,
     .ns-tx-resolve-leave-active {
         transition: opacity calc(var(--motion-base) * 0.5 * var(--ns-motion-scale, 1)) var(--ease-layout);
     }

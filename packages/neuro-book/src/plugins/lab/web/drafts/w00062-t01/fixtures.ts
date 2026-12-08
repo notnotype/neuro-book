@@ -48,6 +48,7 @@ export const fixtures = [
             novelsScene("r4-me-settings", "r4 用户中心（小说站设置）", {initialRoute: "me", initialRole: "user", initialMeSection: "settings", mobileNav: "tabs", transition: "crossfade"}),
             novelsScene("r4-me-empty", "r4 用户中心（空态）", {initialRoute: "me", initialRole: "user", initialMeSection: "shelf", meEmpty: true, mobileNav: "tabs", transition: "crossfade"}),
             novelsScene("r4-motion-slow", "r4 淡入淡出慢放（×8）", {initialRoute: "me", initialRole: "user", initialMeSection: "profile", profileVariant: "b", mobileNav: "tabs", transition: "crossfade", motionScale: 8}),
+            novelsScene("r4-motion-slow-through", "r4 先淡出再淡入慢放（×8）", {initialRoute: "me", initialRole: "user", initialMeSection: "profile", profileVariant: "b", mobileNav: "tabs", transition: "fade-through", motionScale: 8}),
         ],
         load: async () => (await import("./NovelsShellFixture.vue")).default as never,
     }),
