@@ -1,6 +1,7 @@
 /**
  * 贡献点 `canon.sidebar-items`（docs/specs/canon/author-ui.md 输出 1）：统一「故事」侧栏顶部的无框平铺总览入口。
- * 只收浏览器入口，不交实现（点击执行 `command`，由编辑器的公开 `activePageType` 匹配 `pageType` 高亮）。
+ * 只有声明、不交实现（点击执行 `command`，由编辑器的公开 `activePageType` 匹配 `pageType` 高亮）。贡献方写在插件描述的顶层贡献里：
+ * 入口贡献投给它会被拒绝，写在某个位置的定义顶层则生成清单时带不上。只有窗口有这个贡献点。
  */
 
 import {Type} from "typebox";

@@ -12,8 +12,8 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineComponent, h} from "vue";
 import type {PropType} from "vue";
 
-import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_SIDEBAR_ITEMS_POINT, CANON_TAG_VIEWS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
-import type {EntryTabDeclaration, SidebarItemDeclaration} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
+import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
 import type {ContributionViewImplementation} from "nbook/plugins/canon/web/contribution-views";
@@ -27,6 +27,7 @@ import {OPEN_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 
 import {descriptor} from "../plugin";
 import {VIEW_TAG_IDS} from "../shared/declarations";
+import {DECISIONS_PAGE, LEDGER_PAGE, OPEN_DECISIONS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_WORKSHOP_COMMAND, SECRETS_PAGE, WORKSHOP_PAGE} from "../shared/sidebar";
 import {plotText} from "../shared/text";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
@@ -34,15 +35,8 @@ import {tableTitle} from "./pages";
 import type {DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState, WorkshopPageState} from "./pages";
 import {setPendingWorkshopLine} from "./workshop-intent";
 
-export const WORKSHOP_PAGE = "nbook.plot.workshop";
-export const SECRETS_PAGE = "nbook.plot.secrets";
-export const LEDGER_PAGE = "nbook.plot.ledger";
-export const DECISIONS_PAGE = "nbook.plot.decisions";
+export {DECISIONS_PAGE, LEDGER_PAGE, OPEN_DECISIONS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_WORKSHOP_COMMAND, SECRETS_PAGE, WORKSHOP_PAGE};
 export const GOALS_PAGE = "nbook.plot.goals";
-export const OPEN_WORKSHOP_COMMAND = "nbook.plot.open-workshop";
-export const OPEN_SECRETS_COMMAND = "nbook.plot.open-secrets";
-export const OPEN_LEDGER_COMMAND = "nbook.plot.open-ledger";
-export const OPEN_DECISIONS_COMMAND = "nbook.plot.open-decisions";
 export const OPEN_GOALS_COMMAND = "nbook.plot.open-goals";
 /** 人物页的附加分页“目标”（紧跟 `rel`，输出 17）。 */
 export const GOALS_TAB = "nbook.plot.goals";
@@ -53,14 +47,6 @@ export const EXPERIENCE_TAB = "nbook.plot.experience";
 const TABLE_PAGE: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-table-2", restore: true};
 const WORKSHOP_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-git-branch", restore: true};
 const DECISIONS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-circle-help", restore: true};
-
-/** 统一「故事」侧栏顶部的 4 个无框总览入口（标题由约定键 `sidebarItems.<本地 id>.title` 补齐）。 */
-const SIDEBAR_ITEMS: Readonly<Record<string, SidebarItemDeclaration>> = {
-    "nbook.plot.workshop": {icon: "i-lucide-git-branch", order: 10, command: OPEN_WORKSHOP_COMMAND, pageType: WORKSHOP_PAGE},
-    "nbook.plot.ledger": {icon: "i-lucide-bookmark", order: 20, command: OPEN_LEDGER_COMMAND, pageType: LEDGER_PAGE},
-    "nbook.plot.secrets": {icon: "i-lucide-eye-off", order: 30, command: OPEN_SECRETS_COMMAND, pageType: SECRETS_PAGE},
-    "nbook.plot.decisions": {icon: "i-lucide-circle-help", order: 40, command: OPEN_DECISIONS_COMMAND, pageType: DECISIONS_PAGE},
-};
 
 /** 人物页“目标”分页：紧跟 `nbook.canon.rel`（含空态分页）。 */
 const GOALS_DECLARATION: EntryTabDeclaration = {requires: PERSON_COMPONENT, afterComponent: REL_COMPONENT, order: 10, icon: "i-lucide-target"};
@@ -127,8 +113,6 @@ function boardView(load: () => Promise<{default: unknown}>, reads: CanonReads, c
 
 export const plotBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
-    // `canon.sidebar-items` 是 `implementation: "none"` 仅声明贡献点，须挂在浏览器插件定义顶层（仅浏览器宿主加载）。
-    contributions: Object.entries(SIDEBAR_ITEMS).map(([id, declaration]) => ({capability: CANON_SIDEBAR_ITEMS_POINT, id, declaration})),
     entries: [defineEntry({
         id: "browser",
         location: "browser",
