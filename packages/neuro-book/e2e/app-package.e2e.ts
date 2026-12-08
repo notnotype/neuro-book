@@ -84,14 +84,14 @@ function nbookJson(args: readonly string[]): Record<string, unknown> {
     return JSON.parse(out) as Record<string, unknown>;
 }
 
-test("从 npm 包装上的 nbook：打开作品（项目子进程）、装插件、重启后生效", async ({page}) => {
+test("从 npm 包装上的 nbook：打开作品（项目子进程）、装插件、立即重启后生效", async ({page}) => {
     const problems: string[] = [];
     page.on("console", (message) => {
         if (message.type() === "error" || message.type() === "warning") problems.push(`${message.type()}: ${message.text()}`);
     });
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
 
-    let server = await start();
+    const server = await start();
     await page.goto(new URL("/?project=book", server.url).href);
     const root = page.locator("[data-workbench-root]");
     await expect(root).toHaveAttribute("data-rpc-state", "online");
@@ -106,10 +106,16 @@ test("从 npm 包装上的 nbook：打开作品（项目子进程）、装插件
     expect(nbookJson(["plugin", "install", PLUGIN])).toMatchObject({ok: true, preview: {id: "example.hello", relation: "install"}, restartRequired: true});
     expect(nbookJson(["plugin", "list"])).toMatchObject({running: {url: server.url}});
 
-    await stop(page, server);
-    server = await start();
-    await page.goto(new URL("/?project=book", server.url).href);
-    await expect(root).toHaveAttribute("data-window-state", "ready");
+    // 立即重启（docs/specs/runtime/plugin-install.md 输出 12、cli.md 输出 14）：插件页看到命令行写入的待生效变化，点按钮后
+    // `nbook start` 的父进程在原端口拉起新的服务端，窗口不经“服务端已重启”页自动重新加载进新进程。
+    const before = await root.getAttribute("data-window-instance");
+    await page.locator("[data-activity-item='nbook.settings']").click();
+    await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
+    await page.locator("[data-plugins-restart-now]").click();
+    await expect(root).not.toHaveAttribute("data-window-instance", before ?? "", {timeout: 60_000});
+    await expect(root).toHaveAttribute("data-rpc-state", "online");
+    await expect(page.locator("[data-browser-host-status]")).toHaveCount(0);
+    expect(nbookJson(["plugin", "list"])).toMatchObject({running: {url: server.url}});
     await page.locator("[data-activity-item='nbook.settings']").click();
     await page.locator("[data-settings-nav='other']").click();
     await expect(page.locator(`[data-settings-row="${SETTING}"]`)).toBeVisible();
