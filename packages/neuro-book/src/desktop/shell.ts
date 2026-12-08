@@ -13,6 +13,7 @@ import {existsSync} from "node:fs";
 import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {RESTART_EXIT_CODE} from "@notnotype/nb-host/server";
 import type {ClaimResult} from "@notnotype/nb-host/server";
 
 import {queryNeuroBook} from "../server/instance";
@@ -55,8 +56,11 @@ export interface ShellPorts {
      * “现在没有打开的窗口”而不是“窗口保持离线”。
      */
     askServerExited(exitCode: number | null, logDir: string, background: boolean): Promise<"restart" | "later">;
-    /** 重新启动服务失败时在同一个对话框里说明，用户关掉为止。 */
-    tellRestartFailed(detail: string): void;
+    /**
+     * 重新启动失败时在同一个对话框里说明，用户关掉为止。`planned` 为真是服务端为说好的重启（输出 36）退出之后的重新拉起失败：
+     * 标题改成“NeuroBook 重启没有成功”，不是用户点“重新启动服务”那一次。
+     */
+    tellRestartFailed(detail: string, planned: boolean): void;
     openPath(path: string): void;
     /**
      * 托盘图标（输出 28）：`visible` 为真时显示（还没有就建），为假时删掉；提示文字变了就换。同样的值可能再来。
@@ -545,8 +549,8 @@ export class DesktopShell {
     }
 
     /** 拉起自有服务端，并在同一个同步段里登记为壳拥有的那一个。 */
-    #startServer(stateRoot: string): OwnedServer {
-        const server = startOwnedServer({...this.#options.server, stateRoot, ports: this.#lastPorts, report: this.#options.report, clock: this.#options.clock});
+    #startServer(stateRoot: string, restarted = false): OwnedServer {
+        const server = startOwnedServer({...this.#options.server, stateRoot, ports: this.#lastPorts, restarted, report: this.#options.report, clock: this.#options.clock});
         this.#server = server;
         return server;
     }
@@ -556,21 +560,30 @@ export class DesktopShell {
         return this.#server === server;
     }
 
+    /**
+     * 自有服务端退出了而壳没有请求停止：退出码 77 是说好的重启（输出 36），不问用户，直接用同一组端口再拉起一个（带
+     * `--restarted`）；别的退出是意外退出，问用户（输出 21）。重启拉起失败时落到同一个对话框，只是正文说“重启没有成功”。
+     */
     async #serverExited(stateRoot: string, exitCode: number | null): Promise<void> {
         this.#server = null;
         // 意外退出不经停止路径，也不写异常标记：没有这一条，壳之后照样以 0 退出，看不出服务端不是有序停的。
         this.#options.report("desktop.server.exited", `exitCode=${String(exitCode)}`);
         const logDir = join(stateRoot, "logs", "desktop");
+        let planned = exitCode === RESTART_EXIT_CODE;
         for (;;) {
-            const choice = await this.#options.ports.askServerExited(exitCode, logDir, this.#windowCount === 0);
-            if (choice === "later" || this.#finishing) {
-                // 先收起托盘：没有窗口时协调器紧接着调 onAllClosed，壳退出（输出 31）。
-                this.#owned = false;
-                this.#refreshTray();
-                this.#coordinator.serverAbandoned();
+            if (!planned) {
+                const choice = await this.#options.ports.askServerExited(exitCode, logDir, this.#windowCount === 0);
+                if (choice === "later" || this.#finishing) {
+                    // 先收起托盘：没有窗口时协调器紧接着调 onAllClosed，壳退出（输出 31）。
+                    this.#owned = false;
+                    this.#refreshTray();
+                    this.#coordinator.serverAbandoned();
+                    return;
+                }
+            } else if (this.#finishing) {
                 return;
             }
-            const server = this.#startServer(stateRoot);
+            const server = this.#startServer(stateRoot, planned);
             const started = await server.started;
             // 重新启动还在拉起中时最后一次关闭被同意：这个服务端已由停止路径收尾，不再登记或重试（输出 18、19）。
             if (this.#finishing || !this.#isCurrent(server)) return;
@@ -581,7 +594,9 @@ export class DesktopShell {
                 return;
             }
             this.#server = null;
-            this.#options.ports.tellRestartFailed(started.kind === "failed" ? started.detail : "状态根已被别的实例认领");
+            this.#options.ports.tellRestartFailed(started.kind === "failed" ? started.detail : "状态根已被别的实例认领", planned);
+            // 说好的重启没有接上：之后与崩溃一样问用户，选“重新启动服务”那一次不带 `--restarted`。
+            planned = false;
         }
     }
 
@@ -621,7 +636,8 @@ export class DesktopShell {
         if (server === null) return;
         const outcome = await server.stop();
         this.#options.report("desktop.server.stopped", `forced=${String(outcome.forced)} exitCode=${String(outcome.exitCode)}`);
-        if (outcome.forced || outcome.exitCode !== 0) await this.#recordUnclean(outcome.forced, outcome.exitCode);
+        // 77 是服务端为说好的重启有序退出：用户在它排空时退出壳，停止请求与它的退出撞在一起，不算没有正常停止（输出 36）。
+        if (outcome.forced || (outcome.exitCode !== 0 && outcome.exitCode !== RESTART_EXIT_CODE)) await this.#recordUnclean(outcome.forced, outcome.exitCode);
     }
 
     async #recordUnclean(forced: boolean, exitCode: number | null): Promise<void> {

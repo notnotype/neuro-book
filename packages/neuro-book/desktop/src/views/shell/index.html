@@ -101,7 +101,9 @@
         case "not-responding": return show("NeuroBook 没有响应", [["这个窗口的页面没有回应关闭请求。"]], ["wait", "cancel", "force"], false, {escape: "wait"});
         case "server-exited": return show(`NeuroBook 的服务意外退出（退出码 ${state.exitCode ?? "未知"}）`, [[state.background ? "现在没有打开的窗口。" : "窗口会保持离线，可以从页面复制没保存的内容。"], [state.logDir, "detail"]], ["restart", "later"], false, {escape: null});
         case "quit-work": return show("NeuroBook 有工作在跑，退出会中断它们", state.count > 0 ? [[`有 ${state.count} 项工作在跑。`], ...(state.uncertain ? [["另有部分工作无法确认。"]] : [])] : [["无法确认是否有工作在跑。"]], ["stay", "open", "quit-anyway"], false, {escape: "stay"});
-        case "restart-failed": return show("重新启动服务没有成功", [[state.detail]], ["restart", "later"], false, {escape: null});
+        case "restart-failed": return state.planned
+          ? show("NeuroBook 重启没有成功", [[state.detail], [state.logDir, "detail"]], ["restart", "later"], false, {escape: null})
+          : show("重新启动服务没有成功", [[state.detail]], ["restart", "later"], false, {escape: null});
       }
     },
   };

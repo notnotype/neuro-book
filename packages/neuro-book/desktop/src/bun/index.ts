@@ -611,7 +611,7 @@ async function main(): Promise<void> {
         log(`desktop.tray.created size=${String(size)}`);
     };
 
-    let pendingRestartFailure: string | null = null;
+    let pendingRestartFailure: {readonly detail: string; readonly planned: boolean} | null = null;
     const ports: ShellPorts = {
         windows: windowPort,
         startupView(next) {
@@ -619,7 +619,7 @@ async function main(): Promise<void> {
             for (const managed of windows.values()) if (managed.kind === "shell") render(managed.win, next);
         },
         askServerExited(exitCode, logDir, background) {
-            const state = pendingRestartFailure === null ? {kind: "server-exited", exitCode, logDir, background} : {kind: "restart-failed", detail: pendingRestartFailure};
+            const state = pendingRestartFailure === null ? {kind: "server-exited", exitCode, logDir, background} : {kind: "restart-failed", detail: pendingRestartFailure.detail, planned: pendingRestartFailure.planned, logDir};
             pendingRestartFailure = null;
             return new Promise((resolve) => {
                 openDialog("server-exited", state, (action) => {
@@ -628,8 +628,8 @@ async function main(): Promise<void> {
                 }, () => resolve("later"));
             });
         },
-        tellRestartFailed(detail) {
-            pendingRestartFailure = detail;
+        tellRestartFailed(detail, planned) {
+            pendingRestartFailure = {detail, planned};
         },
         openPath: (path) => void Utils.openPath(path),
         setTray,
