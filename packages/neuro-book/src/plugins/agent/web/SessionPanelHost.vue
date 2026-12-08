@@ -6,7 +6,7 @@ import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 
 import {AgentSessionPanel} from "@notnotype/nb-agent-ui/vue";
 import type {AgentViewAction} from "@notnotype/nb-agent-ui";
-import {Button, ModalDialog, Input} from "@notnotype/nb-ui/components";
+import {Button, Input, Popover} from "@notnotype/nb-ui/components";
 
 import type {SessionHost} from "./session-host";
 import type {SessionListStore} from "./session-list";
@@ -25,6 +25,16 @@ const emit = defineEmits<{opened: []}>();
 const scope = computed(() => (props.store.canScope ? {value: props.store.scope.value} : null));
 const renaming = ref<{sessionId: string; title: string} | null>(null);
 const renameOpen = ref(false);
+/** 改名小浮层贴在被改名的那一行上；打开时定下，浮层开着时列表重画也不换。 */
+const renameAnchor = ref<HTMLElement | null>(null);
+const panel = ref<{$el: unknown} | null>(null);
+
+/** 找被改名的那一行（行上有 `data-session`）；找不到（行已不在列表里）就贴在整个面板上。 */
+function rowOf(sessionId: string): HTMLElement | null {
+    const root = panel.value?.$el;
+    if (!(root instanceof HTMLElement)) return null;
+    return [...root.querySelectorAll<HTMLElement>("[data-session]")].find((row) => row.dataset.session === sessionId) ?? root;
+}
 
 let timer: ReturnType<typeof setInterval> | null = null;
 onMounted(() => {
@@ -39,7 +49,8 @@ onBeforeUnmount(() => {
 async function onAction(action: AgentViewAction): Promise<void> {
     if (action.type === "session.rename") {
         renaming.value = {sessionId: action.sessionId, title: action.title};
-        renameOpen.value = true;
+        renameAnchor.value = rowOf(action.sessionId);
+        renameOpen.value = renameAnchor.value !== null;
         return;
     }
     if (action.type === "session.create" && action.profileKey === undefined) {
@@ -65,6 +76,7 @@ function confirmRename(): void {
 
 <template>
     <AgentSessionPanel
+        ref="panel"
         :items="props.store.items.value"
         :selected-id="props.host.sessionId.value"
         :now="props.store.now.value"
@@ -82,11 +94,13 @@ function confirmRename(): void {
         @update:show-archived="props.store.setShowArchived($event)"
         @toggle-profile="props.store.toggleProfile($event)"
     />
-    <ModalDialog v-model:open="renameOpen" :title="props.labels.renameTitle" size="sm">
-        <Input v-if="renaming !== null" v-model="renaming.title" data-session-rename-input @keydown.enter="confirmRename" />
-        <template #footer>
-            <Button size="sm" variant="subtle" @click="renameOpen = false">{{ props.labels.cancel }}</Button>
-            <Button size="sm" variant="primary" data-session-rename-confirm @click="confirmRename">{{ props.labels.rename }}</Button>
-        </template>
-    </ModalDialog>
+    <Popover v-model:open="renameOpen" :anchor="renameAnchor" side="bottom" align="start" :label="props.labels.renameTitle" content-class="w-72">
+        <div v-if="renaming !== null" class="flex flex-col gap-2" data-session-rename>
+            <Input v-model="renaming.title" size="sm" :aria-label="props.labels.renameTitle" data-session-rename-input @keydown.enter="confirmRename" />
+            <div class="flex items-center justify-end gap-1.5">
+                <Button size="sm" variant="subtle" @click="renameOpen = false">{{ props.labels.cancel }}</Button>
+                <Button size="sm" variant="primary" data-session-rename-confirm @click="confirmRename">{{ props.labels.rename }}</Button>
+            </div>
+        </div>
+    </Popover>
 </template>
