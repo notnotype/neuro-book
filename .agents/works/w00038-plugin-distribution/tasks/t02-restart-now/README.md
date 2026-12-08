@@ -26,8 +26,15 @@ updated: 2026-12-08
 - S3 窗口与插件页：分支提交 6a2189ad7、86ab524ea、cdd79fefc，主会话改一条文案 3cc5384af。主会话审 diff、看了 Lab 三张截图，自跑插件页 dom 测试 36 例全过。`server-projects.test.ts` 的 3 条在负载 40 以上超时，低负载（约 9）下整份 9 条全过。
 - S4 收口：
   - e2e：`app-package.e2e.ts` 改成在插件页点“立即重启”（a16197d3e、b28a5ce19：重启那几秒旧页面的警告不算，重启前与新页面上要求没有警告）。`plugins`、`browser-host` 两个文件 23 条通过；`app-package` 第一轮 `beforeAll` 卡在 `bun add -g`（直连 npm 被限速，单独计时 300 秒没动），加 `prox` 后通过（[e2e-app-package-r3.txt](evidences/e2e-app-package-r3.txt)）。
-  - 实现审查：后端与前端各一个 Sonnet（[impl-review-backend-r1.txt](evidences/impl-review-backend-r1.txt)、[impl-review-frontend-r1.txt](evidences/impl-review-frontend-r1.txt)）。R3（子进程环境用例换掉快照也能过）不改：父进程不加载模型服务的代码已从结构上守住这条；其余（R1 进程启动早期的 Ctrl-C 以 1 结束、R2 手动运行 `--serve-child` 会误开按钮、F1 自动重新加载没有回退、F3 补场景 18 的真实编辑器 e2e 等）已派 coder 修，进行中。
+  - 实现审查：后端与前端各一个 Sonnet（[impl-review-backend-r1.txt](evidences/impl-review-backend-r1.txt)、[impl-review-frontend-r1.txt](evidences/impl-review-frontend-r1.txt)）。R3（子进程环境用例换掉快照也能过）不改：父进程不加载模型服务的代码已从结构上守住这条；其余（R1 进程启动早期的 Ctrl-C 以 1 结束、R2 手动运行 `--serve-child` 会误开按钮、F1 自动重新加载没有回退、F3 补场景 18 的真实编辑器 e2e 等）已由 coder 修完（9f01cbc30、a684504ef、a9599fba7、aed56985e、317005429；F3 加了场景 18 的 e2e：关自动保存、两个页面、真实编辑器；R1、R2、F1 到 F4 各做了变异检查）。主会话抽查 diff，Spec 按实现对齐（379a3c5f8：插件页文案、5 秒回退）。
+  - 最后一轮验证（[final-verification.txt](evidences/final-verification.txt)）：11 个单测文件 162 例、插件页 dom 38 例、`app-package`（经 `prox`）、`plugins`、`browser-host` 三个 e2e 文件 25 例全过；开发服务上手点一遍，4.5 秒自动回到新进程（[dev-after-restart.png](evidences/dev-after-restart.png)）。
+
+## 没验证的
+
+- 桌面壳的 Electrobun 适配层（“重启没有成功”的对话框文案，只过了 tsc），要开发者在桌面版上点一次。
+- Windows：`nbook start` 父子进程的 IPC、标准输入停止与信号，只做了代码核对。
+- 插件页焦点落点只在 dom 测试里验证。
 
 ## 下一步
 
-开发者确认计划后开 worktree，按 plan.md 的 S1 到 S4 实施。
+等开发者同意合入 master；合入后补 Spec 的实现合同与证据，把 cli、desktop-shell、browser-host 里本 Task 的 planned 条目与 server-host 的“重启请求”晋升，plugin-install 输出 12 去掉 planned 依整份 Spec 的状态而定。

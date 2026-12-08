@@ -1,0 +1,11 @@
+# 最后一轮验证（2026-12-08，负载 3 左右）
+ 162 pass
+ 0 fail
+Ran 162 tests across 11 files. [117.57s]
+unit exit=0
+      Tests  38 passed (38)
+dom exit=0
+  25 passed (1.8m)
+e2e exit=0
+# 开发服务上手点（Playwright 脚本，系统 Chrome）
+按路径装 example.hello → 插件页“立即重启” → reloaded in 4471 ms; failure page count: 0；控制台只有旧页面断线时的 settings.layer.unavailable 一条
