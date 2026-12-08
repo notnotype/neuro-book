@@ -35,7 +35,7 @@ import {killSpawnedProjects, observed, PROJECT_FIXTURE_ENTRY, trackedProjectOutp
 import {createRemoteProbePlugin, newRemoteProbeState} from "nbook/server/testing/test-plugins";
 import type {RemoteProbeState} from "nbook/server/testing/test-plugins";
 import {BROWSER_BOOTSTRAP_PATH, BROWSER_PROTOCOL_VERSION} from "nbook/shared/browser-bootstrap";
-import {clockKey, windowConnectionKey} from "nbook/shared/host";
+import {clockKey, windowConnectionKey, windowRescueKey} from "nbook/shared/host";
 import type {WindowConnectionState} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 import {windowLocale, windowTextKey} from "nbook/shared/window-text";
@@ -733,6 +733,132 @@ describe("窗口的远程服务链路（场景 6、8、9）", () => {
         second.stub.stop();
         // 提供方收到终止后仍在等放行；放行它，后端停止时的排空才不必等它。
         probe.holds.get(holdName)?.release("done");
+    }, 20_000);
+});
+
+// ---------- 说好的重启（runtime.browser-host 输出 13、场景 18） ----------
+
+/** 浏览器入口启动时向 `windowRescueKey` 登记一个提供者，交出一段未保存的正文。 */
+function rescueProvider(): {descriptor: PluginDescriptor; definition: PluginDefinition} {
+    const id = "test.rescue-provider";
+    return {
+        descriptor: {id, version: "0.1.0", locations: ["browser"]},
+        definition: {
+            id,
+            entries: [{
+                id: "browser",
+                location: "browser",
+                activationEvents: ["onStartup"],
+                dependencies: [{key: windowRescueKey}],
+                activate: (context: ActivationContext) => {
+                    context.services.require(windowRescueKey).register(() => [{path: "chapter.md", text: "没保存的正文"}]);
+                    return {};
+                },
+            }],
+        },
+    };
+}
+
+/**
+ * 真实后端加只回引导接口的服务：后端换进程由测试真做（停旧的、在同一个 HTTP 端口起新的），引导里的 `runId`、
+ * `restartedFrom` 由 `bootstrapIds` 给出，对应真实后端在 `--restarted` 与重启标记下给的值（`src/server/restart.test.ts`
+ * 逐项验证过）。`navigated` 记下窗口的整页导航。
+ */
+async function restartedWindow(options: {readonly withRescue?: boolean; readonly runId?: string | null} = {}) {
+    const clock = new ManualClock();
+    const first = await backendAt(0);
+    await first.ready;
+    const httpPort = Number(new URL(first.url!).port);
+    let server = first;
+    const ids: {restartedFrom: string | null} = {restartedFrom: null};
+    const runId = options.runId === undefined ? "run-1" : options.runId;
+    const rescue = rescueProvider();
+    const builtin = options.withRescue === true ? [...builtinBrowserPlugins, rescue.descriptor] : builtinBrowserPlugins;
+    const stub = serveBootstrap(() => Response.json({protocolVersion: BROWSER_PROTOCOL_VERSION, rpc: rpcOf(server), revision: "r", catalogs: [], plugins: builtin.map(({id, version}) => ({id, version})), ...(runId === null ? {} : {runId}), restartedFrom: ids.restartedFrom}));
+    const navigated: string[] = [];
+    const opened = openWindow({
+        url: stub.url,
+        builtin,
+        definitions: {...browserPluginDefinitions, [rescue.descriptor.id]: rescue.definition},
+        clock,
+        navigation: {navigateDocument: (href) => void navigated.push(href), reloadDocument: () => undefined, openExternal: () => "opened", currentUrl: () => "http://localhost/workbench?tab=plugins", replaceUrl: () => undefined},
+    });
+    await opened.browserWindow.start();
+    expect(readyOf(opened.browserWindow.state).connection).toBe("online");
+    return {
+        ...opened,
+        navigated,
+        ids,
+        /** 旧后端停下、新后端起在同一个 HTTP 端口；之后窗口的重连才会发现换了进程。 */
+        async replaceBackend(): Promise<void> {
+            first.requestStop("test:restart");
+            await first.stopped;
+            await waitUntil("窗口标注离线", () => opened.browserWindow.state.status === "ready" && opened.browserWindow.state.connection === "offline");
+            server = await backendAt(httpPort);
+            await server.ready;
+        },
+        reconnect: () => clock.advance(500),
+        async finish(): Promise<void> {
+            await opened.browserWindow.stop();
+            stub.stop();
+            server.requestStop("test:done");
+            await server.stopped;
+        },
+    };
+}
+
+describe("说好的重启（输出 13、场景 18）", () => {
+    it("重取的引导里 restartedFrom 等于本窗口首次引导的 runId、没有未保存正文：整页重新加载当前地址，不停在服务端已重启页", async () => {
+        const harness = await restartedWindow();
+        const seen: string[] = [];
+        harness.browserWindow.onChange((state) => seen.push(state.status));
+        await harness.replaceBackend();
+        harness.ids.restartedFrom = "run-1";
+        harness.reconnect();
+        await waitUntil("窗口整页重新加载", () => harness.navigated.length > 0);
+        expect(harness.navigated).toEqual(["http://localhost/workbench?tab=plugins"]);
+        expect(seen).not.toContain("server-restarted");
+        await harness.finish();
+    }, 20_000);
+
+    it("有未保存的正文：照旧停在服务端已重启页并列出正文，不重新加载", async () => {
+        const harness = await restartedWindow({withRescue: true});
+        await harness.replaceBackend();
+        harness.ids.restartedFrom = "run-1";
+        harness.reconnect();
+        await waitUntil("窗口转为服务端已重启", () => harness.browserWindow.state.status === "server-restarted");
+        expect(harness.browserWindow.state).toMatchObject({status: "server-restarted", rescued: [{path: "chapter.md", text: "没保存的正文"}]});
+        expect(harness.navigated).toEqual([]);
+        await harness.finish();
+    }, 20_000);
+
+    it("意外退出（restartedFrom 为空）：停在服务端已重启页，不重新加载", async () => {
+        const harness = await restartedWindow();
+        await harness.replaceBackend();
+        harness.reconnect();
+        await waitUntil("窗口转为服务端已重启", () => harness.browserWindow.state.status === "server-restarted");
+        expect(harness.navigated).toEqual([]);
+        await harness.finish();
+    }, 20_000);
+
+    it("窗口来自更早的进程（restartedFrom 是别的 runId，连续两次重启）：停在服务端已重启页，不重新加载", async () => {
+        const harness = await restartedWindow();
+        await harness.replaceBackend();
+        harness.ids.restartedFrom = "run-2";
+        harness.reconnect();
+        await waitUntil("窗口转为服务端已重启", () => harness.browserWindow.state.status === "server-restarted");
+        expect(harness.navigated).toEqual([]);
+        await harness.finish();
+    }, 20_000);
+
+    it("服务端没给 runId（旧服务端）：即使 restartedFrom 有值也不重新加载", async () => {
+        const harness = await restartedWindow({runId: null});
+        await harness.replaceBackend();
+        harness.ids.restartedFrom = "run-1";
+        harness.reconnect();
+        await waitUntil("窗口转为服务端已重启", () => harness.browserWindow.state.status === "server-restarted");
+        expect(harness.navigated).toEqual([]);
+        await harness.finish();
     }, 20_000);
 });
 
