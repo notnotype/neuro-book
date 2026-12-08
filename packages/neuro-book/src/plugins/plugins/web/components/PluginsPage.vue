@@ -154,6 +154,8 @@ const restarting = ref(false);
 /** 有在跑的工作时的确认框：开合与内容分开，内容留到下一次打开。 */
 const restartOpen = ref(false);
 const restartWork = ref<RunningWorkReport | null>(null);
+/** 提示行里的文字（live region）：按钮停用之后焦点落在这里，不落到 body。 */
+const restartStatus = ref<HTMLElement | null>(null);
 /** 打开对话框的控件不在了时焦点的落点（第三方插件的小标题）；函数 ref 记下。 */
 let thirdPartyTitle: HTMLElement | null = null;
 function rememberTitle(key: string, element: unknown): void {
@@ -560,8 +562,15 @@ async function requestRestart(force: boolean): Promise<void> {
     const result = await props.registry.restart({force});
     if (result.ok) {
         problem.value = null;
+        const fromDialog = restartOpen.value;
         restartOpen.value = false;
         restarting.value = true;
+        // 按钮已停用，焦点不能留在它上面（也不能由确认框还给它）：把焦点放到提示行，键盘用户不回到文档起点。从确认框来的，
+        // 等框关闭、焦点栈释放之后在 `closed` 里放（focusRestartStatus）。
+        if (!fromDialog) {
+            await nextTick();
+            focusRestartStatus();
+        }
         return;
     }
     busy.value = null;
@@ -580,15 +589,28 @@ async function requestRestart(force: boolean): Promise<void> {
     await report(result);
 }
 
+/** 登记方的插件在列表里时用它的显示名，不在时（列表过期）就是 id：不把内部 id 当成给用户看的名字写。 */
+function pluginNameOf(id: string): string {
+    const found = items.value.find((item) => item.id === id);
+    return (found === undefined ? null : displayNameOf(found)) ?? id;
+}
+
 /** 确认框里的一行行工作：服务端自己的、项目里的，以及登记方抛错或项目不应答而取不到的。 */
 const restartLines = computed<ReadonlyArray<string>>(() => {
     const work = restartWork.value;
     if (work === null) return [];
     return [
         ...work.items.map((item) => (item.project === null ? port.t(item.text) : text("restart.work.inProject", {project: item.project, work: port.t(item.text)}))),
-        ...work.failed.map((item) => (item.plugin !== null ? text("restart.work.pluginUnknown", {plugin: item.plugin}) : text("restart.work.projectUnknown", {project: item.project ?? ""}))),
+        ...work.failed.map((item) => {
+            if (item.plugin !== null) return text("restart.work.pluginUnknown", {plugin: pluginNameOf(item.plugin)});
+            return item.project !== null ? text("restart.work.projectUnknown", {project: item.project}) : text("restart.work.unknown");
+        }),
     ];
 });
+
+function focusRestartStatus(): void {
+    if (restarting.value) restartStatus.value?.focus();
+}
 
 function closeRestart(open: boolean): void {
     if (!open && busy.value !== "restart") restartOpen.value = false;
@@ -639,7 +661,8 @@ onBeforeUnmount(() => {
         <!-- 与设置窗口画在分区顶部的层状态说明同一种写法：一行图标加文字，不画框。 -->
         <div class="plugins-page__note" :class="{'plugins-page__note--warning': hasPending}" data-plugins-restart>
             <span :class="hasPending ? 'i-lucide-triangle-alert' : 'i-lucide-info'" class="plugins-page__note-icon" aria-hidden="true"></span>
-            <span role="status">{{ text(hasPending ? 'page.pendingNote' : 'page.restartNote') }}</span>
+            <!-- 重启请求受理后文字换成“正在重启”：role=status 的内容变化会播报；按钮停用后焦点也移到这里（requestRestart）。 -->
+            <span ref="restartStatus" class="plugins-page__status" role="status" tabindex="-1">{{ text(restarting ? 'restart.restarting' : hasPending ? 'page.pendingNote' : 'page.restartNote') }}</span>
             <!-- 没有托管者或在安全模式时没有按钮，提示行照旧只写“重启后生效”。 -->
             <Button
                 v-if="hasPending && restart.available"
@@ -773,10 +796,11 @@ onBeforeUnmount(() => {
             :busy="busy === 'restart'"
             initial-focus="[data-plugins-restart-cancel]"
             @update:open="closeRestart"
+            @closed="focusRestartStatus"
         >
             <p class="plugins-page__dialog-text">{{ text('restart.body') }}</p>
             <ul class="plugins-page__dialog-list" data-plugins-restart-work>
-                <li v-for="line in restartLines" :key="line">{{ line }}</li>
+                <li v-for="(line, index) in restartLines" :key="index">{{ line }}</li>
             </ul>
             <template #footer="{cancel}">
                 <Button class="flex-1" variant="secondary" :disabled="busy === 'restart'" data-plugins-restart-cancel @click="cancel">{{ text('dialog.cancel') }}</Button>
@@ -871,6 +895,11 @@ onBeforeUnmount(() => {
 
 .plugins-page__restart {
     flex-shrink: 0;
+}
+
+/* 只为接住焦点（tabindex=-1），不是可操作的控件：不画焦点环。 */
+.plugins-page__status {
+    outline: none;
 }
 
 .plugins-page__note-icon {

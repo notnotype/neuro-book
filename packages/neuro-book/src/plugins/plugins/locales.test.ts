@@ -117,6 +117,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "restart.work.inProject": {"zh-CN": "{project}：{work}", "en-US": "{project}: {work}"},
     "restart.work.pluginUnknown": {"zh-CN": "{plugin} 的工作没有取到", "en-US": "Tasks of {plugin} could not be read"},
     "restart.work.projectUnknown": {"zh-CN": "项目“{project}”的工作没有取到", "en-US": "Tasks of project {project} could not be read"},
+    "restart.work.unknown": {"zh-CN": "有些工作没有取到", "en-US": "Some tasks could not be read"},
     "errors.manifest-invalid": {"zh-CN": "插件的清单无效", "en-US": "The plugin manifest is invalid"},
     "errors.catalog-invalid": {"zh-CN": "插件的消息目录无效", "en-US": "The plugin's message catalogs are invalid"},
     "errors.incompatible-engine": {"zh-CN": "插件与当前版本的 NeuroBook 不兼容", "en-US": "The plugin is not compatible with this version of NeuroBook"},

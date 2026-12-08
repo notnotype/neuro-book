@@ -147,7 +147,8 @@
         "work": {
             "inProject": "{{project}}: {{work}}",
             "pluginUnknown": "Tasks of {{plugin}} could not be read",
-            "projectUnknown": "Tasks of project {{project}} could not be read"
+            "projectUnknown": "Tasks of project {{project}} could not be read",
+            "unknown": "Some tasks could not be read"
         }
     },
     "errors": {
