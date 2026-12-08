@@ -103,7 +103,7 @@ watch(
                 @update:model-value="updateRole"
             />
             <SegmentedControl
-                :model-value="shellRef?.activeTransition ?? 'crossfade'"
+                :model-value="shellRef?.activeTransition ?? 'fade-through'"
                 :options="transitionOptions"
                 size="xs"
                 aria-label="切换动效"

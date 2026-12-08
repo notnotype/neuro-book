@@ -134,7 +134,7 @@ const props = withDefaults(
         initialRoute: "home",
         initialRole: "admin",
         mobileNav: "tabs",
-        transition: "crossfade",
+        transition: "fade-through",
         motionScale: 1,
         initialLatencyMs: 0,
         initialDrawerOpen: false,

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
  * 通用过渡舞台（零业务耦合，供 NovelsShell 与 SiteAccountShell 共用）。
- * - `crossfade`（r4 缺省）：新旧两页叠在同一个 CSS Grid 格子（`grid-area: 1 / 1`），都不带实底背景；
+ * - `crossfade`（r4 稿）：新旧两页叠在同一个 CSS Grid 格子（`grid-area: 1 / 1`），都不带实底背景；
  *   旧页 opacity 1→0 消费 `--motion-base`，新页 0→1 消费 `--motion-enter`，同时开始、零位移零缩放；
  *   过渡期间锁定容器最小高度为两者较高值，避免旧页先退场时高度中途跳变；
  *   `prefers-reduced-motion: reduce` 下仍保留纯 opacity 过渡、时长减半。
- * - `fade-through`：同样同格叠放、无位移，但旧页先在 `--motion-fast` 内淡出，新页等它淡完再用 `--motion-enter` 淡入；
+ * - `fade-through`（缺省，第 4 轮评审定）：同样同格叠放、无位移，但旧页先在 `--motion-fast` 内淡出，新页等它淡完再用 `--motion-enter` 淡入；
  *   两页文字不会在同一时刻叠在一起，代价是中间有一瞬只剩空纸面；
  * - `fade` / `slide`：保留 r1 的 `out-in` 轻量过渡；
  * - `slide-short` / `slide-full`：保留 r2 的横移与推入模式供 Lab 控制栏对比；
@@ -26,7 +26,7 @@ const props = withDefaults(
         fill?: boolean;
     }>(),
     {
-        mode: "crossfade",
+        mode: "fade-through",
         direction: "forward",
         phase: "navigate",
         fill: false,

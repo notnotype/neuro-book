@@ -61,7 +61,7 @@ const props = withDefaults(
         layout: "sidebar",
         initialRole: "user",
         initialSection: "profile",
-        transition: "crossfade",
+        transition: "fade-through",
         initialLatencyMs: 0,
         motionScale: 1,
         emailPending: false,

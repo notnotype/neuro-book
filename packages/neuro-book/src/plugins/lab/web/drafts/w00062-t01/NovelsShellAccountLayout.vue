@@ -54,7 +54,7 @@ const props = withDefaults(
         contentWidth: "list",
         scrollMode: "self",
         showGroupTitles: undefined,
-        transition: "crossfade",
+        transition: "fade-through",
         transitionDirection: "forward",
         transitionPhase: "navigate",
         paneKey: undefined,
