@@ -578,6 +578,15 @@ describe("nbook plugin（真实进程）", () => {
         expect(await json(["plugin", "install", await pluginSource("late", "1.0.0"), "--state-root", root])).toMatchObject({exit: 0, result: {ok: true}});
     }, 30_000);
 
+    it("迁移 0002 已记为完成、登记表仍是 v1（它认不出那份形状，只记了留下的数据）：码 registry-failed，不再提示先启动一次", async () => {
+        const root = nextRoot();
+        await cp(join(FIXTURES, "plugin-registry-v1", "plugins"), join(root, "plugins"), {recursive: true});
+        await writeFile(join(root, "state-migrations.json"), JSON.stringify({schema: 1, writtenBy: PRODUCT_VERSION, migrations: [{id: "0002-plugin-registry-origin", state: "applied", version: PRODUCT_VERSION, at: "2026-12-08T00:00:00.000Z"}]}));
+        const attempt = await json(["plugin", "list", "--state-root", root]);
+        expect(attempt).toMatchObject({exit: 1, result: {ok: false, code: "registry-failed"}});
+        expect(String(attempt.result.message)).not.toContain("nbook start");
+    }, 30_000);
+
     it("状态根已被更新的版本整理过：登记表不是本版本的格式时，沿用 start 的码与说明（startup-failed、causes 里 newer），不是 state-not-migrated", async () => {
         const root = nextRoot();
         await cp(join(FIXTURES, "plugin-registry-v1", "plugins"), join(root, "plugins"), {recursive: true});

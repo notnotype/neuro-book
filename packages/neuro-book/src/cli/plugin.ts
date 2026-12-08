@@ -38,6 +38,8 @@ const TRUST = "插件完全受信任：安装后它可以访问全部作品、�
 const RESTART = "重启服务后生效。";
 /** 迁移 0002 之前的登记表格式；写死在这里，不随 `NEUROBOOK_PROFILE` 变。 */
 const OLD_REGISTRY_SCHEMA = "nbook.plugins/v1";
+/** 把登记表升到当前格式的那条迁移。 */
+const REGISTRY_MIGRATION_ID = "0002-plugin-registry-origin";
 
 /** 运行中的实例（就绪的才有本次启动的集合）；没有、开发服务或不应答为 null。 */
 async function running(stateRoot: string): Promise<InstanceInfo | null> {
@@ -109,6 +111,10 @@ async function assertRegistryMigrated(context: PluginContext, root: string): Pro
         throw new CliFailure("startup-failed", `数据整理没有完成：${message}`, 1, {stateRoot: context.stateRoot, causes: [{source: "state-migration", reason: "newer", message}]});
     }
     if (schema === OLD_REGISTRY_SCHEMA) {
+        // 迁移已经跑过却留下了 v1：它认不出这份登记表的形状，记了“留下的数据”就算完成，不会再跑。再提示“先启动一次”没有用。
+        if (ledger.kind === "ok" && ledger.ledger.entries.some((entry) => entry.id === REGISTRY_MIGRATION_ID)) {
+            throw new CliFailure("registry-failed", "插件登记表的格式认不出，启动时的数据整理跳过了它：按日志目录里数据整理的说明（left-data）改成新格式，或删掉 plugins/plugins.json 后重新安装插件", 1, {stateRoot: context.stateRoot});
+        }
         throw new CliFailure("state-not-migrated", "插件登记表还是旧格式，迁移在服务端启动时进行：先运行一次 nbook start 或打开桌面版，再用 nbook plugin", 1, {stateRoot: context.stateRoot});
     }
 }
