@@ -8,6 +8,7 @@ import {NumberInput, Select} from "@notnotype/nb-ui/components";
 import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
@@ -121,5 +122,58 @@ describe("来源模型的覆盖", () => {
     it("没有改过的字段、手加的模型都没有“恢复来源值”", async () => {
         await open(model({origin: "manual"}));
         expect(document.body.querySelectorAll("[data-restore]").length).toBe(0);
+    });
+});
+
+describe("没保存的改动", () => {
+    const closeButton = (): HTMLButtonElement => document.body.querySelector<HTMLButtonElement>("button[aria-label='关闭']")!;
+    const discardConfirm = (): HTMLElement | null => document.body.querySelector<HTMLElement>("[role=alertdialog]");
+    const confirmButton = (label: string): HTMLButtonElement => [...discardConfirm()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === label)!;
+
+    it("没改过就关：不问；改过再关：先问，“继续编辑”不关，“放弃”才关", async () => {
+        const untouched = await open(model());
+        closeButton().click();
+        await flushPromises();
+        expect(discardConfirm()).toBeNull();
+        expect(untouched.emitted("update:open")).toEqual([[false]]);
+        untouched.unmount();
+        mounted.pop();
+        document.body.innerHTML = "";
+
+        const wrapper = await open(model());
+        const name = document.body.querySelector<HTMLInputElement>("[data-field='name'] input, input[data-field='name']")!;
+        name.value = "改了名";
+        name.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        closeButton().click();
+        await waitUntil("出现放弃确认", () => discardConfirm() !== null);
+        expect(discardConfirm()!.textContent).toContain("放弃没保存的修改？");
+        expect(wrapper.emitted("update:open")).toBeUndefined();
+
+        confirmButton("继续编辑").click();
+        await waitUntil("确认收起", () => discardConfirm() === null);
+        expect(wrapper.emitted("update:open")).toBeUndefined();
+
+        closeButton().click();
+        await waitUntil("再次出现放弃确认", () => discardConfirm() !== null);
+        confirmButton("放弃").click();
+        await flushPromises();
+        expect(wrapper.emitted("update:open")).toEqual([[false]]);
+    });
+
+    it("改了又改回原值：不算有改动，直接关", async () => {
+        const wrapper = await open(model());
+        const name = document.body.querySelector<HTMLInputElement>("[data-field='name'] input, input[data-field='name']")!;
+        name.value = "临时";
+        name.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        // 与原模型同名时表单里的名称是空的（名称只在改过时才写）。
+        name.value = "";
+        name.dispatchEvent(new Event("input", {bubbles: true}));
+        await flushPromises();
+        closeButton().click();
+        await flushPromises();
+        expect(discardConfirm()).toBeNull();
+        expect(wrapper.emitted("update:open")).toEqual([[false]]);
     });
 });

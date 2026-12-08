@@ -21,8 +21,10 @@ const open = computed(() => props.session.floating.value);
 </script>
 
 <template>
+    <!-- 编辑器的改动自动写入主题记录，没有“保存”，关窗不会丢东西，所以 dirty 恒为 false（docs/specs/theme/editor.md） -->
     <FloatingWindow
         :open="open"
+        :dirty="false"
         :title="text('themeEditor.title')"
         :close-label="text('themeEditor.close')"
         closable

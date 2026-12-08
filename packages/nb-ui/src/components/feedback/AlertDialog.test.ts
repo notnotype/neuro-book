@@ -112,14 +112,13 @@ describe("角色、焦点与关闭", () => {
         expect(order.slice(0, 2)).toEqual(["update:open:false", "cancel"]);
     });
 
-    it("按 Esc 关闭，不发 cancel", async () => {
+    it("按 Esc 等于取消：先关，再发 cancel", async () => {
         const {order} = mountAlert();
         await flushPromises();
         await vi.waitFor(() => expect(document.activeElement).toBe(buttonNamed("取消")));
         pressEscape();
         await flushPromises();
-        expect(order[0]).toBe("update:open:false");
-        expect(order).not.toContain("cancel");
+        expect(order.slice(0, 2)).toEqual(["update:open:false", "cancel"]);
     });
 
     it("关完发一次 closed，这时焦点已回到打开之前的元素", async () => {

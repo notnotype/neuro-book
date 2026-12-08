@@ -144,6 +144,7 @@
         "title": "Restart now",
         "body": "These tasks are running and a restart will interrupt them.",
         "confirm": "Restart anyway",
+        "workChanged": "More work started in the meantime. The list above is up to date.",
         "work": {
             "inProject": "{{project}}: {{work}}",
             "pluginUnknown": "Tasks of {{plugin}} could not be read",
