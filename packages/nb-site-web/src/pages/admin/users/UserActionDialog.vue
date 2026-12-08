@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * 用户页行尾菜单里每一项的确认对话框（t10 计划 3.13；`site.admin` 输出 2 到 5）：先说清这一步的后果，确认后才发请求；失败写在页脚的
- * 状态行（`Dialog` 的 `status`），对话框留着，可以再试或取消。
+ * 状态行（`ModalDialog` 的 `status`），对话框留着，可以再试或取消。
  *
- * 用 `Dialog` 而不是 `AlertDialog`：计划要失败写在对话框里，`AlertDialog` 没有状态行，确认时就先关掉了（reka 的行为）。
- * 破坏性的几项确认按钮用危险色，读屏名字里有对象的用户名（标题与按钮文字都带）。
+ * 用 `ModalDialog` 而不是 `AlertDialog`：重置密码成功后要在同一个框里换成新密码，`AlertDialog` 的 `run` 只能关闭或留着失败原因，
+ * 换不了内容；六项处置共用这一个组件，不为另外五项再拆一个。破坏性的几项确认按钮用危险色，读屏名字里有对象的用户名（标题与按钮文字都带）。
  *
  * 重置密码成功后同一个对话框换成新密码与复制按钮（输出 4：新密码只出现这一次），正文与底栏的按钮都用 nb-ui 的换内容过渡
  * （`nb-ui-switch`）。这时点遮罩、按 Esc 都不关，只有“完成”关：免得一下误点误按就再也看不到；
@@ -110,6 +110,7 @@ function fail(failure: Parameters<typeof feedback.showFailure>[0]): void {
 </script>
 
 <template>
+    <!-- 挡页面：确认，对用户账号的处置多数收不回；重置密码成功后同一个框里换成只显示一次的新密码，`AlertDialog` 的成品做不到换内容，所以用 `ModalDialog` -->
     <ModalDialog
         :open="props.open"
         size="md"

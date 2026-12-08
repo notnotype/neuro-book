@@ -100,9 +100,6 @@ const deleteVolumeConfirmOpen = ref(false);
 const deleteChapterTarget = ref<TocChapterItem | null>(null);
 const deleteChapterConfirmOpen = ref(false);
 const tocMutating = ref(false);
-const deletingWork = ref(false);
-const unpublishing = ref(false);
-const coverDeleting = ref(false);
 const coverDeleteConfirmOpen = ref(false);
 const rotateShareConfirmOpen = ref(false);
 
@@ -715,20 +712,16 @@ function jumpToMalformedLine(): void {
     });
 }
 
-async function confirmUnpublish(): Promise<void> {
-    if (!activeChapterId.value || unpublishing.value) return;
-    unpublishing.value = true;
-    unpublishConfirmOpen.value = false;
+/** 下面几个 `confirm*` 都是 `AlertDialog` 的 `run`：结果在确认框里等，成功回 `null`（框关），失败回给人看的一句、框留着可以再试。 */
+async function confirmUnpublish(): Promise<string | null> {
+    if (!activeChapterId.value) return null;
     const res = await ctx.api.unpublishChapter(activeChapterId.value);
-    unpublishing.value = false;
-    if (!res.ok) {
-        saveStatus.value = ctx.formatFailure(res.failure);
-        return;
-    }
+    if (!res.ok) return ctx.formatFailure(res.failure);
     await refreshTocOnly(activeChapterId.value);
     if (draft.value) {
         draft.value = {...draft.value, status: "draft", publishedRevisionId: null};
     }
+    return null;
 }
 
 function openCreateChapter(volumeId: string | null = null): void {
@@ -795,46 +788,41 @@ async function submitRenameVolume(): Promise<void> {
     await refreshTocOnly(activeChapterId.value);
 }
 
-async function confirmDeleteVolume(): Promise<void> {
+async function confirmDeleteVolume(): Promise<string | null> {
     const target = deleteVolumeTarget.value;
-    if (!target || !toc.value || tocMutating.value) return;
+    if (!target || !toc.value || tocMutating.value) return null;
     tocMutating.value = true;
-    deleteVolumeConfirmOpen.value = false;
     const res = await ctx.api.deleteVolume(target.id, {
         expectedTocVersion: toc.value.tocVersion,
     });
     tocMutating.value = false;
-    deleteVolumeTarget.value = null;
     if (!res.ok) {
+        // 目录冲突有页面自己的提示条：关框，由它说明。
         if (res.failure.kind === "code" && res.failure.code === "toc_conflict") {
             tocConflict.value = true;
-            return;
+            return null;
         }
-        tocStatus.value = ctx.formatFailure(res.failure);
-        return;
+        return ctx.formatFailure(res.failure);
     }
     await refreshTocOnly(activeChapterId.value);
+    return null;
 }
 
-async function confirmDeleteChapter(): Promise<void> {
+async function confirmDeleteChapter(): Promise<string | null> {
     const target = deleteChapterTarget.value;
-    if (!target || tocMutating.value) return;
+    if (!target || tocMutating.value) return null;
     tocMutating.value = true;
-    deleteChapterConfirmOpen.value = false;
     const targetId = target.id;
     const res = await ctx.api.deleteChapter(targetId);
     tocMutating.value = false;
-    deleteChapterTarget.value = null;
-    if (!res.ok) {
-        tocStatus.value = ctx.formatFailure(res.failure);
-        return;
-    }
+    if (!res.ok) return ctx.formatFailure(res.failure);
     if (activeChapterId.value === targetId) {
         draftDirty.value = false;
         activeChapterId.value = null;
         draft.value = null;
     }
     await refreshTocOnly(activeChapterId.value);
+    return null;
 }
 
 async function moveChapter(chapter: TocChapterItem, delta: -1 | 1): Promise<void> {
@@ -986,16 +974,13 @@ async function saveWorkSettings(): Promise<void> {
     settingsStatus.value = "已保存";
 }
 
-async function confirmRotateShareKey(): Promise<void> {
-    rotateShareConfirmOpen.value = false;
-    if (!work.value || isRemovedWork.value) return;
+async function confirmRotateShareKey(): Promise<string | null> {
+    if (!work.value || isRemovedWork.value) return null;
     const res = await ctx.api.rotateUnlistedToken(work.value.id);
-    if (!res.ok) {
-        settingsError.value = ctx.formatFailure(res.failure);
-        return;
-    }
+    if (!res.ok) return ctx.formatFailure(res.failure);
     work.value = {...work.value, unlistedSharePath: res.value.unlistedSharePath};
     settingsStatus.value = "分享密钥已重置";
+    return null;
 }
 async function onCoverFileChange(ev: Event): Promise<void> {
     const input = ev.target as HTMLInputElement;
@@ -1029,34 +1014,24 @@ async function onCoverFileChange(ev: Event): Promise<void> {
     settingsStatus.value = "封面已更新";
 }
 
-async function confirmDeleteCover(): Promise<void> {
-    coverDeleteConfirmOpen.value = false;
-    if (!work.value || isRemovedWork.value || coverDeleting.value) return;
-    coverDeleting.value = true;
+async function confirmDeleteCover(): Promise<string | null> {
+    if (!work.value || isRemovedWork.value) return null;
     const res = await ctx.api.deleteCover(work.value.id);
-    coverDeleting.value = false;
-    if (!res.ok) {
-        settingsError.value = ctx.formatFailure(res.failure);
-        return;
-    }
+    if (!res.ok) return ctx.formatFailure(res.failure);
     coverPreviewUrl.value = null;
     work.value = {...work.value, coverUrl: null};
     settingsStatus.value = "封面已清除";
+    return null;
 }
 
-async function confirmDeleteWork(): Promise<void> {
-    if (!work.value || deletingWork.value) return;
-    deletingWork.value = true;
-    deleteWorkConfirmOpen.value = false;
+async function confirmDeleteWork(): Promise<string | null> {
+    if (!work.value) return null;
     const res = await ctx.api.deleteWork(work.value.id);
-    deletingWork.value = false;
-    if (!res.ok) {
-        settingsError.value = ctx.formatFailure(res.failure);
-        return;
-    }
+    if (!res.ok) return ctx.formatFailure(res.failure);
     draftDirty.value = false;
     settingsDirty.value = false;
     await router.push("/studio");
+    return null;
 }
 
 function onBeforeUnload(e: BeforeUnloadEvent): void {
@@ -1885,7 +1860,7 @@ onBeforeUnmount(() => {
                                                 v-if="work.coverUrl"
                                                 variant="ghost"
                                                 size="sm"
-                                                :disabled="coverUploading || coverDeleting || isRemovedWork"
+                                                :disabled="coverUploading || isRemovedWork"
                                                 @click="coverDeleteConfirmOpen = true"
                                             >
                                                 移除
@@ -2019,15 +1994,18 @@ onBeforeUnmount(() => {
                 </div>
             </main>
 
-            <!-- 发布确认 Dialog -->
+            <!-- 挡页面：网页表单，官方站是给访客看的网页，发布前填一句修订备注的表单居中挡页面 -->
             <ModalDialog
                 :open="publishDialogOpen"
                 size="md"
                 :title="`发布章节 · ${editTitle || '未命名章节'}`"
                 :confirm-label="draft?.status === 'published' ? '确认更新发布' : '确认发布本章'"
+                show-cancel
                 cancel-label="取消"
                 :busy="publishing || saving || draftLoading"
-                @update:open="(v) => { publishDialogOpen = v; if (!v) publishIdempotencyKey = null; }"
+                :close-on-overlay="false"
+                :dirty="publishNote !== ''"
+                @update:open="(v) => { publishDialogOpen = v; if (!v) { publishIdempotencyKey = null; publishNote = ''; } }"
                 @confirm="submitPublish"
             >
                 <div class="ns-pub-body">
@@ -2046,14 +2024,17 @@ onBeforeUnmount(() => {
                 </div>
             </ModalDialog>
 
-            <!-- 新建章节 Dialog -->
+            <!-- 挡页面：网页表单，官方站是给访客看的网页，新建章节的两个字段居中挡页面 -->
             <ModalDialog
                 :open="newChapterDialogOpen"
                 size="sm"
                 :title="t('studio.addChapter')"
                 confirm-label="创建"
+                show-cancel
                 cancel-label="取消"
                 :busy="tocMutating"
+                :close-on-overlay="false"
+                :dirty="newChapterTitle !== ''"
                 @update:open="newChapterDialogOpen = $event"
                 @confirm="submitCreateChapter"
             >
@@ -2067,15 +2048,18 @@ onBeforeUnmount(() => {
                 </div>
             </ModalDialog>
 
-            <!-- 新建分卷 Dialog -->
+            <!-- 挡页面：网页表单，官方站是给访客看的网页，新建分卷的名称居中挡页面 -->
             <ModalDialog
                 :open="newVolumeDialogOpen"
                 size="sm"
                 :title="t('studio.addVolume')"
                 confirm-label="创建"
+                show-cancel
                 cancel-label="取消"
                 :busy="tocMutating"
-                @update:open="newVolumeDialogOpen = $event"
+                :close-on-overlay="false"
+                :dirty="newVolumeTitle !== ''"
+                @update:open="(v) => { newVolumeDialogOpen = v; if (!v) newVolumeTitle = ''; }"
                 @confirm="submitCreateVolume"
             >
                 <Field label="分卷名称">
@@ -2083,14 +2067,17 @@ onBeforeUnmount(() => {
                 </Field>
             </ModalDialog>
 
-            <!-- 重命名分卷 Dialog -->
+            <!-- 挡页面：网页表单，官方站是给访客看的网页，重命名分卷的名称居中挡页面 -->
             <ModalDialog
                 :open="renameVolumeTarget !== null"
                 size="sm"
                 title="重命名分卷"
                 confirm-label="保存"
+                show-cancel
                 cancel-label="取消"
                 :busy="tocMutating"
+                :close-on-overlay="false"
+                :dirty="renameVolumeTarget !== null && renameVolumeTitle !== renameVolumeTarget.title"
                 @update:open="(v) => { if (!v) renameVolumeTarget = null; }"
                 @confirm="submitRenameVolume"
             >
@@ -2107,8 +2094,8 @@ onBeforeUnmount(() => {
                 confirm-label="撤回为未发布"
                 cancel-label="取消"
                 tone="danger"
+                :run="confirmUnpublish"
                 @update:open="unpublishConfirmOpen = $event"
-                @confirm="confirmUnpublish"
             />
 
             <!-- 删除分卷确认 -->
@@ -2119,9 +2106,9 @@ onBeforeUnmount(() => {
                 confirm-label="删除分卷"
                 cancel-label="取消"
                 tone="danger"
+                :run="confirmDeleteVolume"
                 @update:open="(v) => { deleteVolumeConfirmOpen = v; }"
-                @cancel="deleteVolumeTarget = null"
-                @confirm="confirmDeleteVolume"
+                @closed="deleteVolumeTarget = null"
             />
 
             <!-- 删除章节确认 -->
@@ -2132,9 +2119,9 @@ onBeforeUnmount(() => {
                 confirm-label="删除章节"
                 cancel-label="取消"
                 tone="danger"
+                :run="confirmDeleteChapter"
                 @update:open="(v) => { deleteChapterConfirmOpen = v; }"
-                @cancel="deleteChapterTarget = null"
-                @confirm="confirmDeleteChapter"
+                @closed="deleteChapterTarget = null"
             />
 
             <!-- 删除作品确认 -->
@@ -2145,8 +2132,8 @@ onBeforeUnmount(() => {
                 confirm-label="确认删除作品"
                 cancel-label="取消"
                 tone="danger"
+                :run="confirmDeleteWork"
                 @update:open="deleteWorkConfirmOpen = $event"
-                @confirm="confirmDeleteWork"
             />
 
             <!-- 移除封面确认 -->
@@ -2157,8 +2144,8 @@ onBeforeUnmount(() => {
                 confirm-label="移除封面"
                 cancel-label="取消"
                 tone="danger"
+                :run="confirmDeleteCover"
                 @update:open="coverDeleteConfirmOpen = $event"
-                @confirm="confirmDeleteCover"
             />
 
             <!-- 重置分享密钥确认 -->
@@ -2169,8 +2156,8 @@ onBeforeUnmount(() => {
                 confirm-label="重置密钥"
                 cancel-label="取消"
                 tone="danger"
+                :run="confirmRotateShareKey"
                 @update:open="rotateShareConfirmOpen = $event"
-                @confirm="confirmRotateShareKey"
             />
 
             <!-- 载入远端草稿二次确认（防止误点丢弃本地未保存改动，Important #24） -->

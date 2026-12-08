@@ -39,6 +39,14 @@ export function failureText(owner: FailureOwner, failure: Failure): TextRef {
 }
 
 /**
+ * 一次失败写在 `AlertDialog` 框里的那一句：框里的原因是静态的一段，不像表单状态行那样倒数，所以 `rate_limited` 写不带秒数的那句
+ * （`form.rateLimitedSpoken`），别的与 `failureText` 相同。
+ */
+export function dialogFailureText(owner: FailureOwner, failure: Failure): TextRef {
+    return failure.kind === "code" && failure.code === "rate_limited" ? siteRef("form.rateLimitedSpoken") : failureText(owner, failure);
+}
+
+/**
  * 落点页上 `social_error` 的文案（`site.accounts` 输出 23：站点只显示它自己判出的码）。这个参数谁都能写进链接里：
  * 合同列出的码取它的文案，别的一律显示 `social_failed`，不把参数里的字照抄到页面上，免得别人借站点的状态行说话。
  * 不走 `codeText` 的“通用文案加码”（ADR 0034）：那是给服务端新加、目录还没补的码留的，这里的值不是服务端给的。

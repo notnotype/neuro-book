@@ -237,11 +237,14 @@ onMounted(() => {
                     </ul>
                 </div>
 
+                <!-- 挡页面：网页表单，官方站是给访客看的网页，填下架原因再确认的表单居中挡页面 -->
                 <ModalDialog
                     :open="reasonDialogOpen"
                     size="sm"
                     :title="reasonTarget?.kind === 'work' ? t('admin.removeWork') : t('admin.removeComment')"
                     :busy="submitting"
+                    :close-on-overlay="false"
+                    :dirty="reasonInput !== ''"
                     @update:open="reasonDialogOpen = $event"
                 >
                     <Textarea v-model="reasonInput" :placeholder="t('admin.reasonPlaceholder')" :rows="3" />

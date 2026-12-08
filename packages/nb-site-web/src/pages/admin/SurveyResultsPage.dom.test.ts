@@ -179,7 +179,7 @@ describe("逐份答卷", () => {
         document.body.querySelector<HTMLElement>('[role="menuitem"]')!.click();
         const dialog = await confirmDialog();
         expect(dialog.textContent).toContain(results.deleteResponse.title);
-        dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
 
         // 第 2 页空了：退回第 1 页再取。
         await vi.waitFor(() => expect(responseQueries(harness).at(-1)).toMatchObject({page: "1"}), {timeout: SETTLE_TIMEOUT_MS});
@@ -199,7 +199,7 @@ describe("关闭与改截止、上限", () => {
         headButton(harness, results.close)!.click();
         const dialog = await confirmDialog();
         expect(dialog.textContent).toContain(fill(results.closeConfirm.title, {title: "写作习惯小调查"}));
-        dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await vi.waitFor(() => expect(headButton(harness, results.close)).toBeUndefined(), {timeout: SETTLE_TIMEOUT_MS});
         expect(headButton(harness, results.limits)).toBeUndefined();
         expect(survey.detail.state).toBe("closed");
@@ -233,7 +233,7 @@ describe("关闭与改截止、上限", () => {
         headButton(harness, results.close)!.click();
         const dialog = await confirmDialog();
         survey.detail = {...survey.detail, state: "closed", endedAt: isoAfter(0), responsesRetainUntil: isoAfter(180)};
-        dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await vi.waitFor(() => expect(dialog.textContent).toContain(zhCN.errors.feedback.not_published), {timeout: SETTLE_TIMEOUT_MS});
         await vi.waitFor(() => expect(headButton(harness, results.close)).toBeUndefined(), {timeout: SETTLE_TIMEOUT_MS});
         expect(headButton(harness, results.limits)).toBeUndefined();
@@ -278,7 +278,7 @@ describe("路由与状态对不上", () => {
         await openMenu(harness.target.querySelector<HTMLElement>(`header [aria-label="${text.more}"]`)!);
         document.body.querySelector<HTMLElement>('[role="menuitem"]')!.click();
         const dialog = await confirmDialog();
-        dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await settledAt(harness, "/admin/surveys", "admin-surveys");
         expect(survey.deleted).toBe(true);
     });

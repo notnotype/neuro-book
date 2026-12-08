@@ -5,15 +5,17 @@
  *
  * - 给出的时间与“已登录的设备”同一种写法（`recent-time.ts`），只是一小时内写“刚刚”：授权时间是同意那一刻记下的准确时刻，
  *   不像会话的最后使用时间每小时才更新一次。准确时刻放进悬停提示。
- * - 撤销先确认；成功后重取这一份列表。回 `not_found`：别处已经撤销了，或客户端改成了免确认（它的授权不再列出）；写本节状态行并重取。
+ * - 撤销先确认，结果在确认框里等（`AlertDialog` 的 `run`）；成功后重取这一份列表。回 `not_found`：别处已经撤销了，或客户端改成了免确认（它的授权不再列出）；写本节状态行并重取。
  */
 
 import type {GrantItem} from "@notnotype/nb-site-identity-contract/constants";
 import {AlertDialog, Button} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, shallowRef, useTemplateRef} from "vue";
 
 import {useSite} from "../../context";
 import {locale} from "../../locale";
+import {dialogFailureText} from "../../http/failure-text";
 import {siteRef, useSiteText} from "../../text";
 import {useFormFeedback} from "../form-feedback";
 import {accountDate, recentTime} from "../recent-time";
@@ -30,10 +32,11 @@ const root = computed(() => section.value?.root ?? null);
 const feedback = useFormFeedback<never>(root, clock);
 const {status, statusText, statusSpoken} = feedback;
 
-/** 确认对话框开着没有，与要撤销的那一项：分开记，理由同“邀请码”一节（对话框先发 `confirm` 还是先关掉由 reka 定）。 */
+const port = useText();
+
+/** 确认对话框开着没有，与要撤销的那一项：分开记，对话框关上之后（淡出期间）标题仍要写着对象的名字。 */
 const confirmOpen = shallowRef(false);
 const confirming = shallowRef<GrantItem>();
-const revoking = shallowRef<number>();
 
 const timeFormat = computed(() => new Intl.DateTimeFormat(locale.value, {year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}));
 
@@ -61,28 +64,27 @@ function askRevoke(grant: GrantItem): void {
     confirmOpen.value = true;
 }
 
-async function revoke(): Promise<void> {
+/**
+ * `AlertDialog` 的 `run`：撤销的结果在框里等。成功重取列表、关框；`not_found`（别处已经撤销了）也算撤掉了：本节状态行写原因、
+ * 重取列表、关框；统一处理接走的失败（页面已被带走）也直接关；别的失败写在框里，可以再试。
+ */
+async function revoke(): Promise<string | null> {
     const grant = confirming.value;
-    confirmOpen.value = false;
-    if (grant === undefined || revoking.value !== undefined) return;
-    revoking.value = grant.id;
+    if (grant === undefined) return null;
     feedback.reset();
-    try {
-        const result = await identity.revokeGrant(grant.id);
-        if (!result.ok) {
-            const failure = result.failure;
-            if (failure.kind === "code" && failure.code === "not_found" && failure.handled !== true) {
-                status.value = {reason: "grant-gone", text: siteRef("account.apps.gone")};
-                await reload();
-                return;
-            }
-            feedback.showFailure(failure);
-            return;
-        }
+    const result = await identity.revokeGrant(grant.id);
+    if (result.ok) {
         await reload();
-    } finally {
-        revoking.value = undefined;
+        return null;
     }
+    const failure = result.failure;
+    if (failure.kind === "code" && failure.handled === true) return null;
+    if (failure.kind === "code" && failure.code === "not_found") {
+        status.value = {reason: "grant-gone", text: siteRef("account.apps.gone")};
+        await reload();
+        return null;
+    }
+    return port.t(dialogFailureText("identity", failure));
 }
 </script>
 
@@ -106,8 +108,6 @@ async function revoke(): Promise<void> {
                     <Button
                         variant="secondary"
                         size="sm"
-                        :disabled="revoking !== undefined"
-                        :loading="revoking === grant.id"
                         :aria-label="t('account.apps.revokeNamed', {client: grant.clientName})"
                         data-site-account-grant-revoke
                         @click="askRevoke(grant)"
@@ -123,8 +123,8 @@ async function revoke(): Promise<void> {
             :confirm-label="t('account.apps.revoke')"
             :cancel-label="t('account.cancel')"
             tone="danger"
+            :run="revoke"
             @update:open="confirmOpen = $event"
-            @confirm="revoke"
         />
     </AccountSection>
 </template>
