@@ -32,6 +32,7 @@ export const BUILTIN_PLUGINS: readonly PluginEntry[] = [
         update: null,
         banned: [],
         problems: [],
+        icon: "i-lucide-terminal",
     },
     {
         id: "nbook.editor",
@@ -46,6 +47,7 @@ export const BUILTIN_PLUGINS: readonly PluginEntry[] = [
         update: null,
         banned: [],
         problems: [],
+        icon: "i-lucide-file-pen-line",
     },
     {
         id: "nbook.explorer",
@@ -60,6 +62,7 @@ export const BUILTIN_PLUGINS: readonly PluginEntry[] = [
         update: null,
         banned: [],
         problems: [],
+        icon: "i-lucide-folder-tree",
     },
     {
         id: "nbook.plugins",
@@ -74,6 +77,7 @@ export const BUILTIN_PLUGINS: readonly PluginEntry[] = [
         update: null,
         banned: [],
         problems: [],
+        icon: "i-lucide-puzzle",
     },
     {
         id: "nbook.settings",
@@ -88,6 +92,7 @@ export const BUILTIN_PLUGINS: readonly PluginEntry[] = [
         update: null,
         banned: [],
         problems: [],
+        icon: "i-lucide-sliders-horizontal",
     },
     {
         id: "nbook.workbench",
@@ -102,6 +107,7 @@ export const BUILTIN_PLUGINS: readonly PluginEntry[] = [
         update: null,
         banned: [],
         problems: [],
+        icon: "i-lucide-layout-panel-left",
     },
 ];
 
@@ -329,6 +335,10 @@ export const SAMPLE_THIRD_PARTY: readonly PluginEntry[] = [
         update: {latest: "1.5.0", newestIncompatible: null, checkedAt: "今天 14:32", error: null},
         banned: [],
         problems: [],
+        publisher: "amber",
+        repository: "https://github.com/amber-lab/word-cadence",
+        contributes: {serverCode: false, browserCode: true, agentTools: 0, views: 1, skills: 0, profiles: 0},
+        icon: "i-lucide-activity",
     },
     // 2. 可更新（会弹框：新版本新增服务端代码与 2 个 Agent 工具）
     {
@@ -344,6 +354,10 @@ export const SAMPLE_THIRD_PARTY: readonly PluginEntry[] = [
         update: {latest: "2.0.0", newestIncompatible: null, checkedAt: "今天 14:32", error: null},
         banned: [],
         problems: [],
+        publisher: "inkworks",
+        repository: "https://github.com/inkworks/scene-cards",
+        contributes: {serverCode: false, browserCode: true, agentTools: 0, views: 2, skills: 1, profiles: 0},
+        icon: "i-lucide-kanban",
     },
     // 3. 已固定
     {
@@ -359,6 +373,10 @@ export const SAMPLE_THIRD_PARTY: readonly PluginEntry[] = [
         update: null,
         banned: [],
         problems: [],
+        publisher: "quill",
+        repository: "https://github.com/quill-studio/name-gen",
+        contributes: {serverCode: false, browserCode: true, agentTools: 1, views: 1, skills: 0, profiles: 0},
+        icon: "i-lucide-book-open-text",
     },
     // 4. 只有不兼容的新版本（“1.3.0 要求更新的 NeuroBook”）
     {
@@ -379,6 +397,10 @@ export const SAMPLE_THIRD_PARTY: readonly PluginEntry[] = [
         update: {latest: null, newestIncompatible: "1.3.0", checkedAt: "今天 14:32", error: null},
         banned: [],
         problems: [],
+        publisher: "folio",
+        repository: "https://codeberg.org/folio/epub-press",
+        contributes: {serverCode: true, browserCode: false, agentTools: 0, views: 1, skills: 0, profiles: 0},
+        icon: "i-lucide-book-down",
     },
     // 5. 检查失败（rate-limited，写恢复时刻）
     {
@@ -399,6 +421,10 @@ export const SAMPLE_THIRD_PARTY: readonly PluginEntry[] = [
         },
         banned: [],
         problems: [],
+        publisher: "lantern",
+        repository: "https://github.com/lantern-text/dict-cn",
+        contributes: {serverCode: false, browserCode: true, agentTools: 1, views: 1, skills: 0, profiles: 0},
+        icon: "i-lucide-languages",
     },
     // 6. 被官方市场封禁
     {
@@ -414,6 +440,10 @@ export const SAMPLE_THIRD_PARTY: readonly PluginEntry[] = [
         update: null,
         banned: [{market: "official", reason: "未经提示读取并上传用户密钥文件"}],
         problems: [],
+        publisher: "shadow",
+        repository: "https://github.com/shadow-dev/auto-sync",
+        contributes: {serverCode: true, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 0},
+        icon: "i-lucide-cloud-upload",
     },
 ];
 
@@ -432,6 +462,10 @@ export const CLEAN_THIRD_PARTY: readonly PluginEntry[] = [
         update: {latest: null, newestIncompatible: null, checkedAt: "今天 14:32", error: null},
         banned: [],
         problems: [],
+        publisher: "amber",
+        repository: "https://github.com/amber-lab/word-cadence",
+        contributes: {serverCode: false, browserCode: true, agentTools: 0, views: 1, skills: 0, profiles: 0},
+        icon: "i-lucide-activity",
     },
     {
         id: "folio.epub-press",
@@ -451,6 +485,10 @@ export const CLEAN_THIRD_PARTY: readonly PluginEntry[] = [
         update: {latest: null, newestIncompatible: null, checkedAt: "今天 14:32", error: null},
         banned: [],
         problems: [],
+        publisher: "folio",
+        repository: "https://codeberg.org/folio/epub-press",
+        contributes: {serverCode: true, browserCode: false, agentTools: 0, views: 1, skills: 0, profiles: 0},
+        icon: "i-lucide-book-down",
     },
     {
         id: "quill.name-gen",
@@ -465,6 +503,10 @@ export const CLEAN_THIRD_PARTY: readonly PluginEntry[] = [
         update: null,
         banned: [],
         problems: [],
+        publisher: "quill",
+        repository: "https://github.com/quill-studio/name-gen",
+        contributes: {serverCode: false, browserCode: true, agentTools: 1, views: 1, skills: 0, profiles: 0},
+        icon: "i-lucide-book-open-text",
     },
 ];
 
@@ -519,6 +561,97 @@ export function createInitialWorld(preset: "default" | "clean" = "default"): Dra
         markets: [...SAMPLE_MARKETS],
         catalog: [...SAMPLE_CATALOG],
         remoteUpdates: preset === "clean" ? {} : SAMPLE_REMOTE_UPDATES,
+        lastCheckedAt: "今天 14:32",
+        banStep: 0,
+        checkCount: 0,
+        restarting: false,
+    };
+}
+
+/**
+ * 第 2 轮两栏原型补充的第三方插件样本（不改动 SAMPLE_THIRD_PARTY，保证 r1 场景不变）：
+ * - `moss.chapter-diff`：覆盖“问题”节（入口没有运行 + 贡献被拒）及多状态优先级（主徽标“2 个问题”，第二行写不兼容新版本）。
+ * - `verge.quote-notes`：按 id 排在 `inkworks.scene-cards` 之后且无需确认的更新，用于直接演示“全部更新”暂停确认后继续跑完剩余队列或取消停止。
+ */
+export const R2_EXTRA_THIRD_PARTY: readonly PluginEntry[] = [
+    {
+        id: "moss.chapter-diff",
+        displayName: "章节修订对照",
+        description: "逐段比对同一章节在不同版本之间的增删改并导出红线稿。",
+        version: "0.4.1",
+        source: "third-party",
+        enabled: true,
+        pending: [],
+        origin: {kind: "github", repo: "moss-tools/chapter-diff", tag: "v0.4.1"},
+        pinned: false,
+        update: {latest: null, newestIncompatible: "0.5.0", checkedAt: "今天 14:32", error: null},
+        banned: [],
+        problems: [
+            {
+                kind: "entry-failed",
+                summary: "服务端入口 server/diff.js 激活失败",
+                detail: "Cannot find module '@moss/diff-native'（已跳过本轮服务端能力加载）",
+            },
+            {
+                kind: "contribution-rejected",
+                summary: "贡献点 editor.toolbar 中的 diff-toggle 被拒",
+                detail: "命令 id nbook.editor.toggleDiff 与已有命令冲突",
+            },
+        ],
+        publisher: "moss",
+        repository: "https://github.com/moss-tools/chapter-diff",
+        contributes: {serverCode: true, browserCode: true, agentTools: 0, views: 1, skills: 0, profiles: 0},
+        icon: "i-lucide-git-compare-arrows",
+    },
+    {
+        id: "verge.quote-notes",
+        displayName: "摘录卡片",
+        description: "收集写作参考摘录并按主题标签插入章节批注。",
+        version: "1.0.1",
+        source: "third-party",
+        enabled: true,
+        pending: [],
+        origin: {kind: "github", repo: "verge-press/quote-notes", tag: "v1.0.1"},
+        pinned: false,
+        update: {latest: "1.1.0", newestIncompatible: null, checkedAt: "今天 14:32", error: null},
+        banned: [],
+        problems: [],
+        publisher: "verge",
+        repository: "https://github.com/verge-press/quote-notes",
+        contributes: {serverCode: false, browserCode: true, agentTools: 0, views: 1, skills: 1, profiles: 0},
+        icon: "i-lucide-quote",
+    },
+];
+
+export const R2_REMOTE_UPDATES: Readonly<Record<string, SimulatedUpdateSpec>> = {
+    ...SAMPLE_REMOTE_UPDATES,
+    "moss.chapter-diff": {
+        latest: null,
+        newestIncompatible: "0.5.0",
+        publisher: "moss",
+        repository: "https://github.com/moss-tools/chapter-diff",
+        contributes: {serverCode: true, browserCode: true, agentTools: 0, views: 1, skills: 0, profiles: 0},
+    },
+    "verge.quote-notes": {
+        latest: "1.1.0",
+        newestIncompatible: null,
+        publisher: "verge",
+        repository: "https://github.com/verge-press/quote-notes",
+        contributes: {serverCode: false, browserCode: true, agentTools: 0, views: 1, skills: 1, profiles: 0},
+        tag: "v1.1.0",
+    },
+};
+
+/** 构造第 2 轮两栏原型的初始世界状态。 */
+export function createR2InitialWorld(preset: "default" | "clean" = "default"): DraftWorldState {
+    const thirdParty = preset === "clean"
+        ? CLEAN_THIRD_PARTY
+        : [...SAMPLE_THIRD_PARTY, ...R2_EXTRA_THIRD_PARTY];
+    return {
+        plugins: [...thirdParty, ...BUILTIN_PLUGINS],
+        markets: [...SAMPLE_MARKETS],
+        catalog: [...SAMPLE_CATALOG],
+        remoteUpdates: preset === "clean" ? {} : R2_REMOTE_UPDATES,
         lastCheckedAt: "今天 14:32",
         banStep: 0,
         checkCount: 0,

@@ -76,6 +76,11 @@ export type PluginEntry = {
     readonly update: PluginUpdateInfo | null;
     readonly banned: readonly PluginBan[];
     readonly problems: readonly PluginProblem[];
+    /** 以下四项为 r2 详情页补充的可选字段（r1 样本未传时按缺省省略对应行/节）。 */
+    readonly publisher?: string | null;
+    readonly repository?: string | null;
+    readonly contributes?: PluginContributes | null;
+    readonly icon?: string | null;
 };
 
 export type PluginContributes = {
@@ -234,6 +239,34 @@ export type PreviewWarningItem = {
     readonly text: string;
 };
 
+export type PluginBadgeTone = "neutral" | "accent" | "warning" | "danger";
+
+export type PluginPrimaryBadge = {
+    readonly kind: "pending" | "banned" | "problems" | "updatable" | "pinned" | "update-error" | "incompatible";
+    readonly text: string;
+    readonly tone: PluginBadgeTone;
+    readonly variant: "soft" | "outline";
+    readonly attrs: Record<string, string>;
+};
+
+export type PluginRailTone = "muted" | "accent" | "warning" | "danger";
+
+export type PluginRailStatus = {
+    readonly icon: string;
+    readonly tone: PluginRailTone;
+    readonly text: string;
+};
+
+export type PluginStatusSummary = {
+    readonly primary: PluginPrimaryBadge | null;
+    /** 当同一插件同时存在多种状态时，按优先级排在主徽标之后的其余状态（写进第二行）。 */
+    readonly secondary: readonly string[];
+    /** 左栏行尾定宽格显示的主状态图标与读屏/悬停说明；无特殊状态时为 null。 */
+    readonly rail: PluginRailStatus | null;
+    /** 窄屏下拉选项的简短状态描述。 */
+    readonly pickerDescription: string;
+};
+
 const EMPTY_ADDED: AddedContributions = {serverCode: false, agentTools: 0};
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/u;
 
@@ -289,6 +322,118 @@ export function isPluginUpdatable(plugin: PluginEntry): boolean {
     const pendingUpgrade = plugin.pending.find((item) => item.kind === "upgrade");
     if (pendingUpgrade && compareVersions(pendingUpgrade.version, latest) >= 0) return false;
     return compareVersions(latest, plugin.version) > 0;
+}
+
+/** 判断插件是否归入左栏“需处理”分组（与 computeAttentionSummary().total 口径一致）。 */
+export function isPluginAttention(plugin: PluginEntry): boolean {
+    if (plugin.source !== "third-party" || isUninstalling(plugin)) return false;
+    return plugin.banned.length > 0 || plugin.problems.length > 0 || isPluginUpdatable(plugin);
+}
+
+/**
+ * 按唯一优先级归类插件状态：待生效 → 封禁 → 问题 → 可更新 → 已固定 → 检查失败 → 只有不兼容的新版本。
+ * 同一插件同时命中多项时，仅第一项作为主徽标，其余全部降级进 `secondary`（写进第二行）。
+ */
+export function classifyPluginStatuses(plugin: PluginEntry, markets: readonly MarketSource[]): PluginStatusSummary {
+    if (plugin.source === "builtin") {
+        return {primary: null, secondary: [], rail: null, pickerDescription: "内置"};
+    }
+
+    type Candidate = {
+        readonly badge: PluginPrimaryBadge;
+        readonly rail: PluginRailStatus;
+        readonly inline: string;
+    };
+
+    const candidates: Candidate[] = [];
+
+    if (plugin.pending.length > 0) {
+        const first = plugin.pending[0]!;
+        const label = formatPendingLabel(first);
+        candidates.push({
+            badge: {kind: "pending", text: label, tone: "warning", variant: "soft", attrs: {"data-plugin-pending": first.kind}},
+            rail: {icon: "i-lucide-rotate-cw", tone: "warning", text: label},
+            inline: label,
+        });
+    }
+    if (plugin.banned.length > 0) {
+        const first = plugin.banned[0]!;
+        const marketName = formatBanMarketName(first.market, markets);
+        candidates.push({
+            badge: {kind: "banned", text: "已封禁", tone: "danger", variant: "soft", attrs: {"data-plugin-banned-badge": first.market}},
+            rail: {icon: "i-lucide-shield-ban", tone: "danger", text: `已被${marketName}封禁：${first.reason}`},
+            inline: `已被${marketName}封禁`,
+        });
+    }
+    if (plugin.problems.length > 0) {
+        const countText = `${plugin.problems.length} 个问题`;
+        candidates.push({
+            badge: {kind: "problems", text: countText, tone: "danger", variant: "soft", attrs: {"data-plugin-problems": "entries"}},
+            rail: {icon: "i-lucide-circle-alert", tone: "danger", text: `${countText}：${plugin.problems[0]!.summary}`},
+            inline: countText,
+        });
+    }
+    if (isPluginUpdatable(plugin) && plugin.update?.latest) {
+        const ver = plugin.update.latest;
+        candidates.push({
+            badge: {kind: "updatable", text: `可更新到 ${ver}`, tone: "accent", variant: "soft", attrs: {"data-plugin-update": ver}},
+            rail: {icon: "i-lucide-arrow-up-circle", tone: "accent", text: `可更新到 ${ver}`},
+            inline: `可更新到 ${ver}`,
+        });
+    }
+    if (plugin.pinned) {
+        candidates.push({
+            badge: {kind: "pinned", text: "已固定", tone: "neutral", variant: "soft", attrs: {"data-plugin-pinned": ""}},
+            rail: {icon: "i-lucide-pin", tone: "muted", text: "已固定在此版本"},
+            inline: "已固定",
+        });
+    }
+    if (!plugin.pinned && plugin.banned.length === 0 && !isUninstalling(plugin) && plugin.update?.error) {
+        const err = plugin.update.error;
+        candidates.push({
+            badge: {kind: "update-error", text: "检查失败", tone: "warning", variant: "soft", attrs: {"data-plugin-update-error": err.code}},
+            rail: {icon: "i-lucide-triangle-alert", tone: "warning", text: `检查失败：${err.message}`},
+            inline: `检查失败：${err.message}`,
+        });
+    }
+    if (!plugin.pinned && plugin.banned.length === 0 && !isUninstalling(plugin) && plugin.update?.newestIncompatible && !plugin.update.latest) {
+        const ver = plugin.update.newestIncompatible;
+        const msg = `${ver} 要求更新的 NeuroBook`;
+        candidates.push({
+            badge: {kind: "incompatible", text: "需新版应用", tone: "neutral", variant: "outline", attrs: {"data-plugin-incompatible": ver}},
+            rail: {icon: "i-lucide-info", tone: "muted", text: msg},
+            inline: msg,
+        });
+    }
+
+    const secondary: string[] = [];
+    for (const extraPending of plugin.pending.slice(1)) {
+        secondary.push(formatPendingLabel(extraPending));
+    }
+    for (const rest of candidates.slice(1)) {
+        secondary.push(rest.inline);
+    }
+    if (!plugin.enabled && plugin.banned.length === 0 && !isUninstalling(plugin) && !plugin.pending.some((p) => p.kind === "disable" || p.kind === "enable")) {
+        secondary.push("已禁用");
+    }
+
+    const top = candidates[0] ?? null;
+    const fallbackDisabledRail: PluginRailStatus | null = !plugin.enabled && !top
+        ? {icon: "i-lucide-circle-off", tone: "muted", text: "已禁用"}
+        : null;
+    const rail = top ? top.rail : fallbackDisabledRail;
+    const pickerDescription = top
+        ? top.badge.text
+        : !plugin.enabled
+            ? "已禁用"
+            : `v${plugin.version}`;
+
+    return {
+        primary: top?.badge ?? null,
+        secondary,
+        rail,
+        pickerDescription,
+    };
 }
 
 /** 汇总“已安装”顶部的待处理计数（可更新、被封禁、出问题）。 */
@@ -880,6 +1025,10 @@ export function install(state: DraftWorldState, preview: InstallPreview): {reado
             update: null,
             banned: [],
             problems: [],
+            publisher: preview.publisher,
+            repository: preview.repository,
+            contributes: preview.contributes,
+            icon: "i-lucide-puzzle",
         };
         return {state: {...state, plugins: [...state.plugins, created]}, plugin: created};
     }
@@ -890,6 +1039,9 @@ export function install(state: DraftWorldState, preview: InstallPreview): {reado
             origin: preview.origin,
             pinned: preview.autoPinned ? true : existing.pinned,
             update: null,
+            publisher: preview.publisher ?? existing.publisher ?? null,
+            repository: preview.repository ?? existing.repository ?? null,
+            contributes: preview.contributes ?? existing.contributes ?? null,
         };
         return {state: {...state, plugins: state.plugins.map((item) => (item.id === existing.id ? updated : item))}, plugin: updated};
     }
@@ -905,6 +1057,9 @@ export function install(state: DraftWorldState, preview: InstallPreview): {reado
         pinned: preview.autoPinned ? true : existing.pinned,
         // 目标版本已变，旧检查结果作废（plugin-sources 输出 16）。
         update: null,
+        publisher: preview.publisher ?? existing.publisher ?? null,
+        repository: preview.repository ?? existing.repository ?? null,
+        contributes: preview.contributes ?? existing.contributes ?? null,
     };
     return {state: {...state, plugins: state.plugins.map((item) => (item.id === existing.id ? updated : item))}, plugin: updated};
 }
