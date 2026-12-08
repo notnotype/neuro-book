@@ -323,6 +323,41 @@ test("项目根是作品名、标题行五个动作；目录开合子项不盖�
     expect(await log()).not.toContain("on");
 });
 
+test("手机活动栏可以打开被收起的资源管理器和 Agent，关闭侧栏后焦点回到正文", async ({page}, info) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto(new URL("/?project=book", server.url).href);
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    const entry = page.locator('[data-tool-view="nbook.explorer"]');
+    await entry.click();
+    await expect(entry).toHaveAttribute("aria-pressed", "true");
+    await item(page, "project://plain").click();
+    await item(page, "project://plain/a.md").click();
+    const prose = page.locator("[data-editor-group-active] [data-editor-prose]:visible");
+    await expect(prose).toHaveText("PA");
+    await expect(entry).toHaveAttribute("aria-pressed", "false");
+    await entry.click();
+    const back = page.getByRole("button", {name: "返回正文", exact: true});
+    await expect(back).toBeInViewport();
+    await page.screenshot({path: info.outputPath("mobile-explorer.png")});
+    await back.click();
+    await expect(entry).toHaveAttribute("aria-pressed", "false");
+    await expect(prose).toBeInViewport();
+    await expect(prose).toBeFocused();
+
+    const agent = page.locator('[data-tool-view="nbook.agent.conversation"]');
+    const conversation = page.locator('[data-content="view:nbook.agent.conversation"]');
+    await agent.click();
+    await expect(conversation).toBeInViewport();
+    await back.click();
+    await expect(agent).toHaveAttribute("aria-pressed", "false");
+    await expect(prose).toBeFocused();
+    await agent.click();
+    await expect(conversation).toBeInViewport();
+    await agent.click();
+    await expect(agent).toHaveAttribute("aria-pressed", "false");
+    await expect(prose).toBeFocused();
+});
+
 test("三类文件夹按呈现规则显示；点普通目录展开、点文件在编辑器里以预览打开；用户资产根默认折叠", async ({page}) => {
     await open(page);
     await expect(item(page, "project://lore.content")).toBeVisible();
