@@ -138,6 +138,7 @@ function retry(): void {
 </script>
 
 <template>
+    <!-- 挡页面：只看，看大图，与背景页面无关（ui-development-spec 的“4.2 同类零件的分工”） -->
     <ModalDialog
         :open="props.open"
         :title="props.alt"
