@@ -6,7 +6,7 @@
  * 本组件只画与发事件：请求、搜索与失败说明在页面持有的 `market-state.ts`，从市场安装走页面的确认框流程。添加与移除要等服务端
  * 的结果，所以两个对话框收一个返回原因的异步函数，在框内写失败、框不关。
  */
-import {Badge, Button, EmptyState, Field, InfoTip, Input, ModalDialog, Select, Spinner} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, EmptyState, Field, InfoTip, Input, ModalDialog, Select, Spinner} from "@notnotype/nb-ui/components";
 import type {SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import type {TextRef} from "@notnotype/nb-ui/text";
@@ -15,7 +15,9 @@ import {computed, nextTick, ref} from "vue";
 import type {MarketSearchItem, MarketStatusWire} from "nbook/plugin-platform/shared/market-types";
 import {compareVersions} from "nbook/plugin-platform/shared/versions";
 
+import {isAvailable} from "../market-state";
 import type {LoadState, SearchState} from "../market-state";
+import {MARKET_QUERY_MAX} from "../../shared/contracts";
 import {contributionsText, pendingText} from "../plugin-status";
 import {usePluginsText} from "../text";
 
@@ -31,8 +33,10 @@ const props = defineProps<{
     refreshing: ReadonlySet<string>;
     /** 本页会话里刷新或添加成功的市场 key：状态写“刚刚更新”。 */
     justUpdated: ReadonlySet<string>;
-    /** 市场的写操作（添加、移除、停用或启用）在进行，或页面在安装：写按钮停用。 */
-    blocked: boolean;
+    /** 写按钮停用的原因（刷新、市场的写操作或页面的写操作在进行）；空串表示没有停用，非空时写在停用按钮的悬停说明里。 */
+    blockedReason: string;
+    /** 市场页自己的失败说明（刷新、停用或启用官方市场、从市场安装的取得与预览）；没有为空串。 */
+    notice: string;
     items: ReadonlyArray<MarketSearchItem>;
     total: number;
     searchState: SearchState;
@@ -60,11 +64,15 @@ const emit = defineEmits<{
     (event: "refresh", key: string): void;
     (event: "toggle-official", enabled: boolean): void;
     (event: "install", item: MarketSearchItem): void;
+    /** 取消正在取得的那个结果（与安装对话框的“取消获取”同一个取消口）。 */
+    (event: "cancel-stage"): void;
     (event: "retry"): void;
 }>();
 
 const text = usePluginsText();
 const port = useText();
+const blocked = computed(() => props.blockedReason !== "");
+const blockedTitle = computed(() => (blocked.value ? props.blockedReason : undefined));
 
 // ---- 市场源 ----
 type Tone = "muted" | "secondary" | "success" | "warning" | "danger";
@@ -83,14 +91,21 @@ function stateView(source: MarketStatusWire): StateView {
     }
     if (!source.enabled) return {text: text("market.state.disabled"), title: text("market.state.disabledTitle"), tone: "muted"};
     const at = source.fetchedAt === null ? "" : props.timeText(source.fetchedAt);
-    const reason = source.error === null ? "" : [props.reasonOf(source.error.code), source.error.detail].filter((line) => line !== "").join(" · ");
     if (source.state === "fresh") {
         return props.justUpdated.has(source.key)
             ? {text: text("market.state.justNow"), title: text("market.state.fresh", {time: at}), tone: "success"}
             : {text: text("market.state.fresh", {time: at}), title: text("market.state.fresh", {time: at}), tone: "secondary"};
     }
-    if (source.state === "stale") return {text: text("market.state.stale", {time: at}), title: text("market.state.staleTitle", {reason, time: at}), tone: "warning"};
-    return {text: text("market.state.failed"), title: reason === "" ? text("market.state.neverFetched") : text("market.state.failedTitle", {reason}), tone: "danger"};
+    // 失败的原因按失败码的固定文字写在这一行上；服务端的 `detail` 是诊断原文（不随界面语言），只放进悬停提示。
+    const reason = source.error === null ? "" : props.reasonOf(source.error.code);
+    const detail = source.error === null || source.error.detail === "" ? "" : ` · ${source.error.detail}`;
+    if (source.state === "stale") {
+        const line = text("market.state.stale", {reason, time: at});
+        return {text: line, title: `${line}${detail}`, tone: "warning"};
+    }
+    if (reason === "") return {text: text("market.state.failed"), title: text("market.state.neverFetched"), tone: "danger"};
+    const line = text("market.state.failedReason", {reason});
+    return {text: line, title: `${line}${detail}`, tone: "danger"};
 }
 
 function refreshDisabledReason(source: MarketStatusWire): string | undefined {
@@ -115,7 +130,7 @@ function focusAddInput(): void {
 }
 
 function openAdd(): void {
-    if (props.blocked) return;
+    if (blocked.value) return;
     addError.value = "";
     addSource.value = "";
     addOpen.value = true;
@@ -147,39 +162,28 @@ function onAddClosed(): void {
 const removeOpen = ref(false);
 const removeTarget = ref<MarketStatusWire | null>(null);
 const removeName = ref("");
-const removing = ref(false);
-const removeError = ref("");
 
 function openRemove(source: MarketStatusWire): void {
-    if (props.blocked) return;
+    if (blocked.value) return;
     removeTarget.value = source;
     removeName.value = props.sourceName(source);
-    removeError.value = "";
     removeOpen.value = true;
 }
 
-async function confirmRemove(): Promise<void> {
+/**
+ * 移除确认框的 `run`：成功交回 `null`（框随后关闭）；失败交回原因，由框写在正文里。空串是“没有可写的原因”
+ * （页面已卸载，或别的写操作正在进行），框照旧留着、不写失败。
+ */
+async function confirmRemove(): Promise<string | null> {
     const target = removeTarget.value;
-    if (target === null || removing.value) return;
-    removeError.value = "";
-    removing.value = true;
-    const failure = await props.removeMarket(target.key);
-    if (failure === null) {
-        removeOpen.value = false;
-        return;
-    }
-    removing.value = false;
-    removeError.value = failure;
-}
-
-function onRemoveClosed(): void {
-    removing.value = false;
+    if (target === null) return null;
+    return props.removeMarket(target.key);
 }
 
 // ---- 浏览 ----
 const scopeOptions = computed<SelectOption[]>(() => [
     {label: text("market.browse.scopeAll"), value: "all"},
-    ...props.sources.filter((source) => source.enabled && (source.state === "fresh" || source.state === "stale")).map((source) => ({label: props.sourceName(source), value: source.key})),
+    ...props.sources.filter(isAvailable).map((source) => ({label: props.sourceName(source), value: source.key})),
 ]);
 
 type ResultAction =
@@ -245,6 +249,11 @@ function clearSearch(): void {
             <span v-if="loadState === 'ready'" class="market-view__summary" data-plugin-market-summary>
                 {{ text("market.summaryMarkets", {count: availableCount}) }} · {{ text("market.summaryPlugins", {count: pluginTotal}) }}
             </span>
+            <!-- 失败说明的固定位置：标题行本来就有高度，说明出现与消失都不推动下面的内容；超出两行的全文在 title 里 -->
+            <p v-if="notice !== ''" class="market-view__notice" role="alert" :title="notice" data-plugin-market-notice>
+                <span class="i-lucide-triangle-alert market-view__notice-icon" aria-hidden="true" />
+                <span class="market-view__notice-text">{{ notice }}</span>
+            </p>
         </header>
 
         <div v-if="loadState === 'loading'" class="market-notice" aria-busy="true">
@@ -261,9 +270,11 @@ function clearSearch(): void {
                     <h4 id="plugins-market-sources" class="market-section__title">{{ text("market.sources.title") }}</h4>
                     <span class="market-section__count">{{ sources.length }}</span>
                     <div class="market-section__side">
-                        <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="blocked" data-plugin-market-add @click="openAdd">
-                            {{ text("market.sources.add") }}
-                        </Button>
+                        <span class="market-action-wrap" :title="blockedTitle">
+                            <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="blocked" data-plugin-market-add @click="openAdd">
+                                {{ text("market.sources.add") }}
+                            </Button>
+                        </span>
                     </div>
                 </div>
 
@@ -271,7 +282,7 @@ function clearSearch(): void {
                     <li v-for="source in sources" :key="source.key" class="market-source-row" :data-plugin-market-row="source.key" :data-plugin-market-state="source.state">
                         <div class="market-source-row__meta">
                             <div class="market-source-row__line1">
-                                <span class="market-source-row__name">{{ sourceName(source) }}</span>
+                                <span class="market-source-row__name" data-plugin-market-name>{{ sourceName(source) }}</span>
                                 <Badge size="sm" :variant="source.official ? 'soft' : 'outline'" tone="neutral">
                                     {{ text(source.official ? "market.sources.official" : "market.sources.thirdParty") }}
                                 </Badge>
@@ -281,12 +292,12 @@ function clearSearch(): void {
                         </div>
 
                         <div class="market-source-row__state" :class="`market-state--${stateView(source).tone}`" :title="stateView(source).title" aria-live="polite">
-                            <span class="market-source-row__state-text">{{ stateView(source).text }}</span>
+                            <span class="market-source-row__state-text" data-plugin-market-state-text>{{ stateView(source).text }}</span>
                             <InfoTip v-if="source.problems > 0" :text="text('market.sources.problemsTip', {count: source.problems})" />
                         </div>
 
                         <div class="market-source-row__actions">
-                            <span class="market-action-wrap" :title="refreshDisabledReason(source)">
+                            <span class="market-action-wrap" :title="refreshDisabledReason(source) ?? blockedTitle">
                                 <Button
                                     size="sm"
                                     variant="secondary"
@@ -300,30 +311,32 @@ function clearSearch(): void {
                                     {{ text("market.sources.refresh") }}
                                 </Button>
                             </span>
-                            <Button
-                                v-if="source.official"
-                                size="sm"
-                                variant="ghost"
-                                class="market-action-btn"
-                                :disabled="blocked"
-                                :aria-label="text(source.enabled ? 'market.sources.disableLabel' : 'market.sources.enableLabel', {name: sourceName(source)})"
-                                data-plugin-market-toggle
-                                @click="emit('toggle-official', !source.enabled)"
-                            >
-                                {{ text(source.enabled ? "market.sources.disable" : "market.sources.enable") }}
-                            </Button>
-                            <Button
-                                v-else
-                                size="sm"
-                                variant="ghost"
-                                class="market-action-btn market-action-btn--danger"
-                                :disabled="blocked"
-                                :aria-label="text('market.sources.removeLabel', {name: sourceName(source)})"
-                                data-plugin-market-remove
-                                @click="openRemove(source)"
-                            >
-                                {{ text("market.sources.remove") }}
-                            </Button>
+                            <span v-if="source.official" class="market-action-wrap" :title="blockedTitle">
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    class="market-action-btn"
+                                    :disabled="blocked"
+                                    :aria-label="text(source.enabled ? 'market.sources.disableLabel' : 'market.sources.enableLabel', {name: sourceName(source)})"
+                                    data-plugin-market-toggle
+                                    @click="emit('toggle-official', !source.enabled)"
+                                >
+                                    {{ text(source.enabled ? "market.sources.disable" : "market.sources.enable") }}
+                                </Button>
+                            </span>
+                            <span v-else class="market-action-wrap" :title="blockedTitle">
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    class="market-action-btn market-action-btn--danger"
+                                    :disabled="blocked"
+                                    :aria-label="text('market.sources.removeLabel', {name: sourceName(source)})"
+                                    data-plugin-market-remove
+                                    @click="openRemove(source)"
+                                >
+                                    {{ text("market.sources.remove") }}
+                                </Button>
+                            </span>
                         </div>
                     </li>
                 </ul>
@@ -336,13 +349,15 @@ function clearSearch(): void {
                 </div>
 
                 <div class="market-search-bar">
-                    <!-- 不加图标与清除钮：带装饰的输入框会把 data-* 挂在外层容器上，搜索框要让 data-plugin-market-search 直接在 input 上。 -->
+                    <!-- 带图标与清除钮时 data-* 落在外层容器上，不带时在 input 上（nb-ui 的 Input 约定），e2e 两种都认 -->
                     <Input
                         v-model="query"
                         class="market-search-bar__input"
                         size="sm"
-                        type="search"
                         spellcheck="false"
+                        icon-class="i-lucide-search"
+                        clearable
+                        :maxlength="MARKET_QUERY_MAX"
                         :placeholder="text('market.browse.searchPlaceholder')"
                         :aria-label="text('market.browse.searchLabel')"
                         data-plugin-market-search
@@ -360,49 +375,42 @@ function clearSearch(): void {
                                 <li v-for="row in rows" :key="row.id" class="market-result-row" :data-plugin-market-result="row.item.id" :data-plugin-market-result-market="row.item.market.key">
                                     <div class="market-result-row__meta">
                                         <div class="market-result-row__line1">
-                                            <span class="market-result-row__name">{{ row.item.displayName ?? row.item.id }}</span>
+                                            <span class="market-result-row__name" data-plugin-market-result-name>{{ row.item.displayName ?? row.item.id }}</span>
                                             <span class="market-result-row__id select-text">{{ row.item.id }}</span>
                                             <span class="market-result-row__version">{{ versionOf(row.item) }}</span>
-                                            <span class="market-result-row__market">{{ itemMarketName(row.item) }}</span>
+                                            <span class="market-result-row__market" data-plugin-market-result-from>{{ itemMarketName(row.item) }}</span>
+                                            <Badge v-if="!row.item.market.official" size="sm" variant="outline" tone="neutral" class="market-result-row__badge" data-plugin-market-third-party>
+                                                {{ text("market.sources.thirdParty") }}
+                                            </Badge>
                                         </div>
                                         <p class="market-result-row__desc select-text" :title="row.item.description ?? undefined">{{ row.item.description ?? "" }}</p>
                                         <p class="market-result-row__sub" :title="subLine(row.item)" :class="{'market-result-row__sub--incompatible': row.action.kind === 'incompatible'}">{{ subLine(row.item) }}</p>
                                     </div>
 
                                     <div class="market-result-row__action">
-                                        <Button
-                                            v-if="row.action.kind === 'install'"
-                                            size="sm"
-                                            variant="secondary"
-                                            class="market-install-btn"
-                                            :loading="stagingId === row.id"
-                                            :disabled="blocked && stagingId !== row.id"
-                                            :aria-label="text('market.result.installLabel', {name: row.item.displayName ?? row.item.id, market: itemMarketName(row.item)})"
-                                            data-plugin-market-install
-                                            @click="emit('install', row.item)"
-                                        >
-                                            {{ text(stagingId === row.id ? "market.result.staging" : "market.result.install") }}
-                                        </Button>
-                                        <Button
-                                            v-else-if="row.action.kind === 'update'"
-                                            size="sm"
-                                            variant="secondary"
-                                            class="market-install-btn"
-                                            :loading="stagingId === row.id"
-                                            :disabled="blocked && stagingId !== row.id"
-                                            :aria-label="text('market.result.updateLabel', {name: row.item.displayName ?? row.item.id, version: row.action.version, market: itemMarketName(row.item)})"
-                                            :data-plugin-market-updatable="row.action.version"
-                                            @click="emit('install', row.item)"
-                                        >
-                                            {{ text(stagingId === row.id ? "market.result.staging" : "market.result.update", {version: row.action.version}) }}
-                                        </Button>
+                                        <span v-if="row.action.kind === 'install' || row.action.kind === 'update'" class="market-action-wrap" :title="stagingId === row.id ? undefined : blockedTitle">
+                                            <!-- 取得中同一个按钮变成“取消获取”（可点），其余结果的安装按钮停用 -->
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                class="market-install-btn"
+                                                :disabled="blocked && stagingId !== row.id"
+                                                :aria-label="stagingId === row.id ? text('market.result.cancelLabel', {name: row.item.displayName ?? row.item.id, market: itemMarketName(row.item)}) : row.action.kind === 'install' ? text('market.result.installLabel', {name: row.item.displayName ?? row.item.id, market: itemMarketName(row.item)}) : text('market.result.updateLabel', {name: row.item.displayName ?? row.item.id, version: row.action.version, market: itemMarketName(row.item)})"
+                                                :data-plugin-market-install="row.action.kind === 'install' ? '' : undefined"
+                                                :data-plugin-market-updatable="row.action.kind === 'update' ? row.action.version : undefined"
+                                                :data-plugin-market-staging="stagingId === row.id ? '' : undefined"
+                                                @click="stagingId === row.id ? emit('cancel-stage') : emit('install', row.item)"
+                                            >
+                                                {{ stagingId === row.id ? text("install.cancelStage") : row.action.kind === "install" ? text("market.result.install") : text("market.result.update", {version: row.action.version}) }}
+                                            </Button>
+                                        </span>
                                         <Badge
                                             v-else-if="row.action.kind === 'pending'"
                                             size="sm"
                                             variant="soft"
                                             tone="warning"
                                             :data-plugin-market-pending="row.action.change"
-                                            data-plugin-market-installed
+                                            :data-plugin-market-installed="row.action.change === 'install' ? '' : undefined"
                                         >
                                             {{ row.action.label }}
                                         </Badge>
@@ -426,7 +434,9 @@ function clearSearch(): void {
                         <div v-else-if="emptyKind === 'no-source'" key="no-source" class="market-empty" data-plugin-market-empty="no-source">
                             <EmptyState icon-class="i-lucide-store" :title="text('market.empty.noSource')" :description="text(officialClosed ? 'market.empty.noSourceOfficialClosed' : 'market.empty.noSourceOther')">
                                 <template #action>
-                                    <Button size="sm" variant="secondary" :disabled="blocked" @click="openAdd">{{ text("market.sources.add") }}</Button>
+                                    <span class="market-action-wrap" :title="blockedTitle">
+                                        <Button size="sm" variant="secondary" :disabled="blocked" @click="openAdd">{{ text("market.sources.add") }}</Button>
+                                    </span>
                                 </template>
                             </EmptyState>
                         </div>
@@ -451,7 +461,10 @@ function clearSearch(): void {
             </section>
         </template>
 
-        <!-- 挡页面：网页表单，添加第三方市场要先看到安全警告，并在框内等服务端取索引、校验的结果；失败写在框里、框不关 -->
+        <!--
+            挡页面：阻断，添加第三方市场要先看到安全警告，并在框内等服务端取索引、校验的结果才能继续；失败写在框里、框不关。
+            不用 AlertDialog：它不放输入控件，而这里要填市场地址、失败后改了再试（同 PluginInstallDialog）。
+        -->
         <ModalDialog
             :open="addOpen"
             size="md"
@@ -463,7 +476,7 @@ function clearSearch(): void {
             @update:open="(open: boolean) => { if (!adding) addOpen = open; }"
             @closed="onAddClosed"
         >
-            <form id="nbook-plugins-market-add-form" class="add-market-form" @submit.prevent="submitAdd">
+            <form id="nbook-plugins-market-add-form" class="add-market-form" data-plugin-market-add-form @submit.prevent="submitAdd">
                 <p v-if="warning !== null" class="add-market-warning" data-plugin-market-warning>
                     <span class="i-lucide-triangle-alert add-market-warning__icon" aria-hidden="true" />
                     <span>{{ port.t(warning) }}</span>
@@ -482,7 +495,10 @@ function clearSearch(): void {
                         @update:model-value="addError = ''"
                     />
                 </Field>
-                <p v-if="addError !== ''" class="add-market-error" role="alert" data-plugin-market-add-error>{{ addError }}</p>
+                <!-- 失败原因的固定高度槽位：失败出现与消失时对话框外形不变，页脚按钮不被推走 -->
+                <div class="add-market-slot" data-plugin-market-add-slot>
+                    <p v-if="addError !== ''" class="add-market-error" role="alert" data-plugin-market-add-error>{{ addError }}</p>
+                </div>
             </form>
 
             <template #status>
@@ -497,26 +513,19 @@ function clearSearch(): void {
             </template>
         </ModalDialog>
 
-        <!-- 挡页面：确认，移除会清掉这个市场的缓存与封禁记录，要在框内等结果 -->
-        <ModalDialog
-            :open="removeOpen"
-            size="sm"
+        <!-- 移除会清掉这个市场的缓存与封禁记录、不能撤回，是收不回的确认：AlertDialog 加 run，进行中与失败原因都由它在框里写。 -->
+        <AlertDialog
+            v-model:open="removeOpen"
             :title="text('market.removeDialog.title')"
-            :dirty="false"
-            :busy="removing"
-            :close-on-overlay="false"
+            :confirm-label="text('market.removeDialog.confirm')"
+            :cancel-label="text('dialog.cancel')"
+            :run="confirmRemove"
             data-plugin-market-remove-dialog
-            @update:open="(open: boolean) => { if (!removing) removeOpen = open; }"
-            @closed="onRemoveClosed"
         >
-            <p class="remove-market-body" data-plugin-market-remove-body>{{ text("market.removeDialog.body", {name: removeName}) }}</p>
-            <!-- 小尺寸的对话框没有页脚状态行，失败原因写在正文下面（role=alert：出现时播报）。 -->
-            <p v-if="removeError !== ''" class="add-market-error" role="alert" data-plugin-market-remove-error>{{ removeError }}</p>
-            <template #footer="{cancel}">
-                <Button class="flex-1" variant="secondary" :disabled="removing" @click="cancel">{{ text("dialog.cancel") }}</Button>
-                <Button class="flex-1" variant="danger" :loading="removing" data-plugin-market-remove-confirm @click="confirmRemove">{{ text("market.removeDialog.confirm") }}</Button>
+            <template #description>
+                <p class="remove-market-body" data-plugin-market-remove-body>{{ text("market.removeDialog.body", {name: removeName}) }}</p>
             </template>
-        </ModalDialog>
+        </AlertDialog>
     </article>
 </template>
 
@@ -529,12 +538,48 @@ function clearSearch(): void {
     user-select: none;
 }
 
+/* 一行不换行：失败说明占标题行右侧剩下的宽度，最多两行（高度不超过 40px），所以出现与消失都不改变行高。 */
 .market-view__head {
     display: flex;
-    min-height: 40px;
-    flex-wrap: wrap;
-    align-items: baseline;
+    height: 40px;
+    flex-wrap: nowrap;
+    align-items: center;
     gap: var(--space-3);
+}
+
+.market-view__heading,
+.market-view__summary {
+    flex-shrink: 0;
+}
+
+.market-view__notice {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 18px;
+    color: var(--status-danger);
+    text-align: right;
+}
+
+.market-view__notice-icon {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.market-view__notice-text {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    user-select: text;
 }
 
 .market-view__heading {
@@ -600,7 +645,7 @@ function clearSearch(): void {
 /* 市场源行：等高两行，状态列与操作列定宽对齐。 */
 .market-source-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 184px 116px;
+    grid-template-columns: minmax(0, 1fr) 232px 116px;
     align-items: center;
     gap: var(--space-3);
     min-height: 58px;
@@ -662,11 +707,14 @@ function clearSearch(): void {
     text-align: right;
 }
 
+/* 失败原因写在这里，最多两行（行高固定，全文在 title）。 */
 .market-source-row__state-text {
+    display: -webkit-box;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 18px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
 }
 
 .market-state--muted {
@@ -781,6 +829,11 @@ function clearSearch(): void {
     color: var(--text-secondary);
 }
 
+.market-result-row__badge {
+    flex-shrink: 0;
+    align-self: center;
+}
+
 .market-result-row__market {
     flex-shrink: 0;
     font-size: var(--text-2xs);
@@ -865,6 +918,14 @@ function clearSearch(): void {
     height: 15px;
     flex-shrink: 0;
     margin-top: calc((1lh - 15px) / 2);
+}
+
+/* 两行的预留高度：高度按错误文字同一套字号与行高算，超出两行在槽位里滚动。 */
+.add-market-slot {
+    height: calc(2 * 1lh);
+    overflow-y: auto;
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
 }
 
 .add-market-error {

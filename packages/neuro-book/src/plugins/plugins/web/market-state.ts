@@ -4,6 +4,10 @@
  * stage、预览、确认流程（市场只给出 `<市场 key>:<插件 id>` 这个来源写法）。
  *
  * 约定：
+ * - 市场页上的失败（刷新、停用或启用官方市场、从市场安装的取得与预览）写进 `notice`，由市场页画在自己的固定位置；不走页面顶部的失败说明区，
+ *   那里出现时会推动整页内容。添加与移除的失败交回调用方，写在各自的对话框里；
+ * - 刷新、添加、移除、停用或启用官方市场、从市场安装互不并行：刷新进行中其余写操作都等它结束（方法直接返回，界面同时停用按钮并写明原因），
+ *   刷新自己也一次一个；
  * - 搜索只读本地缓存、不联网，所以输入不做防抖；只采用最新一次发出的搜索的结果（`searchSerial`）；
  * - 刷新失败不是方法失败，在各市场的结果里；这里刷新后一律重读市场列表，状态（最新、旧副本、失败）以列表为准；
  * - 会让封禁变化的操作（刷新、移除、停用或启用官方市场）完成后调 `onChanged`，页面据此重读插件列表；
@@ -17,28 +21,26 @@ import type {MarketSearchItem, MarketStatusWire} from "nbook/plugin-platform/sha
 
 import {MARKET_SEARCH_MAX} from "../shared/contracts";
 import type {PluginMarkets} from "../shared/contracts";
+import {marketDisplayName} from "./plugin-status";
 import type {PluginText} from "./plugin-status";
 
 /** 页面选中“市场”时 `selected` 的取值；插件 id 不含 `@`，不会与它相撞。 */
 export const MARKET_SELECTION = "@market";
-
-export type MarketFailure = {readonly ok: false; readonly code: string; readonly detail?: unknown};
 
 export interface MarketStateOptions {
     readonly client: PluginMarkets;
     readonly text: PluginText;
     /** 失败码的一句原因（页面的 `reasonOf`，再加市场自己的两个码）。 */
     readonly reasonOf: (code: string, detail?: unknown) => string;
-    /** 写操作失败：页面写进失败说明区。 */
-    readonly onFailure: (failure: MarketFailure) => void;
-    /** 写操作开始前清掉上一条失败说明。 */
-    readonly onStart: () => void;
     /** 刷新、移除、停用或启用之后：封禁可能变了，页面重读插件列表。 */
     readonly onChanged: () => void;
 }
 
 export type SearchState = "idle" | "loading" | "ready" | "failed";
 export type LoadState = "loading" | "ready" | "failed";
+
+/** 方法交回的失败（`load` 的返回）。 */
+export type MarketFailure = {readonly ok: false; readonly code: string; readonly detail?: unknown};
 
 /** 一个市场此刻能搜到东西：启用着、取到过索引（最新或旧副本）。 */
 export const isAvailable = (source: MarketStatusWire): boolean => source.enabled && (source.state === "fresh" || source.state === "stale");
@@ -60,6 +62,8 @@ export function useMarkets(options: MarketStateOptions) {
     const justUpdated = ref<ReadonlySet<string>>(new Set());
     /** 添加、移除、停用或启用在进行（它们互斥，刷新另算）。 */
     const writing = ref(false);
+    /** 市场页自己的失败说明（固定位置，见文件头约定）；没有为空串。 */
+    const notice = ref("");
 
     const query = ref("");
     const scope = ref("all");
@@ -72,13 +76,11 @@ export function useMarkets(options: MarketStateOptions) {
 
     const available = computed(() => sources.value.filter(isAvailable));
     const pluginTotal = computed(() => available.value.reduce((sum, source) => sum + (source.pluginCount ?? 0), 0));
+    /** 市场自己的写操作（含刷新）在进行：别的市场写操作都等它。 */
     const working = computed(() => writing.value || refreshing.value.size > 0);
 
-    /**
-     * 市场在界面上的名字（市场源一行、搜索结果、详情的来源与封禁、封禁通知同一个写法）：官方写“官方市场”，第三方写索引自称的名字，
-     * 没有名字写 key。
-     */
-    const sourceName = (source: MarketStatusWire): string => (source.official ? text("market.officialName") : (source.displayName ?? source.key));
+    /** 市场在界面上的名字（规则在 `plugin-status.ts` 的 `marketDisplayName`，各处共用）。 */
+    const sourceName = (source: MarketStatusWire): string => marketDisplayName(text, source);
 
     /** 本地 key 写成给人看的名字；市场已被移除时原样交回 key。 */
     const nameOfKey = (key: string): string => {
@@ -86,14 +88,11 @@ export function useMarkets(options: MarketStateOptions) {
         return source === undefined ? key : sourceName(source);
     };
 
-    /** 来源记录里的索引地址换成市场名；认不出时为 `null`。 */
-    const nameOfUrl = (url: string): string | null => {
-        const source = sources.value.find((candidate) => candidate.url === url);
-        return source === undefined ? null : sourceName(source);
-    };
+    /** 来源记录里的索引地址对应的市场；认不出（市场已被移除）时为 `null`。 */
+    const sourceOfUrl = (url: string): MarketStatusWire | null => sources.value.find((candidate) => candidate.url === url) ?? null;
 
-    /** 搜索结果里一项所属市场的显示名：结果自带名字，官方的固定写法。 */
-    const itemMarketName = (item: MarketSearchItem): string => (item.market.official ? text("market.officialName") : (item.market.displayName ?? item.market.key));
+    /** 搜索结果里一项所属市场的显示名：结果自带名字。 */
+    const itemMarketName = (item: MarketSearchItem): string => marketDisplayName(text, item.market);
 
     let searchSerial = 0;
 
@@ -154,7 +153,12 @@ export function useMarkets(options: MarketStateOptions) {
     }
 
     function fail(failure: MarketFailure): void {
-        options.onFailure(failure);
+        notice.value = options.reasonOf(failure.code, failure.detail);
+    }
+
+    /** 页面把市场页上发生的别的失败（从市场安装的取得与预览）写进同一个位置；空串清掉。 */
+    function setNotice(reason: string): void {
+        notice.value = reason;
     }
 
     const withKey = (set: ReadonlySet<string>, key: string, present: boolean): ReadonlySet<string> => {
@@ -166,8 +170,8 @@ export function useMarkets(options: MarketStateOptions) {
 
     /** 刷新一个市场。结果（成功、旧副本、失败）都在重读后的列表状态里；只有方法本身失败才写失败说明。 */
     async function refreshOne(key: string): Promise<void> {
-        if (refreshing.value.has(key) || writing.value) return;
-        options.onStart();
+        if (refreshing.value.has(key) || working.value) return;
+        notice.value = "";
         refreshing.value = withKey(refreshing.value, key, true);
         const result = await client.refresh({key}, {signal});
         refreshing.value = withKey(refreshing.value, key, false);
@@ -187,7 +191,7 @@ export function useMarkets(options: MarketStateOptions) {
      * 添加第三方市场：成功交回 `null`，失败交回原因（写在添加框里，框不关）。服务端取索引并校验之后才写入，所以这一步可能要几秒。
      */
     async function add(source: string): Promise<string | null> {
-        if (writing.value) return "";
+        if (working.value) return "";
         writing.value = true;
         const result = await client.add({source}, {signal});
         writing.value = false;
@@ -201,7 +205,7 @@ export function useMarkets(options: MarketStateOptions) {
 
     /** 移除第三方市场；失败交回原因（写在确认框里）。 */
     async function remove(key: string): Promise<string | null> {
-        if (writing.value) return "";
+        if (working.value) return "";
         writing.value = true;
         const result = await client.remove({key}, {signal});
         writing.value = false;
@@ -215,8 +219,8 @@ export function useMarkets(options: MarketStateOptions) {
 
     /** 停用或启用官方市场。 */
     async function setOfficialEnabled(enabled: boolean): Promise<void> {
-        if (writing.value || refreshing.value.size > 0) return;
-        options.onStart();
+        if (working.value) return;
+        notice.value = "";
         writing.value = true;
         const result = await client.setOfficialEnabled({enabled}, {signal});
         writing.value = false;
@@ -237,11 +241,11 @@ export function useMarkets(options: MarketStateOptions) {
     }
 
     return {
-        sources, warning, loadState, loadFailure, refreshing, justUpdated, writing, working,
+        sources, warning, loadState, loadFailure, refreshing, justUpdated, writing, working, notice,
         query, scope, items, total, searchState, searchFailure, searchedQuery,
         available, pluginTotal,
-        sourceName, nameOfKey, nameOfUrl, itemMarketName,
-        load, refreshOne, add, remove, setOfficialEnabled, reloadResults, dispose,
+        sourceName, nameOfKey, sourceOfUrl, itemMarketName,
+        setNotice, load, refreshOne, add, remove, setOfficialEnabled, reloadResults, dispose,
     };
 }
 

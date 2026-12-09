@@ -8,7 +8,7 @@
  * `PluginConfirmDialog`。
  */
 import type {RemoteFailureCode} from "@notnotype/nb-runtime/remote";
-import {AlertDialog, Button, ModalDialog, Select, Spinner} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, Select, Spinner} from "@notnotype/nb-ui/components";
 import type {SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef} from "vue";
@@ -163,7 +163,6 @@ const confirmOpen = ref(false);
 const confirm = ref<Queued | null>(null);
 /** 安装对话框关闭之后再打开确认框（两个模态不叠放）；安装框没开着时直接打开。 */
 let queuedConfirm: Queued | null = null;
-const confirmError = ref("");
 /** 确认框关闭的原因：装成了，还是取消。`closed` 事件里据此往下走。 */
 let confirmOutcome: "installed" | "cancelled" = "cancelled";
 /** 页面暂存或上传了、还没交给安装的那个上传的 id；页面离开或取消时删它。已发出安装请求就不再记，由服务端在安装结束时删。 */
@@ -185,7 +184,6 @@ const pageRoot = ref<HTMLElement | null>(null);
 // ---- 卸载与重启 ----
 const uninstallOpen = ref(false);
 const uninstalling = ref<PluginListItem | null>(null);
-const uninstallError = ref("");
 /** 卸载成功后要选中的插件：确认框关闭、焦点栈释放之后把焦点放到它的左栏条目上。 */
 let afterUninstall: string | null = null;
 /** 重启请求已被服务端受理；按钮显示“正在重启”。 */
@@ -408,6 +406,7 @@ function focusComponent(component: {$el?: Element} | null): void {
 
 function select(id: string): void {
     selected.value = id;
+    market.setNotice("");
     // 打开市场页时重查一次结果：别处装、卸、更新过插件之后，结果里的“已安装”要跟着变（搜索只读本地缓存，不联网）。
     if (id === MARKET_SELECTION) void market.reloadResults();
 }
@@ -420,15 +419,15 @@ const market = useMarkets({
     client: props.markets,
     text,
     reasonOf,
-    onFailure: (failure) => void report(failure),
-    onStart: () => {
-        problem.value = null;
-    },
     onChanged: () => void refresh(),
 });
 const {sources: marketSources, warning: marketWarning, loadState: marketLoadState, loadFailure: marketLoadFailure, refreshing: marketRefreshing, justUpdated: marketJustUpdated, query: marketQuery, scope: marketScope, items: marketItems, total: marketTotal, searchState: marketSearchState, searchFailure: marketSearchFailure, searchedQuery: marketSearchedQuery} = market;
-/** 市场页的写按钮停用：市场自己的写操作或页面的写操作在进行。 */
-const marketBlocked = computed(() => working.value || market.writing.value);
+/** 市场页的写按钮为什么停用（悬停说明）：刷新、市场自己的写操作、页面的写操作各一句；空串表示可用。 */
+const marketBlockedReason = computed(() => {
+    if (market.refreshing.value.size > 0) return text("market.busy.refreshing");
+    if (market.writing.value) return text("market.busy.writing");
+    return working.value ? text("market.busy.working") : "";
+});
 /** 左栏“市场”项的数字：可用市场里的插件总数；市场列表还没读到时不画。 */
 const marketCount = computed(() => (marketLoadState.value === "ready" ? market.pluginTotal.value : null));
 
@@ -473,7 +472,6 @@ function queueConfirm(queued: Queued): void {
 
 function openConfirm(queued: Queued): void {
     confirm.value = queued;
-    confirmError.value = "";
     if (queued.flow !== "update-all") pauseNote.value = "";
     confirmOutcome = "cancelled";
     confirmOpen.value = true;
@@ -499,10 +497,11 @@ async function submitSource(): Promise<void> {
 
 /**
  * 从市场页点“安装”或“更新到”：来源写成 `<市场 key>:<插件 id>`，与命令行同一个写法，之后与别的来源同一个确认框。
- * 失败写在页面的失败说明区（安装对话框没开着）。
+ * 取得与预览的失败写在市场页自己的固定位置（`market.notice`），不走页面顶部的失败说明区：那里出现时会推动整页内容。
+ * 取得中可以取消（`cancelStage`，同安装对话框的“取消获取”）。
  */
 async function installFromMarket(item: MarketSearchItem): Promise<void> {
-    if (working.value || market.writing.value) return;
+    if (working.value || market.working.value) return;
     await stageAndPreview(`${item.market.key}:${item.id}`, `${item.market.key}:${item.id}`);
 }
 
@@ -513,6 +512,7 @@ async function installFromMarket(item: MarketSearchItem): Promise<void> {
  */
 async function stageAndPreview(source: string, fromMarket: string | null): Promise<void> {
     problem.value = null;
+    market.setNotice("");
     busy.value = "stage";
     if (fromMarket === null) staging.value = true;
     else marketStaging.value = fromMarket;
@@ -529,7 +529,7 @@ async function stageAndPreview(source: string, fromMarket: string | null): Promi
     if (!staged.ok) {
         finish();
         if (abort.signal.aborted) return;
-        await report(staged);
+        await reportStage(staged, "path", fromMarket !== null);
         return;
     }
     const upload = staged.value.upload;
@@ -544,10 +544,16 @@ async function stageAndPreview(source: string, fromMarket: string | null): Promi
     }
     if (!inspected.ok) {
         discardHeld();
-        await report(inspected, upload === undefined ? "path" : "upload");
+        await reportStage(inspected, upload === undefined ? "path" : "upload", fromMarket !== null);
         return;
     }
     queueConfirm({preview: inspected.value, flow: "install", hint, ...(fromMarket === null ? {} : {fromMarket: true}), source: upload !== undefined ? {kind: "upload", id: upload, note: ""} : {kind: "path", path: staged.value.path!}});
+}
+
+/** 取得与预览的失败：从市场发起的写在市场页的固定位置，其余写进页面的失败说明区。 */
+async function reportStage(failure: Failure, source: Source["kind"], fromMarket: boolean): Promise<void> {
+    if (fromMarket) market.setNotice(await failureInDialog(failure, source));
+    else await report(failure, source);
 }
 
 function cancelStage(): void {
@@ -555,32 +561,30 @@ function cancelStage(): void {
 }
 
 /**
- * 确认框的“安装、升级、更换来源”：按预览的来源安装，成功关框，失败写在框里。`busy` 一直留到框收起的那一刻才清：安装成功后
- * 重读列表要几十到几百毫秒，这期间确认钮与取消钮都得保持进行中，否则可以再点一次确认、发出第二次安装。
+ * 确认框的 `run`（“安装、升级、更换来源”）：按预览的来源安装，成功交回 `null`（框随后关闭），失败交回原因（框写在正文里、不关）。
+ * 成功后重读列表再返回：框在 `run` 结束前一直是进行中（确认与取消都停用），所以重读的几十到几百毫秒里不会发出第二次安装。
  */
-async function runConfirm(): Promise<void> {
+async function runConfirm(): Promise<string | null> {
     const queued = confirm.value;
-    if (queued === null || !confirmOpen.value || busy.value === "install") return;
+    if (queued === null) return "";
     busy.value = "install";
-    confirmError.value = "";
     const source = queued.source;
     // 发出安装请求之后页面不再管这个上传：服务端在安装结束（成功或失败）时删它；这时页面关掉也不会让安装用到一半的目录被删。
     if (source.kind === "upload") heldUpload = null;
     const result = await (source.kind === "upload" ? props.registry.install({upload: source.id}) : props.registry.install({path: source.path}));
     if (!result.ok) {
-        // 列表过时的码要先重读完再放开按钮：框里写着原因，用户取消后看到的是新列表。
+        // 列表过时的码要先重读完再交回原因：框里写着原因，用户取消后看到的是新列表。
         const reason = await failureInDialog(result, source.kind);
         busy.value = null;
-        confirmError.value = reason;
-        return;
+        return reason;
     }
     problem.value = null;
     if (queued.flow === "install" && queued.fromMarket !== true) path.value = "";
     await refresh();
     if (queued.fromMarket === true) void market.reloadResults();
     confirmOutcome = "installed";
-    confirmOpen.value = false;
     busy.value = null;
+    return null;
 }
 
 function onConfirmOpenChange(open: boolean): void {
@@ -793,7 +797,6 @@ async function setPinned(item: PluginListEntry, pinned: boolean): Promise<void> 
 function openUninstall(item: PluginListEntry): void {
     if (working.value || item.state === "uninstalling") return;
     uninstalling.value = item;
-    uninstallError.value = "";
     uninstallOpen.value = true;
 }
 
@@ -806,22 +809,22 @@ function neighbourOf(id: string, list: ReadonlyArray<PluginListEntry>): string |
     return [...group, ...list.filter((item) => item.source === "builtin")].find((item) => item.id !== id)?.id ?? null;
 }
 
-async function runUninstall(): Promise<void> {
+/**
+ * 卸载确认框的 `run`：成功交回 `null`（框随后关闭，`closed` 里放焦点）；失败的原因交回，由框写在正文里。
+ * `busy` 在这期间保持“卸载中”，页面其余操作不可用。
+ */
+async function runUninstall(): Promise<string | null> {
     const item = uninstalling.value;
-    if (item === null || busy.value !== null) return;
+    if (item === null || busy.value !== null) return null;
     busy.value = `uninstall:${item.id}`;
-    uninstallError.value = "";
     const result = await props.registry.uninstall({id: item.id});
     busy.value = null;
-    if (!result.ok) {
-        uninstallError.value = await failureInDialog(result);
-        return;
-    }
+    if (!result.ok) return failureInDialog(result);
     problem.value = null;
     afterUninstall = neighbourOf(item.id, items.value);
     if (afterUninstall !== null) select(afterUninstall);
     replace(result.value.plugin);
-    uninstallOpen.value = false;
+    return null;
 }
 
 /**
@@ -1167,7 +1170,8 @@ onBeforeUnmount(() => {
                             :plugin-total="market.pluginTotal.value"
                             :refreshing="marketRefreshing"
                             :just-updated="marketJustUpdated"
-                            :blocked="marketBlocked"
+                            :blocked-reason="marketBlockedReason"
+                            :notice="market.notice.value"
                             :items="marketItems"
                             :total="marketTotal"
                             :search-state="marketSearchState"
@@ -1184,6 +1188,7 @@ onBeforeUnmount(() => {
                             @refresh="market.refreshOne"
                             @toggle-official="market.setOfficialEnabled"
                             @install="installFromMarket"
+                            @cancel-stage="cancelStage"
                             @retry="retryMarkets"
                         />
                         <PluginDetail
@@ -1199,7 +1204,7 @@ onBeforeUnmount(() => {
                             :join="join"
                             :time-text="timeText"
                             :market-name-of="market.nameOfKey"
-                            :origin-market-name="market.nameOfUrl"
+                            :origin-market="market.sourceOfUrl"
                             @toggle="(enabled: boolean) => toggle(current!, enabled)"
                             @pin="(pinned: boolean) => setPinned(current!, pinned)"
                             @uninstall="openUninstall(current!)"
@@ -1255,37 +1260,29 @@ onBeforeUnmount(() => {
         <PluginConfirmDialog
             :open="confirmOpen"
             :preview="confirm?.preview ?? null"
-            :busy="busy === 'install'"
-            :error="confirmError"
+            :run="runConfirm"
             :pause-note="pauseNote"
             :source-note="confirm?.source.kind === 'upload' ? confirm.source.note : ''"
             :hint="confirm?.hint ?? ''"
             :join="join"
             @update:open="onConfirmOpenChange"
-            @confirm="runConfirm"
             @closed="onConfirmClosed"
         />
 
-        <!-- 挡页面：确认，卸载在重启后删除安装目录且到重启前不能撤回，要在框内等结果 -->
-        <ModalDialog
-            :open="uninstallOpen"
-            size="sm"
+        <!-- 卸载在重启后删除安装目录且到重启前不能撤回，是收不回的确认：AlertDialog 加 run，进行中与失败原因都由它在框里写。 -->
+        <AlertDialog
+            v-model:open="uninstallOpen"
             :title="text('uninstall.title')"
-            :dirty="false"
-            :busy="busy?.startsWith('uninstall:') === true"
-            :close-on-overlay="false"
+            :confirm-label="text('row.uninstall')"
+            :cancel-label="text('dialog.cancel')"
+            :run="runUninstall"
             data-plugin-uninstall-dialog
-            @update:open="(open: boolean) => { if (busy === null) uninstallOpen = open; }"
             @closed="onUninstallClosed"
         >
-            <p v-if="uninstalling !== null" class="plugins-page__dialog-text">{{ text('uninstall.body', {id: uninstalling.id}) }}</p>
-            <!-- 小尺寸的对话框没有页脚状态行，失败原因写在正文下面（role=alert：出现时播报）。 -->
-            <p v-if="uninstallError !== ''" class="plugins-page__dialog-error" role="alert" data-plugin-uninstall-error>{{ uninstallError }}</p>
-            <template #footer="{cancel}">
-                <Button variant="secondary" :disabled="busy !== null" data-plugin-uninstall-cancel @click="cancel">{{ text('dialog.cancel') }}</Button>
-                <Button variant="danger" :loading="busy?.startsWith('uninstall:') === true" data-plugin-uninstall-confirm @click="runUninstall">{{ text('row.uninstall') }}</Button>
+            <template #description>
+                <p v-if="uninstalling !== null" class="plugins-page__dialog-text">{{ text('uninstall.body', {id: uninstalling.id}) }}</p>
             </template>
-        </ModalDialog>
+        </AlertDialog>
 
         <AlertDialog
             v-model:open="restartOpen"
@@ -1488,12 +1485,6 @@ onBeforeUnmount(() => {
 
 .plugins-page__picker {
     display: none;
-}
-
-.plugins-page__dialog-error {
-    margin: var(--space-3) 0 0;
-    font-size: var(--text-sm);
-    color: var(--status-danger);
 }
 
 .plugins-page__dialog-text {

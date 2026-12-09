@@ -30,26 +30,26 @@
 - **安装**：点“安装插件…”（或窄屏的“安装”）、把文件夹或插件包拖进页面、在对话框里“选择文件夹…”，都打开安装对话框（`PluginInstallDialog`）。来源为空时只把焦点放进输入框。否则先调 `stage`：本地路径原样交回，远程来源取到暂存区交回 `upload`；取得期间提交按钮换成“正在获取…”，点它（或“取消获取”、Esc）放弃获取，输入框保留文字、焦点回输入框，已暂存的上传随之删掉。取得成功后对暂存的上传或路径调 `inspect`：
   - 失败：原因写在安装对话框里（来源失败码有自己的文字，限流带恢复时刻），框不关；
   - 成功：安装对话框先关，等它收起（`closed`）再打开确认框，两个模态不叠放。`stage` 给的一句提示（`hint`，例如本机路径盖住了 `o/r` 的写法）不论哪种来源都写在确认框来源一行下面（`data-plugin-confirm-hint`）。
-- **确认框**（`PluginConfirmDialog`；安装、升级、降级、更换来源、一键更新与“全部更新”停下时是同一个框）：写明插件 id 与版本（升级、降级写“旧版本 → 新版本”）、发布者、来源、代码仓库、贡献摘要，以及需要留意的变化（来源变了、本地改动、仓库地址变了、新增服务端代码或 Agent 工具、降级的数据提示、重启后受阻的插件与没核对的插件；是哪几件由 `nbook/plugin-platform/shared/update-reminders` 的 `remindersOf` 判断，与命令行共用）。“取消”（`data-plugin-install-cancel`，初始焦点在它上面）与“安装、升级、降级、更新来源”（`data-plugin-install-confirm`）；确认后在框里等结果：进行中框保持打开（Esc、遮罩与“取消”都关不掉），成功后重读列表、重读期间仍是进行中（不能再确认）、读完才关框，失败原因写在框里；取消时页面暂存或上传的文件夹随之删掉。
+- **确认框**（`PluginConfirmDialog`；安装、升级、降级、更换来源、一键更新与“全部更新”停下时是同一个框）：写明插件 id 与版本（升级、降级写“旧版本 → 新版本”）、发布者、来源、代码仓库、贡献摘要，以及需要留意的变化（来源变了、本地改动、仓库地址变了、新增服务端代码或 Agent 工具、降级的数据提示、重启后受阻的插件与没核对的插件；是哪几件由 `nbook/plugin-platform/shared/update-reminders` 的 `remindersOf` 判断，与命令行共用）。框是 `AlertDialog` 加 `run`：“取消”（`data-alert-cancel`，初始焦点在它上面）与“安装、升级、降级、更新来源”（`data-alert-confirm`），都在 `[data-plugin-confirm-dialog]` 之下；确认后在框里等结果：进行中框保持打开（Esc 与“取消”都关不掉），成功后重读列表、重读期间仍是进行中（不能再确认）、读完才关框，失败原因写在框里（`data-alert-failure`）；取消时页面暂存或上传的文件夹随之删掉。
 - **拖入或选择文件夹**（只在给了上传客户端时）：过程里安装对话框开着，上传进度与失败都写在它里面：
   - 拖动里有文件（`types` 含 `Files`）才算；落点是设置窗口里的任何位置，经过时 `preventDefault`、`dropEffect` 设 `copy`、显示覆盖层；落在设置窗口以外时 `dropEffect` 设 `none`，松手说明“拖到插件页的内容区”。
   - 恰好一个 `.nbook.zip` 插件包或一个文件夹才收，别的在上传之前就说明；收集时就查文件数、总大小、单个文件大小与路径规则，任何深度的 `node_modules` 与 `.git` 不收。通过后一个请求上传（“正在上传 N%”，期间提交与“选择文件夹…”停用），成功后对上传的文件夹调 `inspect`，之后与别的来源同一个确认框，来源一行写“拖入的文件夹 名字（N 个文件，大小）”或“拖入的插件包 名字（N 个文件）”。
   - 上传、预览或确认框开着时再拖入：说明“正在处理上一个文件夹”，不理。上传失效（`path-rejected`）写“上传的文件夹已经失效，重新选择或拖入”。
   - 清理：取消预览、预览失败时页面请求删除上传；页面离开（卸载、`pagehide`）时用 `keepalive` 请求删除；发出安装请求之后页面不再删，由服务端在安装结束时删。
-- **市场**：左栏最上面的“市场”入口选中时右栏是市场页（`PluginMarketPage`，`selected` 取 `@market`）。页面挂载时读一次市场列表（`markets.list`）；打开市场页不联网刷新，只按本地缓存重新搜一次（市场只在每天的检查与手动刷新时联网）。刷新、移除、停用或启用官方市场之后页面重读插件列表（封禁可能变了）。写操作（添加、移除、停用、启用、刷新）与安装互斥：进行中市场页的写控件停用。
+- **市场**：左栏最上面的“市场”入口选中时右栏是市场页（`PluginMarketPage`，`selected` 取 `@market`）。页面挂载时读一次市场列表（`markets.list`）；打开市场页不联网刷新，只按本地缓存重新搜一次（市场只在每天的检查与手动刷新时联网）。刷新、移除、停用或启用官方市场之后页面重读插件列表（封禁可能变了）。写操作（添加、移除、停用、启用、刷新）与从市场安装互斥：刷新或别的写操作进行中，市场页的这些按钮停用，悬停说明写出原因（`marketBlockedReason`）。市场页上的失败（刷新、停用或启用官方市场、从市场安装的取得与预览）写在市场页标题行的固定位置（`market.notice`），不走页面顶部的失败说明区、不滚动页面；添加与移除的失败写在各自对话框里。从市场安装的取得阶段可以取消（结果行上的按钮变成“取消获取”，同安装对话框的取消口：中止请求、删掉暂存）。
 - **从市场安装或更新**：结果里的“安装”“更新到”用来源写法 `<市场 key>:<插件 id>` 走与别的来源同一条 `stage`、`inspect`、确认框、`install` 的路径（`stageAndPreview`）；取得期间那一行的按钮转圈。确认后停在市场页，重新搜索，结果里的“已安装”随之变化，不跳去详情。
-- **被封禁的插件**：左栏状态写“已被 市场名 封禁：原因”，右栏详情见 `PluginDetail`；开关停用、卸载照常。市场名一律走 `market-state.ts` 的写法：官方写“官方市场”，第三方写索引自称的名字，没有名字写 key。
+- **被封禁的插件**：左栏状态写“已被 市场名 封禁：原因”，右栏详情见 `PluginDetail`；开关停用、卸载照常。市场名一律走 `plugin-status.ts` 的 `marketDisplayName`：官方写“官方市场”，第三方写索引自称的名字，没有名字写 key；来源一行走 `marketOriginText`（官方“官方市场”，第三方“第三方市场 · 名字”，详情与安装确认框相同）。
 - **检查更新**：点“检查更新”调 `checkUpdates`，进行中按钮写“正在检查…”、别的写控件停用；完成后更新“上次检查”（每次检查之后都更新，包括没有可检查的插件，例如全部固定时）、重读列表，提示行写结果（“检查完成，N 个可更新”或“检查完成，都是最新兼容版本”）。距上次手动检查不满一分钟时服务端不联网（`throttled`），但固定或取消固定之后的下一次不受这个间隔限制。检查失败写在各插件自己的结果里，右栏“更新”节显示失败原因与“重试”。
 - **更新单个插件**：右栏“更新”节的“更新”按钮调 `stageUpdate` 重新求最新兼容版本，再 `inspect`。没有任何提醒时直接 `install`，不弹确认框；有提醒时停在确认框，按钮写“升级”；服务端说已是最新时提示行写一句并重读列表。进行中左栏条目与按钮转圈。装完这个插件的检查结果随目标版本变化而作废（右栏不再有“更新”节）。
-- **全部更新**：按左栏顺序逐个更新；没有提醒的直接装，停在需要确认的插件处：右栏切到它，确认框页脚写进度（“已自动更新 N 个；升级后继续更新其余 M 个”），“升级”后接着做其余的，“取消”则停止、其余保持原版本（提示行写“已停止全部更新，其余 M 个保持原版本”，暂停那个暂存的上传删掉）。某个更新失败时也停下，原因写在失败说明区，其余不再更新。页面离开时进行中的取得与预览中止，刚暂存的上传删掉，不再安装。全部完成后提示行写“已完成全部更新（共 N 个）”。
+- **全部更新**：按左栏顺序逐个更新；没有提醒的直接装，停在需要确认的插件处：右栏切到它，确认框正文末尾写进度（“已自动更新 N 个；升级后继续更新其余 M 个”），“升级”后接着做其余的，“取消”则停止、其余保持原版本（提示行写“已停止全部更新，其余 M 个保持原版本”，暂停那个暂存的上传删掉）。某个更新失败时也停下，原因写在失败说明区，其余不再更新。页面离开时进行中的取得与预览中止，刚暂存的上传删掉，不再安装。全部完成后提示行写“已完成全部更新（共 N 个）”。
 - **固定与取消固定**：右栏“更多”菜单里“固定在此版本”或“取消固定”，调 `setPinned`，成功后重新读列表（固定后检查结果作废，以服务端为准），提示行写一句。本地来源的插件菜单项停用。
 - **启用开关**：调 `enable` 或 `disable`。进行中只停用别的写控件，正在操作的开关保持可聚焦，重复切换被忽略。开关的值是登记表里的用户状态，与“重启后启用”“重启后禁用”一起看。
-- **卸载**：“更多”菜单里的“卸载”打开确认框（`ModalDialog`，小尺寸，所以失败原因写在正文下面而不是页脚状态行），确认按钮是危险色，在框里等结果。成功后选中同组里的下一个插件（没有则上一个，再没有则左栏第一个别的条目），框收起后焦点放到它的左栏条目；失败后重读的列表里这一行已在卸载中时，焦点同样放到左栏条目，不落到 body。
+- **卸载**：“更多”菜单里的“卸载”打开确认框（`AlertDialog` 加 `run`），确认按钮是危险色，在框里等结果，失败原因由它写在正文里。成功后选中同组里的下一个插件（没有则上一个，再没有则左栏第一个别的条目），框收起后焦点放到它的左栏条目；失败后重读的列表里这一行已在卸载中时，焦点同样放到左栏条目，不落到 body。
 - **立即重启**（只在有待生效变化且 `restart.available` 时有按钮）：点按钮先不带 `force` 调 `restart`。成功：按钮换成“正在重启”并停用，之后一直如此，别的写控件同样停用；提示行文字同时换成“正在重启”（live region），焦点移到提示行。得到 `work-running`：弹确认框列出在跑的工作，“取消”只关框，“仍然重启”带 `force: true` 再调，失败原因写在框里。得到 `restart-unavailable`：失败说明区写原因并重读列表，按钮随之收起。
 - 任一写操作进行中时，别的写控件都停用，不发起第二个写操作；看别的插件（选中）不是写操作。
 - 失败码是 `unknown-outcome`、`not-installed`、`uninstall-pending`、`already-installed` 时（列表可能已过时），写出原因之后重新读列表。读取列表失败时原位显示原因与“重试”，重试成功后焦点到左栏的当前条目。
 - 重新读列表期间完成了写操作时再读一次，只采用最新一次读取的结果。
-- 已知限制：页面级失败说明区（拖入出错、行内操作失败）出现时在右栏滚动区里把详情推下去，旧单栏页也是这样，只在这类少见的失败时出现。
+- 已知限制：页面级失败说明区（拖入出错、行内操作失败）出现时在右栏滚动区里把详情推下去，旧单栏页也是这样，只在这类少见的失败时出现；市场页的失败不走这里（见“市场”）。
 - 列表连接：英文按 `Intl.ListFormat`，中文一律用“、”（中文的 `ListFormat` 在最后一项前加“和”且不加空格，项以数字或英文起头时读成“和1 个视图”）；贡献摘要连接后首字母大写。
 
 文字选择：失败原因、插件说明、来源与路径可选（见 nb-ui 开发规范的“文字能否选中”）。
@@ -88,8 +88,8 @@ type Props = {
 - 右栏详情的封禁：`data-plugin-banned`（详情根，值是市场 key）、`data-plugin-ban-item`（市场 key）、`data-plugin-banned-uninstall`；`data-plugin-origin` 的值在来源是市场时为 `market`。
 - 市场页：见 [`PluginMarketPage.md`](./PluginMarketPage.md) 的“数据”。
 - 安装对话框：`data-plugin-install-dialog`、`data-plugin-path`、`data-plugin-install`（提交）、`data-plugin-staging`（取得中，替代提交）、`data-plugin-install-close`、`data-plugin-choose-folder`、`data-plugin-folder-input`、`data-plugin-staging-status`、`data-plugin-upload-progress`。
-- 确认框：`data-plugin-confirm-dialog`、取消 `data-plugin-install-cancel`、确认 `data-plugin-install-confirm`、`data-plugin-confirm-publisher`、`-version`、`-origin`（与 `-origin-kind`）、`-market`（`official` 或 `third-party`，只在从市场装时有）、`-market-publisher`、`-repository`、`-contributes`、提醒行 `-downgrade`、`-origin-changed`、`-modified`、`-repository-changed`、`-added`（`server` 或 `tools`）、`data-plugin-confirm-pause`（全部更新的进度）、`data-plugin-preview-source`、`data-plugin-confirm-hint`、`data-plugin-preview-blocked`、`data-plugin-preview-blocked-item`、`data-plugin-preview-unchecked`。
-- 卸载确认框：`data-plugin-uninstall-dialog`、`data-plugin-uninstall-cancel`、`data-plugin-uninstall-confirm`、失败原因 `data-plugin-uninstall-error`。重启确认框：`data-plugins-restart-dialog`。
+- 确认框：`data-plugin-confirm-dialog`（取消与确认是它自带的 `data-alert-cancel`、`data-alert-confirm`，用 `[data-plugin-confirm-dialog] [data-alert-confirm]` 定位）、`data-plugin-confirm-publisher`、`-version`、`-origin`（与 `-origin-kind`）、`-market`（`official` 或 `third-party`，只在从市场装时有）、`-market-publisher`、`-repository`、`-contributes`、提醒行 `-downgrade`、`-origin-changed`、`-modified`、`-repository-changed`、`-added`（`server` 或 `tools`）、`data-plugin-confirm-pause`（全部更新的进度）、`data-plugin-preview-source`、`data-plugin-confirm-hint`、`data-plugin-preview-blocked`、`data-plugin-preview-blocked-item`、`data-plugin-preview-unchecked`。
+- 卸载确认框：`data-plugin-uninstall-dialog`（按钮是 `[data-plugin-uninstall-dialog] [data-alert-confirm]`、`[data-plugin-uninstall-dialog] [data-alert-cancel]`，失败原因是 `[data-plugin-uninstall-dialog] [data-alert-failure]`）。重启确认框：`data-plugins-restart-dialog`。
 
 ## 状态
 
@@ -105,7 +105,7 @@ type Props = {
 
 - `state:local`：列表、读取状态、输入框、三个确认框的开合与预览、进行中的操作与最近一次失败。
 - `state:inject`：经 `useText()` 取宿主注入的翻译端口，页面的文字在本插件的目录（命名空间 `nbook.plugins`，`../../locales/`），路由失败码与不认识的码的文字在宿主目录（`nbook.host`）；语言随端口切换，不重新挂载。没有宿主注入时得到 nb-ui 的缺省端口，那里没有本插件的目录，只显示键名，所以测试与 Lab 场景要注入登记了本插件目录的宿主引擎端口。
-- `env:portal`：来自 `ModalDialog` 与 `AlertDialog`（安装、确认、卸载与重启四个框）和 `DropdownMenu`（右栏的“更多”）。
+- `env:portal`：来自 `ModalDialog`（安装对话框）与 `AlertDialog`（确认、卸载与重启三个框）和 `DropdownMenu`（右栏的“更多”）。
 - `env:global`：挂载期间在窗口上监听 `dragover`、`dragleave`、`drop`（拖入的落点判断与兜底拦下浏览器的缺省动作）与 `pagehide`（页面离开时删上传）；卸载时都移除。
 
 ## 注意事项
@@ -113,7 +113,7 @@ type Props = {
 - 读写都经属性传入的 `registry` 发出，它是调用方给的、可替换的入口，不是组件自己伸出去的通道。
 - 失败说明的原因是按失败码的固定文字；补充信息只在能补充时（清单无效、路径不能用、复制失败、缺入口文件、登记表失败、不兼容、版本的旧目录还在使用中，以及不认识的码）显示：有出错字段时只列出错字段，没有时显示服务端的一句 `detail`，文件系统错误只带错误码。路由层的失败码（连不上、超时、结果未知等）用宿主目录的文案、不列服务端详情；不认识的码显示宿主的未知码文案（附上码）并列出服务端详情（[`ui.i18n`](../../../../../../../docs/specs/ui/i18n.md) 输出 13）。
 - 升级的确认框按预览的 `blocked` 列出重启后会受阻的插件、受阻的入口与原因（版本不在范围内时写出范围），`unchecked` 单独一行写“没有核对”；两者都不挡确认。列表按界面语言连接。
-- 安装确认框与卸载确认框是 `ModalDialog`，页面自己管进行中与失败原因；重启确认框是 `AlertDialog`，用 `run` 在框里等结果。小尺寸的 `ModalDialog` 没有页脚状态行，所以卸载框的失败原因写在正文里。
+- 安装确认框、卸载确认框与重启确认框都是 `AlertDialog`，用 `run` 在框里等结果，进行中与失败原因由它管（w00063 的规范：确认后要等结果的确认框不用 `ModalDialog` 加 `busy` 另起写法）；安装对话框要输入来源，是 `ModalDialog`。`AlertDialog` 没有页脚状态行，“全部更新”的进度写在确认框正文末尾。
 - 同一个插件在“需处理”与“第三方”里各有一行：e2e 与测试按 `data-plugin-group` 限定后再找 `data-plugin-row`。
 
 ## 不支持

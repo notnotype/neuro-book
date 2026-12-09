@@ -224,6 +224,7 @@
         "sectionBanned": "Ban",
         "banLoadState": "Load state",
         "banLoadStateRunning": "Not loaded from the next start. It cannot be turned on or updated.",
+        "banLoadStateNotLoaded": "This plugin was not loaded in this session. It loads again from the next start once the ban is lifted or you switch to a version that is not banned.",
         "banLoadStateUninstalling": "Marked for uninstall. The install folder is deleted after a restart.",
         "bannedToggle": "Banned by a marketplace, so it cannot be turned on",
         "bannedPin": "Banned by a marketplace, so pinning cannot be changed",
@@ -268,8 +269,6 @@
         "addedServer": "The new version adds server code.",
         "addedTools_other": "The new version adds {{count}} Agent tools.",
         "addedTools_one": "The new version adds {{count}} Agent tool.",
-        "marketOfficial": "Official marketplace",
-        "marketThirdParty": "Third-party marketplace",
         "marketPublisher": "Publisher named by the marketplace: {{publisher}}"
     },
     "updateAll": {
@@ -322,6 +321,12 @@
         "summaryPlugins_other": "{{count}} plugins",
         "summaryPlugins_one": "{{count}} plugin",
         "officialName": "Official marketplace",
+        "originThirdParty": "Third-party marketplace · {{name}}",
+        "busy": {
+            "refreshing": "A marketplace is refreshing. Available once it finishes",
+            "writing": "The marketplace list is being saved. Available once it finishes",
+            "working": "The plugins page is busy with another action. Available once it finishes"
+        },
         "loading": "Loading marketplaces…",
         "sources": {
             "title": "Marketplaces",
@@ -352,10 +357,9 @@
             "disabledTitle": "Turned off. Bans in its last cached copy still apply",
             "justNow": "Just updated",
             "fresh": "Updated {{time}}",
-            "stale": "Refresh failed · using copy from {{time}}",
-            "staleTitle": "Refresh failed: {{reason}}. Using the copy from {{time}}",
+            "stale": "Refresh failed: {{reason}}. Using the copy from {{time}}",
             "failed": "Refresh failed",
-            "failedTitle": "Refresh failed: {{reason}}",
+            "failedReason": "Refresh failed: {{reason}}",
             "neverFetched": "Never refreshed successfully"
         },
         "removeDialog": {
@@ -388,10 +392,10 @@
             "installLabel": "Install {{name}} ({{market}})",
             "update": "Update to {{version}}",
             "updateLabel": "Update {{name}} to {{version}} ({{market}})",
-            "staging": "Fetching…",
+            "cancelLabel": "Cancel fetching {{name}} ({{market}})",
             "installed": "Installed",
             "installedElsewhere": "The installed copy came from another source",
-            "needsNewApp": "Needs newer app"
+            "needsNewApp": "Requires a newer NeuroBook"
         },
         "empty": {
             "noSource": "No marketplace available",

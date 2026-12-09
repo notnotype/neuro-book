@@ -29,6 +29,25 @@ export function targetVersionOf(item: PluginListEntry): string {
 /** 命中这个插件的封禁：`banned` 由服务端按市场缓存现算（运行中的插件在重启之前还没有 `notLoaded`）；`notLoaded` 带的是重启后没加载时记下的。 */
 export const bansOf = (item: PluginListEntry): ReadonlyArray<{readonly market: string; readonly reason: string}> => item.banned ?? item.notLoaded?.bans ?? [];
 
+/** 市场在界面上的身份：市场源、搜索结果与安装预览里的市场都带这三项。 */
+export interface MarketIdentity {
+    readonly key: string;
+    readonly displayName: string | null;
+    readonly official: boolean;
+}
+
+/** 第三方市场的名字：索引自称的名字，没有写 key。官方市场的固定名字要经取文字函数，规则在 `marketDisplayName`。 */
+export const marketOwnName = (market: Pick<MarketIdentity, "key" | "displayName">): string => market.displayName ?? market.key;
+
+/**
+ * 市场在界面上的名字（市场源一行、搜索结果、详情的封禁、封禁通知同一条规则）：官方写“官方市场”，第三方写 `marketOwnName`。
+ * 改叫法只改这一处与目录里的 `market.officialName`；封禁通知的文字引用参数只能是字符串，官方那条另有一个键，见 `notices.ts`。
+ */
+export const marketDisplayName = (text: PluginText, market: MarketIdentity): string => (market.official ? text("market.officialName") : marketOwnName(market));
+
+/** 来源一行里的市场（详情与安装确认框共用）：官方写“官方市场”，第三方写“第三方市场 · 名字”。 */
+export const marketOriginText = (text: PluginText, market: MarketIdentity): string => (market.official ? text("market.officialName") : text("market.originThirdParty", {name: marketOwnName(market)}));
+
 /** 目标版本此刻被市场封禁。 */
 export const isBanned = (item: PluginListEntry): boolean => bansOf(item).length > 0;
 

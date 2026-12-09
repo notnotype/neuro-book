@@ -120,7 +120,9 @@ const NoInput = Type.Object({}, {additionalProperties: false});
 const KeyInput = Type.Object({key: Type.String({minLength: 1})}, {additionalProperties: false});
 /** 搜索与浏览一次至多交回的项数（合同的输入上限；超出的靠 `total` 告诉界面）。 */
 export const MARKET_SEARCH_MAX = 200;
-const MarketSearchInput = Type.Object({query: Type.String({maxLength: 200}), limit: Type.Integer({minimum: 1, maximum: MARKET_SEARCH_MAX})}, {additionalProperties: false});
+/** 搜索词与浏览词的长度上限（合同的输入上限；界面的搜索框用它限制输入）。 */
+export const MARKET_QUERY_MAX = 200;
+const MarketSearchInput = Type.Object({query: Type.String({maxLength: MARKET_QUERY_MAX}), limit: Type.Integer({minimum: 1, maximum: MARKET_SEARCH_MAX})}, {additionalProperties: false});
 
 /**
  * 插件市场的远程合同（docs/specs/runtime/plugin-marketplace.md“边界与兼容”）：市场源的增删与刷新、浏览与搜索。会改市场源文件或缓存的
@@ -143,7 +145,7 @@ export const pluginMarketsContract = defineRemoteService({
         /** 不给 `key` 刷新全部启用且已开放的市场。 */
         refresh: {input: Type.Object({key: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false}), output: Type.Object({results: Type.Array(RefreshResultSchema)}, {additionalProperties: false}), effect: "write", errors: marketsFileFailureDetails},
         /** 一个市场里的插件（至多 `MARKET_SEARCH_MAX` 项）；`query` 缺省或为空列出全部。 */
-        browse: {input: Type.Object({key: Type.String({minLength: 1}), query: Type.Optional(Type.String({maxLength: 200}))}, {additionalProperties: false}), output: MarketSearchOutputSchema, effect: "read", errors: marketBrowseFailureDetails},
+        browse: {input: Type.Object({key: Type.String({minLength: 1}), query: Type.Optional(Type.String({maxLength: MARKET_QUERY_MAX}))}, {additionalProperties: false}), output: MarketSearchOutputSchema, effect: "read", errors: marketBrowseFailureDetails},
         search: {input: MarketSearchInput, output: MarketSearchOutputSchema, effect: "read", errors: marketsFileFailureDetails},
     },
 });

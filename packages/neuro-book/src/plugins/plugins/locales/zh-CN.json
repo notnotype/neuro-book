@@ -194,8 +194,8 @@
         "incompatibleLine": "{{version}} 要求更新的 NeuroBook",
         "disabled": "已禁用",
         "banned": "已封禁",
-        "bannedBy": "已被{{market}}封禁",
-        "bannedWithReason": "已被{{market}}封禁：{{reason}}"
+        "bannedBy": "已被 {{market}} 封禁",
+        "bannedWithReason": "已被 {{market}} 封禁：{{reason}}"
     },
     "detail": {
         "moreLabel": "更多操作：{{id}}",
@@ -223,6 +223,7 @@
         "sectionBanned": "封禁",
         "banLoadState": "加载状态",
         "banLoadStateRunning": "下次启动起不再加载，无法启用或更新。",
+        "banLoadStateNotLoaded": "本次启动没有加载这个插件；封禁解除或换到没被封禁的版本后，下次启动恢复。",
         "banLoadStateUninstalling": "已标记卸载，将在重启后删除安装目录。",
         "bannedToggle": "已被市场封禁，无法启用",
         "bannedPin": "已被市场封禁，无法调整固定状态",
@@ -262,8 +263,6 @@
         "repositoryRemoved": "代码仓库地址变了：{{from}} → 新版本没有写地址",
         "addedServer": "新版本新增了服务端代码。",
         "addedTools_other": "新版本新增了 {{count}} 个 Agent 工具。",
-        "marketOfficial": "官方市场",
-        "marketThirdParty": "第三方市场",
         "marketPublisher": "市场写的发布者：{{publisher}}"
     },
     "updateAll": {
@@ -311,6 +310,12 @@
         "summaryMarkets_other": "{{count}} 个可用市场",
         "summaryPlugins_other": "{{count}} 个插件",
         "officialName": "官方市场",
+        "originThirdParty": "第三方市场 · {{name}}",
+        "busy": {
+            "refreshing": "正在刷新市场，完成后可操作",
+            "writing": "市场正在保存改动，完成后可操作",
+            "working": "插件页正在处理别的操作，完成后可操作"
+        },
         "loading": "正在读取市场…",
         "sources": {
             "title": "市场源",
@@ -339,15 +344,14 @@
             "disabledTitle": "已停用；最后一份缓存里的封禁照常生效",
             "justNow": "刚刚更新",
             "fresh": "更新于 {{time}}",
-            "stale": "刷新失败 · 用 {{time}} 的副本",
-            "staleTitle": "刷新失败：{{reason}}，当前使用 {{time}} 的副本",
+            "stale": "刷新失败：{{reason}}，用的是 {{time}} 的副本",
             "failed": "刷新失败",
-            "failedTitle": "刷新失败：{{reason}}",
+            "failedReason": "刷新失败：{{reason}}",
             "neverFetched": "从未刷新成功过"
         },
         "removeDialog": {
             "title": "移除市场",
-            "body": "移除「{{name}}」？从它装的插件保留，但不再检查更新；这个市场的封禁不再生效。",
+            "body": "移除“{{name}}”？从它装的插件保留，但不再检查更新；这个市场的封禁不再生效。",
             "confirm": "移除市场"
         },
         "addDialog": {
@@ -374,10 +378,10 @@
             "installLabel": "安装 {{name}}（{{market}}）",
             "update": "更新到 {{version}}",
             "updateLabel": "更新 {{name}} 到 {{version}}（{{market}}）",
-            "staging": "获取中…",
+            "cancelLabel": "取消获取 {{name}}（{{market}}）",
             "installed": "已安装",
             "installedElsewhere": "已安装的是来自别处的同名插件",
-            "needsNewApp": "需新版应用"
+            "needsNewApp": "要求更新的 NeuroBook"
         },
         "empty": {
             "noSource": "没有可用的市场源",
