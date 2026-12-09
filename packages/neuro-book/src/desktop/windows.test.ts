@@ -675,16 +675,22 @@ describe("外部链接送到窗口（desktop-shell.md 输出 40）", () => {
         const b = coordinator.openWindow();
         coordinator.pageReady(a);
         coordinator.pageReady(b);
+        coordinator.focused(a);
         coordinator.focused(b);
         coordinator.focused(a);
+        coordinator.focused(b);
         expect(coordinator.deliverLink(LINK)).toEqual({ok: true});
-        expect(calls).toContainEqual(["focus", a]);
-        expect(sent(calls)).toEqual([["sendLink", a, LINK]]);
+        expect(calls).toContainEqual(["focus", b]);
+        expect(sent(calls)).toEqual([["sendLink", b, LINK]]);
         expect(opens(calls)).toHaveLength(2);
+        // 最近聚焦的换成 a：跟着换。
+        coordinator.focused(a);
+        coordinator.deliverLink(OTHER);
+        expect(sent(calls).at(-1)).toEqual(["sendLink", a, OTHER]);
         // 没有挂起：之后别的窗口报就绪时不会再收到它。
         const c = coordinator.openWindow();
         coordinator.pageReady(c);
-        expect(sent(calls)).toHaveLength(1);
+        expect(sent(calls)).toHaveLength(2);
         expect(reports).toEqual([]);
     });
 
