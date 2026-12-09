@@ -122,6 +122,7 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "default", label: "可拖动，点外面不关", input: {props: {title: "新建作品", closable: true}, model: {open: true, width: 560}, slots: {default: true, footer: true}}},
             {id: "headerless", label: "没有标题栏，关闭按钮在右上角，留白可拖", input: {props: {title: "素材", closable: true, showHeader: false, showFooter: false}, model: {open: true, width: 480}, slots: {default: true}}},
             {id: "resizable", label: "可缩放", input: {props: {title: "素材预览", closable: true, showFooter: false, resizable: true, minWidth: 360, minHeight: 240}, model: {open: true, width: 640, height: 420}, slots: {default: true}}},
+            {id: "flush", label: "编辑器型：正文贴满窗宽，属性带铺底；保存先禁用", input: {props: {title: "编辑场景", closable: true, flush: true, showCancel: true, confirmLabel: "保存", confirmDisabled: true}, model: {open: true, width: 640}, slots: {default: true}}},
         ],
         load: async () => (await import("./FloatingWindowFixture.vue")).default,
     }),

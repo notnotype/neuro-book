@@ -58,13 +58,31 @@ export function pxOf(value: string | number | undefined): number | null {
  * Save Dialog `padding: 20px; gap: 20px`；Alert `padding: 20px 16px 16px; gap: 14px`。上留白比左右多一档，
  * 也是官方原值：标题的字面顶端比它的行盒要低，四边等距时读起来会像偏上。浮动窗口用同一个外框。
  */
-export const DIALOG_SURFACE_STYLE = {
-    paddingBlockStart: "calc(var(--panel-p) + var(--space-2))",
-    paddingInline: "var(--panel-p)",
-    paddingBlockEnd: "var(--panel-p)",
-    /* 14px 是官方 Alert 的原值。这一档是块与块之间的空，不跟着中文放松 */
-    gap: "calc(var(--space-6) - var(--space-1))",
+const PANEL_TOP = "calc(var(--panel-p) + var(--space-2))";
+const PANEL_SIDE = "var(--panel-p)";
+const PANEL_BOTTOM = "var(--panel-p)";
+/* 14px 是官方 Alert 的原值。这一档是块与块之间的空，不跟着中文放松 */
+const BLOCK_GAP = "calc(var(--space-6) - var(--space-1))";
+
+const DIALOG_SURFACE_STYLE = {
+    paddingBlockStart: PANEL_TOP,
+    paddingInline: PANEL_SIDE,
+    paddingBlockEnd: PANEL_BOTTOM,
+    gap: BLOCK_GAP,
 } as const;
+
+/*
+ * `flush`：面板自己不留白，正文贴满面板的宽，从标题栏下沿到页脚上沿（编辑器型窗口在正文里画贴边的属性带、左栏）。
+ * 留白挪到标题栏与页脚自己身上，所以它们的位置与不 flush 时相同，只有正文这一块变了。
+ */
+const DIALOG_FLUSH_SURFACE_STYLE = {padding: "0", gap: "0"} as const;
+export const DIALOG_FLUSH_HEADER_STYLE = {paddingBlock: `${PANEL_TOP} ${BLOCK_GAP}`, paddingInline: PANEL_SIDE} as const;
+export const DIALOG_FLUSH_FOOTER_STYLE = {paddingBlock: `${BLOCK_GAP} ${PANEL_BOTTOM}`, paddingInline: PANEL_SIDE} as const;
+
+/** 宿主写在面板上的留白：flush 时为零，见上。 */
+export function dialogSurfaceStyle(flush: boolean): Readonly<Record<string, string>> {
+    return flush ? DIALOG_FLUSH_SURFACE_STYLE : DIALOG_SURFACE_STYLE;
+}
 
 /*
  * 按钮平分整行还是右对齐——Apple 自己就是分两档的（官方 macOS 27 UI Kit 实测）：窄的 Alert 两颗按钮平分整行，

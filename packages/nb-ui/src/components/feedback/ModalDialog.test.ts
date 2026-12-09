@@ -200,6 +200,29 @@ describe("ModalDialog（模态）", () => {
         expect(document.body.querySelector("[data-dialog-status]")).toBeNull();
     });
 
+    it("confirmDisabled 只禁用确认按钮：取消照常可点；自定义页脚拿到按钮该不该填满一行", async () => {
+        const wrapper = track(mount(ModalDialog, {
+            props: {open: true, title: "编辑场景", size: "md", showCancel: true, confirmLabel: "保存", confirmDisabled: true},
+            attachTo: document.body,
+        }));
+        await flushPromises();
+        const button = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((element) => element.textContent?.trim() === name)!;
+        expect(button("保存").disabled).toBe(true);
+        expect(button("取消").disabled).toBe(false);
+        button("取消").click();
+        expect(wrapper.emitted("request-close")).toEqual([["cancel"]]);
+
+        const custom = track(mount(ModalDialog, {
+            props: {open: true, title: "选择", size: "sm"},
+            slots: {footer: ({fillsRow}: {fillsRow: boolean}) => h("span", {"data-fills-row": String(fillsRow)})},
+            attachTo: document.body,
+        }));
+        await flushPromises();
+        expect(query("[data-fills-row]").getAttribute("data-fills-row")).toBe("true");
+        await custom.setProps({size: "md"});
+        expect(query("[data-fills-row]").getAttribute("data-fills-row")).toBe("false");
+    });
+
     it("初始焦点：按 initialFocus 找；找不到时聚焦面板；不给时是第一个可聚焦元素", async () => {
         const body = () => [h("button", {"data-a": ""}, "甲"), h("input", {"data-b": ""})];
         const open = async (initialFocus?: string): Promise<void> => {
