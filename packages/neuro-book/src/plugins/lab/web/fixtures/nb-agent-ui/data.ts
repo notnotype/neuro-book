@@ -6,6 +6,7 @@ import type {
     AgentConversationContext,
     AssistantMessageView,
     MessageView,
+    SystemMessageView,
     ToolCallView,
     UserMessageView,
 } from "@notnotype/nb-agent-ui";
@@ -401,3 +402,48 @@ export const toolCallSamples = {
         error: "文件不存在：chapters/99.md",
     },
 } satisfies Record<string, ToolCallView>;
+
+// ─── 插进来的消息（w00032 t49 切片 3）──────────────────────────────────────
+
+/** 插进来的一条消息（`source: "custom"`）；`modelVisible` 缺省按模型看得到。 */
+function inserted(id: string, seconds: number, label: string, text: string, modelVisible?: boolean): SystemMessageView {
+    return {kind: "system", id, timestamp: at(seconds), source: "custom", label, text, ...(modelVisible === undefined ? {} : {modelVisible})};
+}
+
+const NOTE = inserted("i-note", 10, "笔记", "第五章：表铺地址改为北街 12 号。");
+const STATS = inserted("i-stats", 12, "字数统计", "全书 12.4 万字，比昨天多 3,210 字。\n\n| 章 | 字数 | 今天 |\n|---|---:|---:|\n| 第三章 | 8,940 | −412 |\n| 第四章 | 7,210 | +96 |\n| 第五章 | 6,320 | +3,526 |\n\n第五章已超过本卷平均长度（6,100 字）。", false);
+const BARE = inserted("i-bare", 14, "大纲检查 · checked", "");
+const RECEIPT = inserted("i-receipt", 64, "后台任务 · 核对年表", "子代理「年表」已完成：第三章与年表一致；第五章“三年前”应为“四年前”。", true);
+
+/** 两轮之间：一条模型看得到的笔记、一条只给用户看的长统计、一条正文为空的，连着摆。 */
+export const insertedBetweenMessages: MessageView[] = [...firstTurn, NOTE, STATS, BARE, ...secondTurn];
+
+/** 一轮中间：第二轮在第 6 次请求之后被后台任务的回执拆开，前一组收起、后一组续接。 */
+export const insertedSplitMessages: MessageView[] = [
+    ...firstTurn,
+    ...secondTurn.slice(0, secondTurn.findIndex((message) => message.id === "a6") + 1),
+    RECEIPT,
+    ...secondTurn.slice(secondTurn.findIndex((message) => message.id === "a6") + 1),
+];
+
+/** 运行中：最新一项是插进来的消息，它后面模型还没开口。 */
+export const insertedRunningMessages: MessageView[] = [...firstTurn, user("u-run", 100, "再核对一遍年表。"), inserted("i-run", 104, "后台任务 · 核对年表", "子代理「年表」已完成：第五章“三年前”应为“四年前”。", true)];
+export const insertedRunningNow = at(106);
+
+/** 英文界面：标签与正文都是英文。 */
+export const insertedEnglishMessages: MessageView[] = [
+    ...firstTurn,
+    inserted("e-note", 10, "Note", "Chapter 5: the watch shop moves to 12 North Street."),
+    inserted("e-stats", 12, "Word count", "124k words in total, 3,210 more than yesterday.\n\n| Chapter | Words | Today |\n|---|---:|---:|\n| Chapter 3 | 8,940 | −412 |\n| Chapter 5 | 6,320 | +3,526 |", false),
+];
+
+/** 单独挂载一条（组件场景）。 */
+export const insertedEntrySamples = {
+    visible: NOTE,
+    hidden: STATS,
+    empty: BARE,
+    hiddenEmpty: inserted("i-hidden-empty", 16, "已清理缓存", "", false),
+    long: inserted("i-long", 18, "章节检查报告", `${Array.from({length: 8}, (_, index) => `第 ${String(index + 1)} 条：第${String(index + 3)}章的时间线与年表对不上，请核对“三年前”“四年前”这类相对说法。`).join("\n\n")}`),
+    longLabel: inserted("i-long-label", 20, "后台任务 · 核对第三章到第六章的人物称谓与年表之间不一致的地方并给出修改建议", "已完成。", false),
+    english: inserted("i-en", 22, "Word count", "124k words in total, 3,210 more than yesterday, and chapter 5 now runs past the volume average of 6,100 words.", false),
+};
