@@ -3,7 +3,7 @@
  *
  * 规则以 Spec「分轮视图」为准，核心是按注意力分三层：
  * - 常显层：Agent 说出的 content、人机交互控件（渲染器 `presentation: "node"`）、
- *   信息条目（系统提醒、自定义消息）、分隔线、steer、错误。
+ *   信息条目（系统提醒）、分隔线、steer、错误。
  * - 思维链：思考、普通工具调用、系统提示词。两个常显条目之间的思维链合成一条，默认折叠。
  * - 汇总层：本轮改动的文件与用量，放在轮末。
  *
@@ -13,6 +13,9 @@
  *
  * 轮次从一条普通用户消息开始，到下一条普通用户消息之前结束；steer 不开启新轮次。
  * 最终回复是本轮最后一条正文非空、自身不调用工具、且其后再无工具调用的 assistant 消息。
+ *
+ * 插进来的消息（`source: "custom"` 的系统消息，docs/specs/ui/agent-conversation-view.md“分轮视图”）不属于任何一轮的过程：
+ * 切组时它自成一组，插在一轮中间时把那一轮在它的位置拆成两组（见 `splitIntoTurnGroups`）。每一组各自整理、各自收起、各自汇总。
  */
 import type {Text} from "@notnotype/nb-ui/text";
 
@@ -163,6 +166,17 @@ export type ConversationTurn = {
     outcomeStart: number;
     /** 可以整轮收起：轮次已结束且有过程。收起时只露出结果，过程收成一行摘要。 */
     foldable: boolean;
+    /**
+     * 这一组是一条插进来的消息（`source: "custom"`）：整组只有它，`blocks` 等都是空的，视图画成信息条目。它夹在两轮之间，
+     * 或把一轮在它的位置拆开的前后两组之间；`id` 就是这条消息的 id。运行中的最新一组是它时，`status` 随运行状态
+     * （消息之后模型还没开口，视图仍要有“正在回复”的位置）。
+     */
+    inserted: SystemMessageView | null;
+    /**
+     * 这一组接着前一组（被插进来的消息拆开的同一轮的后一组）：没有用户消息，却不是对话开头的开场组。视图在它上面重新出一次助手的
+     * 角色行；用时、操作次数与轮末汇总只算这一组自己。
+     */
+    continued: boolean;
 };
 
 /** 最终回复与成功的结果节点：一轮的答案。错误另算，它也是结果，但不当作“结果所在的消息”。 */
@@ -228,12 +242,23 @@ export function reuseTurnGroups(previous: readonly MessageView[][], next: Messag
     });
 }
 
-/** 按轮次边界切分；每组第一条要么是普通用户消息，要么是开场或开头不完整的内容。 */
+/** 插进来的消息：切组时自成一组（`buildTurn` 的 `inserted`）。 */
+function isInserted(message: MessageView): message is SystemMessageView {
+    return message.kind === "system" && message.source === "custom";
+}
+
+/**
+ * 按轮次边界切分；每组第一条要么是普通用户消息，要么是开场或开头不完整的内容，要么是插进来的消息，
+ * 要么是被它拆开的一轮的后一组（`buildTurn` 的 `continued`）。
+ *
+ * 插进来的消息各自成一组；它之后的非用户消息另起一组接着前面的轮次，所以连着几条插进来的消息之间不会有空组，
+ * 插在一轮开头（用户消息之后）或末尾时也不会多出内容为空的前一组或后一组。
+ */
 export function splitIntoTurnGroups(messages: readonly MessageView[]): MessageView[][] {
     const groups: MessageView[][] = [];
     for (const message of messages) {
         const current = groups.at(-1);
-        if ((message.kind === "user" && message.intent === "normal") || current === undefined) {
+        if ((message.kind === "user" && message.intent === "normal") || isInserted(message) || current === undefined || isInserted(current[0]!)) {
             groups.push([message]);
         } else {
             current.push(message);
@@ -263,6 +288,7 @@ type TurnContext = TurnEnvironment & TurnPosition;
 export function buildTurn(group: readonly MessageView[], environment: TurnEnvironment, position: TurnPosition): ConversationTurn {
     const context: TurnContext = {...environment, ...position};
     const head = group[0]!;
+    if (isInserted(head)) return buildInserted(head, context);
     const user = head.kind === "user" && head.intent === "normal" ? head : null;
     const body = user === null ? group : group.slice(1);
     const finalReply = findFinalReply(body);
@@ -295,6 +321,36 @@ export function buildTurn(group: readonly MessageView[], environment: TurnEnviro
         changedFiles: collectChangedFiles(tools, context.registry),
         outcomeStart,
         foldable: finished && outcomeStart > 0,
+        inserted: null,
+        // 非开头的组只有被插进来的消息拆开的后一组没有用户消息。
+        continued: user === null && !context.isFirst,
+    };
+}
+
+/**
+ * 一条插进来的消息单独成的一组。状态照常按这一组是不是最新、运行在不在跑算：它是运行中最新的一组时，模型还没在它之后开口，
+ * 视图在它下面留出“正在回复”的位置；模型一开口，后面的内容是另一组（`continued`），这一组随即不再是最新、回到已结束。
+ */
+function buildInserted(message: SystemMessageView, context: TurnContext): ConversationTurn {
+    const status = resolveStatus([], context);
+    return {
+        id: message.id,
+        user: null,
+        truncatedStart: false,
+        leading: [],
+        blocks: [],
+        trailing: [],
+        processDividers: [],
+        finalReply: null,
+        outcomeMessage: null,
+        outcomeCallId: null,
+        status,
+        metrics: computeMetrics([message], [], new Set(), status, false, context.now, context.registry),
+        changedFiles: [],
+        outcomeStart: 0,
+        foldable: false,
+        inserted: message,
+        continued: false,
     };
 }
 
@@ -370,6 +426,7 @@ function buildBlocks(
                 if (message.source === "prompt") {
                     chain.push({kind: "prompt", id: message.id, message});
                 } else {
+                    // 经 `splitIntoTurnGroups` 切出的组里，插进来的消息（custom）只会是组首、由 `buildInserted` 接走，到不了这里。
                     flush();
                     blocks.push(isDividerSource(message)
                         ? {kind: "divider", id: message.id, message}

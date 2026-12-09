@@ -4,6 +4,11 @@ import {createAgentViewRegistry} from "./registry";
 import {builtinToolRenderers} from "./builtin-tools";
 import {agentRef} from "./text";
 import {describeChildren} from "./process-summary";
+import {createKernelTranscript} from "./kernel-transcript";
+import {conv, defineExtension} from "@notnotype/nb-harness/kernel";
+import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
+import type {TestSession} from "@notnotype/nb-harness/kernel/testing";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {assignTurnKeys, buildTurns, childFiles, defaultTurnExpanded, notableChildren, reuseTurnGroups, splitIntoTurnGroups, type BuildTurnsInput, type ChainBlock, type ConversationTurn, type ToolGroupStep, type TurnBlock} from "./conversation-turns";
 
 const builtinToolsContribution = {source: "builtin:tools", tools: builtinToolRenderers};
@@ -123,13 +128,13 @@ describe("buildTurns 三层", () => {
         expect(turns[0]!.blocks.filter((block) => block.kind === "node").map((block) => block.id)).toEqual(["t1", "wf1", "q1"]);
     });
 
-    it("系统提醒与自定义消息常显为信息条目，压缩为分隔线；提问回答后仍在同一轮", () => {
+    it("系统提醒常显为信息条目，压缩为分隔线；提问回答后仍在同一轮", () => {
         const turns = buildTurns(input([
             user("u1", "a"),
             assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}),
             {kind: "system", id: "rem", timestamp: tick(), source: "reminder", label: "提醒", text: "…"},
             {kind: "system", id: "c1", timestamp: tick(), source: "compaction", label: "上下文已压缩", text: "…"},
-            {kind: "system", id: "x1", timestamp: tick(), source: "custom", label: "插件", text: "…"},
+            {kind: "system", id: "rem2", timestamp: tick(), source: "reminder", label: "提醒", text: "…"},
             assistant("a2", {text: "ok"}),
         ]));
 
@@ -688,5 +693,163 @@ describe("有子调用的调用（Spec“有子调用的调用”，验收场景
         expect(childFiles(call, registry)).toEqual({read: 1, changed: 1});
         expect(describeChildren(3, childFiles(call, registry), false)).toEqual([agentRef("process.children.called", {count: 3}), agentRef("process.files.readChanged", {read: 1, changed: 1, count: 1})]);
         expect(describeChildren(2, {read: 0, changed: 0}, true)).toEqual([agentRef("process.children.calling", {count: 2})]);
+    });
+});
+
+describe("插进来的消息的分轮（Spec“分轮视图”的插进来的消息，agent/conversation.md 输出 70）", () => {
+    const custom = (id: string, patch: Partial<Extract<MessageView, {kind: "system"}>> = {}): MessageView => ({kind: "system", id, timestamp: tick(), source: "custom", label: "插件", text: `正文 ${id}`, modelVisible: true, ...patch});
+    const HOST = {kind: "host" as const, source: {plugin: "lab.jobs", label: "后台任务"}};
+
+    /** 每一组的种类，`turn` 是有用户消息的，`inserted` 是插进来的消息，`continued` 是被拆开的一轮的后一组。 */
+    function kinds(turns: readonly ConversationTurn[]): string[] {
+        return turns.map((turn) => (turn.inserted !== null ? "inserted" : turn.continued ? "continued" : "turn"));
+    }
+
+    /** 真内核写出的日志经适配器得到的消息，与浏览器看到的一致。 */
+    async function messagesOf(session: TestSession): Promise<MessageView[]> {
+        const transcript = createKernelTranscript({toolName: (name) => name.slice(name.lastIndexOf(".") + 1)});
+        transcript.applySnapshot(await session.raw.snapshot());
+        transcript.applyPath(await session.raw.path());
+        expect(transcript.problems()).toEqual([]);
+        return [...transcript.messages()];
+    }
+
+    it("两轮之间：单独一项夹在两轮之间，前后两轮不受影响（真实内核：斜杠命令写的事件）", async () => {
+        const extension = defineExtension({
+            id: "lab.shown",
+            events: {answered: conv({display: {label: "命令结果"}})},
+            slashCommands: [{name: "ask", description: "ask", run: (args: string, ctx: {emit: (name: string, data: unknown) => void}) => ctx.emit("answered", {text: `答：${args}`})}],
+        } as never);
+        await using session = await createTestSession({extensions: [{extension, plugin: "lab"}]});
+        session.model.script("第一轮的回答", "第二轮的回答");
+        await session.say("问一");
+        expect((await session.raw.runSlashCommand({commandId: "slash-1", name: "ask", argsText: "天气"})).ok).toBe(true);
+        await session.say("问二");
+
+        const turns = buildTurns(input(await messagesOf(session)));
+        expect(kinds(turns)).toEqual(["turn", "inserted", "turn"]);
+        expect(turns[1]).toMatchObject({inserted: {label: "命令结果", text: "答：天气", modelVisible: true}, user: null, blocks: [], foldable: false, status: "done"});
+        expect(turns[0]!.finalReply?.text).toBe("第一轮的回答");
+        expect(turns[2]!.finalReply?.text).toBe("第二轮的回答");
+        expect(turns.map((turn) => turn.continued)).toEqual([false, false, false]);
+    });
+
+    it("一轮中间：在它的位置拆成两组，前一组可单独收起、摘要只算前一组的操作，后一组带续接标记（真实内核：工具执行中到的宿主提醒）", async () => {
+        await using session = await createTestSession({tools: [{id: "lab.step", execute: async () => {
+            const sent = await session.raw.as(HOST).notice({commandId: "mid-notice", text: "后台任务结束了"});
+            if (!sent.ok) throw new Error(sent.code);
+            return "做完一步";
+        }}]});
+        session.model.script({tools: [{tool: "lab.step"}]}, "全部完成");
+        await session.say("开工");
+
+        const turns = buildTurns(input(await messagesOf(session)));
+        expect(kinds(turns)).toEqual(["turn", "inserted", "continued"]);
+        const [before, inserted, after] = turns as [ConversationTurn, ConversationTurn, ConversationTurn];
+        expect(inserted.inserted).toMatchObject({source: "custom", text: "后台任务结束了", modelVisible: true});
+        // 前一组：只有一次操作，收起时是一行摘要；它之前没有最后的文字，所以没有结果。
+        expect(before.user?.blocks).toEqual([{kind: "text", text: "开工"}]);
+        expect(before.metrics).toMatchObject({steps: 1, requests: 1});
+        expect(before.foldable).toBe(true);
+        expect(before.finalReply).toBeNull();
+        // 后一组：没有用户消息，不计前一组的操作，最终回复在这里。
+        expect(after).toMatchObject({user: null, continued: true, foldable: false, metrics: {steps: 0, requests: 1}});
+        expect(after.finalReply?.text).toBe("全部完成");
+        expect(after.id).toBe(after.finalReply!.id);
+    });
+
+    it("一轮中间：前一组以它之前最后的文字为结果，可以单独收起（真实内核：回复完之后宿主提醒唤醒新一次运行）", async () => {
+        await using session = await createTestSession({tools: [{id: "lab.step", execute: () => "做完一步"}]});
+        session.model.script({tools: [{tool: "lab.step"}]}, "第一段完成", "收到回执，继续");
+        await session.say("开工");
+        const sent = await session.raw.as(HOST).notice({commandId: "wake-notice", text: "后台任务结束了", wake: true});
+        if (!sent.ok) throw new Error(sent.code);
+        await waitUntil("宿主提醒唤醒的运行回复完", async () => ((await session.eventsOf("assistant")).length >= 3 ? true : null));
+
+        const turns = buildTurns(input(await messagesOf(session)));
+        expect(kinds(turns)).toEqual(["turn", "inserted", "continued"]);
+        const [before, , after] = turns as [ConversationTurn, ConversationTurn, ConversationTurn];
+        expect(before.finalReply?.text).toBe("第一段完成");
+        expect(before.foldable).toBe(true);
+        expect(before.outcomeStart).toBe(1);
+        expect(before.metrics.steps).toBe(1);
+        expect(after.finalReply?.text).toBe("收到回执，继续");
+        expect(after.metrics.steps).toBe(0);
+    });
+
+    it("空对话：没有消息没有轮次；只有一条插进来的消息时只有它一项", () => {
+        expect(buildTurns(input([]))).toEqual([]);
+        const turns = buildTurns(input([custom("x1")]));
+        expect(kinds(turns)).toEqual(["inserted"]);
+        expect(turns[0]).toMatchObject({truncatedStart: false, continued: false, leading: []});
+    });
+
+    it("连着几条插进来的消息各是一项，之间与前后都不产生空组", () => {
+        const turns = buildTurns(input([
+            user("u1", "a"),
+            assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}),
+            custom("x1"), custom("x2"), custom("x3"),
+            assistant("a2", {text: "好"}),
+        ]));
+        expect(kinds(turns)).toEqual(["turn", "inserted", "inserted", "inserted", "continued"]);
+        expect(turns.map((turn) => turn.id)).toEqual(["u1", "x1", "x2", "x3", "a2"]);
+        for (const turn of turns) expect(turn.user !== null || turn.inserted !== null || turn.blocks.length > 0).toBe(true);
+    });
+
+    it("在一轮开头（用户消息之后）或末尾：不产生空的后一组或空的前一组", () => {
+        const atStart = buildTurns(input([user("u1", "a"), custom("x1"), assistant("a1", {text: "好"})]));
+        expect(kinds(atStart)).toEqual(["turn", "inserted", "continued"]);
+        expect(atStart[0]!.blocks).toEqual([]);
+        expect(atStart[0]!.foldable).toBe(false);
+        const atEnd = buildTurns(input([user("u1", "a"), assistant("a1", {text: "好"}), custom("x1")]));
+        expect(kinds(atEnd)).toEqual(["turn", "inserted"]);
+        expect(atEnd[0]!.finalReply?.id).toBe("a1");
+        const atEndThenNext = buildTurns(input([user("u1", "a"), assistant("a1", {text: "好"}), custom("x1"), user("u2", "b")]));
+        expect(kinds(atEndThenNext)).toEqual(["turn", "inserted", "turn"]);
+    });
+
+    it("运行中的轮被拆：前一组已经结束、可以收起，运行中的是后一组，不可收起", () => {
+        const turns = buildTurns(input([
+            user("u1", "a"),
+            assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}),
+            custom("x1"),
+            assistant("a2", {toolCalls: [tool("r2", "read", {path: "b.md"}, "running")]}),
+        ], running));
+        expect(kinds(turns)).toEqual(["turn", "inserted", "continued"]);
+        expect(turns.map((turn) => turn.status)).toEqual(["done", "done", "running"]);
+        expect(turns.map((turn) => turn.foldable)).toEqual([true, false, false]);
+        // 等待回答的轮次同样只让最新的一组不收起。
+        const waiting = buildTurns(input([user("u1", "a"), assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}), custom("x1"), assistant("a2", {toolCalls: [tool("q", "read", {path: "b.md"}, "running")]})], {run: {status: "waiting", phase: ""}}));
+        expect(waiting.map((turn) => [turn.status, turn.foldable])).toEqual([["done", true], ["done", false], ["waiting", false]]);
+    });
+
+    it("运行中最新的一项就是插进来的消息：它带运行状态，让视图在它之后留出“正在回复”的位置", () => {
+        const turns = buildTurns(input([user("u1", "a"), assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}), custom("x1")], running));
+        expect(turns.map((turn) => turn.status)).toEqual(["done", "running"]);
+        expect(turns[1]!.inserted?.id).toBe("x1");
+    });
+
+    it("系统提醒不拆轮，仍收在过程里、算进这一轮的过程", () => {
+        const turns = buildTurns(input([
+            user("u1", "a"),
+            assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}),
+            {kind: "system", id: "rem", timestamp: tick(), source: "reminder", label: "提醒", text: "…"},
+            assistant("a2", {toolCalls: [tool("r2", "read", {path: "b.md"})]}),
+            assistant("a3", {text: "完成"}),
+        ]));
+        expect(kinds(turns)).toEqual(["turn"]);
+        expect(shape(turns[0]!)).toEqual(["chain(tool)", "notice", "chain(tool)", "reply"]);
+        expect(turns[0]!.blocks.filter((block) => block.kind === "notice")).toHaveLength(1);
+        expect(turns[0]!.metrics.steps).toBe(2);
+        expect(turns[0]!.foldable).toBe(true);
+    });
+
+    it("插进来的消息出现在已有的轮次之后：已有的轮次沿用上一次切出的数组，它自己是新的一组", () => {
+        const messages = [user("u1", "a"), assistant("a1", {text: "好"}), user("u2", "b")];
+        const before = splitIntoTurnGroups(messages);
+        const withInserted = splitIntoTurnGroups([...messages.slice(0, 2), custom("x1"), messages[2]!]);
+        // 第一轮在它之后才插进来消息：第一轮的消息逐条相同，沿用上一次的数组。
+        expect(reuseTurnGroups(before, withInserted)[0]).toBe(before[0]);
+        expect(withInserted.map((group) => group.map((message) => message.id))).toEqual([["u1", "a1"], ["x1"], ["u2"]]);
     });
 });

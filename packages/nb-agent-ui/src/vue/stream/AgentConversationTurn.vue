@@ -9,7 +9,7 @@ import type {
     UserMessageView,
 } from "../../types";
 import {visibleEntries, type AgentViewRegistry, type RoleEntry} from "../../registry";
-import {buildTurn, defaultTurnExpanded} from "../../conversation-turns";
+import {buildTurn, defaultTurnExpanded, type TurnBlock} from "../../conversation-turns";
 import AgentChainSummary from "./AgentChainSummary.vue";
 import AgentDeliveryNotice from "./AgentDeliveryNotice.vue";
 import AgentFileChanges from "./AgentFileChanges.vue";
@@ -58,6 +58,12 @@ const turn = computed(() => buildTurn(props.messages, {
 
 /** 运行中逐步展开：只对运行中与等待回答的这一轮生效，结束后回到默认折叠。 */
 const live = computed(() => props.processDisclosure === "live" && (turn.value.status === "running" || turn.value.status === "waiting"));
+
+/**
+ * 插进来的消息（`turn.inserted`）先按信息条目画出，样式还是收在过程里的提醒那一行；它自己的画法（卡片正文、“仅你可见”）是后面的切片。
+ * 它不在 `blocks` 里，所以不受整轮收起管。
+ */
+const insertedBlock = computed<TurnBlock | null>(() => turn.value.inserted === null ? null : {kind: "notice", id: turn.value.inserted.id, message: turn.value.inserted});
 
 const hasAssistantSide = computed(() => turn.value.blocks.length > 0 || turn.value.status !== "done");
 
@@ -227,6 +233,17 @@ function bare(message: UserMessageView): boolean {
             v-for="block in turn.leading"
             :key="block.id"
             :block="block"
+            :ctx="props.ctx"
+            :services="props.services"
+            :registry="props.registry"
+            :turn-status="turn.status"
+            :last="false"
+            @action="emit('action', $event)"
+        />
+
+        <AgentTurnBlock
+            v-if="insertedBlock"
+            :block="insertedBlock"
             :ctx="props.ctx"
             :services="props.services"
             :registry="props.registry"
