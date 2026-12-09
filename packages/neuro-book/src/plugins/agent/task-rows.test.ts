@@ -182,14 +182,13 @@ describe("后台任务的行：结束、归属与大小（jobs.md 输出 20）",
         expect(groupOf(ok(await tasks.rows(ALL)), child)).toBeUndefined();
     });
 
-    test("进展很长而不含控制字符（2000 个汉字）：这一行照样列出，进展按编码后的大小裁短、末尾加省略号", async () => {
+    test("进展按编码后的大小裁短，不靠去控制字符：最后一行是 750 个双引号（JSON 里各占 2 字节），进展写出来不超过 900 字节、末尾加省略号", async () => {
         const {parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
-        const long = "长".repeat(2000);
-        await turn(parent, "跑", [{tool: "shell", args: {command: `echo ${long}; sleep 30`, async: true}}, "好"]);
-        const group = await waitGroup(tasks, parent.id, "带着最后一行", (next) => next.rows.some((row) => typeof row.message === "string" && row.message.startsWith("长")));
+        await turn(parent, "跑", [{tool: "shell", args: {command: "printf '\"%.0s' $(seq 1 750); echo; sleep 30", async: true}}, "好"]);
+        const group = await waitGroup(tasks, parent.id, "带着最后一行", (next) => next.rows.some((row) => typeof row.message === "string" && row.message.startsWith("\"")));
         const message = group.rows[0]!.message as string;
         expect(message.endsWith("…")).toBe(true);
-        expect(message.length).toBeLessThan(long.length);
+        expect(message.startsWith("\"\"\"")).toBe(true);
         expect(Buffer.byteLength(JSON.stringify(message), "utf8")).toBeLessThanOrEqual(900);
         expect(ok(await tasks.stop({key: group.rows[0]!.key}))).toEqual({outcome: "accepted"});
     });
