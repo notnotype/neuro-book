@@ -23,9 +23,10 @@ import type {RunningWorkReport} from "nbook/shared/running-work";
 import {codeText, isRemoteFailureCode, remoteFailureText} from "nbook/web/failure-text";
 
 import {builtinPluginTextKey} from "../../shared/builtin-names";
-import type {InstallPreview, PluginFailureCode, PluginListEntry, PluginListItem, PluginProblem, PluginsRegistry, RestartAvailability} from "../../shared/contracts";
+import type {InstallPreview, PluginFailureCode, PluginListEntry, PluginListItem, PluginMarkets, PluginProblem, PluginsRegistry, RestartAvailability} from "../../shared/contracts";
 import {COLLECT_OPTIONS, pathCollision, pluginFolderProblem} from "../folder-upload";
 import type {FolderUploadClient, UploadFailureCode} from "../folder-upload";
+import {MARKET_SELECTION, useMarkets} from "../market-state";
 import {needsAttention, pluginIconOf, sourceFailureText, statusViewOf, updatableVersion} from "../plugin-status";
 import type {StatusView} from "../plugin-status";
 import {pluginsText, usePluginsText} from "../text";
@@ -34,13 +35,17 @@ import PluginConfirmDialog from "./PluginConfirmDialog.vue";
 import PluginDetail from "./PluginDetail.vue";
 import type {ProblemLine} from "./PluginDetail.vue";
 import PluginInstallDialog from "./PluginInstallDialog.vue";
+import PluginMarketPage from "./PluginMarketPage.vue";
 import type {InstallProblem} from "./PluginInstallDialog.vue";
+import type {MarketSearchItem} from "nbook/plugin-platform/shared/market-types";
 import PluginsRail from "./PluginsRail.vue";
 
 defineOptions({name: "PluginsPage"});
 
 const props = defineProps<{
     registry: PluginsRegistry;
+    /** 插件市场的客户端：市场页的市场源、浏览与搜索。 */
+    markets: PluginMarkets;
     /** 只用来按语言连接列表与写时间（`Intl`）；文字经注入的翻译端口取，由宿主从同一个语言来源传。 */
     locale: DisplayLocale;
     /** 本窗口的插件问题与变化通知；拿不到时（Lab、测试）只显示服务端给的问题。 */
@@ -150,6 +155,8 @@ interface Queued {
     readonly flow: "install" | "update" | "update-all";
     /** `stage` 解析来源时交回的一句话（例如本机路径盖住了 `o/r` 的写法）；不论哪种来源，写在确认框的来源一行下面。没有为空串。 */
     readonly hint?: string;
+    /** 从市场页发起：装完留在市场页（不跳去选中那个插件），并重查结果里的“已安装”。 */
+    readonly fromMarket?: boolean;
 }
 // 对话框的开合与内容分开：关闭时内容留到下一次打开再换，淡出动画里不会先变成空壳。
 const confirmOpen = ref(false);
@@ -251,8 +258,8 @@ function problemLine(problem: PluginProblem): ProblemLine {
 // ---- 分组与状态 ----
 const thirdParty = computed(() => items.value.filter((item) => item.source === "third-party"));
 const builtin = computed(() => items.value.filter((item) => item.source === "builtin"));
-const statuses = computed<ReadonlyMap<string, StatusView>>(() => new Map(items.value.map((item) => [item.id, statusViewOf(text, item, problemsOf(item).length)])));
-/** 需处理：有问题或有可更新版本的第三方插件；它们在“第三方”里也各有一行（同一插件两处出现，是快捷入口）。 */
+const statuses = computed<ReadonlyMap<string, StatusView>>(() => new Map(items.value.map((item) => [item.id, statusViewOf(text, item, problemsOf(item).length, {marketNameOf: market.nameOfKey, join})])));
+/** 需处理：被封禁、有问题或有可更新版本的第三方插件；它们在“第三方”里也各有一行（同一插件两处出现，是快捷入口）。 */
 const attention = computed(() => thirdParty.value.filter((item) => needsAttention(item, problemsOf(item).length)));
 const updatableIds = computed(() => thirdParty.value.filter((item) => updatableVersion(item) !== null).map((item) => item.id));
 const checkedAtText = computed(() => (checkedAt.value === null ? text("rail.neverChecked") : text("rail.checkedAt", {time: timeText(checkedAt.value)})));
@@ -266,7 +273,7 @@ const current = computed(() => items.value.find((item) => item.id === currentId.
 const updatingId = computed(() => (busy.value?.startsWith("update:") === true ? busy.value.slice("update:".length) : null));
 
 const PICKER_TONE = {accent: "accent", danger: "danger", warning: "warning", neutral: undefined} as const;
-const pickerOptions = computed<SelectOption[]>(() => [...thirdParty.value, ...builtin.value].map((item) => {
+const pickerOptions = computed<SelectOption[]>(() => [{value: MARKET_SELECTION, label: text("rail.market"), iconClass: "i-lucide-store"}, ...[...thirdParty.value, ...builtin.value].map((item) => {
     const primary = statuses.value.get(item.id)?.primary ?? null;
     const tone = primary === null ? undefined : PICKER_TONE[primary.tone];
     return {
@@ -275,19 +282,21 @@ const pickerOptions = computed<SelectOption[]>(() => [...thirdParty.value, ...bu
         ...(primary === null ? {} : {description: primary.text}),
         ...(tone === undefined ? {iconClass: pluginIconOf(item)} : {tone}),
     };
-}));
+})]);
 
 // ---- 失败的文字 ----
 /** 失败码的一句原因：路由码取宿主目录，业务码与来源码取本插件目录，都不是时是宿主的未知码文案。 */
 function reasonOf(code: string, detail?: unknown): string {
     if (isRemoteFailureCode(code)) return port.t(remoteFailureText(code));
     if (Object.hasOwn(FAILURE_KEYS, code)) return port.t(codeText(pluginsText, FAILURE_KEYS, code));
+    // 添加与移除市场自己的两个失败码（不是来源失败码，取不到来源时也不会走到这里）。
+    if (code === "market-exists" || code === "market-official") return text(`stageErrors.${code}`);
     const retryAt = typeof detail === "object" && detail !== null && "retryAt" in detail && typeof detail.retryAt === "string" ? Date.parse(detail.retryAt) : Number.NaN;
     const sourceText = sourceFailureText(text, code, Number.isNaN(retryAt) ? null : timeText(retryAt));
     return sourceText ?? port.t(codeText(pluginsText, FAILURE_KEYS, code));
 }
 /** 列不列服务端详情：本插件的码只在能补充时列，路由码不列，不认识的码列。 */
-const listsDetail = (code: string): boolean => (DETAIL_CODES.has(code) ? true : !(Object.hasOwn(FAILURE_KEYS, code) || isRemoteFailureCode(code) || sourceFailureText(text, code) !== null));
+const listsDetail = (code: string): boolean => (DETAIL_CODES.has(code) ? true : !(Object.hasOwn(FAILURE_KEYS, code) || isRemoteFailureCode(code) || code === "market-exists" || code === "market-official" || sourceFailureText(text, code) !== null));
 
 function detailOf(failure: Failure): {readonly detail: string; readonly problems: ReadonlyArray<string>} {
     const detail = failure.detail;
@@ -377,7 +386,7 @@ async function retry(): Promise<void> {
  */
 function keepSelection(before: ReadonlyArray<PluginListEntry>): void {
     const now = items.value;
-    if (now.some((item) => item.id === selected.value)) return;
+    if (selected.value === MARKET_SELECTION || now.some((item) => item.id === selected.value)) return;
     const survivors = new Set(now.map((item) => item.id));
     const gone = selected.value;
     const among = before.filter((item) => item.id === gone || survivors.has(item.id));
@@ -399,6 +408,33 @@ function focusComponent(component: {$el?: Element} | null): void {
 
 function select(id: string): void {
     selected.value = id;
+    // 打开市场页时重查一次结果：别处装、卸、更新过插件之后，结果里的“已安装”要跟着变（搜索只读本地缓存，不联网）。
+    if (id === MARKET_SELECTION) void market.reloadResults();
+}
+
+// ---- 市场 ----
+const marketOpen = computed(() => selected.value === MARKET_SELECTION);
+/** 正在取得的那个市场结果（`<市场 key>:<插件 id>`）：它的按钮显示进行中。 */
+const marketStaging = ref<string | null>(null);
+const market = useMarkets({
+    client: props.markets,
+    text,
+    reasonOf,
+    onFailure: (failure) => void report(failure),
+    onStart: () => {
+        problem.value = null;
+    },
+    onChanged: () => void refresh(),
+});
+const {sources: marketSources, warning: marketWarning, loadState: marketLoadState, loadFailure: marketLoadFailure, refreshing: marketRefreshing, justUpdated: marketJustUpdated, query: marketQuery, scope: marketScope, items: marketItems, total: marketTotal, searchState: marketSearchState, searchFailure: marketSearchFailure, searchedQuery: marketSearchedQuery} = market;
+/** 市场页的写按钮停用：市场自己的写操作或页面的写操作在进行。 */
+const marketBlocked = computed(() => working.value || market.writing.value);
+/** 左栏“市场”项的数字：可用市场里的插件总数；市场列表还没读到时不画。 */
+const marketCount = computed(() => (marketLoadState.value === "ready" ? market.pluginTotal.value : null));
+
+async function retryMarkets(): Promise<void> {
+    marketLoadState.value = "loading";
+    await market.load();
 }
 
 // ---- 安装 ----
@@ -450,10 +486,7 @@ function onInstallClosed(): void {
     openConfirm(queued);
 }
 
-/**
- * 提交来源：先 `stage`（本地路径原样，远程来源取到暂存区），再对暂存的上传或路径 `inspect`，成功就打开确认框。获取可以取消
- * （`stageAbort`）：取消后已暂存的上传删掉，输入框保留文字。
- */
+/** 提交安装对话框里的来源。 */
 async function submitSource(): Promise<void> {
     if (working.value) return;
     const source = path.value.trim();
@@ -461,14 +494,34 @@ async function submitSource(): Promise<void> {
         installDialog.value?.focusInput();
         return;
     }
+    await stageAndPreview(source, null);
+}
+
+/**
+ * 从市场页点“安装”或“更新到”：来源写成 `<市场 key>:<插件 id>`，与命令行同一个写法，之后与别的来源同一个确认框。
+ * 失败写在页面的失败说明区（安装对话框没开着）。
+ */
+async function installFromMarket(item: MarketSearchItem): Promise<void> {
+    if (working.value || market.writing.value) return;
+    await stageAndPreview(`${item.market.key}:${item.id}`, `${item.market.key}:${item.id}`);
+}
+
+/**
+ * 先 `stage`（本地路径原样，远程来源取到暂存区），再对暂存的上传或路径 `inspect`，成功就打开确认框。获取可以取消
+ * （`stageAbort`）：取消后已暂存的上传删掉，输入框保留文字。`fromMarket` 是市场结果的标识（`<市场 key>:<插件 id>`），
+ * 给了就让那个结果的按钮转圈，不动安装对话框。
+ */
+async function stageAndPreview(source: string, fromMarket: string | null): Promise<void> {
     problem.value = null;
     busy.value = "stage";
-    staging.value = true;
+    if (fromMarket === null) staging.value = true;
+    else marketStaging.value = fromMarket;
     const abort = new AbortController();
     stageAbort = abort;
     const finish = (): void => {
         if (stageAbort === abort) stageAbort = null;
         staging.value = false;
+        marketStaging.value = null;
         busy.value = null;
     };
     const staged = await props.registry.stage({source}, {signal: abort.signal});
@@ -494,7 +547,7 @@ async function submitSource(): Promise<void> {
         await report(inspected, upload === undefined ? "path" : "upload");
         return;
     }
-    queueConfirm({preview: inspected.value, flow: "install", hint, source: upload !== undefined ? {kind: "upload", id: upload, note: ""} : {kind: "path", path: staged.value.path!}});
+    queueConfirm({preview: inspected.value, flow: "install", hint, ...(fromMarket === null ? {} : {fromMarket: true}), source: upload !== undefined ? {kind: "upload", id: upload, note: ""} : {kind: "path", path: staged.value.path!}});
 }
 
 function cancelStage(): void {
@@ -522,8 +575,9 @@ async function runConfirm(): Promise<void> {
         return;
     }
     problem.value = null;
-    if (queued.flow === "install") path.value = "";
+    if (queued.flow === "install" && queued.fromMarket !== true) path.value = "";
     await refresh();
+    if (queued.fromMarket === true) void market.reloadResults();
     confirmOutcome = "installed";
     confirmOpen.value = false;
     busy.value = null;
@@ -540,7 +594,7 @@ async function onConfirmClosed(): Promise<void> {
     const queued = confirm.value;
     if (queued === null) return;
     const installed = confirmOutcome === "installed";
-    if (installed) select(queued.preview.id);
+    if (installed && queued.fromMarket !== true) select(queued.preview.id);
     if (queued.flow === "update-all") {
         if (installed) {
             allDone += 1;
@@ -1000,6 +1054,7 @@ function focusRestartStatus(): void {
 
 onMounted(() => {
     void refresh();
+    void market.load();
     window.addEventListener("dragover", onWindowDragOver);
     window.addEventListener("dragleave", onWindowDragLeave);
     window.addEventListener("drop", onWindowDrop);
@@ -1012,6 +1067,7 @@ onBeforeUnmount(() => {
     window.removeEventListener("drop", onWindowDrop);
     window.removeEventListener("pagehide", leavePage);
     disposed = true;
+    market.dispose();
     stageAbort?.abort();
     uploadAbort?.abort();
     updateAbort.abort();
@@ -1046,6 +1102,8 @@ onBeforeUnmount(() => {
                 :statuses="statuses"
                 :name-of="displayNameOf"
                 :current="currentId"
+                :market-selected="marketOpen"
+                :market-count="marketCount"
                 :updatable-count="updatableIds.length"
                 :checked-at-text="checkedAtText"
                 :checking="busy === 'check'"
@@ -1053,6 +1111,7 @@ onBeforeUnmount(() => {
                 :updating-id="updatingId"
                 :busy="working"
                 @select="select"
+                @select-market="select(MARKET_SELECTION)"
                 @install="openInstall"
                 @check-updates="checkUpdates"
                 @update-all="updateAll"
@@ -1095,8 +1154,40 @@ onBeforeUnmount(() => {
                         </template>
                     </div>
                     <Transition name="nb-ui-switch" mode="out-in">
+                        <PluginMarketPage
+                            v-if="marketOpen"
+                            key="@market"
+                            v-model:query="marketQuery"
+                            v-model:scope="marketScope"
+                            :sources="marketSources"
+                            :warning="marketWarning"
+                            :load-state="marketLoadState"
+                            :load-failure="marketLoadFailure"
+                            :available-count="market.available.value.length"
+                            :plugin-total="market.pluginTotal.value"
+                            :refreshing="marketRefreshing"
+                            :just-updated="marketJustUpdated"
+                            :blocked="marketBlocked"
+                            :items="marketItems"
+                            :total="marketTotal"
+                            :search-state="marketSearchState"
+                            :search-failure="marketSearchFailure"
+                            :searched-query="marketSearchedQuery"
+                            :staging-id="marketStaging"
+                            :source-name="market.sourceName"
+                            :item-market-name="market.itemMarketName"
+                            :reason-of="reasonOf"
+                            :join="join"
+                            :time-text="timeText"
+                            :add-market="market.add"
+                            :remove-market="market.remove"
+                            @refresh="market.refreshOne"
+                            @toggle-official="market.setOfficialEnabled"
+                            @install="installFromMarket"
+                            @retry="retryMarkets"
+                        />
                         <PluginDetail
-                            v-if="current !== null"
+                            v-else-if="current !== null"
                             :key="current.id"
                             :item="current"
                             :name="displayNameOf(current)"
@@ -1107,6 +1198,8 @@ onBeforeUnmount(() => {
                             :checking="busy === 'check'"
                             :join="join"
                             :time-text="timeText"
+                            :market-name-of="market.nameOfKey"
+                            :origin-market-name="market.nameOfUrl"
                             @toggle="(enabled: boolean) => toggle(current!, enabled)"
                             @pin="(pinned: boolean) => setPinned(current!, pinned)"
                             @uninstall="openUninstall(current!)"

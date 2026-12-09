@@ -668,7 +668,8 @@ describe("封禁通知的浏览器入口（plugin-marketplace 输出 12）", () 
         await waitUntil("发了封禁通知", () => window.entries().length === 1);
         const [entry] = window.entries();
         expect(entry!.tone).toBe("warning");
-        expect(window.text.t(entry!.message)).toBe(`${ID} 已被 official 封禁：有漏洞。下次启动起不再加载。`);
+        // 官方市场在界面上写“官方市场”，不写它的 key。
+        expect(window.text.t(entry!.message)).toBe(`${ID} 已被官方市场封禁：有漏洞。下次启动起不再加载。`);
         expect(window.text.t(entry!.action!.label)).toBe("立即重启");
         await waitUntil("通知已确认", async () => {
             const pending = await opened.registry.notices({});
@@ -677,6 +678,32 @@ describe("封禁通知的浏览器入口（plugin-marketplace 输出 12）", () 
         window.notifications.center.run(entry!.id);
         await waitUntil("请求了重启", () => requests.length === 1);
         expect(requests).toEqual([false]);
+    });
+
+    it("第三方市场的封禁写索引里的名字，索引没有名字时写 key", async () => {
+        const ALPHA_URL = "https://alpha.example/alpha.json";
+        const TOOL = "example.alpha-tool";
+        const alphaIndex = (overrides: Record<string, unknown>) => market.put("/alpha.json", {body: marketIndexDocument(NEUROBOOK_PROFILE, "alpha", {plugins: [{id: TOOL, displayName: "Alpha tool", versions: [publish(NEUROBOOK_PROFILE, market, "alpha", TOOL, "1.0.0")]}], ...overrides})});
+        const messageFor = async (indexName: Record<string, unknown>): Promise<string> => {
+            alphaIndex(indexName);
+            const clock = new ManualClock();
+            const opened = await world(undefined, {
+                clock,
+                userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": ["alpha.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
+            });
+            expect(await opened.markets.add({source: ALPHA_URL})).toMatchObject({ok: true});
+            expect(await opened.registry.install({upload: upload(await opened.registry.stage({source: `alpha:${TOOL}`}))})).toMatchObject({ok: true});
+            alphaIndex({...indexName, blocked: [{id: TOOL, versions: "*", reason: "有漏洞", at: "2026-12-08"}]});
+            clock.advance(60_000);
+            expect(await opened.markets.refresh({key: "alpha"})).toMatchObject({ok: true});
+            const window = noticeWindow("window-2");
+            await opened.openWindow("window-2", window.plugins);
+            await waitUntil("发了封禁通知", () => window.entries().length === 1);
+            return window.text.t(window.entries()[0]!.message);
+        };
+
+        expect(await messageFor({displayName: "阿尔法"})).toBe(`${TOOL} 已被 阿尔法 封禁：有漏洞。下次启动起不再加载。`);
+        expect(await messageFor({})).toBe(`${TOOL} 已被 alpha 封禁：有漏洞。下次启动起不再加载。`);
     });
 
     it("现在不能重启时动作是“去插件页”，点了打开设置窗口的插件页；重启要用户确认时也转去插件页", async () => {

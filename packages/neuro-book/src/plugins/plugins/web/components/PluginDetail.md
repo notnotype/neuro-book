@@ -12,7 +12,8 @@
 
 - 标题行：图标、显示名、一枚主徽标（内置插件是“内置”）；下一行是 id、版本与其余状态（`status.secondary`）；右边是启用开关与“更多”菜单（固定在此版本或取消固定、卸载）。内置插件与卸载中的插件没有开关与菜单。
 - 说明：一段，可选中。
-- 节（没有内容的不画）：待生效、问题（没有登记的原因与每条问题，带个数）、更新（可更新的版本与“更新”、检查失败的原因与“重试”、只有不兼容的新版本时的说明）、来源（安装来源、代码仓库链接、发布者、固定状态；本地来源写不参与检查更新）、贡献（摘要一行）。链接只放行 http 与 https。
+- 被封禁时（目标版本被某个启用的市场封禁，`banned`，或重启后没加载的 `notLoaded.bans`）：根带 `data-plugin-banned`（封禁它的第一个市场的 key），启用开关停用并用 `title` 与隐藏的说明解释原因，“固定在此版本”停用，没有“更新”节；多一节“封禁”（`data-plugin-section="banned"`）：每个封禁一行 `data-plugin-ban-item`（市场 key），写市场名与原因（危险色，可选中），再一行“加载状态”（“还在运行，重启后不再加载”或“卸载中”）带“卸载”（`data-plugin-banned-uninstall`，发 `uninstall`）。
+- 节（没有内容的不画）：待生效、问题（没有登记的原因与每条问题，带个数）、更新（可更新的版本与“更新”、检查失败的原因与“重试”、只有不兼容的新版本时的说明）、来源（安装来源、代码仓库链接、发布者、固定状态；来源是市场时写市场名（官方写“官方市场”，认不出的索引地址退回通用写法）；本地来源写不参与检查更新）、贡献（摘要一行）。链接只放行 http 与 https。
 
 ## 交互
 
@@ -32,6 +33,9 @@ type Props = {
     checking: boolean;
     join: (parts: ReadonlyArray<string>) => string;
     timeText: (at: number) => string;
+    /** 本地市场 key 与来源记录里的索引地址换成给人看的市场名（`market-state.ts` 的 `nameOfKey`、`nameOfUrl`）。 */
+    marketNameOf: (key: string) => string;
+    originMarketName: (url: string) => string | null;
 };
 // emits: toggle(enabled)、pin(pinned)、uninstall、update、check-updates
 ```

@@ -2,7 +2,8 @@
 /**
  * 安装、升级、降级、换来源的确认框（同名 .md 的“确认框”），一键更新与“全部更新”停下时也用它。
  *
- * - 写明装的是哪个插件、哪个版本、谁发布、从哪来、仓库在哪、带了什么，以及需要留意的变化；是哪几件由与命令行共用的
+ * - 写明装的是哪个插件、哪个版本、谁发布、从哪来、仓库在哪、带了什么，以及需要留意的变化；来源是市场时来源一行写“官方市场”或
+ *   “第三方市场”加市场名，市场自称的发布者与清单的发布者不同时另写一句（谁说的要分清）；是哪几件由与命令行共用的
  *   `remindersOf` 判断，这里只管措辞；
  * - 关闭期间保留上一次的预览：淡出动画里正文不会先变空；
  * - 提交由页面做：本框只发 `confirm`，页面把失败写进 `error`，“全部更新”停下时把进度写进 `pauseNote`。
@@ -65,6 +66,14 @@ const versionLabel = computed(() => {
     if (item === null) return "";
     return item.installed === null || item.relation === "same-content" ? item.version : `${item.installed} → ${item.version}`;
 });
+/** 来源一行：市场来源写市场名（官方市场；第三方写“第三方市场 · 名字”，名字是索引自称的，没有写 key），其余来源写来源本身。 */
+const originLine = computed(() => {
+    const item = shown.value;
+    if (item === null) return "";
+    if (item.market === undefined || item.origin.kind !== "market") return originText(text, item.origin);
+    if (item.market.official) return text("confirm.marketOfficial");
+    return `${text("confirm.marketThirdParty")} · ${item.market.displayName ?? item.market.key}`;
+});
 const reminders = computed(() => (shown.value === null ? null : remindersOf(shown.value)));
 const repositoryLink = computed(() => (shown.value?.repository == null ? null : safeRepositoryUrl(shown.value.repository)));
 const hasWarnings = computed(() => {
@@ -117,6 +126,10 @@ function onUpdateOpen(value: boolean): void {
                     <span class="confirm-identity__id">{{ shown.id }}</span>
                     <span class="confirm-sep" aria-hidden="true">·</span>
                     <span>{{ text("confirm.publisher", {publisher: shown.publisher}) }}</span>
+                    <template v-if="shown.market?.marketPublisher !== undefined">
+                        <span class="confirm-sep" aria-hidden="true">·</span>
+                        <span class="confirm-identity__mismatch" data-plugin-confirm-market-publisher>{{ text("confirm.marketPublisher", {publisher: shown.market.marketPublisher}) }}</span>
+                    </template>
                 </p>
             </div>
 
@@ -124,7 +137,7 @@ function onUpdateOpen(value: boolean): void {
                 <div class="confirm-meta__row" data-plugin-confirm-origin :data-plugin-confirm-origin-kind="shown.origin.kind">
                     <dt class="confirm-meta__label">{{ text("confirm.originLabel") }}</dt>
                     <dd class="confirm-meta__value">
-                        <span class="select-text">{{ originText(text, shown.origin) }}</span>
+                        <span class="select-text" :data-plugin-confirm-market="shown.market === undefined ? undefined : shown.market.official ? 'official' : 'third-party'">{{ originLine }}</span>
                         <span v-if="sourceNote !== ''" class="confirm-meta__sub" data-plugin-preview-source>{{ sourceNote }}</span>
                         <span v-if="hint !== ''" class="confirm-meta__sub" data-plugin-confirm-hint>{{ hint }}</span>
                     </dd>
@@ -260,6 +273,10 @@ function onUpdateOpen(value: boolean): void {
     font-family: var(--font-mono);
     color: var(--text-muted);
     overflow-wrap: anywhere;
+}
+
+.confirm-identity__mismatch {
+    color: var(--status-warning);
 }
 
 .confirm-sep {
