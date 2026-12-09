@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t44-task-list-followups
-status: planned
-updated: 2026-11-23
+status: active
+updated: 2026-12-09
 ---
 
 # 后台任务清单的余项：补断言晋升、内核停止的收口、验收 2 的偶发
