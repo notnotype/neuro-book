@@ -632,7 +632,7 @@ plugin-sources 的场景，新 Spec 里按这个编号写：
 - 左栏底部：
   - `data-plugins-install-open`：打开安装对话框；
   - `data-plugins-check`：检查更新，进行中带 `aria-busy="true"`、文字“正在检查…”；
-  - `data-plugins-checked-at`：上次检查时间的文字，一次也没查过时写“还没检查过”；
+  - `data-plugins-checked-at`：上次检查时间的文字，一次也没查过时写“还没检查过”；每次检查完成都更新，没有要查的插件（例如全都固定了）也算完成；
   - `data-plugins-update-all`：有可更新的插件时出现。
 
 右栏详情：
@@ -654,10 +654,12 @@ plugin-sources 的场景，新 Spec 里按这个编号写：
   - 获取中提交按钮换成 `data-plugin-staging`，点它取消；
   - 选文件夹 `data-plugin-choose-folder` 与 `data-plugin-folder-input`。
 - 安装相关的错误（输入不对、拖入的东西不对、获取失败）都显示在 `data-plugin-problem`。
+- 确认框（安装、升级、一键更新与全部更新停下时是同一个）：确认按钮 `data-plugin-install-confirm`，取消按钮 `data-plugin-install-cancel`；卸载确认框的确认按钮是 `data-plugin-uninstall-confirm`。
 - 确认框沿用原有属性；新增 `data-plugin-confirm-publisher`、`data-plugin-confirm-origin`、`data-plugin-confirm-repository`、`data-plugin-confirm-contributes`，以及各一行的警告：`data-plugin-confirm-modified`、`data-plugin-confirm-origin-changed`、`data-plugin-confirm-repository-changed`、`data-plugin-confirm-added`。
 
 其它：
 - 重启提示栏的 `data-plugins-restart*` 不变，位置在右栏底部。
+- 固定或取消固定之后的下一次手动检查不受 1 分钟间隔限制（plugin-sources 输出 17），e2e 取消固定后点一次“检查更新”就该看到可更新。
 - e2e 的视口（1280 宽）下设置页是两栏；容器窄于 600 像素时收成下拉，不在 e2e 里测。
 
 ## 9. 不做与风险
