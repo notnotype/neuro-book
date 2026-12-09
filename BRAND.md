@@ -14,7 +14,7 @@ Copyright © 2026 notnotype。保留所有权利，下文明确允许的除外�
 | 位置 | 内容 |
 |---|---|
 | [`brand/`](brand/) | 标志的设计稿、生成工具与成品，看板娘的母版、图集与设定 |
-| [`docs/images/readme/`](docs/images/readme/) | README 用的标志、看板娘与截图 |
+| [`docs/images/readme/`](docs/images/readme/) | README 用的标志、心情图标、Hero Banner 与截图 |
 | `packages/neuro-book/src/ui/brand/` 里的 `*.svg` 与 `neurobook-mood.js` | 应用里画标志与心情图标用的图形（同目录的 Vue 组件是代码，按 AGPL） |
 | `packages/neuro-book/src/web/public/`、`packages/neuro-book/desktop/assets/` | 网页与桌面版的应用图标 |
 | `packages/neuro-book/src/plugins/stickers/builtin/` | 内置表情（星璃两套） |

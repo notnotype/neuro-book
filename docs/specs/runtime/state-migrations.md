@@ -11,7 +11,7 @@ owners:
 
 ## 目标与非目标
 
-升级之后，状态根里的数据布局可能变（第一次是 bot 目录从 `<状态根>/user/bots/` 搬到 `<状态根>/bots/`）。业务代码不兼容旧布局，也不各自在激活里搬迁；服务端在认领状态根之后、启动序列之前，按一份有序的迁移清单把状态根整理成本版本认得的布局，已经整理过的记在状态根里的账本上。整理没做完就不启动，状态根被更新的版本整理过（用户装回了旧版本）也不启动，两种情形都以专用退出码结束，桌面壳与 `nbook start` 据此告诉用户怎么办。
+升级之后，状态根里的数据布局可能变（第一次是 bot 目录从 `<状态根>/user/bots/` 搬到 `<状态根>/bots/`，第二次是插件登记表从 v1 升到 v2）。业务代码不兼容旧布局，也不各自在激活里搬迁；服务端在认领状态根之后、启动序列之前，按一份有序的迁移清单把状态根整理成本版本认得的布局，已经整理过的记在状态根里的账本上。整理没做完就不启动，状态根被更新的版本整理过（用户装回了旧版本）也不启动，两种情形都以专用退出码结束，桌面壳与 `nbook start` 据此告诉用户怎么办。
 
 不承诺：
 
@@ -20,7 +20,7 @@ owners:
 - 不迁旧应用的状态根；各存储自己的格式版本（会话日志的 `needs-migration`、存储分区的 `format`）仍由各存储自己处理，不在这里。
 - 不承诺断电后一致，只承诺进程被杀后重跑收敛（输出 8）；不做协作式中止（输出 9）。
 - 旧位置是链接或在另一块磁盘上时，不退回逐个复制，失败并说明怎么修（输出 10）。
-- 备份只定规则（输出 7 的第 8 条），第一条迁移不改写文件，没有用到它；备份目录不自动清理。
+- 备份的规则见输出 7 的第 8 条：0001 只改名、不改写文件，没有用到它，0002 改写登记表，用了它；备份目录不自动清理。
 - 已知限制：
   - 本机制发布之前的版本不读账本，管不了拒绝降级。装回那样的版本后，它们在旧位置建出空的 bot 容器，bot 的人设、头像与记忆找不到；再升级回来时账本已说迁过，旧版本期间在旧位置写下的东西不再搬。要装回，先停掉全部 NeuroBook，用升级前复制的整个状态根替换；没有这份副本不保证能装回，也不指导删账本或拼接部分备份。
   - 进程恰好被杀在写账本的锁内时，锁目录残留要约 10 秒才被判旧，这段时间内重启会得到一次 `ledger-write-failed`（退出 78）；隔几秒重试即可，迁移尚未动数据，没有数据风险。
@@ -106,6 +106,16 @@ owners:
 
     **改名失败。** `U` 是符号链接或 junction 的情形在改名之前已按 `legacy-is-link` 失败；`user/bots` 或 `bots` 本身是别的磁盘的挂载点、改名返回跨设备错误时失败 `rename-cross-device`，说明同 `legacy-is-link`；其余错误失败 `rename-failed`，说明写“请关掉正在打开 bot 文件的程序后重试”。Windows 上改名遇到 `EPERM`、`EACCES`、`EBUSY`（杀毒、搜索索引、资源管理器会短暂占用文件）时在总计 10 秒内退避重试，仍失败才报 `rename-failed`；别的平台与别的错误码不重试。容器改名阶段失败时，`L` 与 `N` 的存在性、内容与权限都与迁移开始之前相同；不先删空的 `N` 再搬，也不退回逐个复制。头像位置残留目录的改名（第 6 步）失败也报 `rename-failed`，那时容器已经搬到 `N`、`N` 已是新布局，数据没有丢；修好原因后重启，从这一步接着做。
 11. **0001 做完之后。** `L` 原来是目录时：`<状态根>/user/bots` 不在，原来在里面的一切（各 bot 目录，以及容器下的 `.staging-*`、`.upload-*`、墓碑 `.removed-<bot id>/`、各 bot 目录里的 `.created.json`、`.removed.json`、用户头像）都在 `<状态根>/bots/` 下，名字与字节不变；bot 记录不改（记录不记目录位置）；墓碑仍是墓碑，不会被当成 bot；跑第二遍不改一个字节。
+12. **0002：插件登记表升到 v2。** 清单的第二条，`id` 为 `0002-plugin-registry-origin`。把 `<状态根>/plugins/plugins.json` 的 `schema` 从 `nbook.plugins/v1` 升到 `nbook.plugins/v2`（v2 每项多出的字段见 [`runtime/plugin-sources.md`](plugin-sources.md) 的“副作用与数据”）。按下面的次序判，取第一个命中的：
+    1. 登记表不存在（没装过第三方插件）：什么都不做，不建 `plugins/` 目录；之后命令行与服务端直接写 v2。
+    2. 登记表的 `schema` 已是 `nbook.plugins/v2`（服务端运行时命令行先写了）：不改，不建备份。
+    3. 读不懂：不是合法 JSON，记留下的数据 `registry-unreadable`；`schema` 既不是 v1 也不是 v2，记 `registry-schema-unknown`（带读到的 `schema`，不是字符串时为 null）；`schema` 是 v1 但形状不是 v1 认得的（顶层除 `schema` 与 `plugins` 外还有别的字段，`plugins` 不是对象，或某一项不是恰好 `version`、`pendingVersion`、`state`、`deleteData` 四个字段且类型都对），记 `registry-shape-unknown`（带出错的项）。三种都不碰登记表，说明里写出 v2 的字段与怎么改（改成 v2 的形状，或删掉登记表后重新安装插件）；这条迁移算完成，登记表仍留着读不懂的内容，插件管理照它对读不懂的登记表的既有行为处理（`registry-failed`，[`runtime/plugin-install.md`](plugin-install.md)）。
+    4. 是 v1：每一项的 `version`、`pendingVersion`、`state`、`deleteData` 原样保留，补上 `origin`（本地：`{kind: "local", path: null, file: false}`）、`pinned`（`false`）、`contentHash` 与 `pendingContentHash`（都是 `null`，表示没记过）、`extra`（`null`）。先把原件备份到 `<状态根>/migration-backups/0002-plugin-registry-origin/plugins.json`，再整份原子替换登记表。
+
+    **备份与重跑。** 备份不覆盖已有的文件：已在且内容与现在的登记表相同（上次备份后、替换前被杀）就跳过；是它的一段前缀（上次备份写到一半被杀）就重写；已在而内容是别的，失败 `backup-conflict`，登记表与备份都不动，那是别人放的文件，覆盖会丢数据。
+
+    **锁。** 读、改、写都在登记表的写入锁里做，与 `nbook plugin` 是同一把（输出 7 的第 7 条）；等锁至多 30 秒，仍拿不到失败 `io-failed`。拿到锁之后重新读一次登记表，以这一次为准。
+13. **0002 做完之后。** 登记表原来是 v1 时：每个插件仍在、版本、待切换版本与状态都不变，每项补全了字段；安装目录与插件的私有数据不动；原件在备份目录里，字节不变；跑第二遍不改一个字节。同一次启动里，升级后的启动序列照常处理待生效的变化（待切换版本切过去、卸载中的移除），迁移来的项两个指纹仍是 `null`，不报本地改动。
 
 ## 状态与转换
 
@@ -141,10 +151,10 @@ owners:
 
 ## 副作用与数据
 
-- 写 `<状态根>/state-migrations.json`（整份原子替换，写的过程中同目录短暂有 `.state-migrations.json.lock`，写完即删）、`<状态根>/logs/state-migrations.log`（追加）。需要备份的迁移写 `<状态根>/migration-backups/<迁移 id>/`，不自动清理。其余只写各迁移自己管的数据：0001 只碰 `<状态根>/user/bots` 与 `<状态根>/bots`。
+- 写 `<状态根>/state-migrations.json`（整份原子替换，写的过程中同目录短暂有 `.state-migrations.json.lock`，写完即删）、`<状态根>/logs/state-migrations.log`（追加）。需要备份的迁移写 `<状态根>/migration-backups/<迁移 id>/`，不自动清理。其余只写各迁移自己管的数据：0001 只碰 `<状态根>/user/bots` 与 `<状态根>/bots`；0002 只碰 `<状态根>/plugins/plugins.json` 与它的写入锁（写的过程中同目录短暂有临时文件，写完即删）。
 - 账本的格式版本 1：`schema` 与 `writtenBy` 两个顶层字段的形状永远不变；`schema` 为 1 时多出来的字段原样保留。清单里的 `id` 与先后次序发布之后不改。
 - 迁移日志的行格式不是接口；账本的字段是接口（上面“输入与前置条件”）。
-- 迁移不执行插件代码、不联网、不调模型，不删除用户数据：0001 只搬动与改名。
+- 迁移不执行插件代码、不联网、不调模型，不删除用户数据：0001 只搬动与改名，0002 只整份替换登记表（原件已备份）。
 
 ## 失败与恢复
 
@@ -157,15 +167,16 @@ owners:
 | `rename-failed` | 0001：改名失败（含 Windows 上空的 `N` 挡着，或文件被占用重试仍失败） | 按说明删掉空的 `bots` 目录，或关掉占用文件的程序后重试 |
 | `ledger-unreadable` | 账本读不懂（输入的读取表次序 2、4），不自动改账本 | 看账本文件与迁移日志；不要删账本（早已跑过的迁移会被当成没跑过） |
 | `newer` | 状态根已被更新的版本整理过（不认识的迁移，或 `schema` 更高） | 装回不低于迁移日志里所记版本的 NeuroBook |
-| `io-failed` | 迁移里的读写抛出带系统错误码的异常，已有数据原样；`detail` 带系统错误码 | 按 `detail` 修权限或磁盘后重试 |
+| `io-failed` | 迁移里的读写抛出带系统错误码的异常，已有数据原样；`detail` 带系统错误码。0002 等不到登记表的写入锁（30 秒）也是它 | 按 `detail` 修权限或磁盘后重试；等不到锁时关掉正在运行的 `nbook plugin` 命令再试 |
 | `unexpected` | 迁移里抛出别的异常，已有数据原样 | 看迁移日志；仍不明就带日志反馈 |
 | `ledger-write-failed` | 写 `running` 或 `applied` 的账本失败；第一次就写不出账本时，诊断里的 `migration` 为空 | 修好状态根的写权限或磁盘后重试 |
 | `log-write-failed` | 写迁移日志失败，按迁移失败处理 | 修好 `logs/` 的写权限或磁盘后重试 |
+| `backup-conflict` | 0002：备份文件已在，内容既不与现在的登记表相同、也不是它的前缀，没有覆盖，登记表与备份都不动 | 自己判断留哪一份，挪走备份文件后重试 |
 
-0001 的前五个码与上面的 `io-failed`、`unexpected`、`ledger-write-failed`、`log-write-failed` 是 `runtime.state-migration.failed` 的 `code`；`ledger-unreadable` 与 `newer` 是对应致命诊断的种类，也是命令行结果里 `causes` 的 `reason`（[`runtime/cli.md`](cli.md) 输出 8）。
+0001 的前五个码、0002 的 `backup-conflict` 与上面的 `io-failed`、`unexpected`、`ledger-write-failed`、`log-write-failed` 是 `runtime.state-migration.failed` 的 `code`；`ledger-unreadable` 与 `newer` 是对应致命诊断的种类，也是命令行结果里 `causes` 的 `reason`（[`runtime/cli.md`](cli.md) 输出 8）。
 
 - 迁移失败之后账本保持 `running`，已完成的不回滚；修好数据重启即接着跑。
-- 状态根里的数据在迁移失败时不被改成半个状态：0001 是整个目录一次搬动，失败时两处原样。
+- 状态根里的数据在迁移失败时不被改成半个状态：0001 是整个目录一次搬动，失败时两处原样；0002 先备份再整份原子替换，失败时登记表原样。
 
 ## 边界与兼容
 
@@ -185,8 +196,11 @@ owners:
 6. **迁移期间的停止。** 迁移进行中，壳往标准输入写 `stop`，以及标准输入结束各一例：迁移做完、账本是 `applied`，服务端有序停止并以 0 退出，不进入就绪后的服务。迁移进行中收到 SIGTERM：进程结束、账本留 `running`，再起一次收敛。
 7. **失败时现场不变。** 0001 容器改名阶段失败的每一种（`target-not-directory`、`legacy-is-link`、`both-present`、`rename-cross-device`、`rename-failed`）：两处的存在性、内容与权限都与迁移前相同。
 8. **桌面壳与命令行。** 状态根让迁移以 78、79 结束：桌面壳启动页给专门的说明（不去探测端口）；`nbook start --json` 的结果对象是 `startup-failed`、`causes[0].source` 为 `state-migration`，进程以 78、79 结束（[`runtime/desktop-shell.md`](desktop-shell.md)、[`runtime/cli.md`](cli.md)）。
+9. **插件登记表 v1 升 v2。** 状态根里的 `plugins/plugins.json` 是上一版真实写出的 v1 夹具（有已启用、已禁用、待切换版本、卸载中各一项）：起一次，账本里 0002 是 `applied`；登记表读得回，每项的版本、待切换版本、状态不变，补全的字段是输出 12 写的值（来源本地、不固定、两个指纹 `null`）；原件逐字节备份在 `migration-backups/0002-plugin-registry-origin/`；安装目录一个字节不动；同一次启动里待切换版本已切过去、卸载中的已移除；停止后再起一次，状态根里（含账本与迁移日志）的每个字节都不变。没有登记表的状态根（全新、或插件目录里没有 `plugins.json`）起一次，不建 `plugins/` 与备份目录；登记表已是 v2 时不改、不建备份。
+10. **读不懂的登记表留着。** 不是合法 JSON、`schema` 不认识、形状不是 v1（多出顶层字段、某一项字段不对）各一例：登记表与目录原样，没有备份，诊断里有对应的留下的数据（`registry-unreadable`、`registry-schema-unknown`、`registry-shape-unknown`），说明写出 v2 的字段；0002 记为 `applied`，服务端照常启动。
+11. **备份与并发。** 备份文件已在且内容相同（备份后、替换前被杀）：跳过备份、接着做完；备份写到一半（原件的一段前缀）：重写后做完；备份已在而内容不同：失败 `backup-conflict`、退出 78，登记表与备份都不动。`nbook plugin` 占着登记表的写入锁超过 30 秒：失败 `io-failed`、登记表不动，锁放开后重试成功；命令行只占一小会儿：迁移等到锁，照常迁完。
 
-Smoke：`bun run smoke:server`（打包产物里起真实进程：夹具状态根的升级、`user/bots` 与非空 `bots` 并存的 78、账本里有未知 `id` 的 79，场景 1、3、4）；发布流水线里的 `upgrade-from-previous`（`desktop/scripts/smoke-update.ts --previous`）在上一版装好、启动并关闭之后，往缺省 bot 的 `memory/` 写一个带随机标记的文件，换上本次的版本启动后核对账本、bot 目录新位置与这个标记文件字节相同（上一版已含 0001 时只验数据保留，不算跨过 0001 的证据）。
+Smoke：`bun run smoke:server`（打包产物里起真实进程：夹具状态根的升级、`user/bots` 与非空 `bots` 并存的 78、账本里有未知 `id` 的 79，场景 1、3、4；v1 登记表夹具起两次的升级与重跑，场景 9）；发布流水线里的 `upgrade-from-previous`（`desktop/scripts/smoke-update.ts --previous`）在上一版装好、启动并关闭之后，往缺省 bot 的 `memory/` 写一个带随机标记的文件，换上本次的版本启动后核对账本、bot 目录新位置与这个标记文件字节相同（上一版已含 0001 时只验数据保留，不算跨过 0001 的证据）。
 
 ## 实现合同
 
@@ -197,7 +211,7 @@ Smoke：`bun run smoke:server`（打包产物里起真实进程：夹具状态�
   - 迁移“留下的数据”的说明先同步写进迁移日志、再改 `applied`；日志写不出算这条迁移失败，不会变成 `applied`（`runner.test.ts`）。
   - 账本里清单没有的迁移 `id`（`running` 与 `applied` 都算）、或更高的 `schema`，一律拒绝启动（79），不改账本与数据；账本读不懂不当作没有账本重跑（78）（`runner.test.ts`、`state-startup.test.ts`、`startup-process.test.ts`）。
   - `MigratedStateRoot` 令牌只由迁移运行器铸造，别处只能引类型，新的进程入口不跑迁移就起不了服务端（`src/architecture.test.ts` 机检）。
-  - 0001 搬 bot 目录只做一次整目录 `rename`，不先删空的目标、不逐个复制；任何一种失败都让容器改名阶段的两处现场与迁移前相同（`0001-bots-out-of-user.test.ts`、`upgrade-fixtures.test.ts`）。
+  - 0001 搬 bot 目录只做一次整目录 `rename`，不先删空的目标、不逐个复制；任何一种失败都让容器改名阶段的两处现场与迁移前相同（`0001-bots-out-of-user.test.ts`、`upgrade-fixtures.test.ts`）。0002 在与 `nbook plugin` 同一把写入锁里先备份（不覆盖）、再整份原子替换登记表，只改 v1 的形状（`0002-plugin-registry-origin.test.ts`）。
 
 ## 证据
 

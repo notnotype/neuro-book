@@ -6,9 +6,9 @@
   <img src="docs/images/readme/neurobook-lockup-horizontal-badge.svg" width="360" alt="NeuroBook" />
 </picture>
 
-**用工程的方法，写完你的长篇**
+**From words to world.**
 
-[**下载桌面版**](https://github.com/notnotype/neuro-book/releases) · [快速开始](#快速开始) · [核心能力](#核心能力) · [为什么这么设计](#为什么这么设计) · [写插件](#写插件) · [路线图](#路线图)
+[**下载桌面版**](https://github.com/notnotype/neuro-book/releases) · [官网](https://neurobook.net/) · [快速开始](#快速开始) · [核心能力](#核心能力) · [为什么这么设计](#为什么这么设计) · [写插件](#写插件) · [路线图](#路线图)
 
 [![Release](https://img.shields.io/github/v/release/notnotype/neuro-book?include_prereleases&label=release&style=flat-square)](https://github.com/notnotype/neuro-book/releases)
 [![npm](https://img.shields.io/npm/v/@notnotype/neuro-book?label=npm&style=flat-square)](https://www.npmjs.com/package/@notnotype/neuro-book)
@@ -23,44 +23,21 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/hero-zh-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/hero-zh.webp" />
-  <img src="docs/images/readme/hero-zh.webp" width="100%" alt="NeuroBook —— 面向长篇小说的创意写作 IDE：Markdown 工作台、事件溯源世界引擎、剧情秘密矩阵与 Agent 审稿协助" />
+  <img src="docs/images/readme/hero-zh.webp" width="100%" alt="NeuroBook：面向长篇小说的创意写作 IDE，包含 Markdown 工作台、事件溯源世界引擎、剧情秘密矩阵与 Agent 审稿协助" />
 </picture>
 
 </div>
 
-每个人心里都有一部长篇，但绝大多数死在半路——不是死于没天赋，是死于没有工程。NeuroBook 是一款面向长篇小说的创意写作 IDE，把软件工程的实践与创意写作的方法论放进同一张写字台：创作主权始终归你，Agent 作为手边的协作者，陪你完成构思讨论、设定梳理、资料查证、初稿打磨与审稿校对。你的作品保存在你自己的 Markdown 文件夹里，随时可以带走。
+NeuroBook 是面向长篇小说的创意写作 IDE，在一个窗口里管理 Markdown 正文、随章节演化的世界设定、剧情线索和 Agent 协作。Agent 可以协助构思、整理设定、查证资料、打磨初稿与审稿校对，正文决定权归你；作品存放在普通的 Markdown 文件夹里，随时可带走。
 
 > [!NOTE]
-> **当前为 canary 版本（0.19.x）。** 工作台、Markdown 编辑器、世界引擎、剧情追踪、Agent 协助与同伴「星璃 · Lyra」、插件平台以及桌面版均已可用，并在持续演进（见[路线图](#路线图)）。接口与细节仍可能调整，欢迎反馈。
+> **canary 阶段（0.19.x）。** 核心功能与桌面版已可用，但接口和细节仍会变动，详见[路线图](#路线图)。
 
 ## 核心能力
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>面向长篇的 Markdown 工作台</strong><br />
-      可拖放、拆分、最大化的 IDE 布局与多主题切换；活页夹（<code>.binder</code>）与普通目录统一管理，双模式 Markdown 编辑器兼顾中文排版、文档属性与边栏批注，外部编辑实时同步。
-    </td>
-    <td width="50%" valign="top">
-      <strong>事件溯源的世界引擎（World Engine）</strong><br />
-      用“时间线 + 切面”维护人物、组织、地点、物品与概念；切换到任意章节节点即可回放当时的状态与变更来历，支持原地编辑、回执撤销与修订历史。
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>剧情追踪与秘密矩阵（Plot）</strong><br />
-      内置“谁知道什么”（角色与读者认知矩阵）、“伏笔账本”与“目标表”三张全局视角表，与剧情线、角色设定页及当前章节时间点联动检查。
-    </td>
-    <td width="50%" valign="top">
-      <strong>作者主导的 Agent 协助与开放插件</strong><br />
-      默认同伴「星璃 · Lyra」与自定义 Agent 常驻右栏，协助构思、查证、设定整理与审稿，敏感操作经审批门禁由你拍板；视图、命令与编辑器全部向插件开放。
-    </td>
-  </tr>
-</table>
+### 工作台与审稿
 
-### 写正文，也在同一个窗口里审稿
-
-活动栏、左右侧栏、多分组编辑区、底部面板与命令面板（`Ctrl/Cmd+Shift+P`）可以按你的写作习惯自由拖放并记住布局。右侧消息栏常驻同伴「星璃 · Lyra」与自定义 Agent，支持多模型服务商、角色分层、Skill 技能包、表情包和内联选区协助——正文决定权始终在你手里。
+侧栏、多分组编辑区和底部面板可自由拖拽并记住布局（命令面板 `Ctrl/Cmd+Shift+P`）。支持 `.binder` 活页夹与普通目录；Markdown 编辑器可切换富文本与源码，带文档属性、边栏批注和外部改动同步。右侧常驻内置同伴「星璃 · Lyra」与自定义 Agent，支持多模型服务商、角色分层、Skill 与内联选区协助，写入类敏感操作需你确认。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/workbench-dark.webp" />
@@ -68,9 +45,9 @@
   <img src="docs/images/readme/workbench.webp" width="100%" alt="工作台：左侧资源管理器与活页夹，中间 Markdown 正文编辑区，右侧星璃针对第一章给出审稿建议" />
 </picture>
 
-### 世界引擎：设定跟着章节走，不再越写越漂移
+### 世界引擎
 
-传统设定集是一张静态文档，写到几十章后状态早就对不上。世界引擎把设定变化记录在故事时间线上：切到任意章节节点，角色外貌、魔力、存款、所属关系都会按当时的剧情自动推算，点击带下划线的变动值即可查看变更来历与章节依据。
+设定变更记录在故事时间线上，而不是写死在静态文档里。切到任意章节节点，角色的外貌、数值、持有物和关系会自动推算为当时状态；点击带下划线的变动值可查看出处与修订历史，支持原地编辑和撤销。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/world-engine-timeline-dark.gif" />
@@ -78,11 +55,11 @@
   <img src="docs/images/readme/world-engine-timeline.gif" width="100%" alt="世界引擎动态演示：在最初、第 1 章末尾、第 2 章末尾之间切换时间点，实时重算角色状态并点击存款数值查看变更来历" />
 </picture>
 
-*演示：切换时间点（最初 → 第 1 章末尾 → 第 2 章末尾）自动重算角色状态，点击 `24,500` 查看变更来历浮层。*
+*在最初、第 1 章末尾、第 2 章末尾间切换，点击 `24,500` 查看变更来历。*
 
-### 剧情追踪：把信息差与伏笔摆在台面上
+### 剧情追踪
 
-悬疑与反转的关键是“谁在什么时候知道了什么”。剧情追踪提供**谁知道什么**（秘密矩阵）、**伏笔账本**与**目标表**，对照每位角色与读者在当前章节的认知状态以及后续揭示计划，避免写漏或提前穿帮。
+内置**谁知道什么**（角色与读者认知矩阵）、**伏笔账本**与**目标表**三张表，随当前章节时间点联动，方便核对信息差与揭示计划。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/plot-secrets-dark.webp" />
@@ -90,9 +67,9 @@
   <img src="docs/images/readme/plot-secrets.webp" width="100%" alt="剧情追踪：谁知道什么矩阵，对比角色与读者在当前章节对各项秘密的认知与揭示计划" />
 </picture>
 
-### 书房与书架：打开即续写
+### 书房与书架
 
-未打开作品时的书房首页汇集今日净增、总字数、最近写到的段落与一键继续写作；同时内置写作与模型用量统计（热力图与趋势），支持自定义封面、作品简介与打开任意已有目录。
+未打开作品时展示作品卡片、今日净增与总字数、写作与模型用量统计（热力图和趋势），以及最近写到的段落，点击即可续写。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/bookshelf-dark.webp" />
@@ -102,9 +79,7 @@
 
 ## 为什么这么设计
 
-大模型可以生成一段通顺的文字，但扛不住几十万字的长篇工程：设定散落在对话记录里越写越漂移；前期埋下的伏笔到后文忘记回收；正文、设定与剧情讨论割裂在几个工具之间。
-
-NeuroBook 的每个核心设计都有出处——一边是软件工程验证过的实践，一边是创意写作沉淀下来的理论：
+几个核心模块对应的工程概念与写作方法：
 
 | NeuroBook 功能  | 软件工程血统                              | 创意写作血统                                   |
 | --------------- | ----------------------------------------- | ---------------------------------------------- |
@@ -119,22 +94,23 @@ NeuroBook 的每个核心设计都有出处——一边是软件工程验证过�
 
 | 方式 | 适用平台 | 获取与启动 |
 | --- | --- | --- |
-| **桌面版（推荐）** | Windows（x64） | 在 [GitHub Releases](https://github.com/notnotype/neuro-book/releases) 下载安装版（`Setup.zip`）或绿色便携版（`portable.zip`），内置运行时，无需先装 Bun |
-| **桌面版（预览）** | macOS（Apple Silicon） | 在 [GitHub Releases](https://github.com/notnotype/neuro-book/releases) 下载 `macos-arm64.dmg` |
-| **命令行 / 浏览器（`nbook`）** | Linux / macOS / Windows | 需 [Bun](https://bun.sh) 1.4.4+，全局安装后运行 `nbook` |
+| **Windows 桌面版** | Windows x64 | 从 [GitHub Releases](https://github.com/notnotype/neuro-book/releases) 下载 `Setup.zip`（安装版）或 `portable.zip`（便携版），内置运行时 |
+| **macOS 桌面版（预览）** | Apple Silicon | 从 [GitHub Releases](https://github.com/notnotype/neuro-book/releases) 下载 `macos-arm64.dmg` |
+| **CLI（`nbook`）** | Linux / macOS / Windows | 需 [Bun](https://bun.sh) 1.4.4+，全局安装后运行 |
 
 ```sh
 bun add -g @notnotype/neuro-book
 nbook
 ```
 
-> 桌面版当前尚未购买平台代码签名，首次运行遇到 Windows SmartScreen 或 macOS 门禁提示时，请按对应 Release 说明放行。桌面版与 `nbook` 共用同一份数据目录（Linux 为 `~/.local/share/neuro-book`），作品目录缺省为文档目录下的 `NeuroBook`（无文档目录时为 `~/NeuroBook`）。`nbook` 仅监听回环地址，远程访问可用 `ssh -L 4217:127.0.0.1:4217 <机器>` 转发；更多选项与升级说明见[应用包说明](packages/neuro-book/scripts/app-package/README.md)。
+> 桌面版暂未签名，首次运行请按 Release 说明放行系统提示。
+> 桌面版与 `nbook` 共用数据目录（Linux 默认 `~/.local/share/neuro-book`），作品默认在文档目录的 `NeuroBook`（无文档目录时为 `~/NeuroBook`）。`nbook` 仅监听回环地址，远程访问可用 `ssh -L 4217:127.0.0.1:4217 <机器>` 转发。更多说明见[应用包文档](packages/neuro-book/scripts/app-package/README.md)。
 
 ## 写插件
 
 <img src="docs/images/readme/mood-write.webp" align="right" width="64" alt="" />
 
-工作台的视图、命令、菜单、状态栏、设置分区与编辑器全部向插件开放，内置能力同样以插件实现。插件用 TypeScript 与 Vue 编写，SDK 包 `@notnotype/nb-plugin-sdk` 自带作者命令 `nbooke`，无需全局安装：
+视图、命令、菜单、状态栏、设置分区与编辑器都通过插件注册，内置功能也走同一套接口。插件用 TypeScript 和 Vue 编写：
 
 ```sh
 bunx -p @notnotype/nb-plugin-sdk nbooke create my-plugin
@@ -143,20 +119,18 @@ bun run build
 nbook plugin install dist
 ```
 
-生成的插件会在侧栏放一个视图、在命令面板加一条命令、在设置里加一项，改一改就是你自己的。作者文档、可用 API 与示例插件见 [SDK 作者文档](packages/neuro-book/plugin-sdk/README.md)。插件完全受信任，能访问全部作品与本机资源，请只安装你信任的来源。
+脚手架会生成一个包含侧栏视图、命令和设置项的最小插件，API 与示例见 [SDK 作者文档](packages/neuro-book/plugin-sdk/README.md)。插件拥有与宿主相同的作品和本机访问权限，只安装信任来源。
 
 ## 路线图
 
 <img src="docs/images/readme/mood-idea.webp" align="right" width="64" alt="" />
 
-NeuroBook 已在 0.19.x 底座上落地工作台、世界引擎、剧情视图、Agent 协助与桌面版；接下来重点推进：
+- **剧情工坊补全**：章节工作表、交互式时间线、承载树 / 因果树视图、表格原地编辑、创作决策记录（ADR）。
+- **同伴长期记忆与周期任务**：为星璃与自定义同伴增加跨会话记忆和定期回顾。
+- **图像生成与视觉资产**：面向角色立绘与场景插图的配方工作台、标签库和资产管理（[提案](docs/proposals/image-generation-v1.md)）。
+- **打包与生态**：桌面端代码签名、Linux 桌面安装包与插件生态。
 
-- **剧情工坊完整形态**：补齐章节工作表、交互式时间线、承载树 / 因果树视图、表格原地编辑，以及创作决策记录（ADR）。
-- **同伴长期记忆与周期任务**：为星璃与自定义同伴增加跨会话记忆与定期回顾，减少长篇创作中反复交代背景的成本。
-- **工作台图像生成与视觉资产工作流**：面向角色立绘与场景插图的配方工作台、标签库与作品资产管理（方案见[图像生成第一版提案](docs/proposals/image-generation-v1.md)）。
-- **跨平台打包与生态完善**：桌面版代码签名、Linux 桌面安装包、工作台体验打磨与插件生态建设。
-
-已可单独使用的工具：剧情图谱 `nbstory`，能把小说抽成按阅读位置可查、不剧透的记忆图，自带命令行、网页查看器、内置问答和面向外部 Agent 的 Skill（`bun add -g @notnotype/nb-story`，见 [nb-story](packages/nb-story/README.md)）。
+另有可单独使用的剧情图谱工具 `nbstory`，能按阅读位置查询小说设定且不剧透，带 CLI、网页查看器、问答与外部 Agent Skill（`bun add -g @notnotype/nb-story`，见 [nb-story](packages/nb-story/README.md)）。
 
 ## 开发者参考
 
@@ -206,7 +180,7 @@ NeuroBook 已在 0.19.x 底座上落地工作台、世界引擎、剧情视图�
 
 <br />
 
-0.10.x（Windows 免安装包、NeuroBook Manager、Docker）见 [Releases](https://github.com/notnotype/neuro-book/releases)，不再维护；当时的文档在 [`docs/archived/`](docs/archived/vitepress/locales/zh-Hans/index.md)。
+0.10.x（Windows 免安装包、NeuroBook Manager、Docker）见 [Releases](https://github.com/notnotype/neuro-book/releases)，不再维护；当时的文档已从主分支移除，可在历史标签 [`v0.10.2`](https://github.com/notnotype/neuro-book/tree/v0.10.2-canary.20260908.091411Z.2e86c254) 或 Git 历史中查看。
 
 </details>
 
@@ -216,7 +190,7 @@ NeuroBook 已在 0.19.x 底座上落地工作台、世界引擎、剧情视图�
 - 💬 Discord：https://discord.gg/bSQB7mNpHB
 - 🐧 QQ 讨论群（有猫娘）：287447372
 
-欢迎来聊——功能建议、问题反馈，或者只是聊聊你正在写的书。
+提建议、报问题，或聊聊正在写的书都欢迎。
 
 ## 贡献
 
@@ -225,12 +199,12 @@ NeuroBook 已在 0.19.x 底座上落地工作台、世界引擎、剧情视图�
 > [!NOTE]
 > **加入 NeuroBook 项目组，成为核心开发者**
 >
-> 如果你很看好 NeuroBook 的方向，并且有充足的时间，希望深入参与到 NeuroBook 的开发中，欢迎加入项目组——不一定需要会写代码，深度使用用户也可以加入。
+> 有兴趣长期参与的话欢迎加入项目组，不一定需要会写代码，深度用户同样欢迎。
 >
-> 目前在这些方向欢迎共建：
-> - 提示词与创作工作流：写作专家与提示词工程同好，一起打磨审稿、大纲梳理、设定维护等辅助流程
-> - 前端、UI 与视觉设计：工作台体验细节、主题打磨与插件 UI 体系
-> - 社区建设与管理、文档与教程整理、测试与长篇真实场景反馈
+> 招募方向：
+> - 提示词与创作工作流：打磨审稿、大纲梳理、设定维护等辅助流程
+> - 前端与视觉设计：工作台细节、主题与插件 UI
+> - 社区维护、文档教程、测试与长篇真实使用反馈
 >
 > 申请方式：发邮件到 notnotype@gmail.com
 

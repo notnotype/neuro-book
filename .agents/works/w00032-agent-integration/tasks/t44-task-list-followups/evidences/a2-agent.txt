@@ -1,0 +1,79 @@
+# w00032 t44 A2：Agent 清单行补断言报告
+
+worktree：`.worktree/w00032-t44-agent-tests`，分支 `w00032-t44/agent-tests`。以下路径相对 `packages/neuro-book/src/plugins/agent/`。
+
+## 条目 1：jobs 输出 4 与失败码 `stop-failed`（真实子代理驱动）
+- 句子：jobs.md 输出 4 planned 句（停不下来交回 `stop-failed` 带码、不交回“已停止”）；失败码表 `stop-failed`；输出 20“`stop-failed` 与抛错从清单停交回未知”（条目 6 的那一句也在这里一起补）。
+- 结论：新补。注入点：用测试插件登记一个等到收到中止才返回 20000 字大结果的工具与 Profile，父会话 `agent_spawn` 起后台子代理；中止之前把子会话日志的 `blobs/` 目录改成只读（chmod 0o500，用例结束恢复）。大结果超过 16 KiB 要写成 blob，写不进去，内核真实交回 `log-broken`，没有替换任何内核模块。
+- 断言位置：`task-rows.test.ts` 的 describe“子代理停不下来”三条：kill 工具文案（含码 `log-broken`、不含“已停止”、`code: stop-failed`）；远程 `killJob` 得 `{ok:false, code:"stop-failed", detail:{code:"log-broken"}}`，且回执不写“被用户停止”、任务状态是 `failed`；清单 `tasks.stop` 交回 `{outcome:"unknown"}`。
+- 附注：真实子代理在日志写坏后 `waitRun` 随即交回，任务很快按失败收口，所以“任务仍在跑”没法在真实驱动上稳定断言（假驱动那一层 jobs.test.ts:366 已守）；这里断言的是“没按用户停的收口”。
+- 变异：children.ts `stop-failed` 分支改成 `return undefined` → 三条全失败；remote.ts 去掉 `detail {code}` → killJob 那条失败；tools.ts 文案“没能停下”改“已停止” → kill 工具那条失败；task-rows.ts `jobStop` 末尾 `unknown` 改成 `rejected` → 清单那条失败。
+
+
+## 条目 2：jobs 输出 20（终态行、根会话归属、停已结束的、按字节裁短）
+- 句子：结束而回执未领的任务仍出行、状态是终态（且不可停）；行的归属是根会话；从清单停已结束的得被拒；进展与标题按字节裁短、不是靠去控制字符。
+- 结论：新补。
+  - 终态行：直接调用提供方（真实会话表与任务中心）`task-rows.test.ts:605`：未领、正在送、写入结果未知都列且状态是终态，所有行 `stoppable:false`、`foreground:false`；`pending`、`announced`、`taken` 不列。（曾写过一条整个世界里观察“回执窗口”的用例，因回执一进缓冲区行就消失，窗口在负载下看不到、批量跑偶发失败，已去掉，由这条确定性的直接用例代替。）
+  - 根会话归属：`task-rows.test.ts:159`，子会话里起的后台命令行落在根会话的块里，清单里没有以子会话为根的块。
+  - 停已结束的：`task-rows.test.ts:593`，已结束与已不在分别得 `tasks.stop.ended`、`tasks.stop.gone` 的“被拒”。
+  - 进展：`task-rows.test.ts:169`，最后一行是 750 个 `"`（JSON 里各 2 字节，没有控制字符），进展不超过 900 字节、末尾加省略号。上游 shell 窗口已把一行裁到 768 字节，所以普通长文字区分不出来，要用转义放大的字符。
+  - 标题：`task-rows.test.ts:643`，插件登记的任务摘要 200 个表情（每个 4 字节），标题不超过 600 字节、末尾加省略号。已有的“命令本身很长”（`:247`）用 400 个汉字，经变异检查**区分不出**标题裁短（shell 摘要上游先截到 80 字），所以另补这条。
+- 变异：
+  - `title: fit(job.summary, TITLE_BYTES)` 改 `title: job.summary` → 失败（插件任务标题很长…）
+  - `stoppable: live && …` 去掉 `live &&` → 失败（只送了短回执的…终态照实写）
+  - `owner: owner(root)` 改 `owner(job.owner)` → 失败（子会话里起的后台命令归到根会话）
+  - 进展 `fit(line, MESSAGE_BYTES)` 改成只去控制字符 `line.replace(CONTROL, "")` → 失败（进展按编码后的大小裁短）
+  - `jobStop` 的 `already-ended`/`job-unknown` 改成 `accepted` → 各自失败（已经结束、已不在的任务从清单停得被拒）
+  - 不适用：停已结束任务时 agent 提供方自己的“已经结束”文案在 tasks 层之前就被 `not-stoppable`/`row-gone` 拦下，所以只能直接调提供方来测。
+
+## 条目 3：sessions 输出 30 与 jobs 输出 18（startedAt、标题会话、旧键停得被拒）
+- 句子：组头与留话行的 `startedAt`（打开句柄时已有留着的话取打开时刻）；程序自己开的标题会话不出行；运行已收口时用旧行键停得被拒、不停下一次运行；jobs 输出 18 同理。
+- 结论：新补。
+  - `startedAt`：`task-rows.test.ts:357`，两件事之间推进 ManualClock，组头取运行开始时刻、读取不变，留着的话那行取停下时刻；`:379` 重启后（第二个世界在同一状态目录上）打开会话时已有留着的话，取打开句柄的时刻，不是停下时也不是 0。
+  - 标题会话：`task-rows.test.ts:410`，断言的是清单的行与块，不是在跑的工作。
+  - 旧键：`task-rows.test.ts:551`（会话行键，下一轮仍在跑、仍可停、再停得已受理）；jobs 输出 18：`:573`（任务跟着的那次运行已收口、用户又开了下一轮，`kill` 交回 `already-ended`，下一轮仍在跑）。
+- 变异：
+  - `startedAt: item.startedAt ?? 0` 改 `0` → 失败（组头的开始时刻…）
+  - nb-harness `table.ts:427` `entry.heldAt = entry.held ? now() : null` 改成 `null` → 失败（重启之后打开会话…）；已恢复，`git status` 干净
+  - `.filter((item) => !sources.internal.has(item.id))` 去掉 → 失败（程序自己开的标题会话…）
+  - `task-rows.ts` stop 里 abort 去掉 `runId` → 失败（sessions 输出 30：那次运行已经收口…）
+  - `children.ts` 的 abort 去掉 `runId` → 失败（jobs 输出 18…）；`return aborted.value.aborted ? undefined : "already-ended"` 改 `undefined` → 失败（同一条）
+- 做不了：“打开句柄时已在跑”取打开时刻——正在跑的会话必然已有句柄（句柄是运行的前提），没有“打开时已在跑”的可达路径；该句的可测部分是“已有留着的话”，上面已覆盖。
+
+## 条目 4：conversation 输出 53（focus-session）
+- 句子：`nbook.agent.focus-session` 按祖先判归属（子会话的根带 owner 时打开到消息视图）；编辑区页面等 `focus-session` 的结果，失败时出提示。
+- 结论：祖先判归属——新补；编辑区页面等结果、失败出提示——做不了。
+  - 新补：`focus-session.test.ts:108`。造 bot 拥有的根与它派出的子会话、普通根与它派出的子会话，先 `nbook.agent.open-in-editor` 把上次位置记成“页面”：普通子会话走页面分支，失败原因是 `{key:"refusal.notReady", ns:"nbook.editor"}`；有归属的子会话走消息视图分支，失败原因是“nbook.workbench/layoutReady 不为 true”。两条路径在测试窗口里都没就绪，但失败原因不同，据此区分走了哪条。
+  - 做不了：“编辑区页面等 `focus-session` 的结果、失败出提示”只有挂载了真实编辑区页面才触发（`web/plugin.ts` 页面宿主的 owner 回调），测试窗口没有可用的工作台布局，不写 e2e（说明里排除），页面挂载与提示通知无法在纯窗口测试里到达。
+- 变异：`ownedTree` 里 `return ancestors.ok && ancestors.value.at(-1)?.owner !== undefined` 改成 `return false` → 失败（focus-session 按祖先判归属…）
+
+## 条目 5：提问作为参数按字节裁短
+- 结论：新补。`task-rows.test.ts:182`：子代理在向父 Agent 提问，提问是“要几章？”加 1000 个“长”，行进展的 `params.question` 以“要几章？长”开头、以 `…` 结尾、编码后不超过 900 字节。
+- 变异：`question: fit(job.question.text, MESSAGE_BYTES)` 改 `question: job.question.text` → 失败（提问是文字引用的参数，很长时…）
+
+## 条目 6：jobs 低优先
+- 只送了短回执的与已被取走的不列：已有强断言，新补于 `task-rows.test.ts:605`（`pending`、`announced`、`taken` 不列，未领、正在送、`unconfirmed` 列）。变异：`exit.state !== "pending"` 改 `true` → 失败（只送了短回执的…）。
+- 插件登记任务的种类与标签：`task-rows.test.ts:635`，`kind:"plugin"`、`kindLabel` 是登记时的标签。变异：`job.label` 改 `"x"` → 失败（插件登记的任务统一…）。
+- 子任务在等你回答：`task-rows.test.ts:194`（`questions:"user"`，行 `waiting`、进展“等你回答”、不是前台、可打开子会话）。变异：`waiting = false && …` → 失败。
+- `stop-failed`、抛错交回“未知”：`stop-failed` 在条目 1（真实驱动）与 `task-rows.test.ts:593`（假驱动交回 `stop-failed` 码得 `unknown`）。做不了：驱动“抛错”的那条在 tasks 层（提供方 `stop` 抛出由 tasks 层包成未知），不在 agent 的 `jobStop`，该层的断言属于 `plugins/tasks`（另一个子代理的范围）。
+
+## 条目 7：sessions 低优先
+- 根会话等审批写“等你批准”：`task-rows.test.ts:204`；等你回答 `:260`。变异：`pendingText` 总写 `tasks.approval` → 等你回答那条失败；总写 `tasks.question` → 等你批准那条失败。
+- 有归属的树里的子会话不出“子会话”行：`task-rows.test.ts:215`（对照没有归属时出行，见 `:331`）。变异：去掉 `if (sources.owned.has(root)) continue;` → 失败。
+
+## 条目 8：conversation 输出 53 低优先
+- 结论：做不了。“打开之后快照读不出来，仍画在视图里、命令交回成功”的成功路径要先让消息视图真实就绪（工作台布局），测试窗口里布局永远不就绪，两条路径都在显示视图之前就失败；e2e 不在范围内。
+
+
+## 汇总
+- 提交（分支 `w00032-t44/agent-tests`，从旧到新）：`4aa8ae2ec`、`8d873e389`、`3b37d12b1`、`4956d0915`、`a847823f0`、`8055a38c6`、`8bcfb23fd`、`01fedb304`、`7a608849c`。只改了 `task-rows.test.ts` 与 `focus-session.test.ts`，没改产品代码、Spec、`.agents/`。变异都已恢复（`git show HEAD:<文件> > <文件>`），`git status --short` 干净。
+- typecheck：`packages/neuro-book` 下 `bun run typecheck` 退出码 0。中途发现提供方 `stop` 在合同里已带 `signal` 参数（master 往前走了），测试里补了 `new AbortController().signal`，一处提问参数的类型转换改经 `unknown`（`7a608849c`）。
+- governance：`bun run governance:check --since feat/w00032-agent-integration` 退出码 0，failures 与 warnings 均为空。
+- 测试：`bun test src/plugins/agent/task-rows.test.ts src/plugins/agent/focus-session.test.ts` 29 个全过（task-rows 27 个，focus-session 2 个含原有），连续跑三遍稳定（负载约 8 到 20 时）。
+- 没做成：
+  - conversation 输出 53 的“编辑区页面等 `focus-session` 的结果、失败出提示”与条目 8“打开之后快照读不出来仍画在视图里、命令成功”：测试窗口的工作台布局不会就绪，只有真实挂载的页面或视图才走到，需要 e2e，说明里排除。
+  - jobs 输出 20 的“抛错从清单停交回未知”在 tasks 层，不在 agent 提供方里，属于另一个子代理在 `plugins/tasks/` 的范围。
+  - sessions 输出 30 的“打开句柄时已在跑”：正在跑的会话必有句柄，没有可达路径；“已有留着的话”部分已测。
+  - 去掉一条依赖时序的用例（结束而回执未领的世界级观察）：回执一进缓冲区行就消失，窗口在负载下看不到而偶发失败；同一句话由 `task-rows.test.ts:605` 的直接用例确定性地守着。
+  - 已有“命令本身很长”（`:247`）区分不出标题裁短（变异存活），已另补 `:643`。
+- 无产品与 Spec 不一致的发现。

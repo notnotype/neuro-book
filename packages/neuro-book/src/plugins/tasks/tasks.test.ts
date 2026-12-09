@@ -7,10 +7,12 @@ import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {rm} from "node:fs/promises";
 import {join} from "node:path";
 
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {PUSH_INTERVAL_MS} from "./backend/remote";
+import {tasksContract} from "./shared/contracts";
 import type {TaskItem} from "./shared/contracts";
 import {tasksWorld} from "./testing/world";
 import type {TasksClient, TasksWorld} from "./testing/world";
@@ -395,5 +397,33 @@ describe("清单太大（失败与恢复）", () => {
         await client.own({});
         expect(seen).toEqual([]);
         expect(diagnostics(w, "tasks.list-too-large")).toHaveLength(1);
+    });
+
+    test("版本 2 里超限只在进入时记一次：各窗口的订阅、各次推送都不再重复记", async () => {
+        const w = await world();
+        const a = await w.window("a");
+        const b = await w.window("b");
+        for (let index = 0; index < 400; index += 1) w.tasks.start({title: `t${String(index)}`, message: "长".repeat(500)});
+        // 两个窗口都在超限之后订阅、先后各算一次（先让第一个窗口的那次算完、记过诊断，再订第二个）：算到的都是超限。
+        const seenA = await pushes(a);
+        for (let step = 0; step < 4; step += 1) w.settings.clock.advance(PUSH_INTERVAL_MS);
+        await a.own({});
+        const seenB = await pushes(b);
+        for (let step = 0; step < 4; step += 1) w.settings.clock.advance(PUSH_INTERVAL_MS);
+        w.tasks.start({title: "又一件"});
+        for (let step = 0; step < 4; step += 1) w.settings.clock.advance(PUSH_INTERVAL_MS);
+        expect(await a.own({})).toMatchObject({ok: false, code: "too-large"});
+        expect(await b.own({})).toMatchObject({ok: false, code: "too-large"});
+        expect([seenA, seenB]).toEqual([[], []]);
+        expect(diagnostics(w, "tasks.list-too-large")).toHaveLength(1);
+    });
+});
+
+describe("版本（失败与恢复 version-changed）", () => {
+    test("窗口用远程合同版本 1 连上得 version-changed，版本 2 照常", async () => {
+        const w = await world();
+        const remote = await w.remote("a");
+        expect(await remote.use(defineRemoteService({...tasksContract, version: 1})).own({})).toMatchObject({ok: false, code: "version-changed"});
+        expect((await remote.use(tasksContract).own({})).ok).toBe(true);
     });
 });

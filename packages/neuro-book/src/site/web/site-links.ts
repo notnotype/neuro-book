@@ -10,7 +10,7 @@ export const SITE_LINKS = {
     sourceTarball: RELEASE_MANIFEST.latest.sourceTarballUrl,
     sourceTree: RELEASE_MANIFEST.latest.sourceTreeUrl,
     docs: "https://github.com/notnotype/neuro-book#readme",
-    installGuide: "https://github.com/notnotype/neuro-book#%E5%AE%89%E8%A3%85%E4%B8%8E%E5%90%AF%E5%8A%A8",
+    installGuide: "https://github.com/notnotype/neuro-book#%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B",
     pluginSdk: "https://github.com/notnotype/neuro-book/blob/master/packages/neuro-book/plugin-sdk/README.md",
     issues: "https://github.com/notnotype/neuro-book/issues",
     license: "/LICENSE",

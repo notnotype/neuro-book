@@ -39,4 +39,4 @@ uv run --no-project --with shapely python brand/logo/tools/guidelines.py
 
 ## 许可
 
-本目录下的标识、脚本与导出成品随仓库按 [AGPL-3.0-only](../../LICENSE) 提供；字标轮廓源自 Fraunces（SIL Open Font License 1.1，许可证文本见 [`packages/nb-ui/themes/nbook/assets/fonts/OFL-Fraunces.txt`](../../packages/nb-ui/themes/nbook/assets/fonts/OFL-Fraunces.txt)）。
+本目录下的标识设计稿、生成脚本与导出成品**不按**仓库的 AGPL-3.0-only 授权，保留所有权利；允许的用法与分叉替换要求见 [`brand/LICENSE`](../LICENSE) 与仓库根的 [`BRAND.md`](../../BRAND.md)。字标轮廓源自 Fraunces（SIL Open Font License 1.1，许可证文本见 [`packages/nb-ui/themes/nbook/assets/fonts/OFL-Fraunces.txt`](../../packages/nb-ui/themes/nbook/assets/fonts/OFL-Fraunces.txt)）。

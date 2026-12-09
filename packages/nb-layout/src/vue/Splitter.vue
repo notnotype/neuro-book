@@ -6,7 +6,7 @@ import type {HTMLAttributes} from "vue";
  *
  * 几何一律 CSS px：`sizesPx` 与 `panels` 同序，合计等于面板空间（不含 sash 占用）。没有百分比往返。
  */
-import {computed, provide, ref, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, provide, ref, useId, watch} from "vue";
 import {allocateSashPanels, type SashPanel} from "../grid-geometry";
 import {DEFAULT_SASH_SIZE} from "../grid-rects";
 import {ariaMax, panelBounds, sashPanelsOfConfig} from "./grid-splitter";
@@ -14,6 +14,7 @@ import type {SplitterPanelConfig} from "./grid-splitter";
 import SashHandle from "./SashHandle.vue";
 import {SASH_GESTURE_SCOPE_KEY} from "./sash-scope";
 import {createSplitterSession, type SplitterGestureChange} from "../splitter-session";
+import {layoutDurationMs} from "./layout-vars";
 import {useLayoutExtent} from "./useLayoutExtent";
 import {useLayoutText} from "./layout-text";
 import {useSashSnap} from "./useSashSnap";
@@ -149,6 +150,7 @@ const localHost: SashGestureHost<SplitterGestureState, SplitterGestureChange> = 
                 emit("gesture-update", state);
             },
             onCommit: () => {
+                markGestureEnded();
                 if (lastState !== null) {
                     emit("gesture-end", lastState);
                 }
@@ -157,6 +159,7 @@ const localHost: SashGestureHost<SplitterGestureState, SplitterGestureChange> = 
                 return {ok: true};
             },
             onCancel: (info) => {
+                markGestureEnded();
                 emit("gesture-cancel", {source: input.source, sash: label, reason: info.reason});
                 localSnapshot = null;
                 lastState = null;
@@ -181,28 +184,6 @@ function extentOf(): GridExtent {
 /** 容器可用长度：`ariaMax` 的上限；没量到时退回当前呈现合计加接缝。 */
 const availableMain = computed(() => measuredMain.value || renderedSizes.value.reduce((sum, value) => sum + value, 0) + sashTotal.value);
 
-const collapseMotion = ref<ReadonlySet<number>>(new Set());
-
-function renderedCollapsed(index: number): boolean {
-    const panel = props.panels[index];
-    return panel?.collapse?.collapsed === true;
-}
-
-function collapseSignature(): string {
-    return props.panels.map((panel) => panel.collapse?.collapsed === true ? "1" : "0").join("");
-}
-
-watch(collapseSignature, (next, previous) => {
-    const moving = new Set<number>();
-    const length = Math.max(next.length, previous.length);
-    for (let index = 0; index < length; index += 1) {
-        if (next[index] !== previous[index]) {
-            moving.add(index);
-        }
-    }
-    collapseMotion.value = moving;
-});
-
 /** 受控：宿主发布的 px 就是唯一事实；独立：本组件的分配结果。 */
 const renderedSizes = computed<number[]>(() => {
     const count = props.panels.length;
@@ -224,6 +205,139 @@ function allocateLocal(): number[] {
     const available = Math.max(0, (measuredMain.value || declared) - sashTotal.value);
     return allocateSashPanels(sashPanelsOfConfig(props.panels), available);
 }
+
+/**
+ * 收起与展开的过渡（只在程序翻 `collapse.collapsed` 时发生，同 Spec ui/nested-grid 输出 35、36）。
+ *
+ * 一次收起让出的空间由别的面板吸收，所以只让翻了标记的面板过渡会让邻居第一帧就到终点：收起时被挤出根容器、展开时露空白。
+ * 因此这一轮呈现尺寸变了的面板都带 `data-animating`，走同一时长与曲线，每一帧各面板之和都等于容器。
+ *
+ * 先后：宿主翻标记（`collapseSignature` 变）在前，新尺寸在后。受控模式宿主同一轮发布 `sizesPx`；独立模式由下面的重新分配 watch
+ * 在同一轮刷新里算出新尺寸。所以翻标记只“上膛”（`motionArmed`），谁先发现尺寸变了谁落标记，上膛到本轮刷新结束为止；
+ * 过了这一轮才变的尺寸（容器尺寸变化、宿主单独改 `sizesPx`）不过渡。手势里、手势刚结束的同一轮里宿主据 `gesture-*` 翻标记也不过渡。
+ * 每块面板自己的尺寸过渡结束（`transitionend`）就出列，都出列了摘标记：留着的话之后的容器尺寸变化也会过渡。
+ * 不按时长掐表：主线程忙时过渡晚几十毫秒才起步（浏览器在样式算出来的那一帧才开始计时），到点摘标记时还没走完，最后一截直接跳到终点。
+ * 过渡根本没跑起来（面板被隐藏、刚挂上）时等不到事件，兜底计时到了也摘。减少动效时时长为 0，不落标记。
+ */
+const collapseMotion = ref<ReadonlySet<number>>(new Set());
+/** 落了标记、还没等到自己尺寸过渡结束的面板。 */
+let motionPending = new Set<number>();
+let motionFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+/** 兜底计时等到下一帧才开始算：在那之前排着的长任务不占过渡的时长。 */
+let motionFallbackFrame: number | null = null;
+/** 面板的尺寸写在 `flex` 与 `width`/`height` 上，这几项的过渡结束才算尺寸到位。 */
+const MOTION_SIZE_PROPERTIES: ReadonlySet<string> = new Set(["flex-basis", "width", "height"]);
+let motionArmed = false;
+let gestureJustEnded = false;
+/** 上一次看到的呈现尺寸：翻标记那一轮拿它对比，找出尺寸会变的面板。 */
+let lastRenderedSizes: readonly number[] = [];
+
+function renderedCollapsed(index: number): boolean {
+    const panel = props.panels[index];
+    return panel?.collapse?.collapsed === true;
+}
+
+function collapseSignature(): string {
+    return props.panels.map((panel) => panel.collapse?.collapsed === true ? "1" : "0").join("");
+}
+
+/** 手势提交或取消：宿主多半在 `gesture-end` 里同步翻收起标记，那一轮刷新结束前都算手势的落账，不过渡。 */
+function markGestureEnded(): void {
+    gestureJustEnded = true;
+    void nextTick(() => {
+        gestureJustEnded = false;
+    });
+}
+
+function clearCollapseMotion(): void {
+    if (motionFallbackFrame !== null) {
+        cancelAnimationFrame(motionFallbackFrame);
+        motionFallbackFrame = null;
+    }
+    if (motionFallbackTimer !== null) {
+        clearTimeout(motionFallbackTimer);
+        motionFallbackTimer = null;
+    }
+    motionPending = new Set();
+    if (collapseMotion.value.size > 0) {
+        collapseMotion.value = new Set();
+    }
+}
+
+/**
+ * 面板自己的尺寸过渡结束：出列，都出列了摘标记。面板里的内容（嵌套的 Splitter、宿主自己的过渡）冒上来的不算。
+ * 不听 `transitioncancel`：过渡中又翻一次收起时，旧过渡被新目标替换、晚一帧才发取消，那时这块已经为新过渡重新入列。
+ */
+function onPanelTransitionEnd(event: TransitionEvent, index: number): void {
+    if (event.target !== event.currentTarget || !MOTION_SIZE_PROPERTIES.has(event.propertyName)) {
+        return;
+    }
+    if (motionPending.delete(index) && motionPending.size === 0) {
+        clearCollapseMotion();
+    }
+}
+
+/** 上膛着的话，对比上一次的呈现尺寸，把变了的面板落成标记；还没变（独立模式的新尺寸在后面）就继续等。 */
+function settleCollapseMotion(): void {
+    if (!motionArmed) {
+        return;
+    }
+    const current = renderedSizes.value;
+    if (current.length !== lastRenderedSizes.length) {
+        return;
+    }
+    const moving = current.flatMap((size, index) => Math.abs(size - lastRenderedSizes[index]!) > 0.01 ? [index] : []);
+    if (moving.length === 0) {
+        return;
+    }
+    motionArmed = false;
+    const root = rootEl.value;
+    // 没有挂上的根量不到时长；时长为 0（减少动效）时直接到位。
+    const duration = root === null ? 0 : layoutDurationMs(root, "--nb-layout-motion-move");
+    if (duration <= 0) {
+        return;
+    }
+    // 上一次的过渡还没跑完时并上它的面板：摘掉标记会让它们当场跳到终点。
+    collapseMotion.value = new Set([...collapseMotion.value, ...moving]);
+    motionPending = new Set([...motionPending, ...moving]);
+    if (motionFallbackTimer !== null) {
+        clearTimeout(motionFallbackTimer);
+        motionFallbackTimer = null;
+    }
+    if (motionFallbackFrame !== null) {
+        cancelAnimationFrame(motionFallbackFrame);
+    }
+    // 浏览器在下一帧算样式时才开始过渡；点完后主线程忙上几百毫秒时，从改动那一刻掐表会在过渡走完前到点。
+    // 从下一帧算起再多留一倍时长加 200 毫秒（过渡走完后要再等一帧才发事件），正常的过渡总是先等到事件。
+    motionFallbackFrame = requestAnimationFrame(() => {
+        motionFallbackFrame = null;
+        motionFallbackTimer = setTimeout(clearCollapseMotion, duration * 2 + 200);
+    });
+}
+
+watch(collapseSignature, () => {
+    if (scope.dragging || scope.active.size > 0 || gestureJustEnded) {
+        return;
+    }
+    motionArmed = true;
+    void nextTick(() => {
+        motionArmed = false;
+    });
+    settleCollapseMotion();
+});
+
+watch(() => renderedSizes.value.join(","), () => {
+    settleCollapseMotion();
+    lastRenderedSizes = renderedSizes.value;
+}, {immediate: true});
+
+watch(() => scope.active.size, (count) => {
+    if (count > 0) {
+        clearCollapseMotion();
+    }
+});
+
+onBeforeUnmount(clearCollapseMotion);
 
 const isControlled = computed(() => props.sizesPx !== undefined && props.sizesPx.length === props.panels.length);
 
@@ -264,6 +378,30 @@ watch([measuredMain, sashSizesKey, panelIdsKey, () => props.panels], () => {
     localSizes.value = next;
     emit("layout", [...next]);
 }, {deep: false});
+
+/**
+ * 这块面板此刻能不能因拖动而变尺寸：收着的只有没锁才能被拖开；展开着的有可动的区间，或能被拖收起（没锁）。
+ * 收起而且锁住的（例如只剩标题行的分区）两样都不是。
+ */
+function panelCanChange(panel: SplitterPanelConfig): boolean {
+    const collapse = panel.collapse;
+    if (collapse?.collapsed === true) {
+        return collapse.locked !== true;
+    }
+    const {low, high} = panelBounds(panel);
+    return high > low || (collapse !== undefined && collapse.locked !== true);
+}
+
+/**
+ * 每条分隔线是否已无从调整：它前面的面板（连同更远的兄弟，位移会传给它们）或后面的面板里没有一块能变，边界就挪不动。
+ * 这样的线不接手势、不亮悬停线与光标，同 `disabled`；这是由面板配置推出的，不是宿主的停用声明。
+ */
+const sashInert = computed<boolean[]>(() => {
+    const changeable = props.panels.map(panelCanChange);
+    return Array.from({length: Math.max(0, props.panels.length - 1)}, (_, index) => (
+        !changeable.slice(0, index + 1).some(Boolean) || !changeable.slice(index + 1).some(Boolean)
+    ));
+});
 
 /** 主轴 px 的面板/分隔线样式；交叉轴由 flex 拉伸占满，不写尺寸。 */
 function panelStyle(index: number): Record<string, string> {
@@ -326,6 +464,7 @@ watch(() => props.disabled, (disabled) => {
                     :data-overflow="panel.overflow === 'visible' ? 'visible' : undefined"
                     :data-state="renderedCollapsed(index) ? 'collapsed' : 'expanded'"
                     :style="panelStyle(index)"
+                    @transitionend="onPanelTransitionEnd($event, index)"
                 >
                     <slot :name="`panel-${panel.id || index}`" :panel="panel" :index="index" />
                 </div>
@@ -338,7 +477,7 @@ watch(() => props.disabled, (disabled) => {
                     :size="sashSizes[index] ?? DEFAULT_SASH_SIZE"
                     :before-px="renderedSizes[index] ?? 0"
                     :after-px="renderedSizes[index + 1] ?? 0"
-                    :disabled="props.disabled"
+                    :disabled="props.disabled || sashInert[index] === true"
                     :ends="{start: null, end: null}"
                     :ariaLabel="text(axis === 'width' ? 'splitter.resizeWidth' : 'splitter.resizeHeight', {before: panelLabels[index] ?? '', after: panelLabels[index + 1] ?? ''})"
                     :ariaControls="domPanelIds[index]"

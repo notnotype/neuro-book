@@ -127,4 +127,19 @@ Gemini 交回的、实现时要记住的：小说站要存两类自己的数据�
 
 ## 下一步
 
+执行位置：`.worktree/w00062-t01-site-shell`，分支 `feat/w00062-t01-site-shell`（2026-12-09 从 `168f3161e` 开）。
+
+S0 基线（2026-12-09，起点 `168f3161e`，全绿）：`test:affected --package nb-site-web --package nb-site-novels-web --package nb-site-server --typecheck` 通过（账号站 139 加 338、小说站 8 加 10、服务端 201）；账号站 e2e `account admin-lists dashboard surveys back-forward-cache login` 109 条通过。
+
+S1 完成（2026-12-09，`ccfab8ed4` 到 `1b22ea232`）：`packages/nb-site-shell`；主会话复核 `test:affected --package nb-site-shell --typecheck`、依赖方向测试 19 条、`governance:check` 通过。两处与计划字面不同、主会话接受：960px 以下侧栏收到 208px、内容两侧 28px（照草稿）；减弱动效时旧页 90ms 淡出与新页 180ms 淡入同时进行，两页文字短暂叠在一起（计划与草稿定的“不设延迟”）。版式、时序与手机形态还没有自动测试，靠 S2、S4 的浏览器场景。
+
+S2、S4 实现与返修（2026-12-09）：各经一次 Sonnet 前端审查，审查报告在本地 `reports/review-s2.md`、`review-s4.md`；返修后 S4 分支已并进 Work 分支。主会话记下的取舍：
+- 宽档（管理页）内容列取 `min(1112px, 区域宽 - 32px)`，1366 宽的屏幕上管理表格才放得下；
+- 减弱动效下新页也等旧页淡完（审查实测原先“不设延迟”会让新页在可见状态下跳动），旧页在场时进入页不接收点击与聚焦；
+- 页内搜索框删掉，搜索统一走顶栏；创作中心、管理页与页脚和顶栏同一版心（1080）；
+- 小说站体积：入口静态闭包 78.73 KB（测试口径，上限 90 KB），访客打开首页实际下载约 128 KB（20 个脚本；改动前最先加载的部分约 119 KB）；90 KB 这条线管哪一个数，待开发者定；
+- 原有问题：账号站 e2e `real/site` 的“新建问卷、出题……发布”改动前后都稳定失败（点发布后等不到确认框，截止日期没填进去），未查根因；离开阅读页时最后的阅读位置没存（记在 t02）。
+
+S2 在 Work 分支上进行；S4 在 `.worktree/w00062-t01-novels-shell`（分支 `feat/w00062-t01-novels-shell`，从 Work 分支开，做完合回）。
+
 按 `plan.md` 的切片实施：S0 开 Work 分支与 worktree、跑基线，S1 到 S5 每片派 Sonnet `coder`，S2、S4 合入前各一次前端审查。发版与部署另行授权。

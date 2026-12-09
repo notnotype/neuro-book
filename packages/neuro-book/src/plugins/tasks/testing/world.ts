@@ -39,6 +39,8 @@ export interface TasksWorld {
     owner(id: string): Promise<Owner>;
     /** 起一个窗口，交回它的远程客户端。 */
     window(id: string): Promise<TasksClient>;
+    /** 起一个窗口，交回它的远程入口：测试用它按别的版本的合同调用（版本 1 的窗口连上得 `version-changed`）。 */
+    remote(id: string): Promise<ActivationContext["remote"]>;
     /** 已起的窗口的链路：断线与重连（重连后订阅收到 `onResync`）。 */
     link(id: string): Pick<WorldWindow, "disconnect" | "reconnect">;
     close(): Promise<void>;
@@ -57,6 +59,16 @@ export async function tasksWorld(root: string): Promise<TasksWorld> {
     const probe = ownerPlugin("test.tasks-owner", (value) => {
         tasks = value;
     }, true);
+    const openWindow = async (id: string): Promise<ActivationContext> => {
+        let captured: ActivationContext | null = null;
+        const page: PluginDefinition = {id: `test.tasks-page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+            captured = context;
+            return {};
+        }})]};
+        windows.set(id, await settings.window(id, [page], {bound: false}));
+        if (captured === null) throw new Error("the test page did not activate");
+        return captured;
+    };
     const work = createRunningWork((record) => settings.diagnostics("hub").record(record));
     const settings = await settingsWorld(root, [definitionAt("server", descriptor, tasksBackendPlugin), probe], {hubCapabilities: [{id: "host.running-work", key: runningWorkKey, create: () => work.provision}]});
     if (tasks === null) throw new Error("the tasks probe did not activate");
@@ -76,16 +88,8 @@ export async function tasksWorld(root: string): Promise<TasksWorld> {
             if (activated.status !== "activated" || taken === null) throw new Error(`the owner plugin did not activate: ${JSON.stringify(activated)}`);
             return {tasks: taken, stop: async () => void await scope.close()};
         },
-        window: async (id) => {
-            let captured: ActivationContext | null = null;
-            const page: PluginDefinition = {id: `test.tasks-page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
-                captured = context;
-                return {};
-            }})]};
-            windows.set(id, await settings.window(id, [page], {bound: false}));
-            if (captured === null) throw new Error("the test page did not activate");
-            return useTasks(captured);
-        },
+        window: async (id) => useTasks(await openWindow(id)),
+        remote: async (id) => (await openWindow(id)).remote,
         link: (id) => {
             const found = windows.get(id);
             if (found === undefined) throw new Error(`no window ${id}`);

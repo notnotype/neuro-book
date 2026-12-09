@@ -49,20 +49,22 @@
 |---|---|
 | `./brand` | `BrandMark`、`BrandLockup`、`mark.svg`、`favicon.svg` 原件 |
 | `./transition` | `PageTransition` |
-| `./shell` | `SiteTopBar`、`AvatarMenu`、`SectionLayout`、`SectionNavGroup`、`SectionNavLink`、`SectionCard`、`PageHeader` |
+| `./shell` | `SiteTopBar`、`SiteAvatar`、`AvatarMenu`、`SectionLayout`、`SectionNavGroup`、`SectionNavLink`、`SectionCard`、`PageHeader` |
 | `./appearance` | 外观菜单项的生成与识别（纯 TS） |
 | `./tailwind.css` | 本包的 `@source`；不能 scoped 的全局规则 |
 
-- 组件样式用 `<style scoped>`，类名前缀 `nb-site-`，只用 nb-ui token；每个组件带同名 `.md`；可调尺寸用 CSS 变量；对外定位点用 `data-nb-site-*`。
-- `SectionLayout` 只做全高侧栏摆法（232px、`--bg-sidebar`、`--divider`，内容列在右侧区域居中，856px 加两侧 48px；管理页 1112px 加 96px），720px 以下变顶部横滑标签并带横向渐隐提示。居中容器摆法本轮没有调用方，不写，版式与导航项分成不同组件，以后只加摆法。
-- `PageTransition`：旧页 `--motion-fast` 淡出，新页延后同样时长、用 `--motion-enter` 淡入。两页叠在原位，离开页设 `inert`。容器高度的切换与回到顶部放在同一刻：旧页已全透明、新页还没开始淡入（`after-leave`）；此前按旧页高度，此后按新页。Task 记录里写的是“一开始就按新页定高”，那样从长页切到短页时浏览器会先截断滚动位置，旧页在淡出途中跳一下，所以改在这一刻。减弱动效照草稿 `NovelsShellTransition` 的规则只留短淡化、不设延迟；nb-ui 不清零 `--motion-base` 与 `transition-delay`，要组件自己写。发出 `after-leave`。容器要接上 `flex: 1` 的高度链。
+- `./appearance` 抽自账号站现有的 `pages/appearance-menu.ts`（不是草稿里只给 Lab 用的 `appearance.ts`），文字改由调用方传入。
+- 过渡类挂在插槽根元素上、属于调用方的作用域，这部分样式不能 scoped；组件测试要断言类落在插槽根上。
+- 其余组件样式用 `<style scoped>`，类名前缀 `nb-site-`，只用 nb-ui token；每个组件带同名 `.md`；可调尺寸用 CSS 变量；对外定位点用 `data-nb-site-*`。
+- `SectionLayout` 只做全高侧栏摆法（232px、`--bg-sidebar`、`--divider`，内容列在右侧区域居中，856px 加两侧 48px；管理页取 1112px 与“区域宽减 32px”中较小者，1366px 宽的屏幕上表格才放得下），720px 以下变顶部横滑标签并带横向渐隐提示。居中容器摆法本轮没有调用方，不写，版式与导航项分成不同组件，以后只加摆法。
+- `PageTransition`：旧页 `--motion-fast` 淡出，新页延后同样时长、用 `--motion-enter` 淡入。两页叠在原位，离开页设 `inert`。容器高度的切换与回到顶部放在同一刻：旧页已全透明、新页还没开始淡入（`after-leave`）；此前按旧页高度，此后按新页。Task 记录里写的是“一开始就按新页定高”，那样从长页切到短页时浏览器会先截断滚动位置，旧页在淡出途中跳一下，所以改在这一刻。减弱动效只留短淡化，新页同样等旧页淡完（草稿原来不设延迟，审查实测会让新页在可见状态下跳动，2026-12-09 改）；旧页在场时进入页不接收点击与聚焦。nb-ui 不清零 `--motion-base` 与 `transition-delay`，要组件自己写。发出 `after-leave`。容器要接上 `flex: 1` 的高度链。
 - 接线：根 `package.json` 的 `workspaces`、`bun.lock`；`nb-site-server/src/architecture.test.ts` 的 `ALLOWED`；本包 `tests/boundary.test.ts`（只许 nb-ui、vue、vue-router）。
 
 ### `packages/nb-site-web`
 
-- `pages/SiteShell.vue` 保留文件与懒加载块身份（构建测试按它认块），改为组合 `SectionLayout`、两组导航、`AvatarMenu`；`admin/AdminNav.vue` 改用共用导航零件。现有 `data-site-*` 定位点全部保留。
+- `pages/SiteShell.vue` 保留文件与懒加载块身份（构建测试按它认块），改为组合 `SectionLayout`、两组导航、`AvatarMenu`；`pages/admin/AdminNav.vue` 改用共用导航零件。现有 `data-site-*` 定位点全部保留。`SiteShell.vue` 里的两条行为随版式搬进共用组件、不能丢：手机宽把当前标签滚进横排（只动那一排的 `scrollLeft`），账号菜单与触发按钮同宽。按类名选元素的测试（`account.e2e.ts`、`admin-lists.e2e.ts`、`SiteShell.dom.test.ts`）一起改。
 - 过渡分两层：外壳层按**路由名**换键（账号五节是同一路由名，页面实例与已取到的列表不能丢），管理页之间由它过渡；`AccountPage.vue` 内部按分节用 `PageTransition`，替掉现在的 `account-fade`。回到顶部挪到 `after-leave`（见上）。
-- `AccountSection.vue`：页标题移到卡外（24px `--font-display`），状态行规则不变，卡片用 `SectionCard`。
+- `pages/account/AccountSection.vue`：页标题移到卡外（24px `--font-display`），状态行规则不变，卡片用 `SectionCard`。
 - `ProfileSection.vue` 按 `SiteAccountShellProfile` 重做：身份区（72px 头像、28px 名字、`@用户名 · 加入时间`、管理员标记、楷体签名，随编辑预览）；“更换”就地展开头像网址行；表单分“公开资料”“仅自己可见”；只有“保存”是主按钮。保存、校验与错误反馈逻辑（`form-feedback.ts`）不改。校验规则仍引 `nb-site-identity-contract/constants`。
 - 访客入口不带新包的 `./shell`；入口版式与 `PaperSheet` 不动。
 - `tests/boundary.test.ts` 放行新包（先在 `AGENTS.md` 写理由）；`vite.config.ts` 的 `moduleSideEffects` 加新包；`app.css` 导入 `tailwind.css`；`tests/build.test.ts` 加“入口闭包不含 `nb-site-shell/src/shell/`”。
@@ -91,15 +93,15 @@
 
 ## 切片
 
-先后：S1 → S2 → S3；S4 在 S1 后与 S2、S3 并行。每片一个 Sonnet 编码子代理，主会话审 diff、自己跑验证后合入 Work 分支。过渡与嵌套路由最没把握，S2、S4 合入前各派一次前端审查（Sonnet `reviewer`）。
+先后：S1 → S2 → S3；S4 在 S1 后与 S2、S3 并行，另开 worktree（`--from feat/w00062-t01-site-shell`），做完合回 Work 分支。每片一个 Sonnet 编码子代理，主会话审 diff、自己跑验证后合入 Work 分支。过渡与嵌套路由最没把握，S2、S4 合入前各派一次前端审查（Sonnet `reviewer`）。
 
 | 片 | 内容 | 自跑验证 |
 |---|---|---|
 | S0 | 开 Work 分支与 worktree；受影响测试与账号站 e2e 跑基线 | 见“验证” |
 | S1 | 新包、接线、组件测试 | 新包 `test`、`typecheck`；`nb-site-server` 架构测试 |
-| S2 | 账号站外壳与分节版式 | 账号站 `typecheck`、`test`、`test:e2e` 受影响文件 |
+| S2 | 账号站外壳与分节版式；切页 e2e 要在过渡中途采样透明度 | 账号站 `typecheck`、`test`、`test:e2e` 受影响文件 |
 | S3 | 资料页与头像放行 | 同上；加 `nb-site-server` 的 `web.test.ts` |
-| S4 | 小说站体积测试、外壳、路由、品牌、测试 | 小说站 `typecheck`、`test`、新增 e2e |
+| S4 | 小说站体积测试、外壳、路由、品牌、测试；浏览器测试设施从零搭 | 小说站 `typecheck`、`test`、新增 e2e |
 | S5 | Spec 与文档、整体前端审查、真实浏览器走查与截图 | 见“验证” |
 
 ## 验收映射
@@ -123,7 +125,7 @@
 
 ## 验证
 
-- `bun run test:affected --package @notnotype/nb-site-shell --package @notnotype/nb-site-web --package @notnotype/nb-site-novels-web --package @notnotype/nb-site-server --typecheck`
+- `bun run test:affected --package nb-site-shell --package nb-site-web --package nb-site-novels-web --package nb-site-server --typecheck`
 - 账号站 e2e（合入前一次）：`account`、`admin-lists`、`dashboard`、`surveys`、`back-forward-cache`、`login`；实施中只重跑改到的。
 - `bun run --cwd packages/nb-site-server build:image --no-docker`（主工作区或干净克隆里）。
 - 真实浏览器：两站在宽屏、2560px、390px，亮暗两色下走一遍切页、菜单、资料保存；截图交开发者看。

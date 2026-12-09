@@ -133,9 +133,9 @@ test("验收 2：子会话要审批，停在父会话输入框上方、标来源
     await expect(page.getByRole("button", {name: "发送", exact: true})).toBeVisible();
     await dock.locator("[data-approval-decision='allow']").click();
     await expect(dock).toHaveCount(0);
-    // 完成后收起，展开看卡片。
-    await expect.poll(async () => (await page.locator("[data-subagent-card]").count()) === 0 || (await card(page, "人物卡").getAttribute("data-state")) === "done").toBe(true);
-    if (await page.locator("[data-subagent-card]").count() === 0) await page.locator("[data-turn-summary]").last().click();
+    // 后台派出的子代理完成后这一轮没有进行中的调用了，整轮收起、卡片随过程收起；等收起再展开看卡片。不要在一次轮询里先数卡片再读它的属性：两步之间整轮可能收起，读属性会一直等那张卡。
+    await expect(page.locator("[data-subagent-card]")).toHaveCount(0);
+    await page.locator("[data-turn-summary]").last().click();
     await expect(card(page, "人物卡")).toHaveAttribute("data-state", "done");
     // 后台派出的没有调用自己的终态：那一行取会话索引里那次运行的回复首句（conversation.md 输出 33）。
     await expect(card(page, "人物卡").locator("[data-subagent-line]")).toContainText("改好了。");

@@ -1,0 +1,642 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "version": 10,
+    "supersedes": 9,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：故事编排一页",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "8c57751ecafcfe61bae226b9dcc71c56f29a24324e8af089e05a50d1f6dad284",
+    "files": [
+        "index.html",
+        "r1/medium-inline.webp",
+        "r1/medium-rail.webp",
+        "r1/now-default.webp",
+        "r1/now-wide.webp",
+        "r1/t48-approved.webp",
+        "r1/wide-inbox.webp",
+        "r1/wide-unlinked.webp",
+        "r1/wide.webp",
+        "r10/edit-narrow.webp",
+        "r10/edit-plant.webp",
+        "r10/edit.webp",
+        "r10/head-narrow.webp",
+        "r10/head.webp",
+        "r3/medium.webp",
+        "r3/wide-decision.webp",
+        "r3/wide-selected.webp",
+        "r3/wide.webp",
+        "r4/cause-picker.webp",
+        "r4/decide.webp",
+        "r4/inbox.webp",
+        "r4/medium.webp",
+        "r4/selected.webp",
+        "r4/wide.webp",
+        "r4/world-main.webp",
+        "r5/h-lanes.webp",
+        "r5/h-single.webp",
+        "r5/long-h-lanes.webp",
+        "r5/long-h-selected.webp",
+        "r5/long-v-rail.webp",
+        "r5/v-lanes-scroll.webp",
+        "r5/v-rail-590.webp",
+        "r5/v-rail.webp",
+        "r5/v-selected.webp",
+        "r5/v-single.webp",
+        "r6/chip-popover.webp",
+        "r6/edit-dialog.webp",
+        "r6/folded.webp",
+        "r6/h-single.webp",
+        "r6/lanes-plot-causes.webp",
+        "r6/lanes-plot-folded.webp",
+        "r6/lanes-plot-open.webp",
+        "r6/lanes-pov-folded.webp",
+        "r6/long-lanes-plot.webp",
+        "r6/v-povline.webp",
+        "r6/v-single.webp",
+        "r7/edit-window.webp",
+        "r7/h-single.webp",
+        "r7/lanes-folded.webp",
+        "r7/lanes-open.webp",
+        "r7/selected.webp",
+        "r7/sidebar-pov.webp",
+        "r7/thread-lanes-folded.webp",
+        "r7/thread-lanes-open.webp",
+        "r7/thread.webp",
+        "r7/v-single.webp",
+        "r8/drag-lanes.webp",
+        "r8/drag-single.webp",
+        "r8/long-thread.webp",
+        "r8/selected-many.webp",
+        "r8/sidebar-open.webp",
+        "r8/sidebar-thread.webp",
+        "r8/thread-lanes.webp",
+        "r8/thread.webp",
+        "r9/drag-cross.webp",
+        "r9/drag-inbox.webp",
+        "r9/edit-beats.webp",
+        "r9/foreshadow.webp",
+        "r9/selected.webp",
+        "r9/sidebar.webp"
+    ],
+    "questions": [
+        {
+            "id": "r1-desk-wide",
+            "type": "confirm",
+            "label": "宽时按这一版排故事编排",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-desk-medium",
+            "type": "single",
+            "label": "编辑区只有 600 宽左右时怎么排？",
+            "options": [
+                {
+                    "value": "inline",
+                    "label": "A 单列，链在展开的拍里"
+                },
+                {
+                    "value": "rail",
+                    "label": "B 章节窄条，链在浮层"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "inline"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "r2-model",
+            "type": "confirm",
+            "label": "剧情模型按这张图",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-choice",
+            "type": "single",
+            "label": "几个互斥的设想，和待定决策是不是同一件事？",
+            "options": [
+                {
+                    "value": "decision",
+                    "label": "A 合一：决策的候选就是设想"
+                },
+                {
+                    "value": "separate",
+                    "label": "B 分开：设想自带“或”，决策另记"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "decision"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r3-map",
+            "type": "confirm",
+            "label": "宽时故事编排按这一版",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "r3-medium",
+            "type": "confirm",
+            "label": "编辑区约 590 宽时按当前章单栏",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": {
+                "kind": "superseded",
+                "in": 4,
+                "by": null
+            }
+        },
+        {
+            "id": "r3-inbox",
+            "type": "single",
+            "label": "待收编的数字数什么？",
+            "options": [
+                {
+                    "value": "loose",
+                    "label": "A 只数没归场景的拍"
+                },
+                {
+                    "value": "all",
+                    "label": "B 照旧：未接因、无根、悬尾都算"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "loose"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 3,
+            "outcome": {
+                "kind": "superseded",
+                "in": 4,
+                "by": null
+            }
+        },
+        {
+            "id": "r4-workbench",
+            "type": "confirm",
+            "label": "故事编排按这版原型的方向做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 4,
+            "outcome": null
+        },
+        {
+            "id": "r4-medium",
+            "type": "confirm",
+            "label": "编辑区约 590 宽时按当前章单栏",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 4,
+            "outcome": {
+                "kind": "superseded",
+                "in": 5,
+                "by": null
+            }
+        },
+        {
+            "id": "r4-inbox",
+            "type": "single",
+            "label": "待收编的数字数什么？",
+            "options": [
+                {
+                    "value": "loose",
+                    "label": "A 只数没归场景的拍"
+                },
+                {
+                    "value": "all",
+                    "label": "B 照旧：未接因、无根、悬尾都算"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "loose"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 4,
+            "outcome": {
+                "kind": "superseded",
+                "in": 5,
+                "by": null
+            }
+        },
+        {
+            "id": "r5-arrange",
+            "type": "confirm",
+            "label": "章节编排按这版原型的方向做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 5,
+            "outcome": {
+                "kind": "superseded",
+                "in": 6,
+                "by": null
+            }
+        },
+        {
+            "id": "r5-layouts",
+            "type": "multi",
+            "label": "章节编排保留哪几种排法",
+            "options": [
+                {
+                    "value": "h-single",
+                    "label": "横向单轴"
+                },
+                {
+                    "value": "h-lanes",
+                    "label": "横向多视角"
+                },
+                {
+                    "value": "v-rail",
+                    "label": "纵向细轨"
+                },
+                {
+                    "value": "v-single",
+                    "label": "纵向单轴"
+                },
+                {
+                    "value": "v-lanes",
+                    "label": "纵向多视角（定宽、横向滚动）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "h-single",
+                "h-lanes",
+                "v-rail"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 5,
+            "outcome": {
+                "kind": "superseded",
+                "in": 6,
+                "by": null
+            }
+        },
+        {
+            "id": "r5-pov",
+            "type": "confirm",
+            "label": "视角加进剧情模型",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 5,
+            "outcome": null
+        },
+        {
+            "id": "r6-arrange",
+            "type": "confirm",
+            "label": "章节编排按这版做：宽屏横向单轴、竖屏纵向单轴，另有横向多视角",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 6,
+            "outcome": null
+        },
+        {
+            "id": "r6-povline",
+            "type": "single",
+            "label": "纵向的视角线留不留",
+            "options": [
+                {
+                    "value": "drop",
+                    "label": "去掉，起、终写在视角名旁边"
+                },
+                {
+                    "value": "keep",
+                    "label": "留作默认关着的开关"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "drop"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 6,
+            "outcome": null
+        },
+        {
+            "id": "r6-lanes-rows",
+            "type": "multi",
+            "label": "横向多视角的行按什么分",
+            "options": [
+                {
+                    "value": "plot",
+                    "label": "按剧情线"
+                },
+                {
+                    "value": "pov",
+                    "label": "按视角"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "pov",
+                "plot"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 6,
+            "outcome": null
+        },
+        {
+            "id": "r6-lanes-fold",
+            "type": "single",
+            "label": "横向多视角的卡片默认收起还是展开",
+            "options": [
+                {
+                    "value": "fold",
+                    "label": "默认收起"
+                },
+                {
+                    "value": "open",
+                    "label": "默认展开"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "fold"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 6,
+            "outcome": null
+        },
+        {
+            "id": "r6-cards",
+            "type": "confirm",
+            "label": "卡片的序号、开合与编辑弹窗按这版做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 6,
+            "outcome": {
+                "kind": "superseded",
+                "in": 7,
+                "by": null
+            }
+        },
+        {
+            "id": "r7-cards",
+            "type": "confirm",
+            "label": "卡片按这版做：标签分位置、单轴不收起、多视角等宽",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 7,
+            "outcome": null
+        },
+        {
+            "id": "r7-dock",
+            "type": "confirm",
+            "label": "底部因果条按这版做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 7,
+            "outcome": null
+        },
+        {
+            "id": "r7-thread-lanes",
+            "type": "single",
+            "label": "多视角下的穿线怎么画",
+            "options": [
+                {
+                    "value": "mark",
+                    "label": "A 多视角只亮起、标第几场，不画线"
+                },
+                {
+                    "value": "fold",
+                    "label": "B 画线，开穿线时行自动收起"
+                },
+                {
+                    "value": "keep",
+                    "label": "C 照现在画"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "mark"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 7,
+            "outcome": null
+        },
+        {
+            "id": "r7-sidebar",
+            "type": "confirm",
+            "label": "右侧侧栏按这版做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 7,
+            "outcome": null
+        },
+        {
+            "id": "r7-window",
+            "type": "confirm",
+            "label": "编辑场景用不挡页面的浮动窗口",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 7,
+            "outcome": null
+        },
+        {
+            "id": "r8-thread",
+            "type": "confirm",
+            "label": "穿线按这版做：不占排版、标签更大更实、线分轨不重叠",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 8,
+            "outcome": null
+        },
+        {
+            "id": "r8-sidebar",
+            "type": "confirm",
+            "label": "右侧侧栏按这版做：上下四区，各自收起、拖高",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 8,
+            "outcome": null
+        },
+        {
+            "id": "r8-drag",
+            "type": "confirm",
+            "label": "卡片拖动按这版做：其余卡片实时让位",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 8,
+            "outcome": null
+        },
+        {
+            "id": "r9-sidebar",
+            "type": "confirm",
+            "label": "侧栏按这版做：从顶栏下铺到底，分区与开关用 Splitter 自带的收起与过渡",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 9,
+            "outcome": null
+        },
+        {
+            "id": "r9-beat-drag",
+            "type": "confirm",
+            "label": "拍的拖动按这版做：行首把手拿起，其余拍实时让位",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 9,
+            "outcome": null
+        },
+        {
+            "id": "r9-beat-fields",
+            "type": "confirm",
+            "label": "拍的字段与伏笔按这版做：卡片只露一句话，编辑窗口里每拍展开编辑",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 9,
+            "outcome": null
+        },
+        {
+            "id": "r10-head",
+            "type": "confirm",
+            "label": "顶栏按这版分三组，侧栏开关放最右上角",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 10,
+            "outcome": null
+        },
+        {
+            "id": "r10-edit",
+            "type": "confirm",
+            "label": "编辑场景窗口按这版做：横屏，上面场景信息，下面左边拍的列表、右边选中那拍的详情",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 10,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-09T07:16:23.584Z"
+}

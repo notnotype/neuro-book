@@ -15,7 +15,7 @@
     },
     "paper": {
         "title": "NeuroBook",
-        "about": "本地优先的长篇写作工作区",
+        "about": "面向长篇小说的创意工作台",
         "label": "{{title}}，{{about}}"
     },
     "form": {
