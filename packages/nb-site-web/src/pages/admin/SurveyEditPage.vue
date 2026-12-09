@@ -716,10 +716,17 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
     color: var(--text-muted);
 }
 
+/* 标题先拿自己需要的宽度，状态格只用剩下的：PageHeader 默认让 meta 不缩到内容以下，
+   这里改成可以缩到 0，状态文字放不下就在自己的格子里截断。 */
+.survey-edit__head :deep(.nb-site-page-header__meta) {
+    min-width: 0;
+}
+
 .survey-edit__meta {
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
 }
 
 .survey-edit__badge {
@@ -731,13 +738,14 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
     color: var(--text-secondary);
 }
 
+/* 格子宽度由剩余空间决定，与当前文字多长无关：状态出现、消失、换文字都不推动标题和右侧按钮。 */
 .survey-edit__status {
     display: inline-flex;
-    flex: none;
+    flex: 1 1 0;
     align-items: center;
     justify-content: flex-end;
-    min-width: 240px;
-    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
@@ -752,6 +760,18 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.survey-edit__status-text > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.survey-edit__status-text > :deep(button) {
+    flex: none;
 }
 
 .survey-edit__quota {

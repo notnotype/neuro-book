@@ -558,3 +558,30 @@ test("1024 宽的结果页（含滚动条占宽）：概览三格里的数与说
         expect(overview, `${width}`).toEqual({overflow: 0, wrapped: []});
     }
 });
+
+// 不写死某个宽度的版式：1024 与 1280 的主区都比“标题 + 状态格预留的宽度 + 右侧按钮”要的窄，状态格必须让位给标题。
+// 1024 还多一颗“预览”按钮，所以标题短一些；两个标题取各自宽度下常见的长度，不是夹具里最短的那份。
+for (const {width, title} of [{width: 1024, title: "第一次打开时卡在哪里，以及之后每一步"}, {width: 1280, title: "第一次打开时卡在哪里，以及之后每一步想做什么"}]) {
+    test(`${width} 宽的出题页：标题完整显示，状态格出现与换字都不推动标题和右侧按钮`, async ({page}) => {
+        fake = await installFakeIdentity(page, {session: "admin", surveys: feedbackSurveys().map((survey) => survey.id === DRAFT_ID ? {...survey, title} : survey)});
+        await page.setViewportSize({width, height: 800});
+        await openEditor(page, DRAFT_ID);
+        const heading = page.locator(`${pageOf("admin-survey-edit")} h1`);
+        await expect(heading).toHaveText(title);
+        const truncated = (): Promise<number> => heading.evaluate((element) => element.scrollWidth - element.clientWidth);
+        const placement = async () => ({title: await box(page, `${pageOf("admin-survey-edit")} h1`), publish: await box(page, "[data-survey-publish]")});
+        expect(await truncated()).toBeLessThanOrEqual(0);
+        const before = await placement();
+
+        // 把保存拦在半路，状态格才停在“保存中”那一格上量；放行后换成“已保存”再量一遍。
+        const gate = hold(fake, (request) => request.startsWith("PUT "));
+        await page.getByLabel("说明", {exact: true}).fill("改一句说明，让状态格走一轮。");
+        await expect(saveState(page)).toHaveAttribute("data-survey-save-state", "saving");
+        expect(await placement()).toEqual(before);
+        expect(await truncated()).toBeLessThanOrEqual(0);
+        gate.release();
+        await expect(saveState(page)).toHaveAttribute("data-survey-save-state", "saved");
+        expect(await placement()).toEqual(before);
+        expect(await truncated()).toBeLessThanOrEqual(0);
+    });
+}

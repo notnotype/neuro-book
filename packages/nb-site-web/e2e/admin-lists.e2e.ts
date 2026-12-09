@@ -18,6 +18,7 @@ import type {Page} from "@playwright/test";
 import {fails, installFakeIdentity} from "./fake-api";
 import type {FakeIdentity} from "./fake-api";
 import {DRAFT_ID, PUBLISHED_ID} from "./fixtures/feedback";
+import {oauthClientItems} from "./fixtures/identity";
 import {box} from "./geometry";
 
 const zhCN = JSON.parse(readFileSync(new URL("../src/locales/zh-CN.json", import.meta.url), "utf8")) as {
@@ -301,14 +302,24 @@ test.describe("外壳", () => {
     });
 
     for (const width of [1366, 1400, 1440]) {
-        test(`${width} 宽：OAuth 客户端表格自身不横向滚动，行操作看得见`, async ({page}) => {
-            fake = await installFakeIdentity(page, {session: "admin"});
+        test(`${width} 宽：OAuth 客户端表格自身不横向滚动，且与内容列之间留有余量，行操作看得见；回调地址再长也不撑宽`, async ({page}) => {
+            // 多一个回调地址很长的客户端：表格需要的最小宽度不能随它变长。
+            const longUri = `https://clients.example.com/${"oauth/callback/".repeat(12)}done`;
+            fake = await installFakeIdentity(page, {session: "admin", oauthClients: [...oauthClientItems, {...oauthClientItems[0]!, id: 90, clientId: "longRedirectClientAbCdEfGhIjKlMnOp", name: "回调很长的客户端", redirectUris: [longUri]}]});
             await openList(page, "/admin/clients", "oauth-clients", {width, height: 768});
-            const overflowX = await page.locator(`${table("oauth-clients")} .nb-data-table-body`).evaluate((body) => {
+            const fit = await page.locator(`${table("oauth-clients")} .nb-data-table-body`).evaluate((body) => {
                 const scroller = body.firstElementChild!;
-                return scroller.scrollWidth - scroller.clientWidth;
+                const grid = scroller.querySelector("table")!;
+                const declared = grid.style.width;
+                // 表格缩到最小时的宽度：与容器的差是“还能再缩多少”，差得太小，字体回退或多一位数就会出横向滚动条。
+                grid.style.width = "min-content";
+                const minimum = grid.getBoundingClientRect().width;
+                grid.style.width = declared;
+                return {overflow: scroller.scrollWidth - scroller.clientWidth, slack: scroller.clientWidth - minimum};
             });
-            expect(overflowX).toBe(0);
+            expect(fit.overflow).toBe(0);
+            expect(fit.slack).toBeGreaterThanOrEqual(48);
+            for (const menu of await page.locator("[data-site-admin-row-menu]").all()) await expect(menu).toBeInViewport({ratio: 1});
         });
     }
 
