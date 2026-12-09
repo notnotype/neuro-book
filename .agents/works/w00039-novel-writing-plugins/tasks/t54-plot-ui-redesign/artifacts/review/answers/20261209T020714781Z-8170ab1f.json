@@ -1,0 +1,30 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261209T020714781Z-8170ab1f",
+    "artifactVersion": 7,
+    "contentHash": "49a242e2ee51ff232bd6aed14aaadd096a6cb28ae3872c242611aa1f1f691a85",
+    "submittedAt": "2026-12-09T02:07:13.159Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r5-pov": true,
+        "r6-arrange": true,
+        "r6-povline": "keep",
+        "r6-lanes-fold": "fold",
+        "r7-cards": true,
+        "r7-dock": true,
+        "r7-thread-lanes": "keep",
+        "r7-sidebar": false,
+        "r7-window": true
+    },
+    "comments": {
+        "r7-thread-lanes": "目前这个穿线没有做好：\n1. 点击串线会导致所有有这个因串线的卡片往下移动。就是这个线占据了原本文本流\n2. 串线的字（label，例如这个因）太小了，稍微大一点点，并且变成不透明度增加\n3. 线的位置调整一下。看看有没有更好的线排列算法。还有有些线并列起来会导致 label 重叠",
+        "r7-sidebar": "不够好，重新布局一下。可以用 nb-layout"
+    },
+    "note": "卡片的拖拽可以用实时预览布局方式，参考工作台的布局，我记得是用了 nb-layout 或者 dnd-kit 的"
+}
