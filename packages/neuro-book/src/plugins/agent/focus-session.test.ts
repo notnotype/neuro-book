@@ -25,7 +25,8 @@ import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {storageBrowserPlugin} from "nbook/plugins/storage/web/plugin";
 import {workbenchBrowserPlugin} from "nbook/plugins/workbench/web/plugin";
 
-import {MAIN_PROFILE} from "./shared/contracts";
+import {ADHOC_PROFILE, MAIN_PROFILE} from "./shared/contracts";
+import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
 import type {AgentWorld} from "./testing/world";
 import {agentBrowserPlugin, FOCUS_SESSION_COMMAND} from "./web/plugin";
@@ -57,6 +58,9 @@ async function windowCommands(w: AgentWorld, id: string): Promise<CommandService
     if (commands === null) throw new Error("the helper did not activate");
     return commands;
 }
+
+/** 打开命令失败时的原因写成字符串或文字引用；只用来分辨失败来自哪条命令。 */
+const reasonOf = (result: CommandResult<unknown>): unknown => (result.ok ? null : result.reason);
 
 const reasonCode = (result: CommandResult<unknown>): unknown => (result.ok ? null : ((result.reason as Exclude<Text, string>).params as {code?: unknown} | undefined)?.code);
 
@@ -96,6 +100,43 @@ describe("focus-session 的失败（conversation.md 输出 53）", () => {
         } finally {
             await writeFile(log, original);
             await w.close();
+        }
+    });
+});
+
+describe("focus-session 按祖先判归属（conversation.md 输出 53）", () => {
+    test("子会话自己的会话头没有归属、它的根有归属时，打开到消息视图；根没有归属的子会话仍走上次用的位置（编辑区页面）", async () => {
+        const endpoint = fakeEndpoint();
+        const dir = join(root, "owned-tree");
+        const w = await agentWorld(dir, {plugins: [at("server", storageBackendPlugin)], userSettings: localModelSettings(endpoint.baseUrl)});
+        try {
+            const spawnChild = async (owner: {readonly id: string} | undefined, prompt: string): Promise<string> => {
+                const created = await w.service.create({profile: MAIN_PROFILE, ...(owner === undefined ? {} : {owner})});
+                if (!created.ok) throw new Error(created.code);
+                endpoint.scriptFor(prompt, "查到了。");
+                endpoint.script({tool: "agent_spawn", args: {profile: ADHOC_PROFILE, prompt, initial: {role: "核对员"}}}, "好");
+                const sent = await created.value.send({commandId: crypto.randomUUID(), input: {text: "派"}});
+                if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+                await created.value.waitRun(sent.value.runId);
+                const {client} = await w.window(`tree-${prompt}`);
+                const tree = await client.tree({sessionId: created.value.id});
+                if (!tree.ok) throw new Error(tree.code);
+                return tree.value[0]!.id;
+            };
+            const ownedChild = await spawnChild({id: "bot-1"}, "查清末邮政");
+            const plainChild = await spawnChild(undefined, "查清末电报");
+            const commands = await windowCommands(w, "owned");
+            // 上次用的位置是编辑区页面：没有归属的会话去揭示页面（编辑区没就绪），有归属的树去揭示消息视图（工作台的布局没就绪）。
+            // 两条命令的失败原因不同，据此看出 `focus-session` 走的是哪一条。
+            expect((await commands.execute("nbook.agent.open-in-editor", {})).ok).toBe(true);
+            const plain = await commands.execute(FOCUS_SESSION_COMMAND, {sessionId: plainChild});
+            expect(reasonOf(plain)).toMatchObject({key: "refusal.notReady", ns: "nbook.editor"});
+            const owned = await commands.execute(FOCUS_SESSION_COMMAND, {sessionId: ownedChild});
+            expect(owned.ok).toBe(false);
+            expect(String(reasonOf(owned))).toContain("layoutReady");
+        } finally {
+            await w.close();
+            endpoint.stop();
         }
     });
 });

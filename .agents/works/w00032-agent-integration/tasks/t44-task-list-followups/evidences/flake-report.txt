@@ -1,0 +1,111 @@
+# e2e 偶发失败诊断：agent-subagents.e2e.ts 验收 2（w00032 t44）
+
+## 结论 1（从两份失败 trace 读出）：卡片其实已经跟着收起了，失败是测试的轮询谓词自己卡住
+
+两份失败 trace（`reports/flake/...-repeat2/trace.zip`、`...-repeat12/trace.zip`，即 run-1 的第 3、13 遍）里，第 137 行 `expect.poll` 的谓词调用序列完全一样：
+
+| trace | 调用 | 开始→结束（trace 时间，ms） | 结果 |
+|---|---|---|---|
+| repeat2 | call@62 `queryCount [data-subagent-card]` | 24196 → 24203 | 1 |
+| repeat2 | call@64 `getAttribute data-state` | 24211 → 24219 | `"running"`（locator resolved to `<div class="sa-card" … data-state="running">`） |
+| repeat2 | call@66 `queryCount` | 24331 → 24468 | 1 |
+| repeat2 | call@68 `getAttribute data-state` | 24495 → **没有 after 事件** | 日志只有 `waiting for locator('[data-subagent-card]').filter({ hasText: '人物卡' })`，再没 resolve |
+| repeat12 | call@62 / 64 / 66 | 112744 → 112956 | 1 / `"running"` / 1 |
+| repeat12 | call@68 `getAttribute` | 112968 → **没有 after 事件** | 同上，一直在等 locator |
+
+也就是说：谓词第二轮先数到卡片还在（1 张），紧接着取 `data-state` 时，卡片所在的这一轮已经收起、卡片从 DOM 里没了。`locator.getAttribute` 会等元素出现，而 `e2e/playwright.config.ts` 没设 `actionTimeout`（默认 0 = 不限时），所以这次 `getAttribute` 永远不返回；`expect.poll` 不会打断进行中的谓词，15 秒到点报 `Timeout 15000ms exceeded while waiting on the predicate`。报错里的“卡片一直在、状态不是 done”是误读：谓词根本没再取到第三次值。
+
+录屏帧（repeat2）佐证收起确实发生了、且就在这两步之间：
+
+- 24435（`…483072.jpeg`）：父会话在跑回执那一次（“请求中”，下面是“提醒 以下是你启动的后台任务的回执”），卡片展开着，写“人物卡 后台 … 正在思考”。
+- 24485（`…483122.jpeg`）：父会话这一次跑完（回复“好”），轮头已变成“过程 · 1 次操作 · 3 次请求”，收起动画进行中，卡片还画着。
+- 24617（`…483254.jpeg`）及之后直到超时的最后一帧（`…495789.jpeg`，37152）：整轮收起，看不到卡片。
+
+所以失败窗口 = 谓词里 `count()` 返回 1 之后、`getAttribute` 找到元素之前，这一轮恰好收起（两份 trace 里这段间隔分别约 27 ms、12 ms，取决于那一刻主线程多忙；repeat2 的 call@66 `queryCount` 本身就花了 137 ms）。轮询间隔是 100、250、500、1000 ms…，命中这几十毫秒的窗口就是 1/10 左右的失败率，与“负载约 5 时 20 遍 2 次”“t42 每边 15 遍 2 次”相符。
+
+t42 记录的“窗口收到了最后一份子树推送、卡片与这一轮却都没跟着变”在这两份 trace 上不成立：这一轮跟着收起了。当时那条观察很可能也是同一个谓词卡住后，从“测试失败”倒推出的“界面没变”。
+
+## 结论 2（确定复现，5/5）：把“数到卡片 → 卡片离开 → 取 data-state”的先后固定下来，每遍都以同样的报错失败
+
+分支 `w00032-t44/flake` 提交 `01d486dde`（临时，不合入）把第 137 行的谓词改成：`count()` 为 0 直接 true；否则先 `page.waitForFunction(() => 没有 [data-subagent-card])` 等这一轮收起，再照原样调 `card(page, "人物卡").getAttribute("data-state")`。产品代码没动。
+
+`bun run test:e2e -- e2e/agent-subagents.e2e.ts:113 --repeat-each=5`（负载约 3.7）：**5 遍全失败**，每遍都先打出 `FLAKE-REPRO count=1 then card gone; calling getAttribute`，然后 `Error: Timeout 15000ms exceeded while waiting on the predicate`，与原始偶发的报错一字不差。输出存在 `reports/flake/repro-forced.txt`。
+
+这也顺带证实了两件事：每一遍这一轮最终都会收起（`waitForFunction` 不限时，却每遍都等到了卡片离开）；卡片离开之后 `getAttribute` 永远等不到元素、谓词不返回。
+
+## 结论 3（探针，30 遍）：批准之后卡片在页面上的三种走法；“done 且还看得见”只在父会话处理回执那一段出现
+
+提交 `36243824a`（临时）在批准前装了一个 MutationObserver，记下每次 `[data-subagent-card]` 的 `data-state` 变化与卡片离开 DOM 的时刻（相对批准前，ms）；同时把第 137 行换成候选修法（见下节）。`--repeat-each=30`，负载约 3.5：**30/30 通过**，探针输出存在 `reports/flake/fix-probe-30.txt`。三种走法：
+
+| 走法 | 次数 | 例 |
+|---|---|---|
+| `running → gone`：卡片一直写运行中，直接随整轮收起 | 17 | `waiting@0 running@129 gone@477` |
+| `running → done → gone`：先变 done，过 50–230 ms 整轮收起 | 10 | `waiting@0 running@133 done@474 gone@556` |
+| `running → gone → done → gone`：先收起一次，又展开（done），再收起 | 3 | `waiting@0 running@155 gone@397 done@515 gone@677` |
+
+解释（结合代码，第三种的先后是从代码推断，探针只看到了 DOM 的变化）：
+
+- 子会话跑完时，窗口要收到两样东西：子树推送（`treeChanged`，服务端 `subagents/tree.ts` 用 `PushThrottle` 至多每 250 ms 推一次）把这一项变成 idle、`runs` 带上这次运行——卡片由此算出 done，`publishSubtree` 里 `activeCalls` 由此变空；以及父会话收到的“后台任务的回执”，父会话因此再跑一次（假端点回默认的“好”），这一次并进同一轮（轮头“3 次请求”）。
+- 这一轮能不能收起看 `nb-agent-ui` 的 `foldable = finished && outcomeStart > 0` 与 `defaultTurnExpanded`（有进行中的调用就不收）。父会话在跑回执时这一轮没结束、不可收起，所以是展开的。
+- 子树推送先到、父会话的回执那一次还没开始：`activeCalls` 变空 → 整轮收起（第一次 gone）；回执那一次开始 → 这一轮又变成运行中、展开（done）→ 跑完再收起。即第三种。
+- 回执那一次先开始、子树推送在它跑的期间到：卡片在展开的轮里变成 done，回执那一次跑完后收起。即第二种。
+- 回执那一次跑完时子树推送还没到（被节流或排在后面）：卡片一直写运行中，推送一到 `activeCalls` 变空，整轮在同一次渲染里收起、卡片卸载，done 根本没画出来过。即第一种；失败 trace（repeat2）的录屏就是这种：24485 父会话已回复“好”、卡片还写“正在思考”，随后整轮收起。
+
+对原谓词的影响：每一遍都至少有一次“卡片在 → 卡片没了”，第三种有两次；原谓词只要在这一跳落在 `count()` 与 `getAttribute` 之间就卡死。谓词能返回 true 只有两条路：取到 `count() === 0`，或正好碰上第二、三种里那 50–230 ms 的 done。另外原写法即使在第 137 行取到了 done，第 138–141 行接着对卡片 `toHaveAttribute`、`toContainText`，若这时整轮收起，同样会等不到卡片而失败（同一类竞态，只是窗口更窄，这次的样本里没撞到）。
+
+这一节也说明产品没有“卡片停在不是 done、这一轮也不收起”：30 遍里卡片每遍都在 1.5 秒内随整轮收起，展开后都是 done（修法里的第 139、141 行断言每遍都过了）。
+
+## 结论 4（交替对照，每边 30 遍）：候选修法 30/30 通过，原写法 30 遍失败 5 遍，失败点覆盖第 137、139、141 行
+
+同一个 worktree、同一份构建流程，原写法（`b5a470c55` 的测试文件）与候选修法（提交 `19e4bf939`，去掉了探针）交替各跑 15 遍，两轮。产品代码两边相同。负载偏高（别的会话在跑，约 7–15），两边条件一样。输出存在 `reports/flake/alternate/`（`summary.txt` 与每段的完整输出）。
+
+| 轮 | 原写法 | 候选修法 |
+|---|---|---|
+| 1（负载 8.0 / 14.3） | 3 失败 / 15：第 137 行谓词超时 ×2，第 141 行 `toContainText` 找不到卡片 ×1 | 15/15 通过 |
+| 2（负载 15.5 / 7.2） | 2 失败 / 15：第 139 行 `toHaveAttribute` 找不到卡片 ×1，第 137 行谓词超时 ×1 | 15/15 通过 |
+| 合计 | **5/30 失败** | **0/30 失败**（加上结论 3 带探针的 30 遍，共 60/60） |
+
+第 139、141 行的两次失败都是 `Error: element(s) not found`、在等 `[data-subagent-card]`：就是结论 3 里预言的同一类竞态的另外两个落点（谓词取到了 done，或第 138 行数到卡片还在，随后整轮收起，下一条断言等不到卡片）。
+
+## 排除的候选
+
+- **服务端没推最后一份子树、或窗口没收到**：排除。整轮收起要求 `activeCalls` 变空，`activeCalls` 只在 `publishSubtree` 收到这一项变成 idle（或任务不在跑）的推送时才会变空；失败 trace 的录屏里整轮确实收起了，确定复现与 60 遍修法运行里，展开后卡片每遍都是 done、首句是“改好了。”。
+- **卡片推导（`cardModel`）停在旧状态**：排除。同上，展开后都是 done；17/30 遍 done 没在收起前画出来，是因为 `activeCalls` 变空与卡片算出 done 在同一次子树推送里，整轮收起把卡片卸掉了，不是推导错。
+- **服务端读会话索引的缓存竞态（t42 修过的 `86576d93a`）**：与这次的失败无关；失败现场里服务端推送都到了。
+- **负载**：只影响命中那几十毫秒窗口的概率（主线程忙时 `count()` 本身要 100 多 ms），不是原因；负载 3.5 时确定复现照样 5/5。
+- **t42 的“收到了最后一份推送，卡片与这一轮却都没跟着变”**：前半句与这次的结论一致，后半句不成立（这一轮跟着收起了），应当是谓词卡住后从“测试失败”倒推出来的。
+
+## 根因（一句话）
+
+测试的写法，不是产品：第 137 行在一次 `expect.poll` 谓词里先 `count()` 再 `getAttribute()`，第 138–141 行又分几步先数再读同一张卡；这一轮在“子代理跑完”之后的几百毫秒里会收起（有时收起、展开、再收起），只要收起落在“数到卡片在”与“读这张卡”之间，读卡的那一步就一直等一张已经卸掉的卡。`e2e/playwright.config.ts` 没有 `actionTimeout`，所以谓词里的 `getAttribute` 不限时等待，`expect.poll` 只能在 15 秒后报 `Timeout 15000ms exceeded while waiting on the predicate`；落在第 139、141 行时报 `element(s) not found`。
+
+## 建议的修法（已在分支上做成提交 `19e4bf939`，未合入）
+
+只改 `packages/neuro-book/e2e/agent-subagents.e2e.ts` 的验收 2，把第 136–138 行换成“等整轮收起 → 展开 → 断言卡片 done”：
+
+```ts
+    // 后台派出的子代理完成后这一轮没有进行中的调用了，整轮收起、卡片随过程收起；等收起再展开看卡片。不要在一次轮询里先数卡片再读它的属性：两步之间整轮可能收起，读属性会一直等那张卡。
+    await expect(page.locator("[data-subagent-card]")).toHaveCount(0);
+    await page.locator("[data-turn-summary]").last().click();
+    await expect(card(page, "人物卡")).toHaveAttribute("data-state", "done");
+```
+
+为什么这样稳：收起是每遍都会到达的终点（`nb-agent-ui` 的 `foldable` 与 `defaultTurnExpanded`：这一轮结束、没有进行中的调用就收起），等它用的是单个会重试的断言，没有“数完再读”的空档。展开之后用户手动展开（`manualExpanded`）优先于自动收起，所以后面两条断言读到的卡片不会再被收走。第三种走法（先收起、回执那一次又让这一轮展开）里，`toHaveCount(0)` 可能停在第一次收起：这时点摘要行要么直接展开，要么摘要行因为这一轮又在跑而暂时没有，`click` 会等它回来再点；60 遍里这种走法出现过，都通过了。
+
+它同时更直接地断言了 Spec 的这条行为（“后台派出的子代理完成前这一轮不收起，完成后收起”）：原写法允许“一直不收起但卡片是 done”也算通过。
+
+该补在哪条行为的测试里：就是这条用例本身（`docs/specs/agent/subagents.md` 验收 2 的 e2e，`agent-subagents.e2e.ts:113`），不另加测试。
+
+可选的旁支（未做）：`e2e/playwright.config.ts` 设一个有限的 `actionTimeout`（例如与 `expect.timeout` 一样 15 秒），这类“谓词里读一个会消失的元素”的写法会报出具体卡在哪个 locator，而不是笼统的谓词超时；代价是改全局配置、要跑较大范围确认没有用例依赖不限时的动作。我在 `e2e/` 下搜过 `expect.poll` 里读属性或文本的写法，其余几处读的都是不会被卸掉的元素，没发现同样的“先数再读”。
+
+## 产品侧的观察（不是这次失败的原因，交开发者判断要不要管）
+
+- 3/30 遍出现“收起 → 展开 → 再收起”的闪动：子树推送先到、父会话处理回执的那一次后开始时，这一轮先因 `activeCalls` 变空而收起，接着因为又在跑而展开，跑完再收起（先后从代码推断，探针看到的是 DOM 的 gone → done → gone，间隔约 100–250 ms）。
+- 17/30 遍卡片从“正在思考”直接随整轮收起，用户看不到它变成“已完成”。
+- 这两条若算问题，属于 `conversation.md` 里“这一轮什么时候收起”与子树推送节流（`TREE_PUSH_MS = 250`）的设计，需要另开 Task 讨论；本次没有改产品代码。
+
+## 分支上的提交（`w00032-t44/flake`，都没 push、没合入）
+
+- `01d486dde` 临时：确定复现（谓词里数到卡片后等它离开再读），5/5 失败。
+- `36243824a` 临时：候选修法加 MutationObserver 探针，30/30 通过。
+- `19e4bf939` 候选修法本身（无探针），交替对照 30/30 通过。合入时只需要这一个提交的改动（相对 `b5a470c55` 只改上面那 3 行与注释）；前两个是诊断用的，不要带进 master。

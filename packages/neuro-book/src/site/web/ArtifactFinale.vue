@@ -159,7 +159,7 @@ onBeforeUnmount(() => {
 
             <!-- 静谧烫银信任锚点 + Apple 尺度主标 + 真实商业下载/GitHub 双按钮 + 命令行体验条 -->
             <div class="af-copy">
-                <p class="af-pledge">纯本地明文 Markdown 文件夹 · AGPL-3.0-only 开源 · 作品完全归你所有</p>
+                <p class="af-pledge">标准 Markdown 文件夹 · AGPL-3.0-only 开源 · 作品完全归你所有</p>
 
                 <h2 id="af-title" class="af-title">
                     <span class="af-bright">推开案门，</span><span class="af-soft">开始写你的长篇。</span>
@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
                             <span class="af-footer-logo__name">NeuroBook</span>
                         </div>
                         <p class="af-footer-epigraph" lang="en">From words to world.</p>
-                        <p class="af-footer-desc">面向长篇小说的本地优先创意写作 IDE。</p>
+                        <p class="af-footer-desc">面向长篇小说的创意写作 IDE。</p>
                     </div>
 
                     <div class="af-footer-col">

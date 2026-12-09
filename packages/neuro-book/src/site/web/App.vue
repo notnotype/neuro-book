@@ -53,7 +53,7 @@ function syncTitle(): void {
     } else if (route.value === "not-found") {
         document.title = "页面走失了 — NeuroBook";
     } else {
-        document.title = "NeuroBook — 面向长篇小说的本地优先创意写作 IDE";
+        document.title = "NeuroBook — 面向长篇小说的创意写作 IDE";
     }
 }
 

@@ -34,7 +34,6 @@ bun run --cwd packages/neuro-book test -- path/to/relevant.test.ts
 bun run --cwd packages/neuro-book typecheck
 bun run --cwd packages/neuro-book build
 bun run docs:check
-bun run docs:build
 ```
 
 其它包的命令见各自 `package.json`。

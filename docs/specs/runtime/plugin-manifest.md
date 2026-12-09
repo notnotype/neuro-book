@@ -47,6 +47,7 @@ owners:
 |---|---|
 | `name`、`publisher`、`version` | 组成插件 id `publisher.name`。`publisher` 与 `name` 各为一段：以小写字母开头，只含小写字母、数字与连字符（视图、状态栏条目、菜单这些带插件 id 前缀的 id 每段都要字母开头）（不接受 npm 的 `@scope/` 写法）；内置插件的 `publisher` 为 `nbook`。`version` 为 semver，内置插件的 `version` 等于产品版本 |
 | `displayName`、`description` | 可选，给人看的名字与一句话说明，插件页显示（[`runtime.plugin-install`](plugin-install.md) 输出 10）；不参与校验与登记；读取时去掉首尾空白，只有空白的按没写处理；构建预设从源语言目录的 `manifest.displayName`、`manifest.description` 取（输出 12），插件没有消息目录时从作者的 `package.json` 取 |
+| `repository` | 可选，代码仓库的地址，插件管理的确认框与市场页把它当链接显示（[`runtime.plugin-sources`](plugin-sources.md) 输出 11）。只收至多 512 个字符、不含空白与控制字符、不带账号口令的 https 地址；别的写法（`http:`、`javascript:`、`git+https:` 等）、超长的、不是字符串的读成没写，不让清单无效。构建预设从作者 `package.json` 的 `repository`（字符串，或带 `url` 的对象）取，把 npm 常见的写法规范成 https：`github:o/r`、`gitlab:o/r`、`bitbucket:o/r`、省略服务的 `o/r`（按 GitHub）、`git+https://…`、`ssh://…`、scp 写法 `git@host:o/r.git`，去掉结尾的 `.git`；认不出时构建给一条警告、不写进清单，构建不失败 |
 | `engines.neurobook` | 插件按哪几版的 NeuroBook 写的（版本范围），由 [`runtime.plugin-install`](plugin-install.md) 按兼容起点检查 |
 | `entries` | 入口 id 到入口声明的映射；可以为空（只含声明式贡献的插件）。入口 id 只含字母、数字、连字符与下划线，以字母或数字开头：它也是默认的代码文件名 |
 | `entries.<id>.location` | 运行位置 |

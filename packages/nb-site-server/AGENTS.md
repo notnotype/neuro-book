@@ -1,21 +1,24 @@
 # nb-site-server 包入口
 
-本包位于 `packages/nb-site-server`，遵循仓库共享 Agent 合同 [`../../AGENTS.md`](../../AGENTS.md)。本文件除了本包的规则，还写官方站十个包共用的规则；其余九个包的 `AGENTS.md` 链接这里。
+本包位于 `packages/nb-site-server`，遵循仓库共享 Agent 合同 [`../../AGENTS.md`](../../AGENTS.md)。本文件除了本包的规则，还写官方站十四个包共用的规则；其余十三个包的 `AGENTS.md` 链接这里。
 
 `@notnotype/nb-site-server` 是官方站的进程入口（[ADR 0059](../../docs/adr/0059-official-site-one-process-split-ready-modules.md)、[ADR 0061](../../docs/adr/0061-official-site-sqlite-file-per-module.md)）：命令行 `nb-site`，把账号、统计、反馈三个模块装进一个 Bun 进程，负责配置、每个模块的库连接与迁移、健康检查、日志、停止与备份。行为合同是 [`site/operations.md`](../../docs/specs/site/operations.md)；设计与切片见 w00037 t05 的计划。
 
-## 十个包与依赖方向
+## 十四个包与依赖方向
 
 | 包 | 职责 | 允许的工作区依赖 |
 |---|---|---|
-| `nb-site-identity-contract`、`nb-site-telemetry-contract`、`nb-site-feedback-contract` | 三个模块对外的 HTTP 合同：路径前缀与 schema（反馈的合同包另有问卷与答卷的格式规则） | 无（运行时只许 `typebox`） |
+| `nb-site-identity-contract`、`nb-site-telemetry-contract`、`nb-site-feedback-contract`、`nb-site-novels-contract` | 四个模块对外的 HTTP 合同：路径前缀与 schema（反馈的合同包另有问卷与答卷的格式规则，小说站的合同包另有前端也读的公开常量 `./constants`） | 无（运行时只许 `typebox`） |
 | `nb-site-rate-limit` | 模块共用的按来源限流 | 无（没有运行时依赖） |
 | `nb-site-identity`、`nb-site-telemetry`、`nb-site-feedback` | 三个模块：各自的库、迁移与 Hono 子应用 | 自己的合同包；统计与反馈另许 `nb-site-rate-limit` |
-| `nb-site-server` | 进程入口 | 三个模块包、三个合同包、`nb-flock`；开发依赖另许 `nb-site-web`（只给镜像构建找前端包的位置，`src/` 不导入） |
-| `nb-site-contract-tests` | 黑盒合同测试，起真实进程、只经 HTTP | 运行时只许三个合同包；开发依赖另许 `nb-site-server`（只找启动命令） |
-| `nb-site-web` | 前端 | 不许模块包与 `nb-site-server` |
+| `nb-site-novels` | 小说站模块：自己的库、迁移、Hono 子应用与 `/novels/...` 的 SEO 页 | 自己的合同包、账号合同包、`nb-site-rate-limit`、`nb-markdown-core` |
+| `nb-site-server` | 进程入口 | 四个模块包、四个合同包、`nb-flock`；开发依赖另许 `nb-site-web`、`nb-site-novels-web`（只给镜像构建找前端包的位置，`src/` 不导入） |
+| `nb-site-contract-tests` | 黑盒合同测试，起真实进程、只经 HTTP | 运行时只许四个合同包；开发依赖另许 `nb-site-server`（只找启动命令） |
+| `nb-site-web` | 账号站前端 | 不许模块包与 `nb-site-server`；可用 `nb-site-shell` |
+| `nb-site-novels-web` | 小说站前端 | 运行时工作区依赖只有 `nb-ui`、`nb-site-shell` 与 `nb-site-novels-contract`（只取 `./constants`） |
+| `nb-site-shell` | 两个前端共用的外壳零件：品牌、切页过渡、顶栏与分节版式、外观菜单项；文字全由调用方传入 | 只许 `nb-ui`（`vue`、`vue-router` 为对等依赖） |
 
-各包的 devDependencies 都另许测试支持包。第三方通用包不限。前四行由本包的 `src/architecture.test.ts` 检查，合同测试包与前端包的清单由它们自己的 `boundary.test.ts` 检查；工作区里别的包要先加进检查里的白名单。官方站以外的使用者：应用包 `neuro-book` 的遥测插件运行时依赖统计合同包（字段、清单版本与写入口路径；窗口一侧只从 `./constants` 子路径取），只在测试里以开发依赖用统计模块包的公开入口 `createTelemetryModule` 起真实写入口（w00053 t07）；改统计合同包时连同应用的遥测测试一起跑。反馈同理：应用的反馈插件（`nbook.feedback`）运行时依赖反馈合同包（窗口一侧只取 `./constants`），测试里以开发依赖用 `createFeedbackModule` 起真实收件端（w00053 t04）。模块包不导入本包：模块导出自己的迁移清单、读配置与建实例的函数，本包用适配器把它们包成进程入口认识的模块。拆成两个进程时只在本包加入口文件，模块包不动。
+各包的 devDependencies 都另许测试支持包。第三方通用包不限。合同测试包与两个前端包以外的各行（含外壳包）由本包的 `src/architecture.test.ts` 检查，这三个包与外壳包的导入由它们自己的 `boundary.test.ts` 检查；工作区里别的包要先加进检查里的白名单。官方站以外的使用者：应用包 `neuro-book` 的遥测插件运行时依赖统计合同包（字段、清单版本与写入口路径；窗口一侧只从 `./constants` 子路径取），只在测试里以开发依赖用统计模块包的公开入口 `createTelemetryModule` 起真实写入口（w00053 t07）；改统计合同包时连同应用的遥测测试一起跑。反馈同理：应用的反馈插件（`nbook.feedback`）运行时依赖反馈合同包（窗口一侧只取 `./constants`），测试里以开发依赖用 `createFeedbackModule` 起真实收件端（w00053 t04）。模块包不导入本包：模块导出自己的迁移清单、读配置与建实例的函数，本包用适配器把它们包成进程入口认识的模块。拆成两个进程时只在本包加入口文件，模块包不动。
 
 ## 迁移
 
@@ -97,4 +100,4 @@ bun run typecheck
 bun test
 ```
 
-改了官方站任一包，按受影响范围跑：`bun run test:affected --package <包> --with-consumers --typecheck`（每个包各写一次 `--package`）。改了依赖白名单或清单，十个包都跑一次。
+改了官方站任一包，按受影响范围跑：`bun run test:affected --package <包> --with-consumers --typecheck`（每个包各写一次 `--package`）。改了依赖白名单或清单，十四个包都跑一次。

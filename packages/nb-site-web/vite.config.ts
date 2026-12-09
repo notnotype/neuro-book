@@ -34,10 +34,12 @@ export default defineConfig(({command, isPreview}) => ({
             // 也全被留下，落进入口块（B4 审查第 19 条：访客入口 gzip 从约 59 KB 涨到 120 KB）。nb-ui 的 `.ts` 与 `.vue` 模块导入时
             // 不做事，在这里声明它们没有副作用，没用到的就摇掉；`.vue?vue&type=style…` 这些样式子模块不在内，用到的组件照样带着样式。
             // nb-ui 自己声明 `sideEffects` 之后这条可以去掉（上游候选）。`tests/build.test.ts` 的入口上限与来源断言守着它。
+            // 外壳包同样不写 `sideEffects`、模块导入时不做事，同样声明：汇总出口里没用到的组件不留下。
             // 两个合同包不在这里：前端只从它们不带 schema 的 `./constants` 子路径导入（`tests/boundary.test.ts`）。
             treeshake: {
                 moduleSideEffects: [
                     {test: /\/nb-ui\/src\/.*\.(?:ts|vue)$/u, sideEffects: false},
+                    {test: /\/nb-site-shell\/src\/.*\.(?:ts|vue)$/u, sideEffects: false},
                 ],
             },
         },

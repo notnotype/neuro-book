@@ -3,11 +3,11 @@
  * 站点外壳（`../SiteShell.vue`）侧栏里“管理”一组：只给管理员画。单独一个块，跟着它走的是管理面板的文字目录：普通用户打开账号页时
  * 外壳不下载这份目录（`tests/build.test.ts` 守着）。它排在“我的账号”一组下面，晚一拍到时不推动上面的项。
  *
- * `also` 是同属这一项的子页：在那里时这一项也标成当前（问卷的出题页与结果页，w00053 t04 计划 3.4）。RouterLink 自己只在地址完全
- * 相同时标 `aria-current`，所以当前项由这里按路由名算，覆盖它的那一份。
+ * `also` 是同属这一项的子页：在那里时这一项也标成当前（问卷的出题页与结果页，w00053 t04 计划 3.4）。当前项由这里按路由名算。
  */
 
-import {RouterLink, useRoute} from "vue-router";
+import {SectionNavGroup, SectionNavLink} from "@notnotype/nb-site-shell/shell";
+import {useRoute} from "vue-router";
 
 import {useAdminText} from "./text";
 import type {AdminTextKey} from "./text";
@@ -32,11 +32,15 @@ function isCurrent(item: (typeof NAV)[number]): boolean {
 </script>
 
 <template>
-    <div class="site-nav-group" role="group" aria-labelledby="site-nav-admin" data-site-nav-group="admin">
-        <div id="site-nav-admin" class="site-nav-group__title">{{ t("admin.nav") }}</div>
-        <RouterLink v-for="item in NAV" :key="item.route" :to="{name: item.route}" class="site-nav-item nb-ui-focus-ring-inset" :data-site-admin-nav="item.route" :aria-current="isCurrent(item) ? 'page' : undefined">
-            <span :class="[item.icon, 'site-nav-item__icon']" aria-hidden="true" />
-            <span class="site-nav-item__label">{{ t(item.title) }}</span>
-        </RouterLink>
-    </div>
+    <SectionNavGroup :label="t('admin.nav')" show-title data-site-nav-group="admin">
+        <SectionNavLink
+            v-for="item in NAV"
+            :key="item.route"
+            :to="{name: item.route}"
+            :icon="item.icon"
+            :label="t(item.title)"
+            :current="isCurrent(item)"
+            :data-site-admin-nav="item.route"
+        />
+    </SectionNavGroup>
 </template>

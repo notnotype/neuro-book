@@ -292,23 +292,6 @@
     }
 
     /* 动效：仅动 transform / opacity，消费 --motion-* 与 --ease-layout，尊重 prefers-reduced-motion */
-    .novels-page-enter-active,
-    .novels-page-leave-active {
-        transition:
-            opacity var(--motion-enter, 320ms) var(--ease-layout),
-            transform var(--motion-enter, 320ms) var(--ease-layout);
-    }
-
-    .novels-page-enter-from {
-        opacity: 0;
-        transform: translateY(10px) scale(0.992);
-    }
-
-    .novels-page-leave-to {
-        opacity: 0;
-        transform: translateY(-6px);
-    }
-
     .novels-ch-next-enter-active,
     .novels-ch-next-leave-active,
     .novels-ch-prev-enter-active,
@@ -368,8 +351,6 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .novels-page-enter-active,
-        .novels-page-leave-active,
         .novels-ch-next-enter-active,
         .novels-ch-next-leave-active,
         .novels-ch-prev-enter-active,

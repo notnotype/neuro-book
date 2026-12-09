@@ -34,7 +34,6 @@ bun run --cwd packages/neuro-book test -- path/to/relevant.test.ts
 bun run --cwd packages/neuro-book typecheck
 bun run --cwd packages/neuro-book build
 bun run docs:check
-bun run docs:build
 ```
 
 Commands for other packages are defined in each package's `package.json`.

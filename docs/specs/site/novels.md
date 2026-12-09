@@ -114,6 +114,10 @@ owners:
     - 阅读页章扉支持居中典籍章扉（`centered`，默认）与左齐轻书扉（`left`）两种版式，用户在桌面与移动端阅读设置（`Aa` 浮层）中均可切换，滚动与分页首叶共用所选章扉；
     - 详情展纸入场、切章与翻页动效仅驱动 `transform` / `opacity` 并尊重 `prefers-reduced-motion`；所有状态提示（如 `409 draft_conflict`、`409 toc_conflict`、`409 revision_outdated`、`422 malformed_comment_tag`、管理员下架态与导入编码/超限提示）均落在常驻定高状态轨或对话框页脚状态槽，零布局重排。
 
+15. **站点外壳与导航。** 除沉浸页（阅读页 `/novels/:workId/chapters/:chapterId` 与写作台 `/studio/works/:workId`）外，所有页面共用一个站点外壳：顶栏、会话提示条（登录状态变化、条款复核等）与页脚在换页时保持不动，只有中间的页面内容切换。沉浸页不带外壳，自己管顶部。顶栏从左到右是品牌、搜索框、写作入口与头像菜单；游客没有头像菜单，改为登录按钮；头像只显示昵称首字（不加载账号站头像图）。头像菜单列出创作中心、（管理员才有）管理、外观与退出。视口宽度不超过 720 像素时搜索框收成顶栏上的一个按钮，点开后占满顶栏；极窄宽度下品牌后缀与昵称先让位，不出现横向滚动。页面内容与顶栏左缘对齐。
+16. **搜索。** 搜索入口只有顶栏的一个搜索框。提交后跳 `/search?q=<词>`，结果页的词只从地址读取，后退、前进与直接打开同一个地址都回到同一批结果；提交空词回到不带词的结果；在结果页里改筛选条件不滚回页顶。
+17. **切页、加载与会话提示。** 切页用淡出再淡入：旧页先淡出，新页等旧页淡出完再淡入，两页不同时可见；旧页淡出期间与新页入场期间都不可点（`inert`），切换后滚回页顶；点链接到加载慢的页面时，顶部有一条加载进度条，不另弹提示。系统开启减弱动效（`prefers-reduced-motion`）时过渡缩成很短的淡入淡出，新页仍等旧页退场。点退出只结束本站会话（输出 1），不离开小说站；在写作台与管理页上点退出，先回首页再退出，写作台有未保存内容、用户在确认里选了留下时，这次退出也不做。
+
 ## 状态与转换
 
 | 对象 | 状态 | 转换 |
@@ -174,6 +178,8 @@ owners:
 6. **两步 `.txt`/`.md` 导入与资源边界**：分别导入 GB18030 整本 `.txt`（含章前文本、“第三回合”正文与空章）与多文件 `.md`（含“第三章”“第十二章”），核对预览保留前言且排序正确、单章预览可读、合并/改名/剔除后确认落库且重复提交不建双份；超 200 章要求直发被拒或限落草稿；并发超槽或上传中途服务收到 `SIGTERM` 时及时中止并清理孤儿暂存。
 7. **管理员下架/恢复、重启与备份恢复**：管理员下架作品后对外详情/封面/OG/站点地图均立即 404，审计表有不可变记录，恢复后恢复可读；服务重启及从备份副本还原到空数据目录后，作品、修订与封面均可完整读取。
 
+8. **站点外壳与切页**：游客与登录用户打开首页、搜索、详情页，顶栏品牌、搜索框、头像菜单与页脚在切页前后是同一批元素；旧页与新页在任一采样时刻不同时可见；旧页淡出期间点击旧页上的链接不触发导航；窄屏（320 到 720 像素）顶栏不出现横向滚动；搜索结果地址带词，后退回到上一批结果；管理员的头像菜单有“管理”，普通用户没有；沉浸页没有站点外壳。
+
 Smoke：合同测试包里起真实进程覆盖 OIDC 登录、建书发章、导入预览提交与公开读的端到端用例。
 
 ## 实现合同
@@ -186,5 +192,5 @@ Smoke：合同测试包里起真实进程覆盖 OIDC 登录、建书发章、导
 
 - 批准依据：[官方站扩展蓝图与官方小说站](../../proposals/site-novels.md)、[ADR 0065](../../adr/0065-official-site-subdomain-expansion-and-first-party-auth.md)、[ADR 0066](../../adr/0066-official-site-novels-content-and-comment-model.md)
 - 实现入口：[`packages/nb-site-novels/src/index.ts`](../../../packages/nb-site-novels/src/index.ts)、[`packages/nb-site-novels-web/src/site.ts`](../../../packages/nb-site-novels-web/src/site.ts)
-- 合同测试：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)、[`packages/nb-site-novels/src/content/sanitizer.test.ts`](../../../packages/nb-site-novels/src/content/sanitizer.test.ts)、[`packages/nb-site-novels/src/covers-and-imports.test.ts`](../../../packages/nb-site-novels/src/covers-and-imports.test.ts)、[`packages/nb-site-novels-web/src/novels-app.dom.test.ts`](../../../packages/nb-site-novels-web/src/novels-app.dom.test.ts)、[`packages/nb-site-novels-web/tests/design-guards.test.ts`](../../../packages/nb-site-novels-web/tests/design-guards.test.ts)
+- 合同测试：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)、[`packages/nb-site-novels/src/content/sanitizer.test.ts`](../../../packages/nb-site-novels/src/content/sanitizer.test.ts)、[`packages/nb-site-novels/src/covers-and-imports.test.ts`](../../../packages/nb-site-novels/src/covers-and-imports.test.ts)、[`packages/nb-site-novels-web/src/novels-app.dom.test.ts`](../../../packages/nb-site-novels-web/src/novels-app.dom.test.ts)、[`packages/nb-site-novels-web/tests/design-guards.test.ts`](../../../packages/nb-site-novels-web/tests/design-guards.test.ts)、[`packages/nb-site-novels-web/e2e/shell.e2e.ts`](../../../packages/nb-site-novels-web/e2e/shell.e2e.ts)、[`packages/nb-site-novels-web/src/shell.dom.test.ts`](../../../packages/nb-site-novels-web/src/shell.dom.test.ts)、[`packages/nb-site-novels-web/tests/build.test.ts`](../../../packages/nb-site-novels-web/tests/build.test.ts)
 - Smoke：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)、[`packages/nb-site-server/image/smoke.ts`](../../../packages/nb-site-server/image/smoke.ts)

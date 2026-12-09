@@ -52,7 +52,7 @@ const columns = computed<TableColumn<ClientRow>[]>(() => [
     {key: "name", label: t("admin.clients.columns.name")},
     {key: "clientId", label: t("admin.clients.columns.clientId"), width: "300px"},
     {key: "type", label: t("admin.clients.columns.type"), width: "80px"},
-    {key: "redirectUris", label: t("admin.clients.columns.redirectUris"), width: "280px"},
+    {key: "redirectUris", label: t("admin.clients.columns.redirectUris"), width: "100%"},
     {key: "skipConsent", label: t("admin.clients.columns.skipConsent"), width: "90px"},
     {key: "firstPartySessionIntrospect", label: t("admin.clients.columns.firstPartySessionIntrospect"), width: "110px"},
     {key: "state", label: t("admin.clients.columns.state"), width: "100px"},
@@ -200,15 +200,20 @@ function moreUris(client: OAuthClientItem): string | undefined {
 }
 
 .admin-clients__uris {
-    display: inline-flex;
+    display: flex;
     align-items: baseline;
     gap: 8px;
-    max-width: 100%;
     min-width: 0;
 }
 
+/*
+ * 回调地址可以很长：`contain: inline-size` 让它对表格的最小宽度没有贡献，列宽由表头声明的宽度与剩余空间决定，
+ * 放不下的地址在格内截断（全文在整格的 title 里）。没有它，一个长地址就会把整张表撑出横向滚动。
+ */
 .admin-clients__uri {
+    flex: 1 1 0;
     min-width: 0;
+    contain: inline-size;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

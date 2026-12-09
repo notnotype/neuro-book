@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261209T034520281Z-c0db16e1",
+    "artifactVersion": 8,
+    "contentHash": "ca8d2015b2e9d05e3fdadccc30cae8a3ce508a87067e1a477945f92b9e22dfa3",
+    "submittedAt": "2026-12-09T03:45:17.492Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r8-thread": true,
+        "r8-sidebar": false,
+        "r8-drag": true
+    },
+    "comments": {
+        "r8-sidebar": "侧栏好像没有加动画吧。没有用 nb-layout 的做法吗？还有：这个侧栏的层级要不要往上提一点？覆盖掉前史这一行？"
+    },
+    "note": "还有一些小细节：\n1. 选中一个卡片的时候，其他卡片的变暗效果可以弱一点\n2. 选中一个卡片的时候，卡片的边框好像被圆角切掉一部分了。这个选中效果不太好看\n3. 选中卡片后，点击其他地方应该要自动取消选中\n4. 穿线选择这个下拉框太窄了\n5. 是否允许 beat 能拖拽？有没有这个必要？有没有跨 scene 拖拽 beat 的必要？如果有：那么 beat 的拖拽也要优化一下。\n6. 现在 beat 只有一句话吗？有点少吧。是不是缺字段了？"
+}

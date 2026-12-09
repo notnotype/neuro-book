@@ -41,6 +41,12 @@ nbooke pack 打插件包；登记表记安装来源；从 GitHub Release 与其�
   - 修正的原因：辅助函数用 `spawnSync` 卡住了同进程里的假服务。
 - 合并后受影响的单测 446 到 503 条，各次都全部通过；类型检查与治理检查通过。
 - 切片 7（插件页）的设计评审完成：第 2 轮两栏版定稿（决定 4）。
+- 切片 7 实现完成（`4995a9b69` 到 `342084956`，分支上 HEAD `3c9f42c67`）：
+  - 开工前把两栏版的 `data-*` 约定写进 plan.md 第 8 节，编码与 e2e 两个子代理并行照它写；
+  - 编码子代理并了一次 master（`020f54a39`，为了 nb-ui 的 `ModalDialog` 改名），冲突取舍主会话核过；
+  - 前端审查 15 条（0 阻塞、6 应改、9 建议），修正在 `0c4ea3e5b`；不修的：页面级失败说明会推下右栏（旧版就这样，记进组件说明的已知限制）、底部提示行固定高度、上传期间的取消入口、进行中的检查碰上固定变化；
+  - 按审查补的合同：预览加 `previousRepository`，确认框与命令行写出原地址与新地址；固定或取消固定后的下一次手动检查不受间隔限制（Spec 输出 17）；
+  - 验证：类型检查通过；`src/cli`、`src/plugins/plugins`、`src/plugin-platform` 446 条全过；dom 测试 70 条；e2e 的 plugin-sources、plugins、plugin-code、plugin-authoring、app-package 全过（plugin-code 的“开发会话里同样装载”一起跑时超时一次，单独重跑通过，是冷启动 Vite 怕负载）。
 - 切片 1 到 6 的后端交 omp 审查（开发者定：后端不再派 Opus，只用 omp）：剩下 6 条全部成立，已修（`79c95cd07`），t04 分支已变基到它上面。记录见 [`evidences/impl-review-omp.txt`](evidences/impl-review-omp.txt)。
 
 ## 插件页设计评审的决定
@@ -57,5 +63,5 @@ nbooke pack 打插件包；登记表记安装来源；从 GitHub Release 与其�
 
 ## 下一步
 
-1. 实现切片 7（插件页），t04 的切片 5（市场界面）一起做；接着写 e2e 第二段；
-2. 切片 8：Spec 晋升；合入 master 要开发者同意。
+1. t04 切片 5（市场界面）在 t04 分支上接着做（先把 t04 变基到 t03 的 HEAD）；
+2. 切片 8：Spec 晋升（与 t04 的收口一起核对）；合入 master 要开发者同意。

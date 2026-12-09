@@ -498,6 +498,11 @@ const failedSummary = computed(() => {
 }
 
 @container (width < 880px) {
+    /* 四个数仍是一排：两侧收一些，最长的那条说明行（时段起止）才不折。 */
+    .dashboard-figure {
+        padding: 0 16px;
+    }
+
     .dashboard-row--charts,
     .dashboard-row--tables,
     .dashboard-row--errors {

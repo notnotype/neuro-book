@@ -3,7 +3,7 @@
  */
 
 import type {Component} from "vue";
-import {h} from "vue";
+import {defineComponent, h} from "vue";
 
 import type {DropFeedbackOverlay, DropIndicatorLabel, DropSectorsOverlay, FloatWindowHandles, NestedGrid, SortableList, Splitter} from "@notnotype/nb-layout/vue";
 import type {TabStrip} from "@notnotype/nb-workbench-layout/vue";
@@ -17,6 +17,37 @@ function nbLayoutSubject(name: "DropIndicatorLabel" | "DropSectorsOverlay" | "Fl
 }
 
 const block = (label: string) => () => h("div", {class: "flex h-full w-full items-center justify-center text-sm text-[var(--text-secondary)]"}, label);
+
+const splitterSubjectFixture = defineSubjectFixture<typeof Splitter>({
+    component: "Splitter",
+    // `gesture-update` 每次指针移动都发，会淹没事件页签，不记。
+    events: ["layout", "gesture-start", "gesture-end", "gesture-cancel"],
+    class: "h-full w-full",
+    slotPresets: {"panel-outline": block("大纲"), "panel-editor": block("正文"), "panel-notes": block("批注")},
+    scenes: [
+        {id: "horizontal", label: "三栏横向", input: {props: {direction: "horizontal", panels: [{id: "outline", defaultSizePx: 220, minSizePx: 120, sizing: "fixed"}, {id: "editor", sizing: "weight"}, {id: "notes", defaultSizePx: 260, minSizePx: 160, sizing: "fixed"}]}, slots: {"panel-outline": true, "panel-editor": true, "panel-notes": true}}},
+        {id: "vertical", label: "两栏纵向", input: {props: {direction: "vertical", panels: [{id: "editor", sizing: "weight"}, {id: "notes", defaultSizePx: 180, minSizePx: 80, sizing: "fixed"}]}, slots: {"panel-editor": true, "panel-notes": true}}},
+        {id: "disabled", label: "禁用拖动", input: {props: {direction: "horizontal", disabled: true, panels: [{id: "outline", defaultSizePx: 220, sizing: "fixed"}, {id: "editor", sizing: "weight"}]}, slots: {"panel-outline": true, "panel-editor": true}}},
+        // 上下分区各自收起（SplitterSectionsScene）：夹具自己持有收起状态，这里的输入只是占位，场景 id 决定画哪一份。
+        {id: "sections", label: "上下分区，各自收起", input: {props: {direction: "vertical", panels: []}}},
+    ],
+    subject: nbLayoutSubject("Splitter"),
+});
+
+/**
+ * Splitter 的夹具：一个组件只登记一份，所以“sections”场景在这里分流给自己持有收起状态的包装组件，别的场景照旧透传。
+ */
+const splitterFixture: LabFixture = {
+    ...splitterSubjectFixture,
+    load: async () => {
+        const [generic, sections] = await Promise.all([splitterSubjectFixture.load(), import("./SplitterSectionsScene.vue")]);
+        return defineComponent({
+            name: "SplitterFixture",
+            props: {scene: {type: String, required: true}, input: {type: Object, default: undefined}},
+            setup: (props) => () => h(props.scene === "sections" ? sections.default : generic, {scene: props.scene, input: props.input}),
+        });
+    },
+};
 
 export const nbLayoutFixtures: LabFixture[] = [
     // 树与布局由夹具里的宿主（`useGridHost`）算出并接纳手势提交，不是 JSON 输入；输入只是占位（类型要求登记必填的
@@ -124,17 +155,5 @@ export const nbLayoutFixtures: LabFixture[] = [
         ],
         subject: nbLayoutSubject("DropIndicatorLabel"),
     }),
-    defineSubjectFixture<typeof Splitter>({
-        component: "Splitter",
-        // `gesture-update` 每次指针移动都发，会淹没事件页签，不记。
-        events: ["layout", "gesture-start", "gesture-end", "gesture-cancel"],
-        class: "h-full w-full",
-        slotPresets: {"panel-outline": block("大纲"), "panel-editor": block("正文"), "panel-notes": block("批注")},
-        scenes: [
-            {id: "horizontal", label: "三栏横向", input: {props: {direction: "horizontal", panels: [{id: "outline", defaultSizePx: 220, minSizePx: 120, sizing: "fixed"}, {id: "editor", sizing: "weight"}, {id: "notes", defaultSizePx: 260, minSizePx: 160, sizing: "fixed"}]}, slots: {"panel-outline": true, "panel-editor": true, "panel-notes": true}}},
-            {id: "vertical", label: "两栏纵向", input: {props: {direction: "vertical", panels: [{id: "editor", sizing: "weight"}, {id: "notes", defaultSizePx: 180, minSizePx: 80, sizing: "fixed"}]}, slots: {"panel-editor": true, "panel-notes": true}}},
-            {id: "disabled", label: "禁用拖动", input: {props: {direction: "horizontal", disabled: true, panels: [{id: "outline", defaultSizePx: 220, sizing: "fixed"}, {id: "editor", sizing: "weight"}]}, slots: {"panel-outline": true, "panel-editor": true}}},
-        ],
-        subject: nbLayoutSubject("Splitter"),
-    }),
+    splitterFixture,
 ];

@@ -161,4 +161,5 @@ w00047 t01（nb-story 迁新内核，未开工）改的是问答的适配器，�
 - 工作台不接 `WorkbenchSurface` 的 `issues`，产品里网格的诊断与被拒的提交都静默丢掉（`useGridHost.md` 说它是诊断的唯一出口；t55 调研 app 的顺便发现 1）。开发者 2026-11-23 定：接到诊断出口，另开 Task，不放进 t55；2026-11-25 排成 [t57](tasks/t57-grid-diagnostics/README.md)。
 - 工作台的标签条拖到两端不会自己滚（2026-11-26 t62 只给库与标签编组示例做了横向、按指针挑容器的边缘滚动）：接工作台要先解决实时布局拿起时冻结标签条量取、`live.unmoved`/`sticky` 假定内容不动、`TabStrip` 的 `reveal` 与边缘滚动的配合，草稿条目（`ui/workbench-layout` 一条输出、一条验收）在 [t62 计划](tasks/t62-drag-edge-scroll-axes/plan.md)。没有排 Task。
 - （2026-11-26 t65 已修）已知问题（2026-11-26 t60 浏览器探针发现，从探针推断分支之前就有）：把浮动窗拖回树里停靠（工作台）或贴边平铺（桌面示例）时，松手后第一帧投影与圆角就没了，只有位置在过渡，不合 `ui/nested-grid` 输出 110 的“投影、底色与圆角随过渡淡去”；框架按钮“回到停靠”那条路径的 e2e 是过的。t60 试过在起点那次渲染保留 `data-float`，浏览器里不起作用，已撤掉。要查 CSS 过渡在起点表那次强制布局之后为什么不接投影与圆角。没有排 Task。
+- `useSortable` 放下时被拖的那一行滑回原位，也是按 `--nb-layout-motion-move` 的时长掐表收尾（`land` 里的 `setTimeout(finishLanding, ms)`），和 [t67](tasks/t67-splitter-motion-transitionend/README.md) 修的 `Splitter` 同一形状：主线程忙时滑回晚起步，可能最后一截跳到位。还没观察到，没有排 Task。
 - API 报告列出 9 个类型与 1 个值“由公开名字引到、没有导出”（`GridPlacement` 一族、`GridRestoreReport`、`DragStops`、`DragActivation`、`dropKindData`）：要不要导出，等有使用方时再定。

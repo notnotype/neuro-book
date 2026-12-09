@@ -6,6 +6,7 @@ import {createAppContext, provideAppContext, type AppContext} from "./app-contex
 import {readStoredAppearance, writeStoredAppearance} from "./host/storage";
 import {createNovelsTheme, type NovelsTheme} from "./host/theme";
 import {createNovelsApi} from "./http/api";
+import {createPageSwap, PAGE_SWAP} from "./page-swap";
 import {createNovelsRouter} from "./router";
 
 export interface StartNovelsSiteOptions {
@@ -64,7 +65,8 @@ export function startNovelsSite(options: StartNovelsSiteOptions): StartedNovelsS
         navigateExternal: options.leave,
     });
     ctxRef = ctx;
-    const router = createNovelsRouter(options.history);
+    const pageSwap = createPageSwap();
+    const router = createNovelsRouter(options.history, pageSwap);
     const Root = defineComponent({
         name: "NovelsRoot",
         setup() {
@@ -73,6 +75,7 @@ export function startNovelsSite(options: StartNovelsSiteOptions): StartedNovelsS
         },
     });
     const app = createApp(Root);
+    app.provide(PAGE_SWAP, pageSwap);
     app.use(router);
     app.mount(options.target);
 

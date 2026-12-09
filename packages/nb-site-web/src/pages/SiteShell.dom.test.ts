@@ -67,7 +67,7 @@ async function groups(harness: Harness): Promise<{name: string | undefined; item
         await nextTask();
     }
     return [...shell(harness).querySelectorAll<HTMLElement>("nav [data-site-nav-group]")].map((group) => ({
-        name: group.querySelector(".site-nav-group__title")?.textContent?.trim(),
+        name: group.querySelector("[data-nb-site-nav-group-title]")?.textContent?.trim(),
         items: [...group.querySelectorAll<HTMLAnchorElement>("a")].map((link) => ({text: link.textContent?.trim(), href: link.getAttribute("href")})),
     }));
 }
@@ -147,6 +147,60 @@ describe("导航", () => {
         expect(shell(harness)).toBe(before);
     });
 
+    it("内容区在路径变了时回到顶上（换页、账号里换节、同一页换一份问卷），只改查询参数时留在原处", async () => {
+        const handlers = feedbackHandlers({surveys: [{detail: publishedDetail("live-1"), responses: []}, {detail: publishedDetail("live-2"), responses: []}], otherPublished: 0});
+        const harness = await openAdmin("/admin/users", "admin-users", handlers);
+        const main = shell(harness).querySelector<HTMLElement>("main")!;
+        const goFrom300 = async (path: string): Promise<void> => {
+            main.scrollTop = 300;
+            await harness.site.router.push(path);
+        };
+        const backAtTop = (): Promise<void> => vi.waitFor(() => expect(main.scrollTop, harness.site.router.currentRoute.value.fullPath).toBe(0));
+        const stays = async (path: string): Promise<void> => {
+            await goFrom300(path);
+            await nextTask();
+            expect(main.scrollTop, path).toBe(300);
+        };
+
+        await stays("/admin/users?q=a");
+        await goFrom300("/admin/surveys/live-1");
+        await backAtTop();
+        await settledAt(harness, "/admin/surveys/live-1", "admin-survey");
+        await goFrom300("/admin/surveys/live-2");
+        await backAtTop();
+        await goFrom300("/account/profile");
+        await backAtTop();
+        // 账号页的列表取到、各节画出来之后换节才有过渡。
+        await vi.waitFor(() => expect(harness.target.querySelector('[data-site-account-section="profile"]')).not.toBeNull());
+        await settledAt(harness, "/account/profile", "account");
+        await goFrom300("/account/security");
+        await backAtTop();
+    });
+
+    it("只改查询参数不欠着一次回顶：之后同一节里换内容（列表失败后重试），内容区仍在原处", async () => {
+        let attempts = 0;
+        const harness = await openAs("user", "/account/sessions", "account", {
+            [`GET ${identityUrl(IDENTITY_PATHS.meSessions)}`]: () => {
+                attempts += 1;
+                return attempts === 1 ? failure({error: {code: "unavailable"}}, 503) : Response.json({items: []});
+            },
+        });
+        const retry = await vi.waitFor(() => {
+            const found = harness.target.querySelector<HTMLElement>("[data-site-account-failed] button");
+            expect(found).not.toBeNull();
+            return found!;
+        });
+        const main = shell(harness).querySelector<HTMLElement>("main")!;
+        await vi.waitFor(() => expect(harness.target.querySelector("[data-nb-site-transitioning]")).toBeNull());
+        main.scrollTop = 300;
+        await harness.site.router.push("/account/sessions?x=1");
+
+        retry.click();
+        await vi.waitFor(() => expect(harness.target.querySelector('[data-site-account-section="sessions"]')).not.toBeNull());
+        await vi.waitFor(() => expect(harness.target.querySelector("[data-nb-site-transitioning]")).toBeNull());
+        expect(main.scrollTop).toBe(300);
+    });
+
     it("问卷的出题页与结果页：左栏标成当前的是“问卷”", async () => {
         const handlers = feedbackHandlers({surveys: [{detail: surveyDetail("draft-1"), responses: []}, {detail: publishedDetail("live-1"), responses: []}], otherPublished: 0});
         const harness = await openAdmin("/admin/surveys/draft-1/edit", "admin-survey-edit", handlers);
@@ -158,10 +212,11 @@ describe("导航", () => {
 });
 
 describe("用户菜单", () => {
-    it("写着当前用户的用户名；菜单里只有外观与退出登录，中间隔一道线", async () => {
+    it("写着当前用户的用户名、头像首字取显示名；菜单里只有外观与退出登录，中间隔一道线", async () => {
         const harness = await openAdmin("/admin/users", "admin-users");
         const trigger = shell(harness).querySelector<HTMLButtonElement>("[data-site-shell-menu]")!;
-        expect(trigger.textContent).toContain("alice");
+        // 显示名是 Alice，用户名是 alice：首字大写说明取的是显示名。
+        expect(trigger.textContent?.replace(/\s+/gu, "")).toBe("Aalice");
         expect(trigger.getAttribute("aria-label")).toBe(zhCN.account.menu.replace("{{username}}", "alice"));
 
         const items = await openUserMenu(harness);

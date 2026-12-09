@@ -130,17 +130,19 @@ async function endOthers(): Promise<void> {
     <AccountSection
         id="sessions"
         ref="section"
+        padding="list"
         :title="t('account.sessions.title')"
+        :count="props.sessions.items.value.length > 0 ? t('account.sessions.count', {count: props.sessions.items.value.length}) : ''"
         :status-text="statusText"
         :status-reason="status?.reason"
         :status-spoken="statusSpoken"
         :status-tone="status?.tone === 'success' ? 'success' : 'danger'"
     >
-        <TransitionGroup name="account-row" tag="ul" class="account-rows">
+        <TransitionGroup name="account-row" tag="ul" class="account-rows account-rows--badged">
             <li v-for="session in props.sessions.items.value" :key="session.id" :data-site-account-session="session.id" :data-site-account-session-current="session.current ? 'true' : undefined">
-                <span class="account-rows__main">
-                    <span data-site-account-session-device>{{ device(session) }}</span>
-                    <Badge v-if="session.current" tone="accent" variant="soft" size="sm">{{ t("account.sessions.current") }}</Badge>
+                <span class="account-rows__main" data-site-account-session-device>{{ device(session) }}</span>
+                <span class="account-rows__badge">
+                    <Badge v-if="session.current" tone="accent" variant="soft" size="md">{{ t("account.sessions.current") }}</Badge>
                 </span>
                 <span class="account-rows__meta" :title="t('account.sessions.createdAt', {time: time(session.createdAt)})" :data-site-account-session-created="session.createdAt">
                     <span v-if="session.current">{{ t("account.sessions.inUse") }}</span>
@@ -148,7 +150,7 @@ async function endOthers(): Promise<void> {
                 </span>
                 <span v-if="!session.current" class="account-rows__actions">
                     <Button
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
                         :aria-label="t('account.sessions.endNamed', {device: device(session)})"
                         :disabled="!idle"

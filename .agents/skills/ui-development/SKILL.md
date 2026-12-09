@@ -22,8 +22,9 @@ description: 指导 NeuroBook 与 nb-ui 的前端与 UI 开发、组件设计与
 
 1. **通用基础控件**（按钮、输入框、下拉、滑块、开关、弹层、滚动条等）：100% 优先复用 `@notnotype/nb-ui`，严禁在业务端手写原生元素模拟。
 2. **扩展原则**：通用变体或插槽通过 props/slots 扩展，严禁将业务数据模型写死进通用组件。
-3. **业务复合零件**：放在拥有该能力的插件的前端目录（新应用目录约定见 [`packages/neuro-book/AGENTS.md`](../../../packages/neuro-book/AGENTS.md)；旧应用的划分 `packages/neuro-book-legacy/app/components/<domain>/` 只作参照）。
-4. **伴生同名 `.md` 契约**：查组件必先读同名 `.md` 获取既有契约；改组件必同步更新；新建组件必先写 `.md` 再写 `.vue`。
+3. **库做不到就改库**：nb-ui、nb-layout 做不到或不好用（缺能力、行为别扭、动效缺一半）时，另开库所属 Work 的 Task 直接改库、补测试与同名 `.md`，不在调用方或草稿里绕开（开发者 2026-12-09 定：t54 原型为绕开 `Splitter` 的收起把分区写成固定高度，丢了收起动画；`Checkbox` 不传文字时显示 true、false，草稿用插槽包住文字绕过）。
+4. **业务复合零件**：放在拥有该能力的插件的前端目录（新应用目录约定见 [`packages/neuro-book/AGENTS.md`](../../../packages/neuro-book/AGENTS.md)；旧应用的划分 `packages/neuro-book-legacy/app/components/<domain>/` 只作参照）。
+5. **伴生同名 `.md` 契约**：查组件必先读同名 `.md` 获取既有契约；改组件必同步更新；新建组件必先写 `.md` 再写 `.vue`。
 
 ## 三、UI 专属检查
 

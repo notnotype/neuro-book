@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t48-slash-command-model-calls
-status: planned
-updated: 2026-12-07
+status: shelved
+updated: 2026-12-09
 ---
 
 # 斜杠命令调模型并记进会话费用

@@ -4,11 +4,11 @@
 
 # Checkbox
 
-`Checkbox` 是带 nb-ui 视觉样式和表单语义连接的单个复选框。它用原生 checkbox 承担浏览器键盘与表单行为，再以 18px 的主题化方框视觉层呈现选中、未选中和半选状态；组件既可由 `label` 提供文字，也可用默认 slot 完全替换标签内容。
+`Checkbox` 是带 nb-ui 视觉样式和表单语义连接的单个复选框。它用原生 checkbox 承担浏览器键盘与表单行为，再以 18px 的主题化方框视觉层呈现选中、未选中和半选状态；组件既可由 `label` 提供文字，也可用默认 slot 完全替换标签内容；都不给时只画方框（例如列表行首的勾选框），名字经 `ariaLabel` 或外层 `Field` 的标签给出。
 
 ## 布局
 
-根节点是可点击的 `label`，内部横向排列视觉 checkbox 和文字列。视觉 checkbox 固定为 18×18px，圆角 5px，落在标签第一行的竖直中线上（按继承来的行高算；行高比方框矮时上下各探出一点，照样居中），有 description 或标签换行时仍对齐第一行；默认插槽里的内容自己换了字号或行高时，方框仍按根的行高对齐，要对齐就把字号与行高写在根上（`class`）；文字列包含标签和可选的 description；标签很长时文字列可以随父级宽度换行，复选框本身不会被压扁。`390×844` 下不改变结构，描述继续位于标签下方。
+根节点是可点击的 `label`，内部横向排列视觉 checkbox 和文字列。视觉 checkbox 固定为 18×18px，圆角 5px，落在标签第一行的竖直中线上（按继承来的行高算；行高比方框矮时上下各探出一点，照样居中），有 description 或标签换行时仍对齐第一行；默认插槽里的内容自己换了字号或行高时，方框仍按根的行高对齐，要对齐就把字号与行高写在根上（`class`）；文字列包含标签和可选的 description；标签很长时文字列可以随父级宽度换行，复选框本身不会被压扁。没有 `label`、`description` 与默认插槽时不画文字列，根节点只有 18×18px 的方框，方框也不按行高下移。`390×844` 下不改变结构，描述继续位于标签下方。
 
 真实 `<input type="checkbox">` 是屏幕阅读器可见但视觉隐藏的 peer 元素（`sr-only`，绝对定位）。根节点是定位上下文，隐藏的原生 input 跟着 label 走，聚焦它不会让外层的滚动容器跟着滚动（例如放在 nb-layout 的 `Splitter` 一格里的滚动列表）；真实浏览器验收见 `packages/nb-ui/e2e/checkbox.spec.ts`。视觉层依据 `modelValue` 与 `indeterminate` 显示勾号或短横，并依据 `Field` 上下文接收 id、required、invalid 和描述关联。
 
@@ -34,6 +34,8 @@ type CheckboxProps = {
     label?: string;
     /** 标签下方的说明文字；默认空字符串。 */
     description?: string;
+    /** 原生 input 的可访问名称；没有缺省值。只画方框时由它或外层 Field 的标签给名字。 */
+    ariaLabel?: string;
     /** 原生 input id；空字符串时优先使用 Field 提供的 id，默认空字符串。 */
     id?: string;
     /** 原生 input name；空字符串时不设置 name，默认空字符串。 */
@@ -56,7 +58,7 @@ type CheckboxEmits = {
 };
 
 type CheckboxSlots = {
-    /** 自定义标签内容；提供该 slot 后覆盖 label prop 的 fallback。 */
+    /** 自定义标签内容；提供该 slot 后替换 label 的文字。 */
     default?: () => unknown;
 };
 ```
@@ -67,8 +69,9 @@ type CheckboxSlots = {
 
 ## 状态
 
-- **默认/未选中**：显示空的视觉 checkbox；没有 label 和默认 slot 时，文字 fallback 为 `false`。
-- **选中**：`modelValue === true` 且未处于半选时显示白色勾号；无自定义标签时文字 fallback 为 `true`。
+- **默认/未选中**：显示空的视觉 checkbox。
+- **选中**：`modelValue === true` 且未处于半选时显示白色勾号。
+- **只画方框**：没有 `label`、`description` 与默认插槽时不显示任何文字（旧版会把勾选值写成 `true`、`false` 当文字，0.5 起去掉）；名字来自 `ariaLabel`，放在 `Field` 里时来自字段标签（经 `inputId` 与 `<label for>`），两样都没有时原生框没有可访问名称。
 - **半选**：显示短横并设置 `aria-checked="mixed"`，真实 checkbox 不视为 checked；`indeterminate` prop 与字符串值任一成立即进入该状态。
 - **字段错误**：从 `Field` 注入 invalid 时设置 `aria-invalid`、`aria-describedby` 并应用错误样式。
 - **禁用**：不可点击、视觉降低不透明度，原生 change 不发更新事件；父组件仍可改变受控值。

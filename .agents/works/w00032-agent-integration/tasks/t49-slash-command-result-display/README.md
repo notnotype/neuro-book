@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t49-slash-command-result-display
-status: planned
-updated: 2026-12-07
+status: active
+updated: 2026-12-09
 ---
 
 # 命令写进会话的内容在对话里显示

@@ -420,6 +420,8 @@ events:
   gesture-start(state: SplitterGestureState)
   gesture-update(state: SplitterGestureState)
   layout(sizesPx: readonly number[])
+  motion-end(panelIds: readonly string[])
+  motion-start(panelIds: readonly string[])
 slots:
   Record<`panel-${string}`, (props: { panel: SplitterPanelConfig; index: number; }) => unknown> & { default(): unknown; }
 

@@ -1,11 +1,12 @@
 /*
- * 账号页各节共用的行（t10 计划 3.12，照 t09 第 3 轮的账号页静态稿）：登录与安全、已登录的设备、邀请码三节都是一行一项，
- * 左边是名字，右边是灰色的说明与这一项的按钮，行与行之间一条细线。在 components 层：站点的原子类压得过它。
+ * 账号页各节共用的行（t10 计划 3.12，照 w00062 t01 定稿的“已登录的设备”）：登录与安全、已登录的设备、邀请码、已授权的应用
+ * 四节都是一行一项，左边是名字，右边是灰色的说明与这一项的按钮，行与行之间一条细线。在 components 层：站点的原子类压得过它。
  *
- * - `.account-rows`：列表。`li` 至少 48px 高。
- * - `.account-rows__main`：名字，可以跟一枚徽标（“这台设备”）。
- * - `.account-rows__meta`：说明，靠右。窄屏（560px 及以下）换到名字下面一行、靠左。
- * - `.account-rows__actions`：这一行的按钮，跟在说明后面。
+ * - `.account-rows`：列表。`li` 是网格，至少 60px 高；缺省三列（名字、说明、按钮），带 `--badged` 时多一个定宽的徽标列
+ *   （“这台设备”），说明与按钮也是定宽列，各行的说明在同一条竖线上右对齐。
+ * - `.account-rows__main`：名字。`.account-rows__badge`：徽标列，没有徽标的行里是空的。
+ * - `.account-rows__meta`：说明，12px、靠右。窄屏（560px 及以下）换到名字下面一行、靠左，徽标留在名字右边。
+ * - `.account-rows__actions`：这一行的按钮（幽灵小按钮），右缘外移 10px，让按钮上的字与卡片的右内边距对齐。
  * - `.account-row-*`：行进出与重排的过渡（`TransitionGroup` 的 `name="account-row"`）。
  */
 
@@ -17,14 +18,19 @@
     }
 
     .account-rows > li {
-        display: flex;
+        display: grid;
+        grid-template-columns: var(--account-rows-columns, minmax(0, 1fr) auto auto);
         align-items: center;
-        gap: 12px;
-        min-height: 48px;
+        column-gap: 20px;
+        min-height: 60px;
+    }
+
+    .account-rows--badged {
+        --account-rows-columns: minmax(0, 1fr) 84px 128px 72px;
     }
 
     .account-rows > li + li {
-        border-top: 1px solid var(--border-color);
+        border-top: var(--border-w) solid var(--divider);
     }
 
     .account-rows__main {
@@ -32,20 +38,31 @@
         align-items: center;
         gap: 8px;
         min-width: 0;
+        color: var(--text-main);
+        font-size: var(--text-sm);
+        line-height: var(--leading-ui);
         overflow-wrap: anywhere;
+    }
+
+    .account-rows__badge {
+        display: flex;
+        align-items: center;
     }
 
     .account-rows__meta {
         margin-left: auto;
         color: var(--text-muted);
-        font-size: var(--text-sm);
+        font-size: var(--text-xs);
+        line-height: var(--leading-ui);
         text-align: right;
     }
 
     .account-rows__actions {
         display: flex;
         flex: none;
+        justify-content: flex-end;
         gap: 8px;
+        margin-right: -10px;
     }
 
     .account-code {
@@ -55,21 +72,41 @@
 
     @media (max-width: 560px) {
         .account-rows > li {
-            flex-wrap: wrap;
+            grid-template-columns: minmax(0, 1fr) auto auto;
+            column-gap: 0;
             row-gap: 2px;
+            min-height: 0;
             padding: 10px 0;
         }
 
         /* 名字占满按钮左边的地方，按钮总跟名字在同一行；名字太长时自己折行，不把按钮挤到下一行。 */
         .account-rows__main {
-            flex: 1 1 0;
+            grid-column: 1;
+            grid-row: 1;
+        }
+
+        .account-rows__badge {
+            grid-column: 2;
+            grid-row: 1;
+            margin-left: 8px;
+        }
+
+        .account-rows__badge:empty {
+            display: none;
         }
 
         .account-rows__meta {
-            order: 3;
-            flex: 1 1 100%;
+            grid-column: 1 / 3;
+            grid-row: 2;
             margin-left: 0;
             text-align: left;
+        }
+
+        .account-rows__actions {
+            grid-column: 3;
+            grid-row: 1 / 3;
+            align-self: center;
+            margin-left: 12px;
         }
     }
 

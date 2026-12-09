@@ -92,7 +92,9 @@ async function revoke(): Promise<string | null> {
     <AccountSection
         id="apps"
         ref="section"
+        padding="list"
         :title="t('account.apps.title')"
+        :count="props.grants.items.value.length > 0 ? t('account.apps.count', {count: props.grants.items.value.length}) : ''"
         :status-text="statusText"
         :status-reason="status?.reason"
         :status-spoken="statusSpoken"
@@ -106,7 +108,7 @@ async function revoke(): Promise<string | null> {
                 </span>
                 <span class="account-rows__actions">
                     <Button
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
                         :aria-label="t('account.apps.revokeNamed', {client: grant.clientName})"
                         data-site-account-grant-revoke

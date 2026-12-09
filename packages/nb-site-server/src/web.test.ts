@@ -22,6 +22,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {FIXTURE_SCRIPT, MAIN_SCRIPT, startServing, stopAllSiteProcesses, type SiteProcess} from "./testing/process";
 
+const NOVELS_INDEX_HTML = "<!doctype html><html><head><title>novels</title></head><body></body></html>\n";
 const INDEX_HTML = '<!doctype html><html><head><script type="module" src="/assets/app-abc123.js"></script></head><body></body></html>\n';
 const APP_JS = "document.title = 'site';\n";
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
@@ -30,7 +31,11 @@ const STYLE_CSS = "body { margin: 0; }\n";
 const SECRET = "outside-the-web-dir-5d1c\n";
 /** 产物目录里的点文件：以 `.` 开头的段不发。 */
 const DOT_FILE = "dot-file-in-the-web-dir-9e2b\n";
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+/** 账号站的内容安全策略：头像是账号持有人填的外站网址，只有它的 `img-src` 放行 `https:`。 */
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+/** 小说站不显示外站图片，`img-src` 不放行 `https:`。 */
+const NOVELS_CSP = CSP.replace(" https:;", ";");
+const NOVELS_HOST = "novels.example";
 const TOKEN = "web-test-control-token-0123456789abcdef";
 /** root 用户不受权限位限制，“读不出的文件”在 root 下造不出来。 */
 const CAN_LOCK_FILES = process.getuid?.() !== 0;
@@ -44,6 +49,7 @@ let withControl: Served;
 let plain: Served;
 let fixtureWeb: Served;
 let fixturePlain: Served;
+let withNovels: Served;
 
 function env(dataDir: string, extra: Readonly<Record<string, string>> = {}): Record<string, string> {
     return {
@@ -86,14 +92,29 @@ beforeAll(async () => {
     // 产物目录里指向目录外的两种链接：一个文件、一个目录。
     await symlink(join(root, "secret.txt"), join(webDir, "leak.txt"));
     await symlink(root, join(webDir, "outside"));
-    const dataDirs = ["data-web", "data-control", "data-plain", "data-fixture-web", "data-fixture-plain"].map((name) => join(root, name));
+    const novelsWebDir = join(root, "novels-web");
+    await mkdir(novelsWebDir);
+    await writeFile(join(novelsWebDir, "index.html"), NOVELS_INDEX_HTML);
+    const dataDirs = ["data-web", "data-control", "data-plain", "data-fixture-web", "data-fixture-plain", "data-novels"].map((name) => join(root, name));
     for (const dir of dataDirs) await mkdir(dir);
-    [web, withControl, plain, fixtureWeb, fixturePlain] = await Promise.all([
+    [web, withControl, plain, fixtureWeb, fixturePlain, withNovels] = await Promise.all([
         startServing({root, script: MAIN_SCRIPT, env: env(dataDirs[0]!, {NB_SITE_WEB_DIR: webDir})}),
         startServing({root, script: MAIN_SCRIPT, env: env(dataDirs[1]!, {NB_SITE_WEB_DIR: webDir, NB_SITE_TEST_CONTROL: TOKEN})}),
         startServing({root, script: MAIN_SCRIPT, env: env(dataDirs[2]!)}),
         startServing({root, script: FIXTURE_SCRIPT, env: env(dataDirs[3]!, {NB_SITE_FIXTURE: "beta", NB_SITE_WEB_DIR: webDir})}),
         startServing({root, script: FIXTURE_SCRIPT, env: env(dataDirs[4]!, {NB_SITE_FIXTURE: "beta"})}),
+        startServing({
+            root,
+            script: MAIN_SCRIPT,
+            env: env(dataDirs[5]!, {
+                NB_SITE_WEB_DIR: webDir,
+                NB_SITE_NOVELS_URL: `https://${NOVELS_HOST}`,
+                NB_SITE_NOVELS_WEB_DIR: novelsWebDir,
+                NB_SITE_NOVELS_OIDC_CLIENT_ID: "web-test-client",
+                NB_SITE_NOVELS_OIDC_CLIENT_SECRET: "web-test-client-secret",
+                NB_SITE_NOVELS_SESSION_SECRET: "NOVELS-SESSION-SECRET-0123456789abcdef-0123",
+            }),
+        }),
     ]);
 }, 30_000);
 
@@ -474,6 +495,21 @@ describe("缓存与安全头（输出 12）", () => {
                 referrer: "same-origin",
             });
         }
+    });
+});
+
+describe("两个站点各自的内容安全策略（w00062 t01）", () => {
+    it("账号站的 img-src 放行 https:，小说站不放行；两站别的指令相同", async () => {
+        // 同一个进程按主机名分站：`Host` 决定回哪一站的网页。
+        const account = await get(withNovels.url, "/", {headers: {Host: "site.example"}});
+        const novels = await get(withNovels.url, "/", {headers: {Host: NOVELS_HOST}});
+        expect({
+            account: {body: account.body, csp: account.headers.get("Content-Security-Policy")},
+            novels: {body: novels.body, csp: novels.headers.get("Content-Security-Policy")},
+        }).toEqual({account: {body: INDEX_HTML, csp: CSP}, novels: {body: NOVELS_INDEX_HTML, csp: NOVELS_CSP}});
+        // 小说站回的 404 也是小说站的策略。
+        const missing = await get(withNovels.url, "/x.js", {headers: {Host: NOVELS_HOST}});
+        expect({status: missing.status, csp: missing.headers.get("Content-Security-Policy")}).toEqual({status: 404, csp: NOVELS_CSP});
     });
 });
 

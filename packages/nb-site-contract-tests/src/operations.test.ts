@@ -559,7 +559,7 @@ describe("网页（输出 12，验收 6）", () => {
     /** 测试自己造的一份产物：合同测试不依赖前端包，只看被测程序怎样发这个目录里的东西。 */
     const INDEX_HTML = '<!doctype html><html><head><script type="module" src="/assets/app-abc123.js"></script></head><body></body></html>\n';
     const APP_JS = "document.title = 'contract';\n";
-    const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+    const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
     let withWeb: SiteProcess;
     let withoutWeb: SiteProcess;
 

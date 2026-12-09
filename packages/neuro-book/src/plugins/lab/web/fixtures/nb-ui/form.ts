@@ -181,7 +181,7 @@ export const formFixtures: LabFixture[] = [
             {id: "readonly", label: "只读", input: {props: {label: "同步到云端", readonly: true}, model: {modelValue: true}}},
             {id: "invalid", label: "出错", input: {props: {label: "同意条款", invalid: true}, model: {modelValue: false}}},
             {id: "checked-invalid", label: "已勾选、出错", input: {props: {label: "同意条款", invalid: true}, model: {modelValue: true}}},
-            {id: "no-label", label: "没有标签：显示勾选值", input: {props: {}, model: {modelValue: true}}},
+            {id: "no-label", label: "没有标签：只画方框", input: {props: {ariaLabel: "选中这一行"}, model: {modelValue: true}}},
         ],
         subject: nbUiSubject("Checkbox"),
     }),

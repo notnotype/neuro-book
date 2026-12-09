@@ -83,7 +83,7 @@ owners:
     - **文件**：路径指的是按 URL 标准规范化之后的路径（点段已消解、反斜杠已当作斜杠，所以 `/../x` 就是 `/x`）。它对应产物目录里的一个普通文件时发这个文件，`Content-Type` 按请求路径最后一段的扩展名；目录不算文件，以 `/` 结尾的路径也不对应文件（这样的路径按下面的单页回退处理，所以 `/x.js/` 回 `index.html`）。路径的某一段解码后是 `.`、`..`，以 `.` 开头，或含 `/`、`\`、空字节（后几种只能来自 `..%2f`、`%5c`、`%00` 这类编码在一段里的写法），某一段编码不合法，或除结尾之外有空段（`//`，含开头的 `//x`）时回 404，不论拼出来的位置在不在目录里；文件经符号链接落到产物目录之外、或读不出（含路径上的目录没有权限）时同样回 404，不论带不带扩展名、不再回退；除了不存在，这些原因都另记一行警告，`event` 是 `web.file_unreadable`，不带路径。不读目录外的任何文件。这一条的 404 只对不在下面四个前缀下的路径：前缀先判。
     - **单页回退**：没有对应文件、最后一段不带扩展名、且路径的第一段（只解码这一段来比）不是 `api`、`.well-known`、`health`、`test-control` 的，回 200 与 `index.html` 的内容，地址不变；带扩展名而没有这个文件的回 404。运行中 `index.html` 不见了时，该回退的地址回 404，同样记一行 `web.file_unreadable`。第一段是这四者之一的地址不归网页管，后面的段写成什么（包括编码不合法）都一样：这几个前缀下没人接的地址（例如 [`site.oauth-provider`](oauth-provider.md) 输出 1 说的身份库的其它地址、没设口令时的测试控制入口）仍与没有网页时一样回 404，日志的 `module` 也照旧。
     - **缓存**：`/assets/` 下的文件（前端构建把带内容哈希的产物放在这里）带 `Cache-Control: public, max-age=31536000, immutable`；`index.html`（含回退）与别的文件带 `Cache-Control: no-cache`。
-    - **安全头**：所有网页响应（含网页自己回的 404）带 `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`、`X-Content-Type-Options: nosniff` 与 `Referrer-Policy: same-origin`。HSTS 由终结 TLS 的反向代理加。
+    - **安全头**：所有网页响应（含网页自己回的 404）带 `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src <见下>; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`、`X-Content-Type-Options: nosniff` 与 `Referrer-Policy: same-origin`。`img-src` 按站点分：账号站是 `'self' data: https:`（资料页的头像地址是用户填的 `https://` 地址，[`site.accounts`](accounts.md) 输出 26），小说站是 `'self' data:`。HSTS 由终结 TLS 的反向代理加。
     - **日志**：每个请求照输出 8 记一行，`module` 是 `web`。
 13. **按配置装配小说站入口与停止前中断钩子。** 设了 `NB_SITE_NOVELS_URL` 时，`novels` 模块加入 `serve`、`migrate` 与 `backup` 的活动模块清单：请求按主机名分到 `site`、`ingest`、`novels` 三处（彼此路由隔离，未知主机名仍到 `site`）；`GET /health/ready` 逐个报告活动模块（含 `novels`）；收到 `SIGTERM` 或 `SIGINT` 后在等待在途请求排空之前先通知模块中止长耗时在途上传。未设 `NB_SITE_NOVELS_URL` 时，`serve`、`migrate`、`backup` 与 `/health/ready` 的行为与仅装原三个模块时完全一致。
 14. **跨库顺序备份与库外 Blob 自包含恢复。** 启用了含库外对象存储的业务模块（如 `novels`）时，`nb-site backup` 严格先备份业务模块库、最后备份 `identity.db`，保证同一份快照中账号库时间点不早于业务库；快照目录内附带对象引用清单（如 `novels.blobs.json`），并通过同盘去重备份对象池 `<数据目录>/backups/_blobs/` 硬链接保护所引用的不可变文件（跨文件系统退回复制），在校验全部清单对象就绪后才原子发布快照；清理过期快照时同步回收不再被任何留存快照引用的备份池对象。
@@ -168,7 +168,7 @@ owners:
 3. 服务运行期间执行备份，再用备份的副本单独启动一个服务：账号能登录，副本里找不到原始上报的内容（例如它的上报编号）。
 4. 去掉会话密钥启动：非零码退出，端口不可连，标准错误里没有其它密钥的值。
 5. 测试控制入口：没设口令时两个地址回 404；设了口令，不带或带错口令时回 404，带对时拨时间得到往前走了的 `now`；设了口令而监听地址不是本机回环时以 `config_invalid` 退出、端口不可连。
-6. 网页：设了前端产物目录启动，`/`、`/account` 回 `index.html` 与安全头，`/assets/` 下的文件带长缓存头；`/api/identity/nope`（不在任何模块的挂载下）、`/.well-known/nope`、`/test-control/clock`（没设口令）与 `/x.js` 回 404；`/..%2fpackage.json` 这类编码在一段里的分隔符回 404；遥测写入口的主机名上 `/` 回 404。不设前端产物目录时 `/` 回 404。
+6. 网页：设了前端产物目录启动，`/`、`/account` 回 `index.html` 与安全头，`/assets/` 下的文件带长缓存头；`/api/identity/nope`（不在任何模块的挂载下）、`/.well-known/nope`、`/test-control/clock`（没设口令）与 `/x.js` 回 404；账号站的 `Content-Security-Policy` 含 `img-src 'self' data: https:`，小说站的是 `img-src 'self' data:`；`/..%2fpackage.json` 这类编码在一段里的分隔符回 404；遥测写入口的主机名上 `/` 回 404。不设前端产物目录时 `/` 回 404。
 7. **小说站按配置启停与三主机隔离**：未设 `NB_SITE_NOVELS_URL` 启动，就绪检查仅含原三个模块、数据目录不生成 `novels.db`；设了 `NB_SITE_NOVELS_URL` 与必填配置启动，三个主机名路由互不串站，备份快照含 `novels.db` 与 `novels.blobs.json` 且还原至空目录后封面完整可读。
 
 Smoke：合同测试包里起真实进程的启动与健康检查用例。

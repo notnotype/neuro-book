@@ -22,9 +22,10 @@ import type {
     SocialStartResponse,
 } from "@notnotype/nb-site-identity-contract/constants";
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {nextTick} from "vue";
 
 import zhCN from "../../locales/zh-CN.json";
-import {cleanUp, failure, identityUrl, invalidNames, me, settledAt, startAt, statusTextOf, type} from "../../testing/site-harness";
+import {cleanUp, failure, identityUrl, invalidNames, leaveField, me, settledAt, startAt, statusTextOf, type} from "../../testing/site-harness";
 import type {Handler, Harness} from "../../testing/site-harness";
 import type {AccountSectionId} from "./sections";
 
@@ -501,6 +502,23 @@ describe("登录与安全：已关联的账号", () => {
 });
 
 describe("已登录的设备", () => {
+    it("页头右侧写设备数；少一台时随之变化", async () => {
+        const {page} = await openAccount({
+            section: "sessions",
+            data: {sessions: [CURRENT, PHONE, TABLET]},
+            handlers: (data) => ({
+                [`DELETE ${sessionUrl(PHONE.id)}`]: () => {
+                    data.sessions = data.sessions.filter((session) => session.id !== PHONE.id);
+                    return Response.json({});
+                },
+            }),
+        });
+        const count = (): string | null => section(page, "sessions").querySelector("[data-site-account-section-count]")?.textContent?.trim() ?? null;
+        expect(count()).toBe(fill(text.sessions.count, {count: 3}));
+        button(section(page, "sessions").querySelector<HTMLElement>(`[data-site-account-session="${PHONE.id}"]`)!, text.sessions.end).click();
+        await vi.waitFor(() => expect(count()).toBe(fill(text.sessions.count, {count: 2})));
+    });
+
     it("每个会话一行：浏览器与系统、认不出时的说法、“这台设备”；只写一个相对的最后使用时间（到小时），登录时间在悬停提示里；这台设备没有“退出”", async () => {
         const {page} = await openAccount({section: "sessions", data: {sessions: [CURRENT, PHONE, TABLET, UNKNOWN, OLD_LAPTOP]}});
         const rows = [...section(page, "sessions").querySelectorAll<HTMLElement>("[data-site-account-session]")];
@@ -801,6 +819,14 @@ describe("邀请码", () => {
 });
 
 describe("已授权的应用", () => {
+    it("页头右侧写授权数；一个都没有时不写", async () => {
+        const some = await openAccount({section: "apps", data: {grants: [BACKUP, SHELF]}});
+        expect(section(some.page, "apps").querySelector("[data-site-account-section-count]")?.textContent?.trim()).toBe(fill(text.apps.count, {count: 2}));
+        cleanUp();
+        const none = await openAccount({section: "apps", data: {grants: []}});
+        expect(section(none.page, "apps").querySelector("[data-site-account-section-count]")).toBeNull();
+    });
+
     /** 每一行看得见的三样：客户端名字、范围、给出的时间。 */
     function grantRows(page: HTMLElement): {client: string; scopes: string; time: string}[] {
         return [...section(page, "apps").querySelectorAll<HTMLElement>("[data-site-account-grant]")].map((row) => ({
@@ -1047,17 +1073,218 @@ describe("资料", () => {
         expect(badge.getAttribute("aria-hidden")).toBe("true");
         expect(document.querySelector('[data-site-account-nav="profile"] [data-site-account-nav-dot]')?.getAttribute("data-site-account-nav-dot")).toBe("off");
     });
+
+    describe("头像与身份卡", () => {
+        const preview = (profile: HTMLElement) => ({
+            name: profile.querySelector("[data-site-account-preview-name]")?.textContent?.trim(),
+            meta: profile.querySelector("[data-site-account-preview-meta]")?.textContent?.trim(),
+            bio: profile.querySelector("[data-site-account-preview-bio]")?.textContent?.trim() ?? null,
+            image: profile.querySelector("[data-site-account-preview-avatar] img")?.getAttribute("src") ?? null,
+            initial: profile.querySelector("[data-site-account-preview-avatar]")?.textContent?.trim(),
+        });
+        const menuImage = (): string | null => document.querySelector("[data-nb-site-avatar-menu] img")?.getAttribute("src") ?? null;
+        const toggle = (profile: HTMLElement): HTMLButtonElement => profile.querySelector<HTMLButtonElement>("[data-site-account-avatar-toggle]")!;
+
+        it("地址那一行默认收着；点“更换”展开并把焦点给地址格，点“收起”再收回，已填的内容不丢", async () => {
+            const {page} = await openAccount({section: "profile", me: {avatarUrl: "https://img.example/a.png"}});
+            const profile = section(page, "profile");
+            expect(profile.querySelector("[data-site-account-avatar-row]")).toBeNull();
+            expect(toggle(profile).textContent?.trim()).toBe(text.profile.avatarChange);
+            expect(toggle(profile).getAttribute("aria-expanded")).toBe("false");
+
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            expect(toggle(profile).textContent?.trim()).toBe(text.profile.avatarClose);
+            expect(toggle(profile).getAttribute("aria-expanded")).toBe("true");
+            expect(input(profile, "avatarUrl").value).toBe("https://img.example/a.png");
+            await vi.waitFor(() => expect(document.activeElement).toBe(input(profile, "avatarUrl")));
+
+            type(input(profile, "avatarUrl"), "https://img.example/b.png");
+            leaveField(input(profile, "avatarUrl"));
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).toBeNull());
+            expect(preview(profile).image).toBe("https://img.example/b.png");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(input(profile, "avatarUrl").value).toBe("https://img.example/b.png"));
+        });
+
+        it("身份卡随输入实时预览：显示名、签名、https 头像；名字清空回到用户名，签名清空整行消失；没保存之前账号与侧栏都不变", async () => {
+            const {harness, page} = await openAccount({section: "profile", me: {displayName: "爱丽丝", bio: "写悬疑", avatarUrl: null}});
+            const profile = section(page, "profile");
+            expect(preview(profile)).toMatchObject({name: "爱丽丝", bio: "写悬疑", image: null, initial: "爱"});
+            expect(preview(profile).meta).toMatch(/^@alice · /u);
+
+            type(input(profile, "displayName"), "老猫");
+            type(input(profile, "bio"), "写海港悬疑");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            type(input(profile, "avatarUrl"), "https://img.example/cat.png");
+            leaveField(input(profile, "avatarUrl"));
+            await vi.waitFor(() => expect(preview(profile)).toMatchObject({name: "老猫", bio: "写海港悬疑", image: "https://img.example/cat.png"}));
+            expect(harness.site.account.state.value).toMatchObject({kind: "signed-in", me: {displayName: "爱丽丝", avatarUrl: null}});
+            expect(menuImage()).toBeNull();
+
+            type(input(profile, "displayName"), "  ");
+            type(input(profile, "bio"), "");
+            await vi.waitFor(() => expect(preview(profile)).toMatchObject({name: "alice", bio: null}));
+        });
+
+        it("头像地址只认 https：http 地址不请求图片，预览与账号菜单都回到首字；https 地址图片加载失败也回到首字，换一个地址再试", async () => {
+            const {page} = await openAccount({section: "profile", me: {displayName: "爱丽丝", avatarUrl: null}});
+            const profile = section(page, "profile");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+
+            type(input(profile, "avatarUrl"), "http://img.example/cat.png");
+            leaveField(input(profile, "avatarUrl"));
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-preview-avatar] img")).toBeNull());
+            expect(preview(profile).initial).toBe("爱");
+            // http 地址在规则上合格（可以保存），只是不会被拿来显示：不标红。
+            expect(invalidNames(profile)).toEqual([]);
+
+            type(input(profile, "avatarUrl"), "https://img.example/broken.png");
+            leaveField(input(profile, "avatarUrl"));
+            await vi.waitFor(() => expect(preview(profile).image).toBe("https://img.example/broken.png"));
+            profile.querySelector("[data-site-account-preview-avatar] img")!.dispatchEvent(new Event("error"));
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-preview-avatar] img")).toBeNull());
+            expect(preview(profile).initial).toBe("爱");
+
+            type(input(profile, "avatarUrl"), "https://img.example/ok.png");
+            leaveField(input(profile, "avatarUrl"));
+            await vi.waitFor(() => expect(preview(profile).image).toBe("https://img.example/ok.png"));
+        });
+
+        it("不合规则的头像地址：离开格子时标红并写规则，不进预览；保存成功后侧栏账号菜单换成新头像", async () => {
+            const {harness, page} = await openAccount({
+                section: "profile",
+                me: {avatarUrl: null},
+                handlers: () => ({
+                    [`PATCH ${ME}`]: (body, server) => {
+                        const next: MeResponse = {...me(server.session!), ...(body as PatchMeRequest)} as MeResponse;
+                        server.session!.me = next;
+                        return Response.json(next);
+                    },
+                }),
+            });
+            const profile = section(page, "profile");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            const field = input(profile, "avatarUrl");
+            type(field, "img.example/cat.png");
+            leaveField(field);
+            await vi.waitFor(() => expect(statusOf(profile)).toBe(text.rules.webUrl));
+            expect(invalidNames(profile)).toEqual(["avatarUrl"]);
+            expect(preview(profile).image).toBeNull();
+
+            type(field, "https://img.example/cat.png");
+            const save = profile.querySelector<HTMLButtonElement>("[data-site-account-save]")!;
+            await vi.waitFor(() => expect(save.disabled).toBe(false));
+            expect(menuImage()).toBeNull();
+            save.click();
+            await vi.waitFor(() => expect(statusOf(profile)).toBe(text.saved));
+            expect(actions(harness)).toEqual([{method: "PATCH", path: ME, body: {avatarUrl: "https://img.example/cat.png"} satisfies PatchMeRequest}]);
+            await vi.waitFor(() => expect(menuImage()).toBe("https://img.example/cat.png"));
+        });
+
+        it("头像预览只在离开地址格（失焦或回车）之后才换：逐字输入时地址写到一半不交给头像，不会向半截地址取图", async () => {
+            const {page} = await openAccount({section: "profile", me: {displayName: "爱丽丝", avatarUrl: null}});
+            const profile = section(page, "profile");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            const field = input(profile, "avatarUrl");
+
+            const address = "https://img.example.com/a.png";
+            for (let length = 1; length <= address.length; length += 1) {
+                type(field, address.slice(0, length));
+                // 每一步都是“半截地址”：含 `https://i` 这种已经合规则的一步，头像都不该出现图片。
+                await nextTick();
+                expect(profile.querySelector("[data-site-account-preview-avatar] img")).toBeNull();
+            }
+            // 别的预览仍随输入实时变。
+            type(input(profile, "displayName"), "老猫");
+            await vi.waitFor(() => expect(preview(profile).name).toBe("老猫"));
+            expect(preview(profile).image).toBeNull();
+
+            leaveField(field);
+            await vi.waitFor(() => expect(preview(profile).image).toBe(address));
+        });
+
+        it("头像地址不合规则时点“收起”：行不收起，仍标红并留着规则说明；改对之后可以收起", async () => {
+            const {page} = await openAccount({section: "profile", me: {avatarUrl: null}});
+            const profile = section(page, "profile");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            const field = input(profile, "avatarUrl");
+            type(field, "not a url");
+            // 鼠标按下“收起”先让地址格失焦（标红），随后才是 click。
+            leaveField(field);
+            await vi.waitFor(() => expect(invalidNames(profile)).toEqual(["avatarUrl"]));
+            toggle(profile).click();
+            // 状态变化渲染到页面要一个 tick：它收起的话，按钮的 aria-expanded 此刻已经是 false。
+            await nextTick();
+            expect(toggle(profile).getAttribute("aria-expanded")).toBe("true");
+            expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull();
+            expect(invalidNames(profile)).toEqual(["avatarUrl"]);
+            expect(statusOf(profile)).toBe(text.rules.webUrl);
+
+            type(field, "https://img.example/cat.png");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).toBeNull());
+        });
+
+        it("点头像地址格的清空“×”：红框与规则说明随值一起撤掉，预览回到首字，同手动删空", async () => {
+            const {page} = await openAccount({section: "profile", me: {displayName: "爱丽丝", avatarUrl: "https://img.example/a.png"}});
+            const profile = section(page, "profile");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            const field = input(profile, "avatarUrl");
+            type(field, "not a url");
+            leaveField(field);
+            await vi.waitFor(() => expect(invalidNames(profile)).toEqual(["avatarUrl"]));
+            expect(statusOf(profile)).toBe(text.rules.webUrl);
+
+            profile.querySelector<HTMLButtonElement>("[data-site-account-avatar-row] button[aria-label]")!.click();
+            await vi.waitFor(() => expect(invalidNames(profile)).toEqual([]));
+            expect(field.value).toBe("");
+            expect(statusOf(profile)).toBe("");
+            expect(preview(profile)).toMatchObject({image: null, initial: "爱"});
+        });
+
+        it("服务端说头像地址不合格：收着的地址行自己展开，标红并得到焦点", async () => {
+            const {page} = await openAccount({
+                section: "profile",
+                me: {avatarUrl: null},
+                handlers: () => ({[`PATCH ${ME}`]: () => failure({error: {code: "validation_failed", fields: ["avatarUrl"]}}, 400)}),
+            });
+            const profile = section(page, "profile");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            type(input(profile, "avatarUrl"), "https://img.example/cat.png");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).toBeNull());
+            const save = profile.querySelector<HTMLButtonElement>("[data-site-account-save]")!;
+            await vi.waitFor(() => expect(save.disabled).toBe(false));
+            save.click();
+
+            await vi.waitFor(() => expect(statusOf(profile)).toBe(errors.validation_failed));
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            expect(invalidNames(profile)).toEqual(["avatarUrl"]);
+            await vi.waitFor(() => expect(document.activeElement).toBe(input(profile, "avatarUrl")));
+        });
+    });
 });
 
 describe("页面", () => {
-    it("在各节之间切换：只画当前那一节，进页时取的列表不再取一遍", async () => {
+    it("在各节之间切换：只画当前那一节、页面的一级标题是它的名字，进页时取的列表不再取一遍", async () => {
         const {harness, page} = await openAccount();
+        const headings = (): (string | null)[] => [...page.querySelectorAll("h1")].map((heading) => heading.textContent);
         expect([...page.querySelectorAll("[data-site-account-section]")].map((found) => found.getAttribute("data-site-account-section"))).toEqual(["profile"]);
         const before = harness.requests.filter((request) => request.method === "GET").length;
 
         for (const id of ["security", "sessions", "invites", "apps"] as const) {
             await harness.site.router.push(`/account/${id}`);
             await vi.waitFor(() => expect([...page.querySelectorAll("[data-site-account-section]")].map((found) => found.getAttribute("data-site-account-section"))).toEqual([id]));
+            expect(headings()).toEqual([text[id].title]);
         }
         expect(harness.site.router.currentRoute.value.path).toBe("/account/apps");
         expect(harness.requests.filter((request) => request.method === "GET").length).toBe(before);
