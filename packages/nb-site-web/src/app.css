@@ -3,6 +3,8 @@
  * 各在自己的层），再导入 nb-ui 的入口（token 进 base 层、语义类进 components 层）。站点自己的原子类在 utilities 层，
  * 压过 nb-ui 的语义类。
  *
+ * 外壳包的入口让 Tailwind 扫到它的组件，也带着切页过渡的全局规则（过渡类挂在调用方的元素上，不能写进组件的 scoped 样式）。
+ *
  * 站点自己的变量在 `styles/site.css`（图表色、稿纸）；稿纸卡片里表单的共用排法在 `styles/paper-form.css`；账号页各节共用的行在
  * `styles/account.css`；管理面板列表页与处置对话框共用的小样式在 `styles/admin.css`。
  *
@@ -17,6 +19,7 @@
  */
 @import "tailwindcss";
 @import "@notnotype/nb-ui/tailwind.css";
+@import "@notnotype/nb-site-shell/tailwind.css";
 @import "./styles/site.css";
 @import "./styles/paper-form.css";
 @import "./styles/account.css";

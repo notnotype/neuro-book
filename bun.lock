@@ -720,6 +720,7 @@
       "dependencies": {
         "@notnotype/nb-site-feedback-contract": "workspace:*",
         "@notnotype/nb-site-identity-contract": "workspace:*",
+        "@notnotype/nb-site-shell": "workspace:*",
         "@notnotype/nb-site-telemetry-contract": "workspace:*",
         "@notnotype/nb-ui": "workspace:*",
         "echarts": "6.1.0",
