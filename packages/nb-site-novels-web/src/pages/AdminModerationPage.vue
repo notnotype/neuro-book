@@ -257,10 +257,10 @@ onMounted(() => {
 
 <style scoped>
 .admin-page {
-    max-width: 1040px;
+    max-width: var(--novels-shell-width);
     width: 100%;
     margin: 0 auto;
-    padding: 20px;
+    padding: 20px var(--novels-shell-gutter);
     display: flex;
     flex-direction: column;
     gap: 16px;

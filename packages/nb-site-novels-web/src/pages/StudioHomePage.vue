@@ -603,10 +603,10 @@ onMounted(() => {
 <style scoped>
 .nsh-main {
     container-type: inline-size;
-    max-width: 1120px;
+    max-width: var(--novels-shell-width);
     width: 100%;
     margin: 0 auto;
-    padding: 24px 24px 56px;
+    padding: 24px var(--novels-shell-gutter) 56px;
 }
 
 .nsh-head {
@@ -909,10 +909,6 @@ onMounted(() => {
 }
 
 @container (max-width: 640px) {
-    .nsh-main {
-        padding: 16px 14px 40px;
-    }
-
     .nsh-filter-bar__search,
     .nsh-filter-bar__select {
         width: 100%;

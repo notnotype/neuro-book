@@ -277,10 +277,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .nl-main {
-    max-width: 1080px;
+    max-width: var(--novels-shell-width);
     width: 100%;
     margin: 0 auto;
-    padding: 24px 24px 56px;
+    padding: 24px var(--novels-shell-gutter) 56px;
 }
 
 .nl-filters {
@@ -476,7 +476,7 @@ onBeforeUnmount(() => {
 /* 窄屏（含 390px 手机） */
 @media (max-width: 760px) {
     .nl-main {
-        padding: 16px 16px 40px;
+        padding-block: 16px 40px;
     }
 
     .nl-filters {

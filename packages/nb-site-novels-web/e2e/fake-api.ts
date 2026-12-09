@@ -4,6 +4,7 @@
  */
 
 import {
+    AdminWorkListResponse,
     ChapterDraftResponse,
     CommentListResponse,
     HiddenCommentListResponse,
@@ -171,6 +172,10 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
             const term = url.searchParams.get("q") ?? "";
             const items = WORKS.filter((work) => work.title.includes(term) || work.synopsis.includes(term));
             return reply(route, WorkListResponse, {items, total: items.length, nextCursor: null});
+        }
+        if (method === "GET" && path === "/admin/works" && fake.session === "admin") {
+            const items = WORKS.slice(0, 3).map((work) => ({work, preRemoveVisibility: null, removeReason: null, removedAt: null, removedBy: null}));
+            return reply(route, AdminWorkListResponse, {items, nextCursor: null});
         }
         if (method === "GET" && path === "/studio/works") {
             if (!signedIn) return fail(route, 401, "unauthenticated");

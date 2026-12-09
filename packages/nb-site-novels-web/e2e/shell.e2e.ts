@@ -331,6 +331,29 @@ test("匿名、账号服务不可达与待确认条款的顶栏：320 像素起�
     }
 });
 
+/** 一个元素左右两缘（去掉它自己的内边距）。 */
+const edges = (page: Page, selector: string): Promise<{left: number; right: number}> => page.locator(selector).evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    return {left: Math.round(box.left + Number.parseFloat(style.paddingLeft)), right: Math.round(box.right - Number.parseFloat(style.paddingRight))};
+});
+
+test("首页、创作中心、管理与页脚的内容和顶栏左右对齐", async ({page, fake}) => {
+    fake.session = "admin";
+    const pages = [["/", "[data-library-grid]", ".nl-filters"], ["/studio", ".nsh-main", ".nsh-head"], ["/admin", ".admin-page", ".admin-head"]] as const;
+    for (const width of [1440, 900, 390]) {
+        await page.setViewportSize({width, height: 900});
+        for (const [path, ready, block] of pages) {
+            await page.goto(path);
+            await arrived(page, ready);
+            await expect(page.locator("[data-nb-site-avatar-menu]")).toBeVisible();
+            const bar = await edges(page, ".nb-site-top-bar__inner");
+            expect({width, path, ...await edges(page, block)}).toEqual({width, path, ...bar});
+            expect({width, path, ...await edges(page, ".novels-footer__inner")}).toEqual({width, path, ...bar});
+        }
+    }
+});
+
 test.describe("390 像素", () => {
     test.use({viewport: {width: 390, height: 780}});
 

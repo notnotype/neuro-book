@@ -68,7 +68,7 @@ const visible = computed(() => state.value === "consent_required" || state.value
     max-width: var(--novels-shell-width);
     min-height: 40px;
     margin-inline: auto;
-    padding: 6px 24px;
+    padding: 6px var(--novels-shell-gutter);
     color: var(--text-main);
     font-size: var(--text-xs);
 }
@@ -87,17 +87,5 @@ const visible = computed(() => state.value === "consent_required" || state.value
 
 .novels-session-rail__link:hover {
     text-decoration: underline;
-}
-
-@media (max-width: 960px) {
-    .novels-session-rail__inner {
-        padding-inline: 20px;
-    }
-}
-
-@media (max-width: 720px) {
-    .novels-session-rail__inner {
-        padding-inline: 16px;
-    }
 }
 </style>

@@ -34,7 +34,7 @@ const t = useNovelsText();
     width: 100%;
     max-width: var(--novels-shell-width);
     margin-inline: auto;
-    padding: 16px 24px;
+    padding: 16px var(--novels-shell-gutter);
     color: var(--text-muted);
     font-size: var(--text-xs);
 }
@@ -52,17 +52,5 @@ const t = useNovelsText();
 
 .novels-footer__links a:hover {
     color: var(--text-main);
-}
-
-@media (max-width: 960px) {
-    .novels-footer__inner {
-        padding-inline: 20px;
-    }
-}
-
-@media (max-width: 720px) {
-    .novels-footer__inner {
-        padding-inline: 16px;
-    }
 }
 </style>

@@ -28,9 +28,13 @@ const pageSwap = inject(PAGE_SWAP);
 </template>
 
 <style scoped>
-/* 顶栏、状态行、页脚与书库页的内容用同一个版心宽度。 */
+/*
+ * 顶栏、状态行、页脚与首页、搜索、创作中心、管理页的内容用同一个版心宽度与左右边距，各宽度下左缘对齐。边距的三档与断点跟着
+ * `SiteTopBar` 里写定的值。
+ */
 .novels-site {
     --novels-shell-width: 1080px;
+    --novels-shell-gutter: 24px;
     --nb-site-top-bar-max-width: var(--novels-shell-width);
     display: flex;
     flex: 1 0 auto;
@@ -43,5 +47,17 @@ const pageSwap = inject(PAGE_SWAP);
     flex: 1 0 auto;
     flex-direction: column;
     min-width: 0;
+}
+
+@media (max-width: 960px) {
+    .novels-site {
+        --novels-shell-gutter: 20px;
+    }
+}
+
+@media (max-width: 720px) {
+    .novels-site {
+        --novels-shell-gutter: 16px;
+    }
 }
 </style>
