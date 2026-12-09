@@ -299,3 +299,24 @@ describe("Input 的透传属性", () => {
         expect(bare.attributes("data-title")).toBe("");
     });
 });
+
+describe("像正文的输入框的宽度", () => {
+    it("inline 的宽度写在行内样式上：调用方的宽度类盖不掉补回两侧留白的宽度", () => {
+        const input = mount(Input, {props: {variant: "inline", modelValue: "深夜对质"}, attrs: {class: "w-full"}}).get("input");
+        const area = mount(Textarea, {props: {variant: "inline", modelValue: "一句话"}}).get("textarea");
+        expect(input.attributes("style")).toContain("width: var(--nb-control-inline-width)");
+        expect(area.attributes("style")).toContain("width: var(--nb-control-inline-width)");
+    });
+});
+
+describe("复选框的尺寸", () => {
+    it("sm 是 15px 方框、--text-xs 的字；缺省 md 是 18px", () => {
+        const small = mount(Checkbox, {props: {label: "日常", size: "sm", modelValue: true}});
+        const normal = mount(Checkbox, {props: {label: "日常", modelValue: true}});
+        const box = (wrapper: ReturnType<typeof mount>) => wrapper.get("input + span");
+        expect(box(small).classes()).toEqual(expect.arrayContaining(["h-[15px]", "w-[15px]"]));
+        expect(small.classes()).toContain("text-[length:var(--text-xs)]");
+        expect(box(normal).classes()).toEqual(expect.arrayContaining(["h-[18px]", "w-[18px]"]));
+        expect(normal.classes()).toContain("text-[length:var(--text-sm)]");
+    });
+});

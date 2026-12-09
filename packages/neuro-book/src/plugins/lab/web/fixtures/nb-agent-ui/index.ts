@@ -15,6 +15,7 @@ import type {
     AgentStreamDivider,
     AgentFileChanges,
     AgentFileContentDetail,
+    AgentInsertedEntry,
     AgentMarkdown,
     AgentMessageActions,
     AgentContextInspector,
@@ -66,6 +67,7 @@ import {
     agentStreamDividerScenes,
     agentFileChangesScenes,
     agentFileContentDetailScenes,
+    agentInsertedEntryScenes,
     agentMarkdownScenes,
     agentMessageActionsScenes,
     agentRawViewScenes,
@@ -139,6 +141,10 @@ export const nbAgentUiFixtures: LabFixture[] = [
     defineLabFixture<typeof AgentConversationTurn>({
         component: "AgentConversationTurn", scenes: agentConversationTurnScenes,
         load: async () => (await import("./AgentConversationTurnFixture.vue")).default,
+    }),
+    defineLabFixture<typeof AgentInsertedEntry>({
+        component: "AgentInsertedEntry", scenes: agentInsertedEntryScenes,
+        load: async () => (await import("./AgentInsertedEntryFixture.vue")).default,
     }),
     defineLabFixture<typeof AgentTurnBlock>({
         component: "AgentTurnBlock", scenes: agentTurnBlockScenes,

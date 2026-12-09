@@ -112,6 +112,9 @@ export default {
         previousBranch: "上一个分支",
         nextBranch: "下一个分支",
     },
+    inserted: {
+        onlyYou: "仅你可见",
+    },
     step: {
         thinking: "思考",
         steer: "补充说明",
@@ -588,7 +591,7 @@ export default {
         },
         continued: "已请模型继续",
         resultRequested: "已提醒模型提交结果",
-        hostNotice: "提醒 · {name}",
+        hostNotice: "提醒 · {{name}}",
     },
     render: {
         failed: "此内容无法显示",

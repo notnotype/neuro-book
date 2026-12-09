@@ -32,6 +32,7 @@ export {default as AgentConversationTurn} from "./stream/AgentConversationTurn.v
 export {default as AgentDeliveryNotice} from "./stream/AgentDeliveryNotice.vue";
 export {default as AgentStreamDivider} from "./stream/AgentStreamDivider.vue";
 export {default as AgentFileChanges} from "./stream/AgentFileChanges.vue";
+export {default as AgentInsertedEntry} from "./stream/AgentInsertedEntry.vue";
 export {default as AgentMessageActions} from "./stream/AgentMessageActions.vue";
 export {default as AgentRawView} from "./stream/AgentRawView.vue";
 export {default as AgentTurnBlock} from "./stream/AgentTurnBlock.vue";

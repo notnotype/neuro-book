@@ -11,13 +11,15 @@ owners:
 
 ## 目标与非目标
 
-桌面壳让写作者不装 Bun、不碰命令行就能用 NeuroBook：从开始菜单、桌面或便携目录打开它，它用随包的 Bun 拉起应用包里的服务端（或连上已在运行的同版本实例），在应用自己的窗口里加载工作台；关窗时先经页面的关闭前询问，最后一个窗口关闭、服务端归它时有序停止服务端；设置为留在系统托盘时改为留在后台，从托盘再打开或退出（输出 28 到 31）。壳只管窗口与服务端的寿命，产品逻辑都在服务端与页面里。更新见 [`runtime.desktop-update`](desktop-update.md)。
+桌面壳让写作者不装 Bun、不碰命令行就能用 NeuroBook：从开始菜单、桌面或便携目录打开它，它用随包的 Bun 拉起应用包里的服务端（或连上已在运行的同版本实例），在应用自己的窗口里加载工作台；关窗时先经页面的关闭前询问，最后一个窗口关闭、服务端归它时有序停止服务端；设置为留在系统托盘时改为留在后台，从托盘再打开或退出（输出 28 到 31）。壳只管窗口与服务端的寿命，产品逻辑都在服务端与页面里。更新见 [`runtime.desktop-update`](desktop-update.md)。系统把 `nbook://` 链接交给壳时，壳把它送到窗口里的页面，由页面决定怎么办（输出 37 到 40，planned）。
 
 不承诺：
 
 - 第一版的完整支持只有 Windows 10、11 的 x64；macOS（Apple Silicon，未签名）是尽力而为的预览，范围见输出 35，没有在真机上验证过；Linux 以后做。
-- 安装程序用 Electrobun 自带的：按当前用户安装、不要管理员权限，没有选项页，界面只有英文的进度框与卸载对话框。安装位置固定在“输入与前置条件”写的目录，不能选（Electrobun 2.0.6 的安装、更新器与卸载都认这个位置）；快捷方式、开机自启这些选择放在首次启动向导里（输出 34，planned）。
+- 安装程序用 Electrobun 自带的：按当前用户安装、不要管理员权限，没有选项页，界面只有英文的进度框与卸载对话框。安装位置固定在“输入与前置条件”写的目录，不能选（Electrobun 2.0.8 的安装、更新器与卸载都认这个位置）；快捷方式、开机自启这些选择放在首次启动向导里（输出 34，planned）。
 - 系统通知：以后另做。
+- 关闭 `nbook://` 协议注册的开关（输出 37，planned）：每个链接动作都要用户在页面里确认才执行，第一版不提供这个设置。
+- 网页版唤起：没有壳就收不到链接，浏览器里的 NeuroBook 不注册协议处理器。
 - 窗口不记大小与位置，每次以缺省大小居中打开。
 - 缺省不在后台常驻：没有窗口时壳退出（服务端归它时先停止服务端）。只有设置为留在系统托盘时才在后台运行（输出 28）；缺省设置下关最后一个窗口时，即使有工作在跑也不提供留在后台。
 - 被强行结束、注销、关机时不保证有序停止（输出 22）。
@@ -27,11 +29,12 @@ owners:
   - 开发服务与桌面版都用 4217 起的一组端口，同时运行时必有一方顺延；端口一变，按来源存在浏览器存储里的客户端身份随之换新，布局与打开的标签页回到这个来源上次的样子（数据不删，端口恢复后回来）。主题与语言以状态根的设置为准，不受影响。
   - 便携版的 WebView2 浏览器数据留在本机，不随目录走；作品登记记绝对路径，目录挪走或盘符变了以后要重新打开作品。
   - 安装包与便携包没有代码签名，第一次运行 setup 时系统显示“未知发布者”。
-  - 页面里的 `window.open` 与带 `target` 的链接经壳按输出 12 处理；其它弹出入口（例如内嵌页面里的弹窗）可能由 WebView2 自己开一个不受输出 11 约束的窗口。
+  - 页面里的 `window.open` 与带 `target` 的链接经壳按输出 12 处理；其它弹出入口（例如内嵌页面里的弹窗）：Electrobun 2.0.8 的 Windows 原生层会吞掉真实的弹窗请求、交给壳按输出 12 处理，尚未在 Windows 上验证；验证前它们仍可能由 WebView2 自己开一个不受输出 11 约束的窗口。
   - 桌面专属设置（输出 25 到 27）：卸载安装版不会删开机自启的登记（Electrobun 的卸载程序没有挂钩子的接口），留下的一项指向已删的程序，登录时静默失败，设置说明里提示卸载前先关掉；焦点在 HTML 预览的内嵌页面里时按的缩放键走 WebView2 自带的缩放，不进设置。
   - 自己画的标题栏（输出 10）：悬停最大化按钮不弹出 Windows 11 的贴靠布局（Win+Z 照常）；窗口换到缩放比例不同的显示器后，窗口图标不按新的比例重新加载，由系统缩放；模态对话框开着时整个窗口不能拖动；工作台标题栏左上角的标志是按钮，那一块不能拖窗口。
   - 托盘与后台（输出 28 到 31）：托盘图标左键、右键都弹出菜单，没有“左键直接打开”；Explorer 重启后图标不回来，从开始菜单再打开、或注销后恢复；Windows 11 的新图标缺省在任务栏的溢出区里；图标尺寸取建图标那一刻主显示器的缩放比例，之后改缩放、换主显示器不重建；留在后台时注销、关机由系统结束（输出 22），不保证有序停止；托盘的菜单、提示与壳的对话框只有中文。
   - 最小尺寸（输出 10）：小屏幕上半屏比 800 窄时（例如 1920×1080 开 150%、1366×768 开 100%），拖到屏幕边缘贴成半屏时窗口宽不小于 800、与另一半重叠（按最小跟踪尺寸的规则推断，未在这样的屏幕上实测）；启动页窗口被拖得比最小值小、之后换成产品页时，不会自动放大到最小值。
+  - 链接唤起（输出 37 到 40，planned）：已在运行的壳与点开链接时新起的壳版本不同时，新进程显示输出 3 的启动页，这条链接丢失，要关掉旧的再点一次；已在运行的壳停在启动失败的错误页上（它对 `open-link` 照回 `ok: true`，页面却收不到）、启动时换上更新（[`runtime.desktop-update`](desktop-update.md) 输出 8）的进程、首次启动向导（输出 34）开着期间到的链接不保证送到页面；卸载不删注册表里的 `nbook` 协议键，之后点链接时系统找不到程序；Linux 没有协议注册；Windows 的前台限制下，转交来的链接把窗口置前时窗口可能只让任务栏图标闪烁。
 
 ## 术语与参与者
 
@@ -40,6 +43,7 @@ owners:
 - **自有服务端**：壳自己拉起的那个服务端进程（连同它的项目子进程）。连上的已有实例不是自有服务端，壳不停止它。
 - **桌面锁**：壳在状态根派生的地址上的单实例认领，与服务端的实例认领做法相同、地址分开（输出 1）。
 - **开窗转交**：后启动的壳经桌面锁请已在运行的壳开一个新窗口，然后自己退出。
+- **外部链接**：`nbook://` 开头的链接，由系统交给壳（输出 38）。壳只做长度与字符的粗检，含义由页面解释（[`runtime.plugin-sources`](plugin-sources.md) 输出 22 到 24）。
 - **启动页**：壳自带的本地页面，在还没有可加载的工作台时显示：正在启动、正在停止、正在更新、等待中，以及各种不能继续的原因。
 - **对话框**：壳自己开的小窗口，加载壳自带的本地页面，不经产品页面；开着时壳照常应答锁上的请求、计时与收页面的回答。缺 WebView2 的提示（输出 20）是系统消息框。
 - **产品窗口**：加载了服务端页面的桌面窗口。只显示启动页的窗口不是产品窗口；服务端就绪后，正显示“正在启动”的窗口都转为产品窗口。
@@ -62,18 +66,18 @@ owners:
 | 都没有 | [`runtime.cli`](cli.md) 的平台缺省：`%LOCALAPPDATA%\NeuroBook`，与 `nbook` 共用 |
 
 - 壳的版本即产品版本，与随包的应用包版本相同。
-- 启动参数：没有面向用户的参数。
+- 启动参数：没有面向用户的参数；系统因点开 `nbook://` 链接启动壳时，链接是其中一个参数（输出 38，planned）。
 
 ## 输出与可观察行为
 
 **单实例与开窗转交：**
 
 1. **桌面锁。** 壳确定状态根之后、做任何别的事之前（更新的换上除外，[`runtime.desktop-update`](desktop-update.md) 输出 8）取桌面锁。地址是 `<状态根>/desktop.sock`，Windows 是 `\\.\pipe\nbook-desktop-<状态根真实路径的 sha256 前 16 位>`；取锁、残留文件、几个同时取锁恰好一个成功、被暂停时不接管的规则同服务端的实例认领（[`runtime.server-host`](server-host.md) 的“实例认领”）。壳退出时放下锁；被强行结束时锁随进程释放。
-2. **锁上的协议。** 一行 JSON 请求，一行 JSON 应答后关闭连接：`{"type":"hello"}` 回 `{schema: 1, pid, version, status, kind, url, rpcUrl}`（与服务端认领应答的基础字段相同，`kind` 是 `product`，`url` 与 `rpcUrl` 为 null），`status` 是 `starting`、`ready` 或 `stopping`；`{"type":"open-window"}` 立即回 `{ok: true}`（已开出一个窗口并置前：服务端已就绪时是产品窗口，还在启动时是显示“正在启动”的窗口，就绪后转为产品窗口）、`{ok: false, code: "closing"}`（最后一次关闭进行中，这次没有开窗，见输出 16）或 `{ok: false, code: "stopping"}`。请求不带地址或参数。不认识的请求回 `{ok: false, code: "unknown-request"}`。每个请求都在 3 秒内应答；请求与应答各限 64 KB，连上之后 3 秒内不发完请求的连接被断开。这个协议跨版本使用：`hello` 的字段只加不改。
+2. **锁上的协议。** 一行 JSON 请求，一行 JSON 应答后关闭连接：`{"type":"hello"}` 回 `{schema: 1, pid, version, status, kind, url, rpcUrl}`（与服务端认领应答的基础字段相同，`kind` 是 `product`，`url` 与 `rpcUrl` 为 null），`status` 是 `starting`、`ready` 或 `stopping`；`{"type":"open-window"}` 立即回 `{ok: true}`（已开出一个窗口并置前：服务端已就绪时是产品窗口，还在启动时是显示“正在启动”的窗口，就绪后转为产品窗口）、`{ok: false, code: "closing"}`（最后一次关闭进行中，这次没有开窗，见输出 16）或 `{ok: false, code: "stopping"}`。`open-window` 不带地址或参数；`{"type":"open-link","link":<字符串>}`（planned）带一条外部链接，见输出 39。不认识的请求回 `{ok: false, code: "unknown-request"}`。每个请求都在 3 秒内应答；请求与应答各限 64 KB，连上之后 3 秒内不发完请求的连接被断开。这个协议跨版本使用：`hello` 的字段只加不改。
 3. **锁已被别的壳持有。** 先发 `hello`：
-   - 版本相同、`starting` 或 `ready`：发 `open-window`，收到 `ok: true` 后自己以 0 退出，不开窗口；收到 `closing` 时显示启动页“另一个 NeuroBook 窗口正在确认关闭”，只给“退出”，每秒重发一次 `open-window`，直到得到 `ok: true` 或 `stopping`（这一步不设截止，等的是那边用户的决定）；某次连不上锁的地址（那边已经关掉、放了锁）时，回到输出 1 重新取锁，按取到与否照常往下走；
-   - 版本相同、`stopping`，或 `open-window` 回 `stopping`：显示启动页“正在退出上一个 NeuroBook”，等它放下锁后自己取锁、照常启动；60 秒内没放下时启动页说明并给“重试”“退出”；
-   - 版本不同：启动页说明“已在运行的是 NeuroBook <版本>，先关掉它再打开”，只给“退出”；不发开窗请求；
+   - 版本相同、`starting` 或 `ready`：发 `open-window`，收到 `ok: true` 后自己以 0 退出，不开窗口；收到 `closing` 时显示启动页“另一个 NeuroBook 窗口正在确认关闭”，只给“退出”，每秒重发一次 `open-window`，直到得到 `ok: true` 或 `stopping`（这一步不设截止，等的是那边用户的决定）；带着链接启动时（输出 38，planned），以上的 `open-window` 换成 `open-link`，应答的处理相同；某次连不上锁的地址（那边已经关掉、放了锁）时，回到输出 1 重新取锁，按取到与否照常往下走；
+   - 版本相同、`stopping`，或 `open-window` 回 `stopping`：显示启动页“正在退出上一个 NeuroBook”，等它放下锁后自己取锁、照常启动；60 秒内没放下时启动页说明并给“重试”“退出”；带着链接启动时（planned），重试与等待期间一直带着链接，自己启动后按输出 40 送到自己的窗口；
+   - 版本不同：启动页说明“已在运行的是 NeuroBook <版本>，先关掉它再打开”，只给“退出”；不发开窗请求；带着链接时也不发 `open-link`，这条链接丢失（planned）；
    - 连上了但某个请求 3 秒内没有应答：启动页说明“另一个 NeuroBook 没有响应”，能从锁的地址取得对方进程号时一并给出，取不到就说明取不到；只给“退出”。
 
 **连接服务端：**
@@ -99,13 +103,13 @@ owners:
 9. **开窗转交开的窗口。** 开窗转交（输出 2）开一个新窗口，置前。壳正在停止时不再开窗。启动、开窗转交、托盘“打开”（输出 30）与 macOS 的 Dock（输出 35）都经同一处开窗，地址按同一条规则定：开它时没有别的、不在关闭中的窗口，加载“启动时打开”的路由 `/api/nbook.projects/resume`（[`runtime.projects`](projects.md) 输出 23，进上次的作品或书架）；已有窗口时加载服务端的首页（书架，不带查询参数）。启动期间转交来的再开的启动页同样按开它那一刻算，服务端就绪后只有第一个进上次的作品。
 10. **窗口、标题栏与图标。** 窗口标题（任务栏与 Alt+Tab 里的文字）是页面的标题；缺省大小 1600×1000 逻辑像素，放不下时取工作区的九成，居中；可以调整大小、最大化。
     - **没有系统标题栏**：Windows 上 WebView2 的主版本不低于 123 时，产品窗口与启动页窗口没有系统标题栏，保留拉伸边框与阴影；窗口按钮与标题栏由页面画（页面一侧见 [`runtime.browser-host`](browser-host.md) 的“窗口外框”）。页面用 CSS `app-region` 标出拖动区域，拖动、双击最大化与还原、拖到屏幕边缘贴边分屏、Alt+Space 的系统菜单都由系统处理（窗口背景选了磨砂的窗口没有系统菜单，见输出 32）。壳在页面脚本之前定义只读的能力标记 `__nbookDesktopFrame`，页面据此画按钮；它只是渲染信号，不是安全边界。WebView2 更旧时（没有非客户区支持）窗口退回系统标题栏、不定义标记，页面照旧只画工作台自己的标题栏。对话框窗口（输出 15 的“没有响应”、输出 21）保留系统标题栏。
-    - **最大化**：落在显示器的工作区里，不压任务栏。壳在创建窗口后给它补上系统菜单与最小化、最大化按钮的窗口样式（Electrobun 的无标题栏样式缺这几位，缺了最大化会铺满整个显示器）；补不成时窗口照常可用，记诊断 `desktop.frame.adopt-failed`。
-    - **最小尺寸**：产品窗口（有没有系统标题栏都算）的客户区最小 800×560（CSS 像素，按窗口所在显示器的 DPI 换算；界面缩放不影响），但不超过窗口所在显示器的工作区。它限制用户拖动改大小；窗口打开时外框就不小于它（工作区不够时以工作区为准）。启动页与对话框不受限。Electrobun 2.0.6 没有这个接口，壳在运行时编译一个窗口过程子类化产品窗口；编译或安装失败时写壳日志 `desktop.window.min-size-unavailable`，窗口照常可用、只是没有最小尺寸。
+    - **最大化**：落在显示器的工作区里，不压任务栏。壳在创建窗口后给它补上系统菜单与最小化、最大化按钮的窗口样式（缺了最大化会铺满整个显示器）。Electrobun 2.0.8 自己已带这几位样式，壳这一步在 2.0.8 上是幂等的保险；补不成时窗口照常可用，记诊断 `desktop.frame.adopt-failed`。
+    - **最小尺寸**：产品窗口（有没有系统标题栏都算）的客户区最小 800×560（CSS 像素，按窗口所在显示器的 DPI 换算；界面缩放不影响），但不超过窗口所在显示器的工作区。它限制用户拖动改大小；窗口打开时外框就不小于它（工作区不够时以工作区为准）。启动页与对话框不受限。Electrobun 2.0.8 也没有这个接口，壳在运行时编译一个窗口过程子类化产品窗口；编译或安装失败时写壳日志 `desktop.window.min-size-unavailable`，窗口照常可用、只是没有最小尺寸。
     - **窗口按钮**：页面经壳最小化、在最大化与还原之间切换、关闭；关闭与系统的关闭同一条路（输出 14、17）。壳把“是不是最大化”推给页面（窗口大小变化、页面报就绪、页面查询时），它严格等于 Win32 的最大化状态：贴边分屏不算最大化。
     - **图标**：程序、安装程序与窗口的图标是应用图标（品牌成品的 `desktop/windows/neurobook.ico`，16 到 256 各档都从同一份 SVG 渲染）；窗口图标按窗口所在显示器的缩放比例取尺寸。
 11. **导航。** 产品窗口只允许导航到启动页与当前服务端页面地址的精确来源（协议、主机、端口都相同）；页面里对其它来源的整页导航被拒绝，`http`、`https` 的交给系统默认浏览器打开，`file` 与其它协议拒绝。
 12. **页面请求的新窗口。** 页面以网页的方式请求打开新窗口（脚本打开、`target="_blank"` 的链接）时：同一来源的地址开一个新的产品窗口，原样加载这个地址（路径、查询参数与片段都保留，例如带 `project` 参数打开作品）；`http`、`https` 的外部地址交给系统默认浏览器；其它拒绝。
-13. **页面能用的壳接口。** 除了输出 12 这种网页本来就有的新窗口请求，页面只能经壳回答关闭前询问（输出 14）、收发更新提示（[`runtime.desktop-update`](desktop-update.md)）、按窗口按钮与查询窗口是否最大化（输出 10）、交桌面专属设置的有效值（输出 25）、收这次运行的安装事实与请壳打开状态根（输出 34，planned）；页面不能经壳读写文件、执行命令、开任意窗口或调用其它原生能力。
+13. **页面能用的壳接口。** 除了输出 12 这种网页本来就有的新窗口请求，页面只能经壳回答关闭前询问（输出 14）、收发更新提示（[`runtime.desktop-update`](desktop-update.md)）、按窗口按钮与查询窗口是否最大化（输出 10）、交桌面专属设置的有效值（输出 25）、收这次运行的安装事实与请壳打开状态根（输出 34，planned）、收壳送来的外部链接（输出 40，planned）；页面不能经壳读写文件、执行命令、开任意窗口或调用其它原生能力。
 
 **关闭窗口：**
 
@@ -207,6 +211,38 @@ owners:
     - **已知限制**：原生全屏时左上角的 80px 留位仍在；红绿灯的位置与留位的宽度按 macOS 的缺省尺寸估，没有在真机量过；没有签名与公证，第一次打开要在“隐私与安全性”里允许。
 36. **说好的重启。** 壳以 `--restart-supervised` 运行自有服务端。自有服务端以 77 退出（插件页的“立即重启”，[`runtime.plugin-install`](plugin-install.md) 输出 12）时不弹输出 21 的对话框，直接用上一次的两个端口重新拉起，这一次另带 `--restarted`，窗口按 [`runtime.browser-host`](browser-host.md) 自动重新加载；托盘与后台状态不变。输出 21 的“重新启动服务”不带 `--restarted`：崩溃后的窗口照旧停在“服务端已重启”页。重新拉起失败时弹输出 21 的对话框，正文换成“NeuroBook 重启没有成功”加原因与日志目录，之后的选择相同。以 77 退出不算没有正常停止（不写输出 19 的记录）。
 
+37. **协议注册（Windows）。（planned）** 每次启动、第一个窗口显示之后，壳在 `HKCU\Software\Classes\nbook` 下登记 `nbook` 协议，让系统把 `nbook://` 链接交给安装目录里的 `launcher.exe`：
+    - 登记的内容：键的默认值 `URL:NeuroBook`、值 `URL Protocol`（空串）、`DefaultIcon`（`launcher.exe` 的图标）、`shell\open\command`（命令是 `"<launcher.exe 的路径>" -- "%1"`：路径与链接都加引号，`--` 之后只有链接这一个参数）。
+    - 每次直接覆盖写，不读回比较；写入不阻塞第一个窗口的显示。
+    - 只对安装版（判据同输出 27：便携版、开发构建不写）、并且应用标识是正式标识的运行写；设了 `NBOOK_STATE_ROOT` 的安装版照写，与输出 27 不同。用测试标识的运行不写，测试不会改用户机器上的协议。
+    - 写不成只记诊断，不影响运行，下次启动再试。
+    - macOS 由应用包登记协议（输出 38），Linux 不登记（已知限制）。
+38. **接收链接。（planned）** 系统把 `nbook://` 链接交给壳有两条路：
+    - Windows：作为启动参数。壳读进程的命令行（按 Windows 的规则切成参数），取第一个以 `nbook:`（不区分大小写）开头、不超过 2048 个字符、不含控制字符的参数，`--` 之后的参数同样看，别的参数忽略。读不到命令行时记日志 `desktop.link.command-line-failed`，当作没有链接。已知限制：链接里带 `"` 时会闭合注册表命令里的引号、被拆成几个参数，壳取到的是第一段，其余忽略；它们排在脚本路径之后，不会被当成运行时的选项。浏览器通常把 `"` 编码成 `%22` 或直接拦下这样的链接。
+    - macOS：应用包登记 `nbook` 协议，系统发“打开地址”事件。壳还没建好时到的先留着，建好后按到达顺序处理。事件里的地址不是字符串时丢弃并记日志 `desktop.link.open-url-unexpected-shape`（只记类型）；壳的日志文件建好之前（冷启动最早的一刻）到的这种事件不留痕。
+    - 壳不解析链接，只做上面的粗检；认不认得、怎么办都在页面里。
+    - 取到桌面锁的壳把链接按输出 40 送到自己的窗口；锁被同版本的壳持有时，经 `open-link` 转交后自己退出（输出 3、39）。取锁要重试时，链接一直带着。
+39. **`open-link` 请求。（planned）** `{"type":"open-link","link":<字符串>}`，`link` 不超过 2048 个字符、不含控制字符；不合格回 `{ok: false, code: "invalid-link"}`。合格的按输出 40 处理，应答与 `open-window` 同形：
+    - `{ok: true}`：链接已派发给窗口，或已挂起等窗口就绪；
+    - `{ok: false, code: "closing"}`、`{ok: false, code: "stopping"}`：这条链接没有挂起；发送方怎么办见输出 3（`closing` 时每秒重发，`stopping` 时等锁放下后自己启动，链接仍在它手里）。
+
+    同版本的壳回 `unknown-request`（只可能是同一版本号的不同构建）时，发送方按输出 3 里“没有响应”的启动页处理，不改发 `open-window`。长度限制、超时与跨版本规则同输出 2。
+40. **送到窗口。（planned）** 壳从启动参数、`open-link` 或 macOS 的“打开地址”事件拿到一条链接时，按此刻的状态处理：
+
+    | 状态 | 处理 |
+    |---|---|
+    | 有已就绪、不在关闭中的页面窗口 | 取最近聚焦的那个，置前，把链接派发给它 |
+    | 有窗口，但都没就绪（启动页，或页面在加载） | 挂起，不开新窗口 |
+    | 没有窗口（后台） | 按输出 9 开一个窗口，挂起 |
+    | 最后一次关闭或应用级退出进行中 | 回 `closing`，不挂起 |
+    | 停止中 | 回 `stopping`，不挂起 |
+
+    - 挂起的链接不绑定窗口：任一页面窗口报就绪时，先把它置前，再派发给它。
+    - 只留最后一个：挂起期间又来新的，替换旧的，被替换的记日志；挂起的链接被丢弃（壳进入停止中、窗口都关掉了、取锁阶段对方版本不同或没有应答）也记日志，只记原因与长度，不记链接。
+    - 窗口都关掉（含设置为留在系统托盘、壳留在后台）时，挂起的链接丢弃，不为它重开窗口：用户关窗优先。
+    - 最后一次关闭或应用级退出进行中，有窗口就绪但没收到挂起的链接；关闭被取消（页面回答 `deny`，或用户在“没有响应”对话框里取消关闭）之后，把挂起的链接补派给最近聚焦的就绪窗口。
+    - 链接只经“派发给一个已就绪的页面窗口”出壳：壳不导航任何窗口去加载它，也不交给系统浏览器。页面一侧见 [`runtime.browser-host`](browser-host.md) 输出 11。
+
 
 ## 状态与转换
 
@@ -229,6 +265,8 @@ owners:
 | 停止中 | 服务端真实退出 | 已停止，放下桌面锁，退出 |
 | 停止中 | 截止到 | 强制结束进程树，等它真实结束后已停止 |
 | 停止中 | 任何退出请求、开窗转交 | 拦下；开窗转交回 `stopping` |
+| 运行中、后台 | 收到外部链接（planned） | 按输出 40 的表派发或挂起 |
+| 停止中 | `open-link`（planned） | 回 `stopping`，不挂起（输出 39） |
 
 时序与寿命：
 
@@ -265,12 +303,14 @@ owners:
 | 托盘图标建不出来 | 记诊断；关最后一个窗口照常退出（输出 29） | 从开始菜单打开；看日志 |
 | 桌面快捷方式删不掉或建不出来 | 记诊断（输出 33） | 自己在桌面删除或从开始菜单拖出 |
 | 首次启动向导的记录写不成 | 记诊断，下次打开桌面版还会出现（输出 34） | 再跳过一次；看日志 |
+| 协议注册写不进注册表（planned） | 记诊断（输出 37） | 无，下次启动再试 |
+| 点链接时运行着版本不同的壳（planned） | 新进程的启动页说明（输出 3），链接丢失 | 关掉旧的再点一次 |
 
 ## 边界与兼容
 
-- 公开接口：桌面锁的地址与协议（输出 2；跨版本使用，字段只加不改）、便携标记的文件名、应用标识与发布频道（一次性，发出去以后不改）。
+- 公开接口：桌面锁的地址与协议（输出 2；跨版本使用，字段只加不改）、便携标记的文件名、应用标识与发布频道（一次性，发出去以后不改）、`nbook` 协议名与它在注册表里的位置（输出 37，planned；一次性，发出去以后不改）。
 - 依赖的合同：服务端的托管合同（[`runtime.server-host`](server-host.md) 的“托管宿主”）、页面一侧的关闭前询问（[`runtime.browser-host`](browser-host.md) 输出 9 到 11）。
-- 信任边界：服务端只监听回环；产品窗口只信任当前服务端的精确来源，页面能经壳做的只有输出 13 列出的几件事。
+- 信任边界：服务端只监听回环；产品窗口只信任当前服务端的精确来源，页面能经壳做的只有输出 13 列出的几件事。外部链接的内容不可信：壳只做长度与字符的粗检，不解析；页面严格解析，每个动作都要用户在页面里确认才执行（planned，[`runtime.plugin-sources`](plugin-sources.md) 输出 22 到 24）。
 - 与 `nbook` 共用状态根与服务端：桌面壳起的服务端是 `product` 种类的实例，`nbook start` 看到它时按自己的规则报告并在浏览器里打开。
 
 ## 验收与 Smoke
@@ -305,6 +345,9 @@ owners:
 21. **状态迁移失败与被更新版本整理过（planned）。** 状态根上 `user/bots` 与非空的 `bots` 并存时打开桌面版：启动页说明升级后的数据整理没有完成、指向日志目录里的 `state-migrations.log`，给“重试”“打开日志目录”“退出”；挪走一边后点“重试”，工作台正常打开。状态根的账本里有本版本不认识的迁移时打开：启动页说明数据已被更新版本整理过、请装回更高的版本，不显示端口占用之类的说法。两种情形下 Bun 子进程都已退出、没有残留的服务端（[`runtime/state-migrations.md`](state-migrations.md) 验收 8）。
 22. **说好的重启（待桌面版实测）。** 插件页装上插件后点“立即重启”：没有对话框，服务端换了进程、端口不变，窗口自动重新加载、插件生效，托盘不变；之后从托盘退出，下次启动不提示“上次没有正常停止”。立即重启前占住原端口：弹“重启没有成功”的对话框，窗口保持离线。
 
+23. **点链接唤起桌面版（planned，Windows 上手动，用打好的安装包）。** 在 Edge 里点 `nbook://install?source=…`：应用没开时冷启动，第一个窗口里出现预填好的安装框；应用开着时链接送到最近聚焦的窗口并置前，窗口在后台或最小化时先还原，至少任务栏闪烁；注册表里 `HKCU\Software\Classes\nbook` 的各项在第一次启动之后都在，安装路径带空格也能用；链接里带引号、空格与 ` --inspect` 时不多拆参数，命令里有没有 `--` 都行；连点两个不同的链接，只有最后一个出现在页面里。
+24. **链接送到窗口的各种状态（planned）。** 假窗口端口上：只有启动页窗口时到的链接，挂起、不多开窗口，就绪后派发给第一个就绪的窗口；挂起期间又来一条，旧的被替换；后台（没有窗口）时到的链接开出一个窗口并送到；最后一次关闭进行中、停止中收到的 `open-link` 各回 `closing`、`stopping` 且不挂起，第二个进程等旧壳退出后带着链接自己启动，链接送到它的窗口；版本不同的壳在运行时：新进程显示版本不同的启动页，不发 `open-link`。
+
 Smoke：发布流水线的 Windows 作业对安装版与便携版各跑一遍：静默安装（便携版解压到别处）、直接启动应用到页面就绪、打开一部作品并执行一条 Agent 的内嵌 shell 命令、经关闭前询问关窗、服务端有序停止并以 0 退出、卸载。
 
 ## 实现合同
@@ -318,11 +361,11 @@ Smoke：发布流水线的 Windows 作业对安装版与便携版各跑一遍：
   - 最后一次关闭进行中，开窗转交回 `closing`、页面的新窗口被拒；询问期间别的窗口关掉使它成了最后一个时，以 `quit` 重问一次；同意与进入停止中是同一个同步段（`windows.test.ts`、`shell.test.ts`）。
   - 停止的截止按绝对时间分段排，每段不超过 `setTimeout` 的上限，缺省共 90 秒；到时结束整棵进程树，等树真实结束才交回、才放桌面锁（`deadline.test.ts`、`owned-server.test.ts`）。
   - 托盘与后台（输出 28 到 31）：核心的协调器（`windows.ts`）按输出 29 的表定最后一个窗口的原因并决定停不停，应用级退出与后台各条路都经它进入停止中；`tray.ts` 是图标显示与否、提示文字与托盘退出取在跑的工作（8 秒截止）；`shell.ts` 的 `trayOpen`、`trayQuit` 把托盘菜单接到协调器；适配层（`desktop/src/bun/index.ts`）按托盘视图建与删 `Tray`，图标建不出来记 `desktop.tray.create-failed` 并按没有托盘处理，退出前先删图标。壳的退出对话框是 `desktop/src/views/shell/index.html` 的 `quit-work`（`windows.test.ts`、`shell.test.ts`、`tray.test.ts`）。
-  - 无标题栏的窗口经 `bun:ffi` 补窗口样式、设窗口图标（`desktop/src/bun/win32.ts`）：调用跑在 Bun 主线程，窗口归 Electrobun 的原生 UI 线程；Electrobun 的窗口回调都是不等返回值的线程安全回调，UI 线程不同步等 Bun，所以从 Bun 同步调窗口函数不成环，仍尽量用不等待的写法（`SWP_ASYNCWINDOWPOS`、`PostMessageW`）。这依赖 Electrobun 2.0.6 对 `hiddenInset` 的处理（`WM_NCCALCSIZE` 去掉标题区、`WM_GETMINMAXINFO` 只管 `WS_POPUP`），升级 Electrobun 时复测。
+  - 无标题栏的窗口经 `bun:ffi` 补窗口样式、设窗口图标（`desktop/src/bun/win32.ts`）：调用跑在 Bun 主线程，窗口归 Electrobun 的原生 UI 线程；Electrobun 的窗口回调都是不等返回值的线程安全回调，UI 线程不同步等 Bun，所以从 Bun 同步调窗口函数不成环，仍尽量用不等待的写法（`SWP_ASYNCWINDOWPOS`、`PostMessageW`）。这依赖 Electrobun 2.0.8 对 `hiddenInset` 的处理（`WM_NCCALCSIZE` 去掉标题区、`WM_GETMINMAXINFO` 只管 `WS_POPUP`；窗口样式里系统菜单与最小化、最大化位 2.0.8 自带），升级 Electrobun 时复测。
 
 ## 证据
 
-- 批准依据：[桌面发行提案](../../proposals/desktop-distribution.md) 4.2 到 4.5（2026-11-13 `accepted`）；[ADR 0051](../../adr/0051-desktop-shell-electrobun-tag-release.md)。开发者 2026-11-14 看过 Windows 实测第 2 轮后同意晋升为 `implemented`。相对路径的 `NBOOK_STATE_ROOT` 由“按壳的工作目录解析”改为拒绝：w00046 t10 在 Windows 上实测发现 Electrobun 的启动器以安装里的 `app\bin` 为工作目录启动壳，相对路径落进更新时被整个替换的程序目录（[`windows-update-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t10-auto-update/evidences/windows-update-r1.txt) 场景 6）；记在 [待确认清单](../../../.agents/works/w00046-desktop-release/pending-confirmations.md)，开发者 2026-11-14 追认。托盘与后台（输出 28 到 31）：开发者 2026-11-15 列的桌面端体验第二批（系统托盘），具体取舍记在同一份待确认清单（w00046 t13）。；说好的重启（输出 36、场景 22）依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。
+- 批准依据：[桌面发行提案](../../proposals/desktop-distribution.md) 4.2 到 4.5（2026-11-13 `accepted`）；[ADR 0051](../../adr/0051-desktop-shell-electrobun-tag-release.md)。开发者 2026-11-14 看过 Windows 实测第 2 轮后同意晋升为 `implemented`。相对路径的 `NBOOK_STATE_ROOT` 由“按壳的工作目录解析”改为拒绝：w00046 t10 在 Windows 上实测发现 Electrobun 的启动器以安装里的 `app\bin` 为工作目录启动壳，相对路径落进更新时被整个替换的程序目录（[`windows-update-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t10-auto-update/evidences/windows-update-r1.txt) 场景 6）；记在 [待确认清单](../../../.agents/works/w00046-desktop-release/pending-confirmations.md)，开发者 2026-11-14 追认。托盘与后台（输出 28 到 31）：开发者 2026-11-15 列的桌面端体验第二批（系统托盘），具体取舍记在同一份待确认清单（w00046 t13）。；链接唤起（输出 37 到 40、场景 23、24）依据开发者 2026-12-09 的决定（[w00038 README](../../../.agents/works/w00038-plugin-distribution/README.md) 第 22 条）与 [t06 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t06-uri-install/plan.md)；说好的重启（输出 36、场景 22）依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。
 - 实现入口：核心 [`desktop/shell.ts`](../../../packages/neuro-book/src/desktop/shell.ts)、[`windows.ts`](../../../packages/neuro-book/src/desktop/windows.ts)、[`lock.ts`](../../../packages/neuro-book/src/desktop/lock.ts)、[`owned-server.ts`](../../../packages/neuro-book/src/desktop/owned-server.ts)、[`connect.ts`](../../../packages/neuro-book/src/desktop/connect.ts)、[`state-root.ts`](../../../packages/neuro-book/src/desktop/state-root.ts)、[`deadline.ts`](../../../packages/neuro-book/src/desktop/deadline.ts)；Electrobun 适配层 [`desktop/README.md`](../../../packages/neuro-book/desktop/README.md)（主进程、预加载脚本与启动页的说明）。
 - 合同测试：[`shell.test.ts`](../../../packages/neuro-book/src/desktop/shell.test.ts)、[`windows.test.ts`](../../../packages/neuro-book/src/desktop/windows.test.ts)、[`lock.test.ts`](../../../packages/neuro-book/src/desktop/lock.test.ts)、[`owned-server.test.ts`](../../../packages/neuro-book/src/desktop/owned-server.test.ts)、[`connect.test.ts`](../../../packages/neuro-book/src/desktop/connect.test.ts)、[`state-root.test.ts`](../../../packages/neuro-book/src/desktop/state-root.test.ts)、[`deadline.test.ts`](../../../packages/neuro-book/src/desktop/deadline.test.ts)；说好的重启（输出 36）：`shell.test.ts` 的 77 用例（不弹框、带 `--restarted`、真实服务端经插件管理请求重启、崩溃后不带、77 后拉起失败的文案、用户退出撞上重启的排空不记没有正常停止）；场景 22 与适配层（`desktop/src/bun/index.ts`、`views/shell/index.html` 的“重启没有成功”）待桌面版实测
 - Smoke：入口 [`.github/workflows/release.yml`](../../../.github/workflows/release.yml) 的 `desktop` 作业，脚本 [`smoke-windows.ts`](../../../packages/neuro-book/desktop/scripts/smoke-windows.ts)（安装版与便携版各跑一遍）。第一次运行：v0.13.0 的 [Release 运行 43715099679](https://github.com/notnotype/neuro-book/actions/runs/43715099679) 在 GitHub 的 Windows runner 上通过（[`release-v0.13.0.txt`](../../../.agents/works/w00046-desktop-release/tasks/t11-release-pipeline/evidences/release-v0.13.0.txt)）。同一脚本在 Windows 开发机上用测试标识跑通（[`windows-smoke-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t11-release-pipeline/evidences/windows-smoke-r1.txt)）。Electrobun 适配层（`desktop/src/bun/`）不在类型检查与自动测试里，另靠 Windows 上的实测把关：第 1 轮 [`windows-shell-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t08-desktop-shell/evidences/windows-shell-r1.txt)、第 2 轮 [`windows-shell-r2.txt`](../../../.agents/works/w00046-desktop-release/tasks/t08-desktop-shell/evidences/windows-shell-r2.txt)。输出 10 的标题栏与图标（场景 15）：w00046 t03 的 [`windows-frame-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t03-custom-title-bar/evidences/windows-frame-r1.txt)（命中测试、样式、图标、最大化几何、按钮、并发开窗；拖动、双击、贴边与 Alt+Space 待开发者真实操作），探针 [`frame-probe-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t03-custom-title-bar/evidences/frame-probe-r1.txt)。输出 28 到 31 与场景 17（w00046 t13，开发者 2026-11-18 批准晋升为 `implemented`）：Windows 实测第 1、2 轮 [`windows-acceptance-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t13-tray/evidences/windows-acceptance-r1.txt)、[`windows-acceptance-r2.txt`](../../../.agents/works/w00046-desktop-release/tasks/t13-tray/evidences/windows-acceptance-r2.txt)，通过托盘图标与提示、关最后一个窗口进后台、托盘打开与再次启动、后台时服务端意外退出、托盘退出（无工作、在跑的工作的对话框、30 分钟后再打开）；没在 Windows 上验的：开机自启加托盘、改缩放后的图标、资源管理器重启后图标重建、托盘真实鼠标点击（只发了 Electrobun 的回调消息）、对话框里真实有工作的分支（目前在跑的工作只有 agent 登记，这一支只有单元测试）。

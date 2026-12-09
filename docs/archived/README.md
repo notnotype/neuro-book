@@ -12,3 +12,9 @@
 | `vitepress/` | 旧产品的用户文档站（已从 `master` 移除，需要时可在标签 `v0.10.2-canary.20260908.091411Z.2e86c254` 或 Git 历史中找回） |
 
 归档文件中的相对链接指向归档前的位置，可能失效；需要原文时以 git 历史为准。
+
+## 已删除的包
+
+| 包 | 删除 | 找回 |
+|---|---|---|
+| `packages/llmlint`（包名 `llmlint-dev`）与只服务它的 `packages/neuro-agent-harness` | 2026-12-09，开发者定（w00045 t08）；旧应用 `package.json` 里对 `llmlint-dev` 的依赖一并删掉，旧应用里导入它的测试与工作流从此解析不到 | `git checkout 3b4d8cc2b -- packages/llmlint packages/neuro-agent-harness` |

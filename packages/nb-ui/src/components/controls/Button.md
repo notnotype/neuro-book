@@ -8,14 +8,14 @@
 
 ## 布局
 
-按钮是 `inline-flex`，内容水平居中并保持单行。`sm`、`md`、`lg` 的高度取主题的 `--control-h-sm`、`--control-h-md`、`--control-h-lg`，字号取 `--text-xs`、`--text-sm`、`--text-md`；按钮内的图标和文字按间距排列。圆角取主题的 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`（缺省 6、8、10px，nbook 三档都是 6px），与同档的 `IconButton` 一致。按钮带 1px 透明边框，边框占位，各变体与状态之间尺寸不抖动。`block` 为 `true` 时按钮占满父容器宽度，否则宽度由插槽和图标内容决定。内容变长时按钮不会换行，父级负责提供可用宽度；组件自身不提供横向滚动。
+按钮是 `inline-flex`，内容水平居中并保持单行。`xs` 是定值 24px、字号 `--text-xs`（同 `IconButton`、`SegmentedControl` 的 `xs`），用在列表行与分区标题行里的小操作，不随主题变；`sm`、`md`、`lg` 的高度取主题的 `--control-h-sm`、`--control-h-md`、`--control-h-lg`，字号取 `--text-xs`、`--text-sm`、`--text-md`；按钮内的图标和文字按间距排列。圆角取主题的 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`（缺省 6、8、10px，nbook 三档都是 6px），与同档的 `IconButton` 一致。按钮带 1px 透明边框，边框占位，各变体与状态之间尺寸不抖动。`block` 为 `true` 时按钮占满父容器宽度，否则宽度由插槽和图标内容决定。内容变长时按钮不会换行，父级负责提供可用宽度；组件自身不提供横向滚动。
 
 在 `390×844` 的窄屏中，按钮仍保持所选尺寸和单行结构；需要全宽操作时使用 `block`，不要依赖按钮自动换行。
 
 ## 交互
 
 - 点击按原生按钮语义触发；`type` 决定它是普通按钮、提交按钮还是重置按钮。
-- `variant` 只改变材质与语义颜色：`primary` 为主操作，`secondary` 为次操作，`subtle` 为低强调操作，`danger` 为危险操作，`ghost` 为透明背景操作。缺省是 `secondary`：一块区域（对话框、面板头、工具条、一张卡片）至多一个主按钮，主按钮要写明 `variant="primary"`（[设计语言](../../../docs/design-language.md)“分组与层次”第 3 条）。
+- `variant` 只改变材质与语义颜色：`primary` 为主操作，`secondary` 为次操作，`subtle` 为低强调操作，`danger` 为危险操作，`ghost` 为透明背景操作，`accent` 是强调色的文字按钮（透明底、`--accent-text` 的字，悬停铺一层强调色淡底；同 `IconButton` 的 `accent`），给列表末尾“+ 关联未回收伏笔”这类附带操作。缺省是 `secondary`：一块区域（对话框、面板头、工具条、一张卡片）至多一个主按钮，主按钮要写明 `variant="primary"`（[设计语言](../../../docs/design-language.md)“分组与层次”第 3 条）。
   - `primary` 是 `--accent-main` 实底配 `--text-inverse` 文字，悬停加深并带同色柔晕。`danger` 同理，取 `--status-danger`。
   - `secondary` 常态是 `--text-main` 的淡色半透明底，没有边框；悬停与按下底色依次加深，悬停带柔晕。
   - `subtle` 常态是更淡的半透明底，`ghost` 常态透明；两者悬停时淡入底板、文字转 `--text-main`。
@@ -27,8 +27,8 @@
 ## 数据
 
 ```ts
-export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost";
-export type ButtonSize = "sm" | "md" | "lg";
+export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost" | "accent";
+export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 type ButtonProps = {
     /** 视觉变体；默认 "secondary" */

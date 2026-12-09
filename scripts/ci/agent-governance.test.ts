@@ -204,6 +204,12 @@ describe("workspace 包级治理门禁", () => {
         const trackedRoot = await createPackageFixture({runtime: ".agent", trackRuntime: true});
         expect(verifyWorkspacePackageGovernance(trackedRoot)).toContain("包级运行态被 Git 跟踪：packages/sample/.agent");
     });
+    it("删掉的包只剩被忽略的生成物时不算包", async () => {
+        const repoRoot = await createPackageFixture({runtime: null});
+        await writeText(repoRoot, "packages/retired/node_modules/.bin/tool", "");
+
+        expect(verifyWorkspacePackageGovernance(repoRoot)).toEqual([]);
+    });
     it("包不得依赖旧应用", async () => {
         const repoRoot = await createPackageFixture({runtime: null, dependencies: {"@notnotype/neuro-book-legacy": "workspace:*"}});
         await writeText(repoRoot, "packages/neuro-book-legacy/package.json", JSON.stringify({name: "@notnotype/neuro-book-legacy"}));

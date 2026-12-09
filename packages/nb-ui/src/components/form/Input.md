@@ -14,6 +14,8 @@
 
 `variant="bare"` 用在已经有外框的容器里原地编辑（例如浮层卡片里写一段注音、一条批注）：没有边框、底色、内阴影、圆角与左右内边距，聚焦时也不画高亮边框与光晕，只有光标；高度与字号仍按 `size`，与同一行的小按钮对齐。文字的左右留白由容器给。
 
+`variant="inline"` 用在要就地编辑、平时又要像正文的字上（编辑窗口里当窗头的标题、标题下的一句话）：平时没有边框与底色，文字与容器里别的字在同一条左边线上；悬停时铺一层淡底（`--text-main` 5%），聚焦时才是字段（`--control-surface` 的底、`--focus-outline` 的边、`--focus-ring` 的光晕）。字号、字重、行高与颜色从容器继承，不按 `size`：放在标题里就是标题的样子。边框一直在（透明），左右留白用等量的负外边距抵掉，悬停、聚焦时文字不挪；容器左右要留出 `--space-4` 加边框宽的空，不要在这里裁切。框的宽度是容器宽加两侧借出的两截，写在元素的行内样式上，调用方的宽度类（`w-full` 等）不起作用；要限宽就限容器。
+
 ## 交互
 
 - 输入或编辑原生 input 时发出 `update:modelValue`，payload 始终为字符串，保留用户输入的中间态。
@@ -27,7 +29,7 @@
 ```ts
 type InputType = "text" | "search" | "password" | "number";
 type InputSize = "sm" | "md";
-type InputVariant = "default" | "bare";
+type InputVariant = "default" | "bare" | "inline";
 
 type InputProps = {
     /** 受控字符串值；默认 ""。 */
@@ -42,7 +44,7 @@ type InputProps = {
     placeholder?: string;
     /** 控件尺寸；默认 "md"。 */
     size?: InputSize;
-    /** 外观；默认 "default"（带边框的字段）。"bare" 没有外框，见“布局”。 */
+    /** 外观；默认 "default"（带边框的字段）。"bare" 没有外框，"inline" 平时像正文、聚焦才是字段，见“布局”。 */
     variant?: InputVariant;
     /** 禁止输入；默认 false。 */
     disabled?: boolean;
@@ -101,10 +103,10 @@ type InputSlots = {
 
 - **默认/空值**：显示空 input 和 placeholder；`clearable` 在值为空时不显示按钮。
 - **受控**：父组件通过 `modelValue` 决定输入值，输入事件只向外报告。
-- **聚焦**：边框转 `--focus-outline`，外加 `--focus-ring` 光晕；悬停不改边框。只读和禁用时聚焦也不画这圈高亮。`bare` 聚焦时只有光标。
+- **聚焦**：边框转 `--focus-outline`，外加 `--focus-ring` 光晕；悬停时边框换成主题的 `--control-outline-hover`（缺省与常态相同，nbook 加深）。只读和禁用时聚焦也不画这圈高亮。`bare` 聚焦时只有光标。`inline` 悬停铺淡底、聚焦才有边框与光晕，只读和禁用时两样都没有。
 - **禁用**：原生 input 不可编辑，视觉降低不透明度，清空入口隐藏。
 - **只读**：原生 input 保留值但不接受编辑，清空入口隐藏。
-- **错误**：从 Field 收到 `invalid` 时控制器使用错误样式并向 input 设置 `aria-invalid`、`aria-describedby`。`bare` 没有边框可以变红，只设 `aria-invalid`，出错外观由容器给。
+- **错误**：从 Field 收到 `invalid` 时控制器使用错误样式并向 input 设置 `aria-invalid`、`aria-describedby`。`bare` 没有边框可以变红，只设 `aria-invalid`，出错外观由容器给。`inline` 出错时平时也描红边。
 - **加载中、空数据**：没有专用状态；加载/业务校验由宿主表达。
 
 ## 不支持
@@ -112,6 +114,7 @@ type InputSlots = {
 - 不支持将 `type="number"` 的值转换为 number、步进或边界钳制；需要这些行为使用 `NumberInput`。
 - 不提供 debounce、异步校验、搜索请求或浏览器存储。
 - 不提供自定义 input 元素 slot；prefix/suffix 只扩展输入两侧内容。
+- `inline` 不和图标、清空按钮、前后缀一起用：它要像正文，旁边的装饰会让它看着像字段。
 
 ## 隐藏通道理由
 

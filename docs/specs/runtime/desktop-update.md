@@ -21,6 +21,7 @@ owners:
 - 更新包的真实性只靠 HTTPS 与发布账号的安全：更新清单里的摘要只防传输损坏，不防冒充（不签名）。
 - 没有更新频道的选择（只有 `stable`）、没有预发布版本、没有关闭自动检查的设置。
 - npm 包 `@notnotype/neuro-book` 的更新不在本 Spec：`nbook` 由用户自己升级。
+- 代理：更新的检查与下载不走系统代理；Electrobun 2.0.8 起由原生核心发起，推断也不读环境变量 `HTTP_PROXY`、`HTTPS_PROXY`（读上游源码得出，待 Windows 实测），只能直连 GitHub 的机器上更新会更慢或失败。
 
 ## 术语与参与者
 
@@ -28,7 +29,7 @@ owners:
 - **远端版本**：更新清单里写的产品版本。版本按语义化版本比较，只比较稳定版本号。
 - **已下载的更新**：下载、校验完、等着换上的更新包，放在安装目录之外由更新器管理的位置；至多一份。
 - **换上**：用已下载的更新替换安装目录里的程序文件，然后启动新版本。
-- **安装的使用与换上**：运行这份安装里程序的壳（连同它的服务端）在整个运行期间都算在用这份安装。壳只在没有别的壳在用时才发起换上。真正替换程序文件的是更新器的换上程序：它在发起换上的壳退出之后替换整个程序目录、启动新版本，失败时把程序目录还原、重新启动旧版本。从壳退出到新版本起来的这段时间里，如果又有人打开了旧程序，正在运行的程序文件换不掉：换上程序会等一阵（Electrobun 2.0.6 实测约 5 分钟），这期间旧程序关掉就照常换上、启动新版本，一直开着这次换上就失败并还原（输出 8），不会留下新旧混杂的程序文件。
+- **安装的使用与换上**：运行这份安装里程序的壳（连同它的服务端）在整个运行期间都算在用这份安装。壳只在没有别的壳在用时才发起换上。真正替换程序文件的是更新器的换上程序：它在发起换上的壳退出之后替换整个程序目录、启动新版本，失败时把程序目录还原、重新启动旧版本。从壳退出到新版本起来的这段时间里，如果又有人打开了旧程序，正在运行的程序文件换不掉：换上程序会等一阵（实测约 5 分钟，在 Electrobun 2.0.6 上；2.0.8 的等待常量没变，尚未重测），这期间旧程序关掉就照常换上、启动新版本，一直开着这次换上就失败并还原（输出 8），不会留下新旧混杂的程序文件。
 
 ## 输入与前置条件
 
@@ -52,7 +53,7 @@ owners:
    - 换上失败（发起不了、换不了文件、新版本起不来）：旧版本照常启动（更新器还原后重新启动它，或者壳发起不成时自己接着启动），写壳的日志，在第一个产品窗口里通知一次“更新没有完成”；这份已下载的更新不再自动换上，之后按输出 1 重新检查，检查到同一个或更高的版本时照常提示，用户选“下载”后下一次启动再换。
    - 新版本起来以后崩溃不算换上失败：更新器只确认新版本已经启动，不确认它运行正常。
 9. **更新之后。** 新版本第一次启动、进入运行中之后，在第一个产品窗口里通知一次“已更新到 <版本>”。
-10. **只提示的启动。** 便携版、设了 `NBOOK_STATE_ROOT` 的启动照常检查（输出 1、2），有更新时通知“NeuroBook <版本> 可以下载”，动作是“打开下载页”（在系统默认浏览器打开最新 Release 的页面），关掉就是“以后”；不下载、不换上。设了 `NBOOK_STATE_ROOT` 时通知另说明“不设这个环境变量打开 NeuroBook 时可以自动更新”。
+10. **只提示的启动。** 便携版、设了 `NBOOK_STATE_ROOT` 的启动照常检查（输出 1、2），有更新时通知“NeuroBook <版本> 可以下载”，动作是“打开下载页”（在系统默认浏览器打开最新 Release 的页面），关掉就是“以后”；不下载、不换上。设了 `NBOOK_STATE_ROOT` 时通知另说明“不设这个环境变量打开 NeuroBook 时可以自动更新”。便携版的检查不经 Electrobun 的更新器，由壳直接读更新清单里的版本，规则同输出 1、2，检查失败只写日志；下载与换上不提供。
 
 11. **结果的身份。** 壳写下“已更新”“更新没有完成”这两种结果时给它一个跨启动不变的身份，存进状态文件，转给页面的提示带上它；同一条结果因为没显示成而在下一次启动重交时身份不变，同一版本的另一次失败是另一个身份。旧版本写下、没有身份的结果按种类、版本与安装包的哈希算出同一个身份。页面收到不带身份的结果提示时照常显示，不转给订阅者（[`telemetry.client`](../telemetry/client.md) 输出 12 据此去重）。
 ## 状态与转换
@@ -115,7 +116,7 @@ Smoke：发布流水线的 Windows 作业用本次构建的包与同一链路构
 ## 实现合同
 
 - **公开入口**：更新的流程核心 `UpdateController`（`packages/neuro-book/src/desktop/update.ts`）与启动时的换上 `applyAtStartup`、对账 `reconcileAtStartup`（`update-install.ts`），只依赖 `UpdaterPort`、`UpdateStatePort` 与时钟，不依赖 Electrobun；对外的合同只有通道根下的状态文件 `nbook-update-state.json` 与安装锁 `nbook-install.lock`，核心里的符号不是包的公开接口。
-- **owner 与依赖方向**：owner 是 `desktop-shell`（壳一侧）与 `nbook.workbench`（页面一侧）。壳的核心由 [`runtime.desktop-shell`](desktop-shell.md) 的 `DesktopShell` 装配；Electrobun 适配层 `packages/neuro-book/desktop/src/bun/index.ts` 用 Electrobun 2.0.6 的 `Updater` 实现 `UpdaterPort`，核心不反向依赖它；页面一侧 `src/web/host/desktop-updates.ts` 只经 `src/shared/desktop-bridge.ts` 的消息收壳交来的提示、交回用户的选择。
+- **owner 与依赖方向**：owner 是 `desktop-shell`（壳一侧）与 `nbook.workbench`（页面一侧）。壳的核心由 [`runtime.desktop-shell`](desktop-shell.md) 的 `DesktopShell` 装配；Electrobun 适配层 `packages/neuro-book/desktop/src/bun/index.ts` 用 Electrobun 2.0.8 的 `Updater` 实现 `UpdaterPort`，核心不反向依赖它。2.0.8 的更新器是原生核心：程序不在安装目录下（便携包）时 `Updater.getLocalInfo()` 抛错（读上游源码推断，待 Windows 实测），适配层经 `readLocalInfo` 兜底，改读 `Resources/version.json`，并用 `createManifestOnlyUpdater`（`src/desktop/portable-update.ts`）只取更新清单做检查；页面一侧 `src/web/host/desktop-updates.ts` 只经 `src/shared/desktop-bridge.ts` 的消息收壳交来的提示、交回用户的选择。
 - **关键不变量**：
   - 只认稳定版本，远端不高于本地就什么都不做；已下载的更新只在高于本地、且没有记为失败或作废时才换上（`update.test.ts`、`update-install.test.ts`）。
   - 选“下载”时先重新检查，下载绑定检查到的目标；目标变了改提示新目标，不下旧的（`update.test.ts`）。

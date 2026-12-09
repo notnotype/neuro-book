@@ -1,0 +1,21 @@
+构建信息：分支 feat/w00038-t06-uri-install 提交 3dba0512b（版本 0.19.2），Hutch 0.31.0、Electrobun 2.0.8，2026-12-09 在 pc-notype 构建正式变体（io.github.notnotype.neurobook）；发布流水线的分工：Linux 做 bundle/payload，pc-notype 跑 build-variant；`generatePatch` 在 pc-notype 的构建副本里改成 false；Electrobun 2.0.8 核心包是在 Linux 取好后放进 Hutch 缓存的（原因见第 10 项）
+1 通过 照流水线分工：Linux 上 `NBOOK_TELEMETRY=off prox bun run release:smoke` 退出码 0，`desktop/scripts/build.ts` 与两条 verify-built 通过；Windows 侧只跑 build-variant（没有在 Windows 上整个克隆仓库，与清单写的“在 Windows 上取分支”不同）
+2 通过 Hutch 0.31.0、Electrobun 2.0.8 的构建成功（75 秒）；但 Hutch 0.31.0 在这台机器上自己取 GitHub 失败（见第 10 项），2.0.8 核心包由我从 Linux 放进缓存后才构建成
+3 通过 artifacts 有 stable-win-x64-checksum.json、stable-win-x64-update.json、完整包 .tar.zst、win-x64-NeuroBook-Setup.zip，没有 *-update-v2.json；checksum.json 内容是 hash、tarSha256、tarSize；便携包下一步从完整包打（portable.ts）
+9 通过 安装程序窗口标题轮询得到 `NeuroBook Setup`（Setup.exe 进程的 MainWindowTitle），符合 2.0.8 的 `{app_name} Setup`；17.7 秒装完，Uninstall 键 DisplayVersion 0.19.1 变 0.19.2
+10 通过 更新检查（壳的 `UpdateController`）不读环境变量里的代理：HTTPS_PROXY、HTTP_PROXY 指向一个不存在的端口，检查照常成功（remote=0.19.2 result=same）；指向我起的会记录 CONNECT 的中继，中继一条请求也没收到。Hutch 0.31.0：缓存已有 Electrobun 2.0.8 时设着 HTTPS_PROXY（死端口）构建成功（74 秒）；缓存没有时 Hutch 自己取 GitHub 失败，设 HTTPS_PROXY=系统代理 7890 报 HttpConnectionClosing（8 秒），经干净的 CONNECT 中继（日志证明 Hutch 发了 CONNECT github.com:443）仍报 HttpConnectionClosing，清掉代理直连 63 秒后报 Unexpected；同一条地址 curl.exe 经系统代理 200、直连 45 KB/s。三种都失败，所以这台机器上的失败与是否设代理变量无关，疑似 Hutch 0.31.0 的 HTTP 客户端（未验到根因）；2.0.8 核心包由 Linux 取好放进 Hutch 缓存才构建成
+11 通过 首次启动（正式标识、NBOOK_STATE_ROOT 为测试目录）后日志出现 desktop.url-scheme.registered；HKCU\Software\Classes\nbook 默认值 `URL:NeuroBook`，`URL Protocol` 为空串（REG_SZ），DefaultIcon 是 `"<launcher.exe>",0`，shell\open\command 是 `"<launcher.exe>" -- "%1"`；中文系统上 reg query 显示 `(Default)`
+12 失败 产品缺陷：Windows 上链接到不了页面。launcher 2.0.8 确实把 `-- "nbook://install/?source=…"` 转给主进程（bun.exe main.js 的命令行里有），但应用代码跑在 Electrobun `main.js` 开的 Worker 里（`new Worker(appEntrypointPath, {})`，无 argv），Bun 1.4.4 实测 Worker 的 process.argv 与 Bun.argv 不含启动参数，`linkFromArgv(process.argv)` 永远是 null：冷启动页面停在书架没有安装框，应用开着时第二个壳改发 open-window 多开一个书架窗口，链接丢失。Edge（独立 profile）的确认框写“此站点正在尝试打开 launcher.exe。”，按“打开”后同上。用分支自己的 lock.ts 模拟第二个壳的 `open-link` 请求后，页面一侧通过：应用开着、窗口最小化、窗口在后台三种情况都到唯一窗口并到前台，设置窗口切到插件页，安装框预填 `github:Danieldexter/nbook-winter-glass`，提示行“来自外部链接，确认来源可信再安装”，焦点在“取消”，没点“安装”
+13 失败 同第 12 项的根因，真实链接到不了页面；页面一侧（模拟 open-link）通过：添加第三方市场框打开，提示行“来自外部链接，确认这个市场可信再添加”，第三方警告在，地址预填 https://example.com/market.json，焦点在“取消”，没点“添加市场”
+14 失败 “不会多拆出参数”不成立：经 ShellExecute（Start-Process）点 `nbook://x" --inspect=9229 "`，注册表命令 `"<launcher>" -- "%1"` 里 %1 的引号被链接里的引号闭合，launcher 命令行是 `-- "nbook://x" --inspect=9229 "/"`，主进程 bun.exe 收到 `"--" "nbook://x" "--inspect=9229" "/"`；“不被当成选项”成立：9229 没有监听（它在脚本路径之后，是脚本参数）。Edge 自己拦截这个链接（about:blank#blocked，没启动进程）。页面一侧（模拟 open-link）：含引号、空格、`--inspect` 的链接出通知“这个链接认不出：含有不允许的字符”，`nbook://unknown/thing?x=1` 出“这个链接认不出：不认识的操作”，都不回显原文。壳日志只记链接长度，没有“收到的链接原文”（清单这句写错，也不该记）。多拆参数的风险归产品：主线程拿得到这些参数，若按第 12 项的修法在 Worker 里取命令行，linkFromArgv 取第一个合格参数，多出的忽略
+（以下由主会话补记，2026-12-09）开发者中途停了验收：“可以不用 windows 验收了，已经可以了。查出来的问题可以先处理，没查出来的先按通过处理。”
+4 按通过处理 没验（开发者定）；代理停下前在测托盘菜单，没有记结果
+5 按通过处理 没验（开发者定）
+6 按通过处理 没验（开发者定）；便携包已打出，没启动
+7 按通过处理 没验（开发者定）
+8 按通过处理 没验（开发者定）
+12 已修 根因是应用代码跑在 Electrobun main.js 开的 Worker 里，process.argv 看不到 launcher 转来的参数。修正 0aa2faa0b：Windows 上经 bun:ffi 调 GetCommandLineW 与 CommandLineToArgvW 读进程命令行再交给 linkFromArgv。在 pc-notype 用正式安装自带的 Bun 1.4.4 复刻 main.js 开 Worker 的结构实测：Worker 的 process.argv 只有两项，新函数读到 [bun.exe, main.js, --, 链接]，普通链接、百分号编码的地址都取到；页面一侧解析 Windows 规范成带 / 的 nbook://install/?source=… 与 nbook://market/add/?url=… 正常。没有重新打包装机验
+13 已修 同第 12 项
+14 已知限制 带引号的链接被拆成几个参数，壳取第一段（实测 nbook://x），其余忽略，且排在脚本路径之后、不当运行时选项（9229 没监听）；写进 desktop-shell 输出 38 的已知限制。清单“壳日志里的链接原文”一句是清单写错，壳只记长度
+15 按通过处理 没验（开发者定）
+收尾：正式安装已换回 GitHub 的 v0.19.2 发布版（验收前是 0.19.1）；用户级 NBOOK_STATE_ROOT、HKCU\Software\Classes\nbook、托盘 IsPromoted 已删；快捷方式指向正式安装；缺省状态根与基线一致（files=9599 bytes=698227474 latest=2026-12-08T13:33:44Z）；没有残留进程。构建产物与测试状态根留在 pc-notype 的 %USERPROFILE%\nb-w00038\t06，可以删

@@ -4,7 +4,7 @@ import {
     SwitchRoot,
     SwitchThumb,
 } from "reka-ui";
-import {computed, ref} from "vue";
+import {computed, ref, useAttrs, useId} from "vue";
 
 import {useFieldContext} from "../form/field-context";
 import type {ControlSize} from "../shared-types";
@@ -22,6 +22,10 @@ const props = withDefaults(defineProps<{
     invalid?: boolean;
     /** 只读：可以聚焦、写 `aria-readonly`，交互不改值（docs/specs/ui/forms.md 输出 28）。 */
     readonly?: boolean;
+    /** 开关旁的文字；给了时根是 `<label>`，点文字也切换，文字就是开关的可访问名称。 */
+    label?: string;
+    /** 文字在开关前（`start`，“暗拍 ◯”）还是后（`end`，同 `Checkbox`）；缺省 `end`。 */
+    labelPosition?: "start" | "end";
 } & /* @vue-ignore */ ButtonHTMLAttributes>(), {
     modelValue: undefined,
     defaultValue: false,
@@ -32,6 +36,8 @@ const props = withDefaults(defineProps<{
     ariaLabel: undefined,
     invalid: false,
     readonly: false,
+    label: "",
+    labelPosition: "end",
 });
 
 const emit = defineEmits<{
@@ -52,40 +58,68 @@ function handleUpdate(value: boolean): void {
     internal.value = value;
     emit("update:modelValue", value);
 }
+
+/*
+ * 有文字时根是 `<label>`，透传属性落在它上面（同 `Checkbox`）；没有文字时根是开关本身，同原来。两个分支各画一个开关，
+ * 绑定都在 `switchBindings` 里，只写一份。
+ */
+defineOptions({inheritAttrs: false});
+const attrs = useAttrs();
+const hasLabel = computed(() => props.label !== "");
+/*
+ * 名字经 `aria-labelledby` 指向文字：开关是 `<button role="switch">`，`<label>` 包着它时各家读屏取不取 label 的文字不一致。
+ * 调用方给了 `ariaLabel` 时以它为准；在 `Field` 里时字段标签经 `<label for>` 命名，不给 `label` 就不加。
+ */
+const textId = `nb-switch-${useId()}`;
+const switchBindings = computed(() => ({
+    ...(hasLabel.value ? {} : attrs),
+    modelValue: current.value,
+    defaultValue: props.defaultValue,
+    disabled: props.disabled,
+    name: props.name,
+    id: field?.inputId.value,
+    "aria-label": props.ariaLabel,
+    "aria-labelledby": hasLabel.value && props.ariaLabel === undefined ? textId : undefined,
+    "aria-describedby": field?.ariaDescribedby.value,
+    "aria-invalid": isInvalid.value ? ("true" as const) : undefined,
+    "aria-readonly": props.readonly ? (true as const) : undefined,
+}));
+
+const trackClass = computed(() => [
+    "nb-ui-focus-ring relative inline-flex shrink-0 items-center rounded-full border border-transparent focus-visible:border-[var(--focus-outline)] transition-colors [transition-duration:var(--motion-base)] [transition-timing-function:var(--ease-layout)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 bg-[color-mix(in_srgb,var(--text-main)_16%,transparent)] data-[state=checked]:bg-[var(--accent-main)]",
+    // 内边距必须与那 1px 透明边框（焦点环靠它上色）一起算：内容高 = 轨道高 − 2×边框 − 2×内边距。
+    // `p-0.5` 会让 md 的内容区只剩 14px，装不下 16px 的滑块——滑块会从轨道右上角溢出去。
+    props.size === "sm" ? "h-4 w-7 p-px" : "",
+    props.size === "md" ? "h-5 w-9 p-px" : "",
+    props.size === "lg" ? "h-6 w-11 p-px" : "",
+    // 出错时借那 1px 透明边框描红，尺寸不变。
+    isInvalid.value ? "!border-[color:var(--status-danger)]" : "",
+    // 只读不画成可点。
+    props.readonly ? "!cursor-default" : "",
+]);
+
+const thumbClass = computed(() => [
+    "pointer-events-none block rounded-full bg-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-color)_25%,transparent)] transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] will-change-transform translate-x-0",
+    props.size === "sm" ? "h-3 w-3 data-[state=checked]:translate-x-3" : "",
+    props.size === "md" ? "h-4 w-4 data-[state=checked]:translate-x-4" : "",
+    props.size === "lg" ? "h-5 w-5 data-[state=checked]:translate-x-5" : "",
+]);
 </script>
 
 <template>
-    <SwitchRoot
-        :model-value="current"
-        :default-value="props.defaultValue"
-        :disabled="props.disabled"
-        :name="props.name"
-        :id="field?.inputId.value"
-        :aria-label="props.ariaLabel"
-        :aria-describedby="field?.ariaDescribedby.value"
-        :aria-invalid="isInvalid ? 'true' : undefined"
-        :aria-readonly="props.readonly || undefined"
-        class="nb-ui-focus-ring relative inline-flex shrink-0 items-center rounded-full border border-transparent focus-visible:border-[var(--focus-outline)] transition-colors [transition-duration:var(--motion-base)] [transition-timing-function:var(--ease-layout)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 bg-[color-mix(in_srgb,var(--text-main)_16%,transparent)] data-[state=checked]:bg-[var(--accent-main)]"
-        :class="[
-            // 内边距必须与那 1px 透明边框（焦点环靠它上色）一起算：内容高 = 轨道高 − 2×边框 − 2×内边距。
-            // `p-0.5` 会让 md 的内容区只剩 14px，装不下 16px 的滑块——滑块会从轨道右上角溢出去。
-            props.size === 'sm' ? 'h-4 w-7 p-px' : '',
-            props.size === 'md' ? 'h-5 w-9 p-px' : '',
-            props.size === 'lg' ? 'h-6 w-11 p-px' : '',
-            // 出错时借那 1px 透明边框描红，尺寸不变。
-            isInvalid ? '!border-[color:var(--status-danger)]' : '',
-            // 只读不画成可点。
-            props.readonly ? '!cursor-default' : '',
-        ]"
-        @update:model-value="handleUpdate"
+    <label
+        v-if="hasLabel"
+        v-bind="attrs"
+        class="inline-flex items-center gap-[var(--space-4)] text-[var(--text-main)] select-none"
+        :class="[props.size === 'sm' ? 'text-[length:var(--text-xs)]' : 'text-[length:var(--text-sm)]', props.disabled ? 'cursor-not-allowed' : props.readonly ? 'cursor-default' : 'cursor-pointer']"
     >
-        <SwitchThumb
-            class="pointer-events-none block rounded-full bg-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-color)_25%,transparent)] transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] will-change-transform translate-x-0"
-            :class="[
-                props.size === 'sm' ? 'h-3 w-3 data-[state=checked]:translate-x-3' : '',
-                props.size === 'md' ? 'h-4 w-4 data-[state=checked]:translate-x-4' : '',
-                props.size === 'lg' ? 'h-5 w-5 data-[state=checked]:translate-x-5' : '',
-            ]"
-        />
+        <span v-if="props.labelPosition === 'start'" :id="textId" :class="props.disabled ? 'opacity-40' : ''">{{ props.label }}</span>
+        <SwitchRoot v-bind="switchBindings" :class="trackClass" @update:model-value="handleUpdate">
+            <SwitchThumb :class="thumbClass" />
+        </SwitchRoot>
+        <span v-if="props.labelPosition === 'end'" :id="textId" :class="props.disabled ? 'opacity-40' : ''">{{ props.label }}</span>
+    </label>
+    <SwitchRoot v-else v-bind="switchBindings" :class="trackClass" @update:model-value="handleUpdate">
+        <SwitchThumb :class="thumbClass" />
     </SwitchRoot>
 </template>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 1 轮：书籍详情页与章节阅读器</title>
+<title>第 3 轮：引用块与标注块重画</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -19,116 +19,64 @@ section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--lin
 .cand h3 { margin: 0 0 8px; font-size: 16px; }
 .cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
-figure { margin: 0; }
+figure { margin: 0 0 16px; }
 figcaption { margin-top: 6px; font-size: 14px; color: var(--muted); }
-.gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 720px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
-.phones img { max-width: 520px; }
+.cand img.crop { max-width: 388px; }
 a.lab { font-size: 14px; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 8px 0 12px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-weight: 600; }
+.zone { display: flex; height: 56px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: 14px; }
+.zone span { display: flex; align-items: center; justify-content: center; border-right: 1px dashed var(--line); }
+.zone span:last-child { border-right: 0; }
+.z-prev { background: #e7eefb; } .z-mid { background: #f6ecd2; } .z-next { background: #e1f1e3; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
-<h1>第 1 轮：书籍详情页与章节阅读器</h1>
+<h1>第 3 轮：引用块与标注块重画</h1>
 
-<section data-nbdev-question="work-layout" data-nbdev-type="single" data-nbdev-recommend="a">
-  <h2>详情页用单列纵排（A），还是桌面两栏（B）？</h2>
-  <p class="rec"><strong>推荐 A 单列：“继续阅读”在书名正下方，目录铺满整行，一屏能看 3 列章名；B 的左栏很长，右边目录只有 2 列，下半屏空着。</strong></p>
+<section data-nbdev-question="r3-quote-style" data-nbdev-type="single" data-nbdev-recommend="a">
+  <h2>引用块（<code>&gt;</code>）与标注块（<code>&gt; [!类型] 标题</code>）用哪个方向？</h2>
+  <p class="rec"><strong>推荐 A 素笺版刻：不用底色和整圈边框，引文靠左上的直角书钩与淡线，标注靠通栏的题眉线，四种语义用线形、符号和字重分开（note 细单线、tip 虚线、warning 双线、danger 粗细双线加朱红题眉），读长篇时最安静，手机上每行字数也不被占；B 夹页印签更像夹在书里的信笺和印章，扫读时更醒目，但多占内边距，同一章手机多出 1 页（14 页对 13 页），连续几个标注时像一摞卡片。</strong></p>
   <div class="cands">
-    <figure class="cand" data-nbdev-option="a" data-nbdev-label="A 单列纵排">
-      <h3>A 单列纵排</h3>
-      <img src="r1/work-a-1440.webp" alt="1440 宽详情页，头区在上、目录三列铺满、继续阅读第 38 章按钮在书名下">
-      <figcaption>头区在上，目录 3 列，评论在目录下面默认收起</figcaption>
-      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReading&amp;s=r1-work&amp;vp=1440x900&amp;cw=light">在 Lab 打开 A</a></p>
+    <figure class="cand" data-nbdev-option="a" data-nbdev-label="A 素笺版刻">
+      <h3>A 素笺版刻</h3>
+      <img src="r3/m-a-1.webp" alt="手机三张图：带署名的引文与书钩、嵌套引文、警告与危险标注，全部无底色，靠线条与题眉">
+      <img src="r3/m-a-2.webp" alt="手机三张图：含列表的引文、多段标注、多段引文，同样无底色">
+      <img src="r3/m-a-dark.webp" alt="深色纸面，引文与标注">
+      <img src="r3/d-a.webp" alt="1440 宽，危险、笔记、未知类型、带列表的标注，通栏题眉线">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-scroll&amp;vp=390x844&amp;cw=light">在 Lab 打开（手机）</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-scroll&amp;vp=1440x900&amp;cw=light">桌面</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-dark&amp;vp=390x844&amp;cw=dark">深色</a>，A、B 用场景下方控制栏的“引用 A / B”切换</p>
     </figure>
-    <figure class="cand" data-nbdev-option="b" data-nbdev-label="B 桌面两栏">
-      <h3>B 桌面两栏</h3>
-      <img src="r1/work-b-1440.webp" alt="1440 宽详情页，左边粘性扉页，右边目录与作品评论两个标签页">
-      <figcaption>左栏粘住，右栏用标签页切目录与作品评论，目录 2 列</figcaption>
-      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReading&amp;s=r1-work-b&amp;vp=1440x900&amp;cw=light">在 Lab 打开 B</a></p>
-    </figure>
-  </div>
-</section>
-
-<section data-nbdev-question="mobile-reader-bar" data-nbdev-type="single" data-nbdev-recommend="bar">
-  <h2>手机阅读时，顶部操作条一直在（A），还是点正文中部才出现（B）？</h2>
-  <p class="rec"><strong>推荐 A 常驻细条：读者随时看得到章名与返回、目录、评论、设置，不用先猜“点哪里唤出”；B 正文多出一条的高度，但“点中部”要靠发现，还要和选字、点段评、浏览器返回手势错开。</strong></p>
-  <div class="cands phones">
-    <figure class="cand" data-nbdev-option="bar" data-nbdev-label="A 顶部常驻细条">
-      <h3>A 顶部常驻细条</h3>
-      <img src="r1/mobile-a.webp" alt="390 宽阅读器，顶部一条细栏带返回、章名、目录、评论、设置，下面是正文">
-      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReading&amp;s=r1-reader-scroll&amp;vp=390x844&amp;cw=light">在 Lab 打开 A</a></p>
-    </figure>
-    <figure class="cand" data-nbdev-option="immersive" data-nbdev-label="B 点中部唤出">
-      <h3>B 点中部唤出（左：收起；右：唤出）</h3>
-      <img src="r1/mobile-immersive-2.webp" alt="390 宽阅读器，左图全屏正文，右图点击后上下各出一条栏">
-      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReading&amp;s=r1-reader-immersive&amp;vp=390x844&amp;cw=light">在 Lab 打开 B</a></p>
+    <figure class="cand" data-nbdev-option="b" data-nbdev-label="B 夹页印签">
+      <h3>B 夹页印签</h3>
+      <img src="r3/m-b-1.webp" alt="手机三张图：带署名的引文装在浅色纸笺里四角压角线、嵌套引文、警告与危险标注带印章式题签和双线边框">
+      <img src="r3/m-b-2.webp" alt="手机三张图：含列表的引文、多段标注、多段引文，同样装在纸笺里">
+      <img src="r3/m-b-dark.webp" alt="深色纸面，引文与标注">
+      <img src="r3/d-b.webp" alt="1440 宽，危险标注为红色双线框加朱泥印题签，其余为细框加小题签">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-scroll&amp;vp=390x844&amp;cw=light">在 Lab 打开（手机）</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-scroll&amp;vp=1440x900&amp;cw=light">桌面</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-dark&amp;vp=390x844&amp;cw=dark">深色</a>，切到“引用 B”</p>
     </figure>
   </div>
-</section>
-
-<section data-nbdev-question="approve-reader-desktop" data-nbdev-type="confirm" data-nbdev-label="阅读器桌面形态按这一版定">
-  <h2>阅读器的桌面形态按这一版定下来？</h2>
-  <p class="rec"><strong>推荐同意：纸面随屏加宽到 960，正文列三档可调，段评抽屉并栏时正文列宽不变、只平移；手机纸面铺满，量过没有横向溢出。</strong></p>
-  <div class="gallery">
-    <figure><img src="r1/reader-scroll-1440.webp" alt="1440 宽连续滚动，纸面 960，正文居中，段落右侧有评论数"><figcaption>连续滚动：纸面 960，默认正文列 700，段评数在右侧单独的槽里</figcaption></figure>
-    <figure><img src="r1/reader-drawer-1440.webp" alt="1440 宽，右侧 380 宽段评抽屉并栏打开，正文列宽不变"><figcaption>段评抽屉（380）与正文并排，正文只向左平移</figcaption></figure>
-    <figure><img src="r1/reader-spread-1440.webp" alt="1440 宽双页对开，左叶有章扉，右叶接正文"><figcaption>双页对开（容器 1160 以上且抽屉关着）</figcaption></figure>
-    <figure><img src="r1/reader-settings-1440.webp" alt="设置浮层：阅读方式、字号、行距、正文列宽、主题、章扉版式"><figcaption>设置：阅读方式、字号、行距、列宽三档、主题、章扉版式</figcaption></figure>
-  </div>
-  <table>
-    <thead><tr><th>正文列宽</th><th>纸面</th><th>满行汉字（17 号）</th><th>抽屉开合时列宽变化</th></tr></thead>
-    <tbody>
-      <tr><td>640 窄</td><td>960</td><td>33</td><td>0</td></tr>
-      <tr><td>700 适中（默认）</td><td>960</td><td>37</td><td>0</td></tr>
-      <tr><td>760 宽</td><td>960</td><td>39（16 号 39）</td><td>0</td></tr>
-    </tbody>
-  </table>
-  <div class="phones">
-    <figure><img src="r1/mobile-sheets.webp" alt="手机上的目录抽屉、段评抽屉、阅读设置底部抽屉"><figcaption>手机：目录、段评、阅读设置都是底部抽屉（两种操作方式共用）</figcaption></figure>
-  </div>
-  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReading&amp;s=r1-reader-drawer&amp;vp=1440x900&amp;cw=light">在 Lab 打开段评抽屉</a>　<a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReading&amp;s=r1-reader-spread&amp;vp=1440x900&amp;cw=light">双页</a>　<a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReading&amp;s=r1-reader-settings&amp;vp=1440x900&amp;cw=light">设置</a></p>
 </section>
 
 <section>
   <h2>直接修，不用答</h2>
   <table>
-    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
-    <tbody>
-      <tr><td>手机顶栏的图标按钮 38×38，返回按钮 46×34</td><td>实现时都做到 44×44；图标按钮的 44 档要先改 nb-ui（见下表）</td></tr>
-      <tr><td>详情页头区“最近更新”与目录最新章日期是两处来源（样本里《归屿册》《墨水亭杂记》对不上）</td><td>实现时都取最新章的发布时间</td></tr>
-      <tr><td>加入书架、续读位置</td><td>稿面已画；实现先不放，等 t06 的接口（已定）</td></tr>
-      <tr><td>阅读位置在离开页面时没保存（现网缺陷）</td><td>实现时在路由离开前保存</td></tr>
-    </tbody>
+    <tr><th>问题</th><th>怎么修</th></tr>
+    <tr><td>标注的样式表匹配 <code>data-callout</code>，净化器输出 <code>data-kind</code>，类型大小写也没归一</td><td>实现时样式只认 <code>data-kind</code>，净化器统一输出小写</td></tr>
+    <tr><td>引文末尾“——署名”只是普通段落，纯样式认不出</td><td>净化器在产块时给署名段加标记；以破折号开头的普通对话尾段要在方言规范里写清判定边界</td></tr>
+    <tr><td>无标题标注靠 <code>:has()</code> 画眉线</td><td>净化器在无标题时加一个属性，免得旧浏览器没有眉线</td></tr>
+    <tr><td>“作者的话”画在阅读器纸面里，不在方言块组件里</td><td>实现时把它与引用、标注放进同一套书页按语样式一起检查</td></tr>
+    <tr><td>其余方言块（双语、居中题记、分隔线、列表、脚注、高亮）为与新样式协调的线形调整</td><td>随定稿方向一起实现，不另问</td></tr>
   </table>
 </section>
 
 <section>
-  <h2>库做不到的，主会话去改库</h2>
-  <table>
-    <thead><tr><th>组件</th><th>做不到什么</th><th>核实</th></tr></thead>
-    <tbody>
-      <tr><td>IconButton</td><td>最大档 <code>lg</code> 是 38×38，没有手机要的 44×44 触控档</td><td>读源码确认</td></tr>
-      <tr><td>Badge、TabsItem 的计数</td><td>计数强制等宽字体加 11px，原型把数字并进标签文字绕开</td><td>Badge 读源码确认；Tabs 未核</td></tr>
-      <tr><td>Progress</td><td>最细一档 6px，阅读进度条要 2px</td><td>读源码确认</td></tr>
-      <tr><td>Drawer、SidePanel</td><td>只有模态与浮层，没有“并栏、推开主内容”的形态；段评抽屉原型自己写了一份</td><td>Drawer 读源码确认（模态）；SidePanel 未核</td></tr>
-      <tr><td>Button</td><td>没有 <code>xs</code> 档，没有后置图标，<code>md</code> 高 34 达不到手机 44</td><td>Gemini 报告，未核</td></tr>
-      <tr><td>Popover</td><td>挂到 body 的浮层没带界面字体变量，浮层里落到 <code>system-ui</code></td><td>Gemini 报告，未核</td></tr>
-      <tr><td>ScrollArea</td><td>不暴露滚动位置与滚动事件，进度条只能用原生滚动容器</td><td>Gemini 报告，未核</td></tr>
-    </tbody>
-  </table>
-</section>
-
-<section>
-  <h2>已定</h2>
+  <h2>已定（前两轮）</h2>
   <ol class="decided">
-    <li>详情页：“继续阅读 第 N 章”最显眼（没有历史时是“开始阅读”），其次简介与加入书架；目录默认展开最新几章、其余卷收起；评论在目录下面默认收起</li>
-    <li>阅读器：纸面随屏加宽，正文列三档 640、700、760；手机纸面铺满无边；两侧留给段评抽屉并栏</li>
-    <li>读者数据（加入书架、续读位置）：稿面画上，实现等 t06</li>
+    <li>手机沉浸方式、四个底部面板、三等分热区、桌面形态都已定稿；听书位先灰显预留</li>
+    <li>详情页单列；继续阅读最显眼</li>
   </ol>
 </section>
 </main>

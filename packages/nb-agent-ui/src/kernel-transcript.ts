@@ -14,7 +14,8 @@
  * docs/specs/agent/conversation.md 输出 5、15–18；事件表见 Task 计划。
  */
 
-import type {Text} from "@notnotype/nb-ui/text";
+import {isLocaleMap} from "@notnotype/nb-ui/text";
+import type {LocaleMap, Text} from "@notnotype/nb-ui/text";
 
 import {agentRef} from "./text";
 import type {AgentTextKey} from "./text";
@@ -165,6 +166,8 @@ type JsonRecord = {readonly [key: string]: unknown};
 
 const isRecord = (value: unknown): value is JsonRecord => value !== null && typeof value === "object" && !Array.isArray(value);
 const stringField = (record: JsonRecord, key: string): string | null => (typeof record[key] === "string" ? record[key] : null);
+/** `display.label`：字符串或按语言给的几份；内核不收消息目录的引用（harness/extensions.md 输出 40），读的一方同样不认，原样交给界面解析。 */
+const isDisplayLabel = (value: unknown): value is string | LocaleMap => typeof value === "string" || isLocaleMap(value);
 const numberField = (record: JsonRecord, key: string): number | null => (typeof record[key] === "number" && Number.isFinite(record[key]) ? record[key] : null);
 
 function toJsonValue(value: unknown): JsonValue {
@@ -746,12 +749,13 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 logged.push({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.continued"), text: ""});
                 return;
             case "hostNotice": {
-                // 取走的提醒：过程里的一行，标签写来源，正文折叠（agent/conversation.md 输出 51）。来源名与这个发出者发的话的作者相同。
+                // 取走的提醒是插进来的消息（agent/conversation.md 输出 51、70）：标签写来源，模型看得到（正文就是发给它的那段）。
+                // 来源名与这个发出者发的话的作者相同。
                 const by = otherIssuerOf(data.by);
                 const author = by === null ? undefined : options.authorOf?.(by)?.label;
                 // 宿主没给 `authorOf`（或给的是文案引用）时按发出者自己的名字。
                 const name = typeof author === "string" ? author : by === null ? "" : by.kind === "host" ? by.source.label : by.id;
-                logged.push({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.hostNotice", {name}), text: stringField(data, "text") ?? ""});
+                logged.push({kind: "system", id, timestamp: at, source: "custom", label: agentRef("kernel.hostNotice", {name}), text: stringField(data, "text") ?? "", modelVisible: true});
                 return;
             }
             case "notice":
@@ -885,8 +889,26 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         return {record: event, type: event.type, data: isRecord(event.data) ? event.data : {}, id: stringField(event, "id") ?? `seq-${String(event.seq)}`, at: numberField(event, "at") ?? 0, seq: numberField(event, "seq")};
     };
 
-    /** 扩展自己的事件不归这里管（费用告警由快照与设置算）。 */
+    /** 扩展自己的事件：内核的 reducer 不管它们（费用告警由快照与设置算）；带 `display` 的另走 `reduceExtension` 成为插进来的消息。 */
     const isExtensionEvent = (parsed: {record: JsonRecord; type: string}): boolean => parsed.type.includes("/") || parsed.record.kind === "ext";
+
+    /**
+     * 带 `display` 的扩展事件在对话里是一条插进来的消息（harness/session.md 输出 32、agent/conversation.md 输出 70）。显示信息是写入时
+     * 盖进事件的，所以插件卸载、换 Profile 之后照样读得出来；没有 `display` 的（声明了不显示的，或这一字段出现之前写下的）不产生消息。
+     * 只看路径上的事件：会话作用域的事件不在对话里，内核也不给它们盖章。
+     */
+    function reduceExtension(parsed: {record: JsonRecord; type: string; data: JsonRecord; id: string; at: number}): void {
+        const display = parsed.record.display;
+        if (display === undefined || parsed.record.scope !== "path") return;
+        const source = `${parsed.type} ${parsed.id}`;
+        if (!isRecord(display) || typeof display.modelVisible !== "boolean" || !isDisplayLabel(display.label)) {
+            problem(source, "display 缺 label 或 modelVisible");
+            return;
+        }
+        // `display.text` 缺省时取 `data.text`（与 data.text 相同的不重复存）；两处都不是字符串时正文为空，界面上这一行不可点开。
+        const text = typeof display.text === "string" ? display.text : stringField(parsed.data, "text") ?? "";
+        logged.push({kind: "system", id: parsed.id, timestamp: parsed.at, source: "custom", label: display.label, text, modelVisible: display.modelVisible});
+    }
 
     function liveMessage(current: Live): AssistantMessageView {
         return {
@@ -1020,7 +1042,10 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 const parsed = parseEvent(event);
                 if (parsed === null) continue;
                 notePath(parsed);
-                if (isExtensionEvent(parsed)) continue;
+                if (isExtensionEvent(parsed)) {
+                    reduceExtension(parsed);
+                    continue;
+                }
                 // 重建时路径上已经有这条话：按受理它的指令清掉对应的乐观消息，不会多出一份（旧日志没有 commandId，不清）。
                 if ((parsed.type === "input" || parsed.type === "steer") && typeof parsed.data.commandId === "string") confirmOptimistic(parsed.data.commandId);
                 reducePath(parsed.type, parsed.data, parsed.id, parsed.at, parsed.seq);
@@ -1047,7 +1072,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             }
             if (parsed.type === "leafChanged") return "leaf-changed";
             notePath(parsed);
-            if (isExtensionEvent(parsed) || reduceSession(parsed.type, parsed.data)) return null;
+            if (isExtensionEvent(parsed)) {
+                reduceExtension(parsed);
+                return null;
+            }
+            if (reduceSession(parsed.type, parsed.data)) return null;
             reducePath(parsed.type, parsed.data, parsed.id, parsed.at, parsed.seq);
             return null;
         },

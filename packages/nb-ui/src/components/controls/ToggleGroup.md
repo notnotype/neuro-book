@@ -12,6 +12,8 @@
 
 选项以紧凑分段组呈现，横向或纵向排列。`sm`、`md`、`lg` 的项目高度分别为 24px、28px、32px，字号取 `--text-xs`、`--text-sm`、`--text-md`；最小宽度依次为 24px、28px、32px。选中项使用面板底色和强调色文字，未选中项在悬停时增强背景和文字对比。组宽随内容伸缩，垂直模式将项目纵向排列。
 
+`variant="chips"` 换成一排分开的胶囊：项目之间隔 `--space-3`，放不下就换行，没有分段底座；每项是全圆角、细边的胶囊，最前面一个 8px 的圆点。没按下时边是中性的细线、字是次要色、圆点空心；按下时换成这一项自己的颜色（`color`，缺省强调色）：12% 的底、40% 的边、字取这个颜色与正文色的混合（浅的分类色直接当字色在亮底上读不清）、圆点实心、字重加一档。高度与字号同上面的三档。用于剧情线这类每项有分类色的多选；`orientation` 对它不起作用。
+
 在 `390×844` 窄屏中，横向组保持单行并可被父级约束；组件自身不提供滚动。选项较多或标签较长时由父级选择纵向排列或提供外层滚动。
 
 ## 交互
@@ -20,6 +22,7 @@
 - 点击或键盘激活项目后发出 `update:modelValue`。传 `modelValue` 时父组件控制最终值；省略时上游以 `defaultValue` 作为非受控初值。
 - 禁用整个组或单项时相应项目不可操作。方向键导航、焦点停靠、选择/取消规则由 Reka ToggleGroup 原语负责。
 - `options` 非空时按数组渲染项目并忽略默认插槽；`options` 为空时显示默认插槽内容。
+- 放在 `Field` 的组形态（`group`）里时，组的名字是字段标签（`aria-labelledby` 指向它），说明与出错原因经 `aria-describedby` 关联，调用方不用再给 `aria-label`；不在 `Field` 里时由调用方给 `aria-label`。
 
 ## 数据
 
@@ -35,7 +38,11 @@ export interface ToggleGroupOption {
     title?: string;
     /** 是否禁用该项目；默认 false */
     disabled?: boolean;
+    /** chips 外观里这一项的颜色（CSS 颜色）；默认强调色 */
+    color?: string;
 }
+
+export type ToggleGroupVariant = "segmented" | "chips";
 
 export type ToggleGroupSize = "sm" | "md" | "lg";
 
@@ -52,6 +59,8 @@ type ToggleGroupProps = {
     orientation?: "horizontal" | "vertical";
     /** 选项数据；默认空数组；非空时优先渲染并忽略默认插槽 */
     options?: ToggleGroupOption[];
+    /** 外观：segmented 分段底座里的紧凑按钮，chips 分开的带色胶囊；默认 "segmented" */
+    variant?: ToggleGroupVariant;
 };
 
 type ToggleGroupEmits = {

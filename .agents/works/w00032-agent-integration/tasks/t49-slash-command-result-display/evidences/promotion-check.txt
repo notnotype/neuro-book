@@ -1,0 +1,99 @@
+# w00032 t49 Spec 晋升逐句核对（Sonnet 子代理只读核对，2026-12-09）
+
+主会话处理：
+- 要补测试 1（后一组有自己的操作时可收起、摘要与改动各算各的）：已补，`conversation-turns.test.ts`（08b80f958），变异（续接组不可收起）时失败。
+- 要补测试 2、3（图标类名、卡片容器、“仅你可见”在标签后的结构断言）：不补。是在测实现细节；点开前后全文的可见性、“仅你可见”出现与否已有 dom 测试与 e2e 断言，外观由评审板与 Lab 走查定。
+- 换 Profile（70-12b）：保留原句。换成不带该扩展的 Profile 与插件卸载在可观察上相同（装配里没有这个扩展，显示只读日志里的 `display`），由 `agent-slash-commands.e2e.ts` 的卸载用例覆盖。
+- 要改 Spec 文字的三处：照建议改（输出 51 的旧 `source: "reminder"` 说法、视图 Spec 两处“自定义系统消息”）。
+- 入场淡入（第五节第 2 条）：动效细节，写在 `AgentInsertedEntry.md`，不进 Spec。
+
+---
+
+# w00032 t49 晋升核对（只读，逐句对到断言）
+
+范围：worktree `.worktree/w00032-t49-e2e`（3676a98bc）。路径缩写：KT = `packages/nb-agent-ui/src/kernel-transcript.test.ts`，CT = `packages/nb-agent-ui/src/conversation-turns.test.ts`，VD = `packages/nb-agent-ui/src/vue/AgentConversationView.dom.test.ts`，ED = `packages/nb-agent-ui/src/vue/stream/AgentInsertedEntry.dom.test.ts`，HD = `packages/nb-harness/src/kernel/dispatch/display.test.ts`，E1 = `packages/neuro-book/e2e/agent-slash-commands.e2e.ts`，E2 = `packages/neuro-book/e2e/agent-subagents.e2e.ts`。
+
+## 一、agent/conversation.md 输出 51 的“（planned）改为插进来的消息（输出 70），标签同上。”
+
+| 断言 | 覆盖的测试 | 结论 | 备注 |
+| --- | --- | --- | --- |
+| 取走的宿主提醒在适配器里是 `source: "custom"`、模型看得到 | KT:926 `toMatchObject({kind:"system", source:"custom", label:{key:"kernel.hostNotice", params:{name:"后台任务"}}, text: long, modelVisible:true})`；KT:954（会话发的提醒，名字取 `authorOf`） | 覆盖 | 真内核发 notice、取走、重建一致（KT:928-934） |
+| 标签同上：“提醒 · <来源名>”，来源名是宿主写的 `label` | E2:147 `toContainText("提醒 · 后台任务")`（真浏览器、真文案目录）；KT:926 的 `params.name` | 覆盖 | 3676a98bc 修了占位符；`locales/zh-CN.ts:594` 为 `提醒 · {{name}}` |
+| 在消息流里是插进来的一条（单独成组、不进过程） | E2:145-149（`[data-inserted-turn] [data-inserted]` 数量 1，`article:not([data-inserted-turn]) [data-inserted]` 数量 0）；CT:747-749（真内核，工具执行中到的宿主提醒） | 覆盖 | |
+
+文字问题：输出 51 同一条里还留着“提醒取走之后在消息流里是一条系统消息（`source: "reminder"`），标签‘提醒 · <来源名>’，正文折叠、点开看全文。”，晋升时这句要改写（见末尾“要改 Spec 文字的”）。
+
+## 二、agent/conversation.md 输出 69 的“（planned）命令写进会话的事件按扩展的声明在消息流里显示（输出 70）。”
+
+| 断言 | 覆盖的测试 | 结论 | 备注 |
+| --- | --- | --- | --- |
+| 声明要显示的 `conv`、`ext` 事件，命令写下后在消息流里显示 | E1:124-149（真浏览器：`flow(page)` 依次 先开个头、notes · noted、旁注、按笔记接着写；`expectNoteEntries` 两条）；KT:1013-1030（真内核斜杠命令，两轮之间出 custom） | 覆盖 | |
+| “按扩展的声明”：没声明显示的不显示，声明里的标题与 `modelVisible` 起作用 | KT:973-998（`quiet`、`hidden: conv({display:false})` 不出，`note` 的 `modelVisible:false`）；HD:141-152、HD:95-109（盖章的规则）；E1:101-112（conv 缺标题时回退成“notes · noted”，ext 声明的“旁注”） | 覆盖 | |
+| 斜杠命令写的事件确实盖章 | HD:188-201 | 覆盖 | |
+
+## 三、agent/conversation.md 输出 70 逐句
+
+| 句子 | 覆盖的测试 | 结论 | 备注 |
+| --- | --- | --- | --- |
+| 70-1 带显示信息的扩展事件（session.md 输出 32）按日志顺序各是一条插进来的消息 | KT:973-998（真内核，conv 与 ext 各一，`customs(...)` 的数组顺序与写入顺序一致，帧与重建一致）；E1:142、E1:147（`flow` 的先后 notes · noted 在 旁注之前，刷新后仍是）；HD:224-233（重开后 display 仍在） | 覆盖 | |
+| 70-2 取走的宿主提醒（输出 51）同样各是一条 | KT:926、KT:954；E2:145-151 | 覆盖 | 没有“一次取走多条各出一条”的用例，影响小：`hostNotice` 每条事件各 push 一条（`kernel-transcript.ts:758`） |
+| 70-3 一行：图标、标签、正文首行 | ED:24-33（行里含标签与首行，不含第二段，全文不在页面上、`aria-expanded=false`）；E1:103-108（真浏览器，标签与首行） | 部分 | 图标（`i-lucide-info`）没有断言；建议在 ED:24 用例补 `expect(row.find(".i-lucide-info").exists()).toBe(true)`。首行靠 `renderers.markdownPreview`，ED 用的是缺省实现 |
+| 70-4 点开后全文在下面一张轻量卡片里 | ED:68-79（点开 `aria-expanded=true`、全文出现，再点收起）；E1:113-121（真浏览器：第二行点开前 hidden、点开 visible、再点 hidden） | 部分 | “卡片”本身没断言：只测了全文出现，没测它在 `.acv-inserted__card` 里、在行的下面；“淡框、不铺底色”是样式（jsdom 量不到），靠评审板与 Lab 走查。建议 ED:68 补 `expect(wrapper.find(".acv-inserted__card").text()).toContain("比昨天多 3,210 字。")` |
+| 70-5 `modelVisible` 为假在标签后挂“仅你可见” | ED:35-49（false 才出现，缺省与 true 都不出现，英文换成 Only visible to you）、ED:51-66（属性换了跟着换）；KT:973-998（ext 的 false 贯到视图数据）；E1:106、E1:111（真浏览器，conv 不挂、ext 挂） | 部分 | 断言了出现与否，没断言“在标签后”的先后，也没断言图标（`i-lucide-eye-off`，Spec 在 ui 文档里写“图标加文字”）。影响小，建议在 ED:35 用 `row.text()` 的 `indexOf("字数统计") < indexOf("仅你可见")` 补一条 |
+| 70-6 不收进“过程”：两轮之间时单独一项 | CT:730-735（`["turn","inserted","turn"]`、`blocks: []`、`foldable: false`、前后两轮 `finalReply` 不受影响）；VD:1402-1411（夹在中间、没有助手角色行、三个 `.acv-turn`）；E2:149（过程里一条也没有） | 覆盖 | |
+| 70-7 在一轮中间时把这一轮在它的位置拆成两组 | CT:747（真内核，工具执行中到的提醒）、CT:770（真内核，回复完之后唤醒新运行）、CT:784、CT:809、CT:826 | 覆盖 | |
+| 70-8 前一组、后一组各自可以整轮收起 | 前一组：CT:753（`before.foldable === true`）、CT:773-775、CT:828（`[true,false,false]`）。后一组：CT:756 `foldable:false` | 部分 | 后一组只有 `foldable:false` 的断言（因为它没有操作，也有运行中不可收起的断言）。没有一条是“后一组自己有操作、已结束、`foldable` 为真”。见末尾“要补测试的” |
+| 70-9 后一组重新出一次助手的角色行 | VD:1415-1418（`[data-role='assistant']` 数量 2）；E2:151（真浏览器，`toHaveText([派出去了, 提醒 · 后台任务, 回执收到了])`，回执后的回复带助手角色行） | 覆盖 | |
+| 70-10 没有内容的后一组不出角色行 | VD:1419-1429（空回复、只有分隔线两种都是 1 个角色行；普通的空回复同样 0） | 覆盖 | |
+| 70-11 没有显示信息的扩展事件（声明了不显示的，或这一字段出现之前写下的）照旧不显示 | KT:973-998（`quiet`、`hidden`）、KT:1001-1011（`at(4, {data:{text:"旧事件没有 display"}})` 不出消息，`customs` 只有一条）；HD:141、HD:95 | 覆盖 | 同一用例还核了会话作用域的事件不出、display 写坏了只记问题 |
+| 70-12a 插件卸载之后照样显示 | E1:151-165（真浏览器：重启服务不带 `test.slash-command`，同一会话两条消息的标签、全文、“仅你可见”都还在）；KT:1001-1011（读的一方不带任何扩展） | 覆盖 | 判据：显示信息随事件存（HD:224-233） |
+| 70-12b 换 Profile 之后照样显示 | 没有直接断言 | 没覆盖 | 机制与卸载相同（读的一方只看日志里的 `display`，适配器不取扩展注册表，`kernel-transcript.ts:895-910`），但没有一条用例换 Profile。见末尾 |
+
+## 四、ui/agent-conversation-view.md
+
+| 句子 | 覆盖的测试 | 结论 | 备注 |
+| --- | --- | --- | --- |
+| 39 行“信息条目”里的“（planned）插进来的消息（`source: "custom"`）是另一类：不收进过程，见‘分轮视图’。” | E2:149（真浏览器：过程里没有任何 `[data-inserted]`）；CT:840-853（系统提醒不拆轮、仍收在过程里，`shape` 为 `chain/notice/chain/reply`）；VD:1432-1445（插进来的那组没有 `[data-turn-summary]`）；CT:731（`blocks: []`） | 覆盖 | 同一条里“系统提醒与自定义系统消息，淡色一行……整轮收起时收在过程里”已与实现矛盾，见末尾“要改 Spec 文字的” |
+| 154 行 `modelVisible?: boolean // （planned）只对 custom：模型看不到时为 false` | 类型：`types.ts:167-170` 与 Spec 一致（缺省按看得到，只有显式 `false` 才挂标记，其它来源不读它）；ED:35-49（undefined、true、false）；KT:926、KT:954、KT:973-998（适配器给的值：宿主提醒恒为 true，扩展事件取 `display.modelVisible`） | 覆盖 | 注释写“模型看不到时为 false”，实现里缺省也按看得到，二者不矛盾 |
+| 256-a `source: "custom"` 的系统消息按日志顺序单独成一项，不算进任何一轮的过程与“N 次操作” | CT:731、CT:752（前一组 `metrics.steps: 1`，只算它自己的一次工具调用）、CT:795-806（连着几条各一项、没有空组）；E2:149 | 覆盖 | |
+| 256-b 在两轮之间时夹在两轮之间 | CT:730；VD:1401-1411；E1:142、E1:147（先开个头、命令事件、命令交回的消息，真浏览器） | 覆盖 | |
+| 256-c 在一轮中间时拆成两组 | 同输出 70-7 | 覆盖 | |
+| 256-d 前一组以它之前最后的文字回复为结果（按“最终回复”的规则） | CT:770-775（真内核：`before.finalReply.text === "第一段完成"`、`outcomeStart === 1`） | 覆盖 | |
+| 256-e 以工具调用收尾时没有结果，收起后只有整轮摘要 | CT:754（`before.finalReply` 为 null）、CT:753（`foldable` 为真）；VD:1437-1439（前一组有 `[data-turn-summary]`） | 部分 | “没有结果”断言了；“收起后只有整轮摘要”没有一条用例把这一组收起后量页面（VD:1437 只验有摘要行）。轮的收起机制与普通轮相同（`expanded` 只看 `turn.foldable` 与默认规则），影响小，不要求补 |
+| 256-f 前一组可以单独整轮收起、后一组各算各的整轮摘要与轮末汇总 | CT:752、CT:756（前一组 steps 1、后一组 steps 0，各算各的）；CT:773-775 | 部分 | 后一组自己有操作时的摘要与“轮末汇总”（`changedFiles` 等）没有断言，同输出 70-8 |
+| 256-g 后一组重新出一次助手的角色行（没有内容的后一组不出） | 同输出 70-9、70-10：VD:1414-1429、E2:151 | 覆盖 | |
+| 256-h 前一组里还有在跑的工具调用时它算运行中，不收起 | CT:879-893（真内核：门闩卡住工具，前一组 `status: "running"`、`foldable: false`，waiting 时同样，idle 时回到 done，压缩运行不算）；CT:825-832（运行中的轮被拆）；CT:895-903（只看紧挨着的那一组自己的调用） | 覆盖 | |
+| 256-i “最新一轮出错或被停止时默认展开”里的最新一轮，不因后面只跟着插进来的消息而变 | CT:950-961（`latestSpokenIndex`、`defaultTurnExpanded`）；VD:1459-1471（`aria-expanded` 为 true、true、false 三种情形） | 覆盖 | |
+| 256-j 已知限制：插进来的消息不进读屏的播报区（助手的回复同样不播报） | 只核实现：`packages/nb-agent-ui/src` 里消息流没有 `aria-live` 或 `role="status"`（只有停靠区 `dockAnnouncement`、向导、输入框、排队区有），`AgentInsertedEntry.vue` 没有播报；助手回复同样没有 | 与实现一致 | 不要求测试 |
+| 256-k 画成信息条目那一行（图标、标签、正文首行），点开后全文在下面一张轻量卡片里（淡框、不铺底色） | 同输出 70-3、70-4 | 部分 | 同输出 70-3、70-4；淡框与不铺底色是样式（`AgentInsertedEntry.vue` 的 `.acv-inserted__card`：一圈 `--divider` 边框，无 `background`），与 Spec 文字一致，没有机检 |
+| 256-l `modelVisible` 为假时标签后挂“仅你可见”（图标加文字） | 同输出 70-5 | 部分 | 同输出 70-5；实现是 `i-lucide-eye-off` 加文字，符合“图标加文字”，图标没断言 |
+| 256-m 正文为空时这一行不可点开 | ED:81-91（没有 `button`、没有 `aria-expanded`、没有展开箭头，标签与“仅你可见”仍在，只有空白同样） | 覆盖 | KT:1001-1011 也核了 `data.text` 不是字符串时给空串 |
+
+## 五、实现与 Spec 文字的出入
+
+1. 实现没有缺陷，没有发现“实现要改”的项。
+2. Spec 没写、实现有的行为：刚到的消息（消息时间离宿主 `now` 不超过 5 秒、不晚于 1 秒）挂 `data-entering` 淡入一次，打开历史会话时挂上来的不淡入（`AgentConversationTurn.vue:75-81`）。有 ED:93、VD:1446-1457 兜底。判断：属于动效细节，不进 Spec 也可；要进的话在 256 行末加一句“刚到的那一条淡入一次”。
+3. Spec 里留着的旧说法（晋升时要一起改，不然新旧矛盾）：
+   - conversation.md 输出 51：“提醒取走之后在消息流里是一条系统消息（`source: "reminder"`）……”，实现里取走的提醒是 `source: "custom"`。
+   - ui/agent-conversation-view.md 第 39 行：“信息条目：系统提醒与自定义系统消息……整轮收起时收在过程里”，第 261 行同样写“系统提醒与自定义系统消息显示为淡色一行……”。`source: "custom"` 现在不收进过程（`AgentTurnBlock.md:14` 已写“插进来的消息不走这里”），“自定义系统消息”这个词在这两处已与实现矛盾。
+   - ui 第 540 行验收 40 是“（已删除）”条，里面的 `source: "reminder"` 是历史说明，不必动。
+
+## 汇总
+
+### 可以直接晋升的
+- conversation.md 输出 51 的“（planned）改为插进来的消息（输出 70），标签同上。”（改写措辞见下）
+- conversation.md 输出 69 的“（planned）命令写进会话的事件按扩展的声明在消息流里显示（输出 70）。”
+- 输出 70 的句子：带显示信息的扩展事件与取走的宿主提醒各是一条、不收进过程（两轮之间单独一项）、一轮中间拆成两组、后一组重新出角色行、没内容的后一组不出、没有显示信息的事件不显示、插件卸载之后照样显示、正文为空不可点开。
+- ui 文档 154 行 `modelVisible?` 注释；39 行“插进来的消息……不收进过程”一句；256 行的 a、b、c、d、g、h、i、m 与已知限制 j（实现一致）。
+
+### 要补测试的（补完即可整条晋升）
+1. 后一组有自己的操作时可整轮收起、摘要与轮末汇总各算各的（输出 70-8，ui 256-f）：补在 `conversation-turns.test.ts` 的“连着几条插进来的消息各是一项……”用例旁（约 795 行），新开一个纯单测：消息 `[user, assistant(带 read 调用 r1), custom, assistant(带 write 调用 r2 改一个文件), assistant(text 完成)]`，断言 `kinds` 为 `turn, inserted, continued`，`turns[0].foldable` 与 `turns[2].foldable` 都为 true，两组的 `metrics.steps` 各为 1，`turns[2].changedFiles` 只含后一组改的文件、`turns[0].changedFiles` 为空。
+2. 一行与卡片的结构（输出 70-3、70-4、ui 256-k）：补在 `AgentInsertedEntry.dom.test.ts` 的“平时是一行……”（24 行）与“点开后全文在卡片里……”（68 行）：前者加图标 `.i-lucide-info` 存在，后者加 `.acv-inserted__card` 里含全文。
+3. “仅你可见”在标签后、带图标（70-5、ui 256-l）：补在 `AgentInsertedEntry.dom.test.ts` 的“仅你可见只在 modelVisible 为 false 时出现……”（35 行）：`.i-lucide-eye-off` 存在，行文字里“字数统计”在“仅你可见”之前。
+4. 换 Profile（70-12b）：二选一。（甲）补测试：`nb-harness/src/kernel/dispatch/display.test.ts` 的“重开之后”（223 行）再加一条，用另一个不含该扩展的 Profile 或扩展集重开（`session.ts:928` 处有按插件、Profile 变化重新装配的路径，可以借它），断言 `written(session, "plain")` 的 `display` 不变，且 `createKernelTranscript` 读出的消息仍在；（乙）改 Spec：把“插件卸载、换 Profile 之后照样显示”改成“插件卸载之后照样显示”并在后面写一句“显示信息随事件存，读的一方只看日志”。机制上两者相同，成本小的是乙；按“窄场景优先低复杂度”的习惯建议选乙，除非开发者要保留“换 Profile”的字样。
+
+### 要改 Spec 文字的（建议原文）
+- conversation.md 输出 51：把“提醒取走之后在消息流里是一条系统消息（`source: "reminder"`），标签“提醒 · <来源名>”，正文折叠、点开看全文。（planned）改为插进来的消息（输出 70），标签同上。”改为“提醒取走之后在消息流里是一条插进来的消息（输出 70）：标签“提醒 · <来源名>”，正文折叠、点开看全文，模型看得到所以不挂“仅你可见”。”
+- ui/agent-conversation-view.md 第 39 行：“**信息条目**：系统提醒，淡色一行，可点开看全文；运行中常显，整轮收起时收在过程里（验收 1）。**插进来的消息**（`source: "custom"`）是另一类：不收进过程，见“分轮视图”。”（去掉“与自定义系统消息”与 planned）
+- ui/agent-conversation-view.md 第 261 行：把“系统提醒与自定义系统消息显示为淡色一行”改为“系统提醒显示为淡色一行”。
+- 各处 `（planned）` 标记晋升时一并去掉；批准依据行里“插件命令清单的（planned）句子”相应收口。

@@ -14,6 +14,9 @@
 - 默认页脚的确认按钮只在宿主给了 `confirmText` 时画；`footer` 插槽、取消按钮与确认按钮都没有时不画页脚。
 - 二级的面由宿主传 `nested`（宿主从 `useOverlayLayer` 拿到）。外框自己不读嵌套层数的注入：它读到的是宿主刚提供的值，每一层都会判成二级。
 - 窗口的缩放手柄从 `edges` 插槽放进来；`window` 为真时标题栏标为拖动区域、外框带窗口的圆角。
+- `flush` 时宿主把面板上的留白换成零（`dialog-frame.ts` 的 `dialogSurfaceStyle`），外框把留白挪到标题栏与页脚上（左右读 `--nb-dialog-pad-inline`，缺省 `--panel-p`），正文不再留给光环的那一圈。
+- 页脚按钮平分整行还是靠右，看外框量到的宽度（`ResizeObserver`），还没量到时看宿主给的 `widthPx`，都没有时看档位。
+- `confirmDisabled` 只禁用默认页脚的确认按钮。
 
 ## 合同
 
@@ -21,7 +24,7 @@
 
 - `data-dialog-surface`、`data-dialog-window`（窗口时）、`data-dialog-drag`（标题栏，窗口时）、`data-dialog-body`、`data-dialog-status`、`data-dialog-status-error`；
 - `.nb-dialog`、`.nb-dialog__header`、`.nb-dialog__body`、`.nb-dialog__corner-close`、`.nb-ui-dialog-surface--window`、`.nb-ui-dialog-surface--nested`；
-- CSS 变量 `--nb-dialog-close-room`（没有标题栏时角上关闭按钮占的见方，宿主的正文按它让位）；
+- CSS 变量 `--nb-dialog-close-room`（没有标题栏时角上关闭按钮占的见方，宿主的正文按它让位）；宿主可写的 `--nb-dialog-pad-inline`（`flush` 时标题栏与页脚的左右留白）；
 - CSS 变量 `--nb-dialog-from-x`、`--nb-dialog-from-y`、`--nb-dialog-from-scale`、`--nb-dialog-enter-duration`、`--nb-dialog-enter-ease`、`--nb-dialog-leave-duration`：入场与关闭动画的起点，由宿主经 `style` 写进来（见下一节），没写就是原地缩放淡入。
 
 文字选择：标题不可选；页脚状态行可选（出错时是服务端给的原文）；正文能否选由里面的内容自己声明（见 nb-ui 开发规范的“文字能否选中”）。
@@ -32,7 +35,7 @@
 
 `defineExpose({panel})`：外框元素，宿主用它做初始焦点、窗口拖动与“遮罩下是不是最上层”的判断。
 
-插槽：`default`（正文）、`header`、`header-extra`、`status`、`footer`（参数 `{confirm, cancel}`）、`edges`。
+插槽：`default`（正文）、`header`、`header-extra`、`status`、`footer`（参数 `{confirm, cancel, fillsRow}`）、`edges`。
 
 ## 隐藏通道理由
 

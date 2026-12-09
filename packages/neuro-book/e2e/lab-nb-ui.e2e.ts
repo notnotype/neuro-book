@@ -602,3 +602,131 @@ test("字段出错时排版不变：没有说明时，出错与否控件的位�
     await expect(stage(page).locator("input")).toHaveAttribute("aria-invalid", "true");
     expect(await measure()).toEqual(plain);
 });
+
+test("同档控件同高：sm 档的 Button、IconButton、Select、SegmentedControl 一样高，xs 档的 IconButton 与 SegmentedControl 一样高（nb-ui 的 IconButton.md、SegmentedControl.md）", async ({page}) => {
+    // 连开 6 个场景：开发服务第一次打开每个组件都要编译，冷启动时缺省的 60 秒不够。
+    test.setTimeout(3 * 60_000);
+    await page.setViewportSize({width: 1440, height: 1200});
+    const heightOf = async (query: string, selector: string) => {
+        await openScene(page, query);
+        return (await rectOf(stage(page).locator(selector).first())).height;
+    };
+    const sm = {
+        button: await heightOf("c=Button&s=subtle", "button"),
+        iconButton: await heightOf("c=IconButton&s=small", "button"),
+        select: await heightOf("c=Select&s=placeholder", "[role='combobox']"),
+        segmented: await heightOf("c=SegmentedControl&s=default", "[role='radiogroup']"),
+    };
+    expect(new Set(Object.values(sm)).size, JSON.stringify(sm)).toBe(1);
+    const xs = {
+        iconButton: await heightOf("c=IconButton&s=xs", "button"),
+        segmented: await heightOf("c=SegmentedControl&s=xs", "[role='radiogroup']"),
+    };
+    expect(xs.segmented, JSON.stringify(xs)).toBe(xs.iconButton);
+});
+
+test("像正文的输入框（variant=inline）：文字与容器同一条左边线；悬停铺底、聚焦才有边框，框的大小都不变；出错时平时也描红边（nb-ui 的 Input.md、Textarea.md）", async ({page}) => {
+    test.setTimeout(3 * 60_000);
+    await page.setViewportSize({width: 1440, height: 1200});
+    const look = (locator: ReturnType<Page["locator"]>) => locator.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const parent = element.parentElement!;
+        const parentStyle = getComputedStyle(parent);
+        const box = element.getBoundingClientRect();
+        return {
+            // 文字的左边线与容器内容区的左边线之差。
+            textInset: Math.round(box.x + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft) - (parent.getBoundingClientRect().x + Number.parseFloat(parentStyle.borderLeftWidth) + Number.parseFloat(parentStyle.paddingLeft))),
+            size: `${Math.round(box.width)}x${Math.round(box.height)}`,
+            border: style.borderTopColor,
+            background: style.backgroundColor,
+            resize: style.resize,
+        };
+    });
+    const transparent = "rgba(0, 0, 0, 0)";
+
+    await openScene(page, "c=Input&s=inline");
+    const input = stage(page).locator("input");
+    const rest = await look(input);
+    expect(rest.textInset).toBe(0);
+    expect(rest.border).toBe(transparent);
+    expect(rest.background).toBe(transparent);
+    await input.hover();
+    await expect.poll(async () => (await look(input)).background).not.toBe(transparent);
+    expect((await look(input)).size).toBe(rest.size);
+    await input.focus();
+    await expect.poll(async () => (await look(input)).border).not.toBe(transparent);
+    expect((await look(input)).size).toBe(rest.size);
+
+    await openScene(page, "c=Input&s=inline-invalid");
+    const invalid = stage(page).locator("input");
+    const invalidRest = (await look(invalid)).border;
+    expect(invalidRest).not.toBe(transparent);
+    // 聚焦时仍是红边，不被聚焦的边色盖掉。
+    await invalid.focus();
+    expect((await look(invalid)).border).toBe(invalidRest);
+
+    await openScene(page, "c=Textarea&s=inline");
+    const area = await look(stage(page).locator("textarea"));
+    expect(area.textInset).toBe(0);
+    expect(area.border).toBe(transparent);
+    expect(area.resize).toBe("none");
+});
+
+test("字段的小号标签与标签在左：小号标签 12px、离控件 4px；标签在左时控件从标签列之后起、与标签同一行（nb-ui 的 Field.md）", async ({page}) => {
+    test.setTimeout(3 * 60_000);
+    await page.setViewportSize({width: 1440, height: 1200});
+    const parts = async () => {
+        const root = stage(page).locator("label").first();
+        const [field, label, input] = await Promise.all([rectOf(root), rectOf(root.locator("span").first()), rectOf(root.locator("input"))]);
+        const fontSize = await root.locator("span").first().evaluate((element) => getComputedStyle(element).fontSize);
+        return {field, label, input, fontSize};
+    };
+
+    await openScene(page, "c=Field&s=small");
+    const small = await parts();
+    expect(small.fontSize).toBe("12px");
+    expect(Math.round(small.input.y - small.label.bottom)).toBe(4);
+
+    await openScene(page, "c=Field&s=inline");
+    const inline = await parts();
+    // labelWidth 40px 加 --space-4（8px）的列距。
+    expect(Math.round(inline.input.x - inline.field.x)).toBe(48);
+    expect(inline.label.x).toBeCloseTo(inline.field.x, 0);
+    // 同一行：标签整个落在控件的上下沿之间。
+    expect(inline.label.y).toBeGreaterThanOrEqual(inline.input.y);
+    expect(inline.label.bottom).toBeLessThanOrEqual(inline.input.bottom);
+});
+
+test("编辑器型窗口（flush）：属性带贴满窗宽；标题与页脚按钮离窗边的距离与普通窗口相同；保存禁用时取消照常（nb-ui 的 ModalDialog.md）", async ({page}) => {
+    await page.setViewportSize({width: 1600, height: 1000});
+    const dialog = page.getByRole("dialog");
+    // 量相对窗口的位置：两个场景里窗口摆的地方可能不同。
+    const offsets = async () => {
+        const [box, title, last] = await Promise.all([rectOf(dialog), rectOf(dialog.locator(".nb-ui-dialog-title").first()), rectOf(dialog.locator("footer button").last())]);
+        return {titleLeft: Math.round(title.x - box.x), titleTop: Math.round(title.y - box.y), buttonRight: Math.round(box.right - last.right), buttonBottom: Math.round(box.bottom - last.bottom)};
+    };
+
+    await openScene(page, "c=FloatingWindow&s=default");
+    const plain = await offsets();
+
+    await openScene(page, "c=FloatingWindow&s=flush");
+    // 贴满的是窗口边框以内：和内沿比。
+    const inner = await dialog.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return {left: box.x + element.clientLeft, right: box.x + element.clientLeft + element.clientWidth};
+    });
+    const band = await rectOf(dialog.locator("[data-lab-flush-band]"));
+    expect(band.x).toBeCloseTo(inner.left, 0);
+    expect(band.right).toBeCloseTo(inner.right, 0);
+    expect(await offsets()).toEqual(plain);
+
+    await expect(dialog.getByRole("button", {name: "保存"})).toBeDisabled();
+    await dialog.getByRole("button", {name: "取消"}).click();
+    await expect(dialog).toHaveCount(0);
+
+    // 给了 640 宽、被 400 宽的画布压窄的窗口算窄：页脚两颗按钮平分整行（按量到的宽度，不按给的宽度）。
+    await openScene(page, "c=FloatingWindow&s=flush&vp=400x800");
+    const [cancel, save] = await Promise.all([rectOf(dialog.getByRole("button", {name: "取消"})), rectOf(dialog.getByRole("button", {name: "保存"}))]);
+    expect(Math.round(cancel.width)).toBe(Math.round(save.width));
+    expect(cancel.width).toBeGreaterThan(120);
+});

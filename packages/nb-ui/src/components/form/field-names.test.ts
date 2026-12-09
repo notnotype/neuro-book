@@ -40,6 +40,26 @@ describe("字段的名字", () => {
         wrapper.unmount();
     });
 
+    it("标签在左：输入框的名字仍是字段标签，描述照常关联；不画标签行的操作", () => {
+        const wrapper = mount(Field, {
+            attachTo: document.body,
+            props: {label: "视角", description: "作者命名的叙事轴", layout: "inline", labelWidth: "40px"},
+            slots: {
+                default: ({inputId, ariaDescribedby}: {inputId: string; ariaDescribedby: string | undefined}) => h("input", {id: inputId, "aria-describedby": ariaDescribedby}),
+                "label-extra": () => h("button", {type: "button"}, "添加"),
+            },
+        });
+        const input = wrapper.get("input").element as HTMLInputElement;
+        // happy-dom 的 labels 会把同一个祖先 label 列两次，按元素去重；根 label 的文字含描述，与标签在上时相同。
+        const labels = [...new Set(input.labels ?? [])];
+        expect(labels).toHaveLength(1);
+        expect(labels[0]!.htmlFor).toBe(input.id);
+        expect(labels[0]!.textContent?.trim().startsWith("视角")).toBe(true);
+        expect(document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent).toBe("作者命名的叙事轴");
+        expect(wrapper.find("[data-nb-field-label-extra]").exists()).toBe(false);
+        wrapper.unmount();
+    });
+
     it("组形态：根不是 label；单选组的名字是字段标签，说明经 aria-describedby 关联", () => {
         const wrapper = mount(Field, {
             attachTo: document.body,

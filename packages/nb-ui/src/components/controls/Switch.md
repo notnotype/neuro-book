@@ -8,7 +8,7 @@
 
 ## 布局
 
-开关是固定宽高的 inline-flex 圆角轨道，滑块沿水平方向移动。`sm`、`md`、`lg` 分别为 28×16px、36×20px、44×24px；滑块分别为 12px、16px、20px。组件不会根据文本扩张，也不包含标签，父组件负责在旁边提供说明和布局。
+开关是固定宽高的 inline-flex 圆角轨道，滑块沿水平方向移动。`sm`、`md`、`lg` 分别为 28×16px、36×20px、44×24px；滑块分别为 12px、16px、20px。给了 `label` 时，根是 `<label>`：文字与开关横排、竖直居中，间距 `--space-4`，文字是主文字色，字号跟开关的尺寸：`sm` 是 `--text-xs`（放在紧凑的行里，与旁边的小标签同一档），`md`、`lg` 是 `--text-sm`；`labelPosition` 决定文字在开关前（`start`，例如“暗拍 ◯”放在一行的右端）还是后（`end`，缺省，同 `Checkbox`）。没有 `label` 时只有开关本身。
 
 在 `390×844` 窄屏中尺寸保持不变；需要与文字组合时由父级控制间距和换行，开关自身不提供滚动或折行。
 
@@ -17,7 +17,7 @@
 - 点击开关在开启/关闭之间切换；受控模式下通过 `update:modelValue` 请求父组件回写，非受控模式下由上游原语暂存变化。
 - 键盘激活行为、焦点移动与 `role="switch"` 的语义由 Reka Switch 原语负责；组件提供可见焦点环。
 - `disabled` 为真时不可点击或键盘激活，轨道降低透明度。
-- `name` 传给原语用于表单关联；`ariaLabel` 为开关提供可访问名称，没有缺省值：缺省的名称会盖过字段标签。放在 `Field` 里时，开关的 id 取字段上下文的 `inputId`，名字经 `<label for>` 来自字段标签，`aria-describedby` 与出错时的 `aria-invalid` 也来自上下文；不在 `Field` 里时由调用方给 `ariaLabel` 或外层 `<label>`。组件挂载或卸载时不主动转移焦点。
+- `name` 传给原语用于表单关联；`ariaLabel` 为开关提供可访问名称，没有缺省值：缺省的名称会盖过字段标签。放在 `Field` 里时，开关的 id 取字段上下文的 `inputId`，名字经 `<label for>` 来自字段标签，`aria-describedby` 与出错时的 `aria-invalid` 也来自上下文；不在 `Field` 里时由调用方给 `ariaLabel`，或给 `label`：点文字也切换，开关经 `aria-labelledby` 以这段文字为名字（`ariaLabel` 给了时以它为准）。组件挂载或卸载时不主动转移焦点。禁用时文字一起降透明度、指针是禁止；只读时文字不画成可点。
 
 ## 数据
 
@@ -41,6 +41,10 @@ type SwitchProps = {
     name?: string;
     /** 可访问名称；没有缺省值，放在 Field 里时名字来自字段标签 */
     ariaLabel?: string;
+    /** 开关旁的文字；默认空字符串（只有开关）。给了时根是 <label>，点文字也切换 */
+    label?: string;
+    /** 文字在开关前（start）还是后（end）；默认 "end" */
+    labelPosition?: "start" | "end";
 };
 
 type SwitchEmits = {

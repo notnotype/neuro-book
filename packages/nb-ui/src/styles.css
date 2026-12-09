@@ -107,6 +107,11 @@
                 color var(--motion-base) var(--ease-layout);
 }
 
+/* 悬停时的边色由主题给（--control-outline-hover，缺省与常态相同）；聚焦、只读、禁用时不变。 */
+.nb-ui-control:hover:not(:focus, :focus-within, :disabled, [readonly], [aria-readonly="true"], :has(input:disabled, input[readonly], textarea:disabled, textarea[readonly])) {
+    border-color: var(--control-outline-hover);
+}
+
 .nb-ui-control:focus,
 .nb-ui-control:focus-within,
 .nb-ui-control[data-state="open"] {
@@ -179,6 +184,54 @@ input.nb-ui-native-input[type="number"] {
 .nb-ui-control.nb-ui-control-invalid:focus:not(:read-only):not([readonly]),
 .nb-ui-control.nb-ui-control-invalid:focus-within:not(:has(input:read-only, textarea:read-only)):not(:has([readonly])) {
     box-shadow: var(--inset-shadow), 0 0 0 3px color-mix(in srgb, var(--status-danger) 18%, transparent);
+}
+
+/*
+ * `variant="inline"` 的输入框（Input、Textarea）：平时像正文，悬停显一层淡底，聚焦才是带框的字段。标题、一句话这类
+ * 就地编辑的字用它，字号、字重、行高与颜色从容器继承，放在标题里就是标题的样子。
+ * 边框一直在（透明）、左右留白用等量的负外边距抵掉：文字与容器里别的字同一条左边线，悬停、聚焦时文字不挪；
+ * 容器左右要留出这一截（--control-inline-px 加边框）给底色与光晕，不要裁切。
+ */
+.nb-ui-control-inline {
+    --control-inline-px: var(--space-4);
+
+    /*
+     * 两侧各借出留白加边框的一截：外边距只把框往左挪，宽度要补回两截，右边线才与容器对齐。组件把这个宽度写在元素的
+     * 行内样式上（`width: var(--nb-control-inline-width)`），调用方的 `w-full` 这类宽度类盖不掉它；要限宽就限容器。
+     */
+    --nb-control-inline-width: calc(100% + (var(--control-inline-px) + var(--border-w)) * 2);
+
+    margin-inline: calc((var(--control-inline-px) + var(--border-w)) * -1);
+    padding: var(--space-1) var(--control-inline-px);
+    border: var(--border-w) solid transparent;
+    border-radius: var(--radius-control);
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    transition: border-color var(--motion-fast) var(--ease-layout),
+                background-color var(--motion-fast) var(--ease-layout),
+                box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.nb-ui-control-inline:hover:not(:focus, :focus-within, :disabled, [readonly], :has(input:disabled, input[readonly])) {
+    background-color: color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+
+.nb-ui-control-inline:is(:focus, :focus-within):not([readonly], :has(input[readonly])) {
+    border-color: var(--focus-outline);
+    background-color: var(--control-surface);
+    box-shadow: var(--focus-ring);
+}
+
+/* 出错时一直描红边：平时没有框，不描就看不出哪个字段错了。聚焦时也是红边、红光晕，选择器比上面的聚焦规则更具体。 */
+.nb-ui-control-inline.nb-ui-control-invalid {
+    border-color: var(--status-danger);
+}
+
+.nb-ui-control-inline.nb-ui-control-invalid:is(:focus, :focus-within):not([readonly], :has(input[readonly])) {
+    border-color: var(--status-danger);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-danger) 18%, transparent);
 }
 
 /*

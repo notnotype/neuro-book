@@ -56,11 +56,14 @@ export interface RemoteProvision<Contract extends RemoteContract = RemoteContrac
 /**
  * 构造一项远程提供。实现的类型在这里按合同核对；交出去的提供项擦除成通用形状，因为激活产出里
  * 放的是不同合同的混合列表，节点只按合同的 schema 在运行期核对。
+ *
+ * 合同只从第一个参数推导（`NoInfer`）：两份合同的方法与事件相同时可以共用一个实现，实现的返回类型写的是哪份合同
+ * 都不影响这里核对的是哪份。不加时 TypeScript 7 会从实现的返回类型推出另一份合同，报 `provider` 不符。
  */
 export function provideRemote<Contract extends RemoteContract>(
     contract: Contract,
-    facade: (consumer: ConsumerIdentity) => RemoteImplementation<Contract>,
-    options: {readonly release?: (implementation: RemoteImplementation<Contract>, consumer: ConsumerIdentity) => void | Promise<void>} = {},
+    facade: (consumer: ConsumerIdentity) => RemoteImplementation<NoInfer<Contract>>,
+    options: {readonly release?: (implementation: RemoteImplementation<NoInfer<Contract>>, consumer: ConsumerIdentity) => void | Promise<void>} = {},
 ): RemoteProvision<Contract> {
     const provision = perConsumer(facade, options.release) as unknown as PerConsumerProvision<RemoteImplementation<RemoteContract>>;
     return {contract, provision};

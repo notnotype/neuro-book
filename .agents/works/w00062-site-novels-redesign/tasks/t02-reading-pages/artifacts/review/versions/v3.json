@@ -1,0 +1,239 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t02-reading-pages",
+    "artifactId": "review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 3 轮：引用块与标注块重画",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f06d0a1ab338c8758227d01a9527432c0bec08b1d57de4c93eafc354da7ccaa1",
+    "files": [
+        "index.html",
+        "r1/mobile-a.webp",
+        "r1/mobile-immersive-2.webp",
+        "r1/mobile-sheets.webp",
+        "r1/reader-drawer-1440.webp",
+        "r1/reader-scroll-1440.webp",
+        "r1/reader-settings-1440.webp",
+        "r1/reader-spread-1440.webp",
+        "r1/work-a-1440.webp",
+        "r1/work-b-1440.webp",
+        "r2/d-comments.webp",
+        "r2/d-dialect.webp",
+        "r2/d-paged.webp",
+        "r2/d-scroll.webp",
+        "r2/d-settings.webp",
+        "r2/d-spread.webp",
+        "r2/dialect-m1.webp",
+        "r2/dialect-m2.webp",
+        "r2/listen-a.webp",
+        "r2/listen-b.webp",
+        "r2/listen-demo.webp",
+        "r2/m-chrome.webp",
+        "r2/m-sheets.webp",
+        "r3/d-a.webp",
+        "r3/d-b.webp",
+        "r3/m-a-1.webp",
+        "r3/m-a-2.webp",
+        "r3/m-a-dark.webp",
+        "r3/m-b-1.webp",
+        "r3/m-b-2.webp",
+        "r3/m-b-dark.webp"
+    ],
+    "questions": [
+        {
+            "id": "work-layout",
+            "type": "single",
+            "label": "详情页用单列纵排（A），还是桌面两栏（B）？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A 单列纵排"
+                },
+                {
+                    "value": "b",
+                    "label": "B 桌面两栏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "mobile-reader-bar",
+            "type": "single",
+            "label": "手机阅读时，顶部操作条一直在（A），还是点正文中部才出现（B）？",
+            "options": [
+                {
+                    "value": "bar",
+                    "label": "A 顶部常驻细条"
+                },
+                {
+                    "value": "immersive",
+                    "label": "B 点中部唤出"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bar"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "approve-reader-desktop",
+            "type": "confirm",
+            "label": "阅读器桌面形态按这一版定",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r2-mobile-immersive",
+            "type": "confirm",
+            "label": "手机阅读器的沉浸方式按这一版定",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-mobile-sheets",
+            "type": "confirm",
+            "label": "手机的四个面板按这一版定",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-listen-slot",
+            "type": "single",
+            "label": "听书功能还没有时，底栏第五格要不要先放着？",
+            "options": [
+                {
+                    "value": "show",
+                    "label": "A 灰显预留"
+                },
+                {
+                    "value": "hide",
+                    "label": "B 先不显示"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "hide"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-tap-zones",
+            "type": "single",
+            "label": "手机分页阅读时，点屏幕哪里翻页、哪里唤出栏？",
+            "options": [
+                {
+                    "value": "balanced",
+                    "label": "A 三等分"
+                },
+                {
+                    "value": "wide-center",
+                    "label": "B 宽中区"
+                },
+                {
+                    "value": "one-hand",
+                    "label": "C 单手偏右"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "balanced"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-dialect",
+            "type": "confirm",
+            "label": "方言 Markdown 的画法按这一版定",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-reader-desktop",
+            "type": "confirm",
+            "label": "阅读器桌面形态按这一版定",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r3-quote-style",
+            "type": "single",
+            "label": "引用块（>）与标注块（> [!类型] 标题）用哪个方向？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A 素笺版刻"
+                },
+                {
+                    "value": "b",
+                    "label": "B 夹页印签"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-09T11:43:58.698Z"
+}

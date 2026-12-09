@@ -155,6 +155,14 @@ describe("nb-ui components", () => {
         expect(secondary.classes()).not.toContain("disabled:hover:bg-transparent");
     });
 
+    it("Button 的 xs 是 24px 一档；accent 是强调色的文字按钮，禁用时悬停不铺底", () => {
+        const xs = mount(Button, {props: {size: "xs"}, slots: {default: "添加"}}).get("button");
+        const accent = mount(Button, {props: {variant: "accent", disabled: true}, slots: {default: "关联未回收伏笔"}}).get("button");
+
+        expect(xs.classes()).toContain("h-[24px]");
+        expect(accent.classes()).toEqual(expect.arrayContaining(["bg-transparent", "text-[var(--accent-text)]", "disabled:hover:bg-transparent"]));
+    });
+
     it("draws an outer focus ring by default and an inset line on request; IconButton xs is a 24px square", () => {
         const outer = mount(IconButton, {props: {title: "刷新"}}).get("button");
         const inset = mount(IconButton, {props: {title: "刷新", size: "xs", focusRing: "inset"}}).get("button");
@@ -1809,6 +1817,29 @@ describe("nb-ui dialog anatomy", () => {
         wrapper.unmount();
     });
 
+    it("Switch 带文字：点文字也切换；开关以这段文字为名字，给了 ariaLabel 时以它为准；透传属性落在根上", async () => {
+        const wrapper = mount(Switch, {
+            props: {modelValue: false, label: "暗拍", labelPosition: "start"},
+            attrs: {"data-testid": "dark-beat"},
+            attachTo: document.body,
+        });
+        const control = wrapper.get("[role='switch']");
+        const text = wrapper.get(`#${control.attributes("aria-labelledby")}`);
+        expect(text.text()).toBe("暗拍");
+        expect(wrapper.element.tagName).toBe("LABEL");
+        expect(wrapper.attributes("data-testid")).toBe("dark-beat");
+        // 文字在开关前。
+        expect(wrapper.element.firstElementChild).toBe(text.element);
+
+        await text.trigger("click");
+        expect(wrapper.emitted("update:modelValue")).toEqual([[true]]);
+
+        await wrapper.setProps({ariaLabel: "这一拍是暗拍"});
+        expect(control.attributes("aria-labelledby")).toBeUndefined();
+        expect(control.attributes("aria-label")).toBe("这一拍是暗拍");
+        wrapper.unmount();
+    });
+
     it("renders toggle group with multiple selection options", () => {
         const wrapper = mount(ToggleGroup, {
             props: {
@@ -1847,6 +1878,33 @@ describe("nb-ui dialog anatomy", () => {
         await items[1]!.trigger("click");
 
         expect(wrapper.emitted("update:modelValue")).toEqual([[["bold", "italic"]], [["italic"]], [[]]]);
+        wrapper.unmount();
+    });
+
+    it("ToggleGroup 的胶囊外观：每项带自己的颜色，各自按下弹起；没给颜色的用强调色", async () => {
+        const options = [
+            {value: "brother", label: "做个好哥哥", color: "#2f63a8"},
+            {value: "kings", label: "双王"},
+        ];
+        const wrapper = mount(ToggleGroup, {props: {variant: "chips", modelValue: ["brother"], options}});
+        const items = wrapper.findAll("button");
+
+        expect(items.map((item) => item.attributes("style"))).toEqual(["--nb-chip-color: #2f63a8;", "--nb-chip-color: var(--accent-main);"]);
+        expect(items.map((item) => item.attributes("data-state"))).toEqual(["on", "off"]);
+        await items[1]!.trigger("click");
+        expect(wrapper.emitted("update:modelValue")).toEqual([[["brother", "kings"]]]);
+        wrapper.unmount();
+    });
+
+    it("ToggleGroup 放在 Field 的组形态里：组的名字是字段标签，说明经 aria-describedby 关联", () => {
+        const wrapper = mount(Field, {
+            attachTo: document.body,
+            props: {label: "剧情线", description: "可多选", group: true},
+            slots: {default: () => h(ToggleGroup, {variant: "chips", modelValue: [], options: [{value: "a", label: "做个好哥哥"}]})},
+        });
+        const group = wrapper.get("[role='group']");
+        expect(document.getElementById(group.attributes("aria-labelledby") ?? "")?.textContent?.trim()).toBe("剧情线");
+        expect(document.getElementById(group.attributes("aria-describedby") ?? "")?.textContent).toBe("可多选");
         wrapper.unmount();
     });
 

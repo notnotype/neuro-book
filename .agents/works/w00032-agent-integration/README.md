@@ -88,6 +88,7 @@ Agent 作为内置插件接入 NeuroBook：以 master 的 nb-harness 为底座�
 | 2026-11-23 | t42 合入：`nbook.tasks` 收别的插件交出的行（提供方合同、远程 v2、按归属分组的视图），Agent 交出后台任务与会话的行，会话索引带回复首句、子代理卡片按它写完成；四片各经实现审查（Opus、omp、Sonnet），三条产品取舍记进待确认清单；修掉会话树读索引的缓存竞态。Spec 逐句核对后晋升有断言的部分，余项与内核停止的收口、验收 2 的原有偶发交 [t44](tasks/t44-task-list-followups/README.md)（[t42](tasks/t42-task-list-providers/README.md)） |
 | 2026-12-09 | t44 合入：t42 晋升核对缺的断言补齐（清单插件与 Agent 插件各派一个 Sonnet coder 并行，每条变异；真实子代理停不下来得 `stop-failed` 用只读目录造写入失败），Opus 逐句核对后去掉标记、改 6 处措辞，`conversation.md` 输出 53 两句要真实编辑区页面才走得到、仍标 planned；内核停止的收口已由 w00043 t17 修掉；验收 2 的偶发查清是用例在一次轮询里先数卡片再读属性，改用例后交替各 30 遍 5→0（[t44](tasks/t44-task-list-followups/README.md)） |
 | 2026-12-09 | t50 合入（开发者定修 t44 诊断看到的两点；t48 搁置）：子代理卡片先写完成再随这一轮收起，不再收起再展开。子树在后代活动变化时立即推；远程 `jobs` 带 `awaitingReceipt`（结束了、回执还没交进会话），窗口把它算进行中。计划原以为“还列着就是没交进会话”，实施时发现不成立而改；验收 2 带探针 30 遍：完成先于收起 30 次（修前 13 次）、闪动 0 次（修前 3 次）（[t50](tasks/t50-subagent-card-fold-timing/README.md)） |
+| 2026-12-09 | t49 合入（开发者定原则：对话视图要能反推发给模型的 `Message[]`，中途插进来的消息要显示、可把收起的一轮拆成两组）：内核在写入时把显示信息盖进扩展事件，插件卸载后照样显示；命令写的事件、后台回执与宿主提醒在消息流里是插进来的消息，模型看不到的挂“仅你可见”。e2e 抓到提醒标签的占位符写错（界面露出 `{name}`），已修并补目录检查（[t49](tasks/t49-slash-command-result-display/README.md)） |
 
 ## 待确认
 
@@ -141,7 +142,7 @@ Agent 作为内置插件接入 NeuroBook：以 master 的 nb-harness 为底座�
 | [t46](tasks/t46-profile-extensions-by-id/README.md) | Profile 声明按 id 引用扩展，模式控件跟着模式扩展走，修插件 Profile 切换模式报 unknown-extension；完成：合入 master | — |
 | [t47](tasks/t47-agent-slash-commands/README.md) | Agent 输入框的斜杠命令注册点：扩展与宿主登记命令，内置命令迁到同一机制；完成：合入 master，Spec 按逐句核对晋升 | t20 |
 | [t48](tasks/t48-slash-command-model-calls/README.md) | 斜杠命令调模型并记进会话费用，搁置（开发者 2026-12-09） | t47 |
-| [t49](tasks/t49-slash-command-result-display/README.md) | 命令写进会话的内容在对话里显示，未开工 | t47 |
+| [t49](tasks/t49-slash-command-result-display/README.md) | 命令写进会话的内容在对话里显示：扩展事件按声明显示，宿主提醒与后台回执成为插进来的消息，可拆开一轮；完成：合入 master，Spec 按逐句核对晋升 | t47 |
 | [t50](tasks/t50-subagent-card-fold-timing/README.md) | 子代理卡片的完成态与这一轮收起的时机；完成：合入 master | t44 |
 | [t23](tasks/t23-session-history/README.md) | Agent 查询会话历史：分页、搜索、视角，搁置 | t14 |
 | [t24](tasks/t24-workflow-integration/README.md) | Workflow 与 Agent 的对接，搁置 | t14 |

@@ -107,7 +107,7 @@ e2e 打开文件时等到活动标签真是这个文件，不凭一次 `aria-exp
 - `--tier fast|e2e|llm`：运行哪一类，缺省 `fast`。
 - `--files`：改动所在的包只跑受影响的测试文件（测试脚本是单条 `bun test` 时追加 Bun 的 `--changed`；写成 `bun run a && bun run b` 时逐步运行，其中单条 `bun test` 或 `vitest run` 的一步各自追加 `--changed`）。Bun 按导入关系选文件，不跨包追踪，依赖方的包仍整包运行；只经路径启动的文件（例如子进程入口）改了也选不到，扫描源码而不导入它的检查（例如 `packages/neuro-book/src/architecture.test.ts` 的依赖方向）也选不到，提交前去掉 `--files` 再跑一次。
 - `--typecheck` 同时跑类型检查，`--dry-run` 只列出选中项和原因。
-- 旧应用不参加；准备退役的 `llmlint` 选中了也不跑，在跳过里写明理由。
+- 旧应用不参加。
 
 包内再缩小到文件时，在包目录把测试文件路径传给 `bun run test <路径>`。在命令行给 `bun test` 传 `--path-ignore-patterns` 会盖掉 bunfig 里的同名设置（例如排除 DOM 测试的那条）；只想缩小范围时直接传测试路径。
 

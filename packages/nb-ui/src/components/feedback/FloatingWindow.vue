@@ -17,7 +17,7 @@ import {useUiText} from "../../text-port";
 import type {OverlayCloseReason} from "../shared-types";
 import {useDialogClose} from "./dialog-close";
 import {useDialogOrigin} from "./dialog-origin";
-import {DIALOG_SURFACE_STYLE, pxOf, resolveDialogFrame} from "./dialog-frame";
+import {dialogSurfaceStyle, pxOf, resolveDialogFrame} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
 import DialogSurface from "./DialogSurface.vue";
 import AlertDialog from "./AlertDialog.vue";
@@ -56,6 +56,10 @@ const props = withDefaults(defineProps<{
     busy?: boolean;
     /** 页脚左侧状态行的错误；非空时替下 `status` 插槽（只在 md 及以上尺寸有）。 */
     status?: string;
+    /** 只禁用默认页脚的确认按钮（必填项还空着这类），关闭与取消照常；默认 false */
+    confirmDisabled?: boolean;
+    /** 面板不留白，正文贴满面板的宽（见同名 .md 的“布局”）；默认 false */
+    flush?: boolean;
     bodyClass?: string;
     headerClass?: string;
     cancelLabel?: string;
@@ -82,6 +86,8 @@ const props = withDefaults(defineProps<{
     showFooter: true,
     busy: false,
     status: "",
+    confirmDisabled: false,
+    flush: false,
     bodyClass: "",
     headerClass: "",
 });
@@ -126,7 +132,7 @@ const origin = useDialogOrigin({open: () => props.open, panel: () => panel.value
 const panelStyle = computed(() => {
     const frame = resolveDialogFrame(props);
     return {
-        ...DIALOG_SURFACE_STYLE,
+        ...dialogSurfaceStyle(props.flush),
         width: frame.width,
         maxHeight: frame.maxHeight,
         zIndex: zIndex.value,
@@ -185,6 +191,8 @@ defineExpose({raise, confirmDiscard: close.confirmDiscard});
                     :cancel-text="cancelText"
                     :confirm-text="confirmText"
                     :busy="props.busy"
+                    :confirm-disabled="props.confirmDisabled"
+                    :flush="props.flush"
                     :status="props.status"
                     :header-class="props.headerClass"
                     :body-class="props.bodyClass"

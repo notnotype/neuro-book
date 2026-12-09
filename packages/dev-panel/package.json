@@ -14,7 +14,7 @@
     },
     "scripts": {
         "test": "bun test --isolate",
-        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc --noEmit -p tsconfig.core.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.core.tsbuildinfo && vue-tsc --noEmit -p tsconfig.web.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.web.tsbuildinfo && tsc --noEmit -p tsconfig.web-tests.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.web-tests.tsbuildinfo",
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc-native --noEmit -p tsconfig.core.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.core.tsbuildinfo && vue-tsc --noEmit -p tsconfig.web.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.web.tsbuildinfo && tsc-native --noEmit -p tsconfig.web-tests.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.web-tests.tsbuildinfo",
         "build:web": "vite build",
         "install-shim": "bun src/install-shim.ts",
         "audit-init": "bun src/audit-init.ts",

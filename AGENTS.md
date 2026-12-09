@@ -86,7 +86,6 @@ neuro-book/
 │   ├── neuro-book/                 # 新应用（v2）：运行时底座 + workbench 底座，从零重建
 │   ├── neuro-book-legacy/          # 旧应用（Nuxt），只作参照；依赖照装，不检查不修改
 │   ├── nb-runtime/                 # 内核：生命周期、服务装配、插件、应用门禁、诊断；运行时依赖只有 TypeBox，前后端共用
-│   ├── neuro-agent-harness/        # 已冻结，只服务 llmlint；待由 nb-harness 取代后退役
 │   ├── nb-harness/                 # NeuroBook Agent harness 重构（w00002），将作为内置插件的基础
 │   ├── nb-profile/                 # Profile 加载与 JSX 渲染（w00002）
 │   ├── nb-session/                 # 会话日志（w00002）
@@ -100,7 +99,6 @@ neuro-book/
 │   ├── nb-agent-ui/                # Agent 对话视图：核心纯 TS（含 harness 适配器），Vue 层用 nb-ui，Markdown 与编辑器由宿主注入（w00019）
 │   ├── nb-markdown-core/           # Markdown 方言纯 TS 底座：判据、侧翼、颜色白名单、内置方言声明、写作字数与 marked 词法（零 Vue/TipTap/DOM，w00059）
 │   ├── nb-markdown/                # Markdown 的语言、编解码器与组件：只读显示、行内小块、提示词编辑器、编辑器扩展；建在 nb-ui 之上，宿主给目标分类（w00025）
-│   ├── llmlint/skill/              # llmlint Skill 单一源
 │   ├── owned-process/              # 受管子进程托管
 │   ├── file-snapshot-cache/        # 文件快照缓存
 │   ├── dev-panel/                  # 开发工具：nbdev 命令行与开发者面板（w00022）

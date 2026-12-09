@@ -59,12 +59,6 @@ describe("test:affected 选包", () => {
         expect(select([".github/workflows/ci.yml", ".github/ISSUE_TEMPLATE/01-bug-report.yml"]).targets).toEqual([]);
     });
 
-    it("准备退役的 llmlint 选中了也不运行，在跳过里写明理由", () => {
-        const selection = selectAffectedTargets({changed: ["packages/nb-history/src/log.ts"], packages: [...PACKAGES, {directory: "llmlint", scripts: {test: "bun test"}}], consumersOf: new Map([["nb-history", new Set(["llmlint"])]]), typecheck: false, all: false, tier: "fast"});
-        expect(selection.targets.map((target) => target.name)).toEqual(["nb-history"]);
-        expect(selection.skipped).toEqual([{name: "llmlint", reason: expect.stringContaining("准备退役")}]);
-    });
-
     it("--typecheck 在有 typecheck 脚本时先运行它", () => {
         const targets = select(["packages/nb-history/src/log.ts", "packages/nb-workflow/src/run.ts", "scripts/cli/test-affected.ts"], {typecheck: true}).targets;
 
@@ -72,7 +66,7 @@ describe("test:affected 选包", () => {
             "lint-tool": ["bun run typecheck", "bun run test"],
             "nb-history": ["bun run typecheck", "bun run test"],
             "nb-workflow": ["bun run test"],
-            "scripts": ["bun x tsc --noEmit -p scripts/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/scripts-tsconfig.tsbuildinfo", "bun x vitest run --config scripts/vitest.config.ts"],
+            "scripts": ["bun x tsc-native --noEmit -p scripts/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/scripts-tsconfig.tsbuildinfo", "bun x vitest run --config scripts/vitest.config.ts"],
         });
     });
 
