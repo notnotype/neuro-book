@@ -129,4 +129,6 @@ Gemini 交回的、实现时要记住的：小说站要存两类自己的数据�
 
 执行位置：`.worktree/w00062-t01-site-shell`，分支 `feat/w00062-t01-site-shell`（2026-12-09 从 `168f3161e` 开）。
 
+S0 基线（2026-12-09，起点 `168f3161e`，全绿）：`test:affected --package nb-site-web --package nb-site-novels-web --package nb-site-server --typecheck` 通过（账号站 139 加 338、小说站 8 加 10、服务端 201）；账号站 e2e `account admin-lists dashboard surveys back-forward-cache login` 109 条通过。
+
 按 `plan.md` 的切片实施：S0 开 Work 分支与 worktree、跑基线，S1 到 S5 每片派 Sonnet `coder`，S2、S4 合入前各一次前端审查。发版与部署另行授权。
