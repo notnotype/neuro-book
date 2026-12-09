@@ -143,4 +143,20 @@ export default {
         words_other: "{{count}} words",
         wordsCompact: "{{value}} words",
     },
+    shell: {
+        chapterUnavailable: "Chapter unavailable",
+        commentsDock: "Comments sidebar",
+        commentsDockClose: "Close the comments sidebar",
+        commentsScope: "Comment scope",
+        commentsTab: {
+            paragraph: "Paragraph ({{value}})",
+            chapter: "Chapter ({{value}})",
+        },
+        commentsTitle: {
+            paragraph: "Paragraph comments",
+            chapter: "Chapter comments",
+        },
+        anchorPage: "{{ordinal}} · page {{page}}",
+        anchorPercent: "{{ordinal}} · {{percent}}%",
+    },
 } satisfies ReaderCatalog;

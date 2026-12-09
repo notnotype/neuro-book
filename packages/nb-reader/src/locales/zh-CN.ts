@@ -5,7 +5,7 @@
  * 带数量的键写成 `<键>_other`、不写不带后缀的键：中文只有 other 这一种复数形；nb-ui 的最小实现带 `count` 时先沿回退链
  * 找各语言的复数形、最后才找不带后缀的键，中文这里只写不带后缀的键会取到英文的 `_other`。
  *
- * `stage` 一组是阅读舞台用的文字，舞台缺的键补在这一组里。
+ * `stage` 一组是阅读舞台用的文字，舞台缺的键补在这一组里；`shell` 一组是装配外壳自己的文字（评论侧栏、回位标签）。
  */
 
 import type {ReaderCatalog} from "./index";
@@ -147,5 +147,21 @@ export default {
         lastPageOfBook: "已是最后一章最后一页",
         words_other: "{{count}} 字",
         wordsCompact: "{{value}}字",
+    },
+    shell: {
+        chapterUnavailable: "章节不可用",
+        commentsDock: "评论侧栏",
+        commentsDockClose: "关闭评论侧栏",
+        commentsScope: "评论范围",
+        commentsTab: {
+            paragraph: "段评（{{value}}）",
+            chapter: "章评（{{value}}）",
+        },
+        commentsTitle: {
+            paragraph: "段评",
+            chapter: "章评",
+        },
+        anchorPage: "{{ordinal}} · 第 {{page}} 页",
+        anchorPercent: "{{ordinal}} · {{percent}}%",
     },
 } satisfies ReaderCatalog;

@@ -4,10 +4,15 @@ import {Button} from "@notnotype/nb-ui/components";
 
 import {useReaderText} from "../text";
 
-defineProps<{
-    readonly chapterCommentCount: number;
-    readonly hasNextChapter: boolean;
-}>();
+withDefaults(
+    defineProps<{
+        readonly chapterCommentCount: number;
+        readonly hasNextChapter: boolean;
+        /** 宿主没有评论能力时给 false，本章评论按钮不画。 */
+        readonly showComments?: boolean;
+    }>(),
+    {showComments: true},
+);
 
 const emit = defineEmits<{
     (event: "open-chapter-comments"): void;
@@ -19,7 +24,7 @@ const {t} = useReaderText();
 
 <template>
     <div class="nbr-tail-actions">
-        <Button variant="ghost" size="sm" icon-class="i-lucide-message-square" data-paged-chapter-comments @click="emit('open-chapter-comments')">
+        <Button v-if="showComments" variant="ghost" size="sm" icon-class="i-lucide-message-square" data-paged-chapter-comments @click="emit('open-chapter-comments')">
             {{ t("stage.chapterComments", {total: chapterCommentCount}) }}
         </Button>
         <Button v-if="hasNextChapter" variant="secondary" size="sm" data-reader-nav="next-chapter" @click="emit('next-chapter')">

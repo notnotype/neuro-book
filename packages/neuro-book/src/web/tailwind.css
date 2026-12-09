@@ -21,6 +21,7 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "@notnotype/nb-ui/tailwind.css";
 @import "@notnotype/nb-agent-ui/tailwind.css";
+@import "@notnotype/nb-reader/tailwind.css";
 @import "@notnotype/nb-markdown/tailwind.css";
 
 @source "../";

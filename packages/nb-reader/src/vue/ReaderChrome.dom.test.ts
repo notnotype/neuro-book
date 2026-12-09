@@ -71,6 +71,14 @@ describe("ReaderChrome", () => {
         wrapper.unmount();
     });
 
+    it("宿主没有评论能力时，桌面与手机都不画评论入口", () => {
+        for (const isMobile of [false, true]) {
+            const wrapper = chrome({isMobile, showComments: false});
+            expect(wrapper.find('[data-reader-action="comments"]').exists(), `isMobile=${isMobile}`).toBe(false);
+            wrapper.unmount();
+        }
+    });
+
     it("演示模式的听书入口可点", async () => {
         const wrapper = chrome({listenMode: "demo"});
         const listen = action(wrapper, "listen");

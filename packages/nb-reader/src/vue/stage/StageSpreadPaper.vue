@@ -52,7 +52,7 @@ const {t} = useReaderText();
                     <div v-else class="nbr-leaf-end" data-reader-interactive>
                         <span class="nbr-leaf-end__mark">{{ t("stage.chapterEnd") }}</span>
                         <StageAuthorNote v-if="chapter.authorNote" :note="chapter.authorNote" variant="spread" :is-mobile="false" />
-                        <StageTailActions :chapter-comment-count="chapterCommentCount" :has-next-chapter="chapter.nextChapterId !== null" @open-chapter-comments="emit('open-chapter-comments')" @next-chapter="emit('next-chapter')" />
+                        <StageTailActions :chapter-comment-count="chapterCommentCount" :show-comments="view.commentCounts !== null" :has-next-chapter="chapter.nextChapterId !== null" @open-chapter-comments="emit('open-chapter-comments')" @next-chapter="emit('next-chapter')" />
                     </div>
                     <footer class="nbr-leaf-foot">{{ pair.right ? pair.right.pageNumber : "" }}</footer>
                 </section>

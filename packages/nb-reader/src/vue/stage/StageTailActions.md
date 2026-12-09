@@ -13,6 +13,7 @@
 props: {
     chapterCommentCount: number;
     hasNextChapter: boolean;   // false 时不画“下一章”
+    showComments?: boolean;    // false 时不画“本章评论”（宿主没有评论能力）；默认 true
 }
 emits: {
     "open-chapter-comments": [];

@@ -16,6 +16,7 @@
 ## 交互
 
 - 每个入口点击只发出对应事件，面板的开合由宿主决定；`tocOpen`、`progressOpen`、`commentsOpen`、`settingsOpen` 只驱动 `aria-expanded` 与激活色。
+- 宿主没有评论能力时（例如作者以读者视角预览）给 `showComments=false`，评论入口整个不画，不是灰显。
 - 外观按钮循环切换主题（跟随、浅色、深色）由宿主接住 `cycle-theme` 处理，提示里写当前外观。
 - 听书入口在 `listenMode="reserved"` 时灰显、不可点，提示“听书即将上线”；`"demo"` 时可点，发出 `toggle-listen`。
 - 栏隐藏时（`topVisible` 或 `bottomVisible` 为假）同时写 `aria-hidden` 与 `inert`，读屏与键盘焦点都进不去；显隐不主动移动焦点。
@@ -37,6 +38,8 @@ type ReaderChromeProps = {
     chapterTitle: string;
     /** 评论按钮上的总评论数；必填 */
     commentCount: number;
+    /** 宿主有没有评论能力；false 时桌面与手机的评论入口都不画；默认 true */
+    showComments?: boolean;
     /** 桌面滚动模式的顶栏进度线与它的百分比（0 到 100）；默认 false、0 */
     showScrollProgress?: boolean;
     scrollProgress?: number;

@@ -1,6 +1,6 @@
 /**
  * Lab 组件索引的扫描：共享前端组件（`src/ui/`）、各插件的界面组件（`src/plugins/<插件>/web/components/`）、
- * nb-ui、nb-form、nb-layout、nb-workbench-layout、nb-agent-ui 与 nb-markdown 的组件（经它们的公开入口 `lab-sources`），文档与组件同名并列。扫描结果换成
+ * nb-ui、nb-form、nb-layout、nb-workbench-layout、nb-agent-ui、nb-markdown 与 nb-reader（只有外壳）的组件（经它们的公开入口 `lab-sources`），文档与组件同名并列。扫描结果换成
  * 逻辑路径（`ui/…`、`<插件>/…`、`nb-ui/<分类>/…`、`nb-form/…`、`nb-layout/…`、`nb-workbench-layout/…`、`nb-markdown/…`）交给 `buildLabIndex`；新插件的组件放进约定目录就会出现在
  * Lab 里，不用登记。Lab 自己的草稿区（`./drafts/`）归到 `drafts/…`。
  */
@@ -9,6 +9,7 @@ import {nbAgentUiComponentDocs, nbAgentUiComponentModules} from "@notnotype/nb-a
 import {nbFormComponentDocs, nbFormComponentModules} from "@notnotype/nb-form/lab-sources";
 import {nbLayoutComponentDocs, nbLayoutComponentModules} from "@notnotype/nb-layout/lab-sources";
 import {nbMarkdownComponentDocs, nbMarkdownComponentModules} from "@notnotype/nb-markdown/lab-sources";
+import {nbReaderComponentDocs, nbReaderComponentModules} from "@notnotype/nb-reader/lab-sources";
 import {nbUiComponentDocs, nbUiComponentModules} from "@notnotype/nb-ui/lab-sources";
 import {nbWorkbenchLayoutComponentDocs, nbWorkbenchLayoutComponentModules} from "@notnotype/nb-workbench-layout/lab-sources";
 
@@ -47,11 +48,12 @@ const nbLayout = prefixed("nb-layout");
 const nbWorkbenchLayout = prefixed("nb-workbench-layout");
 const nbAgentUi = prefixed("nb-agent-ui");
 const nbMarkdown = prefixed("nb-markdown");
+const nbReader = prefixed("nb-reader");
 
 export const labComponents: LabComponentEntry[] = buildLabIndex(
     {
-        docs: {...rekey(sharedDocs), ...rekey(pluginDocs), ...rekey(draftDocs), ...nbUi(nbUiComponentDocs), ...nbForm(nbFormComponentDocs), ...nbLayout(nbLayoutComponentDocs), ...nbWorkbenchLayout(nbWorkbenchLayoutComponentDocs), ...nbAgentUi(nbAgentUiComponentDocs), ...nbMarkdown(nbMarkdownComponentDocs)},
-        modules: new Set(Object.keys({...rekey(sharedModules), ...rekey(pluginModules), ...rekey(draftModules), ...nbUi(nbUiComponentModules), ...nbForm(nbFormComponentModules), ...nbLayout(nbLayoutComponentModules), ...nbWorkbenchLayout(nbWorkbenchLayoutComponentModules), ...nbAgentUi(nbAgentUiComponentModules), ...nbMarkdown(nbMarkdownComponentModules)})),
+        docs: {...rekey(sharedDocs), ...rekey(pluginDocs), ...rekey(draftDocs), ...nbUi(nbUiComponentDocs), ...nbForm(nbFormComponentDocs), ...nbLayout(nbLayoutComponentDocs), ...nbWorkbenchLayout(nbWorkbenchLayoutComponentDocs), ...nbAgentUi(nbAgentUiComponentDocs), ...nbMarkdown(nbMarkdownComponentDocs), ...nbReader(nbReaderComponentDocs)},
+        modules: new Set(Object.keys({...rekey(sharedModules), ...rekey(pluginModules), ...rekey(draftModules), ...nbUi(nbUiComponentModules), ...nbForm(nbFormComponentModules), ...nbLayout(nbLayoutComponentModules), ...nbWorkbenchLayout(nbWorkbenchLayoutComponentModules), ...nbAgentUi(nbAgentUiComponentModules), ...nbMarkdown(nbMarkdownComponentModules), ...nbReader(nbReaderComponentModules)})),
     },
     (message) => console.warn(`[component-lab] ${message}`),
 );

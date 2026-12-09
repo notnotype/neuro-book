@@ -28,6 +28,8 @@ const props = withDefaults(
         readonly chapterTitle: string;
         /** 评论按钮上的总评论数。 */
         readonly commentCount: number;
+        /** 宿主没有评论能力（例如作者以读者视角预览）时给 false，评论入口整个不画。 */
+        readonly showComments?: boolean;
         /** 桌面滚动模式下是否在顶栏底边画 2px 进度线。 */
         readonly showScrollProgress?: boolean;
         /** 进度线的百分比，0 到 100。 */
@@ -45,6 +47,7 @@ const props = withDefaults(
     }>(),
     {
         animated: true,
+        showComments: true,
         showScrollProgress: false,
         scrollProgress: 0,
         tocOpen: false,
@@ -129,7 +132,7 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
 
         <div class="nbr-topbar__right">
             <template v-if="isMobile">
-                <span class="nbr-touch-slot">
+                <span v-if="showComments" class="nbr-touch-slot">
                     <Button
                         variant="ghost"
                         size="lg"
@@ -171,6 +174,7 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
                 </slot>
 
                 <Button
+                    v-if="showComments"
                     variant="ghost"
                     size="sm"
                     icon-class="i-lucide-message-square"

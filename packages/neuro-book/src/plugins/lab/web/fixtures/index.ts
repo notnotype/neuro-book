@@ -37,6 +37,7 @@ import {withMarkdownSceneText} from "./markdown-text";
 import {nbAgentUiFixtures} from "./nb-agent-ui";
 import {nbFormFixtures} from "./nb-form";
 import {nbLayoutFixtures} from "./nb-layout";
+import {nbReaderFixtures} from "./nb-reader";
 import {LAB_STICKER_TEXT} from "nbook/plugins/stickers/web/lab/lab-stickers";
 import {nbUiFixtures} from "./nb-ui";
 import {PROMPT_LAB_THUMBNAILS, promptAttachmentStripScenes, promptEditorScenes, promptPasteFrameScenes, promptTextViewScenes} from "./prompt-scene/scenes";
@@ -435,6 +436,7 @@ export const labFixtures: LabFixture[] = [
     ...nbFormFixtures,
     ...nbLayoutFixtures,
     ...nbAgentUiFixtures,
+    ...nbReaderFixtures,
 ];
 
 

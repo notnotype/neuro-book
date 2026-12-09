@@ -3,6 +3,7 @@
 import {describe, expect, it} from "bun:test";
 
 import {NB_AGENT_UI_CATALOGS, NB_AGENT_UI_NAMESPACE} from "@notnotype/nb-agent-ui/locales";
+import {NB_READER_CATALOGS, NB_READER_NAMESPACE} from "@notnotype/nb-reader/locales";
 import {NB_FORM_CATALOGS, NB_FORM_NAMESPACE} from "@notnotype/nb-form/locales";
 import {NB_MARKDOWN_CATALOGS, NB_MARKDOWN_NAMESPACE} from "@notnotype/nb-markdown/locales";
 import {NB_UI_CATALOGS, NB_UI_NAMESPACE} from "@notnotype/nb-ui/locales";
@@ -154,6 +155,7 @@ const SHARED_CATALOGS: ReadonlyArray<readonly [string, string, Readonly<Record<s
     ["nb-form", NB_FORM_NAMESPACE, NB_FORM_CATALOGS],
     ["nb-markdown", NB_MARKDOWN_NAMESPACE, NB_MARKDOWN_CATALOGS],
     ["nb-agent-ui", NB_AGENT_UI_NAMESPACE, NB_AGENT_UI_CATALOGS],
+    ["nb-reader", NB_READER_NAMESPACE, NB_READER_CATALOGS],
 ];
 
 for (const [name, namespace, catalogs] of SHARED_CATALOGS) {

@@ -272,8 +272,17 @@ describe("分页模式", () => {
         expect(attr(wrapper, "data-current-page")).toBe(String(total));
         await wrapper.get('[data-reader-pager="next"]').trigger("click");
         expect(wrapper.emitted("next-chapter")).toHaveLength(1);
-        // 末页底部有本章评论与下一章。
-        expect(wrapper.find("[data-paged-chapter-comments]").exists()).toBe(true);
+        // 末页底部有下一章；没有评论能力（不传段评数表）时没有本章评论。
+        expect(wrapper.find('[data-reader-nav="next-chapter"]').exists()).toBe(true);
+        expect(wrapper.find("[data-paged-chapter-comments]").exists()).toBe(false);
+    });
+
+    it("有评论能力时，分页末页有本章评论入口", async () => {
+        const wrapper = stage({source: source(BLOCKS), prefs: prefs({mode: "paged-single"}), effectiveMode: "paged-single", paragraphCommentCounts: {}, chapterCommentCount: 4});
+        await untilReady(wrapper);
+        (wrapper.vm as unknown as {jumpToPage(index: number): void}).jumpToPage(Number(attr(wrapper, "data-page-count")) - 1);
+        await flushPromises();
+        expect(wrapper.get("[data-paged-chapter-comments]").text()).toContain("4");
     });
 
     it("点正文空白：桌面分页只切栏", async () => {

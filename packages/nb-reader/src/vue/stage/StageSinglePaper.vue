@@ -47,7 +47,7 @@ const emit = defineEmits<{
                     <StageBlockList :blocks="sheet.items" :view="view" @open-paragraph-comments="(key) => emit('open-paragraph-comments', key)" />
                     <div v-if="isAtLastPage" class="nbr-leaf-tail" data-reader-interactive>
                         <StageAuthorNote v-if="chapter.authorNote" :note="chapter.authorNote" variant="compact" :is-mobile="isMobile" />
-                        <StageTailActions :chapter-comment-count="chapterCommentCount" :has-next-chapter="chapter.nextChapterId !== null" @open-chapter-comments="emit('open-chapter-comments')" @next-chapter="emit('next-chapter')" />
+                        <StageTailActions :chapter-comment-count="chapterCommentCount" :show-comments="view.commentCounts !== null" :has-next-chapter="chapter.nextChapterId !== null" @open-chapter-comments="emit('open-chapter-comments')" @next-chapter="emit('next-chapter')" />
                     </div>
                 </div>
             </div>
