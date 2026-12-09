@@ -163,6 +163,11 @@ export type SystemMessageView = {
     /** 条目的名称（例如“上下文已压缩”）；适配器给的是本包目录的引用。 */
     label: Text;
     text: string;
+    /**
+     * 只对 `source: "custom"`（插进来的消息）：这条消息模型看不看得到。缺省按看得到处理，只有显式为 `false` 才挂“仅你可见”
+     * （ui/agent-conversation-view.md 的“分轮视图”）。其它来源不读它。
+     */
+    modelVisible?: boolean;
     /** `source` 是 `compaction` 时的详情；没有时分隔线只有摘要。 */
     compaction?: CompactionView;
 };
