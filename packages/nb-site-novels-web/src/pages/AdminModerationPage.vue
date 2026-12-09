@@ -10,7 +10,6 @@ import {
 import {computed, onMounted, ref, watch} from "vue";
 
 import {useAppContext} from "../app-context";
-import AppShell from "../components/AppShell.vue";
 import {useNovelsText} from "../text";
 
 const ctx = useAppContext();
@@ -114,148 +113,146 @@ onMounted(() => {
 </script>
 
 <template>
-    <AppShell>
-        <section class="admin-page">
-            <header class="admin-head">
-                <h1 class="admin-title">{{ t("admin.title") }}</h1>
-                <Tabs v-model="activeTab" :items="tabs" />
-            </header>
+    <section class="admin-page">
+        <header class="admin-head">
+            <h1 class="admin-title">{{ t("admin.title") }}</h1>
+            <Tabs v-model="activeTab" :items="tabs" />
+        </header>
 
-            <EmptyState
-                v-if="ctx.user.value?.role !== 'admin'"
-                :title="t('admin.forbiddenTitle')"
-                :description="t('admin.forbiddenDesc')"
-            />
+        <EmptyState
+            v-if="ctx.user.value?.role !== 'admin'"
+            :title="t('admin.forbiddenTitle')"
+            :description="t('admin.forbiddenDesc')"
+        />
 
-            <template v-else>
-                <p v-if="errorMsg" class="admin-error" role="alert">{{ errorMsg }}</p>
+        <template v-else>
+            <p v-if="errorMsg" class="admin-error" role="alert">{{ errorMsg }}</p>
 
-                <!-- 作品治理 -->
-                <div v-if="activeTab === 'works'" class="admin-section">
-                    <div class="admin-toolbar">
-                        <Input v-model="workFilterQ" placeholder="按作品名/ID/作者检索…" @keydown.enter="loadTab" />
-                        <Select v-model="workFilterVis" :options="visibilityOptions" />
-                        <Button variant="secondary" size="sm" @click="loadTab">{{ t("common.search") }}</Button>
-                    </div>
-                    <p v-if="loading">{{ t("common.loading") }}</p>
-                    <EmptyState v-else-if="adminWorks.length === 0" :title="t('common.empty')" />
-                    <ul v-else class="admin-list">
-                        <li v-for="item in adminWorks" :key="item.work.id" class="admin-row">
-                            <div class="admin-row__main">
-                                <div class="admin-row__head">
-                                    <strong>{{ item.work.title }}</strong>
-                                    <Badge :tone="item.work.visibility === 'removed' ? 'danger' : 'neutral'" size="sm">
-                                        {{ t(`visibility.${item.work.visibility}` as const) }}
-                                    </Badge>
-                                </div>
-                                <div class="admin-row__meta">
-                                    <span>{{ item.work.author.displayName }}（{{ item.work.id }}）</span>
-                                    <span v-if="item.removeReason">· 下架原因：{{ item.removeReason }}</span>
-                                </div>
-                            </div>
-                            <div class="admin-row__ops">
-                                <Button
-                                    v-if="item.work.visibility !== 'removed'"
-                                    variant="danger"
-                                    size="sm"
-                                    @click="openRemoveDialog('work', item.work.id, item.work.title)"
-                                >
-                                    {{ t("admin.removeWork") }}
-                                </Button>
-                                <Button
-                                    v-else
-                                    variant="secondary"
-                                    size="sm"
-                                    @click="restoreWork(item.work.id)"
-                                >
-                                    {{ t("admin.restoreWork") }}
-                                </Button>
-                            </div>
-                        </li>
-                    </ul>
+            <!-- 作品治理 -->
+            <div v-if="activeTab === 'works'" class="admin-section">
+                <div class="admin-toolbar">
+                    <Input v-model="workFilterQ" placeholder="按作品名/ID/作者检索…" @keydown.enter="loadTab" />
+                    <Select v-model="workFilterVis" :options="visibilityOptions" />
+                    <Button variant="secondary" size="sm" @click="loadTab">{{ t("common.search") }}</Button>
                 </div>
+                <p v-if="loading">{{ t("common.loading") }}</p>
+                <EmptyState v-else-if="adminWorks.length === 0" :title="t('common.empty')" />
+                <ul v-else class="admin-list">
+                    <li v-for="item in adminWorks" :key="item.work.id" class="admin-row">
+                        <div class="admin-row__main">
+                            <div class="admin-row__head">
+                                <strong>{{ item.work.title }}</strong>
+                                <Badge :tone="item.work.visibility === 'removed' ? 'danger' : 'neutral'" size="sm">
+                                    {{ t(`visibility.${item.work.visibility}` as const) }}
+                                </Badge>
+                            </div>
+                            <div class="admin-row__meta">
+                                <span>{{ item.work.author.displayName }}（{{ item.work.id }}）</span>
+                                <span v-if="item.removeReason">· 下架原因：{{ item.removeReason }}</span>
+                            </div>
+                        </div>
+                        <div class="admin-row__ops">
+                            <Button
+                                v-if="item.work.visibility !== 'removed'"
+                                variant="danger"
+                                size="sm"
+                                @click="openRemoveDialog('work', item.work.id, item.work.title)"
+                            >
+                                {{ t("admin.removeWork") }}
+                            </Button>
+                            <Button
+                                v-else
+                                variant="secondary"
+                                size="sm"
+                                @click="restoreWork(item.work.id)"
+                            >
+                                {{ t("admin.restoreWork") }}
+                            </Button>
+                        </div>
+                    </li>
+                </ul>
+            </div>
 
-                <!-- 评论治理（B1：支持列表筛选、预览、下架与恢复） -->
-                <div v-else-if="activeTab === 'comments'" class="admin-section">
-                    <div class="admin-toolbar">
-                        <Input v-model="commentFilterQ" placeholder="按评论正文/ID/作品/作者检索…" @keydown.enter="loadTab" />
-                        <Select v-model="commentFilterStatus" :options="commentStatusOptions" />
-                        <Button variant="secondary" size="sm" @click="loadTab">{{ t("common.search") }}</Button>
-                    </div>
-                    <p v-if="loading">{{ t("common.loading") }}</p>
-                    <EmptyState v-else-if="adminComments.length === 0" :title="t('common.empty')" />
-                    <ul v-else class="admin-list">
-                        <li v-for="c in adminComments" :key="c.id" class="admin-row">
-                            <div class="admin-row__main">
-                                <div class="admin-row__head">
-                                    <span>{{ c.author?.displayName ?? "已自删用户" }} · {{ c.workTitle ?? c.workId }}</span>
-                                    <Badge v-if="c.adminRemoved" tone="danger" size="sm">已下架</Badge>
-                                    <Badge v-if="c.workAuthorHidden" tone="warning" size="sm">作者隐藏</Badge>
-                                    <Badge v-if="c.authorDeleted" tone="neutral" size="sm">作者自删</Badge>
-                                </div>
-                                <p class="admin-row__body">{{ c.body ?? "（评论已被评论作者自行删除）" }}</p>
-                                <div v-if="c.adminRemoveReason" class="admin-row__meta">下架原因：{{ c.adminRemoveReason }}</div>
-                            </div>
-                            <div class="admin-row__ops">
-                                <Button
-                                    v-if="!c.adminRemoved"
-                                    variant="danger"
-                                    size="sm"
-                                    @click="openRemoveDialog('comment', c.id, c.id)"
-                                >
-                                    {{ t("admin.removeComment") }}
-                                </Button>
-                                <Button
-                                    v-else
-                                    variant="secondary"
-                                    size="sm"
-                                    @click="restoreComment(c.id)"
-                                >
-                                    {{ t("admin.restoreComment") }}
-                                </Button>
-                            </div>
-                        </li>
-                    </ul>
+            <!-- 评论治理（B1：支持列表筛选、预览、下架与恢复） -->
+            <div v-else-if="activeTab === 'comments'" class="admin-section">
+                <div class="admin-toolbar">
+                    <Input v-model="commentFilterQ" placeholder="按评论正文/ID/作品/作者检索…" @keydown.enter="loadTab" />
+                    <Select v-model="commentFilterStatus" :options="commentStatusOptions" />
+                    <Button variant="secondary" size="sm" @click="loadTab">{{ t("common.search") }}</Button>
                 </div>
-
-                <!-- 不可变审计日志 -->
-                <div v-else class="admin-section">
-                    <p v-if="loading">{{ t("common.loading") }}</p>
-                    <EmptyState v-else-if="auditLogs.length === 0" :title="t('common.empty')" />
-                    <ul v-else class="admin-list">
-                        <li v-for="log in auditLogs" :key="log.id" class="admin-row">
-                            <div class="admin-row__main">
-                                <div class="admin-row__head">
-                                    <Badge tone="neutral" size="sm">{{ log.action }}</Badge>
-                                    <span>目标 {{ log.targetType }}:{{ log.targetId }}</span>
-                                </div>
-                                <div class="admin-row__meta tabular-nums">
-                                    操作者 #{{ log.actorUserId }} · {{ log.createdAt.slice(0, 19).replace("T", " ") }} · {{ JSON.stringify(log.params) }}
-                                </div>
+                <p v-if="loading">{{ t("common.loading") }}</p>
+                <EmptyState v-else-if="adminComments.length === 0" :title="t('common.empty')" />
+                <ul v-else class="admin-list">
+                    <li v-for="c in adminComments" :key="c.id" class="admin-row">
+                        <div class="admin-row__main">
+                            <div class="admin-row__head">
+                                <span>{{ c.author?.displayName ?? "已自删用户" }} · {{ c.workTitle ?? c.workId }}</span>
+                                <Badge v-if="c.adminRemoved" tone="danger" size="sm">已下架</Badge>
+                                <Badge v-if="c.workAuthorHidden" tone="warning" size="sm">作者隐藏</Badge>
+                                <Badge v-if="c.authorDeleted" tone="neutral" size="sm">作者自删</Badge>
                             </div>
-                        </li>
-                    </ul>
-                </div>
+                            <p class="admin-row__body">{{ c.body ?? "（评论已被评论作者自行删除）" }}</p>
+                            <div v-if="c.adminRemoveReason" class="admin-row__meta">下架原因：{{ c.adminRemoveReason }}</div>
+                        </div>
+                        <div class="admin-row__ops">
+                            <Button
+                                v-if="!c.adminRemoved"
+                                variant="danger"
+                                size="sm"
+                                @click="openRemoveDialog('comment', c.id, c.id)"
+                            >
+                                {{ t("admin.removeComment") }}
+                            </Button>
+                            <Button
+                                v-else
+                                variant="secondary"
+                                size="sm"
+                                @click="restoreComment(c.id)"
+                            >
+                                {{ t("admin.restoreComment") }}
+                            </Button>
+                        </div>
+                    </li>
+                </ul>
+            </div>
 
-                <!-- 挡页面：网页表单，官方站是给访客看的网页，填下架原因再确认的表单居中挡页面 -->
-                <ModalDialog
-                    :open="reasonDialogOpen"
-                    size="sm"
-                    :title="reasonTarget?.kind === 'work' ? t('admin.removeWork') : t('admin.removeComment')"
-                    :busy="submitting"
-                    :close-on-overlay="false"
-                    :dirty="reasonInput !== ''"
-                    @update:open="reasonDialogOpen = $event"
-                >
-                    <Textarea v-model="reasonInput" :placeholder="t('admin.reasonPlaceholder')" :rows="3" />
-                    <template #footer="{cancel}">
-                        <Button variant="ghost" @click="cancel">{{ t("common.cancel") }}</Button>
-                        <Button variant="danger" :disabled="submitting" @click="confirmRemove">{{ t("common.confirm") }}</Button>
-                    </template>
-                </ModalDialog>
-            </template>
-        </section>
-    </AppShell>
+            <!-- 不可变审计日志 -->
+            <div v-else class="admin-section">
+                <p v-if="loading">{{ t("common.loading") }}</p>
+                <EmptyState v-else-if="auditLogs.length === 0" :title="t('common.empty')" />
+                <ul v-else class="admin-list">
+                    <li v-for="log in auditLogs" :key="log.id" class="admin-row">
+                        <div class="admin-row__main">
+                            <div class="admin-row__head">
+                                <Badge tone="neutral" size="sm">{{ log.action }}</Badge>
+                                <span>目标 {{ log.targetType }}:{{ log.targetId }}</span>
+                            </div>
+                            <div class="admin-row__meta tabular-nums">
+                                操作者 #{{ log.actorUserId }} · {{ log.createdAt.slice(0, 19).replace("T", " ") }} · {{ JSON.stringify(log.params) }}
+                            </div>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- 挡页面：网页表单，官方站是给访客看的网页，填下架原因再确认的表单居中挡页面 -->
+            <ModalDialog
+                :open="reasonDialogOpen"
+                size="sm"
+                :title="reasonTarget?.kind === 'work' ? t('admin.removeWork') : t('admin.removeComment')"
+                :busy="submitting"
+                :close-on-overlay="false"
+                :dirty="reasonInput !== ''"
+                @update:open="reasonDialogOpen = $event"
+            >
+                <Textarea v-model="reasonInput" :placeholder="t('admin.reasonPlaceholder')" :rows="3" />
+                <template #footer="{cancel}">
+                    <Button variant="ghost" @click="cancel">{{ t("common.cancel") }}</Button>
+                    <Button variant="danger" :disabled="submitting" @click="confirmRemove">{{ t("common.confirm") }}</Button>
+                </template>
+            </ModalDialog>
+        </template>
+    </section>
 </template>
 
 <style scoped>

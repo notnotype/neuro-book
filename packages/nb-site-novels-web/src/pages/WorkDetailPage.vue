@@ -14,7 +14,6 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
-import AppShell from "../components/AppShell.vue";
 import CommentThreadList from "../components/CommentThreadList.vue";
 import WorkCover from "../components/WorkCover.vue";
 import {consumePendingCommentDraft, readReadingPosition, savePendingCommentDraft} from "../host/storage";
@@ -316,279 +315,277 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <AppShell>
-        <section class="nd-main">
-            <!-- 固定 36px 顶行导航轨：public 留空、unlisted 原地显示徽标，0px 垂直位移 -->
-            <div class="nd-subrail">
-                <RouterLink to="/" class="nd-back-link">
-                    <span class="i-lucide-arrow-left nd-back-icon" aria-hidden="true" />
-                    <span>{{ t("brand.library") }}</span>
-                </RouterLink>
-                <div class="nd-subrail__slot">
-                    <Badge
-                        v-if="work?.visibility === 'unlisted'"
-                        size="sm"
-                        variant="outline"
-                        tone="warning"
-                        icon-class="i-lucide-link-2"
-                        :title="t('work.unlistedBanner')"
-                    >
-                        仅凭链接可见
-                    </Badge>
-                    <Badge
-                        v-else-if="work && work.visibility !== 'public'"
-                        size="sm"
-                        variant="outline"
-                        :tone="work.visibility === 'removed' ? 'danger' : 'neutral'"
-                    >
-                        {{ t(`visibility.${work.visibility}` as const) }}
-                    </Badge>
-                </div>
-            </div>
-
-            <div v-if="loading" class="nd-state-panel">
-                <span class="nd-loading-text">{{ t("common.loading") }}</span>
-            </div>
-
-            <div v-else-if="errorMsg || !work" class="nd-state-panel">
-                <EmptyState
-                    icon-class="i-lucide-book-x"
-                    :title="errorMsg || t('errors.not_found')"
-                    description="该作品可能未公开、已删除或分享链接已重置。"
+    <section class="nd-main">
+        <!-- 固定 36px 顶行导航轨：public 留空、unlisted 原地显示徽标，0px 垂直位移 -->
+        <div class="nd-subrail">
+            <RouterLink to="/" class="nd-back-link">
+                <span class="i-lucide-arrow-left nd-back-icon" aria-hidden="true" />
+                <span>{{ t("brand.library") }}</span>
+            </RouterLink>
+            <div class="nd-subrail__slot">
+                <Badge
+                    v-if="work?.visibility === 'unlisted'"
+                    size="sm"
+                    variant="outline"
+                    tone="warning"
+                    icon-class="i-lucide-link-2"
+                    :title="t('work.unlistedBanner')"
                 >
-                    <template #action>
-                        <Button variant="primary" size="sm" @click="router.push('/')">{{ t("brand.library") }}</Button>
-                    </template>
-                </EmptyState>
+                    仅凭链接可见
+                </Badge>
+                <Badge
+                    v-else-if="work && work.visibility !== 'public'"
+                    size="sm"
+                    variant="outline"
+                    :tone="work.visibility === 'removed' ? 'danger' : 'neutral'"
+                >
+                    {{ t(`visibility.${work.visibility}` as const) }}
+                </Badge>
             </div>
+        </div>
 
-            <template v-else>
-                <!-- 作品头区（对齐 t05 R1：桌面左封右双行网格，390px 左封右元信息横排 + 下满宽简介动作） -->
-                <header class="nd-hero" aria-label="作品信息">
-                    <div class="nd-cover-slot">
-                        <WorkCover
-                            :title="work.title"
-                            :author-name="work.author.displayName"
-                            :cover-url="work.coverUrl"
-                            :theme-color="work.themeColor"
-                            size="lg"
-                            class="nd-cover"
-                        />
+        <div v-if="loading" class="nd-state-panel">
+            <span class="nd-loading-text">{{ t("common.loading") }}</span>
+        </div>
+
+        <div v-else-if="errorMsg || !work" class="nd-state-panel">
+            <EmptyState
+                icon-class="i-lucide-book-x"
+                :title="errorMsg || t('errors.not_found')"
+                description="该作品可能未公开、已删除或分享链接已重置。"
+            >
+                <template #action>
+                    <Button variant="primary" size="sm" @click="router.push('/')">{{ t("brand.library") }}</Button>
+                </template>
+            </EmptyState>
+        </div>
+
+        <template v-else>
+            <!-- 作品头区（对齐 t05 R1：桌面左封右双行网格，390px 左封右元信息横排 + 下满宽简介动作） -->
+            <header class="nd-hero" aria-label="作品信息">
+                <div class="nd-cover-slot">
+                    <WorkCover
+                        :title="work.title"
+                        :author-name="work.author.displayName"
+                        :cover-url="work.coverUrl"
+                        :theme-color="work.themeColor"
+                        size="lg"
+                        class="nd-cover"
+                    />
+                </div>
+
+                <div class="nd-head-meta">
+                    <div class="nd-title-group">
+                        <h1 class="nd-title">{{ work.title }}</h1>
+                        <p v-if="work.subtitle" class="nd-subtitle">{{ work.subtitle }}</p>
                     </div>
 
-                    <div class="nd-head-meta">
-                        <div class="nd-title-group">
-                            <h1 class="nd-title">{{ work.title }}</h1>
-                            <p v-if="work.subtitle" class="nd-subtitle">{{ work.subtitle }}</p>
-                        </div>
-
-                        <div class="nd-byline">
-                            <span class="nd-author-label">{{ work.author.displayName }}</span>
-                            <Badge
-                                size="sm"
-                                variant="outline"
-                                tone="neutral"
-                                :icon-class="aiIcon(work.aiDisclosure)"
-                            >
-                                {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
-                            </Badge>
-                        </div>
-
-                        <div class="nd-stats">
-                            <Badge size="sm" variant="soft" :tone="serialTone(work.serialStatus)" dot>
-                                {{ t(`serialStatus.${work.serialStatus}` as const) }}
-                            </Badge>
-                            <span class="nd-stat">{{ work.publishedChapterCount }} 章</span>
-                            <span class="nd-dot" aria-hidden="true">·</span>
-                            <span class="nd-stat">{{ formatWordCount(work.wordCount) }}</span>
-                            <span class="nd-dot" aria-hidden="true">·</span>
-                            <span class="nd-stat">{{ work.updatedAt.slice(0, 10) }} 更新</span>
-                        </div>
+                    <div class="nd-byline">
+                        <span class="nd-author-label">{{ work.author.displayName }}</span>
+                        <Badge
+                            size="sm"
+                            variant="outline"
+                            tone="neutral"
+                            :icon-class="aiIcon(work.aiDisclosure)"
+                        >
+                            {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
+                        </Badge>
                     </div>
 
-                    <div class="nd-head-body">
-                        <p class="nd-synopsis">{{ work.synopsis || t("work.synopsisEmpty") }}</p>
+                    <div class="nd-stats">
+                        <Badge size="sm" variant="soft" :tone="serialTone(work.serialStatus)" dot>
+                            {{ t(`serialStatus.${work.serialStatus}` as const) }}
+                        </Badge>
+                        <span class="nd-stat">{{ work.publishedChapterCount }} 章</span>
+                        <span class="nd-dot" aria-hidden="true">·</span>
+                        <span class="nd-stat">{{ formatWordCount(work.wordCount) }}</span>
+                        <span class="nd-dot" aria-hidden="true">·</span>
+                        <span class="nd-stat">{{ work.updatedAt.slice(0, 10) }} 更新</span>
+                    </div>
+                </div>
 
-                        <div v-if="work.tags.length > 0" class="nd-tags" aria-label="标签">
+                <div class="nd-head-body">
+                    <p class="nd-synopsis">{{ work.synopsis || t("work.synopsisEmpty") }}</p>
+
+                    <div v-if="work.tags.length > 0" class="nd-tags" aria-label="标签">
+                        <RouterLink
+                            v-for="tag in work.tags"
+                            :key="tag"
+                            :to="{path: '/', query: {tag}}"
+                            class="nd-tag"
+                        >
+                            {{ tag }}
+                        </RouterLink>
+                    </div>
+
+                    <div class="nd-actions">
+                        <Button
+                            v-if="resumeChapter || firstReadableChapter"
+                            variant="primary"
+                            size="md"
+                            icon-class="i-lucide-book-open"
+                            data-work-start-reading
+                            @click="router.push(novelsPagePath.chapter(work.id, (resumeChapter ?? firstReadableChapter)!.id))"
+                        >
+                            {{ resumeChapter ? t("work.continueReading") : t("work.startReading") }}
+                        </Button>
+                        <Button
+                            v-if="canCopyShareLink"
+                            variant="secondary"
+                            size="md"
+                            :icon-class="copiedLink ? 'i-lucide-check' : 'i-lucide-link-2'"
+                            @click="copyShareLink"
+                        >
+                            {{ copiedLink ? "已复制链接" : "复制链接" }}
+                        </Button>
+                        <Button
+                            v-if="isAuthor"
+                            variant="ghost"
+                            size="md"
+                            icon-class="i-lucide-pen-line"
+                            @click="router.push(`/studio/works/${encodeURIComponent(work.id)}`)"
+                        >
+                            {{ t("work.enterStudio") }}
+                        </Button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- 下部内容面板：Tabs 切换目录与作品评论 -->
+            <section class="nd-content-panel">
+                <div class="nd-tabs-bar">
+                    <Tabs v-model="activeTab" :items="tabs" aria-label="作品目录与评论" />
+                </div>
+
+                <!-- 目录面板 -->
+                <div v-if="activeTab === 'toc'" class="nd-toc" role="tabpanel">
+                    <div v-if="tocError && publishedChapters.length === 0" class="nd-toc-empty">
+                        <EmptyState icon-class="i-lucide-circle-alert" title="目录加载失败" :description="tocError">
+                            <template #action>
+                                <Button variant="secondary" size="sm" @click="loadWork">
+                                    {{ t("common.retry") }}
+                                </Button>
+                            </template>
+                        </EmptyState>
+                    </div>
+                    <div v-else-if="publishedChapters.length === 0" class="nd-toc-empty">
+                        <EmptyState icon-class="i-lucide-book-open" :title="t('work.noChapters')" />
+                    </div>
+
+                    <template v-else>
+                        <div class="nd-toc-toolbar">
                             <RouterLink
-                                v-for="tag in work.tags"
-                                :key="tag"
-                                :to="{path: '/', query: {tag}}"
-                                class="nd-tag"
+                                v-if="latestChapter"
+                                :to="novelsPagePath.chapter(work.id, latestChapter.id)"
+                                class="nd-latest-link"
                             >
-                                {{ tag }}
+                                <span class="nd-latest-tag">最新</span>
+                                <span class="nd-latest-title">{{ latestChapter.title }}</span>
+                                <span v-if="latestChapter.publishedAt" class="nd-latest-time">
+                                    {{ latestChapter.publishedAt.slice(0, 10) }}
+                                </span>
                             </RouterLink>
-                        </div>
 
-                        <div class="nd-actions">
-                            <Button
-                                v-if="resumeChapter || firstReadableChapter"
-                                variant="primary"
-                                size="md"
-                                icon-class="i-lucide-book-open"
-                                data-work-start-reading
-                                @click="router.push(novelsPagePath.chapter(work.id, (resumeChapter ?? firstReadableChapter)!.id))"
-                            >
-                                {{ resumeChapter ? t("work.continueReading") : t("work.startReading") }}
-                            </Button>
-                            <Button
-                                v-if="canCopyShareLink"
-                                variant="secondary"
-                                size="md"
-                                :icon-class="copiedLink ? 'i-lucide-check' : 'i-lucide-link-2'"
-                                @click="copyShareLink"
-                            >
-                                {{ copiedLink ? "已复制链接" : "复制链接" }}
-                            </Button>
-                            <Button
-                                v-if="isAuthor"
-                                variant="ghost"
-                                size="md"
-                                icon-class="i-lucide-pen-line"
-                                @click="router.push(`/studio/works/${encodeURIComponent(work.id)}`)"
-                            >
-                                {{ t("work.enterStudio") }}
-                            </Button>
-                        </div>
-                    </div>
-                </header>
-
-                <!-- 下部内容面板：Tabs 切换目录与作品评论 -->
-                <section class="nd-content-panel">
-                    <div class="nd-tabs-bar">
-                        <Tabs v-model="activeTab" :items="tabs" aria-label="作品目录与评论" />
-                    </div>
-
-                    <!-- 目录面板 -->
-                    <div v-if="activeTab === 'toc'" class="nd-toc" role="tabpanel">
-                        <div v-if="tocError && publishedChapters.length === 0" class="nd-toc-empty">
-                            <EmptyState icon-class="i-lucide-circle-alert" title="目录加载失败" :description="tocError">
-                                <template #action>
-                                    <Button variant="secondary" size="sm" @click="loadWork">
-                                        {{ t("common.retry") }}
-                                    </Button>
-                                </template>
-                            </EmptyState>
-                        </div>
-                        <div v-else-if="publishedChapters.length === 0" class="nd-toc-empty">
-                            <EmptyState icon-class="i-lucide-book-open" :title="t('work.noChapters')" />
-                        </div>
-
-                        <template v-else>
-                            <div class="nd-toc-toolbar">
-                                <RouterLink
-                                    v-if="latestChapter"
-                                    :to="novelsPagePath.chapter(work.id, latestChapter.id)"
-                                    class="nd-latest-link"
+                            <div class="nd-toc-controls">
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    :icon-class="reversed ? 'i-lucide-arrow-up-narrow-wide' : 'i-lucide-arrow-down-narrow-wide'"
+                                    @click="reversed = !reversed"
                                 >
-                                    <span class="nd-latest-tag">最新</span>
-                                    <span class="nd-latest-title">{{ latestChapter.title }}</span>
-                                    <span v-if="latestChapter.publishedAt" class="nd-latest-time">
-                                        {{ latestChapter.publishedAt.slice(0, 10) }}
-                                    </span>
-                                </RouterLink>
-
-                                <div class="nd-toc-controls">
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        :icon-class="reversed ? 'i-lucide-arrow-up-narrow-wide' : 'i-lucide-arrow-down-narrow-wide'"
-                                        @click="reversed = !reversed"
-                                    >
-                                        {{ reversed ? "倒序" : "正序" }}
-                                    </Button>
-                                    <Button
-                                        v-if="orderedVolumes.length >= 2"
-                                        variant="ghost"
-                                        size="sm"
-                                        @click="toggleAllVolumes"
-                                    >
-                                        {{ allExpanded ? "全部收起" : "全部展开" }}
-                                    </Button>
-                                </div>
+                                    {{ reversed ? "倒序" : "正序" }}
+                                </Button>
+                                <Button
+                                    v-if="orderedVolumes.length >= 2"
+                                    variant="ghost"
+                                    size="sm"
+                                    @click="toggleAllVolumes"
+                                >
+                                    {{ allExpanded ? "全部收起" : "全部展开" }}
+                                </Button>
                             </div>
+                        </div>
 
-                            <div class="nd-volumes">
-                                <div v-for="vol in orderedVolumes" :key="vol.key" class="nd-volume">
-                                    <Collapsible
-                                        :open="openVolumes[vol.key] !== false"
-                                        @update:open="setVolumeOpen(vol.key, $event)"
-                                    >
-                                        <template #trigger>
-                                            <button type="button" class="nd-volume-head">
-                                                <span
-                                                    class="i-lucide-chevron-right nd-volume-chevron"
-                                                    :class="{'is-open': openVolumes[vol.key] !== false}"
-                                                    aria-hidden="true"
-                                                />
-                                                <span class="nd-volume-title">{{ vol.title }}</span>
-                                                <span class="nd-volume-meta">共 {{ vol.chapters.length }} 章</span>
-                                            </button>
-                                        </template>
+                        <div class="nd-volumes">
+                            <div v-for="vol in orderedVolumes" :key="vol.key" class="nd-volume">
+                                <Collapsible
+                                    :open="openVolumes[vol.key] !== false"
+                                    @update:open="setVolumeOpen(vol.key, $event)"
+                                >
+                                    <template #trigger>
+                                        <button type="button" class="nd-volume-head">
+                                            <span
+                                                class="i-lucide-chevron-right nd-volume-chevron"
+                                                :class="{'is-open': openVolumes[vol.key] !== false}"
+                                                aria-hidden="true"
+                                            />
+                                            <span class="nd-volume-title">{{ vol.title }}</span>
+                                            <span class="nd-volume-meta">共 {{ vol.chapters.length }} 章</span>
+                                        </button>
+                                    </template>
 
-                                        <div class="nd-chapter-grid">
-                                            <RouterLink
-                                                v-for="ch in vol.chapters"
-                                                :key="ch.id"
-                                                :to="novelsPagePath.chapter(work.id, ch.id)"
-                                                class="nd-chapter-row"
-                                            >
-                                                <span class="nd-chapter-left">
-                                                    <Badge
-                                                        v-if="ch.kind !== 'chapter'"
-                                                        size="sm"
-                                                        variant="outline"
-                                                        tone="neutral"
-                                                        class="nd-kind-badge"
-                                                    >
-                                                        {{ t(`chapterKind.${ch.kind}` as const) }}
-                                                    </Badge>
-                                                    <span class="nd-chapter-title">{{ ch.title }}</span>
+                                    <div class="nd-chapter-grid">
+                                        <RouterLink
+                                            v-for="ch in vol.chapters"
+                                            :key="ch.id"
+                                            :to="novelsPagePath.chapter(work.id, ch.id)"
+                                            class="nd-chapter-row"
+                                        >
+                                            <span class="nd-chapter-left">
+                                                <Badge
+                                                    v-if="ch.kind !== 'chapter'"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    tone="neutral"
+                                                    class="nd-kind-badge"
+                                                >
+                                                    {{ t(`chapterKind.${ch.kind}` as const) }}
+                                                </Badge>
+                                                <span class="nd-chapter-title">{{ ch.title }}</span>
+                                            </span>
+                                            <span class="nd-chapter-right">
+                                                <span class="nd-chapter-words">{{ ch.wordCount.toLocaleString("zh-CN") }} 字</span>
+                                                <span v-if="ch.publishedAt" class="nd-chapter-date">
+                                                    {{ ch.publishedAt.slice(5, 10) }}
                                                 </span>
-                                                <span class="nd-chapter-right">
-                                                    <span class="nd-chapter-words">{{ ch.wordCount.toLocaleString("zh-CN") }} 字</span>
-                                                    <span v-if="ch.publishedAt" class="nd-chapter-date">
-                                                        {{ ch.publishedAt.slice(5, 10) }}
-                                                    </span>
-                                                </span>
-                                            </RouterLink>
-                                        </div>
-                                    </Collapsible>
-                                </div>
+                                            </span>
+                                        </RouterLink>
+                                    </div>
+                                </Collapsible>
                             </div>
-                        </template>
-                    </div>
+                        </div>
+                    </template>
+                </div>
 
-                    <!-- 作品评论面板 -->
-                    <div v-else class="nd-comments" role="tabpanel">
-                        <CommentThreadList
-                            v-model:draft-value="commentDraft"
-                            :threads="comments"
-                            :total="commentsTotal"
-                            :next-cursor="commentsCursor"
-                            :loading="commentsLoading"
-                            :loading-more="commentsLoadingMore"
-                            :comments-enabled="work.commentsEnabled"
-                            :work-author-id="work.author.id"
-                            :submitting="commentSubmitting"
-                            :status-message="commentStatus"
-                            :status-tone="commentStatusTone"
-                            :list-error="commentsError"
-                            @submit-thread="submitWorkComment"
-                            @submit-reply="submitWorkReply"
-                            @load-more="reloadComments(true)"
-                            @retry-list="reloadComments(false)"
-                            @delete-comment="handleDeleteComment"
-                            @toggle-pin="handleTogglePin"
-                            @hide-comment="handleHideComment"
-                            @admin-remove="handleAdminRemove"
-                            @login-with-draft="handleLoginWithDraft"
-                        />
-                    </div>
-                </section>
-            </template>
-        </section>
-    </AppShell>
+                <!-- 作品评论面板 -->
+                <div v-else class="nd-comments" role="tabpanel">
+                    <CommentThreadList
+                        v-model:draft-value="commentDraft"
+                        :threads="comments"
+                        :total="commentsTotal"
+                        :next-cursor="commentsCursor"
+                        :loading="commentsLoading"
+                        :loading-more="commentsLoadingMore"
+                        :comments-enabled="work.commentsEnabled"
+                        :work-author-id="work.author.id"
+                        :submitting="commentSubmitting"
+                        :status-message="commentStatus"
+                        :status-tone="commentStatusTone"
+                        :list-error="commentsError"
+                        @submit-thread="submitWorkComment"
+                        @submit-reply="submitWorkReply"
+                        @load-more="reloadComments(true)"
+                        @retry-list="reloadComments(false)"
+                        @delete-comment="handleDeleteComment"
+                        @toggle-pin="handleTogglePin"
+                        @hide-comment="handleHideComment"
+                        @admin-remove="handleAdminRemove"
+                        @login-with-draft="handleLoginWithDraft"
+                    />
+                </div>
+            </section>
+        </template>
+    </section>
 </template>
 
 <style scoped>

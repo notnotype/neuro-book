@@ -2,9 +2,12 @@
     "brand": {
         "name": "NeuroBook Novels",
         "short": "小说站",
+        "suffix": "小说",
+        "home": "首页",
+        "write": "写作",
         "library": "书库",
         "studio": "创作中心",
-        "admin": "站点治理",
+        "admin": "管理",
         "login": "登录",
         "logout": "退出登录",
         "accountCenter": "账号中心",
@@ -14,6 +17,11 @@
         "appearanceSystem": "跟随系统",
         "appearanceLight": "浅色",
         "appearanceDark": "深色"
+    },
+    "header": {
+        "nav": "主导航",
+        "search": "搜索作品",
+        "accountMenu": "账号菜单：{{name}}"
     },
     "common": {
         "loading": "正在加载…",

@@ -28,7 +28,7 @@ const ENTRY_GZIP_LIMIT = 90 * 1024;
  */
 const fromPackage = (...names: readonly string[]): RegExp => new RegExp(`(?:^|/)node_modules/(?:.+/node_modules/)?(?:${names.join("|")})/`, "u");
 /** 必然在入口里的两样：先确认按来源认得出，免得“不在入口里”那几条因为读不到来源而空过。 */
-const ENTRY_PROBES: readonly RegExp[] = [fromPackage("vue-router"), /\/nb-ui\/src\/components\/[^/]+\/Button\.vue$/u];
+const ENTRY_PROBES: readonly RegExp[] = [fromPackage("vue-router"), /\/nb-ui\/src\/components\/[^/]+\/Progress\.vue$/u];
 /** 访客入口不该带的：账号菜单与它的下拉菜单、对话框。 */
 const POPUP_SOURCES: readonly RegExp[] = [
     new RegExp(`${fromPackage("reka-ui").source}dist/(?:Dialog|AlertDialog|Menu|DropdownMenu)/`, "u"),
@@ -37,8 +37,9 @@ const POPUP_SOURCES: readonly RegExp[] = [
 ];
 /** 浏览器只从合同包的 `./constants` 取常量（`tests/design-guards.test.ts`），产物里不该有 TypeBox 的运行时。 */
 const TYPEBOX_SOURCE = fromPackage("typebox");
-/** 首页按需加载；清单里的键相对 Vite 的根 `src/`。 */
+/** 清单里的键相对 Vite 的根 `src/`。首页与站点版式都按需加载。 */
 const HOME_SOURCE = "pages/LibraryPage.vue";
+const LAYOUT_SOURCE = "layouts/SiteLayout.vue";
 
 /** Vite 清单（`.vite/manifest.json`）里一个块的样子：`imports` 是别的块在清单里的键。 */
 interface ManifestChunk {
@@ -75,9 +76,9 @@ async function manifest(): Promise<Readonly<Record<string, ManifestChunk>>> {
     return JSON.parse(await readFile(join(outDir, ".vite", "manifest.json"), "utf8")) as Record<string, ManifestChunk>;
 }
 
-/** 入口与它静态导入能到的全部块：浏览器一起下载的那些。 */
-function entryClosure(chunks: Readonly<Record<string, ManifestChunk>>): Set<string> {
-    const pending = Object.entries(chunks).filter(([, chunk]) => chunk.isEntry === true).map(([key]) => key);
+/** 从这些块出发、顺着静态导入能到的全部块：浏览器一起下载的那些。 */
+function closure(chunks: Readonly<Record<string, ManifestChunk>>, from: readonly string[]): Set<string> {
+    const pending = [...from];
     const seen = new Set<string>();
     while (pending.length > 0) {
         const key = pending.pop()!;
@@ -86,6 +87,10 @@ function entryClosure(chunks: Readonly<Record<string, ManifestChunk>>): Set<stri
         pending.push(...(chunks[key]?.imports ?? []));
     }
     return seen;
+}
+
+function entryClosure(chunks: Readonly<Record<string, ManifestChunk>>): Set<string> {
+    return closure(chunks, Object.entries(chunks).filter(([, chunk]) => chunk.isEntry === true).map(([key]) => key));
 }
 
 /** gzip 之后的大小。去掉 `--sourcemap` 加在末尾的那行注释，与线上的产物一样大。 */
@@ -119,12 +124,18 @@ describe("vite build", () => {
         expect(css.includes(".nb-site-page-leave-active")).toBe(true);
     });
 
-    test("首页按需加载；访客入口不带账号菜单、对话框与 TypeBox", async () => {
+    test("版式与首页按需加载；访客下载的入口与版式不带账号菜单与对话框，哪个块都不带 TypeBox", async () => {
         const chunks = await manifest();
-        expect(chunks[HOME_SOURCE]?.isDynamicEntry).toBe(true);
-        const entrySources = (await Promise.all([...entryClosure(chunks)].map((key) => sourcesOf(chunks[key]!.file)))).flat();
+        const sourcesIn = async (keys: Iterable<string>): Promise<string[]> => (await Promise.all([...keys].map((key) => sourcesOf(chunks[key]!.file)))).flat();
+        const popups = (sources: readonly string[]): string[] => sources.filter((source) => POPUP_SOURCES.some((pattern) => pattern.test(source)));
+        for (const key of [HOME_SOURCE, LAYOUT_SOURCE]) expect({key, lazy: chunks[key]?.isDynamicEntry}).toEqual({key, lazy: true});
+        const entrySources = await sourcesIn(entryClosure(chunks));
         for (const probe of ENTRY_PROBES) expect({probe: probe.source, found: entrySources.some((source) => probe.test(source))}).toEqual({probe: probe.source, found: true});
-        expect(entrySources.filter((source) => POPUP_SOURCES.some((pattern) => pattern.test(source)))).toEqual([]);
+        expect(popups(entrySources)).toEqual([]);
+        // 版式是每个访客都要下载的第二批：账号菜单只在登录后另行加载（`layouts/user-menu.ts`）。
+        const layoutSources = await sourcesIn(closure(chunks, [LAYOUT_SOURCE]));
+        expect(layoutSources.some((source) => /\/nb-site-shell\/src\/shell\/SiteTopBar\.vue$/u.test(source))).toBe(true);
+        expect(popups(layoutSources)).toEqual([]);
         const withTypebox: string[] = [];
         for (const file of await assetsOf(".js")) if ((await sourcesOf(file)).some((source) => TYPEBOX_SOURCE.test(source))) withTypebox.push(file);
         expect(withTypebox).toEqual([]);
