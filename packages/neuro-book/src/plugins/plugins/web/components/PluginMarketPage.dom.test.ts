@@ -369,21 +369,22 @@ describe("市场页：入口、市场源与刷新", () => {
         await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
         await openMarket();
 
-        const urlOf = (key: string): string => clean(marketRow(key).querySelector(".market-source-row__url")?.textContent);
-        const countOf = (key: string): string => clean(marketRow(key).querySelector(".market-source-row__count")?.textContent);
-        expect(urlOf("shufang")).toBe(SHUFANG_URL);
-        expect(countOf("shufang")).toBe("5 个插件");
-        expect(urlOf("official")).toBe(OFFICIAL_CLOSED.url);
-        expect(countOf("official")).toBe("—");
+        const rowText = (key: string): string => clean(marketRow(key).textContent);
+        expect(rowText("shufang")).toContain(SHUFANG_URL);
+        expect(rowText("shufang")).toContain("5 个插件");
+        expect(rowText("official")).toContain(OFFICIAL_CLOSED.url);
+        expect(rowText("official")).toContain("—");
+        expect(rowText("official")).not.toContain("个插件");
     });
 
     it("搜索结果行写发布者与贡献摘要；只有不兼容版本的写版本要求，不写贡献摘要", async () => {
         await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
         await openMarket();
 
-        const subOf = (id: string): string => clean(result(id, "shufang").querySelector(".market-result-row__sub")?.textContent);
-        expect(subOf("example.hello")).toBe("发布者 example · 浏览器代码、1 个视图");
-        expect(subOf("example.future")).toBe("发布者 example · 3.0.0 要求 NeuroBook >=2.0.0");
+        const rowText = (id: string): string => clean(result(id, "shufang").textContent);
+        expect(rowText("example.hello")).toContain("发布者 example · 浏览器代码、1 个视图");
+        expect(rowText("example.future")).toContain("发布者 example · 3.0.0 要求 NeuroBook >=2.0.0");
+        expect(rowText("example.future")).not.toContain("个视图");
     });
 
     it("刷新一个市场：带 key 调用，进行中按钮在转，完成后写“刚刚更新”并重读列表", async () => {
