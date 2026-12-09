@@ -48,6 +48,6 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 ## 下一步
 
 1. 等开发者答第 3 轮评审板（`nbdev answers w00053 t11 review --json`），把决定按编号写进本 README；定稿后把第 3 轮的直接修（已发送记完整时间、退回原因改字不清、术语统一、`SettingsRow` 关恢复默认等）与六条库缺口里要做的开 Task。
-2. 3. 定稿后把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
-4. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
-5. 实施计划（`implementation-planning`），应用、官方站两边分片。
+2. 定稿后把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
+3. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
+4. 实施计划（`implementation-planning`），应用、官方站两边分片。
