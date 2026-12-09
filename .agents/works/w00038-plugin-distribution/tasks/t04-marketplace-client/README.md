@@ -30,8 +30,9 @@ updated: 2026-12-08
   - `e8c62068b` 搜索与市场合同：16 处变异检查。
 - 合同：registry 升到 9（`notices`、`ackNotice`、事件 `noticesChanged`）；新增 `nbook.plugins/markets` 版本 1；服务键 `pluginMarketsKey`（id `nbook.plugins/market-search`）。
 - 已知：Spec 说写方法“只允许插件所有者”。本机单用户、没开认证时，所有者就是本机访问者；按角色拦截要等认证做了才有。现有的安装、启停也是这样，不是本 Task 引入的。
-- 切片 5（插件页的市场）等设计评审定稿。市场方法的失败码的界面文字到切片 5 再加（`locales.test.ts` 要求 `errors` 正好对应 registry 的码）。
-- 插件页的市场部分与 t03 切片 7 合在一次设计评审里：评审板在 t03 的 `artifacts/review/`，第 1 轮已发布。
+- 插件页的市场部分与 t03 切片 7 合在一次设计评审里（t03 的 `artifacts/review/`），第 2 轮两栏版定稿（t03 README 决定 4）。
+- 2026-12-09 t04 分支变基到 t03 切片 7 之后（HEAD `d0d85dc9a`）：切片 3、4 的文案与插件页有冲突，主会话按两边都留解开；两栏版插件页补认市场的来源失败码。验证：类型检查通过，`src/cli`、`src/plugins/plugins`、`src/plugin-platform` 与架构测试 580 条（架构测试负载 15 到 19 时超时一次，单独重跑过），dom 88 条。
+- 切片 5 开工：两栏版市场的 `data-*` 约定写在 plan.md 第 9 节；编码子代理在 t04 的 worktree，e2e 子代理在 `.worktree/w00038-t04-e2e` 写 `plugin-marketplace.e2e.ts`。
 
 ## 下一步
 
