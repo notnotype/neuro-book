@@ -1,0 +1,24 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t02-reading-pages",
+    "artifactId": "review",
+    "answerId": "20261209T090452078Z-b7d135d4",
+    "artifactVersion": 1,
+    "contentHash": "cd9245077544f281cbca03bd26f24c3545113cddee36410b8ab73c9d06535973",
+    "submittedAt": "2026-12-09T09:04:46.975Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "work-layout": "a",
+        "mobile-reader-bar": "immersive",
+        "approve-reader-desktop": false
+    },
+    "comments": {
+        "mobile-reader-bar": "这个还可以做得沉浸式一点。抽成可复用组件了吗？这个阅读器的文字展示，我觉得不仅仅要支持 txt 格式，最重要的是要支持我们的的带有方言的 Markdown 格式。以后还可能打算做出有交互式的阅读，例如 html 等等。甚至还可以兼用 epub mdx 等。目前只需要兼容我们的带方言的 Markdown 就行了（好像是可以复用的吧）\n---\n同时这个阅读器的控件要优化一下。例如调整文字、听书（预留）、设置、翻页等要做好。（要哪些工具可以去调研一下）",
+        "approve-reader-desktop": "同上，先去调研一下，然后继续完善"
+    },
+    "note": null
+}
