@@ -227,6 +227,8 @@ export const controlsFixtures: LabFixture[] = [
             {id: "labels", label: "文字选项", input: {props: {options: [{value: "notes", label: "批注"}, {value: "changes", label: "修订"}], size: "sm"}, model: {modelValue: ["notes", "changes"]}}},
             {id: "none", label: "都没按下", input: {props: {options: [{value: "bold", iconClass: "i-lucide-bold", title: "粗体"}, {value: "italic", iconClass: "i-lucide-italic", title: "斜体"}], size: "md"}, model: {modelValue: []}}},
             {id: "vertical", label: "纵向", input: {props: {orientation: "vertical", options: [{value: "a", label: "第一卷"}, {value: "b", label: "第二卷"}, {value: "c", label: "第三卷", disabled: true}], size: "md"}, model: {modelValue: ["a"]}}},
+            // 剧情线这类多选分类：每项带自己的颜色，放不下就换行。
+            {id: "chips", label: "带色胶囊（剧情线）", input: {props: {variant: "chips", size: "sm", options: [{value: "brother", label: "做个好哥哥", color: "#2f63a8"}, {value: "knot", label: "兄妹的心结", color: "#c4553a"}, {value: "corrupt", label: "官方的腐败", color: "#7351a8"}, {value: "kings", label: "双王", color: "#2e7d55"}, {value: "research", label: "彗的研究", color: "#9a6a2f"}, {value: "closed", label: "已完结的线", color: "#4a4f57", disabled: true}]}, model: {modelValue: ["brother", "knot", "research"]}}},
         ],
         subject: nbUiSubject("ToggleGroup"),
     }),
