@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t15-field-compact
-status: active
+status: done
 updated: 2026-12-09
 ---
 
@@ -15,10 +15,15 @@ Field 加小号标签（12 像素、次要色、与控件间距收小）与标�
 
 ## 当前状态
 
-2026-12-09 代码、文档、单测与 Lab 场景已提交在分支 `feat/w00063-t15-field-compact`，待负载降下来后跑 nb-ui 与应用的类型检查和新加的 e2e，过了再合入 master。
+2026-12-09 完成，合入 master。
 
 - `Field` 加 `size`（`sm` 标签 12px、次要色、与控件间距 4px）、`layout="inline"`（标签在左，两列网格按第一条基线对齐，控件与描述包在第二列）与 `labelWidth`（标签列宽）；inline 时不画 `label-extra`。Lab：`Field` 的 small、inline；单测 `field-names.test.ts` 加 inline；e2e：`lab-nb-ui` 加“字段的小号标签与标签在左”。
 
+## 证据
+
+- nb-ui 与应用类型检查过；nb-ui 表单单测 86 条过（新加标签在左一条）。
+- e2e：`lab-nb-ui` 的“字段的小号标签与标签在左”（小号标签 12px、离控件 4px；标签列 40px 加列距 8px，控件从 48px 起，标签落在控件上下沿之间）负载 12 时过。
+
 ## 下一步
 
-跑完验证（`/tmp/run-verify-rest.sh` 与 Lab e2e 队列）后写证据、合入；合入时 `lab-nb-ui.e2e.ts` 末尾与 Lab fixtures 和别的 Task 都在追加，按两边都保留解冲突。
+无。

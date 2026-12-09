@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t18-button-xs-link
-status: active
+status: done
 updated: 2026-12-09
 ---
 
@@ -15,10 +15,14 @@ Button 加 24 像素的 xs 档（与 IconButton、SegmentedControl 的 xs 同高
 
 ## 当前状态
 
-2026-12-09 代码、文档、单测与 Lab 场景已提交在分支 `feat/w00063-t18-button-xs-link`，待负载降下来后跑 nb-ui 与应用的类型检查和新加的 e2e，过了再合入 master。
+2026-12-09 完成，合入 master。
 
 - `Button` 加 `xs` 档（定值 24px，同 `IconButton`、`SegmentedControl` 的 `xs`）与 `accent` 变体（强调色的文字按钮，同 `IconButton` 的 `accent`；Task 名里的“link”没有用，与已有的变体名对齐）。Lab：xs、accent；单测加两条。
 
+## 证据
+
+- nb-ui 与应用类型检查过；`components.test.ts`、`token-consumption.test.ts` 124 条过（新加 xs 与 accent 一条）。
+
 ## 下一步
 
-跑完验证（`/tmp/run-verify-rest.sh` 与 Lab e2e 队列）后写证据、合入；合入时 `lab-nb-ui.e2e.ts` 末尾与 Lab fixtures 和别的 Task 都在追加，按两边都保留解冲突。
+无。
