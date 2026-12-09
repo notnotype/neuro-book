@@ -8,7 +8,7 @@
 
 ## 布局
 
-开关是固定宽高的 inline-flex 圆角轨道，滑块沿水平方向移动。`sm`、`md`、`lg` 分别为 28×16px、36×20px、44×24px；滑块分别为 12px、16px、20px。给了 `label` 时，根是 `<label>`：文字与开关横排、竖直居中，间距 `--space-4`，文字是主文字色，字号跟开关的尺寸：`sm` 是 `--text-xs`（放在紧凑的行里，与旁边的小标签同一档），`md`、`lg` 是 `--text-sm`；`labelPosition` 决定文字在开关前（`start`，例如“暗拍 ◯”放在一行的右端）还是后（`end`，缺省，同 `Checkbox`）。没有 `label` 时只有开关本身。
+开关是固定宽高的 inline-flex 圆角轨道，滑块沿水平方向移动。`sm`、`md`、`lg` 分别为 28×16px、36×20px、44×24px；滑块分别为 12px、16px、20px。给了 `label` 时，根是 `<label>`：文字与开关横排、竖直居中，间距 `--space-4`，文字缺省是主文字色，`labelTone: "secondary"` 时是次要色（`--text-secondary`，和旁边的小标签同一档，同 `Checkbox`），字号跟开关的尺寸：`sm` 是 `--text-xs`（放在紧凑的行里，与旁边的小标签同一档），`md`、`lg` 是 `--text-sm`；`labelPosition` 决定文字在开关前（`start`，例如“暗拍 ◯”放在一行的右端）还是后（`end`，缺省，同 `Checkbox`）。没有 `label` 时只有开关本身。
 
 在 `390×844` 窄屏中尺寸保持不变；需要与文字组合时由父级控制间距和换行，开关自身不提供滚动或折行。
 
@@ -45,6 +45,8 @@ type SwitchProps = {
     label?: string;
     /** 文字在开关前（start）还是后（end）；默认 "end" */
     labelPosition?: "start" | "end";
+    /** 文字的颜色：main 主文字色，secondary 次要色；默认 "main"。没有 label 时不起作用 */
+    labelTone?: "main" | "secondary";
 };
 
 type SwitchEmits = {
