@@ -22,6 +22,24 @@ function labelledName(root: Element, control: Element): string {
 }
 
 describe("字段的名字", () => {
+    it("标签行有操作：根不是 label，输入框的名字只有字段标签、不带操作的字", async () => {
+        const wrapper = mount(Field, {
+            attachTo: document.body,
+            props: {label: "设定变化"},
+            slots: {
+                default: ({inputId}: {inputId: string}) => h("input", {id: inputId}),
+                "label-extra": () => h("button", {type: "button"}, "添加变化"),
+            },
+        });
+        expect(wrapper.element.tagName).toBe("DIV");
+        const input = wrapper.get("input").element as HTMLInputElement;
+        const labels = [...(input.labels ?? [])];
+        expect(labels.map((label) => label.textContent?.trim())).toEqual(["设定变化"]);
+        expect(wrapper.get("[data-nb-field-label-extra] button").text()).toBe("添加变化");
+        expect(labels[0]!.htmlFor).toBe(input.id);
+        wrapper.unmount();
+    });
+
     it("组形态：根不是 label；单选组的名字是字段标签，说明经 aria-describedby 关联", () => {
         const wrapper = mount(Field, {
             attachTo: document.body,
