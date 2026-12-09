@@ -129,6 +129,7 @@ export const controlsFixtures: LabFixture[] = [
             {id: "default", label: "默认", input: {props: {title: "刷新", iconClass: "i-lucide-refresh-cw", size: "md", variant: "default"}}},
             {id: "accent", label: "强调", input: {props: {title: "新建", iconClass: "i-lucide-plus", size: "md", variant: "accent"}}},
             {id: "danger", label: "危险", input: {props: {title: "删除", iconClass: "i-lucide-trash-2", size: "md", variant: "danger"}}},
+            {id: "xs", label: "最小号（24px）", input: {props: {title: "关闭", iconClass: "i-lucide-x", size: "xs", variant: "secondary"}}},
             {id: "small", label: "紧凑", input: {props: {title: "关闭", iconClass: "i-lucide-x", size: "sm", variant: "secondary"}}},
             {id: "primary", label: "主色（窄处只剩图标的主操作）", input: {props: {title: "新建", iconClass: "i-lucide-plus", size: "sm", variant: "primary"}}},
             {id: "primary-disabled", label: "主色禁用", input: {props: {title: "新建", iconClass: "i-lucide-plus", size: "sm", variant: "primary", disabled: true}}},
