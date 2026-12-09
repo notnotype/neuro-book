@@ -162,6 +162,44 @@ plugin-marketplace 的场景（新 Spec 里按这个编号写）：
 
 e2e 交 Sonnet 子代理（同 t03 的第 8 节）：第一段在切片 2 之前写假市场辅助与安装用例，第二段在切片 5 之后写封禁通知与市场界面的断言，用 3.7 的 `data-*`。
 
+第二段改为与切片 5 并行：t04 还没有 `e2e/plugin-marketplace.e2e.ts`，这一段从假官方市场的辅助函数写起，用例先写、先失败，切片 5 合入后再跑。
+
+### 两栏版插件页里市场的 `data-*` 与可观察状态
+
+在 t03 plan.md 第 8 节“两栏版插件页的 `data-*` 与可观察状态”之上追加；t03 那份里的属性照旧。3.7 列的属性名不变，下面写清它们挂在哪里，并补上两栏版新出现的。
+
+左栏：
+- 顶部“市场”一项 `data-plugins-market-entry`，是按钮，选中时 `aria-current="true"`；下面一条分割线，再往下是 t03 的分组。
+- 被封禁的插件：条目的 `data-plugin-status="banned"`（主徽标顺序见 t03 的决定 2，封禁排在待生效之后），并进“需处理”一组。
+
+右栏的市场页：
+- 根 `data-plugin-market-page`，左栏选中“市场”时出现。
+- 市场源一节 `data-plugin-markets`：
+  - 每个源一行 `data-plugin-market-row="<key>"`；
+  - 行上 `data-plugin-market-state`，取值 `fresh`、`stale`、`failed`、`unavailable`，与合同的状态同名；
+  - 行里的按钮：`data-plugin-market-refresh`、`data-plugin-market-remove`（只有第三方）、`data-plugin-market-toggle`（只有官方，停用或启用）。
+- 移除的确认框：确认按钮 `data-plugin-market-remove-confirm`，框里写明“从它装的插件保留，但不再检查更新；这个市场的封禁不再生效”。
+- 添加市场：
+  - 打开对话框的按钮 `data-plugin-market-add`；对话框 `data-plugin-market-add-dialog`；
+  - 框里依次是：地址输入 `data-plugin-market-add-input`、第三方警告 `data-plugin-market-warning`（框打开就在）、确认按钮 `data-plugin-market-add-confirm`；
+  - 失败时原因写在 `data-plugin-market-add-error`，框不关。
+- 浏览一节：
+  - 搜索框 `data-plugin-market-search`；
+  - 有两个以上可用市场时才有的范围选择 `data-plugin-market-scope`；
+  - 每个结果 `data-plugin-market-result="<id>"`，同一行上 `data-plugin-market-result-market="<key>"`；
+  - 结果里按状态出现其中一个：
+    - 安装按钮 `data-plugin-market-install`，点了走 t03 的确认框（`data-plugin-confirm-dialog`）；
+    - `data-plugin-market-installed`（已装同版本）；
+    - `data-plugin-market-updatable="<版本>"`；
+    - `data-plugin-market-incompatible`（只有不兼容版本，没有安装按钮）；
+  - 没有结果时 `data-plugin-market-empty`。
+
+右栏的插件详情：
+- 被封禁时，详情上 `data-plugin-banned="<市场 key>"`，写市场与原因（危险色）；开关停用，卸载照常。
+- 来源是市场时，`data-plugin-origin="market"`，来源一行写市场名。
+
+封禁通知：工作台通知，e2e 按通知里的文字断言（“<插件> 已被 <市场> 封禁”），动作按钮按名字找。
+
 ## 10. 不做与风险
 
 不做：签名与发布者认证的校验、评级的显示（只留字段）；付费插件、权限沙箱（第 12 条）；市场的分类浏览与排行；索引分页或增量更新；企业白名单与禁用第三方市场的策略；自动更新。
