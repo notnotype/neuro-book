@@ -6,9 +6,9 @@
   <img src="docs/images/readme/neurobook-lockup-horizontal-badge.svg" width="360" alt="NeuroBook" />
 </picture>
 
-**The creative writing IDE that gets your novel finished.**
+**From words to world.**
 
-[**Download Desktop**](https://github.com/notnotype/neuro-book/releases) · [Quick Start](#quick-start) · [Core Capabilities](#core-capabilities) · [Why It Works This Way](#why-it-works-this-way) · [Write a Plugin](#write-a-plugin) · [Roadmap](#roadmap)
+[**Download Desktop**](https://github.com/notnotype/neuro-book/releases) · [Website](https://neurobook.net/) · [Quick Start](#quick-start) · [Core Capabilities](#core-capabilities) · [Why It Works This Way](#why-it-works-this-way) · [Write a Plugin](#write-a-plugin) · [Roadmap](#roadmap)
 
 [![Release](https://img.shields.io/github/v/release/notnotype/neuro-book?include_prereleases&label=release&style=flat-square)](https://github.com/notnotype/neuro-book/releases)
 [![npm](https://img.shields.io/npm/v/@notnotype/neuro-book?label=npm&style=flat-square)](https://www.npmjs.com/package/@notnotype/neuro-book)
@@ -23,44 +23,21 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/hero-en-dark.webp" />
   <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/hero-en.webp" />
-  <img src="docs/images/readme/hero-en.webp" width="100%" alt="NeuroBook — A creative writing IDE for long-form fiction: Markdown workbench, event-sourced World Engine, plot secrets matrix, and agent editorial assistance" />
+  <img src="docs/images/readme/hero-en.webp" width="100%" alt="NeuroBook: a creative writing IDE for long-form fiction with a Markdown workbench, event-sourced World Engine, plot secrets matrix, and agent editorial assistance" />
 </picture>
 
 </div>
 
-Everyone has a novel in them, and most of those novels die halfway — not from lack of talent, but from lack of engineering. NeuroBook is a creative writing IDE for long-form fiction that brings software engineering practice and creative writing methodology onto one desk. You keep full creative authorship; agents sit beside your desk to assist with brainstorming, editorial review, lore organization, research, and rough drafting — never taking over your voice. Your book lives in your own Markdown folder, ready to take anywhere.
+NeuroBook is a creative writing IDE for long-form fiction. It keeps Markdown drafting, a timeline-based World Engine, plot tracking, and agent collaboration in one window. Agents can assist with brainstorming, lore upkeep, research, rough drafts, and editorial review, while text decisions stay with you. Books are stored in plain Markdown folders you can move anywhere.
 
 > [!NOTE]
-> **Currently in canary (0.19.x).** The workbench, Markdown editor, World Engine, plot tracking views, agent assistance with built-in companion Lyra, plugin platform, and desktop builds are all working and actively evolving (see the [roadmap](#roadmap)). APIs and details may still change; feedback is welcome.
+> **Canary (0.19.x).** Core features and desktop builds are working; APIs and details may still change. See the [roadmap](#roadmap).
 
 ## Core capabilities
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Long-Form Markdown Workbench</strong><br />
-      Drag, split, and maximize IDE panes with persisted layouts and themes; manage binders (<code>.binder</code>) and plain folders side by side; dual rich-text/source Markdown editor with document properties, margin comments, and instant external file sync.
-    </td>
-    <td width="50%" valign="top">
-      <strong>Event-Sourced World Engine</strong><br />
-      Maintain characters, factions, locations, items, and concepts on a story timeline; switch to any chapter to compute exact entity states and inspect change provenance, with inline edits, undo receipts, and revision history.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Plot Tracking &amp; Secrets Matrix</strong><br />
-      Global tables for <em>Who Knows What</em> (character &amp; reader knowledge matrix), <em>Foreshadowing Ledger</em>, and <em>Goals</em>, synchronized with plotlines, character entries, and your active chapter position.
-    </td>
-    <td width="50%" valign="top">
-      <strong>Author-First Agents &amp; Open Plugins</strong><br />
-      Built-in companion Lyra and custom agents assist with critique, brainstorming, research, and lore upkeep behind tiered approval gates; views, commands, menus, settings, and editors are all plugin-extensible.
-    </td>
-  </tr>
-</table>
+### Workbench and review
 
-### Draft and review in one workbench
-
-Arrange the activity bar, dual sidebars, split editor groups, bottom panel, and command palette (`Ctrl/Cmd+Shift+P`) however you write best. Built-in companion Lyra and configurable agents sit in the right rail with multi-provider model routing, role tiers, Skills, stickers, and inline selection actions — while authorship stays firmly in your hands.
+Sidebars, split editor groups, and the bottom panel drag freely and persist layouts (`Ctrl/Cmd+Shift+P` opens the command palette). Manage `.binder` projects alongside plain folders in a Markdown editor with rich-text/source switching, document properties, margin comments, and external file sync. Built-in companion Lyra and custom agents live in the right rail with multi-provider routing, role tiers, Skills, and inline selection actions; sensitive write actions require approval.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/workbench-dark.webp" />
@@ -68,9 +45,9 @@ Arrange the activity bar, dual sidebars, split editor groups, bottom panel, and 
   <img src="docs/images/readme/workbench.webp" width="100%" alt="Workbench: chapter binder on the left, Markdown manuscript in the center, and Lyra providing editorial feedback in the right rail" />
 </picture>
 
-### World Engine: canon that evolves chapter by chapter
+### World Engine
 
-Static story bibles drift the moment a novel grows past ten chapters. The World Engine stores lore changes along your story timeline: pick any chapter checkpoint to inspect a character's exact appearance, resources, and relationships at that point in the narrative, and click any updated value to trace the exact revision and chapter source.
+Canon changes sit on the story timeline instead of a static wiki page. Switch to any chapter checkpoint to compute a character's appearance, stats, inventory, and relationships at that point, and click any underlined value to inspect its source and revision history. Supports inline edits and undo.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/world-engine-timeline-dark.gif" />
@@ -78,11 +55,11 @@ Static story bibles drift the moment a novel grows past ten chapters. The World 
   <img src="docs/images/readme/world-engine-timeline.gif" width="100%" alt="World Engine demo: switching between initial state, end of Chapter 1, and end of Chapter 2 recomputes character attributes and opens the change provenance popover" />
 </picture>
 
-*Demo: switching timeline positions (Initial → End of Chapter 1 → End of Chapter 2) recomputes live attributes, then clicking `24,500` opens its change provenance.*
+*Switching checkpoints (Initial → End of Chapter 1 → End of Chapter 2) and clicking `24,500` to view change provenance.*
 
-### Plot tracking: keep secrets and foreshadowing in sight
+### Plot tracking
 
-Suspense depends on controlling who knows what — and when the reader finds out. Built-in global views cover **Who Knows What**, the **Foreshadowing Ledger**, and **Goals**, aligning character knowledge, reader perspective, and reveal plans at every chapter.
+Three global tables track story state alongside the active chapter: **Who Knows What** (character and reader knowledge matrix), **Foreshadowing Ledger**, and **Goals**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/plot-secrets-dark.webp" />
@@ -90,9 +67,9 @@ Suspense depends on controlling who knows what — and when the reader finds out
   <img src="docs/images/readme/plot-secrets.webp" width="100%" alt="Plot tracking: Who Knows What matrix comparing what characters and readers know about each secret and when it is planned to be revealed" />
 </picture>
 
-### Study & Bookshelf: pick up right where you left off
+### Study and bookshelf
 
-Open NeuroBook to your study desk: today's word delta, total word count, writing and model usage statistics (heatmaps and trends), recent manuscript excerpts, and one-click resume across all your book folders.
+The landing screen shows book cards, daily net delta and total word count, writing and model usage stats (heatmaps and trends), and recent excerpts so you can jump back in.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/bookshelf-dark.webp" />
@@ -102,9 +79,7 @@ Open NeuroBook to your study desk: today's word delta, total word count, writing
 
 ## Why it works this way
 
-Language models can produce a fluent paragraph, yet long-form fiction breaks down without engineering: lore buried in chat history drifts; foreshadowing planted early is forgotten chapters later; drafts, worldbuilding, and plot discussions splinter across separate apps.
-
-Every core design in NeuroBook has a lineage — proven software engineering practice on one side, creative writing theory on the other:
+Core modules and the concepts behind them:
 
 | NeuroBook feature           | Software engineering heritage             | Creative writing heritage                                   |
 | --------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
@@ -119,22 +94,23 @@ Every core design in NeuroBook has a lineage — proven software engineering pra
 
 | Option | Platform | Download / Run |
 | --- | --- | --- |
-| **Desktop app (recommended)** | Windows (x64) | Download the installer (`Setup.zip`) or portable archive (`portable.zip`) from [GitHub Releases](https://github.com/notnotype/neuro-book/releases) — bundled runtime, no Bun required |
-| **Desktop app (preview)** | macOS (Apple Silicon) | Download `macos-arm64.dmg` from [GitHub Releases](https://github.com/notnotype/neuro-book/releases) |
-| **CLI / browser (`nbook`)** | Linux / macOS / Windows | Requires [Bun](https://bun.sh) 1.4.4+; install globally and run `nbook` |
+| **Windows desktop** | Windows x64 | Download `Setup.zip` (installer) or `portable.zip` from [GitHub Releases](https://github.com/notnotype/neuro-book/releases); runtime bundled |
+| **macOS desktop (preview)** | Apple Silicon | Download `macos-arm64.dmg` from [GitHub Releases](https://github.com/notnotype/neuro-book/releases) |
+| **CLI (`nbook`)** | Linux / macOS / Windows | Requires [Bun](https://bun.sh) 1.4.4+; install globally and run |
 
 ```sh
 bun add -g @notnotype/neuro-book
 nbook
 ```
 
-> Desktop builds are not yet code-signed; see the release notes for first-launch instructions on Windows SmartScreen and macOS Gatekeeper. The desktop app and `nbook` share the same data directory (`~/.local/share/neuro-book` on Linux), and books default to `NeuroBook` under your documents folder (`~/NeuroBook` when none exists). `nbook` binds to loopback only; on a remote host, forward it with `ssh -L 4217:127.0.0.1:4217 <host>`. Options and upgrade details live in the [app package notes](packages/neuro-book/scripts/app-package/README.md) (Chinese).
+> Desktop builds are not code-signed yet; follow the release notes on first launch.
+> The desktop app and `nbook` share one data directory (`~/.local/share/neuro-book` on Linux), and books default to `NeuroBook` under your documents folder (`~/NeuroBook` otherwise). `nbook` listens on loopback only; forward remote sessions with `ssh -L 4217:127.0.0.1:4217 <host>`. See the [app package notes](packages/neuro-book/scripts/app-package/README.md) (Chinese) for more options.
 
 ## Write a plugin
 
 <img src="docs/images/readme/mood-write.webp" align="right" width="64" alt="" />
 
-Workbench views, commands, menus, status bar items, settings sections, and editors are all extensible — built-in features use the exact same plugin system. Plugins are written in TypeScript and Vue; `@notnotype/nb-plugin-sdk` ships the author command `nbooke` with no global install required:
+Views, commands, menus, status bar items, settings sections, and editors all register as plugins, including built-in features. Plugins use TypeScript and Vue:
 
 ```sh
 bunx -p @notnotype/nb-plugin-sdk nbooke create my-plugin
@@ -143,20 +119,18 @@ bun run build
 nbook plugin install dist
 ```
 
-The generated plugin adds a view to the sidebar, a command to the palette, and an entry to settings — change it and it's yours. Author docs, available APIs, and examples are in the [SDK author guide](packages/neuro-book/plugin-sdk/README.md) (Chinese). Plugins are fully trusted and can access all your books and machine resources; install only from sources you trust.
+The starter adds a sidebar view, a command, and a settings entry. API docs and examples live in the [SDK author guide](packages/neuro-book/plugin-sdk/README.md) (Chinese). Plugins run with full access to your books and machine; install only from trusted sources.
 
 ## Roadmap
 
 <img src="docs/images/readme/mood-idea.webp" align="right" width="64" alt="" />
 
-With the workbench, World Engine, plot views, agent assistance, and desktop builds landed in 0.19.x, next up are:
+- **Full Plot Workbench**: chapter worksheets, interactive timelines, carrier / causal trees, inline table editing, and creative decision records (ADRs).
+- **Companion memory & scheduled tasks**: cross-session memory and periodic review for Lyra and custom companions.
+- **Image generation & visual assets**: recipe workbench, tag library, and asset management for portraits and illustrations ([proposal](docs/proposals/image-generation-v1.md), Chinese).
+- **Packaging & ecosystem**: code-signed desktop builds, Linux desktop packages, and plugin ecosystem.
 
-- **Full Plot Workbench**: chapter worksheets, interactive timelines, carrier / causal tree views, inline table editing, and creative decision records (ADRs).
-- **Companion Long-Term Memory & Scheduled Tasks**: cross-session memory and periodic review for Lyra and custom companions so you stop repeating context across a long book.
-- **Image Generation & Visual Asset Workbench**: recipe workbench, tag library, and book asset management for character portraits and illustrations (see the [Image Generation v1 proposal](docs/proposals/image-generation-v1.md), Chinese).
-- **Cross-Platform Packaging & Ecosystem**: code-signed desktop builds, Linux desktop packages, workbench polish, and plugin ecosystem growth.
-
-Usable on its own today: the story graph `nbstory`, which turns a novel into a spoiler-free memory graph you can query by reading position, with a CLI, web viewer, built-in Q&A, and a Skill for external agents (`bun add -g @notnotype/nb-story`; see [nb-story](packages/nb-story/README.md)).
+Available standalone: `nbstory` indexes a novel into a spoiler-free story graph queried by reading position, with a CLI, web viewer, Q&A, and a Skill for external agents (`bun add -g @notnotype/nb-story`; see [nb-story](packages/nb-story/README.md)).
 
 ## Developer reference
 
@@ -200,7 +174,7 @@ All published under `@notnotype` on npm, licensed AGPL-3.0-only except nb-layout
 
 <br />
 
-0.10.x (Windows portable build, NeuroBook Manager, Docker) is on [Releases](https://github.com/notnotype/neuro-book/releases) and no longer maintained; its documentation is in [`docs/archived/`](docs/archived/vitepress/locales/en-US/index.md).
+0.10.x (Windows portable build, NeuroBook Manager, Docker) is on [Releases](https://github.com/notnotype/neuro-book/releases) and no longer maintained; its archived documentation has been removed from `master` and remains available under tag [`v0.10.2`](https://github.com/notnotype/neuro-book/tree/v0.10.2-canary.20260908.091411Z.2e86c254) or Git history.
 
 </details>
 
@@ -209,7 +183,7 @@ All published under `@notnotype` on npm, licensed AGPL-3.0-only except nb-layout
 - 💬 Discord: https://discord.gg/bSQB7mNpHB
 - 🐧 QQ group: 287447372
 
-Come say hi — feature requests, bug reports, or just tell us about the book you're writing.
+Bug reports, feature ideas, or notes on what you're writing are all welcome.
 
 ## License
 

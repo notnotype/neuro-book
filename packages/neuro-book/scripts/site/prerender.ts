@@ -67,7 +67,7 @@ function buildJsonLd(manifest: SiteReleaseManifest, pageUrl: string): string {
             "name": "notnotype",
             "url": "https://github.com/notnotype/neuro-book",
         },
-        "description": "面向长篇小说的本地优先创意写作 IDE：Markdown 写作工作台、随章节演化的活设定、剧情脉络、星璃搭档与自带 API Key 模型接入。",
+        "description": "面向长篇小说的创意写作 IDE：Markdown 写作工作台、随章节演化的活设定、剧情脉络、星璃搭档与自带 API Key 模型接入。",
     };
     return `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
 }
@@ -236,8 +236,8 @@ async function main(): Promise<void> {
     const templateHtml = await readFile(join(distDir, "index.html"), "utf8");
 
     const homeHtml = replaceMeta(templateHtml, {
-        title: "NeuroBook — 面向长篇小说的本地优先创意写作 IDE",
-        description: "正文、随章节演化的活设定与写作搭档星璃在同一个窗口里；纯本地 Markdown 文件，自带 API Key 直连自选模型，AGPL-3.0 开源免费。",
+        title: "NeuroBook — 面向长篇小说的创意写作 IDE",
+        description: "正文、随章节演化的活设定与写作搭档星璃在同一个窗口里；标准 Markdown 文件夹存放，自带 API Key 直连自选模型，AGPL-3.0 开源免费。",
         canonical: `${ORIGIN}/`,
         ogUrl: `${ORIGIN}/`,
         jsonLd: buildJsonLd(manifest, `${ORIGIN}/`),

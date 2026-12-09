@@ -238,7 +238,7 @@ test("侧栏按钮、视图菜单的勾选与命令面板的“切换区域显�
 
 test("重新载入：有未保存正文时浏览器先问，取消则正文还在；确认后页面重新加载、项目参数不变。文档在新标签打开，原页面不变", async ({page, context}) => {
     await page.setViewportSize({width: 1440, height: 900});
-    await context.route("https://notnotype.github.io/**", (route) => route.fulfill({status: 200, contentType: "text/html", body: "<title>docs</title>"}));
+    await context.route("https://github.com/notnotype/neuro-book**", (route) => route.fulfill({status: 200, contentType: "text/html", body: "<title>docs</title>"}));
     await open(page);
     await editA(page, "丙");
 
@@ -261,7 +261,7 @@ test("重新载入：有未保存正文时浏览器先问，取消则正文还�
     await openMenu(page).getByRole("menuitem", {name: "文档"}).click();
     const docs = await popup;
     await docs.waitForLoadState();
-    expect(docs.url()).toBe("https://notnotype.github.io/neuro-book/");
+    expect(docs.url()).toBe("https://github.com/notnotype/neuro-book#readme");
     await docs.close();
     await expect(prose(page)).toContainText("丙");
 

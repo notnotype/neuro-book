@@ -13,8 +13,8 @@ import {workbenchText} from "../../shared/text";
 export const RELOAD_COMMAND = "nbook.app.reload";
 export const DOCUMENTATION_COMMAND = "nbook.help.documentation";
 
-/** 用户文档站（GitHub Pages，`vitepress` 的 base 是 `/neuro-book/`）。 */
-export const DOCUMENTATION_URL = "https://notnotype.github.io/neuro-book/";
+/** 用户文档入口（与官网 `SITE_LINKS.docs` 保持一致）。 */
+export const DOCUMENTATION_URL = "https://github.com/notnotype/neuro-book#readme";
 
 const NO_ARGS = Type.Object({}, {additionalProperties: false});
 
