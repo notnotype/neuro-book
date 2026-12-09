@@ -61,7 +61,14 @@ nbooke pack 打插件包；登记表记安装来源；从 GitHub Release 与其�
 第 2 轮，开发者 2026-12-09 答复：
 4. 按两栏这一版定稿插件页（r2-direction）：同意，没有附言。原型在 Lab 草稿区 `drafts/w00038-t03/` 的 `PluginsTwoPane*`，切片 7 与 t04 切片 5 照它实现。
 
+- 2026-12-09 晋升前逐条核对（Opus，报告在本地 `reports/promotion-check.md`）：plugin-sources 等 54 条。
+  - Spec 字面不一致 8 条，已改：`9bbab47fa`、`16ac8282e`；
+  - state-migrations 补迁移 0002、plugin-manifest 补 `repository`：`f7070f765`；
+  - 缺的 3 处测试补在 t04 分支 `0cc1c50a4`；
+  - Smoke 里真实 GitHub 与镜像的手动安装还没做，要等 t05 发 Release。
+- t04 分支并了 master（176 个提交，无冲突），合入前验证在跑。
+
 ## 下一步
 
-1. t04 切片 5（市场界面）在 t04 分支上接着做（先把 t04 变基到 t03 的 HEAD）；
-2. 切片 8：Spec 晋升（与 t04 的收口一起核对）；合入 master 要开发者同意。
+1. 合入前验证通过后，请开发者同意把 t04 分支（含 t03）合入 master；
+2. 合入后晋升 plugin-sources、plugin-marketplace 与 cli、state-migrations 的相关条目，补证据链接（替换稿在两份核对报告末尾）；跑一次 release:smoke。

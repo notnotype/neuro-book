@@ -41,7 +41,10 @@ updated: 2026-12-08
   - e2e：`plugin-marketplace`（6）、`plugins`（3）、`plugin-sources`（8）、`plugin-authoring`（1）全过；
   - 主会话改了 5 处用例写错：用例等的是常驻的重启提示栏，没等到安装返回。之前以为“提示栏先于登记表落盘”是产品竞态，查下来是用例的问题；
   - 安装确认框变成 420 像素宽后截图看过，不挤。
-- 切片 6（与 t03 切片 8 一起）：Spec 晋升前的逐条核对已派出。
+- 切片 6（与 t03 切片 8 一起），晋升前逐条核对 79 条，没有未实现的：
+  - 字面不一致 15 条，plugin-marketplace 与 cli 的市场部分已改（`532bb65d3`）；plugin-install 补 `banned`、`plugin-banned`，plugin-sources 补 `delisted`、`market-missing`（`16ac8282e`）；
+  - 代码缺陷 1 条（整份缓存不是合法 JSON 时没记诊断），修在 `9f9a6afdd`；
+  - 缺的 7 处测试补在 `d3395b7b4`，按样式类取元素的两条改成按可见文字断言（`afffc918e`）。
 
 ## 下一步
 
