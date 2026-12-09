@@ -83,7 +83,7 @@ updated: 2026-12-08
 | Task | 状态 | 内容 |
 |---|---|---|
 | [t01](tasks/t01-site-shell-and-ia/README.md) | `done` | 站点外壳与信息架构：路由、布局、品牌、动效、与账号站统一 |
-| [t02](tasks/t02-reading-pages/README.md) | `planned` | 阅读：书籍详情、书首页与章节阅读器 |
+| [t02](tasks/t02-reading-pages/README.md) | `active` | 阅读：书籍详情、书首页与章节阅读器 |
 | [t03](tasks/t03-discovery-pages/README.md) | `planned` | 首页、搜索与分类 |
 | [t04](tasks/t04-user-center/README.md) | `planned` | 用户中心与作者公开主页（对齐账号站） |
 | [t05](tasks/t05-studio-and-editor/README.md) | `planned` | 作者工作台：章节管理与 NeuroBook 富文本编辑器 |
