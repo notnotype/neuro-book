@@ -27,7 +27,7 @@ const SKIPPED_ROOTS: readonly string[] = ["packages/neuro-book-legacy/", "docs/a
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u;
 
 /** 取翻译端口的写法，见文件头。 */
-const TEXT_PORT_PATTERN = /\buse[A-Za-z]*Text\s*\(|\binject\s*\(\s*TEXT_PORT_KEY\b|\bprovide(?:Form|Agent|Markdown)Text\s*\(/u;
+const TEXT_PORT_PATTERN = /\buse[A-Za-z]*Text\s*\(|\binject\s*\(\s*TEXT_PORT_KEY\b|\bprovide(?:Form|Agent|Markdown|Reader)Text\s*\(/u;
 
 /**
  * 去掉注释：块注释、HTML 注释与行注释。行注释只认行首或空白之后的 `//`，免得把字符串里的 URL（`https://…`）后半截当成注释；
