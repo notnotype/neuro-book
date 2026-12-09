@@ -153,6 +153,7 @@ export const formFixtures: LabFixture[] = [
             {id: "readonly", label: "只读", input: {props: {readonly: true, rows: 2}, model: {modelValue: "只读的长文本。"}}},
             {id: "bare", label: "bare：放在已有外框的容器里原地编辑（批注卡片）", input: {props: {variant: "bare", rows: 2}, model: {modelValue: "这里节奏太快：读者还不知道两人的过去。"}}},
             {id: "autosize", label: "autosize：高度随内容增减，至多 maxRows 行再滚动", input: {props: {variant: "bare", autosize: true, rows: 1, maxRows: 4}, model: {modelValue: "第一行\n第二行\n第三行\n第四行\n第五行\n第六行"}}},
+            {id: "autosize-min", label: "autosize 带框：至少 4 行，随内容长到 10 行，可拖高", input: {props: {autosize: true, minRows: 4, maxRows: 10}, model: {modelValue: "客厅只开了一盏灶台灯，星瑾把蒙着灰的旧魔偶轻轻摆在两人中间，没先发火。"}}},
         ],
         subject: nbUiSubject("Textarea"),
     }),
