@@ -72,10 +72,8 @@ const emit = defineEmits<{
     /** 取消正在取得的那个结果（与安装对话框的“取消获取”同一个取消口）。 */
     (event: "cancel-stage"): void;
     (event: "retry"): void;
-    /** 本页已处理 `linkAdd`（预填了，或因为忙而没预填）：页面清掉它。 */
+    /** 本页已处理 `linkAdd`（预填了）：页面清掉它。 */
     (event: "link-add-taken"): void;
-    /** `linkAdd` 因为添加框里已有输入或市场在忙而没有预填：页面发“正在处理别的插件操作”。 */
-    (event: "link-add-refused"): void;
     /** 添加框开着且里面已有输入：页面据此决定别的链接来时是打断它还是丢弃。 */
     (event: "add-filled-change", filled: boolean): void;
 }>();
@@ -147,18 +145,14 @@ function openAdd(): void {
     if (blocked.value) return;
     addError.value = "";
     addSource.value = "";
-    addFromLink.value = false;
     addOpen.value = true;
 }
 
-// 外部链接来的预填：本页挂上时就可能已经有（页面先切到“市场”再挂本页，所以立即处理一次）。框开着且里面已有输入、或市场在忙时不打断。
+// 外部链接来的预填：本页挂上时就可能已经有（页面先切到“市场”再挂本页，所以立即处理一次）。页面正忙（市场在刷新、添加，或添加框里已有输入）
+// 时由插件页丢弃链接、不会交到这里（`PluginsPage.vue` 的 `linkBlocked`，输入的状态经 `add-filled-change` 告知），所以这里只管预填。
 watch(() => props.linkAdd, (request) => {
     if (request === null || request === undefined) return;
     emit("link-add-taken");
-    if (blocked.value || adding.value || (addOpen.value && addSource.value.trim() !== "")) {
-        emit("link-add-refused");
-        return;
-    }
     addError.value = "";
     addSource.value = request.url;
     addFromLink.value = true;

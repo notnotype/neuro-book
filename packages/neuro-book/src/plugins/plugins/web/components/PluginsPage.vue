@@ -1255,7 +1255,6 @@ onBeforeUnmount(() => {
                             @cancel-stage="cancelStage"
                             @retry="retryMarkets"
                             @link-add-taken="marketLinkAdd = null"
-                            @link-add-refused="refuseLink"
                             @add-filled-change="(filled: boolean) => (marketAddFilled = filled)"
                         />
                         <PluginDetail
