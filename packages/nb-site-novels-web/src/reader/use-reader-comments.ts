@@ -63,8 +63,12 @@ export function useReaderComments(options: ReaderCommentsOptions) {
 
     const detached = useThreadList((cursor) => ctx.api.listChapterComments(chapterId.value, {detached: true, cursor}), (failure) => ctx.formatFailure(failure));
 
+    /**
+     * 草稿属于正在显示的那一章。换章的 `onBeforeLoad` 里路由已经指向新章、`chapter` 仍是旧章，
+     * 所以不能用路由的章 id，否则旧章的草稿会存到新章名下，回到旧章取不回来。
+     */
     function draftKey(key: string): string {
-        return `${chapterId.value}:${key}`;
+        return `${chapter.value?.id ?? chapterId.value}:${key}`;
     }
 
     /** 把当前段的草稿存进内存，切段、关抽屉前调用。 */

@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {createMemoryHistory} from "vue-router";
 
 import {startNovelsSite, type StartedNovelsSite} from "./site";
@@ -87,7 +87,7 @@ afterEach(() => {
     sessionStorage.clear();
 });
 
-function mountWithFetch(fetchImpl: typeof fetch, initialPath = "/"): StartedNovelsSite {
+function mountWithFetch(fetchImpl: typeof fetch, initialPath = "/", leave: (url: string) => void = () => {}): StartedNovelsSite {
     mountEl = document.createElement("div");
     document.body.appendChild(mountEl);
     if (!window.matchMedia) {
@@ -109,7 +109,7 @@ function mountWithFetch(fetchImpl: typeof fetch, initialPath = "/"): StartedNove
         window,
         fetch: fetchImpl,
         history,
-        leave: () => {},
+        leave,
     });
     return activeSite;
 }
@@ -982,5 +982,189 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         expect(mountEl!.querySelector("[data-reader-measure-layer]")).not.toBeNull();
         const pagedEndCommentsBtn = mountEl!.querySelector<HTMLButtonElement>("[data-paged-chapter-comments]");
         expect(pagedEndCommentsBtn).not.toBeNull();
+    });
+});
+
+/**
+ * 阅读页装配的几条关键路径：草稿按章保留、换章失败后外壳重建、离开页面存最后位置、外观只有一个来源、链接协议。
+ * 作品有三章；章内容由 `chapterBody` 造，`failing` 里的章 id 返回 500。
+ */
+describe("阅读页装配", () => {
+    const TITLES: Record<string, string> = {c_1: "第一章 雾起", c_2: "第二章 渡口", c_3: "第三章 钟声"};
+    const NEIGHBOURS: Record<string, {prev: string | null; next: string | null}> = {c_1: {prev: null, next: "c_2"}, c_2: {prev: "c_1", next: "c_3"}, c_3: {prev: "c_2", next: null}};
+
+    function chapterBody(id: string, blockCount: number, firstBlockHtml = "<p>雾从桥下升起来。</p>") {
+        return {
+            id,
+            workId: "w_demo",
+            volumeId: "v_1",
+            title: TITLES[id],
+            kind: "chapter",
+            revisionId: `rev_${id}`,
+            versionNo: 1,
+            wordCount: 1600,
+            authorNote: "",
+            publishedAt: "2026-12-02T00:00:00.000Z",
+            updatedAt: "2026-12-02T00:00:00.000Z",
+            prevChapterId: NEIGHBOURS[id]!.prev,
+            nextChapterId: NEIGHBOURS[id]!.next,
+            blocks: Array.from({length: blockCount}, (_, index) => ({
+                blockIndex: index,
+                paragraphKey: `p_${id}_${index}`,
+                commentable: true,
+                blockType: "paragraph",
+                renderedHtml: index === 0 ? firstBlockHtml : `<p>第 ${index} 段正文</p>`,
+            })),
+        };
+    }
+
+    function readerFetch(options: {blockCount?: number; failing?: readonly string[]; firstBlockHtml?: string} = {}): typeof fetch {
+        return (async (input) => {
+            const url = String(input);
+            if (url.includes("/api/novels/v1/meta")) return jsonResponse({accountUrl: "https://account.neurobook.net", novelsUrl: "https://novels.neurobook.net", currentTermsVersion: "2026-12-07"});
+            if (url.includes("/api/novels/v1/me")) return jsonResponse({user: {id: 2, username: "bob", displayName: "读者乙", role: "user"}});
+            if (url.endsWith("/api/novels/v1/works/w_demo")) return jsonResponse(makeWork());
+            if (url.includes("/api/novels/v1/works/w_demo/toc")) {
+                const toc = makeToc();
+                return jsonResponse({...toc, chapters: [...toc.chapters, {...toc.chapters[1]!, id: "c_3", title: "第三章 钟声", sortOrder: 2}]});
+            }
+            const chapterMatch = /\/api\/novels\/v1\/chapters\/(c_\d)$/u.exec(url);
+            if (chapterMatch !== null) {
+                const id = chapterMatch[1]!;
+                if (options.failing?.includes(id)) return jsonResponse({error: "internal", message: "boom"}, 500);
+                return jsonResponse(chapterBody(id, options.blockCount ?? 3, options.firstBlockHtml));
+            }
+            if (url.includes("/paragraph-counts")) return jsonResponse({counts: {}, detachedCount: 0});
+            if (url.includes("/comments")) return jsonResponse({items: [], total: 0, nextCursor: null});
+            return jsonResponse({error: "not_found", message: "not found"}, 404);
+        }) as typeof fetch;
+    }
+
+    /** 等当前阅读页的章加载完：根上的章 id 到位。 */
+    async function untilChapter(id: string): Promise<void> {
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-reader-root]")?.getAttribute("data-chapter-id")).toBe(id));
+        await flushUi();
+    }
+
+    /** 分页要量块高：happy-dom 没有布局，测量层的块与章扉给固定高度，容器给桌面宽度。 */
+    function mockPagedLayout(): void {
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            const height = this.hasAttribute("data-measure-idx") ? 140 : this.classList.contains("nbr-measure__folio") ? 80 : 0;
+            return {x: 0, y: 0, left: 0, top: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({})} as DOMRect;
+        });
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 1440);
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 760);
+    }
+
+    const stageAttr = (name: string) => mountEl!.querySelector("[data-reader-stage]")?.getAttribute(name);
+    const visibleBlocks = () => [...mountEl!.querySelectorAll("[data-reader-leaf] [data-block-index]")].map((row) => Number(row.getAttribute("data-block-index")));
+    const savedPosition = () => JSON.parse(localStorage.getItem("nb-site-novels.reading-pos:w_demo") ?? "{}") as {chapterId?: string; blockIndex?: number; pageIndex?: number};
+
+    beforeEach(() => {
+        localStorage.clear();
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("段评草稿按章保留：在第 1 章写了没发，翻到第 2 章再翻回来，那一段的草稿还在", async () => {
+        const site = mountWithFetch(readerFetch(), "/novels/w_demo/chapters/c_1");
+        await site.router.isReady();
+        await untilChapter("c_1");
+
+        const draftOf = (): HTMLTextAreaElement => mountEl!.querySelector<HTMLTextAreaElement>("[data-reader-paragraph-drawer] textarea")!;
+        mountEl!.querySelector<HTMLButtonElement>('[data-para-bubble="p_c_1_0"]')!.click();
+        await vi.waitFor(() => expect(draftOf()).not.toBeNull());
+        draftOf().value = "还没写完的草稿";
+        draftOf().dispatchEvent(new Event("input", {bubbles: true}));
+        await flushUi();
+
+        await site.router.push("/novels/w_demo/chapters/c_2");
+        await untilChapter("c_2");
+        await site.router.push("/novels/w_demo/chapters/c_1");
+        await untilChapter("c_1");
+
+        mountEl!.querySelector<HTMLButtonElement>('[data-para-bubble="p_c_1_0"]')!.click();
+        await vi.waitFor(() => expect(draftOf()?.value).toBe("还没写完的草稿"));
+    });
+
+    it("换章加载失败后外壳重建：旧章的起始位置不会用到别的章上", async () => {
+        mockPagedLayout();
+        localStorage.setItem("nb-site-novels.reader-prefs", JSON.stringify({mode: "paged-single"}));
+        // 存档在第 1 章靠后的位置：套到别的章上就会落在后面的页。
+        localStorage.setItem("nb-site-novels.reading-pos:w_demo", JSON.stringify({chapterId: "c_1", paragraphKey: "p_c_1_20", blockIndex: 20, updatedAt: 1}));
+        const site = mountWithFetch(readerFetch({blockCount: 24, failing: ["c_2"]}), "/novels/w_demo/chapters/c_1");
+        await site.router.isReady();
+        await untilChapter("c_1");
+        await vi.waitFor(() => expect(stageAttr("data-measure-state")).toBe("ready"));
+        await vi.waitFor(() => expect(visibleBlocks()).toContain(20));
+
+        // 换到第 2 章失败：页面画“章节不存在”，外壳卸载；再去第 3 章，外壳重建。
+        await site.router.push("/novels/w_demo/chapters/c_2");
+        await vi.waitFor(() => expect(mountEl!.querySelector('[data-reader-state="missing"]')).not.toBeNull());
+        await site.router.push("/novels/w_demo/chapters/c_3");
+        await untilChapter("c_3");
+        await vi.waitFor(() => expect(stageAttr("data-measure-state")).toBe("ready"));
+        await vi.waitFor(() => expect(visibleBlocks()).toContain(0));
+        expect(stageAttr("data-current-page")).toBe("1");
+    });
+
+    it("离开阅读页时存档是最后一次位置，不是节流窗口里已经落盘的那一份", async () => {
+        mockPagedLayout();
+        localStorage.setItem("nb-site-novels.reader-prefs", JSON.stringify({mode: "paged-single"}));
+        const site = mountWithFetch(readerFetch({blockCount: 24}), "/novels/w_demo/chapters/c_1");
+        await site.router.isReady();
+        await untilChapter("c_1");
+        await vi.waitFor(() => expect(stageAttr("data-measure-state")).toBe("ready"));
+        expect(savedPosition()).toMatchObject({chapterId: "c_1", blockIndex: 0});
+
+        // 翻一页：位置变化落在节流窗口里，还没落盘；紧接着离开。
+        mountEl!.querySelector<HTMLElement>('[data-reader-pager="next"]')!.click();
+        await vi.waitFor(() => expect(stageAttr("data-current-page")).toBe("2"));
+        const firstBlockOfPage2 = visibleBlocks()[0]!;
+        expect(firstBlockOfPage2).toBeGreaterThan(0);
+        expect(savedPosition().blockIndex).toBe(0);
+
+        await site.router.push("/novels/w_demo");
+        await flushUi();
+        expect(savedPosition()).toMatchObject({chapterId: "c_1", blockIndex: firstBlockOfPage2, pageIndex: 1});
+    });
+
+    it("外观只有站点外观一个来源：阅读偏好里存过深色，进阅读页也不改站点外观", async () => {
+        localStorage.setItem("nb-site-novels.reader-prefs", JSON.stringify({theme: "dark"}));
+        const site = mountWithFetch(readerFetch(), "/novels/w_demo/chapters/c_1");
+        await site.router.isReady();
+        await untilChapter("c_1");
+
+        expect(document.documentElement.dataset.nbAppearance ?? "light").toBe("light");
+        expect(mountEl!.querySelector("[data-reader-root]")?.getAttribute("data-theme-mode")).toBe("follow");
+        expect(localStorage.getItem("nb-site-novels.appearance")).toBeNull();
+    });
+
+    it("正文链接：http 在新标签页打开，mailto 交给浏览器默认处理，javascript 等其它协议不放行", async () => {
+        const html = [
+            '<p><a href="https://example.com/a">外链</a> <a href="mailto:author@example.com">写信</a> <a href="javascript:alert(1)">脚本</a> <a href="ftp://example.com/f">文件</a></p>',
+        ].join("");
+        const leave = vi.fn();
+        const open = vi.spyOn(window, "open").mockImplementation(() => null);
+        const site = mountWithFetch(readerFetch({firstBlockHtml: html}), "/novels/w_demo/chapters/c_1", leave);
+        await site.router.isReady();
+        await untilChapter("c_1");
+
+        const click = (selector: string) => mountEl!.querySelector<HTMLElement>(selector)!.click();
+        click('a[href^="mailto:"]');
+        expect(leave).toHaveBeenCalledWith("mailto:author@example.com");
+        expect(open).not.toHaveBeenCalled();
+
+        click('a[href^="https:"]');
+        expect(open).toHaveBeenCalledWith("https://example.com/a", "_blank", "noopener,noreferrer");
+
+        leave.mockClear();
+        open.mockClear();
+        click('a[href^="javascript:"]');
+        click('a[href^="ftp:"]');
+        expect(leave).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
     });
 });

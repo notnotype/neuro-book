@@ -31,12 +31,12 @@ const shell = useTemplateRef("shell");
 
 /**
  * 起始位置只在页面创建时读一次：外壳只在第一次有内容时用它。
- * 之后的换章都从章首开始，“回到刚才的位置”由外壳自己记。
+ * 之后的换章都从章首开始，“回到刚才的位置”由外壳自己记。带章 id：换章加载失败、外壳卸载重建后遇到别的章，外壳会忽略它。
  */
 const startAnchor = (() => {
     const saved = readReadingPosition(ctx.storage, workId.value);
     if (saved === null || saved.chapterId !== chapterId.value) return null;
-    return {paragraphKey: saved.paragraphKey ?? null, blockIndex: saved.blockIndex ?? 0, pageIndex: saved.pageIndex};
+    return {chapterId: saved.chapterId, paragraphKey: saved.paragraphKey ?? null, blockIndex: saved.blockIndex ?? 0, pageIndex: saved.pageIndex};
 })();
 
 // 章数据与评论互相需要：数据加载时要清评论、加载后要取评论，评论要读章数据。回调在两者都建好之后才会被调用。
@@ -103,16 +103,23 @@ function onRecovered(result: OutdatedRecovery): void {
     if (result === "chapter") shell.value?.openDrawer("chapter");
 }
 
+/** 站点外观是阅读页外观的唯一来源：外壳只显示它、读者操作时交回，不在偏好里另存一份。 */
+const shellTheme = computed<"follow" | "light" | "dark">(() => (ctx.theme.appearance.value === "system" ? "follow" : ctx.theme.appearance.value));
+
 function onThemeChange(theme: "follow" | "light" | "dark"): void {
     ctx.theme.setAppearance(theme === "follow" ? "system" : theme);
 }
 
-/** 正文里的链接：留在本页读书，在新标签页打开；只放行 http、https 与站内路径。 */
+/** 正文里的链接：留在本页读书，http 与 https 在新标签页打开；`mailto:` 交给浏览器的默认处理（不开新标签）；其余协议不放行。 */
 function onLinkClick(payload: {readonly href: string}): void {
     let target: URL;
     try {
         target = new URL(payload.href, window.location.href);
     } catch {
+        return;
+    }
+    if (target.protocol === "mailto:") {
+        ctx.navigateExternal(target.href);
         return;
     }
     if (target.protocol !== "http:" && target.protocol !== "https:") return;
@@ -156,6 +163,7 @@ onBeforeUnmount(() => {
             :chapter-comment-count="chapterCommentCount"
             :comments-enabled="commentsEnabled"
             :start-anchor="startAnchor"
+            :theme="shellTheme"
             :loading="data.loading.value"
             @back="router.push(novelsPagePath.work(workId))"
             @select-chapter="goToChapter"
