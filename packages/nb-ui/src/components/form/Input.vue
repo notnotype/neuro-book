@@ -7,8 +7,8 @@ import type {ControlSize} from "../shared-types";
 
 export type InputType = "text" | "search" | "password" | "number";
 export type InputSize = Extract<ControlSize, "sm" | "md">;
-/** `bare`：放在已有外框的容器里原地编辑，没有字段的外框（同名 .md 的“布局”）。 */
-export type InputVariant = "default" | "bare";
+/** `bare`：放在已有外框的容器里原地编辑，没有字段的外框；`inline`：平时像正文、聚焦才是字段（同名 .md 的“布局”）。 */
+export type InputVariant = "default" | "bare" | "inline";
 
 const props = withDefaults(defineProps<{
     modelValue?: string;
@@ -66,14 +66,16 @@ const isInvalid = computed(() => props.invalid || field?.invalid.value === true)
 
 const isSmall = computed(() => props.size === "sm");
 const isBare = computed(() => props.variant === "bare");
-// `bare` 不要左右内边距：留白由外面的容器给。
+// `bare` 不要左右内边距：留白由外面的容器给。`inline` 的字号与行高从容器继承，高度随行高，不按 `size`。
 const controlSizeClass = computed(() => {
+    if (props.variant === "inline") return "";
     if (isSmall.value) return isBare.value ? "nb-ui-control-h-sm text-[length:var(--text-xs)]" : "nb-ui-control-h-sm px-[calc(var(--control-px)*0.75)] text-[length:var(--text-xs)]";
     return isBare.value ? "nb-ui-control-h-md text-[length:var(--text-sm)]" : "nb-ui-control-h-md nb-ui-control-px text-[length:var(--text-sm)]";
 });
 // 字段的外框：`nb-ui-control` 带边框色、内阴影与聚焦光晕（styles.css 的表单控件状态基座）；`bare` 一样都不要。
 const frameClass = computed(() => {
     if (isBare.value) return "bg-transparent";
+    if (props.variant === "inline") return ["nb-ui-control-inline", isInvalid.value ? "nb-ui-control-invalid" : ""];
     return ["nb-ui-control rounded-[var(--radius-control)] border bg-[var(--control-surface)]", isInvalid.value ? "nb-ui-control-invalid" : ""];
 });
 
