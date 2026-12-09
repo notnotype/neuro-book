@@ -4,8 +4,8 @@ import {focusRingClass} from "./focus-ring";
 import type {FocusRingStyle} from "./focus-ring";
 import type {ControlSize} from "../shared-types";
 
-export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost";
-export type ButtonSize = Extract<ControlSize, "sm" | "md" | "lg">;
+export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost" | "accent";
+export type ButtonSize = Extract<ControlSize, "xs" | "sm" | "md" | "lg">;
 
 const props = withDefaults(defineProps<{
     variant?: ButtonVariant;
@@ -35,6 +35,10 @@ const props = withDefaults(defineProps<{
  * - Primary/Danger 绑定品牌与状态色 + 柔光底晕
  */
 function sizeClass(): string {
+    // xs 是定值 24px，同 IconButton、SegmentedControl 的 xs：放在列表行、分区标题行里的小操作，不随主题的控件高度变。
+    if (props.size === "xs") {
+        return "h-[24px] px-2 text-[length:var(--text-xs)] gap-1 rounded-[var(--radius-button-sm)]";
+    }
     if (props.size === "sm") {
         return "h-[var(--control-h-sm)] px-2.5 text-[length:var(--text-xs)] gap-1 rounded-[var(--radius-button-sm)]";
     }
@@ -53,6 +57,10 @@ function variantClass(): string {
     }
     if (props.variant === "danger") {
         return "bg-[var(--status-danger)] text-[var(--text-inverse)] hover:bg-[color-mix(in_srgb,var(--status-danger)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--status-danger)_40%,transparent)]";
+    }
+    if (props.variant === "accent") {
+        // 强调色的文字按钮，同 IconButton 的 accent：列表末尾的“+ 关联未回收伏笔”这类附带操作。禁用时悬停不铺底。
+        return "bg-transparent text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--accent-main)_12%,transparent)] hover:text-[var(--accent-main)] active:bg-[color-mix(in_srgb,var(--accent-main)_20%,transparent)] disabled:hover:bg-transparent";
     }
     if (props.variant === "ghost") {
         return "bg-transparent text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)]";
