@@ -4,13 +4,14 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {chmod, rm} from "node:fs/promises";
+import {chmod, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {defineProfile} from "@notnotype/nb-harness/kernel";
 import type {RunResult, SessionApi, ToolContext} from "@notnotype/nb-harness/kernel/contracts";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import {titleSessionId} from "@notnotype/nb-harness/kit/sessions";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -20,7 +21,7 @@ import {descriptor as tasksDescriptor} from "nbook/plugins/tasks/plugin";
 import {tasksContract} from "nbook/plugins/tasks/shared/contracts";
 import type {ListedRow, RowGroup, RowsPayload} from "nbook/plugins/tasks/shared/contracts";
 
-import {ADHOC_PROFILE, MAIN_PROFILE} from "./shared/contracts";
+import {ADHOC_PROFILE, MAIN_PROFILE, SESSION_TITLE_PROFILE} from "./shared/contracts";
 import {agentProfile, agentTool} from "./shared/points";
 import {agentText} from "./shared/text";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
@@ -89,6 +90,12 @@ async function turn(session: SessionApi, text: string, replies: readonly Scripte
     return session.waitRun(sent.value.runId);
 }
 
+/** 一条等测试放行的命令：测试建出 `go` 文件它才结束，不靠固定时长。 */
+const gated = (w: AgentWorld, text: string) => {
+    const go = join(w.stateRoot, `go-${String((counter += 1))}`);
+    return {command: `while [ ! -f ${go} ]; do sleep 0.05; done; echo ${text}`, release: () => writeFile(go, "")};
+};
+
 const adhoc = (prompt: string, extra: Readonly<Record<string, unknown>> = {}) => ({tool: "agent_spawn", args: {profile: ADHOC_PROFILE, prompt, initial: {role: "设定核对员"}, ...extra}});
 const keyOf = (row: ListedRow | null): string => row!.key;
 
@@ -137,6 +144,54 @@ describe("后台任务的行（jobs.md 输出 20）", () => {
         expect(row).toMatchObject({state: "running", foreground: false, message: {key: "tasks.asking", ns: "nbook.agent"}});
         expect(JSON.stringify(row.message)).toContain("要几章？");
         expect(ok(await tasks.own({})).background.count).toBeGreaterThanOrEqual(1);
+    });
+});
+
+describe("后台任务的行：结束、归属与大小（jobs.md 输出 20）", () => {
+    test("任务结束而回执还没进会话时仍出一行：状态是终态、不可停、不算后台件数；对它的旧键停得被拒；回执进了会话之后不再列", async () => {
+        const {w, parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const cmd = gated(w, "做完了");
+        endpoint.script({tool: "shell", args: {command: cmd.command, async: true}}, "好");
+        // 命令转到后台之后、父会话的下一次请求挂住：回执在这一轮里还没有机会送进去。
+        const first = endpoint.hold();
+        const sent = await parent.send({commandId: cid(), input: {text: "跑"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await first.arrived;
+        const generating = endpoint.hold();
+        first.release();
+        await generating.arrived;
+        const running = await waitGroup(tasks, parent.id, "命令在跑", (next) => next.rows.some((row) => row.state === "running"));
+        const key = keyOf(running.rows[0]!);
+        await cmd.release();
+        const ended = await waitGroup(tasks, parent.id, "命令结束了", (next) => next.rows.some((row) => row.state === "succeeded"));
+        expect(ended.rows[0]).toMatchObject({kind: "nbook.agent.shell", state: "succeeded", stoppable: false, foreground: false});
+        expect(ok(await tasks.own({})).background.count).toBe(0);
+        expect(await tasks.stop({key})).toMatchObject({ok: false, code: "not-stoppable"});
+        generating.release();
+        await parent.waitRun(sent.value.runId);
+        await waitUntil("回执送进会话之后这一行消失", async () => groupOf(ok(await tasks.rows(ALL)), parent.id) === undefined);
+    }, 20_000);
+
+    test("子会话里起的后台命令归到根会话：行落在根会话的块里，清单里没有以子会话为根的块", async () => {
+        const {parent, client, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}, [ADHOC_PROFILE]: {approvalMode: "yolo"}}});
+        endpoint.scriptFor("在子会话里起命令", {tool: "shell", args: {command: "sleep 30", async: true}}, "起好了");
+        await turn(parent, "派", [adhoc("在子会话里起命令"), "好"]);
+        const child = ok(await client.tree({sessionId: parent.id}))[0]!.id;
+        const group = await waitGroup(tasks, parent.id, "命令那一行", (next) => next.rows.some((row) => row.kind === "nbook.agent.shell"));
+        expect(group.rows.find((row) => row.kind === "nbook.agent.shell")!.open).toBeNull();
+        expect(groupOf(ok(await tasks.rows(ALL)), child)).toBeUndefined();
+    });
+
+    test("进展很长而不含控制字符（2000 个汉字）：这一行照样列出，进展按编码后的大小裁短、末尾加省略号", async () => {
+        const {parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const long = "长".repeat(2000);
+        await turn(parent, "跑", [{tool: "shell", args: {command: `echo ${long}; sleep 30`, async: true}}, "好"]);
+        const group = await waitGroup(tasks, parent.id, "带着最后一行", (next) => next.rows.some((row) => typeof row.message === "string" && row.message.startsWith("长")));
+        const message = group.rows[0]!.message as string;
+        expect(message.endsWith("…")).toBe(true);
+        expect(message.length).toBeLessThan(long.length);
+        expect(Buffer.byteLength(JSON.stringify(message), "utf8")).toBeLessThanOrEqual(900);
+        expect(ok(await tasks.stop({key: group.rows[0]!.key}))).toEqual({outcome: "accepted"});
     });
 });
 
@@ -260,6 +315,55 @@ describe("会话的行（sessions.md 输出 30）", () => {
         request.release();
         const held = await waitGroup(tasks, parent.id, "子会话留着话", (next) => next.rows.some((row) => row.key.includes(`session:${child}:held-`)));
         expect(held.rows[0]).toMatchObject({kind: "nbook.agent.subsession", state: "waiting", message: agentText("tasks.held"), stoppable: false});
+    });
+});
+
+describe("会话的行：时刻与程序自己开的会话（sessions.md 输出 30）", () => {
+    test("组头的开始时刻是这次运行开始的时刻、不随读取而变；留着的话那一行取停下的时刻，不是运行开始的时刻", async () => {
+        const {w, parent, tasks} = await open();
+        const clock = w.settings.clock;
+        await clock.advance(7_000);
+        const startedAt = clock.now();
+        const request = endpoint.hold();
+        const sent = await parent.send({commandId: cid(), input: {text: "写一段"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await request.arrived;
+        expect((await parent.enqueue({commandId: cid(), input: {text: "再写一段"}, mode: "followup"})).ok).toBe(true);
+        const running = await waitGroup(tasks, parent.id, "组头", (next) => next.head !== null);
+        expect(running.head!.startedAt).toBe(new Date(startedAt).toISOString());
+        await clock.advance(5_000);
+        const stoppedAt = clock.now();
+        expect(ok(await tasks.stop({key: keyOf(running.head)}))).toEqual({outcome: "accepted"});
+        request.release();
+        const held = await waitGroup(tasks, parent.id, "留着的话", (next) => next.head?.state === "waiting");
+        expect(held.head!.startedAt).toBe(new Date(stoppedAt).toISOString());
+        await clock.advance(3_000);
+        expect((await waitGroup(tasks, parent.id, "仍是留着的话", (next) => next.head?.state === "waiting")).head!.startedAt).toBe(new Date(stoppedAt).toISOString());
+    });
+
+    test("程序自己开的标题会话在跑时不出行、不出块：清单里没有以它为根的会话块", async () => {
+        const tiny = fakeEndpoint();
+        try {
+            const {w, parent, tasks} = await open({
+                "nbook.models/providers": [
+                    {id: "local", kind: "custom", name: "本机", baseUrl: endpoint.baseUrl, api: "openai-completions", auth: "none", models: [{id: "m", enabled: true, contextWindow: 32_000}]},
+                    {id: "small", kind: "custom", name: "小模型", baseUrl: tiny.baseUrl, api: "openai-completions", auth: "none", models: [{id: "t", enabled: true, contextWindow: 32_000}]},
+                ],
+                "nbook.models/roles": {items: ["tiny", "fast", "main", "deep", "compaction"].map((id) => ({id, axis: id === "compaction" ? "specialist" : "gradient", name: "", description: "", model: id === "tiny" ? "small/t" : id === "fast" || id === "deep" ? null : "local/m"}))},
+            });
+            const hold = tiny.hold();
+            tiny.script({tool: "yield", args: {title: "雨夜", description: "说明"}});
+            await turn(parent, "第一轮", ["好"]);
+            await hold.arrived;
+            const titleId = titleSessionId(parent.id);
+            // 标题会话此刻确实在跑：清单没有它不是因为它还没开始。
+            expect((await w.service.session(titleId).snapshot()).status.state).toBe("running");
+            expect((await w.service.session(titleId).snapshot()).header.profile).toBe(SESSION_TITLE_PROFILE);
+            expect(ok(await tasks.rows(ALL)).groups).toEqual([]);
+            hold.release();
+        } finally {
+            tiny.stop();
+        }
     });
 });
 
