@@ -56,8 +56,8 @@
 - `./appearance` 抽自账号站现有的 `pages/appearance-menu.ts`（不是草稿里只给 Lab 用的 `appearance.ts`），文字改由调用方传入。
 - 过渡类挂在插槽根元素上、属于调用方的作用域，这部分样式不能 scoped；组件测试要断言类落在插槽根上。
 - 其余组件样式用 `<style scoped>`，类名前缀 `nb-site-`，只用 nb-ui token；每个组件带同名 `.md`；可调尺寸用 CSS 变量；对外定位点用 `data-nb-site-*`。
-- `SectionLayout` 只做全高侧栏摆法（232px、`--bg-sidebar`、`--divider`，内容列在右侧区域居中，856px 加两侧 48px；管理页 1112px 加 96px），720px 以下变顶部横滑标签并带横向渐隐提示。居中容器摆法本轮没有调用方，不写，版式与导航项分成不同组件，以后只加摆法。
-- `PageTransition`：旧页 `--motion-fast` 淡出，新页延后同样时长、用 `--motion-enter` 淡入。两页叠在原位，离开页设 `inert`。容器高度的切换与回到顶部放在同一刻：旧页已全透明、新页还没开始淡入（`after-leave`）；此前按旧页高度，此后按新页。Task 记录里写的是“一开始就按新页定高”，那样从长页切到短页时浏览器会先截断滚动位置，旧页在淡出途中跳一下，所以改在这一刻。减弱动效照草稿 `NovelsShellTransition` 的规则只留短淡化、不设延迟；nb-ui 不清零 `--motion-base` 与 `transition-delay`，要组件自己写。发出 `after-leave`。容器要接上 `flex: 1` 的高度链。
+- `SectionLayout` 只做全高侧栏摆法（232px、`--bg-sidebar`、`--divider`，内容列在右侧区域居中，856px 加两侧 48px；管理页取 1112px 与“区域宽减 32px”中较小者，1366px 宽的屏幕上表格才放得下），720px 以下变顶部横滑标签并带横向渐隐提示。居中容器摆法本轮没有调用方，不写，版式与导航项分成不同组件，以后只加摆法。
+- `PageTransition`：旧页 `--motion-fast` 淡出，新页延后同样时长、用 `--motion-enter` 淡入。两页叠在原位，离开页设 `inert`。容器高度的切换与回到顶部放在同一刻：旧页已全透明、新页还没开始淡入（`after-leave`）；此前按旧页高度，此后按新页。Task 记录里写的是“一开始就按新页定高”，那样从长页切到短页时浏览器会先截断滚动位置，旧页在淡出途中跳一下，所以改在这一刻。减弱动效只留短淡化，新页同样等旧页淡完（草稿原来不设延迟，审查实测会让新页在可见状态下跳动，2026-12-09 改）；旧页在场时进入页不接收点击与聚焦。nb-ui 不清零 `--motion-base` 与 `transition-delay`，要组件自己写。发出 `after-leave`。容器要接上 `flex: 1` 的高度链。
 - 接线：根 `package.json` 的 `workspaces`、`bun.lock`；`nb-site-server/src/architecture.test.ts` 的 `ALLOWED`；本包 `tests/boundary.test.ts`（只许 nb-ui、vue、vue-router）。
 
 ### `packages/nb-site-web`
