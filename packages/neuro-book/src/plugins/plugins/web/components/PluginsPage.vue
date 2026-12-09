@@ -408,6 +408,7 @@ function focusComponent(component: {$el?: Element} | null): void {
 
 function select(id: string): void {
     selected.value = id;
+    market.setNotice("");
     // 打开市场页时重查一次结果：别处装、卸、更新过插件之后，结果里的“已安装”要跟着变（搜索只读本地缓存，不联网）。
     if (id === MARKET_SELECTION) void market.reloadResults();
 }
@@ -420,15 +421,15 @@ const market = useMarkets({
     client: props.markets,
     text,
     reasonOf,
-    onFailure: (failure) => void report(failure),
-    onStart: () => {
-        problem.value = null;
-    },
     onChanged: () => void refresh(),
 });
 const {sources: marketSources, warning: marketWarning, loadState: marketLoadState, loadFailure: marketLoadFailure, refreshing: marketRefreshing, justUpdated: marketJustUpdated, query: marketQuery, scope: marketScope, items: marketItems, total: marketTotal, searchState: marketSearchState, searchFailure: marketSearchFailure, searchedQuery: marketSearchedQuery} = market;
-/** 市场页的写按钮停用：市场自己的写操作或页面的写操作在进行。 */
-const marketBlocked = computed(() => working.value || market.writing.value);
+/** 市场页的写按钮为什么停用（悬停说明）：刷新、市场自己的写操作、页面的写操作各一句；空串表示可用。 */
+const marketBlockedReason = computed(() => {
+    if (market.refreshing.value.size > 0) return text("market.busy.refreshing");
+    if (market.writing.value) return text("market.busy.writing");
+    return working.value ? text("market.busy.working") : "";
+});
 /** 左栏“市场”项的数字：可用市场里的插件总数；市场列表还没读到时不画。 */
 const marketCount = computed(() => (marketLoadState.value === "ready" ? market.pluginTotal.value : null));
 
@@ -499,10 +500,11 @@ async function submitSource(): Promise<void> {
 
 /**
  * 从市场页点“安装”或“更新到”：来源写成 `<市场 key>:<插件 id>`，与命令行同一个写法，之后与别的来源同一个确认框。
- * 失败写在页面的失败说明区（安装对话框没开着）。
+ * 取得与预览的失败写在市场页自己的固定位置（`market.notice`），不走页面顶部的失败说明区：那里出现时会推动整页内容。
+ * 取得中可以取消（`cancelStage`，同安装对话框的“取消获取”）。
  */
 async function installFromMarket(item: MarketSearchItem): Promise<void> {
-    if (working.value || market.writing.value) return;
+    if (working.value || market.working.value) return;
     await stageAndPreview(`${item.market.key}:${item.id}`, `${item.market.key}:${item.id}`);
 }
 
@@ -513,6 +515,7 @@ async function installFromMarket(item: MarketSearchItem): Promise<void> {
  */
 async function stageAndPreview(source: string, fromMarket: string | null): Promise<void> {
     problem.value = null;
+    market.setNotice("");
     busy.value = "stage";
     if (fromMarket === null) staging.value = true;
     else marketStaging.value = fromMarket;
@@ -529,7 +532,7 @@ async function stageAndPreview(source: string, fromMarket: string | null): Promi
     if (!staged.ok) {
         finish();
         if (abort.signal.aborted) return;
-        await report(staged);
+        await reportStage(staged, "path", fromMarket !== null);
         return;
     }
     const upload = staged.value.upload;
@@ -544,10 +547,16 @@ async function stageAndPreview(source: string, fromMarket: string | null): Promi
     }
     if (!inspected.ok) {
         discardHeld();
-        await report(inspected, upload === undefined ? "path" : "upload");
+        await reportStage(inspected, upload === undefined ? "path" : "upload", fromMarket !== null);
         return;
     }
     queueConfirm({preview: inspected.value, flow: "install", hint, ...(fromMarket === null ? {} : {fromMarket: true}), source: upload !== undefined ? {kind: "upload", id: upload, note: ""} : {kind: "path", path: staged.value.path!}});
+}
+
+/** 取得与预览的失败：从市场发起的写在市场页的固定位置，其余写进页面的失败说明区。 */
+async function reportStage(failure: Failure, source: Source["kind"], fromMarket: boolean): Promise<void> {
+    if (fromMarket) market.setNotice(await failureInDialog(failure, source));
+    else await report(failure, source);
 }
 
 function cancelStage(): void {
@@ -1167,7 +1176,8 @@ onBeforeUnmount(() => {
                             :plugin-total="market.pluginTotal.value"
                             :refreshing="marketRefreshing"
                             :just-updated="marketJustUpdated"
-                            :blocked="marketBlocked"
+                            :blocked-reason="marketBlockedReason"
+                            :notice="market.notice.value"
                             :items="marketItems"
                             :total="marketTotal"
                             :search-state="marketSearchState"
@@ -1184,6 +1194,7 @@ onBeforeUnmount(() => {
                             @refresh="market.refreshOne"
                             @toggle-official="market.setOfficialEnabled"
                             @install="installFromMarket"
+                            @cancel-stage="cancelStage"
                             @retry="retryMarkets"
                         />
                         <PluginDetail
@@ -1199,7 +1210,7 @@ onBeforeUnmount(() => {
                             :join="join"
                             :time-text="timeText"
                             :market-name-of="market.nameOfKey"
-                            :origin-market-name="market.nameOfUrl"
+                            :origin-market="market.sourceOfUrl"
                             @toggle="(enabled: boolean) => toggle(current!, enabled)"
                             @pin="(pinned: boolean) => setPinned(current!, pinned)"
                             @uninstall="openUninstall(current!)"

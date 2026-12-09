@@ -228,15 +228,15 @@ function registry(initial: PluginListEntry[], options: FakeOptions = {}): Fake {
 }
 
 /** 这个文件的用例不碰市场：一个没有市场源的空替身（市场页的用例在 `PluginMarketPage.dom.test.ts`）。 */
-const NO_MARKETS = {
+const NO_MARKETS: PluginMarkets = {
     list: async () => ({ok: true as const, value: {markets: [], warning: marketWarningRef()}}),
     search: async () => ({ok: true as const, value: {items: [], total: 0}}),
     browse: async () => ({ok: true as const, value: {items: [], total: 0}}),
     refresh: async () => ({ok: true as const, value: {results: []}}),
-    add: async () => ({ok: false as const, code: "markets-file-failed", detail: {detail: "unused"}}),
+    add: async () => ({ok: false as const, code: "markets-file-failed" as const, detail: {detail: "unused"}}),
     remove: async () => ({ok: true as const, value: {}}),
     setOfficialEnabled: async () => ({ok: true as const, value: {}}),
-} as unknown as PluginMarkets;
+};
 
 async function open(client: Registry, locale: "zh-CN" | "en-US" = "zh-CN", windowPlugins: {problems(): ReadonlyArray<PluginProblem>; onChange(listener: () => void): () => void} | null = null, folderUpload: FolderUploadClient | null = null, host: HTMLElement = document.body) {
     // 页面的文字来自窗口的翻译端口：用宿主引擎登记本插件的目录，语言与 `locale` 属性同一个来源。

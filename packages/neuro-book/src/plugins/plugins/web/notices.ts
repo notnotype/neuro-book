@@ -17,6 +17,7 @@ import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
 
 import {descriptor} from "../plugin";
 import {PLUGINS_SECTION, pluginMarketsContract, pluginsRegistryContract} from "../shared/contracts";
+import {marketOwnName} from "./plugin-status";
 import {pluginsText} from "./text";
 
 export const noticesEntry = defineEntry({
@@ -61,10 +62,13 @@ export const noticesEntry = defineEntry({
             const [listed, marketList] = await Promise.all([registry.list({}), markets.list({})]);
             const canRestart = listed.ok && listed.value.restart.available;
             const nameOf = (id: string): string => (listed.ok ? listed.value.plugins.find((plugin) => plugin.id === id)?.displayName : null) ?? id;
-            /** 封禁的市场写成界面上的名字：官方市场固定写法，第三方取索引里的名字，没有名字写 key；市场已被移除或读不到列表时写 key。 */
+            /**
+             * 封禁的市场写成界面上的名字：第三方取索引里的名字，没有名字写 key（`marketOwnName`，与界面其余各处同一条规则）；市场已被移除或读不到列表时写 key。
+             * 官方市场的固定名字要经目录翻译，而文字引用的参数只能是字符串，所以官方那条通知另用一个键（`banNotice.messageOfficial`）。
+             */
             const marketOf = (key: string): {readonly official: boolean; readonly name: string} => {
                 const source = marketList.ok ? marketList.value.markets.find((candidate) => candidate.key === key) : undefined;
-                return {official: source?.official ?? false, name: source?.displayName ?? key};
+                return {official: source?.official ?? false, name: marketOwnName({key, displayName: source?.displayName ?? null})};
             };
             for (const item of fresh) {
                 // 一次推送里别的调用已经发过的不重发：两次读几乎同时进来时，先到的先标记。

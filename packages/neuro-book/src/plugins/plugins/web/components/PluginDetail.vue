@@ -13,8 +13,8 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import type {PluginListEntry} from "../../shared/contracts";
-import {bansOf, contributionsText, isBanned as isBannedItem, isUninstalling, notLoadedText, originText, pendingText, pluginIconOf, repositoryDisplay, safeRepositoryUrl, sourceFailureText, updatableVersion} from "../plugin-status";
-import type {StatusView} from "../plugin-status";
+import {bansOf, contributionsText, isBanned as isBannedItem, isUninstalling, marketOriginText, notLoadedText, originText, pendingText, pluginIconOf, repositoryDisplay, safeRepositoryUrl, sourceFailureText, updatableVersion} from "../plugin-status";
+import type {MarketIdentity, StatusView} from "../plugin-status";
 import {usePluginsText} from "../text";
 
 export interface ProblemLine {
@@ -41,7 +41,7 @@ const props = defineProps<{
     /** 封禁的市场（本地 key）写成给人看的名字。 */
     marketNameOf: (key: string) => string;
     /** 来源记录里的市场索引地址换成市场名；认不出（市场已被移除）时为 `null`，来源行退回写地址。 */
-    originMarketName: (url: string) => string | null;
+    originMarket: (url: string) => MarketIdentity | null;
 }>();
 
 const emit = defineEmits<{
@@ -73,6 +73,8 @@ const iconTone = computed(() => {
 
 const banned = computed(() => isBannedItem(props.item));
 const bans = computed(() => bansOf(props.item));
+/** 加载状态：卸载中、本次启动已因封禁没加载（`notLoaded.code === "banned"`）、还在运行（下次启动起才不加载）三种说法。 */
+const banLoadStateKey = computed(() => (uninstalling.value ? "detail.banLoadStateUninstalling" : props.item.notLoaded?.code === "banned" ? "detail.banLoadStateNotLoaded" : "detail.banLoadStateRunning"));
 
 const notLoaded = computed(() => props.item.notLoaded);
 /** 安全模式没加载是用户选的，封禁有自己的一节：两者都不算问题，不进“问题”节（封禁在“封禁”节里，安全模式写成一行说明）。 */
@@ -88,12 +90,12 @@ const updateErrorLine = computed(() => (updateError.value === null ? "" : source
 const showUpdateSection = computed(() => !isBuiltin.value && !uninstalling.value && !banned.value && (latest.value !== null || updateError.value !== null || incompatible.value !== null));
 
 const origin = computed(() => props.item.origin ?? null);
-/** 来源是市场时写市场名，不写索引地址；市场已被移除时退回地址。 */
+/** 来源是市场时写市场（与安装确认框同一个函数），不写索引地址；市场已被移除时退回地址。 */
 const originLine = computed(() => {
     const from = origin.value;
     if (from === null) return "";
-    const market = from.kind === "market" ? props.originMarketName(from.market) : null;
-    return market === null ? originText(text, from) : text("origin.market", {market});
+    const market = from.kind === "market" ? props.originMarket(from.market) : null;
+    return market === null ? originText(text, from) : marketOriginText(text, market);
 });
 const repositoryLink = computed(() => (props.item.repository == null ? null : safeRepositoryUrl(props.item.repository)));
 const pinStateKey = computed(() => {
@@ -207,7 +209,7 @@ function onMenuSelect(id: string): void {
                 </div>
                 <div class="plugin-detail__row plugin-detail__row--labelled">
                     <span class="plugin-detail__label">{{ text("detail.banLoadState") }}</span>
-                    <span class="plugin-detail__value">{{ text(uninstalling ? "detail.banLoadStateUninstalling" : "detail.banLoadStateRunning") }}</span>
+                    <span class="plugin-detail__value">{{ text(banLoadStateKey) }}</span>
                     <span class="plugin-detail__row-action">
                         <Button v-if="!uninstalling" size="sm" variant="ghost" class="plugin-detail__danger-btn" :disabled="busyKey !== null" data-plugin-banned-uninstall @click="emit('uninstall')">
                             {{ text("row.uninstall") }}

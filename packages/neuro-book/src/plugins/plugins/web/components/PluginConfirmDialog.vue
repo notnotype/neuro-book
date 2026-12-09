@@ -14,7 +14,7 @@ import {computed, ref, watch} from "vue";
 import {remindersOf} from "nbook/plugin-platform/shared/update-reminders";
 
 import type {BlockedPlugin, InstallPreview} from "../../shared/contracts";
-import {originText, repositoryDisplay, safeRepositoryUrl, contributionsText} from "../plugin-status";
+import {contributionsText, marketOriginText, originText, repositoryDisplay, safeRepositoryUrl} from "../plugin-status";
 import {usePluginsText} from "../text";
 import type {PluginsTextKey} from "../text";
 
@@ -66,13 +66,12 @@ const versionLabel = computed(() => {
     if (item === null) return "";
     return item.installed === null || item.relation === "same-content" ? item.version : `${item.installed} → ${item.version}`;
 });
-/** 来源一行：市场来源写市场名（官方市场；第三方写“第三方市场 · 名字”，名字是索引自称的，没有写 key），其余来源写来源本身。 */
+/** 来源一行：市场来源写市场（写法与详情的来源一行同一个函数 `marketOriginText`），其余来源写来源本身。 */
 const originLine = computed(() => {
     const item = shown.value;
     if (item === null) return "";
     if (item.market === undefined || item.origin.kind !== "market") return originText(text, item.origin);
-    if (item.market.official) return text("confirm.marketOfficial");
-    return `${text("confirm.marketThirdParty")} · ${item.market.displayName ?? item.market.key}`;
+    return marketOriginText(text, item.market);
 });
 const reminders = computed(() => (shown.value === null ? null : remindersOf(shown.value)));
 const repositoryLink = computed(() => (shown.value?.repository == null ? null : safeRepositoryUrl(shown.value.repository)));
