@@ -7,11 +7,12 @@ import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {chmod, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
-import {defineProfile} from "@notnotype/nb-harness/kernel";
+import {createAgentHost, createMemoryStore, defineProfile} from "@notnotype/nb-harness/kernel";
+import {createTestClock, createTestModel, defaultTestProfile} from "@notnotype/nb-harness/kernel/testing";
 import type {RunResult, SessionApi, ToolContext} from "@notnotype/nb-harness/kernel/contracts";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import {titleSessionId} from "@notnotype/nb-harness/kit/sessions";
+import {SessionTable, titleSessionId} from "@notnotype/nb-harness/kit/sessions";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -21,6 +22,13 @@ import {descriptor as tasksDescriptor} from "nbook/plugins/tasks/plugin";
 import {tasksContract} from "nbook/plugins/tasks/shared/contracts";
 import type {ListedRow, RowGroup, RowsPayload} from "nbook/plugins/tasks/shared/contracts";
 
+import {JobCenter} from "./backend/jobs/center";
+import type {Job, NoticeExit} from "./backend/jobs/center";
+import {toolJobs} from "./backend/jobs/tool-jobs";
+import {SessionTitles} from "./backend/running-work";
+import {ChildRuns} from "./backend/subagents/children";
+import {SessionRelations} from "./backend/subagents/relations";
+import {agentTaskRows} from "./backend/task-rows";
 import {ADHOC_PROFILE, MAIN_PROFILE, SESSION_TITLE_PROFILE} from "./shared/contracts";
 import {agentProfile, agentTool} from "./shared/points";
 import {agentText} from "./shared/text";
@@ -443,5 +451,131 @@ describe("子代理停不下来（jobs.md 输出 4、20，失败码 stop-failed�
         } finally {
             await restore();
         }
+    });
+});
+
+describe("提供方的停止与列出（直接调用，真实会话表与任务中心；sessions.md 输出 30、jobs.md 输出 18、20）", () => {
+    /** 内存存储上的真实内核与会话表、真实任务中心；清单提供方按产品的接法接上。 */
+    async function direct() {
+        const model = createTestModel();
+        const host = createAgentHost({
+            store: createMemoryStore(),
+            profiles: {resolve: (key) => (key === defaultTestProfile.id ? defaultTestProfile : undefined)},
+            models: model.port,
+            tools: {declarations: () => [], create: (id) => Promise.reject(new Error(`no tool ${id}`))},
+            resources: () => ({read: async () => undefined, resolve: (uri) => uri}),
+            sessions: {get: (id) => Promise.reject(new Error(`no session ${id}`))},
+            clock: createTestClock(),
+            approve: async () => ({verdict: "allow", by: "test-policy"}),
+        });
+        const reports: string[] = [];
+        const report = (code: string, message: string) => void reports.push(`${code}: ${message}`);
+        const table = new SessionTable({host, clock: {schedule: () => () => undefined, now: () => 0}, beforeOpen: async () => undefined, report});
+        for (const id of ["p", "c"]) {
+            const created = await table.create({profile: defaultTestProfile.id, id});
+            if (!created.ok) throw new Error(created.code);
+        }
+        const jobs = new JobCenter({clock: createTestClock(), limits: () => ({perSession: 8, global: 16}), newId: () => crypto.randomUUID().replaceAll("-", "")});
+        const relations = new SessionRelations();
+        const provider = agentTaskRows({table, jobs, relations, titles: new SessionTitles(), internal: new Set(), owned: new Set(), report});
+        const live = (owner: string): Job => {
+            const reserved = jobs.reserve(owner, "shell", "inv", "后台命令");
+            if (!reserved.ok) throw new Error(reserved.code);
+            jobs.start(reserved.job, {kill: async () => jobs.end(reserved.job, "aborted", {reason: "aborted"}), result: async () => "结果"});
+            return reserved.job;
+        };
+        return {model, table, jobs, relations, provider, reports, report, live};
+    }
+
+    const sessionRows = (provider: ReturnType<typeof agentTaskRows>) => provider.rows().filter((row) => row.id.startsWith("session:"));
+
+    test("sessions 输出 30：那次运行已经收口、用户又开了下一轮之后，用旧行的键停得被拒（已经结束），下一轮的运行不受影响", async () => {
+        const {model, table, provider} = await direct();
+        const view = table.view("p");
+        model.script({text: "一", hold: true}, {text: "二", hold: true});
+        const first = await view.send({commandId: "c-1", input: {text: "第一句"}});
+        if (!first.ok) throw new Error(first.code);
+        await waitUntil("第一次运行", () => sessionRows(provider).length === 1);
+        const stale = sessionRows(provider)[0]!.id;
+        expect(stale).toBe(`session:p:${first.value.runId!}`);
+        expect((await view.abort({commandId: "c-2"})).ok).toBe(true);
+        await waitUntil("回到空闲", () => sessionRows(provider).length === 0);
+        const second = await view.send({commandId: "c-3", input: {text: "第二句"}});
+        if (!second.ok) throw new Error(second.code);
+        await waitUntil("第二次运行", () => sessionRows(provider)[0]?.id === `session:p:${second.value.runId!}`);
+        expect(await provider.stop(stale)).toEqual({kind: "rejected", reason: agentText("tasks.stop.ended")});
+        // 第二次运行没被停：仍在跑，行还在、还可停。
+        expect((await view.snapshot()).status.state).toBe("running");
+        expect(sessionRows(provider)[0]).toMatchObject({id: `session:p:${second.value.runId!}`, state: "running", stoppable: true});
+        expect(await provider.stop(`session:p:${second.value.runId!}`)).toEqual({kind: "accepted"});
+        await table.stop();
+    });
+
+    test("jobs 输出 18：子代理任务跟着的那次运行已经收口、用户又开了下一轮时，停它交回“已经结束”，不停下一轮", async () => {
+        const {model, table, jobs, report} = await direct();
+        const view = table.view("c");
+        model.script({text: "一"}, {text: "二", hold: true});
+        const first = await view.send({commandId: "c-1", input: {text: "第一句"}});
+        if (!first.ok) throw new Error(first.code);
+        await view.waitRun(first.value.runId!);
+        const second = await view.send({commandId: "c-2", input: {text: "第二句"}});
+        if (!second.ok) throw new Error(second.code);
+        await waitUntil("第二次运行在跑", async () => (await view.snapshot()).status.state === "running");
+        const reserved = jobs.reserve("p", "agent", "inv", "跟着第一次运行的任务");
+        if (!reserved.ok) throw new Error(reserved.code);
+        // 任务跟的是第一次运行，它此刻已经收口；停它的请求在跟随结算之前发出。
+        new ChildRuns({table, jobs, report}).start(reserved.job, "c", first.value.runId!, true, async () => ({problem: "不存全文"}));
+        expect(await jobs.kill(null, reserved.job.id)).toBe("already-ended");
+        expect((await view.snapshot()).status.state).toBe("running");
+        await table.view("c").abort({commandId: "c-3"});
+        await table.stop();
+    });
+
+    test("jobs 输出 20：已经结束、已不在的任务从清单停得被拒；驱动停不下来交回未知", async () => {
+        const {jobs, provider, live} = await direct();
+        const ended = live("p");
+        jobs.end(ended, "completed", {reason: "completed"});
+        expect(await provider.stop(`job:${ended.id}`)).toEqual({kind: "rejected", reason: agentText("tasks.stop.ended")});
+        expect(await provider.stop("job:没有这件")).toEqual({kind: "rejected", reason: agentText("tasks.stop.gone")});
+        const reserved = jobs.reserve("p", "agent", "inv", "停不下的");
+        if (!reserved.ok) throw new Error(reserved.code);
+        jobs.start(reserved.job, {kill: async () => ({kind: "stop-failed", code: "log-broken"}), result: async () => "结果"});
+        expect(await provider.stop(`job:${reserved.job.id}`)).toEqual({kind: "unknown"});
+    });
+
+    test("jobs 输出 20：只送了短回执的、提醒已受理的、已被取走的不列；回执正在送、写入结果未知的照列；终态照实写", async () => {
+        const {jobs, provider, live} = await direct();
+        const ended = (reason: "completed" | "failed") => {
+            const job = live("p");
+            jobs.end(job, reason, {reason});
+            return job;
+        };
+        const unclaimed = ended("completed");
+        const announced = ended("failed");
+        const accepted = ended("completed");
+        const unknown = ended("completed");
+        const sending = ended("completed");
+        const states = () => Object.fromEntries(provider.rows().map((row) => [row.id, row.state]));
+        // 结束了、回执还没有出口：列，状态是终态。
+        expect(states()).toEqual({[`job:${unclaimed.id}`]: "succeeded", [`job:${announced.id}`]: "failed", [`job:${accepted.id}`]: "succeeded", [`job:${unknown.id}`]: "succeeded", [`job:${sending.id}`]: "succeeded"});
+        const claimed = jobs.claim("p").results;
+        expect(claimed).toHaveLength(5);
+        const exit = (job: Job) => job.exit as NoticeExit;
+        // 正在送出：仍列。
+        expect(Object.keys(states())).toHaveLength(5);
+        jobs.announce(announced, exit(announced));
+        exit(accepted).state = "pending";
+        jobs.receiptSettled("p");
+        exit(unknown).state = "unconfirmed";
+        jobs.receiptTaken(unclaimed, exit(unclaimed));
+        expect(states()).toEqual({[`job:${unknown.id}`]: "succeeded", [`job:${sending.id}`]: "succeeded"});
+    });
+
+    test("jobs 输出 20：插件登记的任务统一是一种“plugin”，种类名写登记时的标签", async () => {
+        const {jobs, provider, report} = await direct();
+        const tool = toolJobs(jobs, {plugin: "test.p", sessionId: "p", live: new Set(["inv-1"]), revoked: () => false, onRevoke: () => undefined}, {report});
+        const begun = tool.begin({invocation: "inv-1", sessionId: "p"} as never, {kind: "work", label: "长任务", summary: "整理大纲", stop: () => undefined});
+        if (!begun.ok) throw new Error(begun.code);
+        expect(provider.rows()).toEqual([expect.objectContaining({kind: "plugin", kindLabel: "长任务", title: "整理大纲", state: "running", stoppable: true})]);
     });
 });
