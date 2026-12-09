@@ -99,6 +99,9 @@ describe("分节版式与导航", () => {
         const title = header.get("h1");
         expect([title.text(), title.attributes("id"), title.attributes("data-probe")]).toEqual(["个人资料", "profile-title", "title"]);
 
+        const withBack = mount(PageHeader, {props: {title: "问卷一"}, slots: {leading: '<a href="/surveys">返回</a>', meta: "草稿", actions: "<button>发布</button>"}});
+        expect(withBack.get("header").text()).toBe("返回问卷一草稿发布");
+
         const card = mount(SectionCard, {attachTo: document.body, props: {title: "邮箱"}, slots: {default: "正文", actions: "<button>保存</button>"}});
         const labelledBy = card.get("section").attributes("aria-labelledby")!;
         expect(card.get(`[id="${labelledBy}"]`).text()).toBe("邮箱");

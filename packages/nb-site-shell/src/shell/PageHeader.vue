@@ -6,6 +6,9 @@ const props = defineProps<{title: string; titleId?: string; titleAttrs?: Readonl
 
 <template>
     <header class="nb-site-page-header">
+        <div v-if="$slots.leading" class="nb-site-page-header__leading">
+            <slot name="leading" />
+        </div>
         <h1 v-bind="props.titleAttrs" :id="props.titleId" class="nb-site-page-header__title">{{ props.title }}</h1>
         <div v-if="$slots.meta" class="nb-site-page-header__meta">
             <slot name="meta" />
@@ -24,8 +27,19 @@ const props = defineProps<{title: string; titleId?: string; titleAttrs?: Readonl
     min-height: var(--control-h-md);
 }
 
-.nb-site-page-header__title {
+.nb-site-page-header__leading {
+    display: flex;
     flex: none;
+    align-items: center;
+}
+
+/* 标题可能是用户起的名字：放不下时自己截断，不顶开两边的内容。 */
+.nb-site-page-header__title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     margin: 0;
     color: var(--text-main);
     font-family: var(--font-display);
