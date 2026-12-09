@@ -86,6 +86,7 @@ Agent 作为内置插件接入 NeuroBook：以 master 的 nb-harness 为底座�
 | 2026-11-19 | t22 重开（开发者：也为 t24 做准备），6 条按推荐：后台任务结束时把结果送回启动它的会话（在跑时作插话，空闲时以宿主身份开运行；上一次是用户停的不唤起）；`shell` 前台过 60 秒自动转后台；不做 Monitor 与 stdin；Agent 的后台任务与后台会话进工作台的“后台任务”清单；任务中心对别的服务端插件开放登记；任务表照旧不存盘（[t22](tasks/t22-background-work/README.md)） |
 | 2026-11-19 | t22 方向调整后写提案[统一后台任务](../../../docs/proposals/unified-background-tasks.md)，两轮 omp 设计审查（28、30 条，方向未被质疑、问题在实现细节）后收到方向与规则这一层、开发者接受，写 [ADR 0056](../../../docs/adr/0056-background-work-providers-and-session-notices.md)：`nbook.tasks` 只汇总、状态归提供方；缓冲区收提示（与插话同处取、排在前面）；唤起的门挂在会话上。拆成 [t41](tasks/t41-session-notices-and-wake/README.md)（内核）、[t42](tasks/t42-task-list-providers/README.md)（清单提供方）与 t22（Agent 的送达、自动转后台、eval 提示、工具登记任务）（[t22](tasks/t22-background-work/README.md)） |
 | 2026-11-23 | t42 合入：`nbook.tasks` 收别的插件交出的行（提供方合同、远程 v2、按归属分组的视图），Agent 交出后台任务与会话的行，会话索引带回复首句、子代理卡片按它写完成；四片各经实现审查（Opus、omp、Sonnet），三条产品取舍记进待确认清单；修掉会话树读索引的缓存竞态。Spec 逐句核对后晋升有断言的部分，余项与内核停止的收口、验收 2 的原有偶发交 [t44](tasks/t44-task-list-followups/README.md)（[t42](tasks/t42-task-list-providers/README.md)） |
+| 2026-12-09 | t44 合入：t42 晋升核对缺的断言补齐（清单插件与 Agent 插件各派一个 Sonnet coder 并行，每条变异；真实子代理停不下来得 `stop-failed` 用只读目录造写入失败），Opus 逐句核对后去掉标记、改 6 处措辞，`conversation.md` 输出 53 两句要真实编辑区页面才走得到、仍标 planned；内核停止的收口已由 w00043 t17 修掉；验收 2 的偶发查清是用例在一次轮询里先数卡片再读属性，改用例后交替各 30 遍 5→0（[t44](tasks/t44-task-list-followups/README.md)） |
 
 ## 待确认
 
@@ -134,7 +135,7 @@ Agent 作为内置插件接入 NeuroBook：以 master 的 nb-harness 为底座�
 | [t22](tasks/t22-background-work/README.md) | Agent 的结果送达、`shell` 自动转后台、eval 的提示、工具登记任务（统一后台任务提案的第三块），完成：合入 master，Spec 按逐句核对晋升 | t41 |
 | [t41](tasks/t41-session-notices-and-wake/README.md) | 内核缓冲区的提示与会话级唤起门，完成：合入 master，Spec 按逐句核对晋升 | — |
 | [t42](tasks/t42-task-list-providers/README.md) | 后台任务清单的提供方与分组视图，完成：合入 master，Spec 按逐句核对晋升了有断言的部分，其余交 t44 | t22 |
-| [t44](tasks/t44-task-list-followups/README.md) | 后台任务清单的余项：补断言晋升、内核停止的收口、验收 2 的偶发 | t42 |
+| [t44](tasks/t44-task-list-followups/README.md) | 后台任务清单的余项：补断言晋升、内核停止的收口、验收 2 的偶发；完成：合入 master，偶发是用例写法 | t42 |
 | [t45](tasks/t45-openrouter-app-attribution/README.md) | 给 OpenRouter 的请求带应用归属请求头，未开工 | 官方站的域名与隐私说明（w00037、w00053） |
 | [t46](tasks/t46-profile-extensions-by-id/README.md) | Profile 声明按 id 引用扩展，模式控件跟着模式扩展走，修插件 Profile 切换模式报 unknown-extension；完成：合入 master | — |
 | [t47](tasks/t47-agent-slash-commands/README.md) | Agent 输入框的斜杠命令注册点：扩展与宿主登记命令，内置命令迁到同一机制；完成：合入 master，Spec 按逐句核对晋升 | t20 |
