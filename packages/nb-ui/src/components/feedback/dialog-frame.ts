@@ -76,8 +76,13 @@ const DIALOG_SURFACE_STYLE = {
  * 留白挪到标题栏与页脚自己身上，所以它们的位置与不 flush 时相同，只有正文这一块变了。
  */
 const DIALOG_FLUSH_SURFACE_STYLE = {padding: "0", gap: "0"} as const;
-export const DIALOG_FLUSH_HEADER_STYLE = {paddingBlock: `${PANEL_TOP} ${BLOCK_GAP}`, paddingInline: PANEL_SIDE} as const;
-export const DIALOG_FLUSH_FOOTER_STYLE = {paddingBlock: `${BLOCK_GAP} ${PANEL_BOTTOM}`, paddingInline: PANEL_SIDE} as const;
+/*
+ * 标题栏与页脚的左右留白读 `--nb-dialog-pad-inline`（缺省 `--panel-p`）：正文各分区自己留白，留得比 `--panel-p` 宽时
+ * （例如给 `inline` 输入框借出的那一截让位），宿主在面板上写这个变量，页脚的字与正文同一条左边线。
+ */
+const FLUSH_SIDE = `var(--nb-dialog-pad-inline, ${PANEL_SIDE})`;
+export const DIALOG_FLUSH_HEADER_STYLE = {paddingBlock: `${PANEL_TOP} ${BLOCK_GAP}`, paddingInline: FLUSH_SIDE} as const;
+export const DIALOG_FLUSH_FOOTER_STYLE = {paddingBlock: `${BLOCK_GAP} ${PANEL_BOTTOM}`, paddingInline: FLUSH_SIDE} as const;
 
 /** 宿主写在面板上的留白：flush 时为零，见上。 */
 export function dialogSurfaceStyle(flush: boolean): Readonly<Record<string, string>> {
@@ -86,9 +91,9 @@ export function dialogSurfaceStyle(flush: boolean): Readonly<Record<string, stri
 
 /*
  * 按钮平分整行还是右对齐——Apple 自己就是分两档的（官方 macOS 27 UI Kit 实测）：窄的 Alert 两颗按钮平分整行，
- * 宽的 Save Dialog 按钮右对齐。判据是「这个框窄不窄」：没给宽度时看档位，sm / default 平分，md 以上右对齐；
- * 宿主给了数字或 px 宽度时看宽度，不超过 default 档的 420px 算窄。只按档位判时，给了 1080 宽度却留着缺省档的窗口
- * 两颗按钮各占半行。
+ * 宽的 Save Dialog 按钮右对齐。判据是「这个框窄不窄」：外框量到宽度后看量到的宽度（给了 1080 却被窄视口压到 366 的窗口
+ * 也算窄），不超过 default 档的 420px 算窄；还没量到时看宿主给的数字或 px 宽度，都没有时看档位（sm / default 平分，
+ * md 以上右对齐）。只按档位判时，给了 1080 宽度却留着缺省档的窗口两颗按钮各占半行。
  */
 const NARROW_FOOTER_MAX_PX = 420;
 

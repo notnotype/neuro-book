@@ -54,7 +54,9 @@ const panel = ref<HTMLElement | null>(null);
 const body = ref<HTMLElement | null>(null);
 defineExpose({panel});
 
-const fillsRow = (): boolean => footerFillsRow(props.size, props.widthPx ?? null);
+/** 外框量到的宽度（含边框）；宿主给的宽度会被容器夹窄，页脚按实际的宽排（dialog-frame.ts 的 footerFillsRow）。 */
+const measuredWidth = ref<number | null>(null);
+const fillsRow = (): boolean => footerFillsRow(props.size, measuredWidth.value ?? props.widthPx ?? null);
 const slots = useSlots();
 /** 页脚里有东西才画：宿主的页脚插槽、取消按钮或有名字的确认按钮，三样都没有时不留一条空页脚。 */
 const hasFooter = computed(() => props.showFooter && (slots.footer !== undefined || props.showCancel || props.confirmText !== undefined));
@@ -84,16 +86,23 @@ function syncBodyScroll(): void {
     scrollableBelow.value = element.scrollTop + element.clientHeight < element.scrollHeight - 1;
 }
 
-// 面板高度会随内容变（异步加载的内容最典型），正文自己的滚动事件那时还没发生过：尺寸变了也重算一次。
+// 面板高度会随内容变（异步加载的内容最典型），正文自己的滚动事件那时还没发生过：尺寸变了也重算一次。宽度也在这里量。
+function syncPanelSize(): void {
+    syncBodyScroll();
+    const width = panel.value?.offsetWidth ?? 0;
+    measuredWidth.value = width > 0 ? width : null;
+}
+
 watch(panel, (element) => {
     panelResizeObserver?.disconnect();
     panelResizeObserver = null;
     scrolledFromTop.value = false;
     scrollableBelow.value = false;
+    measuredWidth.value = null;
     if (element === null) return;
-    syncBodyScroll();
+    syncPanelSize();
     if (typeof ResizeObserver !== "undefined") {
-        panelResizeObserver = new ResizeObserver(syncBodyScroll);
+        panelResizeObserver = new ResizeObserver(syncPanelSize);
         panelResizeObserver.observe(element);
     }
 });
@@ -201,10 +210,11 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
 
 /*
  * 有标题栏时关闭按钮在面板的内边距里；没有标题栏时退到角上，离两条边各一档，不贴圆角。它浮在正文之上，
- * `--nb-dialog-close-room` 是它从面板右边、上边算起要占的见方（离边一档、按钮 26px、再隔一档），正文按它让位。
+ * `--nb-dialog-close-room` 是它从面板右边、上边算起要占的见方（离边一档、按钮的边长、再隔一档），正文按它让位。
+ * 按钮是 `IconButton` 的 sm，边长取 `--control-h-sm`。
  */
 .nb-dialog {
-    --nb-dialog-close-room: calc(var(--space-4) * 2 + 26px);
+    --nb-dialog-close-room: calc(var(--space-4) * 2 + var(--control-h-sm));
 }
 
 .nb-dialog__corner-close {
