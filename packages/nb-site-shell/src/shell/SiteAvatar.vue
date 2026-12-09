@@ -11,14 +11,12 @@ watch(
     },
 );
 
-/** 地址是账号持有人填的：跨源只认 `https:` 与 `data:`，明文请求不发。 */
+/**
+ * 地址是账号持有人填的，只认绝对的 `https:` 地址：相对地址与同源明文地址会让浏览器带着本站 Cookie 去请求本站的任意路径。
+ * 要写出 `//`：`https:a.png` 在 https 页面上按相对地址解析。
+ */
 function displayable(src: string): boolean {
-    try {
-        const url = new URL(src, window.location.href);
-        return url.protocol === "https:" || url.protocol === "data:" || url.origin === window.location.origin;
-    } catch {
-        return false;
-    }
+    return /^https:\/\//iu.test(src) && URL.canParse(src);
 }
 
 const image = computed(() => (!failed.value && props.src && displayable(props.src) ? props.src : undefined));

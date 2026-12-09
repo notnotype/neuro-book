@@ -5,7 +5,7 @@ import SiteAvatar from "./SiteAvatar.vue";
 
 enableAutoUnmount(afterEach);
 
-/** “同源”按页面地址判断，用例自己定。 */
+/** 页面自己的地址：相对地址与同源地址按它解析，组件不能因为同源放行。 */
 function visit(url: string): void {
     (window as unknown as {happyDOM: {setURL(next: string): void}}).happyDOM.setURL(url);
 }
@@ -18,14 +18,27 @@ function shown(wrapper: ReturnType<typeof mount<typeof SiteAvatar>>): {image: st
 describe("SiteAvatar", () => {
     beforeEach(() => visit("http://site.test/account"));
 
-    it("https、data 与同源地址显示图片", () => {
-        for (const src of ["https://pic.test/a.png", "data:image/png;base64,AAAA", "/avatars/a.png", "http://site.test/a.png"]) {
+    it("绝对的 https 地址显示图片，本站自己的也一样", () => {
+        for (const src of ["https://pic.test/a.png", "HTTPS://pic.test/a.png", "https://site.test/avatars/a.png"]) {
             expect(shown(mount(SiteAvatar, {props: {name: "linxi", src}}))).toEqual({image: src, text: ""});
         }
     });
 
-    it("跨源的 http、别的协议、解析不了的地址与没有地址时只显示首字，不放图片元素", () => {
-        for (const src of ["http://pic.test/a.png", "//pic.test/a.png", "javascript:void 0", "ftp://pic.test/a.png", "http://[", "", null]) {
+    it("明文 http（含同源）、data、相对地址、别的协议、解析不了的地址与没有地址时只显示首字，不放图片元素", () => {
+        for (const src of [
+            "http://pic.test/a.png",
+            "http://site.test/a.png",
+            "//pic.test/a.png",
+            "/avatars/a.png",
+            "a.png",
+            "https:a.png",
+            "data:image/png;base64,AAAA",
+            "javascript:void 0",
+            "ftp://pic.test/a.png",
+            "https://[",
+            "",
+            null,
+        ]) {
             expect({src, ...shown(mount(SiteAvatar, {props: {name: "linxi", src}}))}).toEqual({src, image: null, text: "l"});
         }
     });
