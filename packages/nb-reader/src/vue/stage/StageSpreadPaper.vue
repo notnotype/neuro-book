@@ -1,14 +1,12 @@
 <script setup lang="ts">
-/** 对开分页的纸：左右两叶并排，右叶缺页（奇数页的末对）时画“本章完”与收尾区。翻页时整对左右淡入淡出。 */
+/** 对开分页的纸：左右两叶并排，没有页的叶画“本章完”与收尾区（奇数页的末对在右叶，偶数页的章末对在左叶、右叶空白）。翻页时整对左右淡入淡出。 */
 import type {FolioStyle} from "../../prefs";
 import type {SpreadPair} from "../../pagination";
-import {useReaderText} from "../text";
 import type {ReaderChapterMeta} from "../types";
-import StageAuthorNote from "./StageAuthorNote.vue";
 import StageBlockList from "./StageBlockList.vue";
 import StageFolio from "./StageFolio.vue";
 import StagePaper from "./StagePaper.vue";
-import StageTailActions from "./StageTailActions.vue";
+import StageSpreadEnd from "./StageSpreadEnd.vue";
 import type {StageBlockView} from "./types";
 
 defineProps<{
@@ -27,33 +25,29 @@ const emit = defineEmits<{
     (event: "open-chapter-comments"): void;
     (event: "next-chapter"): void;
 }>();
-
-const {t} = useReaderText();
 </script>
 
 <template>
     <StagePaper variant="spread" :is-mobile="false">
         <Transition :name="direction === 'next' ? 'nbr-flip-next' : 'nbr-flip-prev'" mode="out-in">
             <div :key="`${chapter.id}-sp-${flipKey}`" class="nbr-spread-grid">
-                <section class="nbr-leaf" data-reader-leaf="left" :data-leaf-overflow="String(pair.left.overflowScroll)">
-                    <div class="nbr-running-head">{{ pair.left.hasFolio ? chapter.volumeTitle : chapter.title }}</div>
-                    <div class="nbr-leaf-body" :class="{'is-scrollable': pair.left.overflowScroll}" data-reader-prose>
+                <section class="nbr-leaf" data-reader-leaf="left" :data-leaf-overflow="String(Boolean(pair.left?.overflowScroll))">
+                    <div class="nbr-running-head">{{ pair.left?.hasFolio ? chapter.volumeTitle : chapter.title }}</div>
+                    <div v-if="pair.left" class="nbr-leaf-body" :class="{'is-scrollable': pair.left.overflowScroll}" data-reader-prose>
                         <StageFolio v-if="pair.left.hasFolio" :chapter="chapter" :folio-style="folioStyle" :is-mobile="false" variant="compact" />
                         <StageBlockList :blocks="pair.left.items" :view="view" @open-paragraph-comments="(key) => emit('open-paragraph-comments', key)" />
                     </div>
-                    <footer class="nbr-leaf-foot">{{ pair.left.pageNumber }}</footer>
+                    <StageSpreadEnd v-else :chapter="chapter" :chapter-comment-count="chapterCommentCount" :show-comments="view.commentCounts !== null" @open-chapter-comments="emit('open-chapter-comments')" @next-chapter="emit('next-chapter')" />
+                    <footer class="nbr-leaf-foot">{{ pair.left ? pair.left.pageNumber : "" }}</footer>
                 </section>
 
-                <section class="nbr-leaf nbr-leaf--right" data-reader-leaf="right" :data-leaf-overflow="String(Boolean(pair.right?.overflowScroll))">
-                    <div class="nbr-running-head">{{ chapter.title }}</div>
+                <section class="nbr-leaf nbr-leaf--right" data-reader-leaf="right" :data-leaf-overflow="String(Boolean(pair.right?.overflowScroll))" :data-leaf-blank="pair.left === null ? '' : undefined">
+                    <div v-if="pair.left !== null" class="nbr-running-head">{{ chapter.title }}</div>
                     <div v-if="pair.right" class="nbr-leaf-body" :class="{'is-scrollable': pair.right.overflowScroll}" data-reader-prose>
                         <StageBlockList :blocks="pair.right.items" :view="view" @open-paragraph-comments="(key) => emit('open-paragraph-comments', key)" />
                     </div>
-                    <div v-else class="nbr-leaf-end" data-reader-interactive>
-                        <span class="nbr-leaf-end__mark">{{ t("stage.chapterEnd") }}</span>
-                        <StageAuthorNote v-if="chapter.authorNote" :note="chapter.authorNote" variant="spread" :is-mobile="false" />
-                        <StageTailActions :chapter-comment-count="chapterCommentCount" :show-comments="view.commentCounts !== null" :has-next-chapter="chapter.nextChapterId !== null" @open-chapter-comments="emit('open-chapter-comments')" @next-chapter="emit('next-chapter')" />
-                    </div>
+                    <StageSpreadEnd v-else-if="pair.left !== null" :chapter="chapter" :chapter-comment-count="chapterCommentCount" :show-comments="view.commentCounts !== null" @open-chapter-comments="emit('open-chapter-comments')" @next-chapter="emit('next-chapter')" />
+                    <div v-else class="nbr-leaf-body" />
                     <footer class="nbr-leaf-foot">{{ pair.right ? pair.right.pageNumber : "" }}</footer>
                 </section>
             </div>
@@ -125,24 +119,6 @@ const {t} = useReaderText();
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
     user-select: none;
-}
-
-.nbr-leaf-end {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-6);
-    flex: 1 1 0;
-    color: var(--text-muted);
-    user-select: none;
-}
-
-.nbr-leaf-end__mark {
-    font-family: var(--font-display);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-normal);
-    letter-spacing: 0.12em;
 }
 
 .nbr-flip-next-enter-active,
