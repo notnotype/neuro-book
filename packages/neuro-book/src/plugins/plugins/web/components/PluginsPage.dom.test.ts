@@ -1745,19 +1745,19 @@ describe("PluginsPage 的外部链接（plugin-sources 输出 22 到 24、场景
         expect(fake.calls).toEqual(["list"]);
     });
 
-    it("用户改了来源，来自外部链接的提示收起；之后正常提交走原来的流程", async () => {
+    it("用户改了来源，来自外部链接的提示仍在（说的是这个框由外部链接打开）；之后正常提交走原来的流程", async () => {
         const fake = registry([BUILTIN]);
         await openWithLink(fake.client, LINK);
         await vi.waitFor(() => expect(q("[data-plugin-install-link]")).not.toBeNull());
         await typeSource("/plugins/new");
-        expect(q("[data-plugin-install-link]")).toBeNull();
+        expect(q("[data-plugin-install-link]")).not.toBeNull();
         q("#nbook-plugins-install-form")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
         await flushPromises();
         await confirmShown();
         expect(fake.calls).toEqual(["list", "stage /plugins/new", "inspect /plugins/new"]);
     });
 
-    it("取消之后再手动打开安装框：输入框留着文字（同手动输入后取消），但不再写来自外部链接", async () => {
+    it("取消之后再手动打开安装框：是空框，没有来自外部链接的提示（被拒绝的来源不能留在回车就联网的输入框里）", async () => {
         const fake = registry([BUILTIN]);
         await openWithLink(fake.client, LINK);
         await vi.waitFor(() => expect(q("[data-plugin-install-dialog]")).not.toBeNull());
@@ -1765,7 +1765,20 @@ describe("PluginsPage 的外部链接（plugin-sources 输出 22 到 24、场景
         await vi.waitFor(() => expect(q("[data-plugin-install-dialog]")).toBeNull());
         await openInstall();
         expect(q("[data-plugin-install-link]")).toBeNull();
-        expect(pathInput().value).toBe(CANONICAL);
+        expect(pathInput().value).toBe("");
+        expect(document.activeElement).toBe(pathInput());
+    });
+
+    it("链接预填后用户改过来源再取消：同样是空框（手动输入的与链接预填的一并清掉，同市场的添加框）", async () => {
+        const fake = registry([BUILTIN]);
+        await openWithLink(fake.client, LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-install-dialog]")).not.toBeNull());
+        await typeSource("/plugins/mine");
+        click("[data-plugin-install-close]");
+        await vi.waitFor(() => expect(q("[data-plugin-install-dialog]")).toBeNull());
+        await openInstall();
+        expect(pathInput().value).toBe("");
+        expect(q("[data-plugin-install-link]")).toBeNull();
     });
 
     const UNACCEPTABLE: ReadonlyArray<readonly [string, string]> = [

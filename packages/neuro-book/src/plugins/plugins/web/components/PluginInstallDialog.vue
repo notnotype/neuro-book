@@ -7,8 +7,9 @@
  *   焦点回到输入框；上传文件夹期间同样不能再提交，状态行写上传进度；
  * - 失败写在固定高度的提示区（`data-plugin-problem`），空闲、获取中、失败三态外框不跳动；
  * - 取得成功后由页面先关本框，等 `closed` 事件再打开确认框，两个模态不叠放；
- * - 来源是外部链接预填的（`fromLink`，docs/specs/runtime/plugin-sources.md 输出 23）：框里多一行提示，焦点在“取消”上而不是输入框，
- *   外部网页把窗口抢到前台的那一刻用户可能正在打字，一个回车不能直接发出获取请求。
+ * - 来源是外部链接预填的（`fromLink`，docs/specs/runtime/plugin-sources.md 输出 23）：框里的预留位置写一行提示，焦点在“取消”上而不是输入框，
+ *   外部网页把窗口抢到前台的那一刻用户可能正在打字，一个回车不能直接发出获取请求。`fromLink` 说明的是“这个框由外部链接打开”，
+ *   由页面在框关闭时收回；用户改了输入它仍然为真。
  */
 import {Button, Field, Input, ModalDialog} from "@notnotype/nb-ui/components";
 import type {ModalDialogCloseReason} from "@notnotype/nb-ui/components";
@@ -64,7 +65,10 @@ function focusCancel(): void {
     if (element instanceof HTMLElement) element.focus();
 }
 
-// 框已开着（里面没有输入）时来了外部链接：打开时的初始焦点管不到这一次，直接把焦点放到“取消”。
+// 外部链接预填后焦点落在“取消”有两条路，分工如下，两条都要留：
+// - 框从关到开（首次挂载）：由模板上的 `initial-focus` 在对话框打开时声明式地放焦点；
+// - 框已经开着（里面没有输入）时来链接：不会再有“打开”，`initial-focus` 管不到，由这个 watch 把焦点移过去。
+// 冷打开时这个 watch 也会触发，恰好后于对话框的自动聚焦而覆盖它；这只是时序巧合，不能当成可以省掉 `initial-focus` 的理由。
 watch(() => props.fromLink, (next) => {
     if (next === true && props.open) void nextTick(focusCancel);
 });
@@ -130,10 +134,13 @@ defineExpose({focusInput});
         @closed="emit('closed')"
     >
         <form id="nbook-plugins-install-form" class="install-form" @submit.prevent="submit">
-            <p v-if="fromLink === true" class="install-form__link" data-plugin-install-link>
-                <span class="i-lucide-link install-form__link-icon" aria-hidden="true" />
-                <span>{{ text("link.fromLink") }}</span>
-            </p>
+            <!-- 预留位置：框已开着时来链接、或链接预填后用户改字，都只在位置里出现与消失，输入框与外框不动（nb-ui 规范 3.4） -->
+            <div class="install-form__link-slot">
+                <p v-if="fromLink === true" class="install-form__link" data-plugin-install-link>
+                    <span class="i-lucide-link install-form__link-icon" aria-hidden="true" />
+                    <span>{{ text("link.fromLink") }}</span>
+                </p>
+            </div>
             <Field :label="text('install.sourceLabel')" required>
                 <Input
                     ref="inputRef"
@@ -217,6 +224,13 @@ defineExpose({focusInput});
     flex-direction: column;
     gap: var(--space-3);
     user-select: none;
+}
+
+/* 两行的预留高度：英文提示在窄框里会折成两行；按提示同一套字号与行高算。 */
+.install-form__link-slot {
+    height: calc(2 * 1lh);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
 }
 
 /* 同添加市场框里的警告行（PluginMarketPage 的 `.add-market-warning`）：警告色的小字加图标。 */

@@ -452,16 +452,16 @@ async function retryMarkets(): Promise<void> {
 // ---- 外部链接 ----
 /** 要交给市场页预填的添加地址（对象每次新建）；市场页取走后清回 null。 */
 const marketLinkAdd = ref<{readonly url: string} | null>(null);
-/** 市场页的添加框开着且里面已有输入。 */
-const marketAddFilled = ref(false);
+/** 市场页有不该被打断的框开着（添加框里已有输入，或移除确认框）；市场页卸载时它补发 false。 */
+const marketHeld = ref(false);
 
 /**
  * 页面正忙时不打断（docs/specs/runtime/plugin-sources.md 输出 24）：有进行中的获取、上传、确认、安装、更新或市场操作，别的确认框开着，
- * 或安装框、添加市场框开着且里面已有输入。两个框开着但里面没有输入时照常预填。
+ * 或安装框、添加市场框开着且里面已有输入，或移除市场的确认框开着。两个框开着但里面没有输入时照常预填。
  */
 function linkBlocked(): boolean {
     if (working.value || market.working.value || confirmOpen.value || queuedConfirm !== null || uninstallOpen.value || restartOpen.value) return true;
-    return marketAddFilled.value || (installOpen.value && path.value.trim() !== "");
+    return marketHeld.value || (installOpen.value && path.value.trim() !== "");
 }
 
 function refuseLink(): void {
@@ -512,7 +512,6 @@ function onInstallOpenChange(open: boolean): void {
 function onSourceChange(value: string): void {
     path.value = value;
     problem.value = null;
-    installFromLink.value = false;
 }
 
 /** 删掉页面暂存、上传的还没交给安装的那个上传；`keepalive` 用于页面离开。 */
@@ -540,8 +539,14 @@ function openConfirm(queued: Queued): void {
 }
 
 function onInstallClosed(): void {
+    // “来自外部链接”说明的是这一次打开，框关了就收回；用户改了输入它也不收（提示说的是框的来历，不是输入框此刻的内容）。
     installFromLink.value = false;
-    if (queuedConfirm === null) return;
+    if (queuedConfirm === null) {
+        // 用户自己关掉框（取消）：来源不留。链接预填的来源被拒绝之后，再手动打开不能是焦点在输入框、回车就联网的状态；
+        // 手动输入的也一并清，同市场的添加框。交给确认框的那一次不清：取消确认后再打开安装框还要能直接再提交（`runConfirm` 成功才清）。
+        path.value = "";
+        return;
+    }
     const queued = queuedConfirm;
     queuedConfirm = null;
     openConfirm(queued);
@@ -1255,7 +1260,7 @@ onBeforeUnmount(() => {
                             @cancel-stage="cancelStage"
                             @retry="retryMarkets"
                             @link-add-taken="marketLinkAdd = null"
-                            @add-filled-change="(filled: boolean) => (marketAddFilled = filled)"
+                            @hold-change="(held: boolean) => (marketHeld = held)"
                         />
                         <PluginDetail
                             v-else-if="current !== null"

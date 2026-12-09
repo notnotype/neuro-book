@@ -419,7 +419,7 @@
             "fragment": "This link was not recognised: it has a # fragment (write # in the source as %23)",
             "unknown-action": "This link was not recognised: unknown action",
             "bad-params": "This link was not recognised: a parameter is missing, repeated or malformed",
-            "source-rejected": "This link was not recognised: this kind of source cannot be installed from a link",
+            "source-rejected": "This link was not recognised: the source is malformed, or this kind of source cannot be installed from a link",
             "address-rejected": "This link was not recognised: the address is not a public https address"
         }
     },

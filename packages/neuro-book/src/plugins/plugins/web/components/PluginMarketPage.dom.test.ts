@@ -210,6 +210,8 @@ interface FakeRegistry {
     deferNext(method: keyof PluginsRegistry & string): () => void;
     hangNext(method: keyof PluginsRegistry & string): void;
     setPlugins(next: PluginListEntry[]): void;
+    /** 让下一次 `list` 失败（之后恢复正常）。 */
+    failNextList(): void;
 }
 
 const NOT_USED = async (): Promise<never> => {
@@ -218,6 +220,7 @@ const NOT_USED = async (): Promise<never> => {
 
 function registry(initial: PluginListEntry[], preview: InstallPreview = MARKET_PREVIEW): FakeRegistry {
     let plugins = [...initial];
+    let listFails = false;
     const calls: string[] = [];
     const scripted = script<PluginsRegistry>();
     const stageSignals: AbortSignal[] = [];
@@ -225,6 +228,10 @@ function registry(initial: PluginListEntry[], preview: InstallPreview = MARKET_P
     const client: PluginsRegistry = {
         list: async () => {
             calls.push("list");
+            if (listFails) {
+                listFails = false;
+                return {ok: false, code: "registry-failed", detail: {detail: "读不出登记表"}};
+            }
             return {ok: true, value: {checkedAt: null, safeMode: false, restart: {available: true}, plugins}};
         },
         stage: async ({source}, options) => {
@@ -266,6 +273,7 @@ function registry(initial: PluginListEntry[], preview: InstallPreview = MARKET_P
         deferNext: scripted.deferNext,
         hangNext: scripted.hangNext,
         setPlugins: (next) => void (plugins = [...next]),
+        failNextList: () => void (listFails = true),
     };
 }
 
@@ -1018,7 +1026,7 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
     const LINK = "nbook://market/add?url=https%3A%2F%2Fexample.com%2Fshufang%2Fnbook-marketplace.json";
 
     /** 同安装链接的做法：`takeFocus` 只交一次；`later` 为真时先挂载、再改 `focus`（设置窗口已开着时来的链接）。 */
-    async function openWithLink(fakeMarkets: FakeMarkets, link: string | null, options: {readonly later?: boolean} = {}) {
+    async function openWithLink(fakeMarkets: FakeMarkets, link: string | null, options: {readonly later?: boolean; readonly registry?: FakeRegistry} = {}) {
         const port = testTextPort("zh-CN", {"nbook.plugins": pluginsCatalogs});
         let pending = link;
         const taken: Array<string | null> = [];
@@ -1031,7 +1039,7 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         const busyNotices: number[] = [];
         const wrapper = mount(PluginsPage, {
             props: {
-                registry: registry([BUILTIN]).client, markets: fakeMarkets.client, locale: "zh-CN", windowPlugins: null, folderUpload: null,
+                registry: (options.registry ?? registry([BUILTIN])).client, markets: fakeMarkets.client, locale: "zh-CN", windowPlugins: null, folderUpload: null,
                 ...(options.later === true ? {} : {focus: link, takeFocus}),
                 notifyBusy: () => void busyNotices.push(1),
             },
@@ -1144,5 +1152,62 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         expect(q("[data-plugin-market-add-dialog]")).toBeNull();
         release();
         await flushPromises();
+    });
+
+    it("“移除市场”确认框开着时来的链接：丢弃并通知，不在它上面再叠添加框", async () => {
+        const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
+        const {deliver, busyNotices} = await openWithLink(fake, null, {later: true});
+        await openMarket();
+        rowButton("shufang", "data-plugin-market-remove").click();
+        await flushPromises();
+        expect(q("[data-plugin-market-remove-dialog]")).not.toBeNull();
+        await deliver(LINK);
+        expect(busyNotices).toEqual([1]);
+        expect(q("[data-plugin-market-add-dialog]")).toBeNull();
+        // 取消移除之后链接照常可用。
+        q("[data-plugin-market-remove-dialog] [data-alert-cancel]")!.click();
+        await gone("[data-plugin-market-remove-dialog]");
+        // `focus` 不变的话页面不会再取：换一个地址。
+        await deliver("nbook://market/add?url=https%3A%2F%2Fexample.com%2Fother%2Findex.json");
+        expect(busyNotices).toEqual([1]);
+        await vi.waitFor(() => expect(inputIn("[data-plugin-market-add-input]").value).toBe("https://example.com/other/index.json"));
+    });
+
+    it("添加框里有字时整页读失败、市场页被卸掉，重试成功后新来的链接照常预填（框随页面一起没了，不留“忙”）", async () => {
+        const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
+        const reg = registry([BUILTIN]);
+        const {deliver, busyNotices} = await openWithLink(fake, null, {later: true, registry: reg});
+        await openMarket();
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        await typeInto(inputIn("[data-plugin-market-add-input]"), "https://mine.example.org/index.json");
+        // 刷新市场完成后页面重读列表，这一次读失败：整个分栏（含市场页与它的添加框）换成“重试”。
+        reg.failNextList();
+        rowButton("shufang", "data-plugin-market-refresh").click();
+        await flushPromises();
+        expect(q("[data-plugins-load-failure]")).not.toBeNull();
+        expect(q("[data-plugin-market-add-dialog]")).toBeNull();
+        q("[data-plugins-retry]")!.click();
+        await flushPromises();
+        expect(q("[data-plugins-load-failure]")).toBeNull();
+
+        await deliver(LINK);
+        expect(busyNotices).toEqual([]);
+        await vi.waitFor(() => expect(q("[data-plugin-market-add-dialog]")).not.toBeNull());
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe(SHUFANG_URL);
+    });
+
+    it("预填之后用户改了地址，“来自外部链接”仍在（说的是这个框由外部链接打开）；关框后再手动打开没有", async () => {
+        const fake = markets([OFFICIAL_CLOSED]);
+        await openWithLink(fake, LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-market-add-link]")).not.toBeNull());
+        await typeInto(inputIn("[data-plugin-market-add-input]"), "https://mine.example.org/index.json");
+        expect(q("[data-plugin-market-add-link]")).not.toBeNull();
+        q("[data-plugin-market-add-cancel]")!.click();
+        await gone("[data-plugin-market-add-dialog]");
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe("");
+        expect(q("[data-plugin-market-add-link]")).toBeNull();
     });
 });

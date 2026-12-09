@@ -7,6 +7,10 @@
  * 交给插件页，链接原文放在 `focus` 里，页面用 `takeFocus()` 取走后再严格解析一次（`focus` 别的调用方也能给，页面不信它）。
  * 窗口已开、页面未挂载、有未保存改动要确认、确认被取消这些情形都由设置窗口的 `focus` 合同处理，这里不自己存意图。
  * 不自动安装、不自动添加市场：预填之后要用户点了才联网。
+ *
+ * 前提：链接到达时 `nbook.settings.open` 已经注册。入口自己没有依赖设置插件（`dependencies` 里没有设置的服务键），这个顺序靠壳保证：
+ * 壳在页面报 `page-ready`（页面挂好之后，见 `web/host/desktop-updates.ts`）之后才送链接；换掉这个顺序时要先让这个入口依赖设置插件。命令不存在（`unknown-command`）时只记诊断，用户看不到反应，
+ * 正常流程走不到这一支。
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";

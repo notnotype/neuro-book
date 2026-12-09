@@ -11,7 +11,8 @@
  * - 参数不是恰好一个、参数名不对、值为空、百分号编码不完整；
  * - 整个链接含空白、控制与双向控制字符，解码后的值另外不能含格式字符（零宽、软连字符等）：它们能让显示的来源与实际内容不同；
  * - 来源只收 GitHub、https 的 git（地址过 `addressProblem(…, "remote")`）与市场 id；本地路径、插件包、`file:`、ssh 与 scp 写法一律不收；
- * - 添加市场的地址只收 https，同样过 `remote` 规则（链接是别人写的，不能让本机去连内网）。
+ * - 添加市场的地址只收 https，同样过 `remote` 规则（链接是别人写的，不能让本机去连内网）；
+ * - git 与市场的地址主机必须是 ASCII，预填的是解析后的规范形式（见 `remoteAddress`）。
  *
  * 无效时只给原因码；界面按码写固定的文字，不回显链接原文（原文最长 2048 字符，由外部网页决定，回显等于让它在通知里写字）。
  */
@@ -34,7 +35,7 @@ export type InvalidReason =
     | "unknown-action"
     /** 参数缺了、多了、重复了、名字不对、值为空，或百分号编码不完整。 */
     | "bad-params"
-    /** 来源写法认不出，或是不收的种类（本地路径、插件包、ssh、`file:`）。 */
+    /** 来源写法认不出，或写法认得但不收这种来源（本地路径、插件包、ssh、`file:`）。 */
     | "source-rejected"
     /** 地址不是 https，带了用户名口令，或指向本机、内网。 */
     | "address-rejected";
@@ -82,15 +83,32 @@ function checkInstallSource(value: string): Checked<string> {
                 return reject("source-rejected");
             }
             if (url.protocol !== "https:") return reject("source-rejected");
-            if (addressProblem(url, "remote") !== null) return reject("address-rejected");
-            return pass(`git+${spec.url}${spec.ref === null ? "" : `#${spec.ref}`}`);
+            const address = remoteAddress(spec.url, url);
+            return address.ok ? pass(`git+${address.value}${spec.ref === null ? "" : `#${spec.ref}`}`) : address;
         }
         case "market":
             return pass(`${spec.market === null ? "" : `${spec.market}:`}${spec.id}${spec.version === null ? "" : `@${spec.version}`}`);
     }
 }
 
-/** 添加市场的地址（解码后）收不收：过 `remote` 规则，那条规则只收 https，且不收带口令与指向本机、内网的地址。 */
+/** 地址里“协议与斜杠之后、第一个 `/`、`\`、`?`、`#` 之前”的一段：WHATWG 解析认作主机（和用户名口令）的那一段。 */
+const authorityOf = (raw: string): string => raw.replace(/^[^:]*:[/\\]*/u, "").split(/[/\\?#]/u, 1)[0] ?? "";
+
+/**
+ * 远程地址收不收，收的话交回规范形式（`url.href`）：预填给用户看的是解析之后的地址，用户读到的主机就是将要连接的主机。
+ * - 主机含非 ASCII 字符（西里尔同形字、全角字母）一律拒收：解析会把它们变成 punycode 或 NFKC 形式，用户看到的字与实际主机对不上；
+ * - `\`、`https:/x`、大写协议这类写法经解析后与原文不同（`https://a.com\@b.com/x` 的主机是 `a.com`），所以规范后的地址要再过一遍 `remote` 规则；
+ * - `remote` 规则只收 https，且不收带口令与指向本机、内网的地址。
+ */
+function remoteAddress(raw: string, url: URL): Checked<string> {
+    if (/[^\u0000-\u007f]/u.test(authorityOf(raw))) return reject("address-rejected");
+    if (addressProblem(url, "remote") !== null) return reject("address-rejected");
+    const canonical = url.href;
+    if (addressProblem(new URL(canonical), "remote") !== null) return reject("address-rejected");
+    return pass(canonical);
+}
+
+/** 添加市场的地址（解码后）收不收，收的话交回规范形式；规则见 `remoteAddress`。 */
 function checkMarketUrl(value: string): Checked<string> {
     if (VALUE_FORBIDDEN.test(value)) return reject("invalid-chars");
     let url: URL;
@@ -99,8 +117,7 @@ function checkMarketUrl(value: string): Checked<string> {
     } catch {
         return reject("address-rejected");
     }
-    if (addressProblem(url, "remote") !== null) return reject("address-rejected");
-    return pass(value);
+    return remoteAddress(value, url);
 }
 
 /** 粗检没过时的原因：先看长度，再看前缀，剩下的是不收的字符。 */

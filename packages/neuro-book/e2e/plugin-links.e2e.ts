@@ -189,7 +189,82 @@ test("页面正忙时丢弃新链接并通知：安装框里已有输入，框�
     await deliver(page, "nbook://install?source=acme%2Fother");
     await expect(toasts(page).filter({hasText: "正在处理别的插件操作"})).toBeVisible();
     await expect(inputOf(page, "[data-plugin-path]")).toHaveValue("acme/mine");
+});
+
+/** 对话框外框与输入框的位置：来链接与改字都不能让它们动（nb-ui 规范 3.4，提示行在预留的位置里）。 */
+async function layoutOf(page: Page, dialog: string, input: string): Promise<{dialog: DOMRect; input: DOMRect}> {
+    return page.evaluate(([dialogSelector, inputSelector]) => {
+        const rect = (selector: string): DOMRect => {
+            const element = document.querySelector(selector);
+            if (element === null) throw new Error(`没有 ${selector}`);
+            return element.getBoundingClientRect();
+        };
+        return {dialog: rect(dialogSelector!), input: rect(inputSelector!)};
+    }, [dialog, input]);
+}
+
+test("框已开着（空）时来安装链接：焦点移到“取消”；提示出现与用户改字都不推动对话框与输入框，提示一直留到框关闭，关闭后再打开是空框", async ({page}) => {
+    await openDesktop(page);
+    await deliver(page, `nbook://install?source=${REPO}`);
+    await expect(installDialog(page)).toBeVisible();
+    await page.locator("[data-plugin-install-close]").click();
+    await expect(installDialog(page)).toHaveCount(0);
+
+    // 手动打开空框，焦点在输入框；再来链接。
+    await page.locator("[data-plugins-install-open]").click();
+    await expect(installDialog(page)).toBeVisible();
+    await expect(inputOf(page, "[data-plugin-path]")).toBeFocused();
+    await expect(inputOf(page, "[data-plugin-path]")).toHaveValue("");
     await expect(page.locator("[data-plugin-install-link]")).toHaveCount(0);
+    const empty = await layoutOf(page, "[data-plugin-install-dialog]", "[data-plugin-path]");
+
+    await deliver(page, `nbook://install?source=${REPO}`);
+    await expect(page.locator("[data-plugin-install-link]")).toBeVisible();
+    await expect(page.locator("[data-plugin-install-close]")).toBeFocused();
+    expect(await layoutOf(page, "[data-plugin-install-dialog]", "[data-plugin-path]")).toEqual(empty);
+
+    // 用户在预填的来源上改字：提示还在，位置不动。
+    await inputOf(page, "[data-plugin-path]").fill("acme/mine");
+    await expect(page.locator("[data-plugin-install-link]")).toBeVisible();
+    expect(await layoutOf(page, "[data-plugin-install-dialog]", "[data-plugin-path]")).toEqual(empty);
+
+    // 关框之后再手动打开：空框、没有提示，焦点在输入框。
+    await page.locator("[data-plugin-install-close]").click();
+    await expect(installDialog(page)).toHaveCount(0);
+    await page.locator("[data-plugins-install-open]").click();
+    await expect(installDialog(page)).toBeVisible();
+    await expect(inputOf(page, "[data-plugin-path]")).toHaveValue("");
+    await expect(page.locator("[data-plugin-install-link]")).toHaveCount(0);
+    await expect(inputOf(page, "[data-plugin-path]")).toBeFocused();
+});
+
+test("框已开着（空）时来添加市场链接：焦点移到“取消”；提示出现与改字都不推动对话框与输入框，关闭后再打开没有提示", async ({page}) => {
+    await openDesktop(page);
+    await deliver(page, "nbook://market/add?url=https%3A%2F%2Fexample.com%2Fshufang%2Findex.json");
+    await expect(marketDialog(page)).toBeVisible();
+    await page.locator("[data-plugin-market-add-cancel]").click();
+    await expect(marketDialog(page)).toHaveCount(0);
+
+    await page.locator("[data-plugin-market-add]").click();
+    await expect(marketDialog(page)).toBeVisible();
+    await expect(inputOf(page, "[data-plugin-market-add-input]")).toBeFocused();
+    await expect(page.locator("[data-plugin-market-add-link]")).toHaveCount(0);
+    const empty = await layoutOf(page, "[data-plugin-market-add-dialog]", "[data-plugin-market-add-input]");
+
+    await deliver(page, "nbook://market/add?url=https%3A%2F%2Fexample.com%2Fshufang%2Findex.json");
+    await expect(page.locator("[data-plugin-market-add-link]")).toBeVisible();
+    await expect(page.locator("[data-plugin-market-add-cancel]")).toBeFocused();
+    expect(await layoutOf(page, "[data-plugin-market-add-dialog]", "[data-plugin-market-add-input]")).toEqual(empty);
+
+    await inputOf(page, "[data-plugin-market-add-input]").fill("https://mine.example.org/index.json");
+    await expect(page.locator("[data-plugin-market-add-link]")).toBeVisible();
+    expect(await layoutOf(page, "[data-plugin-market-add-dialog]", "[data-plugin-market-add-input]")).toEqual(empty);
+
+    await page.locator("[data-plugin-market-add-cancel]").click();
+    await expect(marketDialog(page)).toHaveCount(0);
+    await page.locator("[data-plugin-market-add]").click();
+    await expect(inputOf(page, "[data-plugin-market-add-input]")).toHaveValue("");
+    await expect(page.locator("[data-plugin-market-add-link]")).toHaveCount(0);
 });
 
 test("浏览器里（没有壳）：页面上派发同名事件不打开设置窗口，也不发通知", async ({page}) => {
