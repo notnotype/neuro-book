@@ -404,8 +404,10 @@ describe("清单太大（失败与恢复）", () => {
         const a = await w.window("a");
         const b = await w.window("b");
         for (let index = 0; index < 400; index += 1) w.tasks.start({title: `t${String(index)}`, message: "长".repeat(500)});
-        // 两个窗口都在超限之后才订阅：每个订阅建立时都要算一次，算到的都是超限。
+        // 两个窗口都在超限之后订阅、先后各算一次（先让第一个窗口的那次算完、记过诊断，再订第二个）：算到的都是超限。
         const seenA = await pushes(a);
+        for (let step = 0; step < 4; step += 1) w.settings.clock.advance(PUSH_INTERVAL_MS);
+        await a.own({});
         const seenB = await pushes(b);
         for (let step = 0; step < 4; step += 1) w.settings.clock.advance(PUSH_INTERVAL_MS);
         w.tasks.start({title: "又一件"});
