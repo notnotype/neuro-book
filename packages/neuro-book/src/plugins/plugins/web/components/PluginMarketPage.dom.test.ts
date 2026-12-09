@@ -562,7 +562,7 @@ describe("市场页：添加与移除", () => {
         expect(dialog).not.toBeNull();
         expect(q("[data-plugin-market-remove-body]")!.textContent).toBe("移除“书坊插件集”？从它装的插件保留，但不再检查更新；这个市场的封禁不再生效。");
 
-        q("[data-plugin-market-remove-confirm]")!.click();
+        q("[data-plugin-market-remove-dialog] [data-alert-confirm]")!.click();
         await flushPromises();
 
         await gone("[data-plugin-market-remove-dialog]");
@@ -570,7 +570,7 @@ describe("市场页：添加与移除", () => {
         expect(q("[data-plugin-market-row=\"shufang\"]")).toBeNull();
     });
 
-    it("移除失败：原因写在框里预留的槽位里，框不关，这一行还在", async () => {
+    it("移除失败：原因写在框里（AlertDialog 的失败段落），框不关，这一行还在", async () => {
         const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
         await open(registry([BUILTIN]), fake);
         await openMarket();
@@ -578,13 +578,11 @@ describe("市场页：添加与移除", () => {
 
         rowButton("shufang", "data-plugin-market-remove").click();
         await flushPromises();
-        const slot = q("[data-plugin-market-remove-slot]")!;
-        expect(slot.textContent).toBe("");
-        q("[data-plugin-market-remove-confirm]")!.click();
+        expect(q("[data-plugin-market-remove-dialog] [data-alert-failure]")).toBeNull();
+        q("[data-plugin-market-remove-dialog] [data-alert-confirm]")!.click();
         await flushPromises();
 
-        expect(q("[data-plugin-market-remove-slot]")).toBe(slot);
-        expect(slot.querySelector("[data-plugin-market-remove-error]")!.textContent).not.toBe("");
+        await vi.waitFor(() => expect(q("[data-plugin-market-remove-dialog] [data-alert-failure]")!.textContent).not.toBe(""));
         expect(q("[data-plugin-market-remove-dialog]")).not.toBeNull();
         expect(marketRow("shufang")).not.toBeNull();
     });
@@ -765,7 +763,7 @@ describe("市场页：浏览、搜索与从市场安装", () => {
         const confirm = q("[data-plugin-confirm-dialog]")!;
         expect(confirm.querySelector("[data-plugin-confirm-market=third-party]")!.textContent).toContain("书坊插件集");
 
-        q("[data-plugin-install-confirm]")!.click();
+        q("[data-plugin-confirm-dialog] [data-alert-confirm]")!.click();
         await flushPromises();
         await gone("[data-plugin-confirm-dialog]");
 
@@ -874,7 +872,7 @@ describe("被封禁的已安装插件", () => {
 
         detail.querySelector<HTMLElement>("[data-plugin-banned-uninstall]")!.click();
         await flushPromises();
-        q("[data-plugin-uninstall-confirm]")!.click();
+        q("[data-plugin-uninstall-dialog] [data-alert-confirm]")!.click();
         await flushPromises();
         expect(reg.calls).toContain("uninstall example.snoop");
     });

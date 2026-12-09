@@ -595,7 +595,7 @@ describe("PluginsPage 的安装与确认", () => {
         expect(dialog.textContent).toContain("example.new");
         expect(dialog.textContent).toContain("1.0.0");
         expect(dialog.textContent).toContain("插件能访问你的全部作品和这台电脑");
-        click("[data-plugin-install-cancel]");
+        click("[data-plugin-confirm-dialog] [data-alert-cancel]");
         await confirmGone();
         expect(fake.calls.some((call) => call.startsWith("install"))).toBe(false);
 
@@ -605,7 +605,7 @@ describe("PluginsPage 的安装与确认", () => {
         q("#nbook-plugins-install-form")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
         await flushPromises();
         await confirmShown();
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         await confirmGone();
         expect(fake.calls).toContain("install /plugins/new");
@@ -712,7 +712,7 @@ describe("PluginsPage 的安装与确认", () => {
         expect(fake.calls).toContain("inspect acme/new");
         expect(dialog.querySelector("[data-plugin-confirm-hint]")?.textContent).toBe("按本机路径取得；要装 GitHub 的 acme/new，写成完整地址");
         expect(dialog.querySelector("[data-plugin-preview-source]")).toBeNull();
-        click("[data-plugin-install-cancel]");
+        click("[data-plugin-confirm-dialog] [data-alert-cancel]");
         await confirmGone();
         await submitSource("/plugins/other");
         dialog = await confirmShown();
@@ -739,9 +739,9 @@ describe("PluginsPage 的安装与确认", () => {
         expect(dialog.querySelector("[data-plugin-confirm-added=tools]")?.textContent).toContain("3 个 Agent 工具");
         expect(texts("[data-plugin-preview-blocked-item]")).toEqual(["example.panel（main）：依赖的插件不可用", "example.reader（main、ui）：要求版本 ^1.0.0"]);
         expect(dialog.querySelector("[data-plugin-preview-unchecked]")?.textContent).toContain("example.broken");
-        expect(disabled(q("[data-plugin-install-confirm]"))).toBe(false);
+        expect(disabled(q("[data-plugin-confirm-dialog] [data-alert-confirm]"))).toBe(false);
         // 焦点在“取消”上：确认的是完全受信任的代码，不让回车直接确认。
-        expect(document.activeElement).toBe(q("[data-plugin-install-cancel]"));
+        expect(document.activeElement).toBe(q("[data-plugin-confirm-dialog] [data-alert-cancel]"));
     });
 
     it("安装进行中：确认按钮显示进行中，Esc 与“取消”关不掉对话框；结算后关闭", async () => {
@@ -750,10 +750,10 @@ describe("PluginsPage 的安装与确认", () => {
         await submitSource("/plugins/new");
         await confirmShown();
         const settle = fake.holdNext();
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
-        expect(q("[data-plugin-install-confirm]")?.getAttribute("aria-busy")).toBe("true");
-        expect(disabled(q("[data-plugin-install-cancel]"))).toBe(true);
+        expect(q("[data-plugin-confirm-dialog] [data-alert-confirm]")?.getAttribute("aria-busy")).toBe("true");
+        expect(disabled(q("[data-plugin-confirm-dialog] [data-alert-cancel]"))).toBe(true);
         q("[data-plugin-confirm-dialog]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
         await flushPromises();
         expect(q("[data-plugin-confirm-dialog]")).not.toBeNull();
@@ -769,13 +769,13 @@ describe("PluginsPage 的安装与确认", () => {
         await submitSource("/plugins/new");
         await confirmShown();
         const settleList = fake.holdNextList();
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         // 安装已经成功，页面在等列表。
         expect(fake.calls.slice(-2)).toEqual(["install /plugins/new", "list"]);
-        expect(q("[data-plugin-install-confirm]")?.getAttribute("aria-busy")).toBe("true");
-        expect(disabled(q("[data-plugin-install-cancel]"))).toBe(true);
-        click("[data-plugin-install-confirm]");
+        expect(q("[data-plugin-confirm-dialog] [data-alert-confirm]")?.getAttribute("aria-busy")).toBe("true");
+        expect(disabled(q("[data-plugin-confirm-dialog] [data-alert-cancel]"))).toBe(true);
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         expect(fake.calls.filter((call) => call.startsWith("install"))).toEqual(["install /plugins/new"]);
         settleList();
@@ -793,7 +793,7 @@ describe("PluginsPage 的安装与确认", () => {
         expect(dialog.textContent).toContain("降级插件");
         expect(dialog.querySelector("[data-plugin-confirm-version]")?.textContent).toBe("1.0.0 → 0.9.0");
         expect(dialog.querySelector("[data-plugin-confirm-downgrade]")?.textContent).toContain("新版本已迁移过的数据");
-        expect(q("[data-plugin-install-confirm]")?.textContent).toContain("降级");
+        expect(q("[data-plugin-confirm-dialog] [data-alert-confirm]")?.textContent).toContain("降级");
     });
 
     it("同版本换来源（same-content）的确认框写“更新插件的来源”，确认按钮是“更新来源”，不写降级提示；装成后提示行写一句", async () => {
@@ -804,8 +804,8 @@ describe("PluginsPage 的安装与确认", () => {
         expect(dialog.textContent).toContain("更新插件的来源");
         expect(dialog.textContent).toContain("不复制文件");
         expect(dialog.querySelector("[data-plugin-confirm-downgrade]")).toBeNull();
-        expect(q("[data-plugin-install-confirm]")?.textContent).toContain("更新来源");
-        click("[data-plugin-install-confirm]");
+        expect(q("[data-plugin-confirm-dialog] [data-alert-confirm]")?.textContent).toContain("更新来源");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         await vi.waitFor(() => expect(q("[data-plugins-live-note]")?.textContent).toContain("已更新 example.hello 的来源记录"));
     });
@@ -854,11 +854,11 @@ describe("PluginsPage 的安装与确认", () => {
         await confirmShown();
         const before = fake.calls.filter((call) => call === "list").length;
         fake.answerNext({ok: false, code: "already-installed", detail: {detail: "example.new@1.0.0 已安装"}}, "install");
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         expect(q("[data-plugin-confirm-dialog]")?.textContent).toContain("这个版本已经安装");
         expect(fake.calls.filter((call) => call === "list").length).toBe(before + 1);
-        expect(disabled(q("[data-plugin-install-confirm]"))).toBe(false);
+        expect(disabled(q("[data-plugin-confirm-dialog] [data-alert-confirm]"))).toBe(false);
     });
 
     it("结果未知：写出原因并重新读列表", async () => {
@@ -934,8 +934,8 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         await chooseMenu("data-plugin-uninstall");
         const dialog = q("[data-plugin-uninstall-dialog]")!;
         expect(dialog.textContent).toContain("重启之前不能撤回");
-        expect(q("[data-plugin-uninstall-confirm]")?.className).toContain("danger");
-        click("[data-plugin-uninstall-confirm]");
+        expect(q("[data-plugin-uninstall-dialog] [data-alert-confirm]")?.className).toContain("danger");
+        click("[data-plugin-uninstall-dialog] [data-alert-confirm]");
         await flushPromises();
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("pending");
         // 选中的是同组里的下一项；卸载框收起（`closed`）之后焦点才到它的左栏条目。
@@ -952,12 +952,12 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         await open(fake.client);
         await select("example.last");
         await chooseMenu("data-plugin-uninstall");
-        click("[data-plugin-uninstall-confirm]");
+        click("[data-plugin-uninstall-dialog] [data-alert-confirm]");
         await flushPromises();
         expect(detail().getAttribute("data-plugin-detail")).toBe("example.hello");
 
         await chooseMenu("data-plugin-uninstall");
-        click("[data-plugin-uninstall-confirm]");
+        click("[data-plugin-uninstall-dialog] [data-alert-confirm]");
         await flushPromises();
         // 两个第三方插件都在卸载中：组里没有别的可选，取左栏上第一个别的条目。
         await vi.waitFor(() => expect(document.activeElement?.hasAttribute("data-plugin-row")).toBe(true));
@@ -970,13 +970,13 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         await chooseMenu("data-plugin-uninstall");
         fake.answerNext({ok: false, code: "uninstall-pending"});
         fake.failNextList({ok: true, value: {checkedAt: null, safeMode: false, restart: {available: true}, plugins: [BUILTIN, {...HELLO, state: "uninstalling", pending: [{kind: "uninstall"}]}]}});
-        click("[data-plugin-uninstall-confirm]");
+        click("[data-plugin-uninstall-dialog] [data-alert-confirm]");
         await flushPromises();
         // 失败原因写在还开着的确认框里；重读的列表里这一行已没有操作。
-        expect(q("[data-plugin-uninstall-error]")?.textContent).toContain("插件正在卸载");
+        expect(q("[data-plugin-uninstall-dialog] [data-alert-failure]")?.textContent).toContain("插件正在卸载");
         expect(q("[data-plugin-problem]")).toBeNull();
         expect(detail().querySelector("[data-plugin-more]")).toBeNull();
-        click("[data-plugin-uninstall-cancel]");
+        click("[data-plugin-uninstall-dialog] [data-alert-cancel]");
         await vi.waitFor(() => expect(document.activeElement).toBe(row("example.hello")));
     });
 
@@ -1110,17 +1110,17 @@ describe("PluginsPage 的检查更新与更新", () => {
         await flushPromises();
         const dialog = await confirmShown();
         expect(dialog.querySelector("[data-plugin-confirm-modified]")).not.toBeNull();
-        expect(q("[data-plugin-install-confirm]")?.textContent).toContain("升级");
+        expect(q("[data-plugin-confirm-dialog] [data-alert-confirm]")?.textContent).toContain("升级");
         expect(q("[data-plugin-confirm-pause]")).toBeNull();
         expect(fake.calls.some((call) => call.startsWith("install"))).toBe(false);
-        click("[data-plugin-install-cancel]");
+        click("[data-plugin-confirm-dialog] [data-alert-cancel]");
         await confirmGone();
         expect(up.calls).toEqual(["discard staged:example.hello"]);
 
         click("[data-plugin-update-run]");
         await flushPromises();
         await confirmShown();
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         await confirmGone();
         expect(fake.calls).toContain("install upload:staged:example.hello");
@@ -1178,7 +1178,7 @@ describe("PluginsPage 的检查更新与更新", () => {
         // 停在确认框时“全部更新”不在转，没有别的写操作在进行。
         expect(disabled(q("[data-plugins-update-all]"))).toBe(false);
 
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         await vi.waitFor(() => expect(fake.calls.filter((call) => call.startsWith("install"))).toEqual(["install upload:staged:example.a", "install upload:staged:example.b", "install upload:staged:example.c"]));
         await vi.waitFor(() => expect(q("[data-plugins-live-note]")?.textContent).toContain("已完成全部更新（共 3 个）"));
@@ -1196,7 +1196,7 @@ describe("PluginsPage 的检查更新与更新", () => {
         await flushPromises();
         await confirmShown();
         expect(q("[data-plugin-confirm-pause]")?.textContent).toBe("升级后继续更新其余 2 个；取消则停止");
-        click("[data-plugin-install-cancel]");
+        click("[data-plugin-confirm-dialog] [data-alert-cancel]");
         await confirmGone();
         await vi.waitFor(() => expect(q("[data-plugins-live-note]")?.textContent).toContain("已停止全部更新，其余 2 个保持原版本"));
         expect(fake.calls.some((call) => call.startsWith("install"))).toBe(false);
@@ -1218,7 +1218,7 @@ describe("PluginsPage 的检查更新与更新", () => {
             await flushPromises();
             await confirmShown();
             expect(q("[data-plugin-confirm-pause]")?.textContent).toBe(paused);
-            click("[data-plugin-install-cancel]");
+            click("[data-plugin-confirm-dialog] [data-alert-cancel]");
             await confirmGone();
             await vi.waitFor(() => expect(q("[data-plugins-live-note]")?.textContent).toContain(stopped));
             wrapper.unmount();
@@ -1350,7 +1350,7 @@ describe("PluginsPage 的文件夹上传", () => {
         expect(dialog.textContent).toContain("安装插件");
         expect(dialog.querySelector("[data-plugin-preview-source]")?.textContent).toBe("拖入的文件夹 plugin（2 个文件，1 KiB）");
 
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         expect(fake.calls).toContain(`install upload:${UPLOAD_ID}`);
         expect(up.calls.filter((call) => call.startsWith("discard"))).toEqual([]);
@@ -1367,7 +1367,7 @@ describe("PluginsPage 的文件夹上传", () => {
         expect(fake.calls).toEqual(["list", `inspect upload:${UPLOAD_ID}`]);
         await confirmShown();
         expect(q("[data-plugin-preview-source]")?.textContent).toBe("拖入的插件包 hello-1.0.0.nbook.zip（1 个文件）");
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         expect(fake.calls).toContain(`install upload:${UPLOAD_ID}`);
         expect(up.calls.filter((call) => call.startsWith("discard"))).toEqual([]);
@@ -1391,7 +1391,7 @@ describe("PluginsPage 的文件夹上传", () => {
         await open(fake.client, "zh-CN", null, up.client);
         await drop([directory("plugin", PLUGIN)]);
         await confirmShown();
-        click("[data-plugin-install-cancel]");
+        click("[data-plugin-confirm-dialog] [data-alert-cancel]");
         await flushPromises();
         expect(up.calls.at(-1)).toBe(`discard ${UPLOAD_ID}`);
         await confirmGone();
@@ -1492,7 +1492,7 @@ describe("PluginsPage 的文件夹上传", () => {
         await drop([directory("plugin", PLUGIN)]);
         await confirmShown();
         const settle = fake.holdNext("install");
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         const before = up.calls.length;
         second.unmount();
@@ -1605,7 +1605,7 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         expect(restartButton()).toBeNull();
         await submitSource("/plugins/new");
         await confirmShown();
-        click("[data-plugin-install-confirm]");
+        click("[data-plugin-confirm-dialog] [data-alert-confirm]");
         await flushPromises();
         expect(restartButton()).not.toBeNull();
     });

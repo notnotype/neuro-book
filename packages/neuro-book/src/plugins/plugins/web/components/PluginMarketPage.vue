@@ -6,7 +6,7 @@
  * 本组件只画与发事件：请求、搜索与失败说明在页面持有的 `market-state.ts`，从市场安装走页面的确认框流程。添加与移除要等服务端
  * 的结果，所以两个对话框收一个返回原因的异步函数，在框内写失败、框不关。
  */
-import {Badge, Button, EmptyState, Field, InfoTip, Input, ModalDialog, Select, Spinner} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, EmptyState, Field, InfoTip, Input, ModalDialog, Select, Spinner} from "@notnotype/nb-ui/components";
 import type {SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import type {TextRef} from "@notnotype/nb-ui/text";
@@ -162,33 +162,22 @@ function onAddClosed(): void {
 const removeOpen = ref(false);
 const removeTarget = ref<MarketStatusWire | null>(null);
 const removeName = ref("");
-const removing = ref(false);
-const removeError = ref("");
 
 function openRemove(source: MarketStatusWire): void {
     if (blocked.value) return;
     removeTarget.value = source;
     removeName.value = props.sourceName(source);
-    removeError.value = "";
     removeOpen.value = true;
 }
 
-async function confirmRemove(): Promise<void> {
+/**
+ * 移除确认框的 `run`：成功交回 `null`（框随后关闭）；失败交回原因，由框写在正文里。空串是“没有可写的原因”
+ * （页面已卸载，或别的写操作正在进行），框照旧留着、不写失败。
+ */
+async function confirmRemove(): Promise<string | null> {
     const target = removeTarget.value;
-    if (target === null || removing.value) return;
-    removeError.value = "";
-    removing.value = true;
-    const failure = await props.removeMarket(target.key);
-    if (failure === null) {
-        removeOpen.value = false;
-        return;
-    }
-    removing.value = false;
-    removeError.value = failure;
-}
-
-function onRemoveClosed(): void {
-    removing.value = false;
+    if (target === null) return null;
+    return props.removeMarket(target.key);
 }
 
 // ---- 浏览 ----
@@ -472,7 +461,10 @@ function clearSearch(): void {
             </section>
         </template>
 
-        <!-- 挡页面：阻断，添加第三方市场要先看到安全警告，并在框内等服务端取索引、校验的结果才能继续；失败写在框里、框不关 -->
+        <!--
+            挡页面：阻断，添加第三方市场要先看到安全警告，并在框内等服务端取索引、校验的结果才能继续；失败写在框里、框不关。
+            不用 AlertDialog：它不放输入控件，而这里要填市场地址、失败后改了再试（同 PluginInstallDialog）。
+        -->
         <ModalDialog
             :open="addOpen"
             size="md"
@@ -521,28 +513,19 @@ function clearSearch(): void {
             </template>
         </ModalDialog>
 
-        <!-- 挡页面：确认，移除会清掉这个市场的缓存与封禁记录，要在框内等结果 -->
-        <ModalDialog
-            :open="removeOpen"
-            size="sm"
+        <!-- 移除会清掉这个市场的缓存与封禁记录、不能撤回，是收不回的确认：AlertDialog 加 run，进行中与失败原因都由它在框里写。 -->
+        <AlertDialog
+            v-model:open="removeOpen"
             :title="text('market.removeDialog.title')"
-            :dirty="false"
-            :busy="removing"
-            :close-on-overlay="false"
+            :confirm-label="text('market.removeDialog.confirm')"
+            :cancel-label="text('dialog.cancel')"
+            :run="confirmRemove"
             data-plugin-market-remove-dialog
-            @update:open="(open: boolean) => { if (!removing) removeOpen = open; }"
-            @closed="onRemoveClosed"
         >
-            <p class="remove-market-body" data-plugin-market-remove-body>{{ text("market.removeDialog.body", {name: removeName}) }}</p>
-            <!-- 小尺寸的对话框没有页脚状态行，失败原因写在正文下面的固定高度槽位里（role=alert：出现时播报），失败时对话框外形不变。 -->
-            <div class="add-market-slot" data-plugin-market-remove-slot>
-                <p v-if="removeError !== ''" class="add-market-error" role="alert" data-plugin-market-remove-error>{{ removeError }}</p>
-            </div>
-            <template #footer="{cancel}">
-                <Button class="flex-1" variant="secondary" :disabled="removing" @click="cancel">{{ text("dialog.cancel") }}</Button>
-                <Button class="flex-1" variant="danger" :loading="removing" data-plugin-market-remove-confirm @click="confirmRemove">{{ text("market.removeDialog.confirm") }}</Button>
+            <template #description>
+                <p class="remove-market-body" data-plugin-market-remove-body>{{ text("market.removeDialog.body", {name: removeName}) }}</p>
             </template>
-        </ModalDialog>
+        </AlertDialog>
     </article>
 </template>
 
