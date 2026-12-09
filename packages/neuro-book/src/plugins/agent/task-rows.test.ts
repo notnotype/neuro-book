@@ -433,7 +433,8 @@ describe("会话的行：时刻与程序自己开的会话（sessions.md 输出 
     });
 });
 
-describe("子代理停不下来（jobs.md 输出 4、20，失败码 stop-failed）", () => {
+// 靠只读目录造写入失败：root 照样写得进去，Windows 不认这些权限位。
+describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("子代理停不下来（jobs.md 输出 4、20，失败码 stop-failed）", () => {
     const TOOL = "test.stuck.hold";
     const PROFILE = "test.stuck.worker";
 
