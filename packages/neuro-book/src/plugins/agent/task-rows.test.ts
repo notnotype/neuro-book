@@ -156,30 +156,6 @@ describe("后台任务的行（jobs.md 输出 20）", () => {
 });
 
 describe("后台任务的行：结束、归属与大小（jobs.md 输出 20）", () => {
-    test("任务结束而回执还没进会话时仍出一行：状态是终态、不可停、不算后台件数；对它的旧键停得被拒；回执进了会话之后不再列", async () => {
-        const {w, parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
-        const cmd = gated(w, "做完了");
-        endpoint.script({tool: "shell", args: {command: cmd.command, async: true}}, "好");
-        // 命令转到后台之后、父会话的下一次请求挂住：回执在这一轮里还没有机会送进去。
-        const first = endpoint.hold();
-        const sent = await parent.send({commandId: cid(), input: {text: "跑"}});
-        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
-        await first.arrived;
-        const generating = endpoint.hold();
-        first.release();
-        await generating.arrived;
-        const running = await waitGroup(tasks, parent.id, "命令在跑", (next) => next.rows.some((row) => row.state === "running"));
-        const key = keyOf(running.rows[0]!);
-        await cmd.release();
-        const ended = await waitGroup(tasks, parent.id, "命令结束了", (next) => next.rows.some((row) => row.state === "succeeded"));
-        expect(ended.rows[0]).toMatchObject({kind: "nbook.agent.shell", state: "succeeded", stoppable: false, foreground: false});
-        expect(ok(await tasks.own({})).background.count).toBe(0);
-        expect(await tasks.stop({key})).toMatchObject({ok: false, code: "not-stoppable"});
-        generating.release();
-        await parent.waitRun(sent.value.runId);
-        await waitUntil("回执送进会话之后这一行消失", async () => groupOf(ok(await tasks.rows(ALL)), parent.id) === undefined);
-    }, 20_000);
-
     test("子会话里起的后台命令归到根会话：行落在根会话的块里，清单里没有以子会话为根的块", async () => {
         const {parent, client, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}, [ADHOC_PROFILE]: {approvalMode: "yolo"}}});
         endpoint.scriptFor("在子会话里起命令", {tool: "shell", args: {command: "sleep 30", async: true}}, "起好了");
@@ -641,6 +617,8 @@ describe("提供方的停止与列出（直接调用，真实会话表与任务�
         const states = () => Object.fromEntries(provider.rows().map((row) => [row.id, row.state]));
         // 结束了、回执还没有出口：列，状态是终态。
         expect(states()).toEqual({[`job:${unclaimed.id}`]: "succeeded", [`job:${announced.id}`]: "failed", [`job:${accepted.id}`]: "succeeded", [`job:${unknown.id}`]: "succeeded", [`job:${sending.id}`]: "succeeded"});
+        // 终态的行不可停、不是前台，也没有“在跑”的进展。
+        expect(provider.rows().every((row) => !row.stoppable && row.foreground === false)).toBe(true);
         const claimed = jobs.claim("p").results;
         expect(claimed).toHaveLength(5);
         const exit = (job: Job) => job.exit as NoticeExit;
@@ -660,5 +638,16 @@ describe("提供方的停止与列出（直接调用，真实会话表与任务�
         const begun = tool.begin({invocation: "inv-1", sessionId: "p"} as never, {kind: "work", label: "长任务", summary: "整理大纲", stop: () => undefined});
         if (!begun.ok) throw new Error(begun.code);
         expect(provider.rows()).toEqual([expect.objectContaining({kind: "plugin", kindLabel: "长任务", title: "整理大纲", state: "running", stoppable: true})]);
+    });
+
+    test("jobs 输出 20：插件登记的任务标题很长时按编码后的大小裁短（200 个表情，每个 4 字节），末尾加省略号，不靠去控制字符", async () => {
+        const {jobs, provider, report} = await direct();
+        const tool = toolJobs(jobs, {plugin: "test.p", sessionId: "p", live: new Set(["inv-1"]), revoked: () => false, onRevoke: () => undefined}, {report});
+        const begun = tool.begin({invocation: "inv-1", sessionId: "p"} as never, {kind: "work", label: "长任务", summary: "😀".repeat(200), stop: () => undefined});
+        if (!begun.ok) throw new Error(begun.code);
+        const title = provider.rows()[0]!.title as string;
+        expect(title.endsWith("…")).toBe(true);
+        expect(title.startsWith("😀😀")).toBe(true);
+        expect(Buffer.byteLength(JSON.stringify(title), "utf8")).toBeLessThanOrEqual(600);
     });
 });
