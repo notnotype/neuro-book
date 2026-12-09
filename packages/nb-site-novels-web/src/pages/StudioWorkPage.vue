@@ -40,10 +40,10 @@ import {
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {onBeforeRouteLeave, useRoute, useRouter} from "vue-router";
 import {useAppContext} from "../app-context";
-import AppShell from "../components/AppShell.vue";
 import ChapterHistoryDialog from "../components/ChapterHistoryDialog.vue";
 import ImportDialog from "../components/ImportDialog.vue";
 import WorkCover from "../components/WorkCover.vue";
+import {UserMenu} from "../layouts/user-menu";
 import {generateIdempotencyKey} from "../http/idempotency";
 import {useNovelsText} from "../text";
 
@@ -1085,1118 +1085,1119 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <!-- 创作工作台使用独立 52px 三段等稳顶栏（对齐 t05 R3），隐藏全站顶栏与页脚 -->
-    <AppShell hide-chrome>
-        <div class="ns-page" data-studio-work-page>
-            <!-- 固定 52px 三段等稳顶栏：中区 Tabs 绝对居中，右区随视图原地切换等高动作组 -->
-            <header class="ns-topbar">
-                <div class="ns-topbar__left">
-                    <RouterLink to="/studio" class="ns-back-link">
-                        <span class="i-lucide-arrow-left ns-icon-sm" aria-hidden="true" />
-                        <span>作品</span>
-                    </RouterLink>
-                    <span class="ns-sep" aria-hidden="true">/</span>
-                    <span class="ns-work-name">{{ work?.title || t("studio.title") }}</span>
-                    <div class="ns-tree-toggle-slot">
-                        <IconButton
-                            v-if="activeTab === 'write'"
-                            :icon-class="treeCollapsed ? 'i-lucide-panel-left-open' : 'i-lucide-panel-left-close'"
-                            :aria-label="treeCollapsed ? '展开目录树' : '收起目录树'"
-                            :title="treeCollapsed ? '展开目录树 (⌘\\)' : '收起目录树 (⌘\\)'"
-                            size="sm"
-                            data-studio-toggle-tree
-                            @click="treeCollapsed = !treeCollapsed"
-                        />
-                    </div>
-                </div>
-
-                <nav class="ns-topbar__center" aria-label="作品工作台视图">
-                    <Tabs
-                        :model-value="activeTab"
-                        :items="topTabs"
+    <div class="ns-page" data-studio-work-page>
+        <!-- 固定 52px 三段等稳顶栏：中区 Tabs 绝对居中，右区随视图原地切换等高动作组 -->
+        <header class="ns-topbar">
+            <div class="ns-topbar__left">
+                <RouterLink to="/studio" class="ns-back-link">
+                    <span class="i-lucide-arrow-left ns-icon-sm" aria-hidden="true" />
+                    <span>{{ t("brand.studio") }}</span>
+                </RouterLink>
+                <span class="ns-sep" aria-hidden="true">/</span>
+                <span class="ns-work-name">{{ work?.title || t("studio.title") }}</span>
+                <div class="ns-tree-toggle-slot">
+                    <IconButton
+                        v-if="activeTab === 'write'"
+                        :icon-class="treeCollapsed ? 'i-lucide-panel-left-open' : 'i-lucide-panel-left-close'"
+                        :aria-label="treeCollapsed ? '展开目录树' : '收起目录树'"
+                        :title="treeCollapsed ? '展开目录树 (⌘\\)' : '收起目录树 (⌘\\)'"
                         size="sm"
-                        data-studio-tabs
-                        @update:model-value="onTopTabUpdate"
+                        data-studio-toggle-tree
+                        @click="treeCollapsed = !treeCollapsed"
                     />
-                </nav>
+                </div>
+            </div>
 
-                <div class="ns-topbar__right">
-                    <template v-if="activeTab === 'write'">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            icon-class="i-lucide-history"
-                            :disabled="!activeChapterId"
-                            data-studio-history
-                            @click="historyOpen = true"
-                        >
-                            历史
-                            <span v-if="draft" class="ns-ver-pill">
-                                v{{ draft.draftVersion }}
+            <nav class="ns-topbar__center" aria-label="作品工作台视图">
+                <Tabs
+                    :model-value="activeTab"
+                    :items="topTabs"
+                    size="sm"
+                    data-studio-tabs
+                    @update:model-value="onTopTabUpdate"
+                />
+            </nav>
+
+            <div class="ns-topbar__right">
+                <template v-if="activeTab === 'write'">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        icon-class="i-lucide-history"
+                        :disabled="!activeChapterId"
+                        data-studio-history
+                        @click="historyOpen = true"
+                    >
+                        历史
+                        <span v-if="draft" class="ns-ver-pill">
+                            v{{ draft.draftVersion }}
+                        </span>
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        :disabled="!activeChapterId || draftLoading || saving || draftConflict || isRemovedWork"
+                        data-studio-save-draft
+                        @click="saveDraft(false)"
+                    >
+                        {{ saving ? t("common.saving") : t("studio.saveDraft") }}
+                    </Button>
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        :disabled="!activeChapterId || draftLoading || saving || publishing || editorAlert !== 'none' || isRemovedWork"
+                        data-studio-publish
+                        @click="openPublishDialog"
+                    >
+                        {{ publishing ? t("common.saving") : t("studio.publish") }}
+                    </Button>
+                    <DropdownMenu
+                        v-if="editorMoreItems.length > 0"
+                        :items="editorMoreItems"
+                        align="end"
+                        @select="onEditorMoreSelect"
+                    >
+                        <IconButton icon-class="i-lucide-more-horizontal" aria-label="更多章节操作" title="更多章节操作" size="sm" />
+                    </DropdownMenu>
+                </template>
+
+                <template v-else-if="activeTab === 'toc'">
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        icon-class="i-lucide-upload"
+                        :disabled="isRemovedWork"
+                        data-studio-open-import
+                        @click="importOpen = true"
+                    >
+                        {{ t("studio.importAction") }}
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        icon-class="i-lucide-folder-plus"
+                        :disabled="isRemovedWork"
+                        data-studio-new-volume
+                        @click="newVolumeDialogOpen = true"
+                    >
+                        {{ t("studio.addVolume") }}
+                    </Button>
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        icon-class="i-lucide-plus"
+                        :disabled="isRemovedWork"
+                        data-studio-new-chapter
+                        @click="openCreateChapter(null)"
+                    >
+                        {{ t("studio.addChapter") }}
+                    </Button>
+                </template>
+
+                <template v-else>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        :disabled="!settingsDirty || settingsSaving"
+                        @click="discardSettings"
+                    >
+                        放弃修改
+                    </Button>
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        :disabled="!settingsDirty || settingsSaving || isRemovedWork"
+                        data-studio-save-settings
+                        @click="saveWorkSettings"
+                    >
+                        {{ settingsSaving ? t("common.saving") : "保存设置" }}
+                    </Button>
+                </template>
+
+                <div v-if="ctx.sessionState.value === 'authenticated' && ctx.user.value" class="ns-topbar__account">
+                    <UserMenu compact />
+                </div>
+            </div>
+        </header>
+
+        <!-- 加载 / 错误态 -->
+        <main v-if="loading" class="ns-center-state">
+            <span class="ns-muted">{{ t("common.loading") }}</span>
+        </main>
+
+        <main v-else-if="errorMsg || !work" class="ns-center-state">
+            <EmptyState icon-class="i-lucide-alert-circle" :title="errorMsg || t('errors.not_found')">
+                <template #action>
+                    <Button variant="primary" size="sm" @click="router.push('/studio')">返回创作台</Button>
+                </template>
+            </EmptyState>
+        </main>
+
+        <!-- ==================== 视图 1：写作工作台（280px 左树 + 暖纸宋体稿面） ==================== -->
+        <main
+            v-else-if="activeTab === 'write'"
+            class="ns-workbench"
+            :class="{'is-tree-collapsed': treeCollapsed}"
+        >
+            <aside class="ns-tree" :aria-hidden="treeCollapsed" :inert="treeCollapsed" aria-label="作品目录树">
+                <div class="ns-tree__inner">
+                    <div class="ns-tree__head">
+                        <span class="ns-tree__summary">
+                            共 {{ toc?.chapters.length ?? 0 }} 章 · {{ unpublishedCount }} 未发布
+                        </span>
+                        <div class="ns-tree__head-btns">
+                            <IconButton
+                                icon-class="i-lucide-plus"
+                                size="sm"
+                                aria-label="新建章节"
+                                title="新建章节"
+                                :disabled="isRemovedWork"
+                                @click="openCreateChapter(null)"
+                            />
+                            <IconButton
+                                icon-class="i-lucide-upload"
+                                size="sm"
+                                aria-label="导入章节"
+                                title="导入章节"
+                                :disabled="isRemovedWork"
+                                @click="importOpen = true"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="ns-tree__scroll">
+                        <div v-for="vol in volumeGroups" :key="vol.key" class="ns-tree-vol">
+                            <button
+                                type="button"
+                                class="ns-tree-vol__bar"
+                                @click="setVolumeOpen(vol.key, openVolumes[vol.key] === false)"
+                            >
+                                <span
+                                    class="ns-tree-vol__chev"
+                                    :class="openVolumes[vol.key] !== false ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                                    aria-hidden="true"
+                                />
+                                <span class="ns-tree-vol__title">{{ vol.title }}</span>
+                                <span class="ns-tree-vol__cnt">{{ vol.chapters.length }}</span>
+                            </button>
+                            <ul v-show="openVolumes[vol.key] !== false" class="ns-tree-list">
+                                <li v-for="ch in vol.chapters" :key="ch.id">
+                                    <button
+                                        type="button"
+                                        class="ns-tree-item"
+                                        :class="{'is-active tree-chapter--active': ch.id === activeChapterId}"
+                                        :data-studio-chapter="ch.id"
+                                        @click="selectChapter(ch)"
+                                    >
+                                        <span class="ns-dot" :class="statusDotClass(ch)" aria-hidden="true" />
+                                        <span class="sr-only">{{ ch.status === "published" ? "已发布" : "草稿" }}</span>
+                                        <span class="ns-tree-item__name">{{ ch.title }}</span>
+                                        <span class="ns-tree-item__words">{{ ch.wordCount.toLocaleString("zh-CN") }}</span>
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <footer class="ns-tree__foot">
+                        <button type="button" class="ns-tree__manage-btn" @click="activeTab = 'toc'">
+                            <span class="i-lucide-table-properties ns-icon-xs" aria-hidden="true" />
+                            <span>管理全部卷章</span>
+                            <span class="i-lucide-arrow-right ns-icon-xs ns-tree__manage-arrow" aria-hidden="true" />
+                        </button>
+                    </footer>
+                </div>
+            </aside>
+
+            <section class="ns-editor-col" aria-label="章节编辑器">
+                <!-- 常驻 40px 编辑器状态轨：正常态 / 409 draft_conflict / 422 malformed-comment / 已下架 原位切换，0px 位移 -->
+                <div
+                    class="ns-status-rail"
+                    :class="{
+                        'ns-status-rail--danger': editorAlert !== 'none' || isRemovedWork || Boolean(saveStatus) || Boolean(tocStatus),
+                    }"
+                    :role="editorAlert !== 'none' || isRemovedWork || Boolean(saveStatus) || Boolean(tocStatus) ? 'alert' : 'status'"
+                    aria-live="polite"
+                    data-studio-status-rail
+                >
+                    <template v-if="isRemovedWork">
+                        <div class="ns-status-rail__left">
+                            <span class="i-lucide-shield-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
+                            <span class="ns-status-rail__copy">
+                                <strong>作品已由管理员下架（只读）</strong>
+                                <span>{{ work.removeReason || "恢复前无法保存或发布" }}</span>
                             </span>
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            :disabled="!activeChapterId || draftLoading || saving || draftConflict || isRemovedWork"
-                            data-studio-save-draft
-                            @click="saveDraft(false)"
-                        >
-                            {{ saving ? t("common.saving") : t("studio.saveDraft") }}
-                        </Button>
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            :disabled="!activeChapterId || draftLoading || saving || publishing || editorAlert !== 'none' || isRemovedWork"
-                            data-studio-publish
-                            @click="openPublishDialog"
-                        >
-                            {{ publishing ? t("common.saving") : t("studio.publish") }}
-                        </Button>
-                        <DropdownMenu
-                            v-if="editorMoreItems.length > 0"
-                            :items="editorMoreItems"
-                            align="end"
-                            @select="onEditorMoreSelect"
-                        >
-                            <IconButton icon-class="i-lucide-more-horizontal" aria-label="更多章节操作" title="更多章节操作" size="sm" />
-                        </DropdownMenu>
+                        </div>
+                        <div class="ns-status-rail__actions">
+                            <Button variant="secondary" size="sm" class="ns-rail-btn" @click="activeTab = 'settings'">
+                                查看说明
+                            </Button>
+                        </div>
                     </template>
 
-                    <template v-else-if="activeTab === 'toc'">
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            icon-class="i-lucide-upload"
-                            :disabled="isRemovedWork"
-                            data-studio-open-import
-                            @click="importOpen = true"
-                        >
-                            {{ t("studio.importAction") }}
-                        </Button>
-                        <Button
-                            variant="secondary"
-                            size="sm"
-                            icon-class="i-lucide-folder-plus"
-                            :disabled="isRemovedWork"
-                            data-studio-new-volume
-                            @click="newVolumeDialogOpen = true"
-                        >
-                            {{ t("studio.addVolume") }}
-                        </Button>
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            icon-class="i-lucide-plus"
-                            :disabled="isRemovedWork"
-                            data-studio-new-chapter
-                            @click="openCreateChapter(null)"
-                        >
-                            {{ t("studio.addChapter") }}
-                        </Button>
+                    <template v-else-if="draftConflict">
+                        <div class="ns-status-rail__left">
+                            <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
+                            <span class="ns-status-rail__copy">
+                                <strong>{{ saveStatus || "远端草稿已被更新" }}</strong>
+                                <span>当前本地输入已保留，请选择处理方式</span>
+                            </span>
+                        </div>
+                        <div class="ns-status-rail__actions">
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                class="ns-rail-btn"
+                                data-conflict-reload
+                                @click="loadRemoteConfirmOpen = true"
+                            >
+                                {{ t("studio.loadRemoteDraft") }}
+                            </Button>
+                            <Button
+                                variant="danger"
+                                size="sm"
+                                class="ns-rail-btn"
+                                data-studio-overwrite-remote
+                                @click="saveDraft(true)"
+                            >
+                                {{ t("studio.overwriteRemoteDraft") }}
+                            </Button>
+                        </div>
+                    </template>
+
+                    <template v-else-if="malformedLine !== null">
+                        <div class="ns-status-rail__left">
+                            <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
+                            <span class="ns-status-rail__copy">
+                                <strong>第 {{ malformedLine }} 行 &lt;comment&gt; 批注未闭合，暂无法发布</strong>
+                                <span>补全闭合标签或移除残缺标签后即可发布</span>
+                            </span>
+                        </div>
+                        <div class="ns-status-rail__actions">
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                class="ns-rail-btn"
+                                data-studio-jump-malformed
+                                @click="jumpToMalformedLine"
+                            >
+                                定位第 {{ malformedLine }} 行
+                            </Button>
+                        </div>
+                    </template>
+
+                    <template v-else-if="saveStatus || tocStatus">
+                        <div class="ns-status-rail__left">
+                            <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
+                            <span class="ns-status-rail__copy">
+                                <strong>{{ saveStatus || tocStatus }}</strong>
+                            </span>
+                        </div>
+                        <div class="ns-status-rail__actions">
+                            <Button variant="ghost" size="sm" class="ns-rail-btn" @click="saveStatus = ''; tocStatus = ''">知道了</Button>
+                        </div>
+                    </template>
+
+                    <template v-else-if="draft">
+                        <div class="ns-status-rail__left">
+                            <span
+                                class="ns-dot"
+                                :class="draftDirty ? 'ns-dot--warning' : draft.status === 'published' ? 'ns-dot--success' : 'ns-dot--neutral'"
+                                aria-hidden="true"
+                            />
+                            <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
+                                <span>{{ activeVolumeTitle }}</span>
+                                <span class="ns-sep" aria-hidden="true">·</span>
+                                <span>
+                                    {{
+                                        draft.status === "published"
+                                            ? (draftDirty || (activeChapterMeta ? hasPendingUpdate(activeChapterMeta) : false)
+                                                ? `草稿 v${draft.draftVersion}（有未发布更改）`
+                                                : `已发布 · v${draft.draftVersion}`)
+                                            : `未发布草稿 · v${draft.draftVersion}`
+                                    }}
+                                </span>
+                                <span class="ns-sep" aria-hidden="true">·</span>
+                                <span>正文 {{ cleanWordCount.toLocaleString("zh-CN") }} 字</span>
+                                <template v-if="closedCommentCount > 0">
+                                    <span class="ns-sep" aria-hidden="true">·</span>
+                                    <span>含 {{ closedCommentCount }} 处私有批注</span>
+                                </template>
+                            </span>
+                        </div>
+                        <div class="ns-status-rail__actions">
+                            <span class="ns-saved-stamp">
+                                {{
+                                    saving
+                                        ? t("common.saving")
+                                        : draftDirty
+                                            ? "待保存…"
+                                            : lastSavedLabel
+                                                ? `已保存 ${lastSavedLabel}`
+                                                : t("common.saved")
+                                }}
+                            </span>
+                        </div>
                     </template>
 
                     <template v-else>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            :disabled="!settingsDirty || settingsSaving"
-                            @click="discardSettings"
-                        >
-                            放弃修改
-                        </Button>
-                        <Button
-                            variant="primary"
-                            size="sm"
-                            :disabled="!settingsDirty || settingsSaving || isRemovedWork"
-                            data-studio-save-settings
-                            @click="saveWorkSettings"
-                        >
-                            {{ settingsSaving ? t("common.saving") : "保存设置" }}
-                        </Button>
+                        <div class="ns-status-rail__left">
+                            <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
+                                尚未选择章节 · 点击左上新建或导入章节开始写作
+                            </span>
+                        </div>
                     </template>
                 </div>
-            </header>
 
-            <!-- 加载 / 错误态 -->
-            <div v-if="loading" class="ns-center-state">
-                <span class="ns-muted">{{ t("common.loading") }}</span>
-            </div>
+                <!-- 暖纸宋体稿面（展开左树 720px，折叠专注态平滑扩至 760px） -->
+                <div class="ns-paper-scroll">
+                    <EmptyState
+                        v-if="!draft"
+                        icon-class="i-lucide-pen-line"
+                        title="还没有章节"
+                        description="新建第一章，或从本地 TXT / Markdown / ZIP 批量导入稿件。"
+                    >
+                        <template #action>
+                            <div class="ns-empty-actions">
+                                <Button variant="primary" size="sm" :disabled="isRemovedWork" @click="openCreateChapter(null)">
+                                    {{ t("studio.addChapter") }}
+                                </Button>
+                                <Button variant="secondary" size="sm" :disabled="isRemovedWork" @click="importOpen = true">
+                                    {{ t("studio.importAction") }}
+                                </Button>
+                            </div>
+                        </template>
+                    </EmptyState>
 
-            <div v-else-if="errorMsg || !work" class="ns-center-state">
-                <EmptyState icon-class="i-lucide-alert-circle" :title="errorMsg || t('errors.not_found')">
-                    <template #action>
-                        <Button variant="primary" size="sm" @click="router.push('/studio')">返回创作台</Button>
-                    </template>
-                </EmptyState>
-            </div>
-
-            <!-- ==================== 视图 1：写作工作台（280px 左树 + 暖纸宋体稿面） ==================== -->
-            <div
-                v-else-if="activeTab === 'write'"
-                class="ns-workbench"
-                :class="{'is-tree-collapsed': treeCollapsed}"
-            >
-                <aside class="ns-tree" :aria-hidden="treeCollapsed" :inert="treeCollapsed" aria-label="作品目录树">
-                    <div class="ns-tree__inner">
-                        <div class="ns-tree__head">
-                            <span class="ns-tree__summary">
-                                共 {{ toc?.chapters.length ?? 0 }} 章 · {{ unpublishedCount }} 未发布
-                            </span>
-                            <div class="ns-tree__head-btns">
-                                <IconButton
-                                    icon-class="i-lucide-plus"
+                    <article v-else class="ns-paper" :class="{'ns-paper--focus': treeCollapsed}">
+                        <div class="ns-title-row">
+                            <div class="ns-kind-select">
+                                <Select
+                                    v-model="editKind"
                                     size="sm"
-                                    aria-label="新建章节"
-                                    title="新建章节"
-                                    :disabled="isRemovedWork"
-                                    @click="openCreateChapter(null)"
-                                />
-                                <IconButton
-                                    icon-class="i-lucide-upload"
-                                    size="sm"
-                                    aria-label="导入章节"
-                                    title="导入章节"
-                                    :disabled="isRemovedWork"
-                                    @click="importOpen = true"
+                                    :options="chapterKindOptions"
+                                    :disabled="isRemovedWork || draftLoading"
+                                    aria-label="章节类型"
+                                    @update:model-value="markDraftDirty"
                                 />
                             </div>
+                            <input
+                                v-model="editTitle"
+                                type="text"
+                                maxlength="80"
+                                class="ns-title-input"
+                                placeholder="输入章节标题"
+                                aria-label="章节标题"
+                                :disabled="isRemovedWork || draftLoading"
+                                data-editor-title
+                                @input="markDraftDirty"
+                            >
                         </div>
 
-                        <div class="ns-tree__scroll">
-                            <div v-for="vol in volumeGroups" :key="vol.key" class="ns-tree-vol">
-                                <button
-                                    type="button"
-                                    class="ns-tree-vol__bar"
-                                    @click="setVolumeOpen(vol.key, openVolumes[vol.key] === false)"
-                                >
-                                    <span
-                                        class="ns-tree-vol__chev"
-                                        :class="openVolumes[vol.key] !== false ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-                                        aria-hidden="true"
-                                    />
-                                    <span class="ns-tree-vol__title">{{ vol.title }}</span>
-                                    <span class="ns-tree-vol__cnt">{{ vol.chapters.length }}</span>
-                                </button>
-                                <ul v-show="openVolumes[vol.key] !== false" class="ns-tree-list">
-                                    <li v-for="ch in vol.chapters" :key="ch.id">
-                                        <button
-                                            type="button"
-                                            class="ns-tree-item"
-                                            :class="{'is-active tree-chapter--active': ch.id === activeChapterId}"
-                                            :data-studio-chapter="ch.id"
-                                            @click="selectChapter(ch)"
-                                        >
-                                            <span class="ns-dot" :class="statusDotClass(ch)" aria-hidden="true" />
-                                            <span class="sr-only">{{ ch.status === "published" ? "已发布" : "草稿" }}</span>
-                                            <span class="ns-tree-item__name">{{ ch.title }}</span>
-                                            <span class="ns-tree-item__words">{{ ch.wordCount.toLocaleString("zh-CN") }}</span>
-                                        </button>
+                        <div class="ns-title-rule" aria-hidden="true" />
+
+                        <div class="ns-body-wrap" :class="{'ns-body-wrap--error': highlightMalformed}">
+                            <textarea
+                                ref="bodyTextareaRef"
+                                v-model="editBody"
+                                rows="12"
+                                class="ns-body-textarea select-text"
+                                placeholder="开始写作… 使用 <comment>…</comment> 记录仅自己可见的私有批注"
+                                aria-label="章节正文"
+                                :disabled="isRemovedWork || draftLoading"
+                                data-studio-draft-body
+                                @input="markDraftDirty"
+                            />
+                        </div>
+
+                        <section class="ns-note-box" aria-label="作者的话">
+                            <div class="ns-note-box__head">
+                                <span>{{ t("reader.authorNoteTitle") }}（选填，发布后展示在章末）</span>
+                                <span class="ns-count">{{ editAuthorNote.length }}/{{ NOVELS_LIMITS.chapterAuthorNoteMax }}</span>
+                            </div>
+                            <Textarea
+                                v-model="editAuthorNote"
+                                :rows="2"
+                                placeholder="写给读者的章末附言…"
+                                :disabled="isRemovedWork || draftLoading"
+                                @update:model-value="markDraftDirty"
+                            />
+                        </section>
+                    </article>
+                </div>
+            </section>
+        </main>
+
+        <!-- ==================== 视图 2：目录总表（960px 封顶 + 常驻 40px 状态轨） ==================== -->
+        <main v-else-if="activeTab === 'toc'" class="ns-center-scroll">
+            <div class="ns-toc-wrap">
+                <section class="ns-panel" aria-label="卷章目录总表">
+                    <div
+                        class="ns-status-rail ns-status-rail--panel"
+                        :class="{'ns-status-rail--warning': tocConflict, 'ns-status-rail--danger': Boolean(tocStatus) && !tocConflict}"
+                        :role="tocConflict || tocStatus ? 'alert' : 'status'"
+                        aria-live="polite"
+                    >
+                        <template v-if="tocConflict">
+                            <div class="ns-status-rail__left">
+                                <span class="i-lucide-alert-triangle ns-rail-icon ns-rail-icon--warning" aria-hidden="true" />
+                                <span class="ns-status-rail__copy">
+                                    <strong>目录顺序已在其他位置更新</strong>
+                                    <span>刷新目录同步最新卷章顺序后，再继续调整</span>
+                                </span>
+                            </div>
+                            <div class="ns-status-rail__actions">
+                                <Button variant="secondary" size="sm" class="ns-rail-btn" icon-class="i-lucide-refresh-cw" @click="refreshTocOnly(activeChapterId)">
+                                    刷新目录
+                                </Button>
+                            </div>
+                        </template>
+
+                        <template v-else-if="tocStatus">
+                            <div class="ns-status-rail__left">
+                                <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
+                                <span class="ns-status-rail__copy"><strong>{{ tocStatus }}</strong></span>
+                            </div>
+                            <div class="ns-status-rail__actions">
+                                <Button variant="ghost" size="sm" class="ns-rail-btn" @click="tocStatus = ''">关闭</Button>
+                            </div>
+                        </template>
+
+                        <template v-else>
+                            <div class="ns-status-rail__left">
+                                <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
+                                    <Badge
+                                        size="sm"
+                                        :variant="work.visibility === 'unlisted' ? 'outline' : 'soft'"
+                                        :tone="visibilityTone(work.visibility)"
+                                        :dot="work.visibility === 'public' || work.visibility === 'draft'"
+                                    >
+                                        {{ t(`visibility.${work.visibility}` as const) }}
+                                    </Badge>
+                                    <span>已发布 {{ work.publishedChapterCount }} 章</span>
+                                    <span class="ns-sep" aria-hidden="true">·</span>
+                                    <span>未发布 {{ unpublishedCount }} 章</span>
+                                    <span class="ns-sep" aria-hidden="true">·</span>
+                                    <span>{{ formatWordCount(work.wordCount) }}</span>
+                                </span>
+                            </div>
+                            <div class="ns-status-rail__actions">
+                                <Button variant="ghost" size="sm" class="ns-rail-btn" @click="toggleAllVolumes">
+                                    {{ allVolumesExpanded ? "全部折叠" : "全部展开" }}
+                                </Button>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="ns-toc-head">
+                        <span>章节</span>
+                        <span>发布状态</span>
+                        <span class="ns-align-right">字数</span>
+                        <span>更新时间</span>
+                        <span class="ns-align-right">操作</span>
+                    </div>
+
+                    <div class="ns-volumes">
+                        <div v-for="vol in volumeGroups" :key="vol.key" class="ns-vol-block">
+                            <Collapsible
+                                :open="openVolumes[vol.key] !== false"
+                                @update:open="setVolumeOpen(vol.key, $event)"
+                            >
+                                <template #trigger>
+                                    <div class="ns-vol-bar">
+                                        <div class="ns-vol-bar__left">
+                                            <span
+                                                class="ns-vol-chev"
+                                                :class="openVolumes[vol.key] !== false ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                                                aria-hidden="true"
+                                            />
+                                            <span class="ns-vol-title">{{ vol.title }}</span>
+                                            <span class="ns-vol-cnt">{{ vol.chapters.length }} 章</span>
+                                        </div>
+                                        <div class="ns-vol-bar__right" @click.stop>
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                class="ns-rail-btn"
+                                                icon-class="i-lucide-plus"
+                                                :disabled="isRemovedWork"
+                                                @click="openCreateChapter(vol.id)"
+                                            >
+                                                新建章
+                                            </Button>
+                                            <DropdownMenu
+                                                v-if="vol.id !== null"
+                                                :items="volumeMenuItems(vol)"
+                                                align="end"
+                                                @select="(id) => onVolumeMenuSelect(vol, id)"
+                                            >
+                                                <IconButton icon-class="i-lucide-more-horizontal" aria-label="分卷操作" title="分卷操作" size="sm" />
+                                            </DropdownMenu>
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <ul class="ns-ch-list">
+                                    <li v-for="(ch, idx) in vol.chapters" :key="ch.id" class="ns-ch-row">
+                                        <div class="ns-ch-title">
+                                            <button type="button" class="ns-ch-link" @click="selectChapter(ch)">
+                                                {{ ch.title }}
+                                            </button>
+                                            <Badge v-if="ch.kind !== 'chapter'" size="sm" variant="outline" tone="neutral">
+                                                {{ t(`chapterKind.${ch.kind}` as const) }}
+                                            </Badge>
+                                        </div>
+
+                                        <div class="ns-ch-status">
+                                            <Badge
+                                                size="sm"
+                                                variant="soft"
+                                                :tone="chapterStatusBadge(ch).tone"
+                                                :dot="chapterStatusBadge(ch).dot"
+                                            >
+                                                {{ chapterStatusBadge(ch).label }}
+                                            </Badge>
+                                            <span v-if="ch.draftVersion" class="ns-ch-ver">
+                                                v{{ ch.draftVersion }}
+                                            </span>
+                                        </div>
+
+                                        <span class="ns-ch-num">{{ formatWordCount(ch.wordCount) }}</span>
+                                        <span class="ns-ch-time">{{ formatShortTime(ch.publishedAt) || "—" }}</span>
+
+                                        <div class="ns-ch-act">
+                                            <Button variant="ghost" size="sm" class="ns-rail-btn" @click="selectChapter(ch)">
+                                                编辑
+                                            </Button>
+                                            <DropdownMenu
+                                                :items="chapterRowMenuItems(idx, vol.chapters.length)"
+                                                align="end"
+                                                @select="(id) => onChapterRowMenuSelect(ch, id)"
+                                            >
+                                                <IconButton icon-class="i-lucide-more-horizontal" aria-label="章节操作" title="章节操作" size="sm" />
+                                            </DropdownMenu>
+                                        </div>
                                     </li>
                                 </ul>
-                            </div>
+                            </Collapsible>
                         </div>
-
-                        <footer class="ns-tree__foot">
-                            <button type="button" class="ns-tree__manage-btn" @click="activeTab = 'toc'">
-                                <span class="i-lucide-table-properties ns-icon-xs" aria-hidden="true" />
-                                <span>管理全部卷章</span>
-                                <span class="i-lucide-arrow-right ns-icon-xs ns-tree__manage-arrow" aria-hidden="true" />
-                            </button>
-                        </footer>
                     </div>
-                </aside>
+                </section>
+            </div>
+        </main>
 
-                <section class="ns-editor-col" aria-label="章节编辑器">
-                    <!-- 常驻 40px 编辑器状态轨：正常态 / 409 draft_conflict / 422 malformed-comment / 已下架 原位切换，0px 位移 -->
+        <!-- ==================== 视图 3：作品设置（780px 封顶 + 常驻 44px 状态轨 + 38px 分享槽） ==================== -->
+        <main v-else class="ns-center-scroll">
+            <div class="ns-settings-wrap">
+                <section class="ns-panel" aria-label="作品设置">
                     <div
-                        class="ns-status-rail"
+                        class="ns-status-rail ns-status-rail--tall ns-status-rail--panel"
                         :class="{
-                            'ns-status-rail--danger': editorAlert !== 'none' || isRemovedWork || Boolean(saveStatus) || Boolean(tocStatus),
+                            'ns-status-rail--danger': isRemovedWork || Boolean(settingsError),
                         }"
-                        :role="editorAlert !== 'none' || isRemovedWork || Boolean(saveStatus) || Boolean(tocStatus) ? 'alert' : 'status'"
+                        :role="isRemovedWork || settingsError ? 'alert' : 'status'"
                         aria-live="polite"
-                        data-studio-status-rail
                     >
                         <template v-if="isRemovedWork">
                             <div class="ns-status-rail__left">
                                 <span class="i-lucide-shield-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
                                 <span class="ns-status-rail__copy">
-                                    <strong>作品已由管理员下架（只读）</strong>
-                                    <span>{{ work.removeReason || "恢复前无法保存或发布" }}</span>
+                                    <strong>作品已由管理员下架</strong>
+                                    <span>{{ work.removeReason || "可见性已锁定" }}</span>
                                 </span>
                             </div>
                             <div class="ns-status-rail__actions">
-                                <Button variant="secondary" size="sm" class="ns-rail-btn" @click="activeTab = 'settings'">
-                                    查看说明
-                                </Button>
-                            </div>
-                        </template>
-
-                        <template v-else-if="draftConflict">
-                            <div class="ns-status-rail__left">
-                                <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                                <span class="ns-status-rail__copy">
-                                    <strong>{{ saveStatus || "远端草稿已被更新" }}</strong>
-                                    <span>当前本地输入已保留，请选择处理方式</span>
-                                </span>
-                            </div>
-                            <div class="ns-status-rail__actions">
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    class="ns-rail-btn"
-                                    data-conflict-reload
-                                    @click="loadRemoteConfirmOpen = true"
-                                >
-                                    {{ t("studio.loadRemoteDraft") }}
-                                </Button>
-                                <Button
-                                    variant="danger"
-                                    size="sm"
-                                    class="ns-rail-btn"
-                                    data-studio-overwrite-remote
-                                    @click="saveDraft(true)"
-                                >
-                                    {{ t("studio.overwriteRemoteDraft") }}
-                                </Button>
-                            </div>
-                        </template>
-
-                        <template v-else-if="malformedLine !== null">
-                            <div class="ns-status-rail__left">
-                                <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                                <span class="ns-status-rail__copy">
-                                    <strong>第 {{ malformedLine }} 行 &lt;comment&gt; 批注未闭合，暂无法发布</strong>
-                                    <span>补全闭合标签或移除残缺标签后即可发布</span>
-                                </span>
-                            </div>
-                            <div class="ns-status-rail__actions">
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    class="ns-rail-btn"
-                                    data-studio-jump-malformed
-                                    @click="jumpToMalformedLine"
-                                >
-                                    定位第 {{ malformedLine }} 行
-                                </Button>
-                            </div>
-                        </template>
-
-                        <template v-else-if="saveStatus || tocStatus">
-                            <div class="ns-status-rail__left">
-                                <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                                <span class="ns-status-rail__copy">
-                                    <strong>{{ saveStatus || tocStatus }}</strong>
-                                </span>
-                            </div>
-                            <div class="ns-status-rail__actions">
-                                <Button variant="ghost" size="sm" class="ns-rail-btn" @click="saveStatus = ''; tocStatus = ''">知道了</Button>
-                            </div>
-                        </template>
-
-                        <template v-else-if="draft">
-                            <div class="ns-status-rail__left">
-                                <span
-                                    class="ns-dot"
-                                    :class="draftDirty ? 'ns-dot--warning' : draft.status === 'published' ? 'ns-dot--success' : 'ns-dot--neutral'"
-                                    aria-hidden="true"
-                                />
-                                <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
-                                    <span>{{ activeVolumeTitle }}</span>
-                                    <span class="ns-sep" aria-hidden="true">·</span>
-                                    <span>
-                                        {{
-                                            draft.status === "published"
-                                                ? (draftDirty || (activeChapterMeta ? hasPendingUpdate(activeChapterMeta) : false)
-                                                    ? `草稿 v${draft.draftVersion}（有未发布更改）`
-                                                    : `已发布 · v${draft.draftVersion}`)
-                                                : `未发布草稿 · v${draft.draftVersion}`
-                                        }}
-                                    </span>
-                                    <span class="ns-sep" aria-hidden="true">·</span>
-                                    <span>正文 {{ cleanWordCount.toLocaleString("zh-CN") }} 字</span>
-                                    <template v-if="closedCommentCount > 0">
-                                        <span class="ns-sep" aria-hidden="true">·</span>
-                                        <span>含 {{ closedCommentCount }} 处私有批注</span>
+                                <Popover v-model:open="removedDetailOpen" align="end" label="下架说明">
+                                    <template #trigger>
+                                        <Button variant="secondary" size="sm" class="ns-rail-btn">查看详情</Button>
                                     </template>
+                                    <div class="ns-removed-pop">
+                                        <div class="ns-removed-pop__title">下架处理记录</div>
+                                        <p class="ns-removed-pop__reason">{{ work.removeReason || "违反站点内容规范" }}</p>
+                                        <div class="ns-removed-pop__meta">
+                                            可见性已锁定，管理员恢复前无法修改或公开访问。
+                                        </div>
+                                    </div>
+                                </Popover>
+                            </div>
+                        </template>
+
+                        <template v-else-if="settingsError">
+                            <div class="ns-status-rail__left">
+                                <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
+                                <span class="ns-status-rail__copy"><strong>{{ settingsError }}</strong></span>
+                            </div>
+                            <div class="ns-status-rail__actions">
+                                <Button variant="ghost" size="sm" class="ns-rail-btn" @click="settingsError = ''">关闭</Button>
+                            </div>
+                        </template>
+
+                        <template v-else>
+                            <div class="ns-status-rail__left">
+                                <Badge
+                                    size="sm"
+                                    :variant="setVisibility === 'unlisted' ? 'outline' : 'soft'"
+                                    :tone="visibilityTone(setVisibility)"
+                                    :dot="setVisibility === 'public' || setVisibility === 'draft'"
+                                >
+                                    {{ t(`visibility.${setVisibility}` as const) }}
+                                </Badge>
+                                <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
+                                    <span>已发布 {{ work.publishedChapterCount }} 章</span>
+                                    <span class="ns-sep" aria-hidden="true">·</span>
+                                    <span>{{ formatWordCount(work.wordCount) }}</span>
+                                    <span class="ns-sep" aria-hidden="true">·</span>
+                                    <span>更新于 {{ formatShortTime(work.updatedAt) }}</span>
                                 </span>
                             </div>
                             <div class="ns-status-rail__actions">
                                 <span class="ns-saved-stamp">
-                                    {{
-                                        saving
-                                            ? t("common.saving")
-                                            : draftDirty
-                                                ? "待保存…"
-                                                : lastSavedLabel
-                                                    ? `已保存 ${lastSavedLabel}`
-                                                    : t("common.saved")
-                                    }}
-                                </span>
-                            </div>
-                        </template>
-
-                        <template v-else>
-                            <div class="ns-status-rail__left">
-                                <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
-                                    尚未选择章节 · 点击左上新建或导入章节开始写作
+                                    {{ settingsStatus || (settingsDirty ? "有未保存修改" : "设置已同步") }}
                                 </span>
                             </div>
                         </template>
                     </div>
 
-                    <!-- 暖纸宋体稿面（展开左树 720px，折叠专注态平滑扩至 760px） -->
-                    <div class="ns-paper-scroll">
-                        <EmptyState
-                            v-if="!draft"
-                            icon-class="i-lucide-pen-line"
-                            title="还没有章节"
-                            description="新建第一章，或从本地 TXT / Markdown / ZIP 批量导入稿件。"
-                        >
-                            <template #action>
-                                <div class="ns-empty-actions">
-                                    <Button variant="primary" size="sm" :disabled="isRemovedWork" @click="openCreateChapter(null)">
-                                        {{ t("studio.addChapter") }}
-                                    </Button>
-                                    <Button variant="secondary" size="sm" :disabled="isRemovedWork" @click="importOpen = true">
-                                        {{ t("studio.importAction") }}
-                                    </Button>
-                                </div>
-                            </template>
-                        </EmptyState>
-
-                        <article v-else class="ns-paper" :class="{'ns-paper--focus': treeCollapsed}">
-                            <div class="ns-title-row">
-                                <div class="ns-kind-select">
-                                    <Select
-                                        v-model="editKind"
-                                        size="sm"
-                                        :options="chapterKindOptions"
-                                        :disabled="isRemovedWork || draftLoading"
-                                        aria-label="章节类型"
-                                        @update:model-value="markDraftDirty"
-                                    />
-                                </div>
-                                <input
-                                    v-model="editTitle"
-                                    type="text"
-                                    maxlength="80"
-                                    class="ns-title-input"
-                                    placeholder="输入章节标题"
-                                    aria-label="章节标题"
-                                    :disabled="isRemovedWork || draftLoading"
-                                    data-editor-title
-                                    @input="markDraftDirty"
-                                >
-                            </div>
-
-                            <div class="ns-title-rule" aria-hidden="true" />
-
-                            <div class="ns-body-wrap" :class="{'ns-body-wrap--error': highlightMalformed}">
-                                <textarea
-                                    ref="bodyTextareaRef"
-                                    v-model="editBody"
-                                    rows="12"
-                                    class="ns-body-textarea select-text"
-                                    placeholder="开始写作… 使用 <comment>…</comment> 记录仅自己可见的私有批注"
-                                    aria-label="章节正文"
-                                    :disabled="isRemovedWork || draftLoading"
-                                    data-studio-draft-body
-                                    @input="markDraftDirty"
-                                />
-                            </div>
-
-                            <section class="ns-note-box" aria-label="作者的话">
-                                <div class="ns-note-box__head">
-                                    <span>{{ t("reader.authorNoteTitle") }}（选填，发布后展示在章末）</span>
-                                    <span class="ns-count">{{ editAuthorNote.length }}/{{ NOVELS_LIMITS.chapterAuthorNoteMax }}</span>
-                                </div>
-                                <Textarea
-                                    v-model="editAuthorNote"
-                                    :rows="2"
-                                    placeholder="写给读者的章末附言…"
-                                    :disabled="isRemovedWork || draftLoading"
-                                    @update:model-value="markDraftDirty"
-                                />
-                            </section>
-                        </article>
-                    </div>
-                </section>
-            </div>
-
-            <!-- ==================== 视图 2：目录总表（960px 封顶 + 常驻 40px 状态轨） ==================== -->
-            <main v-else-if="activeTab === 'toc'" class="ns-center-scroll">
-                <div class="ns-toc-wrap">
-                    <section class="ns-panel" aria-label="卷章目录总表">
-                        <div
-                            class="ns-status-rail ns-status-rail--panel"
-                            :class="{'ns-status-rail--warning': tocConflict, 'ns-status-rail--danger': Boolean(tocStatus) && !tocConflict}"
-                            :role="tocConflict || tocStatus ? 'alert' : 'status'"
-                            aria-live="polite"
-                        >
-                            <template v-if="tocConflict">
-                                <div class="ns-status-rail__left">
-                                    <span class="i-lucide-alert-triangle ns-rail-icon ns-rail-icon--warning" aria-hidden="true" />
-                                    <span class="ns-status-rail__copy">
-                                        <strong>目录顺序已在其他位置更新</strong>
-                                        <span>刷新目录同步最新卷章顺序后，再继续调整</span>
-                                    </span>
-                                </div>
-                                <div class="ns-status-rail__actions">
-                                    <Button variant="secondary" size="sm" class="ns-rail-btn" icon-class="i-lucide-refresh-cw" @click="refreshTocOnly(activeChapterId)">
-                                        刷新目录
-                                    </Button>
-                                </div>
-                            </template>
-
-                            <template v-else-if="tocStatus">
-                                <div class="ns-status-rail__left">
-                                    <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                                    <span class="ns-status-rail__copy"><strong>{{ tocStatus }}</strong></span>
-                                </div>
-                                <div class="ns-status-rail__actions">
-                                    <Button variant="ghost" size="sm" class="ns-rail-btn" @click="tocStatus = ''">关闭</Button>
-                                </div>
-                            </template>
-
-                            <template v-else>
-                                <div class="ns-status-rail__left">
-                                    <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
-                                        <Badge
-                                            size="sm"
-                                            :variant="work.visibility === 'unlisted' ? 'outline' : 'soft'"
-                                            :tone="visibilityTone(work.visibility)"
-                                            :dot="work.visibility === 'public' || work.visibility === 'draft'"
-                                        >
-                                            {{ t(`visibility.${work.visibility}` as const) }}
-                                        </Badge>
-                                        <span>已发布 {{ work.publishedChapterCount }} 章</span>
-                                        <span class="ns-sep" aria-hidden="true">·</span>
-                                        <span>未发布 {{ unpublishedCount }} 章</span>
-                                        <span class="ns-sep" aria-hidden="true">·</span>
-                                        <span>{{ formatWordCount(work.wordCount) }}</span>
-                                    </span>
-                                </div>
-                                <div class="ns-status-rail__actions">
-                                    <Button variant="ghost" size="sm" class="ns-rail-btn" @click="toggleAllVolumes">
-                                        {{ allVolumesExpanded ? "全部折叠" : "全部展开" }}
-                                    </Button>
-                                </div>
-                            </template>
-                        </div>
-
-                        <div class="ns-toc-head">
-                            <span>章节</span>
-                            <span>发布状态</span>
-                            <span class="ns-align-right">字数</span>
-                            <span>更新时间</span>
-                            <span class="ns-align-right">操作</span>
-                        </div>
-
-                        <div class="ns-volumes">
-                            <div v-for="vol in volumeGroups" :key="vol.key" class="ns-vol-block">
-                                <Collapsible
-                                    :open="openVolumes[vol.key] !== false"
-                                    @update:open="setVolumeOpen(vol.key, $event)"
-                                >
-                                    <template #trigger>
-                                        <div class="ns-vol-bar">
-                                            <div class="ns-vol-bar__left">
-                                                <span
-                                                    class="ns-vol-chev"
-                                                    :class="openVolumes[vol.key] !== false ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-                                                    aria-hidden="true"
-                                                />
-                                                <span class="ns-vol-title">{{ vol.title }}</span>
-                                                <span class="ns-vol-cnt">{{ vol.chapters.length }} 章</span>
-                                            </div>
-                                            <div class="ns-vol-bar__right" @click.stop>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    class="ns-rail-btn"
-                                                    icon-class="i-lucide-plus"
+                    <div class="ns-settings-body">
+                        <section class="ns-section">
+                            <h2 class="ns-section__title">基本信息与封面</h2>
+                            <div class="ns-basic-grid">
+                                <div class="ns-form-stack">
+                                    <div class="ns-two-col">
+                                        <Field label="作品名称" required>
+                                            <div class="ns-input-wrap">
+                                                <Input
+                                                    v-model="setTitle"
+                                                    :maxlength="NOVELS_LIMITS.workTitleMax"
                                                     :disabled="isRemovedWork"
-                                                    @click="openCreateChapter(vol.id)"
-                                                >
-                                                    新建章
-                                                </Button>
-                                                <DropdownMenu
-                                                    v-if="vol.id !== null"
-                                                    :items="volumeMenuItems(vol)"
-                                                    align="end"
-                                                    @select="(id) => onVolumeMenuSelect(vol, id)"
-                                                >
-                                                    <IconButton icon-class="i-lucide-more-horizontal" aria-label="分卷操作" title="分卷操作" size="sm" />
-                                                </DropdownMenu>
+                                                    data-settings-title
+                                                    @update:model-value="markSettingsDirty"
+                                                />
+                                                <span class="ns-count">{{ setTitle.length }}/{{ NOVELS_LIMITS.workTitleMax }}</span>
                                             </div>
-                                        </div>
-                                    </template>
-
-                                    <ul class="ns-ch-list">
-                                        <li v-for="(ch, idx) in vol.chapters" :key="ch.id" class="ns-ch-row">
-                                            <div class="ns-ch-title">
-                                                <button type="button" class="ns-ch-link" @click="selectChapter(ch)">
-                                                    {{ ch.title }}
-                                                </button>
-                                                <Badge v-if="ch.kind !== 'chapter'" size="sm" variant="outline" tone="neutral">
-                                                    {{ t(`chapterKind.${ch.kind}` as const) }}
-                                                </Badge>
-                                            </div>
-
-                                            <div class="ns-ch-status">
-                                                <Badge
-                                                    size="sm"
-                                                    variant="soft"
-                                                    :tone="chapterStatusBadge(ch).tone"
-                                                    :dot="chapterStatusBadge(ch).dot"
-                                                >
-                                                    {{ chapterStatusBadge(ch).label }}
-                                                </Badge>
-                                                <span v-if="ch.draftVersion" class="ns-ch-ver">
-                                                    v{{ ch.draftVersion }}
-                                                </span>
-                                            </div>
-
-                                            <span class="ns-ch-num">{{ formatWordCount(ch.wordCount) }}</span>
-                                            <span class="ns-ch-time">{{ formatShortTime(ch.publishedAt) || "—" }}</span>
-
-                                            <div class="ns-ch-act">
-                                                <Button variant="ghost" size="sm" class="ns-rail-btn" @click="selectChapter(ch)">
-                                                    编辑
-                                                </Button>
-                                                <DropdownMenu
-                                                    :items="chapterRowMenuItems(idx, vol.chapters.length)"
-                                                    align="end"
-                                                    @select="(id) => onChapterRowMenuSelect(ch, id)"
-                                                >
-                                                    <IconButton icon-class="i-lucide-more-horizontal" aria-label="章节操作" title="章节操作" size="sm" />
-                                                </DropdownMenu>
-                                            </div>
-                                        </li>
-                                    </ul>
-                                </Collapsible>
-                            </div>
-                        </div>
-                    </section>
-                </div>
-            </main>
-
-            <!-- ==================== 视图 3：作品设置（780px 封顶 + 常驻 44px 状态轨 + 38px 分享槽） ==================== -->
-            <main v-else class="ns-center-scroll">
-                <div class="ns-settings-wrap">
-                    <section class="ns-panel" aria-label="作品设置">
-                        <div
-                            class="ns-status-rail ns-status-rail--tall ns-status-rail--panel"
-                            :class="{
-                                'ns-status-rail--danger': isRemovedWork || Boolean(settingsError),
-                            }"
-                            :role="isRemovedWork || settingsError ? 'alert' : 'status'"
-                            aria-live="polite"
-                        >
-                            <template v-if="isRemovedWork">
-                                <div class="ns-status-rail__left">
-                                    <span class="i-lucide-shield-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                                    <span class="ns-status-rail__copy">
-                                        <strong>作品已由管理员下架</strong>
-                                        <span>{{ work.removeReason || "可见性已锁定" }}</span>
-                                    </span>
-                                </div>
-                                <div class="ns-status-rail__actions">
-                                    <Popover v-model:open="removedDetailOpen" align="end" label="下架说明">
-                                        <template #trigger>
-                                            <Button variant="secondary" size="sm" class="ns-rail-btn">查看详情</Button>
-                                        </template>
-                                        <div class="ns-removed-pop">
-                                            <div class="ns-removed-pop__title">下架处理记录</div>
-                                            <p class="ns-removed-pop__reason">{{ work.removeReason || "违反站点内容规范" }}</p>
-                                            <div class="ns-removed-pop__meta">
-                                                可见性已锁定，管理员恢复前无法修改或公开访问。
-                                            </div>
-                                        </div>
-                                    </Popover>
-                                </div>
-                            </template>
-
-                            <template v-else-if="settingsError">
-                                <div class="ns-status-rail__left">
-                                    <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                                    <span class="ns-status-rail__copy"><strong>{{ settingsError }}</strong></span>
-                                </div>
-                                <div class="ns-status-rail__actions">
-                                    <Button variant="ghost" size="sm" class="ns-rail-btn" @click="settingsError = ''">关闭</Button>
-                                </div>
-                            </template>
-
-                            <template v-else>
-                                <div class="ns-status-rail__left">
-                                    <Badge
-                                        size="sm"
-                                        :variant="setVisibility === 'unlisted' ? 'outline' : 'soft'"
-                                        :tone="visibilityTone(setVisibility)"
-                                        :dot="setVisibility === 'public' || setVisibility === 'draft'"
-                                    >
-                                        {{ t(`visibility.${setVisibility}` as const) }}
-                                    </Badge>
-                                    <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
-                                        <span>已发布 {{ work.publishedChapterCount }} 章</span>
-                                        <span class="ns-sep" aria-hidden="true">·</span>
-                                        <span>{{ formatWordCount(work.wordCount) }}</span>
-                                        <span class="ns-sep" aria-hidden="true">·</span>
-                                        <span>更新于 {{ formatShortTime(work.updatedAt) }}</span>
-                                    </span>
-                                </div>
-                                <div class="ns-status-rail__actions">
-                                    <span class="ns-saved-stamp">
-                                        {{ settingsStatus || (settingsDirty ? "有未保存修改" : "设置已同步") }}
-                                    </span>
-                                </div>
-                            </template>
-                        </div>
-
-                        <div class="ns-settings-body">
-                            <section class="ns-section">
-                                <h2 class="ns-section__title">基本信息与封面</h2>
-                                <div class="ns-basic-grid">
-                                    <div class="ns-form-stack">
-                                        <div class="ns-two-col">
-                                            <Field label="作品名称" required>
-                                                <div class="ns-input-wrap">
-                                                    <Input
-                                                        v-model="setTitle"
-                                                        :maxlength="NOVELS_LIMITS.workTitleMax"
-                                                        :disabled="isRemovedWork"
-                                                        data-settings-title
-                                                        @update:model-value="markSettingsDirty"
-                                                    />
-                                                    <span class="ns-count">{{ setTitle.length }}/{{ NOVELS_LIMITS.workTitleMax }}</span>
-                                                </div>
-                                            </Field>
-                                            <Field label="副标题">
-                                                <div class="ns-input-wrap">
-                                                    <Input
-                                                        v-model="setSubtitle"
-                                                        :maxlength="NOVELS_LIMITS.workSubtitleMax"
-                                                        placeholder="选填"
-                                                        :disabled="isRemovedWork"
-                                                        @update:model-value="markSettingsDirty"
-                                                    />
-                                                    <span class="ns-count">{{ setSubtitle.length }}/{{ NOVELS_LIMITS.workSubtitleMax }}</span>
-                                                </div>
-                                            </Field>
-                                        </div>
-
-                                        <Field label="简介">
-                                            <Textarea
-                                                v-model="setSynopsis"
-                                                :rows="2"
-                                                placeholder="作品导读或故事梗概（选填）"
-                                                :disabled="isRemovedWork"
-                                                @update:model-value="markSettingsDirty"
-                                            />
                                         </Field>
-
-                                        <Field :label="`标签（${setTags.length}/${NOVELS_LIMITS.workTagsMax}）`">
-                                            <TagInput
-                                                v-model="setTags"
-                                                placeholder="回车添加标签"
-                                                :disabled="isRemovedWork"
-                                                @update:model-value="markSettingsDirty"
-                                            />
-                                        </Field>
-
-                                        <div class="ns-two-col">
-                                            <Field label="连载状态">
-                                                <Select
-                                                    v-model="setSerial"
-                                                    size="sm"
-                                                    :options="serialOptions"
+                                        <Field label="副标题">
+                                            <div class="ns-input-wrap">
+                                                <Input
+                                                    v-model="setSubtitle"
+                                                    :maxlength="NOVELS_LIMITS.workSubtitleMax"
+                                                    placeholder="选填"
                                                     :disabled="isRemovedWork"
                                                     @update:model-value="markSettingsDirty"
                                                 />
-                                            </Field>
-                                            <Field label="AI 创作标注" required>
-                                                <Select
-                                                    v-model="setAi"
-                                                    size="sm"
-                                                    :options="aiOptions"
-                                                    :disabled="isRemovedWork"
-                                                    @update:model-value="markSettingsDirty"
-                                                />
-                                            </Field>
-                                        </div>
+                                                <span class="ns-count">{{ setSubtitle.length }}/{{ NOVELS_LIMITS.workSubtitleMax }}</span>
+                                            </div>
+                                        </Field>
                                     </div>
 
-                                    <div class="ns-cover-col">
-                                        <span class="ns-cover-col__label">书封（2:3）</span>
-                                        <WorkCover
-                                            :title="setTitle || work.title"
-                                            :author-name="work.author.displayName"
-                                            :cover-url="coverPreviewUrl || work.coverUrl"
-                                            :theme-color="setThemeColor || work.themeColor"
-                                            size="md"
-                                        />
-                                        <input
-                                            ref="coverFileRef"
-                                            type="file"
-                                            accept="image/png,image/jpeg,image/webp"
-                                            class="ns-file-hidden"
-                                            data-studio-cover-input
-                                            @change="onCoverFileChange"
-                                        >
-                                        <div class="ns-cover-actions">
-                                            <Button
-                                                variant="secondary"
-                                                size="sm"
-                                                icon-class="i-lucide-upload"
-                                                :disabled="coverUploading || isRemovedWork"
-                                                @click="coverFileRef?.click()"
-                                            >
-                                                {{ work.coverUrl ? "更换" : "上传" }}
-                                            </Button>
-                                            <Button
-                                                v-if="work.coverUrl"
-                                                variant="ghost"
-                                                size="sm"
-                                                :disabled="coverUploading || isRemovedWork"
-                                                @click="coverDeleteConfirmOpen = true"
-                                            >
-                                                移除
-                                            </Button>
-                                        </div>
-                                        <span class="ns-cover-hint">≤ 5 MB · PNG/JPG/WebP</span>
-                                    </div>
-                                </div>
-                            </section>
-
-                            <section class="ns-section">
-                                <h2 class="ns-section__title">可见性与读者互动</h2>
-                                <Field label="可见范围" group>
-                                    <RadioGroup
-                                        v-model="setVisibility"
-                                        variant="tile"
-                                        :columns="2"
-                                        :disabled="isRemovedWork"
-                                        :options="visibilityOptions"
-                                        class="ns-vis-radio"
-                                        @update:model-value="markSettingsDirty"
-                                    />
-                                </Field>
-
-                                <!-- 常驻 38px 分享链接 / 可见性说明槽（0px 位移） -->
-                                <div class="ns-share-slot" :class="{'is-muted': setVisibility !== 'unlisted'}">
-                                    <template v-if="setVisibility === 'unlisted' && shareUrl">
-                                        <span class="ns-share-slot__label">分享链接</span>
-                                        <code class="ns-share-slot__url select-text">{{ shareUrl }}</code>
-                                        <CopyButton :text="shareUrl" label="复制链接" />
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            class="ns-rail-btn"
-                                            icon-class="i-lucide-refresh-cw"
+                                    <Field label="简介">
+                                        <Textarea
+                                            v-model="setSynopsis"
+                                            :rows="2"
+                                            placeholder="作品导读或故事梗概（选填）"
                                             :disabled="isRemovedWork"
-                                            @click="rotateShareConfirmOpen = true"
-                                        >
-                                            重置密钥
-                                        </Button>
-                                    </template>
-                                    <template v-else-if="setVisibility === 'unlisted'">
-                                        <span class="ns-share-slot__note">保存设置后将生成仅凭链接可见的分享密钥。</span>
-                                    </template>
-                                    <template v-else-if="isRemovedWork">
-                                        <span class="ns-share-slot__note">管理员恢复前无法修改可见范围；公开链接与分享密钥均已失效。</span>
-                                    </template>
-                                    <template v-else>
-                                        <span class="ns-share-slot__note">
-                                            {{
-                                                setVisibility === "public"
-                                                    ? "公开作品面向所有读者开放，无需分享密钥。"
-                                                    : "切换为「仅凭链接可见」后将在此生成带密钥的试读链接。"
-                                            }}
-                                        </span>
-                                    </template>
-                                </div>
+                                            @update:model-value="markSettingsDirty"
+                                        />
+                                    </Field>
 
-                                <div class="ns-switch-row">
-                                    <div>
-                                        <div class="ns-switch-row__title">允许读者发表评论与段评</div>
-                                        <div class="ns-switch-row__sub">关闭后已有评论保留只读，隐藏发表入口</div>
+                                    <Field :label="`标签（${setTags.length}/${NOVELS_LIMITS.workTagsMax}）`">
+                                        <TagInput
+                                            v-model="setTags"
+                                            placeholder="回车添加标签"
+                                            :disabled="isRemovedWork"
+                                            @update:model-value="markSettingsDirty"
+                                        />
+                                    </Field>
+
+                                    <div class="ns-two-col">
+                                        <Field label="连载状态">
+                                            <Select
+                                                v-model="setSerial"
+                                                size="sm"
+                                                :options="serialOptions"
+                                                :disabled="isRemovedWork"
+                                                @update:model-value="markSettingsDirty"
+                                            />
+                                        </Field>
+                                        <Field label="AI 创作标注" required>
+                                            <Select
+                                                v-model="setAi"
+                                                size="sm"
+                                                :options="aiOptions"
+                                                :disabled="isRemovedWork"
+                                                @update:model-value="markSettingsDirty"
+                                            />
+                                        </Field>
                                     </div>
-                                    <Switch
-                                        v-model="setCommentsEnabled"
-                                        :disabled="isRemovedWork"
-                                        @update:model-value="markSettingsDirty"
-                                    />
                                 </div>
-                            </section>
 
-                            <section class="ns-section" aria-label="已隐藏的读者评论">
-                                <div class="ns-hidden-head">
-                                    <h2 class="ns-section__title">已隐藏的读者评论</h2>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        icon-class="i-lucide-refresh-cw"
-                                        :disabled="hiddenCommentsLoading"
-                                        @click="loadHiddenComments"
+                                <div class="ns-cover-col">
+                                    <span class="ns-cover-col__label">书封（2:3）</span>
+                                    <WorkCover
+                                        :title="setTitle || work.title"
+                                        :author-name="work.author.displayName"
+                                        :cover-url="coverPreviewUrl || work.coverUrl"
+                                        :theme-color="setThemeColor || work.themeColor"
+                                        size="md"
+                                    />
+                                    <input
+                                        ref="coverFileRef"
+                                        type="file"
+                                        accept="image/png,image/jpeg,image/webp"
+                                        class="ns-file-hidden"
+                                        data-studio-cover-input
+                                        @change="onCoverFileChange"
                                     >
-                                        刷新
-                                    </Button>
-                                </div>
-                                <p v-if="hiddenCommentsError" class="ns-hidden-err" role="alert">{{ hiddenCommentsError }}</p>
-                                <p v-else-if="hiddenCommentsLoading" class="ns-hidden-muted">{{ t("common.loading") }}</p>
-                                <p v-else-if="hiddenComments.length === 0" class="ns-hidden-muted">
-                                    暂无隐藏评论。你在作品或章节页隐藏的评论会在此列出，可随时恢复公开显示。
-                                </p>
-                                <ul v-else class="ns-hidden-list" data-studio-hidden-comments>
-                                    <li v-for="hc in hiddenComments" :key="hc.id" class="ns-hidden-item" :data-hidden-comment="hc.id">
-                                        <div class="ns-hidden-item__main">
-                                            <div class="ns-hidden-item__meta">
-                                                <strong>{{ hc.author.displayName }}</strong>
-                                                <span class="ns-sep" aria-hidden="true">·</span>
-                                                <span>{{ formatShortTime(hc.createdAt) }}</span>
-                                            </div>
-                                            <p class="ns-hidden-item__body">{{ hc.body }}</p>
-                                        </div>
+                                    <div class="ns-cover-actions">
                                         <Button
                                             variant="secondary"
                                             size="sm"
-                                            :disabled="unhidingCommentId === hc.id || isRemovedWork"
-                                            data-unhide-comment
-                                            @click="unhideCommentItem(hc.id)"
+                                            icon-class="i-lucide-upload"
+                                            :disabled="coverUploading || isRemovedWork"
+                                            @click="coverFileRef?.click()"
                                         >
-                                            {{ unhidingCommentId === hc.id ? t("common.saving") : "恢复显示" }}
+                                            {{ work.coverUrl ? "更换" : "上传" }}
                                         </Button>
-                                    </li>
-                                </ul>
-                            </section>
+                                        <Button
+                                            v-if="work.coverUrl"
+                                            variant="ghost"
+                                            size="sm"
+                                            :disabled="coverUploading || isRemovedWork"
+                                            @click="coverDeleteConfirmOpen = true"
+                                        >
+                                            移除
+                                        </Button>
+                                    </div>
+                                    <span class="ns-cover-hint">≤ 5 MB · PNG/JPG/WebP</span>
+                                </div>
+                            </div>
+                        </section>
 
-                            <section class="ns-section ns-section--danger">
-                                <div class="ns-danger-row">
-                                    <div>
-                                        <div class="ns-danger-row__title">删除作品</div>
-                                        <div class="ns-danger-row__sub">软删除全部卷章、草稿与评论，读者链接立即不可访问。</div>
+                        <section class="ns-section">
+                            <h2 class="ns-section__title">可见性与读者互动</h2>
+                            <Field label="可见范围" group>
+                                <RadioGroup
+                                    v-model="setVisibility"
+                                    variant="tile"
+                                    :columns="2"
+                                    :disabled="isRemovedWork"
+                                    :options="visibilityOptions"
+                                    class="ns-vis-radio"
+                                    @update:model-value="markSettingsDirty"
+                                />
+                            </Field>
+
+                            <!-- 常驻 38px 分享链接 / 可见性说明槽（0px 位移） -->
+                            <div class="ns-share-slot" :class="{'is-muted': setVisibility !== 'unlisted'}">
+                                <template v-if="setVisibility === 'unlisted' && shareUrl">
+                                    <span class="ns-share-slot__label">分享链接</span>
+                                    <code class="ns-share-slot__url select-text">{{ shareUrl }}</code>
+                                    <CopyButton :text="shareUrl" label="复制链接" />
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        class="ns-rail-btn"
+                                        icon-class="i-lucide-refresh-cw"
+                                        :disabled="isRemovedWork"
+                                        @click="rotateShareConfirmOpen = true"
+                                    >
+                                        重置密钥
+                                    </Button>
+                                </template>
+                                <template v-else-if="setVisibility === 'unlisted'">
+                                    <span class="ns-share-slot__note">保存设置后将生成仅凭链接可见的分享密钥。</span>
+                                </template>
+                                <template v-else-if="isRemovedWork">
+                                    <span class="ns-share-slot__note">管理员恢复前无法修改可见范围；公开链接与分享密钥均已失效。</span>
+                                </template>
+                                <template v-else>
+                                    <span class="ns-share-slot__note">
+                                        {{
+                                            setVisibility === "public"
+                                                ? "公开作品面向所有读者开放，无需分享密钥。"
+                                                : "切换为「仅凭链接可见」后将在此生成带密钥的试读链接。"
+                                        }}
+                                    </span>
+                                </template>
+                            </div>
+
+                            <div class="ns-switch-row">
+                                <div>
+                                    <div class="ns-switch-row__title">允许读者发表评论与段评</div>
+                                    <div class="ns-switch-row__sub">关闭后已有评论保留只读，隐藏发表入口</div>
+                                </div>
+                                <Switch
+                                    v-model="setCommentsEnabled"
+                                    :disabled="isRemovedWork"
+                                    @update:model-value="markSettingsDirty"
+                                />
+                            </div>
+                        </section>
+
+                        <section class="ns-section" aria-label="已隐藏的读者评论">
+                            <div class="ns-hidden-head">
+                                <h2 class="ns-section__title">已隐藏的读者评论</h2>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    icon-class="i-lucide-refresh-cw"
+                                    :disabled="hiddenCommentsLoading"
+                                    @click="loadHiddenComments"
+                                >
+                                    刷新
+                                </Button>
+                            </div>
+                            <p v-if="hiddenCommentsError" class="ns-hidden-err" role="alert">{{ hiddenCommentsError }}</p>
+                            <p v-else-if="hiddenCommentsLoading" class="ns-hidden-muted">{{ t("common.loading") }}</p>
+                            <p v-else-if="hiddenComments.length === 0" class="ns-hidden-muted">
+                                暂无隐藏评论。你在作品或章节页隐藏的评论会在此列出，可随时恢复公开显示。
+                            </p>
+                            <ul v-else class="ns-hidden-list" data-studio-hidden-comments>
+                                <li v-for="hc in hiddenComments" :key="hc.id" class="ns-hidden-item" :data-hidden-comment="hc.id">
+                                    <div class="ns-hidden-item__main">
+                                        <div class="ns-hidden-item__meta">
+                                            <strong>{{ hc.author.displayName }}</strong>
+                                            <span class="ns-sep" aria-hidden="true">·</span>
+                                            <span>{{ formatShortTime(hc.createdAt) }}</span>
+                                        </div>
+                                        <p class="ns-hidden-item__body">{{ hc.body }}</p>
                                     </div>
                                     <Button
-                                        variant="danger"
+                                        variant="secondary"
                                         size="sm"
-                                        icon-class="i-lucide-trash-2"
-                                        @click="deleteWorkConfirmOpen = true"
+                                        :disabled="unhidingCommentId === hc.id || isRemovedWork"
+                                        data-unhide-comment
+                                        @click="unhideCommentItem(hc.id)"
                                     >
-                                        删除作品
+                                        {{ unhidingCommentId === hc.id ? t("common.saving") : "恢复显示" }}
                                     </Button>
+                                </li>
+                            </ul>
+                        </section>
+
+                        <section class="ns-section ns-section--danger">
+                            <div class="ns-danger-row">
+                                <div>
+                                    <div class="ns-danger-row__title">删除作品</div>
+                                    <div class="ns-danger-row__sub">软删除全部卷章、草稿与评论，读者链接立即不可访问。</div>
                                 </div>
-                            </section>
-                        </div>
-                    </section>
-                </div>
-            </main>
+                                <Button
+                                    variant="danger"
+                                    size="sm"
+                                    icon-class="i-lucide-trash-2"
+                                    @click="deleteWorkConfirmOpen = true"
+                                >
+                                    删除作品
+                                </Button>
+                            </div>
+                        </section>
+                    </div>
+                </section>
+            </div>
+        </main>
 
-            <!-- 挡页面：网页表单，官方站是给访客看的网页，发布前填一句修订备注的表单居中挡页面 -->
-            <ModalDialog
-                :open="publishDialogOpen"
-                size="md"
-                :title="`发布章节 · ${editTitle || '未命名章节'}`"
-                :confirm-label="draft?.status === 'published' ? '确认更新发布' : '确认发布本章'"
-                show-cancel
-                cancel-label="取消"
-                :busy="publishing || saving || draftLoading"
-                :close-on-overlay="false"
-                :dirty="publishNote !== ''"
-                @update:open="(v) => { publishDialogOpen = v; if (!v) { publishIdempotencyKey = null; publishNote = ''; } }"
-                @confirm="submitPublish"
-            >
-                <div class="ns-pub-body">
-                    <p class="ns-pub-summary">
-                        将把当前草稿（{{ cleanWordCount.toLocaleString("zh-CN") }} 字）发布为新的线上修订；
-                        <template v-if="closedCommentCount > 0">
-                            {{ closedCommentCount }} 处私有批注仅自己可见，不会向读者展示。
-                        </template>
-                        <template v-else>
-                            所有私有批注仅自己可见，不会向读者展示。
-                        </template>
-                    </p>
-                    <Field label="修订备注（选填）">
-                        <Input v-model="publishNote" placeholder="简述本次修改内容" />
-                    </Field>
-                </div>
-            </ModalDialog>
-
-            <!-- 挡页面：网页表单，官方站是给访客看的网页，新建章节的两个字段居中挡页面 -->
-            <ModalDialog
-                :open="newChapterDialogOpen"
-                size="sm"
-                :title="t('studio.addChapter')"
-                confirm-label="创建"
-                show-cancel
-                cancel-label="取消"
-                :busy="tocMutating"
-                :close-on-overlay="false"
-                :dirty="newChapterTitle !== ''"
-                @update:open="newChapterDialogOpen = $event"
-                @confirm="submitCreateChapter"
-            >
-                <div class="ns-pub-body">
-                    <Field label="章节标题">
-                        <Input v-model="newChapterTitle" placeholder="例如：第一章 起雾之夜" data-new-chapter-title />
-                    </Field>
-                    <Field label="所属分卷">
-                        <Select v-model="newChapterVolumeId" size="sm" :options="volumeSelectOptions" />
-                    </Field>
-                </div>
-            </ModalDialog>
-
-            <!-- 挡页面：网页表单，官方站是给访客看的网页，新建分卷的名称居中挡页面 -->
-            <ModalDialog
-                :open="newVolumeDialogOpen"
-                size="sm"
-                :title="t('studio.addVolume')"
-                confirm-label="创建"
-                show-cancel
-                cancel-label="取消"
-                :busy="tocMutating"
-                :close-on-overlay="false"
-                :dirty="newVolumeTitle !== ''"
-                @update:open="(v) => { newVolumeDialogOpen = v; if (!v) newVolumeTitle = ''; }"
-                @confirm="submitCreateVolume"
-            >
-                <Field label="分卷名称">
-                    <Input v-model="newVolumeTitle" placeholder="例如：第一卷 雾港钟塔" data-new-volume-title />
+        <!-- 挡页面：网页表单，官方站是给访客看的网页，发布前填一句修订备注的表单居中挡页面 -->
+        <ModalDialog
+            :open="publishDialogOpen"
+            size="md"
+            :title="`发布章节 · ${editTitle || '未命名章节'}`"
+            :confirm-label="draft?.status === 'published' ? '确认更新发布' : '确认发布本章'"
+            show-cancel
+            cancel-label="取消"
+            :busy="publishing || saving || draftLoading"
+            :close-on-overlay="false"
+            :dirty="publishNote !== ''"
+            @update:open="(v) => { publishDialogOpen = v; if (!v) { publishIdempotencyKey = null; publishNote = ''; } }"
+            @confirm="submitPublish"
+        >
+            <div class="ns-pub-body">
+                <p class="ns-pub-summary">
+                    将把当前草稿（{{ cleanWordCount.toLocaleString("zh-CN") }} 字）发布为新的线上修订；
+                    <template v-if="closedCommentCount > 0">
+                        {{ closedCommentCount }} 处私有批注仅自己可见，不会向读者展示。
+                    </template>
+                    <template v-else>
+                        所有私有批注仅自己可见，不会向读者展示。
+                    </template>
+                </p>
+                <Field label="修订备注（选填）">
+                    <Input v-model="publishNote" placeholder="简述本次修改内容" />
                 </Field>
-            </ModalDialog>
+            </div>
+        </ModalDialog>
 
-            <!-- 挡页面：网页表单，官方站是给访客看的网页，重命名分卷的名称居中挡页面 -->
-            <ModalDialog
-                :open="renameVolumeTarget !== null"
-                size="sm"
-                title="重命名分卷"
-                confirm-label="保存"
-                show-cancel
-                cancel-label="取消"
-                :busy="tocMutating"
-                :close-on-overlay="false"
-                :dirty="renameVolumeTarget !== null && renameVolumeTitle !== renameVolumeTarget.title"
-                @update:open="(v) => { if (!v) renameVolumeTarget = null; }"
-                @confirm="submitRenameVolume"
-            >
-                <Field label="新分卷名称">
-                    <Input v-model="renameVolumeTitle" />
+        <!-- 挡页面：网页表单，官方站是给访客看的网页，新建章节的两个字段居中挡页面 -->
+        <ModalDialog
+            :open="newChapterDialogOpen"
+            size="sm"
+            :title="t('studio.addChapter')"
+            confirm-label="创建"
+            show-cancel
+            cancel-label="取消"
+            :busy="tocMutating"
+            :close-on-overlay="false"
+            :dirty="newChapterTitle !== ''"
+            @update:open="newChapterDialogOpen = $event"
+            @confirm="submitCreateChapter"
+        >
+            <div class="ns-pub-body">
+                <Field label="章节标题">
+                    <Input v-model="newChapterTitle" placeholder="例如：第一章 起雾之夜" data-new-chapter-title />
                 </Field>
-            </ModalDialog>
+                <Field label="所属分卷">
+                    <Select v-model="newChapterVolumeId" size="sm" :options="volumeSelectOptions" />
+                </Field>
+            </div>
+        </ModalDialog>
 
-            <!-- 撤回发布二次确认 -->
-            <AlertDialog
-                :open="unpublishConfirmOpen"
-                title="撤回本章发布？"
-                description="撤回后读者将无法继续访问本章，草稿与历史修订仍保留在工作台中。"
-                confirm-label="撤回为未发布"
-                cancel-label="取消"
-                tone="danger"
-                :run="confirmUnpublish"
-                @update:open="unpublishConfirmOpen = $event"
-            />
+        <!-- 挡页面：网页表单，官方站是给访客看的网页，新建分卷的名称居中挡页面 -->
+        <ModalDialog
+            :open="newVolumeDialogOpen"
+            size="sm"
+            :title="t('studio.addVolume')"
+            confirm-label="创建"
+            show-cancel
+            cancel-label="取消"
+            :busy="tocMutating"
+            :close-on-overlay="false"
+            :dirty="newVolumeTitle !== ''"
+            @update:open="(v) => { newVolumeDialogOpen = v; if (!v) newVolumeTitle = ''; }"
+            @confirm="submitCreateVolume"
+        >
+            <Field label="分卷名称">
+                <Input v-model="newVolumeTitle" placeholder="例如：第一卷 雾港钟塔" data-new-volume-title />
+            </Field>
+        </ModalDialog>
 
-            <!-- 删除分卷确认 -->
-            <AlertDialog
-                :open="deleteVolumeConfirmOpen"
-                title="删除此分卷？"
-                :description="deleteVolumeTarget ? `将删除分卷「${deleteVolumeTarget.title}」，该卷下的章节会保留并移至「未分卷」。` : ''"
-                confirm-label="删除分卷"
-                cancel-label="取消"
-                tone="danger"
-                :run="confirmDeleteVolume"
-                @update:open="(v) => { deleteVolumeConfirmOpen = v; }"
-                @closed="deleteVolumeTarget = null"
-            />
+        <!-- 挡页面：网页表单，官方站是给访客看的网页，重命名分卷的名称居中挡页面 -->
+        <ModalDialog
+            :open="renameVolumeTarget !== null"
+            size="sm"
+            title="重命名分卷"
+            confirm-label="保存"
+            show-cancel
+            cancel-label="取消"
+            :busy="tocMutating"
+            :close-on-overlay="false"
+            :dirty="renameVolumeTarget !== null && renameVolumeTitle !== renameVolumeTarget.title"
+            @update:open="(v) => { if (!v) renameVolumeTarget = null; }"
+            @confirm="submitRenameVolume"
+        >
+            <Field label="新分卷名称">
+                <Input v-model="renameVolumeTitle" />
+            </Field>
+        </ModalDialog>
 
-            <!-- 删除章节确认 -->
-            <AlertDialog
-                :open="deleteChapterConfirmOpen"
-                title="删除此章节？"
-                :description="deleteChapterTarget ? `将删除章节「${deleteChapterTarget.title}」及其草稿与段评，读者链接立即不可访问。` : ''"
-                confirm-label="删除章节"
-                cancel-label="取消"
-                tone="danger"
-                :run="confirmDeleteChapter"
-                @update:open="(v) => { deleteChapterConfirmOpen = v; }"
-                @closed="deleteChapterTarget = null"
-            />
+        <!-- 撤回发布二次确认 -->
+        <AlertDialog
+            :open="unpublishConfirmOpen"
+            title="撤回本章发布？"
+            description="撤回后读者将无法继续访问本章，草稿与历史修订仍保留在工作台中。"
+            confirm-label="撤回为未发布"
+            cancel-label="取消"
+            tone="danger"
+            :run="confirmUnpublish"
+            @update:open="unpublishConfirmOpen = $event"
+        />
 
-            <!-- 删除作品确认 -->
-            <AlertDialog
-                :open="deleteWorkConfirmOpen"
-                title="确认删除这部作品？"
-                :description="work ? `将删除「${work.title}」的全部卷章、草稿与评论，读者链接立即失效。` : ''"
-                confirm-label="确认删除作品"
-                cancel-label="取消"
-                tone="danger"
-                :run="confirmDeleteWork"
-                @update:open="deleteWorkConfirmOpen = $event"
-            />
+        <!-- 删除分卷确认 -->
+        <AlertDialog
+            :open="deleteVolumeConfirmOpen"
+            title="删除此分卷？"
+            :description="deleteVolumeTarget ? `将删除分卷「${deleteVolumeTarget.title}」，该卷下的章节会保留并移至「未分卷」。` : ''"
+            confirm-label="删除分卷"
+            cancel-label="取消"
+            tone="danger"
+            :run="confirmDeleteVolume"
+            @update:open="(v) => { deleteVolumeConfirmOpen = v; }"
+            @closed="deleteVolumeTarget = null"
+        />
 
-            <!-- 移除封面确认 -->
-            <AlertDialog
-                :open="coverDeleteConfirmOpen"
-                title="移除当前封面？"
-                description="移除后作品将恢复默认文字封面，可随时重新上传。"
-                confirm-label="移除封面"
-                cancel-label="取消"
-                tone="danger"
-                :run="confirmDeleteCover"
-                @update:open="coverDeleteConfirmOpen = $event"
-            />
+        <!-- 删除章节确认 -->
+        <AlertDialog
+            :open="deleteChapterConfirmOpen"
+            title="删除此章节？"
+            :description="deleteChapterTarget ? `将删除章节「${deleteChapterTarget.title}」及其草稿与段评，读者链接立即不可访问。` : ''"
+            confirm-label="删除章节"
+            cancel-label="取消"
+            tone="danger"
+            :run="confirmDeleteChapter"
+            @update:open="(v) => { deleteChapterConfirmOpen = v; }"
+            @closed="deleteChapterTarget = null"
+        />
 
-            <!-- 重置分享密钥确认 -->
-            <AlertDialog
-                :open="rotateShareConfirmOpen"
-                title="重置私密分享密钥？"
-                description="重置后旧分享链接与读者已持有的访问票据将立即失效，需要向读者发送新链接。"
-                confirm-label="重置密钥"
-                cancel-label="取消"
-                tone="danger"
-                :run="confirmRotateShareKey"
-                @update:open="rotateShareConfirmOpen = $event"
-            />
+        <!-- 删除作品确认 -->
+        <AlertDialog
+            :open="deleteWorkConfirmOpen"
+            title="确认删除这部作品？"
+            :description="work ? `将删除「${work.title}」的全部卷章、草稿与评论，读者链接立即失效。` : ''"
+            confirm-label="确认删除作品"
+            cancel-label="取消"
+            tone="danger"
+            :run="confirmDeleteWork"
+            @update:open="deleteWorkConfirmOpen = $event"
+        />
 
-            <!-- 载入远端草稿二次确认（防止误点丢弃本地未保存改动，Important #24） -->
-            <AlertDialog
-                :open="loadRemoteConfirmOpen"
-                title="载入远端最新草稿？"
-                description="当前浏览器中未保存的修改将被远端版本替换，无法恢复。"
-                confirm-label="载入远端草稿"
-                cancel-label="保留本地修改"
-                tone="danger"
-                @update:open="loadRemoteConfirmOpen = $event"
-                @confirm="() => { loadRemoteConfirmOpen = false; if (activeChapterId) void loadChapterDraft(activeChapterId); }"
-            />
+        <!-- 移除封面确认 -->
+        <AlertDialog
+            :open="coverDeleteConfirmOpen"
+            title="移除当前封面？"
+            description="移除后作品将恢复默认文字封面，可随时重新上传。"
+            confirm-label="移除封面"
+            cancel-label="取消"
+            tone="danger"
+            :run="confirmDeleteCover"
+            @update:open="coverDeleteConfirmOpen = $event"
+        />
 
-            <!-- C2 独立宽 Dialog：版本历史 -->
-            <ChapterHistoryDialog
-                :open="historyOpen"
-                :chapter-id="activeChapterId"
-                :chapter-title="editTitle"
-                :published-revision-id="draft?.publishedRevisionId ?? null"
-                :draft-version="draft?.draftVersion ?? 1"
-                :readonly-mode="isRemovedWork"
-                @update:open="historyOpen = $event"
-                @rolled-back="loadWorkAndToc(activeChapterId, true)"
-            />
+        <!-- 重置分享密钥确认 -->
+        <AlertDialog
+            :open="rotateShareConfirmOpen"
+            title="重置私密分享密钥？"
+            description="重置后旧分享链接与读者已持有的访问票据将立即失效，需要向读者发送新链接。"
+            confirm-label="重置密钥"
+            cancel-label="取消"
+            tone="danger"
+            :run="confirmRotateShareKey"
+            @update:open="rotateShareConfirmOpen = $event"
+        />
 
-            <!-- B2 独立宽 Dialog：本地导入与核对 -->
-            <ImportDialog
-                v-if="work && toc"
-                :open="importOpen"
-                :work-id="work.id"
-                :toc-version="toc.tocVersion"
-                :volumes="toc.volumes"
-                @update:open="importOpen = $event"
-                @imported="refreshTocOnly(activeChapterId)"
-                @refresh-toc="refreshTocOnly(activeChapterId)"
-            />
-        </div>
-    </AppShell>
+        <!-- 载入远端草稿二次确认（防止误点丢弃本地未保存改动，Important #24） -->
+        <AlertDialog
+            :open="loadRemoteConfirmOpen"
+            title="载入远端最新草稿？"
+            description="当前浏览器中未保存的修改将被远端版本替换，无法恢复。"
+            confirm-label="载入远端草稿"
+            cancel-label="保留本地修改"
+            tone="danger"
+            @update:open="loadRemoteConfirmOpen = $event"
+            @confirm="() => { loadRemoteConfirmOpen = false; if (activeChapterId) void loadChapterDraft(activeChapterId); }"
+        />
+
+        <!-- C2 独立宽 Dialog：版本历史 -->
+        <ChapterHistoryDialog
+            :open="historyOpen"
+            :chapter-id="activeChapterId"
+            :chapter-title="editTitle"
+            :published-revision-id="draft?.publishedRevisionId ?? null"
+            :draft-version="draft?.draftVersion ?? 1"
+            :readonly-mode="isRemovedWork"
+            @update:open="historyOpen = $event"
+            @rolled-back="loadWorkAndToc(activeChapterId, true)"
+        />
+
+        <!-- B2 独立宽 Dialog：本地导入与核对 -->
+        <ImportDialog
+            v-if="work && toc"
+            :open="importOpen"
+            :work-id="work.id"
+            :toc-version="toc.tocVersion"
+            :volumes="toc.volumes"
+            @update:open="importOpen = $event"
+            @imported="refreshTocOnly(activeChapterId)"
+            @refresh-toc="refreshTocOnly(activeChapterId)"
+        />
+    </div>
 </template>
 
 <style scoped>
@@ -2231,6 +2232,7 @@ onBeforeUnmount(() => {
     padding: 0 16px;
     border-bottom: 1px solid var(--divider);
     background: var(--bg-panel);
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
@@ -3161,8 +3163,11 @@ onBeforeUnmount(() => {
     color: var(--text-secondary);
 }
 
-/* 窄屏适配（390px） */
-@media (max-width: 780px) {
+/*
+ * 标签单独占第二行。左右两栏等宽，标签才不随视图挪位；窄到右栏装不下最宽的一组动作（目录视图）加账号菜单时会压到标签上，
+ * 所以这个断点比主体的宽。右区加东西时要重量。
+ */
+@media (max-width: 1100px) {
     .ns-topbar {
         height: auto;
         padding: 8px 12px;
@@ -3174,7 +3179,38 @@ onBeforeUnmount(() => {
         grid-column: 1 / -1;
         order: 3;
     }
+}
 
+/* 手机宽：动作按钮几乎占满一行，和书名同排时书名看不见，改成三行（返回与书名、动作、标签）。账号菜单留在第一行右端。 */
+@media (max-width: 600px) {
+    .ns-topbar {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ns-topbar__left {
+        min-height: 32px;
+        padding-right: 56px;
+    }
+
+    .ns-topbar__account {
+        position: absolute;
+        top: 8px;
+        right: 12px;
+    }
+
+    /* 目录视图的三个动作在最窄的手机上一行放不下。 */
+    .ns-topbar__right {
+        flex-wrap: wrap;
+    }
+
+    /* 目录树在这个宽度不显示，开合按钮一起收起。 */
+    .ns-tree-toggle-slot {
+        display: none;
+    }
+}
+
+/* 窄屏适配（390px） */
+@media (max-width: 780px) {
     .ns-workbench {
         grid-template-columns: minmax(0, 1fr);
     }

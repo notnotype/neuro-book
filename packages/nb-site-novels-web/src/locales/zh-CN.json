@@ -2,9 +2,11 @@
     "brand": {
         "name": "NeuroBook Novels",
         "short": "小说站",
-        "library": "书库",
+        "suffix": "小说",
+        "home": "首页",
+        "write": "写作",
         "studio": "创作中心",
-        "admin": "站点治理",
+        "admin": "管理",
         "login": "登录",
         "logout": "退出登录",
         "accountCenter": "账号中心",
@@ -14,6 +16,11 @@
         "appearanceSystem": "跟随系统",
         "appearanceLight": "浅色",
         "appearanceDark": "深色"
+    },
+    "header": {
+        "nav": "主导航",
+        "search": "搜索作品",
+        "accountMenu": "账号菜单：{{name}}"
     },
     "common": {
         "loading": "正在加载…",
@@ -78,6 +85,7 @@
         "title": "公开书库",
         "countSummary": "共 {{total}} 部公开作品",
         "searchPlaceholder": "搜索书名、简介或作者…",
+        "searchedFor": "搜索“{{q}}”",
         "sortUpdated": "最近更新",
         "sortNewest": "最新发布",
         "sortWords": "字数最多",

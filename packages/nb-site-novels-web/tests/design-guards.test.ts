@@ -2,10 +2,12 @@
  * 官方小说站前端静态与架构守卫（t06 计划 I1、I5、I13）：
  * 1. 只允许从 `@notnotype/nb-site-novels-contract/constants` 导入，绝不导入带 TypeBox 运行时的主入口或后端包；
  * 2. 组件与样式中零字面 hex（`#rgb`/`#rrggbb`）、零 `cubic-bezier(`、零 `<Banner`；
- * 3. 全包仅 `SanitizedBlockHtml.vue` 允许绑定 `v-html`。
+ * 3. 全包仅 `SanitizedBlockHtml.vue` 允许绑定 `v-html`；
+ * 4. 站点图标是共用外壳包原件的逐字节副本。
  */
 import {describe, expect, it} from "bun:test";
 import {readdirSync, readFileSync} from "node:fs";
+import {createRequire} from "node:module";
 import {join, relative} from "node:path";
 
 const PKG_ROOT = join(import.meta.dir, "..");
@@ -71,5 +73,11 @@ describe("nb-site-novels-web 静态与边界守卫", () => {
         expect(hexViolations).toEqual([]);
         expect(bezierViolations).toEqual([]);
         expect(bannerViolations).toEqual([]);
+    });
+
+    it("站点图标与共用外壳包的原件逐字节相同", () => {
+        // `index.html` 里只能按相对路径引图标，所以站点放一份副本；两个站点的标签页图标靠这条保持一致。
+        const original = createRequire(join(PKG_ROOT, "package.json")).resolve("@notnotype/nb-site-shell/brand/favicon.svg");
+        expect(readFileSync(join(SRC_ROOT, "assets", "favicon.svg")).equals(readFileSync(original))).toBe(true);
     });
 });

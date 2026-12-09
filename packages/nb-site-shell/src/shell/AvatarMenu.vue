@@ -19,9 +19,10 @@ const props = withDefaults(
         items: DropdownMenuItemData[];
         placement: "top-bar" | "sidebar";
         loading?: boolean;
+        compact?: boolean;
         // 透传到触发按钮的属性只做类型声明；`select` 是本组件自己的事件，不放行同名的原生事件。
     } & /* @vue-ignore */ Omit<ButtonHTMLAttributes, "onSelect" | "name">>(),
-    {avatarUrl: null, loading: false},
+    {avatarUrl: null, loading: false, compact: false},
 );
 const emit = defineEmits<{select: [id: string]}>();
 
@@ -42,7 +43,7 @@ const popoverStyle = computed(() => ({minWidth: inSidebar.value ? "var(--reka-dr
             v-bind="$attrs"
             variant="ghost"
             class="nb-site-avatar-menu"
-            :class="`nb-site-avatar-menu--${props.placement}`"
+            :class="[`nb-site-avatar-menu--${props.placement}`, {'nb-site-avatar-menu--compact': props.compact && !inSidebar}]"
             :block="inSidebar"
             :aria-label="props.label"
             :loading="props.loading"
@@ -83,6 +84,15 @@ const popoverStyle = computed(() => ({minWidth: inSidebar.value ? "var(--reka-dr
 .nb-site-avatar-menu__chevron {
     flex: none;
     color: var(--text-muted);
+}
+
+.nb-site-avatar-menu--compact {
+    padding-inline: var(--space-2);
+}
+
+.nb-site-avatar-menu--compact .nb-site-avatar-menu__name,
+.nb-site-avatar-menu--compact .nb-site-avatar-menu__chevron {
+    display: none;
 }
 
 @media (max-width: 720px) {

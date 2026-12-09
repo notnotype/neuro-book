@@ -22,7 +22,6 @@ import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
-import AppShell from "../components/AppShell.vue";
 import ChapterFolio from "../components/ChapterFolio.vue";
 import CommentThreadList from "../components/CommentThreadList.vue";
 import SanitizedBlockHtml from "../components/SanitizedBlockHtml.vue";
@@ -975,64 +974,302 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <!-- 沉浸阅读态隐藏全站顶栏，只留纸上书眉、书脚与桌面右下轻工具组（对齐 t05 R3） -->
-    <AppShell hide-chrome>
-        <div
-            ref="rootEl"
-            class="nr-root"
-            :class="{
-                'is-paged': isPaged,
-                'is-spread': effectiveSpread,
-                'is-drawer-open': drawerOpen,
-            }"
-            :style="{'--nr-size': `${prefs.fontSize}px`}"
-            data-reader-root
-        >
-            <div class="nr-lamp" aria-hidden="true" />
+    <main
+        ref="rootEl"
+        class="nr-root"
+        :class="{
+            'is-paged': isPaged,
+            'is-spread': effectiveSpread,
+            'is-drawer-open': drawerOpen,
+        }"
+        :style="{'--nr-size': `${prefs.fontSize}px`}"
+        data-reader-root
+    >
+        <div class="nr-lamp" aria-hidden="true" />
 
-            <!-- 加载与错误态 -->
-            <div v-if="loading" class="nr-center-state">
-                <span class="nr-muted">{{ t("common.loading") }}</span>
-            </div>
+        <!-- 加载与错误态 -->
+        <div v-if="loading" class="nr-center-state">
+            <span class="nr-muted">{{ t("common.loading") }}</span>
+        </div>
 
-            <div v-else-if="errorMsg || !chapter" class="nr-center-state">
-                <EmptyState
-                    icon-class="i-lucide-book-x"
-                    :title="errorMsg || t('errors.not_found')"
-                    description="该章节可能尚未发布、已撤回或作品访问权限已变更。"
-                >
-                    <template #action>
-                        <Button variant="primary" size="sm" @click="router.push(novelsPagePath.work(workId))">
-                            返回作品详情
-                        </Button>
-                    </template>
-                </EmptyState>
-            </div>
+        <div v-else-if="errorMsg || !chapter" class="nr-center-state">
+            <EmptyState
+                icon-class="i-lucide-book-x"
+                :title="errorMsg || t('errors.not_found')"
+                description="该章节可能尚未发布、已撤回或作品访问权限已变更。"
+            >
+                <template #action>
+                    <Button variant="primary" size="sm" @click="router.push(novelsPagePath.work(workId))">
+                        返回作品详情
+                    </Button>
+                </template>
+            </EmptyState>
+        </div>
 
-            <!-- 正式阅读舞台 -->
-            <div v-else class="nr-viewport">
-                <div
-                    ref="scrollStageEl"
-                    class="nr-stage"
-                    :class="{'nr-stage--paged': isPaged, 'nr-stage--scroll': !isPaged}"
-                    @scroll.passive="onScrollStage"
-                >
-                    <!-- ==================== 模式 A：连续滚动（默认） ==================== -->
-                    <div v-if="!isPaged" class="nr-scroll-area">
-                        <Transition :name="chapterDirection === 'next' ? 'novels-ch-next' : 'novels-ch-prev'" mode="out-in">
-                            <article :key="chapter.id" class="nr-paper nr-paper--scroll novels-paper-sheet">
-                                <!-- 纸上书眉（30px）：左返作品，中/右卷名，390px 显示紧凑工具按钮 -->
-                                <header class="nr-running-head">
-                                    <RouterLink
-                                        :to="novelsPagePath.work(workId)"
-                                        class="nr-crumb-back"
-                                        data-reader-back-work
+        <!-- 正式阅读舞台 -->
+        <div v-else class="nr-viewport">
+            <div
+                ref="scrollStageEl"
+                class="nr-stage"
+                :class="{'nr-stage--paged': isPaged, 'nr-stage--scroll': !isPaged}"
+                @scroll.passive="onScrollStage"
+            >
+                <!-- ==================== 模式 A：连续滚动（默认） ==================== -->
+                <div v-if="!isPaged" class="nr-scroll-area">
+                    <Transition :name="chapterDirection === 'next' ? 'novels-ch-next' : 'novels-ch-prev'" mode="out-in">
+                        <article :key="chapter.id" class="nr-paper nr-paper--scroll novels-paper-sheet">
+                            <!-- 纸上书眉（30px）：左返作品，中/右卷名，390px 显示紧凑工具按钮 -->
+                            <header class="nr-running-head">
+                                <RouterLink
+                                    :to="novelsPagePath.work(workId)"
+                                    class="nr-crumb-back"
+                                    data-reader-back-work
+                                >
+                                    <span class="i-lucide-arrow-left nr-icon-xs" aria-hidden="true" />
+                                    <span>{{ workTitle }}</span>
+                                </RouterLink>
+                                <span class="nr-running-head__vol">
+                                    {{ chapterVolumeTitle || t(`chapterKind.${chapter.kind}` as const) }}
+                                </span>
+                                <div class="nr-mobile-tools" role="toolbar" aria-label="阅读工具">
+                                    <IconButton icon-class="i-lucide-list" size="sm" title="目录" aria-label="目录" @click="openTocDrawer" />
+                                    <IconButton
+                                        icon-class="i-lucide-message-square-text"
+                                        size="sm"
+                                        :variant="prefs.showBubbles ? 'accent' : 'default'"
+                                        :title="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                                        :aria-label="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                                        @click="toggleParagraphComments"
+                                    />
+                                    <Popover v-model:open="mobileSettingsOpen" align="end" label="阅读设置">
+                                        <template #trigger>
+                                            <Button variant="ghost" size="sm" class="nr-aa-btn">Aa</Button>
+                                        </template>
+                                        <div class="nr-settings-pop">
+                                            <div class="nr-settings-row">
+                                                <span class="nr-settings-label">模式</span>
+                                                <SegmentedControl :model-value="prefs.mode" :options="modeOptions" size="xs" aria-label="阅读模式" @update:model-value="onModeUpdate" />
+                                            </div>
+                                            <div class="nr-settings-row">
+                                                <span class="nr-settings-label">字号</span>
+                                                <SegmentedControl :model-value="prefs.fontSize" :options="fontSizeOptions" size="xs" aria-label="正文字号" @update:model-value="onFontSizeUpdate" />
+                                            </div>
+                                            <div class="nr-settings-row">
+                                                <span class="nr-settings-label">章扉</span>
+                                                <SegmentedControl :model-value="prefs.folio" :options="folioOptions" size="xs" aria-label="章扉版式" @update:model-value="onFolioUpdate" />
+                                            </div>
+                                        </div>
+                                    </Popover>
+                                </div>
+                            </header>
+
+                            <!-- 双候选章扉 -->
+                            <ChapterFolio
+                                :title="chapter.title"
+                                :volume-title="chapterVolumeTitle"
+                                :kind="chapter.kind"
+                                :word-count="chapter.wordCount"
+                                :published-at="chapter.publishedAt"
+                                :version-no="chapter.versionNo"
+                                :style-mode="prefs.folio"
+                            />
+
+                            <!-- 正文段落与去框化页边批注 -->
+                            <div class="nr-prose novels-prose" :style="{fontSize: `${prefs.fontSize}px`}" data-reader-blocks>
+                                <template v-for="(block, idx) in chapter.blocks" :key="block.paragraphKey ?? `b-${idx}`">
+                                    <div v-if="block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
+                                        <span>*</span><span>*</span><span>*</span>
+                                    </div>
+
+                                    <div
+                                        v-else
+                                        class="nr-para"
+                                        :class="{
+                                            'nr-para--p': block.blockType === 'p',
+                                            'is-active': block.paragraphKey && activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph',
+                                            'is-mobile-picked': block.paragraphKey && mobileEmptyParagraphKey === block.paragraphKey,
+                                        }"
+                                        :data-paragraph-key="block.paragraphKey ?? undefined"
+                                        @click="onBlockClick(block)"
                                     >
+                                        <SanitizedBlockHtml :html="block.renderedHtml" class="select-text" />
+
+                                        <!-- 手机端段尾淡底线角标（有评段落直开） -->
+                                        <button
+                                            v-if="prefs.showBubbles && block.commentable && block.paragraphKey && paragraphCount(block.paragraphKey) > 0"
+                                            type="button"
+                                            class="nr-inline-mark"
+                                            :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
+                                            :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
+                                            @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                        >
+                                            {{ paragraphCount(block.paragraphKey) }}
+                                        </button>
+
+                                        <!-- 桌面去框化页边批注（常态淡墨数字 + 短底线，0 评 hover 淡现 +，热区 28×28） -->
+                                        <div v-if="prefs.showBubbles && block.commentable && block.paragraphKey" class="nr-margin-rail nr-margin-rail--right">
+                                            <button
+                                                v-if="paragraphCount(block.paragraphKey) > 0"
+                                                type="button"
+                                                class="nr-margin-num"
+                                                :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
+                                                :data-para-bubble="block.paragraphKey"
+                                                :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
+                                                @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                            >
+                                                <span>{{ paragraphCount(block.paragraphKey) }}</span>
+                                            </button>
+                                            <button
+                                                v-else
+                                                type="button"
+                                                class="nr-margin-add"
+                                                :data-para-bubble="block.paragraphKey"
+                                                title="写这一段的评论"
+                                                aria-label="写这一段的评论"
+                                                @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                            >
+                                                <span class="i-lucide-plus nr-icon-2xs" aria-hidden="true" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- 章末手笺 + 切章 + 章末评论 / 改稿前段评 -->
+                            <footer class="nr-ch-footer">
+                                <aside v-if="chapter.authorNote" class="nr-note-card" aria-label="作者的话">
+                                    <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
+                                    <p class="nr-note-card__body select-text">{{ chapter.authorNote }}</p>
+                                </aside>
+
+                                <nav class="nr-ch-nav" aria-label="章节切换">
+                                    <button
+                                        type="button"
+                                        class="nr-ch-nav__btn"
+                                        :disabled="!prevChapter"
+                                        @click="prevChapter && navigateChapter(prevChapter.id, 'prev')"
+                                    >
+                                        <span class="i-lucide-arrow-left nr-icon-xs" aria-hidden="true" />
+                                        <span>{{ prevChapter ? `上一章 · ${prevChapter.title}` : "已是首章" }}</span>
+                                    </button>
+                                    <Button variant="ghost" size="sm" icon-class="i-lucide-list" @click="openTocDrawer">
+                                        {{ t("reader.toc") }}
+                                    </Button>
+                                    <button
+                                        type="button"
+                                        class="nr-ch-nav__btn nr-ch-nav__btn--right"
+                                        :disabled="!nextChapter"
+                                        @click="nextChapter && navigateChapter(nextChapter.id, 'next')"
+                                    >
+                                        <span>{{ nextChapter ? `下一章 · ${nextChapter.title}` : "已是最新章" }}</span>
+                                        <span class="i-lucide-arrow-right nr-icon-xs" aria-hidden="true" />
+                                    </button>
+                                </nav>
+
+                                <section class="nr-end-comments" aria-label="章末评论">
+                                    <Tabs v-model="endTab" :items="endTabs" size="sm" />
+                                    <div v-if="endTab === 'chapter'" class="nr-end-list">
+                                        <CommentThreadList
+                                            v-model:draft-value="chapterCommentDraft"
+                                            :threads="chapterThreads"
+                                            :total="chapterCommentsTotal"
+                                            :next-cursor="chapterCommentsCursor"
+                                            :loading="chapterCommentsLoading"
+                                            :loading-more="chapterCommentsLoadingMore"
+                                            :comments-enabled="commentsEnabled"
+                                            :work-author-id="workAuthorId"
+                                            :submitting="chapterCommentSubmitting"
+                                            :status-message="chapterCommentStatus"
+                                            :status-tone="chapterCommentStatusTone"
+                                            :list-error="chapterCommentsError"
+                                            placeholder-text="写下读完这一章的想法…"
+                                            compact
+                                            @submit-thread="submitChapterComment"
+                                            @submit-reply="submitChapterReply"
+                                            @load-more="loadChapterComments(true)"
+                                            @retry-list="loadChapterComments(false)"
+                                            @delete-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.deleteComment(id))"
+                                            @toggle-pin="(p) => mutateCommentAndReload('chapter', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
+                                            @hide-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.hideComment(id))"
+                                            @admin-remove="(id) => mutateCommentAndReload('chapter', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                                            @login-with-draft="(d) => handleLoginWithDraft(`chapter:${chapter!.id}`, d)"
+                                        />
+                                    </div>
+                                    <div v-else class="nr-end-list">
+                                        <CommentThreadList
+                                            :threads="detachedThreads"
+                                            :total="detachedTotal"
+                                            :next-cursor="detachedCursor"
+                                            :loading="detachedLoading"
+                                            :loading-more="detachedLoadingMore"
+                                            :comments-enabled="false"
+                                            :work-author-id="workAuthorId"
+                                            :list-error="detachedError"
+                                            :show-composer="false"
+                                            show-detached-quote
+                                            empty-title="暂无改稿前的段评"
+                                            compact
+                                            @load-more="loadDetachedComments(true)"
+                                            @retry-list="loadDetachedComments(false)"
+                                            @delete-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.deleteComment(id))"
+                                            @hide-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.hideComment(id))"
+                                            @admin-remove="(id) => mutateCommentAndReload('detached', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                                        />
+                                    </div>
+                                </section>
+                            </footer>
+
+                            <!-- 纸上书脚（30px） -->
+                            <footer class="nr-running-foot">
+                                <span class="nr-running-foot__title">{{ chapter.title }}</span>
+                                <div class="nr-foot-progress">
+                                    <span>{{ progressPercent }}%</span>
+                                    <div class="nr-progress-track" aria-hidden="true">
+                                        <span class="nr-progress-fill" :style="{width: `${progressPercent}%`}" />
+                                    </div>
+                                </div>
+                            </footer>
+                        </article>
+                    </Transition>
+                </div>
+
+                <!-- ==================== 模式 B：横排分页（单页居中 vs 双页对开） ==================== -->
+                <div v-else class="nr-paged-shell">
+                    <div class="nr-book-frame" :class="{'nr-book-frame--spread': effectiveSpread}">
+                        <button
+                            type="button"
+                            class="nr-edge-hit nr-edge-hit--left"
+                            :disabled="!canGoPrevPage"
+                            aria-label="上一页"
+                            title="上一页 (←)"
+                            @click="goPrevPage"
+                        >
+                            <span class="nr-edge-hit__badge">
+                                <span class="i-lucide-chevron-left nr-icon-sm" aria-hidden="true" />
+                            </span>
+                        </button>
+
+                        <Transition :name="turnDirection === 'forward' ? 'novels-turn-forward' : 'novels-turn-backward'" mode="out-in">
+                            <article
+                                :key="`${chapter.id}-${clampedPageIndex}-${effectiveSpread ? 'sp' : 'sg'}`"
+                                class="nr-paper nr-paper--paged novels-paper-sheet"
+                                :class="{'nr-paper--spread': effectiveSpread}"
+                            >
+                                <!-- 双页书脊中缝折影 -->
+                                <div
+                                    v-if="effectiveSpread"
+                                    class="nr-crease"
+                                    :class="{'is-pulsing': creasePulse}"
+                                    aria-hidden="true"
+                                />
+
+                                <header class="nr-running-head nr-running-head--paged">
+                                    <RouterLink :to="novelsPagePath.work(workId)" class="nr-crumb-back" data-reader-back-work>
                                         <span class="i-lucide-arrow-left nr-icon-xs" aria-hidden="true" />
                                         <span>{{ workTitle }}</span>
                                     </RouterLink>
                                     <span class="nr-running-head__vol">
-                                        {{ chapterVolumeTitle || t(`chapterKind.${chapter.kind}` as const) }}
+                                        {{ effectiveSpread ? chapter.title : (chapterVolumeTitle || chapter.title) }}
                                     </span>
                                     <div class="nr-mobile-tools" role="toolbar" aria-label="阅读工具">
                                         <IconButton icon-class="i-lucide-list" size="sm" title="目录" aria-label="目录" @click="openTocDrawer" />
@@ -1059,269 +1296,100 @@ onBeforeUnmount(() => {
                                                 </div>
                                                 <div class="nr-settings-row">
                                                     <span class="nr-settings-label">章扉</span>
-                                                    <SegmentedControl :model-value="prefs.folio" :options="folioOptions" size="xs" aria-label="章扉版式" @update:model-value="onFolioUpdate" />
+                                                    <SegmentedControl :model-value="prefs.folio" :options="folioOptions" size="xs" aria-label="章扉样式" @update:model-value="onFolioUpdate" />
                                                 </div>
                                             </div>
                                         </Popover>
                                     </div>
                                 </header>
 
-                                <!-- 双候选章扉 -->
-                                <ChapterFolio
-                                    :title="chapter.title"
-                                    :volume-title="chapterVolumeTitle"
-                                    :kind="chapter.kind"
-                                    :word-count="chapter.wordCount"
-                                    :published-at="chapter.publishedAt"
-                                    :version-no="chapter.versionNo"
-                                    :style-mode="prefs.folio"
-                                />
-
-                                <!-- 正文段落与去框化页边批注 -->
-                                <div class="nr-prose novels-prose" :style="{fontSize: `${prefs.fontSize}px`}" data-reader-blocks>
-                                    <template v-for="(block, idx) in chapter.blocks" :key="block.paragraphKey ?? `b-${idx}`">
-                                        <div v-if="block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
-                                            <span>*</span><span>*</span><span>*</span>
-                                        </div>
-
-                                        <div
-                                            v-else
-                                            class="nr-para"
-                                            :class="{
-                                                'nr-para--p': block.blockType === 'p',
-                                                'is-active': block.paragraphKey && activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph',
-                                                'is-mobile-picked': block.paragraphKey && mobileEmptyParagraphKey === block.paragraphKey,
-                                            }"
-                                            :data-paragraph-key="block.paragraphKey ?? undefined"
-                                            @click="onBlockClick(block)"
-                                        >
-                                            <SanitizedBlockHtml :html="block.renderedHtml" class="select-text" />
-
-                                            <!-- 手机端段尾淡底线角标（有评段落直开） -->
-                                            <button
-                                                v-if="prefs.showBubbles && block.commentable && block.paragraphKey && paragraphCount(block.paragraphKey) > 0"
-                                                type="button"
-                                                class="nr-inline-mark"
-                                                :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
-                                                :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
-                                                @click.stop="openParagraphDrawer(block.paragraphKey)"
-                                            >
-                                                {{ paragraphCount(block.paragraphKey) }}
-                                            </button>
-
-                                            <!-- 桌面去框化页边批注（常态淡墨数字 + 短底线，0 评 hover 淡现 +，热区 28×28） -->
-                                            <div v-if="prefs.showBubbles && block.commentable && block.paragraphKey" class="nr-margin-rail nr-margin-rail--right">
-                                                <button
-                                                    v-if="paragraphCount(block.paragraphKey) > 0"
-                                                    type="button"
-                                                    class="nr-margin-num"
-                                                    :class="{'is-selected': activeParagraphKey === block.paragraphKey && drawerMode === 'paragraph'}"
-                                                    :data-para-bubble="block.paragraphKey"
-                                                    :aria-label="`查看本段 ${paragraphCount(block.paragraphKey)} 条评论`"
-                                                    @click.stop="openParagraphDrawer(block.paragraphKey)"
-                                                >
-                                                    <span>{{ paragraphCount(block.paragraphKey) }}</span>
-                                                </button>
-                                                <button
+                                <div class="nr-paged-grid" :class="{'nr-paged-grid--spread': effectiveSpread}" data-reader-blocks>
+                                    <!-- 左页 / 单页 -->
+                                    <section class="nr-leaf">
+                                        <ChapterFolio
+                                            v-if="leftPage.showChapterHead"
+                                            :title="chapter.title"
+                                            :volume-title="chapterVolumeTitle"
+                                            :kind="chapter.kind"
+                                            :word-count="chapter.wordCount"
+                                            :published-at="chapter.publishedAt"
+                                            :version-no="chapter.versionNo"
+                                            :style-mode="prefs.folio"
+                                            compact
+                                        />
+                                        <div ref="pagedLeafEl" class="nr-prose nr-prose--paged novels-prose" :style="{fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}">
+                                            <template v-for="(slice, idx) in leftPage.items" :key="`${slice.block.paragraphKey ?? slice.blockIndex}-${idx}`">
+                                                <div v-if="slice.block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
+                                                    <span>*</span><span>*</span><span>*</span>
+                                                </div>
+                                                <div
                                                     v-else
-                                                    type="button"
-                                                    class="nr-margin-add"
-                                                    :data-para-bubble="block.paragraphKey"
-                                                    title="写这一段的评论"
-                                                    aria-label="写这一段的评论"
-                                                    @click.stop="openParagraphDrawer(block.paragraphKey)"
+                                                    class="nr-para"
+                                                    :class="{'is-active': slice.block.paragraphKey && activeParagraphKey === slice.block.paragraphKey && drawerMode === 'paragraph'}"
+                                                    :data-paragraph-key="slice.block.paragraphKey ?? undefined"
+                                                    @click="onBlockClick(slice.block)"
                                                 >
-                                                    <span class="i-lucide-plus nr-icon-2xs" aria-hidden="true" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </template>
-                                </div>
-
-                                <!-- 章末手笺 + 切章 + 章末评论 / 改稿前段评 -->
-                                <footer class="nr-ch-footer">
-                                    <aside v-if="chapter.authorNote" class="nr-note-card" aria-label="作者的话">
-                                        <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
-                                        <p class="nr-note-card__body select-text">{{ chapter.authorNote }}</p>
-                                    </aside>
-
-                                    <nav class="nr-ch-nav" aria-label="章节切换">
-                                        <button
-                                            type="button"
-                                            class="nr-ch-nav__btn"
-                                            :disabled="!prevChapter"
-                                            @click="prevChapter && navigateChapter(prevChapter.id, 'prev')"
-                                        >
-                                            <span class="i-lucide-arrow-left nr-icon-xs" aria-hidden="true" />
-                                            <span>{{ prevChapter ? `上一章 · ${prevChapter.title}` : "已是首章" }}</span>
-                                        </button>
-                                        <Button variant="ghost" size="sm" icon-class="i-lucide-list" @click="openTocDrawer">
-                                            {{ t("reader.toc") }}
-                                        </Button>
-                                        <button
-                                            type="button"
-                                            class="nr-ch-nav__btn nr-ch-nav__btn--right"
-                                            :disabled="!nextChapter"
-                                            @click="nextChapter && navigateChapter(nextChapter.id, 'next')"
-                                        >
-                                            <span>{{ nextChapter ? `下一章 · ${nextChapter.title}` : "已是最新章" }}</span>
-                                            <span class="i-lucide-arrow-right nr-icon-xs" aria-hidden="true" />
-                                        </button>
-                                    </nav>
-
-                                    <section class="nr-end-comments" aria-label="章末评论">
-                                        <Tabs v-model="endTab" :items="endTabs" size="sm" />
-                                        <div v-if="endTab === 'chapter'" class="nr-end-list">
-                                            <CommentThreadList
-                                                v-model:draft-value="chapterCommentDraft"
-                                                :threads="chapterThreads"
-                                                :total="chapterCommentsTotal"
-                                                :next-cursor="chapterCommentsCursor"
-                                                :loading="chapterCommentsLoading"
-                                                :loading-more="chapterCommentsLoadingMore"
-                                                :comments-enabled="commentsEnabled"
-                                                :work-author-id="workAuthorId"
-                                                :submitting="chapterCommentSubmitting"
-                                                :status-message="chapterCommentStatus"
-                                                :status-tone="chapterCommentStatusTone"
-                                                :list-error="chapterCommentsError"
-                                                placeholder-text="写下读完这一章的想法…"
-                                                compact
-                                                @submit-thread="submitChapterComment"
-                                                @submit-reply="submitChapterReply"
-                                                @load-more="loadChapterComments(true)"
-                                                @retry-list="loadChapterComments(false)"
-                                                @delete-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.deleteComment(id))"
-                                                @toggle-pin="(p) => mutateCommentAndReload('chapter', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
-                                                @hide-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.hideComment(id))"
-                                                @admin-remove="(id) => mutateCommentAndReload('chapter', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
-                                                @login-with-draft="(d) => handleLoginWithDraft(`chapter:${chapter!.id}`, d)"
-                                            />
-                                        </div>
-                                        <div v-else class="nr-end-list">
-                                            <CommentThreadList
-                                                :threads="detachedThreads"
-                                                :total="detachedTotal"
-                                                :next-cursor="detachedCursor"
-                                                :loading="detachedLoading"
-                                                :loading-more="detachedLoadingMore"
-                                                :comments-enabled="false"
-                                                :work-author-id="workAuthorId"
-                                                :list-error="detachedError"
-                                                :show-composer="false"
-                                                show-detached-quote
-                                                empty-title="暂无改稿前的段评"
-                                                compact
-                                                @load-more="loadDetachedComments(true)"
-                                                @retry-list="loadDetachedComments(false)"
-                                                @delete-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.deleteComment(id))"
-                                                @hide-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.hideComment(id))"
-                                                @admin-remove="(id) => mutateCommentAndReload('detached', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
-                                            />
-                                        </div>
-                                    </section>
-                                </footer>
-
-                                <!-- 纸上书脚（30px） -->
-                                <footer class="nr-running-foot">
-                                    <span class="nr-running-foot__title">{{ chapter.title }}</span>
-                                    <div class="nr-foot-progress">
-                                        <span>{{ progressPercent }}%</span>
-                                        <div class="nr-progress-track" aria-hidden="true">
-                                            <span class="nr-progress-fill" :style="{width: `${progressPercent}%`}" />
-                                        </div>
-                                    </div>
-                                </footer>
-                            </article>
-                        </Transition>
-                    </div>
-
-                    <!-- ==================== 模式 B：横排分页（单页居中 vs 双页对开） ==================== -->
-                    <div v-else class="nr-paged-shell">
-                        <div class="nr-book-frame" :class="{'nr-book-frame--spread': effectiveSpread}">
-                            <button
-                                type="button"
-                                class="nr-edge-hit nr-edge-hit--left"
-                                :disabled="!canGoPrevPage"
-                                aria-label="上一页"
-                                title="上一页 (←)"
-                                @click="goPrevPage"
-                            >
-                                <span class="nr-edge-hit__badge">
-                                    <span class="i-lucide-chevron-left nr-icon-sm" aria-hidden="true" />
-                                </span>
-                            </button>
-
-                            <Transition :name="turnDirection === 'forward' ? 'novels-turn-forward' : 'novels-turn-backward'" mode="out-in">
-                                <article
-                                    :key="`${chapter.id}-${clampedPageIndex}-${effectiveSpread ? 'sp' : 'sg'}`"
-                                    class="nr-paper nr-paper--paged novels-paper-sheet"
-                                    :class="{'nr-paper--spread': effectiveSpread}"
-                                >
-                                    <!-- 双页书脊中缝折影 -->
-                                    <div
-                                        v-if="effectiveSpread"
-                                        class="nr-crease"
-                                        :class="{'is-pulsing': creasePulse}"
-                                        aria-hidden="true"
-                                    />
-
-                                    <header class="nr-running-head nr-running-head--paged">
-                                        <RouterLink :to="novelsPagePath.work(workId)" class="nr-crumb-back" data-reader-back-work>
-                                            <span class="i-lucide-arrow-left nr-icon-xs" aria-hidden="true" />
-                                            <span>{{ workTitle }}</span>
-                                        </RouterLink>
-                                        <span class="nr-running-head__vol">
-                                            {{ effectiveSpread ? chapter.title : (chapterVolumeTitle || chapter.title) }}
-                                        </span>
-                                        <div class="nr-mobile-tools" role="toolbar" aria-label="阅读工具">
-                                            <IconButton icon-class="i-lucide-list" size="sm" title="目录" aria-label="目录" @click="openTocDrawer" />
-                                            <IconButton
-                                                icon-class="i-lucide-message-square-text"
-                                                size="sm"
-                                                :variant="prefs.showBubbles ? 'accent' : 'default'"
-                                                :title="prefs.showBubbles ? '关闭段评' : '显示段评'"
-                                                :aria-label="prefs.showBubbles ? '关闭段评' : '显示段评'"
-                                                @click="toggleParagraphComments"
-                                            />
-                                            <Popover v-model:open="mobileSettingsOpen" align="end" label="阅读设置">
-                                                <template #trigger>
-                                                    <Button variant="ghost" size="sm" class="nr-aa-btn">Aa</Button>
-                                                </template>
-                                                <div class="nr-settings-pop">
-                                                    <div class="nr-settings-row">
-                                                        <span class="nr-settings-label">模式</span>
-                                                        <SegmentedControl :model-value="prefs.mode" :options="modeOptions" size="xs" aria-label="阅读模式" @update:model-value="onModeUpdate" />
-                                                    </div>
-                                                    <div class="nr-settings-row">
-                                                        <span class="nr-settings-label">字号</span>
-                                                        <SegmentedControl :model-value="prefs.fontSize" :options="fontSizeOptions" size="xs" aria-label="正文字号" @update:model-value="onFontSizeUpdate" />
-                                                    </div>
-                                                    <div class="nr-settings-row">
-                                                        <span class="nr-settings-label">章扉</span>
-                                                        <SegmentedControl :model-value="prefs.folio" :options="folioOptions" size="xs" aria-label="章扉样式" @update:model-value="onFolioUpdate" />
+                                                    <SanitizedBlockHtml :html="slice.sliceHtml ?? slice.block.renderedHtml" class="select-text" />
+                                                    <button
+                                                        v-if="prefs.showBubbles && slice.block.commentable && slice.block.paragraphKey && !slice.isContinuation && paragraphCount(slice.block.paragraphKey) > 0"
+                                                        type="button"
+                                                        class="nr-inline-mark"
+                                                        :data-para-bubble-inline="slice.block.paragraphKey"
+                                                        :aria-label="`查看本段 ${paragraphCount(slice.block.paragraphKey)} 条评论`"
+                                                        @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
+                                                    >
+                                                        {{ paragraphCount(slice.block.paragraphKey) }}
+                                                    </button>
+                                                    <div
+                                                        v-if="prefs.showBubbles && slice.block.commentable && slice.block.paragraphKey && !slice.isContinuation"
+                                                        class="nr-margin-rail"
+                                                        :class="effectiveSpread ? 'nr-margin-rail--left' : 'nr-margin-rail--right'"
+                                                    >
+                                                        <button
+                                                            v-if="paragraphCount(slice.block.paragraphKey) > 0"
+                                                            type="button"
+                                                            class="nr-margin-num"
+                                                            :class="{'is-selected': activeParagraphKey === slice.block.paragraphKey && drawerMode === 'paragraph'}"
+                                                            :data-para-bubble="slice.block.paragraphKey"
+                                                            :aria-label="`查看本段 ${paragraphCount(slice.block.paragraphKey)} 条评论`"
+                                                            @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
+                                                        >
+                                                            <span>{{ paragraphCount(slice.block.paragraphKey) }}</span>
+                                                        </button>
+                                                        <button
+                                                            v-else
+                                                            type="button"
+                                                            class="nr-margin-add"
+                                                            :data-para-bubble="slice.block.paragraphKey"
+                                                            title="写这一段的评论"
+                                                            aria-label="写这一段的评论"
+                                                            @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
+                                                        >
+                                                            <span class="i-lucide-plus nr-icon-2xs" aria-hidden="true" />
+                                                        </button>
                                                     </div>
                                                 </div>
-                                            </Popover>
+                                            </template>
                                         </div>
-                                    </header>
+                                        <aside v-if="leftPage.showChapterEnd && chapter.authorNote" class="nr-note-card nr-note-card--compact">
+                                            <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
+                                            <p class="nr-note-card__body">{{ chapter.authorNote }}</p>
+                                        </aside>
+                                        <div v-if="leftPage.showChapterEnd && !effectiveSpread" class="nr-paged-end-actions">
+                                            <Button variant="secondary" size="sm" icon-class="i-lucide-message-square" data-paged-chapter-comments @click="openChapterCommentsDrawer">
+                                                章末评论（{{ chapterCommentsTotal }}）
+                                            </Button>
+                                            <Button v-if="detachedCount > 0" variant="ghost" size="sm" @click="openDetachedDrawer">
+                                                改稿前段评（{{ detachedCount }}）
+                                            </Button>
+                                        </div>
+                                    </section>
 
-                                    <div class="nr-paged-grid" :class="{'nr-paged-grid--spread': effectiveSpread}" data-reader-blocks>
-                                        <!-- 左页 / 单页 -->
-                                        <section class="nr-leaf">
-                                            <ChapterFolio
-                                                v-if="leftPage.showChapterHead"
-                                                :title="chapter.title"
-                                                :volume-title="chapterVolumeTitle"
-                                                :kind="chapter.kind"
-                                                :word-count="chapter.wordCount"
-                                                :published-at="chapter.publishedAt"
-                                                :version-no="chapter.versionNo"
-                                                :style-mode="prefs.folio"
-                                                compact
-                                            />
-                                            <div ref="pagedLeafEl" class="nr-prose nr-prose--paged novels-prose" :style="{fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}">
-                                                <template v-for="(slice, idx) in leftPage.items" :key="`${slice.block.paragraphKey ?? slice.blockIndex}-${idx}`">
+                                    <!-- 右页（双页对开） -->
+                                    <section v-if="effectiveSpread" class="nr-leaf">
+                                        <template v-if="rightPage">
+                                            <div class="nr-prose nr-prose--paged novels-prose" :style="{fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}">
+                                                <template v-for="(slice, idx) in rightPage.items" :key="`${slice.block.paragraphKey ?? slice.blockIndex}-r-${idx}`">
                                                     <div v-if="slice.block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
                                                         <span>*</span><span>*</span><span>*</span>
                                                     </div>
@@ -1333,21 +1401,7 @@ onBeforeUnmount(() => {
                                                         @click="onBlockClick(slice.block)"
                                                     >
                                                         <SanitizedBlockHtml :html="slice.sliceHtml ?? slice.block.renderedHtml" class="select-text" />
-                                                        <button
-                                                            v-if="prefs.showBubbles && slice.block.commentable && slice.block.paragraphKey && !slice.isContinuation && paragraphCount(slice.block.paragraphKey) > 0"
-                                                            type="button"
-                                                            class="nr-inline-mark"
-                                                            :data-para-bubble-inline="slice.block.paragraphKey"
-                                                            :aria-label="`查看本段 ${paragraphCount(slice.block.paragraphKey)} 条评论`"
-                                                            @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
-                                                        >
-                                                            {{ paragraphCount(slice.block.paragraphKey) }}
-                                                        </button>
-                                                        <div
-                                                            v-if="prefs.showBubbles && slice.block.commentable && slice.block.paragraphKey && !slice.isContinuation"
-                                                            class="nr-margin-rail"
-                                                            :class="effectiveSpread ? 'nr-margin-rail--left' : 'nr-margin-rail--right'"
-                                                        >
+                                                        <div v-if="prefs.showBubbles && slice.block.commentable && slice.block.paragraphKey && !slice.isContinuation" class="nr-margin-rail nr-margin-rail--right">
                                                             <button
                                                                 v-if="paragraphCount(slice.block.paragraphKey) > 0"
                                                                 type="button"
@@ -1374,11 +1428,11 @@ onBeforeUnmount(() => {
                                                     </div>
                                                 </template>
                                             </div>
-                                            <aside v-if="leftPage.showChapterEnd && chapter.authorNote" class="nr-note-card nr-note-card--compact">
+                                            <aside v-if="rightPage.showChapterEnd && chapter.authorNote" class="nr-note-card nr-note-card--compact">
                                                 <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
                                                 <p class="nr-note-card__body">{{ chapter.authorNote }}</p>
                                             </aside>
-                                            <div v-if="leftPage.showChapterEnd && !effectiveSpread" class="nr-paged-end-actions">
+                                            <div v-if="rightPage.showChapterEnd" class="nr-paged-end-actions">
                                                 <Button variant="secondary" size="sm" icon-class="i-lucide-message-square" data-paged-chapter-comments @click="openChapterCommentsDrawer">
                                                     章末评论（{{ chapterCommentsTotal }}）
                                                 </Button>
@@ -1386,432 +1440,374 @@ onBeforeUnmount(() => {
                                                     改稿前段评（{{ detachedCount }}）
                                                 </Button>
                                             </div>
-                                        </section>
-
-                                        <!-- 右页（双页对开） -->
-                                        <section v-if="effectiveSpread" class="nr-leaf">
-                                            <template v-if="rightPage">
-                                                <div class="nr-prose nr-prose--paged novels-prose" :style="{fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}">
-                                                    <template v-for="(slice, idx) in rightPage.items" :key="`${slice.block.paragraphKey ?? slice.blockIndex}-r-${idx}`">
-                                                        <div v-if="slice.block.blockType === 'hr'" class="nr-scene-break" aria-hidden="true">
-                                                            <span>*</span><span>*</span><span>*</span>
-                                                        </div>
-                                                        <div
-                                                            v-else
-                                                            class="nr-para"
-                                                            :class="{'is-active': slice.block.paragraphKey && activeParagraphKey === slice.block.paragraphKey && drawerMode === 'paragraph'}"
-                                                            :data-paragraph-key="slice.block.paragraphKey ?? undefined"
-                                                            @click="onBlockClick(slice.block)"
-                                                        >
-                                                            <SanitizedBlockHtml :html="slice.sliceHtml ?? slice.block.renderedHtml" class="select-text" />
-                                                            <div v-if="prefs.showBubbles && slice.block.commentable && slice.block.paragraphKey && !slice.isContinuation" class="nr-margin-rail nr-margin-rail--right">
-                                                                <button
-                                                                    v-if="paragraphCount(slice.block.paragraphKey) > 0"
-                                                                    type="button"
-                                                                    class="nr-margin-num"
-                                                                    :class="{'is-selected': activeParagraphKey === slice.block.paragraphKey && drawerMode === 'paragraph'}"
-                                                                    :data-para-bubble="slice.block.paragraphKey"
-                                                                    :aria-label="`查看本段 ${paragraphCount(slice.block.paragraphKey)} 条评论`"
-                                                                    @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
-                                                                >
-                                                                    <span>{{ paragraphCount(slice.block.paragraphKey) }}</span>
-                                                                </button>
-                                                                <button
-                                                                    v-else
-                                                                    type="button"
-                                                                    class="nr-margin-add"
-                                                                    :data-para-bubble="slice.block.paragraphKey"
-                                                                    title="写这一段的评论"
-                                                                    aria-label="写这一段的评论"
-                                                                    @click.stop="openParagraphDrawer(slice.block.paragraphKey)"
-                                                                >
-                                                                    <span class="i-lucide-plus nr-icon-2xs" aria-hidden="true" />
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </template>
-                                                </div>
-                                                <aside v-if="rightPage.showChapterEnd && chapter.authorNote" class="nr-note-card nr-note-card--compact">
-                                                    <div class="nr-note-card__head">{{ t("reader.authorNoteTitle") }}</div>
-                                                    <p class="nr-note-card__body">{{ chapter.authorNote }}</p>
-                                                </aside>
-                                                <div v-if="rightPage.showChapterEnd" class="nr-paged-end-actions">
-                                                    <Button variant="secondary" size="sm" icon-class="i-lucide-message-square" data-paged-chapter-comments @click="openChapterCommentsDrawer">
-                                                        章末评论（{{ chapterCommentsTotal }}）
-                                                    </Button>
-                                                    <Button v-if="detachedCount > 0" variant="ghost" size="sm" @click="openDetachedDrawer">
-                                                        改稿前段评（{{ detachedCount }}）
-                                                    </Button>
-                                                </div>
-                                            </template>
-                                            <div v-else class="nr-colophon">
-                                                <div class="nr-colophon__orn" aria-hidden="true">◆</div>
-                                                <p class="nr-colophon__label">本章完 · 共 {{ chapter.wordCount.toLocaleString("zh-CN") }} 字</p>
-                                                <div class="nr-colophon__actions">
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        icon-class="i-lucide-message-square"
-                                                        data-paged-chapter-comments
-                                                        @click="openChapterCommentsDrawer"
-                                                    >
-                                                        章末评论（{{ chapterCommentsTotal }}）
-                                                    </Button>
-                                                    <Button
-                                                        v-if="nextChapter"
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        icon-class="i-lucide-arrow-right"
-                                                        @click="navigateChapter(nextChapter.id, 'next')"
-                                                    >
-                                                        翻至 {{ nextChapter.title }}
-                                                    </Button>
-                                                </div>
+                                        </template>
+                                        <div v-else class="nr-colophon">
+                                            <div class="nr-colophon__orn" aria-hidden="true">◆</div>
+                                            <p class="nr-colophon__label">本章完 · 共 {{ chapter.wordCount.toLocaleString("zh-CN") }} 字</p>
+                                            <div class="nr-colophon__actions">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    icon-class="i-lucide-message-square"
+                                                    data-paged-chapter-comments
+                                                    @click="openChapterCommentsDrawer"
+                                                >
+                                                    章末评论（{{ chapterCommentsTotal }}）
+                                                </Button>
+                                                <Button
+                                                    v-if="nextChapter"
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    icon-class="i-lucide-arrow-right"
+                                                    @click="navigateChapter(nextChapter.id, 'next')"
+                                                >
+                                                    翻至 {{ nextChapter.title }}
+                                                </Button>
                                             </div>
-                                        </section>
-                                    </div>
-
-                                    <!-- 离屏真实块高测量层（供 paginateMeasuredBlocks 准确分页，不占布局空间） -->
-                                    <div
-                                        ref="pagedMeasureEl"
-                                        class="nr-measure-layer novels-prose"
-                                        aria-hidden="true"
-                                        :style="{width: `${leafColumnWidth}px`, fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}"
-                                    >
-                                        <div
-                                            v-for="(block, idx) in chapter.blocks"
-                                            :key="`m-${idx}`"
-                                            :data-measure-idx="idx"
-                                            class="nr-measure-item"
-                                        >
-                                            <div v-if="block.blockType === 'hr'" class="nr-scene-break"><span>*</span><span>*</span><span>*</span></div>
-                                            <SanitizedBlockHtml v-else :html="block.renderedHtml" />
                                         </div>
-                                    </div>
+                                    </section>
+                                </div>
 
-                                    <footer class="nr-running-foot nr-running-foot--paged">
-                                        <span class="nr-page-num">第 {{ pageLabel }} 页</span>
-                                        <div class="nr-paged-controls">
-                                            <button type="button" class="nr-foot-btn" :disabled="!canGoPrevPage" @click="goPrevPage">
-                                                <span class="i-lucide-chevron-left nr-icon-xs" aria-hidden="true" />
-                                                <span>{{ clampedPageIndex === 0 && prevChapter ? "上一章" : "上一页" }}</span>
-                                            </button>
-                                            <div class="nr-progress-track nr-progress-track--wide" aria-hidden="true">
-                                                <span class="nr-progress-fill" :style="{width: `${progressPercent}%`}" />
-                                            </div>
-                                            <button type="button" class="nr-foot-btn" :disabled="!canGoNextPage" @click="goNextPage">
-                                                <span>{{ clampedPageIndex + stepSize >= pageChunks.length && nextChapter ? "下一章" : "下一页" }}</span>
-                                                <span class="i-lucide-chevron-right nr-icon-xs" aria-hidden="true" />
-                                            </button>
-                                        </div>
-                                        <span class="nr-page-num">{{ progressPercent }}%</span>
-                                    </footer>
-                                </article>
-                            </Transition>
-
-                            <button
-                                type="button"
-                                class="nr-edge-hit nr-edge-hit--right"
-                                :disabled="!canGoNextPage"
-                                aria-label="下一页"
-                                title="下一页 (→)"
-                                @click="goNextPage"
-                            >
-                                <span class="nr-edge-hit__badge">
-                                    <span class="i-lucide-chevron-right nr-icon-sm" aria-hidden="true" />
-                                </span>
-                            </button>
-                        </div>
-                    </div>
-
-                </div>
-
-                <!-- ==================== 停靠段评 / 章末评论 / 改稿前 / 目录抽屉 ==================== -->
-                <!-- 置于 .nr-viewport 下（与 .nr-stage 同级），宽屏右侧停靠，中窄屏/手机端覆盖视口且永不随正文滚出视口（Blocker #5） -->
-                <aside
-                    v-if="drawerOpen"
-                    class="nr-drawer"
-                    :aria-label="drawerMode === 'toc' ? '章节目录' : drawerMode === 'chapter' ? '章末评论' : '段落评论'"
-                    data-reader-paragraph-drawer
-                >
-                    <header class="nr-drawer__head">
-                        <div class="nr-drawer__title-group">
-                            <span class="nr-drawer__title">
-                                {{
-                                    drawerMode === "toc"
-                                        ? t("reader.toc")
-                                        : drawerMode === "chapter"
-                                            ? t("reader.chapterCommentsTab")
-                                            : drawerMode === "detached"
-                                                ? "改稿前段评"
-                                                : t("reader.paragraphDrawerTitle")
-                                }}
-                            </span>
-                            <span v-if="drawerMode === 'paragraph'" class="nr-drawer__count">
-                                {{ paraTotal }}
-                            </span>
-                            <span v-else-if="drawerMode === 'chapter'" class="nr-drawer__count">
-                                {{ chapterCommentsTotal }}
-                            </span>
-                            <span v-else-if="drawerMode === 'detached'" class="nr-drawer__count">
-                                {{ detachedCount }}
-                            </span>
-                        </div>
-                        <div class="nr-drawer__head-right">
-                            <button
-                                v-if="(drawerMode === 'paragraph' || drawerMode === 'chapter') && detachedCount > 0"
-                                type="button"
-                                class="nr-drawer__switch"
-                                @click="openDetachedDrawer"
-                            >
-                                改稿前 {{ detachedCount }}
-                            </button>
-                            <button
-                                v-else-if="drawerMode === 'detached' && activeParagraphKey"
-                                type="button"
-                                class="nr-drawer__switch"
-                                @click="drawerMode = 'paragraph'"
-                            >
-                                返回本段
-                            </button>
-                            <IconButton icon-class="i-lucide-x" size="sm" aria-label="关闭面板" title="关闭面板" @click="closeDrawer" />
-                        </div>
-                    </header>
-
-                    <div class="nr-drawer__body">
-                        <!-- 目录列表 -->
-                        <template v-if="drawerMode === 'toc'">
-                            <div v-for="group in tocVolumeGroups" :key="group.key" class="nr-toc-group">
-                                <div class="nr-toc-group__title">{{ group.title }}</div>
-                                <button
-                                    v-for="ch in group.chapters"
-                                    :key="ch.id"
-                                    type="button"
-                                    class="nr-toc-item"
-                                    :class="{'is-active': ch.id === chapter.id}"
-                                    @click="navigateChapter(ch.id, 'next')"
+                                <!-- 离屏真实块高测量层（供 paginateMeasuredBlocks 准确分页，不占布局空间） -->
+                                <div
+                                    ref="pagedMeasureEl"
+                                    class="nr-measure-layer novels-prose"
+                                    aria-hidden="true"
+                                    :style="{width: `${leafColumnWidth}px`, fontSize: `${Math.max(14, prefs.fontSize - 0.5)}px`}"
                                 >
-                                    <span class="nr-toc-item__title">{{ ch.title }}</span>
-                                    <span class="nr-toc-item__words">{{ ch.wordCount.toLocaleString("zh-CN") }} 字</span>
-                                </button>
-                            </div>
-                        </template>
+                                    <div
+                                        v-for="(block, idx) in chapter.blocks"
+                                        :key="`m-${idx}`"
+                                        :data-measure-idx="idx"
+                                        class="nr-measure-item"
+                                    >
+                                        <div v-if="block.blockType === 'hr'" class="nr-scene-break"><span>*</span><span>*</span><span>*</span></div>
+                                        <SanitizedBlockHtml v-else :html="block.renderedHtml" />
+                                    </div>
+                                </div>
 
-                        <!-- 分页模式章末评论抽屉（Important #6） -->
-                        <template v-else-if="drawerMode === 'chapter'">
-                            <CommentThreadList
-                                v-model:draft-value="chapterCommentDraft"
-                                :threads="chapterThreads"
-                                :total="chapterCommentsTotal"
-                                :next-cursor="chapterCommentsCursor"
-                                :loading="chapterCommentsLoading"
-                                :loading-more="chapterCommentsLoadingMore"
-                                :comments-enabled="commentsEnabled"
-                                :work-author-id="workAuthorId"
-                                :submitting="chapterCommentSubmitting"
-                                :status-message="chapterCommentStatus"
-                                :status-tone="chapterCommentStatusTone"
-                                :list-error="chapterCommentsError"
-                                placeholder-text="写下读完这一章的想法…"
-                                compact
-                                @submit-thread="submitChapterComment"
-                                @submit-reply="submitChapterReply"
-                                @load-more="loadChapterComments(true)"
-                                @retry-list="loadChapterComments(false)"
-                                @delete-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.deleteComment(id))"
-                                @toggle-pin="(p) => mutateCommentAndReload('chapter', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
-                                @hide-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.hideComment(id))"
-                                @admin-remove="(id) => mutateCommentAndReload('chapter', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
-                                @login-with-draft="(d) => handleLoginWithDraft(`chapter:${chapter!.id}`, d)"
-                            />
-                        </template>
+                                <footer class="nr-running-foot nr-running-foot--paged">
+                                    <span class="nr-page-num">第 {{ pageLabel }} 页</span>
+                                    <div class="nr-paged-controls">
+                                        <button type="button" class="nr-foot-btn" :disabled="!canGoPrevPage" @click="goPrevPage">
+                                            <span class="i-lucide-chevron-left nr-icon-xs" aria-hidden="true" />
+                                            <span>{{ clampedPageIndex === 0 && prevChapter ? "上一章" : "上一页" }}</span>
+                                        </button>
+                                        <div class="nr-progress-track nr-progress-track--wide" aria-hidden="true">
+                                            <span class="nr-progress-fill" :style="{width: `${progressPercent}%`}" />
+                                        </div>
+                                        <button type="button" class="nr-foot-btn" :disabled="!canGoNextPage" @click="goNextPage">
+                                            <span>{{ clampedPageIndex + stepSize >= pageChunks.length && nextChapter ? "下一章" : "下一页" }}</span>
+                                            <span class="i-lucide-chevron-right nr-icon-xs" aria-hidden="true" />
+                                        </button>
+                                    </div>
+                                    <span class="nr-page-num">{{ progressPercent }}%</span>
+                                </footer>
+                            </article>
+                        </Transition>
 
-                        <!-- 改稿前段评 -->
-                        <template v-else-if="drawerMode === 'detached'">
-                            <CommentThreadList
-                                :threads="detachedThreads"
-                                :total="detachedTotal"
-                                :next-cursor="detachedCursor"
-                                :loading="detachedLoading"
-                                :loading-more="detachedLoadingMore"
-                                :comments-enabled="false"
-                                :work-author-id="workAuthorId"
-                                :list-error="detachedError"
-                                :show-composer="false"
-                                show-detached-quote
-                                empty-title="暂无改稿前的段评"
-                                compact
-                                @load-more="loadDetachedComments(true)"
-                                @retry-list="loadDetachedComments(false)"
-                                @delete-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.deleteComment(id))"
-                                @hide-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.hideComment(id))"
-                                @admin-remove="(id) => mutateCommentAndReload('detached', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
-                            />
-                        </template>
-
-                        <!-- 当前段评列表（发表框在下方常驻底区） -->
-                        <template v-else>
-                            <blockquote v-if="activeBlock" class="nr-quote-mini">
-                                <span>{{ plainQuoteOf(activeBlock) }}</span>
-                            </blockquote>
-
-                            <CommentThreadList
-                                :threads="paraThreads"
-                                :total="paraTotal"
-                                :next-cursor="paraCursor"
-                                :loading="paraLoading"
-                                :loading-more="paraLoadingMore"
-                                :comments-enabled="commentsEnabled"
-                                :work-author-id="workAuthorId"
-                                :list-error="paraListError"
-                                :show-composer="false"
-                                empty-title="这一段还没有评论"
-                                empty-description="在下方写下第一条批注，与其他读者并读交流。"
-                                compact
-                                @submit-reply="submitParagraphReply"
-                                @load-more="activeParagraphKey && loadParagraphComments(activeParagraphKey, true)"
-                                @retry-list="activeParagraphKey && loadParagraphComments(activeParagraphKey, false)"
-                                @delete-comment="(id) => mutateCommentAndReload('para', () => ctx.api.deleteComment(id))"
-                                @toggle-pin="(p) => mutateCommentAndReload('para', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
-                                @hide-comment="(id) => mutateCommentAndReload('para', () => ctx.api.hideComment(id))"
-                                @admin-remove="(id) => mutateCommentAndReload('para', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
-                            />
-                        </template>
+                        <button
+                            type="button"
+                            class="nr-edge-hit nr-edge-hit--right"
+                            :disabled="!canGoNextPage"
+                            aria-label="下一页"
+                            title="下一页 (→)"
+                            @click="goNextPage"
+                        >
+                            <span class="nr-edge-hit__badge">
+                                <span class="i-lucide-chevron-right nr-icon-sm" aria-hidden="true" />
+                            </span>
+                        </button>
                     </div>
+                </div>
 
-                    <!-- 段评底部发表区 + 常驻 44px 零位移状态底轨（常态 vs 409 revision_outdated 原位替换） -->
-                    <footer v-if="drawerMode === 'paragraph'" class="nr-composer">
-                        <template v-if="!commentsEnabled">
-                            <div class="nr-composer__foot">
-                                <span class="nr-composer__ver">{{ t("work.commentsClosed") }}</span>
-                            </div>
-                        </template>
-                        <template v-else>
-                            <div class="nr-composer__input">
-                                <Textarea
-                                    v-model="paraDraft"
-                                    :rows="2"
-                                    placeholder="写下对这一段的评论…"
-                                    data-comment-input
-                                />
-                            </div>
-                            <div
-                                class="nr-composer__foot"
-                                :class="{
-                                    'nr-composer__foot--warning': paraOutdated || (paraStatusTone === 'warning' && paraStatus),
-                                    'nr-composer__foot--danger': paraStatusTone === 'error' && paraStatus,
-                                }"
-                                :role="paraOutdated || (paraStatusTone === 'error' && paraStatus) ? 'alert' : 'status'"
-                                aria-live="polite"
+            </div>
+
+            <!-- ==================== 停靠段评 / 章末评论 / 改稿前 / 目录抽屉 ==================== -->
+            <!-- 置于 .nr-viewport 下（与 .nr-stage 同级），宽屏右侧停靠，中窄屏/手机端覆盖视口且永不随正文滚出视口（Blocker #5） -->
+            <aside
+                v-if="drawerOpen"
+                class="nr-drawer"
+                :aria-label="drawerMode === 'toc' ? '章节目录' : drawerMode === 'chapter' ? '章末评论' : '段落评论'"
+                data-reader-paragraph-drawer
+            >
+                <header class="nr-drawer__head">
+                    <div class="nr-drawer__title-group">
+                        <span class="nr-drawer__title">
+                            {{
+                                drawerMode === "toc"
+                                    ? t("reader.toc")
+                                    : drawerMode === "chapter"
+                                        ? t("reader.chapterCommentsTab")
+                                        : drawerMode === "detached"
+                                            ? "改稿前段评"
+                                            : t("reader.paragraphDrawerTitle")
+                            }}
+                        </span>
+                        <span v-if="drawerMode === 'paragraph'" class="nr-drawer__count">
+                            {{ paraTotal }}
+                        </span>
+                        <span v-else-if="drawerMode === 'chapter'" class="nr-drawer__count">
+                            {{ chapterCommentsTotal }}
+                        </span>
+                        <span v-else-if="drawerMode === 'detached'" class="nr-drawer__count">
+                            {{ detachedCount }}
+                        </span>
+                    </div>
+                    <div class="nr-drawer__head-right">
+                        <button
+                            v-if="(drawerMode === 'paragraph' || drawerMode === 'chapter') && detachedCount > 0"
+                            type="button"
+                            class="nr-drawer__switch"
+                            @click="openDetachedDrawer"
+                        >
+                            改稿前 {{ detachedCount }}
+                        </button>
+                        <button
+                            v-else-if="drawerMode === 'detached' && activeParagraphKey"
+                            type="button"
+                            class="nr-drawer__switch"
+                            @click="drawerMode = 'paragraph'"
+                        >
+                            返回本段
+                        </button>
+                        <IconButton icon-class="i-lucide-x" size="sm" aria-label="关闭面板" title="关闭面板" @click="closeDrawer" />
+                    </div>
+                </header>
+
+                <div class="nr-drawer__body">
+                    <!-- 目录列表 -->
+                    <template v-if="drawerMode === 'toc'">
+                        <div v-for="group in tocVolumeGroups" :key="group.key" class="nr-toc-group">
+                            <div class="nr-toc-group__title">{{ group.title }}</div>
+                            <button
+                                v-for="ch in group.chapters"
+                                :key="ch.id"
+                                type="button"
+                                class="nr-toc-item"
+                                :class="{'is-active': ch.id === chapter.id}"
+                                @click="navigateChapter(ch.id, 'next')"
                             >
-                                <template v-if="paraOutdated">
-                                    <span class="nr-composer__warn">
-                                        <span class="i-lucide-alert-triangle nr-icon-xs" aria-hidden="true" />
-                                        <span>章节刚更新 · 草稿已保留</span>
-                                    </span>
-                                    <Button
-                                        variant="secondary"
-                                        size="sm"
-                                        class="nr-compact-btn"
-                                        data-reader-refresh-revision
-                                        @click="refreshAfterOutdated"
-                                    >
-                                        刷新并保留
-                                    </Button>
-                                </template>
-                                <template v-else-if="ctx.sessionState.value === 'anonymous'">
-                                    <span class="nr-composer__ver">{{ t("session.loginToContinue") }}</span>
-                                    <Button
-                                        variant="secondary"
-                                        size="sm"
-                                        data-comment-login
-                                        @click="handleLoginWithDraft(`para:${chapter.id}:${activeParagraphKey}`, paraDraft)"
-                                    >
-                                        {{ t("brand.login") }}
-                                    </Button>
-                                </template>
-                                <template v-else-if="ctx.sessionState.value === 'consent_required'">
-                                    <span class="nr-composer__ver">{{ t("session.consentTitle") }}</span>
-                                </template>
-                                <template v-else-if="ctx.sessionState.value === 'banned'">
-                                    <span class="nr-composer__ver">{{ t("session.bannedTitle") }}</span>
-                                </template>
-                                <template v-else-if="ctx.sessionState.value === 'unavailable'">
-                                    <span class="nr-composer__ver">{{ t("session.unavailableNotice") }}</span>
-                                    <Button variant="secondary" size="sm" @click="ctx.refreshSession()">{{ t("common.retry") }}</Button>
-                                </template>
-                                <template v-else-if="ctx.sessionState.value === 'loading'">
-                                    <span class="nr-composer__ver">{{ t("common.loading") }}</span>
-                                </template>
-                                <template v-else>
-                                    <span v-if="paraStatus" class="nr-composer__status">{{ paraStatus }}</span>
-                                    <span v-else class="nr-composer__ver">第 {{ chapter.versionNo }} 版</span>
-                                    <Button
-                                        variant="primary"
-                                        size="sm"
-                                        :disabled="paraSubmitting || !paraDraft.trim()"
-                                        data-comment-submit
-                                        @click="submitParagraphComment"
-                                    >
-                                        {{ paraSubmitting ? t("common.saving") : t("reader.submitComment") }}
-                                    </Button>
-                                </template>
-                            </div>
-                        </template>
-                    </footer>
-                </aside>
-
-                <!-- 桌面右下角克制轻工具组（唯一浮层玻璃，抽屉打开时自动退让） -->
-                <div class="nr-float-tools nb-ui-popover-surface" role="toolbar" aria-label="阅读工具">
-                    <IconButton icon-class="i-lucide-list" size="sm" title="目录" aria-label="目录" @click="openTocDrawer" />
-                    <IconButton
-                        icon-class="i-lucide-message-square-text"
-                        size="sm"
-                        :variant="prefs.showBubbles ? 'accent' : 'default'"
-                        :title="prefs.showBubbles ? '关闭段评' : '显示段评'"
-                        :aria-label="prefs.showBubbles ? '关闭段评' : '显示段评'"
-                        @click="toggleParagraphComments"
-                    />
-                    <IconButton
-                        :icon-class="isPaged ? 'i-lucide-scroll-text' : 'i-lucide-book-open'"
-                        size="sm"
-                        :variant="isPaged ? 'accent' : 'default'"
-                        :title="isPaged ? '切回连续滚动' : '切到横排翻页'"
-                        :aria-label="isPaged ? '切回连续滚动' : '切到横排翻页'"
-                        @click="onModeUpdate(isPaged ? 'scroll' : 'paged-spread')"
-                    />
-                    <Popover v-model:open="settingsOpen" align="end" side="top" label="阅读设置">
-                        <template #trigger>
-                            <Button variant="ghost" size="sm" class="nr-aa-btn" data-reader-settings>Aa</Button>
-                        </template>
-                        <div class="nr-settings-pop">
-                            <div class="nr-settings-row">
-                                <span class="nr-settings-label">模式</span>
-                                <SegmentedControl :model-value="prefs.mode" :options="modeOptions" size="xs" aria-label="阅读模式" @update:model-value="onModeUpdate" />
-                            </div>
-                            <div class="nr-settings-row">
-                                <span class="nr-settings-label">字号</span>
-                                <SegmentedControl :model-value="prefs.fontSize" :options="fontSizeOptions" size="xs" aria-label="正文字号" @update:model-value="onFontSizeUpdate" />
-                            </div>
-                            <div class="nr-settings-row">
-                                <span class="nr-settings-label">章扉</span>
-                                <SegmentedControl :model-value="prefs.folio" :options="folioOptions" size="xs" aria-label="章扉版式" @update:model-value="onFolioUpdate" />
-                            </div>
+                                <span class="nr-toc-item__title">{{ ch.title }}</span>
+                                <span class="nr-toc-item__words">{{ ch.wordCount.toLocaleString("zh-CN") }} 字</span>
+                            </button>
                         </div>
-                    </Popover>
+                    </template>
+
+                    <!-- 分页模式章末评论抽屉（Important #6） -->
+                    <template v-else-if="drawerMode === 'chapter'">
+                        <CommentThreadList
+                            v-model:draft-value="chapterCommentDraft"
+                            :threads="chapterThreads"
+                            :total="chapterCommentsTotal"
+                            :next-cursor="chapterCommentsCursor"
+                            :loading="chapterCommentsLoading"
+                            :loading-more="chapterCommentsLoadingMore"
+                            :comments-enabled="commentsEnabled"
+                            :work-author-id="workAuthorId"
+                            :submitting="chapterCommentSubmitting"
+                            :status-message="chapterCommentStatus"
+                            :status-tone="chapterCommentStatusTone"
+                            :list-error="chapterCommentsError"
+                            placeholder-text="写下读完这一章的想法…"
+                            compact
+                            @submit-thread="submitChapterComment"
+                            @submit-reply="submitChapterReply"
+                            @load-more="loadChapterComments(true)"
+                            @retry-list="loadChapterComments(false)"
+                            @delete-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.deleteComment(id))"
+                            @toggle-pin="(p) => mutateCommentAndReload('chapter', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
+                            @hide-comment="(id) => mutateCommentAndReload('chapter', () => ctx.api.hideComment(id))"
+                            @admin-remove="(id) => mutateCommentAndReload('chapter', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                            @login-with-draft="(d) => handleLoginWithDraft(`chapter:${chapter!.id}`, d)"
+                        />
+                    </template>
+
+                    <!-- 改稿前段评 -->
+                    <template v-else-if="drawerMode === 'detached'">
+                        <CommentThreadList
+                            :threads="detachedThreads"
+                            :total="detachedTotal"
+                            :next-cursor="detachedCursor"
+                            :loading="detachedLoading"
+                            :loading-more="detachedLoadingMore"
+                            :comments-enabled="false"
+                            :work-author-id="workAuthorId"
+                            :list-error="detachedError"
+                            :show-composer="false"
+                            show-detached-quote
+                            empty-title="暂无改稿前的段评"
+                            compact
+                            @load-more="loadDetachedComments(true)"
+                            @retry-list="loadDetachedComments(false)"
+                            @delete-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.deleteComment(id))"
+                            @hide-comment="(id) => mutateCommentAndReload('detached', () => ctx.api.hideComment(id))"
+                            @admin-remove="(id) => mutateCommentAndReload('detached', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                        />
+                    </template>
+
+                    <!-- 当前段评列表（发表框在下方常驻底区） -->
+                    <template v-else>
+                        <blockquote v-if="activeBlock" class="nr-quote-mini">
+                            <span>{{ plainQuoteOf(activeBlock) }}</span>
+                        </blockquote>
+
+                        <CommentThreadList
+                            :threads="paraThreads"
+                            :total="paraTotal"
+                            :next-cursor="paraCursor"
+                            :loading="paraLoading"
+                            :loading-more="paraLoadingMore"
+                            :comments-enabled="commentsEnabled"
+                            :work-author-id="workAuthorId"
+                            :list-error="paraListError"
+                            :show-composer="false"
+                            empty-title="这一段还没有评论"
+                            empty-description="在下方写下第一条批注，与其他读者并读交流。"
+                            compact
+                            @submit-reply="submitParagraphReply"
+                            @load-more="activeParagraphKey && loadParagraphComments(activeParagraphKey, true)"
+                            @retry-list="activeParagraphKey && loadParagraphComments(activeParagraphKey, false)"
+                            @delete-comment="(id) => mutateCommentAndReload('para', () => ctx.api.deleteComment(id))"
+                            @toggle-pin="(p) => mutateCommentAndReload('para', () => p.pinned ? ctx.api.unpinComment(p.commentId) : ctx.api.pinComment(p.commentId))"
+                            @hide-comment="(id) => mutateCommentAndReload('para', () => ctx.api.hideComment(id))"
+                            @admin-remove="(id) => mutateCommentAndReload('para', () => ctx.api.adminRemoveComment(id, {reason: '阅读页行内治理下架'}))"
+                        />
+                    </template>
                 </div>
 
-                <!-- 390px 手机端轻点 0 评论段底部两段式确认条 -->
-                <div v-if="mobileSelectedBlock && mobileSelectedBlock.paragraphKey" class="nr-mobile-tapbar" data-mobile-tapbar>
-                    <span class="nr-mobile-tapbar__quote">{{ plainQuoteOf(mobileSelectedBlock) }}</span>
-                    <Button variant="primary" size="sm" @click="openParagraphDrawer(mobileSelectedBlock.paragraphKey)">
-                        写段评
-                    </Button>
-                    <IconButton icon-class="i-lucide-x" size="sm" aria-label="取消选中" title="取消选中" @click="mobileEmptyParagraphKey = null" />
-                </div>
+                <!-- 段评底部发表区 + 常驻 44px 零位移状态底轨（常态 vs 409 revision_outdated 原位替换） -->
+                <footer v-if="drawerMode === 'paragraph'" class="nr-composer">
+                    <template v-if="!commentsEnabled">
+                        <div class="nr-composer__foot">
+                            <span class="nr-composer__ver">{{ t("work.commentsClosed") }}</span>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <div class="nr-composer__input">
+                            <Textarea
+                                v-model="paraDraft"
+                                :rows="2"
+                                placeholder="写下对这一段的评论…"
+                                data-comment-input
+                            />
+                        </div>
+                        <div
+                            class="nr-composer__foot"
+                            :class="{
+                                'nr-composer__foot--warning': paraOutdated || (paraStatusTone === 'warning' && paraStatus),
+                                'nr-composer__foot--danger': paraStatusTone === 'error' && paraStatus,
+                            }"
+                            :role="paraOutdated || (paraStatusTone === 'error' && paraStatus) ? 'alert' : 'status'"
+                            aria-live="polite"
+                        >
+                            <template v-if="paraOutdated">
+                                <span class="nr-composer__warn">
+                                    <span class="i-lucide-alert-triangle nr-icon-xs" aria-hidden="true" />
+                                    <span>章节刚更新 · 草稿已保留</span>
+                                </span>
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    class="nr-compact-btn"
+                                    data-reader-refresh-revision
+                                    @click="refreshAfterOutdated"
+                                >
+                                    刷新并保留
+                                </Button>
+                            </template>
+                            <template v-else-if="ctx.sessionState.value === 'anonymous'">
+                                <span class="nr-composer__ver">{{ t("session.loginToContinue") }}</span>
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    data-comment-login
+                                    @click="handleLoginWithDraft(`para:${chapter.id}:${activeParagraphKey}`, paraDraft)"
+                                >
+                                    {{ t("brand.login") }}
+                                </Button>
+                            </template>
+                            <template v-else-if="ctx.sessionState.value === 'consent_required'">
+                                <span class="nr-composer__ver">{{ t("session.consentTitle") }}</span>
+                            </template>
+                            <template v-else-if="ctx.sessionState.value === 'banned'">
+                                <span class="nr-composer__ver">{{ t("session.bannedTitle") }}</span>
+                            </template>
+                            <template v-else-if="ctx.sessionState.value === 'unavailable'">
+                                <span class="nr-composer__ver">{{ t("session.unavailableNotice") }}</span>
+                                <Button variant="secondary" size="sm" @click="ctx.refreshSession()">{{ t("common.retry") }}</Button>
+                            </template>
+                            <template v-else-if="ctx.sessionState.value === 'loading'">
+                                <span class="nr-composer__ver">{{ t("common.loading") }}</span>
+                            </template>
+                            <template v-else>
+                                <span v-if="paraStatus" class="nr-composer__status">{{ paraStatus }}</span>
+                                <span v-else class="nr-composer__ver">第 {{ chapter.versionNo }} 版</span>
+                                <Button
+                                    variant="primary"
+                                    size="sm"
+                                    :disabled="paraSubmitting || !paraDraft.trim()"
+                                    data-comment-submit
+                                    @click="submitParagraphComment"
+                                >
+                                    {{ paraSubmitting ? t("common.saving") : t("reader.submitComment") }}
+                                </Button>
+                            </template>
+                        </div>
+                    </template>
+                </footer>
+            </aside>
+
+            <!-- 桌面右下角克制轻工具组（唯一浮层玻璃，抽屉打开时自动退让） -->
+            <div class="nr-float-tools nb-ui-popover-surface" role="toolbar" aria-label="阅读工具">
+                <IconButton icon-class="i-lucide-list" size="sm" title="目录" aria-label="目录" @click="openTocDrawer" />
+                <IconButton
+                    icon-class="i-lucide-message-square-text"
+                    size="sm"
+                    :variant="prefs.showBubbles ? 'accent' : 'default'"
+                    :title="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                    :aria-label="prefs.showBubbles ? '关闭段评' : '显示段评'"
+                    @click="toggleParagraphComments"
+                />
+                <IconButton
+                    :icon-class="isPaged ? 'i-lucide-scroll-text' : 'i-lucide-book-open'"
+                    size="sm"
+                    :variant="isPaged ? 'accent' : 'default'"
+                    :title="isPaged ? '切回连续滚动' : '切到横排翻页'"
+                    :aria-label="isPaged ? '切回连续滚动' : '切到横排翻页'"
+                    @click="onModeUpdate(isPaged ? 'scroll' : 'paged-spread')"
+                />
+                <Popover v-model:open="settingsOpen" align="end" side="top" label="阅读设置">
+                    <template #trigger>
+                        <Button variant="ghost" size="sm" class="nr-aa-btn" data-reader-settings>Aa</Button>
+                    </template>
+                    <div class="nr-settings-pop">
+                        <div class="nr-settings-row">
+                            <span class="nr-settings-label">模式</span>
+                            <SegmentedControl :model-value="prefs.mode" :options="modeOptions" size="xs" aria-label="阅读模式" @update:model-value="onModeUpdate" />
+                        </div>
+                        <div class="nr-settings-row">
+                            <span class="nr-settings-label">字号</span>
+                            <SegmentedControl :model-value="prefs.fontSize" :options="fontSizeOptions" size="xs" aria-label="正文字号" @update:model-value="onFontSizeUpdate" />
+                        </div>
+                        <div class="nr-settings-row">
+                            <span class="nr-settings-label">章扉</span>
+                            <SegmentedControl :model-value="prefs.folio" :options="folioOptions" size="xs" aria-label="章扉版式" @update:model-value="onFolioUpdate" />
+                        </div>
+                    </div>
+                </Popover>
+            </div>
+
+            <!-- 390px 手机端轻点 0 评论段底部两段式确认条 -->
+            <div v-if="mobileSelectedBlock && mobileSelectedBlock.paragraphKey" class="nr-mobile-tapbar" data-mobile-tapbar>
+                <span class="nr-mobile-tapbar__quote">{{ plainQuoteOf(mobileSelectedBlock) }}</span>
+                <Button variant="primary" size="sm" @click="openParagraphDrawer(mobileSelectedBlock.paragraphKey)">
+                    写段评
+                </Button>
+                <IconButton icon-class="i-lucide-x" size="sm" aria-label="取消选中" title="取消选中" @click="mobileEmptyParagraphKey = null" />
             </div>
         </div>
-    </AppShell>
+    </main>
 </template>
 
 <style scoped>
