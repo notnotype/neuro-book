@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t02-reading-pages
-status: active
+status: done
 updated: 2026-12-09
 ---
 
@@ -64,6 +64,6 @@ updated: 2026-12-09
 
 - 实施中：按 [plan.md](plan.md) 的 S0 到 S7。work worktree：`.worktree/w00062-site-novels-redesign`（分支 `feat/w00062-site-novels-redesign`）。
 - 进度：S0 到 S6 完成并在 Work 分支验证：前端审查（Sonnet）13 条发现全部处理（F1 到 F13，含目录倒序与向前换章落末页两条重要项），S6 e2e 子代理写出 Lab 12 条与站点 14 条新用例并发现一个产品缺陷（超高块之后的末页收尾区被裁 20px，已修：分页给收尾区留高度）；合并 master 两次后在合并代码上重跑：nb-reader、站点包 typecheck 与测试、`docs:check`、`governance:check`、neuro-book typecheck 与架构测试、Lab nb-reader e2e 12 条、站点 e2e 32 条全过（负载 14 以上时桌面组曾超时，低负载单独重跑通过）。
-- 待办：Work 分支 `feat/w00062-site-novels-redesign` 已含 master 最新提交，等主工作区 `AGENTS.md` 的未提交改动处理后快进合入本地 master；合入后写 Spec（替换稿 `spec-patch.py`，输出 14 改为 14a 到 14h 并更新实现合同的 `v-html` 不变量）、晋升前逐条核对、清理草稿 worktree 与 `w00062-t02/e2e` 分支。
+- 完成：Work 分支已快进合入本地 master（未 push）；Spec `site.novels` 输出 14 改为 14a 到 14h，实现合同的 `v-html` 不变量改到 `nb-reader`；草稿 worktree 与 e2e 分支已清理。位置落盘缺陷已由外壳的位置事件修好。
 - 已知限制（记入 Spec 与交付）：详情页目录没有“展开本卷较早的 N 章”；站点文案只有 zh-CN；阅读位置不含滚动偏移；舞台分页前先量整章；`hasComments` 非响应式；`blockSpeakableText` 没搬，听书灰置；t20 的触控 44px 等依赖 w00063。
 - 后续（不在本 Task）：应用里“作者以读者视角阅读”要把净化器抽到共享包。
