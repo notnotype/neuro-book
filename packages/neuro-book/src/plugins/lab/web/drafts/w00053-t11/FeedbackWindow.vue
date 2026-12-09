@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * 反馈主浮动窗口原型（同名 .md；w00053 t11 第 1 轮）。
- * 单栏非模态 FloatingWindow，顶部用 Tabs 切四个去处：写反馈、草稿、已发送、Agent 遇到的问题。
+ * 反馈主浮动窗口原型（同名 .md；w00053 t11 第 3 轮）。
+ * 单栏非模态 flush FloatingWindow，顶部使用贴边 Tabs（弱色数字计数）切四个分区：
+ * 写反馈（信笺编辑 → 清样确认 → 结果）、草稿（仅草稿）、已发送（顶部含正在发送分组）、Agent 遇到的问题。
  * 窗口本身不持有存储真相，所有写入事件交由宿主调用 model.ts 纯函数推进。
  */
 import {
@@ -11,12 +12,16 @@ import {
     Checkbox,
     CodeBlock,
     Collapsible,
+    CollapsibleCard,
+    DescriptionList,
     DropdownMenu,
     EmptyState,
     Field,
     FloatingWindow,
     IconButton,
     Input,
+    ListGroup,
+    ListRow,
     SegmentedControl,
     Tabs,
     Textarea,
@@ -24,17 +29,17 @@ import {
 import type {
     BadgeTone,
     CodeBlockLine,
+    DescriptionItem,
     DropdownMenuItemData,
     SegmentedControlOption,
     SegmentedControlValue,
     TabsItem,
 } from "@notnotype/nb-ui/components";
-import {computed, nextTick, ref, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 
-import {copyOf, formatTimestamp} from "./copy";
+import {copyOf, formatShortTimestamp} from "./copy";
 import {
     BODY_MAX_CODE_POINTS,
-    CONTACT_MAX_CODE_POINTS,
     FEEDBACK_CATEGORIES,
     FEEDBACK_MESSAGE_PATH,
     PENDING_FEEDBACK_LIMIT,
@@ -61,12 +66,20 @@ import {
 export type ComposeStep = "edit" | "preview" | "result-recorded" | "result-uncertain";
 
 type PendingConfirm =
-    | {readonly kind: "abandon"; readonly messageId: string}
     | {readonly kind: "delete-draft"; readonly draftId: string}
     | {readonly kind: "delete-sent"; readonly messageId: string}
     | {readonly kind: "clear-issues"; readonly count: number};
 
+interface TextSegment {
+    readonly text: string;
+    readonly code: boolean;
+}
+
 const WINDOW_HEIGHT = 680;
+const TITLE_COUNTER_THRESHOLD = 70;
+const BODY_COUNTER_THRESHOLD = 3500;
+const AUTOSAVE_SETTLE_MS = 420;
+const PLACEHOLDER_TOKEN_RE = /(<[a-z-]+>(?:\/<[a-z-]+>)*)/gu;
 
 defineOptions({inheritAttrs: false});
 
@@ -74,13 +87,13 @@ const props = withDefaults(defineProps<{
     state: FeedbackStoreState;
     activeTab: FeedbackTab;
     activeDraftId: string | null;
-    /** 编辑器最后同步到的版本号，与 state 里草稿版本不同时进入冲突态。 */
+    /** 编辑器最后同步到的版本号，与 state 里草稿版本不同时提示重新载入。 */
     loadedDraftVersion: number | null;
     composeStep: ComposeStep;
     /** 进入预览步时记下的草稿版本；点发送时交回宿主校验。 */
     previewVersion: number | null;
     previewVersionChanged: boolean;
-    /** 本次会话中刚从 Agent 归为用户的一份草稿 id，用于在状态轨简短标明。 */
+    /** 本次会话中刚从 Agent 归为用户的一份草稿 id，用于在作者动手输入前保留“AI 助手起草”标记。 */
     claimedDraftId: string | null;
     resultTitle: string;
     highlightedId: string | null;
@@ -118,11 +131,17 @@ const emit = defineEmits<{
 const t = computed(() => copyOf(props.locale));
 const baseId = useId();
 const scrollEl = ref<HTMLElement | null>(null);
+const bodyScrolled = ref(false);
 const attemptedNext = ref(false);
+const rawExpanded = ref(false);
+const confirmAbandonId = ref<string | null>(null);
 const stepDirection = ref<"forward" | "back">("forward");
+const savingState = ref<"saved" | "saving">("saved");
+const editedDraftIds = ref<ReadonlySet<string>>(new Set());
 const confirmOpen = ref(false);
 const pendingConfirm = ref<PendingConfirm | null>(null);
 let pendingFocusSelector: string | null = null;
+let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 const stepOrder: Record<ComposeStep, number> = {
     edit: 0,
@@ -131,12 +150,36 @@ const stepOrder: Record<ComposeStep, number> = {
     "result-uncertain": 2,
 };
 
+function clearAutosaveTimer(): void {
+    if (autosaveTimer !== null) {
+        clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+    }
+}
+
+function pulseAutosave(): void {
+    savingState.value = "saving";
+    clearAutosaveTimer();
+    autosaveTimer = setTimeout(() => {
+        autosaveTimer = null;
+        savingState.value = "saved";
+    }, AUTOSAVE_SETTLE_MS);
+}
+
+onBeforeUnmount(clearAutosaveTimer);
+
+function resetScrollTop(): void {
+    if (scrollEl.value !== null) scrollEl.value.scrollTop = 0;
+    bodyScrolled.value = false;
+}
+
 watch(
     () => props.composeStep,
     (next, prev) => {
         stepDirection.value = stepOrder[next] >= stepOrder[prev] ? "forward" : "back";
         if (next !== "edit") attemptedNext.value = false;
-        if (scrollEl.value !== null) scrollEl.value.scrollTop = 0;
+        if (next !== "preview") rawExpanded.value = false;
+        resetScrollTop();
         void nextTick(flushPendingFocus);
     },
 );
@@ -144,7 +187,8 @@ watch(
 watch(
     () => props.activeTab,
     () => {
-        if (scrollEl.value !== null) scrollEl.value.scrollTop = 0;
+        confirmAbandonId.value = null;
+        resetScrollTop();
         void nextTick(flushPendingFocus);
     },
 );
@@ -153,6 +197,29 @@ watch(
     () => props.activeDraftId,
     () => {
         attemptedNext.value = false;
+        rawExpanded.value = false;
+        clearAutosaveTimer();
+        savingState.value = "saved";
+        editedDraftIds.value = new Set();
+    },
+);
+
+// 场景重置使版本号回退或不变且草稿快照替换时，清空本地已输入标记以恢复初始“AI 助手起草”态。
+watch(
+    () => props.loadedDraftVersion,
+    (next, prev) => {
+        if (next === null || (prev !== null && next <= prev)) {
+            editedDraftIds.value = new Set();
+        }
+    },
+);
+
+watch(
+    () => props.state.messages.pending,
+    (items) => {
+        if (confirmAbandonId.value !== null && !items.some((item) => item.messageId === confirmAbandonId.value)) {
+            confirmAbandonId.value = null;
+        }
     },
 );
 
@@ -160,7 +227,7 @@ const draftCounts = computed(() => countDraftsByOwner(props.state));
 const userDraftsFull = computed(() => draftCounts.value.user >= USER_DRAFT_CREATE_LIMIT);
 const pendingCount = computed(() => props.state.messages.pending.length);
 const pendingFull = computed(() => pendingCount.value >= PENDING_FEEDBACK_LIMIT);
-const totalDraftTabCount = computed(() => props.state.messages.drafts.length + pendingCount.value);
+const sentFull = computed(() => props.state.messages.sent.length >= SENT_FEEDBACK_LIMIT);
 
 const activeDraft = computed<FeedbackDraft | null>(() =>
     props.activeDraftId === null
@@ -175,9 +242,10 @@ const hasConflict = computed(
         activeDraft.value.version !== props.loadedDraftVersion,
 );
 
+/** “草稿”页签只数草稿；各页签始终带弱色等宽数字，避免数量从 0 变 1 时推动相邻页签。 */
 const tabItems = computed<TabsItem[]>(() => [
     {value: "compose", label: t.value.tabs.compose, id: `${baseId}-tab-compose`, controls: `${baseId}-panel-compose`, disabled: props.submitting},
-    {value: "drafts", label: t.value.tabs.drafts, count: totalDraftTabCount.value, id: `${baseId}-tab-drafts`, controls: `${baseId}-panel-drafts`, disabled: props.submitting},
+    {value: "drafts", label: t.value.tabs.drafts, count: props.state.messages.drafts.length, id: `${baseId}-tab-drafts`, controls: `${baseId}-panel-drafts`, disabled: props.submitting},
     {value: "sent", label: t.value.tabs.sent, count: props.state.messages.sent.length, id: `${baseId}-tab-sent`, controls: `${baseId}-panel-sent`, disabled: props.submitting},
     {value: "issues", label: t.value.tabs.issues, count: props.state.issueReports.reports.length, id: `${baseId}-tab-issues`, controls: `${baseId}-panel-issues`, disabled: props.submitting},
 ]);
@@ -186,11 +254,18 @@ const categoryOptions = computed<SegmentedControlOption[]>(() =>
     FEEDBACK_CATEGORIES.map((value) => ({value, label: t.value.categories[value]})),
 );
 
+const showAiDraftBadge = computed(() => {
+    const draft = activeDraft.value;
+    if (draft === null || editedDraftIds.value.has(draft.id)) return false;
+    return draft.owner === "agent" || props.claimedDraftId === draft.id;
+});
+
 const validation = computed(() => (activeDraft.value === null ? null : validateDraftForNext(activeDraft.value)));
 
 const titleCount = computed(() => (activeDraft.value === null ? 0 : countCodePoints(activeDraft.value.title.trim())));
 const bodyCount = computed(() => (activeDraft.value === null ? 0 : countCodePoints(activeDraft.value.body.trim())));
-const contactCount = computed(() => (activeDraft.value === null ? 0 : countCodePoints(activeDraft.value.contact.trim())));
+const showTitleCount = computed(() => titleCount.value >= TITLE_COUNTER_THRESHOLD);
+const showBodyCount = computed(() => bodyCount.value >= BODY_COUNTER_THRESHOLD);
 
 function fieldErrorText(field: DraftFieldName): string {
     if (validation.value === null) return "";
@@ -204,23 +279,97 @@ const titleErrorText = computed(() => fieldErrorText("title"));
 const bodyErrorText = computed(() => fieldErrorText("body"));
 const contactErrorText = computed(() => fieldErrorText("contact"));
 
-const composeMeta = computed<{readonly key: string; readonly tone: "muted" | "danger" | "accent"; readonly text: string}>(() => {
-    const draft = activeDraft.value;
-    if (draft === null) return {key: "empty", tone: "muted", text: ""};
-    if (hasConflict.value) return {key: "conflict", tone: "danger", text: t.value.compose.conflictNotice};
-    if (composeValidationError.value !== "") {
-        return {key: `err-${composeValidationError.value}`, tone: "danger", text: composeValidationError.value};
-    }
-    if (draft.returnedReason === "payload_too_large") return {key: "too-large", tone: "danger", text: t.value.compose.returnedTooLarge};
-    if (draft.returnedReason === "invalid_message") return {key: "invalid", tone: "danger", text: t.value.compose.returnedInvalid};
-    if (draft.owner === "agent") return {key: `agent-${draft.version}`, tone: "accent", text: t.value.compose.agentUnclaimed(draft.version)};
-    if (props.claimedDraftId === draft.id) return {key: `claimed-${draft.version}`, tone: "muted", text: t.value.compose.claimedNotice(draft.version)};
-    return {key: `saved-${draft.version}`, tone: "muted", text: t.value.compose.savedVersion(draft.version)};
+const composeValidationError = computed(() => {
+    if (props.activeTab !== "compose" || props.composeStep !== "edit" || activeDraft.value === null) return "";
+    if (validation.value === null || validation.value.firstField === null || validation.value.firstIssue === null) return "";
+    if (!attemptedNext.value && validation.value.firstIssue === "required") return "";
+    return t.value.validation(validation.value.firstField, validation.value.firstIssue);
 });
 
-const composeMenuItems = computed<DropdownMenuItemData[]>(() => [
-    {id: "delete", label: t.value.compose.deleteDraft, iconClass: "i-lucide-trash-2", tone: "danger", disabled: props.submitting},
-]);
+const showWindowFooter = computed(
+    () =>
+        props.activeTab === "compose" &&
+        activeDraft.value !== null &&
+        (props.composeStep === "edit" || props.composeStep === "preview"),
+);
+
+const footerStatusState = computed<{readonly text: string; readonly action?: string}>(() => {
+    if (props.activeTab !== "compose" || activeDraft.value === null) return {text: ""};
+    if (props.composeStep === "edit") {
+        if (hasConflict.value) return {text: t.value.compose.conflictNotice, action: t.value.compose.reloadDraft};
+        if (composeValidationError.value !== "") return {text: composeValidationError.value};
+        if (activeDraft.value.returnedReason === "payload_too_large") return {text: t.value.compose.returnedTooLarge};
+        if (activeDraft.value.returnedReason === "invalid_message") return {text: t.value.compose.returnedInvalid};
+        return {text: ""};
+    }
+    if (props.composeStep === "preview") {
+        if (props.network !== "ok") return {text: t.value.networkReasons[props.network]};
+        if (pendingFull.value) return {text: t.value.preview.pendingFull, action: t.value.preview.viewPending};
+        if (props.previewVersionChanged) return {text: t.value.preview.versionChanged};
+    }
+    return {text: ""};
+});
+
+const sendDisabled = computed(
+    () => activeDraft.value === null || props.submitting || props.network !== "ok" || pendingFull.value,
+);
+
+const inlineLabelWidth = computed(() => (props.locale === "en-US" ? "4.5rem" : "3.75rem"));
+const proofLabelWidth = computed(() => (props.locale === "en-US" ? "4.25rem" : "3.75rem"));
+const envLabelWidth = computed(() => (props.locale === "en-US" ? "6.75rem" : "4rem"));
+
+const proofItems = computed<DescriptionItem[]>(() => {
+    const draft = activeDraft.value;
+    if (draft === null) return [];
+    const contact = draft.contact.trim();
+    return [
+        {label: t.value.compose.categoryLabel, value: t.value.categories[draft.category]},
+        {label: t.value.compose.titleLabel, value: draft.title.trim()},
+        {label: t.value.compose.bodyLabel, value: draft.body.trim()},
+        {label: t.value.compose.contactLabel, value: contact || t.value.preview.emptyContact, empty: contact === ""},
+    ];
+});
+
+const environmentItems = computed<DescriptionItem[]>(() => {
+    const env = props.state.environment;
+    return [
+        {label: t.value.envLabels.appVersion, value: env.appVersion},
+        {label: t.value.envLabels.channel, value: t.value.envValues.channels[env.channel]},
+        {label: t.value.envLabels.form, value: t.value.envValues.forms[env.form]},
+        {label: t.value.envLabels.os, value: t.value.envValues.oses[env.os]},
+        {label: t.value.envLabels.locale, value: t.value.envValues.locales[env.locale]},
+    ];
+});
+
+const previewPayload = computed(() =>
+    activeDraft.value === null ? null : buildPreviewPayload(activeDraft.value, props.state.environment),
+);
+
+const previewRawLines = computed<CodeBlockLine[]>(() => {
+    if (previewPayload.value === null) return [];
+    return formatPreviewJson(previewPayload.value)
+        .split("\n")
+        .map((text) => ({text}));
+});
+
+const orderedSent = computed(() =>
+    [...props.state.messages.sent].sort((a, b) => b.sentDate.localeCompare(a.sentDate)),
+);
+
+const orderedReports = computed(() => {
+    const reports = [...props.state.issueReports.reports];
+    if (props.state.issueReports.setting === "unasked") {
+        reports.sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending"));
+    }
+    return reports;
+});
+
+const issueStatusTone: Record<IssueReportStatus, BadgeTone> = {
+    pending: "warning",
+    sent: "success",
+    disabled: "neutral",
+    rejected: "danger",
+};
 
 const draftRowMenuItems = computed<DropdownMenuItemData[]>(() => [
     {id: "open", label: t.value.drafts.openDraft, iconClass: "i-lucide-pencil"},
@@ -231,80 +380,9 @@ const sentRowMenuItems = computed<DropdownMenuItemData[]>(() => [
     {id: "delete", label: t.value.sent.deleteLocal, iconClass: "i-lucide-trash-2", tone: "danger"},
 ]);
 
-const previewPayload = computed(() =>
-    activeDraft.value === null ? null : buildPreviewPayload(activeDraft.value, props.state.environment),
-);
-
-const previewRawLines = computed<CodeBlockLine[]>(() => {
-    if (previewPayload.value === null) return [];
-    const lines = formatPreviewJson(previewPayload.value).split("\n");
-    const envStart = lines.findIndex((line) => line.startsWith("  \"environment\""));
-    return lines.map((text, index) =>
-        envStart >= 0 && index >= envStart && index < lines.length - 1 ? {text, tone: "added"} : {text},
-    );
-});
-
-const environmentRows = computed(() => {
-    const env = props.state.environment;
-    return [
-        {name: "appVersion", label: t.value.envLabels.appVersion, value: env.appVersion},
-        {name: "channel", label: t.value.envLabels.channel, value: t.value.envValues.channels[env.channel]},
-        {name: "form", label: t.value.envLabels.form, value: t.value.envValues.forms[env.form]},
-        {name: "os", label: t.value.envLabels.os, value: t.value.envValues.oses[env.os]},
-        {name: "locale", label: t.value.envLabels.locale, value: t.value.envValues.locales[env.locale]},
-    ];
-});
-
-const previewGate = computed<{readonly key: string; readonly tone: "danger" | "warning"; readonly text: string; readonly linkPending: boolean} | null>(() => {
-    if (props.network !== "ok") {
-        return {key: `net-${props.network}`, tone: "warning", text: t.value.networkReasons[props.network], linkPending: false};
-    }
-    if (pendingFull.value) {
-        return {key: "pending-full", tone: "warning", text: t.value.preview.pendingFull, linkPending: true};
-    }
-    if (props.previewVersionChanged) {
-        return {key: "version-changed", tone: "danger", text: t.value.preview.versionChanged, linkPending: false};
-    }
-    return null;
-});
-
-const sendDisabled = computed(
-    () => activeDraft.value === null || props.submitting || props.network !== "ok" || pendingFull.value,
-);
-
-/** 编辑步首条需展示的校验文字，统一渲染在正文顶部固定状态槽，宽窄屏一致且不与预览区重复。 */
-const composeValidationError = computed(() => {
-    if (props.activeTab !== "compose" || props.composeStep !== "edit" || activeDraft.value === null) return "";
-    if (validation.value === null || validation.value.firstField === null || validation.value.firstIssue === null) return "";
-    if (!attemptedNext.value && validation.value.firstIssue === "required") return "";
-    return t.value.validation(validation.value.firstField, validation.value.firstIssue);
-});
-
-const orderedReports = computed(() => {
-    const reports = [...props.state.issueReports.reports];
-    if (props.state.issueReports.setting === "unasked") {
-        reports.sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending"));
-    }
-    return reports;
-});
-
-const pendingIssueCount = computed(
-    () => props.state.issueReports.reports.filter((report) => report.status === "pending").length,
-);
-
-const issueStatusTone: Record<IssueReportStatus, BadgeTone> = {
-    pending: "warning",
-    sent: "success",
-    disabled: "neutral",
-    rejected: "danger",
-};
-
 const confirmCopy = computed(() => {
     const target = pendingConfirm.value;
     if (target === null) return {title: "", description: "", confirmLabel: t.value.confirms.deleteDraftConfirm};
-    if (target.kind === "abandon") {
-        return {title: t.value.confirms.abandonTitle, description: t.value.confirms.abandonDescription, confirmLabel: t.value.confirms.abandonConfirm};
-    }
     if (target.kind === "delete-draft") {
         return {title: t.value.confirms.deleteDraftTitle, description: t.value.confirms.deleteDraftDescription, confirmLabel: t.value.confirms.deleteDraftConfirm};
     }
@@ -317,6 +395,10 @@ const confirmCopy = computed(() => {
         confirmLabel: t.value.confirms.clearIssuesConfirm,
     };
 });
+
+function onScroll(): void {
+    bodyScrolled.value = (scrollEl.value?.scrollTop ?? 0) > 0;
+}
 
 function flushPendingFocus(): void {
     if (pendingFocusSelector === null || scrollEl.value === null) return;
@@ -342,14 +424,33 @@ function requestNewDraft(): void {
     focusField("[data-feedback-body]");
 }
 
-function patchActive(patch: DraftPatch): void {
+function markDraftEdited(draftId: string): void {
+    if (editedDraftIds.value.has(draftId)) return;
+    const next = new Set(editedDraftIds.value);
+    next.add(draftId);
+    editedDraftIds.value = next;
+}
+
+function patchActive(patch: DraftPatch, fromTextInput = false): void {
     if (activeDraft.value === null || hasConflict.value || props.submitting) return;
+    if (fromTextInput) markDraftEdited(activeDraft.value.id);
+    if (props.composeStep === "edit") pulseAutosave();
     emit("edit-draft", activeDraft.value.id, patch);
 }
 
 function onCategoryChange(value: SegmentedControlValue): void {
     if (value === "problem" || value === "suggestion" || value === "other") {
         patchActive({category: value as FeedbackCategory});
+    }
+}
+
+function onFooterStatusAction(): void {
+    if (props.activeTab === "compose" && props.composeStep === "edit" && hasConflict.value && activeDraft.value !== null) {
+        emit("reload-draft", activeDraft.value.id);
+        return;
+    }
+    if (props.activeTab === "compose" && props.composeStep === "preview" && pendingFull.value) {
+        selectTab("sent");
     }
 }
 
@@ -384,12 +485,6 @@ function requestDeleteDraft(draft: FeedbackDraft): void {
     confirmOpen.value = true;
 }
 
-function onComposeMenuSelect(id: string): void {
-    if (id === "delete" && activeDraft.value !== null) {
-        requestDeleteDraft(activeDraft.value);
-    }
-}
-
 function onDraftRowMenuSelect(draft: FeedbackDraft, id: string): void {
     if (id === "open") {
         emit("open-draft", draft.id);
@@ -405,9 +500,13 @@ function onSentRowMenuSelect(messageId: string, id: string): void {
     }
 }
 
-function requestAbandonPending(messageId: string): void {
-    pendingConfirm.value = {kind: "abandon", messageId};
-    confirmOpen.value = true;
+function toggleAbandonConfirm(messageId: string): void {
+    confirmAbandonId.value = confirmAbandonId.value === messageId ? null : messageId;
+}
+
+function confirmAbandonPending(messageId: string): void {
+    confirmAbandonId.value = null;
+    emit("abandon-pending", messageId);
 }
 
 function requestClearIssues(): void {
@@ -421,8 +520,7 @@ function executeConfirm(): void {
     const target = pendingConfirm.value;
     pendingConfirm.value = null;
     if (target === null) return;
-    if (target.kind === "abandon") emit("abandon-pending", target.messageId);
-    else if (target.kind === "delete-draft") emit("delete-draft", target.draftId);
+    if (target.kind === "delete-draft") emit("delete-draft", target.draftId);
     else if (target.kind === "delete-sent") emit("delete-sent", target.messageId);
     else emit("clear-issues");
 }
@@ -431,18 +529,22 @@ function cancelConfirm(): void {
     pendingConfirm.value = null;
 }
 
-function draftMetaText(draft: FeedbackDraft): string {
-    const category = t.value.categories[draft.category];
-    const source =
-        draft.owner === "agent"
-            ? (draft.sourceSessionTitle ?? t.value.drafts.deletedSession)
-            : (draft.sourceSessionTitle ?? t.value.drafts.ownerUser);
-    return `${category} · v${draft.version} · ${source}`;
+function draftSourceLabel(draft: FeedbackDraft): string {
+    if (draft.owner === "agent") return draft.sourceSessionTitle ?? t.value.drafts.deletedSession;
+    return draft.sourceSessionTitle ?? t.value.drafts.ownerUser;
 }
 
 function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][number]): string {
     const env = report.environment;
-    return `${env.appVersion} · ${env.channel} · ${env.form} · ${env.os} · ${env.locale} · ${report.profile}`;
+    const values = t.value.envValues;
+    return `${env.appVersion} · ${values.channels[env.channel]} · ${values.forms[env.form]} · ${values.oses[env.os]} · ${values.locales[env.locale]}`;
+}
+
+function splitIssueSegments(message: string): TextSegment[] {
+    const parts = message.split(PLACEHOLDER_TOKEN_RE);
+    return parts
+        .filter((part) => part !== "")
+        .map((part) => ({text: part, code: part.startsWith("<") && part.endsWith(">")}));
 }
 </script>
 
@@ -457,34 +559,34 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
         :dirty="false"
         :busy="submitting"
         :flush="true"
+        :show-footer="showWindowFooter"
+        :status="footerStatusState.text"
+        :status-action="footerStatusState.action"
         :initial-focus="focusBodyOnOpen && activeTab === 'compose' && composeStep === 'edit' ? '[data-feedback-body]' : '[data-feedback-scroll]'"
+        header-class="fb-win-header"
         body-class="fb-win-body"
         class="fb-win-surface"
         data-feedback-window
         :data-active-tab="activeTab"
         :data-compose-step="composeStep"
+        @status-action="onFooterStatusAction"
         @closed="emit('closed')"
     >
-        <template #header-extra>
-            <Transition name="fb-fade" mode="out-in">
-                <span v-if="activeTab === 'compose' && composeStep === 'preview'" key="preview" class="fb-win__header-note">
-                    {{ t.preview.stepTag }}
-                </span>
-            </Transition>
-        </template>
-
-        <div class="fb-win__tabs" data-feedback-tabs>
+        <div class="fb-win__tabs" :class="{'is-scrolled': bodyScrolled}" data-feedback-tabs>
             <Tabs
                 :model-value="activeTab"
                 :items="tabItems"
                 :aria-label="t.tabsLabel"
                 size="md"
+                :baseline="false"
+                flush
+                plain-count
                 overflow="scroll"
                 @update:model-value="selectTab"
             />
         </div>
 
-        <div ref="scrollEl" class="fb-win__scroll" tabindex="-1" data-feedback-scroll>
+        <div ref="scrollEl" class="fb-win__scroll" tabindex="-1" data-feedback-scroll @scroll="onScroll">
             <Transition name="nb-ui-switch" mode="out-in" @after-enter="flushPendingFocus">
                 <!-- 写反馈 -->
                 <div
@@ -496,113 +598,106 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
                     class="fb-pane fb-pane--compose"
                 >
                     <Transition :name="stepDirection === 'forward' ? 'fb-step-forward' : 'fb-step-back'" mode="out-in" @after-enter="flushPendingFocus">
-                        <!-- 步骤 1：编辑 -->
-                        <div v-if="composeStep === 'edit' && activeDraft !== null" :key="`edit-${activeDraft.id}`" class="fb-compose" data-compose-view="edit">
-                            <div class="fb-compose__meta">
-                                <Transition name="fb-fade" mode="out-in">
-                                    <span
-                                        :key="composeMeta.key"
-                                        class="fb-compose__status"
-                                        :class="`is-${composeMeta.tone}`"
-                                        :role="composeMeta.tone === 'danger' ? 'alert' : 'status'"
-                                        :title="composeMeta.text"
-                                        data-compose-status
-                                    >
-                                        <span v-if="composeMeta.tone === 'danger'" class="i-lucide-circle-alert fb-compose__status-icon" aria-hidden="true" />
-                                        <span class="truncate">{{ composeMeta.text }}</span>
-                                    </span>
+                        <!-- 步骤 1：信笺编辑 -->
+                        <div
+                            v-if="composeStep === 'edit' && activeDraft !== null"
+                            :key="`edit-${activeDraft.id}`"
+                            class="fb-compose"
+                            :style="{'--fb-label-w': inlineLabelWidth}"
+                            data-compose-view="edit"
+                        >
+                            <div class="fb-compose__top">
+                                <SegmentedControl
+                                    :model-value="activeDraft.category"
+                                    :options="categoryOptions"
+                                    size="sm"
+                                    :aria-label="t.compose.categoryLabel"
+                                    :disabled="submitting || hasConflict"
+                                    data-feedback-category
+                                    @update:model-value="onCategoryChange"
+                                />
+                                <Transition name="fb-fade">
+                                    <Badge
+                                        v-if="showAiDraftBadge"
+                                        tone="accent"
+                                        variant="soft"
+                                        size="sm"
+                                        icon-class="i-lucide-sparkles"
+                                        class="shrink-0"
+                                        data-feedback-ai-badge
+                                    >{{ t.compose.aiDrafted }}</Badge>
                                 </Transition>
-                                <div class="fb-compose__meta-actions">
-                                    <Button
-                                        v-if="hasConflict"
-                                        size="xs"
-                                        variant="secondary"
-                                        data-feedback-reload
-                                        @click="emit('reload-draft', activeDraft.id)"
-                                    >{{ t.compose.reloadDraft }}</Button>
-                                    <Button
-                                        size="xs"
-                                        variant="ghost"
-                                        icon-class="i-lucide-plus"
-                                        :disabled="submitting || userDraftsFull"
-                                        :title="userDraftsFull ? t.compose.userLimitShort : undefined"
-                                        data-feedback-new
-                                        @click="requestNewDraft"
-                                    >{{ t.compose.newDraft }}</Button>
-                                    <DropdownMenu :items="composeMenuItems" align="end" @select="onComposeMenuSelect">
-                                        <IconButton
-                                            size="xs"
-                                            icon-class="i-lucide-ellipsis"
-                                            :aria-label="t.compose.moreActions"
-                                            :disabled="submitting"
-                                            data-feedback-more
-                                        />
-                                    </DropdownMenu>
-                                </div>
                             </div>
 
-                            <div class="fb-compose__fields">
-                                <Field group :label="t.compose.categoryLabel" size="sm">
-                                    <SegmentedControl
-                                        :model-value="activeDraft.category"
-                                        :options="categoryOptions"
-                                        size="sm"
-                                        :disabled="submitting || hasConflict"
-                                        data-feedback-category
-                                        @update:model-value="onCategoryChange"
-                                    />
-                                </Field>
-
-                                <Field :label="t.compose.titleLabel" required size="sm" :error="titleErrorText">
-                                    <template #label-extra>
-                                        <span class="fb-counter" :class="{'is-over': titleCount > TITLE_MAX_CODE_POINTS}">
-                                            {{ titleCount }} / {{ TITLE_MAX_CODE_POINTS }}
-                                        </span>
-                                    </template>
+                            <div class="fb-compose__title-row">
+                                <Field class="fb-compose__title-field" :label="t.compose.titleLabel" required hide-label :error="titleErrorText">
                                     <Input
+                                        variant="inline"
                                         :model-value="activeDraft.title"
                                         :placeholder="t.compose.titlePlaceholder"
                                         :disabled="submitting || hasConflict"
+                                        autocomplete="off"
                                         data-feedback-title
-                                        @update:model-value="(value: string) => patchActive({title: value})"
+                                        @update:model-value="(value: string) => patchActive({title: value}, true)"
                                     />
                                 </Field>
+                                <Transition name="fb-fade">
+                                    <span
+                                        v-if="showTitleCount"
+                                        class="fb-counter"
+                                        :class="{'is-over': titleCount > TITLE_MAX_CODE_POINTS}"
+                                        data-feedback-title-count
+                                    >{{ titleCount }}/{{ TITLE_MAX_CODE_POINTS }}</span>
+                                </Transition>
+                            </div>
 
-                                <Field :label="t.compose.bodyLabel" required size="sm" :error="bodyErrorText">
-                                    <template #label-extra>
-                                        <span class="fb-counter" :class="{'is-over': bodyCount > BODY_MAX_CODE_POINTS}">
-                                            {{ bodyCount }} / {{ BODY_MAX_CODE_POINTS }}
-                                        </span>
-                                    </template>
-                                    <Textarea
-                                        :model-value="activeDraft.body"
-                                        :rows="5"
-                                        :placeholder="t.compose.bodyPlaceholder"
-                                        :disabled="submitting || hasConflict"
-                                        data-feedback-body
-                                        @update:model-value="(value: string) => patchActive({body: value})"
-                                    />
-                                </Field>
+                            <Field class="fb-compose__body-field" :label="t.compose.bodyLabel" required hide-label :error="bodyErrorText">
+                                <Textarea
+                                    class="fb-compose__textarea"
+                                    variant="bare"
+                                    line-height="1.75"
+                                    :model-value="activeDraft.body"
+                                    :placeholder="t.compose.bodyPlaceholder"
+                                    :disabled="submitting || hasConflict"
+                                    data-feedback-body
+                                    @update:model-value="(value: string) => patchActive({body: value}, true)"
+                                />
+                            </Field>
 
-                                <Field :label="t.compose.contactLabel" size="sm" :description="t.compose.contactHint" :error="contactErrorText">
-                                    <template #label-extra>
-                                        <span class="fb-counter" :class="{'is-over': contactCount > CONTACT_MAX_CODE_POINTS}">
-                                            {{ contactCount }} / {{ CONTACT_MAX_CODE_POINTS }}
-                                        </span>
-                                    </template>
+                            <div class="fb-compose__body-foot">
+                                <Transition name="fb-fade">
+                                    <span
+                                        v-if="showBodyCount"
+                                        class="fb-counter"
+                                        :class="{'is-over': bodyCount > BODY_MAX_CODE_POINTS}"
+                                        data-feedback-body-count
+                                    >{{ bodyCount }}/{{ BODY_MAX_CODE_POINTS }}</span>
+                                </Transition>
+                            </div>
+
+                            <div class="fb-compose__extras">
+                                <Field
+                                    :label="t.compose.contactLabel"
+                                    size="sm"
+                                    layout="inline"
+                                    :label-width="inlineLabelWidth"
+                                    :description="t.compose.contactHint"
+                                    :error="contactErrorText"
+                                >
                                     <Input
                                         :model-value="activeDraft.contact"
+                                        size="md"
                                         :placeholder="t.compose.contactPlaceholder"
                                         :disabled="submitting || hasConflict"
                                         data-feedback-contact
-                                        @update:model-value="(value: string) => patchActive({contact: value})"
+                                        @update:model-value="(value: string) => patchActive({contact: value}, true)"
                                     />
                                 </Field>
-
-                                <div class="fb-env-inline">
+                                <div class="fb-compose__env-row">
                                     <Checkbox
                                         :model-value="activeDraft.includeEnvironment"
                                         :label="t.compose.includeEnv"
+                                        label-tone="secondary"
                                         :disabled="submitting || hasConflict"
                                         data-feedback-compose-env
                                         @update:model-value="(value: boolean) => patchActive({includeEnvironment: value})"
@@ -611,7 +706,7 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
                             </div>
                         </div>
 
-                        <!-- 步骤 1 空态（满 20 份或无当前草稿） -->
+                        <!-- 步骤 1 空态（用户草稿满 20 份或无当前草稿） -->
                         <div v-else-if="composeStep === 'edit'" key="edit-empty" class="fb-center-state" data-compose-view="empty">
                             <EmptyState
                                 :icon-class="userDraftsFull ? 'i-lucide-file-warning' : 'i-lucide-message-square-plus'"
@@ -629,209 +724,173 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
                             </EmptyState>
                         </div>
 
-                        <!-- 步骤 2：预览将要发送的全文 -->
+                        <!-- 步骤 2：清样确认 -->
                         <div v-else-if="composeStep === 'preview' && activeDraft !== null" key="preview" class="fb-preview" data-compose-view="preview">
-                            <dl class="fb-preview__meta" :aria-label="t.preview.summaryHeading">
-                                <div class="fb-preview__meta-item">
-                                    <dt>{{ t.compose.categoryLabel }}</dt>
-                                    <dd>{{ t.categories[activeDraft.category] }}</dd>
+                            <section class="fb-proof" :aria-label="t.preview.summaryHeading" data-feedback-preview-proof>
+                                <div class="fb-proof__summary">
+                                    <DescriptionList :items="proofItems" :columns="1" :label-width="proofLabelWidth" />
                                 </div>
-                                <div class="fb-preview__meta-item">
-                                    <dt>{{ t.compose.contactLabel }}</dt>
-                                    <dd :class="{'is-empty': activeDraft.contact.trim() === ''}">
-                                        {{ activeDraft.contact.trim() || t.preview.emptyContact }}
-                                    </dd>
-                                </div>
-                            </dl>
-
-                            <section class="fb-preview__env" data-feedback-env-box>
-                                <Checkbox
-                                    :model-value="activeDraft.includeEnvironment"
-                                    :label="t.preview.includeEnv"
-                                    :disabled="submitting"
-                                    data-feedback-preview-env
-                                    @update:model-value="(value: boolean) => patchActive({includeEnvironment: value})"
-                                />
-                                <Collapsible :open="activeDraft.includeEnvironment">
-                                    <dl class="fb-preview__env-grid">
-                                        <div v-for="row in environmentRows" :key="row.name">
-                                            <dt>{{ row.label }}</dt>
-                                            <dd>{{ row.value }}</dd>
+                                <div class="fb-proof__env" data-feedback-env-box>
+                                    <Checkbox
+                                        :model-value="activeDraft.includeEnvironment"
+                                        :label="t.preview.includeEnv"
+                                        :disabled="submitting"
+                                        data-feedback-preview-env
+                                        @update:model-value="(value: boolean) => patchActive({includeEnvironment: value})"
+                                    />
+                                    <Collapsible :open="activeDraft.includeEnvironment">
+                                        <div class="fb-proof__env-list" data-feedback-env-list>
+                                            <DescriptionList :items="environmentItems" :columns="2" :label-width="envLabelWidth" />
                                         </div>
-                                    </dl>
-                                </Collapsible>
+                                    </Collapsible>
+                                </div>
                             </section>
 
-                            <p v-if="activeDraft.body.trim() !== ''" class="fb-preview__notice">{{ t.preview.notice }}</p>
+                            <p class="fb-preview__destination" data-feedback-destination>
+                                <span class="i-lucide-globe fb-preview__destination-icon" aria-hidden="true" />
+                                <span>{{ t.preview.destination }}</span>
+                            </p>
 
-                            <section class="fb-preview__block fb-preview__raw">
-                                <h3 class="fb-preview__label">{{ t.preview.rawHeading }}</h3>
-                                <CodeBlock :lines="previewRawLines" :label="`POST ${FEEDBACK_MESSAGE_PATH}`" data-feedback-raw />
-                            </section>
-
-                            <!-- 固定占高槽：展示联网不可用、待发满 5 份或预览期版本变化，不推动上方内容。 -->
-                            <div class="fb-preview__gate" :role="previewGate?.tone === 'danger' ? 'alert' : 'status'" data-feedback-preview-gate>
-                                <Transition name="fb-fade" mode="out-in">
-                                    <div v-if="previewGate !== null" :key="previewGate.key" class="fb-preview__gate-inner" :class="`is-${previewGate.tone}`">
-                                        <span class="i-lucide-circle-alert fb-compose__status-icon" aria-hidden="true" />
-                                        <span class="fb-preview__gate-text">{{ previewGate.text }}</span>
-                                        <Button
-                                            v-if="previewGate.linkPending"
-                                            variant="accent"
-                                            size="xs"
-                                            data-feedback-goto-pending
-                                            @click="selectTab('drafts')"
-                                        >{{ t.preview.viewPending }}</Button>
-                                    </div>
-                                </Transition>
-                            </div>
+                            <CollapsibleCard
+                                v-model:expanded="rawExpanded"
+                                :title="t.preview.rawHeading"
+                                flush
+                                data-feedback-raw-card
+                            >
+                                <CodeBlock
+                                    :lines="previewRawLines"
+                                    :label="`POST ${FEEDBACK_MESSAGE_PATH}`"
+                                    wrap
+                                    bare
+                                    data-feedback-raw
+                                />
+                            </CollapsibleCard>
                         </div>
 
                         <!-- 步骤 3：发送结果 -->
                         <div v-else :key="composeStep" class="fb-center-state" :data-compose-view="composeStep">
                             <div class="fb-result" role="status" aria-atomic="true">
                                 <span
-                                    class="fb-result__stamp"
-                                    :class="composeStep === 'result-recorded' ? 'is-success' : 'is-warning'"
+                                    class="fb-result__icon"
+                                    :class="composeStep === 'result-recorded' ? 'is-recorded' : 'is-uncertain'"
                                     aria-hidden="true"
                                 >
-                                    <span :class="composeStep === 'result-recorded' ? 'i-lucide-check' : 'i-lucide-clock-3'" />
+                                    <span :class="composeStep === 'result-recorded' ? 'i-lucide-circle-check' : 'i-lucide-clock-3'" />
                                 </span>
-                                <h2>{{ composeStep === "result-recorded" ? t.result.recorded : t.result.uncertain }}</h2>
-                                <p>{{ resultTitle }}</p>
+                                <h2 class="fb-result__title">
+                                    {{ composeStep === "result-recorded" ? t.result.recorded : t.result.uncertain }}
+                                </h2>
+                                <p v-if="resultTitle !== ''" class="fb-result__sub">{{ resultTitle }}</p>
+                                <div class="fb-result__actions">
+                                    <Button
+                                        v-if="composeStep === 'result-recorded'"
+                                        variant="secondary"
+                                        data-feedback-view-sent
+                                        @click="selectTab('sent')"
+                                    >{{ t.result.viewSent }}</Button>
+                                    <Button
+                                        v-else
+                                        variant="secondary"
+                                        data-feedback-view-pending
+                                        @click="selectTab('sent')"
+                                    >{{ t.result.viewPending }}</Button>
+                                    <Button variant="primary" data-feedback-done @click="open = false">
+                                        {{ t.result.done }}
+                                    </Button>
+                                </div>
                             </div>
                         </div>
                     </Transition>
                 </div>
 
-                <!-- 草稿（含顶部的待发送分组） -->
+                <!-- 草稿（仅草稿，不混入正在发送） -->
                 <div
                     v-else-if="activeTab === 'drafts'"
                     :id="`${baseId}-panel-drafts`"
                     key="drafts"
                     role="tabpanel"
                     :aria-labelledby="`${baseId}-tab-drafts`"
-                    class="fb-pane"
+                    class="fb-pane fb-pane--list"
                     data-tab-panel="drafts"
                 >
-                    <div v-if="state.messages.pending.length === 0 && state.messages.drafts.length === 0" class="fb-center-state">
+                    <div v-if="state.messages.drafts.length === 0" class="fb-center-state">
                         <EmptyState icon-class="i-lucide-file-text" :title="t.drafts.emptyTitle">
                             <template #action>
-                                <Button variant="primary" @click="requestNewDraft">{{ t.drafts.emptyAction }}</Button>
+                                <Button variant="primary" :disabled="userDraftsFull" @click="requestNewDraft">
+                                    {{ t.drafts.emptyAction }}
+                                </Button>
                             </template>
                         </EmptyState>
                     </div>
-                    <div v-else class="fb-list-groups">
-                        <Collapsible :open="state.messages.pending.length > 0">
-                            <section class="fb-group fb-group--pending" data-pending-section>
-                                <div class="fb-group__head">
-                                    <h3 class="fb-group__title">{{ t.drafts.pendingHeading }}</h3>
-                                    <span class="fb-group__count">{{ pendingCount }} / {{ PENDING_FEEDBACK_LIMIT }}</span>
-                                </div>
-                                <TransitionGroup name="fb-row" tag="ul" class="fb-rows">
-                                    <li
-                                        v-for="item in state.messages.pending"
-                                        :key="item.messageId"
-                                        class="fb-row fb-row--pending"
-                                        :data-pending-id="item.messageId"
-                                        :data-draft-ref="item.draftId"
-                                        :data-request-sent="item.requestSent ? 'true' : 'false'"
-                                        :data-highlighted="highlightedId === item.draftId || highlightedId === item.messageId ? '' : undefined"
-                                    >
-                                        <div class="fb-row__main">
-                                            <span class="fb-row__title" :title="item.payload.title">{{ item.payload.title }}</span>
-                                            <span class="fb-row__sub">
-                                                {{ t.categories[item.payload.category] }} · {{ item.requestSent ? t.drafts.pendingSentMeta : t.drafts.pendingUnsentMeta }}
-                                            </span>
-                                        </div>
-                                        <div class="fb-row__badge-col">
-                                            <Badge tone="warning" variant="soft" size="sm">{{ t.drafts.pendingBadge }}</Badge>
-                                        </div>
-                                        <div class="fb-row__action-col">
-                                            <Button
-                                                v-if="!item.requestSent"
-                                                size="xs"
-                                                variant="secondary"
-                                                data-pending-cancel
-                                                @click="emit('cancel-pending', item.messageId)"
-                                            >{{ t.drafts.cancelSend }}</Button>
-                                            <Button
-                                                v-else
-                                                size="xs"
-                                                variant="subtle"
-                                                data-pending-abandon
-                                                @click="requestAbandonPending(item.messageId)"
-                                            >{{ t.drafts.abandonSend }}</Button>
-                                        </div>
-                                    </li>
-                                </TransitionGroup>
-                            </section>
-                        </Collapsible>
-
-                        <section class="fb-group" data-drafts-section>
-                            <div class="fb-group__head">
-                                <h3 class="fb-group__title">{{ t.drafts.draftsHeading }}</h3>
-                                <span class="fb-group__count">{{ t.drafts.countSummary(draftCounts.user, draftCounts.agent) }}</span>
-                                <Button
-                                    class="fb-group__head-action"
-                                    size="xs"
-                                    variant="ghost"
-                                    icon-class="i-lucide-plus"
-                                    :disabled="userDraftsFull"
-                                    :title="userDraftsFull ? t.compose.userLimitShort : undefined"
-                                    data-drafts-new
-                                    @click="requestNewDraft"
-                                >{{ t.compose.newDraft }}</Button>
-                            </div>
-                            <TransitionGroup name="fb-row" tag="ul" class="fb-rows">
-                                <li
-                                    v-for="draft in state.messages.drafts"
-                                    :key="draft.id"
-                                    class="fb-row fb-row--draft"
-                                    :data-draft-id="draft.id"
-                                    :data-draft-owner="draft.owner"
-                                    :data-highlighted="highlightedId === draft.id ? '' : undefined"
-                                >
-                                    <button
-                                        type="button"
-                                        class="fb-row__trigger nb-ui-focus-ring-inset"
-                                        @click="emit('open-draft', draft.id)"
-                                    >
-                                        <span class="fb-row__title" :class="{'is-empty': draft.title.trim() === ''}" :title="draft.title.trim() || t.drafts.untitled">
-                                            {{ draft.title.trim() || t.drafts.untitled }}
-                                        </span>
-                                        <span class="fb-row__sub">{{ draftMetaText(draft) }}</span>
-                                    </button>
-                                    <div class="fb-row__tag-col">
-                                        <Badge v-if="draft.returnedReason !== null" tone="danger" variant="soft" size="sm">
-                                            {{ t.drafts.needsEditBadge }}
-                                        </Badge>
-                                        <Badge v-else-if="draft.owner === 'agent'" tone="neutral" variant="outline" size="sm">
-                                            {{ t.drafts.agentBadge }}
-                                        </Badge>
-                                    </div>
-                                    <div class="fb-row__menu-col">
-                                        <DropdownMenu :items="draftRowMenuItems" align="end" @select="(id: string) => onDraftRowMenuSelect(draft, id)">
-                                            <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="t.drafts.rowActions" />
-                                        </DropdownMenu>
-                                    </div>
-                                </li>
-                            </TransitionGroup>
-                        </section>
-                    </div>
+                    <ListGroup v-else :title="t.drafts.draftsHeading" data-drafts-section>
+                        <template #actions>
+                            <span v-if="userDraftsFull" class="fb-limit-note" data-drafts-limit>
+                                {{ t.drafts.limitReached }}
+                            </span>
+                            <Button
+                                size="xs"
+                                variant="secondary"
+                                icon-class="i-lucide-plus"
+                                :disabled="userDraftsFull"
+                                :title="userDraftsFull ? t.compose.userLimitShort : undefined"
+                                data-drafts-new
+                                @click="requestNewDraft"
+                            >{{ t.compose.newDraft }}</Button>
+                        </template>
+                        <TransitionGroup name="fb-row" tag="div">
+                            <ListRow
+                                v-for="draft in state.messages.drafts"
+                                :key="draft.id"
+                                interactive
+                                bleed
+                                divider
+                                :class="{'fb-row-highlight': highlightedId === draft.id}"
+                                :data-draft-id="draft.id"
+                                :data-draft-owner="draft.owner"
+                                :data-highlighted="highlightedId === draft.id ? '' : undefined"
+                                @activate="emit('open-draft', draft.id)"
+                            >
+                                <span
+                                    class="fb-row-title"
+                                    :class="{'is-empty': draft.title.trim() === ''}"
+                                    :title="draft.title.trim() || t.drafts.untitled"
+                                >{{ draft.title.trim() || t.drafts.untitled }}</span>
+                                <template #subtitle>
+                                    <Badge tone="neutral" variant="soft" size="sm">{{ t.categories[draft.category] }}</Badge>
+                                    <Badge v-if="draft.returnedReason !== null" tone="danger" variant="soft" size="sm">
+                                        {{ t.drafts.needsEditBadge }}
+                                    </Badge>
+                                    <span class="fb-draft-source" :class="{'is-agent': draft.owner === 'agent'}">
+                                        <span
+                                            v-if="draft.owner === 'agent' || draft.sourceSessionTitle !== null"
+                                            class="i-lucide-sparkles fb-draft-source__icon"
+                                            aria-hidden="true"
+                                        />
+                                        <span class="truncate">{{ draftSourceLabel(draft) }}</span>
+                                    </span>
+                                </template>
+                                <template #meta>{{ formatShortTimestamp(draft.updatedAt) }}</template>
+                                <template #actions>
+                                    <DropdownMenu :items="draftRowMenuItems" align="end" @select="(id: string) => onDraftRowMenuSelect(draft, id)">
+                                        <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="t.drafts.rowActions" />
+                                    </DropdownMenu>
+                                </template>
+                            </ListRow>
+                        </TransitionGroup>
+                    </ListGroup>
                 </div>
 
-                <!-- 已发送 -->
+                <!-- 已发送（顶部含正在发送分组） -->
                 <div
                     v-else-if="activeTab === 'sent'"
                     :id="`${baseId}-panel-sent`"
                     key="sent"
                     role="tabpanel"
                     :aria-labelledby="`${baseId}-tab-sent`"
-                    class="fb-pane"
+                    class="fb-pane fb-pane--list"
                     data-tab-panel="sent"
                 >
-                    <div v-if="state.messages.sent.length === 0" class="fb-center-state">
+                    <div v-if="state.messages.pending.length === 0 && orderedSent.length === 0" class="fb-center-state">
                         <EmptyState icon-class="i-lucide-send" :title="t.sent.emptyTitle">
                             <template #action>
                                 <Button variant="secondary" :disabled="userDraftsFull" @click="requestNewDraft">
@@ -840,33 +899,116 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
                             </template>
                         </EmptyState>
                     </div>
-                    <section v-else class="fb-group">
-                        <div class="fb-group__head">
-                            <h3 class="fb-group__title">{{ t.sent.heading }}</h3>
-                            <span class="fb-group__count">{{ state.messages.sent.length }} / {{ SENT_FEEDBACK_LIMIT }}</span>
-                        </div>
-                        <TransitionGroup name="fb-row" tag="ul" class="fb-rows">
-                            <li
-                                v-for="item in state.messages.sent"
-                                :key="item.messageId"
-                                class="fb-row fb-row--sent"
-                                :data-sent-id="item.messageId"
-                                :data-draft-ref="item.draftId"
-                                :data-highlighted="highlightedId === item.draftId || highlightedId === item.messageId ? '' : undefined"
-                            >
-                                <div class="fb-row__main">
-                                    <span class="fb-row__title" :title="item.title">{{ item.title }}</span>
-                                    <span class="fb-row__sub">{{ t.categories[item.category] }} · {{ item.draftId }}</span>
-                                </div>
-                                <span class="fb-row__date">{{ item.sentDate }}</span>
-                                <div class="fb-row__menu-col">
-                                    <DropdownMenu :items="sentRowMenuItems" align="end" @select="(id: string) => onSentRowMenuSelect(item.messageId, id)">
-                                        <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="t.sent.rowActions" />
-                                    </DropdownMenu>
-                                </div>
-                            </li>
-                        </TransitionGroup>
-                    </section>
+                    <div v-else class="fb-sent-stack">
+                        <Collapsible :open="state.messages.pending.length > 0">
+                            <div class="fb-pending-wrap">
+                                <ListGroup :title="t.sent.pendingHeading" data-pending-section>
+                                    <template v-if="pendingFull" #actions>
+                                        <span class="fb-limit-note" data-pending-limit>{{ t.sent.pendingLimitReached }}</span>
+                                    </template>
+                                    <!-- ListRow 没有行内展开槽，用外层条目包住 ListRow 与同级 Collapsible，并由外层画行间细线。 -->
+                                    <TransitionGroup name="fb-row" tag="div" class="fb-pending-box">
+                                        <div
+                                            v-for="item in state.messages.pending"
+                                            :key="item.messageId"
+                                            class="fb-pending-entry"
+                                            :class="{'fb-row-highlight': highlightedId === item.draftId || highlightedId === item.messageId}"
+                                            :data-pending-id="item.messageId"
+                                            :data-draft-ref="item.draftId"
+                                            :data-request-sent="item.requestSent ? 'true' : 'false'"
+                                            :data-highlighted="highlightedId === item.draftId || highlightedId === item.messageId ? '' : undefined"
+                                        >
+                                            <ListRow>
+                                                <span class="fb-row-title" :title="item.payload.title">{{ item.payload.title }}</span>
+                                                <template #subtitle>
+                                                    <Badge tone="neutral" variant="soft" size="sm">{{ t.categories[item.payload.category] }}</Badge>
+                                                    <span class="fb-pending-state">
+                                                        <span
+                                                            class="fb-pending-dot"
+                                                            :class="item.requestSent ? 'is-sent' : 'is-queued'"
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span>{{ item.requestSent ? t.sent.pendingSentMeta : t.sent.pendingUnsentMeta }}</span>
+                                                    </span>
+                                                </template>
+                                                <template #actions>
+                                                    <Button
+                                                        v-if="!item.requestSent"
+                                                        size="xs"
+                                                        variant="secondary"
+                                                        data-pending-cancel
+                                                        @click="emit('cancel-pending', item.messageId)"
+                                                    >{{ t.sent.cancelSend }}</Button>
+                                                    <Button
+                                                        v-else
+                                                        size="xs"
+                                                        variant="secondary"
+                                                        :aria-expanded="confirmAbandonId === item.messageId"
+                                                        data-pending-abandon
+                                                        @click="toggleAbandonConfirm(item.messageId)"
+                                                    >{{ t.sent.abandonSend }}</Button>
+                                                </template>
+                                            </ListRow>
+                                            <Collapsible v-if="item.requestSent" :open="confirmAbandonId === item.messageId">
+                                                <div class="fb-inline-confirm" data-pending-confirm>
+                                                    <span class="fb-inline-confirm__text">{{ t.sent.abandonInlinePrompt }}</span>
+                                                    <div class="fb-inline-confirm__actions">
+                                                        <Button
+                                                            size="xs"
+                                                            variant="ghost"
+                                                            data-pending-keep
+                                                            @click="confirmAbandonId = null"
+                                                        >{{ t.sent.abandonKeep }}</Button>
+                                                        <Button
+                                                            size="xs"
+                                                            variant="danger"
+                                                            data-pending-confirm-btn
+                                                            @click="confirmAbandonPending(item.messageId)"
+                                                        >{{ t.sent.abandonConfirm }}</Button>
+                                                    </div>
+                                                </div>
+                                            </Collapsible>
+                                        </div>
+                                    </TransitionGroup>
+                                </ListGroup>
+                            </div>
+                        </Collapsible>
+
+                        <ListGroup :title="t.sent.heading" data-sent-section>
+                            <template v-if="sentFull" #actions>
+                                <span class="fb-limit-note" data-sent-limit>{{ t.sent.limitReached }}</span>
+                            </template>
+                            <p v-if="orderedSent.length === 0" class="fb-inline-empty">{{ t.sent.emptyTitle }}</p>
+                            <TransitionGroup v-else name="fb-row" tag="div">
+                                <ListRow
+                                    v-for="item in orderedSent"
+                                    :key="item.messageId"
+                                    bleed
+                                    divider
+                                    :class="{'fb-row-highlight': highlightedId === item.draftId || highlightedId === item.messageId}"
+                                    :data-sent-id="item.messageId"
+                                    :data-draft-ref="item.draftId"
+                                    :data-highlighted="highlightedId === item.draftId || highlightedId === item.messageId ? '' : undefined"
+                                >
+                                    <span class="fb-row-title fb-row-title--archived" :title="item.title">{{ item.title }}</span>
+                                    <template #subtitle>
+                                        <span class="fb-sent-sub">
+                                            <Badge tone="neutral" variant="soft" size="sm" class="shrink-0">{{ t.categories[item.category] }}</Badge>
+                                            <span v-if="item.bodyPreview !== ''" class="fb-sent-preview" :title="item.bodyPreview">
+                                                {{ item.bodyPreview }}
+                                            </span>
+                                        </span>
+                                    </template>
+                                    <template #meta>{{ item.sentDate }}</template>
+                                    <template #actions>
+                                        <DropdownMenu :items="sentRowMenuItems" align="end" @select="(id: string) => onSentRowMenuSelect(item.messageId, id)">
+                                            <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="t.sent.rowActions" />
+                                        </DropdownMenu>
+                                    </template>
+                                </ListRow>
+                            </TransitionGroup>
+                        </ListGroup>
+                    </div>
                 </div>
 
                 <!-- Agent 遇到的问题 -->
@@ -876,7 +1018,7 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
                     key="issues"
                     role="tabpanel"
                     :aria-labelledby="`${baseId}-tab-issues`"
-                    class="fb-pane fb-issues"
+                    class="fb-pane fb-pane--list fb-issues"
                     data-tab-panel="issues"
                 >
                     <Transition name="fb-fade" mode="out-in">
@@ -886,58 +1028,59 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
                             class="fb-issues__prompt"
                             data-issues-prompt
                         >
-                            <div class="fb-issues__prompt-head">
-                                <p class="fb-issues__prompt-title">{{ t.issues.promptHeading }}</p>
+                            <p class="fb-issues__prompt-title">{{ t.issues.promptHeading }}</p>
+                            <p
+                                v-if="issuePrerequisite !== 'ok'"
+                                :id="`${baseId}-issues-reason`"
+                                class="fb-issues__reason"
+                                data-issues-prereq-reason
+                            >
+                                {{ t.issueReasons[issuePrerequisite] }}
+                            </p>
+                            <div class="fb-issues__prompt-actions">
+                                <div class="fb-issues__choices">
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        :disabled="issuePrerequisite !== 'ok'"
+                                        :aria-describedby="issuePrerequisite !== 'ok' ? `${baseId}-issues-reason` : undefined"
+                                        data-issues-choose-never
+                                        @click="emit('answer-issues', 'never')"
+                                    >{{ t.issues.neverSend }}</Button>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        :disabled="issuePrerequisite !== 'ok'"
+                                        :aria-describedby="issuePrerequisite !== 'ok' ? `${baseId}-issues-reason` : undefined"
+                                        data-issues-choose-auto
+                                        @click="emit('answer-issues', 'auto')"
+                                    >{{ t.issues.autoSend }}</Button>
+                                </div>
                                 <Button
-                                    class="fb-issues__prompt-clear"
+                                    v-if="state.issueReports.reports.length > 0"
+                                    class="fb-issues__clear"
                                     size="xs"
                                     variant="ghost"
-                                    :disabled="state.issueReports.reports.length === 0"
                                     data-issues-clear
                                     @click="requestClearIssues"
                                 >{{ t.issues.clearAll }}</Button>
-                            </div>
-                            <p class="fb-issues__prompt-sub">
-                                <Badge tone="neutral" variant="outline" size="sm" data-issues-setting-badge>
-                                    {{ t.issues.settingValues.unasked }}
-                                </Badge>
-                                <span>{{ issuePrerequisite !== "ok" ? t.issueReasons[issuePrerequisite] : t.issues.promptPendingCount(pendingIssueCount) }}</span>
-                            </p>
-                            <div class="fb-issues__prompt-actions">
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    :disabled="issuePrerequisite !== 'ok'"
-                                    data-issues-choose-never
-                                    @click="emit('answer-issues', 'never')"
-                                >{{ t.issues.neverSend }}</Button>
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    :disabled="issuePrerequisite !== 'ok'"
-                                    data-issues-choose-auto
-                                    @click="emit('answer-issues', 'auto')"
-                                >{{ t.issues.autoSend }}</Button>
                             </div>
                         </section>
 
                         <div v-else :key="state.issueReports.setting" class="fb-issues__toolbar" data-issues-toolbar>
                             <div class="fb-issues__setting">
-                                <span class="fb-issues__setting-label">{{ t.issues.settingLabel }}</span>
-                                <Badge
-                                    :tone="state.issueReports.setting === 'auto' ? 'success' : 'neutral'"
-                                    variant="soft"
-                                    size="sm"
-                                    data-issues-setting-badge
-                                >{{ t.issues.settingValues[state.issueReports.setting] }}</Badge>
+                                <span class="fb-issues__setting-text" data-issues-setting-label>
+                                    {{ t.issues.settingBanner[state.issueReports.setting] }}
+                                </span>
                                 <span v-if="issuePrerequisite !== 'ok'" class="fb-issues__reason" data-issues-prereq-reason>
                                     {{ t.issueReasons[issuePrerequisite] }}
                                 </span>
                             </div>
                             <Button
+                                v-if="state.issueReports.reports.length > 0"
                                 size="xs"
-                                variant="subtle"
-                                :disabled="state.issueReports.reports.length === 0"
+                                variant="ghost"
+                                class="fb-issues__clear"
                                 data-issues-clear
                                 @click="requestClearIssues"
                             >{{ t.issues.clearAll }}</Button>
@@ -947,52 +1090,81 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
                     <div v-if="orderedReports.length === 0" class="fb-center-state">
                         <EmptyState icon-class="i-lucide-flag" :title="t.issues.emptyTitle" />
                     </div>
-                    <TransitionGroup v-else name="fb-row" tag="ul" class="fb-issue-list">
-                        <li
-                            v-for="report in orderedReports"
-                            :key="report.reportId"
-                            class="fb-issue-item"
-                            :data-issue-id="report.reportId"
-                            :data-issue-status="report.status"
-                        >
-                            <div class="fb-issue-item__head">
-                                <div class="fb-issue-item__meta">
-                                    <code class="fb-issue-item__tool">{{ report.tool }}</code>
-                                    <span class="fb-issue-item__time">{{ formatTimestamp(report.recordedAt) }}</span>
-                                </div>
-                                <div class="fb-issue-item__status-col">
+                    <ListGroup v-else :title="t.issues.listHeading" data-issues-section>
+                        <TransitionGroup name="fb-row" tag="div">
+                            <ListRow
+                                v-for="report in orderedReports"
+                                :key="report.reportId"
+                                divider
+                                :data-issue-id="report.reportId"
+                                :data-issue-status="report.status"
+                            >
+                                <span class="fb-issue-head">
+                                    <code class="fb-issue-tool">{{ report.tool }}</code>
                                     <Badge :tone="issueStatusTone[report.status]" variant="soft" size="sm">
                                         {{ t.issues.statuses[report.status] }}
                                     </Badge>
-                                </div>
-                                <IconButton
-                                    size="xs"
-                                    variant="danger"
-                                    icon-class="i-lucide-trash-2"
-                                    :aria-label="t.issues.deleteOne"
-                                    data-issue-delete
-                                    @click="emit('delete-issue', report.reportId)"
-                                />
-                            </div>
-                            <p class="fb-issue-item__body" :class="{'is-empty': report.disabledReason === 'redact-failed'}">
-                                {{ report.disabledReason === "redact-failed" ? t.issues.redactFailed : report.issue }}
-                            </p>
-                            <p class="fb-issue-item__env">{{ formatEnvSummary(report) }}</p>
-                        </li>
-                    </TransitionGroup>
+                                </span>
+                                <template #subtitle>
+                                    <span class="fb-issue-detail">
+                                        <span class="fb-issue-message" :class="{'is-empty': report.disabledReason === 'redact-failed'}">
+                                            <template v-if="report.disabledReason === 'redact-failed'">
+                                                {{ t.issues.redactFailed }}
+                                            </template>
+                                            <template v-else>
+                                                <template v-for="(seg, index) in splitIssueSegments(report.issue)" :key="index">
+                                                    <code v-if="seg.code" class="fb-inline-code">{{ seg.text }}</code>
+                                                    <template v-else>{{ seg.text }}</template>
+                                                </template>
+                                            </template>
+                                        </span>
+                                        <span class="fb-issue-env">{{ formatEnvSummary(report) }}</span>
+                                    </span>
+                                </template>
+                                <template #meta>{{ formatShortTimestamp(report.recordedAt) }}</template>
+                                <template #actions>
+                                    <Button
+                                        size="xs"
+                                        variant="ghost"
+                                        class="fb-danger-ghost"
+                                        :aria-label="t.issues.deleteOne"
+                                        data-issue-delete
+                                        @click="emit('delete-issue', report.reportId)"
+                                    >{{ t.issues.deleteShort }}</Button>
+                                </template>
+                            </ListRow>
+                        </TransitionGroup>
+                    </ListGroup>
                 </div>
             </Transition>
         </div>
 
+        <template #footer-leading="{fillsRow}">
+            <Button
+                v-if="activeTab === 'compose' && composeStep === 'preview' && activeDraft !== null"
+                variant="secondary"
+                :class="fillsRow ? 'flex-1' : ''"
+                :disabled="submitting"
+                data-feedback-back
+                @click="emit('leave-preview')"
+            >{{ t.preview.back }}</Button>
+        </template>
+
         <template #status>
-            <span v-if="activeTab === 'compose' && composeStep === 'edit' && userDraftsFull" class="fb-footer-hint">
-                {{ t.compose.userLimitShort }}
-            </span>
+            <Transition name="fb-fade" mode="out-in">
+                <span
+                    v-if="activeTab === 'compose' && composeStep === 'edit' && activeDraft !== null"
+                    :key="savingState"
+                    data-feedback-autosave
+                >{{ savingState === "saving" ? t.compose.saving : t.compose.saved }}</span>
+            </Transition>
         </template>
 
         <template #footer="{cancel, fillsRow}">
             <template v-if="activeTab === 'compose' && composeStep === 'edit' && activeDraft !== null">
-                <Button variant="secondary" :class="fillsRow ? 'flex-1' : ''" @click="cancel">{{ t.compose.close }}</Button>
+                <Button :variant="fillsRow ? 'secondary' : 'ghost'" :class="fillsRow ? 'flex-1' : ''" @click="cancel">
+                    {{ t.compose.close }}
+                </Button>
                 <Button
                     variant="primary"
                     :class="fillsRow ? 'flex-1' : ''"
@@ -1003,13 +1175,6 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
             </template>
             <template v-else-if="activeTab === 'compose' && composeStep === 'preview' && activeDraft !== null">
                 <Button
-                    variant="secondary"
-                    :class="fillsRow ? 'flex-1' : ''"
-                    :disabled="submitting"
-                    data-feedback-back
-                    @click="emit('leave-preview')"
-                >{{ t.preview.back }}</Button>
-                <Button
                     variant="primary"
                     :class="fillsRow ? 'flex-1' : ''"
                     :disabled="sendDisabled"
@@ -1018,23 +1183,6 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
                     @click="emit('send-draft')"
                 >{{ t.preview.send }}</Button>
             </template>
-            <template v-else-if="activeTab === 'compose' && composeStep === 'result-recorded'">
-                <Button variant="secondary" :class="fillsRow ? 'flex-1' : ''" data-feedback-view-sent @click="selectTab('sent')">
-                    {{ t.result.viewSent }}
-                </Button>
-                <Button variant="primary" :class="fillsRow ? 'flex-1' : ''" data-feedback-done @click="open = false">
-                    {{ t.result.done }}
-                </Button>
-            </template>
-            <template v-else-if="activeTab === 'compose' && composeStep === 'result-uncertain'">
-                <Button variant="secondary" :class="fillsRow ? 'flex-1' : ''" data-feedback-view-pending @click="selectTab('drafts')">
-                    {{ t.result.viewPending }}
-                </Button>
-                <Button variant="primary" :class="fillsRow ? 'flex-1' : ''" data-feedback-done @click="open = false">
-                    {{ t.result.done }}
-                </Button>
-            </template>
-            <Button v-else variant="secondary" :class="fillsRow ? 'flex-1' : ''" @click="cancel">{{ t.compose.close }}</Button>
         </template>
     </FloatingWindow>
 
@@ -1052,491 +1200,429 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
 
 <style scoped>
 :global(.fb-win-surface) {
-    --fb-col-badge: 72px;
-    --fb-col-action: 84px;
-    --fb-col-tag: 68px;
+    --fb-pad-x: 20px;
+    --nb-dialog-pad-inline: var(--fb-pad-x);
+    container-type: inline-size;
+}
+
+:global(.fb-win-header) {
+    background: var(--strip-surface);
 }
 
 :global(.fb-win-body) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    min-height: 0;
-}
-
-.fb-win__header-note {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    white-space: nowrap;
 }
 
 .fb-win__tabs {
     flex-shrink: 0;
-    padding-inline: var(--panel-p);
+    padding-inline: var(--fb-pad-x);
+    background: var(--strip-surface);
+    border-bottom: var(--border-w) solid var(--divider);
+    transition: box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.fb-win__tabs.is-scrolled {
+    box-shadow: 0 1px 0 var(--divider);
 }
 
 .fb-win__scroll {
-    flex: 1 1 auto;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     min-height: 0;
     overflow-y: auto;
-    padding: var(--space-4) var(--panel-p) var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
     outline: none;
 }
 
 .fb-pane {
     display: flex;
+    flex: 1 0 auto;
     flex-direction: column;
-    min-height: 100%;
+    min-width: 0;
+}
+
+.fb-pane--list {
+    padding: var(--space-6) var(--fb-pad-x) var(--space-7);
 }
 
 .fb-center-state {
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     align-items: center;
     justify-content: center;
-    min-height: 320px;
+    padding: var(--space-7) var(--fb-pad-x);
 }
 
+/* ---- 写反馈：信笺 ---- */
 .fb-compose {
     display: flex;
+    flex: 1 0 auto;
     flex-direction: column;
-    gap: var(--space-4);
+    min-height: 100%;
+    padding: var(--space-5) var(--fb-pad-x) var(--space-3);
 }
 
-.fb-compose__meta {
+.fb-compose__top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-2);
-    min-height: 28px;
+    gap: var(--space-3) var(--space-4);
+    min-height: var(--control-h-sm);
+    margin-bottom: var(--space-5);
 }
 
-.fb-compose__status {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-width: 0;
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    line-height: var(--leading-ui);
-}
-
-.fb-compose__status.is-muted {
-    color: var(--text-muted);
-}
-
-.fb-compose__status.is-accent {
-    color: var(--accent-text);
-}
-
-.fb-compose__status.is-danger {
-    color: var(--status-danger);
-}
-
-.fb-compose__status-icon {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-}
-
-.fb-compose__meta-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    flex-shrink: 0;
-}
-
-.fb-compose__fields {
+.fb-compose__title-row {
     display: flex;
+    align-items: center;
+    gap: var(--space-5);
+    padding-bottom: var(--space-4);
+    border-bottom: var(--border-w) solid var(--divider);
+}
+
+.fb-compose__title-field {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-tight);
+}
+
+.fb-compose__body-field {
+    display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
-    gap: var(--space-4);
+    min-height: 88px;
+    padding-top: var(--space-4);
+}
+
+.fb-compose__textarea {
+    flex: 1 1 auto;
+    min-height: 76px;
+}
+
+.fb-compose__body-foot {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: flex-end;
+    align-items: center;
+    height: 16px;
 }
 
 .fb-counter {
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
     color: var(--text-muted);
-    transition: color var(--motion-fast) var(--ease-layout);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
 }
 
 .fb-counter.is-over {
     color: var(--status-danger);
+    font-weight: var(--weight-medium);
 }
 
-.fb-env-inline {
-    padding-top: var(--space-1);
+.fb-compose__extras {
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: var(--border-w) solid var(--divider);
 }
 
+.fb-compose__env-row {
+    padding-left: calc(var(--fb-label-w, 3.75rem) + var(--space-4));
+}
+
+@container (max-width: 390px) {
+    .fb-compose__title-field {
+        font-size: var(--text-md);
+    }
+
+    .fb-compose__env-row {
+        padding-left: 0;
+    }
+}
+
+/* ---- 发送前确认：清样 ---- */
 .fb-preview {
     display: flex;
     flex-direction: column;
+    gap: var(--space-5);
+    padding: var(--space-6) var(--fb-pad-x) var(--space-6);
+}
+
+.fb-proof {
+    min-width: 0;
+    overflow: hidden;
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--control-surface);
+}
+
+.fb-proof__summary {
+    padding: var(--space-5) var(--space-6);
+}
+
+.fb-proof__env {
+    padding: var(--space-5) var(--space-6);
+    border-top: var(--border-w) solid var(--divider);
+    background: var(--strip-surface);
+}
+
+.fb-proof__env-list {
+    padding-top: var(--space-4);
+    padding-left: 24px;
+}
+
+@container (max-width: 390px) {
+    .fb-proof__env-list {
+        padding-left: 0;
+    }
+}
+
+.fb-preview__destination {
+    display: flex;
+    align-items: flex-start;
     gap: var(--space-3);
-}
-
-.fb-preview__block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-}
-
-.fb-preview__label {
     margin: 0;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    padding-inline: var(--space-1);
     color: var(--text-muted);
-}
-
-.fb-preview__meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-5);
-    margin: 0;
-    padding: 8px var(--space-3);
-    border-radius: var(--radius-panel);
-    background: var(--bg-subtle);
     font-size: var(--text-xs);
-    line-height: 1.45;
+    line-height: var(--leading-ui);
 }
 
-.fb-preview__meta-item {
-    display: inline-flex;
-    align-items: baseline;
-    gap: var(--space-2);
-    min-width: 0;
-}
-
-.fb-preview__meta-item dt {
-    color: var(--text-muted);
+.fb-preview__destination-icon {
     flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
 }
 
-.fb-preview__meta-item dd {
-    margin: 0;
-    min-width: 0;
-    font-weight: var(--weight-medium);
-    overflow-wrap: anywhere;
-}
-
-.fb-preview__meta-item dd.is-empty {
-    font-weight: var(--weight-normal);
-    color: var(--text-muted);
-}
-
-.fb-preview__env {
-    padding: 8px var(--space-3);
-    border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-panel);
-}
-
-.fb-preview__env-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(13.5em, 1fr));
-    gap: var(--space-1) var(--space-5);
-    margin: 0;
-    padding-top: var(--space-2);
-    padding-left: calc(18px + var(--space-2));
-    font-size: var(--text-xs);
-}
-
-.fb-preview__env-grid > div {
-    display: flex;
-    gap: var(--space-3);
-    min-width: 0;
-}
-
-.fb-preview__env-grid dt {
-    flex-shrink: 0;
-    min-width: 4.5em;
-    color: var(--text-muted);
-}
-
-.fb-preview__env-grid dd {
-    margin: 0;
-    min-width: 0;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-}
-
-.fb-preview__notice {
-    max-width: 44em;
-    margin: 0;
-    font-size: var(--text-2xs);
-    line-height: 1.45;
-    color: var(--text-secondary);
-}
-
-.fb-preview__raw :deep(.nb-code-block) {
-    font-size: var(--text-2xs);
-}
-
-.fb-preview__raw :deep(.nb-code-block__scroll) {
-    max-height: 240px;
-}
-
-.fb-preview__gate {
-    min-height: 24px;
-    display: flex;
-    align-items: center;
-}
-
-.fb-preview__gate-inner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-2);
-    font-size: var(--text-xs);
-    line-height: 1.4;
-}
-
-.fb-preview__gate-inner.is-warning {
-    color: color-mix(in srgb, var(--status-warning) 65%, var(--text-main));
-}
-
-.fb-preview__gate-inner.is-danger {
-    color: var(--status-danger);
-}
-
-.fb-preview__gate-text {
-    min-width: 0;
-}
-
+/* ---- 发送结果 ---- */
 .fb-result {
     display: flex;
     flex-direction: column;
     align-items: center;
-    max-width: 34em;
+    max-width: 340px;
     text-align: center;
 }
 
-.fb-result__stamp {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    margin-bottom: var(--space-4);
-    border-radius: 50%;
+.fb-result__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: var(--space-5);
+    font-size: 36px;
 }
 
-.fb-result__stamp > span {
-    width: 22px;
-    height: 22px;
+.fb-result__icon.is-recorded {
+    color: var(--accent-text);
 }
 
-.fb-result__stamp.is-success {
-    background: color-mix(in srgb, var(--status-success) 14%, transparent);
-    color: var(--status-success);
-}
-
-.fb-result__stamp.is-warning {
-    background: color-mix(in srgb, var(--status-warning) 16%, transparent);
+.fb-result__icon.is-uncertain {
     color: var(--status-warning);
 }
 
-.fb-result h2 {
+.fb-result__title {
     margin: 0;
-    font-size: var(--text-sm);
+    color: var(--text-main);
+    font-size: var(--text-lg);
     font-weight: var(--weight-strong);
+    line-height: var(--leading-tight);
 }
 
-.fb-result p {
-    margin: var(--space-1) 0 0;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
+.fb-result__sub {
+    margin: var(--space-3) 0 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
     overflow-wrap: anywhere;
 }
 
-.fb-list-groups {
+.fb-result__actions {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-4);
+    margin-top: var(--space-7);
 }
 
-.fb-group--pending {
-    padding-bottom: var(--space-5);
+/* ---- 列表通用 ---- */
+.fb-limit-note {
+    color: var(--status-danger);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
-.fb-group__head {
-    display: flex;
+.fb-row-title {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fb-row-title.is-empty {
+    color: var(--text-muted);
+    font-weight: var(--weight-normal);
+}
+
+.fb-row-title--archived {
+    font-weight: var(--weight-normal);
+}
+
+.fb-row-highlight {
+    background: color-mix(in srgb, var(--accent-main) 8%, transparent);
+}
+
+.fb-draft-source {
+    display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    min-height: 28px;
-    padding-bottom: var(--space-2);
-    border-bottom: var(--border-w) solid var(--divider);
+    min-width: 0;
+    color: var(--text-muted);
 }
 
-.fb-group__title {
-    margin: 0;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
+.fb-draft-source.is-agent {
     color: var(--text-secondary);
 }
 
-.fb-group__count {
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
+.fb-draft-source__icon {
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    color: var(--accent-text);
 }
 
-.fb-group__head-action {
-    margin-left: auto;
+/* ---- 已发送与正在发送 ---- */
+.fb-sent-stack {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
 }
 
-.fb-rows {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+.fb-pending-wrap {
+    padding-bottom: var(--space-7);
 }
 
-.fb-row {
-    display: grid;
-    align-items: center;
-    gap: var(--space-2);
-    height: 58px;
+.fb-pending-box {
+    overflow: hidden;
+    padding-inline: var(--space-5);
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--strip-surface);
+}
+
+.fb-pending-entry:not(:last-child) {
     border-bottom: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-control);
-    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-.fb-row[data-highlighted] {
-    background: var(--overlay-item-active);
-}
-
-.fb-row--pending {
-    grid-template-columns: minmax(0, 1fr) var(--fb-col-badge) var(--fb-col-action);
-    padding-inline: var(--space-1);
-}
-
-.fb-row--draft {
-    grid-template-columns: minmax(0, 1fr) var(--fb-col-tag) 28px;
-    padding-right: var(--space-1);
-}
-
-.fb-row--draft:hover {
-    background: var(--overlay-item-active);
-}
-
-.fb-row--sent {
-    grid-template-columns: minmax(0, 1fr) 84px 28px;
-    padding-inline: var(--space-1);
-}
-
-.fb-row__trigger {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    min-width: 0;
-    height: 100%;
-    padding: 0 var(--space-1);
-    border: 0;
-    border-radius: var(--radius-control);
-    background: transparent;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
-.fb-row__main {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    min-width: 0;
-}
-
-.fb-row__title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    line-height: 1.4;
-}
-
-.fb-row__title.is-empty {
-    font-weight: var(--weight-normal);
-    color: var(--text-muted);
-}
-
-.fb-row__sub {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.4;
-    color: var(--text-muted);
-}
-
-.fb-row__badge-col,
-.fb-row__tag-col,
-.fb-row__action-col,
-.fb-row__menu-col {
-    display: flex;
+.fb-pending-state {
+    display: inline-flex;
     align-items: center;
-    justify-content: flex-end;
-    min-width: 0;
+    gap: var(--space-3);
+    color: var(--text-secondary);
 }
 
-.fb-row__date {
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
-    text-align: right;
-    white-space: nowrap;
+.fb-pending-dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
 }
 
-.fb-issues {
-    gap: var(--space-4);
+.fb-pending-dot.is-sent {
+    background: var(--accent-main);
 }
 
-.fb-issues__prompt {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-panel);
-    background: var(--bg-subtle);
+.fb-pending-dot.is-queued {
+    border: 1.5px solid var(--text-muted);
 }
 
-.fb-issues__prompt-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-2);
-}
-
-.fb-issues__prompt-title {
-    max-width: 34em;
-    margin: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    line-height: 1.5;
-}
-
-.fb-issues__prompt-sub {
+.fb-inline-confirm {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
-    max-width: 36em;
-    margin: 0;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-4) 0 var(--space-5);
+    border-top: var(--border-w) solid var(--divider);
+}
+
+.fb-inline-confirm__text {
+    color: var(--status-danger);
     font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.5;
-    color: var(--text-secondary);
+    line-height: var(--leading-ui);
+}
+
+.fb-inline-confirm__actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-3);
+    margin-left: auto;
+}
+
+.fb-sent-sub {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    width: 100%;
+    min-width: 0;
+}
+
+.fb-sent-preview {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fb-inline-empty {
+    margin: 0;
+    padding: var(--space-7) 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+}
+
+/* ---- Agent 遇到的问题 ---- */
+.fb-issues {
+    gap: var(--space-6);
+}
+
+.fb-issues__prompt {
+    padding: var(--space-5) var(--space-6);
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--strip-surface);
+}
+
+.fb-issues__prompt-title {
+    margin: 0;
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
 }
 
 .fb-issues__prompt-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
-    padding-top: var(--space-1);
+    gap: var(--space-3) var(--space-4);
+    margin-top: var(--space-5);
 }
 
-.fb-issues__prompt-clear {
-    flex-shrink: 0;
+.fb-issues__choices {
+    display: grid;
+    grid-auto-columns: minmax(max-content, 1fr);
+    grid-auto-flow: column;
+    gap: var(--space-3);
 }
 
 .fb-issues__toolbar {
@@ -1544,108 +1630,111 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-2);
-    min-height: 32px;
-    padding-bottom: var(--space-2);
-    border-bottom: var(--border-w) solid var(--divider);
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-4) var(--space-6);
+    border: var(--border-w) solid var(--border-color);
+    border-radius: var(--radius-control);
+    background: var(--strip-surface);
 }
 
 .fb-issues__setting {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
+    align-items: baseline;
+    gap: var(--space-2) var(--space-4);
     min-width: 0;
 }
 
-.fb-issues__setting-label {
+.fb-issues__setting-text {
+    color: var(--text-secondary);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
-    color: var(--text-secondary);
 }
 
 .fb-issues__reason {
-    font-size: var(--text-xs);
+    margin: var(--space-2) 0 0;
     color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
 }
 
-.fb-issue-list {
+.fb-issues__toolbar .fb-issues__reason {
     margin: 0;
-    padding: 0;
-    list-style: none;
 }
 
-.fb-issue-item {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: var(--space-3) 0;
-    border-bottom: var(--border-w) solid var(--divider);
+.fb-issues__clear,
+.fb-danger-ghost {
+    color: var(--status-danger);
 }
 
-.fb-issue-item__head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 82px 28px;
-    align-items: center;
-    gap: var(--space-2);
+.fb-issues__clear {
+    margin-left: auto;
 }
 
-.fb-issue-item__meta {
-    display: flex;
+.fb-issue-head {
+    display: inline-flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px var(--space-2);
-    min-width: 0;
+    align-items: center;
+    gap: var(--space-3);
 }
 
-.fb-issue-item__tool {
+.fb-issue-tool {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
-    color: var(--text-main);
     overflow-wrap: anywhere;
 }
 
-.fb-issue-item__time {
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
-    white-space: nowrap;
-}
-
-.fb-issue-item__status-col {
+.fb-issue-detail {
     display: flex;
-    justify-content: flex-end;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 100%;
+    min-width: 0;
 }
 
-.fb-issue-item__body {
-    max-width: 34em;
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: 1.5;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+.fb-issue-message {
     color: var(--text-main);
-}
-
-.fb-issue-item__body.is-empty {
-    color: var(--text-muted);
-}
-
-.fb-issue-item__env {
-    margin: 0;
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.4;
-    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
     overflow-wrap: anywhere;
 }
 
-.fb-footer-hint {
-    font-size: var(--text-xs);
+.fb-issue-message.is-empty {
     color: var(--text-muted);
 }
 
+.fb-inline-code {
+    padding: 0 var(--space-2);
+    border-radius: var(--space-2);
+    background: var(--strip-surface);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+}
+
+.fb-issue-env {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+@container (max-width: 390px) {
+    .fb-row-title {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+    }
+
+    .fb-issues__choices {
+        display: flex;
+        flex: 1 0 100%;
+        flex-wrap: wrap;
+    }
+}
+
+/* ---- 过渡 ---- */
 .fb-fade-enter-active,
 .fb-fade-leave-active {
     transition: opacity var(--motion-fast) var(--ease-layout);
@@ -1660,9 +1749,7 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
 .fb-step-forward-leave-active,
 .fb-step-back-enter-active,
 .fb-step-back-leave-active {
-    transition:
-        opacity var(--motion-fast) var(--ease-layout),
-        transform var(--motion-fast) var(--ease-layout);
+    transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
 }
 
 .fb-step-forward-enter-from,
@@ -1679,40 +1766,23 @@ function formatEnvSummary(report: FeedbackStoreState["issueReports"]["reports"][
 
 .fb-row-enter-active,
 .fb-row-leave-active {
-    transition: opacity var(--motion-fast) var(--ease-layout);
+    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
 }
 
 .fb-row-enter-from,
 .fb-row-leave-to {
     opacity: 0;
-}
-
-.fb-row-move {
-    transition: transform var(--motion-move) var(--ease-layout);
+    transform: translateY(-4px);
 }
 
 @media (prefers-reduced-motion: reduce) {
     .fb-step-forward-enter-from,
     .fb-step-forward-leave-to,
     .fb-step-back-enter-from,
-    .fb-step-back-leave-to {
+    .fb-step-back-leave-to,
+    .fb-row-enter-from,
+    .fb-row-leave-to {
         transform: none;
-    }
-}
-
-@media (max-width: 440px) {
-    :global(.fb-win-surface) {
-        --fb-col-badge: 64px;
-        --fb-col-action: 82px;
-        --fb-col-tag: 64px;
-    }
-
-    .fb-preview__row {
-        grid-template-columns: minmax(0, 76px) minmax(0, 1fr);
-    }
-
-    .fb-row--sent {
-        grid-template-columns: minmax(0, 1fr) 74px 28px;
     }
 }
 </style>

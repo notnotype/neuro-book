@@ -27,12 +27,10 @@ export interface PrototypeCopy {
     readonly categories: Record<FeedbackCategory, string>;
     readonly compose: {
         readonly newDraft: string;
-        readonly moreActions: string;
-        readonly deleteDraft: string;
         readonly reloadDraft: string;
-        readonly savedVersion: (version: number) => string;
-        readonly agentUnclaimed: (version: number) => string;
-        readonly claimedNotice: (version: number) => string;
+        readonly aiDrafted: string;
+        readonly saving: string;
+        readonly saved: string;
         readonly conflictNotice: string;
         readonly returnedInvalid: string;
         readonly returnedTooLarge: string;
@@ -55,10 +53,9 @@ export interface PrototypeCopy {
         readonly next: string;
     };
     readonly preview: {
-        readonly stepTag: string;
         readonly summaryHeading: string;
         readonly emptyContact: string;
-        readonly notice: string;
+        readonly destination: string;
         readonly includeEnv: string;
         readonly rawHeading: string;
         readonly versionChanged: string;
@@ -75,15 +72,8 @@ export interface PrototypeCopy {
         readonly done: string;
     };
     readonly drafts: {
-        readonly pendingHeading: string;
-        readonly pendingBadge: string;
-        readonly pendingSentMeta: string;
-        readonly pendingUnsentMeta: string;
-        readonly cancelSend: string;
-        readonly abandonSend: string;
         readonly draftsHeading: string;
         readonly untitled: string;
-        readonly agentBadge: string;
         readonly needsEditBadge: string;
         readonly deletedSession: string;
         readonly ownerUser: string;
@@ -92,23 +82,33 @@ export interface PrototypeCopy {
         readonly rowActions: string;
         readonly emptyTitle: string;
         readonly emptyAction: string;
-        readonly countSummary: (userCount: number, agentCount: number) => string;
+        readonly limitReached: string;
     };
     readonly sent: {
+        readonly pendingHeading: string;
+        readonly pendingLimitReached: string;
+        readonly pendingSentMeta: string;
+        readonly pendingUnsentMeta: string;
+        readonly cancelSend: string;
+        readonly abandonSend: string;
+        readonly abandonInlinePrompt: string;
+        readonly abandonKeep: string;
+        readonly abandonConfirm: string;
         readonly heading: string;
+        readonly limitReached: string;
         readonly deleteLocal: string;
         readonly rowActions: string;
         readonly emptyTitle: string;
         readonly emptyAction: string;
     };
     readonly issues: {
+        readonly listHeading: string;
         readonly promptHeading: string;
-        readonly promptPendingCount: (count: number) => string;
         readonly autoSend: string;
         readonly neverSend: string;
-        readonly settingLabel: string;
-        readonly settingValues: Record<IssueReportSetting, string>;
+        readonly settingBanner: Record<Exclude<IssueReportSetting, "unasked">, string>;
         readonly clearAll: string;
+        readonly deleteShort: string;
         readonly deleteOne: string;
         readonly redactFailed: string;
         readonly emptyTitle: string;
@@ -116,9 +116,6 @@ export interface PrototypeCopy {
     };
     readonly confirms: {
         readonly cancel: string;
-        readonly abandonTitle: string;
-        readonly abandonDescription: string;
-        readonly abandonConfirm: string;
         readonly deleteDraftTitle: string;
         readonly deleteDraftDescription: string;
         readonly deleteDraftConfirm: string;
@@ -148,6 +145,7 @@ export interface PrototypeCopy {
     readonly validation: (field: DraftFieldName, issue: FieldValidationIssue) => string;
     readonly settings: {
         readonly issuesGroup: string;
+        readonly issueRowTitle: string;
         readonly invitesGroup: string;
         readonly surveysGroup: string;
         readonly surveyMeta: (count: number, month: number, day: number) => string;
@@ -199,15 +197,13 @@ const ZH: PrototypeCopy = {
     },
     compose: {
         newDraft: "新建反馈",
-        moreActions: "更多草稿操作",
-        deleteDraft: "删除草稿",
         reloadDraft: "重新载入",
-        savedVersion: (version) => `已自动保存 · v${version}`,
-        agentUnclaimed: (version) => `Agent 草稿 · 输入后归你 · v${version}`,
-        claimedNotice: (version) => `已归你编辑 · v${version}`,
+        aiDrafted: "AI 助手起草",
+        saving: "保存中…",
+        saved: "已自动保存",
         conflictNotice: "这份草稿在别处改过",
         returnedInvalid: "发送失败，可以修改后再发",
-        returnedTooLarge: "发送失败，内容超出大小上限，可以修改后再发",
+        returnedTooLarge: "内容超出大小上限，可以修改后再发",
         categoryLabel: "类别",
         titleLabel: "标题",
         titlePlaceholder: "一句话概括问题或建议",
@@ -227,15 +223,14 @@ const ZH: PrototypeCopy = {
         next: "下一步",
     },
     preview: {
-        stepTag: "发送前确认",
-        summaryHeading: "反馈内容",
+        summaryHeading: "将要发送的反馈",
         emptyContact: "未留",
-        notice: "不要写姓名等能认出身份的信息，除非自己愿意。留了联系方式时，开发者可以按它找到并删除这份反馈。",
+        destination: "发给 NeuroBook 官方站，服务器在美国洛杉矶。",
         includeEnv: "附上应用版本与环境",
         rawHeading: "将要发送的原文",
         versionChanged: "草稿有改动，请再看一遍",
-        pendingFull: "待发送已有 5 份，请先取消或放弃其中一份",
-        viewPending: "查看待发送",
+        pendingFull: "待发送已满 5 份，送出或清理后再发",
+        viewPending: "查看正在发送",
         back: "上一步",
         send: "发送",
     },
@@ -243,19 +238,12 @@ const ZH: PrototypeCopy = {
         recorded: "已发送，谢谢",
         uncertain: "已保存，稍后自动发送",
         viewSent: "查看已发送",
-        viewPending: "查看待发送",
+        viewPending: "查看正在发送",
         done: "完成",
     },
     drafts: {
-        pendingHeading: "待发送",
-        pendingBadge: "待发送",
-        pendingSentMeta: "请求已发出，等待确认",
-        pendingUnsentMeta: "尚未发出请求",
-        cancelSend: "取消发送",
-        abandonSend: "放弃发送",
         draftsHeading: "草稿",
         untitled: "无标题草稿",
-        agentBadge: "Agent",
         needsEditBadge: "需修改",
         deletedSession: "来自一次已删除的对话",
         ownerUser: "我的草稿",
@@ -264,27 +252,36 @@ const ZH: PrototypeCopy = {
         rowActions: "草稿操作",
         emptyTitle: "还没有草稿",
         emptyAction: "新建反馈",
-        countSummary: (userCount, agentCount) => (agentCount > 0 ? `我的 ${userCount} / 20 · Agent ${agentCount} / 10` : `我的 ${userCount} / 20`),
+        limitReached: "已满 20 份",
     },
     sent: {
+        pendingHeading: "正在发送",
+        pendingLimitReached: "已满 5 份",
+        pendingSentMeta: "请求已发出过",
+        pendingUnsentMeta: "还没发出过",
+        cancelSend: "取消发送",
+        abandonSend: "放弃发送",
+        abandonInlinePrompt: "开发者可能已经收到，确定放弃发送？",
+        abandonKeep: "保留",
+        abandonConfirm: "确认放弃",
         heading: "已发送",
+        limitReached: "已满 50 份",
         deleteLocal: "从本机删除",
         rowActions: "已发送操作",
         emptyTitle: "还没有已发送的反馈",
         emptyAction: "新建反馈",
     },
     issues: {
+        listHeading: "问题记录",
         promptHeading: "选了自动发送，下面这些和以后的都会发出",
-        promptPendingCount: (count) => `当前有 ${count} 份待发送，不包含账号、设备或安装标识。`,
         autoSend: "自动发送",
         neverSend: "不发送",
-        settingLabel: "发送设置",
-        settingValues: {
-            unasked: "未选择",
-            auto: "自动发送",
-            never: "不发送",
+        settingBanner: {
+            auto: "已选择自动发送",
+            never: "已选择不发送",
         },
         clearAll: "全部清空",
+        deleteShort: "删除",
         deleteOne: "删除这份报告",
         redactFailed: "脱敏失败，未保存原文",
         emptyTitle: "还没有问题报告",
@@ -297,9 +294,6 @@ const ZH: PrototypeCopy = {
     },
     confirms: {
         cancel: "取消",
-        abandonTitle: "放弃发送这份反馈？",
-        abandonDescription: "开发者可能已经收到这一份。放弃后不再重发，也不会回到草稿。",
-        abandonConfirm: "放弃发送",
         deleteDraftTitle: "删除这份草稿？",
         deleteDraftDescription: "删除后无法恢复。",
         deleteDraftConfirm: "删除草稿",
@@ -347,6 +341,7 @@ const ZH: PrototypeCopy = {
     },
     settings: {
         issuesGroup: "Agent 遇到的问题",
+        issueRowTitle: "把 Agent 遇到的问题发给开发者",
         invitesGroup: "邀请",
         surveysGroup: "当前问卷",
         surveyMeta: (count, month, day) => `${count} 道题，${month} 月 ${day} 日截止`,
@@ -406,15 +401,13 @@ const EN: PrototypeCopy = {
     },
     compose: {
         newDraft: "New draft",
-        moreActions: "More draft actions",
-        deleteDraft: "Delete draft",
         reloadDraft: "Reload",
-        savedVersion: (version) => `Saved · v${version}`,
-        agentUnclaimed: (version) => `Agent draft · edits claim it · v${version}`,
-        claimedNotice: (version) => `Moved to your drafts · v${version}`,
+        aiDrafted: "AI drafted",
+        saving: "Saving…",
+        saved: "Saved",
         conflictNotice: "This draft was changed elsewhere",
         returnedInvalid: "Sending failed. Edit and try again",
-        returnedTooLarge: "Feedback exceeds the size limit. Edit and try again",
+        returnedTooLarge: "Exceeds the size limit. Edit and try again",
         categoryLabel: "Category",
         titleLabel: "Title",
         titlePlaceholder: "Short summary of the bug or idea",
@@ -434,15 +427,14 @@ const EN: PrototypeCopy = {
         next: "Next",
     },
     preview: {
-        stepTag: "Review before sending",
-        summaryHeading: "Summary",
+        summaryHeading: "Feedback to be sent",
         emptyContact: "None",
-        notice: "Avoid names or details that identify you unless you choose to share them. If you leave contact info, developers can use it to find and delete this feedback.",
+        destination: "Sent to the NeuroBook website, hosted in Los Angeles, USA.",
         includeEnv: "Include app version and environment",
-        rawHeading: "JSON to be sent",
-        versionChanged: "Draft changed. Review it again before sending",
-        pendingFull: "5 items are waiting to send. Cancel or discard one first",
-        viewPending: "View waiting",
+        rawHeading: "Text to be sent",
+        versionChanged: "Draft changed. Review it again",
+        pendingFull: "5 sending slots full. Remove one first",
+        viewPending: "View sending",
         back: "Back",
         send: "Send",
     },
@@ -450,19 +442,12 @@ const EN: PrototypeCopy = {
         recorded: "Sent, thank you",
         uncertain: "Saved; it will be sent automatically later",
         viewSent: "View sent",
-        viewPending: "View waiting",
+        viewPending: "View sending",
         done: "Done",
     },
     drafts: {
-        pendingHeading: "Waiting to send",
-        pendingBadge: "Waiting",
-        pendingSentMeta: "Request sent, awaiting reply",
-        pendingUnsentMeta: "Not sent yet",
-        cancelSend: "Cancel send",
-        abandonSend: "Discard",
         draftsHeading: "Drafts",
         untitled: "Untitled draft",
-        agentBadge: "Agent",
         needsEditBadge: "Needs edit",
         deletedSession: "From a deleted chat",
         ownerUser: "Your draft",
@@ -471,27 +456,36 @@ const EN: PrototypeCopy = {
         rowActions: "Draft actions",
         emptyTitle: "No drafts yet",
         emptyAction: "New draft",
-        countSummary: (userCount, agentCount) => (agentCount > 0 ? `Yours ${userCount} / 20 · Agent ${agentCount} / 10` : `Yours ${userCount} / 20`),
+        limitReached: "20 limit reached",
     },
     sent: {
+        pendingHeading: "Sending",
+        pendingLimitReached: "5 limit reached",
+        pendingSentMeta: "Request sent",
+        pendingUnsentMeta: "Not sent yet",
+        cancelSend: "Cancel send",
+        abandonSend: "Discard",
+        abandonInlinePrompt: "Developers may already have received this. Discard it?",
+        abandonKeep: "Keep",
+        abandonConfirm: "Confirm discard",
         heading: "Sent",
+        limitReached: "50 limit reached",
         deleteLocal: "Remove from device",
         rowActions: "Sent item actions",
         emptyTitle: "No sent feedback yet",
         emptyAction: "New draft",
     },
     issues: {
+        listHeading: "Reports",
         promptHeading: "With automatic sending on, these and future reports will be sent",
-        promptPendingCount: (count) => `${count} waiting to send. No account, device or installation identifiers are included.`,
         autoSend: "Send automatically",
         neverSend: "Don't send",
-        settingLabel: "Sending",
-        settingValues: {
-            unasked: "Not chosen",
-            auto: "Send automatically",
-            never: "Don't send",
+        settingBanner: {
+            auto: "Automatic sending is on",
+            never: "Automatic sending is off",
         },
         clearAll: "Clear all",
+        deleteShort: "Delete",
         deleteOne: "Delete report",
         redactFailed: "Redaction failed; text not stored",
         emptyTitle: "No issue reports yet",
@@ -504,9 +498,6 @@ const EN: PrototypeCopy = {
     },
     confirms: {
         cancel: "Cancel",
-        abandonTitle: "Discard this feedback?",
-        abandonDescription: "The developers may already have received it. It will not be retried or returned to drafts.",
-        abandonConfirm: "Discard",
         deleteDraftTitle: "Delete this draft?",
         deleteDraftDescription: "This cannot be undone.",
         deleteDraftConfirm: "Delete draft",
@@ -554,6 +545,7 @@ const EN: PrototypeCopy = {
     },
     settings: {
         issuesGroup: "Agent issues",
+        issueRowTitle: "Send issues the agent runs into",
         invitesGroup: "Invitations",
         surveysGroup: "Current surveys",
         surveyMeta: (count, month, day) => `Questions: ${count} · closes ${month}/${day}`,
@@ -604,4 +596,9 @@ export function copyOf(locale: FeedbackLocale): PrototypeCopy {
 /** 将 UTC ISO 时间压成紧凑的等宽可读串（YYYY-MM-DD HH:mm）。 */
 export function formatTimestamp(iso: string): string {
     return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+}
+
+/** 将 UTC ISO 时间压成紧凑的月日时分（MM-DD HH:mm），列表右列定宽等齐。 */
+export function formatShortTimestamp(iso: string): string {
+    return `${iso.slice(5, 10)} ${iso.slice(11, 16)}`;
 }

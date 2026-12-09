@@ -50,7 +50,7 @@ const issuesGroupId = useId();
 const invitesGroupId = useId();
 const surveysGroupId = useId();
 
-const {issueReports, invites} = draftFeedbackSettings.settings;
+const {invites} = draftFeedbackSettings.settings;
 
 const issueOptions = computed<SegmentedControlOption[]>(() => [
     {value: "auto", label: t.value.issues.autoSend},
@@ -97,24 +97,23 @@ function tailKey(item: PrototypeSurveyItem): string {
     <div class="fb-settings" data-feedback-settings-page>
         <section class="fb-settings__group" :aria-labelledby="issuesGroupId">
             <h3 :id="issuesGroupId" class="fb-settings__title">{{ t.settings.issuesGroup }}</h3>
-            <SettingsRow :settings="settings" :setting="issueReports" layer="user">
-                <template v-if="issueReasonText !== null" #description>
-                    <span class="fb-settings__inline-reason" data-settings-issue-reason>{{ issueReasonText }}</span>
-                </template>
-                <template #default="slot">
-                    <SegmentedControl
-                        :id="slot.id"
-                        :model-value="issueControlValue"
-                        :options="issueOptions"
-                        size="sm"
-                        :disabled="slot.disabled || !writable || issuePrerequisite !== 'ok'"
-                        :aria-labelledby="slot.labelId"
-                        :describedby="slot.describedby"
-                        data-settings-issue-control
-                        @update:model-value="onIssueChange"
-                    />
-                </template>
-            </SettingsRow>
+            <!-- SettingsRow 暂无关闭“恢复默认”的属性，此处改用同版式的 SettingsActionRow，避免已选后出现恢复为“未问过”的按钮。 -->
+            <SettingsActionRow
+                v-slot="{describedby}"
+                :title="t.settings.issueRowTitle"
+                :description="issueReasonText"
+            >
+                <SegmentedControl
+                    :model-value="issueControlValue"
+                    :options="issueOptions"
+                    size="sm"
+                    :disabled="!writable || issuePrerequisite !== 'ok'"
+                    :aria-label="t.settings.issueRowTitle"
+                    :describedby="describedby"
+                    data-settings-issue-control
+                    @update:model-value="onIssueChange"
+                />
+            </SettingsActionRow>
         </section>
 
         <section class="fb-settings__group" :aria-labelledby="invitesGroupId">

@@ -146,7 +146,32 @@ function seedMessagesBase(initial: FeedbackStoreState, locale: FeedbackLocale): 
     const en = locale === "en-US";
     let state = initial;
 
-    // 1. 一份已发送记录（来自 Agent 草稿，验证草稿编号全程跟随）。
+    // 1. 较早的已发送记录（用户直写），先结算使 state.messages.sent 天然保持新的在上。
+    const sentUser = createUserDraft(state, "2026-12-05T14:20:00Z");
+    state = sentUser.state;
+    if (sentUser.result.ok) {
+        const id = sentUser.result.draft.id;
+        state = editDraft(
+            state,
+            id,
+            {
+                category: "problem",
+                title: en ? "Exported EPUB drops blank line scene breaks" : "导出 EPUB 时空行分节符被合并",
+                body: en
+                    ? "Double blank lines inside chapter files collapse into a normal paragraph gap after exporting to EPUB."
+                    : "章节里用连续空行隔开的场景转场，在导出为 EPUB 后被压成了普通段距。",
+            },
+            1,
+            "2026-12-05T14:24:00Z",
+        ).state;
+        const queued = confirmDraftToPending(state, id, 2, "ok", "2026-12-05T14:25:00Z");
+        state = queued.state;
+        if (queued.result.ok) {
+            state = settlePendingFeedback(state, queued.result.pending.messageId, "recorded", "2026-12-05T14:25:03Z").state;
+        }
+    }
+
+    // 2. 较新的已发送记录（来自 Agent 草稿，验证草稿编号全程跟随）。
     const sentAgent = writeAgentDraft(
         state,
         {
@@ -169,31 +194,6 @@ function seedMessagesBase(initial: FeedbackStoreState, locale: FeedbackLocale): 
         state = queued.state;
         if (queued.result.ok) {
             state = settlePendingFeedback(state, queued.result.pending.messageId, "recorded", "2026-12-07T08:12:05Z").state;
-        }
-    }
-
-    // 2. 第二份已发送记录（用户直写）。
-    const sentUser = createUserDraft(state, "2026-12-05T14:20:00Z");
-    state = sentUser.state;
-    if (sentUser.result.ok) {
-        const id = sentUser.result.draft.id;
-        state = editDraft(
-            state,
-            id,
-            {
-                category: "problem",
-                title: en ? "Exported EPUB drops blank line scene breaks" : "导出 EPUB 时空行分节符被合并",
-                body: en
-                    ? "Double blank lines inside chapter files collapse into a normal paragraph gap after exporting to EPUB."
-                    : "章节里用连续空行隔开的场景转场，在导出为 EPUB 后被压成了普通段距。",
-            },
-            1,
-            "2026-12-05T14:24:00Z",
-        ).state;
-        const queued = confirmDraftToPending(state, id, 2, "ok", "2026-12-05T14:25:00Z");
-        state = queued.state;
-        if (queued.result.ok) {
-            state = settlePendingFeedback(state, queued.result.pending.messageId, "recorded", "2026-12-05T14:25:03Z").state;
         }
     }
 

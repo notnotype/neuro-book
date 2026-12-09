@@ -19,6 +19,7 @@ export const AGENT_SESSION_DRAFT_LIMIT = 3;
 export const AGENT_TOTAL_DRAFT_LIMIT = 10;
 export const PENDING_FEEDBACK_LIMIT = 5;
 export const SENT_FEEDBACK_LIMIT = 50;
+export const SENT_BODY_PREVIEW_MAX_CODE_POINTS = 200;
 export const ISSUE_SESSION_LIMIT = 10;
 export const ISSUE_TOTAL_LIMIT = 100;
 export const ISSUE_BATCH_LIMIT = 16;
@@ -87,6 +88,7 @@ export interface SentFeedback {
     readonly draftId: string;
     readonly messageId: string;
     readonly title: string;
+    readonly bodyPreview: string;
     readonly category: FeedbackCategory;
     readonly sentDate: string;
 }
@@ -655,6 +657,7 @@ export function settlePendingFeedback(
             draftId: current.draftId,
             messageId: current.messageId,
             title: current.payload.title,
+            bodyPreview: Array.from(current.payload.body).slice(0, SENT_BODY_PREVIEW_MAX_CODE_POINTS).join(""),
             category: current.payload.category,
             sentDate: datePart(now),
         };

@@ -135,7 +135,7 @@ function onOpenDraft(draftId: string): void {
 
 function onOpenPending(draftId: string): void {
     highlightedId.value = draftId;
-    activeTab.value = "drafts";
+    activeTab.value = "sent";
     windowOpen.value = true;
     record("openPendingFromCard", {draftId});
 }
