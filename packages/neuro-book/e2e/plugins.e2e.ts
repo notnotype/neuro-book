@@ -197,8 +197,9 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
     await expect(railItem(page, "example.broken")).toHaveAttribute("data-plugin-status", "problem");
     const detail = await openPlugin(page, "example.broken");
     await expect(detail.locator("[data-plugin-display-name]")).toHaveText("Broken");
-    await expect(detail.locator("[data-plugin-problems='entries']")).toContainText("1 个入口没有运行");
-    await expect(detail.locator("[data-plugin-problem-line]")).toContainText("入口 server（server）激活失败：provide is not a function");
+    // 详情的“问题”分区一行一条（行上 `data-plugin-problems` 是类别），没有单独的“N 个入口没有运行”汇总行。
+    await expect(detail.locator("[data-plugin-problem-line]")).toHaveCount(1);
+    await expect(detail.locator("[data-plugin-problems='entries']")).toHaveText("入口 server（server）激活失败：provide is not a function");
     await expect(page.locator("[data-plugins-snapshot]")).toBeVisible();
 });
 
