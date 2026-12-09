@@ -932,8 +932,9 @@ async function settleSnap(): Promise<void> {
  * 「收起边界上被裁细」的旧行为是起点越出了可用范围，这里把可用范围钉成硬边界。
  */
 /**
- * 收起与展开的过渡：尺寸会变的面板都带 `data-animating`，到时摘掉；容器与手势不过渡。
- * happy-dom 没有布局也没有过渡，这里测的是组件给出的标记与它的生命期；每一帧各面板之和等于容器是浏览器里量的（Lab 场景）。
+ * 收起与展开的过渡：尺寸会变的面板都带 `data-animating`，各自的尺寸过渡结束才摘掉；容器与手势不过渡。
+ * happy-dom 没有布局也没有过渡，这里测的是组件给出的标记与它的生命期；浏览器在过渡走完时发的 `transitionend` 由测试照样发给面板。
+ * 每一帧各面板之和等于容器是浏览器里量的（Lab 场景）。
  * 时长读 `--nb-layout-motion-move`（样式用的同一个变量），测试写在根的行内样式上取短值，等标记摘掉而不是等固定时长。
  */
 describe("splitter 收起与展开的过渡", () => {
@@ -975,7 +976,18 @@ describe("splitter 收起与展开的过渡", () => {
         return panelElements(wrapper).filter((panel) => panel.hasAttribute("data-animating")).map((panel) => panel.dataset.panelId!);
     }
 
+    /** 浏览器在一项过渡走完时发给那个元素的事件；happy-dom 没有 `TransitionEvent`，补上 `propertyName`。 */
+    function transitionEnd(target: Element, propertyName = "flex-basis"): void {
+        target.dispatchEvent(Object.assign(new Event("transitionend", {bubbles: true}), {propertyName}));
+    }
+
+    function panelById(wrapper: VueWrapper, id: string): HTMLElement {
+        return panelElements(wrapper).find((panel) => panel.dataset.panelId === id)!;
+    }
+
+    /** 带标记的面板各自走完过渡（同浏览器）之后，标记都摘掉。 */
     async function settled(wrapper: VueWrapper): Promise<void> {
+        for (const id of animatingIds(wrapper)) transitionEnd(panelById(wrapper, id));
         await vi.waitFor(() => expect(animatingIds(wrapper)).toEqual([]));
     }
 
@@ -1090,6 +1102,39 @@ describe("splitter 收起与展开的过渡", () => {
         expect(wrapper.emitted("gesture-end")).toHaveLength(1);
         expect(panelSizes(wrapper)).toEqual([0, 498, 200]);
         expect(animatingIds(wrapper)).toEqual([]);
+    });
+
+    it("过了时长也等每块面板自己的尺寸过渡结束才摘：主线程忙、过渡晚起步时不在终点前跳过去", async () => {
+        const wrapper = mountMotion(sidebarPanels(false));
+        await nextTick();
+        await wrapper.setProps({panels: sidebarPanels(true)});
+        expect(animatingIds(wrapper)).toEqual(["canvas", "sidebar"]);
+
+        // 这里要证明的就是“时长过去了标记还在”，只能真的等过时长；兜底在两倍时长加 200 毫秒之后，不会先到。
+        await new Promise((resolve) => setTimeout(resolve, MOTION_MS * 2));
+        expect(animatingIds(wrapper)).toEqual(["canvas", "sidebar"]);
+
+        // 面板里的内容冒上来的、面板上别的属性的过渡结束，都不算 canvas 尺寸到位：sidebar 走完后 canvas 仍在等。
+        const inner = document.createElement("div");
+        panelById(wrapper, "canvas").append(inner);
+        transitionEnd(inner);
+        transitionEnd(panelById(wrapper, "canvas"), "opacity");
+        transitionEnd(panelById(wrapper, "sidebar"), "width");
+        await nextTick();
+        expect(animatingIds(wrapper)).toEqual(["canvas", "sidebar"]);
+
+        transitionEnd(panelById(wrapper, "canvas"));
+        await nextTick();
+        expect(animatingIds(wrapper)).toEqual([]);
+    });
+
+    it("过渡没跑起来、等不到 transitionend 时，兜底计时到了也摘掉", async () => {
+        const wrapper = mountMotion(sidebarPanels(false));
+        await nextTick();
+        await wrapper.setProps({panels: sidebarPanels(true)});
+        expect(animatingIds(wrapper)).toEqual(["canvas", "sidebar"]);
+
+        await vi.waitFor(() => expect(animatingIds(wrapper)).toEqual([]), {timeout: 2000});
     });
 
     it("减少动效（时长为 0）时不过渡", async () => {
