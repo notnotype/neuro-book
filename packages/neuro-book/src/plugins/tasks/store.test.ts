@@ -12,10 +12,28 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {Type} from "typebox";
 
+import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+
+import {definitionAt, productPlugins} from "nbook/manifest";
+import {testTextPort} from "nbook/shared/testing/text-port";
 import {contextTable} from "nbook/plugins/commands/shared/context-keys";
+import {commandServiceKey, MenuItemRegistry} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult, CommandService} from "nbook/plugins/commands/shared/contracts";
+import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
 import {createCommandRegistry} from "nbook/plugins/commands/shared/registry";
+import {publicStateKey} from "nbook/plugins/state/shared/contracts";
+import {statePlugin} from "nbook/plugins/state/shared/plugin";
+import {notificationsKey, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {NotificationInput, Notifications} from "nbook/plugins/workbench/shared/contracts";
+import {statusbarItemsPoint} from "nbook/plugins/workbench/shared/items";
+import {viewsPoint} from "nbook/plugins/workbench/shared/views";
+import type {ViewDeclaration} from "nbook/plugins/workbench/shared/views";
+import {workbenchCatalogs} from "nbook/plugins/workbench/web/text";
+import {ItemRegistry} from "nbook/plugins/workbench/web/items/registry";
+import {ActivityItemRegistry} from "nbook/plugins/workbench/web/items/activity-items";
+import {createShellChrome} from "nbook/plugins/workbench/web/titlebar/titlebar-source";
+import type {ShellChrome} from "nbook/plugins/workbench/web/titlebar/titlebar-source";
 
 import {PUSH_INTERVAL_MS} from "./backend/remote";
 import {tasksText} from "./shared/text";
@@ -26,6 +44,8 @@ import {createRowsStore, shownOwnTasks} from "./web/rows";
 import type {RowsStore} from "./web/rows";
 import {createTasksStore} from "./web/store";
 import type {TasksStore} from "./web/store";
+import {TASKS_VIEW, TOGGLE_ALL_PROJECTS_COMMAND, tasksBrowserPlugin} from "./web/plugin";
+import {tasksCatalogs} from "./web/text";
 
 let root = "";
 let counter = 0;
@@ -393,6 +413,30 @@ describe("分组行的仓库（输出 22–26）", () => {
         expect(late.rows.payload.value).toBeNull();
     });
 
+    test("输出 28：提供方的行从在跑变成失败，不发结束通知、不算没看过的失败；自己的任务照常发（对照）", async () => {
+        const w = await world();
+        const own = await windowStore(w, "a");
+        let current: readonly ProvidedRow[] = [row("job")];
+        let notify: () => void = () => undefined;
+        (await w.owner("a")).tasks.provide({rows: () => current, subscribe: (listener) => {
+            notify = listener;
+            return () => undefined;
+        }, stop: async () => ({kind: "accepted"})});
+        // 提供方的行若混进了自己的任务，会在通知、`items` 与没看过的失败三处露出来。
+        own.store.setViewVisible(true);
+        await settled(w, "后台工作里数到提供方的这一行", () => own.store.background.value.count === 1);
+        current = [row("job", {state: "failed", message: "出错了", endedAt: 5_000})];
+        notify();
+        await settled(w, "后台工作里不再有它", () => own.store.background.value.count === 0);
+        expect(own.notifications.sent).toEqual([]);
+        expect(own.store.items.value).toEqual([]);
+        expect(own.store.unseenFailure.value).toBe(false);
+        // 对照：自己的任务失败，同一个窗口同一条路上照常发通知、算没看过的失败。
+        w.tasks.start({title: "自己的"}).fail({message: "超时"});
+        await settled(w, "自己的失败发出通知", () => own.notifications.sent.length === 1);
+        expect(own.store.unseenFailure.value).toBe(true);
+    });
+
     test("验收 10：别的项目的失败在当前项目范围里画不出来，不算看过；切到全部项目画出来才算；来回切换不撤回它的失败通知", async () => {
         const w = await world();
         const client = await w.window("a");
@@ -418,5 +462,57 @@ describe("分组行的仓库（输出 22–26）", () => {
         show();
         expect(own.store.unseenFailure.value).toBe(false);
         expect(own.notifications.sent[0]!.dismissed).toBe(false);
+    });
+});
+
+describe("范围开关与命令（输出 26）", () => {
+    /** 窗口里的工作台替身：只定义“后台任务”要贡献进去的点、提供通知服务（记录调用），并用真的外壳 chrome 求值视图头的动作；视图与条目不挂页面。 */
+    function workbenchStandIn(taken: {chrome: ShellChrome | null; declaration: ViewDeclaration | null}): PluginDefinition {
+        const sink = {published: () => undefined, revoke: () => undefined};
+        return {
+            id: "nbook.workbench",
+            contributionPoints: [viewsPoint, statusbarItemsPoint],
+            entries: [defineEntry({
+                id: "browser",
+                location: "browser",
+                activationEvents: ["onStartup"],
+                dependencies: [{key: commandServiceKey}, {key: publicStateKey}],
+                provides: [notificationsKey],
+                receives: [WORKBENCH_VIEWS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT],
+                activate: (context) => {
+                    const state = context.services.require(publicStateKey);
+                    const items = () => new ItemRegistry([], state, () => undefined, context.signal);
+                    taken.chrome = createShellChrome({commands: context.services.require(commandServiceKey), state, statusItems: items(), titleItems: items(), activityItems: new ActivityItemRegistry([], state, context.signal), titlebarMenu: new MenuItemRegistry([], context.signal), viewTitle: new MenuItemRegistry([], context.signal), platform: "other", signal: context.signal});
+                    taken.declaration = context.declarations.list<ViewDeclaration>(WORKBENCH_VIEWS_POINT).find((entry) => entry.id === TASKS_VIEW)?.declaration ?? null;
+                    return {services: [provideService(notificationsKey, recorder())], receivers: {[WORKBENCH_VIEWS_POINT]: sink, [WORKBENCH_STATUSBAR_ITEMS_POINT]: sink}};
+                },
+            })],
+        };
+    }
+
+    test("命令 nbook.tasks.toggle-all-projects：范围在当前项目与全部项目之间切换，视图头的开关跟着按下与松开", async () => {
+        const w = await world();
+        const taken: {chrome: ShellChrome | null; declaration: ViewDeclaration | null} = {chrome: null, declaration: null};
+        let commands: CommandService | null = null;
+        const helper: PluginDefinition = {id: "test.tasks-toggle", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: commandServiceKey}], activate: (context) => {
+            commands = context.services.require(commandServiceKey);
+            return {};
+        }})]};
+        const known = new Map(productPlugins.map((plugin) => [plugin.id, plugin]));
+        const browser = (plugin: PluginDefinition): PluginDefinition => definitionAt("browser", known.get(plugin.id)!, plugin);
+        await w.settings.window("a", [statePlugin, commandsPlugin, tasksBrowserPlugin].map(browser).concat([workbenchStandIn(taken), helper]));
+        if (commands === null || taken.chrome === null || taken.declaration === null) throw new Error("the window did not take shape");
+        const chrome = taken.chrome;
+        const actions = taken.declaration.actions ?? [];
+        const toggle = async () => {
+            const result = await commands!.execute(TOGGLE_ALL_PROJECTS_COMMAND, {}, {source: "user"});
+            expect(result).toMatchObject({ok: true});
+        };
+        const button = () => chrome.viewActions(TASKS_VIEW, actions, testTextPort("zh-CN", {"nbook.tasks": tasksCatalogs, "nbook.workbench": workbenchCatalogs}), {viewId: TASKS_VIEW, generation: 1}).buttons.find((entry) => entry.command === TOGGLE_ALL_PROJECTS_COMMAND);
+        expect(button()).toMatchObject({title: "显示全部项目", pressed: false, disabledReason: null});
+        await toggle();
+        expect(button()).toMatchObject({pressed: true});
+        await toggle();
+        expect(button()).toMatchObject({pressed: false});
     });
 });
