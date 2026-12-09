@@ -127,4 +127,6 @@ Gemini 交回的、实现时要记住的：小说站要存两类自己的数据�
 
 ## 下一步
 
+执行位置：`.worktree/w00062-t01-site-shell`，分支 `feat/w00062-t01-site-shell`（2026-12-09 从 `168f3161e` 开）。
+
 按 `plan.md` 的切片实施：S0 开 Work 分支与 worktree、跑基线，S1 到 S5 每片派 Sonnet `coder`，S2、S4 合入前各一次前端审查。发版与部署另行授权。
