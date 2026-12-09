@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 15 轮：按新模型排组件清单</title>
+<title>第 16 轮：章节编排剩下的窗口</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; --group: #f3f0e8; }
 * { box-sizing: border-box; }
@@ -33,76 +33,80 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 15 轮：按新模型排组件清单</h1>
+<h1>第 16 轮：章节编排剩下的窗口</h1>
 
-<section data-nbdev-question="r15-list" data-nbdev-type="confirm" data-nbdev-label="组件清单与先后按这样排">
-  <h2>组件清单与先后按这样排吗？</h2>
-  <p class="rec"><strong>推荐通过：章节编排里编辑视角、新建待定决策两个窗口与拍板浮层还是旧样子，剧情线窗口还没有，先照定稿的编辑场景窗口补齐，这一块就整块定了；因果网编辑是新视图、牵涉的模型最多，接着单独做；总览页与人物分页的模型变动小，放在后面。</strong></p>
+<section data-nbdev-question="r16-plotline" data-nbdev-type="confirm" data-nbdev-label="剧情线窗口与侧栏剧情线一区">
+  <h2>剧情线窗口与侧栏的“剧情线”一区这样可以吗？</h2>
+  <p class="rec"><strong>推荐通过：版式照编辑场景窗口，名字与意图当窗头，主支、明暗、状态、颜色放进横带；下面是核心人物与这条线在当前世界线上的场景，点一行就关窗、选中那张卡。侧栏的行照“视角”一区的写法。</strong></p>
   <div class="pair">
     <div class="fig">
-      <h3>样板：编辑场景窗口（第 14 轮定稿）</h3>
-      <img class="shot" src="r15/edit-final.webp" alt="编辑“深夜对质”：顶上一条轻拖动条写“场景”与日常；大字标题与一句话当窗头；下面一条浅底横带放视角、锁着的默认落章、确定度与带色的剧情线胶囊；左栏拍列表、右栏第 1 拍的详情，字段白底细边、标签 12 像素次要色；页脚取消、保存">
+      <h3>编辑“兄妹的心结”，侧栏“剧情线”一区展开</h3>
+      <img class="shot" src="r16/plotline-edit.webp" alt="剧情线窗口：拖动条写“剧情线”；大字“兄妹的心结”，下面一句意图；浅底横带里层级（主线、支线）、明暗（明线、暗线）、状态（进行中、休眠、已收束）、颜色九个色块；下面核心人物“星瑾、星瑕”，场景七行“第 1 场 第 1 章 第一个早上”到“设想 第 7 章 深夜对质”；页脚取消、保存。右边侧栏“剧情线”一区五行：色点、名字，下面一行“支线 · 明线 进行中 7 场”">
     </div>
     <div class="side">
       <div class="fig">
-        <h3>还是旧样子：编辑视角</h3>
-        <img class="shot" src="r15/pov-window.webp" alt="编辑视角窗口：普通标题栏，名称、关联类型、关联对象、起始章、退役章、轨道色，标签 14 像素在字段上方，字段灰底">
+        <h3>新建：名字空着时描红，“新建”禁用</h3>
+        <img class="shot" src="r16/plotline-new.webp" alt="新建剧情线：名字框描红写着占位“剧情线名称（必填）”，意图占位“这条线要推进什么”，横带同上，核心人物空着，没有场景一段，“新建”按钮灰着">
       </div>
       <div class="fig">
-        <h3>还是旧样子：新建待定决策</h3>
-        <img class="shot" src="r15/decision-window.webp" alt="新建待定决策窗口：普通标题栏，问题、剧情线、截点，候选设想两个输入框比上面的问题框矮一档">
+        <h3>590 宽</h3>
+        <img class="shot" src="r16/plotline-narrow.webp" alt="590 宽的剧情线窗口：层级、明暗、状态三行分段选择各占满一行，颜色一行九个色块，页脚按钮仍靠右">
       </div>
     </div>
   </div>
-
   <table style="margin-top:20px">
-    <tr><th>先后</th><th>组件</th><th>读写什么</th><th>现在</th><th>接下来</th></tr>
-    <tr class="group"><td colspan="5">章节编排（取代 t48 的写章编排、局部因果、待收编、倒置修正）</td></tr>
-    <tr><td class="order">已定</td><td>主视图：横向单轴、纵向单轴、横向多视角；顶栏、章标尺、场景卡、穿线、拖动、底部因果条</td><td>场景与拍的安放和顺序；剧情线、视角、世界线只读</td><td>第 7 到 11 轮通过</td><td>实施时照原型</td></tr>
-    <tr><td class="order">已定</td><td>侧栏：待排、视角、待收编、倒因</td><td>没排章的场景与设想、视角、不归场景的拍、倒置</td><td>第 9 轮通过</td><td>实施时照原型</td></tr>
-    <tr><td class="order">已定</td><td>编辑场景窗口（含拍的编辑与伏笔回收）</td><td>场景、拍、回收关系</td><td>第 14 轮定稿</td><td>其余窗口的样板</td></tr>
-    <tr><td class="order">已定</td><td>前因预览、剧情线前后场两个浮层</td><td>只读</td><td>第 7 轮通过</td><td>实施时照原型</td></tr>
-    <tr><td class="order">1</td><td>编辑视角窗口</td><td>视角</td><td>第 7 轮的样子</td><td>照编辑场景窗口改</td></tr>
-    <tr><td class="order">1</td><td>新建待定决策窗口、拍板浮层</td><td>待定决策与候选设想</td><td>第 7 轮的样子</td><td>照编辑场景窗口改</td></tr>
-    <tr><td class="order">1</td><td>剧情线窗口（新建、编辑）</td><td>剧情线：主支、明暗、状态、意图、核心人物</td><td>没有：剧情线从设定条目独立出来以后，还没有地方改它</td><td>新画，照编辑场景窗口</td></tr>
-    <tr class="group"><td colspan="5">因果网编辑（取代 t48 的因果梳理大纲与画布）</td></tr>
-    <tr><td class="order">2</td><td>因果网编辑视图</td><td>场景之间的前因、可选的拍间前因、设想与互斥、世界线分叉</td><td>没有：第 4 轮的一张图被否，定了另作视图</td><td>先在会话里定注意力排序，再交 Gemini 出原型</td></tr>
-    <tr class="group"><td colspan="5">总览页（t48 的三张加目标表）</td></tr>
-    <tr><td class="order">3</td><td>伏笔账本</td><td>伏笔；新模型把伏笔记成拍之间的回收关系</td><td>t48 版，12-07 否了</td><td>先定伏笔条目和拍的回收关系怎么并（见下面的模型缺口），再画</td></tr>
-    <tr><td class="order">3</td><td>待定与约束</td><td>待定决策（候选可以是设想场景）、约束</td><td>t48 版</td><td>拍板改成选一个设想转计划，再画</td></tr>
-    <tr><td class="order">3</td><td>谁知道什么</td><td>秘密、人物知情、揭示计划</td><td>t48 版</td><td>模型不变，重画；窗口与浮层照编辑场景窗口</td></tr>
-    <tr><td class="order">3</td><td>目标表</td><td>目标</td><td>t48 版</td><td>模型不变，重画</td></tr>
-    <tr class="group"><td colspan="5">人物页的分页</td></tr>
-    <tr><td class="order">3</td><td>关系、目标、知道什么</td><td>关系、目标、人物知情</td><td>t48 版</td><td>模型不变，随总览页一起重画</td></tr>
-    <tr><td class="order">3</td><td>经历</td><td>这个人物参与的拍</td><td>t48 版：列在场的剧情变更</td><td>改成列拍的参与者；“添加前史”就是在前史记一拍、参与者带上这个人物</td></tr>
-    <tr class="group"><td colspan="5">统一“故事”侧栏</td></tr>
-    <tr><td class="order">4</td><td>顶部总览入口与条目树</td><td>入口</td><td>t48 版：故事编排、伏笔账本、谁知道什么、待定与约束</td><td>入口跟着上面定，加因果网；剧情线不再是条目树里的一组，列在哪里随剧情线窗口一起定</td></tr>
+    <tr><th>入口</th><th>做法</th></tr>
+    <tr><td>侧栏“剧情线”一区</td><td>排在“待排”与“视角”之间；区标题右端加号新建；行尾悬停才出现穿线、编辑；休眠与已收束的行淡一档</td></tr>
+    <tr><td>卡片上的剧情线胶囊</td><td>点开的前后场浮层里加“编辑剧情线”</td></tr>
+    <tr><td>改名、改色</td><td>卡片胶囊、穿线下拉、侧栏与编辑场景窗口里的胶囊一起变，能撤销</td></tr>
   </table>
-
-  <ol class="steps">
-    <li>第 16 轮：Gemini 把编辑视角、新建待定决策与拍板照编辑场景窗口改，新画剧情线窗口；章节编排整块定稿。</li>
-    <li>因果网编辑视图：会话里定注意力排序，交 Gemini 出原型，逐轮评审。</li>
-    <li>总览页与人物分页：伏笔的模型先在会话里定，再出稿。</li>
-    <li>故事侧栏收尾；模型与界面都定了，写提案或 Spec 与计划，再实施。</li>
-  </ol>
 </section>
 
-<section data-nbdev-question="r15-lib" data-nbdev-type="multi" data-nbdev-label="编辑窗口复盘剩下的两处组件，选你同意改的" data-nbdev-recommend="checkbox-tone">
-  <h2>编辑窗口复盘剩下的两处组件，改吗？</h2>
-  <p class="rec"><strong>推荐只改第一条：“日常”的次要色现在靠窗口里写样式盖组件，是绕法；只读下拉留着箭头的位置，切换只读时宽度不变，留着更好。</strong></p>
+<section data-nbdev-question="r16-others" data-nbdev-type="confirm" data-nbdev-label="视角、待定决策窗口与拍板浮层">
+  <h2>编辑视角、新建待定决策两个窗口与拍板浮层这样改可以吗？</h2>
+  <p class="rec"><strong>推荐通过：两个窗口的拖动条、窗头、标签与页脚和编辑场景窗口同一条左边线（实测四个窗口都是 0 像素差）；视角有五个短属性，放进横带；待定决策只有剧情线、截点两项，不要横带，免得把“问题、候选”隔开。两题都通过，章节编排整块定稿。</strong></p>
+  <div class="stack">
+    <div class="pair" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr)">
+      <div class="fig">
+        <h3>编辑视角“星瑕家里”</h3>
+        <img class="shot" src="r16/pov-window.webp" alt="编辑视角窗口：拖动条写“视角”，大字“星瑕家里”；浅底横带里关联类型（人物、地点、主题）、关联对象“南城公寓”、起始章“前史 · 旧日档案”、退役章“未退役（持续至末尾）”、轨道色八个色块；页脚取消、保存">
+      </div>
+      <div class="fig">
+        <h3>新建待定决策</h3>
+        <img class="shot" src="r16/decision-window.webp" alt="新建待定决策窗口：拖动条写“待定决策”，大字问题“巡检组从哪条线索查到旧魔偶”；剧情线“官方的腐败”与截点“第 8 章前”并排；候选设想两个一样高的输入框，行尾叉号删除，下面“加一项候选”；页脚左边“有未保存的修改”，右边取消、新建">
+      </div>
+    </div>
+    <div class="fig crop">
+      <h3>拍板浮层</h3>
+      <img class="shot" src="r16/resolve-popover.webp" alt="拍板浮层：标题“星瑾怎么认出哥哥”，选择候选两张选项框（自己撞见变身、彗说漏了嘴，各带一句描述），排入章节“第 4 章 · 家长会与旧账”与视角“学校”两个小号下拉，右下取消、拍板">
+    </div>
+  </div>
+  <table style="margin-top:20px">
+    <tr><th>行为</th><th>做法</th></tr>
+    <tr><td>新建待定决策</td><td>问题空着描红；问题空着或候选不到两项时“新建”禁用，不写原因</td></tr>
+    <tr><td>拍板</td><td>选一个候选拍板，它转成计划排进所选章节，待定决策从待排里移走</td></tr>
+  </table>
+</section>
+
+<section data-nbdev-question="r16-lib" data-nbdev-type="multi" data-nbdev-label="这一轮复盘出的三处组件，选你同意改的" data-nbdev-recommend="object-header,swatch-names,field-center">
+  <h2>这一轮复盘出的三处组件，改吗？</h2>
+  <p class="rec"><strong>推荐三条都改：第一条现在是四个窗口各抄一份；后两条一条读屏念出“oklch(0.58 0.14 40)”，一条要窗口写样式把标签挪正，都是调用方在替组件补。</strong></p>
   <table>
     <tr><th>改动</th><th>现在</th></tr>
-    <tr data-nbdev-option="checkbox-tone" data-nbdev-label="Checkbox、Switch 的文字加次要色一档"><td>Checkbox、Switch 带的文字加次要色一档</td><td>文字只有正文色；拖动条里的“日常”要和旁边的“场景”一样是次要色，窗口自己写了一条样式盖掉组件的颜色</td></tr>
-    <tr data-nbdev-option="select-readonly-space" data-nbdev-label="Select 只读时收掉箭头的位置"><td>Select 只读时收掉箭头的位置</td><td>箭头不画，位置还留着，右边多一格空</td></tr>
+    <tr data-nbdev-option="object-header" data-nbdev-label="浮动窗口提供对象窗口的抬头"><td>FloatingWindow 提供对象窗口的抬头：拖动条（种类小字、右端控件、给关闭按钮让位）、名字一档大字、名字下一句话</td><td>编辑场景、剧情线、视角、待定决策四个窗口都是这套抬头；编辑场景窗口自己写了一份，另外三个共用草稿里抽的一个组件，拖动、让位、左边线都靠约定的 CSS 变量与属性拼出来</td></tr>
+    <tr data-nbdev-option="swatch-names" data-nbdev-label="色块可以带名字"><td>ColorSwatches 的色块可以带名字</td><td>色块只收颜色值，读屏念的是“oklch(0.58 0.14 40)”；色板本来有名字（青黛、松绿、赭石……），传不进去</td></tr>
+    <tr data-nbdev-option="field-center" data-nbdev-label="横排字段里没有文字的控件与标签对齐"><td>Field 横排时，没有文字的控件（色块这类）与标签对齐</td><td>横排按文字基线对齐，色块没有文字，标签比色块中线低 7 像素；剧情线、视角两个窗口各写了一条样式改成居中</td></tr>
   </table>
-  <img class="shot crop" src="r15/select-readonly.webp" alt="锁着的默认落章：虚线边，锁图标加“第 7 章 · 失声的魔偶”，右边留着原来箭头的空位" style="margin-top:16px">
 </section>
 
 <section>
   <h2>核过，不是问题</h2>
   <table>
-    <tr><th>截图检查报的</th><th>核实</th></tr>
-    <tr><td>590 宽时拍详情里一个图标按钮 23×23，记为点按目标偏小</td><td>截图那一刻窗口还在入场缩放（0.96 倍），停下后是 24×24</td></tr>
+    <tr><th>Gemini 报的</th><th>核实</th></tr>
+    <tr><td>FloatingWindow 不传高度时正文塌成零高</td><td>md 档的高度本来随内容；是窗口里的内层写了 flex 基准 0 才塌，改成按内容后正常，属于写法问题</td></tr>
+    <tr><td>拍板浮层的选项框不随小号变小</td><td>每个候选是标题加一句描述，两行字本来比小号下拉高；组件文档写明选项框不分尺寸</td></tr>
+    <tr><td>IconButton 没有叫 ghost 的变体</td><td>它的 default 就是无框的那一种，只是名字不同；改名要动全部调用方，收益小</td></tr>
+    <tr><td>页脚按钮铺满整行时不显示“有未保存的修改”</td><td>只在 420 像素以下的窄框里这样，组件按手机宽度设计：平时不占那一行，关窗时照样问要不要放弃修改；剧情线窗口在 590 宽时 556 像素，状态照常显示</td></tr>
   </table>
 </section>
 
@@ -127,6 +131,8 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <tr><td>跨章续段在章里的顺序</td><td>续段在后一章里的位置借用首段的章内序号，想单独给续段排顺序时表达不了</td></tr>
     <tr><td>故事时间</td><td>先存作者写的说法（“第 7 天深夜”），接 nb-time 之前对不上章序，也参与不了倒因的判断</td></tr>
     <tr><td>伏笔跨世界线</td><td>回收伏笔的那拍只在分支世界线里时，主线上这条伏笔仍算待回收；编辑窗口分不出“在别的世界线回收了”</td></tr>
+    <tr><td>删除剧情线</td><td>剧情线现在只能新建与修改；删了以后场景上挂的这条线、待定决策的剧情线怎么办没定，也可以不让删、只用“已收束”</td></tr>
+    <tr><td>剧情线的颜色</td><td>样本里几条线的颜色不在色板里；新建时取第一个没用过的色板颜色，可能和已有的线几乎一样（新线拿到青黛，“做个好哥哥”也是蓝）</td></tr>
     <tr><td>设定变化的结构</td><td>一条设定变化存成一句“对象：变化”，编辑窗口按第一个冒号拆成两格；对象名里带冒号时拆错。正式模型分成对象与变化两项，对象以后关联世界条目</td></tr>
   </table>
 </section>
@@ -148,6 +154,7 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <li>编辑窗口的字段按第 11 轮；IconButton 两条、窗口页脚、Splitter 过渡结束、Field 标签行放操作、Textarea 两档都改；编辑窗口的头部不好看，另请 Gemini 不用组件库自由设计一版，反过来找组件的不足（12-09）</li>
     <li>编辑窗口照第 12 轮的自由设计改：标题就是窗头、属性放进铺底贴满窗宽的横带（页脚不铺底）；字段白底细边在主题里试；七条组件改动都要；自由设计这个做法并进 design-review（12-09）</li>
     <li>编辑场景窗口按第 13 轮定，第 14 轮补齐页脚对齐、小号复选框与只读下拉后定稿；nbook 主题的字段改成白底细边（12-09）</li>
+    <li>组件清单与先后按第 15 轮：章节编排剩下的窗口先做，因果网编辑其次，总览页与人物分页再后，故事侧栏收尾；Checkbox、Switch 的文字加次要色一档与 Select 只读收掉箭头位置都改（12-09）</li>
   </ol>
 </section>
 </main>
