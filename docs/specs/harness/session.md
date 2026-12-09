@@ -95,6 +95,7 @@ interface LogRecord {
     depth?: number;
     key?: string;                   // 幂等键
     position?: {kind: "attachment"; turn: string} | {kind: "after-step"; turn: string; step: string} | {kind: "next-turn"};
+    display?: {label: string | {[locale: string]: string}; text: string; modelVisible: boolean};  // 要在对话里显示的扩展事件，输出 32
     data: JsonValue;
     batch: {id: string; n: number; of: number};
 }
@@ -162,6 +163,7 @@ type StorageResult<T> = {ok: true; value: T} | {ok: false; code: StorageError; d
 29. **会话头与第一批一起写下。** 新建会话与 fork 把会话头与第一个写入批（建会话的那一批；fork 是复制批）一次写下：写进同一目录里的临时文件并同步，第一批引用的大块内容也已写下并同步，再改名为 `session.jsonl`、同步目录。改名之前失败或进程被杀，会话不存在，同一个 id 照常新建（目录在、日志不在时接着建，输出 1）；所以新写下的日志要么不在，要么带着完整的第一批。`create` 交回的句柄已持锁，`events` 就是这一批。建会话那一批引出的反应在写下之后照常派发，写成之后的批。改名之后同步目录失败交 `log-broken`（已知限制），文件留着，打开以文件为准。
 30. **只有会话头的旧日志。** 会话头之后没有一个完整的批（只有会话头，或第一批没写完）的日志：`open` 得 `session-incomplete`，不截尾、不改写文件、不重建索引，放掉锁；`header(id)` 照常读出会话头。不自动补，补的只有两种，都把会话头与第一批整个替换掉、同样一次写下：用同一个 id 新建、这次的会话头除建立时刻外与已有的相同（调用方带着原来的参数）；来源会话用同一个 `commandId` 重发 fork、来源与起点都对上（输出 31）。会话头对不上的新建得 `session-incomplete`，文件不动。替换在持锁时再核对一次：别处已经补好得 `session-exists`，正被别处建或打开得 `session-busy`。
 31. **fork 撞到已有的目标。** fork 的目标 id 由来源会话与 `commandId` 定（[`runtime.md`](runtime.md) 输出 37）。目标已有日志时，用 `inspect` 读它的会话头与第一批，不取锁、不打开：第一批读不懂或大块内容缺失时得与 `open` 相同的码（`log-corrupt`、`needs-migration`），不写来源的受理记录；完整时`origin` 的来源会话与起点都与这次相同，按已经 fork 过交回它；来源相同而起点不同，或来源不是这个会话，得 `command-id-conflict`。目标只有会话头、来源与起点都对上时，按输出 30 用这次的复制批补成完整的会话；对不上得 `command-id-conflict`。新建或补写时目标的锁被占（别处正在建或打开它）得 `session-busy`，可以用同一个 `commandId` 重发，不得 `log-broken`；目标完整而正开着时只读不取锁，不受锁影响。父子关系等派生数据按目标的会话头登记，不依赖目标的索引已写成。
+32. **显示信息随事件存。** 要在对话里显示的扩展事件（[`extensions.md`](extensions.md) 输出 40）写入时带 `display: {label, text, modelVisible}`：`label` 是声明里的字符串或按语言给的几份，原样存（插件卸载后照样能显示），`text` 是显示的文字，`modelVisible` 是事件是不是 `conv`。没有 `display` 的事件不显示，包括这一字段出现之前写下的旧事件。`hostNotice` 不带这个字段，由宿主一律显示。日志格式版本不变：读的一方不认识多出来的字段时照常打开。
 
 ## 状态与转换
 
