@@ -4,6 +4,7 @@
  *
  * - 不画卡片外框，节标题带底线，节内行以发丝线分隔，没有内容的节不画；
  * - 同一插件同时命中几种状态时，标题行只画一枚主徽标，其余写进第二行（顺序见 `plugin-status.ts`）；
+ * - 被市场封禁的插件：开关与“固定”停用、不显示更新，多一节“封禁”写哪个市场、什么原因（危险色），卸载照常；
  * - 内置插件只有名称、id、版本、“内置”徽标与说明，没有操作；
  * - 本组件不发请求：操作都经事件交给页面，页面决定忙与失败怎么处理。
  */
@@ -12,7 +13,7 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import type {PluginListEntry} from "../../shared/contracts";
-import {contributionsText, isUninstalling, notLoadedText, originText, pendingText, pluginIconOf, repositoryDisplay, safeRepositoryUrl, sourceFailureText, updatableVersion} from "../plugin-status";
+import {bansOf, contributionsText, isBanned as isBannedItem, isUninstalling, notLoadedText, originText, pendingText, pluginIconOf, repositoryDisplay, safeRepositoryUrl, sourceFailureText, updatableVersion} from "../plugin-status";
 import type {StatusView} from "../plugin-status";
 import {usePluginsText} from "../text";
 
@@ -37,6 +38,10 @@ const props = defineProps<{
     join: (parts: ReadonlyArray<string>) => string;
     /** 毫秒时刻写成界面语言里的日期时间。 */
     timeText: (at: number) => string;
+    /** 封禁的市场（本地 key）写成给人看的名字。 */
+    marketNameOf: (key: string) => string;
+    /** 来源记录里的市场索引地址换成市场名；认不出（市场已被移除）时为 `null`，来源行退回写地址。 */
+    originMarketName: (url: string) => string | null;
 }>();
 
 const emit = defineEmits<{
@@ -48,6 +53,8 @@ const emit = defineEmits<{
 }>();
 
 const text = usePluginsText();
+/** 开关停用的原因给读屏用：同页可能不止一份详情在过渡里，id 带插件 id。 */
+const bannedToggleId = computed(() => `plugin-detail-banned-toggle-${props.item.id.replace(/[^a-z0-9-]/giu, "-")}`);
 
 const isBuiltin = computed(() => props.item.source === "builtin");
 const uninstalling = computed(() => isUninstalling(props.item));
@@ -59,14 +66,17 @@ const updating = computed(() => props.busyKey === `update:${props.item.id}`);
 const iconClass = computed(() => pluginIconOf(props.item));
 const iconTone = computed(() => {
     if (isBuiltin.value) return "plugin-detail__icon-glyph--muted";
-    if (props.problems.length > 0 || props.status.primary?.kind === "problem") return "plugin-detail__icon-glyph--danger";
+    if (props.problems.length > 0 || props.status.primary?.kind === "problem" || props.status.primary?.kind === "banned") return "plugin-detail__icon-glyph--danger";
     if (props.status.primary?.kind === "update") return "plugin-detail__icon-glyph--accent";
     return "";
 });
 
+const banned = computed(() => isBannedItem(props.item));
+const bans = computed(() => bansOf(props.item));
+
 const notLoaded = computed(() => props.item.notLoaded);
-/** 安全模式没加载是用户选的，不算问题：写成一行说明，不进“问题”节。 */
-const notLoadedProblem = computed(() => (notLoaded.value !== null && notLoaded.value.code !== "safe-mode" ? notLoaded.value : null));
+/** 安全模式没加载是用户选的，封禁有自己的一节：两者都不算问题，不进“问题”节（封禁在“封禁”节里，安全模式写成一行说明）。 */
+const notLoadedProblem = computed(() => (notLoaded.value !== null && notLoaded.value.code !== "safe-mode" && notLoaded.value.code !== "banned" ? notLoaded.value : null));
 const hasProblemSection = computed(() => props.problems.length > 0 || notLoadedProblem.value !== null);
 
 const latest = computed(() => updatableVersion(props.item));
@@ -75,15 +85,27 @@ const incompatible = computed(() => (props.status.kinds.includes("incompatible")
 /** 检查失败：已固定与卸载中的不检查，没有这一行（`status` 的“检查失败”同一个口径）。 */
 const updateError = computed(() => (props.status.kinds.includes("check-failed") ? info.value?.error ?? null : null));
 const updateErrorLine = computed(() => (updateError.value === null ? "" : sourceFailureText(text, updateError.value.code) ?? text("updateErrors.unknown", {code: updateError.value.code})));
-const showUpdateSection = computed(() => !isBuiltin.value && !uninstalling.value && (latest.value !== null || updateError.value !== null || incompatible.value !== null));
+const showUpdateSection = computed(() => !isBuiltin.value && !uninstalling.value && !banned.value && (latest.value !== null || updateError.value !== null || incompatible.value !== null));
 
 const origin = computed(() => props.item.origin ?? null);
+/** 来源是市场时写市场名，不写索引地址；市场已被移除时退回地址。 */
+const originLine = computed(() => {
+    const from = origin.value;
+    if (from === null) return "";
+    const market = from.kind === "market" ? props.originMarketName(from.market) : null;
+    return market === null ? originText(text, from) : text("origin.market", {market});
+});
 const repositoryLink = computed(() => (props.item.repository == null ? null : safeRepositoryUrl(props.item.repository)));
-const pinStateKey = computed(() => (isLocal.value ? "detail.localState" : pinned.value ? "detail.pinnedState" : "detail.unpinnedState"));
+const pinStateKey = computed(() => {
+    if (isLocal.value) return "detail.localState";
+    if (banned.value) return pinned.value ? "detail.pinStateBannedPinned" : "detail.pinStateBanned";
+    return pinned.value ? "detail.pinnedState" : "detail.unpinnedState";
+});
+const pinDisabledReason = computed(() => (isLocal.value ? text("detail.localState") : banned.value ? text("detail.bannedPin") : undefined));
 const showSourceSection = computed(() => !isBuiltin.value && (origin.value !== null || props.item.publisher !== undefined));
 
 const menuItems = computed<DropdownMenuItemData[]>(() => [
-    {id: pinned.value ? "unpin" : "pin", label: text(pinned.value ? "detail.unpin" : "detail.pin"), iconClass: pinned.value ? "i-lucide-pin-off" : "i-lucide-pin", disabled: isLocal.value, title: isLocal.value ? text("detail.localState") : undefined},
+    {id: pinned.value ? "unpin" : "pin", label: text(pinned.value ? "detail.unpin" : "detail.pin"), iconClass: pinned.value ? "i-lucide-pin-off" : "i-lucide-pin", disabled: isLocal.value || banned.value, title: pinDisabledReason.value},
     {id: "sep", label: "", separator: true},
     {id: "uninstall", label: text("row.uninstall"), iconClass: "i-lucide-trash-2", tone: "danger"},
 ]);
@@ -97,7 +119,7 @@ function onMenuSelect(id: string): void {
 </script>
 
 <template>
-    <article class="plugin-detail" :data-plugin-detail="item.id" :data-plugin-source="item.source">
+    <article class="plugin-detail" :data-plugin-detail="item.id" :data-plugin-source="item.source" :data-plugin-banned="banned ? bans[0]!.market : undefined">
         <header class="plugin-detail__head">
             <div class="plugin-detail__icon-box" aria-hidden="true">
                 <span :class="[iconClass, iconTone]" class="plugin-detail__icon-glyph" />
@@ -129,13 +151,18 @@ function onMenuSelect(id: string): void {
             </div>
 
             <div v-if="!isBuiltin && !uninstalling" class="plugin-detail__actions">
-                <Switch
-                    :model-value="item.state === 'enabled'"
-                    :disabled="blockedFor(`toggle:${item.id}`)"
-                    :aria-label="text('row.toggle', {id: item.id})"
-                    data-plugin-toggle
-                    @update:model-value="(value: boolean) => emit('toggle', value)"
-                />
+                <!-- 封禁的插件开关停用：用 span 带提示文字，停用的控件自己收不到悬停。 -->
+                <span class="plugin-detail__switch-wrap" :title="banned ? text('detail.bannedToggle') : undefined">
+                    <Switch
+                        :model-value="item.state === 'enabled'"
+                        :disabled="banned || blockedFor(`toggle:${item.id}`)"
+                        :aria-label="text('row.toggle', {id: item.id})"
+                        :aria-describedby="banned ? bannedToggleId : undefined"
+                        data-plugin-toggle
+                        @update:model-value="(value: boolean) => emit('toggle', value)"
+                    />
+                    <span v-if="banned" :id="bannedToggleId" hidden>{{ text("detail.bannedToggle") }}</span>
+                </span>
                 <DropdownMenu align="end" :items="menuItems" :disabled="busyKey !== null" @select="onMenuSelect">
                     <IconButton
                         size="sm"
@@ -165,6 +192,27 @@ function onMenuSelect(id: string): void {
                 <h4 class="plugin-detail__section-title">{{ text("detail.sectionPending") }}</h4>
                 <div v-for="change in item.pending" :key="change.kind" class="plugin-detail__row" :data-plugin-pending="change.kind">
                     <span class="plugin-detail__value plugin-detail__value--warning">{{ pendingText(text, change, item.version) }}</span>
+                </div>
+            </section>
+
+            <section v-if="banned" class="plugin-detail__section" data-plugin-section="banned">
+                <h4 class="plugin-detail__section-title plugin-detail__section-title--danger">
+                    <span class="i-lucide-shield-ban plugin-detail__section-icon" aria-hidden="true" />
+                    <span>{{ text("detail.sectionBanned") }}</span>
+                </h4>
+                <div v-for="ban in bans" :key="`${ban.market}:${ban.reason}`" class="plugin-detail__row plugin-detail__row--labelled" :data-plugin-ban-item="ban.market">
+                    <span class="plugin-detail__label">{{ marketNameOf(ban.market) }}</span>
+                    <span class="plugin-detail__value plugin-detail__value--danger select-text">{{ ban.reason }}</span>
+                    <span class="plugin-detail__row-action" />
+                </div>
+                <div class="plugin-detail__row plugin-detail__row--labelled">
+                    <span class="plugin-detail__label">{{ text("detail.banLoadState") }}</span>
+                    <span class="plugin-detail__value">{{ text(uninstalling ? "detail.banLoadStateUninstalling" : "detail.banLoadStateRunning") }}</span>
+                    <span class="plugin-detail__row-action">
+                        <Button v-if="!uninstalling" size="sm" variant="ghost" class="plugin-detail__danger-btn" :disabled="busyKey !== null" data-plugin-banned-uninstall @click="emit('uninstall')">
+                            {{ text("row.uninstall") }}
+                        </Button>
+                    </span>
                 </div>
             </section>
 
@@ -235,7 +283,7 @@ function onMenuSelect(id: string): void {
                 <h4 class="plugin-detail__section-title">{{ text("detail.sectionSource") }}</h4>
                 <div v-if="origin !== null" class="plugin-detail__row plugin-detail__row--labelled" :data-plugin-origin="origin.kind">
                     <span class="plugin-detail__label">{{ text("detail.installedFrom") }}</span>
-                    <span class="plugin-detail__value select-text">{{ originText(text, origin) }}</span>
+                    <span class="plugin-detail__value select-text">{{ originLine }}</span>
                     <span class="plugin-detail__row-action" />
                 </div>
                 <div v-if="item.repository" class="plugin-detail__row plugin-detail__row--labelled" data-plugin-repository>
@@ -462,6 +510,20 @@ function onMenuSelect(id: string): void {
 
 .plugin-detail__value--warning {
     color: color-mix(in srgb, var(--status-warning) 75%, var(--text-main));
+}
+
+.plugin-detail__value--danger {
+    color: var(--status-danger);
+}
+
+.plugin-detail__danger-btn {
+    color: var(--status-danger);
+}
+
+/* 停用的开关收不到悬停：提示文字挂在外面这一层。 */
+.plugin-detail__switch-wrap {
+    display: inline-flex;
+    align-items: center;
 }
 
 .plugin-detail__sub {

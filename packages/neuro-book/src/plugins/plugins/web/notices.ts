@@ -16,7 +16,7 @@ import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
 
 import {descriptor} from "../plugin";
-import {PLUGINS_SECTION, pluginsRegistryContract} from "../shared/contracts";
+import {PLUGINS_SECTION, pluginMarketsContract, pluginsRegistryContract} from "../shared/contracts";
 import {pluginsText} from "./text";
 
 export const noticesEntry = defineEntry({
@@ -34,6 +34,7 @@ export const noticesEntry = defineEntry({
         const notifications = notificationsResolved.instance;
         const commands = commandsResolved.status === "resolved" ? commandsResolved.instance : null;
         const registry = context.remote.use(pluginsRegistryContract);
+        const markets = context.remote.use(pluginMarketsContract);
         const warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>): void => {
             diagnostics.record({level: "warn", event, message, ...(data === undefined ? {} : {data}), source: {plugin: descriptor.id}});
         };
@@ -57,17 +58,25 @@ export const noticesEntry = defineEntry({
         const show = async (items: ReadonlyArray<{readonly id: string; readonly version: string; readonly market: string; readonly reason: string}>): Promise<void> => {
             const fresh = items.filter((item) => !shown.has(`${item.id}\u0000${item.version}\u0000${item.market}`));
             if (fresh.length === 0) return;
-            const listed = await registry.list({});
+            const [listed, marketList] = await Promise.all([registry.list({}), markets.list({})]);
             const canRestart = listed.ok && listed.value.restart.available;
             const nameOf = (id: string): string => (listed.ok ? listed.value.plugins.find((plugin) => plugin.id === id)?.displayName : null) ?? id;
+            /** 封禁的市场写成界面上的名字：官方市场固定写法，第三方取索引里的名字，没有名字写 key；市场已被移除或读不到列表时写 key。 */
+            const marketOf = (key: string): {readonly official: boolean; readonly name: string} => {
+                const source = marketList.ok ? marketList.value.markets.find((candidate) => candidate.key === key) : undefined;
+                return {official: source?.official ?? false, name: source?.displayName ?? key};
+            };
             for (const item of fresh) {
                 // 一次推送里别的调用已经发过的不重发：两次读几乎同时进来时，先到的先标记。
                 const key = `${item.id}\u0000${item.version}\u0000${item.market}`;
                 if (shown.has(key)) continue;
                 shown.add(key);
+                const market = marketOf(item.market);
                 notifications.notify({
                     tone: "warning",
-                    message: pluginsText("banNotice.message", {plugin: nameOf(item.id), market: item.market, reason: item.reason}),
+                    message: market.official
+                        ? pluginsText("banNotice.messageOfficial", {plugin: nameOf(item.id), reason: item.reason})
+                        : pluginsText("banNotice.message", {plugin: nameOf(item.id), market: market.name, reason: item.reason}),
                     action: canRestart
                         ? {label: pluginsText("banNotice.restart"), run: () => void restartNow()}
                         : {label: pluginsText("banNotice.openPage"), run: openPluginsPage},

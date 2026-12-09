@@ -148,7 +148,8 @@ export const pluginMarketsContract = defineRemoteService({
     },
 });
 
-export type PluginMarkets = RemoteClient<typeof pluginMarketsContract>;
+/** 页面用的市场客户端：只取方法（与 `PluginsRegistry` 同理，Lab 的场景类型不接收 `events` 这样的空对象成员）。 */
+export type PluginMarkets = Pick<RemoteClient<typeof pluginMarketsContract>, "list" | "add" | "remove" | "setOfficialEnabled" | "refresh" | "browse" | "search">;
 
 /**
  * 进程内的市场搜索服务（plugin-marketplace“边界与兼容”）：别的服务端插件（以后的 Agent 工具）依赖它搜市场，不经远程合同。

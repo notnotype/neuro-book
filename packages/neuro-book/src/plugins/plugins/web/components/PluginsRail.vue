@@ -2,9 +2,10 @@
 /**
  * 插件页左栏（同名 .md）：参照 `ProviderRail` 与 `ProfileRail`。
  *
- * - 分组：需处理（有问题或可更新的第三方插件；它们在“第三方”里也各有一行）、第三方、内置；每行等高，行尾定宽一格画主状态图标，
+ * - 顶部固定“市场”项（行尾写可用市场里的插件总数）与一条分隔线，下面才是分组列表；
+ * - 分组：需处理（被封禁、有问题或可更新的第三方插件；它们在“第三方”里也各有一行）、第三方、内置；每行等高，行尾定宽一格画主状态图标，
  *   状态的文字写在 `title` 与读屏描述里；
- * - 键盘：上下键、Home、End 在“第三方”与“内置”的条目之间移动并选中，只有当前项在 Tab 序列里；“需处理”里的是同一批插件的快捷入口，
+ * - 键盘：上下键、Home、End 在“市场”、“第三方”与“内置”的条目之间移动并选中，只有当前项在 Tab 序列里；“需处理”里的是同一批插件的快捷入口，
  *   不进方向键的序列（同一个插件不在序列里出现两次）；
  * - 底部固定的动作区：有可更新的插件时“全部更新”，常驻的“检查更新”与上次检查的时间，以及“安装插件…”。
  */
@@ -25,6 +26,10 @@ const props = defineProps<{
     /** 显示名：第三方取清单里的，内置取名称表，都没有时是 id。 */
     nameOf: (item: PluginListEntry) => string;
     current: string;
+    /** 右栏正在显示市场页：“市场”项高亮，插件行都不是当前项。 */
+    marketSelected: boolean;
+    /** 市场项行尾的数字：可用市场里的插件总数；还没取到时为 `null`，不画数字。 */
+    marketCount: number | null;
     updatableCount: number;
     /** 上次检查的时间写成一句（“上次检查：……”或“还没检查过”）。 */
     checkedAtText: string;
@@ -37,6 +42,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     (event: "select", id: string): void;
+    (event: "select-market"): void;
     (event: "install"): void;
     (event: "check-updates"): void;
     (event: "update-all"): void;
@@ -60,19 +66,21 @@ const groups = computed<ReadonlyArray<RailGroup>>(() => [
 /** 方向键的序列：“需处理”是快捷入口，同一个插件只在“第三方”或“内置”里出现一次。 */
 const orderedIds = computed(() => [...props.thirdParty, ...props.builtin].map((item) => item.id));
 
+/** 键盘序列里“市场”项的位置标记：它排在所有插件前面。 */
+const MARKET_STOP = "";
+
 const statusIdOf = (group: string, id: string): string => `plugins-rail-status-${group}-${id.replace(/[^a-z0-9-]/giu, "-")}`;
 
 function titleOf(item: PluginListEntry): string {
     const view = props.statuses.get(item.id);
-    return [props.nameOf(item), ...(view?.primary ? [view.primary.text] : []), ...(view?.secondary ?? [])].join("\n");
+    return [props.nameOf(item), ...(view?.primary ? [view.primary.longText] : []), ...(view?.secondary ?? [])].join("\n");
 }
 
 function onKeydown(event: KeyboardEvent): void {
     // 只接管导航条目，底部的按钮保留默认的键盘行为。
-    if (!(event.target instanceof HTMLElement) || !event.target.hasAttribute("data-plugin-row")) return;
-    const ids = orderedIds.value;
-    if (ids.length === 0) return;
-    const at = ids.indexOf(props.current);
+    if (!(event.target instanceof HTMLElement) || !(event.target.hasAttribute("data-plugin-row") || event.target.hasAttribute("data-plugins-market-entry"))) return;
+    const ids = [MARKET_STOP, ...orderedIds.value];
+    const at = props.marketSelected ? 0 : ids.indexOf(props.current);
     let next: number | null = null;
     if (event.key === "ArrowDown") next = at < 0 ? 0 : Math.min(ids.length - 1, at + 1);
     else if (event.key === "ArrowUp") next = at < 0 ? 0 : Math.max(0, at - 1);
@@ -80,13 +88,14 @@ function onKeydown(event: KeyboardEvent): void {
     else if (event.key === "End") next = ids.length - 1;
     if (next === null) return;
     event.preventDefault();
-    emit("select", ids[next]!);
+    if (ids[next] === MARKET_STOP) emit("select-market");
+    else emit("select", ids[next]!);
     void nextTick(() => focusCurrent());
 }
 
 /** 把焦点放到当前项在序列里的那一行（卸载后选中下一个时，页面也用它）。 */
 function focusCurrent(): void {
-    root.value?.querySelector<HTMLElement>("[data-plugin-group='third-party'] [data-plugin-row][aria-current='true'], [data-plugin-group='builtin'] [data-plugin-row][aria-current='true']")?.focus();
+    root.value?.querySelector<HTMLElement>("[data-plugins-market-entry][aria-current='true'], [data-plugin-group='third-party'] [data-plugin-row][aria-current='true'], [data-plugin-group='builtin'] [data-plugin-row][aria-current='true']")?.focus();
 }
 
 defineExpose({focusCurrent});
@@ -94,6 +103,22 @@ defineExpose({focusCurrent});
 
 <template>
     <nav ref="root" class="plugins-rail" :aria-label="text('rail.label')" data-plugins-rail @keydown="onKeydown">
+        <button
+            type="button"
+            class="plugins-rail__item plugins-rail__market nb-ui-focus-ring-inset"
+            :aria-current="marketSelected ? 'true' : undefined"
+            :tabindex="marketSelected ? 0 : -1"
+            :title="text('rail.marketTitle')"
+            data-plugins-market-entry
+            @click="emit('select-market')"
+        >
+            <span class="i-lucide-store plugins-rail__icon" aria-hidden="true" />
+            <span class="plugins-rail__name">{{ text("rail.market") }}</span>
+            <span class="plugins-rail__end plugins-rail__count" data-plugins-market-count>{{ marketCount ?? "" }}</span>
+        </button>
+
+        <div class="plugins-rail__divider" aria-hidden="true" />
+
         <div class="plugins-rail__scroll nb-ui-scrollbar-thin">
             <section v-for="group in groups" :key="group.key" class="plugins-rail__group" :data-plugin-group="group.key">
                 <div class="plugins-rail__title">
@@ -108,9 +133,9 @@ defineExpose({focusCurrent});
                         type="button"
                         class="plugins-rail__item nb-ui-focus-ring-inset"
                         :class="{'is-muted': item.source === 'third-party' && item.state === 'disabled' && statuses.get(item.id)?.primary == null}"
-                        :aria-current="item.id === current ? 'true' : undefined"
+                        :aria-current="item.id === current && !marketSelected ? 'true' : undefined"
                         :aria-describedby="statuses.get(item.id)?.primary ? statusIdOf(group.key, item.id) : undefined"
-                        :tabindex="item.id === current && group.key !== 'attention' ? 0 : -1"
+                        :tabindex="item.id === current && !marketSelected && group.key !== 'attention' ? 0 : -1"
                         :title="titleOf(item)"
                         :data-plugin-row="item.id"
                         :data-plugin-status="statuses.get(item.id)?.primary?.kind"
@@ -126,7 +151,7 @@ defineExpose({focusCurrent});
                                 class="plugins-rail__flag"
                             />
                         </span>
-                        <span v-if="statuses.get(item.id)?.primary" :id="statusIdOf(group.key, item.id)" hidden>{{ statuses.get(item.id)!.primary!.text }}</span>
+                        <span v-if="statuses.get(item.id)?.primary" :id="statusIdOf(group.key, item.id)" hidden>{{ statuses.get(item.id)!.primary!.longText }}</span>
                     </button>
                 </TransitionGroup>
             </section>
