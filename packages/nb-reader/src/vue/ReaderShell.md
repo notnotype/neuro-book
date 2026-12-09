@@ -44,7 +44,7 @@ type ReaderShellProps = {
     commentCount?: number;                      // 顶栏评论按钮上的总数；缺省为章评加各段评
     chapterCommentCount?: number;               // 本章章评条数；缺省为总数减各段评
     commentsEnabled?: boolean;                  // 默认 true；false 时与没有评论插槽一样
-    startAnchor?: ReaderAnchorPosition | null;  // 起始位置，首次有内容时读一次；段落键优先于块序号
+    startAnchor?: ReaderAnchor | null;          // 起始位置，首次有内容时读一次；段落键优先于块序号；章 id 与当前章不同时忽略
     loading?: boolean;                          // 默认 false；舞台画骨架
     listenMode?: ListenBarMode;                 // 默认 reserved
     listenStatus?: string;

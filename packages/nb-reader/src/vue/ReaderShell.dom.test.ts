@@ -552,7 +552,7 @@ describe("分页模式换章的落点", () => {
         const keyed = await shell({
             source: {kind: "blocks", blocks: blocks(24)},
             prefsStore: memoryStore(PAGED).store,
-            startAnchor: {paragraphKey: "p_20", blockIndex: 3},
+            startAnchor: {chapterId: "c38", paragraphKey: "p_20", blockIndex: 3},
         });
         await untilReady(keyed);
         expect(visibleBlocks(keyed)).toContain(20);
@@ -561,7 +561,7 @@ describe("分页模式换章的落点", () => {
         const missingKey = await shell({
             source: {kind: "blocks", blocks: blocks(24)},
             prefsStore: memoryStore(PAGED).store,
-            startAnchor: {paragraphKey: "p_gone", blockIndex: 18},
+            startAnchor: {chapterId: "c38", paragraphKey: "p_gone", blockIndex: 18},
         });
         await untilReady(missingKey);
         expect(visibleBlocks(missingKey)).toContain(18);
@@ -571,13 +571,24 @@ describe("分页模式换章的落点", () => {
         const wrapper = await shell({
             source: {kind: "blocks", blocks: blocks(24)},
             prefsStore: memoryStore(PAGED).store,
-            startAnchor: {paragraphKey: "p_20", blockIndex: 3},
+            startAnchor: {chapterId: "c38", paragraphKey: "p_20", blockIndex: 3},
             loading: true,
         });
         expect(wrapper.find("[data-reader-leaf]").exists()).toBe(false);
         await wrapper.setProps({loading: false});
         await untilReady(wrapper);
         await vi.waitFor(() => expect(visibleBlocks(wrapper)).toContain(20));
+    });
+
+    it("起始位置属于别的章时忽略：外壳重建后遇到另一章，从章首开始", async () => {
+        const wrapper = await shell({
+            source: {kind: "blocks", blocks: blocks(24)},
+            prefsStore: memoryStore(PAGED).store,
+            startAnchor: {chapterId: "c99", paragraphKey: "p_20", blockIndex: 20},
+        });
+        await untilReady(wrapper);
+        expect(stageState(wrapper)["data-current-page"]).toBe("1");
+        expect(visibleBlocks(wrapper)).not.toContain(20);
     });
 
     it("翻章没有发生（宿主加载失败）时，之后换到别的章不沿用“落在末页”", async () => {

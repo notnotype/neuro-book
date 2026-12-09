@@ -23,7 +23,7 @@ import {createAnchorEmitter} from "./shell/anchor-emitter";
 import {blockExcerpt} from "./shell/block-text";
 import ShellCommentsBody from "./shell/ShellCommentsBody.vue";
 import ShellCommentTabs from "./shell/ShellCommentTabs.vue";
-import type {ReaderAnchor, ReaderAnchorPosition, ReaderChapterNavigation, ReaderCommentsKind, ReaderCommentsScope, ReaderDrawerKind} from "./shell/types";
+import type {ReaderAnchor, ReaderChapterNavigation, ReaderCommentsKind, ReaderCommentsScope, ReaderDrawerKind} from "./shell/types";
 import {useReaderKeys} from "./shell/use-reader-keys";
 import {useReturnAnchor} from "./shell/use-return-anchor";
 import {useShellLayout} from "./shell/use-shell-layout";
@@ -50,8 +50,11 @@ const props = withDefaults(
         readonly chapterCommentCount?: number;
         /** 评论是否可用：为 false 时与没有 `comments` 插槽一样，不画任何评论入口与面板。 */
         readonly commentsEnabled?: boolean;
-        /** 起始位置，只在首次有内容时读一次；宿主按上次的 `anchor-change` 落盘值传回。 */
-        readonly startAnchor?: ReaderAnchorPosition | null;
+        /**
+         * 起始位置，只在首次有内容时读一次；宿主按上次的 `anchor-change` 落盘值传回。
+         * 带章 id：只对同一章生效，外壳因加载失败重建后遇到别的章时不会把旧起点用上去。
+         */
+        readonly startAnchor?: ReaderAnchor | null;
         /** 章节加载中：舞台画骨架。 */
         readonly loading?: boolean;
         /** 听书入口：`reserved` 灰显占位，`demo` 可点开迷你条。 */
@@ -378,12 +381,13 @@ function returnToAnchor(): void {
 }
 
 // 起始位置：舞台挂载时内容已就绪的，由舞台按 `initialBlockIndex` 定位；内容晚到的，这里在内容就绪后补一次。
-function resolveStartBlockIndex(anchor: ReaderAnchorPosition): number {
+function resolveStartBlockIndex(anchor: ReaderAnchor): number {
     const keyed = anchor.paragraphKey === null ? undefined : blocks.value.find((block) => block.paragraphKey === anchor.paragraphKey);
     return keyed?.blockIndex ?? anchor.blockIndex;
 }
 
-const initialBlockIndex = props.startAnchor === null ? 0 : resolveStartBlockIndex(props.startAnchor);
+const startsHere = (): boolean => props.startAnchor !== null && props.startAnchor.chapterId === props.chapter?.id;
+const initialBlockIndex = props.startAnchor !== null && startsHere() ? resolveStartBlockIndex(props.startAnchor) : 0;
 let startPending = props.startAnchor !== null && !contentReady.value;
 
 watch(
@@ -398,7 +402,7 @@ watch(
         } else if (pendingLandingOnLastPage !== null && pendingLandingOnLastPage === props.chapter?.id) {
             pendingLandingOnLastPage = null;
             stageRef.value?.jumpToLastPage();
-        } else if (startPending && props.startAnchor !== null) {
+        } else if (startPending && props.startAnchor !== null && startsHere()) {
             stageRef.value?.jumpToBlock(resolveStartBlockIndex(props.startAnchor));
         }
         startPending = false;
