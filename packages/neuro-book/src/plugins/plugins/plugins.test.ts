@@ -164,7 +164,7 @@ async function world(restart: ServerRestart = hostRestart({ok: true}).restart, o
         return {registry: remote.use(pluginsRegistryContract), markets: remote.use(pluginMarketsContract), window};
     };
     const first = await openWindow("window-1");
-    return {base, registry: first.registry, markets: first.markets, uploads, window: first.window, openWindow};
+    return {base, registry: first.registry, markets: first.markets, uploads, window: first.window, hub, openWindow};
 }
 
 /** 一个上传的文件夹：分帧的请求体交给上传暂存区，交回它的 id。 */
@@ -441,6 +441,48 @@ describe("nbook.plugins/registry 的 stage（plugin-sources 输出 3 到 13）",
         github.releases.set("v1.3.0", {info: {...swapped.info, size: other.bytes.length, sha256: createHash("sha256").update(other.bytes).digest("hex")}, bytes: other.bytes});
         expect(await registry.stage({source: "vuejs/core@1.3.0"})).toMatchObject({ok: false, code: "package-invalid"});
         expect(await readdir(join(base, "state", "plugin-uploads"))).toEqual([]);
+    });
+
+    it("包说明与包里的清单对不上（O-6）：id 不符、版本不符各自整包 package-invalid，暂存区不留目录；对得上的照常暂存", async () => {
+        const {base, registry} = await world(undefined, withMirror());
+        // 包说明里的 sha256、大小都是这个包的（核对得过），只有 id 或版本与包里清单写的不同；`@版本` 与包说明自己写的版本一致才选得中。
+        const mismatches: ReadonlyArray<{readonly tag: string; readonly packaged: string; readonly overrides: Partial<PackageInfo>; readonly detail: string}> = [
+            {tag: "v1.0.0", packaged: "1.0.0", overrides: {id: "example.other-demo"}, detail: "example.other-demo@1.0.0，包里的清单是 example.stage-demo@1.0.0"},
+            {tag: "v1.1.1", packaged: "1.1.0", overrides: {version: "1.1.1"}, detail: "example.stage-demo@1.1.1，包里的清单是 example.stage-demo@1.1.0"},
+        ];
+        for (const {tag, packaged, overrides, detail} of mismatches) {
+            const made = release(packaged);
+            // 包说明里的文件名要与它自己的 id、版本对上，否则这个 Release 在读包说明时就被当作没有包说明跳过（source-not-found），到不了解包。
+            const info = {...made.info, ...overrides};
+            github.releases.set(tag, {...made, info: {...info, file: `${info.id}-${info.version}${NEUROBOOK_PROFILE.packageExtension}`}});
+            expect(await registry.stage({source: `vuejs/core@${tag.slice(1)}`})).toMatchObject({ok: false, code: "package-invalid", detail: {detail: expect.stringContaining(detail)}});
+            expect(await readdir(join(base, "state", "plugin-uploads"))).toEqual([]);
+        }
+
+        put("v1.2.0", "1.2.0");
+        expect(await registry.stage({source: "vuejs/core@1.2.0"})).toMatchObject({ok: true});
+    });
+
+    it("服务端停止（S-2）：进行中的暂存下载被中止，停止不等下载自然结束，暂存区里不留目录", async () => {
+        const {base, registry, hub} = await world(undefined, withMirror());
+        put(newest, "1.0.0");
+        const gate = Promise.withResolvers<void>();
+        github.gate = gate.promise;
+        github.abortedDownloads = [];
+        const pending = registry.stage({source: "vuejs/core"});
+        // 停止之后窗口的这次调用怎么结束不是这里要断言的（链路也随服务端关了）；只保证它不成为未处理的拒绝。
+        void pending.catch(() => undefined);
+        await waitUntil("包的下载请求到了假服务", () => github.requests.some((item) => item.path.includes("/releases/download/") && item.path.endsWith(".nbook.zip")));
+
+        // 真实的停止路径；闸门一直关着，下载自己不会结束。afterEach 不再停它第二次。
+        apps.splice(apps.indexOf(hub), 1);
+        expect(await hub.stop()).toMatchObject({status: "closed"});
+        await waitUntil("假服务看到下载被中止", () => github.abortedDownloads.length === 1);
+        expect(github.abortedDownloads[0]).toContain("/releases/download/");
+        expect(await readdir(join(base, "state", "plugin-uploads"))).toEqual([]);
+
+        gate.resolve();
+        github.gate = null;
     });
 
     it("本地路径不暂存：交回 path 与本地来源，之后照旧用 inspect、install 的 path", async () => {

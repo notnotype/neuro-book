@@ -611,7 +611,7 @@ describe("nbook plugin（真实进程）", () => {
         const root = nextRoot();
         await cp(join(FIXTURES, "plugin-registry-v1", "plugins"), join(root, "plugins"), {recursive: true});
         const before = await readFile(join(root, "plugins", "plugins.json"), "utf8");
-        for (const args of [["list"], ["install", await pluginSource("late", "1.0.0")], ["enable", "example.off"], ["disable", "example.hello"], ["uninstall", "example.hello"]]) {
+        for (const args of [["list"], ["install", await pluginSource("late", "1.0.0")], ["enable", "example.off"], ["disable", "example.hello"], ["uninstall", "example.hello"], ["outdated"], ["update", "example.hello"], ["pin", "example.hello"], ["unpin", "example.hello"]]) {
             const attempt = await json(["plugin", ...args, "--state-root", root]);
             expect({args, exit: attempt.exit, result: attempt.result}).toMatchObject({args, exit: 1, result: {ok: false, code: "state-not-migrated"}});
             expect(String(attempt.result.message)).toContain("nbook start");

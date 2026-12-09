@@ -31,6 +31,8 @@ export class FakeGithub {
     requests: Array<{path: string; ifNoneMatch: string | null}> = [];
     /** 设了它，包的下载（不是包说明）要等它 resolve 才应答：测试借此在“正在下载”时取消。 */
     gate: Promise<void> | null = null;
+    /** 等闸门期间被客户端中止的下载（路径）。 */
+    abortedDownloads: string[] = [];
 
     constructor(private readonly repo: string, private readonly infoFile: string) {
         this.server = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: (request) => this.handle(request)});
@@ -62,7 +64,11 @@ export class FakeGithub {
                 if (release.info === undefined) return new Response("not found", {status: 404});
                 return new Response(typeof release.info === "string" ? release.info : JSON.stringify(release.info));
             }
-            if (this.gate !== null) await this.gate;
+            if (this.gate !== null) {
+                // 客户端在等闸门时放弃了这次下载（连接断了）：记下来，测试借此确认调用方真的中止了请求，而不是只丢掉结果。
+                request.signal.addEventListener("abort", () => this.abortedDownloads.push(url.pathname), {once: true});
+                await this.gate;
+            }
             if (release.redirectTo !== undefined) return new Response(null, {status: 302, headers: {location: release.redirectTo}});
             return release.bytes === undefined ? new Response("not found", {status: 404}) : new Response(release.bytes);
         }
