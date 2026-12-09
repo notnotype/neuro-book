@@ -15,7 +15,7 @@ props: {
     isMobile: boolean;
     isSpread: boolean;
     sheet: ReaderPageSheet;      // 单页模式的当前页
-    pair: SpreadPair;            // 对开模式的当前对开页
+    pair: SpreadPair;            // 对开模式的当前对开页（含偶数页时末尾的章末对）
     folioStyle: "centered" | "left";
     view: StageBlockView;
     isAtFirstPage: boolean;

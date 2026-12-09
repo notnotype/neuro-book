@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="200" height="300">
+  <defs>
+    <linearGradient id="duneSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#DDD0BC" />
+      <stop offset="60%" stop-color="#CFAF8E" />
+      <stop offset="100%" stop-color="#A67658" />
+    </linearGradient>
+  </defs>
+  <rect width="200" height="300" fill="url(#duneSky)" />
+  <circle cx="100" cy="112" r="30" fill="#F5ECE0" opacity="0.84" />
+  <path d="M0 186 Q56 154 118 182 T200 172 L200 300 L0 300 Z" fill="#8E6249" />
+  <path d="M0 218 Q74 196 140 222 T200 214 L200 300 L0 300 Z" fill="#6D4936" />
+  <path d="M0 248 Q64 236 132 252 T200 246 L200 300 L0 300 Z" fill="#EFE7DA" opacity="0.52" />
+  <rect x="16" y="16" width="168" height="268" fill="none" stroke="#533627" stroke-opacity="0.28" stroke-width="1" />
+  <line x1="72" y1="54" x2="128" y2="54" stroke="#533627" stroke-opacity="0.34" stroke-width="1" />
+</svg>

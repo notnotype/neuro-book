@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="200" height="300">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#CBD6DD" />
+      <stop offset="56%" stop-color="#DCE0DE" />
+      <stop offset="100%" stop-color="#C8C4BA" />
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6F8492" />
+      <stop offset="100%" stop-color="#485B68" />
+    </linearGradient>
+  </defs>
+  <rect width="200" height="300" fill="url(#sky)" />
+  <circle cx="132" cy="92" r="24" fill="#F4EFE5" opacity="0.92" />
+  <path d="M0 162 Q48 148 96 158 T200 154 L200 300 L0 300 Z" fill="#9EAFB9" opacity="0.58" />
+  <path d="M0 182 Q60 172 120 184 T200 178 L200 300 L0 300 Z" fill="#8296A4" opacity="0.68" />
+  <rect x="0" y="200" width="200" height="100" fill="url(#sea)" />
+  <path d="M52 200 L82 200 L76 190 L58 190 Z" fill="#32414B" />
+  <line x1="67" y1="158" x2="67" y2="190" stroke="#32414B" stroke-width="1.5" />
+  <path d="M68 161 L83 184 L68 184 Z" fill="#F2EDE2" opacity="0.88" />
+  <line x1="28" y1="226" x2="112" y2="226" stroke="#E9E4D9" stroke-opacity="0.35" stroke-width="1" />
+  <line x1="88" y1="244" x2="168" y2="244" stroke="#E9E4D9" stroke-opacity="0.28" stroke-width="1" />
+  <rect x="16" y="16" width="168" height="268" fill="none" stroke="#384954" stroke-opacity="0.24" stroke-width="1" />
+</svg>

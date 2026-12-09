@@ -1,0 +1,125 @@
+# w00063 t24 到 t33 实现审查报告（分支 feat/w00063-t24-t34-lib-batch，范围 b81a94e5f..HEAD）
+
+只读审查：未改仓库文件；跑过 nb-ui 的 components.test、ModalDialog.test、FloatingWindow.test、field-names.test、form-controls.contract.test（163 条全过）与 nb-agent-ui 的 AgentConversationView.dom.test（78 条全过）；用系统 Chrome 对复刻的 CSS 做了几何量测（探针在 /tmp/w63-review/probe/，不在仓库里）。
+
+## 发现清单（共 13 条；阻断 0、重要 1、建议 12）
+
+| 编号 | 严重程度 | 一句话 | 位置 |
+| --- | --- | --- | --- |
+| F1 | 重要 | CollapsibleCard 改走 Collapsible 后，AgentChainBlock 在收起、展开的过渡期间同一批子调用画两份（卡片里的与卡片外 notable 行） | nb-agent-ui AgentChainBlock.vue 约 159 到 196 行；CollapsibleCard.vue |
+| F2 | 建议 | 窄框页脚 flex-wrap 加 rowGap:0，按钮真折行时上下相贴（Chromium 实测间距 0） | DialogSurface.vue 页脚 class 与 style |
+| F3 | 建议 | 窄框错误行在 0fr 时内层 padding 把错误文字露出 6px，压在按钮行上（实测） | DialogSurface.vue `.nb-dialog__status-narrow-inner` |
+| F4 | 建议 | 窄框错误行过渡不可折返：离开中又进入时旧节点被立刻移除，从 0fr 重新长 | DialogSurface.vue `<Transition>` |
+| F5 | 建议 | CollapsibleCard.md、CollapsibleRow.md 写“减弱动效时只淡入淡出”，实际 --motion-move 归零、高度与透明度同时到位，没有淡入淡出 | 两份 .md；styles.css 845 到 851 行 |
+| F6 | 建议 | DescriptionList 根是 inline-size 容器，放进按内容收缩的父级（flex 行里的项等）宽度实测 0，.md 没写前提；键列 max-content 无上限 | DescriptionList.vue / .md |
+| F7 | 建议 | ListRow 可点时整个右侧容器（含 meta）抬高盖住点击伪元素，点时间、状态不触发 activate（实测命中 meta） | ListRow.vue `.nb-list-row__side` |
+| F8 | 建议 | ListGroup 间距按“组内最大间距 2 倍不超过组间最小间距”核算不过（约 24 对 31） | ListGroup.vue、ListRow.vue |
+| F9 | 建议 | ListRow 的 role="listitem" 写死；按钮内的副行不允许可点元素 .md 没写；空 slot 时 ListGroup 仍画 list；::after 的 border-radius: inherit 无效 | ListRow.vue / ListGroup.vue / .md |
+| F10 | 建议 | Field.hideLabel + required：不读 Field 上下文的控件（TagInput、CheckboxGroup、ToggleGroup、Switch）没有任何必填标记；.md 没提醒；无 label 时无提醒 | Field.vue / Field.md |
+| F11 | 建议 | Textarea 的 autosize 监听不含 lineHeight、size，动态改行高时高度不重算 | Textarea.vue 末尾 watch |
+| F12 | 建议 | DialogSurface.hasFooter 用非响应式的 slots 做 computed，只靠 footer-leading 出现的页脚不跟着条件插槽更新；空插槽也画页脚 | DialogSurface.vue |
+| F13 | 建议 | 缺 Lab 场景：窄框加 footer-leading 加英文长标签、Card flush 加 CodeBlock bare、ListRow bleed、DescriptionList 在 fit-content 父级、卡片带子调用的收起展开 | fixtures/nb-ui/*.ts |
+
+另有三条“其他核对”（无编号，见末尾）与十项固定检查（见“固定检查”）。
+
+## 对“重点”六项的直接回答
+
+1. 窄框错误行。宽行（`!fillsRow()` 的 `<p>`）与窄行（`fillsRow()` 的 aria-live 区）由同一个 `fillsRow()` 的 v-if/v-if 互斥，不会同时出现。量到宽度之前：`measuredWidth` 为 null，按 `widthPx`、档位排；`watch(panel)` 在挂载后的同一轮刷新里读 `offsetWidth` 并改状态，先于绘制，所以档位判宽、实际窄的框（md 档被压到 366）不会闪一帧宽行。窄行的 Transition 没有 `appear`，面板打开时错误已经存在就不播入场（符合“首次挂载不播入场”）；唯一缺口是上面这种“先按档位判宽、量到后才变窄、此刻错误又非空”的组合：窄区新挂载时已带内容，读屏不会念（极小概率，不单列）。`footer-leading` 在窄框里的位置：错误行之后、按钮行最左，与取消、确认共一行，要靠调用方按 `fillsRow` 给它 `flex-1`；行间距见 F2。`hasFooter` 对只有这个插槽的情形：见 F12。
+2. CollapsibleCard、CollapsibleRow。首次挂载不播入场：成立（读了 reka 的 CollapsibleContent：首次挂载 `data-state` 为 undefined 且内联 `animation-name:none`）；`expanded` 未传时 `bodyVisible` 恒真、一直开：成立；收起后正文在动画结束才卸载：这就是 F1 的来源，dom 测试因没有 CSS 动画而看不到；`flush` 的 `overflow:hidden` 常驻在 body 上，里面控件外扩的焦点环会被裁（预期用法是 bare 的 CodeBlock，没有可聚焦控件；`.md` 没写这个限制，建议加一句“里面放可聚焦控件时用内嵌焦点线”）。
+3. ListRow。伪元素铺满整行加操作区浮起：操作区没问题，但抬高的是整个 `__side`，见 F7；`:has()` 焦点线：用 `@vue/compiler-sfc` 编译实测，作用域属性加在 `.nb-list-row[data-interactive]` 上，`:has()` 内部不加，选择器有效；可点行里操作区按钮键盘顺序：DOM 顺序是主区按钮在前、操作在后，Tab 先行后操作，读屏与视觉一致，没问题；`role="listitem"` 与 `role="list"`：见 F9。
+4. DescriptionList：成立，见 F6（Chromium 实测 flex 行里的项宽 0）。
+5. Field.hideLabel：与 `layout="inline"` 组合时 `inline` 计算属性为假，走标签在上的结构，`rootStyle` 为 undefined，没有网格列（`field-names.test` 覆盖）；与 `group`：根仍是 div，标签是带 id 的 sr-only span，`aria-labelledby` 仍指向它；与 `label-extra`：槽被静默丢弃（`.md` 写明，开发构建没有提醒，可接受）；sr-only 标签里没有必填星，`required` 经上下文传给读上下文的控件，见 F10。`space-y-*` 与 sr-only 绝对定位的互动：v4 的 `:not(:last-child)` margin-bottom 写法下控件不被推下去，没问题。
+6. .md 与实现：DialogSurface.md、ModalDialog.md、FloatingWindow.md 的 props、事件、插槽与实现一致（`statusAction`、`status-action`、`footer-leading` 的 `fillsRow` 参数）；Collapsible 两份 `.md` 的“减弱动效”一句不实（F5）；ListGroup.md“组里没有行时不画列表容器”实现是按“有没有默认插槽”判断，不是按有没有行（F9）；Tabs.md、CodeBlock.md、Textarea.md、Field.md、DescriptionList.md、ListRow.md 与实现一致。能力标签：新三件 `标签: []`，实现里没有 inject、io、persist、env，一致；DialogSurface 的 `state:local` 没变。
+
+## 固定检查
+
+1. 说明文字：过。本批改动里的文字都是标签、状态或动作名（“查看正在发送”“上一步”“全部放弃”、错误原因）；没有新增说明句。
+2. 文案：过。按钮写动作；“状态行”在 `.md` 里宽窄两种框都叫状态行，一致。
+3. 动效清单：不过。无写死时长、无 `transition-all`（核对了 DialogSurface、CollapsibleCard、ListRow、Tabs）。但 DialogSurface.md、ModalDialog.md 对窄框错误行只写“高度与淡入有过渡”，没写属性、时长与缓动令牌（实现是 `grid-template-rows var(--motion-base)`、`opacity var(--motion-fast)`、`var(--ease-layout)`）；ListRow.md 没写悬停底色的 `--motion-fast`/`--ease-layout`；CollapsibleCard.md 写了 `--motion-move`、`--motion-fast` 但没写缓动。另：同样是高度变化，错误行用 `--motion-base`，Collapsible 用 `--motion-move`；设计语言要求有位移的时长放宽到 `--motion-move`，二者宜一致。
+4. 动效行为：不过一项：窄框错误行不可折返（F4）。其余：来回切换用 transition（箭头转角）；过渡期间不停用控件（对话框按钮、卡片头都保持可用）；首次挂载不播入场；进出方向与来处一致（错误行从按钮行上方向下长、向上收）。
+5. 反馈：过（沿用既有取舍）。窄框错误在先于错误挂载的 aria-live="polite" 区里，不移焦点；它不是 `role="status"`/`role="alert"`，但宽框原来就是 aria-live polite，ModalDialog.md 也明写“读屏以礼貌方式播报”，测试在断言它，没有引入新的偏离。本批没有新增停用控件。
+6. 确认与通知：不适用（没有新增确认框或通知）。
+7. 分组：不过一项：ListGroup 间距（F8）。一块区域至多一个 primary：过（`footer-leading` 的“上一步”是 ghost，`statusAction` 是 accent 文字按钮，页脚仍只有一个 primary）。
+8. 可点区域：过，除 F7。xs 的 `Button` 与 `IconButton` 定值 24px，ListRow 行高远大于 24，ListGroup 标题行 `min-height:24px`；标签可点（Field 根仍是 `<label for>`）。
+9. 可达性：需在 Lab 复核两处。错误文字 `--status-danger` 与 `--accent-text` 落在对话框面上，沿用宽框已有配色；状态不只靠颜色（错误行带图标）；ListRow 悬停底色 `--overlay-item-active` 上的 `--text-muted`（meta、副行）不在 design-language 第 524 行列的底里，需用令牌算；减弱动效：Collapsible 类实际没有淡入淡出（F5），窄框错误行减弱动效时高度直接到位只淡出，且在 0fr 时有 F3 的 6px 露出。
+10. 四态与英文：部分过。DescriptionList 空数组什么都不画并有 Lab 场景；ListGroup 空组有场景；英文与 390 宽：对话框有 `status-narrow-english`、DescriptionList 有 `english-long`、ListRow 有 `narrow-wrap`（它的 props 与 `interactive` 场景相同，靠画布宽度，Lab 的 vp 要拖到 390）；缺的场景见 F13。
+
+## 其他核对（无编号，供顺手改）
+
+- Tabs `flush`：第一个标签 `padding-left:0` 后，`nb-ui-focus-ring-inset` 的 1.5px 内嵌焦点线贴着文字第一个字的左缘，需在 Lab 复核是否压字；`padding-left` 不是逻辑属性，从右往左的界面下不对称（项目目前无 RTL，记已知限制即可）。指示线 `after:inset-x-0` 随盒子，文档说“从文字左缘起”与实现一致。
+- CodeBlock：`wrap` 同时把字号从 2xs 抬到 xs，两个不相干的开关耦合；`.md` 写了，但调用方想要折行又要小字时无路可走。若要拆，加单独的 `size`。
+- CollapsibleCard `flush` 展开时头部按钮 `border-radius: inherit` 的悬停底色下角仍是圆角，下面紧跟分隔线，悬停时下角有一小块透出卡片底，需在 Lab 复核。
+
+---
+
+# 论证（按编号，核实一条追加一条）
+
+
+### F1 [重要] CollapsibleCard 改走 Collapsible 后，nb-agent-ui 的 AgentChainBlock 在折叠、展开的过渡期间同一批子调用画两份
+位置：`packages/nb-agent-ui/src/vue/stream/AgentChainBlock.vue`（约 159 到 196 行）与 `packages/nb-ui/src/components/layout/CollapsibleCard.vue`（Collapsible 包住正文）。
+依据：AgentChainBlock 把卡片正文（`data-card-children` 里全部子调用行）放进 CollapsibleCard 的默认插槽，同时在卡片外用 `v-if="!openSet.isOpen(entry.id)"` 画“收起时露出的 notable 子调用行”（`data-card-child`）。Spec 与用例（`AgentConversationView.dom.test.ts` 第 600 行起“展开后列出全部，收起的那几行不再重复”）约定两处互斥。改走 Collapsible 后，正文在收起动画（`--motion-move`，280ms）结束后才卸载：收起瞬间 `openSet.isOpen` 变 false，卡片外的 notable 行立刻挂出，卡片里的完整行还在，同一个子调用（同一个 `child.id`、同一个 `openSet` 展开状态，被展开的那几行连详情也是两份，`data-tool-call-id` 重复）出现两份约 280ms；展开方向相反：外面的 notable 行立刻消失（高度突变），卡片里才开始长高，列表整体先跳一下再长。
+为什么测试没抓到：dom 测试在 happy-dom 里没有 CSS 动画，reka 的 Presence 立刻卸载；我跑了 `npx vitest run src/vue/AgentConversationView.dom.test.ts`（nb-agent-ui），78 条全过，这恰好说明它看不到过渡期间的状态。
+改法（任选）：AgentChainBlock 里 notable 行也包进同一个高度过渡（用 `Collapsible :open="!isOpen"`），或在卡片收起时让卡片正文不放完整子调用、只在展开态之外画 notable 行；或给 CollapsibleCard 加 `unmountOnHide`（立即卸载）的开关。需在 Lab（agent 对话场景，卡片带子调用）复核，并补 e2e 在收起后 100ms 内数 `[data-tool-call-id]`。
+同类调用方还有 `AgentTurnBlock.vue`、`AgentTaskList*.vue`、`AgentRawView.vue`、`EvalDetail.vue`、`RenderGuard.vue`：我只核实了 AgentChainBlock 有“互斥渲染”的耦合，其余未逐个核（从代码推断，建议调用方各查一遍“收起即卸载”的假设：懒加载、重活组件、按 DOM 数量的断言）。
+
+### F2 [建议] 窄框页脚 flex-wrap + rowGap:0：按钮真的折行时上下贴在一起
+位置：`DialogSurface.vue` 页脚 `:class="fillsRow() ? 'flex-wrap' : ..."` 与 `:style` 里的 `rowGap: '0'`。
+依据：为了让 100% 宽的错误行（空时高度 0）不白占一个 gap，把整个页脚的 row-gap 清零。但 `flex-wrap` 现在对所有窄框页脚生效：默认按钮是 `flex-1`（basis 0）、min-width 取 min-content，窄框里 `footer-leading` 的按钮加取消加确认三颗，英文长标签（例如 Back / Cancel / Send feedback）在 366 以下就可能超出一行而折行，折行后两排按钮 row-gap 为 0，上下直接相贴。折行前没有 wrap 时是挤压或溢出，现在变成贴边，两种都不好看，但后者是这次引入的。
+改法：不清零 row-gap；让错误行自己在空时 `margin-bottom: calc(var(--space-4) * -1)`，或错误行放到页脚外面（页脚里只放按钮，错误行作为页脚的第一个兄弟）。需在 Lab 用 390 宽加英文长标签复核。
+
+### F3 [建议] 窄框错误行：0fr 时内层 padding 把错误文字露出 6px
+位置：`DialogSurface.vue` 样式 `.nb-dialog__status-narrow-inner { min-height:0; overflow:hidden; padding:6px; margin:-6px }`。
+依据：grid item 在 0fr 轨道里 border-box 的高度不能小于 padding，也就是 12px（外边距 -12px 使 margin box 为 0）。`overflow:hidden` 按 padding box 裁，内容区从内层上缘下 6px 开始，于是正文的头 6px 落在 padding box 里，没被裁掉，在“按钮行”的最上沿 6px 露出来。进入时 opacity 从 0 起（`--motion-fast` 比高度的 `--motion-base` 短），离开时文字在塌到 0fr 之后还在淡出，减弱动效时（高度直接 0fr，只淡出）这一段尤其明显：错误文字的上半截压在按钮行的顶边上淡出。被后面的按钮盖住的部分看不见，页脚按钮之间的缝和 flex-1 按钮圆角处会露。严重程度低，需在 Lab 复核（截 0fr 与过渡中间帧）。
+改法：只给左右和下方留 6px（`padding: 0 6px 6px; margin: 0 -6px -6px`），上边不留；焦点环被裁一点点上边可以接受，或给 `p` 自己 `padding-top:6px` 与内层 `margin-top` 抵掉。
+
+### F4 [建议] 窄框错误行的过渡不可折返
+位置：`DialogSurface.vue` 的 `<Transition name="nb-dialog-status">`，v-if 在单个子元素上。
+依据：Vue 的 Transition 在同一 key 的节点离开过程中又进入时，会调用离开节点的 `_leaveCb` 立刻移除旧节点，再从 `enter-from`（0fr、opacity 0）重新开始。错误被清掉（提交重试）又马上出新错误（服务端再拒）时，行从半高跳回 0 再长，不是从当前高度折返；设计规范“来回切换用 transition、可折返”的判据不满足。换成两条错误之间（非空到非空）没有过渡是对的（文字直接换）。
+改法：不用 Transition 的类名，而是由一个 `shown` 状态驱动 `grid-template-rows` 的 CSS `transition`（0fr 与 1fr 之间切换）；错误文字另用一个 ref 保留最后一条，收回期间不抖。成本：约 15 行。若认为这个场景罕见，记已知限制也可。
+
+（补：F2、F3 已用真实 Chromium（/opt/google/chrome）对复刻的 CSS 做了几何量测，探针在 /tmp/w63-review/probe/，不在仓库里。F2：300 宽页脚放三颗 `flex:1 1 0%`、`white-space:nowrap` 的按钮，第三颗折到下一行，上一行底 100px、下一行顶 100px，间距 0。F3：0fr 轨道里内层高度实测 12px，轨道顶在 132px，内层底在 138px，错误文字的头 6px（132 到 138）没被裁，与紧随其后的按钮行重叠。F4：读了 `@vue/runtime-core` 的 `BaseTransition.beforeEnter`（第 1535 到 1537 行附近）：`leavingVNode.el[leaveCbKey]()` 立刻结束旧节点的离开并移除，新节点从 `enter-from` 起，确认不是折返。）
+
+### F5 [建议] CollapsibleCard.md、CollapsibleRow.md 写“减弱动效时只淡入淡出”，实际是直接到位、连淡入淡出都没有
+位置：`CollapsibleCard.md`“布局与交互”、`CollapsibleRow.md` 同节；`packages/nb-ui/src/styles.css` 第 845 到 851 行；`tokens.css` 的减弱动效块。
+依据：Collapsible 的内容过渡是关键帧动画 `animation: nb-collapsible-down var(--motion-move) …`，高度与透明度写在同一个 keyframes 里。减弱动效时 tokens.css 把 `--motion-move` 归零，动画时长 0ms，高度与透明度同时到终点，没有淡入淡出；`styles.css` 末尾的减弱动效块（第 975 行起）只重写了 `nb-popover-*`、`nb-ui-side-panel-*` 的关键帧，没有 `nb-collapsible-*`。所以这两份 `.md` 的那句话与实现不符（Collapsible.md 自己没有这句话，这是这批新写的）。状态仍看得出（内容出现、消失），不影响可用，但文档不实，也与设计语言“位移换淡入淡出，不是全部取消”不一致（折叠的高度变化算位移类）。
+改法二选一：(a) 在 styles.css 的减弱动效块里补 `.nb-collapsible-content[data-state] { animation-duration: var(--motion-base) }` 并重写 `nb-collapsible-down/up` 只留 opacity，这样全库的折叠都只淡入淡出；(b) 删掉两份 `.md` 里那句。(a) 影响所有 Collapsible 的用户，需在 Lab 的减弱动效下复核。
+
+### F6 [建议] DescriptionList 的根是 `container-type: inline-size`：放进“按内容收缩”的父级时宽度塌成 0，`.md` 没写这个前提
+位置：`DescriptionList.vue` 样式 `.nb-description-list { min-width:0; container-type: inline-size }`；`DescriptionList.md`“布局与交互”。
+依据：`inline-size` 容器的固有宽度按 0 算，根宽度只能来自父级。我在 Chromium 里量了：根放在 `display:flex` 的行里作为 flex 项（`flex: 0 1 auto`），宽度实测 0px，清单整个看不见。同类的上下文：`inline-flex`/`inline-block`、`width: fit-content`/`max-content` 的浮层与弹出层（Popover、AnchoredPopover、ContextMenu 的内容）、grid 的 `auto` 列、表格单元格、`align-items: center` 的竖排 flex。常见的“窗口正文、卡片正文”是块级，没问题，所以测试与 Lab 场景（`w-full max-w-[480px]`）都碰不到；一旦有人把它放进 `flex` 一行或 `fit-content` 的弹层，症状是内容消失而不是错位，很难排查。brief 里点名的“尺寸收缩造成塌成 0”成立。
+改法：(a) `.md` 的“布局与交互”写明“父级要给它宽度（块级或 `width: 100%`、flex 项加 `flex: 1`），放进按内容收缩的容器里会塌成 0”；(b) 或者不用容器查询，改成 `grid-template-columns: repeat(auto-fit, …)` 之类不依赖容器的写法，省掉这个前提——但“按容器宽而不是视口”的目的得靠容器查询，所以倾向 (a)，并在 Lab 加一个 fit-content 父级的场景说明限制。需在 Lab 复核。
+另外：键列是 `max-content`，没有上限。键特别长（英文长标签、未折行）时键列会比清单还宽，值列被挤成 0 宽。建议键列用 `fit-content(40%)` 封顶（`labelWidth` 给定时照旧）。同样需要在 390 宽复核。
+
+### F7 [建议] ListRow 可点时，右列（meta）盖在整行的点击伪元素上：点时间、状态那一块不触发 `activate`，指针也不变手形
+位置：`ListRow.vue` 样式 `.nb-list-row__side { position: relative; z-index: 1 }`（整个右侧容器，含 `meta` 与 `actions`）；`ListRow.md`“布局与交互”写“整行可点”。
+依据：整行点击区靠主区按钮的 `::after { inset:0 }` 铺满，行末操作用 `z-index:1` 浮在上面。但被抬高的是整个 `.nb-list-row__side`，meta（时间、状态徽标）也在里面。Chromium 实测：在 meta 的中心点 `elementFromPoint` 命中的是 meta 本身，不是按钮；所以点“12:30”或状态徽标什么也不发生，而左边的标题、右边之外的空白都会触发，行悬停的底色却整行都有，用户会觉得点不动。`.md` 只承诺“操作区的按钮浮在整行之上，点它们不触发 `activate`”，meta 不是操作，应该算在整行里。
+改法：只抬高操作区（`.nb-list-row__actions { position: relative; z-index: 1 }`），去掉 `.nb-list-row__side` 的 `position/z-index`；meta 不抬高，点它就是点整行。代价：meta 里放可点元素（徽标按钮）的就不再可点——`.md` 本来就写 meta“不是操作”。改完用 Lab 的 `interactive` 场景点 meta 复核。
+
+### F8 [建议] ListGroup 的间距按设计语言“组内近、组间远”核算不过
+位置：`ListGroup.vue` 样式（`.nb-list-group + .nb-list-group { margin-top: var(--space-6) }`、`__header { min-height:24px; margin-bottom: var(--space-3) }`）与 `ListRow.vue` 的 `padding: var(--space-5) 0`；依据 `design-language.md` 第 374 到 378 行。
+依据（按文字外沿算，令牌值 `--space-3`=6、`--space-5`=12、`--space-6`=16）：组内最大间距是相邻两行标题之间的 12 加 12 = 24（行的上下内边距，没有被分隔线分开时也是这个距离）。组间最小间距是上一组最后一行的下内边距 12 加组间外边距 16 = 28，再加标题行 24px 高里文字上方那几像素，约 31。规则“组内最大间距的 2 倍不超过组间最小间距”要求 ≥ 48，实际约 31，不过。“标题上方的留白至少是下方的 2 倍”：上方约 31，下方是 6 加第一行的 12 内边距加半个标题行距，约 21，比例 1.5，不过。例外条款（已经用边框、底色或分隔线分开的组不卡）不适用：`divider` 只画在行与行之间，组与组之间没有线也没有底色；`.md` 还写了“同分组的组内间距小于组间间距”，只是写了小于，没有按 2 倍核。
+改法：行内边距收到 `--space-4`（8，组内行距 16），组间外边距取 `--space-7`（24）：组间 8 加 24 = 32 ≥ 2×16；标题下方 6 加 8 = 14，上方约 35，比例约 2.5。或者给组加分隔线，走例外。需在 Lab 用量出来的数字复核（ListGroup 默认场景）。
+
+### F9 [建议] ListRow 的 `role="listitem"` 无条件写死；副行放在 `<button>` 里，`.md` 没写“不放可点元素”
+位置：`ListRow.vue` 模板根；`ListRow.md`“数据”。
+依据：`role="listitem"` 的元素必须在 `role="list"` 里，单独使用时是无效的 ARIA 结构（`.md` 写了“单独使用时调用方给外层 `role=list`”，把责任推给调用方，且组件测试 `list row` 没有校验）。更稳的做法：ListGroup `provide` 一个标记，ListRow 只在注入到时才写 `role`，单独用时不写。另外 `interactive` 时标题与副行都在 `<button>` 内，副行 `.md` 写“可以放徽标”：徽标若是 `Badge` 这类纯展示没问题，若放 `InfoTip`、按钮、链接会形成按钮套交互元素。`.md` 应写“副行不放可点元素；要放就放 `actions`”。另外 `button.nb-list-row__main::after { border-radius: inherit }` 继承的是按钮自己的圆角（0），不是行的圆角，没有作用，可删。
+需在 Lab 复核：悬停底色 `--overlay-item-active` 上的 `--text-muted`（meta、副行）是否仍 ≥ 4.5:1（design-language 第 524 行的清单里没有这个底）。
+
+### F10 [建议] Field.hideLabel：必填在不读 Field 上下文的控件上没有任何标记，`.md` 没写
+位置：`Field.vue`（`required && !hideLabel` 才画星）；`Field.md`。
+依据：`required` 经上下文传给 Input、Textarea、RadioGroup、Select、DateInput、NumberInput、SearchSelect、Checkbox、SegmentedControl；`TagInput`、`CheckboxGroup`、`ToggleGroup`、`Switch` 的源码里没有读 `field.required`（grep `required` 命中 0）。给这些控件加 `hideLabel` 加 `required`，看得见的星没了，读屏那边也没有“必填”，必填就完全无声。就算控件会传，原生 `required` 本身也不画任何可见标记，视力正常的用户在 hideLabel 时看不到必填（`.md` 只说“只是不画可见的标签与必填星”，没提醒占位或旁边文字要自己交代必填）。此外 `hideLabel` 给了却没给 `label` 时控件没有名字，开发构建没有提醒。
+改法：`.md` 写一句“hideLabel 时必填要靠控件自己的占位或相邻文字说明；只有读 Field 上下文的控件才带 `required`”；`label` 为空且 `hideLabel` 时用 `devWarn`（仓库有 `dev-warn.ts`）。
+
+### F11 [建议] Textarea 的 `lineHeight` 变化不会触发 autosize 重量；Textarea 的 `size` 本来也不在监听里，这次新增的属性延续了这个缺口
+位置：`Textarea.vue` 末尾 `watch(() => [props.modelValue, props.autosize, props.minRows, props.maxRows], …)`。
+依据：autosize 的行高取计算样式，行高变了高度要重算；监听里没有 `props.lineHeight`、`props.size`、`props.variant`。调用方动态切换行高（阅读偏好里调松紧）时，高度停在旧行高算出的值，要等下一次输入才对。`.md` 说“自动长高也按它算行数”。
+改法：把 `props.lineHeight`、`props.size` 加进监听数组（一行）。
+
+### F12 [建议] DialogSurface 的 `hasFooter` 用 `useSlots()` 的插槽表做 computed，插槽按条件出现、消失时不更新
+位置：`DialogSurface.vue` `hasFooter`；`ModalDialog.vue`、`FloatingWindow.vue` 的 `<template v-if="$slots['footer-leading']" #footer-leading>`。
+依据：`slots` 对象不是响应式的，computed 只在 `props.showFooter` 等响应式依赖变时重算。只靠 `footer-leading` 画页脚（没有取消、没有确认）、而这个插槽又随向导步骤出现与消失时，页脚不跟着出现（`footer` 插槽原来就有同样的问题，这次加的插槽延续了它）。常见的向导有确认按钮，`footer` 仍画，所以实际触发条件窄。另一面：调用方传了插槽但内容渲染为空（插槽里 `v-if` 为假）时，页脚照画，是一条空的带内边距的页脚。
+改法：`hasFooter` 改成模板里直接读 `$slots`（每次渲染重算）或普通函数。属边角，记已知限制也可以。
+
+### F13 [建议] 缺 Lab 场景：关键组合没有场景可复核
+位置：`packages/neuro-book/src/plugins/lab/web/fixtures/nb-ui/`。
+依据：本批的几个高风险组合没有场景：(1) 窄框加 `footer-leading` 加英文长标签（F2）；(2) CollapsibleCard 的 `flush` 加 `CodeBlock bare`（卡片里的新用法，只有 `no-icon` 一个新场景，flush 没有）；(3) ListRow 的 `bleed`（只在 ListGroup 的场景里间接出现）；(4) DescriptionList 放在按内容收缩的父级里（F6）；(5) 窄框错误行在“清空后立刻又出新错误”的往返（F4，`切换错误`按钮可以点，但没有场景说明要点两次）；(6) AgentChainBlock 的“卡片收起与展开时子调用行”（F1）。这些要在 Lab 或 e2e 里看到才算数，dom 测试里没有 CSS 动画。

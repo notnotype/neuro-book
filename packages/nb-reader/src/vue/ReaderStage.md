@@ -22,7 +22,9 @@
 - 触摸滑动（分页模式）经 `resolveSwipe` 翻页或收栏，滑动后吞掉紧随的 `click`。鼠标拖动是选字，不翻页。
 - 在首页再往前、末页再往后会发出 `prev-chapter`、`next-chapter`，不会在没有对应章时发出。
 - 点链接发出 `link-click`，不跳转。
-- 滚动模式章末依次是作者的话、上一章与下一章按钮、宿主的 `chapter-end` 插槽；分页模式末页底部是作者的话、本章评论（带条数；没有评论能力、即不传 `paragraphCommentCounts` 时不画）、下一章，双页对开的右叶缺页时画“本章完”与同样的收尾。单页的收尾区高度会量出来交给分页，给末页留位置：末页块装得太满时最后一块挪到新页，仍装不下则页内滚动，收尾区不被裁；对开的收尾区在没有块的“本章完”页上，不用留。
+- 滚动模式章末依次是作者的话、上一章与下一章按钮、宿主的 `chapter-end` 插槽；分页模式末页底部是作者的话、本章评论（带条数；没有评论能力、即不传 `paragraphCommentCounts` 时不画）、下一章，双页对开在没有页的叶上画“本章完”与同样的收尾：奇数页时是最后一对的右叶，偶数页时末尾多一个章末对（左叶收尾、右叶空白纸），所以奇偶页数下章末都有收尾。
+- 章末对不算正文页：`data-page-count`、页码读数的总数、`page-change` 的页下标与 `progress` 都不含它，停在它上面时页下标与进度按最后一对正文上报，阅读位置仍是那一对的块；从它往回翻回到最后一对正文，在它上面再往后发出 `next-chapter`；进度条与 `jumpToPage`、`jumpToLastPage` 只落到正文页。
+- 单页的收尾区高度会量出来交给分页，给末页留位置：末页块装得太满时最后一块挪到新页，仍装不下则页内滚动，收尾区不被裁；对开的收尾区在没有块的“本章完”页上，不用留。
 - 键盘与手势之外的命令走 expose，见数据一节。
 
 ## 数据
@@ -72,7 +74,7 @@ type ReaderStageExpose = {
     goPrevPage(): void;                      // 分页：上一页，首页时发 prev-chapter；滚动模式无效
     goNextPage(): void;
     jumpToPage(pageIndex: number): void;     // 页下标从 0 起，对开按左页对齐
-    jumpToLastPage(): void;                  // 分页：落在末页（对开为最后一对的左页），装页未完成时等装完；滚动模式无效
+    jumpToLastPage(): void;                  // 分页：落在末页（对开为最后一对正文的左页），装页未完成时等装完；滚动模式无效
     jumpToBlock(blockIndex: number): void;
     jumpToProgress(percent: number): void;   // 0 到 100
     scrollByStep(direction: "up" | "down"): void;   // 滚动模式整屏的 82%

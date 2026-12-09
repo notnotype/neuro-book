@@ -170,7 +170,8 @@ const pageIndicator = computed(() => {
     const total = pagination.totalPages.value;
     if (isSpread.value) {
         const {left, right} = pagination.activeSpreadPair.value;
-        return t("common.pageOf", {page: right ? `${left.pageNumber}–${right.pageNumber}` : left.pageNumber, total});
+        // 章末对没有页：写最后一页的页码，与奇数页时停在收尾（右叶缺页）的写法一致。
+        return t("common.pageOf", {page: left && right ? `${left.pageNumber}–${right.pageNumber}` : (left?.pageNumber ?? total), total});
     }
     return t("common.pageOf", {page: pagination.activeSingleSheet.value.pageNumber, total});
 });
@@ -236,7 +237,7 @@ function resetToTop(): void {
 }
 
 function getPageMetricsSnapshot(): {readonly pages: readonly ReaderPageSheet[]; readonly currentPageIndex: number; readonly maxRemainingHeightPx: number} {
-    return {pages: pagination.pages.value, currentPageIndex: pagination.currentPageIndex.value, maxRemainingHeightPx: pagination.maxRemainingHeightPx.value};
+    return {pages: pagination.pages.value, currentPageIndex: pagination.reportedPageIndex.value, maxRemainingHeightPx: pagination.maxRemainingHeightPx.value};
 }
 
 defineExpose({goPrevPage, goNextPage, jumpToPage, jumpToLastPage, jumpToBlock, jumpToProgress, scrollByStep: scroll.scrollByStep, resetToTop, getPageMetricsSnapshot});
@@ -355,7 +356,7 @@ onBeforeUnmount(() => {
         :data-stage-mode="effectiveMode"
         :data-reader-theme="prefs.theme"
         :data-page-count="contentReady && isPaged ? pagination.totalPages.value : undefined"
-        :data-current-page="contentReady && isPaged ? pagination.currentPageIndex.value + 1 : undefined"
+        :data-current-page="contentReady && isPaged ? pagination.reportedPageIndex.value + 1 : undefined"
         :data-page-overflow="contentReady && isPaged ? String(currentSheet.overflowScroll) : undefined"
         :data-max-remaining-px="contentReady && isPaged ? pagination.maxRemainingHeightPx.value : undefined"
         :data-measure-version="pagination.measureVersion.value"

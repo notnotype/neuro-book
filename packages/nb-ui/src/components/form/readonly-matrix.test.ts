@@ -120,12 +120,12 @@ describe("只读与停用（输出 28）", () => {
         expect(document.querySelector("[role='listbox']")).toBeNull();
         expect(wrapper.emitted("update:modelValue")).toBeUndefined();
         expect(trigger.text()).toContain("甲");
-        // 锁着的样子：虚线边、不画下拉箭头（只隐藏、仍占位）。
+        // 锁着的样子：虚线边、不画下拉箭头，也不留它的位置。
         expect(trigger.classes()).toContain("border-dashed");
-        expect(trigger.get(".i-lucide-chevron-down").classes()).toContain("invisible");
+        expect(trigger.find(".i-lucide-chevron-down").exists()).toBe(false);
         await wrapper.setProps({readonly: false});
         expect(trigger.classes()).not.toContain("border-dashed");
-        expect(trigger.get(".i-lucide-chevron-down").classes()).not.toContain("invisible");
+        expect(trigger.find(".i-lucide-chevron-down").exists()).toBe(true);
         const disabled = mount(Select, {props: {modelValue: "a", disabled: true, options: OPTIONS}});
         expect(disabled.get("[role='combobox']").attributes("disabled")).toBeDefined();
     });
