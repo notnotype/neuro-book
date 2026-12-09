@@ -17,7 +17,7 @@ import type {SashGestureCancelReason as CancelReason, SashGestureSource as Sourc
 export {
     AlertDialog, AnchoredPopover, Badge, Banner, Breadcrumb, Button, Checkbox,
     CheckboxGroup, CodeBlock, Collapsible, CollapsibleCard, CollapsibleRow, ColorSwatches,
-    ContextMenu, CopyButton, DataTable, DateInput, DetailDialog, DiffView, Drawer, FloatingWindow, DropdownMenu,
+    ContextMenu, CopyButton, CornerBadge, DataTable, DateInput, DetailDialog, DiffView, Drawer, FloatingWindow, DropdownMenu,
     EmptyState, Field, IconButton, ImagePreviewDialog, InfoTip, Input, Kbd,
     Menubar, ModalDialog, Notification, NotificationStack, NumberInput, OverlayScrollbar,
     Pagination, Popover, Progress, QuickPick, RadioGroup, ScrollArea, SearchSelect,
