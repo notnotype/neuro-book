@@ -1,12 +1,13 @@
 ---
 schema: nbook.proposal/v1
-status: draft
+status: accepted
 created: 2026-12-09
-decided: null
+decided: 2026-12-09
 supersedes: []
 superseded-by: null
 specs: []
-adrs: []
+adrs:
+  - docs/adr/0070-agent-issue-reports-tier.md
 ---
 
 # 主动反馈：Agent 报告问题与代写反馈的两个工具、帮助菜单的反馈窗口、官方站收件
@@ -184,3 +185,4 @@ Agent 写的简述是自由文字，按 ADR 0062 的分界更接近三级（含�
 - 2026-12-09，开发者：Agent 往虚拟地址写、直接依附 `write` 工具；不仅报 harness 问题，还能替用户提交反馈；开发者在官方站收到。harness 问题第一版就上传到官方站，和 omp 一样 Agent 直接写、保存到本机。
 - 2026-12-09，开发者（看过草稿）：设备的方案按插件取，用 `feedback://` 而不是统一的 `device://`、`xd://`；官方站不自动删除收到的报告与反馈，防止重要数据误删；其余照推荐：harness 报告算二级里新的一类、同意只问一次、另写 ADR；代写的反馈每次由用户确认才发；全部资源地址改成由登记生成说明另写提案。
 - 2026-12-09，开发者（第一轮设计审查之后）：不用 `write` 写设备地址，改为两个普通工具（“那就走 B 吧，工具定义记得要简洁一点”）；上一条里设备的方案名与设备的 Profile 白名单随之作废。
+- 2026-12-09，开发者：接受第三稿（“接受”）。
