@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t03-git-install
-status: planned
-updated: 2026-12-08
+status: done
+updated: 2026-12-09
 ---
 
 # 插件打包与 git、GitHub 安装与更新
