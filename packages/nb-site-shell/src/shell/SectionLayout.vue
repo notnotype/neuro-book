@@ -173,15 +173,13 @@ defineExpose({
     padding: 24px 48px 56px;
 }
 
+/*
+ * 宽档放的是数据密的工具页：内容列取 1112 像素与“内容区宽减 32 像素”中较小的一个，窗口不宽时把留白让给表格与成排的数字。
+ * 靠 `max-width` 加固定的内边距得到，不设断点，内容列随窗口单调变化。下面两个窄窗口的媒体块盖过这里的内边距。
+ */
 .nb-site-section__page--wide {
-    max-width: calc(1112px + 96px);
-}
-
-/* 宽档放的是数据密的工具页：窗口不宽时把两侧的留白让给内容，表格的工具条与成排的数字才放得下一行。 */
-@media (max-width: 1280px) {
-    .nb-site-section__page--wide {
-        padding-inline: 24px;
-    }
+    max-width: calc(1112px + 32px);
+    padding-inline: 16px;
 }
 
 @media (max-width: 960px) {
