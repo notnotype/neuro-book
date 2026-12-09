@@ -4,10 +4,13 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {rm} from "node:fs/promises";
+import {chmod, rm} from "node:fs/promises";
 import {join} from "node:path";
 
-import type {RunResult, SessionApi} from "@notnotype/nb-harness/kernel/contracts";
+import {defineProfile} from "@notnotype/nb-harness/kernel";
+import type {RunResult, SessionApi, ToolContext} from "@notnotype/nb-harness/kernel/contracts";
+import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -18,6 +21,7 @@ import {tasksContract} from "nbook/plugins/tasks/shared/contracts";
 import type {ListedRow, RowGroup, RowsPayload} from "nbook/plugins/tasks/shared/contracts";
 
 import {ADHOC_PROFILE, MAIN_PROFILE} from "./shared/contracts";
+import {agentProfile, agentTool} from "./shared/points";
 import {agentText} from "./shared/text";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import type {FakeEndpoint, Scripted} from "./testing/endpoint";
@@ -256,5 +260,85 @@ describe("会话的行（sessions.md 输出 30）", () => {
         request.release();
         const held = await waitGroup(tasks, parent.id, "子会话留着话", (next) => next.rows.some((row) => row.key.includes(`session:${child}:held-`)));
         expect(held.rows[0]).toMatchObject({kind: "nbook.agent.subsession", state: "waiting", message: agentText("tasks.held"), stoppable: false});
+    });
+});
+
+describe("子代理停不下来（jobs.md 输出 4、20，失败码 stop-failed）", () => {
+    const TOOL = "test.stuck.hold";
+    const PROFILE = "test.stuck.worker";
+
+    /**
+     * 起一个真实的后台子代理，它的工具一直等到收到中止才返回一段超过 16 KiB 的结果；测试在中止之前把这个子会话日志的 `blobs/`
+     * 目录改成只读，于是收口时写大结果的那一批真的写不进去（内核交回 `log-broken`），不替换任何内核模块。
+     */
+    async function stuck() {
+        const handles: {sessionId?: string; started: Promise<void>; markStarted: () => void} = {started: Promise.resolve(), markStarted: () => undefined};
+        handles.started = new Promise<void>((resolve) => {
+            handles.markStarted = resolve;
+        });
+        const declared = agentTool(TOOL, {description: "等到被中止", parameters: {type: "object"}, version: "1", effect: "read"});
+        const profile = agentProfile(PROFILE, {name: "卡住", description: "测试用", tools: {required: [TOOL], optional: []}});
+        const plugin: PluginDefinition = {id: "test.stuck", entries: [defineEntry({id: "server", location: "server", activationEvents: [declared.activationEvent, profile.activationEvent], contributions: [declared.contribution, profile.contribution], activate: () => ({contributions: {
+            "agent.profiles": {[PROFILE]: defineProfile({id: PROFILE, version: "1", name: "卡住", description: "测试用", system: "你等着。", tools: {required: [TOOL]}})},
+            "agent.tools": {[TOOL]: {create: () => ({execute: async (_args: unknown, call: ToolContext) => {
+                handles.sessionId = call.sessionId;
+                handles.markStarted();
+                await new Promise<void>((resolve) => call.signal.addEventListener("abort", () => resolve(), {once: true}));
+                return "长".repeat(20_000);
+            }})}},
+        }})})]};
+        const opened = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo", agents: {added: [PROFILE], removed: []}}}});
+        const registration = await opened.w.register(plugin);
+        expect(registration.result).toMatchObject({status: "accepted"});
+        endpoint.scriptFor("卡住不动", {tool: "test__stuck__hold"}, "不会到这里");
+        await turn(opened.parent, "派", [{tool: "agent_spawn", args: {profile: PROFILE, prompt: "卡住不动", async: true}}, "好"]);
+        await handles.started;
+        const blobs = join(opened.w.stateRoot, "agent", "sessions", handles.sessionId!, "blobs");
+        await chmod(blobs, 0o500);
+        const spawned = (await opened.parent.path()).filter((event) => event.type === "toolResult").map((event) => event.data as {details?: {jobId?: string}}).find((data) => data.details?.jobId !== undefined);
+        return {...opened, child: handles.sessionId!, jobId: spawned!.details!.jobId!, restore: () => chmod(blobs, 0o700)};
+    }
+
+    test("输出 4：模型的 kill 工具在子代理的收口批写不下时交回 stop-failed 的文案与码，不说已停止", async () => {
+        const {parent, jobId, restore} = await stuck();
+        try {
+            await turn(parent, "停", [{tool: "kill", args: {job: jobId}}, "好"]);
+        } finally {
+            await restore();
+        }
+        const killed = (await parent.path()).filter((event) => event.type === "toolResult").map((event) => event.data as unknown as {tool: string; text: string; status: string; code?: string}).find((data) => data.tool === "nbook.agent.kill")!;
+        expect(killed).toMatchObject({status: "error", code: "stop-failed"});
+        expect(killed.text).toContain(`没能停下 ${jobId}（log-broken）`);
+        expect(killed.text).not.toContain("已停止");
+    });
+
+    test("输出 4、11：远程 killJob 在同样的故障下交回 stop-failed 与原因码；任务没有按“用户停的”收口，回执不写“被用户停止”", async () => {
+        const {w, parent, jobId, restore} = await stuck();
+        const {client} = await w.window("u");
+        endpoint.script("收到");
+        let result: Awaited<ReturnType<typeof client.killJob>>;
+        try {
+            result = await client.killJob({sessionId: parent.id, jobId});
+        } finally {
+            await restore();
+        }
+        expect(result).toEqual({ok: false, code: "stop-failed", detail: {code: "log-broken"}});
+        // 它之后是因为日志写坏了才收口：失败，不是“已停止”，回执照常唤起父会话、不写“被用户停止”。
+        await waitUntil("回执进了父会话", async () => (await parent.path()).some((event) => event.type === "hostNotice" && (event.data as {text: string}).text.includes(jobId)));
+        const receipt = (await parent.path()).filter((event) => event.type === "hostNotice").map((event) => (event.data as {text: string}).text).find((text) => text.includes(jobId))!;
+        expect(receipt).not.toContain("被用户停止");
+        expect(ok(await client.jobs({sessionId: parent.id})).find((job) => job.id === jobId)).toMatchObject({state: "failed"});
+    });
+
+    test("输出 20：从清单停这个停不下来的子代理任务交回“未知”，不说已受理", async () => {
+        const {parent, tasks, jobId, restore} = await stuck();
+        const group = await waitGroup(tasks, parent.id, "子代理那一行", (next) => next.rows.some((row) => row.key.includes(jobId)));
+        const row = group.rows.find((item) => item.key.includes(jobId))!;
+        expect(row.stoppable).toBe(true);
+        try {
+            expect(ok(await tasks.stop({key: row.key}))).toEqual({outcome: "unknown"});
+        } finally {
+            await restore();
+        }
     });
 });
