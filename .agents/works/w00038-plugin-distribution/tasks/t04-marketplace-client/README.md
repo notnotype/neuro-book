@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t04-marketplace-client
-status: planned
-updated: 2026-12-08
+status: done
+updated: 2026-12-09
 ---
 
 # 插件市场客户端
