@@ -1048,12 +1048,12 @@ describe("阅读页装配", () => {
 
     /** 分页要量块高：happy-dom 没有布局，测量层的块与章扉给固定高度，容器给桌面宽度。 */
     function mockPagedLayout(): void {
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) { // test-lint-allow spy: happy-dom 没有布局，用固定尺寸替代真实布局，不是断言内部调用
             const height = this.hasAttribute("data-measure-idx") ? 140 : this.classList.contains("nbr-measure__folio") ? 80 : 0;
             return {x: 0, y: 0, left: 0, top: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({})} as DOMRect;
         });
-        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 1440);
-        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 760);
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 1440); // test-lint-allow spy: 同上，容器宽度
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => 760); // test-lint-allow spy: 同上，容器高度
     }
 
     const stageAttr = (name: string) => mountEl!.querySelector("[data-reader-stage]")?.getAttribute(name);
@@ -1147,7 +1147,7 @@ describe("阅读页装配", () => {
             '<p><a href="https://example.com/a">外链</a> <a href="mailto:author@example.com">写信</a> <a href="javascript:alert(1)">脚本</a> <a href="ftp://example.com/f">文件</a></p>',
         ].join("");
         const leave = vi.fn();
-        const open = vi.spyOn(window, "open").mockImplementation(() => null);
+        const open = vi.spyOn(window, "open").mockImplementation(() => null); // test-lint-allow spy: window.open 是浏览器边界，happy-dom 没有真实实现，断言的是打开新标签这个可观察动作
         const site = mountWithFetch(readerFetch({firstBlockHtml: html}), "/novels/w_demo/chapters/c_1", leave);
         await site.router.isReady();
         await untilChapter("c_1");
