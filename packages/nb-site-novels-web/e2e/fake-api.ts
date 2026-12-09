@@ -7,6 +7,10 @@ import {
     AdminWorkListResponse,
     ChapterDraftResponse,
     CommentListResponse,
+    CommentRepliesResponse,
+    CreatedCommentResponse,
+    CreateParagraphCommentRequest,
+    CreateWorkOrChapterCommentRequest,
     HiddenCommentListResponse,
     MeResponse,
     NovelsErrorBody,
@@ -16,6 +20,14 @@ import {
     TocResponse,
     WorkDetail,
     WorkListResponse,
+    type AnchorState,
+    type AuthorSummary,
+    type CommentReplyItem,
+    type CommentTargetType,
+    type CommentThreadItem,
+    type NovelsErrorCode,
+    type PlaceholderReason,
+    type RenderedBlock,
 } from "@notnotype/nb-site-novels-contract";
 import type {Page, Route} from "@playwright/test";
 import type {TSchema} from "typebox";
@@ -23,19 +35,80 @@ import {Value} from "typebox/value";
 
 export type FakeSession = "anonymous" | "user" | "admin" | "consent_required" | "unavailable";
 
+/** 假接口里的一条评论（主楼或回复），字段对应真后端 `comments` 表的可见性与锚点列。 */
+export interface FakeComment {
+    readonly id: string;
+    readonly targetType: CommentTargetType;
+    readonly chapterId: string | null;
+    /** 段评发表时所在段的键；改稿后段落还在就是当前键，被改写或删除后留着旧键、锚点转为 detached。 */
+    paragraphKey: string | null;
+    readonly parentId: string | null;
+    readonly replyToCommentId: string | null;
+    readonly authorId: number;
+    readonly body: string;
+    readonly originRevisionId: string | null;
+    anchorState: AnchorState | null;
+    pinned: boolean;
+    /** 软删三态：自删、管理员下架、作者隐藏，优先级 deleted > removed > hidden。 */
+    state: PlaceholderReason | null;
+    readonly createdAt: string;
+}
+
+/** 往假接口里预置一条评论。 */
+export interface SeedComment {
+    readonly targetType: CommentTargetType;
+    readonly chapterId?: string;
+    readonly paragraphKey?: string;
+    readonly parentId?: string;
+    readonly replyToCommentId?: string;
+    readonly authorId: number;
+    readonly body: string;
+    readonly pinned?: boolean;
+    readonly state?: PlaceholderReason;
+}
+
+/** 被记下来的写请求，断言页面发出了什么。 */
+export interface FakeWrite {
+    readonly method: string;
+    readonly path: string;
+    readonly body: unknown;
+}
+
 export interface FakeNovels {
     session: FakeSession;
     /** 当前账号的昵称：顶栏的宽度随它变。 */
     displayName: string;
+    /** 当前账号的编号。缺省是作品作者本人（1）：能置顶、隐藏别人的评论；读者用别的编号，例如 2。 */
+    userId: number;
     /** 打开后保存草稿回 503。 */
     draftSaveFails: boolean;
+    /** 阅读页的章节用 40 段正文：手机上放不下一屏，才有滚动与位置可测。 */
+    longChapters: boolean;
+    /** 按章替换正文块；没给的章用缺省正文。块 HTML 是已净化的形状（合同 `RenderedBlock`）。 */
+    readonly blocksOverride: Record<string, readonly RenderedBlock[]>;
     /** `方法 路径?查询串`，查询串是解码后的。 */
     readonly requests: string[];
+    /** 非 GET 请求的方法、路径与请求体。 */
+    readonly writes: FakeWrite[];
     readonly unexpected: string[];
     readonly contractViolations: string[];
+    readonly comments: FakeComment[];
+    /** 预置一条评论，返回它的编号。评论的作者编号 1 是作品作者，2 与 3 是读者。 */
+    seedComment(comment: SeedComment): string;
+    /** 作者改稿重新发布：章的当前修订换成 `revisionId`；`dropParagraphKeys` 里的段落在新修订里不存在，其上的段评转为脱钩。 */
+    publishRevision(chapterId: string, revisionId: string, dropParagraphKeys?: readonly string[]): void;
 }
 
 const AUTHOR = {id: 1, username: "linqing", displayName: "林青"};
+/** 评论里的其他人；当前账号的资料按 `fake.userId` 与 `fake.displayName` 现算。 */
+const PEOPLE: Readonly<Record<number, AuthorSummary>> = {
+    1: AUTHOR,
+    2: {id: 2, username: "reader_jia", displayName: "读者甲"},
+    3: {id: 3, username: "reader_yi", displayName: "读者乙"},
+};
+/** 与真后端一致：主楼下最多预览三条回复，列表单页大小。 */
+const REPLIES_PREVIEW_LIMIT = 3;
+const PAGE_LIMIT = 20;
 const NOW = "2026-12-05T08:00:00.000Z";
 
 const TITLES = [
@@ -102,22 +175,11 @@ const PARAGRAPHS = [
     "那根柱子上挂着一盏他从没见过的灯，灯下压着一张纸，纸上的字迹是他自己的。",
 ];
 
-const chapterOf = (chapterId: string): unknown => ({
-    id: chapterId,
-    workId: "w_1",
-    volumeId: "v_1",
-    title: chapterId === "c_1" ? "第一章 雾起" : "第二章 渡口",
-    kind: "chapter",
-    revisionId: chapterId === "c_1" ? "rev_1" : "rev_2",
-    versionNo: 1,
-    wordCount: 1600,
-    authorNote: "",
-    publishedAt: NOW,
-    updatedAt: NOW,
-    prevChapterId: chapterId === "c_1" ? null : "c_1",
-    nextChapterId: chapterId === "c_1" ? "c_2" : null,
-    blocks: PARAGRAPHS.map((text, blockIndex) => ({blockIndex, paragraphKey: `p_${blockIndex}`, commentable: true, blockType: "paragraph", renderedHtml: `<p>${text}</p>`})),
-});
+/** 40 段正文：段与段之间足够长，390 宽的屏上放不下一屏。 */
+const LONG_PARAGRAPHS = Array.from({length: 40}, (_, index) => `第${String(index + 1)}段。${PARAGRAPHS[index % PARAGRAPHS.length]!}${PARAGRAPHS[(index + 1) % PARAGRAPHS.length]!}`);
+
+const paragraphBlocks = (texts: readonly string[]): RenderedBlock[] =>
+    texts.map((text, blockIndex) => ({blockIndex, paragraphKey: `p_${blockIndex}`, commentable: true, blockType: "paragraph", renderedHtml: `<p>${text}</p>`}));
 
 const draftOf = (version: number, title: string, contentMd: string): unknown => ({
     chapterId: "c_1",
@@ -135,14 +197,200 @@ const draftOf = (version: number, title: string, contentMd: string): unknown => 
 });
 
 export async function fakeNovels(page: Page, session: FakeSession = "anonymous"): Promise<FakeNovels> {
-    const fake: FakeNovels = {session, displayName: AUTHOR.displayName, draftSaveFails: false, requests: [], unexpected: [], contractViolations: []};
+    const comments: FakeComment[] = [];
+    const revisions: Record<string, {id: string; dropped: ReadonlySet<string>}> = {
+        c_1: {id: "rev_1", dropped: new Set()},
+        c_2: {id: "rev_2", dropped: new Set()},
+    };
+    let commentSeq = 0;
+    const fake: FakeNovels = {
+        session,
+        displayName: AUTHOR.displayName,
+        userId: AUTHOR.id,
+        draftSaveFails: false,
+        longChapters: false,
+        blocksOverride: {},
+        requests: [],
+        writes: [],
+        unexpected: [],
+        contractViolations: [],
+        comments,
+        seedComment(seed) {
+            commentSeq += 1;
+            const id = `cmt_${String(commentSeq)}`;
+            comments.push({
+                id,
+                targetType: seed.targetType,
+                chapterId: seed.chapterId ?? null,
+                paragraphKey: seed.paragraphKey ?? null,
+                parentId: seed.parentId ?? null,
+                replyToCommentId: seed.replyToCommentId ?? null,
+                authorId: seed.authorId,
+                body: seed.body,
+                originRevisionId: seed.targetType === "paragraph" && seed.parentId === undefined ? (revisions[seed.chapterId ?? ""]?.id ?? null) : null,
+                anchorState: seed.targetType === "paragraph" && seed.parentId === undefined ? "attached" : null,
+                pinned: seed.pinned ?? false,
+                state: seed.state ?? null,
+                createdAt: new Date(Date.parse(NOW) + commentSeq * 60_000).toISOString(),
+            });
+            return id;
+        },
+        publishRevision(chapterId, revisionId, dropParagraphKeys = []) {
+            revisions[chapterId] = {id: revisionId, dropped: new Set(dropParagraphKeys)};
+            for (const comment of comments) {
+                if (comment.chapterId === chapterId && comment.targetType === "paragraph" && comment.anchorState === "attached" && dropParagraphKeys.includes(comment.paragraphKey ?? "")) comment.anchorState = "detached";
+            }
+        },
+    };
     let draft = {version: 2, title: "第一章 雾起", contentMd: PARAGRAPHS.join("\n\n")};
 
     const reply = async (route: Route, schema: TSchema, body: unknown, status = 200): Promise<void> => {
         if (!Value.Check(schema, body)) fake.contractViolations.push(`${route.request().url()}: ${JSON.stringify([...Value.Errors(schema, body)].slice(0, 3))}`);
         await route.fulfill({status, contentType: "application/json; charset=utf-8", body: JSON.stringify(body)});
     };
-    const fail = (route: Route, status: number, error: string): Promise<void> => reply(route, NovelsErrorBody, {error, message: ""}, status);
+    const fail = (route: Route, status: number, error: NovelsErrorCode, details?: Record<string, unknown>): Promise<void> =>
+        reply(route, NovelsErrorBody, {error, message: "", ...(details === undefined ? {} : {details})}, status);
+    const noContent = (route: Route): Promise<void> => route.fulfill({status: 204});
+
+    const authorOf = (id: number): AuthorSummary => (id === fake.userId ? {id, username: PEOPLE[id]?.username ?? "me", displayName: fake.displayName} : (PEOPLE[id] ?? {id, username: `user_${String(id)}`, displayName: `用户${String(id)}`}));
+
+    // ---- 正文 ----
+
+    const bodyTexts = (): readonly string[] => (fake.longChapters ? LONG_PARAGRAPHS : PARAGRAPHS);
+    const blocksOf = (chapterId: string): RenderedBlock[] => {
+        const base = fake.blocksOverride[chapterId] ?? paragraphBlocks(bodyTexts());
+        const dropped = revisions[chapterId]?.dropped ?? new Set<string>();
+        // 改稿删掉的段落：新修订里没有这个块（同真后端发布后旧段落键查不到的可观察结果）。
+        return base.filter((block) => block.paragraphKey === null || !dropped.has(block.paragraphKey));
+    };
+    const chapterOf = (chapterId: string): unknown => ({
+        id: chapterId,
+        workId: "w_1",
+        volumeId: "v_1",
+        title: chapterId === "c_1" ? "第一章 雾起" : "第二章 渡口",
+        kind: "chapter",
+        revisionId: revisions[chapterId]!.id,
+        versionNo: 1,
+        wordCount: 1600,
+        authorNote: "",
+        publishedAt: NOW,
+        updatedAt: NOW,
+        prevChapterId: chapterId === "c_1" ? null : "c_1",
+        nextChapterId: chapterId === "c_1" ? "c_2" : null,
+        blocks: blocksOf(chapterId),
+    });
+
+    // ---- 评论（形状与可见性规则对照 `nb-site-novels/src/comments/routes.ts`） ----
+
+    const byId = (id: string): FakeComment | undefined => comments.find((comment) => comment.id === id);
+    const visibleReplies = (parentId: string): FakeComment[] => comments.filter((comment) => comment.parentId === parentId && comment.state === null);
+    const replyOf = (comment: FakeComment): CommentReplyItem => {
+        const target = comment.replyToCommentId === null ? undefined : byId(comment.replyToCommentId);
+        // 被回复的目标已不可见时不泄露它的作者。
+        const targetVisible = target !== undefined && target.state === null;
+        return {
+            id: comment.id,
+            parentId: comment.parentId!,
+            replyToCommentId: targetVisible ? target.id : null,
+            replyToAuthor: targetVisible ? authorOf(target.authorId) : null,
+            author: authorOf(comment.authorId),
+            body: comment.body,
+            createdAt: comment.createdAt,
+        };
+    };
+    const threadOf = (comment: FakeComment): CommentThreadItem => {
+        const replies = visibleReplies(comment.id);
+        const placeholder = comment.state !== null;
+        return {
+            id: comment.id,
+            workId: "w_1",
+            chapterId: comment.chapterId,
+            targetType: comment.targetType,
+            isPlaceholder: placeholder,
+            placeholderReason: comment.state,
+            author: placeholder ? null : authorOf(comment.authorId),
+            body: placeholder ? null : comment.body,
+            pinned: !placeholder && comment.pinned,
+            anchorState: comment.anchorState,
+            currentParagraphKey: comment.anchorState === "attached" ? comment.paragraphKey : null,
+            originRevisionId: comment.originRevisionId,
+            originParagraphKey: comment.targetType === "paragraph" ? comment.paragraphKey : null,
+            anchorQuote: comment.targetType === "paragraph" ? (bodyTexts()[Number((comment.paragraphKey ?? "").slice(2))]?.slice(0, 80) ?? null) : null,
+            replyCount: replies.length,
+            repliesPreview: replies.slice(0, REPLIES_PREVIEW_LIMIT).map(replyOf),
+            createdAt: comment.createdAt,
+        };
+    };
+    /** 主楼列表：置顶在前，其余新的在前；没有可见回复的软删主楼不出现；`total` 数的是可见评论条数。 */
+    const listThreads = (candidates: readonly FakeComment[], cursor: string | null): unknown => {
+        const rank = (comment: FakeComment): number => (comment.pinned && comment.state === null ? 0 : 1);
+        const ordered = candidates
+            .filter((comment) => comment.parentId === null && (comment.state === null || visibleReplies(comment.id).length > 0))
+            .sort((a, b) => rank(a) - rank(b) || b.createdAt.localeCompare(a.createdAt));
+        const offset = cursor === null ? 0 : Number(cursor);
+        const total = ordered.reduce((sum, comment) => sum + (comment.state === null ? 1 : 0) + visibleReplies(comment.id).length, 0);
+        return {
+            items: ordered.slice(offset, offset + PAGE_LIMIT).map(threadOf),
+            total,
+            nextCursor: offset + PAGE_LIMIT < ordered.length ? String(offset + PAGE_LIMIT) : null,
+        };
+    };
+    const paragraphCounts = (chapterId: string): {counts: Record<string, number>; detachedCount: number} => {
+        const counts: Record<string, number> = {};
+        let detachedCount = 0;
+        for (const thread of comments.filter((comment) => comment.chapterId === chapterId && comment.targetType === "paragraph" && comment.parentId === null)) {
+            const contribution = (thread.state === null ? 1 : 0) + visibleReplies(thread.id).length;
+            if (contribution === 0) continue;
+            if (thread.anchorState === "attached" && thread.paragraphKey !== null) counts[thread.paragraphKey] = (counts[thread.paragraphKey] ?? 0) + contribution;
+            else if (thread.anchorState === "detached") detachedCount += contribution;
+        }
+        return {counts, detachedCount};
+    };
+
+    /**
+     * 发表主楼或回复（工作、章、段三种目标共用）。校验顺序同真后端：登录、请求体、目标；段评主楼要带当前修订号，
+     * 过期回 409 `revision_outdated`。
+     */
+    const createComment = async (route: Route, target: {targetType: CommentTargetType; chapterId: string | null; paragraphKey: string | null}): Promise<void> => {
+        if (fake.session !== "user" && fake.session !== "admin") return fail(route, 401, "unauthenticated");
+        const raw = route.request().postDataJSON() as unknown;
+        const schema = target.targetType === "paragraph" ? CreateParagraphCommentRequest : CreateWorkOrChapterCommentRequest;
+        if (!Value.Check(schema, raw)) {
+            // 页面发出了合同不允许的请求体：记为违约，不是业务错误。
+            fake.contractViolations.push(`请求体不合合同 ${route.request().url()}: ${JSON.stringify([...Value.Errors(schema, raw)].slice(0, 3))}`);
+            return fail(route, 400, "bad_request");
+        }
+        const body = raw as {body: string; revisionId?: string; parentId?: string | null; replyToCommentId?: string | null};
+        const parent = body.parentId === undefined || body.parentId === null ? null : byId(body.parentId);
+        if (body.parentId !== undefined && body.parentId !== null && (parent === undefined || parent === null || parent.parentId !== null || parent.state !== null)) return fail(route, 400, "comment_target_invalid");
+        let anchor: {originRevisionId: string; anchorState: AnchorState} | null = null;
+        if (target.targetType === "paragraph" && parent === null) {
+            const current = revisions[target.chapterId!]!;
+            if (body.revisionId === undefined) return fail(route, 400, "comment_target_invalid");
+            if (body.revisionId !== current.id) return fail(route, 409, "revision_outdated", {currentRevisionId: current.id});
+            const block = blocksOf(target.chapterId!).find((item) => item.paragraphKey === target.paragraphKey);
+            if (block === undefined || !block.commentable) return fail(route, 400, "comment_target_invalid");
+            anchor = {originRevisionId: current.id, anchorState: "attached"};
+        }
+        commentSeq += 1;
+        const created: FakeComment = {
+            id: `cmt_${String(commentSeq)}`,
+            targetType: target.targetType,
+            chapterId: target.chapterId,
+            paragraphKey: target.paragraphKey,
+            parentId: parent?.id ?? null,
+            replyToCommentId: parent === null ? null : (body.replyToCommentId ?? null),
+            authorId: fake.userId,
+            body: body.body.trim(),
+            originRevisionId: anchor?.originRevisionId ?? null,
+            anchorState: anchor?.anchorState ?? null,
+            pinned: false,
+            state: null,
+            createdAt: new Date(Date.parse(NOW) + commentSeq * 60_000).toISOString(),
+        };
+        comments.push(created);
+        return reply(route, CreatedCommentResponse, {comment: parent === null ? threadOf(created) : replyOf(created)}, 201);
+    };
 
     await page.route(/^https?:\/\/[^/]+\/(?:api|auth)\//u, async (route) => {
         const request = route.request();
@@ -150,8 +398,10 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
         const method = request.method();
         const call = `${method} ${url.pathname}`;
         fake.requests.push(`${call}${decodeURIComponent(url.search)}`);
+        if (method !== "GET") fake.writes.push({method, path: url.pathname.replace(/^\/api\/novels\/v1/u, ""), body: request.postData() === null ? null : (request.postDataJSON() as unknown)});
         const path = url.pathname.replace(/^\/api\/novels\/v1/u, "");
         const signedIn = fake.session === "user" || fake.session === "admin";
+        const cursor = url.searchParams.get("cursor");
         let match: RegExpExecArray | null;
 
         if (url.pathname === "/auth/login") return route.fulfill({contentType: "text/html; charset=utf-8", body: "<!doctype html><title>登录入口</title><h1>登录入口</h1>"});
@@ -166,7 +416,8 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
             if (fake.session === "consent_required") return fail(route, 403, "consent_required");
             if (fake.session === "unavailable") return fail(route, 503, "unavailable");
             if (!signedIn) return fail(route, 401, "unauthenticated");
-            return reply(route, MeResponse, {user: {id: AUTHOR.id, username: AUTHOR.username, displayName: fake.displayName, role: fake.session}});
+            const me = authorOf(fake.userId);
+            return reply(route, MeResponse, {user: {id: me.id, username: me.username, displayName: fake.displayName, role: fake.session}});
         }
         if (method === "GET" && path === "/works") {
             const term = url.searchParams.get("q") ?? "";
@@ -184,10 +435,68 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
         if (method === "GET" && (match = /^\/studio\/works\/[^/]+\/hidden-comments$/u.exec(path))) return reply(route, HiddenCommentListResponse, {items: [], total: 0, nextCursor: null});
         if (method === "GET" && (match = /^\/works\/([^/]+)$/u.exec(path))) return reply(route, WorkDetail, detailOf(match[1]!));
         if (method === "GET" && (match = /^\/works\/([^/]+)\/toc$/u.exec(path))) return reply(route, TocResponse, tocOf(match[1]!));
-        if (method === "GET" && /^\/(?:works|chapters)\/[^/]+\/comments$/u.test(path)) return reply(route, CommentListResponse, {items: [], total: 0, nextCursor: null});
+
+        // 评论读：工作评论、章评（含脱钩的历史段评）、段评、回复展开、段落评论数。
+        if (method === "GET" && /^\/works\/[^/]+\/comments$/u.test(path)) return reply(route, CommentListResponse, listThreads(comments.filter((comment) => comment.targetType === "work"), cursor));
+        if (method === "GET" && (match = /^\/chapters\/(c_\d)\/comments$/u.exec(path))) {
+            const detached = url.searchParams.get("detached") === "1" || url.searchParams.get("scope") === "detached";
+            const own = comments.filter((comment) => comment.chapterId === match![1] && (detached ? comment.targetType === "paragraph" && comment.anchorState === "detached" : comment.targetType === "chapter"));
+            return reply(route, CommentListResponse, listThreads(own, cursor));
+        }
+        if (method === "GET" && (match = /^\/chapters\/(c_\d)\/paragraphs\/([^/]+)\/comments$/u.exec(path))) {
+            const key = decodeURIComponent(match[2]!);
+            const own = comments.filter((comment) => comment.chapterId === match![1] && comment.targetType === "paragraph" && comment.anchorState === "attached" && comment.paragraphKey === key);
+            return reply(route, CommentListResponse, listThreads(own, cursor));
+        }
+        if (method === "GET" && (match = /^\/comments\/([^/]+)\/replies$/u.exec(path))) {
+            const parent = byId(decodeURIComponent(match[1]!));
+            if (parent === undefined || parent.parentId !== null) return fail(route, 404, "not_found");
+            const replies = visibleReplies(parent.id);
+            const offset = cursor === null ? 0 : Number(cursor);
+            return reply(route, CommentRepliesResponse, {items: replies.slice(offset, offset + PAGE_LIMIT).map(replyOf), nextCursor: offset + PAGE_LIMIT < replies.length ? String(offset + PAGE_LIMIT) : null});
+        }
         if (method === "GET" && (match = /^\/chapters\/(c_\d)$/u.exec(path))) return reply(route, PublicChapterResponse, chapterOf(match[1]!));
         if (method === "GET" && (match = /^\/chapters\/(c_\d)\/paragraph-counts$/u.exec(path))) {
-            return reply(route, ParagraphCountsResponse, {revisionId: match[1] === "c_1" ? "rev_1" : "rev_2", counts: {}, detachedCount: 0});
+            return reply(route, ParagraphCountsResponse, {revisionId: revisions[match[1]!]!.id, ...paragraphCounts(match[1]!)});
+        }
+
+        // 评论写：发表、回复、置顶、隐藏、自删、管理员下架。权限同真后端：置顶与隐藏只给作品作者，自删只给评论作者，下架只给管理员。
+        if (method === "POST" && (match = /^\/works\/([^/]+)\/comments$/u.exec(path))) return createComment(route, {targetType: "work", chapterId: null, paragraphKey: null});
+        if (method === "POST" && (match = /^\/chapters\/(c_\d)\/comments$/u.exec(path))) return createComment(route, {targetType: "chapter", chapterId: match[1]!, paragraphKey: null});
+        if (method === "POST" && (match = /^\/chapters\/(c_\d)\/paragraphs\/([^/]+)\/comments$/u.exec(path))) {
+            return createComment(route, {targetType: "paragraph", chapterId: match[1]!, paragraphKey: decodeURIComponent(match[2]!)});
+        }
+        if ((match = /^\/comments\/([^/]+)(\/pin|\/hide)?$/u.exec(path)) !== null && (method === "POST" || method === "DELETE")) {
+            if (!signedIn) return fail(route, 401, "unauthenticated");
+            const comment = byId(decodeURIComponent(match[1]!));
+            if (comment === undefined) return fail(route, 404, "not_found");
+            const isWorkAuthor = fake.userId === AUTHOR.id;
+            if (match[2] === undefined) {
+                if (method !== "DELETE") return fail(route, 404, "not_found");
+                if (comment.authorId !== fake.userId) return fail(route, 403, "forbidden");
+                comment.state = "deleted";
+                return noContent(route);
+            }
+            if (!isWorkAuthor) return fail(route, 403, "forbidden");
+            if (match[2] === "/pin") {
+                if (comment.parentId !== null) return fail(route, 404, "not_found");
+                if (method === "POST" && comment.state !== null) return fail(route, 400, "bad_request");
+                comment.pinned = method === "POST";
+                return noContent(route);
+            }
+            if (method === "POST") {
+                comment.state ??= "hidden";
+                comment.pinned = false;
+            } else if (comment.state === "hidden") comment.state = null;
+            return noContent(route);
+        }
+        if (method === "POST" && (match = /^\/admin\/comments\/([^/]+)\/remove$/u.exec(path))) {
+            if (fake.session !== "admin") return fail(route, 403, "forbidden");
+            const comment = byId(decodeURIComponent(match[1]!));
+            if (comment === undefined) return fail(route, 404, "not_found");
+            if (comment.state === null || comment.state === "hidden") comment.state = "removed";
+            comment.pinned = false;
+            return noContent(route);
         }
         if (path === "/chapters/c_1/draft" && signedIn) {
             if (method === "PUT") {

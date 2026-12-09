@@ -25,7 +25,7 @@ test("换页时顶栏是同一个节点，落定后只有一页内容，页面�
     await page.locator(TOP_BAR).evaluate((element) => element.setAttribute("data-e2e-mark", ""));
 
     await page.locator("[data-work-card]").last().getByRole("link").first().click();
-    await arrived(page, ".nd-main");
+    await arrived(page, "[data-work-root]");
     await expect(page.locator(`${TOP_BAR}[data-e2e-mark]`)).toHaveCount(1);
     await expect(page.locator(".novels-site__main > [data-nb-site-transition] > *")).toHaveCount(1);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
@@ -117,7 +117,7 @@ test("匿名顶栏：首页、搜索、写作、外观与登录，没有账号�
     await expect(page.locator("html")).toHaveAttribute("data-nb-appearance", "dark");
 
     await page.locator("[data-work-card] a").first().click();
-    await arrived(page, ".nd-main");
+    await arrived(page, "[data-work-root]");
     await bar.locator("[data-novels-login]").click();
     await expect(page).toHaveURL(`/auth/login?next=${encodeURIComponent("/novels/w_1")}`);
 });
@@ -149,16 +149,16 @@ test("登录后的顶栏：账号菜单里有创作中心、外观、退出登�
 
 test("阅读器与写作工作台没有站点顶栏；从阅读器后退，顶栏回来", async ({page, fake}) => {
     await page.goto("/novels/w_1");
-    await arrived(page, ".nd-main");
+    await arrived(page, "[data-work-root]");
     await page.getByRole("link", {name: /第二章 渡口/u}).first().click();
-    await arrived(page, ".nr-root");
+    await arrived(page, "[data-reader-root]");
     await expect(page.locator(`${TOP_BAR}, [data-novels-session-rail]`)).toHaveCount(0);
     // 没有站点版式的页自己给出主内容地标。
     await expect(page.getByRole("main")).toHaveCount(1);
     await expect(page.getByRole("main")).toContainText("城里没有钟");
 
     await page.goBack();
-    await arrived(page, ".nd-main");
+    await arrived(page, "[data-work-root]");
     await expect(page.locator(TOP_BAR)).toHaveCount(1);
 
     fake.session = "user";
@@ -371,10 +371,10 @@ test.describe("390 像素", () => {
     const PAGES: readonly (readonly [string, string])[] = [
         ["/", "[data-library-grid]"],
         [`/search?q=${encodeURIComponent("渡口")}`, "[data-library-grid]"],
-        ["/novels/w_1", ".nd-main"],
+        ["/novels/w_1", "[data-work-root]"],
         ["/studio", ".nsh-main"],
         ["/no-such-page", ".not-found-page"],
-        ["/novels/w_1/chapters/c_1", ".nr-root"],
+        ["/novels/w_1/chapters/c_1", "[data-reader-root]"],
         ["/studio/works/w_1", "[data-studio-work-page]"],
     ];
 
