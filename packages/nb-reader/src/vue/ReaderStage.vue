@@ -212,6 +212,11 @@ function jumpToPage(index: number): void {
     pagination.whenReady(() => pagination.jumpToPage(index));
 }
 
+/** 分页模式落到末页（对开时是最后一对的左页）；滚动模式没有页，什么都不做。 */
+function jumpToLastPage(): void {
+    if (isPaged.value) pagination.whenReady(() => pagination.jumpToPage(pagination.totalPages.value - 1));
+}
+
 function jumpToProgress(percent: number): void {
     if (!isPaged.value) {
         scroll.jumpToProgress(percent);
@@ -233,7 +238,7 @@ function getPageMetricsSnapshot(): {readonly pages: readonly ReaderPageSheet[]; 
     return {pages: pagination.pages.value, currentPageIndex: pagination.currentPageIndex.value, maxRemainingHeightPx: pagination.maxRemainingHeightPx.value};
 }
 
-defineExpose({goPrevPage, goNextPage, jumpToPage, jumpToBlock, jumpToProgress, scrollByStep: scroll.scrollByStep, resetToTop, getPageMetricsSnapshot});
+defineExpose({goPrevPage, goNextPage, jumpToPage, jumpToLastPage, jumpToBlock, jumpToProgress, scrollByStep: scroll.scrollByStep, resetToTop, getPageMetricsSnapshot});
 
 // ---- 重排与位置 ----
 

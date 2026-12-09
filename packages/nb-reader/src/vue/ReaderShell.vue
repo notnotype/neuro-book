@@ -322,6 +322,11 @@ const showFloatingReturnChip = computed(() => returnAnchor.anchor.value !== null
 
 /** 回到另一章时，等那一章有了内容再定位。 */
 let pendingRestore: ReaderJumpAnchor | null = null;
+/**
+ * 分页模式向前翻到上一章时，读者是接着读上一章的结尾，所以落在目标章的末页；其余换章都从章首开始。
+ * 记目标章 id：换章失败或读者去了别的章时，这条记录不会用到不相干的章上。
+ */
+let pendingLandingOnLastPage: string | null = null;
 
 function restorePosition(target: ReaderJumpAnchor): void {
     const stage = stageRef.value;
@@ -362,6 +367,9 @@ watch(
             const target = pendingRestore;
             pendingRestore = null;
             restorePosition(target);
+        } else if (pendingLandingOnLastPage !== null && pendingLandingOnLastPage === props.chapter?.id) {
+            pendingLandingOnLastPage = null;
+            stageRef.value?.jumpToLastPage();
         } else if (startPending && props.startAnchor !== null) {
             stageRef.value?.jumpToBlock(resolveStartBlockIndex(props.startAnchor));
         }
@@ -375,6 +383,7 @@ function navigateChapter(direction: "prev" | "next", recordAnchor: boolean): voi
     const chapterId = direction === "prev" ? props.chapter?.prevChapterId : props.chapter?.nextChapterId;
     if (!chapterId) return;
     if (recordAnchor) returnAnchor.record();
+    pendingLandingOnLastPage = direction === "prev" && isPaged.value ? chapterId : null;
     emit("navigate-chapter", {direction, chapterId});
 }
 
@@ -383,6 +392,7 @@ function selectChapterFromToc(chapterId: string): void {
     if (isMobile.value) mobileBarsOpen.value = false;
     if (chapterId === props.chapter?.id) return;
     returnAnchor.record();
+    pendingLandingOnLastPage = null;
     emit("select-chapter", chapterId);
 }
 

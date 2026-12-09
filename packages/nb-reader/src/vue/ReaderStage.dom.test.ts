@@ -277,6 +277,20 @@ describe("分页模式", () => {
         expect(wrapper.find("[data-paged-chapter-comments]").exists()).toBe(false);
     });
 
+    it("跳到末页：装页未完成时排队，装完后落在最后一页；对开时落在最后一对的左页", async () => {
+        const single = stage({source: source(BLOCKS), prefs: prefs({mode: "paged-single"}), effectiveMode: "paged-single"});
+        (single.vm as unknown as {jumpToLastPage(): void}).jumpToLastPage();
+        await untilReady(single);
+        expect(attr(single, "data-current-page")).toBe(attr(single, "data-page-count"));
+
+        const spread = stage({source: source(BLOCKS), prefs: prefs({mode: "paged-spread"}), effectiveMode: "paged-spread"});
+        await untilReady(spread);
+        (spread.vm as unknown as {jumpToLastPage(): void}).jumpToLastPage();
+        await flushPromises();
+        const total = Number(attr(spread, "data-page-count"));
+        expect(Number(attr(spread, "data-current-page"))).toBe(total % 2 === 0 ? total - 1 : total);
+    });
+
     it("有评论能力时，分页末页有本章评论入口", async () => {
         const wrapper = stage({source: source(BLOCKS), prefs: prefs({mode: "paged-single"}), effectiveMode: "paged-single", paragraphCommentCounts: {}, chapterCommentCount: 4});
         await untilReady(wrapper);

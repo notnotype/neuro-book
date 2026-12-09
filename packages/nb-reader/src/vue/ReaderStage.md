@@ -72,6 +72,7 @@ type ReaderStageExpose = {
     goPrevPage(): void;                      // 分页：上一页，首页时发 prev-chapter；滚动模式无效
     goNextPage(): void;
     jumpToPage(pageIndex: number): void;     // 页下标从 0 起，对开按左页对齐
+    jumpToLastPage(): void;                  // 分页：落在末页（对开为最后一对的左页），装页未完成时等装完；滚动模式无效
     jumpToBlock(blockIndex: number): void;
     jumpToProgress(percent: number): void;   // 0 到 100
     scrollByStep(direction: "up" | "down"): void;   // 滚动模式整屏的 82%

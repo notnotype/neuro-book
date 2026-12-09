@@ -438,6 +438,49 @@ describe("换章与回到刚才的位置", () => {
     });
 });
 
+describe("分页模式换章的落点", () => {
+    const PREV_CHAPTER: ReaderChapterMeta = {...CHAPTER, id: "c37", title: "第三十七章", ordinal: "第三十七章", prevChapterId: "c36", nextChapterId: "c38"};
+    const PAGED = {mode: "paged-single"} as const;
+
+    /** 分页要量块高：happy-dom 没有布局，测量层的块与章扉给固定高度（同 ReaderStage 的测试）。 */
+    beforeEach(() => {
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+            const height = this.hasAttribute("data-measure-idx") ? 140 : this.classList.contains("nbr-measure__folio") ? 80 : 0;
+            return {x: 0, y: 0, left: 0, top: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({})} as DOMRect;
+        });
+    });
+
+    const stageState = (wrapper: VueWrapper) => wrapper.get("[data-reader-stage]").attributes();
+    const untilReady = (wrapper: VueWrapper) => vi.waitFor(() => expect(stageState(wrapper)["data-measure-state"]).toBe("ready"));
+
+    it("向前切到上一章（Alt+左方向键）落在上一章的末页；向后切到下一章落在第 1 页", async () => {
+        const wrapper = await shell({source: {kind: "blocks", blocks: blocks(24)}, prefsStore: memoryStore(PAGED).store});
+        await untilReady(wrapper);
+
+        keydown("ArrowLeft", {altKey: true});
+        expect(wrapper.emitted("navigate-chapter")?.at(-1)).toEqual([{direction: "prev", chapterId: "c37"}]);
+        await wrapper.setProps({chapter: PREV_CHAPTER, source: {kind: "blocks", blocks: blocks(30)}});
+        await untilReady(wrapper);
+        await vi.waitFor(() => expect(Number(stageState(wrapper)["data-page-count"])).toBeGreaterThan(2));
+        await vi.waitFor(() => expect(stageState(wrapper)["data-current-page"]).toBe(stageState(wrapper)["data-page-count"]));
+
+        keydown("ArrowRight", {altKey: true});
+        expect(wrapper.emitted("navigate-chapter")?.at(-1)).toEqual([{direction: "next", chapterId: "c38"}]);
+        await wrapper.setProps({chapter: CHAPTER, source: {kind: "blocks", blocks: blocks(24)}});
+        await untilReady(wrapper);
+        expect(stageState(wrapper)["data-current-page"]).toBe("1");
+    });
+
+    it("翻章没有发生（宿主加载失败）时，之后换到别的章不沿用“落在末页”", async () => {
+        const wrapper = await shell({source: {kind: "blocks", blocks: blocks(24)}, prefsStore: memoryStore(PAGED).store});
+        await untilReady(wrapper);
+        keydown("ArrowLeft", {altKey: true});
+        await wrapper.setProps({chapter: {...NEXT_CHAPTER, id: "c50"}, source: {kind: "blocks", blocks: blocks(30)}});
+        await untilReady(wrapper);
+        expect(stageState(wrapper)["data-current-page"]).toBe("1");
+    });
+});
+
 describe("状态占位", () => {
     it("章节不存在时舞台画空态，栏上写“章节不可用”；返回交给目录", async () => {
         const wrapper = await shell({chapter: null});
