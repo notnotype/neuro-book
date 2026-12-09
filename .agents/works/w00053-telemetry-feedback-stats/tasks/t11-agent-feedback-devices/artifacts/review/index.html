@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：反馈窗口、“反馈”设置页与对话卡片</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 640px) { .cands, .shots { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+/* 反馈窗口的页签与分组示意：两个候选画同一组数据（2 份待发、3 份草稿、2 份已发送）。 */
+.win { border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13px; overflow: hidden; }
+.tabs { display: flex; gap: 14px; padding: 8px 10px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
+.tabs span { padding-bottom: 6px; }
+.tabs .on { color: var(--text); border-bottom: 2px solid var(--accent); }
+.grp { padding: 6px 10px 2px; font-weight: 600; font-size: 12px; color: var(--muted); }
+.row { display: flex; justify-content: space-between; padding: 5px 10px; border-top: 1px solid #eee9df; }
+.row em { white-space: nowrap; margin-left: 6px; font-style: normal; font-size: 12px; color: var(--muted); }
+.row .hot { outline: 2px solid var(--mark); outline-offset: 1px; border-radius: 3px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.shots figure { margin: 0; }
+.shots img, .cand img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.shots figcaption { margin-top: 4px; font-size: 14px; color: var(--muted); }
+.shots figcaption a, td a { font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：反馈窗口、“反馈”设置页与对话卡片</h1>
+
+<section data-nbdev-question="r1-pending-place" data-nbdev-type="single" data-nbdev-recommend="sent-tab">
+  <h2>点了“发送”还没送达的反馈，放在“草稿”页还是“已发送”页？</h2>
+  <p class="rec"><strong>推荐 B 已发送页顶上：草稿页只放还要你动手改的；卡片的“正在发送”“已发送”点开都落在同一页。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="drafts-tab" data-nbdev-label="A 草稿页顶上">
+      <h3>A 草稿页顶上（原型现在的样子）</h3>
+      <div class="pair">
+        <div class="win">
+          <div class="tabs"><span>写反馈</span><span class="on">草稿 5</span><span>已发送 2</span></div>
+          <div class="grp">待发送</div>
+          <div class="row"><span class="hot">改名后高亮残留</span><em>放弃发送</em></div>
+          <div class="row"><span class="hot">脚注气泡被裁切</span><em>取消发送</em></div>
+          <div class="grp">草稿</div>
+          <div class="row"><span>引用小块失联</span><em>Agent</em></div>
+          <div class="row"><span>历法跳过闰日</span><em>Agent</em></div>
+          <div class="row"><span>按卷设字数目标</span><em></em></div>
+        </div>
+        <div class="win">
+          <div class="tabs"><span>写反馈</span><span>草稿 5</span><span class="on">已发送 2</span></div>
+          <div class="grp">已发送</div>
+          <div class="row"><span>空行分节符被合并</span><em>12-07</em></div>
+          <div class="row"><span>保留正文滚动位置</span><em>12-05</em></div>
+        </div>
+      </div>
+      <p>“草稿 5”把待发的 2 份也算进去。 <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=with-pending">打开</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="sent-tab" data-nbdev-label="B 已发送页顶上">
+      <h3>B 已发送页顶上</h3>
+      <div class="pair">
+        <div class="win">
+          <div class="tabs"><span>写反馈</span><span class="on">草稿 3</span><span>已发送 2</span></div>
+          <div class="grp">草稿</div>
+          <div class="row"><span>引用小块失联</span><em>Agent</em></div>
+          <div class="row"><span>历法跳过闰日</span><em>Agent</em></div>
+          <div class="row"><span>按卷设字数目标</span><em></em></div>
+        </div>
+        <div class="win">
+          <div class="tabs"><span>写反馈</span><span>草稿 3</span><span class="on">已发送 2</span></div>
+          <div class="grp">正在发送</div>
+          <div class="row"><span class="hot">改名后高亮残留</span><em>放弃发送</em></div>
+          <div class="row"><span class="hot">脚注气泡被裁切</span><em>取消发送</em></div>
+          <div class="grp">已发送</div>
+          <div class="row"><span>空行分节符被合并</span><em>12-07</em></div>
+          <div class="row"><span>保留正文滚动位置</span><em>12-05</em></div>
+        </div>
+      </div>
+      <p>“草稿 3”只数草稿。取消发送、被判不合格的那份回到草稿页。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r1-go-ahead" data-nbdev-type="confirm" data-nbdev-label="照这一版写进 Spec">
+  <h2>照这一版（加上第 1 题和下面“直接修”）把界面行为写进 Spec？</h2>
+  <p class="rec"><strong>推荐同意：Gemini 的原型按两份 Spec 的状态机画，主路径在 Lab 里点过都通，24 个场景没有页面报错。</strong></p>
+  <div class="shots">
+    <figure><img src="r1/FeedbackWindow__from-help__free.webp" alt="从帮助菜单打开：空白的写反馈"><figcaption>帮助菜单打开 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=from-help">打开</a></figcaption></figure>
+    <figure><img src="r1/FeedbackWindow__preview__free.webp" alt="发送前确认"><figcaption>发送前确认 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=preview">打开</a></figcaption></figure>
+    <figure><img src="r1/FeedbackWindow__issues-from-prompt__free.webp" alt="从询问通知打开 Agent 遇到的问题"><figcaption>询问通知“查看” · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=issues-from-prompt">打开</a></figcaption></figure>
+    <figure><img src="r1/FeedbackWindow__issues-auto__free.webp" alt="已选自动发送的问题列表"><figcaption>已选自动发送 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=issues-auto">打开</a></figcaption></figure>
+    <figure><img src="r1/FeedbackToolCards__all__free.webp" alt="feedback_draft 卡片各状态与 report_issue 一行"><figcaption>对话里的卡片 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackToolCards&amp;s=all">打开</a></figcaption></figure>
+    <figure><img src="r1/FeedbackSettingsView__unasked__free.webp" alt="反馈设置页"><figcaption>“反馈”设置页 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackSettingsView&amp;s=unasked">打开</a></figcaption></figure>
+    <figure><img src="r1/FeedbackWindow__limits-reached__free.webp" alt="待发满 5 份时发送不可用"><figcaption>待发满 5 份 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=limits-reached">打开</a></figcaption></figure>
+    <figure><img src="r1/FeedbackWindow__agent-unclaimed__phone.webp" alt="390 宽：自动选中的 Agent 草稿" style="max-width:240px"><figcaption>390 宽 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=agent-unclaimed">打开</a></figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>直接修，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
+    <tbody>
+      <tr><td>写反馈、草稿与已发送列表</td><td>去掉版本号（v1、v2）和草稿编号（d-0003）</td></tr>
+      <tr><td>发送前确认 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=preview">打开</a></td><td>照问卷的“看将要发送的内容”：先是看得懂的类别、标题、正文与环境，再写发往哪里，最后是原文；原文里的长字符串折行；去掉页头右上的“发送前确认”</td></tr>
+      <tr><td>份数（2 / 5、我的 1 / 20 · Agent 2 / 10、2 / 50）</td><td>平时不显示，满了才在原处写原因</td></tr>
+      <tr><td>待发送的行</td><td>去掉和分组标题重复的“待发送”徽章</td></tr>
+      <tr><td>已发送列表 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=sent">打开</a></td><td>按发送时间从新到旧</td></tr>
+      <tr><td>设置页“把 Agent 遇到的问题发给开发者”</td><td>不给“恢复默认”：恢复默认会回到“没问过”，再触发询问</td></tr>
+      <tr><td>已发送的 <code>feedback_draft</code> 卡片</td><td>已发送记录多存正文前 200 字，卡片在各状态下都是标题加两行正文，高度不变</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>库做不到的，主会话去改库</h2>
+  <table>
+    <thead><tr><th>组件</th><th>问题</th><th>Task</th></tr></thead>
+    <tbody>
+      <tr><td><code>ModalDialog</code>、<code>FloatingWindow</code></td><td>不超过 420 宽时没有页脚状态行，<code>Field</code> 的错误又只给读屏，提交后的错在手机宽度下看不见；原型只好在正文顶上自留一格</td><td>w00063 t24</td></tr>
+      <tr><td><code>CollapsibleCard</code>、<code>CollapsibleRow</code></td><td>展开收起没有过渡</td><td>w00063 t25</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>现状与参照</h2>
+  <div class="shots">
+    <figure><img src="r1/SurveyDialog__default__free.webp" alt="问卷作答窗口"><figcaption>问卷作答窗口</figcaption></figure>
+    <figure><img src="r1/SurveyPreview__environment__free.webp" alt="问卷的看将要发送的内容"><figcaption>问卷“看将要发送的内容”</figcaption></figure>
+    <figure><img src="r1/SurveySettingsPage__default__free.webp" alt="现在的问卷设置页"><figcaption>现在的问卷设置页（改名“反馈”）</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>单栏浮动窗口，页签：写反馈｜草稿（n）｜已发送｜Agent 遇到的问题</li>
+    <li>帮助菜单打开空白的新反馈；卡片“审阅”打开那份草稿；询问通知“查看”打开“Agent 遇到的问题”，页顶是选择与待发原文</li>
+    <li>卡片显示标题、正文前两行与“审阅”</li>
+    <li>“反馈”设置页从上到下：发送设置、邀请我参加问卷、问卷列表</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,68 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t11-agent-feedback-devices",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：反馈窗口、反馈设置页与对话卡片",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "3815f4b878f69ec2137565631bc07e0fcad42875a8a312b8cd83e4112aaec783",
+    "files": [
+        "index.html",
+        "r1/FeedbackSettingsView__unasked__free.webp",
+        "r1/FeedbackToolCards__all__free.webp",
+        "r1/FeedbackWindow__agent-unclaimed__phone.webp",
+        "r1/FeedbackWindow__from-help__free.webp",
+        "r1/FeedbackWindow__issues-auto__free.webp",
+        "r1/FeedbackWindow__issues-from-prompt__free.webp",
+        "r1/FeedbackWindow__limits-reached__free.webp",
+        "r1/FeedbackWindow__preview__free.webp",
+        "r1/SurveyDialog__default__free.webp",
+        "r1/SurveyPreview__environment__free.webp",
+        "r1/SurveySettingsPage__default__free.webp"
+    ],
+    "questions": [
+        {
+            "id": "r1-pending-place",
+            "type": "single",
+            "label": "点了“发送”还没送达的反馈，放在“草稿”页还是“已发送”页？",
+            "options": [
+                {
+                    "value": "drafts-tab",
+                    "label": "A 草稿页顶上"
+                },
+                {
+                    "value": "sent-tab",
+                    "label": "B 已发送页顶上"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "sent-tab"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-go-ahead",
+            "type": "confirm",
+            "label": "照这一版写进 Spec",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-09T15:17:10.491Z"
+}
