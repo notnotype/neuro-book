@@ -11,12 +11,19 @@ updated: 2026-12-09
 
 Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并上传官方站；用户在帮助菜单主动反馈；官方站反馈模块收件与后台
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+合同：提案 [主动反馈：设备地址、帮助菜单与官方站收件](../../../../../docs/proposals/agent-feedback-devices.md)（draft）；接受后新建 `agent/devices.md`、`feedback/reports.md`，改 `feedback.protocol`、`site.feedback` 等，清单见提案第六节。
+
+## 决定
+
+- 2026-12-09 开发者：Agent 用 `write` 往虚拟地址写，既报 harness 问题、也替用户提交反馈，开发者在官方站收到；harness 问题第一版就上传官方站，和 omp 一样 Agent 直接写、存本机。代写的反馈仍按 2026-11-23 的决定每次由用户确认。
+- 2026-12-09 开发者（看过草稿）：设备的方案按插件取（`feedback://issue`、`feedback://draft`），不用统一的 `device://`；官方站不自动删除收到的报告与反馈；其余照推荐（提案决策记录同日一条）。
 
 ## 当前状态
 
-2026-12-09 经 nbdev 新建，尚未开工。
+2026-12-09 提案草稿写好，待定项开发者已定，开始审查；没有代码改动。调研要点（omp 的 `xd://report_issue` 怎么做、现有资源地址与 Profile 声明）写在提案第三节。
 
 ## 下一步
 
-待补充。
+1. 按 `reviewing` Skill 审提案，处理发现。
+2. 接受后写 ADR（harness 报告偏离 0062 二级的两处）与 Spec。
+3. 实施计划（`implementation-planning`），应用、官方站两边分片。
