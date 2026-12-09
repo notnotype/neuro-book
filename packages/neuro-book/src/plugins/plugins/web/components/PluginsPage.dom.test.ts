@@ -1835,6 +1835,26 @@ describe("PluginsPage 的外部链接（plugin-sources 输出 22 到 24、场景
             await flushPromises();
         });
 
+        it("更新进行中（没有对话框开着）：同样丢弃并通知，不开安装框", async () => {
+            const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")})]);
+            const settle = fake.holdNext("install");
+            const {wrapper, busyNotices} = await openWithLink(fake.client, null, {notifyBusy: true});
+            click("[data-plugin-update-run]");
+            await flushPromises();
+            expect(q("[data-plugin-update-run]")?.textContent).toContain("正在更新…");
+            let pending: string | null = LINK;
+            await wrapper.setProps({focus: LINK, takeFocus: () => {
+                const value = pending;
+                pending = null;
+                return value;
+            }});
+            await flushPromises();
+            expect(busyNotices).toEqual([1]);
+            expect(q("[data-plugin-install-dialog]")).toBeNull();
+            settle();
+            await flushPromises();
+        });
+
         it("确认框开着：不换掉确认的内容，没有通知服务时写在提示行里", async () => {
             const fake = registry([BUILTIN]);
             const {wrapper} = await openWithLink(fake.client, null);
