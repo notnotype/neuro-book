@@ -54,7 +54,7 @@ const shown = computed(() => props.dot || props.count !== null);
     grid-area: 1 / 1;
 }
 
-/* 中心向外移出四成：压着角，不盖住控件中间的字与图标。不接指针，点它就是点下面的控件。 */
+/* 向外移出三成：压着角，不盖住控件中间的字与图标；一行 44px、控件 28px 的工具条里上沿还留 2px，不贴到边。不接指针，点它就是点下面的控件。 */
 .nb-corner-badge__mark {
     align-self: start;
     justify-self: end;
@@ -64,7 +64,7 @@ const shown = computed(() => props.dot || props.count !== null);
     border-radius: 999px;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
-    translate: 40% -40%;
+    translate: 30% -30%;
 }
 
 .nb-corner-badge__mark--dot {

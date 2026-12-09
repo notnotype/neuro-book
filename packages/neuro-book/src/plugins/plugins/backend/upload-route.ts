@@ -17,7 +17,7 @@ import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {UPLOAD_LIMITS, UploadError} from "nbook/plugin-platform/shared/plugin-upload";
 import type {UploadLimits} from "nbook/plugin-platform/shared/plugin-upload";
 
-const STATUS = {"upload-too-large": 413, "upload-path-invalid": 400, "upload-malformed": 400, "upload-busy": 429, "upload-failed": 500} as const;
+const STATUS = {"upload-too-large": 413, "upload-path-invalid": 400, "upload-malformed": 400, "package-invalid": 400, "upload-busy": 429, "upload-failed": 500} as const;
 
 const failure = (code: keyof typeof STATUS, detail: string): Response => Response.json({code, detail}, {status: STATUS[code]});
 

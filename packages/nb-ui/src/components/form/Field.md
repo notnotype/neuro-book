@@ -51,8 +51,12 @@ type FieldSlots = {
         ariaDescribedby: string | undefined;
         invalid: boolean;
     }) => unknown;
+    /** 标签行右侧的一个操作（例如“添加”），只在有 `label` 时画。 */
+    "label-extra"?: () => unknown;
 };
 ```
+
+`label-extra` 放标签行右侧的一个操作（字段是一组可加可删的条目时，“添加”放这里）：标签与操作两端对齐，操作那一格只有一行字高、竖向不裁，放 `xs`、`sm` 的按钮标签行也不变高，同一行并排的几个字段照样对齐。给了它时根是 `div`（不是 `label`），标签自己是 `<label for>`（组形态仍是带 id 的元素）：控件的读屏名字只有标签，不把操作的字拼进去。
 
 组件生成的 id 形如 `nb-field-<Vue useId>`，只有 `for` prop 非空时才使用调用方给出的 id。组件不提供 expose API。未声明的 attrs、`class` 和 `style` 按 Vue 默认行为落到根 `label`，不应把它们当作内部控件属性透传入口。
 

@@ -512,12 +512,12 @@ onBeforeUnmount(() => {
     margin-inline: var(--space-1);
 }
 
-/* 高度与标题栏里的 IconButton（sm）同样 26px：悬停面与邻居一样高。 */
+/* 高度与标题栏里的 IconButton（sm）相同，都取 --control-h-sm：悬停面与邻居一样高。 */
 .workbench-titlebar__brand-box {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
-    height: 26px;
+    height: var(--control-h-sm);
     color: inherit;
 }
 

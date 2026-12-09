@@ -355,6 +355,11 @@ function settleCollapseMotion(): void {
     // 没有挂上的根量不到时长；时长为 0（减少动效）时直接到位。
     const duration = root === null ? 0 : layoutDurationMs(root, "--nb-layout-motion-move");
     if (duration <= 0) {
+        // 不过渡也是一次收起或展开落定：等 `motion-end` 再重量的宿主照样要这次通知，新尺寸渲染之后发；没有开始，不发 `motion-start`。
+        if (root !== null) {
+            const ids = motionPanelIds(new Set(moving));
+            void nextTick(() => emit("motion-end", ids));
+        }
         return;
     }
     // 上一次的过渡还没跑完时并上它的面板：摘掉标记会让它们当场跳到终点。并进去的不再发 `motion-start`。

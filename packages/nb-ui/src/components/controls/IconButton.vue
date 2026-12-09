@@ -5,7 +5,7 @@ import {focusRingClass} from "./focus-ring";
 import type {FocusRingStyle} from "./focus-ring";
 import type {ControlSize} from "../shared-types";
 
-export type IconButtonVariant = "default" | "danger" | "accent" | "secondary";
+export type IconButtonVariant = "default" | "danger" | "accent" | "secondary" | "primary";
 export type IconButtonSize = Extract<ControlSize, "2xs" | "xs" | "sm" | "md" | "lg">;
 
 const props = withDefaults(defineProps<{
@@ -27,8 +27,9 @@ const props = withDefaults(defineProps<{
 });
 
 /*
- * 尺寸与材质消费主题 token。边长是定值、不取 --control-h-*：图标按钮多放在定宽的竖条与
- * 定高的工具条里（活动栏 48px 宽，lg 的 38px 两侧各留 5px 给焦点光环），随主题长高会被裁。
+ * 尺寸与材质消费主题 token。`sm`、`md` 的边长取 --control-h-sm、--control-h-md：和同档的 Button、Select 放在一行时同高
+ * （开发者 2026-12-09 定，原来定值时 nbook 下差 2px，调用方要拿 Button 自己拼正方形）。`2xs`、`xs`、`lg` 仍是定值：
+ * 它们放在定宽的竖条与定高的头部里（活动栏 48px 宽，lg 的 38px 两侧各留 5px 给焦点光环），随主题长高会被裁。
  * 零 Layout Shift，禁用态禁止任何缩放。
  */
 function sizeClass(): string {
@@ -41,25 +42,30 @@ function sizeClass(): string {
         return "h-[24px] w-[24px] text-xs rounded-[var(--radius-button-sm)]";
     }
     if (props.size === "sm") {
-        return "h-[26px] w-[26px] text-xs rounded-[var(--radius-button-sm)]";
+        return "h-[var(--control-h-sm)] w-[var(--control-h-sm)] text-xs rounded-[var(--radius-button-sm)]";
     }
     if (props.size === "lg") {
         return "h-[38px] w-[38px] text-base rounded-[var(--radius-button-lg)]";
     }
-    return "h-[32px] w-[32px] text-sm rounded-[var(--radius-button-md)]";
+    return "h-[var(--control-h-md)] w-[var(--control-h-md)] text-sm rounded-[var(--radius-button-md)]";
 }
 
+/* 每个变体自己写禁用时的悬停底色：禁用态悬停保持常态的样子，常态有底的（secondary、primary）不能一律退成透明。 */
 function variantClass(): string {
+    if (props.variant === "primary") {
+        // 同 Button 的主按钮：窄处只剩图标的主操作（例如只有加号的“新建”）用它。
+        return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--accent-main)_40%,transparent)] active:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_20%,transparent)] disabled:hover:bg-[var(--accent-main)] disabled:hover:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)]";
+    }
     if (props.variant === "danger") {
-        return "text-[var(--text-muted)] hover:bg-[color-mix(in_srgb,var(--status-danger)_16%,transparent)] hover:text-[var(--status-danger)] active:bg-[color-mix(in_srgb,var(--status-danger)_24%,transparent)]";
+        return "text-[var(--text-muted)] hover:bg-[color-mix(in_srgb,var(--status-danger)_16%,transparent)] hover:text-[var(--status-danger)] active:bg-[color-mix(in_srgb,var(--status-danger)_24%,transparent)] disabled:hover:bg-transparent";
     }
     if (props.variant === "accent") {
-        return "text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--accent-main)_16%,transparent)] hover:text-[var(--accent-main)] active:bg-[color-mix(in_srgb,var(--accent-main)_24%,transparent)]";
+        return "text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--accent-main)_16%,transparent)] hover:text-[var(--accent-main)] active:bg-[color-mix(in_srgb,var(--accent-main)_24%,transparent)] disabled:hover:bg-transparent";
     }
     if (props.variant === "secondary") {
-        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)] hover:bg-[color-mix(in_srgb,var(--text-main)_18%,transparent)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)]";
+        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)] hover:bg-[color-mix(in_srgb,var(--text-main)_18%,transparent)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)] disabled:hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]";
     }
-    return "text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_15%,transparent)] hover:text-[var(--text-main)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)]";
+    return "text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_15%,transparent)] hover:text-[var(--text-main)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)] disabled:hover:bg-transparent";
 }
 </script>
 
@@ -69,7 +75,7 @@ function variantClass(): string {
         :title="props.title"
         :aria-label="props.ariaLabel || props.title"
         :disabled="props.disabled"
-        class="inline-flex shrink-0 items-center justify-center rounded-[var(--radius-control)] border-[length:var(--border-w)] border-transparent box-border transition-[background-color,color,transform,box-shadow] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.93] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:active:transform-none cursor-pointer"
+        class="inline-flex shrink-0 items-center justify-center rounded-[var(--radius-control)] border-[length:var(--border-w)] border-transparent box-border transition-[background-color,color,transform,box-shadow] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.93] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:transform-none cursor-pointer"
         :class="[
             focusRingClass(props.focusRing),
             sizeClass(),

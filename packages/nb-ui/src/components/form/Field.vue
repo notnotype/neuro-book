@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, provide, useId} from "vue";
+import {computed, provide, useId, useSlots} from "vue";
 import {NB_FIELD_CONTEXT_KEY} from "./field-context";
 
 const props = withDefaults(defineProps<{
@@ -22,6 +22,14 @@ const props = withDefaults(defineProps<{
     group: false,
 });
 
+const slots = useSlots();
+/**
+ * 标签行右侧有操作（`label-extra`）时，根不能再是 `<label>`：控件的读屏名字取自整个 `<label>` 的文字，操作的字会拼进去
+ * （“设定变化 添加变化”）。这时根是 `div`，标签自己是 `<label for>`，操作放在它旁边。
+ */
+const hasLabelExtra = computed(() => Boolean(props.label) && slots["label-extra"] !== undefined);
+const rootTag = computed(() => (props.group || hasLabelExtra.value ? "div" : "label"));
+
 const generatedId = useId();
 const inputId = computed(() => props.for || `nb-field-${generatedId}`);
 const labelId = computed(() => props.label ? `${inputId.value}-label` : undefined);
@@ -42,8 +50,15 @@ provide(NB_FIELD_CONTEXT_KEY, {
 </script>
 
 <template>
-    <component :is="props.group ? 'div' : 'label'" class="block space-y-1.5" :for="props.group ? undefined : inputId" :data-nb-field-group="props.group ? '' : undefined">
-        <span v-if="props.label" :id="labelId" class="block text-[length:var(--text-sm)] [font-weight:var(--weight-medium)] text-[var(--text-main)]">
+    <component :is="rootTag" class="block space-y-1.5" :for="rootTag === 'label' ? inputId : undefined" :data-nb-field-group="props.group ? '' : undefined">
+        <!-- 操作那一格只有一行字高、竖向不裁：放一颗小按钮标签行也不变高，同一行的几个字段照样对齐。 -->
+        <span v-if="hasLabelExtra" class="flex items-center justify-between gap-[var(--space-2)]">
+            <component :is="props.group ? 'span' : 'label'" :id="labelId" :for="props.group ? undefined : inputId" class="block min-w-0 text-[length:var(--text-sm)] [font-weight:var(--weight-medium)] text-[var(--text-main)]">
+                {{ props.label }}<span v-if="props.required" class="ml-1 text-[var(--status-danger)]">*</span>
+            </component>
+            <span class="flex h-[1lh] shrink-0 items-center text-[length:var(--text-sm)]" data-nb-field-label-extra><slot name="label-extra" /></span>
+        </span>
+        <span v-else-if="props.label" :id="labelId" class="block text-[length:var(--text-sm)] [font-weight:var(--weight-medium)] text-[var(--text-main)]">
             {{ props.label }}<span v-if="props.required" class="ml-1 text-[var(--status-danger)]">*</span>
         </span>
         <!--

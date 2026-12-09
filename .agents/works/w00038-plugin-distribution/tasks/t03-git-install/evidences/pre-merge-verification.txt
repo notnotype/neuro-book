@@ -1,0 +1,12 @@
+w00038 t03 + t04 合入前验证（2026-12-09），分支 feat/w00038-t04-marketplace，HEAD 9f775ea01（已并 master 41ed1548c 之前的 176 个提交）
+
+- bun install：退出 0
+- bun run typecheck（packages/neuro-book，先清 tsbuildinfo）：退出 0，0 条错误
+- bun run governance:check：退出 0
+- bun run test:affected：退出 1，逐条归类
+  - master 原有、在 master 上单独跑同样失败：src/sdk/sdk.test.ts 的 nb-layout 签名快照（Splitter）；src/server/dev/watch.test.ts 的后端文件监视
+  - 合入带出、已修：sticker-page.dom.test.ts 的拖放替身缺 getAsFile（2e9c40115），重跑 35 条全过
+  - 负载 36 到 39 时 5 秒超时：9 个文件（files 的 project-child、projects-scheme、raw-route、transport、upload-route，server-projects，web/host 的 close-query、window-catalogs、window），负载降到 14 以下单独重跑 113 条全过、退出 0
+- e2e（负载低于 14 后跑）：
+  - plugin-sources、plugins、plugin-marketplace、plugin-authoring：17 过 1 败；败的是 plugins.e2e.ts:111（一条里重启三次，超过 60 秒），放宽到 150 秒（9f775ea01，同 plugin-marketplace 带重启的用例）后重跑 3 条全过
+  - app-package（prox）：2 条全过

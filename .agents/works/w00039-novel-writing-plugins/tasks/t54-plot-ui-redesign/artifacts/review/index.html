@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 10 轮：顶栏与编辑场景窗口</title>
+<title>第 12 轮：不受组件库限制时，编辑窗口长什么样</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -36,56 +36,91 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 10 轮：顶栏与编辑场景窗口</h1>
+<h1>第 12 轮：不受组件库限制时，编辑窗口长什么样</h1>
 
-<section data-nbdev-question="r10-head" data-nbdev-type="confirm" data-nbdev-label="顶栏按这版分三组，侧栏开关放最右上角">
-  <h2>顶栏按这版分三组，侧栏开关放最右上角？</h2>
-  <p class="rec"><strong>推荐同意：左边是在看什么（章节切换、世界线）；中间是怎么看（单轴或多视角；方向分自动、横向、纵向，原来的“跟随屏幕”并进“自动”；穿线；暗拍；纵向时多一个视角线）；右边是动作（撤销、重做、新建），最右上角是侧栏开关，带倒因数量。590 宽时中间一组收进“视图”弹层，新建只留加号，顶栏仍是一行。</strong></p>
-  <div class="stack">
-    <img class="shot" src="r10/head.webp" alt="1600 宽的顶栏：左边第 4 章家长会与旧账、世界线重来的那个晚上；中间单轴、多视角，自动、横向、纵向，不穿线，暗拍；右边撤销、重做、新建，最右是侧栏开关带倒因 1">
-    <img class="shot" src="r10/head-narrow.webp" alt="590 宽的顶栏一行：章节、世界线、视图、撤销、重做、加号、侧栏开关；视图弹层里是排法、方向、穿线、暗拍、视角线" style="max-width:420px">
-  </div>
-</section>
-
-<section data-nbdev-question="r10-edit" data-nbdev-type="confirm" data-nbdev-label="编辑场景窗口按这版做：横屏，上面场景信息，下面左边拍的列表、右边选中那拍的详情">
-  <h2>编辑场景窗口按这版做：横屏，上面场景信息，下面左边拍的列表、右边选中那拍的详情？</h2>
-  <p class="rec"><strong>推荐同意：窗口默认 1080×720，可以拖边缩放，字段标签都在上方、同一字号。左边每行只有把手、序号和一句话，落章与默认不同、暗拍、伏笔各用小标；拖把手换顺序，明暗与删除在行尾悬停才出。右边描述最大，故事时间与参与者一行，设定变化一条一行，伏笔一小节。590 宽时单栏，点一拍进详情，顶上返回。下一轮再改两处：设定变化的“添加”挪到列表末尾，和“加一拍”一样；参与者旁单独的选人按钮，等 nb-ui 的标签输入能给候选后并进输入框。</strong></p>
-  <div class="wide-narrow">
-    <div class="stack">
-      <img class="shot" src="r10/edit.webp" alt="编辑深夜对质：上面标题、一句话、视角、默认落章、确定度、剧情线；左边 3 拍，第 1 拍选中；右边第 1 拍的描述、故事时间第 7 天深夜、参与者星瑾和星瑕、设定变化旧魔偶位置摆上餐桌、埋下伏笔关着、回收了第 3 章柜子里的旧魔偶">
-      <img class="shot" src="r10/edit-plant.webp" alt="编辑焚稿撤离：选中第 2 拍留下一枚失声魔偶壳，埋下伏笔开着，标待回收；设定变化为无">
+<section data-nbdev-question="r12-head" data-nbdev-type="single" data-nbdev-label="编辑窗口的头部照 Gemini 改：顶上一条轻拖动条，场景标题与一句话直接当窗头、点了就地编辑" data-nbdev-recommend="title-head">
+  <h2>编辑窗口的头部，照 Gemini 这版改成“标题就是窗头”吗？</h2>
+  <p class="rec"><strong>推荐照 Gemini 改：场景名只出现一次，打开先看到这场戏，不是“编辑场景”和一个标题输入框；头部从三层（标题栏、标签、输入框）变成一层。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="title-head" data-nbdev-label="标题就是窗头">
+      <h3>Gemini：标题就是窗头</h3>
+      <img class="shot" src="r12/gemini-wide.webp" alt="Gemini 的编辑场景窗口：顶上一条只有“场景”、日常与关闭的轻条，下面是大字的场景标题与一句话，再下面一条浅灰带放视角、默认落章、确定度、剧情线">
+      <p>顶上 30 像素的拖动条只有“场景”、日常、关闭；标题与一句话平时像正文，悬停显淡底，点了才是输入框。</p>
     </div>
-    <img class="shot" src="r10/edit-narrow.webp" alt="590 宽：编辑窗口单栏，停在第 1 拍的详情，顶上返回、第 1 拍、落章 7 章">
+    <div class="cand" data-nbdev-option="keep" data-nbdev-label="保持现在的标题栏加标题输入框">
+      <h3>现在：标题栏加标题输入框</h3>
+      <img class="shot" src="r11/edit.webp" alt="现在的编辑场景窗口：标题栏写“编辑场景 · 深夜对质”，下面是“标题”标签和一个带框的输入框">
+    </div>
+  </div>
+  <img class="shot" src="r12/gemini-narrow.webp" alt="Gemini 的 590 宽单栏：同样的头部，属性带排成三行，下面是第 1 拍的详情" style="margin-top:16px;max-width:322px">
+</section>
+
+<section data-nbdev-question="r12-band" data-nbdev-type="single" data-nbdev-label="场景的属性放进一条铺底色、贴满窗宽的横带" data-nbdev-recommend="band">
+  <h2>场景的属性放进一条铺底色、贴满窗宽的横带吗？</h2>
+  <p class="rec"><strong>推荐用横带：视角、落章、确定度、剧情线是“这场戏归在哪儿”，和下面逐拍的内容分成两层，一眼分得开。设计语言写的是对话框不画头尾条，这个窗口是编辑器，按破例处理，页脚不铺底。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="band" data-nbdev-label="铺底色的横带">
+      <h3>铺底色的横带</h3>
+      <img class="shot" src="r12/band-gemini.webp" alt="Gemini 的头部：白色的标题区下面接一条贴满窗宽的浅灰带，带里两行属性">
+    </div>
+    <div class="cand" data-nbdev-option="no-band" data-nbdev-label="不铺底，只用间距和细线分组">
+      <h3>不铺底</h3>
+      <p>属性照样排两行，与标题同一块底色，下面一条细线和拍区分开。</p>
+    </div>
   </div>
 </section>
 
-<section>
-  <h2>这一轮直接修了，不用答</h2>
+<section data-nbdev-question="r12-field" data-nbdev-type="single" data-nbdev-label="在主题里试白底细边的字段" data-nbdev-recommend="try-white">
+  <h2>字段改成 Gemini 那样的白底细边吗？</h2>
+  <p class="rec"><strong>推荐先试：现在的字段是一层 7% 的灰底、不画边，在暖色的窗面上像一排灰坑，这是“表单不好看”最大的一处。它是主题变量，一改全应用的输入框都跟着变，所以另开主题的 Task，挑几个页面并排比过再定。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="try-white" data-nbdev-label="在主题里试白底细边">
+      <h3>Gemini：白底、细边、悬停边加深</h3>
+      <img class="shot" src="r12/field-gemini.webp" alt="Gemini 的字段：白底、浅灰细边，标签 12 像素灰字">
+    </div>
+    <div class="cand" data-nbdev-option="keep-gray" data-nbdev-label="保持灰底">
+      <h3>现在：7% 灰底、不画边</h3>
+      <img class="shot" src="r12/field-now.webp" alt="现在的字段：灰底无边框，标签 14 像素主文字色">
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r12-lib" data-nbdev-type="multi" data-nbdev-label="这几条组件改动，选你同意改的" data-nbdev-recommend="input-inline,field-compact,toggle-chip,switch-label,dialog-footer,dialog-flush">
+  <h2>Gemini 这版用到、nb-ui 没有的，改哪几条？</h2>
+  <p class="rec"><strong>推荐前六条：头部、属性带和剧情线都要用；“窗口去掉内边距”只在上一题选了横带时才要。最后一条眼下只有一处想用，先不改。</strong></p>
   <table>
-    <tr><th>哪里</th><th>现在</th></tr>
-    <tr><td>拖拍时，接收的那张卡片跟着别的卡片一起变暗</td><td>落点所在的卡片不压暗，按落点高亮</td></tr>
-    <tr><td>侧栏开关、分区收起的过渡结束后页面停一下</td><td>过渡结束后分三帧重算，侧栏内容不随宽度重排；负载 7 左右时最长一帧间隔从 183 到 233 毫秒降到 100 到 133 毫秒</td></tr>
-    <tr><td>电脑忙时侧栏过渡的最后一截直接跳到终点</td><td>nb-layout 改成等过渡真的结束再收尾（w00026 t67，已合入）</td></tr>
-    <tr><td>穿线下拉、落章下拉外面多套一层定宽</td><td>直接给下拉传宽度</td></tr>
+    <tr><th>改动</th><th>现在</th></tr>
+    <tr data-nbdev-option="input-inline" data-nbdev-label="Input、Textarea 加“像文字”的外观"><td>Input、Textarea 加一种外观：平时像正文，悬停显淡底，聚焦才是输入框</td><td>只有不画框的 bare，没有悬停也没有聚焦框，标题没法“看着像标题、点了能改”</td></tr>
+    <tr data-nbdev-option="field-compact" data-nbdev-label="Field 加小号标签与标签在左"><td>Field 加小号标签（12 像素、次要色），以及标签在控件左边的一行摆法</td><td>标签固定 14 像素、主文字色、只能在上面，和值抢分量；属性带里“视角”这种左标签要自己拼</td></tr>
+    <tr data-nbdev-option="toggle-chip" data-nbdev-label="新组件：可多选、逐项带色的胶囊"><td>新组件：一排可多选的胶囊，每项带自己的颜色，没选是空心圆点，选了是淡色底</td><td>剧情线拿 Button 一个个拼，选中都画成同一个蓝，分类色只剩一个小方块</td></tr>
+    <tr data-nbdev-option="switch-label" data-nbdev-label="Switch 带文字"><td>Switch 能带文字（“暗拍”“埋下伏笔”）</td><td>Checkbox 能带，Switch 不能，每处自己写一层包裹和样式</td></tr>
+    <tr data-nbdev-option="dialog-footer" data-nbdev-label="窗口页脚能禁用确认按钮"><td>窗口自带的页脚能禁用“保存”；自己写页脚时也能拿到“按钮该不该铺满整行”</td><td>只能用 busy，它连关闭、改大小一起挡；自己写页脚就丢了窄宽时铺满整行</td></tr>
+    <tr data-nbdev-option="dialog-flush" data-nbdev-label="窗口去掉面板内边距"><td>FloatingWindow、ModalDialog 能去掉面板的内边距，横带、左栏能贴到窗边</td><td>内边距写死在面板上，正文里的东西碰不到窗边</td></tr>
+    <tr data-nbdev-option="button-xs" data-nbdev-label="Button 加 24 像素一档与强调色文字按钮"><td>Button 加 24 像素的 xs 档，以及“+ 关联未回收伏笔”那种强调色文字按钮</td><td>最小 28 像素；文字按钮只有灰色的 ghost</td></tr>
   </table>
 </section>
 
 <section>
-  <h2>库做不到的，主会话去改库</h2>
+  <h2>直接修，不用答</h2>
   <table>
-    <tr><th>原型要的</th><th>改哪里</th></tr>
-    <tr><td>参与者从已有人物里选：nb-ui 的标签输入不能给候选，原型只好在旁边另放一个选人按钮</td><td>TagInput 支持候选补全（w00063 t04）</td></tr>
-    <tr><td>侧栏收起后，里面的分区仍按原尺寸排着、还能 Tab 进去；画布要等过渡结束再量，原型只能盯 nb-layout 内部的标记</td><td>Splitter 收起的面板照网格的停放处理，过渡结束时发事件（w00026 t68）</td></tr>
+    <tr><th>哪里</th><th>改成</th></tr>
+    <tr><td>分段选择（确定度）sm 整体高 32、xs 高 30，比同档的下拉、按钮高 2 到 4 像素（实测）</td><td>和同档控件同高（nb-ui）</td></tr>
+    <tr><td>默认落章锁着时画成禁用的灰框</td><td>只读的下拉加锁图标</td></tr>
+    <tr><td>确定度的分段是蓝色实块</td><td>分段选择的浮起外观</td></tr>
+    <tr><td>页脚的“取消”是灰字</td><td>次要按钮</td></tr>
+    <tr><td>伏笔“待回收”、拍行上的状态是自己画的标记</td><td>Badge 的淡色加圆点</td></tr>
   </table>
 </section>
 
 <section>
-  <h2>原型里 Gemini 自己定的做法</h2>
+  <h2>组件复盘：上一轮选的已经改了</h2>
   <table>
-    <tr><th>做法</th><th>理由</th></tr>
-    <tr><td>编辑窗口默认高 720，比说明的 680 高 40</td><td>第 1 拍的伏笔区少折一截</td></tr>
-    <tr><td>窗口宽不到 620 时切单栏</td><td>590 竖屏放不下两栏</td></tr>
-    <tr><td>顶栏宽不到 1080 时“怎么看”一组收进“视图”弹层</td><td>再窄三组放不下一行</td></tr>
+    <tr><th>原型碰到的</th><th>改了什么</th></tr>
+    <tr><td>1080 宽的窗口还得另传尺寸档，不然页脚两个按钮各占半行</td><td>窗口按实际宽度决定页脚铺满还是靠右（w00063 t08）</td></tr>
+    <tr><td>标签行右边放不了操作</td><td>Field 的标签行能放一个操作（t09）</td></tr>
+    <tr><td>描述的字号固定 14，旁边参与者是 sm</td><td>Textarea 加 sm、md 两档（t10）</td></tr>
+    <tr><td>图标按钮和同档按钮不一样高；窄处只剩加号的“新建”没有主色</td><td>IconButton 跟控件高度走、加主色变体（t11）</td></tr>
+    <tr><td>减少动效时侧栏收起不发过渡结束</td><td>不过渡时也发一次（w00026 t70）</td></tr>
   </table>
 </section>
 
@@ -126,6 +161,8 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <li>卡片、底部因果条、编辑用浮动窗口、视角加进剧情模型、宽屏横向单轴竖屏纵向单轴另有横向多视角，都按第 7 轮做；纵向视角线留作默认关着的开关；多视角卡片默认收起；多视角穿线照画，但穿线要改三处：不占排版、标签大一点更不透明、重排线与标签；侧栏重排，用 nb-layout；拖动用实时让位（12-09）</li>
     <li>穿线与卡片的实时让位拖动按第 8 轮；侧栏用 nb-layout 自带的收起重做，往上提盖住标尺那一行；选中时其余卡片暗得轻一点、选中框四角完整、点空白取消；穿线下拉加宽；拍可以拖（场景内、跨场景、从待收编）；拍补描述、故事时间、参与者、设定变化，伏笔单独记成回收关系（12-09）</li>
     <li>侧栏与拍的拖动按第 9 轮；顶栏要重排，侧栏开关放最右上角；拍的表单不好看，编辑场景窗口放宽、做成横屏（12-09）</li>
+    <li>顶栏按第 10 轮的三组，侧栏开关在最右上角；编辑场景窗口横屏两栏的结构可以，字段要改：一句话做成一行、描述太小且要能调高、参与者的图标收进输入框；组件没设计好、用着不顺手的随时改库，每轮 UI 稿做完都复盘一遍组件（12-09）</li>
+    <li>编辑窗口的字段按第 11 轮；IconButton 两条、窗口页脚、Splitter 过渡结束、Field 标签行放操作、Textarea 两档都改；编辑窗口的头部不好看，另请 Gemini 不用组件库自由设计一版，反过来找组件的不足（12-09）</li>
   </ol>
 </section>
 </main>

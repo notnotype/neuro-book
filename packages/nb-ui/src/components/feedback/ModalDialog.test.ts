@@ -192,6 +192,12 @@ describe("ModalDialog（模态）", () => {
 
         await wrapper.setProps({size: "sm"});
         expect(document.body.querySelector("[data-dialog-status]")).toBeNull();
+
+        // 给了宽度就按宽度判断“窄不窄”，不看档位：缺省档给 1080 是宽的，md 档给 400 是窄的。
+        await wrapper.setProps({size: "default", width: 1080});
+        expect(document.body.querySelector("[data-dialog-status]")).not.toBeNull();
+        await wrapper.setProps({size: "md", width: "400px"});
+        expect(document.body.querySelector("[data-dialog-status]")).toBeNull();
     });
 
     it("初始焦点：按 initialFocus 找；找不到时聚焦面板；不给时是第一个可聚焦元素", async () => {

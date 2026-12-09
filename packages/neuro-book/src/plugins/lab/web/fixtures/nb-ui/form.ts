@@ -20,7 +20,7 @@ import type {
 } from "@notnotype/nb-ui/components";
 import {h} from "vue";
 
-import {Input as NbInput} from "@notnotype/nb-ui/components";
+import {Button as NbButton, Input as NbInput} from "@notnotype/nb-ui/components";
 
 import type {LabFixture} from "../define";
 import {defineSubjectFixture} from "../subject-fixture";
@@ -150,6 +150,7 @@ export const formFixtures: LabFixture[] = [
         scenes: [
             {id: "default", label: "简介", input: {props: {placeholder: "一句话简介", rows: 4, maxlength: 200}, model: {modelValue: "港口城市终年大雾。巡夜人沈屿在灯塔熄灭的那一夜，捡到一封写给自己的信。"}}},
             {id: "empty", label: "空", input: {props: {placeholder: "一句话简介", rows: 3}, model: {modelValue: ""}}},
+            {id: "small", label: "小号", input: {props: {size: "sm", rows: 3}, model: {modelValue: "港口城市终年大雾。巡夜人沈屿在灯塔熄灭的那一夜，捡到一封写给自己的信。"}}},
             {id: "readonly", label: "只读", input: {props: {readonly: true, rows: 2}, model: {modelValue: "只读的长文本。"}}},
             {id: "bare", label: "bare：放在已有外框的容器里原地编辑（批注卡片）", input: {props: {variant: "bare", rows: 2}, model: {modelValue: "这里节奏太快：读者还不知道两人的过去。"}}},
             {id: "autosize", label: "autosize：高度随内容增减，至多 maxRows 行再滚动", input: {props: {variant: "bare", autosize: true, rows: 1, maxRows: 4}, model: {modelValue: "第一行\n第二行\n第三行\n第四行\n第五行\n第六行"}}},
@@ -210,13 +211,17 @@ export const formFixtures: LabFixture[] = [
     defineSubjectFixture<typeof Field>({
         component: "Field",
         class: "w-full max-w-[360px]",
-        slotPresets: {default: () => h(NbInput, {modelValue: "长夜行", placeholder: "书名"})},
+        slotPresets: {
+            default: () => h(NbInput, {modelValue: "长夜行", placeholder: "书名"}),
+            "label-extra": () => h(NbButton, {size: "sm", variant: "ghost", iconClass: "i-lucide-plus"}, () => "添加"),
+        },
         scenes: [
             {id: "default", label: "标签与说明", input: {props: {label: "书名", description: "显示在书架与标题栏", required: true}, slots: {default: true}}},
             {id: "error", label: "错误", input: {props: {label: "作品目录", description: "作品文件放在这里", error: "目录不存在或没有写入权限"}, slots: {default: true}}},
             // 没有说明的一对：控件是最后一个子元素，出错与否要量出同样的版面（`e2e/lab-nb-ui.e2e.ts`）。
             {id: "plain", label: "只有标签", input: {props: {label: "书名"}, slots: {default: true}}},
             {id: "plain-error", label: "只有标签、出错", input: {props: {label: "书名", error: "已有同名的书"}, slots: {default: true}}},
+            {id: "label-extra", label: "标签行右侧一个操作", input: {props: {label: "别名"}, slots: {default: true, "label-extra": true}}},
         ],
         subject: nbUiSubject("Field"),
     }),

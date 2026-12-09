@@ -59,7 +59,7 @@ export function pathCollision(folder: CollectedFolder): string | null {
     return null;
 }
 
-export type UploadFailureCode = "upload-too-large" | "upload-busy" | "upload-path-invalid" | "upload-malformed" | "upload-failed" | "unreachable";
+export type UploadFailureCode = "upload-too-large" | "upload-busy" | "upload-path-invalid" | "upload-malformed" | "package-invalid" | "upload-failed" | "unreachable";
 
 export type UploadOutcome =
     | {readonly ok: true; readonly id: string; readonly files: number; readonly bytes: number}
@@ -72,7 +72,7 @@ export interface FolderUploadClient {
     discard(id: string, options?: {readonly keepalive?: boolean}): Promise<void>;
 }
 
-const KNOWN: ReadonlySet<string> = new Set(["upload-too-large", "upload-busy", "upload-path-invalid", "upload-malformed", "upload-failed"]);
+const KNOWN: ReadonlySet<string> = new Set(["upload-too-large", "upload-busy", "upload-path-invalid", "upload-malformed", "package-invalid", "upload-failed"]);
 
 /** 服务端的失败体是 `{code, detail}`；nb-host 自己的拒绝（403、404、503）是 `{error: {code, message}}`，Bun 的超限 413 没有正文。 */
 function failureOf(status: number, text: string): UploadOutcome & {ok: false} {

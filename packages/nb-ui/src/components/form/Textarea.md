@@ -8,9 +8,9 @@
 
 ## 布局与交互
 
-根节点是占满可用宽度的原生 `<textarea>`，默认显示 4 行并允许纵向拖动调整大小。没有响应式结构切换；窄屏宽度随父容器收缩。`rows` 控制初始行数，`minlength` 和 `maxlength` 映射到原生约束属性。
+根节点是占满可用宽度的原生 `<textarea>`，默认显示 4 行并允许纵向拖动调整大小。没有响应式结构切换；窄屏宽度随父容器收缩。`rows` 控制初始行数，`minlength` 和 `maxlength` 映射到原生约束属性。`size` 与 `Input` 同两档：`md`（缺省）字号取主题的 `--text-sm`、行高 20px，`sm` 取 `--text-xs`、行高 18px，内边距也小一档；和同档的 `Input`、`TagInput` 放在一起字号一致。
 
-`variant="bare"` 用在已经有外框的容器里原地编辑（例如浮层卡片里写一条批注）：没有边框、底色、内阴影、圆角与内边距，聚焦时只有光标，不可拖拽缩放；字体、字号与行高随容器，文字的留白由容器给。
+`variant="bare"` 用在已经有外框的容器里原地编辑（例如浮层卡片里写一条批注）：没有边框、底色、内阴影、圆角与内边距，聚焦时只有光标，不可拖拽缩放；字号与行高按 `size`，字体随容器，文字的留白由容器给。
 
 `autosize` 让高度随内容增减：每次值变化与自己的宽度变化（折行变了）后先放开高度量内容，再夹在 `minRows`（默认 1）与 `maxRows`（默认 12）行之间（行高是 `normal` 时按字号的 1.2 倍估），内容比最后的高度多时在里面滚动；`border-box` 时上下限与高度都含内边距与边框。`rows` 只是第一次量之前的初始高度，要一打开就有几行高用 `minRows`。带框的开着 `autosize` 仍有纵向拖拽把手：拖出的高度作为下限（可以高过 `maxRows`），之后内容再多也从这个高度往上长；拖矮到内容以下的，下次重量长回内容的高度。`autosize` 之后才打开的，宽度变了也会重量。
 
@@ -30,6 +30,7 @@ interface TextareaProps {
     invalid?: boolean;   // 出错外观与 aria-invalid；默认 false，与 Field 上下文的出错取或。
     autofocus?: boolean; // 请求原生自动聚焦；默认 false。
     rows?: number;       // 初始可见行数；默认 4。
+    size?: "sm" | "md";  // 尺寸；默认 "md"。字号取主题的 --text-sm（sm 取 --text-xs），同 Input。
     variant?: "default" | "bare"; // 外观；默认 "default"（带边框的字段）。"bare" 没有外框，见“布局与交互”。
     autosize?: boolean;  // 高度随内容增减；默认 false。
     minRows?: number;    // autosize 时的行数下限；默认 1。

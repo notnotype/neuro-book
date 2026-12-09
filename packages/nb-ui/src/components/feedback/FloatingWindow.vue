@@ -174,6 +174,7 @@ defineExpose({raise, confirmDiscard: close.confirmDiscard});
                     v-bind="$attrs"
                     ref="surface"
                     :size="props.size"
+                    :width-px="pxOf(props.width)"
                     :title="props.title"
                     :title-text="titleText"
                     :show-header="props.showHeader"

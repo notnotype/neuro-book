@@ -12,7 +12,7 @@ import {Command, CommanderError, Option} from "commander";
 import {BUN_ENGINE, PRODUCT_VERSION} from "nbook/shared/product";
 
 import {CliFailure, createOutput} from "./output";
-import {installPlugin, listPlugins, setPluginEnabled, uninstallPlugin} from "./plugin";
+import {addMarket, installPlugin, listMarkets, listPlugins, refreshMarkets, removeMarket, searchPlugins, setOfficialMarketEnabled, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
 import type {PluginContext} from "./plugin";
 import {initSkill} from "./skill";
 import {defaultStateRoot, resolveStateRoot} from "./state-root";
@@ -99,13 +99,40 @@ function program(): Command {
     plugin.command("list").description("列出内置与第三方插件，以及待生效的变化").action((_options: unknown, command: Command) => listPlugins(pluginContext(command)));
     plugin
         .command("install")
-        .description("安装或升级一个本地插件目录（nbooke build 的产物 dist）")
-        .argument("<目录>", "插件目录")
-        .option("--yes", "降级或有插件会受阻时也继续")
+        .description("安装或升级插件：本地目录（nbooke build 的产物 dist）、插件包（nbooke pack 的产物 .nbook.zip）、GitHub 的 owner/仓库名[@版本]，或 git 地址（git+https://…#ref）")
+        .argument("<来源>", "插件目录、.nbook.zip 文件，GitHub 或 git 来源写法（owner/仓库名[@版本]、github:owner/仓库名、Release 页面地址、git+https://…#ref）")
+        .option("--yes", "降级、有插件会受阻、来源变了或新增服务端代码与 Agent 工具时也继续")
         .action((directory: string, options: {yes?: boolean}, command: Command) => installPlugin(pluginContext(command), directory, {yes: options.yes === true}));
     plugin.command("enable").description("启用插件").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginEnabled(pluginContext(command), id, true));
     plugin.command("disable").description("禁用插件").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginEnabled(pluginContext(command), id, false));
     plugin.command("uninstall").description("卸载插件，保留它的私有数据").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => uninstallPlugin(pluginContext(command), id));
+    plugin.command("outdated").description("立即检查更新：列出可更新、只有不兼容的新版本与检查失败的插件").action((_options: unknown, command: Command) => outdatedPlugins(pluginContext(command)));
+    plugin
+        .command("update")
+        .description("更新插件到来源的最新兼容版本；不给 id 时更新全部可更新的，写进登记表，重启服务后生效")
+        .argument("[id...]", "要更新的插件 id")
+        .option("--yes", "来源变了、安装目录被改过、新增服务端代码或 Agent 工具、有插件会受阻时也继续")
+        .action((ids: string[], options: {yes?: boolean}, command: Command) => updatePlugins(pluginContext(command), ids, {yes: options.yes === true}));
+    plugin.command("pin").description("固定插件的版本：不再检查与更新").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginPinned(pluginContext(command), id, true));
+    plugin.command("unpin").description("取消固定：之后跟踪来源的最新版本").argument("<id>", "插件 id").action((id: string, _options: unknown, command: Command) => setPluginPinned(pluginContext(command), id, false));
+    plugin
+        .command("search")
+        .description("在启用的市场的本地缓存里搜插件（不联网）：按 id、显示名、关键词与说明匹配；缓存用 plugin market refresh 更新")
+        .argument("<词>", "要搜的词；写空串列出全部")
+        .option("--limit <n>", "至多列出几项（1 到 200）", "20")
+        .action((query: string, options: {limit?: string}, command: Command) => searchPlugins(pluginContext(command), query, options));
+    const market = plugin.command("market").description("管理插件市场：官方市场预先配好，第三方市场按地址添加");
+    market.command("list").description("列出市场与它们的状态").action((_options: unknown, command: Command) => listMarkets(pluginContext(command)));
+    market
+        .command("add")
+        .description("添加第三方市场：https 地址，或 GitHub 简写 owner/仓库（取 HEAD 上的 nbook-marketplace.json）；先取一次索引并校验，成功才保存")
+        .argument("<地址>", "索引的 https 地址，或 owner/仓库")
+        .option("--yes", "已读过第三方市场的警告，不再拦下")
+        .action((address: string, options: {yes?: boolean}, command: Command) => addMarket(pluginContext(command), address, {yes: options.yes === true}));
+    market.command("remove").description("移除第三方市场：从它装的插件照常使用，但不再检查更新，它的封禁不再生效").argument("<key>", "市场的名字（plugin market list 的第一列）").action((key: string, _options: unknown, command: Command) => removeMarket(pluginContext(command), key));
+    market.command("refresh").description("刷新市场的索引；不给名字时刷新全部启用且已开放的市场").argument("[key]", "市场的名字").action((key: string | undefined, _options: unknown, command: Command) => refreshMarkets(pluginContext(command), key));
+    market.command("enable").description("启用官方市场").argument("<key>", "只能是 official").action((key: string, _options: unknown, command: Command) => setOfficialMarketEnabled(pluginContext(command), key, true));
+    market.command("disable").description("停用官方市场：不浏览、不从它安装、不刷新").argument("<key>", "只能是 official").action((key: string, _options: unknown, command: Command) => setOfficialMarketEnabled(pluginContext(command), key, false));
     const skill = nbook.command("skill").description("管理 Skill");
     skill
         .command("init")

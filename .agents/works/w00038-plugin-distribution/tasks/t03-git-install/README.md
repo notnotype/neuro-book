@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t03-git-install
-status: planned
-updated: 2026-12-08
+status: done
+updated: 2026-12-09
 ---
 
 # 插件打包与 git、GitHub 安装与更新
@@ -68,7 +68,12 @@ nbooke pack 打插件包；登记表记安装来源；从 GitHub Release 与其�
   - Smoke 里真实 GitHub 与镜像的手动安装还没做，要等 t05 发 Release。
 - t04 分支并了 master（176 个提交，无冲突），合入前验证在跑。
 
+- 2026-12-09 开发者同意，t04 分支（含 t03）合入 master（`5db516795`）。
+  - 合入后验证：类型检查通过；插件平台、插件管理、命令行、状态迁移与架构测试 679 条全过；
+  - `release:smoke` 全过，含 `nbook plugin install` 后重启、`nbooke create`；
+  - Spec 晋升：plugin-sources、plugin-marketplace 改为 implemented，cli 的输出 16、17 等去掉 planned，state-migrations 补 0002 的证据（`960768663`）；
+  - worktree 与分支已清理。
+
 ## 下一步
 
-1. 合入前验证通过后，请开发者同意把 t04 分支（含 t03）合入 master；
-2. 合入后晋升 plugin-sources、plugin-marketplace 与 cli、state-migrations 的相关条目，补证据链接（替换稿在两份核对报告末尾）；跑一次 release:smoke。
+完成。遗留见 Work README 的“后续”。

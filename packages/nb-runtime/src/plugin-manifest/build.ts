@@ -14,7 +14,7 @@ import {isBuiltinId, portabilityProblems} from "../plugins/plugins";
 
 import {readManifest} from "./read";
 import type {ReadContext} from "./read";
-import {byPath, contractSchemas, ENTRY_ID, ENTRY_ID_RULE, joinPath} from "./schema";
+import {byPath, contractSchemas, ENTRY_ID, ENTRY_ID_RULE, joinPath, repositoryUrl} from "./schema";
 import type {ManifestContract, ManifestContributionPoint, ManifestL10n, ManifestProblem, PluginManifest} from "./schema";
 
 /** 生成清单的输入：插件描述、它在各运行位置的代码定义与清单里只能由作者给的字段。 */
@@ -31,6 +31,8 @@ export interface ManifestSource {
     readonly displayName?: string;
     readonly description?: string;
     readonly license?: string;
+    /** 代码仓库的 https 地址；不合格的（`repositoryUrl`）不写进清单，读出来与没写一样。 */
+    readonly repository?: string;
     /** 入口的代码文件；缺省 `<入口 id>.js`。 */
     readonly mainOf?: (entry: PluginEntryDefinition) => string;
     /** 浏览器要加载的样式表；没有样式时不写。 */
@@ -188,6 +190,7 @@ export function buildManifest(source: ManifestSource, context: ReadContext): Man
         ...(source.displayName === undefined ? {} : {displayName: source.displayName}),
         ...(source.description === undefined ? {} : {description: source.description}),
         ...(source.license === undefined ? {} : {license: source.license}),
+        ...(repositoryUrl(source.repository) === null ? {} : {repository: source.repository}),
         engines: {[platform.engine]: source.engine},
         entries,
         contributes: descriptor.contributions ?? [],

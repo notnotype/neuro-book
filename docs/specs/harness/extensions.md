@@ -121,7 +121,7 @@ helper：
 37. **重名与保留。** 先按会话头有没有 `owner` 套 `sessions` 过滤，再看重名：名字在宿主保留的名字（`SessionEnv.slashCommands.reservedNames`）或宿主命令的名字里的扩展命令没有（`slash-command-reserved`；宿主命令因 `requires` 此刻不在表里时它的名字同样保留）；两个扩展的命令撞名，或同一个扩展里 `sessions` 重叠的两条同名，都没有（`slash-command-conflict`，写明来源），结果与装配序无关；名字不合规则的没有（`bad-slash-command-name`）。这些诊断在全部 `mount` 完成之后与每次重新装配之后各写一次，不拒绝装配。
 38. **命令的上下文。** `run(args, ctx)` 的 `args` 是命令名之后去掉首尾空白的原文。`ctx` 有：`name`、`commandId`、`signal`、`session`、`resources`、`spend`；`model` 是会话此刻解析到的模型，解析不到时为 null；`tools` 是会话此刻的工具清单；`state` 与 `settings` 每次读都是当前叶子上的值；`settingsOf(扩展 id)` 读任一组设置此刻的值（`core` 是核心设置组）；`read` 规则同输出 24；`emit`、`set` 只能写自己的事件与片，在 `run` 交回之后才写（写入规则见 [`harness/runtime.md`](runtime.md) 输出 137），所以晚于处理函数里已经受理的会话指令；会话指令 `compact`、`reload`、`clear`、`fork`、`setTitle`、`changeSettings`（只改自己这组设置），以用户身份发出，交回内核原样的结果，命令收口后再调得 `{ok: false, code: "slash-command-closed"}`。同一次命令里同一个方法、同样参数的第几次调用，每次重发都得到同一个派生 `commandId`，与调用的先后无关。没有别的会话指令（发话、应答、回退、切分支、换 Profile、归档、中止、改缓冲区），不能调模型，也没有等运行结束的方法。
 39. **处理函数之外没有执行命令的入口。** 反应、拦截、视图与 `mount` 的上下文都没有执行斜杠命令的方法。
-40. **事件在对话里显示。** 事件声明的选项可以带 `display`：`conv` 事件缺省显示，`display: false` 不显示（例如每轮都发的提醒）；`ext` 事件缺省不显示，`display: {label?}` 才显示；`conv` 也可以写 `display: {label}` 给标题。`label` 是字符串或按语言给的几份（`{"zh-CN": …, "en-US": …}`），不收消息目录的文字引用：它要写进日志，插件卸载后也得读得出来；收到文字引用是装配问题 `display-label-invalid`。要显示的事件写入时，内核把显示信息写进这条事件（[`session.md`](session.md) 输出 32）：标题取 `label`，没写时是“扩展 id 的最后一段 · 事件名”；文字对 `conv` 取模型看到的那段（扩展的 `render` 的结果，没有 `render` 时取 `data.text`），对 `ext` 取 `data.text`。`render` 交回 `null` 的不显示；文字不是字符串的不显示，记诊断 `display-text-missing`（扩展 id 与事件名）。片的 `stateSet` 不显示。
+40. **事件在对话里显示。** 事件声明的选项可以带 `display`：`conv` 事件缺省显示，`display: false` 不显示（例如每轮都发的提醒）；`ext` 事件缺省不显示，`display: {label?}` 才显示；`conv` 也可以写 `display: {label}` 给标题。`label` 是字符串或按语言给的几份（`{"zh-CN": …, "en-US": …}`），不收消息目录的文字引用：它要写进日志，插件卸载后也得读得出来。装配时检查并写诊断 `display-label-invalid`，会话照常打开：`label` 不是这两种形状（例如文字引用）时按没写标题显示；会话作用域的事件（`ext.session`）不在对话路径上，声明了显示同样写这个诊断，不显示。要显示的事件写入时，内核把显示信息写进这条事件（[`session.md`](session.md) 输出 32）：标题取 `label`，没写时是“扩展 id 的最后一段 · 事件名”；文字对 `conv` 取模型看到的那段（扩展的 `render` 的结果，没有 `render` 时取 `data.text`），对 `ext` 取 `data.text`。`render` 交回 `null` 或空串的不显示（模型也看不到它）；文字不是字符串的（`ext` 的 `data.text`，或绕过类型的 `render` 交回的数字、对象）不显示，记诊断 `display-text-missing`（扩展 id 与事件名）。片的 `stateSet` 不显示。已知限制：文字是写入时按扩展与 Profile 的 `render` 算出的那段；Profile 在组装请求时再改写消息的（自定义的 `turn`、`commit`），界面上的字与最终发给模型的会不一样。
 
 ## 状态与转换
 
@@ -161,6 +161,8 @@ helper：
 | `slice-initial-not-json` | 片的初值不能被 JSON 如实表示 | 用数组与普通对象，时间存成数字 |
 
 斜杠命令的登记只写诊断（输出 36、37）：`slash-command-source`、`bad-slash-command-name`、`slash-command-reserved`、`slash-command-conflict`；处理函数抛错另写 `slash-command-threw`（[`harness/runtime.md`](runtime.md) 输出 136）。
+
+事件显示的声明与写入只写诊断（输出 40）：`display-label-invalid`、`display-text-missing`。
 
 诊断码的完整表在 `@notnotype/nb-harness/kernel/contracts` 导出的 `diagnosticCodes`。
 

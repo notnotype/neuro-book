@@ -118,6 +118,14 @@ describe("TagInput 的候选", () => {
         expect(emitted(wrapper)).toEqual([["彗", "旧部下"]]);
     });
 
+    it("候选都加了以后不显示箭头；删掉一项、又有能加的，箭头回来", async () => {
+        const wrapper = await mountTags({modelValue: [...CAST], suggestions: CAST});
+        expect(wrapper.find("[data-nb-tag-input-toggle]").exists()).toBe(false);
+        await wrapper.setProps({modelValue: CAST.slice(1)});
+        await flushPromises();
+        expect(wrapper.find("[data-nb-tag-input-toggle]").exists()).toBe(true);
+    });
+
     it("没给候选、只读或停用时没有箭头与列表，末尾的输入不是 combobox", async () => {
         const plain = await mountTags();
         expect(plain.find("[data-nb-tag-input-toggle]").exists()).toBe(false);

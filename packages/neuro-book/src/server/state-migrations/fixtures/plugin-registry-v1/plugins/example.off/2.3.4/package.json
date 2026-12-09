@@ -1,0 +1,1 @@
+{"publisher":"example","name":"off","version":"2.3.4","displayName":"off","engines":{"neurobook":">=0.0.1"},"contributes":[{"capability":"settings.properties","id":"example.off/greeting","declaration":{"schema":{"type":"string"},"default":"hi-2.3.4","layers":["user","project"],"applies":"now"}}]}

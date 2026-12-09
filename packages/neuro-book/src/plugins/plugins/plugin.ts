@@ -8,4 +8,12 @@
 import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
-export const descriptor: PluginDescriptor = {id: "nbook.plugins", version: PRODUCT_VERSION, locations: ["server", "browser"]};
+import {pluginsSettings} from "./shared/settings";
+
+export const descriptor: PluginDescriptor = {
+    id: "nbook.plugins",
+    version: PRODUCT_VERSION,
+    locations: ["server", "browser"],
+    // 镜像表与自动检查（docs/specs/runtime/plugin-sources.md）：只在用户层。
+    contributions: [...pluginsSettings.contributions],
+};

@@ -16,7 +16,7 @@ import {useUiText} from "../../text-port";
 import type {OverlayCloseReason} from "../shared-types";
 import {useDialogClose} from "./dialog-close";
 import {useDialogOrigin} from "./dialog-origin";
-import {DIALOG_SURFACE_STYLE, resolveDialogFrame} from "./dialog-frame";
+import {DIALOG_SURFACE_STYLE, pxOf, resolveDialogFrame} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
 import DialogSurface from "./DialogSurface.vue";
 import AlertDialog from "./AlertDialog.vue";
@@ -238,6 +238,7 @@ function onOverlayPointerUp(event: PointerEvent): void {
                     v-bind="$attrs"
                     ref="surface"
                     :size="props.size"
+                    :width-px="pxOf(props.width)"
                     :title="props.title"
                     :title-text="titleText"
                     :show-header="props.showHeader"

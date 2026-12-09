@@ -1,0 +1,29 @@
+{
+    "schema": "nbook.plugins/v1",
+    "plugins": {
+        "example.hello": {
+            "version": "1.0.0",
+            "pendingVersion": null,
+            "state": "enabled",
+            "deleteData": false
+        },
+        "example.pend": {
+            "version": "1.0.0",
+            "pendingVersion": "1.1.0",
+            "state": "enabled",
+            "deleteData": false
+        },
+        "example.off": {
+            "version": "2.3.4",
+            "pendingVersion": null,
+            "state": "disabled",
+            "deleteData": false
+        },
+        "example.gone": {
+            "version": "0.9.0",
+            "pendingVersion": null,
+            "state": "uninstalling",
+            "deleteData": false
+        }
+    }
+}

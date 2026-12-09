@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: runtime.plugin-sources
 owners:
   - plugin-platform
@@ -146,7 +146,7 @@ owners:
 ## 边界与兼容
 
 - 包说明的 `schema` 是 `nbook.plugin-package/v1`；市场索引的版本项与它同一个形状（去掉 `file`、加上 `url`）。
-- 远程合同 `nbook.plugins/registry` 升到版本 8：新增 `stage`、`checkUpdates`、`stageUpdate`、`setPinned`，都与 `install` 一样只允许插件所有者；`list` 的第三方项加 `origin`、`pinned`、`update`。
+- 远程合同 `nbook.plugins/registry` 升到版本 8（市场部分再升到 9，见 [`runtime.plugin-marketplace`](plugin-marketplace.md)）：新增 `stage`、`checkUpdates`、`stageUpdate`、`setPinned`，都与 `install` 一样只允许插件所有者；`list` 的第三方项加 `origin`、`pinned`、`update`。
 - 信任不变：完全信任（ADR 0022、ADR 0068 第 5 条）。镜像表与自动检查只在用户层：作品目录里的设置改不了插件从哪里下载。
 - 旧版 `nbook` 读不了 v2 登记表（已知限制，写进发布说明）。
 
@@ -166,6 +166,20 @@ owners:
 
 Smoke：`e2e/plugin-sources.e2e.ts` 用假 GitHub 走安装、重启、检查更新、一键更新与固定。真实 GitHub 仓库与真实镜像的手动安装要等公开的示例仓库发 Release，还没做。
 
+## 实现合同
+
+- **公开入口**：插件管理的远程合同 `nbook.plugins/registry` 的 `stage`、`checkUpdates`、`stageUpdate`、`setPinned` 与列表项的 `origin`、`pinned`、`update`（`packages/neuro-book/src/plugins/plugins/shared/contracts.ts`）；设置项 `nbook.plugins/mirrors`、`nbook.plugins/autoCheck`（`src/plugins/plugins/shared/settings.ts`）；命令行 `nbook plugin install|outdated|update|pin|unpin`（`src/cli/plugin.ts`）；作者命令 `nbooke pack`（`plugin-sdk/plugin-package.ts` 的 `packPlugin`）；包说明与来源记录的格式 `parsePackageInfo`、`PackageInfo`、`OriginSchema`（`src/plugin-platform/shared/package-format.ts`、`shared/origin.ts`）。
+- **owner 与依赖方向**：plugin-platform。来源模块 `src/plugin-platform/backend/sources/` 只回答“取什么、取到了什么”，不认识插件管理、暂存区与界面；插件管理插件（`src/plugins/plugins/backend/`）与命令行各自把它接到暂存区或系统临时目录。网络经调用方注入的 `fetch` 与选路（服务端 `nbook.network` 的出口，命令行 `src/cli/egress.ts`），来源模块不引用出口的包；git 子进程归 `@notnotype/owned-process`。`shared/` 不用 Node 的文件与网络接口，浏览器一侧也能读包说明与来源记录。
+- **关键不变量**（各有测试锁定）：
+  - 来源模块的一切 HTTP 请求都经 `download`：每一跳重新按信任分级检查、重新过镜像表、重新选路，重定向来的地址一律按“来自应答”检查，https 不跳 http（`download.test.ts`、`github.test.ts`）。
+  - 解包先读中央目录、用打包与上传同一套 `checkPackageRange` 查名单，按实际解压的字节计上限，解到同级临时目录、全部合格才改名：调用方看到的目标目录要么完整、要么不存在（`archive.test.ts`、`plugin-package.test.ts`）。
+  - 来源记录与是否固定由服务端在取得时得出、记在暂存项上，预览与安装只读暂存项上的，不收页面传来的（插件管理 `plugins.test.ts` 的 stage 组）。
+  - 调用 git 时子进程环境里放行的协议只由本模块设（继承来的 `GIT_ALLOW_PROTOCOL`、`GIT_CONFIG_*`、`GIT_SSH*` 等先删光），全局配置指向空文件、钩子目录指向空目录；中止、超时与超限时整棵进程树结束（`git.test.ts` 的“安全”“结束与限额”）。
+  - 检查结果按“目标版本与来源指向的地方”作废；检查状态只有服务端写（原子替换），命令行只读打开、自己的结果不落盘（`updates.test.ts`）。
+
 ## 证据
 
 - 批准依据：开发者 2026-12-08 的决定（[w00038 README](../../../.agents/works/w00038-plugin-distribution/README.md) 第 14、16 到 18、20 条，2026-10-30 的第 1、4 到 8 条）；[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md)；[t03 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t03-git-install/plan.md)。
+- 实现入口：[`spec.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/spec.ts)、[`download.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/download.ts)、[`archive.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/archive.ts)、[`github.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/github.ts)、[`git.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/git.ts)、[`select.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/select.ts)、[`acquire.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/acquire.ts)、[`updates.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/updates.ts)、[`address.ts`](../../../packages/neuro-book/src/plugin-platform/shared/address.ts)、[`mirrors.ts`](../../../packages/neuro-book/src/plugin-platform/shared/mirrors.ts)、[`package-format.ts`](../../../packages/neuro-book/src/plugin-platform/shared/package-format.ts)、[`origin.ts`](../../../packages/neuro-book/src/plugin-platform/shared/origin.ts)、[`update-reminders.ts`](../../../packages/neuro-book/src/plugin-platform/shared/update-reminders.ts)、[`inventory.ts`](../../../packages/neuro-book/src/plugin-platform/backend/inventory.ts)、[`插件管理 stage.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/stage.ts)、[`update-schedule.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/update-schedule.ts)、[`update-service.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/update-service.ts)、[`插件管理 plugin.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/plugin.ts)、[`settings.ts`](../../../packages/neuro-book/src/plugins/plugins/shared/settings.ts)、[`PluginsPage.vue`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginsPage.vue)、[`命令行 plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`egress.ts`](../../../packages/neuro-book/src/cli/egress.ts)、[`plugin-package.ts`](../../../packages/neuro-book/plugin-sdk/plugin-package.ts)
+- 合同测试：[`spec.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/spec.test.ts)、[`download.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/download.test.ts)、[`archive.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/archive.test.ts)、[`github.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/github.test.ts)、[`git.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/git.test.ts)、[`select.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/select.test.ts)、[`updates.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/updates.test.ts)、[`address.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/address.test.ts)、[`mirrors.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/mirrors.test.ts)、[`package-format.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/package-format.test.ts)、[`update-reminders.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/update-reminders.test.ts)、[`插件平台 plugins.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/plugins.test.ts)、[`插件管理 plugins.test.ts`](../../../packages/neuro-book/src/plugins/plugins/plugins.test.ts)、[`update-schedule.test.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/update-schedule.test.ts)、[`update-service.test.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/update-service.test.ts)、[`settings.test.ts`](../../../packages/neuro-book/src/plugins/plugins/shared/settings.test.ts)、[`upload-route.test.ts`](../../../packages/neuro-book/src/plugins/plugins/upload-route.test.ts)、[`PluginsPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginsPage.dom.test.ts)、[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)、[`plugin-package.test.ts`](../../../packages/neuro-book/plugin-sdk/plugin-package.test.ts)
+- Smoke：[`plugin-sources.e2e.ts`](../../../packages/neuro-book/e2e/plugin-sources.e2e.ts)（假 GitHub 经镜像表接入：安装、重启后出现、检查更新、单个与全部更新、固定）；真实 GitHub 仓库与真实镜像的手动安装未验证（等公开的示例仓库发 Release）。

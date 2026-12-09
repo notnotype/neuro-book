@@ -31,6 +31,26 @@ export function isPluginId(value: string): boolean {
     return segments.length === 2 && segments.every(isIdSegment);
 }
 
+/** 代码仓库地址的长度上限（字符数）。 */
+export const REPOSITORY_URL_LIMIT = 512;
+
+/**
+ * 清单的 `repository`：只收至多 `REPOSITORY_URL_LIMIT` 个字符、不带账号口令的 https 地址，别的写法（含 `http:`、`javascript:`、
+ * `git+https:`）一律当没写，返回 null。界面把它当链接显示，所以不放过会被浏览器当别的协议打开的写法；写错的地址只是少一个
+ * 链接，不值得让整份清单无效、让插件装不上。
+ */
+export function repositoryUrl(value: unknown): string | null {
+    if (typeof value !== "string" || value === "" || value.length > REPOSITORY_URL_LIMIT) return null;
+    // `URL` 会悄悄去掉首尾空白与换行；链接文字要与存的一致，直接拒绝。
+    if (/[\s\u0000-\u001f\u007f]/u.test(value)) return null;
+    try {
+        const url = new URL(value);
+        return url.protocol === "https:" && url.hostname !== "" && url.username === "" && url.password === "" ? value : null;
+    } catch {
+        return null;
+    }
+}
+
 const NonEmptyString = Type.String({minLength: 1});
 const StringArray = Type.Array(NonEmptyString);
 
@@ -92,6 +112,8 @@ export function manifestSchema(engine: string) {
         /** 给人看的名字与一句说明（npm 的同名字段）；宿主的插件页显示它们。 */
         displayName: Type.Optional(Type.String()),
         description: Type.Optional(Type.String()),
+        /** 代码仓库地址；任何值都收，不合格的读成没写（`repositoryUrl`）。 */
+        repository: Type.Optional(Type.Unknown()),
         engines: Type.Object({[engine]: NonEmptyString}, {additionalProperties: true}),
         entries: Type.Optional(Type.Record(Type.String(), EntrySchema)),
         contributes: Type.Optional(Type.Array(ContributionSchema)),
@@ -157,6 +179,8 @@ export interface PluginManifest {
     readonly displayName: string | null;
     /** 一句说明；没写或是空串为 null。 */
     readonly description: string | null;
+    /** 代码仓库的 https 地址；没写或不合格（`repositoryUrl`）为 null。 */
+    readonly repository: string | null;
     /** `engines.<平台的引擎键>`：插件要求的宿主版本范围。 */
     readonly engine: string;
     /** 有入口的运行位置，按入口在清单里出现的顺序。 */
