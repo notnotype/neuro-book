@@ -12,7 +12,7 @@
     },
     "scripts": {
         "test": "vitest run --config vitest.config.ts",
-        "typecheck": "tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo",
+        "typecheck": "tsc-native --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo",
         "benchmark": "node --expose-gc --import tsx benchmarks/run.ts",
         "benchmark:bun": "bun --expose-gc benchmarks/run.ts"
     },

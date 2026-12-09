@@ -42,7 +42,7 @@
     "scripts": {
         "test": "bun test",
         "test:llm": "NBOOK_LLM_TESTS=1 bun test .llm.test.ts",
-        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
     },
     "dependencies": {
         "@notnotype/nb-flock": "workspace:^",

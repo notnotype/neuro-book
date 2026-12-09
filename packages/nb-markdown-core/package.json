@@ -21,7 +21,7 @@
     },
     "scripts": {
         "test": "bun test",
-        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
     },
     "dependencies": {
         "entities": "8.0.0",

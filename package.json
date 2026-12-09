@@ -7,6 +7,7 @@
     "url": "https://github.com/notnotype/neuro-book.git"
   },
   "workspaces": [
+    "scripts/typescript-native",
     "packages/owned-process",
     "packages/file-snapshot-cache",
     "packages/neuro-book-contracts",
@@ -188,7 +189,8 @@
     "vue-tsc": "^3.3.7",
     "@notnotype/nb-flock": "workspace:*",
     "@notnotype/neuro-book-test-support": "workspace:*",
-    "@notnotype/dev-panel": "workspace:*"
+    "@notnotype/dev-panel": "workspace:*",
+    "@notnotype/typescript-native": "workspace:*"
   },
   "overrides": {
     "diff": "9.0.0"

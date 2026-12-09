@@ -38,6 +38,7 @@
         "release/tag.ts",
         "release/verify-update-feed.ts",
         "ci/validate-proper-lockfile-patch.ts",
-        "types/proper-lockfile.d.ts"
+        "types/proper-lockfile.d.ts",
+        "typescript-native/tsc-native.ts"
     ]
 }

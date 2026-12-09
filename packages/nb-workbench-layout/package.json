@@ -12,7 +12,7 @@
     },
     "scripts": {
         "test": "bun test && vitest run",
-        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && vue-tsc --noEmit -p tsconfig.vue.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.vue.tsbuildinfo"
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && vue-tsc --noEmit -p tsconfig.vue.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.vue.tsbuildinfo"
     },
     "dependencies": {
         "@notnotype/nb-layout": "workspace:^",
