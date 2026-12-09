@@ -2,7 +2,7 @@
  * 打便携包（docs/specs/runtime/desktop-shell.md 的“便携标记”）：从 Hutch 的完整包 `stable-win-x64-NeuroBook.tar.zst` 解压出真实的
  * 应用目录，在程序根目录放 `NeuroBook.portable`，打成 `NeuroBook-win-x64-portable.zip`（名字不带版本号，见 scripts/release/github-release.ts）。
  *
- * 不从 `build/stable-win-x64/NeuroBook/` 打：Hutch 0.29.0 的 stable 构建打完内层 tar 之后会清空这个目录、重建成解压器外壳
+ * 不从 `build/stable-win-x64/NeuroBook/` 打：Hutch 0.29.0 的 stable 构建打完内层 tar 之后会清空这个目录、重建成解压器外壳（0.31.0 是否仍如此没查到，仍从完整包打）
  * （没有 bun.exe、Resources/version.json 与载荷，w00046 t11 设计审查第 2 轮第 8 条）。
  *
  * 用法：`bun desktop/scripts/portable.ts <tar.zst> <输出目录>`（Windows 上，用系统的 tar 打 zip）。退出码：0 成功；1 失败；2 用法错误。

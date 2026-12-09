@@ -1,11 +1,13 @@
 /**
- * 桌面窗口在 Windows 上要补的三件事（docs/specs/runtime/desktop-shell.md 输出 10），Electrobun 2.0.6 没有接口，
- * 经 `bun:ffi` 直接调 user32。`win.ptr` 就是窗口的 HWND。
+ * 桌面窗口在 Windows 上要补的三件事（docs/specs/runtime/desktop-shell.md 输出 10），Electrobun 2.0.8 没有窗口图标与最小尺寸的接口、
+ * 补样式的部分也只是自己补了一半（见下），经 `bun:ffi` 直接调 user32。`win.ptr` 就是窗口的 HWND。
  *
  * - **补样式**（只对没有系统标题栏的窗口）：`titleBarStyle: "hiddenInset"` 的窗口是 `WS_CAPTION | WS_THICKFRAME`，没有 `WS_SYSMENU`、`WS_MINIMIZEBOX`、
  *   `WS_MAXIMIZEBOX`。缺了它们，最大化铺满整个显示器、底部被任务栏盖住（Electrobun 的 `WM_GETMINMAXINFO` 只给 `WS_POPUP`
  *   限在工作区），也没有 Alt+Space 系统菜单、任务栏点击最小化。补上以后最大化落在工作区里，`WM_NCCALCSIZE` 照旧去掉标题区
- *   （w00046 t03 的探针证据 frame-probe-r1）。升级 Electrobun 时复测：它自己处理了这件事，这里就该删掉。
+ *   （w00046 t03 的探针证据 frame-probe-r1）。Electrobun 2.0.8 自己给 `hiddenInset` 窗口加了这三个样式（`nativeWrapper.cpp`，更新日志 #558），
+ *   所以 `adoptCustomFrame` 读到样式已含就什么都不做（不再发 `SWP_FRAMECHANGED`），在 2.0.8 上是幂等的保险；Windows 上复测
+ *   最大化落在工作区后，这一项与 `WS_*` 常量可删。
  * - **窗口图标**（所有窗口）：Electrobun 不给窗口设图标（`WM_GETICON` 与窗口类图标都是 0），Alt+Tab 会显示通用图标。从包里的 ICO 按窗口
  *   所在显示器的 DPI 取大小两个尺寸；ICO 里 16–256 各档都从同一份 SVG 渲染，系统取最接近的一档。
  * - **最小尺寸**（产品窗口）：子类化窗口过程，过程本身在 `min-size.c`（为什么、怎么编译写在那份源码的开头）。

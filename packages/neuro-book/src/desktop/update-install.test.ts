@@ -1,7 +1,7 @@
 /**
  * 安装级的更新状态与启动时换上（docs/specs/runtime/desktop-update.md 输出 7、8、9）：真实的状态文件、真实的 nb-flock，
- * “别的壳在用”“别的壳在发起换上”由另起的子进程持锁（`testing/install-holder.ts`）。更新器是替身；结果文件按 Electrobun 2.0.6
- * 的格式写成夹具。
+ * “别的壳在用”“别的壳在发起换上”由另起的子进程持锁（`testing/install-holder.ts`）。更新器是替身；结果文件按 Electrobun 的格式（2.0.6 与 2.0.8
+ * 相同）写成夹具。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
@@ -354,7 +354,7 @@ describe("状态文件", () => {
     });
 });
 
-describe("换上程序的结果文件（Electrobun 2.0.6 的格式）", () => {
+describe("换上程序的结果文件（Electrobun 的格式，2.0.6 与 2.0.8 相同）", () => {
     const transaction = "0123456789abcdef0123456789abcdef";
     const document = (overrides: Record<string, unknown> = {}) => ({schema_version: 1, transaction_id: transaction, success: false, phase: "swapping", message: "Access is denied", identifier: IDENTITY.identifier, channel: IDENTITY.channel, version: B.version, hash: B.hash, ...overrides});
     const put = async (root: string, name: string, content: unknown) => writeFile(join(root, name), typeof content === "string" ? content : JSON.stringify(content));
