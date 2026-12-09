@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t02-dialog-merge-and-migration
-status: active
-updated: 2026-12-08
+status: done
+updated: 2026-12-09
 ---
 
 # 合并 Dialog 与 FloatingWindow、AlertDialog 改成成品、迁移调用处并加防错
@@ -150,5 +150,5 @@ updated: 2026-12-08
 
 ## 下一步
 
-1. 等开发者同意后合入 master（Work 分支 `refactor/w00063-t02-nb-ui-dialog-consolidation`）。
+1. 已合入 master（开发者 2026-12-09 同意），合并提交 `2ab175415`；合入前试算无冲突，并进分支之后 master 只多了 4 个 Task 记录的提交，Spec 没变。
 2. 已知、不在本 Task 修的照旧：canon 条目页写入被挡或条目被删时直接关掉属性窗口；plot 表单里的裸 `<textarea>`；上面四条 canon 原有失败与 `bot-settings:471` 的偶发。
