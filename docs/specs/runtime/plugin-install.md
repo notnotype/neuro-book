@@ -24,7 +24,7 @@ owners:
 
 - **产品版本**：NeuroBook 应用的版本，semver。`engines.neurobook` 按它与插件 API 的兼容起点检查（[`runtime.plugin-api`](plugin-api.md) 的“兼容”）：范围与“兼容起点到产品版本”有交集就兼容；内置插件的版本等于它。
 - **安装目录**：`<State Root>/plugins/<插件 id>/<版本>/`，一个版本一个目录。
-- **插件登记表**：`<State Root>/plugins/plugins.json`，记录每个已安装第三方插件的 id、当前版本、待切换版本（没有时为空）与用户状态（已启用、已禁用或卸载中）。未出现在表中的第三方插件为“未安装”。内置插件不进入登记表。
+- **插件登记表**：`<State Root>/plugins/plugins.json`，记录每个已安装第三方插件的 id、当前版本、待切换版本（没有时为空）与用户状态（已启用、已禁用或卸载中）；v2 起另记来源、是否固定与内容指纹（[`runtime.plugin-sources`](plugin-sources.md) 的“副作用与数据”）。未出现在表中的第三方插件为“未安装”。内置插件不进入登记表。
 - **待生效变化**：已写入登记表、要到下一次启动才生效的变化：重启后启用、重启后禁用、重启后升级到某版本、重启后卸载、重启后安装。
 - **插件管理接口**：内置插件 `nbook.plugins` 经远程服务（[远程服务与 RPC 协议](plugin-channel.md)）提供的接口：列表、安装、启用、禁用、卸载。命令行 `nbook plugin …`（[`runtime.cli`](cli.md)）离线做同样的操作、用同样的失败码，不经服务端。
 - **插件所有者**：启用认证时为 `admin` 角色的用户；未启用认证时（本机单用户）为本机访问者。
@@ -146,8 +146,8 @@ owners:
 
 - **owner**：runtime（加载器与安装）。清单规则归 `runtime.plugin-manifest`，运行中即时生效归 `runtime.plugin-hot-plug`，代码装载归 `runtime.plugin-code-loading`。
 - **信任与授权**：信任所有插件，安装即授予插件完全信任；安装确认界面是唯一的告知点，不可跳过。服务端部署时只有插件所有者（部署者的 `admin` 身份）能安装与管理插件。
-- **路径**：安装只接受服务端本地路径或页面上传的文件夹（planned），不接受 URL，不从网络下载。
-- **上传接口**（planned）：`nbook.plugins` 贡献的 HTTP 路由 `/api/nbook.plugins/uploads`：`POST` 建并接收（请求体按“4 字节大端的头长度 N（1 到 2048）、N 字节 UTF-8 JSON `{path, size}`、`size` 字节内容”重复，帧边界上流结束才算完整；`size` 先于读内容检查）与 `DELETE /uploads/<id>`；上限在流里计数，不依赖 `Content-Length`。上传失败体是 `{code, detail}`。请求体的上限受 HTTP 端口的请求体上限约束（[`runtime.server-host`](server-host.md) 的已知限制）。插件管理的远程合同版本随之升到 6（`inspect`、`install` 的输入加可选的 `upload`；合同的输入必须是对象，所以 `path` 也成了可选）。
+- **路径**：本规格的安装只收服务端本地路径或页面上传的文件夹（planned）。插件包、GitHub、git 与市场等远程来源先由 [`runtime.plugin-sources`](plugin-sources.md) 取到并暂存成上传项，之后的预览、确认与安装照本规格走。
+- **上传接口**（planned）：`nbook.plugins` 贡献的 HTTP 路由 `/api/nbook.plugins/uploads`：`POST` 建并接收（请求体按“4 字节大端的头长度 N（1 到 2048）、N 字节 UTF-8 JSON `{path, size}`、`size` 字节内容”重复，帧边界上流结束才算完整；`size` 先于读内容检查）与 `DELETE /uploads/<id>`；上限在流里计数，不依赖 `Content-Length`。上传失败体是 `{code, detail}`。请求体的上限受 HTTP 端口的请求体上限约束（[`runtime.server-host`](server-host.md) 的已知限制）。上传进来时插件管理的远程合同升到 6（`inspect`、`install` 的输入加可选的 `upload`；合同的输入必须是对象，所以 `path` 也成了可选）；之后的版本变化见 [`runtime.plugin-sources`](plugin-sources.md)（8）与 [`runtime.plugin-marketplace`](plugin-marketplace.md)（9）。
 - **兼容**：`<State Root>/plugins/` 的目录布局与 `plugins.json` 是持久格式，变化时需要迁移说明。第三方 id 不得以 `nbook.` 开头，保证内置插件的命名空间。产品版本的兼容承诺见 [`runtime.plugin-api`](plugin-api.md)。
 - **迁移**：现有 State Root 没有 `plugins/` 目录，首次需要时创建；不影响现有用户数据。
 
