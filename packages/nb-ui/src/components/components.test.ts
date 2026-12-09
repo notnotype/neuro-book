@@ -331,7 +331,7 @@ describe("nb-ui components", () => {
         const list = group.get("[role='list']");
         expect(group.get("h3").attributes("id")).toBe(list.attributes("aria-labelledby"));
         expect(group.get(".nb-list-group__count").text()).toBe("2");
-        expect(group.get(".all").exists()).toBe(true);
+        expect(group.find(".all").exists()).toBe(true);
         const empty = mount(ListGroup, {props: {title: "已发送"}});
         expect(empty.find("[role='list']").exists()).toBe(false);
         expect(empty.find(".nb-list-group__count").exists()).toBe(false);
