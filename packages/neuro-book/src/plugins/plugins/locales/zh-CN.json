@@ -28,12 +28,16 @@
         "retry": "重试"
     },
     "install": {
-        "pathLabel": "服务端上的插件文件夹",
-        "pathPlaceholder": "/home/me/plugins/hello",
-        "start": "安装…"
+        "start": "安装…",
+        "dialogTitle": "安装插件",
+        "sourceLabel": "插件来源",
+        "sourcePlaceholder": "acme/nbook-tts、/path/to/plugin 或 git+https://…#v1",
+        "hint": "支持文件夹、.nbook.zip、owner/repo、GitHub 地址、git+https://…#v1；也可以把文件夹或插件包拖进页面。",
+        "staging": "正在获取…",
+        "stagingStatus": "正在获取 {{source}}…",
+        "cancelStage": "取消获取"
     },
     "upload": {
-        "hint": "也可以把插件文件夹拖到这里，或选择文件夹。",
         "choose": "选择文件夹…",
         "overlay": "松开以安装插件",
         "progress": "正在上传 {{percent}}%",
@@ -73,7 +77,6 @@
         "builtin": "内置",
         "toggle": "启用 {{id}}",
         "uninstall": "卸载",
-        "uninstallNamed": "卸载 {{id}}",
         "entryProblems_other": "{{count}} 个入口没有运行",
         "rejectedProblems_other": "{{count}} 项贡献被拒",
         "catalogProblems_other": "{{count}} 种语言的文字没有取到",
@@ -145,7 +148,7 @@
             "provider-blocked": "{{plugin}}（{{entries}}）：依赖的插件不可用"
         },
         "unchecked": "这些已安装插件的清单读不了，没有核对：{{plugins}}",
-        "trust": "插件完全受信任：安装后它可以访问全部作品、服务器与本机资源。只安装你信任的来源。"
+        "trust": "插件能访问你的全部作品和这台电脑。只安装你信任的来源。"
     },
     "uninstall": {
         "title": "卸载插件",
@@ -168,6 +171,117 @@
             "projectUnknown": "项目“{{project}}”的工作没有取到",
             "unknown": "有些工作没有取到"
         }
+    },
+    "rail": {
+        "label": "插件",
+        "attention": "需处理",
+        "install": "安装插件…",
+        "installShort": "安装",
+        "check": "检查更新",
+        "checking": "正在检查…",
+        "updateAll": "全部更新",
+        "updatingAll": "正在更新…",
+        "checkedAt": "上次检查：{{time}}",
+        "neverChecked": "还没检查过",
+        "picker": "选择插件"
+    },
+    "status": {
+        "problems_other": "{{count}} 个问题",
+        "updatable": "可更新到 {{version}}",
+        "pinned": "已固定",
+        "checkFailed": "检查失败",
+        "incompatible": "需新版 NeuroBook",
+        "incompatibleLine": "{{version}} 要求更新的 NeuroBook",
+        "disabled": "已禁用"
+    },
+    "detail": {
+        "moreLabel": "更多操作：{{id}}",
+        "pin": "固定在此版本",
+        "unpin": "取消固定",
+        "sectionPending": "待生效",
+        "sectionProblems": "问题",
+        "sectionUpdate": "更新",
+        "sectionSource": "来源",
+        "sectionContributes": "贡献",
+        "latest": "最新兼容版本",
+        "updateRun": "更新",
+        "updating": "正在更新…",
+        "checkFailedLabel": "检查失败",
+        "retry": "重试",
+        "compatLabel": "兼容状态",
+        "installedFrom": "安装来源",
+        "repository": "代码仓库",
+        "publisher": "发布者",
+        "pinLabel": "版本固定",
+        "pinnedState": "已固定在此版本，不检查更新",
+        "unpinnedState": "未固定，跟随兼容更新",
+        "localState": "本地来源，不参与检查更新",
+        "contributesLabel": "贡献摘要",
+        "uninstalling": "已标记卸载，将在重启后删除安装目录。"
+    },
+    "origin": {
+        "github": "GitHub {{repo}}，Release {{tag}}",
+        "gitTag": "git {{url}}，标签 {{ref}}",
+        "gitCommit": "git {{url}}，提交 {{commit}}",
+        "market": "市场 {{market}}",
+        "folder": "文件夹 {{path}}",
+        "package": "插件包 {{path}}",
+        "droppedFolder": "拖入的文件夹",
+        "droppedPackage": "拖入的插件包"
+    },
+    "contrib": {
+        "serverCode": "服务端代码",
+        "browserCode": "浏览器代码",
+        "agentTools_other": "{{count}} 个 Agent 工具",
+        "views_other": "{{count}} 个视图",
+        "skills_other": "{{count}} 个 Skill",
+        "profiles_other": "{{count}} 个 Profile",
+        "none": "仅声明配置"
+    },
+    "confirm": {
+        "publisher": "发布者 {{publisher}}",
+        "originLabel": "来源",
+        "repositoryLabel": "代码仓库",
+        "contributesLabel": "贡献",
+        "sameContent": "暂存内容与已安装目录完全相同，确认后只更新来源记录与固定状态，不复制文件。",
+        "warningsLabel": "需要注意的变化",
+        "originChanged": "来源已变化：原为{{from}}，现为{{to}}。",
+        "modified": "安装目录里的文件与安装时不同，继续安装会覆盖本地改动。",
+        "repositoryChanged": "代码仓库地址与已安装版本不同。",
+        "addedServer": "新版本新增了服务端代码。",
+        "addedTools_other": "新版本新增了 {{count}} 个 Agent 工具。"
+    },
+    "updateAll": {
+        "pauseRest": "升级后继续更新其余 {{rest}} 个；取消则停止",
+        "pauseDoneRest": "已自动更新 {{done}} 个；升级后继续更新其余 {{rest}} 个",
+        "pauseDoneOnly": "已自动更新 {{done}} 个；此插件需确认后升级",
+        "pauseNone": "此插件有需要留意的变化，确认后升级"
+    },
+    "note": {
+        "checked": "检查完成，{{count}} 个可更新",
+        "checkedNone": "检查完成，都是最新兼容版本",
+        "updateAllDone": "已完成全部更新（共 {{count}} 个）",
+        "updateAllStopped": "已停止全部更新，其余 {{count}} 个保持原版本",
+        "updateAllStoppedNone": "已停止全部更新",
+        "pinned": "已将 {{name}} 固定在 {{version}}",
+        "unpinned": "已取消固定 {{name}}",
+        "sameContent": "已更新 {{name}} 的来源记录",
+        "upToDate": "{{name}} 已是最新兼容版本"
+    },
+    "stageErrors": {
+        "source-invalid": "来源写法认不出，或地址不被允许",
+        "source-not-found": "找不到这个仓库、Release、标签或包说明",
+        "source-unreachable": "连不上来源：检查网络与代理，或配置下载镜像",
+        "rate-limited": "来源限流了请求，稍后再试",
+        "no-compatible-version": "没有当前 NeuroBook 能用的版本",
+        "checksum-mismatch": "下载的包与校验值不符，重试一次",
+        "git-unavailable": "本机没有 git",
+        "git-failed": "git 没有取到内容",
+        "source-not-built": "所选版本里没有构建好的插件",
+        "rateLimitedUntil": "来源限流了请求，{{time}} 后可再试"
+    },
+    "updateErrors": {
+        "unknown": "检查更新没有成功（{{code}}）"
     },
     "errors": {
         "manifest-invalid": "插件的清单无效",

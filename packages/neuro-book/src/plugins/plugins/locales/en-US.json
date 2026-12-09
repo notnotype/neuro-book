@@ -28,12 +28,16 @@
         "retry": "Retry"
     },
     "install": {
-        "pathLabel": "Plugin folder on the server",
-        "pathPlaceholder": "/home/me/plugins/hello",
-        "start": "Install…"
+        "start": "Install…",
+        "dialogTitle": "Install plugin",
+        "sourceLabel": "Plugin source",
+        "sourcePlaceholder": "acme/nbook-tts, /path/to/plugin or git+https://…#v1",
+        "hint": "Folders, .nbook.zip, owner/repo, GitHub addresses and git+https://…#v1 are supported. You can also drop a folder or plugin package onto the page.",
+        "staging": "Fetching…",
+        "stagingStatus": "Fetching {{source}}…",
+        "cancelStage": "Cancel fetch"
     },
     "upload": {
-        "hint": "You can also drop a plugin folder here, or choose a folder.",
         "choose": "Choose folder…",
         "overlay": "Drop to install the plugin",
         "progress": "Uploading {{percent}}%",
@@ -73,7 +77,6 @@
         "builtin": "Built-in",
         "toggle": "Enable {{id}}",
         "uninstall": "Uninstall",
-        "uninstallNamed": "Uninstall {{id}}",
         "entryProblems_one": "{{count}} entry point not running",
         "entryProblems_other": "{{count}} entry points not running",
         "rejectedProblems_one": "{{count}} contribution rejected",
@@ -148,7 +151,7 @@
             "provider-blocked": "{{plugin}} ({{entries}}): a plugin it depends on will be unavailable"
         },
         "unchecked": "These installed plugins could not be checked: {{plugins}}",
-        "trust": "Plugins are fully trusted: once installed, a plugin can access all books, the server and local resources. Only install plugins you trust."
+        "trust": "A plugin can access all your books and this computer. Only install plugins from sources you trust."
     },
     "uninstall": {
         "title": "Uninstall plugin",
@@ -171,6 +174,123 @@
             "projectUnknown": "Tasks of project {{project}} could not be read",
             "unknown": "Some tasks could not be read"
         }
+    },
+    "rail": {
+        "label": "Plugins",
+        "attention": "Needs attention",
+        "install": "Install plugin…",
+        "installShort": "Install",
+        "check": "Check for updates",
+        "checking": "Checking…",
+        "updateAll": "Update all",
+        "updatingAll": "Updating…",
+        "checkedAt": "Last checked: {{time}}",
+        "neverChecked": "Not checked yet",
+        "picker": "Choose a plugin"
+    },
+    "status": {
+        "problems_other": "{{count}} problems",
+        "problems_one": "{{count}} problem",
+        "updatable": "Update to {{version}} available",
+        "pinned": "Pinned",
+        "checkFailed": "Check failed",
+        "incompatible": "Needs newer NeuroBook",
+        "incompatibleLine": "{{version}} requires a newer NeuroBook",
+        "disabled": "Disabled"
+    },
+    "detail": {
+        "moreLabel": "More actions: {{id}}",
+        "pin": "Pin to this version",
+        "unpin": "Unpin",
+        "sectionPending": "Pending restart",
+        "sectionProblems": "Problems",
+        "sectionUpdate": "Update",
+        "sectionSource": "Source",
+        "sectionContributes": "Contributions",
+        "latest": "Latest compatible",
+        "updateRun": "Update",
+        "updating": "Updating…",
+        "checkFailedLabel": "Check failed",
+        "retry": "Retry",
+        "compatLabel": "Compatibility",
+        "installedFrom": "Installed from",
+        "repository": "Repository",
+        "publisher": "Publisher",
+        "pinLabel": "Version pinning",
+        "pinnedState": "Pinned to this version; not checked for updates",
+        "unpinnedState": "Not pinned; follows compatible updates",
+        "localState": "Local source; not checked for updates",
+        "contributesLabel": "Summary",
+        "uninstalling": "Marked for uninstall; the install folder is removed after restart."
+    },
+    "origin": {
+        "github": "GitHub {{repo}}, Release {{tag}}",
+        "gitTag": "git {{url}}, tag {{ref}}",
+        "gitCommit": "git {{url}}, commit {{commit}}",
+        "market": "Market {{market}}",
+        "folder": "Folder {{path}}",
+        "package": "Plugin package {{path}}",
+        "droppedFolder": "Dropped folder",
+        "droppedPackage": "Dropped plugin package"
+    },
+    "contrib": {
+        "serverCode": "server code",
+        "browserCode": "browser code",
+        "agentTools_other": "{{count}} Agent tools",
+        "agentTools_one": "{{count}} Agent tool",
+        "views_other": "{{count}} views",
+        "views_one": "{{count}} view",
+        "skills_other": "{{count}} skills",
+        "skills_one": "{{count}} skill",
+        "profiles_other": "{{count}} profiles",
+        "profiles_one": "{{count}} profile",
+        "none": "Declarations only"
+    },
+    "confirm": {
+        "publisher": "Publisher {{publisher}}",
+        "originLabel": "Source",
+        "repositoryLabel": "Repository",
+        "contributesLabel": "Contributions",
+        "sameContent": "The fetched content is identical to the installed folder. Confirming only updates the source record and pinning; no files are copied.",
+        "warningsLabel": "Changes to be aware of",
+        "originChanged": "The source changed: it was {{from}}, now {{to}}.",
+        "modified": "Files in the install folder differ from when it was installed. Continuing overwrites the local changes.",
+        "repositoryChanged": "The repository address differs from the installed version.",
+        "addedServer": "The new version adds server code.",
+        "addedTools_other": "The new version adds {{count}} Agent tools.",
+        "addedTools_one": "The new version adds {{count}} Agent tool."
+    },
+    "updateAll": {
+        "pauseRest": "After upgrading, the other {{rest}} continue; cancel stops here",
+        "pauseDoneRest": "{{done}} updated automatically; after upgrading, the other {{rest}} continue",
+        "pauseDoneOnly": "{{done}} updated automatically; this plugin needs your confirmation",
+        "pauseNone": "This plugin has changes to review before upgrading"
+    },
+    "note": {
+        "checked": "Check finished: {{count}} can be updated",
+        "checkedNone": "Check finished: everything is up to date",
+        "updateAllDone": "Update all finished: {{count}} updated",
+        "updateAllStopped": "Update all stopped; the other {{count}} keep their versions",
+        "updateAllStoppedNone": "Update all stopped",
+        "pinned": "{{name}} is pinned to {{version}}",
+        "unpinned": "{{name}} is unpinned",
+        "sameContent": "Updated the source record of {{name}}",
+        "upToDate": "{{name}} is already up to date"
+    },
+    "stageErrors": {
+        "source-invalid": "This source is not recognized, or the address is not allowed",
+        "source-not-found": "The repository, release, tag or package description was not found",
+        "source-unreachable": "Cannot reach the source. Check the network and proxy, or configure a mirror",
+        "rate-limited": "The source is rate limiting requests. Try again later",
+        "no-compatible-version": "No version works with this NeuroBook",
+        "checksum-mismatch": "The downloaded package does not match its checksum. Try again",
+        "git-unavailable": "git is not installed on this machine",
+        "git-failed": "git could not fetch the content",
+        "source-not-built": "The selected version has no built plugin",
+        "rateLimitedUntil": "The source is rate limiting requests. Try again after {{time}}"
+    },
+    "updateErrors": {
+        "unknown": "Checking for updates failed ({{code}})"
     },
     "errors": {
         "manifest-invalid": "The plugin manifest is invalid",
