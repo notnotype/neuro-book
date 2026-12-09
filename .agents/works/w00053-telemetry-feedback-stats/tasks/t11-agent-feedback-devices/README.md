@@ -43,10 +43,11 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 设计评审第 2 轮（2026-12-09）：Gemini 在仓库外只用 Tailwind 自由设计了反馈窗口（说明、页面、截图、报告与对照在本地 `designer/r2/`）；Sonnet 子代理拿零件清单对 nb-ui（`compare.txt`），我在代码里核过了关键几条：`CodeBlock` 不折行、对话框标题字重 700 和 tokens 的规则矛盾（标题 13px）、`Field` 没有隐藏标签、主题的 `--button-surface`/`--button-outline` 没人读、没有键值清单与两行列表行零件。评审板 v3 问五题：写反馈用信笺画法、确认页用清样、字段错误放字段下（要放宽 UI 开发规范“表单与无障碍”第 7 条）还是页脚、改哪些组件（13 项多选）、材质另开主题 Task。
 
+设计评审第 3 轮（2026-12-09）：第 2 轮选中的库改动（w00063 t24 到 t33，一个分支批量做完）已合进 master 与 `t11/drafts`；t34 暂缓，并进 w00064 t02 的材质对照（读 `--button-surface` 会改掉默认主题下所有次按钮）。Gemini 按两轮决定重画原型（信笺写反馈、清样确认、错误在页脚、已发送顶上“正在发送”、去版本号与编号等），用上 `DescriptionList`、`ListRow`、`ListGroup`、`CodeBlock` 折行、`Field` 隐藏标签、`Textarea` 行高、页脚左侧按钮、`Tabs` 贴边与纯数字计数；新增 `drafts`、`preview-narrow-english` 两个场景，共 26 个。主会话复核：typecheck、Lab 挂载测试、架构测试都过；截图看了写反馈、确认、已发送、问题记录、草稿与 390 英文确认页；Playwright 走写反馈到发送的主路径，没有 pageerror 与控制台报错。评审板 v4 问一题（界面定稿），列了四条直接修与六条库缺口（`CodeBlock` 无记号强调、`ListRow` 行内展开与首行对齐、`Tabs` 无计数页签底线、`Textarea` bare 出错外观、`SettingsRow` 关闭恢复默认、`FloatingWindow` 标题间距为口味不改）。Gemini 报告与截图在本地 `designer/r3/`。
+
 ## 下一步
 
-1. 先做第 2 轮选中的库改动：w00063 t24 到 t34（t24 窄窗口状态行与原因里的动作、t25 折叠卡片的过渡与图标可选、t26 `CodeBlock` 折行、t27 `DescriptionList`、t28 `ListRow`、t29 `Field` 隐藏标签、t30 页脚左侧按钮、t31 标题字重、t32 `Tabs` 贴边与计数、t33 `Textarea` bare 行高、t34 `Button` 读主题变量）；材质另在 w00064 t02。
-2. 库改完并进 `t11/drafts`，交 Gemini 按第 2 轮的决定（信笺、清样、错误在页脚、第 1 轮与第 2 轮的直接修）重画原型，出第 3 轮评审板。
-3. 定稿后把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
+1. 等开发者答第 3 轮评审板（`nbdev answers w00053 t11 review --json`），把决定按编号写进本 README；定稿后把第 3 轮的直接修（已发送记完整时间、退回原因改字不清、术语统一、`SettingsRow` 关恢复默认等）与六条库缺口里要做的开 Task。
+2. 3. 定稿后把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
 4. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
 5. 实施计划（`implementation-planning`），应用、官方站两边分片。
