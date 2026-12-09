@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import {Badge, Button, Collapsible, EmptyState, Tabs} from "@notnotype/nb-ui/components";
-import type {BadgeTone, TabsItem} from "@notnotype/nb-ui/components";
+import {Badge, Button, Collapsible, CopyButton, EmptyState, SegmentedControl, Separator} from "@notnotype/nb-ui/components";
+import type {BadgeTone, SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
 import {
     novelsPagePath,
     type AiDisclosure,
@@ -19,6 +19,9 @@ import WorkCover from "../components/WorkCover.vue";
 import {consumePendingCommentDraft, readReadingPosition, savePendingCommentDraft} from "../host/storage";
 import {useNovelsText} from "../text";
 
+/** 不属于任何分卷的章节在目录里合成的一组，key 不会与后端的卷 id 冲突。 */
+const UNGROUPED_KEY = "__ungrouped__";
+
 const ctx = useAppContext();
 const t = useNovelsText();
 const route = useRoute();
@@ -30,11 +33,10 @@ const toc = ref<TocResponse | null>(null);
 const loading = ref(true);
 const errorMsg = ref("");
 
-const activeTab = ref<string>("toc");
 const reversed = ref(false);
+/** 只有值为 true 的卷展开；目录载入时把最新卷设为展开，其余默认折叠。 */
 const openVolumes = ref<Record<string, boolean>>({});
-const copiedLink = ref(false);
-let copyTimer: ReturnType<typeof setTimeout> | null = null;
+const commentsOpen = ref(false);
 
 const comments = ref<CommentThreadItem[]>([]);
 const commentsTotal = ref(0);
@@ -64,12 +66,28 @@ const publishedChapters = computed<TocChapterItem[]>(() =>
 
 const firstReadableChapter = computed(() => publishedChapters.value[0] ?? null);
 const latestChapter = computed(() => publishedChapters.value[publishedChapters.value.length - 1] ?? null);
+
+/** 本机存档里的章节不在已发布目录里（被撤回、隐藏）时当作没有存档。 */
 const resumeChapter = computed<TocChapterItem | null>(() => {
     if (!work.value) return null;
     const saved = readReadingPosition(ctx.storage, work.value.id);
     if (!saved) return null;
     return publishedChapters.value.find((c) => c.id === saved.chapterId) ?? null;
 });
+
+/** “第N章”只数正文章：序章、公告这类没有章序，主按钮退回不带序号的“继续阅读”。 */
+const resumeOrdinal = computed<number | null>(() => {
+    const chapter = resumeChapter.value;
+    if (chapter === null || chapter.kind !== "chapter") return null;
+    return publishedChapters.value.filter((c) => c.kind === "chapter").findIndex((c) => c.id === chapter.id) + 1;
+});
+
+const primaryReadLabel = computed(() => {
+    if (resumeChapter.value === null) return t("work.startReading");
+    return resumeOrdinal.value === null ? t("work.continueReading") : t("work.continueReadingAt", {n: resumeOrdinal.value});
+});
+
+const primaryReadTarget = computed(() => resumeChapter.value ?? firstReadableChapter.value);
 
 const canCopyShareLink = computed(() => {
     if (!work.value) return false;
@@ -79,12 +97,20 @@ const canCopyShareLink = computed(() => {
     return true;
 });
 
+const shareUrl = computed(() => {
+    if (typeof window === "undefined" || work.value === null) return "";
+    if (work.value.visibility === "unlisted" && work.value.unlistedSharePath) {
+        return `${window.location.origin}${work.value.unlistedSharePath}`;
+    }
+    return `${window.location.origin}${router.resolve(route.fullPath).href}`;
+});
+
 const orderedVolumes = computed<VolumeGroup[]>(() => {
     const groups: VolumeGroup[] = [];
     const ungrouped = publishedChapters.value.filter((c) => c.volumeId === null);
     if (ungrouped.length > 0) {
         groups.push({
-            key: "__ungrouped__",
+            key: UNGROUPED_KEY,
             title: t("work.ungroupedVolume"),
             chapters: reversed.value ? [...ungrouped].reverse() : ungrouped,
         });
@@ -102,12 +128,12 @@ const orderedVolumes = computed<VolumeGroup[]>(() => {
 });
 
 const allExpanded = computed(() =>
-    orderedVolumes.value.length > 0 && orderedVolumes.value.every((g) => openVolumes.value[g.key] !== false),
+    orderedVolumes.value.length > 0 && orderedVolumes.value.every((g) => openVolumes.value[g.key] === true),
 );
 
-const tabs = computed<TabsItem[]>(() => [
-    {value: "toc", label: t("work.tabToc")},
-    {value: "comments", label: t("work.tabComments", {count: commentsTotal.value})},
+const sortOptions = computed<SegmentedControlOption[]>(() => [
+    {value: "asc", label: t("work.tocSortAsc"), testId: "toc-sort-asc"},
+    {value: "desc", label: t("work.tocSortDesc"), testId: "toc-sort-desc"},
 ]);
 
 function serialTone(status: SerialStatus): BadgeTone {
@@ -124,8 +150,14 @@ function aiIcon(ai: AiDisclosure): string {
 }
 
 function formatWordCount(count: number): string {
-    if (count >= 10_000) return `${(count / 10_000).toFixed(1)} 万字`;
-    return `${count.toLocaleString("zh-CN")} 字`;
+    if (count >= 10_000) return t("work.wordsWan", {count: (count / 10_000).toFixed(1)});
+    return t("common.wordsUnit", {count: count.toLocaleString("zh-CN")});
+}
+
+/** 目录载入后只展开最新卷：最新章所在的卷，章节不属于任何卷时是合成的未分卷组。 */
+function openLatestVolumeOnly(): void {
+    const latest = latestChapter.value;
+    openVolumes.value = latest === null ? {} : {[latest.volumeId ?? UNGROUPED_KEY]: true};
 }
 
 function setVolumeOpen(key: string, open: boolean): void {
@@ -139,23 +171,14 @@ function toggleAllVolumes(): void {
     openVolumes.value = next;
 }
 
-async function copyShareLink(): Promise<void> {
-    if (typeof window === "undefined") return;
-    const targetUrl =
-        work.value?.visibility === "unlisted" && work.value.unlistedSharePath
-            ? `${window.location.origin}${work.value.unlistedSharePath}`
-            : window.location.href;
-    try {
-        await navigator.clipboard.writeText(targetUrl);
-        copiedLink.value = true;
-        if (copyTimer) clearTimeout(copyTimer);
-        copyTimer = setTimeout(() => {
-            copiedLink.value = false;
-        }, 1800);
-    } catch {
-        // 无剪贴板权限时静默降级
-    }
+function updateSort(value: SegmentedControlValue): void {
+    if (value === "asc" || value === "desc") reversed.value = value === "desc";
 }
+
+function readChapter(chapterId: string): void {
+    if (work.value) void router.push(novelsPagePath.chapter(work.value.id, chapterId));
+}
+
 async function loadWork(): Promise<void> {
     if (controller) controller.abort();
     const ac = new AbortController();
@@ -180,9 +203,12 @@ async function loadWork(): Promise<void> {
         return;
     }
     work.value = workRes.value;
+    commentsOpen.value = false;
+    reversed.value = false;
     if (tocRes.ok) {
         toc.value = tocRes.value;
         tocError.value = "";
+        openLatestVolumeOnly();
     } else if (tocRes.failure.kind !== "aborted") {
         tocError.value = ctx.formatFailure(tocRes.failure);
     }
@@ -198,7 +224,7 @@ async function loadWork(): Promise<void> {
     const restored = consumePendingCommentDraft(ctx.sessionStorage, `work:${workId.value}`);
     if (restored !== null) {
         commentDraft.value = restored;
-        activeTab.value = "comments";
+        commentsOpen.value = true;
     }
 }
 
@@ -310,15 +336,14 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     if (controller) controller.abort();
-    if (copyTimer) clearTimeout(copyTimer);
 });
 </script>
 
 <template>
-    <section class="nd-main">
+    <section class="nd-main" data-work-root>
         <!-- 固定 36px 顶行导航轨：public 留空、unlisted 原地显示徽标，0px 垂直位移 -->
         <div class="nd-subrail">
-            <RouterLink to="/" class="nd-back-link">
+            <RouterLink to="/" class="nd-back-link nb-ui-focus-ring-inset">
                 <span class="i-lucide-arrow-left nd-back-icon" aria-hidden="true" />
                 <span>{{ t("brand.home") }}</span>
             </RouterLink>
@@ -331,7 +356,7 @@ onBeforeUnmount(() => {
                     icon-class="i-lucide-link-2"
                     :title="t('work.unlistedBanner')"
                 >
-                    仅凭链接可见
+                    {{ t("work.unlistedBadge") }}
                 </Badge>
                 <Badge
                     v-else-if="work && work.visibility !== 'public'"
@@ -352,7 +377,7 @@ onBeforeUnmount(() => {
             <EmptyState
                 icon-class="i-lucide-book-x"
                 :title="errorMsg || t('errors.not_found')"
-                description="该作品可能未公开、已删除或分享链接已重置。"
+                :description="t('work.missingDescription')"
             >
                 <template #action>
                     <Button variant="primary" size="sm" @click="router.push('/')">{{ t("brand.home") }}</Button>
@@ -360,240 +385,274 @@ onBeforeUnmount(() => {
             </EmptyState>
         </div>
 
-        <template v-else>
-            <!-- 作品头区（对齐 t05 R1：桌面左封右双行网格，390px 左封右元信息横排 + 下满宽简介动作） -->
-            <header class="nd-hero" aria-label="作品信息">
-                <div class="nd-cover-slot">
-                    <WorkCover
-                        :title="work.title"
-                        :author-name="work.author.displayName"
-                        :cover-url="work.coverUrl"
-                        :theme-color="work.themeColor"
-                        size="lg"
-                        class="nd-cover"
-                    />
-                </div>
+        <div v-else class="nd-page">
+            <!-- 头区：封面与身份在左，简介、标签、动作随后；全书数据安静地放在右列，窄屏落到下面 -->
+            <header class="nd-hero" :aria-label="t('work.heroLabel')">
+                <div class="nd-hero__body">
+                    <div class="nd-identity">
+                        <div class="nd-cover-slot">
+                            <WorkCover
+                                :title="work.title"
+                                :author-name="work.author.displayName"
+                                :cover-url="work.coverUrl"
+                                :theme-color="work.themeColor"
+                                size="lg"
+                                class="nd-cover"
+                            />
+                        </div>
 
-                <div class="nd-head-meta">
-                    <div class="nd-title-group">
-                        <h1 class="nd-title">{{ work.title }}</h1>
-                        <p v-if="work.subtitle" class="nd-subtitle">{{ work.subtitle }}</p>
+                        <div class="nd-head-meta">
+                            <div class="nd-title-group">
+                                <h1 class="nd-title">{{ work.title }}</h1>
+                                <p v-if="work.subtitle" class="nd-subtitle">{{ work.subtitle }}</p>
+                            </div>
+
+                            <div class="nd-byline">
+                                <span class="nd-author-label">{{ work.author.displayName }}</span>
+                                <Badge size="sm" variant="outline" tone="neutral" :icon-class="aiIcon(work.aiDisclosure)">
+                                    {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
+                                </Badge>
+                                <Badge size="sm" variant="soft" :tone="serialTone(work.serialStatus)" dot>
+                                    {{ t(`serialStatus.${work.serialStatus}` as const) }}
+                                </Badge>
+                            </div>
+                        </div>
+
+                        <div class="nd-head-body">
+                            <p class="nd-synopsis">{{ work.synopsis || t("work.synopsisEmpty") }}</p>
+
+                            <div v-if="work.tags.length > 0" class="nd-tags" :aria-label="t('work.tagsLabel')">
+                                <RouterLink
+                                    v-for="tag in work.tags"
+                                    :key="tag"
+                                    :to="{path: '/', query: {tag}}"
+                                    class="nd-tag nb-ui-focus-ring-inset"
+                                >
+                                    {{ tag }}
+                                </RouterLink>
+                            </div>
+
+                            <!-- 触控目标 44px 依赖 w00063 t20，先用 nb-ui 现有最大档（lg） -->
+                            <div class="nd-actions">
+                                <Button
+                                    v-if="primaryReadTarget"
+                                    variant="primary"
+                                    size="lg"
+                                    icon-class="i-lucide-book-open"
+                                    data-work-start-reading
+                                    data-work-action="primary-read"
+                                    @click="readChapter(primaryReadTarget.id)"
+                                >
+                                    {{ primaryReadLabel }}
+                                </Button>
+                                <CopyButton
+                                    v-if="canCopyShareLink"
+                                    :text="shareUrl"
+                                    :label="t('work.copyLink')"
+                                    data-work-action="copy-link"
+                                />
+                                <Button
+                                    v-if="isAuthor"
+                                    variant="ghost"
+                                    size="lg"
+                                    icon-class="i-lucide-pen-line"
+                                    data-work-action="enter-studio"
+                                    @click="router.push(`/studio/works/${encodeURIComponent(work.id)}`)"
+                                >
+                                    {{ t("work.enterStudio") }}
+                                </Button>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="nd-byline">
-                        <span class="nd-author-label">{{ work.author.displayName }}</span>
-                        <Badge
-                            size="sm"
-                            variant="outline"
-                            tone="neutral"
-                            :icon-class="aiIcon(work.aiDisclosure)"
-                        >
-                            {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
-                        </Badge>
-                    </div>
+                    <Separator orientation="vertical" class="nd-hero__vline" />
 
-                    <div class="nd-stats">
-                        <Badge size="sm" variant="soft" :tone="serialTone(work.serialStatus)" dot>
-                            {{ t(`serialStatus.${work.serialStatus}` as const) }}
-                        </Badge>
-                        <span class="nd-stat">{{ work.publishedChapterCount }} 章</span>
-                        <span class="nd-dot" aria-hidden="true">·</span>
-                        <span class="nd-stat">{{ formatWordCount(work.wordCount) }}</span>
-                        <span class="nd-dot" aria-hidden="true">·</span>
-                        <span class="nd-stat">{{ work.updatedAt.slice(0, 10) }} 更新</span>
-                    </div>
-                </div>
-
-                <div class="nd-head-body">
-                    <p class="nd-synopsis">{{ work.synopsis || t("work.synopsisEmpty") }}</p>
-
-                    <div v-if="work.tags.length > 0" class="nd-tags" aria-label="标签">
-                        <RouterLink
-                            v-for="tag in work.tags"
-                            :key="tag"
-                            :to="{path: '/', query: {tag}}"
-                            class="nd-tag"
-                        >
-                            {{ tag }}
-                        </RouterLink>
-                    </div>
-
-                    <div class="nd-actions">
-                        <Button
-                            v-if="resumeChapter || firstReadableChapter"
-                            variant="primary"
-                            size="md"
-                            icon-class="i-lucide-book-open"
-                            data-work-start-reading
-                            @click="router.push(novelsPagePath.chapter(work.id, (resumeChapter ?? firstReadableChapter)!.id))"
-                        >
-                            {{ resumeChapter ? t("work.continueReading") : t("work.startReading") }}
-                        </Button>
-                        <Button
-                            v-if="canCopyShareLink"
-                            variant="secondary"
-                            size="md"
-                            :icon-class="copiedLink ? 'i-lucide-check' : 'i-lucide-link-2'"
-                            @click="copyShareLink"
-                        >
-                            {{ copiedLink ? "已复制链接" : "复制链接" }}
-                        </Button>
-                        <Button
-                            v-if="isAuthor"
-                            variant="ghost"
-                            size="md"
-                            icon-class="i-lucide-pen-line"
-                            @click="router.push(`/studio/works/${encodeURIComponent(work.id)}`)"
-                        >
-                            {{ t("work.enterStudio") }}
-                        </Button>
-                    </div>
+                    <dl class="nd-facts">
+                        <div class="nd-fact">
+                            <dt class="nd-fact__label">{{ t("work.factWords") }}</dt>
+                            <dd class="nd-fact__value">{{ formatWordCount(work.wordCount) }}</dd>
+                        </div>
+                        <div class="nd-fact">
+                            <dt class="nd-fact__label">{{ t("work.factChapters") }}</dt>
+                            <dd class="nd-fact__value">{{ t("common.chaptersUnit", {count: work.publishedChapterCount}) }}</dd>
+                        </div>
+                        <div class="nd-fact">
+                            <dt class="nd-fact__label">{{ t("work.factUpdated") }}</dt>
+                            <dd class="nd-fact__value">{{ work.updatedAt.slice(0, 10) }}</dd>
+                        </div>
+                    </dl>
                 </div>
             </header>
 
-            <!-- 下部内容面板：Tabs 切换目录与作品评论 -->
-            <section class="nd-content-panel">
-                <div class="nd-tabs-bar">
-                    <Tabs v-model="activeTab" :items="tabs" aria-label="作品目录与评论" />
+            <!-- 目录：铺满整行，默认只展开最新卷 -->
+            <section class="nd-panel nd-toc" :aria-label="t('work.tocTitle')" data-work-toc>
+                <div class="nd-section-head">
+                    <div class="nd-section-head__title">
+                        <h2 class="nd-section-title">{{ t("work.tocTitle") }}</h2>
+                        <span class="nd-section-count">{{ t("work.tocTotal", {count: publishedChapters.length}) }}</span>
+                    </div>
+                    <div v-if="publishedChapters.length > 0" class="nd-section-head__tools">
+                        <SegmentedControl
+                            :model-value="reversed ? 'desc' : 'asc'"
+                            :options="sortOptions"
+                            variant="raised"
+                            size="xs"
+                            :aria-label="t('work.tocSortLabel')"
+                            data-work-toc-sort
+                            @update:model-value="updateSort"
+                        />
+                        <Button
+                            v-if="orderedVolumes.length >= 2"
+                            variant="ghost"
+                            size="sm"
+                            data-work-action="toggle-all-volumes"
+                            @click="toggleAllVolumes"
+                        >
+                            {{ allExpanded ? t("work.tocCollapseAll") : t("work.tocExpandAll") }}
+                        </Button>
+                    </div>
+                </div>
+                <Separator />
+
+                <div v-if="tocError && publishedChapters.length === 0" class="nd-toc-empty">
+                    <EmptyState icon-class="i-lucide-circle-alert" :title="t('work.tocLoadFailed')" :description="tocError">
+                        <template #action>
+                            <Button variant="secondary" size="sm" @click="loadWork">
+                                {{ t("common.retry") }}
+                            </Button>
+                        </template>
+                    </EmptyState>
+                </div>
+                <div v-else-if="publishedChapters.length === 0" class="nd-toc-empty">
+                    <EmptyState icon-class="i-lucide-book-open" :title="t('work.noChapters')" />
                 </div>
 
-                <!-- 目录面板 -->
-                <div v-if="activeTab === 'toc'" class="nd-toc" role="tabpanel">
-                    <div v-if="tocError && publishedChapters.length === 0" class="nd-toc-empty">
-                        <EmptyState icon-class="i-lucide-circle-alert" title="目录加载失败" :description="tocError">
-                            <template #action>
-                                <Button variant="secondary" size="sm" @click="loadWork">
-                                    {{ t("common.retry") }}
+                <div v-else class="nd-toc-body">
+                    <div v-if="latestChapter" class="nd-latest">
+                        <span class="nd-latest__tag">{{ t("work.tocLatest") }}</span>
+                        <RouterLink
+                            :to="novelsPagePath.chapter(work.id, latestChapter.id)"
+                            class="nd-latest__link nb-ui-focus-ring-inset"
+                            :data-toc-latest="latestChapter.id"
+                        >
+                            {{ latestChapter.title }}
+                        </RouterLink>
+                        <span v-if="latestChapter.publishedAt" class="nd-latest__time">
+                            {{ latestChapter.publishedAt.slice(0, 10) }}
+                        </span>
+                    </div>
+
+                    <template v-for="(vol, index) in orderedVolumes" :key="vol.key">
+                        <Separator v-if="index > 0" />
+                        <Collapsible
+                            :open="openVolumes[vol.key] === true"
+                            :data-volume-id="vol.key"
+                            @update:open="setVolumeOpen(vol.key, $event)"
+                        >
+                            <template #trigger>
+                                <Button variant="ghost" size="md" block focus-ring="inset" class="nd-volume-head">
+                                    <span class="nd-volume-head__left">
+                                        <span
+                                            class="i-lucide-chevron-right nd-chevron"
+                                            :class="{'is-open': openVolumes[vol.key] === true}"
+                                            aria-hidden="true"
+                                        />
+                                        <span class="nd-volume-title">{{ vol.title }}</span>
+                                    </span>
+                                    <span class="nd-volume-meta">{{ t("work.tocTotal", {count: vol.chapters.length}) }}</span>
                                 </Button>
                             </template>
-                        </EmptyState>
-                    </div>
-                    <div v-else-if="publishedChapters.length === 0" class="nd-toc-empty">
-                        <EmptyState icon-class="i-lucide-book-open" :title="t('work.noChapters')" />
-                    </div>
 
-                    <template v-else>
-                        <div class="nd-toc-toolbar">
-                            <RouterLink
-                                v-if="latestChapter"
-                                :to="novelsPagePath.chapter(work.id, latestChapter.id)"
-                                class="nd-latest-link"
-                            >
-                                <span class="nd-latest-tag">最新</span>
-                                <span class="nd-latest-title">{{ latestChapter.title }}</span>
-                                <span v-if="latestChapter.publishedAt" class="nd-latest-time">
-                                    {{ latestChapter.publishedAt.slice(0, 10) }}
-                                </span>
-                            </RouterLink>
-
-                            <div class="nd-toc-controls">
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    :icon-class="reversed ? 'i-lucide-arrow-up-narrow-wide' : 'i-lucide-arrow-down-narrow-wide'"
-                                    @click="reversed = !reversed"
+                            <div class="nd-chapter-grid">
+                                <RouterLink
+                                    v-for="ch in vol.chapters"
+                                    :key="ch.id"
+                                    :to="novelsPagePath.chapter(work.id, ch.id)"
+                                    class="nd-chapter-row nb-ui-focus-ring-inset"
+                                    :class="{'is-current': resumeChapter?.id === ch.id}"
+                                    :aria-current="resumeChapter?.id === ch.id ? 'true' : undefined"
+                                    :data-toc-chapter="ch.id"
                                 >
-                                    {{ reversed ? "倒序" : "正序" }}
-                                </Button>
-                                <Button
-                                    v-if="orderedVolumes.length >= 2"
-                                    variant="ghost"
-                                    size="sm"
-                                    @click="toggleAllVolumes"
-                                >
-                                    {{ allExpanded ? "全部收起" : "全部展开" }}
-                                </Button>
-                            </div>
-                        </div>
-
-                        <div class="nd-volumes">
-                            <div v-for="vol in orderedVolumes" :key="vol.key" class="nd-volume">
-                                <Collapsible
-                                    :open="openVolumes[vol.key] !== false"
-                                    @update:open="setVolumeOpen(vol.key, $event)"
-                                >
-                                    <template #trigger>
-                                        <button type="button" class="nd-volume-head">
-                                            <span
-                                                class="i-lucide-chevron-right nd-volume-chevron"
-                                                :class="{'is-open': openVolumes[vol.key] !== false}"
-                                                aria-hidden="true"
-                                            />
-                                            <span class="nd-volume-title">{{ vol.title }}</span>
-                                            <span class="nd-volume-meta">共 {{ vol.chapters.length }} 章</span>
-                                        </button>
-                                    </template>
-
-                                    <div class="nd-chapter-grid">
-                                        <RouterLink
-                                            v-for="ch in vol.chapters"
-                                            :key="ch.id"
-                                            :to="novelsPagePath.chapter(work.id, ch.id)"
-                                            class="nd-chapter-row"
+                                    <span class="nd-chapter-left">
+                                        <Badge
+                                            v-if="ch.kind !== 'chapter'"
+                                            size="sm"
+                                            variant="outline"
+                                            tone="neutral"
+                                            class="nd-kind-badge"
                                         >
-                                            <span class="nd-chapter-left">
-                                                <Badge
-                                                    v-if="ch.kind !== 'chapter'"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    tone="neutral"
-                                                    class="nd-kind-badge"
-                                                >
-                                                    {{ t(`chapterKind.${ch.kind}` as const) }}
-                                                </Badge>
-                                                <span class="nd-chapter-title">{{ ch.title }}</span>
-                                            </span>
-                                            <span class="nd-chapter-right">
-                                                <span class="nd-chapter-words">{{ ch.wordCount.toLocaleString("zh-CN") }} 字</span>
-                                                <span v-if="ch.publishedAt" class="nd-chapter-date">
-                                                    {{ ch.publishedAt.slice(5, 10) }}
-                                                </span>
-                                            </span>
-                                        </RouterLink>
-                                    </div>
-                                </Collapsible>
+                                            {{ t(`chapterKind.${ch.kind}` as const) }}
+                                        </Badge>
+                                        <span class="nd-chapter-title">{{ ch.title }}</span>
+                                    </span>
+                                    <span class="nd-chapter-words">
+                                        {{ t("common.wordsUnit", {count: ch.wordCount.toLocaleString("zh-CN")}) }}
+                                    </span>
+                                    <span v-if="ch.publishedAt" class="nd-chapter-date">{{ ch.publishedAt.slice(5, 10) }}</span>
+                                </RouterLink>
                             </div>
-                        </div>
+                        </Collapsible>
                     </template>
                 </div>
-
-                <!-- 作品评论面板 -->
-                <div v-else class="nd-comments" role="tabpanel">
-                    <CommentThreadList
-                        v-model:draft-value="commentDraft"
-                        :threads="comments"
-                        :total="commentsTotal"
-                        :next-cursor="commentsCursor"
-                        :loading="commentsLoading"
-                        :loading-more="commentsLoadingMore"
-                        :comments-enabled="work.commentsEnabled"
-                        :work-author-id="work.author.id"
-                        :submitting="commentSubmitting"
-                        :status-message="commentStatus"
-                        :status-tone="commentStatusTone"
-                        :list-error="commentsError"
-                        @submit-thread="submitWorkComment"
-                        @submit-reply="submitWorkReply"
-                        @load-more="reloadComments(true)"
-                        @retry-list="reloadComments(false)"
-                        @delete-comment="handleDeleteComment"
-                        @toggle-pin="handleTogglePin"
-                        @hide-comment="handleHideComment"
-                        @admin-remove="handleAdminRemove"
-                        @login-with-draft="handleLoginWithDraft"
-                    />
-                </div>
             </section>
-        </template>
+
+            <!-- 作品评论：放在目录下面，默认收起，标题带条数 -->
+            <section class="nd-panel nd-comments-card" :aria-label="t('work.commentsTitle')" data-work-comments>
+                <Collapsible v-model:open="commentsOpen">
+                    <template #trigger>
+                        <Button variant="ghost" size="lg" block focus-ring="inset" class="nd-comments-trigger" data-work-comments-toggle>
+                            <span class="nd-section-head__title">
+                                <span class="nd-section-title">{{ t("work.commentsTitle") }}</span>
+                                <Badge v-if="work.commentsEnabled" tone="neutral" variant="soft" size="sm">
+                                    <span class="nd-count">{{ commentsTotal }}</span>
+                                </Badge>
+                                <Badge v-else tone="neutral" variant="soft" size="sm">{{ t("work.commentsOff") }}</Badge>
+                            </span>
+                            <span class="nd-comments-toggle">
+                                <span>{{ commentsOpen ? t("work.commentsCollapse") : t("work.commentsExpand") }}</span>
+                                <span class="i-lucide-chevron-right nd-chevron" :class="{'is-open': commentsOpen}" aria-hidden="true" />
+                            </span>
+                        </Button>
+                    </template>
+
+                    <Separator />
+                    <div class="nd-comments">
+                        <CommentThreadList
+                            v-model:draft-value="commentDraft"
+                            :threads="comments"
+                            :total="commentsTotal"
+                            :next-cursor="commentsCursor"
+                            :loading="commentsLoading"
+                            :loading-more="commentsLoadingMore"
+                            :comments-enabled="work.commentsEnabled"
+                            :work-author-id="work.author.id"
+                            :submitting="commentSubmitting"
+                            :status-message="commentStatus"
+                            :status-tone="commentStatusTone"
+                            :list-error="commentsError"
+                            @submit-thread="submitWorkComment"
+                            @submit-reply="submitWorkReply"
+                            @load-more="reloadComments(true)"
+                            @retry-list="reloadComments(false)"
+                            @delete-comment="handleDeleteComment"
+                            @toggle-pin="handleTogglePin"
+                            @hide-comment="handleHideComment"
+                            @admin-remove="handleAdminRemove"
+                            @login-with-draft="handleLoginWithDraft"
+                        />
+                    </div>
+                </Collapsible>
+            </section>
+        </div>
     </section>
 </template>
 
 <style scoped>
 .nd-main {
-    max-width: 920px;
+    max-width: var(--novels-shell-width);
     width: 100%;
     margin: 0 auto;
-    padding: 12px 24px 56px;
+    padding: 12px var(--novels-shell-gutter) 56px;
 }
 
 .nd-subrail {
@@ -635,8 +694,7 @@ onBeforeUnmount(() => {
 }
 
 .nd-state-panel {
-    background: var(--bg-panel);
-    border: 1px solid var(--border-color);
+    background: var(--panel-surface);
     border-radius: var(--radius-panel);
     box-shadow: var(--shell-card-shadow);
     min-height: 280px;
@@ -651,17 +709,40 @@ onBeforeUnmount(() => {
     color: var(--text-muted);
 }
 
-/* 作品头区 */
+.nd-page {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+
+.nd-panel,
 .nd-hero {
-    background: var(--bg-panel);
-    border: 1px solid var(--border-color);
+    min-width: 0;
+    background: var(--panel-surface);
     border-radius: var(--radius-panel);
     box-shadow: var(--shell-card-shadow);
-    padding: 24px;
+}
+
+/* 头区 */
+.nd-hero {
+    padding: 28px;
+}
+
+.nd-hero__body {
+    display: flex;
+    align-items: stretch;
+    gap: 28px;
+    min-width: 0;
+}
+
+.nd-identity {
+    flex: 1 1 0;
+    min-width: 0;
     display: grid;
-    grid-template-columns: 156px minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    column-gap: 28px;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 24px;
+    row-gap: 12px;
     align-items: start;
 }
 
@@ -676,6 +757,7 @@ onBeforeUnmount(() => {
     min-width: 0;
     display: flex;
     flex-direction: column;
+    gap: 10px;
 }
 
 .nd-head-body {
@@ -684,69 +766,50 @@ onBeforeUnmount(() => {
     min-width: 0;
     display: flex;
     flex-direction: column;
+    gap: 12px;
 }
 
 .nd-title {
     margin: 0;
     font-family: var(--font-display);
-    font-size: 24px;
-    font-weight: 600;
-    line-height: 1.35;
-    color: var(--text-main);
+    font-size: 28px;
+    font-weight: var(--weight-medium);
+    line-height: 1.25;
+    color: var(--page-ink, var(--text-main));
 }
 
 .nd-subtitle {
     margin: 4px 0 0;
     font-size: var(--text-sm);
-    color: var(--text-secondary);
+    color: var(--text-muted);
 }
 
 .nd-byline {
-    margin-top: 12px;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: var(--space-4);
 }
 
 .nd-author-label {
     font-size: var(--text-sm);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     color: var(--text-main);
 }
 
-.nd-stats {
-    margin-top: 10px;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-}
-
-.nd-stat {
-    font-variant-numeric: tabular-nums;
-}
-
-.nd-dot {
-    color: var(--text-muted);
-}
-
 .nd-synopsis {
-    margin: 14px 0 0;
+    margin: 2px 0 0;
     max-width: 38em;
     font-size: var(--text-sm);
-    line-height: 1.75;
+    line-height: 1.7;
     color: var(--text-secondary);
     white-space: pre-wrap;
 }
 
 .nd-tags {
-    margin-top: 12px;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-3);
 }
 
 .nd-tag {
@@ -768,151 +831,200 @@ onBeforeUnmount(() => {
 }
 
 .nd-actions {
-    margin-top: 18px;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
+    gap: var(--space-5);
+    padding-top: var(--space-3);
+}
+
+.nd-hero__vline {
+    align-self: stretch;
+    height: auto;
+    margin: var(--space-2) 0;
+}
+
+.nd-facts {
+    flex: none;
+    width: 200px;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     gap: 10px;
+    font-variant-numeric: tabular-nums;
 }
 
-/* 下部目录与评论面板 */
-.nd-content-panel {
-    margin-top: 16px;
-    background: var(--bg-panel);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-panel);
-    box-shadow: var(--shell-card-shadow);
-    overflow: hidden;
+.nd-fact {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    line-height: 20px;
 }
 
-.nd-tabs-bar {
-    padding: 4px 20px 0;
+.nd-fact__label {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    white-space: nowrap;
 }
 
+.nd-fact__value {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--text-main);
+    white-space: nowrap;
+}
+
+/* 目录与评论卡的标题行 */
+.nd-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: 16px 28px;
+}
+
+.nd-section-head__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.nd-section-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-medium);
+    line-height: 24px;
+    color: var(--page-ink, var(--text-main));
+}
+
+.nd-section-count {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.nd-section-head__tools {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    flex: none;
+}
+
+.nd-count {
+    font-variant-numeric: tabular-nums;
+}
+
+/* 目录 */
 .nd-toc-empty {
     padding: 40px 20px;
 }
 
-.nd-toc-toolbar {
-    min-height: 44px;
-    padding: 6px 20px;
-    border-bottom: 1px solid var(--divider);
+.nd-toc-body {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
+    flex-direction: column;
+    padding: 8px 20px 20px;
 }
 
-.nd-latest-link {
-    display: inline-flex;
+.nd-latest {
+    display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
-    text-decoration: none;
-    color: var(--text-main);
+    padding: var(--space-3) var(--space-4) var(--space-5);
     font-size: var(--text-xs);
 }
 
-.nd-latest-link:hover .nd-latest-title {
+.nd-latest__tag {
+    flex: none;
+    font-weight: var(--weight-medium);
     color: var(--accent-text);
 }
 
-.nd-latest-tag {
-    color: var(--text-muted);
-    flex-shrink: 0;
-}
-
-.nd-latest-title {
-    white-space: nowrap;
+.nd-latest__link {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    border-radius: var(--radius-control);
+    color: var(--text-main);
+    text-decoration: none;
     transition: color var(--motion-fast) var(--ease-layout);
 }
 
-.nd-latest-time {
+.nd-latest__link:hover {
+    color: var(--accent-text);
+}
+
+.nd-latest__time {
+    flex: none;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
-    flex-shrink: 0;
-}
-
-.nd-toc-controls {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-}
-
-.nd-volume + .nd-volume {
-    border-top: 1px solid var(--divider);
 }
 
 .nd-volume-head {
-    width: 100%;
-    height: 44px;
-    padding: 0 20px;
-    border: 0;
-    background: transparent;
-    color: var(--text-main);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    display: flex;
+    justify-content: space-between;
+    min-height: 44px;
+    padding-inline: var(--space-4);
+}
+
+.nd-volume-head__left {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    text-align: left;
-    transition: background-color var(--motion-fast) var(--ease-layout);
-}
-
-.nd-volume-head:hover {
-    background: var(--bg-hover);
-}
-
-.nd-volume-chevron {
-    width: 15px;
-    height: 15px;
-    color: var(--text-muted);
-    transition: transform var(--motion-fast) var(--ease-layout);
-    flex-shrink: 0;
-}
-
-.nd-volume-chevron.is-open {
-    transform: rotate(90deg);
+    gap: var(--space-4);
+    min-width: 0;
 }
 
 .nd-volume-title {
-    min-width: 0;
-    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--text-main);
 }
 
 .nd-volume-meta {
-    margin-left: auto;
+    flex: none;
     font-size: var(--text-xs);
-    font-weight: 400;
+    font-weight: var(--weight-normal);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
-    flex-shrink: 0;
+}
+
+.nd-chevron {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--text-muted);
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.nd-chevron.is-open {
+    transform: rotate(90deg);
 }
 
 .nd-chapter-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 0 12px 12px;
-    gap: 2px 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-5);
+    padding: var(--space-2) 0 var(--space-5);
 }
 
 .nd-chapter-row {
-    height: 40px;
-    padding: 0 10px;
-    border-radius: var(--radius-control);
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 42px;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    text-decoration: none;
+    gap: var(--space-4);
+    min-height: 40px;
+    padding-inline: var(--space-4);
+    border-radius: var(--radius-control);
     color: var(--text-main);
+    text-decoration: none;
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
@@ -920,64 +1032,110 @@ onBeforeUnmount(() => {
     background: var(--bg-hover);
 }
 
+.nd-chapter-row.is-current .nd-chapter-title {
+    font-weight: var(--weight-medium);
+    color: var(--accent-text);
+}
+
 .nd-chapter-left {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     min-width: 0;
 }
 
 .nd-kind-badge {
-    flex-shrink: 0;
+    flex: none;
 }
 
 .nd-chapter-title {
-    font-size: var(--text-sm);
-    white-space: nowrap;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
 }
 
-.nd-chapter-right {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-shrink: 0;
+.nd-chapter-words,
+.nd-chapter-date {
     font-size: var(--text-xs);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
 }
 
-.nd-chapter-words {
-    width: 68px;
-    text-align: right;
+/* 作品评论折叠卡 */
+.nd-comments-card {
+    padding: var(--space-3) var(--space-4);
 }
 
-.nd-chapter-date {
-    width: 48px;
-    text-align: right;
+.nd-comments-trigger {
+    justify-content: space-between;
+    min-height: 44px;
+    padding-inline: var(--space-5);
+}
+
+.nd-comments-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
+    color: var(--text-muted);
 }
 
 .nd-comments {
-    padding: 20px;
+    padding: 20px var(--space-5) var(--space-5);
 }
 
-/* 窄屏（390px 手机） */
+@media (max-width: 960px) {
+    .nd-hero__body {
+        flex-direction: column;
+        gap: 20px;
+    }
+
+    .nd-hero__vline {
+        display: none;
+    }
+
+    .nd-facts {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-5);
+    }
+
+    .nd-fact {
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .nd-chapter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* 手机：目录单列，主按钮通栏 */
 @media (max-width: 720px) {
     .nd-main {
-        padding: 10px 16px 40px;
+        padding-bottom: 40px;
+    }
+
+    .nd-page {
+        gap: var(--space-6);
     }
 
     .nd-hero {
-        grid-template-columns: 88px minmax(0, 1fr);
-        grid-template-rows: auto auto;
+        padding: var(--space-6);
+    }
+
+    .nd-identity {
         column-gap: 14px;
         row-gap: 14px;
-        padding: 16px;
     }
 
     .nd-cover-slot {
-        grid-column: 1;
         grid-row: 1;
     }
 
@@ -987,73 +1145,57 @@ onBeforeUnmount(() => {
         border-radius: 4px;
     }
 
-    .nd-head-meta {
-        grid-column: 2;
-        grid-row: 1;
-    }
-
     .nd-head-body {
         grid-column: 1 / -1;
         grid-row: 2;
     }
 
     .nd-title {
-        font-size: 19px;
-        line-height: 1.3;
+        font-size: 22px;
     }
 
-    .nd-subtitle {
-        font-size: var(--text-xs);
+    .nd-actions {
+        gap: var(--space-4);
     }
 
-    .nd-byline {
-        margin-top: 8px;
-        gap: 6px;
-    }
-
-    .nd-stats {
-        margin-top: 8px;
-        gap: 6px;
-    }
-
-    .nd-synopsis {
-        margin-top: 0;
-    }
-
-    .nd-toc-toolbar {
-        flex-direction: column;
-        align-items: flex-start;
-        padding: 10px 16px;
-        gap: 6px;
-    }
-
-    .nd-latest-link {
+    .nd-actions > :first-child {
         width: 100%;
     }
 
-    .nd-toc-controls {
-        margin-left: -8px;
+    .nd-section-head {
+        padding: var(--space-5) var(--space-6);
     }
 
-    .nd-volume-head {
-        padding: 0 16px;
+    .nd-toc-body {
+        padding: var(--space-3) var(--space-3) var(--space-5);
     }
 
-    .nd-chapter-grid {
-        grid-template-columns: minmax(0, 1fr);
-        padding: 0 8px 10px;
-    }
-
+    .nd-latest__time,
     .nd-chapter-date {
         display: none;
     }
 
-    .nd-tabs-bar {
-        padding: 4px 12px 0;
+    .nd-chapter-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
 
-    .nd-comments {
-        padding: 16px;
+    .nd-chapter-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        min-height: 44px;
+    }
+
+    .nd-comments-card {
+        padding: var(--space-2);
+    }
+
+    .nd-comments-trigger {
+        padding-inline: var(--space-4);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nd-chevron {
+        transition-duration: 0ms;
     }
 }
 </style>
