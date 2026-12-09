@@ -8,9 +8,8 @@ import type {Catalog} from "../text";
 
 export default {
     alertDialog: {
-        title: "确认操作",
-        confirm: "确定",
         cancel: "取消",
+        failed: "没有完成，可以再试一次。",
     },
     banner: {
         close: "关闭",
@@ -61,8 +60,10 @@ export default {
     dialog: {
         untitled: "对话框",
         cancel: "取消",
-        confirm: "确认",
         close: "关闭",
+        discardTitle: "放弃没保存的修改？",
+        discard: "放弃",
+        keepEditing: "继续编辑",
     },
     drawer: {
         untitled: "面板",

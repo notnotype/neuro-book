@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {AlertDialog, Badge, Button, Dialog, EmptyState} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, ModalDialog, EmptyState} from "@notnotype/nb-ui/components";
 import type {RevisionDetail, RevisionSummary} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, ref, watch} from "vue";
 
@@ -34,7 +34,6 @@ const selectedId = ref<string | null>(null);
 const selectedDetail = ref<RevisionDetail | null>(null);
 const rollbackConfirmOpen = ref(false);
 const rollbackTarget = ref<RevisionSummary | null>(null);
-const rollingBack = ref(false);
 let loadSeq = 0;
 let detailSeq = 0;
 const selectedSummary = computed(
@@ -116,27 +115,22 @@ async function selectRevision(revId: string): Promise<void> {
 }
 
 function openRollbackConfirm(): void {
-    if (props.readonlyMode || !selectedSummary.value || isSelectedCurrent.value || rollingBack.value) return;
+    if (props.readonlyMode || !selectedSummary.value || isSelectedCurrent.value) return;
     rollbackTarget.value = selectedSummary.value;
     rollbackConfirmOpen.value = true;
 }
 
-async function confirmRollback(): Promise<void> {
+/** `AlertDialog` 的 `run`：回滚的结果在确认框里等。成功后通知宿主、连版本历史一起关掉；失败写在确认框里，可以再试。 */
+async function confirmRollback(): Promise<string | null> {
     const target = rollbackTarget.value;
-    if (!props.chapterId || !target || rollingBack.value || props.readonlyMode) return;
-    rollingBack.value = true;
-    rollbackConfirmOpen.value = false;
+    if (!props.chapterId || !target || props.readonlyMode) return null;
     const res = await ctx.api.rollbackChapter(props.chapterId, target.id, {
         expectedDraftVersion: props.draftVersion,
     });
-    rollingBack.value = false;
-    rollbackTarget.value = null;
-    if (!res.ok) {
-        errorMsg.value = ctx.formatFailure(res.failure);
-        return;
-    }
+    if (!res.ok) return ctx.formatFailure(res.failure);
     emit("rolledBack");
     emit("update:open", false);
+    return null;
 }
 watch(
     () => [props.open, props.chapterId] as const,
@@ -148,7 +142,8 @@ watch(
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：只看，版本历史只用来看与对比，回滚由叠上去的确认框把关 -->
+    <ModalDialog
         :open="open"
         size="xl"
         :title="chapterTitle ? `${t('studio.history')} · ${chapterTitle}` : t('studio.history')"
@@ -252,7 +247,7 @@ watch(
                     <Button
                         variant="primary"
                         size="sm"
-                        :disabled="props.readonlyMode || !selectedSummary || isSelectedCurrent || rollingBack"
+                        :disabled="props.readonlyMode || !selectedSummary || isSelectedCurrent"
                         data-history-rollback
                         @click="openRollbackConfirm"
                     >
@@ -261,7 +256,7 @@ watch(
                 </div>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 
     <AlertDialog
         :open="rollbackConfirmOpen"
@@ -270,9 +265,9 @@ watch(
         confirm-label="确认回滚"
         cancel-label="取消"
         tone="neutral"
+        :run="confirmRollback"
         @update:open="(v) => { rollbackConfirmOpen = v; }"
-        @cancel="rollbackTarget = null"
-        @confirm="confirmRollback"
+        @closed="rollbackTarget = null"
     />
 </template>
 

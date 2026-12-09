@@ -8,7 +8,7 @@ import type {HTMLAttributes} from "vue";
  * 关闭一律经 `request-close`：reka 自己的外部点击与 Escape 关闭都拦下，由这里判定后发出。
  */
 import {computed, ref} from "vue";
-import {DialogContent, DialogOverlay, DialogPortal, DialogRoot} from "reka-ui";
+import {DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot} from "reka-ui";
 
 import {useOverlayLayer} from "../../composables/useOverlayLayer";
 import {useTeleportContained, useTeleportTarget} from "../../composables/useTeleportTarget";
@@ -19,10 +19,11 @@ import {useDialogOrigin} from "./dialog-origin";
 import {DIALOG_SURFACE_STYLE, resolveDialogFrame} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
 import DialogSurface from "./DialogSurface.vue";
+import AlertDialog from "./AlertDialog.vue";
 
 export type {DialogSize} from "./dialog-frame";
 /** `Dialog` 发出的关闭原因：`OverlayCloseReason` 的子集。 */
-export type DialogCloseReason = Extract<OverlayCloseReason, "escape" | "outside" | "close-button" | "cancel">;
+export type ModalDialogCloseReason = Extract<OverlayCloseReason, "escape" | "outside" | "close-button" | "cancel">;
 
 // 根是 reka 的 DialogRoot（不渲染元素）：未声明的 attrs 显式交给面板。
 defineOptions({inheritAttrs: false});
@@ -38,6 +39,8 @@ const props = withDefaults(defineProps<{
     closeOnEsc?: boolean;
     /** 请求关闭后随即发 `update:open(false)`；宿主要自己决定关不关（守卫、脏表单）时传 false。 */
     closeOnRequest?: boolean;
+    /** 有没保存的改动：为真时关闭请求先问“放弃没保存的修改？”；框里有输入时要给（不需要时显式传 false）。 */
+    dirty?: boolean;
     /** CSS 宽度，或 px 数字（按容器收窄，不会比容器宽）。 */
     width?: string | number;
     height?: string | number;
@@ -72,6 +75,8 @@ const props = withDefaults(defineProps<{
      */
     closable: false,
     closeOnRequest: true,
+    // 缺省留 undefined（不让 Vue 把缺席的布尔属性转成 false）：开发构建靠它分辨“没想过”与“想过、不需要”。
+    dirty: undefined,
     showHeader: true,
     closeOnOverlay: true,
     closeOnEsc: true,
@@ -99,13 +104,14 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
     (e: "update:open", value: boolean): void;
     (e: "confirm"): void;
-    (e: "request-close", reason: DialogCloseReason): void;
+    (e: "request-close", reason: ModalDialogCloseReason): void;
     (e: "closed"): void;
 }>();
 
 const text = useUiText();
 const cancelText = computed(() => props.cancelLabel ?? text("dialog.cancel"));
-const confirmText = computed(() => props.confirmLabel ?? text("dialog.confirm"));
+// 默认页脚的确认按钮不给缺省名字：不给 confirmLabel 就没有这颗按钮（DialogSurface）。
+const confirmText = computed(() => props.confirmLabel);
 const closeText = computed(() => props.closeLabel ?? text("dialog.close"));
 // 标题为空时屏幕阅读器仍要有对话框的名字。
 const titleText = computed(() => props.title || text("dialog.untitled"));
@@ -120,7 +126,7 @@ const teleportTo = useTeleportTarget(() => (typeof props.teleportTarget === "str
 const surface = ref<InstanceType<typeof DialogSurface> | null>(null);
 const panel = computed(() => surface.value?.panel ?? null);
 
-// 有触发点（点按钮、菜单项打开）时，面从那个方向展开、关闭时收回去；AlertDialog 没有来处，不接入。
+// 有触发点（点按钮、菜单项打开）时，面从那个方向展开、关闭时收回去；建在本组件上的 AlertDialog 同样如此。
 const origin = useDialogOrigin({open: () => props.open, panel: () => panel.value});
 
 const panelStyle = computed(() => {
@@ -142,11 +148,14 @@ const panelStyle = computed(() => {
 /** 遮罩的底色与模糊；入退场的淡入淡出来自 `.nb-ui-overlay`。 */
 const overlayClass = computed(() => (props.overlayType === "transparent" ? "bg-transparent" : props.overlayType === "blur" ? "bg-[var(--overlay-bg)] backdrop-blur-sm" : "bg-[var(--overlay-bg)]"));
 
-const close = useDialogClose<DialogCloseReason>({
+const close = useDialogClose<ModalDialogCloseReason>({
     open: () => props.open,
     busy: () => props.busy,
     closeOnRequest: () => props.closeOnRequest,
     closeOnEsc: () => props.closeOnEsc,
+    dirty: () => props.dirty,
+    escapeNeedsFocusInside: false,
+    name: "ModalDialog",
     initialFocus: () => props.initialFocus,
     panel,
     emitRequest: (reason) => emit("request-close", reason),
@@ -154,6 +163,7 @@ const close = useDialogClose<DialogCloseReason>({
     emitConfirm: () => emit("confirm"),
     emitClosed: () => emit("closed"),
 });
+const {discardOpen, discardMounted} = close;
 
 /** 一个图层（reka 的可关闭层）的有效层级：自己或最近一个设了 z-index 的祖先。 */
 function layerZIndex(element: Element): number {
@@ -213,9 +223,10 @@ function onOverlayPointerUp(event: PointerEvent): void {
                 @pointerup="onOverlayPointerUp"
                 @contextmenu.prevent
             />
+            <!-- 有说明时 aria-describedby 由 reka 指向它的 DialogDescription；没有时显式去掉，免得指向不存在的元素。 -->
             <DialogContent
                 as-child
-                :aria-describedby="undefined"
+                v-bind="$slots.description ? {} : {'aria-describedby': undefined}"
                 @open-auto-focus="close.onOpenAutoFocus"
                 @close-auto-focus="close.onCloseAutoFocus"
                 @escape-key-down="close.onEscapeKeyDown"
@@ -249,6 +260,7 @@ function onOverlayPointerUp(event: PointerEvent): void {
                 >
                     <template v-if="$slots.header" #header><slot name="header" /></template>
                     <template #header-extra><slot name="header-extra" /></template>
+                    <DialogDescription v-if="$slots.description" as="div" class="text-[var(--text-secondary)]" data-dialog-description><slot name="description" /></DialogDescription>
                     <slot />
                     <template #status><slot name="status" /></template>
                     <template v-if="$slots.footer" #footer="footer"><slot name="footer" v-bind="footer" /></template>
@@ -256,4 +268,16 @@ function onOverlayPointerUp(event: PointerEvent): void {
             </DialogContent>
         </DialogPortal>
     </DialogRoot>
+    <!-- 有没保存的改动时关闭之前的那一问：叠在本框之上的一层模态（dialog-close.ts 的 dirty）。 -->
+    <AlertDialog
+        v-if="discardMounted"
+        :open="discardOpen"
+        :title="text('dialog.discardTitle')"
+        :confirm-label="text('dialog.discard')"
+        :cancel-label="text('dialog.keepEditing')"
+        tone="danger"
+        @update:open="(value: boolean) => { discardOpen = value; }"
+        @confirm="close.discard"
+        @closed="close.onDiscardClosed"
+    />
 </template>

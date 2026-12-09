@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import {useStickersPageText} from "../text";
@@ -32,7 +32,8 @@ const note = computed(() => (props.status !== "" ? props.status : props.canRepla
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：确认，覆盖已有表情包收不回；“另存”与“覆盖”两个出口都要在框里等结果并写失败原因，AlertDialog 的第三个出口不支持 run，暂不能换成品 -->
+    <ModalDialog
         :open="open"
         size="sm"
         :title="text('dialog.conflict.title', {name})"
@@ -61,7 +62,7 @@ const note = computed(() => (props.status !== "" ? props.status : props.canRepla
                 <Button size="sm" variant="danger" :disabled="busy || !canReplace" data-conflict-replace @click="emit('choose', 'replace')">{{ text("dialog.conflict.replace") }}</Button>
             </div>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

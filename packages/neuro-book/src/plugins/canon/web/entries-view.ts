@@ -48,6 +48,8 @@ export interface EntriesViewState {
     readonly selected: ShallowRef<string | undefined>;
     /** 开着的新建条目对话框里填的东西；关着时为 null。 */
     readonly creating: ShallowRef<NewEntryDraft | null>;
+    /** 新建窗口开着时又点了“新建”的次数：视图宿主据此把窗口提到最上（不重置草稿）。 */
+    readonly raised?: ShallowRef<number>;
     /**
      * 树里选中的那一项所在的位置（它的上级，与不等于它种类的分组）：标题栏的“新建条目”预填成它，新建在它同一层（输出 4）。没选中、
      * 选中的不在树里时为 null。
@@ -56,7 +58,7 @@ export interface EntriesViewState {
 }
 
 export function entriesViewState(): EntriesViewState {
-    return {expanded: shallowRef([]), expandedTouched: shallowRef(false), selected: shallowRef(undefined), creating: shallowRef(null), near: shallowRef(null)};
+    return {expanded: shallowRef([]), expandedTouched: shallowRef(false), selected: shallowRef(undefined), creating: shallowRef(null), raised: shallowRef(0), near: shallowRef(null)};
 }
 
 /** 统一「故事」侧栏顶部的无框总览入口项（`canon.sidebar-items`）。 */
@@ -99,17 +101,26 @@ export interface EntriesViewHostOptions {
     };
 }
 
+/** 新建窗口已经开着：不重置作者填的草稿，让宿主把窗口提到最上。 */
+function reraise(state: EntriesViewState): boolean {
+    if (state.creating.value === null) return false;
+    if (state.raised !== undefined) state.raised.value += 1;
+    return true;
+}
+
 /**
  * 打开新建条目的对话框：给了 `parent`（右键“在它下面新建”）就建在它下面，上级的名字由视图宿主补上。没给时看入口：标题栏的“新建
  * 条目”（命令，`nearSelected`）建在树里选中的那一项同一层（输出 4）；树里右键空白处、分组行与空状态的按钮建在最上面一层。
  */
 export function startNewEntry(state: EntriesViewState, parent: string | null, options: {readonly nearSelected?: boolean} = {}): void {
+    if (reraise(state)) return;
     if (parent !== null) state.creating.value = emptyDraft({parent: {id: parent, name: ""}});
     else state.creating.value = emptyDraft(options.nearSelected === true ? (state.near.value ?? {}) : {});
 }
 
 /** 空状态的“新建人物”（author-ui.md 输出 37）：种类预填“人物”、分组跟着种类、勾上这个种类的默认模块。 */
 export function startNewPerson(state: EntriesViewState, defaults: Readonly<Record<string, readonly string[]>>): void {
+    if (reraise(state)) return;
     state.creating.value = {...withKind(emptyDraft(), ENTRY_KINDS.person, defaults), startKind: ENTRY_KINDS.person};
 }
 
@@ -258,6 +269,9 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             });
             const saving = shallowRef(false);
             const error = shallowRef("");
+            // 窗口开着时又点了“新建”：提到最上，不开第二个（`startNewEntry` 没有重置草稿）。
+            const creatingWindow = shallowRef<{raise(): void} | null>(null);
+            watch(() => state.raised?.value, () => creatingWindow.value?.raise());
             /** 已读到的条目：用过的种类与分组的候选，右键新建时上级的名字。 */
             const known = computed(() => [...handles.value.values()].flatMap((held) => held.list.state.value.items).filter((item) => !item.deleted));
             // 右键“在它下面新建”只给了上级的 id：名字从读到的条目里补上（对话框的上级一项与段头要写名字）。
@@ -390,6 +404,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                     }),
                 }),
                 create === undefined || state.creating.value === null ? null : h(create.dialog, {
+                    ref: creatingWindow,
                     open: true,
                     draft: state.creating.value,
                     kinds: [...new Set([...registered.map((kind) => kind.kind), ...known.value.map((item) => item.type).filter((kind) => kind !== "")])],

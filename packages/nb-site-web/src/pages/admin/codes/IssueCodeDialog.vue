@@ -12,7 +12,7 @@
 
 import {REGISTRATION_CODE_NOTE, codePointLength} from "@notnotype/nb-site-identity-contract/constants";
 import type {CreateRegistrationCodeRequest, RegistrationCodeItem} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, CopyButton, DateInput, Dialog, Field, Input} from "@notnotype/nb-ui/components";
+import {Button, CopyButton, DateInput, ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useTemplateRef, watch} from "vue";
 
 import {useSite} from "../../../context";
@@ -58,6 +58,9 @@ const feedback = useFormFeedback<IssueField>(form, clock, {
     rules: {maxUses: () => (maxUsesValue.value === undefined ? adminRef("admin.codes.issue.rules.maxUses") : undefined)},
 });
 const {statusSteady, fieldError} = feedback;
+
+/** 表单步里任一项填过就算有没保存的改动；发出码之后没有输入，不算。`ModalDialog` 据此在关闭前问一句。 */
+const dirty = computed(() => issued.value === undefined && (maxUses.value !== "" || expiresAt.value !== null || note.value !== ""));
 
 const canSubmit = computed(() => maxUsesValue.value !== undefined && expiresFits.value && noteFits.value && !submitting.value && !feedback.waiting.value);
 
@@ -111,12 +114,15 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：网页表单，官方站是给访客看的网页，表单居中挡页面；发出码之后同框换成显示码（码在列表里一直看得到，点遮罩照样可关） -->
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="t(issued === undefined ? 'admin.codes.issue.title' : 'admin.codes.issue.doneTitle')"
         :status="statusSteady"
         :busy="submitting"
+        :close-on-overlay="issued !== undefined"
+        :dirty="dirty"
         :initial-focus="issued === undefined ? 'input' : undefined"
         data-site-admin-issue-dialog
         :data-site-admin-issue-step="issued === undefined ? 'form' : 'issued'"
@@ -154,7 +160,7 @@ async function submit(): Promise<void> {
                 </div>
             </Transition>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

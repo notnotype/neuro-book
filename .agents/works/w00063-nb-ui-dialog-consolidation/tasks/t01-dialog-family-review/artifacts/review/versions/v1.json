@@ -1,0 +1,103 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00063-nb-ui-dialog-consolidation",
+    "taskId": "t01-dialog-family-review",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：nb-ui 弹窗组件的现状与收敛",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e9beafa5ebb1adf9822e6666b1e398af78531b4e4ae90a012680215b6f3f825c",
+    "files": [
+        "index.html",
+        "r1/alert-danger.webp",
+        "r1/alert-neutral.webp",
+        "r1/anchored-popover.webp",
+        "r1/detail.webp",
+        "r1/dialog-busy.webp",
+        "r1/dialog-custom-footer.webp",
+        "r1/dialog-default.webp",
+        "r1/dialog-large.webp",
+        "r1/drawer-bottom.webp",
+        "r1/drawer-right.webp",
+        "r1/image-preview.webp",
+        "r1/popover.webp",
+        "r1/quickpick.webp",
+        "r1/sidepanel.webp",
+        "r1/window-default.webp",
+        "r1/window-resizable.webp"
+    ],
+    "questions": [
+        {
+            "id": "merge-window",
+            "type": "single",
+            "label": "Dialog 和 FloatingWindow 要不要合成一个组件？",
+            "options": [
+                {
+                    "value": "merge",
+                    "label": "A 合成一个"
+                },
+                {
+                    "value": "keep",
+                    "label": "B 保持两个"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merge"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "alert-preset",
+            "type": "confirm",
+            "label": "AlertDialog 改成在 Dialog 上包的成品",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "defaults",
+            "type": "multi",
+            "label": "哪几个缺省要改？",
+            "options": [
+                {
+                    "value": "modeless",
+                    "label": "缺省不挡页面"
+                },
+                {
+                    "value": "keep-dirty",
+                    "label": "有没保存的改动时点外面不关"
+                },
+                {
+                    "value": "named-button",
+                    "label": "默认页脚的按钮必须写名字"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "modeless",
+                "keep-dirty",
+                "named-button"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-08T13:29:48.052Z"
+}

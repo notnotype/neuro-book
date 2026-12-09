@@ -159,8 +159,8 @@ export const fixtures: LabFixture[] = [
                 component: "BreakExclusiveDialog",
                 scenes: [
                     {id: "confirm", label: "二次确认", input: {props: {holder: "第 3 章记账"}, model: {open: true}}},
-                    {id: "saving", label: "解除中", input: {props: {holder: "第 3 章记账", saving: true}, model: {open: true}}},
-                    {id: "failed", label: "没有解除", input: {props: {holder: "第 3 章记账", error: "世界已断开"}, model: {open: true}}},
+                    {id: "saving", label: "二次确认（点了一直解除中）", input: {props: {holder: "第 3 章记账"}, model: {open: true}}},
+                    {id: "failed", label: "二次确认（点了没有解除）", input: {props: {holder: "第 3 章记账"}, model: {open: true}}},
                 ],
                 load: async () => (await import("./BreakExclusiveDialogFixture.vue")).default,
             }),

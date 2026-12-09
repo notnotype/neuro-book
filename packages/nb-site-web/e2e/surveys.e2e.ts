@@ -87,7 +87,8 @@ function hold(identity: FakeIdentity, matches: (request: string) => boolean): {r
 }
 
 /** 确认类对话框的确认按钮：页脚两个按钮，取消在前、确认在后。 */
-const confirmButton = (page: Page): Locator => page.getByRole("dialog").getByRole("button").last();
+/** 管理面板的确认框（`AdminConfirmDialog`，建在 `AlertDialog` 上，角色是 alertdialog）里最后一颗按钮：确认。 */
+const confirmButton = (page: Page): Locator => page.getByRole("alertdialog").getByRole("button").last();
 
 async function pageOverflowX(page: Page): Promise<number> {
     return page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth));
@@ -347,7 +348,7 @@ for (const viewport of VIEWPORTS) {
                 await expect(line).toHaveText(/\S/u);
             }
             expect(await layout()).toEqual(before);
-            await expect(page.getByRole("dialog")).toHaveCount(0);
+            await expect(page.getByRole("alertdialog")).toHaveCount(0);
             expect(requests("POST " + feedbackPath(`/${INVALID_ID}/publish`))).toHaveLength(0);
         });
 
@@ -364,7 +365,7 @@ for (const viewport of VIEWPORTS) {
             await expect(saveState(page)).toHaveAttribute("data-survey-save-state", "saving");
             gate.release();
 
-            const dialog = page.getByRole("dialog");
+            const dialog = page.getByRole("alertdialog");
             await expect(dialog).toBeVisible();
             await expect(dialog).toContainText("改过的标题");
             await expect(dialog).toContainText("不能改题目");
@@ -496,8 +497,9 @@ for (const viewport of VIEWPORTS) {
             await openResults(page, PUBLISHED_ID);
             await page.getByRole("button", {name: "改截止与上限"}).click();
             await expect(page.locator("[data-survey-limits]")).toBeVisible();
-            await page.getByRole("dialog").getByLabel("答卷上限").fill("6000");
-            await confirmButton(page).click();
+            const limits = page.getByRole("dialog");
+            await limits.getByLabel("答卷上限").fill("6000");
+            await limits.getByRole("button").last().click();
             await expect(page.locator("[data-survey-limits]")).toBeHidden();
             await expect(page.locator("[data-survey-overview]")).toContainText(/6[, ]?000/u);
             const patches = requests(`PATCH ${feedbackPath(`/${PUBLISHED_ID}`)}`);
@@ -510,7 +512,7 @@ for (const viewport of VIEWPORTS) {
             fake = await installFakeIdentity(page, {session: "admin"});
             await openResults(page, PUBLISHED_ID);
             await page.getByRole("button", {name: "关闭问卷"}).click();
-            await expect(page.getByRole("dialog")).toBeVisible();
+            await expect(page.getByRole("alertdialog")).toBeVisible();
             await confirmButton(page).click();
             await expect(page.getByRole("button", {name: "关闭问卷"})).toHaveCount(0);
             await expect(page.getByRole("button", {name: "改截止与上限"})).toHaveCount(0);
@@ -523,7 +525,7 @@ for (const viewport of VIEWPORTS) {
             await openResults(page, CLOSED_ID);
             await page.getByRole("button", {name: "更多", exact: true}).click();
             await page.getByRole("menuitem", {name: /删除/u}).click();
-            await expect(page.getByRole("dialog")).toBeVisible();
+            await expect(page.getByRole("alertdialog")).toBeVisible();
             await confirmButton(page).click();
             await expect(page).toHaveURL(/\/admin\/surveys$/u);
             await expect(page.locator(pageOf("admin-surveys"))).toBeVisible();

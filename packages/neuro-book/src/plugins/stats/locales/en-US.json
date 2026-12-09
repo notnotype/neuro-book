@@ -116,7 +116,6 @@
             "confirmDescription": "Daily word counts, model usage and error counts recorded on this computer will be deleted and cannot be recovered. Works, settings and Agent conversations are not affected.",
             "confirm": "Clear",
             "cancel": "Cancel",
-            "running": "Clearing…",
             "done": "Cleared",
             "failed": {
                 "stats_unavailable": "Not cleared: statistics are temporarily unavailable. Try again.",

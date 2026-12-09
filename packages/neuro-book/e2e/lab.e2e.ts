@@ -370,8 +370,8 @@ test("对话框类浮层在手机画布里打开：落在画布里、按画布�
     const problems = watchConsole(page);
     await page.setViewportSize({width: 1440, height: 900});
     // editorial 不开背景模糊：玻璃主题的 backdrop-filter 会碰巧让画布盒子成为包含块，掩盖浮层落点自己的缺陷。
-    await openLab(page, "?c=Dialog&s=default&vp=phone&theme=editorial&cw=light");
-    await expect.poll(() => labState(page)).toMatchObject({component: "Dialog", ready: true, canvas: {width: 390, height: 844}});
+    await openLab(page, "?c=ModalDialog&s=default&vp=phone&theme=editorial&cw=light");
+    await expect.poll(() => labState(page)).toMatchObject({component: "ModalDialog", ready: true, canvas: {width: 390, height: 844}});
     const panel = page.locator('[data-lab-overlay-root] [role="dialog"]');
     await expect(panel).toBeVisible();
     const [box, dialog] = await Promise.all([

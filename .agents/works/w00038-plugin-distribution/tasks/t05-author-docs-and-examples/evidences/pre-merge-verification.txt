@@ -1,0 +1,13 @@
+t05 S1 到 S3 合入前验证（2026-12-08，分支 feat/w00038-t05-plugin-authoring 的 f794b5d5f）
+
+命令：packages/neuro-book 下 prox bun run test:e2e e2e/app-package.e2e.ts e2e/plugin-authoring.e2e.ts
+✓ built in 12.36s
+✓ 6271 modules transformed.
+✓ built in 11.03s
+  ✓  1 e2e/app-package.e2e.ts:94:1 › 从 npm 包装上的 nbook：打开作品（项目子进程）、装插件、立即重启后生效 (13.8s)
+  ✓  2 e2e/app-package.e2e.ts:137:1 › 立即重启时另一个页面有未保存的正文：没有未保存内容的页面自动回到新进程，有的停在服务端已重启页并列出正文（browser-host 场景 18） (18.0s)
+  ✓  3 e2e/plugin-authoring.e2e.ts:113:1 › 仓库外 create、build 的插件：安装、重启后视图显示设置里的问候语，命令让计数加一，改设置后视图跟着变；禁用、卸载各在重启后生效 (25.9s)
+  3 passed (1.7m)
+e2e exit=0
+
+单测（修复 coder 跑）：bun test src/cli src/server/restart.test.ts plugin-sdk/dev.test.ts plugin-sdk/dev-watch.test.ts plugin-sdk/template.test.ts，90 pass、0 fail；typecheck、build:sdk、governance:check 退出码 0。

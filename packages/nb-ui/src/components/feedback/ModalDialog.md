@@ -2,13 +2,15 @@
 标签: [state:local, state:inject, env:portal, env:global]
 ---
 
-# Dialog
+# ModalDialog
 
-`Dialog` 是受控的**模态对话框**（遮罩、居中、焦点锁定、背景不可交互）。没有遮罩、页面仍可交互、可拖动、可选缩放的**浮动窗口**是 [`FloatingWindow`](FloatingWindow.md)。两者共用同一个外框（内部零件 [`DialogSurface`](DialogSurface.md)）：面、标题、可滚动正文、页脚与滚动时才出现的分隔线只有这一份。宿主通过插槽呈现业务内容，可接管关闭请求或确认流程。它与 `AlertDialog` 的区别是可承载任意正文，页脚可自定义，也可点遮罩关闭。
+`ModalDialog` 是受控的**模态对话框**（遮罩、居中、焦点锁定、背景不可交互）。没有遮罩、页面仍可交互、可拖动、可选缩放的**浮动窗口**是 [`FloatingWindow`](FloatingWindow.md)。两者共用同一个外框（内部零件 [`DialogSurface`](DialogSurface.md)）：面、标题、可滚动正文、页脚与滚动时才出现的分隔线只有这一份。宿主通过插槽呈现业务内容，可接管关闭请求或确认流程。它与 `AlertDialog` 的区别是可承载任意正文，页脚可自定义，也可点遮罩关闭。
+
+什么时候用：只用于可以挡页面的几种例外：确认收不回的操作（优先用 `AlertDialog`），完成前页面用不了的，只看一样东西的；官方站这类给访客看的网页，表单也用它。应用里的表单与工作面板用 `FloatingWindow`，几下就完的小事用 `Popover`，常开的侧栏用 nb-layout 的 `Splitter`（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。调用处用一行注释写明属于哪一种。框里有输入时传 `closeOnOverlay=false`。
 
 ## 与 FloatingWindow 的区别
 
-| | `Dialog` | `FloatingWindow` |
+| | `ModalDialog` | `FloatingWindow` |
 | --- | --- | --- |
 | 遮罩 | 有，按 `overlayType` 画；`transparent` 时也有，只是看不见 | 没有 |
 | 位置 | 居中，不能拖动 | 打开时按容器居中；按住拖动区域可拖动，至少留一角在容器里 |
@@ -45,19 +47,20 @@
 - **初始焦点**：给了 `initialFocus`（选择器）时在面板里找它，找不到就聚焦面板；没给时是第一个可聚焦元素，没有时聚焦面板。关闭后焦点还给打开前的元素。
 - **点遮罩**：按下与松开都在遮罩上、同一个键（主键或右键）才算一次点击；从面板里按下拖到遮罩上松开不算。对话框里还开着下拉、取色面板这类浮层时，这一下只关浮层，不关对话框。
 - **Escape**：只有最上层的对话框或窗口收到。输入法正在组字时按的、内层控件已经处理过（`preventDefault`）的 Escape 不算关闭。
-- **关闭**：遮罩、取消按钮、关闭按钮与 Escape 一律先发 `request-close(reason)`；`closeOnRequest` 为真（缺省）时随即发 `update:open(false)`。打开态是受控的：组件只发事件、自己不翻转，宿主不接 `update:open` 时对话框保持打开。宿主要拦（脏表单、守卫、用取消按钮退回上一步）时传 `:close-on-request="false"`，在 `request-close` 里自己决定。行为不随宿主挂了哪些监听变化。默认页脚的确认按钮只发 `confirm`，关不关由宿主决定（与 `AlertDialog` 不同：它的确认与取消由 reka 直接关闭）。关闭完成、内容卸载并释放焦点之后发 `closed`。`busy` 时这些动作都不生效，默认页脚按钮与关闭按钮禁用。
-- **从触发点展开**：用户点按钮、菜单项，或在它们上面按 Enter、空格打开时，面从触发点长出来、关闭时收回去。起点的中心差不多就在触发点上（“面中心指向触发点”这段距离的 85%），起始缩放 0.3；入场用 `--motion-dialog` 与 `--ease-layout`，退场用 `--motion-dialog-leave` 与 `--ease-dialog-leave`：收回是先慢后快，起步看得出它在往回走。触发点取 `open` 变 true 那一刻：600ms 内的最近一次按下的坐标；否则焦点所在的按钮、链接或菜单项的中心；都没有（全局快捷键、命令面板、程序打开、恢复）就没有来处，原地缩放淡入。系统要求减少动态效果时没有位移与缩放。`AlertDialog` 没有来处，不接入。取点与算法在 `dialog-origin.ts`，动画在 [`DialogSurface`](DialogSurface.md)。
-- **页脚**：`sm`、`default` 的默认按钮等宽填满一行，其它尺寸靠右排列。自定义 `footer` 插槽时组件只提供 `confirm`、`cancel` 回调。
+- **关闭**：遮罩、取消按钮、关闭按钮与 Escape 一律先发 `request-close(reason)`；`closeOnRequest` 为真（缺省）时随即发 `update:open(false)`。打开态是受控的：组件只发事件、自己不翻转，宿主不接 `update:open` 时对话框保持打开。宿主要拦（脏表单、守卫、用取消按钮退回上一步）时传 `:close-on-request="false"`，在 `request-close` 里自己决定。行为不随宿主挂了哪些监听变化。默认页脚的确认按钮只发 `confirm`，关不关由宿主决定（与 `AlertDialog` 不同：它的按钮自己关闭）。关闭完成、内容卸载并释放焦点之后发 `closed`。`busy` 时这些动作都不生效，默认页脚按钮与关闭按钮禁用。
+- **有没保存的改动**（`dirty`）：为真时，关闭请求（Escape、关闭按钮、取消、点遮罩）照旧先发 `request-close(reason)`，然后不关，弹出一层“放弃没保存的修改？”的确认（叠在本框之上的模态）。选“放弃”才发 `update:open(false)`；选“继续编辑”或在确认里按 Escape，确认收起，焦点回到问之前在框里的元素。`closeOnRequest` 为 `false` 时由宿主决定，不弹确认。宿主直接把 `open` 改成 `false` 时立刻关闭、不问。框里有输入控件、调用方却没传 `dirty` 时，开发构建在控制台提醒一次；确实不需要时显式传 `:dirty="false"`。
+- **从触发点展开**：用户点按钮、菜单项，或在它们上面按 Enter、空格打开时，面从触发点长出来、关闭时收回去。起点的中心差不多就在触发点上（“面中心指向触发点”这段距离的 85%），起始缩放 0.3；入场用 `--motion-dialog` 与 `--ease-layout`，退场用 `--motion-dialog-leave` 与 `--ease-dialog-leave`：收回是先慢后快，起步看得出它在往回走。触发点取 `open` 变 true 那一刻：600ms 内的最近一次按下的坐标；否则焦点所在的按钮、链接或菜单项的中心；都没有（全局快捷键、命令面板、程序打开、恢复）就没有来处，原地缩放淡入。系统要求减少动态效果时没有位移与缩放。`AlertDialog` 建在本组件上，同样接入。取点与算法在 `dialog-origin.ts`，动画在 [`DialogSurface`](DialogSurface.md)。
+- **默认页脚**：确认按钮只在给了 `confirmLabel` 时出现（写明这一步做什么，例如“存储”“删除”；没有缺省的“确认”）；`confirmLabel`、`showCancel`、`footer` 插槽都没给时不画页脚。正文里自己放了按钮时传 `showFooter=false`，或把按钮放进 `footer` 插槽。`sm`、`default` 的默认按钮等宽填满一行，其它尺寸靠右排列。自定义 `footer` 插槽时组件只提供 `confirm`、`cancel` 回调。
 - **状态行**：按钮靠右排列时，按钮左边一直留着一行状态（空着也在）。平时显示 `status` 插槽里的中性状态（例如“已选 …”，淡色），`status` 非空时换成这条错误（危险色，带图标），按钮与正文都不动；一行放不下时截断，悬停看全文；读屏以礼貌方式播报。表单提交之后才知道的错误写在这里（[UI 开发规范](../../../docs/ui-development-spec.md) 的“表单与无障碍”第 8 条）。按钮平分整行的 `sm`、`default` 没有状态行。
-- **可访问性**：面板是 `role="dialog"`，锁整页的模态带 `aria-modal="true"`（宿主声明 `contained` 时不带）；标题（或 `header` 插槽）经 `aria-labelledby` 作可访问名称，没有标题时用视觉隐藏的“对话框”。关闭按钮有可访问名称 `closeLabel`。
+- **可访问性**：面板是 `role="dialog"`，锁整页的模态带 `aria-modal="true"`（宿主声明 `contained` 时不带）；标题（或 `header` 插槽）经 `aria-labelledby` 作可访问名称，没有标题时用视觉隐藏的“对话框”。`description` 插槽画在正文最前面（次要文字色），是面板的可访问描述（`aria-describedby`），读屏在打开时连同标题一起读；不给时面板不带 `aria-describedby`。关闭按钮有可访问名称 `closeLabel`。
 
 ## 叠放与层级
 
 层级规则见 [UI 开发规范](../../../docs/ui-development-spec.md) 的“叠放层级”一节，数值只在 `theme/z-index.ts`。
 
-- 同时打开的模态（`Dialog` 与 `AlertDialog`）按**打开顺序**叠放，后打开的在上面，与 DOM 顺序无关；最多 5 层，再多的都落在第 5 层。
+- 同时打开的模态（`ModalDialog` 与 `AlertDialog`）按**打开顺序**叠放，后打开的在上面，与 DOM 顺序无关；最多 5 层，再多的都落在第 5 层。
 - 浮动窗口（`FloatingWindow`）按**最近聚焦**叠放，窗口里开出的窗口跟着外层压住它，整档在模态之下。
-- **二级对话框**：放在另一个 `Dialog`、`FloatingWindow` 或 `AlertDialog` 内容里的 `Dialog`、`AlertDialog`，面取 `--dialog-surface-nested`，圆角收到不大于 `--radius-window`（修饰类 `.nb-ui-dialog-surface--nested`）。按组件树数层数，在组件建立时取定。它传送到 `body`，不是外层面板的后代，模糊采得到外层与页面，仍是玻璃；`teleportTarget` 为 `false` 时它成了外层面板的后代，模糊只采到外层面板之内（[设计语言](../../../docs/design-language.md) 第二节边界 4），不要这样用。
+- **二级对话框**：放在另一个 `ModalDialog`、`FloatingWindow` 或 `AlertDialog` 内容里的 `ModalDialog`、`AlertDialog`，面取 `--dialog-surface-nested`，圆角收到不大于 `--radius-window`（修饰类 `.nb-ui-dialog-surface--nested`）。按组件树数层数，在组件建立时取定。它传送到 `body`，不是外层面板的后代，模糊采得到外层与页面，仍是玻璃；`teleportTarget` 为 `false` 时它成了外层面板的后代，模糊只采到外层面板之内（[设计语言](../../../docs/design-language.md) 第二节边界 4），不要这样用。
 - 向内容树提供局部浮层层级（`NB_POPOVER_Z_INDEX`），里面的下拉、提示、取色面板显示在面板之上：一个高于所有模态层的固定值。叠放与二级的判断由 `useOverlayLayer` 统一处理。
 - **宿主声明 `contained`**（`provideTeleportTarget(选择器, {contained: true})`，组件 Lab 的画布就是这样）时，模态只在传送目标里画遮罩并居中，以非模态方式挂载：不锁整页、不把目标外的界面设为读屏不可见、不锁焦点。点遮罩与 Escape 的判定不变。
 
@@ -65,9 +68,9 @@
 
 ```ts
 type DialogSize = "sm" | "default" | "md" | "lg" | "xl" | "full";
-type DialogCloseReason = "escape" | "outside" | "close-button" | "cancel"; // OverlayCloseReason 的子集
+type ModalDialogCloseReason = "escape" | "outside" | "close-button" | "cancel"; // OverlayCloseReason 的子集
 
-interface DialogProps {
+interface ModalDialogProps {
     /** 是否打开；必填、受控（组件只发 update:open，自己不翻转） */
     open: boolean;
     /** 尺寸预设；默认 "default" */
@@ -108,32 +111,36 @@ interface DialogProps {
     headerClass?: string;
     /** 默认取消按钮文字；缺省按界面语言取（中文 "取消"） */
     cancelLabel?: string;
-    /** 默认确认按钮文字；缺省按界面语言取（中文 "确认"） */
+    /** 默认页脚确认按钮的文字；不给就没有确认按钮 */
     confirmLabel?: string;
     /** 关闭按钮的可访问名称与 title；缺省按界面语言取（中文 "关闭"） */
     closeLabel?: string;
     /** 请求关闭后随即发 update:open(false)；默认 true；宿主自己决定关不关时传 false */
     closeOnRequest?: boolean;
+    /** 有没保存的改动：为真时关闭请求先问“放弃没保存的修改？”；默认 undefined（框里有输入时开发构建会提醒，不需要时显式传 false） */
+    dirty?: boolean;
 }
 
-interface DialogEmits {
+interface ModalDialogEmits {
     /** closeOnRequest 为真时，紧跟 request-close 发出 false */
     (event: "update:open", value: boolean): void;
     /** 默认确认按钮触发；不关闭 */
     (event: "confirm"): void;
     /** 请求关闭及原因 */
-    (event: "request-close", reason: DialogCloseReason): void;
+    (event: "request-close", reason: ModalDialogCloseReason): void;
     /** 关闭完成：内容已卸载、焦点栈已释放 */
     (event: "closed"): void;
 }
 
-interface DialogSlots {
+interface ModalDialogSlots {
     /** 正文 */
     default?: () => any;
     /** 替换标题文字；仍作为可访问名称 */
     header?: () => any;
     /** 标题右侧、关闭按钮之前的附加内容 */
     "header-extra"?: () => any;
+    /** 说明：画在正文最前面，作面板的 aria-describedby */
+    description?: () => any;
     /** 状态行平时的中性状态（status 为空时显示）；只在 md 及以上尺寸有 */
     status?: () => any;
     /** 替换默认页脚按钮；接收确认与取消回调 */
@@ -156,7 +163,7 @@ interface DialogSlots {
 ## 已知限制
 
 - 模态开着时，reka 会把面板以外的界面设为读屏不可见，通知视口也在其中：读屏不播报这段时间里的新通知。
-- 二级对话框按组件树判定：不在外层对话框内容里的对话框，视觉上压在别的对话框上也算一级，面与圆角按一级画。例如从应用根上的服务打开的对话框，或两个并排的组件靠共享状态先后打开的两个 `Dialog`（Lab 的 `stacked` 场景就是这样）。要画成二级，把内层放进外层的内容里。
+- 二级对话框按组件树判定：不在外层对话框内容里的对话框，视觉上压在别的对话框上也算一级，面与圆角按一级画。例如从应用根上的服务打开的对话框，或两个并排的组件靠共享状态先后打开的两个 `ModalDialog`（Lab 的 `stacked` 场景就是这样）。要画成二级，把内层放进外层的内容里。
 - 模态给内容的浮层层级是固定值：下层对话框里的浮层在上层对话框打开时还开着，会盖住上层。点上层的入口按钮时外部点击已经把浮层关掉了，正常操作碰不到。
 
 ## 注意事项
@@ -168,7 +175,7 @@ interface DialogSlots {
 - `env:portal`：遮罩与面板要脱离宿主的裁剪与层叠上下文；默认传送到 `body`，宿主可用 `provideTeleportTarget(选择器)` 在组件树上给一个更近的目标；组件自己写明的 `teleportTarget` 优先，目标查不到时回退 `body`。`false` 时禁用 Teleport。
 - `env:global`：`document` 上一个捕获阶段的 `pointerdown` 监听（全应用只装一次，在第一个对话框或窗口建立时装），只记下最近一次按下的坐标与时间，供“从触发点展开”用，不承载别的数据。模态打开期间由 reka 在 `document` 处理 Escape 与焦点、锁定页面滚动。另有全应用一份的已打开模态列表（按打开顺序）：打开时登记、关闭或卸载时移除，用它算自己叠在第几层。它和 reka 自己的图层栈一样只做叠放协调、不承载数据，所以不算 store；层级取决于别的对话框什么时候打开，父组件给不出来。
 - `state:inject`：读宿主提供的传送目标与 `contained`、外层窗口的嵌套深度；向内容树提供嵌套深度与局部浮层层级。
-- `state:inject`（翻译端口）：读宿主注入的翻译端口（`useUiText()`，`TEXT_PORT_KEY`）取取消、确认、关闭按钮的缺省文案，无标题时的屏幕阅读器标题，语言跟着端口走，换语言不重新挂载；没有宿主注入时用 nb-ui 的缺省端口（`zh-CN`，自带目录 `@notnotype/nb-ui/locales`）。调用方显式传 `cancelLabel`、`confirmLabel`、`closeLabel` 时以属性为准，不读端口。这类读屏名称与空态文案每个调用方都要有，逐处传属性不现实，所以由组件自己经端口取。
+- `state:inject`（翻译端口）：读宿主注入的翻译端口（`useUiText()`，`TEXT_PORT_KEY`）取取消、关闭按钮的缺省文案与放弃确认的文案，无标题时的屏幕阅读器标题，语言跟着端口走，换语言不重新挂载；没有宿主注入时用 nb-ui 的缺省端口（`zh-CN`，自带目录 `@notnotype/nb-ui/locales`）。调用方显式传 `cancelLabel`、`confirmLabel`、`closeLabel` 时以属性为准，不读端口。这类读屏名称与空态文案每个调用方都要有，逐处传属性不现实，所以由组件自己经端口取。
 
 ## 上游边界
 

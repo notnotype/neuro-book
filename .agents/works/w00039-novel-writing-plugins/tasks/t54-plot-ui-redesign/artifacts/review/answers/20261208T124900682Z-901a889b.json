@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261208T124900682Z-901a889b",
+    "artifactVersion": 6,
+    "contentHash": "e90252ba8f6f6ebdfbe89969e3b4390c7f3fefcb4ed982212e674a3b2d418a45",
+    "submittedAt": "2026-12-08T12:49:00.682Z",
+    "submittedBy": {
+        "kind": "agent-transcribed"
+    },
+    "values": {
+        "r6-lanes-rows": [
+            "pov"
+        ]
+    },
+    "comments": {
+        "r6-lanes-rows": "开发者 2026-12-08 在会话里同意删掉按剧情线分行（一场挂两条线会出现两张），多视角只按视角分行；剧情线的顺序与因果改用穿线高亮。"
+    },
+    "note": null
+}

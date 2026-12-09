@@ -10,7 +10,7 @@
 
 import {PASSWORD} from "@notnotype/nb-site-identity-contract/constants";
 import type {SocialProvider} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, Dialog, Field, Input} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Field, Input} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useTemplateRef, watch} from "vue";
 
 import {useSite} from "../../context";
@@ -31,6 +31,9 @@ const starting = shallowRef(false);
 const form = useTemplateRef<HTMLFormElement>("form");
 const feedback = useFormFeedback<LinkField>(form, clock);
 const {statusSteady, fieldError} = feedback;
+
+/** 填了密码就算有没保存的改动；`ModalDialog` 据此在关闭前问一句。 */
+const dirty = computed(() => currentPassword.value !== "");
 
 const canSubmit = computed(() => currentPassword.value !== "" && !starting.value && !feedback.waiting.value);
 
@@ -63,12 +66,15 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：网页表单，官方站是给访客看的网页，表单居中挡页面；提交后要跳去上游，密码填在框里不能随点外面丢 -->
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="t('account.security.linkTitle', {provider: t(`account.security.provider.${props.provider}`)})"
         :status="statusSteady"
         :busy="starting"
+        :close-on-overlay="false"
+        :dirty="dirty"
         initial-focus="input"
         data-site-account-link-dialog
         @update:open="emit('update:open', $event)"
@@ -82,5 +88,5 @@ async function submit(): Promise<void> {
             <Button variant="secondary" :disabled="starting" @click="cancel">{{ t("account.cancel") }}</Button>
             <Button variant="primary" type="submit" form="account-link-form" :disabled="!canSubmit" :loading="starting">{{ t("account.security.linkContinue") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

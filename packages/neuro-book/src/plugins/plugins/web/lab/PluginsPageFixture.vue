@@ -4,6 +4,8 @@
  * 表并记进事件 tab；安装总是预览为首次安装 `example.new`（“pending”场景预览为升级、“downgrade”场景为降级、“blocked”场景
  * 为升级并列出重启后受阻的插件）。“restartable”“restart-unsupervised”“restart-work”三个场景摆出立即重启：可重启、没有托管者（没有按钮）、
  * 不带 force 的重启请求以 `work-running` 拒绝（确认后带 force 才通过）；重启成功后页面停在“正在重启”，Lab 里没有窗口替它重新加载。“write-failed”场景的写操作都以带出错字段的“清单无效”失败，“busy”场景的写操作永不结算。“problems”场景摆出显示名、说明、服务端与本窗口的问题。
+ * “fetching”场景的 `stage` 永不结算（安装框里点“获取”看取得中）；“confirm-github”“confirm-modified”“confirm-origin-changed”三个场景摆出确认框里 GitHub 来源、
+ * 本地改动与来源变了的提醒行；“has-update”“pinned”“check-failed”“update-all-paused”四个场景摆出检查更新的各种结果（“update-all-paused”点“全部更新”会在要确认的那个插件处暂停）。
  * 场景名带 `-english` 的是同一场景的英文界面。
  *
  * 页面的文字来自注入的翻译端口，而 Lab 窗口的端口跟着窗口的界面语言：这里另建一个宿主引擎、登记本插件的目录，语言跟着场景的
@@ -11,7 +13,7 @@
  */
 import {computed, watch} from "vue";
 
-import type {InstallPreview, PluginListEntry, PluginProblem, PluginsRegistry} from "nbook/plugins/plugins/shared/contracts";
+import type {InstallPreview, Origin, PluginListEntry, PluginProblem, PluginsRegistry} from "nbook/plugins/plugins/shared/contracts";
 import PluginsPage from "nbook/plugins/plugins/web/components/PluginsPage.vue";
 import type {FolderUploadClient} from "nbook/plugins/plugins/web/folder-upload";
 import {pluginsCatalogs} from "nbook/plugins/plugins/web/text";
@@ -27,6 +29,15 @@ const subject = useLabSubject<typeof PluginsPage>(() => props.input, []);
 const BUILTIN: PluginListEntry[] = ["nbook.commands", "nbook.editor", "nbook.explorer", "nbook.plugins", "nbook.settings", "nbook.workbench"]
     .map((id) => ({id, version: "0.1.0", source: "builtin", state: "enabled", pending: [], notLoaded: null, displayName: null, description: null, problems: []}));
 const third = (id: string, version: string, extra: Partial<PluginListEntry> = {}): PluginListEntry => ({id, version, source: "third-party", state: "enabled", pending: [], notLoaded: null, displayName: null, description: null, problems: [], ...extra});
+
+/** 检查更新场景里“上次检查”的时刻与各插件的检查结果。 */
+const CHECKED_AT = Date.UTC(2026, 11, 9, 9, 30);
+const github = (name: string, tag: string): Origin => ({kind: "github", repo: `example/${name}`, tag, sha256: "0".repeat(64)});
+const CONTRIBUTES = {serverCode: false, browserCode: true, agentTools: 0, views: 1, skills: 0, profiles: 0} as const;
+const updateInfo = (latest: string | null, extra: Partial<NonNullable<PluginListEntry["update"]>> = {}): NonNullable<PluginListEntry["update"]> => ({latest, newestIncompatible: null, checkedAt: CHECKED_AT, error: null, ...extra});
+/** 从 GitHub 装的第三方插件：有发布者、仓库地址与贡献摘要，详情里才有这些行。 */
+const fromGithub = (name: string, version: string, extra: Partial<PluginListEntry> = {}): PluginListEntry =>
+    third(`example.${name}`, version, {origin: github(name, `v${version}`), publisher: "example", repository: `https://github.com/example/${name}`, contributes: CONTRIBUTES, update: null, ...extra});
 
 /** “problems”场景里本窗口的问题：浏览器入口缺服务受阻。 */
 const WINDOW_PROBLEMS: ReadonlyArray<PluginProblem> = [{kind: "entry-blocked", plugin: "example.daily-goal", entry: "browser", location: "browser", reason: "missing-service", key: "example.daily-goal/progress"}];
@@ -81,14 +92,34 @@ const THIRD_PARTY: Readonly<Record<string, PluginListEntry[]>> = {
     "english": [third("example.hello", "1.0.0", {pending: [{kind: "upgrade", version: "1.10.0-beta.3"}]})],
     "write-failed": [third("example.hello", "1.0.0")],
     "busy": [third("example.hello", "1.0.0"), third("example.quiet", "2.1.0")],
+    "fetching": [fromGithub("hello", "1.0.0")],
+    "confirm-github": [fromGithub("hello", "1.0.0")],
+    "confirm-modified": [fromGithub("hello", "1.0.0")],
+    "confirm-origin-changed": [fromGithub("hello", "1.0.0")],
+    "has-update": [
+        fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")}),
+        fromGithub("notes-lite", "0.2.0", {update: updateInfo(null)}),
+        fromGithub("reader", "2.0.0", {update: updateInfo(null, {newestIncompatible: "3.0.0"})}),
+        third("example.local", "0.1.0", {origin: {kind: "local", path: "/work/local/dist", file: false}}),
+    ],
+    "pinned": [fromGithub("hello", "1.0.0", {pinned: true}), fromGithub("notes-lite", "0.2.0", {update: updateInfo(null)})],
+    "check-failed": [
+        fromGithub("hello", "1.0.0", {update: updateInfo(null, {error: {code: "source-unreachable", detail: "连不上 github.com"}})}),
+        fromGithub("notes-lite", "0.2.0", {update: updateInfo(null)}),
+    ],
+    "update-all-paused": [
+        fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")}),
+        fromGithub("modified", "1.0.0", {update: updateInfo("1.1.0")}),
+        fromGithub("notes-lite", "0.2.0", {update: updateInfo("0.3.0")}),
+    ],
 };
 
-/** 预览里与来源、已装版本比较有关的字段：Lab 里都是“没有可提醒的事”；确认框的提醒画法随设计评审（w00038 t03 切片 7）。 */
+/** 预览里与来源、已装版本比较有关的字段：缺省都是“没有可提醒的事”；确认框的提醒场景在下面的 `PREVIEW` 里各改一两项。 */
 const PREVIEW_FACTS = {
     publisher: "example",
     displayName: null,
     repository: null,
-    contributes: {serverCode: false, browserCode: true, agentTools: 0, views: 1, skills: 0, profiles: 0},
+    contributes: CONTRIBUTES,
     origin: {kind: "local", path: "/work/hello/dist", file: false},
     originFrom: {kind: "local", path: "/work/hello/dist", file: false},
     modified: false,
@@ -99,6 +130,21 @@ const PREVIEW_FACTS = {
 const PREVIEW: Readonly<Record<string, InstallPreview>> = {
     pending: {...PREVIEW_FACTS, id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", blocked: [], unchecked: []},
     downgrade: {...PREVIEW_FACTS, id: "example.hello", version: "0.9.0", installed: "1.0.0", relation: "downgrade", blocked: [], unchecked: []},
+    "confirm-github": {
+        ...PREVIEW_FACTS, id: "example.new", version: "1.0.0", installed: null, relation: "install", blocked: [], unchecked: [],
+        repository: "https://github.com/example/new", contributes: {...CONTRIBUTES, serverCode: true, agentTools: 2},
+        origin: github("new", "v1.0.0"), originFrom: null,
+    },
+    "confirm-modified": {
+        ...PREVIEW_FACTS, id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", blocked: [], unchecked: [],
+        repository: "https://github.com/example/hello", origin: github("hello", "v1.1.0"), originFrom: github("hello", "v1.0.0"),
+        modified: true, addedContributions: {serverCode: true, agentTools: 1}, contributes: {...CONTRIBUTES, serverCode: true, agentTools: 1},
+    },
+    "confirm-origin-changed": {
+        ...PREVIEW_FACTS, id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", blocked: [], unchecked: [],
+        repository: "https://github.com/other/hello", origin: {kind: "github", repo: "other/hello", tag: "v1.1.0", sha256: "1".repeat(64)}, originFrom: github("hello", "v1.0.0"),
+        repositoryChanged: true,
+    },
     blocked: {
         ...PREVIEW_FACTS,
         id: "example.tts",
@@ -119,6 +165,22 @@ const set = (item: PluginListEntry): PluginListEntry => {
     return item;
 };
 const find = (id: string): PluginListEntry => plugins.find((plugin) => plugin.id === id)!;
+/**
+ * 一键更新（`stageUpdate`）暂存的上传 id 是 `staged:<插件 id>`，预览为升级到检查结果里的最新版；“update-all-paused”场景里
+ * `example.modified` 的已装目录被改过，预览带本地改动提醒，一键更新在它这里暂停。
+ */
+const updatePreview = (id: string): InstallPreview => {
+    const entry = find(id);
+    const name = id.replace(/^example\./u, "");
+    const version = entry.update?.latest ?? entry.version;
+    return {
+        ...PREVIEW_FACTS, id, version, installed: entry.version, relation: "upgrade", blocked: [], unchecked: [],
+        repository: `https://github.com/example/${name}`, origin: github(name, `v${version}`), originFrom: entry.origin ?? null,
+        modified: id === "example.modified",
+    };
+};
+const DEFAULT_PREVIEW: InstallPreview = {...PREVIEW_FACTS, id: "example.new", version: "1.0.0", installed: null, relation: "install", blocked: [], unchecked: []};
+const previewOf = (upload: string | undefined): InstallPreview => (upload?.startsWith("staged:") && upload !== "staged:new" ? updatePreview(upload.slice("staged:".length)) : PREVIEW[base] ?? DEFAULT_PREVIEW);
 /** 本窗口的问题只在“problems”场景里有；变化通知不会来。 */
 const windowPlugins = base === "problems" ? {problems: () => WINDOW_PROBLEMS, onChange: () => () => undefined} : null;
 
@@ -146,15 +208,39 @@ const registry: PluginsRegistry = {
         // “loading”场景的读取永不结算，摆出加载指示；“failed”场景读不了登记表。
         if (props.scene === "loading") return never();
         if (props.scene === "failed") return Promise.resolve({ok: false as const, code: "registry-failed" as const, detail: {detail: "插件登记表不是合法 JSON"}});
-        return Promise.resolve({ok: true as const, value: {checkedAt: null, safeMode: props.scene === "safe-mode", restart: props.scene === "safe-mode" ? {available: false, reason: "safe-mode" as const} : base === "restart-unsupervised" ? {available: false, reason: "not-supervised" as const} : {available: true}, plugins}});
+        return Promise.resolve({ok: true as const, value: {checkedAt: plugins.some((entry) => entry.update !== undefined && entry.update !== null) ? CHECKED_AT : null, safeMode: props.scene === "safe-mode", restart: props.scene === "safe-mode" ? {available: false, reason: "safe-mode" as const} : base === "restart-unsupervised" ? {available: false, reason: "not-supervised" as const} : {available: true}, plugins}});
+    },
+    stage: async ({source}: {source: string}) => {
+        record("stage", {source});
+        if (base === "fetching") return never();
+        if (base === "confirm-github") return {ok: true as const, value: {upload: "staged:new", origin: github("new", "v1.0.0")}};
+        return {ok: true as const, value: {path: source, origin: {kind: "local" as const, path: source, file: false}}};
     },
     inspect: async ({path, upload}: {path?: string; upload?: string}) => {
         record("inspect", {path, upload});
-        return {ok: true as const, value: PREVIEW[base] ?? {id: "example.new", version: "1.0.0", installed: null, relation: "install" as const, blocked: [], unchecked: []}};
+        return {ok: true as const, value: previewOf(upload)};
     },
     install: async ({path, upload}: {path?: string; upload?: string}) => {
         record("install", {path, upload});
-        return failing() ?? {ok: true as const, value: {plugin: set(third("example.new", "1.0.0", {pending: [{kind: "install"}]}))}};
+        const failed = failing();
+        if (failed) return failed;
+        const preview = previewOf(upload);
+        const installed = plugins.find((plugin) => plugin.id === preview.id);
+        // 已装的插件按预览的版本排升级，来源变了或装了新版本，上次的检查结果就作废（与服务端的 `update: null` 一致）。
+        return {ok: true as const, value: {plugin: set(installed ? {...installed, pending: [{kind: "upgrade" as const, version: preview.version}], update: null} : third(preview.id, preview.version, {pending: [{kind: "install"}]}))}};
+    },
+    checkUpdates: async () => {
+        record("checkUpdates", {});
+        return {ok: true as const, value: {checkedAt: CHECKED_AT, throttled: false}};
+    },
+    stageUpdate: async ({id}: {id: string}) => {
+        record("stageUpdate", {id});
+        const latest = find(id).update?.latest ?? null;
+        return {ok: true as const, value: latest === null ? {upToDate: true} : {upToDate: false, upload: `staged:${id}`, origin: github(id.replace(/^example\./u, ""), `v${latest}`)}};
+    },
+    setPinned: async ({id, pinned}: {id: string; pinned: boolean}) => {
+        record("setPinned", {id, pinned});
+        return failingManage() ?? {ok: true as const, value: {plugin: set({...find(id), pinned, ...(pinned ? {update: null} : {})})}};
     },
     enable: async ({id}: {id: string}) => {
         record("enable", {id});

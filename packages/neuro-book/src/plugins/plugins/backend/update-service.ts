@@ -3,6 +3,7 @@
  * 与插件页的手动检查都经这里，所以：
  * - 同一时刻只有一次检查：进行中再请求，得到的是同一次检查的结果，不会并发两次；
  * - 手动检查两次之间至少隔一分钟，间隔内不联网，交回上次的结果（`throttled`）；自动检查不受这条限制，也不占手动的间隔；
+ *   固定或取消固定会改变哪些插件要查，所以这之后的下一次手动检查不受间隔限制（`releaseManualInterval`，plugin-sources 输出 17）；
  * - `stop()` 中止进行中的检查并等它结束（服务端停止不等检查自然完成）；之后的检查不再联网，交回上次的结果；
  * - 调用方给的 `signal` 同样中止这一次检查：自动检查的调度器停止时靠它，不必等 `stop()` 先被调用。进行中的检查被后来的请求
  *   共用，所以它被中止时，共用它的请求拿到的也是中止后的结果。
@@ -32,6 +33,8 @@ export interface CheckOutcome {
 
 export interface UpdateService {
     check(kind: "auto" | "manual", signal?: AbortSignal): Promise<CheckOutcome>;
+    /** 固定状态变了：下一次手动检查放行，不等满一分钟。只放行一次，那次检查开始后间隔照常计。 */
+    releaseManualInterval(): void;
     stop(): Promise<void>;
 }
 
@@ -61,6 +64,7 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
             await inflight;
             return {checkedAt: options.store.checkedAt(), throttled: false};
         },
+        releaseManualInterval: () => void (lastManualAt = null),
         stop: async () => {
             abort.abort();
             await inflight?.catch(() => undefined);

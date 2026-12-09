@@ -103,18 +103,30 @@ describe("PendingView", () => {
 });
 
 describe("BreakExclusiveDialog", () => {
-    it("写明是谁，“强行解除”发 confirm；解除中两个按钮都不可用；失败写原因", async () => {
-        const wrapper = mount(BreakExclusiveDialog, {props: {open: true, holder: "第 3 章记账"}, global, attachTo: document.body});
-        const dialog = (): HTMLElement => document.body.querySelector<HTMLElement>("[role='dialog']")!;
+    it("写明是谁，“强行解除”调 run；解除中两个按钮都不可用；失败写原因，可以再试，成功关闭", async () => {
+        let release: (result: string | null) => void = () => undefined;
+        const calls: number[] = [];
+        const run = (): Promise<string | null> => {
+            calls.push(calls.length);
+            return new Promise((resolve) => {
+                release = resolve;
+            });
+        };
+        const wrapper = mount(BreakExclusiveDialog, {props: {open: true, holder: "第 3 章记账", run, "onUpdate:open": (open: boolean) => void wrapper.setProps({open})}, global, attachTo: document.body});
+        const dialog = (): HTMLElement => document.body.querySelector<HTMLElement>("[role='alertdialog']")!;
         const button = (label: string): HTMLButtonElement => [...dialog().querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === label)!;
         await waitUntil("对话框", () => document.body.querySelector("[data-break-exclusive-dialog]") !== null);
         expect(dialog().textContent).toContain("强行解除“第 3 章记账”的独占写入？");
         button("强行解除").click();
-        expect(wrapper.emitted("confirm")).toEqual([[]]);
-        await wrapper.setProps({saving: true});
-        expect([button("取消").disabled, button("强行解除").disabled]).toEqual([true, true]);
-        await wrapper.setProps({saving: false, error: "世界已断开"});
-        expect(dialog().querySelector("[role='alert']")?.textContent).toBe("世界已断开");
+        await waitUntil("解除中", () => button("取消").disabled && button("强行解除").disabled);
+        expect(calls).toEqual([0]);
+        release("世界已断开");
+        await waitUntil("写出原因", () => dialog().querySelector("[role='alert']")?.textContent?.includes("世界已断开") === true);
+        expect([button("取消").disabled, button("强行解除").disabled]).toEqual([false, false]);
+        button("强行解除").click();
+        await waitUntil("再试", () => calls.length === 2);
+        release(null);
+        await waitUntil("关闭", () => document.body.querySelector("[role='alertdialog']") === null);
         wrapper.unmount();
     });
 });

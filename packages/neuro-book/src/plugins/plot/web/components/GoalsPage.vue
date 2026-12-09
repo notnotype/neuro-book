@@ -8,7 +8,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {EntryOp} from "@notnotype/nb-canon/schema";
-import {Button, Dialog, Field, Input, Popover, Select, Switch} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, Field, Input, Popover, Select, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -168,7 +168,7 @@ const saveEditGoal = async (): Promise<void> => {
     }
 };
 
-/* ---------- 新建目标对话框 ---------- */
+/* ---------- 新建目标窗口 ---------- */
 const createOpen = shallowRef(false);
 const createSaving = shallowRef(false);
 const createError = shallowRef("");
@@ -177,10 +177,21 @@ const createName = shallowRef("");
 const createWeight = shallowRef<"major" | "minor">("major");
 const createLayer = shallowRef<"want" | "need">("want");
 const createWhy = shallowRef("");
+const createHolderInitial = shallowRef("");
+const createWindow = shallowRef<{raise: () => void} | null>(null);
 const holderCandidates = shallowRef<readonly {readonly id: string; readonly name: string}[]>([]);
+
+/** 与打开时的初值比较：改过任一项就算有没保存的改动，关窗先问“放弃没保存的修改？”。 */
+const createDirty = computed(
+    () => createName.value !== "" || createWhy.value !== "" || createWeight.value !== "major" || createLayer.value !== "want" || createHolder.value !== createHolderInitial.value,
+);
 
 const openCreate = async (): Promise<void> => {
     if (!canWrite.value) return;
+    if (createOpen.value) {
+        createWindow.value?.raise();
+        return;
+    }
     createName.value = "";
     createWeight.value = "major";
     createLayer.value = "want";
@@ -196,6 +207,7 @@ const openCreate = async (): Promise<void> => {
     if (res.ok) {
         holderCandidates.value = res.value.items.map((item) => ({id: item.id, name: item.name}));
         createHolder.value = holder.value ?? holderCandidates.value[0]?.id ?? "";
+        createHolderInitial.value = createHolder.value;
     }
 };
 const holderSelectOptions = computed(() => holderCandidates.value.map((c) => ({value: c.id, label: c.name})));
@@ -327,7 +339,7 @@ const submitCreate = async (): Promise<void> => {
             </div>
         </Popover>
 
-        <Dialog :open="createOpen" size="md" :title="text('charGoals.createTitle')" :busy="createSaving" :close-on-request="!createSaving" @update:open="(v: boolean) => (createOpen = v)">
+        <FloatingWindow ref="createWindow" :open="createOpen" size="md" :title="text('charGoals.createTitle')" :busy="createSaving" :dirty="createDirty" @update:open="(v: boolean) => (createOpen = v)">
             <div class="flex flex-col gap-3 text-[length:var(--text-sm)]" data-goals-create-dialog>
                 <Field :label="text('goals.holderSelectLabel')">
                     <Select size="sm" :disabled="createSaving" :options="holderSelectOptions" :model-value="createHolder" data-goals-create-holder @update:model-value="(v: string) => (createHolder = v)" />
@@ -352,6 +364,6 @@ const submitCreate = async (): Promise<void> => {
                 <Button variant="ghost" :disabled="createSaving" @click="cancel()">{{ text("charGoals.cancel") }}</Button>
                 <Button :disabled="createSaving || createHolder === ''" data-goals-create-submit @click="submitCreate">{{ text("charGoals.save") }}</Button>
             </template>
-        </Dialog>
+        </FloatingWindow>
     </div>
 </template>

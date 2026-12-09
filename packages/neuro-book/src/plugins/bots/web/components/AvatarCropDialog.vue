@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** “调整头像”对话框（同名 .md）：方形取景区、圆形取景框，拖动与方向键平移、滑块缩放；几何在 `avatar-crop.ts`。 */
-import {Dialog, Slider} from "@notnotype/nb-ui/components";
+import {ModalDialog, Slider} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, watch} from "vue";
 
 import {CROP_STAGE, CROP_VIEWFINDER, AVATAR_ZOOM_MAX, AVATAR_ZOOM_MIN, displayedSize, initialView, panBy, zoomTo} from "../avatar-crop";
@@ -82,10 +82,13 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：阻断，换头像裁完才能回到设置页，取景拖到一半不该被点外面丢掉。取消与 Esc 本来就是放弃取景（bots.md 输出 16），所以不再问一次：dirty 写 false -->
+    <ModalDialog
         :open="open"
         size="sm"
         :title="t('crop.title')"
+        :close-on-overlay="false"
+        :dirty="false"
         show-cancel
         :confirm-label="t('crop.use')"
         initial-focus="[data-avatar-crop-stage]"
@@ -117,7 +120,7 @@ function onKeydown(event: KeyboardEvent): void {
                 <span class="i-lucide-zoom-in" aria-hidden="true" />
             </div>
         </div>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

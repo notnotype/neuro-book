@@ -109,7 +109,7 @@ test("编辑中关窗（自动保存关着）：接下、盖层、编辑器询�
     await expect(tab(page, "a46.md")).toHaveCount(1);
     await expect(page.locator("[data-editor-close-dialog]")).toHaveCount(0);
     expect(await disk("notes/a46.md")).toBe("甲\n");
-    // 正文被盖住：它所在的位置最上面是遮罩，点下去到不了正文（点遮罩等于取消询问，见下面的 Escape）。
+    // 正文被盖住：它所在的位置最上面是遮罩，点下去到不了正文（点遮罩不关询问，关它只有取消与 Escape）。
     const box = await prose(page).boundingBox();
     if (box === null) throw new Error("正文没有位置");
     expect(await page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest("[data-editor-prose]") === null, {x: box.x + box.width / 2, y: box.y + 10})).toBe(true);
@@ -126,8 +126,9 @@ test("编辑中关窗（自动保存关着）：接下、盖层、编辑器询�
     // 存不了：全部保存之后换成失败说明，知道了之后不关。
     await chmod(join(projectDir, "notes"), 0o555);
     await shell(page, {type: "close-query", generation: 2, reason: "window"});
-    await page.locator("[data-editor-window-close-save]").click();
-    await expect(windowDialog(page)).toContainText("没能保存");
+    await page.locator("[data-editor-window-close-dialog] [data-alert-confirm]").click();
+    // 询问框退场时失败说明已经在进场，两个框都带这个标记：认文字。
+    await expect(windowDialog(page).filter({hasText: "没能保存"})).toBeVisible();
     await page.locator("[data-editor-window-close-cancel]").click();
     await expect.poll(async () => (await answers(page)).at(-1)).toEqual({type: "close-answer", generation: 2, answer: "deny"});
     expect(await disk("notes/a46.md")).toBe("甲\n");
@@ -135,7 +136,7 @@ test("编辑中关窗（自动保存关着）：接下、盖层、编辑器询�
     // 恢复后全部保存：存好才同意，层留着等窗口关掉。
     await chmod(join(projectDir, "notes"), 0o755);
     await shell(page, {type: "close-query", generation: 3, reason: "window"});
-    await page.locator("[data-editor-window-close-save]").click();
+    await page.locator("[data-editor-window-close-dialog] [data-alert-confirm]").click();
     await expect.poll(async () => (await answers(page)).at(-1)).toEqual({type: "close-answer", generation: 3, answer: "allow"});
     expect(await disk("notes/a46.md")).toBe("甲一二\n");
     await expect(layer(page)).toBeVisible();

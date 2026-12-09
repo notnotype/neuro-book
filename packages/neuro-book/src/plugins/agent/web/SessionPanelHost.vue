@@ -2,11 +2,11 @@
 /**
  * 把会话面板接到数据（`session-list.ts`）与这个位置的宿主；下拉和左栏视图放的都是它，面板动作（选 Profile、改名小窗、刷新）只写在这里。
  */
-import {computed, onBeforeUnmount, onMounted, ref} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref} from "vue";
 
 import {AgentSessionPanel} from "@notnotype/nb-agent-ui/vue";
 import type {AgentViewAction} from "@notnotype/nb-agent-ui";
-import {Button, Dialog, Input} from "@notnotype/nb-ui/components";
+import {Button, Input, Popover} from "@notnotype/nb-ui/components";
 
 import type {SessionHost} from "./session-host";
 import type {SessionListStore} from "./session-list";
@@ -25,6 +25,16 @@ const emit = defineEmits<{opened: []}>();
 const scope = computed(() => (props.store.canScope ? {value: props.store.scope.value} : null));
 const renaming = ref<{sessionId: string; title: string} | null>(null);
 const renameOpen = ref(false);
+/** 改名小浮层贴在被改名的那一行上；打开时定下，浮层开着时列表重画也不换。 */
+const renameAnchor = ref<HTMLElement | null>(null);
+const panel = ref<{$el: unknown} | null>(null);
+
+/** 找被改名的那一行（打开会话的按钮带 `data-session`，见 AgentSessionPanel.md）；找不到（行已不在列表里）就贴在整个面板上。 */
+function rowOf(sessionId: string): HTMLElement | null {
+    const root = panel.value?.$el;
+    if (!(root instanceof HTMLElement)) return null;
+    return [...root.querySelectorAll<HTMLElement>("[data-session]")].find((row) => row.dataset.session === sessionId) ?? root;
+}
 
 let timer: ReturnType<typeof setInterval> | null = null;
 onMounted(() => {
@@ -39,7 +49,8 @@ onBeforeUnmount(() => {
 async function onAction(action: AgentViewAction): Promise<void> {
     if (action.type === "session.rename") {
         renaming.value = {sessionId: action.sessionId, title: action.title};
-        renameOpen.value = true;
+        renameAnchor.value = rowOf(action.sessionId);
+        renameOpen.value = renameAnchor.value !== null;
         return;
     }
     if (action.type === "session.create" && action.profileKey === undefined) {
@@ -54,17 +65,22 @@ async function onAction(action: AgentViewAction): Promise<void> {
     else if (action.type === "session.archive" || action.type === "session.restore") void props.store.refresh();
 }
 
-function confirmRename(): void {
+async function confirmRename(): Promise<void> {
     const current = renaming.value;
     renameOpen.value = false;
     if (current === null || current.title.trim() === "") return;
     props.host.act({type: "session.rename", sessionId: current.sessionId, title: current.title.trim()});
-    void props.store.refresh();
+    await props.store.refresh();
+    // 改名算一次活动，列表按最近活动重排：这一行被挪走时焦点掉到 body，还给它（浮层还开着、焦点还在浮层里时不动）。
+    await nextTick();
+    const active = document.activeElement;
+    if (active === null || active === document.body) rowOf(current.sessionId)?.focus({preventScroll: true});
 }
 </script>
 
 <template>
     <AgentSessionPanel
+        ref="panel"
         :items="props.store.items.value"
         :selected-id="props.host.sessionId.value"
         :now="props.store.now.value"
@@ -82,11 +98,13 @@ function confirmRename(): void {
         @update:show-archived="props.store.setShowArchived($event)"
         @toggle-profile="props.store.toggleProfile($event)"
     />
-    <Dialog v-model:open="renameOpen" :title="props.labels.renameTitle" size="sm">
-        <Input v-if="renaming !== null" v-model="renaming.title" data-session-rename-input @keydown.enter="confirmRename" />
-        <template #footer>
-            <Button size="sm" variant="subtle" @click="renameOpen = false">{{ props.labels.cancel }}</Button>
-            <Button size="sm" variant="primary" data-session-rename-confirm @click="confirmRename">{{ props.labels.rename }}</Button>
-        </template>
-    </Dialog>
+    <Popover v-model:open="renameOpen" :anchor="renameAnchor" side="bottom" align="start" :label="props.labels.renameTitle" content-class="w-72">
+        <div v-if="renaming !== null" class="flex flex-col gap-2" data-session-rename>
+            <Input v-model="renaming.title" size="sm" :aria-label="props.labels.renameTitle" data-session-rename-input @keydown.enter="confirmRename" />
+            <div class="flex items-center justify-end gap-1.5">
+                <Button size="sm" variant="subtle" @click="renameOpen = false">{{ props.labels.cancel }}</Button>
+                <Button size="sm" variant="primary" data-session-rename-confirm @click="confirmRename">{{ props.labels.rename }}</Button>
+            </div>
+        </div>
+    </Popover>
 </template>

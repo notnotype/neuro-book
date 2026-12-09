@@ -6,7 +6,7 @@
  * 单根：宿主的 class、style、`data-*` 与 `@pointerdown`（窗口拖动）落到外框 `<section>` 上；reka 的 `DialogContent
  * as-child` 也把角色与标题关联挂在它上面。窗口的缩放手柄从 `edges` 插槽放进来。
  */
-import {onBeforeUnmount, ref, watch} from "vue";
+import {computed, onBeforeUnmount, ref, useSlots, watch} from "vue";
 import type {HTMLAttributes} from "vue";
 import {DialogTitle} from "reka-ui";
 
@@ -27,7 +27,8 @@ const props = defineProps<{
     showFooter: boolean;
     showCancel: boolean;
     cancelText: string;
-    confirmText: string;
+    /** 默认页脚的确认按钮写什么；不给就没有确认按钮（缺省不画一颗叫“确认”的按钮，见 ui-development-spec 第 8 节）。 */
+    confirmText?: string;
     busy: boolean;
     status: string;
     headerClass?: string;
@@ -48,6 +49,9 @@ const body = ref<HTMLElement | null>(null);
 defineExpose({panel});
 
 const fillsRow = (): boolean => footerFillsRow(props.size);
+const slots = useSlots();
+/** 页脚里有东西才画：宿主的页脚插槽、取消按钮或有名字的确认按钮，三样都没有时不留一条空页脚。 */
+const hasFooter = computed(() => props.showFooter && (slots.footer !== undefined || props.showCancel || props.confirmText !== undefined));
 
 /*
  * 正文是滚动容器，会裁掉贴边控件的外扩光环（焦点环、色块的选中环）。四边留一圈给光环，再用等量负外边距抵掉，
@@ -140,7 +144,7 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
             <slot />
         </div>
         <footer
-            v-if="props.showFooter"
+            v-if="hasFooter"
             class="nb-ui-dialog-footer"
             :class="fillsRow() ? '' : 'justify-end'"
             :style="{boxShadow: scrollableBelow ? '0 -1px 0 var(--divider)' : 'none'}"
@@ -165,7 +169,7 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
             </p>
             <slot name="footer" :confirm="() => emit('confirm')" :cancel="() => emit('request-close', 'cancel')">
                 <Button v-if="props.showCancel" variant="secondary" :class="fillsRow() ? 'flex-1' : ''" :disabled="props.busy" @click="emit('request-close', 'cancel')">{{ props.cancelText }}</Button>
-                <Button variant="primary" :class="fillsRow() ? 'flex-1' : ''" :disabled="props.busy" @click="emit('confirm')">{{ props.confirmText }}</Button>
+                <Button v-if="props.confirmText !== undefined" variant="primary" :class="fillsRow() ? 'flex-1' : ''" :disabled="props.busy" @click="emit('confirm')">{{ props.confirmText }}</Button>
             </slot>
         </footer>
         <slot name="edges" />

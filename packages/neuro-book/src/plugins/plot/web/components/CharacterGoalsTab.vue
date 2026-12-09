@@ -7,7 +7,7 @@
 import {computed, shallowRef} from "vue";
 
 import type {EntryOp} from "@notnotype/nb-canon/schema";
-import {AlertDialog, Badge, Button, Dialog, DropdownMenu, Field, IconButton, Input, Select, Switch} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, FloatingWindow, DropdownMenu, Field, IconButton, Input, Select, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
@@ -92,9 +92,27 @@ const dialogOpen = shallowRef(false);
 const draft = shallowRef<GoalDraft | null>(null);
 const saving = shallowRef(false);
 const formError = shallowRef("");
+const goalWindow = shallowRef<{raise: () => void; confirmDiscard: () => Promise<boolean>} | null>(null);
 
-const openCreate = (): void => {
-    if (!canWrite.value) return;
+/** 草稿与打开时的原值逐项比较：有差别才算有没保存的改动，关窗时先问“放弃没保存的修改？”。 */
+const draftDirty = computed(() => {
+    const d = draft.value;
+    return d !== null && (d.name !== d.originalName || d.status !== d.originalStatus || d.weight !== d.originalWeight || d.layer !== d.originalLayer || d.why !== d.originalWhy);
+});
+
+/**
+ * 窗口已开着时的再次打开（只用一个窗口编辑几个目标，FloatingWindow.md 的“一个对象一个窗口”）：先把窗口提到最上；
+ * 同一个目标不换内容；换成别的目标前，草稿有改动就先问“放弃没保存的修改？”，答“不换”就留着。
+ */
+const mayReplace = async (id: string | null): Promise<boolean> => {
+    if (!dialogOpen.value || draft.value === null) return true;
+    goalWindow.value?.raise();
+    if (draft.value.id === id) return false;
+    return (await goalWindow.value?.confirmDiscard()) ?? true;
+};
+
+const openCreate = async (): Promise<void> => {
+    if (!canWrite.value || !(await mayReplace(null))) return;
     formError.value = "";
     draft.value = {
         id: null,
@@ -113,8 +131,8 @@ const openCreate = (): void => {
     dialogOpen.value = true;
 };
 
-const openEdit = (goal: AuthorGoal): void => {
-    if (!canWrite.value) return;
+const openEdit = async (goal: AuthorGoal): Promise<void> => {
+    if (!canWrite.value || !(await mayReplace(goal.id))) return;
     formError.value = "";
     const status: GoalStatus = goal.状态 !== null && goal.状态 in STATUS_KEYS ? (goal.状态 as GoalStatus) : "active";
     const weight: "major" | "minor" = goal.轻重 === "minor" ? "minor" : "major";
@@ -228,7 +246,7 @@ const quickStatus = async (goal: AuthorGoal, next: GoalStatus): Promise<void> =>
 const deleting = shallowRef<AuthorGoal | null>(null);
 const deleteOpen = computed({
     get: () => deleting.value !== null,
-    set: (value: boolean) => { if (!value && !saving.value) deleting.value = null; },
+    set: (value: boolean) => { if (!value) deleting.value = null; },
 });
 const deleteDescription = computed(() => {
     const target = deleting.value;
@@ -239,11 +257,11 @@ const deleteDescription = computed(() => {
     return port.t(text("charGoals.deleteWithConflicts", {name: target.name, count: conflicts.length, conflicts: listText}));
 });
 
-const confirmDelete = async (): Promise<void> => {
+/** AlertDialog 的 run：成功 resolve null，失败把原因交回写在框里；确认框里没有 formError 的位置。 */
+const confirmDelete = async (): Promise<string | null> => {
     const target = deleting.value;
-    if (target === null || saving.value) return;
+    if (target === null || saving.value) return null;
     saving.value = true;
-    formError.value = "";
     try {
         const res = await props.reads.write("editEntries", {
             input: {
@@ -257,11 +275,8 @@ const confirmDelete = async (): Promise<void> => {
                 ops: [{op: "delete", entry: target.id}],
             },
         });
-        if (!res.ok) {
-            formError.value = typeof res.failure.detail === "string" ? res.failure.detail : res.failure.code;
-            return;
-        }
-        deleting.value = null;
+        if (!res.ok) return typeof res.failure.detail === "string" ? res.failure.detail : res.failure.code;
+        return null;
     } finally {
         saving.value = false;
     }
@@ -282,7 +297,7 @@ const rowMenu = (goal: AuthorGoal) => {
 };
 
 const onRowAction = (goal: AuthorGoal, action: string): void => {
-    if (action === "edit") openEdit(goal);
+    if (action === "edit") void openEdit(goal);
     else if (action === "open") props.context.open({kind: "entry", id: goal.id});
     else if (action === "delete") deleting.value = goal;
     else if (action.startsWith("status:")) void quickStatus(goal, action.slice("status:".length) as GoalStatus);
@@ -293,7 +308,7 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
     <div class="flex flex-col gap-4 text-[length:var(--text-sm)]" data-character-goals-tab>
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-3">
-                <Button size="sm" variant="secondary" :disabled="!canWrite" :title="blockedReason || undefined" data-char-goal-add @click="openCreate">
+                <Button size="sm" variant="secondary" :disabled="!canWrite" :title="blockedReason || undefined" data-char-goal-add @click="void openCreate()">
                     <span class="i-lucide-plus size-3.5" aria-hidden="true" />
                     {{ text("charGoals.add") }}
                 </Button>
@@ -316,7 +331,7 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
                 <li v-for="goal in goals" :key="goal.id" class="flex flex-col gap-1 py-2.5" :data-char-goal="goal.id">
                     <div class="flex items-center gap-2">
                         <Badge size="sm" :tone="statusTone(goal.状态)" class="shrink-0">{{ statusLabel(goal.状态) }}</Badge>
-                        <button type="button" class="min-w-0 truncate text-left font-medium text-[var(--text-main)] hover:underline nb-ui-focus-ring" @click="canWrite ? openEdit(goal) : props.context.open({kind: 'entry', id: goal.id})">{{ goal.name }}</button>
+                        <button type="button" class="min-w-0 truncate text-left font-medium text-[var(--text-main)] hover:underline nb-ui-focus-ring" @click="canWrite ? void openEdit(goal) : props.context.open({kind: 'entry', id: goal.id})">{{ goal.name }}</button>
                         <Badge v-if="goal.隐秘 !== null" size="sm" tone="neutral" class="shrink-0">{{ text("goals.hidden") }}</Badge>
                         <span v-if="goal.轻重 === 'minor'" class="shrink-0 text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("charGoals.weight.minor") }}</span>
                         <span v-if="goal.层次 === 'need'" class="shrink-0 text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("charGoals.layer.need") }}</span>
@@ -341,15 +356,16 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
             </ul>
         </template>
 
-        <Dialog
+        <FloatingWindow
             v-if="draft !== null"
+            ref="goalWindow"
             :open="dialogOpen"
             size="sm"
             :title="text(draft.id === null ? 'charGoals.createTitle' : 'charGoals.editTitle')"
             show-cancel
             :confirm-label="text('charGoals.save')"
             :busy="saving"
-            :close-on-request="!saving"
+            :dirty="draftDirty"
             data-char-goal-dialog
             @update:open="(value: boolean) => (dialogOpen = value)"
             @confirm="saveGoal"
@@ -374,7 +390,7 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
                 </Field>
                 <p v-if="formError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ formError }}</p>
             </div>
-        </Dialog>
+        </FloatingWindow>
 
         <AlertDialog
             v-model:open="deleteOpen"
@@ -382,8 +398,8 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
             :description="deleteDescription"
             :confirm-label="text('charGoals.deleteConfirm')"
             :cancel-label="text('charGoals.cancel')"
+            :run="confirmDelete"
             data-char-goal-delete-dialog
-            @confirm="confirmDelete"
         />
     </div>
 </template>

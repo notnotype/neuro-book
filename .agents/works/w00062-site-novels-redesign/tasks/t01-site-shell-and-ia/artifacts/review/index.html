@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 2 轮：切页横移的力度、账号站外壳</title>
+<title>第 6 轮：账号站内容区对齐</title>
 <style>
-:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
 main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
@@ -13,101 +13,50 @@ h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
 h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
 section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .rec { margin: 0 0 16px; color: var(--rec); }
-.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.cands.stack { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 640px) { .cands { grid-template-columns: minmax(0, 1fr); } }
-.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.cand h3 { margin: 0 0 8px; font-size: 16px; }
-.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figure { margin: 0 0 16px; }
+figcaption { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
 .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.gallery figure { margin: 0; }
-.gallery figcaption { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+@media (max-width: 640px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
 a.lab { font-size: 14px; color: var(--accent); }
-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-th { color: var(--muted); font-weight: 600; }
+ul.points { margin: 0 0 16px; padding-left: 1.2em; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
-<h1>第 2 轮：切页横移的力度、账号站外壳</h1>
-
-<section data-nbdev-question="slide-strength" data-nbdev-type="single" data-nbdev-recommend="slide-short">
-  <h2>切页横移用短距交叠，还是整页推入？</h2>
-  <p class="rec"><strong>推荐 A 短距交叠：首页与分类、用户中心各分节这类同级切换很频繁，整页推入每次都要横穿 1400 多像素、近半秒。</strong></p>
-  <div class="cands stack">
-    <div class="cand" data-nbdev-option="slide-short" data-nbdev-label="A 短距交叠">
-      <h3>A 短距交叠：新页从 40 像素外移入，0.32 秒，旧页同时淡出</h3>
-      <img src="r2/motion-short.webp" alt="首页进详情，慢放 8 倍的三帧">
-      <p>慢放 8 倍，从左到右是总时长的 10%、25%、50%。</p>
-      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r2-home&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a>
-    </div>
-    <div class="cand" data-nbdev-option="slide-full" data-nbdev-label="B 整页推入">
-      <h3>B 整页推入：新页从内容区右缘整页推入，0.47 秒，旧页退出三分之一并变暗</h3>
-      <img src="r2/motion-full.webp" alt="首页进详情，慢放 8 倍的三帧">
-      <p>慢放 8 倍，取帧同上。</p>
-      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r2-home-full&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a>
-    </div>
-  </div>
-  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r2-motion-slow&amp;vp=1440x900&amp;cw=light">慢放 8 倍的场景（Lab 控制栏里可换两档）</a></p>
-</section>
-
-<section data-nbdev-question="account-layout" data-nbdev-type="single" data-nbdev-recommend="sidebar">
-  <h2>账号站保留全高侧栏，还是换成顶栏加左侧分节导航？</h2>
-  <p class="rec"><strong>推荐 A 保留全高侧栏：账号站没有搜索也没有一级导航，加顶栏只多出一条几乎空着的横条；左导航与卡片两种画法位置、宽度完全一样，手机上两种也一样。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="sidebar" data-nbdev-label="A 全高侧栏">
-      <h3>A 全高侧栏（现在的样子，换上品牌标识）</h3>
-      <img src="r2/account-sidebar.webp" alt="账号站管理员看板，全高侧栏">
-      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r2-account-admin-sidebar&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a>
-    </div>
-    <div class="cand" data-nbdev-option="header" data-nbdev-label="B 顶栏加左侧分节导航">
-      <h3>B 顶栏加左侧分节导航（和小说站用户中心同一结构）</h3>
-      <img src="r2/account-header.webp" alt="账号站管理员看板，顶栏加左导航">
-      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r2-account-admin-header&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a>
-    </div>
-  </div>
-</section>
-
-<section data-nbdev-question="approve-shell-r2" data-nbdev-type="confirm" data-nbdev-label="外壳按第 2 轮往下做">
-  <h2>小说站外壳按这一版往下做？</h2>
-  <p class="rec"><strong>推荐同意：用户中心与管理页换成账号站的“左导航加单节卡片”，一个分节一页；其余照第 1 轮。</strong></p>
-  <div class="gallery">
-    <figure><img src="r2/me.webp" alt="用户中心资料"><figcaption>用户中心 /me/profile</figcaption></figure>
-    <figure><img src="r2/novels-admin.webp" alt="管理页"><figcaption>管理页 /admin</figcaption></figure>
-    <figure><img src="r2/home.webp" alt="首页"><figcaption>首页（顶栏改成全宽）</figcaption></figure>
-    <figure><img src="r2/phones.webp" alt="手机上的用户中心与账号站"><figcaption>手机：小说站书架、账号站资料</figcaption></figure>
-  </div>
-  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=NovelsShell&amp;s=r2-me&amp;vp=1440x900&amp;cw=light">在 Lab 打开</a></p>
-</section>
+<h1>第 6 轮：账号站内容区对齐</h1>
 
 <section>
-  <h2>直接修，不用答</h2>
-  <table>
-    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
-    <tbody>
-      <tr><td>顶栏</td><td>改成全宽：品牌标识的左缘和用户中心的左导航对齐，进出用户中心时标识不左右跳</td></tr>
-      <tr><td>减弱动效</td><td>两档横移都退成只有透明度的交叠淡入淡出</td></tr>
-      <tr><td>慢网</td><td>先横移进骨架，数据到了骨架原地淡成内容，不再横移第二次</td></tr>
-      <tr><td>设计语言</td><td>补一条“整页导航”的动效规则（现在只有“同一块地方换内容”的 0.12 秒配方，第 1 轮就是套了它才像闪切）</td></tr>
-      <tr><td>手机底部标签栏</td><td>选中指示条和标签栏的上边线错开</td></tr>
-      <tr><td>nb-ui 抽屉</td><td>同时给标题与自定义页头时缺读屏标题；在 nb-ui 里修</td></tr>
-    </tbody>
-  </table>
+  <h2>这一轮改了什么</h2>
+  <p>你说得对：上一版内容贴着侧栏放，宽屏上右边空出一大块；页标题和侧栏第一项对齐，上面空了约 80 像素。这一轮只改账号站内容区的位置，资料页本身没动：</p>
+  <ul class="points">
+    <li>内容列在侧栏右边的区域里居中，宽屏时左右留白相等。</li>
+    <li>资料、已登录的设备等各节用同一宽度，切节时左边缘不动。</li>
+    <li>页标题上移，和侧栏的“NeuroBook”品牌行在同一高度。</li>
+  </ul>
+  <figure><img src="r6/cmp-1920.webp" alt="1920 宽的屏幕上，左边第 5 轮内容贴着侧栏，右边这一轮内容居中"><figcaption>1920 宽的屏幕：左边是第 5 轮，右边是这一轮</figcaption></figure>
+</section>
+
+<section data-nbdev-question="approve-shell-r6" data-nbdev-type="confirm" data-nbdev-label="外壳与用户中心定稿">
+  <h2>外壳与用户中心按这一版定稿？</h2>
+  <p class="rec"><strong>推荐同意：定稿后写实现计划，两站一起迁到共用的布局件。</strong></p>
+  <div class="gallery">
+    <figure><img src="r6/profile-1440.webp" alt="1440 宽的资料页"><figcaption>1440 宽：资料</figcaption></figure>
+    <figure><img src="r6/sessions-1440.webp" alt="1440 宽的已登录的设备"><figcaption>1440 宽：已登录的设备，左边缘和资料页相同</figcaption></figure>
+    <figure><img src="r6/admin-1440.webp" alt="管理员看到的资料页"><figcaption>管理员（侧栏多一组“管理”）</figcaption></figure>
+  </div>
+  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4517/lab?c=SiteAccountShell&amp;s=r5-account-profile&amp;vp=1920x1080&amp;cw=light">在 Lab 用 1920 宽打开</a></p>
 </section>
 
 <section>
   <h2>已定</h2>
   <ol class="decided">
-    <li>顶栏：品牌标识加“小说”、首页与分类、常驻搜索框、书架、写作、头像菜单；在阅读器与工作台以外的页面常驻</li>
-    <li>创作中心列表用站点顶栏；作品工作台用自己的紧凑顶栏，稿面占满</li>
-    <li>用户中心 /me：账号资料（只读，编辑跳账号站）、书架、阅读历史、我的评论、小说站设置；照账号站的版式，一个分节一页</li>
-    <li>阅读器沉浸，不带顶栏</li>
-    <li>两站共用一套布局件（顶栏、头像菜单、左侧分节导航、分节卡片）</li>
-    <li>手机导航用底部标签栏（第 1 轮）</li>
-    <li>切页按进退方向横移（第 1 轮）</li>
+    <li>两站共用的网格、宋体页标题放在卡片外、字号四档、一节一张纸不套框（第 4 轮）</li>
+    <li>小说站用户中心各节按第 4 轮</li>
+    <li>切页用“先淡出再淡入”（第 4 轮答复）</li>
+    <li>账号站资料页：扉页式身份区随编辑实时变化，公开与仅自己可见分组（第 5 轮，这一轮只改了位置）</li>
+    <li>账号站保留全高侧栏（第 2 轮）；手机导航用底部标签栏（第 1 轮）</li>
   </ol>
 </section>
 </main>

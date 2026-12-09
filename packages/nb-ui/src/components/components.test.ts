@@ -15,7 +15,7 @@ import Progress from "./display/Progress.vue";
 import Table from "./display/Table.vue";
 import AlertDialog from "./feedback/AlertDialog.vue";
 import Banner from "./feedback/Banner.vue";
-import Dialog from "./feedback/Dialog.vue";
+import ModalDialog from "./feedback/ModalDialog.vue";
 import FloatingWindow from "./feedback/FloatingWindow.vue";
 import Drawer from "./feedback/Drawer.vue";
 import Notification from "./feedback/Notification.vue";
@@ -1299,7 +1299,7 @@ describe("nb-ui floating window (FloatingWindow)", () => {
  */
 describe("nb-ui dialog scroll separators", () => {
     function mountDialog() {
-        return mount(Dialog, {
+        return mount(ModalDialog, {
             props: {open: true, title: "标题", showCancel: true, teleportTarget: false},
             slots: {default: "<p>正文</p>"},
             attachTo: document.body,
@@ -1347,8 +1347,8 @@ describe("nb-ui dialog anatomy", () => {
      * 头尾条一旦回来，留白就会从 section 漏回三个条各自持有，这三条会同时红。
      */
     function mountDialog(props: Record<string, unknown> = {}) {
-        return mount(Dialog, {
-            props: {open: true, title: "标题", showCancel: true, teleportTarget: false, ...props},
+        return mount(ModalDialog, {
+            props: {open: true, title: "标题", showCancel: true, confirmLabel: "存储", teleportTarget: false, ...props},
             slots: {default: "<p>正文</p>"},
             attachTo: document.body,
         });
@@ -1891,7 +1891,7 @@ describe("nb-ui dialog anatomy", () => {
             },
             attachTo: document.body,
         });
-        const alert = mount(AlertDialog, {props: {open: false, title: "删除设定？"}, attachTo: document.body});
+        const alert = mount(AlertDialog, {props: {open: false, title: "删除设定？", confirmLabel: "删除"}, attachTo: document.body});
         try {
             await nextTick();
             const zIndexOf = (element: Element | null) => Number((element as HTMLElement | null)?.style.zIndex);
@@ -1965,124 +1965,6 @@ describe("nb-ui dialog anatomy", () => {
 
         expect(wrapper.text()).toContain("长篇文本内容");
         wrapper.unmount();
-    });
-
-    it("renders and opens an alert dialog trigger slot", async () => {
-        const wrapper = mount(AlertDialog, {
-            attachTo: document.body,
-            props: {
-                title: "删除章节确认",
-                description: "此操作无法恢复",
-                confirmLabel: "确认删除",
-            },
-            slots: {
-                trigger: "<button>删除章节</button>",
-            },
-        });
-
-        try {
-            const trigger = document.body.querySelector<HTMLButtonElement>("[aria-haspopup='dialog']");
-            expect(trigger).not.toBeNull();
-            trigger?.click();
-            await nextTick();
-            await nextTick();
-            expect(document.body.querySelector('[role="alertdialog"][data-state="open"]')).not.toBeNull();
-
-            const cancel = [...document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
-                .find((button) => button.textContent?.trim() === "取消");
-            expect(cancel).not.toBeUndefined();
-            cancel?.click();
-            await nextTick();
-            expect(wrapper.emitted("cancel")).toHaveLength(1);
-            expect(wrapper.emitted("update:open")).toContainEqual([false]);
-            expect(document.body.querySelector('[role="alertdialog"][data-state="open"]')).toBeNull();
-        } finally {
-            wrapper.unmount();
-            document.body.replaceChildren();
-        }
-    });
-
-    it("supports a controlled alert dialog without a trigger slot", async () => {
-        const open = ref(true);
-        const Harness = defineComponent({
-            setup() {
-                return () => h(AlertDialog, {
-                    open: open.value,
-                    title: "受控确认",
-                    description: "请确认",
-                    confirmLabel: "确认",
-                    "onUpdate:open": (value: boolean) => { open.value = value; },
-                });
-            },
-        });
-        const wrapper = mount(Harness, {attachTo: document.body});
-
-        try {
-            await nextTick();
-            await nextTick();
-
-            const dialog = document.body.querySelector('[role="alertdialog"]');
-            expect(dialog).not.toBeNull();
-            expect(dialog?.querySelectorAll("button")).toHaveLength(2);
-            expect(document.body.querySelector('[aria-haspopup="dialog"]')).toBeNull();
-            const confirm = [...(dialog?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
-                .find((button) => button.textContent?.trim() === "确认");
-            expect(confirm).not.toBeUndefined();
-            confirm?.click();
-            await nextTick();
-            await nextTick();
-            expect(open.value).toBe(false);
-            expect(document.body.querySelector('[role="alertdialog"][data-state="open"]')).toBeNull();
-        } finally {
-            wrapper.unmount();
-            document.body.replaceChildren();
-        }
-    });
-
-
-    it("emits closed once after the alert dialog content is gone and focus is back", async () => {
-        const wrapper = mount(AlertDialog, {
-            attachTo: document.body,
-            props: {
-                title: "删除章节确认",
-                description: "此操作无法恢复",
-                confirmLabel: "确认删除",
-            },
-            slots: {
-                trigger: "<button>删除章节</button>",
-            },
-        });
-        vi.useFakeTimers();
-        try {
-            const trigger = document.body.querySelector<HTMLButtonElement>("[aria-haspopup='dialog']");
-            expect(trigger).not.toBeNull();
-            trigger?.focus();
-            trigger?.click();
-            await nextTick();
-            await nextTick();
-            expect(document.body.querySelector('[role="alertdialog"]')).not.toBeNull();
-
-            const cancel = [...document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
-                .find((button) => button.textContent?.trim() === "取消");
-            expect(cancel).not.toBeUndefined();
-            cancel?.click();
-            // 关闭交接是「微任务 → 下一宏任务」：排在 Reka FocusScope 卸载清理之后
-            await nextTick();
-            await vi.advanceTimersByTimeAsync(0);
-            await nextTick();
-
-            expect(wrapper.emitted("closed")).toHaveLength(1);
-            expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
-            expect(document.activeElement).toBe(trigger);
-
-            await nextTick();
-            await vi.advanceTimersByTimeAsync(0);
-            expect(wrapper.emitted("closed")).toHaveLength(1);
-        } finally {
-            vi.useRealTimers();
-            wrapper.unmount();
-            document.body.replaceChildren();
-        }
     });
 
     it("renders menubar menus and triggers", () => {

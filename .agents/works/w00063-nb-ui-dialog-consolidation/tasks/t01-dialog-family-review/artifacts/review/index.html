@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：nb-ui 弹窗组件的现状与收敛</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+h3 { margin: 0 0 8px; font-size: 16px; }
+h4 { margin: 0 0 6px; font-size: 14px; color: var(--muted); font-weight: 600; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cands.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 720px) { .cands, .cands.three { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 20px; }
+@media (max-width: 720px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
+figure { margin: 0; }
+figure img, .cand img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+figcaption { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.group { margin: 20px 0 8px; font-size: 16px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; }
+code { font-size: 0.92em; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：nb-ui 弹窗组件的现状与收敛</h1>
+
+<section>
+  <h2>现在有哪些</h2>
+  <table>
+    <thead><tr><th>组件</th><th>挡页面</th><th>是什么</th><th>怎么做的</th><th>产品里</th></tr></thead>
+    <tbody>
+      <tr><td><code>Dialog</code></td><td>挡</td><td>通用对话框</td><td>Reka Dialog 加共用外框 <code>DialogSurface</code></td><td class="n">46</td></tr>
+      <tr><td><code>FloatingWindow</code></td><td>不挡</td><td>浮动窗口，能拖、能改大小</td><td>Reka Dialog 加同一个外框</td><td class="n">2</td></tr>
+      <tr><td><code>AlertDialog</code></td><td>挡</td><td>只有“取消”“确认”的确认框</td><td>Reka 另一个原语，外框与按钮区自己写一份</td><td class="n">15</td></tr>
+      <tr><td><code>DetailDialog</code></td><td>挡</td><td>看诊断原文，能复制</td><td>在 <code>Dialog</code> 上包的成品</td><td class="n">2</td></tr>
+      <tr><td><code>ImagePreviewDialog</code></td><td>挡</td><td>看大图</td><td>在 <code>Dialog</code> 上包的成品</td><td class="n">3</td></tr>
+      <tr><td><code>QuickPick</code></td><td>挡（透明遮罩）</td><td>命令面板</td><td>自己的面板</td><td class="n">1</td></tr>
+      <tr><td><code>Drawer</code></td><td>缺省挡</td><td>从屏幕边缘拖出的面板</td><td>Reka Drawer</td><td class="n">1</td></tr>
+      <tr><td><code>SidePanel</code></td><td>不挡</td><td>贴右边的整高面板</td><td>Reka Dialog 非模态</td><td class="n">1</td></tr>
+      <tr><td><code>Popover</code></td><td>不挡</td><td>贴在按钮旁的小面板，点外面就关</td><td>Reka Popover</td><td class="n">19</td></tr>
+      <tr><td><code>AnchoredPopover</code></td><td>不挡</td><td>贴选区或光标，不抢焦点</td><td>Reka Popover</td><td class="n">7</td></tr>
+    </tbody>
+  </table>
+
+  <h3 class="group">挡页面的</h3>
+  <div class="gallery">
+    <figure><img src="r1/dialog-default.webp" alt="Dialog：从书架移除，取消与移除"><figcaption><code>Dialog</code></figcaption></figure>
+    <figure><img src="r1/dialog-large.webp" alt="Dialog 大号、不带页脚：导入素材"><figcaption><code>Dialog</code> 大号</figcaption></figure>
+    <figure><img src="r1/dialog-custom-footer.webp" alt="Dialog 自定义页脚：新建作品"><figcaption><code>Dialog</code> 自定义页脚</figcaption></figure>
+    <figure><img src="r1/alert-danger.webp" alt="AlertDialog 危险确认：删除第十七章"><figcaption><code>AlertDialog</code></figcaption></figure>
+    <figure><img src="r1/detail.webp" alt="DetailDialog：文件没有保存的诊断原文"><figcaption><code>DetailDialog</code></figcaption></figure>
+    <figure><img src="r1/image-preview.webp" alt="ImagePreviewDialog：表情“开心”放大"><figcaption><code>ImagePreviewDialog</code></figcaption></figure>
+    <figure><img src="r1/quickpick.webp" alt="QuickPick：命令列表"><figcaption><code>QuickPick</code></figcaption></figure>
+    <figure><img src="r1/drawer-right.webp" alt="Drawer 右侧：修订历史"><figcaption><code>Drawer</code> 右侧</figcaption></figure>
+    <figure><img src="r1/drawer-bottom.webp" alt="Drawer 底部带把手：批注"><figcaption><code>Drawer</code> 底部</figcaption></figure>
+  </div>
+  <h3 class="group">不挡页面的</h3>
+  <div class="gallery">
+    <figure><img src="r1/window-default.webp" alt="FloatingWindow：新建作品，可拖动"><figcaption><code>FloatingWindow</code></figcaption></figure>
+    <figure><img src="r1/window-resizable.webp" alt="FloatingWindow 可缩放：素材预览"><figcaption><code>FloatingWindow</code> 可缩放</figcaption></figure>
+    <figure><img src="r1/sidepanel.webp" alt="SidePanel 开着"><figcaption><code>SidePanel</code></figcaption></figure>
+    <figure><img src="r1/popover.webp" alt="Popover 已打开"><figcaption><code>Popover</code></figcaption></figure>
+    <figure><img src="r1/anchored-popover.webp" alt="AnchoredPopover 在锚点上方"><figcaption><code>AnchoredPopover</code></figcaption></figure>
+  </div>
+</section>
+
+<section data-nbdev-question="merge-window" data-nbdev-type="single" data-nbdev-recommend="merge">
+  <h2><code>Dialog</code> 和 <code>FloatingWindow</code> 要不要合成一个组件？</h2>
+  <p class="rec"><strong>推荐合并：两者已经共用外框，合起来以后“挡不挡页面”只是一个开关，缺省设成不挡。</strong></p>
+  <table>
+    <thead><tr><th></th><th><code>Dialog</code></th><th><code>FloatingWindow</code></th></tr></thead>
+    <tbody>
+      <tr><td>外框、尺寸档、标题与页脚、关闭请求、从触发点展开</td><td colspan="2">同一份</td></tr>
+      <tr><td>遮罩</td><td>有</td><td>没有</td></tr>
+      <tr><td>焦点</td><td>锁在框里</td><td>不锁</td></tr>
+      <tr><td>拖动、缩放</td><td>不能</td><td>能</td></tr>
+      <tr><td>几个同时开时谁在上</td><td>后开的</td><td>最近点过的</td></tr>
+    </tbody>
+  </table>
+  <div class="cands" style="margin-top:16px">
+    <div class="cand" data-nbdev-option="merge" data-nbdev-label="A 合成一个">
+      <h3>A 合成一个</h3>
+      <p>保留 <code>Dialog</code> 这个名字，加 <code>modal</code> 开关，缺省不挡页面；删掉 <code>FloatingWindow</code>。现有 46 处先机械地补上 <code>modal</code>，行为不变，再逐处按新分工改。点遮罩关闭、遮罩样式只对挡页面的有用，缩放与最小尺寸只对窗口有用，写清归哪种。nb-ui 要发一个破坏性版本。</p>
+    </div>
+    <div class="cand" data-nbdev-option="keep" data-nbdev-label="B 保持两个">
+      <h3>B 保持两个</h3>
+      <p>接口不变。从挡页面改成不挡要换组件、换事件名（窗口没有“点外面”这个关闭原因）。“缺省不挡”只能靠规范提醒，名字最像缺省的仍是挡页面的 <code>Dialog</code>。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="alert-preset" data-nbdev-type="confirm" data-nbdev-label="AlertDialog 改成在 Dialog 上包的成品">
+  <h2><code>AlertDialog</code> 改成在 <code>Dialog</code> 上包的成品，能等结果、能写失败？</h2>
+  <p class="rec"><strong>推荐同意：它现在点确认就关，要等结果的地方只能绕开它重搭；改完这几处可以换回来。</strong></p>
+  <div class="cands">
+    <div class="cand">
+      <h3>现在的 <code>AlertDialog</code></h3>
+      <img src="r1/alert-neutral.webp" alt="AlertDialog 普通确认：外部修改，覆盖">
+      <p>点“覆盖”就关掉，删除或覆盖失败了没有地方说。</p>
+    </div>
+    <div class="cand">
+      <h3><code>Dialog</code> 做的确认</h3>
+      <img src="r1/dialog-busy.webp" alt="Dialog 提交中：标题“正在移除”，移除按钮停用">
+      <p>提交中框留着、按钮停用；中号以上的框还能把失败原因写在页脚的状态行。</p>
+    </div>
+  </div>
+  <table style="margin-top:16px">
+    <thead><tr><th>绕开它重搭的</th><th>要什么</th></tr></thead>
+    <tbody>
+      <tr><td>官方站后台 <code>AdminConfirmDialog</code></td><td>失败写在框里，框留着</td></tr>
+      <tr><td>官方站后台 <code>UserActionDialog</code></td><td>同上</td></tr>
+      <tr><td>canon <code>BreakExclusiveDialog</code></td><td>结果回来之前框不关、按钮不可用，失败原因写在框里</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section data-nbdev-question="defaults" data-nbdev-type="multi" data-nbdev-recommend="modeless,keep-dirty,named-button">
+  <h2>哪几个缺省要改？</h2>
+  <p class="rec"><strong>推荐三条都改：它们都是“不想清楚就会用上”的地方。</strong></p>
+  <div class="cands three">
+    <div class="cand" data-nbdev-option="modeless" data-nbdev-label="缺省不挡页面">
+      <h3>缺省不挡页面</h3>
+      <p>现在：<code>Dialog</code> 缺省挡页面，46 比 2。<br>改成：缺省不挡，要挡页面写明 <code>modal</code>（跟着第一题）。</p>
+    </div>
+    <div class="cand" data-nbdev-option="keep-dirty" data-nbdev-label="有没保存的改动时点外面不关">
+      <h3>点外面不丢内容</h3>
+      <p>现在：点遮罩就关，表单填了一半点到外面就全丢；只有 3 处关掉了这个行为。<br>改成：有没保存的改动时点外面不关，先问一句。</p>
+    </div>
+    <div class="cand" data-nbdev-option="named-button" data-nbdev-label="默认页脚的按钮必须写名字">
+      <h3>按钮写明做什么</h3>
+      <p>现在：默认页脚的确认按钮缺省叫“确认”。<br>改成：用默认页脚就必须给按钮名字（“存储”“删除”），设计语言本来就这样要求。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>保留不动</h2>
+  <table>
+    <thead><tr><th>组件</th><th>为什么</th></tr></thead>
+    <tbody>
+      <tr><td><code>DetailDialog</code>、<code>ImagePreviewDialog</code></td><td>已经是在 <code>Dialog</code> 上包的成品，只看一样东西，挡页面合适</td></tr>
+      <tr><td><code>QuickPick</code></td><td>命令面板，不是同一类东西</td></tr>
+      <tr><td><code>Drawer</code></td><td>唯一一处是官方站问卷编辑页在窄屏下的预览，正是它该用的场合</td></tr>
+      <tr><td><code>SidePanel</code></td><td>书房聊天：不常开，页面不该为它重排</td></tr>
+      <tr><td><code>Popover</code>、<code>AnchoredPopover</code></td><td>贴着触发点的小浮层，已经不挡页面</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>浮起窗口缺省不挡页面：小事用小浮层，表单与工作面板用浮动窗口，只有收不回的确认、完成前页面用不了的、只看一样东西的用模态；页面侧栏用 nb-layout 分栏（12-08，已写进 UI 开发规范）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

@@ -12,13 +12,15 @@ import {parseArgs} from "node:util";
 import {PRODUCT_VERSION} from "../src/shared/product";
 
 import {buildPlugin, PluginBuildError} from "./build";
-import {createPlugin, PluginCreateError} from "./create-plugin";
+import {createPlugin, PluginCreateError, repositoryNameOf} from "./create-plugin";
+import {runDev} from "./dev";
 import {packPlugin, PluginPackError} from "./plugin-package";
 
 const USAGE = `用法：
   nbooke create <目录> [--publisher <段>] [--name <段>] [--sdk <依赖写法>]
   nbooke build [作者目录，缺省 .] [--out <目录>，缺省 <作者目录>/dist] [--clean] [--dev] [--verbose]
-  nbooke pack [构建目录，缺省 ./dist] [--out <目录>，缺省 ./release]`;
+  nbooke pack [构建目录，缺省 ./dist] [--out <目录>，缺省 ./release]
+  nbooke dev [作者目录，缺省 .] [--state-root <目录>，缺省 <作者目录>/.nbook-dev] [--no-open]`;
 
 class UsageError extends Error {}
 
@@ -48,6 +50,7 @@ async function create(args: ReadonlyArray<string>): Promise<number> {
     console.log("  bun run build        # 产物在 dist/");
     console.log(`  nbook plugin install ${join(result.directory, "dist")}   # 装进 NeuroBook（要先 bun add -g @notnotype/neuro-book），重启服务后生效`);
     console.log("  也可以在 NeuroBook 的“设置 → 插件”里点“安装…”，填同一个路径");
+    console.log(`发布前：仓库名用 ${repositoryNameOf(result.name)}（插件 id 不带这个前缀）；把 --publisher 的缺省值 my 换成自己的发布者；加上 LICENSE 与 package.json 的 license。规则见包里的 GUIDELINES.md`);
     return 0;
 }
 
@@ -76,12 +79,37 @@ async function pack(args: ReadonlyArray<string>): Promise<number> {
     return 0;
 }
 
+/**
+ * 开发循环：Ctrl-C（SIGINT）、SIGTERM、SIGHUP 都是“停止监视”，自己起的实例有序停止后以 0 退出；有序停止期间再收到一个信号就强制结束
+ * 实例、以 130 退出（服务端排空卡住时用户还有办法退出）。
+ */
+async function dev(args: ReadonlyArray<string>): Promise<number> {
+    const {values, positionals} = parseArgs({args: [...args], options: {"state-root": {type: "string"}, "no-open": {type: "boolean"}, help: {type: "boolean", short: "h"}}, allowPositionals: true});
+    if (values.help === true) return usage();
+    if (positionals.length > 1) throw new UsageError("dev 至多一个作者目录");
+    const root = resolve(positionals[0] ?? ".");
+    const stop = new AbortController();
+    const force = new AbortController();
+    const onSignal = (): void => {
+        if (stop.signal.aborted) force.abort();
+        else stop.abort();
+    };
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+    for (const name of signals) process.on(name, onSignal);
+    try {
+        return await runDev({root, stateRoot: values["state-root"] === undefined ? join(root, ".nbook-dev") : resolve(values["state-root"]), open: values["no-open"] !== true, sdkVersion: PRODUCT_VERSION, signal: stop.signal, forceSignal: force.signal});
+    } finally {
+        for (const name of signals) process.off(name, onSignal);
+    }
+}
+
 async function main(argv: ReadonlyArray<string>): Promise<number> {
     const [command, ...rest] = argv;
     try {
         if (command === "create") return await create(rest);
         if (command === "build") return await build(rest);
         if (command === "pack") return await pack(rest);
+        if (command === "dev") return await dev(rest);
         if (command === "--help" || command === "-h" || command === "help") return usage();
         throw new UsageError(command === undefined ? "缺少子命令" : `不认识的子命令：${command}`);
     } catch (error) {

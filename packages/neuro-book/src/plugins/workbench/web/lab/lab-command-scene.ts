@@ -140,7 +140,7 @@ export function useLabCommandScene(): LabCommandScene {
         visible.value = false;
     }
 
-    /** Reka 的确认按钮先发 confirm 再发 update:open(false)：“关闭即拒绝”推迟一个微任务，显式批准才不会被同一次点击覆盖。 */
+    /** AlertDialog 点确认时先发 update:open(false) 再发 confirm：“关闭即拒绝”推迟一个微任务，同一次点击里随后的批准才赶得上。 */
     function onOpenChange(open: boolean): void {
         if (!open) queueMicrotask(() => settle(false));
     }

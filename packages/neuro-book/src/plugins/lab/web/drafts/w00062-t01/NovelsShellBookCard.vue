@@ -45,8 +45,13 @@ function onCardKeydown(event: KeyboardEvent): void {
         <div class="ns-book-body">
             <div class="ns-book-head">
                 <h3 class="ns-book-title">{{ props.work.title }}</h3>
-                <Badge :tone="serialStatusTone(props.work.serialStatus)" variant="soft" size="sm" dot>
-                    {{ props.work.serialLabel }}
+                <Badge
+                    v-if="props.work.hasUpdate || props.work.serialStatus !== 'ongoing'"
+                    :tone="props.work.hasUpdate ? 'accent' : serialStatusTone(props.work.serialStatus)"
+                    variant="soft"
+                    size="sm"
+                >
+                    {{ props.work.hasUpdate ? "有更新" : props.work.serialLabel }}
                 </Badge>
             </div>
 
@@ -109,7 +114,7 @@ function onCardKeydown(event: KeyboardEvent): void {
     display: -webkit-box;
     overflow: hidden;
     font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-medium);
     line-height: var(--leading-tight);
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
@@ -151,7 +156,7 @@ function onCardKeydown(event: KeyboardEvent): void {
     color: var(--text-main);
     font-family: var(--font-display);
     font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-medium);
     line-height: var(--leading-tight);
     text-overflow: ellipsis;
     white-space: nowrap;

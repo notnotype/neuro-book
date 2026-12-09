@@ -4,9 +4,8 @@ import type {Catalog} from "../text";
 
 export default {
     alertDialog: {
-        title: "Confirm action",
-        confirm: "OK",
         cancel: "Cancel",
+        failed: "That didn't work. You can try again.",
     },
     banner: {
         close: "Close",
@@ -57,8 +56,10 @@ export default {
     dialog: {
         untitled: "Dialog",
         cancel: "Cancel",
-        confirm: "Confirm",
         close: "Close",
+        discardTitle: "Discard unsaved changes?",
+        discard: "Discard",
+        keepEditing: "Keep editing",
     },
     drawer: {
         untitled: "Panel",

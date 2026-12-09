@@ -17,7 +17,7 @@ import {
     Button,
     Collapsible,
     CopyButton,
-    Dialog,
+    ModalDialog,
     DropdownMenu,
     Field,
     IconButton,
@@ -865,7 +865,7 @@ onBeforeUnmount(() => {
         </main>
 
         <!-- 定案 C2：独立宽 Dialog 版本历史（含顶部常驻 40px 摘要轨） -->
-        <Dialog
+        <ModalDialog
             v-model:open="historyDialogOpen"
             size="xl"
             title="版本历史 · 第十四章 灯塔下的发条声"
@@ -935,10 +935,10 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
             </template>
-        </Dialog>
+        </ModalDialog>
 
         <!-- 发布确认 Dialog -->
-        <Dialog
+        <ModalDialog
             v-model:open="publishDialogOpen"
             size="md"
             title="发布章节 · 第十四章 灯塔下的发条声"
@@ -952,7 +952,7 @@ onBeforeUnmount(() => {
                     <Input v-model="publishNote" placeholder="简述本次修改内容" />
                 </Field>
             </div>
-        </Dialog>
+        </ModalDialog>
 
         <!-- 回滚二次确认 -->
         <AlertDialog

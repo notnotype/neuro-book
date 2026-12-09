@@ -3,7 +3,7 @@
 import {h} from "vue";
 
 import {Button as NbButton} from "@notnotype/nb-ui/components";
-import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, Dialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
+import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
@@ -80,8 +80,8 @@ const DIAGNOSTIC = [
 const LONG_DIAGNOSTIC = [DIAGNOSTIC, ...Array.from({length: 60}, (_, index) => `    at frame${String(index + 1)} (plugins/example/web/module-${String(index + 1)}.ts:${String(10 + index)}:5)`)].join("\n");
 
 export const feedbackFixtures: LabFixture[] = [
-    defineLabFixture<typeof Dialog>({
-        component: "Dialog",
+    defineLabFixture<typeof ModalDialog>({
+        component: "ModalDialog",
         slots: ["default", "header-extra", "footer"],
         scenes: [
             {id: "default", label: "确认与取消", input: {props: {title: "从书架移除", size: "default", showFooter: true, showCancel: true, confirmLabel: "移除", cancelLabel: "取消", closable: true, closeOnEsc: true, closeOnOverlay: true}, model: {open: true}, slots: {default: true, "header-extra": true}}},
@@ -92,7 +92,7 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "custom-footer", label: "自定义页脚", input: {props: {title: "新建作品", size: "md"}, model: {open: true}, slots: {default: true, footer: true}}},
             {id: "closed", label: "关闭（用控制区打开）", input: {props: {title: "从书架移除", size: "sm", showFooter: true}, model: {open: false}, slots: {default: true}}},
         ],
-        load: async () => (await import("./DialogFixture.vue")).default,
+        load: async () => (await import("./ModalDialogFixture.vue")).default,
     }),
     defineSubjectFixture<typeof DetailDialog>({
         component: "DetailDialog",
@@ -125,15 +125,17 @@ export const feedbackFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./FloatingWindowFixture.vue")).default,
     }),
-    defineSubjectFixture<typeof AlertDialog>({
+    defineLabFixture<typeof AlertDialog>({
         component: "AlertDialog",
-        events: ["confirm", "cancel", "closed"],
-        slotPresets: {trigger: trigger("删除章节…")},
         scenes: [
-            {id: "danger", label: "危险操作", input: {props: {title: "删除「第十七章 雪线」？", description: "文件会移到系统回收站，编辑器里未保存的修改一并丢弃。", confirmLabel: "删除", cancelLabel: "取消", tone: "danger"}, model: {open: false}, slots: {trigger: true}}},
-            {id: "neutral", label: "普通确认", input: {props: {title: "外部修改", description: "磁盘上的文件已被其它程序改动，覆盖会丢掉那些改动。", confirmLabel: "覆盖", cancelLabel: "重新载入", tone: "neutral"}, model: {open: true}, slots: {trigger: true}}},
+            {id: "danger", label: "危险操作", input: {props: {title: "删除「第十七章 雪线」？", description: "文件会移到系统回收站，编辑器里未保存的修改一并丢弃。", confirmLabel: "删除", tone: "danger"}, model: {open: true}}},
+            {id: "neutral", label: "普通确认", input: {props: {title: "外部修改", description: "磁盘上的文件已被其它程序改动，覆盖会丢掉那些改动。", confirmLabel: "覆盖", cancelLabel: "重新载入", tone: "neutral"}, model: {open: true}}},
+            {id: "alternate", label: "第三个出口", input: {props: {title: "关闭前存储「第十七章 雪线」？", description: "不存储的话，这次的修改会丢掉。", confirmLabel: "存储", cancelLabel: "取消", alternateLabel: "不存储", tone: "neutral"}, model: {open: true}}},
+            {id: "run", label: "在框里等结果", input: {props: {title: "吊销这个密钥？", description: "用它的客户端会立刻连不上。", confirmLabel: "吊销"}, model: {open: true}}},
+            {id: "run-fails", label: "失败留着，原因写在正文里", input: {props: {title: "删除「第十七章 雪线」？", description: "文件会移到系统回收站。", confirmLabel: "删除"}, model: {open: true}}},
+            {id: "long-english", label: "长英文按钮（390 宽看换行）", input: {props: {title: "Discard the unsaved changes in “Chapter Seventeen”?", description: "Your edits since the last save will be lost.", confirmLabel: "Discard changes", cancelLabel: "Keep editing", alternateLabel: "Save a copy"}, model: {open: true}}},
         ],
-        subject: nbUiSubject("AlertDialog"),
+        load: async () => (await import("./AlertDialogFixture.vue")).default,
     }),
     defineLabFixture<typeof ContextMenu>({
         component: "ContextMenu",
@@ -148,9 +150,8 @@ export const feedbackFixtures: LabFixture[] = [
         rootless: true,
         slotPresets: {trigger: trigger("打开抽屉"), default: paragraph("抽屉里的内容：章节的修订历史、批注或素材。")},
         scenes: [
-            {id: "right", label: "右侧", input: {props: {direction: "right", title: "修订历史", description: "最近 20 次保存", modal: true, handle: false}, model: {open: false}, slots: {trigger: true, default: true}}},
-            {id: "bottom", label: "底部（带把手）", input: {props: {direction: "bottom", title: "批注", modal: true, handle: true}, model: {open: true}, slots: {trigger: true, default: true}}},
-            {id: "left", label: "左侧、非模态", input: {props: {direction: "left", title: "素材", modal: false}, model: {open: false}, slots: {trigger: true, default: true}}},
+            {id: "right", label: "右侧", input: {props: {direction: "right", title: "修订历史", description: "最近 20 次保存", handle: false}, model: {open: false}, slots: {trigger: true, default: true}}},
+            {id: "bottom", label: "底部（带把手）", input: {props: {direction: "bottom", title: "批注", handle: true}, model: {open: true}, slots: {trigger: true, default: true}}},
         ],
         subject: nbUiSubject("Drawer"),
     }),

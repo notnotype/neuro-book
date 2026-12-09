@@ -126,6 +126,46 @@ test("展开列表（conversation.md 输出 2、3、44、57）：点底段“会
     await expect(rail.locator('[data-messages-segment-state="collapsed"]')).toBeVisible();
 });
 
+test("会话改名（conversation.md 输出 3）：行菜单的“改名”打开贴着那一行的浮层，输入框拿到焦点；Esc 不改、焦点回到那一行；回车改名", async ({page}) => {
+    await page.setViewportSize({width: 1600, height: 900});
+    await openConversation(page);
+    await newAgentSession(page);
+    await page.locator('[data-messages-open="sessions"]').click();
+    const list = page.locator('[data-rail="auxiliarybar"] [data-rail-segment="main"] [data-messages-list-panel]');
+    const row = list.locator("[data-panel-row]").first();
+    await expect(row).toBeVisible();
+    const sessionId = await row.getAttribute("data-session");
+    expect(sessionId).not.toBeNull();
+    const popover = page.locator("[data-session-rename]");
+    const field = popover.locator("input").first();
+    const openRename = async (): Promise<void> => {
+        await row.hover();
+        await row.locator("xpath=..").locator("[data-panel-more]").click();
+        await page.getByRole("menuitem", {name: "改名"}).click();
+        await expect(field).toBeFocused();
+    };
+
+    await openRename();
+    // 贴着被改名的那一行（不是整个列表）：浮层的上边在这一行下边的不远处。
+    const rowBox = await row.boundingBox();
+    const popoverBox = await popover.boundingBox();
+    if (rowBox === null || popoverBox === null) throw new Error("量不到行或浮层");
+    expect(popoverBox.y - (rowBox.y + rowBox.height)).toBeGreaterThanOrEqual(0);
+    expect(popoverBox.y - (rowBox.y + rowBox.height)).toBeLessThan(40);
+    await field.fill("改名用例甲");
+    await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+    await expect(row).toBeFocused();
+    await expect(row).not.toContainText("改名用例甲");
+
+    await openRename();
+    await field.fill("改名用例乙");
+    await page.keyboard.press("Enter");
+    const renamed = list.locator(`[data-panel-row][data-session="${sessionId ?? ""}"]`);
+    await expect(renamed).toContainText("改名用例乙");
+    await expect(renamed).toBeFocused();
+});
+
 // 覆盖 conversation.md 输出 44（停靠时照旧接管标题区，左列只留返回）、57：头的标题在面板头里；左列没有“新建”，按标题不开列表、不展开右轨。
 test("对话写在面板头上（conversation.md 输出 44、57）：停靠时头在面板头里，左列没有“新建”（挪进了右轨的视图段）；按标题不开列表、不展开右轨", async ({page}) => {
     await openConversation(page);

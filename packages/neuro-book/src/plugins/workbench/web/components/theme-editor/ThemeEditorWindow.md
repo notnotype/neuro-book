@@ -15,6 +15,8 @@
 ## 交互
 
 - 开关由会话里的 `floating` 决定：命令 `nbook.settings.open-theme-editor-floating` 打开；标题区的关闭、`Escape`、主体里的“关闭”都关。
+- `Escape` 只在焦点在窗口里时关窗（`FloatingWindow` 的规则）；点窗口外面不关。
+- 编辑器的改动自动写入主题记录，没有“保存”，所以窗口绑 `dirty=false`：关窗不问“放弃没保存的修改”。
 - 关闭窗口时主体卸载，模型随最后一个持有者释放，预览清掉。
 
 ## 数据

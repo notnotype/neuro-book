@@ -5,50 +5,49 @@
 
 # PluginsPage
 
-设置窗口里“插件”分区的页面（[`runtime/plugin-install.md`](../../../../../../../docs/specs/runtime/plugin-install.md) 输出 1–4、7–9、12）：`nbook.plugins` 贡献的 column 页面，只在“用户”标签下可用。列出第三方与内置插件，从服务端上的文件夹，或从系统拖入、选出的文件夹（上传到服务端，plugin-install 输出 11）安装第三方插件，启用、禁用与卸载它们。所有操作都在下一次启动 NeuroBook 后生效：页面顶部常驻说明，有待生效的变化时每个插件上写出它（例如“重启后启用”），服务端有重启托管者时提示行里给“立即重启”。安装前先预览，确认界面写明是首次安装、升级还是降级，以及完全信任的后果。内置插件标“内置”，没有任何操作。设置窗口画分区的标题与说明，这里从说明横幅开始画。
+设置窗口里“插件”分区的页面（[`runtime/plugin-install.md`](../../../../../../../docs/specs/runtime/plugin-install.md) 与 [`runtime/plugin-sources.md`](../../../../../../../docs/specs/runtime/plugin-sources.md)）：`nbook.plugins` 贡献的 fill 布局页面（`web/plugin.ts` 的 `layout: "fill"`，页面自己占满内容区、右栏自己滚），只在“用户”标签下可用。左右两栏：左栏列出第三方与内置插件并放检查更新、全部更新与安装入口，右栏是所选插件的详情。安装来源有服务端上的文件夹、`.nbook.zip`、`owner/repo`、GitHub 地址、`git+https://…#v1`，也可以把文件夹或插件包拖进页面；先取得、再预览、确认后才安装。所有改动都在下一次启动 NeuroBook 后生效：右栏底部常驻说明，有待生效的变化时写出它，服务端有重启托管者时提示行里给“立即重启”。
+
+本组件只编排（请求、忙与失败的处理、选中与焦点），画法在并列的几个组件里：[`PluginsRail`](./PluginsRail.md)（左栏）、[`PluginDetail`](./PluginDetail.md)（右栏）、[`PluginInstallDialog`](./PluginInstallDialog.md)（安装对话框）、[`PluginConfirmDialog`](./PluginConfirmDialog.md)（确认框）。状态的判断与文字（主徽标的顺序、来源与贡献摘要的写法）在 `../plugin-status.ts`，左栏与右栏共用。
 
 ## 布局
 
-从上到下：
+页面根是一个容器（`container-type: inline-size`），内容宽度按它而不是视口：
 
-1. 说明行：与设置窗口画在分区顶部的层状态说明同一种写法，一行图标加文字、不画框（`Banner` 是贴容器顶边的满宽一节，放在内容列里像没画完的卡片）。平时是次要文字色的“安装、卸载、升级、启用与禁用在下一次启动后生效”；有待生效变化时换成警告色的“有待生效的变化，重启 NeuroBook 后生效”；服务端可重启（`list` 的 `restart.available`）时同一行末尾加次要按钮“立即重启”（窄屏时换到文字下面）。没有托管者或在安全模式时没有按钮，提示照旧。安全模式下另有一行警告色的“安全模式：第三方插件没有加载，可以在这里禁用或卸载它们”。有插件有问题时另有一行次要文字色的“服务端的状态是打开这一页时的；本窗口的随时更新。”
-2. 安装：标签“服务端上的插件文件夹”，一行输入框（伸缩，占位文字是示例路径）加“安装…”按钮。窄屏时两者仍在同一行，输入框收窄。给了上传客户端时，下面另有一行：次要文字色的“也可以把插件文件夹拖到这里，或选择文件夹。”加次要按钮“选择文件夹…”（窄屏时折行）；上传进行时再下面一行“正在上传 N%”（`role="status"`）。
-2a. 拖入的覆盖层：拖着文件经过设置窗口时盖住页面，虚线框加“松开以安装插件”（文字靠上放，页面比视口高时也看得见），不收指针事件。
-3. 失败说明区：`role="alert"`，平时空着、不占高度（这时不在无障碍树里，第一次失败时靠 alert 角色出现时的播报）；操作失败时显示一行原因（危险色），需要时下面接出错字段或服务端给的一句详情（每条一行，次要文字色），可在任意处折行。行内操作失败时，失败说明区滚进视野。
-4. 插件列表，分两组，组间距与安装区到第一组的距离同设置列表的分组间距；各有一行小标题（下有分割线）、组内按 `list` 给的顺序（按 id）：先“第三方插件”（没有时写“还没有安装第三方插件。”），后“内置插件”。每个插件一行，行与行之间是分割线、不画框：左边是 id、显示名（第三方插件取清单里的，内置插件取页面这侧的名称表 `builtin-names.ts`、按界面语言；表里没有的不显示；跟在 id 后面、次要文字色）、版本与徽标（“内置”；待生效变化，例如“重启后安装”“重启后升级到 1.1.0”，换到更低的版本写“重启后降级到 0.9.0”；没有登记的原因，例如“清单无效”“入口文件缺失”“安装目录读不了”“不兼容”，这四种下面另起一行写原因；有问题时的危险色徽标“N 个入口没有运行”“N 项贡献被拒”，本窗口没有取到消息目录时的警告色徽标“N 种语言的文字没有取到”），下面依次是说明（一行，放不下截断，悬停看全文）与每条问题的原因（次要文字色，一条一行：入口激活失败带错误消息，受阻写原因与服务，被拒的贡献写贡献点、id 与原因，没取到的目录写语言与原因）；没有的不占位；右边是第三方插件的启用开关与“卸载”按钮。左边的文字与徽标放不下时换行，徽标自己的文字也可折行、高度随之撑开；整行放不下左边约 240px 加右边的控件时，开关与“卸载”换到左边内容的下面、靠右。
+1. 左栏（定宽，右边一条竖线）：自上而下是“需处理”（有问题或有可更新版本的第三方插件；它们在“第三方插件”里也各有一行，是快捷入口，所以同一个 `data-plugin-row` 在页面上最多出现两次）、“第三方插件”（没有时写“还没有安装第三方插件。”）、“内置插件”；底部固定一个动作区：“全部更新”（有至少一个可更新插件时出现，哪怕只有一个，按钮上写个数）、“检查更新”、上次检查的时刻（没查成过写“还没检查过”）、“安装插件…”。顶部没有占位。
+2. 右栏：自上而下是安全模式说明行（警告色）、问题说明行（有插件有问题时：“服务端的状态是打开这一页时的；本窗口的随时更新。”）、页面的失败说明区、所选插件的详情、底部常驻的提示行（生效时机、“立即重启”与最近一次操作的结果）。
+3. 页面不到 600px 宽时左栏收起，右栏顶部换成一块：下拉选插件，旁边是“安装”，下面是上次检查时刻、“全部更新”与“检查更新”。
+4. 拖入的覆盖层：拖着文件经过设置窗口时盖住页面，虚线框加“松开以安装插件”，不收指针事件。
 
-列表自己不滚动，由设置窗口的内容列滚动；宽窗口下内容列的宽度由设置窗口封顶。
+内置插件在左栏标“内置”，右栏只有名称、id、版本、说明，没有任何操作。
+
+## 状态与徽标
+
+一个插件同时命中几种状态时，左栏条目与右栏标题行只画一枚主徽标，其余写进右栏第二行。顺序是开发者定的：待生效、问题、可更新、已固定、检查失败、只有不兼容的新版本。左栏条目只在行尾画一格图标，文字写在 `title` 与读屏描述里；条目带 `data-plugin-status`（主状态的种类，没有则无该属性）。已禁用不是主徽标的候选，只写进第二行。
 
 ## 交互
 
-- **安装**：在输入框按 Enter 或点“安装…”。路径为空时只把焦点放进输入框。否则先调 `inspect` 预览（不复制、不写登记表）：
-  - 预览失败：在失败说明区写原因，不开确认框；
-  - 预览成功：打开确认框，标题按预览是“安装插件”“升级插件”或“降级插件”，正文写插件 id 与版本（升级、降级写“旧版本 → 新版本”）、完全信任的后果（插件可以访问全部作品、服务器与本机资源）与路径；降级另有一句“降级后插件可能读到新版本已迁移过的数据”。
-  - 确认后调 `install`，确认按钮显示进行中，结算前对话框保持打开（Esc、遮罩与“取消”都关不掉）。成功：关闭对话框、清空输入框、重新读列表；失败：关闭对话框，写原因。关闭后焦点回到打开它的地方（输入框或“安装…”）。
-  - 关闭时对话框的内容保留到下一次打开，淡出动画里不会先变空。
-- **拖入或选择文件夹**（只在给了上传客户端时）：
-  - 拖动里有文件（`types` 含 `Files`）才算；页面内部元素的拖动不理。落点是设置窗口里的任何位置（侧栏、标题、列表下面的空白；页面根只有内容那么高，只认它会让空白处被当成落在别处）：经过时 `preventDefault`、`dropEffect` 设 `copy`、显示覆盖层；离开窗口（`relatedTarget` 为空）或松手时收起。落在设置窗口以外时 `dropEffect` 设 `none`。松手时在事件的同步段里读出条目，之后异步遍历。
-  - 恰好一个 `.nbook.zip` 插件包也收（plugin-sources 输出 19）：不检查清单与撞名，作为只有一个文件的上传交给服务端解包，成功后同样 `inspect`，确认框里来源一行写“拖入的插件包 名字（N 个文件）”；包超过单个文件上限当场说明，不合格的包服务端拒绝（`package-invalid`），原因写“这个插件包不合格，没有安装”。路径输入框也接受 `.nbook.zip` 的路径。
-  - 恰好一个文件夹才收；别的在上传之前就说明：单个文件或多个条目“拖入一个插件文件夹”，压缩包（`.nbook.zip` 以外）“先解压，再拖入解出的文件夹”，根目录没有 `package.json` 时“这个文件夹的根目录没有 package.json…”，而恰有一个子目录有时“插件好像在 X 里，把它拖进来”。收集时就查文件数、总大小、单个文件大小与路径规则，超限或不合规的当场说明、不上传；任何深度的 `node_modules` 与 `.git` 不收。
-  - 通过后一个请求上传整个文件夹（进度“正在上传 N%”，期间路径安装与“选择文件夹…”停用），成功后对上传的文件夹调 `inspect`，之后与路径安装同一个确认框；确认框里来源一行写“拖入的文件夹 名字（N 个文件，大小）”。确认后调 `install({upload})`。
-  - 上传、预览或确认框开着时再拖入：说明“正在处理上一个文件夹”，不理。
-  - 清理：取消预览、预览失败时页面请求删除上传；页面离开（卸载、`pagehide`）时用 `keepalive` 请求删除；**发出安装请求之后页面不再删**，由服务端在安装结束时删。上传失效时（`path-rejected`）原因写“拖入的文件夹已经失效，重新拖入”。
-  - “选择文件夹…”是同一条路：隐藏的 `<input type="file" webkitdirectory>`，选完清空，选同一个文件夹再选还会触发。Chromium 选目录时会先弹“上传 N 个文件”的确认，N 含 `node_modules`（页面之后跳过它们）。
-  - 窗口兜底：监听挂在窗口上，含文件的 `dragover`、`drop` 一律 `preventDefault`（落在没人接的地方，浏览器会把文件当文档打开、整页导航走）；松手落在设置窗口以外（工作台的标题栏、经 Portal 的确认框遮罩）时说明“拖到插件页的内容区”（上传、预览中说“正在处理上一个文件夹”），不安装。
-- 页面在收集或上传途中卸载：上传到了的立即用 `keepalive` 删掉，之后的预览与提示都不再发生。选出的文件夹是空的时说明没有清单；同一批里撞名的路径（只差大小写、文件与目录同名）在上传之前就说明。
-- **立即重启**（只在有待生效变化且 `restart.available` 时有按钮；安装成功后重读的列表带着待生效变化，按钮随之出现）：点按钮先不带 `force` 调 `restart`，按钮显示进行中。
-  - 成功：按钮换成“正在重启”并停用，之后一直如此，别的写控件同样停用；说明行的文字同时换成“正在重启”（它是 live region，屏幕阅读器会播报），焦点移到说明行（从确认框来的，等框关闭之后；不留在被停用的按钮上）；服务端有序停止、托管者拉起新进程，窗口自己整页重新加载（browser-host 输出 13），页面随之换新。
-  - 得到 `work-running`：弹确认框“立即重启”，列出在跑的工作（服务端自己的原文；项目里的写“项目：工作”；取不到的写“{插件显示名} 的工作没有取到”，列表里没有这个插件时写它的 id；写“项目“…”的工作没有取到”；插件与项目都没有时写“有些工作没有取到”；每一行各占一行，文字相同的两项也不合并），按钮“取消”“仍然重启”（危险色），初始焦点在“取消”。取消只关框，不再发请求；“仍然重启”带 `force: true` 再调，进行中时框保持打开，Esc、遮罩与“取消”都关不掉，成功后关框、按钮同上。
-  - 得到 `restart-unavailable`（页面的状态过期）：失败说明区写“现在不能重启，请手动重新启动 NeuroBook。”并重读列表，按钮随之收起；别的失败按失败码写在失败说明区，按钮恢复。
-- **启用开关**：调 `enable` 或 `disable`。进行中只停用别的写控件，正在操作的开关保持可聚焦，重复切换被忽略；成功后这一行换成返回的新状态。开关的值是登记表里的用户状态（不是本次运行的状态），与“重启后启用”“重启后禁用”徽标一起看。
-- **卸载**：打开确认框（“卸载 {id}？重启后删除插件的安装目录，配置与私有数据保留。确认后到重启之前不能撤回。”），确认按钮是危险色、显示进行中；成功后这一行换成“重启后卸载”，开关与“卸载”不再显示，焦点移到“第三方插件”小标题。失败后重读的列表里这一行已在卸载中或已不在时，焦点同样移到小标题。
-- 任一写操作进行中时，别的写控件都停用，不发起第二个写操作。
-- 失败码是 `unknown-outcome`、`not-installed`、`uninstall-pending`、`already-installed` 时（列表可能已过时），写出原因之后重新读列表。
-- 读取列表失败时原位显示原因与“重试”。重试后焦点到新的“重试”（又失败）或“第三方插件”小标题（成功）。
-- 重新读列表期间完成了写操作时再读一次，只采用最新一次读取的结果，旧列表不会盖掉写操作刚换上的行。
-- 键盘：Tab 依次经过输入框、“安装…”、每个第三方插件的开关与“卸载”；开关用 Space 切换；对话框里 Esc 取消。开关的可访问名称是“启用 {id}”，“卸载”是“卸载 {id}”。
+- **选中**：点左栏条目选中，右栏换成它（淡入淡出）。默认选中第一个第三方插件，没有时选第一个内置插件。键盘：上下键、Home、End 在“第三方”与“内置”的条目之间移动并选中，只有当前项在 Tab 序列里；“需处理”里的快捷入口不在序列里（同一个插件不出现两次）。
+- **安装**：点“安装插件…”（或窄屏的“安装”）、把文件夹或插件包拖进页面、在对话框里“选择文件夹…”，都打开安装对话框（`PluginInstallDialog`）。来源为空时只把焦点放进输入框。否则先调 `stage`：本地路径原样交回，远程来源取到暂存区交回 `upload`；取得期间提交按钮换成“正在获取…”，点它（或“取消获取”、Esc）放弃获取，输入框保留文字、焦点回输入框，已暂存的上传随之删掉。取得成功后对暂存的上传或路径调 `inspect`：
+  - 失败：原因写在安装对话框里（来源失败码有自己的文字，限流带恢复时刻），框不关；
+  - 成功：安装对话框先关，等它收起（`closed`）再打开确认框，两个模态不叠放。`stage` 给的一句提示写在确认框来源一行下面。
+- **确认框**（`PluginConfirmDialog`；安装、升级、降级、更换来源、一键更新与“全部更新”停下时是同一个框）：写明插件 id 与版本（升级、降级写“旧版本 → 新版本”）、发布者、来源、代码仓库、贡献摘要，以及需要留意的变化（来源变了、本地改动、仓库地址变了、新增服务端代码或 Agent 工具、降级的数据提示、重启后受阻的插件与没核对的插件；是哪几件由 `nbook/plugin-platform/shared/update-reminders` 的 `remindersOf` 判断，与命令行共用）。“取消”（`data-plugin-install-cancel`，初始焦点在它上面）与“安装、升级、降级、更新来源”（`data-plugin-install-confirm`）；确认后在框里等结果：进行中框保持打开（Esc、遮罩与“取消”都关不掉），成功后关框并重读列表，失败原因写在框里；取消时页面暂存或上传的文件夹随之删掉。
+- **拖入或选择文件夹**（只在给了上传客户端时）：过程里安装对话框开着，上传进度与失败都写在它里面：
+  - 拖动里有文件（`types` 含 `Files`）才算；落点是设置窗口里的任何位置，经过时 `preventDefault`、`dropEffect` 设 `copy`、显示覆盖层；落在设置窗口以外时 `dropEffect` 设 `none`，松手说明“拖到插件页的内容区”。
+  - 恰好一个 `.nbook.zip` 插件包或一个文件夹才收，别的在上传之前就说明；收集时就查文件数、总大小、单个文件大小与路径规则，任何深度的 `node_modules` 与 `.git` 不收。通过后一个请求上传（“正在上传 N%”，期间提交与“选择文件夹…”停用），成功后对上传的文件夹调 `inspect`，之后与别的来源同一个确认框，来源一行写“拖入的文件夹 名字（N 个文件，大小）”或“拖入的插件包 名字（N 个文件）”。
+  - 上传、预览或确认框开着时再拖入：说明“正在处理上一个文件夹”，不理。上传失效（`path-rejected`）写“上传的文件夹已经失效，重新选择或拖入”。
+  - 清理：取消预览、预览失败时页面请求删除上传；页面离开（卸载、`pagehide`）时用 `keepalive` 请求删除；发出安装请求之后页面不再删，由服务端在安装结束时删。
+- **检查更新**：点“检查更新”调 `checkUpdates`，进行中按钮写“正在检查…”、别的写控件停用；完成后更新“上次检查”（每次检查之后都更新，包括没有可检查的插件，例如全部固定时）、重读列表，提示行写结果（“检查完成，N 个可更新”或“检查完成，都是最新兼容版本”）。距上次手动检查不满一分钟时服务端不联网（`throttled`），但固定或取消固定之后的下一次不受这个间隔限制。检查失败写在各插件自己的结果里，右栏“更新”节显示失败原因与“重试”。
+- **更新单个插件**：右栏“更新”节的“更新”按钮调 `stageUpdate` 重新求最新兼容版本，再 `inspect`。没有任何提醒时直接 `install`，不弹确认框；有提醒时停在确认框，按钮写“升级”；服务端说已是最新时提示行写一句并重读列表。进行中左栏条目与按钮转圈。装完这个插件的检查结果随目标版本变化而作废（右栏不再有“更新”节）。
+- **全部更新**：按左栏顺序逐个更新；没有提醒的直接装，停在需要确认的插件处：右栏切到它，确认框页脚写进度（“已自动更新 N 个；升级后继续更新其余 M 个”），“升级”后接着做其余的，“取消”则停止、其余保持原版本（提示行写“已停止全部更新，其余 M 个保持原版本”，暂停那个暂存的上传删掉）。某个更新失败时也停下，原因写在失败说明区，其余不再更新。全部完成后提示行写“已完成全部更新（共 N 个）”。
+- **固定与取消固定**：右栏“更多”菜单里“固定在此版本”或“取消固定”，调 `setPinned`，成功后重新读列表（固定后检查结果作废，以服务端为准），提示行写一句。本地来源的插件菜单项停用。
+- **启用开关**：调 `enable` 或 `disable`。进行中只停用别的写控件，正在操作的开关保持可聚焦，重复切换被忽略。开关的值是登记表里的用户状态，与“重启后启用”“重启后禁用”一起看。
+- **卸载**：“更多”菜单里的“卸载”打开确认框（`ModalDialog`，小尺寸，所以失败原因写在正文下面而不是页脚状态行），确认按钮是危险色，在框里等结果。成功后选中同组里的下一个插件（没有则上一个，再没有则左栏第一个别的条目），框收起后焦点放到它的左栏条目；失败后重读的列表里这一行已在卸载中时，焦点同样放到左栏条目，不落到 body。
+- **立即重启**（只在有待生效变化且 `restart.available` 时有按钮）：点按钮先不带 `force` 调 `restart`。成功：按钮换成“正在重启”并停用，之后一直如此，别的写控件同样停用；提示行文字同时换成“正在重启”（live region），焦点移到提示行。得到 `work-running`：弹确认框列出在跑的工作，“取消”只关框，“仍然重启”带 `force: true` 再调，失败原因写在框里。得到 `restart-unavailable`：失败说明区写原因并重读列表，按钮随之收起。
+- 任一写操作进行中时，别的写控件都停用，不发起第二个写操作；看别的插件（选中）不是写操作。
+- 失败码是 `unknown-outcome`、`not-installed`、`uninstall-pending`、`already-installed` 时（列表可能已过时），写出原因之后重新读列表。读取列表失败时原位显示原因与“重试”，重试成功后焦点到左栏的当前条目。
+- 重新读列表期间完成了写操作时再读一次，只采用最新一次读取的结果。
 
-文字选择：失败原因、插件说明与来源路径可选（见 nb-ui 开发规范的“文字能否选中”）。
+文字选择：失败原因、插件说明、来源与路径可选（见 nb-ui 开发规范的“文字能否选中”）。
 
 ## 数据
 
@@ -59,7 +58,7 @@ import type {PluginsRegistry} from "../../shared/contracts";
 import type {FolderUploadClient} from "../folder-upload";
 
 type Props = {
-    /** `nbook.plugins/registry` 合同的六个方法（浏览器入口经 `context.remote.use` 取得的客户端）。必填。 */
+    /** `nbook.plugins/registry` 合同（v8）的方法（浏览器入口经 `context.remote.use` 取得的客户端）。必填。 */
     registry: PluginsRegistry;
     /** 显示语言，只用来按语言连接列表（`Intl.ListFormat`）；文字经注入的翻译端口取，两者由宿主从同一个语言来源给。必填。 */
     locale: DisplayLocale;
@@ -73,23 +72,31 @@ type Props = {
 };
 ```
 
-没有 emits、slots、expose；attrs 落在根上。根带 `data-plugins-page` 与 `data-plugins-state`（`loading`、`failed` 或 `ready`）；说明行带 `data-plugins-restart`，安全模式说明行带 `data-plugins-safe-mode`；路径输入框带 `data-plugin-path`，“安装…”带 `data-plugin-install`；读取失败的说明带 `data-plugins-load-failure`，其中的“重试”带 `data-plugins-retry`；两组各带 `data-plugin-group`（`third-party` 或 `builtin`），第三方插件为空时的说明带 `data-plugins-empty`；每个插件一行带 `data-plugin-row`（id）与 `data-plugin-source`（`builtin` 或 `third-party`），其中显示名带 `data-plugin-display-name`，说明带 `data-plugin-description`，待生效变化的徽标带 `data-plugin-pending`（种类），没有登记的原因带 `data-plugin-not-loaded`（码），问题的徽标带 `data-plugin-problems`（`entries`、`contributions` 或 `catalogs`），每条问题的原因带 `data-plugin-problem-line`，问题说明行带 `data-plugins-snapshot`，开关带 `data-plugin-toggle`，“卸载”带 `data-plugin-uninstall`；失败说明区带 `data-plugin-problem`（失败码，没有失败时没有这个属性）；“立即重启”带 `data-plugins-restart-now`（请求成功后另带 `data-plugins-restarting`），工作确认框里的列表带 `data-plugins-restart-work`、“取消”带 `data-plugins-restart-cancel`、“仍然重启”带 `data-plugins-restart-confirm`；安装确认框的确认按钮带 `data-plugin-install-confirm`，卸载确认框的带 `data-plugin-uninstall-confirm`。
+没有 emits、slots、expose；attrs 落在根上。给 e2e 与测试用的 `data-*`（同一个属性在对应组件的 `.md` 里也有）：
+
+- 页面根：`data-plugins-page`、`data-plugins-state`（`loading`、`failed` 或 `ready`）、`data-plugin-drop`（拖入的覆盖层）；读取失败的说明 `data-plugins-load-failure`，其中的“重试”`data-plugins-retry`；安全模式说明 `data-plugins-safe-mode`；问题说明行 `data-plugins-snapshot`；失败说明区 `data-plugin-problem`（失败码，没有失败时没有这个属性；安装对话框开着时同一时刻只有对话框里那一处带它）；提示行 `data-plugins-restart`，其中的结果文字 `data-plugins-live-note`，“立即重启”`data-plugins-restart-now`（请求成功后另带 `data-plugins-restarting`），工作确认框里的列表 `data-plugins-restart-work`。
+- 窄页面顶部：`data-plugins-narrow-picker`、`data-plugin-picker`、`data-plugin-open-install-narrow`、`data-plugin-update-all-narrow`、`data-plugin-check-narrow`。
+- 左栏：`data-plugins-rail`；分组 `data-plugin-group`（`attention`、`third-party`、`builtin`）；第三方为空时的说明 `data-plugins-empty`；条目 `data-plugin-row`（id）、`aria-current="true"`（当前项）、`data-plugin-status`（主状态种类）；动作区 `data-plugins-update-all`、`data-plugins-check`、`data-plugins-checked-at`、`data-plugins-install-open`。
+- 右栏详情：`data-plugin-detail`（id）、`data-plugin-source`、`data-plugin-display-name`、`data-plugin-description`、`data-plugin-primary-badge`（种类）、`data-plugin-builtin-badge`、`data-plugin-secondary-status`、`data-plugin-toggle`、`data-plugin-more`（菜单项的文字上有 `data-plugin-pin`、`data-plugin-unpin`、`data-plugin-uninstall`）、`data-plugin-section`（节名）、`data-plugin-pending`（种类）、`data-plugin-not-loaded`（码）、`data-plugin-problems`（类别）与 `data-plugin-problem-line`、`data-plugin-update`（最新版本）、`data-plugin-update-run`、`data-plugin-update-error`（码）、`data-plugin-retry-check`、`data-plugin-incompatible`（版本）、`data-plugin-origin`（来源种类）、`data-plugin-repository`与`data-plugin-repository-link`、`data-plugin-publisher`、`data-plugin-pinned`（只在已固定时有）、`data-plugin-contributes`。
+- 安装对话框：`data-plugin-install-dialog`、`data-plugin-path`、`data-plugin-install`（提交）、`data-plugin-staging`（取得中，替代提交）、`data-plugin-install-close`、`data-plugin-choose-folder`、`data-plugin-folder-input`、`data-plugin-install-note`、`data-plugin-staging-status`、`data-plugin-upload-progress`。
+- 确认框：`data-plugin-confirm-dialog`、取消 `data-plugin-install-cancel`、确认 `data-plugin-install-confirm`、`data-plugin-confirm-publisher`、`-version`、`-origin`（与 `-origin-kind`）、`-repository`、`-contributes`、提醒行 `-downgrade`、`-origin-changed`、`-modified`、`-repository-changed`、`-added`（`server` 或 `tools`）、`data-plugin-confirm-pause`（全部更新的进度）、`data-plugin-preview-source`、`data-plugin-preview-blocked`、`data-plugin-preview-blocked-item`、`data-plugin-preview-unchecked`。
+- 卸载确认框：`data-plugin-uninstall-dialog`、`data-plugin-uninstall-cancel`、`data-plugin-uninstall-confirm`、失败原因 `data-plugin-uninstall-error`。重启确认框：`data-plugins-restart-dialog`。
 
 ## 状态
 
 - **加载中**：列表的位置是转圈与“正在读取插件…”（`role="status"`、`aria-busy`），约 200ms 后才出现，读得快时不闪。
 - **读取失败**：列表的位置是原因与“重试”（`role="alert"`），不画两组。
-- **空**：没有第三方插件时第三方一组只有一句说明；内置插件一组总有内容。
+- **空**：没有第三方插件时第三方一组只有一句说明，右栏是第一个内置插件；内置插件一组总有内容。
 - **进行中**：见“交互”；停用的控件按 nb-ui 的停用外观。
-- **安全模式**：安全模式说明行；第三方插件带中性色的“安全模式未加载”徽标，开关与“卸载”照常可用（写登记表，下一次启动生效）。
+- **安全模式**：安全模式说明行；第三方插件的右栏写一行“安全模式未加载”（不算问题，条目没有徽标），开关与“卸载”照常可用（写登记表，下一次启动生效）。
 - **重启中**：请求成功之后，“立即重启”显示“正在重启”并停用，页面里别的写控件也停用；没有退出这个状态的路径，它在窗口整页重新加载时随页面结束（重启后窗口停在“服务端已重启”页时，页面被失败页取代）。按钮的进行中与停用沿用 `Button` 的 `loading`，不另加过渡。
-- **卸载中**：只有“重启后卸载”徽标，没有开关与“卸载”。
+- **卸载中**：只有“重启后卸载”，右栏没有开关与菜单，不算“需处理”，也不检查更新。
 
 ## 隐藏通道理由
 
-- `state:local`：列表、读取状态、输入框、两个对话框的开合与预览、进行中的操作与最近一次失败。
+- `state:local`：列表、读取状态、输入框、三个确认框的开合与预览、进行中的操作与最近一次失败。
 - `state:inject`：经 `useText()` 取宿主注入的翻译端口，页面的文字在本插件的目录（命名空间 `nbook.plugins`，`../../locales/`），路由失败码与不认识的码的文字在宿主目录（`nbook.host`）；语言随端口切换，不重新挂载。没有宿主注入时得到 nb-ui 的缺省端口，那里没有本插件的目录，只显示键名，所以测试与 Lab 场景要注入登记了本插件目录的宿主引擎端口。
-- `env:portal`：来自 `Dialog`。
+- `env:portal`：来自 `ModalDialog` 与 `AlertDialog`（安装、确认、卸载与重启四个框）和 `DropdownMenu`（右栏的“更多”）。
 - `env:global`：挂载期间在窗口上监听 `dragover`、`dragleave`、`drop`（拖入的落点判断与兜底拦下浏览器的缺省动作）与 `pagehide`（页面离开时删上传）；卸载时都移除。
 
 ## 注意事项
@@ -97,7 +104,8 @@ type Props = {
 - 读写都经属性传入的 `registry` 发出，它是调用方给的、可替换的入口，不是组件自己伸出去的通道。
 - 失败说明的原因是按失败码的固定文字；补充信息只在能补充时（清单无效、路径不能用、复制失败、缺入口文件、登记表失败、不兼容、版本的旧目录还在使用中，以及不认识的码）显示：有出错字段时只列出错字段，没有时显示服务端的一句 `detail`，文件系统错误只带错误码。路由层的失败码（连不上、超时、结果未知等）用宿主目录的文案、不列服务端详情；不认识的码显示宿主的未知码文案（附上码）并列出服务端详情（[`ui.i18n`](../../../../../../../docs/specs/ui/i18n.md) 输出 13）。
 - 升级的确认框按预览的 `blocked` 列出重启后会受阻的插件、受阻的入口与原因（版本不在范围内时写出范围），`unchecked` 单独一行写“没有核对”；两者都不挡确认。列表按界面语言连接。
-- 卸载确认用 `Dialog` 而不是 `AlertDialog`：要在结算前保持打开、显示进行中，`AlertDialog` 没有 busy。
+- 安装确认框与卸载确认框是 `ModalDialog`，页面自己管进行中与失败原因；重启确认框是 `AlertDialog`，用 `run` 在框里等结果。小尺寸的 `ModalDialog` 没有页脚状态行，所以卸载框的失败原因写在正文里。
+- 同一个插件在“需处理”与“第三方”里各有一行：e2e 与测试按 `data-plugin-group` 限定后再找 `data-plugin-row`。
 
 ## 不支持
 

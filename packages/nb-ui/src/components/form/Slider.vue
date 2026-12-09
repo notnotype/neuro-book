@@ -121,7 +121,11 @@ const thumbCount = computed(() => {
             :class="trackSizeClass"
         >
             <!-- 激活范围高亮条 -->
-            <SliderRange class="absolute rounded-[var(--radius-pill)] bg-[var(--accent-main)]" />
+            <!-- reka 只给范围条写起止位置，横向的高度、纵向的宽度要自己撑满轨道，否则条是 0 像素 -->
+            <SliderRange
+                class="absolute rounded-[var(--radius-pill)] bg-[var(--accent-main)]"
+                :class="props.orientation === 'vertical' ? 'w-full' : 'h-full'"
+            />
         </SliderTrack>
 
         <!-- 滑块 Thumb -->

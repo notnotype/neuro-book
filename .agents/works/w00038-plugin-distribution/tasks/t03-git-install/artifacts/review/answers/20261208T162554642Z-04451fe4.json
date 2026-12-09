@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00038-plugin-distribution",
+    "taskId": "t03-git-install",
+    "artifactId": "review",
+    "answerId": "20261208T162554642Z-04451fe4",
+    "artifactVersion": 1,
+    "contentHash": "82cd21c8a5e3760d0b5406cefea3b68891344847df840b9b38c55b7c82798f7e",
+    "submittedAt": "2026-12-08T16:25:53.220Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r1-direction": false,
+        "r1-row-badges": "one",
+        "r1-update-all": "continue"
+    },
+    "comments": {
+        "r1-direction": "感觉有点丑。能不能和 Profile、模型设置一样做成左右两栏的？"
+    },
+    "note": null
+}

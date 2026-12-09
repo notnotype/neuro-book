@@ -119,6 +119,13 @@ export const PluginListEntrySchema = Type.Object({
     /** 清单的显示名与说明；内置插件没有清单，为 null。 */
     displayName: Type.Union([Type.String(), Type.Null()]),
     description: Type.Union([Type.String(), Type.Null()]),
+    /**
+     * 第三方插件行上那个版本的清单里的发布者段、代码仓库地址与贡献摘要，取法与 `InstallPreview` 相同（plugin-sources 输出 12 的
+     * 插件页详情用）；清单读不了时没有这三项，内置插件也没有。
+     */
+    publisher: Type.Optional(Type.String({minLength: 1})),
+    repository: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    contributes: Type.Optional(ContributionSummarySchema),
     /** 服务端实例里的问题（浏览器一侧的由窗口自己查）；按入口、贡献点与 id 排好。 */
     problems: Type.Array(PluginProblemSchema),
     /**

@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t01-site-shell-and-ia",
+    "artifactId": "review",
+    "answerId": "20261208T152211753Z-3f280202",
+    "artifactVersion": 4,
+    "contentHash": "17ffac48632dac92ef2ee64c5c20d45d294a591cff8603f2f37bd7b92c946024",
+    "submittedAt": "2026-12-08T15:22:10.044Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "page-transition": "through",
+        "approve-shell-r4": false
+    },
+    "comments": {
+        "approve-shell-r4": "账号站资料有点怪，太单调了。"
+    },
+    "note": null
+}

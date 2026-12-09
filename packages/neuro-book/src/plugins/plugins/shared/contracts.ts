@@ -18,7 +18,8 @@ import {RunningWorkReportSchema} from "nbook/shared/running-work";
 
 import {builtinPluginTextKey} from "./builtin-names";
 
-export type {BlockedPlugin, InstallPreview, NotLoaded, PendingChange, PluginFailureCode, PluginList, PluginListEntry, PluginListItem, PluginProblem, RestartAvailability} from "nbook/plugin-platform/shared/types";
+export type {BlockedPlugin, InstallPreview, NotLoaded, PendingChange, PluginFailureCode, PluginList, PluginListEntry, PluginListItem, PluginProblem, RestartAvailability, SourceFailureCode, UpdateInfoWire} from "nbook/plugin-platform/shared/types";
+export type {Origin} from "nbook/plugin-platform/shared/origin";
 
 const IdInput = Type.Object({id: Type.String({minLength: 1})}, {additionalProperties: false});
 /**
@@ -89,7 +90,7 @@ export const pluginsRegistryContract = defineRemoteService({
 });
 
 /** 插件页用到的合同方法（浏览器入口经 `context.remote.use` 取得的客户端满足它）。 */
-export type PluginsRegistry = Pick<RemoteClient<typeof pluginsRegistryContract>, "list" | "inspect" | "install" | "enable" | "disable" | "uninstall" | "restart">;
+export type PluginsRegistry = Pick<RemoteClient<typeof pluginsRegistryContract>, "list" | "inspect" | "install" | "stage" | "checkUpdates" | "stageUpdate" | "setPinned" | "enable" | "disable" | "uninstall" | "restart">;
 
 /**
  * 内置插件的显示名的文字引用（别的插件按提供者分组时用）；不是内置插件时交回 null，第三方的显示名在 `list` 的结果里。目录在窗口挂载界面前

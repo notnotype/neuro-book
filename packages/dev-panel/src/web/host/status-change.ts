@@ -14,7 +14,8 @@ export function useStatusChange(endpoint: () => string, expectedHash: () => stri
     notice: Ref<Notice | null>;
     pending: Ref<PendingUncommitted | null>;
     change(status: string): Promise<void>;
-    confirmUncommitted(): Promise<void>;
+    /** 给确认框的 `run`：结果（成功、失败、又撞上新的改动）都写进 `notice`、`pending`，框随 `pending` 清掉而关，所以总是 resolve null。 */
+    confirmUncommitted(): Promise<null>;
     /** 确定什么都没写的失败（等锁超时）之后按原样再发一次。 */
     retry(): Promise<void>;
 } {
@@ -63,6 +64,7 @@ export function useStatusChange(endpoint: () => string, expectedHash: () => stri
         change,
         async confirmUncommitted() {
             if (pending.value) await send(pending.value.status, pending.value.currentHash, true);
+            return null;
         },
         async retry() {
             if (last) await change(last);

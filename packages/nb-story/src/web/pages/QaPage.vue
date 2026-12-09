@@ -562,19 +562,17 @@ const unsaved = computed(() => {
                 </template>
                 <span class="ml-auto" />
                 <Button v-if="running" size="sm" variant="secondary" icon-class="i-lucide-square" data-qa-stop @click="handle({type: 'composer.stop'})">停止</Button>
-                <AlertDialog
-                    v-if="selectedId !== null"
-                    v-model:open="removeOpen"
-                    title="删除这个对话"
-                    :description="running ? '这个对话正在回答，会先停下再删除。删除后不能恢复。' : '删除后不能恢复。'"
-                    confirm-label="删除"
-                    tone="danger"
-                    @confirm="removeConversation"
-                >
-                    <template #trigger>
-                        <IconButton size="sm" icon-class="i-lucide-trash-2" aria-label="删除这个对话" data-qa-remove />
-                    </template>
-                </AlertDialog>
+                <template v-if="selectedId !== null">
+                    <IconButton size="sm" icon-class="i-lucide-trash-2" aria-label="删除这个对话" aria-haspopup="dialog" data-qa-remove @click="removeOpen = true" />
+                    <AlertDialog
+                        v-model:open="removeOpen"
+                        title="删除这个对话"
+                        :description="running ? '这个对话正在回答，会先停下再删除。删除后不能恢复。' : '删除后不能恢复。'"
+                        confirm-label="删除"
+                        tone="danger"
+                        @confirm="removeConversation"
+                    />
+                </template>
                 <IconButton v-if="!wide" size="sm" icon-class="i-lucide-square-pen" aria-label="新对话" @click="handle({type: 'session.create'})" />
             </header>
 

@@ -5,17 +5,19 @@
  *
  * - 同时有效的码到了上限（`INVITE_CODE_ACTIVE_LIMIT`）时“生成邀请码”不可用，旁边写原因；没到时写还能生成几个。列表可能是旧的，
  *   服务端仍可能回 `invite_code_limit`：写状态行、重取列表。
- * - 停用不能撤回，先确认。已停用的再停用照样成功（合同），所以回来的那一项直接换上。
+ * - 停用不能撤回，先确认，结果在确认框里等（`AlertDialog` 的 `run`）。已停用的再停用照样成功（合同），所以回来的那一项直接换上。
  * - 状态行放在标题行（`statusInHead`）：节底已经有配额说明，两段说明挤在按钮旁边哪段都写不全。
  */
 
 import {INVITE_CODE_ACTIVE_LIMIT} from "@notnotype/nb-site-identity-contract/constants";
 import type {InviteCodeItem} from "@notnotype/nb-site-identity-contract/constants";
 import {AlertDialog, Button, CopyButton} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, shallowRef, useTemplateRef} from "vue";
 
 import {useSite} from "../../context";
 import {locale} from "../../locale";
+import {dialogFailureText} from "../../http/failure-text";
 import {useSiteText} from "../../text";
 import {useFormFeedback} from "../form-feedback";
 import type {RemoteList} from "./account-lists";
@@ -32,13 +34,10 @@ const feedback = useFormFeedback<never>(root, clock);
 const {status, statusText, statusSpoken} = feedback;
 
 const generating = shallowRef(false);
-/**
- * 确认停用的对话框开着没有，与要停用的那个码。分开记：对话框的“停用”先发 `confirm` 还是先关掉（`update:open`）由 reka 定，
- * 关掉时清掉要停用的码就可能让 `confirm` 扑空。
- */
+const port = useText();
+/** 确认停用的对话框开着没有，与要停用的那个码。分开记：对话框关上之后（淡出期间）标题仍要写着那个码。 */
 const confirmOpen = shallowRef(false);
 const confirming = shallowRef<InviteCodeItem>();
-const disabling = shallowRef<number>();
 
 const usableCount = computed(() => props.invites.items.value.filter((item) => item.usable).length);
 const full = computed(() => usableCount.value >= INVITE_CODE_ACTIVE_LIMIT);
@@ -82,23 +81,27 @@ function askDisable(item: InviteCodeItem): void {
     confirmOpen.value = true;
 }
 
-async function disable(): Promise<void> {
+/**
+ * `AlertDialog` 的 `run`：停用的结果在框里等。成功重取列表、关框；`not_found`（码已经不在了）本节状态行写原因、重取列表、关框；
+ * 统一处理接走的失败（页面已被带走）也直接关；别的失败写在框里，可以再试。
+ */
+async function disable(): Promise<string | null> {
     const item = confirming.value;
-    confirmOpen.value = false;
-    if (item === undefined || disabling.value !== undefined) return;
-    disabling.value = item.id;
+    if (item === undefined) return null;
     feedback.reset();
-    try {
-        const result = await identity.disableInviteCode(item.id);
-        if (!result.ok) {
-            feedback.showFailure(result.failure);
-            if (result.failure.kind === "code" && result.failure.code === "not_found") await props.invites.reload();
-            return;
-        }
+    const result = await identity.disableInviteCode(item.id);
+    if (result.ok) {
         await reload();
-    } finally {
-        disabling.value = undefined;
+        return null;
     }
+    const failure = result.failure;
+    if (failure.kind === "code" && failure.handled === true) return null;
+    if (failure.kind === "code" && failure.code === "not_found") {
+        feedback.showFailure(failure);
+        await props.invites.reload();
+        return null;
+    }
+    return port.t(dialogFailureText("identity", failure));
 }
 </script>
 
@@ -128,8 +131,6 @@ async function disable(): Promise<void> {
                     <Button
                         variant="secondary"
                         size="sm"
-                        :disabled="disabling !== undefined"
-                        :loading="disabling === item.id"
                         :aria-label="t('account.invites.disableNamed', {code: item.code})"
                         data-site-account-invite-disable
                         @click="askDisable(item)"
@@ -151,8 +152,8 @@ async function disable(): Promise<void> {
             :confirm-label="t('account.invites.disable')"
             :cancel-label="t('account.cancel')"
             tone="danger"
+            :run="disable"
             @update:open="confirmOpen = $event"
-            @confirm="disable"
         />
     </AccountSection>
 </template>

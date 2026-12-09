@@ -23,9 +23,8 @@ interface Legacy {
 }
 
 const LEGACY: readonly Legacy[] = [
-    {key: "alertDialog.title", zh: "确认操作"}, // feedback/AlertDialog.vue 的 title 缺省
-    {key: "alertDialog.confirm", zh: "确定"}, // 同上，confirmLabel 缺省
-    {key: "alertDialog.cancel", zh: "取消"}, // 同上，cancelLabel 缺省
+    {key: "alertDialog.cancel", zh: "取消"}, // feedback/AlertDialog.vue 的 cancelLabel 缺省
+    {key: "alertDialog.failed", zh: "没有完成，可以再试一次。"}, // 同上，run 被 reject 时写在正文里的通用失败文字
     {key: "banner.close", zh: "关闭"}, // feedback/Banner.vue 的 closeLabel 缺省
     {key: "breadcrumb.label", zh: "面包屑导航"}, // navigation/Breadcrumb.vue 模板里的 aria-label
     {key: "codeBlock.empty", zh: "无内容"}, // display/CodeBlock.vue 的 emptyText 缺省
@@ -54,8 +53,10 @@ const LEGACY: readonly Legacy[] = [
     {key: "dateInput.nextMonth", zh: "下个月"}, // 同上，日历头的下一页（新增）
     {key: "dialog.untitled", zh: "对话框"}, // feedback/Dialog.vue 标题为空时的 `props.title || "对话框"`
     {key: "dialog.cancel", zh: "取消"}, // 同上，cancelLabel 缺省
-    {key: "dialog.confirm", zh: "确认"}, // 同上，confirmLabel 缺省
     {key: "dialog.close", zh: "关闭"}, // 同上，closeLabel 缺省
+    {key: "dialog.discardTitle", zh: "放弃没保存的修改？"}, // ModalDialog、FloatingWindow 有改动（dirty）时关闭前的确认（w00063 t02）
+    {key: "dialog.discard", zh: "放弃"}, // 同上，确认按钮
+    {key: "dialog.keepEditing", zh: "继续编辑"}, // 同上，取消按钮
     {key: "drawer.untitled", zh: "面板"}, // feedback/Drawer.vue 没有 title 时只给读屏的标题（0.4 新增，原来没有）
     {key: "drawer.close", zh: "关闭"}, // 同上，closeLabel 缺省（0.4 新增，原来关闭按钮没有名字）
     {key: "emptyState.title", zh: "暂无数据"}, // display/EmptyState.vue 的 title 缺省

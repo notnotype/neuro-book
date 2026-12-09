@@ -176,7 +176,7 @@ describe("待处理视图", () => {
         expect(view.get("[data-pending-busy]").text()).toContain("第 3 章记账正在独占写入");
 
         const dialog = (): HTMLElement | null => document.body.querySelector<HTMLElement>("[data-break-exclusive-dialog]");
-        const confirm = (): HTMLButtonElement | undefined => [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.trim() === "强行解除");
+        const confirm = (): HTMLButtonElement | undefined => [...document.body.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((button) => button.textContent?.trim() === "强行解除");
         await view.get("[data-pending-break]").trigger("click");
         await waitUntil("二次确认", () => dialog() !== null);
         confirm()!.click();
@@ -191,7 +191,7 @@ describe("待处理视图", () => {
         await waitUntil("二次确认", () => dialog() !== null && confirm() !== undefined && !confirm()!.disabled);
         mine.disconnect();
         confirm()!.click();
-        await waitUntil("写出原因", () => document.body.querySelector("[role='dialog'] [role='alert']") !== null, {timeoutMs: 10_000});
+        await waitUntil("写出原因", () => document.body.querySelector("[role='alertdialog'] [role='alert']") !== null, {timeoutMs: 10_000});
         expect(dialog()).not.toBeNull();
         await again.value.release();
     });

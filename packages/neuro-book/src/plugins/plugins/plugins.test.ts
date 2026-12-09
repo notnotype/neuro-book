@@ -631,6 +631,11 @@ describe("nbook.plugins/registry 的检查更新与一键更新（plugin-sources
         await registry.checkUpdates({});
         expect(atomRequests()).toBe(2);
         expect((await entryOf(registry)).entry.update).toMatchObject({latest: "1.1.0"});
+
+        // 固定或取消固定之后的下一次手动检查不等满间隔（plugin-sources 输出 17），只放行一次。
+        expect(await registry.setPinned({id: ID, pinned: true})).toMatchObject({ok: true});
+        expect(await registry.checkUpdates({})).toMatchObject({ok: true, value: {throttled: false}});
+        expect(await registry.checkUpdates({})).toMatchObject({ok: true, value: {throttled: true}});
     });
 
     it("本地改动、来源变了、新增服务端代码各要确认", async () => {

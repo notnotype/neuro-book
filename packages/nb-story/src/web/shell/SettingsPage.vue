@@ -181,7 +181,14 @@ function askRemove(id: string): void {
 }
 const removingCount = computed(() => (removing.value === null ? 0 : value.value.models.filter(ref => ref.startsWith(`${removing.value}/`)).length));
 
-function openProvider(id: string | null): void {
+const providerWindow = ref<{raise: () => void; confirmDiscard: () => Promise<boolean>} | null>(null);
+/** 服务商窗口不挡页面，开着时还能点别的服务商的编辑：同一个只提到最上，换一个先问有没有改动可放弃（表单随 `editing` 重新填）。 */
+async function openProvider(id: string | null): Promise<void> {
+    if (providerOpen.value) {
+        providerWindow.value?.raise();
+        if ((editing.value?.id ?? null) === id) return;
+        if (!(await providerWindow.value?.confirmDiscard() ?? true)) return;
+    }
     editing.value = id === null ? null : {id, config: value.value.providers![id]!};
     catalogOpen.value = false;
     providerOpen.value = true;
@@ -405,7 +412,7 @@ function contextText(window: number | null): string {
         <div class="settings-page"><SkillInstall /></div>
 
         <AgentModelCatalog v-model:open="catalogOpen" :providers="providers as readonly CatalogProviderView[]" :chosen="value.models" locale="zh-CN" @pick="addCandidates" @add-provider="openProvider(null)" />
-        <ProviderDialog v-model:open="providerOpen" :provider="editing" :taken-ids="[...catalogIds, ...Object.keys(value.providers ?? {}).filter(id => id !== editing?.id)]" :keys="keys" :discover="discover" :suggest="suggest" @save="saveProvider" />
+        <ProviderDialog ref="providerWindow" v-model:open="providerOpen" :provider="editing" :taken-ids="[...catalogIds, ...Object.keys(value.providers ?? {}).filter(id => id !== editing?.id)]" :keys="keys" :discover="discover" :suggest="suggest" @save="saveProvider" />
         <AlertDialog
             v-model:open="removeOpen"
             :title="`删除服务商 ${removing ?? ''}`"

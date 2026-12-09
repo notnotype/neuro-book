@@ -138,6 +138,8 @@ describe("检查 GitHub 来源", () => {
         expect(await checker.check(targets)).toEqual([]);
 
         expect(github.requests).toEqual([]);
+        // 没有要查的插件也算检查完成：插件页的“上次检查”随之更新（plugin-sources 输出 17）。
+        expect(store.checkedAt()).toBe(1_000);
         expect(targets.map((each) => currentUpdate(store, each))).toEqual([null, null, null]);
     });
 

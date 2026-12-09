@@ -9,7 +9,7 @@ import {
     Banner,
     Button,
     CopyButton,
-    Dialog,
+    ModalDialog,
     DropdownMenu,
     EmptyState,
     Field,
@@ -642,7 +642,7 @@ function confirmResetLink(): void {
         </main>
 
         <!-- 新建作品精简弹窗 -->
-        <Dialog
+        <ModalDialog :dirty="false"
             v-model:open="createOpen"
             size="md"
             title="新建作品"
@@ -673,10 +673,10 @@ function confirmResetLink(): void {
             <template #status>
                 <span>新作品默认「仅自己可见」</span>
             </template>
-        </Dialog>
+        </ModalDialog>
 
         <!-- 下架原因全文弹窗 -->
-        <Dialog
+        <ModalDialog :dirty="false"
             :open="removalDetailWork !== null"
             size="md"
             title="作品下架说明"
@@ -697,10 +697,10 @@ function confirmResetLink(): void {
                 </p>
                 <p class="ns-dialog-reason select-text">{{ removalDetailWork.removalReason }}</p>
             </div>
-        </Dialog>
+        </ModalDialog>
 
         <!-- 重置分享链接二次确认 -->
-        <Dialog
+        <ModalDialog :dirty="false"
             v-model:open="resetLinkConfirmOpen"
             size="sm"
             title="重置分享链接？"
@@ -710,7 +710,7 @@ function confirmResetLink(): void {
             @confirm="confirmResetLink"
         >
             <p class="ns-dialog-reason">旧分享链接以及访客已打开的访问权限将立即失效，需要把新链接重新发给试读者。</p>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>
 

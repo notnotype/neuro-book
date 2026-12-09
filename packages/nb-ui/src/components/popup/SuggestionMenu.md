@@ -19,7 +19,7 @@
 - 外框最高为这一侧的可用高度，最宽为可用宽度，左右夹进窗口（留 12px）；可用高度不足 96px 时照可用高度收矮，不越出窗口。
 - `matchAnchorWidth` 时宽度取锚点宽度与可用宽度的较小者，名称与次要文字截断；否则宽度随内容，介于 220px 与 420px 之间。
 
-层级在 `Dialog` 或浮动窗口里跟随它们注入的层级，不在里面时取普通页面的浮层层级。
+层级在 `ModalDialog` 或浮动窗口里跟随它们注入的层级，不在里面时取普通页面的浮层层级。
 
 出现时用浮层共用的入场动效（`.nb-ui-popover-motion`）；关闭时立即消失、没有退场动画（`--enter-only`）：开关由 `anchor` 决定，关上时锚点与内容已经被宿主收走，没有可以淡出的东西。
 
@@ -130,8 +130,8 @@ function suggestionMenuOptions(groups: readonly SuggestionMenuGroup[]): Suggesti
 ## 状态与环境
 
 - `state:local`：滚动视口的截断高度、滑块几何与拖动状态，以及 `side: "auto"` 时这一刻放在哪一侧。
-- `state:inject`：读取 `Dialog` 注入的浮层层级。
-- `env:portal`：浮层经 reka 的 `PopoverPortal` 传送到 `body` 或 `teleportTarget`，并登记为浮层层（模态 `Dialog` 里也能接收指针；Escape 与外部点击不由它关闭）。
+- `state:inject`：读取 `ModalDialog` 注入的浮层层级。
+- `env:portal`：浮层经 reka 的 `PopoverPortal` 传送到 `body` 或 `teleportTarget`，并登记为浮层层（模态 `ModalDialog` 里也能接收指针；Escape 与外部点击不由它关闭）。
 - `env:timer`：打开期间每帧读一次锚点矩形（floating-ui 的逐帧更新，以及 `"auto"` 时选择上下哪一侧）；关闭或卸载时停止。
 
 ## 不支持
