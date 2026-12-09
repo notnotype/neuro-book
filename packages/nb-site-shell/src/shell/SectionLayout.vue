@@ -21,24 +21,30 @@ function updateFade(): void {
 }
 
 let revealed: Element | null = null;
+let revealedRowWidth = 0;
 
 /**
- * 只动这一排的 `scrollLeft`：`scrollIntoView` 会连页面一起纵向滚。只在当前项换了个元素时滚，用户自己滑开后，导航里别的变化
- * 不把他拉回来。
+ * 只动这一排的 `scrollLeft`：`scrollIntoView` 会连页面一起纵向滚。滚到的位置要让当前项整个在渐隐之外，所以两边至少留出渐隐的
+ * 宽度（滚到头的那一边浏览器自己截住，那里也没有渐隐）。
+ *
+ * 只在当前项换了个元素、或这一排的内容总宽变了时滚：晚到的导航组画出来后，原来贴着末尾的当前项会落进新出现的渐隐里。
+ * 用户自己滑开后，导航里不改宽度的变化不把他拉回来。
  */
 function revealCurrent(behavior: ScrollBehavior): void {
     const row = links.value;
     if (row === null) return;
     const item = row.querySelector<HTMLElement>('[aria-current="page"]');
-    if (item === revealed) return;
+    if (item === revealed && row.scrollWidth === revealedRowWidth) return;
     revealed = item;
+    revealedRowWidth = row.scrollWidth;
     if (item === null || row.scrollWidth <= row.clientWidth) return;
-    const padding = Number.parseFloat(getComputedStyle(row).paddingLeft) || 0;
+    const style = getComputedStyle(row);
+    const margin = Math.max(Number.parseFloat(style.paddingLeft) || 0, Number.parseFloat(style.getPropertyValue("--nb-site-fade-width")) || 0);
     const rowBox = row.getBoundingClientRect();
     const itemBox = item.getBoundingClientRect();
     let delta = 0;
-    if (itemBox.left < rowBox.left + padding) delta = itemBox.left - rowBox.left - padding;
-    else if (itemBox.right > rowBox.right - padding) delta = itemBox.right - rowBox.right + padding;
+    if (itemBox.left < rowBox.left + margin) delta = itemBox.left - rowBox.left - margin;
+    else if (itemBox.right > rowBox.right - margin) delta = itemBox.right - rowBox.right + margin;
     if (delta !== 0) row.scrollTo({left: row.scrollLeft + delta, behavior});
 }
 
@@ -235,6 +241,8 @@ defineExpose({
     }
 
     .nb-site-section__links {
+        /* 渐隐的宽度；脚本把当前项滚进来时按它留边。 */
+        --nb-site-fade-width: 32px;
         grid-column: 1 / -1;
         grid-row: 2;
         flex-direction: row;
@@ -249,11 +257,11 @@ defineExpose({
     }
 
     .nb-site-section__links[data-nb-site-fade-start] {
-        --nb-site-fade-start: 32px;
+        --nb-site-fade-start: var(--nb-site-fade-width);
     }
 
     .nb-site-section__links[data-nb-site-fade-end] {
-        --nb-site-fade-end: 32px;
+        --nb-site-fade-end: var(--nb-site-fade-width);
     }
 
     .nb-site-section__main {
