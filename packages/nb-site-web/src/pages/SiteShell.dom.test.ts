@@ -190,10 +190,11 @@ describe("导航", () => {
 });
 
 describe("用户菜单", () => {
-    it("写着当前用户的用户名；菜单里只有外观与退出登录，中间隔一道线", async () => {
+    it("写着当前用户的用户名、头像首字取显示名；菜单里只有外观与退出登录，中间隔一道线", async () => {
         const harness = await openAdmin("/admin/users", "admin-users");
         const trigger = shell(harness).querySelector<HTMLButtonElement>("[data-site-shell-menu]")!;
-        expect(trigger.textContent).toContain("alice");
+        // 显示名是 Alice，用户名是 alice：首字大写说明取的是显示名。
+        expect(trigger.textContent?.replace(/\s+/gu, "")).toBe("Aalice");
         expect(trigger.getAttribute("aria-label")).toBe(zhCN.account.menu.replace("{{username}}", "alice"));
 
         const items = await openUserMenu(harness);

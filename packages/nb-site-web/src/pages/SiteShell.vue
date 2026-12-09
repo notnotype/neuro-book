@@ -162,6 +162,7 @@ async function onMenu(id: string): Promise<void> {
             <AvatarMenu
                 v-if="me !== undefined"
                 :name="me.username"
+                :avatar-name="me.displayName"
                 :label="t('account.menu', {username: me.username})"
                 :items="menuItems"
                 placement="sidebar"
