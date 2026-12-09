@@ -280,8 +280,8 @@ describe("session 输出 32：显示文字的上限", () => {
     test("恰好 16384 字节不截，多一个字节就截；四字节字符不被切开", async () => {
         const exact = "a".repeat(16_384);
         const over = "a".repeat(16_385);
-        // 16380 个 a 之后跟 emoji：预算（16384 减“…”的 3 字节）落在 emoji 中间，整个 emoji 被丢掉。
-        const emoji = `${"a".repeat(16_380)}😀😀`;
+        // 16378 个 a 之后跟 emoji：预算（16384 减“…”的 3 字节）还剩 3 字节，装得下半个代理对、装不下整个 emoji，整个丢掉。
+        const emoji = `${"a".repeat(16_378)}😀😀`;
         const extension = emitting(
             {exact: conv<{text: string}>(), over: conv<{text: string}>(), emoji: conv<{text: string}>()},
             [["exact", {text: "短"}], ["over", {text: "短"}], ["emoji", {text: "短"}]],
@@ -291,7 +291,7 @@ describe("session 输出 32：显示文字的上限", () => {
         await say(session);
         expect((await written(session, "exact"))[0]!.display?.text).toBe(exact);
         expect((await written(session, "over"))[0]!.display?.text).toBe(`${"a".repeat(16_381)}…`);
-        expect((await written(session, "emoji"))[0]!.display?.text).toBe(`${"a".repeat(16_380)}…`);
+        expect((await written(session, "emoji"))[0]!.display?.text).toBe(`${"a".repeat(16_378)}…`);
     });
 });
 
