@@ -52,7 +52,7 @@ function goLogin(): void {
 </script>
 
 <template>
-    <SiteTopBar class="novels-header" :search-label="t('header.search')" :search-close-label="t('common.cancel')">
+    <SiteTopBar class="novels-header" :class="{'novels-header--consent': ctx.sessionState.value === 'consent_required'}" :search-label="t('header.search')" :search-close-label="t('common.cancel')">
         <template #brand>
             <RouterLink to="/" class="novels-header__brand" data-novels-brand>
                 <BrandLockup :suffix="t('brand.suffix')" />
@@ -173,15 +173,31 @@ function goLogin(): void {
     }
 }
 
-/* 最窄的手机放不下整个品牌与三个按钮：品牌去掉“小说”后缀、按钮间距收紧，免得品牌压住搜索图标。 */
+/* 昵称长时账号菜单会把搜索框挤窄：窄一档只留头像。 */
+@media (max-width: 960px) {
+    .novels-header :deep(.nb-site-avatar-menu__name),
+    .novels-header :deep(.nb-site-avatar-menu__chevron) {
+        display: none;
+    }
+}
+
+/* 窄手机先收紧按钮间距；实在放不下时品牌才去掉“小说”后缀，免得品牌压住搜索图标。 */
 @media (max-width: 380px) {
+    .novels-header :deep(.nb-site-top-bar__actions) {
+        gap: var(--space-1);
+    }
+
+    /* 待确认条款时右边多一个“退出”文字按钮，比别的状态早放不下。 */
+    .novels-header--consent .novels-header__brand :deep(.nb-site-lockup__slash),
+    .novels-header--consent .novels-header__brand :deep(.nb-site-lockup__suffix) {
+        display: none;
+    }
+}
+
+@media (max-width: 350px) {
     .novels-header__brand :deep(.nb-site-lockup__slash),
     .novels-header__brand :deep(.nb-site-lockup__suffix) {
         display: none;
-    }
-
-    .novels-header :deep(.nb-site-top-bar__actions) {
-        gap: var(--space-1);
     }
 }
 </style>
