@@ -13,11 +13,17 @@
 
 ## 依赖边界
 
-运行时依赖里的工作区包只有 nb-ui、`@notnotype/nb-site-shell` 与 `@notnotype/nb-site-novels-contract`；`src/` 只从合同包的 `./constants` 导入。`tests/boundary.test.ts` 检查导入与清单。
+运行时依赖里的工作区包只有 nb-ui、`@notnotype/nb-reader`（章节阅读器）、`@notnotype/nb-site-shell` 与 `@notnotype/nb-site-novels-contract`；`src/` 只从合同包的 `./constants` 导入。`tests/boundary.test.ts` 检查导入与清单。
 
 访客入口的静态导入闭包有体积上限（`tests/build.test.ts`）：页面一律按需加载，只给登录用户的组件也按需加载。
 
 样式只消费 nb-ui 的组件与主题 token（`tests/design-guards.test.ts`）。
+
+## 阅读页
+
+- `pages/ReaderPage.vue` 只装配：阅读器本体（排版、分页、手势、栏与面板）在 `@notnotype/nb-reader`，站点只给数据与插槽。章数据流在 `src/reader/use-chapter-data.ts`，评论在 `use-reader-comments.ts`，评论面板内容在 `ReaderCommentsPanel.vue`；`src/reader/` 只放站点自己的装配，不放阅读器部件。
+- 块 HTML 由后端净化器输出、阅读器渲染；本包零 `v-html`（`tests/design-guards.test.ts`）。
+- 阅读位置按章 id 落盘：阅读器发出的位置事件带章 id，作品 id 按章查，换章后晚到的旧章位置不会写到新章下。偏好的存储键在 `host/storage.ts`，读写由阅读器包的 `createReaderPrefs` 做。
 
 ## 验证
 

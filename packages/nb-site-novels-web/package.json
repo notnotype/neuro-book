@@ -18,6 +18,7 @@
         "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc --noEmit -p tsconfig.tests.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tests.tsbuildinfo && tsc --noEmit -p e2e/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/e2e-tsconfig.tsbuildinfo"
     },
     "dependencies": {
+        "@notnotype/nb-reader": "workspace:*",
         "@notnotype/nb-site-novels-contract": "workspace:*",
         "@notnotype/nb-site-shell": "workspace:*",
         "@notnotype/nb-ui": "workspace:*",

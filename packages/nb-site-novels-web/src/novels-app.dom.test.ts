@@ -204,9 +204,10 @@ describe("nb-site-novels-web DOM 集成测试", () => {
 
         // 默认居中章扉
         expect(mountEl!.querySelector('[data-folio-style="centered"]')).not.toBeNull();
-        // SanitizedBlockHtml 为合法 data-color 应用行内色值
+        // 阅读器为合法 data-color 算出浅深两张纸面各自的色值
         const colored = mountEl!.querySelector<HTMLElement>("[data-color]");
-        expect(colored?.style.color).not.toBe("");
+        expect(colored?.style.getPropertyValue("--nb-reader-color-light")).not.toBe("");
+        expect(colored?.style.getPropertyValue("--nb-reader-color-dark")).not.toBe("");
 
         // 打开段评抽屉，发评触发 409 revision_outdated
         const bubble = mountEl!.querySelector<HTMLButtonElement>('[data-para-bubble="p_a"]');
@@ -229,7 +230,7 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await flushUi();
 
         // 固定状态轨出现刷新按钮，点击刷新到 rev_2 并保留草稿
-        const refreshBtn = drawer!.querySelector<HTMLButtonElement>("[data-reader-refresh-revision]");
+        const refreshBtn = drawer!.querySelector<HTMLButtonElement>("[data-comment-status-action]");
         expect(refreshBtn).not.toBeNull();
         refreshBtn!.click();
         await flushUi();
@@ -835,6 +836,51 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
     });
 
+    it("打开一章就记下读到了这一章，换章后存档跟到新章", async () => {
+        const chapterBody = (id: string, next: string | null) => ({
+            id,
+            workId: "w_demo",
+            volumeId: "v_1",
+            title: id === "c_1" ? "第一章 雾起" : "第二章 渡口",
+            kind: "chapter",
+            revisionId: `rev_${id}`,
+            versionNo: 1,
+            wordCount: 1600,
+            authorNote: "",
+            publishedAt: "2026-12-02T00:00:00.000Z",
+            updatedAt: "2026-12-02T00:00:00.000Z",
+            prevChapterId: id === "c_2" ? "c_1" : null,
+            nextChapterId: next,
+            blocks: [{blockIndex: 0, paragraphKey: `p_${id}`, commentable: true, blockType: "paragraph", renderedHtml: "<p>雾从桥下升起来。</p>"}],
+        });
+        const fakeFetch: typeof fetch = (async (input) => {
+            const url = String(input);
+            if (url.includes("/api/novels/v1/meta")) return jsonResponse({accountUrl: "https://account.neurobook.net", novelsUrl: "https://novels.neurobook.net", currentTermsVersion: "2026-12-07"});
+            if (url.includes("/api/novels/v1/me")) return jsonResponse({user: null}, 401);
+            if (url.endsWith("/api/novels/v1/works/w_demo")) return jsonResponse(makeWork());
+            if (url.includes("/api/novels/v1/works/w_demo/toc")) return jsonResponse(makeToc());
+            if (url.endsWith("/api/novels/v1/chapters/c_1")) return jsonResponse(chapterBody("c_1", "c_2"));
+            if (url.endsWith("/api/novels/v1/chapters/c_2")) return jsonResponse(chapterBody("c_2", null));
+            if (url.includes("/paragraph-counts")) return jsonResponse({counts: {}, detachedCount: 0});
+            if (url.includes("/comments")) return jsonResponse({items: [], total: 0, nextCursor: null});
+            return jsonResponse({error: "not_found", message: "not found"}, 404);
+        }) as typeof fetch;
+        const saved = (): {chapterId?: string; paragraphKey?: string | null} => JSON.parse(localStorage.getItem("nb-site-novels.reading-pos:w_demo") ?? "{}") as {chapterId?: string};
+
+        // 第一次进 c_1：没有存档，只开章不滚动也要记下读到了这一章。
+        const site = mountWithFetch(fakeFetch, "/novels/w_demo/chapters/c_1");
+        await site.router.isReady();
+        await flushUi();
+        await flushUi();
+        expect(saved().chapterId).toBe("c_1");
+
+        // 换到 c_2：存档跟到 c_2。
+        await site.router.push("/novels/w_demo/chapters/c_2");
+        await flushUi();
+        await flushUi();
+        expect(saved().chapterId).toBe("c_2");
+    });
+
     it("阻断 #4/#5 与重要 #6/#10：抽屉位于滚动容器外、分页模式含真实测量层与章末评论入口、409 删段迁草稿", async () => {
         let revId = "rev_1";
         let blocks = [
@@ -893,17 +939,17 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await flushUi();
         await flushUi();
 
-        // Blocker #5：打开段评抽屉后，抽屉必须是 .nr-stage 的同级节点（不在滚动容器 .nr-stage 内）
+        // 打开段评面板后，面板不在正文滚动容器里：否则它会随正文滚出视口
         const bubble = mountEl!.querySelector<HTMLButtonElement>('[data-para-bubble="p_a"]');
         expect(bubble).not.toBeNull();
         bubble!.click();
         await flushUi();
 
-        const stage = mountEl!.querySelector(".nr-stage");
+        const scrollBody = mountEl!.querySelector("[data-reader-scroll-body]");
         const drawer = mountEl!.querySelector("[data-reader-paragraph-drawer]");
-        expect(stage).not.toBeNull();
+        expect(scrollBody).not.toBeNull();
         expect(drawer).not.toBeNull();
-        expect(stage!.contains(drawer)).toBe(false);
+        expect(scrollBody!.contains(drawer)).toBe(false);
 
         // Important #10：发评 409 后刷新，原段 p_a 已删除 -> 草稿自动迁入章末评论抽屉
         const textarea = drawer!.querySelector<HTMLTextAreaElement>("textarea");
@@ -915,7 +961,7 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await flushUi();
         await flushUi();
 
-        const refreshBtn = drawer!.querySelector<HTMLButtonElement>("[data-reader-refresh-revision]");
+        const refreshBtn = drawer!.querySelector<HTMLButtonElement>("[data-comment-status-action]");
         expect(refreshBtn).not.toBeNull();
         refreshBtn!.click();
         await flushUi();
@@ -925,7 +971,7 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         expect(migratedTextarea?.value).toBe("这段非常精彩");
         expect(mountEl!.querySelector("[data-reader-paragraph-drawer]")?.textContent).toContain("原段落已改写");
 
-        // Blocker #4 & Important #6：切到分页模式后存在离屏测量层与章末评论按钮
+        // 切到分页模式后存在离屏测量层与章末评论按钮；这里写的是旧版只有四个字段的偏好存档，顺带核对新版读得懂它
         localStorage.setItem("nb-site-novels.reader-prefs", JSON.stringify({mode: "paged-single", fontSize: 17, folio: "centered", showBubbles: true}));
         site.unmount();
         mountEl!.remove();
@@ -933,7 +979,7 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await pagedSite.router.isReady();
         await flushUi();
         await flushUi();
-        expect(mountEl!.querySelector(".nr-measure-layer")).not.toBeNull();
+        expect(mountEl!.querySelector("[data-reader-measure-layer]")).not.toBeNull();
         const pagedEndCommentsBtn = mountEl!.querySelector<HTMLButtonElement>("[data-paged-chapter-comments]");
         expect(pagedEndCommentsBtn).not.toBeNull();
     });

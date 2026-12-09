@@ -84,17 +84,17 @@ describe("版式", () => {
         await vi.waitFor(() => expect(one("[data-library-grid]")).not.toBeNull());
 
         await site.router.push("/novels/w_demo/chapters/c_1");
-        await vi.waitFor(() => expect(one(".nr-root")).not.toBeNull());
+        await vi.waitFor(() => expect(one("[data-reader-page]")).not.toBeNull());
 
         // 先确认旧内容还在页面上：只写 `?.closest` 时，它已经被移除也照样通过。
         expect(one("[data-library-grid]")).not.toBeNull();
         expect(one("[data-library-grid]")!.closest("[inert]")).not.toBeNull();
         // 旧页还在时看不见的新页也不接操作（点击、Tab 都到不了），落定后阅读器才可用。
-        expect(one(".nr-root")!.closest("[inert]")).not.toBeNull();
+        expect(one("[data-reader-page]")!.closest("[inert]")).not.toBeNull();
         await settled();
         expect(one("[data-library-grid]")).toBeNull();
         expect(one("[data-novels-brand]")).toBeNull();
-        expect(one(".nr-root")!.closest("[inert]")).toBeNull();
+        expect(one("[data-reader-page]")!.closest("[inert]")).toBeNull();
     });
 });
 

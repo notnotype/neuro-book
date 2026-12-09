@@ -168,7 +168,15 @@
         "revisionOutdated": "作者刚刚更新了本章内容，点击刷新到最新版本（草稿已保留）。",
         "revisionRefresh": "刷新本章",
         "anchorLostHint": "原段落已随改稿移除，已保留你的草稿，可改为发表至章节评论。",
-        "pageIndicator": "第 {{current}} / {{total}} 页"
+        "pageIndicator": "第 {{current}} / {{total}} 页",
+        "ordinal": "第 {{n}} 章",
+        "paragraphRewritten": "原段落已改写，你的草稿已自动转入章末评论输入框。",
+        "detachedCommentsShort": "改稿前段评",
+        "adminRemoveReason": "阅读页行内治理下架",
+        "chapterCommentPlaceholder": "写下读完这一章的想法…",
+        "detachedEmpty": "暂无改稿前的段评",
+        "missingDescription": "该章节可能尚未发布、已撤回或作品访问权限已变更。",
+        "backToWorkDetail": "返回作品详情"
     },
     "studio": {
         "title": "创作中心",

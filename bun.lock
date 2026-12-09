@@ -630,6 +630,7 @@
       "name": "@notnotype/nb-site-novels-web",
       "version": "0.1.0",
       "dependencies": {
+        "@notnotype/nb-reader": "workspace:*",
         "@notnotype/nb-site-novels-contract": "workspace:*",
         "@notnotype/nb-site-shell": "workspace:*",
         "@notnotype/nb-ui": "workspace:*",

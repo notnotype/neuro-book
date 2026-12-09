@@ -1,12 +1,12 @@
 /**
  * 小说站前端能导入什么（规则与理由在本包的 `AGENTS.md`），写法与账号站的 `nb-site-web/tests/boundary.test.ts` 相同。
  *
- * - `src/` 的源码与样式：`@notnotype/*` 只许 nb-ui、共用外壳包与小说站合同包的 `./constants`；合同包的入口 `.` 带着全部 schema 与
+ * - `src/` 的源码与样式：`@notnotype/*` 只许 nb-ui、阅读器包、共用外壳包与小说站合同包的 `./constants`；合同包的入口 `.` 带着全部 schema 与
  *   TypeBox 的运行时。第三方包不限；不许 `bun:`、`node:`。样式里 `@source` 的相对路径不出本包。
  * - `tests/`、`e2e/`、`build/` 与两个构建配置跑在 Bun 或 Node 里：另许 `bun:`、`node:`、测试支持包与合同包的整个入口（假接口按 schema
  *   核对回应）。
  * - 相对导入不出本包。
- * - 清单：运行时依赖里的工作区包只许 nb-ui、共用外壳包与合同包，开发依赖里只许测试支持包。
+ * - 清单：运行时依赖里的工作区包只许 nb-ui、阅读器包、共用外壳包与合同包，开发依赖里只许测试支持包。
  *
  * 扫描的写法与它的取舍见 `@notnotype/neuro-book-test-support/import-boundary`。
  */
@@ -19,12 +19,12 @@ import {offendingSpecifiers, type ImportRule} from "@notnotype/neuro-book-test-s
 
 const PACKAGE_ROOT = join(import.meta.dir, "..");
 
-const BROWSER_WORKSPACE = /^@notnotype\/(?:nb-ui(?:\/|$)|nb-site-shell\/|nb-site-novels-contract\/constants$)/u;
-const BUN_WORKSPACE = /^@notnotype\/(?:nb-ui|nb-site-shell|nb-site-novels-contract|neuro-book-test-support)(?:\/|$)/u;
+const BROWSER_WORKSPACE = /^@notnotype\/(?:nb-ui(?:\/|$)|nb-reader(?:\/|$)|nb-site-shell\/|nb-site-novels-contract\/constants$)/u;
+const BUN_WORKSPACE = /^@notnotype\/(?:nb-ui|nb-reader|nb-site-shell|nb-site-novels-contract|neuro-book-test-support)(?:\/|$)/u;
 const BROWSER_RULE: ImportRule = {packages: [BROWSER_WORKSPACE, /^(?!@notnotype\/|bun:|node:)/u], within: PACKAGE_ROOT};
 const BUN_RULE: ImportRule = {packages: [BUN_WORKSPACE, /^(?!@notnotype\/)/u], within: PACKAGE_ROOT};
 
-const RUNTIME_WORKSPACE = ["@notnotype/nb-ui", "@notnotype/nb-site-shell", "@notnotype/nb-site-novels-contract"];
+const RUNTIME_WORKSPACE = ["@notnotype/nb-ui", "@notnotype/nb-reader", "@notnotype/nb-site-shell", "@notnotype/nb-site-novels-contract"];
 const DEV_WORKSPACE = ["@notnotype/neuro-book-test-support"];
 
 type Manifest = Readonly<Partial<Record<"dependencies" | "peerDependencies" | "optionalDependencies" | "devDependencies", Readonly<Record<string, string>>>>>;
@@ -71,7 +71,7 @@ function manifestViolations(manifest: Manifest): string[] {
 }
 
 describe("小说站前端的依赖边界", () => {
-    it("清单里的工作区包只有 nb-ui、共用外壳包与合同包，开发依赖另有测试支持包", () => {
+    it("清单里的工作区包只有 nb-ui、阅读器包、共用外壳包与合同包，开发依赖另有测试支持包", () => {
         expect(manifestViolations(JSON.parse(readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8")) as Manifest)).toEqual([]);
     });
 

@@ -1,16 +1,7 @@
 import {APPEARANCE_KEY, isAppearance, type Appearance} from "./theme";
 
-export type ReadingMode = "scroll" | "paged-single" | "paged-spread";
-export type FolioStyle = "centered" | "left";
-
-export interface ReaderPrefs {
-    readonly mode: ReadingMode;
-    readonly folio: FolioStyle;
-    readonly fontSize: number;
-    readonly showBubbles: boolean;
-}
-
-const READER_PREFS_KEY = "nb-site-novels.reader-prefs";
+/** 阅读偏好的存储键；偏好的读写在 `@notnotype/nb-reader` 的 `createReaderPrefs`，它兼容这个键下旧版的四字段存档。 */
+export const READER_PREFS_KEY = "nb-site-novels.reader-prefs";
 const READER_POSITION_PREFIX = "nb-site-novels.reading-pos:";
 const COMMENT_DRAFT_PREFIX = "nb-site-novels.comment-draft:";
 const COMMENT_DRAFT_TTL_MS = 10 * 60 * 1000;
@@ -23,13 +14,6 @@ export interface ReadingPosition {
     readonly pageIndex?: number;
     readonly updatedAt: number;
 }
-export const DEFAULT_READER_PREFS: ReaderPrefs = {
-    mode: "scroll",
-    folio: "centered",
-    fontSize: 17,
-    showBubbles: true,
-};
-
 export function readStoredAppearance(storage: Storage | null): Appearance {
     if (storage === null) return "system";
     try {
@@ -47,37 +31,6 @@ export function writeStoredAppearance(storage: Storage | null, next: Appearance)
         else storage.setItem(APPEARANCE_KEY, next);
     } catch {
         // 浏览器禁用存储时静默降级
-    }
-}
-
-export function readReaderPrefs(storage: Storage | null): ReaderPrefs {
-    if (storage === null) return DEFAULT_READER_PREFS;
-    try {
-        const raw = storage.getItem(READER_PREFS_KEY);
-        if (!raw) return DEFAULT_READER_PREFS;
-        const parsed = JSON.parse(raw) as Partial<ReaderPrefs>;
-        const mode: ReadingMode =
-            parsed.mode === "scroll" || parsed.mode === "paged-single" || parsed.mode === "paged-spread"
-                ? parsed.mode
-                : DEFAULT_READER_PREFS.mode;
-        const folio: FolioStyle = parsed.folio === "left" || parsed.folio === "centered" ? parsed.folio : DEFAULT_READER_PREFS.folio;
-        const fontSize =
-            typeof parsed.fontSize === "number" && [16, 17, 19, 21].includes(parsed.fontSize)
-                ? parsed.fontSize
-                : DEFAULT_READER_PREFS.fontSize;
-        const showBubbles = typeof parsed.showBubbles === "boolean" ? parsed.showBubbles : DEFAULT_READER_PREFS.showBubbles;
-        return {mode, folio, fontSize, showBubbles};
-    } catch {
-        return DEFAULT_READER_PREFS;
-    }
-}
-
-export function writeReaderPrefs(storage: Storage | null, prefs: ReaderPrefs): void {
-    if (storage === null) return;
-    try {
-        storage.setItem(READER_PREFS_KEY, JSON.stringify(prefs));
-    } catch {
-        // 静默降级
     }
 }
 

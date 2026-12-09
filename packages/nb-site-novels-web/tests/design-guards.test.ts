@@ -2,7 +2,7 @@
  * 官方小说站前端静态与架构守卫（t06 计划 I1、I5、I13）：
  * 1. 只允许从 `@notnotype/nb-site-novels-contract/constants` 导入，绝不导入带 TypeBox 运行时的主入口或后端包；
  * 2. 组件与样式中零字面 hex（`#rgb`/`#rrggbb`）、零 `cubic-bezier(`、零 `<Banner`；
- * 3. 全包仅 `SanitizedBlockHtml.vue` 允许绑定 `v-html`；
+ * 3. 全包零 `v-html`：块 HTML 的渲染只在 `@notnotype/nb-reader` 的 `ReaderBlockHtml.vue`（它有自己的守卫）；
  * 4. 站点图标是共用外壳包原件的逐字节副本。
  */
 import {describe, expect, it} from "bun:test";
@@ -39,12 +39,12 @@ describe("nb-site-novels-web 静态与边界守卫", () => {
         expect(violations).toEqual([]);
     });
 
-    it("全包仅 SanitizedBlockHtml.vue 允许使用 v-html", () => {
+    it("全包零 v-html，块 HTML 只经阅读器包渲染", () => {
         const vueFiles = walkFiles(SRC_ROOT, [".vue"]);
         const vHtmlFiles = vueFiles
             .filter((file) => /\bv-html\b/u.test(readFileSync(file, "utf8")))
             .map((file) => relative(SRC_ROOT, file));
-        expect(vHtmlFiles).toEqual(["components/SanitizedBlockHtml.vue"]);
+        expect(vHtmlFiles).toEqual([]);
     });
 
     it("组件与 CSS 零字面 hex、零 cubic-bezier、零 Banner 组件", () => {
