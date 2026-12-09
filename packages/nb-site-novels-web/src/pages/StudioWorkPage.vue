@@ -51,7 +51,6 @@ const ctx = useAppContext();
 const t = useNovelsText();
 const route = useRoute();
 const router = useRouter();
-const pageEl = ref<HTMLElement | null>(null);
 
 const workId = computed(() => String(route.params.workId ?? ""));
 const initialTab = route.query.tab === "toc" || route.query.tab === "settings" ? route.query.tab : "write";
@@ -1055,8 +1054,6 @@ onBeforeRouteLeave(async () => {
 });
 
 function onKeydown(e: KeyboardEvent): void {
-    // 换页淡出中的页还挂着窗口监听；过渡给它设了 `inert`。
-    if (pageEl.value?.closest("[inert]")) return;
     if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
         e.preventDefault();
         if (activeTab.value === "write") treeCollapsed.value = !treeCollapsed.value;
@@ -1088,7 +1085,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="pageEl" class="ns-page" data-studio-work-page>
+    <div class="ns-page" data-studio-work-page>
         <!-- 固定 52px 三段等稳顶栏：中区 Tabs 绝对居中，右区随视图原地切换等高动作组 -->
         <header class="ns-topbar">
             <div class="ns-topbar__left">

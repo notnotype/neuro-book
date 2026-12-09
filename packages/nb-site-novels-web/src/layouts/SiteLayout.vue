@@ -5,7 +5,6 @@ import {inject} from "vue";
 import {RouterView} from "vue-router";
 
 import {PAGE_SWAP} from "../page-swap";
-import PageHost from "./PageHost.vue";
 import SessionRail from "./SessionRail.vue";
 import SiteFooter from "./SiteFooter.vue";
 import SiteHeader from "./SiteHeader.vue";
@@ -20,9 +19,7 @@ const pageSwap = inject(PAGE_SWAP);
         <main class="novels-site__main">
             <RouterView v-slot="{Component, route}">
                 <PageTransition fill @after-leave="pageSwap?.left()">
-                    <PageHost :key="String(route.name)" :route="route">
-                        <component :is="Component" />
-                    </PageHost>
+                    <component :is="Component" :key="String(route.name)" />
                 </PageTransition>
             </RouterView>
         </main>

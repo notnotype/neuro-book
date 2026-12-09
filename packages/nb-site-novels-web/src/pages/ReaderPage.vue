@@ -920,8 +920,6 @@ function handleLoginWithDraft(scopeKey: string, draft: string): void {
 }
 
 function onKeydown(e: KeyboardEvent): void {
-    // 换页淡出中的页还挂着窗口监听；过渡给它设了 `inert`。
-    if (rootEl.value?.closest("[inert]")) return;
     if (e.key === "Escape" && drawerOpen.value) {
         closeDrawer();
         return;

@@ -1,6 +1,6 @@
 /**
- * 站点版式：换页时旧页在淡出期间保持原样，搜索词跟着地址走，要登录的页面上退出时先离开再退出。版式的过渡时序、手机形态与账号菜单在
- * 浏览器场景里看（`e2e/`）。
+ * 站点版式：换页的过渡与阅读器不套版式，搜索词跟着地址走，要登录的页面上退出时先离开再退出。常驻顶栏、手机形态与账号菜单在浏览器场景里
+ * 看（`e2e/`）。
  */
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {createMemoryHistory} from "vue-router";
@@ -78,21 +78,8 @@ async function mount(path: string, me: "anonymous" | "consent_required" = "anony
 const one = <T extends Element = HTMLElement>(selector: string): T | null => document.body.querySelector<T>(selector);
 const settled = (): Promise<void> => vi.waitFor(() => expect(one("[data-nb-site-transitioning]")).toBeNull());
 
-describe("换页时的旧页", () => {
-    it("淡出中的页面看不到新地址：不拿别的页的参数去取数", async () => {
-        const {site, requests} = await mount("/novels/w_demo");
-        await vi.waitFor(() => expect(one(".nd-main")?.textContent).toContain("青灯录"));
-        requests.length = 0;
-
-        await site.router.push("/");
-        await vi.waitFor(() => expect(one(".nl-main")?.textContent).toContain("青灯录"));
-        await settled();
-
-        expect(requests.filter((request) => /\/works\//u.test(request))).toEqual([]);
-        expect(one(".nd-main")).toBeNull();
-    });
-
-    it("从带站点版式的页进阅读器：淡出中的版式里内容还在，且不接操作", async () => {
+describe("版式", () => {
+    it("从带站点版式的页进阅读器：旧版式连内容淡出、不接操作，落定后只剩没有顶栏的阅读器", async () => {
         const {site} = await mount("/");
         await vi.waitFor(() => expect(one("[data-library-grid]")).not.toBeNull());
 
