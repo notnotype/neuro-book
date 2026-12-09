@@ -238,6 +238,7 @@ export const pluginsBackendPlugin: PluginDefinition = {
                         },
                         setPinned: async ({id, pinned}) => {
                             const done = await inventory.setPinned(id, pinned);
+                            if (done.ok) updates.releaseManualInterval();
                             return done.ok ? {ok: true as const, value: {plugin: done.value}} : refusedManage(done);
                         },
                         enable: async ({id}) => {

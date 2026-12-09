@@ -71,6 +71,19 @@ describe("检查服务", () => {
         expect(calls.count).toBe(2);
     });
 
+    it("固定状态变了之后，下一次手动检查不等满间隔，只放行一次", async () => {
+        const {service, calls, clock} = await harness();
+        await service.check("manual");
+        clock.advance(1);
+        expect(await service.check("manual")).toMatchObject({throttled: true});
+
+        service.releaseManualInterval();
+        expect(await service.check("manual")).toMatchObject({throttled: false});
+        expect(calls.count).toBe(2);
+        expect(await service.check("manual")).toMatchObject({throttled: true});
+        expect(calls.count).toBe(2);
+    });
+
     it("自动检查不受这条间隔限制，也不占手动检查的间隔", async () => {
         const {service, calls, clock} = await harness();
         await service.check("auto");
