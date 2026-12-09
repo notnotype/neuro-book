@@ -17,7 +17,7 @@ t66 让收起、展开时尺寸会变的面板一起带 `data-animating` 过渡�
 
 ## 当前状态
 
-执行位置 `.worktree/w00026-t67-splitter-motion-transitionend`，分支 `fix/w00026-t67-splitter-motion-transitionend`，两个提交：
+已合入 master（合并提交 `fcbe7479e`）。分支 `fix/w00026-t67-splitter-motion-transitionend` 两个提交：
 
 - `65cacb9ea`：每块带标记的面板等自己的尺寸过渡结束（面板元素自己的 `transitionend`，`propertyName` 是 `flex-basis`、`width` 或 `height`）才出列，都出列了摘标记；面板里冒上来的、别的属性的不算。不听 `transitioncancel`：过渡中又翻一次收起时，旧过渡被替换、晚一帧才发取消，那时这块已经为新过渡重新入列。过渡没跑起来（面板隐藏、刚挂上）时等不到事件，兜底计时两倍时长加 200 毫秒。
 - `cd6afb8f5`：兜底计时从下一帧起算（`requestAnimationFrame` 里再开 `setTimeout`）：真实浏览器里点完后主线程卡了 477 毫秒才出第一帧，从改动那一刻掐的兜底仍在终点前到点。
@@ -26,7 +26,8 @@ t66 让收起、展开时尺寸会变的面板一起带 `data-animating` 过渡�
   - 改前：不加阻塞的 4 次里 2 次摘标记那一帧侧栏还在起点、整段 320 像素一下跳过去（打开侧栏时第一帧 500 多毫秒后才出）；点完让主线程忙 150 毫秒的 4 次全部如此。
   - 改后（两个提交都在）：8 次里 7 次摘标记时离终点 0 到 13 像素（两次采样之间的正常进度）；剩下 1 次是页面在过渡中 640 毫秒没出帧，标记在过渡事件到了才摘，没有截断。
   - 页面本身在过渡里卡几百毫秒是草稿原型的重算，不是库的问题。
+- 合入前复跑 nb-layout `test`（bun 730、vitest 405）、`typecheck`、`api:check`（公开面没变），退出码都是 0。
 
 ## 下一步
 
-1. 跑完 nb-layout `test`、`typecheck`、`api:check` 后合入 master，再把 master 并进 t54 草稿分支；w00026 下一批交 omp 时与 t66 一并审。
+1. w00026 下一批交 omp 时与 t66 一并审。
