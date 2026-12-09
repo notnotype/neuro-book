@@ -94,6 +94,7 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "status-narrow", label: "页脚状态行：窄的框（有错误时在按钮上方长出一行）", input: {props: {title: "发送反馈", size: "sm", showFooter: true, showCancel: true, confirmLabel: "发送", status: "正在发送的已满 20 条，先放弃一条再发", statusAction: "查看正在发送"}, model: {open: true}, slots: {default: true}}},
             {id: "status-narrow-english", label: "页脚状态行：窄的框、英文（390 宽）", input: {props: {title: "Send feedback", size: "default", showFooter: true, showCancel: true, cancelLabel: "Cancel", confirmLabel: "Send", status: "You already have 20 messages waiting to send. Discard one before sending another.", statusAction: "View pending"}, model: {open: true}, slots: {default: true}}},
             {id: "footer-leading", label: "页脚左缘放按钮（上一步）", input: {props: {title: "新建作品", size: "md", showFooter: true, showCancel: true, confirmLabel: "下一步", status: ""}, model: {open: true}, slots: {default: true, "footer-leading": true}}},
+            {id: "footer-leading-narrow", label: "页脚左缘按钮、窄框、英文按钮与错误（390 宽）", input: {props: {title: "New work", size: "sm", showFooter: true, showCancel: true, cancelLabel: "Cancel", confirmLabel: "Continue", status: "That name is already taken. Choose another one.", statusAction: "Show"}, model: {open: true}, slots: {default: true, "footer-leading": true}}},
             {id: "closed", label: "关闭（用控制区打开）", input: {props: {title: "从书架移除", size: "sm", showFooter: true}, model: {open: false}, slots: {default: true}}},
         ],
         load: async () => (await import("./ModalDialogFixture.vue")).default,

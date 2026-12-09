@@ -90,7 +90,6 @@ button.nb-list-row__main::after {
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: inherit;
 }
 
 /* 焦点线画在整行上：按钮自己只占主区，铺满整行的是伪元素。 */
@@ -117,8 +116,6 @@ button.nb-list-row__main::after {
 }
 
 .nb-list-row__side {
-    position: relative;
-    z-index: 1;
     display: flex;
     flex: 0 0 auto;
     align-items: center;
@@ -133,7 +130,10 @@ button.nb-list-row__main::after {
     white-space: nowrap;
 }
 
+/* 只抬高操作区：右列（时间、状态）留在点击伪元素下面，点它们也是点这一行。 */
 .nb-list-row__actions {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: var(--space-2);

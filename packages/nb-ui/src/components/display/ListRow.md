@@ -48,6 +48,11 @@ type ListRowSlots = {
 
 根节点 `role="listitem"`，成组时放进 `ListGroup`（`role="list"`）；单独使用时调用方给外层 `role="list"`。没有 expose；未声明的 attribute、`class` 与 `style` 落到根节点。
 
+## 注意事项
+
+- 可点时副行与标题在一个按钮里，里面不要放链接、按钮这类可点元素（要放，放进 `actions`）。
+- 右列（`meta`）在点击区里：点时间、状态也触发 `activate`；只有 `actions` 浮在点击区之上。
+
 ## 不支持
 
 - 行内展开、选择框、拖动排序：要这些用 `CollapsibleRow`、`SortableList`。

@@ -30,7 +30,7 @@ const headingId = useId();
 <style scoped>
 /* 组与组之间隔得比标题与本组的行远：标题贴着自己的组（设计语言“分组与层次”）。 */
 .nb-list-group + .nb-list-group {
-    margin-top: var(--space-6);
+    margin-top: var(--space-7);
 }
 
 .nb-list-group__header {
@@ -38,7 +38,7 @@ const headingId = useId();
     align-items: center;
     gap: var(--space-3);
     min-height: 24px;
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--space-2);
 }
 
 .nb-list-group__title {

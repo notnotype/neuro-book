@@ -122,7 +122,7 @@ onMounted(() => {
     observer.observe(box.value);
 });
 onBeforeUnmount(() => observer?.disconnect());
-watch(() => [props.modelValue, props.autosize, props.minRows, props.maxRows], () => void nextTick(fit));
+watch(() => [props.modelValue, props.autosize, props.minRows, props.maxRows, props.lineHeight, props.size], () => void nextTick(fit));
 </script>
 
 <template>

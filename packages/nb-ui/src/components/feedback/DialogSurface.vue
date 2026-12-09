@@ -289,6 +289,13 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
     opacity: 0;
 }
 
+/* 收着时内层的上下留白也收掉：否则 0fr 的行里文字还会露出一截压在按钮上。 */
+.nb-dialog-status-enter-from .nb-dialog__status-narrow-inner,
+.nb-dialog-status-leave-to .nb-dialog__status-narrow-inner {
+    padding-block: 0;
+    margin-block: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .nb-dialog-status-enter-active,
     .nb-dialog-status-leave-active {

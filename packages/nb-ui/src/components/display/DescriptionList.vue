@@ -29,10 +29,10 @@ const props = withDefaults(defineProps<{
     container-type: inline-size;
 }
 
-/* 一列：键与值两个轨道；两列：键、值、键、值。键轨道宽 `max-content`，几行的键自然对齐成一列。 */
+/* 一列：键与值两个轨道；两列：键、值、键、值。键轨道宽按最长的键、至多占一行的 40%（两列时 30%），几行的键自然对齐成一列。 */
 .nb-description-list__grid {
     display: grid;
-    grid-template-columns: var(--nb-description-label-width, max-content) minmax(0, 1fr);
+    grid-template-columns: var(--nb-description-label-width, fit-content(40%)) minmax(0, 1fr);
     align-items: baseline;
     gap: var(--space-4) var(--space-5);
     margin: 0;
@@ -40,14 +40,14 @@ const props = withDefaults(defineProps<{
 
 .nb-description-list__grid[data-columns="2"] {
     grid-template-columns:
-        var(--nb-description-label-width, max-content) minmax(0, 1fr)
-        var(--nb-description-label-width, max-content) minmax(0, 1fr);
+        var(--nb-description-label-width, fit-content(30%)) minmax(0, 1fr)
+        var(--nb-description-label-width, fit-content(30%)) minmax(0, 1fr);
     column-gap: var(--space-5);
 }
 
 @container (max-width: 359px) {
     .nb-description-list__grid[data-columns="2"] {
-        grid-template-columns: var(--nb-description-label-width, max-content) minmax(0, 1fr);
+        grid-template-columns: var(--nb-description-label-width, fit-content(40%)) minmax(0, 1fr);
     }
 }
 
