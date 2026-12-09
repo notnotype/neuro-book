@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, watch} from "vue";
-import {Button, Checkbox, Dialog, Input, Select} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, FloatingWindow, Input, Select} from "@notnotype/nb-ui/components";
 import {hitCounts, orderCatalog, orderProviders, providerSelectable, searchCatalog, type CatalogHit, type CatalogModelView, type CatalogProviderView} from "../../model-catalog";
 import type {AgentLocale} from "../../types";
 import {provideAgentText} from "../text";
@@ -106,6 +106,9 @@ const providerOptions = computed(() => [
     ...[...ordered.value.usable, ...ordered.value.locked].map((provider) => ({value: provider.id, label: provider.name, ...(providerSelectable(provider) ? {} : {description: keyText(provider)})})),
 ]);
 
+/** 勾了还没确认的模型：关窗（Esc、取消）先问“放弃没保存的修改？”，由 FloatingWindow 自带。 */
+const dirty = computed(() => picked.value.length > 0);
+
 function confirm(): void {
     if (picked.value.length === 0) return;
     emit("pick", [...picked.value]);
@@ -114,9 +117,10 @@ function confirm(): void {
 </script>
 
 <template>
-    <Dialog
+    <FloatingWindow
         :open="props.open"
         :title="t('catalog.title')"
+        :dirty="dirty"
         size="xl"
         :height="620"
         closable
@@ -237,15 +241,15 @@ function confirm(): void {
             </section>
         </div>
 
-        <template #footer>
+        <template #footer="{cancel}">
             <div class="acv-catalog__foot">
                 <span class="acv-catalog__muted" data-catalog-selected>{{ t("catalog.selected", {count: picked.length}) }}</span>
                 <span class="acv-catalog__spacer" />
-                <Button variant="secondary" @click="emit('update:open', false)">{{ t("catalog.cancel") }}</Button>
+                <Button variant="secondary" @click="cancel">{{ t("catalog.cancel") }}</Button>
                 <Button variant="primary" :disabled="picked.length === 0" data-catalog-confirm @click="confirm">{{ t("catalog.confirm", {count: picked.length}) }}</Button>
             </div>
         </template>
-    </Dialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>

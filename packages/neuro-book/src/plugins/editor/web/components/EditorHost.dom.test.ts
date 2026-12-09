@@ -1,0 +1,137 @@
+/**
+ * EditorHost（同名 .md）的关闭询问：按钮与答复的对应（取消、不保存、保存）、Escape 等于取消、写不回 Markdown 的视图没有“保存”、
+ * 关窗询问写失败时只有“知道了”。编辑器区是替身，只照真实实现的合同做两件事：`dialog` 与 `windowDialog` 是响应式状态，
+ * `answer`、`answerWindow` 收下第一次答复、把状态清成 null、之后的答复无效（`area.ts` 的 `answer` 与 `askWindow`）；
+ * 真实编辑器区驱动的整条路径在 `e2e/editor-area.e2e.ts` 与 `e2e/desktop-close.e2e.ts`。
+ */
+
+import {mount} from "@vue/test-utils";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+import {shallowRef} from "vue";
+import {afterEach, describe, expect, it} from "vitest";
+
+import {TEXT_PORT_KEY} from "@notnotype/nb-ui/text-port";
+
+import {createHostTextEngine} from "nbook/web/host/text-engine";
+
+import type {CloseChoice, CloseDialog, EditorArea, WindowCloseChoice, WindowCloseDialog} from "../area";
+import {editorCatalogs} from "../text";
+import EditorHost from "./EditorHost.vue";
+
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+    for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+    document.body.innerHTML = "";
+});
+
+/** 只带 EditorHost 用到的几项；答复记在 `answers` 里，收下之后状态清空。 */
+function fakeArea() {
+    const dialog = shallowRef<CloseDialog | null>(null);
+    const windowDialog = shallowRef<WindowCloseDialog | null>(null);
+    const answers: Array<CloseChoice | WindowCloseChoice> = [];
+    const area = {
+        dialog,
+        windowDialog,
+        focusLeft: () => undefined,
+        answer: (choice: CloseChoice) => {
+            if (dialog.value === null) return;
+            dialog.value = null;
+            answers.push(choice);
+        },
+        answerWindow: (choice: WindowCloseChoice) => {
+            if (windowDialog.value === null) return;
+            windowDialog.value = null;
+            answers.push(choice);
+        },
+    };
+    const text = createHostTextEngine({locale: "zh-CN", strict: true});
+    text.register("nbook.editor", editorCatalogs.catalogs, editorCatalogs.source);
+    const wrapper = mount(EditorHost, {props: {area: area as unknown as EditorArea}, attachTo: document.body, global: {provide: {[TEXT_PORT_KEY as symbol]: text.port}}});
+    cleanups.push(() => wrapper.unmount());
+    return {area, answers};
+}
+
+const buttonsIn = (selector: string): string[] => [...document.body.querySelectorAll<HTMLButtonElement>(`${selector} button`)].map((button) => button.textContent?.trim() ?? "");
+const press = (selector: string, name: string): void => {
+    const button = [...document.body.querySelectorAll<HTMLButtonElement>(`${selector} button`)].find((item) => item.textContent?.trim() === name);
+    if (button === undefined) throw new Error(`${selector} 里没有“${name}”`);
+    button.click();
+};
+const askTab = (area: ReturnType<typeof fakeArea>["area"], saveable = true) => {
+    area.dialog.value = {address: "project://notes/a.md", saveable};
+};
+const askWindow = (area: ReturnType<typeof fakeArea>["area"], value: Partial<WindowCloseDialog> = {}) => {
+    area.windowDialog.value = {kind: "ask", documents: [{path: "project://notes/a.md", problem: null, conflict: false}], more: 0, saveable: true, ...value};
+};
+
+describe("EditorHost：关标签的询问", () => {
+    it("取消、不保存、保存各答各的；“不保存”是第三个出口，按钮依次是取消、不保存、保存", async () => {
+        const {area, answers} = fakeArea();
+        askTab(area);
+        await waitUntil("询问出现", () => buttonsIn("[data-editor-close-dialog]").length === 3);
+        expect(buttonsIn("[data-editor-close-dialog]")).toEqual(["取消", "不保存", "保存"]);
+        press("[data-editor-close-dialog]", "保存");
+        askTab(area);
+        await waitUntil("再问一次", () => buttonsIn("[data-editor-close-dialog]").length === 3);
+        press("[data-editor-close-dialog]", "不保存");
+        askTab(area);
+        await waitUntil("再问一次", () => buttonsIn("[data-editor-close-dialog]").length === 3);
+        press("[data-editor-close-dialog]", "取消");
+        await waitUntil("三次答复", () => answers.length === 3);
+        expect(answers).toEqual(["save", "discard", "cancel"]);
+    });
+
+    it("Escape 等于取消，而且只答复一次", async () => {
+        const {area, answers} = fakeArea();
+        askTab(area);
+        await waitUntil("询问出现", () => buttonsIn("[data-editor-close-dialog]").length === 3);
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await waitUntil("答复", () => answers.length === 1);
+        expect(answers).toEqual(["cancel"]);
+    });
+
+    it("这个视图写不回 Markdown：没有“保存”，“不保存”是确认", async () => {
+        const {area, answers} = fakeArea();
+        askTab(area, false);
+        await waitUntil("询问出现", () => buttonsIn("[data-editor-close-dialog]").length === 2);
+        expect(buttonsIn("[data-editor-close-dialog]")).toEqual(["取消", "不保存"]);
+        press("[data-editor-close-dialog]", "不保存");
+        await waitUntil("答复", () => answers.length === 1);
+        expect(answers).toEqual(["discard"]);
+    });
+});
+
+describe("EditorHost：关窗的询问", () => {
+    it("列出文件；取消、不保存、全部保存各答各的", async () => {
+        const {area, answers} = fakeArea();
+        askWindow(area);
+        await waitUntil("询问出现", () => buttonsIn("[data-editor-window-close-dialog]").length === 3);
+        expect(buttonsIn("[data-editor-window-close-dialog]")).toEqual(["取消", "不保存", "全部保存"]);
+        expect(document.body.querySelector("[data-editor-window-close-files]")?.textContent).toContain("notes/a.md");
+        press("[data-editor-window-close-dialog]", "全部保存");
+        await waitUntil("答复", () => answers.length === 1);
+        askWindow(area);
+        await waitUntil("再问一次", () => buttonsIn("[data-editor-window-close-dialog]").length === 3);
+        press("[data-editor-window-close-dialog]", "不保存");
+        askWindow(area);
+        await waitUntil("再问一次", () => buttonsIn("[data-editor-window-close-dialog]").length === 3);
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await waitUntil("三次答复", () => answers.length === 3);
+        expect(answers).toEqual(["save", "discard", "cancel"]);
+    });
+
+    it("有写不出或冲突的文档时没有“全部保存”；全部保存之后仍有失败，换成失败说明，只有“知道了”，点它答取消", async () => {
+        const {area, answers} = fakeArea();
+        askWindow(area, {saveable: false, documents: [{path: "project://notes/a.md", problem: null, conflict: true}]});
+        await waitUntil("询问出现", () => buttonsIn("[data-editor-window-close-dialog]").length === 2);
+        expect(buttonsIn("[data-editor-window-close-dialog]")).toEqual(["取消", "不保存"]);
+        expect(document.body.querySelector("[data-editor-window-close-files]")?.textContent).toContain("与磁盘上的版本冲突");
+
+        askWindow(area, {kind: "failed", saveable: false, documents: [{path: "project://notes/a.md", problem: "磁盘已满", conflict: false}]});
+        await waitUntil("换成失败说明", () => buttonsIn("[data-editor-window-close-dialog]").join() === "知道了");
+        expect(document.body.querySelector("[data-editor-window-close-files]")?.textContent).toContain("磁盘已满");
+        press("[data-editor-window-close-dialog]", "知道了");
+        await waitUntil("答复", () => answers.length === 1);
+        expect(answers).toEqual(["cancel"]);
+    });
+});

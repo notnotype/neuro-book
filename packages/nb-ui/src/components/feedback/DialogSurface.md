@@ -1,16 +1,17 @@
 ---
 标签: [state:local]
-验证入口: Dialog
+验证入口: ModalDialog
 ---
 
 # DialogSurface（内部零件）
 
-`Dialog` 与 `FloatingWindow` 共用的外框：面、标题栏、可滚动正文、页脚、状态行、关闭按钮，以及正文真的滚动起来时才出现的头尾分隔线。不从 `./components` 导出。布局与外观规则写在 [`Dialog.md`](Dialog.md) 的“布局”一节。
+`ModalDialog` 与 `FloatingWindow` 共用的外框：面、标题栏、可滚动正文、页脚、状态行、关闭按钮，以及正文真的滚动起来时才出现的头尾分隔线。不从 `./components` 导出。布局与外观规则写在 [`ModalDialog.md`](ModalDialog.md) 的“布局”一节。
 
 它只画外框，不管定位、叠放、焦点与关闭判定：
 
 - 位置、尺寸与层级由宿主经 `style` 给（宿主用 `dialog-frame.ts` 的尺寸预设算）。
 - 关闭按钮与取消按钮只发 `request-close("close-button" | "cancel")`，确认按钮只发 `confirm`；判定、`busy` 拦截与 `update:open` 由宿主做。
+- 默认页脚的确认按钮只在宿主给了 `confirmText` 时画；`footer` 插槽、取消按钮与确认按钮都没有时不画页脚。
 - 二级的面由宿主传 `nested`（宿主从 `useOverlayLayer` 拿到）。外框自己不读嵌套层数的注入：它读到的是宿主刚提供的值，每一层都会判成二级。
 - 窗口的缩放手柄从 `edges` 插槽放进来；`window` 为真时标题栏标为拖动区域、外框带窗口的圆角。
 
@@ -27,7 +28,7 @@
 
 ## 入场与关闭
 
-用关键帧而不是过渡：reka 关闭时等的是 `animationend`，过渡来不及播就被卸掉了。起点读上面那几个变量：有来处时（用户点按钮、菜单项打开）从来处长出来（起始缩放 0.3，入场 `--motion-dialog`、退场 `--motion-dialog-leave`），没有来处时（快捷键、命令面板、程序打开）原地缩放（0.96，入场 `--motion-base`、退场 `--motion-fast`）。关闭沿用同一组起点变量，收回去；退场中的面不接指针，点在它上面就是点到下面。系统要求减少动态效果时不从来处长出来、不缩放，原地淡入（`--motion-base`）淡出（`--motion-fast`）（[设计语言](../../../docs/design-language.md)“六、无障碍”）。变量怎么算见 [`Dialog.md`](Dialog.md) 的“从触发点展开”。
+用关键帧而不是过渡：reka 关闭时等的是 `animationend`，过渡来不及播就被卸掉了。起点读上面那几个变量：有来处时（用户点按钮、菜单项打开）从来处长出来（起始缩放 0.3，入场 `--motion-dialog`、退场 `--motion-dialog-leave`），没有来处时（快捷键、命令面板、程序打开）原地缩放（0.96，入场 `--motion-base`、退场 `--motion-fast`）。关闭沿用同一组起点变量，收回去；退场中的面不接指针，点在它上面就是点到下面。系统要求减少动态效果时不从来处长出来、不缩放，原地淡入（`--motion-base`）淡出（`--motion-fast`）（[设计语言](../../../docs/design-language.md)“六、无障碍”）。变量怎么算见 [`ModalDialog.md`](ModalDialog.md) 的“从触发点展开”。
 
 `defineExpose({panel})`：外框元素，宿主用它做初始焦点、窗口拖动与“遮罩下是不是最上层”的判断。
 

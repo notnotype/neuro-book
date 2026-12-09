@@ -266,6 +266,20 @@ export const echoBrowser = {id: "acme.echo", entries: [defineEntry({id: "browser
         expect(result.warnings).toEqual([expect.stringContaining("i-catppuccin-folder")]);
     }, 60_000);
 
+    it("name 以 nbook- 开头：构建成功、插件 id 照写的算，给一条警告（命令行退出码仍是 0）；不带前缀时没有这条警告", async () => {
+        const root = await authorProject("nbook-prefixed", {"web/plugin.ts": `export const p = {id: "acme.nbook-prefixed", entries: [{id: "browser", location: "browser", activate: () => ({})}]};\n`});
+        const result = await build(root);
+        expect(result.manifest).toMatchObject({publisher: "acme", name: "nbook-prefixed"});
+        expect(result.warnings).toEqual([expect.stringContaining("nbook-")]);
+        expect(result.warnings[0]).toContain("acme.nbook-prefixed");
+
+        const cli = Bun.spawn({cmd: [process.execPath, fileURLToPath(new URL("./cli.ts", import.meta.url)), "build", root, "--clean"], stdout: "pipe", stderr: "pipe"});
+        const [code, stderr] = await Promise.all([cli.exited, new Response(cli.stderr).text()]);
+        expect([code, stderr]).toEqual([0, expect.stringContaining("警告：")]);
+
+        expect((await build(await authorProject("plain", {"web/plugin.ts": `export const p = {id: "acme.plain", entries: [{id: "browser", location: "browser", activate: () => ({})}]};\n`}))).warnings).toEqual([]);
+    }, 120_000);
+
     it("插件目录没有 package.json、或者它不是合法的 JSON：构建失败，写明文件", async () => {
         const root = join(tmp, "no-package");
         await mkdir(root, {recursive: true});

@@ -52,7 +52,7 @@ export default defineNuxtConfig({
 ## 手动导入
 
 ```ts
-import {Button, Dialog, IconButton, Notification, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, IconButton, Notification, SegmentedControl} from "@notnotype/nb-ui/components";
 import {useNotification} from "@notnotype/nb-ui/composables";
 ```
 
@@ -97,7 +97,7 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 - [`Popover`](src/components/feedback/Popover.md)：气泡。
 - [`Tooltip`](src/components/feedback/Tooltip.md)：悬停提示。
 - [`InfoTip`](src/components/feedback/InfoTip.md)：字段标签旁的问号说明。
-- [`Dialog`](src/components/feedback/Dialog.md)：模态对话框。
+- [`ModalDialog`](src/components/feedback/Dialog.md)：模态对话框。
 - [`FloatingWindow`](src/components/feedback/FloatingWindow.md)：非模态浮动窗口，可拖动、可缩放。
 - [`AlertDialog`](src/components/feedback/AlertDialog.md)：二次确认。
 - [`ImagePreviewDialog`](src/components/feedback/ImagePreviewDialog.md)：看一张图的大图：贴着图片的卡片，可下载原图、可带复制按钮。
@@ -145,7 +145,7 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 - `@notnotype/nb-ui/text-port`：`TEXT_PORT_KEY`、`useText()`、`defaultTextPort()`、`provideDefaultText(locale)` 与 `registerDefaultCatalog(ns, catalogs, source?)`。宿主在每个 Vue 根上注入自己的端口；没有注入时得到 nb-ui 的缺省端口（`zh-CN`，最小实现），目录是所有已导入的共享包登记的：nb-ui、nb-agent-ui、nb-form、nb-markdown 的 Vue 层在导入时各自登记，所以几个共享包嵌在一起、上面没有宿主时都翻得出来。共享包的根组件调用 `provideDefaultText(locale)`：上面有注入的端口就用它，没有时按 `locale` 建一个缺省端口给子树（合法的语言标签取规范写法，不合法的按 `zh-CN`）。登记表挂在 `globalThis` 上（`Symbol.for("nb-ui.default-catalogs")`），出现两份 nb-ui 模块时也共用一张。
 - `@notnotype/nb-ui/locales`：nb-ui 自带的目录（命名空间 `nb-ui`），宿主在引导时登记。写成 `.ts` 模块，消费方不需要开 `resolveJsonModule`。
 
-组件的缺省文案（未传属性时的读屏名称、空态与按钮文字，例如 `Dialog` 的 `closeLabel`、`NumberInput` 的 `incrementLabel`、`Table` 的 `emptyText`）走翻译端口，取自这份目录：宿主注入了端口就跟着端口的语言，换语言不重新挂载；没有宿主时是中文。调用方显式传属性时以属性为准，宿主要给某处不同的文案，传属性即可。这些组件在同名 `.md` 里标 `state:inject`。组件内部用 `useUiText()`（`@notnotype/nb-ui/text-port`）取，键类型从中文目录推出，写错键编译不过。
+组件的缺省文案（未传属性时的读屏名称、空态与按钮文字，例如 `ModalDialog` 的 `closeLabel`、`NumberInput` 的 `incrementLabel`、`Table` 的 `emptyText`）走翻译端口，取自这份目录：宿主注入了端口就跟着端口的语言，换语言不重新挂载；没有宿主时是中文。调用方显式传属性时以属性为准，宿主要给某处不同的文案，传属性即可。这些组件在同名 `.md` 里标 `state:inject`。组件内部用 `useUiText()`（`@notnotype/nb-ui/text-port`）取，键类型从中文目录推出，写错键编译不过。
 
 ## 宿主里的样式
 
@@ -292,3 +292,4 @@ const store = createThemeStore({storageKey: "my-app-theme", defaultId: "nbook"})
 - [设计语言](docs/design-language.md)：材质、层级、中文排版与动效的判据和取舍。
 - [主题作者规范](docs/authoring-themes.md)：主题包的结构、合同与装载。
 - [从 0.3 升级到 0.4](docs/migration-0.4.md)：公开 API 收成一套写法后的逐项对照。
+- [从 0.4 升级到 0.5](docs/migration-0.5.md)：弹窗分成挡页面的 `ModalDialog` 与不挡页面的 `FloatingWindow` 后的改法。

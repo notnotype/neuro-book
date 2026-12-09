@@ -156,7 +156,7 @@ function click(selector: string): void {
 }
 
 function dialogButton(label: string): HTMLButtonElement {
-    return [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((button) => button.textContent?.trim() === label)!;
+    return [...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((button) => button.textContent?.trim() === label)!;
 }
 
 function disabled(element: Element | null): boolean {
@@ -274,18 +274,18 @@ describe("PluginsPage", () => {
         expect(document.querySelector("[data-plugins-restart]")?.textContent).toContain("下一次启动后生效");
         await submitPath(wrapper, "/plugins/new");
         expect(fake.calls).toContain("inspect /plugins/new");
-        const dialog = document.querySelector("[role=dialog]");
+        const dialog = document.querySelector("[role=alertdialog]");
         expect(dialog?.textContent).toContain("安装插件");
         expect(dialog?.textContent).toContain("example.new 1.0.0");
         expect(dialog?.textContent).toContain("可以访问全部作品、服务器与本机资源");
         dialogButton("取消").click();
         await flushPromises();
-        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).toBeNull();
         expect(fake.calls.some((call) => call.startsWith("install"))).toBe(false);
 
         await wrapper.find("form").trigger("submit");
         await flushPromises();
-        click("[data-plugin-install-confirm]");
+        click("[data-alert-confirm]");
         await flushPromises();
         expect(fake.calls).toContain("install /plugins/new");
         expect(row("example.new").querySelector("[data-plugin-pending=install]")?.textContent).toContain("重启后安装");
@@ -305,16 +305,16 @@ describe("PluginsPage", () => {
         const wrapper = await open(fake.client);
         await submitPath(wrapper, "/plugins/new");
         const settle = fake.holdNext();
-        click("[data-plugin-install-confirm]");
+        click("[data-alert-confirm]");
         await flushPromises();
-        expect(document.querySelector("[data-plugin-install-confirm]")?.getAttribute("aria-busy")).toBe("true");
+        expect(document.querySelector("[data-alert-confirm]")?.getAttribute("aria-busy")).toBe("true");
         expect(disabled(dialogButton("取消"))).toBe(true);
-        document.querySelector("[role=dialog]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        document.querySelector("[role=alertdialog]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
         await flushPromises();
-        expect(document.querySelector("[role=dialog]")).not.toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).not.toBeNull();
         settle();
         await flushPromises();
-        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).toBeNull();
         expect(row("example.new")).not.toBeNull();
     });
 
@@ -322,7 +322,7 @@ describe("PluginsPage", () => {
         const fake = registry([BUILTIN, HELLO], {preview: {...PREVIEW_FACTS, id: "example.hello", version: "0.9.0", installed: "1.0.0", relation: "downgrade", blocked: [], unchecked: []}});
         const wrapper = await open(fake.client);
         await submitPath(wrapper, "/plugins/old");
-        const dialog = document.querySelector("[role=dialog]");
+        const dialog = document.querySelector("[role=alertdialog]");
         expect(dialog?.textContent).toContain("降级插件");
         expect(dialog?.textContent).toContain("example.hello 1.0.0 → 0.9.0");
         expect(dialog?.textContent).toContain("新版本已迁移过的数据");
@@ -353,7 +353,7 @@ describe("PluginsPage", () => {
         const items = [...document.querySelectorAll("[data-plugin-preview-blocked-item]")].map((item) => item.textContent);
         expect(items).toEqual(["example.panel（main）：依赖的插件不可用", "example.reader（main和ui）：要求版本 ^1.0.0"]);
         expect(document.querySelector("[data-plugin-preview-unchecked]")?.textContent).toContain("example.broken");
-        expect((document.querySelector("[data-plugin-install-confirm]") as HTMLButtonElement | null)?.disabled).toBe(false);
+        expect((document.querySelector("[data-alert-confirm]") as HTMLButtonElement | null)?.disabled).toBe(false);
     });
 
     it("英文界面：文字取英文目录，数量徽标按英文的复数形取，列表按英文连接", async () => {
@@ -372,7 +372,7 @@ describe("PluginsPage", () => {
         expect(row("example.hello").querySelector("[data-plugin-problems=entries]")?.textContent).toContain("1 entry point not running");
         expect([...row("example.hello").querySelectorAll("[data-plugin-problem-line]")].map((line) => line.textContent)).toEqual(["Entry server (server) failed to activate: boom"]);
         await submitPath(wrapper, "/plugins/new");
-        expect(document.querySelector("[role=dialog]")?.textContent).toContain("Upgrade plugin");
+        expect(document.querySelector("[role=alertdialog]")?.textContent).toContain("Upgrade plugin");
         expect([...document.querySelectorAll("[data-plugin-preview-blocked-item]")].map((item) => item.textContent)).toEqual(["example.reader (main and ui): requires version ^1.0.0"]);
     });
 
@@ -392,7 +392,7 @@ describe("PluginsPage", () => {
         await submitPath(wrapper, "/plugins/broken");
         // 同一个失败再来一次：文字换成新节点，读屏会再播报一次。
         expect(document.querySelector("[data-plugin-problem] p")).not.toBe(first);
-        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).toBeNull();
 
         fake.answerNext({ok: false, code: "catalog-invalid", detail: {detail: "消息目录有错误：locales/en-US.json：title：……", problems: ["locales/en-US.json：title：值必须是字符串或嵌套的对象，这里是number"]}});
         await submitPath(wrapper, "/plugins/catalogs");
@@ -452,14 +452,15 @@ describe("PluginsPage", () => {
         await open(fake.client);
         click("[data-plugin-row=\"example.hello\"] [data-plugin-uninstall]");
         await flushPromises();
-        expect(document.querySelector("[role=dialog]")?.textContent).toContain("重启之前不能撤回");
-        expect(document.querySelector("[data-plugin-uninstall-confirm]")?.className).toContain("status-danger");
-        click("[data-plugin-uninstall-confirm]");
+        expect(document.querySelector("[role=alertdialog]")?.textContent).toContain("重启之前不能撤回");
+        expect(document.querySelector("[data-alert-confirm]")?.className).toContain("status-danger");
+        click("[data-alert-confirm]");
         await flushPromises();
         expect(row("example.hello").querySelector("[data-plugin-pending=uninstall]")).not.toBeNull();
         expect(row("example.hello").querySelector("[data-plugin-toggle]")).toBeNull();
         expect(row("example.hello").querySelector("[data-plugin-uninstall]")).toBeNull();
-        expect(document.activeElement?.textContent).toBe("第三方插件");
+        // 确认框关闭完成（`closed`）之后焦点才到小标题。
+        await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("第三方插件"));
     });
 
     it("卸载失败、重读的列表里这一行已在卸载中：焦点同样到第三方插件的小标题，不落到 body", async () => {
@@ -471,11 +472,14 @@ describe("PluginsPage", () => {
         await flushPromises();
         fake.answerNext({ok: false, code: "uninstall-pending"});
         fake.failNextList({ok: true, value: {safeMode: false, restart: {available: true}, plugins: [BUILTIN, {...HELLO, state: "uninstalling", pending: [{kind: "uninstall"}]}]}});
-        click("[data-plugin-uninstall-confirm]");
+        click("[data-alert-confirm]");
         await flushPromises();
-        expect(document.querySelector("[data-plugin-problem]")?.getAttribute("data-plugin-problem")).toBe("uninstall-pending");
+        // 失败原因写在还开着的确认框里；重读的列表里这一行已没有“卸载”。
+        expect(document.querySelector("[role=alertdialog] [data-alert-failure]")?.textContent).not.toBe("");
+        expect(document.querySelector("[data-plugin-problem]")).toBeNull();
         expect(row("example.hello").querySelector("[data-plugin-uninstall]")).toBeNull();
-        expect(document.activeElement?.textContent).toBe("第三方插件");
+        click("[data-alert-cancel]");
+        await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("第三方插件"));
     });
 
     it("读取列表失败：原位显示原因与重试，不画两组；重试成功后显示列表", async () => {
@@ -628,10 +632,10 @@ describe("PluginsPage 的文件夹上传", () => {
         await drop([directory("plugin", PLUGIN)]);
         expect(up.calls).toEqual(["upload plugin dist/index.js,package.json"]);
         expect(fake.calls).toEqual(["list", `inspect upload:${UPLOAD_ID}`]);
-        expect(document.querySelector("[role=dialog]")?.textContent).toContain("安装插件");
+        expect(document.querySelector("[role=alertdialog]")?.textContent).toContain("安装插件");
         expect(document.querySelector("[data-plugin-preview-source]")?.textContent).toBe("拖入的文件夹 plugin（2 个文件，1 KiB）");
 
-        click("[data-plugin-install-confirm]");
+        click("[data-alert-confirm]");
         await flushPromises();
         expect(fake.calls).toContain(`install upload:${UPLOAD_ID}`);
         expect(up.calls.filter((call) => call.startsWith("discard"))).toEqual([]);
@@ -676,7 +680,7 @@ describe("PluginsPage 的文件夹上传", () => {
         fake.answerNext({ok: false, code: "manifest-invalid", detail: {detail: "清单有错", problems: ["name：必填"]}});
         await drop([directory("plugin", PLUGIN)]);
         expect(up.calls.at(-1)).toBe(`discard ${UPLOAD_ID}`);
-        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).toBeNull();
         expect(problemReason()).toBe("插件的清单无效");
 
         fake.answerNext({ok: false, code: "path-rejected", detail: {detail: "上传已失效，重新拖入文件夹"}});
@@ -692,7 +696,7 @@ describe("PluginsPage 的文件夹上传", () => {
         await drop([directory("plugin", PLUGIN)]);
         expect(problemReason()).toBe("文件夹里有不能上传的文件名");
         expect(document.querySelector(".plugins-page__problem-line")?.textContent).toBe("路径里不能有 ..");
-        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).toBeNull();
         expect(fake.calls).toEqual(["list"]);
         expect(up.calls.filter((call) => call.startsWith("discard"))).toEqual([]);
         up.answerNext({ok: false, code: "unreachable", detail: ""});
@@ -732,7 +736,7 @@ describe("PluginsPage 的文件夹上传", () => {
         settle();
         await flushPromises();
         // 预览开着：同样不收。
-        expect(document.querySelector("[role=dialog]")).not.toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).not.toBeNull();
         await drop([directory("plugin", PLUGIN)]);
         expect(problemReason()).toBe("正在处理上一个文件夹");
         expect(up.calls.filter((call) => call.startsWith("upload"))).toHaveLength(1);
@@ -767,7 +771,7 @@ describe("PluginsPage 的文件夹上传", () => {
         const second = await open(fake.client, "zh-CN", null, up.client);
         await drop([directory("plugin", PLUGIN)]);
         const settle = fake.holdNext();
-        click("[data-plugin-install-confirm]");
+        click("[data-alert-confirm]");
         await flushPromises();
         const before = up.calls.length;
         second.unmount();
@@ -787,7 +791,7 @@ describe("PluginsPage 的文件夹上传", () => {
         input.dispatchEvent(new Event("change", {bubbles: true}));
         await flushPromises();
         expect(up.calls).toEqual(["upload plugin dist/index.js,package.json"]);
-        expect(document.querySelector("[role=dialog]")).not.toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).not.toBeNull();
     });
 
     it("设置窗口里页面根以外的位置（侧栏、列表下面的空白）也是落点；窗口以外才提示拖到插件页", async () => {
@@ -876,7 +880,7 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         const wrapper = await open(registry([BUILTIN]).client);
         expect(restartButton()).toBeNull();
         await submitPath(wrapper, "/plugins/new");
-        click("[data-plugin-install-confirm]");
+        click("[data-alert-confirm]");
         await flushPromises();
         expect(restartButton()).not.toBeNull();
     });
@@ -901,7 +905,7 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         expect(document.activeElement).toBe(status);
         expect(disabled(row("example.hello").querySelector("[data-plugin-toggle]"))).toBe(true);
         expect(disabled(document.querySelector("[data-plugin-install]"))).toBe(true);
-        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).toBeNull();
         expect(fake.calls.filter((call) => call.startsWith("restart"))).toEqual(["restart force=false"]);
     });
 
@@ -913,12 +917,12 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         await flushPromises();
         const items = [...document.querySelectorAll("[data-plugins-restart-work] li")].map((item) => item.textContent);
         expect(items).toEqual(["Agent 会话“改第三章”正在回答", "月光：检查《月光》", "项目“旧稿”的工作没有取到"]);
-        expect(document.activeElement?.hasAttribute("data-plugins-restart-cancel")).toBe(true);
+        expect(document.activeElement?.hasAttribute("data-alert-cancel")).toBe(true);
         expect(restartButton()?.textContent).toContain("立即重启");
 
         dialogButton("取消").click();
         await flushPromises();
-        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).toBeNull();
         expect(fake.calls.filter((call) => call.startsWith("restart"))).toEqual(["restart force=false"]);
         expect(disabled(restartButton())).toBe(false);
 
@@ -929,10 +933,10 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         dialogButton("仍然重启").click();
         await flushPromises();
         expect(fake.calls.at(-1)).toBe("restart force=true");
-        expect(document.querySelector("[role=dialog]")).not.toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).not.toBeNull();
         settle();
         await flushPromises();
-        expect(document.querySelector("[role=dialog]")).toBeNull();
+        expect(document.querySelector("[role=alertdialog]")).toBeNull();
         expect(restartButton()?.hasAttribute("data-plugins-restarting")).toBe(true);
         // 确认框关闭、焦点栈释放之后焦点才放到提示行（`closed`）：框把焦点还给停用的按钮不算数。
         await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-plugins-restart] [role=status]")));

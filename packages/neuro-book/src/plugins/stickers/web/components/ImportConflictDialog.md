@@ -4,7 +4,7 @@
 
 # ImportConflictDialog
 
-导入的 zip 与已有的表情包同名时的对话框（[`agent/stickers.md`](../../../../../../../docs/specs/agent/stickers.md) 输出 36）：左右对照“已有的”与“要导入的”（各一排缩略图、显示名与表情数），让用户选取消、另存为下一个空的包名，或替换已有的（危险色）。
+导入的 zip 与已有的表情包同名时的对话框（[`agent/stickers.md`](../../../../../../../docs/specs/agent/stickers.md) 输出 36）：左右对照“已有的”与“要导入的”（各一排缩略图、显示名与表情数），让用户选取消、另存为下一个空的包名，或替换已有的（危险色）。它是挡页面的确认类 `ModalDialog`，没有换成 nb-ui 的 `AlertDialog` 成品：另存与替换两个出口都要在框里等结果并写失败原因，而 `AlertDialog` 的第三个出口点了就关、不等结果。
 
 ## 布局
 

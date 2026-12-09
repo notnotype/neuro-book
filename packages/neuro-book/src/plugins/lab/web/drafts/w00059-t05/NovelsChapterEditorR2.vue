@@ -11,7 +11,7 @@ import {
     Button,
     Checkbox,
     Collapsible,
-    Dialog,
+    ModalDialog,
     DropdownMenu,
     Field,
     IconButton,
@@ -604,7 +604,7 @@ function selectChapter(ch: StudioTocChapter): void {
         </div>
 
         <!-- 发布确认弹层（二次改稿态，安静克制） -->
-        <Dialog
+        <ModalDialog :dirty="false"
             v-model:open="publishDialogOpen"
             size="md"
             title="发布第 4 版"
@@ -643,10 +643,10 @@ function selectChapter(ch: StudioTocChapter): void {
             <template #status>
                 <span>公开作品 · 发布后立即对读者可见</span>
             </template>
-        </Dialog>
+        </ModalDialog>
 
         <!-- 推荐 C2：版本历史独立宽 Dialog（左清单 + 右宋体全文只读预览） -->
-        <Dialog
+        <ModalDialog :dirty="false"
             v-model:open="historyDialogOpen"
             size="xl"
             title="版本历史 · 第十四章 灯塔下的发条声"
@@ -717,10 +717,10 @@ function selectChapter(ch: StudioTocChapter): void {
                     </div>
                 </section>
             </div>
-        </Dialog>
+        </ModalDialog>
 
         <!-- 回滚二次确认 -->
-        <Dialog
+        <ModalDialog :dirty="false"
             :open="rollbackConfirmRev !== null"
             size="sm"
             :title="rollbackConfirmRev ? `回滚到第 ${rollbackConfirmRev.versionNo} 版？` : ''"
@@ -733,7 +733,7 @@ function selectChapter(ch: StudioTocChapter): void {
             <p class="ne-confirm-text">
                 将基于第 {{ rollbackConfirmRev?.versionNo }} 版生成新发布版本（v4）并同步更新草稿；历史版本均保留，未改动段落的原有段评将自动重新附着。当前未发布的草稿改动将被覆盖。
             </p>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>
 

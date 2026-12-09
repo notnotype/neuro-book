@@ -2,7 +2,7 @@
 import {BLANK_API} from "@notnotype/nb-models/config";
 import type {BlankTemplate, ProviderApi} from "@notnotype/nb-models/config";
 import type {Template} from "@notnotype/nb-models/contract";
-import {Badge, Button, Dialog, Input, RadioGroup, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, FloatingWindow, Input, RadioGroup, Select} from "@notnotype/nb-ui/components";
 import {computed, nextTick, reactive, ref, watch} from "vue";
 
 import {composing} from "../composing";
@@ -10,9 +10,12 @@ import {useModelsText} from "../text";
 import ProviderIcon from "./ProviderIcon.vue";
 
 /**
- * “添加服务商”对话框（docs/specs/models/settings-pages.md 输出 3）：按模板添加，模板分组、组内多列，每行有图标、名称、模型数。
+ * “添加服务商”窗口（docs/specs/models/settings-pages.md 输出 3）：按模板添加，模板分组、组内多列，每行有图标、名称、模型数。
  * 空白模板与有地区的模板进第二步（名称、地址、协议，或地区）；别的点一下就加。已添加过的模板不停用（同一个模板可以建多份），
  * 要登录、传输不支持的停用并写原因。
+ *
+ * 第二步的“返回”是页脚自己的按钮、不经窗口的关闭请求：窗口的取消按钮会随即关窗，退回第一步要的是另一个出口。关闭按钮与 Esc
+ * 走窗口的 `dirty`：第二步里填过东西才问。
  */
 export type AddInput = {template: string; region?: string; name?: string; baseUrl?: string; api?: ProviderApi};
 
@@ -40,6 +43,12 @@ const step = ref<Template | null>(null);
 const form = reactive({name: "", baseUrl: "", api: "openai-completions" as ProviderApi, region: ""});
 const touched = ref(false);
 const root = ref<HTMLElement | null>(null);
+/** 进第二步时表单的样子：有没保存的改动是现在的表单与它不同。 */
+const formAtStep = ref("");
+const dirty = computed(() => step.value !== null && JSON.stringify(form) !== formAtStep.value);
+const frame = ref<InstanceType<typeof FloatingWindow> | null>(null);
+/** 宿主再点“添加服务商”时把已开着的窗口提到最上，不开第二个。 */
+defineExpose({raise: () => frame.value?.raise()});
 
 watch(() => props.open, (open) => {
     if (!open) return;
@@ -112,6 +121,7 @@ function choose(template: Template): void {
     opener = template.id;
     Object.assign(form, {name: "", baseUrl: "", api: template.blank ? BLANK_API[template.id as BlankTemplate] : "openai-completions", region: template.regions[0]?.id ?? ""});
     touched.value = false;
+    formAtStep.value = JSON.stringify(form);
     step.value = template;
 }
 
@@ -150,22 +160,19 @@ watch(step, async (value) => {
 </script>
 
 <template>
-    <Dialog
+    <FloatingWindow
+        ref="frame"
         :open="open"
         size="lg"
         :title="text('add.title')"
         :show-footer="step !== null"
         closable
-        :confirm-label="text('add.create')"
-        :cancel-label="text('add.back')"
-        show-cancel
+        :dirty="dirty"
         :busy="busy"
         :status="step !== null ? error : ''"
         data-add-provider-dialog
         initial-focus="[data-add-provider-search] input, input[data-add-provider-search]"
-        :close-on-request="false"
-        @confirm="create"
-        @request-close="(reason) => (reason === 'cancel' ? (step = null) : emit('update:open', false))"
+        @update:open="(value: boolean) => emit('update:open', value)"
     >
         <div v-if="step === null" class="add-provider">
             <Input v-model="query" size="sm" icon-class="i-lucide-search" :placeholder="text('add.search')" :aria-label="text('add.search')" data-add-provider-search @keydown.enter="pickFirst" />
@@ -220,7 +227,11 @@ watch(step, async (value) => {
                 <RadioGroup v-model="form.region" :options="step.regions.map((region) => ({value: region.id, label: regionName(region.id), description: region.baseUrl}))" size="sm" :aria-label="text('add.region.label')" data-region-group />
             </fieldset>
         </div>
-    </Dialog>
+        <template #footer>
+            <Button variant="secondary" :disabled="busy" @click="step = null">{{ text("add.back") }}</Button>
+            <Button variant="primary" :disabled="busy" @click="create">{{ text("add.create") }}</Button>
+        </template>
+    </FloatingWindow>
 </template>
 
 <style scoped>

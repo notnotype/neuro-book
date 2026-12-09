@@ -1,15 +1,13 @@
 <script setup lang="ts">
 /**
- * 通用“左分节导航 + 右单节卡片”外壳布局件（零业务耦合，对照 nb-site-web/src/pages/SiteShell.vue）。
- * 由小说站 /me、/admin 与账号站 SiteAccountShell（sidebar / header 两种形态）共同复用：
- * - 桌面宽（> 720px）：216px 左栏贴左边缘 + 右侧剩余空间内居中单节内容（narrow 680px / wide 1280px）；
- * - 可选 `#rail-header`（全高侧栏品牌标识）与 `#rail-footer`（左下角头像菜单）；不传时左栏从顶栏下方直接开始；
- * - 支持多分组（`groups`）与扁平列表（`sections`）；仅一组时默认隐藏组标题，多组时显示组标题并在窄屏用细竖线隔开；
- * - 窄屏（<= 720px，基于 `ns-shell` 容器查询）：
- *   - 传了 `#rail-header` / `#rail-footer` 时，顶行排成品牌 + 头像菜单（54px），第二行是一排可横滑的圆角分节标签；
- *   - 未传时（顶部已有站点顶栏），直接呈现在顶栏下方的一排可横滑分节标签；
- *   - 切分节时仅调整横向 `scrollLeft` 将当前项滚入可视区，不触发纵向滚动；
- * - 右侧内置 `NovelsShellTransition`：左导航与横滑标签保持静止，只过渡当前单节内容。
+ * 通用“左分节导航 + 右单节内容”外壳布局件（零业务耦合，供 NovelsShell 与 SiteAccountShell 共用）。
+ * - 站点容器态（无 `#rail-header`/`#rail-footer`，用于小说站 /me、/admin 与账号站 header 模式）：
+ *   落在 1160px 居中容器内（左右留白 24px），208px 定宽左导航 + 48px 固定间距 + 紧邻内容列（不居中悬空）；
+ *   背景透明，跨页 `crossfade` 时不会盖住退场页面。
+ * - 全高侧栏态（传入 `#rail-header` / `#rail-footer`，用于账号站 sidebar 模式）：
+ *   232px 全高侧栏消费 `--bg-sidebar` 与 `--divider` 形成独立层级，右侧内容列紧邻侧栏、隔 48px 固定间距。
+ * - 支持分节右侧等宽计数（`count`）与提示点（`dot`）；左导航与手机横滑标签保持静止，只过渡右侧内容列。
+ * - 切分节入场前同步把独立滚动容器归零，保证淡入从顶部开始。
  */
 import {computed, onMounted, useSlots, useTemplateRef, watch} from "vue";
 
@@ -32,8 +30,8 @@ const props = withDefaults(
         activeSectionId: string;
         /** 导航区无障碍名称。 */
         navAriaLabel?: string;
-        /** narrow 对齐账号页 680px（净宽 640px）；wide 对齐管理面板 1280px。 */
-        contentWidth?: "narrow" | "wide";
+        /** form：表单/资料上限 720px；list / narrow：列表占满内容列（全高侧栏下封顶 856px）；wide：管理宽视图。 */
+        contentWidth?: "form" | "list" | "narrow" | "wide";
         /** self：自身占满剩余高度、右侧主区独立滚动（账号站）；outer：由外层统一滚动、左栏 sticky（小说站含页脚）。 */
         scrollMode?: "self" | "outer";
         /** 是否展示组标题；未传时在多于一组时自动显示。 */
@@ -42,7 +40,7 @@ const props = withDefaults(
         transition?: ShellTransitionMode;
         /** 单节切换方向。 */
         transitionDirection?: ShellTransitionDirection;
-        /** navigate：正常切页横移；resolve：慢网骨架换真实内容，只淡入不横移。 */
+        /** navigate：正常切页；resolve：慢网骨架换真实内容。 */
         transitionPhase?: ShellTransitionPhase;
         /** 当前单节过渡 key；未传时取 activeSectionId。 */
         paneKey?: string;
@@ -53,10 +51,10 @@ const props = withDefaults(
         groups: undefined,
         sections: () => [],
         navAriaLabel: "分节导航",
-        contentWidth: "narrow",
+        contentWidth: "list",
         scrollMode: "self",
         showGroupTitles: undefined,
-        transition: "slide-short",
+        transition: "fade-through",
         transitionDirection: "forward",
         transitionPhase: "navigate",
         paneKey: undefined,
@@ -66,6 +64,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
     (event: "update:activeSectionId", id: string): void;
+    (event: "before-pane-enter"): void;
 }>();
 
 const slots = useSlots();
@@ -92,6 +91,12 @@ const hasAnyDot = computed(() =>
 
 const resolvedPaneKey = computed(() => props.paneKey ?? props.activeSectionId);
 
+const normalizedWidth = computed<"form" | "list" | "wide">(() => {
+    if (props.contentWidth === "form") return "form";
+    if (props.contentWidth === "wide") return "wide";
+    return "list";
+});
+
 function prefersReducedMotion(): boolean {
     if (typeof window === "undefined") return false;
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -102,8 +107,20 @@ function itemHref(id: string): string {
     return `${props.hrefPrefix}/${id}`;
 }
 
+function resetSelfScroll(): void {
+    if (props.scrollMode === "self" && mainRef.value !== null) {
+        mainRef.value.scrollTop = 0;
+    }
+}
+
 function selectSection(id: string): void {
+    resetSelfScroll();
     emit("update:activeSectionId", id);
+}
+
+function handleBeforeEnter(): void {
+    resetSelfScroll();
+    emit("before-pane-enter");
 }
 
 /** 仅横向滚动标签条，把当前选中项露出来，不带动页面纵向滚动。 */
@@ -127,9 +144,6 @@ watch(
     () => props.activeSectionId,
     () => {
         revealCurrent(prefersReducedMotion() ? "auto" : "smooth");
-        if (props.scrollMode === "self" && mainRef.value !== null) {
-            mainRef.value.scrollTop = 0;
-        }
     },
     {flush: "post"},
 );
@@ -140,11 +154,11 @@ watch(
         class="ns-account-layout"
         :class="[
             `ns-account-layout--${props.scrollMode}`,
-            {'ns-account-layout--full-rail': hasFullRailChrome},
+            hasFullRailChrome ? 'ns-account-layout--full-rail' : 'ns-account-layout--contained',
         ]"
         data-shell-account-layout
         :data-shell-active-section="props.activeSectionId"
-        :data-shell-area="props.contentWidth"
+        :data-shell-area="normalizedWidth"
     >
         <nav class="ns-account-layout__rail select-none" :aria-label="props.navAriaLabel" data-shell-section-rail>
             <div v-if="slots['rail-header']" class="ns-account-layout__brand">
@@ -179,7 +193,14 @@ watch(
                         <span v-if="section.iconClass" :class="[section.iconClass, 'ns-nav-item__icon']" aria-hidden="true" />
                         <span class="ns-nav-item__label">{{ section.label }}</span>
                         <span
-                            v-if="hasAnyDot"
+                            v-if="section.count !== undefined"
+                            class="ns-nav-item__count tabular-nums"
+                            :data-shell-nav-count="section.id"
+                        >
+                            {{ section.count }}
+                        </span>
+                        <span
+                            v-else-if="hasAnyDot"
                             class="ns-nav-item__dot"
                             :class="{'is-on': section.dot === true}"
                             :role="section.dot === true ? 'img' : undefined"
@@ -199,6 +220,7 @@ watch(
                 :mode="props.transition"
                 :direction="props.transitionDirection"
                 :phase="props.transitionPhase"
+                @before-enter="handleBeforeEnter"
             >
                 <div
                     :key="resolvedPaneKey"
@@ -207,8 +229,8 @@ watch(
                 >
                     <div
                         class="ns-account-layout__page"
-                        :class="`ns-account-layout__page--${props.contentWidth}`"
-                        :data-shell-section-area="props.contentWidth"
+                        :class="`ns-account-layout__page--${normalizedWidth}`"
+                        :data-shell-section-area="normalizedWidth"
                     >
                         <slot />
                     </div>
@@ -220,14 +242,28 @@ watch(
 
 <style scoped>
 .ns-account-layout {
+    box-sizing: border-box;
     display: grid;
-    grid-template-columns: 216px minmax(0, 1fr);
     width: 100%;
     min-width: 0;
-    background-color: var(--bg-main);
     color: var(--text-main);
     font-size: var(--text-sm);
     line-height: var(--leading-ui);
+}
+
+/* 站点容器态（小说站 /me、/admin 与账号站 header）：与顶栏、页脚共用 1160px 容器和 208px + 48px 网格。 */
+.ns-account-layout--contained {
+    grid-template-columns: 208px minmax(0, 1fr);
+    gap: 48px;
+    max-width: 1160px;
+    margin-inline: auto;
+    padding-inline: 24px;
+}
+
+/* 全高侧栏态（账号站 sidebar）：232px 独立层级侧栏 + 右侧固定 48px 间距的内容列。 */
+.ns-account-layout--full-rail {
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: 0;
 }
 
 .ns-account-layout--self {
@@ -243,30 +279,33 @@ watch(
 }
 
 .ns-account-layout__rail {
+    box-sizing: border-box;
     display: grid;
     grid-template-rows: minmax(0, 1fr);
     min-height: 0;
-    padding: 20px 10px 12px;
+    padding: 32px 0 24px;
 }
 
 .ns-account-layout--full-rail .ns-account-layout__rail {
     grid-template-rows: auto minmax(0, 1fr) auto;
-    padding: 16px 10px 12px;
+    padding: 24px 14px 16px;
+    background-color: var(--bg-sidebar);
+    border-right: var(--border-w) solid var(--divider);
 }
 
 .ns-account-layout--outer .ns-account-layout__rail {
     position: sticky;
-    top: 0;
+    top: 59px;
 }
 
 .ns-account-layout__brand {
-    padding: 4px 10px 14px;
+    padding: 0 0 20px;
 }
 
 .ns-account-layout__links {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 20px;
     min-height: 0;
     overflow-y: auto;
 }
@@ -278,22 +317,25 @@ watch(
 }
 
 .ns-account-layout__group-title {
-    padding: 0 10px 4px;
+    padding: 0 10px 6px;
     color: var(--text-muted);
     font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
     line-height: var(--leading-ui);
 }
 
+/* padding-left 10px + icon 14px + gap 8px = 32px，与顶栏品牌图标 22px + gap 10px 的字标左缘同轴。 */
 .ns-nav-item {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     height: var(--control-h-md);
     padding: 0 10px;
     border-radius: var(--radius-control);
     color: var(--text-secondary);
     font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
     line-height: var(--leading-ui);
     text-decoration: none;
     white-space: nowrap;
@@ -302,13 +344,23 @@ watch(
 
 .ns-nav-item__icon {
     flex: none;
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
 }
 
 .ns-nav-item__label {
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.ns-nav-item__count {
+    flex: none;
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-ui);
+    text-align: right;
 }
 
 .ns-nav-item:hover {
@@ -319,7 +371,11 @@ watch(
 .ns-nav-item[aria-current="page"] {
     background-color: var(--overlay-item-active);
     color: var(--text-main);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-medium);
+}
+
+.ns-nav-item[aria-current="page"] .ns-nav-item__count {
+    color: var(--text-secondary);
 }
 
 /* 行尾提示点：存在提示点时每项占位，避免文字加粗或显隐推动布局。 */
@@ -340,7 +396,8 @@ watch(
 .ns-account-layout__foot {
     display: grid;
     gap: 4px;
-    padding-top: 8px;
+    padding-top: 12px;
+    border-top: var(--border-w) solid var(--divider);
 }
 
 .ns-account-layout__main {
@@ -361,6 +418,7 @@ watch(
     flex: 1 0 auto;
     width: 100%;
     min-width: 0;
+    background-color: transparent;
 }
 
 .ns-account-layout__page {
@@ -368,28 +426,71 @@ watch(
     flex-direction: column;
     box-sizing: border-box;
     width: 100%;
+    margin-inline: 0;
+}
+
+/* 站点容器态：内容列顶边 32px 与左导航第一项完全齐平，不悬空居中。 */
+.ns-account-layout--contained .ns-account-layout__page {
+    padding: 32px 0 56px;
+}
+
+.ns-account-layout--contained .ns-account-layout__page--form {
+    max-width: 720px;
+}
+
+.ns-account-layout--contained .ns-account-layout__page--list,
+.ns-account-layout--contained .ns-account-layout__page--wide {
+    max-width: none;
+}
+
+/* 全高侧栏态：内容列在侧栏右边的区域里居中，宽屏时两侧留白相等，不只堆在右边（第 5 轮评审）。
+ * 资料表单与列表同宽，切节时左缘不动；页标题与侧栏的品牌行齐平，不再空出一段。 */
+.ns-account-layout--full-rail .ns-account-layout__page {
+    width: 100%;
     margin-inline: auto;
+    padding: 24px 48px 56px;
 }
 
-.ns-account-layout__page--narrow {
-    max-width: 680px;
-    padding: 20px 20px 48px;
+.ns-account-layout--full-rail .ns-account-layout__page--form,
+.ns-account-layout--full-rail .ns-account-layout__page--list {
+    max-width: calc(856px + 96px);
 }
 
-.ns-account-layout__page--wide {
-    max-width: 1280px;
-    padding: 14px 20px 20px 6px;
+.ns-account-layout--full-rail .ns-account-layout__page--wide {
+    max-width: calc(1112px + 96px);
+}
+
+@container ns-shell (max-width: 960px) {
+    .ns-account-layout--contained {
+        grid-template-columns: 184px minmax(0, 1fr);
+        gap: 28px;
+        padding-inline: 20px;
+    }
+
+    .ns-account-layout--full-rail {
+        grid-template-columns: 208px minmax(0, 1fr);
+    }
+
+    .ns-account-layout--full-rail .ns-account-layout__page {
+        padding: 24px 28px 48px;
+    }
 }
 
 @container ns-shell (max-width: 720px) {
     .ns-account-layout,
+    .ns-account-layout--contained,
+    .ns-account-layout--full-rail,
     .ns-account-layout--outer {
         display: flex;
         flex-direction: column;
         align-items: stretch;
+        gap: 0;
+        max-width: none;
+        padding-inline: 0;
     }
 
     .ns-account-layout__rail,
+    .ns-account-layout--outer .ns-account-layout__rail,
     .ns-account-layout--full-rail .ns-account-layout__rail {
         position: sticky;
         top: 0;
@@ -400,12 +501,19 @@ watch(
         align-items: center;
         flex: none;
         width: 100%;
-        padding: 0 12px;
+        padding: 0 16px;
         background-color: var(--bg-main);
+        border-right: none;
+        border-bottom: var(--border-w) solid var(--divider);
+    }
+
+    .ns-account-layout--outer .ns-account-layout__rail {
+        top: 54px;
     }
 
     .ns-account-layout--full-rail .ns-account-layout__rail {
         grid-template-rows: 54px auto;
+        background-color: var(--bg-sidebar);
     }
 
     .ns-account-layout__brand {
@@ -413,7 +521,7 @@ watch(
         grid-row: 1;
         display: flex;
         align-items: center;
-        padding: 0 4px;
+        padding: 0;
     }
 
     .ns-account-layout__foot {
@@ -424,6 +532,7 @@ watch(
         align-items: center;
         gap: 8px;
         padding-top: 0;
+        border-top: none;
     }
 
     .ns-account-layout__links {
@@ -431,8 +540,8 @@ watch(
         flex-direction: row;
         align-items: center;
         gap: 2px;
-        margin: 0 -12px;
-        padding: 6px 12px 8px;
+        margin: 0 -16px;
+        padding: 6px 16px 8px;
         overflow-x: auto;
         overflow-y: hidden;
         scrollbar-width: none;
@@ -450,7 +559,7 @@ watch(
     .ns-account-layout__group + .ns-account-layout__group {
         margin-left: 6px;
         padding-left: 8px;
-        border-left: var(--border-w) solid var(--border-color);
+        border-left: var(--border-w) solid var(--divider);
     }
 
     .ns-account-layout__group-title {
@@ -459,10 +568,15 @@ watch(
 
     .ns-nav-item {
         gap: 6px;
+        padding: 0 10px;
     }
 
     .ns-nav-item__icon {
         display: none;
+    }
+
+    .ns-nav-item__count {
+        margin-left: 2px;
     }
 
     .ns-nav-item__dot {
@@ -481,9 +595,14 @@ watch(
         flex: 1 0 auto;
     }
 
-    .ns-account-layout__page--narrow,
-    .ns-account-layout__page--wide {
-        padding: 8px 12px 32px;
+    .ns-account-layout--contained .ns-account-layout__page,
+    .ns-account-layout--contained .ns-account-layout__page--form,
+    .ns-account-layout--full-rail .ns-account-layout__page,
+    .ns-account-layout--full-rail .ns-account-layout__page--form,
+    .ns-account-layout--full-rail .ns-account-layout__page--list,
+    .ns-account-layout--full-rail .ns-account-layout__page--wide {
+        max-width: none;
+        padding: 20px 16px 40px;
     }
 }
 </style>

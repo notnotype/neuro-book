@@ -40,6 +40,11 @@ export interface PlatformProfile {
     readonly filesMount: string;
     /** 构建预设在输出目录里放中间产物的隐藏目录前缀。 */
     readonly buildTempPrefix: string;
+    /**
+     * 插件仓库名的前缀（带连字符的一段，例如 `<应用>-`）。它只用在仓库名与目录名上，不进插件 id：作者命令从目录名或已有 `package.json` 的
+     * `name` 推导插件名时去掉它，构建时作者的 `name` 带着它就给警告（已经发出去的 id 不能改，所以不让构建失败）。
+     */
+    readonly repositoryPrefix: string;
     /** 宿主提供、不许打进插件产物的包（Vue 由构建预设自己认）：打进去会出现第二份，例如第二份内核或 SDK。 */
     readonly hostPackages: ReadonlyArray<string>;
     /** 构建时报“未共享”时按包名附上的改法提示。 */

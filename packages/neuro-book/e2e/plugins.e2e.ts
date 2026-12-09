@@ -91,7 +91,7 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     await expect(pluginRow(page, "nbook.settings").locator("[data-plugin-toggle]")).toHaveCount(0);
     await page.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(SOURCE);
     await page.locator("[data-plugin-install]").click();
-    const dialog = page.getByRole("dialog", {name: "安装插件"});
+    const dialog = page.getByRole("alertdialog", {name: "安装插件"});
     await expect(dialog).toContainText("可以访问全部作品、服务器与本机资源");
     await dialog.getByRole("button", {name: "安装"}).click();
     await expect(pluginRow(page, "example.hello").locator("[data-plugin-pending='install']")).toBeVisible();
@@ -126,7 +126,7 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     await expectNotInOther(page);
     await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
     await pluginRow(page, "example.hello").locator("[data-plugin-uninstall]").click();
-    await page.getByRole("dialog", {name: "卸载插件"}).getByRole("button", {name: "卸载"}).click();
+    await page.getByRole("alertdialog", {name: "卸载插件"}).getByRole("button", {name: "卸载"}).click();
     await expect(pluginRow(page, "example.hello").locator("[data-plugin-pending='uninstall']")).toBeVisible();
     // “卸载”不再显示：焦点落到第三方插件的小标题，不丢到页面上。
     await expect(page.locator("[data-plugin-group='third-party'] h3")).toBeFocused();
@@ -158,7 +158,7 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
     await openSettings(page, "nbook.plugins.installed");
     await page.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(source);
     await page.locator("[data-plugin-install]").click();
-    await page.getByRole("dialog", {name: "安装插件"}).getByRole("button", {name: "安装"}).click();
+    await page.getByRole("alertdialog", {name: "安装插件"}).getByRole("button", {name: "安装"}).click();
     await expect(pluginRow(page, "example.broken").locator("[data-plugin-pending='install']")).toBeVisible();
 
     await restart(page);
@@ -189,7 +189,7 @@ test("选择文件夹上传安装（输出 11、场景 18）：不带 node_modul
     // 取消预览：页面请求删除，暂存目录清空。
     const chooser = page.locator("[data-plugin-folder-input]");
     await chooser.setInputFiles(source);
-    const dialog = page.getByRole("dialog", {name: "安装插件"});
+    const dialog = page.getByRole("alertdialog", {name: "安装插件"});
     await expect(dialog).toContainText("拖入的文件夹 dropped（2 个文件，");
     expect(await leftovers()).toHaveLength(1);
     await dialog.getByRole("button", {name: "取消"}).click();

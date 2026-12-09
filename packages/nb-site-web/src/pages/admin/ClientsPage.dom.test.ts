@@ -372,7 +372,7 @@ describe("改动", () => {
         expect(writes(harness)).toEqual([]);
 
         const confirmBtn = await vi.waitFor(() => {
-            const btn = document.body.querySelector<HTMLButtonElement>("[data-site-admin-client-disable-introspect-button]");
+            const btn = document.body.querySelector<HTMLButtonElement>("[data-alert-confirm]");
             expect(btn).not.toBeNull();
             return btn!;
         });
@@ -399,7 +399,7 @@ describe("停用与启用", () => {
         expect(found.textContent).toContain(fill(text.disable.title, {name: target.name}));
         expect(found.textContent).toContain(text.disable.description);
         expect(writes(harness)).toEqual([]);
-        found.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        found.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await closed("[data-site-admin-confirm]");
         expect(writes(harness)).toEqual([{method: "PATCH", path: identityUrl(identityPath.adminOAuthClient(target.clientId)), body: {disabled: true}}]);
         await vi.waitFor(() => expect(rowOf(harness, target).querySelector("[data-site-admin-client-state]")?.textContent?.trim()).toBe(text.states.disabled));
@@ -417,7 +417,7 @@ describe("停用与启用", () => {
         await chooseInMenu(harness, target, text.enable.menu);
         const found = await dialog("[data-site-admin-confirm]");
         expect(found.textContent).toContain(fill(text.enable.title, {name: target.name}));
-        found.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        found.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await closed("[data-site-admin-confirm]");
         expect(writes(harness)).toEqual([{method: "PATCH", path: identityUrl(identityPath.adminOAuthClient(target.clientId)), body: {disabled: false}}]);
         await vi.waitFor(() => expect(rowOf(harness, target).querySelector("[data-site-admin-client-state]")?.textContent?.trim()).toBe(text.states.enabled));

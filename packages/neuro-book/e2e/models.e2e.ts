@@ -255,14 +255,15 @@ test("验收 5：检测协议（没有可用的模型时填一个、每种协议
         posts.length = 0;
         const checkAll = detail(page).locator("[data-models-check-all]");
         await checkAll.click();
-        const alert = page.getByRole("alertdialog");
-        await expect(alert).toContainText("检测中转站的 24 个模型？");
-        await alert.getByRole("button", {name: "取消"}).click();
-        await expect(alert).toHaveCount(0);
+        // 确认是贴在按钮上的小浮层（不挡页面）：再点一次“检测全部”收起，什么都不发。
+        const confirmAll = page.locator("[data-check-all-confirm]");
+        await expect(confirmAll).toContainText("检测中转站的 24 个模型？");
+        await checkAll.click();
+        await expect(confirmAll).toHaveCount(0);
         await expect(checkAll).toBeFocused();
         expect(posts).toHaveLength(0);
         await checkAll.click();
-        await page.getByRole("alertdialog").getByRole("button", {name: "检测"}).click();
+        await page.locator("[data-check-all-start]").click();
         await expect(page.locator("[data-model-row] [data-check-ok]")).toHaveCount(24);
         expect(posts).toHaveLength(24);
     } finally {

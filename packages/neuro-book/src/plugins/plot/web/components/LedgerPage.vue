@@ -6,7 +6,7 @@
  */
 import {computed, shallowRef} from "vue";
 
-import {Badge, Button, Dialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, FloatingWindow, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
@@ -164,7 +164,7 @@ const recheckPopover = (): void => {
     popover.rebind(snap, {...prev, row});
 };
 
-/* ---------- 新建伏笔对话框 ---------- */
+/* ---------- 新建伏笔窗口 ---------- */
 const NONE = "__none__";
 const createOpen = shallowRef(false);
 const createSaving = shallowRef(false);
@@ -178,9 +178,20 @@ const createRelated = shallowRef<ForeshadowRelated[]>([]);
 const pickCreateObj = shallowRef(NONE);
 const pickCreateRel = shallowRef(NONE);
 const pickCreateRelNote = shallowRef("");
+const createWindow = shallowRef<{raise: () => void} | null>(null);
+
+/** 与打开时的初值比较：改过任一项就算有没保存的改动，关窗先问“放弃没保存的修改？”。 */
+const createDirty = computed(
+    () => createName.value !== "" || createKind.value !== "setupPayoff" || createImportance.value !== "side" || createInterval.value !== ""
+        || createObjects.value.length > 0 || createRelated.value.length > 0 || pickCreateObj.value !== NONE || pickCreateRel.value !== NONE || pickCreateRelNote.value !== "",
+);
 
 const openCreate = (): void => {
     if (!canWrite.value) return;
+    if (createOpen.value) {
+        createWindow.value?.raise();
+        return;
+    }
     createName.value = "";
     createKind.value = "setupPayoff";
     createImportance.value = "side";
@@ -413,12 +424,13 @@ const submitCreate = async (): Promise<void> => {
             @open-entry="props.open"
         />
 
-        <Dialog
+        <FloatingWindow
+            ref="createWindow"
             :open="createOpen"
             size="md"
             :title="text('ledger.createTitle')"
             :busy="createSaving"
-            :close-on-request="!createSaving"
+            :dirty="createDirty"
             @update:open="(v: boolean) => (createOpen = v)"
         >
             <div class="flex flex-col gap-3 text-[length:var(--text-sm)]" data-ledger-create-dialog>
@@ -469,6 +481,6 @@ const submitCreate = async (): Promise<void> => {
                 <Button variant="ghost" :disabled="createSaving" @click="cancel()">{{ text("decisions.cancel") }}</Button>
                 <Button :disabled="createSaving" data-ledger-create-submit @click="submitCreate">{{ text("decisions.save") }}</Button>
             </template>
-        </Dialog>
+        </FloatingWindow>
     </div>
 </template>

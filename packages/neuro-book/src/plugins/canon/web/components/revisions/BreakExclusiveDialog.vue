@@ -1,22 +1,21 @@
 <script setup lang="ts">
 /**
- * 强行解除独占写入的二次确认（同名 .md；docs/specs/canon/author-ui.md 输出 23）。受控：结果回来之前宿主让 `saving` 为真，
- * 对话框不关、按钮不可用，失败的原因写在对话框里。
+ * 强行解除独占写入的二次确认（同名 .md；docs/specs/canon/author-ui.md 输出 23）。受控：开着没有由宿主给；确认后在框里等结果
+ * 是 nb-ui `AlertDialog` 的 `run`（进行中按钮不可用、不关，失败的原因写在框里），宿主只交回“成功”或一句原因。
  */
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {AlertDialog} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
     open: boolean;
     holder: string;
-    saving?: boolean;
-    error?: string;
-}>(), {saving: false, error: ""});
+    /** 点“强行解除”后调用：resolve `null` 关闭，resolve 字符串留着并把它写在框里。 */
+    run: () => Promise<string | null>;
+}>();
 
 const emit = defineEmits<{
     (event: "update:open", value: boolean): void;
-    (event: "confirm"): void;
     (event: "closed"): void;
 }>();
 
@@ -24,22 +23,17 @@ const text = useCanonText();
 </script>
 
 <template>
-    <Dialog
+    <AlertDialog
         :open="props.open"
-        size="md"
         :title="text('pending.breakExclusive.title', {holder: props.holder})"
-        :busy="props.saving"
-        :close-on-request="!props.saving"
+        :confirm-label="text('pending.breakExclusive.confirm')"
+        :cancel-label="text('pending.breakExclusive.cancel')"
+        :run="props.run"
         @update:open="(value: boolean) => emit('update:open', value)"
         @closed="emit('closed')"
     >
-        <div class="flex flex-col gap-2 text-[length:var(--text-sm)]" data-break-exclusive-dialog>
-            <p class="text-[var(--text-secondary)]">{{ text("pending.breakExclusive.body") }}</p>
-            <p v-if="props.error !== ''" role="alert" class="text-[var(--status-danger)]">{{ props.error }}</p>
-        </div>
-        <template #footer="{cancel}">
-            <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text("pending.breakExclusive.cancel") }}</Button>
-            <Button variant="primary" :disabled="props.saving" @click="emit('confirm')">{{ text("pending.breakExclusive.confirm") }}</Button>
+        <template #description>
+            <p class="text-[var(--text-secondary)]" data-break-exclusive-dialog>{{ text("pending.breakExclusive.body") }}</p>
         </template>
-    </Dialog>
+    </AlertDialog>
 </template>

@@ -45,6 +45,20 @@ export function emptyDraft(place: NewEntryPlace = {}): NewEntryDraft {
     return {name: "", kind: "", kindChosen: "", folder, folderTouched: folder !== "", parent: place.parent?.id ?? null, parentName: place.parent?.name ?? "", types: [], typesTouched: false, sameAs: null, sameAsName: "", appears: null, startKind: ""};
 }
 
+/**
+ * 草稿比打开时（`initial`）多了作者填的东西没有：名字、种类、出场、上下级与马甲、作者动过的分组与勾选。`kindChosen` 与没动过的勾选、
+ * 没动过的分组是跟着种类派生的，上级的名字是宿主随后补的，都不算。窗口据此决定关窗要不要先问放弃（`dirty`）。
+ */
+export function newEntryChanged(initial: NewEntryDraft, draft: NewEntryDraft): boolean {
+    return draft.name !== initial.name
+        || draft.kind !== initial.kind
+        || (draft.folderTouched && draft.folder !== initial.folder)
+        || draft.parent !== initial.parent
+        || draft.sameAs !== initial.sameAs
+        || draft.appears !== initial.appears
+        || (draft.typesTouched && [...draft.types].sort().join("\u0000") !== [...initial.types].sort().join("\u0000"));
+}
+
 /** 按种类取一项：种类是作者写的任意一个词（可能正好是 `constructor` 这类），只认表里自己的键。 */
 export function byKind<T>(record: Readonly<Record<string, T>>, kind: string): T | undefined {
     return Object.hasOwn(record, kind) ? record[kind] : undefined;

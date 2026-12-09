@@ -115,14 +115,21 @@ describe("EntryPropertiesDialog", () => {
         expect(moved.summary()).toBe("改了在设定里的位置");
     });
 
-    it("写入在途时“保存”“取消”不可用、Escape 关不掉对话框；不在途时 Escape 请求关上（输出 41）", async () => {
+    it("写入在途时“保存”“取消”不可用、Escape 关不掉窗口；不在途时 Escape 先问放弃再请求关上（输出 41）", async () => {
         const escape = (): void => {
             const target = document.body.querySelector("[data-entry-properties]") ?? document.body;
             target.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
         };
+        // 加了模块就是有没保存的改动（dirty）：Escape 先问放不放弃，选“放弃”才请求关上。
+        const discard = async (): Promise<void> => {
+            await waitUntil("放弃的确认", () => document.body.querySelector("[role='alertdialog']")?.textContent?.includes("放弃没保存的修改") === true);
+            [...document.body.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((button) => button.textContent?.trim() === "放弃")!.click();
+        };
         const idle = await open({adding: ["skills"]});
         escape();
-        await waitUntil("Escape 请求关上", () => idle.wrapper.emitted("update:open") !== undefined);
+        expect(idle.wrapper.emitted("update:open")).toBeUndefined();
+        await discard();
+        await waitUntil("放弃后请求关上", () => idle.wrapper.emitted("update:open") !== undefined);
         expect(idle.wrapper.emitted("update:open")!.at(-1)).toEqual([false]);
         mounted.pop()!.unmount();
         document.body.innerHTML = "";
@@ -136,6 +143,7 @@ describe("EntryPropertiesDialog", () => {
         await saving.wrapper.setProps({saving: false});
         expect(saving.wrapper.emitted("update:open")).toBeUndefined();
         escape();
+        await discard();
         await waitUntil("写入结束后 Escape 能关", () => saving.wrapper.emitted("update:open") !== undefined);
     });
 

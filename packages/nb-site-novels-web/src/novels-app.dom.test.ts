@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {createMemoryHistory} from "vue-router";
 
 import {startNovelsSite, type StartedNovelsSite} from "./site";
@@ -713,6 +713,126 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await flushUi();
         await flushUi();
         expect(unhiddenComments).toEqual(["cm_hidden_1"]);
+    });
+
+    /** 作品工作台用的最小接口：作品、目录、第一章草稿与版本列表；回滚的回答由用例给。 */
+    function studioFetch(rollback: () => Response): typeof fetch {
+        return (async (input, init) => {
+            const url = String(input);
+            const method = init?.method ?? "GET";
+            if (url.includes("/api/novels/v1/meta")) {
+                return jsonResponse({accountUrl: "https://account.neurobook.net", novelsUrl: "https://novels.neurobook.net", currentTermsVersion: "2026-12-07"});
+            }
+            if (url.includes("/api/novels/v1/me")) {
+                return jsonResponse({user: {id: 1, username: "alice", displayName: "林青", role: "user"}});
+            }
+            if (url.endsWith("/api/novels/v1/works/w_demo")) return jsonResponse(makeWork());
+            if (url.includes("/api/novels/v1/works/w_demo/toc")) return jsonResponse(makeToc());
+            if (url.includes("/api/novels/v1/chapters/c_1/draft")) {
+                return jsonResponse({
+                    chapterId: "c_1",
+                    workId: "w_demo",
+                    volumeId: "v_1",
+                    status: "published",
+                    title: "第一章 雾起",
+                    kind: "chapter",
+                    contentMd: "正文",
+                    authorNote: "",
+                    draftVersion: 2,
+                    publishedRevisionId: "rev_1",
+                    latestRevisionId: "rev_1",
+                    updatedAt: "2026-12-02T00:00:00.000Z",
+                });
+            }
+            if (url.endsWith("/api/novels/v1/chapters/c_1/revisions") && method === "GET") {
+                const base = {chapterId: "c_1", wordCount: 1500, sourceKind: "publish", createdAt: "2026-12-01T00:00:00.000Z"};
+                return jsonResponse({items: [{...base, id: "rev_1", versionNo: 2, changeNote: "最新修订"}, {...base, id: "rev_0", versionNo: 1, changeNote: "初版"}]});
+            }
+            if (url.includes("/revisions/rev_0") && url.includes("/rollback") && method === "POST") return rollback();
+            if (url.includes("/revisions/rev_") && method === "GET") {
+                return jsonResponse({
+                    id: url.endsWith("rev_0") ? "rev_0" : "rev_1",
+                    chapterId: "c_1",
+                    versionNo: url.endsWith("rev_0") ? 1 : 2,
+                    wordCount: 1500,
+                    changeNote: "",
+                    sourceKind: "publish",
+                    contentMd: "正文内容",
+                    authorNote: "",
+                    createdAt: "2026-12-01T00:00:00.000Z",
+                });
+            }
+            return jsonResponse({error: "not_found"}, 404);
+        }) as typeof fetch;
+    }
+
+    it("回滚失败：原因写在确认框里、框留着，版本历史没关；换成成功的回答再点一次就关两层", async () => {
+        let failing = true;
+        const site = mountWithFetch(studioFetch(() => (failing ? jsonResponse({error: "internal_error"}, 500) : jsonResponse({revisionId: "rev_2", versionNo: 3, draftVersion: 3}))), "/studio/works/w_demo");
+        await site.router.isReady();
+        await flushUi();
+        await flushUi();
+
+        mountEl!.querySelector<HTMLButtonElement>("[data-studio-history]")!.click();
+        await vi.waitFor(() => expect(document.querySelector("[data-history-dialog]")).not.toBeNull());
+        await vi.waitFor(() => expect(Array.from(document.querySelectorAll<HTMLButtonElement>("[data-history-dialog] button")).some((b) => b.textContent?.includes("v1"))).toBe(true));
+        Array.from(document.querySelectorAll<HTMLButtonElement>("[data-history-dialog] button")).find((b) => b.textContent?.includes("v1"))!.click();
+        await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>("[data-history-rollback]")?.disabled).toBe(false));
+        document.querySelector<HTMLButtonElement>("[data-history-rollback]")!.click();
+
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"] [data-alert-confirm]')).not.toBeNull());
+        document.querySelector<HTMLButtonElement>('[role="alertdialog"] [data-alert-confirm]')!.click();
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"] [data-alert-failure]')?.textContent?.trim()).toBeTruthy());
+        expect(document.querySelector("[data-history-dialog]")).not.toBeNull();
+
+        failing = false;
+        document.querySelector<HTMLButtonElement>('[role="alertdialog"] [data-alert-confirm]')!.click();
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+        await vi.waitFor(() => expect(document.querySelector("[data-history-dialog]")).toBeNull());
+    });
+
+    it("新建分卷：填了名称之后取消先问“放弃没保存的修改？”，继续编辑留着输入，放弃才关；没填时取消直接关", async () => {
+        const site = mountWithFetch(studioFetch(() => jsonResponse({}, 500)), "/studio/works/w_demo");
+        await site.router.isReady();
+        await flushUi();
+        await flushUi();
+
+        const open = async (): Promise<void> => {
+            // “新建分卷”在目录页签里。
+            await vi.waitFor(() => expect(mountEl!.querySelectorAll("[data-studio-tabs] [role='tab']")).toHaveLength(3));
+            if (mountEl!.querySelector("[data-studio-new-volume]") === null) mountEl!.querySelectorAll<HTMLButtonElement>("[data-studio-tabs] [role='tab']")[1]!.click();
+            await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-new-volume]")).not.toBeNull());
+            mountEl!.querySelector<HTMLButtonElement>("[data-studio-new-volume]")!.click();
+        };
+        const cancelButton = (): HTMLButtonElement | undefined => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((b) => b.textContent?.trim() === "取消");
+        const cancel = async (): Promise<void> => {
+            await vi.waitFor(() => expect(cancelButton()).toBeDefined());
+            cancelButton()!.click();
+        };
+        const titleInput = (): HTMLInputElement => document.querySelector<HTMLInputElement>("[data-new-volume-title]")!;
+
+        await open();
+        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull());
+        await cancel();
+        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+
+        await open();
+        await vi.waitFor(() => expect(titleInput()).not.toBeNull());
+        titleInput().value = "第二卷 雾港";
+        titleInput().dispatchEvent(new Event("input", {bubbles: true}));
+        // 输入要先落到页面的状态、再传到对话框的 dirty，用例等“放弃”的确认出现来证明。
+        await vi.waitFor(async () => {
+            await cancel();
+            expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+        });
+        Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')).find((b) => b.textContent?.trim() === "继续编辑")!.click();
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull());
+        expect(titleInput().value).toBe("第二卷 雾港");
+
+        await cancel();
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).not.toBeNull());
+        Array.from(document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')).find((b) => b.textContent?.trim() === "放弃")!.click();
+        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
     });
 
     it("阻断 #4/#5 与重要 #6/#10：抽屉位于滚动容器外、分页模式含真实测量层与章末评论入口、409 删段迁草稿", async () => {

@@ -1,0 +1,106 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00038-plugin-distribution",
+    "taskId": "t03-git-install",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 2 轮：插件页改成左右两栏",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "9d81a3daab4d256359635ec5b4ccdc1ed684ad49481af1350148090e31c08da0",
+    "files": [
+        "index.html",
+        "r1/confirm-github.webp",
+        "r1/confirm-warnings.webp",
+        "r1/installed.webp",
+        "r1/market.webp",
+        "r1/narrow.webp",
+        "r1/now.webp",
+        "r2/banned.webp",
+        "r2/clean.webp",
+        "r2/install.webp",
+        "r2/market.webp",
+        "r2/narrow.webp",
+        "r2/plugin.webp"
+    ],
+    "questions": [
+        {
+            "id": "r1-direction",
+            "type": "confirm",
+            "label": "按这一版定两个页签的版式",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-row-badges",
+            "type": "single",
+            "label": "一行同时有两种状态时（例如“已固定”又“重启后禁用”），徽标怎么画？",
+            "options": [
+                {
+                    "value": "one",
+                    "label": "A 一枚主徽标"
+                },
+                {
+                    "value": "two",
+                    "label": "B 最多两枚徽标"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "one"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-update-all",
+            "type": "single",
+            "label": "“全部更新”停在要确认的插件，确认之后怎么走？",
+            "options": [
+                {
+                    "value": "continue",
+                    "label": "A 确认后继续剩下的"
+                },
+                {
+                    "value": "stop",
+                    "label": "B 停下，再点一次"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "continue"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r2-direction",
+            "type": "confirm",
+            "label": "按两栏这一版定稿插件页",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-08T17:27:07.823Z"
+}

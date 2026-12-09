@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Badge, Button, Dialog, EmptyState, Input, Select, Tabs, Textarea} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, EmptyState, Input, Select, Tabs, Textarea} from "@notnotype/nb-ui/components";
 import type {TabsItem} from "@notnotype/nb-ui/components";
 import {
     WORK_VISIBILITIES,
@@ -237,11 +237,14 @@ onMounted(() => {
                     </ul>
                 </div>
 
-                <Dialog
+                <!-- 挡页面：网页表单，官方站是给访客看的网页，填下架原因再确认的表单居中挡页面 -->
+                <ModalDialog
                     :open="reasonDialogOpen"
                     size="sm"
                     :title="reasonTarget?.kind === 'work' ? t('admin.removeWork') : t('admin.removeComment')"
                     :busy="submitting"
+                    :close-on-overlay="false"
+                    :dirty="reasonInput !== ''"
                     @update:open="reasonDialogOpen = $event"
                 >
                     <Textarea v-model="reasonInput" :placeholder="t('admin.reasonPlaceholder')" :rows="3" />
@@ -249,7 +252,7 @@ onMounted(() => {
                         <Button variant="ghost" @click="cancel">{{ t("common.cancel") }}</Button>
                         <Button variant="danger" :disabled="submitting" @click="confirmRemove">{{ t("common.confirm") }}</Button>
                     </template>
-                </Dialog>
+                </ModalDialog>
             </template>
         </section>
     </AppShell>

@@ -1,0 +1,284 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t01-site-shell-and-ia",
+    "artifactId": "review",
+    "version": 6,
+    "supersedes": 5,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 6 轮：账号站内容区对齐",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "31da80dd7f38c3ef81ae6fe3fa11aeb6b95198ad33d66fe1b71f3b5bd59a64e9",
+    "files": [
+        "index.html",
+        "r1/desk-admin.webp",
+        "r1/desk-home.webp",
+        "r1/desk-loading.webp",
+        "r1/desk-me.webp",
+        "r1/desk-reader.webp",
+        "r1/desk-studio.webp",
+        "r1/desk-workbench.webp",
+        "r1/phone-drawer.webp",
+        "r1/phone-tabs.webp",
+        "r2/account-header.webp",
+        "r2/account-sidebar.webp",
+        "r2/home.webp",
+        "r2/me.webp",
+        "r2/motion-full.webp",
+        "r2/motion-short.webp",
+        "r2/novels-admin.webp",
+        "r2/phones.webp",
+        "r3/comments.webp",
+        "r3/empty.webp",
+        "r3/history.webp",
+        "r3/phones.webp",
+        "r3/profile-a.webp",
+        "r3/profile-b.webp",
+        "r3/settings.webp",
+        "r3/shelf.webp",
+        "r4/account-profile.webp",
+        "r4/account-sessions.webp",
+        "r4/cmp-account.webp",
+        "r4/cmp-profile.webp",
+        "r4/cmp-shelf.webp",
+        "r4/comments.webp",
+        "r4/empty.webp",
+        "r4/history.webp",
+        "r4/home.webp",
+        "r4/motion-through.webp",
+        "r4/motion.webp",
+        "r4/phones.webp",
+        "r4/profile.webp",
+        "r4/settings.webp",
+        "r4/shelf.webp",
+        "r5/admin.webp",
+        "r5/cmp-profile.webp",
+        "r5/editing.webp",
+        "r5/new.webp",
+        "r5/phones.webp",
+        "r6/admin-1440.webp",
+        "r6/cmp-1920.webp",
+        "r6/profile-1440.webp",
+        "r6/sessions-1440.webp"
+    ],
+    "questions": [
+        {
+            "id": "mobile-nav",
+            "type": "single",
+            "label": "手机上的站内导航用底部标签栏还是左侧抽屉？",
+            "options": [
+                {
+                    "value": "tabs",
+                    "label": "A 底部标签栏"
+                },
+                {
+                    "value": "drawer",
+                    "label": "B 左侧抽屉"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "tabs"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "page-transition",
+            "type": "single",
+            "label": "切页用哪一种淡入淡出？",
+            "options": [
+                {
+                    "value": "crossfade",
+                    "label": "叠化"
+                },
+                {
+                    "value": "through",
+                    "label": "先淡出再淡入"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "through"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell",
+            "type": "confirm",
+            "label": "外壳按这一版往下做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "account-shell",
+            "type": "confirm",
+            "label": "账号站也换成顶栏加左侧分节导航",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "slide-strength",
+            "type": "single",
+            "label": "切页横移用短距交叠，还是整页推入？",
+            "options": [
+                {
+                    "value": "slide-short",
+                    "label": "A 短距交叠"
+                },
+                {
+                    "value": "slide-full",
+                    "label": "B 整页推入"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "slide-short"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": null
+            }
+        },
+        {
+            "id": "account-layout",
+            "type": "single",
+            "label": "账号站保留全高侧栏，还是换成顶栏加左侧分节导航？",
+            "options": [
+                {
+                    "value": "sidebar",
+                    "label": "A 全高侧栏"
+                },
+                {
+                    "value": "header",
+                    "label": "B 顶栏加左侧分节导航"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "sidebar"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell-r2",
+            "type": "confirm",
+            "label": "外壳按第 2 轮往下做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "profile-variant",
+            "type": "single",
+            "label": "账号资料 /me/profile 用哪一种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A 单卡"
+                },
+                {
+                    "value": "b",
+                    "label": "B 上下两张卡"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell-r3",
+            "type": "confirm",
+            "label": "外壳与用户中心定稿",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell-r4",
+            "type": "confirm",
+            "label": "外壳与用户中心定稿",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 4,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell-r5",
+            "type": "confirm",
+            "label": "外壳与用户中心定稿",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 5,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell-r6",
+            "type": "confirm",
+            "label": "外壳与用户中心定稿",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 6,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-08T16:08:24.263Z"
+}

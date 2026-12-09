@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type {SplitterGestureState} from "@notnotype/nb-layout";
 import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
-import {Badge, Button, Dialog, Select, Tabs} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, Select, Tabs} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import {relativeTime, taskLabel, workLabel} from "../host/format.js";
@@ -90,15 +90,22 @@ const closeMessage = computed(() => {
     const pending = pendingCount.value === 0 ? "没有没答的题" : `没答的 ${pendingCount.value} 道题会撤回，不再进收件箱`;
     return `${pending}；已答的留着，表单里填了没交的会清掉。${isQuestionSet.value ? "" : "会话要继续问时重新发布就会打开。"}在等答复的会话会醒来，看到这块评审关了。`;
 });
-async function closeReview(): Promise<void> {
+/** 给确认框的 `run`：成功写进页面的结果并关框；失败把原因留在框里（页面数据过时的失败码已重新载入）。 */
+async function closeReview(): Promise<string | null> {
     const current = data.value;
-    if (!current?.ref.taskId) return;
+    if (!current?.ref.taskId) return `没有可${closeLabel.value}的评审`;
     notice.value = null;
     const outcome = await write.run(() => sendJson<WriteData>("POST", "/api/artifact-close", {workId: current.ref.workId, taskId: current.ref.taskId, artifactId: current.ref.artifactId}));
-    closeAsking.value = false;
-    notice.value = outcome.ok ? successNotice(isQuestionSet.value ? "撤回了没答的题" : "评审关了", outcome.body) : failureNotice(`没有${closeLabel.value}`, outcome.failure);
-    if (outcome.ok) clearAnswerDraft();
     artifact.reload();
+    if (!outcome.ok) return `没有${closeLabel.value}：${outcome.failure.message}`;
+    notice.value = successNotice(isQuestionSet.value ? "撤回了没答的题" : "评审关了", outcome.body);
+    clearAnswerDraft();
+    return null;
+}
+/** 给通知确认框的 `run`：结果与失败都由 `notifyActions` 写进页面的通知，框随 `confirm` 清掉而关，所以总是 resolve null。 */
+async function runNotifyConfirm(): Promise<null> {
+    await notifyActions.confirmRun();
+    return null;
 }
 
 const notify = useResource<NotifyData>(() => (data.value?.ref.taskId ? `/api/notify?workId=${encodeURIComponent(data.value.ref.workId)}&taskId=${encodeURIComponent(data.value.ref.taskId)}` : null), ["notify", "sessions"]);
@@ -283,17 +290,9 @@ async function openAnswer(): Promise<void> {
                     </component>
                 </template>
             </Splitter>
-            <Dialog :open="closeAsking" :title="`${closeLabel}？`" size="sm" :busy="write.pending.value" @request-close="closeAsking = false">
-                <p>{{ closeMessage }}</p>
-                <template #footer>
-                    <div class="flex justify-end gap-2">
-                        <Button variant="ghost" :disabled="write.pending.value" @click="closeAsking = false">取消</Button>
-                        <Button variant="danger" :loading="write.pending.value" @click="closeReview">{{ closeLabel }}</Button>
-                    </div>
-                </template>
-            </Dialog>
+            <AlertDialog v-model:open="closeAsking" :title="`${closeLabel}？`" :description="closeMessage" :confirm-label="closeLabel" :run="closeReview" />
             <DeveloperMessageDialog :open="notifyActions.compose.value !== null" :compose="notifyActions.compose.value" :pending="notifyActions.pending.value" @send="(job, target, text) => notifyActions.deliver(job, target, text)" @skip="(job) => notifyActions.skip(job)" @cancel="notifyActions.compose.value = null" />
-            <ScreenConfirmDialog :open="notifyActions.confirm.value !== null" :title="notifyActions.confirm.value?.title ?? ''" :message="notifyActions.confirm.value?.message ?? ''" :screen="notifyActions.confirm.value?.screen ?? null" :confirm-label="notifyActions.confirm.value?.confirmLabel ?? '确认'" :pending="notifyActions.pending.value" @confirm="notifyActions.confirmRun()" @cancel="notifyActions.confirm.value = null" />
+            <ScreenConfirmDialog :open="notifyActions.confirm.value !== null" :title="notifyActions.confirm.value?.title ?? ''" :message="notifyActions.confirm.value?.message ?? ''" :screen="notifyActions.confirm.value?.screen ?? null" :confirm-label="notifyActions.confirm.value?.confirmLabel ?? '确认'" :run="runNotifyConfirm" @cancel="notifyActions.confirm.value = null" />
         </PageShell>
     </div>
 </template>

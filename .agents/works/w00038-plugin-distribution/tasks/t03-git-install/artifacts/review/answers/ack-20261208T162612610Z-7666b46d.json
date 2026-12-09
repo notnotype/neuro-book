@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00038-plugin-distribution",
+    "taskId": "t03-git-install",
+    "artifactId": "review",
+    "ackId": "20261208T162612610Z-7666b46d",
+    "answers": [
+        "20261208T162554642Z-04451fe4"
+    ],
+    "through": "20261208T162554642Z-04451fe4",
+    "included": [
+        ".agents/works/w00038-plugin-distribution/tasks/t03-git-install/README.md"
+    ],
+    "ackedAt": "2026-12-08T16:26:12.610Z"
+}

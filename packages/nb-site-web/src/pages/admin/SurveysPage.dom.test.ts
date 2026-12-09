@@ -120,7 +120,7 @@ describe("删除与不在了", () => {
         const dialog = document.body.querySelector<HTMLElement>("[data-site-admin-confirm]")!;
         expect(dialog.textContent).toContain(fill(text.delete.title, {title: "写作习惯小调查"}));
         expect(harness.requests.filter((request) => request.method === "DELETE")).toEqual([]);
-        dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await vi.waitFor(() => expect(rowIds(harness)).not.toContain("draft-1"), {timeout: SETTLE_TIMEOUT_MS});
         expect(harness.requests.filter((request) => request.method === "DELETE").map((request) => request.path)).toEqual([FEEDBACK_URLS.survey("draft-1")]);
     });

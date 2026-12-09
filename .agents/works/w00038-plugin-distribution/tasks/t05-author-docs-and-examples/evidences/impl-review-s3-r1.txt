@@ -1,0 +1,84 @@
+# t05 S3 实现审查 r1：提交 7b56e6ad5（nbook restart）与 210934127（nbooke dev）
+审查者只读，未改仓库。路径相对 worktree `.worktree/w00038-t05-plugin-authoring/packages/neuro-book/`。
+标注“从代码推断”的没有跑过真实进程；“实测”的有小实验。
+
+## 1（应改）nbooke dev 的第二轮在实例“启动中”时丢改动，日志还说会等
+- 位置：plugin-sdk/dev.ts 第 175-188 行（round）、第 139-147 行（instanceRunning）。
+- 问题：round 里 `instanceRunning()` 读 `plugin list` 的 `running`。`running` 的判据是 `instance.plugins !== null`（src/cli/plugin.ts 第 38-40 行），而 `plugins` 在 claim.publish（就绪）时才有，启动中为 null。第一轮 `startInstance()` 之后到实例就绪有几秒空窗；这期间再改一次文件，第二轮会构建、`plugin install`（写进登记表的待生效变化），然后因 `own !== null` 走到“NeuroBook 还在启动，等它就绪后再装”并结束这一轮。没有任何东西在实例就绪后再重启它：启动中的实例若已经读过登记表（准备阶段在认领之后、就绪之前），加载的就是旧版本，新版本要等再下一次改动才生效。日志里“等它就绪后再装”也不属实，代码里没有等。
+- 依据：dev.ts 第 186 行分支只打日志；`schedule()` 只由 fs.watch 与初始调用触发。自动保存的编辑器很容易在第一轮后的几秒内再保存一次。从代码推断，没跑真实进程。
+- 建议：这个分支改成等 `own` 退出或 `instanceRunning()` 为真（有上限，例如 60 秒，期间可被 abort 打断），就绪后走 `restart()`；或者把 `pending = true` 并延迟再跑一轮。测试补一条：启动中再改一次，最终实例加载的是第二次的版本。
+
+## 2（应改）--state-root 指到作者目录内的非默认位置时，监视会自激成死循环
+- 位置：plugin-sdk/dev.ts 第 32 行 IGNORED_TOP_LEVEL、第 53-57 行 ignored、第 212 行 watch。
+- 问题：只忽略 `dist`、`node_modules`、`.nbook-dev`、`.git` 四个固定顶层名。用 `--state-root ./state`（或任何作者目录内的别名）时，实例的日志、套接字锁、登记表写入都落在被监视的目录里：写日志 -> 事件 -> 去抖后 schedule -> 构建、安装、重启 -> 再写日志，永不停。spec 与计划写的是固定四个目录，但 `--state-root` 是 spec 里的选项，没有说限制它的位置。
+- 依据：从代码推断：实例每次启动都写 `<状态根>/logs/`。
+- 建议：把解析后的 stateRoot 相对 root 算出来，在内部时加入忽略；或者起动时拒绝作者目录内的非默认状态根并说明。另见第 3 条的同类噪声。
+
+## 3（建议）编辑器临时文件与 dotfile 触发整轮构建加重启
+- 位置：dev.ts 第 212-219 行。
+- 问题：任何非忽略路径的事件（vim 的 4913、`*.swp`、`file~`、`.#lock`、`.DS_Store`、IDE 的 `.idea/`）都会触发完整的构建、安装、重启，而重启会打断实例（虽然有在跑的工作时会挡住）。开发者每按一次保存可能重启两次。
+- 建议：忽略常见编辑器临时名与点开头的顶层目录，或者构建前先比对源码文件清单与 mtime，没有实质变化就不跑后半段。收益中等，按成本决定。
+
+## 4（应改）nbooke dev 被 SIGKILL 或崩溃时，自己起的 nbook start 留成孤儿，占着开发状态根；dev.test.ts 的收尾也漏了它
+- 位置：dev.ts 第 149-154 行（startInstance，`stdin: "ignore"`）、第 223-238 行（只在正常 abort 路径收尾）；plugin-sdk/dev.test.ts 第 28-49 行（afterEach）。
+- 问题：
+  1. 收尾只发生在 abort 之后的那一段。nbooke dev 自己被 SIGKILL、内存不足被杀、未捕获异常崩溃时，`nbook start` 父进程（继承 stdout/stderr，stdin 是 /dev/null）不会收到任何信号，继续运行，连带它的服务端子进程与端口；下一次 `nbooke dev` 会把它当“已有实例”走重启路径，用户看不出这是上一次留下的。Ctrl-C 经终端进程组也能到达它，但 `kill <pid>` 只杀 nbooke 的场景（IDE 的停止按钮、`timeout`、CI）就留下孤儿。
+  2. 测试里 `spawned` 只含 nbooke dev 本身。用例中途断言失败时 afterEach 对它 SIGKILL，它起的 `nbook start` 父进程与服务端子进程没人收，占着 tmp 里的状态根与端口，afterAll 的 rm 也删不干净。成功路径靠用例末尾的 Ctrl-C 收掉，所以只在失败后才漏，但会拖累同一机器上后续的用例和别的会话（本机内存与端口都吃紧）。
+- 建议：
+  - 产品：`nbook start` 以管道 stdin 起（像监管进程对服务端那样靠 stdin 关闭判父进程死亡），或 nbooke 注册 `process.on("exit")` 同步 `own.kill("SIGINT")`。至少在文档里写明 SIGKILL 的后果。
+  - 测试：afterEach 里用 `queryNeuroBook(stateRoot)` 读出 pid 并结束，或在 startDev 里为每个用例记下 stateRoot，收尾时对其实例发 SIGTERM。
+
+## 5（建议）abort 与 startInstance 的竞态：停止之后还可能起一个新实例
+- 位置：dev.ts 第 175-188 行、第 230 行。
+- 问题：abort 到达时 `for (const child of running) child.kill("SIGTERM")` 会杀掉正在进行的 `nbook plugin list`；`nbookJson` 把没有结果的输出转成 `{ok:false}`，`instanceRunning()` 返回 false，而 round 在 `instanceRunning` 之后没有再查 `options.signal.aborted`，于是 `own === null` 时调 `startInstance()`。随后第 232-238 行对它补发 SIGINT。窗口很窄，而且 supervise 在拉起子进程之前的缺省 SIGINT 动作会让它很快结束，所以多数情况无害；但最坏是多起一个又停掉一个实例，并带着“安装失败”之类的噪声日志（被杀的 `plugin install` 同理被报成失败）。
+- 建议：`instanceRunning()` 之后与 `startInstance()` 之前各查一次 aborted；abort 之后不要把被 kill 的子命令当作失败记录。
+
+## 6（建议）停止只有一次机会，30 秒内用户无法再强制退出
+- 位置：plugin-sdk/cli.ts 第 68-82 行（信号处理器恒为 `stop.abort()`）、dev.ts 第 233-238 行。
+- 问题：第二次 Ctrl-C 什么也不做（`abort` 已经触发过），而等 `started.exited` 最长 30 秒。服务端排空卡住时用户只能 SIGKILL，参见第 4 条的孤儿后果。
+- 建议：第二个信号直接 SIGKILL `own` 并退出 1（supervise.ts 对重复信号是幂等的，可参照）。
+
+## 7（建议）一个已停在“停止中”的实例收到 restart 请求时仍应答 ok，CLI 要等满 60 秒才报超时
+- 位置：src/server/start.ts 第 198-205 行（bindRestartRequest 的处理器）、第 221-236 行（request）。
+- 问题：处理器只核对 `unavailableReason`。服务端已因 SIGTERM、标准输入或致命错误进入停止后，`requested` 仍为 false，于是应答 `{ok:true}`、写重启标记，再 `requestStop("restart")`；宿主把它记成 `laterStopSource`（nb-host/src/server/host.ts 第 121 行），退出码按“要停”算，托管者不拉起。CLI 收到 ok 之后轮询 60 秒，最终报 `restart-timeout`，而实例其实已经按用户的停止意图退出了。CLI 的 `readyInstance` 只在发请求之前查一次 `stopping`，中间有窗口。另外，重启标记被写进状态根，下一次启动（不带 --restarted）会读到并删掉，无害。
+- 建议：处理器在 `claim` 已 stopping 或宿主已有停止来源时直接回一个可识别的拒绝（需要在 server-host.md 第 5 条增加一个 reason，例如 `stopping`，CLI 映射成 instance-busy）；或者保持现状，把它记为已知限制，CLI 轮询里看到实例消失后给“实例已停止、没有被拉起”的更早提示。窄场景，按成本取舍。
+
+## 8（建议）测试缺少 cli.md 输出 15 里大部分分支，也没覆盖开发实例
+- 位置：src/cli/cli.test.ts 新增的 describe（约 615-697 行）、src/server/restart.test.ts 新增的 describe（180-199 行）。
+- 现状：已覆盖的有 no-instance、不带工作时 pid 换了且 previousPid、端口不变、文本模式、confirmation-required 的退出码 2 与列出工作、--yes、safe-mode 与 not-supervised 两个 reason；这些断言有区分力（没有靠超时空过，没有固定等待，用 waitUntil 等工作登记）。
+- 缺口（每条都是 spec 或计划里写了行为的分支）：
+  1. 认领之后装配之前的 `not-ready`（server-host.md 第 5 条明文规定的 reason）：没有用例，`NOT_READY` 常量与晚绑定处理器的“没接上”路径没跑过。可以在同进程里 `claimNeuroBook` 之后不接处理器直接 `requestNeuroBookRestart`。
+  2. 开发实例（`kind: "development"`，`url` 为 null）：跳过取工作、文本输出只写“已重启（pid …）”。没有用例；cli.test.ts 里已有 `claimNeuroBook` 开发实例的写法可借用。
+  3. 实例启动中等就绪、停止中 `instance-busy`、版本不同 `version-mismatch`、没有应答、取工作失败（HTTP 非 200、形状不对）、`restart-timeout`：都没有用例。至少前三项能用 `claimNeuroBook` 加手工 publish 在同进程里便宜地造出来。
+  4. 重复请求：处理器第二次收到 restart 应仍回 ok（`requested` 为真的路径）；以及一个请求体不是 JSON 或没有 type 的请求（由 nb-host 的 claim.test 覆盖，这里不必）。
+- 另：plugin-sdk/dev.test.ts 没有覆盖：多次改动合并成一轮、不并发跑两轮（spec 与计划明写的行为）、restart-unavailable 的提示、启动窗口里的第二次改动（本报告第 1 条）、`--state-root` 自定义。场景 13 的五个子项本身都有对应用例。
+
+## 9（建议）bindRestartRequest 对不是 claimNeuroBook 交出的句柄静默无操作
+- 位置：src/server/instance.ts 第 77-79 行、WeakMap 第 61 行。
+- 问题：设计上是为测试替身留的。风险是将来有人在 claim 外面再包一层（例如 `{...claim, publish}`）传给 startServer：处理器永远是 `NOT_READY`，`nbook restart` 永远答 not-ready，没有任何诊断指出是装配没接上。当前产品路径（state-startup.ts 第 148-153 行 -> process.ts -> start.ts）传的是同一个对象，所以现在不是缺陷。
+- 建议：start.ts 里 `bindRestartRequest` 返回是否绑定成功，没绑定时记一条 debug 或 warn 诊断；或者测试替身也走 claimNeuroBook。成本很低。
+
+## 10（建议）认领套接字创建到 chmod 之间有一个很短的权限窗口，现在它能触发重启
+- 位置：packages/nb-host/src/server/claim.ts 第 232-246 行（listen 之后才 chmod 0o600；失败只 report）。
+- 说明：这是已有行为，不是本次提交引入，但本次给这个套接字增加了写操作（重启）。Linux 上 connect 需要套接字文件的写权限，缺省 umask 022 下创建出来是 0755，其他用户本来就连不上；umask 为 000/002 的环境里窗口内同组/其他用户可连。Windows 命名管道没有设置 ACL，缺省 DACL 对 Everyone 只读，写入连接应被拒，但这一条未核实。
+- 建议：listen 前后用 `process.umask(0o177)` 收窄创建时的权限（注意是进程级状态，要在同步段里还原），或者把套接字建在 0700 的目录里。窄场景，可记已知限制。
+
+## 11（建议，很小）nbooke dev 的“有工作在跑”提示在只有 failed 项时不列任何东西
+- 位置：dev.ts 第 162-167 行。
+- 问题：`work.items` 为空而 `work.failed` 非空（取不到的项目）时，CLI 会因 `failed.length > 0` 返回 confirmation-required，nbooke 只打印标题行，不说是哪个项目。
+- 建议：也列出 failed 的 plugin 与项目。
+
+## 已核实、没有问题的点（给下一轮审查省时间）
+- 处理器同步应答：处理器里只做核对与发起 `request`（它在第一个 await 之前已把 `requested` 置真），应答是同步 return，符合 nb-host/src/server/claim.ts 的约束；`setTimeout(…,0)` 保证停止在应答之后。
+- 晚绑定处理器的寿命：closure 只被本次 claim 的 server 持有，进程停止后 claim.release 关闭套接字，没有跨重启复用旧 `serverRestartKey` 的路径（重启是新进程新认领）。`serverRestartOf` 的单例使“立即重启”与套接字请求共用 `requested`，是对的。
+- 认领与装配之间的请求回 `not-ready`；CLI 只对 `ready` 的实例发请求，`starting` 的会等。
+- 请求体：nb-host 的 `answer` 负责 1 MiB 上限、3 秒绝对截止、坏 JSON 当 type=null 回 `unknown-request`，处理器不读请求体，没有额外解析面。
+- pid 判据：`pid` 来自服务端子进程自己的认领（claim 在子进程里做），父子模型下 `nbook start --json` 的 pid 与认领里的 pid 同属第一轮子进程，cli.test.ts 的 `previousPid: started.pid` 断言实际验证了这一点；重启空档里 `queryNeuroBook` 返回 none 时循环继续，不会误判。
+- 超时与错误分类：restart.ts 对 none、unresponsive、版本不同、stopping、starting 都有对应码；JSON 结果形状与 cli.md 输出 15 一致。
+- 并发与去抖：`schedule()` 的 `loop` 句柄与 `pending` 标志没有可交错的 await，不会并发跑两轮，也不会丢“再来一轮”；构建期间的改动会触发再一轮。
+- 只经 PATH 上的 nbook：dev.ts 没有 import 应用的认领或插件管理，也没有直接读写状态根。
+- 测试里没有固定时长等待（均为 waitUntil 条件等待）；dev.test 场景 13 的五个子项都有真实进程用例，结尾用 `process.kill(pid, 0)` 验证实例确实停了。
+
+## 总结
+共 11 条：应改 3 条（1、2、4），建议 8 条（3、5、6、7、8、9、10、11）；没有阻塞项。
+最该先处理的是第 1 条（启动窗口里的第二次改动被吞，日志还说会等）、第 4 条（nbooke dev 被杀时留孤儿实例，测试收尾也漏）、第 2 条（自定义 --state-root 在作者目录内会无限重启）。

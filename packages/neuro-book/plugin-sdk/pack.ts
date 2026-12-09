@@ -15,7 +15,7 @@
  *   `license`、`repository` 与 `publishConfig` 按仓库的发布门禁（`scripts/release/packages.ts`）写。
  * - `LICENSE`（仓库根的 AGPL）与 `THIRD-PARTY-NOTICES.md`：构建期实现打进去的第三方包（Vite 的许可清单与 rolldown 的模块
  *   列表，`scripts/third-party-notices.ts`）的许可。
- * - `README.md`：作者文档（`plugin-sdk/README.md`）；`docs/components.md`、`docs/tokens.md`：从 SDK 的组件入口与 nb-ui 的
+ * - `README.md`、`GUIDELINES.md`：作者文档（`plugin-sdk/README.md` 是怎么写，`plugin-sdk/GUIDELINES.md` 是插件规范）；`docs/components.md`、`docs/tokens.md`：从 SDK 的组件入口与 nb-ui 的
  *   配色合同、主题样式表生成的两份附表；`specs/`：作者文档链接到的 Spec 的副本。作者文档在仓库里用指向 `docs/specs/` 的相对
  *   链接写，复制时改写到包里的副本：副本与这个 SDK 版本一致，离线也能读，仓库里的 Spec 随后续版本变化。
  *
@@ -120,7 +120,9 @@ export async function clearPreviousSdk(outDir: string): Promise<void> {
     await rm(outDir, {recursive: true});
 }
 
-const AUTHOR_README = join(packageRoot, "plugin-sdk/README.md");
+/** 作者文档：怎么写（README）与发布前的规范（GUIDELINES）。两份在同一个目录，包里也在同一个目录，彼此的链接保持原样。 */
+const AUTHOR_DOCS = ["README.md", "GUIDELINES.md"] as const;
+const AUTHOR_DOCS_DIR = join(packageRoot, "plugin-sdk");
 const SPECS_ROOT = join(packageRoot, "../../docs/specs");
 /** 列给作者的组件：SDK 组件入口里逐个列出的名字（`src/sdk/components.ts`），它们就是兼容承诺。 */
 const SDK_COMPONENTS = join(packageRoot, "src/sdk/components.ts");
@@ -129,8 +131,10 @@ const SDK_COMPONENTS = join(packageRoot, "src/sdk/components.ts");
 async function writeAuthorDocs(outDir: string): Promise<void> {
     const specs = new Set<string>();
     // 只认行内链接 `[文字](地址)`：作者文档里不写引用式链接，代码块里也不写这个形状（会被当成链接改写）。
-    const readme = (await readFile(AUTHOR_README, "utf8")).replace(/\]\(([^()\s]+)\)/gu, (_link, url: string) => `](${packageLink(url, specs)})`);
-    await writeFile(join(outDir, "README.md"), readme);
+    for (const doc of AUTHOR_DOCS) {
+        const text = (await readFile(join(AUTHOR_DOCS_DIR, doc), "utf8")).replace(/\]\(([^()\s]+)\)/gu, (_link, url: string) => `](${packageLink(url, specs)})`);
+        await writeFile(join(outDir, doc), text);
+    }
     for (const spec of specs) {
         await mkdir(dirname(join(outDir, "specs", spec)), {recursive: true});
         await writeFile(join(outDir, "specs", spec), specCopy(spec, await readFile(join(SPECS_ROOT, spec), "utf8"), specs));
@@ -142,14 +146,15 @@ async function writeAuthorDocs(outDir: string): Promise<void> {
 }
 
 /**
- * 作者文档里一个链接在包里的写法。绝对地址与页内锚点不动；指向 `docs/specs/` 的改到包里 `specs/` 下的副本，并记下要复制的
- * Spec。指向仓库别处的相对链接在包里打不开，构建失败：作者文档要引用示例这类包外的东西时写成文字，不写链接。
+ * 作者文档里一个链接在包里的写法。绝对地址与页内锚点不动；指向另一份作者文档（同目录的 `README.md`、`GUIDELINES.md`）的保留
+ * 原样；指向 `docs/specs/` 的改到包里 `specs/` 下的副本，并记下要复制的 Spec。指向仓库别处的相对链接在包里打不开，构建失败：作者文档要引用示例这类包外的东西时写成文字，不写链接。
  */
 function packageLink(url: string, specs: Set<string>): string {
     if (/^[a-z][a-z0-9+.-]*:/iu.test(url) || url.startsWith("#")) return url;
     const hash = url.indexOf("#");
     const path = hash < 0 ? url : url.slice(0, hash);
-    const target = resolve(dirname(AUTHOR_README), decodeURIComponent(path));
+    if ((AUTHOR_DOCS as ReadonlyArray<string>).includes(path)) return url;
+    const target = resolve(AUTHOR_DOCS_DIR, decodeURIComponent(path));
     const spec = relative(SPECS_ROOT, target);
     if (!isInside(target, SPECS_ROOT) || !spec.endsWith(".md") || !existsSync(target)) {
         throw new Error(`作者文档的链接 ${url} 不指向 docs/specs/ 下的 Spec：SDK 包里没有它`);
@@ -585,7 +590,7 @@ export async function buildSdk(outDir: string): Promise<BuiltSdk> {
         // 只用 Bun 运行：作者命令的抬头行是 bun，构建预设与包里的实现都只在 Bun 上验证。
         engines: {bun: await bunRange()},
         dependencies: await dependencyRanges(BUILD_DEPENDENCIES),
-        files: ["**/*.js", "**/*.d.ts", "template/", "examples/", "docs/", "specs/", "README.md", "LICENSE", "THIRD-PARTY-NOTICES.md"],
+        files: ["**/*.js", "**/*.d.ts", "template/", "examples/", "docs/", "specs/", "README.md", "GUIDELINES.md", "LICENSE", "THIRD-PARTY-NOTICES.md"],
         license: "AGPL-3.0-only",
         repository: {type: "git", url: "git+https://github.com/notnotype/neuro-book.git", directory: "packages/neuro-book/plugin-sdk"},
         keywords: ["neurobook", "plugin", "sdk", "vue", "bun"],

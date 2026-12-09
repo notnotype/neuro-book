@@ -1,0 +1,87 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00038-plugin-distribution",
+    "taskId": "t03-git-install",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：插件页的来源、更新与市场",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "82cd21c8a5e3760d0b5406cefea3b68891344847df840b9b38c55b7c82798f7e",
+    "files": [
+        "index.html",
+        "r1/confirm-github.webp",
+        "r1/confirm-warnings.webp",
+        "r1/installed.webp",
+        "r1/market.webp",
+        "r1/narrow.webp",
+        "r1/now.webp"
+    ],
+    "questions": [
+        {
+            "id": "r1-direction",
+            "type": "confirm",
+            "label": "按这一版定两个页签的版式",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-row-badges",
+            "type": "single",
+            "label": "一行同时有两种状态时（例如“已固定”又“重启后禁用”），徽标怎么画？",
+            "options": [
+                {
+                    "value": "one",
+                    "label": "A 一枚主徽标"
+                },
+                {
+                    "value": "two",
+                    "label": "B 最多两枚徽标"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "one"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-update-all",
+            "type": "single",
+            "label": "“全部更新”停在要确认的插件，确认之后怎么走？",
+            "options": [
+                {
+                    "value": "continue",
+                    "label": "A 确认后继续剩下的"
+                },
+                {
+                    "value": "stop",
+                    "label": "B 停下，再点一次"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "continue"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-08T16:14:06.014Z"
+}

@@ -30,10 +30,17 @@ const mobileNavOptions: SegmentedControlOption[] = [
 ];
 
 const transitionOptions: SegmentedControlOption[] = [
-    {value: "slide-short", label: "短横移"},
+    {value: "crossfade", label: "淡入淡出"},
+    {value: "fade-through", label: "先淡出再淡入"},
     {value: "slide-full", label: "整页推入"},
-    {value: "fade", label: "淡入淡出"},
+    {value: "slide-short", label: "短横移"},
+    {value: "fade", label: "旧淡出"},
     {value: "slide", label: "r1短移"},
+];
+
+const meEmptyOptions: SegmentedControlOption[] = [
+    {value: "filled", label: "有数据"},
+    {value: "empty", label: "空态"},
 ];
 
 const latencyOptions: SegmentedControlOption[] = [
@@ -58,7 +65,7 @@ function updateMobileNav(val: string | number | boolean | null): void {
 
 function updateTransition(val: string | number | boolean | null): void {
     if (shellRef.value === null) return;
-    if (val === "fade" || val === "slide" || val === "slide-short" || val === "slide-full") {
+    if (val === "crossfade" || val === "fade-through" || val === "fade" || val === "slide" || val === "slide-short" || val === "slide-full") {
         shellRef.value.activeTransition = val satisfies ShellTransitionMode;
     }
 }
@@ -67,6 +74,14 @@ function updateLatency(val: string | number | boolean | null): void {
     if (shellRef.value === null) return;
     if (val === 0 || val === 400 || val === 1500) {
         shellRef.value.latencyMs = val satisfies ShellLatencyMs;
+    }
+}
+
+
+function updateMeEmpty(val: string | number | boolean | null): void {
+    if (shellRef.value === null) return;
+    if (val === "filled" || val === "empty") {
+        shellRef.value.isMeEmpty = val === "empty";
     }
 }
 
@@ -107,11 +122,18 @@ watch(
                 @update:model-value="updateMobileNav"
             />
             <SegmentedControl
-                :model-value="shellRef?.activeTransition ?? 'slide-short'"
+                :model-value="shellRef?.activeTransition ?? 'fade-through'"
                 :options="transitionOptions"
                 size="xs"
                 aria-label="切换动效"
                 @update:model-value="updateTransition"
+            />
+            <SegmentedControl
+                :model-value="shellRef?.isMeEmpty ? 'empty' : 'filled'"
+                :options="meEmptyOptions"
+                size="xs"
+                aria-label="用户中心数据状态"
+                @update:model-value="updateMeEmpty"
             />
             <SegmentedControl
                 :model-value="shellRef?.latencyMs ?? 0"

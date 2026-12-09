@@ -9,7 +9,7 @@
  */
 
 import type {OAuthClientItem} from "@notnotype/nb-site-identity-contract/constants";
-import {Button, CopyButton, Dialog} from "@notnotype/nb-ui/components";
+import {Button, CopyButton, ModalDialog} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, watch} from "vue";
 
 import {useSite} from "../../../context";
@@ -63,7 +63,8 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：确认，轮换后旧密钥立刻失效；成功后同一个框里换成只显示一次的新密钥，`AlertDialog` 的成品做不到换内容，所以用 `ModalDialog` -->
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="secret === undefined ? t('admin.clients.rotate.title', {name}) : t('admin.clients.rotate.doneTitle', {name})"
@@ -97,7 +98,7 @@ async function confirm(): Promise<void> {
                 </div>
             </Transition>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

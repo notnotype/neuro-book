@@ -4,7 +4,7 @@ import {computed} from "vue";
 import {useUiText} from "../../text-port";
 import Button from "../controls/Button.vue";
 import CopyButton from "../controls/CopyButton.vue";
-import Dialog from "./Dialog.vue";
+import ModalDialog from "./ModalDialog.vue";
 
 const props = withDefaults(defineProps<{
     open: boolean;
@@ -40,7 +40,8 @@ function hanging(line: string): {paddingLeft: string; textIndent: string} {
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：只看，看诊断原文，与背景页面无关（ui-development-spec 的“4.2 同类零件的分工”） -->
+    <ModalDialog
         :open="props.open"
         size="md"
         :title="props.title"
@@ -59,7 +60,7 @@ function hanging(line: string): {paddingLeft: string; textIndent: string} {
             <CopyButton :text="props.detail" :label="text('detailDialog.copy')" />
             <Button variant="secondary" @click="cancel">{{ text("detailDialog.close") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

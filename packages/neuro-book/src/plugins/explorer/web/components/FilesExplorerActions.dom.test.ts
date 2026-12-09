@@ -6,7 +6,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import type {DirectoryEntry, Listing} from "nbook/plugins/files/shared/contracts";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
@@ -190,17 +190,48 @@ describe("FilesExplorerView：确认框与结果区", () => {
         expect(wrapper.emitted("delete-confirm")).toBeUndefined();
     });
 
-    it("复制有未保存修改的文件：列出文档，三个按钮各自发出；关闭等于取消", async () => {
+    it("删除确认：点确认只发 delete-confirm；按 Escape 等于取消，只发一次 dialog-close", async () => {
+        const dialog: Dialog = {kind: "delete", items: [{address: "project://a.md", token: "t1"}], busy: false, unsaved: []};
+        const wrapper = view({dialog});
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>("[role=alertdialog] [data-alert-confirm]")?.click();
+        await flushPromises();
+        expect(wrapper.emitted("delete-confirm")).toHaveLength(1);
+        expect(wrapper.emitted("dialog-close")).toBeUndefined();
+
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(wrapper.emitted("dialog-close")).toHaveLength(1));
+        expect(wrapper.emitted("delete-confirm")).toHaveLength(1);
+    });
+
+    it("复制有未保存修改的文件：列出文档，取消、用磁盘版本、先保存各自发出；Escape 等于取消，只发一次", async () => {
         const dialog: Dialog = {kind: "dirty-copy", documents: ["project://plain/a.md"], saveable: true};
         const wrapper = view({dialog});
         await flushPromises();
         expect(document.querySelector("[data-explorer-dirty-copy]")?.textContent).toContain("project://plain/a.md");
-        for (const choice of ["cancel", "disk", "save"]) document.querySelector<HTMLButtonElement>(`[data-explorer-dirty-copy-${choice}]`)?.click();
+        const panel = "[data-explorer-dirty-copy-dialog]";
+        expect([...document.querySelectorAll(`${panel} button`)].map((button) => button.textContent?.trim())).toEqual(["取消", "复制磁盘版本", "先保存再复制"]);
+        for (const part of ["cancel", "alternate", "confirm"]) document.querySelector<HTMLButtonElement>(`${panel} [data-alert-${part}]`)?.click();
         await flushPromises();
         expect(wrapper.emitted("dirty-copy")).toEqual([["cancel"], ["disk"], ["save"]]);
+
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(wrapper.emitted("dirty-copy")).toHaveLength(4));
+        expect(wrapper.emitted("dirty-copy")?.[3]).toEqual(["cancel"]);
     });
 
-    it("展示名对话框：带上当前值，保存发出新的展示名与图标", async () => {
+    it("复制有未保存修改的文件：有视图写不出时没有“先保存再复制”，“复制磁盘版本”顶上确认", async () => {
+        const dialog: Dialog = {kind: "dirty-copy", documents: ["project://plain/a.md"], saveable: false};
+        const wrapper = view({dialog});
+        await flushPromises();
+        const panel = "[data-explorer-dirty-copy-dialog]";
+        expect([...document.querySelectorAll(`${panel} button`)].map((button) => button.textContent?.trim())).toEqual(["取消", "复制磁盘版本"]);
+        document.querySelector<HTMLButtonElement>(`${panel} [data-alert-confirm]`)?.click();
+        await flushPromises();
+        expect(wrapper.emitted("dirty-copy")).toEqual([["disk"]]);
+    });
+
+    it("展示名小浮层：带上当前值，保存发出新的展示名与图标；取消与 Escape 发 dialog-close", async () => {
         const dialog: Dialog = {kind: "display", address: "project://lore.content/alice", name: "alice", title: "爱丽丝", icon: "", busy: false};
         const wrapper = view({dialog});
         await flushPromises();
@@ -212,6 +243,12 @@ describe("FilesExplorerView：确认框与结果区", () => {
         save?.click();
         await flushPromises();
         expect(wrapper.emitted("display-commit")).toEqual([["艾丽斯", ""]]);
+
+        document.querySelector<HTMLButtonElement>("[data-explorer-display-cancel]")?.click();
+        expect(wrapper.emitted("dialog-close")).toHaveLength(1);
+        title!.focus();
+        title!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(wrapper.emitted("dialog-close")).toHaveLength(2));
     });
 
     it("结果区：进行中可取消；逐项结果列出失败原因与残留范围，结果省略时说明", async () => {
@@ -261,6 +298,18 @@ describe("FilesExplorerView：碰撞对话框", () => {
         button("data-explorer-collision-skip").click();
         button("data-explorer-collision-cancel").click();
         expect(wrapper.emitted("collision")?.slice(1)).toEqual([[{kind: "skip"}, true], [{kind: "cancel"}, false]]);
+    });
+
+    it("点遮罩不关；Escape 等于取消剩余", async () => {
+        const wrapper = view({dialog});
+        await flushPromises();
+        const overlay = document.querySelector<HTMLElement>("[data-dialog-overlay]") as HTMLElement;
+        overlay.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+        overlay.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, button: 0}));
+        await flushPromises();
+        expect(wrapper.emitted("dialog-close")).toBeUndefined();
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await vi.waitFor(() => expect(wrapper.emitted("dialog-close")).toHaveLength(1));
     });
 
     it("换到下一项时换成它的候选名；名字不能用时原位提示并与输入框关联", async () => {

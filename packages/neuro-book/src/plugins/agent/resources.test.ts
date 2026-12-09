@@ -387,6 +387,9 @@ describe("各方案对 Agent 的权限", () => {
         const readme = await textOf(resources.read("docs://builtin/sdk/README.md"));
         expect(readme).toContain("docs/exports.md");
         expect(await resources.read("docs://builtin/sdk/docs/exports.md")).toMatchObject({ok: true});
+        // 插件规范与 README 一起交给 Agent；README 指向它的链接能打开。
+        expect(await textOf(resources.read("docs://builtin/sdk/GUIDELINES.md"))).toContain("nbook-tts");
+        expect(readme).toContain("](GUIDELINES.md)");
         const spec = /\]\((specs\/[^)#]+)/u.exec(readme)?.[1];
         expect(spec).toBeDefined();
         expect(await resources.read(`docs://builtin/sdk/${spec as string}`)).toMatchObject({ok: true});

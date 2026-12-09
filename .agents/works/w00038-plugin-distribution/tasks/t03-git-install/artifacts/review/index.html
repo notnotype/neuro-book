@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 2 轮：插件页改成左右两栏</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.lab { margin: 8px 0 0; font-size: 13px; }
+.lab a { color: var(--accent); }
+.flow { margin: 0; padding-left: 1.3em; font-size: 14px; color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 2 轮：插件页改成左右两栏</h1>
+
+<section data-nbdev-question="r2-direction" data-nbdev-type="confirm" data-nbdev-label="按两栏这一版定稿插件页">
+  <h2>插件页按这一版两栏定稿？</h2>
+  <p class="rec"><strong>推荐同意：左栏、右栏的写法照模型设置与 Profile。“市场”放在左栏顶上，像“全部模型”。安装放在左栏底部，像“+ 新建 Profile”，点开是那个唯一的输入框。</strong></p>
+  <div class="cands">
+    <div class="cand">
+      <h3>选中一个可更新的插件</h3>
+      <img src="r2/plugin.webp" alt="选中可更新的插件">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsTwoPaneSettingsView&amp;s=r2-plugin">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>市场</h3>
+      <img src="r2/market.webp" alt="市场">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsTwoPaneSettingsView&amp;s=r2-market">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>被封禁的插件</h3>
+      <img src="r2/banned.webp" alt="被封禁的插件">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsTwoPaneSettingsView&amp;s=r2-banned">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>安装插件</h3>
+      <img src="r2/install.webp" alt="安装插件对话框">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsTwoPaneSettingsView&amp;s=r2-install">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>窄窗口：左栏收成下拉</h3>
+      <img src="r2/narrow.webp" alt="窄窗口">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsTwoPaneSettingsView&amp;s=r2-narrow">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>没有要处理的插件</h3>
+      <img src="r2/clean.webp" alt="没有要处理的插件">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4617/lab?c=PluginsTwoPaneSettingsView&amp;s=r2-clean">在 Lab 里打开</a></p>
+    </div>
+  </div>
+  <div class="cand" style="margin-top:16px">
+    <h3>在 Lab 里可以点的</h3>
+    <ol class="flow">
+      <li>“+ 安装插件…”：输入 <code>acme/nbook-tts</code>，获取（可取消）后是第 1 轮的确认框；<code>acme/missing</code> 会失败</li>
+      <li>“检查更新”“全部更新”：静默装一个，停在要确认的那个，点“升级”后接着做剩下的</li>
+      <li>右栏“…”或“固定在此版本”：固定与取消固定</li>
+      <li>市场：刷新、停用官方源、添加市场（地址含 offline 会失败）、移除、搜索、安装</li>
+      <li>夹具顶上的“刷新出封禁”：左栏出现封禁图标，右栏写市场与原因，开关停用</li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <h2>直接修，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
+    <tbody>
+      <tr><td>拖入文件夹或插件包</td><td>照现在：拖到设置窗口任何位置都收，松手后走同一个确认框</td></tr>
+      <tr><td>已安装插件的列表数据</td><td>给列表项补上代码仓库、贡献摘要与发布者（右栏要用；原型发现现在的合同里没有）</td></tr>
+      <tr><td>封禁通知</td><td>走工作台通知，页面里不放浮层</td></tr>
+      <tr><td>左栏宽度</td><td>196px（参照页是 164px）：插件的中文名比服务商名长</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>做成左右两栏，像 Profile 与模型设置（第 1 轮）</li>
+    <li>一行有几种状态时只画一枚主徽标，其余写进第二行（第 1 轮）</li>
+    <li>“全部更新”停在要确认的插件，点“升级”后接着做剩下的（第 1 轮）</li>
+    <li>要处理的排在前面；安装只有一个输入框，先获取再弹同一个确认框（2026-12-08）</li>
+    <li>第 1 轮的确认框（来源、代码仓库、贡献、信任一句、五种提醒）照用</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

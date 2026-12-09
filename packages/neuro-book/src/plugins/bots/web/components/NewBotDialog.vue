@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** “Bot”页的新建对话框（同名 .md）：选预设、起名字；写法照 Profile 页的 `NewProfileDialog`。 */
-import {Button, Dialog, Field, Input, RadioGroup, Spinner} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, Field, Input, RadioGroup, Spinner} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, useId, watch} from "vue";
 
 import {presetsFailedText} from "../failure-text";
@@ -31,8 +31,10 @@ const options = computed((): readonly PresetOption[] => (props.presets.state ===
 const selected = ref<string | null>(null);
 const preset = computed(() => options.value.find((option) => option.id === selected.value) ?? null);
 const name = ref("");
-/** 用户改过名字框：之后换预设不再覆盖。 */
-let edited = false;
+/** 用户改过名字框：之后换预设不再覆盖；也是“有没保存的改动”的一部分。 */
+const edited = ref(false);
+/** 改过名字、或没选第一个预设（打开时缺省选第一个）：关窗先问“放弃没保存的修改？”。 */
+const dirty = computed(() => edited.value || (selected.value !== null && selected.value !== options.value[0]?.id));
 
 // 同名的预设才写来源插件，区分得开就不添字。
 const radioOptions = computed(() => options.value.map((option) => {
@@ -69,7 +71,7 @@ watch(() => props.open, (open) => {
     if (!open) return;
     selected.value = null;
     name.value = "";
-    edited = false;
+    edited.value = false;
 }, {immediate: true});
 watch([() => props.open, options], ([open, list]) => {
     if (!open || selected.value !== null) return;
@@ -82,13 +84,13 @@ watch([() => props.open, options], ([open, list]) => {
 function choose(id: string): void {
     selected.value = id;
     const next = preset.value;
-    if (next !== null && !edited) prefill(next, false);
+    if (next !== null && !edited.value) prefill(next, false);
     emit("edit");
 }
 
 function onNameInput(value: string): void {
     name.value = value;
-    edited = true;
+    edited.value = true;
     emit("edit");
 }
 
@@ -111,7 +113,7 @@ const avatarName = computed(() => (name.value.trim() === "" ? (preset.value?.nam
 </script>
 
 <template>
-    <Dialog
+    <FloatingWindow
         :open="open"
         size="md"
         :width="440"
@@ -119,6 +121,7 @@ const avatarName = computed(() => (name.value.trim() === "" ? (preset.value?.nam
         closable
         initial-focus="[data-new-bot-name]"
         :busy="busy"
+        :dirty="dirty"
         :status="status"
         data-new-bot-dialog
         @update:open="(value: boolean) => emit('update:open', value)"
@@ -156,7 +159,7 @@ const avatarName = computed(() => (name.value.trim() === "" ? (preset.value?.nam
         <template #footer>
             <Button variant="primary" :loading="busy" :disabled="!ready" :aria-describedby="blockedReason" data-new-bot-confirm @click="submit">{{ t("create.confirm") }}</Button>
         </template>
-    </Dialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>

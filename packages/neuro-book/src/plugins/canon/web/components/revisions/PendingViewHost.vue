@@ -195,32 +195,27 @@ const readOnly = computed(() => {
 /* ---------- 强行解除 ---------- */
 
 const holder = computed(() => world.status.value.data?.exclusive?.label ?? "");
-const breaking = shallowRef<{readonly holder: string; readonly saving: boolean; readonly error: string} | null>(null);
+const breaking = shallowRef<{readonly holder: string} | null>(null);
 const breakOpen = shallowRef(false);
 
 function startBreak(): void {
     if (holder.value === "") return;
-    breaking.value = {holder: holder.value, saving: false, error: ""};
+    breaking.value = {holder: holder.value};
     breakOpen.value = true;
 }
 
-async function confirmBreak(): Promise<void> {
+/** 对话框里点“强行解除”：resolve `null` 关掉对话框，resolve 一句原因留着（`AlertDialog` 的 `run`）。 */
+async function runBreak(): Promise<string | null> {
     const current = breaking.value;
-    if (current === null || current.saving) return;
+    if (current === null) return null;
     // 对话框开着时持有者变了：已经没人独占就关掉；换了一位就把对话框里的名字换成它，要作者再点一次（解除的是现在这一位）。
     if (holder.value !== current.holder) {
-        if (holder.value === "") breakOpen.value = false;
-        else breaking.value = {...current, holder: holder.value, error: ""};
-        return;
+        if (holder.value === "") return null;
+        breaking.value = {holder: holder.value};
+        return text("pending.breakExclusive.holderChanged", {holder: holder.value});
     }
-    breaking.value = {...current, saving: true, error: ""};
     const result = await world.breakExclusive();
-    if (result.ok) {
-        breakOpen.value = false;
-        breaking.value = {...current, saving: false};
-        return;
-    }
-    breaking.value = {...current, saving: false, error: port.t(failureText(result.failure).text)};
+    return result.ok ? null : port.t(failureText(result.failure).text);
 }
 </script>
 
@@ -246,10 +241,8 @@ async function confirmBreak(): Promise<void> {
         v-if="breaking !== null"
         :open="breakOpen"
         :holder="breaking.holder"
-        :saving="breaking.saving"
-        :error="breaking.error"
-        @update:open="(value: boolean) => { if (!value && breaking?.saving !== true) breakOpen = false; }"
-        @confirm="void confirmBreak()"
+        :run="runBreak"
+        @update:open="(value: boolean) => (breakOpen = value)"
         @closed="breaking = null"
     />
 </template>

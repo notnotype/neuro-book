@@ -46,7 +46,7 @@ const props = withDefaults(
         loading: false,
         progress: 0,
         scrolled: false,
-        maxWidth: "none",
+        maxWidth: "1160px",
         showRuleOnMobile: true,
     },
 );
@@ -108,7 +108,7 @@ watch(
             :class="{'ns-header__inner--no-search': !props.searchable}"
             :style="{maxWidth: props.maxWidth}"
         >
-            <div class="ns-header__left">
+            <div class="ns-header__brand-col">
                 <IconButton
                     v-if="props.mobileNav === 'drawer'"
                     class="ns-header__menu-btn"
@@ -132,13 +132,16 @@ watch(
                     <span v-if="props.brandSub" class="ns-header__divider" aria-hidden="true">/</span>
                     <span v-if="props.brandSub" class="ns-header__sub">{{ props.brandSub }}</span>
                 </Button>
+            </div>
 
+            <div class="ns-header__content-col">
                 <nav v-if="props.navItems.length > 0" class="ns-header__nav" aria-label="主导航">
                     <Button
                         v-for="item in props.navItems"
                         :key="item.id"
                         :variant="item.id === props.activeNavId ? 'secondary' : 'ghost'"
                         size="md"
+                        class="ns-header__nav-btn"
                         :aria-current="item.id === props.activeNavId ? 'page' : undefined"
                         :data-shell-nav="item.id"
                         @click="emit('navigate', item.id)"
@@ -146,48 +149,48 @@ watch(
                         {{ item.label }}
                     </Button>
                 </nav>
-            </div>
 
-            <form
-                v-if="props.searchable"
-                class="ns-header__search"
-                role="search"
-                @submit.prevent="submitSearch"
-            >
-                <Input
-                    :model-value="props.searchQuery"
-                    type="search"
-                    size="md"
-                    icon-class="i-lucide-search"
-                    clearable
-                    :placeholder="props.searchPlaceholder"
-                    aria-label="站内搜索"
-                    data-shell-search-input
-                    @update:model-value="emit('update:searchQuery', $event)"
-                    @keydown="onSearchKeydown"
-                />
-            </form>
-
-            <div class="ns-header__right">
-                <div class="ns-header__desktop-actions">
-                    <slot name="actions" />
-                </div>
-
-                <IconButton
+                <form
                     v-if="props.searchable"
-                    class="ns-header__mobile-search-btn"
-                    icon-class="i-lucide-search"
-                    size="md"
-                    aria-label="搜索"
-                    data-shell-action="open-mobile-search"
-                    @click="openMobileSearch"
-                />
-
-                <div
-                    class="ns-header__user"
-                    :class="{'ns-header__user--desktop-only': props.mobileNav === 'drawer'}"
+                    class="ns-header__search"
+                    role="search"
+                    @submit.prevent="submitSearch"
                 >
-                    <slot name="user" />
+                    <Input
+                        :model-value="props.searchQuery"
+                        type="search"
+                        size="md"
+                        icon-class="i-lucide-search"
+                        clearable
+                        :placeholder="props.searchPlaceholder"
+                        aria-label="站内搜索"
+                        data-shell-search-input
+                        @update:model-value="emit('update:searchQuery', $event)"
+                        @keydown="onSearchKeydown"
+                    />
+                </form>
+
+                <div class="ns-header__right">
+                    <div class="ns-header__desktop-actions">
+                        <slot name="actions" />
+                    </div>
+
+                    <IconButton
+                        v-if="props.searchable"
+                        class="ns-header__mobile-search-btn"
+                        icon-class="i-lucide-search"
+                        size="md"
+                        aria-label="搜索"
+                        data-shell-action="open-mobile-search"
+                        @click="openMobileSearch"
+                    />
+
+                    <div
+                        class="ns-header__user"
+                        :class="{'ns-header__user--desktop-only': props.mobileNav === 'drawer'}"
+                    >
+                        <slot name="user" />
+                    </div>
                 </div>
             </div>
         </div>
@@ -261,7 +264,8 @@ watch(
 
 <style scoped>
 .ns-header {
-    position: relative;
+    position: sticky;
+    top: 0;
     flex: none;
     z-index: 10;
     background-color: var(--bg-main);
@@ -269,29 +273,37 @@ watch(
 }
 
 .ns-header--scrolled {
-    background-color: var(--toolbar-surface);
+    background-color: var(--bg-sidebar);
 }
 
+/* 与用户中心共用 208px 左栏 + 48px 间距网格，使品牌与左导航同轴、主导航与内容列同轴、头像菜单右缘与内容列右缘对齐。 */
 .ns-header__inner {
+    box-sizing: border-box;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(200px, 380px) minmax(0, 1fr);
+    grid-template-columns: 208px minmax(0, 1fr);
     align-items: center;
-    gap: var(--space-6);
+    gap: 48px;
+    width: 100%;
     height: 58px;
     margin-inline: auto;
-    padding-inline: 10px 16px;
+    padding-inline: 24px;
 }
 
-.ns-header__inner--no-search {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+.ns-header__inner--no-search .ns-header__content-col {
+    justify-content: flex-end;
 }
 
-.ns-header__left {
+.ns-header__brand-col {
     display: flex;
     align-items: center;
-    gap: var(--space-4);
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.ns-header__content-col {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
     min-width: 0;
 }
 
@@ -301,15 +313,16 @@ watch(
 }
 
 .ns-header__brand {
-    gap: var(--space-4);
-    padding-inline: var(--space-4);
+    gap: 10px;
+    margin-left: -9px;
+    padding-inline: 8px;
     color: var(--text-main);
 }
 
 .ns-header__wordmark {
     font-family: var(--font-display);
     font-size: var(--text-lg);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-medium);
     letter-spacing: var(--tracking-ui);
     color: var(--text-main);
 }
@@ -323,27 +336,31 @@ watch(
 .ns-header__sub {
     color: var(--text-secondary);
     font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-normal);
 }
 
 .ns-header__nav {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: var(--space-2);
-    margin-left: var(--space-2);
+    gap: var(--space-1);
+    margin-left: -14px;
 }
 
 .ns-header__search {
-    width: 100%;
+    flex: 1 1 200px;
+    max-width: 340px;
     min-width: 0;
+    margin-inline: auto;
 }
 
 .ns-header__right {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: var(--space-4);
+    gap: var(--space-3);
     flex: none;
+    margin-left: auto;
 }
 
 .ns-header__desktop-actions {
@@ -430,11 +447,15 @@ watch(
     }
 }
 
-@container ns-shell (max-width: 900px) {
+@container ns-shell (max-width: 960px) {
     .ns-header__inner {
-        grid-template-columns: auto minmax(150px, 1fr) auto;
-        gap: var(--space-4);
-        padding-inline: 12px;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: var(--space-5);
+        padding-inline: 20px;
+    }
+
+    .ns-header__nav {
+        margin-left: 0;
     }
 }
 
@@ -445,7 +466,12 @@ watch(
         justify-content: space-between;
         gap: var(--space-3);
         height: 54px;
-        padding-inline: 12px;
+        padding-inline: 16px;
+    }
+
+    .ns-header__content-col {
+        flex: none;
+        gap: var(--space-2);
     }
 
     .ns-header__rule--hide-mobile {
@@ -458,9 +484,9 @@ watch(
 
     .ns-header__brand {
         gap: var(--space-3);
+        margin-left: -4px;
         padding-inline: 4px;
     }
-
     .ns-header__nav,
     .ns-header__search,
     .ns-header__desktop-actions {

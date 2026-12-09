@@ -15,6 +15,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {prepareInstalledPlugins} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+import {claimNeuroBook, queryNeuroBook, requestNeuroBookRestart} from "nbook/server/instance";
 import {projectWorkText, RUNNING_WORK_PROBE_ID} from "nbook/project/testing/running-work-plugin";
 import {serverRestartKey} from "nbook/shared/host";
 import type {RunningWorkItem, ServerRestart} from "nbook/shared/host";
@@ -173,6 +174,39 @@ describe("立即重启：能不能重启与有没有在跑的工作", () => {
         expect(await restart.request({force: false})).toEqual({ok: true});
         const outcome = await stopped(server);
         expect(outcome).toMatchObject({exitCode: 77, failures: []});
+    });
+});
+
+describe("认领套接字上的 restart 请求（nbook restart 用，server-host.md 重启请求第 5 条）", () => {
+    it("同步应答 ok，之后服务端有序停止、以 77 结束；有在跑的工作也照样（等同 force），重启标记照写", async () => {
+        const {server, stateRoot} = await start("socket-restart", {reporters: [() => [{text: "检查第一章"}]]});
+        expect(await requestNeuroBookRestart(stateRoot)).toEqual({state: "answered", reply: {ok: true}});
+        expect((await stopped(server)).exitCode).toBe(77);
+        expect(JSON.parse(await readFile(restartMarkerPath(stateRoot), "utf8"))).toMatchObject({runId: expect.any(String)});
+    });
+
+    it("认领之后、服务端装配好之前：应答 not-ready，认领照常", async () => {
+        const stateRoot = join(tmp, "socket-not-ready");
+        const claimed = await claimNeuroBook({stateRoot, kind: "product", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            expect(await requestNeuroBookRestart(stateRoot)).toEqual({state: "answered", reply: {ok: false, code: "restart-unavailable", reason: "not-ready"}});
+            expect(await queryNeuroBook(stateRoot)).toMatchObject({state: "running", instance: {pid: process.pid, status: "starting"}});
+        } finally {
+            await claimed.claim.release();
+        }
+    });
+
+    it("不可重启时应答原因，服务端不停：没有托管者是 not-supervised，安全模式是 safe-mode", async () => {
+        const unsupervised = await start("socket-unsupervised", {config: {restartSupervised: false}});
+        expect(await requestNeuroBookRestart(unsupervised.stateRoot)).toEqual({state: "answered", reply: {ok: false, code: "restart-unavailable", reason: "not-supervised"}});
+        expect((await fetch(new URL("/api/runtime/health", unsupervised.server.url!))).status).toBe(200);
+
+        const stateRoot = join(tmp, "socket-safe-mode");
+        const prepared = await prepareInstalledPlugins({root: join(stateRoot, "plugins"), profile: NEUROBOOK_PROFILE, safeMode: true});
+        const safe = await start("socket-safe-mode", {stateRoot, extra: {prepared}});
+        expect(await requestNeuroBookRestart(stateRoot)).toEqual({state: "answered", reply: {ok: false, code: "restart-unavailable", reason: "safe-mode"}});
+        expect((await fetch(new URL("/api/runtime/health", safe.server.url!))).status).toBe(200);
     });
 });
 

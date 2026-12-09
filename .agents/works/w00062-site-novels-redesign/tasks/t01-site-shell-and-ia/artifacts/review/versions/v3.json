@@ -1,0 +1,221 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t01-site-shell-and-ia",
+    "artifactId": "review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 3 轮：用户中心各节的内容",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "11fc3ee6027b10aca88514b4974c28f0766176f3f21f558a80b1a8e6679619e0",
+    "files": [
+        "index.html",
+        "r1/desk-admin.webp",
+        "r1/desk-home.webp",
+        "r1/desk-loading.webp",
+        "r1/desk-me.webp",
+        "r1/desk-reader.webp",
+        "r1/desk-studio.webp",
+        "r1/desk-workbench.webp",
+        "r1/phone-drawer.webp",
+        "r1/phone-tabs.webp",
+        "r2/account-header.webp",
+        "r2/account-sidebar.webp",
+        "r2/home.webp",
+        "r2/me.webp",
+        "r2/motion-full.webp",
+        "r2/motion-short.webp",
+        "r2/novels-admin.webp",
+        "r2/phones.webp",
+        "r3/comments.webp",
+        "r3/empty.webp",
+        "r3/history.webp",
+        "r3/phones.webp",
+        "r3/profile-a.webp",
+        "r3/profile-b.webp",
+        "r3/settings.webp",
+        "r3/shelf.webp"
+    ],
+    "questions": [
+        {
+            "id": "mobile-nav",
+            "type": "single",
+            "label": "手机上的站内导航用底部标签栏还是左侧抽屉？",
+            "options": [
+                {
+                    "value": "tabs",
+                    "label": "A 底部标签栏"
+                },
+                {
+                    "value": "drawer",
+                    "label": "B 左侧抽屉"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "tabs"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "page-transition",
+            "type": "single",
+            "label": "切页时内容区淡入淡出，还是按进退方向横移？",
+            "options": [
+                {
+                    "value": "fade",
+                    "label": "A 淡入淡出"
+                },
+                {
+                    "value": "slide",
+                    "label": "B 方向横移"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "fade"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell",
+            "type": "confirm",
+            "label": "外壳按这一版往下做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "account-shell",
+            "type": "confirm",
+            "label": "账号站也换成顶栏加左侧分节导航",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "slide-strength",
+            "type": "single",
+            "label": "切页横移用短距交叠，还是整页推入？",
+            "options": [
+                {
+                    "value": "slide-short",
+                    "label": "A 短距交叠"
+                },
+                {
+                    "value": "slide-full",
+                    "label": "B 整页推入"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "slide-short"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": null
+            }
+        },
+        {
+            "id": "account-layout",
+            "type": "single",
+            "label": "账号站保留全高侧栏，还是换成顶栏加左侧分节导航？",
+            "options": [
+                {
+                    "value": "sidebar",
+                    "label": "A 全高侧栏"
+                },
+                {
+                    "value": "header",
+                    "label": "B 顶栏加左侧分节导航"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "sidebar"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell-r2",
+            "type": "confirm",
+            "label": "外壳按第 2 轮往下做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "profile-variant",
+            "type": "single",
+            "label": "账号资料 /me/profile 用哪一种？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A 单卡"
+                },
+                {
+                    "value": "b",
+                    "label": "B 上下两张卡"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "approve-shell-r3",
+            "type": "confirm",
+            "label": "外壳与用户中心定稿",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-08T12:52:02.092Z"
+}

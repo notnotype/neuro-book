@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t01-site-shell-and-ia",
+    "artifactId": "review",
+    "answerId": "20261208T113112462Z-75aa4b4b",
+    "artifactVersion": 2,
+    "contentHash": "b80e93d5fe2999cfe9355dc2367e203bc0d41bf6deaede73509ad42eab98ab3b",
+    "submittedAt": "2026-12-08T11:31:10.678Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "account-layout": "sidebar",
+        "approve-shell-r2": false
+    },
+    "comments": {
+        "approve-shell-r2": "用户中心的表单改好看一点。特别是这个 /me/profile"
+    },
+    "note": "切页做成整页平移\n---"
+}

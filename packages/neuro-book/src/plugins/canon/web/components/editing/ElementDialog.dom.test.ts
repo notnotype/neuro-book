@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 const FIELDS: ElementField[] = [{id: "程度", label: "程度", kind: "enum", options: ["知道", "怀疑"]}, {id: "数量", label: "数量", kind: "number"}, {id: "想法", label: "想法", kind: "text", semantic: true}];
-const BASE = {open: true, title: "给“知情”加一项", label: "", fields: FIELDS, values: {程度: "知道", 数量: "1", 想法: "觉得校长在隐瞒"}, keyValue: null, keyResults: {kind: "idle"} as const, refResults: {kind: "idle"} as const, intents: ["creative", "story"] as const, intent: "creative" as const};
+const BASE = {open: true, title: "给“知情”加一项", label: "", dirty: false, fields: FIELDS, values: {程度: "知道", 数量: "1", 想法: "觉得校长在隐瞒"}, keyValue: null, keyResults: {kind: "idle"} as const, refResults: {kind: "idle"} as const, intents: ["creative", "story"] as const, intent: "creative" as const};
 
 const show = (props: Partial<InstanceType<typeof ElementDialog>["$props"]> & {keyed: boolean; editing: boolean}) => {
     const wrapper = mount(ElementDialog, {props: {...BASE, ...props}, global: {provide: provideText(port)}, attachTo: document.body});

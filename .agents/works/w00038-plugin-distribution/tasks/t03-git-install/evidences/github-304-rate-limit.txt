@@ -1,0 +1,15 @@
+GitHub 未登录的条件请求是否计入限额（2026-12-08，本机经 prox，curl）
+
+请求：GET https://api.github.com/repos/oven-sh/bun/releases?per_page=2，Accept: application/vnd.github+json，不带 Authorization。
+1. 第一次：200，etag W/"eb75…18ce"，x-ratelimit-remaining 59，used 1
+2. 带 If-None-Match 原 etag：304，remaining 58，used 2
+3. 再来一次：304，remaining 57，used 3
+
+结论：未登录时 304 照样计入每小时 60 次的限额。GitHub 文档说的“304 不计入”只对带 Authorization 的请求成立。
+对计划的影响：ETag 只省流量，不省限额；每天检查一次时每个 GitHub 来源的插件至少花 1 次。包说明与包从 github.com 的 Release 下载地址取（跟 302 到 objects.githubusercontent.com），不走 api.github.com，不计这个限额（以 GitHub 文档为准，未实测）。
+
+补测（同日，独立设计提出不走 REST API 之后）：
+4. GET https://github.com/vuejs/core/releases.atom：200，application/atom+xml，10 个 entry，标题是标签名，含预发布（v3.6.0-rc.18 等），条目里没有“是否预发布”的标记，也没有附件列表。
+5. GET https://github.com/oven-sh/bun/releases/download/bun-v1.2.0/SHASUMS256.txt：302 到 release-assets.githubusercontent.com 的签名地址。
+6. 做完 4、5 后 api.github.com/rate_limit 的 remaining 仍是 57：Atom 与 Release 下载地址都不计 API 限额。
+结论：取候选可以用 releases.atom（最近 10 个 Release）加固定文件名的包说明 releases/download/<标签>/<包说明>，不碰 API 限额；预发布按包说明的 semver 判断；Atom 里看不到草稿（草稿本来就该跳过）。

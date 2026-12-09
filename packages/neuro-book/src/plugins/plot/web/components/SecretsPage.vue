@@ -5,7 +5,7 @@
  */
 import {computed, shallowRef} from "vue";
 
-import {Button, Dialog, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, Field, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
@@ -121,7 +121,7 @@ const recheckPopover = (): void => {
     popover.rebind(snap, {...prev, row: found});
 };
 
-/* ---------- 新建秘密对话框 ---------- */
+/* ---------- 新建秘密窗口 ---------- */
 const NONE = "__none__";
 const createOpen = shallowRef(false);
 const createSaving = shallowRef(false);
@@ -134,8 +134,20 @@ const createRules = shallowRef("");
 const createManifest = shallowRef("");
 const subjectEntries = shallowRef<readonly {readonly id: string; readonly name: string; readonly kind: string}[]>([]);
 
+const createWindow = shallowRef<{raise: () => void} | null>(null);
+
+/** 与打开时的初值比较：改过任一项就算有没保存的改动，关窗先问“放弃没保存的修改？”。 */
+const createDirty = computed(
+    () => createName.value !== "" || createSecrecy.value !== "secret" || createSubject.value !== NONE
+        || createQuestion.value !== "" || createRules.value !== "" || createManifest.value !== "",
+);
+
 const openCreate = async (): Promise<void> => {
     if (!canWrite.value) return;
+    if (createOpen.value) {
+        createWindow.value?.raise();
+        return;
+    }
     createName.value = "";
     createSecrecy.value = "secret";
     createSubject.value = NONE;
@@ -262,12 +274,13 @@ const submitCreate = async (): Promise<void> => {
             @recheck="recheckPopover"
         />
 
-        <Dialog
+        <FloatingWindow
+            ref="createWindow"
             :open="createOpen"
             size="md"
             :title="text('secrets.createTitle')"
             :busy="createSaving"
-            :close-on-request="!createSaving"
+            :dirty="createDirty"
             @update:open="(v: boolean) => (createOpen = v)"
         >
             <div class="flex flex-col gap-3 text-[length:var(--text-sm)]" data-secrets-create-dialog>
@@ -299,6 +312,6 @@ const submitCreate = async (): Promise<void> => {
                 <Button variant="ghost" :disabled="createSaving" @click="cancel()">{{ text("decisions.cancel") }}</Button>
                 <Button :disabled="createSaving" data-secrets-create-submit @click="submitCreate">{{ text("decisions.save") }}</Button>
             </template>
-        </Dialog>
+        </FloatingWindow>
     </div>
 </template>

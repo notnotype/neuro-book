@@ -35,6 +35,7 @@ import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
 
 import {createBrowserBootstrapRoute} from "./browser-bootstrap";
 import type {ServerConfig} from "./config";
+import {bindRestartRequest} from "./instance";
 import type {StateRootClaim} from "./instance";
 import type {MigratedStateRoot} from "./state-migrations/token";
 import {createPluginCatalogsRoute, createPluginFilesRoute} from "./plugin-files";
@@ -194,6 +195,14 @@ export function startServer(options: StartServerOptions): RunningServer {
                 installed,
             });
             projectsReady.resolve(projects);
+            // 认领套接字上的 `restart` 请求（`nbook restart`，server-host.md“重启请求”第 5 条）：等同带 force 的重启请求。处理器同步核对、
+            // 同步应答，重启本身不等（`request` 把停止推迟到下一轮事件循环）。认领在装配之前就登记了请求处理器，到这里才接上。
+            const restart = serverRestartOf(context.store);
+            bindRestartRequest(options.claim, () => {
+                if (restart.unavailableReason !== null) return {ok: false, code: "restart-unavailable", reason: restart.unavailableReason};
+                restart.request({force: true}).catch((error: unknown) => void context.store.record({level: "error", event: "server.restart.request-failed", message: "认领套接字上的重启请求没有处理成功", error}));
+                return {ok: true};
+            });
         },
         stopping: () => {
             projects?.stopAdmission();
@@ -229,6 +238,9 @@ export function startServer(options: StartServerOptions): RunningServer {
         };
     };
 
+    let serverRestart: ServerRestart | null = null;
+    const serverRestartOf = (store: DiagnosticsStore): ServerRestart => (serverRestart ??= createServerRestart(store));
+
     const server = startHostServer({
         product: {name: NEUROBOOK_PROFILE.productName},
         platform: NEUROBOOK_PLATFORM,
@@ -261,7 +273,7 @@ export function startServer(options: StartServerOptions): RunningServer {
             {id: "host.user-directories", key: userDirectoriesKey, create: () => userDirectories},
             {id: "host.clock", key: clockKey, create: () => systemClock},
             {id: "host.running-work", key: runningWorkKey, create: () => runningWorkOf(context.store).provision},
-            {id: "host.server-restart", key: serverRestartKey, create: () => createServerRestart(context.store)},
+            {id: "host.server-restart", key: serverRestartKey, create: () => serverRestartOf(context.store)},
             {
                 id: "host.plugin-inventory",
                 key: pluginInventoryKey,

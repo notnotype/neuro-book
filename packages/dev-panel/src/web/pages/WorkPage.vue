@@ -123,7 +123,7 @@ const currentHtml = computed<Record<string, string>>(() => Object.fromEntries((w
                 <h2 id="tasks-title" class="nbdev-heading">Task</h2>
                 <TaskTable :work-id="props.workId" :tasks="work.data.value.tasks" :expanded="expansion.order" :details="details" :current-html="currentHtml" :session-titles="work.data.value.sessionTitles" @navigate="navigate" @toggle="(taskId) => (expansion = toggleExpansion(expansion, taskId))" @retry="retryDetail" />
             </section>
-            <UncommittedDialog :open="status.pending.value !== null" :path="status.pending.value?.path ?? ''" :changes="status.pending.value?.changes ?? null" :pending="status.write.pending.value" @confirm="status.confirmUncommitted" @cancel="status.pending.value = null" />
+            <UncommittedDialog :open="status.pending.value !== null" :path="status.pending.value?.path ?? ''" :changes="status.pending.value?.changes ?? null" :run="status.confirmUncommitted" @cancel="status.pending.value = null" />
             <!-- 持久页里混着的临时片段，仍用虚线框标出（t15 阶段 3g）。 -->
             <EphemeralFrame title="现在谁在动">
                 <p v-if="work.data.value.sessions.length === 0" class="nbdev-empty">没有会话持有这个 Work 的租约</p>

@@ -21,7 +21,7 @@
 - `dropdownDirection="up"` 固定从触发器上方打开，`"down"` 固定从下方打开，`"auto"`（默认）允许上游根据碰撞翻转；固定方向不允许侧向翻转。
 - `disabled` 禁用触发器；选项自身的 `disabled` 禁止选择并降低不透明度。
 - `hideCheckmark` 不画勾，不改变选择行为：选项都没有图标时不留左侧一列，有图标时选中项照常显示自己的图标；选中项在浮层里因此没有标记，只适合触发器本身已经显示当前值的场合。
-- 触发器获得焦点时发出 `focus`；浮层关闭时组件阻止上游把焦点弹回造成的二次闪烁，完整焦点生命周期由上游 Select 管理。
+- 触发器获得焦点时发出 `focus`。浮层收起（选中、Escape、点外面）后焦点丢着（在 body 上）时还给触发器；已经落到别的元素上的不抢。不用上游的还法：它不看焦点在哪就还，触发器的焦点环会闪一下。
 - 浮层列表可滚动；拖动悬浮滑块时指针捕获在滑块上，松开、取消或视口卸载时结束，不监听窗口。
 
 ## 数据
@@ -113,5 +113,5 @@ Reka UI 的 Select 原语负责 combobox/listbox 角色、键盘漫游、Escape/
 ## 隐藏通道理由
 
 - `state:local`：组件使用下拉浮层 composable 持有滚动条几何、滚动端点、拖拽状态与 ResizeObserver 观察结果。这些是本次浮层实例的临时呈现状态，组件销毁即丢失，不替代父组件的选中值。
-- `state:inject`：浮层层级经 `usePopoverLayer` 通过 `NB_POPOVER_Z_INDEX` 可选读取 `Dialog` 的窗口层级，使窗口内下拉菜单压在窗口表面之上；未注入时回退到公共 popover 层级。Field 的字段语义上下文也通过 `useFieldContext` 可选读取，但不读取业务 store。
+- `state:inject`：浮层层级经 `usePopoverLayer` 通过 `NB_POPOVER_Z_INDEX` 可选读取 `ModalDialog` 的窗口层级，使窗口内下拉菜单压在窗口表面之上；未注入时回退到公共 popover 层级。Field 的字段语义上下文也通过 `useFieldContext` 可选读取，但不读取业务 store。
 - `env:portal`：`SelectPortal` 将选项浮层移出触发器所在 stacking context，避免被表单或面板裁剪；组件不暴露自定义目标，目标与缺失目标行为遵循 Reka Portal。

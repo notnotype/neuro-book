@@ -6,7 +6,7 @@
  */
 import {computed} from "vue";
 
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import type {NeededAuthorization} from "@notnotype/nb-canon";
 
 import type {RevertPhase} from "../../revert";
@@ -43,7 +43,7 @@ const emit = defineEmits<{
     (event: "update:authorConfirmed", value: boolean): void;
     (event: "confirm"): void;
     (event: "recheck"): void;
-    /** 关闭的动画结束了（nb-ui `Dialog` 的 `closed`）。 */
+    /** 关闭的动画结束了（nb-ui `ModalDialog` 的 `closed`）。 */
     (event: "closed"): void;
 }>();
 
@@ -53,9 +53,12 @@ const confirmable = computed(() => (props.phase === "ready" || props.phase === "
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：确认，还原要先预览、按阶段换确认钮或只留“关闭”、勾了作者确认才放行，`AlertDialog` 成品装不下这几个阶段 -->
+    <ModalDialog
         :open="props.open"
         size="md"
+        :close-on-overlay="false"
+        :dirty="false"
         :title="props.title === '' ? text('revert.titleUnknown') : text('revert.title', {title: props.title})"
         :busy="props.saving"
         :close-on-request="!props.saving"
@@ -98,5 +101,5 @@ const confirmable = computed(() => (props.phase === "ready" || props.phase === "
             <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text(props.phase === "blocked" ? "notice.close" : "edit.cancel") }}</Button>
             <Button variant="primary" v-if="props.phase !== 'blocked'" :disabled="!confirmable" @click="emit('confirm')">{{ text(needsConfirm ? "revert.authorConfirmAction" : props.phase === "dependents" ? "revert.withDependents" : "revert.confirm") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>

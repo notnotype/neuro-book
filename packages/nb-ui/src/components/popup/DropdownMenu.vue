@@ -88,6 +88,30 @@ function keepOpenForCascade(event: Event): void {
     if (cascade.contains((event as CustomEvent<{originalEvent?: Event}>).detail?.originalEvent?.target ?? event.target)) event.preventDefault();
 }
 
+/**
+ * 收起后把焦点还给触发器，但不抢别处已经接走的焦点。Reka 的缺省是延后一个宏任务、不看那时焦点在哪就还：宿主在选中之后
+ * 打开不挡页面的窗口或浮层（例如读完数据再开），它们先把焦点放进了自己里面，被抢回触发器后窗口的 Esc 不生效、浮层以为焦点
+ * 移出而自己关掉。所以这里接管：同样延后一个宏任务，那时焦点还丢着（在 body 上或随菜单一起没了）才还。点了菜单外面而收起的，
+ * 与 Reka 一样不还（`interactedOutside`）。
+ */
+let interactedOutside = false;
+function onInteractOutside(event: Event): void {
+    keepOpenForCascade(event);
+    if (!event.defaultPrevented) interactedOutside = true;
+}
+function onCloseAutoFocus(event: Event): void {
+    // 宿主经 contentProps 自己接管了（先 preventDefault，把焦点交给别处）：不再还。
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    const returnFocus = !interactedOutside;
+    interactedOutside = false;
+    if (!returnFocus) return;
+    setTimeout(() => {
+        const active = document.activeElement;
+        if (active === null || active === document.body || !active.isConnected) triggerRef.value?.focus();
+    }, 0);
+}
+
 const triggerRef = ref<HTMLElement | null>(null);
 function setTriggerRef(element: unknown): void {
     triggerRef.value = elementOf(element);
@@ -136,7 +160,8 @@ function scheduleSubmenu(item: DropdownMenuItemData | null, trigger: HTMLElement
                 :class="resolvedMenuClass"
                 :style="{zIndex, ...props.popoverStyle}"
                 v-bind="mergeProps(props.contentProps, {onKeydownCapture: cascade.rootKeydown})"
-                @interact-outside="keepOpenForCascade"
+                @interact-outside="onInteractOutside"
+                @close-auto-focus="onCloseAutoFocus"
             >
                 <div
                     :ref="scroll.setViewport"

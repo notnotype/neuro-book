@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import {seriesOf} from "@notnotype/nb-models/config";
-import {Badge, Button, Dialog, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
+import {Badge, Button, FloatingWindow, IconButton, Input, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {useModelsText} from "../text";
 import CapabilityIcons from "./CapabilityIcons.vue";
 
 /**
- * “管理模型”对话框（docs/specs/models/settings-pages.md 输出 10）：列这家来源里的全部模型（服务商的列表，没有列表时是内置目录），
- * 类型不明的单独一组放在最后。每行“加入列表”或“从列表移出”，改动留在对话框里，“完成”时一次交出。移出被角色用着的模型先在行内确认。
+ * “管理模型”窗口（docs/specs/models/settings-pages.md 输出 10）：列这家来源里的全部模型（服务商的列表，没有列表时是内置目录），
+ * 类型不明的单独一组放在最后。每行“加入列表”或“从列表移出”，改动留在窗口里，“完成”时一次交出。移出被角色用着的模型先在行内确认。
+ * 窗口不挡页面：加模型时可以对照模型列表；有没提交的加减时关窗先问（`dirty`）。
  */
 export interface ModelCandidate {
     readonly id: string;
@@ -44,14 +45,23 @@ const emit = defineEmits<{
 const text = useModelsText();
 const query = ref("");
 const added = ref(new Set<string>());
+/** 打开时的那一份：有没提交的加减看 `added` 与它是否相同；`current` 之后换了（列表读回来）不算用户改动。 */
+const baseline = ref(new Set<string>());
 const confirming = ref<string | null>(null);
 
 watch(() => props.open, (open) => {
     if (!open) return;
     query.value = "";
     confirming.value = null;
+    baseline.value = new Set(props.current);
     added.value = new Set(props.current);
 }, {immediate: true});
+
+const dirty = computed(() => added.value.size !== baseline.value.size || [...added.value].some((id) => !baseline.value.has(id)));
+
+const frame = ref<InstanceType<typeof FloatingWindow> | null>(null);
+/** 宿主在同一家再点“管理”时把已开着的窗口提到最上；`dirty` 给宿主判断换服务商前要不要先问。 */
+defineExpose({raise: () => frame.value?.raise(), confirmDiscard: (): Promise<boolean> => frame.value?.confirmDiscard() ?? Promise.resolve(true), dirty});
 
 /** 类型不明那一组的键：系列名来自模型 id，不会以 NUL 开头，不会撞。 */
 const UNKNOWN_KEY = "\u0000unknown";
@@ -119,12 +129,14 @@ function done(): void {
 </script>
 
 <template>
-    <Dialog
+    <FloatingWindow
+        ref="frame"
         :open="open"
         size="md"
         :title="text('manage.title', {name: providerName})"
         closable
         :confirm-label="text('manage.done')"
+        :dirty="dirty"
         :busy="busy"
         :status="candidates === null ? '' : error"
         data-manage-models-dialog
@@ -170,7 +182,7 @@ function done(): void {
             </div>
             <p v-if="hidden > 0" class="manage-models__muted" data-manage-more>{{ text("models.more", {count: hidden}) }}</p>
         </div>
-    </Dialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>

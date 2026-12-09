@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * 作答一份问卷的对话框（同名 .md；docs/specs/feedback/surveys.md 输出 7 到 10）。草稿、步骤与结果只在这一次打开里，关掉即丢；
- * 原文由 `../answers.ts` 的 `rawBodyOf`（`shared/compose.ts`）组出，发送一步显示的与交给 `submit` 的是同一个字符串。
+ * 作答一份问卷的窗口（同名 .md；docs/specs/feedback/surveys.md 输出 7 到 10）。草稿、步骤与结果只在这一次打开里，关掉即丢；
+ * 窗口不挡页面（作答时可能要对照页面），写过文字时关窗先问，由窗口的 `dirty` 做。原文由 `../answers.ts` 的 `rawBodyOf`（`shared/compose.ts`）组出，发送一步显示的与交给 `submit` 的是同一个字符串。
  */
 import type {Answer, Environment} from "@notnotype/nb-site-feedback-contract/constants";
-import {AlertDialog, Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {answeredCount, blockReason, problemOf, rawBodyOf} from "../answers";
@@ -13,9 +13,6 @@ import {useFeedbackText} from "../text";
 import SurveyPreview from "./SurveyPreview.vue";
 import SurveyQuestion from "./SurveyQuestion.vue";
 import SurveyResult from "./SurveyResult.vue";
-
-// 模板有两个根（作答的对话框与“放弃作答？”的确认），透传的属性（例如 Lab 的 `data-lab-subject`）落在作答的对话框上。
-defineOptions({inheritAttrs: false});
 
 const props = defineProps<{
     /** 要作答的问卷；宿主在 `closed` 之前不清掉它。 */
@@ -45,14 +42,12 @@ const draft = ref<Record<string, Answer | undefined>>({});
 const withEnvironment = ref(false);
 /** 按过“下一步”且被拦下：之后漏答的题标出、状态行写原因，直到进了发送一步。 */
 const attempted = ref(false);
-const confirming = ref(false);
 
 function reset(): void {
     phase.value = "answer";
     draft.value = {};
     withEnvironment.value = false;
     attempted.value = false;
-    confirming.value = false;
 }
 // 每次打开、换一份问卷都从空白的作答一步开始（关掉即丢弃草稿，surveys.md 输出 7）。
 watch(() => [open.value, props.survey?.id] as const, ([isOpen], previous) => {
@@ -81,14 +76,19 @@ const missing = (questionId: string): boolean => {
     return question !== undefined && problemOf(question, draft.value[questionId])?.kind === "required";
 };
 
-/** 状态行上的原因：只在作答一步，经 `Dialog` 的 `status` 画（危险色、图标、一行放不下时截断、悬停看全文）。 */
+/** 状态行上的原因：只在作答一步，经窗口的 `status` 画（危险色、图标、一行放不下时截断、悬停看全文）。 */
 const statusError = computed(() => (phase.value === "answer" ? reasonText.value : ""));
 
-/** 写过文字题（去掉首尾空白后不空）：关掉之前先确认。 */
+/** 写过文字题（去掉首尾空白后不空）。 */
 const wroteText = computed(() => questions.value.some((question) => {
     const value = draft.value[question.id];
     return question.kind === "text" && typeof value === "string" && value.trim() !== "";
 }));
+/**
+ * 有没保存的改动：作答、发送一步与提交失败（“重新作答”还能回去接着写）时写过文字就算；提交中关不掉（`busy`），结果一步没有可丢的。
+ * 只算文字题：选择题点错了再点一下就回来，丢了成本低（surveys.md 输出 7）。
+ */
+const dirty = computed(() => (phase.value === "answer" || phase.value === "preview" || phase.value === "failed") && wroteText.value);
 
 // 焦点（计划 3.6 状态表的“焦点”一列）：换步之后按新状态放；换步有 `out-in` 过渡，新内容在旧的离场之后才插入，所以在过渡进场
 // 结束时（`after-enter`）放，换内容的时刻（`watch` 的 `post`）也试一次：没有过渡（减弱动效、测试的替身）时那时新内容已经在了；
@@ -154,20 +154,9 @@ async function send(): Promise<void> {
     moveTo(result, "primary");
 }
 
+/** “完成”：结果一步，没有可丢的，直接关。 */
 function close(): void {
-    confirming.value = false;
     open.value = false;
-}
-/**
- * 关闭的请求（“关闭”、Esc；点遮罩不关）：提交中不响应；作答、发送一步与提交失败（“重新作答”还能回去接着写）时写过文字先确认。
- */
-function requestClose(): void {
-    if (phase.value === "submitting") return;
-    if ((phase.value === "answer" || phase.value === "preview" || phase.value === "failed") && wroteText.value) {
-        confirming.value = true;
-        return;
-    }
-    close();
 }
 
 function setAnswer(questionId: string, value: Answer | undefined): void {
@@ -180,20 +169,17 @@ const RESULT_HEIGHT = 280;
 </script>
 
 <template>
-    <Dialog
-        v-bind="$attrs"
+    <FloatingWindow
         v-model:open="open"
         size="md"
         :height="answering ? ANSWERING_HEIGHT : RESULT_HEIGHT"
         :title="survey?.title ?? ''"
         :show-header="answering"
-        :close-on-request="false"
-        :close-on-overlay="false"
+        :dirty="dirty"
         :busy="phase === 'submitting'"
         :status="statusError"
         class="feedback-survey-dialog"
         :data-feedback-dialog="stateAttribute"
-        @request-close="requestClose"
         @closed="emit('closed')"
     >
         <template #header-extra>
@@ -237,9 +223,9 @@ const RESULT_HEIGHT = 280;
             <span v-if="phase === 'answer'" class="survey-dialog__progress" aria-live="off">{{ progress }}</span>
         </template>
 
-        <template #footer>
+        <template #footer="{cancel}">
             <template v-if="phase === 'answer'">
-                <Button variant="secondary" @click="requestClose">{{ text("dialog.close") }}</Button>
+                <Button variant="secondary" @click="cancel">{{ text("dialog.close") }}</Button>
                 <Button data-feedback-primary variant="primary" @click="next">{{ text("dialog.next") }}</Button>
             </template>
             <template v-else-if="phase === 'preview' || phase === 'submitting'">
@@ -247,22 +233,12 @@ const RESULT_HEIGHT = 280;
                 <Button data-feedback-primary variant="primary" :loading="phase === 'submitting'" @click="send">{{ text("dialog.submit") }}</Button>
             </template>
             <template v-else-if="phase === 'failed'">
-                <Button variant="secondary" @click="requestClose">{{ text("dialog.close") }}</Button>
+                <Button variant="secondary" @click="cancel">{{ text("dialog.close") }}</Button>
                 <Button data-feedback-primary variant="primary" @click="moveTo('answer', 'first')">{{ text("dialog.retry") }}</Button>
             </template>
             <Button v-else data-feedback-primary variant="primary" @click="close">{{ text("dialog.finish") }}</Button>
         </template>
-    </Dialog>
-
-    <AlertDialog
-        v-model:open="confirming"
-        :title="text('dialog.discard.title')"
-        :description="text('dialog.discard.description')"
-        :confirm-label="text('dialog.discard.confirm')"
-        :cancel-label="text('dialog.discard.cancel')"
-        tone="danger"
-        @confirm="close"
-    />
+    </FloatingWindow>
 </template>
 
 <style scoped>

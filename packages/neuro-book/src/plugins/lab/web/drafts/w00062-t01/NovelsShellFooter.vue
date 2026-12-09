@@ -14,7 +14,7 @@ const props = withDefaults(
         maxWidth?: string;
     }>(),
     {
-        maxWidth: "none",
+        maxWidth: "1160px",
     },
 );
 
@@ -72,13 +72,15 @@ const emit = defineEmits<{
 }
 
 .ns-footer__inner {
+    box-sizing: border-box;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4) var(--space-6);
+    width: 100%;
     margin-inline: auto;
-    padding: var(--space-6) 20px;
+    padding: 18px 24px;
 }
 
 .ns-footer__brand {
@@ -97,7 +99,8 @@ const emit = defineEmits<{
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
+    margin-right: -10px;
 }
 
 .ns-footer__ext {
@@ -106,7 +109,7 @@ const emit = defineEmits<{
     gap: var(--space-2);
     min-height: var(--control-h-sm);
     padding-inline: var(--space-3);
-    color: var(--text-secondary);
+    color: var(--text-muted);
     font-size: var(--text-xs);
     text-decoration: none;
     transition: color var(--motion-fast) var(--ease-layout);
@@ -131,11 +134,13 @@ const emit = defineEmits<{
 
 @container ns-shell (max-width: 720px) {
     .ns-footer__inner {
+        flex-wrap: wrap;
         padding: var(--space-5) 16px;
     }
 
     .ns-footer__links {
         margin-left: calc(var(--space-3) * -1);
+        margin-right: 0;
     }
 }
 </style>

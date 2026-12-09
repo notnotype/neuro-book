@@ -256,6 +256,60 @@ describe("DropdownMenu", () => {
         expect(document.querySelector("[role=menu]")).not.toBeNull();
     });
 
+    /** 让出一轮事件循环：Reka 把焦点还给触发器排在下一个宏任务里。 */
+    const nextMacrotask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it("选中一项、没有别处接走焦点：收起后焦点还给触发器", async () => {
+        const wrapper = mountDropdownMenu({items: [{label: "重命名", id: "rename"}]});
+        await open(wrapper);
+        menuItems()[0]!.click();
+        await flush();
+        await nextMacrotask();
+        await flush();
+        expect(document.querySelector("[role=menu]")).toBeNull();
+        expect(document.activeElement).toBe(wrapper.get(".test-trigger").element);
+    });
+
+    it("选中一项打开了不挡页面的窗口或浮层、焦点已经进了它：收起后不抢回触发器", async () => {
+        const field = document.createElement("input");
+        document.body.append(field);
+        try {
+            // 宿主在 select 之后（读完数据）打开窗口：菜单已经收起，窗口在 Reka 延后一拍还焦点之前把焦点放进自己的输入框
+            // （这里直接聚焦一个页面上的输入框代替）。
+            const wrapper = mountDropdownMenu({items: [{label: "重命名", id: "rename"}]});
+            await open(wrapper);
+            menuItems()[0]!.click();
+            await flush();
+            expect(document.querySelector("[role=menu]")).toBeNull();
+            field.focus();
+            await nextMacrotask();
+            await flush();
+            expect(document.querySelector("[role=menu]")).toBeNull();
+            expect(document.activeElement).toBe(field);
+        } finally {
+            field.remove();
+        }
+    });
+
+    it("点了菜单外面而收起：不把焦点抢回触发器", async () => {
+        const outside = document.createElement("div");
+        document.body.append(outside);
+        try {
+            const wrapper = mountDropdownMenu({items: [{label: "重命名", id: "rename"}]});
+            await open(wrapper);
+            // Reka 打开后让出一拍才开始监听外部按下（免得把打开它的那一下当成点外面）。
+            await nextMacrotask();
+            outside.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0}));
+            await flush();
+            await nextMacrotask();
+            await flush();
+            expect(document.querySelector("[role=menu]")).toBeNull();
+            expect(document.activeElement).not.toBe(wrapper.get(".test-trigger").element);
+        } finally {
+            outside.remove();
+        }
+    });
+
     it("Escape 关闭后焦点还给触发器", async () => {
         vi.useFakeTimers();
         try {

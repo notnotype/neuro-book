@@ -189,7 +189,7 @@ function onSelect(id: string): void {
     background-color: var(--accent-bg);
     color: var(--accent-text);
     font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
+    font-weight: var(--weight-medium);
     line-height: 1;
 }
 

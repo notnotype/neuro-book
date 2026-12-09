@@ -2,7 +2,7 @@
 import {
     Badge,
     Button,
-    Dialog,
+    ModalDialog,
     DropdownMenu,
     EmptyState,
     Field,
@@ -521,14 +521,16 @@ onMounted(() => {
                 </div>
             </template>
 
-            <!-- 精简新建作品弹窗（对齐 t05 R2） -->
-            <Dialog
+            <!-- 挡页面：网页表单，官方站是给访客看的网页，新建作品的三个字段居中挡页面（精简新建作品弹窗，对齐 t05 R2） -->
+            <ModalDialog
                 :open="createOpen"
                 size="md"
                 :title="t('studio.createWorkTitle')"
                 :closable="true"
                 :busy="creating"
                 :status="createError"
+                :close-on-overlay="false"
+                :dirty="formTitle !== '' || formAi !== 'human' || formSerialStatus !== 'ongoing'"
                 @update:open="createOpen = $event"
             >
                 <div class="nsh-dialog-stack">
@@ -570,10 +572,10 @@ onMounted(() => {
                         创建作品
                     </Button>
                 </template>
-            </Dialog>
+            </ModalDialog>
 
-            <!-- 下架说明弹窗 -->
-            <Dialog
+            <!-- 挡页面：只看，只读一段下架说明，没有要保存的东西 -->
+            <ModalDialog
                 :open="removalDetailWork !== null"
                 size="md"
                 title="作品下架说明"
@@ -596,7 +598,7 @@ onMounted(() => {
                         {{ removalDetailLoading ? t("common.loading") : removalDetailReason }}
                     </p>
                 </div>
-            </Dialog>
+            </ModalDialog>
         </section>
     </AppShell>
 </template>

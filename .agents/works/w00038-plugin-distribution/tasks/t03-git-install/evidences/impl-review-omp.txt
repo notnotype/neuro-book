@@ -1,0 +1,25 @@
+w00038 t03 切片 1 到 6 的后端实现审查（omp @review，aihub/gpt-6.2-sol:max，2026-12-08）
+范围：feat/w00038-t03-plugin-sources 到 ab773fe64 的后端与命令行。原始报告与会话在主仓库
+.local/agent/works/w00038-plugin-distribution/tasks/t03-git-install/reports/（不入库）。
+
+报告 10 条，审查者自己撤回 4 条（7 重复 2；8 读反了比较方向；9 找不到能解压的绕过样本；10 是界面范围）。
+剩下 6 条，全部成立，修正在 79c95cd07：
+
+1 阻塞  仓库 .gitattributes 指向用户全局配置里定义的过滤器，检出时被执行。
+        复现：git.test.ts 新用例在旧代码上 marker 被创建（对照组直接 clone 也执行），新代码不执行。
+        改法：GIT_CONFIG_GLOBAL 指向空文件。git 2.32 之前不认它，记为 Spec 已知限制。
+2 应改  64:ff9b:1::/48（RFC 8215 本地用途的转换前缀）里嵌着的回环地址没被拦。
+        改法：整段算本地地址（嵌入位随前缀长度变，从地址看不出）。address.test.ts 加两例。
+3、5 应改  zip 本地头的 CRC、展开大小、加密标志与目录不一致仍能解包（内容按目录核过，是对的）。
+        复现：archive.test.ts 新用例在旧代码上解包成功。改法：读目录时按偏移读本地头，标志、方法、名字、
+        CRC 与两个大小逐字段核对；置了数据描述符位的允许三个值写 0。
+4 应改  大小守卫只定时数：git 在两次计数之间写完退出就算成功。
+        复现：新用例（间隔 10 分钟、上限 1 MiB、4 MiB 随机文件）在旧代码上成功。改法：成功前再数一次。
+        “按间隔计数，可能多写一个间隔的量”记为 Spec 已知限制。
+6 应改  自动检查的调度器停止时的信号没传到检查器：停止要等检查自然结束。
+        改法：check(kind, signal) 把信号与服务的信号合并；stop 之后的检查不再联网。update-service.test.ts 加一例。
+        插件里的接线是一行 `check: (signal) => updates.check("auto", signal)`，没有单独的接线测试。
+
+验证：t03 分支类型检查通过；src/plugin-platform、src/plugins/plugins、src/cli 共 437 条全过。
+t04 分支变基到 79c95cd07（update-service.ts 一处冲突，两边都留），类型检查通过，同范围 556 条全过。
+Spec plugin-sources 输出 8 与已知限制在 master 的 cabc4c47a。

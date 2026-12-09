@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import {Banner, Dialog, Field, Input} from "@notnotype/nb-ui/components";
+import {Banner, Field, FloatingWindow, Input} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {FOLDER_NAME} from "../../shared/contracts";
 import {useStickersPageText} from "../text";
 
-/** 新建表情包与改包名的对话框（同名 .md）。 */
+/** 新建表情包与改包名的窗口（同名 .md）：不挡页面，填的时候可以对照别的包；草稿与打开时不同时关窗先问（`dirty`）。 */
 const props = withDefaults(defineProps<{
     open: boolean;
     mode: "create" | "rename";
@@ -25,12 +25,19 @@ const text = useStickersPageText();
 const folder = ref("");
 const title = ref("");
 const attempted = ref(false);
+/** 打开时的包名：有没保存的改动是现在的包名或显示名与打开时不同。 */
+const initialFolder = ref("");
 watch(() => props.open, (open) => {
     if (!open) return;
     folder.value = props.mode === "rename" ? props.current : "";
+    initialFolder.value = folder.value;
     title.value = "";
     attempted.value = false;
 }, {immediate: true});
+const dirty = computed(() => folder.value !== initialFolder.value || title.value !== "");
+const frame = ref<InstanceType<typeof FloatingWindow> | null>(null);
+/** 宿主在同一个对象上再点新建或改名时把已开着的窗口提到最上；`dirty` 给宿主判断换对象前要不要先问。 */
+defineExpose({raise: () => frame.value?.raise(), confirmDiscard: (): Promise<boolean> => frame.value?.confirmDiscard() ?? Promise.resolve(true), dirty});
 
 const field = ref<HTMLElement | null>(null);
 watch(() => props.status, (status) => {
@@ -62,7 +69,8 @@ function submit(): void {
 </script>
 
 <template>
-    <Dialog
+    <FloatingWindow
+        ref="frame"
         :open="open"
         size="sm"
         :title="mode === 'create' ? text('dialog.create.title') : text('dialog.rename.title')"
@@ -70,6 +78,7 @@ function submit(): void {
         :confirm-label="confirmLabel"
         :cancel-label="text('dialog.cancel')"
         :show-cancel="true"
+        :dirty="dirty"
         :busy="busy"
         :status="error === '' ? status : error"
         data-sticker-name-dialog
@@ -89,7 +98,7 @@ function submit(): void {
                 <p v-if="usageText !== ''" class="name-dialog__hint" data-sticker-usage>{{ usageText }}</p>
             </template>
         </div>
-    </Dialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>

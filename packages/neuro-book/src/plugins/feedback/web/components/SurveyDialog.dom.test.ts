@@ -214,11 +214,11 @@ describe("SurveyDialog", () => {
         expect(document.activeElement).toBe(button("重新作答"));
     });
 
-    it("点遮罩不关，写没写文字都一样", async () => {
+    it("点窗口外面不关（窗口不挡页面），写没写文字都一样", async () => {
         const {closes} = await render();
-        const overlay = document.querySelector<HTMLElement>("[data-dialog-overlay]")!;
-        overlay.dispatchEvent(new PointerEvent("pointerdown", {button: 0, bubbles: true}));
-        overlay.dispatchEvent(new PointerEvent("pointerup", {button: 0, bubbles: true}));
+        expect(document.querySelector("[data-dialog-overlay]")).toBeNull();
+        document.body.dispatchEvent(new PointerEvent("pointerdown", {button: 0, bubbles: true}));
+        document.body.dispatchEvent(new PointerEvent("pointerup", {button: 0, bubbles: true}));
         await flushPromises();
         expect(closes).toEqual([]);
         expect(state()).toBe("answer");
@@ -272,13 +272,13 @@ describe("SurveyDialog", () => {
         expect(state()).toBe("done");
     });
 
-    it("写过文字时关闭先确认：继续作答回到原处，放弃才关；没写文字时直接关", async () => {
+    it("写过文字时关闭先确认：继续编辑回到原处，放弃才关；没写文字时直接关", async () => {
         const {closes} = await render();
         await write("wish", "写了一句");
         await click("关闭");
         const confirm = document.querySelector<HTMLElement>("[role='alertdialog']");
-        expect(confirm?.textContent).toContain("放弃作答？");
-        await click("继续作答");
+        expect(confirm?.textContent).toContain("放弃没保存的修改？");
+        await click("继续编辑");
         expect(closes).toEqual([]);
         expect(state()).toBe("answer");
 
@@ -297,13 +297,13 @@ describe("SurveyDialog", () => {
         expect(state()).toBe("failed");
 
         await press("Escape");
-        expect(document.querySelector("[role='alertdialog']")?.textContent).toContain("放弃作答？");
-        await click("继续作答");
+        expect(document.querySelector("[role='alertdialog']")?.textContent).toContain("放弃没保存的修改？");
+        await click("继续编辑");
         expect(closes).toEqual([]);
         expect(state()).toBe("failed");
 
         await click("关闭");
-        expect(document.querySelector("[role='alertdialog']")?.textContent).toContain("放弃作答？");
+        expect(document.querySelector("[role='alertdialog']")?.textContent).toContain("放弃没保存的修改？");
         await click("放弃");
         expect(closes).toEqual([false]);
     });

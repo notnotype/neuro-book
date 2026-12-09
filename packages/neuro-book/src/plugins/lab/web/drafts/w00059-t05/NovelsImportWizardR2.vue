@@ -10,7 +10,7 @@ import {
     Banner,
     Button,
     Checkbox,
-    Dialog,
+    ModalDialog,
     DropdownMenu,
     IconButton,
     Progress,
@@ -470,7 +470,7 @@ function splitGarbledSegments(text: string): Array<{text: string; garbled: boole
                 <p class="ni-b2-bg-sub">已发布 62 章 · 未发布 2 章 · 18.6 万字</p>
             </div>
 
-            <Dialog
+            <ModalDialog :dirty="false"
                 v-model:open="dialogOpen"
                 size="xl"
                 title="导入章节 · 白雾港全本.txt"
@@ -653,7 +653,7 @@ function splitGarbledSegments(text: string): Array<{text: string; garbled: boole
                         </div>
                     </div>
                 </template>
-            </Dialog>
+            </ModalDialog>
         </main>
     </div>
 </template>

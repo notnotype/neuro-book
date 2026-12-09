@@ -7,7 +7,7 @@ import {afterEach, describe, expect, it} from "vitest";
 import {h} from "vue";
 import type {VNode} from "vue";
 
-import Dialog from "../components/feedback/Dialog.vue";
+import ModalDialog from "../components/feedback/ModalDialog.vue";
 import FloatingWindow from "../components/feedback/FloatingWindow.vue";
 import QuickPick from "../components/popup/QuickPick.vue";
 import {NB_DIALOG_WINDOW_LANE, NB_Z_INDEX} from "../theme/z-index";
@@ -69,14 +69,14 @@ describe("对话框一族的层级", () => {
 
     it("命令面板不进模态的叠放：在对话框里打开也是固定的命令面板那档，压过对话框与通知", async () => {
         const palette = () => h(QuickPick, {open: true, query: "", items: [{id: "a", label: "打开"}], activeId: "a", title: "命令", placeholder: "输入命令", emptyText: "没有匹配的命令", "data-palette": ""});
-        mounted.push(mount({render: () => h(Dialog, {"open": true, "title": "设置", "data-modal": ""}, palette)}, {attachTo: document.body}));
+        mounted.push(mount({render: () => h(ModalDialog, {"open": true, "title": "设置", "data-modal": ""}, palette)}, {attachTo: document.body}));
         await flushPromises();
         expect(zIndexOf("[data-palette]")).toBe(NB_Z_INDEX.commandPalette);
         expect(zIndexOf("[data-palette]")).toBeGreaterThan(Math.max(zIndexOf("[data-modal]"), NB_Z_INDEX.notification));
     });
 
     it("窗口里开的模态压在窗口之上", async () => {
-        mounted.push(mount({render: () => h(FloatingWindow, {"open": true, "title": "窗口", "teleportTarget": false, "showFooter": false, "data-window": ""}, () => h(Dialog, {"open": true, "title": "确认", "data-modal": ""}))}, {attachTo: document.body}));
+        mounted.push(mount({render: () => h(FloatingWindow, {"open": true, "title": "窗口", "teleportTarget": false, "showFooter": false, "data-window": ""}, () => h(ModalDialog, {"open": true, "title": "确认", "data-modal": ""}))}, {attachTo: document.body}));
         await flushPromises();
         expect(zIndexOf("[data-modal]")).toBeGreaterThan(zIndexOf("[data-window]"));
     });
