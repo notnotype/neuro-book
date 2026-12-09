@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261209T162335789Z-a21f84b6",
+    "artifactVersion": 14,
+    "contentHash": "157fc7ac17869a9d83b8d00c60924573cf8025f7b02dcc4cd1eecc9f11d1bc9a",
+    "submittedAt": "2026-12-09T16:23:25.463Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r15-list": true,
+        "r15-lib": [
+            "checkbox-tone",
+            "select-readonly-space"
+        ]
+    },
+    "comments": {},
+    "note": "用中文回复"
+}

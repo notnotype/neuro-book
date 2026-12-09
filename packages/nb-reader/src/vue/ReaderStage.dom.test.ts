@@ -394,6 +394,88 @@ describe("分页模式", () => {
         expect(attr(wrapper, "data-current-page")).toBe("3");
     });
 
+    /** 在替身高度下找一份对开页数奇偶性符合要求、至少两对的块。 */
+    function spreadBlocksWithPageParity(parity: "even" | "odd"): ReaderBlock[] {
+        const count = Array.from({length: 40}, (_, index) => index + 8).find((n) => {
+            const total = expectedPageCount(blocksOf(n), {isSpread: true});
+            return total >= 4 && total % 2 === (parity === "even" ? 0 : 1);
+        })!;
+        expect(count).toBeDefined();
+        return blocksOf(count);
+    }
+
+    /** 点“下一页”直到收尾屏出现，返回点了几次；最多点页数次，免得收尾屏不出现时死循环。 */
+    async function flipToChapterEnd(wrapper: VueWrapper): Promise<number> {
+        let clicks = 0;
+        while (!wrapper.find(".nbr-leaf-end").exists() && clicks < 40) {
+            await wrapper.get('[data-reader-pager="next"]').trigger("click");
+            clicks += 1;
+        }
+        return clicks;
+    }
+
+    it("双页对开偶数页：末尾多一屏“本章完”，收尾只有一份且下一章按钮在里面，它不算正文页，往回翻回到最后一对正文", async () => {
+        const blocks = spreadBlocksWithPageParity("even");
+        const pages = expectedPages(blocks, {isSpread: true});
+        const wrapper = stage({source: source(blocks), prefs: prefs({mode: "paged-spread"}), effectiveMode: "paged-spread", chapter: {...CHAPTER, authorNote: "感谢阅读"}});
+        await untilReady(wrapper);
+        const total = pages.length;
+        const lastPair = pages.slice(-2).flatMap((page) => page.items.map((item) => item.blockIndex));
+
+        // 翻到最后一对正文时章末还没有收尾；再翻一次才是收尾屏，所以点击次数是对数（含章末对）减一。
+        expect(await flipToChapterEnd(wrapper)).toBe(total / 2);
+        expect(wrapper.findAll(".nbr-leaf-end")).toHaveLength(1);
+        expect(wrapper.findAll("[data-reader-author-note]")).toHaveLength(1);
+        expect(wrapper.findAll('[data-reader-nav="next-chapter"]')).toHaveLength(1);
+        expect(wrapper.get(".nbr-leaf-end").find('[data-reader-nav="next-chapter"]').exists()).toBe(true);
+        // 收尾在左叶，右叶是没有页眉、页码与块的空白纸。
+        expect(wrapper.get('[data-reader-leaf="left"]').find(".nbr-leaf-end").exists()).toBe(true);
+        const right = wrapper.get('[data-reader-leaf="right"]');
+        expect(right.attributes("data-leaf-blank")).toBeDefined();
+        expect(right.find("[data-block-index]").exists()).toBe(false);
+        expect(right.find(".nbr-running-head").exists()).toBe(false);
+        expect(right.get(".nbr-leaf-foot").text()).toBe("");
+        expect(wrapper.get('[data-reader-leaf="left"] .nbr-leaf-foot').text()).toBe("");
+
+        // 不算正文页：总页数、页码读数的总数、上报的页下标与进度都不含它，阅读位置仍是最后一对正文的块。
+        expect(attr(wrapper, "data-page-count")).toBe(String(total));
+        expect(attr(wrapper, "data-current-page")).toBe(String(total - 1));
+        expect(wrapper.get("[data-reader-page-indicator]").text()).toBe(`第 ${total} / ${total} 页`);
+        expect(wrapper.emitted("page-change")!.at(-1)![0]).toMatchObject({pageIndex: total - 2, totalPages: total});
+        expect(wrapper.emitted("progress")!.at(-1)![0]).toMatchObject({percent: 100, firstBlockIndex: pages[total - 2]!.items[0]!.blockIndex});
+
+        // 重排（作者的话变了，缓存键变）后仍停在收尾屏，不被挤回上一对。
+        const version = Number(attr(wrapper, "data-measure-version"));
+        await wrapper.setProps({chapter: {...CHAPTER, authorNote: "新的作者的话"}});
+        await vi.waitFor(() => expect(Number(attr(wrapper, "data-measure-version"))).toBeGreaterThan(version));
+        await untilReady(wrapper);
+        expect(wrapper.findAll(".nbr-leaf-end")).toHaveLength(1);
+
+        // 在收尾屏上再往后是下一章；往回翻回到最后一对正文，收尾消失。
+        await wrapper.get('[data-reader-pager="next"]').trigger("click");
+        expect(wrapper.emitted("next-chapter")).toHaveLength(1);
+        await wrapper.get('[data-reader-pager="prev"]').trigger("click");
+        expect(wrapper.find(".nbr-leaf-end").exists()).toBe(false);
+        expect(visibleBlockIndexes(wrapper)).toEqual(lastPair);
+        expect(wrapper.get("[data-reader-page-indicator]").text()).toBe(`第 ${total - 1}–${total} / ${total} 页`);
+    });
+
+    it("双页对开奇数页：收尾在最后一对的右叶，没有多出来的一屏，页码仍写最后一页", async () => {
+        const blocks = spreadBlocksWithPageParity("odd");
+        const total = expectedPageCount(blocks, {isSpread: true});
+        const wrapper = stage({source: source(blocks), prefs: prefs({mode: "paged-spread"}), effectiveMode: "paged-spread"});
+        await untilReady(wrapper);
+
+        expect(await flipToChapterEnd(wrapper)).toBe((total - 1) / 2);
+        expect(wrapper.findAll(".nbr-leaf-end")).toHaveLength(1);
+        expect(wrapper.get('[data-reader-leaf="right"]').find(".nbr-leaf-end").exists()).toBe(true);
+        expect(wrapper.get('[data-reader-leaf="right"]').attributes("data-leaf-blank")).toBeUndefined();
+        expect(wrapper.get("[data-reader-page-indicator]").text()).toBe(`第 ${total} / ${total} 页`);
+        expect(attr(wrapper, "data-current-page")).toBe(String(total));
+        await wrapper.get('[data-reader-pager="next"]').trigger("click");
+        expect(wrapper.emitted("next-chapter")).toHaveLength(1);
+    });
+
     it("末页块装得接近满页时，收尾区的高度进分页：最后一块挪到新页，收尾区跟着它", async () => {
         LAYOUT.tailHeight = 220;
         // 在替身高度下找一份“不留收尾区时末页恰好装满、留了就要多一页”的块数，不写死页高账。

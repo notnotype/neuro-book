@@ -4,6 +4,8 @@ import {
     buildSpreadPairs,
     findPageIndexForBlock,
     getBlockSpacingPx,
+    lastBodyPageIndex,
+    lastStopPageIndex,
     pageIndexToProgress,
     paginateBlocks,
     progressToPageIndex,
@@ -207,13 +209,56 @@ describe("getBlockSpacingPx", () => {
 describe("对开页与定位", () => {
     const pages = paginateBlocks(measure(Array.from({length: 9}, () => 150)), OPTIONS);
 
-    it("两两配对，奇数页时最后一对右页为空", () => {
-        const pairs = buildSpreadPairs(pages);
-        expect(pairs).toHaveLength(Math.ceil(pages.length / 2));
+    it("两两配对，奇数页时最后一对右页为空、收尾画在右叶", () => {
+        const odd = pages.length % 2 === 1 ? pages : pages.slice(0, -1);
+        const pairs = buildSpreadPairs(odd);
+        expect(pairs).toHaveLength(Math.ceil(odd.length / 2));
         expect(pairs.map((pair) => pair.spreadIndex)).toEqual(pairs.map((_, index) => index));
-        expect(pairs[0]!.left).toBe(pages[0]!);
-        expect(pairs[0]!.right).toBe(pages[1]!);
-        expect(pairs[pairs.length - 1]!.right).toBe(pages.length % 2 === 0 ? pages[pages.length - 1]! : null);
+        expect(pairs[0]!.left).toBe(odd[0]!);
+        expect(pairs[0]!.right).toBe(odd[1]!);
+        expect(pairs[pairs.length - 1]).toMatchObject({left: odd[odd.length - 1]!, right: null});
+    });
+
+    it("偶数页时末尾多一个章末对：左叶是收尾屏、右叶空白纸，两叶都没有页", () => {
+        const even = pages.length % 2 === 0 ? pages : pages.slice(0, -1);
+        const pairs = buildSpreadPairs(even);
+        expect(pairs).toHaveLength(even.length / 2 + 1);
+        expect(pairs[pairs.length - 2]).toMatchObject({left: even[even.length - 2]!, right: even[even.length - 1]!});
+        expect(pairs[pairs.length - 1]).toMatchObject({spreadIndex: pairs.length - 1, left: null, right: null});
+        // 章末对不属于任何块：所有对里的块仍恰好是章内每块一次。
+        const blocks = pairs.flatMap((pair) => [pair.left, pair.right].flatMap((sheet) => sheet?.items ?? []));
+        expect(blocks.map((item) => item.blockIndex)).toEqual(even.flatMap((page) => page.items.map((item) => item.blockIndex)));
+    });
+
+    it("单页（空章只有章扉也是一页）一对、右叶是收尾；没有页时没有对", () => {
+        const single = paginateBlocks([], OPTIONS);
+        expect(single).toHaveLength(1);
+        expect(buildSpreadPairs(single)).toEqual([{spreadIndex: 0, left: single[0]!, right: null}]);
+        expect(buildSpreadPairs([])).toEqual([]);
+    });
+
+    it("翻页边界：偶数页的对开比正文最后一对多停一站，奇数页、单页与空章没有多余的站", () => {
+        // [总页数, 对开正文最后一对的左页, 对开最远能翻到的左页]
+        const cases: Array<[number, number, number]> = [
+            [1, 0, 0],
+            [2, 0, 2],
+            [3, 2, 2],
+            [4, 2, 4],
+            [7, 6, 6],
+            [8, 6, 8],
+        ];
+        for (const [total, body, stop] of cases) {
+            expect(lastBodyPageIndex(total, true)).toBe(body);
+            expect(lastStopPageIndex(total, true)).toBe(stop);
+            // 对开最远一站与对序列的最后一对对得上。
+            const fake = Array.from({length: total}, (_, index) => ({pageNumber: index + 1, hasFolio: index === 0, items: [], overflowScroll: false, usedHeightPx: 0, remainingHeightPx: 0}));
+            expect((buildSpreadPairs(fake).length - 1) * 2).toBe(stop);
+            // 单页没有章末对，最后一站就是正文末页。
+            expect(lastBodyPageIndex(total, false)).toBe(total - 1);
+            expect(lastStopPageIndex(total, false)).toBe(total - 1);
+        }
+        expect(lastBodyPageIndex(0, true)).toBe(0);
+        expect(lastStopPageIndex(0, true)).toBe(0);
     });
 
     it("按段落键找到所在页，键找不到时退回块序号，都找不到回第一页", () => {
@@ -237,6 +282,15 @@ describe("进度换算", () => {
         expect(pageIndexToProgress(1, 6, true)).toBe(pageIndexToProgress(0, 6, true));
         expect(pageIndexToProgress(4, 6, true)).toBe(100);
         expect(pageIndexToProgress(0, 2, true)).toBe(100);
+    });
+
+    it("对开的章末对不算正文页：偶数页时停在章末对的进度与最后一对正文同为 100", () => {
+        expect(pageIndexToProgress(lastBodyPageIndex(6, true), 6, true)).toBe(100);
+        expect(pageIndexToProgress(lastStopPageIndex(6, true), 6, true)).toBe(100);
+        expect(pageIndexToProgress(2, 6, true)).toBe(50);
+        // 进度往回换算落在正文最后一对，不会换算到章末对上去。
+        expect(progressToPageIndex(100, 6, true)).toBe(lastBodyPageIndex(6, true));
+        expect(progressToPageIndex(100, 2, true)).toBe(0);
     });
 
     it("进度与页下标往返不越界，对开页总落在左页", () => {

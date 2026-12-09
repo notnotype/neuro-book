@@ -650,6 +650,44 @@ test.describe("桌面（1440 宽画布）", () => {
         assertEachBlockOnce(pages, blocks, "对开");
     });
 
+    test("14e 双页对开：奇数页与偶数页的章末都有收尾屏，下一章按钮看得见、不被裁", async ({page}) => {
+        // 页数奇偶由字号改变：每次重开场景，在设置里把字号加或减几档，直到奇数页与偶数页各量过一次。
+        test.setTimeout(240_000);
+        const parities = new Set<string>();
+        for (const steps of [0, 1, 2, -1]) {
+            if (parities.size === 2) break;
+            await openScene(page, "desktop-spread", "1440x900");
+            await waitPagedReady(page);
+            if (steps !== 0) {
+                await page.locator(SEL.topbar).locator(SEL.action("settings")).click();
+                await expect(page.locator(SEL.settingsPanel)).toBeVisible();
+                const button = page.locator(`[data-reader-setting="${steps > 0 ? "font-inc" : "font-dec"}"]`);
+                for (let i = 0; i < Math.abs(steps); i += 1) await button.click();
+                await page.keyboard.press("Escape");
+                await expect(page.locator(SEL.settingsPanel)).toHaveCount(0);
+                await waitPagedReady(page);
+            }
+            const total = await pageCount(page);
+            parities.add(total % 2 === 0 ? "even" : "odd");
+            const end = page.locator(".nbr-leaf-end");
+            // 翻页键按到收尾屏出现为止；收尾屏之后再按就是换章，所以出现就停。
+            for (let presses = 0; presses <= total && (await end.count()) === 0; presses += 1) {
+                await page.keyboard.press("ArrowRight");
+                await frames(page);
+            }
+            await expect(end, `字号 ${String(steps)} 档（共 ${String(total)} 页）`).toHaveCount(1);
+            const next = end.locator("[data-reader-nav='next-chapter']");
+            await expect(next).toBeVisible();
+            const [endBox, nextBox, paperBox] = await Promise.all([mustRect(page, ".nbr-leaf-end"), mustRect(page, ".nbr-leaf-end [data-reader-nav='next-chapter']"), mustRect(page, SEL.paper)]);
+            expect(nextBox.bottom, "下一章按钮在收尾屏内").toBeLessThanOrEqual(endBox.bottom + 1);
+            expect(endBox.bottom, "收尾屏在纸面内").toBeLessThanOrEqual(paperBox.bottom + 1);
+            // 偶数页时收尾在左叶、右叶是空白纸；奇数页时收尾在右叶。
+            const side = total % 2 === 0 ? "left" : "right";
+            await expect(page.locator(`[data-reader-leaf="${side}"] .nbr-leaf-end`)).toHaveCount(1);
+        }
+        expect([...parities].sort(), "样本字号要覆盖奇数页与偶数页").toEqual(["even", "odd"]);
+    });
+
     test("14e 超高块独占一页、在页内自己滚；其余页不裁切、块不重复", async ({page}) => {
         await openScene(page, "desktop-scroll", "1440x900");
         const blocks = await allBlockIndexes(page);

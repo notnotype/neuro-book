@@ -6,6 +6,8 @@
  *   宿主存阅读位置、e2e 读页数都不会读到半成品。
  * - 阅读位置是 `anchor`（首个可见块），重排后按它找回页，所以字号、列宽、字体加载完成都不会把读者丢回第一页。
  *   重排自己不改 `anchor`：每次重排都按“当前页首块”重取会让位置逐次向前漂。
+ * - 对开页数为偶数时，翻页序列末尾多一个“章末对”（见核心的 `SpreadPair`），它不是正文页：对外上报的页下标、进度与阅读位置
+ *   都按最后一对正文算（`reportedPageIndex`），所以宿主与阅读位置记录不会看到它；只有翻页与舞台自己的渲染知道它。
  * - 翻页序号 `pageTransitionSeq` 只在读者翻页或换章时加一。重排换了页内容但不加，翻页过渡的 key 不变，
  *   不会在字体加载完成后闪一帧空白。
  * - 块高、章扉与收尾区高度只取决于列宽与排版参数（收尾区还取决于章的作者的话），不取决于页高：只有页高变化（窗口高度变、评论抽屉开合）时直接用缓存的块高重新装页，不重新量。
@@ -14,7 +16,7 @@
 import {computed, onBeforeUnmount, ref, shallowRef} from "vue";
 import type {Ref} from "vue";
 
-import {buildSpreadPairs, findPageIndexForBlock, pageIndexToProgress, paginateBlocks} from "../../pagination";
+import {buildSpreadPairs, findPageIndexForBlock, lastBodyPageIndex, lastStopPageIndex, pageIndexToProgress, paginateBlocks} from "../../pagination";
 import type {MeasuredBlock, ReaderPageSheet, SpreadPair} from "../../pagination";
 import type {ReaderPrefs} from "../../prefs";
 import type {ReaderBlock, ReaderSource} from "../../source";
@@ -81,6 +83,8 @@ export function useStagePagination(options: StagePaginationOptions) {
     const activeSpreadIndex = computed(() => Math.min(Math.max(1, spreadPairs.value.length) - 1, Math.max(0, Math.floor(currentPageIndex.value / 2))));
     const activeSingleSheet = computed<ReaderPageSheet>(() => pages.value[Math.min(pages.value.length - 1, Math.max(0, currentPageIndex.value))] ?? PLACEHOLDER_PAGE);
     const activeSpreadPair = computed<SpreadPair>(() => spreadPairs.value[activeSpreadIndex.value] ?? {spreadIndex: 0, left: activeSingleSheet.value, right: null});
+    /** 对外上报的页下标：停在章末对时按最后一对正文算，其余与 `currentPageIndex` 相同。 */
+    const reportedPageIndex = computed(() => Math.min(currentPageIndex.value, lastBodyPageIndex(totalPages.value, options.isSpread())));
     const isAtFirstPage = computed(() => (options.isSpread() ? activeSpreadIndex.value === 0 : currentPageIndex.value === 0));
     const isAtLastPage = computed(() => (options.isSpread() ? activeSpreadIndex.value >= spreadPairs.value.length - 1 : currentPageIndex.value >= totalPages.value - 1));
     /** 页尾剩余空白的最大值：只看非末页、非超高页，末页天然留白不算。 */
@@ -94,27 +98,23 @@ export function useStagePagination(options: StagePaginationOptions) {
         return options.isSpread() ? Math.floor(index / 2) * 2 : index;
     }
 
-    function lastPageStart(): number {
-        return options.isSpread() ? Math.floor((totalPages.value - 1) / 2) * 2 : totalPages.value - 1;
-    }
 
     /** 上报当前页。`moveAnchor` 为真时把阅读位置更新到当前页首块（读者翻页）；重排后的上报不动它。 */
     function publish(moveAnchor: boolean): void {
-        const sheet = options.isSpread() ? activeSpreadPair.value.left : activeSingleSheet.value;
+        const sheet = pages.value[reportedPageIndex.value] ?? PLACEHOLDER_PAGE;
         const first = sheet.items[0];
         if (moveAnchor && first) options.anchor.value = {blockIndex: first.blockIndex, paragraphKey: first.paragraphKey};
         const firstBlockIndex = first?.blockIndex ?? 0;
-        const pair = activeSpreadPair.value;
         options.onChange(
             {
-                pageIndex: currentPageIndex.value,
+                pageIndex: reportedPageIndex.value,
                 totalPages: totalPages.value,
                 isSpread: options.isSpread(),
                 firstBlockIndex,
-                overflowScroll: options.isSpread() ? pair.left.overflowScroll || Boolean(pair.right?.overflowScroll) : activeSingleSheet.value.overflowScroll,
+                overflowScroll: sheet.overflowScroll || (options.isSpread() && Boolean(pages.value[reportedPageIndex.value + 1]?.overflowScroll)),
                 maxRemainingHeightPx: maxRemainingHeightPx.value,
             },
-            {percent: pageIndexToProgress(currentPageIndex.value, totalPages.value, options.isSpread()), firstBlockIndex},
+            {percent: pageIndexToProgress(reportedPageIndex.value, totalPages.value, options.isSpread()), firstBlockIndex},
         );
     }
 
@@ -134,14 +134,16 @@ export function useStagePagination(options: StagePaginationOptions) {
             moveTo(Math.max(0, currentPageIndex.value - step), "prev");
             return true;
         }
-        if (currentPageIndex.value >= lastPageStart()) return false;
-        moveTo(Math.min(lastPageStart(), currentPageIndex.value + step), "next");
+        const lastStop = lastStopPageIndex(totalPages.value, options.isSpread());
+        if (currentPageIndex.value >= lastStop) return false;
+        moveTo(Math.min(lastStop, currentPageIndex.value + step), "next");
         return true;
     }
 
     function jumpToPage(index: number): void {
         if (!ready.value) return;
-        const target = Math.min(Math.max(0, lastPageStart()), Math.max(0, alignToSpread(index)));
+        // 只用于跳到正文页（进度条、锚点、上一章落末页）：章末对只靠翻页到达。
+        const target = Math.min(lastBodyPageIndex(totalPages.value, options.isSpread()), Math.max(0, alignToSpread(index)));
         moveTo(target, target >= currentPageIndex.value ? "next" : "prev");
     }
 
@@ -160,12 +162,15 @@ export function useStagePagination(options: StagePaginationOptions) {
         const measured: MeasuredBlock[] = blocks.map((block, index) => ({block, heightPx: heights[index] ?? 0}));
         // 收尾区只有单页末页挨着正文；对开的收尾区在没有块的“本章完”页上，不会压住末页的块，不为它留高度。
         const next = paginateBlocks(measured, {pageHeightPx, folioHeightPx, fontSize: prefs.fontSize, paraSpacing: prefs.paraSpacing, tailHeightPx: options.isSpread() ? 0 : tailHeightPx});
+        // 停在章末对时重排后仍停在章末对（若重排后还有）：重排不该把读者从“本章完”挤回上一对。
+        const wasOnTail = ready.value && options.isSpread() && activeSpreadPair.value.left === null;
         pages.value = next;
         measureVersion.value += 1;
         ready.value = true;
         measuring.value = false;
         // 取测完这一刻的阅读位置：测量期间读者若翻了页，位置以他翻到的为准。
         currentPageIndex.value = alignToSpread(findPageIndexForBlock(next, options.anchor.value));
+        if (wasOnTail && spreadPairs.value[spreadPairs.value.length - 1]?.left === null) currentPageIndex.value = lastStopPageIndex(next.length, true);
         publish(false);
         const job = pendingJump;
         pendingJump = null;
@@ -265,6 +270,7 @@ export function useStagePagination(options: StagePaginationOptions) {
         measuring,
         ready,
         totalPages,
+        reportedPageIndex,
         spreadPairs,
         activeSpreadIndex,
         activeSingleSheet,

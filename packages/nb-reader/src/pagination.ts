@@ -23,9 +23,14 @@ export interface ReaderPageSheet {
     readonly remainingHeightPx: number;
 }
 
+/**
+ * 对开的一对。收尾屏（“本章完”、作者的话与章末操作）画在这一章第一个没有页的叶上：
+ * 奇数页时最后一对是 `right` 为 `null`，收尾在右叶；偶数页时末尾多一个两叶都是 `null` 的章末对，收尾在左叶、右叶是空白纸。
+ * 章末对不属于任何块，也不算正文页（总页数、页码与进度都不含它）。
+ */
 export interface SpreadPair {
     readonly spreadIndex: number;
-    readonly left: ReaderPageSheet;
+    readonly left: ReaderPageSheet | null;
     readonly right: ReaderPageSheet | null;
 }
 
@@ -161,13 +166,26 @@ function reserveTailRoom(pages: PageDraft[], measured: readonly MeasuredBlock[],
     pages.push({hasFolio: false, items: [moved], overflowScroll: pageHeight - movedHeight < tailHeight, usedHeightPx: movedHeight});
 }
 
-/** 单页数组两两配成对开页；奇数页时最后一对的右页为 `null`。 */
+/** 单页数组两两配成对开页；奇数页时最后一对的右页为 `null`，偶数页时末尾再补一个章末对（见 `SpreadPair`）。 */
 export function buildSpreadPairs(pages: readonly ReaderPageSheet[]): SpreadPair[] {
     const pairs: SpreadPair[] = [];
     for (let index = 0; index < pages.length; index += 2) {
         pairs.push({spreadIndex: pairs.length, left: pages[index]!, right: pages[index + 1] ?? null});
     }
+    if (pages.length > 0 && pages.length % 2 === 0) pairs.push({spreadIndex: pairs.length, left: null, right: null});
     return pairs;
+}
+
+/** 正文最后一页的下标；对开时是最后一对正文的左页。进度、阅读位置与“跳到末页”都以它为终点。 */
+export function lastBodyPageIndex(totalPages: number, isSpread: boolean): number {
+    const total = Math.max(1, totalPages);
+    return isSpread ? Math.floor((total - 1) / 2) * 2 : total - 1;
+}
+
+/** 翻页最远能到的页下标：对开且页数为偶数时比正文最后一对再往后一对（章末对），其余与 `lastBodyPageIndex` 相同。 */
+export function lastStopPageIndex(totalPages: number, isSpread: boolean): number {
+    const body = lastBodyPageIndex(totalPages, isSpread);
+    return isSpread && Math.max(1, totalPages) % 2 === 0 ? body + 2 : body;
 }
 
 /** 按段落键、再按块序号反查所在页的下标；都找不到回到第一页。 */
@@ -183,12 +201,12 @@ export function findPageIndexForBlock(pages: readonly ReaderPageSheet[], target:
     return 0;
 }
 
-/** 页下标换算成 0 到 100 的进度；对开页按左页对齐，最后一对的进度是 100。 */
+/** 页下标换算成 0 到 100 的进度；对开页按左页对齐，最后一对正文（含其后的章末对）的进度是 100。 */
 export function pageIndexToProgress(pageIndex: number, totalPages: number, isSpread: boolean): number {
     const total = Math.max(1, totalPages);
     if (total <= 1) return 100;
     if (isSpread) {
-        const maxLeft = Math.floor((total - 1) / 2) * 2;
+        const maxLeft = lastBodyPageIndex(total, true);
         if (maxLeft <= 0) return 100;
         const aligned = Math.min(maxLeft, Math.max(0, Math.floor(pageIndex / 2) * 2));
         return Math.round((aligned / maxLeft) * 100);

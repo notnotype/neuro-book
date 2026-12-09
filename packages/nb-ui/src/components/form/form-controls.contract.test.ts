@@ -4,6 +4,7 @@ import {mount} from "@vue/test-utils";
 import {nextTick} from "vue";
 import {describe, expect, it} from "vitest";
 import Checkbox from "./Checkbox.vue";
+import Switch from "../controls/Switch.vue";
 import Input from "./Input.vue";
 import NumberInput from "./NumberInput.vue";
 import Select from "../popup/Select.vue";
@@ -318,5 +319,19 @@ describe("复选框的尺寸", () => {
         expect(small.classes()).toContain("text-[length:var(--text-xs)]");
         expect(box(normal).classes()).toEqual(expect.arrayContaining(["h-[18px]", "w-[18px]"]));
         expect(normal.classes()).toContain("text-[length:var(--text-sm)]");
+    });
+});
+
+describe("复选框与开关的文字色", () => {
+    it("labelTone secondary 时文字是次要色，缺省是正文色", () => {
+        const roots = [
+            [mount(Checkbox, {props: {label: "日常", labelTone: "secondary"}}), mount(Checkbox, {props: {label: "日常"}})],
+            [mount(Switch, {props: {label: "暗拍", labelTone: "secondary"}}), mount(Switch, {props: {label: "暗拍"}})],
+        ] as const;
+        for (const [secondary, normal] of roots) {
+            expect(secondary.get("label").classes()).toContain("text-[var(--text-secondary)]");
+            expect(secondary.get("label").classes()).not.toContain("text-[var(--text-main)]");
+            expect(normal.get("label").classes()).toContain("text-[var(--text-main)]");
+        }
     });
 });

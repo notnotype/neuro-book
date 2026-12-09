@@ -28,6 +28,12 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 - 2026-12-09 开发者（评审板 v1）：
   1. `r1-pending-place=sent-tab`：点了“发送”还没送达的放在“已发送”页顶上，分组叫“正在发送”；“草稿（n）”只数草稿；取消发送、被判不合格的回到草稿页。
   2. `r1-go-ahead=false`：不照这一版写 Spec，附言“这个反馈对话框的表单不是很好看”，问 w00039 t54 提的“让 Gemini 不参考 NeuroBook、用 Tailwind 独自画表单”采纳了没有。下一轮先对反馈窗口做一次自由设计对照（design-review 的“自由设计对照”），再按对照改原型。
+- 2026-12-09 开发者（评审板 v3，第 2 轮，全照推荐）：
+  1. `r2-compose=letter`：写反馈照自由设计的信笺画法（标题像主题行、正文无框占满、类别与“AI 助手起草”同一行、联系方式与环境退到底部细线之后、页脚左侧“已自动保存”）。
+  2. `r2-preview=proof`：发送前确认照清样画法（键值摘要、环境两列、去向一行、原文缺省收起、展开后折行）。
+  3. `r2-error-place=footer`：提交后才知道的字段错误照现行规范写在页脚状态行，不放宽 UI 开发规范“表单与无障碍”第 7 条；窄窗口靠 w00063 t24 补状态行。
+  4. `r2-lib`：改 11 项组件：`CodeBlock` 折行、新 `DescriptionList`、新 `ListRow`、`Field` 隐藏标签、窄窗口状态行与原因里的动作、页脚左侧放按钮、对话框标题字重 600、`Tabs` 贴边与纯数字计数、`Textarea` bare 行高、`Button` 读主题的按钮变量、`CollapsibleCard` 图标可选与正文贴边；不改 `Badge` 字重、不加 `Input` 底线外观。
+  5. `r2-theme=true`：按钮光晕、复选渐变、饱和蓝这些材质另开主题 Task，挑几个页面比过再定。
 
 ## 当前状态
 
@@ -39,6 +45,8 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 ## 下一步
 
-1. 等评审板 v1 的答复；按答复与“直接修”改原型（或直接写进 Spec），把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
-2. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
-3. 实施计划（`implementation-planning`），应用、官方站两边分片。
+1. 先做第 2 轮选中的库改动：w00063 t24 到 t34（t24 窄窗口状态行与原因里的动作、t25 折叠卡片的过渡与图标可选、t26 `CodeBlock` 折行、t27 `DescriptionList`、t28 `ListRow`、t29 `Field` 隐藏标签、t30 页脚左侧按钮、t31 标题字重、t32 `Tabs` 贴边与计数、t33 `Textarea` bare 行高、t34 `Button` 读主题变量）；材质另在 w00064 t02。
+2. 库改完并进 `t11/drafts`，交 Gemini 按第 2 轮的决定（信笺、清样、错误在页脚、第 1 轮与第 2 轮的直接修）重画原型，出第 3 轮评审板。
+3. 定稿后把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
+4. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
+5. 实施计划（`implementation-planning`），应用、官方站两边分片。
