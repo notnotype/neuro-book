@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t01-site-shell-and-ia
-status: active
+status: done
 updated: 2026-12-09
 ---
 
@@ -140,6 +140,19 @@ S2、S4 实现与返修（2026-12-09）：各经一次 Sonnet 前端审查，审
 - 小说站体积：入口静态闭包 78.73 KB（测试口径，上限 90 KB），访客打开首页实际下载约 128 KB（20 个脚本；改动前最先加载的部分约 119 KB）；90 KB 这条线管哪一个数，待开发者定；
 - 原有问题：账号站 e2e `real/site` 的“新建问卷、出题……发布”改动前后都稳定失败（点发布后等不到确认框，截止日期没填进去），未查根因；离开阅读页时最后的阅读位置没存（记在 t02）。
 
-S2 在 Work 分支上进行；S4 在 `.worktree/w00062-t01-novels-shell`（分支 `feat/w00062-t01-novels-shell`，从 Work 分支开，做完合回）。
+S3、S5 完成与合入（2026-12-09）：S3 账号站资料页与 CSP（审查返修后），S5 收口；Work 分支两次并入 master 后重新验证，随后合入 master（`74a5ba796` 之后的合并提交）。验证结果：
+- 单测：`nb-site-shell` 加 `nb-site-web` 加 `nb-site-novels-web` 加 `nb-site-server` 全绿，`governance:check`、`docs:check` 无失败；
+- 账号站 e2e 75 条通过（`legal` 的 7 条旧版本号夹具改为读条款文本，见 `e2e/legal-version.ts`）；小说站 e2e 18 条通过；
+- 切页用 8 倍慢放逐帧：任一帧都没有两页同时可见，跳动只出在两页都近乎透明时，侧栏与顶栏始终稳定；只有视口高 500 像素时页脚会跳一下，接受；
+- `build:image --no-docker` 在干净克隆里通过；发版与部署未做，另行授权。
 
-按 `plan.md` 的切片实施：S0 开 Work 分支与 worktree、跑基线，S1 到 S5 每片派 Sonnet `coder`，S2、S4 合入前各一次前端审查。发版与部署另行授权。
+Spec 已按实现改：[`site.novels`](../../../../../docs/specs/site/novels.md) 输出 15 到 17 与验收 8，[`site.accounts`](../../../../../docs/specs/site/accounts.md) 输出 25、26 与验收 15、16，[`site.operations`](../../../../../docs/specs/site/operations.md) 输出 12 的 `img-src` 按站点分。
+
+已知限制与留给后面的事：
+- 账号站“邀请码、登录与安全、已授权应用”几节的行内列对齐与 1366 宽的表格边距、问卷编辑页标题在 390 宽的折行，没有改；
+- 存着 `http://` 头像地址时能保存但页面显示首字；头像图由访问者浏览器直接向对方主机请求，对方能看到访问者 IP（只有账号站放行）；
+- 头像菜单里没有“账号中心”入口（批准的菜单项里没有），账号中心现在只能从页脚进；
+- 手机上写作台的顶栏变成三行，t05 重做；
+- 小说站 90 KB 体积线管哪个数，待开发者定（入口静态闭包 78.73 KB，访客首页实际约 128 KB）；
+- 账号站 e2e `real/site` 的“新建问卷、出题……发布”改动前后都稳定失败，未查根因，可能是问卷发布的缺陷，另开 Task 查；
+- 切页动效的 8 倍慢放要用虚拟 `setTimeout`：Vue `Transition` 的兜底计时器不随 `Animation.setPlaybackRate` 变慢，直接放慢会截到错的帧。

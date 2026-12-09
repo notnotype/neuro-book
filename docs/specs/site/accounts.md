@@ -90,6 +90,8 @@ owners:
 22. **错误形状。** 失败的响应体是 `{"error":{"code":…,"fields":[…]?}}`，`code` 是下文失败表里的稳定值；`fields` 只在 `validation_failed` 时有，是不合规则的字段名的数组，字段名就是请求体里的键名；不带给人看的文字、堆栈与内部路径。请求体超过 16 KiB、不是 JSON 或不是对象时回 `validation_failed`，`fields` 为空数组。不需要参数的写接口（登出、结束会话、生成邀请码，以及 [`site.admin`](admin.md) 里的封禁、解封、结束全部会话、重置密码）请求体可以为空；给了请求体时必须是没有键的 JSON 对象，否则同样回 `validation_failed`、`fields` 为空数组。成功而没有内容可回的接口（登出、改密码、结束会话）回 `{}`。账号的所有响应都带 `Cache-Control: no-store`：回答随会话变化，不能被代理或浏览器缓存。
 23. **社交流程的落点。** 上游回调处理完后，浏览器被带回站点的一个页面。登录或注册成功到 `/`，关联成功到 `/account/security`（账号页的“登录与安全”）；发起时带了合格的 `continue` 的，登录或注册成功后到继续地址，回到那次授权请求，不到 `/`。没完成时带查询参数 `social_error=<码>`：登录意图回 `/login`，注册意图回 `/register`，关联意图回 `/account/security`；码是失败表里标“跳转参数”的五个，以及 `registration_code_invalid`、`invite_code_invalid`、`username_taken`、`email_taken`、`identity_taken`、`identity_exists`、`account_banned`。站点只显示它自己判出的码：回调地址里上游或旁人写进去的错误码一律显示为 `social_failed`；`error` 为空值时当作没带。
 24. **上游身份列表。** `me/identities` 的每项有 id、上游名、上游账号的名字与关联时间。上游账号的名字在注册或关联时记下，之后不随上游更新，只给本人看。列表按关联的先后排；解绑时 id 不是自己的上游身份（包括别人的、不存在的）回 `not_found`。
+25. **账号站外壳与切页。** 登录后的页面（账号中心 `/account/*`、管理 `/admin/*`）共用一个外壳：顶栏、满高侧栏与页脚在换页时保持不动，只有右侧内容切换，切页动效与 [`site.novels`](novels.md) 输出 17 相同。账号中心的侧栏有资料、登录与安全、登录设备、邀请码、已授权应用五节，管理有概览、问卷、用户、注册码、应用、审计等节；宽度不超过 960 像素时侧栏收窄，不超过 720 像素时变成顶部可横向滚动的标签。管理的表格页内容列比账号中心宽（至多 1112 像素，且比可用宽度少 32 像素），其余页内容列固定。登录页、注册页、条款复核页与法律页不带侧栏。
+26. **资料页与头像显示。** 资料页（`/account/profile`）可改显示名与头像地址。保存时头像地址须是 `http://` 或 `https://` 的绝对地址（`avatarUrl` 的 `WebUrl` 规则），其它写法回 `validation_failed`、`fields` 含 `avatarUrl`；页面只显示 `https://` 的头像，存着 `http://` 或别的写法的地址时，页面上显示显示名首字。输入框失焦或按回车之后才加载预览，输入过程中不发图片请求；预览与头像菜单都带 `referrerpolicy="no-referrer"`。已知限制：浏览器会向头像地址的主机发出请求，对方能看到访问者的 IP；所以只有账号站放行 `https:` 图片来源（[`site.operations`](operations.md) 输出 12），小说站只显示首字。
 
 ## 状态与转换
 
@@ -162,6 +164,9 @@ owners:
 13. 浏览器 A 发起社交登录，把上游给的回调地址拿到浏览器 B（另一份 Cookie）打开：跳回带 `social_state_invalid`，B 没有会话；注册意图时不扣码，关联意图时不关联。
 14. 同一个上游身份，一个账号的关联与另一个人的社交注册并发回调：至多一边成功；注册输了的不建账号、不扣码，跳回带 `identity_taken`。
 
+15. 账号中心与管理的所有页面：切页前后顶栏、侧栏与页脚是同一批元素；旧页与新页在任一采样时刻不同时可见；旧页淡出期间点击旧页上的链接不触发导航；320 到 1440 像素宽的视口下页面不出现横向滚动，管理的表格页在 1366 与 1400 像素宽下表格不被裁切。
+16. 资料页：头像地址填相对路径保存被拒；填合格的 `https://` 地址后失焦才发出一次图片请求，输入过程中没有；保存后的头像在顶栏与头像菜单上显示，图片加载失败或地址是 `http://` 时显示首字。
+
 Smoke：合同测试包里账号的注册、登录、问身份用例；社交注册经仿真上游走完一次。
 
 ## 实现合同
@@ -177,5 +182,5 @@ Smoke：合同测试包里账号的注册、登录、问身份用例；社交注
 
 - 批准依据：[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0060](../../adr/0060-official-site-identity-on-better-auth.md)、[ADR 0063](../../adr/0063-official-site-identity-own-routes-library-sessions.md)
 - 实现入口：[`packages/nb-site-identity/src/index.ts`](../../../packages/nb-site-identity/src/index.ts)
-- 合同测试：[`accounts.test.ts`](../../../packages/nb-site-contract-tests/src/accounts.test.ts)、[`accounts-register.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-register.test.ts)、[`accounts-me.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-me.test.ts)、[`accounts-limits.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-limits.test.ts)、[`accounts-social.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-social.test.ts)、[`accounts-identities.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-identities.test.ts)
+- 合同测试：[`accounts.test.ts`](../../../packages/nb-site-contract-tests/src/accounts.test.ts)、[`accounts-register.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-register.test.ts)、[`accounts-me.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-me.test.ts)、[`accounts-limits.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-limits.test.ts)、[`accounts-social.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-social.test.ts)、[`accounts-identities.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-identities.test.ts)、[`packages/nb-site-web/e2e/account.e2e.ts`](../../../packages/nb-site-web/e2e/account.e2e.ts)、[`packages/nb-site-web/e2e/transition.e2e.ts`](../../../packages/nb-site-web/e2e/transition.e2e.ts)、[`packages/nb-site-web/src/pages/account/AccountPage.dom.test.ts`](../../../packages/nb-site-web/src/pages/account/AccountPage.dom.test.ts)、[`packages/nb-site-web/src/pages/SiteShell.dom.test.ts`](../../../packages/nb-site-web/src/pages/SiteShell.dom.test.ts)
 - Smoke：[`accounts-register.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-register.test.ts)、[`accounts.test.ts`](../../../packages/nb-site-contract-tests/src/accounts.test.ts)、[`accounts-social.test.ts`](../../../packages/nb-site-contract-tests/src/accounts-social.test.ts)
