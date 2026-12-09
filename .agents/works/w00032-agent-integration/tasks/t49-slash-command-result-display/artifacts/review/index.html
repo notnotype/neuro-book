@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：插进对话的消息长什么样</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1440px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand figure { margin: 0 0 12px; }
+.cand figcaption { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.cand img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.links { font-size: 14px; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+.badge { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 999px; font-size: 13px; font-weight: 600; vertical-align: 2px; }
+.badge--open { background: #fff4d6; color: #7a5200; }
+.badge--done { background: #e5f2e6; color: #2f6b33; }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：插进对话的消息长什么样</h1>
+
+<section data-nbdev-question="r1-look" data-nbdev-type="single" data-nbdev-recommend="card">
+  <h2><span class="badge badge--open" data-nbdev-skip>待定</span>插进对话的消息用哪种画法？</h2>
+  <p class="rec"><strong>推荐 B：命令的结果、后台任务的回执是你要读的东西，三行以内直接全显，不用再点一次；淡框、不铺发言的底色、没有头像和操作栏，一眼看得出不是谁说的话，注意力上比回复轻、比“过程”重。长的露三行、底部渐隐，点“展开”看全文。</strong></p>
+  <div class="cands" style="--n: 2">
+    <div class="cand" data-nbdev-option="line" data-nbdev-label="A 信息条目一行">
+      <h3>A 信息条目一行</h3>
+      <figure><figcaption>两轮之间：命令写的笔记（模型看得到）、字数统计（仅你可见）</figcaption><img src="r1/line-between.webp" alt="上一轮回复下面两行淡色小字：笔记 第五章表铺地址改为北街 12 号；字数统计 仅你可见 全书 12.4 万字"></figure>
+      <figure><figcaption>运行中进来的回执把一轮拆成两组</figcaption><img src="r1/line-split.webp" alt="过程 12 次操作 一组，下面一行后台任务核对年表，再下面接着的一组过程与回复"></figure>
+      <figure><figcaption>连着三条，长的点开</figcaption><img src="r1/line-several-open.webp" alt="三行，其中字数统计点开后挂一条细竖线展开表格"></figure>
+      <figure><figcaption>空对话里只有它</figcaption><img src="r1/line-empty.webp" alt="空对话里一行字数统计"></figure>
+      <p>与现在的系统提醒同一种零件，只是常显、字大一档；正文只露首行，看全文要点开。</p>
+      <p class="links" data-nbdev-skip>Lab：<a href="http://127.0.0.1:4317/lab?c=InsertedConversationDraft&amp;s=r1-line-between" target="_blank">两轮之间</a>、<a href="http://127.0.0.1:4317/lab?c=InsertedConversationDraft&amp;s=r1-line-split" target="_blank">拆组</a>、<a href="http://127.0.0.1:4317/lab?c=InsertedConversationDraft&amp;s=r1-line-several" target="_blank">连着三条</a>、<a href="http://127.0.0.1:4317/lab?c=InsertedConversationDraft&amp;s=r1-line-english" target="_blank">英文</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="card" data-nbdev-label="B 轻量卡片">
+      <h3>B 轻量卡片</h3>
+      <figure><figcaption>两轮之间：命令写的笔记（模型看得到）、字数统计（仅你可见）</figcaption><img src="r1/card-between.webp" alt="上一轮下面两张淡框卡片：笔记一行全显；字数统计露三行、底部渐隐、带展开"></figure>
+      <figure><figcaption>运行中进来的回执把一轮拆成两组</figcaption><img src="r1/card-split.webp" alt="过程 12 次操作 一组，下面一张后台任务核对年表卡片，再下面接着的一组过程与回复"></figure>
+      <figure><figcaption>连着三条，长的展开</figcaption><img src="r1/card-several-open.webp" alt="三张卡片，字数统计展开显示表格与收起；空正文的只有卡头"></figure>
+      <figure><figcaption>空对话里只有它</figcaption><img src="r1/card-empty.webp" alt="空对话里一张字数统计卡片"></figure>
+      <p>与头像左缘对齐、不随气泡缩进；连着几条间距收紧成一组；正文为空时只有卡头。</p>
+      <p class="links" data-nbdev-skip>Lab：<a href="http://127.0.0.1:4317/lab?c=InsertedConversationDraft&amp;s=r1-card-between" target="_blank">两轮之间</a>、<a href="http://127.0.0.1:4317/lab?c=InsertedConversationDraft&amp;s=r1-card-split" target="_blank">拆组</a>、<a href="http://127.0.0.1:4317/lab?c=InsertedConversationDraft&amp;s=r1-card-several" target="_blank">连着三条</a>、<a href="http://127.0.0.1:4317/lab?c=InsertedConversationDraft&amp;s=r1-card-english" target="_blank">英文</a></p>
+    </div>
+  </div>
+  <p>两种都在模型看不到的那条标题后挂“仅你可见”（图标加文字）。设计顾问（Gemini）也推荐 B；它提的左侧色条与 400 毫秒高亮边没有采用：前者是设计语言禁止的贴色条，后者时长要走动效令牌，实现时出现改用淡入。</p>
+</section>
+
+<section data-nbdev-question="r1-split" data-nbdev-type="single" data-nbdev-recommend="as-drawn">
+  <h2><span class="badge badge--open" data-nbdev-skip>待定</span>一轮被拆开时，后一组怎么接？</h2>
+  <p class="rec"><strong>推荐照图：后一组重新出一次助手的角色行（名字、模型、时间与操作），各自的“过程”摘要与统计行分开算，读的人知道这是同一个助手接着干，也能对后一组单独复制、重试。</strong></p>
+  <div class="cands" style="--n: 1">
+    <div class="cand">
+      <img src="r1/card-split.webp" alt="拆开的一轮：前一组过程 12 次操作与改动统计，回执卡片，后一组助手角色行、过程 2 次操作、回复与统计">
+    </div>
+  </div>
+  <div class="cands" style="--n: 2">
+    <div class="cand" data-nbdev-option="as-drawn" data-nbdev-label="照图：后一组重出角色行"><h3>照图</h3><p>后一组重出角色行，统计各算各的。</p></div>
+    <div class="cand" data-nbdev-option="no-role-row" data-nbdev-label="后一组不重出角色行"><h3>后一组不重出角色行</h3><p>后一组直接从“过程”摘要接着往下，看上去更像同一轮；复制、重试只在最后一组。</p></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="badge badge--done" data-nbdev-skip>已定</span>规则（开发者 2026-12-09 在会话里定）</h2>
+  <ol class="decided">
+    <li>任何扩展事件按它的声明决定显不显示；命令写的、扩展别处写的同一规则。</li>
+    <li>显示信息在写入时盖进日志，插件卸载、换 Profile 之后照样显示。</li>
+    <li>看界面能反推出发给模型的消息列表：模型看得到的默认显示（声明可隐藏，例如每轮的提醒）；看不到的声明了就显示，并标出来。</li>
+    <li>插在一轮中间的消息在那个位置把这一轮拆成两组；按日志顺序排。</li>
+    <li>后台任务的回执、别的插件以宿主身份发的提醒按同一规则可见。</li>
+  </ol>
+  <p>现状对照：<a href="r1/current.webp" target="_blank">现在的对话视图</a>（系统提醒收在“过程”里，两轮之间只有“上下文已压缩”的分隔线）。</p>
+</section>
+</main>
+</body>
+</html>

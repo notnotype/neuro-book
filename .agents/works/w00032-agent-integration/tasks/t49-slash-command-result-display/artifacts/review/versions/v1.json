@@ -1,0 +1,77 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00032-agent-integration",
+    "taskId": "t49-slash-command-result-display",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：插进对话的消息长什么样",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f93d3065bff81c0b0d2e9806e66bf16fd9b56082483097708d55f5ab459dd89c",
+    "files": [
+        "index.html",
+        "r1/card-between.webp",
+        "r1/card-empty.webp",
+        "r1/card-several-open.webp",
+        "r1/card-split.webp",
+        "r1/current.webp",
+        "r1/line-between.webp",
+        "r1/line-empty.webp",
+        "r1/line-several-open.webp",
+        "r1/line-split.webp"
+    ],
+    "questions": [
+        {
+            "id": "r1-look",
+            "type": "single",
+            "label": "插进对话的消息用哪种画法？",
+            "options": [
+                {
+                    "value": "line",
+                    "label": "A 信息条目一行"
+                },
+                {
+                    "value": "card",
+                    "label": "B 轻量卡片"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "card"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-split",
+            "type": "single",
+            "label": "一轮被拆开时，后一组怎么接？",
+            "options": [
+                {
+                    "value": "as-drawn",
+                    "label": "照图：后一组重出角色行"
+                },
+                {
+                    "value": "no-role-row",
+                    "label": "后一组不重出角色行"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "as-drawn"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-09T08:17:47.851Z"
+}
