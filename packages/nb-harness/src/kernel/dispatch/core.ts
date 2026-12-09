@@ -450,7 +450,7 @@ export class SessionCore {
         const slash = event.type.lastIndexOf("/");
         const extension = event.type.slice(0, slash);
         const name = event.type.slice(slash + 1);
-        let text: string | null;
+        let text: unknown;
         if (event.kind === "conv") {
             text = modelTextOf(renderSources(this.assembly, ({extension: owner, event: rendered, error}) => report({
                 code: "render-threw",
@@ -460,14 +460,15 @@ export class SessionCore {
                 message: `render of ${rendered.type} in ${owner} threw; the default text is used`,
                 cause: error,
             })), event);
-            if (text === null) return undefined;
+            // render 交回 null 或空串时模型看不到这条（format.ts 不出块），界面也不显示。
+            if (text === null || text === "") return undefined;
         } else {
-            const raw = (event.data as {text?: unknown} | null)?.text;
-            if (typeof raw !== "string") {
-                report({code: "display-text-missing", extension, entry: "host", subject: name, params: {event: name}, message: `${event.type} is displayed but its data has no string text; it is written without display`, hint: "put the text to show in data.text, or drop display from the event declaration"});
-                return undefined;
-            }
-            text = raw;
+            text = (event.data as {text?: unknown} | null)?.text;
+        }
+        // 绕过类型的 render 可能交回数字、对象或 Promise；不当成文字写进日志（extensions.md 输出 40）。
+        if (typeof text !== "string") {
+            report({code: "display-text-missing", extension, entry: "host", subject: name, params: {event: name}, message: `${event.type} is displayed but its text is not a string; it is written without display`, hint: event.kind === "conv" ? "make render return a string or null" : "put the text to show in data.text, or drop display from the event declaration"});
+            return undefined;
         }
         // 内核不知道插件的显示名，没写标题时用扩展 id 的最后一段加事件名。
         const label = declared.label ?? `${extension.slice(extension.lastIndexOf(".") + 1)} · ${name}`;

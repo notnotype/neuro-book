@@ -176,6 +176,10 @@ export async function mapEventContent(event: LogEvent, map: ContentMap): Promise
     };
     const mapper = Object.hasOwn(CONTENT_FIELDS, event.type) ? CONTENT_FIELDS[event.type as KernelEventName] : undefined;
     if (mapper === null) return event;
-    if (mapper === undefined) return {...event, data: await full.data(event.data as JsonValue, {type: event.type, field: "data"})};
+    if (mapper === undefined) {
+        // 扩展事件的显示文字是 `data` 内容的另一份写法（render 改写过的，或包成提醒的 JSON），同样要过滤（session.md 输出 32）。
+        const display = event.display?.text === undefined ? {} : {display: {...event.display, text: await full.text(event.display.text, {type: event.type, field: "display.text"})}};
+        return {...event, data: await full.data(event.data as JsonValue, {type: event.type, field: "data"}), ...display};
+    }
     return {...event, data: (await mapper(event.data as Record<string, unknown>, full, event.type)) as JsonValue};
 }

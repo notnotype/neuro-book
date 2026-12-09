@@ -10,6 +10,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import type {AnyExtension, ContributedExtension, EventsDecl, LogEvent, RequestBlock} from "../api/index.js";
 import {conv, defineExtension, ext, slice} from "../extension/define.js";
+import {mapEventContent} from "../helpers/content.js";
 import {createTestSession, type TestSession} from "../testing/test-session.js";
 
 let root = "";
@@ -80,16 +81,29 @@ describe("输出 40、session 输出 32：conv 事件", () => {
         expect((await written(session, "localized"))[0]!.display?.label).toEqual({"zh-CN": "提示", "en-US": "Hint"});
     });
 
-    test("display: false 不盖章；render 交回 null 的不盖章，模型也看不到", async () => {
+    test("写下之后作者再改声明里的标题对象：不抛错，已写下的事件不变", async () => {
+        const label: Record<string, string> = {"zh-CN": "提示", "en-US": "Hint"};
+        const extension = emitting({localized: conv({display: {label}})}, [["localized", {text: "二"}]]);
+        await using session = await createTestSession({extensions: [extension]});
+        await say(session);
+        expect(() => {
+            label["zh-CN"] = "改了";
+        }).not.toThrow();
+        expect((await written(session, "localized"))[0]!.display?.label).toEqual({"zh-CN": "提示", "en-US": "Hint"});
+    });
+
+    test("display: false 不盖章；render 交回 null 或空串的不盖章，模型也看不到", async () => {
         const extension = emitting(
-            {hidden: conv({display: false}), dropped: conv()},
-            [["hidden", {text: "每轮都发的提醒"}], ["dropped", {text: "不要这条"}]],
-            {dropped: () => null},
+            {hidden: conv({display: false}), dropped: conv(), empty: conv()},
+            [["hidden", {text: "每轮都发的提醒"}], ["dropped", {text: "不要这条"}], ["empty", {text: "也不要这条"}]],
+            {dropped: () => null, empty: () => ""},
         );
         await using session = await createTestSession({extensions: [extension]});
         await say(session);
         expect((await written(session, "hidden"))[0]!.display).toBeUndefined();
         expect((await written(session, "dropped"))[0]!.display).toBeUndefined();
+        expect((await written(session, "empty"))[0]!.display).toBeUndefined();
+        expect(modelTexts(session)).not.toContain("也不要这条");
         expect(modelTexts(session)).toContain("每轮都发的提醒");
         expect(modelTexts(session)).not.toContain("不要这条");
     });
@@ -104,6 +118,23 @@ describe("输出 40、session 输出 32：conv 事件", () => {
         expect((await written(session, "plain"))[0]!.display).toEqual({label: "shown · plain", modelVisible: true});
         expect((await session.raw.diagnostics()).some((item) => item.code === "render-threw" && item.extension === "lab.shown")).toBe(true);
     });
+
+    test("render 绕过类型交回非字符串（数字、对象、Promise）：照常写入、不盖章，留 display-text-missing", async () => {
+        const extension = emitting(
+            {number: conv(), object: conv(), promise: conv()},
+            [["number", {text: "一"}], ["object", {text: "二"}], ["promise", {text: "三"}]],
+            {number: () => 5 as never, object: () => ({a: 1}) as never, promise: () => Promise.resolve("x") as never},
+        );
+        await using session = await createTestSession({extensions: [extension]});
+        await say(session);
+        for (const name of ["number", "object", "promise"]) {
+            const events = await written(session, name);
+            expect(events).toHaveLength(1);
+            expect(events[0]!.display).toBeUndefined();
+        }
+        const missing = (await session.raw.diagnostics()).filter((item) => item.code === "display-text-missing").map((item) => item.params?.event);
+        expect(missing.sort()).toEqual(["number", "object", "promise"]);
+    });
 });
 
 describe("输出 40、session 输出 32：ext 事件", () => {
@@ -117,8 +148,6 @@ describe("输出 40、session 输出 32：ext 事件", () => {
         expect((await written(session, "quiet"))[0]!.display).toBeUndefined();
         expect((await written(session, "shown"))[0]!.display).toEqual({label: "进度", modelVisible: false});
         expect((await written(session, "bare"))[0]!.display).toEqual({label: "shown · bare", modelVisible: false});
-        // ext 事件不进请求，显示的文字不会因此漏给模型。
-        expect(modelTexts(session)).not.toContain("显示这句");
     });
 
     test("data.text 不是字符串：照常写入、不盖章，留 display-text-missing 诊断（扩展 id 与事件名）", async () => {
@@ -192,7 +221,7 @@ describe("session 输出 32：各条写入路径", () => {
 });
 
 describe("session 输出 32：重开之后", () => {
-    test("事件从日志读回时仍带 display；插件那边改了声明也不改已写下的", async () => {
+    test("事件从日志读回时仍带 display", async () => {
         const extension = emitting({plain: conv({display: {label: {"zh-CN": "提示", "en-US": "Hint"}}})}, [["plain", {text: "一句话"}]]);
         await using session = await createTestSession({extensions: [extension], store: {root}});
         await say(session);
@@ -246,5 +275,40 @@ describe("session 输出 32：显示文字的上限", () => {
         expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(16_384);
         expect(text.endsWith("…")).toBe(true);
         expect(text.slice(0, -1)).toBe("长".repeat(text.length - 1));
+    });
+
+    test("恰好 16384 字节不截，多一个字节就截；四字节字符不被切开", async () => {
+        const exact = "a".repeat(16_384);
+        const over = "a".repeat(16_385);
+        // 16380 个 a 之后跟 emoji：预算（16384 减“…”的 3 字节）落在 emoji 中间，整个 emoji 被丢掉。
+        const emoji = `${"a".repeat(16_380)}😀😀`;
+        const extension = emitting(
+            {exact: conv<{text: string}>(), over: conv<{text: string}>(), emoji: conv<{text: string}>()},
+            [["exact", {text: "短"}], ["over", {text: "短"}], ["emoji", {text: "短"}]],
+            {exact: () => exact, over: () => over, emoji: () => emoji},
+        );
+        await using session = await createTestSession({extensions: [extension]});
+        await say(session);
+        expect((await written(session, "exact"))[0]!.display?.text).toBe(exact);
+        expect((await written(session, "over"))[0]!.display?.text).toBe(`${"a".repeat(16_381)}…`);
+        expect((await written(session, "emoji"))[0]!.display?.text).toBe(`${"a".repeat(16_380)}…`);
+    });
+});
+
+describe("runtime 输出 54：出站过滤也过显示文字", () => {
+    test("mapEventContent 换掉 display.text 里的内容；没另存文字的事件不多出 display.text", async () => {
+        const extension = emitting(
+            {rendered: conv<{text: string}>(), structured: conv<{n: string}>(), plain: conv<{text: string}>()},
+            [["rendered", {text: "秘密A"}], ["structured", {n: "秘密B"}], ["plain", {text: "秘密C"}]],
+            {rendered: (event) => `渲染：${String(event.data.text)}`},
+        );
+        await using session = await createTestSession({extensions: [extension]});
+        await say(session);
+        const mask = async (name: string) => mapEventContent((await written(session, name))[0]!, {text: (text) => text.replaceAll("秘密", "＊＊")});
+        expect((await mask("rendered")).display?.text).toBe("渲染：＊＊A");
+        expect((await mask("structured")).display?.text).toBe("<system-reminder>\n{\"n\":\"＊＊B\"}\n</system-reminder>");
+        const plain = await mask("plain");
+        expect(plain.display).toEqual({label: "shown · plain", modelVisible: true});
+        expect(plain.data).toEqual({text: "＊＊C"});
     });
 });

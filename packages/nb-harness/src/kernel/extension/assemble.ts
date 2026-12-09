@@ -326,7 +326,9 @@ export function assemble(profile: AnyProfile, contributed: readonly ContributedE
             const shown = spec.kind === "conv" ? display !== false : typeof display === "object" && display !== null;
             if (!shown) continue;
             const label = typeof display === "object" && display !== null ? (display as {label?: unknown}).label : undefined;
-            eventDisplays.set(`${id}/${name}`, {label: label === undefined || labelProblem(label) !== null ? undefined : label as DisplayLabel});
+            // 语言映射拷一份：标题随事件写下、dev 下随事件冻结，不能冻到作者自己的对象上，作者之后改它也不能改到已写下的事件。
+            const valid = label === undefined || labelProblem(label) !== null ? undefined : label as DisplayLabel;
+            eventDisplays.set(`${id}/${name}`, {label: typeof valid === "object" ? {...valid} : valid});
         }
     }
     return {ok: true, assembly: {profile, order, reducers: order.map((item) => reducerOf(item.definition)), hash, manifest, warnings: [...order.flatMap(warningsOf), ...slotCollisions(order), ...displayWarnings], eventVersions, eventDisplays}};
