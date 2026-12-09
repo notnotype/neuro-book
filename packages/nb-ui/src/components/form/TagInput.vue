@@ -100,12 +100,15 @@ const activeId = ref<string | null>(null);
 const composing = ref(false);
 
 const hasSuggestions = computed(() => props.suggestions.length > 0 && !props.readonly && !props.disabled);
-/** 候选：去空白、去重，已经加了的不列，按包含打的字（不分大小写）过滤，顺序照宿主给的。项的 id 就是文字。 */
-const groups = computed((): SuggestionMenuGroup[] => {
+/** 还能加的候选：去空白、去重，已经加了的不列，顺序照宿主给的。都加完了末尾的箭头就不显示，不留一个点了没反应的按钮。 */
+const remaining = computed(() => {
     const taken = new Set(items.value);
+    return [...new Set(props.suggestions.map((value) => value.trim()))].filter((value) => value !== "" && !taken.has(value));
+});
+/** 列表里的候选：还能加的里面按包含打的字（不分大小写）过滤。项的 id 就是文字。 */
+const groups = computed((): SuggestionMenuGroup[] => {
     const needle = query.value.trim().toLocaleLowerCase();
-    const candidates = [...new Set(props.suggestions.map((value) => value.trim()))]
-        .filter((value) => value !== "" && !taken.has(value) && (needle === "" || value.toLocaleLowerCase().includes(needle)));
+    const candidates = remaining.value.filter((value) => needle === "" || value.toLocaleLowerCase().includes(needle));
     return [{id: "suggestions", items: candidates.map((value) => ({id: value, label: value}))}];
 });
 const choosable = computed(() => suggestionMenuOptions(groups.value));
@@ -271,7 +274,7 @@ const splitAttrs = computed(() => {
         />
         <!-- 不进 Tab 顺序：键盘用下键打开，同 `SearchSelect` 的箭头。 -->
         <span
-            v-if="hasSuggestions"
+            v-if="hasSuggestions && remaining.length > 0"
             class="ml-auto inline-flex shrink-0 cursor-pointer items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)]"
             :class="toggleClass"
             aria-hidden="true"
