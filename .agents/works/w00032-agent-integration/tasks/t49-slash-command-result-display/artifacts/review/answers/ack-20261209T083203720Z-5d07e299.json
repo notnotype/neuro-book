@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00032-agent-integration",
+    "taskId": "t49-slash-command-result-display",
+    "artifactId": "review",
+    "ackId": "20261209T083203720Z-5d07e299",
+    "answers": [
+        "20261209T083135429Z-d84e7dcf"
+    ],
+    "through": "20261209T083135429Z-d84e7dcf",
+    "included": [
+        ".agents/works/w00032-agent-integration/tasks/t49-slash-command-result-display/README.md"
+    ],
+    "ackedAt": "2026-12-09T08:32:03.720Z"
+}
