@@ -202,6 +202,58 @@ describe("后台任务的行：结束、归属与大小（jobs.md 输出 20）",
     });
 });
 
+describe("后台任务的行：提问与等你处理（jobs.md 输出 20）", () => {
+    test("提问是文字引用的参数，很长时同样按编码后的大小裁短：这一行照样列出，提问末尾加省略号", async () => {
+        const {parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {agents: {added: [MAIN_PROFILE], removed: []}}}});
+        const question = `要几章？${"长".repeat(1000)}`;
+        endpoint.scriptFor("按大纲起草", {tool: "ask", args: {questions: [{question, options: [{label: "三章"}, {label: "五章"}]}]}}, "按三章写完了。");
+        await turn(parent, "派", [{tool: "agent_spawn", args: {profile: MAIN_PROFILE, prompt: "按大纲起草", async: true}}, "好"]);
+        const group = await waitGroup(tasks, parent.id, "任务停在提问上", (next) => next.rows.some((row) => typeof row.message === "object" && row.message !== null && (row.message as {key?: string}).key === "tasks.asking"));
+        const message = group.rows.find((row) => row.kind === "nbook.agent.agent")!.message as {params: {question: string}};
+        expect(message.params.question.startsWith("要几章？长")).toBe(true);
+        expect(message.params.question.endsWith("…")).toBe(true);
+        expect(Buffer.byteLength(JSON.stringify(message.params.question), "utf8")).toBeLessThanOrEqual(900);
+    });
+
+    test("后台子代理在等你回答（questions 是 user）时，任务那一行是等你处理，进展写“等你回答”", async () => {
+        const {parent, client, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {agents: {added: [MAIN_PROFILE], removed: []}}}});
+        endpoint.scriptFor("问用户几章", {tool: "ask", args: {questions: [{question: "要几章？", options: [{label: "三章"}, {label: "五章"}]}]}}, "好");
+        await turn(parent, "派", [{tool: "agent_spawn", args: {profile: MAIN_PROFILE, prompt: "问用户几章", async: true, questions: "user"}}, "好"]);
+        const group = await waitGroup(tasks, parent.id, "任务那一行等你回答", (next) => next.rows.some((row) => row.kind === "nbook.agent.agent" && row.state === "waiting"));
+        const child = ok(await client.tree({sessionId: parent.id}))[0]!;
+        expect(group.waiting).toBe(true);
+        expect(group.rows.find((row) => row.kind === "nbook.agent.agent")).toMatchObject({state: "waiting", message: agentText("tasks.question"), foreground: false, open: {command: FOCUS, args: {sessionId: child.id}}});
+    });
+
+    test("根会话自己调要批准的工具：组头是等你处理，进展写“等你批准”", async () => {
+        const {parent, tasks} = await open();
+        endpoint.script({tool: "write", args: {path: "user://a.md", content: "x"}});
+        const sent = await parent.send({commandId: cid(), input: {text: "写文件"}});
+        if (!sent.ok) throw new Error(JSON.stringify(sent));
+        const group = await waitGroup(tasks, parent.id, "组头等你批准", (next) => next.head?.state === "waiting");
+        expect(group.head).toMatchObject({message: agentText("tasks.approval"), stoppable: true});
+        expect(group.waiting).toBe(true);
+        expect((await parent.abort({commandId: cid()})).ok).toBe(true);
+    });
+
+    test("有归属的会话树里派出的子会话在跑时不出“子会话”行（没有任务跟着它的这次运行；对照没有归属时出行，见子会话那一条）", async () => {
+        const {w, client, tasks} = await open();
+        const created = await w.service.create({profile: MAIN_PROFILE, owner: {id: "bot-1"}});
+        if (!created.ok) throw new Error(created.code);
+        const bot = created.value;
+        endpoint.scriptFor("查清末邮政", "查到了。");
+        await turn(bot, "派", [adhoc("查清末邮政"), "好"]);
+        const child = ok(await client.tree({sessionId: bot.id}))[0]!.id;
+        const request = endpoint.holdFor("查清末邮政");
+        const sent = await w.service.session(child).send({commandId: cid(), input: {text: "再查一下邮票"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await request.arrived;
+        expect((await w.service.session(child).snapshot()).status.state).toBe("running");
+        expect(ok(await tasks.rows(ALL)).groups).toEqual([]);
+        request.release();
+    });
+});
+
 describe("行的大小（background-tasks.md 输出 19）", () => {
     test("命令的最后一行很长、满是控制字符：这一行照样列出、可停、算进后台件数，进展去掉控制字符", async () => {
         const {parent, tasks} = await open({"nbook.agent/profileSettings": {[MAIN_PROFILE]: {approvalMode: "yolo"}}});
