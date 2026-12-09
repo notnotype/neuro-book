@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t06-uri-install
-status: active
+status: done
 updated: 2026-12-09
 ---
 
@@ -13,9 +13,11 @@ updated: 2026-12-09
 
 开发者 2026-12-09 定（Work README 第 22 条）：scheme `nbook://`；`install?source=<来源写法>` 与 `market/add?url=<地址>` 两种；都先打开插件页、弹确认框，确认才执行。
 
-合同：待写。新增 URI 的行为落在 `runtime.plugin-sources`、`runtime.plugin-marketplace` 与 `runtime.desktop-shell`（协议注册、转交给运行中的壳）。
+合同：`runtime.plugin-sources` 输出 22 到 24 与场景 12、`runtime.plugin-marketplace` 输出 17 与场景 10、`runtime.desktop-shell` 输出 37 到 40 与场景 23、24、`runtime.browser-host` 输出 11 的 `onLink` 与场景 19（2026-12-09 均已晋升）。
 
 ## 当前状态
+
+2026-12-09 完成：合入 master（251ca1f5d），Spec 晋升（2a42528e1；晋升前逐条核对见本地报告 `.local/agent/works/w00038-plugin-distribution/tasks/t06-uri-install/reports/promotion-check.md`，对不上的都按实现改了 Spec，3caf11adb）。合入前验证（并入最新 master 后）：typecheck 通过；`test:affected` 6 条失败都查过，插件页两条与消息目录一条单独重跑通过（负载），遥测向导与开发监视两条在 master 上同样失败（原有）；e2e `plugin-links`、`plugins`、`plugin-marketplace`、`plugin-sources` 25 条全过。没验的 Windows 项与装机复验记在 Work README 的“后续”。下面是过程记录。
 
 2026-12-09 经 nbdev 新建，尚未开工。调研见 [`evidences/uri-scheme-research.md`](evidences/uri-scheme-research.md)，要点：
 - Electrobun 只在 macOS 支持 `app.urlSchemes`（`open-url` 事件）；Windows、Linux 没有，上游 issue #465 未关。Windows 要自己写 `HKCU\Software\Classes\nbook`（用户级、不要管理员），`shell\open\command` 为 `"launcher.exe" "%1"`。
@@ -51,4 +53,4 @@ updated: 2026-12-09
 
 ## 下一步
 
-1. 合入 master（先问开发者），同时把 plugin-sources 证据里 `backend/sources/spec.ts` 的链接改成 `plugin-platform/shared/source-spec.ts`，再晋升 Spec。
+无。
