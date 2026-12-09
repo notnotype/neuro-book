@@ -20,7 +20,7 @@ import type {
 } from "@notnotype/nb-ui/components";
 import {h} from "vue";
 
-import {Input as NbInput} from "@notnotype/nb-ui/components";
+import {Button as NbButton, Input as NbInput} from "@notnotype/nb-ui/components";
 
 import type {LabFixture} from "../define";
 import {defineSubjectFixture} from "../subject-fixture";
@@ -210,13 +210,17 @@ export const formFixtures: LabFixture[] = [
     defineSubjectFixture<typeof Field>({
         component: "Field",
         class: "w-full max-w-[360px]",
-        slotPresets: {default: () => h(NbInput, {modelValue: "长夜行", placeholder: "书名"})},
+        slotPresets: {
+            default: () => h(NbInput, {modelValue: "长夜行", placeholder: "书名"}),
+            "label-extra": () => h(NbButton, {size: "sm", variant: "ghost", iconClass: "i-lucide-plus"}, () => "添加"),
+        },
         scenes: [
             {id: "default", label: "标签与说明", input: {props: {label: "书名", description: "显示在书架与标题栏", required: true}, slots: {default: true}}},
             {id: "error", label: "错误", input: {props: {label: "作品目录", description: "作品文件放在这里", error: "目录不存在或没有写入权限"}, slots: {default: true}}},
             // 没有说明的一对：控件是最后一个子元素，出错与否要量出同样的版面（`e2e/lab-nb-ui.e2e.ts`）。
             {id: "plain", label: "只有标签", input: {props: {label: "书名"}, slots: {default: true}}},
             {id: "plain-error", label: "只有标签、出错", input: {props: {label: "书名", error: "已有同名的书"}, slots: {default: true}}},
+            {id: "label-extra", label: "标签行右侧一个操作", input: {props: {label: "别名"}, slots: {default: true, "label-extra": true}}},
         ],
         subject: nbUiSubject("Field"),
     }),
