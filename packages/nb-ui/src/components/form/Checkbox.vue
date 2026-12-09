@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type {LabelHTMLAttributes} from "vue";
-import {computed, inject, nextTick, ref} from "vue";
+import {computed, inject, nextTick, ref, useSlots} from "vue";
 import {NB_CHOICE_GROUP_INVALID_KEY, useFieldContext} from "./field-context";
 
 /**
@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
     indeterminate?: boolean;
     label?: string;
     description?: string;
+    /** 只画方框（没有 label、description 与默认插槽）时给原生框的可访问名称；放在 Field 里时名字来自字段标签，不用给。 */
+    ariaLabel?: string;
     id?: string;
     name?: string;
     disabled?: boolean;
@@ -31,6 +33,7 @@ const props = withDefaults(defineProps<{
     indeterminate: false,
     label: "",
     description: "",
+    ariaLabel: undefined,
     id: "",
     name: "",
     disabled: false,
@@ -54,7 +57,11 @@ const internal = ref(false);
 const current = computed(() => props.modelValue ?? internal.value);
 const isIndeterminate = computed(() => props.indeterminate || current.value === "indeterminate");
 const isChecked = computed(() => current.value === true && !isIndeterminate.value);
-const displayLabel = computed(() => props.label || (isChecked.value ? "true" : "false"));
+const slots = useSlots();
+/** 没有文字时只画方框：不留文字列，方框也不按文字行高下移。插槽有没有不是响应式的，每次渲染现取，不放进 computed。 */
+function hasText(): boolean {
+    return Boolean(props.label || props.description || slots.default);
+}
 
 /** 原生复选框没有只读：拦下点击（空格也经点击），值与勾选都不变。 */
 function handleClick(event: MouseEvent): void {
@@ -88,6 +95,7 @@ function handleChange(event: Event): void {
             :disabled="props.disabled"
             :required="props.required || field?.required.value"
             :aria-checked="isIndeterminate ? 'mixed' : (isChecked ? 'true' : 'false')"
+            :aria-label="props.ariaLabel"
             :aria-describedby="field?.ariaDescribedby.value"
             :aria-invalid="isInvalid || undefined"
             :aria-readonly="props.readonly || undefined"
@@ -98,8 +106,9 @@ function handleChange(event: Event): void {
         >
         <!-- 上外边距让方框落在标签第一行的竖直中线上（1lh 是继承来的行高）；行高比方框矮时是负的，方框上下各探出一点，照样居中。方框要与 input 同级，peer-focus-visible 才画得出焦点环。 -->
         <span
-            class="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border transition-[background-color,border-color,color,box-shadow,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:group-active:scale-[0.92] mt-[calc((1lh-18px)/2)]"
+            class="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border transition-[background-color,border-color,color,box-shadow,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:group-active:scale-[0.92]"
             :class="[
+                hasText() ? 'mt-[calc((1lh-18px)/2)]' : '',
                 (isChecked || isIndeterminate)
                     ? 'border-[var(--accent-main)] bg-[linear-gradient(180deg,var(--accent-main)_0%,color-mix(in_srgb,var(--accent-main)_88%,#000000)_100%)] text-[var(--text-inverse)] shadow-[0_2px_6px_color-mix(in_srgb,var(--accent-main)_35%,transparent)]'
                     : 'border-[color-mix(in_srgb,var(--text-main)_20%,transparent)] bg-[color-mix(in_srgb,var(--bg-panel)_90%,transparent)] text-transparent group-hover:border-[color-mix(in_srgb,var(--text-main)_35%,transparent)] shadow-[inset_0_1px_1.5px_color-mix(in_srgb,var(--shadow-color)_10%,transparent)]',
@@ -115,8 +124,8 @@ function handleChange(event: Event): void {
                 <path d="M3.5 8.2L6.3 11.2L12.5 4.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
         </span>
-        <span class="inline-flex flex-col">
-            <slot>{{ displayLabel }}</slot>
+        <span v-if="hasText()" class="inline-flex flex-col">
+            <slot>{{ props.label }}</slot>
             <span v-if="props.description" class="text-xs text-[var(--text-muted)] mt-0.5">{{ props.description }}</span>
         </span>
     </label>

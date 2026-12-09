@@ -34,6 +34,7 @@
 - `AlertDialog` 的 `run?: () => Promise<string | null>`：点确认后在框里等结果，resolve `null` 关闭，resolve 字符串留着并把原因写在正文里，reject 写通用的失败文字并交给 `reportError`。页面上为这次确认画的进行中与失败状态可以删掉。
 - `AlertDialog` 的 `alternateLabel` 与 `alternate` 事件：第三个出口（例如“保存”“不保存”“取消”里的“不保存”）。
 - `ModalDialog` 的 `description` 插槽：画在正文最前面，是面板的可访问描述（`aria-describedby`）。
+- `Checkbox` 的 `ariaLabel`：只画方框时给原生框的名字。
 
 ## 行为变了的
 
@@ -41,6 +42,7 @@
 - `FloatingWindow` 的 Esc 归焦点所在的窗口（同时开着几个窗口时也是），焦点落在 body 上时归最后用过的窗口；焦点在页面别处时窗口不处理，也不拦下这次按键。
 - `DropdownMenu` 收起时不再把焦点从选中项打开的窗口或浮层里抢回触发器：从“更多”菜单打开的窗口，焦点留在窗口里，Esc 对它生效。
 - `Select` 收起后焦点回到触发器（0.4 整个拦下了还焦点，选完焦点落在 body）。`Popover` 除了点外面关的，收起后都把焦点还给 `anchor` 或触发器（0.4 只在 Escape 时还）。两者都等一个宏任务、焦点还丢着才还：宿主在选中或提交的回调里把焦点放到别处的，照旧留在那里。宿主为了接住丢掉的焦点自己写的 `focus()` 可以删掉。
+- `Checkbox` 没有 `label`、`description` 与默认插槽时只画方框，不再把勾选值写成 `true`、`false` 当文字；方框旁边原来靠这两个字的，改传 `label`。只画方框的给 `ariaLabel`，或放进 `Field`。
 - 文案目录：删掉 `dialog.confirm`、`alertDialog.title`、`alertDialog.confirm`；新增 `dialog.discardTitle`、`dialog.discard`、`dialog.keepEditing`、`alertDialog.failed`。宿主自己给 nb-ui 目录写过翻译的，按这几个键增删。
 
 ## 发版时一起改
