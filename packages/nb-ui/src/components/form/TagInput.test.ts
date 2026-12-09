@@ -86,13 +86,15 @@ describe("TagInput 的候选", () => {
         expect(highlighted()).toBe("星瑾");
         expect(field(wrapper).attributes("aria-activedescendant")).toBe(document.querySelector("[role='option'][data-highlighted]")?.id);
 
+        // 选候选的回车与收列表的 Escape 都不冒到外面：外面的表单、窗口不把它们当成提交或关闭。
+        let escaped = 0;
+        document.body.addEventListener("keydown", () => (escaped += 1));
         await key(wrapper, "Enter");
+        expect(escaped).toBe(0);
         expect(emitted(wrapper)).toEqual([["星瑾"]]);
         expect((field(wrapper).element as HTMLInputElement).value).toBe("");
         expect(optionTexts()).toEqual(["星瑕", "彗", "旧部下"]);
 
-        let escaped = 0;
-        document.body.addEventListener("keydown", () => (escaped += 1));
         const event = await key(wrapper, "Escape");
         expect(event.defaultPrevented).toBe(true);
         expect(escaped).toBe(0);

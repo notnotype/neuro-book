@@ -157,7 +157,8 @@ function onCompositionEnd(event: CompositionEvent): void {
 }
 
 /**
- * 在根上按捕获阶段先拿到末尾输入的按键：回车选中高亮的候选时要拦在 reka 把打的字加成一项之前。
+ * 在根上按捕获阶段先拿到末尾输入的按键，处理过的不再往下（reka）也不往外冒：选候选的回车不该被外面的表单或窗口当成提交，
+ * 收列表的 Escape 不该关掉外面的窗口。回车选候选时 `choose` 先清空输入框，reka 即使收到也读到空串、不会再把打的字加成一项。
  * 组字中的回车与方向键归输入法（Chrome 给的 keyCode 是 229），同 `SearchSelect`。
  */
 function onKeydownCapture(event: KeyboardEvent): void {
