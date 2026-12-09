@@ -68,8 +68,13 @@ export const DIALOG_SURFACE_STYLE = {
 
 /*
  * 按钮平分整行还是右对齐——Apple 自己就是分两档的（官方 macOS 27 UI Kit 实测）：窄的 Alert 两颗按钮平分整行，
- * 宽的 Save Dialog 按钮右对齐。判据是「这个框窄不窄」：sm / default 平分，md 以上右对齐。
+ * 宽的 Save Dialog 按钮右对齐。判据是「这个框窄不窄」：没给宽度时看档位，sm / default 平分，md 以上右对齐；
+ * 宿主给了数字或 px 宽度时看宽度，不超过 default 档的 420px 算窄。只按档位判时，给了 1080 宽度却留着缺省档的窗口
+ * 两颗按钮各占半行。
  */
-export function footerFillsRow(size: DialogSize): boolean {
+const NARROW_FOOTER_MAX_PX = 420;
+
+export function footerFillsRow(size: DialogSize, widthPx: number | null = null): boolean {
+    if (widthPx !== null) return widthPx <= NARROW_FOOTER_MAX_PX;
     return size === "sm" || size === "default";
 }

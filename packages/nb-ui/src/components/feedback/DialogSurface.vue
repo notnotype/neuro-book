@@ -17,6 +17,8 @@ import type {DialogSize} from "./dialog-frame";
 
 const props = defineProps<{
     size: DialogSize;
+    /** 宿主给的宽度（数字或 `Npx`）折成的像素；没给或是别的写法时为 null，页脚按档位排。 */
+    widthPx?: number | null;
     /** 可见的标题；为空时标题只给读屏（`titleText`）。 */
     title: string;
     /** 读屏用的标题：`title` 为空时是缺省名字。 */
@@ -48,7 +50,7 @@ const panel = ref<HTMLElement | null>(null);
 const body = ref<HTMLElement | null>(null);
 defineExpose({panel});
 
-const fillsRow = (): boolean => footerFillsRow(props.size);
+const fillsRow = (): boolean => footerFillsRow(props.size, props.widthPx ?? null);
 const slots = useSlots();
 /** 页脚里有东西才画：宿主的页脚插槽、取消按钮或有名字的确认按钮，三样都没有时不留一条空页脚。 */
 const hasFooter = computed(() => props.showFooter && (slots.footer !== undefined || props.showCancel || props.confirmText !== undefined));
