@@ -48,10 +48,9 @@ const data = useChapterData({
     onBeforeLoad: (preserve) => {
         if (!preserve) comments.resetForChapter();
     },
-    onLoaded: (chapter, detachedCount, preserve) => {
+    onLoaded: (chapter, detachedCount) => {
         workIdByChapter.set(chapter.id, chapter.workId);
         comments.onChapterLoaded(detachedCount);
-        if (!preserve) recordOpenedChapter(chapter.id, chapter.workId);
     },
 });
 const comments = useReaderComments({
@@ -64,15 +63,11 @@ const comments = useReaderComments({
     loadErrorMessage: () => data.errorMessage.value,
 });
 
-/** 位置事件带的是章 id，作品 id 在这里按章查：换章后晚到的旧章位置不会记到新地址的作品下。 */
+/**
+ * 位置事件带的是章 id，作品 id 在这里按章查：换章后晚到的旧章位置不会记到新地址的作品下。
+ * 只开章不滚动就离开也要记下这一章：外壳在章内容就绪后会发出第一个位置，所以这里不另写“开章”那一次。
+ */
 const workIdByChapter = new Map<string, string>();
-
-function recordOpenedChapter(openedChapterId: string, openedWorkId: string): void {
-    const saved = readReadingPosition(ctx.storage, openedWorkId);
-    // 同一章已有位置时保留它；只开章不滚动就离开，也要记下读到了这一章。
-    if (saved?.chapterId === openedChapterId) return;
-    writeReadingPosition(ctx.storage, openedWorkId, {chapterId: openedChapterId, paragraphKey: null, blockIndex: 0, updatedAt: Date.now()});
-}
 
 function persistAnchor(anchor: ReaderAnchor): void {
     const anchoredWorkId = workIdByChapter.get(anchor.chapterId);
