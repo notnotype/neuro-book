@@ -2,6 +2,7 @@
 import {computed} from "vue";
 
 import Spinner from "../display/Spinner.vue";
+import Collapsible from "./Collapsible.vue";
 
 export type CollapsibleRowStatus = "running" | "error" | "done";
 
@@ -54,9 +55,12 @@ const showRemoved = computed(() => props.stat !== null && props.stat.removed !==
             </span>
             <Spinner v-if="props.status === 'running'" size="sm" v-bind="props.runningLabel === undefined ? {} : {label: props.runningLabel}" class="nb-collapsible-row__spinner" />
         </component>
-        <div v-if="expandable && props.expanded && $slots.default" class="nb-collapsible-row__content">
-            <slot />
-        </div>
+        <!-- 展开与收起走 Collapsible 的高度与透明度过渡（减弱动效时只淡入淡出）。 -->
+        <Collapsible v-if="expandable && $slots.default" :open="props.expanded === true">
+            <div class="nb-collapsible-row__content">
+                <slot />
+            </div>
+        </Collapsible>
     </div>
 </template>
 

@@ -217,7 +217,11 @@ describe("nb-ui components", () => {
         expect(row.emitted("update:expanded")).toEqual([[true]]);
         expect(row.find(".inner").exists()).toBe(false);
         await row.setProps({expanded: true});
+        await flushPromises();
         expect(row.get(".inner").text()).toBe("内容");
+        // 收起走高度过渡：状态先变 closed，内容在动画结束后才卸；没有动画时（happy-dom）随即卸掉。
+        await row.setProps({expanded: false});
+        expect(row.get(".nb-collapsible-content").attributes("data-state")).toBe("closed");
     });
 
     it("collapsible row: a zero side is hidden when the other side changed; the spinner takes the given label", () => {
@@ -248,6 +252,26 @@ describe("nb-ui components", () => {
         const open = mount(CollapsibleCard, {props: {icon: "i-lucide-terminal", title: "运行命令"}, slots: {default: "<p class='body'>输出</p>"}});
         expect(open.find("button").exists()).toBe(false);
         expect(open.get(".body").text()).toBe("输出");
+    });
+
+    it("collapsible card: icon is optional, one chevron turns instead of swapping icons, the body goes through the collapse transition, flush drops the padding", async () => {
+        const card = mount(CollapsibleCard, {
+            props: {title: "发送给开发者", expanded: false, flush: true},
+            slots: {default: "<p class='body'>内容</p>"},
+        });
+        expect(card.find(".nb-collapsible-card__icon").exists()).toBe(false);
+        const chevron = card.get(".nb-collapsible-card__chevron");
+        expect(chevron.attributes("data-expanded")).toBeUndefined();
+        await card.setProps({expanded: true});
+        await flushPromises();
+        // 同一个节点只加状态属性（样式转角），不是换成另一个图标。
+        expect(card.get(".nb-collapsible-card__chevron").element).toBe(chevron.element);
+        expect(chevron.attributes("data-expanded")).toBe("");
+        expect(card.get(".nb-collapsible-card__body").classes()).toContain("nb-collapsible-card__body--flush");
+        expect(card.get(".nb-collapsible-content").attributes("data-state")).toBe("open");
+        await card.setProps({expanded: false});
+        expect(card.get(".nb-collapsible-content").attributes("data-state")).toBe("closed");
+        expect(chevron.attributes("data-expanded")).toBeUndefined();
     });
 
     it("code block: marks added and removed lines, numbers from startLine, and shows the given empty and truncated texts", () => {
