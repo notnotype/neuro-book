@@ -57,4 +57,4 @@ updated: 2026-12-09
 
 ## 下一步
 
-- 设计已全部定稿（决策 1 到 14）。下一步写 `plan.md`：详情页与阅读器按草稿实现；阅读器抽成可复用部件（草稿 `drafts/w00062-t02/reader/` 的 `reader-core.ts`、`NovelsReaderStage`、`NovelsReaderChrome`、设置、进度、目录、听书条）；`ReaderSource` 判别联合只实现 `blocks`；按钮全换 nb-ui；手机按钮要 44px 触控档，等 w00063 t20；加书架与续读位置等 t06 接口；修 `persistReadingPosition` 在卸载时不存的缺陷；样式表与净化器的对齐点见评审板 v3 与本地 `designer/report-r2.md`、`report-r3.md`；注意 90 KB 游客入口预算与服务端 `seo` 路由。写完交开发者确认后再实施。
+- 设计已全部定稿（决策 1 到 14）。实施计划 [plan.md](plan.md) 已写，等开发者确认：四条待确认假设在计划第 9 节（阅读页主题改站点外观、续读只用本机存档、不改后端净化器、手机触控档依赖 w00063 t20）。确认后开 work worktree，按计划 S1 到 S7 实施。
