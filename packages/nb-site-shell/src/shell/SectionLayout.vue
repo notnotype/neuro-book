@@ -1,0 +1,258 @@
+<script setup lang="ts">
+import {onBeforeUnmount, onMounted, shallowRef, useTemplateRef} from "vue";
+import type {HTMLAttributes} from "vue";
+
+const props = withDefaults(defineProps<{navLabel: string; wide?: boolean} & /* @vue-ignore */ HTMLAttributes>(), {wide: false});
+
+const links = useTemplateRef<HTMLElement>("links");
+const main = useTemplateRef<HTMLElement>("main");
+
+// ---- 手机宽时：当前项滚进横排，能滑的一边渐隐 ----
+
+const fadeStart = shallowRef(false);
+const fadeEnd = shallowRef(false);
+
+function updateFade(): void {
+    const row = links.value;
+    if (row === null) return;
+    // 留 1 像素余量：缩放时滚动位置是小数。
+    fadeStart.value = row.scrollLeft > 1;
+    fadeEnd.value = row.scrollWidth - row.clientWidth - row.scrollLeft > 1;
+}
+
+let revealed: Element | null = null;
+
+/**
+ * 只动这一排的 `scrollLeft`：`scrollIntoView` 会连页面一起纵向滚。只在当前项换了个元素时滚，用户自己滑开后，导航里别的变化
+ * 不把他拉回来。
+ */
+function revealCurrent(behavior: ScrollBehavior): void {
+    const row = links.value;
+    if (row === null) return;
+    const item = row.querySelector<HTMLElement>('[aria-current="page"]');
+    if (item === revealed) return;
+    revealed = item;
+    if (item === null || row.scrollWidth <= row.clientWidth) return;
+    const padding = Number.parseFloat(getComputedStyle(row).paddingLeft) || 0;
+    const rowBox = row.getBoundingClientRect();
+    const itemBox = item.getBoundingClientRect();
+    let delta = 0;
+    if (itemBox.left < rowBox.left + padding) delta = itemBox.left - rowBox.left - padding;
+    else if (itemBox.right > rowBox.right - padding) delta = itemBox.right - rowBox.right + padding;
+    if (delta !== 0) row.scrollTo({left: row.scrollLeft + delta, behavior});
+}
+
+let mutations: MutationObserver | undefined;
+let resizes: ResizeObserver | undefined;
+
+onMounted(() => {
+    const row = links.value;
+    if (row === null) return;
+    revealCurrent("auto");
+    updateFade();
+    // 看 DOM 而不是路由：当前项由调用方标，晚到的导航组（异步组件）画出来时也在这里接住。
+    mutations = new MutationObserver(() => {
+        revealCurrent(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+        updateFade();
+    });
+    mutations.observe(row, {subtree: true, childList: true, attributes: true, attributeFilter: ["aria-current"]});
+    resizes = new ResizeObserver(updateFade);
+    resizes.observe(row);
+});
+
+onBeforeUnmount(() => {
+    mutations?.disconnect();
+    resizes?.disconnect();
+});
+
+defineExpose({
+    scrollToTop(): void {
+        if (main.value !== null) main.value.scrollTop = 0;
+        window.scrollTo({top: 0});
+    },
+});
+</script>
+
+<template>
+    <div class="nb-site-section" data-nb-site-section-layout>
+        <nav class="nb-site-section__rail" :aria-label="props.navLabel">
+            <div v-if="$slots.brand" class="nb-site-section__brand">
+                <slot name="brand" />
+            </div>
+            <div
+                ref="links"
+                class="nb-site-section__links"
+                data-nb-site-section-links
+                :data-nb-site-fade-start="fadeStart ? '' : undefined"
+                :data-nb-site-fade-end="fadeEnd ? '' : undefined"
+                @scroll.passive="updateFade"
+            >
+                <slot name="nav" />
+            </div>
+            <div v-if="$slots.foot" class="nb-site-section__foot">
+                <slot name="foot" />
+            </div>
+        </nav>
+
+        <main ref="main" class="nb-site-section__main" data-nb-site-section-main>
+            <div
+                class="nb-site-section__page"
+                :class="{'nb-site-section__page--wide': props.wide}"
+                data-nb-site-section-page
+                :data-nb-site-wide="props.wide ? '' : undefined"
+            >
+                <slot />
+            </div>
+        </main>
+    </div>
+</template>
+
+<style scoped>
+.nb-site-section {
+    display: grid;
+    grid-template-columns: var(--nb-site-section-rail-width, 232px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: var(--nb-site-section-height, 100svh);
+    overflow: hidden;
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+}
+
+.nb-site-section__rail {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: 0;
+    padding: 24px 14px 16px;
+    border-right: var(--border-w) solid var(--divider);
+    background-color: var(--bg-sidebar);
+    user-select: none;
+}
+
+.nb-site-section__brand {
+    display: flex;
+    align-items: center;
+    min-height: var(--control-h-md);
+    padding: 0 10px;
+    margin-bottom: 20px;
+}
+
+.nb-site-section__links {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 20px;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.nb-site-section__foot {
+    display: grid;
+    gap: 4px;
+    padding-top: 12px;
+    border-top: var(--border-w) solid var(--divider);
+}
+
+.nb-site-section__main {
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.nb-site-section__page {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: 100%;
+    max-width: calc(856px + 96px);
+    margin-inline: auto;
+    padding: 24px 48px 56px;
+}
+
+.nb-site-section__page--wide {
+    max-width: calc(1112px + 96px);
+}
+
+@media (max-width: 960px) {
+    .nb-site-section {
+        grid-template-columns: 208px minmax(0, 1fr);
+    }
+
+    .nb-site-section__page {
+        padding: 24px 28px 48px;
+    }
+}
+
+@media (max-width: 720px) {
+    .nb-site-section {
+        display: block;
+        height: auto;
+        min-height: 100svh;
+        overflow: visible;
+    }
+
+    .nb-site-section__rail {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: 54px auto;
+        align-items: center;
+        padding: 0 16px;
+        border-right: none;
+        border-bottom: var(--border-w) solid var(--divider);
+    }
+
+    .nb-site-section__brand {
+        grid-column: 1;
+        grid-row: 1;
+        padding: 0;
+        margin-bottom: 0;
+    }
+
+    .nb-site-section__foot {
+        display: flex;
+        grid-column: 2;
+        grid-row: 1;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding-top: 0;
+        border-top: none;
+    }
+
+    .nb-site-section__links {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        flex-direction: row;
+        gap: 2px;
+        margin: 0 -16px;
+        padding: 6px 16px 8px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        /* 遮罩里的 black 只取它的不透明度，不是颜色。 */
+        mask-image: linear-gradient(to right, transparent, black var(--nb-site-fade-start, 0px), black calc(100% - var(--nb-site-fade-end, 0px)), transparent);
+    }
+
+    .nb-site-section__links[data-nb-site-fade-start] {
+        --nb-site-fade-start: 32px;
+    }
+
+    .nb-site-section__links[data-nb-site-fade-end] {
+        --nb-site-fade-end: 32px;
+    }
+
+    .nb-site-section__main {
+        overflow: visible;
+    }
+
+    .nb-site-section__page {
+        max-width: none;
+        padding: 20px 16px 40px;
+    }
+}
+</style>
