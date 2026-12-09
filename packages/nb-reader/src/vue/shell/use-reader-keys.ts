@@ -34,6 +34,16 @@ function isKeyEatingTarget(target: EventTarget | null): boolean {
     return target instanceof Element && target.closest(KEY_EATING_SELECTOR) !== null;
 }
 
+/**
+ * 空格是这些控件的“激活”键：焦点在栏上的按钮、链接时，空格交给它们，不翻页。
+ * 只让出空格：方向键与 PageUp、PageDown 对它们没有含义，点过目录按钮后焦点留在按钮上，这些键仍要能翻页。
+ */
+const SPACE_ACTIVATED_SELECTOR = ["button", "a[href]", "summary", '[role="button"]', '[role="switch"]', '[role="checkbox"]', '[role="link"]', '[role="menuitemcheckbox"]', '[role="menuitemradio"]'].join(",");
+
+function isSpaceActivatedTarget(target: EventTarget | null): boolean {
+    return target instanceof Element && target.closest(SPACE_ACTIVATED_SELECTOR) !== null;
+}
+
 /** 页面上有开着的对话框（例如宿主经 `login` 插槽放的登录框）：外壳不知道它，但它开着时按键不该翻页。 */
 function hostDialogOpen(): boolean {
     return document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
@@ -48,6 +58,7 @@ export function useReaderKeys(options: {
     readonly run: (command: Exclude<ReaderKeyCommand, "none">) => void;
 }): void {
     function onKeydown(event: KeyboardEvent): void {
+        if ((event.key === " " || event.code === "Space") && isSpaceActivatedTarget(event.target)) return;
         const command = resolveReaderKeyCommand(
             {
                 key: event.key,

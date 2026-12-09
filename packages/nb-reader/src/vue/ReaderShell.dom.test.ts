@@ -209,6 +209,23 @@ describe("键盘", () => {
         expect(nextChapterCount(wrapper)).toBe(before);
     });
 
+    it("焦点在按钮上时空格交给按钮，不翻页也不拦截；方向键与 PageDown 仍然翻页", async () => {
+        await shell({prefsStore: memoryStore({mode: "scroll"}).store});
+        // 先确认同一个空格落在页面上时确实被当成翻页，下面的“没反应”才不是空过。
+        expect(keydown(" ").defaultPrevented).toBe(true);
+
+        const button = document.createElement("button");
+        document.body.append(button);
+        const space = new KeyboardEvent("keydown", {key: " ", code: "Space", bubbles: true, cancelable: true});
+        button.dispatchEvent(space);
+        expect(space.defaultPrevented).toBe(false);
+
+        const pageDown = new KeyboardEvent("keydown", {key: "PageDown", bubbles: true, cancelable: true});
+        button.dispatchEvent(pageDown);
+        expect(pageDown.defaultPrevented).toBe(true);
+        button.remove();
+    });
+
     it("面板开着时按键不翻章", async () => {
         const wrapper = await shell();
         expect(keydown(NEXT_CHAPTER.key, NEXT_CHAPTER).defaultPrevented).toBe(true);
