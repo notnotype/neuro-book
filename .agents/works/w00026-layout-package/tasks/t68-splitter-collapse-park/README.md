@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t68-splitter-collapse-park
-status: active
+status: done
 updated: 2026-12-09
 ---
 
