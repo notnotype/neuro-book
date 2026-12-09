@@ -20,6 +20,12 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 - 2026-12-09 开发者（第一轮设计审查之后）：不用 `write` 写设备地址，改为两个普通工具 `report_issue`、`feedback_draft`，“工具定义记得要简洁一点”；设备方案名与 Profile 设备白名单作废。
 - 2026-12-09 开发者：接受提案第三稿。同意能力地图（拆成 `feedback.messages` 与 `feedback.issue-reports` 两份新 Spec）与三条假设：三段的 Spec 一起写、分段实现分段晋升；反馈窗口的形态留给设计评审；官方站缺省数（报告每来源每小时 60 份、一批至多 16 份；反馈每小时 5 份；报告表 10 万份或 200 MiB；反馈表 2 万份或 100 MiB）。
 
+- 2026-12-09 开发者（设计评审的注意力排序，会话里答“可以”，四条照推荐）：
+  1. 反馈窗口是单栏浮动窗口，同问卷的作答窗口；顶部切换“写反馈｜草稿（n）｜已发送｜Agent 遇到的问题”。
+  2. 从帮助菜单打开直接是一份空白的新反馈，光标在正文；从卡片的“审阅”打开那份草稿；从询问通知的“查看”打开“Agent 遇到的问题”，顶部是选择与全部待发原文。
+  3. `feedback_draft` 的卡片：标题、正文前两行（弱色）、右边“审阅”。
+  4. “反馈”设置页自上而下：发送设置一行、“邀请我参加问卷”、问卷列表。
+
 ## 当前状态
 
 2026-12-09：提案接受，ADR 0070 与 Spec（planned）写完，没有代码改动。两轮设计审查的报告与处理在 evidences/design-review-r1-*.txt、design-review-r2-*.txt。site.admin 没有改：两页的列表参数写在 `site.feedback` 自己的管理接口表里，形状沿用 `site.admin`。bots 的 Spec 没有改：星璃岗位复用主创的工具表（`bots/backend/profile.ts` 的 `MAIN_PROFILE_TOOLS`）。Spec 审查一轮（一位 Sonnet，19 条：阻断 1、重要 15、建议 3）全部改进 Spec，见 evidences/spec-review-r1*.txt。
