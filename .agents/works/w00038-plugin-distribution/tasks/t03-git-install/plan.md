@@ -618,7 +618,47 @@ plugin-sources 的场景，新 Spec 里按这个编号写：
   1. 切片 4 之前，写 `plugin-sources.e2e.ts` 的安装用例与假 GitHub 辅助，先让它失败；
   2. 切片 7 之后，写更新、固定与界面断言。
 
-  子代理用 3.11 列的 `data-*`。
+  第二段改为与切片 7 并行：用例先写、先失败，切片 7 合入后再跑。
+
+### 两栏版插件页的 `data-*` 与可观察状态
+
+设计评审第 2 轮把插件页改成左右两栏（Task README 决定 4），3.11 里挂在“列表行”上的属性改挂到右栏详情上。编码与 e2e 两边都照这一份写；t04 的市场在这份上追加。
+
+左栏：
+- 页面根 `data-plugins-page`；拖入区仍是 `data-plugin-drop`（整个页面）。
+- 左栏 `data-plugins-rail`；分组 `data-plugin-group`，取值 `attention`（需处理，没有时不出现）、`third-party`、`builtin`。
+- 条目 `data-plugin-row="<id>"`，是按钮，点了选中；选中的带 `aria-current="true"`。同一个插件在“需处理”与“第三方”里各出现一次时，两处都带同一个 `data-plugin-row`，e2e 取 `[data-plugin-group="third-party"] [data-plugin-row="<id>"]`。
+- 条目上 `data-plugin-status="<主徽标>"`：`pending`、`problem`、`update`、`pinned`、`check-failed`、`incompatible`，按决定 2 的顺序取第一个；没有时不写这个属性（t04 加 `banned`）。
+- 左栏底部：
+  - `data-plugins-install-open`：打开安装对话框；
+  - `data-plugins-check`：检查更新，进行中带 `aria-busy="true"`、文字“正在检查…”；
+  - `data-plugins-checked-at`：上次检查时间的文字，一次也没查过时写“还没检查过”；
+  - `data-plugins-update-all`：有可更新的插件时出现。
+
+右栏详情：
+- 根 `data-plugin-detail="<id>"`，选中哪个插件就是哪个。
+- 原有的子属性搬到这里，名字不变：`data-plugin-display-name`、`data-plugin-description`、`data-plugin-toggle`（内置插件没有）、`data-plugin-pending`、`data-plugin-problems`、`data-plugin-problem-line`、`data-plugin-not-loaded`、`data-plugin-source`。
+- 新增：
+  - `data-plugin-origin="<github|git|local|market>"`：来源一行；
+  - `data-plugin-update="<新版本>"`：有更新时；
+  - `data-plugin-update-run`：“更新”按钮；
+  - `data-plugin-pinned`：已固定时；
+  - `data-plugin-update-error="<失败码>"`：检查失败时；
+  - `data-plugin-incompatible="<版本>"`：只有不兼容的新版本时。
+- 更多菜单的触发按钮 `data-plugin-more`；菜单项 `data-plugin-pin`、`data-plugin-unpin`、`data-plugin-uninstall`；卸载确认 `data-plugin-uninstall-confirm`。
+- 卸载后选中同一组的下一个插件（没有就选上一个，再没有就选左栏第一项），焦点落在它的左栏条目上。
+
+安装对话框与确认框：
+- 安装对话框 `data-plugin-install-dialog`，里面：
+  - 输入框 `data-plugin-path`，提交按钮 `data-plugin-install`；
+  - 获取中提交按钮换成 `data-plugin-staging`，点它取消；
+  - 选文件夹 `data-plugin-choose-folder` 与 `data-plugin-folder-input`。
+- 安装相关的错误（输入不对、拖入的东西不对、获取失败）都显示在 `data-plugin-problem`。
+- 确认框沿用原有属性；新增 `data-plugin-confirm-publisher`、`data-plugin-confirm-origin`、`data-plugin-confirm-repository`、`data-plugin-confirm-contributes`，以及各一行的警告：`data-plugin-confirm-modified`、`data-plugin-confirm-origin-changed`、`data-plugin-confirm-repository-changed`、`data-plugin-confirm-added`。
+
+其它：
+- 重启提示栏的 `data-plugins-restart*` 不变，位置在右栏底部。
+- e2e 的视口（1280 宽）下设置页是两栏；容器窄于 600 像素时收成下拉，不在 e2e 里测。
 
 ## 9. 不做与风险
 
