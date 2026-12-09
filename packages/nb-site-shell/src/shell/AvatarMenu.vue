@@ -93,8 +93,13 @@ const popoverStyle = computed(() => ({minWidth: inSidebar.value ? "var(--reka-dr
         display: none;
     }
 
+    .nb-site-avatar-menu--sidebar {
+        width: auto;
+        min-width: 0;
+    }
+
     .nb-site-avatar-menu--sidebar .nb-site-avatar-menu__name {
-        flex: none;
+        flex: 0 1 auto;
         max-width: 8em;
     }
 

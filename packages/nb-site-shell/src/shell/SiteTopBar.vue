@@ -175,7 +175,7 @@ defineExpose({closeSearch});
         display: none;
     }
 
-    /* 铺在顶栏上（顶栏吸顶，是定位的包含块）。`visibility` 收起时等淡出完才变，展开时立刻变：焦点要能马上进输入框。 */
+    /* 铺在顶栏上（顶栏吸顶，是定位的包含块）。底色要不透明：下面是品牌与按钮，半透明的材质面会让两层字叠在一起。`visibility` 收起时等淡出完才变，展开时立刻变：焦点要能马上进输入框。 */
     .nb-site-top-bar__search {
         position: absolute;
         inset: 0;
@@ -185,7 +185,7 @@ defineExpose({closeSearch});
         max-width: none;
         margin: 0;
         padding-inline: 16px;
-        background-color: var(--toolbar-surface);
+        background-color: var(--bg-main);
         visibility: hidden;
         opacity: 0;
         transition: opacity var(--motion-fast) var(--ease-layout), visibility 0s linear var(--motion-fast);

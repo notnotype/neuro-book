@@ -150,6 +150,8 @@ defineExpose({
 
 .nb-site-section__foot {
     display: grid;
+    /* 缺省的列按内容的最小宽度撑开，长用户名会把账号按钮顶出侧栏。 */
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
     padding-top: 12px;
     border-top: var(--border-w) solid var(--divider);
@@ -198,8 +200,10 @@ defineExpose({
         top: 0;
         z-index: 5;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
+        /* 品牌取它的自然宽度、账号区让步：反过来时长用户名盖到品牌上。 */
+        grid-template-columns: auto minmax(0, 1fr);
         grid-template-rows: 54px auto;
+        column-gap: 8px;
         align-items: center;
         padding: 0 16px;
         border-right: none;
@@ -220,6 +224,7 @@ defineExpose({
         align-items: center;
         justify-content: flex-end;
         gap: 8px;
+        min-width: 0;
         padding-top: 0;
         border-top: none;
     }

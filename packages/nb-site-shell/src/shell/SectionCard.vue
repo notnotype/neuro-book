@@ -45,6 +45,11 @@ const titleId = useId();
     user-select: none;
 }
 
+/* 整卡内边距上下收窄时，卡头自己留出与卡顶的距离。 */
+.nb-site-card--list > .nb-site-card__title {
+    margin-block: 16px 0;
+}
+
 .nb-site-card__foot {
     display: flex;
     flex-wrap: wrap;
