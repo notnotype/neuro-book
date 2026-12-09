@@ -408,6 +408,21 @@
             "failed": "Search did not succeed"
         }
     },
+    "link": {
+        "fromLink": "From an external link. Install only if you trust the source.",
+        "marketFromLink": "From an external link. Add only if you trust this market.",
+        "busy": "Another plugin operation is in progress. Open this link again when it finishes.",
+        "invalid": {
+            "not-link": "This link was not recognised: not a NeuroBook link",
+            "too-long": "This link was not recognised: too long",
+            "invalid-chars": "This link was not recognised: it contains characters that are not allowed",
+            "fragment": "This link was not recognised: it has a # fragment (write # in the source as %23)",
+            "unknown-action": "This link was not recognised: unknown action",
+            "bad-params": "This link was not recognised: a parameter is missing, repeated or malformed",
+            "source-rejected": "This link was not recognised: this kind of source cannot be installed from a link",
+            "address-rejected": "This link was not recognised: the address is not a public https address"
+        }
+    },
     "banNotice": {
         "message": "{{plugin}} was banned by {{market}}: {{reason}}. It will not load from the next start.",
         "messageOfficial": "{{plugin}} was banned by the official marketplace: {{reason}}. It will not load from the next start.",

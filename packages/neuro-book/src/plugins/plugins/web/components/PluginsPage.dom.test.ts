@@ -1702,3 +1702,188 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         expect(disabled(restartButton())).toBe(false);
     });
 });
+
+describe("PluginsPage 的外部链接（plugin-sources 输出 22 到 24、场景 12）", () => {
+    const LINK = "nbook://install?source=github%3Aexample%2Fhello%401.0.0";
+    const CANONICAL = "github:example/hello@1.0.0";
+
+    /** 带 `focus` 挂载：`takeFocus` 只交一次（同设置窗口的合同），记下取走的次数与忙时的通知次数。 */
+    async function openWithLink(client: Registry, link: string | null, extra: {readonly notifyBusy?: boolean} = {}) {
+        const port = testTextPort("zh-CN", {"nbook.plugins": pluginsCatalogs});
+        let pending = link;
+        const taken: Array<string | null> = [];
+        const busyNotices: number[] = [];
+        const wrapper = mount(PluginsPage, {
+            props: {
+                registry: client, markets: NO_MARKETS, locale: "zh-CN", windowPlugins: null, folderUpload: null,
+                focus: link,
+                takeFocus: () => {
+                    const value = pending;
+                    pending = null;
+                    taken.push(value);
+                    return value;
+                },
+                ...(extra.notifyBusy === true ? {notifyBusy: () => void busyNotices.push(1)} : {}),
+            },
+            attachTo: document.body,
+            global: {provide: provideText(port)},
+        });
+        mounted.push(wrapper);
+        await flushPromises();
+        return {wrapper, taken, busyNotices};
+    }
+
+    it("安装链接：打开安装框并预填规范写法，写明来自外部链接，焦点放在“取消”；不暂存、不预览、不安装", async () => {
+        const fake = registry([BUILTIN]);
+        const {taken} = await openWithLink(fake.client, LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-install-dialog]")).not.toBeNull());
+        expect(taken).toEqual([LINK]);
+        expect(pathInput().value).toBe(CANONICAL);
+        expect(q("[data-plugin-install-link]")?.textContent).toContain("来自外部链接");
+        await vi.waitFor(() => expect(document.activeElement).toBe(q("[data-plugin-install-close]")));
+        // 预填之后要用户点了才联网：服务端只收到读列表的那一次。
+        expect(fake.calls).toEqual(["list"]);
+    });
+
+    it("用户改了来源，来自外部链接的提示收起；之后正常提交走原来的流程", async () => {
+        const fake = registry([BUILTIN]);
+        await openWithLink(fake.client, LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-install-link]")).not.toBeNull());
+        await typeSource("/plugins/new");
+        expect(q("[data-plugin-install-link]")).toBeNull();
+        q("#nbook-plugins-install-form")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+        await flushPromises();
+        await confirmShown();
+        expect(fake.calls).toEqual(["list", "stage /plugins/new", "inspect /plugins/new"]);
+    });
+
+    it("取消之后再手动打开安装框：输入框留着文字（同手动输入后取消），但不再写来自外部链接", async () => {
+        const fake = registry([BUILTIN]);
+        await openWithLink(fake.client, LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-install-dialog]")).not.toBeNull());
+        click("[data-plugin-install-close]");
+        await vi.waitFor(() => expect(q("[data-plugin-install-dialog]")).toBeNull());
+        await openInstall();
+        expect(q("[data-plugin-install-link]")).toBeNull();
+        expect(pathInput().value).toBe(CANONICAL);
+    });
+
+    const UNACCEPTABLE: ReadonlyArray<readonly [string, string]> = [
+        ["本地路径", "nbook://install?source=%2Fplugins%2Fhello"],
+        ["带片段", `${LINK}#x`],
+        ["重复参数", `${LINK}&source=o/r`],
+        ["不是 nbook 链接", "https://example.com/"],
+        ["普通文字（别的调用方给的 focus）", "plugin-detail"],
+    ];
+    for (const [name, link] of UNACCEPTABLE) {
+        it(`页面不信 focus：${name}按没有处理，不开安装框`, async () => {
+            const fake = registry([BUILTIN]);
+            const {taken} = await openWithLink(fake.client, link);
+            expect(taken).toEqual([link]);
+            expect(q("[data-plugin-install-dialog]")).toBeNull();
+            expect(fake.calls).toEqual(["list"]);
+        });
+    }
+
+    it("列表还没读到时先不取：读到之后才取走并预填（读失败时链接留着，重试成功后再接）", async () => {
+        const fake = registry([BUILTIN]);
+        fake.failNextList({ok: false, code: "registry-failed"});
+        const {taken} = await openWithLink(fake.client, LINK);
+        expect(taken).toEqual([]);
+        expect(q("[data-plugin-install-dialog]")).toBeNull();
+        click("[data-plugins-retry]");
+        await flushPromises();
+        await vi.waitFor(() => expect(q("[data-plugin-install-dialog]")).not.toBeNull());
+        expect(taken).toEqual([LINK]);
+        expect(pathInput().value).toBe(CANONICAL);
+    });
+
+    it("页面已打开时来的链接（设置窗口已开）：focus 变化后同样预填", async () => {
+        const fake = registry([BUILTIN]);
+        const {wrapper, taken} = await openWithLink(fake.client, null);
+        expect(q("[data-plugin-install-dialog]")).toBeNull();
+        let pending: string | null = LINK;
+        await wrapper.setProps({focus: LINK, takeFocus: () => {
+            const value = pending;
+            pending = null;
+            taken.push(value);
+            return value;
+        }});
+        await vi.waitFor(() => expect(q("[data-plugin-install-dialog]")).not.toBeNull());
+        expect(pathInput().value).toBe(CANONICAL);
+    });
+
+    describe("页面正忙时丢弃并发通知（输出 24）", () => {
+        it("获取中：不改输入框，不另起获取，发一条忙的通知", async () => {
+            const fake = registry([BUILTIN]);
+            const settle = fake.holdNext("stage");
+            const {wrapper, busyNotices} = await openWithLink(fake.client, null, {notifyBusy: true});
+            await submitSource("acme/nbook-tts");
+            expect(q("[data-plugin-staging]")).not.toBeNull();
+            let pending: string | null = LINK;
+            await wrapper.setProps({focus: LINK, takeFocus: () => {
+                const value = pending;
+                pending = null;
+                return value;
+            }});
+            await flushPromises();
+            expect(busyNotices).toEqual([1]);
+            expect(pathInput().value).toBe("acme/nbook-tts");
+            expect(q("[data-plugin-install-link]")).toBeNull();
+            expect(fake.calls).toEqual(["list", "stage acme/nbook-tts"]);
+            settle();
+            await flushPromises();
+        });
+
+        it("确认框开着：不换掉确认的内容，没有通知服务时写在提示行里", async () => {
+            const fake = registry([BUILTIN]);
+            const {wrapper} = await openWithLink(fake.client, null);
+            await submitSource("/plugins/new");
+            const dialog = await confirmShown();
+            let pending: string | null = LINK;
+            await wrapper.setProps({focus: LINK, takeFocus: () => {
+                const value = pending;
+                pending = null;
+                return value;
+            }});
+            await flushPromises();
+            expect(q("[data-plugin-confirm-dialog]")).toBe(dialog);
+            expect(dialog.textContent).toContain("example.new");
+            expect(q("[data-plugins-restart]")?.textContent).toContain("正在处理别的插件操作");
+            expect(fake.calls.some((call) => call.startsWith("install"))).toBe(false);
+        });
+
+        it("安装框开着且里面已有输入：不覆盖用户写的字", async () => {
+            const fake = registry([BUILTIN]);
+            const {wrapper, busyNotices} = await openWithLink(fake.client, null, {notifyBusy: true});
+            await openInstall();
+            await typeSource("acme/mine");
+            let pending: string | null = LINK;
+            await wrapper.setProps({focus: LINK, takeFocus: () => {
+                const value = pending;
+                pending = null;
+                return value;
+            }});
+            await flushPromises();
+            expect(busyNotices).toEqual([1]);
+            expect(pathInput().value).toBe("acme/mine");
+            expect(q("[data-plugin-install-link]")).toBeNull();
+        });
+
+        it("安装框开着但里面是空的：照常预填，不算忙", async () => {
+            const fake = registry([BUILTIN]);
+            const {wrapper, busyNotices} = await openWithLink(fake.client, null, {notifyBusy: true});
+            await openInstall();
+            let pending: string | null = LINK;
+            await wrapper.setProps({focus: LINK, takeFocus: () => {
+                const value = pending;
+                pending = null;
+                return value;
+            }});
+            await flushPromises();
+            expect(busyNotices).toEqual([]);
+            expect(pathInput().value).toBe(CANONICAL);
+            expect(q("[data-plugin-install-link]")).not.toBeNull();
+        });
+    });
+});

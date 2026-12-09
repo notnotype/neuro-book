@@ -14,15 +14,16 @@
 - 提交：Enter 或提交按钮。来源为空时只聚焦输入框。获取中提交按钮换成“正在获取…”（`aria-busy`，不用 `loading`，因为它要保持可点），点它、页脚的“取消获取”或 Esc 都是放弃获取，框留着、输入保留、焦点回输入框。上传期间不能放弃（请求已发出）。
 - 失败写在提示区（`role="alert"`），空闲、获取中、失败三态外框不跳动；失败后焦点回输入框。
 - 获取与预览成功后由页面先关本框，等 `closed` 再开确认框，两个模态不叠放。
+- 外部链接预填（`fromLink`，[`plugin-sources`](../../../../../../../docs/specs/runtime/plugin-sources.md) 输出 23）：输入框上方多一行警告色的提示“来自外部链接，确认来源可信再安装”（`data-plugin-install-link`），初始焦点在“取消”而不是输入框（框已开着时 `fromLink` 变真，同样把焦点移到“取消”），回车不会直接发出获取请求。用户改了来源，页面就把 `fromLink` 收回：提示说的是预填的那一段。提示行随框一起出现；框已开着时才变真的那次，提示行直接插入、不做过渡（它与预填的文字同一刻换上，是同一次内容替换）。
 
 ## 数据
 
 ```ts
-type Props = {open: boolean; source: string; staging: boolean; uploadPercent: number | null; blocked: boolean; problem: InstallProblem | null; canUpload: boolean};
+type Props = {open: boolean; source: string; staging: boolean; uploadPercent: number | null; blocked: boolean; problem: InstallProblem | null; canUpload: boolean; fromLink?: boolean};
 // emits: update:open、update:source、submit、cancel-stage、folder-picked(files)、closed；expose: focusInput
 ```
 
-`data-*`：`data-plugin-install-dialog`、`data-plugin-path`、`data-plugin-install`、`data-plugin-staging`、`data-plugin-install-close`、`data-plugin-choose-folder`、`data-plugin-folder-input`、`data-plugin-problem`（失败码）、`data-plugin-staging-status`、`data-plugin-upload-progress`。
+`data-*`：`data-plugin-install-dialog`、`data-plugin-path`、`data-plugin-install-link`、`data-plugin-install`、`data-plugin-staging`、`data-plugin-install-close`、`data-plugin-choose-folder`、`data-plugin-folder-input`、`data-plugin-problem`（失败码）、`data-plugin-staging-status`、`data-plugin-upload-progress`。
 
 ## 隐藏通道理由
 

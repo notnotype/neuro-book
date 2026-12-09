@@ -11,7 +11,7 @@ import type {RemoteFailureCode} from "@notnotype/nb-runtime/remote";
 import {AlertDialog, Button, Select, Spinner} from "@notnotype/nb-ui/components";
 import type {SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef} from "vue";
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 
 import type {DisplayLocale} from "nbook/shared/localized-text";
 import {frameBytes, UPLOAD_LIMITS} from "nbook/plugin-platform/shared/plugin-upload";
@@ -23,6 +23,8 @@ import type {RunningWorkReport} from "nbook/shared/running-work";
 import {codeText, isRemoteFailureCode, remoteFailureText} from "nbook/web/failure-text";
 
 import {builtinPluginTextKey} from "../../shared/builtin-names";
+import {parsePluginLink} from "../../shared/plugin-link";
+import type {PluginLink} from "../../shared/plugin-link";
 import type {InstallPreview, PluginFailureCode, PluginListEntry, PluginListItem, PluginMarkets, PluginProblem, PluginsRegistry, RestartAvailability} from "../../shared/contracts";
 import {COLLECT_OPTIONS, pathCollision, pluginFolderProblem} from "../folder-upload";
 import type {FolderUploadClient, UploadFailureCode} from "../folder-upload";
@@ -52,6 +54,15 @@ const props = defineProps<{
     windowPlugins?: Pick<WindowPlugins, "problems" | "onChange"> | null;
     /** 上传文件夹的客户端（拖入与“选择文件夹”）；不给时页面没有这两个入口，只能输入服务端上的路径或来源写法。 */
     folderUpload?: FolderUploadClient | null;
+    /**
+     * 打开设置窗口时要定位到的东西（页面上下文的 `focus`，settings-window.md 输出 15）：外部链接原文（`nbook://…`）。数据到了再经
+     * `takeFocus` 取走，取到后用 `parsePluginLink` 严格解析一次，不合格就当没有。
+     */
+    focus?: string | null;
+    /** 取走 `focus` 并清空（页面上下文的 `takeFocus`）。写成函数类型：写成 `SettingsPageContext["takeFocus"]` 时 Vue 编译器按方法的返回值生成运行时校验，开发模式下传函数会报类型不符。 */
+    takeFocus?: () => string | null;
+    /** 页面忙、没法接这条外部链接时发一条工作台通知；没给（Lab、测试）时写在提示行的结果说明里。 */
+    notifyBusy?: () => void;
 }>();
 
 type FailureCode = PluginFailureCode | RemoteFailureCode | string;
@@ -140,6 +151,8 @@ const retryButton = ref<{$el?: Element} | null>(null);
 const installOpen = ref(false);
 const installDialog = ref<InstanceType<typeof PluginInstallDialog> | null>(null);
 const path = ref("");
+/** 输入框里的来源是外部链接预填的（用户改了来源就收回）：对话框写提示、焦点放“取消”。 */
+const installFromLink = ref(false);
 const staging = ref(false);
 /** 上传进度（百分比）；没有在上传为 null。 */
 const uploadPercent = ref<number | null>(null);
@@ -436,10 +449,58 @@ async function retryMarkets(): Promise<void> {
     await market.load();
 }
 
+// ---- 外部链接 ----
+/** 要交给市场页预填的添加地址（对象每次新建）；市场页取走后清回 null。 */
+const marketLinkAdd = ref<{readonly url: string} | null>(null);
+/** 市场页的添加框开着且里面已有输入。 */
+const marketAddFilled = ref(false);
+
+/**
+ * 页面正忙时不打断（docs/specs/runtime/plugin-sources.md 输出 24）：有进行中的获取、上传、确认、安装、更新或市场操作，别的确认框开着，
+ * 或安装框、添加市场框开着且里面已有输入。两个框开着但里面没有输入时照常预填。
+ */
+function linkBlocked(): boolean {
+    if (working.value || market.working.value || confirmOpen.value || queuedConfirm !== null || uninstallOpen.value || restartOpen.value) return true;
+    return marketAddFilled.value || (installOpen.value && path.value.trim() !== "");
+}
+
+function refuseLink(): void {
+    if (props.notifyBusy !== undefined) props.notifyBusy();
+    else liveNote.value = text("link.busy");
+}
+
+function applyLink(link: PluginLink): void {
+    if (linkBlocked()) {
+        refuseLink();
+        return;
+    }
+    problem.value = null;
+    if (link.kind === "install") {
+        path.value = link.source;
+        installFromLink.value = true;
+        installOpen.value = true;
+        return;
+    }
+    // 添加框在市场页里：先切到“市场”，页面挂上（或已经在）后取走 `marketLinkAdd` 打开框；添加框开着的预填由市场页自己定忙不忙。
+    installOpen.value = false;
+    marketLinkAdd.value = {url: link.url};
+    select(MARKET_SELECTION);
+}
+
+// 数据（列表）到了才取走：页面读失败时留着，重试成功后再接。取到的不是合格的链接就当没有。
+watch([() => props.focus, state], ([focus, current]) => {
+    if (focus == null || current !== "ready") return;
+    const taken = props.takeFocus?.() ?? null;
+    if (taken === null) return;
+    const link = parsePluginLink(taken);
+    if (link.kind !== "invalid") applyLink(link);
+}, {immediate: true});
+
 // ---- 安装 ----
 function openInstall(): void {
     if (working.value) return;
     problem.value = null;
+    installFromLink.value = false;
     installOpen.value = true;
 }
 
@@ -451,6 +512,7 @@ function onInstallOpenChange(open: boolean): void {
 function onSourceChange(value: string): void {
     path.value = value;
     problem.value = null;
+    installFromLink.value = false;
 }
 
 /** 删掉页面暂存、上传的还没交给安装的那个上传；`keepalive` 用于页面离开。 */
@@ -478,6 +540,7 @@ function openConfirm(queued: Queued): void {
 }
 
 function onInstallClosed(): void {
+    installFromLink.value = false;
     if (queuedConfirm === null) return;
     const queued = queuedConfirm;
     queuedConfirm = null;
@@ -1183,6 +1246,7 @@ onBeforeUnmount(() => {
                             :reason-of="reasonOf"
                             :join="join"
                             :time-text="timeText"
+                            :link-add="marketLinkAdd"
                             :add-market="market.add"
                             :remove-market="market.remove"
                             @refresh="market.refreshOne"
@@ -1190,6 +1254,9 @@ onBeforeUnmount(() => {
                             @install="installFromMarket"
                             @cancel-stage="cancelStage"
                             @retry="retryMarkets"
+                            @link-add-taken="marketLinkAdd = null"
+                            @link-add-refused="refuseLink"
+                            @add-filled-change="(filled: boolean) => (marketAddFilled = filled)"
                         />
                         <PluginDetail
                             v-else-if="current !== null"
@@ -1249,6 +1316,7 @@ onBeforeUnmount(() => {
             :blocked="working && !staging && uploadPercent === null"
             :problem="installOpen ? problem : null"
             :can-upload="folderUpload != null"
+            :from-link="installFromLink"
             @update:open="onInstallOpenChange"
             @update:source="onSourceChange"
             @submit="submitSource"

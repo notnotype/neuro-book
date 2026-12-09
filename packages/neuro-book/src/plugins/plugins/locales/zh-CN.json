@@ -394,6 +394,21 @@
             "failed": "搜索没有成功"
         }
     },
+    "link": {
+        "fromLink": "来自外部链接，确认来源可信再安装",
+        "marketFromLink": "来自外部链接，确认这个市场可信再添加",
+        "busy": "正在处理别的插件操作，完成后再打开这个链接",
+        "invalid": {
+            "not-link": "这个链接认不出：不是 NeuroBook 的链接",
+            "too-long": "这个链接认不出：太长",
+            "invalid-chars": "这个链接认不出：含有不允许的字符",
+            "fragment": "这个链接认不出：带有 # 片段，来源里的 # 要写成 %23",
+            "unknown-action": "这个链接认不出：不认识的操作",
+            "bad-params": "这个链接认不出：参数缺失、重复或写法不对",
+            "source-rejected": "这个链接认不出：来源的种类不支持从链接安装",
+            "address-rejected": "这个链接认不出：地址不是公开的 https 地址"
+        }
+    },
     "banNotice": {
         "message": "{{plugin}} 已被 {{market}} 封禁：{{reason}}。下次启动起不再加载。",
         "messageOfficial": "{{plugin}} 已被官方市场封禁：{{reason}}。下次启动起不再加载。",

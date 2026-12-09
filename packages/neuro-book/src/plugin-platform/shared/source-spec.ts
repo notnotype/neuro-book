@@ -7,7 +7,7 @@
 
 import {isPluginId} from "@notnotype/nb-runtime/plugin-manifest";
 
-import {redactCredentials} from "../../shared/address";
+import {redactCredentials} from "./address";
 
 export type SourceSpec =
     /** `file`：路径以插件包的扩展名结尾（插件包），否则是文件夹。 */

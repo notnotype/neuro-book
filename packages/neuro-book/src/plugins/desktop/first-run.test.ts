@@ -87,6 +87,7 @@ function fakeDesktop(facts: InstallFacts | null) {
         openStateRoot: () => {
             opened += 1;
         },
+        onLink: () => () => undefined,
     };
     return {desktop, opened: () => opened, deliver(next: InstallFacts) {
         current = next;

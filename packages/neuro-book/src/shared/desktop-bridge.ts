@@ -138,6 +138,8 @@ const ShellMessageSchema = Type.Union([
     Type.Object({type: Type.Literal("window-state"), maximized: Type.Boolean()}),
     /** 这次运行的安装事实；壳在这个窗口每次 `page-ready` 时发。 */
     Type.Object({type: Type.Literal("install-facts"), facts: InstallFactsSchema}),
+    /** 一条外部链接（`nbook://…`，`APP_LINK_SCHEME`）：壳已粗检；页面一侧收下前仍过 `isAppLinkCandidate`，认哪些链接由插件管理严格解析。 */
+    Type.Object({type: Type.Literal("link"), link: Type.String({maxLength: APP_LINK_MAX})}),
 ]);
 
 /**

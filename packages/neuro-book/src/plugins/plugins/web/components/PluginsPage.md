@@ -30,6 +30,7 @@
 - **安装**：点“安装插件…”（或窄屏的“安装”）、把文件夹或插件包拖进页面、在对话框里“选择文件夹…”，都打开安装对话框（`PluginInstallDialog`）。来源为空时只把焦点放进输入框。否则先调 `stage`：本地路径原样交回，远程来源取到暂存区交回 `upload`；取得期间提交按钮换成“正在获取…”，点它（或“取消获取”、Esc）放弃获取，输入框保留文字、焦点回输入框，已暂存的上传随之删掉。取得成功后对暂存的上传或路径调 `inspect`：
   - 失败：原因写在安装对话框里（来源失败码有自己的文字，限流带恢复时刻），框不关；
   - 成功：安装对话框先关，等它收起（`closed`）再打开确认框，两个模态不叠放。`stage` 给的一句提示（`hint`，例如本机路径盖住了 `o/r` 的写法）不论哪种来源都写在确认框来源一行下面（`data-plugin-confirm-hint`）。
+- **外部链接**（plugin-sources 输出 22 到 24、plugin-marketplace 输出 17）：窗口里的 `links` 入口收到合格的链接后经 `nbook.settings.open` 把链接原文放进 `focus` 交来；页面在列表读到之后取走并重新解析，只做预填，不暂存、不预览、不安装、不添加市场：安装链接打开安装对话框、输入框填规范写法、框里多一行“来自外部链接，确认来源可信再安装”（`data-plugin-install-link`），初始焦点放“取消”；用户改了来源这行就收起。添加市场的链接切到“市场”，由 [`PluginMarketPage.md`](./PluginMarketPage.md) 的添加框接手。页面正忙（获取、上传、确认、安装、更新、市场操作在进行，确认框、卸载框、重启框开着，或安装框、添加框里已有输入）时丢弃这条链接并发“正在处理别的插件操作”；两个框开着但里面是空的不算忙，照常预填。读列表失败时链接留着，重试成功后再接。
 - **确认框**（`PluginConfirmDialog`；安装、升级、降级、更换来源、一键更新与“全部更新”停下时是同一个框）：写明插件 id 与版本（升级、降级写“旧版本 → 新版本”）、发布者、来源、代码仓库、贡献摘要，以及需要留意的变化（来源变了、本地改动、仓库地址变了、新增服务端代码或 Agent 工具、降级的数据提示、重启后受阻的插件与没核对的插件；是哪几件由 `nbook/plugin-platform/shared/update-reminders` 的 `remindersOf` 判断，与命令行共用）。框是 `AlertDialog` 加 `run`：“取消”（`data-alert-cancel`，初始焦点在它上面）与“安装、升级、降级、更新来源”（`data-alert-confirm`），都在 `[data-plugin-confirm-dialog]` 之下；确认后在框里等结果：进行中框保持打开（Esc 与“取消”都关不掉），成功后重读列表、重读期间仍是进行中（不能再确认）、读完才关框，失败原因写在框里（`data-alert-failure`）；取消时页面暂存或上传的文件夹随之删掉。
 - **拖入或选择文件夹**（只在给了上传客户端时）：过程里安装对话框开着，上传进度与失败都写在它里面：
   - 拖动里有文件（`types` 含 `Files`）才算；落点是设置窗口里的任何位置，经过时 `preventDefault`、`dropEffect` 设 `copy`、显示覆盖层；落在设置窗口以外时 `dropEffect` 设 `none`，松手说明“拖到插件页的内容区”。
@@ -76,6 +77,12 @@ type Props = {
      * 只能输入服务端上的路径。上传的请求由它发，页面自己不发。
      */
     folderUpload?: FolderUploadClient | null;
+    /** 打开设置窗口时带来的 `focus`：外部链接原文（`nbook://…`）。列表读到（`ready`）后用 `takeFocus()` 取走，再经 `parsePluginLink` 严格解析一次；不合格就当没有。 */
+    focus?: string | null;
+    /** 页面上下文的 `takeFocus`：取走并清空 `focus`。 */
+    takeFocus?: () => string | null;
+    /** 页面忙、没法接外部链接时发一条工作台通知；不给（Lab、测试）时写在提示行的结果说明里。 */
+    notifyBusy?: () => void;
 };
 ```
 
@@ -87,7 +94,7 @@ type Props = {
 - 右栏详情：`data-plugin-detail`（id）、`data-plugin-source`、`data-plugin-display-name`、`data-plugin-description`、`data-plugin-primary-badge`（种类）、`data-plugin-builtin-badge`、`data-plugin-secondary-status`、`data-plugin-toggle`、`data-plugin-more`（菜单项的文字上有 `data-plugin-pin`、`data-plugin-unpin`、`data-plugin-uninstall`）、`data-plugin-section`（节名）、`data-plugin-pending`（种类）、`data-plugin-not-loaded`（码）、`data-plugin-problems`（类别）与 `data-plugin-problem-line`、`data-plugin-update`（最新版本）、`data-plugin-update-run`、`data-plugin-update-error`（码）、`data-plugin-retry-check`、`data-plugin-incompatible`（版本）、`data-plugin-origin`（来源种类）、`data-plugin-repository`与`data-plugin-repository-link`、`data-plugin-publisher`、`data-plugin-pinned`（只在已固定时有）、`data-plugin-contributes`。
 - 右栏详情的封禁：`data-plugin-banned`（详情根，值是市场 key）、`data-plugin-ban-item`（市场 key）、`data-plugin-banned-uninstall`；`data-plugin-origin` 的值在来源是市场时为 `market`。
 - 市场页：见 [`PluginMarketPage.md`](./PluginMarketPage.md) 的“数据”。
-- 安装对话框：`data-plugin-install-dialog`、`data-plugin-path`、`data-plugin-install`（提交）、`data-plugin-staging`（取得中，替代提交）、`data-plugin-install-close`、`data-plugin-choose-folder`、`data-plugin-folder-input`、`data-plugin-staging-status`、`data-plugin-upload-progress`。
+- 安装对话框：`data-plugin-install-dialog`、`data-plugin-path`、`data-plugin-install`（提交）、`data-plugin-staging`（取得中，替代提交）、`data-plugin-install-close`、`data-plugin-install-link`（来自外部链接的提示）、`data-plugin-choose-folder`、`data-plugin-folder-input`、`data-plugin-staging-status`、`data-plugin-upload-progress`。
 - 确认框：`data-plugin-confirm-dialog`（取消与确认是它自带的 `data-alert-cancel`、`data-alert-confirm`，用 `[data-plugin-confirm-dialog] [data-alert-confirm]` 定位）、`data-plugin-confirm-publisher`、`-version`、`-origin`（与 `-origin-kind`）、`-market`（`official` 或 `third-party`，只在从市场装时有）、`-market-publisher`、`-repository`、`-contributes`、提醒行 `-downgrade`、`-origin-changed`、`-modified`、`-repository-changed`、`-added`（`server` 或 `tools`）、`data-plugin-confirm-pause`（全部更新的进度）、`data-plugin-preview-source`、`data-plugin-confirm-hint`、`data-plugin-preview-blocked`、`data-plugin-preview-blocked-item`、`data-plugin-preview-unchecked`。
 - 卸载确认框：`data-plugin-uninstall-dialog`（按钮是 `[data-plugin-uninstall-dialog] [data-alert-confirm]`、`[data-plugin-uninstall-dialog] [data-alert-cancel]`，失败原因是 `[data-plugin-uninstall-dialog] [data-alert-failure]`）。重启确认框：`data-plugins-restart-dialog`。
 

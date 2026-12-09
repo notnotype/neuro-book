@@ -6,7 +6,9 @@
  * - 提交后远程来源要先取得：这期间提交按钮换成 `data-plugin-staging`，点它（或取消、Esc）放弃获取，已输入的文字保留，
  *   焦点回到输入框；上传文件夹期间同样不能再提交，状态行写上传进度；
  * - 失败写在固定高度的提示区（`data-plugin-problem`），空闲、获取中、失败三态外框不跳动；
- * - 取得成功后由页面先关本框，等 `closed` 事件再打开确认框，两个模态不叠放。
+ * - 取得成功后由页面先关本框，等 `closed` 事件再打开确认框，两个模态不叠放；
+ * - 来源是外部链接预填的（`fromLink`，docs/specs/runtime/plugin-sources.md 输出 23）：框里多一行提示，焦点在“取消”上而不是输入框，
+ *   外部网页把窗口抢到前台的那一刻用户可能正在打字，一个回车不能直接发出获取请求。
  */
 import {Button, Field, Input, ModalDialog} from "@notnotype/nb-ui/components";
 import type {ModalDialogCloseReason} from "@notnotype/nb-ui/components";
@@ -33,6 +35,8 @@ const props = defineProps<{
     problem: InstallProblem | null;
     /** 页面给了上传客户端：显示“选择文件夹…”。 */
     canUpload: boolean;
+    /** 输入框里的来源是外部链接预填的：写一行提示，初始焦点在“取消”。 */
+    fromLink?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -47,6 +51,7 @@ const emit = defineEmits<{
 const text = usePluginsText();
 const inputRef = ref<HTMLElement | {readonly $el?: HTMLElement} | null>(null);
 const folderInput = shallowRef<HTMLInputElement | null>(null);
+const cancelRef = ref<{readonly $el?: Element} | null>(null);
 
 function focusInput(): void {
     const root = inputRef.value instanceof HTMLElement ? inputRef.value : inputRef.value?.$el;
@@ -54,6 +59,15 @@ function focusInput(): void {
     input?.focus();
 }
 
+function focusCancel(): void {
+    const element = cancelRef.value?.$el;
+    if (element instanceof HTMLElement) element.focus();
+}
+
+// 框已开着（里面没有输入）时来了外部链接：打开时的初始焦点管不到这一次，直接把焦点放到“取消”。
+watch(() => props.fromLink, (next) => {
+    if (next === true && props.open) void nextTick(focusCancel);
+});
 // 失败或取消获取之后输入框重新可用：焦点放回去，键盘用户马上能改。
 watch(() => props.problem, (next) => {
     if (next !== null && props.open) void nextTick(focusInput);
@@ -110,11 +124,16 @@ defineExpose({focusInput});
         :dirty="false"
         :close-on-overlay="false"
         :close-on-request="false"
+        :initial-focus="fromLink === true ? '[data-plugin-install-close]' : undefined"
         data-plugin-install-dialog
         @request-close="onRequestClose"
         @closed="emit('closed')"
     >
         <form id="nbook-plugins-install-form" class="install-form" @submit.prevent="submit">
+            <p v-if="fromLink === true" class="install-form__link" data-plugin-install-link>
+                <span class="i-lucide-link install-form__link-icon" aria-hidden="true" />
+                <span>{{ text("link.fromLink") }}</span>
+            </p>
             <Field :label="text('install.sourceLabel')" required>
                 <Input
                     ref="inputRef"
@@ -168,7 +187,7 @@ defineExpose({focusInput});
         </template>
 
         <template #footer>
-            <Button type="button" variant="secondary" :disabled="uploadPercent !== null" data-plugin-install-close @click="close">
+            <Button ref="cancelRef" type="button" variant="secondary" :disabled="uploadPercent !== null" data-plugin-install-close @click="close">
                 {{ staging ? text("install.cancelStage") : text("dialog.cancel") }}
             </Button>
             <!-- 获取中提交按钮换成它，点它放弃获取：不用 `loading`（那会停用按钮），自己画进行中的转圈。 -->
@@ -198,6 +217,24 @@ defineExpose({focusInput});
     flex-direction: column;
     gap: var(--space-3);
     user-select: none;
+}
+
+/* 同添加市场框里的警告行（PluginMarketPage 的 `.add-market-warning`）：警告色的小字加图标。 */
+.install-form__link {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
+    color: color-mix(in srgb, var(--status-warning) 75%, var(--text-main));
+}
+
+.install-form__link-icon {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    margin-top: calc((1lh - 15px) / 2);
 }
 
 .install-form__aux {

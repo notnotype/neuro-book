@@ -177,7 +177,7 @@ function discardReasons(world: TelemetryWorld): unknown[] {
 
 /** 一份桌面壳的宿主能力：升级结果来自 `outcomes`（窗口宿主的转发，`boot.ts` 里同样接法），别的能力不用。 */
 function desktopWith(outcomes: ReturnType<typeof createUpdateOutcomes>): WindowDesktop {
-    return {available: true, reportSettings: () => undefined, facts: () => null, onFacts: () => () => undefined, onUpdateOutcome: (listener) => outcomes.subscribe(listener), openStateRoot: () => undefined};
+    return {available: true, reportSettings: () => undefined, facts: () => null, onFacts: () => () => undefined, onUpdateOutcome: (listener) => outcomes.subscribe(listener), openStateRoot: () => undefined, onLink: () => () => undefined};
 }
 
 /** 窗口报给服务端的升级结果（`upgradeWindow`）；`outcomeId` 是壳给这条结果的身份。 */
