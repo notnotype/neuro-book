@@ -63,17 +63,38 @@
 - `market/add`：只认 `url`，必须是 https 并过 `addressProblem(url, "remote")`。
 - `InvalidReason` 是固定的几种码；页面按码写原因，不回显链接原文（F14）。
 
-### 3.2 Electrobun 升级：`desktop/hutch.config.ts`
+### 3.2 Electrobun 与 Hutch 升级：`desktop/hutch.config.ts`、`desktop/package.json`、发布链
 
-`2.0.6` 升到 `2.0.8`，Hutch 若要求就同步升。单独一个提交，先做。
+差异调研见 [`evidences/electrobun-2.0.8-diff.md`](evidences/electrobun-2.0.8-diff.md)：
 
-按桌面 README 的“升级 Electrobun 时复测”三项，在 Windows 上验证：
+- argv 转发只有 2.0.8 有，2.0.7 没有，2.0.9 还是 beta；
+- 2.0.8 配套的是 Hutch 0.31.0。
 
-- `hiddenInset` 窗口最大化落在工作区；
-- `app-region` 的拖动；
-- 最小尺寸的窗口过程。
+推荐两个一起升：Electrobun `2.0.6` 到 `2.0.8`，Hutch `0.29.0` 到 `0.31.0`。留在 0.29.0 时，2.0.8 客户端读不到 `checksum.json`，更新就没有归档摘要核对。按 ADR 0051 决定 1，单独成片、单独提交，先于别的片合入。连带要改：
 
-外加安装包、便携包与自动更新的冒烟。由开发者在 pc-notype 上做。不过就停在这一片。
+- **便携版启动**：`desktop/src/bun/index.ts` 两处 `Updater.getLocalInfo()` 包 `try`。2.0.8 的更新器在程序不在 `%LOCALAPPDATA%\<标识>\stable\app` 下时会抛错（读源码推断，便携包实测）。
+- **更新清单改名**：Hutch 0.30.0 起不再产出 `*-update-v2.json`，改产出 `*-checksum.json`。改发布链里依赖旧名的地方：
+  - `desktop/scripts/build-variant.ts`；
+  - `scripts/release/github-release.ts`；
+  - `verify-update-feed.ts` 及其测试；
+  - `desktop/scripts/smoke-update.ts`；
+  - 工作流里的 `config.hutch`。
+
+  已发布的 2.0.6 客户端会退回读 `update.json`，仍能升级，只是这一次没有摘要核对，写进发布说明。
+- **注释与 Spec 里引用 2.0.6 行为的地方**：
+  - 更新器结果文件的逻辑挪到了 Zig，格式没变，注释改引新位置；
+  - 2.0.8 开始处理 WebView2 的新窗口请求，`desktop-shell.md` 关于内嵌页面弹窗截不到的已知限制改写；
+  - `hiddenInset` 的窗口样式 2.0.8 自己补了，`win32.ts` 的补样式变成冗余但无害，注释写明；
+  - `min-size.c` 仍要。
+- **更新检查不再读环境变量里的代理**（推断）：写进已知限制，Windows 实测确认。
+
+在 Windows 上验证（开发者在 pc-notype 上做）：
+
+- 桌面 README“升级 Electrobun 时复测”的三项：`hiddenInset` 最大化落在工作区、`app-region` 拖动、最小尺寸；
+- 安装包、便携包（重点是启动）与自动更新的冒烟；
+- 托盘、Ctrl 点击与弹窗、安装界面标题。
+
+不过就停在这一片。
 
 ### 3.3 壳接收：`src/desktop/links.ts`（新，纯函数）、`desktop/src/bun/index.ts`、`src/desktop/shell.ts`、`desktop/electrobun.config.ts`
 
