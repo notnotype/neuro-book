@@ -9,3 +9,9 @@
 - 可复用逻辑留在包内，产品特有编排留在根应用；不要为单一根调用把应用职责下沉成伪通用包。
 
 完成标准：包可用自身 typecheck/test/build 验证，依赖图无反向边，公开 exports 覆盖真实消费者且不泄露内部文件。
+## typecheck 脚本
+
+- 纯 TS 的程序用 `tsc-native --noEmit`（TypeScript 7 原生编译器，为什么单独装见 [`tsc-native.ts`](../../../scripts/typescript-native/tsc-native.ts)），含 `.vue` 的程序用 `vue-tsc --noEmit`（它接不上 TS 7）；两者都带 `--incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/<程序名>.tsbuildinfo`。
+- 要产出文件的构建，以及代码里 `import "typescript"` 拿到的，仍是 TS 6：TS 7 没有编程接口。
+- tsconfig 不写 `baseUrl`（TS 7 已删除），`paths` 的目标写以 `./` 开头的相对路径。
+- 成片报出与改动无关的类型错误时，先删对应包的 `node_modules/.cache/tsbuildinfo/` 再重跑。
