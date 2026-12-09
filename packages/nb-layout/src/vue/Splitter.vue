@@ -6,7 +6,7 @@ import type {HTMLAttributes} from "vue";
  *
  * 几何一律 CSS px：`sizesPx` 与 `panels` 同序，合计等于面板空间（不含 sash 占用）。没有百分比往返。
  */
-import {computed, nextTick, onBeforeUnmount, provide, ref, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, useId, watch} from "vue";
 import {allocateSashPanels, type SashPanel} from "../grid-geometry";
 import {DEFAULT_SASH_SIZE} from "../grid-rects";
 import {ariaMax, panelBounds, sashPanelsOfConfig} from "./grid-splitter";
@@ -45,6 +45,8 @@ const emit = defineEmits<{
     (e: "gesture-update", state: SplitterGestureState): void;
     (e: "gesture-end", state: SplitterGestureState): void;
     (e: "gesture-cancel", info: SplitterGestureCancellation): void;
+    (e: "motion-start", panelIds: readonly string[]): void;
+    (e: "motion-end", panelIds: readonly string[]): void;
 }>();
 
 defineSlots<Record<`panel-${string}`, (props: {panel: SplitterPanelConfig; index: number}) => unknown> & {default(): unknown}>();
@@ -207,6 +209,53 @@ function allocateLocal(): number[] {
 }
 
 /**
+ * 停放（同网格的叶，docs/specs/ui/nested-grid.md 输出 116）：面板收到零之后内容不卸载，保持最后一个非零尺寸、不可交互，
+ * 收起的过渡走完再隐藏。重新有尺寸时内容不用从零重排，收着的侧栏也不在 Tab 顺序与读屏树里，
+ * 里面嵌套的 Splitter 量到的容器不变、不重新分配。
+ *
+ * 算停放的零：曾经有过尺寸，或者宿主声明了收起。挂载时还没量到容器、按声明分到零的面板不算，否则 `onMounted` 里的
+ * `focus()` 会因为 `inert` 静默失败。拖动的预览不停放，往零拖过阈值又拖回来内容不闪；落账时（`scope.active` 清空）才停。
+ * 从零往外拉时预览里就解除，内容跟着出来。
+ */
+const ZERO_PX = 0.01;
+type PanelContentLock = {sizePx: number; anchorEnd: boolean};
+/** 面板最后一个非零的主轴尺寸，按面板 id 记；面板不在了就删。 */
+const lastNonZero = new Map<string, number>();
+const parked = shallowRef<ReadonlySet<string>>(new Set());
+/** 停放着的面板内容的主轴尺寸（即最后一个非零尺寸）；没有过尺寸的不在里面，内容跟着外框是零。 */
+const parkedContentSize = shallowRef<ReadonlyMap<string, number>>(new Map());
+/** 过渡里穿过零的面板（按序号，同 `collapseMotion`）：内容的尺寸与贴哪条边。过渡结束清空。 */
+const motionContent = shallowRef<ReadonlyMap<number, PanelContentLock>>(new Map());
+
+function updateParking(): void {
+    const sizes = renderedSizes.value;
+    const ids = panelIds.value;
+    const alive = new Set(ids);
+    for (const id of lastNonZero.keys()) {
+        if (!alive.has(id)) lastNonZero.delete(id);
+    }
+    const zero = new Set<string>();
+    const contentSizes = new Map<string, number>();
+    sizes.forEach((size, index) => {
+        const id = ids[index]!;
+        if (size > ZERO_PX) {
+            lastNonZero.set(id, size);
+            return;
+        }
+        const last = lastNonZero.get(id);
+        if (last !== undefined) contentSizes.set(id, last);
+        if (last !== undefined || props.panels[index]?.collapse?.collapsed === true) zero.add(id);
+    });
+    parkedContentSize.value = contentSizes;
+    if (!scope.dragging && scope.active.size === 0) {
+        parked.value = zero;
+        return;
+    }
+    const still = [...parked.value].filter((id) => zero.has(id));
+    if (still.length !== parked.value.size) parked.value = new Set(still);
+}
+
+/**
  * 收起与展开的过渡（只在程序翻 `collapse.collapsed` 时发生，同 Spec ui/nested-grid 输出 35、36）。
  *
  * 一次收起让出的空间由别的面板吸收，所以只让翻了标记的面板过渡会让邻居第一帧就到终点：收起时被挤出根容器、展开时露空白。
@@ -249,7 +298,8 @@ function markGestureEnded(): void {
     });
 }
 
-function clearCollapseMotion(): void {
+/** `announce` 为假只在卸载时：宿主多半也在卸载，不再通知。 */
+function clearCollapseMotion(announce = true): void {
     if (motionFallbackFrame !== null) {
         cancelAnimationFrame(motionFallbackFrame);
         motionFallbackFrame = null;
@@ -259,9 +309,19 @@ function clearCollapseMotion(): void {
         motionFallbackTimer = null;
     }
     motionPending = new Set();
-    if (collapseMotion.value.size > 0) {
-        collapseMotion.value = new Set();
+    const ended = collapseMotion.value;
+    if (ended.size === 0) {
+        return;
     }
+    collapseMotion.value = new Set();
+    motionContent.value = new Map();
+    if (announce) {
+        emit("motion-end", motionPanelIds(ended));
+    }
+}
+
+function motionPanelIds(indexes: ReadonlySet<number>): string[] {
+    return [...indexes].sort((a, b) => a - b).map((index) => panelIds.value[index] ?? `panel-${index}`);
 }
 
 /**
@@ -297,8 +357,10 @@ function settleCollapseMotion(): void {
     if (duration <= 0) {
         return;
     }
-    // 上一次的过渡还没跑完时并上它的面板：摘掉标记会让它们当场跳到终点。
+    // 上一次的过渡还没跑完时并上它的面板：摘掉标记会让它们当场跳到终点。并进去的不再发 `motion-start`。
+    const starting = collapseMotion.value.size === 0;
     collapseMotion.value = new Set([...collapseMotion.value, ...moving]);
+    motionContent.value = new Map([...motionContent.value, ...zeroCrossingContent(moving, current)]);
     motionPending = new Set([...motionPending, ...moving]);
     if (motionFallbackTimer !== null) {
         clearTimeout(motionFallbackTimer);
@@ -312,6 +374,28 @@ function settleCollapseMotion(): void {
     motionFallbackFrame = requestAnimationFrame(() => {
         motionFallbackFrame = null;
         motionFallbackTimer = setTimeout(clearCollapseMotion, duration * 2 + 200);
+    });
+    if (starting) {
+        emit("motion-start", motionPanelIds(collapseMotion.value));
+    }
+}
+
+/**
+ * 过渡里尺寸收到零或从零长出来的面板，内容不跟着外框逐帧变：收到零的保持最后一个非零尺寸，从零长出来的直接取终点尺寸，
+ * 外框裁着它。内容贴着在动的那条边（起点没动就是终点那条边在动），整块滑进滑出，不是被一点点切掉。
+ * 两头都不是零的面板（吸收空间的邻居）照常跟着外框排，宿主要省掉逐帧重算时据 `motion-start`、`motion-end` 自己停。
+ */
+function zeroCrossingContent(moving: readonly number[], current: readonly number[]): Array<[number, PanelContentLock]> {
+    const startOf = (sizes: readonly number[], index: number): number => sizes.slice(0, index).reduce((sum, size) => sum + size, 0);
+    return moving.flatMap((index): Array<[number, PanelContentLock]> => {
+        const before = lastRenderedSizes[index] ?? 0;
+        const after = current[index] ?? 0;
+        const sizePx = after <= ZERO_PX ? lastNonZero.get(panelIds.value[index]!) ?? before : before <= ZERO_PX ? after : null;
+        if (sizePx === null) {
+            return [];
+        }
+        const anchorEnd = Math.abs(startOf(lastRenderedSizes, index) - startOf(current, index)) <= ZERO_PX;
+        return [[index, {sizePx, anchorEnd}]];
     });
 }
 
@@ -329,15 +413,19 @@ watch(collapseSignature, () => {
 watch(() => renderedSizes.value.join(","), () => {
     settleCollapseMotion();
     lastRenderedSizes = renderedSizes.value;
+    updateParking();
 }, {immediate: true});
 
 watch(() => scope.active.size, (count) => {
     if (count > 0) {
         clearCollapseMotion();
+    } else {
+        // 手势落账：预览里收到零的面板这时才停放。
+        updateParking();
     }
 });
 
-onBeforeUnmount(clearCollapseMotion);
+onBeforeUnmount(() => clearCollapseMotion(false));
 
 const isControlled = computed(() => props.sizesPx !== undefined && props.sizesPx.length === props.panels.length);
 
@@ -411,6 +499,31 @@ function panelStyle(index: number): Record<string, string> {
         : {height: size, flex: `0 0 ${size}`};
 }
 
+/**
+ * 内容层缺省铺满面板（绝对定位 `inset: 0`）。主轴尺寸锁住时（过渡里穿过零、停放着）写死那一维，另一头放开，贴着起点或终点那条边。
+ * 停放着而且过渡已经走完的隐藏：收起过渡里内容还要画着滑出去。
+ */
+function contentStyle(index: number): Record<string, string> {
+    const id = panelIds.value[index]!;
+    const lock = motionContent.value.get(index);
+    const sizePx = lock?.sizePx ?? (renderedSizes.value[index]! <= ZERO_PX ? parkedContentSize.value.get(id) : undefined);
+    const style: Record<string, string> = {};
+    if (sizePx !== undefined) {
+        const anchorEnd = lock?.anchorEnd === true;
+        if (axis.value === "width") {
+            style.width = `${sizePx}px`;
+            style[anchorEnd ? "left" : "right"] = "auto";
+        } else {
+            style.height = `${sizePx}px`;
+            style[anchorEnd ? "top" : "bottom"] = "auto";
+        }
+    }
+    if (parked.value.has(id) && !collapseMotion.value.has(index)) {
+        style.visibility = "hidden";
+    }
+    return style;
+}
+
 function sashStyle(index: number): Record<string, string> {
     const size = `${sashSizes.value[index] ?? DEFAULT_SASH_SIZE}px`;
     return axis.value === "width"
@@ -466,7 +579,14 @@ watch(() => props.disabled, (disabled) => {
                     :style="panelStyle(index)"
                     @transitionend="onPanelTransitionEnd($event, index)"
                 >
-                    <slot :name="`panel-${panel.id || index}`" :panel="panel" :index="index" />
+                    <div
+                        class="nb-splitter-content"
+                        :data-parked="parked.has(panelIds[index]!) ? 'true' : undefined"
+                        :inert="parked.has(panelIds[index]!) || undefined"
+                        :style="contentStyle(index)"
+                    >
+                        <slot :name="`panel-${panel.id || index}`" :panel="panel" :index="index" />
+                    </div>
                 </div>
 
                 <SashHandle
@@ -520,6 +640,12 @@ watch(() => props.disabled, (disabled) => {
 
 .nb-grid-panel[data-overflow="visible"] {
     overflow: visible;
+}
+
+/* 内容层：缺省铺满面板；停放与过渡里穿过零时由行内样式写死主轴尺寸。 */
+.nb-splitter-content {
+    position: absolute;
+    inset: 0;
 }
 
 /* 收起/展开是控件形变，走 --nb-layout-motion-move；拖动中关闭，避免跟手延迟。 */

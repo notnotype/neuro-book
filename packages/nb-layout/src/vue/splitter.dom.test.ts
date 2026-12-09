@@ -962,11 +962,17 @@ describe("splitter 收起与展开的过渡", () => {
         ];
     }
 
+    /** 每块面板放一个能聚焦的按钮当内容，停放读的是它外面那一层。 */
+    function leafSlots(panels: readonly SplitterPanelConfig[]): Record<string, () => unknown> {
+        return Object.fromEntries(panels.map((panel) => [`panel-${panel.id}`, () => h("button", {"data-leaf": panel.id}, panel.id)]));
+    }
+
     function mountMotion(panels: SplitterPanelConfig[], extra: ExtraProps & Record<string, unknown> = {}, motionMs = MOTION_MS): VueWrapper {
         const wrapper = mount(Splitter, {
             attachTo: attachContainer(),
             props: {panels, ...extra},
             attrs: {style: `--nb-layout-motion-move: ${motionMs}ms`},
+            slots: leafSlots(panels),
         });
         wrappers.push(wrapper);
         return wrapper;
@@ -983,6 +989,22 @@ describe("splitter 收起与展开的过渡", () => {
 
     function panelById(wrapper: VueWrapper, id: string): HTMLElement {
         return panelElements(wrapper).find((panel) => panel.dataset.panelId === id)!;
+    }
+
+    /** 面板内容的外层（插槽内容的父元素）：停放、尺寸锁住时读它。 */
+    function contentOf(wrapper: VueWrapper, id: string): HTMLElement {
+        return wrapper.find(`[data-leaf="${id}"]`).element.parentElement!;
+    }
+
+    /** 用户看得到的停放：不可交互（在 inert 的子树里）、隐藏、内容的主轴尺寸，以及没写死尺寸的那一头。 */
+    function contentState(wrapper: VueWrapper, id: string): {inert: boolean; hidden: boolean; width: string; free: string} {
+        const content = contentOf(wrapper, id);
+        return {
+            inert: wrapper.find(`[data-leaf="${id}"]`).element.closest("[inert]") !== null,
+            hidden: content.style.visibility === "hidden",
+            width: content.style.width,
+            free: content.style.left === "auto" ? "left" : content.style.right === "auto" ? "right" : "",
+        };
     }
 
     /** 带标记的面板各自走完过渡（同浏览器）之后，标记都摘掉。 */
@@ -1135,9 +1157,10 @@ describe("splitter 收起与展开的过渡", () => {
         expect(animatingIds(wrapper)).toEqual(["canvas", "sidebar"]);
 
         await vi.waitFor(() => expect(animatingIds(wrapper)).toEqual([]), {timeout: 2000});
+        expect(wrapper.emitted("motion-end")).toEqual([[["canvas", "sidebar"]]]);
     });
 
-    it("减少动效（时长为 0）时不过渡", async () => {
+    it("减少动效（时长为 0）时不过渡，也不发过渡的起止；收到零的面板当场停放", async () => {
         const wrapper = mountMotion(sidebarPanels(false), {}, 0);
         await nextTick();
 
@@ -1145,6 +1168,88 @@ describe("splitter 收起与展开的过渡", () => {
 
         expect(panelSizes(wrapper)).toEqual([1019, 0]);
         expect(animatingIds(wrapper)).toEqual([]);
+        expect(wrapper.emitted("motion-start")).toBeUndefined();
+        expect(wrapper.emitted("motion-end")).toBeUndefined();
+        expect(contentState(wrapper, "sidebar")).toEqual({inert: true, hidden: true, width: "320px", free: "right"});
+    });
+
+    it("过渡开始与结束各通知一次，带上动的面板；过渡中又翻回去并进同一次", async () => {
+        const wrapper = mountMotion(sidebarPanels(false));
+        await nextTick();
+
+        await wrapper.setProps({panels: sidebarPanels(true)});
+        expect(wrapper.emitted("motion-start")).toEqual([[["canvas", "sidebar"]]]);
+        expect(wrapper.emitted("motion-end")).toBeUndefined();
+
+        await wrapper.setProps({panels: sidebarPanels(false)});
+        expect(wrapper.emitted("motion-start")).toHaveLength(1);
+        expect(wrapper.emitted("motion-end")).toBeUndefined();
+
+        await settled(wrapper);
+        expect(wrapper.emitted("motion-end")).toEqual([[["canvas", "sidebar"]]]);
+    });
+
+    it("收到零的面板停放：过渡里内容保持原尺寸、贴着在动的那条边，不可交互，走完才隐藏；吸收空间的邻居照常铺满", async () => {
+        const wrapper = mountMotion(sidebarPanels(false));
+        await nextTick();
+        expect(contentState(wrapper, "sidebar")).toEqual({inert: false, hidden: false, width: "", free: ""});
+
+        await wrapper.setProps({panels: sidebarPanels(true)});
+
+        // 侧栏在右：动的是它的起点那条边，内容贴着起点（右边放开），整块滑出去。
+        expect(contentState(wrapper, "sidebar")).toEqual({inert: true, hidden: false, width: "320px", free: "right"});
+        expect(contentState(wrapper, "canvas")).toEqual({inert: false, hidden: false, width: "", free: ""});
+        await settled(wrapper);
+        expect(contentState(wrapper, "sidebar")).toEqual({inert: true, hidden: true, width: "320px", free: "right"});
+    });
+
+    it("从零展开：过渡里内容直接取终点尺寸，当场解除停放；走完回到铺满", async () => {
+        const wrapper = mountMotion(sidebarPanels(false));
+        await nextTick();
+        await wrapper.setProps({panels: sidebarPanels(true)});
+        await settled(wrapper);
+
+        await wrapper.setProps({panels: sidebarPanels(false)});
+
+        expect(contentState(wrapper, "sidebar")).toEqual({inert: false, hidden: false, width: "320px", free: "right"});
+        await settled(wrapper);
+        expect(contentState(wrapper, "sidebar")).toEqual({inert: false, hidden: false, width: "", free: ""});
+    });
+
+    it("在左边的面板收到零：动的是终点那条边，内容贴着它（左边放开）", async () => {
+        const wrapper = mountMotion(threePanels(false));
+        await nextTick();
+
+        await wrapper.setProps({panels: threePanels(true)});
+
+        expect(contentState(wrapper, "outline")).toEqual({inert: true, hidden: false, width: "200px", free: "left"});
+        await settled(wrapper);
+        expect(contentState(wrapper, "outline").hidden).toBe(true);
+    });
+
+    it("挂载时就声明收起到零的面板停放（没有过尺寸，内容不写死尺寸）", async () => {
+        const wrapper = mountMotion(sidebarPanels(true));
+        await nextTick();
+
+        expect(panelSizes(wrapper)).toEqual([1019, 0]);
+        expect(contentState(wrapper, "sidebar")).toEqual({inert: true, hidden: true, width: "", free: ""});
+        expect(contentState(wrapper, "canvas").inert).toBe(false);
+    });
+
+    it("拖动预览收到零不停放，落账才停放；预览里内容保持最后的尺寸", async () => {
+        const wrapper = mountMotion(COLLAPSIBLE_PANELS);
+        await nextTick();
+        stubSashRects(wrapper);
+
+        press(wrapper, 0);
+        move(wrapper, 0, -150);
+        await nextFrame();
+        expect(panelSizes(wrapper)).toEqual([0, 498, 200]);
+        expect(contentState(wrapper, "outline")).toEqual({inert: false, hidden: false, width: "200px", free: "right"});
+
+        release(wrapper, 0, -150);
+        await nextTick();
+        expect(contentState(wrapper, "outline")).toEqual({inert: true, hidden: true, width: "200px", free: "right"});
     });
 
     it("收起过渡进行中又开始拖动：标记立即去掉，跟手不过渡", async () => {
@@ -1159,6 +1264,8 @@ describe("splitter 收起与展开的过渡", () => {
         await nextFrame();
 
         expect(animatingIds(wrapper)).toEqual([]);
+        // 过渡被手势打断也算结束：等着它的宿主（例如暂停了重算）照样收到。
+        expect(wrapper.emitted("motion-end")).toEqual([[["outline", "editor"]]]);
         release(wrapper, 1, 20);
         await nextTick();
         expect(animatingIds(wrapper)).toEqual([]);
