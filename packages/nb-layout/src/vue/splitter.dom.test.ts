@@ -1160,7 +1160,7 @@ describe("splitter 收起与展开的过渡", () => {
         expect(wrapper.emitted("motion-end")).toEqual([[["canvas", "sidebar"]]]);
     });
 
-    it("减少动效（时长为 0）时不过渡，也不发过渡的起止；收到零的面板当场停放", async () => {
+    it("减少动效（时长为 0）时不过渡，不发开始、渲染之后发一次结束；收到零的面板当场停放", async () => {
         const wrapper = mountMotion(sidebarPanels(false), {}, 0);
         await nextTick();
 
@@ -1168,9 +1168,16 @@ describe("splitter 收起与展开的过渡", () => {
 
         expect(panelSizes(wrapper)).toEqual([1019, 0]);
         expect(animatingIds(wrapper)).toEqual([]);
+        // 不过渡也是一次落定：没有开始，新尺寸渲染之后发一次结束；只改尺寸（容器变化走的那条）不发。
         expect(wrapper.emitted("motion-start")).toBeUndefined();
-        expect(wrapper.emitted("motion-end")).toBeUndefined();
+        await nextTick();
+        expect(wrapper.emitted("motion-end")).toEqual([[["canvas", "sidebar"]]]);
         expect(contentState(wrapper, "sidebar")).toEqual({inert: true, hidden: true, width: "320px", free: "right"});
+        const resized = sidebarPanels(true);
+        resized[0]!.defaultSizePx = 900;
+        await wrapper.setProps({panels: resized});
+        await nextTick();
+        expect(wrapper.emitted("motion-end")).toHaveLength(1);
     });
 
     it("过渡开始与结束各通知一次，带上动的面板；过渡中又翻回去并进同一次", async () => {
