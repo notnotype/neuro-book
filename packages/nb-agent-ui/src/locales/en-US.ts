@@ -115,6 +115,9 @@ export default {
         previousBranch: "Previous branch",
         nextBranch: "Next branch",
     },
+    inserted: {
+        onlyYou: "Only you",
+    },
     step: {
         thinking: "Thinking",
         steer: "Follow-up note",

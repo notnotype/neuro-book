@@ -9,9 +9,10 @@ import type {
     UserMessageView,
 } from "../../types";
 import {visibleEntries, type AgentViewRegistry, type RoleEntry} from "../../registry";
-import {buildTurn, defaultTurnExpanded, type TurnBlock} from "../../conversation-turns";
+import {buildTurn, defaultTurnExpanded} from "../../conversation-turns";
 import AgentChainSummary from "./AgentChainSummary.vue";
 import AgentDeliveryNotice from "./AgentDeliveryNotice.vue";
+import AgentInsertedEntry from "./AgentInsertedEntry.vue";
 import AgentFileChanges from "./AgentFileChanges.vue";
 import AgentMessageActions from "./AgentMessageActions.vue";
 import AgentMessageEditor from "./AgentMessageEditor.vue";
@@ -59,13 +60,20 @@ const turn = computed(() => buildTurn(props.messages, {
 /** 运行中逐步展开：只对运行中与等待回答的这一轮生效，结束后回到默认折叠。 */
 const live = computed(() => props.processDisclosure === "live" && (turn.value.status === "running" || turn.value.status === "waiting"));
 
-/**
- * 插进来的消息（`turn.inserted`）先按信息条目画出，样式还是收在过程里的提醒那一行；它自己的画法（卡片正文、“仅你可见”）是后面的切片。
- * 它不在 `blocks` 里，所以不受整轮收起管。
- */
-const insertedBlock = computed<TurnBlock | null>(() => turn.value.inserted === null ? null : {kind: "notice", id: turn.value.inserted.id, message: turn.value.inserted});
+/** 刚到的消息才淡入：消息时间离宿主的“现在”不超过这个值。打开历史会话时挂上来的都比它旧，不播入场。 */
+const INSERTED_FRESH_MS = 5_000;
 
-const hasAssistantSide = computed(() => turn.value.blocks.length > 0 || turn.value.status !== "done");
+/**
+ * 只在挂载时判一次：插进来的这一组整个生命周期里消息不变，之后 `now` 走远不该让它再动。宿主与写日志的是同一台机器时钟才可比；
+ * 时钟差得多时顶多不淡入，不影响内容。
+ */
+const insertedEntering = turn.value.inserted !== null && props.ctx.now - turn.value.inserted.timestamp <= INSERTED_FRESH_MS;
+
+/**
+ * 助手一侧的角色行：有内容、还没结束，或是被插进来的消息拆开的后一组（`continued`，重新出一次，同一轮开头那一行）时画。
+ * 插进来的那一组（`inserted`）自己没有助手一侧；它是运行中的最新一组时 `status` 随运行状态，角色行（带转圈）就是下面“正在回复”的位置。
+ */
+const hasAssistantSide = computed(() => turn.value.blocks.length > 0 || turn.value.status !== "done" || turn.value.continued);
 
 // ─── 整轮收起 ───────────────────────────────────────────────────────────
 
@@ -177,7 +185,7 @@ function bare(message: UserMessageView): boolean {
 </script>
 
 <template>
-    <article class="acv-turn" :data-turn-status="turn.status">
+    <article class="acv-turn" :data-turn-status="turn.status" :data-inserted-turn="turn.inserted !== null || undefined">
         <div v-if="turn.user" class="acv-message" data-role="user">
             <header class="acv-message__head">
                 <span class="acv-avatar" :data-tone="userRole.tone" aria-hidden="true"><span :class="userRole.icon" /></span>
@@ -241,14 +249,12 @@ function bare(message: UserMessageView): boolean {
             @action="emit('action', $event)"
         />
 
-        <AgentTurnBlock
-            v-if="insertedBlock"
-            :block="insertedBlock"
-            :ctx="props.ctx"
+        <!-- 插进来的消息：自成一组，不在 blocks 里，不受整轮收起管 -->
+        <AgentInsertedEntry
+            v-if="turn.inserted"
+            :message="turn.inserted"
             :services="props.services"
-            :registry="props.registry"
-            :turn-status="turn.status"
-            :last="false"
+            :entering="insertedEntering"
             @action="emit('action', $event)"
         />
 
@@ -369,6 +375,11 @@ function bare(message: UserMessageView): boolean {
     --nb-agent-block-indent: 24px;
     /* 用户气泡与 Agent 气泡同一个值。 */
     --nb-agent-bubble-radius: var(--radius-panel);
+}
+
+/* 插进来的消息只有一行：与前后的轮挨得近一些，连着几条也不隔开一大段。 */
+.acv-turn[data-inserted-turn] {
+    margin-bottom: 12px;
 }
 
 .acv-message {

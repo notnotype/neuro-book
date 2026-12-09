@@ -1391,3 +1391,53 @@ describe("轮与轮之间的分隔线（docs/specs/ui/agent-conversation-view.md
         view.unmount();
     });
 });
+
+describe("插进来的消息（t49 切片 3）", () => {
+    const assistant = (id: string, timestamp: number, text: string): AgentConversationContext["messages"][number] => ({kind: "assistant", id, timestamp, status: "done", text, thinking: "", model: "m", toolCalls: [], contentOmitted: false});
+    const custom = (patch: Record<string, unknown> = {}): AgentConversationContext["messages"][number] => ({kind: "system", id: "c1", timestamp: 3, source: "custom", label: "字数统计", text: "全书 12.4 万字\n\n比昨天多 3,210 字。", ...patch}) as AgentConversationContext["messages"][number];
+    const withMessages = (...messages: AgentConversationContext["messages"]): AgentConversationContext => ({...context(), messages});
+    const user = (id: string, timestamp: number): AgentConversationContext["messages"][number] => ({kind: "user", id, timestamp, intent: "normal", blocks: [{kind: "text", text: "问"}], contentOmitted: false});
+
+    it("两轮之间：单独一项、没有助手角色行；点开看到全文，不影响前后两轮", async () => {
+        const view = mountView("zh-CN", {}, {plain: true, ctx: withMessages(user("u1", 1), assistant("a1", 2, "答一"), custom(), user("u2", 4), assistant("a2", 5, "答二"))});
+        const entry = view.get("[data-inserted]");
+        expect(entry.element.closest(".acv-turn")!.querySelector("[data-role]")).toBeNull();
+        expect(view.findAll(".acv-turn")).toHaveLength(3);
+        expect(view.findAll("[data-role='assistant']")).toHaveLength(2);
+        expect(entry.text()).not.toContain("比昨天多");
+        await entry.get("button").trigger("click");
+        await flushPromises();
+        expect(entry.text()).toContain("比昨天多 3,210 字。");
+        view.unmount();
+    });
+
+    it("一轮中间拆开：后一组（续接组）重新出助手的角色行，即使它自己没有可画的内容；普通的空回复照旧不出", () => {
+        const split = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), assistant("a1", 2, "先答"), custom(), assistant("a2", 4, ""))});
+        expect(split.findAll(".acv-turn")).toHaveLength(3);
+        expect(split.findAll("[data-role='assistant']")).toHaveLength(2);
+        split.unmount();
+        const plain = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), assistant("a1", 2, ""))});
+        expect(plain.findAll("[data-role='assistant']")).toHaveLength(0);
+        plain.unmount();
+    });
+
+    it("运行中最新一项是插进来的消息：它下面有带转圈的“正在回复”角色行，它自己不进整轮收起", () => {
+        const ctx = {...withMessages(user("u1", 1), assistant("a1", 2, "先答"), custom()), run: {status: "running" as const, phase: ""}};
+        const view = mountView("zh-CN", {}, {ctx});
+        const turns = view.findAll(".acv-turn");
+        expect(turns).toHaveLength(2);
+        expect(turns[1]!.find("[data-inserted]").exists()).toBe(true);
+        expect(turns[1]!.find("[data-role='assistant'][data-status='running']").exists()).toBe(true);
+        expect(turns[1]!.find("[data-turn-summary]").exists()).toBe(false);
+        view.unmount();
+    });
+
+    it("刚到的（消息时间离 now 不超过 5 秒）带入场标记，打开历史会话挂上来的不带", () => {
+        const fresh = mountView("zh-CN", {}, {ctx: {...withMessages(user("u1", 1), assistant("a1", 2, "答"), custom({timestamp: 8_000})), now: 10_000}});
+        expect(fresh.get("[data-inserted]").attributes("data-entering")).toBeDefined();
+        fresh.unmount();
+        const old = mountView("zh-CN", {}, {ctx: {...withMessages(user("u1", 1), assistant("a1", 2, "答"), custom({timestamp: 8_000})), now: 3_600_000}});
+        expect(old.get("[data-inserted]").attributes("data-entering")).toBeUndefined();
+        old.unmount();
+    });
+});
