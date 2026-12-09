@@ -1342,6 +1342,45 @@ describe("splitter 叠放分区的分隔线", () => {
         expect(wrapper.emitted("gesture-start")).toHaveLength(1);
     });
 
+    it("线一侧紧挨着锁住的收起分区：位移穿过它传给更远的展开分区，两个方向都拖得动", async () => {
+        // s0 展开、s1 收着锁住、s2 展开、s3 收着锁住：s0~s1 下面紧挨着锁住的 s1，往下拖要由 s2 让位，往上拖由 s2 吸收。
+        const state = [false, true, false, true];
+        const sizes = sectionSizes(state);
+        const wrapper = mountSplitter(sections(state), {direction: "vertical", sizesPx: sizes});
+        await nextTick();
+        stubVerticalSashRects(wrapper);
+        expect(sashElements(wrapper)[0]?.getAttribute("aria-disabled")).toBeNull();
+
+        rootElement(wrapper).dispatchEvent(pointer("pointerdown", 150, 100.5));
+        rootElement(wrapper).dispatchEvent(pointer("pointermove", 150, 140.5));
+        await nextFrame();
+        expect(wrapper.emitted("gesture-update")?.at(-1)?.[0]).toMatchObject({sizesPx: [sizes[0]! + 40, HEADER, sizes[2]! - 40, HEADER]});
+
+        rootElement(wrapper).dispatchEvent(pointer("pointermove", 150, 70.5));
+        await nextFrame();
+        expect(wrapper.emitted("gesture-update")?.at(-1)?.[0]).toMatchObject({sizesPx: [sizes[0]! - 30, HEADER, sizes[2]! + 30, HEADER]});
+        rootElement(wrapper).dispatchEvent(pointer("pointerup", 150, 70.5));
+        await nextTick();
+        expect(wrapper.emitted("gesture-end")).toHaveLength(1);
+    });
+
+    it("独立模式、按权重分配（侧栏分区的用法）：最上面那条线往下拖到底，锁住的分区下面那块展开的也收起，所有分区只剩标题行", async () => {
+        const state = [false, true, false, true];
+        const panels = sections(state).map((panel) => ({...panel, sizing: "weight" as const}));
+        const wrapper = mountSplitter(panels, {direction: "vertical"});
+        await nextTick();
+        stubVerticalSashRects(wrapper);
+        const total = panelSizes(wrapper, "height").reduce((sum, size) => sum + size, 0);
+
+        rootElement(wrapper).dispatchEvent(pointer("pointerdown", 150, 100.5));
+        rootElement(wrapper).dispatchEvent(pointer("pointermove", 150, 400.5));
+        await nextFrame();
+        expect(panelSizes(wrapper, "height")).toEqual([total - 3 * HEADER, HEADER, HEADER, HEADER]);
+        rootElement(wrapper).dispatchEvent(pointer("pointerup", 150, 400.5));
+        await nextTick();
+        expect(wrapper.emitted("gesture-end")?.[0]?.[0]).toMatchObject({collapsed: {s2: true}});
+    });
+
     it("宿主翻开一个分区后，挨着它的分隔线重新接手势", async () => {
         const wrapper = mountSplitter(sections([true, true, true, true]), {direction: "vertical", sizesPx: sectionSizes([true, true, true, true])});
         await nextTick();

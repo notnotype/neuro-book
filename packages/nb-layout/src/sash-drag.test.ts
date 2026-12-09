@@ -399,6 +399,50 @@ describe("拖动求解：锁住收起状态（Spec ui/nested-grid 输出 168）"
     });
 });
 
+describe("拖动求解：被推着让位的兄弟也按阈值收起与展开（Spec ui/nested-grid 输出 18）", () => {
+    /** 叠放的分区：标题行 34，收着的锁住（宿主只经标题按钮翻）。 */
+    const section = (id: string, size: number, collapsed: boolean): SashPanel => ({
+        ...weight(id, 100),
+        size,
+        collapse: {...sashCollapsePolicy({collapsedSize: 34, restoreSize: size, collapsed})!, locked: collapsed},
+    });
+
+    it("线的一侧紧挨着锁住的收起分区：拖到底时位移穿过它，把更远的展开分区收起；拖回来又展开", () => {
+        const panels = [section("pool", 494, false), section("pov", 34, true), section("inbox", 329, false), section("inverted", 34, true)];
+        const baseline = [494, 34, 329, 34];
+
+        const down = drag(panels, baseline, 0, [100, 300, 500]);
+        expect(down.collapsed).toEqual({inbox: true});
+        expect(down.sizesPx).toEqual([789, 34, 34, 34]);
+
+        const back = drag(panels, baseline, 0, [100, 300, 500, 100]);
+        expect(back.collapsed).toEqual({});
+        expect(back.sizesPx).toEqual([594, 34, 229, 34]);
+
+        // 在最小尺寸与阈值之间只停在最小值。
+        const held = drag(panels, baseline, 0, [240]);
+        expect(held.collapsed).toEqual({});
+        expect(held.sizesPx).toEqual([723, 34, 100, 34]);
+    });
+
+    it("一条线拖到底把那一侧的展开分区由近到远一块块收起；同一位置一帧到达与分几帧到达结果相同", () => {
+        const panels = [section("a", 200, false), section("b", 200, false), section("c", 200, false)];
+        const baseline = [200, 200, 200];
+
+        // 位移 150：b 越过阈值收起（让出 166），c 不动。
+        expect(drag(panels, baseline, 0, [150]).collapsed).toEqual({b: true});
+        // 位移 276：b 收起后剩下的 110 到 c，理想尺寸 90 在最小 100 与阈值 76 之间，停在最小值。
+        const reached = drag(panels, baseline, 0, [276]);
+        expect(reached.collapsed).toEqual({b: true});
+        expect(reached.sizesPx).toEqual([466, 34, 100]);
+        // 位移 400：c 也越过阈值，两块都收起。
+        const both = drag(panels, baseline, 0, [400]);
+        expect(both.collapsed).toEqual({b: true, c: true});
+        expect(both.sizesPx).toEqual([532, 34, 34]);
+        expect(drag(panels, baseline, 0, [50, 150, 250, 400])).toEqual(both);
+    });
+});
+
 describe("拖动求解：级联遇到刚性的面板（Spec ui/nested-grid 输出 169）", () => {
     it("近端是刚性的：它不让也不吃，位移传给更远的兄弟；去掉刚性时它先被压到最小", () => {
         const bar: SashPanel = {...fixed("bar", 40), size: 200, rigid: true};
