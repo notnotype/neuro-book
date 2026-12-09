@@ -428,8 +428,7 @@ export class SessionCore {
      * 投影里归约抛错不写诊断：真正写下时会再归约一次、那时再报。
      */
     project(drafts: readonly EventDraft[]): StateAt {
-        // 投影只要状态：不盖显示信息，也就不会为一次预览重复跑 `render` 与记诊断。
-        const last = this.#stage(drafts, () => undefined, null).at(-1);
+        const last = this.#stage(drafts, () => undefined, () => undefined).at(-1);
         if (last === undefined) return this.stateAt();
         return {path: last.path.extensions, session: last.session.extensions, history: last.path.kernel.history, settings: last.session.kernel.settings, continued: last.path.kernel.continued, spend: this.spend};
     }
@@ -475,9 +474,9 @@ export class SessionCore {
 
     /**
      * 给一批草稿编上 id、seq、父节点与位置章、显示信息，并在当前叶子上依次归约（纯计算）。
-     * `report` 为 null 时不盖显示信息（投影用）。
+     * `onProblem` 与 `report` 收归约与盖章时的问题；投影（`project`）不写诊断，真正写下时再报。
      */
-    #stage(drafts: readonly EventDraft[], onProblem: (problem: ReduceProblem) => void, report: ((input: DiagnosticInput) => void) | null): {event: LogEvent; path: PathState; session: SessionState}[] {
+    #stage(drafts: readonly EventDraft[], onProblem: (problem: ReduceProblem) => void, report: (input: DiagnosticInput) => void): {event: LogEvent; path: PathState; session: SessionState}[] {
         let leaf = this.leaf;
         let path = this.leafState;
         let session = this.#session;
@@ -510,7 +509,7 @@ export class SessionCore {
                 ...(draft.kind === "conv" && !STRUCTURAL.has(draft.type) ? {position: positionFor(path.kernel)} : {}),
                 data: draft.data,
             };
-            const display = report === null ? undefined : this.#displayOf(base, report);
+            const display = this.#displayOf(base, report);
             const event: LogEvent = display === undefined ? base : {...base, display};
             const next = this.#reduce(path, session, event, onProblem);
             if (event.scope === "path") leaf = event.id;

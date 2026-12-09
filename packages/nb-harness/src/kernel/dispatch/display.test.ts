@@ -50,8 +50,9 @@ const modelTexts = (session: TestSession): string[] => session.requests[0]!.raw.
 describe("输出 40、session 输出 32：conv 事件", () => {
     test("缺省显示：标题回退成“扩展 id 最后一段 · 事件名”，文字是模型看到的那段（自定义 render、缺省取 data.text、包成提醒的 JSON 各一），modelVisible 为真", async () => {
         const extension = emitting(
-            {rendered: conv<{n: number}>(), plain: conv(), structured: conv<{n: number}>()},
-            [["rendered", {n: 7}], ["plain", {text: "插进来的话"}], ["structured", {n: 3}]],
+            {rendered: conv<{text: string; n: number}>(), plain: conv(), structured: conv<{n: number}>()},
+            // rendered 同时有 data.text：render 的结果优先于它。
+            [["rendered", {text: "原文", n: 7}], ["plain", {text: "插进来的话"}], ["structured", {n: 3}]],
             {rendered: (event) => `渲染后：${String(event.data.n)}`},
         );
         await using session = await createTestSession({extensions: [extension]});
