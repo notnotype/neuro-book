@@ -26,7 +26,7 @@ import {builtinPluginTextKey} from "../../shared/builtin-names";
 import type {InstallPreview, PluginFailureCode, PluginListEntry, PluginListItem, PluginProblem, PluginsRegistry, RestartAvailability} from "../../shared/contracts";
 import {COLLECT_OPTIONS, pathCollision, pluginFolderProblem} from "../folder-upload";
 import type {FolderUploadClient, UploadFailureCode} from "../folder-upload";
-import {needsAttention, sourceFailureText, statusViewOf, updatableVersion} from "../plugin-status";
+import {needsAttention, pluginIconOf, sourceFailureText, statusViewOf, updatableVersion} from "../plugin-status";
 import type {StatusView} from "../plugin-status";
 import {pluginsText, usePluginsText} from "../text";
 import type {PluginsTextKey} from "../text";
@@ -90,8 +90,11 @@ const builtinText = (item: PluginListEntry, field: "name" | "description"): stri
 };
 const displayNameOf = (item: PluginListEntry): string => item.displayName ?? builtinText(item, "name") ?? item.id;
 const descriptionOf = (item: PluginListEntry): string | null => item.description ?? builtinText(item, "description");
-/** 列表按界面语言连接（“a、b和c”“a, b, and c”）。 */
-const join = (items: ReadonlyArray<string>): string => new Intl.ListFormat(props.locale, {type: "conjunction"}).format(items);
+/**
+ * 列表按界面语言连接：英文用 `Intl.ListFormat`（“a, b, and c”）；中文一律用“、”。中文的 `ListFormat` 在最后一项前加“和”且不加空格，
+ * 项以数字（“1 个视图”）或英文 id 起头时读成“和1 个视图”，所以不用。
+ */
+const join = (items: ReadonlyArray<string>): string => (props.locale.startsWith("zh") ? items.join("、") : new Intl.ListFormat(props.locale, {type: "conjunction"}).format(items));
 const timeText = (at: number): string => new Intl.DateTimeFormat(props.locale, {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at);
 
 const state = ref<"loading" | "failed" | "ready">("loading");
@@ -132,7 +135,6 @@ const installOpen = ref(false);
 const installDialog = ref<InstanceType<typeof PluginInstallDialog> | null>(null);
 const path = ref("");
 const staging = ref(false);
-const stageNote = ref("");
 /** 上传进度（百分比）；没有在上传为 null。 */
 const uploadPercent = ref<number | null>(null);
 let stageAbort: AbortController | null = null;
@@ -145,6 +147,8 @@ interface Queued {
     readonly source: Source;
     /** 这个确认来自哪条路：安装、单个更新、全部更新。 */
     readonly flow: "install" | "update" | "update-all";
+    /** `stage` 解析来源时交回的一句话（例如本机路径盖住了 `o/r` 的写法）；不论哪种来源，写在确认框的来源一行下面。没有为空串。 */
+    readonly hint?: string;
 }
 // 对话框的开合与内容分开：关闭时内容留到下一次打开再换，淡出动画里不会先变成空壳。
 const confirmOpen = ref(false);
@@ -157,6 +161,8 @@ let confirmOutcome: "installed" | "cancelled" = "cancelled";
 /** 页面暂存或上传了、还没交给安装的那个上传的 id；页面离开或取消时删它。已发出安装请求就不再记，由服务端在安装结束时删。 */
 let heldUpload: string | null = null;
 let uploadAbort: AbortController | null = null;
+/** 进行中的“更新”与“全部更新”的取消口：页面离开时中止还在取得或预览的那一步（`updateOne` 在每一步之后查 `disposed`）。 */
+const updateAbort = new AbortController();
 /** 页面已卸载：收集或上传在途时用户离开了，之后收尾的步骤不再往页面里写，已经上传的删掉。 */
 let disposed = false;
 
@@ -250,11 +256,11 @@ const attention = computed(() => thirdParty.value.filter((item) => needsAttentio
 const updatableIds = computed(() => thirdParty.value.filter((item) => updatableVersion(item) !== null).map((item) => item.id));
 const checkedAtText = computed(() => (checkedAt.value === null ? text("rail.neverChecked") : text("rail.checkedAt", {time: timeText(checkedAt.value)})));
 
-/** 当前插件：选中的还在就是它，否则（初次、列表变了）取左栏的第一项。 */
-const currentId = computed(() => {
-    if (items.value.some((item) => item.id === selected.value)) return selected.value;
-    return (thirdParty.value[0] ?? builtin.value[0])?.id ?? "";
-});
+/**
+ * 当前插件就是 `selected`：它由 `keepSelection` 在每次读到列表时保证落在列表里，不是每次从列表推出来的（推出来的会在
+ * 列表换序或有新插件时不声不响地换掉用户正在看的插件）。
+ */
+const currentId = computed(() => selected.value);
 const current = computed(() => items.value.find((item) => item.id === currentId.value) ?? null);
 const updatingId = computed(() => (busy.value?.startsWith("update:") === true ? busy.value.slice("update:".length) : null));
 
@@ -266,7 +272,7 @@ const pickerOptions = computed<SelectOption[]>(() => [...thirdParty.value, ...bu
         value: item.id,
         label: displayNameOf(item),
         ...(primary === null ? {} : {description: primary.text}),
-        ...(tone === undefined ? {iconClass: item.source === "builtin" ? "i-lucide-box" : "i-lucide-puzzle"} : {tone}),
+        ...(tone === undefined ? {iconClass: pluginIconOf(item)} : {tone}),
     };
 }));
 
@@ -345,7 +351,9 @@ async function refresh(): Promise<"failed" | "ready" | null> {
         state.value = "failed";
         return "failed";
     }
+    const before = items.value;
     items.value = result.value.plugins;
+    keepSelection(before);
     safeMode.value = result.value.safeMode;
     restart.value = result.value.restart;
     checkedAt.value = result.value.checkedAt;
@@ -360,6 +368,20 @@ async function retry(): Promise<void> {
     await nextTick();
     if (after === "failed") focusComponent(retryButton.value);
     else if (after === "ready") rail.value?.focusCurrent();
+}
+
+/**
+ * 读到新列表之后让 `selected` 落在列表里：首次读到时选左栏的第一项；选中的插件不在新列表里了（别的会话卸载、重启后被删），
+ * 按卸载后的同一规则换成它在旧列表里的邻居（`neighbourOf`）。
+ */
+function keepSelection(before: ReadonlyArray<PluginListEntry>): void {
+    const now = items.value;
+    if (now.some((item) => item.id === selected.value)) return;
+    const survivors = new Set(now.map((item) => item.id));
+    const gone = selected.value;
+    const among = before.filter((item) => item.id === gone || survivors.has(item.id));
+    const neighbour = gone === "" ? null : neighbourOf(gone, among);
+    selected.value = neighbour ?? neighbourOf("", now) ?? "";
 }
 
 /** 写操作的结果换上行的状态；显示名、说明与问题是列表才有的，留着上一次读到的。 */
@@ -382,22 +404,17 @@ function select(id: string): void {
 function openInstall(): void {
     if (working.value) return;
     problem.value = null;
-    stageNote.value = "";
     installOpen.value = true;
 }
 
 function onInstallOpenChange(open: boolean): void {
     installOpen.value = open;
-    if (!open) {
-        problem.value = null;
-        stageNote.value = "";
-    }
+    if (!open) problem.value = null;
 }
 
 function onSourceChange(value: string): void {
     path.value = value;
     problem.value = null;
-    stageNote.value = "";
 }
 
 /** 删掉页面暂存、上传的还没交给安装的那个上传；`keepalive` 用于页面离开。 */
@@ -444,7 +461,6 @@ async function submitSource(): Promise<void> {
         return;
     }
     problem.value = null;
-    stageNote.value = "";
     busy.value = "stage";
     staging.value = true;
     const abort = new AbortController();
@@ -477,27 +493,31 @@ async function submitSource(): Promise<void> {
         await report(inspected, upload === undefined ? "path" : "upload");
         return;
     }
-    stageNote.value = hint;
-    queueConfirm({preview: inspected.value, flow: "install", source: upload !== undefined ? {kind: "upload", id: upload, note: hint} : {kind: "path", path: staged.value.path!}});
+    queueConfirm({preview: inspected.value, flow: "install", hint, source: upload !== undefined ? {kind: "upload", id: upload, note: ""} : {kind: "path", path: staged.value.path!}});
 }
 
 function cancelStage(): void {
     stageAbort?.abort();
 }
 
-/** 确认框的“安装、升级、更换来源”：按预览的来源安装，成功关框，失败写在框里。 */
+/**
+ * 确认框的“安装、升级、更换来源”：按预览的来源安装，成功关框，失败写在框里。`busy` 一直留到框收起的那一刻才清：安装成功后
+ * 重读列表要几十到几百毫秒，这期间确认钮与取消钮都得保持进行中，否则可以再点一次确认、发出第二次安装。
+ */
 async function runConfirm(): Promise<void> {
     const queued = confirm.value;
-    if (queued === null || busy.value === "install") return;
+    if (queued === null || !confirmOpen.value || busy.value === "install") return;
     busy.value = "install";
     confirmError.value = "";
     const source = queued.source;
     // 发出安装请求之后页面不再管这个上传：服务端在安装结束（成功或失败）时删它；这时页面关掉也不会让安装用到一半的目录被删。
     if (source.kind === "upload") heldUpload = null;
     const result = await (source.kind === "upload" ? props.registry.install({upload: source.id}) : props.registry.install({path: source.path}));
-    busy.value = null;
     if (!result.ok) {
-        confirmError.value = await failureInDialog(result, source.kind);
+        // 列表过时的码要先重读完再放开按钮：框里写着原因，用户取消后看到的是新列表。
+        const reason = await failureInDialog(result, source.kind);
+        busy.value = null;
+        confirmError.value = reason;
         return;
     }
     problem.value = null;
@@ -505,6 +525,7 @@ async function runConfirm(): Promise<void> {
     await refresh();
     confirmOutcome = "installed";
     confirmOpen.value = false;
+    busy.value = null;
 }
 
 function onConfirmOpenChange(open: boolean): void {
@@ -721,13 +742,13 @@ function openUninstall(item: PluginListEntry): void {
     uninstallOpen.value = true;
 }
 
-/** 卸载成功后选中的插件：同一组里的下一个，没有就上一个，再没有就左栏的第一项。 */
-function neighbourOf(id: string): string | null {
-    const group = thirdParty.value;
+/** `id` 走后选中的插件：同一组里的下一个，没有就上一个，再没有就左栏的第一项（第三方在前、内置在后）。 */
+function neighbourOf(id: string, list: ReadonlyArray<PluginListEntry>): string | null {
+    const group = list.filter((item) => item.source === "third-party");
     const at = group.findIndex((item) => item.id === id);
-    const next = group[at + 1] ?? group[at - 1];
+    const next = at < 0 ? undefined : (group[at + 1] ?? group[at - 1]);
     if (next !== undefined) return next.id;
-    return [...attention.value, ...thirdParty.value, ...builtin.value].find((item) => item.id !== id)?.id ?? null;
+    return [...group, ...list.filter((item) => item.source === "builtin")].find((item) => item.id !== id)?.id ?? null;
 }
 
 async function runUninstall(): Promise<void> {
@@ -742,7 +763,7 @@ async function runUninstall(): Promise<void> {
         return;
     }
     problem.value = null;
-    afterUninstall = neighbourOf(item.id);
+    afterUninstall = neighbourOf(item.id, items.value);
     if (afterUninstall !== null) select(afterUninstall);
     replace(result.value.plugin);
     uninstallOpen.value = false;
@@ -787,7 +808,8 @@ type StepOutcome = "installed" | "up-to-date" | "paused" | "failed";
  */
 async function updateOne(id: string, flow: "update" | "update-all"): Promise<StepOutcome> {
     busy.value = `update:${id}`;
-    const staged = await props.registry.stageUpdate({id});
+    const staged = await props.registry.stageUpdate({id}, {signal: updateAbort.signal});
+    if (disposed) return abandonUpdate(staged.ok ? staged.value.upload : undefined);
     if (!staged.ok) {
         busy.value = null;
         select(id);
@@ -802,7 +824,9 @@ async function updateOne(id: string, flow: "update" | "update-all"): Promise<Ste
     }
     const upload = staged.value.upload;
     heldUpload = upload;
-    const inspected = await props.registry.inspect({upload});
+    const inspected = await props.registry.inspect({upload}, {signal: updateAbort.signal});
+    // 卸载时 `heldUpload` 已经有它，`onBeforeUnmount` 删过了。
+    if (disposed) return abandonUpdate(undefined);
     if (!inspected.ok) {
         busy.value = null;
         discardHeld();
@@ -828,6 +852,12 @@ async function updateOne(id: string, flow: "update" | "update-all"): Promise<Ste
     select(id);
     openConfirm({preview: inspected.value, source: {kind: "upload", id: upload, note: ""}, flow});
     return "paused";
+}
+
+/** 页面已卸载：结果不再往页面里写；刚暂存、还没记进 `heldUpload` 的上传没人会交给安装，删掉。 */
+function abandonUpdate(upload: string | undefined): StepOutcome {
+    if (upload !== undefined) void props.folderUpload?.discard(upload, {keepalive: true});
+    return "failed";
 }
 
 async function updateSingle(item: PluginListEntry): Promise<void> {
@@ -881,9 +911,9 @@ function stopAll(note = true): void {
 
 function pauseNoteOf(): string {
     const rest = allQueue.length;
-    if (allDone > 0 && rest > 0) return text("updateAll.pauseDoneRest", {done: allDone, rest});
+    if (allDone > 0 && rest > 0) return text("updateAll.pauseDoneRest", {done: allDone, count: rest});
     if (allDone > 0) return text("updateAll.pauseDoneOnly", {done: allDone});
-    if (rest > 0) return text("updateAll.pauseRest", {rest});
+    if (rest > 0) return text("updateAll.pauseRest", {count: rest});
     return text("updateAll.pauseNone");
 }
 
@@ -983,6 +1013,8 @@ onBeforeUnmount(() => {
     disposed = true;
     stageAbort?.abort();
     uploadAbort?.abort();
+    updateAbort.abort();
+    allQueue = [];
     discardHeld(true);
 });
 </script>
@@ -1117,7 +1149,6 @@ onBeforeUnmount(() => {
             :upload-percent="uploadPercent"
             :blocked="working && !staging && uploadPercent === null"
             :problem="installOpen ? problem : null"
-            :note="stageNote"
             :can-upload="folderUpload != null"
             @update:open="onInstallOpenChange"
             @update:source="onSourceChange"
@@ -1134,6 +1165,7 @@ onBeforeUnmount(() => {
             :error="confirmError"
             :pause-note="pauseNote"
             :source-note="confirm?.source.kind === 'upload' ? confirm.source.note : ''"
+            :hint="confirm?.hint ?? ''"
             :join="join"
             @update:open="onConfirmOpenChange"
             @confirm="runConfirm"

@@ -1,10 +1,13 @@
 /**
  * `nbook.plugins` 的消息目录（docs/specs/ui/i18n.md 的“目录与键”）。
  *
- * 第一条防止迁移改错文字：`LEGACY` 是迁移前（提交 8dfda688b）代码里的双语字面量，按迁移后的键原样抄下，占位符还是旧的
- * `{name}` 写法。目录里的每个键都要在表里、表里的每个键都要在目录里，值换成 `{{name}}` 后逐字相同；数量键的各复数形都与
- * 旧文字相同，英文的单数形另列在 `ENGLISH_ONE`（三个数量键的英文复数形同时从 `(s)` 改成了正确的复数）。以后有意改文字时，
- * 同一次改动里同步改这张表；新加的键（例如立即重启的 `restart.*`）也照此补进来。`builtin.*`（内置插件的名称与说明）不在这张表里，它们的逐字对照在 `shared/builtin-names.test.ts`。
+ * 两条检查：
+ * - 迁移守卫：`LEGACY` 是迁移前（提交 8dfda688b）代码里的双语字面量，按迁移后的键原样抄下，占位符还是旧的 `{name}` 写法。表里的
+ *   每个键都要在目录里，值换成 `{{name}}` 后逐字相同；英文的单数形另列在 `ENGLISH_ONE`。表只管迁移时就有的文字，不再往里抄新键：
+ *   迁移之后新加或改写的文字（两栏版的 `rail.*`、`detail.*`、`confirm.*` 等）由页面的 dom 测试按可见文字断言，不在这里把目录抄一遍；
+ * - 结构：中英两份目录的键一一对应、同一个键两种语言的占位符名相同、数量键的复数形齐全。
+ *
+ * `builtin.*`（内置插件的名称与说明）不在 `LEGACY` 里，它们的逐字对照在 `shared/builtin-names.test.ts`。
  */
 
 import {describe, expect, it} from "bun:test";
@@ -63,9 +66,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "row.builtin": {"zh-CN": "内置", "en-US": "Built-in"},
     "row.toggle": {"zh-CN": "启用 {id}", "en-US": "Enable {id}"},
     "row.uninstall": {"zh-CN": "卸载", "en-US": "Uninstall"},
-    "row.entryProblems": {"zh-CN": "{count} 个入口没有运行", "en-US": "{count} entry points not running"},
-    "row.rejectedProblems": {"zh-CN": "{count} 项贡献被拒", "en-US": "{count} contributions rejected"},
-    "row.catalogProblems": {"zh-CN": "{count} 种语言的文字没有取到", "en-US": "Text missing for {count} languages"},
     "row.pending.install": {"zh-CN": "重启后安装", "en-US": "Installs on restart"},
     "row.pending.uninstall": {"zh-CN": "重启后卸载", "en-US": "Uninstalls on restart"},
     "row.pending.enable": {"zh-CN": "重启后启用", "en-US": "Enabled on restart"},
@@ -125,104 +125,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "restart.work.pluginUnknown": {"zh-CN": "{plugin} 的工作没有取到", "en-US": "Tasks of {plugin} could not be read"},
     "restart.work.projectUnknown": {"zh-CN": "项目“{project}”的工作没有取到", "en-US": "Tasks of project {project} could not be read"},
     "restart.work.unknown": {"zh-CN": "有些工作没有取到", "en-US": "Some tasks could not be read"},
-    "install.dialogTitle": {"zh-CN": "安装插件", "en-US": "Install plugin"},
-    "install.sourceLabel": {"zh-CN": "插件来源", "en-US": "Plugin source"},
-    "install.sourcePlaceholder": {"zh-CN": "acme/nbook-tts、/path/to/plugin 或 git+https://…#v1", "en-US": "acme/nbook-tts, /path/to/plugin or git+https://…#v1"},
-    "install.hint": {"zh-CN": "支持文件夹、.nbook.zip、owner/repo、GitHub 地址、git+https://…#v1；也可以把文件夹或插件包拖进页面。", "en-US": "Folders, .nbook.zip, owner/repo, GitHub addresses and git+https://…#v1 are supported. You can also drop a folder or plugin package onto the page."},
-    "install.staging": {"zh-CN": "正在获取…", "en-US": "Fetching…"},
-    "install.stagingStatus": {"zh-CN": "正在获取 {source}…", "en-US": "Fetching {source}…"},
-    "install.cancelStage": {"zh-CN": "取消获取", "en-US": "Cancel fetch"},
-    "rail.label": {"zh-CN": "插件", "en-US": "Plugins"},
-    "rail.attention": {"zh-CN": "需处理", "en-US": "Needs attention"},
-    "rail.install": {"zh-CN": "安装插件…", "en-US": "Install plugin…"},
-    "rail.installShort": {"zh-CN": "安装", "en-US": "Install"},
-    "rail.check": {"zh-CN": "检查更新", "en-US": "Check for updates"},
-    "rail.checking": {"zh-CN": "正在检查…", "en-US": "Checking…"},
-    "rail.updateAll": {"zh-CN": "全部更新", "en-US": "Update all"},
-    "rail.updatingAll": {"zh-CN": "正在更新…", "en-US": "Updating…"},
-    "rail.checkedAt": {"zh-CN": "上次检查：{time}", "en-US": "Last checked: {time}"},
-    "rail.neverChecked": {"zh-CN": "还没检查过", "en-US": "Not checked yet"},
-    "rail.picker": {"zh-CN": "选择插件", "en-US": "Choose a plugin"},
-    "status.problems": {"zh-CN": "{count} 个问题", "en-US": "{count} problems"},
-    "status.updatable": {"zh-CN": "可更新到 {version}", "en-US": "Update to {version} available"},
-    "status.pinned": {"zh-CN": "已固定", "en-US": "Pinned"},
-    "status.checkFailed": {"zh-CN": "检查失败", "en-US": "Check failed"},
-    "status.incompatible": {"zh-CN": "需新版 NeuroBook", "en-US": "Needs newer NeuroBook"},
-    "status.incompatibleLine": {"zh-CN": "{version} 要求更新的 NeuroBook", "en-US": "{version} requires a newer NeuroBook"},
-    "status.disabled": {"zh-CN": "已禁用", "en-US": "Disabled"},
-    "detail.moreLabel": {"zh-CN": "更多操作：{id}", "en-US": "More actions: {id}"},
-    "detail.pin": {"zh-CN": "固定在此版本", "en-US": "Pin to this version"},
-    "detail.unpin": {"zh-CN": "取消固定", "en-US": "Unpin"},
-    "detail.sectionPending": {"zh-CN": "待生效", "en-US": "Pending restart"},
-    "detail.sectionProblems": {"zh-CN": "问题", "en-US": "Problems"},
-    "detail.sectionUpdate": {"zh-CN": "更新", "en-US": "Update"},
-    "detail.sectionSource": {"zh-CN": "来源", "en-US": "Source"},
-    "detail.sectionContributes": {"zh-CN": "贡献", "en-US": "Contributions"},
-    "detail.latest": {"zh-CN": "最新兼容版本", "en-US": "Latest compatible"},
-    "detail.updateRun": {"zh-CN": "更新", "en-US": "Update"},
-    "detail.updating": {"zh-CN": "正在更新…", "en-US": "Updating…"},
-    "detail.checkFailedLabel": {"zh-CN": "检查失败", "en-US": "Check failed"},
-    "detail.retry": {"zh-CN": "重试", "en-US": "Retry"},
-    "detail.compatLabel": {"zh-CN": "兼容状态", "en-US": "Compatibility"},
-    "detail.installedFrom": {"zh-CN": "安装来源", "en-US": "Installed from"},
-    "detail.repository": {"zh-CN": "代码仓库", "en-US": "Repository"},
-    "detail.publisher": {"zh-CN": "发布者", "en-US": "Publisher"},
-    "detail.pinLabel": {"zh-CN": "版本固定", "en-US": "Version pinning"},
-    "detail.pinnedState": {"zh-CN": "已固定在此版本，不检查更新", "en-US": "Pinned to this version; not checked for updates"},
-    "detail.unpinnedState": {"zh-CN": "未固定，跟随兼容更新", "en-US": "Not pinned; follows compatible updates"},
-    "detail.localState": {"zh-CN": "本地来源，不参与检查更新", "en-US": "Local source; not checked for updates"},
-    "detail.contributesLabel": {"zh-CN": "贡献摘要", "en-US": "Summary"},
-    "detail.uninstalling": {"zh-CN": "已标记卸载，将在重启后删除安装目录。", "en-US": "Marked for uninstall; the install folder is removed after restart."},
-    "origin.github": {"zh-CN": "GitHub {repo}，Release {tag}", "en-US": "GitHub {repo}, Release {tag}"},
-    "origin.gitTag": {"zh-CN": "git {url}，标签 {ref}", "en-US": "git {url}, tag {ref}"},
-    "origin.gitCommit": {"zh-CN": "git {url}，提交 {commit}", "en-US": "git {url}, commit {commit}"},
-    "origin.market": {"zh-CN": "市场 {market}", "en-US": "Market {market}"},
-    "origin.folder": {"zh-CN": "文件夹 {path}", "en-US": "Folder {path}"},
-    "origin.package": {"zh-CN": "插件包 {path}", "en-US": "Plugin package {path}"},
-    "origin.droppedFolder": {"zh-CN": "拖入的文件夹", "en-US": "Dropped folder"},
-    "origin.droppedPackage": {"zh-CN": "拖入的插件包", "en-US": "Dropped plugin package"},
-    "contrib.serverCode": {"zh-CN": "服务端代码", "en-US": "server code"},
-    "contrib.browserCode": {"zh-CN": "浏览器代码", "en-US": "browser code"},
-    "contrib.agentTools": {"zh-CN": "{count} 个 Agent 工具", "en-US": "{count} Agent tools"},
-    "contrib.views": {"zh-CN": "{count} 个视图", "en-US": "{count} views"},
-    "contrib.skills": {"zh-CN": "{count} 个 Skill", "en-US": "{count} skills"},
-    "contrib.profiles": {"zh-CN": "{count} 个 Profile", "en-US": "{count} profiles"},
-    "contrib.none": {"zh-CN": "仅声明配置", "en-US": "Declarations only"},
-    "confirm.publisher": {"zh-CN": "发布者 {publisher}", "en-US": "Publisher {publisher}"},
-    "confirm.originLabel": {"zh-CN": "来源", "en-US": "Source"},
-    "confirm.repositoryLabel": {"zh-CN": "代码仓库", "en-US": "Repository"},
-    "confirm.contributesLabel": {"zh-CN": "贡献", "en-US": "Contributions"},
-    "confirm.sameContent": {"zh-CN": "暂存内容与已安装目录完全相同，确认后只更新来源记录与固定状态，不复制文件。", "en-US": "The fetched content is identical to the installed folder. Confirming only updates the source record and pinning; no files are copied."},
-    "confirm.warningsLabel": {"zh-CN": "需要注意的变化", "en-US": "Changes to be aware of"},
-    "confirm.originChanged": {"zh-CN": "来源已变化：原为{from}，现为{to}。", "en-US": "The source changed: it was {from}, now {to}."},
-    "confirm.modified": {"zh-CN": "安装目录里的文件与安装时不同，继续安装会覆盖本地改动。", "en-US": "Files in the install folder differ from when it was installed. Continuing overwrites the local changes."},
-    "confirm.repositoryChanged": {"zh-CN": "代码仓库地址与已安装版本不同。", "en-US": "The repository address differs from the installed version."},
-    "confirm.addedServer": {"zh-CN": "新版本新增了服务端代码。", "en-US": "The new version adds server code."},
-    "confirm.addedTools": {"zh-CN": "新版本新增了 {count} 个 Agent 工具。", "en-US": "The new version adds {count} Agent tools."},
-    "updateAll.pauseRest": {"zh-CN": "升级后继续更新其余 {rest} 个；取消则停止", "en-US": "After upgrading, the other {rest} continue; cancel stops here"},
-    "updateAll.pauseDoneRest": {"zh-CN": "已自动更新 {done} 个；升级后继续更新其余 {rest} 个", "en-US": "{done} updated automatically; after upgrading, the other {rest} continue"},
-    "updateAll.pauseDoneOnly": {"zh-CN": "已自动更新 {done} 个；此插件需确认后升级", "en-US": "{done} updated automatically; this plugin needs your confirmation"},
-    "updateAll.pauseNone": {"zh-CN": "此插件有需要留意的变化，确认后升级", "en-US": "This plugin has changes to review before upgrading"},
-    "note.checked": {"zh-CN": "检查完成，{count} 个可更新", "en-US": "Check finished: {count} can be updated"},
-    "note.checkedNone": {"zh-CN": "检查完成，都是最新兼容版本", "en-US": "Check finished: everything is up to date"},
-    "note.updateAllDone": {"zh-CN": "已完成全部更新（共 {count} 个）", "en-US": "Update all finished: {count} updated"},
-    "note.updateAllStopped": {"zh-CN": "已停止全部更新，其余 {count} 个保持原版本", "en-US": "Update all stopped; the other {count} keep their versions"},
-    "note.updateAllStoppedNone": {"zh-CN": "已停止全部更新", "en-US": "Update all stopped"},
-    "note.pinned": {"zh-CN": "已将 {name} 固定在 {version}", "en-US": "{name} is pinned to {version}"},
-    "note.unpinned": {"zh-CN": "已取消固定 {name}", "en-US": "{name} is unpinned"},
-    "note.sameContent": {"zh-CN": "已更新 {name} 的来源记录", "en-US": "Updated the source record of {name}"},
-    "note.upToDate": {"zh-CN": "{name} 已是最新兼容版本", "en-US": "{name} is already up to date"},
-    "stageErrors.source-invalid": {"zh-CN": "来源写法认不出，或地址不被允许", "en-US": "This source is not recognized, or the address is not allowed"},
-    "stageErrors.source-not-found": {"zh-CN": "找不到这个仓库、Release、标签或包说明", "en-US": "The repository, release, tag or package description was not found"},
-    "stageErrors.source-unreachable": {"zh-CN": "连不上来源：检查网络与代理，或配置下载镜像", "en-US": "Cannot reach the source. Check the network and proxy, or configure a mirror"},
-    "stageErrors.rate-limited": {"zh-CN": "来源限流了请求，稍后再试", "en-US": "The source is rate limiting requests. Try again later"},
-    "stageErrors.no-compatible-version": {"zh-CN": "没有当前 NeuroBook 能用的版本", "en-US": "No version works with this NeuroBook"},
-    "stageErrors.checksum-mismatch": {"zh-CN": "下载的包与校验值不符，重试一次", "en-US": "The downloaded package does not match its checksum. Try again"},
-    "stageErrors.git-unavailable": {"zh-CN": "本机没有 git", "en-US": "git is not installed on this machine"},
-    "stageErrors.git-failed": {"zh-CN": "git 没有取到内容", "en-US": "git could not fetch the content"},
-    "stageErrors.source-not-built": {"zh-CN": "所选版本里没有构建好的插件", "en-US": "The selected version has no built plugin"},
-    "stageErrors.rateLimitedUntil": {"zh-CN": "来源限流了请求，{time} 后可再试", "en-US": "The source is rate limiting requests. Try again after {time}"},
-    "updateErrors.unknown": {"zh-CN": "检查更新没有成功（{code}）", "en-US": "Checking for updates failed ({code})"},
     "errors.manifest-invalid": {"zh-CN": "插件的清单无效", "en-US": "The plugin manifest is invalid"},
     "errors.catalog-invalid": {"zh-CN": "插件的消息目录无效", "en-US": "The plugin's message catalogs are invalid"},
     "errors.incompatible-engine": {"zh-CN": "插件与当前版本的 NeuroBook 不兼容", "en-US": "The plugin is not compatible with this version of NeuroBook"},
@@ -242,9 +144,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
  * 单数，这里逐字列出。单复数写法本来就相同的键英文只写不带后缀的键，不在这里。
  */
 const ENGLISH_ONE: Readonly<Record<string, string>> = {
-    "row.entryProblems_one": "{count} entry point not running",
-    "row.rejectedProblems_one": "{count} contribution rejected",
-    "row.catalogProblems_one": "Text missing for {count} language",
     "status.problems_one": "{count} problem",
     "contrib.agentTools_one": "{count} Agent tool",
     "contrib.views_one": "{count} view",
@@ -258,12 +157,27 @@ const CATALOGS = {"zh-CN": zhCN, "en-US": enUS} as const;
 /** 复数形 `<键>_<类别>` 归到 `<键>`。 */
 const baseKey = (key: string): string => key.replace(/_(?:zero|one|two|few|many|other)$/u, "");
 
+const flatOf = (catalog: unknown): Record<string, string> => flattenCatalog(catalog as Parameters<typeof flattenCatalog>[0]) as Record<string, string>;
+
+/** 一个基础键在目录里的全部复数形文字里出现过的占位符名。 */
+function placeholdersOf(flat: Readonly<Record<string, string>>): Map<string, ReadonlySet<string>> {
+    const found = new Map<string, Set<string>>();
+    for (const [key, value] of Object.entries(flat)) {
+        const names = found.get(baseKey(key)) ?? new Set<string>();
+        for (const match of value.matchAll(/\{\{(\w+)/gu)) names.add(match[1]!);
+        found.set(baseKey(key), names);
+    }
+    return found;
+}
+
 describe("nbook.plugins 的目录", () => {
-    it("每个键的文字与迁移前的字面量逐字相同（占位符从 {name} 换成 {{name}}），两边的键一一对应", () => {
+    it("迁移时就有的键，文字与迁移前的字面量逐字相同（占位符从 {name} 换成 {{name}}）", () => {
         for (const [locale, catalog] of Object.entries(CATALOGS)) {
-            const flat = Object.fromEntries(Object.entries(flattenCatalog(catalog)).filter(([key]) => !key.startsWith("builtin.")));
-            expect({locale, keys: [...new Set(Object.keys(flat).map(baseKey))].sort()}).toEqual({locale, keys: Object.keys(LEGACY).sort()});
+            const flat = flatOf(catalog);
+            const bases = new Set(Object.keys(flat).map(baseKey));
+            expect({locale, missing: Object.keys(LEGACY).filter((key) => !bases.has(key))}).toEqual({locale, missing: []});
             for (const [key, value] of Object.entries(flat)) {
+                if (!Object.hasOwn(LEGACY, baseKey(key))) continue;
                 const written = (locale === "en-US" ? ENGLISH_ONE[key] : undefined) ?? LEGACY[baseKey(key)]![locale as keyof typeof CATALOGS];
                 const legacy = written.replace(/\{(\w+)\}/gu, "{{$1}}");
                 expect({locale, key, value}).toEqual({locale, key, value: legacy});
@@ -271,12 +185,22 @@ describe("nbook.plugins 的目录", () => {
         }
     });
 
-    it("数量键：中文有 _other，英文有 _one 与 _other", () => {
-        const flatZh = Object.keys(flattenCatalog(zhCN));
-        const flatEn = Object.keys(flattenCatalog(enUS));
-        for (const key of ["row.entryProblems", "row.rejectedProblems", "row.catalogProblems"]) {
-            expect(flatZh.filter((candidate) => baseKey(candidate) === key)).toEqual([`${key}_other`]);
-            expect(flatEn.filter((candidate) => baseKey(candidate) === key)).toEqual([`${key}_one`, `${key}_other`]);
+    it("中英两份目录的键一一对应，同一个键两种语言用同一组占位符", () => {
+        const zh = flatOf(zhCN);
+        const en = flatOf(enUS);
+        expect([...new Set(Object.keys(en).map(baseKey))].sort()).toEqual([...new Set(Object.keys(zh).map(baseKey))].sort());
+        const zhNames = placeholdersOf(zh);
+        for (const [key, names] of placeholdersOf(en)) expect({key, names: [...names].sort()}).toEqual({key, names: [...zhNames.get(key)!].sort()});
+    });
+
+    it("数量键：英文成对写 _one 与 _other，中文写 _other 或不带后缀的键", () => {
+        const zh = Object.keys(flatOf(zhCN));
+        const en = Object.keys(flatOf(enUS));
+        const plural = [...new Set(en.filter((key) => key !== baseKey(key)).map(baseKey))];
+        expect(plural.length).toBeGreaterThan(0);
+        for (const key of plural) {
+            expect({key, forms: en.filter((candidate) => baseKey(candidate) === key).sort()}).toEqual({key, forms: [`${key}_one`, `${key}_other`]});
+            expect({key, zh: zh.filter((candidate) => baseKey(candidate) === key).length}).toEqual({key, zh: 1});
         }
     });
 

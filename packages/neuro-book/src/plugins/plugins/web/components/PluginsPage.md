@@ -26,11 +26,11 @@
 
 ## 交互
 
-- **选中**：点左栏条目选中，右栏换成它（淡入淡出）。默认选中第一个第三方插件，没有时选第一个内置插件。键盘：上下键、Home、End 在“第三方”与“内置”的条目之间移动并选中，只有当前项在 Tab 序列里；“需处理”里的快捷入口不在序列里（同一个插件不出现两次）。
+- **选中**：点左栏条目选中，右栏换成它（淡入淡出）。首次读到列表时明确选中第一个第三方插件，没有时选第一个内置插件；之后列表怎么变都不换用户正在看的插件，选中的插件不在新列表里了（别的会话卸载、重启后被删）才按卸载后的同一规则换成它的邻居。键盘：上下键、Home、End 在“第三方”与“内置”的条目之间移动并选中，只有当前项在 Tab 序列里；“需处理”里的快捷入口不在序列里（同一个插件不出现两次）。
 - **安装**：点“安装插件…”（或窄屏的“安装”）、把文件夹或插件包拖进页面、在对话框里“选择文件夹…”，都打开安装对话框（`PluginInstallDialog`）。来源为空时只把焦点放进输入框。否则先调 `stage`：本地路径原样交回，远程来源取到暂存区交回 `upload`；取得期间提交按钮换成“正在获取…”，点它（或“取消获取”、Esc）放弃获取，输入框保留文字、焦点回输入框，已暂存的上传随之删掉。取得成功后对暂存的上传或路径调 `inspect`：
   - 失败：原因写在安装对话框里（来源失败码有自己的文字，限流带恢复时刻），框不关；
-  - 成功：安装对话框先关，等它收起（`closed`）再打开确认框，两个模态不叠放。`stage` 给的一句提示写在确认框来源一行下面。
-- **确认框**（`PluginConfirmDialog`；安装、升级、降级、更换来源、一键更新与“全部更新”停下时是同一个框）：写明插件 id 与版本（升级、降级写“旧版本 → 新版本”）、发布者、来源、代码仓库、贡献摘要，以及需要留意的变化（来源变了、本地改动、仓库地址变了、新增服务端代码或 Agent 工具、降级的数据提示、重启后受阻的插件与没核对的插件；是哪几件由 `nbook/plugin-platform/shared/update-reminders` 的 `remindersOf` 判断，与命令行共用）。“取消”（`data-plugin-install-cancel`，初始焦点在它上面）与“安装、升级、降级、更新来源”（`data-plugin-install-confirm`）；确认后在框里等结果：进行中框保持打开（Esc、遮罩与“取消”都关不掉），成功后关框并重读列表，失败原因写在框里；取消时页面暂存或上传的文件夹随之删掉。
+  - 成功：安装对话框先关，等它收起（`closed`）再打开确认框，两个模态不叠放。`stage` 给的一句提示（`hint`，例如本机路径盖住了 `o/r` 的写法）不论哪种来源都写在确认框来源一行下面（`data-plugin-confirm-hint`）。
+- **确认框**（`PluginConfirmDialog`；安装、升级、降级、更换来源、一键更新与“全部更新”停下时是同一个框）：写明插件 id 与版本（升级、降级写“旧版本 → 新版本”）、发布者、来源、代码仓库、贡献摘要，以及需要留意的变化（来源变了、本地改动、仓库地址变了、新增服务端代码或 Agent 工具、降级的数据提示、重启后受阻的插件与没核对的插件；是哪几件由 `nbook/plugin-platform/shared/update-reminders` 的 `remindersOf` 判断，与命令行共用）。“取消”（`data-plugin-install-cancel`，初始焦点在它上面）与“安装、升级、降级、更新来源”（`data-plugin-install-confirm`）；确认后在框里等结果：进行中框保持打开（Esc、遮罩与“取消”都关不掉），成功后重读列表、重读期间仍是进行中（不能再确认）、读完才关框，失败原因写在框里；取消时页面暂存或上传的文件夹随之删掉。
 - **拖入或选择文件夹**（只在给了上传客户端时）：过程里安装对话框开着，上传进度与失败都写在它里面：
   - 拖动里有文件（`types` 含 `Files`）才算；落点是设置窗口里的任何位置，经过时 `preventDefault`、`dropEffect` 设 `copy`、显示覆盖层；落在设置窗口以外时 `dropEffect` 设 `none`，松手说明“拖到插件页的内容区”。
   - 恰好一个 `.nbook.zip` 插件包或一个文件夹才收，别的在上传之前就说明；收集时就查文件数、总大小、单个文件大小与路径规则，任何深度的 `node_modules` 与 `.git` 不收。通过后一个请求上传（“正在上传 N%”，期间提交与“选择文件夹…”停用），成功后对上传的文件夹调 `inspect`，之后与别的来源同一个确认框，来源一行写“拖入的文件夹 名字（N 个文件，大小）”或“拖入的插件包 名字（N 个文件）”。
@@ -38,7 +38,7 @@
   - 清理：取消预览、预览失败时页面请求删除上传；页面离开（卸载、`pagehide`）时用 `keepalive` 请求删除；发出安装请求之后页面不再删，由服务端在安装结束时删。
 - **检查更新**：点“检查更新”调 `checkUpdates`，进行中按钮写“正在检查…”、别的写控件停用；完成后更新“上次检查”（每次检查之后都更新，包括没有可检查的插件，例如全部固定时）、重读列表，提示行写结果（“检查完成，N 个可更新”或“检查完成，都是最新兼容版本”）。距上次手动检查不满一分钟时服务端不联网（`throttled`），但固定或取消固定之后的下一次不受这个间隔限制。检查失败写在各插件自己的结果里，右栏“更新”节显示失败原因与“重试”。
 - **更新单个插件**：右栏“更新”节的“更新”按钮调 `stageUpdate` 重新求最新兼容版本，再 `inspect`。没有任何提醒时直接 `install`，不弹确认框；有提醒时停在确认框，按钮写“升级”；服务端说已是最新时提示行写一句并重读列表。进行中左栏条目与按钮转圈。装完这个插件的检查结果随目标版本变化而作废（右栏不再有“更新”节）。
-- **全部更新**：按左栏顺序逐个更新；没有提醒的直接装，停在需要确认的插件处：右栏切到它，确认框页脚写进度（“已自动更新 N 个；升级后继续更新其余 M 个”），“升级”后接着做其余的，“取消”则停止、其余保持原版本（提示行写“已停止全部更新，其余 M 个保持原版本”，暂停那个暂存的上传删掉）。某个更新失败时也停下，原因写在失败说明区，其余不再更新。全部完成后提示行写“已完成全部更新（共 N 个）”。
+- **全部更新**：按左栏顺序逐个更新；没有提醒的直接装，停在需要确认的插件处：右栏切到它，确认框页脚写进度（“已自动更新 N 个；升级后继续更新其余 M 个”），“升级”后接着做其余的，“取消”则停止、其余保持原版本（提示行写“已停止全部更新，其余 M 个保持原版本”，暂停那个暂存的上传删掉）。某个更新失败时也停下，原因写在失败说明区，其余不再更新。页面离开时进行中的取得与预览中止，刚暂存的上传删掉，不再安装。全部完成后提示行写“已完成全部更新（共 N 个）”。
 - **固定与取消固定**：右栏“更多”菜单里“固定在此版本”或“取消固定”，调 `setPinned`，成功后重新读列表（固定后检查结果作废，以服务端为准），提示行写一句。本地来源的插件菜单项停用。
 - **启用开关**：调 `enable` 或 `disable`。进行中只停用别的写控件，正在操作的开关保持可聚焦，重复切换被忽略。开关的值是登记表里的用户状态，与“重启后启用”“重启后禁用”一起看。
 - **卸载**：“更多”菜单里的“卸载”打开确认框（`ModalDialog`，小尺寸，所以失败原因写在正文下面而不是页脚状态行），确认按钮是危险色，在框里等结果。成功后选中同组里的下一个插件（没有则上一个，再没有则左栏第一个别的条目），框收起后焦点放到它的左栏条目；失败后重读的列表里这一行已在卸载中时，焦点同样放到左栏条目，不落到 body。
@@ -46,6 +46,8 @@
 - 任一写操作进行中时，别的写控件都停用，不发起第二个写操作；看别的插件（选中）不是写操作。
 - 失败码是 `unknown-outcome`、`not-installed`、`uninstall-pending`、`already-installed` 时（列表可能已过时），写出原因之后重新读列表。读取列表失败时原位显示原因与“重试”，重试成功后焦点到左栏的当前条目。
 - 重新读列表期间完成了写操作时再读一次，只采用最新一次读取的结果。
+- 已知限制：页面级失败说明区（拖入出错、行内操作失败）出现时在右栏滚动区里把详情推下去，旧单栏页也是这样，只在这类少见的失败时出现。
+- 列表连接：英文按 `Intl.ListFormat`，中文一律用“、”（中文的 `ListFormat` 在最后一项前加“和”且不加空格，项以数字或英文起头时读成“和1 个视图”）；贡献摘要连接后首字母大写。
 
 文字选择：失败原因、插件说明、来源与路径可选（见 nb-ui 开发规范的“文字能否选中”）。
 
@@ -78,8 +80,8 @@ type Props = {
 - 窄页面顶部：`data-plugins-narrow-picker`、`data-plugin-picker`、`data-plugin-open-install-narrow`、`data-plugin-update-all-narrow`、`data-plugin-check-narrow`。
 - 左栏：`data-plugins-rail`；分组 `data-plugin-group`（`attention`、`third-party`、`builtin`）；第三方为空时的说明 `data-plugins-empty`；条目 `data-plugin-row`（id）、`aria-current="true"`（当前项）、`data-plugin-status`（主状态种类）；动作区 `data-plugins-update-all`、`data-plugins-check`、`data-plugins-checked-at`、`data-plugins-install-open`。
 - 右栏详情：`data-plugin-detail`（id）、`data-plugin-source`、`data-plugin-display-name`、`data-plugin-description`、`data-plugin-primary-badge`（种类）、`data-plugin-builtin-badge`、`data-plugin-secondary-status`、`data-plugin-toggle`、`data-plugin-more`（菜单项的文字上有 `data-plugin-pin`、`data-plugin-unpin`、`data-plugin-uninstall`）、`data-plugin-section`（节名）、`data-plugin-pending`（种类）、`data-plugin-not-loaded`（码）、`data-plugin-problems`（类别）与 `data-plugin-problem-line`、`data-plugin-update`（最新版本）、`data-plugin-update-run`、`data-plugin-update-error`（码）、`data-plugin-retry-check`、`data-plugin-incompatible`（版本）、`data-plugin-origin`（来源种类）、`data-plugin-repository`与`data-plugin-repository-link`、`data-plugin-publisher`、`data-plugin-pinned`（只在已固定时有）、`data-plugin-contributes`。
-- 安装对话框：`data-plugin-install-dialog`、`data-plugin-path`、`data-plugin-install`（提交）、`data-plugin-staging`（取得中，替代提交）、`data-plugin-install-close`、`data-plugin-choose-folder`、`data-plugin-folder-input`、`data-plugin-install-note`、`data-plugin-staging-status`、`data-plugin-upload-progress`。
-- 确认框：`data-plugin-confirm-dialog`、取消 `data-plugin-install-cancel`、确认 `data-plugin-install-confirm`、`data-plugin-confirm-publisher`、`-version`、`-origin`（与 `-origin-kind`）、`-repository`、`-contributes`、提醒行 `-downgrade`、`-origin-changed`、`-modified`、`-repository-changed`、`-added`（`server` 或 `tools`）、`data-plugin-confirm-pause`（全部更新的进度）、`data-plugin-preview-source`、`data-plugin-preview-blocked`、`data-plugin-preview-blocked-item`、`data-plugin-preview-unchecked`。
+- 安装对话框：`data-plugin-install-dialog`、`data-plugin-path`、`data-plugin-install`（提交）、`data-plugin-staging`（取得中，替代提交）、`data-plugin-install-close`、`data-plugin-choose-folder`、`data-plugin-folder-input`、`data-plugin-staging-status`、`data-plugin-upload-progress`。
+- 确认框：`data-plugin-confirm-dialog`、取消 `data-plugin-install-cancel`、确认 `data-plugin-install-confirm`、`data-plugin-confirm-publisher`、`-version`、`-origin`（与 `-origin-kind`）、`-repository`、`-contributes`、提醒行 `-downgrade`、`-origin-changed`、`-modified`、`-repository-changed`、`-added`（`server` 或 `tools`）、`data-plugin-confirm-pause`（全部更新的进度）、`data-plugin-preview-source`、`data-plugin-confirm-hint`、`data-plugin-preview-blocked`、`data-plugin-preview-blocked-item`、`data-plugin-preview-unchecked`。
 - 卸载确认框：`data-plugin-uninstall-dialog`、`data-plugin-uninstall-cancel`、`data-plugin-uninstall-confirm`、失败原因 `data-plugin-uninstall-error`。重启确认框：`data-plugins-restart-dialog`。
 
 ## 状态

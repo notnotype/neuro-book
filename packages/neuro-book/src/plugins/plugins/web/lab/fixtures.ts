@@ -26,7 +26,7 @@ export const fixtures: LabFixture[] = [
             {id: "restart-unsupervised", label: "立即重启：没有托管者，不给按钮", input: {props: {locale: "zh-CN"}}},
             {id: "restart-work", label: "立即重启：有在跑的工作（点按钮看确认框）", input: {props: {locale: "zh-CN"}}},
             {id: "restart-work-english", label: "立即重启：有在跑的工作，英文界面", input: {props: {locale: "en-US"}}},
-            {id: "fetching", label: "取得中：点安装、写个来源、点获取，按钮变成“取得中…”", input: {props: {locale: "zh-CN"}}},
+            {id: "fetching", label: "取得中：点安装、写个来源、点获取，按钮变成“正在获取…”（点它或“取消获取”放弃）", input: {props: {locale: "zh-CN"}}},
             {id: "confirm-github", label: "确认框：GitHub 来源、首次安装（点安装、写个来源、点获取）", input: {props: {locale: "zh-CN"}}},
             {id: "confirm-modified", label: "确认框：已装目录被改过、新增了服务端代码与工具（点安装、写个来源）", input: {props: {locale: "zh-CN"}}},
             {id: "confirm-origin-changed", label: "确认框：来源与代码仓库地址变了（点安装、写个来源）", input: {props: {locale: "zh-CN"}}},

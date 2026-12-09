@@ -219,10 +219,16 @@ function warningsOf(preview: InstallPreview): string[] {
     return [
         ...(reminders.sourceChanged && preview.originFrom !== null ? [`来源变了：已装的来自 ${originText(preview.originFrom)}`] : []),
         ...(reminders.modified ? ["安装目录里的文件与安装时不同，安装会替换它们。"] : []),
-        ...(reminders.repositoryChanged ? ["代码仓库地址与已装版本不同。"] : []),
+        ...(reminders.repositoryChanged ? [repositoryChangeText(preview)] : []),
         ...(reminders.addedServerCode ? ["新版本新增了服务端代码。"] : []),
         ...(reminders.addedAgentTools > 0 ? [`新版本新增了 ${String(reminders.addedAgentTools)} 个 Agent 工具。`] : []),
     ];
+}
+
+/** “代码仓库地址变了”一行：服务端给了原地址时写出原地址与新地址。 */
+function repositoryChangeText(preview: InstallPreview): string {
+    if (preview.previousRepository === undefined || preview.previousRepository === null) return "代码仓库地址与已装版本不同。";
+    return `代码仓库地址变了：${preview.previousRepository} → ${preview.repository ?? "新版本没有写地址"}`;
 }
 
 /** 来源失败成命令行的失败：码与合同的失败码一致；限流带恢复时刻。 */

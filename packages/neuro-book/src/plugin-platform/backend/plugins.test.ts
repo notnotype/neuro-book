@@ -483,7 +483,7 @@ describe("来源与预览的新事实（plugin-sources 输出 11、13、14）", 
         expect(await w.inventory.inspect(source, {origin: archive})).toMatchObject({ok: true, value: {
             id: "example.hello", publisher: "example", displayName: "Hello", repository: "https://example.com/hello",
             contributes: {serverCode: false, browserCode: false, agentTools: 0},
-            origin: archive, originFrom: null, modified: false, repositoryChanged: false, addedContributions: {serverCode: false, agentTools: 0},
+            origin: archive, originFrom: null, modified: false, repositoryChanged: false, previousRepository: null, addedContributions: {serverCode: false, agentTools: 0},
         }});
         // 不给来源时预览的来源是源文件夹的真实路径。
         expect(await w.inventory.inspect(source)).toMatchObject({ok: true, value: {origin: {kind: "local", path: await realpath(source), file: false}}});
@@ -516,7 +516,7 @@ describe("来源与预览的新事实（plugin-sources 输出 11、13、14）", 
         expect(await w.inventory.inspect(next)).toMatchObject({ok: true, value: {
             relation: "upgrade",
             originFrom: {kind: "local", path: await realpath(first), file: false},
-            modified: false, repositoryChanged: true, addedContributions: {serverCode: true, agentTools: 2},
+            modified: false, repositoryChanged: true, previousRepository: "https://example.com/hello", addedContributions: {serverCode: true, agentTools: 2},
         }});
 
         // 已装目录里的文件被改过：指纹与登记的不符。
@@ -524,7 +524,7 @@ describe("来源与预览的新事实（plugin-sources 输出 11、13、14）", 
         expect(await w.inventory.inspect(next)).toMatchObject({ok: true, value: {modified: true}});
         // 去掉仓库地址也算变了；已装版本没写地址时换成什么都不算。
         const noRepository = await w.source("v3", manifest("3.0.0", {contributes: tools(1)}));
-        expect(await w.inventory.inspect(noRepository)).toMatchObject({ok: true, value: {repositoryChanged: true}});
+        expect(await w.inventory.inspect(noRepository)).toMatchObject({ok: true, value: {repositoryChanged: true, repository: null, previousRepository: "https://example.com/hello"}});
     });
 
     it("同版本只换来源：内容相同时预览为 same-content、安装只改登记表的来源与固定、不复制；内容不同仍是 already-installed", async () => {

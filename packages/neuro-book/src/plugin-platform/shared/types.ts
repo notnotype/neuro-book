@@ -217,6 +217,8 @@ export const InstallPreviewSchema = Type.Object({
     modified: Type.Boolean(),
     /** 已装版本写了代码仓库地址，这个版本的地址与它不同（含去掉了地址）。 */
     repositoryChanged: Type.Boolean(),
+    /** 已装目标版本清单里的代码仓库地址，确认框写“原地址与新地址”用；没写、没有已装版本或已装清单读不了时为 null。可选：老服务端不带。 */
+    previousRepository: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     /** 比已装版本新增的服务端代码（已装版本没有、这个版本有）与 Agent 工具个数；首次安装或已装清单读不了时为没有。 */
     addedContributions: Type.Object({serverCode: Type.Boolean(), agentTools: Count}),
 }, {additionalProperties: false});
