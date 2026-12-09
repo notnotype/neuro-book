@@ -86,8 +86,10 @@ describe("版式", () => {
         await site.router.push("/novels/w_demo/chapters/c_1");
         await vi.waitFor(() => expect(one(".nr-root")).not.toBeNull());
 
-        expect(one("[data-library-grid]")?.closest("[inert]")).not.toBeNull();
-        expect(one(".nr-root")?.closest("[inert]")).toBeNull();
+        // 先确认旧内容还在页面上：只写 `?.closest` 时，它已经被移除也照样通过。
+        expect(one("[data-library-grid]")).not.toBeNull();
+        expect(one("[data-library-grid]")!.closest("[inert]")).not.toBeNull();
+        expect(one(".nr-root")!.closest("[inert]")).toBeNull();
         await settled();
         expect(one("[data-library-grid]")).toBeNull();
         expect(one("[data-novels-brand]")).toBeNull();
