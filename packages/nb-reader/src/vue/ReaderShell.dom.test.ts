@@ -57,7 +57,7 @@ let containerWidth = 1440;
 const mounted: VueWrapper[] = [];
 
 /** 挂载后容器宽度在 onMounted 里才读到，等一拍让版式（手机或桌面）落定。 */
-async function shell(overrides: Partial<Props> & {onAnchorChange?: (anchor: ReaderAnchor) => void} = {}, slots: Record<string, () => unknown> = {}) {
+async function shell(overrides: Partial<Props> & {onAnchorChange?: (anchor: ReaderAnchor) => void} = {}, slots: Record<string, (scope: never) => unknown> = {}) {
     const wrapper = mount(ReaderShell, {
         attachTo: document.body,
         props: {
