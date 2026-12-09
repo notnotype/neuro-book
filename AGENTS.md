@@ -98,6 +98,7 @@ neuro-book/
 │   ├── nb-form/                    # 按数据 schema 画表单：核心只依赖 TypeBox，Vue 层用 nb-ui（w00027）
 │   ├── nb-layout/                  # 布局工具：核心纯 TS（布局树、尺寸求解、落点），Vue 层用 nb-ui（w00026）
 │   ├── nb-agent-ui/                # Agent 对话视图：核心纯 TS（含 harness 适配器），Vue 层用 nb-ui，Markdown 与编辑器由宿主注入（w00019）
+│   ├── nb-reader/                  # 章节阅读器：核心纯 TS（分页、手势判定、偏好），Vue 层用 nb-ui；小说站与应用的作者预览共用，不发布（w00062）
 │   ├── nb-markdown-core/           # Markdown 方言纯 TS 底座：判据、侧翼、颜色白名单、内置方言声明、写作字数与 marked 词法（零 Vue/TipTap/DOM，w00059）
 │   ├── nb-markdown/                # Markdown 的语言、编解码器与组件：只读显示、行内小块、提示词编辑器、编辑器扩展；建在 nb-ui 之上，宿主给目标分类（w00025）
 │   ├── llmlint/skill/              # llmlint Skill 单一源

@@ -1,0 +1,13 @@
+/*
+ * nb-reader 的样式入口，导出为 `@notnotype/nb-reader/tailwind.css`。
+ *
+ * 组件样式写在 scoped CSS 里、用 nb-ui 的 token，不用原子类；只有图标是 `i-lucide-*` 类名。宿主在 nb-ui 之后导入本文件，
+ * 让 Tailwind 扫到本包源码里的图标类名：
+ *
+ *     @import "@notnotype/nb-ui/tailwind.css";
+ *     @import "@notnotype/nb-reader/tailwind.css";
+ */
+
+@source "./**/*.vue";
+@source "./**/*.ts";
+@source not "./**/*.test.ts";

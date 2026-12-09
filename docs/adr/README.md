@@ -68,3 +68,4 @@ ADR 0001–0021 是旧应用的决策，随旧包留在 [`../../packages/neuro-b
 | [0066](0066-official-site-novels-content-and-comment-model.md) | 官方小说站内容与评论模型：草稿可变（带 `draft_version`）、修订不可变、目录带 `toc_version`、段评永久绑定原修订与原句哈希（高置信迁移、歧义宁脱不错挂）、三类评论三态独立软删除、共享 `@notnotype/nb-markdown-core` 且安全 HTML 可按净化器版本重建 |
 | [0067](0067-nb-markdown-core-publish-source-package.md) | 共享 Markdown 核心包 `nb-markdown-core` 以源码随 `nb-markdown` 发布到 npm（AGPL-3.0-only，首发 `0.1.0`），供桌面端与官方小说站共用方言与字数口径（补充 0029 决策 6 的发布清单） |
 | [0068](0068-plugin-distribution-sources-and-marketplaces.md) | 插件从 git 与市场在线分发（预先构建、市场是一份 JSON 索引、官方市场预置），签名与评级先留字段、现在只校验 sha256；插件页“立即重启”，热插拔推迟（部分取代 0022） |
+| [0069](0069-nb-reader-shared-reader-package.md) | 章节阅读器独立成包 `nb-reader`（核心纯 TS、渲染层建在 nb-ui 上），小说站与应用的作者预览共用；内容来源先只做块 HTML，渲染不负责净化；暂不发布（补充 0029 决策 6） |
