@@ -79,7 +79,7 @@ const one = <T extends Element = HTMLElement>(selector: string): T | null => doc
 const settled = (): Promise<void> => vi.waitFor(() => expect(one("[data-nb-site-transitioning]")).toBeNull());
 
 describe("版式", () => {
-    it("从带站点版式的页进阅读器：旧版式连内容淡出、不接操作，落定后只剩没有顶栏的阅读器", async () => {
+    it("从带站点版式的页进阅读器：旧版式连内容淡出、新旧两页都不接操作，落定后只剩没有顶栏的可用的阅读器", async () => {
         const {site} = await mount("/");
         await vi.waitFor(() => expect(one("[data-library-grid]")).not.toBeNull());
 
@@ -89,10 +89,12 @@ describe("版式", () => {
         // 先确认旧内容还在页面上：只写 `?.closest` 时，它已经被移除也照样通过。
         expect(one("[data-library-grid]")).not.toBeNull();
         expect(one("[data-library-grid]")!.closest("[inert]")).not.toBeNull();
-        expect(one(".nr-root")!.closest("[inert]")).toBeNull();
+        // 旧页还在时看不见的新页也不接操作（点击、Tab 都到不了），落定后阅读器才可用。
+        expect(one(".nr-root")!.closest("[inert]")).not.toBeNull();
         await settled();
         expect(one("[data-library-grid]")).toBeNull();
         expect(one("[data-novels-brand]")).toBeNull();
+        expect(one(".nr-root")!.closest("[inert]")).toBeNull();
     });
 });
 
