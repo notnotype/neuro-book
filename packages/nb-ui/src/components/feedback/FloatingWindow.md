@@ -74,7 +74,7 @@ interface FloatingWindowProps {
     showFooter?: boolean;
     /** 是否阻止关闭、确认与缩放；默认 false */
     busy?: boolean;
-    /** 页脚左侧状态行的错误原因；只在 md 及以上尺寸有 */
+    /** 页脚左侧状态行的错误原因；只在宽的窗口里有（判据见 ModalDialog 的“默认页脚”） */
     status?: string;
     bodyClass?: string;
     headerClass?: string;
