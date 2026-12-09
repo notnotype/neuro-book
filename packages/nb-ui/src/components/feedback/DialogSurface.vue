@@ -37,6 +37,8 @@ const props = defineProps<{
     /** 面板不留白，正文贴满面板的宽（dialog-frame.ts 的 flush）；宿主同时把面板上的留白换成零。 */
     flush?: boolean;
     status: string;
+    /** 错误原因旁的一个动作按钮（例如“查看正在发送”）的名字；没给就没有按钮，点击发 `status-action`。只在 `status` 非空时有。 */
+    statusAction?: string;
     headerClass?: string;
     bodyClass?: string;
     /** 叠在另一个对话框或窗口里：画二级的面。由宿主从 useOverlayLayer 拿到后传进来。 */
@@ -48,6 +50,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: "request-close", reason: "close-button" | "cancel"): void;
     (e: "confirm"): void;
+    (e: "status-action"): void;
 }>();
 
 const panel = ref<HTMLElement | null>(null);
@@ -59,7 +62,9 @@ const measuredWidth = ref<number | null>(null);
 const fillsRow = (): boolean => footerFillsRow(props.size, measuredWidth.value ?? props.widthPx ?? null);
 const slots = useSlots();
 /** 页脚里有东西才画：宿主的页脚插槽、取消按钮或有名字的确认按钮，三样都没有时不留一条空页脚。 */
-const hasFooter = computed(() => props.showFooter && (slots.footer !== undefined || props.showCancel || props.confirmText !== undefined));
+const hasFooter = computed(
+    () => props.showFooter && (slots.footer !== undefined || slots["footer-leading"] !== undefined || props.showCancel || props.confirmText !== undefined),
+);
 
 /*
  * 正文是滚动容器，会裁掉贴边控件的外扩光环（焦点环、色块的选中环）。四边留一圈给光环，再用等量负外边距抵掉，
@@ -164,9 +169,31 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
         <footer
             v-if="hasFooter"
             class="nb-ui-dialog-footer"
-            :class="fillsRow() ? '' : 'justify-end'"
-            :style="{...(props.flush === true ? DIALOG_FLUSH_FOOTER_STYLE : {}), boxShadow: scrollableBelow ? '0 -1px 0 var(--divider)' : 'none'}"
+            :class="fillsRow() ? 'flex-wrap' : 'justify-end'"
+            :style="{...(props.flush === true ? DIALOG_FLUSH_FOOTER_STYLE : {}), ...(fillsRow() ? {rowGap: '0'} : {}), boxShadow: scrollableBelow ? '0 -1px 0 var(--divider)' : 'none'}"
         >
+            <!-- 窄的框没有常驻的状态行：错误非空时才在按钮行上方长出一行（占整行宽，按钮随之下移）；平时的中性状态不画。
+                 播报区（aria-live）先于错误挂载，读屏只念已有区域里的变化（ui-development-spec 的“表单与无障碍”第 9 条）。 -->
+            <div v-if="fillsRow()" class="nb-dialog__status-live" aria-live="polite">
+                <Transition name="nb-dialog-status">
+                    <div v-if="props.status !== ''" class="nb-dialog__status-narrow">
+                        <div class="nb-dialog__status-narrow-inner">
+                            <p
+                                class="nb-dialog__status m-0 flex items-start gap-1.5 text-[var(--status-danger)] select-text"
+                                :style="{fontSize: 'var(--text-xs)'}"
+                                data-dialog-status
+                                data-dialog-status-error
+                            >
+                                <span class="i-lucide-circle-alert mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
+                                <span class="line-clamp-2 min-w-0" :title="props.status">{{ props.status }}</span>
+                                <Button v-if="props.statusAction !== undefined" variant="accent" size="xs" class="shrink-0" data-dialog-status-action @click="emit('status-action')">{{ props.statusAction }}</Button>
+                            </p>
+                        </div>
+                    </div>
+                </Transition>
+            </div>
+            <!-- 左缘的按钮（例如“上一步”）：和下面的按钮同一行，状态行只占剩下的宽度。 -->
+            <slot name="footer-leading" :fills-row="fillsRow()" />
             <!-- 状态行一直占着按钮左边的位置（空着也在）：平时是 status 插槽的中性状态，出错时换成错误，按钮不动。出错时是服务端给的原文，
                  要能复制，所以可选（宿主可能在根上默认不可选，ui-development-spec 的“文字能否选中”）；标题是框架，不可选。 -->
             <p
@@ -182,6 +209,7 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
                 <template v-if="props.status !== ''">
                     <span class="i-lucide-circle-alert h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
                     <span class="truncate">{{ props.status }}</span>
+                    <Button v-if="props.statusAction !== undefined" variant="accent" size="xs" class="shrink-0" data-dialog-status-action @click="emit('status-action')">{{ props.statusAction }}</Button>
                 </template>
                 <span v-else class="truncate"><slot name="status" /></span>
             </p>
@@ -222,6 +250,57 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
     top: var(--space-4);
     right: var(--space-4);
     z-index: 1;
+}
+
+/*
+ * 窄框的错误行：网格行从 0fr 长到 1fr，高度有过渡又不用量内容；里面再包一层 overflow:hidden。内层四边留 6px 再用负外边距抵掉，
+ * 免得动作按钮的焦点环被裁。减弱动效时只淡入淡出，高度直接到位。
+ */
+.nb-dialog__status-live {
+    flex: 0 0 100%;
+}
+
+.nb-dialog__status-narrow {
+    display: grid;
+    grid-template-rows: 1fr;
+}
+
+.nb-dialog__status-narrow-inner {
+    min-height: 0;
+    overflow: hidden;
+    padding: 6px;
+    margin: -6px;
+}
+
+.nb-dialog__status-narrow p {
+    padding-bottom: var(--space-4);
+}
+
+.nb-dialog-status-enter-active,
+.nb-dialog-status-leave-active {
+    transition:
+        grid-template-rows var(--motion-base) var(--ease-layout),
+        opacity var(--motion-fast) var(--ease-layout);
+}
+
+.nb-dialog-status-enter-from,
+.nb-dialog-status-leave-to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+}
+
+/* 收着时内层的上下留白也收掉：否则 0fr 的行里文字还会露出一截压在按钮上。 */
+.nb-dialog-status-enter-from .nb-dialog__status-narrow-inner,
+.nb-dialog-status-leave-to .nb-dialog__status-narrow-inner {
+    padding-block: 0;
+    margin-block: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nb-dialog-status-enter-active,
+    .nb-dialog-status-leave-active {
+        transition: opacity var(--motion-fast) var(--ease-layout);
+    }
 }
 
 .nb-dialog__header,

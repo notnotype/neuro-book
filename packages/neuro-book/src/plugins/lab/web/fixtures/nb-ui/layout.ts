@@ -24,6 +24,7 @@ export const layoutFixtures: LabFixture[] = [
         scenes: [
             {id: "collapsed", label: "可折叠，收起", input: {props: {icon: "i-lucide-terminal", title: "运行命令", subtitle: "ls -la 正文", status: "success"}, model: {expanded: false}, slots: {default: true}}},
             {id: "expanded", label: "展开，带操作", input: {props: {icon: "i-lucide-terminal", title: "运行命令", subtitle: "ls -la 正文", status: "success"}, model: {expanded: true}, slots: {default: true, actions: true}}},
+            {id: "no-icon", label: "不带图标，可折叠", input: {props: {title: "发送给开发者的内容", subtitle: "2 条消息 · 1 条问题", status: "neutral"}, model: {expanded: false}, slots: {default: true}}},
             {id: "running", label: "运行中", input: {props: {icon: "i-lucide-workflow", title: "运行 Workflow", subtitle: "chapter-review", status: "running"}, model: {}, slots: {default: true}}},
             {id: "error", label: "出错", input: {props: {icon: "i-lucide-database", title: "执行 SQL", subtitle: "select * from subjects where name = '一个很长很长的名字，用来看摘要放不下时怎样省略'", status: "error"}, model: {expanded: true}, slots: {default: true}}},
             {id: "waiting", label: "等待", input: {props: {icon: "i-lucide-message-circle-question", title: "提问", subtitle: "第三章要不要保留雨夜那段？", status: "waiting"}, model: {}}},

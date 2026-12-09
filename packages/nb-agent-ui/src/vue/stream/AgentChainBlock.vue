@@ -4,7 +4,7 @@
  * `AgentToolStepRow`、卡片、`AgentTextStepRow` 与并入的中间 content。链、组、卡片与各步骤行的展开状态都在这里按 id 记，
  * 思维链重新分组（步骤换了位置、换了实例）时不丢。
  */
-import {CollapsibleCard, CollapsibleRow} from "@notnotype/nb-ui/components";
+import {Collapsible, CollapsibleCard, CollapsibleRow} from "@notnotype/nb-ui/components";
 import type {AgentConversationContext, AgentConversationServices, ToolCallView} from "../../types";
 import {presentationOf, type AgentViewRegistry, type ToolRendererEntry} from "../../registry";
 import {childFiles, notableChildren, type ChainBlock, type ToolStep, type TurnStatus} from "../../conversation-turns";
@@ -182,8 +182,9 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
                             />
                         </div>
                     </CollapsibleCard>
-                    <!-- 卡片收起时，改了文件、出错、被拒、结果未知的子调用紧跟在下面露出 -->
-                    <template v-if="!openSet.isOpen(entry.id)">
+                    <!-- 卡片收起时，改了文件、出错、被拒、结果未知的子调用紧跟在下面露出：与卡片正文同一套高度过渡。卡片的正文要等动画结束才卸载，
+                         所以收起的这一小段时间里两边同时在过渡（一边收、一边长），不是外面这些行整块先出现、卡片再慢慢收。 -->
+                    <Collapsible :open="!openSet.isOpen(entry.id)">
                         <AgentToolStepRow
                             v-for="child in notableChildren(entry.call, props.registry)"
                             :key="child.id"
@@ -197,7 +198,7 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
                             @update:expanded="openSet.set(child.id, $event)"
                             @action="emit('action', $event)"
                         />
-                    </template>
+                    </Collapsible>
                 </template>
                 <AgentToolStepRow
                     v-else-if="entry.kind === 'tool'"

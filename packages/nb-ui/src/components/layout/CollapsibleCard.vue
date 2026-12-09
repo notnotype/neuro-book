@@ -2,22 +2,28 @@
 import {computed} from "vue";
 
 import Spinner from "../display/Spinner.vue";
+import Collapsible from "./Collapsible.vue";
 
 export type CollapsibleCardStatus = "running" | "waiting" | "success" | "error" | "neutral";
 
 const props = withDefaults(defineProps<{
-    icon: string;
+    /** 头部最左的图标 class；不给就没有图标，标题顶到左边。 */
+    icon?: string;
     title: string;
     subtitle?: string;
     status?: CollapsibleCardStatus;
     expanded?: boolean;
     /** 运行中转圈的无障碍名称；不传时用 Spinner 的缺省文字。 */
     runningLabel?: string;
+    /** 正文贴边：不留内边距，与头部之间画一条细分隔线；正文自己是满宽的块（`CodeBlock` 的 `bare`）时用，免得卡片里再套一层框。 */
+    flush?: boolean;
 }>(), {
+    icon: undefined,
     subtitle: "",
     status: "neutral",
     expanded: undefined,
     runningLabel: undefined,
+    flush: false,
 });
 
 const emit = defineEmits<{
@@ -51,20 +57,24 @@ const statusIcon = computed(() => {
                 :aria-expanded="collapsible ? props.expanded : undefined"
                 @click="collapsible && emit('update:expanded', !props.expanded)"
             >
-                <span :class="[props.icon, 'nb-collapsible-card__icon']" aria-hidden="true" />
+                <span v-if="props.icon !== undefined" :class="[props.icon, 'nb-collapsible-card__icon']" aria-hidden="true" />
                 <span class="nb-collapsible-card__title">{{ props.title }}</span>
                 <span v-if="props.subtitle" class="nb-collapsible-card__subtitle">{{ props.subtitle }}</span>
                 <Spinner v-if="props.status === 'running'" size="sm" v-bind="props.runningLabel === undefined ? {} : {label: props.runningLabel}" class="nb-collapsible-card__spinner" />
                 <span v-else-if="statusIcon" :class="[statusIcon, 'nb-collapsible-card__status']" aria-hidden="true" />
-                <span v-if="collapsible" :class="[props.expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right', 'nb-collapsible-card__chevron']" aria-hidden="true" />
+                <!-- 一个箭头转 90 度，不是两个图标互换：互换没有过渡，转角与正文的高度过渡同步。 -->
+                <span v-if="collapsible" class="i-lucide-chevron-right nb-collapsible-card__chevron" :data-expanded="props.expanded ? '' : undefined" aria-hidden="true" />
             </component>
             <div v-if="$slots.actions" class="nb-collapsible-card__actions">
                 <slot name="actions" />
             </div>
         </div>
-        <div v-if="bodyVisible && $slots.default" class="nb-collapsible-card__body">
-            <slot />
-        </div>
+        <!-- 正文的出现与消失走 Collapsible 的高度与透明度过渡（减弱动效时只淡入淡出）；没传 expanded 时一直是开的，首次挂载不播入场。 -->
+        <Collapsible v-if="$slots.default" :open="bodyVisible">
+            <div class="nb-collapsible-card__body" :class="props.flush ? 'nb-collapsible-card__body--flush' : ''">
+                <slot />
+            </div>
+        </Collapsible>
     </div>
 </template>
 
@@ -146,6 +156,14 @@ button.nb-collapsible-card__trigger:hover {
     color: var(--text-muted);
 }
 
+.nb-collapsible-card__chevron {
+    transition: transform var(--motion-fast) var(--ease-layout);
+}
+
+.nb-collapsible-card__chevron[data-expanded] {
+    transform: rotate(90deg);
+}
+
 .nb-collapsible-card[data-status="success"] .nb-collapsible-card__status {
     color: var(--status-success);
 }
@@ -168,5 +186,14 @@ button.nb-collapsible-card__trigger:hover {
 .nb-collapsible-card__body {
     padding: 0 8px 8px;
     font-size: var(--text-xs);
+}
+
+/* 贴边的正文：里面的块自己满宽，下角跟着卡片的圆角裁，上沿一条分隔线。 */
+.nb-collapsible-card__body--flush {
+    padding: 0;
+    overflow: hidden;
+    border-top: var(--border-w, 1px) solid var(--divider);
+    border-end-start-radius: calc(var(--radius-control) - var(--border-w, 1px));
+    border-end-end-radius: calc(var(--radius-control) - var(--border-w, 1px));
 }
 </style>

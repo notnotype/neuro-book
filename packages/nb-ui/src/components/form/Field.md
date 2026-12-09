@@ -14,6 +14,8 @@
 
 `layout="inline"` 把标签放在控件左边：两列网格，标签一列、控件与描述一列，按第一条基线对齐，单行控件里标签与控件的字在同一行，会折行的控件（标签输入、一排胶囊）标签停在第一行。`labelWidth` 给标签那一列定宽（CSS 长度），上下几行给同一个宽，控件就左对齐成一列；不给时按标签自己的宽。标签与控件隔 `--space-4`。这时不画 `label-extra`。
 
+`hideLabel` 让标签只给读屏（`sr-only`）：输入框仍从 `<label for>` 取到名字，`required` 照常传给控件，只是不画可见的标签与必填星；编辑区、只有一个输入框的窗口这类“控件自己说明了自己”的字段用。`hideLabel` 时可见的必填星没有了：读 `Field` 上下文的控件（`Input`、`Textarea` 等）仍把 `required` 写到自己身上，不读上下文的组合控件（`TagInput`、`CheckboxGroup`、`ToggleGroup`、`Switch`）没有任何必填标记，要必填就别隐藏标签。给了它 `layout="inline"` 与 `label-extra` 不起作用，字段按标签在上的结构排，不留空的标签列。
+
 `390×844` 下布局仍是单列结构，字段控件由默认 slot 决定宽度；Field 自身不创建横向滚动区域，也不改变 slot 内容的尺寸。
 
 ## 交互
@@ -46,6 +48,8 @@ type FieldProps = {
     layout?: "stack" | "inline";
     /** inline 时标签那一列的宽（CSS 长度）；默认空字符串，按标签自己的宽。 */
     labelWidth?: string;
+    /** 标签只给读屏，不画可见的标签与必填星；默认 false。 */
+    hideLabel?: boolean;
 };
 
 type FieldEmits = {

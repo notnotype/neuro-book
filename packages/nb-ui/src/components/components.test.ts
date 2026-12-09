@@ -9,6 +9,9 @@ import Tabs from "./controls/Tabs.vue";
 import ToggleGroup from "./controls/ToggleGroup.vue";
 import Toolbar from "./controls/Toolbar.vue";
 import Badge from "./display/Badge.vue";
+import DescriptionList from "./display/DescriptionList.vue";
+import ListGroup from "./display/ListGroup.vue";
+import ListRow from "./display/ListRow.vue";
 import CodeBlock from "./display/CodeBlock.vue";
 import Kbd from "./display/Kbd.vue";
 import Progress from "./display/Progress.vue";
@@ -184,6 +187,20 @@ describe("nb-ui components", () => {
         tabs.unmount();
     });
 
+    it("tabs: flush marks the strip so the first tab loses its left padding; plainCount drops the pill background", async () => {
+        const items = [{label: "草稿", value: "a", count: 2}, {label: "已发送", value: "b", count: 12}];
+        const plain = mount(Tabs, {props: {modelValue: "a", items}});
+        expect(plain.get("[role='tablist']").classes()).not.toContain("nb-ui-tabs-flush");
+        expect(plain.get("[role='tab'] .font-mono").classes().join(" ")).toContain("bg-[var(--bg-subtle)]");
+        const flat = mount(Tabs, {props: {modelValue: "a", items, flush: true, plainCount: true}});
+        expect(flat.get("[role='tablist']").classes()).toContain("nb-ui-tabs-flush");
+        const count = flat.get("[role='tab'] .font-mono");
+        expect(count.classes().join(" ")).not.toContain("bg-[var(--bg-subtle)]");
+        expect(count.classes()).toContain("tabular-nums");
+        const adaptive = mount(Tabs, {props: {modelValue: "a", items, flush: true, overflow: "adapt"}});
+        expect(adaptive.get("[role='tablist']").classes()).toContain("nb-ui-tabs-flush");
+    });
+
     it("clips collapsible content only while its height animation runs", async () => {
         const wrapper = mount(Collapsible, {
             props: {defaultOpen: true},
@@ -217,7 +234,11 @@ describe("nb-ui components", () => {
         expect(row.emitted("update:expanded")).toEqual([[true]]);
         expect(row.find(".inner").exists()).toBe(false);
         await row.setProps({expanded: true});
+        await flushPromises();
         expect(row.get(".inner").text()).toBe("内容");
+        // 收起走高度过渡：状态先变 closed，内容在动画结束后才卸；没有动画时（happy-dom）随即卸掉。
+        await row.setProps({expanded: false});
+        expect(row.get(".nb-collapsible-content").attributes("data-state")).toBe("closed");
     });
 
     it("collapsible row: a zero side is hidden when the other side changed; the spinner takes the given label", () => {
@@ -250,12 +271,88 @@ describe("nb-ui components", () => {
         expect(open.get(".body").text()).toBe("输出");
     });
 
+    it("collapsible card: icon is optional, one chevron turns instead of swapping icons, the body goes through the collapse transition, flush drops the padding", async () => {
+        const card = mount(CollapsibleCard, {
+            props: {title: "发送给开发者", expanded: false, flush: true},
+            slots: {default: "<p class='body'>内容</p>"},
+        });
+        expect(card.find(".nb-collapsible-card__icon").exists()).toBe(false);
+        const chevron = card.get(".nb-collapsible-card__chevron");
+        expect(chevron.attributes("data-expanded")).toBeUndefined();
+        await card.setProps({expanded: true});
+        await flushPromises();
+        // 同一个节点只加状态属性（样式转角），不是换成另一个图标。
+        expect(card.get(".nb-collapsible-card__chevron").element).toBe(chevron.element);
+        expect(chevron.attributes("data-expanded")).toBe("");
+        expect(card.get(".nb-collapsible-card__body").classes()).toContain("nb-collapsible-card__body--flush");
+        expect(card.get(".nb-collapsible-content").attributes("data-state")).toBe("open");
+        await card.setProps({expanded: false});
+        expect(card.get(".nb-collapsible-content").attributes("data-state")).toBe("closed");
+        expect(chevron.attributes("data-expanded")).toBeUndefined();
+    });
+
+    it("description list: one dt and dd per pair, empty values are muted, two columns and a fixed label width are plain attributes", () => {
+        const list = mount(DescriptionList, {props: {items: [{label: "类别", value: "功能建议"}, {label: "联系方式", value: "未留", empty: true}]}});
+        expect(list.findAll("dt").map((node) => node.text())).toEqual(["类别", "联系方式"]);
+        expect(list.findAll("dd").map((node) => node.text())).toEqual(["功能建议", "未留"]);
+        expect(list.findAll("dd").map((node) => node.attributes("data-empty") !== undefined)).toEqual([false, true]);
+        expect(list.get("dl").attributes("data-columns")).toBe("1");
+        const wide = mount(DescriptionList, {props: {items: [{label: "系统", value: "Linux"}], columns: 2, labelWidth: "64px"}});
+        expect(wide.get("dl").attributes("data-columns")).toBe("2");
+        expect(wide.get("dl").attributes("style")).toContain("--nb-description-label-width: 64px");
+        expect(mount(DescriptionList, {props: {items: []}}).findAll("dt")).toHaveLength(0);
+    });
+
+    it("list row: only an interactive row is a button and emits activate; the actions sit outside it so they never activate the row", async () => {
+        const slots = {default: "标题", subtitle: "副行", meta: "12:30", actions: "<button class='more'>更多</button>"};
+        const plain = mount(ListRow, {slots});
+        expect(plain.find(".nb-list-row__main").element.tagName).toBe("DIV");
+        await plain.get(".nb-list-row__main").trigger("click");
+        expect(plain.emitted("activate")).toBeUndefined();
+        const row = mount(ListRow, {props: {interactive: true, bleed: true, divider: true}, slots});
+        expect(row.attributes("role")).toBe("listitem");
+        expect(row.attributes("data-bleed")).toBe("");
+        expect(row.attributes("data-divider")).toBe("");
+        const main = row.get(".nb-list-row__main");
+        expect(main.element.tagName).toBe("BUTTON");
+        expect(main.text()).toContain("标题");
+        expect(main.text()).toContain("副行");
+        expect(main.element.contains(row.get(".more").element)).toBe(false);
+        await row.get(".more").trigger("click");
+        expect(row.emitted("activate")).toBeUndefined();
+        await main.trigger("click");
+        expect(row.emitted("activate")).toHaveLength(1);
+        expect(row.get(".nb-list-row__meta").text()).toBe("12:30");
+        expect(mount(ListRow, {slots: {default: "只有标题"}}).find(".nb-list-row__side").exists()).toBe(false);
+    });
+
+    it("list group: the heading names the list, the count is optional, an empty group has no list container", () => {
+        const group = mount(ListGroup, {props: {title: "正在发送", count: 2}, slots: {default: "<div role='listitem'>一</div>", actions: "<button class='all'>全部放弃</button>"}});
+        const list = group.get("[role='list']");
+        expect(group.get("h3").attributes("id")).toBe(list.attributes("aria-labelledby"));
+        expect(group.get(".nb-list-group__count").text()).toBe("2");
+        expect(group.find(".all").exists()).toBe(true);
+        const empty = mount(ListGroup, {props: {title: "已发送"}});
+        expect(empty.find("[role='list']").exists()).toBe(false);
+        expect(empty.find(".nb-list-group__count").exists()).toBe(false);
+    });
+
     it("code block: marks added and removed lines, numbers from startLine, and shows the given empty and truncated texts", () => {
         const block = mount(CodeBlock, {props: {lines: [{text: "a"}, {text: "b", tone: "added"}, {text: "c", tone: "removed"}], startLine: 10, truncated: true, truncatedText: "Partial"}});
         const lines = block.findAll(".nb-code-block__line").map((line) => line.text());
         expect(lines).toEqual(["10a", "11+b", "12-c"]);
         expect(block.get(".nb-code-block__note").text()).toBe("Partial");
         expect(mount(CodeBlock, {props: {lines: [], emptyText: "Empty"}}).text()).toBe("Empty");
+    });
+
+    it("code block: wrap and bare are class switches; the default keeps scrolling sideways with a frame", () => {
+        const plain = mount(CodeBlock, {props: {lines: [{text: "a"}]}});
+        expect(plain.classes()).not.toContain("nb-code-block--wrap");
+        expect(plain.classes()).not.toContain("nb-code-block--bare");
+        const flat = mount(CodeBlock, {props: {lines: [{text: "a"}], wrap: true, bare: true}});
+        expect(flat.classes()).toEqual(expect.arrayContaining(["nb-code-block--wrap", "nb-code-block--bare"]));
+        // 折行不改行的结构：每行仍是一个块，复制出来仍是按行换行的原文。
+        expect(flat.findAll(".nb-code-block__line")).toHaveLength(1);
     });
 
     it("code block: empty lines stay empty so a selected copy has empty lines, not spaces", () => {

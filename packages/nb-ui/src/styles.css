@@ -676,13 +676,14 @@ input.nb-ui-native-input[type="number"] {
 }
 
 /*
- * 对话框的标题与页脚（Dialog 的两种用法与 AlertDialog 共用）：标题与正文同字号，只差字重——这是 Apple 官方
- * UI Kit 的实测值（Alert 的 Title 是 Bold 13px，Description 是 Regular 13px）；页脚是一行按钮，间距一处给。
+ * 对话框的标题与页脚（Dialog 的两种用法与 AlertDialog 共用）：标题与正文同字号，只差字重（Apple 官方 UI Kit 的 Alert
+ * 也是同字号、标题加粗）；字重取 `--weight-strong`：tokens 规定 700 只给 20px 以上的标题，13px 的标题用 700 偏重。
+ * 页脚是一行按钮，间距一处给。
  */
 .nb-ui-dialog-title {
     color: var(--text-main);
     font-size: var(--text-sm);
-    font-weight: 700;
+    font-weight: var(--weight-strong);
     line-height: var(--leading-tight);
 }
 

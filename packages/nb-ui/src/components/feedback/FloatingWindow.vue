@@ -54,8 +54,10 @@ const props = withDefaults(defineProps<{
     showCancel?: boolean;
     showFooter?: boolean;
     busy?: boolean;
-    /** 页脚左侧状态行的错误；非空时替下 `status` 插槽（只在 md 及以上尺寸有）。 */
+    /** 页脚左侧状态行的错误；非空时替下 `status` 插槽（中性状态只在 md 及以上尺寸有；窄的框里错误非空时在按钮行上方单独画一行）。 */
     status?: string;
+    /** 错误原因旁的动作按钮的名字（例如“查看正在发送”）；点击发 `status-action`。`status` 为空时不画；默认不画。 */
+    statusAction?: string;
     /** 只禁用默认页脚的确认按钮（必填项还空着这类），关闭与取消照常；默认 false */
     confirmDisabled?: boolean;
     /** 面板不留白，正文贴满面板的宽（见同名 .md 的“布局”）；默认 false */
@@ -95,6 +97,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
     (e: "update:open", value: boolean): void;
     (e: "confirm"): void;
+    (e: "status-action"): void;
     (e: "request-close", reason: FloatingWindowCloseReason): void;
     (e: "closed"): void;
     (e: "update:width", value: number): void;
@@ -194,6 +197,7 @@ defineExpose({raise, confirmDiscard: close.confirmDiscard});
                     :confirm-disabled="props.confirmDisabled"
                     :flush="props.flush"
                     :status="props.status"
+                    :status-action="props.statusAction"
                     :header-class="props.headerClass"
                     :body-class="props.bodyClass"
                     :nested="nested"
@@ -204,11 +208,13 @@ defineExpose({raise, confirmDiscard: close.confirmDiscard});
                     @focusin="raise"
                     @request-close="close.requestClose"
                     @confirm="close.confirm"
+                    @status-action="emit('status-action')"
                 >
                     <template v-if="$slots.header" #header><slot name="header" /></template>
                     <template #header-extra><slot name="header-extra" /></template>
                     <slot />
                     <template #status><slot name="status" /></template>
+                    <template v-if="$slots['footer-leading']" #footer-leading="leading"><slot name="footer-leading" v-bind="leading" /></template>
                     <template v-if="$slots.footer" #footer="footer"><slot name="footer" v-bind="footer" /></template>
                     <template v-if="props.resizable" #edges>
                         <div

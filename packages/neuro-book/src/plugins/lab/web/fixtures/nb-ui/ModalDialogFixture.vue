@@ -31,6 +31,9 @@ const withStack = (): boolean => props.scene === "stacked";
                 <Button v-if="withStack()" size="sm" variant="secondary" data-lab-dialog-stack @click="stackedOpen = true">再开一层…</Button>
             </div>
         </template>
+        <template v-if="subject.slots.value['footer-leading']" #footer-leading="{fillsRow}">
+            <Button variant="ghost" :class="fillsRow ? 'flex-1' : ''" data-lab-dialog-prev>上一步</Button>
+        </template>
         <template v-if="subject.slots.value.footer" #footer>
             <Button variant="secondary" @click="subject.write('model', 'open', false)">取消</Button>
             <Button variant="primary" @click="subject.write('model', 'open', false)">创建</Button>
@@ -41,5 +44,6 @@ const withStack = (): boolean => props.scene === "stacked";
     </ModalDialog>
     <LabFixtureControls>
         <Button size="sm" variant="secondary" @click="subject.write('model', 'open', true)">打开对话框</Button>
+        <Button v-if="props.scene.startsWith('status-')" size="sm" variant="secondary" data-lab-status-toggle @click="subject.write('props', 'status', subject.bindings.value.status === '' ? '这个名字已经被用了，换一个再试' : '')">切换错误</Button>
     </LabFixtureControls>
 </template>

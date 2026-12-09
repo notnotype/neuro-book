@@ -52,8 +52,9 @@
 - **关闭**：遮罩、取消按钮、关闭按钮与 Escape 一律先发 `request-close(reason)`；`closeOnRequest` 为真（缺省）时随即发 `update:open(false)`。打开态是受控的：组件只发事件、自己不翻转，宿主不接 `update:open` 时对话框保持打开。宿主要拦（脏表单、守卫、用取消按钮退回上一步）时传 `:close-on-request="false"`，在 `request-close` 里自己决定。行为不随宿主挂了哪些监听变化。默认页脚的确认按钮只发 `confirm`，关不关由宿主决定（与 `AlertDialog` 不同：它的按钮自己关闭）。关闭完成、内容卸载并释放焦点之后发 `closed`。`busy` 时这些动作都不生效，默认页脚按钮与关闭按钮禁用。
 - **有没保存的改动**（`dirty`）：为真时，关闭请求（Escape、关闭按钮、取消、点遮罩）照旧先发 `request-close(reason)`，然后不关，弹出一层“放弃没保存的修改？”的确认（叠在本框之上的模态）。选“放弃”才发 `update:open(false)`；选“继续编辑”或在确认里按 Escape，确认收起，焦点回到问之前在框里的元素。`closeOnRequest` 为 `false` 时由宿主决定，不弹确认。宿主直接把 `open` 改成 `false` 时立刻关闭、不问。框里有输入控件、调用方却没传 `dirty` 时，开发构建在控制台提醒一次；确实不需要时显式传 `:dirty="false"`。
 - **从触发点展开**：用户点按钮、菜单项，或在它们上面按 Enter、空格打开时，面从触发点长出来、关闭时收回去。起点的中心差不多就在触发点上（“面中心指向触发点”这段距离的 85%），起始缩放 0.3；入场用 `--motion-dialog` 与 `--ease-layout`，退场用 `--motion-dialog-leave` 与 `--ease-dialog-leave`：收回是先慢后快，起步看得出它在往回走。触发点取 `open` 变 true 那一刻：600ms 内的最近一次按下的坐标；否则焦点所在的按钮、链接或菜单项的中心；都没有（全局快捷键、命令面板、程序打开、恢复）就没有来处，原地缩放淡入。系统要求减少动态效果时没有位移与缩放。`AlertDialog` 建在本组件上，同样接入。取点与算法在 `dialog-origin.ts`，动画在 [`DialogSurface`](DialogSurface.md)。
-- **默认页脚**：确认按钮只在给了 `confirmLabel` 时出现（写明这一步做什么，例如“存储”“删除”；没有缺省的“确认”）；`confirmLabel`、`showCancel`、`footer` 插槽都没给时不画页脚。正文里自己放了按钮时传 `showFooter=false`，或把按钮放进 `footer` 插槽。窄的框默认按钮等宽填满一行，宽的靠右排列，左边留一条状态行：没给宽度时看档位（`sm`、`default` 窄，`md` 起宽）；外框量到宽度后看量到的宽度（给了 1080 却被窄视口压到 366 的窗口也算窄）；还没量到时看给的数字或 `Npx` 宽度；不超过 420px（`default` 档的宽）算窄，有了宽度档位不再起作用。`confirmDisabled` 只禁用确认按钮（例如必填项还空着），关闭、取消与窗口的缩放照常；`busy` 则三样一起挡。自定义 `footer` 插槽时组件提供 `confirm`、`cancel` 回调与 `fillsRow`（按上面的判据，按钮该不该等宽填满一行）。
-- **状态行**：按钮靠右排列时，按钮左边一直留着一行状态（空着也在）。平时显示 `status` 插槽里的中性状态（例如“已选 …”，淡色），`status` 非空时换成这条错误（危险色，带图标），按钮与正文都不动；一行放不下时截断，悬停看全文；读屏以礼貌方式播报。表单提交之后才知道的错误写在这里（[UI 开发规范](../../../docs/ui-development-spec.md) 的“表单与无障碍”第 8 条）。按钮平分整行的 `sm`、`default` 没有状态行。
+- **默认页脚**：确认按钮只在给了 `confirmLabel` 时出现（写明这一步做什么，例如“存储”“删除”；没有缺省的“确认”）；`confirmLabel`、`showCancel`、`footer` 插槽都没给时不画页脚。正文里自己放了按钮时传 `showFooter=false`，或把按钮放进 `footer` 插槽。窄的框默认按钮等宽填满一行，宽的靠右排列，左边留一条状态行（窄的框的状态见下一条）：没给宽度时看档位（`sm`、`default` 窄，`md` 起宽）；外框量到宽度后看量到的宽度（给了 1080 却被窄视口压到 366 的窗口也算窄）；还没量到时看给的数字或 `Npx` 宽度；不超过 420px（`default` 档的宽）算窄，有了宽度档位不再起作用。`confirmDisabled` 只禁用确认按钮（例如必填项还空着），关闭、取消与窗口的缩放照常；`busy` 则三样一起挡。自定义 `footer` 插槽时组件提供 `confirm`、`cancel` 回调与 `fillsRow`（按上面的判据，按钮该不该等宽填满一行）。
+- **状态行**：按钮靠右排列时，按钮左边一直留着一行状态（空着也在）。平时显示 `status` 插槽里的中性状态（例如“已选 …”，淡色），`status` 非空时换成这条错误（危险色，带图标），按钮与正文都不动；一行放不下时截断，悬停看全文；读屏以礼貌方式播报。表单提交之后才知道的错误写在这里（[UI 开发规范](../../../docs/ui-development-spec.md) 的“表单与无障碍”第 8 条）。按钮平分整行的窄框（`sm`、`default`，或宽度不超过 420px）没有常驻的状态行，平时的中性状态也不画；`status` 非空时才在按钮行上方长出一行：占整行宽、可以折成两行、危险色带图标，读屏由先于错误挂载的 `aria-live` 区域播报；行的高度（`--motion-base`）与淡入（`--motion-fast`）有过渡（减弱动效时只淡入），清空时收回去。这是窄框里唯一会让按钮位置变的状态，因为手机宽度下没有别处能放。错误原因后面可以带一个动作按钮：`statusAction` 给按钮的名字（例如“查看正在发送”），点击发 `status-action`，宽窄两种框里都在原因旁。
+- **页脚左缘**：`footer-leading` 插槽放在页脚最左（窄框里在按钮行的最左），例如向导的“上一步”；状态行只占剩下的宽度。插槽参数有 `fillsRow`，窄框里调用方让按钮自己 `flex-1`，与默认按钮等宽。只给这个插槽、没有别的按钮时也画页脚。
 - **可访问性**：面板是 `role="dialog"`，锁整页的模态带 `aria-modal="true"`（宿主声明 `contained` 时不带）；标题（或 `header` 插槽）经 `aria-labelledby` 作可访问名称，没有标题时用视觉隐藏的“对话框”。`description` 插槽画在正文最前面（次要文字色），是面板的可访问描述（`aria-describedby`），读屏在打开时连同标题一起读；不给时面板不带 `aria-describedby`。关闭按钮有可访问名称 `closeLabel`。
 
 ## 叠放与层级
@@ -105,8 +106,10 @@ interface ModalDialogProps {
     showFooter?: boolean;
     /** 是否阻止关闭与确认；默认 false */
     busy?: boolean;
-    /** 页脚左侧状态行的错误原因；默认空字符串；非空时替下 status 插槽；只在宽的框里有（见“默认页脚”） */
+    /** 页脚状态行的错误原因；默认空字符串；非空时宽的框里替下 status 插槽，窄的框里在按钮行上方单独画一行（见“默认页脚”） */
     status?: string;
+    /** 错误原因旁的动作按钮的名字；status 为空时不画；默认不画 */
+    statusAction?: string;
     /** 只禁用默认页脚的确认按钮，关闭与取消照常；默认 false */
     confirmDisabled?: boolean;
     /** 面板不留白，正文贴满面板的宽（见“布局”）；默认 false */
@@ -132,6 +135,8 @@ interface ModalDialogEmits {
     (event: "update:open", value: boolean): void;
     /** 默认确认按钮触发；不关闭 */
     (event: "confirm"): void;
+    /** 状态行里的动作按钮（statusAction）被点 */
+    (event: "status-action"): void;
     /** 请求关闭及原因 */
     (event: "request-close", reason: ModalDialogCloseReason): void;
     /** 关闭完成：内容已卸载、焦点栈已释放 */
@@ -149,6 +154,8 @@ interface ModalDialogSlots {
     description?: () => any;
     /** 状态行平时的中性状态（status 为空时显示）；只在宽的框里有（见“默认页脚”） */
     status?: () => any;
+    /** 页脚最左的按钮（例如“上一步”）；接收按钮该不该等宽填满一行 */
+    "footer-leading"?: (props: {fillsRow: boolean}) => any;
     /** 替换默认页脚按钮；接收确认与取消回调，以及按钮该不该等宽填满一行 */
     footer?: (props: {confirm: () => void; cancel: () => void; fillsRow: boolean}) => any;
 }

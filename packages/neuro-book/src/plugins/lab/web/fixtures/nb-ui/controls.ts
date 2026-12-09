@@ -208,6 +208,7 @@ export const controlsFixtures: LabFixture[] = [
         scenes: [
             {id: "default", label: "带计数与不可用项", input: {props: {items: TABS, ariaLabel: "检视", size: "md"}, model: {modelValue: "doc"}}},
             {id: "small", label: "小号", input: {props: {items: TABS, ariaLabel: "检视", size: "sm"}, model: {modelValue: "events"}}},
+            {id: "flush-plain-count", label: "贴边、计数只是数字", input: {props: {items: TABS, ariaLabel: "检视", size: "sm", flush: true, plainCount: true}, model: {modelValue: "doc"}}},
             {id: "overflow", label: "放不下时横向滚动", input: {props: {items: Array.from({length: 16}, (_, index) => ({value: `ch-${String(index)}`, label: `第 ${String(index + 1)} 章`, iconClass: "i-lucide-file-text"})), ariaLabel: "章节", size: "sm"}, model: {modelValue: "ch-0"}}},
             // 拖画布宽度看四档：完整、截断到 96px、只留图标、收进“更多”。
             {id: "adapt", label: "放不下时逐级让位", input: {props: {items: [
