@@ -19,6 +19,8 @@ const props = withDefaults(defineProps<{
     layout?: "stack" | "inline";
     /** `inline` 时标签那一列的宽（CSS 长度）：几行字段给同一个宽，控件就左对齐成一列；不给时按标签自己的宽。 */
     labelWidth?: string;
+    /** 标签只给读屏（控件旁没有可见的标签）：控件仍有名字，`required` 照常传给控件，只是不画可见的标签与必填星。给了它 `layout="inline"` 与 `label-extra` 不起作用，字段按标签在上的结构排。 */
+    hideLabel?: boolean;
 }>(), {
     label: "",
     description: "",
@@ -29,6 +31,7 @@ const props = withDefaults(defineProps<{
     size: "md",
     layout: "stack",
     labelWidth: "",
+    hideLabel: false,
 });
 
 const slots = useSlots();
@@ -36,9 +39,9 @@ const slots = useSlots();
  * 标签行右侧有操作（`label-extra`）时，根不能再是 `<label>`：控件的读屏名字取自整个 `<label>` 的文字，操作的字会拼进去
  * （“设定变化 添加变化”）。这时根是 `div`，标签自己是 `<label for>`，操作放在它旁边。
  */
-const inline = computed(() => props.layout === "inline");
+const inline = computed(() => props.layout === "inline" && !props.hideLabel);
 // 标签在左时一行里放不下标签、控件之外的第三样，`label-extra` 只在标签在上时画。
-const hasLabelExtra = computed(() => Boolean(props.label) && slots["label-extra"] !== undefined && !inline.value);
+const hasLabelExtra = computed(() => Boolean(props.label) && slots["label-extra"] !== undefined && !inline.value && !props.hideLabel);
 const rootTag = computed(() => (props.group || hasLabelExtra.value ? "div" : "label"));
 
 const generatedId = useId();
@@ -49,7 +52,7 @@ const errorId = computed(() => props.error ? `${inputId.value}-error` : undefine
 const ariaDescribedby = computed(() => [errorId.value, descriptionId.value].filter(Boolean).join(" ") || undefined);
 const invalid = computed(() => Boolean(props.error));
 
-const labelClass = computed(() => (props.size === "sm"
+const labelClass = computed(() => (props.hideLabel ? "sr-only" : props.size === "sm"
     ? "text-[length:var(--text-xs)] [font-weight:var(--weight-medium)] text-[var(--text-secondary)]"
     : "text-[length:var(--text-sm)] [font-weight:var(--weight-medium)] text-[var(--text-main)]"));
 /*
@@ -83,7 +86,7 @@ provide(NB_FIELD_CONTEXT_KEY, {
             <span class="flex h-[1lh] shrink-0 items-center text-[length:var(--text-sm)]" data-nb-field-label-extra><slot name="label-extra" /></span>
         </span>
         <span v-else-if="props.label" :id="labelId" class="block" :class="labelClass">
-            {{ props.label }}<span v-if="props.required" class="ml-1 text-[var(--status-danger)]">*</span>
+            {{ props.label }}<span v-if="props.required && !props.hideLabel" class="ml-1 text-[var(--status-danger)]">*</span>
         </span>
         <!--
             错误不在字段下插一行字（会让表单重排）：控件标红，原因只给读屏；看得见的原因由宿主写在固定位置（ui-development-spec 的“表单与无障碍”）。

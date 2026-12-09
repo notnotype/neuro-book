@@ -22,6 +22,22 @@ function labelledName(root: Element, control: Element): string {
 }
 
 describe("字段的名字", () => {
+    it("hideLabel：标签只给读屏，输入框仍有名字、必填照常，标签在左也不留空的一列", async () => {
+        const wrapper = mount(Field, {
+            attachTo: document.body,
+            props: {label: "正文", required: true, hideLabel: true, layout: "inline", labelWidth: "80px"},
+            slots: {default: ({inputId}: {inputId: string}) => h("input", {id: inputId})},
+        });
+        const input = wrapper.get("input").element as HTMLInputElement;
+        const label = [...(input.labels ?? [])][0]!;
+        expect(label.textContent?.trim()).toBe("正文");
+        expect(label.textContent).not.toContain("*");
+        // 视觉上看不见：标签是 sr-only，没有可见的必填星；版面按标签在上排（没有网格的标签列）。
+        expect(wrapper.get("[id$='-label']").classes()).toContain("sr-only");
+        expect(wrapper.classes()).not.toContain("grid");
+        wrapper.unmount();
+    });
+
     it("标签行有操作：根不是 label，输入框的名字只有字段标签、不带操作的字", async () => {
         const wrapper = mount(Field, {
             attachTo: document.body,
