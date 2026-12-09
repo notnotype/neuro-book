@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00032-agent-integration",
+    "taskId": "t49-slash-command-result-display",
+    "artifactId": "review",
+    "answerId": "20261209T083135429Z-d84e7dcf",
+    "artifactVersion": 1,
+    "contentHash": "f93d3065bff81c0b0d2e9806e66bf16fd9b56082483097708d55f5ab459dd89c",
+    "submittedAt": "2026-12-09T08:31:33.429Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r1-look": "line",
+        "r1-split": "as-drawn"
+    },
+    "comments": {
+        "r1-look": "做成信息条目 + 可展开卡片"
+    },
+    "note": null
+}
