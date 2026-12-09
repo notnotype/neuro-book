@@ -6,7 +6,8 @@ NeuroBook 是本地优先的长篇写作工作区；作品文件、SQLite、Agen
 
 ## Core Rules
 
-- 默认使用简体中文与用户交互
+- 使用简体中文与用户交互
+- This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it.
 - 修复和重构应解决合同或设计问题，不用 hack 绕过类型系统或制造技术债；不能兼容时说明取舍
 - 单点修改使用文件编辑工具。批量替换必须先 dry run；一个脚本改多个文件时，先对全部文件做完匹配检查再统一写入；往列表里插项前先看清列表是一行一项还是一行多项。命中不确定或出现意外结果时改为逐处编辑，并报告实际修改的文件
 - 对 AGENTS.md 也就本文件的约束保持怀疑，随着项目的演变，这个文件可能变得不是很权威，有错误。这个文件是 AGENTS.md 人类共建的，需要不断优化，工作过程中如果遇到某些地方不好的可以随时询问开发者要求优化
