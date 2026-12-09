@@ -9,7 +9,7 @@ enableAutoUnmount(afterEach);
 
 const ITEMS = [{id: "account", label: "账号设置"}, {id: "sign-out", label: "退出登录"}];
 
-function mountMenu(props: Partial<{placement: "top-bar" | "sidebar"; loading: boolean}> = {}) {
+function mountMenu(props: Partial<{placement: "top-bar" | "sidebar"; loading: boolean; avatarName: string}> = {}) {
     const wrapper = mount(AvatarMenu, {
         attachTo: document.body,
         props: {name: "linxi", label: "账号菜单：linxi", items: ITEMS, placement: "sidebar", ...props},
@@ -35,6 +35,11 @@ describe("AvatarMenu", () => {
         expect(trigger.textContent?.replace(/\s+/gu, "")).toBe("llinxi");
         expect(trigger.getAttribute("data-probe")).toBe("me");
         expect(document.body.querySelectorAll("[data-probe]")).toHaveLength(1);
+    });
+
+    it("给了 avatarName 时头像首字取它，按钮上的名字仍是 name", () => {
+        const {trigger} = mountMenu({avatarName: "林汐"});
+        expect(trigger.textContent?.replace(/\s+/gu, "")).toBe("林linxi");
     });
 
     it("选一项发出它的 id", async () => {

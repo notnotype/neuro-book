@@ -25,8 +25,10 @@
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
 type AvatarMenuProps = {
-    /** 按钮上显示的名字，头像首字也取它 */
+    /** 按钮上显示的名字；没给 avatarName 时头像首字也取它 */
     name: string;
+    /** 头像首字取自它，例如按钮上写用户名、首字取显示名 */
+    avatarName?: string;
     /** 头像地址；显示规则见 SiteAvatar */
     avatarUrl?: string | null;
     /** 按钮的无障碍名称；要包含看得见的名字，例如“账号菜单：linxi” */

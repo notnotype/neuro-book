@@ -12,6 +12,8 @@ defineOptions({inheritAttrs: false});
 const props = withDefaults(
     defineProps<{
         name: string;
+        // 头像首字取自它：按钮上写用户名、首字取显示名时给；缺省取 name。
+        avatarName?: string;
         avatarUrl?: string | null;
         label: string;
         items: DropdownMenuItemData[];
@@ -46,7 +48,7 @@ const popoverStyle = computed(() => ({minWidth: inSidebar.value ? "var(--reka-dr
             :loading="props.loading"
             data-nb-site-avatar-menu
         >
-            <SiteAvatar :name="props.name" :src="props.avatarUrl" />
+            <SiteAvatar :name="props.avatarName ?? props.name" :src="props.avatarUrl" />
             <span class="nb-site-avatar-menu__name">{{ props.name }}</span>
             <span :class="[inSidebar ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down', 'nb-site-avatar-menu__chevron']" aria-hidden="true" />
         </Button>
