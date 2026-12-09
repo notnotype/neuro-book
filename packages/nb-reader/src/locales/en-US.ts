@@ -141,5 +141,6 @@ export default {
         lastPageOfBook: "This is the last page of the last chapter",
         words_one: "{{count}} word",
         words_other: "{{count}} words",
+        wordsCompact: "{{value}} words",
     },
 } satisfies ReaderCatalog;

@@ -1,0 +1,47 @@
+<script setup lang="ts">
+/** 分页末页与对开“本章完”页的操作行：本章评论、下一章。 */
+import {Button} from "@notnotype/nb-ui/components";
+
+import {useReaderText} from "../text";
+
+defineProps<{
+    readonly chapterCommentCount: number;
+    readonly hasNextChapter: boolean;
+}>();
+
+const emit = defineEmits<{
+    (event: "open-chapter-comments"): void;
+    (event: "next-chapter"): void;
+}>();
+
+const {t} = useReaderText();
+</script>
+
+<template>
+    <div class="nbr-tail-actions">
+        <Button variant="ghost" size="sm" icon-class="i-lucide-message-square" data-paged-chapter-comments @click="emit('open-chapter-comments')">
+            {{ t("stage.chapterComments", {total: chapterCommentCount}) }}
+        </Button>
+        <Button v-if="hasNextChapter" variant="secondary" size="sm" data-reader-nav="next-chapter" @click="emit('next-chapter')">
+            {{ t("common.nextChapter") }}
+            <span class="i-lucide-arrow-right nbr-tail-actions__icon" aria-hidden="true" />
+        </Button>
+    </div>
+</template>
+
+<style scoped>
+.nbr-tail-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    user-select: none;
+}
+
+.nbr-tail-actions__icon {
+    width: 14px;
+    height: 14px;
+    flex: none;
+}
+</style>

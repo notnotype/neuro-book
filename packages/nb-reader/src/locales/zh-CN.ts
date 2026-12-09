@@ -5,7 +5,7 @@
  * 带数量的键写成 `<键>_other`、不写不带后缀的键：中文只有 other 这一种复数形；nb-ui 的最小实现带 `count` 时先沿回退链
  * 找各语言的复数形、最后才找不带后缀的键，中文这里只写不带后缀的键会取到英文的 `_other`。
  *
- * `stage` 一组是阅读舞台（S3b）要用的文字，先在这里留好；舞台移植时缺的键补在这一组里。
+ * `stage` 一组是阅读舞台用的文字，舞台缺的键补在这一组里。
  */
 
 import type {ReaderCatalog} from "./index";
@@ -146,5 +146,6 @@ export default {
         firstPageOfBook: "已是第一章第一页",
         lastPageOfBook: "已是最后一章最后一页",
         words_other: "{{count}} 字",
+        wordsCompact: "{{value}}字",
     },
 } satisfies ReaderCatalog;
