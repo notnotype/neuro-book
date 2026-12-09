@@ -7,7 +7,6 @@
         "skipLibCheck": true,
         "noEmit": true,
         "types": ["node", "bun", "vitest/globals"],
-        "baseUrl": ".",
         "paths": {
             "#owned-process/*": ["./src/*"],
             "nbook/*": ["../../*"]
