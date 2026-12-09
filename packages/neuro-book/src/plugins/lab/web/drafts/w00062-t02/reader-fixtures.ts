@@ -82,6 +82,19 @@ export const readerFixtures = [
                 initialChapterId: "ch-38",
                 initialUnsupportedSource: true,
             }),
+            readerScene("r3-quote-scroll", "r3 引用与标注 · 连续滚动", {
+                initialChapterId: "ch-quote-showcase",
+                initialReadingMode: "scroll",
+            }),
+            readerScene("r3-quote-dark", "r3 引用与标注 · 深色纸面", {
+                initialChapterId: "ch-quote-showcase",
+                initialReadingMode: "scroll",
+                initialTheme: "dark",
+            }),
+            readerScene("r3-quote-paged", "r3 引用与标注 · 单页分页", {
+                initialChapterId: "ch-quote-showcase",
+                initialReadingMode: "paged-single",
+            }),
         ],
         // defineLabFixture 合同要求按需懒加载 fixture 组件
         load: async () => (await import("./NovelsReaderFixture.vue")).default as never,

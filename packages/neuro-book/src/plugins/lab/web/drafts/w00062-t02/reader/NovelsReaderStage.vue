@@ -11,7 +11,7 @@
 import {Button, EmptyState, IconButton, Progress, Skeleton, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
-import NovelsReaderBlockHtml from "./NovelsReaderBlockHtml.vue";
+import NovelsReaderBlockHtml, {type QuoteStyle} from "./NovelsReaderBlockHtml.vue";
 import {
     buildSpreadPairs,
     DEFAULT_GESTURE_CONFIG,
@@ -70,6 +70,8 @@ const props = withDefaults(
         readonly initialBlockIndex?: number;
         readonly missingTitle?: string;
         readonly missingDescription?: string;
+        /** 仅原型阶段透传引用与标注样式方向，实现时移除。 */
+        readonly quoteStyle?: QuoteStyle;
     }>(),
     {
         loading: false,
@@ -82,6 +84,7 @@ const props = withDefaults(
         initialBlockIndex: 0,
         missingTitle: "未找到该章节",
         missingDescription: "该章节可能尚未发布或已被作者撤回。",
+        quoteStyle: "a",
     },
 );
 
@@ -601,6 +604,7 @@ watch(
         props.effectiveMode,
         props.isMobile,
         props.loading,
+        props.quoteStyle,
     ],
     async () => {
         const anchorIndex = initialAnchorApplied ? getActiveFirstBlockIndex() : props.initialBlockIndex;
@@ -782,7 +786,7 @@ onBeforeUnmount(() => {
                                     :data-commentable="String(block.commentable)"
                                 >
                                     <div class="nr2-block-body" data-reader-block-body>
-                                        <NovelsReaderBlockHtml :html="block.renderedHtml" />
+                                        <NovelsReaderBlockHtml :html="block.renderedHtml" :quote-style="props.quoteStyle" />
                                     </div>
                                     <div
                                         class="nr2-block-gutter select-none"
@@ -917,7 +921,7 @@ onBeforeUnmount(() => {
                                     :data-commentable="String(block.commentable)"
                                 >
                                     <div class="nr2-block-body" data-reader-block-body>
-                                        <NovelsReaderBlockHtml :html="block.renderedHtml" />
+                                        <NovelsReaderBlockHtml :html="block.renderedHtml" :quote-style="props.quoteStyle" />
                                     </div>
                                     <div
                                         class="nr2-block-gutter select-none"
@@ -1007,7 +1011,7 @@ onBeforeUnmount(() => {
                                         :data-commentable="String(block.commentable)"
                                     >
                                         <div class="nr2-block-body" data-reader-block-body>
-                                            <NovelsReaderBlockHtml :html="block.renderedHtml" />
+                                            <NovelsReaderBlockHtml :html="block.renderedHtml" :quote-style="props.quoteStyle" />
                                         </div>
                                         <div
                                             class="nr2-block-gutter select-none"
@@ -1065,7 +1069,7 @@ onBeforeUnmount(() => {
                                         :data-commentable="String(block.commentable)"
                                     >
                                         <div class="nr2-block-body" data-reader-block-body>
-                                            <NovelsReaderBlockHtml :html="block.renderedHtml" />
+                                            <NovelsReaderBlockHtml :html="block.renderedHtml" :quote-style="props.quoteStyle" />
                                         </div>
                                         <div
                                             class="nr2-block-gutter select-none"
@@ -1187,7 +1191,7 @@ onBeforeUnmount(() => {
                 <span class="nr2-folio__rule" />
             </div>
             <div v-for="(block, idx) in blocks" :key="`m-${block.blockIndex}`" :data-measure-idx="idx">
-                <NovelsReaderBlockHtml :html="block.renderedHtml" />
+                <NovelsReaderBlockHtml :html="block.renderedHtml" :quote-style="props.quoteStyle" />
             </div>
         </div>
     </main>
@@ -1627,15 +1631,18 @@ onBeforeUnmount(() => {
 /* ---- 作者的话与章末区 ---- */
 .nr2-author-note {
     margin: 40px var(--nr2-gutter-w) 0 0;
-    padding: var(--space-6) var(--space-6);
-    border-left: 2px solid var(--page-rule);
-    background-color: color-mix(in srgb, var(--bg-subtle) 64%, transparent);
-    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    padding: var(--space-5) 0 0;
+    border: 0;
+    background-color: transparent;
+    background-image: linear-gradient(to right, color-mix(in srgb, var(--page-ink) 34%, transparent), var(--page-rule));
+    background-size: 3.5em var(--border-w);
+    background-position: left top;
+    background-repeat: no-repeat;
 }
 
 .nr2-author-note--compact {
     margin: 0 0 var(--space-5);
-    padding: var(--space-5);
+    padding: var(--space-4) 0 0;
 }
 
 .nr2-author-note--spread {
@@ -1648,8 +1655,9 @@ onBeforeUnmount(() => {
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
-    line-height: 18px;
-    color: var(--text-muted);
+    line-height: var(--leading-ui);
+    letter-spacing: 0.06em;
+    color: color-mix(in srgb, var(--page-ink) 74%, var(--page-surface));
 }
 
 .nr2-author-note__body {
@@ -1657,7 +1665,7 @@ onBeforeUnmount(() => {
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     font-weight: var(--weight-normal);
-    line-height: var(--leading-ui);
+    line-height: var(--leading-reading);
     color: var(--text-secondary);
 }
 
