@@ -48,4 +48,5 @@ updated: 2026-12-09
 - 切片 1（内核）：在 `w00032-t49/kernel` 实现并提交（096026413、aa1e8fe26、514e169fe、7455c424d），旧版本读新日志的探针通过。实施时改了两处（已写进 Spec 与 plan）：显示文字与 `data.text` 相同时不另存、改写过的上限 16 KiB；标题写错降为告警、按没写标题显示。Sonnet 快速审查进行中，处理完并进 Work 分支。
 - 切片 1 经 Sonnet 快速审查（重要 2、建议 4；改 5 条、1 条不改，见 `evidences/impl-review-s1.txt`），已并进 Work 分支。
 - 切片 2（适配器与分轮）：编码子代理在 `w00032-t49/ui` 完成（adcabb009、544f7da69、683ed8bda、2e251bd94）。数据形状：`ConversationTurn.inserted`（这一组就是一条插进来的消息）、`continued`（被拆开的一轮的后一组）；宿主提醒改为 `custom`、`modelVisible: true`。主会话定：工具执行中插进来的消息让前一组以工具调用收尾时，前一组没有结果、收起后只有摘要（与以工具调用收尾的一轮一致），写进 Spec；跨零点时日分隔线画在拆开的两组之间，照现状。
-- 切片 3（渲染）、4（e2e 与收口）待做。
+- 切片 3（渲染）：新组件 `AgentInsertedEntry`（信息条目一行，点开全文在轻量卡片里，“仅你可见”，入场淡入只对 5 秒内到的消息），续接组重出角色行，Lab 场景 12 个。切片 2、3 合并做一次 Sonnet 前端审查（重要 3、建议 6，全部处理，读屏播报记为已知限制，见 `evidences/impl-review-s23.txt`），已并进 Work 分支；Work 分支随后并了 master（无冲突，相关包没有变化）。
+- 切片 4（e2e 与收口）：e2e 子代理在 `w00032-t49/e2e` 写用例并跑 agent-slash-commands、agent-conversation、agent-subagents、background-tasks。
