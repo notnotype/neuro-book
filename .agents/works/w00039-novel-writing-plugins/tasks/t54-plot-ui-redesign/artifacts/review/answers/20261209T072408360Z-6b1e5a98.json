@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261209T072408360Z-6b1e5a98",
+    "artifactVersion": 10,
+    "contentHash": "8c57751ecafcfe61bae226b9dcc71c56f29a24324e8af089e05a50d1f6dad284",
+    "submittedAt": "2026-12-09T07:24:05.485Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r10-head": true,
+        "r10-edit": false
+    },
+    "comments": {
+        "r10-head": "但是要注意：右上角侧栏按钮违反了 UI 规范，有红三角和无红三角导致这个侧栏按钮的宽度发送了变化。还有侧栏 tab 的拖拽改变高度也有点小 bug，例如无法拖拽最上面那条线把所有面板收起",
+        "r10-edit": "1. 一句话为什么没有做成一行？\n2. 描述这里的文本域是不是有点小？不能调整高度吗？这是组件的问题？可以改组件\n3. 还有，我发现现有组件的一个优化点。就是元素  div.nb-lab-overlay-root > section.nb-ui-popover-surface.nb-ui-dialog-surface > div.nb-dialog__body > section.nb-ui-scrollbar-thin > div\n组件  Field\n源文件  packages/nb-ui/src/components/form/Field.vue\n标签  <div class=\"sasw-participants-row\">\n文本  \"星瑾\"\n尺寸  340 × 28\n类名  sasw-participants-row 这一行。好像这个图标可以收到输入框里面去。这种类似的组件设计问题你还能发现什么吗？如果组件没有设计好，或者使用起来有点不顺手可以实时改（把这个规则可以加到项目里面去），我觉得每次 UI 稿做完都可以反思一下，哪些组件没有设计好可以优化的。"
+    },
+    "note": null
+}
