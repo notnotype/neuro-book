@@ -4,6 +4,7 @@
  */
 import {defineLabFixture} from "../../scene-kit";
 import type NovelsReading from "./NovelsReading.vue";
+import {readerFixtures} from "./reader-fixtures";
 
 type ReadingProps = InstanceType<typeof NovelsReading>["$props"];
 const readingScene = (id: string, label: string, props: ReadingProps) => ({id, label, input: {props}});
@@ -110,4 +111,5 @@ export const fixtures = [
         // Lab 的 defineLabFixture 要求惰性加载 fixture 模块，避免启动时同步引入全部草稿视图。
         load: async () => (await import("./NovelsReadingFixture.vue")).default as never,
     }),
+    ...readerFixtures,
 ];

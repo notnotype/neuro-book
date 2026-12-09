@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t02-reading-pages",
+    "artifactId": "review",
+    "answerId": "20261209T114659914Z-c449ed61",
+    "artifactVersion": 3,
+    "contentHash": "f06d0a1ab338c8758227d01a9527432c0bec08b1d57de4c93eafc354da7ccaa1",
+    "submittedAt": "2026-12-09T11:46:55.805Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r3-quote-style": "a"
+    },
+    "comments": {},
+    "note": null
+}

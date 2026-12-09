@@ -602,3 +602,25 @@ test("字段出错时排版不变：没有说明时，出错与否控件的位�
     await expect(stage(page).locator("input")).toHaveAttribute("aria-invalid", "true");
     expect(await measure()).toEqual(plain);
 });
+
+test("同档控件同高：sm 档的 Button、IconButton、Select、SegmentedControl 一样高，xs 档的 IconButton 与 SegmentedControl 一样高（nb-ui 的 IconButton.md、SegmentedControl.md）", async ({page}) => {
+    // 连开 6 个场景：开发服务第一次打开每个组件都要编译，冷启动时缺省的 60 秒不够。
+    test.setTimeout(3 * 60_000);
+    await page.setViewportSize({width: 1440, height: 1200});
+    const heightOf = async (query: string, selector: string) => {
+        await openScene(page, query);
+        return (await rectOf(stage(page).locator(selector).first())).height;
+    };
+    const sm = {
+        button: await heightOf("c=Button&s=subtle", "button"),
+        iconButton: await heightOf("c=IconButton&s=small", "button"),
+        select: await heightOf("c=Select&s=placeholder", "[role='combobox']"),
+        segmented: await heightOf("c=SegmentedControl&s=default", "[role='radiogroup']"),
+    };
+    expect(new Set(Object.values(sm)).size, JSON.stringify(sm)).toBe(1);
+    const xs = {
+        iconButton: await heightOf("c=IconButton&s=xs", "button"),
+        segmented: await heightOf("c=SegmentedControl&s=xs", "[role='radiogroup']"),
+    };
+    expect(xs.segmented, JSON.stringify(xs)).toBe(xs.iconButton);
+});

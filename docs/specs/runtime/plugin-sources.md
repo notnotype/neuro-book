@@ -75,7 +75,7 @@ owners:
 ### 取得与校验
 
 3. **下载。** 对外请求都经网络出口（[`network.egress`](../network/egress.md)）。先按镜像表替换前缀（最长前缀优先），重定向至多 5 跳、每一跳重新过镜像表并重新选路，同一次下载里每个前缀至多替换一次；不许从 https 跳到 http。
-4. **地址的信任分级。** 用户亲手输入的地址（命令行参数、插件页输入框、镜像表的 `to`）只发 https，http 只许回环与私网地址；来自应答、Atom 或市场索引的地址只发 https，且主机不能是字面的回环或私网地址（含链路本地、运营商级 NAT 与嵌着它们的 IPv6 写法），违反时 `source-invalid`。https 与 http 地址（含 git 的 https 地址）带用户名或口令都拒绝，免得令牌写进登记表；ssh 地址里的用户名（例如 `git@`）照收。
+4. **地址的信任分级。** 用户亲手输入的地址（命令行参数、插件页输入框、镜像表的 `to`）只发 https，http 只许回环与私网地址；来自应答、Atom 或市场索引的地址只发 https，且主机不能是字面的回环或私网地址（含链路本地、运营商级 NAT 与嵌着它们的 IPv6 写法），违反时 `source-invalid`。https 与 http 地址（含 git 的 https 地址）带用户名或口令都拒绝，免得令牌写进登记表；ssh 地址里的用户名（例如 `git@`）照收。外部链接（`nbook://`，输出 22）里的地址在收链接时按“来自应答”这一档检查，不按用户亲手输入的一档。（planned）
 5. **校验与上限。** 包至多 64 MiB，包说明与查询应答至多 1 MiB，超了中止；sha256 按下载到的字节算，与包说明或索引不符时 `checksum-mismatch`，下载的文件删掉。查询 30 秒截止，下载包至多 10 分钟。
 6. **解包。** 任一条目的路径不合规则（`../`、绝对路径、保留名、大小写撞名）、文件数或解压后的大小超过上限（按实际解压出的字节，不信包里写的大小）、加密条目、不认识的压缩方式或包已损坏时，整包 `package-invalid`，不写任何文件。包里的清单与包说明的 id 或版本对不上时同样 `package-invalid`；包与包说明的 sha256 不符是 `checksum-mismatch`（输出 5）；包说明本身不合格（包括文件名与 id、版本对不上）时，那个 Release 按没有包说明跳过（输出 7）。
 7. **GitHub。** 读 `https://github.com/o/r/releases.atom` 的标签，从新到旧取每个 Release 的 `nbook-plugin.json`，选第一个兼容的稳定版；包从同一个 Release 下载。没有包说明的 Release 跳过；10 个里一个都没有时 `source-not-found`，说明“这个仓库的 Release 里没有 nbook-plugin.json”。`@sel` 依次试标签 `sel` 与 `v<sel>`，包说明的版本必须与它一致；粘贴的 Release 页面地址按其中的标签原样取，不比对版本。仓库不存在 `source-not-found`；429 或带 `Retry-After` 的 403 为 `rate-limited`，带恢复时刻。不调用 GitHub 的 REST API。
@@ -102,6 +102,26 @@ owners:
 19. **插件页。** 安装输入框收全部来源写法；非本地来源取得期间按钮写“正在获取…”，可以取消（中止请求、删掉暂存）。拖入单个 `.nbook.zip` 按插件包安装。左栏列出插件，每行一枚主徽标；右栏是选中插件的详情：写来源；有更新时写“可更新到 <版本>”并给“更新”；只有不兼容的新版本时写“<版本> 要求更新的 NeuroBook”；固定的写“已固定”；检查失败的写原因。左栏底部有上次检查的时刻与“检查更新”，有可更新的插件时有“全部更新”：逐个进行，遇到要确认的停在确认框，确认后接着做剩下的，取消就停止。详情的更多操作里有“固定在此版本”“取消固定”。
 20. **命令行。** `plugin install <来源写法> [--yes]` 先打印与确认框相同的信息，执行命令即算确认，首次安装不需要 `--yes`；降级、有受阻插件或第 11 条的提醒时要 `--yes`。`plugin outdated`、`plugin update [id…] [--yes]`、`plugin pin <id>`、`plugin unpin <id>`。命令格式与输出见 [`runtime.cli`](cli.md)。
 21. **登记表未迁移。** 状态根里的登记表还是 v1（升级后还没启动过服务端）时，`plugin` 的子命令以 1 退出、码 `state-not-migrated`，提示先运行一次 `nbook start` 或打开桌面版；没有登记表的状态根照常可用。迁移已记为完成、登记表却仍是 v1 时是 `registry-failed`；状态根已被更新的 NeuroBook 整理过时是 `startup-failed`（原因 `newer`），见 [`runtime.cli`](cli.md)。
+
+### 外部链接
+
+22. **外部链接：格式与拒收。（planned）** `nbook://install?source=<来源写法>`（另一种链接见 [`runtime.plugin-marketplace`](plugin-marketplace.md) 输出 17）。壳把它原样交给页面（[`runtime.desktop-shell`](desktop-shell.md) 输出 38、40），解析与拒收在页面一侧，规则如下：
+    - 总长不超过 2048 个字符；scheme 与主机不区分大小写，路径末尾的 `/` 忽略；查询串按 `&`、`=` 切分后逐个 URL 解码，`+` 不当作空格。
+    - 参数必须恰好一个，名字是 `source`；缺少、重复或多出别的参数的拒收。
+    - 整个链接、以及解码后的参数值里有控制字符或双向控制字符（U+202A 到 U+202E、U+2066 到 U+2069）的拒收。
+    - 带 `#` 片段的拒收：来源里的 `#`（例如 git 的 ref）要写成 `%23`。
+    - 来源按“输入与前置条件”的来源写法表分类，分类时当作本机不存在任何路径，只收三种：GitHub；git，且地址是 https、并通过输出 4 对来自应答的地址的检查；市场。其它一律拒收，包括本地路径、插件包、`file:`、`git+file:`、ssh 与 scp 写法、`git+http:`。
+    - 收下的来源交回规范写法：GitHub 写成 `github:o/r[@sel]`，git 写成 `git+https://…[#ref]`，市场照原样（`<市场>:<id>[@版本]` 或 `<id>[@版本]`）。规范写法带来源种类的前缀，用来避免服务端按“本地路径排在最前”的规则把它当成本机同名的相对路径。已知限制：只写 `<id>` 的市场写法，在服务端工作目录里恰有同名文件夹时会被当作本地路径，网页造不出这样的文件夹。
+    - 拒收的原因是固定的几种（长度、字符、片段、参数、来源种类、地址）；页面按原因写提示，不回显链接里的任何文字。
+23. **外部链接：打开安装框。（planned）** 页面收到合格的安装链接后（窗口启动时就接着，不必先打开过插件页）：
+    - 打开设置窗口的插件分区：窗口已开着时只切到这一分区；要离开的当前页有未保存的改动时先过确认，取消则这条链接作废（同 [`settings.window`](../settings/settings-window.md) 输出 15 的 `focus`）。
+    - 打开安装对话框，输入框预填规范写法；框里多一行“来自外部链接，确认来源可信再安装”（`data-plugin-install-link`）；焦点在“取消”上，回车不会直接安装。
+    - 用户点“安装”之前不联网：不取得来源、不暂存、不读索引。点“安装”之后同输出 10、11：取得、预览、确认框、安装。
+    - 没有壳的浏览器里收不到链接。
+24. **外部链接：拒收与忙时。（planned）**
+    - 拒收的链接（输出 22）：不打开设置窗口，发一条工作台通知（warning 色）“这个链接认不出：<原因>”，原因取自输出 22 末条的固定几种，不含链接里的任何文字。
+    - 页面正忙时不打断：有正在进行的获取、确认、安装、全部更新或市场操作，或安装对话框、添加市场对话框开着且里面已有输入时，这条链接被丢弃，并发通知“正在处理别的插件操作，完成后再打开这个链接”。对话框开着但里面没有输入时，照常预填。
+    - 窗口里拿不到命令服务（例如测试窗口）时，丢弃这条链接并记诊断，不通知。
 
 ## 状态与转换
 
@@ -164,6 +184,12 @@ owners:
 10. **命令行。** `install`、`outdated`、`update`、`pin` 的真实进程；v1 登记表时 `state-not-migrated`，没有登记表时照常。
 11. **同版本只换来源。** 内容相同只改来源，内容不同仍拒绝。
 
+12. **外部链接装插件（planned）。** 假壳向窗口派发链接：
+    - `nbook://install?source=github:o/r@1.0.0`：设置窗口打开到插件分区，安装框里是 `github:o/r@1.0.0`，提示行在、焦点在“取消”，此刻没有任何网络请求；点“安装”后才取得并出确认框。设置窗口已开在别的分区、或这个窗口没打开过插件页，同样成立；离开别的分区的未保存确认里点取消，链接作废，之后手动进插件页不出现安装框。
+    - 来源写 `o/r` 或 `https://github.com/o/r` 时预填规范写法 `github:o/r`；市场写法 `acme:tts@1.2.0` 原样预填。
+    - 拒收各一例：本地路径、`file:`、`git+file:`、`git+ssh:`、`git@host:p`、`git+http:`、http 地址、带 `#` 的、重复的 `source`、多出的参数、控制字符、双向控制字符、超长：都不打开设置窗口，发“这个链接认不出”的通知，通知里没有链接原文。
+    - 安装框开着且里面有输入、或正在获取时又来一条：框里的字不变，发“正在处理别的插件操作”的通知。
+
 Smoke：`e2e/plugin-sources.e2e.ts` 用假 GitHub 走安装、重启、检查更新、一键更新与固定。真实 GitHub 仓库与真实镜像的手动安装要等公开的示例仓库发 Release，还没做。
 
 ## 实现合同
@@ -179,7 +205,7 @@ Smoke：`e2e/plugin-sources.e2e.ts` 用假 GitHub 走安装、重启、检查更
 
 ## 证据
 
-- 批准依据：开发者 2026-12-08 的决定（[w00038 README](../../../.agents/works/w00038-plugin-distribution/README.md) 第 14、16 到 18、20 条，2026-10-30 的第 1、4 到 8 条）；[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md)；[t03 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t03-git-install/plan.md)。
+- 批准依据：开发者 2026-12-08 的决定（[w00038 README](../../../.agents/works/w00038-plugin-distribution/README.md) 第 14、16 到 18、20 条，2026-10-30 的第 1、4 到 8 条；外部链接（输出 22 到 24、场景 12）依据 2026-12-09 的第 22 条与 [t06 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t06-uri-install/plan.md)）；[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md)；[t03 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t03-git-install/plan.md)。
 - 实现入口：[`spec.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/spec.ts)、[`download.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/download.ts)、[`archive.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/archive.ts)、[`github.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/github.ts)、[`git.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/git.ts)、[`select.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/select.ts)、[`acquire.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/acquire.ts)、[`updates.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/updates.ts)、[`address.ts`](../../../packages/neuro-book/src/plugin-platform/shared/address.ts)、[`mirrors.ts`](../../../packages/neuro-book/src/plugin-platform/shared/mirrors.ts)、[`package-format.ts`](../../../packages/neuro-book/src/plugin-platform/shared/package-format.ts)、[`origin.ts`](../../../packages/neuro-book/src/plugin-platform/shared/origin.ts)、[`update-reminders.ts`](../../../packages/neuro-book/src/plugin-platform/shared/update-reminders.ts)、[`inventory.ts`](../../../packages/neuro-book/src/plugin-platform/backend/inventory.ts)、[`插件管理 stage.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/stage.ts)、[`update-schedule.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/update-schedule.ts)、[`update-service.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/update-service.ts)、[`插件管理 plugin.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/plugin.ts)、[`settings.ts`](../../../packages/neuro-book/src/plugins/plugins/shared/settings.ts)、[`PluginsPage.vue`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginsPage.vue)、[`命令行 plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`egress.ts`](../../../packages/neuro-book/src/cli/egress.ts)、[`plugin-package.ts`](../../../packages/neuro-book/plugin-sdk/plugin-package.ts)
 - 合同测试：[`spec.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/spec.test.ts)、[`download.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/download.test.ts)、[`archive.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/archive.test.ts)、[`github.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/github.test.ts)、[`git.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/git.test.ts)、[`select.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/select.test.ts)、[`updates.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/updates.test.ts)、[`address.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/address.test.ts)、[`mirrors.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/mirrors.test.ts)、[`package-format.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/package-format.test.ts)、[`update-reminders.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/update-reminders.test.ts)、[`插件平台 plugins.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/plugins.test.ts)、[`插件管理 plugins.test.ts`](../../../packages/neuro-book/src/plugins/plugins/plugins.test.ts)、[`update-schedule.test.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/update-schedule.test.ts)、[`update-service.test.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/update-service.test.ts)、[`settings.test.ts`](../../../packages/neuro-book/src/plugins/plugins/shared/settings.test.ts)、[`upload-route.test.ts`](../../../packages/neuro-book/src/plugins/plugins/upload-route.test.ts)、[`PluginsPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginsPage.dom.test.ts)、[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)、[`plugin-package.test.ts`](../../../packages/neuro-book/plugin-sdk/plugin-package.test.ts)
 - Smoke：[`plugin-sources.e2e.ts`](../../../packages/neuro-book/e2e/plugin-sources.e2e.ts)（假 GitHub 经镜像表接入：安装、重启后出现、检查更新、单个与全部更新、固定）；真实 GitHub 仓库与真实镜像的手动安装未验证（等公开的示例仓库发 Release）。

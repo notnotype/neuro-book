@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t02-reading-pages",
+    "artifactId": "review",
+    "ackId": "20261209T114726690Z-6db7d844",
+    "answers": [
+        "20261209T114659914Z-c449ed61"
+    ],
+    "through": "20261209T114659914Z-c449ed61",
+    "included": [
+        ".agents/works/w00062-site-novels-redesign/tasks/t02-reading-pages/README.md"
+    ],
+    "ackedAt": "2026-12-09T11:47:26.690Z"
+}

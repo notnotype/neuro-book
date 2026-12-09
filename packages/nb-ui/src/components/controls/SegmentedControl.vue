@@ -210,6 +210,7 @@ function handleKeydown(event: KeyboardEvent): void {
         ></div>
 
         <!-- 选项按钮列表 -->
+        <!-- 整组的高度对齐同档控件：sm 是 --control-h-sm，xs 是 24px（同 IconButton 的 xs）。段高等于它减去根的 2px 内边距与上下边框。 -->
         <button
             v-for="(option, idx) in props.options"
             :key="optionKey(option)"
@@ -228,8 +229,8 @@ function handleKeydown(event: KeyboardEvent): void {
                 keys
                     ? 'h-10 px-2 text-[length:var(--text-md)] tabular-nums border-[length:var(--border-w)] border-[var(--divider)] bg-[var(--bg-panel)] !rounded-[var(--radius-menu)] ![transition-property:color,background-color,border-color,transform]'
                     : props.size === 'xs'
-                    ? (option.label ? 'h-[calc(var(--control-h-sm)-var(--space-1)*2)] px-2 text-[length:var(--text-xs)]' : 'h-[calc(var(--control-h-sm)-var(--space-1)*2)] px-1.5 text-[length:var(--text-xs)]')
-                    : (option.label ? 'h-[calc(var(--control-h-sm)-var(--space-1))] px-3 text-xs' : 'h-[calc(var(--control-h-sm)-var(--space-1))] px-2 text-xs'),
+                    ? (option.label ? 'h-[calc(24px-4px-var(--border-w)*2)] px-2 text-[length:var(--text-xs)]' : 'h-[calc(24px-4px-var(--border-w)*2)] px-1.5 text-[length:var(--text-xs)]')
+                    : (option.label ? 'h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-3 text-xs' : 'h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-2 text-xs'),
                 isSelected(option)
                     ? selectedTextClass()
                     : keys
