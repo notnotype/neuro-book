@@ -50,6 +50,14 @@ updated: 2026-12-08
 
 上面“要讨论的问题”的前两条由第 14、17 条回答。
 
+## 2026-12-09 的决定（开发者）
+
+22. 命令行安装已有（`nbook plugin install <来源>`、`plugin market …`、`plugin search`，t03、t04）。另加 URI 唤起：scheme 用 `nbook://`；能装插件（`nbook://install?source=…`）也能添加第三方市场（`nbook://market/add?url=…`）；两种都先打开插件页、弹同一个确认框，用户确认才执行，不静默安装。见 [t06](tasks/t06-uri-install/README.md)。
+23. 适配分叉宿主的插件（起因：`danieldexter.winter-glass` 0.1.0 依赖个人版分叉独有的主题 `glass` 字段与 `workbench.theme-stages`，与官方 0.19.2 报同一个版本号）三样都做：
+    - 宿主能力声明与检查：按能力判断兼容，不只看 `engines.neurobook`（[t07](tasks/t07-host-capabilities/README.md)）；
+    - 主题声明宽容读取：不认识的字段忽略并记诊断，配色照常生效（t07）；
+    - 官方版也支持这两个皮肤接口：另开 Work [w00064](../w00064-theme-glass-and-stages/README.md)，要设计评审。
+
 ## 要讨论的问题
 
 - 从 git 安装时插件要不要预先构建好：推荐要求所选的提交里已有构建产物（同 Obsidian 的 Release 资产），用户机器上不构建；否则要在用户机器上装依赖、跑构建。
@@ -69,12 +77,15 @@ updated: 2026-12-08
 | [t03](tasks/t03-git-install/README.md) | `nbooke pack`、安装来源记录、GitHub 与 git 安装和更新 |
 | [t04](tasks/t04-marketplace-client/README.md) | 市场客户端：多市场源、官方市场预置、签名与评级字段预留 |
 | [t05](tasks/t05-author-docs-and-examples/README.md) | 插件规范、作者文档、开发流程与示例 |
+| [t06](tasks/t06-uri-install/README.md) | `nbook://` 唤起安装插件与添加市场 |
+| [t07](tasks/t07-host-capabilities/README.md) | 宿主能力声明与检查、主题声明宽容读取 |
 
 ## 后续
 
 - 写真实插件缺的接口（t05 计划第 0 节第 3 条）：浏览器端读当前章节或选区、插件经网络出口发请求、凭据存储。`nbook-tts` 示例等这三项。
 - 作者测试替身：SDK 的 `/testing` 子路径（t05 计划第 0 节第 7 条），另做 API 设计。
 - Agent 搜索市场与提议安装、单个 Skill 上架（t04 计划第 6 节）。
+- 市场撤销封禁并刷新后，到重启之前左栏与详情仍标“被封禁”（与 plugin-marketplace 输出 10“下一次启动就恢复”一致），界面上没有“重启后恢复”的提示；t04 e2e 发现，要不要加以后定。
 
 ## 前置
 
