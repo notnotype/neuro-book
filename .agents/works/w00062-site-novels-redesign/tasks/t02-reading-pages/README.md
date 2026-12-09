@@ -62,4 +62,6 @@ updated: 2026-12-09
 
 ## 下一步
 
-- 实施中：按 [plan.md](plan.md) 的 S0 到 S7；work worktree 开好后在这里记路径与进度。后续（不在本 Task）：应用里“作者以读者视角阅读”要把净化器抽到共享包。
+- 实施中：按 [plan.md](plan.md) 的 S0 到 S7。work worktree：`.worktree/w00062-site-novels-redesign`（分支 `feat/w00062-site-novels-redesign`）。
+- 进度：S0（包骨架、ADR 0069、边界文档）与 S1（核心：手势与键位判定、分页、偏好与存储，62 个单测，已做变异检查）已提交。S1 里“删站点旧 `pagination.ts` 与它的测试”推到 S4：`ReaderPage.vue` 还在引用，S4 重写页面时一并删。`blockSpeakableText` 没搬（没有调用方，核心又不碰 DOM），做听书时再写。下一步 S2 与 S3 交 Sonnet `coder` 移植。
+- 后续（不在本 Task）：应用里“作者以读者视角阅读”要把净化器抽到共享包。
