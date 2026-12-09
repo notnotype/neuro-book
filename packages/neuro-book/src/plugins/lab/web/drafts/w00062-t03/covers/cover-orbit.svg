@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="200" height="300">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#1E2533" />
+      <stop offset="62%" stop-color="#2D374B" />
+      <stop offset="100%" stop-color="#1A202C" />
+    </linearGradient>
+  </defs>
+  <rect width="200" height="300" fill="url(#night)" />
+  <rect x="16" y="16" width="168" height="268" fill="none" stroke="#D9DFE8" stroke-opacity="0.24" stroke-width="1" />
+  <ellipse cx="100" cy="148" rx="68" ry="26" transform="rotate(-26 100 148)" fill="none" stroke="#D8DFEA" stroke-opacity="0.45" stroke-width="1.1" />
+  <ellipse cx="100" cy="148" rx="48" ry="72" transform="rotate(18 100 148)" fill="none" stroke="#B6C3D6" stroke-opacity="0.28" stroke-width="1" />
+  <circle cx="100" cy="148" r="22" fill="#E3DAC8" opacity="0.92" />
+  <circle cx="108" cy="143" r="19" fill="#2A3447" />
+  <circle cx="144" cy="96" r="2.2" fill="#F2EAD8" />
+  <circle cx="62" cy="198" r="1.8" fill="#F2EAD8" opacity="0.8" />
+  <circle cx="136" cy="212" r="1.4" fill="#D8DFEA" opacity="0.7" />
+  <circle cx="58" cy="88" r="1.4" fill="#D8DFEA" opacity="0.65" />
+</svg>
