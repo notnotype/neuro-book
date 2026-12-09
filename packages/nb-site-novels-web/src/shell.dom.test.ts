@@ -154,15 +154,10 @@ describe("搜索", () => {
         await vi.waitFor(() => expect(one("[data-library-grid]")).not.toBeNull());
 
         requests.length = 0;
-        // 用假时钟走过任何延后补发的请求。
-        vi.useFakeTimers();
-        try {
-            search("bbb");
-            await vi.waitFor(() => expect(site.router.currentRoute.value.query.q).toBe("bbb"));
-            await vi.advanceTimersByTimeAsync(1_000);
-        } finally {
-            vi.useRealTimers();
-        }
+        search("bbb");
+        await vi.waitFor(() => expect(site.router.currentRoute.value.query.q).toBe("bbb"));
+        // 计数行写出新词时结果已经回来，该发的请求都早已发出。
+        await vi.waitFor(() => expect(summary()).toContain("bbb"));
         expect(listed(requests)).toEqual(["GET /api/novels/v1/works?sort=updated&q=bbb"]);
     });
 });
