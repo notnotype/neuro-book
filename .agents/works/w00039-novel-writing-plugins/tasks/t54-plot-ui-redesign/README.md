@@ -90,8 +90,19 @@ updated: 2026-12-09
   - `r6-cards` 被取代；`r6-arrange`、`r6-povline`、`r6-lanes-fold`、`r5-pov` 保留，图换成第 7 轮的。
   - 报告在本地 `designer/r7.txt`。
 
+- 第 8 轮（`review v8`）：Gemini 按开发者对第 7 轮的答复改 `StoryArrange`（分支 `t54/drafts` 的 `28b8adcad`），说明在本地 `designer/brief-r8.md`。开跑前把 master 并进了草稿分支（w00063 t02 的弹窗整合，旧原型的 `Dialog` 与 `Drawer` 的 `modal` 跟着改了）。
+  - 改了什么：
+    - 穿线不再给列顶让位，线画在叠加层、走卡片之间的空隙；排线写成纯函数 `story-arrange-thread-routing.ts`（找空隙、按跨度分轨、标签沿线采样避让）；标签 12 像素、实底；
+    - 侧栏改成上下四区（待排、视角、待收编、倒因），nb-layout `Splitter` 纵向，各区能收到只剩标题行、能拖高；顶栏只剩一个侧栏开关，倒因数量写在开关与倒因标题上；视角去掉三段切换，退役的收进末尾一组，行操作悬停才出现；
+    - 卡片拖动接 nb-layout 的 `useLiveDragSession`（`use-arrange-live-drag.ts`）：实时让位、边缘自动滚动、Esc 取消、一次撤销、键盘空格拿起；移动场景的写入在 `story-arrange-model.ts` 的 `moveSceneToPlacement`；
+    - 板上“直接修”的几条，三个编辑窗口改用 `FloatingWindow` 自带的 `dirty`，多视角默认收起，星瑕补“深夜对质”五个前因。
+  - 验证：它自己跑了 vue-tsc、12 个场景的截图（problems 都为 0）与 Playwright（穿线零位移、标签零重叠零越界、三种排法的拖动与撤销与 Esc、侧栏收起拖高与悬停零位移、Esc 归属）。主会话重拍 12 个场景，problems 为 0；另跑探针：单轴与多视角展开时开关穿线，14 张卡位置不变；单轴拖动中 3 张卡让位，Esc 复原；无报错与警告。
+  - 板上问：`r8-thread`、`r8-sidebar`、`r8-drag`；第 5 到 7 轮已答的题从页面拿掉，结论进“已定”。模型缺口表补了跨章场景整体挪出界、跨章续段在章里的顺序。
+  - 走查看到的 nb-ui 问题：`Checkbox` 不传 `label`、也没有默认插槽时显示文字“false”或“true”（`Checkbox.md` 把它写成了回退值），没法当无文字的勾选框用；草稿里把拍的文字放进插槽绕开。
+  - 报告在本地 `designer/r8.txt`。
+
 ## 下一步
 
-1. 第 8 轮已交 Gemini（12-09 开跑，`yolo`，上限 150 分钟，说明在本地 `designer/brief-r8.md`）：穿线改三处（不占排版、字大且更不透明、重写排线与标签避让），右侧侧栏改成可单独收起、可拖高度的上下分区（nb-layout），卡片拖动用 nb-layout 的 `live-drag-session` 实时让位（工作台用的就是它，新应用没有用 dnd-kit），板上“直接修”的几条，编辑窗口改用 `FloatingWindow` 自带的 `dirty`。开跑前把 master 并进了草稿分支（w00063 t02 的弹窗整合，草稿里旧原型的 `Dialog` 与 `Drawer` 的 `modal` 跟着改了），开发服务在草稿 worktree 重启。之后因果网编辑视图另起一轮。
+1. 等开发者答第 8 轮（`r8-thread`、`r8-sidebar`、`r8-drag`）。之后因果网编辑视图另起一轮。
 2. 按新模型重排组件清单，逐个讨论。
 3. 模型与界面都定了以后写提案或 Spec 与计划，再实施。
