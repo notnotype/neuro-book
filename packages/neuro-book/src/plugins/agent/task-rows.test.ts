@@ -185,7 +185,7 @@ describe("后台任务的行：提问与等你处理（jobs.md 输出 20）", ()
         endpoint.scriptFor("按大纲起草", {tool: "ask", args: {questions: [{question, options: [{label: "三章"}, {label: "五章"}]}]}}, "按三章写完了。");
         await turn(parent, "派", [{tool: "agent_spawn", args: {profile: MAIN_PROFILE, prompt: "按大纲起草", async: true}}, "好"]);
         const group = await waitGroup(tasks, parent.id, "任务停在提问上", (next) => next.rows.some((row) => typeof row.message === "object" && row.message !== null && (row.message as {key?: string}).key === "tasks.asking"));
-        const message = group.rows.find((row) => row.kind === "nbook.agent.agent")!.message as {params: {question: string}};
+        const message = group.rows.find((row) => row.kind === "nbook.agent.agent")!.message as unknown as {params: {question: string}};
         expect(message.params.question.startsWith("要几章？长")).toBe(true);
         expect(message.params.question.endsWith("…")).toBe(true);
         expect(Buffer.byteLength(JSON.stringify(message.params.question), "utf8")).toBeLessThanOrEqual(900);
@@ -562,11 +562,11 @@ describe("提供方的停止与列出（直接调用，真实会话表与任务�
         const second = await view.send({commandId: "c-3", input: {text: "第二句"}});
         if (!second.ok) throw new Error(second.code);
         await waitUntil("第二次运行", () => sessionRows(provider)[0]?.id === `session:p:${second.value.runId!}`);
-        expect(await provider.stop(stale)).toEqual({kind: "rejected", reason: agentText("tasks.stop.ended")});
+        expect(await provider.stop(stale, new AbortController().signal)).toEqual({kind: "rejected", reason: agentText("tasks.stop.ended")});
         // 第二次运行没被停：仍在跑，行还在、还可停。
         expect((await view.snapshot()).status.state).toBe("running");
         expect(sessionRows(provider)[0]).toMatchObject({id: `session:p:${second.value.runId!}`, state: "running", stoppable: true});
-        expect(await provider.stop(`session:p:${second.value.runId!}`)).toEqual({kind: "accepted"});
+        expect(await provider.stop(`session:p:${second.value.runId!}`, new AbortController().signal)).toEqual({kind: "accepted"});
         await table.stop();
     });
 
@@ -594,12 +594,12 @@ describe("提供方的停止与列出（直接调用，真实会话表与任务�
         const {jobs, provider, live} = await direct();
         const ended = live("p");
         jobs.end(ended, "completed", {reason: "completed"});
-        expect(await provider.stop(`job:${ended.id}`)).toEqual({kind: "rejected", reason: agentText("tasks.stop.ended")});
-        expect(await provider.stop("job:没有这件")).toEqual({kind: "rejected", reason: agentText("tasks.stop.gone")});
+        expect(await provider.stop(`job:${ended.id}`, new AbortController().signal)).toEqual({kind: "rejected", reason: agentText("tasks.stop.ended")});
+        expect(await provider.stop("job:没有这件", new AbortController().signal)).toEqual({kind: "rejected", reason: agentText("tasks.stop.gone")});
         const reserved = jobs.reserve("p", "agent", "inv", "停不下的");
         if (!reserved.ok) throw new Error(reserved.code);
         jobs.start(reserved.job, {kill: async () => ({kind: "stop-failed", code: "log-broken"}), result: async () => "结果"});
-        expect(await provider.stop(`job:${reserved.job.id}`)).toEqual({kind: "unknown"});
+        expect(await provider.stop(`job:${reserved.job.id}`, new AbortController().signal)).toEqual({kind: "unknown"});
     });
 
     test("jobs 输出 20：只送了短回执的、提醒已受理的、已被取走的不列；回执正在送、写入结果未知的照列；终态照实写", async () => {
