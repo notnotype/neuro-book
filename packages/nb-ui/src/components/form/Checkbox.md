@@ -12,7 +12,7 @@
 
 真实 `<input type="checkbox">` 是屏幕阅读器可见但视觉隐藏的 peer 元素（`sr-only`，绝对定位）。根节点是定位上下文，隐藏的原生 input 跟着 label 走，聚焦它不会让外层的滚动容器跟着滚动（例如放在 nb-layout 的 `Splitter` 一格里的滚动列表）；真实浏览器验收见 `packages/nb-ui/e2e/checkbox.spec.ts`。视觉层依据 `modelValue` 与 `indeterminate` 显示勾号或短横，并依据 `Field` 上下文接收 id、required、invalid 和描述关联。
 
-外观：未选中是面板色底加细边框，悬停时边框加深。选中与半选是 `--accent-main` 实底，勾号和短横是白色粗线。焦点画 `--focus-ring`，出错时改画 `--status-danger`。按下时方框缩小到 0.92，禁用时不缩。
+外观：文字缺省是正文色，`labelTone: "secondary"` 时是次要色（`--text-secondary`，和旁边的小标签、`Field` 的小号标签同一档；说明文字照旧是更淡的 `--text-muted`），不用调用方写样式盖。未选中是面板色底加细边框，悬停时边框加深。选中与半选是 `--accent-main` 实底，勾号和短横是白色粗线。焦点画 `--focus-ring`，出错时改画 `--status-danger`。按下时方框缩小到 0.92，禁用时不缩。
 
 ## 交互
 
@@ -50,6 +50,8 @@ type CheckboxProps = {
     readonly?: boolean;
     /** 尺寸：md 18px 方框、--text-sm 的字；sm 15px 方框、--text-xs 的字；默认 "md"。 */
     size?: "sm" | "md";
+    /** 文字的颜色：main 正文色，secondary 次要色；默认 "main"。 */
+    labelTone?: "main" | "secondary";
 };
 
 type CheckboxEmits = {

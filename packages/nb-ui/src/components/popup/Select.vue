@@ -115,7 +115,7 @@ const triggerClass = computed(() => cn(
     "group/select-trigger nb-ui-control flex w-full items-center justify-between gap-1.5 rounded-[var(--radius-control)] border bg-[var(--control-surface)] text-[var(--text-main)] outline-none disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer select-none font-medium",
     controlSizeClass.value,
     isInvalid.value ? "nb-ui-control-invalid" : "",
-    // 只读是锁着的样子：虚线边、底色比字段下沉一点、字退一档、不画下拉箭头（箭头只隐藏、仍占位，切换只读时宽度不变）；
+    // 只读是锁着的样子：虚线边、底色比字段下沉一点、字退一档、不画下拉箭头，也不给它留位置（文字可以用到右边的内边距）；
     // 光标与悬停都不变。仍可聚焦（docs/specs/ui/forms.md 输出 28）。
     props.readonly ? "!cursor-default border-dashed bg-[color-mix(in_srgb,var(--text-main)_5%,var(--control-surface))] text-[var(--text-secondary)]" : "",
     attrs.class as string | undefined,
@@ -207,17 +207,18 @@ function handleCloseAutoFocus(event: Event): void {
             :aria-readonly="props.readonly || undefined"
             :class="triggerClass"
         >
-            <span class="flex min-w-0 items-center gap-1.5 pr-1">
+            <span class="flex min-w-0 items-center gap-1.5" :class="props.readonly ? '' : 'pr-1'">
                 <slot name="leading" :selected="selectedOption">
                     <span v-if="selectedOption?.tone !== undefined" class="h-1.5 w-1.5 shrink-0 rounded-full shadow-sm" :class="DOT_CLASS[selectedOption.tone]" aria-hidden="true"></span>
                     <span v-else-if="selectedOption?.iconClass" class="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" :class="selectedOption.iconClass" aria-hidden="true"></span>
                 </slot>
                 <SelectValue class="min-w-0 truncate text-left" :placeholder="props.placeholder">{{ selectedLabel || props.placeholder }}</SelectValue>
             </span>
-            <!-- 打开态 `data-state` 在触发器上，箭头按触发器的命名 group 转，不受外层同样带 data-state 的元素影响。 -->
+            <!-- 打开态 `data-state` 在触发器上，箭头按触发器的命名 group 转，不受外层同样带 data-state 的元素影响。只读时不画。 -->
             <span
+                v-if="!props.readonly"
                 class="i-lucide-chevron-down shrink-0 text-[var(--text-muted)] transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] group-data-[state=open]/select-trigger:rotate-180"
-                :class="[isSmall ? 'h-3.5 w-3.5' : 'h-4 w-4', props.readonly ? 'invisible' : '']"
+                :class="isSmall ? 'h-3.5 w-3.5' : 'h-4 w-4'"
                 aria-hidden="true"
             ></span>
         </SelectTrigger>

@@ -5,11 +5,18 @@ status: planned
 updated: 2026-12-09
 ---
 
-# 控件触控档、Progress 发丝档、Kbd 不强制等宽
+# 阅读与详情页暴露的 nb-ui 缺口：触控档、Progress 发丝档、Kbd、Button、SegmentedControl、Switch
 
 ## 目标与范围
 
 w00062 t02 第 2 轮阅读器原型暴露的三处库缺口：手机端底栏与顶栏按钮要 44px 触控目标，现 IconButton 最大 38、Button lg 42；阅读进度线要 2px 发丝，现 Progress 最细 h-1.5；中文界面里的快捷键标签 Kbd 强制 font-mono，原型只好改用 Badge。三处按库的缺省与尺寸体系统一设计后再改，不在调用方覆写。
+
+2026-12-09 开发者在 w00062 t03 第 1 轮评审里定：阅读与详情页遇到的组件库缺口现在合并成本 Task 一次改完，不随页面再开。除上面三处，并入下列四处；开工时先对着 w00062 t02 已合入的阅读页与详情页的实际用法（`packages/nb-reader`、`packages/nb-site-novels-web`）逐项核对现象，核对不出缺口的删掉：
+
+- Button：缺“透明底、危险色字”的变体（评论治理的删除、下架现在自己写样式）；最小档与行内文字没对齐。
+- SegmentedControl：选项前放不了图标或头像；没有大一档的尺寸。
+- Switch：开关旁标签没有统一画法。
+- 渲染成链接的 Button：外观是按钮、语义是链接。
 
 合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
 

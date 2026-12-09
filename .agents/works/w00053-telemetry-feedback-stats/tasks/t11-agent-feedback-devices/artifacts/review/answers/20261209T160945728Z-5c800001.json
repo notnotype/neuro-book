@@ -1,0 +1,35 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t11-agent-feedback-devices",
+    "artifactId": "review",
+    "answerId": "20261209T160945728Z-5c800001",
+    "artifactVersion": 3,
+    "contentHash": "4f776bb39b491b0916439a0cc812c91dab07fa66225d3eee01b1bcec6c2e9c5f",
+    "submittedAt": "2026-12-09T16:09:44.391Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r2-compose": "letter",
+        "r2-preview": "proof",
+        "r2-error-place": "footer",
+        "r2-lib": [
+            "codeblock-wrap",
+            "description-list",
+            "list-row",
+            "field-hide-label",
+            "dialog-status",
+            "dialog-footer-leading",
+            "textarea-leading",
+            "tabs-flush-count",
+            "dialog-title-weight",
+            "button-theme-vars",
+            "collapsible"
+        ],
+        "r2-theme": true
+    },
+    "comments": {},
+    "note": null
+}
