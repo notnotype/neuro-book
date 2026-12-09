@@ -73,6 +73,11 @@ describe("phase 2 form control contracts", () => {
         expect(bare.classes().filter((name) => name.startsWith("px-") || name.startsWith("py-"))).toEqual([]);
         expect(bare.attributes("aria-invalid")).toBe("true");
         expect(auto.classes()).toContain("resize-y");
+        // 两档的字号跟主题变量走，与 Input 一致；sm 的内边距也小一档。
+        const small = mount(Textarea, {props: {modelValue: "四", size: "sm"}});
+        expect(framed.classes()).toContain("text-[length:var(--text-sm)]");
+        expect(small.classes()).toContain("text-[length:var(--text-xs)]");
+        expect(small.classes()).not.toContain("px-3");
         await bare.setValue("改过");
         expect(bare.emitted("update:modelValue")?.at(-1)).toEqual(["改过"]);
     });

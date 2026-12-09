@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import type {TextareaHTMLAttributes} from "vue";
 import {computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch} from "vue";
+import type {ControlSize} from "../shared-types";
 import {useFieldContext} from "./field-context";
 
 /** `bare`：放在已有外框的容器里原地编辑，没有字段的外框（同名 .md 的“布局”）。 */
 export type TextareaVariant = "default" | "bare";
+/** 与 `Input`、`TagInput` 同两档：字号跟主题的 `--text-xs`、`--text-sm`。 */
+export type TextareaSize = Extract<ControlSize, "sm" | "md">;
 
 const props = withDefaults(defineProps<{
     modelValue?: string;
@@ -18,6 +21,7 @@ const props = withDefaults(defineProps<{
     required?: boolean;
     autofocus?: boolean;
     rows?: number;
+    size?: TextareaSize;
     variant?: TextareaVariant;
     /** 高度随内容增减，夹在 `minRows` 与 `maxRows` 行之间，再多在里面滚动；带框的仍可拖高，拖出的高度作为下限。 */
     autosize?: boolean;
@@ -36,6 +40,7 @@ const props = withDefaults(defineProps<{
     required: false,
     autofocus: false,
     rows: 4,
+    size: "md",
     variant: "default",
     autosize: false,
     minRows: 1,
@@ -49,9 +54,13 @@ const emit = defineEmits<{
 const field = useFieldContext();
 const isInvalid = computed(() => props.invalid || field?.invalid.value === true);
 const isBare = computed(() => props.variant === "bare");
+const isSmall = computed(() => props.size === "sm");
 const frameClass = computed(() => {
-    if (isBare.value) return "bg-transparent p-0";
-    return ["nb-ui-control rounded-[var(--radius-control)] border bg-[var(--control-surface)] px-3 py-2", isInvalid.value ? "nb-ui-control-invalid" : ""];
+    // 只写字号的类不带行高：行高要写明（md 20px 同原来的 `text-sm`），自动长高按它算行数。
+    const text = isSmall.value ? "text-[length:var(--text-xs)] leading-[18px]" : "text-[length:var(--text-sm)] leading-5";
+    if (isBare.value) return [text, "bg-transparent p-0"];
+    const padding = isSmall.value ? "px-[calc(var(--control-px)*0.75)] py-[5px]" : "px-3 py-2";
+    return [text, padding, "nb-ui-control rounded-[var(--radius-control)] border bg-[var(--control-surface)]", isInvalid.value ? "nb-ui-control-invalid" : ""];
 });
 
 /*
@@ -123,7 +132,7 @@ watch(() => [props.modelValue, props.autosize, props.minRows, props.maxRows], ()
         :maxlength="props.maxlength"
         :aria-describedby="field?.ariaDescribedby.value"
         :aria-invalid="isInvalid || undefined"
-        class="w-full text-sm text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+        class="w-full text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
         :class="[frameClass, isBare ? 'resize-none' : 'resize-y']"
         @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
     ></textarea>
