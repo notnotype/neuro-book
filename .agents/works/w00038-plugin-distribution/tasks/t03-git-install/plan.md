@@ -654,7 +654,7 @@ plugin-sources 的场景，新 Spec 里按这个编号写：
   - 获取中提交按钮换成 `data-plugin-staging`，点它取消；
   - 选文件夹 `data-plugin-choose-folder` 与 `data-plugin-folder-input`。
 - 安装相关的错误（输入不对、拖入的东西不对、获取失败）都显示在 `data-plugin-problem`。
-- 确认框（安装、升级、一键更新与全部更新停下时是同一个）：确认按钮 `data-plugin-install-confirm`，取消按钮 `data-plugin-install-cancel`；卸载确认框的确认按钮是 `data-plugin-uninstall-confirm`。
+- 确认框（安装、升级、一键更新与全部更新停下时是同一个）：框的根 `data-plugin-confirm-dialog`，确认按钮 `data-plugin-install-confirm`，取消按钮 `data-plugin-install-cancel`；卸载确认框的确认按钮是 `data-plugin-uninstall-confirm`。
 - 确认框沿用原有属性；新增 `data-plugin-confirm-publisher`、`data-plugin-confirm-origin`、`data-plugin-confirm-repository`、`data-plugin-confirm-contributes`，以及各一行的警告：`data-plugin-confirm-modified`、`data-plugin-confirm-origin-changed`、`data-plugin-confirm-repository-changed`、`data-plugin-confirm-added`。
 
 其它：
