@@ -36,3 +36,5 @@ updated: 2026-12-07
 - [t04 类型检查开增量](tasks/t04-typecheck-incremental/README.md)：已合入，全部包热跑合计 1168 秒到 329 秒
 - [t05 治理工具与规则减量](tasks/t05-governance-tooling-trim/README.md)：已合入；docs:check 按改动范围、提交钩子修空白、test:affected 缺省对比 master，删闲置检查与过渡章节
 - [t06 两周后复测](tasks/t06-remeasure-after-two-weeks/README.md)：12-21 前后，未开工
+- [t07 类型检查换 TypeScript 7](tasks/t07-typescript-native-compiler/README.md)：完成，纯 TS 程序用 tsc-native，全部包有缓存时 322 秒到 122 秒
+- [t08 归档 llmlint 与 neuro-agent-harness](tasks/t08-archive-llmlint/README.md)：完成
