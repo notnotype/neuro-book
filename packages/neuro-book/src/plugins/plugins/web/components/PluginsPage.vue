@@ -748,11 +748,15 @@ async function runUninstall(): Promise<void> {
     uninstallOpen.value = false;
 }
 
-/** 卸载框收起（焦点栈释放）之后：打开它的菜单项没了，焦点放到新选中插件的左栏条目。 */
+/**
+ * 卸载框收起（焦点栈释放）之后：打开它的菜单项没了，焦点放到左栏的当前条目。卸载没成功时，插件若仍可操作，框把焦点还给
+ * 打开它的“更多”按钮；插件已在卸载中（失败后重读的列表里是这样）时按钮也没了，同样放到左栏条目，不落到 body。
+ */
 async function onUninstallClosed(): Promise<void> {
     const target = afterUninstall;
     afterUninstall = null;
-    if (target === null) return;
+    const gone = target === null && uninstalling.value !== null && items.value.find((item) => item.id === uninstalling.value!.id)?.state === "uninstalling";
+    if (target === null && !gone) return;
     await nextTick();
     rail.value?.focusCurrent();
 }
@@ -1143,13 +1147,14 @@ onBeforeUnmount(() => {
             :title="text('uninstall.title')"
             :dirty="false"
             :busy="busy?.startsWith('uninstall:') === true"
-            :status="uninstallError"
             :close-on-overlay="false"
             data-plugin-uninstall-dialog
             @update:open="(open: boolean) => { if (busy === null) uninstallOpen = open; }"
             @closed="onUninstallClosed"
         >
             <p v-if="uninstalling !== null" class="plugins-page__dialog-text">{{ text('uninstall.body', {id: uninstalling.id}) }}</p>
+            <!-- 小尺寸的对话框没有页脚状态行，失败原因写在正文下面（role=alert：出现时播报）。 -->
+            <p v-if="uninstallError !== ''" class="plugins-page__dialog-error" role="alert" data-plugin-uninstall-error>{{ uninstallError }}</p>
             <template #footer="{cancel}">
                 <Button variant="secondary" :disabled="busy !== null" data-plugin-uninstall-cancel @click="cancel">{{ text('dialog.cancel') }}</Button>
                 <Button variant="danger" :loading="busy?.startsWith('uninstall:') === true" data-plugin-uninstall-confirm @click="runUninstall">{{ text('row.uninstall') }}</Button>
@@ -1357,6 +1362,12 @@ onBeforeUnmount(() => {
 
 .plugins-page__picker {
     display: none;
+}
+
+.plugins-page__dialog-error {
+    margin: var(--space-3) 0 0;
+    font-size: var(--text-sm);
+    color: var(--status-danger);
 }
 
 .plugins-page__dialog-text {
