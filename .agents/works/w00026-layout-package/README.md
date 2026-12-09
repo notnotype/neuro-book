@@ -152,6 +152,8 @@ w00047 t01（nb-story 迁新内核，未开工）改的是问答的适配器，�
 
 2026-11-26：开发者定 w00026 收尾。还标着进行中的 t03、t20、t21、t22、t24 核对后都已合入，标为完成；t11、t12（开发者 11-06 定这一轮不做）搁置。下面“后续”里的各项不排进本 Work，以后要做另开 Work 或 Task。两个草稿 worktree（t02、t45，草稿分支不合并）留着，没有删。
 
+2026-12-09：开发者定 nb-layout 不好用就直接改库（w00039 t54 原型碰到的），收尾之后另开了四个 Task，都已合入 master：[t66](tasks/t66-splitter-collapse-motion/README.md) 收起时相邻面板一起过渡、[t67](tasks/t67-splitter-motion-transitionend/README.md) 等 `transitionend` 才摘标记、[t68](tasks/t68-splitter-collapse-park/README.md) 收到 0 的面板停放与 `motion-*` 事件、[t69](tasks/t69-splitter-drag-past-locked/README.md) 被推着的兄弟也按阈值收起。四个一起交 omp 做一次实现审查，还没开。
+
 ## 后续
 
 - （2026-11-26 t64 已修）插件 SDK 的类型声明两次构建不同（`components.d.ts` 里组件属性的先后，[t47 证据](tasks/t47-build-pipeline/evidences/probes.txt)第 3 节）：SDK 是产品包，整轮重跑时发布计划会报“前一轮发出的不是这一批”。改法同 t47 给 nb-layout 的：先 `vue-tsc` 出全部声明再打包。没有排 Task。
