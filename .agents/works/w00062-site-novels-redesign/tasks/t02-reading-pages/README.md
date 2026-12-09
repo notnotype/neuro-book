@@ -44,6 +44,6 @@ updated: 2026-12-09
 
 ## 下一步
 
-- 第 1 轮已评（草稿已合入 master，`drafts/w00062-t02/`，Lab 组件 `NovelsReading`）：定了决策 4、5，第 3 题待第 2 轮。第 1 轮原型的问题：正文只有纯段落，没有方言块（标注、双语、注音、对齐、颜色）；阅读器是一份 2378 行的单文件、挂在 Lab 草稿里，不是可复用组件；控件只有目录、评论、设置三个入口。
-- 第 2 轮前先调研：阅读控件体系（报告 `.local/.../research-reader-controls.md`，子代理做）与阅读器内容抽象（现有合同：服务端把方言 Markdown 渲染成 `RenderedBlock`，带 `paragraphKey` 与 `commentable`，前端 `SanitizedBlockHtml` 显示）。
-- 第 2 轮：Gemini 重画阅读器：沉浸式手机、新控件体系、方言块样例、拆成可复用的几块（内容来源与翻页、外围控件分开），主会话走查后出评审板。
+- 第 2 轮已评审板 v2 发出（草稿已合入 master，Lab 组件 `NovelsReaderApp`，场景前缀 `r2-`；拆成 `reader/` 下的纯逻辑 `reader-core.ts`、纸面 `NovelsReaderStage`、上下栏 `NovelsReaderChrome`、设置、进度、目录、听书条）。走查：Playwright 点了翻页热区、横滑、字号重排页数、进度跳转与回到刚才位置、目录换章、段评气泡、桌面键盘，无 pageerror 与控制台报错；`bun run typecheck`、fixtures dom 测试、架构测试都过。待答六题：手机沉浸方式、四个面板、听书位先显示还是不显示（推荐不显示）、分页热区、方言块画法、桌面形态。
+- 库缺口已开 w00063 t20（触控 44px 档、Progress 发丝档、Kbd 不强制等宽）；段评并栏推开不改库，实现时用 nb-layout 的 `Splitter`。
+- 实现计划要吸收的点（Gemini 报告核实过的服务端与样式表偏差、`ReaderSource` 扩展卡点、听书的 Web Speech 限制）见本地 `.local/.../designer/report-r2.md`。答复回来后记决定，写 `plan.md`。
