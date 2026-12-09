@@ -123,7 +123,8 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     await expect(dialog).toContainText("插件能访问你的全部作品和这台电脑");
     await dialog.locator("[data-alert-confirm]").click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator("[data-plugins-restart-now]")).toBeVisible();
+    // 这里的服务端没有托管者，没有“立即重启”按钮；提示栏常驻，有待生效的变化时换成这一句。
+    await expect(page.locator("[data-plugins-restart]")).toContainText("有待生效的变化");
     await expect((await openPlugin(page, "example.hello")).locator("[data-plugin-pending='install']")).toBeVisible();
     // 本次运行里插件没有登记：“其它”分区里没有它的配置项。
     await expectNotInOther(page);
