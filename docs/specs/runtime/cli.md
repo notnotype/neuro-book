@@ -17,7 +17,7 @@ owners:
 
 - 不在后台运行：`nbook start` 在前台运行，终端拥有服务的寿命；后台运行（注册成系统服务，`nbook service …`）另行设计。
 - 没有停止、查询状态、作品管理、配置的子命令。
-- 插件子命令不连运行中的服务端：只写登记表，变化在服务端下一次启动生效；不支持从 npm 包名或 tarball 安装；插件包、GitHub、git 与市场来源见输出 16，市场命令与搜索见输出 17（planned）。
+- 插件子命令不连运行中的服务端：只写登记表，变化在服务端下一次启动生效；不支持从 npm 包名或 npm tarball 安装；插件包、GitHub、git 与市场来源见输出 16，市场命令与搜索见输出 17。
 - 不替用户选状态根之外的目录（作品目录见 [`runtime.projects`](projects.md)）。
 - 已知限制：Windows 与 macOS 上未实测（状态根缺省由单元测试覆盖）；Windows 没有 SIGTERM 与 SIGHUP，`nbook start` 只能在它自己的控制台里按 Ctrl-C 有序停止，关掉控制台窗口不保证有序停止；Bun 低于最低版本时入口拦下，但 `npm` 与 `bun add` 安装时都不拦。
 
@@ -46,10 +46,10 @@ owners:
 |---|---|---|
 | `start`（不给子命令时就是它） | `--port <端口>`、`--rpc-port <端口>`、`--no-open`、`--safe-mode` | 前台运行服务端；已有实例时打开它。给了的端口被占用时启动失败，不顺延 |
 | `plugin list` | 无 | 列出内置与第三方插件 |
-| `plugin install <目录>` | `--yes` | 安装或升级一个本地插件目录；参数也可以是插件包与来源写法（planned，输出 16） |
-| `plugin outdated`、`plugin update [id…]`、`plugin pin <id>`、`plugin unpin <id>` | `update` 有 `--yes` | 检查更新、更新、固定与取消固定（planned，输出 16） |
-| `plugin market list`、`plugin market add <地址或 o/r>`、`plugin market remove <key>`、`plugin market refresh [key]`、`plugin market enable official`、`plugin market disable official` | `add` 有 `--yes` | 管理插件市场（planned，输出 17，规则见 [`runtime.plugin-marketplace`](plugin-marketplace.md)） |
-| `plugin search <词>` | `--limit <n>`（1 到 200，缺省 20） | 在启用的市场的本地缓存里搜插件，不联网（planned，输出 17） |
+| `plugin install <目录>` | `--yes` | 安装或升级一个本地插件目录；参数也可以是插件包与来源写法（输出 16） |
+| `plugin outdated`、`plugin update [id…]`、`plugin pin <id>`、`plugin unpin <id>` | `update` 有 `--yes` | 检查更新、更新、固定与取消固定（输出 16） |
+| `plugin market list`、`plugin market add <地址或 o/r>`、`plugin market remove <key>`、`plugin market refresh [key]`、`plugin market enable official`、`plugin market disable official` | `add` 有 `--yes` | 管理插件市场（输出 17，规则见 [`runtime.plugin-marketplace`](plugin-marketplace.md)） |
+| `plugin search <词>` | `--limit <n>`（1 到 200，缺省 20） | 在启用的市场的本地缓存里搜插件，不联网（输出 17） |
 | `plugin enable <id>`、`plugin disable <id>` | 无 | 启用、禁用 |
 | `plugin uninstall <id>` | 无 | 卸载，保留插件的私有数据 |
 | `restart` | `--yes` | 重启状态根上运行的服务端 |
@@ -82,8 +82,8 @@ owners:
 
 15. **restart。** 找状态根上的实例：没有实例以 1 退出、码 `no-instance`；正在停止时以 1 退出、码 `instance-busy`。连上了但没有应答、版本不同时同第 8 条的码；实例正在启动时等它就绪（至多 60 秒）（planned）。开发服务的实例照常重启（开发会话的后端遇到 77 同样重新拉起，[`runtime.server-host`](server-host.md) 的“重启请求”）。没有 `--yes` 时先取实例的 `GET /api/runtime/work`（开发会话的后端没有页面地址，不查工作），有在跑的工作以 2 退出、码 `confirmation-required`，结果对象带 `work`（同那份汇总），文本模式列出工作。然后经认领套接字请求重启（`{"type":"restart"}`，带 `force`）：实例拒绝时以 1 退出、码 `restart-unavailable`、带 `reason`（`not-supervised`、`safe-mode`，认领之后服务端还没装配好时为 `not-ready`）。请求通过后至多等 60 秒，直到状态根上有一个 `ready`、pid 与原来不同的实例：文本模式打印“NeuroBook 已重启：<地址>”（开发会话没有页面地址时只写已重启），`--json` 时结果对象是 `{ok: true, pid, previousPid, url}`，以 0 退出。超时以 1 退出、码 `restart-timeout`（planned）。查工作与请求重启之间新起的工作照样被打断（已知限制，同插件页的“立即重启”）。
 
-16. **插件来源与更新（planned）。** `plugin install` 的参数按 [`runtime.plugin-sources`](plugin-sources.md) 的来源写法解析：本地目录、插件包文件、GitHub、git 与市场。非本地来源先打印与插件页确认框同一组信息；降级、有受阻插件或有 plugin-sources 输出 11 的提醒（来源变了、安装目录被改过、代码仓库地址变了、新增服务端代码或 Agent 工具）时要 `--yes`，从只有一个第三方市场有的 id 安装同样要（[`runtime.plugin-marketplace`](plugin-marketplace.md) 输出 6）。`--json` 的结果对象加 `origin`；来源是市场时，`preview` 另带 `market`（`key`、`displayName`、`official`；索引自称的发布者与清单的不同时另有 `marketPublisher`），文本模式多写市场与它是官方还是第三方。`plugin outdated` 立即检查并列出可更新、只有不兼容新版本与检查失败的插件，`--json` 为 `{ok, plugins: [{id, installed, latest, newestIncompatible, error}]}`；`plugin update` 不给 id 时更新全部可更新的，逐个进行，遇到有要提醒的事又没给 `--yes` 的插件就停下、以 `confirmation-required` 退出，已经更新的不回滚；`--json` 为 `{ok, updated: [{id, from, to}], restartRequired}`，停下时的失败结果也带 `updated`。`plugin pin`、`plugin unpin` 固定与取消固定，`--json` 为 `{ok, pinned, plugin}`。命令行只读状态根的用户层设置（代理与镜像表），下载放在系统临时目录、装完删掉。登记表还是旧格式时，读写登记表的 `plugin` 子命令（含 `plugin search`，它要标出已安装的）以 1 退出、码 `state-not-migrated`；迁移已记为完成而登记表仍是旧格式时码是 `registry-failed`，状态根已被更新的版本整理过时码是 `startup-failed`（`causes` 里原因为 `newer`，同 `nbook start`，以 1 退出而不是 79）；没有登记表时照常。`plugin market …` 不读写登记表，不受这条限制（只有 `market refresh` 记待通知时读它，旧格式时记不下来，只在标准错误提示）。
-17. **插件市场与搜索（planned）。** 规则见 [`runtime.plugin-marketplace`](plugin-marketplace.md) 输出 2 到 5、14 与 16；这里只写命令行上的结果对象与退出码。失败时按输出 1 的失败对象，码是市场的失败码（见失败表），除下面写明以 2 退出的以外都以 1 退出。
+16. **插件来源与更新。** `plugin install` 的参数按 [`runtime.plugin-sources`](plugin-sources.md) 的来源写法解析：本地目录、插件包文件、GitHub、git 与市场。非本地来源先打印与插件页确认框同一组信息；降级、有受阻插件或有 plugin-sources 输出 11 的提醒（来源变了、安装目录被改过、代码仓库地址变了、新增服务端代码或 Agent 工具）时要 `--yes`，从只有一个第三方市场有的 id 安装同样要（[`runtime.plugin-marketplace`](plugin-marketplace.md) 输出 6）。`--json` 的结果对象加 `origin`；来源是市场时，`preview` 另带 `market`（`key`、`displayName`、`official`；索引自称的发布者与清单的不同时另有 `marketPublisher`），文本模式多写市场与它是官方还是第三方。`plugin outdated` 立即检查并列出可更新、只有不兼容新版本与检查失败的插件，`--json` 为 `{ok, plugins: [{id, installed, latest, newestIncompatible, error}]}`；`plugin update` 不给 id 时更新全部可更新的，逐个进行，遇到有要提醒的事又没给 `--yes` 的插件就停下、以 `confirmation-required` 退出，已经更新的不回滚；`--json` 为 `{ok, updated: [{id, from, to}], restartRequired}`，停下时的失败结果也带 `updated`。`plugin pin`、`plugin unpin` 固定与取消固定，`--json` 为 `{ok, pinned, plugin}`。命令行只读状态根的用户层设置（代理与镜像表），下载放在系统临时目录、装完删掉。登记表还是旧格式时，读写登记表的 `plugin` 子命令（含 `plugin search`，它要标出已安装的）以 1 退出、码 `state-not-migrated`；迁移已记为完成而登记表仍是旧格式时码是 `registry-failed`，状态根已被更新的版本整理过时码是 `startup-failed`（`causes` 里原因为 `newer`，同 `nbook start`，以 1 退出而不是 79）；没有登记表时照常。`plugin market …` 不读写登记表，不受这条限制（只有 `market refresh` 记待通知时读它，旧格式时记不下来，只在标准错误提示）。
+17. **插件市场与搜索。** 规则见 [`runtime.plugin-marketplace`](plugin-marketplace.md) 输出 2 到 5、14 与 16；这里只写命令行上的结果对象与退出码。失败时按输出 1 的失败对象，码是市场的失败码（见失败表），除下面写明以 2 退出的以外都以 1 退出。
     - `plugin market list`：`{ok, markets}`，每个市场一项（key、是否官方、状态、地址、插件数、更新时刻、最近一次刷新的失败）。
     - `plugin market add <地址或 o/r> [--yes]`：先把第三方市场的警告写到标准错误。没有 `--yes` 时不联网、不写文件，以 2 退出、码 `confirmation-required`，失败对象带 `address`；有 `--yes` 才取索引、校验并写入，结果 `{ok, market}`。
     - `plugin market remove <key>`：结果 `{ok, key}`，文字写明“从它装的插件照常使用，但不再检查更新，它的封禁也不再生效”。
@@ -128,7 +128,7 @@ owners:
 | `claim-failed` | 认领的其它失败 | 看说明 |
 | `config-<码>` | 服务端配置不合法（以 2 退出） | 按说明改端口或环境变量 |
 | `startup-failed` | 自己运行的服务端启动失败；含状态迁移没有完成、状态根已被更新版本整理过（`causes` 里 `source` 为 `state-migration`，退出 78 或 79） | 按 `causes` 修（Web 产物、端口、插件；迁移的失败看日志目录里的 `state-migrations.log`，被更新版本整理过的要装回更高的版本），看状态根的日志 |
-| `state-not-migrated` | 登记表还是旧格式，迁移在服务端启动时进行（planned）；例外见输出 16 | 先运行一次 `nbook start` |
+| `state-not-migrated` | 登记表还是旧格式，迁移在服务端启动时进行；例外见输出 16 | 先运行一次 `nbook start` |
 | `confirmation-required` | 降级、有插件会受阻或有输出 16 列的要提醒的事，没有 `--yes`（以 2 退出）；只写 id 而要装第三方市场的插件没有 `--yes`；`plugin market add` 没有 `--yes`；`restart` 时有在跑的工作 | 确认后加 `--yes` |
 | `no-instance` | `restart` 时状态根上没有运行的实例 | 先 `nbook start` |
 | `restart-unavailable` | 实例不接受重启：不是由能重新拉起它的进程托管、或以安全模式运行 | 手动停掉再启动 |
@@ -166,12 +166,12 @@ Smoke：`bun test src/cli` 把命令行与项目宿主构建到临时目录，�
   - 状态根的缺省只在命令行这一层定，服务端进程仍要求显式的状态根；`--state-root` 的空串是用法错误，不回落到缺省。
   - 插件子命令与插件页用同一套插件管理与失败码，只写登记表、不连服务端；列表的待生效变化有实例时按实例应答里的启动集合算，没有时按下一次启动算。
   - commander 的错误不让它自己打印，按错误码换成中文、以 2 退出；`--json` 时标准输出只有一个结果对象，提示与诊断走标准错误。
-- **合同测试**：`src/cli/cli.test.ts`（真实进程，命令行与项目宿主构建到临时目录：场景 1 到 7）、`src/cli/state-root.test.ts`（三个平台的缺省与取值顺序）；应用包 `scripts/pack-app.test.ts`（含场景 8 的标准输入结束、状态根被占用与打包时托管核对的失败分支）。父进程监管与立即重启（输出 14、场景 10）：`src/cli/cli.test.ts` 的真实进程用例（重启后端口不变与只有一个结果对象、只给父进程发三种信号、排空中发信号、结果对象出现之前对进程组发 SIGINT、`SIGKILL` 父进程、原端口被占、重启那一轮被抢先认领、安全模式、手动运行 `--serve-child`、子进程启动环境），`src/cli/supervise.test.ts`（替身：重启空档收到信号、从不以 77 结束）。`restart`（输出 15、场景 11）：`src/cli/restart.ts`，`cli.test.ts` 的 `nbook restart` 一组（真实进程：没有实例、有工作在跑与 `--yes`、新 pid 与端口不变、文本输出、正在停止、开发实例与 `not-ready`、安全模式与手动运行的 `restart-unavailable`）。
+- **合同测试**：`src/cli/cli.test.ts`（真实进程，命令行与项目宿主构建到临时目录：场景 1 到 7）、`src/cli/state-root.test.ts`（三个平台的缺省与取值顺序）；应用包 `scripts/pack-app.test.ts`（含场景 8 的标准输入结束、状态根被占用与打包时托管核对的失败分支）。父进程监管与立即重启（输出 14、场景 10）：`src/cli/cli.test.ts` 的真实进程用例（重启后端口不变与只有一个结果对象、只给父进程发三种信号、排空中发信号、结果对象出现之前对进程组发 SIGINT、`SIGKILL` 父进程、原端口被占、重启那一轮被抢先认领、安全模式、手动运行 `--serve-child`、子进程启动环境），`src/cli/supervise.test.ts`（替身：重启空档收到信号、从不以 77 结束）。`restart`（输出 15、场景 11）：`src/cli/restart.ts`，`cli.test.ts` 的 `nbook restart` 一组（真实进程：没有实例、有工作在跑与 `--yes`、新 pid 与端口不变、文本输出、正在停止、开发实例与 `not-ready`、安全模式与手动运行的 `restart-unavailable`）。插件来源与更新（输出 16）：`cli.test.ts` 的“nbook plugin install 经假 GitHub”与“经本机 git 仓库”两组，以及 `state-not-migrated`、`registry-failed`、`startup-failed` 的几个用例；市场与搜索（输出 17）：`cli.test.ts` 的 `nbook plugin market` 一组与 `plugin search` 用例。
 - **实际 smoke**：`bun test src/cli`；`e2e/app-package.e2e.ts`（`bun run test:e2e`）从 tarball 装上 `nbook`，在本机 Chrome 上跑场景 1 与 7；发布前后的 `bun run release:smoke`（`scripts/release/pack-smoke.ts`）在仓库外装上应用与 SDK 跑场景 1 与 7。
 
 ## 证据
 
 - 批准依据：开发者 2026-10-24、2026-10-25 与 2026-10-27 的决定，见 [t15 第二期计划](../../../.agents/works/w00027-plugin-platform/tasks/t15-author-api-round2/plan-phase2.md) 的 Context（D1 到 D4）；[ADR 0033](../../adr/0033-app-delivered-as-built-npm-package.md)。；`start` 的父进程监管与立即重启（输出 14、场景 10）依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。`restart` 依据开发者 2026-12-08 的决定（[w00038 t05 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t05-author-docs-and-examples/plan.md) 第 0 节第 5 条），实现审查见同一 Task 的 `evidences/impl-review-s3-r1.txt`。
-- 实现入口：[`main.ts`](../../../packages/neuro-book/src/cli/main.ts)、[`start.ts`](../../../packages/neuro-book/src/cli/start.ts)、[`plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`state-root.ts`](../../../packages/neuro-book/src/cli/state-root.ts)、[`supervise.ts`](../../../packages/neuro-book/src/cli/supervise.ts)、[`existing-instance.ts`](../../../packages/neuro-book/src/cli/existing-instance.ts)
+- 实现入口：[`main.ts`](../../../packages/neuro-book/src/cli/main.ts)、[`start.ts`](../../../packages/neuro-book/src/cli/start.ts)、[`plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`state-root.ts`](../../../packages/neuro-book/src/cli/state-root.ts)、[`supervise.ts`](../../../packages/neuro-book/src/cli/supervise.ts)、[`existing-instance.ts`](../../../packages/neuro-book/src/cli/existing-instance.ts)、插件来源的出口与镜像表 [`egress.ts`](../../../packages/neuro-book/src/cli/egress.ts)
 - 合同测试：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)、[`state-root.test.ts`](../../../packages/neuro-book/src/cli/state-root.test.ts)、[`pack-app.test.ts`](../../../packages/neuro-book/scripts/pack-app.test.ts)、[`supervise.test.ts`](../../../packages/neuro-book/src/cli/supervise.test.ts)
 - Smoke：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)（`bun test src/cli`）、[`app-package.e2e.ts`](../../../packages/neuro-book/e2e/app-package.e2e.ts)（`bun run test:e2e`）、[`pack-smoke.ts`](../../../scripts/release/pack-smoke.ts)（`bun run release:smoke`）

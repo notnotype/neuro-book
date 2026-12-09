@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: runtime.plugin-marketplace
 owners:
   - plugin-platform
@@ -203,8 +203,22 @@ owners:
 8. **搜索。** 匹配与排序正确。
 9. **命令行。** 用真实进程跑 `market …`、`search`，以及按 id 安装。
 
-Smoke：`e2e/plugin-marketplace.e2e.ts` 用环境变量接入一个假官方市场，依次走浏览与安装、重启后插件出现、发布新版本后更新、索引里加封禁后刷新出通知、重启后不加载。
+Smoke：`e2e/plugin-marketplace.e2e.ts` 用环境变量接入一个假官方市场，几个用例各起各的：浏览、搜索与安装（重启后插件出现）、发布新版本后更新、索引里加封禁后刷新出通知与重启后不加载、官方市场上线前、市场源的添加与移除。
+
+## 实现合同
+
+- **公开入口**：远程合同 `nbook.plugins/markets`（版本 1）与 `nbook.plugins/registry`（版本 9）的市场与封禁部分、服务键 `pluginMarketsKey`（`search`），都在 `packages/neuro-book/src/plugins/plugins/shared/contracts.ts`；命令行 `nbook plugin market …`、`nbook plugin search`（[`runtime.cli`](cli.md)）；状态根 `plugin-sources/` 下的 `markets.json`、`markets/<key>.json`、`markets/<key>.bans.json`、`ban-notices.json`。插件平台里的 `createMarkets`、`createMarketSearch`、`readMarketBans`、`banFor`、`syncNoticesFromRegistry` 是应用内的装配点，不是包的公开接口。
+- **owner 与依赖方向**：owner 是 `plugin-platform`。平台层（`src/plugin-platform/backend/markets/`、`backend/sources/market.ts`、`shared/marketplace-format.ts`）只依赖平台档案、下载与镜像（[`runtime.plugin-sources`](plugin-sources.md)）与 `@notnotype/nb-file-lock`，不依赖插件管理插件与命令行；服务端由内置插件 `nbook.plugins` 装配（网络出口、镜像设置、时钟、停止信号），命令行在 `src/cli/plugin.ts` 用同一个 `createMarkets` 装配，两边读写同一批文件。启动时的封禁判断只读 `.bans.json`（`src/plugin-platform/backend/startup.ts`），不读整份索引。
+- **关键不变量**（各有测试锁定）：
+  - 封禁不写进登记表：启动、列表、拒装、待通知都经 `readMarketBans` 读当下的封禁文件；官方市场不论启停都读，第三方市场只读仍在市场源里、且封禁文件取自同一地址的（`markets/bans.test.ts`、插件平台 `plugins.test.ts`）。
+  - 市场源文件只在 `replaceLocked` 里改，key 在锁内按当前内容分配；读不懂时报 `markets-file-failed`、不覆盖（`markets/markets.test.ts`）。
+  - 添加先取索引并校验，通过才写市场源与缓存；刷新失败只在旧缓存上记 `error`，不换内容（`markets/markets.test.ts`、`markets/refresh.test.ts`）。
+  - 只写 id 安装时，已开放且启用的官方市场缓存里有这个 id 就不看第三方，即使官方没有可装的版本（`sources/market.test.ts`）。
+  - 待通知按（id、版本、市场 key）记一条，只有窗口调 `ackNotice` 才算通知过；封禁撤销或插件换了版本时每次同步都删掉这一条（`markets/bans.test.ts`、插件管理 `plugins.test.ts`）。
 
 ## 证据
 
 - 批准依据：开发者 2026-10-30 定的第 2、3、9、11、12 条与 2026-12-08 定的第 17、20 条（[w00038 README](../../../.agents/works/w00038-plugin-distribution/README.md)）；[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md)；[t04 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t04-marketplace-client/plan.md)。
+- 实现入口：[`marketplace-format.ts`](../../../packages/neuro-book/src/plugin-platform/shared/marketplace-format.ts)、[`markets.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/markets.ts)、[`refresh.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/refresh.ts)、[`cache.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/cache.ts)、[`bans.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/bans.ts)、[`notices.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/notices.ts)、[`search.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/search.ts)、[`market.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/market.ts)、[`插件管理 plugin.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/plugin.ts)、[`notices.ts`](../../../packages/neuro-book/src/plugins/plugins/web/notices.ts)、[`PluginMarketPage.vue`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginMarketPage.vue)、[`命令行 plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)
+- 合同测试：[`marketplace-format.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/marketplace-format.test.ts)、[`markets.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/markets.test.ts)、[`refresh.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/refresh.test.ts)、[`bans.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/bans.test.ts)、[`search.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/search.test.ts)、[`market.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/market.test.ts)、[`updates.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/updates.test.ts)、[`插件平台 plugins.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/plugins.test.ts)、[`插件管理 plugins.test.ts`](../../../packages/neuro-book/src/plugins/plugins/plugins.test.ts)、[`PluginMarketPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginMarketPage.dom.test.ts)、[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)
+- Smoke：[`plugin-marketplace.e2e.ts`](../../../packages/neuro-book/e2e/plugin-marketplace.e2e.ts)（假官方市场经 `NBOOK_OFFICIAL_MARKET_URL` 接入：浏览与安装、重启后出现、发布新版本后更新、加封禁后刷新出通知与重启后不加载、上线前、市场源的添加与移除）。
