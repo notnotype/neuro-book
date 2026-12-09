@@ -20,7 +20,7 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 ## 当前状态
 
-2026-12-09 提案草稿写好，待定项开发者已定，开始审查；没有代码改动。调研要点（omp 的 `xd://report_issue` 怎么做、现有资源地址与 Profile 声明）写在提案第三节。
+2026-12-09 提案草稿写好（e08076abd），第一轮设计审查完成：后端 14 条、前端 11 条、拉远看 5 条，没有阻断（evidences/design-review-r1-*.txt）。拉远看第 1 条与后端 B1、B2、前端 F1 指向同一件事：`write` 拦截设备地址要改 nb-harness 的审批判定、write 的结果与 details.files、nb-agent-ui 的 write 卡片，而 `agent.tools` 加 Profile 的 `tools.optional` 已有同样的能力；这质疑开发者 12-09 的“依附 write”，交开发者定。其余发现等这一条定了再按第二轮修订。没有代码改动。调研要点（omp 的 `xd://report_issue` 怎么做、现有资源地址与 Profile 声明）写在提案第三节。
 
 ## 下一步
 
