@@ -131,4 +131,8 @@ Gemini 交回的、实现时要记住的：小说站要存两类自己的数据�
 
 S0 基线（2026-12-09，起点 `168f3161e`，全绿）：`test:affected --package nb-site-web --package nb-site-novels-web --package nb-site-server --typecheck` 通过（账号站 139 加 338、小说站 8 加 10、服务端 201）；账号站 e2e `account admin-lists dashboard surveys back-forward-cache login` 109 条通过。
 
+S1 完成（2026-12-09，`ccfab8ed4` 到 `1b22ea232`）：`packages/nb-site-shell`；主会话复核 `test:affected --package nb-site-shell --typecheck`、依赖方向测试 19 条、`governance:check` 通过。两处与计划字面不同、主会话接受：960px 以下侧栏收到 208px、内容两侧 28px（照草稿）；减弱动效时旧页 90ms 淡出与新页 180ms 淡入同时进行，两页文字短暂叠在一起（计划与草稿定的“不设延迟”）。版式、时序与手机形态还没有自动测试，靠 S2、S4 的浏览器场景。
+
+S2 在 Work 分支上进行；S4 在 `.worktree/w00062-t01-novels-shell`（分支 `feat/w00062-t01-novels-shell`，从 Work 分支开，做完合回）。
+
 按 `plan.md` 的切片实施：S0 开 Work 分支与 worktree、跑基线，S1 到 S5 每片派 Sonnet `coder`，S2、S4 合入前各一次前端审查。发版与部署另行授权。
