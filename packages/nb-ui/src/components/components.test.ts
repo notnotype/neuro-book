@@ -155,6 +155,14 @@ describe("nb-ui components", () => {
         expect(secondary.classes()).not.toContain("disabled:hover:bg-transparent");
     });
 
+    it("Button 的 xs 是 24px 一档；accent 是强调色的文字按钮，禁用时悬停不铺底", () => {
+        const xs = mount(Button, {props: {size: "xs"}, slots: {default: "添加"}}).get("button");
+        const accent = mount(Button, {props: {variant: "accent", disabled: true}, slots: {default: "关联未回收伏笔"}}).get("button");
+
+        expect(xs.classes()).toContain("h-[24px]");
+        expect(accent.classes()).toEqual(expect.arrayContaining(["bg-transparent", "text-[var(--accent-text)]", "disabled:hover:bg-transparent"]));
+    });
+
     it("draws an outer focus ring by default and an inset line on request; IconButton xs is a 24px square", () => {
         const outer = mount(IconButton, {props: {title: "刷新"}}).get("button");
         const inset = mount(IconButton, {props: {title: "刷新", size: "xs", focusRing: "inset"}}).get("button");

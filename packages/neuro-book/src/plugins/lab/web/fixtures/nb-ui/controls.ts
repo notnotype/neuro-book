@@ -112,6 +112,8 @@ export const controlsFixtures: LabFixture[] = [
             {id: "loading-icon", label: "带图标加载中", input: {props: {variant: "secondary", size: "md", iconClass: "i-lucide-download", loading: true}, slots: {default: true}}},
             {id: "disabled", label: "禁用", input: {props: {variant: "primary", size: "md", disabled: true}, slots: {default: true}}},
             {id: "block", label: "撑满宽度", input: {props: {variant: "secondary", size: "lg", block: true}, slots: {default: true}}},
+            {id: "xs", label: "最小号（24px）", input: {props: {variant: "secondary", size: "xs"}, slots: {default: true}}},
+            {id: "accent", label: "强调色文字按钮", input: {props: {variant: "accent", size: "xs", iconClass: "i-lucide-plus"}, slots: {default: true}}},
         ],
         subject: nbUiSubject("Button"),
     }),
