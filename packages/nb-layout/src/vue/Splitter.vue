@@ -223,6 +223,8 @@ const collapseMotion = ref<ReadonlySet<number>>(new Set());
 /** 落了标记、还没等到自己尺寸过渡结束的面板。 */
 let motionPending = new Set<number>();
 let motionFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+/** 兜底计时等到下一帧才开始算：在那之前排着的长任务不占过渡的时长。 */
+let motionFallbackFrame: number | null = null;
 /** 面板的尺寸写在 `flex` 与 `width`/`height` 上，这几项的过渡结束才算尺寸到位。 */
 const MOTION_SIZE_PROPERTIES: ReadonlySet<string> = new Set(["flex-basis", "width", "height"]);
 let motionArmed = false;
@@ -248,6 +250,10 @@ function markGestureEnded(): void {
 }
 
 function clearCollapseMotion(): void {
+    if (motionFallbackFrame !== null) {
+        cancelAnimationFrame(motionFallbackFrame);
+        motionFallbackFrame = null;
+    }
     if (motionFallbackTimer !== null) {
         clearTimeout(motionFallbackTimer);
         motionFallbackTimer = null;
@@ -296,9 +302,17 @@ function settleCollapseMotion(): void {
     motionPending = new Set([...motionPending, ...moving]);
     if (motionFallbackTimer !== null) {
         clearTimeout(motionFallbackTimer);
+        motionFallbackTimer = null;
     }
-    // 高负载下实测过渡晚起步 24 到 83 毫秒；兜底多留一倍时长加 200 毫秒，正常的过渡总是先等到事件。
-    motionFallbackTimer = setTimeout(clearCollapseMotion, duration * 2 + 200);
+    if (motionFallbackFrame !== null) {
+        cancelAnimationFrame(motionFallbackFrame);
+    }
+    // 浏览器在下一帧算样式时才开始过渡；点完后主线程忙上几百毫秒时，从改动那一刻掐表会在过渡走完前到点。
+    // 从下一帧算起再多留一倍时长加 200 毫秒（过渡走完后要再等一帧才发事件），正常的过渡总是先等到事件。
+    motionFallbackFrame = requestAnimationFrame(() => {
+        motionFallbackFrame = null;
+        motionFallbackTimer = setTimeout(clearCollapseMotion, duration * 2 + 200);
+    });
 }
 
 watch(collapseSignature, () => {
