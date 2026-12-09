@@ -3,11 +3,10 @@
 import type {FolioStyle} from "../../prefs";
 import type {ReaderPageSheet} from "../../pagination";
 import type {ReaderChapterMeta} from "../types";
-import StageAuthorNote from "./StageAuthorNote.vue";
 import StageBlockList from "./StageBlockList.vue";
 import StageFolio from "./StageFolio.vue";
+import StageLeafTail from "./StageLeafTail.vue";
 import StagePaper from "./StagePaper.vue";
-import StageTailActions from "./StageTailActions.vue";
 import type {StageBlockView} from "./types";
 
 defineProps<{
@@ -45,10 +44,7 @@ const emit = defineEmits<{
                 <div class="nbr-track" data-reader-track data-reader-prose>
                     <StageFolio v-if="sheet.hasFolio" :chapter="chapter" :folio-style="folioStyle" :is-mobile="isMobile" variant="compact" />
                     <StageBlockList :blocks="sheet.items" :view="view" @open-paragraph-comments="(key) => emit('open-paragraph-comments', key)" />
-                    <div v-if="isAtLastPage" class="nbr-leaf-tail" data-reader-interactive>
-                        <StageAuthorNote v-if="chapter.authorNote" :note="chapter.authorNote" variant="compact" :is-mobile="isMobile" />
-                        <StageTailActions :chapter-comment-count="chapterCommentCount" :show-comments="view.commentCounts !== null" :has-next-chapter="chapter.nextChapterId !== null" @open-chapter-comments="emit('open-chapter-comments')" @next-chapter="emit('next-chapter')" />
-                    </div>
+                    <StageLeafTail v-if="isAtLastPage" :chapter="chapter" :is-mobile="isMobile" :chapter-comment-count="chapterCommentCount" :show-comments="view.commentCounts !== null" @open-chapter-comments="emit('open-chapter-comments')" @next-chapter="emit('next-chapter')" />
                 </div>
             </div>
         </Transition>
@@ -90,12 +86,6 @@ const emit = defineEmits<{
     letter-spacing: 0.04em;
     color: var(--text-muted);
     user-select: none;
-}
-
-.nbr-leaf-tail {
-    margin-top: var(--space-6);
-    padding-top: var(--space-5);
-    border-top: var(--border-w) solid var(--page-rule);
 }
 
 /* 翻页过渡只动 transform 与 opacity。 */

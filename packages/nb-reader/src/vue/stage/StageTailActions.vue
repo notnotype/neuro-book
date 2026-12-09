@@ -10,8 +10,10 @@ withDefaults(
         readonly hasNextChapter: boolean;
         /** 宿主没有评论能力时给 false，本章评论按钮不画。 */
         readonly showComments?: boolean;
+        /** 离屏测量用：不带定位属性，免得页面上出现两份同名定位点。 */
+        readonly measure?: boolean;
     }>(),
-    {showComments: true},
+    {showComments: true, measure: false},
 );
 
 const emit = defineEmits<{
@@ -24,10 +26,10 @@ const {t} = useReaderText();
 
 <template>
     <div class="nbr-tail-actions">
-        <Button v-if="showComments" variant="ghost" size="sm" icon-class="i-lucide-message-square" data-paged-chapter-comments @click="emit('open-chapter-comments')">
+        <Button v-if="showComments" variant="ghost" size="sm" icon-class="i-lucide-message-square" :data-paged-chapter-comments="measure ? undefined : ''" @click="emit('open-chapter-comments')">
             {{ t("stage.chapterComments", {total: chapterCommentCount}) }}
         </Button>
-        <Button v-if="hasNextChapter" variant="secondary" size="sm" data-reader-nav="next-chapter" @click="emit('next-chapter')">
+        <Button v-if="hasNextChapter" variant="secondary" size="sm" :data-reader-nav="measure ? undefined : 'next-chapter'" @click="emit('next-chapter')">
             {{ t("common.nextChapter") }}
             <span class="i-lucide-arrow-right nbr-tail-actions__icon" aria-hidden="true" />
         </Button>

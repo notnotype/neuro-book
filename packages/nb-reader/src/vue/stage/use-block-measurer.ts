@@ -18,6 +18,7 @@ import type {ReaderBlock} from "../../source";
 export interface MeasureLayerHandle {
     readonly host: HTMLElement | null;
     readonly folio: HTMLElement | null;
+    readonly tail: HTMLElement | null;
 }
 
 export interface BlockMeasurement {
@@ -25,6 +26,8 @@ export interface BlockMeasurement {
     readonly heights: readonly number[];
     /** 章扉的高度，已含它与首块之间的间距。 */
     readonly folioHeightPx: number;
+    /** 末页收尾区的高度，已含它与正文之间的外边距。 */
+    readonly tailHeightPx: number;
 }
 
 const INITIAL_BATCH = 48;
@@ -35,6 +38,8 @@ const BATCH_BUDGET_MS = 8;
 const FOLIO_GAP_PX = 24;
 /** 量不到章扉时的估计值（没有测量层元素时才会用到）。 */
 const FALLBACK_FOLIO_PX = 120;
+/** 量不到收尾区时的估计值：一行按钮加分隔线与外边距。 */
+const FALLBACK_TAIL_PX = 96;
 
 function nextFrame(): Promise<void> {
     return new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -55,7 +60,7 @@ export function useBlockMeasurer(layer: Ref<MeasureLayerHandle | null>) {
     }
 
     /**
-     * 在 `textWidth` 宽度下量出所有块与章扉的高度。被新的测量或 `cancel` 打断时返回 `null`。
+     * 在 `textWidth` 宽度下量出所有块、章扉与末页收尾区的高度。被新的测量或 `cancel` 打断时返回 `null`。
      */
     async function measure(blocks: readonly ReaderBlock[], textWidth: number): Promise<BlockMeasurement | null> {
         session += 1;
@@ -68,6 +73,9 @@ export function useBlockMeasurer(layer: Ref<MeasureLayerHandle | null>) {
 
         const folioEl = layer.value?.folio ?? null;
         const folioHeightPx = folioEl ? Math.ceil(folioEl.getBoundingClientRect().height) + FOLIO_GAP_PX : FALLBACK_FOLIO_PX;
+
+        const tailEl = layer.value?.tail ?? null;
+        const tailHeightPx = tailEl ? Math.ceil(tailEl.getBoundingClientRect().height) : FALLBACK_TAIL_PX;
 
         const heights: number[] = new Array<number>(blocks.length).fill(0);
         let batch = INITIAL_BATCH;
@@ -98,7 +106,7 @@ export function useBlockMeasurer(layer: Ref<MeasureLayerHandle | null>) {
         // 量完立刻清空，测量层不留着上千个节点。
         renderedFrom.value = 0;
         renderedTo.value = 0;
-        return {heights, folioHeightPx};
+        return {heights, folioHeightPx, tailHeightPx};
     }
 
     return {renderedFrom, renderedTo, widthPx, measure, cancel};

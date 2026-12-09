@@ -101,6 +101,94 @@ describe("paginateBlocks", () => {
     });
 });
 
+describe("paginateBlocks 给末页收尾区留高度", () => {
+    const layout = (pages: ReturnType<typeof paginateBlocks>) => pages.map((page) => page.items.map((item) => item.blockIndex));
+
+    it("末页剩余高度够放收尾区时结果不变", () => {
+        // 首页 160 + 100 + 16 + 100 = 376，剩 24。
+        const measured = measure([100, 100]);
+        const pages = paginateBlocks(measured, {...OPTIONS, tailHeightPx: 20});
+        expect(layout(pages)).toEqual([[0, 1]]);
+        expect(pages[0]!.overflowScroll).toBe(false);
+    });
+
+    it("剩余不足时把末页最后一块挪到新页，收尾区跟着新页", () => {
+        const measured = measure([100, 100]);
+        const pages = paginateBlocks(measured, {...OPTIONS, tailHeightPx: 30});
+        expectEveryBlockOnceInOrder(measured, pages);
+        expect(layout(pages)).toEqual([[0], [1]]);
+        expect(pages.map((page) => page.pageNumber)).toEqual([1, 2]);
+        // 被挪走块的账从原末页扣掉：原末页的已占高度只剩章扉加首块。
+        expect(pages[0]).toMatchObject({usedHeightPx: 260, remainingHeightPx: 140, overflowScroll: false});
+        expect(pages[1]).toMatchObject({hasFolio: false, usedHeightPx: 100, remainingHeightPx: 300, overflowScroll: false});
+    });
+
+    it("多页章只动最后一页，更早的页不变", () => {
+        const measured = measure([100, 150, 150, 60]);
+        const base = paginateBlocks(measured, OPTIONS);
+        expect(layout(base)).toEqual([[0], [1, 2, 3]]);
+        const withTail = paginateBlocks(measured, {...OPTIONS, tailHeightPx: 30});
+        expect(layout(withTail)).toEqual([[0], [1, 2], [3]]);
+        expectEveryBlockOnceInOrder(measured, withTail);
+        expect(withTail[1]).toMatchObject({usedHeightPx: 316, remainingHeightPx: 84});
+    });
+
+    it("挪到新页后加上收尾区仍装不下时，新页页内滚动", () => {
+        const measured = measure([100, 200, 184]);
+        const pages = paginateBlocks(measured, {...OPTIONS, tailHeightPx: 250});
+        expectEveryBlockOnceInOrder(measured, pages);
+        expect(layout(pages)).toEqual([[0], [1], [2]]);
+        expect(pages[2]).toMatchObject({overflowScroll: true, remainingHeightPx: 0});
+        expect(pages[1]!.overflowScroll).toBe(false);
+    });
+
+    it("末页只有一块时挪不动，直接页内滚动", () => {
+        const measured = measure([100, 380]);
+        const base = paginateBlocks(measured, OPTIONS);
+        expect(layout(base)).toEqual([[0], [1]]);
+        const pages = paginateBlocks(measured, {...OPTIONS, tailHeightPx: 30});
+        expect(layout(pages)).toEqual([[0], [1]]);
+        expect(pages[1]!.overflowScroll).toBe(true);
+        expect(pages[0]!.overflowScroll).toBe(false);
+    });
+
+    it("首页带章扉且只有一块时挪不动，直接页内滚动，不留只有章扉的空页", () => {
+        const pages = paginateBlocks(measure([100]), {...OPTIONS, tailHeightPx: 200});
+        expect(layout(pages)).toEqual([[0]]);
+        expect(pages[0]).toMatchObject({hasFolio: true, overflowScroll: true});
+    });
+
+    it("没有块时章扉容不下收尾区也页内滚动", () => {
+        expect(paginateBlocks([], {...OPTIONS, tailHeightPx: 300})[0]).toMatchObject({items: [], overflowScroll: true});
+        expect(paginateBlocks([], {...OPTIONS, tailHeightPx: 100})[0]).toMatchObject({items: [], overflowScroll: false});
+    });
+
+    it("末页本来就是页内滚动的超高块页时不再动", () => {
+        const measured = measure([100, 900]);
+        expect(layout(paginateBlocks(measured, {...OPTIONS, tailHeightPx: 80}))).toEqual(layout(paginateBlocks(measured, OPTIONS)));
+    });
+
+    it("tailHeightPx 缺省或为 0 时与不传逐页相同", () => {
+        const measured = measure(Array.from({length: 30}, (_, index) => 60 + (index % 5) * 20));
+        const base = paginateBlocks(measured, OPTIONS);
+        expect(paginateBlocks(measured, {...OPTIONS, tailHeightPx: 0})).toEqual(base);
+    });
+
+    it("各种末页余量下每块恰好出现一次、没有空页", () => {
+        for (let tail = 0; tail <= 400; tail += 7) {
+            for (let count = 1; count <= 9; count += 1) {
+                const measured = measure(Array.from({length: count}, (_, index) => 50 + ((index * 37) % 90)));
+                const pages = paginateBlocks(measured, {...OPTIONS, tailHeightPx: tail});
+                expectEveryBlockOnceInOrder(measured, pages);
+                expect(pages.every((page) => page.items.length > 0)).toBe(true);
+                // 末页要么装得下收尾区，要么页内可滚。
+                const last = pages[pages.length - 1]!;
+                expect(last.overflowScroll || OPTIONS.pageHeightPx - last.usedHeightPx >= tail).toBe(true);
+            }
+        }
+    });
+});
+
 describe("getBlockSpacingPx", () => {
     it("第一块之前没有间距", () => {
         expect(getBlockSpacingPx(null, "paragraph", 17, 0.92)).toBe(0);

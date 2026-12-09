@@ -121,6 +121,7 @@ const pagination = useStagePagination({
     source: () => props.source,
     blocks: () => blocks.value,
     chapterId: () => props.chapter?.id ?? null,
+    authorNote: () => props.chapter?.authorNote ?? null,
     prefs: () => props.prefs,
     isMobile: () => props.isMobile,
     isPaged: () => isPaged.value,

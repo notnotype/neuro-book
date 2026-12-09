@@ -15,10 +15,11 @@ props: {
     /** scroll：滚动章末；compact：单页末页；spread：对开的“本章完”页 */
     variant: "scroll" | "compact" | "spread";
     isMobile: boolean;
+    measure?: boolean;   // 离屏测量用：不带 data-reader-author-note
 }
 ```
 
-没有事件、插槽与暴露的方法；attrs 落在根 `aside`，根带 `data-reader-author-note`。标题不可选中，正文可选中。
+没有事件、插槽与暴露的方法；attrs 落在根 `aside`，根带 `data-reader-author-note`（`measure` 时不带）。标题不可选中，正文可选中。
 
 ## 布局
 

@@ -8,7 +8,7 @@
  *   重排自己不改 `anchor`：每次重排都按“当前页首块”重取会让位置逐次向前漂。
  * - 翻页序号 `pageTransitionSeq` 只在读者翻页或换章时加一。重排换了页内容但不加，翻页过渡的 key 不变，
  *   不会在字体加载完成后闪一帧空白。
- * - 块高只取决于列宽与排版参数，不取决于页高：只有页高变化（窗口高度变、评论抽屉开合）时直接用缓存的块高重新装页，不重新量。
+ * - 块高、章扉与收尾区高度只取决于列宽与排版参数（收尾区还取决于章的作者的话），不取决于页高：只有页高变化（窗口高度变、评论抽屉开合）时直接用缓存的块高重新装页，不重新量。
  */
 
 import {computed, onBeforeUnmount, ref, shallowRef} from "vue";
@@ -27,6 +27,8 @@ export interface StagePaginationOptions {
     readonly source: () => ReaderSource;
     readonly blocks: () => readonly ReaderBlock[];
     readonly chapterId: () => string | null;
+    /** 章的作者的话：收尾区高度随它变，进缓存键。 */
+    readonly authorNote: () => string | null;
     readonly prefs: () => ReaderPrefs;
     readonly isMobile: () => boolean;
     readonly isPaged: () => boolean;
@@ -45,6 +47,7 @@ interface HeightCache {
     readonly key: string;
     readonly heights: readonly number[];
     readonly folioHeightPx: number;
+    readonly tailHeightPx: number;
 }
 
 /** 还没量出结果时占位的单页：只有章扉，没有块。 */
@@ -148,14 +151,15 @@ export function useStagePagination(options: StagePaginationOptions) {
 
     function cacheKey(textWidth: number): string {
         const prefs = options.prefs();
-        return [textWidth, prefs.fontSize, prefs.lineHeight, prefs.paraSpacing, prefs.fontFamily, prefs.folio, options.isMobile(), options.chapterId(), fontsEpoch].join("|");
+        return [textWidth, prefs.fontSize, prefs.lineHeight, prefs.paraSpacing, prefs.fontFamily, prefs.folio, options.isMobile(), options.chapterId(), options.authorNote(), fontsEpoch].join("|");
     }
 
-    function apply(heights: readonly number[], folioHeightPx: number, pageHeightPx: number): void {
+    function apply(heights: readonly number[], folioHeightPx: number, tailHeightPx: number, pageHeightPx: number): void {
         const blocks = options.blocks();
         const prefs = options.prefs();
         const measured: MeasuredBlock[] = blocks.map((block, index) => ({block, heightPx: heights[index] ?? 0}));
-        const next = paginateBlocks(measured, {pageHeightPx, folioHeightPx, fontSize: prefs.fontSize, paraSpacing: prefs.paraSpacing});
+        // 收尾区只有单页末页挨着正文；对开的收尾区在没有块的“本章完”页上，不会压住末页的块，不为它留高度。
+        const next = paginateBlocks(measured, {pageHeightPx, folioHeightPx, fontSize: prefs.fontSize, paraSpacing: prefs.paraSpacing, tailHeightPx: options.isSpread() ? 0 : tailHeightPx});
         pages.value = next;
         measureVersion.value += 1;
         ready.value = true;
@@ -198,15 +202,15 @@ export function useStagePagination(options: StagePaginationOptions) {
         if (cache !== null && cache.source === source && cache.key === key) {
             // 上一轮若还在量，让它作废，免得它在后面继续往测量层里挂块。
             measurer.cancel();
-            apply(cache.heights, cache.folioHeightPx, metrics.pageHeight);
+            apply(cache.heights, cache.folioHeightPx, cache.tailHeightPx, metrics.pageHeight);
             return;
         }
         measuring.value = true;
         const result = await measurer.measure(options.blocks(), metrics.textWidth);
         // 被新的一轮或换章打断：打断者负责收尾，这里什么都不改。
         if (result === null || mine !== runId) return;
-        cache = {source, key, heights: result.heights, folioHeightPx: result.folioHeightPx};
-        apply(result.heights, result.folioHeightPx, metrics.pageHeight);
+        cache = {source, key, heights: result.heights, folioHeightPx: result.folioHeightPx, tailHeightPx: result.tailHeightPx};
+        apply(result.heights, result.folioHeightPx, result.tailHeightPx, metrics.pageHeight);
     }
 
     /** 下一帧重排；同一帧内多次请求合并成一次。 */

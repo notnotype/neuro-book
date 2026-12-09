@@ -37,3 +37,5 @@ emits: {
 ## 注意事项
 
 单块比整页还高时本页是 `overflowScroll`，叶在页内纵向滚动，文字不被裁切。
+
+末页底部的收尾区由 [`StageLeafTail`](StageLeafTail.md) 画。分页已按它的高度给末页留了位置：末页块装得太满时，核心把最后一块挪到新页；挪了仍装不下时本页是 `overflowScroll`，收尾区在页内滚动范围里，不被裁掉。

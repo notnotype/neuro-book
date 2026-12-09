@@ -7,13 +7,15 @@ defineProps<{
     /** scroll：滚动章末；compact：单页末页；spread：对开的“本章完”页 */
     readonly variant: "scroll" | "compact" | "spread";
     readonly isMobile: boolean;
+    /** 离屏测量用：不带定位属性，免得页面上出现两份同名定位点。 */
+    readonly measure?: boolean;
 }>();
 
 const {t} = useReaderText();
 </script>
 
 <template>
-    <aside class="nbr-note" :class="[`nbr-note--${variant}`, {'nbr-note--mobile': isMobile}]" data-reader-author-note>
+    <aside class="nbr-note" :class="[`nbr-note--${variant}`, {'nbr-note--mobile': isMobile}]" :data-reader-author-note="measure ? undefined : ''">
         <p class="nbr-note__label">{{ t("stage.authorNote") }}</p>
         <p class="nbr-note__body">{{ note }}</p>
     </aside>

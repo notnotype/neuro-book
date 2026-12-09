@@ -61,7 +61,7 @@ function stage(overrides: Partial<Props> = {}) {
 }
 
 /** 布局替身：测量层的块与章扉的高度，以及分页体的尺寸。 */
-const LAYOUT = {blockHeight: 140, folioHeight: 80, boxWidth: 1000, boxHeight: 760};
+const LAYOUT = {blockHeight: 140, folioHeight: 80, tailHeight: 0, boxWidth: 1000, boxHeight: 760};
 let measuredBlockReads = 0;
 
 beforeEach(() => {
@@ -73,6 +73,8 @@ beforeEach(() => {
             measuredBlockReads += 1;
         } else if (this.classList.contains("nbr-measure__folio")) {
             height = LAYOUT.folioHeight;
+        } else if (this.classList.contains("nbr-measure__tail")) {
+            height = LAYOUT.tailHeight;
         }
         return {x: 0, y: 0, left: 0, top: 0, right: 0, bottom: height, width: 0, height, toJSON: () => ({})} as DOMRect;
     });
@@ -84,6 +86,7 @@ afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
     vi.restoreAllMocks();
     LAYOUT.boxHeight = 760;
+    LAYOUT.tailHeight = 0;
 });
 
 /** 等一轮装页完成：测量状态变回 ready。 */
@@ -92,13 +95,17 @@ async function untilReady(wrapper: VueWrapper): Promise<void> {
 }
 
 /** 与舞台同样的输入直接问核心：这份内容在替身高度下应该装成几页。 */
-function expectedPageCount(blocks: readonly ReaderBlock[], overrides: {isSpread?: boolean; prefsOverrides?: Partial<ReaderPrefs>} = {}): number {
+function expectedPages(blocks: readonly ReaderBlock[], overrides: {isSpread?: boolean; prefsOverrides?: Partial<ReaderPrefs>} = {}) {
     const p = prefs(overrides.prefsOverrides);
     const metrics = computeStageMetrics({isMobile: false, isSpread: overrides.isSpread ?? false, fontSize: p.fontSize, measure: p.measure, boxWidth: LAYOUT.boxWidth, boxHeight: LAYOUT.boxHeight});
     return paginateBlocks(
         blocks.map((block) => ({block, heightPx: LAYOUT.blockHeight})),
-        {pageHeightPx: metrics.pageHeight, folioHeightPx: LAYOUT.folioHeight + 24, fontSize: p.fontSize, paraSpacing: p.paraSpacing},
-    ).length;
+        {pageHeightPx: metrics.pageHeight, folioHeightPx: LAYOUT.folioHeight + 24, fontSize: p.fontSize, paraSpacing: p.paraSpacing, tailHeightPx: overrides.isSpread ? 0 : LAYOUT.tailHeight},
+    );
+}
+
+function expectedPageCount(blocks: readonly ReaderBlock[], overrides: {isSpread?: boolean; prefsOverrides?: Partial<ReaderPrefs>} = {}): number {
+    return expectedPages(blocks, overrides).length;
 }
 
 const attr = (wrapper: VueWrapper, name: string) => wrapper.get("[data-reader-stage]").attributes(name);
@@ -385,6 +392,32 @@ describe("分页模式", () => {
         expect(wrapper.get("[data-reader-page-indicator]").text()).toMatch(/第 1–2 \/ \d+ 页/u);
         await wrapper.get('[data-reader-pager="next"]').trigger("click");
         expect(attr(wrapper, "data-current-page")).toBe("3");
+    });
+
+    it("末页块装得接近满页时，收尾区的高度进分页：最后一块挪到新页，收尾区跟着它", async () => {
+        LAYOUT.tailHeight = 220;
+        // 在替身高度下找一份“不留收尾区时末页恰好装满、留了就要多一页”的块数，不写死页高账。
+        const count = Array.from({length: 30}, (_, index) => index + 1).find((n) => {
+            LAYOUT.tailHeight = 0;
+            const without = expectedPageCount(blocksOf(n));
+            LAYOUT.tailHeight = 220;
+            return expectedPageCount(blocksOf(n)) === without + 1;
+        })!;
+        expect(count).toBeDefined();
+        const blocks = blocksOf(count);
+        const expected = expectedPages(blocks);
+
+        const wrapper = stage({source: source(blocks), prefs: prefs({mode: "paged-single"}), effectiveMode: "paged-single"});
+        await untilReady(wrapper);
+        expect(attr(wrapper, "data-page-count")).toBe(String(expected.length));
+        (wrapper.vm as unknown as {jumpToPage(index: number): void}).jumpToPage(expected.length - 1);
+        await flushPromises();
+        const lastPage = expected[expected.length - 1]!;
+        expect(visibleBlockIndexes(wrapper)).toEqual(lastPage.items.map((item) => item.blockIndex));
+        // 真实纸面上的收尾区只有一份：测量层里的那份不带定位属性。
+        expect(wrapper.findAll("[data-reader-author-note]")).toHaveLength(1);
+        expect(wrapper.findAll('[data-reader-nav="next-chapter"]')).toHaveLength(1);
+        expect(wrapper.get('[data-reader-leaf="single"]').attributes("data-leaf-overflow")).toBe(String(lastPage.overflowScroll));
     });
 
     it("长章分批测量：几百个块也能装完，页数与核心结果一致，测量层最后是空的", async () => {

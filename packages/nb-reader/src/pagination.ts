@@ -53,6 +53,11 @@ export interface PaginateOptions {
     readonly folioHeightPx: number;
     readonly fontSize: number;
     readonly paraSpacing: ReaderParaSpacing;
+    /**
+     * 末页收尾区（作者的话与章末操作）的真实高度，含它与正文之间的外边距；缺省或 0 表示末页不留位置。
+     * 收尾区只跟在最后一页后面，所以只有最后一页要为它留高度。
+     */
+    readonly tailHeightPx?: number;
 }
 
 interface PageDraft {
@@ -66,6 +71,7 @@ interface PageDraft {
  * 按块的真实高度装页。不变量：每个块恰好出现在一页里，任何块都不被切开；放不下就整块移到下一页。
  * 单块比整页还高时独占一页并置 `overflowScroll`，由渲染层在页内滚动。
  * 首页要留出章扉：章扉加首块也放不下时，首块仍留在首页并页内滚动，避免出现只有章扉的空页。
+ * 末页要留出收尾区（`tailHeightPx`）：装不下时把末页最后一块整块挪到新页，挪不动或挪了仍装不下就页内滚动，收尾区不被裁掉。
  */
 export function paginateBlocks(measured: readonly MeasuredBlock[], options: PaginateOptions): ReaderPageSheet[] {
     const pageHeight = Math.max(200, Math.floor(options.pageHeightPx));
@@ -122,6 +128,8 @@ export function paginateBlocks(measured: readonly MeasuredBlock[], options: Pagi
     // 超高块之后总会预开一页，最后若没有块落进去就丢掉，但至少留首页。
     while (pages.length > 1 && pages[pages.length - 1]!.items.length === 0) pages.pop();
 
+    reserveTailRoom(pages, measured, pageHeight, options);
+
     return pages.map((page, index) => ({
         pageNumber: index + 1,
         hasFolio: page.hasFolio,
@@ -130,6 +138,27 @@ export function paginateBlocks(measured: readonly MeasuredBlock[], options: Pagi
         usedHeightPx: page.usedHeightPx,
         remainingHeightPx: page.overflowScroll ? 0 : Math.max(0, pageHeight - page.usedHeightPx),
     }));
+}
+
+/**
+ * 给末页的收尾区留高度，原地改 `pages`。收尾区排在末页块的后面，末页块装得接近满页时它会被页面裁掉。
+ * 只挪一块就够：挪出去的块独自成末页，页内除它以外全是空白；它加收尾区仍超过整页时页内滚动，收尾区在滚动范围里。
+ */
+function reserveTailRoom(pages: PageDraft[], measured: readonly MeasuredBlock[], pageHeight: number, options: PaginateOptions): void {
+    const tailHeight = Math.ceil(options.tailHeightPx ?? 0);
+    const last = pages[pages.length - 1]!;
+    if (tailHeight <= 0 || last.overflowScroll || pageHeight - last.usedHeightPx >= tailHeight) return;
+
+    // 页内至少两块才能挪走一块而不留下空页或只有章扉的页。
+    if (last.items.length < 2) {
+        last.overflowScroll = true;
+        return;
+    }
+    const moved = last.items.pop()!;
+    const movedHeight = Math.max(1, Math.ceil(measured.find((entry) => entry.block === moved)!.heightPx));
+    const prevType = last.items[last.items.length - 1]!.blockType;
+    last.usedHeightPx -= getBlockSpacingPx(prevType, moved.blockType, options.fontSize, options.paraSpacing) + movedHeight;
+    pages.push({hasFolio: false, items: [moved], overflowScroll: pageHeight - movedHeight < tailHeight, usedHeightPx: movedHeight});
 }
 
 /** 单页数组两两配成对开页；奇数页时最后一对的右页为 `null`。 */

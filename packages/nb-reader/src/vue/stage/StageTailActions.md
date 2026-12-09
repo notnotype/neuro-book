@@ -14,6 +14,7 @@ props: {
     chapterCommentCount: number;
     hasNextChapter: boolean;   // false 时不画“下一章”
     showComments?: boolean;    // false 时不画“本章评论”（宿主没有评论能力）；默认 true
+    measure?: boolean;         // 离屏测量用：两个按钮都不带下面的定位属性；默认 false
 }
 emits: {
     "open-chapter-comments": [];
