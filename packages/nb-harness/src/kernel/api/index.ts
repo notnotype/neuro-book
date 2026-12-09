@@ -8,9 +8,9 @@ export type {
 } from "./contract.js";
 export type {ConversationTurn, CoreHistory, Format, RenderTable, ReplyEvent, Step, ToolResultEvent} from "./conversation.js";
 export type {AssistantCtx, InterceptCtx, MountCtx, ReactCtx, Resources, ViewCtx, Writes} from "./ctx.js";
-export {LOG_FORMAT} from "./events.js";
+export {DISPLAY_TEXT_BYTES, LOG_FORMAT} from "./events.js";
 export type {
-    AnyEventSpec, BatchMark, BlobRef, EntryPoint, EventData, EventKind, EventsDecl, EventSpec, FailureCode, HeldCause, InteractionDecision, ToolApproval, KernelEvent, KernelEventName, KernelEvents, LogEvent, LogRecord,
+    AnyEventSpec, BatchMark, BlobRef, DisplayLabel, DisplayOption, EntryPoint, EventData, EventDisplay, EventKind, EventsDecl, EventSpec, FailureCode, HeldCause, InteractionDecision, ToolApproval, KernelEvent, KernelEventName, KernelEvents, LogEvent, LogRecord,
     Position, RunEndReason, RunResultValue, SessionHeader, SessionOwner,
 } from "./events.js";
 export type {

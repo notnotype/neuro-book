@@ -115,6 +115,9 @@ export default {
         previousBranch: "Previous branch",
         nextBranch: "Next branch",
     },
+    inserted: {
+        onlyYou: "Only visible to you",
+    },
     step: {
         thinking: "Thinking",
         steer: "Follow-up note",
@@ -599,7 +602,7 @@ export default {
         },
         continued: "Asked the model to continue",
         resultRequested: "Reminded the model to submit the result",
-        hostNotice: "Notice · {name}",
+        hostNotice: "Notice · {{name}}",
     },
     render: {
         failed: "This content can't be shown",

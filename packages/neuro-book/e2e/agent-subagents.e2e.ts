@@ -113,7 +113,8 @@ test("验收 1：同一条回复派两个，并发跑；一个完成一个出错
 test("验收 2：子会话要审批，停在父会话输入框上方、标来源，输入框照常可用；在父会话批了子会话接着跑", async ({page}) => {
     await openConversation(page);
     await scriptFor("改人物卡", {tool: "write", args: {path: "user://人物卡.md", content: "苏晴：二十岁。"}}, "改好了。");
-    await script(adhoc("改人物卡", {name: "人物卡", async: true}), "派出去了");
+    // 第三条是子代理完成后回执唤起的那次运行的回复。
+    await script(adhoc("改人物卡", {name: "人物卡", async: true}), "派出去了", "回执收到了");
     await send(page, "派一个去改设定");
     const dock = page.locator("[data-agent-dock]");
     await expect(dock).toContainText("子代理「人物卡」");
@@ -139,6 +140,18 @@ test("验收 2：子会话要审批，停在父会话输入框上方、标来源
     await expect(card(page, "人物卡")).toHaveAttribute("data-state", "done");
     // 后台派出的没有调用自己的终态：那一行取会话索引里那次运行的回复首句（conversation.md 输出 33）。
     await expect(card(page, "人物卡").locator("[data-subagent-line]")).toContainText("改好了。");
+    // 回执是插进来的消息（jobs.md 输出 13、conversation.md 输出 70）：标签写来源“后台任务”，单独成一组、不在任何一轮的过程里；
+    // 它唤起的那次运行的回复在它下面，并重新出助手的角色行。
+    const receipt = page.locator("[data-inserted-turn] [data-inserted]");
+    await expect(receipt).toHaveCount(1);
+    await expect(receipt).toContainText("提醒 · 后台任务");
+    await expect(receipt).not.toContainText("仅你可见");
+    await expect(page.locator("article:not([data-inserted-turn]) [data-inserted]")).toHaveCount(0);
+    // 按界面上的先后：派出时的回复、回执、回执唤起的那次运行的回复（重新出了助手的角色行）。
+    await expect(page.locator("[data-inserted], .acv-message[data-role='assistant']")).toHaveText([/派出去了/u, /提醒 · 后台任务/u, /回执收到了/u]);
+    // 点开看全文：回执里有这件任务的名字与终态。
+    await receipt.getByRole("button").click();
+    await expect(receipt.getByText("人物卡")).toBeVisible();
 });
 
 test("子代理管理（conversation.md 输出 43）：入口写个数、出错亮红点，打开浮层看过就不亮；停掉在跑的那个只停这次运行；点一行进子会话", async ({page}) => {

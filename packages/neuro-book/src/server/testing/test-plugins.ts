@@ -16,7 +16,9 @@
  *   经 `nbook.commands/remote` 列出与执行那个窗口里的命令。入口关闭时打印一行。同进程测试可传入自己的状态对象直接读写。项目入口见
  *   `src/project/testing/probe-plugin.ts`。
  * - `test.slash-command`：Agent 扩展 `test.slash-command.notes` 带一条输入框命令 `/note 笔记`（docs/specs/agent/conversation.md 输出 69）：
- *   把笔记写成一条给模型看的对话事件，再交回 `submit` 效果，请 Agent 按笔记接着写；没写笔记时拒绝并给一句话。
+ *   把笔记写成一条给模型看的对话事件（`conv` 的 `noted`，缺省标题与显示）与一条只给用户看的 `ext` 事件（`aside`，声明了标题“旁注”
+ *   与两行正文），再交回 `submit` 效果，请 Agent 按笔记接着写；没写笔记时拒绝并给一句话。两条事件在对话里的显示见
+ *   docs/specs/agent/conversation.md 输出 70。
  * - `test.tasks-probe`：后台任务的发起方（docs/specs/workbench/background-tasks.md 的 e2e）。依赖 `nbook.tasks/tasks`，挂控制路由：
  *   `POST /start`（正文 `{title, message?, progress?, cancellable?, retry?}`，交回 `{id}`；`retry: true` 时重试另开一件同名任务）、
  *   `POST /<id>/report|succeed|fail|cancelled`（正文分别是句柄方法的参数）、`GET /<id>/signal`（`{aborted, reason}`）、
@@ -26,7 +28,7 @@
  */
 
 import {Hono} from "hono";
-import {conv, defineExtension} from "@notnotype/nb-harness/kernel";
+import {conv, defineExtension, ext} from "@notnotype/nb-harness/kernel";
 import {agentExtension} from "nbook/plugins/agent/shared/points";
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 import type {HttpRouteEnv} from "@notnotype/nb-host/http/contracts";
@@ -309,7 +311,7 @@ function createSlashCommandPlugin(): PluginDefinition {
     const contribution = agentExtension("test.slash-command.notes");
     const notes = defineExtension({
         id: "test.slash-command.notes",
-        events: {noted: conv<{text: string}>()},
+        events: {noted: conv<{text: string}>(), aside: ext<{text: string}>({display: {label: {"zh-CN": "旁注", "en-US": "Aside"}}})},
         render: {noted: (event) => `场景笔记：${event.data.text}`},
         slashCommands: [{
             name: "note",
@@ -318,6 +320,7 @@ function createSlashCommandPlugin(): PluginDefinition {
             run: (args, ctx) => {
                 if (args === "") return {reject: {code: "empty", text: {"zh-CN": "写上笔记的内容", "en-US": "Write the note first"}}};
                 ctx.emit("noted", {text: args});
+                ctx.emit("aside", {text: `旁注首行：${args}\n旁注第二行：只有你看得到`});
                 return {value: {kind: "submit", text: `按笔记接着写：${args}`}};
             },
         }],

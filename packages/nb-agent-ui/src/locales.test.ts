@@ -438,12 +438,14 @@ describe("nb-agent-ui 的目录", () => {
         }
     });
 
-    it("旧表之外的键：中英两份的键相同，中文带数量的只写 _other、英文写 _one 与 _other，两种语言的占位符相同", () => {
+    it("旧表之外的键：中英两份的键相同，中文带数量的只写 _other、英文写 _one 与 _other，两种语言的占位符相同，没有写成旧的单花括号", () => {
         const zh = grouped("zh-CN");
         const en = grouped("en-US");
         const added = [...zh.keys()].filter((key) => !(key in LEGACY)).sort();
         expect([...en.keys()].filter((key) => !(key in LEGACY)).sort()).toEqual(added);
         const placeholders = (text: string) => [...text.matchAll(/\{\{(\w+)\}\}/gu)].map((match) => match[1]).sort();
+        // 单花括号不会被代入，界面上原样露出 `{name}`；两种语言写错成同一样时上面的占位符比对查不出来。
+        const singleBrace = (text: string) => text.replace(/\{\{\w+\}\}/gu, "").match(/\{\w+\}/u)?.[0] ?? null;
         for (const key of added) {
             const zhForms = zh.get(key)!;
             const enForms = en.get(key)!;
@@ -451,6 +453,7 @@ describe("nb-agent-ui 的目录", () => {
             expect({key, zh: [...zhForms.keys()]}).toEqual({key, zh: [plural ? "_other" : ""]});
             expect({key, en: [...enForms.keys()].sort()}).toEqual({key, en: plural ? ["_one", "_other"] : [""]});
             for (const form of enForms.values()) expect({key, placeholders: placeholders(form)}).toEqual({key, placeholders: placeholders([...zhForms.values()][0]!)});
+            for (const form of [...zhForms.values(), ...enForms.values()]) expect({key, singleBrace: singleBrace(form)}).toEqual({key, singleBrace: null});
         }
     });
 

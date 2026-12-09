@@ -161,6 +161,8 @@ export const diagnosticCodes = {
     "commit-threw": "error",
     "commit-invalid": "error",
     "render-threw": "error",
+    // 写入时盖显示信息：文字取不到的事件照写、只是不显示（extensions.md 输出 40）
+    "display-text-missing": "warn",
     "contribute-threw": "error",
     "request-invalid": "error",
     // 拦截
@@ -183,6 +185,7 @@ export const diagnosticCodes = {
     "dependency-cycle": "error",
     "event-name-reserved": "error",
     "slice-initial-not-json": "error",
+    "display-label-invalid": "error",
     "render-foreign-event": "error",
     "reminder-without-trigger": "error",
     "bad-slot-name": "error",

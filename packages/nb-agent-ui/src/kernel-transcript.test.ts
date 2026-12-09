@@ -5,7 +5,7 @@
 
 import {describe, expect, test} from "bun:test";
 
-import {defineExtension} from "@notnotype/nb-harness/kernel";
+import {conv, defineExtension, ext} from "@notnotype/nb-harness/kernel";
 import type {ApproveHook, Frame, SessionApi, ToolContext} from "@notnotype/nb-harness/kernel/contracts";
 import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
 import type {TestSession, TestTool} from "@notnotype/nb-harness/kernel/testing";
@@ -922,7 +922,8 @@ describe("提醒与门（harness/runtime.md 输出 112–117，agent/conversatio
             expect(transcript.notices()).toEqual([]);
             expect(transcript.wakeGateOpen()).toBe(false);
             const reminder = transcript.messages().find((message) => message.kind === "system" && typeof message.label !== "string" && message.label.key === "kernel.hostNotice");
-            expect(reminder).toMatchObject({kind: "system", source: "reminder", label: {key: "kernel.hostNotice", params: {name: "后台任务"}}, text: long});
+            // 取走的提醒是插进来的消息（输出 70）：模型看得到，所以不挂“仅你可见”。
+            expect(reminder).toMatchObject({kind: "system", source: "custom", label: {key: "kernel.hostNotice", params: {name: "后台任务"}}, text: long, modelVisible: true});
             const fresh = await rebuilt(session.raw);
             expect(fresh.notices()).toEqual(transcript.notices());
             expect(fresh.wakeGateOpen()).toBe(false);
@@ -950,6 +951,83 @@ describe("提醒与门（harness/runtime.md 输出 112–117，agent/conversatio
         ]);
         const messages = transcript.messages();
         expect(messages.find((message) => message.kind === "user")).toMatchObject({author: {label: "父代理"}});
-        expect(messages.find((message) => message.kind === "system")).toMatchObject({label: {key: "kernel.hostNotice", params: {name: "父代理"}}, text: "父代理的提醒"});
+        expect(messages.find((message) => message.kind === "system")).toMatchObject({source: "custom", modelVisible: true, label: {key: "kernel.hostNotice", params: {name: "父代理"}}, text: "父代理的提醒"});
+    });
+});
+
+describe("插进来的消息（harness/session.md 输出 32，agent/conversation.md 输出 51、70）", () => {
+    /** 每轮开头把 `emits` 逐条写成扩展事件的扩展；声明由用例给，`emit` 的类型随声明推出，这里动态声明所以放宽。 */
+    function emitting(events: Record<string, unknown>, emits: readonly (readonly [string, unknown])[], render?: Record<string, (event: {data: {n: number}}) => string | null>) {
+        return defineExtension({
+            id: "lab.shown",
+            events,
+            ...(render === undefined ? {} : {render}),
+            on: {turnStarted: (_event: unknown, ctx: {emit: (name: string, data: unknown) => void}) => {
+                for (const [name, data] of emits) ctx.emit(name, data);
+            }},
+        } as never);
+    }
+
+    const customs = (transcript: KernelTranscript) => transcript.messages().flatMap((message) => (message.kind === "system" && message.source === "custom" ? [message] : []));
+
+    test("真内核写出的带 display 的事件：conv 与 ext 各一，text 缺省取 data.text 与 render 改写过的各一，modelVisible 真假各一；跟着帧的与重建的一致", async () => {
+        const extension = emitting(
+            {
+                plain: conv({display: {label: "提示"}}),
+                rendered: conv({display: {label: {"zh-CN": "改写", "en-US": "Rewritten"}}}),
+                note: ext({display: {}}),
+                quiet: ext(),
+                hidden: conv({display: false}),
+            },
+            [["plain", {text: "插进来的话"}], ["rendered", {text: "原文", n: 7}], ["note", {text: "只给你看"}], ["quiet", {text: "不显示"}], ["hidden", {text: "不显示"}]],
+            {rendered: (event) => `渲染后：${String(event.data.n)}`},
+        );
+        await using session = await createTestSession({extensions: [extension]});
+        const {transcript, stop} = await follow(session.raw);
+        try {
+            session.model.script("好");
+            await session.say("你好");
+            expect(customs(transcript).map(({label, text, modelVisible}) => ({label, text, modelVisible}))).toEqual([
+                {label: "提示", text: "插进来的话", modelVisible: true},
+                {label: {"zh-CN": "改写", "en-US": "Rewritten"}, text: "渲染后：7", modelVisible: true},
+                {label: "shown · note", text: "只给你看", modelVisible: false},
+            ]);
+            await expectConsistent(session, transcript);
+        } finally {
+            stop();
+        }
+    });
+
+    test("读回的日志里不是字符串的 data.text 给空串，display 写坏了记问题不出消息，会话作用域的事件不出消息", () => {
+        const transcript = createKernelTranscript({toolName: (tool) => tool});
+        const at = (n: number, extra: Record<string, unknown>, scope = "path") => ({id: `e${String(n)}`, seq: n, at: 0, parent: n === 1 ? null : `e${String(n - 1)}`, scope, kind: "ext", type: "lab.shown/x", version: 1, source: "lab.shown", ...extra});
+        transcript.applyPath([
+            at(1, {display: {label: "没有文字", modelVisible: false}, data: {text: 42}}),
+            at(2, {display: {label: {kind: "text", key: "不收消息目录的引用"}, modelVisible: true}, data: {text: "坏标题"}}),
+            at(3, {display: {label: "会话作用域", modelVisible: true}, data: {text: "不在对话里"}}, "session"),
+            at(4, {data: {text: "旧事件没有 display"}}),
+        ]);
+        expect(customs(transcript)).toMatchObject([{label: "没有文字", text: "", modelVisible: false}]);
+        expect(transcript.problems()).toHaveLength(1);
+    });
+
+    test("斜杠命令在两轮之间写的事件出消息，换一个适配器从日志重建也在", async () => {
+        const extension = defineExtension({
+            id: "lab.shown",
+            events: {answered: conv({display: {label: "命令结果"}})},
+            slashCommands: [{name: "ask", description: "ask", run: (args: string, ctx: {emit: (name: string, data: unknown) => void}) => ctx.emit("answered", {text: `答：${args}`})}],
+        } as never);
+        await using session = await createTestSession({extensions: [{extension, plugin: "lab"}]});
+        session.model.script("好");
+        await session.say("先问一句");
+        const {transcript, stop} = await follow(session.raw);
+        try {
+            expect((await session.raw.runSlashCommand({commandId: id(), name: "ask", argsText: "天气"})).ok).toBe(true);
+            expect(customs(transcript)).toMatchObject([{label: "命令结果", text: "答：天气", modelVisible: true}]);
+            expect(transcript.messages().map((message) => message.kind)).toEqual(["user", "assistant", "system"]);
+            await expectConsistent(session, transcript);
+        } finally {
+            stop();
+        }
     });
 });

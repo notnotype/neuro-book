@@ -4,7 +4,7 @@
  */
 
 import type {DeepReadonly, Scope} from "./basics.js";
-import type {EventKindOf, EventsDecl, EventSpec, KernelEventName, KernelEvents, LogEvent, EventData, EventScope} from "./events.js";
+import type {DisplayLabel, EventKindOf, EventsDecl, EventSpec, KernelEventName, KernelEvents, LogEvent, EventData, EventScope} from "./events.js";
 
 declare const ExportsBrand: unique symbol;
 /** 别人能监听的事件与能读的导出。 */
@@ -48,9 +48,11 @@ export type ConvNamesOfDependency<D> = ContractOf<D> extends Contract<string, in
 
 /** 声明扩展事件的工厂：`conv<D>()`、`ext<D>()`、`ext.session<D>()`。 */
 export interface ConvFactory {
-    <D = {text: string}>(options?: {version?: number}): EventSpec<"path", "conv", D>;
+    /** `display`：缺省显示；`false` 不显示；`{label}` 给标题（extensions.md 输出 40）。 */
+    <D = {text: string}>(options?: {version?: number; display?: false | {label?: DisplayLabel}}): EventSpec<"path", "conv", D>;
 }
 export interface ExtFactory {
-    <D = void>(options?: {version?: number}): EventSpec<"path", "ext", D>;
+    /** `display`：缺省不显示；`{label?}` 才显示（extensions.md 输出 40）。会话作用域的 `ext.session` 没有这个选项：它的事件不在对话路径上。 */
+    <D = void>(options?: {version?: number; display?: {label?: DisplayLabel}}): EventSpec<"path", "ext", D>;
     session<D = void>(options?: {version?: number}): EventSpec<"session", "ext", D>;
 }

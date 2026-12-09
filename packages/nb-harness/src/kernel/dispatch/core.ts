@@ -11,10 +11,11 @@
  */
 
 import type {AttachmentPort} from "../api/index.js";
+import {DISPLAY_TEXT_BYTES} from "../api/index.js";
 import {createAttachmentResolver} from "./attachments.js";
 import type {AttachmentResolver} from "./attachments.js";
 import {randomBytes} from "node:crypto";
-import type {Clock, Frame, JsonValue, LogEvent, LogHandle, LogStore, Position, SessionHeader, Spend, StorageResult, Usage} from "../api/index.js";
+import type {Clock, EventDisplay, Frame, JsonValue, LogEvent, LogHandle, LogStore, Position, SessionHeader, Spend, StorageResult, Usage} from "../api/index.js";
 import type {Assembly} from "../extension/assemble.js";
 import type {StateAt} from "../extension/ctx.js";
 import {deepFreeze} from "../state/freeze.js";
@@ -22,7 +23,9 @@ import {initialPathKernel, initialSessionKernel, reducePathKernel, reduceSession
 import {initialSnapshot, reduceSnapshot, type ReduceProblem, type Snapshot} from "../state/snapshot.js";
 import type {EventDraft} from "../state/draft.js";
 import {ViewCache} from "../view/cache.js";
-import {Diagnostics} from "./diagnostics.js";
+import {modelTextOf} from "../view/format.js";
+import {renderSources} from "../view/request.js";
+import {Diagnostics, type DiagnosticInput} from "./diagnostics.js";
 
 export type {EventDraft};
 import {WriteQueue} from "./queue.js";
@@ -382,7 +385,7 @@ export class SessionCore {
         if (this.broken) throw new LogBrokenError(null);
         if (this.#handle === null) throw new Error("write before the session log was created");
         if (drafts.length === 0) return [];
-        const staged = this.#stage(drafts, this.#reduceProblem);
+        const staged = this.#stage(drafts, this.#reduceProblem, this.#report);
         if (staged.length === 0) return [];
         const stored = await this.store.append(this.#handle, staged.map((item) => item.event));
         this.#drainNotices();
@@ -402,7 +405,7 @@ export class SessionCore {
     async create(drafts: readonly EventDraft[], options?: {readonly replaces?: SessionHeader}): Promise<StorageResult<LogEvent[]>> {
         if (this.closed) throw new SessionClosedError();
         if (this.#handle !== null) throw new Error("the session log was already created");
-        const staged = this.#stage(drafts, this.#reduceProblem);
+        const staged = this.#stage(drafts, this.#reduceProblem, this.#report);
         const created = await this.store.create(this.header, staged.map((item) => item.event), options);
         if (!created.ok) return created;
         this.#handle = created.value;
@@ -426,13 +429,58 @@ export class SessionCore {
      * 投影里归约抛错不写诊断：真正写下时会再归约一次、那时再报。
      */
     project(drafts: readonly EventDraft[]): StateAt {
-        const last = this.#stage(drafts, () => undefined).at(-1);
+        const last = this.#stage(drafts, () => undefined, () => undefined).at(-1);
         if (last === undefined) return this.stateAt();
         return {path: last.path.extensions, session: last.session.extensions, history: last.path.kernel.history, settings: last.session.kernel.settings, continued: last.path.kernel.continued, spend: this.spend};
     }
 
-    /** 给一批草稿编上 id、seq、父节点与位置章，并在当前叶子上依次归约（纯计算）。 */
-    #stage(drafts: readonly EventDraft[], onProblem: (problem: ReduceProblem) => void): {event: LogEvent; path: PathState; session: SessionState}[] {
+    #report = (input: DiagnosticInput): void => {
+        this.diagnostics.add(input, this.head);
+    };
+
+    /**
+     * 要显示的扩展事件的显示信息（session.md 输出 32、extensions.md 输出 40）；不显示的交回 undefined。
+     * 所有扩展事件的写入（反应、`mount` 的外部事实、斜杠命令的写入批）都经 `#stage`，所以盖章只在这一处，不会漏路径。
+     * `conv` 的文字用 `format` 渲染它的同一套优先级（`modelTextOf`），界面上的字就是模型看到的字；
+     * 内核自己的事件、片的 `stateSet` 没有声明，不在 `eventDisplays` 里，天然不盖。
+     */
+    #displayOf(event: LogEvent, report: (input: DiagnosticInput) => void): EventDisplay | undefined {
+        const declared = this.assembly.eventDisplays.get(event.type);
+        if (declared === undefined) return undefined;
+        const slash = event.type.lastIndexOf("/");
+        const extension = event.type.slice(0, slash);
+        const name = event.type.slice(slash + 1);
+        let text: unknown;
+        if (event.kind === "conv") {
+            text = modelTextOf(renderSources(this.assembly, ({extension: owner, event: rendered, error}) => report({
+                code: "render-threw",
+                extension: owner,
+                entry: "render",
+                event: {id: rendered.id, type: rendered.type, seq: rendered.seq},
+                message: `render of ${rendered.type} in ${owner} threw; the default text is used`,
+                cause: error,
+            })), event);
+            // render 交回 null 或空串时模型看不到这条（format.ts 不出块），界面也不显示。
+            if (text === null || text === "") return undefined;
+        } else {
+            text = (event.data as {text?: unknown} | null)?.text;
+        }
+        // 绕过类型的 render 可能交回数字、对象或 Promise；不当成文字写进日志（extensions.md 输出 40）。
+        if (typeof text !== "string") {
+            report({code: "display-text-missing", extension, entry: "host", subject: name, params: {event: name}, message: `${event.type} is displayed but its text is not a string; it is written without display`, hint: event.kind === "conv" ? "make render return a string or null" : "put the text to show in data.text, or drop display from the event declaration"});
+            return undefined;
+        }
+        // 内核不知道插件的显示名，没写标题时用扩展 id 的最后一段加事件名。
+        const label = declared.label ?? `${extension.slice(extension.lastIndexOf(".") + 1)} · ${name}`;
+        const own = (event.data as {text?: unknown} | null)?.text;
+        return text === own ? {label, modelVisible: event.kind === "conv"} : {label, text: fitDisplayText(text), modelVisible: event.kind === "conv"};
+    }
+
+    /**
+     * 给一批草稿编上 id、seq、父节点与位置章、显示信息，并在当前叶子上依次归约（纯计算）。
+     * `onProblem` 与 `report` 收归约与盖章时的问题；投影（`project`）不写诊断，真正写下时再报。
+     */
+    #stage(drafts: readonly EventDraft[], onProblem: (problem: ReduceProblem) => void, report: (input: DiagnosticInput) => void): {event: LogEvent; path: PathState; session: SessionState}[] {
         let leaf = this.leaf;
         let path = this.leafState;
         let session = this.#session;
@@ -449,7 +497,7 @@ export class SessionCore {
                 keys.add(key);
             }
             seq += 1;
-            const event: LogEvent = {
+            const base: LogEvent = {
                 id: this.newId(),
                 seq,
                 at,
@@ -465,6 +513,8 @@ export class SessionCore {
                 ...(draft.kind === "conv" && !STRUCTURAL.has(draft.type) ? {position: positionFor(path.kernel)} : {}),
                 data: draft.data,
             };
+            const display = this.#displayOf(base, report);
+            const event: LogEvent = display === undefined ? base : {...base, display};
             const next = this.#reduce(path, session, event, onProblem);
             if (event.scope === "path") leaf = event.id;
             else if (event.type === "leafChanged") {
@@ -541,4 +591,20 @@ export class SessionCore {
         this.#brokenListeners.add(listener);
         return () => this.#brokenListeners.delete(listener);
     }
+}
+
+/** 截到 `DISPLAY_TEXT_BYTES` 字节以内（按码点，不切开字符），截了的以“…”结尾。 */
+function fitDisplayText(text: string): string {
+    const encoder = new TextEncoder();
+    if (encoder.encode(text).length <= DISPLAY_TEXT_BYTES) return text;
+    const budget = DISPLAY_TEXT_BYTES - encoder.encode("…").length;
+    let used = 0;
+    let end = 0;
+    for (const char of text) {
+        const size = encoder.encode(char).length;
+        if (used + size > budget) break;
+        used += size;
+        end += char.length;
+    }
+    return `${text.slice(0, end)}…`;
 }
