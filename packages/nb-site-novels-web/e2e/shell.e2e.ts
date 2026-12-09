@@ -402,6 +402,7 @@ test.describe("390 像素", () => {
         await expect(page).toHaveURL(`/search?q=${encodeURIComponent("渡口")}`);
         await expect(input).toBeHidden();
         // 搜索条收起后，从计数行看得出搜的是什么。
+        await arrived(page, "[data-library-grid]");
         await expect(page.locator("[data-library-total]")).toContainText("“渡口”");
     });
 });
