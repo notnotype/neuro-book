@@ -204,6 +204,63 @@ for (const viewport of [VIEWPORTS[1], VIEWPORTS[2]]) {
     });
 }
 
+/** 当前标签整个露在那一排里、也不压在渐隐上（渐隐 32 像素，只在那一边还能滑时有）。 */
+async function currentTabClear(page: Page, key: string): Promise<void> {
+    await expect(page.locator(`[data-site-shell] a[aria-current="page"][data-site-account-nav="${key}"], [data-site-shell] a[aria-current="page"][data-site-admin-nav="${key}"]`)).toHaveCount(1);
+    await expect
+        .poll(() =>
+            page.evaluate(
+                () =>
+                    new Promise<{start: number; end: number}>((resolve) => {
+                        // 渐隐的开关跟着滚动事件走：等两帧再量。
+                        requestAnimationFrame(() =>
+                            requestAnimationFrame(() => {
+                                const row = document.querySelector<HTMLElement>("[data-site-shell] [data-nb-site-section-links]")!;
+                                const bar = row.getBoundingClientRect();
+                                const item = row.querySelector('[aria-current="page"]')!.getBoundingClientRect();
+                                const fade = (side: "start" | "end"): number => (row.hasAttribute(`data-nb-site-fade-${side}`) ? 32 : 0);
+                                // 各边被盖住或伸出去多少像素；不到 1 像素的小数不算。
+                                resolve({start: Math.max(0, Math.round(bar.left + fade("start") - item.left)), end: Math.max(0, Math.round(item.right - (bar.right - fade("end"))))});
+                            }),
+                        );
+                    }),
+            ),
+        )
+        .toEqual({start: 0, end: 0});
+}
+
+const TABS = [
+    {key: "profile", path: "/account/profile"},
+    {key: "security", path: "/account/security"},
+    {key: "sessions", path: "/account/sessions"},
+    {key: "invites", path: "/account/invites"},
+    {key: "apps", path: "/account/apps"},
+    {key: "admin-dashboard", path: "/admin"},
+    {key: "admin-surveys", path: "/admin/surveys"},
+    {key: "admin-users", path: "/admin/users"},
+    {key: "admin-codes", path: "/admin/codes"},
+    {key: "admin-clients", path: "/admin/clients"},
+    {key: "admin-audit", path: "/admin/audit"},
+] as const;
+
+for (const viewport of [VIEWPORTS[1], VIEWPORTS[2]]) {
+    test(`${viewport.name} 宽：当前标签整个在渐隐之外，直接打开与点过去都是`, async ({page}) => {
+        // 管理员：两组导航连在一排里，“管理”一组还比账号各项晚到。
+        fake = await installFakeIdentity(page, {session: "admin"});
+        await page.setViewportSize(viewport);
+        for (const {key, path} of TABS) {
+            await page.goto(path);
+            await expect(page.locator('[data-site-shell] [data-site-nav-group="admin"]')).toHaveCount(1);
+            await currentTabClear(page, key);
+        }
+        // 在页面里点，不经 Playwright 的点击：它会先把目标滚进来，看不出是谁滚的。往回走一遍，再往前走一遍。
+        for (const {key} of [...[...TABS].reverse().slice(1), ...TABS.slice(1)]) {
+            await page.locator(`[data-site-shell] [data-site-account-nav="${key}"], [data-site-shell] [data-site-admin-nav="${key}"]`).evaluate((element) => (element as HTMLElement).click());
+            await currentTabClear(page, key);
+        }
+    });
+}
+
 test("360 宽：左栏是顶上一排横向滑动的标签；直接打开最后一节时那一排滚到让它露出来，点回第一节又滚回开头，页面本身不跟着横滚", async ({page}) => {
     fake = await installFakeIdentity(page, {session: "user"});
     await openAccount(page, VIEWPORTS[2], "light", "apps");

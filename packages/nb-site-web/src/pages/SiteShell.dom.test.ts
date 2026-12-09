@@ -175,8 +175,30 @@ describe("导航", () => {
         await settledAt(harness, "/account/profile", "account");
         await goFrom300("/account/security");
         await backAtTop();
-        await settledAt(harness, "/account/security", "account");
-        await stays("/account/security?x=1");
+    });
+
+    it("只改查询参数不欠着一次回顶：之后同一节里换内容（列表失败后重试），内容区仍在原处", async () => {
+        let attempts = 0;
+        const harness = await openAs("user", "/account/sessions", "account", {
+            [`GET ${identityUrl(IDENTITY_PATHS.meSessions)}`]: () => {
+                attempts += 1;
+                return attempts === 1 ? failure({error: {code: "unavailable"}}, 503) : Response.json({items: []});
+            },
+        });
+        const retry = await vi.waitFor(() => {
+            const found = harness.target.querySelector<HTMLElement>("[data-site-account-failed] button");
+            expect(found).not.toBeNull();
+            return found!;
+        });
+        const main = shell(harness).querySelector<HTMLElement>("main")!;
+        await vi.waitFor(() => expect(harness.target.querySelector("[data-nb-site-transitioning]")).toBeNull());
+        main.scrollTop = 300;
+        await harness.site.router.push("/account/sessions?x=1");
+
+        retry.click();
+        await vi.waitFor(() => expect(harness.target.querySelector('[data-site-account-section="sessions"]')).not.toBeNull());
+        await vi.waitFor(() => expect(harness.target.querySelector("[data-nb-site-transitioning]")).toBeNull());
+        expect(main.scrollTop).toBe(300);
     });
 
     it("问卷的出题页与结果页：左栏标成当前的是“问卷”", async () => {
