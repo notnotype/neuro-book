@@ -737,3 +737,200 @@ describe("实现审查补的边界（第 1 片 omp）", () => {
         expect(Math.min(...kept)).toBeGreaterThanOrEqual(Math.floor(payload.more / 3) - 1);
     });
 });
+
+describe("输出 23：后台工作的前 20 件与超限时的修剪先后（t44 补）", () => {
+    test("background 只带最新开始的前 20 件、按开始时刻新到旧，件数是全部；开始先后与登记顺序不重合", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        // 25 行在跑，登记顺序 r0..r24；7 与 25 互质，开始时刻是 0..24 的一个打乱的排列，所以“最新的 20 件”不是登记顺序的前或后 20 件。
+        const startedAt = (index: number): number => 1_000 + ((index * 7) % 25) * 100;
+        const running = Array.from({length: 25}, (_, index) => row(`r${String(index)}`, {startedAt: startedAt(index)}));
+        // 前台的行与结束的行开始得更晚，也不进后台工作。
+        (await w.owner("a")).tasks.provide(provider([...running, row("fg", {foreground: true, startedAt: 90_000}), row("done", {state: "succeeded", startedAt: 90_000, endedAt: 91_000})]).value);
+        const {background} = value(await client.own({}));
+        expect(background.count).toBe(25);
+        const expected = running.toSorted((a, b) => b.startedAt - a.startedAt).slice(0, 20).map((item) => item.title);
+        expect(background.items.map((item) => item.title)).toEqual(expected);
+    });
+
+    test("整份超过上限：先不列提供方结束的行，再不列自己成功的任务（最早结束的先），在跑的与自己失败的一件不少", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        // 提供方的行约 1.9 KiB；自己的任务约 2.4 KiB（标题 200 个“题”、进展 500 个“长”）。在跑的 237 行约 450 KiB，
+        // 提供方结束的 15 行约 28 KiB，自己成功的 48 件约 115 KiB（结束的任务至多留 50 件，再加两件失败的）：全列超出，去掉提供方结束的仍然超出，再去掉最早结束的二十件上下才够。
+        const long = (id: string, over: Partial<ProvidedRow> = {}) => row(id, {message: "长".repeat(420), title: "题".repeat(100), ...over});
+        for (let index = 0; index < 48; index += 1) {
+            w.tasks.start({title: `${String(index).padStart(2, "0")}${"题".repeat(198)}`, message: "长".repeat(500)}).succeed("长".repeat(500));
+            w.settings.clock.advance(1);
+        }
+        for (const id of ["f0", "f1"]) w.tasks.start({title: id}).fail({message: "坏了"});
+        for (const name of ["x", "y", "z"]) {
+            (await w.owner(name)).tasks.provide(provider([
+                ...Array.from({length: 79}, (_, index) => long(`${name}-run-${String(index)}`, {startedAt: 3_000 + index})),
+                ...Array.from({length: 5}, (_, index) => long(`${name}-end-${String(index)}`, {state: "succeeded", endedAt: 2_000 + index})),
+            ]).value);
+        }
+        const payload = await rows(client);
+        expect(Buffer.byteLength(JSON.stringify(payload), "utf8")).toBeLessThanOrEqual(512 * 1024);
+        const listed = payload.groups.flatMap((group) => group.rows);
+        expect(listed.filter((item) => item.source.kind === "provider" && item.state === "succeeded")).toEqual([]);
+        expect(listed.filter((item) => item.source.kind === "provider" && item.state === "running")).toHaveLength(3 * 79);
+        expect(listed.filter((item) => item.title === "f0" || item.title === "f1")).toHaveLength(2);
+        const kept = listed.filter((item) => item.own !== null && item.state === "succeeded").map((item) => Number(String(item.title).slice(0, 2))).sort((a, b) => a - b);
+        // 自己成功的任务去掉了一部分、不是全部，留下的是结束得最晚的那些。
+        expect(kept.length).toBeGreaterThan(0);
+        expect(kept.length).toBeLessThan(48);
+        expect(kept).toEqual(Array.from({length: kept.length}, (_, index) => 48 - kept.length + index));
+        expect(payload.more).toBe(15 + 48 - kept.length);
+    });
+});
+
+describe("输出 19：行的上限与诊断（t44 补）", () => {
+    test("行 id 至多 200 个字符、kind 至多 40、RowOpen 至多 4 个参数且值至多 200：恰在上限的收，超一个的丢并各记一条诊断", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        const open = (args: Record<string, string>) => ({command: "test.tasks-owner-a.open", args});
+        const fourArgs = {a: "1", b: "2", c: "3", d: "4"};
+        const p = provider([
+            row("i".repeat(200), {title: "id 200"}),
+            row("i".repeat(201), {title: "id 201"}),
+            row("kind-40", {kind: `k${"a".repeat(39)}`, title: "kind 40"}),
+            row("kind-41", {kind: `k${"a".repeat(40)}`, title: "kind 41"}),
+            row("args-4", {open: open(fourArgs), title: "args 4"}),
+            row("args-5", {open: open({...fourArgs, e: "5"}), title: "args 5"}),
+            row("value-200", {open: open({v: "v".repeat(200)}), title: "value 200"}),
+            row("value-201", {open: open({v: "v".repeat(201)}), title: "value 201"}),
+            row("owner-ns", {owner: {kind: "project", project: "p", title: {kind: "text", ns: "nbook.tasks", key: "groups.app"}}, title: "owner ns"}),
+            row("owner-bare", {owner: {kind: "project", project: "p", title: {kind: "text", key: "groups.app"}}, title: "owner bare"}),
+        ]);
+        (await w.owner("a")).tasks.provide(p.value);
+        expect(titles(await rows(client)).sort()).toEqual(["args 4", "id 200", "kind 40", "owner ns", "value 200"]);
+        const dropped = diagnostics(w, "tasks.provider-row-invalid").map((record) => (record as {data: {row: string}}).data.row);
+        expect(dropped.sort()).toEqual(["i".repeat(201), "kind-41", "args-5", "value-201", "owner-bare"].sort());
+    });
+
+    test("诊断带行 id 与原因，不含行的正文：标题、进展、归属标题都不出现在诊断里", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        (await w.owner("a")).tasks.provide(provider([
+            row("secret-kind", {kind: "Bad", title: "机密标题甲", message: "机密进展乙", owner: {kind: "session", session: "s", title: "机密会话丙"}}),
+            row("secret-title", {title: 7 as never, message: "机密进展丁", owner: {kind: "session", session: "s", title: "机密会话戊"}}),
+        ]).value);
+        expect(titles(await rows(client))).toEqual([]);
+        const records = diagnostics(w, "tasks.provider-row-invalid");
+        expect(records.map((record) => (record as {data: {row: string}}).data.row).sort()).toEqual(["secret-kind", "secret-title"]);
+        expect(JSON.stringify(records)).not.toMatch(/机密/u);
+    });
+
+    test("输出 7、8：清除已结束与自己第 51 件结束，都不碰提供方的行（结束的、在跑的都留着）", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        (await w.owner("a")).tasks.provide(provider([row("live"), row("gone", {state: "succeeded", endedAt: 2_000})]).value);
+        const providerTitles = async (): Promise<unknown[]> => (await rows(client)).groups.flatMap((group) => group.rows).filter((item) => item.source.kind === "provider").map((item) => item.title).sort();
+        expect(await providerTitles()).toEqual(["行 gone", "行 live"]);
+        for (let index = 0; index < 3; index += 1) w.tasks.start({title: `自己 ${String(index)}`}).succeed();
+        expect(value(await client.clearFinished({}))).toEqual({removed: 3});
+        expect(await providerTitles()).toEqual(["行 gone", "行 live"]);
+        for (let index = 0; index < 51; index += 1) w.tasks.start({title: `又 ${String(index)}`}).succeed();
+        expect(value(await client.own({})).tasks).toHaveLength(50);
+        expect(await providerTitles()).toEqual(["行 gone", "行 live"]);
+    });
+});
+
+describe("输出 24：未知不重试、受理后行不自己变（t44 补）", () => {
+    test("提供方交回未知（立即交回或 10 秒不交回）后不自动重试：stop 各只被调一次", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        const p = provider([row("quick"), row("hang")]);
+        p.state.answer = (id) => (id === "quick" ? Promise.resolve({kind: "unknown"}) : new Promise(() => {}));
+        (await w.owner("a")).tasks.provide(p.value);
+        const listed = keys(await rows(client));
+        const keyOf = (id: string) => listed.find((key) => key.endsWith(`:${id}`))!;
+        expect(value(await client.stop({key: keyOf("quick")}))).toEqual({outcome: "unknown"});
+        const hang = client.stop({key: keyOf("hang")});
+        await waitUntil("提供方收到第二次停止", () => p.state.stops.length === 2);
+        w.settings.clock.advance(STOP_WAIT_MS);
+        expect(value(await hang)).toEqual({outcome: "unknown"});
+        for (let step = 0; step < 4; step += 1) w.settings.clock.advance(PUSH_INTERVAL_MS);
+        await rows(client);
+        expect(p.state.stops.map((item) => item.row)).toEqual(["quick", "hang"]);
+    });
+
+    test("提供方受理之后清单不自己改这一行：行仍是提供方交出的状态，直到它交出新的行", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        const p = provider([row("go")]);
+        (await w.owner("a")).tasks.provide(p.value);
+        const [key] = keys(await rows(client));
+        expect(value(await client.stop({key: key!}))).toEqual({outcome: "accepted"});
+        const stateOf = async () => (await rows(client)).groups.flatMap((group) => group.rows).map((item) => [item.title, item.state, item.stoppable]);
+        expect(await stateOf()).toEqual([["行 go", "running", true]]);
+        p.set([row("go", {state: "cancelled", endedAt: 5_000})]);
+        expect(await stateOf()).toEqual([["行 go", "cancelled", false]]);
+    });
+});
+
+describe("输出 26：会话块的组头、打开与顺序（t44 补）", () => {
+    test("几家交了同一个根会话的组头：认最早登记的那家，不按插件名的字母序（先登记的名字排在字母序后面）", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        const owner = {kind: "session", session: "root", title: "同一个"} as const;
+        (await w.owner("z")).tasks.provide(provider([row("hz", {head: true, owner})]).value);
+        (await w.owner("a")).tasks.provide(provider([row("ha", {head: true, owner})]).value);
+        const [group] = (await rows(client)).groups as Extract<RowGroup, {kind: "session"}>[];
+        expect(group!.head!.source).toEqual({kind: "provider", plugin: "test.tasks-owner-z"});
+        expect(group!.rows.map((item) => item.title)).toEqual(["行 ha"]);
+        expect(diagnostics(w, "tasks.provider-head-conflict")).toHaveLength(1);
+    });
+
+    test("会话块没有组头时，打开取最早登记的那家，不按插件名的字母序；只有自己的任务时没有打开", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        const session = (plugin: string) => ({kind: "session", session: "r", title: "根", open: {command: `test.tasks-owner-${plugin}.open`, args: {session: "r"}}}) as const;
+        (await w.owner("z")).tasks.provide(provider([row("first", {owner: session("z")})]).value);
+        (await w.owner("a")).tasks.provide(provider([row("second", {owner: session("a")})]).value);
+        w.tasks.start({title: "只有自己的", owner: {kind: "session", session: "mine", title: "我的会话"}});
+        const groups = (await rows(client)).groups as Extract<RowGroup, {kind: "session"}>[];
+        expect(groups.find((group) => group.session === "r")!.open).toEqual({plugin: "test.tasks-owner-z", target: {command: "test.tasks-owner-z.open", args: {session: "r"}}});
+        expect(groups.find((group) => group.session === "mine")).toMatchObject({head: null, open: null, rows: [{title: "只有自己的"}]});
+    });
+
+    test("没有组头的会话块按块里最早开始的一行排，不按最晚的", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        const owner = (session: string) => ({kind: "session", session, title: session}) as const;
+        // 块 early 有两行（最早 100、最晚 9000），块 mid 一行 5000：按最早的一行排，mid 在前；按最晚的一行排则 early 在前。
+        (await w.owner("a")).tasks.provide(provider([
+            row("e1", {startedAt: 100, owner: owner("early")}),
+            row("e2", {startedAt: 9_000, owner: owner("early")}),
+            row("m1", {startedAt: 5_000, owner: owner("mid")}),
+        ]).value);
+        const groups = (await rows(client)).groups as Extract<RowGroup, {kind: "session"}>[];
+        expect(groups.map((group) => group.session)).toEqual(["mid", "early"]);
+    });
+});
+
+describe("验收 8：三家提供方（t44 补）", () => {
+    test("一家 rows() 抛错、一家交出不合格的行：别家的行照常更新、可停，坏的只少了它自己的行，诊断各记一条", async () => {
+        const w = await world();
+        const client = await w.window("a");
+        const throwing = provider([row("t1")]);
+        const invalid = provider([row("v-ok"), row("v-bad", {kind: "Bad"})]);
+        const good = provider([row("g1")]);
+        (await w.owner("throwing")).tasks.provide(throwing.value);
+        (await w.owner("invalid")).tasks.provide(invalid.value);
+        (await w.owner("good")).tasks.provide(good.value);
+        expect(titles(await rows(client)).sort()).toEqual(["行 g1", "行 t1", "行 v-ok"]);
+        throwing.state.throwOnRows = true;
+        throwing.set([row("t2")]);
+        good.set([row("g2")]);
+        const payload = await rows(client);
+        // 抛错那一家的行清空，不合格那一家只丢了不合格的一行，好的那一家照常更新。
+        expect(titles(payload).sort()).toEqual(["行 g2", "行 v-ok"]);
+        const goodKey = keys(payload).find((key) => key.endsWith(":g2"))!;
+        expect(value(await client.stop({key: goodKey}))).toEqual({outcome: "accepted"});
+        expect(good.state.stops.map((item) => item.row)).toEqual(["g2"]);
+        expect(diagnostics(w, "tasks.provider-failed")).toHaveLength(1);
+        expect(diagnostics(w, "tasks.provider-row-invalid")).toHaveLength(1);
+    });
+});

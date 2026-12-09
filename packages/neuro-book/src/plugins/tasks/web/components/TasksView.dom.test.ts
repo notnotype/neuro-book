@@ -238,10 +238,35 @@ describe("TasksView", () => {
         expect(elsewhere.wrapper.findAll("[data-rows-elsewhere]")).toHaveLength(1);
     });
 
+    it("组头写开始时刻：会话块的组头带它自己那一行的开始时刻，悬停写“开始于”；项目组与应用组的组头没有时刻（输出 26）", () => {
+        const head = providerRow("head", {kind: "nbook.agent.session", kindLabel: "会话", title: "第十二章修订", foreground: true});
+        const session: RowGroup = {kind: "session", session: "s1", title: "第十二章修订", open: null, waiting: false, head, rows: [providerRow("bun run build", {startedAt: "2026-01-02T03:04:05.000Z"})]};
+        const items = [task("t.run")];
+        const {wrapper} = mountView(fakeStore(items).store, fakeRows([session, app(items)]).rows);
+        const time = wrapper.get('[data-group="session:s1"] .tasks-group__head .tasks-view__time');
+        expect(time.text()).toMatch(/^\d{1,2}:\d{2}$/u);
+        expect(time.attributes("title")).toMatch(/^开始于 \S/u);
+        expect(wrapper.get(`[data-group="${groupKey(app(items))}"] .tasks-group__head .tasks-view__time`).text()).toBe("");
+    });
+
+    it("项目组写“项目「名字」”加件数，应用组写“应用”加件数；会话块展开时不写件数（输出 26）", () => {
+        const project = (id: string, title: string, count: number): RowGroup => ({kind: "project", project: id, title, current: true, rows: Array.from({length: count}, (_, index) => ownRow(task(`t.${id}.${String(index)}`, {owner: {kind: "project", project: id, title}})))});
+        const session: RowGroup = {kind: "session", session: "s1", title: "检查伏笔", open: null, waiting: false, head: null, rows: [providerRow("a"), providerRow("b")]};
+        const items = [task("t.a"), task("t.b"), task("t.c")];
+        const {wrapper} = mountView(fakeStore([]).store, fakeRows([session, project("p-night", "长夜", 2), app(items)]).rows);
+        const head = (key: string) => wrapper.get(`[data-group="${key}"] .tasks-group__title`);
+        expect(head("project:p-night").get(".tasks-group__name").text()).toBe("项目「长夜」");
+        expect(head("project:p-night").get(".tasks-group__count").text()).toBe("2");
+        expect(head("app").get(".tasks-group__name").text()).toBe("应用");
+        expect(head("app").get(".tasks-group__count").text()).toBe("3");
+        expect(head("session:s1").find(".tasks-group__count").exists()).toBe(false);
+    });
+
     it("项目组：当前项目在前，其余按翻译后的名字排（输出 26）", () => {
         const project = (id: string, title: string, current: boolean): RowGroup => ({kind: "project", project: id, title, current, rows: [ownRow(task(`t.${id}`, {owner: {kind: "project", project: id, title}}))]});
-        const {wrapper} = mountView(fakeStore([]).store, fakeRows([project("p-z", "长夜", true), project("p-b", "雾港", false), project("p-a", "白昼", false)]).rows);
-        expect(wrapper.findAll("[data-group]").map((group) => group.attributes("data-group"))).toEqual(["project:p-z", "project:p-a", "project:p-b"]);
+        const {wrapper} = mountView(fakeStore([]).store, fakeRows([project("p-z", "长夜", true), project("p-a", "雾港", false), project("p-b", "白昼", false)]).rows);
+        // id 的先后与名字的先后相反：按 id 排会得到 p-a 在前。
+        expect(wrapper.findAll("[data-group]").map((group) => group.attributes("data-group"))).toEqual(["project:p-z", "project:p-b", "project:p-a"]);
     });
 });
 
