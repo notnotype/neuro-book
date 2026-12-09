@@ -66,7 +66,7 @@ describe("test:affected 选包", () => {
             "lint-tool": ["bun run typecheck", "bun run test"],
             "nb-history": ["bun run typecheck", "bun run test"],
             "nb-workflow": ["bun run test"],
-            "scripts": ["bun x tsc --noEmit -p scripts/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/scripts-tsconfig.tsbuildinfo", "bun x vitest run --config scripts/vitest.config.ts"],
+            "scripts": ["bun x tsc-native --noEmit -p scripts/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/scripts-tsconfig.tsbuildinfo", "bun x vitest run --config scripts/vitest.config.ts"],
         });
     });
 

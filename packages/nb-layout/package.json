@@ -22,7 +22,7 @@
     },
     "scripts": {
         "test": "bun test && vitest run",
-        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && vue-tsc --noEmit -p tsconfig.vue.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.vue.tsbuildinfo && tsc --noEmit -p e2e/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/e2e-tsconfig.tsbuildinfo && bun scripts/examples.ts typecheck",
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && vue-tsc --noEmit -p tsconfig.vue.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.vue.tsbuildinfo && tsc-native --noEmit -p e2e/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/e2e-tsconfig.tsbuildinfo && bun scripts/examples.ts typecheck",
         "test:e2e": "bun scripts/examples.ts build && playwright test -c e2e/playwright.config.ts",
         "build:package": "bun scripts/pack.ts",
         "api:report": "bun scripts/api-report.ts report",

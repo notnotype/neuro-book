@@ -151,7 +151,7 @@ export function selectAffectedTargets(input: AffectedSelectionInput): AffectedSe
         targets.push({name: directory, cwd: `packages/${directory}`, commands, reason});
     }
     if (rootScripts && input.tier === "fast") {
-        const commands: AffectedCommand[] = input.typecheck ? [{argv: ["bun", "x", "tsc", "--noEmit", "-p", "scripts/tsconfig.json", "--incremental", "--tsBuildInfoFile", "node_modules/.cache/tsbuildinfo/scripts-tsconfig.tsbuildinfo"], bunTest: false}] : [];
+        const commands: AffectedCommand[] = input.typecheck ? [{argv: ["bun", "x", "tsc-native", "--noEmit", "-p", "scripts/tsconfig.json", "--incremental", "--tsBuildInfoFile", "node_modules/.cache/tsbuildinfo/scripts-tsconfig.tsbuildinfo"], bunTest: false}] : [];
         commands.push({argv: ["bun", "x", "vitest", "run", "--config", "scripts/vitest.config.ts"], bunTest: false});
         const reason = full ? fullReason : input.only !== undefined ? "指定的包" : "根 scripts 或根 package.json 有改动";
         targets.push({name: ROOT_SCRIPTS, cwd: ".", commands, reason});

@@ -18,7 +18,7 @@
     "scripts": {
         "test": "bun test && vitest run",
         "test:dom": "vitest run",
-        "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc --noEmit -p tsconfig.tests.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tests.tsbuildinfo"
+        "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc-native --noEmit -p tsconfig.tests.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tests.tsbuildinfo"
     },
     "dependencies": {
         "@notnotype/nb-ui": "workspace:*"

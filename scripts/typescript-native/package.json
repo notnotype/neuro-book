@@ -1,0 +1,13 @@
+{
+    "name": "@notnotype/typescript-native",
+    "version": "0.0.0",
+    "private": true,
+    "description": "用 TypeScript 7 原生编译器做纯 TS 程序的类型检查；包名 typescript 仍是 TS 6，见 tsc-native.ts",
+    "type": "module",
+    "bin": {
+        "tsc-native": "./tsc-native.ts"
+    },
+    "dependencies": {
+        "typescript": "7.0.2"
+    }
+}

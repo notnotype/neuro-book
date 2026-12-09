@@ -431,8 +431,11 @@ function readTaskFrontmatter(text: string, relativePath: string, failures: strin
 export function verifyWorkspacePackageGovernance(repoRoot: string): string[] {
     const failures: string[] = [];
     const packagesRoot = resolve(repoRoot, "packages");
+    // 没有 package.json 的目录不是包：删掉一个包后，各 checkout 里还留着被忽略的 node_modules、dist。
     const packageNames = existsSync(packagesRoot)
-        ? readdirSync(packagesRoot, {withFileTypes: true}).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+        ? readdirSync(packagesRoot, {withFileTypes: true})
+            .filter((entry) => entry.isDirectory() && existsSync(resolve(packagesRoot, entry.name, "package.json")))
+            .map((entry) => entry.name)
         : [];
     const manifestNames = new Map<string, string>();
     const manifests = new Map<string, Record<string, unknown>>();
