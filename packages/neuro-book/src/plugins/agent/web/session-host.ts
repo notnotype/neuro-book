@@ -1093,7 +1093,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         // 子代理的任务在两边都有（后代的 `runInvocation` 与任务的 `invocation` 是同一次调用），去重。
         const active = [...new Set([
             ...target.tree.flatMap((item) => (item.state !== "idle" && item.runInvocation !== undefined ? [item.runInvocation] : [])),
-            ...target.jobs.flatMap((item) => (item.state === "running" || item.state === "question" ? [item.invocation] : [])),
+            // 结束了而回执还没交进会话的也算：子树推送常先于父会话取回执的那次运行到，这时收起，那次运行一开始又会展开（conversation.md 输出 33）。
+            ...target.jobs.flatMap((item) => (item.state === "running" || item.state === "question" || item.awaitingReceipt === true ? [item.invocation] : [])),
         ])].sort();
         const callsChanged = active.join(" ") !== activeCalls.join(" ");
         if (callsChanged) activeCalls = active;

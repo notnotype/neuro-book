@@ -55,6 +55,15 @@ export type JobExit = {readonly kind: "taken"} | {readonly kind: "announced"} | 
 
 const TAKEN: JobExit = {kind: "taken"};
 
+/**
+ * 结束了的任务，回执还没交进会话：还没有出口、提醒正在送或写入结果未知（jobs.md 输出 9、20）。提醒已被会话受理（`pending`）、
+ * 只送了短回执、已取走的都算交进了会话。任务中心要到 `wait` 开头清理时才删掉提醒已受理的那些，所以“还列着”不等于“没交进会话”。
+ */
+export function receiptOutstanding(job: Job): boolean {
+    const exit = job.exit;
+    return exit === undefined || (exit.kind === "notice" && exit.state !== "pending");
+}
+
 /** 停不下来（jobs.md 输出 4）：中止被拒或写日志失败，`code` 是会话给的码。 */
 export interface StopFailed {
     readonly kind: "stop-failed";

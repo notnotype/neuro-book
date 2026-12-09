@@ -26,6 +26,7 @@ import type {AncestorItem, JobItem} from "../shared/subagents";
 
 import {byteLength, chunkOf, FrameMerger, PAGE_BYTES, pageOf, pageOfItems, trimText} from "./frames";
 import {jobDirectory, OUTPUT_FILE, readStatus} from "./builtin/shell-background";
+import {isLive, receiptOutstanding} from "./jobs/center";
 import type {Job, JobCenter} from "./jobs/center";
 import type {SkillCatalog} from "./skills/catalog";
 import type {OpenFolderResult} from "./skills/folder";
@@ -72,7 +73,8 @@ const TAIL_LINES = 50;
 /** 读输出文件末尾至多这么多字节再切行：200 行、每行至多 768 字节放得下。 */
 const TAIL_BYTES = 200 * (LINE_BYTES + 1);
 
-function jobItem(job: Job): JobItem {
+/** 远程 `jobs` 的一项（jobs.md 输出 9）。 */
+export function jobItem(job: Job): JobItem {
     return {
         id: job.id,
         kind: job.kind,
@@ -86,6 +88,7 @@ function jobItem(job: Job): JobItem {
         ...(job.outcome?.exitCode === undefined ? {} : {exitCode: job.outcome.exitCode}),
         ...(job.outcome?.lines === undefined ? {} : {lines: job.outcome.lines}),
         ...(job.target === undefined ? {} : {sessionId: job.target.sessionId, runId: job.target.runId}),
+        ...(!isLive(job.state) && receiptOutstanding(job) ? {awaitingReceipt: true as const} : {}),
     };
 }
 
