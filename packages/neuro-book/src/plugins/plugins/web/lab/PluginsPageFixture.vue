@@ -423,6 +423,17 @@ const folderUpload: FolderUploadClient = {
 };
 const bindings = computed(() => subject.bindings.value);
 
+/** 设置窗口的 `takeFocus` 合同：取走并清空。场景的 `focus` 是外部链接原文；页面取走之后再改数据面板里的值不会再触发。 */
+let pendingFocus: string | null = null;
+const takeFocus = (): string | null => {
+    const value = pendingFocus;
+    pendingFocus = null;
+    return value;
+};
+watch(() => bindings.value.focus, (focus) => {
+    pendingFocus = typeof focus === "string" ? focus : null;
+}, {immediate: true});
+
 const sceneLocale = (): string => (typeof bindings.value.locale === "string" ? bindings.value.locale : "zh-CN");
 const text = createHostTextEngine({locale: sceneLocale()});
 text.register("nbook.plugins", pluginsCatalogs.catalogs, pluginsCatalogs.source);
@@ -432,5 +443,5 @@ watch(sceneLocale, (locale) => text.setLocale(locale));
 </script>
 
 <template>
-    <PluginsPage ref="page" v-bind="bindings" :registry="registry" :markets="markets" :window-plugins="windowPlugins" :folder-upload="folderUpload" data-lab-subject />
+    <PluginsPage ref="page" v-bind="bindings" :registry="registry" :markets="markets" :window-plugins="windowPlugins" :folder-upload="folderUpload" :take-focus="takeFocus" :notify-busy="() => record('busy', {})" data-lab-subject />
 </template>

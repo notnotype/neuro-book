@@ -36,7 +36,7 @@ export interface UpdateTarget {
     readonly hash: string;
 }
 
-/** 更新器换上程序留下的结果（Electrobun 2.0.6 通道根里的 `.electrobun-update-<事务号>.result.json`，已校验过）。 */
+/** 更新器换上程序留下的结果（Electrobun 通道根里的 `.electrobun-update-<事务号>.result.json`，2.0.6 与 2.0.8 的格式相同，已校验过）。 */
 export interface ApplyResult {
     readonly version: string;
     readonly hash: string;
@@ -261,7 +261,10 @@ export async function acquireInstallUse(options: InstallUseOptions): Promise<Fil
     }
 }
 
-/** 结果文件的规则照 Electrobun 2.0.6 `Updater.ts` 的 `scanNativeUpdateResults` 与 `validateNativeUpdateResult`。 */
+/**
+ * 结果文件的规则照 Electrobun 2.0.8 的 `package/src/core/updater_results.zig`（扫描）与 `updater_protocol.zig`（校验）。更新器 2.0.7 起从
+ * TypeScript 搬进 Zig 核心，格式与上限没变（2.0.6 是 `Updater.ts` 的 `scanNativeUpdateResults` 与 `validateNativeUpdateResult`）。
+ */
 const RESULT_FILE = /^\.electrobun-update-([a-f0-9]{32})\.result\.json$/u;
 const RESULT_FIELDS = ["channel", "hash", "identifier", "message", "phase", "schema_version", "success", "transaction_id", "version"];
 const RESULT_PHASES = new Set(["validating", "waiting_for_parent", "extracting", "validating_payload", "swapping", "integrating", "launching", "complete"]);
@@ -278,7 +281,7 @@ export interface UpdaterIdentity {
 }
 
 /**
- * 读通道根里换上程序留下的结果文件（适配层的 `UpdaterPort.results` 用它）。这是对 Electrobun 2.0.6 私有文件格式的依赖，升级
+ * 读通道根里换上程序留下的结果文件（适配层的 `UpdaterPort.results` 用它）。这是对 Electrobun 私有文件格式的依赖（2.0.8 核对过），升级
  * Electrobun 时要重核：只认文件名 `.electrobun-update-<32 位十六进制>.result.json` 的普通文件（不跟符号链接、不超过 64 KiB），
  * 字段一个不多一个不少、`transaction_id` 与文件名相同、`success` 等于 `phase === "complete"`；不合格的跳过。不写、不删这些
  * 文件，也不写 SDK 的“已观察”标记（那是 SDK 自己的对账用的）。

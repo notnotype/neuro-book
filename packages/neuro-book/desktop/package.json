@@ -3,6 +3,6 @@
     "private": true,
     "type": "module",
     "config": {
-        "hutch": "0.29.0"
+        "hutch": "0.31.0"
     }
 }

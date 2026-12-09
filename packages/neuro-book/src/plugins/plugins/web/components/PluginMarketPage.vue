@@ -10,7 +10,7 @@ import {AlertDialog, Badge, Button, EmptyState, Field, InfoTip, Input, ModalDial
 import type {SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import type {TextRef} from "@notnotype/nb-ui/text";
-import {computed, nextTick, ref} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 
 import type {MarketSearchItem, MarketStatusWire} from "nbook/plugin-platform/shared/market-types";
 import {compareVersions} from "nbook/plugin-platform/shared/versions";
@@ -55,6 +55,11 @@ const props = defineProps<{
     addMarket: (source: string) => Promise<string | null>;
     /** 移除市场：同上。 */
     removeMarket: (key: string) => Promise<string | null>;
+    /**
+     * 外部链接（`nbook://market/add`，docs/specs/runtime/plugin-marketplace.md 输出 17）要预填的添加地址；本页取走后发 `link-add-taken`，
+     * 页面把它清回 null。对象每次新建：同一个地址再来一次也要触发。
+     */
+    linkAdd?: {readonly url: string} | null;
 }>();
 
 const query = defineModel<string>("query", {required: true});
@@ -67,6 +72,13 @@ const emit = defineEmits<{
     /** 取消正在取得的那个结果（与安装对话框的“取消获取”同一个取消口）。 */
     (event: "cancel-stage"): void;
     (event: "retry"): void;
+    /** 本页已处理 `linkAdd`（预填了）：页面清掉它。 */
+    (event: "link-add-taken"): void;
+    /**
+     * 本页有一个不该被外部链接打断的框开着：添加框里已有输入，或“移除市场”确认框开着。页面据此丢弃新来的链接。
+     * 本页卸载时补发一次 `false`（页面读列表失败会把整个分栏卸掉，框随之没了，不补发的话页面里的旧值会一直把链接挡掉）。
+     */
+    (event: "hold-change", held: boolean): void;
 }>();
 
 const text = usePluginsText();
@@ -122,6 +134,11 @@ const addSource = ref("");
 const addError = ref("");
 const adding = ref(false);
 const addInput = ref<{readonly $el?: Element} | null>(null);
+/** 添加框里的地址是外部链接预填的：写一行提示，初始焦点在“取消”（同安装对话框，回车不能直接联网取索引）。 */
+const addFromLink = ref(false);
+const cancelAdd = ref<{readonly $el?: Element} | null>(null);
+/** “移除市场”确认框开着；放在这里是 `hold-change` 的监听要读它。 */
+const removeOpen = ref(false);
 
 function focusAddInput(): void {
     const element = addInput.value?.$el;
@@ -135,6 +152,27 @@ function openAdd(): void {
     addSource.value = "";
     addOpen.value = true;
 }
+
+// 外部链接来的预填：本页挂上时就可能已经有（页面先切到“市场”再挂本页，所以立即处理一次）。页面正忙（市场在刷新、添加，或添加框里已有输入）
+// 时由插件页丢弃链接、不会交到这里（`PluginsPage.vue` 的 `linkBlocked`，框的状态经 `hold-change` 告知），所以这里只管预填。
+watch(() => props.linkAdd, (request) => {
+    if (request === null || request === undefined) return;
+    emit("link-add-taken");
+    addError.value = "";
+    addSource.value = request.url;
+    addFromLink.value = true;
+    addOpen.value = true;
+    // 框已开着（里面没有输入）时打开时的初始焦点管不到这一次。
+    if (cancelAdd.value !== null) {
+        void nextTick(() => {
+            const element = cancelAdd.value?.$el;
+            if (element instanceof HTMLElement) element.focus();
+        });
+    }
+}, {immediate: true});
+
+watch([addOpen, addSource, removeOpen], ([open, source, removing]) => emit("hold-change", removing || (open && source.trim() !== "")));
+onBeforeUnmount(() => emit("hold-change", false));
 
 async function submitAdd(): Promise<void> {
     if (adding.value || addSource.value.trim() === "") return;
@@ -156,10 +194,10 @@ async function submitAdd(): Promise<void> {
 function onAddClosed(): void {
     adding.value = false;
     addSource.value = "";
+    addFromLink.value = false;
 }
 
 // ---- 移除 ----
-const removeOpen = ref(false);
 const removeTarget = ref<MarketStatusWire | null>(null);
 const removeName = ref("");
 
@@ -472,11 +510,19 @@ function clearSearch(): void {
             :dirty="false"
             :busy="adding"
             :close-on-overlay="false"
+            :initial-focus="addFromLink ? '[data-plugin-market-add-cancel]' : undefined"
             data-plugin-market-add-dialog
             @update:open="(open: boolean) => { if (!adding) addOpen = open; }"
             @closed="onAddClosed"
         >
             <form id="nbook-plugins-market-add-form" class="add-market-form" data-plugin-market-add-form @submit.prevent="submitAdd">
+                <!-- 预留位置：同安装对话框，提示在这次打开的整个期间都在，出现时不推动输入框 -->
+                <div class="add-market-link-slot">
+                    <p v-if="addFromLink" class="add-market-warning" data-plugin-market-add-link>
+                        <span class="i-lucide-link add-market-warning__icon" aria-hidden="true" />
+                        <span>{{ text("link.marketFromLink") }}</span>
+                    </p>
+                </div>
                 <p v-if="warning !== null" class="add-market-warning" data-plugin-market-warning>
                     <span class="i-lucide-triangle-alert add-market-warning__icon" aria-hidden="true" />
                     <span>{{ port.t(warning) }}</span>
@@ -506,7 +552,7 @@ function clearSearch(): void {
             </template>
 
             <template #footer="{cancel}">
-                <Button variant="secondary" :disabled="adding" data-plugin-market-add-cancel @click="cancel">{{ text("dialog.cancel") }}</Button>
+                <Button ref="cancelAdd" variant="secondary" :disabled="adding" data-plugin-market-add-cancel @click="cancel">{{ text("dialog.cancel") }}</Button>
                 <Button type="submit" form="nbook-plugins-market-add-form" variant="primary" class="add-market-submit" :loading="adding" :disabled="addSource.trim() === ''" data-plugin-market-add-confirm>
                     {{ text(adding ? "market.addDialog.confirming" : "market.addDialog.confirm") }}
                 </Button>
@@ -911,6 +957,13 @@ function clearSearch(): void {
     font-size: var(--text-xs);
     line-height: var(--leading-ui);
     color: color-mix(in srgb, var(--status-warning) 75%, var(--text-main));
+}
+
+/* 两行的预留高度，同 `.add-market-slot` 的算法。 */
+.add-market-link-slot {
+    height: calc(2 * 1lh);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
 }
 
 .add-market-warning__icon {

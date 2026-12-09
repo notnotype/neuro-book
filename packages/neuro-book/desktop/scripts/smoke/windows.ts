@@ -268,7 +268,7 @@ export async function collectEvidence(target: string, sources: Readonly<Record<s
     await writeFile(join(target, "sources.txt"), `${notes.join("\n")}\n`);
 }
 
-/** 通道根下更新器的结果文件（Electrobun 2.0.6 的 `.electrobun-update-*.result.json`）。 */
+/** 通道根下更新器的结果文件（Electrobun 的 `.electrobun-update-*.result.json`，2.0.6 与 2.0.8 的格式相同）。 */
 export async function updaterResultFiles(root: string): Promise<string[]> {
     if (!existsSync(root)) return [];
     return (await readdir(root)).filter((name) => /^\.electrobun-update-.*\.result\.json$/u.test(name)).map((name) => join(root, name));

@@ -10,8 +10,9 @@ import {join} from "node:path";
 
 import {channelRoot, killTree, launch, postClose, processesUnder, run, setWebView2PolicyArgs, SmokeFailure, splitCommand, uninstallEntry, waitFor, webViewProcesses} from "./windows";
 import {dataBaseline, type DataBaseline} from "./facts";
+import {OFFICIAL_DESKTOP_IDENTIFIER} from "../../../src/desktop/install-facts";
 
-export const OFFICIAL_IDENTIFIER = "io.github.notnotype.neurobook";
+export const OFFICIAL_IDENTIFIER = OFFICIAL_DESKTOP_IDENTIFIER;
 
 export type Installed = {identifier: string; channel: string; appDir: string; launcher: string};
 

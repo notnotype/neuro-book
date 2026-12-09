@@ -1,6 +1,6 @@
 /**
  * 桌面快捷方式的 Windows 端口（docs/specs/runtime/desktop-shell.md 输出 33）：判定与串行在核心 `src/desktop/desktop-shortcut.ts`，
- * 这里只做一次动作。读写 `.lnk` 照 Electrobun 2.0.6 自己的做法（`createWindowsShortcutFile`、`deleteWindowsShortcutIfTargets`）
+ * 这里只做一次动作。读写 `.lnk` 照 Electrobun 自己的做法（`createWindowsShortcutFile`、`deleteWindowsShortcutIfTargets`，2.0.6 与 2.0.8 的 PowerShell 脚本相同）
  * 用 Windows PowerShell 的 `WScript.Shell`，所以建出来的快捷方式与安装程序建的一样，卸载程序也认。
  *
  * 脚本是固定的，路径、文件名与动作经环境变量传进去，以 `-EncodedCommand`（UTF-16LE）交给 PowerShell：路径里的引号（包括 PowerShell

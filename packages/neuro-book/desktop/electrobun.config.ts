@@ -11,6 +11,8 @@ const {version} = JSON.parse(readFileSync(new URL("./bundle/version.json", impor
 // 两个环境变量只给自动更新的验收用：`NBOOK_UPDATE_BASE_URL` 换成本地更新源；`NBOOK_DESKTOP_IDENTIFIER` 换一个应用标识，
 // 测试包装进另一个目录（`%LOCALAPPDATA%\<identifier>\`）、用另一份 WebView 数据，不碰正式安装。缺省状态根不随标识变。
 const baseUrl = process.env.NBOOK_UPDATE_BASE_URL?.trim() || "https://github.com/notnotype/neuro-book/releases/latest/download";
+// 缺省值是 `OFFICIAL_DESKTOP_IDENTIFIER`（`src/desktop/install-facts.ts`）：这份配置会被单独复制进变体工程（`scripts/build-variant.ts`），导入不到核心，
+// 所以写字面量，两处一起改（`url-scheme.test.ts` 核对它们相同）。
 const identifier = process.env.NBOOK_DESKTOP_IDENTIFIER?.trim() || "io.github.notnotype.neurobook";
 
 export default {
@@ -18,6 +20,10 @@ export default {
         name: "NeuroBook",
         identifier,
         version,
+        // macOS：Hutch 把它写进应用包的 Info.plist（`CFBundleURLTypes`），系统用 `open-url` 事件交链接（壳的主进程监听，t06）。
+        // Windows 与 Linux 上 Electrobun 不处理这一项；Windows 由壳自己登记注册表（`src/bun/url-scheme.ts`）。Hutch 0.31.0 的
+        // `electrobun.zig` 读这个字段写 `CFBundleURLTypes`（读源码核对，没有在 macOS 上实测）。
+        urlSchemes: ["nbook"],
     },
     build: {
         mainProcess: "bun",

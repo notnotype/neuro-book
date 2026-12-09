@@ -1,11 +1,11 @@
 /**
- * 来源写法的解析（spec.ts，plugin-sources 输入里的“来源写法”表）：路径是否存在由注入的集合回答，不碰文件系统。
+ * 来源写法的解析（source-spec.ts，plugin-sources 输入里的“来源写法”表）：路径是否存在由注入的集合回答，不碰文件系统。
  */
 
 import {describe, expect, it} from "bun:test";
 
-import {parseSourceSpec} from "./spec";
-import type {SourceSpec} from "./spec";
+import {parseSourceSpec} from "./source-spec";
+import type {SourceSpec} from "./source-spec";
 
 const present = new Set(["./plugins/hello", "plugins/hello", "acme/tts", "/home/me/hello", "C:\\plugins\\hello", "D:/x/hello-1.0.0.nbook.zip", "hello-1.0.0.nbook.zip", "acme.tts"]);
 const options = {exists: (path: string) => present.has(path), packageExtension: ".nbook.zip"};
