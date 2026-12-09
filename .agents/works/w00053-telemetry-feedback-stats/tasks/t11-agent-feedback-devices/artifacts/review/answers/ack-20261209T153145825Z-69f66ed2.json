@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t11-agent-feedback-devices",
+    "artifactId": "review",
+    "ackId": "20261209T153145825Z-69f66ed2",
+    "answers": [
+        "20261209T153109859Z-043d61f3"
+    ],
+    "through": "20261209T153109859Z-043d61f3",
+    "included": [
+        ".agents/works/w00053-telemetry-feedback-stats/tasks/t11-agent-feedback-devices/README.md"
+    ],
+    "ackedAt": "2026-12-09T15:31:45.825Z"
+}
