@@ -66,6 +66,7 @@ function checkInstallSource(value: string): Checked<string> {
     if (!parsed.ok) return reject("source-rejected");
     const spec = parsed.spec;
     switch (spec.kind) {
+        // 本机当作什么路径都不存在时 `parseSourceSpec` 不会交回 `local`（路径一律报找不到）；留着这一支是让换了 `exists` 之后，本地路径也不会被收下。
         case "local":
             return reject("source-rejected");
         case "github":
@@ -89,7 +90,7 @@ function checkInstallSource(value: string): Checked<string> {
     }
 }
 
-/** 添加市场的地址（解码后）收不收：只收 https，过 `remote` 规则。 */
+/** 添加市场的地址（解码后）收不收：过 `remote` 规则，那条规则只收 https，且不收带口令与指向本机、内网的地址。 */
 function checkMarketUrl(value: string): Checked<string> {
     if (VALUE_FORBIDDEN.test(value)) return reject("invalid-chars");
     let url: URL;
@@ -98,7 +99,7 @@ function checkMarketUrl(value: string): Checked<string> {
     } catch {
         return reject("address-rejected");
     }
-    if (url.protocol !== "https:" || addressProblem(url, "remote") !== null) return reject("address-rejected");
+    if (addressProblem(url, "remote") !== null) return reject("address-rejected");
     return pass(value);
 }
 
