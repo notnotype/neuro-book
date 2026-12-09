@@ -25,7 +25,14 @@ updated: 2026-12-09
 - 参照：VS Code 的 `vscode://extension/<id>` 只打开详情页不装；itch.io 写明“No URL performs an action on its own”。
 - 网页版（没有桌面壳）唤不起：`registerProtocolHandler` 只收 `web+` 前缀且绑定来源与端口。
 
+- 2026-12-09 开工（开发者“继续做 t06，都按推荐走”）：
+  - 计划见 [`plan.md`](plan.md)，经快速审查修订（[`evidences/plan-review.md`](evidences/plan-review.md)，1 阻塞、12 应改、4 建议，都已改进计划）；
+  - 共用粗检 `isAppLinkCandidate` 已提交（`04332b6f8`，分支 `feat/w00038-t06-uri-install`）；
+  - 第 2 片（链接解析与页面）、第 3 片（壳，另一个 worktree `.worktree/w00038-t06-shell`）与 Spec 条目由三个子代理并行做；
+  - Electrobun 2.0.6 到 2.0.8 的差异在调研：仓库里有十几处依赖 2.0.6 的具体行为（更新器结果文件格式、导航载荷等）。
+
 ## 下一步
 
-1. 写计划：Electrobun 升级、Windows 自注册与 macOS 配置、桌面锁的新请求、插件页接收与确认、只收远程来源写法（不收本机路径）、网页版的替代入口（例如复制命令）。
-2. t03、t04 合入 master 之后开工（URI 走它们的 `stage` 与市场添加）。
+1. 收两片与 Spec，审查后合并两个分支。
+2. 按差异调研的结论做第 1 片（Electrobun 升级），交开发者在 Windows 上验证（计划第 7 节的清单）。
+3. 收口：Spec 晋升前核对，合入 master。
