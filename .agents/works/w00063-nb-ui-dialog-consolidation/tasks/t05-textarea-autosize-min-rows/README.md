@@ -19,8 +19,8 @@ updated: 2026-12-09
 
 已合入 master。分支 `feat/w00063-t05-textarea-autosize-min-rows` 两个提交：
 
-- `feat`：`minRows`（缺省 1，现有调用不变）作自动长高的下限；带框的开着 `autosize` 也是 `resize-y`。用户拖把手时浏览器直接改行内 `height`：每次重量前看行内高度是不是自己上次写的，不是就记作下限（可以高过 `maxRows`）；拖矮到内容以下的下次重量长回内容。内容比最后的高度多时在里面滚动。`form-controls.contract.test.ts` 新增一条（最少行数、拖高作下限、拖矮长回），原来那条“autosize 去掉拖拽把手”改成“带框的开着 autosize 仍可拖高”。
-- `docs`：`Textarea.md` 写 `minRows` 与拖高；Lab 加 `autosize-min` 场景（带框、至少 4 行、至多 10 行）。
+- `06c0e34c6`：`minRows`（缺省 1，现有调用不变）作自动长高的下限；带框的开着 `autosize` 也是 `resize-y`。用户拖把手时浏览器直接改行内 `height`：每次重量前看行内高度是不是自己上次写的，不是就记作下限（可以高过 `maxRows`）；拖矮到内容以下的下次重量长回内容。内容比最后的高度多时在里面滚动。`form-controls.contract.test.ts` 新增一条（最少行数、拖高作下限、拖矮长回），原来那条“autosize 去掉拖拽把手”改成“带框的开着 autosize 仍可拖高”。
+- `e3c9360ab`：`Textarea.md` 写 `minRows` 与拖高；Lab 加 `autosize-min` 场景（带框、至少 4 行、至多 10 行）。
 
 验证：
 
