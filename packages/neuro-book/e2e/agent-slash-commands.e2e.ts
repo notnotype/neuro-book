@@ -17,6 +17,7 @@ import {PACKAGE_ROOT, startProbeServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle} from "./fixtures";
 
 let tmp = "";
+let stateRoot = "";
 let server: ProbeServer;
 let endpoint: ProcessHandle & {control: string; child: ReturnType<typeof spawn>};
 
@@ -30,7 +31,7 @@ const requests = async () => await control("/requests") as {messages: unknown[]}
 test.beforeAll(async () => {
     tmp = await createTestTmpRoot("neuro-book-e2e", "agent-slash-commands");
     const projectDir = join(tmp, "Book");
-    const stateRoot = join(tmp, "state");
+    stateRoot = join(tmp, "state");
     const id = randomUUID();
     await mkdir(join(projectDir, ".nbook"), {recursive: true});
     await writeFile(join(projectDir, ".nbook/project.json"), JSON.stringify({schema: 1, id}));
@@ -144,5 +145,18 @@ test("命令写进会话的事件在对话里显示（输出 70）：在命令�
     await page.reload();
     await expect(input(page)).toBeVisible();
     await expect(flow(page)).toHaveText([/先开个头/u, /notes · noted/u, /旁注/u, /按笔记接着写：雨夜的巷口没有灯/u]);
+    await expectNoteEntries(page);
+});
+
+test("插件卸载之后照样显示（输出 70）：不带 test.slash-command 重启服务，同一会话里两条消息还在，标签与全文不变，仍分得出仅你可见", async ({page}) => {
+    // 显示信息随事件存在日志里：重启时不装这个插件，等于它被卸载了。
+    expect(await server.stop()).toBe(0);
+    server = await startProbeServer(stateRoot, {env: {NBOOK_TEST_PLUGINS: "test.remote-probe"}});
+    await openConversation(page);
+    // 新开的页面不记得上次的会话：从会话历史里点开。前面两个用例各留下一个会话，都带这两条命令事件，点哪一个都一样。
+    await page.locator('[data-messages-open="sessions"]').click();
+    const rows = page.locator("[data-messages-list-panel] [data-panel-row]");
+    await expect(rows.first()).toBeVisible();
+    await rows.first().click();
     await expectNoteEntries(page);
 });
