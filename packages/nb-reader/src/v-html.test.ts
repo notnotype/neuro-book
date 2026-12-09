@@ -11,8 +11,11 @@ import {sourceFiles} from "@notnotype/neuro-book-test-support/import-boundary";
 
 const SOURCE_ROOT = import.meta.dir;
 const ALLOWED = "vue/ReaderBlockHtml.vue";
-/** 模板里的 `v-html=` 与脚本里把字符串写成 HTML 的几个 DOM 出口；只出现在注释里的“v-html”不算。 */
-const HTML_SINKS = /\bv-html\s*=|\.innerHTML\b|\.outerHTML\b|insertAdjacentHTML/u;
+/**
+ * 模板里的 `v-html=` 与脚本里把字符串写成 HTML 的 DOM 出口；只出现在注释里的“v-html”不算。
+ * `innerHTML:` 是渲染函数 `h("div", {innerHTML: …})` 的写法，`setHTMLUnsafe` 是不经净化的新式出口。
+ */
+const HTML_SINKS = /\bv-html\s*=|\.innerHTML\b|\.outerHTML\b|\binnerHTML\s*:|\bouterHTML\s*:|insertAdjacentHTML|setHTMLUnsafe/u;
 
 describe("v-html 守卫", () => {
     it("整个包里只有 ReaderBlockHtml.vue 把字符串当 HTML 渲染", () => {
