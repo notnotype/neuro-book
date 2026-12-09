@@ -102,7 +102,6 @@
         "saved": "已保存",
         "profile": {
             "title": "资料",
-            "username": "用户名",
             "displayName": "显示名",
             "email": "邮箱",
             "emailPending": "待补",

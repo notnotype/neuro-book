@@ -780,6 +780,43 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
     color: var(--status-warning);
 }
 
+/*
+ * 窄于 1024：页头一行放不下“标题 + 状态格 + 按钮”，状态格会被挤到 0 宽、冲突与保存失败的提示连按钮一起被裁掉。
+ * 这里页头折行，草稿徽标与状态格独占标题下面整行，文字与按钮完整显示（放得下就一行，放不下再折）。
+ * 1024 及以上仍是上面那套：状态格定宽，状态变化不推动标题与按钮。
+ */
+@media (width < 1024px) {
+    .survey-edit__head {
+        flex-wrap: wrap;
+        row-gap: var(--space-2);
+    }
+
+    .survey-edit__head :deep(.nb-site-page-header__title) {
+        flex: 1 1 0;
+    }
+
+    .survey-edit__head :deep(.nb-site-page-header__meta) {
+        order: 3;
+        flex: 1 0 100%;
+    }
+
+    .survey-edit__status {
+        flex: 1 1 auto;
+        justify-content: flex-start;
+        overflow: visible;
+    }
+
+    .survey-edit__status-text {
+        flex-wrap: wrap;
+        white-space: normal;
+    }
+
+    .survey-edit__status-text > span {
+        overflow: visible;
+        text-overflow: clip;
+    }
+}
+
 .survey-edit__failed {
     display: flex;
     align-items: center;

@@ -4,7 +4,7 @@
  * 用户名只读。只发改过的项（`PATCH me`）；头像、网站、签名清空时发 `null`，邮箱不能清空（合同里它不能是 `null`）。
  *
  * 版式（w00062 t01 定稿，`site.accounts` 的资料页呈现）：上面一张身份卡，下面一张表单卡。身份卡是 72px 头像、28px 名字、
- * `@用户名 · 加入时间`（管理员再加一个标记）与楷体签名，随表单里的显示名、签名与头像地址实时变；头像下的“更换”就地展开头像地址一行。
+ * `@用户名 · 加入时间`（管理员再加一个标记）与楷体签名，随表单里的显示名、签名实时变，头像在离开地址格之后才换（`committedAvatar`）；头像下的“更换”就地展开头像地址一行。
  * 用户名不改，只在身份卡里以文字出现。表单卡按谁看得到分“公开资料”与“仅自己可见”两组，只有“保存”是主按钮。
  * 两张卡与页头都在同一个 `<form>` 里：头像地址一格在身份卡里，输入事件、离开事件与标红后找格子都要覆盖到它。
  *
@@ -60,7 +60,11 @@ const {displayName, email, website, avatarUrl, bio} = drafts;
 watch(
     () => props.me,
     (next, previous) => {
-        for (const field of FIELDS) if (drafts[field].value === original(previous, field)) drafts[field].value = original(next, field);
+        for (const field of FIELDS) {
+            if (drafts[field].value !== original(previous, field)) continue;
+            drafts[field].value = original(next, field);
+            if (field === "avatarUrl") committedAvatar.value = drafts[field].value;
+        }
     },
 );
 
@@ -120,8 +124,23 @@ function showFailure(failure: Failure): void {
 /** 名字留空（只剩空白）时身份卡写用户名，头像的首字也取它。 */
 const previewName = computed(() => (displayName.value.trim() === "" ? props.me.username : displayName.value));
 const previewBio = computed(() => bio.value.trim());
+/**
+ * 头像预览用的地址：只在离开地址格、按回车（`change`）、清空、换了资料时才跟上格子里的值，逐字输入时不动。图片是浏览器拿地址去取的，
+ * 写到一半的地址（`https://i` 已经合规则）每个字符都会成为一次请求，把用户没有确认过的半截主机名送去解析；名字与签名的预览不碰网络，仍随输入。
+ */
+const committedAvatar = shallowRef(avatarUrl.value);
 /** 只在地址合规则时交给头像；哪些地址真去请求图片由 `SiteAvatar` 把关（只有 `https:`）。 */
-const previewAvatar = computed(() => (isWebUrl(avatarUrl.value) ? avatarUrl.value : null));
+const previewAvatar = computed(() => (isWebUrl(committedAvatar.value) ? committedAvatar.value : null));
+
+function commitAvatar(): void {
+    committedAvatar.value = avatarUrl.value;
+}
+
+/** 输入框自带的清空“×”：只改值、不发 `input`，标红与预览要自己跟上，与手动删空一致。 */
+function clearAvatar(): void {
+    committedAvatar.value = "";
+    feedback.edited("avatarUrl");
+}
 
 const joined = computed(() => t("account.profile.joined", {date: new Intl.DateTimeFormat(locale.value, {year: "numeric", month: "long"}).format(new Date(props.me.createdAt))}));
 const identityMeta = computed(() => [`@${props.me.username}`, joined.value, ...(props.me.role === "admin" ? [t("account.profile.admin")] : [])].join(" · "));
@@ -132,6 +151,12 @@ const avatarOpen = shallowRef(false);
 const avatarEditor = useTemplateRef<HTMLElement>("avatarEditor");
 
 function toggleAvatar(): void {
+    // 地址不合规则时不收起：收起会把红框与规则说明一起藏掉，状态行却还在说它。改对、清空之后再收。
+    const rule = avatarOpen.value ? RULES.avatarUrl() : undefined;
+    if (rule !== undefined) {
+        feedback.showRule(["avatarUrl"], rule, {focus: true});
+        return;
+    }
     avatarOpen.value = !avatarOpen.value;
     if (avatarOpen.value) void nextTick(() => avatarEditor.value?.querySelector("input")?.focus());
 }
@@ -158,7 +183,11 @@ async function save(): Promise<void> {
         account.update(result.value);
         // 服务端回的才是存下的（邮箱会被转成小写）：发出去的格子换成它，否则格子里仍是原文、表单一直算有改动。请求在路上时
         // 他又改过的格子留着他写的。
-        for (const [field, value] of sent) if (drafts[field].value === value) drafts[field].value = original(result.value, field);
+        for (const [field, value] of sent) {
+            if (drafts[field].value !== value) continue;
+            drafts[field].value = original(result.value, field);
+            if (field === "avatarUrl") commitAvatar();
+        }
         feedback.showSuccess("saved", siteRef("account.saved"));
     } finally {
         saving.value = false;
@@ -186,9 +215,9 @@ async function save(): Promise<void> {
                         </div>
                     </div>
                     <Transition name="account-profile-reveal">
-                        <div v-if="avatarOpen" id="account-profile-avatar-row" ref="avatarEditor" class="account-profile__avatar-row" data-site-account-avatar-row>
+                        <div v-if="avatarOpen" id="account-profile-avatar-row" ref="avatarEditor" class="account-profile__avatar-row" data-site-account-avatar-row @change="commitAvatar">
                             <Field class="account-profile__row" :label="t('account.profile.avatarUrl')" :error="fieldError('avatarUrl')">
-                                <Input v-model="avatarUrl" name="avatarUrl" inputmode="url" autocomplete="photo" placeholder="https://" clearable :maxlength="WEB_URL.maxLength" />
+                                <Input v-model="avatarUrl" name="avatarUrl" inputmode="url" autocomplete="photo" placeholder="https://" clearable :maxlength="WEB_URL.maxLength" @clear="clearAvatar" />
                             </Field>
                         </div>
                     </Transition>

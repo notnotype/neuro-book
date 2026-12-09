@@ -585,3 +585,47 @@ for (const {width, title} of [{width: 1024, title: "第一次打开时卡在哪�
         expect(await truncated()).toBeLessThanOrEqual(0);
     });
 }
+
+// 窄于 1024 时状态格换到标题下面整行：冲突与保存失败的提示是写作数据的风险点，文字与按钮不能被裁掉，标题也不被压成省略号。
+for (const width of [390, 768]) {
+    for (const {name, feedback, button} of [
+        {name: "版本冲突", feedback: {status: 409, body: {error: {code: "stale_revision"}}}, button: "重新读出"},
+        {name: "保存失败", feedback: {status: 503, body: {error: {code: "unavailable"}}}, button: "重试"},
+    ] as const) {
+        test(`${String(width)} 宽的出题页：${name}时状态提示的文字与“${button}”按钮完整看得见，标题完整`, async ({page}) => {
+            fake = await installFakeIdentity(page, {session: "admin", feedback: (request) => (request.startsWith("PUT ") ? feedback : undefined)});
+            await page.setViewportSize({width, height: 900});
+            await openEditor(page, DRAFT_ID);
+            await titleInput(page).fill("我的改动");
+            await page.keyboard.press("Tab");
+
+            const status = page.locator("[data-survey-save-state]");
+            await expect(status).toHaveAttribute("data-survey-save-state", name === "版本冲突" ? "stale" : "failed");
+            const action = status.getByRole("button", {name: button});
+            await expect(action).toBeVisible();
+            const text = status.locator(".survey-edit__status-text > span");
+            await expect(text).toHaveText(name === "版本冲突" ? "别人改过这份草稿，这里的改动没存上" : /^没存上：/u);
+
+            // 文字没有被省略、状态格没有裁掉内容，整块落在视口里（按钮也是）。
+            const clipped = await status.evaluate((element) => ({
+                status: element.scrollWidth - element.clientWidth,
+                text: [...element.querySelectorAll<HTMLElement>(".survey-edit__status-text > span")].map((span) => span.scrollWidth - span.clientWidth),
+            }));
+            expect(clipped.status).toBeLessThanOrEqual(0);
+            expect(clipped.text.every((over) => over <= 0)).toBe(true);
+            for (const target of [await action.boundingBox(), await text.boundingBox(), await status.boundingBox()]) {
+                expect(target).not.toBeNull();
+                expect(target!.x).toBeGreaterThanOrEqual(0);
+                expect(target!.x + target!.width).toBeLessThanOrEqual(width);
+            }
+
+            const heading = page.locator(`${pageOf("admin-survey-edit")} h1`);
+            await expect(heading).toHaveText("我的改动");
+            expect(await heading.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+            // 状态在标题下面，不与标题同一行。
+            const headBox = await heading.boundingBox();
+            const statusBox = await status.boundingBox();
+            expect(statusBox!.y).toBeGreaterThanOrEqual(headBox!.y + headBox!.height - 1);
+        });
+    }
+}

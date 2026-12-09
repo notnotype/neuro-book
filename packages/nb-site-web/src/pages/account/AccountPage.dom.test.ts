@@ -22,9 +22,10 @@ import type {
     SocialStartResponse,
 } from "@notnotype/nb-site-identity-contract/constants";
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {nextTick} from "vue";
 
 import zhCN from "../../locales/zh-CN.json";
-import {cleanUp, failure, identityUrl, invalidNames, me, settledAt, startAt, statusTextOf, type} from "../../testing/site-harness";
+import {cleanUp, failure, identityUrl, invalidNames, leaveField, me, settledAt, startAt, statusTextOf, type} from "../../testing/site-harness";
 import type {Handler, Harness} from "../../testing/site-harness";
 import type {AccountSectionId} from "./sections";
 
@@ -1099,6 +1100,7 @@ describe("资料", () => {
             await vi.waitFor(() => expect(document.activeElement).toBe(input(profile, "avatarUrl")));
 
             type(input(profile, "avatarUrl"), "https://img.example/b.png");
+            leaveField(input(profile, "avatarUrl"));
             toggle(profile).click();
             await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).toBeNull());
             expect(preview(profile).image).toBe("https://img.example/b.png");
@@ -1117,6 +1119,7 @@ describe("资料", () => {
             toggle(profile).click();
             await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
             type(input(profile, "avatarUrl"), "https://img.example/cat.png");
+            leaveField(input(profile, "avatarUrl"));
             await vi.waitFor(() => expect(preview(profile)).toMatchObject({name: "老猫", bio: "写海港悬疑", image: "https://img.example/cat.png"}));
             expect(harness.site.account.state.value).toMatchObject({kind: "signed-in", me: {displayName: "爱丽丝", avatarUrl: null}});
             expect(menuImage()).toBeNull();
@@ -1133,18 +1136,21 @@ describe("资料", () => {
             await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
 
             type(input(profile, "avatarUrl"), "http://img.example/cat.png");
+            leaveField(input(profile, "avatarUrl"));
             await vi.waitFor(() => expect(profile.querySelector("[data-site-account-preview-avatar] img")).toBeNull());
             expect(preview(profile).initial).toBe("爱");
             // http 地址在规则上合格（可以保存），只是不会被拿来显示：不标红。
             expect(invalidNames(profile)).toEqual([]);
 
             type(input(profile, "avatarUrl"), "https://img.example/broken.png");
+            leaveField(input(profile, "avatarUrl"));
             await vi.waitFor(() => expect(preview(profile).image).toBe("https://img.example/broken.png"));
             profile.querySelector("[data-site-account-preview-avatar] img")!.dispatchEvent(new Event("error"));
             await vi.waitFor(() => expect(profile.querySelector("[data-site-account-preview-avatar] img")).toBeNull());
             expect(preview(profile).initial).toBe("爱");
 
             type(input(profile, "avatarUrl"), "https://img.example/ok.png");
+            leaveField(input(profile, "avatarUrl"));
             await vi.waitFor(() => expect(preview(profile).image).toBe("https://img.example/ok.png"));
         });
 
@@ -1165,7 +1171,7 @@ describe("资料", () => {
             await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
             const field = input(profile, "avatarUrl");
             type(field, "img.example/cat.png");
-            field.dispatchEvent(new FocusEvent("focusout", {bubbles: true}));
+            leaveField(field);
             await vi.waitFor(() => expect(statusOf(profile)).toBe(text.rules.webUrl));
             expect(invalidNames(profile)).toEqual(["avatarUrl"]);
             expect(preview(profile).image).toBeNull();
@@ -1178,6 +1184,70 @@ describe("资料", () => {
             await vi.waitFor(() => expect(statusOf(profile)).toBe(text.saved));
             expect(actions(harness)).toEqual([{method: "PATCH", path: ME, body: {avatarUrl: "https://img.example/cat.png"} satisfies PatchMeRequest}]);
             await vi.waitFor(() => expect(menuImage()).toBe("https://img.example/cat.png"));
+        });
+
+        it("头像预览只在离开地址格（失焦或回车）之后才换：逐字输入时地址写到一半不交给头像，不会向半截地址取图", async () => {
+            const {page} = await openAccount({section: "profile", me: {displayName: "爱丽丝", avatarUrl: null}});
+            const profile = section(page, "profile");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            const field = input(profile, "avatarUrl");
+
+            const address = "https://img.example.com/a.png";
+            for (let length = 1; length <= address.length; length += 1) {
+                type(field, address.slice(0, length));
+                // 每一步都是“半截地址”：含 `https://i` 这种已经合规则的一步，头像都不该出现图片。
+                await nextTick();
+                expect(profile.querySelector("[data-site-account-preview-avatar] img")).toBeNull();
+            }
+            // 别的预览仍随输入实时变。
+            type(input(profile, "displayName"), "老猫");
+            await vi.waitFor(() => expect(preview(profile).name).toBe("老猫"));
+            expect(preview(profile).image).toBeNull();
+
+            leaveField(field);
+            await vi.waitFor(() => expect(preview(profile).image).toBe(address));
+        });
+
+        it("头像地址不合规则时点“收起”：行不收起，仍标红并留着规则说明；改对之后可以收起", async () => {
+            const {page} = await openAccount({section: "profile", me: {avatarUrl: null}});
+            const profile = section(page, "profile");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            const field = input(profile, "avatarUrl");
+            type(field, "not a url");
+            // 鼠标按下“收起”先让地址格失焦（标红），随后才是 click。
+            leaveField(field);
+            await vi.waitFor(() => expect(invalidNames(profile)).toEqual(["avatarUrl"]));
+            toggle(profile).click();
+            // 状态变化渲染到页面要一个 tick：它收起的话，按钮的 aria-expanded 此刻已经是 false。
+            await nextTick();
+            expect(toggle(profile).getAttribute("aria-expanded")).toBe("true");
+            expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull();
+            expect(invalidNames(profile)).toEqual(["avatarUrl"]);
+            expect(statusOf(profile)).toBe(text.rules.webUrl);
+
+            type(field, "https://img.example/cat.png");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).toBeNull());
+        });
+
+        it("点头像地址格的清空“×”：红框与规则说明随值一起撤掉，预览回到首字，同手动删空", async () => {
+            const {page} = await openAccount({section: "profile", me: {displayName: "爱丽丝", avatarUrl: "https://img.example/a.png"}});
+            const profile = section(page, "profile");
+            toggle(profile).click();
+            await vi.waitFor(() => expect(profile.querySelector("[data-site-account-avatar-row]")).not.toBeNull());
+            const field = input(profile, "avatarUrl");
+            type(field, "not a url");
+            leaveField(field);
+            await vi.waitFor(() => expect(invalidNames(profile)).toEqual(["avatarUrl"]));
+            expect(statusOf(profile)).toBe(text.rules.webUrl);
+
+            profile.querySelector<HTMLButtonElement>("[data-site-account-avatar-row] button[aria-label]")!.click();
+            await vi.waitFor(() => expect(invalidNames(profile)).toEqual([]));
+            expect(field.value).toBe("");
+            expect(statusOf(profile)).toBe("");
+            expect(preview(profile)).toMatchObject({image: null, initial: "爱"});
         });
 
         it("服务端说头像地址不合格：收着的地址行自己展开，标红并得到焦点", async () => {

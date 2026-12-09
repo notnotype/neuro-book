@@ -161,13 +161,14 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
     });
 }
 
-// 外部图片一律拦在 Playwright 的路由里：构建产物的网页不该靠真实网络，也要看得到“真去请求了没有”。
+// 外部图片一律拦在 Playwright 的路由里（只放过本站预览服务的主机）：构建产物的网页不该靠真实网络，也要看得到“真去请求了没有”，
+// 包括写到一半的地址会不会发出请求：所以拦的是本站之外的全部主机，不只 `img.example`。
 const PIXEL = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
 
 for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]]) {
-    test(`${viewport.name} 宽：头像只请求 https 地址，预览随输入变；图片加载失败回到首字；保存后侧栏账号菜单换成新头像`, async ({page}) => {
+    test(`${viewport.name} 宽：头像只请求 https 地址，离开地址格才换预览、逐字输入时外站零请求；图片加载失败回到首字；保存后侧栏账号菜单换成新头像`, async ({page}) => {
         const requested: string[] = [];
-        await page.route(/^https?:\/\/img\.example\//u, async (route) => {
+        await page.route((url) => /^https?:$/u.test(url.protocol) && url.hostname !== "127.0.0.1", async (route) => {
             const url = route.request().url();
             requested.push(url);
             if (url.includes("/broken")) await route.abort();
@@ -184,17 +185,30 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]]) {
         const field = page.locator('input[name="avatarUrl"]');
         await expect(field).toBeFocused();
 
+        // 预览在离开地址格（失焦或回车）之后才换：每次写完都离开一次。
         await field.fill("http://img.example/plain.svg");
+        await field.blur();
         await expect(preview.locator("img")).toHaveCount(0);
         await expect(preview).toHaveText(userMe.displayName.slice(0, 1));
 
         await field.fill("https://img.example/broken.svg");
+        await field.blur();
         await expect.poll(() => requested.some((url) => url.includes("/broken"))).toBe(true);
         await expect(preview.locator("img")).toHaveCount(0);
 
-        await field.fill("https://img.example/b.svg");
+        // 逐字输入一个 https 地址：`https://i` 起每一步都合规则，但写到一半的地址不能发出请求；`fill` 一次写入拦不住这个问题。
+        await field.fill("");
+        await field.focus();
+        requested.length = 0;
+        await field.pressSequentially("https://img.example/b.svg");
+        // 浏览器发图片请求至少要等下一帧：等过两帧再看“零请求”。
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        expect(requested).toEqual([]);
+        await expect(preview.locator("img")).toHaveCount(0);
+        await field.blur();
         await expect(preview.locator("img")).toHaveAttribute("src", "https://img.example/b.svg");
         await expect.poll(() => loaded(preview.locator("img"))).toBe(true);
+        expect(requested).toEqual(["https://img.example/b.svg"]);
         expect(requested.some((url) => url.startsWith("http://"))).toBe(false);
 
         await page.locator("[data-site-account-save]").click();
