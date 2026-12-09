@@ -616,9 +616,14 @@ test("编辑器型窗口（flush）：属性带贴满窗宽；标题与页脚按
     const plain = await offsets();
 
     await openScene(page, "c=FloatingWindow&s=flush");
-    const [box, band] = await Promise.all([rectOf(dialog), rectOf(dialog.locator("[data-lab-flush-band]"))]);
-    expect(band.x).toBeCloseTo(box.x, 0);
-    expect(band.right).toBeCloseTo(box.right, 0);
+    // 贴满的是窗口边框以内：和内沿比。
+    const inner = await dialog.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return {left: box.x + element.clientLeft, right: box.x + element.clientLeft + element.clientWidth};
+    });
+    const band = await rectOf(dialog.locator("[data-lab-flush-band]"));
+    expect(band.x).toBeCloseTo(inner.left, 0);
+    expect(band.right).toBeCloseTo(inner.right, 0);
     expect(await offsets()).toEqual(plain);
 
     await expect(dialog.getByRole("button", {name: "保存"})).toBeDisabled();
