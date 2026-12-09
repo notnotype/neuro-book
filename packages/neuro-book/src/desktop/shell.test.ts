@@ -427,6 +427,41 @@ describe("外部链接（desktop-shell.md 输出 38 到 40）", () => {
         expect(a.links).toHaveLength(2);
         await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 60_000, intervalMs: 50});
     }, 90_000);
+
+    it("取锁之前到的链接被后来的覆盖：记一条 replaced（只记长度，不记链接）", () => {
+        const a = fakeShell(nextRoot(), {initialLink: LINK});
+        a.shell.openLink(LATER);
+        expect(a.facts).toEqual([`desktop.link.replaced dropped-length=${String(LINK.length)}`]);
+        a.shell.openLink(LINK);
+        expect(a.facts.at(-1)).toBe(`desktop.link.replaced dropped-length=${String(LATER.length)}`);
+        expect(a.facts.join("\n")).not.toContain("nbook://");
+    });
+
+    it("锁在不同版本的壳手里、带着链接：链接不会送出，记一条 dropped（只记原因与长度）", async () => {
+        const root = nextRoot();
+        const other = await acquireDesktopLock({stateRoot: root, version: "0.0.1", report: () => undefined, onOpenWindow: () => ({ok: true})});
+        if (!other.ok) throw new Error(other.reason);
+        const b = fakeShell(root, {initialLink: LINK});
+        const running = b.shell.run();
+        await waitUntil("版本不同的说明", () => b.views.some((view) => view.kind === "error" && view.reason === "version-mismatch-shell"));
+        expect(b.facts).toContain(`desktop.link.dropped reason=version-mismatch length=${String(LINK.length)}`);
+        b.shell.startupAction("exit");
+        await running;
+        await other.claim.release();
+    });
+
+    it("锁在同版本、却不认 open-link 的壳手里（没有应答）：链接丢掉，记一条 dropped", async () => {
+        const root = nextRoot();
+        const other = await acquireDesktopLock({stateRoot: root, report: () => undefined, onOpenWindow: () => ({ok: true})});
+        if (!other.ok) throw new Error(other.reason);
+        const b = fakeShell(root, {initialLink: LINK});
+        const running = b.shell.run();
+        await waitUntil("没有应答的说明", () => b.views.some((view) => view.kind === "error" && view.reason === "shell-unresponsive"));
+        expect(b.facts).toContain(`desktop.link.dropped reason=unresponsive length=${String(LINK.length)}`);
+        b.shell.startupAction("exit");
+        await running;
+        await other.claim.release();
+    });
 });
 
 describe("桌面壳的更新（desktop-update 输出 8 到 10）", () => {

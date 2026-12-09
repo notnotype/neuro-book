@@ -204,11 +204,20 @@ export class DesktopShell {
             return;
         }
         if (!this.#locked) {
+            if (this.#link !== null) this.#options.report("desktop.link.replaced", `dropped-length=${String(this.#link.length)}`);
             this.#link = link;
             return;
         }
         const delivery = this.#coordinator.deliverLink(link);
         if (!delivery.ok) this.#options.report("desktop.link.dropped", `reason=${delivery.code} length=${String(link.length)}`);
+    }
+
+    /** 取锁阶段留着的链接不再有机会送出（对方版本不同、没有应答，只剩错误页）：丢掉并记一条，只记原因与长度。 */
+    #dropHeldLink(reason: string): void {
+        const link = this.#link;
+        if (link === null) return;
+        this.#link = null;
+        this.#options.report("desktop.link.dropped", `reason=${reason} length=${String(link.length)}`);
     }
 
     /** 托盘菜单的“打开”（输出 30）：作废进行中的托盘退出，再置前或开窗。 */
@@ -368,7 +377,10 @@ export class DesktopShell {
                 // 自己成了持有者：启动时带来（或等对方停止、关闭期间留着）的链接交给协调器，它挂到第一个页面窗口就绪。
                 const link = this.#link;
                 this.#link = null;
-                if (link !== null) this.#coordinator.deliverLink(link);
+                if (link !== null) {
+                    const delivery = this.#coordinator.deliverLink(link);
+                    if (!delivery.ok) this.#options.report("desktop.link.dropped", `reason=${delivery.code} length=${String(link.length)}`);
+                }
                 return true;
             }
             if (claimed.reason !== "running") {
@@ -422,9 +434,11 @@ export class DesktopShell {
                     await this.#sleep(POLL_MS);
                     continue;
                 case "version-mismatch":
+                    this.#dropHeldLink("version-mismatch");
                     await this.#fail("version-mismatch-shell", answer.running, ["exit"]);
                     return false;
                 case "unresponsive":
+                    this.#dropHeldLink("unresponsive");
                     await this.#fail("shell-unresponsive", answer.detail, ["exit"]);
                     return false;
             }

@@ -1,6 +1,6 @@
 import {spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {readFileSync} from "node:fs";
+import {existsSync, readFileSync} from "node:fs";
 import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {createServer, type Server} from "node:http";
 import {join} from "node:path";
@@ -10,7 +10,7 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {feedRequests, localFeedProblems, readChecksum, readManifest, readTarEntry, remoteFeedRecords} from "#scripts/release/verify-update-feed";
+import {feedRequests, LEGACY_MANIFEST, localFeedProblems, readChecksum, readManifest, readTarEntry, remoteFeedRecords} from "#scripts/release/verify-update-feed";
 
 const VERSION = "0.12.2";
 const HASH = "2ezvmjxej6yni";
@@ -80,6 +80,9 @@ async function githubLike(directory: string, override: Record<string, {status: n
             response.writeHead(302, {location: `/objects/${encodeURIComponent(name)}?sig=abc`}).end();
         } else if (override[name] !== undefined) {
             response.writeHead(override[name].status).end(override[name].body ?? "");
+        } else if (!existsSync(join(directory, name))) {
+            // 发布里没有的文件（例如 2.0.6 才认的 update-v2.json）：与 GitHub 一样 404。
+            response.writeHead(404).end();
         } else {
             response.writeHead(200, {"content-type": "application/octet-stream"}).end(readFileSync(join(directory, name)));
         }
@@ -156,7 +159,7 @@ describe("本地这批更新文件自洽", () => {
 });
 
 describe("远端照更新器的取法取", () => {
-    it("经两次重定向取到五次文件（含补丁），字节都与冻结的资产相同；查询串是更新器与 Hutch 的形状；每一跳都记下", async () => {
+    it("经两次重定向取到五次文件（含补丁），字节都与冻结的资产相同，再核对 update-v2.json 是 404；查询串是更新器与 Hutch 的形状；每一跳都记下", async () => {
         const {directory, digests} = await feed();
         const {base, queries} = await githubLike(directory);
         const records = await remoteFeedRecords(base, digests);
@@ -166,6 +169,7 @@ describe("远端照更新器的取法取", () => {
             ["stable-win-x64-update.json", true],
             ["stable-win-x64-NeuroBook.tar.zst", true],
             ["stable-win-x64-1pgfu5evhc1gh.patch", true],
+            [LEGACY_MANIFEST, true],
         ]);
         expect(records[0]?.hops.map((hop) => hop.status)).toEqual([302, 302, 200]);
         // 同一个文件取了两次（更新器、Hutch），请求顺序里按次记下查询串。
@@ -186,6 +190,15 @@ describe("远端照更新器的取法取", () => {
             ["stable-win-x64-NeuroBook.tar.zst", "与冻结的资产 SHA-256 不同"],
             ["stable-win-x64-1pgfu5evhc1gh.patch", "HTTP 404"],
         ]);
+    });
+
+    it("update-v2.json 取得到（200，旧清单混进了发布）或状态不是 404（路由不是预期的形状）：报出，其余照常", async () => {
+        const {directory, digests} = await feed();
+        for (const status of [200, 403]) {
+            const {base} = await githubLike(directory, {[LEGACY_MANIFEST]: {status, body: "{}"}});
+            const records = await remoteFeedRecords(base, digests);
+            expect(records.filter((record) => !record.ok).map((record) => [record.asset, record.problem])).toEqual([[LEGACY_MANIFEST, `期望 HTTP 404，实际 ${String(status)}`]]);
+        }
     });
 
     it("补丁按冻结的资产列出（清单里没有补丁列表）；没有补丁时只取四次；不取 2.0.6 才认的 update-v2.json", () => {

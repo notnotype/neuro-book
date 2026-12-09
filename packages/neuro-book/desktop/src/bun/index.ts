@@ -42,6 +42,7 @@ import {isInstalledRun} from "../../../src/desktop/install-facts";
 import {linkFromArgv} from "../../../src/desktop/links";
 import {EMPTY_LOCAL_INFO, parseLocalInfo} from "../../../src/desktop/local-info";
 import type {LocalInfo} from "../../../src/desktop/local-info";
+import {createManifestOnlyUpdater, MANIFEST_LIMIT_BYTES, parseBaseUrl, updateManifestUrl} from "../../../src/desktop/portable-update";
 import {resolveDesktopStateRoot} from "../../../src/desktop/state-root";
 import type {TrayView} from "../../../src/desktop/tray";
 import {registersUrlScheme} from "../../../src/desktop/url-scheme";
@@ -104,7 +105,11 @@ let openUrlSink: ((link: string) => void) | null = null;
 let openUrlEarly: string[] = [];
 Electrobun.events.on("open-url", (event: {data?: {url?: unknown}}) => {
     const url = event.data?.url;
-    if (typeof url !== "string") return;
+    if (typeof url !== "string") {
+        // 事件形状取自 Electrobun 的文档而不是类型：它变了时 macOS 的链接会无声丢失，所以记一条（只记形状，不记内容）。
+        log(`desktop.link.open-url-unexpected-shape type=${typeof url}`);
+        return;
+    }
     if (openUrlSink === null) openUrlEarly = [...openUrlEarly, url].slice(-16);
     else openUrlSink(url);
 });
@@ -150,31 +155,56 @@ const describe = (error: unknown): string => (error instanceof Error ? error.mes
  * Electrobun 2.0.8 的 `Updater.getLocalInfo()` 要先让原生更新器配置成功，配置不成功就抛错（2.0.6 只读文件、读不到给空字段，不抛）：
  * 程序不在 `%LOCALAPPDATA%\<identifier>\<channel>\app\` 下又不是 dev 通道时配置会失败，便携包正是这样（读上游源码推断，
  * 便携包上的实测另算）。此时更新器整个不可用（检查、下载、换上都经它），壳自己读 `Resources/version.json`：标识、通道与名字
- * 不依赖更新器；读不到时给空字段，与 2.0.6 的“读不到本地信息”相同，调用方照常按空字段处理。
+ * 不依赖更新器；读不到时给空字段，与 2.0.6 的“读不到本地信息”相同，调用方照常按空字段处理。`baseUrl` 是更新源，只在更新器
+ * 不可用时读出来给便携版的检查用（`desktopUpdates`），更新器可用时为空串。
  */
-async function readLocalInfo(): Promise<{info: LocalInfo; updaterUsable: boolean}> {
+async function readLocalInfo(): Promise<{info: LocalInfo; updaterUsable: boolean; baseUrl: string}> {
     try {
-        return {info: await Updater.getLocalInfo(), updaterUsable: true};
+        return {info: await Updater.getLocalInfo(), updaterUsable: true, baseUrl: ""};
     } catch (error) {
         log("update.updater-unavailable", error);
     }
     try {
-        return {info: parseLocalInfo(await Bun.file(join(PATHS.RESOURCES_FOLDER, "version.json")).text()), updaterUsable: false};
+        const text = await Bun.file(join(PATHS.RESOURCES_FOLDER, "version.json")).text();
+        return {info: parseLocalInfo(text), updaterUsable: false, baseUrl: parseBaseUrl(text)};
     } catch (error) {
         log("update.version-json-unreadable", error);
-        return {info: EMPTY_LOCAL_INFO, updaterUsable: false};
+        return {info: EMPTY_LOCAL_INFO, updaterUsable: false, baseUrl: ""};
     }
 }
 
+/** 便携版取更新清单：只认 200，正文不超过 `MANIFEST_LIMIT_BYTES`；失败抛错，由 `createManifestOnlyUpdater` 转成检查失败（只记日志）。 */
+async function fetchManifestText(url: string): Promise<string> {
+    const response = await fetch(url, {signal: AbortSignal.timeout(30_000), cache: "no-store"});
+    if (response.status !== 200) {
+        await response.body?.cancel();
+        throw new Error(`HTTP ${String(response.status)}`);
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > MANIFEST_LIMIT_BYTES) throw new Error(`the update manifest is ${String(bytes.length)} bytes, over the ${String(MANIFEST_LIMIT_BYTES)} limit`);
+    return new TextDecoder().decode(bytes);
+}
+
 /**
- * 接 Electrobun 的更新器。读不到 `Resources/version.json`（开发运行）或更新器不可用（`readLocalInfo`：2.0.8 上的便携包）时不给更新，
- * 与 2.0.6 读不到本地信息时同一个分支；便携版因此暂时没有“有新版本”的提示（desktop-update 输出 10 的便携部分）：2.0.8 的更新器在便携包上检查也不可用。
- * 通道根取不到时 `channelRoot` 为 null，核心只提示、不建安装级文件。
+ * 接 Electrobun 的更新器。读不到 `Resources/version.json`（开发运行）时不给更新。更新器不可用（`readLocalInfo`：2.0.8 上的便携包）时，
+ * 壳自己取更新清单读版本、只给“有新版本”的提示（`createManifestOnlyUpdater`，desktop-update 输出 10 的便携部分）；下载与换上照旧不可用，
+ * 这时没有通道根，核心只提示、不建安装级文件。更新器可用时通道根取不到则 `channelRoot` 为 null，同样只提示。
  */
-async function desktopUpdates(local: {info: LocalInfo; updaterUsable: boolean}): Promise<ShellUpdates | undefined> {
+async function desktopUpdates(local: {info: LocalInfo; updaterUsable: boolean; baseUrl: string}): Promise<ShellUpdates | undefined> {
     const {info} = local;
-    if (!local.updaterUsable || info.version === "" || info.hash === "") {
-        log(`update.disabled ${local.updaterUsable ? "version.json is unavailable" : "the updater is unavailable"}`);
+    const openDownloadPage = () => void Utils.openExternal(DOWNLOAD_PAGE);
+    if (!local.updaterUsable) {
+        const manifestUrl = updateManifestUrl({baseUrl: local.baseUrl, channel: info.channel}, process.platform, process.arch);
+        if (info.version === "" || manifestUrl === null) {
+            log("update.disabled the updater is unavailable and the update source is unknown");
+            return undefined;
+        }
+        log(`update.manifest-only url=${manifestUrl}`);
+        const updater = createManifestOnlyUpdater({local: {version: info.version, hash: info.hash}, manifestUrl, readManifest: fetchManifestText});
+        return {updater, channelRoot: null, openDownloadPage};
+    }
+    if (info.version === "" || info.hash === "") {
+        log("update.disabled version.json is unavailable");
         return undefined;
     }
     let channelRoot: string | null = null;
@@ -227,7 +257,7 @@ async function desktopUpdates(local: {info: LocalInfo; updaterUsable: boolean}):
         },
         helperRunning: updateHelperRunning,
     };
-    return {updater, channelRoot, openDownloadPage: () => void Utils.openExternal(DOWNLOAD_PAGE)};
+    return {updater, channelRoot, openDownloadPage};
 }
 
 /**

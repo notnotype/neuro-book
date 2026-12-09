@@ -767,17 +767,53 @@ describe("外部链接送到窗口（desktop-shell.md 输出 40）", () => {
         expect(sent(h.calls)).toEqual([["sendLink", reopened?.[1] ?? 0, LINK]]);
     });
 
-    it("表第 3 行的后续：链接挂着、唯一的窗口在就绪前被关掉而壳留在后台：开一个窗口接着等，不让链接躺到下次手动打开", () => {
+    it("表第 3 行的后续：链接挂着、唯一的窗口在就绪前被用户关掉而壳留在后台：不重开窗口，链接丢弃并记日志（只记长度）", () => {
         const h = harness({mode: "tray"});
         const a = h.coordinator.openWindow();
         h.coordinator.deliverLink(LINK);
         h.coordinator.closeRequested(a);
         h.coordinator.pageAnswered(a, h.lastAsk(a)?.[2] ?? 0, "allow");
         h.coordinator.closed(a);
-        const reopened = h.calls.filter((call): call is ["open", WindowId, OpenTarget] => call[0] === "open").at(-1);
-        expect(reopened?.[1]).not.toBe(a);
-        h.coordinator.pageReady(reopened?.[1] ?? 0);
-        expect(sent(h.calls)).toEqual([["sendLink", reopened?.[1] ?? 0, LINK]]);
+        expect(h.calls.filter((call) => call[0] === "open")).toHaveLength(1);
+        expect(h.events).not.toContain("all-closed");
+        expect(h.reports).toEqual([`desktop.link.dropped reason=window-closed length=${String(LINK.length)}`]);
+        // 之后用户手动开的窗口就绪时收不到那条链接。
+        const b = h.coordinator.openWindow();
+        h.coordinator.pageReady(b);
+        expect(sent(h.calls)).toEqual([]);
+    });
+
+    it("表第 3 行的后续：服务端不归壳、关掉最后一个窗口时链接挂着：走 onAllClosed，链接丢弃并记日志", () => {
+        const h = harness({owned: false});
+        const a = h.coordinator.openWindow();
+        h.coordinator.deliverLink(LINK);
+        h.coordinator.closeRequested(a);
+        h.coordinator.pageAnswered(a, h.lastAsk(a)?.[2] ?? 0, "allow");
+        h.coordinator.closed(a);
+        expect(h.reports).toContain(`desktop.link.dropped reason=window-closed length=${String(LINK.length)}`);
+        expect(h.events).toContain("all-closed");
+    });
+
+    it("表第 4 行的后续：关闭进行中有窗口就绪、链接因守卫没交付：关闭被拒绝后补派给它", () => {
+        const h = harness();
+        const a = h.coordinator.openWindow();
+        h.coordinator.deliverLink(LINK);
+        h.coordinator.closeRequested(a);
+        h.coordinator.pageReady(a);
+        expect(sent(h.calls)).toEqual([]);
+        h.coordinator.pageAnswered(a, h.lastAsk(a)?.[2] ?? 0, "deny");
+        expect(sent(h.calls)).toEqual([["sendLink", a, LINK]]);
+    });
+
+    it("表第 4 行的后续：同一情形下用户在“没有响应”对话框里取消关闭：同样补派", () => {
+        const h = harness();
+        const a = h.coordinator.openWindow();
+        h.coordinator.deliverLink(LINK);
+        h.coordinator.closeRequested(a);
+        h.coordinator.pageReady(a);
+        h.advance(ACK_MS);
+        h.coordinator.dialogChose(a, "cancel");
+        expect(sent(h.calls)).toEqual([["sendLink", a, LINK]]);
     });
 
     it("表第 4 行：最后一次关闭进行中回 closing，不挂起；关闭被取消后新窗口就绪时不会收到它", () => {

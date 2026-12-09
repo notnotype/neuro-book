@@ -184,7 +184,7 @@ export async function fetchFollowing(url: string, fetcher: typeof fetch = fetch)
 /**
  * 远端要取的文件：更新器取的清单与归档摘要（同一个随机查询串）、Hutch 取的上一版清单、完整包、这次实际生成的每个补丁
  * （清单里没有补丁列表，按冻结的资产列出）。已发布的 2.0.6 客户端先取 `update-v2.json`，本次发布没有它（404）时退回读
- * `update.json`、没有归档摘要核对；这个门禁不取 `update-v2.json`，资产目录里出现它由 `localAssetProblems` 拒收。
+ * `update.json`、没有归档摘要核对；这个门禁的 `feedRequests` 不取它，资产目录里出现它由 `localAssetProblems` 拒收；远端那一侧由 `remoteFeedRecords` 单独核对取它得到 404。
  */
 export function feedRequests(assets: Iterable<string>): Array<{asset: string; purpose: string; query: () => string}> {
     const updaterQuery = manifestQuery();
@@ -200,7 +200,22 @@ export function feedRequests(assets: Iterable<string>): Array<{asset: string; pu
     return requests;
 }
 
-/** 逐个取远端文件，SHA-256 要与冻结的资产相同。 */
+/** 已发布的 2.0.6 客户端先取的清单名：本次发布不能有它，取它要得到 404，客户端才会退回读 `update.json`。 */
+export const LEGACY_MANIFEST = `${PLATFORM_PREFIX}-update-v2.json`;
+
+/**
+ * 取 `update-v2.json`，期望最后一跳是 404（`releases/latest/download/<不存在的文件>` 的行为；退路成立的前提，
+ * 之前只是读 2.0.6 源码与 GitHub 的通常行为推断，没有实测）。200 说明发布里混进了旧清单，别的状态说明路由不是这个形状，都算失败。
+ */
+async function absentLegacyRecord(base: string, fetcher: typeof fetch): Promise<RequestRecord> {
+    const url = `${base.replace(/\/+$/, "")}/${encodeURIComponent(LEGACY_MANIFEST)}${manifestQuery()}`;
+    const {hops} = await fetchFollowing(url, fetcher);
+    const status = hops.at(-1)?.status;
+    const ok = status === 404;
+    return {asset: LEGACY_MANIFEST, purpose: "已发布的 2.0.6 客户端先取它：必须是 404，才会退回读 update.json", hops, sha256: null, ok, ...(ok ? {} : {problem: `期望 HTTP 404，实际 ${String(status)}`})};
+}
+
+/** 逐个取远端文件，SHA-256 要与冻结的资产相同；最后再核对 `update-v2.json` 取不到（404）。 */
 export async function remoteFeedRecords(base: string, local: ReadonlyMap<string, string>, fetcher: typeof fetch = fetch): Promise<RequestRecord[]> {
     const records: RequestRecord[] = [];
     for (const request of feedRequests(local.keys())) {
@@ -211,6 +226,7 @@ export async function remoteFeedRecords(base: string, local: ReadonlyMap<string,
         const failure = problem ?? mismatch;
         records.push({asset: request.asset, purpose: request.purpose, hops, sha256: digest, ok: failure === undefined, ...(failure === undefined ? {} : {problem: failure})});
     }
+    records.push(await absentLegacyRecord(base, fetcher));
     return records;
 }
 

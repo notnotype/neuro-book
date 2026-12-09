@@ -70,7 +70,7 @@ export interface WindowCoordinatorOptions {
     readonly trayShown: () => boolean;
     /** 窗口数变了（开了一个，或关掉一个之后）：壳据此算托盘的提示文字与在不在后台。 */
     readonly onWindowsChanged: (count: number) => void;
-    /** 诊断出口：挂起的链接被新来的替换、因停止而丢掉时记一条（只记长度，不记链接：来源地址可能带凭据）。 */
+    /** 诊断出口：挂起的链接被新来的替换、被丢掉（停止、窗口都关了）时记一条（只记长度，不记链接：来源地址可能带凭据）。 */
     readonly report: (event: string, detail: string) => void;
 }
 
@@ -175,7 +175,7 @@ export class WindowCoordinator {
      * | 有窗口但都没就绪（启动页、页面在加载） | 挂起，不开新窗口 |
      * | 没有窗口 | 开一个（规则同开窗转交），挂起 |
      *
-     * 挂起的链接等任一窗口就绪，不等开它的那个窗口：那个窗口在就绪前被用户关掉，链接也不丢。
+     * 挂起的链接等任一窗口就绪，不等开它的那个窗口：那个窗口在就绪前被用户关掉而别的窗口还在，链接也不丢；窗口都没了就丢弃（用户关窗优先）。
      */
     deliverLink(link: string): LinkDelivery {
         if (this.#stopping) return {ok: false, code: "stopping"};
@@ -298,6 +298,7 @@ export class WindowCoordinator {
         this.#endAsk(id, state, false);
         if (answer === "deny") {
             this.#appQuit = false;
+            this.#flushLinkAfterCancel();
             return;
         }
         if (ask.reason === "quit") {
@@ -327,6 +328,7 @@ export class WindowCoordinator {
         this.#endAsk(id, state, true);
         if (choice === "cancel") {
             this.#appQuit = false;
+            this.#flushLinkAfterCancel();
             return;
         }
         // 强制关闭：这次询问的原因与此刻算的原因有一个是 quit，就以 quit 提交（输出 29）。
@@ -342,6 +344,9 @@ export class WindowCoordinator {
         if (this.#hintHolder === id) this.#handOverHint(id);
         this.#options.onWindowsChanged(this.#windows.size);
         if (this.#windows.size > 0) return;
+        // 窗口都没了：挂着的链接不再有人接。用户关窗优先，不为链接把窗口再开出来（留在后台时也一样：页面一直不就绪，
+        // 重开会让窗口关不掉）；链接丢弃并记一条，点了链接没反应时日志是唯一线索。
+        this.#dropLink("window-closed");
         if (this.#stopping) {
             this.#options.onAllClosed();
             return;
@@ -353,11 +358,7 @@ export class WindowCoordinator {
             else this.#options.onAllClosed();
             return;
         }
-        if (this.#ownsServer && this.#trayMode()) {
-            // 留在后台、没有窗口了，而链接还挂着：用户点链接要的是确认框，不让它等到下次手动打开窗口。其余分支壳都在退出。
-            if (this.#pendingLink !== null) this.openWindow();
-            return;
-        }
+        if (this.#ownsServer && this.#trayMode()) return;
         this.#options.onAllClosed();
     }
 
@@ -437,9 +438,16 @@ export class WindowCoordinator {
     #quit(): void {
         if (this.#stopping) return;
         this.#stopping = true;
-        if (this.#pendingLink !== null) this.#options.report("desktop.link.dropped", `reason=stopping length=${String(this.#pendingLink.length)}`);
-        this.#pendingLink = null;
+        this.#dropLink("stopping");
         this.#options.onQuit();
+    }
+
+    /** 丢掉挂起的链接并记一条（只记原因与长度，不记链接）；没有挂起的什么都不做。 */
+    #dropLink(reason: string): void {
+        const link = this.#pendingLink;
+        if (link === null) return;
+        this.#pendingLink = null;
+        this.#options.report("desktop.link.dropped", `reason=${reason} length=${String(link.length)}`);
     }
 
     /** 挂起一个链接，替换掉原来挂着的（记一条，只记长度）。 */
@@ -462,7 +470,14 @@ export class WindowCoordinator {
         return best;
     }
 
-    /** 这个窗口刚就绪：有挂起的链接就交给它。关闭进行中不交（挂着，等取消关闭之后的下一次就绪）；停止中已在 `#quit` 里丢掉。 */
+    /** 关闭被取消了（拒绝、取消）：关闭进行中到达就绪的窗口没能收到挂起的链接，取消不会再产生就绪，所以这里补一次派发。 */
+    #flushLinkAfterCancel(): void {
+        if (this.#pendingLink === null) return;
+        const best = this.#bestReadyWindow();
+        if (best !== null) this.#flushLink(best);
+    }
+
+    /** 这个窗口刚就绪：有挂起的链接就交给它。关闭进行中不交（挂着，等关闭取消时补派 `#flushLinkAfterCancel` 或下一次就绪）；停止中已在 `#quit` 里丢掉。 */
     #flushLink(id: WindowId): void {
         const link = this.#pendingLink;
         if (link === null || this.#stopping || this.#appQuit || this.#lastClose !== null) return;
