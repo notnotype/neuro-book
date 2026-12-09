@@ -69,6 +69,8 @@ export const displayFixtures: LabFixture[] = [
             {id: "content", label: "带行号的文件内容", input: {props: {label: "正文/第三章 雨夜.md", startLine: 12, lines: [{text: "钟声敲到第十二下，"}, {text: "雨还没有停。"}, {text: "她把信折好，塞回了外套内侧的口袋。"}]}}},
             {id: "diff", label: "diff", input: {props: {label: "正文/第三章 雨夜.md", lines: [{text: "@@ -12,2 +12,2 @@", tone: "muted"}, {text: "钟声敲到第十一下，", tone: "removed"}, {text: "钟声敲到第十二下，", tone: "added"}, {text: "雨还没有停。"}]}}},
             {id: "long", label: "长行与截断", input: {props: {lines: Array.from({length: 30}, (_, index) => ({text: `${String(index + 1).padStart(2, "0")} ${"港口的雾从傍晚开始漫上来，先是码头，再是灯塔的基座。".repeat(3)}`})), truncated: true}}},
+            {id: "wrap", label: "长行折行", input: {props: {wrap: true, lines: [{text: "POST /api/nbook.feedback/messages 500 Internal Server Error"}, {text: "    at saveFile (editor/shared/files.ts:88:13)"}, {text: `trace=${"4f2a9c1e0b7d".repeat(12)}`}]}}},
+            {id: "wrap-bare", label: "折行、去外框", input: {props: {wrap: true, bare: true, lines: [{text: "POST /api/nbook.feedback/messages 500 Internal Server Error"}, {text: `trace=${"4f2a9c1e0b7d".repeat(12)}`}]}}},
             {id: "empty", label: "空", input: {props: {lines: []}}},
         ],
         subject: nbUiSubject("CodeBlock"),

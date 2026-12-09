@@ -14,10 +14,16 @@ const props = withDefaults(defineProps<{
     emptyText?: string;
     /** `truncated` 时块底显示的说明。 */
     truncatedText?: string;
+    /** 长行折行（字号取 xs）；缺省不折行，在块内横向滚动。 */
+    wrap?: boolean;
+    /** 去掉外框：没有边框与圆角，底色保留；放进贴边的卡片正文里用，免得卡片里再套一层框。 */
+    bare?: boolean;
 }>(), {
     label: "",
     startLine: null,
     truncated: false,
+    wrap: false,
+    bare: false,
 });
 
 const text = useUiText();
@@ -28,7 +34,7 @@ const MARKS = {added: "+", removed: "-", muted: " "} as const;
 </script>
 
 <template>
-    <div class="nb-code-block">
+    <div class="nb-code-block" :class="{'nb-code-block--wrap': props.wrap, 'nb-code-block--bare': props.bare}">
         <p v-if="props.label" class="nb-code-block__label" :title="props.label">{{ props.label }}</p>
         <div class="nb-code-block__scroll">
             <p v-if="props.lines.length === 0" class="nb-code-block__empty">{{ emptyLabel }}</p>
@@ -56,6 +62,15 @@ const MARKS = {added: "+", removed: "-", muted: " "} as const;
     border-radius: var(--radius-control);
     background: var(--bg-subtle);
     font-size: var(--text-2xs);
+}
+
+.nb-code-block--bare {
+    border: 0;
+    border-radius: 0;
+}
+
+.nb-code-block--wrap {
+    font-size: var(--text-xs);
 }
 
 .nb-code-block__label,
@@ -137,5 +152,17 @@ const MARKS = {added: "+", removed: "-", muted: " "} as const;
 
 .nb-code-block__text {
     white-space: pre;
+}
+
+/* 折行时整行收进块宽，原文的换行与缩进照旧保留（pre-wrap）；没有空格可断的长串（路径、哈希）在任意处断。 */
+.nb-code-block--wrap .nb-code-block__line {
+    width: auto;
+    min-width: 0;
+}
+
+.nb-code-block--wrap .nb-code-block__text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
 }
 </style>

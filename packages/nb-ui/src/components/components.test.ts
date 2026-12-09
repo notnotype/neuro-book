@@ -282,6 +282,16 @@ describe("nb-ui components", () => {
         expect(mount(CodeBlock, {props: {lines: [], emptyText: "Empty"}}).text()).toBe("Empty");
     });
 
+    it("code block: wrap and bare are class switches; the default keeps scrolling sideways with a frame", () => {
+        const plain = mount(CodeBlock, {props: {lines: [{text: "a"}]}});
+        expect(plain.classes()).not.toContain("nb-code-block--wrap");
+        expect(plain.classes()).not.toContain("nb-code-block--bare");
+        const flat = mount(CodeBlock, {props: {lines: [{text: "a"}], wrap: true, bare: true}});
+        expect(flat.classes()).toEqual(expect.arrayContaining(["nb-code-block--wrap", "nb-code-block--bare"]));
+        // 折行不改行的结构：每行仍是一个块，复制出来仍是按行换行的原文。
+        expect(flat.findAll(".nb-code-block__line")).toHaveLength(1);
+    });
+
     it("code block: empty lines stay empty so a selected copy has empty lines, not spaces", () => {
         const block = mount(CodeBlock, {props: {lines: [{text: "first"}, {text: ""}, {text: "third"}]}});
         expect(block.findAll(".nb-code-block__text").map((cell) => cell.element.textContent)).toEqual(["first", "", "third"]);
