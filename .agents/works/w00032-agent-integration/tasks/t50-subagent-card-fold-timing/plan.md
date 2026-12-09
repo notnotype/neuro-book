@@ -25,6 +25,8 @@ t44 诊断 `agent-subagents.e2e.ts` 验收 2 时，用探针记了 30 遍批准�
 
 要守的：回执一直没被取走时（会话关着、只送了短回执、用户停了），这一轮一直不自动收起，用户手动收起照常。这与“还在跑的不收起”同一条规则，不另加计时。
 
+**实施时的修订（2026-12-09）**：上面“还列着就是回执还没交进会话”的前提不成立：提醒被会话受理后，任务要到 `wait` 开头的清理（`delivery.prune`）才移出，没人调 `wait` 时一直列着，照原样改这一轮会永远不收起（coder 写真实场地用例时发现）。改成远程 `jobs` 的项带 `awaitingReceipt`：结束了、回执还没交进会话（还没出口、提醒正在送、写入结果未知），与后台任务清单列不列共用 `center.ts` 的 `receiptOutstanding`；窗口把 `running`、`question` 与 `awaitingReceipt` 的任务算进 `activeCalls`。开发者确认过的行为不变。Spec 另改 `agent/jobs.md` 输出 9 的字段。
+
 ### `agent/backend/subagents/tree.ts` 与 `shared/push-throttle.ts`：子会话的活动一变就推
 
 `PushThrottle` 加 `triggerNow()`：取消在等的计时、立即重算并推送（正在算时记一笔，算完立刻再算一次，不等间隔）。子树的 `watch` 里，后代的活动变化（运行开始、结束、等用户，`table.onActivityChanged`）用 `triggerNow()`；写日志、任务变化、登记新子会话照旧走节流。活动变化每次运行只有几次，不会推得过密。
