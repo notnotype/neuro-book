@@ -12,6 +12,8 @@
  *   所以只有掉头才让分配依赖路径；边界位置与收起状态不依赖路径；
  * - 收起判定同样只看理想尺寸：低于 `minimum − collapseThreshold` 吸附到 `collapsedSize`，反向回到
  *   `max(minimum, collapsedSize + expandThreshold)` 且容量允许时展开；展开使用理想边界，不跳回记忆尺寸；
+ *   被推着让位的兄弟同样判：位移由近到远分下去，近的按此刻的约束吃掉它能让出或能多占的，剩下的才是远的那块的理想变化，
+ *   所以把一条线拖到底能把那一侧的面板一块块收起（锁住的、收着的刚性面板吃不了，位移穿过它）；
  * - 吸附只改约束状态。
  *
  * 显式收起与展开（按钮、Enter）两家不同：网格走 `reflowSashCollapse`，翻标记后按意图重排（展开回到意图）；
@@ -304,9 +306,33 @@ export function solveSashDrag(input: SashDragInput): SashDragResult | null {
     const isCollapsed = (index: number): boolean => overrides[panels[index]!.id] ?? panels[index]!.collapse?.collapsed === true;
     const boundsOf = (index: number): Bounds => boundsWith(panels[index]!, overrides[panels[index]!.id]);
 
-    const baselineBoundary = sumSide(sliceIndices(count, sashIndex).left, baseline);
-    /** 直接相邻面板在理想边界下的尺寸：正位移让左侧面板变大、右侧面板变小。 */
-    const idealSizeOf = (index: number): number => baseline[index]! + (index === sashIndex ? input.deltaPx : -input.deltaPx);
+    const sides = sliceIndices(count, sashIndex);
+    const baselineBoundary = sumSide(sides.left, baseline);
+    /** 两侧各自由近到远：左侧从分隔条往左，右侧往右。 */
+    const leftNearToFar = [...sides.left].reverse();
+    const rightNearToFar = sides.right;
+    /** 判定的次序：由近到远、两侧交替。远的理想尺寸取决于近的这一轮收没收起，所以近的先判。 */
+    const nearToFar = Array.from({length: Math.max(leftNearToFar.length, rightNearToFar.length)}, (_, step) => [leftNearToFar[step], rightNearToFar[step]])
+        .flat()
+        .filter((index): index is number => index !== undefined);
+    /**
+     * 理想边界下每块面板的理想尺寸：正位移让左侧变大、右侧变小。挨着分隔条的两块就是基线加减位移；
+     * 往外的每一块拿到的是近的那几块按此刻的约束（本场的收起覆盖）吃剩的位移。
+     */
+    const idealSizeOf = (index: number): number => {
+        const shrinking = input.deltaPx >= 0 ? index > sashIndex : index <= sashIndex;
+        const side = index <= sashIndex ? leftNearToFar : rightNearToFar;
+        let remaining = Math.abs(input.deltaPx);
+        for (const near of side) {
+            if (near === index) {
+                break;
+            }
+            const bounds = boundsOf(near);
+            const room = shrinking ? baseline[near]! - bounds.low : bounds.high - baseline[near]!;
+            remaining = Math.max(0, remaining - Math.max(0, room));
+        }
+        return baseline[index]! + (shrinking ? -remaining : remaining);
+    };
     /** 全部面板有效范围的下限、上限合计（`flip` 是尚未写入的收起覆盖；其余按此刻的收起覆盖算）。 */
     const boundsTotals = (flip?: {index: number; collapsed: boolean}): {lows: number; highs: number} => {
         let lows = 0;
@@ -342,8 +368,8 @@ export function solveSashDrag(input: SashDragInput): SashDragResult | null {
     if (usable) {
         // 收起判定只看理想尺寸与原始基线，不因中间吸附重新锚定：同一个鼠标位置永远对应同一个状态。
         // 收起先于恢复判定，同帧让出的空间才能成为恢复容量的事实。两侧都可收起时，一侧的展开可能正是另一侧收起所缺的
-        // 吸收边界（面板从零拉出、同一帧把编辑器拖到零），所以两遍判定重复到不再变化：每个面板一帧里只会朝一个方向变一次，
-        // 最多两轮就稳定，结果不取决于这一位移是一帧到达还是分几帧到达。
+        // 吸收边界（面板从零拉出、同一帧把编辑器拖到零），所以两遍判定重复到不再变化。近的收起或展开会改远的理想尺寸，
+        // 每轮由近到远判；每个面板一帧里只会朝一个方向变一次，面板数加一轮之内稳定，结果不取决于这一位移是一帧到达还是分几帧到达。
         // 两遍判定与稳定后的诊断共用这两条判据：诊断说“想变却变不了”，指的就是它们为真而 pass 里没改成。
         // 锁住的面板（Spec `ui/nested-grid` 输出 168）两种都不想：展开着的拖到最小尺寸就停，收着的照旧是刚性的收起尺寸、拉不开，
         // 位移照级联规则传给同侧的兄弟；也就没有“想变却变不了”的诊断。
@@ -362,7 +388,7 @@ export function solveSashDrag(input: SashDragInput): SashDragResult | null {
         };
         const collapsePass = (): boolean => {
             let changed = false;
-            for (const index of [sashIndex, sashIndex + 1]) {
+            for (const index of nearToFar) {
                 if (!wantsCollapse(index) || !boundsFit({index, collapsed: true})) {
                     continue;
                 }
@@ -373,7 +399,7 @@ export function solveSashDrag(input: SashDragInput): SashDragResult | null {
         };
         const expandPass = (): boolean => {
             let changed = false;
-            for (const index of [sashIndex, sashIndex + 1]) {
+            for (const index of nearToFar) {
                 if (!wantsExpand(index) || capacityFor(baseline, total, index, boundsOf) < boundsWith(panels[index]!, false).low - EPSILON) {
                     continue;
                 }
@@ -382,7 +408,7 @@ export function solveSashDrag(input: SashDragInput): SashDragResult | null {
             }
             return changed;
         };
-        for (let attempt = 0; attempt < 3; attempt += 1) {
+        for (let attempt = 0; attempt <= count; attempt += 1) {
             const collapsedNow = collapsePass();
             const expandedNow = expandPass();
             if (!collapsedNow && !expandedNow) {
@@ -390,7 +416,7 @@ export function solveSashDrag(input: SashDragInput): SashDragResult | null {
             }
         }
         // 稳定后仍想变却变不了的，给出原因（只报一次）。
-        for (const index of [sashIndex, sashIndex + 1]) {
+        for (const index of nearToFar) {
             const panel = panels[index]!;
             if (wantsCollapse(index)) {
                 issues.push(noRoomToCollapse(panel.id));
