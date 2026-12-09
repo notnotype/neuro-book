@@ -299,3 +299,12 @@ describe("Input 的透传属性", () => {
         expect(bare.attributes("data-title")).toBe("");
     });
 });
+
+describe("像正文的输入框的宽度", () => {
+    it("inline 的宽度写在行内样式上：调用方的宽度类盖不掉补回两侧留白的宽度", () => {
+        const input = mount(Input, {props: {variant: "inline", modelValue: "深夜对质"}, attrs: {class: "w-full"}}).get("input");
+        const area = mount(Textarea, {props: {variant: "inline", modelValue: "一句话"}}).get("textarea");
+        expect(input.attributes("style")).toContain("width: var(--nb-control-inline-width)");
+        expect(area.attributes("style")).toContain("width: var(--nb-control-inline-width)");
+    });
+});
