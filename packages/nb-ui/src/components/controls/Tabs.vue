@@ -47,12 +47,18 @@ const props = withDefaults(defineProps<{
     maxItemWidth?: number;
     /** `adapt` 的“更多”按钮文字，后面跟收起来的个数。 */
     moreLabel?: string;
+    /** 贴边：第一个标签的文字与下面内容的左缘对齐（去掉它的左内边距）；标签栏直接压在没有额外缩进的内容上时用。 */
+    flush?: boolean;
+    /** 计数不带底色的药丸，只是弱色的等宽数字（“已发送 12”）；缺省带药丸。 */
+    plainCount?: boolean;
 } & /* @vue-ignore */ HTMLAttributes>(), {
     ariaLabel: "",
     size: "md",
     baseline: true,
     overflow: "scroll",
     maxItemWidth: 96,
+    flush: false,
+    plainCount: false,
 });
 
 const emit = defineEmits<{
@@ -117,6 +123,10 @@ function tabClass(item: TabsItem): string {
     }
     return "text-[var(--text-secondary)] hover:text-[var(--text-main)] after:bg-transparent";
 }
+
+const countClass = computed(() => (props.plainCount
+    ? "font-mono tabular-nums text-[length:var(--text-2xs)] text-[var(--text-muted)]"
+    : "rounded-[var(--radius-pill)] bg-[var(--bg-subtle)] px-[var(--space-1)] font-mono text-[length:var(--text-2xs)] text-[var(--text-muted)]"));
 
 /** 标签的盒子：真实标签与测量层共用，测出来的宽度才对得上。 */
 const tabBoxClass = computed(() => [
@@ -262,7 +272,7 @@ function handleWheel(event: WheelEvent): void {
         :class="props.baseline ? 'border-b-[length:var(--border-w)] border-[color:var(--divider)]' : ''"
         :data-tabs-level="adapt.level"
     >
-        <div ref="tablistRef" role="tablist" :aria-label="props.ariaLabel || undefined" class="flex min-w-0 items-end gap-[var(--space-2)] overflow-hidden" @keydown="handleKeydown">
+        <div ref="tablistRef" role="tablist" :aria-label="props.ariaLabel || undefined" class="flex min-w-0 items-end gap-[var(--space-2)] overflow-hidden" :class="props.flush ? 'nb-ui-tabs-flush' : ''" @keydown="handleKeydown">
             <button
                 v-for="item in visibleItems"
                 :key="item.value"
@@ -284,7 +294,7 @@ function handleWheel(event: WheelEvent): void {
             >
                 <span v-if="item.iconClass" :class="item.iconClass" class="h-[1.15em] w-[1.15em] shrink-0"></span>
                 <span v-if="!iconOnly(item)" class="min-w-0 truncate">{{ item.label }}<Transition name="nb-ui-tabs-note"><span v-if="item.note" class="nb-ui-tabs-note"><span class="nb-ui-tabs-note__text"><span class="sr-only">，</span>{{ item.note }}</span></span></Transition></span>
-                <span v-if="item.count !== undefined && !iconOnly(item)" class="rounded-[var(--radius-pill)] bg-[var(--bg-subtle)] px-[var(--space-1)] font-mono text-[length:var(--text-2xs)] text-[var(--text-muted)]">{{ item.count }}</span>
+                <span v-if="item.count !== undefined && !iconOnly(item)" :class="countClass">{{ item.count }}</span>
                 <span v-if="item.menu !== undefined" class="nb-ui-tabs-menu-mark i-lucide-chevron-down" :data-shown="isSelected(item) ? '' : undefined" :data-open="isSelected(item) && item.menu.open ? '' : undefined" aria-hidden="true"></span>
             </button>
         </div>
@@ -298,14 +308,14 @@ function handleWheel(event: WheelEvent): void {
             <span v-for="item in props.items" :key="item.value" :class="tabBoxClass" data-measure-tab>
                 <span v-if="item.iconClass" :class="item.iconClass" class="h-[1.15em] w-[1.15em] shrink-0"></span>
                 <span>{{ item.label }}<span v-if="item.note" class="nb-ui-tabs-note__text">{{ item.note }}</span></span>
-                <span v-if="item.count !== undefined" class="rounded-[var(--radius-pill)] px-[var(--space-1)] font-mono text-[length:var(--text-2xs)]">{{ item.count }}</span>
+                <span v-if="item.count !== undefined" class="font-mono text-[length:var(--text-2xs)]" :class="props.plainCount ? '' : 'px-[var(--space-1)]'">{{ item.count }}</span>
                 <span v-if="item.menu !== undefined" class="nb-ui-tabs-menu-mark"></span>
             </span>
             <span :class="tabBoxClass" data-measure-icon><span class="h-[1.15em] w-[1.15em] shrink-0"></span></span>
             <span :class="tabBoxClass" data-measure-more>{{ moreText }} {{ props.items.length }}<span class="h-[1em] w-[1em]"></span></span>
         </div>
     </div>
-    <div v-else ref="tablistRef" v-bind="attrs" role="tablist" :aria-label="props.ariaLabel || undefined" class="nb-ui-tabs-scroll flex items-end gap-[var(--space-2)] overflow-x-auto" :class="props.baseline ? 'border-b-[length:var(--border-w)] border-[color:var(--divider)]' : ''" :data-fade-start="fadeStart ? '' : undefined" :data-fade-end="fadeEnd ? '' : undefined" @keydown="handleKeydown" @wheel="handleWheel" @scroll="updateFade">
+    <div v-else ref="tablistRef" v-bind="attrs" role="tablist" :aria-label="props.ariaLabel || undefined" class="nb-ui-tabs-scroll flex items-end gap-[var(--space-2)] overflow-x-auto" :class="[props.baseline ? 'border-b-[length:var(--border-w)] border-[color:var(--divider)]' : '', props.flush ? 'nb-ui-tabs-flush' : '']" :data-fade-start="fadeStart ? '' : undefined" :data-fade-end="fadeEnd ? '' : undefined" @keydown="handleKeydown" @wheel="handleWheel" @scroll="updateFade">
         <button
             v-for="item in props.items"
             :key="item.value"
@@ -324,7 +334,7 @@ function handleWheel(event: WheelEvent): void {
         >
             <span v-if="item.iconClass" :class="item.iconClass" class="h-[1.15em] w-[1.15em] shrink-0"></span>
             <span>{{ item.label }}<Transition name="nb-ui-tabs-note"><span v-if="item.note" class="nb-ui-tabs-note"><span class="nb-ui-tabs-note__text"><span class="sr-only">，</span>{{ item.note }}</span></span></Transition></span>
-            <span v-if="item.count !== undefined" class="rounded-[var(--radius-pill)] bg-[var(--bg-subtle)] px-[var(--space-1)] font-mono text-[length:var(--text-2xs)] text-[var(--text-muted)]">{{ item.count }}</span>
+            <span v-if="item.count !== undefined" :class="countClass">{{ item.count }}</span>
             <span v-if="item.menu !== undefined" class="nb-ui-tabs-menu-mark i-lucide-chevron-down" :data-shown="isSelected(item) ? '' : undefined" :data-open="isSelected(item) && item.menu.open ? '' : undefined" aria-hidden="true"></span>
         </button>
     </div>
@@ -381,6 +391,10 @@ function handleWheel(event: WheelEvent): void {
     visibility: hidden;
     pointer-events: none;
     white-space: nowrap;
+}
+/* 贴边：第一个标签没有左内边距，文字与内容左缘对齐。写在这里（不透明层）压得过标签盒子上的工具类。 */
+.nb-ui-tabs-flush > [role="tab"]:first-child {
+    padding-left: 0;
 }
 /* 横向滚动的标签栏不画滚动条：经典滚动条会占一条高度（见 handleWheel）。比宿主根上 `.nb-ui-scrollbar-thin` 的零特异性规则优先。 */
 .nb-ui-tabs-scroll {

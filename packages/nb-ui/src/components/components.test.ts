@@ -184,6 +184,20 @@ describe("nb-ui components", () => {
         tabs.unmount();
     });
 
+    it("tabs: flush marks the strip so the first tab loses its left padding; plainCount drops the pill background", async () => {
+        const items = [{label: "草稿", value: "a", count: 2}, {label: "已发送", value: "b", count: 12}];
+        const plain = mount(Tabs, {props: {modelValue: "a", items}});
+        expect(plain.get("[role='tablist']").classes()).not.toContain("nb-ui-tabs-flush");
+        expect(plain.get("[role='tab'] .font-mono").classes().join(" ")).toContain("bg-[var(--bg-subtle)]");
+        const flat = mount(Tabs, {props: {modelValue: "a", items, flush: true, plainCount: true}});
+        expect(flat.get("[role='tablist']").classes()).toContain("nb-ui-tabs-flush");
+        const count = flat.get("[role='tab'] .font-mono");
+        expect(count.classes().join(" ")).not.toContain("bg-[var(--bg-subtle)]");
+        expect(count.classes()).toContain("tabular-nums");
+        const adaptive = mount(Tabs, {props: {modelValue: "a", items, flush: true, overflow: "adapt"}});
+        expect(adaptive.get("[role='tablist']").classes()).toContain("nb-ui-tabs-flush");
+    });
+
     it("clips collapsible content only while its height animation runs", async () => {
         const wrapper = mount(Collapsible, {
             props: {defaultOpen: true},
