@@ -320,7 +320,7 @@ onBeforeUnmount(() => {
         <div class="nd-subrail">
             <RouterLink to="/" class="nd-back-link">
                 <span class="i-lucide-arrow-left nd-back-icon" aria-hidden="true" />
-                <span>{{ t("brand.library") }}</span>
+                <span>{{ t("brand.home") }}</span>
             </RouterLink>
             <div class="nd-subrail__slot">
                 <Badge
@@ -355,7 +355,7 @@ onBeforeUnmount(() => {
                 description="该作品可能未公开、已删除或分享链接已重置。"
             >
                 <template #action>
-                    <Button variant="primary" size="sm" @click="router.push('/')">{{ t("brand.library") }}</Button>
+                    <Button variant="primary" size="sm" @click="router.push('/')">{{ t("brand.home") }}</Button>
                 </template>
             </EmptyState>
         </div>
