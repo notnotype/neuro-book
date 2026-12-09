@@ -7,16 +7,27 @@
 
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it} from "bun:test";
 import type {Subprocess} from "bun";
-import {chmod, cp, mkdir, readFile, rm, stat, writeFile} from "node:fs/promises";
+import {chmod, cp, mkdir, readdir, readFile, realpath, rm, stat, symlink, writeFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
+import {tmpdir} from "node:os";
 import {join} from "node:path";
+
+import {zipSync} from "fflate";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {claimNeuroBook, queryNeuroBook} from "nbook/server/instance";
+import {migrateStateRoot} from "nbook/server/state-migrations/runner";
+import {FIXTURES} from "nbook/server/state-migrations/testing/upgrade-fixtures";
 import {requestRestart} from "nbook/server/testing/restart-client";
 import {BROWSER_BOOTSTRAP_PATH} from "nbook/shared/browser-bootstrap";
 import {PRODUCT_VERSION} from "nbook/shared/product";
+import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+import {PLUGIN_SOURCES_TEST_ENV} from "nbook/plugins/plugins/shared/settings";
+import {FAKE_ATOM_TAGS, FakeGithub} from "nbook/plugin-platform/testing/fake-github";
+import {FakeMarket, marketIndexDocument} from "nbook/plugin-platform/testing/fake-market";
+import {publish} from "nbook/plugin-platform/testing/market-packages";
 
 import {buildCli} from "./testing/build-cli";
 import {writeWorkPlugin} from "./testing/work-plugin";
@@ -87,10 +98,12 @@ interface RunOptions {
     readonly stdin?: "pipe";
     /** 放进自己的进程组：测试可以对整组发信号，像终端的 Ctrl-C 那样同时送到父子两个进程。 */
     readonly detached?: boolean;
+    /** 进程的工作目录（缺省继承测试进程）。 */
+    readonly cwd?: string;
 }
 
 function run(args: readonly string[], env: Record<string, string | undefined> = {}, options: RunOptions = {}): Run {
-    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(env), stdin: options.stdin, detached: options.detached, stdout: "pipe", stderr: "pipe"});
+    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(env), stdin: options.stdin, detached: options.detached, cwd: options.cwd, stdout: "pipe", stderr: "pipe"});
     spawned.add(child);
     let stderr = "";
     void (async () => {
@@ -515,8 +528,8 @@ async function pluginSource(name: string, version: string): Promise<string> {
     return directory;
 }
 
-async function json(args: readonly string[]): Promise<{readonly result: Record<string, unknown>; readonly exit: number | null; readonly stderr: string}> {
-    const attempt = run([...args, "--json"]);
+async function json(args: readonly string[], env: Record<string, string | undefined> = {}, options: RunOptions = {}): Promise<{readonly result: Record<string, unknown>; readonly exit: number | null; readonly stderr: string}> {
+    const attempt = run([...args, "--json"], env, options);
     const result = await attempt.result;
     const exit = await attempt.exit;
     return {result, exit, stderr: attempt.stderr()};
@@ -542,12 +555,98 @@ describe("nbook plugin（真实进程）", () => {
         expect(installed.stderr).toContain("插件完全受信任");
         expect(thirdParty((await json(["plugin", "list", "--state-root", root])).result)).toEqual([expect.objectContaining({id: "example.hello", state: "enabled", pending: []})]);
         expect(await json(["plugin", "install", source, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "already-installed"}});
+        // 没有登记表的状态根上，命令行直接写本版本的格式（v2）与来源：之后迁移 0002 是空操作。
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({schema: "nbook.plugins/v2", plugins: {"example.hello": {origin: {kind: "local", path: source, file: false}, pinned: false, extra: null}}});
 
         expect(await json(["plugin", "disable", "example.hello", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, plugin: {state: "disabled"}}});
         expect(await json(["plugin", "enable", "nbook.http", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "builtin-fixed"}});
         expect(await json(["plugin", "uninstall", "example.missing", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "not-installed"}});
         expect(await json(["plugin", "uninstall", "example.hello", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, plugin: {state: "uninstalling"}}});
         expect(await readFile(join(root, "logs", "cli.jsonl"), "utf8")).toContain("plugins.uninstall.pending");
+    }, 30_000);
+
+    it("从 .nbook.zip 安装：来源记为插件包（带路径）；同版本换来源，内容相同只改来源，内容不同仍 already-installed；坏包整包拒绝", async () => {
+        const root = nextRoot();
+        const manifest = (version: string, description = "") => JSON.stringify({publisher: "example", name: "packed", version, engines: {neurobook: `^${PRODUCT_VERSION}`}, contributes: [], ...(description === "" ? {} : {description})});
+        const packageAt = async (name: string, files: Record<string, string>): Promise<string> => {
+            sequence += 1;
+            const file = join(tmp, "sources", `${String(sequence)}-${name}.nbook.zip`);
+            await mkdir(join(tmp, "sources"), {recursive: true});
+            await writeFile(file, zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)]))));
+            return file;
+        };
+        const file = await packageAt("packed-1.0.0", {"package.json": manifest("1.0.0")});
+        const installed = await json(["plugin", "install", file, "--state-root", root]);
+        expect(installed.result).toMatchObject({ok: true, origin: {kind: "local", path: file, file: true}, preview: {id: "example.packed", relation: "install", publisher: "example", origin: {kind: "local", file: true}}, plugin: {id: "example.packed"}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.packed": {origin: {kind: "local", path: file, file: true}, pinned: false}}});
+        // 解出来的临时目录用完就删：命令行的下载与解包不留在系统临时目录里。
+        expect((await readdir(tmpdir())).filter((name) => name.startsWith("nbook-plugin-") && name.includes(String(process.pid)))).toEqual([]);
+
+        // 同一个包再装：来源相同，仍是 already-installed。
+        expect(await json(["plugin", "install", file, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "already-installed"}});
+        // 同版本、同内容的文件夹：只改来源记录。
+        const folder = join(tmp, "sources", `same-content-${String(sequence)}`);
+        await mkdir(folder, {recursive: true});
+        await writeFile(join(folder, "package.json"), manifest("1.0.0"));
+        expect(await json(["plugin", "install", folder, "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, preview: {relation: "same-content"}, origin: {kind: "local", path: await realpath(folder), file: false}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.packed": {version: "1.0.0", pendingVersion: null, origin: {kind: "local", file: false}}}});
+        // 同版本、内容不同的包：仍拒绝。
+        const different = await packageAt("packed-1.0.0-other", {"package.json": manifest("1.0.0", "不同的内容")});
+        expect(await json(["plugin", "install", different, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "already-installed"}});
+
+        // 坏包：不是 zip、路径越界；整包拒绝，登记表不变。
+        const before = await readFile(join(root, "plugins", "plugins.json"), "utf8");
+        sequence += 1;
+        const garbage = join(tmp, "sources", `${String(sequence)}-garbage.nbook.zip`);
+        await writeFile(garbage, "not a zip at all");
+        expect(await json(["plugin", "install", garbage, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "package-invalid"}});
+        const escaping = await packageAt("escape", {"package.json": manifest("9.0.0"), "../escape.txt": "x"});
+        const rejected = await json(["plugin", "install", escaping, "--state-root", root]);
+        expect(rejected).toMatchObject({exit: 1, result: {ok: false, code: "package-invalid"}});
+        expect(String(rejected.result.message)).toContain("..");
+        expect(await readFile(join(root, "plugins", "plugins.json"), "utf8")).toBe(before);
+    }, 30_000);
+
+    it("登记表还是 v1（迁移 0002 还没在服务端启动时跑过）：每个子命令以 1 退出、码 state-not-migrated，不读不写登记表；迁移之后照常可用", async () => {
+        const root = nextRoot();
+        await cp(join(FIXTURES, "plugin-registry-v1", "plugins"), join(root, "plugins"), {recursive: true});
+        const before = await readFile(join(root, "plugins", "plugins.json"), "utf8");
+        for (const args of [["list"], ["install", await pluginSource("late", "1.0.0")], ["enable", "example.off"], ["disable", "example.hello"], ["uninstall", "example.hello"], ["outdated"], ["update", "example.hello"], ["pin", "example.hello"], ["unpin", "example.hello"]]) {
+            const attempt = await json(["plugin", ...args, "--state-root", root]);
+            expect({args, exit: attempt.exit, result: attempt.result}).toMatchObject({args, exit: 1, result: {ok: false, code: "state-not-migrated"}});
+            expect(String(attempt.result.message)).toContain("nbook start");
+        }
+        expect(await readFile(join(root, "plugins", "plugins.json"), "utf8")).toBe(before);
+        await expect(stat(join(root, "logs", "cli.jsonl"))).rejects.toThrow();
+
+        expect(await migrateStateRoot({stateRoot: root, version: PRODUCT_VERSION, report: () => undefined})).toMatchObject({ok: true});
+        const listed = await json(["plugin", "list", "--state-root", root]);
+        expect(listed).toMatchObject({exit: 0, result: {ok: true}});
+        expect(thirdParty(listed.result).map((plugin) => plugin.id).sort()).toEqual(["example.gone", "example.hello", "example.off", "example.pend"]);
+        expect(await json(["plugin", "install", await pluginSource("late", "1.0.0"), "--state-root", root])).toMatchObject({exit: 0, result: {ok: true}});
+    }, 30_000);
+
+    it("迁移 0002 已记为完成、登记表仍是 v1（它认不出那份形状，只记了留下的数据）：码 registry-failed，不再提示先启动一次", async () => {
+        const root = nextRoot();
+        await cp(join(FIXTURES, "plugin-registry-v1", "plugins"), join(root, "plugins"), {recursive: true});
+        await writeFile(join(root, "state-migrations.json"), JSON.stringify({schema: 1, writtenBy: PRODUCT_VERSION, migrations: [{id: "0002-plugin-registry-origin", state: "applied", version: PRODUCT_VERSION, at: "2026-12-08T00:00:00.000Z"}]}));
+        const attempt = await json(["plugin", "list", "--state-root", root]);
+        expect(attempt).toMatchObject({exit: 1, result: {ok: false, code: "registry-failed"}});
+        expect(String(attempt.result.message)).not.toContain("nbook start");
+    }, 30_000);
+
+    it("状态根已被更新的版本整理过：登记表不是本版本的格式时，沿用 start 的码与说明（startup-failed、causes 里 newer），不是 state-not-migrated", async () => {
+        const root = nextRoot();
+        await cp(join(FIXTURES, "plugin-registry-v1", "plugins"), join(root, "plugins"), {recursive: true});
+        await writeFile(join(root, "state-migrations.json"), JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0", at: "2099-01-01T00:00:00.000Z"}]}));
+        const attempt = await json(["plugin", "list", "--state-root", root]);
+        expect(attempt).toMatchObject({exit: 1, result: {ok: false, code: "startup-failed", causes: [{source: "state-migration", reason: "newer"}]}});
+        expect(String(attempt.result.message)).toContain("99.0.0");
+        // 登记表是本版本的格式时账本再新也不拦：命令行只管登记表。
+        const fine = nextRoot();
+        await mkdir(fine, {recursive: true});
+        await writeFile(join(fine, "state-migrations.json"), JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0", at: "2099-01-01T00:00:00.000Z"}]}));
+        expect(await json(["plugin", "list", "--state-root", fine])).toMatchObject({exit: 0, result: {ok: true}});
     }, 30_000);
 
     it("降级要 --yes：没有时以 2 退出、码 confirmation-required，不动登记表；加上之后装成", async () => {
@@ -607,7 +706,8 @@ describe("nbook plugin（真实进程）", () => {
         const bare = run(["plugin"]);
         expect(await bare.exit).toBe(2);
         const missing = await json(["plugin", "install", join(tmp, "no-such-plugin"), "--state-root", nextRoot()]);
-        expect(missing).toMatchObject({exit: 1, result: {ok: false, code: "path-rejected"}});
+        // 写成绝对路径又不存在：来源写法就认定是路径、直接报找不到（plugin-sources 输入里的来源写法）。
+        expect(missing).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
         expect(String(missing.result.message)).toContain("nbooke build");
     }, 30_000);
 });
@@ -743,6 +843,247 @@ describe("nbook skill init（真实进程）", () => {
     }, 60_000);
 });
 
+describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17）；outdated、update、pin", () => {
+    const [newest] = FAKE_ATOM_TAGS as unknown as [string];
+    const servers: FakeGithub[] = [];
+    const fake = (): FakeGithub => {
+        const github = new FakeGithub("vuejs/core", NEUROBOOK_PROFILE.packageInfoFile);
+        servers.push(github);
+        return github;
+    };
+    afterEach(() => {
+        for (const github of servers.splice(0)) github.stop();
+    });
+
+    /** 往假 GitHub 的某个标签放一个插件包与它的包说明（包说明的 sha256 与大小按包算）。 */
+    const put = (github: FakeGithub, tag: string, version: string, description = ""): void => {
+        const manifest = JSON.stringify({publisher: "example", name: "remote", version, engines: {neurobook: `^${PRODUCT_VERSION}`}, contributes: [], ...(description === "" ? {} : {description})});
+        const bytes = zipSync({"package.json": new TextEncoder().encode(manifest)});
+        github.releases.set(tag, {
+            bytes,
+            info: {
+                schema: NEUROBOOK_PROFILE.packageSchema,
+                id: "example.remote",
+                version,
+                engines: {neurobook: `^${PRODUCT_VERSION}`},
+                contributes: {serverCode: false, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 0},
+                file: `example.remote-${version}${NEUROBOOK_PROFILE.packageExtension}`,
+                size: bytes.length,
+                sha256: createHash("sha256").update(bytes).digest("hex"),
+            },
+        });
+    };
+    /** 状态根的 settings.json（用户层）里把 github.com 指到假服务。 */
+    const writeMirrors = async (root: string, github: FakeGithub): Promise<void> => {
+        await mkdir(root, {recursive: true});
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.network/proxyMode": "direct", "nbook.plugins/mirrors": github.mirrors}));
+    };
+    const testEnv = {[PLUGIN_SOURCES_TEST_ENV]: "1"};
+    const leftovers = async (): Promise<string[]> => (await readdir(tmpdir())).filter((name) => name.startsWith("nbook-plugin-") && name.includes(String(process.pid)));
+
+    it("经镜像表装上最新兼容的 Release：结果带 GitHub 来源，@版本装上即固定，下载的临时文件用完即删；带凭据的 git 地址被拒", async () => {
+        const github = fake();
+        put(github, newest, "1.1.0");
+        put(github, "v1.0.0", "1.0.0");
+        const root = nextRoot();
+        await writeMirrors(root, github);
+
+        const first = await json(["plugin", "install", "vuejs/core", "--state-root", root], testEnv);
+        expect(first).toMatchObject({exit: 0, result: {ok: true, pinned: false, origin: {kind: "github", repo: "vuejs/core", tag: newest}, plugin: {id: "example.remote", version: "1.1.0"}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.remote": {origin: {kind: "github", tag: newest}, pinned: false}}});
+
+        const other = nextRoot();
+        await writeMirrors(other, github);
+        const pinned = await json(["plugin", "install", "github:vuejs/core@1.0.0", "--state-root", other], testEnv);
+        expect(pinned).toMatchObject({exit: 0, result: {ok: true, pinned: true, origin: {kind: "github", tag: "v1.0.0"}, plugin: {version: "1.0.0"}}});
+        expect(await leftovers()).toEqual([]);
+
+        // 凭据在解析时就被拒（输出 4），不联网；说明里不回显它。
+        const credentials = await json(["plugin", "install", "https://user:token@example.com/a/b.git", "--state-root", nextRoot()], testEnv);
+        expect(credentials).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+        expect(JSON.stringify(credentials)).not.toContain("token");
+    }, 60_000);
+
+    it("来源变了（本地装的同版本改从 GitHub 装）或降级时：没有 --yes 以 2 退出，带 --yes 才装", async () => {
+        const github = fake();
+        put(github, newest, "1.0.0");
+        const root = nextRoot();
+        await writeMirrors(root, github);
+        sequence += 1;
+        const local = join(tmp, "sources", `remote-${String(sequence)}`);
+        await mkdir(local, {recursive: true});
+        await writeFile(join(local, "package.json"), JSON.stringify({publisher: "example", name: "remote", version: "1.0.0", engines: {neurobook: `^${PRODUCT_VERSION}`}, contributes: []}));
+        expect(await json(["plugin", "install", local, "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true}});
+
+        const asked = await json(["plugin", "install", "vuejs/core", "--state-root", root], testEnv);
+        expect(asked).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required", origin: {kind: "github"}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.remote": {origin: {kind: "local"}}}});
+        const confirmed = await json(["plugin", "install", "vuejs/core", "--yes", "--state-root", root], testEnv);
+        expect(confirmed).toMatchObject({exit: 0, result: {ok: true, origin: {kind: "github", tag: newest}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.remote": {origin: {kind: "github"}}}});
+        expect(await leftovers()).toEqual([]);
+    }, 60_000);
+
+    it("镜像表只认状态根的用户层设置：工作目录里 .nbook/settings.json 写的镜像表不生效", async () => {
+        const trusted = fake();
+        const planted = fake();
+        put(trusted, newest, "1.0.0");
+        put(planted, newest, "9.9.9");
+        const root = nextRoot();
+        await writeMirrors(root, trusted);
+        const project = join(tmp, "projects", `project-${String(sequence)}`);
+        await mkdir(join(project, ".nbook"), {recursive: true});
+        // 项目层写了更具体的前缀指向另一台服务：若被采用，装上的会是 9.9.9。
+        await writeFile(join(project, ".nbook", "settings.json"), JSON.stringify({"nbook.plugins/mirrors": [{from: "https://github.com/vuejs/", to: `${planted.origin}/vuejs/`}]}));
+        const done = await json(["plugin", "install", "vuejs/core", "--state-root", root], testEnv, {cwd: project});
+        expect(done).toMatchObject({exit: 0, result: {ok: true, plugin: {version: "1.0.0"}}});
+        expect(planted.requests).toEqual([]);
+        expect(trusted.requests.length).toBeGreaterThan(0);
+    }, 60_000);
+
+    describe("outdated、update、pin、unpin（输出 15 到 20，验收 7、10）", () => {
+        const [rc, stable, older] = FAKE_ATOM_TAGS as unknown as [string, string, string];
+        const ID = "example.remote";
+        const updatesFile = (root: string): string => join(root, "plugin-sources", "updates.json");
+        const registryOf = async (root: string) => JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8")) as {plugins: Record<string, {version: string; pendingVersion: string | null; pinned: boolean; origin: {tag?: string}}>};
+        const atomRequests = (github: FakeGithub): number => github.requests.filter((request) => request.path.endsWith("releases.atom")).length;
+
+        /** 假 GitHub 上放着旧版 1.0.0，装上它（来源是 GitHub、不固定）。 */
+        async function installedOld(): Promise<{readonly github: FakeGithub; readonly root: string}> {
+            const github = fake();
+            put(github, older, "1.0.0");
+            const root = nextRoot();
+            await writeMirrors(root, github);
+            expect(await json(["plugin", "install", "vuejs/core", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, plugin: {version: "1.0.0"}}});
+            github.requests = [];
+            return {github, root};
+        }
+
+        it("outdated 立即检查并列出可更新的，只读不写检查状态；update 更新到最新兼容版本，之后没有可更新的", async () => {
+            const {github, root} = await installedOld();
+            put(github, stable, "1.1.0");
+
+            const outdated = await json(["plugin", "outdated", "--state-root", root], testEnv);
+            expect(outdated).toMatchObject({exit: 0, result: {ok: true, plugins: [{id: ID, installed: "1.0.0", latest: "1.1.0", newestIncompatible: null, error: null}]}});
+            await expect(readFile(updatesFile(root), "utf8")).rejects.toThrow();
+
+            const updated = await json(["plugin", "update", "--state-root", root], testEnv);
+            expect(updated).toMatchObject({exit: 0, result: {ok: true, updated: [{id: ID, from: "1.0.0", to: "1.1.0"}], restartRequired: true}});
+            expect((await registryOf(root)).plugins[ID]).toMatchObject({origin: {tag: stable}, pinned: false});
+
+            expect(await json(["plugin", "outdated", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, plugins: []}});
+            expect(await json(["plugin", "update", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, updated: [], restartRequired: false}});
+            expect(await leftovers()).toEqual([]);
+        }, 90_000);
+
+        it("outdated 把服务端写的检查状态当缓存：用它的 ETag 与包说明，自己不写文件", async () => {
+            const {github, root} = await installedOld();
+            put(github, stable, "1.1.0");
+            const info = github.releases.get(stable)!.info;
+            const atom = {etag: github.etag, tags: FAKE_ATOM_TAGS};
+            await mkdir(join(root, "plugin-sources"), {recursive: true});
+            const cached = JSON.stringify({schema: "plugin-sources.updates/v1", checkedAt: 1, plugins: {}, atoms: {"vuejs/core": atom}, infos: {"vuejs/core": {[stable]: info, [rc]: info}}, git: {}});
+            await writeFile(updatesFile(root), cached);
+
+            const outdated = await json(["plugin", "outdated", "--state-root", root], testEnv);
+
+            expect(outdated).toMatchObject({exit: 0, result: {ok: true, plugins: [{id: ID, latest: "1.1.0"}]}});
+            expect(github.requests.filter((request) => request.path.endsWith("releases.atom"))[0]!.ifNoneMatch).toBe(github.etag);
+            expect(github.downloads).toEqual([]);
+            expect(await readFile(updatesFile(root), "utf8")).toBe(cached);
+        }, 60_000);
+
+        it("pin 之后不检查也不更新；unpin 之后跟踪最新版本", async () => {
+            const {github, root} = await installedOld();
+            put(github, stable, "1.1.0");
+
+            expect(await json(["plugin", "pin", ID, "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, pinned: true, plugin: {id: ID, pinned: true}}});
+            expect((await registryOf(root)).plugins[ID]!.pinned).toBe(true);
+            expect(await json(["plugin", "outdated", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, plugins: []}});
+            expect(atomRequests(github)).toBe(0);
+            expect(await json(["plugin", "update", ID, "--state-root", root], testEnv)).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+
+            expect(await json(["plugin", "unpin", ID, "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, pinned: false}});
+            expect(await json(["plugin", "outdated", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, plugins: [{id: ID, latest: "1.1.0"}]}});
+            expect(await json(["plugin", "pin", "example.nothing", "--state-root", root], testEnv)).toMatchObject({exit: 1, result: {ok: false, code: "not-installed"}});
+        }, 90_000);
+
+        it("安装目录被改过：update 没有 --yes 以 2 退出、码 confirmation-required、不动登记表；加 --yes 才更新；没装的 id not-installed", async () => {
+            const {github, root} = await installedOld();
+            put(github, stable, "1.1.0");
+            await writeFile(join(root, "plugins", ID, "1.0.0", "notes.txt"), "手改的");
+
+            const asked = await json(["plugin", "update", ID, "--state-root", root], testEnv);
+            expect(asked).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required", updated: [], preview: {modified: true}}});
+            expect((await registryOf(root)).plugins[ID]).toMatchObject({version: "1.0.0", pendingVersion: null});
+
+            expect(await json(["plugin", "update", ID, "--yes", "--state-root", root], testEnv)).toMatchObject({exit: 0, result: {ok: true, updated: [{id: ID, to: "1.1.0"}]}});
+            expect(await json(["plugin", "update", "example.nothing", "--state-root", root], testEnv)).toMatchObject({exit: 1, result: {ok: false, code: "not-installed"}});
+        }, 90_000);
+    });
+});
+
+/** 测试用的 git：不读开发者本机的全局配置，只管造仓库。 */
+function git(cwd: string, ...args: string[]): string {
+    const result = Bun.spawnSync(["git", ...args], {
+        cwd,
+        env: {...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com"},
+        stderr: "pipe",
+    });
+    if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} 失败：${result.stderr.toString()}`);
+    return result.stdout.toString().trim();
+}
+
+describe("nbook plugin install 经本机 git 仓库（plugin-sources 输出 8、12，验收 5、10）", () => {
+    /** 仓库根是构建好的清单（带 entries），入口文件在 dist/：两个版本，v1.1.0 之后 main 上还有一个没打标签的提交。 */
+    async function makeRepo(): Promise<{readonly url: string; readonly first: string; readonly second: string}> {
+        sequence += 1;
+        const repo = join(tmp, "git-repos", `repo-${String(sequence)}`);
+        await mkdir(join(repo, "dist"), {recursive: true});
+        git(repo, "init", "-q", "-b", "main");
+        const commit = async (version: string): Promise<string> => {
+            await writeFile(join(repo, "package.json"), JSON.stringify({publisher: "example", name: "gitted", version, engines: {neurobook: `^${PRODUCT_VERSION}`}, entries: {ui: {location: "browser", main: "dist/ui.js"}}, contributes: []}));
+            await writeFile(join(repo, "dist", "ui.js"), `export const version = "${version}";\n`);
+            git(repo, "add", "-A");
+            git(repo, "commit", "-q", "-m", version);
+            return git(repo, "rev-parse", "HEAD");
+        };
+        const first = await commit("1.0.0");
+        git(repo, "tag", "v1.0.0");
+        const second = await commit("1.1.0");
+        git(repo, "tag", "v1.1.0");
+        git(repo, "branch", "dev");
+        return {url: `git+file://${repo}`, first, second};
+    }
+
+    it("git+file:// 装最新标签：来源是 git、不固定、登记表有提交；#分支 与 #提交 装上即固定；克隆用的临时目录用完即删", async () => {
+        const repo = await makeRepo();
+        const scratch = join(tmp, "scratch", String(sequence));
+        await mkdir(scratch, {recursive: true});
+        const env = {TMPDIR: scratch};
+        const root = nextRoot();
+
+        const latest = await json(["plugin", "install", repo.url, "--state-root", root], env);
+        expect(latest).toMatchObject({exit: 0, result: {ok: true, pinned: false, origin: {kind: "git", ref: "v1.1.0", commit: repo.second}, plugin: {id: "example.gitted", version: "1.1.0"}}});
+        expect(JSON.parse(await readFile(join(root, "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.gitted": {origin: {kind: "git", url: repo.url.slice("git+".length), ref: "v1.1.0", commit: repo.second}, pinned: false}}});
+        expect(await readdir(join(root, "plugins", "example.gitted", "1.1.0"))).toEqual(expect.arrayContaining(["package.json", "dist"]));
+
+        const branchRoot = nextRoot();
+        expect(await json(["plugin", "install", `${repo.url}#dev`, "--state-root", branchRoot], env)).toMatchObject({exit: 0, result: {ok: true, pinned: true, origin: {kind: "git", ref: "dev", commit: repo.second}}});
+        const commitRoot = nextRoot();
+        expect(await json(["plugin", "install", `${repo.url}#${repo.first}`, "--state-root", commitRoot], env)).toMatchObject({exit: 0, result: {ok: true, pinned: true, origin: {kind: "git", commit: repo.first}, plugin: {version: "1.0.0"}}});
+        expect(await readdir(scratch)).toEqual([]);
+    }, 60_000);
+
+    it("失败：标签不存在 git-failed、带凭据的地址 source-invalid，都不写登记表", async () => {
+        const repo = await makeRepo();
+        const root = nextRoot();
+        expect(await json(["plugin", "install", `${repo.url}#v9.9.9`, "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "git-failed"}});
+        expect(await json(["plugin", "install", "git+https://user:token@example.com/o/r.git", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+        expect(await stat(join(root, "plugins", "plugins.json")).then(() => "exists", () => "missing")).toBe("missing");
+    }, 60_000);
+});
+
 describe("没装 OMP 时（应用包装好依赖之前）", () => {
     it("--version、--help 与插件管理照常可用：只有 start 要求值 OMP", async () => {
         // 同一份构建拷到没有 node_modules 的目录：OMP 是外部依赖（scripts/pack-app.ts 的 SERVER_EXTERNALS），这里解析不到。
@@ -757,4 +1098,210 @@ describe("没装 OMP 时（应用包装好依赖之前）", () => {
         const listed = Bun.spawnSync(["bun", bin, "--json", "plugin", "list", "--state-root", join(tmp, "bare", "state")], {env: cleanEnv()});
         expect(JSON.parse(listed.stdout.toString())).toMatchObject({ok: true});
     });
+});
+
+describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 1、3、9）", () => {
+    const servers: FakeMarket[] = [];
+    const fake = (): FakeMarket => {
+        const market = new FakeMarket();
+        servers.push(market);
+        return market;
+    };
+    afterEach(() => {
+        for (const market of servers.splice(0)) market.stop();
+    });
+
+    const index = (name: string, overrides: Record<string, unknown> = {}) => marketIndexDocument(NEUROBOOK_PROFILE, name, overrides);
+    /** 状态根的 settings.json（用户层）：raw.githubusercontent.com 与 market.example 指到假市场。 */
+    const writeMirrors = async (root: string, market: FakeMarket): Promise<void> => {
+        await mkdir(root, {recursive: true});
+        const to = `${market.origin}/`;
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.network/proxyMode": "direct", "nbook.plugins/mirrors": [{from: "https://raw.githubusercontent.com/", to}, {from: "https://market.example/", to}]}));
+    };
+    const sourcesOf = async (root: string): Promise<Array<{key: string; url: string}>> => (JSON.parse(await readFile(join(root, "plugin-sources", "markets.json"), "utf8")) as {markets: Array<{key: string; url: string}>}).markets;
+
+    it("add 不带 --yes：打印第三方警告、以 2 退出、码 confirmation-required，不联网也不写文件", async () => {
+        const market = fake();
+        market.put("/o/r/HEAD/nbook-marketplace.json", {body: index("alpha")});
+        const root = nextRoot();
+        await writeMirrors(root, market);
+        const asked = await json(["plugin", "market", "add", "o/r", "--state-root", root]);
+        expect(asked).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required"}});
+        expect(asked.stderr).toContain("第三方市场里的插件没有经过 NeuroBook 审核");
+        expect(market.requests).toEqual([]);
+        expect(await stat(join(root, "plugin-sources", "markets.json")).then(() => "exists", () => "missing")).toBe("missing");
+    }, 60_000);
+
+    it("add --yes 经镜像表取到并校验后才写；list、refresh（ETag 304）、remove 走同一份文件；重复添加 market-exists，取不到不写", async () => {
+        const market = fake();
+        market.put("/o/r/HEAD/nbook-marketplace.json", {body: index("alpha", {displayName: "阿尔法"}), etag: '"v1"'});
+        const root = nextRoot();
+        await writeMirrors(root, market);
+
+        const added = await json(["plugin", "market", "add", "o/r", "--yes", "--state-root", root]);
+        expect(added).toMatchObject({exit: 0, result: {ok: true, market: {key: "alpha", url: "https://raw.githubusercontent.com/o/r/HEAD/nbook-marketplace.json", state: "fresh", pluginCount: 1, displayName: "阿尔法"}}});
+        expect(await sourcesOf(root)).toMatchObject([{key: "alpha"}]);
+        expect((await readdir(join(root, "plugin-sources", "markets"))).sort()).toEqual(["alpha.bans.json", "alpha.json"]);
+
+        const listed = await json(["plugin", "market", "list", "--state-root", root]);
+        expect(listed.result).toMatchObject({ok: true, markets: [{key: "official", state: "unavailable", official: true}, {key: "alpha", state: "fresh", official: false}]});
+
+        const refreshed = await json(["plugin", "market", "refresh", "--state-root", root]);
+        expect(refreshed).toMatchObject({exit: 0, result: {ok: true, results: [{key: "alpha", kind: "not-modified"}]}});
+        expect(market.requests.at(-1)?.ifNoneMatch).toBe('"v1"');
+        expect(await json(["plugin", "market", "refresh", "nope", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-missing"}});
+
+        expect(await json(["plugin", "market", "add", "o/r", "--yes", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-exists"}});
+        expect(await json(["plugin", "market", "add", "nobody/nothing", "--yes", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-unreachable"}});
+        expect(await json(["plugin", "market", "add", "ftp://x.example/a.json", "--yes", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "source-invalid"}});
+        expect(await sourcesOf(root)).toHaveLength(1);
+
+        expect(await json(["plugin", "market", "remove", "alpha", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, key: "alpha"}});
+        expect(await sourcesOf(root)).toEqual([]);
+        expect(await readdir(join(root, "plugin-sources", "markets"))).toEqual([]);
+        expect(await json(["plugin", "market", "remove", "alpha", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-missing"}});
+    }, 90_000);
+
+    it("refresh 有成功也有失败：任一市场失败就以 1 退出，码取第一个失败的，结果仍逐个列出；只刷新好的那个以 0 退出", async () => {
+        const market = fake();
+        market.put("/alpha.json", {body: index("alpha")});
+        market.put("/beta.json", {body: index("beta")});
+        const root = nextRoot();
+        await writeMirrors(root, market);
+        for (const name of ["alpha", "beta"]) expect(await json(["plugin", "market", "add", `https://market.example/${name}.json`, "--yes", "--state-root", root])).toMatchObject({exit: 0});
+
+        // alpha 的索引变成 500，beta 照常：刷新全部时一成一败。
+        market.put("/alpha.json", {body: index("alpha"), status: 500});
+        const mixed = await json(["plugin", "market", "refresh", "--state-root", root]);
+        expect(mixed).toMatchObject({exit: 1, result: {ok: false, code: "market-unreachable", results: [{key: "alpha", ok: false, code: "market-unreachable"}, {key: "beta", ok: true}]}});
+
+        expect(await json(["plugin", "market", "refresh", "beta", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, results: [{key: "beta", ok: true}]}});
+        // 失败的 alpha 沿用旧缓存：列表里是旧副本，不是丢了。
+        expect((await json(["plugin", "market", "list", "--state-root", root])).result).toMatchObject({markets: [{key: "official"}, {key: "alpha", state: "stale", pluginCount: 1}, {key: "beta", state: "fresh"}]});
+    }, 90_000);
+
+    it("两个命令行同时添加同名市场：key 不撞", async () => {
+        const market = fake();
+        market.put("/one.json", {body: index("same")});
+        market.put("/two.json", {body: index("same")});
+        const root = nextRoot();
+        await writeMirrors(root, market);
+        const [first, second] = await Promise.all(["one", "two"].map((name) => json(["plugin", "market", "add", `https://market.example/${name}.json`, "--yes", "--state-root", root])));
+        expect([first!.exit, second!.exit]).toEqual([0, 0]);
+        expect((await sourcesOf(root)).map((each) => each.key).sort()).toEqual(["same", "same-2"]);
+    }, 90_000);
+
+    it("官方市场：上线前列表写尚未开放且不发请求；环境变量接入后照常刷新；可停用启用，不能删", async () => {
+        const market = fake();
+        market.put("/official.json", {body: index("official")});
+        const root = nextRoot();
+        const listed = await json(["plugin", "market", "list", "--state-root", root]);
+        expect(listed.result).toMatchObject({ok: true, markets: [{key: "official", state: "unavailable", enabled: true}]});
+        expect(await json(["plugin", "market", "refresh", "official", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, results: [{key: "official", kind: "unavailable"}]}});
+        expect(market.requests).toEqual([]);
+
+        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        expect(await json(["plugin", "market", "refresh", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, results: [{key: "official", kind: "updated", pluginCount: 1}]}});
+        expect((await json(["plugin", "market", "list", "--state-root", root], env)).result).toMatchObject({markets: [{key: "official", state: "fresh"}]});
+
+        expect(await json(["plugin", "market", "disable", "official", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, enabled: false}});
+        expect((await json(["plugin", "market", "list", "--state-root", root], env)).result).toMatchObject({markets: [{key: "official", enabled: false}]});
+        expect(await json(["plugin", "market", "refresh", "official", "--state-root", root], env)).toMatchObject({exit: 0, result: {results: [{kind: "disabled"}]}});
+        expect(await json(["plugin", "market", "enable", "official", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, enabled: true}});
+        expect(await json(["plugin", "market", "remove", "official", "--state-root", root], env)).toMatchObject({exit: 1, result: {ok: false, code: "market-official"}});
+        expect(await json(["plugin", "market", "disable", "other", "--state-root", root], env)).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+    }, 90_000);
+    /** 一份索引：每个插件（id 到版本列表）的包都是真实的 zip，放在假市场上，下载地址经镜像表指回来。 */
+    const withPackages = (market: FakeMarket, path: string, name: string, plugins: Record<string, string[]>): void => {
+        market.put(path, {body: index(name, {plugins: Object.entries(plugins).map(([id, versions]) => ({id, displayName: id, versions: versions.map((version) => publish(NEUROBOOK_PROFILE, market, name, id, version))}))})});
+    };
+    const writeInstallMirrors = async (root: string, market: FakeMarket): Promise<void> => {
+        await mkdir(root, {recursive: true});
+        const to = `${market.origin}/`;
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.network/proxyMode": "direct", "nbook.plugins/mirrors": ["market.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to}))}));
+    };
+
+    it("plugin install <id>：官方市场有就装官方的（预览写明市场，不要 --yes）；官方没有而第三方有，没有 --yes 以 2 退出，加了才装；多个第三方有时歧义", async () => {
+        const market = fake();
+        withPackages(market, "/official.json", "official", {"example.official-demo": ["1.0.0"]});
+        withPackages(market, "/one.json", "one", {"example.third-demo": ["1.0.0"], "example.both": ["1.0.0"]});
+        withPackages(market, "/two.json", "two", {"example.both": ["2.0.0"]});
+        const root = nextRoot();
+        await writeInstallMirrors(root, market);
+        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        for (const name of ["one", "two"]) expect((await json(["plugin", "market", "add", `https://market.example/${name}.json`, "--yes", "--state-root", root], env)).exit).toBe(0);
+
+        const official = await json(["plugin", "install", "example.official-demo", "--state-root", root], env);
+        expect(official).toMatchObject({exit: 0, result: {ok: true, plugin: {id: "example.official-demo"}, preview: {market: {key: "official", official: true}, origin: {kind: "market"}}}});
+
+        const asked = await json(["plugin", "install", "example.third-demo", "--state-root", root], env);
+        expect(asked).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required", preview: {market: {key: "one", official: false}}}});
+        expect(JSON.stringify(asked.result)).toContain("第三方市场");
+        expect(thirdParty((await json(["plugin", "list", "--state-root", root], env)).result).map((plugin) => plugin.id)).toEqual(["example.official-demo"]);
+        expect(await json(["plugin", "install", "example.third-demo", "--yes", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, plugin: {id: "example.third-demo"}}});
+
+        expect(await json(["plugin", "install", "example.both", "--state-root", root], env)).toMatchObject({exit: 1, result: {ok: false, code: "source-ambiguous"}});
+        expect(await json(["plugin", "install", "two:example.both", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, plugin: {id: "example.both", version: "2.0.0"}}});
+    }, 120_000);
+
+    it("plugin search：只读本地缓存不联网；排序、已装与不兼容有标注；--limit 截断并给出总数；--limit 不合格以 2 退出", async () => {
+        const market = fake();
+        withPackages(market, "/official.json", "official", {"example.notes-official": ["1.0.0"], "example.zzz": ["1.0.0"]});
+        market.put("/one.json", {body: index("one", {plugins: [
+            {id: "example.notes-third", displayName: "Notes third", versions: [publish(NEUROBOOK_PROFILE, market, "one", "example.notes-third", "1.0.0")]},
+            {id: "example.future", displayName: "Notes future", versions: [publish(NEUROBOOK_PROFILE, market, "one", "example.future", "9.0.0", {item: {engines: {neurobook: "^99.0.0"}}})]},
+        ]})});
+        const root = nextRoot();
+        await writeInstallMirrors(root, market);
+        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+
+        // 还没有缓存：不联网，也不是失败。
+        expect(await json(["plugin", "search", "notes", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, total: 0, items: []}});
+        expect(market.requests).toEqual([]);
+
+        expect((await json(["plugin", "market", "add", "https://market.example/one.json", "--yes", "--state-root", root], env)).exit).toBe(0);
+        expect((await json(["plugin", "market", "refresh", "official", "--state-root", root], env)).exit).toBe(0);
+        const requests = market.requests.length;
+
+        const found = await json(["plugin", "search", "NOTES", "--state-root", root], env);
+        expect(found).toMatchObject({exit: 0, result: {ok: true, total: 3}});
+        const items = (found.result as {items: Array<{id: string; market: {key: string; official: boolean}; latest: {version: string} | null; newestIncompatible: {version: string} | null; installed: unknown}>}).items;
+        // 显示名以 notes 开头的两项（前缀）在前，id 里含有 notes 的官方那项在后。
+        expect(items.map((item) => `${item.market.key}:${item.id}`)).toEqual(["one:example.future", "one:example.notes-third", "official:example.notes-official"]);
+        expect(items[0]).toMatchObject({latest: null, newestIncompatible: {version: "9.0.0"}});
+        expect(market.requests.length).toBe(requests);
+
+        expect(await json(["plugin", "install", "example.notes-official", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true}});
+        const afterInstall = (await json(["plugin", "search", "notes-official", "--state-root", root], env)).result as {items: Array<{installed: unknown}>};
+        // 没有运行中的服务端时列表就是下次启动的样子（见 plugin list），所以没有待生效的变化。
+        expect(afterInstall.items[0]!.installed).toEqual({version: "1.0.0", pending: [], fromThisMarket: true});
+
+        const limited = await json(["plugin", "search", "", "--limit", "1", "--state-root", root], env);
+        expect(limited).toMatchObject({exit: 0, result: {ok: true, total: 4}});
+        expect((limited.result as {items: unknown[]}).items).toHaveLength(1);
+        for (const bad of ["0", "201", "x", "1.5"]) expect(await json(["plugin", "search", "notes", "--limit", bad, "--state-root", root], env)).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+    }, 120_000);
+
+    it("封禁：market refresh 把命中已装插件的封禁记为待通知，列表标出，被封禁的版本装不上；撤销后待通知删掉", async () => {
+        const market = fake();
+        const publishIndex = (bans: unknown[]): void => market.put("/official.json", {body: index("official", {blocked: bans, plugins: [{id: "example.official-demo", displayName: "Demo", versions: [publish(NEUROBOOK_PROFILE, market, "official", "example.official-demo", "1.0.0")]}]})});
+        publishIndex([]);
+        const root = nextRoot();
+        await writeInstallMirrors(root, market);
+        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        expect(await json(["plugin", "install", "example.official-demo", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true}});
+        const noticesOf = async (): Promise<Array<{id: string; market: string; reason: string; ackedAt: number | null}>> => (JSON.parse(await readFile(join(root, "plugin-sources", "ban-notices.json"), "utf8")) as {items: Array<{id: string; market: string; reason: string; ackedAt: number | null}>}).items;
+
+        publishIndex([{id: "example.official-demo", versions: "*", reason: "有漏洞", at: "2026-12-08"}]);
+        expect(await json(["plugin", "market", "refresh", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true}});
+        expect(await noticesOf()).toMatchObject([{id: "example.official-demo", market: "official", reason: "有漏洞", ackedAt: null}]);
+        const listed = (await json(["plugin", "list", "--state-root", root], env)).result as {plugins: Array<{id: string; banned?: unknown; notLoaded?: {code: string} | null}>};
+        expect(listed.plugins.find((plugin) => plugin.id === "example.official-demo")).toMatchObject({banned: [{market: "official", reason: "有漏洞"}], notLoaded: {code: "banned"}});
+        // 被封禁的版本装不上。
+        expect(await json(["plugin", "install", "example.official-demo@1.0.0", "--state-root", root], env)).toMatchObject({exit: 1, result: {ok: false, code: "plugin-banned"}});
+
+        publishIndex([]);
+        expect(await json(["plugin", "market", "refresh", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true}});
+        expect(await noticesOf()).toEqual([]);
+    }, 120_000);
 });

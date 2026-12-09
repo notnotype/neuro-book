@@ -185,8 +185,9 @@ function violationsOf(uses: ReadonlyArray<ImportUse>): string[] {
  * 通用的第三方插件管理（`src/plugin-platform/`，docs/modules/monorepo-boundaries.md）：将来要抽成通用包的部分，只依赖内核与
  * 列名的通用件，不引用应用的插件、合同与档案；“这是哪个应用”的事实都由调用方交来的平台档案给出，源码里不写应用名。
  * 构建预设所在的 `build/` 另可以用打包器。测试与 `testing/` 不受限。
+ * `@notnotype/owned-process`：git 来源（`backend/sources/git.ts`）经它起子进程，中止时整棵进程树一起结束。
  */
-const PLATFORM_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/[a-z-]+|@notnotype\/nb-file-lock|typebox|typebox\/value|semver|bun|node:.+)$/u;
+const PLATFORM_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/[a-z-]+|@notnotype\/nb-file-lock|@notnotype\/owned-process|typebox|typebox\/value|semver|fflate|fast-xml-parser|bun|node:.+)$/u;
 const PLATFORM_BUILD_PACKAGES = /^(?:vite|rolldown|@vitejs\/plugin-vue|vue\/compiler-sfc|@iconify\/utils)$/u;
 const APP_NAMES = /nbook|neurobook/iu;
 

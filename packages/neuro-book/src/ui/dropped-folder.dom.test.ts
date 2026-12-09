@@ -119,7 +119,7 @@ describe("drop 事件的条目", () => {
     it("分类：文件夹、文件、拿不到条目但有文件的；网页里的文字不在结果里", () => {
         const folder = directory("plugin", {});
         const items = readDrop(transfer([{kind: "file", entry: folder}, {kind: "file", entry: fileEntry("a.zip", "")}, {kind: "file", entry: null, file: new File([""], "b.txt")}, {kind: "string"}, {kind: "file", entry: null, file: null}]));
-        expect(items).toEqual([{kind: "folder", name: "plugin", entry: folder}, {kind: "file", name: "a.zip"}, {kind: "file", name: "b.txt"}]);
+        expect(items).toEqual([{kind: "folder", name: "plugin", entry: folder}, {kind: "file", name: "a.zip", file: null}, {kind: "file", name: "b.txt", file: expect.any(File)}]);
     });
 
     it("拖动里有没有文件：含 Files 才算；页面内部元素的拖动、没有 dataTransfer 都不算", () => {

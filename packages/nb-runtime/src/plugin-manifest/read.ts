@@ -9,7 +9,7 @@ import {isBuiltinId, isReservedPublisher, KERNEL_ACTIVATION_PREFIXES, portabilit
 import type {PluginPlatform} from "../plugins/plugins";
 
 import {localeTagProblem} from "./catalog";
-import {byPath, contractSchemas, ENTRY_ID, ENTRY_ID_RULE, ID_SEGMENT_RULE, isIdSegment, isInsidePath, isPluginId, joinPath, manifestSchema, restoreContract} from "./schema";
+import {byPath, contractSchemas, ENTRY_ID, ENTRY_ID_RULE, ID_SEGMENT_RULE, isIdSegment, isInsidePath, isPluginId, joinPath, manifestSchema, repositoryUrl, restoreContract} from "./schema";
 import type {ManifestEntry, ManifestInput, ManifestProblem, ManifestReadResult, VersionSyntax} from "./schema";
 
 export interface ReadContext {
@@ -199,6 +199,7 @@ function read(value: unknown, context: ReadContext): ManifestReadResult {
             version: input.version,
             displayName: textOrNull(input.displayName),
             description: textOrNull(input.description),
+            repository: repositoryUrl(input.repository),
             engine,
             locations,
             entries,

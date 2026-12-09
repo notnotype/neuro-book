@@ -16,7 +16,8 @@
  * S11 状态迁移（docs/specs/runtime/state-migrations.md 的 Smoke）：上一版的状态根夹具（`src/server/state-migrations/fixtures/`，两份各一遍）
  * 起一次，迁移通过、账本里 0001 是 `applied`、bot 目录在新位置且字节与夹具相同，停止后再起一次什么都不改；`user/bots` 与非空 `bots`
  * 并存的状态根以 78 退出、写出 `runtime.state-migration.failed`、认领已放下、两处不动；账本里有本版本不认识的迁移的状态根以 79 退出、
- * 账本不动。
+ * 账本不动；另有一份带 v1 插件登记表与已装插件的状态根（`fixtures/plugin-registry-v1/`，上一版真实写出的）起两次：登记表升到 v2、
+ * 原件备份在 `migration-backups/0002-plugin-registry-origin/`、待切换版本切过去、卸载中的移除，第二次启动什么都不改。
  * 任一场景失败或未执行都以非零退出；状态根放在测试临时根下，结束时删除。
  */
 
@@ -213,6 +214,45 @@ async function upgradeFromFixture(root: string, source: string): Promise<{readon
     };
 }
 
+/** S11 的插件登记表升级一段：v1 登记表夹具放成状态根起两次。交回结果与证据。 */
+async function upgradeRegistryFromFixture(root: string): Promise<{readonly ok: boolean; readonly evidence: string}> {
+    const stateRoot = join(root, "S11-plugin-registry");
+    const fixture = join(FIXTURES, "plugin-registry-v1", "plugins");
+    await cp(fixture, join(stateRoot, "plugins"), {recursive: true});
+    const original = await readFile(join(fixture, "plugins.json"), "utf8");
+    const snapshot = async () => ({
+        ledger: await readFile(join(stateRoot, "state-migrations.json"), "utf8"),
+        log: await readFile(join(stateRoot, "logs", "state-migrations.log"), "utf8"),
+        registry: await readFile(join(stateRoot, "plugins", "plugins.json"), "utf8"),
+    });
+
+    const first = run({NBOOK_STATE_ROOT: stateRoot, NBOOK_PORT: "0"});
+    const health = (await fetch(`${await first.url}api/runtime/health`)).status;
+    first.stop("stdin");
+    const firstCode = await first.exit;
+    const afterFirst = await snapshot();
+    const ledger = JSON.parse(afterFirst.ledger) as {migrations?: Array<{id?: unknown; state?: unknown}>};
+    const applied = ledger.migrations?.some((entry) => entry.id === "0002-plugin-registry-origin" && entry.state === "applied") === true;
+    const registry = JSON.parse(afterFirst.registry) as {schema?: unknown; plugins?: Record<string, {version?: unknown; pendingVersion?: unknown; origin?: {kind?: unknown}; pinned?: unknown}>};
+    // 迁移之后同一次启动处理待生效变化：example.pend 切到 1.1.0，卸载中的 example.gone 移除；别的项补全了字段。
+    const registryOk = registry.schema === "nbook.plugins/v2"
+        && Object.keys(registry.plugins ?? {}).sort().join(",") === "example.hello,example.off,example.pend"
+        && registry.plugins?.["example.pend"]?.version === "1.1.0" && registry.plugins["example.pend"].pendingVersion === null
+        && Object.values(registry.plugins ?? {}).every((entry) => entry.origin?.kind === "local" && entry.pinned === false);
+    const backup = await readFile(join(stateRoot, "migration-backups", "0002-plugin-registry-origin", "plugins.json"), "utf8").catch(() => null);
+    const backedUp = backup === original;
+
+    const second = run({NBOOK_STATE_ROOT: stateRoot, NBOOK_PORT: "0"});
+    const secondHealth = (await fetch(`${await second.url}api/runtime/health`)).status;
+    second.stop("stdin");
+    const secondCode = await second.exit;
+    const unchanged = JSON.stringify(afterFirst) === JSON.stringify(await snapshot());
+    return {
+        ok: health === 200 && firstCode === 0 && applied && registryOk && backedUp && secondHealth === 200 && secondCode === 0 && unchanged,
+        evidence: `plugin-registry-v1: health=${String(health)} exit=${String(firstCode)} ledger-applied=${String(applied)} registry-v2=${String(registryOk)} backup-same=${String(backedUp)} second-health=${String(secondHealth)} second-exit=${String(secondCode)} second-unchanged=${String(unchanged)}`,
+    };
+}
+
 async function main(): Promise<number> {
     const build = Bun.spawnSync(["bun", "run", "build:server"], {cwd: packageRoot, stdout: "inherit", stderr: "inherit"});
     if (build.exitCode !== 0 || !existsSync(bundle)) {
@@ -379,6 +419,7 @@ async function main(): Promise<number> {
 
         const upgrades = [];
         for (const source of FIXTURE_SOURCES) upgrades.push(await upgradeFromFixture(root, source));
+        upgrades.push(await upgradeRegistryFromFixture(root));
 
         // 迁移失败：user/bots 与非空的 bots 并存。以 78 退出、认领已放下（问认领得到“没有实例”）、两处原样。
         const s11Both = join(root, "S11-both");

@@ -22,6 +22,23 @@ export interface PlatformProfile {
     readonly pluginApiSince: string;
     /** 登记表文件的模式标记。已经写进用户的状态根，改了旧文件就读不了。 */
     readonly registrySchema: string;
+    /** 包说明（`package-format.ts`）的模式标记，例如 `<应用>.plugin-package/v1`。写进作者发布的文件，改了旧说明就读不了。 */
+    readonly packageSchema: string;
+    /** 包说明的固定文件名：发布方式（Release、索引）按它找说明，不用先下载整个包。 */
+    readonly packageInfoFile: string;
+    /** 插件包的扩展名，含开头的点，例如 `.<应用>.zip`；包文件名是 `<插件 id>-<版本><扩展名>`。 */
+    readonly packageExtension: string;
+    /** 市场索引（`marketplace-format.ts`）的模式标记，例如 `<应用>.marketplace/v1`。写进市场维护者发布的索引，改了旧索引就读不了。 */
+    readonly marketSchema: string;
+    /** 市场源文件（`<状态根>/plugin-sources/markets.json`）的模式标记，已经写进用户的状态根，改了旧文件就读不了。 */
+    readonly marketSourcesSchema: string;
+    /** GitHub 简写 `o/r` 展开成 raw 地址时的索引文件名：`https://raw.githubusercontent.com/o/r/HEAD/<这个名字>`。 */
+    readonly marketFile: string;
+    /**
+     * 预先配好、不能删的官方市场。`live` 为 false 时（官方站还没出索引）不发任何请求，状态是“尚未开放”；`urlEnv` 指名的环境变量
+     * 有值时换掉地址并视为已上线（测试与预发布用）。`key` 是它在市场源里的本地名字，别的市场不能取这个名字。
+     */
+    readonly officialMarket: {readonly key: string; readonly url: string; readonly live: boolean; readonly urlEnv: string};
     /** 安全模式的环境变量：值为 `1` 时本次启动不加载任何第三方插件。 */
     readonly safeModeEnv: string;
     /** 作者 `package.json` 里放构建设置（例如入口定义模块）的字段名。已经写进作者的目录，改了旧目录就读不到。 */

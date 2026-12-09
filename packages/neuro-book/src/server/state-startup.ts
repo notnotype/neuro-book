@@ -168,7 +168,7 @@ export async function claimMigratePrepare(options: StateStartupOptions): Promise
 
     let prepared: PluginsPreparation;
     try {
-        prepared = await prepareInstalledPlugins({root: join(config.stateRoot, "plugins"), profile: NEUROBOOK_PROFILE, safeMode: safeModeOf(process.env, NEUROBOOK_PROFILE)});
+        prepared = await prepareInstalledPlugins({root: join(config.stateRoot, "plugins"), profile: NEUROBOOK_PROFILE, safeMode: safeModeOf(process.env, NEUROBOOK_PROFILE), sourcesRoot: join(config.stateRoot, "plugin-sources")});
     } catch (error) {
         await claim.release();
         throw error;

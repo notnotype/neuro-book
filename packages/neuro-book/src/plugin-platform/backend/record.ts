@@ -21,6 +21,8 @@ import {errno, holdLock} from "@notnotype/nb-file-lock";
 import type {HeldLock} from "@notnotype/nb-file-lock";
 import {isPluginId} from "@notnotype/nb-runtime/plugin-manifest";
 
+import {readOrigin} from "nbook/plugin-platform/shared/origin";
+import type {Origin} from "nbook/plugin-platform/shared/origin";
 import type {PlatformProfile} from "nbook/plugin-platform/shared/profile";
 import {npmVersions} from "nbook/plugin-platform/shared/versions";
 
@@ -28,6 +30,11 @@ export const RECORD_FILE = "plugins.json";
 export const STAGING_DIR = ".staging";
 const LOCK_NAME = `.${RECORD_FILE}.lock`;
 
+/**
+ * 登记表里一项在磁盘上的形状（登记表格式 v2 起带来源与指纹）。`origin` 在这里只写 `Type.Unknown()`，读出后再经
+ * `readOrigin` 收窄，原因见 `shared/origin.ts`；`extra` 是预留位置，读时任何值都收、写时原样带回，新写的为 null：以后
+ * 要放签名、发布者认证之类的对象，旧构建读到也不会让整表不可用。
+ */
 const EntrySchema = Type.Object({
     version: Type.String({minLength: 1}),
     /** 下一次启动要切换到的版本；没有为 null。 */
@@ -35,6 +42,15 @@ const EntrySchema = Type.Object({
     state: Type.Union([Type.Literal("enabled"), Type.Literal("disabled"), Type.Literal("uninstalling")]),
     /** 卸载时是否同时删除私有数据；本轮不提供删除的选项，总是 false。 */
     deleteData: Type.Boolean(),
+    /** 目标版本（`pendingVersion ?? version`）的来源。 */
+    origin: Type.Unknown(),
+    /** 固定版本：不参与检查更新。 */
+    pinned: Type.Boolean(),
+    /** `version` 目录的 `directoryDigest`；v1 迁移来的为 null（那时没有记）。 */
+    contentHash: Type.Union([Type.String({minLength: 1}), Type.Null()]),
+    /** `pendingVersion` 目录的 `directoryDigest`；没有待切换版本时为 null，迁移时已有待切换版本的也为 null。 */
+    pendingContentHash: Type.Union([Type.String({minLength: 1}), Type.Null()]),
+    extra: Type.Unknown(),
 }, {additionalProperties: false});
 
 /** `schema` 的取值由平台档案给出（`registrySchema`），读时另行核对。 */
@@ -43,8 +59,12 @@ const RecordSchema = Type.Object({
     plugins: Type.Record(Type.String(), EntrySchema),
 }, {additionalProperties: false});
 
-export type PluginRecord = Static<typeof RecordSchema>;
-export type RecordEntry = PluginRecord["plugins"][string];
+type WireEntry = Static<typeof EntrySchema>;
+export type RecordEntry = Omit<WireEntry, "origin"> & {readonly origin: Origin};
+export interface PluginRecord {
+    readonly schema: string;
+    readonly plugins: Readonly<Record<string, RecordEntry>>;
+}
 
 export function emptyRecord(profile: PlatformProfile): PluginRecord {
     return {schema: profile.registrySchema, plugins: {}};
@@ -56,10 +76,12 @@ export type RecordRead = {readonly ok: true; readonly record: PluginRecord} | {r
  * 登记表里每一项的 id 与版本都要能当安装目录的一段路径用：启动时要按它们删除与回收目录，坏掉或被手改的登记表
  * 不能让删除越出 `<State Root>/plugins/`。有一项不合格就整表不可用。
  */
-function entryProblem(id: string, entry: RecordEntry, profile: PlatformProfile): string | null {
+function entryProblem(id: string, entry: WireEntry, profile: PlatformProfile): string | null {
     if (!isPluginId(id) || profile.format.isBuiltinId(id)) return `插件 id 不合格：${id}`;
     if (!npmVersions.isVersion(entry.version)) return `${id} 的版本不合格：${entry.version}`;
     if (entry.pendingVersion !== null && !npmVersions.isVersion(entry.pendingVersion)) return `${id} 的待切换版本不合格：${entry.pendingVersion}`;
+    // 不变量：没有待切换版本时不会有它的指纹。反过来不要求：迁移时已有待切换版本的那一项，指纹是 null（那时没有记）。
+    if (entry.pendingVersion === null && entry.pendingContentHash !== null) return `${id} 没有待切换版本却有它的指纹`;
     return null;
 }
 
@@ -88,7 +110,8 @@ export async function readRecord(root: string, profile: PlatformProfile): Promis
         const problem = entryProblem(id, entry, profile);
         if (problem !== null) return {ok: false, detail: `插件登记表不符合 ${schema}：${problem}`};
     }
-    return {ok: true, record: parsed};
+    const plugins = Object.fromEntries(Object.entries(parsed.plugins).map(([id, entry]) => [id, {...entry, origin: readOrigin(entry.origin)}]));
+    return {ok: true, record: {schema: parsed.schema, plugins}};
 }
 
 /** 失去写入锁：锁被判为残留、由别的进程接管。之后不能再按手里的旧登记表改任何东西。 */

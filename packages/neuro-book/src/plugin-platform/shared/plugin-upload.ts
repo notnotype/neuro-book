@@ -26,7 +26,7 @@ export const MAX_HEADER_BYTES = 2048;
 const MAX_SEGMENT_BYTES = 255;
 const MAX_PATH_BYTES = 1024;
 
-export type UploadErrorCode = "upload-too-large" | "upload-path-invalid" | "upload-malformed";
+export type UploadErrorCode = "upload-too-large" | "upload-path-invalid" | "upload-malformed" | "package-invalid";
 
 /** 上传不合规：`code` 就是路由的失败码，`detail` 说明哪里不合规（给人看，不按文字分支）。 */
 export class UploadError extends Error {

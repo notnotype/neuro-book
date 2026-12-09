@@ -4,6 +4,7 @@
  */
 
 import {afterAll, beforeAll, describe, expect, it} from "bun:test";
+import {zipSync} from "fflate";
 import {readdir, rm} from "node:fs/promises";
 import {join} from "node:path";
 
@@ -14,6 +15,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {createPluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {encodeFrameHeader} from "nbook/plugin-platform/shared/plugin-upload";
+import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
 import {createPluginUploadRoutes} from "./backend/upload-route";
 
@@ -33,7 +35,7 @@ let cases = 0;
 function start(limits?: {maxFiles: number; maxTotalBytes: number; maxFileBytes: number}) {
     cases += 1;
     const root = join(tmp, `case-${String(cases)}`);
-    const uploads = createPluginUploads({root, clock: systemClock, record: () => undefined, ...(limits === undefined ? {} : {limits})});
+    const uploads = createPluginUploads({root, clock: systemClock, record: () => undefined, packageExtension: NEUROBOOK_PROFILE.packageExtension, ...(limits === undefined ? {} : {limits})});
     const app = createPluginUploadRoutes(uploads, limits);
     const env: HttpRouteEnv = {registerEventStream: () => undefined as never};
     const server = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request, env)});
@@ -97,6 +99,25 @@ describe("上传路由", () => {
             const response = await post(url, body);
             expect([name, response.status, ((await response.json()) as {code: string; detail: string}).code]).toEqual([name, status, code]);
             expect(await readdir(root).catch(() => [])).toEqual([]);
+        }
+    });
+
+    it("单个插件包：服务端解包，交回解出的文件数，暂存目录里是包的内容；包不合格 400 package-invalid，不留上传", async () => {
+        const {url, root} = start();
+        const zip = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, encoder.encode(text)])));
+        const framed = (name: string, bytes: Uint8Array) => new Uint8Array([...encodeFrameHeader(name, bytes.length), ...bytes]);
+
+        const response = await post(url, chunked(framed("hello-1.0.0.nbook.zip", zip({"package.json": "{}", "dist/index.js": "1"}))));
+        expect(response.status).toBe(200);
+        const {id, files} = (await response.json()) as {id: string; files: number};
+        expect(files).toBe(2);
+        expect((await readdir(join(root, id))).sort()).toEqual(["dist", "package.json"]);
+        expect((await fetch(`${url}/uploads/${id}`, {method: "DELETE"})).status).toBe(204);
+
+        for (const bytes of [encoder.encode("not a zip"), zip({"package.json": "{}", "../evil.txt": "x"})]) {
+            const rejected = await post(url, chunked(framed("bad.nbook.zip", bytes)));
+            expect([rejected.status, ((await rejected.json()) as {code: string}).code]).toEqual([400, "package-invalid"]);
+            expect(await readdir(root)).toEqual([]);
         }
     });
 

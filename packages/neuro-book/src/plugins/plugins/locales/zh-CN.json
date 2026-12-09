@@ -5,6 +5,20 @@
             "description": "安装与管理第三方插件"
         }
     },
+    "settings": {
+        "mirrors": {
+            "title": "插件下载镜像",
+            "description": "插件的一切下载与查询地址按前缀替换：地址以“前缀”开头时，把这一段换成“镜像地址”，写得最长的优先，重定向的每一跳也会换。镜像取得的校验值只防传输损坏，不防镜像作恶。镜像地址用 https，内网镜像可以用 http。",
+            "fields": {
+                "from": "地址前缀",
+                "to": "镜像地址"
+            }
+        },
+        "autoCheck": {
+            "title": "自动检查插件更新",
+            "description": "应用开着时每天检查一次已装插件有没有新版本。关闭后只在点“检查更新”时联网。"
+        }
+    },
     "page": {
         "restartNote": "安装、卸载、升级、启用与禁用在下一次启动后生效。",
         "pendingNote": "有待生效的变化，重启 NeuroBook 后生效。",
@@ -14,16 +28,21 @@
         "retry": "重试"
     },
     "install": {
-        "pathLabel": "服务端上的插件文件夹",
-        "pathPlaceholder": "/home/me/plugins/hello",
-        "start": "安装…"
+        "start": "安装…",
+        "dialogTitle": "安装插件",
+        "sourceLabel": "插件来源",
+        "sourcePlaceholder": "acme/nbook-tts、/path/to/plugin 或 git+https://…#v1",
+        "hint": "支持文件夹、.nbook.zip、owner/repo、GitHub 地址、git+https://…#v1；也可以把文件夹或插件包拖进页面。",
+        "staging": "正在获取…",
+        "stagingStatus": "正在获取 {{source}}…",
+        "cancelStage": "取消获取"
     },
     "upload": {
-        "hint": "也可以把插件文件夹拖到这里，或选择文件夹。",
         "choose": "选择文件夹…",
         "overlay": "松开以安装插件",
         "progress": "正在上传 {{percent}}%",
         "source": "拖入的文件夹 {{name}}（{{files}} 个文件，{{size}}）",
+        "sourcePackage": "拖入的插件包 {{name}}（{{files}} 个文件）",
         "expired": "上传的文件夹已经失效，重新选择或拖入",
         "notFolder": "拖入一个插件文件夹",
         "archive": "先解压，再拖入解出的文件夹",
@@ -44,6 +63,7 @@
             "upload-busy": "同时在上传的文件夹太多，稍后再试",
             "upload-path-invalid": "文件夹里有不能上传的文件名",
             "upload-malformed": "上传的内容不完整，重试一次",
+            "package-invalid": "这个插件包不合格，没有安装",
             "upload-failed": "服务端没有收下这个文件夹",
             "unreachable": "读取或上传没有完成"
         }
@@ -57,10 +77,6 @@
         "builtin": "内置",
         "toggle": "启用 {{id}}",
         "uninstall": "卸载",
-        "uninstallNamed": "卸载 {{id}}",
-        "entryProblems_other": "{{count}} 个入口没有运行",
-        "rejectedProblems_other": "{{count}} 项贡献被拒",
-        "catalogProblems_other": "{{count}} 种语言的文字没有取到",
         "pending": {
             "install": "重启后安装",
             "uninstall": "重启后卸载",
@@ -74,7 +90,8 @@
             "entry-missing": "入口文件缺失",
             "unreadable": "安装目录读不了",
             "incompatible-engine": "不兼容",
-            "safe-mode": "安全模式未加载"
+            "safe-mode": "安全模式未加载",
+            "banned": "已被市场封禁"
         }
     },
     "problems": {
@@ -116,6 +133,10 @@
             "title": "降级插件",
             "confirm": "降级"
         },
+        "sameContent": {
+            "title": "更新插件的来源",
+            "confirm": "更新来源"
+        },
         "downgradeWarning": "降级后插件可能读到新版本已迁移过的数据。",
         "blockedTitle": "重启后这些插件的部分功能将不可用：",
         "blockedReasons": {
@@ -125,7 +146,7 @@
             "provider-blocked": "{{plugin}}（{{entries}}）：依赖的插件不可用"
         },
         "unchecked": "这些已安装插件的清单读不了，没有核对：{{plugins}}",
-        "trust": "插件完全受信任：安装后它可以访问全部作品、服务器与本机资源。只安装你信任的来源。"
+        "trust": "插件能访问你的全部作品和这台电脑。只安装你信任的来源。"
     },
     "uninstall": {
         "title": "卸载插件",
@@ -149,6 +170,236 @@
             "unknown": "有些工作没有取到"
         }
     },
+    "rail": {
+        "label": "插件",
+        "attention": "需处理",
+        "install": "安装插件…",
+        "installShort": "安装",
+        "check": "检查更新",
+        "checking": "正在检查…",
+        "updateAll": "全部更新",
+        "updatingAll": "正在更新…",
+        "checkedAt": "上次检查：{{time}}",
+        "neverChecked": "还没检查过",
+        "picker": "选择插件",
+        "market": "市场",
+        "marketTitle": "插件市场：浏览与安装"
+    },
+    "status": {
+        "problems_other": "{{count}} 个问题",
+        "updatable": "可更新到 {{version}}",
+        "pinned": "已固定",
+        "checkFailed": "检查失败",
+        "incompatible": "需新版 NeuroBook",
+        "incompatibleLine": "{{version}} 要求更新的 NeuroBook",
+        "disabled": "已禁用",
+        "banned": "已封禁",
+        "bannedBy": "已被 {{market}} 封禁",
+        "bannedWithReason": "已被 {{market}} 封禁：{{reason}}"
+    },
+    "detail": {
+        "moreLabel": "更多操作：{{id}}",
+        "pin": "固定在此版本",
+        "unpin": "取消固定",
+        "sectionPending": "待生效",
+        "sectionProblems": "问题",
+        "sectionUpdate": "更新",
+        "sectionSource": "来源",
+        "sectionContributes": "贡献",
+        "latest": "最新兼容版本",
+        "updateRun": "更新",
+        "updating": "正在更新…",
+        "checkFailedLabel": "检查失败",
+        "retry": "重试",
+        "compatLabel": "兼容状态",
+        "installedFrom": "安装来源",
+        "repository": "代码仓库",
+        "publisher": "发布者",
+        "pinLabel": "版本固定",
+        "pinnedState": "已固定在此版本，不检查更新",
+        "unpinnedState": "未固定，跟随兼容更新",
+        "localState": "本地来源，不参与检查更新",
+        "contributesLabel": "贡献摘要",
+        "sectionBanned": "封禁",
+        "banLoadState": "加载状态",
+        "banLoadStateRunning": "下次启动起不再加载，无法启用或更新。",
+        "banLoadStateNotLoaded": "本次启动没有加载这个插件；封禁解除或换到没被封禁的版本后，下次启动恢复。",
+        "banLoadStateUninstalling": "已标记卸载，将在重启后删除安装目录。",
+        "bannedToggle": "已被市场封禁，无法启用",
+        "bannedPin": "已被市场封禁，无法调整固定状态",
+        "pinStateBanned": "已封禁，不检查更新",
+        "pinStateBannedPinned": "已固定在此版本（已封禁）"
+    },
+    "origin": {
+        "github": "GitHub {{repo}}，Release {{tag}}",
+        "gitTag": "git {{url}}，标签 {{ref}}",
+        "gitCommit": "git {{url}}，提交 {{commit}}",
+        "market": "市场 {{market}}",
+        "folder": "文件夹 {{path}}",
+        "package": "插件包 {{path}}",
+        "droppedFolder": "拖入的文件夹",
+        "droppedPackage": "拖入的插件包"
+    },
+    "contrib": {
+        "serverCode": "服务端代码",
+        "browserCode": "浏览器代码",
+        "agentTools_other": "{{count}} 个 Agent 工具",
+        "views_other": "{{count}} 个视图",
+        "skills_other": "{{count}} 个 Skill",
+        "profiles_other": "{{count}} 个 Profile",
+        "none": "仅声明配置"
+    },
+    "confirm": {
+        "publisher": "发布者 {{publisher}}",
+        "originLabel": "来源",
+        "repositoryLabel": "代码仓库",
+        "contributesLabel": "贡献",
+        "sameContent": "暂存内容与已安装目录完全相同，确认后只更新来源记录与固定状态，不复制文件。",
+        "warningsLabel": "需要注意的变化",
+        "originChanged": "来源变了：{{from}} → {{to}}",
+        "modified": "安装目录里的文件与安装时不同，继续安装会覆盖本地改动。",
+        "repositoryChanged": "代码仓库地址与已安装版本不同。",
+        "repositoryChangedFrom": "代码仓库地址变了：{{from}} → {{to}}",
+        "repositoryRemoved": "代码仓库地址变了：{{from}} → 新版本没有写地址",
+        "addedServer": "新版本新增了服务端代码。",
+        "addedTools_other": "新版本新增了 {{count}} 个 Agent 工具。",
+        "marketPublisher": "市场写的发布者：{{publisher}}"
+    },
+    "updateAll": {
+        "pauseRest": "升级后继续更新其余 {{count}} 个；取消则停止",
+        "pauseDoneRest": "已自动更新 {{done}} 个；升级后继续更新其余 {{count}} 个",
+        "pauseDoneOnly": "已自动更新 {{done}} 个；此插件需确认后升级",
+        "pauseNone": "此插件有需要留意的变化，确认后升级"
+    },
+    "note": {
+        "checked": "检查完成，{{count}} 个可更新",
+        "checkedNone": "检查完成，都是最新兼容版本",
+        "updateAllDone": "已完成全部更新（共 {{count}} 个）",
+        "updateAllStopped": "已停止全部更新，其余 {{count}} 个保持原版本",
+        "updateAllStoppedNone": "已停止全部更新",
+        "pinned": "已将 {{name}} 固定在 {{version}}",
+        "unpinned": "已取消固定 {{name}}",
+        "sameContent": "已更新 {{name}} 的来源记录",
+        "upToDate": "{{name}} 已是最新兼容版本"
+    },
+    "stageErrors": {
+        "source-invalid": "来源写法认不出，或地址不被允许",
+        "source-not-found": "找不到这个仓库、Release、标签或包说明",
+        "source-unreachable": "连不上来源：检查网络与代理，或配置下载镜像",
+        "rate-limited": "来源限流了请求，稍后再试",
+        "no-compatible-version": "没有当前 NeuroBook 能用的版本",
+        "checksum-mismatch": "下载的包与校验值不符，重试一次",
+        "git-unavailable": "本机没有 git",
+        "git-failed": "git 没有取到内容",
+        "source-not-built": "所选版本里没有构建好的插件",
+        "market-unreachable": "取不到市场的索引：检查地址、网络或镜像",
+        "index-invalid": "市场的索引不合格，请联系市场维护者",
+        "market-missing": "插件的来源市场已被移除：重新添加市场，或改从别的来源安装",
+        "source-ambiguous": "几个第三方市场都有这个插件：写成 <市场>:<插件 id>",
+        "markets-file-failed": "市场源文件读不懂或写不进",
+        "market-exists": "这个市场已经添加过了",
+        "market-official": "官方市场不能移除，可以停用",
+        "rateLimitedUntil": "来源限流了请求，{{time}} 后可再试"
+    },
+    "updateErrors": {
+        "unknown": "检查更新没有成功（{{code}}）"
+    },
+    "market": {
+        "warning": "第三方市场里的插件没有经过 NeuroBook 审核，插件能访问你的全部作品和这台电脑。只添加你信任的市场。",
+        "title": "市场",
+        "summaryMarkets_other": "{{count}} 个可用市场",
+        "summaryPlugins_other": "{{count}} 个插件",
+        "officialName": "官方市场",
+        "originThirdParty": "第三方市场 · {{name}}",
+        "busy": {
+            "refreshing": "正在刷新市场，完成后可操作",
+            "writing": "市场正在保存改动，完成后可操作",
+            "working": "插件页正在处理别的操作，完成后可操作"
+        },
+        "loading": "正在读取市场…",
+        "sources": {
+            "title": "市场源",
+            "add": "添加市场…",
+            "official": "官方",
+            "thirdParty": "第三方",
+            "pluginCount_other": "{{count}} 个插件",
+            "noCount": "—",
+            "refresh": "刷新",
+            "refreshLabel": "刷新 {{name}}",
+            "refreshUnavailable": "官方市场尚未开放，暂不可刷新",
+            "refreshDisabled": "市场已停用，启用后可刷新",
+            "disable": "停用",
+            "enable": "启用",
+            "disableLabel": "停用 {{name}}",
+            "enableLabel": "启用 {{name}}",
+            "remove": "移除",
+            "removeLabel": "移除 {{name}}",
+            "problemsTip_other": "最近一次刷新跳过了 {{count}} 个不合格的条目"
+        },
+        "state": {
+            "unavailable": "尚未开放",
+            "unavailableTitle": "官方市场尚未开放，上线后自动可用",
+            "unavailableDisabled": "已停用（尚未开放）",
+            "disabled": "已停用",
+            "disabledTitle": "已停用；最后一份缓存里的封禁照常生效",
+            "justNow": "刚刚更新",
+            "fresh": "更新于 {{time}}",
+            "stale": "刷新失败：{{reason}}，用的是 {{time}} 的副本",
+            "failed": "刷新失败",
+            "failedReason": "刷新失败：{{reason}}",
+            "neverFetched": "从未刷新成功过"
+        },
+        "removeDialog": {
+            "title": "移除市场",
+            "body": "移除“{{name}}”？从它装的插件保留，但不再检查更新；这个市场的封禁不再生效。",
+            "confirm": "移除市场"
+        },
+        "addDialog": {
+            "title": "添加第三方市场",
+            "field": "市场索引地址",
+            "placeholder": "https://example.com/nbook-marketplace.json 或 shufang/plugins",
+            "fetching": "正在获取并校验市场索引…",
+            "confirm": "添加市场",
+            "confirming": "正在获取…"
+        },
+        "browse": {
+            "title": "浏览",
+            "count_other": "共 {{count}} 个插件",
+            "searchPlaceholder": "按名称、id、关键词或说明搜索",
+            "searchLabel": "搜索市场里的插件",
+            "scopeLabel": "市场范围",
+            "scopeAll": "全部市场",
+            "truncated": "只显示前 {{shown}} 项，共 {{total}} 项：输入更多关键词缩小范围。"
+        },
+        "result": {
+            "publisher": "发布者 {{publisher}}",
+            "incompatibleLine": "{{version}} 要求 NeuroBook {{range}}",
+            "install": "安装",
+            "installLabel": "安装 {{name}}（{{market}}）",
+            "update": "更新到 {{version}}",
+            "updateLabel": "更新 {{name}} 到 {{version}}（{{market}}）",
+            "cancelLabel": "取消获取 {{name}}（{{market}}）",
+            "installed": "已安装",
+            "installedElsewhere": "已安装的是来自别处的同名插件",
+            "needsNewApp": "要求更新的 NeuroBook"
+        },
+        "empty": {
+            "noSource": "没有可用的市场源",
+            "noSourceOfficialClosed": "官方市场尚未开放，添加一个第三方市场即可浏览插件。",
+            "noSourceOther": "没有一个市场取到过索引：先刷新，或添加一个市场。",
+            "noMatch": "没有匹配的插件",
+            "noMatchBody": "没有找到与“{{query}}”相符的条目。",
+            "clear": "清除搜索",
+            "noPlugins": "这些市场里还没有插件",
+            "failed": "搜索没有成功"
+        }
+    },
+    "banNotice": {
+        "message": "{{plugin}} 已被 {{market}} 封禁：{{reason}}。下次启动起不再加载。",
+        "messageOfficial": "{{plugin}} 已被官方市场封禁：{{reason}}。下次启动起不再加载。",
+        "restart": "立即重启",
+        "openPage": "去插件页"
+    },
     "errors": {
         "manifest-invalid": "插件的清单无效",
         "catalog-invalid": "插件的消息目录无效",
@@ -160,7 +411,9 @@
         "copy-failed": "复制插件文件失败",
         "not-installed": "这个插件已经不在了",
         "builtin-fixed": "内置插件不能这样操作",
-        "registry-failed": "读写插件登记表失败"
+        "registry-failed": "读写插件登记表失败",
+        "package-invalid": "插件包不合格",
+        "plugin-banned": "这个版本已被市场封禁，不能安装"
     },
     "builtin": {
         "nbook-agent": {

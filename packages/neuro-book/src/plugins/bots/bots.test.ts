@@ -530,7 +530,7 @@ describe("bot 与主对话", () => {
         };
 
         const migrated = await migrateStateRoot({stateRoot: state, version: "9.9.9", report: () => undefined});
-        expect(migrated).toMatchObject({ok: true, applied: ["0001-bots-out-of-user"]});
+        expect(migrated).toMatchObject({ok: true, applied: expect.arrayContaining(["0001-bots-out-of-user"])});
 
         const http = httpRoutes();
         const {w, client, bots} = await open(path, undefined, {plugins: [http.plugin]});
@@ -568,7 +568,7 @@ describe("bot 与主对话", () => {
             const tombstones = [...new Set([...fixture.keys()].filter((name) => name.startsWith(".removed-")).map((name) => name.split("/")[0]!))];
             const text = (name: string): string => fixture.get(name)?.toString("utf8") ?? "";
 
-            expect(await migrateStateRoot({stateRoot: state, version: "9.9.9", report: () => undefined})).toMatchObject({ok: true, applied: ["0001-bots-out-of-user"]});
+            expect(await migrateStateRoot({stateRoot: state, version: "9.9.9", report: () => undefined})).toMatchObject({ok: true, applied: expect.arrayContaining(["0001-bots-out-of-user"])});
             const http = httpRoutes();
             const {w, client, bots} = await open(path, undefined, {plugins: [http.plugin]});
             await waitUntil("记录补上", async () => ok(await client.list({})).length === 1);

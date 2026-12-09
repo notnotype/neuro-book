@@ -374,9 +374,14 @@ test("clock、notes、counter、menu、file-menu 外置：产品服务端装载�
         await openSettings(page, bookUrl(server.url));
         await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
         for (const id of ["example.clock", "example.notes", "example.counter", "example.menu", "example.file-menu", "example.snippets"]) {
-            await expect(page.locator(`[data-plugin-row="${id}"]`)).toBeVisible();
+            // 两栏版：条目在左栏，“部分功能暂不可用”这类标记在选中后的右栏详情里，逐个选中核对。
+            const item = page.locator(`[data-plugin-group="third-party"] [data-plugin-row="${id}"]`);
+            await expect(item).toBeVisible();
+            await item.click();
+            const detail = page.locator(`[data-plugin-detail="${id}"]`);
+            await expect(detail).toBeVisible();
+            await expect(detail.locator("[data-plugin-not-loaded]")).toHaveCount(0);
         }
-        await expect(page.locator("[data-plugin-not-loaded]")).toHaveCount(0);
         // 启动即激活的入口：内核在激活成功、交出产出之后记 `published`，装载不到代码或产出不对都不会有这一条。menu 收到
         // file-menu 的菜单项时记一条自己的诊断，说明两边的代码都装上、贡献交到了接收者手里。其余入口按需激活（项目入口在
         // 第一次远程调用时），这里只核对没有激活失败。
