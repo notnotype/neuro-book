@@ -16,6 +16,7 @@ import NovelsReaderChrome from "./reader/NovelsReaderChrome.vue";
 import NovelsReaderListenBar from "./reader/NovelsReaderListenBar.vue";
 import NovelsReaderProgress from "./reader/NovelsReaderProgress.vue";
 import NovelsReaderSettings from "./reader/NovelsReaderSettings.vue";
+import type {QuoteStyle} from "./reader/NovelsReaderBlockHtml.vue";
 import NovelsReaderStage, {type ReaderPageChangePayload, type ReaderProgressPayload} from "./reader/NovelsReaderStage.vue";
 import NovelsReaderToc from "./reader/NovelsReaderToc.vue";
 import {
@@ -47,6 +48,8 @@ import {
     cloneParagraphComments,
     DEMO_LISTEN_STATUS,
     getSampleChapter,
+    getQuoteShowcaseChapter,
+    QUOTE_SHOWCASE_CHAPTER_ID,
     getSampleWork,
     SAMPLE_READER_USER,
 } from "./reader/samples";
@@ -72,6 +75,8 @@ const props = withDefaults(
         readonly initialReturnAnchor?: boolean;
         readonly initialZonePreset?: GestureZonePresetId;
         readonly initialLatencyMs?: ReadingLatencyMs;
+        /** 仅原型阶段切换引用与标注样式方向，实现时移除。 */
+        readonly initialQuoteStyle?: QuoteStyle;
     }>(),
     {
         initialWorkId: "qingdeng-lu",
@@ -92,6 +97,7 @@ const props = withDefaults(
         initialReturnAnchor: false,
         initialZonePreset: "balanced",
         initialLatencyMs: 0,
+        initialQuoteStyle: "a",
     },
 );
 
@@ -120,6 +126,7 @@ const commentsDisabled = ref<boolean>(props.initialCommentsDisabled);
 const oversizedBlock = ref<boolean>(props.initialOversizedBlock);
 const latencyMs = ref<ReadingLatencyMs>(props.initialLatencyMs);
 const chapterTransitionKey = ref(0);
+const quoteStyle = ref<QuoteStyle>(props.initialQuoteStyle);
 
 const zonePreset = ref<GestureZonePresetId>(props.initialZonePreset);
 const swipeEnabled = ref<boolean>(DEFAULT_GESTURE_CONFIG.swipeEnabled);
@@ -179,7 +186,11 @@ const topBarVisible = computed(() => barsOpen.value);
 const bottomBarVisible = computed(() => isMobile.value && barsOpen.value);
 const commentsDrawerOpen = computed(() => drawer.value === "paragraph" || drawer.value === "chapter");
 
-const currentSample = computed(() => getSampleChapter(work.value, chapterId.value, {includeOversizedBlock: oversizedBlock.value}));
+const currentSample = computed(() =>
+    chapterId.value === QUOTE_SHOWCASE_CHAPTER_ID
+        ? getQuoteShowcaseChapter(work.value, {includeOversizedBlock: oversizedBlock.value})
+        : getSampleChapter(work.value, chapterId.value, {includeOversizedBlock: oversizedBlock.value}),
+);
 const currentChapterMeta = computed(() => currentSample.value?.meta ?? null);
 const currentSource = computed<ReaderSource>(() => {
     if (unsupportedSource.value) {
@@ -665,6 +676,7 @@ defineExpose({
     lastChapterId,
     latencyMs,
     prefs,
+    quoteStyle,
     navigateToChapter,
     updatePrefs,
 });
@@ -688,6 +700,7 @@ defineExpose({
         :data-font-size="prefs.fontSize"
         :data-measure="prefs.measure"
         :data-show-para-comments="String(prefs.showParagraphComments)"
+        :data-quote-style="quoteStyle"
     >
         <!-- 悬浮工具栏（桌面顶栏 / 手机上下双栏） -->
         <NovelsReaderChrome
@@ -804,6 +817,7 @@ defineExpose({
             :chapter-comment-count="activeChapterThreads.length"
             :gesture-config="gestureConfig"
             :initial-block-index="initialBlockIndex"
+            :quote-style="quoteStyle"
             @tap="handleStageTap"
             @scroll-start="handleStageScrollStart"
             @page-change="handlePageChange"

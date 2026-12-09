@@ -12,12 +12,18 @@ import {computed, ref, useTemplateRef, watch} from "vue";
 import {LabFixtureControls, useLabSubject, type LabFixtureProps} from "../../scene-kit";
 import NovelsReaderApp from "./NovelsReaderApp.vue";
 import type {ReaderRole} from "./model";
+import type {QuoteStyle} from "./reader/NovelsReaderBlockHtml.vue";
 import {GESTURE_ZONE_PRESETS, type GestureZonePresetId, type ListenBarMode} from "./reader/reader-core";
 
 const props = defineProps<LabFixtureProps>();
 const subject = useLabSubject<typeof NovelsReaderApp>(() => props.input, []);
 const appRef = useTemplateRef<InstanceType<typeof NovelsReaderApp>>("appRef");
 const resetKey = ref(0);
+
+const quoteStyleOptions: SegmentedControlOption[] = [
+    {value: "a", label: "引用 A · 版刻"},
+    {value: "b", label: "引用 B · 夹页"},
+];
 
 const listenOptions: SegmentedControlOption[] = [
     {value: "reserved", label: "听书: 预留"},
@@ -43,6 +49,7 @@ const chapterBoundaryOptions = computed<SegmentedControlOption[]>(() => [
     {value: appRef.value?.firstChapterId ?? "ch-01", label: "首章"},
     {value: "ch-38", label: "第 38 章"},
     {value: appRef.value?.lastChapterId ?? "ch-60", label: "末章"},
+    {value: "ch-quote-showcase", label: "引文展章"},
 ]);
 
 const sourceOptions: SegmentedControlOption[] = [
@@ -56,6 +63,13 @@ const activeSourceMode = computed(() => {
     if (appRef.value?.oversizedBlock) return "oversized";
     return "normal";
 });
+
+function updateQuoteStyle(v: SegmentedControlValue): void {
+    if (!appRef.value) return;
+    if (v === "a" || v === "b") {
+        appRef.value.quoteStyle = v satisfies QuoteStyle;
+    }
+}
 
 function updateListen(v: SegmentedControlValue): void {
     if (!appRef.value) return;
@@ -122,6 +136,14 @@ watch(
     </div>
     <LabFixtureControls>
         <div class="nr2-ctrl-row">
+            <SegmentedControl
+                :model-value="appRef?.quoteStyle ?? 'a'"
+                :options="quoteStyleOptions"
+                size="xs"
+                aria-label="引用与标注样式"
+                data-lab-ctrl="quote-style"
+                @update:model-value="updateQuoteStyle"
+            />
             <SegmentedControl
                 :model-value="appRef?.listenMode ?? 'reserved'"
                 :options="listenOptions"
