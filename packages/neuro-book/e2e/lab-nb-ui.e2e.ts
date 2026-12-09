@@ -691,3 +691,31 @@ test("字段的小号标签与标签在左：小号标签 12px、离控件 4px�
     expect(inline.label.y).toBeGreaterThanOrEqual(inline.input.y);
     expect(inline.label.bottom).toBeLessThanOrEqual(inline.input.bottom);
 });
+
+test("编辑器型窗口（flush）：属性带贴满窗宽；标题与页脚按钮离窗边的距离与普通窗口相同；保存禁用时取消照常（nb-ui 的 ModalDialog.md）", async ({page}) => {
+    await page.setViewportSize({width: 1600, height: 1000});
+    const dialog = page.getByRole("dialog");
+    // 量相对窗口的位置：两个场景里窗口摆的地方可能不同。
+    const offsets = async () => {
+        const [box, title, last] = await Promise.all([rectOf(dialog), rectOf(dialog.locator(".nb-ui-dialog-title").first()), rectOf(dialog.locator("footer button").last())]);
+        return {titleLeft: Math.round(title.x - box.x), titleTop: Math.round(title.y - box.y), buttonRight: Math.round(box.right - last.right), buttonBottom: Math.round(box.bottom - last.bottom)};
+    };
+
+    await openScene(page, "c=FloatingWindow&s=default");
+    const plain = await offsets();
+
+    await openScene(page, "c=FloatingWindow&s=flush");
+    // 贴满的是窗口边框以内：和内沿比。
+    const inner = await dialog.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return {left: box.x + element.clientLeft, right: box.x + element.clientLeft + element.clientWidth};
+    });
+    const band = await rectOf(dialog.locator("[data-lab-flush-band]"));
+    expect(band.x).toBeCloseTo(inner.left, 0);
+    expect(band.right).toBeCloseTo(inner.right, 0);
+    expect(await offsets()).toEqual(plain);
+
+    await expect(dialog.getByRole("button", {name: "保存"})).toBeDisabled();
+    await dialog.getByRole("button", {name: "取消"}).click();
+    await expect(dialog).toHaveCount(0);
+});

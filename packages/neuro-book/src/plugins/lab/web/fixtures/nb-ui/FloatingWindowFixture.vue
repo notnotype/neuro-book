@@ -10,12 +10,18 @@ const props = defineProps<LabFixtureProps>();
 const subject = useLabSubject<typeof FloatingWindow>(() => props.input, ["confirm", "request-close", "closed"]);
 /** 没有标题栏的窗口：正文自己画标题行、标成拖动区域，右端给角上的关闭按钮让位（FloatingWindow.md 的“布局”）。 */
 const headerless = (): boolean => props.scene === "headerless";
+/** flush 的窗口：正文贴满窗宽，属性带铺底色贴到两边，下面的内容自己留内边距（ModalDialog.md 的“布局”）。 */
+const flush = (): boolean => props.scene === "flush";
 </script>
 
 <template>
     <FloatingWindow v-bind="subject.bindings.value">
         <template v-if="subject.slots.value.default" #default>
-            <div class="space-y-3 text-sm">
+            <div v-if="flush()" class="text-sm">
+                <div class="border-y-[length:var(--border-w)] border-[var(--divider)] bg-[color-mix(in_srgb,var(--text-main)_4%,transparent)] px-[var(--panel-p)] py-3" data-lab-flush-band>视角：星瑕家里　确定度：设想</div>
+                <p class="px-[var(--panel-p)] pt-3">属性带贴满窗宽；下面各分区自己留内边距。</p>
+            </div>
+            <div v-else class="space-y-3 text-sm">
                 <div v-if="headerless()" class="flex items-center gap-2 font-semibold" :style="{paddingRight: 'calc(var(--nb-dialog-close-room) - var(--panel-p))'}" data-dialog-drag>
                     <span class="i-lucide-images"></span>
                     <span>素材</span>

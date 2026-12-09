@@ -14,6 +14,8 @@
 - 默认页脚的确认按钮只在宿主给了 `confirmText` 时画；`footer` 插槽、取消按钮与确认按钮都没有时不画页脚。
 - 二级的面由宿主传 `nested`（宿主从 `useOverlayLayer` 拿到）。外框自己不读嵌套层数的注入：它读到的是宿主刚提供的值，每一层都会判成二级。
 - 窗口的缩放手柄从 `edges` 插槽放进来；`window` 为真时标题栏标为拖动区域、外框带窗口的圆角。
+- `flush` 时宿主把面板上的留白换成零（`dialog-frame.ts` 的 `dialogSurfaceStyle`），外框把留白挪到标题栏与页脚上，正文不再留给光环的那一圈。
+- `confirmDisabled` 只禁用默认页脚的确认按钮。
 
 ## 合同
 
@@ -32,7 +34,7 @@
 
 `defineExpose({panel})`：外框元素，宿主用它做初始焦点、窗口拖动与“遮罩下是不是最上层”的判断。
 
-插槽：`default`（正文）、`header`、`header-extra`、`status`、`footer`（参数 `{confirm, cancel}`）、`edges`。
+插槽：`default`（正文）、`header`、`header-extra`、`status`、`footer`（参数 `{confirm, cancel, fillsRow}`）、`edges`。
 
 ## 隐藏通道理由
 
