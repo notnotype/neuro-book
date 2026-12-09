@@ -132,6 +132,9 @@ test("阅读器与写作工作台没有站点顶栏；从阅读器后退，顶�
     await page.getByRole("link", {name: /第二章 渡口/u}).first().click();
     await arrived(page, ".nr-root");
     await expect(page.locator(`${TOP_BAR}, [data-novels-session-rail]`)).toHaveCount(0);
+    // 没有站点版式的页自己给出主内容地标。
+    await expect(page.getByRole("main")).toHaveCount(1);
+    await expect(page.getByRole("main")).toContainText("城里没有钟");
 
     await page.goBack();
     await arrived(page, ".nd-main");
@@ -141,6 +144,12 @@ test("阅读器与写作工作台没有站点顶栏；从阅读器后退，顶�
     await page.goto("/studio/works/w_1");
     await arrived(page, "[data-studio-work-page]");
     await expect(page.locator(TOP_BAR)).toHaveCount(0);
+    await expect(page.getByRole("main")).toHaveCount(1);
+    await expect(page.getByRole("main").getByRole("textbox", {name: "章节正文"})).toBeVisible();
+    for (const view of ["目录总表", "作品设置"]) {
+        await page.getByRole("tab", {name: new RegExp(view, "u")}).click();
+        await expect(page.getByRole("main")).toHaveCount(1);
+    }
     const header = page.locator(".ns-topbar");
     await expect(header.locator("[data-nb-site-avatar-menu]")).toBeVisible();
     await header.getByRole("link", {name: "创作中心"}).click();

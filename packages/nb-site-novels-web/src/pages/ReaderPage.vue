@@ -974,7 +974,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div
+    <main
         ref="rootEl"
         class="nr-root"
         :class="{
@@ -1807,7 +1807,7 @@ onBeforeUnmount(() => {
                 <IconButton icon-class="i-lucide-x" size="sm" aria-label="取消选中" title="取消选中" @click="mobileEmptyParagraphKey = null" />
             </div>
         </div>
-    </div>
+    </main>
 </template>
 
 <style scoped>

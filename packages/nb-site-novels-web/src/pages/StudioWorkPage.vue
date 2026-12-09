@@ -1221,20 +1221,20 @@ onBeforeUnmount(() => {
         </header>
 
         <!-- 加载 / 错误态 -->
-        <div v-if="loading" class="ns-center-state">
+        <main v-if="loading" class="ns-center-state">
             <span class="ns-muted">{{ t("common.loading") }}</span>
-        </div>
+        </main>
 
-        <div v-else-if="errorMsg || !work" class="ns-center-state">
+        <main v-else-if="errorMsg || !work" class="ns-center-state">
             <EmptyState icon-class="i-lucide-alert-circle" :title="errorMsg || t('errors.not_found')">
                 <template #action>
                     <Button variant="primary" size="sm" @click="router.push('/studio')">返回创作台</Button>
                 </template>
             </EmptyState>
-        </div>
+        </main>
 
         <!-- ==================== 视图 1：写作工作台（280px 左树 + 暖纸宋体稿面） ==================== -->
-        <div
+        <main
             v-else-if="activeTab === 'write'"
             class="ns-workbench"
             :class="{'is-tree-collapsed': treeCollapsed}"
@@ -1526,7 +1526,7 @@ onBeforeUnmount(() => {
                     </article>
                 </div>
             </section>
-        </div>
+        </main>
 
         <!-- ==================== 视图 2：目录总表（960px 封顶 + 常驻 40px 状态轨） ==================== -->
         <main v-else-if="activeTab === 'toc'" class="ns-center-scroll">
