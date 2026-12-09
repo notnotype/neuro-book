@@ -85,6 +85,8 @@ updated: 2026-12-08
 - 写真实插件缺的接口（t05 计划第 0 节第 3 条）：浏览器端读当前章节或选区、插件经网络出口发请求、凭据存储。`nbook-tts` 示例等这三项。
 - 作者测试替身：SDK 的 `/testing` 子路径（t05 计划第 0 节第 7 条），另做 API 设计。
 - Agent 搜索市场与提议安装、单个 Skill 上架（t04 计划第 6 节）。
+- git 来源两条行为没有测试：没有凭据时 `git-failed`、不弹窗；不拉子模块（`--no-recurse-submodules`）。代码与 plugin-sources 输出 8 都有，`git.test.ts` 没有用例；可用 `file://` 子仓库与本机返回 401 的 http 服务经镜像构造。
+- 真实 GitHub 仓库与真实镜像的手动安装（plugin-sources 的 Smoke）等 t05 S4 发公开示例的 Release 后做。
 - 市场撤销封禁并刷新后，到重启之前左栏与详情仍标“被封禁”（与 plugin-marketplace 输出 10“下一次启动就恢复”一致），界面上没有“重启后恢复”的提示；t04 e2e 发现，要不要加以后定。
 
 ## 前置

@@ -46,6 +46,12 @@ updated: 2026-12-08
   - 代码缺陷 1 条（整份缓存不是合法 JSON 时没记诊断），修在 `9f9a6afdd`；
   - 缺的 7 处测试补在 `d3395b7b4`，按样式类取元素的两条改成按可见文字断言（`afffc918e`）。
 
+- 2026-12-09 开发者同意，t04 分支（含 t03）合入 master（`5db516795`）。
+  - 合入后验证：类型检查通过；插件平台、插件管理、命令行、状态迁移与架构测试 679 条全过；
+  - `release:smoke` 全过，含 `nbook plugin install` 后重启、`nbooke create`；
+  - Spec 晋升：plugin-sources、plugin-marketplace 改为 implemented，cli 的输出 16、17 等去掉 planned，state-migrations 补 0002 的证据（`960768663`）；
+  - worktree 与分支已清理。
+
 ## 下一步
 
-t03 的切片 1 到 4、6 合入后，按 [plan.md](plan.md) 第 5 节开工。
+完成。遗留见 Work README 的“后续”。
