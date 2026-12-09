@@ -291,6 +291,25 @@ test("顶栏在各宽度下控件不重叠、不出屏，长昵称也一样；�
     }
 });
 
+test("匿名、账号服务不可达与待确认条款的顶栏：320 像素起不重叠、不出屏，宽版式的搜索框够打字", async ({page, fake}) => {
+    // 每种会话各有一个只在它下面出现的东西，等到它说明会话状态已经落定。
+    const sessions = [["anonymous", "[data-novels-login]"], ["unavailable", "[data-novels-session-rail]"], ["consent_required", "[data-novels-logout]"]] as const;
+    for (const [session, settled] of sessions) {
+        fake.session = session;
+        await page.setViewportSize({width: 1280, height: 800});
+        await page.goto("/");
+        await arrived(page, "[data-library-grid]");
+        await expect(page.locator(settled)).toBeVisible();
+        for (const width of [320, 360, 390, 720, 721, 760, 900, 960, 961, 1280]) {
+            await page.setViewportSize({width, height: 800});
+            await expect.poll(() => crowded(page, TOP_BAR), {message: `${session} ${width}`}).toEqual([]);
+            if (width <= 720) continue;
+            const input = await page.locator("[data-novels-search] input").boundingBox();
+            expect(input!.width, `${session} ${width} 搜索框宽度`).toBeGreaterThanOrEqual(140);
+        }
+    }
+});
+
 test.describe("390 像素", () => {
     test.use({viewport: {width: 390, height: 780}});
 

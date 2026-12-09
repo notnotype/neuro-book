@@ -96,7 +96,7 @@ function goLogin(): void {
                     @click="ctx.theme.cycleAppearance()"
                 />
                 <template v-if="ctx.sessionState.value === 'consent_required'">
-                    <a v-if="ctx.meta.value" :href="ctx.meta.value.accountUrl" class="novels-header__consent novels-header__wide" rel="noopener">
+                    <a v-if="ctx.meta.value" :href="ctx.meta.value.accountUrl" class="novels-header__consent" rel="noopener">
                         {{ t("session.consentAction") }}
                     </a>
                     <Button variant="ghost" data-novels-logout @click="logout">{{ t("brand.logout") }}</Button>
@@ -158,11 +158,30 @@ function goLogin(): void {
     white-space: nowrap;
 }
 
+/* 条款链接很长，比手机宽早一档收起，免得把搜索框挤没；状态行里有同一个链接。 */
+@media (max-width: 960px) {
+    .novels-header__consent {
+        display: none;
+    }
+}
+
 /* 手机宽只留品牌、搜索与账号：写作入口收进账号菜单的“创作中心”，条款与封禁的说明在状态行里。 */
 @media (max-width: 720px) {
     .novels-header__write,
     .novels-header__wide {
         display: none;
+    }
+}
+
+/* 最窄的手机放不下整个品牌与三个按钮：品牌去掉“小说”后缀、按钮间距收紧，免得品牌压住搜索图标。 */
+@media (max-width: 380px) {
+    .novels-header__brand :deep(.nb-site-lockup__slash),
+    .novels-header__brand :deep(.nb-site-lockup__suffix) {
+        display: none;
+    }
+
+    .novels-header :deep(.nb-site-top-bar__actions) {
+        gap: var(--space-1);
     }
 }
 </style>
