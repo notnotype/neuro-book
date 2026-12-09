@@ -13,7 +13,7 @@ import {mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {expect, test} from "@playwright/test";
-import type {Page} from "@playwright/test";
+import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {authorDirectory, cliOf} from "../plugin-sdk/testing/author";
@@ -108,7 +108,14 @@ async function runCommand(page: Page, text: string): Promise<void> {
     await page.keyboard.press("Enter");
 }
 
-const pluginRow = (page: Page) => page.locator(`[data-plugin-row="${PLUGIN}"]`);
+/** 两栏版插件页：点左栏条目选中（按“第三方”组取，同一个插件有问题时还会在“需处理”里再出现一次），开关、待生效、卸载在右栏详情里。 */
+const railItem = (page: Page) => page.locator(`[data-plugin-group="third-party"] [data-plugin-row="${PLUGIN}"]`);
+async function openPlugin(page: Page): Promise<Locator> {
+    await railItem(page).click();
+    const detail = page.locator(`[data-plugin-detail="${PLUGIN}"]`);
+    await expect(detail).toBeVisible();
+    return detail;
+}
 
 test("仓库外 create、build 的插件：安装、重启后视图显示设置里的问候语，命令让计数加一，改设置后视图跟着变；禁用、卸载各在重启后生效", async ({page}) => {
     // 四次重启服务端。
@@ -116,10 +123,13 @@ test("仓库外 create、build 的插件：安装、重启后视图显示设置�
     await restart(page);
     await openWorkbench(page);
     await openSettings(page, "nbook.plugins.installed");
-    await page.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(join(author, "dist"));
-    await page.locator("[data-plugin-install]").click();
+    await page.locator("[data-plugins-install-open]").click();
+    const installDialog = page.locator("[data-plugin-install-dialog]");
+    await installDialog.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(join(author, "dist"));
+    await installDialog.locator("[data-plugin-install]").click();
+    await expect(installDialog).toHaveCount(0);
     await page.getByRole("dialog", {name: "安装插件"}).getByRole("button", {name: "安装"}).click();
-    await expect(pluginRow(page).locator("[data-plugin-pending='install']")).toBeVisible();
+    await expect((await openPlugin(page)).locator("[data-plugin-pending='install']")).toBeVisible();
 
     await restart(page);
     await openWorkbench(page);
@@ -141,24 +151,28 @@ test("仓库外 create、build 的插件：安装、重启后视图显示设置�
 
     // 禁用：先显示“重启后禁用”，重启后视图的容器不再出现，插件行还在。
     await openSettings(page, "nbook.plugins.installed");
-    await pluginRow(page).locator("[data-plugin-toggle]").click();
-    await expect(pluginRow(page).locator("[data-plugin-pending='disable']")).toBeVisible();
+    const enabled = await openPlugin(page);
+    await enabled.locator("[data-plugin-toggle]").click();
+    await expect(enabled.locator("[data-plugin-pending='disable']")).toBeVisible();
     await restart(page);
     await openWorkbench(page);
     // 先有一条肯定的判据：活动栏已经画出内置容器“项目”的入口，模板视图的容器才算真的没有。
     await expect(page.locator("[data-tool-entry='nbook.workbench.project']")).toBeVisible();
     await expect(page.locator(`[data-tool-entry='${VIEW}']`)).toHaveCount(0);
     await openSettings(page, "nbook.plugins.installed");
-    await expect(pluginRow(page)).toBeVisible();
-    await expect(pluginRow(page).locator("[data-plugin-pending]")).toHaveCount(0);
+    await expect(railItem(page)).toBeVisible();
+    const disabled = await openPlugin(page);
+    await expect(disabled.locator("[data-plugin-pending]")).toHaveCount(0);
 
-    // 卸载：重启后插件页不再列出它。
-    await pluginRow(page).locator("[data-plugin-uninstall]").click();
-    await page.getByRole("dialog", {name: "卸载插件"}).getByRole("button", {name: "卸载"}).click();
-    await expect(pluginRow(page).locator("[data-plugin-pending='uninstall']")).toBeVisible();
+    // 卸载（详情的更多菜单里）：重启后插件页不再列出它。
+    await disabled.locator("[data-plugin-more]").click();
+    await page.locator("[data-plugin-uninstall]").click();
+    await page.locator("[data-plugin-uninstall-confirm]").click();
+    // 卸载后选中别的条目；再点回它，待生效写“卸载”。
+    await expect((await openPlugin(page)).locator("[data-plugin-pending='uninstall']")).toBeVisible();
     await restart(page);
     await openWorkbench(page);
     await openSettings(page, "nbook.plugins.installed");
-    await expect(page.locator("[data-plugin-row='nbook.settings']")).toBeVisible();
-    await expect(pluginRow(page)).toHaveCount(0);
+    await expect(page.locator("[data-plugin-group='builtin'] [data-plugin-row='nbook.settings']")).toBeVisible();
+    await expect(page.locator(`[data-plugin-row="${PLUGIN}"]`)).toHaveCount(0);
 });

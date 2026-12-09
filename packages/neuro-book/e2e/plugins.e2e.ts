@@ -10,7 +10,7 @@ import {mkdir, readdir, readFile, rm, stat, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {expect, test} from "@playwright/test";
-import type {Page} from "@playwright/test";
+import type {Locator, Page} from "@playwright/test";
 import {parse as parseJsonc} from "jsonc-parser";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
@@ -64,7 +64,35 @@ async function openSettings(page: Page, section: string): Promise<void> {
     await page.locator(`[data-settings-nav="${section}"]`).click();
 }
 
-const pluginRow = (page: Page, id: string) => page.locator(`[data-plugin-row="${id}"]`);
+/**
+ * 两栏版插件页（t03 计划第 8 节“两栏版插件页的 data-* 与可观察状态”）：左栏是条目，开关、卸载、待生效、问题这些在选中后的右栏详情里。
+ * 同一个插件可能同时在“需处理”和“第三方”两组里出现，所以左栏条目总按组取，不取到两个。
+ */
+type Group = "attention" | "third-party" | "builtin";
+const railItem = (page: Page, id: string, group: Group = "third-party") => page.locator(`[data-plugin-group="${group}"] [data-plugin-row="${id}"]`);
+const detailOf = (page: Page, id: string) => page.locator(`[data-plugin-detail="${id}"]`);
+/** 点左栏条目选中它，交回右栏详情。 */
+async function openPlugin(page: Page, id: string, group: Group = "third-party"): Promise<Locator> {
+    await railItem(page, id, group).click();
+    await expect(railItem(page, id, group)).toHaveAttribute("aria-current", "true");
+    const detail = detailOf(page, id);
+    await expect(detail).toBeVisible();
+    return detail;
+}
+/** 打开安装对话框、填来源、提交；对话框随之关闭，之后出现的是确认框（或错误留在对话框里，这里的等待就会失败）。 */
+async function submitInstallSource(page: Page, source: string): Promise<void> {
+    await page.locator("[data-plugins-install-open]").click();
+    const installDialog = page.locator("[data-plugin-install-dialog]");
+    await installDialog.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(source);
+    await installDialog.locator("[data-plugin-install]").click();
+    await expect(installDialog).toHaveCount(0);
+}
+/** 卸载：详情的更多菜单里点卸载，再在确认框里确认。 */
+async function uninstallFromDetail(detail: Locator, page: Page): Promise<void> {
+    await detail.locator("[data-plugin-more]").click();
+    await page.locator("[data-plugin-uninstall]").click();
+    await page.locator("[data-plugin-uninstall-confirm]").click();
+}
 const settingRow = (page: Page) => page.locator(`[data-settings-row="${SETTING}"]`);
 /**
  * “其它”分区里没有示例插件的配置项。没有别的配置项时整个分区是停用的（Agent 的工具绑定已经归到 Profile 分区），那时示例插件的配置项
@@ -87,15 +115,16 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
 
     // 插件页：内置插件标“内置”、没有操作；安装要先确认完全信任；装好后列为“重启后安装”，提示重启。
     await openSettings(page, "nbook.plugins.installed");
-    await expect(pluginRow(page, "nbook.settings")).toContainText("内置");
-    await expect(pluginRow(page, "nbook.settings").locator("[data-plugin-toggle]")).toHaveCount(0);
-    await page.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(SOURCE);
-    await page.locator("[data-plugin-install]").click();
+    const builtin = await openPlugin(page, "nbook.settings", "builtin");
+    await expect(builtin).toContainText("内置");
+    await expect(builtin.locator("[data-plugin-toggle]")).toHaveCount(0);
+    await submitInstallSource(page, SOURCE);
     const dialog = page.getByRole("dialog", {name: "安装插件"});
-    await expect(dialog).toContainText("可以访问全部作品、服务器与本机资源");
+    await expect(dialog).toContainText("插件能访问你的全部作品和这台电脑");
     await dialog.getByRole("button", {name: "安装"}).click();
-    await expect(pluginRow(page, "example.hello").locator("[data-plugin-pending='install']")).toBeVisible();
-    await expect(page.locator("[data-plugins-restart]")).toContainText("重启 NeuroBook 后生效");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator("[data-plugins-restart]")).toBeVisible();
+    await expect((await openPlugin(page, "example.hello")).locator("[data-plugin-pending='install']")).toBeVisible();
     // 本次运行里插件没有登记：“其它”分区里没有它的配置项。
     await expectNotInOther(page);
 
@@ -114,29 +143,31 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
 
     await page.locator("[data-settings-tabs]").getByRole("radio", {name: "用户"}).click();
     await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
-    await expect(pluginRow(page, "example.hello").locator("[data-plugin-pending]")).toHaveCount(0);
+    const hello = await openPlugin(page, "example.hello");
+    await expect(hello.locator("[data-plugin-pending]")).toHaveCount(0);
     // 键盘切换：结算之后焦点仍在这个开关上。
-    await pluginRow(page, "example.hello").locator("[data-plugin-toggle]").focus();
+    await hello.locator("[data-plugin-toggle]").focus();
     await page.keyboard.press("Space");
-    await expect(pluginRow(page, "example.hello").locator("[data-plugin-pending='disable']")).toBeVisible();
-    await expect(pluginRow(page, "example.hello").locator("[data-plugin-toggle]")).toBeFocused();
+    await expect(hello.locator("[data-plugin-pending='disable']")).toBeVisible();
+    await expect(hello.locator("[data-plugin-toggle]")).toBeFocused();
 
     await restart(page);
     await openSettings(page, "nbook.plugins.installed");
     await expectNotInOther(page);
     await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
-    await pluginRow(page, "example.hello").locator("[data-plugin-uninstall]").click();
-    await page.getByRole("dialog", {name: "卸载插件"}).getByRole("button", {name: "卸载"}).click();
-    await expect(pluginRow(page, "example.hello").locator("[data-plugin-pending='uninstall']")).toBeVisible();
-    // “卸载”不再显示：焦点落到第三方插件的小标题，不丢到页面上。
-    await expect(page.locator("[data-plugin-group='third-party'] h3")).toBeFocused();
+    await uninstallFromDetail(await openPlugin(page, "example.hello"), page);
+    // 卸载后选中同一组的下一个（这里只有它自己，没有就落回左栏第一项），焦点落在选中插件的左栏条目上，不丢到页面上。
+    const focusedRow = page.locator("[data-plugin-row]:focus");
+    await expect(focusedRow).toHaveCount(1);
+    await expect(focusedRow).toHaveAttribute("aria-current", "true");
+    await expect((await openPlugin(page, "example.hello")).locator("[data-plugin-pending='uninstall']")).toBeVisible();
     expect(await exists(join(stateRoot, "plugins", "example.hello", "1.0.0", "package.json"))).toBe(true);
 
     await restart(page);
     expect(await readJson(join(stateRoot, "plugins", "plugins.json"))).toEqual({schema: "nbook.plugins/v2", plugins: {}});
     expect(await exists(join(stateRoot, "plugins", "example.hello"))).toBe(false);
     await openSettings(page, "nbook.plugins.installed");
-    await expect(pluginRow(page, "example.hello")).toHaveCount(0);
+    await expect(page.locator("[data-plugin-row='example.hello']")).toHaveCount(0);
     expect(problems).toEqual([]);
 });
 
@@ -156,17 +187,18 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
 
     await restart(page);
     await openSettings(page, "nbook.plugins.installed");
-    await page.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(source);
-    await page.locator("[data-plugin-install]").click();
+    await submitInstallSource(page, source);
     await page.getByRole("dialog", {name: "安装插件"}).getByRole("button", {name: "安装"}).click();
-    await expect(pluginRow(page, "example.broken").locator("[data-plugin-pending='install']")).toBeVisible();
+    await expect((await openPlugin(page, "example.broken")).locator("[data-plugin-pending='install']")).toBeVisible();
 
     await restart(page);
     await openSettings(page, "nbook.plugins.installed");
-    const row = pluginRow(page, "example.broken");
-    await expect(row.locator("[data-plugin-display-name]")).toHaveText("Broken");
-    await expect(row.locator("[data-plugin-problems='entries']")).toContainText("1 个入口没有运行");
-    await expect(row.locator("[data-plugin-problem-line]")).toContainText("入口 server（server）激活失败：provide is not a function");
+    // 有问题的插件在“需处理”与“第三方”里各出现一次；左栏条目的主徽标是“问题”。
+    await expect(railItem(page, "example.broken")).toHaveAttribute("data-plugin-status", "problem");
+    const detail = await openPlugin(page, "example.broken");
+    await expect(detail.locator("[data-plugin-display-name]")).toHaveText("Broken");
+    await expect(detail.locator("[data-plugin-problems='entries']")).toContainText("1 个入口没有运行");
+    await expect(detail.locator("[data-plugin-problem-line]")).toContainText("入口 server（server）激活失败：provide is not a function");
     await expect(page.locator("[data-plugins-snapshot]")).toBeVisible();
 });
 
@@ -187,19 +219,24 @@ test("选择文件夹上传安装（输出 11、场景 18）：不带 node_modul
     const leftovers = async (): Promise<string[]> => (await readdir(uploads).catch(() => [])).sort();
 
     // 取消预览：页面请求删除，暂存目录清空。
-    const chooser = page.locator("[data-plugin-folder-input]");
-    await chooser.setInputFiles(source);
+    // 选文件夹的输入框在安装对话框里；上传完成后对话框让位给确认框，确认框的来源一行写这个文件夹。
+    const chooseFolder = async (): Promise<void> => {
+        await page.locator("[data-plugins-install-open]").click();
+        await page.locator("[data-plugin-install-dialog] [data-plugin-folder-input]").setInputFiles(source);
+        await expect(page.locator("[data-plugin-install-dialog]")).toHaveCount(0);
+    };
+    await chooseFolder();
     const dialog = page.getByRole("dialog", {name: "安装插件"});
-    await expect(dialog).toContainText("拖入的文件夹 dropped（2 个文件，");
+    await expect(dialog.locator("[data-plugin-confirm-origin]")).toContainText("dropped");
     expect(await leftovers()).toHaveLength(1);
     await dialog.getByRole("button", {name: "取消"}).click();
     await expect.poll(leftovers).toEqual([]);
 
     // 确认安装：服务端装好后自己删暂存目录；安装目录里有清单与子目录里的文件，没有 node_modules。
-    await chooser.setInputFiles(source);
-    await expect(dialog).toContainText("拖入的文件夹 dropped（2 个文件，");
+    await chooseFolder();
+    await expect(dialog.locator("[data-plugin-confirm-origin]")).toContainText("dropped");
     await dialog.getByRole("button", {name: "安装"}).click();
-    await expect(pluginRow(page, "example.dropped").locator("[data-plugin-pending='install']")).toBeVisible();
+    await expect((await openPlugin(page, "example.dropped")).locator("[data-plugin-pending='install']")).toBeVisible();
     await expect.poll(leftovers).toEqual([]);
     const installed = join(stateRoot, "plugins", "example.dropped", "1.0.0");
     expect(await exists(join(installed, "package.json"))).toBe(true);
