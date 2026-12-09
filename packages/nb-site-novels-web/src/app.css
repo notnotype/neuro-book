@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@notnotype/nb-ui/tailwind.css";
+@import "@notnotype/nb-site-shell/tailwind.css";
 @import "./styles/novels.css";
 @source "./**/*.vue";
 @source "./**/*.ts";

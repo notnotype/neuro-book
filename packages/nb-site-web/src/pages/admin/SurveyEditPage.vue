@@ -15,6 +15,7 @@
 
 import {MAX_PUBLISHED, QUESTIONS, TEXT_BUDGET, CLOSES_WITHIN_DAYS, surveyIssues} from "@notnotype/nb-site-feedback-contract/constants";
 import type {Issue, Question, SurveyContent, SurveyDetail} from "@notnotype/nb-site-feedback-contract/constants";
+import {PageHeader} from "@notnotype/nb-site-shell/shell";
 import {Button, Drawer, DropdownMenu, IconButton, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, SegmentedControlValue} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -490,34 +491,41 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
 
 <template>
     <div ref="root" class="survey-edit" data-site-page="admin-survey-edit">
-        <header class="survey-edit__head">
-            <RouterLink :to="{name: 'admin-surveys'}" class="survey-edit__back nb-ui-focus-ring"><span class="i-lucide-chevron-left" aria-hidden="true" />{{ t("admin.surveys.back") }}</RouterLink>
-            <h1 :class="{'is-untitled': untitled}">{{ headTitle }}</h1>
-            <span class="survey-edit__badge">{{ t("admin.surveys.states.draft") }}</span>
-            <span v-if="phase.kind === 'ready'" class="survey-edit__status" :data-tone="status.tone" :data-survey-save-state="saveState" :data-survey-issues="slots.size">
-                <Transition name="survey-edit-fade" mode="out-in">
-                    <span :key="status.key" class="survey-edit__status-text">
-                        <span>{{ status.text }}</span>
-                        <Button v-if="status.action === 'reread'" variant="secondary" size="sm" @click="onStatusAction('reread')">{{ t("admin.surveys.editor.reload") }}</Button>
-                        <Button v-else-if="status.action === 'retry'" variant="secondary" size="sm" @click="onStatusAction('retry')">{{ t("admin.surveys.editor.retrySave") }}</Button>
+        <PageHeader class="survey-edit__head" :title="headTitle" :title-attrs="untitled ? {class: 'is-untitled'} : undefined">
+            <template #leading>
+                <RouterLink :to="{name: 'admin-surveys'}" class="survey-edit__back nb-ui-focus-ring"><span class="i-lucide-chevron-left" aria-hidden="true" />{{ t("admin.surveys.back") }}</RouterLink>
+            </template>
+            <template #meta>
+                <div class="survey-edit__meta">
+                    <span class="survey-edit__badge">{{ t("admin.surveys.states.draft") }}</span>
+                    <span v-if="phase.kind === 'ready'" class="survey-edit__status" :data-tone="status.tone" :data-survey-save-state="saveState" :data-survey-issues="slots.size">
+                        <Transition name="survey-edit-fade" mode="out-in">
+                            <span :key="status.key" class="survey-edit__status-text">
+                                <span>{{ status.text }}</span>
+                                <Button v-if="status.action === 'reread'" variant="secondary" size="sm" @click="onStatusAction('reread')">{{ t("admin.surveys.editor.reload") }}</Button>
+                                <Button v-else-if="status.action === 'retry'" variant="secondary" size="sm" @click="onStatusAction('retry')">{{ t("admin.surveys.editor.retrySave") }}</Button>
+                            </span>
+                        </Transition>
                     </span>
-                </Transition>
-            </span>
-            <span v-else class="survey-edit__status" />
-            <span class="sr-only" role="status">{{ phase.kind === "ready" ? spokenStatus : "" }}</span>
-            <span v-if="phase.kind === 'ready' && full" class="survey-edit__quota">{{ t("admin.surveys.editor.full", {count: publishedActive, max: MAX_PUBLISHED}) }}</span>
-            <Button
-                variant="primary"
-                :disabled="phase.kind !== 'ready' || full || saveState === 'stale'"
-                :loading="publishing"
-                data-survey-publish
-                @click="publish"
-            >{{ t("admin.surveys.editor.publish") }}</Button>
-            <Button v-if="!wide && phase.kind === 'ready'" variant="secondary" @click="previewOpen = true">{{ t("admin.surveys.editor.preview") }}</Button>
-            <DropdownMenu :items="moreItems" align="end" @select="onMore">
-                <IconButton icon-class="i-lucide-ellipsis" :aria-label="t('admin.surveys.more')" :title="t('admin.surveys.more')" />
-            </DropdownMenu>
-        </header>
+                    <span v-else class="survey-edit__status" />
+                    <span class="sr-only" role="status">{{ phase.kind === "ready" ? spokenStatus : "" }}</span>
+                    <span v-if="phase.kind === 'ready' && full" class="survey-edit__quota">{{ t("admin.surveys.editor.full", {count: publishedActive, max: MAX_PUBLISHED}) }}</span>
+                </div>
+            </template>
+            <template #actions>
+                <Button
+                    variant="primary"
+                    :disabled="phase.kind !== 'ready' || full || saveState === 'stale'"
+                    :loading="publishing"
+                    data-survey-publish
+                    @click="publish"
+                >{{ t("admin.surveys.editor.publish") }}</Button>
+                <Button v-if="!wide && phase.kind === 'ready'" variant="secondary" @click="previewOpen = true">{{ t("admin.surveys.editor.preview") }}</Button>
+                <DropdownMenu :items="moreItems" align="end" @select="onMore">
+                    <IconButton icon-class="i-lucide-ellipsis" :aria-label="t('admin.surveys.more')" :title="t('admin.surveys.more')" />
+                </DropdownMenu>
+            </template>
+        </PageHeader>
 
         <Transition name="survey-edit-fade" mode="out-in">
             <div v-if="phase.kind === 'failed'" key="failed" class="survey-edit__failed">
@@ -689,14 +697,6 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
 }
 
 /* 页头：返回、标题、草稿徽标；右边一格常驻的保存状态，再是发布与更多。状态格定宽，文字换了按钮不挪（第 3 轮定稿）。 */
-.survey-edit__head {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 36px;
-    padding-left: 4px;
-}
-
 .survey-edit__back {
     display: inline-flex;
     flex: none;
@@ -712,18 +712,21 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
     height: 16px;
 }
 
-.survey-edit__head h1 {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    font-size: var(--text-lg);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.survey-edit__head :deep(h1.is-untitled) {
+    color: var(--text-muted);
 }
 
-.survey-edit__head h1.is-untitled {
-    color: var(--text-muted);
+/* 标题先拿自己需要的宽度，状态格只用剩下的：PageHeader 默认让 meta 不缩到内容以下，
+   这里改成可以缩到 0，状态文字放不下就在自己的格子里截断。 */
+.survey-edit__head :deep(.nb-site-page-header__meta) {
+    min-width: 0;
+}
+
+.survey-edit__meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
 }
 
 .survey-edit__badge {
@@ -735,13 +738,14 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
     color: var(--text-secondary);
 }
 
+/* 格子宽度由剩余空间决定，与当前文字多长无关：状态出现、消失、换文字都不推动标题和右侧按钮。 */
 .survey-edit__status {
     display: inline-flex;
-    flex: none;
+    flex: 1 1 0;
     align-items: center;
     justify-content: flex-end;
-    min-width: 240px;
-    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
@@ -756,12 +760,61 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.survey-edit__status-text > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.survey-edit__status-text > :deep(button) {
+    flex: none;
 }
 
 .survey-edit__quota {
     flex: none;
     font-size: var(--text-xs);
     color: var(--status-warning);
+}
+
+/*
+ * 窄于 1024：页头一行放不下“标题 + 状态格 + 按钮”，状态格会被挤到 0 宽、冲突与保存失败的提示连按钮一起被裁掉。
+ * 这里页头折行，草稿徽标与状态格独占标题下面整行，文字与按钮完整显示（放得下就一行，放不下再折）。
+ * 1024 及以上仍是上面那套：状态格定宽，状态变化不推动标题与按钮。
+ */
+@media (width < 1024px) {
+    .survey-edit__head {
+        flex-wrap: wrap;
+        row-gap: var(--space-2);
+    }
+
+    .survey-edit__head :deep(.nb-site-page-header__title) {
+        flex: 1 1 0;
+    }
+
+    .survey-edit__head :deep(.nb-site-page-header__meta) {
+        order: 3;
+        flex: 1 0 100%;
+    }
+
+    .survey-edit__status {
+        flex: 1 1 auto;
+        justify-content: flex-start;
+        overflow: visible;
+    }
+
+    .survey-edit__status-text {
+        flex-wrap: wrap;
+        white-space: normal;
+    }
+
+    .survey-edit__status-text > span {
+        overflow: visible;
+        text-overflow: clip;
+    }
 }
 
 .survey-edit__failed {

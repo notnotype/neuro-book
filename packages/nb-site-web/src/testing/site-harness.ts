@@ -184,7 +184,10 @@ export function startAt(path: string, options: StartOptions = {}): Harness {
 export const SETTLE_TIMEOUT_MS = 10_000;
 
 /**
- * 等到路由停在 `fullPath`、页面画出 `page`。vue-router 对查询串另有一套编码，所以比的是解码后的路径与查询参数。
+ * 等到路由停在 `fullPath`、页面画出 `page`、切页过渡走完（过渡期间旧页还在，同一个定位点会有两份）。vue-router 对查询串另有一套
+ * 编码，所以比的是解码后的路径与查询参数。
+ *
+ * 同一页里换节、换参数时 `page` 一直在：它返回时新内容可能还没画，断言前另等新内容。
  */
 export async function settledAt({site, target}: Pick<Harness, "site" | "target">, fullPath: string, page: string): Promise<void> {
     const url = new URL(fullPath, "http://site.invalid");
@@ -193,6 +196,7 @@ export async function settledAt({site, target}: Pick<Harness, "site" | "target">
         const route = site.router.currentRoute.value;
         expect({path: route.path, query: route.query}).toEqual(expected);
         expect(target.querySelector(`[data-site-page="${page}"]`)).not.toBeNull();
+        expect(target.querySelector("[data-nb-site-transitioning]")).toBeNull();
     }, {timeout: SETTLE_TIMEOUT_MS});
 }
 

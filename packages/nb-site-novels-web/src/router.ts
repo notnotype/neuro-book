@@ -1,47 +1,59 @@
-import {createRouter, type Router, type RouterHistory} from "vue-router";
+import {createRouter, START_LOCATION, type RouteLocationNormalizedLoaded, type Router, type RouterHistory} from "vue-router";
 
-import LibraryPage from "./pages/LibraryPage.vue";
-import NotFoundPage from "./pages/NotFoundPage.vue";
+import type {PageSwap} from "./page-swap";
+
+declare module "vue-router" {
+    interface RouteMeta {
+        /** 不套站点版式（顶栏、会话状态行、页脚）：阅读器与写作工作台。 */
+        immersive?: boolean;
+    }
+}
+
+/** 最外层过渡认哪两次算两页：套站点版式的页面之间版式常驻，只换里面的内容。 */
+export function shellKey(route: RouteLocationNormalizedLoaded): string {
+    return route.meta.immersive === true ? String(route.name) : "site";
+}
 
 /**
- * 官方小说站前端路由：
- * - 公开入口 `/` 首屏直入；
- * - 作品页与阅读页、创作工作台、治理台按路由懒加载，严控访客入口 gzip <= 90 KB。
+ * 页面一律按需加载：访客入口有体积上限（`tests/build.test.ts`）。路由名同时是过渡的页面键（`App.vue`、`layouts/SiteLayout.vue`），
+ * 同名之间只改参数或查询串，不过渡。
  */
-export function createNovelsRouter(history: RouterHistory): Router {
+export function createNovelsRouter(history: RouterHistory, pageSwap: PageSwap): Router {
+    const library = () => import("./pages/LibraryPage.vue");
     return createRouter({
         history,
         routes: [
-            {path: "/", name: "library", component: LibraryPage},
             {
-                path: "/novels/:workId",
-                name: "work",
-                component: () => import("./pages/WorkDetailPage.vue"),
+                path: "/",
+                component: () => import("./layouts/SiteLayout.vue"),
+                children: [
+                    {path: "", name: "library", component: library},
+                    {path: "search", name: "search", component: library},
+                    {path: "novels/:workId", name: "work", component: () => import("./pages/WorkDetailPage.vue")},
+                    {path: "studio", name: "studio-home", component: () => import("./pages/StudioHomePage.vue")},
+                    {path: "admin", name: "admin", component: () => import("./pages/AdminModerationPage.vue")},
+                    {path: ":pathMatch(.*)*", name: "not-found", component: () => import("./pages/NotFoundPage.vue")},
+                ],
             },
             {
                 path: "/novels/:workId/chapters/:chapterId",
                 name: "reader",
+                meta: {immersive: true},
                 component: () => import("./pages/ReaderPage.vue"),
-            },
-            {
-                path: "/studio",
-                name: "studio-home",
-                component: () => import("./pages/StudioHomePage.vue"),
             },
             {
                 path: "/studio/works/:workId",
                 name: "studio-work",
+                meta: {immersive: true},
                 component: () => import("./pages/StudioWorkPage.vue"),
             },
-            {
-                path: "/admin",
-                name: "admin",
-                component: () => import("./pages/AdminModerationPage.vue"),
-            },
-            {path: "/:pathMatch(.*)*", name: "not-found", component: NotFoundPage},
         ],
-        scrollBehavior(_to, _from, savedPosition) {
-            return savedPosition ?? {top: 0};
+        scrollBehavior(to, from, savedPosition) {
+            pageSwap.cancel();
+            // 页内只去掉筛选条件的替换（`LibraryPage` 的“清除筛选”）不滚。
+            if (savedPosition === null && history.state.keepScroll === true) return false;
+            const target = savedPosition ?? {top: 0};
+            return from === START_LOCATION || to.name === from.name ? target : pageSwap.afterLeave(target);
         },
     });
 }

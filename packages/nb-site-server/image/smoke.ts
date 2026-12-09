@@ -181,6 +181,7 @@ async function checkWebPage(label: string, hostPort: string): Promise<void> {
     check(response.status === 200, `${label}: GET / returned ${String(response.status)}, expected 200 with index.html`);
     check(body.equals(await readFile(BUILT_INDEX)), `${label}: GET / did not return the index.html copied into the image`);
     check(response.headers.get("Content-Security-Policy")?.startsWith("default-src 'self'") === true, `${label}: GET / has no Content-Security-Policy`);
+    check(response.headers.get("Content-Security-Policy")?.includes("img-src 'self' data: https:;") === true, `${label}: GET / img-src does not allow https avatars`);
     console.log(`${label}: GET / returned the image's index.html`);
 }
 
@@ -191,7 +192,7 @@ async function checkNovelsSurface(label: string, hostPort: string, container: st
     const indexBuf = Buffer.from(await indexRes.arrayBuffer());
     check(indexRes.status === 200, `${label}: novels GET / returned ${String(indexRes.status)}`);
     check(indexBuf.equals(await readFile(BUILT_NOVELS_INDEX)), `${label}: novels GET / did not return novels-web index.html`);
-    check(indexRes.headers.get("Content-Security-Policy")?.includes("img-src 'self' data:") === true, `${label}: novels GET / missing strict img-src CSP`);
+    check(indexRes.headers.get("Content-Security-Policy")?.includes("img-src 'self' data:;") === true, `${label}: novels GET / missing strict img-src CSP`);
 
     const spaRes = await fetch(`http://${hostPort}/studio`, {headers: novelsHeaders, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
     const spaBuf = Buffer.from(await spaRes.arrayBuffer());

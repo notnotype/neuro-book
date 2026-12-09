@@ -153,7 +153,8 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
                 readiness: createReadiness(targets, {log}),
                 log,
                 testControl: testControl?.app,
-                web: base.webDir === null ? undefined : createWebHandler(base.webDir, log.child({module: "web"})),
+                // 只有账号站放行外站的 https 头像（`web.ts` 的 `contentSecurityPolicy`）；小说站现在不显示头像图片。
+                web: base.webDir === null ? undefined : createWebHandler(base.webDir, log.child({module: "web"}), {allowHttpsImages: true}),
                 novelsWeb: base.novelsHost !== null && base.novelsWebDir !== null ? createWebHandler(base.novelsWebDir, log.child({module: "web"})) : undefined,
             });
         } catch (error) {

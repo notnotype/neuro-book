@@ -51,6 +51,7 @@ const MARKDOWN_CORE = "@notnotype/nb-markdown-core";
 const SERVER = "@notnotype/nb-site-server";
 const WEB = "@notnotype/nb-site-web";
 const NOVELS_WEB = "@notnotype/nb-site-novels-web";
+const SHELL = "@notnotype/nb-site-shell";
 const CONTRACT_RULE: DependencyRule = {dependencies: [], devDependencies: [TEST_SUPPORT], thirdParty: ["typebox"]};
 
 /** 不许本包依赖合同测试包；前端包只许在开发依赖里（镜像的构建脚本要找到它的产物），源码导入它由“前端包”一组拦。 */
@@ -68,6 +69,8 @@ const ALLOWED: Readonly<Record<string, DependencyRule>> = {
         dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, "@notnotype/nb-flock"],
         devDependencies: [TEST_SUPPORT, WEB, NOVELS_WEB],
     },
+    // 两个前端共用的外壳包：只许建在 nb-ui 上。它自己的 `boundary.test.ts` 另查导入与子目录之间的边界。
+    [SHELL]: {dependencies: ["@notnotype/nb-ui"], devDependencies: [TEST_SUPPORT]},
 };
 /** 经包名解析清单，不按相对路径读兄弟包：包挪了目录也照样找得到。 */
 function packageDirOf(name: string): string {

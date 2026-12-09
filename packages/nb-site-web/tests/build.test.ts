@@ -8,6 +8,7 @@
  * ECharts 只在看板自己的块里，访客与普通用户的入口块不带它；看板块的 gzip 大小有上限，并记下入口块与看板块的大小（计划第 8 节风险 8）。
  * 入口块也有上限，且不带账号页才用的对话框与菜单（B4 审查第 19 条：nb-ui 的汇总出口把它们带进了入口，`vite.config.ts` 的 `treeshake`），
  * 也不带管理面板的文字目录（B6、B7 审查第 11 条：它跟着管理面板的块走，`src/pages/admin/text.ts`）。
+ * 两站共用的外壳包里的版式组件（`./shell`）只跟着登录后各页的块走；它的样式入口接上了，产物里才有切页过渡的规则。
  *
  * 条款正文（计划 3.11）：两份的版本相同、是 `YYYY-MM-DD`；正文在构建时转成 HTML，Markdown 库不在任何块里，两页各是懒加载的块；
  * 设了 `NB_SITE_RELEASE=1` 的发布构建遇到占位正文就失败（另起一次构建，见 `build/legal-docs.ts`）。
@@ -73,6 +74,8 @@ const MARKED_SOURCE = fromPackage("marked");
 /** 两个公开页（计划 3.11），各是懒加载的块。 */
 const LEGAL_PAGE_SOURCES = ["pages/legal/PrivacyPage.vue", "pages/legal/TermsPage.vue"] as const;
 const LEGAL_ROOT = join(PACKAGE_ROOT, "src", "legal");
+/** 两站共用的外壳包里的版式组件，同样是工作区包的来源路径。 */
+const SHELL_LAYOUT_SOURCE = /\/nb-site-shell\/src\/shell\//u;
 /** 一定在入口块里的 nb-ui 组件：先确认认得出 nb-ui 的来源，免得上面那条因为路径写错而空过。 */
 const NB_UI_BUTTON_SOURCE = /\/nb-ui\/src\/components\/[^/]+\/Button\.vue$/u;
 
@@ -201,6 +204,10 @@ describe("vite build", () => {
         expect(css).toContain(".nb-ui-scrollbar-thin");
         expect(css).toMatch(/\[data-nb-theme=["']?nbook["']?\]/u);
         expect(css).toContain(".min-h-svh");
+        // 外壳包的样式入口：切页过渡的类挂在调用方的元素上，规则只在这个全局入口里，漏导入时页面照常、只是硬切。
+        // 它的组件用到的原子类 nb-ui 里也都有，按原子类认不出这个包有没有被扫到。
+        expect(css).toContain(".nb-site-page-leave-active");
+        expect(css).toContain(".nb-site-transition");
 
         // CSS 压缩不能丢掉不带前缀的 `backdrop-filter`：Lightning CSS 曾把它与后写的 `-webkit-` 那条合并成只剩后者，Chrome 不认，
         // 对话框背后的字透出来（dev-panel 的 `tests/web-build.test.ts` 同一条）。nb-ui 现在把前缀写在前面，用缺省的压缩就行；
@@ -242,6 +249,9 @@ describe("vite build", () => {
         const sourcesFrom = async (start: string): Promise<string[]> => (await Promise.all([...closure(chunks, [start], {dynamic: false})].map((key) => sourcesOf(chunks[key]!.file)))).flat();
         expect((await sourcesFrom(ADMIN_NAV_SOURCE)).some((source) => ADMIN_CATALOG_SOURCE.test(source))).toBe(true);
         expect((await sourcesFrom(SITE_SHELL_SOURCE)).filter((source) => ADMIN_CATALOG_SOURCE.test(source))).toEqual([]);
+        // 先确认外壳的块里认得出版式组件的来源，“入口里没有”才不空过。
+        expect((await sourcesFrom(SITE_SHELL_SOURCE)).some((source) => SHELL_LAYOUT_SOURCE.test(source))).toBe(true);
+        expect(entrySources.filter((source) => SHELL_LAYOUT_SOURCE.test(source))).toEqual([]);
 
         const dashboardFiles = new Set(dashboardOnly.map((key) => chunks[key]!.file));
         const dashboardSources = (await Promise.all([...dashboardFiles].map(sourcesOf))).flat();

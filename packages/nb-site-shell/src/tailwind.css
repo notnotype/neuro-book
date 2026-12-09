@@ -1,0 +1,87 @@
+/*
+ * 本包的样式入口，导出为 `@notnotype/nb-site-shell/tailwind.css`。宿主在 nb-ui 的入口之后导入：
+ *
+ *     @import "tailwindcss";
+ *     @import "@notnotype/nb-ui/tailwind.css";
+ *     @import "@notnotype/nb-site-shell/tailwind.css";
+ *
+ * 两件事：让宿主的 Tailwind 扫到本包的类名（漏了时图标静默消失）；放不能 scoped 的全局规则。其余样式随各组件走。
+ */
+
+@source "./**/*.vue";
+@source "./**/*.ts";
+@source not "./**/*.test.ts";
+
+/* ---- PageTransition：过渡类挂在调用方的插槽根元素上（时序见 transition/PageTransition.md） ---- */
+
+.nb-site-transition {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.nb-site-transition--fill {
+    flex: 1 0 auto;
+}
+
+/* 旧页在场时：裁掉比它高的新页，不撑出滚动条。`clip` 不产生滚动容器，里面的吸顶照常。 */
+.nb-site-transition:has(> .nb-site-page-leave-active) {
+    overflow-y: clip;
+}
+
+/* 排版流里只留最早离开的那一页，其余叠在它上面。 */
+.nb-site-transition:has(> .nb-site-page-leave-active) > .nb-site-page-enter-active,
+.nb-site-transition > .nb-site-page-leave-active ~ .nb-site-page-leave-active {
+    position: absolute;
+    inset: 0 0 auto;
+}
+
+/* 撑满时叠上去的页也要有高度，里面按父级高度排的内容才不塌。 */
+.nb-site-transition--fill:has(> .nb-site-page-leave-active) > .nb-site-page-enter-active,
+.nb-site-transition--fill > .nb-site-page-leave-active ~ .nb-site-page-leave-active {
+    bottom: 0;
+}
+
+.nb-site-page-leave-active {
+    pointer-events: none;
+    transition: opacity var(--motion-fast) linear;
+}
+
+/* 延迟等于旧页的淡出时长。 */
+.nb-site-page-enter-active {
+    transition: opacity var(--motion-enter) var(--ease-layout) var(--motion-fast);
+}
+
+.nb-site-page-enter-from,
+.nb-site-page-leave-to {
+    opacity: 0;
+}
+
+/*
+ * 减弱动效：nb-ui 把 `--motion-enter` 归零、保留 `--motion-fast` 与 `--motion-base`，照上面的写法新页会空等一段再硬切出来，所以这里
+ * 换成短淡化。新页仍要等旧页淡完（延迟等于旧页的淡出时长，延迟不是运动）：旧页在场时新页叠在按旧页排的版面里，滚动位置与内容列
+ * 宽度要到旧页离开才换，提前淡入的话新页会在看得见的时候跳动。
+ */
+@media (prefers-reduced-motion: reduce) {
+    .nb-site-page-leave-active {
+        transition: opacity calc(var(--motion-base) * 0.5) linear;
+    }
+
+    .nb-site-page-enter-active {
+        transition: opacity var(--motion-base) var(--ease-layout) calc(var(--motion-base) * 0.5);
+    }
+}
+
+/* ---- 吸顶的部分不挡住滚到眼前的元素（Tab 聚焦、表单标红后聚焦） ---- */
+
+html:has(.nb-site-top-bar) {
+    scroll-padding-top: 66px;
+}
+
+/* SectionLayout：手机宽时顶上钉着品牌与一排标签。 */
+@media (max-width: 720px) {
+    html:has(.nb-site-section) {
+        scroll-padding-top: 108px;
+    }
+}

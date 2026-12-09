@@ -87,6 +87,10 @@ export interface FormFeedback<Field extends string> {
      * 改的是它说的那一项才连同标红一起撤。只接他的输入事件，不 `watch` 字段的值：页面自己写回的值（还原草稿、撤掉勾选）不该撤掉刚标上的红。
      */
     onEdited(event: Event): void;
+    /**
+     * 改动没有走 `input`、`change` 事件的那一项（输入框自带的清空“×”只改值、不发事件）：与 `onEdited` 同一套撤法，`name` 是那一项的 `name`。
+     */
+    edited(name: string | undefined): void;
     /** 表单上冒上来的 `focusout`：离开一个填了字的字段时查它的规则（`options.rules`），不合就 `showRule`。没填的不说，提交按钮本来就不可用。 */
     onLeave(event: FocusEvent): void;
     /** 提交之前清掉上一次的原因与标红：再错同一个码时状态行淡出又淡入，看得出这次提交确实有了回答。 */
@@ -195,6 +199,18 @@ export function useFormFeedback<Field extends string>(
         return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? target.name : undefined;
     }
 
+    function edited(name: string | undefined): void {
+        const rule = status.value?.rule;
+        if (rule === undefined) {
+            unmark();
+            return;
+        }
+        // 规则说明与它的标红同进退：改的是别的项时两样都留着，状态行上的话仍说得通。
+        if (name === undefined || !rule.includes(name)) return;
+        status.value = undefined;
+        unmark();
+    }
+
     return {
         status,
         waiting,
@@ -207,17 +223,9 @@ export function useFormFeedback<Field extends string>(
         unmark,
         showRule,
         onEdited(event) {
-            const rule = status.value?.rule;
-            if (rule === undefined) {
-                unmark();
-                return;
-            }
-            // 规则说明与它的标红同进退：改的是别的项时两样都留着，状态行上的话仍说得通。
-            const name = fieldNameOf(event);
-            if (name === undefined || !rule.includes(name)) return;
-            status.value = undefined;
-            unmark();
+            edited(fieldNameOf(event));
         },
+        edited,
         onLeave(event) {
             const name = fieldNameOf(event);
             const rules = options.rules;

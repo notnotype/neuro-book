@@ -117,7 +117,7 @@ async function readTooltip(page: Page): Promise<{readonly title: string; readonl
 
 for (const viewport of VIEWPORTS) {
     for (const scheme of SCHEMES) {
-        test(`${viewport.name} 宽、${scheme === "light" ? "亮色" : "暗色"}：两张图画在 canvas 上，页面与内容区都不横向滚动，左栏 216 像素`, async ({page}) => {
+        test(`${viewport.name} 宽、${scheme === "light" ? "亮色" : "暗色"}：两张图画在 canvas 上，页面与内容区都不横向滚动，左栏 232 像素`, async ({page}) => {
             fake = await installFakeIdentity(page, {session: "admin"});
             await openDashboard(page, viewport, scheme);
             for (const chart of ["active", "online"]) {
@@ -127,7 +127,7 @@ for (const viewport of VIEWPORTS) {
                 expect(Math.abs(size.width - size.hostWidth), chart).toBeLessThan(1);
             }
             expect(await horizontalOverflow(page)).toEqual({page: 0, main: 0});
-            expect((await box(page, "[data-site-shell] > nav")).width).toBe(216);
+            expect((await box(page, "[data-site-shell] > nav")).width).toBe(232);
             // 今天的数的说明行（“有操作 N，起 到 止”）在最窄的视口下也写在一行里：折行会撑出面板的滚动。
             const wrapped = await page.locator("[data-site-figure-note]").evaluateAll((notes) => notes.map((note) => note.getClientRects()[0]!.height > parseFloat(getComputedStyle(note).lineHeight) * 1.5));
             expect(wrapped).toEqual([false, false, false, false]);

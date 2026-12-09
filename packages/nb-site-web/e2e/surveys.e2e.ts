@@ -535,3 +535,97 @@ for (const viewport of VIEWPORTS) {
         });
     });
 }
+
+// 1009：经典滚动条占掉 15 像素时，1024 宽的窗口里内容区就只剩这么宽。
+test("1024 宽的结果页（含滚动条占宽）：概览三格里的数与说明各占一行", async ({page}) => {
+    fake = await installFakeIdentity(page, {session: "admin"});
+    await page.setViewportSize(VIEWPORTS[1]);
+    await openResults(page, PUBLISHED_ID);
+    await expect(page.locator("[data-nb-site-transitioning]")).toHaveCount(0);
+    for (const width of [VIEWPORTS[1].width, VIEWPORTS[1].width - 15]) {
+        await page.setViewportSize({width, height: VIEWPORTS[1].height});
+        const overview = await page.locator("[data-survey-overview]").evaluate((element) => ({
+            overflow: element.scrollWidth - element.clientWidth,
+            wrapped: [...element.querySelectorAll(":scope > div > span")].flatMap((span) => {
+                const range = document.createRange();
+                range.selectNodeContents(span);
+                // 同一行里字号不同的两段（“23”与“/ 500 份”）顶边不一样高：按有没有整段落到另一段下面判折行。
+                const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+                const folded = rects.some((rect) => rects.some((other) => rect.top >= other.bottom - 1));
+                return folded ? [span.textContent] : [];
+            }),
+        }));
+        expect(overview, `${width}`).toEqual({overflow: 0, wrapped: []});
+    }
+});
+
+// 不写死某个宽度的版式：1024 与 1280 的主区都比“标题 + 状态格预留的宽度 + 右侧按钮”要的窄，状态格必须让位给标题。
+// 1024 还多一颗“预览”按钮，所以标题短一些；两个标题取各自宽度下常见的长度，不是夹具里最短的那份。
+for (const {width, title} of [{width: 1024, title: "第一次打开时卡在哪里，以及之后每一步"}, {width: 1280, title: "第一次打开时卡在哪里，以及之后每一步想做什么"}]) {
+    test(`${width} 宽的出题页：标题完整显示，状态格出现与换字都不推动标题和右侧按钮`, async ({page}) => {
+        fake = await installFakeIdentity(page, {session: "admin", surveys: feedbackSurveys().map((survey) => survey.id === DRAFT_ID ? {...survey, title} : survey)});
+        await page.setViewportSize({width, height: 800});
+        await openEditor(page, DRAFT_ID);
+        const heading = page.locator(`${pageOf("admin-survey-edit")} h1`);
+        await expect(heading).toHaveText(title);
+        const truncated = (): Promise<number> => heading.evaluate((element) => element.scrollWidth - element.clientWidth);
+        const placement = async () => ({title: await box(page, `${pageOf("admin-survey-edit")} h1`), publish: await box(page, "[data-survey-publish]")});
+        expect(await truncated()).toBeLessThanOrEqual(0);
+        const before = await placement();
+
+        // 把保存拦在半路，状态格才停在“保存中”那一格上量；放行后换成“已保存”再量一遍。
+        const gate = hold(fake, (request) => request.startsWith("PUT "));
+        await page.getByLabel("说明", {exact: true}).fill("改一句说明，让状态格走一轮。");
+        await expect(saveState(page)).toHaveAttribute("data-survey-save-state", "saving");
+        expect(await placement()).toEqual(before);
+        expect(await truncated()).toBeLessThanOrEqual(0);
+        gate.release();
+        await expect(saveState(page)).toHaveAttribute("data-survey-save-state", "saved");
+        expect(await placement()).toEqual(before);
+        expect(await truncated()).toBeLessThanOrEqual(0);
+    });
+}
+
+// 窄于 1024 时状态格换到标题下面整行：冲突与保存失败的提示是写作数据的风险点，文字与按钮不能被裁掉，标题也不被压成省略号。
+for (const width of [390, 768]) {
+    for (const {name, feedback, button} of [
+        {name: "版本冲突", feedback: {status: 409, body: {error: {code: "stale_revision"}}}, button: "重新读出"},
+        {name: "保存失败", feedback: {status: 503, body: {error: {code: "unavailable"}}}, button: "重试"},
+    ] as const) {
+        test(`${String(width)} 宽的出题页：${name}时状态提示的文字与“${button}”按钮完整看得见，标题完整`, async ({page}) => {
+            fake = await installFakeIdentity(page, {session: "admin", feedback: (request) => (request.startsWith("PUT ") ? feedback : undefined)});
+            await page.setViewportSize({width, height: 900});
+            await openEditor(page, DRAFT_ID);
+            await titleInput(page).fill("我的改动");
+            await page.keyboard.press("Tab");
+
+            const status = page.locator("[data-survey-save-state]");
+            await expect(status).toHaveAttribute("data-survey-save-state", name === "版本冲突" ? "stale" : "failed");
+            const action = status.getByRole("button", {name: button});
+            await expect(action).toBeVisible();
+            const text = status.locator(".survey-edit__status-text > span");
+            await expect(text).toHaveText(name === "版本冲突" ? "别人改过这份草稿，这里的改动没存上" : /^没存上：/u);
+
+            // 文字没有被省略、状态格没有裁掉内容，整块落在视口里（按钮也是）。
+            const clipped = await status.evaluate((element) => ({
+                status: element.scrollWidth - element.clientWidth,
+                text: [...element.querySelectorAll<HTMLElement>(".survey-edit__status-text > span")].map((span) => span.scrollWidth - span.clientWidth),
+            }));
+            expect(clipped.status).toBeLessThanOrEqual(0);
+            expect(clipped.text.every((over) => over <= 0)).toBe(true);
+            for (const target of [await action.boundingBox(), await text.boundingBox(), await status.boundingBox()]) {
+                expect(target).not.toBeNull();
+                expect(target!.x).toBeGreaterThanOrEqual(0);
+                expect(target!.x + target!.width).toBeLessThanOrEqual(width);
+            }
+
+            const heading = page.locator(`${pageOf("admin-survey-edit")} h1`);
+            await expect(heading).toHaveText("我的改动");
+            expect(await heading.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+            // 状态在标题下面，不与标题同一行。
+            const headBox = await heading.boundingBox();
+            const statusBox = await status.boundingBox();
+            expect(statusBox!.y).toBeGreaterThanOrEqual(headBox!.y + headBox!.height - 1);
+        });
+    }
+}

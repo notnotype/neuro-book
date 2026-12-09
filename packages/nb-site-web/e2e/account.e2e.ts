@@ -14,7 +14,7 @@ import type {Page} from "@playwright/test";
 import {installFakeIdentity} from "./fake-api";
 import type {FakeIdentity} from "./fake-api";
 import {userMe, userMeWithoutEmail} from "./fixtures/identity";
-import {boxes} from "./geometry";
+import {box, boxes} from "./geometry";
 import type {Box} from "./geometry";
 
 const zhCN = JSON.parse(readFileSync(new URL("../src/locales/zh-CN.json", import.meta.url), "utf8")) as {
@@ -54,6 +54,8 @@ async function goToSection(page: Page, section: SectionId): Promise<void> {
 }
 
 async function shown(page: Page, section: SectionId): Promise<void> {
+    // 换节的过渡期间两节都在页面上。
+    await expect(page.locator("[data-nb-site-transitioning]")).toHaveCount(0);
     await expect(page.locator("[data-site-account-section]")).toHaveCount(1);
     await expect(page.locator(`[data-site-account-section="${section}"]`)).toBeVisible();
     await settled(page);
@@ -102,10 +104,10 @@ for (const viewport of VIEWPORTS) {
             await openAccount(page, viewport, scheme);
             for (const section of SECTIONS) {
                 if (section !== "profile") await goToSection(page, section);
-                // 宽屏时外壳占满窗口、滚的是内容区（`.site-main`），窗口本身横不过去：两处都量。
+                // 宽屏时外壳占满窗口、滚的是内容区，窗口本身横不过去：两处都量。
                 const scrolled = await page.evaluate(() => {
                     window.scrollTo(100, window.scrollY);
-                    const main = document.querySelector<HTMLElement>(".site-main")!;
+                    const main = document.querySelector<HTMLElement>("[data-nb-site-section-main]")!;
                     return {page: window.scrollX, main: Math.max(0, main.scrollWidth - main.clientWidth)};
                 });
                 expect.soft(scrolled, section).toEqual({page: 0, main: 0});
@@ -138,6 +140,8 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
         await displayName.fill("老猫");
         // 输入后“保存”可用，这时量的版式里已含输入框的新值；之后只有状态行在变。
         await expect(page.locator("[data-site-account-save]")).toBeEnabled();
+        // 窄屏上“保存”在首屏之外：先滚到它，点击时页面就不会再滚（滚动会带着吸顶的左栏一起动，不算内容移位）。
+        await page.locator("[data-site-account-save]").scrollIntoViewIfNeeded();
         await settled(page);
         const before = await layout(page);
         const saveBefore = await boxes(page, "[data-site-account-save]");
@@ -157,21 +161,78 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
     });
 }
 
+// 外部图片一律拦在 Playwright 的路由里（只放过本站预览服务的主机）：构建产物的网页不该靠真实网络，也要看得到“真去请求了没有”，
+// 包括写到一半的地址会不会发出请求：所以拦的是本站之外的全部主机，不只 `img.example`。
+const PIXEL = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
+
+for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]]) {
+    test(`${viewport.name} 宽：头像只请求 https 地址，离开地址格才换预览、逐字输入时外站零请求；图片加载失败回到首字；保存后侧栏账号菜单换成新头像`, async ({page}) => {
+        const requested: string[] = [];
+        await page.route((url) => /^https?:$/u.test(url.protocol) && url.hostname !== "127.0.0.1", async (route) => {
+            const url = route.request().url();
+            requested.push(url);
+            if (url.includes("/broken")) await route.abort();
+            else await route.fulfill({status: 200, contentType: "image/svg+xml", body: PIXEL});
+        });
+        fake = await installFakeIdentity(page, {session: "user", me: {...userMe, avatarUrl: "https://img.example/a.svg"}});
+        await openAccount(page, viewport, "light");
+        const preview = page.locator("[data-site-account-preview-avatar]");
+        const loaded = (image: ReturnType<Page["locator"]>) => image.evaluate((element) => (element as HTMLImageElement).complete && (element as HTMLImageElement).naturalWidth > 0);
+        const menuAvatar = page.locator("[data-nb-site-avatar-menu] img");
+        await expect.poll(() => loaded(preview.locator("img"))).toBe(true);
+
+        await page.locator("[data-site-account-avatar-toggle]").click();
+        const field = page.locator('input[name="avatarUrl"]');
+        await expect(field).toBeFocused();
+
+        // 预览在离开地址格（失焦或回车）之后才换：每次写完都离开一次。
+        await field.fill("http://img.example/plain.svg");
+        await field.blur();
+        await expect(preview.locator("img")).toHaveCount(0);
+        await expect(preview).toHaveText(userMe.displayName.slice(0, 1));
+
+        await field.fill("https://img.example/broken.svg");
+        await field.blur();
+        await expect.poll(() => requested.some((url) => url.includes("/broken"))).toBe(true);
+        await expect(preview.locator("img")).toHaveCount(0);
+
+        // 逐字输入一个 https 地址：`https://i` 起每一步都合规则，但写到一半的地址不能发出请求；`fill` 一次写入拦不住这个问题。
+        await field.fill("");
+        await field.focus();
+        requested.length = 0;
+        await field.pressSequentially("https://img.example/b.svg");
+        // 浏览器发图片请求至少要等下一帧：等过两帧再看“零请求”。
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        expect(requested).toEqual([]);
+        await expect(preview.locator("img")).toHaveCount(0);
+        await field.blur();
+        await expect(preview.locator("img")).toHaveAttribute("src", "https://img.example/b.svg");
+        await expect.poll(() => loaded(preview.locator("img"))).toBe(true);
+        expect(requested).toEqual(["https://img.example/b.svg"]);
+        expect(requested.some((url) => url.startsWith("http://"))).toBe(false);
+
+        await page.locator("[data-site-account-save]").click();
+        await expect(page.locator('[data-site-account-section="profile"] [data-site-form-status]')).toContainText(zhCN.account.saved);
+        expect(fake.accountChanges).toEqual([{request: `PATCH ${IDENTITY_API_PREFIX}${IDENTITY_PATHS.me}`, body: {avatarUrl: "https://img.example/b.svg"}}]);
+        await expect(menuAvatar).toHaveAttribute("src", "https://img.example/b.svg");
+    });
+}
+
 for (const viewport of VIEWPORTS) {
     test(`${viewport.name} 宽：状态行空着时，每一节最后看得见的内容到卡片底边只隔着内边距：状态行不另占一行`, async ({page}) => {
         fake = await installFakeIdentity(page, {session: "user"});
         await openAccount(page, viewport, "light");
         for (const id of SECTIONS) {
             if (id !== "profile") await goToSection(page, id);
-            const gap = await page.locator(`[data-site-account-section="${id}"]`).evaluate((section) => {
+            const gap = await page.locator(`[data-site-account-section="${id}"] [data-site-account-card]`).evaluate((card) => {
                 // 空着的状态行看不见，不算内容：它要是另起一行，最后看得见的内容在它上面，这一节底下就多出一截空白。
-                const parts = [...section.querySelectorAll<HTMLElement>("button, input, textarea, li, p")]
+                const parts = [...card.querySelectorAll<HTMLElement>("button, input, textarea, li, p")]
                     .filter((element) => element.closest("[data-site-form-status]") === null)
                     .map((element) => element.getBoundingClientRect())
                     .filter((rect) => rect.height > 0);
                 const bottom = Math.max(...parts.map((rect) => rect.bottom));
-                const padding = Number.parseFloat(getComputedStyle(section).paddingBottom);
-                return section.getBoundingClientRect().bottom - padding - bottom;
+                const padding = Number.parseFloat(getComputedStyle(card).paddingBottom);
+                return card.getBoundingClientRect().bottom - padding - bottom;
             });
             expect.soft(gap, id).toBeGreaterThanOrEqual(-0.5);
             expect.soft(gap, id).toBeLessThanOrEqual(1.5);
@@ -179,15 +240,95 @@ for (const viewport of VIEWPORTS) {
     });
 }
 
+for (const viewport of [VIEWPORTS[1], VIEWPORTS[2]]) {
+    test(`${viewport.name} 宽：用户名很长时退出没成，那一句在顶上一条里看得见，夹在品牌与账号按钮之间`, async ({page}) => {
+        fake = await installFakeIdentity(page, {session: "user"});
+        const username = "abcdefghijklmnopqrstuvwxyz0123";
+        fake.me = {...userMeWithoutEmail, username, displayName: username};
+        await page.route(`**${IDENTITY_API_PREFIX}${IDENTITY_PATHS.logout}`, (route) => route.fulfill({status: 503, contentType: "application/json", body: JSON.stringify({error: {code: "unavailable"}})}));
+        await openAccount(page, viewport, "light", "sessions");
+        await page.locator("[data-site-shell-menu]").click();
+        await page.getByRole("menuitem", {name: "退出登录"}).click();
+
+        const text = page.locator("[data-site-shell] nav [data-site-form-status-text]");
+        await expect(text).toHaveText(zhCN.errors.identity.unavailable!);
+        const brand = await box(page, "[data-site-shell] [data-nb-site-brand]");
+        const status = await box(page, "[data-site-shell] nav [data-site-form-status-text]");
+        const menu = await box(page, "[data-site-shell-menu]");
+        // 两行放得下这一句里的大半：宽度在 80 像素以上。
+        expect(status.width).toBeGreaterThanOrEqual(80);
+        expect(status.x).toBeGreaterThanOrEqual(brand.x + brand.width);
+        expect(status.x + status.width).toBeLessThanOrEqual(menu.x);
+        expect(menu.x + menu.width).toBeLessThanOrEqual(viewport.width);
+    });
+}
+
+/** 当前标签整个露在那一排里、也不压在渐隐上（渐隐 32 像素，只在那一边还能滑时有）。 */
+async function currentTabClear(page: Page, key: string): Promise<void> {
+    await expect(page.locator(`[data-site-shell] a[aria-current="page"][data-site-account-nav="${key}"], [data-site-shell] a[aria-current="page"][data-site-admin-nav="${key}"]`)).toHaveCount(1);
+    await expect
+        .poll(() =>
+            page.evaluate(
+                () =>
+                    new Promise<{start: number; end: number}>((resolve) => {
+                        // 渐隐的开关跟着滚动事件走：等两帧再量。
+                        requestAnimationFrame(() =>
+                            requestAnimationFrame(() => {
+                                const row = document.querySelector<HTMLElement>("[data-site-shell] [data-nb-site-section-links]")!;
+                                const bar = row.getBoundingClientRect();
+                                const item = row.querySelector('[aria-current="page"]')!.getBoundingClientRect();
+                                const fade = (side: "start" | "end"): number => (row.hasAttribute(`data-nb-site-fade-${side}`) ? 32 : 0);
+                                // 各边被盖住或伸出去多少像素；不到 1 像素的小数不算。
+                                resolve({start: Math.max(0, Math.round(bar.left + fade("start") - item.left)), end: Math.max(0, Math.round(item.right - (bar.right - fade("end"))))});
+                            }),
+                        );
+                    }),
+            ),
+        )
+        .toEqual({start: 0, end: 0});
+}
+
+const TABS = [
+    {key: "profile", path: "/account/profile"},
+    {key: "security", path: "/account/security"},
+    {key: "sessions", path: "/account/sessions"},
+    {key: "invites", path: "/account/invites"},
+    {key: "apps", path: "/account/apps"},
+    {key: "admin-dashboard", path: "/admin"},
+    {key: "admin-surveys", path: "/admin/surveys"},
+    {key: "admin-users", path: "/admin/users"},
+    {key: "admin-codes", path: "/admin/codes"},
+    {key: "admin-clients", path: "/admin/clients"},
+    {key: "admin-audit", path: "/admin/audit"},
+] as const;
+
+for (const viewport of [VIEWPORTS[1], VIEWPORTS[2]]) {
+    test(`${viewport.name} 宽：当前标签整个在渐隐之外，直接打开与点过去都是`, async ({page}) => {
+        // 管理员：两组导航连在一排里，“管理”一组还比账号各项晚到。
+        fake = await installFakeIdentity(page, {session: "admin"});
+        await page.setViewportSize(viewport);
+        for (const {key, path} of TABS) {
+            await page.goto(path);
+            await expect(page.locator('[data-site-shell] [data-site-nav-group="admin"]')).toHaveCount(1);
+            await currentTabClear(page, key);
+        }
+        // 在页面里点，不经 Playwright 的点击：它会先把目标滚进来，看不出是谁滚的。往回走一遍，再往前走一遍。
+        for (const {key} of [...[...TABS].reverse().slice(1), ...TABS.slice(1)]) {
+            await page.locator(`[data-site-shell] [data-site-account-nav="${key}"], [data-site-shell] [data-site-admin-nav="${key}"]`).evaluate((element) => (element as HTMLElement).click());
+            await currentTabClear(page, key);
+        }
+    });
+}
+
 test("360 宽：左栏是顶上一排横向滑动的标签；直接打开最后一节时那一排滚到让它露出来，点回第一节又滚回开头，页面本身不跟着横滚", async ({page}) => {
     fake = await installFakeIdentity(page, {session: "user"});
     await openAccount(page, VIEWPORTS[2], "light", "apps");
-    const row = page.locator("[data-site-shell] .site-nav__links");
+    const row = page.locator("[data-site-shell] [data-nb-site-section-links]");
     // 这一档宽度下五个标签放不下一排：这条用例的前提。
     expect(await row.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
     const inside = (id: SectionId): Promise<boolean> =>
         page.evaluate((target) => {
-            const bar = document.querySelector("[data-site-shell] .site-nav__links")?.getBoundingClientRect();
+            const bar = document.querySelector("[data-site-shell] [data-nb-site-section-links]")?.getBoundingClientRect();
             const item = document.querySelector(`[data-site-account-nav="${target}"]`)?.getBoundingClientRect();
             return bar !== undefined && item !== undefined && item.left >= bar.left - 0.5 && item.right <= bar.right + 0.5;
         }, id);

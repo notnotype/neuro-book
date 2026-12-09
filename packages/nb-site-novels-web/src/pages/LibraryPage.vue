@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Badge, Button, EmptyState, Input, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, EmptyState, Select} from "@notnotype/nb-ui/components";
 import type {BadgeTone} from "@notnotype/nb-ui/components";
 import {
     AI_DISCLOSURES,
@@ -13,7 +13,6 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
-import AppShell from "../components/AppShell.vue";
 import WorkCover from "../components/WorkCover.vue";
 import {useNovelsText} from "../text";
 
@@ -22,11 +21,13 @@ const t = useNovelsText();
 const route = useRoute();
 const router = useRouter();
 
-const query = ref("");
+/** 搜索词与标签只在地址里：词由顶栏的搜索框提交（`layouts/SiteHeader.vue`），标签从作品页点进来。 */
+const queryText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+const query = computed(() => queryText(route.query.q));
+const selectedTag = computed(() => queryText(route.query.tag));
 const sort = ref<"updated" | "newest" | "words">("updated");
 const serialStatus = ref("__all__");
 const aiDisclosure = ref("__all__");
-const selectedTag = ref(typeof route.query.tag === "string" ? route.query.tag : "");
 
 const works = ref<WorkSummary[]>([]);
 const total = ref(0);
@@ -37,7 +38,6 @@ const errorMsg = ref("");
 
 let requestSeq = 0;
 let activeController: AbortController | null = null;
-let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
 const sortOptions = computed(() => [
     {value: "updated", label: t("library.sortUpdated")},
@@ -57,7 +57,7 @@ const aiOptions = computed(() => [
 
 const hasActiveFilter = computed(
     () =>
-        query.value.trim() !== "" ||
+        query.value !== "" ||
         serialStatus.value !== "__all__" ||
         aiDisclosure.value !== "__all__" ||
         selectedTag.value !== "",
@@ -86,12 +86,11 @@ function formatUpdatedDate(iso: string): string {
 }
 
 function clearFilters(): void {
-    query.value = "";
     serialStatus.value = "__all__";
     aiDisclosure.value = "__all__";
-    selectedTag.value = "";
-    if (route.query.tag) {
-        void router.replace({path: "/"});
+    if (route.query.tag || route.query.q) {
+        // `keepScroll`：只是去掉筛选，用户停在原处（`router.ts` 的 `scrollBehavior`）。
+        void router.replace({path: route.path, state: {keepScroll: true}});
     }
 }
 
@@ -113,7 +112,7 @@ async function fetchWorks(append = false): Promise<void> {
             serialStatus: serialStatus.value === "__all__" ? undefined : serialStatus.value,
             aiDisclosure: aiDisclosure.value === "__all__" ? undefined : aiDisclosure.value,
             tag: selectedTag.value || undefined,
-            q: query.value.trim() || undefined,
+            q: query.value || undefined,
             cursor: append ? (nextCursor.value ?? undefined) : undefined,
         },
         controller.signal,
@@ -133,23 +132,9 @@ async function fetchWorks(append = false): Promise<void> {
     works.value = append ? [...works.value, ...res.value.items] : [...res.value.items];
 }
 
-watch(
-    () => route.query.tag,
-    (next) => {
-        const tag = typeof next === "string" ? next : "";
-        if (tag !== selectedTag.value) selectedTag.value = tag;
-    },
-);
-
-watch([sort, serialStatus, aiDisclosure, selectedTag], () => {
+// 一个监听看全部条件：一次导航里词与标签一起变时只取一次。
+watch([sort, serialStatus, aiDisclosure, query, selectedTag], () => {
     void fetchWorks(false);
-});
-
-watch(query, () => {
-    if (searchDebounce) clearTimeout(searchDebounce);
-    searchDebounce = setTimeout(() => {
-        void fetchWorks(false);
-    }, 220);
 });
 
 onMounted(() => {
@@ -158,179 +143,150 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     if (activeController) activeController.abort();
-    if (searchDebounce) clearTimeout(searchDebounce);
 });
 </script>
 
 <template>
-    <AppShell>
-        <section class="nl-main" aria-label="公开书库">
-            <!-- 筛选工具条（无占屏 Hero，对齐 t05 R1） -->
-            <div class="nl-filters">
-                <div class="nl-filters__search">
-                    <Input
-                        v-model="query"
-                        type="search"
-                        :placeholder="t('library.searchPlaceholder')"
-                        icon-class="i-lucide-search"
-                        clearable
-                        data-library-search
+    <section class="nl-main" aria-label="公开书库">
+        <!-- 筛选工具条（无占屏 Hero，对齐 t05 R1） -->
+        <div class="nl-filters">
+            <div class="nl-select-slot nl-select-slot--status">
+                <Select v-model="serialStatus" :options="statusOptions" />
+            </div>
+            <div class="nl-select-slot nl-select-slot--ai">
+                <Select v-model="aiDisclosure" :options="aiOptions" />
+            </div>
+            <div class="nl-select-slot nl-select-slot--sort">
+                <Select v-model="sort" :options="sortOptions" />
+            </div>
+        </div>
+
+        <!-- 固定高度 32px 结果统计行：零垂直位移 -->
+        <div class="nl-summary-row" role="status" aria-live="polite">
+            <span class="nl-summary-count" data-library-total>
+                <template v-if="hasActiveFilter">
+                    找到 {{ total }} 部作品<template v-if="query"> · {{ t("library.searchedFor", {q: query}) }}</template><template v-if="selectedTag"> · 标签 #{{ selectedTag }}</template>
+                </template>
+                <template v-else>{{ t("library.countSummary", {total}) }}</template>
+            </span>
+            <Button
+                v-if="hasActiveFilter"
+                variant="ghost"
+                size="sm"
+                class="nl-summary-clear"
+                @click="clearFilters"
+            >
+                清除筛选
+            </Button>
+        </div>
+
+        <div v-if="errorMsg" class="nl-error-rail" role="alert">
+            <span>{{ errorMsg }}</span>
+            <Button variant="subtle" size="sm" @click="fetchWorks(false)">{{ t("common.retry") }}</Button>
+        </div>
+
+        <div v-else-if="loading" class="nl-empty-panel">
+            <span class="nl-loading-text">{{ t("common.loading") }}</span>
+        </div>
+
+        <div v-else-if="works.length === 0" class="nl-empty-panel">
+            <EmptyState
+                v-if="!hasActiveFilter"
+                icon-class="i-lucide-book-open"
+                title="书库还没有公开作品"
+                :description="t('library.emptyDesc')"
+            >
+                <template #action>
+                    <Button variant="primary" size="md" @click="router.push('/studio')">
+                        去创作
+                    </Button>
+                </template>
+            </EmptyState>
+            <EmptyState
+                v-else
+                icon-class="i-lucide-search-x"
+                title="没有符合条件的作品"
+                description="换个关键词或筛选条件试试。"
+            >
+                <template #action>
+                    <Button variant="secondary" size="md" @click="clearFilters">清除筛选</Button>
+                </template>
+            </EmptyState>
+        </div>
+
+        <!-- 定案 1A：双列书目卡（88×132 书封 + 四轨定高正文） -->
+        <div v-else class="nl-grid" data-library-grid>
+            <article
+                v-for="work in works"
+                :key="work.id"
+                class="nl-card"
+                :data-work-card="work.id"
+            >
+                <RouterLink :to="novelsPagePath.work(work.id)" class="nl-card__link">
+                    <WorkCover
+                        :title="work.title"
+                        :author-name="work.author.displayName"
+                        :cover-url="work.coverUrl"
+                        :theme-color="work.themeColor"
+                        size="md"
+                        class="nl-card__cover"
                     />
-                </div>
-                <div class="nl-filters__selects">
-                    <div class="nl-select-slot nl-select-slot--status">
-                        <Select v-model="serialStatus" :options="statusOptions" />
-                    </div>
-                    <div class="nl-select-slot nl-select-slot--ai">
-                        <Select v-model="aiDisclosure" :options="aiOptions" />
-                    </div>
-                    <div class="nl-select-slot nl-select-slot--sort">
-                        <Select v-model="sort" :options="sortOptions" />
-                    </div>
-                </div>
-            </div>
 
-            <!-- 固定高度 32px 结果统计行：零垂直位移 -->
-            <div class="nl-summary-row" role="status" aria-live="polite">
-                <span class="nl-summary-count" data-library-total>
-                    <template v-if="hasActiveFilter">
-                        找到 {{ total }} 部作品<template v-if="selectedTag"> · 标签 #{{ selectedTag }}</template>
-                    </template>
-                    <template v-else>{{ t("library.countSummary", {total}) }}</template>
-                </span>
-                <Button
-                    v-if="hasActiveFilter"
-                    variant="ghost"
-                    size="sm"
-                    class="nl-summary-clear"
-                    @click="clearFilters"
-                >
-                    清除筛选
-                </Button>
-            </div>
-
-            <div v-if="errorMsg" class="nl-error-rail" role="alert">
-                <span>{{ errorMsg }}</span>
-                <Button variant="subtle" size="sm" @click="fetchWorks(false)">{{ t("common.retry") }}</Button>
-            </div>
-
-            <div v-else-if="loading" class="nl-empty-panel">
-                <span class="nl-loading-text">{{ t("common.loading") }}</span>
-            </div>
-
-            <div v-else-if="works.length === 0" class="nl-empty-panel">
-                <EmptyState
-                    v-if="!hasActiveFilter"
-                    icon-class="i-lucide-book-open"
-                    title="书库还没有公开作品"
-                    :description="t('library.emptyDesc')"
-                >
-                    <template #action>
-                        <Button variant="primary" size="md" @click="router.push('/studio')">
-                            去创作
-                        </Button>
-                    </template>
-                </EmptyState>
-                <EmptyState
-                    v-else
-                    icon-class="i-lucide-search-x"
-                    title="没有符合条件的作品"
-                    description="换个关键词或筛选条件试试。"
-                >
-                    <template #action>
-                        <Button variant="secondary" size="md" @click="clearFilters">清除筛选</Button>
-                    </template>
-                </EmptyState>
-            </div>
-
-            <!-- 定案 1A：双列书目卡（88×132 书封 + 四轨定高正文） -->
-            <div v-else class="nl-grid" data-library-grid>
-                <article
-                    v-for="work in works"
-                    :key="work.id"
-                    class="nl-card"
-                    :data-work-card="work.id"
-                >
-                    <RouterLink :to="novelsPagePath.work(work.id)" class="nl-card__link">
-                        <WorkCover
-                            :title="work.title"
-                            :author-name="work.author.displayName"
-                            :cover-url="work.coverUrl"
-                            :theme-color="work.themeColor"
-                            size="md"
-                            class="nl-card__cover"
-                        />
-
-                        <div class="nl-card__body">
-                            <div class="nl-card__head">
-                                <h2 class="nl-card__title">{{ work.title }}</h2>
-                                <Badge size="sm" variant="soft" :tone="serialTone(work.serialStatus)" dot>
-                                    {{ t(`serialStatus.${work.serialStatus}` as const) }}
-                                </Badge>
-                            </div>
-
-                            <div class="nl-card__byline">
-                                <span class="nl-author">{{ work.author.displayName }}</span>
-                                <Badge
-                                    size="sm"
-                                    variant="outline"
-                                    tone="neutral"
-                                    :icon-class="aiIcon(work.aiDisclosure)"
-                                >
-                                    {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
-                                </Badge>
-                            </div>
-
-                            <p class="nl-card__synopsis">
-                                {{ work.synopsis || t("work.synopsisEmpty") }}
-                            </p>
-
-                            <div class="nl-card__foot">
-                                <span class="nl-metric">{{ formatWordCount(work.wordCount) }}</span>
-                                <span class="nl-dot" aria-hidden="true">·</span>
-                                <span class="nl-metric">{{ work.publishedChapterCount }} 章</span>
-                                <span class="nl-card__updated">{{ formatUpdatedDate(work.updatedAt) }}</span>
-                            </div>
+                    <div class="nl-card__body">
+                        <div class="nl-card__head">
+                            <h2 class="nl-card__title">{{ work.title }}</h2>
+                            <Badge size="sm" variant="soft" :tone="serialTone(work.serialStatus)" dot>
+                                {{ t(`serialStatus.${work.serialStatus}` as const) }}
+                            </Badge>
                         </div>
-                    </RouterLink>
-                </article>
-            </div>
 
-            <div v-if="nextCursor && !loading" class="nl-more">
-                <Button variant="secondary" :disabled="loadingMore" @click="fetchWorks(true)">
-                    {{ loadingMore ? t("common.loading") : t("common.loadMore") }}
-                </Button>
-            </div>
-        </section>
-    </AppShell>
+                        <div class="nl-card__byline">
+                            <span class="nl-author">{{ work.author.displayName }}</span>
+                            <Badge
+                                size="sm"
+                                variant="outline"
+                                tone="neutral"
+                                :icon-class="aiIcon(work.aiDisclosure)"
+                            >
+                                {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
+                            </Badge>
+                        </div>
+
+                        <p class="nl-card__synopsis">
+                            {{ work.synopsis || t("work.synopsisEmpty") }}
+                        </p>
+
+                        <div class="nl-card__foot">
+                            <span class="nl-metric">{{ formatWordCount(work.wordCount) }}</span>
+                            <span class="nl-dot" aria-hidden="true">·</span>
+                            <span class="nl-metric">{{ work.publishedChapterCount }} 章</span>
+                            <span class="nl-card__updated">{{ formatUpdatedDate(work.updatedAt) }}</span>
+                        </div>
+                    </div>
+                </RouterLink>
+            </article>
+        </div>
+
+        <div v-if="nextCursor && !loading" class="nl-more">
+            <Button variant="secondary" :disabled="loadingMore" @click="fetchWorks(true)">
+                {{ loadingMore ? t("common.loading") : t("common.loadMore") }}
+            </Button>
+        </div>
+    </section>
 </template>
 
 <style scoped>
 .nl-main {
-    max-width: 1080px;
+    max-width: var(--novels-shell-width);
     width: 100%;
     margin: 0 auto;
-    padding: 24px 24px 56px;
+    padding: 24px var(--novels-shell-gutter) 56px;
 }
 
 .nl-filters {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.nl-filters__search {
-    flex: 1 1 240px;
-    max-width: 340px;
-    min-width: 0;
-}
-
-.nl-filters__selects {
-    display: flex;
-    align-items: center;
     gap: 8px;
-    flex-shrink: 0;
 }
 
 .nl-select-slot--status {
@@ -356,6 +312,11 @@ onBeforeUnmount(() => {
 }
 
 .nl-summary-count {
+    /* 搜索词可以很长，统计行定高，超出的部分省略。 */
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     font-size: var(--text-xs);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
@@ -515,21 +476,10 @@ onBeforeUnmount(() => {
 /* 窄屏（含 390px 手机） */
 @media (max-width: 760px) {
     .nl-main {
-        padding: 16px 16px 40px;
+        padding-block: 16px 40px;
     }
 
     .nl-filters {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 8px;
-    }
-
-    .nl-filters__search {
-        max-width: none;
-        flex: none;
-    }
-
-    .nl-filters__selects {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;

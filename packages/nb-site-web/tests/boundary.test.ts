@@ -3,7 +3,7 @@
  * 合同包换语言后仍然留着。按白名单检查，规则与理由在本包的 `AGENTS.md`，与合同测试包的 `boundary.test.ts` 同一种写法：
  * 以后新增的模块包、应用包、内核包不在名单上，进前端就失败，不用等谁想起来改禁止名单。
  *
- * - `src/` 的源码（`.ts`、`.vue`，连同将来放在这里的组件测试）：`@notnotype/*` 只许 nb-ui（含子路径）与三个合同包各自的
+ * - `src/` 的源码（`.ts`、`.vue`，连同将来放在这里的组件测试）：`@notnotype/*` 只许 nb-ui、两个前端共用的外壳包（都含子路径）与三个合同包各自的
  *   `./constants`（反馈合同包的规则函数也从这里导出，不带 TypeBox），第三方包不限；不许 `bun:`、`node:`，它们在浏览器里没有，要到构建或运行时才失败。合同包的入口 `.` 带着全部
  *   schema 与 TypeBox 的运行时，只取一个常量也会整个打进访客的入口块（账号合同包，B2 审查第 11 条）或看板块（统计合同包，
  *   B5 审查第 12 条），两处都量过；反馈合同包同理（管理面板的问卷页）。
@@ -18,7 +18,7 @@
  * - `e2e/real/`（真实冒烟，起真的 `nb-site serve`）另许合同测试包的 `./testing`：起进程、造管理员、扮演 OAuth 客户端的底座，与合同测试
  *   同一套。只许这一个子路径（不带 `bun:test` 钩子、能在 Node 里跑），只许这个目录：别处的测试与浏览器代码照样拦下。
  * - 相对导入不出本包。
- * - 清单：`dependencies`（及 `peerDependencies`、`optionalDependencies`）里的工作区包只许 nb-ui 与三个合同包，
+ * - 清单：`dependencies`（及 `peerDependencies`、`optionalDependencies`）里的工作区包只许 nb-ui、外壳包与三个合同包，
  *   `devDependencies` 里的只许测试支持包与合同测试包（后者只给 `e2e/real/`）。
  *
  * 扫描的写法与它的取舍见 `@notnotype/neuro-book-test-support/import-boundary`。
@@ -32,10 +32,10 @@ import {offendingSpecifiers, type ImportRule} from "@notnotype/neuro-book-test-s
 
 const PACKAGE_ROOT = join(import.meta.dir, "..");
 
-/** 浏览器代码能导入的工作区包：nb-ui 含子路径，三个合同包只许不带 schema 的 `./constants`。 */
-const BROWSER_WORKSPACE = /^@notnotype\/(?:nb-ui(?:\/|$)|nb-site-(?:identity|telemetry|feedback)-contract\/constants$)/u;
+/** 浏览器代码能导入的工作区包：nb-ui 与外壳包含子路径，三个合同包只许不带 schema 的 `./constants`。 */
+const BROWSER_WORKSPACE = /^@notnotype\/(?:(?:nb-ui|nb-site-shell)(?:\/|$)|nb-site-(?:identity|telemetry|feedback)-contract\/constants$)/u;
 /** 跑在 Bun 或 Node 里的测试与配置能导入的工作区包（含子路径）：fixture 要用账号合同的 schema 检查形状。 */
-const FRONTEND_WORKSPACE = /^@notnotype\/(?:nb-ui|nb-site-identity-contract|nb-site-telemetry-contract|nb-site-feedback-contract)(?:\/|$)/u;
+const FRONTEND_WORKSPACE = /^@notnotype\/(?:nb-ui|nb-site-shell|nb-site-identity-contract|nb-site-telemetry-contract|nb-site-feedback-contract)(?:\/|$)/u;
 /** 工作区包与平台内置模块以外的说明符，即第三方包。 */
 const THIRD_PARTY = /^(?!@notnotype\/|bun:|node:)/u;
 /** ECharts 与 ZRender（含子路径）。 */
@@ -51,7 +51,7 @@ const BUN_RULE: ImportRule = {packages: [FRONTEND_WORKSPACE, THIRD_PARTY, /^bun:
 const REAL_E2E_DIR = join(PACKAGE_ROOT, "e2e", "real");
 const REAL_E2E_RULE: ImportRule = {...BUN_RULE, packages: [...BUN_RULE.packages, /^@notnotype\/nb-site-contract-tests\/testing$/u]};
 
-const RUNTIME_WORKSPACE = ["@notnotype/nb-ui", "@notnotype/nb-site-identity-contract", "@notnotype/nb-site-telemetry-contract", "@notnotype/nb-site-feedback-contract"];
+const RUNTIME_WORKSPACE = ["@notnotype/nb-ui", "@notnotype/nb-site-shell", "@notnotype/nb-site-identity-contract", "@notnotype/nb-site-telemetry-contract", "@notnotype/nb-site-feedback-contract"];
 const DEV_WORKSPACE = ["@notnotype/neuro-book-test-support", "@notnotype/nb-site-contract-tests"];
 
 interface Manifest {
@@ -121,7 +121,7 @@ function manifestViolations(manifest: Manifest): string[] {
 }
 
 describe("前端的依赖边界", () => {
-    it("清单里的工作区包只有 nb-ui、三个合同包，开发依赖另有测试支持包与合同测试包", () => {
+    it("清单里的工作区包只有 nb-ui、外壳包、三个合同包，开发依赖另有测试支持包与合同测试包", () => {
         expect(manifestViolations(JSON.parse(readFileSync(join(PACKAGE_ROOT, "package.json"), "utf8")) as Manifest)).toEqual([]);
     });
 
@@ -130,7 +130,7 @@ describe("前端的依赖边界", () => {
         expect(findings()).toEqual([]);
     });
 
-    it("反例：别的工作区包、浏览器代码里的平台内置模块与三个合同包的整包入口、图表模块以外导入 ECharts、浏览器代码导入 Markdown 库、样式里导入别的包都被拦下；nb-ui、合同包允许的入口与第三方包不算", () => {
+    it("反例：别的工作区包、浏览器代码里的平台内置模块与三个合同包的整包入口、图表模块以外导入 ECharts、浏览器代码导入 Markdown 库、样式里导入别的包都被拦下；nb-ui、外壳包、合同包允许的入口与第三方包不算", () => {
         const main = join(PACKAGE_ROOT, "src", "main.ts");
         const blocked = [
             "@notnotype/nb-site-identity",
@@ -150,7 +150,7 @@ describe("前端的依赖边界", () => {
             "@notnotype/nb-site-feedback-contract/src/rules",
         ];
         for (const specifier of blocked) expect({specifier, offending: offendingSpecifiers(main, importStatement(specifier), BROWSER_RULE)}).toEqual({specifier, offending: [specifier]});
-        for (const specifier of ["@notnotype/nb-ui/theme", "@notnotype/nb-site-identity-contract/constants", "@notnotype/nb-site-telemetry-contract/constants", "@notnotype/nb-site-feedback-contract/constants", "vue"]) {
+        for (const specifier of ["@notnotype/nb-ui/theme", "@notnotype/nb-site-shell/shell", "@notnotype/nb-site-shell/tailwind.css", "@notnotype/nb-site-identity-contract/constants", "@notnotype/nb-site-telemetry-contract/constants", "@notnotype/nb-site-feedback-contract/constants", "vue"]) {
             expect({specifier, offending: offendingSpecifiers(main, importStatement(specifier), BROWSER_RULE)}).toEqual({specifier, offending: []});
         }
 

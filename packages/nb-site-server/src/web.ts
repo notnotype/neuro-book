@@ -48,16 +48,29 @@ const NO_CACHE = "no-cache";
  * 内容安全策略，取值与理由见 w00037 t10 计划 3.8：`style-src` 要 `'unsafe-inline'`（nb-ui 的主题插内联样式、
  * ECharts 的提示框带 `style` 属性）；Vite 的产物没有内联脚本，`script-src` 只许 `'self'`。每个网页响应都带，不只 HTML：
  * 直接打开的 SVG、XHTML 同样会被当作文档执行，对脚本、样式与字体这条头不起作用、也无害。
+ *
+ * `img-src` 按站点不同：账号站的头像是账号持有人填的外站网址，只有它放行 `https:`（w00062 t01，开发者 2026-12-09 定；
+ * 代价是浏览器会向持有人填的外站请求图片，对方看得到访问者的地址，`SiteAvatar` 另行不带来源页地址）。别的站不显示外站图片，不放行。
  */
-const CONTENT_SECURITY_POLICY =
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+function contentSecurityPolicy(allowHttpsImages: boolean): string {
+    const imgSrc = allowHttpsImages ? "'self' data: https:" : "'self' data:";
+    return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src ${imgSrc}; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`;
+}
 
 /** 每个网页响应（文件、回退与这里回的 404）都带。 */
-const WEB_HEADERS: Readonly<Record<string, string>> = {
-    "Content-Security-Policy": CONTENT_SECURITY_POLICY,
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "same-origin",
-};
+function webHeaders(options: WebHandlerOptions): Readonly<Record<string, string>> {
+    return {
+        "Content-Security-Policy": contentSecurityPolicy(options.allowHttpsImages === true),
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "same-origin",
+    };
+}
+
+/** 一个站点的网页响应与别的站点不同的部分。 */
+export interface WebHandlerOptions {
+    /** 内容安全策略的 `img-src` 加上 `https:`（只有账号站要，见 `contentSecurityPolicy`）；缺省不放行。 */
+    readonly allowHttpsImages?: boolean;
+}
 
 /**
  * 处理一个模块都没接的站点请求。不归网页管（不是 `GET`、`HEAD`，或落在不回退的前缀下）时同步返回 undefined，调用方照旧回 404；
@@ -145,8 +158,8 @@ function errorCodeOf(error: unknown): string {
     return error instanceof Error ? error.name : typeof error;
 }
 
-function notFound(): Response {
-    return Response.json({code: "not_found"}, {status: 404, headers: WEB_HEADERS});
+function notFound(headers: Readonly<Record<string, string>>): Response {
+    return Response.json({code: "not_found"}, {status: 404, headers});
 }
 
 /**
@@ -154,17 +167,23 @@ function notFound(): Response {
  * 链到不带扩展名的带哈希文件时仍是样式表；类型错了又有 `nosniff`，浏览器会拒绝用它）。只看名字，不读文件；Bun 认不得的
  * 扩展名是 `application/octet-stream`。`HEAD` 只回头部：不依赖 Hono 在 `HEAD` 时丢掉响应体，这里本来就不带。
  */
-function fileResponse(name: string, file: {readonly bytes: Uint8Array | null; readonly size: number}, cacheControl: string): Response {
+function fileResponse(
+    name: string,
+    file: {readonly bytes: Uint8Array | null; readonly size: number},
+    cacheControl: string,
+    common: Readonly<Record<string, string>>,
+): Response {
     const type = Bun.file(name).type;
-    const headers = new Headers({...WEB_HEADERS, "Content-Type": type, "Content-Length": String(file.size), "Cache-Control": cacheControl});
+    const headers = new Headers({...common, "Content-Type": type, "Content-Length": String(file.size), "Cache-Control": cacheControl});
     return new Response(file.bytes, {status: 200, headers});
 }
 
 /** `root` 是产物目录的真实路径（配置校验时已解开链接，见 `config.ts` 的 `webDir`）。`log` 记文件读不出的诊断。 */
-export function createWebHandler(root: string, log: Logger): WebHandler {
+export function createWebHandler(root: string, log: Logger, options: WebHandlerOptions = {}): WebHandler {
+    const headers = webHeaders(options);
     const unreadable = (requestId: string, cause: Cause): Response => {
         log.warn("web.file_unreadable", "a file in the web directory could not be served", {requestId, ...cause});
-        return notFound();
+        return notFound(headers);
     };
 
     /** 找到、读好就是响应；没有这个文件为 undefined；有却读不出（含链接落到目录外）是 404，另记一条诊断。 */
@@ -175,7 +194,7 @@ export function createWebHandler(root: string, log: Logger): WebHandler {
         const read = await readFile(found.path, head);
         if (read.kind === "missing") return undefined;
         if (read.kind === "unreadable") return unreadable(requestId, read.cause);
-        return fileResponse(segments.at(-1)!, read, cacheControl);
+        return fileResponse(segments.at(-1)!, read, cacheControl, headers);
     };
 
     return (request, requestId) => {
@@ -189,8 +208,8 @@ export function createWebHandler(root: string, log: Logger): WebHandler {
             const decoded: string[] = [];
             for (const [position, segment] of raw.entries()) {
                 const value = decodeSegment(segment);
-                if (value === null || isUnsafeSegment(value)) return notFound();
-                if (value === "" && position < raw.length - 1) return notFound();
+                if (value === null || isUnsafeSegment(value)) return notFound(headers);
+                if (value === "" && position < raw.length - 1) return notFound(headers);
                 decoded.push(value);
             }
             const head = request.method === "HEAD";
@@ -199,7 +218,7 @@ export function createWebHandler(root: string, log: Logger): WebHandler {
             const served = await serveFile(decoded, cacheControl, head, requestId);
             if (served !== undefined) return served;
             // 最后一段带扩展名的是在要一个文件（脚本、图片），没有就是没有；不带的当作前端路由的地址，交给 index.html。
-            if (extname(decoded.at(-1)!) !== "") return notFound();
+            if (extname(decoded.at(-1)!) !== "") return notFound(headers);
             // 配置校验收下的目录里一定有读得了的 `index.html`；这里没有它，是目录在运行中变了（链接只在启动时解开一次）。
             return (await serveFile(["index.html"], NO_CACHE, head, requestId)) ?? unreadable(requestId, {reason: "index_missing"});
         })();

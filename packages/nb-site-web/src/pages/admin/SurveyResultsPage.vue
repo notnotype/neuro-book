@@ -10,6 +10,7 @@
 
 import type {AdminResponseItem, Question, SurveyDetail, SurveyResults} from "@notnotype/nb-site-feedback-contract/constants";
 import {RATING} from "@notnotype/nb-site-feedback-contract/constants";
+import {PageHeader} from "@notnotype/nb-site-shell/shell";
 import {Button, DropdownMenu, IconButton, Pagination} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -313,13 +314,22 @@ function deleted(): void {
 
 <template>
     <div class="survey-results" data-site-page="admin-survey" :data-state="detail?.state">
-        <header class="survey-results__head">
-            <RouterLink :to="{name: 'admin-surveys'}" class="survey-results__back nb-ui-focus-ring"><span class="i-lucide-chevron-left" aria-hidden="true" />{{ t("admin.surveys.back") }}</RouterLink>
-            <h1 :class="{'is-untitled': detail !== undefined && detail.title === ''}">{{ detail === undefined ? "" : title }}</h1>
-            <Transition name="survey-results-fade">
-                <span v-if="detail !== undefined" class="survey-results__state" :data-state="detail.state"><span aria-hidden="true" />{{ t(`admin.surveys.states.${detail.state}`) }}</span>
-            </Transition>
-            <span class="survey-results__actions">
+        <PageHeader
+            class="survey-results__head"
+            :title="detail === undefined ? '' : title"
+            :title-attrs="detail !== undefined && detail.title === '' ? {class: 'is-untitled'} : undefined"
+        >
+            <template #leading>
+                <RouterLink :to="{name: 'admin-surveys'}" class="survey-results__back nb-ui-focus-ring"><span class="i-lucide-chevron-left" aria-hidden="true" />{{ t("admin.surveys.back") }}</RouterLink>
+            </template>
+            <template #meta>
+                <div class="survey-results__meta">
+                    <Transition name="survey-results-fade">
+                        <span v-if="detail !== undefined" class="survey-results__state" :data-state="detail.state"><span aria-hidden="true" />{{ t(`admin.surveys.states.${detail.state}`) }}</span>
+                    </Transition>
+                </div>
+            </template>
+            <template #actions>
                 <template v-if="phase.kind === 'ready' && published">
                     <Button variant="secondary" size="sm" @click="limitsOpen = true">{{ t("admin.surveys.results.limits") }}</Button>
                     <Button variant="secondary" size="sm" @click="closeOpen = true">{{ t("admin.surveys.results.close") }}</Button>
@@ -327,8 +337,8 @@ function deleted(): void {
                 <DropdownMenu :items="moreItems" align="end" @select="onMore">
                     <IconButton icon-class="i-lucide-ellipsis" :aria-label="t('admin.surveys.more')" :title="t('admin.surveys.more')" />
                 </DropdownMenu>
-            </span>
-        </header>
+            </template>
+        </PageHeader>
 
         <Transition name="survey-results-fade" mode="out-in">
             <div v-if="phase.kind === 'failed'" key="failed" class="survey-results__failed">
@@ -475,14 +485,6 @@ function deleted(): void {
     min-width: 0;
 }
 
-.survey-results__head {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 36px;
-    padding-left: 4px;
-}
-
 .survey-results__back {
     display: inline-flex;
     flex: none;
@@ -498,18 +500,12 @@ function deleted(): void {
     height: 16px;
 }
 
-.survey-results__head h1 {
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    font-size: var(--text-lg);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.survey-results__head :deep(h1.is-untitled) {
+    color: var(--text-muted);
 }
 
-.survey-results__head h1.is-untitled {
-    color: var(--text-muted);
+.survey-results__meta {
+    display: flex;
 }
 
 .survey-results__state {
@@ -531,14 +527,6 @@ function deleted(): void {
 
 .survey-results__state[data-state="published"] > span {
     background: var(--status-success);
-}
-
-.survey-results__actions {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: var(--space-2);
-    margin-left: auto;
 }
 
 .survey-results__failed {
@@ -567,9 +555,10 @@ function deleted(): void {
     background: var(--bg-panel);
 }
 
+/* 第三格是整句话（答卷保留到什么时候），内容区窄时让它按一行的宽度占位，另两格让出来。 */
 .survey-results__overview {
     display: grid;
-    grid-template-columns: 2fr 1fr 1fr;
+    grid-template-columns: 2fr 1fr minmax(max-content, 1fr);
 }
 
 .survey-results__cell {

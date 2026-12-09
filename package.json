@@ -50,6 +50,7 @@
     "packages/nb-site-contract-tests",
     "packages/nb-site-web",
     "packages/nb-site-novels-web",
+    "packages/nb-site-shell",
     "packages/neuro-book",
     "packages/neuro-book-legacy"
   ],
