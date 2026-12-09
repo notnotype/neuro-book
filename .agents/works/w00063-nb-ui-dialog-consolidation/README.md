@@ -15,3 +15,7 @@ nb-ui 的弹窗类组件偏多且有重复：AlertDialog 另起一套外框、�
 ## 后续
 
 - （2026-12-09 t08 已改）`FloatingWindow` 给了数字 `width` 时，页脚按钮平分整行还是靠右仍按 `size` 判（`dialog-frame.ts` 的 `footerFillsRow`），宽窗口要同时传 `size="xl"`，`FloatingWindow.md` 没写。w00039 t54 第 10 轮原型碰到的，没排期。
+
+## 待确认
+
+自主推进时记的决定：[pending-confirmations.md](pending-confirmations.md)。
