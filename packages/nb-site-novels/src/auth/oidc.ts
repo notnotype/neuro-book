@@ -58,6 +58,13 @@ export function sanitizeNextPath(raw: string | undefined): string {
     }
 }
 
+/**
+ * 登录失败页由服务端直接回，内容安全策略只放行内联样式：拿不到前端的主题与字体，颜色用系统色，明暗跟随系统。
+ */
+const OIDC_ERROR_STYLE = ":root{color-scheme:light dark}"
+    + "body{margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;background:Canvas;color:CanvasText;font:14px/1.7 system-ui,sans-serif}"
+    + "main{max-width:26rem}h1{margin:0 0 12px;font-size:20px;font-weight:600}p{margin:12px 0}a{color:LinkText}";
+
 function oidcErrorPage(status: 400 | 401 | 503, message: string, nextPath?: string): Response {
     const escaped = message
         .replaceAll("&", "&amp;")
@@ -66,7 +73,7 @@ function oidcErrorPage(status: 400 | 401 | 503, message: string, nextPath?: stri
         .replaceAll('"', "&quot;");
     const safeNext = nextPath !== undefined ? sanitizeNextPath(nextPath) : "/";
     const retryHref = safeNext === "/" ? "/auth/login" : `/auth/login?next=${encodeURIComponent(safeNext)}`;
-    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>登录失败 · NeuroBook Novels</title></head><body><main><h1>登录未能完成</h1><p>${escaped}</p><p><a href="${retryHref}">重新发起登录</a> · <a href="/">返回首页</a></p></main></body></html>`;
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width, initial-scale=1"><title>登录失败 · NeuroBook Novels</title><style>${OIDC_ERROR_STYLE}</style></head><body><main><h1>登录未能完成</h1><p>${escaped}</p><p><a href="${retryHref}">重新发起登录</a> · <a href="/">返回首页</a></p></main></body></html>`;
     return new Response(html, {
         status,
         headers: {
