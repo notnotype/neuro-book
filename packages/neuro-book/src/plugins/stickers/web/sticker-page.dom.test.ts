@@ -611,7 +611,7 @@ describe("拖放与只读的包", () => {
         const folder = new File([new Uint8Array(4096)], "相册");
         const transfer = {
             types: ["Files"],
-            items: [{kind: "file", webkitGetAsEntry: () => ({isDirectory: false, name: "a.png"})}, {kind: "file", webkitGetAsEntry: () => ({isDirectory: true, name: "相册"})}],
+            items: [{kind: "file", webkitGetAsEntry: () => ({isDirectory: false, name: "a.png"}), getAsFile: () => null}, {kind: "file", webkitGetAsEntry: () => ({isDirectory: true, name: "相册"}), getAsFile: () => null}],
             files: [image, folder],
             dropEffect: "",
         };
