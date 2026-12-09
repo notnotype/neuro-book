@@ -7,7 +7,7 @@ import {NB_CHOICE_GROUP_INVALID_KEY, useFieldContext} from "./field-context";
  * 复选框。
  *
  * 视觉特征：
- * 1. 形态：18px 方框，圆角 5px；
+ * 1. 形态：md 是 18px 方框、圆角 5px；sm 是 15px、圆角 4px，字 `--text-xs`（放在紧凑的行里，例如窗口的拖动条）；
  * 2. 未选中态：0.5px 微边框 + 内阴影凹槽底座；
  * 3. 选中态：纯正 Apple 渐变蓝底（var(--accent-main)）+ 纯白反色加粗对勾 [✓]，支持半选 [-]（Indeterminate）；
  * 4. 触觉动效：按压 active:scale-[0.92] 物理微回弹。
@@ -28,6 +28,8 @@ const props = withDefaults(defineProps<{
     invalid?: boolean;
     /** 只读：可以聚焦、写 `aria-readonly`，交互不改值（docs/specs/ui/forms.md 输出 28）。 */
     readonly?: boolean;
+    /** 尺寸：`md` 18px 方框、`--text-sm` 的字；`sm` 15px 方框、`--text-xs` 的字。 */
+    size?: "sm" | "md";
 } & /* @vue-ignore */ LabelHTMLAttributes>(), {
     modelValue: undefined,
     indeterminate: false,
@@ -40,7 +42,10 @@ const props = withDefaults(defineProps<{
     required: false,
     invalid: false,
     readonly: false,
+    size: "md",
 });
+
+const isSmall = computed(() => props.size === "sm");
 
 const emit = defineEmits<{
     (e: "update:modelValue", value: boolean): void;
@@ -82,8 +87,8 @@ function handleChange(event: Event): void {
 
 <template>
     <label
-        class="group relative inline-flex items-start gap-2.5 text-[length:var(--text-sm)] text-[var(--text-main)] select-none transition-opacity"
-        :class="props.disabled ? 'cursor-not-allowed opacity-40' : props.readonly ? 'cursor-default' : 'cursor-pointer'"
+        class="group relative inline-flex items-start text-[var(--text-main)] select-none transition-opacity"
+        :class="[isSmall ? 'gap-2 text-[length:var(--text-xs)]' : 'gap-2.5 text-[length:var(--text-sm)]', props.disabled ? 'cursor-not-allowed opacity-40' : props.readonly ? 'cursor-default' : 'cursor-pointer']"
     >
         <!-- relative：sr-only（绝对定位）的 input 以 label 为包含块。否则包含块落到外层，外层的滚动不带着 input 走，
              聚焦它时浏览器会去滚外面 overflow: hidden 的容器，把内容推出视野（见同名 .md 的“布局”）。 -->
@@ -106,9 +111,10 @@ function handleChange(event: Event): void {
         >
         <!-- 上外边距让方框落在标签第一行的竖直中线上（1lh 是继承来的行高）；行高比方框矮时是负的，方框上下各探出一点，照样居中。方框要与 input 同级，peer-focus-visible 才画得出焦点环。 -->
         <span
-            class="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] border transition-[background-color,border-color,color,box-shadow,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:group-active:scale-[0.92]"
+            class="inline-flex shrink-0 items-center justify-center border transition-[background-color,border-color,color,box-shadow,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:group-active:scale-[0.92]"
             :class="[
-                hasText() ? 'mt-[calc((1lh-18px)/2)]' : '',
+                isSmall ? 'h-[15px] w-[15px] rounded-[4px]' : 'h-[18px] w-[18px] rounded-[5px]',
+                hasText() ? (isSmall ? 'mt-[calc((1lh-15px)/2)]' : 'mt-[calc((1lh-18px)/2)]') : '',
                 (isChecked || isIndeterminate)
                     ? 'border-[var(--accent-main)] bg-[linear-gradient(180deg,var(--accent-main)_0%,color-mix(in_srgb,var(--accent-main)_88%,#000000)_100%)] text-[var(--text-inverse)] shadow-[0_2px_6px_color-mix(in_srgb,var(--accent-main)_35%,transparent)]'
                     : 'border-[color-mix(in_srgb,var(--text-main)_20%,transparent)] bg-[color-mix(in_srgb,var(--bg-panel)_90%,transparent)] text-transparent group-hover:border-[color-mix(in_srgb,var(--text-main)_35%,transparent)] shadow-[inset_0_1px_1.5px_color-mix(in_srgb,var(--shadow-color)_10%,transparent)]',
@@ -117,10 +123,10 @@ function handleChange(event: Event): void {
                     : 'peer-focus-visible:border-[color:var(--focus-outline)] peer-focus-visible:shadow-[var(--focus-ring)]',
             ]"
         >
-            <svg v-if="isIndeterminate" viewBox="0 0 16 16" fill="none" class="w-3.5 h-3.5 text-white pointer-events-none">
+            <svg v-if="isIndeterminate" viewBox="0 0 16 16" fill="none" class="text-white pointer-events-none" :class="isSmall ? 'h-3 w-3' : 'h-3.5 w-3.5'">
                 <path d="M4 8H12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
             </svg>
-            <svg v-else-if="isChecked" viewBox="0 0 16 16" fill="none" class="w-3.5 h-3.5 text-white pointer-events-none">
+            <svg v-else-if="isChecked" viewBox="0 0 16 16" fill="none" class="text-white pointer-events-none" :class="isSmall ? 'h-3 w-3' : 'h-3.5 w-3.5'">
                 <path d="M3.5 8.2L6.3 11.2L12.5 4.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
         </span>
