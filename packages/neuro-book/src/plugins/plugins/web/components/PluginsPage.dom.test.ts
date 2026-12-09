@@ -1884,6 +1884,7 @@ describe("PluginsPage 的外部链接（plugin-sources 输出 22 到 24、场景
             expect(busyNotices).toEqual([]);
             expect(pathInput().value).toBe(CANONICAL);
             expect(q("[data-plugin-install-link]")).not.toBeNull();
+            await vi.waitFor(() => expect(document.activeElement).toBe(q("[data-plugin-install-close]")));
         });
     });
 });

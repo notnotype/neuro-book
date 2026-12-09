@@ -1128,6 +1128,8 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         expect(busyNotices).toEqual([]);
         expect(inputIn("[data-plugin-market-add-input]").value).toBe(SHUFANG_URL);
         expect(q("[data-plugin-market-add-link]")).not.toBeNull();
+        // 框是已经开着的：打开时的初始焦点管不到这一次，焦点要自己移到“取消”。
+        await vi.waitFor(() => expect(document.activeElement).toBe(q("[data-plugin-market-add-cancel]")));
     });
 
     it("正在添加或刷新市场时来的链接：丢弃并通知，不打开添加框", async () => {
