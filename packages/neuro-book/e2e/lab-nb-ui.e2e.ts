@@ -623,4 +623,45 @@ test("同档控件同高：sm 档的 Button、IconButton、Select、SegmentedCon
         segmented: await heightOf("c=SegmentedControl&s=xs", "[role='radiogroup']"),
     };
     expect(xs.segmented, JSON.stringify(xs)).toBe(xs.iconButton);
+
+test("像正文的输入框（variant=inline）：文字与容器同一条左边线；悬停铺底、聚焦才有边框，框的大小都不变；出错时平时也描红边（nb-ui 的 Input.md、Textarea.md）", async ({page}) => {
+    test.setTimeout(3 * 60_000);
+    await page.setViewportSize({width: 1440, height: 1200});
+    const look = (locator: ReturnType<Page["locator"]>) => locator.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const parent = element.parentElement!;
+        const parentStyle = getComputedStyle(parent);
+        const box = element.getBoundingClientRect();
+        return {
+            // 文字的左边线与容器内容区的左边线之差。
+            textInset: Math.round(box.x + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.paddingLeft) - (parent.getBoundingClientRect().x + Number.parseFloat(parentStyle.borderLeftWidth) + Number.parseFloat(parentStyle.paddingLeft))),
+            size: `${Math.round(box.width)}x${Math.round(box.height)}`,
+            border: style.borderTopColor,
+            background: style.backgroundColor,
+            resize: style.resize,
+        };
+    });
+    const transparent = "rgba(0, 0, 0, 0)";
+
+    await openScene(page, "c=Input&s=inline");
+    const input = stage(page).locator("input");
+    const rest = await look(input);
+    expect(rest.textInset).toBe(0);
+    expect(rest.border).toBe(transparent);
+    expect(rest.background).toBe(transparent);
+    await input.hover();
+    await expect.poll(async () => (await look(input)).background).not.toBe(transparent);
+    expect((await look(input)).size).toBe(rest.size);
+    await input.focus();
+    await expect.poll(async () => (await look(input)).border).not.toBe(transparent);
+    expect((await look(input)).size).toBe(rest.size);
+
+    await openScene(page, "c=Input&s=inline-invalid");
+    expect((await look(stage(page).locator("input"))).border).not.toBe(transparent);
+
+    await openScene(page, "c=Textarea&s=inline");
+    const area = await look(stage(page).locator("textarea"));
+    expect(area.textInset).toBe(0);
+    expect(area.border).toBe(transparent);
+    expect(area.resize).toBe("none");
 });
