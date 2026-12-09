@@ -178,7 +178,7 @@ e2e 交 Sonnet 子代理（同 t03 的第 8 节）：第一段在切片 2 之前
   - 每个源一行 `data-plugin-market-row="<key>"`；
   - 行上 `data-plugin-market-state`，取值 `fresh`、`stale`、`failed`、`unavailable`，与合同的状态同名；
   - 行里的按钮：`data-plugin-market-refresh`、`data-plugin-market-remove`（只有第三方）、`data-plugin-market-toggle`（只有官方，停用或启用）。
-- 移除的确认框：根 `data-plugin-market-remove-dialog`，确认按钮 `data-plugin-market-remove-confirm`，框里写明“从它装的插件保留，但不再检查更新；这个市场的封禁不再生效”。
+- 移除的确认框：根 `data-plugin-market-remove-dialog`，用 `AlertDialog` 加 `run`；确认按钮是它自带的 `data-alert-confirm`（`[data-plugin-market-remove-dialog] [data-alert-confirm]`），见 t03 plan.md 第 8 节弹窗一条，框里写明“从它装的插件保留，但不再检查更新；这个市场的封禁不再生效”。
 - 添加市场：
   - 打开对话框的按钮 `data-plugin-market-add`；对话框 `data-plugin-market-add-dialog`；
   - 框里依次是：地址输入 `data-plugin-market-add-input`、第三方警告 `data-plugin-market-warning`（框打开就在）、确认按钮 `data-plugin-market-add-confirm`；
