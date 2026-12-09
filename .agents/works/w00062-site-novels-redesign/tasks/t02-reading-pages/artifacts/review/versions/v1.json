@@ -1,0 +1,90 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t02-reading-pages",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：书籍详情页与章节阅读器",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "cd9245077544f281cbca03bd26f24c3545113cddee36410b8ab73c9d06535973",
+    "files": [
+        "index.html",
+        "r1/mobile-a.webp",
+        "r1/mobile-immersive-2.webp",
+        "r1/mobile-sheets.webp",
+        "r1/reader-drawer-1440.webp",
+        "r1/reader-scroll-1440.webp",
+        "r1/reader-settings-1440.webp",
+        "r1/reader-spread-1440.webp",
+        "r1/work-a-1440.webp",
+        "r1/work-b-1440.webp"
+    ],
+    "questions": [
+        {
+            "id": "work-layout",
+            "type": "single",
+            "label": "详情页用单列纵排（A），还是桌面两栏（B）？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A 单列纵排"
+                },
+                {
+                    "value": "b",
+                    "label": "B 桌面两栏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "mobile-reader-bar",
+            "type": "single",
+            "label": "手机阅读时，顶部操作条一直在（A），还是点正文中部才出现（B）？",
+            "options": [
+                {
+                    "value": "bar",
+                    "label": "A 顶部常驻细条"
+                },
+                {
+                    "value": "immersive",
+                    "label": "B 点中部唤出"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bar"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "approve-reader-desktop",
+            "type": "confirm",
+            "label": "阅读器桌面形态按这一版定",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-09T08:55:48.782Z"
+}
