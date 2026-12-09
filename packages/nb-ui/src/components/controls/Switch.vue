@@ -26,6 +26,8 @@ const props = withDefaults(defineProps<{
     label?: string;
     /** 文字在开关前（`start`，“暗拍 ◯”）还是后（`end`，同 `Checkbox`）；缺省 `end`。 */
     labelPosition?: "start" | "end";
+    /** 文字的颜色：`main` 正文色；`secondary` 次要色，和旁边的小标签同一档（同 `Checkbox`）。 */
+    labelTone?: "main" | "secondary";
 } & /* @vue-ignore */ ButtonHTMLAttributes>(), {
     modelValue: undefined,
     defaultValue: false,
@@ -38,6 +40,7 @@ const props = withDefaults(defineProps<{
     readonly: false,
     label: "",
     labelPosition: "end",
+    labelTone: "main",
 });
 
 const emit = defineEmits<{
@@ -110,8 +113,8 @@ const thumbClass = computed(() => [
     <label
         v-if="hasLabel"
         v-bind="attrs"
-        class="inline-flex items-center gap-[var(--space-4)] text-[var(--text-main)] select-none"
-        :class="[props.size === 'sm' ? 'text-[length:var(--text-xs)]' : 'text-[length:var(--text-sm)]', props.disabled ? 'cursor-not-allowed' : props.readonly ? 'cursor-default' : 'cursor-pointer']"
+        class="inline-flex items-center gap-[var(--space-4)] select-none"
+        :class="[props.labelTone === 'secondary' ? 'text-[var(--text-secondary)]' : 'text-[var(--text-main)]', props.size === 'sm' ? 'text-[length:var(--text-xs)]' : 'text-[length:var(--text-sm)]', props.disabled ? 'cursor-not-allowed' : props.readonly ? 'cursor-default' : 'cursor-pointer']"
     >
         <span v-if="props.labelPosition === 'start'" :id="textId" :class="props.disabled ? 'opacity-40' : ''">{{ props.label }}</span>
         <SwitchRoot v-bind="switchBindings" :class="trackClass" @update:model-value="handleUpdate">

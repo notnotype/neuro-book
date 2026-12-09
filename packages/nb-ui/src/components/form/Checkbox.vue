@@ -30,6 +30,8 @@ const props = withDefaults(defineProps<{
     readonly?: boolean;
     /** 尺寸：`md` 18px 方框、`--text-sm` 的字；`sm` 15px 方框、`--text-xs` 的字。 */
     size?: "sm" | "md";
+    /** 文字的颜色：`main` 正文色；`secondary` 次要色，和旁边的小标签同一档（例如窗口拖动条里的“日常”）。 */
+    labelTone?: "main" | "secondary";
 } & /* @vue-ignore */ LabelHTMLAttributes>(), {
     modelValue: undefined,
     indeterminate: false,
@@ -43,6 +45,7 @@ const props = withDefaults(defineProps<{
     invalid: false,
     readonly: false,
     size: "md",
+    labelTone: "main",
 });
 
 const isSmall = computed(() => props.size === "sm");
@@ -87,8 +90,8 @@ function handleChange(event: Event): void {
 
 <template>
     <label
-        class="group relative inline-flex items-start text-[var(--text-main)] select-none transition-opacity"
-        :class="[isSmall ? 'gap-2 text-[length:var(--text-xs)]' : 'gap-2.5 text-[length:var(--text-sm)]', props.disabled ? 'cursor-not-allowed opacity-40' : props.readonly ? 'cursor-default' : 'cursor-pointer']"
+        class="group relative inline-flex items-start select-none transition-opacity"
+        :class="[props.labelTone === 'secondary' ? 'text-[var(--text-secondary)]' : 'text-[var(--text-main)]', isSmall ? 'gap-2 text-[length:var(--text-xs)]' : 'gap-2.5 text-[length:var(--text-sm)]', props.disabled ? 'cursor-not-allowed opacity-40' : props.readonly ? 'cursor-default' : 'cursor-pointer']"
     >
         <!-- relative：sr-only（绝对定位）的 input 以 label 为包含块。否则包含块落到外层，外层的滚动不带着 input 走，
              聚焦它时浏览器会去滚外面 overflow: hidden 的容器，把内容推出视野（见同名 .md 的“布局”）。 -->
