@@ -1,0 +1,363 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t03-discovery-pages",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 2 轮：首页与搜索页原型",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1a60542e5e103647c95fbb7cb97301e25ad0604520496b2cad2d6ce6d2a2eb99",
+    "files": [
+        "index.html",
+        "r1/fonts-compare.webp",
+        "r1/home-d.webp",
+        "r2/filters-open-mobile.webp",
+        "r2/filters-open.webp",
+        "r2/home-resume-mobile.webp",
+        "r2/home-resume.webp",
+        "r2/search.webp"
+    ],
+    "questions": [
+        {
+            "id": "font-choice",
+            "type": "single",
+            "label": "NeuroBook 要不要内置中文阅读字体，内置哪一款？",
+            "options": [
+                {
+                    "value": "none",
+                    "label": "A 不内置"
+                },
+                {
+                    "value": "source-han-serif",
+                    "label": "B 思源宋体"
+                },
+                {
+                    "value": "lxgw-wenkai",
+                    "label": "C 霞鹜文楷"
+                },
+                {
+                    "value": "both",
+                    "label": "D 两款都带"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "source-han-serif"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "spread-last-spread",
+            "type": "single",
+            "label": "双页对开读到偶数页的章末，要补“本章完”那一屏吗？",
+            "options": [
+                {
+                    "value": "fix",
+                    "label": "A 补一屏"
+                },
+                {
+                    "value": "accept",
+                    "label": "B 维持现状"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "fix"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "lib-gaps",
+            "type": "single",
+            "label": "阅读与详情页遇到的组件库缺口，现在合并成一个 Task 一次改完吗？",
+            "options": [
+                {
+                    "value": "batch-now",
+                    "label": "A 现在合并开一个 Task"
+                },
+                {
+                    "value": "per-page",
+                    "label": "B 随页面再开"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "batch-now"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "page-order",
+            "type": "single",
+            "label": "剩下的页面按什么顺序做？",
+            "options": [
+                {
+                    "value": "t03-then-t04-t05",
+                    "label": "A 首页搜索分类、用户中心、工作台"
+                },
+                {
+                    "value": "t06-first",
+                    "label": "B 后端接口先"
+                },
+                {
+                    "value": "t05-first",
+                    "label": "C 工作台与编辑器先"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "t03-then-t04-t05"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "home-first-screen",
+            "type": "single",
+            "label": "首页首屏首先看什么？",
+            "options": [
+                {
+                    "value": "resume-first",
+                    "label": "A 继续阅读 + 最近更新"
+                },
+                {
+                    "value": "banner-first",
+                    "label": "B 推荐位横幅在最上"
+                },
+                {
+                    "value": "keep-list",
+                    "label": "C 维持现状：筛选栏 + 书目"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "resume-first"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "category-source",
+            "type": "single",
+            "label": "“分类”入口从哪里来？",
+            "options": [
+                {
+                    "value": "tags-top",
+                    "label": "A 热门标签当分类"
+                },
+                {
+                    "value": "fixed",
+                    "label": "B 固定分类"
+                },
+                {
+                    "value": "none",
+                    "label": "C 暂不做分类入口"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "tags-top"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "resume-form",
+            "type": "single",
+            "label": "继续阅读条怎么呈现多部在读的书？",
+            "options": [
+                {
+                    "value": "latest-plus-menu",
+                    "label": "A 最近一部 + 其余下拉"
+                },
+                {
+                    "value": "latest-only",
+                    "label": "B 只显示最近一部"
+                },
+                {
+                    "value": "row-of-cards",
+                    "label": "C 横排多张小卡"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "latest-plus-menu"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "filter-form",
+            "type": "single",
+            "label": "“筛选”入口做成什么形态？",
+            "options": [
+                {
+                    "value": "popover-drawer",
+                    "label": "A 桌面浮层 + 手机抽屉"
+                },
+                {
+                    "value": "inline-bar",
+                    "label": "B 行内展开条"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "popover-drawer"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "card-style",
+            "type": "single",
+            "label": "书目卡去掉外框，改成发丝线分隔的目录条目吗？",
+            "options": [
+                {
+                    "value": "open-list",
+                    "label": "A 去框的目录条目"
+                },
+                {
+                    "value": "boxed-cards",
+                    "label": "B 保留白框卡片"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "open-list"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "search-highlight",
+            "type": "single",
+            "label": "搜索结果里要标亮命中的词吗？",
+            "options": [
+                {
+                    "value": "mark",
+                    "label": "A 标亮命中词"
+                },
+                {
+                    "value": "plain",
+                    "label": "B 不标亮"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "mark"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "search-fields",
+            "type": "single",
+            "label": "搜索只搜卡面上看得到的字段吗？",
+            "options": [
+                {
+                    "value": "visible-only",
+                    "label": "A 只搜卡面可见字段"
+                },
+                {
+                    "value": "all-fields",
+                    "label": "B 连副标题、用户名一起搜"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "visible-only"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "enum-filters",
+            "type": "single",
+            "label": "“已弃坑”与“AI 生成”要进筛选吗？",
+            "options": [
+                {
+                    "value": "add-all",
+                    "label": "A 加入筛选"
+                },
+                {
+                    "value": "keep-current",
+                    "label": "B 维持现在的三加二"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "add-all"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "resume-api",
+            "type": "single",
+            "label": "继续阅读条的书名与章节名怎么取？",
+            "options": [
+                {
+                    "value": "batch",
+                    "label": "A 新增批量接口"
+                },
+                {
+                    "value": "per-book",
+                    "label": "B 逐本请求现有接口"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "batch"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-09T16:56:55.594Z"
+}
