@@ -21,7 +21,7 @@ export interface MarketsWorld {
     readonly clock: {now: number};
     /** 把任意主机的地址指到假市场：`https://<host>/` 前缀换成假市场的根。 */
     mirrorOf(...hosts: string[]): Mirror[];
-    build(options?: {readonly profile?: PlatformProfile; readonly env?: Record<string, string | undefined>; readonly mirrors?: ReadonlyArray<Mirror>; readonly signal?: AbortSignal; readonly relaxRemote?: boolean}): Markets;
+    build(options?: {readonly profile?: PlatformProfile; readonly env?: Record<string, string | undefined>; readonly mirrors?: ReadonlyArray<Mirror>; readonly signal?: AbortSignal; readonly relaxRemote?: boolean; readonly report?: (event: string, error: unknown) => void}): Markets;
     cleanup(): Promise<void>;
 }
 
@@ -45,6 +45,7 @@ export async function marketsWorld(): Promise<MarketsWorld> {
             now: () => clock.now,
             ...(options.signal === undefined ? {} : {signal: options.signal}),
             ...(options.relaxRemote === undefined ? {} : {relaxRemote: options.relaxRemote}),
+            ...(options.report === undefined ? {} : {report: options.report}),
         }),
         cleanup: async () => {
             market.stop();

@@ -55,18 +55,21 @@ function pathOf(root: string, key: string, suffix: ".json" | ".bans.json"): stri
     return join(root, "markets", `${key}${suffix}`);
 }
 
-async function readJson(file: string): Promise<unknown> {
+/** 读缓存文件并解析；不存在是常态（还没刷新过），得到 null 且不记；读不了、不是合法 JSON 也得到 null，但经 `report` 记一条诊断。 */
+async function readJson(file: string, key: string, report: ReadCacheOptions["report"]): Promise<unknown> {
     let text: string;
     try {
         text = await readFile(file, "utf8");
     } catch (error) {
         // 不存在、是目录、没权限都按没有处理；不是文件系统错误的才是程序错误。
         if (errno(error) === null) throw error;
+        if (errno(error) !== "ENOENT") report?.("markets.cache-invalid", new Error(`市场 ${key} 的缓存读不了（${errno(error) ?? ""}），当作没有`));
         return null;
     }
     try {
         return JSON.parse(text);
     } catch {
+        report?.("markets.cache-invalid", new Error(`市场 ${key} 的缓存不是合法的 JSON，当作没有`));
         return null;
     }
 }
@@ -93,7 +96,7 @@ export interface ReadCacheOptions {
 
 /** 读缓存；不存在、坏了、读不懂都得到 null。 */
 export async function readCache(root: string, key: string, options: ReadCacheOptions): Promise<MarketCache | null> {
-    const parsed = await readJson(pathOf(root, key, ".json"));
+    const parsed = await readJson(pathOf(root, key, ".json"), key, options.report);
     if (parsed === null) return null;
     if (!Value.Check(CacheWire, parsed)) {
         options.report?.("markets.cache-invalid", new Error(`市场 ${key} 的缓存不符合格式，当作没有`));

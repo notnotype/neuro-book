@@ -4,6 +4,8 @@
  */
 
 import {afterEach, beforeEach, describe, expect, it} from "bun:test";
+import {writeFile} from "node:fs/promises";
+import {join} from "node:path";
 
 import {ACME_PROFILE} from "../../testing/profile";
 import {marketIndexDocument, marketVersionItem} from "../../testing/fake-market";
@@ -45,6 +47,20 @@ describe("第三方市场的刷新", () => {
         expect(outcome).toEqual([{ok: true, key: "alpha", kind: "not-modified", pluginCount: 1, problems: [], fetchedAt: world.clock.now}]);
         expect(world.market.requests.at(-1)).toEqual({path: "/index.json", ifNoneMatch: '"v1"'});
         expect(await stateOf(markets, "alpha")).toMatchObject({state: "fresh", fetchedAt: world.clock.now, pluginCount: 1});
+    });
+
+    it("缓存文件不是合法 JSON：当作没有缓存并记一条 markets.cache-invalid，不抛错；重新刷新后恢复", async () => {
+        const markets = await added();
+        const reported: string[] = [];
+        const watched = world.build({mirrors: world.mirrorOf("m.example"), report: (event) => void reported.push(event)});
+        await writeFile(join(world.root, "markets", "alpha.json"), "{这不是 JSON");
+        expect(await stateOf(watched, "alpha")).toMatchObject({state: "failed", pluginCount: null});
+        expect(reported).toContain("markets.cache-invalid");
+        expect(new Set(reported)).toEqual(new Set(["markets.cache-invalid"]));
+        expect(await markets.refresh("alpha")).toMatchObject([{ok: true, key: "alpha"}]);
+        reported.length = 0;
+        expect(await stateOf(watched, "alpha")).toMatchObject({state: "fresh", pluginCount: 1});
+        expect(reported).toEqual([]);
     });
 
     it("索引变了就换上新内容与新 ETag，封禁文件跟着更新", async () => {
