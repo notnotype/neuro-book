@@ -92,6 +92,7 @@ async function revoke(): Promise<string | null> {
     <AccountSection
         id="apps"
         ref="section"
+        padding="list"
         :title="t('account.apps.title')"
         :status-text="statusText"
         :status-reason="status?.reason"

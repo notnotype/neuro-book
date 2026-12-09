@@ -1050,14 +1050,16 @@ describe("资料", () => {
 });
 
 describe("页面", () => {
-    it("在各节之间切换：只画当前那一节，进页时取的列表不再取一遍", async () => {
+    it("在各节之间切换：只画当前那一节、页面的一级标题是它的名字，进页时取的列表不再取一遍", async () => {
         const {harness, page} = await openAccount();
+        const headings = (): (string | null)[] => [...page.querySelectorAll("h1")].map((heading) => heading.textContent);
         expect([...page.querySelectorAll("[data-site-account-section]")].map((found) => found.getAttribute("data-site-account-section"))).toEqual(["profile"]);
         const before = harness.requests.filter((request) => request.method === "GET").length;
 
         for (const id of ["security", "sessions", "invites", "apps"] as const) {
             await harness.site.router.push(`/account/${id}`);
             await vi.waitFor(() => expect([...page.querySelectorAll("[data-site-account-section]")].map((found) => found.getAttribute("data-site-account-section"))).toEqual([id]));
+            expect(headings()).toEqual([text[id].title]);
         }
         expect(harness.site.router.currentRoute.value.path).toBe("/account/apps");
         expect(harness.requests.filter((request) => request.method === "GET").length).toBe(before);

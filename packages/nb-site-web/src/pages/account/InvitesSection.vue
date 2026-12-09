@@ -109,6 +109,7 @@ async function disable(): Promise<string | null> {
     <AccountSection
         id="invites"
         ref="section"
+        padding="list"
         :title="t('account.invites.title')"
         :status-text="statusText"
         :status-reason="status?.reason"

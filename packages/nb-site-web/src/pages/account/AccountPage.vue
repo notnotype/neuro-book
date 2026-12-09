@@ -119,7 +119,8 @@ function onPasswordChanged(): void {
 
 <template>
     <div class="account-page" data-site-page="account" :data-site-account-current="section">
-        <h1 class="sr-only">{{ t("account.title") }}</h1>
+        <!-- 各节画出来后页名由节的页头给；之前页面上要有一个一级标题。 -->
+        <h1 v-if="pageKind !== 'ready'" class="sr-only">{{ t("account.title") }}</h1>
         <PageTransition fill @after-leave="sectionGone">
             <div v-if="pageKind === 'loading'" key="loading" class="account-state" aria-busy="true" data-site-account-loading>
                 <template v-if="loadingShown">

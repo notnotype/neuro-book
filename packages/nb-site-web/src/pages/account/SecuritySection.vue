@@ -146,6 +146,7 @@ async function link(provider: SocialProvider): Promise<void> {
     <AccountSection
         id="security"
         ref="section"
+        padding="list"
         :title="t('account.security.title')"
         :status-text="statusText"
         :status-reason="status?.reason"

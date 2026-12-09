@@ -130,6 +130,7 @@ async function endOthers(): Promise<void> {
     <AccountSection
         id="sessions"
         ref="section"
+        padding="list"
         :title="t('account.sessions.title')"
         :status-text="statusText"
         :status-reason="status?.reason"

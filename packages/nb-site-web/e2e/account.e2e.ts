@@ -165,15 +165,15 @@ for (const viewport of VIEWPORTS) {
         await openAccount(page, viewport, "light");
         for (const id of SECTIONS) {
             if (id !== "profile") await goToSection(page, id);
-            const gap = await page.locator(`[data-site-account-section="${id}"]`).evaluate((section) => {
+            const gap = await page.locator(`[data-site-account-section="${id}"] [data-site-account-card]`).evaluate((card) => {
                 // 空着的状态行看不见，不算内容：它要是另起一行，最后看得见的内容在它上面，这一节底下就多出一截空白。
-                const parts = [...section.querySelectorAll<HTMLElement>("button, input, textarea, li, p")]
+                const parts = [...card.querySelectorAll<HTMLElement>("button, input, textarea, li, p")]
                     .filter((element) => element.closest("[data-site-form-status]") === null)
                     .map((element) => element.getBoundingClientRect())
                     .filter((rect) => rect.height > 0);
                 const bottom = Math.max(...parts.map((rect) => rect.bottom));
-                const padding = Number.parseFloat(getComputedStyle(section).paddingBottom);
-                return section.getBoundingClientRect().bottom - padding - bottom;
+                const padding = Number.parseFloat(getComputedStyle(card).paddingBottom);
+                return card.getBoundingClientRect().bottom - padding - bottom;
             });
             expect.soft(gap, id).toBeGreaterThanOrEqual(-0.5);
             expect.soft(gap, id).toBeLessThanOrEqual(1.5);
