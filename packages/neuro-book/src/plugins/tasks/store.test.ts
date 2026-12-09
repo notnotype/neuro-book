@@ -23,6 +23,7 @@ import type {CommandResult, CommandService} from "nbook/plugins/commands/shared/
 import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
 import {createCommandRegistry} from "nbook/plugins/commands/shared/registry";
 import {publicStateKey} from "nbook/plugins/state/shared/contracts";
+import type {PublicStateService} from "nbook/plugins/state/shared/contracts";
 import {statePlugin} from "nbook/plugins/state/shared/plugin";
 import {notificationsKey, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {NotificationInput, Notifications} from "nbook/plugins/workbench/shared/contracts";
@@ -465,9 +466,16 @@ describe("分组行的仓库（输出 22–26）", () => {
     });
 });
 
-describe("范围开关与命令（输出 26）", () => {
+describe("窗口的范围开关与状态栏条目（输出 26、27）", () => {
+    interface Shell {
+        chrome: ShellChrome | null;
+        declaration: ViewDeclaration | null;
+        state: PublicStateService | null;
+        commands: CommandService | null;
+    }
+
     /** 窗口里的工作台替身：只定义“后台任务”要贡献进去的点、提供通知服务（记录调用），并用真的外壳 chrome 求值视图头的动作；视图与条目不挂页面。 */
-    function workbenchStandIn(taken: {chrome: ShellChrome | null; declaration: ViewDeclaration | null}): PluginDefinition {
+    function workbenchStandIn(taken: Shell): PluginDefinition {
         const sink = {published: () => undefined, revoke: () => undefined};
         return {
             id: "nbook.workbench",
@@ -482,7 +490,9 @@ describe("范围开关与命令（输出 26）", () => {
                 activate: (context) => {
                     const state = context.services.require(publicStateKey);
                     const items = () => new ItemRegistry([], state, () => undefined, context.signal);
-                    taken.chrome = createShellChrome({commands: context.services.require(commandServiceKey), state, statusItems: items(), titleItems: items(), activityItems: new ActivityItemRegistry([], state, context.signal), titlebarMenu: new MenuItemRegistry([], context.signal), viewTitle: new MenuItemRegistry([], context.signal), platform: "other", signal: context.signal});
+                    taken.state = state;
+                    taken.commands = context.services.require(commandServiceKey);
+                    taken.chrome = createShellChrome({commands: taken.commands, state, statusItems: items(), titleItems: items(), activityItems: new ActivityItemRegistry([], state, context.signal), titlebarMenu: new MenuItemRegistry([], context.signal), viewTitle: new MenuItemRegistry([], context.signal), platform: "other", signal: context.signal});
                     taken.declaration = context.declarations.list<ViewDeclaration>(WORKBENCH_VIEWS_POINT).find((entry) => entry.id === TASKS_VIEW)?.declaration ?? null;
                     return {services: [provideService(notificationsKey, recorder())], receivers: {[WORKBENCH_VIEWS_POINT]: sink, [WORKBENCH_STATUSBAR_ITEMS_POINT]: sink}};
                 },
@@ -490,22 +500,23 @@ describe("范围开关与命令（输出 26）", () => {
         };
     }
 
-    test("命令 nbook.tasks.toggle-all-projects：范围在当前项目与全部项目之间切换，视图头的开关跟着按下与松开", async () => {
-        const w = await world();
-        const taken: {chrome: ShellChrome | null; declaration: ViewDeclaration | null} = {chrome: null, declaration: null};
-        let commands: CommandService | null = null;
-        const helper: PluginDefinition = {id: "test.tasks-toggle", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: commandServiceKey}], activate: (context) => {
-            commands = context.services.require(commandServiceKey);
-            return {};
-        }})]};
+    /** 起一个装着真的状态、命令与“后台任务”浏览器入口的窗口。 */
+    async function shellWindow(w: TasksWorld): Promise<{chrome: ShellChrome; declaration: ViewDeclaration; state: PublicStateService; commands: CommandService}> {
+        const taken: Shell = {chrome: null, declaration: null, state: null, commands: null};
         const known = new Map(productPlugins.map((plugin) => [plugin.id, plugin]));
         const browser = (plugin: PluginDefinition): PluginDefinition => definitionAt("browser", known.get(plugin.id)!, plugin);
-        await w.settings.window("a", [statePlugin, commandsPlugin, tasksBrowserPlugin].map(browser).concat([workbenchStandIn(taken), helper]));
-        if (commands === null || taken.chrome === null || taken.declaration === null) throw new Error("the window did not take shape");
-        const chrome = taken.chrome;
-        const actions = taken.declaration.actions ?? [];
+        await w.settings.window("a", [statePlugin, commandsPlugin, tasksBrowserPlugin].map(browser).concat([workbenchStandIn(taken)]));
+        const {chrome, declaration, state, commands} = taken;
+        if (chrome === null || declaration === null || state === null || commands === null) throw new Error("the window did not take shape");
+        return {chrome, declaration, state, commands};
+    }
+
+    test("命令 nbook.tasks.toggle-all-projects：范围在当前项目与全部项目之间切换，视图头的开关跟着按下与松开", async () => {
+        const w = await world();
+        const {chrome, declaration, commands} = await shellWindow(w);
+        const actions = declaration.actions ?? [];
         const toggle = async () => {
-            const result = await commands!.execute(TOGGLE_ALL_PROJECTS_COMMAND, {}, {source: "user"});
+            const result = await commands.execute(TOGGLE_ALL_PROJECTS_COMMAND, {}, {source: "user"});
             expect(result).toMatchObject({ok: true});
         };
         const button = () => chrome.viewActions(TASKS_VIEW, actions, testTextPort("zh-CN", {"nbook.tasks": tasksCatalogs, "nbook.workbench": workbenchCatalogs}), {viewId: TASKS_VIEW, generation: 1}).buttons.find((entry) => entry.command === TOGGLE_ALL_PROJECTS_COMMAND);
@@ -514,5 +525,28 @@ describe("范围开关与命令（输出 26）", () => {
         expect(button()).toMatchObject({pressed: true});
         await toggle();
         expect(button()).toMatchObject({pressed: false});
+    });
+
+    test("输出 27：状态栏条目在自己没有任务、只有提供方的后台在跑行时出现；只剩前台的行时不出现", async () => {
+        const w = await world();
+        const {state} = await shellWindow(w);
+        const nonEmpty = () => {
+            const read = state.read("nbook.tasks/nonEmpty");
+            return read.status === "ready" ? read.value : undefined;
+        };
+        const row = (id: string, over: Partial<ProvidedRow> = {}): ProvidedRow => ({id, title: `行 ${id}`, state: "running", kind: "work", kindLabel: "工作", form: "once", owner: {kind: "app"}, startedAt: 1_000, stoppable: true, ...over});
+        let current: readonly ProvidedRow[] = [row("fg", {foreground: true})];
+        let notify: () => void = () => undefined;
+        (await w.owner("a")).tasks.provide({rows: () => current, subscribe: (listener) => {
+            notify = listener;
+            return () => undefined;
+        }, stop: async () => ({kind: "accepted"})});
+        // 后台在跑的一行让条目出现（也说明提供方的行到了窗口）；它结束后只剩前台的在跑行，条目消失：前台的行不数。
+        current = [row("fg", {foreground: true}), row("bg")];
+        notify();
+        await settled(w, "提供方的后台在跑行让条目出现", () => nonEmpty() === true);
+        current = [row("fg", {foreground: true}), row("bg", {state: "succeeded", endedAt: 2_000})];
+        notify();
+        await settled(w, "只剩前台的行与提供方结束的行时条目消失", () => nonEmpty() === false);
     });
 });

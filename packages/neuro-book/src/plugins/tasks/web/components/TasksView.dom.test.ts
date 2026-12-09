@@ -264,8 +264,9 @@ describe("TasksView", () => {
 
     it("项目组：当前项目在前，其余按翻译后的名字排（输出 26）", () => {
         const project = (id: string, title: string, current: boolean): RowGroup => ({kind: "project", project: id, title, current, rows: [ownRow(task(`t.${id}`, {owner: {kind: "project", project: id, title}}))]});
-        const {wrapper} = mountView(fakeStore([]).store, fakeRows([project("p-z", "长夜", true), project("p-b", "雾港", false), project("p-a", "白昼", false)]).rows);
-        expect(wrapper.findAll("[data-group]").map((group) => group.attributes("data-group"))).toEqual(["project:p-z", "project:p-a", "project:p-b"]);
+        const {wrapper} = mountView(fakeStore([]).store, fakeRows([project("p-z", "长夜", true), project("p-a", "雾港", false), project("p-b", "白昼", false)]).rows);
+        // id 的先后与名字的先后相反：按 id 排会得到 p-a 在前。
+        expect(wrapper.findAll("[data-group]").map((group) => group.attributes("data-group"))).toEqual(["project:p-z", "project:p-b", "project:p-a"]);
     });
 });
 
