@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t01-site-shell-and-ia
 status: active
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # 站点外壳与信息架构：路由、布局、品牌、动效、与账号站统一
@@ -119,13 +119,12 @@ Gemini 交回的、实现时要记住的：小说站要存两类自己的数据�
     - 切页缺省 `fade-through`。
     草稿里 r1 到 r3 的场景与 `crossfade`、`slide-*` 只作对比，不进实现。
 
+实现阶段（开发者 2026-12-09）：
+
+19. 实施计划见 [`plan.md`](plan.md)。范围 A：账号站整套做完，小说站只做外壳、只放现在能用的入口；定稿里的用户中心稿面（`NovelsShellMe*`）、手机底部标签栏与上面记的读者数据要点归 t04、t06。
+20. 账号头像选甲：只在账号站放行 `https:` 图片。
+21. 共用代码落在新的 private 源码包 `packages/nb-site-shell`（主会话定，开发者看过未提异议）。
+
 ## 下一步
 
-建议开新会话做实现阶段，按本节与上面的“当前状态”接手；草稿开发服务已停。
-
-1. 把“整页导航用先淡出再淡入”补进 `packages/nb-ui/docs/design-language.md` 的“七、动效”：
-   - 时长：旧页 `--motion-fast` 淡出，新页延后同样时长、用 `--motion-enter` 淡入；
-   - 两页同格叠放，不用 out-in，不带实底；
-   - 减弱动效时只留短淡化。
-2. 定共享布局件的落点：倾向新建只依赖 nb-ui 的站点包（暂名 `nb-site-ui`），加进 `nb-site-server/src/architecture.test.ts` 的包清单与两个前端包各自 `boundary.test.ts` 的白名单；品牌与账号站链接这类官方站专有的东西不进 nb-ui。
-3. 写 `plan.md`，改 Spec，派 `coder` 实现两站迁移，派 `reviewer` 审查。
+按 `plan.md` 的切片实施：S0 开 Work 分支与 worktree、跑基线，S1 到 S5 每片派 Sonnet `coder`，S2、S4 合入前各一次前端审查。发版与部署另行授权。
