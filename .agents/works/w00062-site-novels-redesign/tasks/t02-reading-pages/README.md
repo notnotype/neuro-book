@@ -39,6 +39,10 @@ updated: 2026-12-09
 12. **桌面形态同意**：纸面 960，正文列 640 / 700 / 760，顶栏一行，设置浮层，段评抽屉 380 并栏、正文列宽不变，双页对开在够宽时才出现。
 13. **方言块的画法不通过**（`r2-dialect` 答“否”）：“再优化一下，好看一点，特别是这个 `>` 块”。第 3 轮只重画方言块（引用与标注一类），其余定稿。
 
+开发者 2026-12-09，第 3 轮评审板（`review` v3）的答复：
+
+14. **引用块与标注块用方向 A“素笺版刻”**：无底色无整圈边框；引文靠左上直角书钩与淡线，标注靠通栏题眉线；note 细单线、tip 虚线、warning 双线、danger 粗细双线加朱红题眉。方向 B 不要。决策 13 因此满足；其余方言块随 A 的线形一并实现。
+
 ## 当前状态
 
 2026-12-09 开工。现状截图（本地 `.local/agent/works/w00062-site-novels-redesign/tasks/t02-reading-pages/shots/now/`，1440 与 390 两种宽，用小说站 e2e 的假接口）：
@@ -53,6 +57,4 @@ updated: 2026-12-09
 
 ## 下一步
 
-- 第 2 轮已评审板 v2 发出（草稿已合入 master，Lab 组件 `NovelsReaderApp`，场景前缀 `r2-`；拆成 `reader/` 下的纯逻辑 `reader-core.ts`、纸面 `NovelsReaderStage`、上下栏 `NovelsReaderChrome`、设置、进度、目录、听书条）。走查：Playwright 点了翻页热区、横滑、字号重排页数、进度跳转与回到刚才位置、目录换章、段评气泡、桌面键盘，无 pageerror 与控制台报错；`bun run typecheck`、fixtures dom 测试、架构测试都过。待答六题：手机沉浸方式、四个面板、听书位先显示还是不显示（推荐不显示）、分页热区、方言块画法、桌面形态。
-- 库缺口已开 w00063 t20（触控 44px 档、Progress 发丝档、Kbd 不强制等宽）；段评并栏推开不改库，实现时用 nb-layout 的 `Splitter`。
-- 实现计划要吸收的点（Gemini 报告核实过的服务端与样式表偏差、`ReaderSource` 扩展卡点、听书的 Web Speech 限制）见本地 `.local/.../designer/report-r2.md`。答复回来后记决定，写 `plan.md`。
+- 设计已全部定稿（决策 1 到 14）。下一步写 `plan.md`：详情页与阅读器按草稿实现；阅读器抽成可复用部件（草稿 `drafts/w00062-t02/reader/` 的 `reader-core.ts`、`NovelsReaderStage`、`NovelsReaderChrome`、设置、进度、目录、听书条）；`ReaderSource` 判别联合只实现 `blocks`；按钮全换 nb-ui；手机按钮要 44px 触控档，等 w00063 t20；加书架与续读位置等 t06 接口；修 `persistReadingPosition` 在卸载时不存的缺陷；样式表与净化器的对齐点见评审板 v3 与本地 `designer/report-r2.md`、`report-r3.md`；注意 90 KB 游客入口预算与服务端 `seo` 路由。写完交开发者确认后再实施。
