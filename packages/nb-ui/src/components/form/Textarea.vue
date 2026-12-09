@@ -19,8 +19,9 @@ const props = withDefaults(defineProps<{
     autofocus?: boolean;
     rows?: number;
     variant?: TextareaVariant;
-    /** 高度随内容增减，不出现拖拽把手；至多 `maxRows` 行，再多在里面滚动。 */
+    /** 高度随内容增减，夹在 `minRows` 与 `maxRows` 行之间，再多在里面滚动；带框的仍可拖高，拖出的高度作为下限。 */
     autosize?: boolean;
+    minRows?: number;
     maxRows?: number;
     minlength?: number;
     maxlength?: number;
@@ -37,6 +38,7 @@ const props = withDefaults(defineProps<{
     rows: 4,
     variant: "default",
     autosize: false,
+    minRows: 1,
     maxRows: 12,
 });
 
@@ -53,25 +55,37 @@ const frameClass = computed(() => {
 });
 
 /*
- * 自动长高：先把高度放开量内容高度，再按 `maxRows` 夹住；夹住时在里面滚动。行高取计算样式（行高是 `normal` 时按字号的 1.2 倍估），
- * 换字号、换宽度（折行变了）都要重量，所以观察元素自己的宽度。`border-box` 时 `height` 含边框与内边距：量到的 `scrollHeight` 含
- * 内边距、不含边框，上限是行高乘行数再加内边距与边框；`content-box` 时 `height` 只是内容区。
+ * 自动长高：先把高度放开量内容高度，再夹在 `minRows` 与 `maxRows` 行之间；内容比最后的高度多时在里面滚动。行高取计算样式（行高是
+ * `normal` 时按字号的 1.2 倍估），换字号、换宽度（折行变了）都要重量，所以观察元素自己的宽度。`border-box` 时 `height` 含边框与
+ * 内边距：量到的 `scrollHeight` 含内边距、不含边框，上下限是行高乘行数再加内边距与边框；`content-box` 时 `height` 只是内容区。
+ *
+ * 用户拖拽把手时浏览器直接改行内的 `height`：重量时行内高度不是自己上次写的那个，就是被拖过，记作下限（可以高过 `maxRows`），
+ * 之后内容再多也从这个高度往上长。拖矮到内容以下的，下次重量又长回内容的高度。
  */
 const box = useTemplateRef<HTMLTextAreaElement>("box");
+/** 上次自动长高写的行内高度；行内高度和它不同就是用户拖过。 */
+let written = "";
+/** 用户拖出的高度（与 `height` 同一口径）；没拖过是 0。 */
+let dragged = 0;
 function fit(): void {
     const element = box.value;
     if (!props.autosize || element === null) return;
+    if (written !== "" && element.style.height !== written) dragged = Number.parseFloat(element.style.height) || 0;
     const style = getComputedStyle(element);
     const parsedLine = Number.parseFloat(style.lineHeight);
     const line = Number.isFinite(parsedLine) ? parsedLine : (Number.parseFloat(style.fontSize) || 16) * 1.2;
     const padding = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
     const border = (Number.parseFloat(style.borderTopWidth) || 0) + (Number.parseFloat(style.borderBottomWidth) || 0);
     const borderBox = style.boxSizing === "border-box";
+    const frame = borderBox ? padding + border : 0;
     element.style.height = "auto";
     const needed = borderBox ? element.scrollHeight + border : element.scrollHeight - padding;
-    const limit = line * props.maxRows + (borderBox ? padding + border : 0);
-    element.style.height = `${Math.min(needed, limit)}px`;
-    element.style.overflowY = needed > limit ? "auto" : "hidden";
+    const floor = line * Math.max(1, props.minRows) + frame;
+    const limit = Math.max(floor, line * props.maxRows + frame);
+    const height = Math.max(Math.min(Math.max(needed, floor), limit), dragged);
+    written = `${height}px`;
+    element.style.height = written;
+    element.style.overflowY = needed > height ? "auto" : "hidden";
 }
 let observer: ResizeObserver | null = null;
 let width = 0;
@@ -90,7 +104,7 @@ onMounted(() => {
     observer.observe(box.value);
 });
 onBeforeUnmount(() => observer?.disconnect());
-watch(() => [props.modelValue, props.autosize, props.maxRows], () => void nextTick(fit));
+watch(() => [props.modelValue, props.autosize, props.minRows, props.maxRows], () => void nextTick(fit));
 </script>
 
 <template>
@@ -110,7 +124,7 @@ watch(() => [props.modelValue, props.autosize, props.maxRows], () => void nextTi
         :aria-describedby="field?.ariaDescribedby.value"
         :aria-invalid="isInvalid || undefined"
         class="w-full text-sm text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
-        :class="[frameClass, props.autosize || isBare ? 'resize-none' : 'resize-y']"
+        :class="[frameClass, isBare ? 'resize-none' : 'resize-y']"
         @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
     ></textarea>
 </template>

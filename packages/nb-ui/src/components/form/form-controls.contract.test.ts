@@ -62,7 +62,7 @@ describe("phase 2 form control contracts", () => {
     });
 
     // 高度怎么随内容变要在浏览器里看（happy-dom 没有排版，`scrollHeight` 恒为 0）；这里守来源：外框与拖拽把手、值的往返。
-    it("Textarea 的 variant bare 不挂字段外框与内边距、不可拖拽缩放；autosize 也去掉拖拽把手并把高度交给内容", async () => {
+    it("Textarea 的 variant bare 不挂字段外框与内边距、不可拖拽缩放；带框的开着 autosize 仍可拖高", async () => {
         const framed = mount(Textarea, {props: {modelValue: "一"}});
         const bare = mount(Textarea, {props: {modelValue: "二", variant: "bare", invalid: true}});
         const auto = mount(Textarea, {props: {modelValue: "三", autosize: true}});
@@ -72,7 +72,7 @@ describe("phase 2 form control contracts", () => {
         expect(bare.classes()).toContain("resize-none");
         expect(bare.classes().filter((name) => name.startsWith("px-") || name.startsWith("py-"))).toEqual([]);
         expect(bare.attributes("aria-invalid")).toBe("true");
-        expect(auto.classes()).toContain("resize-none");
+        expect(auto.classes()).toContain("resize-y");
         await bare.setValue("改过");
         expect(bare.emitted("update:modelValue")?.at(-1)).toEqual(["改过"]);
     });
@@ -113,6 +113,49 @@ describe("phase 2 form control contracts", () => {
             // 3 行 60 + 内边距 8 + 边框 2。
             expect((boxed.element as HTMLElement).style.height).toBe("70px");
             boxed.unmount();
+        } finally {
+            if (original === undefined) Reflect.deleteProperty(proto, "scrollHeight");
+            else Object.defineProperty(proto, "scrollHeight", original);
+        }
+    });
+
+    it("Textarea 的 autosize：内容少时不矮过 minRows 行；用户拖出的高度作为下限，可以高过 maxRows，拖矮的下次重量长回内容", async () => {
+        const proto = HTMLTextAreaElement.prototype;
+        const original = Object.getOwnPropertyDescriptor(proto, "scrollHeight");
+        Object.defineProperty(proto, "scrollHeight", {configurable: true, get(this: HTMLElement) {
+            return Number(this.dataset.content ?? 0);
+        }});
+        try {
+            const wrapper = mount(Textarea, {props: {modelValue: "x", autosize: true, minRows: 4, maxRows: 6}, attrs: {style: "line-height: 20px; padding: 0; box-sizing: content-box", "data-content": "20"}, attachTo: document.body});
+            const element = wrapper.element as HTMLTextAreaElement;
+            await nextTick();
+            expect(element.style.height).toBe("80px");
+            expect(element.style.overflowY).toBe("hidden");
+
+            // 拖高到 200（浏览器直接改行内高度），内容再变也不矮过它，内容放得下就不滚动。
+            element.style.height = "200px";
+            element.dataset.content = "100";
+            await wrapper.setProps({modelValue: "几行"});
+            await nextTick();
+            await nextTick();
+            expect(element.style.height).toBe("200px");
+            expect(element.style.overflowY).toBe("hidden");
+            // 内容比拖出的高度还多：照旧夹在 maxRows（120）以内的长法不会盖过拖出的 200，多出的在里面滚动。
+            element.dataset.content = "400";
+            await wrapper.setProps({modelValue: "很多行"});
+            await nextTick();
+            await nextTick();
+            expect(element.style.height).toBe("200px");
+            expect(element.style.overflowY).toBe("auto");
+
+            // 拖矮到 30：下次重量长回内容的高度（夹在 maxRows 以内）。
+            element.style.height = "30px";
+            element.dataset.content = "100";
+            await wrapper.setProps({modelValue: "又几行"});
+            await nextTick();
+            await nextTick();
+            expect(element.style.height).toBe("100px");
+            wrapper.unmount();
         } finally {
             if (original === undefined) Reflect.deleteProperty(proto, "scrollHeight");
             else Object.defineProperty(proto, "scrollHeight", original);
