@@ -46,8 +46,9 @@ updated: 2026-12-09
 
   变更记录补了 t03、t04 漏写的条目与 t06 的条目（在分支上）。
 - 2026-12-09 第 2 片审查修正（3dba0512b）：取消后清来源、提示放预留位置且随框保留、git 与市场地址的主机限 ASCII 并预填 `URL` 规范形式、市场页卸载与移除确认框算忙；Spec 同步（master 5c1c04358）。合入前验证：清缓存后 typecheck 通过，`plugin-links`、`plugins`、`plugin-marketplace` 三个 e2e 共 17 条全过。分支可交 Windows 验证。
+- 2026-12-09 Windows 验收改由 Sonnet 代理在 pc-notype 上做（开发者要求），做到第 14 项时开发者停下：“查出来的问题可以先处理，没查出来的先按通过处理。”查出一个缺陷：Windows 上真实点链接到不了页面，应用代码跑在 Electrobun 的 Worker 里、`process.argv` 看不到 launcher 转来的参数；修正 0aa2faa0b 改读进程命令行（`GetCommandLineW`），在 pc-notype 上用同版本 Bun 复刻 Worker 结构实测通过，没有重新装机验。带引号的链接被拆参数记为已知限制（desktop-shell 输出 38）。逐项结果与收尾见 [`evidences/windows-acceptance.txt`](evidences/windows-acceptance.txt)。
 - 2026-12-09 开发者定：Windows 验证由开发者自己照 [`evidences/windows-checklist.md`](evidences/windows-checklist.md) 做，结果记进 `evidences/windows-acceptance.txt`。
 
 ## 下一步
 
-1. 等开发者的 Windows 验证结果；通过后合入 master，同时把 plugin-sources 证据里 `backend/sources/spec.ts` 的链接改成 `plugin-platform/shared/source-spec.ts`，再晋升 Spec。
+1. 合入 master（先问开发者），同时把 plugin-sources 证据里 `backend/sources/spec.ts` 的链接改成 `plugin-platform/shared/source-spec.ts`，再晋升 Spec。
