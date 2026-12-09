@@ -131,12 +131,14 @@ owners:
 14. （planned）**整批不合格。** 请求体不是 JSON 对象、`format` 不是认识的版本、`reports` 不是 1 到 16 项的数组、或外壳有不认识的字段时，整批回 400 `invalid_batch` 与 `field`。
 15. （planned）**报告的校验先后。** 内容类型或编码不对（400）；取不到来源地址（503）；请求次数被限流（429）；请求体过大（413）；外壳（输出 14）；收件端已满（输出 22）；然后逐份：字段不合（`invalid`）、编号已记入过（`duplicate`）、每小时额度（`deferred`）、记入。
 16. （planned）**记入反馈。** 合格的反馈得到 201 与 `{"duplicate": false}`；同一个 `messageId` 再次到达得到 200 与 `{"duplicate": true}`，记入的是第一次。
-17. （planned）**不合格的反馈。** 字段不合上表时回 400 `invalid_message` 与 `field`；请求体读不成 JSON 对象或 `format` 不认识时 `field` 为 null 或 `format`。
+17. （planned）**不合格的反馈。** 字段不合上表时回 400 `invalid_message` 与 `field`：请求体读不成 JSON 对象时 `field` 为 null；`format` 不认识时 `field` 为 `"format"`；其余写出问题的字段名。
+    校验的先后：内容类型或编码不对（400）；取不到来源地址（503）；请求次数被限流（429）；请求体过大（413）；字段（400）；编号已记入过（200 重发）；收件端已满（503 `storage_full`）；每小时额度（429）；记入。所以重发已记入的编号总得到重发的 200。
 18. （planned）**反馈的额度。** 每个来源每小时记入的新反馈有额度（[`site.feedback`](../site/feedback.md)）；超出回 429 `rate_limited` 与 `Retry-After`，不记入。重发已记入的编号与不合格的反馈不占额度。
 19. （planned）**去重的寿命。** 报告与反馈的编号在那一份被删除之前一直有效；删除之后用同一个编号再交按新的处理。
 20. （planned）**凭据与来源地址。** 同输出 8；不保存来源地址（[`site.feedback`](../site/feedback.md)）。
 21. （planned）**失败的响应体。** 同输出 11；`invalid_batch`、`invalid_message` 另带 `field`。
-22. （planned）**收件端已满。** 报告或反馈那张表达到份数或字节上限时，`issues` 整批、`messages` 那一份回 503 `storage_full` 与 `Retry-After`，不记入。
+22. （planned）**收件端已满。** 报告或反馈那张表达到份数或字节上限时，`issues` 整批、`messages` 那一份回 503 `storage_full` 与 `Retry-After: 3600`，不记入。一批报告记入到一半越过上限时，这一批照常记完（上限可以被一批超出至多 16 份）。限流的 `Retry-After` 是到这个来源的时间窗结束还要等的秒数。
+23. （planned）**装得下。** 16 份按上表上限的报告（简述 500 个码点）按紧凑 UTF-8 JSON 写出在 64 KiB 之内；应用保证发出的简述不超过 500 个码点（[`feedback.issue-reports`](issue-reports.md) 输出 5）。
 
 ## 状态与转换
 

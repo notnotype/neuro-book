@@ -22,11 +22,10 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 ## 当前状态
 
-2026-12-09：提案接受，ADR 0070 与 Spec（planned）写完，没有代码改动。两轮设计审查的报告与处理在 evidences/design-review-r1-*.txt、design-review-r2-*.txt。site.admin 没有改：两页的列表参数写在 `site.feedback` 自己的管理接口表里，形状沿用 `site.admin`。bots 的 Spec 没有改：星璃岗位复用主创的工具表（`bots/backend/profile.ts` 的 `MAIN_PROFILE_TOOLS`）。
+2026-12-09：提案接受，ADR 0070 与 Spec（planned）写完，没有代码改动。两轮设计审查的报告与处理在 evidences/design-review-r1-*.txt、design-review-r2-*.txt。site.admin 没有改：两页的列表参数写在 `site.feedback` 自己的管理接口表里，形状沿用 `site.admin`。bots 的 Spec 没有改：星璃岗位复用主创的工具表（`bots/backend/profile.ts` 的 `MAIN_PROFILE_TOOLS`）。Spec 审查一轮（一位 Sonnet，19 条：阻断 1、重要 15、建议 3）全部改进 Spec，见 evidences/spec-review-r1*.txt。
 
 ## 下一步
 
-1. Spec 审查（一位 Sonnet，查两份新 Spec 与改动条目之间、与现有 Spec 的一致和可测）。
-2. 新界面（反馈窗口、“Agent 遇到的问题”、反馈设置页）走设计评审出静态稿，定稿后补进 `feedback.messages`。
-3. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
+1. 新界面（反馈窗口、“Agent 遇到的问题”、反馈设置页）走设计评审出静态稿，定稿后补进 `feedback.messages`。
+2. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
 3. 实施计划（`implementation-planning`），应用、官方站两边分片。
