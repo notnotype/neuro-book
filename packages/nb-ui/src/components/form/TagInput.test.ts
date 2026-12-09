@@ -46,6 +46,87 @@ async function typeChars(wrapper: VueWrapper, text: string): Promise<void> {
     await flushPromises();
 }
 
+const CAST = ["星瑾", "星瑕", "彗", "旧部下"];
+const optionTexts = () => [...document.querySelectorAll<HTMLElement>("[role='option']")].map((option) => option.textContent?.trim());
+const highlighted = () => document.querySelector<HTMLElement>("[role='option'][data-highlighted]")?.textContent?.trim();
+
+async function typeText(wrapper: VueWrapper, text: string): Promise<void> {
+    (field(wrapper).element as HTMLInputElement).value = text;
+    await field(wrapper).trigger("input");
+    await flushPromises();
+}
+
+async function key(wrapper: VueWrapper, name: string): Promise<KeyboardEvent> {
+    const event = new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true});
+    field(wrapper).element.dispatchEvent(event);
+    await flushPromises();
+    return event;
+}
+
+describe("TagInput 的候选", () => {
+    it("打字时列出包含这段字的候选，已加的不列；不默认高亮，回车照旧把打的字加成一项", async () => {
+        const wrapper = await mountTags({modelValue: ["星瑾"], suggestions: CAST});
+        expect(field(wrapper).attributes("role")).toBe("combobox");
+        expect(field(wrapper).attributes("aria-expanded")).toBe("false");
+
+        await typeText(wrapper, "星");
+        expect(optionTexts()).toEqual(["星瑕"]);
+        expect(field(wrapper).attributes("aria-expanded")).toBe("true");
+        expect(highlighted()).toBeUndefined();
+
+        await key(wrapper, "Enter");
+        expect(emitted(wrapper)).toEqual([["星瑾", "星"]]);
+        expect(optionTexts()).toEqual([]);
+    });
+
+    it("下键高亮第一项、回车加它而不是打的字；列表留着接着选，Escape 收起且不冒到外面", async () => {
+        const wrapper = await mountTags({modelValue: [], suggestions: CAST});
+        await typeText(wrapper, "星");
+        await key(wrapper, "ArrowDown");
+        expect(highlighted()).toBe("星瑾");
+        expect(field(wrapper).attributes("aria-activedescendant")).toBe(document.querySelector("[role='option'][data-highlighted]")?.id);
+
+        // 选候选的回车与收列表的 Escape 都不冒到外面：外面的表单、窗口不把它们当成提交或关闭。
+        let escaped = 0;
+        document.body.addEventListener("keydown", () => (escaped += 1));
+        await key(wrapper, "Enter");
+        expect(escaped).toBe(0);
+        expect(emitted(wrapper)).toEqual([["星瑾"]]);
+        expect((field(wrapper).element as HTMLInputElement).value).toBe("");
+        expect(optionTexts()).toEqual(["星瑕", "彗", "旧部下"]);
+
+        const event = await key(wrapper, "Escape");
+        expect(event.defaultPrevented).toBe(true);
+        expect(escaped).toBe(0);
+        expect(optionTexts()).toEqual([]);
+        expect(field(wrapper).attributes("aria-expanded")).toBe("false");
+    });
+
+    it("末尾的箭头：按下不让输入失焦，列出全部候选；点一项加进去", async () => {
+        const wrapper = await mountTags({modelValue: ["彗"], suggestions: CAST});
+        (field(wrapper).element as HTMLInputElement).focus();
+        const toggle = wrapper.get("[data-nb-tag-input-toggle]");
+        const press = new MouseEvent("mousedown", {bubbles: true, cancelable: true});
+        toggle.element.dispatchEvent(press);
+        await flushPromises();
+        expect(press.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(field(wrapper).element);
+        expect(optionTexts()).toEqual(["星瑾", "星瑕", "旧部下"]);
+
+        document.querySelectorAll<HTMLElement>("[role='option']")[2]!.click();
+        await flushPromises();
+        expect(emitted(wrapper)).toEqual([["彗", "旧部下"]]);
+    });
+
+    it("没给候选、只读或停用时没有箭头与列表，末尾的输入不是 combobox", async () => {
+        const plain = await mountTags();
+        expect(plain.find("[data-nb-tag-input-toggle]").exists()).toBe(false);
+        expect(field(plain).attributes("role")).toBeUndefined();
+        const disabled = await mountTags({suggestions: CAST, disabled: true});
+        expect(disabled.find("[data-nb-tag-input-toggle]").exists()).toBe(false);
+    });
+});
+
 describe("TagInput", () => {
     it("回车加一项，值去掉首尾空白", async () => {
         const wrapper = await mountTags();
