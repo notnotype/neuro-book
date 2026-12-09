@@ -179,25 +179,63 @@ describe("键盘", () => {
         expect(root(wrapper).attributes("data-drawer")).toBe("closed");
     });
 
-    it("卸载后不再响应键盘", async () => {
-        const wrapper = await shell({chapter: CHAPTER});
+    // 下面几条都以“Alt+右方向键”为探针：它在任何阅读方式下都是“下一章”（滚动模式的普通右方向键没有命令，
+    // 拿它测“没反应”会空过）。每条先断言同一个键在正常情况下确实有反应，再断言被挡住的情况。
+    const NEXT_CHAPTER = {key: "ArrowRight", altKey: true};
+    const nextChapterCount = (wrapper: VueWrapper) => wrapper.emitted("navigate-chapter")?.length ?? 0;
+
+    it("Alt+右方向键翻到下一章；卸载后监听摘掉，不再拦截", async () => {
+        const wrapper = await shell();
+        const live = keydown(NEXT_CHAPTER.key, NEXT_CHAPTER);
+        expect(live.defaultPrevented).toBe(true);
+        expect(wrapper.emitted("navigate-chapter")).toEqual([[{direction: "next", chapterId: "c39"}]]);
+
         wrapper.unmount();
         mounted.splice(mounted.indexOf(wrapper), 1);
-        const event = keydown("ArrowRight");
-        expect(event.defaultPrevented).toBe(false);
+        expect(keydown(NEXT_CHAPTER.key, NEXT_CHAPTER).defaultPrevented).toBe(false);
     });
 
-    it("焦点在输入框里时方向键不翻章", async () => {
+    it("焦点在输入框里时按键归输入框，不翻章", async () => {
         const wrapper = await shell();
+        expect(keydown(NEXT_CHAPTER.key, NEXT_CHAPTER).defaultPrevented).toBe(true);
+        const before = nextChapterCount(wrapper);
+
         const input = document.createElement("input");
         document.body.append(input);
-        input.focus();
-        const event = new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true});
+        const event = new KeyboardEvent("keydown", {...NEXT_CHAPTER, bubbles: true, cancelable: true});
         input.dispatchEvent(event);
-        await flushPromises();
-        expect(event.defaultPrevented).toBe(false);
-        expect(wrapper.emitted("navigate-chapter")).toBeUndefined();
         input.remove();
+        expect(event.defaultPrevented).toBe(false);
+        expect(nextChapterCount(wrapper)).toBe(before);
+    });
+
+    it("面板开着时按键不翻章", async () => {
+        const wrapper = await shell();
+        expect(keydown(NEXT_CHAPTER.key, NEXT_CHAPTER).defaultPrevented).toBe(true);
+        const before = nextChapterCount(wrapper);
+
+        await action(wrapper, "toc").trigger("click");
+        expect(keydown(NEXT_CHAPTER.key, NEXT_CHAPTER).defaultPrevented).toBe(false);
+        expect(nextChapterCount(wrapper)).toBe(before);
+    });
+
+    it("输入法组字时不响应：isComposing 或只给 keyCode 229 的浏览器都一样", async () => {
+        const wrapper = await shell();
+        expect(keydown(NEXT_CHAPTER.key, NEXT_CHAPTER).defaultPrevented).toBe(true);
+        const before = nextChapterCount(wrapper);
+
+        expect(keydown(NEXT_CHAPTER.key, {...NEXT_CHAPTER, isComposing: true}).defaultPrevented).toBe(false);
+        expect(keydown(NEXT_CHAPTER.key, {...NEXT_CHAPTER, keyCode: 229}).defaultPrevented).toBe(false);
+        expect(nextChapterCount(wrapper)).toBe(before);
+    });
+
+    it("页面上有宿主的对话框开着时不响应", async () => {
+        const wrapper = await shell({}, {login: () => h("div", {role: "dialog", "data-login-probe": ""})});
+        // 对话框在根里，开着：按键被挡。
+        expect(keydown(NEXT_CHAPTER.key, NEXT_CHAPTER).defaultPrevented).toBe(false);
+        expect(nextChapterCount(wrapper)).toBe(0);
+        wrapper.get("[data-login-probe]").element.remove();
+        expect(keydown(NEXT_CHAPTER.key, NEXT_CHAPTER).defaultPrevented).toBe(true);
     });
 });
 
