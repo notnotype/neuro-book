@@ -1,0 +1,65 @@
+# t50 实现审查（0dc35e6f1..ad4902276）
+
+审查方式：读 diff、`center.ts` 的出口状态机与 `delivery.ts` 的送达、`tree.ts`、`SessionTable.activity()`，跑了 `subagent-tree.test.ts`、`task-rows.test.ts`（33 条过）与 `session-host.test.ts`（165 条过）。未改仓库。
+
+## 1. 重要 / 时序（从代码推断，未在真实窗口复现）
+位置：`packages/neuro-book/src/plugins/agent/backend/jobs/center.ts:62-65`（`receiptOutstanding`）、`web/session-host.ts:1097`
+现象：回执一被会话受理（`exit.state === "pending"`）`awaitingReceipt` 就变 false。回执那次运行从受理到窗口收到“会话在跑”的帧之间，窗口的 `activeCalls` 可以是空的：子树推送早已把子代理标成 idle，`jobsChanged` 的这一份又不再带 `awaitingReceipt`。
+为什么是问题：
+- `jobsChanged` 与会话状态帧是两条独立的推送，没有先后保证。`jobsChanged` 有 250 ms 节流，会把“结束、领取、受理”几步合并，窗口可能从 `running` 直接跳到“已受理、不带标记”，从没见过 `awaitingReceipt: true`。送达只要几毫秒（`#sendResults` 里只有 `persist` 与 `notice` 两次 await）。
+- 若这份推送先于“在跑”的帧到窗口：`activeCalls` 变空，这一轮收起；随后回执那次运行的帧到，又展开。这正是 t44 结论 3 的闪动，只是窗口变窄。
+- Spec `conversation.md` 输出 33 写的是“这一轮在会话取走回执的那次运行跑完之后才收起”，实现的判据在受理时就放手，比 Spec 早一段（受理到取走：`receiptTaken` 在请求里才发生）。
+- 计划原本的判据是“任务中心里还列着”（到取走为止），实施中因为“带 `wake: false` 的受理不会有运行去取走它，会永远不收起”而改成 `receiptOutstanding`。这个取舍有道理，但改完留下了上面这段缝，没有写进计划的“未验证边界”。
+如何核实：用 `session-host.test.ts` 的 harness（见 :2536 一例）手动推一份 `jobs`：先 `{state:"completed", awaitingReceipt:true}`，再同一项去掉标记、会话仍 idle，看 `ctx().activeCalls` 是否在两次推送之间变空。真实时序再用 e2e 探针数“收起后又展开”，要在 `jobsChanged` 刚好落在受理与“在跑”帧之间时才会复现，30 遍样本可能抓不到，要大样本。
+建议改法（任选其一，或明确记为已知限制）：(a) 后端：`wake: true` 的 `pending` 在 `receiptTaken` 之前仍带 `awaitingReceipt`（`wake` 为 false、只送了短回执的不带，仍不会永远不收起；提醒已受理但内核门关着不唤起这一支，要同时查是否会卡住，见第 2 条）；(b) 窗口：`awaitingReceipt` 变 false 时让该调用在 `activeCalls` 里多留到会话下一次状态帧或一小段时间。至少把这条窗口写进 Spec 或计划的未验证边界，别让 Spec 的“跑完之后才收起”显得比实现强。
+
+## 2. 建议 / 边界（与第 1 条的取舍相关）
+位置：`center.ts:62-65`，`delivery.ts` 的 `#sendResults` 与 `#send`
+现象：`awaitingReceipt` 为 true 的几种情形有两种会长期不变：(a) `unconfirmed`（写入结果未知），按 `delivery.ts` 的注释“等下一次关闭”才重发，会话一直开着时这一轮一直不自动收起；(b) 拿不到出口的永久失败走 `announce`，已不带标记，没问题。
+为什么要提：计划的“风险”一节只写了“回执没被取走”，没写 `unconfirmed`；这与清单的行（同判据，Spec 输出 20 写了“写入结果未知的照列”）一致，所以不是新缺陷，只是窗口多了一处“永远展开”。
+如何核实：读 `delivery.ts` 的 `UNKNOWN` 分支与账本重发时机；`task-rows.test.ts` 已覆盖这个状态的判据。
+建议改法：不改，把它写进 Task 记录的“已知限制”（用户手动收起照常），与清单行同口径。
+
+## 3. 重要 / 测试缺口
+位置：`web/session-host.ts:1097`（无单测）；计划第 6 小节“验收映射”第一条
+现象：全仓库对 `awaitingReceipt` 的引用，测试里只有 `task-rows.test.ts` 的三处（判据本身）。窗口怎样用它（算进 `activeCalls`）没有任何用例：计划验收映射列了“`session-host.test.ts` 新用例——后台任务结束、还在任务列表里时 `activeCalls` 仍有它的调用；取走后才去掉”，实际没写。
+为什么是问题：删掉 `|| item.awaitingReceipt === true` 或把它改成别的字段，现有 165 条 `session-host.test.ts`、33 条两份测试都照过（`session-host.test.ts:2569` 只断言最后 `activeCalls` 为空，与有没有这一行无关）。本 Task 的核心行为（完成态不被这一轮收起带走）因此只靠一次性的 e2e 探针统计，不入库。
+如何核实：我没有改仓库做变异；依据是 `grep -rn awaitingReceipt src e2e` 在 `session-host.test.ts` 与 e2e 文件里零命中，以及 `session-host.test.ts` 的 harness 已能读 `h.ctx().activeCalls`（:2551、:2569）。
+建议改法：补一个用例，用现成 harness 推两份 `jobs`：一份 `{state:"completed", awaitingReceipt:true}`（断言 `activeCalls` 含该 `invocation`），一份去掉标记（断言空）；同时断言子树里 idle 的后代不让它留着。顺带可以覆盖第 1 条的缝。
+
+## 4. 建议 / 正确性（节流下限）
+位置：`backend/subagents/tree.ts:259`、`shared/push-throttle.ts:32-46`
+现象：`triggerNow()` 没有任何下限，计划与注释以“活动变化每次运行只有几次”为由。`table.activity()` 里一个后代的 `running`/`waiting` 每次翻转都算变化（`sessions/table.ts:462` 的 `waiting` 变化也发），所以一次运行里等用户的次数多（每个审批、每个提问各两次），自动审查（auto-review）下还会很密。每次都立即做一遍整棵子树的 `tree()`（读各后代的日志、算进度）并推整份，且每个订阅（每个打开着该会话的窗口）各算一遍。
+为什么是问题：Spec 输出 22 原来“至多每秒 4 次”的上限，对这一类变化变成没有上限（只受 `compute` 的耗时与合并约束，`compute` 抛错时还会每次都写一条诊断）。没有出事的证据，只是注释里“不会推得过密”的前提并不成立，且要的只是“完成”这一种变化。
+如何核实：`gated()` 的测试写法可直接推演：对同一个订阅连续改 `running`/`waiting`，每次改都会得到一次 `computed`，没有间隔。
+建议改法：只对“变成 idle 与开始跑”走 `triggerNow`，`waiting` 翻转仍走 `trigger()`；或给 `triggerNow` 加个很短的下限（几十毫秒，用注入时钟）；二者都不做就把注释里的“每次运行只有几次”改成真实情形。
+
+## 5. 建议 / 代码质量（`receiptOutstanding` 对在跑的任务也返回 true）
+位置：`backend/jobs/center.ts:62-65` 及两处调用（`remote.ts:91`、`task-rows.ts:76`）
+现象：函数名与注释都说“结束了的任务”，但对 `exit === undefined` 的在跑任务也返回 true；两处调用各自前面要再配 `!isLive(...)` 或 `isLive(...) ||`，写法不对称（`jobItem` 用 `!isLive && …`，`listed` 用 `isLive || …`）。
+为什么是问题：判据“共用”靠调用方各自记得先排除在跑的；以后第三处调用忘了就会给在跑的任务带 `awaitingReceipt`，`task-rows.test.ts:641` 才会挡住其中一处。
+建议改法：把 `!isLive(job.state)` 收进函数里（在跑的返回 false），调用处只写 `receiptOutstanding(job)` 或 `isLive(job.state) || receiptOutstanding(job)`。
+同一处小事：`jobItem` 为了测试才 `export`，可以接受，但 `task-rows.test.ts` 为此引入整个 `remote.ts` 模块；若在意，把 `jobItem` 挪到 `jobs/` 下的小文件。
+
+## 6. 建议 / 正确性（`activity` 初值）
+位置：`backend/subagents/tree.ts:248-249`
+现象：`let activity = ""`，而 `treeActivity()` 在没有后代活动时是 `"[]"`。订阅之后会话表里任何会话的第一次活动变化（哪怕与这棵树无关）都被当成“变了”，走一次 `triggerNow()`，多算一遍整棵子树，推送本身被 `pushed` 去重掉。
+为什么是问题：每个订阅各多一次无用的立即计算；只是浪费，不影响结果。
+建议改法：`let activity = treeActivity();`（订阅时取一次初值）。注意先订阅再取初值的先后，免得在两步之间漏掉一次变化；漏掉的代价只是少一次立即推，由 `trigger()` 兜底。
+
+## 7. 建议 / 测试与注释细节
+位置：`subagent-tree.test.ts` 的 `PushThrottle.triggerNow` 组；`push-throttle.ts:43-45`、`:68-70`
+- 没有覆盖“算的途中 `triggerNow()` 又碰上 `close()`”：代码上 `#flush` 开头的 `#closed` 判断会挡住、也没有关闭后再推（我核对了顺序，没有问题），但没有用例；变异（去掉 `#flush` 里的 `#closed` 判断）时现有用例照过的可能性大。补一条：算的途中 `triggerNow()`、再 `close()`，放行后断言只有 1 份、`computed` 不增。
+- `triggerNow()` 里 `this.#timer = null` 与 `#flush` 开头的 `this.#timer = null` 重复；`#immediate` 分支里 `this.#dirty = false` 也重复（`#flush` 开头会清）。可以删，免得读者以为两处各有用意。
+- `subagent-tree.test.ts` 新用例里“对照”一段：前面子会话的运行已经写了日志，`trigger()` 已经在手动时钟上排了计时；所以后面的“`expect(pushes).toHaveLength(before)`”并没有把“只写日志要等间隔”与“前面残留的计时”分开。改标题的断言本身还能区分（标题只能经 flush 出现），所以不阻断；想严一点就在前半段结束前先 `clock.advance(TREE_PUSH_MS)` 清掉残留。
+
+## 未发现问题的方面
+- `PushThrottle.triggerNow` 状态机：与 `trigger()`、`close()`、`#running`、`#dirty`、`#immediate` 的交错（空闲时、等计时时、算的途中、算完再 `trigger`、先 `triggerNow` 后 `trigger`、计算抛错）我都推演过，没有丢推送、重复推（同一次计算只推一次）、关闭后再推（`#flush` 开头有 `#closed`，`push` 前再判一次）或绕过间隔留下的悬挂计时（`#timer` 在 `#flush` 开头清零，`trigger()` 的 `#timer !== null` 判断不会被卡住）。`void this.#flush()` 的递归只在“每次计算又导致 `triggerNow()`”时才会紧密循环；`tree.ts` 的调用点按 `activity` 去重、`compute` 不改活动，所以不会，另见第 4 条（上限问题不是循环问题）。
+- `awaitingReceipt` 各状态转移都发 `jobs.onChanged`：`end`、`receiptSettled`（受理、未确认、短回执后的 `announce`）、`receiptTaken`、`detach`、`wait` 取走都走 `#changed`/`#ownerChanged`；只发清单信号的 `claim`、`unclaim`、`announce`（单独）、`settleEarly`、`attach` 不改变 `awaitingReceipt` 的值，或紧跟着有 `receiptSettled`，不会让窗口留着过期的标记。
+- 父会话不带唤起（子会话作父、用户停的）：`wake` 为 false 的回执仍会走 `pending`，标记随之放手，这一轮不会永远展开；前台调用在 `detach(delivered)` 之前的一瞬带 `awaitingReceipt`（`waiters > 0`），但那时调用本来就在跑，之后任务被删，最多多留一个 `jobsChanged` 间隔，与改前同类。
+- 插件停止与重启：任务中心不落盘，重启后 `jobs` 为空，标记自然没有。
+- 测试能区分：`task-rows.test.ts` 的 `awaitingReceipt` 断言区分 `sending`、`unconfirmed`（带）与 `pending`、`announced`、`taken`（不带），还有在跑的不带；`subagent-tree.test.ts` 第一例在手动时钟不推进时要求拿到 idle 那份，换回 `trigger()` 会失败；`triggerNow` 第一例靠“之后再 `triggerNow` 数计算次数”区分取消计时与否，第二例靠最后的“`triggerNow` 后 `trigger`”区分 `#immediate` 与 `#dirty`。
+- Spec 与实现的字段、判据一致（`jobs.md` 输出 9、20；`subagents.md` 输出 22）；`conversation.md` 输出 33 的“取走之后才收起”见第 1 条。
+
+## 数量
+阻断 0；重要 2（第 1、3 条）；建议 5（第 2、4、5、6、7 条）。最严重：第 1 条（受理后到“在跑”帧之前的缝，Spec 比实现强）、第 3 条（窗口的 `activeCalls` 规则没有任何入库测试，变异不会被发现）、第 4 条（立即推送没有下限，注释的前提不成立）。

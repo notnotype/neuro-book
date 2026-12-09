@@ -1,0 +1,33 @@
+# t50 实现报告
+
+## 1. 发现：计划第 3 节的前提不成立，session-host 的改动没有提交
+
+计划说“任务中心只在回执取走之后才删结束的任务，所以结束了还列着就是回执还没交进会话”。实际不是：
+- `backend/jobs/center.ts` 的 `receiptTaken`（回执提醒进了请求，把出口记成 `TAKEN` 并删任务）只由 `backend/jobs/delivery.ts` 的 `prune(owner)` 调用，而 `prune` 只在 `JobCenter.wait()` 开头（`center.ts` 394 行，`agent.ts` 288 行装配）执行。没有人调 `wait` 时，提醒受理（出口 `pending`）之后任务一直列着，直到 `wait` 或 `#trim` 的每会话 32 个上限。
+- 我按任务说明把 `publishSubtree` 的任务部分改成“任务列表里所有的任务”，在 `session-host.test.ts` 写了真实场地的用例（父会话派后台子代理，子代理结束时父会话的第二次请求挂住）。结果：回执被取走、父会话那一次跑完（`run.status` 回到 idle）之后，服务端 `jobs` 仍列着这个 `completed` 的任务，`activeCalls` 一直是 `[invocation]`，用例等 15 秒超时。也就是说这样改之后，只要有后台子代理或后台命令结束而没人调 `wait`，这一轮永远不自动收起。
+- Spec 的描述与计划不同：`agent/jobs.md` 输出 20 写“结束了、回执还没进会话的（出口是还没领、正在送、写入结果未知；提醒已受理、只送了短回执、已取走的不列）”，而 `jobsChanged` 的 `JobItem`（`shared/subagents.ts`）没有出口信息，前端分不出这几种。
+
+所以 `session-host.ts` 的改动与它的用例我都没有提交（工作区已还原），以下两部分提交了。要让“这一轮在回执那一次跑完之后才收起”成立，需要先让后端知道回执何时被取走（例如在提醒进请求时就调 `receiptTaken`，或给 `JobItem` 加出口字段并在取走时通知），再改 `activeCalls`；这超出了任务说明列的文件，交给主会话决定。
+
+## 2. 已提交：4b00b6af1（分支 w00032-t50/impl）
+
+改动：
+- `src/shared/push-throttle.ts`：加 `triggerNow()`（取消在等的计时并立即重算；正在算时记一笔、算完立刻再算、不等间隔；已关闭不做事）；`trigger()` 行为不变。
+- `src/plugins/agent/backend/subagents/tree.ts`：`watch` 的 `table.onActivityChanged` 那一支改用 `triggerNow()`，更新注释（subagents.md 输出 22）。
+- `src/plugins/agent/subagent-tree.test.ts`：新增两组用例。真实内核加手动时钟（不推进）：子会话跑完后订阅方收到该项 idle 的那一份；对照：改标题只写日志，同一队列的读返回后仍没有新推送，推进一个间隔才推出。`PushThrottle.triggerNow` 三条：立即推并取消计时、算时又触发则立刻再算（`trigger` 则要等间隔）、关闭后不做事。
+
+变异（均在提交后做，用 `git show HEAD:<文件>` 恢复，`git status` 干净）：
+- tree.ts 改回 `trigger()`：立即推用例失败。
+- 去掉取消计时：第一条 triggerNow 用例失败。
+- 去掉“算时记一笔”的立即标记：第二条失败。
+- 去掉 closed 判断：关闭用例失败。
+
+## 3. 验证
+- `bun test src/plugins/agent/subagent-tree.test.ts`：6 条全过。
+- `bun test src/plugins/agent`：868 pass、0 fail（第一次跑出现 1 条超时，负载高时的 5 秒默认超时，重跑全过）。
+- `bun run typecheck`（packages/neuro-book）：退出码 0。
+- `bun run governance:check --since feat/w00032-agent-integration`：failures 与 warnings 都为空。
+- 没有跑 e2e。
+
+## 4. 未完成
+`session-host.ts` 的 `activeCalls` 改动没做，原因见第 1 节。没有它，闪动（先收起、再展开）仍会出现，“看不到完成”靠子树推送提前到达缓解。

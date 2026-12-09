@@ -16,7 +16,7 @@ import type {Text} from "@notnotype/nb-ui/text";
 import type {ProvidedRow, RowOwner, RowState, StopOutcome, TaskProvider} from "nbook/plugins/tasks/shared/contracts";
 
 import {agentText} from "../shared/text";
-import {isLive, type Job, type JobCenter, type JobState} from "./jobs/center";
+import {isLive, receiptOutstanding, type Job, type JobCenter, type JobState} from "./jobs/center";
 import type {SessionTitles} from "./running-work";
 import type {SessionRelations} from "./subagents/relations";
 
@@ -73,9 +73,7 @@ const open = (sessionId: string) => ({command: FOCUS_SESSION, args: {sessionId}}
 /** 回执还没进会话的才列（jobs.md 输出 20）：还没领、正在送、写入结果未知；提醒已受理、只送了短回执、已取走的不列。 */
 function listed(job: Job): boolean {
     if (job.state === "starting") return false;
-    if (isLive(job.state)) return true;
-    const exit = job.exit;
-    return exit === undefined || (exit.kind === "notice" && exit.state !== "pending");
+    return isLive(job.state) || receiptOutstanding(job);
 }
 
 export function agentTaskRows(sources: AgentTaskRowsSources): TaskProvider {
