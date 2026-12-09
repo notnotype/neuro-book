@@ -109,6 +109,8 @@ const readJson = async (path: string): Promise<unknown> => parseJsonc(await read
 const exists = (path: string): Promise<boolean> => stat(path).then(() => true, () => false);
 
 test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 → 重启后消失 → 卸载 → 重启后清空", async ({page}) => {
+    // 一条用例里重启三次服务端：负载下约 50 秒，缺省的 60 秒太紧（与 plugin-marketplace.e2e.ts 带重启的用例一样放宽）。
+    test.setTimeout(150_000);
     const problems: string[] = [];
     watchConsole(page, problems);
     await restart(page);
