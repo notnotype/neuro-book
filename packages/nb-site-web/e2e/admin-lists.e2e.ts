@@ -5,7 +5,8 @@
  * 状态行出现与消失都不推动布局；占位的字在亮暗两种明暗下都是 `--text-muted` 的颜色（B6、B7 审查第 4 条）。筛选、搜索、请求与各项处置在各页的组件测试里（`src/pages/admin/*Page.dom.test.ts`）。
  *
  * 外壳（`SiteShell.vue`，开发者 2026-11-27 看演示后的两处修正与“外观”）：左下角的账号菜单与按钮同宽、左右边缘对齐；宽窗口里看板与
- * 四个列表页在内容区水平居中，1280 宽时不横向溢出；在菜单里选暗色后整站换成暗色、看板的图按暗色重画，刷新后仍是暗色，选回跟随系统
+ * 四个列表页在内容区水平居中、不横向溢出，内容列的宽度随窗口单调变化，OAuth 客户端表格在 1366 起不横向滚动，管理各页的页名与账号
+ * 各节同样大小、同一位置；在菜单里选暗色后整站换成暗色、看板的图按暗色重画，刷新后仍是暗色，选回跟随系统
  * 按系统的明暗。菜单里有哪几项、勾的是哪一项在 `SiteShell.dom.test.ts`。
  */
 
@@ -16,6 +17,7 @@ import type {Page} from "@playwright/test";
 
 import {fails, installFakeIdentity} from "./fake-api";
 import type {FakeIdentity} from "./fake-api";
+import {DRAFT_ID, PUBLISHED_ID} from "./fixtures/feedback";
 import {box} from "./geometry";
 
 const zhCN = JSON.parse(readFileSync(new URL("../src/locales/zh-CN.json", import.meta.url), "utf8")) as {
@@ -247,7 +249,24 @@ test.describe("外壳", () => {
         expect(edges.right, JSON.stringify({trigger, surface})).toBeLessThanOrEqual(1);
     });
 
-    test("1920 宽：看板与四个列表页在内容区里水平居中；1280 宽时占满内容区，不横向溢出", async ({page}) => {
+    /** 内容列（过渡容器就是它的内容盒）相对内容区的左右空白与宽度；内容区的可用宽度不含它自己的滚动条。 */
+    async function column(page: Page): Promise<{readonly area: number; readonly width: number; readonly left: number; readonly right: number; readonly mainX: number; readonly pageX: number}> {
+        return page.evaluate(() => {
+            const main = document.querySelector<HTMLElement>("[data-nb-site-section-main]")!;
+            const content = document.querySelector<HTMLElement>("[data-nb-site-section-page] > [data-nb-site-transition]")!.getBoundingClientRect();
+            const area = main.getBoundingClientRect();
+            return {
+                area: main.clientWidth,
+                width: content.width,
+                left: content.left - area.left,
+                right: area.left + main.clientWidth - content.right,
+                mainX: Math.max(0, main.scrollWidth - main.clientWidth),
+                pageX: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+            };
+        });
+    }
+
+    test("1920 与 1280 宽：看板与四个列表页在内容区里水平居中，不横向溢出", async ({page}) => {
         fake = await installFakeIdentity(page, {session: "admin"});
         // 每一页等到内容画出来再量：看板等它的页面根，列表等第一行。
         const pages = [{path: "/admin", ready: '[data-site-page="admin-dashboard"]'}, ...PAGES.map(({path, list}) => ({path, ready: `${table(list)} tbody tr`}))];
@@ -256,30 +275,79 @@ test.describe("外壳", () => {
             for (const {path, ready} of pages) {
                 await page.goto(path);
                 await expect(page.locator(ready).first()).toBeVisible();
-                // 内容区的可用宽度不含它自己的滚动条（看板比内容区高，内容区出竖向滚动条）。
-                const gaps = await page.evaluate(() => {
-                    const main = document.querySelector<HTMLElement>("[data-nb-site-section-main]")!;
-                    const content = document.querySelector<HTMLElement>("[data-nb-site-section-page]")!.getBoundingClientRect();
-                    const area = main.getBoundingClientRect();
-                    return {
-                        left: content.left - area.left,
-                        right: area.left + main.clientWidth - content.right,
-                        width: content.width,
-                        mainX: Math.max(0, main.scrollWidth - main.clientWidth),
-                        pageX: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
-                    };
-                });
+                const sizes = await column(page);
                 const label = `${viewport.width} ${path}`;
-                expect({label, mainX: gaps.mainX, pageX: gaps.pageX}).toEqual({label, mainX: 0, pageX: 0});
-                if (viewport.width === 1920) {
-                    // 管理面板的内容列封顶 1112 像素，另有左右各 48 像素的内边距。
-                    expect({label, width: gaps.width}).toEqual({label, width: 1208});
-                    expect(Math.abs(gaps.left - gaps.right), `${label} ${JSON.stringify(gaps)}`).toBeLessThanOrEqual(1);
-                    expect(gaps.left, label).toBeGreaterThan(0);
-                } else {
-                    expect({label, left: Math.round(gaps.left), right: Math.round(gaps.right)}).toEqual({label, left: 0, right: 0});
-                }
+                expect({label, mainX: sizes.mainX, pageX: sizes.pageX}).toEqual({label, mainX: 0, pageX: 0});
+                expect(Math.abs(sizes.left - sizes.right), `${label} ${JSON.stringify(sizes)}`).toBeLessThanOrEqual(1);
             }
+        }
+    });
+
+    test("内容列取 1112 像素与内容区减 32 像素中较小的一个，随窗口单调变化；1440 宽两侧各 48 像素", async ({page}) => {
+        fake = await installFakeIdentity(page, {session: "admin"});
+        await openList(page, "/admin/users", "users");
+        const widths: number[] = [];
+        for (const width of [900, 960, 961, 1024, 1280, 1281, 1366, 1400, 1440, 1600, 1920]) {
+            await page.setViewportSize({width, height: 900});
+            const sizes = await column(page);
+            widths.push(sizes.width);
+            // 960 像素以下侧栏收窄、两侧留白换成 28 像素（`SectionLayout.md`），那里只核对单调。
+            if (width > 960) expect({width, column: sizes.width}).toEqual({width, column: Math.min(1112, sizes.area - 32)});
+            if (width === 1440) expect({left: sizes.left, right: sizes.right}).toEqual({left: 48, right: 48});
+        }
+        expect(widths).toEqual([...widths].sort((a, b) => a - b));
+    });
+
+    for (const width of [1366, 1400, 1440]) {
+        test(`${width} 宽：OAuth 客户端表格自身不横向滚动，行操作看得见`, async ({page}) => {
+            fake = await installFakeIdentity(page, {session: "admin"});
+            await openList(page, "/admin/clients", "oauth-clients", {width, height: 768});
+            const overflowX = await page.locator(`${table("oauth-clients")} .nb-data-table-body`).evaluate((body) => {
+                const scroller = body.firstElementChild!;
+                return scroller.scrollWidth - scroller.clientWidth;
+            });
+            expect(overflowX).toBe(0);
+        });
+    }
+
+    test("管理各页的页名与账号各节同一种字、同一个位置：与侧栏品牌行齐平，从内容列左缘起", async ({page}) => {
+        fake = await installFakeIdentity(page, {session: "admin"});
+        await page.setViewportSize(VIEWPORTS[0]);
+        const heading = async (path: string, ready: string): Promise<{family: string; size: string; weight: string; offCentre: number; left: number}> => {
+            await page.goto(path);
+            await expect(page.locator(ready).first()).toBeVisible();
+            await expect(page.locator("[data-nb-site-transitioning]")).toHaveCount(0);
+            return page.evaluate(() => {
+                const title = document.querySelector("main h1:not(.sr-only)")!;
+                const brand = document.querySelector("[data-site-shell] [data-nb-site-brand]")!.getBoundingClientRect();
+                const content = document.querySelector("[data-nb-site-section-page] > [data-nb-site-transition]")!.getBoundingClientRect();
+                // 标题行里排在最前面的东西：页名，或页名前面的返回链接。
+                const first = title.closest("header")!.firstElementChild!.getBoundingClientRect();
+                const rect = title.getBoundingClientRect();
+                const style = getComputedStyle(title);
+                return {
+                    family: style.fontFamily,
+                    size: style.fontSize,
+                    weight: style.fontWeight,
+                    offCentre: Math.abs(rect.top + rect.height / 2 - (brand.top + brand.height / 2)),
+                    left: first.left - content.left,
+                };
+            });
+        };
+        const account = await heading("/account/profile", '[data-site-account-section="profile"]');
+        expect(account.offCentre).toBeLessThanOrEqual(1);
+        expect(account.left).toBe(0);
+        for (const {path, ready} of [
+            {path: "/admin", ready: '[data-site-page="admin-dashboard"]'},
+            {path: "/admin/users", ready: `${table("users")} tbody tr`},
+            {path: "/admin/codes", ready: `${table("registration-codes")} tbody tr`},
+            {path: "/admin/surveys", ready: `${table("surveys")} tbody tr`},
+            {path: `/admin/surveys/${PUBLISHED_ID}`, ready: "[data-survey-overview]"},
+            {path: `/admin/surveys/${DRAFT_ID}/edit`, ready: "[data-survey-publish]:not([disabled])"},
+        ]) {
+            const found = await heading(path, ready);
+            expect({path, family: found.family, size: found.size, weight: found.weight, left: found.left}).toEqual({path, family: account.family, size: account.size, weight: account.weight, left: 0});
+            expect(found.offCentre, path).toBeLessThanOrEqual(1);
         }
     });
 
