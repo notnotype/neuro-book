@@ -12,7 +12,12 @@ export function useLogout(): () => Promise<void> {
     return async () => {
         const {path} = router.currentRoute.value;
         if (path.startsWith("/studio") || path.startsWith("/admin")) {
-            if (await router.push("/")) return;
+            try {
+                // 离开守卫拦下时 `push` 以返回值报告，不抛错。
+                if (await router.push("/")) return;
+            } catch {
+                // 首页的代码块下载不到时 `push` 会 reject。路由先跑离开守卫再下载目标页，草稿到这里已经处理过：照常退出，页面停在原处。
+            }
         }
         await ctx.logout();
     };

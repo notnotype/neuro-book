@@ -3,7 +3,7 @@
  * 390 像素不横向溢出；顶栏控件在各宽度下排得开。
  */
 
-import type {Page} from "@playwright/test";
+import type {Locator, Page} from "@playwright/test";
 
 import {expect, test} from "./fixtures";
 
@@ -164,6 +164,71 @@ test("工作台里退出登录：先带着会话把草稿存下，再退出并�
     const loggedOut = fake.requests.indexOf("POST /auth/logout");
     expect(saved).toBeGreaterThanOrEqual(0);
     expect(loggedOut).toBeGreaterThan(saved);
+});
+
+/** 在工作台里改一段正文，留着没保存。 */
+async function dirtyDraft(page: Page): Promise<Locator> {
+    await page.goto("/studio/works/w_1");
+    await arrived(page, "[data-studio-work-page]");
+    const body = page.getByRole("textbox", {name: "章节正文"});
+    await expect(body).toBeEnabled();
+    await body.fill("改过的一段。");
+    return body;
+}
+
+async function chooseLogout(page: Page): Promise<void> {
+    await page.locator("[data-nb-site-avatar-menu]").click();
+    await page.getByRole("menuitem", {name: "退出登录"}).click();
+}
+
+test("工作台里退出登录：草稿存不下、在确认框里选留下，就不退出", async ({page, fake}) => {
+    fake.session = "user";
+    const body = await dirtyDraft(page);
+    fake.draftSaveFails = true;
+    // 不监听时 Playwright 也会替用户取消对话框；记下来，确认框根本没弹时这条要失败。
+    const asked: string[] = [];
+    page.on("dialog", (dialog) => {
+        asked.push(dialog.message());
+        void dialog.dismiss();
+    });
+
+    await chooseLogout(page);
+
+    await expect.poll(() => asked).toEqual([expect.stringContaining("未保存")]);
+    await expect(page.locator("[data-nb-site-avatar-menu]")).toBeEnabled();
+    await expect(page).toHaveURL("/studio/works/w_1");
+    await expect(body).toHaveValue("改过的一段。");
+    expect(fake.requests).not.toContain("POST /auth/logout");
+});
+
+/** 按需加载的块下载不到：部署换了散列，或者断网。 */
+const failChunk = (page: Page, name: string): Promise<void> =>
+    page.route(new RegExp(`/assets/${name}-[^/]+\\.js$`, "u"), (route) => route.fulfill({status: 404}));
+
+test("要去的首页下载不到时，退出登录照样先存草稿再退出", async ({page, fake}) => {
+    fake.session = "user";
+    await failChunk(page, "LibraryPage");
+    await dirtyDraft(page);
+
+    await chooseLogout(page);
+
+    await expect.poll(() => fake.requests).toContain("POST /auth/logout");
+    await expect(page.locator("[data-nb-site-avatar-menu]")).toHaveCount(0);
+    const saved = fake.requests.indexOf("PUT /api/novels/v1/chapters/c_1/draft");
+    expect(saved).toBeGreaterThanOrEqual(0);
+    expect(fake.requests.indexOf("POST /auth/logout")).toBeGreaterThan(saved);
+});
+
+test("账号菜单下载不到时，顶栏上仍能退出登录", async ({page, fake}) => {
+    fake.session = "user";
+    await failChunk(page, "UserMenu");
+    await page.goto("/");
+    await arrived(page, "[data-library-grid]");
+
+    await page.locator(TOP_BAR).getByRole("button", {name: "退出登录"}).click();
+
+    await expect(page.locator("[data-novels-login]")).toBeVisible();
+    expect(fake.requests).toContain("POST /auth/logout");
 });
 
 /** 顶栏里两两压在一起或伸出屏外的控件，以及被挤到看不见的书名。页面级的溢出量不出这几样。 */

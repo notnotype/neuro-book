@@ -20,12 +20,14 @@ import type {Page, Route} from "@playwright/test";
 import type {TSchema} from "typebox";
 import {Value} from "typebox/value";
 
-export type FakeSession = "anonymous" | "user" | "admin" | "consent_required";
+export type FakeSession = "anonymous" | "user" | "admin" | "consent_required" | "unavailable";
 
 export interface FakeNovels {
     session: FakeSession;
     /** 当前账号的昵称：顶栏的宽度随它变。 */
     displayName: string;
+    /** 打开后保存草稿回 503。 */
+    draftSaveFails: boolean;
     /** `方法 路径?查询串`，查询串是解码后的。 */
     readonly requests: string[];
     readonly unexpected: string[];
@@ -132,7 +134,7 @@ const draftOf = (version: number, title: string, contentMd: string): unknown => 
 });
 
 export async function fakeNovels(page: Page, session: FakeSession = "anonymous"): Promise<FakeNovels> {
-    const fake: FakeNovels = {session, displayName: AUTHOR.displayName, requests: [], unexpected: [], contractViolations: []};
+    const fake: FakeNovels = {session, displayName: AUTHOR.displayName, draftSaveFails: false, requests: [], unexpected: [], contractViolations: []};
     let draft = {version: 2, title: "第一章 雾起", contentMd: PARAGRAPHS.join("\n\n")};
 
     const reply = async (route: Route, schema: TSchema, body: unknown, status = 200): Promise<void> => {
@@ -161,6 +163,7 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
         }
         if (path === "/me") {
             if (fake.session === "consent_required") return fail(route, 403, "consent_required");
+            if (fake.session === "unavailable") return fail(route, 503, "unavailable");
             if (!signedIn) return fail(route, 401, "unauthenticated");
             return reply(route, MeResponse, {user: {id: AUTHOR.id, username: AUTHOR.username, displayName: fake.displayName, role: fake.session}});
         }
@@ -183,6 +186,7 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
         }
         if (path === "/chapters/c_1/draft" && signedIn) {
             if (method === "PUT") {
+                if (fake.draftSaveFails) return fail(route, 503, "unavailable");
                 const body = request.postDataJSON() as {title: string; contentMd: string};
                 draft = {version: draft.version + 1, title: body.title, contentMd: body.contentMd};
             }
