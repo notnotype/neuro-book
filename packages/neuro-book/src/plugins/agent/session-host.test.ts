@@ -50,8 +50,9 @@ import type {OwnerContact, OwnerContactsState, SessionOwnerProvider} from "./sha
 import {agentBrowserPlugin} from "./web/plugin";
 import {createRecentSessions, createSessionList} from "./web/session-list";
 import {agentCatalogs} from "./web/text";
-import {createSessionHost, displayToolName, pendingWithin, RELEASE_DELAY_MS} from "./web/session-host";
+import {activeCallsOf, createSessionHost, displayToolName, pendingWithin, RELEASE_DELAY_MS} from "./web/session-host";
 import type {PaintStart, SessionHost, SessionHostDeps, SessionOwners} from "./web/session-host";
+import type {JobItem, TreeItem} from "./shared/subagents";
 import {OPEN_REQUEST_ACTION, OPEN_REQUESTS_ACTION} from "./web/request-entries";
 import {blockedText, createApprovalModeModel} from "./web/approval-mode-control";
 import type {ApprovalModeModel} from "./web/approval-mode-control";
@@ -1119,6 +1120,19 @@ describe("代码里调的工具的事项（agent-conversation-view.md 向导带 
         expect(pendingWithin({request: {tool: "nbook.agent.write", within: {tool: "nbook.agent.eval", invocation: "i1"}}})).toBe("nbook.agent.eval");
         expect(pendingWithin({request: {question: "选哪个？", data: {}}})).toBeUndefined();
         expect(displayToolName("nbook.agent.eval")).toBe("eval");
+    });
+});
+
+describe("进行中的调用（conversation.md 输出 33、36：含它们的那一轮不自动收起）", () => {
+    test("后代在跑、任务在跑或在问的算；任务结束了而回执还没交进会话的也算，交进之后不算；子代理在两边都有时只算一次", () => {
+        const child = (id: string, state: TreeItem["state"], runInvocation?: string): TreeItem => ({id, parent: "p", callId: null, invocation: null, forked: false, profile: null, name: null, state, runs: [], ...(runInvocation === undefined ? {} : {runInvocation})});
+        const job = (invocation: string, state: JobItem["state"], awaitingReceipt?: true): JobItem => ({id: `job-${invocation}`, kind: "agent", state, summary: "", invocation, foreground: false, startedAt: 0, ...(awaitingReceipt === undefined ? {} : {awaitingReceipt})});
+        // 子代理跑完、子树已是空闲，它的任务结束了但回执还在路上：仍算进行中。
+        expect(activeCallsOf([child("c1", "idle")], [job("i-1", "completed", true)])).toEqual(["i-1"]);
+        // 回执交进会话之后（不再带 awaitingReceipt）：不算，这一轮可以收起。
+        expect(activeCallsOf([child("c1", "idle")], [job("i-1", "completed")])).toEqual([]);
+        // 在跑的子代理在子树与任务两边都有：只算一次；在问的任务、等用户的后代都算。
+        expect(activeCallsOf([child("c1", "running", "i-1"), child("c2", "waiting", "i-2")], [job("i-1", "running"), job("i-3", "question")])).toEqual(["i-1", "i-2", "i-3"]);
     });
 });
 

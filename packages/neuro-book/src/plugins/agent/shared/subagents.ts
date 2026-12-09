@@ -72,6 +72,8 @@ export interface JobItem {
     /** 子代理任务：子会话与这次运行。 */
     readonly sessionId?: string;
     readonly runId?: string;
+    /** 结束了、回执还没交进会话（jobs.md 输出 9）：窗口据此让这一轮先不自动收起（conversation.md 输出 33）。 */
+    readonly awaitingReceipt?: true;
 }
 
 /** 后台命令结束时写的 `status.json`（jobs.md 输出 7）。 */
