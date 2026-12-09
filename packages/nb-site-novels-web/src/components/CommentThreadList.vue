@@ -114,6 +114,11 @@ function placeholderForReason(reason: PlaceholderReason | null): string {
     return t("reader.placeholderRemoved");
 }
 
+/** 头像只显示昵称首字；按码点取，避免把代理对拆成乱码。 */
+function initialOf(name: string | undefined): string {
+    return [...(name ?? "读者")][0] ?? "读";
+}
+
 function formatTime(iso: string): string {
     return iso.slice(0, 16).replace("T", " ");
 }
@@ -337,158 +342,144 @@ function sendReply(): void {
         />
         <ol v-else class="ctl-list">
             <li v-for="thread in threads" :key="thread.id" class="ctl-thread" :data-comment-id="thread.id">
-                <blockquote v-if="showDetachedQuote && thread.anchorQuote" class="ctl-quote">
-                    <span>{{ thread.anchorQuote }}</span>
-                </blockquote>
+                <span class="ctl-avatar select-none" :class="{'ctl-avatar--system': thread.isPlaceholder}" aria-hidden="true">
+                    {{ thread.isPlaceholder ? "系" : initialOf(thread.author?.displayName) }}
+                </span>
+                <div class="ctl-main">
+                    <blockquote v-if="showDetachedQuote && thread.anchorQuote" class="ctl-quote">
+                        <span>{{ thread.anchorQuote }}</span>
+                    </blockquote>
 
-                <div class="ctl-head">
-                    <span class="ctl-author">
-                        {{ !thread.isPlaceholder ? (thread.author?.displayName ?? "读者") : "系统" }}
-                    </span>
-                    <Badge
-                        v-if="!thread.isPlaceholder && thread.author?.id === workAuthorId"
-                        size="sm"
-                        variant="outline"
-                        tone="accent"
-                    >
-                        作者
-                    </Badge>
-                    <Badge v-if="thread.pinned" size="sm" variant="soft" tone="accent">
-                        {{ t("reader.pinnedBadge") }}
-                    </Badge>
-                    <span class="ctl-time tabular-nums">{{ formatTime(thread.createdAt) }}</span>
-                </div>
-
-                <p v-if="thread.isPlaceholder" class="ctl-placeholder">
-                    {{ placeholderForReason(thread.placeholderReason) }}
-                </p>
-                <p v-else class="ctl-body select-text">{{ thread.body }}</p>
-
-                <div class="ctl-actions">
-                    <button
-                        v-if="commentsEnabled && ctx.sessionState.value === 'authenticated' && !thread.isPlaceholder"
-                        type="button"
-                        class="ctl-act"
-                        @click="openReply(thread.id)"
-                    >
-                        {{ t("reader.reply") }}
-                    </button>
-                    <button
-                        v-if="canPinThread(thread)"
-                        type="button"
-                        class="ctl-act"
-                        @click="emit('togglePin', {commentId: thread.id, pinned: thread.pinned})"
-                    >
-                        {{ thread.pinned ? t("reader.unpin") : t("reader.pin") }}
-                    </button>
-                    <button
-                        v-if="canHideThread(thread)"
-                        type="button"
-                        class="ctl-act"
-                        @click="requestConfirm('hide', thread.id)"
-                    >
-                        {{ t("reader.hide") }}
-                    </button>
-                    <button
-                        v-if="canDeleteThread(thread)"
-                        type="button"
-                        class="ctl-act ctl-act--danger"
-                        @click="requestConfirm('delete', thread.id)"
-                    >
-                        {{ t("common.delete") }}
-                    </button>
-                    <button
-                        v-if="canAdminRemoveThread(thread)"
-                        type="button"
-                        class="ctl-act ctl-act--danger"
-                        @click="requestConfirm('adminRemove', thread.id)"
-                    >
-                        {{ t("reader.adminRemove") }}
-                    </button>
-                </div>
-
-                <!-- 二级回复 -->
-                <ol v-if="repliesFor(thread).length > 0" class="ctl-replies">
-                    <li v-for="rep in repliesFor(thread)" :key="rep.id" class="ctl-reply" :data-comment-id="rep.id">
-                        <div class="ctl-head">
-                            <span class="ctl-author">{{ rep.author.displayName }}</span>
-                            <Badge
-                                v-if="rep.author.id === workAuthorId"
-                                size="sm"
-                                variant="outline"
-                                tone="accent"
-                            >
-                                作者
-                            </Badge>
-                            <span v-if="rep.replyToAuthor" class="ctl-reply-to">
-                                回复 {{ rep.replyToAuthor.displayName }}
-                            </span>
-                            <span class="ctl-time tabular-nums">{{ formatTime(rep.createdAt) }}</span>
-                        </div>
-                        <p class="ctl-body select-text">{{ rep.body }}</p>
-                        <div class="ctl-actions">
-                            <button
-                                v-if="commentsEnabled && ctx.sessionState.value === 'authenticated'"
-                                type="button"
-                                class="ctl-act"
-                                @click="openReply(thread.id, rep)"
-                            >
-                                {{ t("reader.reply") }}
-                            </button>
-                            <button
-                                v-if="canHideReply(rep)"
-                                type="button"
-                                class="ctl-act"
-                                @click="requestConfirm('hide', rep.id)"
-                            >
-                                {{ t("reader.hide") }}
-                            </button>
-                            <button
-                                v-if="canDeleteReply(rep)"
-                                type="button"
-                                class="ctl-act ctl-act--danger"
-                                @click="requestConfirm('delete', rep.id)"
-                            >
-                                {{ t("common.delete") }}
-                            </button>
-                            <button
-                                v-if="isAdmin"
-                                type="button"
-                                class="ctl-act ctl-act--danger"
-                                @click="requestConfirm('adminRemove', rep.id)"
-                            >
-                                {{ t("reader.adminRemove") }}
-                            </button>
-                        </div>
-                    </li>
-                </ol>
-
-                <button
-                    v-if="hasMoreReplies(thread)"
-                    type="button"
-                    class="ctl-act ctl-act--more"
-                    :disabled="expandedReplies[thread.id]?.loading"
-                    @click="loadMoreReplies(thread)"
-                >
-                    {{ expandedReplies[thread.id]?.loading ? t("common.loading") : `展开更多回复（共 ${thread.replyCount} 条）` }}
-                </button>
-
-                <div v-if="replyingTarget?.parentId === thread.id" class="ctl-reply-box">
-                    <Textarea
-                        v-model="replyDraft"
-                        :rows="2"
-                        :placeholder="replyingTarget.replyToName ? t('reader.replyPlaceholder', {name: replyingTarget.replyToName}) : t('reader.commentPlaceholder')"
-                    />
-                    <div class="ctl-reply-actions">
-                        <Button variant="ghost" size="sm" @click="cancelReply">{{ t("common.cancel") }}</Button>
-                        <Button
-                            variant="primary"
+                    <div class="ctl-head">
+                        <span class="ctl-author">
+                            {{ !thread.isPlaceholder ? (thread.author?.displayName ?? "读者") : "系统" }}
+                        </span>
+                        <Badge
+                            v-if="!thread.isPlaceholder && thread.author?.id === workAuthorId"
                             size="sm"
-                            :disabled="replySubmitting || replyDraft.trim() === ''"
-                            @click="sendReply"
+                            variant="outline"
+                            tone="accent"
                         >
-                            {{ t("reader.submitComment") }}
+                            作者
+                        </Badge>
+                        <Badge v-if="thread.pinned" size="sm" variant="soft" tone="accent">
+                            {{ t("reader.pinnedBadge") }}
+                        </Badge>
+                        <span class="ctl-time tabular-nums">{{ formatTime(thread.createdAt) }}</span>
+                    </div>
+
+                    <p v-if="thread.isPlaceholder" class="ctl-placeholder">
+                        {{ placeholderForReason(thread.placeholderReason) }}
+                    </p>
+                    <p v-else class="ctl-body select-text">{{ thread.body }}</p>
+
+                    <div class="ctl-actions">
+                        <Button
+                            v-if="commentsEnabled && ctx.sessionState.value === 'authenticated' && !thread.isPlaceholder"
+                            variant="ghost"
+                            size="xs"
+                            @click="openReply(thread.id)"
+                        >
+                            {{ t("reader.reply") }}
                         </Button>
+                        <Button
+                            v-if="canPinThread(thread)"
+                            variant="ghost"
+                            size="xs"
+                            @click="emit('togglePin', {commentId: thread.id, pinned: thread.pinned})"
+                        >
+                            {{ thread.pinned ? t("reader.unpin") : t("reader.pin") }}
+                        </Button>
+                        <Button v-if="canHideThread(thread)" variant="ghost" size="xs" @click="requestConfirm('hide', thread.id)">
+                            {{ t("reader.hide") }}
+                        </Button>
+                        <Button v-if="canDeleteThread(thread)" variant="ghost" size="xs" @click="requestConfirm('delete', thread.id)">
+                            {{ t("common.delete") }}
+                        </Button>
+                        <Button
+                            v-if="canAdminRemoveThread(thread)"
+                            variant="ghost"
+                            size="xs"
+                            @click="requestConfirm('adminRemove', thread.id)"
+                        >
+                            {{ t("reader.adminRemove") }}
+                        </Button>
+                    </div>
+
+                    <!-- 二级回复 -->
+                    <ol v-if="repliesFor(thread).length > 0" class="ctl-replies">
+                        <li v-for="rep in repliesFor(thread)" :key="rep.id" class="ctl-reply" :data-comment-id="rep.id">
+                            <span class="ctl-avatar ctl-avatar--sm select-none" aria-hidden="true">
+                                {{ initialOf(rep.author.displayName) }}
+                            </span>
+                            <div class="ctl-main">
+                                <div class="ctl-head">
+                                    <span class="ctl-author">{{ rep.author.displayName }}</span>
+                                    <Badge
+                                        v-if="rep.author.id === workAuthorId"
+                                        size="sm"
+                                        variant="outline"
+                                        tone="accent"
+                                    >
+                                        作者
+                                    </Badge>
+                                    <span v-if="rep.replyToAuthor" class="ctl-reply-to">
+                                        回复 {{ rep.replyToAuthor.displayName }}
+                                    </span>
+                                    <span class="ctl-time tabular-nums">{{ formatTime(rep.createdAt) }}</span>
+                                </div>
+                                <p class="ctl-body select-text">{{ rep.body }}</p>
+                                <div class="ctl-actions">
+                                    <Button
+                                        v-if="commentsEnabled && ctx.sessionState.value === 'authenticated'"
+                                        variant="ghost"
+                                        size="xs"
+                                        @click="openReply(thread.id, rep)"
+                                    >
+                                        {{ t("reader.reply") }}
+                                    </Button>
+                                    <Button v-if="canHideReply(rep)" variant="ghost" size="xs" @click="requestConfirm('hide', rep.id)">
+                                        {{ t("reader.hide") }}
+                                    </Button>
+                                    <Button v-if="canDeleteReply(rep)" variant="ghost" size="xs" @click="requestConfirm('delete', rep.id)">
+                                        {{ t("common.delete") }}
+                                    </Button>
+                                    <Button v-if="isAdmin" variant="ghost" size="xs" @click="requestConfirm('adminRemove', rep.id)">
+                                        {{ t("reader.adminRemove") }}
+                                    </Button>
+                                </div>
+                            </div>
+                        </li>
+                    </ol>
+
+                    <Button
+                        v-if="hasMoreReplies(thread)"
+                        class="ctl-more-replies"
+                        variant="accent"
+                        size="xs"
+                        :disabled="expandedReplies[thread.id]?.loading"
+                        @click="loadMoreReplies(thread)"
+                    >
+                        {{ expandedReplies[thread.id]?.loading ? t("common.loading") : `展开更多回复（共 ${thread.replyCount} 条）` }}
+                    </Button>
+
+                    <div v-if="replyingTarget?.parentId === thread.id" class="ctl-reply-box">
+                        <Textarea
+                            v-model="replyDraft"
+                            :rows="2"
+                            :placeholder="replyingTarget.replyToName ? t('reader.replyPlaceholder', {name: replyingTarget.replyToName}) : t('reader.commentPlaceholder')"
+                        />
+                        <div class="ctl-reply-actions">
+                            <Button variant="ghost" size="sm" @click="cancelReply">{{ t("common.cancel") }}</Button>
+                            <Button
+                                variant="primary"
+                                size="sm"
+                                :disabled="replySubmitting || replyDraft.trim() === ''"
+                                @click="sendReply"
+                            >
+                                {{ t("reader.submitComment") }}
+                            </Button>
+                        </div>
                     </div>
                 </div>
             </li>
@@ -590,9 +581,45 @@ function sendReply(): void {
 .ctl-thread {
     padding: 11px 0;
     border-bottom: 1px solid var(--divider);
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 10px;
+}
+
+.ctl--compact .ctl-thread {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 8px;
+}
+
+.ctl-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+}
+
+.ctl--compact .ctl-avatar,
+.ctl-avatar--sm {
+    width: 24px;
+    height: 24px;
+}
+
+/* 占位态的头像退一档，避免“系”字抢过占位文字。 */
+.ctl-avatar--system {
+    color: var(--text-muted);
+}
+
+.ctl-main {
     display: flex;
     flex-direction: column;
     gap: 5px;
+    min-width: 0;
 }
 
 .ctl-thread:last-child {
@@ -650,36 +677,18 @@ function sendReply(): void {
     font-style: italic;
 }
 
+/* 文字按钮自带左右内边距，向左收回，让首个按钮的字与正文左对齐。 */
 .ctl-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 2px;
     flex-wrap: wrap;
+    margin-left: -8px;
 }
 
-.ctl-act {
-    border: 0;
-    background: transparent;
-    padding: 0 2px;
-    min-height: 24px;
-    font-family: inherit;
-    font-size: var(--text-2xs);
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: color var(--motion-fast) var(--ease-layout);
-}
-
-.ctl-act:hover {
-    color: var(--text-main);
-}
-
-.ctl-act--danger:hover {
-    color: var(--status-danger);
-}
-
-.ctl-act--more {
+.ctl-more-replies {
     align-self: flex-start;
-    color: var(--accent-text);
+    margin-left: -8px;
 }
 
 .ctl-replies {
@@ -693,9 +702,9 @@ function sendReply(): void {
 }
 
 .ctl-reply {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 8px;
 }
 
 .ctl-reply-box {
