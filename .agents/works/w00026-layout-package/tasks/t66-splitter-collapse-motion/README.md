@@ -26,8 +26,14 @@ updated: 2026-12-09
 
 ## 当前状态
 
-执行位置 `.worktree/w00026-t66-splitter-collapse-motion`，分支 `fix/w00026-t66-splitter-collapse-motion`。12-09 起由 coder 子代理实施（按 w00026 后续的做法：主会话写计划、验收、合入，一批做完交一次 omp）。
+已合入 master（合并提交 `ce08c62f7`）。分支 `fix/w00026-t66-splitter-collapse-motion` 两个提交，由 coder 子代理（Sonnet）实施，主会话审 diff 与验收。
+
+- `a779f9719`：`Splitter.vue` 收起状态变化（不在手势里）时，这一轮呈现尺寸变了的面板都带 `data-animating`，同一时长（`--nb-layout-motion-move`，CSS 过渡本来就用它）与曲线，到时摘标记；容器尺寸变化、手势中与手势落账那一轮、受控只改 `sizesPx`、减少动效时不过渡。分隔线两侧任一侧（连同更远的兄弟）没有能变的面板时不接手势、不画悬停线（原来两侧都锁着收起的线照样亮线、开手势再以 `no-change` 取消）。`Splitter.md` 加“收起与展开的过渡”“分区用法”。
+- `c50a29de8`：Lab 的 Splitter 夹具加 `sections` 场景（`SplitterSectionsScene.vue`，四个竖向分区，标题按钮翻收起，收着的锁住）。
+- 验证：`splitter.dom.test.ts` 新增 13 条（换回旧实现 12 条失败；去掉手势守卫的两处变异各有一条失败）；主会话复跑 nb-layout `test`（bun 730、vitest 403）、`typecheck`、`api:check`（公开面没变）、应用 `vue-tsc -p tsconfig.web.json`，退出码都是 0。真实浏览器：Lab `sections` 场景逐帧采样，收起 outline、展开 outline、展开 places 三次，每一帧各分区与分隔线之和等于容器（偏差 0），尺寸逐帧变化，无页面错误；`nbdev shot` 600x800 与 390x844 的 problems 为空（`clippedText` 是收着的分区内容被裁，符合预期）。
+- 与计划不同：时长用 `motion-move` 不用 `layoutMotionMs`（后者读 `motion-layout` 470ms，与 CSS 不一致）；分隔线惰性按“任一侧全不能变”判，比计划的“两侧都不能变”宽（位移会传给更远的兄弟，一侧全不能变边界就挪不动）。
+- 已知限制（写进 `Splitter.md`）：分隔线上按 Enter 收起算手势，不过渡；独立模式下宿主晚一轮才翻收起或才发布 `sizesPx` 的不过渡。
 
 ## 下一步
 
-1. coder 交回后主会话审 diff、跑验证、Lab 逐帧量，合入 master；再把 master 并进 t54 草稿分支，第 9 轮的侧栏用 `Splitter` 自带的收起。
+1. 并进 t54 草稿分支后，在侧栏开关上复测；w00026 下一批交 omp 时一并审。
