@@ -12,17 +12,17 @@
 
 ### nb-harness：事件声明带显示信息，写入时盖进事件
 
-- `conv(options)`、`ext(options)` 的选项加 `display`：`conv` 缺省显示，`display: false` 不显示（例如每轮的模式提醒）；`ext` 缺省不显示，`display: {label?}` 才显示。`label` 是字符串或按语言给的几份，不收消息目录的文字引用（实施时改：内核不解析文字引用，斜杠命令的标题也是原样交给浏览器解析的；写进日志的标题要能脱离插件的消息目录读，收到引用是装配问题 `display-label-invalid`）。
+- `conv(options)`、`ext(options)` 的选项加 `display`：`conv` 缺省显示，`display: false` 不显示（例如每轮的模式提醒）；`ext` 缺省不显示，`display: {label?}` 才显示。`label` 是字符串或按语言给的几份，不收消息目录的文字引用（实施时改：内核不解析文字引用，斜杠命令的标题也是原样交给浏览器解析的；写进日志的标题要能脱离插件的消息目录读，收到引用写诊断 `display-label-invalid`、按没写标题显示，不拒绝装配：与其它装配检查一致，写错一个标题不该让会话打不开；会话作用域的事件声明了显示同样只告警、不显示）。
 - 内核写扩展事件时（与位置章同一处，`kernel/dispatch/core.ts` 盖 `position` 的地方）给要显示的事件盖 `display: {label, text, modelVisible}`：
   - `label`：声明的标签原样存；没写时是“扩展 id 的最后一段 · 事件名”（内核不知道插件的显示名）。
-  - `text`：`conv` 事件取模型看到的那段文字（扩展的 `render`，没写取 `data.text`，交回 `null` 的不盖章也不显示），`ext` 事件取 `data.text`；不是字符串的不显示并留诊断。这样界面上的字就是模型看到的字。
+  - `text`：`conv` 事件取模型看到的那段文字（扩展的 `render`，没写取 `data.text`，交回 `null` 的不盖章也不显示），`ext` 事件取 `data.text`；不是字符串的不显示并留诊断。这样界面上的字就是模型看到的字。（实施时改：`text` 与 `data.text` 相同时不存，读的一方取 `data.text`，免得每条事件正文在日志里存两份；只有 `render` 改写过的才存，超过 16 KiB 截短、以“…”结尾。）
   - `modelVisible`：`kind === "conv"`。
 - 日志格式：事件多一个可选字段 `display`，`LOG_FORMAT` 不变。读代码看，日志校验（`kernel/log/validate.ts` 的 `recordsProblem`）不拒绝多出来的字段；实现第一片先用真实的旧版本读一份带新字段的日志确认。没盖章的旧事件不显示（不回溯）。
 - 内核自己的 `hostNotice`（后台任务回执、插件以宿主身份发的提醒）不走声明：一律显示，`modelVisible` 为真。
 
 ### nb-agent-ui：适配器出消息，分轮在它那里拆开
 
-- 适配器（`kernel-transcript.ts`）：带 `display` 的扩展事件产生系统消息 `source: "custom"`，带 `label`、`text`、`modelVisible`；`hostNotice` 改成同一种来源。其余扩展事件照旧不产生消息。
+- 适配器（`kernel-transcript.ts`）：带 `display` 的扩展事件产生系统消息 `source: "custom"`，带 `label`、`text`（`display.text` 缺省时取 `data.text`）、`modelVisible`；`hostNotice` 改成同一种来源。其余扩展事件照旧不产生消息。
 - 分轮（`conversation-turns.ts`）：`custom` 消息不进“过程”，在它的位置把一轮切开：之前的内容是一组（可收起成“过程”摘要，最后的文字作这一组的结果），它自己单独一项，之后是另一组；后一组重新出助手的角色行（决定 10）。两轮之间的照样单独一项。系统提醒（`reminder`）不变，仍收在过程里。
 - 画法（决定 9）：信息条目那一行（图标、标题、正文首行；模型看不到的挂“仅你可见”，图标加文字），点开后全文放在下面一张轻量卡片里（淡框、不铺底色，代替现在挂在细竖线上的正文）；正文为空时不可点。展开收起：箭头 `transform` 与卡片高度用 `--motion-move`、`--ease-layout`；新出现淡入。组件文档的“状态”写清。
 - `SystemMessageView` 加可选的 `modelVisible`。注册表里“按消息类型与系统来源”匹配那一支没有消费者，Spec 里标明未实现（决定：这一版只有一种外观）。
