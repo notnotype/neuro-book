@@ -1162,6 +1162,24 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
         expect(await json(["plugin", "market", "remove", "alpha", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-missing"}});
     }, 90_000);
 
+    it("refresh 有成功也有失败：任一市场失败就以 1 退出，码取第一个失败的，结果仍逐个列出；只刷新好的那个以 0 退出", async () => {
+        const market = fake();
+        market.put("/alpha.json", {body: index("alpha")});
+        market.put("/beta.json", {body: index("beta")});
+        const root = nextRoot();
+        await writeMirrors(root, market);
+        for (const name of ["alpha", "beta"]) expect(await json(["plugin", "market", "add", `https://market.example/${name}.json`, "--yes", "--state-root", root])).toMatchObject({exit: 0});
+
+        // alpha 的索引变成 500，beta 照常：刷新全部时一成一败。
+        market.put("/alpha.json", {body: index("alpha"), status: 500});
+        const mixed = await json(["plugin", "market", "refresh", "--state-root", root]);
+        expect(mixed).toMatchObject({exit: 1, result: {ok: false, code: "market-unreachable", results: [{key: "alpha", ok: false, code: "market-unreachable"}, {key: "beta", ok: true}]}});
+
+        expect(await json(["plugin", "market", "refresh", "beta", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, results: [{key: "beta", ok: true}]}});
+        // 失败的 alpha 沿用旧缓存：列表里是旧副本，不是丢了。
+        expect((await json(["plugin", "market", "list", "--state-root", root])).result).toMatchObject({markets: [{key: "official"}, {key: "alpha", state: "stale", pluginCount: 1}, {key: "beta", state: "fresh"}]});
+    }, 90_000);
+
     it("两个命令行同时添加同名市场：key 不撞", async () => {
         const market = fake();
         market.put("/one.json", {body: index("same")});

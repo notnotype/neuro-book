@@ -188,6 +188,13 @@ function packageBytes(files: Record<string, string>): Uint8Array {
 const MANIFEST = (name: string, version = "1.0.0") => JSON.stringify({publisher: "example", name, version, engines: {neurobook: ">=0.1.0"}});
 
 describe("nbook.plugins/registry", () => {
+    it("合同是 nbook.plugins/registry 版本 9：第 9 版新增 notices、ackNotice 与事件 noticesChanged", () => {
+        expect(pluginsRegistryContract.id).toBe("nbook.plugins/registry");
+        expect(pluginsRegistryContract.version).toBe(9);
+        expect(Object.keys(pluginsRegistryContract.methods)).toEqual(expect.arrayContaining(["notices", "ackNotice"]));
+        expect(Object.keys(pluginsRegistryContract.events)).toContain("noticesChanged");
+    });
+
     it("列表、安装、禁用、卸载经合同往返；内置插件标为内置", async () => {
         const {base, registry} = await world();
         const source = join(base, "hello");

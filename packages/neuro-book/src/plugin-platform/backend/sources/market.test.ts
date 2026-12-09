@@ -182,4 +182,36 @@ describe("官方市场不可用", () => {
         const result = await acquireRemote(spec("example.notes"), {profile: ACME_PROFILE, fetch: (input, init) => fetch(input, init), mirrors: [], markets: closed});
         expect(result).toMatchObject({ok: false, code: "source-not-found"});
     });
+
+    it("官方市场停用后不再从它安装：只写 id 时官方里有也当作没有，不请求官方索引；第三方市场有同 id 才装第三方并要确认", async () => {
+        putIndex("/off.json", "official", {"example.notes": [["1.0.0"]]});
+        expect(await acquired(spec("example.notes"))).toMatchObject({origin: {market: OFFICIAL_URL}});
+        expect(await markets.setOfficialEnabled(false)).toMatchObject({ok: true});
+        world.clock.now += 25 * 60 * 60 * 1000;
+        const before = world.market.requests.length;
+
+        expect(await acquire(spec("example.notes"))).toMatchObject({ok: false, code: "source-not-found"});
+        expect(world.market.requests.slice(before).filter((request) => request.path === "/off.json")).toEqual([]);
+
+        putIndex("/m1.json", "third", {"example.notes": [["2.0.0"]]});
+        await addThirdParty("m1");
+        expect(await acquired(spec("example.notes"))).toMatchObject({version: "2.0.0", confirm: "third-party-market", origin: {market: thirdParty("m1")}});
+    });
+
+    it("<key>:<id> 指定官方市场：已停用报 market-missing，尚未开放报 source-not-found，都不请求索引；启用后恢复", async () => {
+        putIndex("/off.json", "official", {"example.notes": [["1.0.0"]]});
+        expect(await markets.setOfficialEnabled(false)).toMatchObject({ok: true});
+        const before = world.market.requests.length;
+        expect(await acquire(spec("example.notes", {market: "official"}))).toMatchObject({ok: false, code: "market-missing"});
+        expect(world.market.requests.length).toBe(before);
+
+        expect(await markets.setOfficialEnabled(true)).toMatchObject({ok: true});
+        expect(await acquire(spec("example.notes", {market: "official"}))).toMatchObject({ok: true, version: "1.0.0", origin: {market: OFFICIAL_URL}});
+
+        const closed = world.build({mirrors: world.mirrorOf("pkg.example")});
+        const requests = world.market.requests.length;
+        const result = await acquireRemote(spec("example.notes", {market: "official"}), {profile: ACME_PROFILE, fetch: (input, init) => fetch(input, init), mirrors: [], markets: closed});
+        expect(result).toMatchObject({ok: false, code: "source-not-found"});
+        expect(world.market.requests.length).toBe(requests);
+    });
 });

@@ -365,6 +365,27 @@ describe("市场页：入口、市场源与刷新", () => {
         expect(clean(result("example.hello", "shufang").querySelector("[data-plugin-market-result-from]")?.textContent)).toBe("书坊插件集");
     });
 
+    it("市场源行写地址与插件数：第三方写索引地址与“N 个插件”，官方尚未开放写“—”（没有数）", async () => {
+        await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
+        await openMarket();
+
+        const urlOf = (key: string): string => clean(marketRow(key).querySelector(".market-source-row__url")?.textContent);
+        const countOf = (key: string): string => clean(marketRow(key).querySelector(".market-source-row__count")?.textContent);
+        expect(urlOf("shufang")).toBe(SHUFANG_URL);
+        expect(countOf("shufang")).toBe("5 个插件");
+        expect(urlOf("official")).toBe(OFFICIAL_CLOSED.url);
+        expect(countOf("official")).toBe("—");
+    });
+
+    it("搜索结果行写发布者与贡献摘要；只有不兼容版本的写版本要求，不写贡献摘要", async () => {
+        await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
+        await openMarket();
+
+        const subOf = (id: string): string => clean(result(id, "shufang").querySelector(".market-result-row__sub")?.textContent);
+        expect(subOf("example.hello")).toBe("发布者 example · 浏览器代码、1 个视图");
+        expect(subOf("example.future")).toBe("发布者 example · 3.0.0 要求 NeuroBook >=2.0.0");
+    });
+
     it("刷新一个市场：带 key 调用，进行中按钮在转，完成后写“刚刚更新”并重读列表", async () => {
         const fake = markets([OFFICIAL_CLOSED, MIRROR_STALE]);
         const reg = registry([BUILTIN]);
@@ -770,6 +791,26 @@ describe("市场页：浏览、搜索与从市场安装", () => {
         expect(reg.calls.some((call) => call.startsWith("install "))).toBe(true);
         expect(q("[data-plugin-market-page]")).not.toBeNull();
         expect(q("[data-plugins-market-entry]")!.getAttribute("aria-current")).toBe("true");
+    });
+
+    it("确认框的发布者以清单为准：市场写的发布者与清单不同时另列一行“市场写的发布者”，相同时没有这一行", async () => {
+        const differing = registry([BUILTIN], {...MARKET_PREVIEW, market: {key: "shufang", displayName: "书坊插件集", official: false, marketPublisher: "someone-else"}});
+        await open(differing, markets([OFFICIAL_CLOSED, SHUFANG]));
+        await openMarket();
+        result("example.hello", "shufang").querySelector<HTMLElement>("[data-plugin-market-install]")!.click();
+        await vi.waitFor(() => expect(q("[data-plugin-confirm-dialog]")).not.toBeNull());
+
+        expect(clean(q("[data-plugin-confirm-publisher]")!.textContent)).toContain("发布者 example");
+        expect(clean(q("[data-plugin-confirm-market-publisher]")?.textContent)).toBe("市场写的发布者：someone-else");
+    });
+
+    it("确认框：市场写的发布者与清单一致（预览里没有 marketPublisher）时不写“市场写的发布者”", async () => {
+        await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
+        await openMarket();
+        result("example.hello", "shufang").querySelector<HTMLElement>("[data-plugin-market-install]")!.click();
+        await vi.waitFor(() => expect(q("[data-plugin-confirm-dialog]")).not.toBeNull());
+
+        expect(q("[data-plugin-confirm-market-publisher]")).toBeNull();
     });
 
     it("取得期间：这一项的按钮变成“取消获取”，别的安装按钮停用；取消后中止请求、没有确认框、按钮恢复", async () => {
