@@ -12,6 +12,7 @@ import {Button} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref} from "vue";
 
 import type {PluginListEntry} from "../../shared/contracts";
+import {pluginIconOf} from "../plugin-status";
 import type {StatusView} from "../plugin-status";
 import {usePluginsText} from "../text";
 
@@ -59,7 +60,6 @@ const groups = computed<ReadonlyArray<RailGroup>>(() => [
 /** 方向键的序列：“需处理”是快捷入口，同一个插件只在“第三方”或“内置”里出现一次。 */
 const orderedIds = computed(() => [...props.thirdParty, ...props.builtin].map((item) => item.id));
 
-const iconOf = (item: PluginListEntry): string => (item.source === "builtin" ? "i-lucide-box" : "i-lucide-puzzle");
 const statusIdOf = (group: string, id: string): string => `plugins-rail-status-${group}-${id.replace(/[^a-z0-9-]/giu, "-")}`;
 
 function titleOf(item: PluginListEntry): string {
@@ -116,7 +116,7 @@ defineExpose({focusCurrent});
                         :data-plugin-status="statuses.get(item.id)?.primary?.kind"
                         @click="emit('select', item.id)"
                     >
-                        <span :class="iconOf(item)" class="plugins-rail__icon" aria-hidden="true" />
+                        <span :class="pluginIconOf(item)" class="plugins-rail__icon" aria-hidden="true" />
                         <span class="plugins-rail__name">{{ nameOf(item) }}</span>
                         <span class="plugins-rail__end" aria-hidden="true">
                             <span v-if="updatingId === item.id" class="i-lucide-loader-2 animate-spin plugins-rail__flag plugins-rail__flag--accent" />
@@ -307,8 +307,9 @@ defineExpose({focusCurrent});
     height: 14px;
 }
 
-.plugins-rail__flag--muted {
-    color: var(--text-muted);
+/* 类名后缀是 `BadgeTone`：neutral（已固定、不兼容）按次要文字色，比旁边的名称轻。 */
+.plugins-rail__flag--neutral {
+    color: var(--text-secondary);
 }
 
 .plugins-rail__flag--accent {

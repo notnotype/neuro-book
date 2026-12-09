@@ -12,7 +12,7 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import type {PluginListEntry} from "../../shared/contracts";
-import {contributionsText, isUninstalling, notLoadedText, originText, pendingText, repositoryDisplay, safeRepositoryUrl, sourceFailureText, updatableVersion} from "../plugin-status";
+import {contributionsText, isUninstalling, notLoadedText, originText, pendingText, pluginIconOf, repositoryDisplay, safeRepositoryUrl, sourceFailureText, updatableVersion} from "../plugin-status";
 import type {StatusView} from "../plugin-status";
 import {usePluginsText} from "../text";
 
@@ -56,7 +56,7 @@ const pinned = computed(() => props.item.pinned === true);
 const isLocal = computed(() => props.item.origin?.kind === "local");
 const blockedFor = (key: string): boolean => props.busyKey !== null && props.busyKey !== key;
 const updating = computed(() => props.busyKey === `update:${props.item.id}`);
-const iconClass = computed(() => (isBuiltin.value ? "i-lucide-box" : "i-lucide-puzzle"));
+const iconClass = computed(() => pluginIconOf(props.item));
 const iconTone = computed(() => {
     if (isBuiltin.value) return "plugin-detail__icon-glyph--muted";
     if (props.problems.length > 0 || props.status.primary?.kind === "problem") return "plugin-detail__icon-glyph--danger";
@@ -445,10 +445,6 @@ function onMenuSelect(id: string): void {
     color: var(--text-secondary);
 }
 
-.plugin-detail__label--danger {
-    color: var(--status-danger);
-}
-
 .plugin-detail__stack {
     display: flex;
     min-width: 0;
@@ -528,10 +524,6 @@ function onMenuSelect(id: string): void {
         grid-column: 1 / -1;
         font-size: var(--text-xs);
         color: var(--text-muted);
-    }
-
-    .plugin-detail__label--danger {
-        color: var(--status-danger);
     }
 }
 </style>

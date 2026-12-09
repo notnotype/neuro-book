@@ -31,8 +31,6 @@ const props = defineProps<{
     /** 别的写操作在进行：不能提交。 */
     blocked: boolean;
     problem: InstallProblem | null;
-    /** 解析时值得告诉用户的一句话（例如本机路径盖住了 `o/r` 的写法）。 */
-    note: string;
     /** 页面给了上传客户端：显示“选择文件夹…”。 */
     canUpload: boolean;
 }>();
@@ -140,9 +138,9 @@ defineExpose({focusInput});
                         size="sm"
                         variant="ghost"
                         icon-class="i-lucide-folder-open"
-                        :disabled="working() || blocked"
+                        :aria-disabled="working() || blocked ? 'true' : undefined"
                         data-plugin-choose-folder
-                        @click="folderInput?.click()"
+                        @click="!(working() || blocked) && folderInput?.click()"
                     >
                         {{ text("upload.choose") }}
                     </Button>
@@ -161,7 +159,6 @@ defineExpose({focusInput});
                         <p v-for="line in problem.lines" :key="`${problem.serial}:${line}`" class="install-form__problem-line select-text">{{ line }}</p>
                     </template>
                 </div>
-                <p v-if="problem === null && note !== ''" class="install-form__note" role="status" data-plugin-install-note>{{ note }}</p>
             </div>
         </form>
 
@@ -269,13 +266,6 @@ defineExpose({focusInput});
     line-height: var(--leading-ui);
     color: var(--text-secondary);
     overflow-wrap: anywhere;
-}
-
-.install-form__note {
-    margin: 0;
-    font-size: var(--text-xs);
-    line-height: var(--leading-ui);
-    color: var(--text-secondary);
 }
 
 .install-form__status {

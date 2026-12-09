@@ -58,8 +58,14 @@ export function statusKindsOf(item: PluginListEntry, problemCount: number): Read
 }
 
 /** 进“需处理”：有问题，或有可更新的版本（卸载中的不算）。 */
-export const needsAttention = (item: PluginListEntry, problemCount: number): boolean =>
-    item.source === "third-party" && !isUninstalling(item) && (problemCount > 0 || hasNotLoadedProblem(item) || updatableVersion(item) !== null);
+export function needsAttention(item: PluginListEntry, problemCount: number): boolean {
+    if (isUninstalling(item)) return false;
+    const kinds = statusKindsOf(item, problemCount);
+    return kinds.includes("problem") || kinds.includes("update");
+}
+
+/** 插件的图标（lucide 类名）：左栏、详情标题与窄页下拉共用。 */
+export const pluginIconOf = (item: PluginListEntry): string => (item.source === "builtin" ? "i-lucide-box" : "i-lucide-puzzle");
 
 export type BadgeTone = "neutral" | "accent" | "warning" | "danger";
 
@@ -172,7 +178,10 @@ export interface ContributionCounts {
     readonly profiles: number;
 }
 
-/** 贡献摘要一行，例如“服务端代码、3 个 Agent 工具、1 个视图、2 个 Skill”；列表按界面语言连接。 */
+/**
+ * 贡献摘要一行，例如“服务端代码、3 个 Agent 工具、1 个视图、2 个 Skill”；列表按界面语言连接（`join`）。摘要总是单独成行显示，
+ * 所以连接之后把首字母大写：英文的各项在目录里小写，因为它们大多在句中；中文没有大小写，不受影响。
+ */
 export function contributionsText(text: PluginText, contributes: ContributionCounts, join: (parts: ReadonlyArray<string>) => string): string {
     const parts = [
         ...(contributes.serverCode ? [text("contrib.serverCode")] : []),
@@ -182,7 +191,9 @@ export function contributionsText(text: PluginText, contributes: ContributionCou
         ...(contributes.skills > 0 ? [text("contrib.skills", {count: contributes.skills})] : []),
         ...(contributes.profiles > 0 ? [text("contrib.profiles", {count: contributes.profiles})] : []),
     ];
-    return parts.length === 0 ? text("contrib.none") : join(parts);
+    if (parts.length === 0) return text("contrib.none");
+    const joined = join(parts);
+    return joined.charAt(0).toUpperCase() + joined.slice(1);
 }
 
 /** 取得来源的失败码（`stage`、`stageUpdate` 与检查更新结果里的码）对应的文字键；`rate-limited` 另有带恢复时刻的写法。 */

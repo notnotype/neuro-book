@@ -77,12 +77,6 @@
         "builtin": "Built-in",
         "toggle": "Enable {{id}}",
         "uninstall": "Uninstall",
-        "entryProblems_one": "{{count}} entry point not running",
-        "entryProblems_other": "{{count}} entry points not running",
-        "rejectedProblems_one": "{{count}} contribution rejected",
-        "rejectedProblems_other": "{{count}} contributions rejected",
-        "catalogProblems_one": "Text missing for {{count}} language",
-        "catalogProblems_other": "Text missing for {{count}} languages",
         "pending": {
             "install": "Installs on restart",
             "uninstall": "Uninstalls on restart",
@@ -220,8 +214,7 @@
         "pinnedState": "Pinned to this version; not checked for updates",
         "unpinnedState": "Not pinned; follows compatible updates",
         "localState": "Local source; not checked for updates",
-        "contributesLabel": "Summary",
-        "uninstalling": "Marked for uninstall; the install folder is removed after restart."
+        "contributesLabel": "Summary"
     },
     "origin": {
         "github": "GitHub {{repo}}, Release {{tag}}",
@@ -253,16 +246,20 @@
         "contributesLabel": "Contributions",
         "sameContent": "The fetched content is identical to the installed folder. Confirming only updates the source record and pinning; no files are copied.",
         "warningsLabel": "Changes to be aware of",
-        "originChanged": "The source changed: it was {{from}}, now {{to}}.",
+        "originChanged": "The source changed: {{from}} → {{to}}",
         "modified": "Files in the install folder differ from when it was installed. Continuing overwrites the local changes.",
         "repositoryChanged": "The repository address differs from the installed version.",
+        "repositoryChangedFrom": "The repository address changed: {{from}} → {{to}}",
+        "repositoryRemoved": "The repository address changed: {{from}} → the new version has no address",
         "addedServer": "The new version adds server code.",
         "addedTools_other": "The new version adds {{count}} Agent tools.",
         "addedTools_one": "The new version adds {{count}} Agent tool."
     },
     "updateAll": {
-        "pauseRest": "After upgrading, the other {{rest}} continue; cancel stops here",
-        "pauseDoneRest": "{{done}} updated automatically; after upgrading, the other {{rest}} continue",
+        "pauseRest_one": "After upgrading, the other plugin continues; cancel stops here",
+        "pauseRest_other": "After upgrading, the other {{count}} plugins continue; cancel stops here",
+        "pauseDoneRest_one": "{{done}} updated automatically; after upgrading, the other plugin continues",
+        "pauseDoneRest_other": "{{done}} updated automatically; after upgrading, the other {{count}} plugins continue",
         "pauseDoneOnly": "{{done}} updated automatically; this plugin needs your confirmation",
         "pauseNone": "This plugin has changes to review before upgrading"
     },
@@ -270,7 +267,8 @@
         "checked": "Check finished: {{count}} can be updated",
         "checkedNone": "Check finished: everything is up to date",
         "updateAllDone": "Update all finished: {{count}} updated",
-        "updateAllStopped": "Update all stopped; the other {{count}} keep their versions",
+        "updateAllStopped_one": "Update all stopped; the other plugin keeps its version",
+        "updateAllStopped_other": "Update all stopped; the other {{count}} plugins keep their versions",
         "updateAllStoppedNone": "Update all stopped",
         "pinned": "{{name}} is pinned to {{version}}",
         "unpinned": "{{name}} is unpinned",

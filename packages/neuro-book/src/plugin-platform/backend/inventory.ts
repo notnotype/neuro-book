@@ -280,20 +280,21 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
      * 与已装的目标版本相比的几项事实（plugin-sources 输出 11、14）：被替换的目录有没有被改过、代码仓库地址变没变、新增了什么。
      * 首次安装没有可比的；已装目录或清单读不了时只说“没改过”“没变”“没新增”，不拿读不到的东西报警。
      */
-    async function compareWithInstalled(existing: RecordEntry | undefined, manifest: PluginManifest): Promise<Pick<InstallPreview, "originFrom" | "modified" | "repositoryChanged" | "addedContributions">> {
-        if (existing === undefined) return {originFrom: null, modified: false, repositoryChanged: false, addedContributions: {serverCode: false, agentTools: 0}};
+    async function compareWithInstalled(existing: RecordEntry | undefined, manifest: PluginManifest): Promise<Pick<InstallPreview, "originFrom" | "modified" | "repositoryChanged" | "previousRepository" | "addedContributions">> {
+        if (existing === undefined) return {originFrom: null, modified: false, repositoryChanged: false, previousRepository: null, addedContributions: {serverCode: false, agentTools: 0}};
         const target = targetOf(existing);
         const directory = ownedPath(root, manifest.id, target.version);
         // 登记的指纹是 null（迁移来的）时不知道原来是什么，不报；目录读不了就是“与安装时不同”。
         const modified = target.contentHash !== null && (await directoryDigest(directory).catch(() => null)) !== target.contentHash;
         const read = await installedManifest(directory, options.profile.format);
-        if (!read.ok) return {originFrom: existing.origin, modified, repositoryChanged: false, addedContributions: {serverCode: false, agentTools: 0}};
+        if (!read.ok) return {originFrom: existing.origin, modified, repositoryChanged: false, previousRepository: null, addedContributions: {serverCode: false, agentTools: 0}};
         const before = summarizeContributions(read.manifest);
         const after = summarizeContributions(manifest);
         return {
             originFrom: existing.origin,
             modified,
             repositoryChanged: read.manifest.repository !== null && read.manifest.repository !== manifest.repository,
+            previousRepository: read.manifest.repository,
             addedContributions: {serverCode: after.serverCode && !before.serverCode, agentTools: Math.max(0, after.agentTools - before.agentTools)},
         };
     }

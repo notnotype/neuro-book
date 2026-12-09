@@ -27,8 +27,10 @@ const props = withDefaults(defineProps<{
     pauseNote?: string;
     /** 拖入的文件夹或插件包的名字与大小，写在来源一行下面；路径安装与远程来源为空。 */
     sourceNote?: string;
+    /** `stage` 解析来源时的一句话（例如本机路径盖住了 `o/r` 的写法），写在来源一行下面；任何来源都可能有。 */
+    hint?: string;
     join: (parts: ReadonlyArray<string>) => string;
-}>(), {busy: false, error: "", pauseNote: "", sourceNote: ""});
+}>(), {busy: false, error: "", pauseNote: "", sourceNote: "", hint: ""});
 
 const emit = defineEmits<{
     (event: "update:open", value: boolean): void;
@@ -70,6 +72,14 @@ const hasWarnings = computed(() => {
     const found = reminders.value;
     if (item === null || found === null) return false;
     return item.relation === "downgrade" || found.sourceChanged || found.modified || found.repositoryChanged || found.addedServerCode || found.addedAgentTools > 0 || found.blocked > 0 || item.unchecked.length > 0;
+});
+
+/** 仓库地址变了的一句：写出原地址与新地址；服务端没给原地址（老服务端）时只说“不同”。 */
+const repositoryChangedText = computed(() => {
+    const item = shown.value;
+    if (item?.previousRepository == null) return text("confirm.repositoryChanged");
+    const from = repositoryDisplay(item.previousRepository);
+    return item.repository == null ? text("confirm.repositoryRemoved", {from}) : text("confirm.repositoryChangedFrom", {from, to: repositoryDisplay(item.repository)});
 });
 
 /** 升级确认框里一条受阻的插件：版本不符时写出它要求的范围。 */
@@ -116,6 +126,7 @@ function onUpdateOpen(value: boolean): void {
                     <dd class="confirm-meta__value">
                         <span class="select-text">{{ originText(text, shown.origin) }}</span>
                         <span v-if="sourceNote !== ''" class="confirm-meta__sub" data-plugin-preview-source>{{ sourceNote }}</span>
+                        <span v-if="hint !== ''" class="confirm-meta__sub" data-plugin-confirm-hint>{{ hint }}</span>
                     </dd>
                 </div>
 
@@ -153,7 +164,7 @@ function onUpdateOpen(value: boolean): void {
                 </p>
                 <p v-if="reminders.repositoryChanged" class="confirm-warning-line" data-plugin-confirm-repository-changed>
                     <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
-                    <span>{{ text("confirm.repositoryChanged") }}</span>
+                    <span class="select-text">{{ repositoryChangedText }}</span>
                 </p>
                 <p v-if="reminders.addedServerCode" class="confirm-warning-line" data-plugin-confirm-added="server">
                     <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
@@ -251,10 +262,6 @@ function onUpdateOpen(value: boolean): void {
     overflow-wrap: anywhere;
 }
 
-.confirm-identity__mismatch {
-    color: var(--status-warning);
-}
-
 .confirm-sep {
     color: var(--text-muted);
 }
@@ -291,13 +298,6 @@ function onUpdateOpen(value: boolean): void {
     font-size: var(--text-xs);
     color: var(--text-main);
     overflow-wrap: anywhere;
-}
-
-.confirm-meta__value--inline {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    align-items: center;
 }
 
 .confirm-link {

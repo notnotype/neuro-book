@@ -124,6 +124,7 @@ const PREVIEW_FACTS = {
     originFrom: {kind: "local", path: "/work/hello/dist", file: false},
     modified: false,
     repositoryChanged: false,
+    previousRepository: null,
     addedContributions: {serverCode: false, agentTools: 0},
 } as const;
 
@@ -143,7 +144,7 @@ const PREVIEW: Readonly<Record<string, InstallPreview>> = {
     "confirm-origin-changed": {
         ...PREVIEW_FACTS, id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", blocked: [], unchecked: [],
         repository: "https://github.com/other/hello", origin: {kind: "github", repo: "other/hello", tag: "v1.1.0", sha256: "1".repeat(64)}, originFrom: github("hello", "v1.0.0"),
-        repositoryChanged: true,
+        repositoryChanged: true, previousRepository: "https://github.com/example/hello",
     },
     blocked: {
         ...PREVIEW_FACTS,
@@ -210,9 +211,10 @@ const registry: PluginsRegistry = {
         if (props.scene === "failed") return Promise.resolve({ok: false as const, code: "registry-failed" as const, detail: {detail: "插件登记表不是合法 JSON"}});
         return Promise.resolve({ok: true as const, value: {checkedAt: plugins.some((entry) => entry.update !== undefined && entry.update !== null) ? CHECKED_AT : null, safeMode: props.scene === "safe-mode", restart: props.scene === "safe-mode" ? {available: false, reason: "safe-mode" as const} : base === "restart-unsupervised" ? {available: false, reason: "not-supervised" as const} : {available: true}, plugins}});
     },
-    stage: async ({source}: {source: string}) => {
+    stage: async ({source}: {source: string}, call?: {signal?: AbortSignal}) => {
         record("stage", {source});
-        if (base === "fetching") return never();
+        // 取得中：永不完成，只在调用方取消时按真实客户端的写法（`cancelled`）结算，取消获取才演示得出来。
+        if (base === "fetching") return new Promise<{ok: false; code: "cancelled"}>((resolve) => call?.signal?.addEventListener("abort", () => resolve({ok: false, code: "cancelled"}), {once: true}));
         if (base === "confirm-github") return {ok: true as const, value: {upload: "staged:new", origin: github("new", "v1.0.0")}};
         return {ok: true as const, value: {path: source, origin: {kind: "local" as const, path: source, file: false}}};
     },

@@ -77,9 +77,6 @@
         "builtin": "内置",
         "toggle": "启用 {{id}}",
         "uninstall": "卸载",
-        "entryProblems_other": "{{count}} 个入口没有运行",
-        "rejectedProblems_other": "{{count}} 项贡献被拒",
-        "catalogProblems_other": "{{count}} 种语言的文字没有取到",
         "pending": {
             "install": "重启后安装",
             "uninstall": "重启后卸载",
@@ -216,8 +213,7 @@
         "pinnedState": "已固定在此版本，不检查更新",
         "unpinnedState": "未固定，跟随兼容更新",
         "localState": "本地来源，不参与检查更新",
-        "contributesLabel": "贡献摘要",
-        "uninstalling": "已标记卸载，将在重启后删除安装目录。"
+        "contributesLabel": "贡献摘要"
     },
     "origin": {
         "github": "GitHub {{repo}}，Release {{tag}}",
@@ -245,15 +241,17 @@
         "contributesLabel": "贡献",
         "sameContent": "暂存内容与已安装目录完全相同，确认后只更新来源记录与固定状态，不复制文件。",
         "warningsLabel": "需要注意的变化",
-        "originChanged": "来源已变化：原为{{from}}，现为{{to}}。",
+        "originChanged": "来源变了：{{from}} → {{to}}",
         "modified": "安装目录里的文件与安装时不同，继续安装会覆盖本地改动。",
         "repositoryChanged": "代码仓库地址与已安装版本不同。",
+        "repositoryChangedFrom": "代码仓库地址变了：{{from}} → {{to}}",
+        "repositoryRemoved": "代码仓库地址变了：{{from}} → 新版本没有写地址",
         "addedServer": "新版本新增了服务端代码。",
         "addedTools_other": "新版本新增了 {{count}} 个 Agent 工具。"
     },
     "updateAll": {
-        "pauseRest": "升级后继续更新其余 {{rest}} 个；取消则停止",
-        "pauseDoneRest": "已自动更新 {{done}} 个；升级后继续更新其余 {{rest}} 个",
+        "pauseRest": "升级后继续更新其余 {{count}} 个；取消则停止",
+        "pauseDoneRest": "已自动更新 {{done}} 个；升级后继续更新其余 {{count}} 个",
         "pauseDoneOnly": "已自动更新 {{done}} 个；此插件需确认后升级",
         "pauseNone": "此插件有需要留意的变化，确认后升级"
     },
