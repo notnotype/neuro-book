@@ -777,6 +777,14 @@ describe("插进来的消息的分轮（Spec“分轮视图”的插进来的消
         expect(after.metrics.steps).toBe(0);
     });
 
+    it("对话开头的开场组与历史不完整的第一组没有用户消息，但不是续接：不重出角色行", () => {
+        const opening = buildTurns(input([assistant("a0", {text: "你好"}), user("u1", "开始")]));
+        expect(opening.map((turn) => turn.continued)).toEqual([false, false]);
+        const truncated = buildTurns(input([assistant("a1", {text: "接着"}), custom("x1"), assistant("a2", {text: "再接"})], {history: {hasMore: true, loading: false, error: null}}));
+        expect(kinds(truncated)).toEqual(["turn", "inserted", "continued"]);
+        expect(truncated[0]).toMatchObject({truncatedStart: true, continued: false});
+    });
+
     it("空对话：没有消息没有轮次；只有一条插进来的消息时只有它一项", () => {
         expect(buildTurns(input([]))).toEqual([]);
         const turns = buildTurns(input([custom("x1")]));
