@@ -400,6 +400,37 @@ describe("会话的行：时刻与程序自己开的会话（sessions.md 输出 
         expect((await waitGroup(tasks, parent.id, "仍是留着的话", (next) => next.head?.state === "waiting")).head!.startedAt).toBe(new Date(stoppedAt).toISOString());
     });
 
+    test("重启之后打开会话时已有留着的话：留着的话那一行的开始时刻是打开句柄的时刻，不是停下时、也不是 0", async () => {
+        counter += 1;
+        const dir = join(root, `reopen-${String(counter)}`);
+        const plugins = [definitionAt("server", tasksDescriptor, tasksBackendPlugin)];
+        const userSettings = {...localModelSettings(endpoint.baseUrl), "nbook.agent/modelRetries": 0};
+        const first = await agentWorld(dir, {plugins, userSettings});
+        const created = await first.service.create({profile: MAIN_PROFILE});
+        if (!created.ok) throw new Error(created.code);
+        const id = created.value.id;
+        const request = endpoint.hold();
+        const sent = await created.value.send({commandId: cid(), input: {text: "写一段"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await request.arrived;
+        expect((await created.value.enqueue({commandId: cid(), input: {text: "再写一段"}, mode: "followup"})).ok).toBe(true);
+        await first.settings.clock.advance(2_000);
+        expect((await created.value.abort({commandId: cid(), keepQueue: true})).ok).toBe(true);
+        request.release();
+        await created.value.waitRun(sent.value.runId);
+        await first.close();
+
+        const second = await agentWorld(dir, {plugins, userSettings});
+        worlds.push(second);
+        await second.settings.clock.advance(9_000);
+        const openedAt = second.settings.clock.now();
+        expect((await second.service.session(id).snapshot()).status.state).toBe("idle");
+        const {remote} = await second.window("tasks");
+        const held = await waitGroup(remote.use(tasksContract), id, "打开时就有的留着的话", (next) => next.head?.state === "waiting");
+        expect(held.head).toMatchObject({message: agentText("tasks.held"), stoppable: false});
+        expect(held.head!.startedAt).toBe(new Date(openedAt).toISOString());
+    });
+
     test("程序自己开的标题会话在跑时不出行、不出块：清单里没有以它为根的会话块", async () => {
         const tiny = fakeEndpoint();
         try {
