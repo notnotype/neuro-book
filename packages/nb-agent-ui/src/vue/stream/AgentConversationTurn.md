@@ -57,8 +57,8 @@ type AgentConversationTurnProps = {
     registry: AgentViewRegistry;
     /** 是否最新一组，必填；最新一组跟随运行状态。 */
     latest: boolean;
-    /** 它后面的组是否都是插进来的消息（最新一组自己也算），必填；“最新一轮出错或停止时默认展开”与前一组还有在跑的工具按它判断。 */
-    latestSpoken: boolean;
+    /** 它后面的组是否都是插进来的消息（最新一组自己也算）；“最新一轮出错或停止时默认展开”与前一组还有在跑的工具按它判断。缺省同 `latest`，没有插进来的消息的宿主可以不传。 */
+    latestSpoken?: boolean;
     /** 是否第一轮，必填；历史未加载完时第一轮可能开头不完整，此时不计算用时。 */
     first: boolean;
     /** 对话视图的 processDisclosure；"live" 时运行中与等待回答的这一轮里思维链与工具组默认展开。默认 "collapsed"。 */

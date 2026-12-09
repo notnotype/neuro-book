@@ -29,8 +29,8 @@ const props = withDefaults(defineProps<{
     services: AgentConversationServices;
     registry: AgentViewRegistry;
     latest: boolean;
-    /** 它后面的组都是插进来的消息（最新一组自己也算）：默认展开与运行中的过程按它判断。 */
-    latestSpoken: boolean;
+    /** 它后面的组都是插进来的消息（最新一组自己也算）：默认展开与前一组还在跑的工具按它判断。缺省同 `latest`（没有插进来的消息的宿主）。 */
+    latestSpoken?: boolean;
     first: boolean;
     /** 对话视图的 processDisclosure：live 时运行中这一轮的思维链与工具组默认展开。 */
     processDisclosure?: "collapsed" | "live";
@@ -46,18 +46,19 @@ const {t, text, locale} = useAgentText();
 
 /*
  * 整理这一轮只依赖下面几个值，各自算成 computed：宿主整体替换 ctx 时（例如每秒换 now）它们的值没变，这一轮就不重新整理。
- * 只有运行中的最新一轮用 now 算用时。
+ * 只有运行中的最新一轮（含它之后只隔着插进来的消息的）用 now 算用时。
  */
+const latestSpoken = computed(() => props.latestSpoken ?? props.latest);
 const run = computed(() => props.ctx.run);
 const history = computed(() => props.ctx.history);
-const now = computed(() => ((props.latest || props.latestSpoken) && props.ctx.run.status !== "idle" ? props.ctx.now : 0));
+const now = computed(() => (latestSpoken.value && props.ctx.run.status !== "idle" ? props.ctx.now : 0));
 
 const turn = computed(() => buildTurn(props.messages, {
     registry: props.registry,
     run: run.value,
     history: history.value,
     now: now.value,
-}, {isLatest: props.latest, isLatestSpoken: props.latestSpoken, isFirst: props.first}));
+}, {isLatest: props.latest, isLatestSpoken: latestSpoken.value, isFirst: props.first}));
 
 /** 运行中逐步展开：只对运行中与等待回答的这一轮生效，结束后回到默认折叠。 */
 const live = computed(() => props.processDisclosure === "live" && (turn.value.status === "running" || turn.value.status === "waiting"));
@@ -96,7 +97,7 @@ const manualExpanded = ref<boolean | null>(null);
  */
 const activeList = computed(() => props.ctx.activeCalls);
 const activeCalls = computed(() => new Set(activeList.value ?? []));
-const expanded = computed(() => !turn.value.foldable || (manualExpanded.value ?? defaultTurnExpanded(turn.value, props.latestSpoken, activeCalls.value)));
+const expanded = computed(() => !turn.value.foldable || (manualExpanded.value ?? defaultTurnExpanded(turn.value, latestSpoken.value, activeCalls.value)));
 const processBlocks = computed(() => turn.value.blocks.slice(0, turn.value.outcomeStart));
 const outcomeBlocks = computed(() => turn.value.blocks.slice(turn.value.outcomeStart));
 
