@@ -228,7 +228,9 @@ export class SubagentTree {
     }
 
     /**
-     * 订阅一个会话的子树：后代写了日志、句柄状态变了、任务变了、登记了新的子会话时重算，合并后至多每 `TREE_PUSH_MS` 推一次。
+     * 订阅一个会话的子树：后代写了日志、句柄状态变了、任务变了、登记了新的子会话时重算，合并后至多每 `TREE_PUSH_MS` 推一次；
+     * 例外是后代的活动变化（运行开始、结束、等用户）立即推（subagents.md 输出 22）：卡片要在回执那一次开始之前就画出完成，等间隔
+     * 到点会晚于回执那一次跑完。活动变化每次运行只有几次，且下面已按这棵树的活动去重，不会推得过密。
      * 交回的函数取消订阅。计算抛错交给 `failed`（写诊断），下一次变化照常重算。
      */
     watch(sessionId: string, push: (items: TreeItem[]) => void, failed: (error: unknown) => void): () => void {
@@ -254,7 +256,7 @@ export class SubagentTree {
                 const now = treeActivity();
                 if (now === activity) return;
                 activity = now;
-                throttle.trigger();
+                throttle.triggerNow();
             }),
             jobs.onChanged((owner) => {
                 if (owner === sessionId || inTree(owner)) throttle.trigger();
