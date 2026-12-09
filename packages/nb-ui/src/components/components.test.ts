@@ -137,6 +137,24 @@ describe("nb-ui components", () => {
         expect(button.classes()).toContain("hover:text-[var(--status-danger)]");
     });
 
+    it("sizes IconButton sm and md by the theme's control heights, so it lines up with Button of the same size", () => {
+        const sm = mount(IconButton, {props: {title: "新建", size: "sm"}}).get("button");
+        const md = mount(IconButton, {props: {title: "新建"}}).get("button");
+
+        expect(sm.classes()).toEqual(expect.arrayContaining(["h-[var(--control-h-sm)]", "w-[var(--control-h-sm)]"]));
+        expect(md.classes()).toEqual(expect.arrayContaining(["h-[var(--control-h-md)]", "w-[var(--control-h-md)]"]));
+    });
+
+    it("draws IconButton primary like the primary Button, and keeps its fill when hovered while disabled", () => {
+        const primary = mount(IconButton, {props: {title: "新建", variant: "primary", disabled: true}}).get("button");
+        const secondary = mount(IconButton, {props: {title: "更多", variant: "secondary", disabled: true}}).get("button");
+
+        expect(primary.classes()).toEqual(expect.arrayContaining(["bg-[var(--accent-main)]", "text-[var(--text-inverse)]", "disabled:hover:bg-[var(--accent-main)]"]));
+        expect(primary.classes()).not.toContain("disabled:hover:bg-transparent");
+        expect(secondary.classes()).toContain("disabled:hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]");
+        expect(secondary.classes()).not.toContain("disabled:hover:bg-transparent");
+    });
+
     it("draws an outer focus ring by default and an inset line on request; IconButton xs is a 24px square", () => {
         const outer = mount(IconButton, {props: {title: "刷新"}}).get("button");
         const inset = mount(IconButton, {props: {title: "刷新", size: "xs", focusRing: "inset"}}).get("button");

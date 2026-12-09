@@ -26,7 +26,7 @@ const hasStickers = inject(markdownStickerPickerKey, null) !== null;
 
 const remembered = useMarkdownColors();
 
-/** 版面用的定值：`IconButton` 的 `sm` 是 26px，按钮之间 gap 2px，分隔线连两侧 9px，“⋯”占一个按钮；颜色按钮多一个 14px 的箭头。 */
+/** 版面用的定值：工具栏里的控件都是 26px（根上把 `--control-h-sm` 定成 26px，见样式），按钮之间 gap 2px，分隔线连两侧 9px，“⋯”占一个按钮；颜色按钮多一个 14px 的箭头。 */
 const BUTTON = 28;
 const COLOR = 42;
 const BLOCK = 78;
@@ -247,6 +247,9 @@ const colors = (id: "text-color" | "highlight"): ReadonlyArray<PaletteColor> => 
 
 <style scoped>
 .markdown-toolbar {
+    /* 工具栏按 26px 的控件算哪些放得下（脚本里的 BUTTON 等定值），IconButton 的 sm 跟这个变量走：这里定死，主题把控件改高时工具栏不跟，按钮不会多出宽度被裁。 */
+    --control-h-sm: 26px;
+
     box-sizing: border-box;
     /* 工具栏是框架，不供选字（nb-ui 规范的“文字能否选中”）。 */
     user-select: none;
