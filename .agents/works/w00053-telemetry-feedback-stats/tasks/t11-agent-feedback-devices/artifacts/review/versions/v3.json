@@ -1,0 +1,238 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t11-agent-feedback-devices",
+    "artifactId": "review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 2 轮：反馈窗口的表单，自由设计对照",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "4f776bb39b491b0916439a0cc812c91dab07fa66225d3eee01b1bcec6c2e9c5f",
+    "files": [
+        "index.html",
+        "r1/FeedbackSettingsView__unasked__free.webp",
+        "r1/FeedbackToolCards__all__free.webp",
+        "r1/FeedbackWindow__agent-unclaimed__phone.webp",
+        "r1/FeedbackWindow__from-help__free.webp",
+        "r1/FeedbackWindow__issues-auto__free.webp",
+        "r1/FeedbackWindow__issues-from-prompt__free.webp",
+        "r1/FeedbackWindow__limits-reached__free.webp",
+        "r1/FeedbackWindow__preview__free.webp",
+        "r1/SurveyDialog__default__free.webp",
+        "r1/SurveyPreview__environment__free.webp",
+        "r1/SurveySettingsPage__default__free.webp",
+        "r2/free-compose-error-narrow.webp",
+        "r2/free-compose.webp",
+        "r2/free-drafts.webp",
+        "r2/free-issues.webp",
+        "r2/free-preview-full.webp",
+        "r2/free-preview.webp",
+        "r2/free-sent.webp"
+    ],
+    "questions": [
+        {
+            "id": "r1-pending-place",
+            "type": "single",
+            "label": "点了“发送”还没送达的反馈，放在“草稿”页还是“已发送”页？",
+            "options": [
+                {
+                    "value": "drafts-tab",
+                    "label": "A 草稿页顶上"
+                },
+                {
+                    "value": "sent-tab",
+                    "label": "B 已发送页顶上"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "sent-tab"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-go-ahead",
+            "type": "confirm",
+            "label": "照这一版写进 Spec",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r2-compose",
+            "type": "single",
+            "label": "“写反馈”这一步，照自由设计的信笺画法改吗？",
+            "options": [
+                {
+                    "value": "letter",
+                    "label": "A 信笺（自由设计）"
+                },
+                {
+                    "value": "form",
+                    "label": "B 表单（第 1 轮）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "letter"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-preview",
+            "type": "single",
+            "label": "“发送前确认”照自由设计的清样画法改吗？",
+            "options": [
+                {
+                    "value": "proof",
+                    "label": "A 清样（自由设计）"
+                },
+                {
+                    "value": "raw",
+                    "label": "B 原文为主（第 1 轮）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "proof"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-error-place",
+            "type": "single",
+            "label": "提交后才知道的字段错误，写在字段下面还是页脚？",
+            "options": [
+                {
+                    "value": "under-field",
+                    "label": "A 字段下面（预留一行）"
+                },
+                {
+                    "value": "footer",
+                    "label": "B 页脚状态行（现行规范）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "under-field"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-lib",
+            "type": "multi",
+            "label": "改哪些 nb-ui 组件？",
+            "options": [
+                {
+                    "value": "codeblock-wrap",
+                    "label": "CodeBlock 折行"
+                },
+                {
+                    "value": "description-list",
+                    "label": "新零件 DescriptionList"
+                },
+                {
+                    "value": "list-row",
+                    "label": "新零件 ListRow"
+                },
+                {
+                    "value": "field-hide-label",
+                    "label": "Field 隐藏标签"
+                },
+                {
+                    "value": "dialog-status",
+                    "label": "窄窗口的状态行与原因里的链接"
+                },
+                {
+                    "value": "dialog-footer-leading",
+                    "label": "页脚左侧放按钮"
+                },
+                {
+                    "value": "dialog-title-weight",
+                    "label": "对话框标题 600"
+                },
+                {
+                    "value": "tabs-flush-count",
+                    "label": "Tabs 贴边与纯数字计数"
+                },
+                {
+                    "value": "textarea-leading",
+                    "label": "Textarea bare 行高"
+                },
+                {
+                    "value": "button-theme-vars",
+                    "label": "Button 读主题的按钮变量"
+                },
+                {
+                    "value": "collapsible",
+                    "label": "CollapsibleCard 图标可选与正文贴边"
+                },
+                {
+                    "value": "badge-weight",
+                    "label": "Badge 小号字重轻一档"
+                },
+                {
+                    "value": "input-underline",
+                    "label": "Input 底线外观"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "codeblock-wrap",
+                "description-list",
+                "list-row",
+                "field-hide-label",
+                "dialog-status",
+                "dialog-footer-leading",
+                "dialog-title-weight",
+                "tabs-flush-count",
+                "textarea-leading",
+                "button-theme-vars",
+                "collapsible"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-theme",
+            "type": "confirm",
+            "label": "材质另开主题 Task 比过再定",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-09T16:03:17.011Z"
+}
