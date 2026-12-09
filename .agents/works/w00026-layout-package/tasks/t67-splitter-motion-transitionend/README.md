@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t67-splitter-motion-transitionend
-status: active
+status: done
 updated: 2026-12-09
 ---
 
