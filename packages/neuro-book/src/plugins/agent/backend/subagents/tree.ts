@@ -246,8 +246,8 @@ export class SubagentTree {
         const throttle = new PushThrottle({clock, intervalMs: TREE_PUSH_MS, compute: () => this.tree(sessionId), push: pushChanged, failed});
         const inTree = (id: string) => relations.ancestorsOf(id).includes(sessionId);
         // 活动变化不带是哪个会话：只在这棵树里的会话的活动变了时重算。
-        let activity = "";
         const treeActivity = () => JSON.stringify(table.activity().filter((item) => inTree(item.id)));
+        let activity = treeActivity();
         const stops = [
             table.onLog((id) => {
                 if (inTree(id)) throttle.trigger();

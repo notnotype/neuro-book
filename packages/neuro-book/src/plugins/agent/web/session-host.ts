@@ -217,6 +217,19 @@ const AGENT_TOOL_KEYS: Readonly<Record<string, string>> = {
  * 事项是不是代码里调的工具的（eval 里的 `tool.write`），交回外层工具的 id：本会话的从适配器取（事件上的 `within`）；后代会话的
  * 事项来自会话树，项里不带事件上的字段，只有审批的原文里带着。后代会话里提问的原文没有，取不到，向导不写来源（已知限制）。
  */
+/**
+ * 进行中的调用（ctx `activeCalls`，含它们的那一轮不自动收起，conversation.md 输出 33、36）：在跑、等用户或等父 Agent 的后代
+ * 跟着的那次调用，在跑或在问的任务，以及结束了而回执还没交进会话的任务。最后一种也要算：子树推送常先于父会话取回执的那次运行
+ * 到窗口，不算的话这一轮先收起，那次运行一开始又展开。子代理的任务在两边都有（后代的 `runInvocation` 与任务的 `invocation`
+ * 是同一次调用），去重；按字典序排好，内容没变时调用方据此不换引用。
+ */
+export function activeCallsOf(tree: readonly TreeItem[], jobs: readonly JobItem[]): string[] {
+    return [...new Set([
+        ...tree.flatMap((item) => (item.state !== "idle" && item.runInvocation !== undefined ? [item.runInvocation] : [])),
+        ...jobs.flatMap((item) => (item.state === "running" || item.state === "question" || item.awaitingReceipt === true ? [item.invocation] : [])),
+    ])].sort();
+}
+
 export function pendingWithin(item: {readonly within?: {readonly tool: string}; readonly request: unknown}): string | undefined {
     if (item.within !== undefined) return item.within.tool;
     const request = item.request as {within?: {tool?: unknown}} | null | undefined;
@@ -1090,12 +1103,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const tree = new Map(target.tree.map((item) => [item.id, same(previous.tree.get(item.id), item)]));
         const jobs = new Map(target.jobs.map((item) => [item.id, same(previous.jobs.get(item.id), item)]));
         subagentData.value = {sessionId: target.id, tree, jobs};
-        // 子代理的任务在两边都有（后代的 `runInvocation` 与任务的 `invocation` 是同一次调用），去重。
-        const active = [...new Set([
-            ...target.tree.flatMap((item) => (item.state !== "idle" && item.runInvocation !== undefined ? [item.runInvocation] : [])),
-            // 结束了而回执还没交进会话的也算：子树推送常先于父会话取回执的那次运行到，这时收起，那次运行一开始又会展开（conversation.md 输出 33）。
-            ...target.jobs.flatMap((item) => (item.state === "running" || item.state === "question" || item.awaitingReceipt === true ? [item.invocation] : [])),
-        ])].sort();
+        const active = activeCallsOf(target.tree, target.jobs);
         const callsChanged = active.join(" ") !== activeCalls.join(" ");
         if (callsChanged) activeCalls = active;
         // 还在加载时不走：页面显示的是加载中，加载失败也不该留下一个走着的计时器；到齐之后 `open` 会再推一次。

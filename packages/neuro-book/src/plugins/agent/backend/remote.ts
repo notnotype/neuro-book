@@ -26,7 +26,7 @@ import type {AncestorItem, JobItem} from "../shared/subagents";
 
 import {byteLength, chunkOf, FrameMerger, PAGE_BYTES, pageOf, pageOfItems, trimText} from "./frames";
 import {jobDirectory, OUTPUT_FILE, readStatus} from "./builtin/shell-background";
-import {isLive, receiptOutstanding} from "./jobs/center";
+import {receiptOutstanding} from "./jobs/center";
 import type {Job, JobCenter} from "./jobs/center";
 import type {SkillCatalog} from "./skills/catalog";
 import type {OpenFolderResult} from "./skills/folder";
@@ -88,7 +88,7 @@ export function jobItem(job: Job): JobItem {
         ...(job.outcome?.exitCode === undefined ? {} : {exitCode: job.outcome.exitCode}),
         ...(job.outcome?.lines === undefined ? {} : {lines: job.outcome.lines}),
         ...(job.target === undefined ? {} : {sessionId: job.target.sessionId, runId: job.target.runId}),
-        ...(!isLive(job.state) && receiptOutstanding(job) ? {awaitingReceipt: true as const} : {}),
+        ...(receiptOutstanding(job) ? {awaitingReceipt: true as const} : {}),
     };
 }
 
