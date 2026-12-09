@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t11-agent-feedback-devices",
+    "artifactId": "review",
+    "answerId": "20261209T153109859Z-043d61f3",
+    "artifactVersion": 1,
+    "contentHash": "3815f4b878f69ec2137565631bc07e0fcad42875a8a312b8cd83e4112aaec783",
+    "submittedAt": "2026-12-09T15:31:08.244Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r1-pending-place": "sent-tab",
+        "r1-go-ahead": false
+    },
+    "comments": {
+        "r1-go-ahead": "这个反馈对话框的表单不是很好看。我之前在别的地方的评审版提过一个让 gemini 不参考 NeuroBook，用 Tailwind 独自画表单的那个建议采纳了吗"
+    },
+    "note": null
+}
