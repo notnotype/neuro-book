@@ -13,7 +13,7 @@
  */
 
 import {createHash} from "node:crypto";
-import {jsonProblem, kernelEventSpecs, type AnyExtension, type AnyProfile, type ContributedExtension, type DiagnosticCode, type ExtensionFields, type Scope} from "../api/index.js";
+import {jsonProblem, kernelEventSpecs, type AnyExtension, type AnyProfile, type ContributedExtension, type DiagnosticCode, type DisplayLabel, type ExtensionFields, type Scope} from "../api/index.js";
 import type {Reducer} from "../state/snapshot.js";
 
 /** 运行时看到的扩展：定义对象就是声明本身。 */
@@ -27,7 +27,7 @@ export interface Assembled {
 }
 
 export interface AssemblyProblem {
-    readonly code: "bad-extension-id" | "duplicate-extension-id" | "dependency-missing" | "referenced-extension-missing" | "dependency-cycle" | "event-name-reserved" | "slice-initial-not-json";
+    readonly code: "bad-extension-id" | "duplicate-extension-id" | "dependency-missing" | "referenced-extension-missing" | "dependency-cycle" | "event-name-reserved" | "slice-initial-not-json" | "display-label-invalid";
     readonly extension: string;
     /** `dependency-missing` 时缺的那个依赖；`referenced-extension-missing` 时引用的那个 id。 */
     readonly dependency?: string;
@@ -53,6 +53,33 @@ export interface Assembly {
     readonly warnings: readonly AssemblyWarning[];
     /** 扩展事件的全名 → 拥有者声明的版本（更高版本的事件归约时跳过）。 */
     readonly eventVersions: ReadonlyMap<string, number>;
+    /**
+     * 要在对话里显示的扩展事件的全名 → 声明的标题（extensions.md 输出 40）。不在表里的事件不显示：
+     * `ext` 缺省、`conv` 写了 `display: false`。写入时据此盖章（`SessionCore.write`）。
+     */
+    readonly eventDisplays: ReadonlyMap<string, {readonly label: DisplayLabel | undefined}>;
+}
+
+/**
+ * 标题只收字符串或按语言给的几份：它要写进日志、插件卸载后还得读得出来，所以内核不收消息目录的文字引用
+ * （`{kind: "text", key}`，与 `SlashText` 同形）。语言映射里的键是语言标记，不会叫 `kind`，所以有 `kind` 的对象一律当引用拒掉。
+ */
+function labelProblem(label: unknown): string | null {
+    if (typeof label === "string") return null;
+    if (typeof label !== "object" || label === null || Array.isArray(label)) return "label must be a string or an object of strings keyed by locale";
+    if (Object.hasOwn(label, "kind")) return "label looks like a message-catalog text reference, which cannot be read after the plugin is gone";
+    const values = Object.values(label);
+    return values.length > 0 && values.every((value) => typeof value === "string") ? null : "label must be a string or an object of strings keyed by locale";
+}
+
+/** 一条事件声明的 `display` 写得对不对；对的交回 null。 */
+function displayProblem(display: unknown, scope: Scope): string | null {
+    if (display === undefined) return null;
+    if (scope === "session") return "a session-scoped event is not on the conversation path, so it cannot be displayed";
+    if (display === false) return null;
+    if (typeof display !== "object" || display === null || Array.isArray(display)) return "display must be false or an object with an optional label";
+    const label = (display as {label?: unknown}).label;
+    return label === undefined ? null : labelProblem(label);
 }
 
 /** `reminder()` 给它返回的扩展打的标记：装配时查有没有触发条件。 */
@@ -262,6 +289,10 @@ export function assemble(profile: AnyProfile, contributed: readonly ContributedE
         for (const name of Object.keys(item.definition.events ?? {})) {
             if (Object.hasOwn(kernelEventSpecs, name)) problems.push({code: "event-name-reserved", extension: id, message: `event ${name} of ${id} has the name of a kernel event`, hint: `rename it; kernel event names are ${Object.keys(kernelEventSpecs).join(", ")}`});
         }
+        for (const [name, spec] of Object.entries((item.definition.events ?? {}) as Record<string, {scope: Scope; display?: unknown}>)) {
+            const problem = displayProblem(spec.display, spec.scope);
+            if (problem !== null) problems.push({code: "display-label-invalid", extension: id, message: `the display of event ${name} of ${id} is invalid: ${problem}`, hint: "write display: {label: \"…\"} with a string or a per-locale object of strings; session events cannot be displayed"});
+        }
         for (const [name, declared] of Object.entries((item.definition.state ?? {}) as Record<string, {initial?: unknown}>)) {
             const problem = jsonProblem(declared.initial);
             if (problem !== null) problems.push({code: "slice-initial-not-json", extension: id, message: `the initial value of slice ${name} of ${id} is not JSON (${problem})`, hint: "use arrays and plain objects instead of Map, Set or Date; store dates as numbers"});
@@ -284,5 +315,13 @@ export function assemble(profile: AnyProfile, contributed: readonly ContributedE
     const hash = createHash("sha256").update(JSON.stringify([profile.id, profile.version, manifest])).digest("hex");
     const eventVersions = new Map<string, number>();
     for (const item of order) for (const [name, spec] of Object.entries((item.definition.events ?? {}) as Record<string, {version: number}>)) eventVersions.set(`${item.definition.id}/${name}`, spec.version);
-    return {ok: true, assembly: {profile, order, reducers: order.map((item) => reducerOf(item.definition)), hash, manifest, warnings: [...order.flatMap(warningsOf), ...slotCollisions(order)], eventVersions}};
+    const eventDisplays = new Map<string, {label: DisplayLabel | undefined}>();
+    for (const item of order) {
+        for (const [name, spec] of Object.entries((item.definition.events ?? {}) as Record<string, {kind: string; display?: false | {label?: DisplayLabel}}>)) {
+            // `conv` 缺省显示、`display: false` 才不显示；`ext` 缺省不显示、写了对象才显示。
+            const shown = spec.kind === "conv" ? spec.display !== false : spec.display !== undefined && spec.display !== false;
+            if (shown) eventDisplays.set(`${item.definition.id}/${name}`, {label: spec.display === undefined || spec.display === false ? undefined : spec.display.label});
+        }
+    }
+    return {ok: true, assembly: {profile, order, reducers: order.map((item) => reducerOf(item.definition)), hash, manifest, warnings: [...order.flatMap(warningsOf), ...slotCollisions(order)], eventVersions, eventDisplays}};
 }

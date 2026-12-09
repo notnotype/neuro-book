@@ -11,11 +11,29 @@ import type {ToolCall, ToolImage, ToolStatus} from "./tool.js";
 // 事件的声明
 // ====================================================================
 
+/**
+ * 显示的标题：字符串或按语言给的几份。不收消息目录的文字引用：标题要写进日志，插件卸载后也得读得出来
+ * （docs/specs/harness/extensions.md 输出 40）。
+ */
+export type DisplayLabel = string | {readonly [locale: string]: string};
+
+/** 事件声明里的 `display` 选项（extensions.md 输出 40）：`false` 不显示；对象表示显示，`label` 缺省时内核按扩展 id 与事件名拼。 */
+export type DisplayOption = false | {readonly label?: DisplayLabel};
+
+/** 写入时盖进事件的显示信息（session.md 输出 32）：没有它的事件不显示，包括这一字段出现之前写下的旧事件。 */
+export interface EventDisplay {
+    readonly label: DisplayLabel;
+    readonly text: string;
+    readonly modelVisible: boolean;
+}
+
 /** 事件的声明：作用域、种类、版本与数据；数据只用于类型推断。 */
 export interface EventSpec<S extends Scope, K extends EventKind, D> {
     readonly scope: S;
     readonly kind: K;
     readonly version: number;
+    /** 只有声明时写了才有；会话作用域的事件不在对话路径上，写了是装配问题 `display-label-invalid`。 */
+    readonly display?: DisplayOption;
     readonly _data?: D;
 }
 /**
@@ -315,6 +333,8 @@ export interface LogEvent<T extends string = string, D = unknown> {
     /** 幂等键：同一来源同一个键只写一次。 */
     readonly key?: string;
     readonly position?: Position;
+    /** 要在对话里显示的扩展事件，由内核写入时盖章（session.md 输出 32）；内核自己的事件与片的 `stateSet` 没有。 */
+    readonly display?: EventDisplay;
     readonly data: D;
 }
 

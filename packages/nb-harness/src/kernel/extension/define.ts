@@ -4,19 +4,28 @@
  */
 
 import type {
-    Contract, ConvFactory, CoreHistory, DefineExtension, EventsDecl, EventSpec, ExportsShape, ExtFactory, Implement, Optional, Scope, Slice, SliceFactory,
+    Contract, ConvFactory, CoreHistory, DefineExtension, DisplayOption, EventsDecl, EventSpec, ExportsShape, ExtFactory, Implement, Optional, Scope, Slice, SliceFactory,
 } from "../api/index.js";
 
 /** 运行时看到的扩展对象：声明本身加一个标记。 */
 export const EXTENSION = Symbol.for("nb-harness.kernel.extension");
 
-function eventSpec<S extends Scope, K extends "conv" | "ext">(scope: S, kind: K, options?: {version?: number}): EventSpec<S, K, any> {
-    return {scope, kind, version: options?.version ?? 1};
+/**
+ * `display` 原样带进声明、不在这里校验：形状与会话作用域的检查在装配时做（`assemble.ts`），JavaScript 作者与第三方插件也查得到。
+ * `ext.session` 的类型不收 `display`，但运行时照样透传，写了就由装配查出来。
+ */
+interface SpecOptions {
+    readonly version?: number;
+    readonly display?: DisplayOption;
+}
+
+function eventSpec<S extends Scope, K extends "conv" | "ext">(scope: S, kind: K, options?: SpecOptions): EventSpec<S, K, any> {
+    return {scope, kind, version: options?.version ?? 1, ...(options?.display === undefined ? {} : {display: options.display})};
 }
 
 export const conv: ConvFactory = (options) => eventSpec("path", "conv", options);
-export const ext: ExtFactory = Object.assign((options?: {version?: number}) => eventSpec("path", "ext", options), {
-    session: (options?: {version?: number}) => eventSpec("session", "ext", options),
+export const ext: ExtFactory = Object.assign((options?: SpecOptions) => eventSpec("path", "ext", options), {
+    session: (options?: SpecOptions) => eventSpec("session", "ext", options),
 });
 
 export const slice: SliceFactory = {

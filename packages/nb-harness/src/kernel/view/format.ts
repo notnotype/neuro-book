@@ -53,7 +53,11 @@ function attachmentsOf(event: LogEvent): readonly UserAttachment[] {
 
 const hasRange = (item: UserAttachment, text: string): boolean => item.from !== undefined && item.to !== undefined && item.from >= 0 && item.to <= text.length && item.from < item.to && text.slice(item.from, item.to).includes(item.uri);
 
-export function createFormat(sources: RenderSources, override: RenderTable = {}): Format<RenderTable> {
+/**
+ * 一条事件的文字优先级：被压缩省略的占位，然后 `override`（`withRender`）、Profile 的 `render`、拥有者扩展的 `render`，最后缺省。
+ * `format` 渲染消息与写入时盖显示信息（`modelTextOf`）共用这一份，界面上的字才与模型看到的字一致。
+ */
+function textResolver(sources: RenderSources, override: RenderTable) {
     /** 按优先级找到的 `render` 与它的主人；没有时为 null（用缺省）。 */
     const rendererOf = (event: LogEvent): {fn: RenderFn; owner: string} | null => {
         const fn = override[event.type] ?? sources.profile[event.type];
@@ -81,6 +85,19 @@ export function createFormat(sources: RenderSources, override: RenderTable = {})
         const text = overriddenText(event);
         return text === undefined ? defaultText(event) : text;
     };
+    return {overriddenText, textOf};
+}
+
+/**
+ * 模型看到的这条事件的文字；`null` 是渲染成不要这条。写入时给要显示的 `conv` 事件盖显示文字用
+ * （docs/specs/harness/extensions.md 输出 40），不改请求里的任何东西。
+ */
+export function modelTextOf(sources: RenderSources, event: LogEvent): string | null {
+    return textResolver(sources, {}).textOf(event);
+}
+
+export function createFormat(sources: RenderSources, override: RenderTable = {}): Format<RenderTable> {
+    const {overriddenText, textOf} = textResolver(sources, override);
     /** 回复与工具结果：覆盖返回 null 也用缺省。 */
     const requiredTextOf = (event: LogEvent): string | undefined => sources.omitted.get(event.id) ?? overriddenText(event) ?? undefined;
     const block = (text: string, origin: Origin): RequestBlock => ({kind: "text", text, origin});
