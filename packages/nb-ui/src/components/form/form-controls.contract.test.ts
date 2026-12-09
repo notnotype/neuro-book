@@ -208,15 +208,22 @@ describe("phase 2 form control contracts", () => {
         wrapper.unmount();
     });
 
-    it("gives Checkbox an optional label fallback and forwards focus", async () => {
-        const wrapper = mount(Checkbox, {props: {modelValue: false}});
+    it("draws only the box when Checkbox has no text, names it from ariaLabel, and forwards focus", async () => {
+        const wrapper = mount(Checkbox, {props: {modelValue: false, ariaLabel: "选中这一拍"}});
         const input = wrapper.get("input");
 
-        expect(wrapper.text()).toContain("false");
+        expect(wrapper.text()).toBe("");
+        expect(input.attributes("aria-label")).toBe("选中这一拍");
         await wrapper.setProps({modelValue: true});
-        expect(wrapper.text()).toContain("true");
+        expect(wrapper.text()).toBe("");
         await input.trigger("focus");
         expect(wrapper.emitted("focus")).toHaveLength(1);
+        wrapper.unmount();
+
+        const labelled = mount(Checkbox, {props: {modelValue: true, label: "显示隐藏文件"}});
+        expect(labelled.text()).toBe("显示隐藏文件");
+        expect(labelled.get("input").attributes("aria-label")).toBeUndefined();
+        labelled.unmount();
     });
 
     it("uses a literal black endpoint and restores the keyboard focus ring on the visual checkbox", () => {
