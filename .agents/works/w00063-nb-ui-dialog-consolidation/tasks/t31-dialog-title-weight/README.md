@@ -15,12 +15,11 @@ updated: 2026-12-09
 
 ## 当前状态
 
-2026-12-09 完成，一批做在分支 `feat/w00063-t24-t34-lib-batch`（t24 到 t33 十个 Task 各一个提交，worktree `.worktree/w00063-t24-t34-lib-batch`），合入 master 前的验证见下。`.nb-ui-dialog-title` 的字重由 700 改 `--weight-strong`（600）。标题 13px，tokens 规定 700 只给 20px 以上；AlertDialog 共用同一类，一起变。
+2026-12-09 完成，一批做在分支 `feat/w00063-t24-t34-lib-batch`（t24 到 t33 十个 Task 各一个提交，worktree `.worktree/w00063-t24-t34-lib-batch`）。全批的验证与审查记在 t24 的“证据”。`.nb-ui-dialog-title` 的字重由 700 改 `--weight-strong`（600）。标题 13px，tokens 规定 700 只给 20px 以上；AlertDialog 共用同一类，一起变。
 
 ## 证据
 
 - 样式单行改动，Lab 的对话框场景截图看过（t24 的三张图里标题已是 600）。
-- nb-ui 全量 Vitest、nb-ui 与 neuro-book 的类型检查、Lab 夹具挂载测试、架构测试与 SDK 测试、`governance:check` 的结果记在 t24 的“证据”一节。
 
 ## 下一步
 

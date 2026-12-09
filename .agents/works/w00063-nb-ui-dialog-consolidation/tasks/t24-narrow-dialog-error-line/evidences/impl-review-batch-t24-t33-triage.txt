@@ -1,0 +1,20 @@
+w00063 t24 到 t33 批量实现审查（一位 Sonnet，2026-12-09）处理：13 条，阻断 0、重要 1、建议 12。
+
+已改（提交 "处理批量审查"）
+- F1 重要：AgentChainBlock 卡片外的“收起时露出的子调用行”改包进 Collapsible，与卡片正文同一套高度过渡；收起那一小段时间里两边同时过渡，不再是外面的行整块先出现。nb-agent-ui 288 条过。
+- F3：窄框错误行 0fr 时内层上下留白一并收掉，文字不再露出压在按钮上。
+- F5：CollapsibleCard.md、CollapsibleRow.md 的“减弱动效”改成“时长归零、直接到位”（同 Collapsible）。
+- F6：DescriptionList 键列改 fit-content(40%)（两列 30%）封顶；.md 写明父级要给宽度（放进按内容收缩的父级时宽度是 0）。
+- F7：ListRow 只抬高操作区，右列留在点击区下面（浏览器实测点右列命中主区按钮、点操作命中操作按钮）。
+- F8：ListGroup 组间距改 --space-7、标题下改 --space-2。
+- F9：.md 补“可点时副行里不放可点元素”“右列在点击区里”；去掉无效的 border-radius: inherit。
+- F10：Field.md 写明 hideLabel 时不读 Field 上下文的组合控件没有必填标记。
+- F11：Textarea 的 autosize 监听加 lineHeight、size。
+- F13（部分）：加窄框、英文、页脚左缘按钮的 Lab 场景 footer-leading-narrow。
+- 固定检查第 3 条：DialogSurface.md、ModalDialog.md 补窄框错误行的属性、时长与缓动令牌。
+
+不改（取舍）
+- F2：窄框页脚 flex-wrap 的行距为 0，只在按钮真的折行时才贴在一起；页脚按钮是 flex-1 且对话框最窄 360px，三颗按钮不会折行，几乎不会发生。
+- F4：窄框错误行离开过程中又出现新错误时旧行立即移除、新行从 0 重新长，不可折返；错误十几毫秒内来回翻转的情形几乎没有，已写进 DialogSurface.md 的已知限制。
+- F12：DialogSurface.hasFooter 读 useSlots 不是响应式的，与原有 footer 插槽同一写法；调用方的页脚插槽是挂载时就定的，没有运行中才出现的用法。
+- F13（其余）：卡片 flush 加 CodeBlock bare、ListRow bleed、DescriptionList 在收缩父级、卡片带子调用收起展开的 Lab 场景：Fixture 的插槽预设按组件而不是按场景给，写这些要另做夹具组件，等第 3 轮原型用上这些零件时在原型场景里覆盖。

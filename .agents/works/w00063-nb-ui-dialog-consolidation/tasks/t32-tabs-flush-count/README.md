@@ -15,12 +15,11 @@ updated: 2026-12-09
 
 ## 当前状态
 
-2026-12-09 完成，一批做在分支 `feat/w00063-t24-t34-lib-batch`（t24 到 t33 十个 Task 各一个提交，worktree `.worktree/w00063-t24-t34-lib-batch`），合入 master 前的验证见下。Tabs 加 `flush`（首个标签没有左内边距，文字与内容左缘对齐）与 `plainCount`（计数只是弱色等宽数字，不带药丸）。Tabs.md 同步；`adapt` 的测量仍按带内边距的宽度，只让让位提早几像素。
+2026-12-09 完成，一批做在分支 `feat/w00063-t24-t34-lib-batch`（t24 到 t33 十个 Task 各一个提交，worktree `.worktree/w00063-t24-t34-lib-batch`）。全批的验证与审查记在 t24 的“证据”。Tabs 加 `flush`（首个标签没有左内边距，文字与内容左缘对齐）与 `plainCount`（计数只是弱色等宽数字，不带药丸）。Tabs.md 同步；`adapt` 的测量仍按带内边距的宽度，只让让位提早几像素。
 
 ## 证据
 
 - components.test 加一条；Lab 加 flush-plain-count 场景。
-- nb-ui 全量 Vitest、nb-ui 与 neuro-book 的类型检查、Lab 夹具挂载测试、架构测试与 SDK 测试、`governance:check` 的结果记在 t24 的“证据”一节。
 
 ## 下一步
 
