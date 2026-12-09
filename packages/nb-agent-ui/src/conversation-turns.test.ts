@@ -804,6 +804,24 @@ describe("插进来的消息的分轮（Spec“分轮视图”的插进来的消
         for (const turn of turns) expect(turn.user !== null || turn.inserted !== null || turn.blocks.length > 0).toBe(true);
     });
 
+    it("后一组有自己的操作时也能整轮收起，摘要与轮末改动各算各的", () => {
+        const turns = buildTurns(input([
+            user("u1", "a"),
+            assistant("a1", {toolCalls: [tool("r1", "read", {path: "大纲.md"})]}),
+            custom("x1"),
+            assistant("a2", {toolCalls: [tool("w1", "write", {path: "第一章.md", content: "一\n二"})]}),
+            assistant("a3", {text: "改好了"}),
+        ]));
+        expect(kinds(turns)).toEqual(["turn", "inserted", "continued"]);
+        const [before, , after] = turns as [ConversationTurn, ConversationTurn, ConversationTurn];
+        expect([before.foldable, after.foldable]).toEqual([true, true]);
+        expect(before.metrics).toMatchObject({steps: 1, filesRead: 1, filesChanged: 0});
+        expect(after.metrics).toMatchObject({steps: 1, filesRead: 0, filesChanged: 1});
+        expect(before.changedFiles).toEqual([]);
+        expect(after.changedFiles).toEqual([{toolCallId: "w1", change: {path: "第一章.md", added: 2, removed: null}}]);
+        expect(after.finalReply?.text).toBe("改好了");
+    });
+
     it("在一轮开头（用户消息之后）或末尾：不产生空的后一组或空的前一组", () => {
         const atStart = buildTurns(input([user("u1", "a"), custom("x1"), assistant("a1", {text: "好"})]));
         expect(kinds(atStart)).toEqual(["turn", "inserted", "continued"]);
