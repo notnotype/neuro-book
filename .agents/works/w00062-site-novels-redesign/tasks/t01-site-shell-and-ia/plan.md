@@ -93,15 +93,15 @@
 
 ## 切片
 
-先后：S1 → S2 → S3；S4 在 S1 后与 S2、S3 并行。每片一个 Sonnet 编码子代理，主会话审 diff、自己跑验证后合入 Work 分支。过渡与嵌套路由最没把握，S2、S4 合入前各派一次前端审查（Sonnet `reviewer`）。
+先后：S1 → S2 → S3；S4 在 S1 后与 S2、S3 并行，另开 worktree（`--from feat/w00062-t01-site-shell`），做完合回 Work 分支。每片一个 Sonnet 编码子代理，主会话审 diff、自己跑验证后合入 Work 分支。过渡与嵌套路由最没把握，S2、S4 合入前各派一次前端审查（Sonnet `reviewer`）。
 
 | 片 | 内容 | 自跑验证 |
 |---|---|---|
 | S0 | 开 Work 分支与 worktree；受影响测试与账号站 e2e 跑基线 | 见“验证” |
 | S1 | 新包、接线、组件测试 | 新包 `test`、`typecheck`；`nb-site-server` 架构测试 |
-| S2 | 账号站外壳与分节版式 | 账号站 `typecheck`、`test`、`test:e2e` 受影响文件 |
+| S2 | 账号站外壳与分节版式；切页 e2e 要在过渡中途采样透明度 | 账号站 `typecheck`、`test`、`test:e2e` 受影响文件 |
 | S3 | 资料页与头像放行 | 同上；加 `nb-site-server` 的 `web.test.ts` |
-| S4 | 小说站体积测试、外壳、路由、品牌、测试 | 小说站 `typecheck`、`test`、新增 e2e |
+| S4 | 小说站体积测试、外壳、路由、品牌、测试；浏览器测试设施从零搭 | 小说站 `typecheck`、`test`、新增 e2e |
 | S5 | Spec 与文档、整体前端审查、真实浏览器走查与截图 | 见“验证” |
 
 ## 验收映射
@@ -125,7 +125,7 @@
 
 ## 验证
 
-- `bun run test:affected --package @notnotype/nb-site-shell --package @notnotype/nb-site-web --package @notnotype/nb-site-novels-web --package @notnotype/nb-site-server --typecheck`
+- `bun run test:affected --package nb-site-shell --package nb-site-web --package nb-site-novels-web --package nb-site-server --typecheck`
 - 账号站 e2e（合入前一次）：`account`、`admin-lists`、`dashboard`、`surveys`、`back-forward-cache`、`login`；实施中只重跑改到的。
 - `bun run --cwd packages/nb-site-server build:image --no-docker`（主工作区或干净克隆里）。
 - 真实浏览器：两站在宽屏、2560px、390px，亮暗两色下走一遍切页、菜单、资料保存；截图交开发者看。
