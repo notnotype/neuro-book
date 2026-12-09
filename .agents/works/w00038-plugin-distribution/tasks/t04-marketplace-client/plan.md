@@ -181,10 +181,10 @@ e2e 交 Sonnet 子代理（同 t03 的第 8 节）：第一段在切片 2 之前
 - 移除的确认框：根 `data-plugin-market-remove-dialog`，确认按钮 `data-plugin-market-remove-confirm`，框里写明“从它装的插件保留，但不再检查更新；这个市场的封禁不再生效”。
 - 添加市场：
   - 打开对话框的按钮 `data-plugin-market-add`；对话框 `data-plugin-market-add-dialog`；
-  - 框里依次是：地址输入 `data-plugin-market-add-input`（挂在 input 元素上）、第三方警告 `data-plugin-market-warning`（框打开就在）、确认按钮 `data-plugin-market-add-confirm`；
+  - 框里依次是：地址输入 `data-plugin-market-add-input`、第三方警告 `data-plugin-market-warning`（框打开就在）、确认按钮 `data-plugin-market-add-confirm`；
   - 失败时原因写在 `data-plugin-market-add-error`，框不关。
 - 浏览一节：
-  - 搜索框 `data-plugin-market-search`（挂在 input 元素上）；
+  - 搜索框 `data-plugin-market-search`；
   - 有两个以上可用市场时才有的范围选择 `data-plugin-market-scope`；
   - 每个结果 `data-plugin-market-result="<id>"`，同一行上 `data-plugin-market-result-market="<key>"`；
   - 结果里按状态出现其中一个：
@@ -197,6 +197,8 @@ e2e 交 Sonnet 子代理（同 t03 的第 8 节）：第一段在切片 2 之前
 右栏的插件详情：
 - 被封禁时，详情上 `data-plugin-banned="<市场 key>"`，写市场与原因（危险色）；开关停用，卸载照常。
 - 来源是市场时，`data-plugin-origin="market"`，来源一行写市场名。
+
+两个输入框的属性挂在 nb-ui 的 `Input` 上：带图标或清除按钮时它落在外层容器上，不带时落在 input 本身。e2e 用 `[data-plugin-market-search] input, input[data-plugin-market-search]` 这类写法两种都认；不为了让属性落在 input 上而去掉原型里的图标与清除按钮。
 
 市场在界面上的名字（市场源一行、搜索结果、详情的来源与封禁、封禁通知都一样）：官方写“官方市场”，第三方写索引里的名字，没有名字时写 key。
 
