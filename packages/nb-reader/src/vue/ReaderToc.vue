@@ -34,6 +34,11 @@ const rootRef = ref<HTMLElement | null>(null);
 /** 读者手动开合过的卷；没记录的卷按 `defaultOpen` 算。 */
 const toggled = reactive(new Map<string, boolean>());
 
+/** 倒序时卷序与每卷内的章序一起翻：只翻卷、不翻卷内，最新一章会落在卷的中间。 */
+const shownGroups = computed<readonly ReaderVolumeGroup[]>(() =>
+    props.reversed ? [...props.groups].reverse().map((group) => ({...group, chapters: [...group.chapters].reverse()})) : props.groups,
+);
+
 const totalChapters = computed(() => props.groups.reduce((sum, group) => sum + group.chapters.length, 0));
 const numberFormat = computed(() => new Intl.NumberFormat(locale.value));
 
@@ -68,7 +73,7 @@ onMounted(async () => {
         </div>
 
         <Collapsible
-            v-for="group in groups"
+            v-for="group in shownGroups"
             :key="group.id"
             :open="isOpen(group)"
             :data-reader-toc-volume="group.id"

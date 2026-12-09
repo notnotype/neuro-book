@@ -44,6 +44,20 @@ describe("ReaderToc", () => {
         wrapper.unmount();
     });
 
+    it("倒序时卷序与每卷内的章序一起翻，回到正序后恢复", async () => {
+        const wrapper = toc();
+        const volumeIds = () => wrapper.findAll("[data-reader-toc-volume]").map((node) => node.attributes("data-reader-toc-volume"));
+        expect(volumeIds()).toEqual(["v1", "v2", "v3"]);
+
+        await wrapper.setProps({reversed: true});
+        expect(volumeIds()).toEqual(["v3", "v2", "v1"]);
+        expect(chapterIds(wrapper)).toEqual(["c5", "c4", "c3", "c2", "c1"]);
+
+        await wrapper.setProps({reversed: false});
+        expect(chapterIds(wrapper)).toEqual(["c1", "c2", "c3", "c4", "c5"]);
+        wrapper.unmount();
+    });
+
     it("不给初始展开的卷时全部展开", () => {
         const wrapper = toc();
         expect(chapterIds(wrapper)).toEqual(["c1", "c2", "c3", "c4", "c5"]);
