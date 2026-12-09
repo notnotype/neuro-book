@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 2 轮：反馈窗口的表单，自由设计对照</title>
+<title>第 3 轮：反馈窗口的新原型</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
 * { box-sizing: border-box; }
@@ -50,84 +50,19 @@ td code { font-size: 13px; }
 </head>
 <body>
 <main>
-<h1>第 2 轮：反馈窗口的表单，自由设计对照</h1>
+<h1>第 3 轮：反馈窗口的新原型</h1>
 
-<section data-nbdev-question="r2-compose" data-nbdev-type="single" data-nbdev-recommend="letter">
-  <h2>“写反馈”这一步，照自由设计的信笺画法改吗？</h2>
-  <p class="rec"><strong>推荐 A：标题像主题行、正文直接写在纸面上，读起来是在写一封信；nb-ui 现有的 inline、bare 外观就画得出来，缺的只是“隐藏标签”。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="letter" data-nbdev-label="A 信笺（自由设计）">
-      <h3>A 信笺（自由设计）</h3>
-      <img src="r2/free-compose.webp" alt="自由设计的写反馈：去框的标题与正文">
-    </div>
-    <div class="cand" data-nbdev-option="form" data-nbdev-label="B 表单（第 1 轮）">
-      <h3>B 表单（第 1 轮） · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=from-help">打开</a></h3>
-      <img src="r1/FeedbackWindow__from-help__free.webp" alt="第 1 轮的写反馈：带框字段与标签">
-    </div>
+<section data-nbdev-question="r3-go" data-nbdev-type="confirm" data-nbdev-label="这版界面定稿，进入 Spec 与计划">
+  <h2>这版界面可以定稿，开始写 Spec 与实施计划吗？</h2>
+  <p class="rec"><strong>推荐同意：前两轮的决定都已画进去，主路径在 Lab 里能走通（写反馈、下一步、发送、进已发送），窄屏与英文无溢出；剩下的是库的小毛病，不影响界面定稿。</strong></p>
+  <div class="shots">
+    <figure><img src="r3/from-help-free.webp" alt="写反馈，信笺画法"><figcaption>写反馈（信笺） · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=from-help">打开</a></figcaption></figure>
+    <figure><img src="r3/preview-free.webp" alt="发送前确认，清样画法"><figcaption>发送前确认（清样） · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=preview">打开</a></figcaption></figure>
+    <figure><img src="r3/with-pending-free.webp" alt="已发送页顶有正在发送一组"><figcaption>已发送，顶上是正在发送 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=with-pending">打开</a></figcaption></figure>
+    <figure><img src="r3/issues-from-prompt-free.webp" alt="Agent 遇到的问题，没问过时页顶是选择"><figcaption>Agent 遇到的问题（还没选过） · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=issues-from-prompt">打开</a></figcaption></figure>
+    <figure><img src="r3/drafts-free.webp" alt="草稿列表"><figcaption>草稿 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=drafts">打开</a></figcaption></figure>
+    <figure><img src="r3/preview-phone.webp" alt="390 宽的发送前确认"><figcaption>390 宽的发送前确认 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=preview-narrow-english">英文版</a></figcaption></figure>
   </div>
-</section>
-
-<section data-nbdev-question="r2-preview" data-nbdev-type="single" data-nbdev-recommend="proof">
-  <h2>“发送前确认”照自由设计的清样画法改吗？</h2>
-  <p class="rec"><strong>推荐 A：先看得懂的摘要、环境与去向，原文收起、展开后折行；第 1 轮只有 JSON，正文在右边被截掉。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="proof" data-nbdev-label="A 清样（自由设计）">
-      <h3>A 清样（自由设计）</h3>
-      <img src="r2/free-preview.webp" alt="自由设计的发送前确认：键值摘要、环境两列、去向、折行的原文">
-    </div>
-    <div class="cand" data-nbdev-option="raw" data-nbdev-label="B 原文为主（第 1 轮）">
-      <h3>B 原文为主（第 1 轮） · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=preview">打开</a></h3>
-      <img src="r1/FeedbackWindow__preview__free.webp" alt="第 1 轮的发送前确认：只有一行元信息与 JSON">
-    </div>
-  </div>
-</section>
-
-<section data-nbdev-question="r2-error-place" data-nbdev-type="single" data-nbdev-recommend="under-field">
-  <h2>提交后才知道的字段错误，写在字段下面还是页脚？</h2>
-  <p class="rec"><strong>推荐 A，并把 UI 开发规范“校验结果不改变表单的排版”放宽为“字段下预留一行”：这条规矩防的是错误一多表单每次换样子，一个窗口只有一个必填标题时不成立；错误贴着字段，窄屏也看得见。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="under-field" data-nbdev-label="A 字段下面（预留一行）">
-      <h3>A 字段下面（自由设计，390 宽）</h3>
-      <img src="r2/free-compose-error-narrow.webp" alt="390 宽：标题标红，下面一行写原因" style="max-width:260px">
-    </div>
-    <div class="cand" data-nbdev-option="footer" data-nbdev-label="B 页脚状态行（现行规范）">
-      <h3>B 页脚状态行（现行规范）</h3>
-      <div class="mini">
-        <div class="f">一句话概括问题或建议</div>
-        <div class="body">把地点设定从「设定/」拖进「设定/海港/」后，第十二章正文里原有的引用小块提示找不到条目……</div>
-        <div class="foot"><span class="err">请填写标题</span><span class="btn">下一步</span></div>
-      </div>
-      <p>窄于 420 时页脚现在没有状态行，要先做 w00063 t24。</p>
-    </div>
-  </div>
-</section>
-
-<section data-nbdev-question="r2-lib" data-nbdev-type="multi" data-nbdev-recommend="codeblock-wrap,description-list,list-row,field-hide-label,dialog-status,dialog-footer-leading,dialog-title-weight,tabs-flush-count,textarea-leading,button-theme-vars,collapsible">
-  <h2>改哪些 nb-ui 组件？</h2>
-  <p class="rec"><strong>推荐除最后两项外全选：前面几项都是自由设计画得出、nb-ui 画不出或要绕的；后两项是口味。</strong></p>
-  <table>
-    <thead><tr><th>组件</th><th>改什么</th><th>影响面</th></tr></thead>
-    <tbody>
-      <tr data-nbdev-option="codeblock-wrap" data-nbdev-label="CodeBlock 折行"><td><code>CodeBlock</code></td><td>加 <code>wrap</code>：长行折行；加去外框的用法</td><td>新增，5 个调用方不变</td></tr>
-      <tr data-nbdev-option="description-list" data-nbdev-label="新零件 DescriptionList"><td>新 <code>DescriptionList</code></td><td>键灰值黑、基线对齐、值可折行、一或两列（清样与环境）</td><td>新增</td></tr>
-      <tr data-nbdev-option="list-row" data-nbdev-label="新零件 ListRow"><td>新 <code>ListRow</code></td><td>两行的列表行：标题、副行、右列、行末菜单；第 1 轮三个列表页各写了一套</td><td>新增</td></tr>
-      <tr data-nbdev-option="field-hide-label" data-nbdev-label="Field 隐藏标签"><td><code>Field</code></td><td>加 <code>hideLabel</code>：标签只给读屏，必填照常</td><td>新增</td></tr>
-      <tr data-nbdev-option="dialog-status" data-nbdev-label="窄窗口的状态行与原因里的链接"><td><code>ModalDialog</code>、<code>FloatingWindow</code></td><td>窄于 420 时有错误才在按钮上方画一行（w00063 t24）；原因可以带一个动作（“查看正在发送”）</td><td>21 个用 <code>status</code> 的文件，宽窗口不变</td></tr>
-      <tr data-nbdev-option="dialog-footer-leading" data-nbdev-label="页脚左侧放按钮"><td>同上</td><td>页脚左边能放“上一步”</td><td>新增</td></tr>
-      <tr data-nbdev-option="dialog-title-weight" data-nbdev-label="对话框标题 600"><td>同上</td><td>标题字重 700 改 600：tokens 写着 700 只用于 20px 以上，标题是 13px</td><td>全部对话框，17 个文件</td></tr>
-      <tr data-nbdev-option="tabs-flush-count" data-nbdev-label="Tabs 贴边与纯数字计数"><td><code>Tabs</code></td><td>加 <code>flush</code>（首项与内容左缘对齐）；计数可以不带灰底药丸</td><td>新增</td></tr>
-      <tr data-nbdev-option="textarea-leading" data-nbdev-label="Textarea bare 行高"><td><code>Textarea</code></td><td><code>bare</code> 的行高写死 20px，写正文要 1.7 以上，改成跟容器或加属性</td><td>4 个文件</td></tr>
-      <tr data-nbdev-option="button-theme-vars" data-nbdev-label="Button 读主题的按钮变量"><td><code>Button</code></td><td>主题里赋值的 <code>--button-surface</code>、<code>--button-outline</code> 没有组件读，次按钮改读它们</td><td>只在主题赋值时变</td></tr>
-      <tr data-nbdev-option="collapsible" data-nbdev-label="CollapsibleCard 图标可选与正文贴边"><td><code>CollapsibleCard</code></td><td>图标可选、正文可贴边、箭头转角过渡（并进 w00063 t25）</td><td>2 个文件</td></tr>
-      <tr data-nbdev-option="badge-weight" data-nbdev-label="Badge 小号字重轻一档"><td><code>Badge</code></td><td>sm 档字重 600 改轻一档</td><td>78 个文件</td></tr>
-      <tr data-nbdev-option="input-underline" data-nbdev-label="Input 底线外观"><td><code>Input</code></td><td>加只有一条底线的外观</td><td>新增</td></tr>
-    </tbody>
-  </table>
-</section>
-
-<section data-nbdev-question="r2-theme" data-nbdev-type="confirm" data-nbdev-label="材质另开主题 Task 比过再定">
-  <h2>按钮光晕、复选渐变、饱和蓝这些“材质”，另开主题 Task 挑几个页面比过再定？</h2>
-  <p class="rec"><strong>推荐同意：自由设计好看有一块来自平色加深靛，改主题全应用都变，不在这个窗口里定。</strong></p>
 </section>
 
 <section>
@@ -135,34 +70,37 @@ td code { font-size: 13px; }
   <table>
     <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
     <tbody>
-      <tr><td>窗口与内边距</td><td>窗口用 <code>flush</code>，正文左右 20px；类别用 <code>SegmentedControl</code> 的 sm，和“AI 助手起草”同一行</td></tr>
-      <tr><td>联系方式、附上环境</td><td>退到正文下的细线之后，标签在左</td></tr>
-      <tr><td>页脚</td><td>左边写“已自动保存”；待发满 5 份的原因固定在页脚上方，带“查看正在发送”</td></tr>
-      <tr><td>字数</td><td>平时不显示，接近上限才出现</td></tr>
-      <tr><td>已发送页 · <a data-nbdev-skip href="http://127.0.0.1:4617/lab?c=FeedbackWindow&amp;s=with-pending">打开</a></td><td>“正在发送”一组放在已发送上方（第 1 轮已定）；放弃发送在行内展开二次确认</td></tr>
-      <tr><td>第 1 轮的七条直接修</td><td>照旧：去掉版本号与草稿编号、份数满了才写、已发送从新到旧、发送设置不给恢复默认、已发送记录存正文前 200 字</td></tr>
+      <tr><td>草稿被退回的原因</td><td>用户改字时不再清掉，发送成功或放弃才清；改字只是没改完，原因还要看得到</td></tr>
+      <tr><td>已发送的时间</td><td>记完整时间，列表只写日期，同一天多条按发送先后排</td></tr>
+      <tr><td>正文为空的提示</td><td>红字写在页脚状态行（第 2 轮已定）；正文没有红框，焦点留在正文里</td></tr>
+      <tr><td>“待发送”与“正在发送”</td><td>已发出或排队中的反馈叫“正在发送”；“待发送”只用在问题记录还没发出去的那一种</td></tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>自由设计的另外几页</h2>
-  <div class="shots">
-    <figure><img src="r2/free-sent.webp" alt="自由设计的已发送页"><figcaption>已发送（含正在发送）</figcaption></figure>
-    <figure><img src="r2/free-drafts.webp" alt="自由设计的草稿页"><figcaption>草稿</figcaption></figure>
-    <figure><img src="r2/free-issues.webp" alt="自由设计的 Agent 遇到的问题"><figcaption>Agent 遇到的问题</figcaption></figure>
-    <figure><img src="r2/free-preview-full.webp" alt="自由设计：待发满 5 份"><figcaption>待发满 5 份</figcaption></figure>
-  </div>
+  <h2>库做不到的，主会话去改库</h2>
+  <table>
+    <thead><tr><th>组件</th><th>现象</th><th>打算</th></tr></thead>
+    <tbody>
+      <tr><td><code>CodeBlock</code></td><td>行高亮只有“加”“减”两种，带 <code>+</code> 或 <code>-</code> 记号；给 JSON 里新勾选的字段做温和强调时没有不带记号的</td><td>加不带记号的强调</td></tr>
+      <tr><td><code>ListRow</code></td><td>行内展开二次确认要在行外自己包一层；右侧时间与操作在多行条目里居中，没贴首行</td><td>加行内展开插槽，右列可贴首行</td></tr>
+      <tr><td><code>Tabs</code></td><td>没有计数的页签，激活的底线比文字右缘多出一截</td><td>去掉尾侧多余内边距</td></tr>
+      <tr><td><code>Textarea</code> <code>bare</code></td><td>出错时没有红框，只有 <code>aria-invalid</code></td><td>先量过再定：窗口里错误写在页脚，可能不需要</td></tr>
+      <tr><td><code>SettingsRow</code>（应用的共享零件）</td><td>不能关掉“恢复默认”与修改圆点；草稿改用 <code>SettingsActionRow</code> 绕开</td><td>加关闭它的属性，实现时用</td></tr>
+      <tr><td><code>FloatingWindow</code></td><td>标题与页签的间距略宽于自由设计稿</td><td>口味，不改</td></tr>
+    </tbody>
+  </table>
 </section>
 
 <section>
   <h2>已定</h2>
   <ol class="decided">
     <li>单栏浮动窗口，页签：写反馈｜草稿（n）｜已发送｜Agent 遇到的问题</li>
-    <li>帮助菜单打开空白的新反馈；卡片“审阅”打开那份草稿；询问通知“查看”打开“Agent 遇到的问题”，页顶是选择与待发原文</li>
-    <li>卡片显示标题、正文前两行与“审阅”</li>
-    <li>“反馈”设置页从上到下：发送设置、邀请我参加问卷、问卷列表</li>
-    <li>还没送达的放在“已发送”页顶上，叫“正在发送”；“草稿（n）”只数草稿（第 1 轮）</li>
+    <li>帮助菜单打开空白的新反馈；卡片“审阅”打开那份草稿；询问通知“查看”打开“Agent 遇到的问题”</li>
+    <li>写反馈用信笺画法，发送前确认用清样画法；字段错误写在页脚状态行</li>
+    <li>还没送达的放在“已发送”页顶上，叫“正在发送”；“草稿（n）”只数草稿</li>
+    <li>11 项 nb-ui 改动已做完并合入；按钮与复选的材质另开主题 Task（w00064 t02）比过再定</li>
   </ol>
 </section>
 </main>
