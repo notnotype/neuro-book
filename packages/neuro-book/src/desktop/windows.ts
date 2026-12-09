@@ -21,6 +21,9 @@
  * 更新提示的交付（docs/specs/runtime/desktop-update.md 输出 3、4）：当前提示由更新控制器给（`setUpdateHint`），这里为它记一个
  * “持有窗口”。提示变化时交给最近获得焦点的就绪产品窗口；只在持有窗口关掉、刷新（又报一次就绪）、离开就绪时转给当时最近
  * 焦点的就绪窗口；别的窗口第一次就绪时只在没有持有窗口时接手。“就绪”由页面报（`pageReady`、`pageGone`）。
+ *
+ * 外部链接的交付（desktop-shell.md，t06）：`deliverLink` 把链接经 `WindowPort.sendLink` 交给一个就绪的页面窗口，没有就绪窗口时挂起，
+ * 等任一页面窗口报就绪。不变量：链接只经“派发给一个已就绪的窗口”出壳，从不导航已有窗口。
  */
 
 import type {CloseLastWindow, CloseReason, UpdateHint} from "../shared/desktop-bridge";
@@ -48,6 +51,10 @@ export interface WindowPort {
     sendHint(id: WindowId, hintId: number, hint: UpdateHint): void;
     /** 这条提示已被新阶段取代或转给了别的窗口：页面收起它（连通知中心里的记录）。 */
     endHint(id: WindowId, hintId: number): void;
+    /** 置前这个窗口（最小化的先还原）。 */
+    focus(id: WindowId): void;
+    /** 把外部链接交给这个窗口的页面（`{type: "link"}` 事件）；链接已过粗检。 */
+    sendLink(id: WindowId, link: string): void;
 }
 
 export interface WindowCoordinatorOptions {
@@ -63,7 +70,12 @@ export interface WindowCoordinatorOptions {
     readonly trayShown: () => boolean;
     /** 窗口数变了（开了一个，或关掉一个之后）：壳据此算托盘的提示文字与在不在后台。 */
     readonly onWindowsChanged: (count: number) => void;
+    /** 诊断出口：挂起的链接被新来的替换、因停止而丢掉时记一条（只记长度，不记链接：来源地址可能带凭据）。 */
+    readonly report: (event: string, detail: string) => void;
 }
+
+/** `deliverLink` 的结果：链接已送出或已挂起，或这时不收（应答同开窗转交，输出 2）。 */
+export type LinkDelivery = {readonly ok: true} | {readonly ok: false; readonly code: "closing" | "stopping"};
 
 /** 托盘“打开”的结果：置前这个窗口（适配层还原最小化的）、开了一个新窗口，或这时不能开（`null`）。 */
 export type TrayOpen = {readonly focus: WindowId} | {readonly opened: WindowId} | null;
@@ -123,6 +135,11 @@ export class WindowCoordinator {
      */
     #lingeringHint: {readonly id: number; readonly holder: WindowId} | null = null;
     #focusSequence = 0;
+    /**
+     * 挂起的外部链接：到达时没有就绪的页面窗口（启动页、页面在加载、正在开窗）。不绑窗口，任一页面窗口报就绪时交给它；只留最后一个，
+     * 新来的替换旧的。
+     */
+    #pendingLink: string | null = null;
 
     constructor(options: WindowCoordinatorOptions) {
         this.#options = options;
@@ -145,6 +162,35 @@ export class WindowCoordinator {
         if (this.#stopping) return {ok: false, code: "stopping"};
         if (this.#lastClose !== null || this.#appQuit) return {ok: false, code: "closing"};
         this.openWindow();
+        return {ok: true};
+    }
+
+    /**
+     * 外部链接到达（锁上的 `open-link`、启动参数、macOS 的 `open-url`）：
+     *
+     * | 状态 | 处理 |
+     * |---|---|
+     * | 停止中、关闭进行中（最后一次关闭、应用级退出） | 回 `stopping`、`closing`，不挂起；锁上的发送方照开窗转交的规则重试或等 |
+     * | 有就绪的页面窗口 | 取 `focusedAt` 最大的，置前，派发 |
+     * | 有窗口但都没就绪（启动页、页面在加载） | 挂起，不开新窗口 |
+     * | 没有窗口 | 开一个（规则同开窗转交），挂起 |
+     *
+     * 挂起的链接等任一窗口就绪，不等开它的那个窗口：那个窗口在就绪前被用户关掉，链接也不丢。
+     */
+    deliverLink(link: string): LinkDelivery {
+        if (this.#stopping) return {ok: false, code: "stopping"};
+        if (this.#lastClose !== null || this.#appQuit) return {ok: false, code: "closing"};
+        const ready = this.#bestReadyWindow();
+        if (ready !== null) {
+            // 关闭被取消之后，更早挂起的那个不再有意义：最后到的才是用户最近点的。
+            if (this.#pendingLink !== null) this.#options.report("desktop.link.replaced", `dropped-length=${String(this.#pendingLink.length)}`);
+            this.#pendingLink = null;
+            this.#options.port.focus(ready);
+            this.#options.port.sendLink(ready, link);
+            return {ok: true};
+        }
+        this.#hold(link);
+        if (![...this.#windows.values()].some((state) => !state.closing)) this.openWindow();
         return {ok: true};
     }
 
@@ -307,7 +353,11 @@ export class WindowCoordinator {
             else this.#options.onAllClosed();
             return;
         }
-        if (this.#ownsServer && this.#trayMode()) return;
+        if (this.#ownsServer && this.#trayMode()) {
+            // 留在后台、没有窗口了，而链接还挂着：用户点链接要的是确认框，不让它等到下次手动打开窗口。其余分支壳都在退出。
+            if (this.#pendingLink !== null) this.openWindow();
+            return;
+        }
         this.#options.onAllClosed();
     }
 
@@ -324,6 +374,7 @@ export class WindowCoordinator {
         const state = this.#windows.get(id);
         if (state === undefined || state.kind !== "page" || state.closing) return;
         state.ready = true;
+        this.#flushLink(id);
         if (this.#hint === null) return;
         if (this.#hintHolder === id || this.#hintHolder === null) this.#deliverHint();
     }
@@ -386,7 +437,38 @@ export class WindowCoordinator {
     #quit(): void {
         if (this.#stopping) return;
         this.#stopping = true;
+        if (this.#pendingLink !== null) this.#options.report("desktop.link.dropped", `reason=stopping length=${String(this.#pendingLink.length)}`);
+        this.#pendingLink = null;
         this.#options.onQuit();
+    }
+
+    /** 挂起一个链接，替换掉原来挂着的（记一条，只记长度）。 */
+    #hold(link: string): void {
+        if (this.#pendingLink !== null) this.#options.report("desktop.link.replaced", `dropped-length=${String(this.#pendingLink.length)}`);
+        this.#pendingLink = link;
+    }
+
+    /** `focusedAt` 最大的就绪页面窗口（焦点相同时取后开的）；一个都没有为 null。正在关的窗口在 `#commit` 里已不算就绪。 */
+    #bestReadyWindow(): WindowId | null {
+        let best: WindowId | null = null;
+        let bestFocus = -1;
+        for (const [id, state] of this.#windows) {
+            if (state.kind !== "page" || !state.ready || state.closing) continue;
+            if (state.focusedAt >= bestFocus) {
+                best = id;
+                bestFocus = state.focusedAt;
+            }
+        }
+        return best;
+    }
+
+    /** 这个窗口刚就绪：有挂起的链接就交给它。关闭进行中不交（挂着，等取消关闭之后的下一次就绪）；停止中已在 `#quit` 里丢掉。 */
+    #flushLink(id: WindowId): void {
+        const link = this.#pendingLink;
+        if (link === null || this.#stopping || this.#appQuit || this.#lastClose !== null) return;
+        this.#pendingLink = null;
+        this.#options.port.focus(id);
+        this.#options.port.sendLink(id, link);
     }
 
     #ask(id: WindowId, state: WindowState, reason: CloseReason): void {
@@ -449,16 +531,7 @@ export class WindowCoordinator {
     #deliverHint(): void {
         const hint = this.#hint;
         if (hint === null || this.#stopping) return;
-        let best: WindowId | null = null;
-        let bestFocus = -1;
-        for (const [id, state] of this.#windows) {
-            if (state.kind !== "page" || !state.ready) continue;
-            // 焦点相同（都还没获得过）时取后开的。
-            if (state.focusedAt >= bestFocus) {
-                best = id;
-                bestFocus = state.focusedAt;
-            }
-        }
+        const best = this.#bestReadyWindow();
         this.#hintHolder = best;
         if (best !== null) this.#options.port.sendHint(best, hint.id, hint.hint);
     }

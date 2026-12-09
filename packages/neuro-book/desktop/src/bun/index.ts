@@ -20,6 +20,9 @@
  * - 更新（docs/specs/runtime/desktop-update.md）：`UpdaterPort` 接 Electrobun 2.0.6 的 `Updater`，规则都在核心
  *   （`src/desktop/update.ts`、`update-install.ts`）。更新器的事件不用来判断结果（`error` 是检查、下载、换上共用的通道），每次调用
  *   之后读它的状态；`before-quit` 在取桌面锁之前放行（`DesktopShell.acceptsQuit`），换上要经它结束进程。
+ * - 外部链接（`nbook://…`，t06）：Windows 经启动参数（`linkFromArgv`，Electrobun 2.0.8 起 launcher 才转发参数），macOS 经 `open-url`
+ *   事件；两条路上来的都不可信，核心只做粗检，页面严格解析。协议在 Windows 上由壳自己登记（`url-scheme.ts`，第一个窗口建出之后异步写
+ *   注册表）；macOS 由 Hutch 按 `electrobun.config.ts` 的 `app.urlSchemes` 写进应用包。
  */
 
 import Electrobun, {ApplicationMenu, BrowserWindow, PATHS, Screen, Tray, Updater, Utils} from "electrobun/main";
@@ -36,8 +39,10 @@ import {createDesktopSettingsCacheWriter, DEFAULT_DESKTOP_SETTINGS, loginItemPla
 import {createShortcutSync, desktopShortcutAction} from "../../../src/desktop/desktop-shortcut";
 import type {ShortcutSync} from "../../../src/desktop/desktop-shortcut";
 import {isInstalledRun} from "../../../src/desktop/install-facts";
+import {linkFromArgv} from "../../../src/desktop/links";
 import {resolveDesktopStateRoot} from "../../../src/desktop/state-root";
 import type {TrayView} from "../../../src/desktop/tray";
+import {registersUrlScheme} from "../../../src/desktop/url-scheme";
 import {scanApplyResults} from "../../../src/desktop/update-install";
 import type {UpdaterPort} from "../../../src/desktop/update-install";
 import type {OpenTarget, WindowId, WindowPort} from "../../../src/desktop/windows";
@@ -52,6 +57,7 @@ import {envTurnsOff, TELEMETRY_ENV} from "../../../src/shared/telemetry-env";
 import {preloadScript} from "./preload";
 import {createWindowsShortcutPort, shortcutFileName} from "./desktop-shortcut";
 import {changeLoginItem, readLoginItem} from "./login-item";
+import {registerUrlScheme} from "./url-scheme";
 import {adoptCustomFrame, applyBackdrop, setBackdropDark, setMinimumSize, setWindowIcon} from "./win32";
 
 const SHELL_VIEW = "views://shell/index.html";
@@ -63,6 +69,10 @@ const DOWNLOAD_PAGE = "https://github.com/notnotype/neuro-book/releases/latest";
 /** 程序根目录：`Resources` 的上一层；便携包解压出来就是这一层，便携标记写在这里。 */
 const programRoot = dirname(PATHS.RESOURCES_FOLDER);
 const payload = join(PATHS.RESOURCES_FOLDER, "app", "neurobook");
+/**
+ * launcher 的路径：安装版里 `bun.exe` 与 `launcher.exe` 同在 `app\bin`，随更新不变（`install-facts.ts`）。开机自启与协议登记都指向它。
+ */
+const launcherExe = join(dirname(process.execPath), "launcher.exe");
 /** 应用图标（`electrobun.config.ts` 的 `build.copy`）：窗口图标按 DPI 从这里加载，托盘图标也用它（Windows 上必须是 .ico）。 */
 const iconFile = join(PATHS.RESOURCES_FOLDER, "app", "neurobook.ico");
 /** 托盘菜单两项的动作名（输出 30）。 */
@@ -83,6 +93,19 @@ const CUSTOM_FRAME_MIN_WEBVIEW2 = 123;
  * 按这个位置定，改这里时一起改。
  */
 const TRAFFIC_LIGHT_OFFSET = {x: 8, y: 4};
+
+/**
+ * macOS 的 `open-url`（冷启动时系统先交链接再让应用就绪）：监听在模块加载时就装上，`main()` 里 `shell` 要在好几个 await 之后才建好，
+ * 之前到的先存着（按到达顺序，最多留最近 16 条），建好后依次交给 `shell.openLink`（它只留最后一个挂起的，Spec 输出 38、40）。Electrobun 自己对没有监听的 URL 有缓存，但这里监听是早装的，缓存帮不上。
+ */
+let openUrlSink: ((link: string) => void) | null = null;
+let openUrlEarly: string[] = [];
+Electrobun.events.on("open-url", (event: {data?: {url?: unknown}}) => {
+    const url = event.data?.url;
+    if (typeof url !== "string") return;
+    if (openUrlSink === null) openUrlEarly = [...openUrlEarly, url].slice(-16);
+    else openUrlSink(url);
+});
 
 let logFile: string | null = null;
 function log(event: string, error?: unknown): void {
@@ -380,7 +403,7 @@ async function main(): Promise<void> {
             log(`desktop.login-item.unreadable ${existing.problem}`);
             return;
         }
-        const command = `"${join(dirname(process.execPath), "launcher.exe")}"`;
+        const command = `"${launcherExe}"`;
         const plan = loginItemPlan({openAtLogin, managed: loginIdentity.managed, defaultStateRoot: root.source === "default", existing: existing.command, command});
         if (plan.action === "none") {
             if (plan.reason !== null) log(`desktop.login-item.skipped ${plan.reason}`);
@@ -532,6 +555,14 @@ async function main(): Promise<void> {
         win?.close();
     };
 
+    /** 置前窗口：Electrobun 2.0.6 的 activate 不还原最小化的窗口，所以先还原。 */
+    const focusManaged = (id: WindowId): void => {
+        const managed = windows.get(id);
+        if (managed === undefined) return;
+        if (managed.win.isMinimized()) managed.win.unminimize();
+        managed.win.activate();
+    };
+
     const windowPort: WindowPort = {
         open: openManaged,
         load(id, url) {
@@ -567,6 +598,12 @@ async function main(): Promise<void> {
         endHint(id, hintId) {
             const managed = windows.get(id);
             if (managed !== undefined) dispatch(managed.win, {type: "update-hint-end", id: hintId});
+        },
+        focus: focusManaged,
+        // 链接只经这条派发出壳，从不导航窗口；Windows 的前台限制下窗口可能只在任务栏闪烁（已知限制）。
+        sendLink(id, link) {
+            const managed = windows.get(id);
+            if (managed !== undefined) dispatch(managed.win, {type: "link", link});
         },
     };
 
@@ -634,13 +671,7 @@ async function main(): Promise<void> {
         openPath: (path) => void Utils.openPath(path),
         setTray,
         trayShown: () => (process.platform === "darwin" ? dockResident : tray !== null),
-        focusWindow(id) {
-            const managed = windows.get(id);
-            if (managed === undefined) return;
-            // Electrobun 2.0.6 的 activate 不还原最小化的窗口。
-            if (managed.win.isMinimized()) managed.win.unminimize();
-            managed.win.activate();
-        },
+        focusWindow: focusManaged,
         showQuitWork(work) {
             // 已开着时 openDialog 重画并置前它。
             openDialog("quit-work", {kind: "quit-work", count: work.count, uncertain: work.uncertain}, (action) => {
@@ -696,8 +727,19 @@ async function main(): Promise<void> {
         updates,
         closeLastWindow: desktopValues.closeLastWindow,
         ...(shortcutSync === null ? {} : {shortcuts: shortcutSync}),
+        // Windows：启动参数里的链接（2.0.8 之前 launcher 不转发参数，这里取不到，没有副作用）。
+        initialLink: linkFromArgv(process.argv),
     });
-    await shell.run();
+    // macOS：壳建好之前到的 `open-url` 交给它，之后的直接交。
+    openUrlSink = (link) => shell.openLink(link);
+    for (const link of openUrlEarly) shell.openLink(link);
+    openUrlEarly = [];
+    // `run()` 的第一步同步开出第一个窗口；协议登记（异步 spawn `reg`）排在它之后，不挡窗口显示。
+    const running = shell.run();
+    if (registersUrlScheme({platform: process.platform, installed, identifier: localInfo.identifier})) {
+        void registerUrlScheme(launcherExe).then((problem) => log(problem === null ? "desktop.url-scheme.registered" : `desktop.url-scheme.failed ${problem}`));
+    }
+    await running;
 
     /** 输出 11：先拦住全部（`^*`），再放行启动页与当前服务端的精确来源；最后匹配到的那条生效。 */
     function navigationRules(): string[] {

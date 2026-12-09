@@ -21,12 +21,13 @@ import {cp, mkdir, readdir, readFile, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {parseArgs} from "node:util";
 
+import {OFFICIAL_DESKTOP_IDENTIFIER} from "../../src/desktop/install-facts";
 import {feedServer} from "./smoke/feed";
 
 const DESKTOP = join(import.meta.dir, "..");
 /** 工程里 Hutch 要的源文件；`bundle/`、`payload/` 来自 `--inputs`，`build/`、`artifacts/`、`node_modules/` 是输出。 */
 const PROJECT_FILES = ["electrobun.config.ts", "hutch.config.ts", "package.json", "src", "assets"];
-const OFFICIAL_IDENTIFIER = "io.github.notnotype.neurobook";
+const OFFICIAL_IDENTIFIER = OFFICIAL_DESKTOP_IDENTIFIER;
 /**
  * 本机平台上 Hutch 的稳定版产物名（Electrobun 2.0.6 文档的“Artifact Names”）：更新清单与完整包带 `stable-<os>-<arch>-` 前缀，
  * 安装包不带。Windows 只有 x64；macOS 按本机架构。

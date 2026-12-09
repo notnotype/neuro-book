@@ -541,6 +541,8 @@ describe("更新控制器", () => {
                 closeNotResponding: () => undefined,
                 sendHint: (id, hintId, hint) => void calls.push(`send ${String(id)} ${String(hintId)} ${hint.kind} ${hint.version}`),
                 endHint: (id, hintId) => void calls.push(`end ${String(id)} ${String(hintId)}`),
+                focus: () => undefined,
+                sendLink: () => undefined,
             },
             clock: {now: () => 0, schedule: () => () => undefined},
             onQuit: () => undefined,
@@ -548,6 +550,7 @@ describe("更新控制器", () => {
             closeLastWindow: () => "quit",
             trayShown: () => false,
             onWindowsChanged: () => undefined,
+            report: () => undefined,
         });
         coordinator.serverReady("http://127.0.0.1:4217/", true);
         const win = coordinator.openWindow();

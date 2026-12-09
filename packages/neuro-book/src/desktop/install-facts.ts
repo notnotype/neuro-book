@@ -9,6 +9,13 @@
 
 import {posix, win32} from "node:path";
 
+/**
+ * 正式的应用标识（一次性的，发出去以后不改，Spec 的“输入与前置条件”）。测试包用 `NBOOK_DESKTOP_IDENTIFIER` 换别的标识，不碰正式安装；
+ * 只在正式标识下做的事（Windows 的协议注册）按它判断。`desktop/electrobun.config.ts` 会被单独复制进变体工程、导入不到这里，
+ * 它的缺省值是同一个字面量，改这里时一起改。
+ */
+export const OFFICIAL_DESKTOP_IDENTIFIER = "io.github.notnotype.neurobook";
+
 export interface InstallRun {
     /** 版本信息里的发布频道；开发构建是 `dev`。 */
     readonly channel: string;

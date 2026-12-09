@@ -19,7 +19,9 @@ type Call =
     | ["showNotResponding", WindowId]
     | ["closeNotResponding", WindowId]
     | ["sendHint", WindowId, number, UpdateHint]
-    | ["endHint", WindowId, number];
+    | ["endHint", WindowId, number]
+    | ["focus", WindowId]
+    | ["sendLink", WindowId, string];
 
 function harness(options: {owned?: boolean; ready?: boolean; mode?: CloseLastWindow; trayShown?: boolean} = {}) {
     let now = 0;
@@ -54,11 +56,14 @@ function harness(options: {owned?: boolean; ready?: boolean; mode?: CloseLastWin
         closeNotResponding: (id) => void calls.push(["closeNotResponding", id]),
         sendHint: (id, hintId, hint) => void calls.push(["sendHint", id, hintId, hint]),
         endHint: (id, hintId) => void calls.push(["endHint", id, hintId]),
+        focus: (id) => void calls.push(["focus", id]),
+        sendLink: (id, link) => void calls.push(["sendLink", id, link]),
     };
     const events: string[] = [];
     /** 设置与托盘图标的此刻状态：用例里直接改，协调器判断原因时现读。 */
     const shell = {mode: options.mode ?? "quit", trayShown: options.trayShown ?? true};
     const counts: number[] = [];
+    const reports: string[] = [];
     const coordinator = new WindowCoordinator({
         port,
         clock,
@@ -67,12 +72,13 @@ function harness(options: {owned?: boolean; ready?: boolean; mode?: CloseLastWin
         closeLastWindow: () => shell.mode,
         trayShown: () => shell.trayShown,
         onWindowsChanged: (count) => counts.push(count),
+        report: (event, detail) => void reports.push(`${event} ${detail}`),
     });
     if (options.ready ?? true) coordinator.serverReady("http://127.0.0.1:4217/", options.owned ?? true);
     /** 最近一次对这个窗口的询问。 */
     const lastAsk = (id: WindowId) => calls.filter((call): call is ["askPage", WindowId, number, CloseReason] => call[0] === "askPage" && call[1] === id).at(-1);
     const did = (name: Call[0], id: WindowId) => calls.some((call) => call[0] === name && call[1] === id);
-    return {coordinator, calls, events, advance, lastAsk, did, shell, counts};
+    return {coordinator, calls, events, advance, lastAsk, did, shell, counts, reports};
 }
 
 describe("关窗协调", () => {
@@ -654,5 +660,152 @@ describe("托盘与后台（输出 29 到 31）", () => {
         answer(reopened, c, "allow");
         reopened.coordinator.closed(c);
         expect(reopened.events).toEqual(["all-closed"]);
+    });
+});
+
+describe("外部链接送到窗口（desktop-shell.md 输出 40）", () => {
+    const LINK = "nbook://install?source=github%3Ao%2Fr";
+    const OTHER = "nbook://market/add?url=https%3A%2F%2Fexample.com%2Fi.json";
+    const sent = (calls: Call[]) => calls.filter((call): call is ["sendLink", WindowId, string] => call[0] === "sendLink");
+    const opens = (calls: Call[]) => calls.filter((call) => call[0] === "open");
+
+    it("表第 1 行：有就绪的页面窗口，取最近聚焦的那个，置前并派发；不开新窗口、不挂起", () => {
+        const {coordinator, calls, reports} = harness();
+        const a = coordinator.openWindow();
+        const b = coordinator.openWindow();
+        coordinator.pageReady(a);
+        coordinator.pageReady(b);
+        coordinator.focused(b);
+        coordinator.focused(a);
+        expect(coordinator.deliverLink(LINK)).toEqual({ok: true});
+        expect(calls).toContainEqual(["focus", a]);
+        expect(sent(calls)).toEqual([["sendLink", a, LINK]]);
+        expect(opens(calls)).toHaveLength(2);
+        // 没有挂起：之后别的窗口报就绪时不会再收到它。
+        const c = coordinator.openWindow();
+        coordinator.pageReady(c);
+        expect(sent(calls)).toHaveLength(1);
+        expect(reports).toEqual([]);
+    });
+
+    it("表第 1 行的边角：没就绪、在关闭中的窗口不算；就绪窗口离开就绪（页面卸载）后按没有就绪处理", () => {
+        const {coordinator, calls, lastAsk} = harness();
+        const a = coordinator.openWindow();
+        const b = coordinator.openWindow();
+        coordinator.pageReady(a);
+        coordinator.pageReady(b);
+        coordinator.focused(b);
+        coordinator.closeRequested(b);
+        // 页面同意之后 b 提交了关闭、还没 closed：它不算就绪，链接给 a。
+        coordinator.pageAnswered(b, lastAsk(b)?.[2] ?? 0, "allow");
+        expect(coordinator.deliverLink(LINK)).toEqual({ok: true});
+        expect(sent(calls)).toEqual([["sendLink", a, LINK]]);
+        coordinator.pageGone(a);
+        expect(coordinator.deliverLink(OTHER)).toEqual({ok: true});
+        expect(sent(calls)).toHaveLength(1);
+        coordinator.pageReady(a);
+        expect(sent(calls)).toEqual([["sendLink", a, LINK], ["sendLink", a, OTHER]]);
+    });
+
+    it("表第 2 行：只有启动页窗口，不开新窗口，挂起；服务端就绪、页面报就绪后派发给它", () => {
+        const {coordinator, calls} = harness({ready: false});
+        const startup = coordinator.openWindow();
+        expect(coordinator.deliverLink(LINK)).toEqual({ok: true});
+        expect(opens(calls)).toHaveLength(1);
+        expect(sent(calls)).toEqual([]);
+        coordinator.serverReady("http://127.0.0.1:4217/", true);
+        expect(sent(calls)).toEqual([]);
+        coordinator.pageReady(startup);
+        expect(calls).toContainEqual(["focus", startup]);
+        expect(sent(calls)).toEqual([["sendLink", startup, LINK]]);
+    });
+
+    it("表第 2 行：窗口在加载、还没报就绪时再来链接：不开新窗口；只留最后一个，被替换的记日志，只派发一次", () => {
+        const {coordinator, calls, reports} = harness();
+        const a = coordinator.openWindow();
+        coordinator.deliverLink(LINK);
+        coordinator.deliverLink(OTHER);
+        expect(opens(calls)).toHaveLength(1);
+        expect(reports).toEqual([`desktop.link.replaced dropped-length=${String(LINK.length)}`]);
+        coordinator.pageReady(a);
+        expect(sent(calls)).toEqual([["sendLink", a, OTHER]]);
+        coordinator.pageReady(a);
+        expect(sent(calls)).toHaveLength(1);
+    });
+
+    it("挂起的链接不绑窗口：开它的窗口在就绪前被关掉，别的窗口就绪时仍收到", () => {
+        const {coordinator, calls, lastAsk} = harness();
+        const a = coordinator.openWindow();
+        const b = coordinator.openWindow();
+        coordinator.deliverLink(LINK);
+        coordinator.closeRequested(a);
+        coordinator.pageAnswered(a, lastAsk(a)?.[2] ?? 0, "allow");
+        coordinator.closed(a);
+        expect(sent(calls)).toEqual([]);
+        coordinator.pageReady(b);
+        expect(sent(calls)).toEqual([["sendLink", b, LINK]]);
+    });
+
+    it("表第 3 行：没有窗口（留在后台），按开窗规则开一个（进上次的作品），挂起，就绪后派发", () => {
+        const h = harness({mode: "tray"});
+        const only = h.coordinator.openWindow();
+        h.coordinator.closeRequested(only);
+        h.coordinator.pageAnswered(only, h.lastAsk(only)?.[2] ?? 0, "allow");
+        h.coordinator.closed(only);
+        expect(h.coordinator.windowCount).toBe(0);
+        expect(h.coordinator.deliverLink(LINK)).toEqual({ok: true});
+        const reopened = h.calls.filter((call): call is ["open", WindowId, OpenTarget] => call[0] === "open").at(-1);
+        expect(reopened?.[2]).toEqual({kind: "page", url: "http://127.0.0.1:4217/api/nbook.projects/resume"});
+        expect(sent(h.calls)).toEqual([]);
+        h.coordinator.pageReady(reopened?.[1] ?? 0);
+        expect(sent(h.calls)).toEqual([["sendLink", reopened?.[1] ?? 0, LINK]]);
+    });
+
+    it("表第 3 行的后续：链接挂着、唯一的窗口在就绪前被关掉而壳留在后台：开一个窗口接着等，不让链接躺到下次手动打开", () => {
+        const h = harness({mode: "tray"});
+        const a = h.coordinator.openWindow();
+        h.coordinator.deliverLink(LINK);
+        h.coordinator.closeRequested(a);
+        h.coordinator.pageAnswered(a, h.lastAsk(a)?.[2] ?? 0, "allow");
+        h.coordinator.closed(a);
+        const reopened = h.calls.filter((call): call is ["open", WindowId, OpenTarget] => call[0] === "open").at(-1);
+        expect(reopened?.[1]).not.toBe(a);
+        h.coordinator.pageReady(reopened?.[1] ?? 0);
+        expect(sent(h.calls)).toEqual([["sendLink", reopened?.[1] ?? 0, LINK]]);
+    });
+
+    it("表第 4 行：最后一次关闭进行中回 closing，不挂起；关闭被取消后新窗口就绪时不会收到它", () => {
+        const h = harness();
+        const a = h.coordinator.openWindow();
+        h.coordinator.pageReady(a);
+        h.coordinator.closeRequested(a);
+        expect(h.lastAsk(a)?.[3]).toBe("quit");
+        expect(h.coordinator.deliverLink(LINK)).toEqual({ok: false, code: "closing"});
+        h.coordinator.pageAnswered(a, h.lastAsk(a)?.[2] ?? 0, "deny");
+        const b = h.coordinator.openWindow();
+        h.coordinator.pageReady(b);
+        expect(sent(h.calls)).toEqual([]);
+        expect(h.reports).toEqual([]);
+    });
+
+    it("表第 4 行：应用级退出进行中同样回 closing", () => {
+        const h = harness();
+        const a = h.coordinator.openWindow();
+        h.coordinator.pageReady(a);
+        h.coordinator.quitRequested();
+        expect(h.coordinator.deliverLink(LINK)).toEqual({ok: false, code: "closing"});
+        expect(sent(h.calls)).toEqual([]);
+    });
+
+    it("表第 5 行：停止中回 stopping；停止时已挂起的链接丢弃并记日志，之后没有窗口会收到它", () => {
+        const h = harness();
+        const a = h.coordinator.openWindow();
+        h.coordinator.deliverLink(LINK);
+        h.coordinator.closeRequested(a);
+        h.coordinator.pageAnswered(a, h.lastAsk(a)?.[2] ?? 0, "allow");
+        expect(h.events).toEqual(["quit"]);
+        expect(h.reports).toEqual([`desktop.link.dropped reason=stopping length=${String(LINK.length)}`]);
+        expect(h.coordinator.deliverLink(OTHER)).toEqual({ok: false, code: "stopping"});
+        expect(sent(h.calls)).toEqual([]);
     });
 });

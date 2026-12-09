@@ -17,6 +17,7 @@ import {RESTART_EXIT_CODE} from "@notnotype/nb-host/server";
 import type {ClaimResult} from "@notnotype/nb-host/server";
 
 import {queryNeuroBook} from "../server/instance";
+import {isAppLinkCandidate} from "../shared/desktop-bridge";
 import type {CloseLastWindow} from "../shared/desktop-bridge";
 import {decideConnection} from "./connect";
 import {at} from "./deadline";
@@ -103,6 +104,11 @@ export interface ShellOptions {
      * 放桌面锁之前等它结束：下一个壳取到锁时，旧壳不会还有一次删、建在做。
      */
     readonly shortcuts?: {close(deadlineMs: number): Promise<void>};
+    /**
+     * 启动时系统交来的外部链接（Windows 的启动参数，`linkFromArgv`），没有为 null。取到桌面锁就交给协调器；锁在别的壳手里就
+     * 经 `open-link` 转交，转交前一直留着，包括等对方关闭、等对方停止的几轮（输出 3）。
+     */
+    readonly initialLink?: string | null;
 }
 
 /** 停止时桌面快捷方式在做的那一次至多等多久（输出 33）。 */
@@ -160,9 +166,15 @@ export class DesktopShell {
     #trayQuit: TrayQuit | null = null;
     /** 上一次交给适配层的托盘视图，相同就不再交。 */
     #lastTrayView: TrayView | null = null;
+    /**
+     * 取到桌面锁之前拿到的外部链接：`#takeLock` 的每一轮都带着它去问对方，取到锁时才交给协调器（挂起或派发）。只留最后一个。
+     * 版本不同、对方没有响应时它随启动页的错误一起丢掉（输出 3 的已知限制）。
+     */
+    #link: string | null;
 
     constructor(options: ShellOptions) {
         this.#options = options;
+        this.#link = options.initialLink !== undefined && options.initialLink !== null && isAppLinkCandidate(options.initialLink) ? options.initialLink : null;
         this.#closeLastWindow = options.closeLastWindow ?? "quit";
         this.#coordinator = new WindowCoordinator({
             port: options.ports.windows,
@@ -172,6 +184,7 @@ export class DesktopShell {
             closeLastWindow: () => this.#closeLastWindow,
             trayShown: () => options.ports.trayShown(),
             onWindowsChanged: (count) => this.#windowsChanged(count),
+            report: this.#options.report,
         });
     }
 
@@ -179,6 +192,23 @@ export class DesktopShell {
     setCloseLastWindow(mode: CloseLastWindow): void {
         this.#closeLastWindow = mode;
         this.#refreshTray();
+    }
+
+    /**
+     * 壳建好之后来的外部链接（macOS 的 `open-url`；系统把它交给已运行的应用，不经桌面锁）。还没取到桌面锁时留给 `#takeLock`，
+     * 取到之后交协调器；停止中或关闭进行中协调器不收，记一条。
+     */
+    openLink(link: string): void {
+        if (!isAppLinkCandidate(link)) {
+            this.#options.report("desktop.link.rejected", `length=${String(link.length)}`);
+            return;
+        }
+        if (!this.#locked) {
+            this.#link = link;
+            return;
+        }
+        const delivery = this.#coordinator.deliverLink(link);
+        if (!delivery.ok) this.#options.report("desktop.link.dropped", `reason=${delivery.code} length=${String(link.length)}`);
     }
 
     /** 托盘菜单的“打开”（输出 30）：作废进行中的托盘退出，再置前或开窗。 */
@@ -324,7 +354,7 @@ export class DesktopShell {
                 this.#exit(0);
                 return false;
             }
-            const claimed = await acquireDesktopLock({stateRoot, version: this.#options.version, report: this.#options.report, onOpenWindow: () => this.#coordinator.openWindowRequested()});
+            const claimed = await acquireDesktopLock({stateRoot, version: this.#options.version, report: this.#options.report, onOpenWindow: () => this.#coordinator.openWindowRequested(), onOpenLink: (link) => this.#coordinator.deliverLink(link)});
             if (claimed.ok) {
                 this.#locked = true;
                 leaveClosing();
@@ -335,6 +365,10 @@ export class DesktopShell {
                     return false;
                 }
                 this.#lock = claimed.claim;
+                // 自己成了持有者：启动时带来（或等对方停止、关闭期间留着）的链接交给协调器，它挂到第一个页面窗口就绪。
+                const link = this.#link;
+                this.#link = null;
+                if (link !== null) this.#coordinator.deliverLink(link);
                 return true;
             }
             if (claimed.reason !== "running") {
@@ -349,7 +383,7 @@ export class DesktopShell {
                 if (action !== "retry") return false;
                 continue;
             }
-            const answer = await askRunningShell(stateRoot, this.#options.version);
+            const answer = await askRunningShell(stateRoot, this.#options.version, this.#link);
             if (this.#finishing) return false;
             if (exitWhileClosing) continue;
             if (answer.kind !== "closing" && answer.kind !== "lock-free") leaveClosing();
