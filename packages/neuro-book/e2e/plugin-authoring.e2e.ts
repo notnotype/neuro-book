@@ -128,7 +128,7 @@ test("仓库外 create、build 的插件：安装、重启后视图显示设置�
     await installDialog.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(join(author, "dist"));
     await installDialog.locator("[data-plugin-install]").click();
     await expect(installDialog).toHaveCount(0);
-    await page.locator("[data-plugin-install-confirm]").click();
+    await page.locator("[data-plugin-confirm-dialog] [data-alert-confirm]").click();
     await expect((await openPlugin(page)).locator("[data-plugin-pending='install']")).toBeVisible();
 
     await restart(page);
@@ -167,7 +167,7 @@ test("仓库外 create、build 的插件：安装、重启后视图显示设置�
     // 卸载（详情的更多菜单里）：重启后插件页不再列出它。
     await disabled.locator("[data-plugin-more]").click();
     await page.locator("[data-plugin-uninstall]").click();
-    await page.locator("[data-plugin-uninstall-confirm]").click();
+    await page.locator("[data-plugin-uninstall-dialog] [data-alert-confirm]").click();
     // 卸载后选中别的条目；再点回它，待生效写“卸载”。
     await expect((await openPlugin(page)).locator("[data-plugin-pending='uninstall']")).toBeVisible();
     await restart(page);

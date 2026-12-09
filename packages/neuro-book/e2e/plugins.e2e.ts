@@ -91,7 +91,7 @@ async function submitInstallSource(page: Page, source: string): Promise<void> {
 async function uninstallFromDetail(detail: Locator, page: Page): Promise<void> {
     await detail.locator("[data-plugin-more]").click();
     await page.locator("[data-plugin-uninstall]").click();
-    await page.locator("[data-plugin-uninstall-confirm]").click();
+    await page.locator("[data-plugin-uninstall-dialog] [data-alert-confirm]").click();
 }
 const settingRow = (page: Page) => page.locator(`[data-settings-row="${SETTING}"]`);
 /**
@@ -121,7 +121,7 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     await submitInstallSource(page, SOURCE);
     const dialog = page.locator("[data-plugin-confirm-dialog]");
     await expect(dialog).toContainText("插件能访问你的全部作品和这台电脑");
-    await dialog.locator("[data-plugin-install-confirm]").click();
+    await dialog.locator("[data-alert-confirm]").click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator("[data-plugins-restart]")).toBeVisible();
     await expect((await openPlugin(page, "example.hello")).locator("[data-plugin-pending='install']")).toBeVisible();
@@ -188,7 +188,7 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
     await restart(page);
     await openSettings(page, "nbook.plugins.installed");
     await submitInstallSource(page, source);
-    await page.locator("[data-plugin-install-confirm]").click();
+    await page.locator("[data-plugin-confirm-dialog] [data-alert-confirm]").click();
     await expect((await openPlugin(page, "example.broken")).locator("[data-plugin-pending='install']")).toBeVisible();
 
     await restart(page);
@@ -230,13 +230,13 @@ test("选择文件夹上传安装（输出 11、场景 18）：不带 node_modul
     const dialog = page.locator("[data-plugin-confirm-dialog]");
     await expect(dialog.locator("[data-plugin-confirm-origin]")).toContainText("dropped");
     expect(await leftovers()).toHaveLength(1);
-    await dialog.locator("[data-plugin-install-cancel]").click();
+    await dialog.locator("[data-alert-cancel]").click();
     await expect.poll(leftovers).toEqual([]);
 
     // 确认安装：服务端装好后自己删暂存目录；安装目录里有清单与子目录里的文件，没有 node_modules。
     await chooseFolder();
     await expect(dialog.locator("[data-plugin-confirm-origin]")).toContainText("dropped");
-    await dialog.locator("[data-plugin-install-confirm]").click();
+    await dialog.locator("[data-alert-confirm]").click();
     await expect((await openPlugin(page, "example.dropped")).locator("[data-plugin-pending='install']")).toBeVisible();
     await expect.poll(leftovers).toEqual([]);
     const installed = join(stateRoot, "plugins", "example.dropped", "1.0.0");

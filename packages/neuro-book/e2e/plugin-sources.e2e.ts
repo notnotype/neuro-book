@@ -258,7 +258,7 @@ test("插件页输入 o/r 安装（验收 2）：暂存后确认框写明发布�
     expect(github.requests).toContain(`GET /${REPO}/releases/download/${releases.v110.tag}/${releases.v110.info.file}`);
     expect(github.requests).not.toContain(`GET /${REPO}/releases/download/${releases.v100.tag}/${releases.v100.info.file}`);
 
-    await dialog.locator("[data-plugin-install-confirm]").click();
+    await dialog.locator("[data-alert-confirm]").click();
     const pending = await openPlugin(page);
     await expect(pending.locator("[data-plugin-pending='install']")).toBeVisible();
     await expect(pending.locator("[data-plugin-origin='github']")).toBeVisible();
@@ -423,7 +423,7 @@ test("全部更新遇到要确认的就停下（验收 7、输出 11、18、19�
     await expect(dialog.locator("[data-plugin-confirm-added]")).toBeVisible();
     expect((await registry(root))[added.id]?.pendingVersion ?? null).toBeNull();
 
-    await dialog.locator("[data-plugin-install-confirm]").click();
+    await dialog.locator("[data-alert-confirm]").click();
     await expect(dialog).toHaveCount(0);
     // 确认之后继续：两个都待升级到 1.1.0（不需要确认的那个在它前面或后面装，都不再停）。
     await expect.poll(async () => (await registry(root))[added.id]?.pendingVersion).toBe("1.1.0");

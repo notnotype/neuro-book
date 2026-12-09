@@ -300,7 +300,7 @@ test("从官方市场浏览、搜索并安装（验收 4）：搜到结果，点
     await expect(dialog).toContainText("1.0.0");
     await expect(dialog.locator("[data-plugin-confirm-market]")).toHaveAttribute("data-plugin-confirm-market", "official");
     await expect(dialog).not.toContainText("第三方");
-    await dialog.locator("[data-plugin-install-confirm]").click();
+    await dialog.locator("[data-alert-confirm]").click();
     await expect(dialog).toHaveCount(0);
 
     const pending = await openPlugin(page, id);
@@ -543,7 +543,7 @@ test("市场源的添加与移除（验收 1 的界面部分）：对话框一�
     await expect(confirmDialog(page).locator("[data-plugin-confirm-market]")).toHaveAttribute("data-plugin-confirm-market", "third-party");
     // 第三方写“第三方市场 · 市场名”；这份索引没有显示名，市场名写 key。
     await expect(confirmDialog(page)).toContainText("第三方市场 · second-market");
-    await confirmDialog(page).locator("[data-plugin-install-cancel]").click();
+    await confirmDialog(page).locator("[data-alert-cancel]").click();
     await expect(confirmDialog(page)).toHaveCount(0);
     expect(await registry(world).catch(() => ({}))).not.toHaveProperty(second);
 
@@ -551,11 +551,11 @@ test("市场源的添加与移除（验收 1 的界面部分）：对话框一�
     await row.locator("[data-plugin-market-remove]").click();
     const removeDialog = page.locator("[data-plugin-market-remove-dialog]");
     await expect(removeDialog).toBeVisible();
-    await expect(removeDialog.locator("[data-plugin-market-remove-confirm]")).toBeVisible();
+    await expect(removeDialog.locator("[data-alert-confirm]")).toBeVisible();
     await expect(removeDialog).toContainText("从它装的插件保留");
     await expect(row).toBeVisible();
     expect(await addedMarkets(world)).toHaveLength(1);
-    await removeDialog.locator("[data-plugin-market-remove-confirm]").click();
+    await removeDialog.locator("[data-alert-confirm]").click();
     await expect(marketRow(page, "second-market")).toHaveCount(0);
     await expect(page.locator("[data-plugin-market-row]")).toHaveCount(1);
     expect(await addedMarkets(world)).toEqual([]);
