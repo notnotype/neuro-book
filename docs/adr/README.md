@@ -69,3 +69,4 @@ ADR 0001–0021 是旧应用的决策，随旧包留在 [`../../packages/neuro-b
 | [0067](0067-nb-markdown-core-publish-source-package.md) | 共享 Markdown 核心包 `nb-markdown-core` 以源码随 `nb-markdown` 发布到 npm（AGPL-3.0-only，首发 `0.1.0`），供桌面端与官方小说站共用方言与字数口径（补充 0029 决策 6 的发布清单） |
 | [0068](0068-plugin-distribution-sources-and-marketplaces.md) | 插件从 git 与市场在线分发（预先构建、市场是一份 JSON 索引、官方市场预置），签名与评级先留字段、现在只校验 sha256；插件页“立即重启”，热插拔推迟（部分取代 0022） |
 | [0069](0069-nb-reader-shared-reader-package.md) | 章节阅读器独立成包 `nb-reader`（核心纯 TS、渲染层建在 nb-ui 上），小说站与应用的作者预览共用；内容来源先只做块 HTML，渲染不负责净化；暂不发布（补充 0029 决策 6） |
+| [0070](0070-agent-issue-reports-tier.md) | Agent 报告的问题在二级与三级之间单独成一档：前提同问卷、同意一次后自动上传，只在记下时脱敏一次；官方站收到的报告与用户反馈不自动删除，有份数与字节上限（补充 0062 决策 1）；用户反馈仍按三级 |

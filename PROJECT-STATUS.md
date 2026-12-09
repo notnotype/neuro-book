@@ -23,5 +23,5 @@
 ## 已知问题与历史遗留
 
 - 桌面安装包暂未签名，Linux 桌面包暂未提供（可通过 Bun 全局安装 `@notnotype/neuro-book` 运行 `nbook`）。
-- `neuro-agent-harness` 已冻结，只服务 `llmlint`；`llmlint` 准备退役，`test:affected` 与 CI 不再测它。
+- `llmlint` 与只服务它的 `neuro-agent-harness` 已于 2026-12-09 从 master 删除，找回方法见 [归档说明](docs/archived/README.md)。
 - 仓库体积（2026-10-24 历史统计，未重测）：`.git` 257 MB，打包后的历史 224 MB，其中图片约 135 MB。暂不改写历史，避免已有 Task 记录中的提交号失效。

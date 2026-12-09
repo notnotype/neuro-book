@@ -134,8 +134,9 @@ watch(() => [props.modelValue, props.autosize, props.minRows, props.maxRows], ()
         :maxlength="props.maxlength"
         :aria-describedby="field?.ariaDescribedby.value"
         :aria-invalid="isInvalid || undefined"
-        class="w-full text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
-        :class="[frameClass, props.variant === 'default' ? 'resize-y' : 'resize-none']"
+        class="text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+        :class="[frameClass, props.variant === 'default' ? 'resize-y' : 'resize-none', props.variant === 'inline' ? '' : 'w-full']"
+        :style="props.variant === 'inline' ? {width: 'var(--nb-control-inline-width)'} : undefined"
         @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
     ></textarea>
 </template>

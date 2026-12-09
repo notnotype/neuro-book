@@ -79,6 +79,10 @@ const frameClass = computed(() => {
     return ["nb-ui-control rounded-[var(--radius-control)] border bg-[var(--control-surface)]", isInvalid.value ? "nb-ui-control-invalid" : ""];
 });
 
+// `inline` 的宽度补上两侧借出的留白（styles.css 的 `--nb-control-inline-width`），写在行内样式上，调用方的宽度类盖不掉。
+const widthClass = computed(() => (props.variant === "inline" ? "" : "w-full"));
+const widthStyle = computed(() => (props.variant === "inline" ? {width: "var(--nb-control-inline-width)"} : undefined));
+
 // prefix 与裸 input 两个分支共享同一份属性绑定，排除组件层 size prop 避免原生 HTMLInputElement size 属性类型冲突
 const inputAttrs = computed(() => ({
     value: props.modelValue,
@@ -125,8 +129,9 @@ function handleClear(): void {
     <div
         v-if="$slots.prefix || $slots.suffix || props.iconClass || props.clearable"
         v-bind="splitAttrs.root"
-        class="flex w-full items-center gap-[var(--space-2)] text-[var(--text-main)] focus-within:outline-none"
-        :class="[controlSizeClass, frameClass]"
+        class="flex items-center gap-[var(--space-2)] text-[var(--text-main)] focus-within:outline-none"
+        :class="[controlSizeClass, frameClass, widthClass]"
+        :style="widthStyle"
     >
         <span v-if="props.iconClass" :class="props.iconClass" class="h-4 w-4 shrink-0 text-[var(--text-muted)] flex items-center justify-center self-center" aria-hidden="true" />
         <div v-if="$slots.prefix" class="inline-flex items-center self-center shrink-0 leading-none">
@@ -152,8 +157,9 @@ function handleClear(): void {
     <input
         v-else
         v-bind="mergeProps(inputAttrs, $attrs)"
-        class="nb-ui-native-input w-full text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
-        :class="[controlSizeClass, frameClass]"
+        class="nb-ui-native-input text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+        :class="[controlSizeClass, frameClass, widthClass]"
+        :style="widthStyle"
         @focus="emit('focus', $event)"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     >

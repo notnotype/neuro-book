@@ -56,8 +56,6 @@ CI 通过只表示自动检查完成，不等于批准合并远端 PR。维护�
 
 向外部上游项目报 Issue 或发 PR 前，先读对方的贡献规则（CONTRIBUTING、Issue 与 PR 模板）：有的项目要求准备自己提交修复时不要先开 Issue，例如 oh-my-pi 的机器人会接手新 Issue、开始同样的修复。对外发帖仍要开发者授权。
 
-llmlint 从 `packages/llmlint/skill` 单一源生成产品投影，不手工编辑投影资产。
-
 ## 发布授权
 
 未经明确授权，不修改版本、创建 release commit、推标签、push 资产、创建 GitHub Release、部署或删除历史发布数据。

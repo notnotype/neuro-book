@@ -1,0 +1,53 @@
+neuro-book-tsconfig-ts6                  cold  exit=0 wall=83.0s cpu=105.5s maxrss=2.81GB lines=0
+neuro-book-tsconfig-ts6                  warm  exit=0 wall=16.9s cpu=19.3s maxrss=1.28GB lines=0
+neuro-book-tsconfig-ts6                  edit  exit=0 wall=10.5s cpu=16.2s maxrss=1.29GB lines=0
+neuro-book-tsconfig-ts6                  load 9.03
+neuro-book-tsconfig-ts7                  cold  exit=1 wall=16.2s cpu=56.9s maxrss=2.88GB lines=2
+neuro-book-tsconfig-ts7                  warm  exit=1 wall=2.2s cpu=8.2s maxrss=0.83GB lines=2
+neuro-book-tsconfig-ts7                  edit  exit=1 wall=2.2s cpu=7.5s maxrss=0.95GB lines=2
+neuro-book-tsconfig-ts7                  load 10.29
+nb-story-tsconfig-ts6                    cold  exit=0 wall=20.5s cpu=30.2s maxrss=1.04GB lines=0
+nb-story-tsconfig-ts6                    warm  exit=0 wall=3.3s cpu=6.4s maxrss=0.44GB lines=0
+nb-story-tsconfig-ts6                    edit  exit=0 wall=13.0s cpu=21.7s maxrss=0.92GB lines=0
+nb-story-tsconfig-ts6                    load 8.19
+nb-story-tsconfig-ts7                    cold  exit=0 wall=4.1s cpu=16.6s maxrss=1.01GB lines=0
+nb-story-tsconfig-ts7                    warm  exit=0 wall=0.6s cpu=2.2s maxrss=0.25GB lines=0
+nb-story-tsconfig-ts7                    edit  exit=0 wall=5.9s cpu=14.5s maxrss=0.91GB lines=0
+nb-story-tsconfig-ts7                    load 8.57
+nb-story-tsconfig.core-ts6               cold  exit=0 wall=7.6s cpu=13.6s maxrss=0.57GB lines=0
+nb-story-tsconfig.core-ts6               warm  exit=0 wall=1.4s cpu=2.9s maxrss=0.24GB lines=0
+nb-story-tsconfig.core-ts6               edit  exit=0 wall=6.1s cpu=10.7s maxrss=0.48GB lines=0
+nb-story-tsconfig.core-ts6               load 7.78
+nb-story-tsconfig.core-ts7               cold  exit=0 wall=1.8s cpu=5.4s maxrss=0.40GB lines=0
+nb-story-tsconfig.core-ts7               warm  exit=0 wall=0.2s cpu=0.7s maxrss=0.10GB lines=0
+nb-story-tsconfig.core-ts7               edit  exit=0 wall=1.2s cpu=2.2s maxrss=0.21GB lines=0
+nb-story-tsconfig.core-ts7               load 7.39
+nb-layout-tsconfig-ts6                   cold  exit=0 wall=5.1s cpu=9.3s maxrss=0.42GB lines=0
+nb-layout-tsconfig-ts6                   warm  exit=0 wall=3.9s cpu=5.6s maxrss=0.35GB lines=0
+nb-layout-tsconfig-ts6                   edit  exit=0 wall=3.3s cpu=6.2s maxrss=0.37GB lines=0
+nb-layout-tsconfig-ts6                   load 7.18
+nb-layout-tsconfig-ts7                   cold  exit=0 wall=0.7s cpu=2.2s maxrss=0.24GB lines=0
+nb-layout-tsconfig-ts7                   warm  exit=0 wall=0.6s cpu=1.3s maxrss=0.17GB lines=0
+nb-layout-tsconfig-ts7                   edit  exit=0 wall=0.7s cpu=1.7s maxrss=0.19GB lines=0
+nb-layout-tsconfig-ts7                   load 7.73
+dev-panel-tsconfig-ts6                   cold  exit=0 wall=7.4s cpu=12.4s maxrss=0.41GB lines=0
+dev-panel-tsconfig-ts6                   warm  exit=0 wall=2.4s cpu=4.3s maxrss=0.29GB lines=0
+dev-panel-tsconfig-ts6                   edit  exit=0 wall=2.2s cpu=4.1s maxrss=0.30GB lines=0
+dev-panel-tsconfig-ts6                   load 7.08
+dev-panel-tsconfig-ts7                   cold  exit=0 wall=0.7s cpu=2.9s maxrss=0.23GB lines=0
+dev-panel-tsconfig-ts7                   warm  exit=0 wall=0.5s cpu=1.2s maxrss=0.14GB lines=0
+dev-panel-tsconfig-ts7                   edit  exit=0 wall=0.7s cpu=1.3s maxrss=0.15GB lines=0
+dev-panel-tsconfig-ts7                   load 7.08
+nb-canon-tsconfig-ts6                    cold  exit=0 wall=17.3s cpu=21.1s maxrss=0.48GB lines=0
+nb-canon-tsconfig-ts6                    warm  exit=0 wall=2.7s cpu=4.9s maxrss=0.35GB lines=0
+nb-canon-tsconfig-ts6                    edit  exit=0 wall=4.6s cpu=6.5s maxrss=0.35GB lines=0
+nb-canon-tsconfig-ts6                    load 8.67
+nb-canon-tsconfig-ts7                    cold  exit=0 wall=2.0s cpu=5.2s maxrss=0.34GB lines=0
+nb-canon-tsconfig-ts7                    warm  exit=0 wall=0.6s cpu=1.6s maxrss=0.18GB lines=0
+nb-canon-tsconfig-ts7                    edit  exit=0 wall=0.7s cpu=1.8s maxrss=0.18GB lines=0
+nb-canon-tsconfig-ts7                    load 9.34
+Traceback (most recent call last):
+  File "/home/notnotype/CodeRepository/neuro-book/.agents/works/w00045-dev-system-reflection/tasks/t07-typescript-native-compiler/scripts/measure.py", line 34, in <module>
+    original = open(target).read()
+               ~~~~^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/notnotype/CodeRepository/neuro-book/.worktree/w00045-t07-ts7/packages/nb-runtime/src/index.ts'

@@ -106,34 +106,6 @@ t16-editor-heat.png
 /packages/neuro-book/.dev-sample/
 # 重置开发样本时改名挪开的旧样本（`.dev-sample.old-…`、`.dev-sample.bak-…`）：不进提交，也不该拦发版门禁
 /packages/neuro-book/.dev-sample.*/
-/packages/neuro-agent-harness/dist/
-/packages/neuro-agent-harness/.agent/
-/packages/neuro-agent-harness/*.tgz
-/packages/neuro-agent-harness/*.log
-/packages/llmlint/.bun/
-/packages/llmlint/.agent/
-/packages/llmlint/data.db
-/packages/llmlint/data.db-journal
-/packages/llmlint/data.db-wal
-/packages/llmlint/data.db-shm
-/packages/llmlint/*.log
-/packages/llmlint/evals/fixture-report/
-/packages/llmlint/evals/report/
-/packages/llmlint/evals/tmp/
-/packages/llmlint/evals/.cache/
-/packages/llmlint/evals/eval.config.json
-/packages/llmlint/evals/corpus/
-/packages/llmlint/web/.nuxt/
-/packages/llmlint/web/.output/
-/packages/llmlint/web/dist/
-/packages/llmlint/web/.data/
-/packages/llmlint/web/.env
-/packages/llmlint/web/data.db
-/packages/llmlint/web/data.db-*
-/packages/llmlint/web/app/data/registry.json
-/packages/llmlint/web/app/data/rules-report.json
-/packages/llmlint/web/public/report.json
-/packages/llmlint/web/*.log
 /packages/*/bun.lock
 # nb-layout 的示例是给第三方照着装的独立项目，仓库里不跟踪它们的锁文件；在示例目录里 bun install 留下的不能挡发版的“目录干净”检查。
 /packages/nb-layout/examples/*/bun.lock

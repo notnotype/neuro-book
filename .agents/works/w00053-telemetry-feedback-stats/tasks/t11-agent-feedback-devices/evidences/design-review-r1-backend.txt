@@ -1,0 +1,211 @@
+w00053 t11 主动反馈提案：后端、领域与隐私部分审查（只读）
+审查对象：/tmp/review-w00053-t11-design/proposal.md（4.1、4.2、4.3 后端、4.5、五、六）
+
+== 发现清单 ==
+编号 严重程度 一句话结论（位置）
+B1  重要  “任何模式都不问、来源 device”没有落点：判定函数 decide、审批钩子与 ApprovalCause 都在应用无关的 nb-harness 套件里，提案没说改哪层、插在判定顺序的哪一步，与“询问规则、放行规则、闸门、yolo、auto”的交互也没定（4.1 审批；judge.ts:53-63，hook.ts，kit/shapes.ts:38）
+B2  重要  4.1 的操作表在现有栈里不成立：edit/grep/glob/shell/eval 面对未登记方案得 unknown-scheme（shell 里地址原样留下），不是 unsupported-capability；write 照字面实现还会回“已写入 N 行”并记 details.files（4.1 操作表；write.ts:38-52，shell.ts:79-82）
+B3  重要  设备是一条没有审批、没有会话限额、没有去重的写入口，同意一次后内容自动出网：eval 里可循环调、重试会刷屏、200 份上限只会挤掉旧的（4.1 审批、4.2；omp 的 report_issue 仍走 write 档并可按设备配策略）
+B4  重要  4.2 的字段与脱敏对不上总提案“永不自动收集”：路径里的文件名与书名、故事正文引用、URL 与密钥、Windows 与 WSL 路径、bots:// 与 profiles:// 的名字都不在脱敏表里；“脱敏失败就不发”没有对应的失败定义；“公开名单内的模型名”这个机制不存在（4.2；telemetry-stats-feedback.md 4.2“永不自动收集”）
+B5  重要  “工具”字段按工具 id 判，但模型看到的是 providerName（read、edit、ask），id 是 nbook.agent.read：照字面实现几乎全记成 other；第三方插件的工具 id 又会照写出去（4.2 一份报告；models.md 工具名规则）
+B6  重要  同意流程有洞：触发时机与“下次启动再问”互相矛盾、复用问卷的 inviter 会“漏掉不补发”、无窗口（bot 后台、cli 形态）永不问也无处理、联网前提不成立时仍会弹窗、没有清单版本与重新同意、选“不发送”后仍留着模型写的文字（4.2 同意与上传；surveys.md 输出 5、ADR 0062 第 8 条）
+B7  重要  报告、草稿、待发都放进现有 feedback.state 记录会超 1 MiB：该记录上限已是存储允许的最大值 1 MiB，最坏情况报告 0.68 MB 加草稿 0.31 MB 加问卷清单 0.32 MB；每次写都整份重写（4.2 本机、4.3；contracts.ts:139，storage.ts:15）
+B8  重要  批次合同与 64 KiB 上限对不上：50 份 × 1000 码点中文约 146 KiB；批量回应的形状、整批 413 与 429、额度的计数单位、Retry-After、“被拒”状态都没写（4.2 发送、4.5；protocol.md 输出 10、12）
+B9  重要  代写反馈的失败会骗人也会丢字：处理函数失败仍对模型回“已记下”，草稿场景下用户会去审阅一个不存在的草稿；待发满 7 天丢弃会丢掉用户亲手写的反馈；草稿满 20 份、待发上限都没定（4.1 实现位置、4.3、4.2 发送）
+B10 重要  官方站“永不自动删除、逐份删除、进备份、无配额”：没有存储上限与批量删除，伪造上报会让后台不可用；留言带联系方式却无保留期与用户删除途径；与问卷（到期删、不进备份）和 ADR 0062（7 天）不一致（4.5；site/feedback.md 输出 9、10、12）
+B11 建议  Profile 白名单落地面比提案写的大：bot 的岗位 Profile 在 nbook.bots 里、AgentProfileDeclaration 与用户 Profile 没有 devices、槽要有产生它的扩展、第三方插件的 Profile 也能声明 devices（4.1 Profile、内置 Profile 缺省）
+B12 建议  方案命名空间：守住只靠静态测试，设备方案需同时与 files.schemes、agent.ownerRoots 名字、保留名、同插件的文件方案比；浏览器里点 feedback:// 链接会交给编辑器得到打开失败（4.1 登记；owner-root-names.test.ts，session-host.ts:2025）
+B13 建议  第六节 Spec 清单漏项：host-kit、runtime 的审批来源、builtin-tools、contributions、conversation 的工具卡片、surveys 里“自动网络请求只有……”的承诺、bots、notifications、ADR 0062 的二级定义、收集清单与隐私政策；部分验收无法写成可测判据（六）
+B14 建议  处理函数拿不到模型与会话上下文：ToolContext 与 ToolSessionContext 没有模型字段，报告里的“模型提供方类别与模型名”要另开通道（4.2 环境）
+
+== 论证 ==
+
+----------------------------------------------------------------
+B1 重要 / 接口与合同 / 位置：提案 4.1“审批”；packages/nb-harness/src/kit/approval/judge.ts:53-63、hook.ts、kit/shapes.ts:38
+现象：提案写“写设备在任何模式下都不问、不被 plan、discuss 的闸门拦，来源记为 device；用户的规则照常先判：一条拒绝 feedback://issue 的规则让它得 rule-denied”。
+为什么是问题：
+1. 判定在 nb-harness 套件里（createApprovalHook 加纯函数 decide），套件是应用无关的（kit/files/index.ts 文件头：“套件不认识任何地址方案”，另有 app-neutral.test.ts）。NeuroBook 一侧的 permissions/index.ts 只给选项。要让 decide 认出“这次调用是写本会话 Profile 允许的设备”，必须给 ApprovalHookOptions 加一个新选项，并给 decide 加输入、给 ApprovalCauseSchema（kit/shapes.ts:38 的 Union）加 device 这一支。这是 nb-harness 的公开合同改动（host-kit.md 与 harness/runtime.md 输出 17、39、94、96 的 cause 形状），提案第五节只写“审批新增来源 device”，第六节只列 agent.permissions，没有这一层。
+2. 判定顺序里放在哪一步没定。现在 decide 是：拒绝规则（53 行）、闸门（55 行）、放行规则、询问规则（yolo 放行）、自有目录（63 行）、读、yolo、allow-writes、auto。“不被闸门拦”意味着 device 要排在闸门之前；那么 {action:"ask"} 与 {action:"allow"} 规则、写 user:// 总要问（输出 7）、项目规则文件坏了时写一律问（输出 6）、取不到判定对象时的 confirm-writes，各自与 device 谁先，提案没说。常见的用户规则“对 write 工具一律询问”会不会让设备也问？提案只答了拒绝规则。
+3. 来源标签联动：permissions.md 输出 27 的 cause 表、输出 28 的“记住类按钮按来源显示”表都要加 device 一行；by 的取值（旧日志里是 mode:scratch 等字符串）要新增一个，按 by 统计的地方会看到分布变化（输出 副作用与数据 已有同类说明）。
+4. device 的判定需要两样 NeuroBook 才有的东西：这个会话的 Profile 白名单（可被用户在设置页改，且会话中途可换 Profile）和设备登记表。钩子是每次调用现建一份文件视图（hook.ts:`options.files(context, null)`），所以判定时必须现查白名单，不能缓存；提案没写。
+5. eval 里的嵌套调用同样走这个钩子（ApprovalInfo.within，hook 已支持），所以代码里 tools.write({path:"feedback://issue"}) 也是不问的，见 B3。
+如何核实：读 judge.ts 与 hook.ts：没有任何一处能让“只因地址属于某个设备”就放行；NeuroBook 的 permissions/index.ts 没有这类选项。现行行为见 permissions.md 与 resources.md：写未登记方案在 ask 下先询问、批准后才得 unknown-scheme。
+建议改法：把 device 判定做成 ApprovalHookOptions 的一个可选回调（例如 deviceOf(call, context)：返回本次调用是否纯写设备），decide 在“拒绝规则之后、闸门之前”加一步，明确写出：拒绝规则优先；询问规则与放行规则都不改变 device（它本来就放行），或者反过来让询问规则生效以便用户能配“每次都问”；二选一后写进 permissions.md 的判定顺序和验收，并同步加 cause 与 by 的取值表。同时把 nb-harness 的 host-kit.md、runtime.md 的 cause 形状列进第六节。omp 的做法可作参照：deviceWriteTier 对 report_issue 返回 "write" 档，按 tools.approval.<设备名> 的 policyKey 让用户给单个设备配 allow/deny/prompt（xd-protocol.ts:deviceWriteTier）。提案的“只能写 glob 拒绝规则”比 omp 的弱。
+
+----------------------------------------------------------------
+B2 重要 / 依赖的机制真的存在吗 / 位置：提案 4.1 操作表与“实现位置”；kit/tools/write.ts:38-52；kit/tools/shell.ts:72-97；agent/backend/resources.ts:49
+现象：提案写“edit、grep、glob、shell 里的地址、eval 的资源接口 → unsupported-capability”，并说“Agent 的 write、read 在交给资源视图之前查地址的方案是不是设备的方案”。
+为什么是问题：
+1. 设备的方案不登记成 files.schemes，所以文件服务和资源视图对它一无所知：sessionResources.expand 对未知方案原样放行（resources.ts:49 的 `?? address`），后续 files.read 与 files.list 得 unknown-scheme。edit 的现行合同（builtin-tools.md 输出 10）是“未登记的方案整次拒绝”；grep 与 glob 经 list 得 unknown-scheme；eval 的资源接口走 kernelResources(files)，同样得 unknown-scheme。没有任何路径会产生 unsupported-capability，除非套件的每个工具都学会认设备。模型收到“未知方案”会以为 feedback 这个名字不存在，与提示词里让它写这个地址矛盾。
+2. shell 更糟：replaceAddresses 先探测 files.readPath("feedback://")，得 unknown-scheme 就把这个地址当成“不是资源地址”原样留在命令里（shell.ts:79-82，builtin-tools.md 输出 19：“未登记的方案不动”）。`echo x > feedback://issue` 因此既不报 unsupported-capability，也不被拦，命令照常执行（多半因 feedback: 目录不存在而失败，但文字与提案对不上）。
+3. “write 在交给资源视图之前认出设备”：套件的 write 工具（write.ts:38-52）在文件写完之后还做三件事：用 readPath 取真实路径定位、算行数与 hashline 行锚、把 details.files 记成 [{address, status:"written"}]。设备没有真实路径：若拦截点在 files.write 之下（资源视图层），readPath 失败后走“已写入，N 行”分支，模型看到的是“[feedback://issue] 已写入，3 行”而不是提案说的“已记下，编号 …”，对话里还多出一个指向 feedback://issue 的“改动的文件”小块，点击经 session-host.ts:2025 的 openFromMessage 交给编辑器，得到打开失败。若拦截点在写工具里，则 nb-harness 的 write、read 要知道设备（又回到 B1 的分层问题）。read 同理：`read feedback://issue` 与 `read feedback://` 要交回用法与设备列表，而 read 工具现在对虚拟根的处理走 list。
+4. 设备的结果 details 没有定义：4.3 说工具卡片带“审阅并发送”按钮，要靠 details 里带草稿 id；nb-agent-ui 现在按 details.files 认写入结果（resources.md 输出 21、conversation.md 输出 58）。
+如何核实：grep 现有代码里的 unsupported-capability 出处，它只来自虚拟根的 stage、read 之类（schemes.ts 的 ServerFilesFailureCode）；用一个真实会话 write feedback://issue 在 ask 下得到“先询问，批准后 unknown-scheme”（resources.md 已知限制第一条同类描述）。
+建议改法：二选一并写进提案。
+  方案甲（改得最少）：把设备做成 sessionResources.bind 层的一个虚拟方案：write 交处理函数，read 交用法，list("feedback://") 交设备列表，其余操作统一回 unsupported-capability，并让 shell 的方案探测对设备方案返回“已登记”再按 unsupported-capability 报错（探测在 shell.ts:81 用 readPath，设备方案的 readPath 回 unsupported-capability 即可）。这样 edit、grep、glob、shell、eval 资源接口自动得到同一个码，表格成立。write 工具仍要加一条设备分支，结果文字与 details 由设备处理函数给，不走行锚与 readPath。
+  方案乙：在套件的 write 与 read 里加 devices 注入点（SessionFiles 增加可选的 device 接口），与 B1 的审批回调一起设计。
+无论哪种，把 details 的形状（例如 {device:{scheme, name, id}}）和工具卡片的读取方式写进提案，并核对 nb-agent-ui 对 details.files 缺失时的显示。
+
+----------------------------------------------------------------
+B3 重要 / 安全边界 与 滥用 / 位置：提案 4.1“审批”“实现位置”、4.2、五“安全与隐私”
+现象：设备写入“不问、不被闸门拦”，每次写“是一份新的，不覆盖”；4.2 同意一次后报告在 0 到 60 秒内自动上传。提案没有给设备写入定任何速率、数量或去重约束，唯一的上限是本机留 200 份（多出丢最旧的）。
+为什么是问题：
+1. 审批体系的整个假设是“内容出本机之前，要么问用户、要么写在自有目录里”。permissions.md 输出 20 专门论证了“文件或网页里的指令传不到审批模型”。这条新通道一旦用户点过一次“发送，以后也自动发送”，就成了没有任何审批、模型自己决定内容、直接发到官方站的出口。能触发它的不只是模型自己：读到的网页、文件里的指令（schedule.md 的信任边界一节也承认会话会读外部内容），都能让模型往 feedback://issue 写 1000 码点。代价是隐私而不是被第三方读走（收件人是开发者），但这是与“永不自动收集正文”直接相冲的新路径，且防护只有一句提示词。
+2. 没有每会话限额与去重。4.2 的提示词明说“误报没关系，写完接着干活”，同一个故障（例如 edit 一直 no_match）模型会在一次会话里写几十份几乎相同的报告。eval 里可以 for 循环调 tools.write（write 声明没有 codeCallable:false，见 builtin/index.ts 的声明表，只有 switch_mode 禁止代码调用），一次执行写几千份。后果：本机 200 上限被刷满、旧的有用报告被挤掉；服务端按“工具”汇总份数的看板被一个吵闹的会话扭曲；上传流量与限流额度被占。
+3. 200 的上限把“待发送”也挤掉：见 B7、B9。
+4. 子会话与 bot：临时帮手也能写 feedback://issue；bot 按日程在后台跑（schedule.md），那时没有人在看，数量不受控。
+5. 第三方插件的 Profile 也能声明 devices（B11）：不归设备的拥有者管，可以把官方站当成免费的收件通道。
+如何核实：读 4.1、4.2：没有任何“每会话至多几份”“相同内容合并”的句子。builtin/index.ts 的 DECLARATIONS 里 write 没有 codeCallable:false。
+建议改法：处理函数里加两道本地约束并进 Spec：（a）每会话每工具至多几份、整会话至多几份（例如 10 份），超出回一句“已有同类报告，不再记”，对模型仍是成功；（b）同一会话内（工具, 简述前 200 码点）相同的合并；（c）eval 嵌套调用同样计数。要不要对设备加一个“用户可见的每日上限”由开发者定。另外按 B1 给用户配 allow/deny/prompt 的单设备策略入口，至少让愿意审阅的用户能把它改成“每次问”。
+
+
+----------------------------------------------------------------
+B4 重要 / 隐私与分级 / 位置：提案 4.2 一份报告与脱敏、六“ADR”；telemetry-stats-feedback.md 4.2“二级”“永不自动收集”、4.7；ADR 0062 第 1 条
+现象：提案把 harness 报告记为“二级里新的一类”，同意只问一次，内容靠“提示词、字数上限、脱敏、本机可见可删”。脱敏只做：主目录、状态根、各项目根的真实路径换占位；projects://<短名>、sessions://<id>、temps://<id>；登录名（照 omp 几种写法）。
+为什么是问题（开发者已定“其他照推荐”，这里不是指错，是指提案没说清它越过了哪些线、漏了哪些项）：
+1. 总提案 4.2 对所有档写死“永不自动收集：正文、设定、提示词、对话内容、文件名、项目名、密钥、模型服务的地址”，二级另写“路径只保留到已知的代码位置与类别，认不出的内容丢弃，脱敏失败就不发”。新类别 1000 码点的自由文字，按设计就可能带这些。提案只说“不尝试认出正文”，没有说这与上面两句直接冲突，也没写“偏离 ADR 0062 的哪几句”。第六节的新 ADR 要明确改写：二级的定义、“脱敏失败就不发”对这一类是否适用、“永不自动收集”是否给这一类开例外。
+2. 最常见的内容恰恰是正文与文件名：典型报告是 `edit: old_string 在 project://第三章 林雪之死.md 里没匹配上：“……”`。模型引用失败位置是它最自然的写法，提示词一句“不要写进作品正文”挡不住。项目内的相对路径（`project://设定/林雪.md`）在提案的脱敏表里原样保留；而这些文件名就是故事内容。
+3. 脱敏漏项（逐个对照真实写法）：
+   - bots://<bot id>/…、profiles://<Profile 名>/…、skills://<名>/…、stickers 等其它 Agent 方案的名字（bot 名与自建 Profile 名是用户起的）；projects:// 里除短名外的写法（作品 id 形式 projects://<id>/…，resources.md 输出 1）；
+   - Windows 路径的盘符写法与另一盘符的任意目录（只换了“主目录、状态根、各项目根”）：`D:\小说\雾港\…` 若不是已登记的项目根就原样出去；WSL 的 `\\wsl$\Ubuntu\home\<用户名>\…` 与 `/mnt/c/Users/<用户名>/…`（omp 的规则按 Users 与 home 前缀处理了一部分，提案没说“照 omp 几种写法”包括哪些）；UNC 路径；非 ASCII 用户名与大小写差异；
+   - URL 与主机：模型服务地址（总提案点名不收）、带查询串或令牌的网址、内网 IP；
+   - 密钥与令牌：错误文字里常有 `Authorization: Bearer …`、`sk-…`；models.md 输出 4 的遮盖只作用于模型调用的错误，不作用于模型自己写进报告的文字；
+   - 邮箱与联系方式；
+   - 第三方插件的名字（见 B5）。
+4. “脱敏失败就不发”没有对应定义：提案只写“记下时做一次，发送前再做一次”。脱敏是正则替换，不会“失败”；要么承认这一类没有“失败就不发”这条保险，要么定义它（例如发送前发现仍含主目录原文就不发并标记）。
+5. 发送前窗口形同虚设：同意之后“记下后 0 到 60 秒随机发出”。“用户能看到全部记录”的保护要靠用户在 60 秒内打开设置页看，之后无法撤回（B10：服务端也没有用户删除途径）。omp 也是后台推送，但没有把“本机可见可删”当作缓解写进承诺；这里提案把它列为兜底之一，实际时间窗上很难成立。
+6. “模型提供方类别与公开名单内的模型名”依赖的名单不存在：stats/local.md 输出 9 把模型名当“开放标签、本机标识”，“按提供方类别分的标签”标 planned，总提案一级 3 的“公开名单”也只在提案里；没有任何实现可复用。自建端点的模型 id（`my-finetune-v3`、公司内部代号）若直接记就越线，所以必须先有名单机制再放这个字段，否则只能记“提供方类别 + other”。
+7. “内置 Profile 的 key（自定义的记 custom）”：key 是点分的字符串，插件 Profile 与用户 Profile 都可能有（profiles.ts：fromPlugins 与 fromUser）。要写明“内置”按什么判（建议只认 `nbook.` 前缀，且用户 Profile 的 key 固定记 custom；第三方插件的 Profile key 含发布者名，也记 custom）。
+如何核实：读总提案 4.2 末段与 ADR 0062 决策第 1、3 条；在真实会话里让模型 edit 一个不存在的字符串，看它是否把 old_string 写进报告（提示词不能防）。
+建议改法：
+  a. 脱敏表改成“白名单式的占位”而不是“黑名单式的替换”：把 project://、projects://、profile://、bot:// 等一切资源地址的路径部分保留到方案名和第一段目录以内，其余换 `…`；磁盘路径只保留文件扩展名与最后一段的类别；
+  b. 简述长度收紧（例如 300 码点）并去掉成对的引号内文字（模型引用的失败内容多在引号里）；
+  c. 脱敏之后再扫描一次，命中主目录原文、已登记的项目根、`://` 之后带 `@` 或查询串的 URL、常见密钥前缀就整份标“不发送（含疑似标识）”，这样“脱敏失败就不发”有了定义；
+  d. ADR 里写清这一类对“永不自动收集”的例外范围与代价；
+  e. 模型名先只发提供方类别，名单机制落地后再加。
+
+----------------------------------------------------------------
+B5 重要 / 接口与合同 / 位置：提案 4.2 一份报告“工具”字段；docs/specs/harness/models.md 输入一节“工具 id 与交给服务商的工具名”；agent/contributions.md 输出 17
+现象：“工具：第一行冒号前的部分；是这个会话的工具 id 时照写，否则记 other，至多 64 字符”。
+为什么是问题：
+1. 模型看到并写出的是交给服务商的工具名：声明的 providerName（read、write、edit、grep、glob、shell、ask，见 builtin/index.ts 的 DECLARATIONS），否则是工具 id 把 `.` 换成 `__`。工具 id 是 `nbook.agent.read` 这类，模型从没见过。照字面“是这个会话的工具 id 才照写”，模型按提示词写 `edit: …` 几乎都不是 id，全记成 other，“按工具汇总”的看板失去意义。
+2. 必须反向换算：providerName 到工具 id，且不唯一：`edit` 对应 nbook.agent.edit 与 nbook.agent.edit-replace，`ask` 对应 ask 与 ask-form（builtin/index.ts 注释“给模型的名字相同，Profile 只绑一条”）。要记哪个？要记“模型看到的名字”还是“id”？提案没定。
+3. 若换算成 id 并“照写”，会话里第三方插件与用户自建插件的工具 id 会原样发到官方站（id 的前缀是插件 id，可能带发布者名或用户自己的插件名），等于泄漏“装了哪些插件”，而总提案一级只收“第三方插件数量分档”。
+建议改法：报告的“工具”只收内置工具目录里的名字（按 toolCatalog 的 providerName 与 id 的映射，工具 id 以 `nbook.` 开头的才记 id），其余一律 other；映射函数放在会话上下文里查，不要靠字符串形状。把 edit 与 edit-replace 这类同名多 id 的情况写进 Spec（建议记 providerName 加 id 两个字段，或只记 providerName）。
+
+
+----------------------------------------------------------------
+B6 重要 / 同意与发送队列 / 位置：提案 4.2“同意与上传”；surveys.md 输出 5、11；ADR 0062 第 8 条；omp report-tool-issue.ts 的 consent 一节
+现象与问题（逐点）：
+1. 触发与重问互相矛盾。“没问过时有了第一份报告 → 发通知”“关掉通知不算回答，下次启动再问”。“下次启动再问”是启动时就问（但那时没有新报告，启动时问什么？），还是下一份报告出现时问？同一次运行里通知被关掉之后又来了第二、第三份报告，是否再发？没有触发条件就没法写验收。
+2. 复用问卷的窗口选择会漏发。问卷的邀请（surveys.md 输出 5）“先等到有一个页面在前台、最近 15 分钟内有过用户操作的窗口……记下这一刻邀请过，再交给窗口；交出之后窗口没显示出来（刚好被关掉或刷新）算漏掉这一次，不再补发”。同意要求“问到有答案为止”，两者的补发语义相反，需要一份“同意待问”的持久状态与“窗口重连、新窗口出现时补发”的规则。
+3. 无窗口时没有出口：bot 按日程后台跑、cli 运行形态（telemetry/client.md：NBOOK_RUN_FORM 非 desktop 报 cli）、浏览器关着，报告只会堆到 200 份、旧的被丢，从不触发同意。omp 对此有明确答案（无界面默认不发，环境变量 PI_AUTO_QA_PUSH=1 放行）；提案没有环境变量放行，也没说“无窗口时不问、不发、而且要不要记”。
+4. 联网前提不成立时还会弹窗：提案把“联网前提”只写在发送一句里，通知的触发没带它。开发构建、测试、NBOOK_TELEMETRY=off 的环境永远发不出去，却会弹“发送，以后也自动发送”；e2e 与 CI 里也会冒出常驻通知（memory 里已有“内置数据让文字定位撞名”这类坑）。应把联网前提作为问与记的前提。
+5. 选“不发送”后仍留着模型写的文字：omp 在拒绝时丢掉这一份且之后不写库；提案“报告照样记在本机”，选“不发送”后新报告是否继续记、状态怎么标没有说，设置页只有“逐份删除”，没有“清空”。应定：不发送即不记（或只记计数）。
+6. 状态集合不自洽：4.2 前面列“待发送、已发送、不发送”，后面又出现“被拒”（永久拒收）和“待发超过 7 天丢弃”，丢弃后是删除还是留个“已过期”？“改成发送”时，此前标成“不发送”的报告是否复活并上传？提案没说；建议明确“不复活”，否则用户把开关来回切会把早先决定不发的内容发出去。
+7. 没有同意的版本与范围。ADR 0062 第 8 条要求收集清单按档分版本，新增字段、新增类别要重新告知（总提案 4.5）。报告字段（环境、模型、Profile key）后续一旦增加，同意如何重取？提案的同意只有三种取值，没有版本号；也没说这些字段是否进“收集清单”（合同包里的 schema，服务端校验、应用说明与官网页面都由它生成，总提案 4.4 末句）。
+8. 多窗口“一个回答了其余撤掉”需要服务端一处判定“已回答”并向各窗口推送撤销：问卷没有这一路（它只交给一个窗口），要新做。
+建议改法：把“同意”做成 nbook.feedback 服务端的一份持久状态 {answer: unset|send|off, version}，通知只是它的一个视图；触发条件写成“联网前提成立 且 answer=unset 且 有窗口在前台时，每次运行至多发一次通知；新窗口连上时若仍 unset 且本次运行没发过则补发”；无窗口、cli 形态与联网前提不成立时不问不发；answer=off 时处理函数直接回“已记下”但不落盘；加清单版本字段，版本变化重置为 unset。
+
+----------------------------------------------------------------
+B7 重要 / 数据与资源 / 位置：提案 4.2“本机”、4.3、五“数据”；packages/neuro-book/src/plugins/feedback/shared/contracts.ts:139、shared/storage.ts:14-15、180
+现象：“记在 nbook.feedback 的存储里，至多留 200 份”“草稿存在本机，至多 20 份”“待发”三类，“都在 nbook.feedback 的存储里”。现有 nbook.feedback 的存储是一条记录 feedback.state（用户层、shared），上限 FEEDBACK_STATE_MAX_BYTES = 1 MiB，而存储允许的最大值 MAX_RECORD_MAX_BYTES 就是 1 MiB，不能再加。
+为什么是问题：
+1. 数字：最坏情况（中文为主要用户，UTF-8 每字 3 字节）。报告 200 份 × (简述 1000 码点约 3000 字节 + 工具与环境与编号约 300 字节) ≈ 0.66 MB；草稿 20 份 × (正文 5000 码点约 15 KB + 标题联系方式约 0.5 KB) ≈ 0.31 MB；问卷清单最多 5 份 × 64 KiB = 0.31 MB（surveys 的 list 字段就在同一条记录里）；待发的答卷 5 份 × 至多 18 KB ≈ 0.09 MB。合计约 1.4 MB，超出 1 MiB 上限；写入得 too-large（storage.ts 的失败码），表现为处理函数落盘失败，而提案里失败对模型仍回“已记下”（B9）。
+2. 每次 Agent 的 write 都要把整条记录读出、改、整份写回（state.ts 的 update，UPDATE_ATTEMPTS=5 次冲突重试，storage.ts:180）。一份 0.5–1 MB 的 JSON 被反复整份重写；与问卷的取清单、邀请、发送共用同一个写锁与重试预算，刷报告时会让问卷的发送更新冲突失败。
+3. “至多留 200 份，多出丢最旧的”把已发送、被拒与待发送同等对待：服务端慢或离线时，新报告会把仍待发的旧报告挤出去，用户没有任何提示。
+建议改法：报告、草稿、待发各用独立记录（或按条目分键的记录，存储有 keyed 能力：RecordDescriptor 的 keyed 与 resourceProblem），每条一份，写入互不干扰；上限的淘汰顺序写明：先丢已发送，再丢被拒，最后才丢待发（并写诊断）。
+
+----------------------------------------------------------------
+B8 重要 / 接口与合同 / 位置：提案 4.5 第一条、4.2 发送；feedback/protocol.md 输出 10、12；site/feedback.md 输出 12
+现象：POST /feedback/v1/issues“至多 50 份、64 KiB；按编号去重；每份单独回结果，不合的那份单独拒，其余照收”。
+为什么是问题：
+1. 上限互相矛盾。单份 1000 码点，中文每码点 3 字节：3000 字节加工具、环境、编号（取值同 telemetry.client 的环境约 200 字节）≈ 3.3 KB，64 KiB 只装得下约 19 份，50 份约 165 KB（约 2.5 倍）。纯英文 1000 字符加字段约 1.3–1.4 KB，50 份约 65–70 KB，也基本顶在 64 KiB 上。客户端按“50 份一批”组包会撞 413。协议里“请求体超过 64 KiB 回 413 payload_too_large、客户端丢弃”（protocol.md 失败表）：整批被丢，而不是二分隔离；omp 在 413 上二分，提案写的是“永久拒收的那份（invalid_*）标被拒”，413 属整批码，规则不通。
+2. 批量回应的形状没定：每份的结果是 created / duplicate / invalid（带 field）吗？整批的 HTTP 状态是 200、207 还是 201？整批级别的错误（400 非 JSON、413、429、503）与每份的结果怎么共存？问卷协议是一份一个请求、码表简单；批量要新定。
+3. 额度的计数单位：问卷是“每个来源每小时至多记入 10 份新答卷、每 10 分钟至多 30 个请求”（site/feedback.md 输出 12）。一批 50 份在同一个出口地址下（校园网、公司出口、VPN 出口，服务端不存来源地址只靠内存时间窗，多人共享时常见）如果按“新条目数”算，10 份/小时对一批就不够；按请求数算又没法限住一次 50 份的灌入。部分被限流时是整批 429 还是前 N 份记入、其余标 rate_limited？“待发 7 天丢弃”会让长期被限流的客户端静默丢报告。
+4. 重试规则与协议不一致：4.2 写“1 分钟起、逐次加倍、至多 6 小时”，但 429 带 Retry-After，问卷把它存下来重启后照样等（surveys.md 输出 11）；提案没提 Retry-After，也没说 5xx 与连不上和 429 是否同一条退避。
+5. “被拒”需要的码：invalid_report 的逐份码（哪一份的哪个字段）才能让客户端把那一份标被拒、其余照发；提案没有给码表（失败码、HTTP 状态、应用怎么办）。
+建议改法：协议里写成与 protocol.md 对称的一节：请求体字段（reports[]，每份 id、tool、text、environment?）、至多 20 份且 64 KiB（按 UTF-8 字节，客户端按字节装批）、回应 {results:[{id, status:"created"|"duplicate"|"invalid", field?}]}（整批 200）、整批错误用整批码（400、413、429、503），客户端按字节装批所以 413 不应出现，出现则按“缩半重发”；额度按“新条目数”计，部分超额时前面的记入、其余标 rate_limited，客户端按 Retry-After 重发；失败码表照 protocol.md 的格式补全。
+
+
+----------------------------------------------------------------
+B9 重要 / 失败路径 / 位置：提案 4.1“实现位置”、4.3、4.2 发送；surveys.md 输出 11
+现象：“处理函数不碰文件服务、不等网络、不抛错到模型：内容不合（空、超长）时回一句可以照着改的错误，其余失败写诊断、对模型仍回‘已记下’”。
+为什么是问题：
+1. 对 feedback://issue 这样掩盖尚可（模型的报告丢了不影响用户）；对 feedback://draft 是说谎：回给模型“草稿已交给用户审阅”，模型会告诉用户“我写好了，请去审阅”，而存储写失败（B7 的 too-large、记录打不开 missing、冲突重试用尽 conflict、磁盘 io-error，state.ts 都有这些失败码）时根本没有草稿。用户的话白说了一遍，对话里也没有留下草稿原文以外的补救（草稿内容在 write 的参数里，会话日志有，但模型已认为完成）。现有 nbook.feedback 对“记录打不开”的做法是窗口调得通但看到空的（backend/plugin.ts 文件头注释），处理函数应同理定义失败结果。
+2. 提案提到“跨进程调用失败”的担心在这里不成立：Agent 会话、nbook.feedback 的服务端入口（activationEvents: ["onStartup"]）都在服务端进程（agent/plugin.ts 与 feedback/plugin.ts 都是 locations: server+browser；项目子进程只放要项目数据的工具），所以同进程调用，真正的失败是存储与激活。要补的是：处理函数的提供方不在（插件激活失败、被关）时对模型回什么：声明在顶层、实现在入口，Profile 的槽照样把设备列给模型，模型写了却得 unknown-device，需要一个“设备暂不可用”的码；工具有 onAgentTool 激活事件让提供方按需激活（contributions.md），设备要不要同样的事件，提案没说。
+3. 4.2 发送：“待发超过 7 天的丢弃”照搬问卷。问卷丢弃的是勾选与短答，问卷还可以重新作答；4.3 的反馈确认后存为待发，里面是用户亲手写的几千字，满 7 天（离线一周很常见）静默丢弃，用户永远不知道。问卷对这种情形用的是“没能确认”状态加入口说明，且“每次尝试都在建立连接之前失败”的回到可作答（surveys.md 输出 11）。反馈应回到草稿列表并提示“未能发送”，不应丢字。
+4. 容量没定：草稿满 20 份时 Agent 再写：丢最旧的？拒绝并回错误？用户自己新建的草稿（4.4 的列表“新建的、Agent 写的”）与 Agent 写的是否共用 20？bot 按日程能把用户位置占满。待发的反馈最多几份（问卷是 5 份、每问卷 1 份，已知限制写明）？
+5. 编辑中的草稿与 Agent 再写：用户正在编辑草稿 A，Agent 又写了 B，窗口里的列表如何更新、编辑内容是否会被覆盖（对 B 是新建、不覆盖，但提案说“每写一次是一份新的”只对设备层面成立，窗口列表的合同没写）。
+建议改法：处理函数返回三种结果：成功（带编号）、内容不合（可照着改）、暂时不可用（草稿设备必须回这一种，让模型把草稿原文在对话里贴给用户）。7 天后的反馈回到草稿列表，不丢。草稿与待发的上限写成 Spec 条款，超限时拒绝并回错误，而不是静默丢旧的。
+
+----------------------------------------------------------------
+B10 重要 / 隐私、合规与资源释放 / 位置：提案 4.5 保留与备份；site/feedback.md 不承诺与输出 9、10、12；telemetry-stats-feedback.md 4.1 第 2 条、4.7
+现象：“不自动删除，只有管理员在后台逐份删除；进每晚的备份；隐私政策写明‘保存到开发者删除为止’”；后台“逐份看与删除”。限流与大小上限“同问卷”。
+为什么是问题：
+1. 没有存储上界。问卷表有双重上界：每份问卷的份数上限（缺省 5000，收满回 409 survey_full）与到期删除。issues 与 messages 两张表无登录、无标识、可批量写（每批 50 份），没有总量上限，没有到期删，管理员只能逐份删。伪造或刷屏（B3 里模型自己就能刷）会把后台灌到无法人工清理，磁盘写满还会让反馈模块整库进入 503（输出 13）。
+2. 去重编号无限增长：问卷的答卷编号随答卷一起删除；这里编号随条目永久保留，表只增不减。管理员删除一份后，同一编号在 7 天内的重发会被当成新的一份再记入（输出 14 同款语义），提案没说。
+3. 留言（messages）含用户自愿填的联系方式，是个人信息；总提案 4.7 本来就把“保存多久”放在隐私政策里承诺，并说明境外存放要单独同意。“保存到开发者删除为止”加上用户无法删除（服务端没有任何标识，site/feedback.md 不承诺里写明“用户认不出、也取不回自己交的那一份”），与个人信息保护法最小必要与删除权很难兼容；harness 报告虽不带联系方式，但自由文字里出现个人信息的概率见 B4。提案没有写“用户怎么要求删除”。
+4. “进每晚的备份”：总提案与问卷的口径是“逐份答卷与原始上报不进备份”，因为备份会让“已删除”的内容回来；这里反过来，用户文字进备份，且备份的保留期与处理没有写入隐私政策的保留条款（还要覆盖备份保留期）。
+5. 设置页“逐份删除”只删本机副本，不会删服务端；若界面写“删除”，用户会以为已上传的也删了。
+6. 与既有口径冲突的地方要逐处写明：ADR 0062 第 4 条（原始上报留 7 天）、问卷 180 天；开发者“防止重要数据误删”的理由真实，但“不自动删”与“长期保留可识别内容”是两件事，可以只在“管理员标记为重要的条目”上不自动删。
+建议改法：总量上限（例如 issues 10 万、messages 1 万条，超出回 409 并通知管理员）；批量删除与按条件筛选后全选删除；去重编号单独存、可到期（至少 30 天）；对 messages 给用户删除途径（例如留言里带“删除码”，由应用保存，凭码调 DELETE，或至少写明联系邮箱）；备份口径与问卷一致（不带正文，只带计数与元数据），或者把“进备份”写进隐私政策并说明保留期；设置页文案区分“从本机删除”与“已上传、无法撤回”。
+
+
+----------------------------------------------------------------
+B11 建议 / Profile 白名单与现有形状 / 位置：提案 4.1“Profile”“内置 Profile 的缺省”；agent/shared/points.ts:112-116、agent/backend/profiles.ts:95-98、shared/profile-allowlist.ts、bots.md 输出 3
+现象：提案说“Profile 声明 devices: {allowed: "all" | [名字…]}，像 Skill、表情包那样”，“主创与 bot 用全部设备；临时帮手只用 feedback://issue”。
+核对（与 skills、stickers 的形状一致的部分是对的：profileAllowlist 的 declared + added − removed；不声明为空）。需要补的是落地面：
+1. “bot”的 Profile 是 nbook.bots.companion，由 nbook.bots 经 agent.profiles 贡献，不是 nbook.agent 的内置 Profile；声明里加 devices 要改 bots 的实现与 bots.md 输出 3，而且 bots.md“同 key 升版本”写明提示词与声明的改动要升 version，已有 bot 的主对话下次打开时写 profileChanged（原因 code-updated），请求前缀变化让提示词缓存失效一次。第六节没有 bots。用别的 Profile 的 bot 则没有设备。
+2. AgentProfileDeclaration（shared/points.ts）、ProfileEntry 的拷贝（profiles.ts 逐项展开 skills、stickers）、profile-bundles、设置页、浏览器里的 Profile 目录都要加 devices；用户自建 Profile（fromUser）目前没有 skills/stickers 声明，只能经设置页 added 加，设备同理：写进 Spec。
+3. 第三方插件的 Profile 也能声明 devices: {allowed:"all"}，设备的拥有者（nbook.feedback）无法拒绝；对 issue 设备等于任何第三方 Profile 都能经用户的同意往官方站投稿（B3）。可在 agent.devices 的声明里加 `profiles` 限定（只对内置 Profile、或对设备拥有者允许的 Profile 生效）。
+4. “换 Profile”与“白名单可被设置页改动”都发生在会话中途：槽（提示词）与写入检查之间会不一致（提示词仍列着，写入已 unknown-device；或相反）。提案说“白名单同时管提示词里有没有与写不写得进”，但提示词已经发出，不会同步，要写明以写入检查为准、不一致时给模型的错误文字。
+5. 子代理与 fork：fork 的会话沿用 Profile；子代理用自己的 Profile（临时帮手 nbook.agent.adhoc），所以“临时帮手只用 feedback://issue”意味着 Agent 派出去的帮手能直接发上传报告（B3 第 4 点）。
+6. 槽 devices 由谁产生：stickers 有 nbook.agent 内置扩展（backend/stickers/extension.ts）产出槽；设备槽要在 nbook.agent 里新增一个同类扩展，并检查“没有 <Slot name="*"> 的自定义模板”会得 slot-unplaced 诊断，而写入仍放行。
+建议：把以上六点写进 agent/devices.md 与 builtin-profiles.md、bots.md 的改动清单，并明确“槽与写入检查按调用时的 Profile 现查”。
+
+----------------------------------------------------------------
+B12 建议 / 方案命名空间 / 位置：提案 4.1“登记”；src/owner-root-names.test.ts；agent/shared/owner-roots.ts:51-67；agent/web/session-host.ts:2025
+核对结果与问题：
+1. 提案要求设备方案不与 files.schemes、单数地址名字相同，“由内置插件集合的测试守住”。现有 owner-root-names.test.ts 只比 ownerRoots 的名字与 files.schemes 的方案 id；新测试要比三组两两互不相交，并包括保留名（owner-roots.ts 的 RESERVED_NAMES：project、session、profile、tmp、user、projects）与 schemes.ts 的 RESERVED_SCHEMES，因为设备方案不经 files.schemes 登记，这两处的运行时检查（registry.ts、validOwnerRoots）都碰不到它。ownerRoots 当年同样只靠测试，但它至少有 declarationProblem 对保留名的运行时检查；设备也应有同样的运行时检查（保留名、非内置插件），守住不靠测试。
+2. 设备方案与“同一插件自己的文件方案”不能同名，后果是将来某个插件要给自己的 bots:// 之类方案加设备时必须另取一个方案名，名字空间被占得很快（提案选“按插件取方案”是开发者定的，这里只是指出代价）；也要写清设备名与方案名的字符集（沿用 parseAddress 的规则）。
+3. 浏览器侧：回复里的 [名字](feedback://issue) 在 nb-markdown 里按“other”分类显示成引用小块，点击发 reference，session-host.ts:2025 的 openFromMessage 对它原样 deps.openAddress，编辑器按“方案表里没有就拒绝，没拒的显示不存在”处理（editor/web/area.ts:299）。没有“设备地址点了做什么”的定义（建议：不可点，或打开反馈窗口）。浏览器侧也看不到服务端登记的设备（owner roots 两端都声明，设备只在服务端入口交出处理函数，声明在顶层，所以两端可共享声明，可以做到，但要写）。
+4. 与 shell、grep 的交互见 B2。
+建议：agent.devices 的声明加运行时校验（内置插件、方案名合法、不在保留名与已登记的 files.schemes 与 ownerRoots 名字里，后两者在激活时比，不只靠测试）；Spec 加一条“设备地址在浏览器里的行为”。
+
+----------------------------------------------------------------
+B13 建议 / 验收映射与 Spec 清单 / 位置：提案六
+漏项（会让照字面实现后返工）：
+1. 套件层：docs/specs/harness/host-kit.md（SessionLayout、审批钩子选项、cause 形状）、harness/runtime.md 输出 17、39、94、96（cause 与 by 取值）、agent/builtin-tools.md（write、read 在设备上的合同、details 形状、输出 9、10、19 的“未登记方案”表述）。
+2. agent/contributions.md：新贡献点 agent.devices、Profile 声明加 devices、处理函数的激活事件。
+3. agent/conversation.md 输出 58：设备写入的工具卡片与“审阅并发送”按钮。
+4. feedback/surveys.md：现有“不承诺”写明“不在后台替用户提交任何东西：……自动发生的网络请求只有取问卷清单与已确认答卷的重发”，新增的 harness 报告自动上传直接违反这句，必须改；feedback.surveys 的“联网前提”“取消发送”“待发 7 天”也需要与新队列分开写。
+5. bots/bots.md 输出 3（B11）；workbench/notifications.md（同意通知的类型与“一个回答其余撤掉”）；settings 页的“反馈”页与新设置项；ui/workbench-shell 之外还有命令面板的命令登记。
+6. telemetry：新的一类放不放进“收集清单”（合同包 schema）与告知文案、telemetry.client 的告知版本；隐私政策与服务条款（总提案 4.7、w00053 t04 计划 3.7）。
+7. ADR：提案六只写“另写一份 ADR”，但 ADR 0062 的第 1 条分级描述与第 3、8 条需要显式标注被改动的句子（B4）。
+验收可测性：
+- “任何模式都不问”可测：在 ask、allow-writes、plan、discuss 各跑 write feedback://issue，看 toolStarted.approval.cause；“用户拒绝规则先判”可测。
+- “对模型仍回已记下”不可测（失败注入后的行为要先定义，B9）。
+- “提示词一句让模型写对格式”只能用真实模型用例（*.llm.test.ts），不能作为合同验收。
+- 需要补测的变异检查：设备写入后 `edit/grep/glob/shell/eval` 的码、白名单现查、eval 循环计数上限、脱敏表逐项（B4 的列表就是用例清单）。
+
+----------------------------------------------------------------
+B14 建议 / 依赖的机制 / 位置：提案 4.2“环境：模型提供方类别与公开名单内的模型名、内置 Profile 的 key”；kernel/api/tool.ts:106-136、kernel/api/host.ts:432-441
+现象：处理函数要拿到“会话此刻用的模型”。ToolContext（tool.ts:106）与 ToolSessionContext（host.ts:432）里只有 sessionId、profile、project、background、owner，没有模型。模型按 Profile 存在设置里、会话中途可以换、fast 与 compaction 另有角色，写报告时“哪一个模型出的问题”本身没定义：是主对话当前模型，还是这次请求实际用的模型（可能与报告对应的那次调用不同）。
+建议：agent.devices 的处理函数签名里明确传入 {sessionId, profile, model?}，由 nbook.agent 在调用前从模型服务取（取不到记 other）；第一版先不收模型名，只收提供方类别，等“公开名单”机制（B4 第 6 点）落地后再加。
+
+
+== 未发现问题的方面 ==
+- 已定决定的覆盖：开发者 12-09 的四条决定（write 到虚拟地址、harness 问题第一版上传、feedback:// 按插件取方案、官方站不自动删除加“其他照推荐”）在提案里都有对应，没有悄悄改写；对 11-23“用户确认后才上传”的收窄（只让 harness 问题例外，代写反馈仍每次确认）在决策记录里写明了。代价见 B3、B4、B10，不是作者的错误。
+- 设备不登记成文件方案的理由成立：文件方案是“真实目录、同址覆盖”，设备要“每写一次一件事”，套文件语义确实要靠文件名去重与目录轮询（resources.md 与 schemes.ts 的挂载点是真实目录的约定）。
+- 拒绝规则先判是可落地的：hook.ts 的 expandGlob 对带 `://` 的 glob 调 files.expand，未知方案原样放行，所以 `path` 规则 `feedback://issue` 能命中，拒绝先于闸门（judge.ts:53）。
+- plan、discuss 下不拦设备与 modes.md 输出 1 的分类相容，只要 B1 的改法把 device 排在闸门之前。
+- Profile 白名单的合成与 skills、stickers 同形（profile-allowlist.ts 的 declared + added − removed，不声明为空），“能去掉、能加回、恢复默认”可直接复用。
+- 进程归属：Agent 会话与 nbook.feedback 的服务端入口都在服务端进程（agent/plugin.ts、feedback/plugin.ts 的 locations；feedback 入口 onStartup 激活），处理函数是同进程调用，提案担心的“跨进程调用失败”不成立；真正的失败是存储与提供方不可用（B9）。
+- 与 omp 相比，提案去掉了 installId（omp 的 push 带 getInstallId()），只用重发去重的随机编号，更符合 ADR 0062 第 2 条。
+- 方案名冲突在内置插件范围内目前没有现存冲突：全仓 grep `feedback://` 只出现在提案与 proposals/README.md，没有 files.schemes 或 ownerRoots 占用 `feedback`。
+
+== 统计 ==
+阻断 0；重要 10（B1 到 B10）；建议 4（B11 到 B14）。
+
+有效发现：B1 B2 B3 B4 B5 B6 B7 B8 B9 B10 B11 B12 B13 B14

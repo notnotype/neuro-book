@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 12 轮：不受组件库限制时，编辑窗口长什么样</title>
+<title>第 13 轮：用 nb-ui 把自由设计做出来</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -36,67 +36,43 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 12 轮：不受组件库限制时，编辑窗口长什么样</h1>
+<h1>第 13 轮：用 nb-ui 把自由设计做出来</h1>
 
-<section data-nbdev-question="r12-head" data-nbdev-type="single" data-nbdev-label="编辑窗口的头部照 Gemini 改：顶上一条轻拖动条，场景标题与一句话直接当窗头、点了就地编辑" data-nbdev-recommend="title-head">
-  <h2>编辑窗口的头部，照 Gemini 这版改成“标题就是窗头”吗？</h2>
-  <p class="rec"><strong>推荐照 Gemini 改：场景名只出现一次，打开先看到这场戏，不是“编辑场景”和一个标题输入框；头部从三层（标题栏、标签、输入框）变成一层。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="title-head" data-nbdev-label="标题就是窗头">
-      <h3>Gemini：标题就是窗头</h3>
-      <img class="shot" src="r12/gemini-wide.webp" alt="Gemini 的编辑场景窗口：顶上一条只有“场景”、日常与关闭的轻条，下面是大字的场景标题与一句话，再下面一条浅灰带放视角、默认落章、确定度、剧情线">
-      <p>顶上 30 像素的拖动条只有“场景”、日常、关闭；标题与一句话平时像正文，悬停显淡底，点了才是输入框。</p>
-    </div>
-    <div class="cand" data-nbdev-option="keep" data-nbdev-label="保持现在的标题栏加标题输入框">
-      <h3>现在：标题栏加标题输入框</h3>
-      <img class="shot" src="r11/edit.webp" alt="现在的编辑场景窗口：标题栏写“编辑场景 · 深夜对质”，下面是“标题”标签和一个带框的输入框">
-    </div>
-  </div>
-  <img class="shot" src="r12/gemini-narrow.webp" alt="Gemini 的 590 宽单栏：同样的头部，属性带排成三行，下面是第 1 拍的详情" style="margin-top:16px;max-width:322px">
-</section>
-
-<section data-nbdev-question="r12-band" data-nbdev-type="single" data-nbdev-label="场景的属性放进一条铺底色、贴满窗宽的横带" data-nbdev-recommend="band">
-  <h2>场景的属性放进一条铺底色、贴满窗宽的横带吗？</h2>
-  <p class="rec"><strong>推荐用横带：视角、落章、确定度、剧情线是“这场戏归在哪儿”，和下面逐拍的内容分成两层，一眼分得开。设计语言写的是对话框不画头尾条，这个窗口是编辑器，按破例处理，页脚不铺底。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="band" data-nbdev-label="铺底色的横带">
-      <h3>铺底色的横带</h3>
-      <img class="shot" src="r12/band-gemini.webp" alt="Gemini 的头部：白色的标题区下面接一条贴满窗宽的浅灰带，带里两行属性">
-    </div>
-    <div class="cand" data-nbdev-option="no-band" data-nbdev-label="不铺底，只用间距和细线分组">
-      <h3>不铺底</h3>
-      <p>属性照样排两行，与标题同一块底色，下面一条细线和拍区分开。</p>
+<section data-nbdev-question="r13-edit" data-nbdev-type="confirm" data-nbdev-label="编辑场景窗口按这版定：标题就是窗头、铺底的属性带、带色胶囊、带文字的开关">
+  <h2>编辑场景窗口按这版定吗？</h2>
+  <p class="rec"><strong>推荐通过：版式与分区照第 12 轮的自由设计，零件全是 nb-ui 的；剩下最显眼的差别是字段的灰底，见下一题。</strong></p>
+  <div class="stack">
+    <img class="shot" src="r13/edit.webp" alt="编辑“深夜对质”：顶上一条轻拖动条写“场景”、日常与关闭；大字标题与一句话直接当窗头；下面一条浅底横带放视角、锁着的默认落章、确定度与一排带色的剧情线胶囊；下面左栏拍列表、右栏第 1 拍的详情；页脚取消、保存">
+    <div class="wide-narrow">
+      <img class="shot" src="r13/plant.webp" alt="编辑“焚稿撤离”第 2 拍：埋下伏笔开着，伏笔条写待回收；页脚左边写有未保存的修改">
+      <img class="shot" src="r13/narrow.webp" alt="590 宽：属性带排成三行，下面是第 1 拍的详情，顶上有返回拍列表">
     </div>
   </div>
 </section>
 
-<section data-nbdev-question="r12-field" data-nbdev-type="single" data-nbdev-label="在主题里试白底细边的字段" data-nbdev-recommend="try-white">
-  <h2>字段改成 Gemini 那样的白底细边吗？</h2>
-  <p class="rec"><strong>推荐先试：现在的字段是一层 7% 的灰底、不画边，在暖色的窗面上像一排灰坑，这是“表单不好看”最大的一处。它是主题变量，一改全应用的输入框都跟着变，所以另开主题的 Task，挑几个页面并排比过再定。</strong></p>
+<section data-nbdev-question="r13-field" data-nbdev-type="single" data-nbdev-label="字段改成白底细边（改主题，全应用的输入框都变）" data-nbdev-recommend="white">
+  <h2>字段改成白底细边吗？</h2>
+  <p class="rec"><strong>推荐改：亮色下一排灰坑变成与纸面同色的字段加一条细边，接近自由设计；暗色下几乎不变（字段比面板亮一档）。改的是 nbook 主题的字段底色，全应用的输入框都跟着变，悬停时边加深。</strong></p>
   <div class="cands">
-    <div class="cand" data-nbdev-option="try-white" data-nbdev-label="在主题里试白底细边">
-      <h3>Gemini：白底、细边、悬停边加深</h3>
-      <img class="shot" src="r12/field-gemini.webp" alt="Gemini 的字段：白底、浅灰细边，标签 12 像素灰字">
+    <div class="cand" data-nbdev-option="white" data-nbdev-label="白底细边">
+      <h3>白底细边</h3>
+      <img class="shot" src="r13/field-after.webp" alt="编辑窗口右栏：描述、故事时间、参与者、设定变化的字段都是暖白底加细边">
     </div>
-    <div class="cand" data-nbdev-option="keep-gray" data-nbdev-label="保持灰底">
-      <h3>现在：7% 灰底、不画边</h3>
-      <img class="shot" src="r12/field-now.webp" alt="现在的字段：灰底无边框，标签 14 像素主文字色">
+    <div class="cand" data-nbdev-option="gray" data-nbdev-label="保持灰底">
+      <h3>现在：灰底</h3>
+      <img class="shot" src="r13/field-before.webp" alt="同一块：字段是一层灰底">
     </div>
   </div>
+  <img class="shot" src="r13/field-model.webp" alt="模型编辑对话框，左边灰底、右边白底细边" style="margin-top:16px">
 </section>
 
-<section data-nbdev-question="r12-lib" data-nbdev-type="multi" data-nbdev-label="这几条组件改动，选你同意改的" data-nbdev-recommend="input-inline,field-compact,toggle-chip,switch-label,dialog-footer,dialog-flush">
-  <h2>Gemini 这版用到、nb-ui 没有的，改哪几条？</h2>
-  <p class="rec"><strong>推荐前六条：头部、属性带和剧情线都要用；“窗口去掉内边距”只在上一题选了横带时才要。最后一条眼下只有一处想用，先不改。</strong></p>
+<section data-nbdev-question="r13-lib" data-nbdev-type="multi" data-nbdev-label="这两条组件改动，选你同意改的" data-nbdev-recommend="select-readonly,checkbox-sm">
+  <h2>这一轮做出来还差的两处组件，改吗？</h2>
+  <p class="rec"><strong>推荐都改：默认落章锁着时现在和能选的下拉长得一样；拖动条里的“日常”复选框比旁边的字大一档。</strong></p>
   <table>
     <tr><th>改动</th><th>现在</th></tr>
-    <tr data-nbdev-option="input-inline" data-nbdev-label="Input、Textarea 加“像文字”的外观"><td>Input、Textarea 加一种外观：平时像正文，悬停显淡底，聚焦才是输入框</td><td>只有不画框的 bare，没有悬停也没有聚焦框，标题没法“看着像标题、点了能改”</td></tr>
-    <tr data-nbdev-option="field-compact" data-nbdev-label="Field 加小号标签与标签在左"><td>Field 加小号标签（12 像素、次要色），以及标签在控件左边的一行摆法</td><td>标签固定 14 像素、主文字色、只能在上面，和值抢分量；属性带里“视角”这种左标签要自己拼</td></tr>
-    <tr data-nbdev-option="toggle-chip" data-nbdev-label="新组件：可多选、逐项带色的胶囊"><td>新组件：一排可多选的胶囊，每项带自己的颜色，没选是空心圆点，选了是淡色底</td><td>剧情线拿 Button 一个个拼，选中都画成同一个蓝，分类色只剩一个小方块</td></tr>
-    <tr data-nbdev-option="switch-label" data-nbdev-label="Switch 带文字"><td>Switch 能带文字（“暗拍”“埋下伏笔”）</td><td>Checkbox 能带，Switch 不能，每处自己写一层包裹和样式</td></tr>
-    <tr data-nbdev-option="dialog-footer" data-nbdev-label="窗口页脚能禁用确认按钮"><td>窗口自带的页脚能禁用“保存”；自己写页脚时也能拿到“按钮该不该铺满整行”</td><td>只能用 busy，它连关闭、改大小一起挡；自己写页脚就丢了窄宽时铺满整行</td></tr>
-    <tr data-nbdev-option="dialog-flush" data-nbdev-label="窗口去掉面板内边距"><td>FloatingWindow、ModalDialog 能去掉面板的内边距，横带、左栏能贴到窗边</td><td>内边距写死在面板上，正文里的东西碰不到窗边</td></tr>
-    <tr data-nbdev-option="button-xs" data-nbdev-label="Button 加 24 像素一档与强调色文字按钮"><td>Button 加 24 像素的 xs 档，以及“+ 关联未回收伏笔”那种强调色文字按钮</td><td>最小 28 像素；文字按钮只有灰色的 ghost</td></tr>
+    <tr data-nbdev-option="select-readonly" data-nbdev-label="Select 只读时有锁定的样子"><td>Select 只读时有锁定的样子：虚线边、底色下沉一点、不画下拉箭头</td><td>只读与能选的长得一样，只多一把锁，箭头还在</td></tr>
+    <tr data-nbdev-option="checkbox-sm" data-nbdev-label="Checkbox 加小号"><td>Checkbox 加小号：15 像素的方框、12 像素的字</td><td>只有 18 像素一档，放在 30 像素的拖动条里显大</td></tr>
   </table>
 </section>
 
@@ -104,23 +80,27 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <h2>直接修，不用答</h2>
   <table>
     <tr><th>哪里</th><th>改成</th></tr>
-    <tr><td>分段选择（确定度）sm 整体高 32、xs 高 30，比同档的下拉、按钮高 2 到 4 像素（实测）</td><td>和同档控件同高（nb-ui）</td></tr>
-    <tr><td>默认落章锁着时画成禁用的灰框</td><td>只读的下拉加锁图标</td></tr>
-    <tr><td>确定度的分段是蓝色实块</td><td>分段选择的浮起外观</td></tr>
-    <tr><td>页脚的“取消”是灰字</td><td>次要按钮</td></tr>
-    <tr><td>伏笔“待回收”、拍行上的状态是自己画的标记</td><td>Badge 的淡色加圆点</td></tr>
+    <tr><td>像正文的标题框，右边比下面的控件短 9 像素</td><td>两侧伸出一样宽（nb-ui，w00063 t21）</td></tr>
+    <tr><td>标题空着、正在输入时，红边被聚焦的蓝边盖住</td><td>聚焦时也是红边</td></tr>
+    <tr><td>窗口被窄屏压到 366 宽，页脚两个按钮还靠右</td><td>按量到的宽度判断，窄了就铺满一行</td></tr>
+    <tr><td>没有标题栏时，正文给角上关闭按钮让的位置还按旧的 26 像素算</td><td>跟控件的高度走</td></tr>
+    <tr><td>页脚的字比正文的左边线偏左 8 像素</td><td>窗口开放一个留白变量，下一轮正文与页脚对齐</td></tr>
+    <tr><td>“暗拍”“埋下伏笔”开关的文字比旁边的小标签大一号</td><td>文字跟开关的尺寸走</td></tr>
+    <tr><td>剧情线胶囊放进字段里，读屏名字要自己写</td><td>自动取字段的标签</td></tr>
   </table>
 </section>
 
 <section>
-  <h2>组件复盘：上一轮选的已经改了</h2>
+  <h2>组件复盘：第 12 轮选的都改了</h2>
   <table>
-    <tr><th>原型碰到的</th><th>改了什么</th></tr>
-    <tr><td>1080 宽的窗口还得另传尺寸档，不然页脚两个按钮各占半行</td><td>窗口按实际宽度决定页脚铺满还是靠右（w00063 t08）</td></tr>
-    <tr><td>标签行右边放不了操作</td><td>Field 的标签行能放一个操作（t09）</td></tr>
-    <tr><td>描述的字号固定 14，旁边参与者是 sm</td><td>Textarea 加 sm、md 两档（t10）</td></tr>
-    <tr><td>图标按钮和同档按钮不一样高；窄处只剩加号的“新建”没有主色</td><td>IconButton 跟控件高度走、加主色变体（t11）</td></tr>
-    <tr><td>减少动效时侧栏收起不发过渡结束</td><td>不过渡时也发一次（w00026 t70）</td></tr>
+    <tr><th>自由设计里用到的</th><th>nb-ui 现在有的</th></tr>
+    <tr><td>标题与一句话平时像正文，点了才是输入框</td><td>Input、Textarea 的 inline 外观（w00063 t14）</td></tr>
+    <tr><td>12 像素的次要色标签，标签在左对齐成一列</td><td>Field 的小号标签与标签在左（t15）</td></tr>
+    <tr><td>属性带贴满窗宽</td><td>窗口的 flush；只禁用“保存”的 confirmDisabled（t13）</td></tr>
+    <tr><td>剧情线一排带色的多选胶囊</td><td>ToggleGroup 的胶囊外观，每项带颜色（t16，没有另建组件）</td></tr>
+    <tr><td>“暗拍”“埋下伏笔”带文字的开关</td><td>Switch 带文字（t17）</td></tr>
+    <tr><td>“+ 关联未回收伏笔”强调色的小文字按钮</td><td>Button 的 xs 档与 accent（t18）</td></tr>
+    <tr><td>顶栏控件同档同高</td><td>IconButton 跟控件高度走、加主色（t11）；SegmentedControl 同档同高（t12）</td></tr>
   </table>
 </section>
 
@@ -163,6 +143,7 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <li>侧栏与拍的拖动按第 9 轮；顶栏要重排，侧栏开关放最右上角；拍的表单不好看，编辑场景窗口放宽、做成横屏（12-09）</li>
     <li>顶栏按第 10 轮的三组，侧栏开关在最右上角；编辑场景窗口横屏两栏的结构可以，字段要改：一句话做成一行、描述太小且要能调高、参与者的图标收进输入框；组件没设计好、用着不顺手的随时改库，每轮 UI 稿做完都复盘一遍组件（12-09）</li>
     <li>编辑窗口的字段按第 11 轮；IconButton 两条、窗口页脚、Splitter 过渡结束、Field 标签行放操作、Textarea 两档都改；编辑窗口的头部不好看，另请 Gemini 不用组件库自由设计一版，反过来找组件的不足（12-09）</li>
+    <li>编辑窗口照第 12 轮的自由设计改：标题就是窗头、属性放进铺底贴满窗宽的横带（页脚不铺底）；字段白底细边在主题里试；七条组件改动都要；自由设计这个做法并进 design-review（12-09）</li>
   </ol>
 </section>
 </main>

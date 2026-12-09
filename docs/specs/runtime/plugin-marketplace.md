@@ -132,10 +132,10 @@ owners:
     - 市场源一节：每个源一行，有名字、地址、状态、插件数与“刷新”；第三方源有“移除”，官方源有“停用/启用”；还有“添加市场…”。
     - 浏览：搜索框加结果列表，范围是全部市场，或选中的一个。每项写显示名与 id、发布者、市场（第三方带标记）、说明、最新兼容版本与贡献摘要，按钮是“安装”“已安装”或“可更新到 <版本>”；只有不兼容版本的写“要求更新的 NeuroBook”，不给安装按钮。
 16. **命令行。** `plugin market list`、`plugin market add <地址或 o/r> [--yes]`、`plugin market remove <key>`、`plugin market refresh [key]`、`plugin market enable official`、`plugin market disable official`、`plugin search <词> [--limit N]`。命令格式见 [`runtime.cli`](cli.md)。
-17. **外部链接：添加市场。（planned）** `nbook://market/add?url=<地址>`。格式与拒收规则同 [`runtime.plugin-sources`](plugin-sources.md) 输出 22（长度、字符、片段、参数恰好一个），参数名是 `url`；地址必须是 https、不带用户名或口令，并通过那里输出 4 对来自应答的地址的检查，所以指向回环与私网地址的 http、GitHub 简写 `o/r` 都拒收，只能手动添加。收到合格的链接后：
-    - 打开设置窗口的插件分区，左栏选中“市场”，打开“添加市场”对话框，地址预填；框里多一行同样的来自外部链接的提示（`data-plugin-market-add-link`）；第三方警告照常显示（输出 2）；焦点在“取消”上；
+17. **外部链接：添加市场。（planned）** `nbook://market/add?url=<地址>`。格式与拒收规则同 [`runtime.plugin-sources`](plugin-sources.md) 输出 22（长度、字符、片段、参数恰好一个），参数名是 `url`；地址必须是 https、不带用户名或口令，并通过那里输出 4 对来自应答的地址的检查，所以指向回环与私网地址的 http、GitHub 简写 `o/r` 都拒收，只能手动添加；主机含非 ASCII（同形字、全角字母、国际化域名）的拒收；收下的地址按浏览器 `URL` 解析后的形式预填。收到合格的链接后：
+    - 打开设置窗口的插件分区，左栏选中“市场”，打开“添加市场”对话框，地址预填；框里多一行同样的来自外部链接的提示（`data-plugin-market-add-link`），位置、寿命与关闭时清空输入同 plugin-sources 输出 23；第三方警告照常显示（输出 2）；焦点在“取消”上；
     - 用户点“添加”之前不联网、不写市场源，之后同输出 2；
-    - 拒收、忙时与拿不到命令服务的处理同 plugin-sources 输出 24；市场正在刷新或写入、或添加对话框开着且里面已有输入时算忙。
+    - 拒收、忙时与拿不到命令服务的处理同 plugin-sources 输出 24；市场正在刷新或写入、添加对话框开着且里面已有输入、或移除确认框开着时算忙。
 
 ## 状态与转换
 

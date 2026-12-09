@@ -42,6 +42,8 @@
 
 `header` 插槽只替换标题文字，仍包在对话框标题里作为可访问名称；可以把身份与上下文拼进同一个标题（例如 `设置 · 全局设定`），身份部分用 `--text-main`，分隔符与上下文降为 `--text-muted`。外框只给一层：正文默认带内边距，宿主传 `bodyClass` 接管后自己决定内部分栏，不在里面再套一层带描边的卡片。内边距也只有一层：内容自带页面节律（例如导航轨与内容列各有自己的 `--space-*` 边距）时，宿主传 `bodyClass`（例如 `!p-0`）把正文这一层交出去；两层叠起来内容会被挤在中间。
 
+`flush` 连面板的留白也交出去：正文贴满面板的宽，从标题栏下沿（没有标题栏时是面板顶边）一直到页脚上沿（没有页脚时是面板底边）。标题栏与页脚自己带上原来的留白，位置与不 `flush` 时相同。用于编辑器型的窗口：正文里有贴满窗宽、铺了底色的属性带，或贴边的左栏（[设计语言](../../../docs/design-language.md)“对话框不是三段式盒子”里的例外）；各分区自己留内边距，贴边控件的焦点光环也由分区的内边距容纳。分区的左右留白比 `--panel-p` 宽时（例如给 `inline` 输入框借出的那一截让位），在面板上写 `--nb-dialog-pad-inline`，标题栏与页脚的左右留白跟着它，页脚的字与正文同一条左边线。
+
 ## 交互
 
 - **初始焦点**：给了 `initialFocus`（选择器）时在面板里找它，找不到就聚焦面板；没给时是第一个可聚焦元素，没有时聚焦面板。关闭后焦点还给打开前的元素。
@@ -50,7 +52,7 @@
 - **关闭**：遮罩、取消按钮、关闭按钮与 Escape 一律先发 `request-close(reason)`；`closeOnRequest` 为真（缺省）时随即发 `update:open(false)`。打开态是受控的：组件只发事件、自己不翻转，宿主不接 `update:open` 时对话框保持打开。宿主要拦（脏表单、守卫、用取消按钮退回上一步）时传 `:close-on-request="false"`，在 `request-close` 里自己决定。行为不随宿主挂了哪些监听变化。默认页脚的确认按钮只发 `confirm`，关不关由宿主决定（与 `AlertDialog` 不同：它的按钮自己关闭）。关闭完成、内容卸载并释放焦点之后发 `closed`。`busy` 时这些动作都不生效，默认页脚按钮与关闭按钮禁用。
 - **有没保存的改动**（`dirty`）：为真时，关闭请求（Escape、关闭按钮、取消、点遮罩）照旧先发 `request-close(reason)`，然后不关，弹出一层“放弃没保存的修改？”的确认（叠在本框之上的模态）。选“放弃”才发 `update:open(false)`；选“继续编辑”或在确认里按 Escape，确认收起，焦点回到问之前在框里的元素。`closeOnRequest` 为 `false` 时由宿主决定，不弹确认。宿主直接把 `open` 改成 `false` 时立刻关闭、不问。框里有输入控件、调用方却没传 `dirty` 时，开发构建在控制台提醒一次；确实不需要时显式传 `:dirty="false"`。
 - **从触发点展开**：用户点按钮、菜单项，或在它们上面按 Enter、空格打开时，面从触发点长出来、关闭时收回去。起点的中心差不多就在触发点上（“面中心指向触发点”这段距离的 85%），起始缩放 0.3；入场用 `--motion-dialog` 与 `--ease-layout`，退场用 `--motion-dialog-leave` 与 `--ease-dialog-leave`：收回是先慢后快，起步看得出它在往回走。触发点取 `open` 变 true 那一刻：600ms 内的最近一次按下的坐标；否则焦点所在的按钮、链接或菜单项的中心；都没有（全局快捷键、命令面板、程序打开、恢复）就没有来处，原地缩放淡入。系统要求减少动态效果时没有位移与缩放。`AlertDialog` 建在本组件上，同样接入。取点与算法在 `dialog-origin.ts`，动画在 [`DialogSurface`](DialogSurface.md)。
-- **默认页脚**：确认按钮只在给了 `confirmLabel` 时出现（写明这一步做什么，例如“存储”“删除”；没有缺省的“确认”）；`confirmLabel`、`showCancel`、`footer` 插槽都没给时不画页脚。正文里自己放了按钮时传 `showFooter=false`，或把按钮放进 `footer` 插槽。窄的框默认按钮等宽填满一行，宽的靠右排列，左边留一条状态行：没给宽度时看档位（`sm`、`default` 窄，`md` 起宽）；给了数字或 `Npx` 宽度时看宽度，不超过 420px（`default` 档的宽）算窄，档位不再起作用。自定义 `footer` 插槽时组件只提供 `confirm`、`cancel` 回调。
+- **默认页脚**：确认按钮只在给了 `confirmLabel` 时出现（写明这一步做什么，例如“存储”“删除”；没有缺省的“确认”）；`confirmLabel`、`showCancel`、`footer` 插槽都没给时不画页脚。正文里自己放了按钮时传 `showFooter=false`，或把按钮放进 `footer` 插槽。窄的框默认按钮等宽填满一行，宽的靠右排列，左边留一条状态行：没给宽度时看档位（`sm`、`default` 窄，`md` 起宽）；外框量到宽度后看量到的宽度（给了 1080 却被窄视口压到 366 的窗口也算窄）；还没量到时看给的数字或 `Npx` 宽度；不超过 420px（`default` 档的宽）算窄，有了宽度档位不再起作用。`confirmDisabled` 只禁用确认按钮（例如必填项还空着），关闭、取消与窗口的缩放照常；`busy` 则三样一起挡。自定义 `footer` 插槽时组件提供 `confirm`、`cancel` 回调与 `fillsRow`（按上面的判据，按钮该不该等宽填满一行）。
 - **状态行**：按钮靠右排列时，按钮左边一直留着一行状态（空着也在）。平时显示 `status` 插槽里的中性状态（例如“已选 …”，淡色），`status` 非空时换成这条错误（危险色，带图标），按钮与正文都不动；一行放不下时截断，悬停看全文；读屏以礼貌方式播报。表单提交之后才知道的错误写在这里（[UI 开发规范](../../../docs/ui-development-spec.md) 的“表单与无障碍”第 8 条）。按钮平分整行的 `sm`、`default` 没有状态行。
 - **可访问性**：面板是 `role="dialog"`，锁整页的模态带 `aria-modal="true"`（宿主声明 `contained` 时不带）；标题（或 `header` 插槽）经 `aria-labelledby` 作可访问名称，没有标题时用视觉隐藏的“对话框”。`description` 插槽画在正文最前面（次要文字色），是面板的可访问描述（`aria-describedby`），读屏在打开时连同标题一起读；不给时面板不带 `aria-describedby`。关闭按钮有可访问名称 `closeLabel`。
 
@@ -105,6 +107,10 @@ interface ModalDialogProps {
     busy?: boolean;
     /** 页脚左侧状态行的错误原因；默认空字符串；非空时替下 status 插槽；只在宽的框里有（见“默认页脚”） */
     status?: string;
+    /** 只禁用默认页脚的确认按钮，关闭与取消照常；默认 false */
+    confirmDisabled?: boolean;
+    /** 面板不留白，正文贴满面板的宽（见“布局”）；默认 false */
+    flush?: boolean;
     /** 正文附加 class；默认空字符串 */
     bodyClass?: string;
     /** 标题区附加 class；默认空字符串 */
@@ -143,8 +149,8 @@ interface ModalDialogSlots {
     description?: () => any;
     /** 状态行平时的中性状态（status 为空时显示）；只在宽的框里有（见“默认页脚”） */
     status?: () => any;
-    /** 替换默认页脚按钮；接收确认与取消回调 */
-    footer?: (props: {confirm: () => void; cancel: () => void}) => any;
+    /** 替换默认页脚按钮；接收确认与取消回调，以及按钮该不该等宽填满一行 */
+    footer?: (props: {confirm: () => void; cancel: () => void; fillsRow: boolean}) => any;
 }
 ```
 

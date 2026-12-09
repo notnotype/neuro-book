@@ -4,6 +4,8 @@ import {
     ToggleGroupRoot,
 } from "reka-ui";
 import type {AcceptableValue} from "reka-ui";
+
+import {useFieldContext} from "../form/field-context";
 import type {ControlSize} from "../shared-types";
 
 export interface ToggleGroupOption {
@@ -41,6 +43,9 @@ const props = withDefaults(defineProps<{
     options: () => [],
     variant: "segmented",
 });
+
+// 放在 Field 的组形态里时，组的名字是字段标签、说明经 aria-describedby 关联（同 RadioGroup、CheckboxGroup）。
+const field = useFieldContext();
 
 const emit = defineEmits<{
     (e: "update:modelValue", value: string[]): void;
@@ -89,6 +94,8 @@ function sizeClass(): string {
         type="multiple"
         :disabled="props.disabled"
         :orientation="props.orientation"
+        :aria-labelledby="field?.labelId.value"
+        :aria-describedby="field?.ariaDescribedby.value"
         :class="rootClass()"
         @update:model-value="onUpdate"
     >

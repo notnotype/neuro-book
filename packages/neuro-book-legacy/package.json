@@ -199,7 +199,6 @@
     "vitepress": "^2.0.0-alpha.17",
     "vitest": "^4.1.2",
     "vue-tsc": "^3.3.7",
-    "llmlint-dev": "workspace:*",
     "@notnotype/neuro-book-test-support": "workspace:*"
   },
   "private": true

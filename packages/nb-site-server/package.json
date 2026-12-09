@@ -16,7 +16,7 @@
     },
     "scripts": {
         "test": "bun test",
-        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo",
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo",
         "build:image": "bun image/build.ts",
         "build:previous": "bun image/build-previous.ts",
         "smoke:image": "bun image/smoke.ts"

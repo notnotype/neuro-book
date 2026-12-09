@@ -87,6 +87,9 @@ updated: 2026-12-08
 - Agent 搜索市场与提议安装、单个 Skill 上架（t04 计划第 6 节）。
 - git 来源两条行为没有测试：没有凭据时 `git-failed`、不弹窗；不拉子模块（`--no-recurse-submodules`）。代码与 plugin-sources 输出 8 都有，`git.test.ts` 没有用例；可用 `file://` 子仓库与本机返回 401 的 http 服务经镜像构造。
 - 真实 GitHub 仓库与真实镜像的手动安装（plugin-sources 的 Smoke）等 t05 S4 发公开示例的 Release 后做。
+- t06 的 Windows 链接修正（0aa2faa0b，读进程命令行）只在 pc-notype 上用同版本 Bun 复刻了 Worker 结构，没有重新打包装机验；下一次在 Windows 上装新版时顺手点一次 `nbook://install?source=…`（冷启动与应用开着各一次），并补验 t06 清单没验的第 4 到 8、15 项。
+- Edge 点 `nbook://` 时的确认框写“要打开 launcher.exe”，不是 NeuroBook；可在注册表项里加应用的显示名（`FriendlyAppName` 一类），要不要做以后定。
+- Hutch 0.31.0 在 pc-notype 上取 GitHub（直连、经系统代理、经干净的 CONNECT 中继）都报 `HttpConnectionClosing`，curl 能取；本机构建要先把 Electrobun 核心包放进 Hutch 缓存（t06 `evidences/windows-acceptance.txt` 第 10 项）。GitHub 上的发布流水线不受影响；要不要报上游以后定。
 - 市场撤销封禁并刷新后，到重启之前左栏与详情仍标“被封禁”（与 plugin-marketplace 输出 10“下一次启动就恢复”一致），界面上没有“重启后恢复”的提示；t04 e2e 发现，要不要加以后定。
 
 ## 前置

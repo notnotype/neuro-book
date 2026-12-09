@@ -12,7 +12,7 @@ import {DialogTitle} from "reka-ui";
 
 import Button from "../controls/Button.vue";
 import IconButton from "../controls/IconButton.vue";
-import {footerFillsRow} from "./dialog-frame";
+import {DIALOG_FLUSH_FOOTER_STYLE, DIALOG_FLUSH_HEADER_STYLE, footerFillsRow} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
 
 const props = defineProps<{
@@ -32,6 +32,10 @@ const props = defineProps<{
     /** 默认页脚的确认按钮写什么；不给就没有确认按钮（缺省不画一颗叫“确认”的按钮，见 ui-development-spec 第 8 节）。 */
     confirmText?: string;
     busy: boolean;
+    /** 只禁用默认页脚的确认按钮（例如必填项还空着）；关闭、取消与缩放照常。 */
+    confirmDisabled?: boolean;
+    /** 面板不留白，正文贴满面板的宽（dialog-frame.ts 的 flush）；宿主同时把面板上的留白换成零。 */
+    flush?: boolean;
     status: string;
     headerClass?: string;
     bodyClass?: string;
@@ -50,7 +54,9 @@ const panel = ref<HTMLElement | null>(null);
 const body = ref<HTMLElement | null>(null);
 defineExpose({panel});
 
-const fillsRow = (): boolean => footerFillsRow(props.size, props.widthPx ?? null);
+/** 外框量到的宽度（含边框）；宿主给的宽度会被容器夹窄，页脚按实际的宽排（dialog-frame.ts 的 footerFillsRow）。 */
+const measuredWidth = ref<number | null>(null);
+const fillsRow = (): boolean => footerFillsRow(props.size, measuredWidth.value ?? props.widthPx ?? null);
 const slots = useSlots();
 /** 页脚里有东西才画：宿主的页脚插槽、取消按钮或有名字的确认按钮，三样都没有时不留一条空页脚。 */
 const hasFooter = computed(() => props.showFooter && (slots.footer !== undefined || props.showCancel || props.confirmText !== undefined));
@@ -59,7 +65,10 @@ const hasFooter = computed(() => props.showFooter && (slots.footer !== undefined
  * 正文是滚动容器，会裁掉贴边控件的外扩光环（焦点环、色块的选中环）。四边留一圈给光环，再用等量负外边距抵掉，
  * 内容的位置不变；这一圈藏在面板的留白里（面板四边的留白都比它宽）。
  */
-const bodyStyle = {fontSize: "var(--text-sm)", padding: "var(--space-3)", margin: "calc(var(--space-3) * -1)"};
+const BODY_STYLE = {fontSize: "var(--text-sm)", padding: "var(--space-3)", margin: "calc(var(--space-3) * -1)"};
+// flush 时正文贴着面板的边，外面没有留白可借：不留这一圈，贴边控件的光环由宿主在自己的分区里留内边距。
+const FLUSH_BODY_STYLE = {fontSize: "var(--text-sm)"};
+const bodyStyle = computed(() => (props.flush === true ? FLUSH_BODY_STYLE : BODY_STYLE));
 
 /*
  * 头尾的分隔线只在正文**真的滚动得起来**的时候才画（设计语言坑 #32）。常驻两条通栏细线会把对话框切成三段；
@@ -77,16 +86,23 @@ function syncBodyScroll(): void {
     scrollableBelow.value = element.scrollTop + element.clientHeight < element.scrollHeight - 1;
 }
 
-// 面板高度会随内容变（异步加载的内容最典型），正文自己的滚动事件那时还没发生过：尺寸变了也重算一次。
+// 面板高度会随内容变（异步加载的内容最典型），正文自己的滚动事件那时还没发生过：尺寸变了也重算一次。宽度也在这里量。
+function syncPanelSize(): void {
+    syncBodyScroll();
+    const width = panel.value?.offsetWidth ?? 0;
+    measuredWidth.value = width > 0 ? width : null;
+}
+
 watch(panel, (element) => {
     panelResizeObserver?.disconnect();
     panelResizeObserver = null;
     scrolledFromTop.value = false;
     scrollableBelow.value = false;
+    measuredWidth.value = null;
     if (element === null) return;
-    syncBodyScroll();
+    syncPanelSize();
     if (typeof ResizeObserver !== "undefined") {
-        panelResizeObserver = new ResizeObserver(syncBodyScroll);
+        panelResizeObserver = new ResizeObserver(syncPanelSize);
         panelResizeObserver.observe(element);
     }
 });
@@ -106,7 +122,7 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
             v-if="props.showHeader"
             class="nb-dialog__header flex items-center justify-between gap-3"
             :class="props.headerClass"
-            :style="{boxShadow: scrolledFromTop ? '0 1px 0 var(--divider)' : 'none'}"
+            :style="{...(props.flush === true ? DIALOG_FLUSH_HEADER_STYLE : {}), boxShadow: scrolledFromTop ? '0 1px 0 var(--divider)' : 'none'}"
             :data-dialog-drag="props.window ? '' : undefined"
         >
             <div class="min-w-0 flex-1" :class="props.window ? 'cursor-move' : ''">
@@ -149,7 +165,7 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
             v-if="hasFooter"
             class="nb-ui-dialog-footer"
             :class="fillsRow() ? '' : 'justify-end'"
-            :style="{boxShadow: scrollableBelow ? '0 -1px 0 var(--divider)' : 'none'}"
+            :style="{...(props.flush === true ? DIALOG_FLUSH_FOOTER_STYLE : {}), boxShadow: scrollableBelow ? '0 -1px 0 var(--divider)' : 'none'}"
         >
             <!-- 状态行一直占着按钮左边的位置（空着也在）：平时是 status 插槽的中性状态，出错时换成错误，按钮不动。出错时是服务端给的原文，
                  要能复制，所以可选（宿主可能在根上默认不可选，ui-development-spec 的“文字能否选中”）；标题是框架，不可选。 -->
@@ -169,9 +185,9 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
                 </template>
                 <span v-else class="truncate"><slot name="status" /></span>
             </p>
-            <slot name="footer" :confirm="() => emit('confirm')" :cancel="() => emit('request-close', 'cancel')">
+            <slot name="footer" :confirm="() => emit('confirm')" :cancel="() => emit('request-close', 'cancel')" :fills-row="fillsRow()">
                 <Button v-if="props.showCancel" variant="secondary" :class="fillsRow() ? 'flex-1' : ''" :disabled="props.busy" @click="emit('request-close', 'cancel')">{{ props.cancelText }}</Button>
-                <Button v-if="props.confirmText !== undefined" variant="primary" :class="fillsRow() ? 'flex-1' : ''" :disabled="props.busy" @click="emit('confirm')">{{ props.confirmText }}</Button>
+                <Button v-if="props.confirmText !== undefined" variant="primary" :class="fillsRow() ? 'flex-1' : ''" :disabled="props.busy || props.confirmDisabled === true" @click="emit('confirm')">{{ props.confirmText }}</Button>
             </slot>
         </footer>
         <slot name="edges" />
@@ -194,10 +210,11 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
 
 /*
  * 有标题栏时关闭按钮在面板的内边距里；没有标题栏时退到角上，离两条边各一档，不贴圆角。它浮在正文之上，
- * `--nb-dialog-close-room` 是它从面板右边、上边算起要占的见方（离边一档、按钮 26px、再隔一档），正文按它让位。
+ * `--nb-dialog-close-room` 是它从面板右边、上边算起要占的见方（离边一档、按钮的边长、再隔一档），正文按它让位。
+ * 按钮是 `IconButton` 的 sm，边长取 `--control-h-sm`。
  */
 .nb-dialog {
-    --nb-dialog-close-room: calc(var(--space-4) * 2 + 26px);
+    --nb-dialog-close-room: calc(var(--space-4) * 2 + var(--control-h-sm));
 }
 
 .nb-dialog__corner-close {

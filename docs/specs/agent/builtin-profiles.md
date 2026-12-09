@@ -69,6 +69,7 @@ Profile 声明（[`contributions.md`](contributions.md) 的 `agent.profiles`）�
 18. 代码执行：主创与临时帮手的可选工具多一个 `nbook.agent.eval`（[`eval.md`](eval.md)），同 `shell`；提示词里 eval 的说明只在生效工具集里有它时渲染。可选工具缺省带上、可以在 Profile 页去掉（[`contributions.md`](contributions.md) 输出 4），所以主创缺省有 eval（开发者 2026-12-02 定：Agent 改设定以 eval 的对象 `canon` 为主，[`canon.agent-tools`](../canon/agent-tools.md)）。
 19. 回复里的文件写成链接：主创的提示词（资源地址一节）要求回复里提到文件时写成 `[名字](地址)`，地址同工具里用的，作者点了在编辑器里打开（单数地址按消息所属的会话改写，[`conversation.md`](conversation.md) 输出 58）。临时帮手要求写工具结果里的完整地址（`sessions://<会话 id>/home/…`）：单数地址只在它自己的会话里成立，派它的 Agent 原样转给作者时仍指同一个文件。两个 Profile 随之升版本。这条靠模型照做，显示上不兜底：模型写成行内代码或裸地址时点不了（开发者 2026-11-29 定）。
 20. 规则文件扩展按需交出：`nbook.agent.rules` 除了内嵌在主创里的那一份，也作为按需扩展（`install: "on-request"`，[`contributions.md`](contributions.md) 输出 26）交出，别的 Profile 在 `referencedExtensions` 里按这个 id 引用，它的会话就按输出 4、5 读规则文件（没有打开书时只有用户的）。主创不变：它的会话仍装内嵌的那一份，引用按需那一份的会话里也只有一份，同一个会话里不会两份并存、不得 `duplicate-extension-id`；主创的装配清单与 Profile 哈希因此不变，已有的主创会话打开时不多写 `profileChanged`。
+21. （planned）主创的 `optional` 里有 `nbook.feedback` 的 `feedback_draft`（[`feedback.messages`](../feedback/messages.md)）；bot 的星璃岗位用同一份工具表（[`bots/bots.md`](../bots/bots.md) 输出 3），随之有它；临时帮手没有。`report_issue` 是 `defaultForAll`，主创与星璃岗位因此都有；临时帮手声明了 `defaultTools: false`，在它的 `optional` 里显式列出 `report_issue`（[`feedback.issue-reports`](../feedback/issue-reports.md)）。
 
 ## 状态与转换
 

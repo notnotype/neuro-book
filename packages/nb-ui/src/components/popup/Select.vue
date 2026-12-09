@@ -115,8 +115,9 @@ const triggerClass = computed(() => cn(
     "group/select-trigger nb-ui-control flex w-full items-center justify-between gap-1.5 rounded-[var(--radius-control)] border bg-[var(--control-surface)] text-[var(--text-main)] outline-none disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer select-none font-medium",
     controlSizeClass.value,
     isInvalid.value ? "nb-ui-control-invalid" : "",
-    // 只读不画成可点：光标与悬停都不变。
-    props.readonly ? "!cursor-default" : "",
+    // 只读是锁着的样子：虚线边、底色比字段下沉一点、字退一档、不画下拉箭头（箭头只隐藏、仍占位，切换只读时宽度不变）；
+    // 光标与悬停都不变。仍可聚焦（docs/specs/ui/forms.md 输出 28）。
+    props.readonly ? "!cursor-default border-dashed bg-[color-mix(in_srgb,var(--text-main)_5%,var(--control-surface))] text-[var(--text-secondary)]" : "",
     attrs.class as string | undefined,
 ));
 const popperSide = computed(() => {
@@ -216,7 +217,7 @@ function handleCloseAutoFocus(event: Event): void {
             <!-- 打开态 `data-state` 在触发器上，箭头按触发器的命名 group 转，不受外层同样带 data-state 的元素影响。 -->
             <span
                 class="i-lucide-chevron-down shrink-0 text-[var(--text-muted)] transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] group-data-[state=open]/select-trigger:rotate-180"
-                :class="isSmall ? 'h-3.5 w-3.5' : 'h-4 w-4'"
+                :class="[isSmall ? 'h-3.5 w-3.5' : 'h-4 w-4', props.readonly ? 'invisible' : '']"
                 aria-hidden="true"
             ></span>
         </SelectTrigger>

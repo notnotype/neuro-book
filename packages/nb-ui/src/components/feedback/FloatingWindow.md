@@ -76,6 +76,10 @@ interface FloatingWindowProps {
     busy?: boolean;
     /** 页脚左侧状态行的错误原因；只在宽的窗口里有（判据见 ModalDialog 的“默认页脚”） */
     status?: string;
+    /** 只禁用默认页脚的确认按钮，关闭、取消与缩放照常；默认 false */
+    confirmDisabled?: boolean;
+    /** 面板不留白，正文贴满面板的宽（见 ModalDialog 的“布局”）；默认 false */
+    flush?: boolean;
     bodyClass?: string;
     headerClass?: string;
     cancelLabel?: string;

@@ -264,9 +264,9 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 本机统计 | [`stats/local.md`](stats/local.md) | 指标的声明与记数服务（耗时分布与里程碑待实现）、归日、字数与模型用量与错误码的来源、仪表盘与清除、从不联网 |
 | 遥测：应用一侧 | [`telemetry/client.md`](telemetry/client.md) | 告知与再次告知、三个开关的层次、每天至多一份与重试、心跳、立即事件、查看将要发送的内容、清单变更、只有发行构建发 |
 | 遥测：上报协议与收集清单 | [`telemetry/protocol.md`](telemetry/protocol.md) | 每日上报、在线心跳、立即事件的字段与取值，重发去重，清单按档的版本 |
-| 反馈：收件协议（问卷） | [`feedback/protocol.md`](feedback/protocol.md) | 取问卷与交答卷两个地址、问卷与题型的格式、邀请条件、重发去重、问卷结束与收满 |
+| 反馈：收件协议 | [`feedback/protocol.md`](feedback/protocol.md) | 取问卷与交答卷两个地址、问卷与题型的格式、邀请条件、重发去重、问卷结束与收满；报告与反馈两个地址（planned） |
 | 反馈：应用里的问卷 | [`feedback/surveys.md`](feedback/surveys.md) | 自动与手动取清单、本机判断邀请谁、邀请的频率、作答与看将要发送的内容、确认即定下、重发与只交一次 |
-| 官方站：反馈模块（问卷） | [`site/feedback.md`](site/feedback.md) | 出题、发布与关闭、汇总与逐份答卷、答卷在问卷结束后留 180 天、份数上限、不留来源地址 |
+| 官方站：反馈模块 | [`site/feedback.md`](site/feedback.md) | 出题、发布与关闭、汇总与逐份答卷、答卷在问卷结束后留 180 天、份数上限、不留来源地址；报告与反馈的收件、上限、不自动删除与后台两页（planned） |
 | 官方站：小说站（发布、导入与阅读） | [`site/novels.md`](site/novels.md) | OIDC BFF 登录与派生撤权复核、作品与封面管理、目录版本重排、草稿乐观并发与不可变修订回滚、`unlisted` 票据兑换、两步 `.txt`/`.md` 导入、方言发布净化、轻量 SEO/OG 与管理员下架审计 |
 | 官方站：小说站评论与段评迁移 | [`site/novels-comments.md`](site/novels-comments.md) | 作品/章节/段落三类统一评论、两层扁平回复、发段评绑定修订、三态独立软删除与脱敏占位计数、改稿高置信迁移与歧义脱离兜底、回滚按原文本哈希重锚 |
 
@@ -298,6 +298,8 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 图像配方 | [`images/recipes.md`](images/recipes.md) | 配方、预设、片段、风格组合四种文件；节与角色框；预设的引用加差异、更新与换预设；本书默认；我的预设库与官方预设；展开、内容快照与恢复；id 索引与重复 id |
 | 剧情：作者界面（剧情侧） | [`plot/author-ui.md`](plot/author-ui.md) | 侧栏“剧情”、谁知道什么、伏笔账本、目标表，人物与秘密条目页的知道什么、目标与态度、经历、谁知道；按窗口在看的线读（第二批第一期）。待晋升 |
 | 日程与周期任务 | [`bots/schedule.md`](bots/schedule.md) | `nbook.schedule`：条目与 cron（croner，夏令时规则）、三种排法与确认、到点发宿主消息、快照与幂等、目标忙时跳过、守卫停着不发、发送失败、错过与补发、日程抽屉 |
+| 反馈：用户的反馈与 Agent 代写的草稿 | [`feedback/messages.md`](feedback/messages.md) | 帮助菜单的“发送反馈…”、反馈窗口、草稿的归属与版本、工具 `feedback_draft` 与卡片、确认即定下、不过期的重发与取消发送 |
+| 反馈：Agent 报告遇到的问题 | [`feedback/issue-reports.md`](feedback/issue-reports.md) | 工具 `report_issue`、会话限额、只做一次的脱敏、本机记录、前提同问卷、询问一次与再问、自动上传与 7 天过期、常驻通知的先后 |
 
 ## 旧应用的规范与 Reference（只作参照）
 

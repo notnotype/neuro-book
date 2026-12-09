@@ -1896,6 +1896,18 @@ describe("nb-ui dialog anatomy", () => {
         wrapper.unmount();
     });
 
+    it("ToggleGroup 放在 Field 的组形态里：组的名字是字段标签，说明经 aria-describedby 关联", () => {
+        const wrapper = mount(Field, {
+            attachTo: document.body,
+            props: {label: "剧情线", description: "可多选", group: true},
+            slots: {default: () => h(ToggleGroup, {variant: "chips", modelValue: [], options: [{value: "a", label: "做个好哥哥"}]})},
+        });
+        const group = wrapper.get("[role='group']");
+        expect(document.getElementById(group.attributes("aria-labelledby") ?? "")?.textContent?.trim()).toBe("剧情线");
+        expect(document.getElementById(group.attributes("aria-describedby") ?? "")?.textContent).toBe("可多选");
+        wrapper.unmount();
+    });
+
     it("renders toolbar container and slots", () => {
         const wrapper = mount(Toolbar, {
             slots: {
