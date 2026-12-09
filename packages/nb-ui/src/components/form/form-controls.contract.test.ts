@@ -308,3 +308,15 @@ describe("像正文的输入框的宽度", () => {
         expect(area.attributes("style")).toContain("width: var(--nb-control-inline-width)");
     });
 });
+
+describe("复选框的尺寸", () => {
+    it("sm 是 15px 方框、--text-xs 的字；缺省 md 是 18px", () => {
+        const small = mount(Checkbox, {props: {label: "日常", size: "sm", modelValue: true}});
+        const normal = mount(Checkbox, {props: {label: "日常", modelValue: true}});
+        const box = (wrapper: ReturnType<typeof mount>) => wrapper.get("input + span");
+        expect(box(small).classes()).toEqual(expect.arrayContaining(["h-[15px]", "w-[15px]"]));
+        expect(small.classes()).toContain("text-[length:var(--text-xs)]");
+        expect(box(normal).classes()).toEqual(expect.arrayContaining(["h-[18px]", "w-[18px]"]));
+        expect(normal.classes()).toContain("text-[length:var(--text-sm)]");
+    });
+});

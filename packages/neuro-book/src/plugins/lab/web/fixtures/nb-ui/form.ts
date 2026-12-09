@@ -185,6 +185,7 @@ export const formFixtures: LabFixture[] = [
             {id: "unchecked", label: "未勾选", input: {props: {label: "显示隐藏文件"}, model: {modelValue: false}}},
             {id: "indeterminate", label: "部分", input: {props: {label: "全选本卷章节", indeterminate: true}, model: {modelValue: "indeterminate"}}},
             {id: "disabled", label: "禁用", input: {props: {label: "同步到云端", disabled: true}, model: {modelValue: false}}},
+            {id: "small", label: "小号（紧凑的行里）", input: {props: {label: "日常", size: "sm"}, model: {modelValue: true}}},
             {id: "readonly", label: "只读", input: {props: {label: "同步到云端", readonly: true}, model: {modelValue: true}}},
             {id: "invalid", label: "出错", input: {props: {label: "同意条款", invalid: true}, model: {modelValue: false}}},
             {id: "checked-invalid", label: "已勾选、出错", input: {props: {label: "同意条款", invalid: true}, model: {modelValue: true}}},
