@@ -1,0 +1,236 @@
+# t49 调研：命令写进会话的内容在对话里怎么显示
+
+调研日期 2026-12-09，只读。代码取 Work worktree `.worktree/w00032-agent-integration`（与 master 同步，HEAD 58e3cc047），路径均相对该 worktree；Spec 取主工作区 `docs/specs/`。
+
+## 结论摘要（先看这里）
+
+1. 扩展命令写进会话的只有“扩展自己声明的事件”（`conv` 或 `ext`）和“片”（`<扩展 id>/stateSet`，`ext`）。内核没有给命令发系统消息、发话、发提醒的入口。内置命令（compact、clear 等）不写扩展事件，痕迹来自内核自己的事件（`compaction`、`reloaded`、`contextCleared` 等）。
+2. 窗口现在把所有扩展事件整条丢掉：`kernel-transcript.ts:889` 的 `isExtensionEvent`（类型里有 `/` 或 `kind === "ext"`），在 `applyPath`（1023 行）与 `applyEvent`（1050 行）两处直接跳过。所以 t47 的命令写什么都看不见，包括 `conv` 事件（它们是给模型看的）。
+3. 一旦画出来，沿用现有的 `notice` 块（`source: "reminder"` 或 `"custom"`）会落进“过程”被整轮收起折掉（真实 `buildTurns` 验证见第 2 节）；要让它常显必须改 `findOutcomeStart` 一类的分轮规则，或者另立块种类。
+4. 注册表 `entries`（条目渲染器）只有“按附注 `customType` 匹配”这一支有消费者，“按消息类型加系统来源匹配”一支只有类型没有消费者；系统消息的 `SystemMessageView` 没有 `customType` 字段。工具卡片按工具名匹配的做法（`resolveTool`：精确名，再最长前缀，再通用渲染器）可以照着做。
+5. 日志里的扩展事件带全名 `<扩展 id>/<事件名>`、`source`（写它的扩展 id），事件本身不带插件名；插件卸载后事件还在，窗口现在无论装没装都不画，一旦画，就要定“声明从哪来”（Profile 当前装配，还是事件自带）。
+
+## 1. 斜杠命令能往会话里写什么
+
+### 1.1 三类写入，形状与入口
+
+| 写什么 | 形状 | 谁能写、经哪个入口 | 能不能在命令里写 |
+|---|---|---|---|
+| 扩展自己的事件 | 日志事件 `type = "<扩展 id>/<事件名>"`，`source` 是扩展 id，`kind` 为 `conv` 或 `ext`，`scope` 为 `path` 或 `session`，`data` 是声明的数据；没写幂等键的带 `key = "<commandId>:e<序号>"`。声明：`defineExtension({events: {noted: conv<{text}>() / ext<...>() / ext.session<...>()}})`（`kernel/extension/define.ts:15-21`）；扩展只能声明 `conv`、`ext`、不许与内核事件同名（Spec `harness/extensions.md` 第 65 行，装配检查第 4 条） | 扩展命令：`ctx.emit(名字, data, {key?})`（`kernel/api/ctx.ts:41-44` 的 `Writes`，`kernel/api/slash.ts:56` 的 `SlashCtx extends Writes`）；反应处理函数、`mount` 里同样有 `emit` | 能（扩展命令） |
+| 扩展的片 | 写 `ext` 事件 `<扩展 id>/stateSet`，`data = {slice, value}`（`kernel/session/slash.ts:403-413`） | `ctx.set(片, 值)`；与此刻值相同的不写 | 能（扩展命令） |
+| 外部事实（收件箱） | 不是新事件种类，是同一批扩展事件换了写入时机：`mount` 里 `ctx.emit` 写的外部事实“空闲时立刻写、运行中到下一个边界写”（extensions 输出 20，runtime 输出 139）；斜杠命令在运行中才收口、或命令里调 `compact` 开了运行时，收集的写入进 `core.inbox`（`{drafts, source, leaf}`），`runSlashCommand` 的成功值 `written` 为 `"later"`（`session/slash.ts:270-290`，`api/slash.ts:117-121`） | 内核内部；对外只是 `written` 的取值 | 间接 |
+| 给浏览器的“界面效果” | 命令成功值（`value`，JSON，至多 16 KiB）。浏览器认三种：`{kind:"notice",text}`、`{kind:"open-session",sessionId}`、`{kind:"submit",text}`（`web/session-host.ts:111-115` 的 `SLASH_EFFECT`，`1907-1964` 的 `pluginCommand`）。`notice` 只写进输入框上方的“说明”（`notice` 变量，下一条说明会盖掉），不进日志、不进消息流 | 命令交回值 | 能，但不持久 |
+
+没有的入口（命令上下文刻意不给）：发话、入队、发提醒（`notice`/`hostNotice` 是内核的 `noticeQueued` 流程，只给会话与宿主）、应答、回退、切分支、换 Profile、归档、中止、改缓冲区、调模型（`api/slash.ts:36-42` 的 `SlashSessionCommands` 只有 `compact`、`reload`、`clear`、`fork`、`setTitle`、`changeSettings`；Spec extensions 输出 38 最后一句）。所以命令不能直接造出“系统消息”：能进对话的唯一通道是扩展事件。
+
+### 1.2 写入时机与位置章
+
+- 扩展命令只在会话空闲时开始执行；有运行在进行或叶子上有暂停的运行得 `running`（Spec runtime 输出 133、136；plan 决定 11）。
+- `run` 交回之后，收集的 `emit`、`set` 作为一个写入批写下，写下之后才交回给调用方（runtime 输出 137，实现 `session/slash.ts:270-292`）。会话空闲则 `written: "now"`；命令里调了 `compact` 之类开了运行、交回时会话在运行，则进收件箱，`written: "later"`，在下一个边界或运行收口时写出（输出 137、139）。
+- `conv` 事件写入时内核盖“位置章”（`kernel/api/events.ts:290-295` 的 `Position`，盖章在 `kernel/dispatch/core.ts:47-52、465`）：进行中的轮还没有回复是 `attachment`，有了回复是 `after-step`，没有进行中的轮是 `next-turn`。命令在空闲时写，所以常见的位置章是 `next-turn`：模型之后把它当作下一轮开头的附带内容（`state/history.ts:87-90` 放进 `waiting`，下一个 `turnStarted` 时并入 `attachments`）。日志里的先后则在上一轮的 `runEnded` 之后、下一轮的 `input` 之前（第 2 节探针实测）。
+- `ext` 事件不变成消息，只给 `reduce`（`api/events.ts:22-25`），模型看不到。`conv` 事件模型看到的文字由扩展的 `render` 决定，没写的缺省取 `data.text`，否则包成 `<system-reminder>{JSON}</system-reminder>`（`kernel/view/format.ts:46-52`）；`render` 交回 `null` 则模型也看不到。
+- 命令成功值与事件互不相干：事件是持久的、成为会话内容；值只给发起命令的浏览器当一次性反馈。
+
+### 1.3 t47 合入后的实际实现与 Spec 怎么写
+
+- 实现：命令表与执行在 `kernel/session/slash.ts`（+`session/session.ts` 的 `runSlashCommand`），快照 `slashCommands` 在 `api/host.ts` 的 `SessionSnapshot`（含 `extension`、`plugin`、`description`、`argsHint`）；`nbook.agent` 的宿主命令在 `packages/neuro-book/src/plugins/agent/backend/slash-commands.ts`（`compact`、`reload`、`clear`、`fork`、`rename`、`plan`、`mode`，只转交内核指令；`new`、`model` 保留给浏览器，`BROWSER_SLASH_COMMANDS`）。
+- 现在产品里没有任何扩展真的声明了 `slashCommands`：在 `packages/` 里搜到的只有内核测试（`session/slash.test.ts` 的 `lab.notes` 等）、`neuro-book/src/plugins/agent/slash-commands.test.ts`、`server/testing/test-plugins.ts` 与 Lab 夹具。也就是说 t49 要显示的“命令写的内容”目前只存在于测试与将来的插件里。
+- Spec：
+  - `docs/specs/harness/extensions.md` 输出 35–39（声明、来源、重名、命令的上下文 `emit`/`set` 在 `run` 交回后才写、处理函数之外没有入口）。
+  - `docs/specs/harness/runtime.md` 输出 135–140（写入批与 `written`、重发、收件箱随收口写出）。
+  - `docs/specs/agent/conversation.md` 输出 68–69：输出 69 末尾明说“命令写进会话的事件给模型看，不在消息流里显示”——这是 t49 要改的那一句。
+  - `docs/specs/agent/contributions.md` 第 18 行：斜杠命令不另设贡献点，随 `agent.extensions` 交出。
+- t47 的 v2 计划曾有显示方案：事件声明加 `display?: true`（只对 path 作用域）、快照 `extensions[]` 带 `display` 集合、转写只跳过不在集合里的扩展事件、按事件类型找条目渲染器，没有就画淡色一行；已知限制“插件卸载后这些行不再显示”（提交 77a426686 的 plan.md，“写进会话的结果怎么显示”一节）。设计审查前端第 4、5、10 条（`evidences/design-review-frontend.txt` 第 34、41、92 行起）指出它的洞，决定 9 把它整块推迟到本 Task。
+
+## 2. 这些写进日志的内容现在到窗口后怎样
+
+### 2.1 适配器：整条丢掉
+
+- `packages/nb-agent-ui/src/kernel-transcript.ts:889`：`isExtensionEvent = type 含 "/" 或 record.kind === "ext"`，注释“扩展自己的事件不归这里管”。
+- `applyPath`（1023 行）重建路径时、`applyEvent`（1050 行）收实时帧时，扩展事件都在 `reducePath` 之前 `continue`/`return null`。`notePath` 在 1022 行与 1049 行先于它调用（记路径 id 与锚点），所以日志位置不乱，只是不产生消息。
+- 内核事件才有对应的系统消息：`compaction`（724 行）、`reloaded`（732）、`contextCleared`（736）、`continued`（744）、`hostNotice`（748，标签“提醒 · 来源名”，`source: "reminder"`，正文折叠）、`notice` 里的 `result-requested`（757）。`SystemMessageSource` 里有 `"custom"`（`types.ts:137`），但适配器里没有任何一处产生它，只有 `conversation-turns.test.ts:132` 的手写消息用过，分轮规则当作普通 `notice` 处理（`conversation-turns.ts:369-379`）。
+- 同样被丢掉的不止命令写的事件：现有的所有 `conv` 扩展事件，如 `reminder` 辅助（`kernel/helpers/reminder.ts:22`）、`loop-guard` 的 `redirected`（`nb-harness/src/kit/guards/loop-guard.ts:51`）、`nbook.agent` 的 Skill 扩展的 `skill`、`skillMissing`（`neuro-book/src/plugins/agent/backend/skills/extension.ts:97-98`）。它们模型看得到、用户看不到，是同一条规则。所以 t49 的“显示”不是命令专属的功能，除非把范围限定在命令写的事件上（决定点见第 6 节）。
+
+### 2.2 真实内核加真实适配器加真实 `buildTurns`（探针 1）
+
+脚本 `/tmp/t49-research/probe1.ts`（`bun run`，用真的 `createTestSession`、`createKernelTranscript`、`buildTurns`，扩展 `lab.cmds` 声明 `noted: conv`、`logged: ext`、片 `count`，命令 `/note` 三样都写）：
+
+| 场景 | 日志类型序列（节选） | `transcript.messages()` |
+|---|---|---|
+| A 空会话里执行 `/note` | `… wakeGate lab.cmds/noted[conv:next-turn] lab.cmds/logged[ext] lab.cmds/stateSet[ext]` | 空，没有任何消息 |
+| B 一轮结束后执行 | `… turnEnded runEnded lab.cmds/noted[conv:next-turn] …` | 只有 user、assistant |
+| C 先执行命令再发话 | `lab.cmds/noted[conv:next-turn] … inputQueued … input[conv:attachment] …` | 只有 user、assistant |
+
+结论：命令写的 `conv` 与 `ext` 事件、片，窗口一律看不到；`conv` 事件的位置章在命令空闲执行时是 `next-turn`（日志顺序：上一轮 `runEnded` 之后、下一轮 `input` 之前）。
+
+### 2.3 如果把它们画成系统消息（`source: "custom"`，现有 `notice` 块），`buildTurns` 怎么归轮与收起（探针 2、3）
+
+脚本 `/tmp/t49-research/probe2.ts`、`probe3.ts`。消息序列按日志顺序手搭（与适配器 `logged.push` 的顺序一致），喂真实的 `buildTurns`。“过程”是 `blocks.slice(0, outcomeStart)`，整轮收起时被隐藏；“结果区”是之后的部分，常显（`vue/stream/AgentConversationTurn.vue:282-297`）。
+
+| 场景 | 归到哪一轮 | 落在 | 收起后能看到吗 |
+|---|---|---|---|
+| A 对话里只有这一条 | 无用户消息的开场轮 | 过程；该轮 `foldable=true`、`status=done` | 看不到。该轮摘要行取回退文案“过程”（`describeTurn` 无工具时返回 `process.fallback`，`locales/zh-CN.ts:71`），指标全 0；条目折在里面 |
+| C 第一条用户消息之前 | 开场轮 | 同 A，并且开场轮之后才是用户这一轮 | 看不到 |
+| B 一轮最终回复之后、下一轮之前 | 上一轮 | 结果区尾部（`isNoticeLike` 的倒扫把回复之后的条目留在结果区，`conversation-turns.ts:175-195`） | 看得到 |
+| D 两轮之间 | 上一轮的尾部（不是下一轮的头） | 结果区 | 看得到；但与模型的看法相反（模型把它放在下一轮开头） |
+| E 一轮中间、最终回复之前（已结束的轮） | 这一轮 | 过程（夹在两个链或链与回复之间） | 看不到 |
+| F 运行中的轮、工具之后 | 这一轮 | 过程；运行中 `foldable=false`、展开着 | 运行中看得到，运行结束整轮收起后看不到 |
+| G 最终回复之后 | 这一轮 | 结果区 | 看得到 |
+| H 同 E，`source: "reminder"` | 同 E | 同 E | 同 E：现有系统提醒（`hostNotice`）就是这个行为 |
+| I 空对话里两条，随后用户发话 | 开场轮 | 过程 | 看不到 |
+
+规则的来源（读代码，探针确认）：
+- `buildBlocks`（`conversation-turns.ts:340-420`）把 `system` 且非分隔来源的消息变成 `notice` 块；分隔来源只有 `compaction`、`branch_summary`、`reloaded`、`context_cleared`（`isDividerSource`，315 行）。
+- `findOutcomeStart`（187 行）：从末尾向前越过“结果与信息条目”，再从那里向后跳过打头的非结果块；结果之前的信息条目属于过程，只有“回复之后追加的”留在结果区。没有结果（空开场轮）时 `outcomeStart = blocks.length`，所有块都在过程里，同时 `foldable = finished && outcomeStart > 0`（297 行）为真，所以孤零零的一条也被收成“过程”。
+- 分隔线是特例：被收起时仍显示（`processDividers`，`AgentConversationTurn.vue:272` 把过程里的分隔线放到摘要行与结果之间）；`trailing` 里的分隔线显示在轮末汇总下方（`splitTrailing`，430 行）。`reloaded`、`context_cleared` 就走这条路，所以 `/reload`、`/clear` 的痕迹整轮收起后仍看得到。
+- 命令的写入大多在轮与轮之间：命令只在空闲执行，写入立刻落在上一轮之后；`written: "later"` 的（命令里调 `compact` 开了运行）在运行的下一个边界写出时会落在轮中间，在收口时写出则排在 `runEnded` 之后、仍在轮与轮之间。所以对命令来说最常见的是 A、B、C、D，其次是 E、F（deferred）。A、C 正是前端审查第 5 条“被折叠、轮摘要 0 次操作”的那种。
+- 这一行的“0 次操作”说法不准确：实测空开场轮的摘要行写的是“过程”，没有“0 次操作”字样；原因同样是整轮折成一行。
+
+### 2.4 Spec 自身的不一致（设计要先定它）
+
+- `docs/specs/ui/agent-conversation-view.md:36-39`：“常显层……信息条目”“信息条目：系统提醒与自定义系统消息，常显为淡色一行”。
+- 同文件验收 1（499 行附近）：“任务清单、系统提醒、思维链与中间 content 都收在整轮摘要里”；验收 2：展开后看到“2 条淡色提醒”。实现与验收 1 一致（H 行），与“常显层”那一句不一致。
+- `docs/specs/agent/conversation.md` 输出 51：提醒“在消息流里是一条系统消息（`source: "reminder"`）”，没说收起后在哪。
+
+## 3. 现有“按类型匹配渲染器”的机制
+
+### 3.1 注册表里有什么（`packages/nb-agent-ui/src/registry.ts`）
+
+扩展点共 11 个（`ExtensionPointEntries`，`registry.ts:248`）：`roles`、`tools`、`entries`、`messageActions`、`headerActions`、`panels`、`trayItems`、`statusItems`、`commands`、`triggers`、`toolbarButtons`。查询方法只有两个（`AgentViewRegistry`，`registry.ts:268-275`）：`resolveTool(toolName)` 与 `resolveEntry(customType)`，外加 `list(point)`。
+
+- **`entries`（条目渲染器）**：`EntryRendererEntry`（142-161 行）注释写明“一项只走一种匹配”：一支是 `customType`（附注），一支是 `messageKind` + `systemSource?`（按消息类型与系统条目来源）。**视图只读取前一支**；后一支“还没有消费者”，登记了也不生效。`resolveEntry` 的唯一调用点是 `vue/stream/AgentMessageAnnotations.vue:28`（助手消息的附注）。组件 props 是 `EntryComponentProps = HostComponentContext & {annotation: MessageAnnotationView; message: AssistantMessageView}`（164 行）——系统消息没法作为 props 塞进去。
+- **系统消息没有事件类型**：`SystemMessageView = {kind, id, timestamp, source, label: Text, text, compaction?}`（`types.ts:158-167`），没有 `customType`、没有结构化 `details`；`source: "custom"` 存在（137 行）但适配器不产生。`label` 是必填的 `Text`，现在的取值：`agentRef("kernel.hostNotice", {name})` 之类的本包目录引用。
+- **产品里登记 `entries` 的只有 nb-story 的问答页**（`packages/nb-story/src/web/pages/QaPage.vue:60`，`customType: UNVERIFIED_REFS`，附注）；`nbook.agent` 对话宿主的基础贡献（`neuro-book/src/plugins/agent/web/plugin.ts:723` 的 `baseContributions`）里没有任何 `entries`，也没有给第三方插件的“视图渲染器”贡献点：我在 `neuro-book/src/plugins/agent` 与 `docs/specs/agent/contributions.md` 范围内没搜到（该文档第 18 行只说“工具渲染器的贡献点由各自的能力定义”，没有实现）。也就是说第一版哪怕做出“按事件类型挑组件”，现在只有 `nbook.agent` 自己能登记，第三方插件没有入口。
+- 冲突：同一个 `customType` 被两个条目渲染器声明时构造失败（`checkEntryTypes`，`registry.ts:434` 起；Spec 475 行）。
+
+### 3.2 工具调用怎样按工具名匹配卡片（可以照做的地方）
+
+1. 登记项 `ToolRendererEntry`（`registry.ts:49-112`）：`toolNames`（精确）、`toolNamePrefix`（前缀）、`icon`、`label: Text`、`summary(call)`（一行摘要，调用出错也会调）、`effects`、`diff`、`detail`（展开后的组件）、`presentation: "line" | "card" | "node"`、`presentationOf(call)`、`node`（专用组件）、`outcome`（成功时排在轮末算这一轮的结果，整轮收起后仍显示，不计入“N 次操作”）。
+2. 匹配（`createAgentViewRegistry`，`registry.ts:419-430`）：精确名优先，其次最长的匹配前缀，都没有时是通用渲染器 `GENERIC_TOOL_RENDERER`；结果与登记顺序无关。两个渲染器声明同一工具名或同一前缀构造失败（`checkToolNames`）。
+3. 分轮规则按渲染器决定位置：`presentation` 为 `line`、`card` 的进思维链（过程），`node` 的切开思维链、常显；`outcome` 的 `node` 在轮末且成功时算“结果”，所以整轮收起后仍露出（`conversation-turns.ts:169 的 isAnswer`、`buildBlocks` 的 `node` 分支）。
+4. 渲染兜底：组件与回调抛错只降级这一项（`guardTool`，`registry.ts:326` 起包回调，视图里 `RenderGuard.vue` 包组件，`AgentTurnBlock.vue:108`；Spec 476 行）。
+5. 宿主组件的 props 约定：`HostComponentContext = {ctx, services, locale}` 加各自的数据（工具是 `{call}`、条目是 `{annotation, message}`），只发一种 `action` 事件（`registry.ts:113-135`）。
+
+对“事件/系统消息”可以平移的是：登记项里写 `eventTypes`（精确的 `<扩展 id>/<事件名>`）与前缀（`<扩展 id>/`）；渲染器声明自己是“行”还是“节点”，并声明收起时的归属（类似 `outcome`/分隔线）；抛错退回默认淡色一行；冲突在构造时报。工具名匹配的结构里没有的东西：事件类型与“谁拥有这个类型”的关系（工具名全局唯一由内核保证前缀，事件类型也有 `扩展 id/` 前缀，天然可作前缀匹配）。
+
+### 3.3 与分轮规则的接口
+
+分轮层（`conversation-turns.ts`）只看消息的 `kind`、`source` 与 `registry.resolveTool(...).outcome`，不看条目渲染器；任何“这类事件收起后留在常显层”的规则都要进分轮层的几个函数（`isDividerSource` 315 行、`isNoticeLike` 175 行、`findOutcomeStart` 187 行、`splitTrailing` 430 行、`foldable` 297 行），不能只靠渲染器的组件实现。
+
+## 4. 插件卸载、Profile 换了扩展之后
+
+探针 4（`/tmp/t49-research/probe4.ts`）：用真实 JSONL 存储，先装 `lab.cmds`（声明两个 `conv` 事件，命令 `/note` 写它们）发话并执行命令，关会话，再不带这个扩展重开同一个会话，发一句话，读日志、快照、模型请求与窗口消息。
+
+| 项 | 卸载后的实测结果 |
+|---|---|
+| 日志 | 两条扩展事件原样还在（`lab.cmds/noted`、`lab.cmds/plain`）；重开写一条 `profileChanged{reason: "code-updated", manifest: ["test.profile"]}`，说明新装配里已没有这个扩展。内核对没装的扩展的事件不报错，会话不进只读（`snapshot.readOnly = null`） |
+| 快照 | `extensions: []`、`slashCommands: []`：命令没了，装配里也没有它的任何信息，没有事件声明 |
+| 模型 | 仍然看到这两条事件：有 `text` 字段的取 `text`（“命令写的”），没有的包成 `<system-reminder>{JSON}</system-reminder>`（`kernel/view/format.ts:46-52`，`rendererOf` 找不到扩展的 `render` 时用缺省，`history.ts:87-90` 的归约也不看扩展装没装）。也就是说卸载后模型看到的会话内容比用户看到的更多，本来就如此（现在是全部扩展事件都看不到） |
+| 窗口 | 现在装不装都看不到（`isExtensionEvent`），所以“卸载后行消失”现在没有可观察差异；差异只会在 t49 做了显示之后产生 |
+
+由此推出的约束：
+- 窗口能拿到的、与装配无关的信息只有：日志事件本身（`type`、`source` 扩展 id、`data`、`at`、`position`）、快照的当前 `extensions[]`（`ExtensionInfo`：`id`、`plugin`、`version`、`status`，`kernel/api/host.ts:187-193`）、`profileChanged` 的 `manifest`（那一刻的扩展 id、版本、所属插件）。**事件声明（有没有 `display`、`label`）只在扩展的代码里**，扩展一旦摘下就查不到。
+- t47 v2 方案的“显示集合放快照”意味着：卸载或 Profile 排除之后快照里没有它，这些行不再显示（已知限制，不改日志格式）；设计审查前端第 10 条还指出：集合变了（新装的插件）以后，窗口已经跳过的事件不会补出，除非重建路径；`profileChanged` 帧现在只触发 `refreshModel`（`session-host.ts:199、669-678`，它顺手更新 `slashCommands`，不更新别的）。
+- 要让卸载后仍显示，信息必须在事件写入时就进日志（例如事件数据自描述，或像 `position` 那样由内核在写入时按声明盖章）；否则只能显示成“找不到声明”的兜底样子，或者不显示。
+- 回退、fork：扩展事件在 `path` 上，回退到它之前则这些行跟着消失，fork 复制路径时随之复制（与内核事件一致，不需要额外设计）；`ext.session` 作用域的事件不在路径上（`TestSession.events()` 的说明，`kernel/testing/test-session.ts:100`），v2 方案本来就只允许 path 作用域显示。
+- Profile 排除插件扩展（`pluginExtensions`）、插件撤回（`status: "revoked"`）、插件更新都是同一类：当前装配里没有或换了定义，日志里的事件不变。
+
+## 5. 现有内置命令执行后在对话里留了什么
+
+| 命令 | 对话里的痕迹 | 出处 |
+|---|---|---|
+| `/compact` | 内核 `compaction` 事件，画成分隔线“上下文已压缩”（`source: "compaction"`，点开看摘要与详情）；压缩运行被停止或失败再各写一条系统条目（`reminder`，`kernel-transcript.ts:711-712`）；运行中受理时输入框上方说明“将在这一步结束后压缩”，运行结束清掉（conversation.md 输出 20） | `kernel-transcript.ts:724-731` |
+| `/reload` | `reloaded` 事件，分隔线“已重新读取规则文件”（bot 档“已重新读取人设与记忆”）；整轮收起时仍显示 | `kernel-transcript.ts:732-735`；Spec agent-conversation-view.md:259 |
+| `/clear`（bot 档） | `contextCleared` 事件，分隔线“已清空上下文”；之后上下文估算归零 | `kernel-transcript.ts:736-743` |
+| `/fork` | 本会话没有痕迹；新会话打开。失败（运行中被拒）只在输入框上方说明 | session-host，conversation.md 输出 30 |
+| `/rename` | 只改标题（`titleChanged`，会话级事件，不在消息流） | `kernel-transcript.ts:791` |
+| `/plan`、`/mode` | `settingsChanged`（会话级），模式控件变化；消息流没有 | `kernel-transcript.ts:800` |
+| `/new`、`/model` | 浏览器本地，不写日志 | `backend/slash-commands.ts:14` |
+| 所有命令失败或被拒 | 只在输入框上方说明，不写日志，不进消息流 | session-host.ts `pluginCommand` 与各命令函数 |
+
+要点：已有的“留痕”全是内核事件，画成**分隔线**（`compaction`、`branch_summary`、`reloaded`、`context_cleared`，`isDividerSource`）。分隔线有特殊待遇：没有正文，标签即全部；整轮收起时仍显示；位置固定（轮中的压缩线在摘要行与结果之间，结果之后的移到轮末汇总下方）。其余命令（改标题、改模式、新建、分叉）的痕迹不在消息流，在各自的控件里。没有任何一条内置命令写过“带正文的一行”，所以“命令输出一段文字”在对话里是全新形态，最近的参照是 `hostNotice`（淡色一行，标签“提醒 · 来源名”，正文折叠，点开看全文，`kernel-transcript.ts:748-756`，Spec conversation.md 输出 51）。
+
+## 6. 需要开发者拍板的设计问题
+
+先说明一个影响全部问题的事实：命令只在会话空闲时执行，所以它写的事件最常落在“轮与轮之间”或空对话里；`written: "later"`（命令里调了 `compact` 开了运行）与别的扩展在 `mount`、反应里写的事件才会落到一轮中间（第 1.2、2.3 节）。另外内核没有“这条事件是哪条命令写的”的标记（没写幂等键的只带 `key = <commandId>:e<序号>`，`kernel/session/slash.ts:406`），窗口分不出“命令写的”与“别的扩展写的”。
+
+### Q1 显示的范围：只管命令写的，还是所有扩展事件
+
+- (a) 只显示命令写的：要在事件上加“出自命令”的标记，内核现在没有；靠 `key` 前缀猜不可靠。
+- (b) 任何扩展事件，由它的声明决定显不显示（t47 v2 的 `display` 思路）：命令、`mount`、反应写的同一规则；现有的 `reminder`、`loop-guard`、Skill 事件都保持默认不显示。
+- (c) 另做一个内核事件，命令交回“要显示的一句话”由内核写：不依赖扩展声明与装配，卸载后也在；但是新内核事件（降级读取报 `log-corrupt`，`harness/session.md:207`），也与 Task 目标“扩展事件按声明画进消息流”不同。
+- 推荐 (b)：Task 目标本来就是“按声明”；(a) 没有可靠标记，(c) 引入新的内核事件却只服务于命令。
+
+### Q2 声明放哪里、卸载与换 Profile 之后怎么办（根问题，Q6 到 Q8 都依赖它）
+
+事件声明只存在于扩展代码里，卸载或被 Profile 排除后窗口查不到（第 4 节）。
+
+- (a) 声明留在扩展，快照带“显示集合”，窗口按集合筛（v2 原案）：卸载后行消失；新装的不补出；需要“装配版本”触发整份重取（设计审查前端第 10 条）。
+- (b) 声明留在扩展，内核写入时把显示元信息（是否显示、`label`）盖在事件上，与 `position` 的盖章同一做法（`kernel/api/events.ts:290`、`kernel/dispatch/core.ts:465`）：日志里的事件自描述，窗口不需要快照集合，卸载、换 Profile、新装、重连后重建路径都一致，v2 方案的两个已知限制与审查第 10 条一并消失。代价：日志事件多一个可选字段（格式只加不改，但旧版本读新日志的行为要在实现前核对）；`label` 若是文字引用，卸载后插件的消息目录没了，盖章时要把它解析成语言映射或字符串。
+- (c) 事件数据自描述（约定 `data` 里带显示信息）：内核不动，但没有校验，每个扩展各写一份。
+- 推荐 (b)：它是在写入的那一刻把“声明”固化进事件，根上解决“窗口依赖当前装配”，而 (a) 要给的补丁（装配版本、重取、重建路径）都是在迁就“声明不在日志里”这个上游选择。这一条涉及日志格式，按 AGENTS 规则属高风险，设计要过 Opus 加 omp 的快速审查。
+
+### Q3 放在哪一轮、什么位置
+
+- (a) 按日志顺序，不改归轮：轮后的这一条留在上一轮的结果区尾部，开场前的归开场轮（探针 B、D、A、C）。与模型的看法相反（模型把它当下一轮开头的附带内容，`next-turn`），但与用户在时间线上的体验一致。
+- (b) 归下一轮开头：与模型一致，但最后一条之后没有下一轮时没处放，要另想办法。
+- (c) 作为不属于任何轮的独立条目，夹在两轮之间（类似分隔线的位置）。
+- 推荐 (a)：改动最小，规则是“消息流按日志顺序”；唯一要补的是 A、C（见 Q4）。
+
+### Q4 整轮收起时怎么放
+
+现状：落在过程里的会被收起，空对话里只有它时整轮折成一行“过程”（探针 A、C、E、F、I）。
+
+- (a) 像分隔线一样常显：不属于过程、不计入“N 次操作”，收起时留在摘要行与结果之间（`processDividers` 的做法，`AgentConversationTurn.vue:272`）；没有别的过程时该轮不折叠（`foldable` 不把它算过程）。
+- (b) 留在过程里（同现在的系统提醒），收起的摘要行加提示“含 N 条命令输出”：简单但用户主动触发的结果被藏起来，A、C 仍要单独处理。
+- (c) 由声明者选（行内或常显），缺省过程：灵活，但每条事件两种归属，规则与测试都变多。
+- 推荐 (a)：用户敲命令是为了看结果；改动集中在分轮层的几个函数（`isDividerSource`、`isNoticeLike`、`findOutcomeStart`、`foldable`），有现成的分隔线先例。要同时决定：这类条目很多时是否也折叠成一行（暂不做）。
+
+### Q5 长什么样（给 design-review 出静态稿的起点）
+
+- (a) 沿用现有信息条目：图标 + 标签 + 正文首行（淡色），点开看全文（Markdown）——`AgentTurnBlock.vue:133` 的 `data-notice` 块，`hostNotice` 同款。
+- (b) 带命令回显的两行：“/note 参数”再一行输出：需要事件带命令名与参数，内核现在没有。
+- (c) 卡片（可展开，带图标与标题），像工具卡片。
+- 推荐 (a) 起步，静态稿里再比 (c) 一版给开发者看（前面有教训：稿要从现有组件的行画法出发，别另起样式；界面里不写解释性文字，状态变化要过渡）。
+
+### Q6 `label` 取什么
+
+- (a) 声明里写 `label`（文字值：字符串、语言映射或文字引用，同 `SlashText`，`kernel/api/slash.ts:20`），没写时回退到“扩展名 · 事件名末段”。
+- (b) 固定用命令名 `/note`：要求事件带命令信息，同 Q5 (b)。
+- (c) 一律“插件名 · 事件名”：不用声明，但对用户是内部名。
+- 推荐 (a)，回退取“所属插件显示名（没有则扩展 id 末段）· 事件名末段”；`hostNotice` 的“提醒 · 来源名”是同类写法。正文取 `data.text`（字符串）；没有 `text` 字段的事件不允许声明显示（装配时诊断）——否则要给声明加“怎么从数据算出一行字”的函数，函数不能进日志。
+
+### Q7 渲染器匹配：这一版要不要“按事件类型挑组件”
+
+- (a) 不做：只有一种外观（Q5），`SystemMessageView` 加可选的 `customType` 与 `details`，为以后留位置；Spec 里 `entries` 的“按消息类型与系统来源”那一支要么标明未实现，要么删掉（它现在没有消费者，登记了也不生效，第 3.1 节）。
+- (b) 让那一支真的生效：`EntryComponentProps` 要加系统消息的分支，`resolveEntry` 要能按 `customType` 查系统消息；产品里能登记的只有 `nbook.agent` 自己，第三方插件没有入口（第 3.1 节）。
+- (c) 新开一个扩展点，规则同工具（精确事件类型优先，其次 `<扩展 id>/` 前缀，冲突构造失败，抛错退回默认一行，第 3.2 节）。
+- 推荐 (a)：现在没有任何消费者，也没有第三方插件能登记；等出现第一个真实需求再做 (c)，做时照工具渲染器的匹配与兜底。
+
+### Q8 显示与“模型看不看得到”的关系
+
+- (a) 互相独立：`conv` 事件可以不显示，`ext` 事件（模型看不到）也可以声明显示——于是命令能写“只给用户看的输出”而不进模型上下文。
+- (b) 只允许 `conv` 事件显示：两者一致，但“只给用户看”的做不了。
+- 推荐 (a)（v2 原案也是独立的）。因此设计稿要明说：显示的行不等于模型看到的东西，反过来也一样。
+
+### Q9 `written: "later"` 与运行中写入怎么提示
+
+命令里调 `compact` 开运行，写入推迟到下一个边界或收口（浏览器现在在输入框上方说明“/名字 的结果会在这次运行之后写入”）。这些行落到轮中间。要定：(a) 同 Q4，常显；(b) 这类不显示。推荐 (a)，不另设规则。
+
+### Q10 命令返回的 `notice` 效果与对话里的行重复吗
+
+输入框上方的说明是一次性的，对话里的行是持久的；一条命令可以两样都给。推荐保持独立、不去重（谁都不依赖谁），在作者文档里写明“要留下的用事件，要提示的用 notice”。
+
+### Q11 提醒的 Spec 矛盾要不要顺手改
+
+Spec 一边说信息条目常显（`agent-conversation-view.md:36-39`），一边验收 1 说系统提醒收在整轮摘要里，实现是后者（第 2.4 节）。推荐只改准文字（提醒在过程里、命令输出等新来源常显），不改提醒的行为，免得扩大范围。
+
+### 另需提醒
+- 要改的 Spec：`agent/conversation.md` 输出 69 的最后一句（“不在消息流里显示”）、`harness/extensions.md`（若选 Q2 (a) 或 (b)，事件声明加 `display`）、`harness/runtime.md`（若选 (b)，写入时盖章的规则）、`ui/agent-conversation-view.md`（信息条目、整轮收起、`SystemMessageView`、注册表一行）。
+- 这是新界面：按 `design-review` 在 Lab 草稿区出静态稿再让开发者拍外观，实现后要补 Lab 场景。
+- 涉及日志格式（Q2 (b)）和单写者写入路径，属高风险后端；Q4 的分轮改动是前端，按前端审查走。
+
+## 附：复现与局限
+
+- 探针在 `/tmp/t49-research/`（`probe1.ts` 真内核加适配器加 `buildTurns`；`probe2.ts`、`probe3.ts` 手搭消息喂真 `buildTurns`；`probe4.ts` 卸载后重开）。`node_modules` 是指向 worktree 的软链；运行 `cd /tmp/t49-research && bun run probe1.ts`。没有改仓库任何文件。
+- 没做的：没有真的渲染 Vue（折叠与常显的结论来自 `blocks`/`outcomeStart`/`foldable` 与模板里的 `slice`，未起页面看）；没有测 `ext.session` 作用域事件在窗口的路径；`written: "later"` 的实际落点（轮中间）按 Spec 与代码推断，未单独跑探针；旧版本内核读带新字段日志的行为未查（Q2 (b) 实现前要核对）。
