@@ -1,0 +1,73 @@
+# t49 切片 1 实现审查（nb-harness，7ebedee75..HEAD）
+
+按影响排序。实验文件只放过 `/tmp/t49-review-s1/`（探针测试临时放在 `packages/nb-harness/src/kernel/dispatch/zz-probe.test.ts`，跑完已删，`git status --short` 干净）。
+
+## 1. 重要 / 安全边界：`display.text` 绕过出站过滤（`mapEventContent`）
+
+- 位置：`packages/nb-harness/src/kernel/helpers/content.ts:179-180`（对扩展事件只映射 `data`，`{...event, data}` 把 `display` 原样带出）；新字段来自 `kernel/dispatch/core.ts:475`。
+- 现象：出站过滤（runtime.md 输出 54，nb-story 防剧透就靠它）按字段换内容。扩展事件的 `display.text` 是 `data` 内容的另一份拷贝（`render` 改写过的，或 `conv` 的 `data` 不带 `text` 时包成 `<system-reminder>{JSON}</system-reminder>` 的那份），却没人替它过滤。
+- 核实（真实运行时，`createTestSession({outbound: {event: (e) => mapEventContent(e, {text: (t) => t.replaceAll("秘密", "＊＊")})}})`，经 `session.raw.as({kind:"session",id:"child"}).log()` 读）：
+  - `plain`（有 `render`）：`data = {"text":"＊＊A"}`，`display.text = "渲染：秘密A"`
+  - `structured`（`data = {n}`）：`data = {"n":"＊＊B"}`，`display.text = "<system-reminder>\n{\"n\":\"秘密B\"}\n</system-reminder>"`
+  - 只有 `data.text` 原文时 `display.text` 省略，不泄漏。所以泄漏只发生在“`render` 改写过、或 `data` 不是 `{text}`”的 `conv` 事件，而这恰是它存 `text` 的全部情形。
+- 为什么是问题：新增字段让日志里同一内容多出一条不受过滤的路径，破坏输出 54 的“按字段走遍带内容的地方”。`CONTENT_FIELDS` 的类型强制是为了“内核加事件时编译不过”，这次加的是事件上的字段，没有同样的强制。界面一读 `display.text`（t49 切片 2 就要读）泄漏即成真。`display.label` 是声明里的固定标题，不含用户内容，不受影响。
+- 建议：`mapEventContent` 对带 `display.text` 的事件把它交给 `map.text`（`{type, field: "display.text"}`），内核事件与 `null` 登记的事件不带 `display`，不受影响；补一条出站过滤用例（上面的探针即是）。Spec 在 runtime.md 输出 54 或 session.md 输出 32 补一句。
+
+## 2. 重要 / 合同：`conv` 的 render 交回非字符串时，把非字符串原样盖成 `display.text`
+
+- 位置：`kernel/dispatch/core.ts:455-475`（`conv` 分支只判 `text === null`，没有 `typeof text === "string"`）；`ext` 分支（`:459-464`）有这个判断。
+- 现象与核实（真实运行时探针，`render` 分别返回 `5`、`Promise.resolve("x")`、`{a:1}`）：事件照写，日志里 `display.text` 分别是 `5`、`{}`（Promise 序列化成空对象）、`{"a":1}`；无 `display-text-missing` 诊断，也无别的诊断（基线上请求组装也不拒这种返回值，模型请求里带着 `text: 5`）。`render` 返回 `undefined` 是“用缺省”，走通。
+- 为什么是问题：extensions.md 输出 40 写的是“文字不是字符串的不显示，记诊断 `display-text-missing`”，没有限定 `ext`；`EventDisplay.text?: string` 的类型被运行时违反，日志里落下非字符串，读的一方（切片 2 的适配器按 `display.text ?? data.text` 取字）会拿到数字或对象。实现与自己的 `ext` 分支也不一致。
+- 建议：`conv` 取到 `text` 后同样 `typeof text !== "string"` 则记 `display-text-missing`（`ext` 与 `conv` 共用一处）并不盖章，补用例。
+
+## 3. 建议 / 正确性：`render` 交回空串时显示一条空消息，而模型什么也没看到
+
+- 位置：`kernel/dispatch/core.ts:475`；对照 `kernel/view/format.ts` 的 `plain(value)`（`value === ""` 不出块）。
+- 现象与核实（探针，`render` 返回 `""`）：日志里 `display = {label, text: "", modelVisible: true}`，而第一次请求里该事件一个块都没有。`modelVisible: true` 的字面意思“模型看到了这条”不成立；界面读 `display.text ?? data.text` 因 `""` 非空值取到空串，画出一条空消息。s1-report 第 6 条第 5 点只说了“`data.text` 为空串时照盖”，没覆盖“`render` 压成空串”的情形。
+- 建议：文字为 `""` 的当 `null` 处理（不盖章），或在 Spec 里写明；二选一，并补用例。
+
+## 4. 建议 / 隐含的共享状态：`display.label` 与声明里的标签对象是同一个引用
+
+- 位置：`extension/assemble.ts:329`（`label as DisplayLabel` 直接放进表）、`kernel/dispatch/core.ts:473-475`（原样放进事件）。
+- 核实（探针）：声明 `display: {label: {"zh-CN": "提示", "en-US": "Hint"}}`，写下事件后 `event.display.label === 声明里的 label` 为真，且 `Object.isFrozen(声明里的 label)` 为真（dev 模式 `#commit` 对事件 `deepFreeze`，冻到了作者的对象上；之后插件再改这个对象会抛 `TypeError: Attempted to assign to readonly property`）。非 dev 模式不冻，但改了声明里的对象后，内存里已写下的事件标题跟着变、日志里是旧值，重开后又不同。
+- 建议：装配时把语言映射浅拷贝一份（`{...label}`），表里与事件里用拷贝。成本很低，除掉这个共享。
+
+## 5. 建议 / 不变量：写入时的 `render` 看到的是未冻结的草稿数据
+
+- 位置：`kernel/dispatch/core.ts:497-515`（`base.data === draft.data`，`#displayOf(base)` 在 `#commit` 的 `deepFreeze` 之前调用 `render`）。
+- 现象：请求时 `render` 拿到的是已提交的事件（dev 下冻结），写错的 `render` 改 `event.data` 会立即抛错。现在多了写入时这一次调用，写错的 `render` 改的是正要落盘的那份 `data`，dev 下也不会拦。是纯作者写错时才有的边角，所以只算建议。
+- 另：`project()`（预览投影，`:431`）也经 `#stage` 走 `#displayOf`，会在预览里跑一遍 `render` 然后丢掉结果。s1-report 说“`project` 不盖章”，实际代码里 `project` 仍会算 `display`（只是把诊断出口接成空操作）；投影草稿目前只含内核事件，所以没有可观察差别，但 `render` 是用户代码，没必要在预览里多执行。可给 `#stage` 传一个“要不要盖章”的开关，`project` 传否。
+
+## 6. 建议 / 测试：`display.test.ts` 有标题与实际不符的用例和几处空缺
+
+- `display.test.ts:195` 的“插件那边改了声明也不改已写下的”：用例体只是同一份扩展 `session.reopen()` 后读回 `display`，没有改声明、也没有撤回扩展（`TestSession.reopen()` 不带参数）。重点 4 的“撤回的扩展之前写下的事件不受影响”没有被测到。改标题成实际测的（“重开后仍带 display”）或真的用不同扩展集重开。
+- 缺的断言（按用例内容推断存活变异，未逐个跑变异）：
+  - 16384 字节的边界：恰好 16384 字节不截、16385 截（`fitDisplayText` 里 `<=` 改成 `<` 不会被现有用例发现）；
+  - 含四字节字符（emoji）的截断：用例只用三字节的“长”，把 `for (const char of text)` 改成按 UTF-16 码元切开也能过；
+  - `conv` 非字符串与 `""`（第 2、3 条）；
+  - 出站过滤（第 1 条）。
+- `display.test.ts:120` 的 `expect(modelTexts(session)).not.toContain("显示这句")`：`ext` 事件本来就不进请求，这条无论盖不盖章都为真，是空过的否定断言；真要证“显示的文字不会漏给模型”，应与同一用例里 `conv` 的 `toContain` 对照（变异：`modelVisible` 与进请求挂钩时才会失败），目前不挂钩就没有测到的东西。
+
+## 未发现问题的方面
+
+- 写入路径覆盖：`write`、`create`、反应、斜杠命令写入批、`mount` 外部事实都经 `#stage`；fork 复制用 `{...event}` 保留 `display`；日志编码 `encodeBatch` 只外置 `data`，`display` 随记录原样写、读回（`toEventInPlace` 只去 `batch`、换回 `data` 里的 blob），重开探针与现有用例一致。没有发现绕过 `#stage` 的写入路径；内核事件与 `stateSet` 不在 `eventDisplays` 里，不盖章。
+- `render` 的优先级与盖章：`modelTextOf` 与 `createFormat` 共用 `textResolver`；`render` 的签名只收事件，不读状态，写入前后不会不同；抛错走缺省并记 `render-threw`，返回 `null` 不盖章，返回 `undefined` 用缺省，都经真实运行时核对（第 2、3 条是非字符串与空串两个例外）。已知限制（Profile 的 `turn`/`commit` 再改写）在 Spec 里已写明。
+- 格式兼容：`recordsProblem` 不拒多出来的字段，旧版本读新日志的探针结论（s1-report 第 2 节）按代码与调用链读下来成立；`LOG_FORMAT` 不变成立。`data.text` 超过 16 KiB 外置成 blob 时，内存里事件的 `data` 已换回字符串，盖章在外置之前，`data.text` 读得到。
+- 装配：写错的标题降成告警，回退标题与会话作用域事件不显示在探针里符合 Spec；重新装配换新的 `eventDisplays`，已写下事件的 `display` 在日志里，不随之改动。
+- 性能：3000 条默认显示的 `conv` 事件对比 `display: false` 的写入批，中位数相差约 14 至 18 毫秒（0 个与 30 个其它扩展两种配置；机器负载 20 至 35，数字偏粗），每条约 5 至 6 微秒，可以忽略。`fitDisplayText` 只在 `render` 改写过的事件上跑，每条 `TextEncoder` 的开销在量级上可以忽略。
+
+## 数量
+
+- 阻断：0
+- 重要：2（第 1、2 条）
+- 建议：4（第 3、4、5、6 条）
+- 验证：`bun test src/kernel/dispatch/display.test.ts` 14 通过；没有改动仓库文件，`git status --short` 干净。
+
+## 处理（主会话，2026-12-09）
+
+- 1 成立，已改：`mapEventContent` 把 `display.text` 交给 `text`；runtime.md 输出 54 补一句；补出站过滤用例。
+- 2 成立，已改：`conv` 与 `ext` 共用一处字符串检查，非字符串记 `display-text-missing`、不盖章；补用例（数字、对象、Promise）。
+- 3 成立，已改：`render` 交回空串与 null 同样不盖章；extensions.md 输出 40 补写。
+- 4 成立，已改：装配时把语言映射拷一份；补用例（作者写下后改自己的对象不抛错、已写事件不变）。
+- 5 不改：写错的 `render` 改 `data` 是作者错误的边角；`project` 的草稿只有内核事件，不在 `eventDisplays` 里，不会调用扩展的 `render`（`#displayOf` 第一步按事件名查表即返回）。
+- 6 成立，已改：用例名改成实际测的“重开后仍带 display”；删掉空过的否定断言；补 16384 字节边界与四字节字符截断用例（变异：`<=` 改 `<`、按码元切开都被抓到）。
