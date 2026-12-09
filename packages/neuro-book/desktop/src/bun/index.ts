@@ -20,7 +20,8 @@
  * - 更新（docs/specs/runtime/desktop-update.md）：`UpdaterPort` 接 Electrobun 2.0.8 的 `Updater`，规则都在核心
  *   （`src/desktop/update.ts`、`update-install.ts`）。更新器的事件不用来判断结果（`error` 是检查、下载、换上共用的通道），每次调用
  *   之后读它的状态；`before-quit` 在取桌面锁之前放行（`DesktopShell.acceptsQuit`），换上要经它结束进程。
- * - 外部链接（`nbook://…`，t06）：Windows 经启动参数（`linkFromArgv`，Electrobun 2.0.8 起 launcher 才转发参数），macOS 经 `open-url`
+ * - 外部链接（`nbook://…`，t06）：Windows 经进程命令行（`processCommandLine` 加 `linkFromArgv`；Electrobun 2.0.8 起 launcher 才转发参数，
+ *   且只转到主线程，见 `win32.ts`），macOS 经 `open-url`
  *   事件；两条路上来的都不可信，核心只做粗检，页面严格解析。协议在 Windows 上由壳自己登记（`url-scheme.ts`，第一个窗口建出之后异步写
  *   注册表）；macOS 由 Hutch 按 `electrobun.config.ts` 的 `app.urlSchemes` 写进应用包。
  */
@@ -61,7 +62,7 @@ import {preloadScript} from "./preload";
 import {createWindowsShortcutPort, shortcutFileName} from "./desktop-shortcut";
 import {changeLoginItem, readLoginItem} from "./login-item";
 import {registerUrlScheme} from "./url-scheme";
-import {adoptCustomFrame, applyBackdrop, setBackdropDark, setMinimumSize, setWindowIcon} from "./win32";
+import {adoptCustomFrame, applyBackdrop, processCommandLine, setBackdropDark, setMinimumSize, setWindowIcon} from "./win32";
 
 const SHELL_VIEW = "views://shell/index.html";
 const DEFAULT_SIZE = {width: 1600, height: 1000};
@@ -285,6 +286,21 @@ interface ManagedWindow {
     kind: "shell" | "page";
     /** 窗口建出时的磨砂背景（输出 32）；没有为 null。`transparent` 只能在创建时设，之后不变。 */
     readonly backdrop: "mica" | "acrylic" | null;
+}
+
+/**
+ * 启动时带来的链接（docs/specs/runtime/desktop-shell.md 输出 38）。Windows 读进程命令行：本模块跑在 Electrobun 的 Worker 里，
+ * `process.argv` 看不到 launcher 转来的参数（`win32.ts` 的 `processCommandLine`）。读不到时记日志、当作没有链接；别的平台
+ * 不经启动参数送链接，`process.argv` 只是兜底。
+ */
+function launchLink(): string | null {
+    if (process.platform !== "win32") return linkFromArgv(process.argv);
+    const args = processCommandLine();
+    if (typeof args === "string") {
+        log(`desktop.link.command-line-failed ${args}`);
+        return null;
+    }
+    return linkFromArgv(args);
 }
 
 async function main(): Promise<void> {
@@ -786,8 +802,7 @@ async function main(): Promise<void> {
         updates,
         closeLastWindow: desktopValues.closeLastWindow,
         ...(shortcutSync === null ? {} : {shortcuts: shortcutSync}),
-        // Windows：启动参数里的链接（2.0.8 之前 launcher 不转发参数，这里取不到，没有副作用）。
-        initialLink: linkFromArgv(process.argv),
+        initialLink: launchLink(),
     });
     // macOS：壳建好之前到的 `open-url` 交给它，之后的直接交。
     openUrlSink = (link) => shell.openLink(link);

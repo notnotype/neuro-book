@@ -20,7 +20,7 @@
  * 失败只交回原因，由调用方写壳日志：窗口照样能用，只是最大化可能压住任务栏、图标是通用的、窗口能缩到很小。
  */
 
-import {cc, dlopen, FFIType, ptr} from "bun:ffi";
+import {cc, dlopen, FFIType, ptr, read, toArrayBuffer} from "bun:ffi";
 import type {Pointer} from "bun:ffi";
 import {relative} from "node:path";
 
@@ -288,5 +288,49 @@ function dwm(): Dwm | string {
         return dwmLib;
     } catch (error) {
         return `dwmapi unavailable: ${error instanceof Error ? error.message : String(error)}`;
+    }
+}
+
+/**
+ * 本进程的命令行，按 Windows 的规则切成参数（`CommandLineToArgvW`），失败交回原因。
+ *
+ * 为什么不用 `process.argv`：Electrobun 2.0.8 的 launcher 把自己收到的参数转给 Bun 主进程，但主线程只跑 Electrobun 的 `main.js`，
+ * 应用代码（本文件所在的 `index.ts`）跑在它开的 Worker 里（`new Worker(entry, {})`，不传 `argv`），Worker 的 `process.argv`
+ * 只有运行时与 Worker 脚本两项（w00038 t06 的 Windows 验收第 12 项，Bun 1.4.4）。命令行是整个进程一份，在 Worker 里读到的
+ * 就是 launcher 转来的那一行。Electrobun 改成给 Worker 传 `argv` 以后，这里可以换回 `process.argv`。
+ */
+export function processCommandLine(): readonly string[] | string {
+    if (process.platform !== "win32") return `not Windows (${process.platform})`;
+    try {
+        const kernel32 = dlopen("kernel32.dll", {
+            GetCommandLineW: {args: [], returns: FFIType.ptr},
+            lstrlenW: {args: [FFIType.ptr], returns: FFIType.i32},
+            LocalFree: {args: [FFIType.ptr], returns: FFIType.ptr},
+        });
+        const shell32 = dlopen("shell32.dll", {CommandLineToArgvW: {args: [FFIType.ptr, FFIType.ptr], returns: FFIType.ptr}});
+        try {
+            const line = kernel32.symbols.GetCommandLineW();
+            if (line === null) return "GetCommandLineW returned null";
+            const count = new Int32Array(1);
+            const list = shell32.symbols.CommandLineToArgvW(line, ptr(count));
+            if (list === null) return "CommandLineToArgvW failed";
+            try {
+                const args: string[] = [];
+                for (let index = 0; index < count[0]; index++) {
+                    const item = read.ptr(list, index * 8) as Pointer;
+                    const units = kernel32.symbols.lstrlenW(item);
+                    args.push(units === 0 ? "" : Buffer.from(toArrayBuffer(item, 0, units * 2)).toString("utf16le"));
+                }
+                return args;
+            } finally {
+                // CommandLineToArgvW 的结果是一整块 LocalAlloc，释放一次；GetCommandLineW 的那一行归进程，不释放。
+                kernel32.symbols.LocalFree(list);
+            }
+        } finally {
+            kernel32.close();
+            shell32.close();
+        }
+    } catch (error) {
+        return `command line unavailable: ${error instanceof Error ? error.message : String(error)}`;
     }
 }
