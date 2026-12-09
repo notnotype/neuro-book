@@ -49,6 +49,7 @@
 
 `NovelsReaderStage.vue`（纸面、章扉、块列表、段评气泡、离屏测量层、滚动与分页）、`NovelsReaderChrome.vue`（桌面单顶栏，手机悬浮上下栏，隐藏态同步 `inert` 与 `aria-hidden`）、`NovelsReaderSettings.vue`、`NovelsReaderProgress.vue`、`NovelsReaderToc.vue`、`NovelsReaderListenBar.vue`。文件名去掉 `Novels` 前缀，如 `ReaderStage.vue`、`ReaderChrome.vue`。对外只导出受管组件（`ReaderStage`、`ReaderChrome`、`ReaderSettings`、`ReaderProgress`、`ReaderToc`、`ReaderListenBar`、`ReaderBlockHtml`），每个带同名 `.md`（标签行等，`docs:check` 机检）；内部子组件不导出。界面文字在包的消息目录里（`src/locales/`，命名空间 `nb-reader`，`./locales` 子路径），组件经注入的翻译端口取，没有注入时用缺省端口，做法照 `nb-agent-ui`。样式写在 scoped CSS 里用 nb-ui 的 token，图标是 `i-lucide-*` 类名（宿主导入包的 `tailwind.css` 才生成，类名不拼接）。
 
+- **`ReaderShell.vue`（S3c，装配外壳）**：草稿 `NovelsReaderApp.vue` 里与数据来源无关的编排（栏的开合与手机、桌面两套状态、抽屉种类、桌面并栏的内边距、点击与滑动与键盘接线、回到刚才的位置的锚点、翻章过渡、阅读方式在窄屏的降级）收进包里的外壳，站点与以后的应用都只给数据与插槽：props 是 `source`、章元数据、目录卷、偏好存储、评论数表、起始锚点；emit 是 `back`、`select-chapter`、`navigate-chapter`、`anchor-change`（宿主据此落盘阅读位置）、`theme-change`、`open-comments`；插槽是 `comments`（抽屉内容，按 `paragraph` 或 `chapter` 区分）、`chapter-end`、`login`。不给评论插槽时外壳照样完整（作者读者视角预览）。站点页面只做数据流与评论内容，不再重写这一层。
 - 保持草稿的 props 与 emit 契约（`NovelsReader.md` 的表），不认识路由、`ctx`、接口、站点。去掉 Lab 专用的 `useLabAppearanceSync` 与样本。段评抽屉里的内容、章末评论、返回动作由宿主经插槽与 emit 接（草稿已有 `chapter-end` 插槽与各 emit）；作者读者视角预览时宿主可以不给评论插槽，部件要在没有评论插槽时也完整可用。
 - 手机底栏五入口（目录、进度、外观、Aa、听书灰显）；顶栏返回、章名、评论。栏悬浮、不推正文；收起时滚动模式留 2px 进度线，分页模式留右下页码。进度线用 `Progress`，等 [w00063 t20](../../../w00063-nb-ui-dialog-consolidation/tasks/t20-touch-target-hairline-kbd/README.md) 的发丝档；t20 未合入时用现有最细档外包裁切的写法并在代码注释写清原因，合入后换掉。手机按钮同理：t20 合入后用触控档，未合入先用现有最大档。
 - 桌面：纸面 960，正文列 640/700/760，段评抽屉 380 与正文并栏，正文列宽不变只平移（草稿的动态内边距方案）；双页对开仅在容器宽 ≥1160 且抽屉关着时。并栏自己布局，不改库（并排的侧栏规范上用 nb-layout 的 `Splitter` 或页面布局，`SidePanel` 是盖在上面的）。
@@ -102,7 +103,7 @@
 | S0 | 新建 `packages/nb-reader` 骨架（package.json、tsconfig、vitest、AGENTS.md、README、边界测试）、工作区登记、`bun install`、边界文档与 ADR | 第 4 节 |
 | S1 | 包的核心：`core`（判定、分页、键位、进度）与 `prefs` 及单测；站点删旧 `pagination.ts` 与 `tests/pagination.test.ts` | 3.1、3.2、3.7 |
 | S2 | 包的 `ReaderBlockHtml` 与方言块样式；站点 `CommentThreadList.vue` 换 nb-ui | 3.6 |
-| S3 | 包的 Vue 部件（移植，不接数据）、消息目录、受管组件文档、Lab 场景登记 | 3.3 |
+| S3 | 包的 Vue 部件（移植，不接数据）、消息目录、受管组件文档、Lab 场景登记；分三片：S3a 栏与面板部件加翻译端口与消息目录，S3b `ReaderStage`，S3c `ReaderShell`（装配外壳）与 Lab 场景 | 3.3 |
 | S4 | 站点 `use-chapter-reader.ts`、`ReaderPage.vue` 装配，位置落盘修复，旧页面与 `novels.css` 清理，dom 测试与 e2e 选择器同步 | 3.4 |
 | S5 | 站点 `WorkDetailPage.vue` 重做 | 3.5 |
 | S6 | e2e：Lab 里的 `nb-reader` 真浏览器布局量值（热区、手势、并栏、分页不裁切）与站点 e2e；假接口补评论写入与段评列表 | 第 7 节 |
