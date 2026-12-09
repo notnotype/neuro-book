@@ -215,10 +215,18 @@ function allocateLocal(): number[] {
  * 先后：宿主翻标记（`collapseSignature` 变）在前，新尺寸在后。受控模式宿主同一轮发布 `sizesPx`；独立模式由下面的重新分配 watch
  * 在同一轮刷新里算出新尺寸。所以翻标记只“上膛”（`motionArmed`），谁先发现尺寸变了谁落标记，上膛到本轮刷新结束为止；
  * 过了这一轮才变的尺寸（容器尺寸变化、宿主单独改 `sizesPx`）不过渡。手势里、手势刚结束的同一轮里宿主据 `gesture-*` 翻标记也不过渡。
- * 标记按时长到了就摘：留着的话之后的容器尺寸变化也会过渡。减少动效时时长为 0，不落标记。
+ * 每块面板自己的尺寸过渡结束（`transitionend`）就出列，都出列了摘标记：留着的话之后的容器尺寸变化也会过渡。
+ * 不按时长掐表：主线程忙时过渡晚几十毫秒才起步（浏览器在样式算出来的那一帧才开始计时），到点摘标记时还没走完，最后一截直接跳到终点。
+ * 过渡根本没跑起来（面板被隐藏、刚挂上）时等不到事件，兜底计时到了也摘。减少动效时时长为 0，不落标记。
  */
 const collapseMotion = ref<ReadonlySet<number>>(new Set());
-let motionTimer: ReturnType<typeof setTimeout> | null = null;
+/** 落了标记、还没等到自己尺寸过渡结束的面板。 */
+let motionPending = new Set<number>();
+let motionFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+/** 兜底计时等到下一帧才开始算：在那之前排着的长任务不占过渡的时长。 */
+let motionFallbackFrame: number | null = null;
+/** 面板的尺寸写在 `flex` 与 `width`/`height` 上，这几项的过渡结束才算尺寸到位。 */
+const MOTION_SIZE_PROPERTIES: ReadonlySet<string> = new Set(["flex-basis", "width", "height"]);
 let motionArmed = false;
 let gestureJustEnded = false;
 /** 上一次看到的呈现尺寸：翻标记那一轮拿它对比，找出尺寸会变的面板。 */
@@ -242,12 +250,30 @@ function markGestureEnded(): void {
 }
 
 function clearCollapseMotion(): void {
-    if (motionTimer !== null) {
-        clearTimeout(motionTimer);
-        motionTimer = null;
+    if (motionFallbackFrame !== null) {
+        cancelAnimationFrame(motionFallbackFrame);
+        motionFallbackFrame = null;
     }
+    if (motionFallbackTimer !== null) {
+        clearTimeout(motionFallbackTimer);
+        motionFallbackTimer = null;
+    }
+    motionPending = new Set();
     if (collapseMotion.value.size > 0) {
         collapseMotion.value = new Set();
+    }
+}
+
+/**
+ * 面板自己的尺寸过渡结束：出列，都出列了摘标记。面板里的内容（嵌套的 Splitter、宿主自己的过渡）冒上来的不算。
+ * 不听 `transitioncancel`：过渡中又翻一次收起时，旧过渡被新目标替换、晚一帧才发取消，那时这块已经为新过渡重新入列。
+ */
+function onPanelTransitionEnd(event: TransitionEvent, index: number): void {
+    if (event.target !== event.currentTarget || !MOTION_SIZE_PROPERTIES.has(event.propertyName)) {
+        return;
+    }
+    if (motionPending.delete(index) && motionPending.size === 0) {
+        clearCollapseMotion();
     }
 }
 
@@ -273,10 +299,20 @@ function settleCollapseMotion(): void {
     }
     // 上一次的过渡还没跑完时并上它的面板：摘掉标记会让它们当场跳到终点。
     collapseMotion.value = new Set([...collapseMotion.value, ...moving]);
-    if (motionTimer !== null) {
-        clearTimeout(motionTimer);
+    motionPending = new Set([...motionPending, ...moving]);
+    if (motionFallbackTimer !== null) {
+        clearTimeout(motionFallbackTimer);
+        motionFallbackTimer = null;
     }
-    motionTimer = setTimeout(clearCollapseMotion, duration);
+    if (motionFallbackFrame !== null) {
+        cancelAnimationFrame(motionFallbackFrame);
+    }
+    // 浏览器在下一帧算样式时才开始过渡；点完后主线程忙上几百毫秒时，从改动那一刻掐表会在过渡走完前到点。
+    // 从下一帧算起再多留一倍时长加 200 毫秒（过渡走完后要再等一帧才发事件），正常的过渡总是先等到事件。
+    motionFallbackFrame = requestAnimationFrame(() => {
+        motionFallbackFrame = null;
+        motionFallbackTimer = setTimeout(clearCollapseMotion, duration * 2 + 200);
+    });
 }
 
 watch(collapseSignature, () => {
@@ -428,6 +464,7 @@ watch(() => props.disabled, (disabled) => {
                     :data-overflow="panel.overflow === 'visible' ? 'visible' : undefined"
                     :data-state="renderedCollapsed(index) ? 'collapsed' : 'expanded'"
                     :style="panelStyle(index)"
+                    @transitionend="onPanelTransitionEnd($event, index)"
                 >
                     <slot :name="`panel-${panel.id || index}`" :panel="panel" :index="index" />
                 </div>
