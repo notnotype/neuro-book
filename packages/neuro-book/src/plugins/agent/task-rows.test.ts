@@ -24,6 +24,7 @@ import type {ListedRow, RowGroup, RowsPayload} from "nbook/plugins/tasks/shared/
 
 import {JobCenter} from "./backend/jobs/center";
 import type {Job, NoticeExit} from "./backend/jobs/center";
+import {jobItem} from "./backend/remote";
 import {toolJobs} from "./backend/jobs/tool-jobs";
 import {SessionTitles} from "./backend/running-work";
 import {ChildRuns} from "./backend/subagents/children";
@@ -603,7 +604,7 @@ describe("提供方的停止与列出（直接调用，真实会话表与任务�
         expect(await provider.stop(`job:${reserved.job.id}`, new AbortController().signal)).toEqual({kind: "unknown"});
     });
 
-    test("jobs 输出 20：只送了短回执的、提醒已受理的、已被取走的不列；回执正在送、写入结果未知的照列；终态照实写", async () => {
+    test("jobs 输出 20：只送了短回执的、提醒已受理的、已被取走的不列；回执正在送、写入结果未知的照列；终态照实写；远程 jobs 的 awaitingReceipt 同判（输出 9）", async () => {
         const {jobs, provider, live} = await direct();
         const ended = (reason: "completed" | "failed") => {
             const job = live("p");
@@ -616,8 +617,12 @@ describe("提供方的停止与列出（直接调用，真实会话表与任务�
         const unknown = ended("completed");
         const sending = ended("completed");
         const states = () => Object.fromEntries(provider.rows().map((row) => [row.id, row.state]));
+        // 远程 `jobs` 的项：回执还没交进会话的带 `awaitingReceipt`，与清单列不列同一条判据。
+        const awaiting = (...all: Job[]) => all.filter((job) => jobItem(job).awaitingReceipt === true).map((job) => job.id).sort();
+        const everyone = () => [unclaimed, announced, accepted, unknown, sending];
         // 结束了、回执还没有出口：列，状态是终态。
         expect(states()).toEqual({[`job:${unclaimed.id}`]: "succeeded", [`job:${announced.id}`]: "failed", [`job:${accepted.id}`]: "succeeded", [`job:${unknown.id}`]: "succeeded", [`job:${sending.id}`]: "succeeded"});
+        expect(awaiting(...everyone())).toEqual(everyone().map((job) => job.id).sort());
         // 终态的行不可停、不是前台，也没有“在跑”的进展。
         expect(provider.rows().every((row) => !row.stoppable && row.foreground === false)).toBe(true);
         const claimed = jobs.claim("p").results;
@@ -631,6 +636,9 @@ describe("提供方的停止与列出（直接调用，真实会话表与任务�
         exit(unknown).state = "unconfirmed";
         jobs.receiptTaken(unclaimed, exit(unclaimed));
         expect(states()).toEqual({[`job:${unknown.id}`]: "succeeded", [`job:${sending.id}`]: "succeeded"});
+        expect(awaiting(...everyone())).toEqual([unknown.id, sending.id].sort());
+        // 在跑的不带：它本来就算进行中。
+        expect(jobItem(live("p")).awaitingReceipt).toBeUndefined();
     });
 
     test("jobs 输出 20：插件登记的任务统一是一种“plugin”，种类名写登记时的标签", async () => {
