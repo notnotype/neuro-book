@@ -222,8 +222,13 @@ describe("extensions 输出 40：写错的声明只告警", () => {
     });
 
     test("会话作用域的事件声明了显示（类型不收，绕过类型的作者）：告警，不显示", async () => {
-        const session = defineExtension({id: "lab.session", events: {changed: ext.session({display: {label: "x"}} as never)}} as never) as unknown as AnyExtension;
-        expect(await warned(session)).toEqual(["lab.session"]);
+        const extension = emitting({changed: ext.session({display: {label: "x"}} as never)}, [["changed", {text: "一"}]]);
+        await using session = await createTestSession({extensions: [extension]});
+        await say(session);
+        expect((await session.raw.diagnostics()).filter((item) => item.code === "display-label-invalid").map((item) => item.extension)).toEqual(["lab.shown"]);
+        const events = await written(session, "changed");
+        expect(events).toHaveLength(1);
+        expect(events[0]!.display).toBeUndefined();
     });
 
     test("写对的声明不告警：字符串、语言映射、false、空对象", async () => {
