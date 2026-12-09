@@ -1214,7 +1214,9 @@ onBeforeUnmount(() => {
                     </Button>
                 </template>
 
-                <UserMenu v-if="ctx.sessionState.value === 'authenticated' && ctx.user.value" />
+                <div v-if="ctx.sessionState.value === 'authenticated' && ctx.user.value" class="ns-topbar__account">
+                    <UserMenu compact />
+                </div>
             </div>
         </header>
 
@@ -2230,6 +2232,7 @@ onBeforeUnmount(() => {
     padding: 0 16px;
     border-bottom: 1px solid var(--divider);
     background: var(--bg-panel);
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
@@ -3160,8 +3163,11 @@ onBeforeUnmount(() => {
     color: var(--text-secondary);
 }
 
-/* 窄屏适配（390px） */
-@media (max-width: 780px) {
+/*
+ * 标签单独占第二行。左右两栏等宽，标签才不随视图挪位；窄到右栏装不下最宽的一组动作（目录视图）加账号菜单时会压到标签上，
+ * 所以这个断点比主体的宽。右区加东西时要重量。
+ */
+@media (max-width: 1100px) {
     .ns-topbar {
         height: auto;
         padding: 8px 12px;
@@ -3173,7 +3179,38 @@ onBeforeUnmount(() => {
         grid-column: 1 / -1;
         order: 3;
     }
+}
 
+/* 手机宽：动作按钮几乎占满一行，和书名同排时书名看不见，改成三行（返回与书名、动作、标签）。账号菜单留在第一行右端。 */
+@media (max-width: 600px) {
+    .ns-topbar {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ns-topbar__left {
+        min-height: 32px;
+        padding-right: 56px;
+    }
+
+    .ns-topbar__account {
+        position: absolute;
+        top: 8px;
+        right: 12px;
+    }
+
+    /* 目录视图的三个动作在最窄的手机上一行放不下。 */
+    .ns-topbar__right {
+        flex-wrap: wrap;
+    }
+
+    /* 目录树在这个宽度不显示，开合按钮一起收起。 */
+    .ns-tree-toggle-slot {
+        display: none;
+    }
+}
+
+/* 窄屏适配（390px） */
+@media (max-width: 780px) {
     .ns-workbench {
         grid-template-columns: minmax(0, 1fr);
     }

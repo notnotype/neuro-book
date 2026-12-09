@@ -24,6 +24,8 @@ export type FakeSession = "anonymous" | "user" | "admin" | "consent_required";
 
 export interface FakeNovels {
     session: FakeSession;
+    /** 当前账号的昵称：顶栏的宽度随它变。 */
+    displayName: string;
     /** `方法 路径?查询串`，查询串是解码后的。 */
     readonly requests: string[];
     readonly unexpected: string[];
@@ -130,7 +132,7 @@ const draftOf = (version: number, title: string, contentMd: string): unknown => 
 });
 
 export async function fakeNovels(page: Page, session: FakeSession = "anonymous"): Promise<FakeNovels> {
-    const fake: FakeNovels = {session, requests: [], unexpected: [], contractViolations: []};
+    const fake: FakeNovels = {session, displayName: AUTHOR.displayName, requests: [], unexpected: [], contractViolations: []};
     let draft = {version: 2, title: "第一章 雾起", contentMd: PARAGRAPHS.join("\n\n")};
 
     const reply = async (route: Route, schema: TSchema, body: unknown, status = 200): Promise<void> => {
@@ -160,7 +162,7 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
         if (path === "/me") {
             if (fake.session === "consent_required") return fail(route, 403, "consent_required");
             if (!signedIn) return fail(route, 401, "unauthenticated");
-            return reply(route, MeResponse, {user: {id: AUTHOR.id, username: AUTHOR.username, displayName: AUTHOR.displayName, role: fake.session}});
+            return reply(route, MeResponse, {user: {id: AUTHOR.id, username: AUTHOR.username, displayName: fake.displayName, role: fake.session}});
         }
         if (method === "GET" && path === "/works") {
             const term = url.searchParams.get("q") ?? "";
@@ -171,7 +173,7 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
             if (!signedIn) return fail(route, 401, "unauthenticated");
             return reply(route, WorkListResponse, {items: WORKS.slice(0, 3), total: 3, nextCursor: null});
         }
-        if (method === "GET" && (match = /^\/studio\/works\/[^/]+\/hidden-comments$/u.exec(path))) return reply(route, HiddenCommentListResponse, {items: [], nextCursor: null});
+        if (method === "GET" && (match = /^\/studio\/works\/[^/]+\/hidden-comments$/u.exec(path))) return reply(route, HiddenCommentListResponse, {items: [], total: 0, nextCursor: null});
         if (method === "GET" && (match = /^\/works\/([^/]+)$/u.exec(path))) return reply(route, WorkDetail, detailOf(match[1]!));
         if (method === "GET" && (match = /^\/works\/([^/]+)\/toc$/u.exec(path))) return reply(route, TocResponse, tocOf(match[1]!));
         if (method === "GET" && /^\/(?:works|chapters)\/[^/]+\/comments$/u.test(path)) return reply(route, CommentListResponse, {items: [], total: 0, nextCursor: null});

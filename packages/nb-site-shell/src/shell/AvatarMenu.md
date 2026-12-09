@@ -13,6 +13,8 @@
 | `top-bar` | 内容宽；箭头向下 | 向下展开、右缘对齐，最小 188 像素 | 只剩头像 |
 | `sidebar` | 占满一行、名字左对齐；箭头向上 | 向上展开、与按钮同宽 | 内容宽：头像、名字（最宽 8 个字，位置不够时更短）与向下的箭头 |
 
+`top-bar` 另可设 `compact`：任何宽度下都只剩头像，给动作按钮多、放不下名字的紧凑顶栏用（例如写作工作台）。`sidebar` 不看它。
+
 上方空间不够时菜单由 nb-ui 的定位翻到另一侧（手机宽时侧栏形态的按钮在页面顶上，菜单向下开）。名字超出时单行截断。
 
 ## 交互
@@ -36,6 +38,8 @@ type AvatarMenuProps = {
     placement: "top-bar" | "sidebar";
     /** 默认 false */
     loading?: boolean;
+    /** 默认 false；见“布局” */
+    compact?: boolean;
 };
 
 type AvatarMenuEmits = {

@@ -1,6 +1,6 @@
 /**
  * 站点版式在真浏览器里的样子：顶栏常驻、只有内容过渡；匿名与登录两种顶栏与账号菜单；搜索与地址；阅读器与工作台不套站点版式；
- * 390 像素不横向溢出。
+ * 390 像素不横向溢出；顶栏控件在各宽度下排得开。
  */
 
 import type {Page} from "@playwright/test";
@@ -164,6 +164,57 @@ test("工作台里退出登录：先带着会话把草稿存下，再退出并�
     const loggedOut = fake.requests.indexOf("POST /auth/logout");
     expect(saved).toBeGreaterThanOrEqual(0);
     expect(loggedOut).toBeGreaterThan(saved);
+});
+
+/** 顶栏里两两压在一起或伸出屏外的控件，以及被挤到看不见的书名。页面级的溢出量不出这几样。 */
+const crowded = (page: Page, bar: string): Promise<string[]> => page.locator(bar).evaluate((root) => {
+    const shown = [...root.querySelectorAll<HTMLElement>("a, button, input, .ns-work-name")]
+        .filter((element) => element.checkVisibility({visibilityProperty: true}) && element.getBoundingClientRect().width > 1);
+    const label = (element: HTMLElement): string => element.getAttribute("aria-label") ?? element.textContent?.trim() ?? element.tagName;
+    const problems: string[] = [];
+    for (const [index, first] of shown.entries()) {
+        const box = first.getBoundingClientRect();
+        if (box.left < -0.5 || box.right > window.innerWidth + 0.5) problems.push(`${label(first)} 伸出屏外`);
+        for (const second of shown.slice(index + 1)) {
+            if (first.contains(second) || second.contains(first)) continue;
+            const a = first.getBoundingClientRect();
+            const b = second.getBoundingClientRect();
+            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) problems.push(`${label(first)} 压住 ${label(second)}`);
+        }
+    }
+    const name = root.querySelector(".ns-work-name");
+    if (name !== null && name.getBoundingClientRect().width < Math.min(40, name.scrollWidth)) problems.push(`书名只剩 ${Math.round(name.getBoundingClientRect().width)} 像素`);
+    return problems;
+});
+
+test("顶栏在各宽度下控件不重叠、不出屏，长昵称也一样；工作台的书名看得见、标签不随视图挪位", async ({page, fake}) => {
+    fake.session = "admin";
+    fake.displayName = "一个很长很长的昵称占满菜单";
+    await page.goto("/");
+    await arrived(page, "[data-library-grid]");
+    await expect(page.locator("[data-nb-site-avatar-menu]")).toBeVisible();
+    for (const width of [360, 390, 720, 721, 900, 1280]) {
+        await page.setViewportSize({width, height: 800});
+        // 从宽改窄时手机搜索条要过一个过渡才收起，等到落定。
+        await expect.poll(() => crowded(page, TOP_BAR), {message: `首页 ${width}`}).toEqual([]);
+    }
+
+    await page.goto("/studio/works/w_1");
+    await arrived(page, "[data-studio-work-page]");
+    await expect(page.locator(".ns-topbar [data-nb-site-avatar-menu]")).toBeVisible();
+    // 工作台的账号菜单只剩头像：动作按钮多，名字放不下。
+    await expect(page.locator(".ns-topbar [data-nb-site-avatar-menu]").getByText(fake.displayName)).toBeHidden();
+    for (const width of [360, 390, 600, 601, 780, 781, 1100, 1101, 1280]) {
+        await page.setViewportSize({width, height: 800});
+        const tabsAt = new Set<number>();
+        for (const view of ["写作", "目录总表", "作品设置"]) {
+            await page.getByRole("tab", {name: new RegExp(view, "u")}).click();
+            await expect.poll(() => crowded(page, ".ns-topbar"), {message: `${view} ${width}`}).toEqual([]);
+            tabsAt.add(Math.round((await page.locator("[data-studio-tabs]").boundingBox())!.x));
+        }
+        // 换视图时右边的动作组变宽变窄，标签不跟着挪。
+        expect({width, tabsAt: [...tabsAt]}).toEqual({width, tabsAt: [expect.any(Number)]});
+    }
 });
 
 test.describe("390 像素", () => {

@@ -9,6 +9,9 @@ import {useAppContext} from "../app-context";
 import {useNovelsText} from "../text";
 import {useLogout} from "./account-actions";
 
+/** `compact` 见 `AvatarMenu`：写作工作台的顶栏只放头像。 */
+const props = defineProps<{compact?: boolean}>();
+
 const ctx = useAppContext();
 const t = useNovelsText();
 const router = useRouter();
@@ -49,6 +52,7 @@ async function onSelect(id: string): Promise<void> {
         :items="items"
         :loading="leaving"
         placement="top-bar"
+        :compact="props.compact"
         data-novels-user-menu
         @select="onSelect"
     />
