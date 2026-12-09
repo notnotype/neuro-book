@@ -177,6 +177,13 @@ defineExpose({
     max-width: calc(1112px + 96px);
 }
 
+/* 宽档放的是数据密的工具页：窗口不宽时把两侧的留白让给内容，表格的工具条与成排的数字才放得下一行。 */
+@media (max-width: 1280px) {
+    .nb-site-section__page--wide {
+        padding-inline: 24px;
+    }
+}
+
 @media (max-width: 960px) {
     .nb-site-section {
         grid-template-columns: 208px minmax(0, 1fr);
