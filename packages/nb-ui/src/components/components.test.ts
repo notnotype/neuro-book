@@ -1809,6 +1809,29 @@ describe("nb-ui dialog anatomy", () => {
         wrapper.unmount();
     });
 
+    it("Switch 带文字：点文字也切换；开关以这段文字为名字，给了 ariaLabel 时以它为准；透传属性落在根上", async () => {
+        const wrapper = mount(Switch, {
+            props: {modelValue: false, label: "暗拍", labelPosition: "start"},
+            attrs: {"data-testid": "dark-beat"},
+            attachTo: document.body,
+        });
+        const control = wrapper.get("[role='switch']");
+        const text = wrapper.get(`#${control.attributes("aria-labelledby")}`);
+        expect(text.text()).toBe("暗拍");
+        expect(wrapper.element.tagName).toBe("LABEL");
+        expect(wrapper.attributes("data-testid")).toBe("dark-beat");
+        // 文字在开关前。
+        expect(wrapper.element.firstElementChild).toBe(text.element);
+
+        await text.trigger("click");
+        expect(wrapper.emitted("update:modelValue")).toEqual([[true]]);
+
+        await wrapper.setProps({ariaLabel: "这一拍是暗拍"});
+        expect(control.attributes("aria-labelledby")).toBeUndefined();
+        expect(control.attributes("aria-label")).toBe("这一拍是暗拍");
+        wrapper.unmount();
+    });
+
     it("renders toggle group with multiple selection options", () => {
         const wrapper = mount(ToggleGroup, {
             props: {
