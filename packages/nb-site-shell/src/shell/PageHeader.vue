@@ -49,9 +49,10 @@ const props = defineProps<{title: string; titleId?: string; titleAttrs?: Readonl
     user-select: none;
 }
 
+/* 不缩到放不下自己内容的宽度：长标题要让它截断，而不是让这里的控件叠到右边去。 */
 .nb-site-page-header__meta {
     flex: 1;
-    min-width: 0;
+    min-width: min-content;
     color: var(--text-muted);
     font-size: var(--text-xs);
 }

@@ -8,7 +8,7 @@
 
 ## 布局
 
-单行，最小高度 `--control-h-md`（与 `SectionLayout` 的品牌行齐平）。从左到右是 `leading`、标题、`meta`、`actions`：`leading` 与 `actions` 不收缩，`meta` 占中间剩下的宽度，标题放不下时用省略号截断。与下面内容的间距由调用方给（定稿是 20 像素）。
+单行，最小高度 `--control-h-md`（与 `SectionLayout` 的品牌行齐平）。从左到右是 `leading`、标题、`meta`、`actions`：`leading` 与 `actions` 不收缩；`meta` 占中间剩下的宽度，但不缩到放不下自己内容的程度；标题放不下时用省略号截断。与下面内容的间距由调用方给（定稿是 20 像素）。
 
 ## 数据
 
