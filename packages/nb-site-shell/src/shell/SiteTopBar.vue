@@ -32,6 +32,15 @@ function onEscape(event: KeyboardEvent): void {
     dismissSearch();
 }
 
+/**
+ * 搜索条铺在品牌与按钮上面：焦点走到它们身上（Tab、Shift+Tab）就收起，免得焦点落在看不见的控件上。没有去处的失焦（切到别的
+ * 窗口、点到不可聚焦的地方）不收。
+ */
+function onFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget;
+    if (next instanceof Node && search.value?.contains(next) === false) closeSearch();
+}
+
 defineExpose({closeSearch});
 </script>
 
@@ -53,6 +62,7 @@ defineExpose({closeSearch});
                     :data-nb-site-search-open="open ? '' : undefined"
                     @keydown.esc="onEscape"
                     @submit="closeSearch"
+                    @focusout="onFocusOut"
                 >
                     <div class="nb-site-top-bar__field">
                         <slot name="search" />

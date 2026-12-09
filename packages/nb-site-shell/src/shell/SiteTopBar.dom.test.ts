@@ -50,6 +50,22 @@ describe("SiteTopBar", () => {
         expect(document.activeElement).toBe(bar.toggle);
     });
 
+    it("焦点在搜索条里移动时保持展开，走到被它盖住的控件上就收起", async () => {
+        const bar = mountBar();
+        await bar.open();
+        const close = bar.wrapper.get<HTMLButtonElement>("[data-nb-site-search-close]").element;
+        close.focus();
+        // 标记要等一次重画才变，先等它再断言“仍然展开”。
+        await bar.wrapper.vm.$nextTick();
+        expect(document.activeElement).toBe(close);
+        expect(bar.isOpen()).toBe(true);
+
+        const covered = bar.wrapper.get("a").element;
+        covered.focus();
+        await waitUntil("收起", () => !bar.isOpen());
+        expect(document.activeElement).toBe(covered);
+    });
+
     it("提交表单后收起", async () => {
         const bar = mountBar();
         await bar.open();
