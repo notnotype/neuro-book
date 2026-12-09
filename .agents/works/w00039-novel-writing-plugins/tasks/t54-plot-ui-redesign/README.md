@@ -133,10 +133,16 @@ updated: 2026-12-09
   - 板上问：`r10-head`、`r10-edit`；第 9 轮的题从页面拿掉，结论进“已定”。模型缺口表补了设定变化的结构（对象与变化分开）。
   - 报告在本地 `designer/r10.txt`。
 
+- 第 11 轮（`review v11`）：Gemini 按开发者对第 10 轮的答复改 `StoryArrange`（分支 `t54/drafts` 的 `fcbefc515`），说明在本地 `designer/brief-r11.md`。开跑前把 w00026 t68、t69 与 w00063 t04、t05、t06 并进了草稿分支，开发服务重启（这次在 4417）。
+  - 改了什么：一句话单行 `Input`；描述 `Textarea` 的 `autosize`、`minRows` 4、`maxRows` 12、可拖高；参与者 `TagInput` 的 `suggestions`，去掉旁边的选人按钮；“添加变化”挪到列表末尾；侧栏开关内容固定，倒因用 `CornerBadge`，读屏名称带数量；顶栏图标按钮改回 `IconButton`；侧栏过渡改听 `motion-start`、`motion-end`，去掉 `MutationObserver`、兜底计时、`is-width-locked`、自加的 `inert`。
+  - 验证：它自己跑了 vue-tsc、8 个场景截图（problems 为空）、Playwright（两种宽度下有无倒因的开关同宽同位；描述 98 像素、拖高 90；参与者打“彗”下键回车加上；添加变化加一行；收起侧栏后 Tab 40 次走不进侧栏；最上面那条线拖到底下面三块都是 34）与 grep（绕法关键字都是 0）。主会话重拍 7 个场景，problems 为空；两张顶栏并排看开关同宽；另跑探针：分区最上面那条线拖到底三块收起、收起侧栏 Tab 30 次走不进、内容 `inert` 且隐藏，无报错。
+  - 组件复盘（Gemini 第 6 节）：`CornerBadge` 在 44 像素的顶栏里贴到顶边（已把偏移收到三成，w00063 t06 补提交）；`TagInput` 候选用尽后箭头还在、点了没反应（已改，w00063 t07）；`IconButton` 比同档控件矮 2 像素、没有主色变体；`Textarea` 没有尺寸档；`Splitter` 不过渡时不发事件；`Field` 标签行放不了操作；`FloatingWindow` 页脚按档位判断。后五条连同上一轮的三条整理成板上的多选题 `r11-lib`。
+  - 板上问：`r11-edit`、`r11-lib`；第 10 轮的题从页面拿掉，结论进“已定”。
+  - 报告在本地 `designer/r11.txt`。
+
 ## 下一步
 
-1. 第 10 轮组件复盘的库修复都已合入 master 并进草稿分支（12-09）：w00026 t68（`Splitter` 收到 0 的面板停放、`motion-start`/`motion-end`）、t69（被推着的分区也按阈值收起，最上面那条线拖到底下面都收起；`nested-grid.md` 输出 18 同步）；w00063 t04（`TagInput` 候选，箭头在输入框里）、t05（`Textarea` 的 `minRows`，`autosize` 也能拖高）、t06（新组件 `CornerBadge`）。合 t68 时漏了应用的插件 SDK 签名快照，t06 里补上，并在 nb-layout 的 `AGENTS.md` 写明。
-2. 第 11 轮交 Gemini（12-09 开跑，说明在本地 `designer/brief-r11.md`）：一句话单行；描述 `minRows` 4、能拖高；参与者用候选；“添加变化”挪到列表末尾；侧栏开关内容固定、倒因用 `CornerBadge`；顶栏图标按钮改回 `IconButton`；侧栏过渡改用 `motion-*` 事件与停放，去掉草稿里的绕法；报告里做组件复盘。之后因果网编辑视图另起一轮。
-3. 开发者还没答的三条组件候选：`IconButton` 的 sm、md 跟控件高度走；`Field` 标签行放操作（倾向不改，挪到列表末尾）；`FloatingWindow` 页脚按实际宽度判断。
-4. 按新模型重排组件清单，逐个讨论。
-5. 模型与界面都定了以后写提案或 Spec 与计划，再实施。
+1. 等开发者答 `r11-edit`、`r11-lib`；`r11-lib` 选中的组件改动在 w00063（nb-ui）、w00026（nb-layout）下开 Task 改。
+2. 之后因果网编辑视图另起一轮。
+3. 按新模型重排组件清单，逐个讨论。
+4. 模型与界面都定了以后写提案或 Spec 与计划，再实施。
