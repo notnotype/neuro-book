@@ -116,7 +116,7 @@ export default {
         nextBranch: "Next branch",
     },
     inserted: {
-        onlyYou: "Only you",
+        onlyYou: "Only visible to you",
     },
     step: {
         thinking: "Thinking",

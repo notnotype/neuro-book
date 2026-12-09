@@ -29,6 +29,8 @@ const props = withDefaults(defineProps<{
     services: AgentConversationServices;
     registry: AgentViewRegistry;
     latest: boolean;
+    /** 它后面的组都是插进来的消息（最新一组自己也算）：默认展开与运行中的过程按它判断。 */
+    latestSpoken: boolean;
     first: boolean;
     /** 对话视图的 processDisclosure：live 时运行中这一轮的思维链与工具组默认展开。 */
     processDisclosure?: "collapsed" | "live";
@@ -48,32 +50,40 @@ const {t, text, locale} = useAgentText();
  */
 const run = computed(() => props.ctx.run);
 const history = computed(() => props.ctx.history);
-const now = computed(() => (props.latest && props.ctx.run.status !== "idle" ? props.ctx.now : 0));
+const now = computed(() => ((props.latest || props.latestSpoken) && props.ctx.run.status !== "idle" ? props.ctx.now : 0));
 
 const turn = computed(() => buildTurn(props.messages, {
     registry: props.registry,
     run: run.value,
     history: history.value,
     now: now.value,
-}, {isLatest: props.latest, isFirst: props.first}));
+}, {isLatest: props.latest, isLatestSpoken: props.latestSpoken, isFirst: props.first}));
 
 /** 运行中逐步展开：只对运行中与等待回答的这一轮生效，结束后回到默认折叠。 */
 const live = computed(() => props.processDisclosure === "live" && (turn.value.status === "running" || turn.value.status === "waiting"));
 
 /** 刚到的消息才淡入：消息时间离宿主的“现在”不超过这个值。打开历史会话时挂上来的都比它旧，不播入场。 */
 const INSERTED_FRESH_MS = 5_000;
+/** 容许消息时间比宿主时钟略晚（两处时钟的小误差）；更晚的不算刚到。 */
+const INSERTED_FUTURE_SLACK_MS = 1_000;
 
 /**
  * 只在挂载时判一次：插进来的这一组整个生命周期里消息不变，之后 `now` 走远不该让它再动。宿主与写日志的是同一台机器时钟才可比；
- * 时钟差得多时顶多不淡入，不影响内容。
+ * 时钟差得多时顶多不淡入，不影响内容。消息时间比 `now` 晚得多（对不上的时钟）同样不淡入，免得打开历史会话时每条都播一次。
  */
-const insertedEntering = turn.value.inserted !== null && props.ctx.now - turn.value.inserted.timestamp <= INSERTED_FRESH_MS;
+const insertedEntering = (() => {
+    const inserted = turn.value.inserted;
+    if (inserted === null) return false;
+    const age = props.ctx.now - inserted.timestamp;
+    return age >= -INSERTED_FUTURE_SLACK_MS && age <= INSERTED_FRESH_MS;
+})();
 
 /**
- * 助手一侧的角色行：有内容、还没结束，或是被插进来的消息拆开的后一组（`continued`，重新出一次，同一轮开头那一行）时画。
+ * 助手一侧的角色行：有内容或还没结束时画。被插进来的消息拆开的后一组（`continued`）有内容时同样重新出一次角色行，
+ * 没内容（只有分隔线、空回复）就不画：一个下面什么都没有的角色行只是噪声。
  * 插进来的那一组（`inserted`）自己没有助手一侧；它是运行中的最新一组时 `status` 随运行状态，角色行（带转圈）就是下面“正在回复”的位置。
  */
-const hasAssistantSide = computed(() => turn.value.blocks.length > 0 || turn.value.status !== "done" || turn.value.continued);
+const hasAssistantSide = computed(() => turn.value.blocks.length > 0 || turn.value.status !== "done");
 
 // ─── 整轮收起 ───────────────────────────────────────────────────────────
 
@@ -86,7 +96,7 @@ const manualExpanded = ref<boolean | null>(null);
  */
 const activeList = computed(() => props.ctx.activeCalls);
 const activeCalls = computed(() => new Set(activeList.value ?? []));
-const expanded = computed(() => !turn.value.foldable || (manualExpanded.value ?? defaultTurnExpanded(turn.value, props.latest, activeCalls.value)));
+const expanded = computed(() => !turn.value.foldable || (manualExpanded.value ?? defaultTurnExpanded(turn.value, props.latestSpoken, activeCalls.value)));
 const processBlocks = computed(() => turn.value.blocks.slice(0, turn.value.outcomeStart));
 const outcomeBlocks = computed(() => turn.value.blocks.slice(turn.value.outcomeStart));
 

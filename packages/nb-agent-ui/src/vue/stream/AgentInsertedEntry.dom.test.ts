@@ -44,7 +44,7 @@ describe("AgentInsertedEntry", () => {
         expect(hidden.get("[data-inserted]").attributes("data-model-hidden")).toBeDefined();
         hidden.unmount();
         const english = mountEntry(message({modelVisible: false}), {locale: "en-US"});
-        expect(english.text()).toContain("Only you");
+        expect(english.text()).toContain("Only visible to you");
         english.unmount();
     });
 

@@ -1411,21 +1411,32 @@ describe("插进来的消息（t49 切片 3）", () => {
         view.unmount();
     });
 
-    it("一轮中间拆开：后一组（续接组）重新出助手的角色行，即使它自己没有可画的内容；普通的空回复照旧不出", () => {
-        const split = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), assistant("a1", 2, "先答"), custom(), assistant("a2", 4, ""))});
+    it("一轮中间拆开：后一组（续接组）有内容时重新出助手的角色行；没内容（空回复、只有分隔线）不出，普通的空回复同样不出", () => {
+        const split = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), assistant("a1", 2, "先答"), custom(), assistant("a2", 4, "接着答"))});
         expect(split.findAll(".acv-turn")).toHaveLength(3);
         expect(split.findAll("[data-role='assistant']")).toHaveLength(2);
         split.unmount();
+        const empty = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), assistant("a1", 2, "先答"), custom(), assistant("a2", 4, ""))});
+        expect(empty.findAll(".acv-turn")).toHaveLength(3);
+        expect(empty.findAll("[data-role='assistant']")).toHaveLength(1);
+        empty.unmount();
+        const dividerOnly = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), assistant("a1", 2, "先答"), custom(), {kind: "system", id: "c2", timestamp: 4, source: "compaction", label: "上下文已压缩", text: ""} as AgentConversationContext["messages"][number])});
+        expect(dividerOnly.findAll(".acv-turn")).toHaveLength(3);
+        expect(dividerOnly.findAll("[data-role='assistant']")).toHaveLength(1);
+        dividerOnly.unmount();
         const plain = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), assistant("a1", 2, ""))});
         expect(plain.findAll("[data-role='assistant']")).toHaveLength(0);
         plain.unmount();
     });
 
     it("运行中最新一项是插进来的消息：它下面有带转圈的“正在回复”角色行，它自己不进整轮收起", () => {
-        const ctx = {...withMessages(user("u1", 1), assistant("a1", 2, "先答"), custom()), run: {status: "running" as const, phase: ""}};
+        // 前一组有一次操作：它已结束，收成一行摘要；插进来的那一组没有摘要。
+        const process = {...assistant("a1", 2, "先答"), toolCalls: [{id: "t1", name: "read", status: "success" as const, args: {path: "a.md"}}]};
+        const ctx = {...withMessages(user("u1", 1), process, custom()), run: {status: "running" as const, phase: ""}};
         const view = mountView("zh-CN", {}, {ctx});
         const turns = view.findAll(".acv-turn");
         expect(turns).toHaveLength(2);
+        expect(turns[0]!.find("[data-turn-summary]").exists()).toBe(true);
         expect(turns[1]!.find("[data-inserted]").exists()).toBe(true);
         expect(turns[1]!.find("[data-role='assistant'][data-status='running']").exists()).toBe(true);
         expect(turns[1]!.find("[data-turn-summary]").exists()).toBe(false);
@@ -1439,5 +1450,23 @@ describe("插进来的消息（t49 切片 3）", () => {
         const old = mountView("zh-CN", {}, {ctx: {...withMessages(user("u1", 1), assistant("a1", 2, "答"), custom({timestamp: 8_000})), now: 3_600_000}});
         expect(old.get("[data-inserted]").attributes("data-entering")).toBeUndefined();
         old.unmount();
+        // 消息时间比宿主时钟晚得多（两处时钟对不上）：不当成刚到的。
+        const future = mountView("zh-CN", {}, {ctx: {...withMessages(user("u1", 1), assistant("a1", 2, "答"), custom({timestamp: 100_000})), now: 10_000}});
+        expect(future.get("[data-inserted]").attributes("data-entering")).toBeUndefined();
+        future.unmount();
+    });
+
+    it("出错或被停止的一轮之后来一条插进来的消息：这一轮仍算最新一轮，默认展开；之后有了新一轮才收起", () => {
+        const process = {...assistant("a1", 2, ""), toolCalls: [{id: "t1", name: "read", status: "success" as const, args: {path: "a.md"}}]};
+        const stopped = {...assistant("a2", 3, "写到一半"), status: "stopped" as const};
+        const summaryOf = (ctx: AgentConversationContext) => {
+            const view = mountView("zh-CN", {}, {ctx});
+            const summary = view.get("[data-turn-summary]").attributes("aria-expanded");
+            view.unmount();
+            return summary;
+        };
+        expect(summaryOf(withMessages(user("u1", 1), process, stopped))).toBe("true");
+        expect(summaryOf(withMessages(user("u1", 1), process, stopped, custom({timestamp: 4})))).toBe("true");
+        expect(summaryOf(withMessages(user("u1", 1), process, stopped, custom({timestamp: 4}), user("u2", 5), assistant("a3", 6, "好")))).toBe("false");
     });
 });

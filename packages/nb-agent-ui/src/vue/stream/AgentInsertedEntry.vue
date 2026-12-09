@@ -4,7 +4,7 @@
  * 为什么不复用 `AgentTurnBlock` 的信息条目：那一个收在“过程”里、正文挂在细竖线上；这里自成一组、带“仅你可见”与卡片，
  * 两种画法不该靠一堆条件拼在同一个模板里。规则见 docs/specs/ui/agent-conversation-view.md 的“分轮视图”。
  */
-import {ref} from "vue";
+import {computed, ref} from "vue";
 import {Collapsible} from "@notnotype/nb-ui/components";
 import type {AgentConversationServices, SystemMessageView} from "../../types";
 import AgentMarkdown from "../parts/AgentMarkdown.vue";
@@ -27,7 +27,7 @@ const renderers = useAgentRenderers();
 
 const open = ref(false);
 /** 只有显式为 false 才是模型看不到的；缺省按看得到处理。 */
-const modelHidden = props.message.modelVisible === false;
+const modelHidden = computed(() => props.message.modelVisible === false);
 </script>
 
 <template>
@@ -41,7 +41,7 @@ const modelHidden = props.message.modelVisible === false;
 
         <Collapsible v-else :open="open" @update:open="open = $event">
             <template #trigger>
-                <button type="button" class="acv-inserted__row acv-inserted__row--button">
+                <button type="button" class="acv-inserted__row acv-inserted__row--button nb-ui-focus-ring-inset">
                     <span class="i-lucide-info acv-inserted__icon" aria-hidden="true" />
                     <span class="acv-inserted__label">{{ text(props.message.label) }}</span>
                     <span v-if="modelHidden" class="acv-inserted__only"><span class="i-lucide-eye-off" aria-hidden="true" />{{ t("inserted.onlyYou") }}</span>

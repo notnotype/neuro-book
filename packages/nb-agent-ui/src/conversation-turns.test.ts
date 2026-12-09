@@ -9,7 +9,7 @@ import {conv, defineExtension} from "@notnotype/nb-harness/kernel";
 import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
 import type {TestSession} from "@notnotype/nb-harness/kernel/testing";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
-import {assignTurnKeys, buildTurns, childFiles, defaultTurnExpanded, notableChildren, reuseTurnGroups, splitIntoTurnGroups, type BuildTurnsInput, type ChainBlock, type ConversationTurn, type ToolGroupStep, type TurnBlock} from "./conversation-turns";
+import {assignTurnKeys, buildTurns, childFiles, defaultTurnExpanded, latestSpokenIndex, notableChildren, reuseTurnGroups, splitIntoTurnGroups, type BuildTurnsInput, type ChainBlock, type ConversationTurn, type ToolGroupStep, type TurnBlock} from "./conversation-turns";
 
 const builtinToolsContribution = {source: "builtin:tools", tools: builtinToolRenderers};
 const registry = createAgentViewRegistry([builtinToolsContribution]);
@@ -850,6 +850,114 @@ describe("插进来的消息的分轮（Spec“分轮视图”的插进来的消
         expect(turns[0]!.blocks.filter((block) => block.kind === "notice")).toHaveLength(1);
         expect(turns[0]!.metrics.steps).toBe(2);
         expect(turns[0]!.foldable).toBe(true);
+    });
+
+    /** 工具被门闩卡住、扩展在 assistant 事件之后插进一条消息：这时日志是“用户消息、带运行中调用的助手消息、插进来的消息”。 */
+    async function withGatedTool<T>(body: (session: TestSession, release: () => void, finished: Promise<unknown>) => Promise<T>): Promise<T> {
+        const extension = defineExtension({
+            id: "lab.shown",
+            events: {seen: conv({display: {label: "进度"}})},
+            on: {assistant: (_event: unknown, ctx: {emit: (name: string, data: unknown) => void}) => ctx.emit("seen", {text: "收到回复"})},
+        } as never);
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        await using session = await createTestSession({extensions: [{extension, plugin: "lab"}], tools: [{id: "lab.slow", execute: async () => {
+            await gate;
+            return "做完了";
+        }}]});
+        session.model.script({tools: [{tool: "lab.slow"}]}, "全部完成");
+        const finished = session.say("开工");
+        await waitUntil("扩展插进来的消息已落盘", async () => ((await session.raw.path()).some((event) => String(event.type).includes("seen")) ? true : null));
+        try {
+            return await body(session, release, finished);
+        } finally {
+            release();
+            await finished;
+        }
+    }
+
+    it("工具执行中插进来消息：前一组还有运行中的调用，状态按运行中算、不可收起（真实内核：assistant 事件里发的事件）", async () => {
+        await withGatedTool(async (session) => {
+            const messages = await messagesOf(session);
+            expect(messages.map((message) => message.kind === "assistant" ? message.toolCalls.map((call) => call.status).join() : message.kind)).toEqual(["user", "running", "system"]);
+            const turns = buildTurns(input(messages, running));
+            expect(kinds(turns)).toEqual(["turn", "inserted"]);
+            expect(turns[0]).toMatchObject({status: "running", foldable: false});
+            expect(turns[1]!.status).toBe("running");
+            // 等待回答时同样；运行已结束（残留的“运行中”不再有人在跑）时照旧算已结束。
+            expect(buildTurns(input(messages, {run: {status: "waiting", phase: ""}}))[0]!.status).toBe("waiting");
+            expect(buildTurns(input(messages))[0]!.status).toBe("done");
+            // 只压缩的运行不属于这一轮。
+            expect(buildTurns(input(messages, {run: {status: "running", phase: "", kind: "compact"}}))[0]!.status).toBe("done");
+        });
+    });
+
+    it("只看紧挨着插进来的消息的那一组自己的调用：更早的组里残留的运行中调用、没有在跑的调用都不让它算运行中", () => {
+        const stale = tool("r0", "read", {path: "z.md"}, "running");
+        const turns = buildTurns(input([
+            user("u0", "更早"), assistant("a0", {toolCalls: [stale]}),
+            user("u1", "a"), assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}), custom("x1"),
+        ], running));
+        expect(turns.map((turn) => turn.status)).toEqual(["done", "done", "running"]);
+        expect(turns.map((turn) => turn.foldable)).toEqual([true, true, false]);
+    });
+
+    it("组的 key：流式的续接组在回复落盘前后相同，组首 id 从 live-N 换成事件 id 也不重挂；用时不按时间戳 0 算（真实内核加适配器的流式帧）", async () => {
+        await withGatedTool(async (session, release, finished) => {
+            const transcript = createKernelTranscript({toolName: (name) => name.slice(name.lastIndexOf(".") + 1)});
+            transcript.applySnapshot(await session.raw.snapshot());
+            transcript.applyPath(await session.raw.path());
+            // 工具还在跑时模型已经开始下一次请求的流式回复是不会发生的，这里只取“组首是流式消息”的形状：喂适配器的 delta 帧。
+            transcript.applyFrame({type: "status", status: {state: "running", runId: "r", turnId: "t", phase: "streaming", request: 2}, afterSeq: 1});
+            transcript.applyFrame({type: "delta", request: 2, purpose: "turn", n: 1, part: "text", text: "接着"});
+            const streaming = [...transcript.messages()];
+            expect(streaming.at(-1)).toMatchObject({kind: "assistant", status: "streaming", id: "live-2", timestamp: 0});
+            const groupsBefore = splitIntoTurnGroups(streaming);
+            expect(groupsBefore.map((group) => group[0]!.id)).toEqual([streaming[0]!.id, streaming[2]!.id, "live-2"]);
+            const keysBefore = assignTurnKeys(groupsBefore, new Map());
+            const now = streaming[2]!.timestamp + 20_000;
+            const turnsBefore = buildTurns(input(streaming, {...running, now}));
+            expect(turnsBefore[2]).toMatchObject({continued: true, metrics: {durationMs: null}});
+
+            release();
+            await finished;
+            transcript.applyFrame({type: "status", status: {state: "idle"}});
+            transcript.applyPath(await session.raw.path());
+            const logged = [...transcript.messages()];
+            const groupsAfter = splitIntoTurnGroups(logged);
+            expect(groupsAfter.map((group) => group[0]!.id)).not.toContain("live-2");
+            // 扩展对每条助手消息都发一条事件，最终回复后面还有一条插进来的消息；前三组与落盘前一一对应。
+            expect(groupsAfter).toHaveLength(4);
+            const keysAfter = assignTurnKeys(groupsAfter, keysBefore);
+            expect(groupsAfter.slice(0, 3).map((group) => keysAfter.get(group[0]!.id))).toEqual(groupsBefore.map((group) => keysBefore.get(group[0]!.id)));
+            // 落盘之后用时是真实的：起点是这一组第一条消息的时间。
+            const turnsAfter = buildTurns(input(logged, {now: logged.at(-1)!.timestamp + 1_000}));
+            const duration = turnsAfter[2]!.metrics.durationMs;
+            expect(duration).not.toBeNull();
+            expect(duration!).toBeGreaterThanOrEqual(0);
+            expect(duration!).toBeLessThan(60_000);
+        });
+    });
+
+    it("续接组的 key 取前一组的 key 加 :after，不看组首；用户消息起头的下一轮与插进来的消息自己照旧", () => {
+        const first = splitIntoTurnGroups([user("u1", "a"), assistant("a1", {text: "好"}), custom("x1"), assistant("live-1", {status: "streaming"})]);
+        const keys = assignTurnKeys(first, new Map());
+        expect([...keys]).toEqual([["u1", "u1"], ["x1", "x1"], ["live-1", "x1:after"]]);
+        const second = splitIntoTurnGroups([user("u1", "a"), assistant("a1", {text: "好"}), custom("x1"), assistant("ev-a2", {text: "接着"}), user("u2", "b"), custom("x2"), user("u3", "c")]);
+        expect([...assignTurnKeys(second, keys)]).toEqual([["u1", "u1"], ["x1", "x1"], ["ev-a2", "x1:after"], ["u2", "u2"], ["x2", "x2"], ["u3", "u3"]]);
+    });
+
+    it("最新有人说话的一组：后面只跟着插进来的消息时仍是它，有了新一轮才换；默认展开按它判断", () => {
+        const stopped = [user("u1", "a"), assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}), assistant("a2", {status: "stopped", text: "写到一半"})];
+        const spoken = (messages: MessageView[]) => latestSpokenIndex(splitIntoTurnGroups(messages));
+        expect(spoken(stopped)).toBe(0);
+        expect(spoken([...stopped, custom("x1"), custom("x2")])).toBe(0);
+        expect(spoken([...stopped, custom("x1"), user("u2", "b")])).toBe(2);
+        expect(spoken([custom("x1")])).toBe(-1);
+        const [turn] = buildTurns(input([...stopped, custom("x1")]));
+        expect(turn).toMatchObject({status: "stopped", foldable: true});
+        expect(defaultTurnExpanded(turn!, true)).toBe(true);
+        expect(defaultTurnExpanded(turn!, false)).toBe(false);
     });
 
     it("插进来的消息出现在已有的轮次之后：已有的轮次沿用上一次切出的数组，它自己是新的一组", () => {
