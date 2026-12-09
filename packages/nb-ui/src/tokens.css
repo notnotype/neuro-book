@@ -192,6 +192,8 @@
        按钮与输入分成两组，因为「按钮透明、输入有底」是真实存在的组合。 */
     --control-surface: var(--bg-input);
     --control-outline: var(--border-color);
+    /* 字段悬停时的边色；缺省与常态相同（悬停不改边），主题要提示“可点”时加深它 */
+    --control-outline-hover: var(--control-outline);
     --button-surface: var(--bg-input);
     --button-outline: var(--border-color);
     --panel-surface: var(--bg-panel);

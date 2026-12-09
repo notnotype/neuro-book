@@ -242,12 +242,13 @@
     --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
 
     /*
-     * 控件实心。输入框取一层半透明的前景色而不是 var(--bg-input)，是为了与配色解耦：
-     * 换任何一套配色，输入框都是从它所在的面上抬起 7%，不会再撞上某套配色把 --bg-input
-     * 调得比窗体底还暗——那正是上一轮实测到的「浏览器原生的那一条黑线好像没有删掉」。
+     * 字段是纸面同色的实底加一条细边，悬停时边加深（开发者 2026-12-09 定，w00039 t54 第 13 轮）。原来是一层 7% 的前景色叠层，
+     * 亮色下在暖色的面上读成一排灰坑。叠层原本防的是某套配色把 --bg-input 调得比窗体底还暗（暗色下输入框成了黑洞）；
+     * 现在 colorways.ts 的不变量 ② 要求 --bg-input 不暗于 --bg-panel，这一条由配色表兜着。
      */
-    --control-surface: color-mix(in srgb, var(--text-main) 7%, transparent);
+    --control-surface: var(--bg-input);
     --control-outline: color-mix(in srgb, var(--text-main) 16%, transparent);
+    --control-outline-hover: color-mix(in srgb, var(--text-main) 30%, transparent);
     /* 按钮属器械，跟冷面走 */
     --button-surface: var(--bg-sidebar);
     --button-outline: color-mix(in srgb, var(--text-main) 13%, transparent);
