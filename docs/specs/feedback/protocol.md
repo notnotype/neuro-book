@@ -7,7 +7,7 @@ owners:
   - nb-site-feedback-contract
 ---
 
-# 反馈：收件协议（问卷）
+# 反馈：收件协议
 
 ## 目标与非目标
 
@@ -18,7 +18,7 @@ owners:
 - 没有安装标识、账号标识、设备标识；请求不带登录凭据。但不承诺“无法关联”：答卷带着服务端日与用户选择附上的环境，用的人少时，可能与同一天的统计上报、或同一个人交的别的答卷对上；进程日志里有请求到达的时刻（日志至多留 7 天，见 [`site.operations`](../site/operations.md) 输出 8）。
 - 取问卷清单不带任何参数：服务端不知道是谁在取，也不替应用挑问卷；邀请谁由应用在本机判断。
 - 上报方的真实性无法验证：同一个人交几份、伪造的答卷，只能靠限流与大小上限挡。
-- 主动反馈与诊断报告还不在本协议里；以后加进来时走同一个模块的新地址。
+- 诊断报告还不在本协议里；以后加进来时走同一个模块的新地址。（planned）Agent 报告的问题与用户的反馈见输出 13 到 22：应用一侧见 [`feedback.issue-reports`](issue-reports.md) 与 [`feedback.messages`](messages.md)。
 
 ## 术语与参与者
 
@@ -26,6 +26,9 @@ owners:
 - **答卷**：用户对一份问卷的作答，加上用户同意附上的环境。
 - **答卷编号**：应用为一份答卷生成的随机串，只用于重发去重；不同的答卷用不同的编号。
 - **收件地址**：遥测写入口所在的地址（[`telemetry.protocol`](../telemetry/protocol.md)）；本协议的两个地址与遥测的写入口在同一个主机名下。
+
+- （planned）**报告**：Agent 记下的一份问题报告；**报告编号**（`reportId`）只用于重发去重，写法同答卷编号。
+- （planned）**反馈**：用户确认发出的一份文字；**反馈编号**（`messageId`）只用于重发去重，写法同答卷编号。
 
 ## 输入与前置条件
 
@@ -76,6 +79,39 @@ owners:
 | `answers` | 对象，键是题目的 `id`，值按上表；没答的题不出现；必答的题必须出现 |
 | `environment` | 可省；`{"appVersion": 语义化版本号（至多 32 个字符）, "channel": 同上表, "form": desktop、cli 之一, "os": windows、macos、linux、other 之一, "locale": zh-CN、en-US、other 之一}`，五项都要有 |
 
+（planned）报告与反馈的两个地址同在 `/feedback/v1/` 下，内容类型、编码、请求体上限（64 KiB）与凭据的规则同上：
+
+`POST /feedback/v1/issues` 的请求体：
+
+| 字段 | 取值 |
+|---|---|
+| `format` | 整数，现在只有 `1` |
+| `reports` | 数组，1 到 16 项，每项是一份报告 |
+
+一份报告：
+
+| 字段 | 取值 |
+|---|---|
+| `reportId` | 写法同 `responseId` |
+| `tool` | 1 到 64 个码点 |
+| `issue` | 1 到 500 个码点 |
+| `profile` | 1 到 64 个字符，只含小写字母、数字、`.`、`_`、`-` |
+| `environment` | 同答卷的 `environment`，必填 |
+
+`POST /feedback/v1/messages` 的请求体：
+
+| 字段 | 取值 |
+|---|---|
+| `format` | 整数，现在只有 `1` |
+| `messageId` | 写法同 `responseId` |
+| `category` | `problem`、`suggestion`、`other` 之一 |
+| `title` | 1 到 100 个码点 |
+| `body` | 1 到 5000 个码点 |
+| `contact` | 可省；1 到 200 个码点 |
+| `environment` | 可省；同答卷的 `environment` |
+
+码点数按原样算（应用发出前已去掉首尾空白）。
+
 ## 输出与可观察行为
 
 1. **取问卷。** `GET /feedback/v1/surveys` 得到 200 与 `{"serverTime": 服务端此刻（同 `closesAt` 的写法）, "surveys": [问卷…]}`：应用用 `serverTime` 与本机时钟的差来判断截止，不只凭本机时钟。清单里是所有已发布、截止时刻还没到、还没收满的问卷，至多 5 份，按发布时间从早到晚。没有时是空数组。响应带 `Cache-Control: no-store`。
@@ -90,6 +126,17 @@ owners:
 10. **过大。** 请求体超过 64 KiB 回 413 `payload_too_large`。这个上限独立于格式：应用按紧凑的 UTF-8 JSON 写答卷（不把字符转义成 `\uXXXX`），按格式作答的答卷这样写出总在上限之内；别的写法可能超出，按 413 处理。
 11. **失败的响应体。** 失败的回应是 `{"code": 码}`，`invalid_response` 另带 `field`。
 12. **校验的先后。** 一份答卷有几处问题时按下面的顺序判，先遇到的决定回应：内容类型或编码不对（400）；取不到来源地址（503）；被限流（429）；请求体过大（413）；请求体不是 JSON 对象，或 `surveyId`、`responseId` 缺了或不合写法（400）；问卷不在（404）；同一个编号已记入过（200 重发）；问卷已结束（410）；问卷收满（409）；其余字段（400）。每个来源每小时新答卷的额度（[`site.feedback`](../site/feedback.md) 输出 12）在这些都判过、确定要记入时才判，超出回 429、不记入；所以重发已记入的编号与被拒收的答卷不占这个额度。
+
+13. （planned）**记入报告。** `POST /feedback/v1/issues` 整批的外壳合格时得到 200 与 `{"results": [{"reportId", "status", "field"?}…], "retryAfter"?: 秒}`，`results` 与 `reports` 一一对应、顺序相同。`status` 是 `recorded`（记入）、`duplicate`（这个编号已记入过，不重复记入；内容不同时仍按重发处理）、`invalid`（这一份不合上表，带 `field`，写法同输出 7）、`deferred`（这一份合格但这次没记入：每个来源每小时的报告额度用完；`retryAfter` 给出再试前要等的秒数）。一批里有的不合格、有的额度用完时各自标出，其余照常记入。
+14. （planned）**整批不合格。** 请求体不是 JSON 对象、`format` 不是认识的版本、`reports` 不是 1 到 16 项的数组、或外壳有不认识的字段时，整批回 400 `invalid_batch` 与 `field`。
+15. （planned）**报告的校验先后。** 内容类型或编码不对（400）；取不到来源地址（503）；请求次数被限流（429）；请求体过大（413）；外壳（输出 14）；收件端已满（输出 22）；然后逐份：字段不合（`invalid`）、编号已记入过（`duplicate`）、每小时额度（`deferred`）、记入。
+16. （planned）**记入反馈。** 合格的反馈得到 201 与 `{"duplicate": false}`；同一个 `messageId` 再次到达得到 200 与 `{"duplicate": true}`，记入的是第一次。
+17. （planned）**不合格的反馈。** 字段不合上表时回 400 `invalid_message` 与 `field`；请求体读不成 JSON 对象或 `format` 不认识时 `field` 为 null 或 `format`。
+18. （planned）**反馈的额度。** 每个来源每小时记入的新反馈有额度（[`site.feedback`](../site/feedback.md)）；超出回 429 `rate_limited` 与 `Retry-After`，不记入。重发已记入的编号与不合格的反馈不占额度。
+19. （planned）**去重的寿命。** 报告与反馈的编号在那一份被删除之前一直有效；删除之后用同一个编号再交按新的处理。
+20. （planned）**凭据与来源地址。** 同输出 8；不保存来源地址（[`site.feedback`](../site/feedback.md)）。
+21. （planned）**失败的响应体。** 同输出 11；`invalid_batch`、`invalid_message` 另带 `field`。
+22. （planned）**收件端已满。** 报告或反馈那张表达到份数或字节上限时，`issues` 整批、`messages` 那一份回 503 `storage_full` 与 `Retry-After`，不记入。
 
 ## 状态与转换
 
@@ -116,6 +163,9 @@ owners:
 | `payload_too_large` | 413 | 请求体过大 | 丢弃这份答卷 |
 | `rate_limited` | 429 | 来源被限流 | 等 `Retry-After` 秒后用同一个编号重发 |
 | `unavailable` | 503 | 反馈模块的库不可写，或取不到来源地址 | 退避后用同一个编号重发 |
+| `invalid_batch`（planned） | 400 | 报告整批的外壳不对（输出 14） | 整批丢弃，记一条诊断 |
+| `invalid_message`（planned） | 400 | 反馈的字段不对 | 回到草稿，不重发（[`feedback.messages`](messages.md) 输出 11） |
+| `storage_full`（planned） | 503 | 收件端已满（输出 22） | 等 `Retry-After` 秒后用同一个编号重发 |
 | 其余 5xx、连不上、不认识的码或读不出的响应体（包括没有 `code` 的 404） | — | 服务端不可用，或地址配错、服务端换回了没有反馈模块的版本 | 退避后用同一个编号重发 |
 
 应用按响应体里的 `code` 与 HTTP 状态一起判：两者都对得上这张表才按那一行处理，对不上的（例如路由没人接时没有 `code` 的 404，或码与状态不一致）按最后一行处理。
@@ -135,6 +185,8 @@ owners:
 
 1. 发布一份问卷后能取到它；交一份答卷后关闭问卷：取不到它，用已记入的编号重发得到重发的 200，用新编号提交得到 410。
 2. 份数上限设为 1：交一份后问卷从清单里消失，新编号得到 409；放宽上限后它回到清单里。
+3. （planned）报告：一批三份，一份 `issue` 为空、一份已记入过、一份新的：回 200，三项依次是 `invalid`、`duplicate`、`recorded`；报告额度设为 1 时再交两份新的，第一份 `recorded`、第二份 `deferred` 并带 `retryAfter`。
+4. （planned）反馈：交一份得到 201；回执丢失后重发得到 `duplicate` 为真的 200；报告表的份数上限设为当前份数时，交一批新报告得到 503 `storage_full`，反馈照常记入。
 
 Smoke：合同测试包里取问卷与提交一份答卷的用例。
 

@@ -39,6 +39,7 @@ owners:
 | `agent.evalObjects` | 无（只有声明） | `{name: string, summary: string, docs?: string, extensible?: boolean}`：`name` 是 JS 标识符，`summary` 一行说明，`docs` 是 Markdown，`extensible`（planned）为真时允许别的插件经 `agent.tools` 向该对象追加方法 | `<插件 id>.<名>` |
 | `agent.statusItems` | 实现（只接受浏览器入口） | `{title: Text, description?: Text, side: "left" \| "right", defaultVisible?: boolean}` | `<插件 id>.<名>` |
 | `agent.headActions`（planned） | 实现（只接受浏览器入口） | `{title: Text, icon: string, show: "always" \| "owned" \| "when"}` | `<插件 id>.<名>` |
+| `agent.toolCards`（planned） | 实现（只接受浏览器入口，只收内置插件） | `{tool: string, presentation: "node" \| "line"}`：`tool` 是贡献插件自己的工具 id | `<插件 id>.<名>` |
 | `agent.profiles` | 实现 | `{name, description, tools: {required: string[]; optional: string[]}, role?: string, hidden?: boolean, defaultTools?: false, icon?: string, modelNeeds?: {vision?: boolean; thinking?: boolean; minContext?: number}, referencedExtensions?: string[]}`（`icon` planned） | `<插件 id>.<名>` |
 
 - 实现：扩展是内核 `defineExtension` 的结果；工具是工厂 `{create(会话上下文): ToolImplementation}`，实现可以给按参数求等级的 `effect` 函数；Profile 是内核 `defineProfile` 的结果。工厂的第二个参数 `services` 带这个会话的资源视图 `services.resources`，工具经它按资源地址读写（[`agent.resources`](resources.md)）；`services.artifacts` 以宿主身份保存大结果的全文（同一 Spec 输出 11）。
@@ -90,6 +91,7 @@ owners:
 25. 全局对象：`agent.evalObjects` 登记一个代码里可用的对象，它的方法是带 `global` 的工具（输出 24）。对象名与内核给的名字（`tool`、`display`、`console`、`require`）或 JS 运行时的全局（`Math`、`process`、`Bun` 等）冲突时这个对象不登记，诊断 `eval-object-conflict`；两个插件登记同名对象时双方都不登记，诊断 `eval-object-conflict` 写明两个来源。对象与方法的用法、文档见 [`eval.md`](eval.md)。声明可另写 `description`（界面文字）：Profile 页上这个对象那一行的说明（[`profile-settings.md`](profile-settings.md) 输出 28），不写时用给模型的 `summary`；`extensible: true`（planned）允许别的插件往这个对象挂方法，按本次启动登记集在 `docs://eval/<对象名>.md` 与 Profile 设置页里跨插件聚合成单一对象行（归入对象所有者插件组，不按贡献插件拆成两行）。
 26. **按需扩展。** `agent.extensions` 的声明写 `install: "on-request"` 的扩展不自动装到所有 Profile，Profile 按 id 引用（`referencedExtensions`）才装；装配规则在内核（[`harness/extensions.md`](../harness/extensions.md) 输出 32、33）。插件 Profile 的引用只认 `agent.profiles` 声明里的 `referencedExtensions`：交给内核的 Profile 是实现加上声明的引用；实现里另写了不同的引用时以声明为准，写诊断 `profile-references-mismatch`。用户级 Profile 在 `defineProfile` 里写 `referencedExtensions`。同一代插件 Profile 的句柄每次解析交回同一个对象；入口停止中、撤回还没送达时解析不到（同没有这个 Profile），缓存不绕过这一步。内置的按需扩展是 Agent 模式 `nbook.agent.modes` 与它的提醒 `nbook.agent.mode-reminder`（[`agent/modes.md`](modes.md)）。
 27. （planned）**聊天头的按钮。** `agent.headActions` 的贡献在消息视图聊天头的右列、子代理入口前面加一个图标按钮（[conversation.md](conversation.md) 输出 44；编辑区页面的对话头同样），至多 2 个，按贡献 id 排，多出的进“更多”菜单。实现 `{load(): Promise<Component>}`，组件的属性是 `{sessionId, owner}`（`owner` 是会话头的归属，没有时为 null），画按钮与它打开的东西（例如从聊天区右边滑出的抽屉）。`show`：`always` 每个会话都有；`owned` 只在有归属的会话上有；`when` 由实现的 `visible({sessionId, owner}): boolean` 决定，不在头上的进“更多”菜单。加载失败时不画、写诊断 `head-action-failed`。
+28. （planned）**工具卡片。** `agent.toolCards` 的贡献给贡献插件自己的一个工具在对话里换一种画法（[conversation.md](conversation.md) 输出 71）：`node` 是常显的卡片（同子代理卡片，切开思维链），`line` 是一行。实现 `{load(): Promise<Component>}`，组件的属性是这次调用的视图（参数、状态、结果）与 `sessionId`。`tool` 不是贡献插件自己的工具、或同一个工具有两条贡献时都不生效，写诊断 `tool-card-invalid`；不是内置插件的贡献不生效。加载失败时按缺省的画法画、写诊断 `tool-card-failed`。
 
 ## 状态与转换
 

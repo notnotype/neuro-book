@@ -5,7 +5,17 @@ created: 2026-12-09
 decided: 2026-12-09
 supersedes: []
 superseded-by: null
-specs: []
+specs:
+  - docs/specs/feedback/messages.md
+  - docs/specs/feedback/issue-reports.md
+  - docs/specs/feedback/protocol.md
+  - docs/specs/feedback/surveys.md
+  - docs/specs/site/feedback.md
+  - docs/specs/agent/contributions.md
+  - docs/specs/agent/conversation.md
+  - docs/specs/agent/permissions.md
+  - docs/specs/agent/builtin-profiles.md
+  - docs/specs/ui/workbench-shell.md
 adrs:
   - docs/adr/0070-agent-issue-reports-tier.md
 ---
