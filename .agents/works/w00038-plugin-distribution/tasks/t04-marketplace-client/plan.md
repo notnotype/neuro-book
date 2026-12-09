@@ -173,18 +173,18 @@ e2e 交 Sonnet 子代理（同 t03 的第 8 节）：第一段在切片 2 之前
 - 被封禁的插件：条目的 `data-plugin-status="banned"`（主徽标顺序见 t03 的决定 2，封禁排在待生效之后），并进“需处理”一组。
 
 右栏的市场页：
-- 根 `data-plugin-market-page`，左栏选中“市场”时出现。
+- 根 `data-plugin-market-page`，左栏选中“市场”时出现。打开市场页不自动刷新（市场只在每天的检查与手动刷新时联网，plugin-marketplace 输出 5）。
 - 市场源一节 `data-plugin-markets`：
   - 每个源一行 `data-plugin-market-row="<key>"`；
   - 行上 `data-plugin-market-state`，取值 `fresh`、`stale`、`failed`、`unavailable`，与合同的状态同名；
   - 行里的按钮：`data-plugin-market-refresh`、`data-plugin-market-remove`（只有第三方）、`data-plugin-market-toggle`（只有官方，停用或启用）。
-- 移除的确认框：确认按钮 `data-plugin-market-remove-confirm`，框里写明“从它装的插件保留，但不再检查更新；这个市场的封禁不再生效”。
+- 移除的确认框：根 `data-plugin-market-remove-dialog`，确认按钮 `data-plugin-market-remove-confirm`，框里写明“从它装的插件保留，但不再检查更新；这个市场的封禁不再生效”。
 - 添加市场：
   - 打开对话框的按钮 `data-plugin-market-add`；对话框 `data-plugin-market-add-dialog`；
-  - 框里依次是：地址输入 `data-plugin-market-add-input`、第三方警告 `data-plugin-market-warning`（框打开就在）、确认按钮 `data-plugin-market-add-confirm`；
+  - 框里依次是：地址输入 `data-plugin-market-add-input`（挂在 input 元素上）、第三方警告 `data-plugin-market-warning`（框打开就在）、确认按钮 `data-plugin-market-add-confirm`；
   - 失败时原因写在 `data-plugin-market-add-error`，框不关。
 - 浏览一节：
-  - 搜索框 `data-plugin-market-search`；
+  - 搜索框 `data-plugin-market-search`（挂在 input 元素上）；
   - 有两个以上可用市场时才有的范围选择 `data-plugin-market-scope`；
   - 每个结果 `data-plugin-market-result="<id>"`，同一行上 `data-plugin-market-result-market="<key>"`；
   - 结果里按状态出现其中一个：
@@ -198,7 +198,9 @@ e2e 交 Sonnet 子代理（同 t03 的第 8 节）：第一段在切片 2 之前
 - 被封禁时，详情上 `data-plugin-banned="<市场 key>"`，写市场与原因（危险色）；开关停用，卸载照常。
 - 来源是市场时，`data-plugin-origin="market"`，来源一行写市场名。
 
-封禁通知：工作台通知，e2e 按通知里的文字断言（“<插件> 已被 <市场> 封禁”），动作按钮按名字找。
+市场在界面上的名字（市场源一行、搜索结果、详情的来源与封禁、封禁通知都一样）：官方写“官方市场”，第三方写索引里的名字，没有名字时写 key。
+
+封禁通知：工作台通知，e2e 按通知里的文字断言（“<插件> 已被 <市场名> 封禁”），动作按钮按名字找。
 
 ## 10. 不做与风险
 
