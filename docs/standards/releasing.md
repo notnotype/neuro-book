@@ -29,6 +29,8 @@
 3. 演练：在主工作区的 master 上运行 `bun run release rehearse`。它先查会发布的目录与 `bun.lock` 干净（含未跟踪文件，与下面 `release:prepare` 的检查同一个判据，别的会话在示例目录里 `bun install` 留下的锁文件就拦过 v0.17.0），再在本机跑 `governance:check --all` 与 `docs:check --all`（CI 治理作业的两项检查；没通过就不推），再推 master、在 Actions 里对 master 跑一次 Release 演练（见下文“流水线”的最后一段）并盯到结束。演练要在打标签的那个提交的前一个提交（也就是现在的 HEAD）上通过：只在发布流水线上跑的冒烟，本机验证碰不到（v0.14.0 就是打了标签才发现冒烟被首次启动向导挡住，版本号作废）。
 4. 发版：`bun run release <版本> [--stage canary|preview]`。它确认 HEAD 上有成功的演练，跑下面的 `release:prepare` 提交 `release: v<版本>`，在这个提交上打标签，把 master 与标签用 `git push --atomic` 一次推送（两个一起成、一起不成），再盯标签触发的 Release 流水线到结束，最后列出各作业的结果。盯的终端断了用 `bun run release watch <版本>` 接着看。`--no-rehearsal` 跳过演练检查，只在明白为什么时用。
 
+**下一次发版要写进说明的一次性事项**（发出去以后删掉这一条）：这一版把 Electrobun 升到 2.0.8，Release 说明要写“已发布的 2.0.6 客户端这一次升级不核对归档摘要”（Hutch 0.30.0 起不再产出 `update-v2.json`，2.0.6 客户端取它得 404、退回读 `update.json`，能升级，只是少了归档摘要核对）。说明由变更记录生成、模板 `scripts/release/desktop-release-notes.md` 每次共用，一次性的话不放模板：写进应用 `CHANGELOG.md` 的 `[Unreleased]` 下 `### 数据与升级`，`release:prepare` 定稿后它会出现在说明最前面。
+
 `release:prepare <版本> [--stage canary|preview]` 也能单独运行（只提交，不推送）。它先只读检查：在 master、包含 `origin/master`、会发布的目录与 `bun.lock` 干净、版本更高、应用的 `[Unreleased]` 有条目、与上一个桌面版本（与门禁同一来源：GitHub 上低于本次、有安装包的最高稳定版本，要本机的 `gh` 已登录）相比提了版本的源码包有记录且有条目、没有降版本的；生产遥测写入口地址（遥测插件 `backend/build.ts` 的 `PRODUCTION_INGEST_ORIGIN`）不为空时，`release.yml` 里每个跑冒烟的作业都在作业级设了 `NBOOK_TELEMETRY=off`（地址为空时跳过这一项）；全部通过才改两处产品版本与阶段、把这些记录的 `[Unreleased]` 定稿成 `[<各自的版本>] - <今天>`、刷新 `bun.lock`，提交 `release: v<版本>`；写入之后任何一步失败都把这些文件还原、不提交。版本没提而 `[Unreleased]` 有条目的源码包留到它下次提版，只打一行提示。
 
 推送与打标签就是发布授权（标签规则集只允许开发者建 `v*`），所以 `bun run release` 只由开发者运行，或由开发者明确授权的 Agent 在开发者的机器上运行。
@@ -48,7 +50,7 @@
 - `publish-npm`（Environment `release`，trusted publishing）：只发计划里本次发布的包，dist-tag 显式给（高于 `latest` 时 `latest`，否则 `history`）。
 - `registry-smoke`：先等本次的版本都能从 registry 取到（最多 30 分钟；刚发的版本 npm 要处理几分钟，大包更久），再装一遍（不挡 Release）。
 - `github-release`：把 macOS 的资产（成功时）与 Windows 的放进同一个目录，建草稿（标题 `NeuroBook <版本>（<阶段>）`，正文是 `gate` 生成的说明；草稿已在时换成这一轮的），只补缺的资产，公开；本次不低于当前最新时设为最新。macOS 的资产可有可无，有就要齐全（安装包、`.app.tar.zst`、两份更新清单、`SHA256SUMS-macos`，补丁可以没有）。
-- `verify-feed`：按更新器的取法从 GitHub 取清单、完整包与补丁，核对与冻结的资产相同；失败时摘要写“发行没有完成，自动更新不可用”。
+- `verify-feed`：按更新器的取法从 GitHub 取清单、完整包与补丁，核对与冻结的资产相同；另取一次旧清单名 `stable-win-x64-update-v2.json`，最后一跳必须是 404（已发布的 2.0.6 客户端先取它、仅在 404 时退回读 `update.json`；取得到或状态不是 404 都算失败）；失败时摘要写“发行没有完成，自动更新不可用”。
 - `upgrade-from-previous`（有上一个桌面版本、本次是最新时）：装上一版的正式安装包（v0.13.0 叫 `win-x64-NeuroBook-Setup.zip`，按 `*Setup.zip` 取），从 GitHub 发现本次、下载、换上。
 
 演练：在 Actions 里对 master 手动运行 Release（`workflow_dispatch`），用源码里的版本、不核对标签，跑到冒烟为止，不发 npm、不建 Release。说明照样生成并写进门禁的摘要，问题只警告（master 上 `[Unreleased]` 通常有条目）。版本已经发过时发布计划那一步报错、照常往下跑；它列出的“要发的包”就是打标签前要配好信任的名单。
