@@ -8,7 +8,7 @@
  * - `data-chart-appearance`：每次按某种明暗的颜色画完后写上它，浏览器测试与截图等它（t09 记过“图表异步挂载，截图截到空白”）。
  * - 尺寸：`ResizeObserver` 报的变化在下一帧里合成一次 `resize`。
  * - 减弱动效：`prefers-reduced-motion: reduce` 为真时配置不带动画，并跟着它的变化重画。
- * - 卸载：`dispose`、断开观察器、取消没跑的那一帧。
+ * - 卸载：断开观察器、取消没跑的那一帧；图等容器移出页面才 `dispose`（`disposeAfterRemoval`）。
  */
 
 import {onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch} from "vue";
@@ -85,11 +85,28 @@ onMounted(() => {
 watch(() => theme.resolved.value, () => schedule(true));
 watch(() => props.option, draw);
 
+/**
+ * 组件卸载不等于节点离开页面：换页时旧页的节点要再留一段淡出，`dispose` 会清空容器，当场释放的话旧看板的图先于页面消失。
+ * 所以等节点移出文档再释放。用 `MutationObserver` 而不是逐帧查：后台标签页里帧停了，过渡仍按超时移除节点。
+ */
+function disposeAfterRemoval(element: HTMLElement, drawn: ChartHandle): void {
+    if (!element.isConnected) {
+        drawn.dispose();
+        return;
+    }
+    const removal = new MutationObserver(() => {
+        if (element.isConnected) return;
+        removal.disconnect();
+        drawn.dispose();
+    });
+    removal.observe(element.ownerDocument, {childList: true, subtree: true});
+}
+
 onBeforeUnmount(() => {
     if (frame !== 0) cancelAnimationFrame(frame);
     observer?.disconnect();
     reducedMotion.removeEventListener("change", onMotionChange);
-    chart?.dispose();
+    if (chart !== undefined && host.value !== null) disposeAfterRemoval(host.value, chart);
     chart = undefined;
 });
 </script>
