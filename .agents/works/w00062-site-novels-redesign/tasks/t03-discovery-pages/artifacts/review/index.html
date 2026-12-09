@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：阅读字体、库缺口与首页搜索分类的方向</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 720px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 12px 0; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+/* 线框：只画区块与先后，不画真实样式 */
+.wf { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 12px; color: var(--muted); height: 250px; }
+.wf .bar { height: 18px; border-radius: 4px; background: #e9e5db; display: flex; align-items: center; padding: 0 6px; }
+.wf .blk { border-radius: 4px; background: #f1eee7; padding: 5px 7px; }
+.wf .hot { outline: 2px solid var(--mark); outline-offset: 0; background: #fff3f0; color: var(--text); }
+.wf .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: 1; }
+.wf .grid .blk { min-height: 0; }
+.wf .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.wf .chip { padding: 0 7px; border-radius: 9px; background: #e3ecf8; color: #0a4a8c; }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：阅读字体、库缺口与首页搜索分类的方向</h1>
+
+<section data-nbdev-question="font-choice" data-nbdev-type="single" data-nbdev-recommend="source-han-serif">
+  <h2>NeuroBook 要不要内置中文阅读字体，内置哪一款？</h2>
+  <p class="rec"><strong>推荐 B 思源宋体：只带一款，三个平台读起来一致，长篇正文小字号也稳；文楷留作以后的第二款。</strong></p>
+  <img src="r1/fonts-compare.webp" alt="思源宋体、霞鹜文楷与系统黑体的同段正文对比">
+  <table>
+    <thead><tr><th>款式</th><th>字形与阅读感</th><th>体积（完整字符集）</th><th>许可</th></tr></thead>
+    <tbody>
+      <tr><td>思源宋体（Regular）</td><td>笔画均匀、字面中性，小字号清晰</td><td>约 11.6 MB 的 OTF；站点按字切片、按页面用到的字加载</td><td>OFL 1.1</td></tr>
+      <tr><td>霞鹜文楷（Regular）</td><td>偏手写楷体，有个性，细笔画小字号偏淡</td><td>约 24.7 MB 的 TTF；同样切片</td><td>OFL 1.1</td></tr>
+    </tbody>
+  </table>
+  <div class="cands" style="--n:4">
+    <div class="cand" data-nbdev-option="none" data-nbdev-label="A 不内置">
+      <h3>A 不内置</h3>
+      <p>维持系统字体栈；Windows 上的宋体是 SimSun，细而发虚，三个平台差别大。</p>
+    </div>
+    <div class="cand" data-nbdev-option="source-han-serif" data-nbdev-label="B 思源宋体">
+      <h3>B 思源宋体</h3>
+      <p>“宋体”选项指向它，“黑体”仍走系统字体；桌面端随应用带本地文件，站点切片按需加载。</p>
+    </div>
+    <div class="cand" data-nbdev-option="lxgw-wenkai" data-nbdev-label="C 霞鹜文楷">
+      <h3>C 霞鹜文楷</h3>
+      <p>“宋体”选项换成楷体风格；体积约为 B 的两倍。</p>
+    </div>
+    <div class="cand" data-nbdev-option="both" data-nbdev-label="D 两款都带">
+      <h3>D 两款都带</h3>
+      <p>阅读设置的字体项变成“宋体、楷体、黑体”三选；安装包与站点流量都多一份。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="spread-last-spread" data-nbdev-type="single" data-nbdev-recommend="fix">
+  <h2>双页对开读到偶数页的章末，要补“本章完”那一屏吗？</h2>
+  <p class="rec"><strong>推荐 A 补：现在偶数页时章末没有作者的话和“下一章”按钮，只能靠边缘箭头或键盘；奇数页时已经有，两种章长表现不同。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="fix" data-nbdev-label="A 补一屏">
+      <h3>A 补一屏“本章完”</h3>
+      <p>末页的右叶有正文时，再翻一下到一屏只有作者的话、评论入口、下一章按钮的收尾页；奇偶页表现一致。多一次翻页。</p>
+    </div>
+    <div class="cand" data-nbdev-option="accept" data-nbdev-label="B 维持现状">
+      <h3>B 维持现状，记已知限制</h3>
+      <p>偶数页章末不显示收尾；读者用边缘箭头或键盘换章，作者的话在这种章里看不到。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="lib-gaps" data-nbdev-type="single" data-nbdev-recommend="batch-now">
+  <h2>阅读与详情页遇到的组件库缺口，现在合并成一个 Task 一次改完吗？</h2>
+  <p class="rec"><strong>推荐 A 现在合并：这几项都是阅读页已经撞到、调用方各自绕过去的；t03 以后的页面会再撞同样的，先改库省得每页再绕一次。</strong></p>
+  <table>
+    <thead><tr><th>缺口</th><th>现状</th></tr></thead>
+    <tbody>
+      <tr><td>控件触控档</td><td>手机要 44px 触控目标，IconButton 最大 38、Button lg 42</td></tr>
+      <tr><td>Progress 发丝档</td><td>阅读进度线要 2px，现在最细 h-1.5</td></tr>
+      <tr><td>Kbd 不强制等宽</td><td>中文界面的快捷键标签被强制 font-mono</td></tr>
+      <tr><td>Button 危险幽灵变体与 xs 对齐</td><td>没有透明底红字的删除类按钮；最小档与行内文字没对齐</td></tr>
+      <tr><td>SegmentedControl 前置内容与更大尺寸</td><td>选项前放不了图标，没有大一档</td></tr>
+      <tr><td>Switch 标签样式</td><td>开关旁标签没有统一画法</td></tr>
+      <tr><td>渲染成链接的 Button</td><td>外观是按钮、语义是链接</td></tr>
+    </tbody>
+  </table>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="batch-now" data-nbdev-label="A 现在合并开一个 Task">
+      <h3>A 现在合并开一个 Task</h3>
+      <p>并入 w00063 的 t20，开工时先对着阅读页的实际用法逐项核对，再一次改完。</p>
+    </div>
+    <div class="cand" data-nbdev-option="per-page" data-nbdev-label="B 随页面再开">
+      <h3>B 随页面用到再开</h3>
+      <p>t03 起每页重做时遇到哪项再改哪项；改库的次数多，但不会改出没人用的。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="page-order" data-nbdev-type="single" data-nbdev-recommend="t03-then-t04-t05">
+  <h2>剩下的页面按什么顺序做？</h2>
+  <p class="rec"><strong>推荐 A：首页、搜索、分类先做，后端接口设计同时开始并赶在首页实现之前落地；用户中心、工作台在后。</strong></p>
+  <div class="cands" style="--n:3">
+    <div class="cand" data-nbdev-option="t03-then-t04-t05" data-nbdev-label="A 首页搜索分类、用户中心、工作台">
+      <h3>A 读者侧先、作者侧后</h3>
+      <p>t03 → t04 → t05；t06（搜索分页、分类、读者数据接口）与 t03 同时设计，实现前先落地。读者每天用的先好。</p>
+    </div>
+    <div class="cand" data-nbdev-option="t06-first" data-nbdev-label="B 后端接口先">
+      <h3>B 后端接口先</h3>
+      <p>先做 t06，再做各页。搜索现在把全部公开作品读进内存，数据多了撑不住，先治根。</p>
+    </div>
+    <div class="cand" data-nbdev-option="t05-first" data-nbdev-label="C 工作台与编辑器先">
+      <h3>C 工作台与编辑器先</h3>
+      <p>先做作者侧：富文本编辑器接入 NeuroBook 方言是你列的问题之一，要懒加载并过依赖白名单，风险最大。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="home-first-screen" data-nbdev-type="single" data-nbdev-recommend="resume-first">
+  <h2>首页首屏首先看什么？</h2>
+  <p class="rec"><strong>推荐 A 继续阅读在最上：回访读者最常做的事是接着读；推荐位暂不占首屏，等有内容再加。</strong></p>
+  <div class="cands" style="--n:3">
+    <div class="cand" data-nbdev-option="resume-first" data-nbdev-label="A 继续阅读 + 最近更新">
+      <h3>A 继续阅读在最上</h3>
+      <div class="wf">
+        <div class="bar">顶栏：品牌 · 搜索 · 写作 · 登录</div>
+        <div class="blk hot">继续阅读：青灯录 · 第三十八章 · 上次读到 62%（没有记录时整条不出现）</div>
+        <div class="chips"><span class="chip">玄幻</span><span class="chip">悬疑</span><span class="chip">都市</span><span class="chip">更多</span></div>
+        <div class="blk">最近更新（两列平铺 + 状态、标注筛选收进“筛选”）</div>
+        <div class="grid"><div class="blk">书 1</div><div class="blk">书 2</div></div>
+      </div>
+      <p>没有阅读记录的新访客，首屏第一眼就是最近更新与分类。</p>
+    </div>
+    <div class="cand" data-nbdev-option="banner-first" data-nbdev-label="B 推荐位横幅在最上">
+      <h3>B 推荐位横幅在最上</h3>
+      <div class="wf">
+        <div class="bar">顶栏：品牌 · 搜索 · 写作 · 登录</div>
+        <div class="blk hot" style="height:70px">推荐位横幅（编辑精选，需要有人维护内容）</div>
+        <div class="chips"><span class="chip">玄幻</span><span class="chip">悬疑</span><span class="chip">都市</span></div>
+        <div class="blk">最近更新</div>
+        <div class="grid"><div class="blk">书 1</div><div class="blk">书 2</div></div>
+      </div>
+      <p>像商业站；现在没有可推荐的内容来源，空着会很突兀。</p>
+    </div>
+    <div class="cand" data-nbdev-option="keep-list" data-nbdev-label="C 维持现状：筛选栏 + 书目">
+      <h3>C 维持现状</h3>
+      <img src="r1/home-d.webp" alt="现在的首页：三个筛选下拉与两列书目">
+      <p>筛选下拉在最上，书目平铺；没有分类入口，没有继续阅读。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="category-source" data-nbdev-type="single" data-nbdev-recommend="tags-top">
+  <h2>“分类”入口从哪里来？</h2>
+  <p class="rec"><strong>推荐 A 取作者标签里最热的前若干个：不改后端、不要求作者发布时多选一步；等标签乱了再上固定分类。</strong></p>
+  <div class="cands" style="--n:3">
+    <div class="cand" data-nbdev-option="tags-top" data-nbdev-label="A 热门标签当分类">
+      <h3>A 热门标签当分类</h3>
+      <p>现在只有作者自填的标签（最多 10 个）。统计出现次数最多的前 N 个做首页的分类标签条；同义不同写的标签会各占一格。</p>
+    </div>
+    <div class="cand" data-nbdev-option="fixed" data-nbdev-label="B 固定分类">
+      <h3>B 固定分类</h3>
+      <p>平台定一张分类表，作者发布作品时必选一类；后端、作者工作台、已有作品都要补，改动面最大。</p>
+    </div>
+    <div class="cand" data-nbdev-option="none" data-nbdev-label="C 暂不做分类入口">
+      <h3>C 暂不做</h3>
+      <p>首页只有最近更新与搜索；分类等标签积累起来再做。导航里不放空入口。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>直接做，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>怎么做</th></tr></thead>
+    <tbody>
+      <tr><td>t03 草稿</td><td>你答完后，交 Gemini 在草稿 worktree 画首页、搜索与分类的可交互原型，主会话走查后出下一轮评审板</td></tr>
+      <tr><td>阅读字体</td><td>定了款之后另开 Task：核对许可文本、切片、桌面端随包、阅读设置的字体项改指向</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>t02 已合入：阅读器是共享包 nb-reader；阅读里切外观就是改全站外观；手机底栏“外观”按钮在跟随、浅色、深色之间轮换</li>
+    <li>排行榜暂不做，导航里不放空入口（Work 说明）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

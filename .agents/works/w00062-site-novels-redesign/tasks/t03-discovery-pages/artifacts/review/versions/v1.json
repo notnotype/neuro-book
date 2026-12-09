@@ -1,0 +1,186 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t03-discovery-pages",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：阅读字体、库缺口与首页搜索分类的方向",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "ac3a1f734d9d89fb90c01da6bcd5b49a447f43de8337b9afa347f58a2b925d6e",
+    "files": [
+        "index.html",
+        "r1/fonts-compare.webp",
+        "r1/home-d.webp"
+    ],
+    "questions": [
+        {
+            "id": "font-choice",
+            "type": "single",
+            "label": "NeuroBook 要不要内置中文阅读字体，内置哪一款？",
+            "options": [
+                {
+                    "value": "none",
+                    "label": "A 不内置"
+                },
+                {
+                    "value": "source-han-serif",
+                    "label": "B 思源宋体"
+                },
+                {
+                    "value": "lxgw-wenkai",
+                    "label": "C 霞鹜文楷"
+                },
+                {
+                    "value": "both",
+                    "label": "D 两款都带"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "source-han-serif"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "spread-last-spread",
+            "type": "single",
+            "label": "双页对开读到偶数页的章末，要补“本章完”那一屏吗？",
+            "options": [
+                {
+                    "value": "fix",
+                    "label": "A 补一屏"
+                },
+                {
+                    "value": "accept",
+                    "label": "B 维持现状"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "fix"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "lib-gaps",
+            "type": "single",
+            "label": "阅读与详情页遇到的组件库缺口，现在合并成一个 Task 一次改完吗？",
+            "options": [
+                {
+                    "value": "batch-now",
+                    "label": "A 现在合并开一个 Task"
+                },
+                {
+                    "value": "per-page",
+                    "label": "B 随页面再开"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "batch-now"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "page-order",
+            "type": "single",
+            "label": "剩下的页面按什么顺序做？",
+            "options": [
+                {
+                    "value": "t03-then-t04-t05",
+                    "label": "A 首页搜索分类、用户中心、工作台"
+                },
+                {
+                    "value": "t06-first",
+                    "label": "B 后端接口先"
+                },
+                {
+                    "value": "t05-first",
+                    "label": "C 工作台与编辑器先"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "t03-then-t04-t05"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "home-first-screen",
+            "type": "single",
+            "label": "首页首屏首先看什么？",
+            "options": [
+                {
+                    "value": "resume-first",
+                    "label": "A 继续阅读 + 最近更新"
+                },
+                {
+                    "value": "banner-first",
+                    "label": "B 推荐位横幅在最上"
+                },
+                {
+                    "value": "keep-list",
+                    "label": "C 维持现状：筛选栏 + 书目"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "resume-first"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "category-source",
+            "type": "single",
+            "label": "“分类”入口从哪里来？",
+            "options": [
+                {
+                    "value": "tags-top",
+                    "label": "A 热门标签当分类"
+                },
+                {
+                    "value": "fixed",
+                    "label": "B 固定分类"
+                },
+                {
+                    "value": "none",
+                    "label": "C 暂不做分类入口"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "tags-top"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-09T15:39:22.861Z"
+}
