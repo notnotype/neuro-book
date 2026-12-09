@@ -1850,6 +1850,21 @@ describe("nb-ui dialog anatomy", () => {
         wrapper.unmount();
     });
 
+    it("ToggleGroup 的胶囊外观：每项带自己的颜色，各自按下弹起；没给颜色的用强调色", async () => {
+        const options = [
+            {value: "brother", label: "做个好哥哥", color: "#2f63a8"},
+            {value: "kings", label: "双王"},
+        ];
+        const wrapper = mount(ToggleGroup, {props: {variant: "chips", modelValue: ["brother"], options}});
+        const items = wrapper.findAll("button");
+
+        expect(items.map((item) => item.attributes("style"))).toEqual(["--nb-chip-color: #2f63a8;", "--nb-chip-color: var(--accent-main);"]);
+        expect(items.map((item) => item.attributes("data-state"))).toEqual(["on", "off"]);
+        await items[1]!.trigger("click");
+        expect(wrapper.emitted("update:modelValue")).toEqual([[["brother", "kings"]]]);
+        wrapper.unmount();
+    });
+
     it("renders toolbar container and slots", () => {
         const wrapper = mount(Toolbar, {
             slots: {

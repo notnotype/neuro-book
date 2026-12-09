@@ -41,7 +41,7 @@ export type {
     SelectSize, Side, SkeletonShape, SliderSize, SpinnerSize, 
     SuggestionMenuAnchor, SuggestionMenuGroup, SuggestionMenuItem, SuggestionMenuStatus, SuggestionSide, SwitchSize,
     TableColumn, TableDensity, TabsItem, TabsSize, TagInputSize, TagInputVariant, ToggleGroupOption,
-    ToggleGroupSize, Tone, TreeSurface, TreeToggleOn,
+    ToggleGroupSize, ToggleGroupVariant, Tone, TreeSurface, TreeToggleOn,
     FieldContext,
 } from "@notnotype/nb-ui/components";
 

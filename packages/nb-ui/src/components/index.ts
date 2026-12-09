@@ -77,7 +77,7 @@ export type {MenubarItemData, MenubarMenuData} from "./popup/Menubar.vue";
 export type {SegmentedControlOption, SegmentedControlSize, SegmentedControlValue} from "./controls/SegmentedControl.vue";
 export type {SwitchSize} from "./controls/Switch.vue";
 export type {TabsItem, TabsSize} from "./controls/Tabs.vue";
-export type {ToggleGroupOption, ToggleGroupSize} from "./controls/ToggleGroup.vue";
+export type {ToggleGroupOption, ToggleGroupSize, ToggleGroupVariant} from "./controls/ToggleGroup.vue";
 export type {BadgeSize, BadgeTone, BadgeVariant} from "./display/Badge.vue";
 export type {CodeBlockLine} from "./display/CodeBlock.vue";
 export type {KbdSize} from "./display/Kbd.vue";
