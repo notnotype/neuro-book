@@ -97,44 +97,71 @@ describe("版式", () => {
 });
 
 describe("搜索", () => {
-    const topInput = (): HTMLInputElement => one<HTMLInputElement>("[data-novels-search] input")!;
-    const pageInput = (): HTMLInputElement => one<HTMLInputElement>(".nl-main input[type=search]")!;
-    const type = (input: HTMLInputElement, value: string): void => {
-        input.value = value;
-        input.dispatchEvent(new Event("input", {bubbles: true}));
+    const input = (): HTMLInputElement => one<HTMLInputElement>("[data-novels-search] input")!;
+    const summary = (): string => one("[data-library-total]")?.textContent?.trim() ?? "";
+    const listed = (requests: readonly string[]): string[] => requests.filter((request) => request.startsWith("GET /api/novels/v1/works?"));
+    const search = (value: string): void => {
+        input().value = value;
+        input().dispatchEvent(new Event("input", {bubbles: true}));
+        input().closest("form")!.requestSubmit();
     };
 
-    it("顶栏提交到 /search?q=，后退、前进时两个搜索框与结果跟着地址", async () => {
+    it("顶栏提交到 /search?q=，后退时搜索框、结果与计数行跟着地址；页面上只有顶栏这一个搜索框", async () => {
         const {site, requests} = await mount("/");
         await vi.waitFor(() => expect(one("[data-library-grid]")).not.toBeNull());
 
-        type(topInput(), " 青灯 ");
-        topInput().closest("form")!.requestSubmit();
+        search(" 青灯 ");
         await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe(`/search?q=${encodeURIComponent("青灯")}`));
         await settled();
-        await vi.waitFor(() => expect(requests.some((request) => request.startsWith("GET /api/novels/v1/works?") && request.includes("q=青灯"))).toBe(true));
-        expect(pageInput().value).toBe("青灯");
+        await vi.waitFor(() => expect(listed(requests).at(-1)).toContain("q=青灯"));
+        expect(summary()).toContain("“青灯”");
+        expect(document.querySelectorAll("input[type=search]")).toHaveLength(1);
 
-        // 页内改词：地址换掉当前这条记录，顶栏跟着。
-        type(pageInput(), "渡口");
-        await vi.waitFor(() => expect(site.router.currentRoute.value.query.q).toBe("渡口"));
-        expect(topInput().value).toBe("渡口");
-
-        type(topInput(), "时钟");
-        topInput().closest("form")!.requestSubmit();
-        await vi.waitFor(() => expect(site.router.currentRoute.value.query.q).toBe("时钟"));
-        await vi.waitFor(() => expect(pageInput().value).toBe("时钟"));
+        search("时钟");
+        await vi.waitFor(() => expect(summary()).toContain("“时钟”"));
 
         requests.length = 0;
         site.router.back();
-        await vi.waitFor(() => expect(pageInput().value).toBe("渡口"));
-        expect(topInput().value).toBe("渡口");
-        await vi.waitFor(() => expect(requests.some((request) => request.includes("q=渡口"))).toBe(true));
+        await vi.waitFor(() => expect(summary()).toContain("“青灯”"));
+        expect(input().value).toBe("青灯");
+        await vi.waitFor(() => expect(listed(requests).at(-1)).toContain("q=青灯"));
 
+        requests.length = 0;
         site.router.back();
         await vi.waitFor(() => expect(site.router.currentRoute.value.path).toBe("/"));
         await settled();
-        expect(topInput().value).toBe("");
+        expect(input().value).toBe("");
+        // 淡出中的搜索页不跟着新地址再取一次，只有首页取。
+        expect(listed(requests)).toEqual(["GET /api/novels/v1/works?sort=updated"]);
+    });
+
+    it("直接打开带词的搜索页，搜索框里是这个词；清空后回车回到全部结果", async () => {
+        const {site, requests} = await mount(`/search?q=${encodeURIComponent("青灯")}`);
+        await vi.waitFor(() => expect(one("[data-library-grid]")).not.toBeNull());
+        expect(input().value).toBe("青灯");
+
+        requests.length = 0;
+        search("");
+        await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe("/search"));
+        await vi.waitFor(() => expect(listed(requests)).toEqual(["GET /api/novels/v1/works?sort=updated"]));
+        expect(summary()).not.toContain("青灯");
+    });
+
+    it("带着标签换词只取一次结果", async () => {
+        const {site, requests} = await mount("/search?tag=x&q=aaa");
+        await vi.waitFor(() => expect(one("[data-library-grid]")).not.toBeNull());
+
+        requests.length = 0;
+        // 用假时钟走过任何延后补发的请求。
+        vi.useFakeTimers();
+        try {
+            search("bbb");
+            await vi.waitFor(() => expect(site.router.currentRoute.value.query.q).toBe("bbb"));
+            await vi.advanceTimersByTimeAsync(1_000);
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(listed(requests)).toEqual(["GET /api/novels/v1/works?sort=updated&q=bbb"]);
     });
 });
 

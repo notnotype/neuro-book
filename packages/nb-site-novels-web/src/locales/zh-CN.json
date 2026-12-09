@@ -86,6 +86,7 @@
         "title": "公开书库",
         "countSummary": "共 {{total}} 部公开作品",
         "searchPlaceholder": "搜索书名、简介或作者…",
+        "searchedFor": "搜索“{{q}}”",
         "sortUpdated": "最近更新",
         "sortNewest": "最新发布",
         "sortWords": "字数最多",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Badge, Button, EmptyState, Input, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, EmptyState, Select} from "@notnotype/nb-ui/components";
 import type {BadgeTone} from "@notnotype/nb-ui/components";
 import {
     AI_DISCLOSURES,
@@ -21,13 +21,13 @@ const t = useNovelsText();
 const route = useRoute();
 const router = useRouter();
 
-/** 搜索页的词在地址的 `q` 里（顶栏的搜索框提交到那里）；首页的词只在页内。 */
-const queryText = (value: unknown): string => (typeof value === "string" ? value : "");
-const query = ref(queryText(route.query.q));
+/** 搜索词与标签只在地址里：词由顶栏的搜索框提交（`layouts/SiteHeader.vue`），标签从作品页点进来。 */
+const queryText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+const query = computed(() => queryText(route.query.q));
+const selectedTag = computed(() => queryText(route.query.tag));
 const sort = ref<"updated" | "newest" | "words">("updated");
 const serialStatus = ref("__all__");
 const aiDisclosure = ref("__all__");
-const selectedTag = ref(typeof route.query.tag === "string" ? route.query.tag : "");
 
 const works = ref<WorkSummary[]>([]);
 const total = ref(0);
@@ -38,7 +38,6 @@ const errorMsg = ref("");
 
 let requestSeq = 0;
 let activeController: AbortController | null = null;
-let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
 const sortOptions = computed(() => [
     {value: "updated", label: t("library.sortUpdated")},
@@ -58,7 +57,7 @@ const aiOptions = computed(() => [
 
 const hasActiveFilter = computed(
     () =>
-        query.value.trim() !== "" ||
+        query.value !== "" ||
         serialStatus.value !== "__all__" ||
         aiDisclosure.value !== "__all__" ||
         selectedTag.value !== "",
@@ -87,12 +86,11 @@ function formatUpdatedDate(iso: string): string {
 }
 
 function clearFilters(): void {
-    query.value = "";
     serialStatus.value = "__all__";
     aiDisclosure.value = "__all__";
-    selectedTag.value = "";
     if (route.query.tag || route.query.q) {
-        void router.replace({path: route.path});
+        // `keepScroll`：只是去掉筛选，用户停在原处（`router.ts` 的 `scrollBehavior`）。
+        void router.replace({path: route.path, state: {keepScroll: true}});
     }
 }
 
@@ -114,7 +112,7 @@ async function fetchWorks(append = false): Promise<void> {
             serialStatus: serialStatus.value === "__all__" ? undefined : serialStatus.value,
             aiDisclosure: aiDisclosure.value === "__all__" ? undefined : aiDisclosure.value,
             tag: selectedTag.value || undefined,
-            q: query.value.trim() || undefined,
+            q: query.value || undefined,
             cursor: append ? (nextCursor.value ?? undefined) : undefined,
         },
         controller.signal,
@@ -134,36 +132,9 @@ async function fetchWorks(append = false): Promise<void> {
     works.value = append ? [...works.value, ...res.value.items] : [...res.value.items];
 }
 
-watch(
-    () => route.query.tag,
-    (next) => {
-        const tag = typeof next === "string" ? next : "";
-        if (tag !== selectedTag.value) selectedTag.value = tag;
-    },
-);
-
-// 换了词的前进、后退与顶栏搜索。页内正在打的字与地址只差首尾空白时不覆盖。
-watch(
-    () => queryText(route.query.q),
-    (next) => {
-        if (next !== query.value.trim()) query.value = next;
-    },
-);
-
-watch([sort, serialStatus, aiDisclosure, selectedTag], () => {
+// 一个监听看全部条件：一次导航里词与标签一起变时只取一次。
+watch([sort, serialStatus, aiDisclosure, query, selectedTag], () => {
     void fetchWorks(false);
-});
-
-watch(query, () => {
-    if (searchDebounce) clearTimeout(searchDebounce);
-    searchDebounce = setTimeout(() => {
-        const q = query.value.trim();
-        // 搜索页上在页内改词时，地址与顶栏跟着改；不留历史记录。
-        if (route.name === "search" && q !== queryText(route.query.q)) {
-            void router.replace({name: "search", query: {...route.query, q: q || undefined}});
-        }
-        void fetchWorks(false);
-    }, 220);
 });
 
 onMounted(() => {
@@ -172,7 +143,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     if (activeController) activeController.abort();
-    if (searchDebounce) clearTimeout(searchDebounce);
 });
 </script>
 
@@ -180,26 +150,14 @@ onBeforeUnmount(() => {
     <section class="nl-main" aria-label="公开书库">
         <!-- 筛选工具条（无占屏 Hero，对齐 t05 R1） -->
         <div class="nl-filters">
-            <div class="nl-filters__search">
-                <Input
-                    v-model="query"
-                    type="search"
-                    :placeholder="t('library.searchPlaceholder')"
-                    icon-class="i-lucide-search"
-                    clearable
-                    data-library-search
-                />
+            <div class="nl-select-slot nl-select-slot--status">
+                <Select v-model="serialStatus" :options="statusOptions" />
             </div>
-            <div class="nl-filters__selects">
-                <div class="nl-select-slot nl-select-slot--status">
-                    <Select v-model="serialStatus" :options="statusOptions" />
-                </div>
-                <div class="nl-select-slot nl-select-slot--ai">
-                    <Select v-model="aiDisclosure" :options="aiOptions" />
-                </div>
-                <div class="nl-select-slot nl-select-slot--sort">
-                    <Select v-model="sort" :options="sortOptions" />
-                </div>
+            <div class="nl-select-slot nl-select-slot--ai">
+                <Select v-model="aiDisclosure" :options="aiOptions" />
+            </div>
+            <div class="nl-select-slot nl-select-slot--sort">
+                <Select v-model="sort" :options="sortOptions" />
             </div>
         </div>
 
@@ -207,7 +165,7 @@ onBeforeUnmount(() => {
         <div class="nl-summary-row" role="status" aria-live="polite">
             <span class="nl-summary-count" data-library-total>
                 <template v-if="hasActiveFilter">
-                    找到 {{ total }} 部作品<template v-if="selectedTag"> · 标签 #{{ selectedTag }}</template>
+                    找到 {{ total }} 部作品<template v-if="query"> · {{ t("library.searchedFor", {q: query}) }}</template><template v-if="selectedTag"> · 标签 #{{ selectedTag }}</template>
                 </template>
                 <template v-else>{{ t("library.countSummary", {total}) }}</template>
             </span>
@@ -328,21 +286,7 @@ onBeforeUnmount(() => {
 .nl-filters {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.nl-filters__search {
-    flex: 1 1 240px;
-    max-width: 340px;
-    min-width: 0;
-}
-
-.nl-filters__selects {
-    display: flex;
-    align-items: center;
     gap: 8px;
-    flex-shrink: 0;
 }
 
 .nl-select-slot--status {
@@ -368,6 +312,11 @@ onBeforeUnmount(() => {
 }
 
 .nl-summary-count {
+    /* 搜索词可以很长，统计行定高，超出的部分省略。 */
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     font-size: var(--text-xs);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
@@ -531,17 +480,6 @@ onBeforeUnmount(() => {
     }
 
     .nl-filters {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 8px;
-    }
-
-    .nl-filters__search {
-        max-width: none;
-        flex: none;
-    }
-
-    .nl-filters__selects {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;

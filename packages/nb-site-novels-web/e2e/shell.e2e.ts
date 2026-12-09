@@ -80,6 +80,27 @@ test("顶栏搜索回车到 /search?q=，后退、前进时搜索框与结果跟
     await expect(page.locator("[data-work-card]")).toHaveCount(1);
 });
 
+test("改筛选、清除筛选时停在原处，不滚回顶部", async ({page, fake}) => {
+    await page.setViewportSize({width: 1280, height: 420});
+    await page.goto(`/search?q=${encodeURIComponent("的")}`);
+    await arrived(page, "[data-library-grid]");
+    // 滚得很浅：筛选与“清除筛选”离吸顶的顶栏还有余量，点击与焦点归还都不会带动滚动。
+    await page.evaluate(() => window.scrollTo({top: 10}));
+    const scrolled = (): Promise<number> => page.evaluate(() => window.scrollY);
+    await expect.poll(scrolled).toBe(10);
+
+    await page.getByRole("combobox").first().click();
+    await page.getByRole("option", {name: "连载中"}).click();
+    await expect.poll(() => fake.requests.at(-1)).toContain("serialStatus=ongoing");
+    await expect(page.locator("[data-library-grid]")).toBeVisible();
+    expect(await scrolled()).toBe(10);
+
+    await page.getByRole("button", {name: "清除筛选"}).click();
+    await expect(page).toHaveURL("/search");
+    await expect(page.locator("[data-work-card]")).toHaveCount(8);
+    expect(await scrolled()).toBe(10);
+});
+
 test("匿名顶栏：首页、搜索、写作、外观与登录，没有账号菜单；登录带着回来的地址", async ({page}) => {
     await page.goto("/");
     await arrived(page, "[data-library-grid]");
@@ -356,5 +377,7 @@ test.describe("390 像素", () => {
         await input.press("Enter");
         await expect(page).toHaveURL(`/search?q=${encodeURIComponent("渡口")}`);
         await expect(input).toBeHidden();
+        // 搜索条收起后，从计数行看得出搜的是什么。
+        await expect(page.locator("[data-library-total]")).toContainText("“渡口”");
     });
 });

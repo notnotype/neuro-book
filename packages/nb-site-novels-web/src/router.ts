@@ -50,6 +50,8 @@ export function createNovelsRouter(history: RouterHistory, pageSwap: PageSwap): 
         ],
         scrollBehavior(to, from, savedPosition) {
             pageSwap.cancel();
+            // 页内只去掉筛选条件的替换（`LibraryPage` 的“清除筛选”）不滚。
+            if (savedPosition === null && history.state.keepScroll === true) return false;
             const target = savedPosition ?? {top: 0};
             return from === START_LOCATION || to.name === from.name ? target : pageSwap.afterLeave(target);
         },
