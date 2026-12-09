@@ -393,6 +393,30 @@ describe("分组行的仓库（输出 22–26）", () => {
         expect(late.rows.payload.value).toBeNull();
     });
 
+    test("输出 28：提供方的行从在跑变成失败，不发结束通知、不算没看过的失败；自己的任务照常发（对照）", async () => {
+        const w = await world();
+        const own = await windowStore(w, "a");
+        let current: readonly ProvidedRow[] = [row("job")];
+        let notify: () => void = () => undefined;
+        (await w.owner("a")).tasks.provide({rows: () => current, subscribe: (listener) => {
+            notify = listener;
+            return () => undefined;
+        }, stop: async () => ({kind: "accepted"})});
+        // 提供方的行若混进了自己的任务，会在通知、`items` 与没看过的失败三处露出来。
+        own.store.setViewVisible(true);
+        await settled(w, "后台工作里数到提供方的这一行", () => own.store.background.value.count === 1);
+        current = [row("job", {state: "failed", message: "出错了", endedAt: 5_000})];
+        notify();
+        await settled(w, "后台工作里不再有它", () => own.store.background.value.count === 0);
+        expect(own.notifications.sent).toEqual([]);
+        expect(own.store.items.value).toEqual([]);
+        expect(own.store.unseenFailure.value).toBe(false);
+        // 对照：自己的任务失败，同一个窗口同一条路上照常发通知、算没看过的失败。
+        w.tasks.start({title: "自己的"}).fail({message: "超时"});
+        await settled(w, "自己的失败发出通知", () => own.notifications.sent.length === 1);
+        expect(own.store.unseenFailure.value).toBe(true);
+    });
+
     test("验收 10：别的项目的失败在当前项目范围里画不出来，不算看过；切到全部项目画出来才算；来回切换不撤回它的失败通知", async () => {
         const w = await world();
         const client = await w.window("a");
