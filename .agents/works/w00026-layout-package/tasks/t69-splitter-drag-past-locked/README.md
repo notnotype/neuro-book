@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t69-splitter-drag-past-locked
-status: active
+status: done
 updated: 2026-12-09
 ---
 
