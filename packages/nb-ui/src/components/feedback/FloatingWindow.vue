@@ -20,6 +20,7 @@ import {useDialogOrigin} from "./dialog-origin";
 import {DIALOG_SURFACE_STYLE, pxOf, resolveDialogFrame} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
 import DialogSurface from "./DialogSurface.vue";
+import AlertDialog from "./AlertDialog.vue";
 
 /** `FloatingWindow` 发出的关闭原因：没有遮罩，不发 `outside`。 */
 export type FloatingWindowCloseReason = Extract<OverlayCloseReason, "escape" | "close-button" | "cancel">;
@@ -37,6 +38,8 @@ const props = withDefaults(defineProps<{
     closeOnEsc?: boolean;
     /** 请求关闭后随即发 `update:open(false)`；宿主要自己决定关不关时传 false。 */
     closeOnRequest?: boolean;
+    /** 有没保存的改动：为真时关闭请求先问“放弃没保存的修改？”；框里有输入时要给（不需要时显式传 false）。 */
+    dirty?: boolean;
     /** CSS 宽度，或 px 数字（按容器收窄，不会比容器宽）。 */
     width?: string | number;
     height?: string | number;
@@ -63,6 +66,8 @@ const props = withDefaults(defineProps<{
     size: "default",
     closable: false,
     closeOnRequest: true,
+    // 缺省留 undefined（不让 Vue 把缺席的布尔属性转成 false）：开发构建靠它分辨“没想过”与“想过、不需要”。
+    dirty: undefined,
     showHeader: true,
     closeOnEsc: true,
     width: undefined,
@@ -92,7 +97,8 @@ const emit = defineEmits<{
 
 const text = useUiText();
 const cancelText = computed(() => props.cancelLabel ?? text("dialog.cancel"));
-const confirmText = computed(() => props.confirmLabel ?? text("dialog.confirm"));
+// 默认页脚的确认按钮不给缺省名字：不给 confirmLabel 就没有这颗按钮（DialogSurface）。
+const confirmText = computed(() => props.confirmLabel);
 const closeText = computed(() => props.closeLabel ?? text("dialog.close"));
 const titleText = computed(() => props.title || text("dialog.untitled"));
 
@@ -135,6 +141,9 @@ const close = useDialogClose<FloatingWindowCloseReason>({
     busy: () => props.busy,
     closeOnRequest: () => props.closeOnRequest,
     closeOnEsc: () => props.closeOnEsc,
+    dirty: () => props.dirty,
+    escapeNeedsFocusInside: true,
+    name: "FloatingWindow",
     initialFocus: () => props.initialFocus,
     panel,
     emitRequest: (reason) => emit("request-close", reason),
@@ -142,6 +151,10 @@ const close = useDialogClose<FloatingWindowCloseReason>({
     emitConfirm: () => emit("confirm"),
     emitClosed: () => emit("closed"),
 });
+const {discardOpen, discardMounted} = close;
+// 宿主把已经开着的窗口提到最上（同一个对象再点编辑时，不开第二个窗口）；只用一个窗口编辑几个对象时，换对象前用
+// confirmDiscard 先问一句（见同名 .md）。
+defineExpose({raise, confirmDiscard: close.confirmDiscard});
 </script>
 
 <template>
@@ -208,4 +221,16 @@ const close = useDialogClose<FloatingWindowCloseReason>({
             </DialogContent>
         </DialogPortal>
     </DialogRoot>
+    <!-- 有没保存的改动时关闭之前的那一问：叠在本框之上的一层模态（dialog-close.ts 的 dirty）。 -->
+    <AlertDialog
+        v-if="discardMounted"
+        :open="discardOpen"
+        :title="text('dialog.discardTitle')"
+        :confirm-label="text('dialog.discard')"
+        :cancel-label="text('dialog.keepEditing')"
+        tone="danger"
+        @update:open="(value: boolean) => { discardOpen = value; }"
+        @confirm="close.discard"
+        @closed="close.onDiscardClosed"
+    />
 </template>

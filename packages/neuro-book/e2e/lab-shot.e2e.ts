@@ -206,7 +206,7 @@ test("measure 报出现在画着的外扩环会被裁的元素：不偏移的外
     expect(looping).toEqual({spinning: 0, still: 1});
 
     // 对话框传送到画布的浮层落点，不在舞台里：同样要量到。
-    await page.goto(`${dev.pageUrl}lab?c=Dialog&s=default`);
+    await page.goto(`${dev.pageUrl}lab?c=ModalDialog&s=default`);
     await expect.poll(() => page.evaluate(() => (window as unknown as {__nbLab?: LabDebugApi}).__nbLab?.state().ready ?? false)).toBe(true);
     await expect(page.locator("[data-lab-overlay-root] [data-dialog-surface]")).toBeVisible();
     const dialog = await page.evaluate(() => {
@@ -302,7 +302,7 @@ test("只报告的几项（太小太挤的目标、被裁的文字、加大文�
 
 test("减弱动效：位移换淡入淡出——浮层入场只剩透明度，按下缩放收掉，几项时长不同的过渡里透明度照常，对话框不从来处长出来（nb-ui 设计语言“六、无障碍”）", async ({page}) => {
     await page.emulateMedia({reducedMotion: "reduce"});
-    await page.goto(`${dev.pageUrl}lab?c=Dialog&s=default`);
+    await page.goto(`${dev.pageUrl}lab?c=ModalDialog&s=default`);
     await expect.poll(() => page.evaluate(() => (window as unknown as {__nbLab?: LabDebugApi}).__nbLab?.state().ready ?? false)).toBe(true);
     const probe = await page.evaluate(() => {
         const stage = document.querySelector("[data-lab-stage]") as HTMLElement;

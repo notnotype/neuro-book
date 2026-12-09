@@ -83,7 +83,7 @@ async function copyDraft(): Promise<void> {
  * 站内离开的确认框（面板自己的 `AlertDialog`，不用 `window.confirm`）：路由守卫返回 Promise，等开发者选（t15 阶段 4 第 5 批）。
  * - 框的寿命跟着它等的那一次导航：又来一次离开这一页的导航（框是模态的，只有浏览器后退、前进来得了），先把上一次按“留下”结算；
  *   回到这一页同一个文件的导航（后退之后再前进）不经守卫、直接放行，vue-router 会取消上一次，框也要跟着关（见 `router.beforeEach`）；
- * - “离开”“留下”各自结算；Esc 只发关闭，等 `closed`（关闭做完、焦点栈已释放）再按“留下”结算。点遮罩不会关（nb-ui 的 AlertDialog）；
+ * - “离开”“留下”各自结算；Esc 与“留下”都是 `cancel`（nb-ui 的 AlertDialog 把 Esc 当取消），点遮罩不会关；
  * - 留下时焦点回到打开框之前的元素，没有（或已不在页面上）就回到编辑框：AlertDialog 没有触发器时不归还焦点。
  */
 const leaveOpen = ref(false);
@@ -105,13 +105,17 @@ function askLeave(): Promise<boolean> {
         pendingLeave = resolve;
     });
 }
-/** Esc 关掉框：关闭做完之后还没结算的按“留下”结算；留下时把焦点还回去。 */
+/** 框关闭做完（焦点栈已释放）：留下时把焦点还回去。 */
 function onLeaveDialogClosed(): void {
-    if (pendingLeave) settleLeave(false);
     if (!stayed) return;
     const target = returnFocus?.isConnected ? returnFocus : document.querySelector<HTMLElement>("textarea[aria-label='文件内容']");
     target?.focus();
     returnFocus = null;
+}
+/** 连同别人没提交的改动一起保存：结果（成功、失败、又撞上新的改动）都由 `session` 写进 `notice`、`uncommitted`，框随 `uncommitted` 清掉而关。 */
+async function confirmUncommitted(): Promise<null> {
+    if (uncommitted.value) await session.save(true, uncommitted.value.currentHash);
+    return null;
 }
 /** 站内离开：保存在途时直接拒绝（这次保存照样会提交，离开不会丢掉它，等结果回来再走）；有未保存的改动时问。 */
 async function mayLeave(): Promise<boolean> {
@@ -206,7 +210,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", guardUnload));
                     </div>
                 </div>
                 <AlertDialog :open="leaveOpen" title="有未保存的改动" description="离开这一页会丢掉还没保存的改动。" confirm-label="离开，丢掉改动" cancel-label="留下" tone="neutral" @update:open="(open) => (leaveOpen = open)" @confirm="settleLeave(true)" @cancel="settleLeave(false)" @closed="onLeaveDialogClosed" />
-                <UncommittedDialog :open="uncommitted !== null" :path="path" :changes="uncommitted?.changes ?? null" :pending="write.pending.value" @confirm="uncommitted && session.save(true, uncommitted.currentHash)" @cancel="uncommitted = null" />
+                <UncommittedDialog :open="uncommitted !== null" :path="path" :changes="uncommitted?.changes ?? null" :run="confirmUncommitted" @cancel="uncommitted = null" />
             </template>
         </template>
     </PageShell>

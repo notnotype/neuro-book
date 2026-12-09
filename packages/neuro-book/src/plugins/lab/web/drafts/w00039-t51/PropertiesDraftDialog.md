@@ -27,4 +27,4 @@ type Props = {
 
 - `state:local`：稿里的勾选与填写。
 - `state:inject`：canon 的翻译端口（勾选列表的组名、搜索框）。
-- `env:portal`：nb-ui `Dialog` 传送到 `body`。
+- `env:portal`：nb-ui `ModalDialog` 传送到 `body`。

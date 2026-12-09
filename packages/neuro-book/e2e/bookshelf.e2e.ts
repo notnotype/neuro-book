@@ -187,7 +187,9 @@ test("新建作品：缺省放进文档目录下的 NeuroBook（建出来）、�
     await expect(page.locator("[data-dialog-status]")).toContainText("同名目录已存在");
     await expect(title).toHaveAttribute("aria-invalid", "true");
     await expect(title).toBeFocused();
+    // 书名改过，取消先问“放弃没保存的修改？”，选“放弃”才关。
     await page.locator("[data-project-cancel]").click();
+    await page.getByRole("alertdialog").getByRole("button", {name: "放弃", exact: true}).click();
     await expect(window).toHaveCount(0);
 });
 
@@ -198,7 +200,7 @@ async function onTopAt(page: Page, selector: string): Promise<boolean> {
     return page.evaluate(({x, y, selector: inside}) => document.elementFromPoint(x, y)?.closest(inside) !== null, {x: box.x + box.width / 2, y: box.y + box.height / 2, selector});
 }
 
-test("新建作品的对话框：没改过点遮罩关闭、改过不关；选择器叠在上面，Esc 与点遮罩只关它；取色面板在对话框之上（验收 9）", async ({page}) => {
+test("新建作品的对话框：没改过点遮罩关闭、改过先问放弃；选择器叠在上面，Esc 只关它、点遮罩不关；取色面板在对话框之上（验收 9）", async ({page}) => {
     await openShelf(page);
     const info = page.locator("[data-project-info]");
     const title = info.locator("input[data-project-title], [data-project-title] input");
@@ -213,6 +215,11 @@ test("新建作品的对话框：没改过点遮罩关闭、改过不关；选�
     await page.locator("[data-shelf-create]").click();
     await title.fill("未命名的书");
     await clickOutside();
+    // 改过之后点空白不直接关：先问“放弃没保存的修改？”，选“继续编辑”回到表单。
+    const discard = page.getByRole("alertdialog");
+    await expect(discard).toContainText("放弃没保存的修改");
+    await discard.getByRole("button", {name: "继续编辑", exact: true}).click();
+    await expect(discard).toHaveCount(0);
     await expect(info).toBeVisible();
 
     const browse = page.locator("[data-project-browse]");
@@ -227,7 +234,10 @@ test("新建作品的对话框：没改过点遮罩关闭、改过不关；选�
 
     await browse.click();
     await expect(picker).toBeVisible();
+    // 选择器是表单里叠出来的子步骤：点遮罩不关，只有 Esc 与取消能关。
     await clickOutside();
+    await expect(picker).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(picker).toHaveCount(0);
     await expect(info).toBeVisible();
     await expect(title).toHaveValue("未命名的书");
@@ -254,6 +264,7 @@ test("新建作品的对话框：没改过点遮罩关闭、改过不关；选�
     await expect(info.locator("[data-color-swatch='custom']")).toBeFocused();
 
     await page.locator("[data-project-cancel]").click();
+    await discard.getByRole("button", {name: "放弃", exact: true}).click();
     await expect(info).toHaveCount(0);
 });
 

@@ -224,7 +224,7 @@ test("管理员：新建问卷、出题，自动保存后刷新内容还在；�
     await expect(page.locator("[data-survey-question-card]").first().locator("input").first()).toHaveValue("你主要写什么？");
 
     await page.locator("[data-survey-publish]").click();
-    await page.getByRole("dialog").getByRole("button").last().click();
+    await page.getByRole("alertdialog").getByRole("button").last().click();
     await expect(page.locator('[data-site-page="admin-survey"]')).toBeVisible();
     expect(new URL(page.url()).pathname).toBe(surveyPath.replace(/\/edit$/u, ""));
     await expect(page.locator("[data-survey-overview]")).toBeVisible();

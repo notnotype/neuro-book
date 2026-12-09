@@ -4,7 +4,7 @@
  * 启动生效（docs/specs/runtime/plugin-install.md 输出 1–4、7–9）；服务端有重启托管者时，有待生效变化的提示行给“立即重启”（输出 12）。
  */
 import type {RemoteFailureCode} from "@notnotype/nb-runtime/remote";
-import {Badge, Button, Dialog, Input, Spinner, Switch} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, Input, Spinner, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef} from "vue";
 
@@ -248,15 +248,31 @@ function detailOf(failure: Failure): {readonly detail: string; readonly problems
     };
 }
 
-/** 写出失败说明并让它进入视野（行内操作的失败可能发生在滚下去的位置）；列表可能已过时时等重新读完。 */
-async function report(failure: Failure, source: Source["kind"] = "path"): Promise<void> {
+/** 失败的一句原因与要列出的详情行；页面的失败说明区与确认框里的失败段落共用。 */
+function describeFailure(failure: Failure, source: Source["kind"] = "path"): {readonly reason: string; readonly lines: ReadonlyArray<string>} {
     const {detail, problems} = detailOf(failure);
     // 出错字段（清单无效）本身就是原因；没有时才用服务端的一句话。
     const lines = problems.length > 0 ? problems : [detail].filter((line) => line !== "");
     // 上传的文件夹失效时（已删、已过期）路径没有错，原因换成“拖入的文件夹已经失效”。
-    if (source === "upload" && failure.code === "path-rejected") await showProblem("path-rejected", text("upload.expired"), []);
-    else await showProblem(failure.code, reasonOf(failure.code), listsDetail(failure.code) ? lines : []);
+    if (source === "upload" && failure.code === "path-rejected") return {reason: text("upload.expired"), lines: []};
+    return {reason: reasonOf(failure.code), lines: listsDetail(failure.code) ? lines : []};
+}
+
+/** 写出失败说明并让它进入视野（行内操作的失败可能发生在滚下去的位置）；列表可能已过时时等重新读完。 */
+async function report(failure: Failure, source: Source["kind"] = "path"): Promise<void> {
+    const {reason, lines} = describeFailure(failure, source);
+    await showProblem(failure.code, reason, lines);
     if (STALE_CODES.has(failure.code)) await refresh();
+}
+
+/**
+ * 确认框里 `run` 失败时交回的一句话：原因加详情行，用“ · ”连接（与列表读取失败的写法一致）。列表可能已过时时先重新读完，
+ * 框里留着原因，用户取消后看到的是新列表。
+ */
+async function failureInDialog(failure: Failure, source: Source["kind"] = "path"): Promise<string> {
+    const {reason, lines} = describeFailure(failure, source);
+    if (STALE_CODES.has(failure.code)) await refresh();
+    return [reason, ...lines].join(" · ");
 }
 
 /** 失败说明区写一条原因并让它进入视野（行内操作的失败可能发生在滚下去的位置）。 */
@@ -333,22 +349,19 @@ async function startInstall(): Promise<void> {
     previewOpen.value = true;
 }
 
-async function confirmInstall(): Promise<void> {
-    if (busy.value !== null || !previewOpen.value) return;
+/** 预览确认框的 `run`：成功交回 null 关框；失败的原因写在框里，用户取消或再试。 */
+async function runInstall(): Promise<string | null> {
     busy.value = "install";
     const source = previewSource.value;
     // 发出安装请求之后页面不再管这个上传：服务端在安装结束（成功或失败）时删它；这时页面关掉也不会让安装用到一半的目录被删。
     if (source.kind === "upload") heldUpload = null;
     const result = await (source.kind === "upload" ? props.registry.install({upload: source.id}) : props.registry.install({path: source.path}));
     busy.value = null;
-    previewOpen.value = false;
-    if (!result.ok) {
-        await report(result, source.kind);
-        return;
-    }
+    if (!result.ok) return failureInDialog(result, source.kind);
     problem.value = null;
     if (source.kind === "path") path.value = "";
     await refresh();
+    return null;
 }
 
 /** 删掉页面上传的、还没交给安装的那个上传；`keepalive` 用于页面离开。 */
@@ -521,24 +534,25 @@ function hasUninstall(id: string): boolean {
     return items.value.some((item) => item.id === id && item.source === "third-party" && item.state !== "uninstalling");
 }
 
-async function confirmUninstall(): Promise<void> {
+/** 卸载确认框的 `run`：失败的原因写在框里。 */
+async function runUninstall(): Promise<string | null> {
     const item = uninstalling.value;
-    if (item === null || busy.value !== null) return;
+    if (item === null) return null;
     busy.value = `uninstall:${item.id}`;
     const result = await props.registry.uninstall({id: item.id});
     busy.value = null;
-    uninstallOpen.value = false;
-    if (result.ok) {
-        problem.value = null;
-        replace(result.value.plugin);
-    } else {
-        await report(result);
-    }
-    // 卸载成功，或失败后重读的列表里这一行已在卸载中、已不在：打开对话框的“卸载”没了，对话框还不了焦点。
-    if (!hasUninstall(item.id)) {
-        await nextTick();
-        thirdPartyTitle?.focus();
-    }
+    if (!result.ok) return failureInDialog(result);
+    problem.value = null;
+    replace(result.value.plugin);
+    return null;
+}
+
+/** 卸载成功，或失败后重读的列表里这一行已在卸载中、已不在：打开确认框的“卸载”没了，框还不了焦点。 */
+async function onUninstallClosed(): Promise<void> {
+    const item = uninstalling.value;
+    if (item === null || hasUninstall(item.id)) return;
+    await nextTick();
+    thirdPartyTitle?.focus();
 }
 
 /** 只停用别的写控件：正在操作的那个保持可聚焦（键盘用户不丢焦点），重复操作由处理函数忽略。 */
@@ -556,21 +570,16 @@ function pendingText(change: PendingChange, current: string): string {
  * 点“立即重启”先不带 `force`；有在跑的工作时服务端以 `work-running` 拒绝，弹确认框列出工作，确认后带 `force` 再请求。成功后不清 `busy`：
  * 按钮停在“正在重启”，之后交给窗口的自动重新加载。
  */
-async function requestRestart(force: boolean): Promise<void> {
+async function requestRestart(): Promise<void> {
     if (busy.value !== null) return;
     busy.value = "restart";
-    const result = await props.registry.restart({force});
+    const result = await props.registry.restart({force: false});
     if (result.ok) {
         problem.value = null;
-        const fromDialog = restartOpen.value;
-        restartOpen.value = false;
         restarting.value = true;
-        // 按钮已停用，焦点不能留在它上面（也不能由确认框还给它）：把焦点放到提示行，键盘用户不回到文档起点。从确认框来的，
-        // 等框关闭、焦点栈释放之后在 `closed` 里放（focusRestartStatus）。
-        if (!fromDialog) {
-            await nextTick();
-            focusRestartStatus();
-        }
+        // 按钮已停用，焦点不能留在它上面：把焦点放到提示行，键盘用户不回到文档起点。
+        await nextTick();
+        focusRestartStatus();
         return;
     }
     busy.value = null;
@@ -579,7 +588,6 @@ async function requestRestart(force: boolean): Promise<void> {
         restartOpen.value = true;
         return;
     }
-    restartOpen.value = false;
     if (result.code === "restart-unavailable") {
         await showProblem(result.code, text("restart.unavailable"), []);
         // 页面的状态过期了（托管者不在了）：重读列表，按钮随 `restart.available` 收起。
@@ -587,6 +595,31 @@ async function requestRestart(force: boolean): Promise<void> {
         return;
     }
     await report(result);
+}
+
+/**
+ * 重启确认框的 `run`：带 `force` 再请求。成功不清 `busy`（同 `requestRestart`），框随后关闭，焦点在它的 `closed` 里放到提示行
+ * （框关闭、焦点栈释放之后）。失败的原因写在框里；清单在这期间变了就换成最新的。
+ */
+async function runRestart(): Promise<string | null> {
+    busy.value = "restart";
+    const result = await props.registry.restart({force: true});
+    if (result.ok) {
+        problem.value = null;
+        restarting.value = true;
+        return null;
+    }
+    busy.value = null;
+    if (result.code === "work-running") {
+        restartWork.value = result.detail.work;
+        return text("restart.workChanged");
+    }
+    if (result.code === "restart-unavailable") {
+        // 页面的状态过期了（托管者不在了）：重读列表，按钮随 `restart.available` 收起。
+        await refresh();
+        return text("restart.unavailable");
+    }
+    return failureInDialog(result);
 }
 
 /** 登记方的插件在列表里时用它的显示名，不在时（列表过期）就是 id：不把内部 id 当成给用户看的名字写。 */
@@ -612,24 +645,15 @@ function focusRestartStatus(): void {
     if (restarting.value) restartStatus.value?.focus();
 }
 
-function closeRestart(open: boolean): void {
-    if (!open && busy.value !== "restart") restartOpen.value = false;
-}
-
 function openUninstall(item: PluginListItem): void {
     uninstalling.value = item;
     uninstallOpen.value = true;
 }
 
 function closePreview(open: boolean): void {
-    if (open || busy.value === "install") return;
-    previewOpen.value = false;
+    previewOpen.value = open;
     // 取消预览：页面上传的文件夹没人要了，删掉。
-    discardHeld();
-}
-
-function closeUninstall(open: boolean): void {
-    if (!open && busy.value === null) uninstallOpen.value = false;
+    if (!open) discardHeld();
 }
 
 onMounted(() => {
@@ -673,7 +697,7 @@ onBeforeUnmount(() => {
                 :disabled="restarting || blockedFor('restart')"
                 :data-plugins-restarting="restarting ? '' : undefined"
                 data-plugins-restart-now
-                @click="requestRestart(false)"
+                @click="requestRestart"
             >
                 {{ text(restarting ? 'restart.restarting' : 'restart.now') }}
             </Button>
@@ -763,14 +787,18 @@ onBeforeUnmount(() => {
             </section>
         </div>
 
-        <Dialog
+        <AlertDialog
+            v-if="preview !== null"
             :open="previewOpen"
-            size="sm"
-            :title="preview === null ? '' : text(PREVIEW_KEYS[preview.relation].title)"
-            :busy="busy === 'install'"
+            :title="text(PREVIEW_KEYS[preview.relation].title)"
+            :confirm-label="text(PREVIEW_KEYS[preview.relation].confirm)"
+            :cancel-label="text('dialog.cancel')"
+            :tone="preview.relation === 'downgrade' ? 'danger' : 'neutral'"
+            :run="runInstall"
+            data-plugin-install-dialog
             @update:open="closePreview"
         >
-            <template v-if="preview !== null">
+            <template #description>
                 <p class="plugins-page__dialog-subject">{{ preview.installed === null ? `${preview.id} ${preview.version}` : `${preview.id} ${preview.installed} → ${preview.version}` }}</p>
                 <p v-if="preview.relation === 'downgrade'" class="plugins-page__dialog-warning">{{ text('preview.downgradeWarning') }}</p>
                 <div v-if="preview.blocked.length > 0" class="plugins-page__dialog-warning" data-plugin-preview-blocked>
@@ -783,44 +811,35 @@ onBeforeUnmount(() => {
                 <p class="plugins-page__dialog-text">{{ text('preview.trust') }}</p>
                 <p class="plugins-page__path" data-plugin-preview-source>{{ previewSourceText }}</p>
             </template>
-            <template #footer="{cancel}">
-                <Button class="flex-1" variant="secondary" :disabled="busy === 'install'" @click="cancel">{{ text('dialog.cancel') }}</Button>
-                <Button variant="primary" class="flex-1" :loading="busy === 'install'" data-plugin-install-confirm @click="confirmInstall">{{ preview === null ? "" : text(PREVIEW_KEYS[preview.relation].confirm) }}</Button>
-            </template>
-        </Dialog>
+        </AlertDialog>
 
-        <Dialog
-            :open="restartOpen"
-            size="sm"
+        <AlertDialog
+            v-model:open="restartOpen"
             :title="text('restart.title')"
-            :busy="busy === 'restart'"
-            initial-focus="[data-plugins-restart-cancel]"
-            @update:open="closeRestart"
+            :confirm-label="text('restart.confirm')"
+            :cancel-label="text('dialog.cancel')"
+            :run="runRestart"
+            data-plugins-restart-dialog
             @closed="focusRestartStatus"
         >
-            <p class="plugins-page__dialog-text">{{ text('restart.body') }}</p>
-            <ul class="plugins-page__dialog-list" data-plugins-restart-work>
-                <li v-for="(line, index) in restartLines" :key="index">{{ line }}</li>
-            </ul>
-            <template #footer="{cancel}">
-                <Button class="flex-1" variant="secondary" :disabled="busy === 'restart'" data-plugins-restart-cancel @click="cancel">{{ text('dialog.cancel') }}</Button>
-                <Button class="flex-1" variant="danger" :loading="busy === 'restart'" data-plugins-restart-confirm @click="requestRestart(true)">{{ text('restart.confirm') }}</Button>
+            <template #description>
+                <p class="plugins-page__dialog-text">{{ text('restart.body') }}</p>
+                <ul class="plugins-page__dialog-list" data-plugins-restart-work>
+                    <li v-for="(line, index) in restartLines" :key="index">{{ line }}</li>
+                </ul>
             </template>
-        </Dialog>
+        </AlertDialog>
 
-        <Dialog
-            :open="uninstallOpen"
-            size="sm"
+        <AlertDialog
+            v-model:open="uninstallOpen"
             :title="text('uninstall.title')"
-            :busy="busy !== null && busy.startsWith('uninstall:')"
-            @update:open="closeUninstall"
-        >
-            <p class="plugins-page__dialog-text">{{ uninstalling === null ? "" : text('uninstall.body', {id: uninstalling.id}) }}</p>
-            <template #footer="{cancel}">
-                <Button class="flex-1" variant="secondary" :disabled="busy !== null" @click="cancel">{{ text('dialog.cancel') }}</Button>
-                <Button class="flex-1" variant="danger" :loading="busy !== null && busy.startsWith('uninstall:')" data-plugin-uninstall-confirm @click="confirmUninstall">{{ text('row.uninstall') }}</Button>
-            </template>
-        </Dialog>
+            :description="uninstalling === null ? '' : text('uninstall.body', {id: uninstalling.id})"
+            :confirm-label="text('row.uninstall')"
+            :cancel-label="text('dialog.cancel')"
+            :run="runUninstall"
+            data-plugin-uninstall-dialog
+            @closed="onUninstallClosed"
+        />
     </div>
 </template>
 

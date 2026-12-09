@@ -172,6 +172,31 @@ test("Select：所有项 30px，说明在同一行右侧；选中项在左侧一
     await expect(text, "选中项不加粗").toHaveCSS("font-weight", "400");
 });
 
+test("Select：鼠标选中、键盘选中、按 Escape 收起之后，焦点都回到触发器", async ({page}) => {
+    await page.goto("/acceptance/popup-lists?scene=select&theme=nbook&colorway=nbook-light");
+    const trigger = page.locator("[data-fixture-select]");
+    const listbox = page.getByRole("listbox");
+
+    await trigger.click();
+    await settled(listbox);
+    await page.getByRole("option", {name: /Markdown/}).click();
+    await expect(listbox).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await settled(listbox);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(listbox).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await settled(listbox);
+    await page.keyboard.press("Escape");
+    await expect(listbox).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+});
+
 test("Select 与 ColorSwatches 的浮层材质与 DropdownMenu 相同：底色、模糊、投影、描边都来自外框类", async ({page}) => {
     await page.goto("/acceptance/popup-lists?scene=material&theme=nbook&colorway=nbook-dark");
     const material = (surface: Locator): Promise<Record<string, string>> => surface.evaluate((element) => {

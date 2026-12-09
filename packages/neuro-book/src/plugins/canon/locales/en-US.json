@@ -367,7 +367,8 @@
         "valueFollows": "{{label}} becomes {{value}}",
         "noImpact": "Nothing else changes",
         "moreImpact": "{{first}}, and {{count}} more",
-        "unsupported": "This kind of field cannot be edited here yet"
+        "unsupported": "This kind of field cannot be edited here yet",
+        "busy": "The previous save has not finished yet. Try again in a moment."
     },
     "record": {
         "heading": "Record",
@@ -631,7 +632,8 @@
             "title": "Force release the exclusive write held by “{{holder}}”?",
             "body": "After this, its next write will fail. Only do this when you are sure it has stopped writing.",
             "confirm": "Force Release",
-            "cancel": "Cancel"
+            "cancel": "Cancel",
+            "holderChanged": "The exclusive write is now held by “{{holder}}”. Please confirm again."
         },
         "what": {
             "change": "“{{text}}”",

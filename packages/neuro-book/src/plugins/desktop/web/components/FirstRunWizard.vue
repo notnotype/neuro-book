@@ -2,7 +2,7 @@
 /** 首次启动向导（docs/specs/runtime/desktop-shell.md 输出 34）：缺省四步，宿主给了“发送哪些数据”时五步；行为与数据见同名 `.md`。 */
 import {computed, nextTick, ref, watch} from "vue";
 
-import {Button, Dialog, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
 
 import NeuroBookMood from "nbook/ui/brand/NeuroBookMood.vue";
 
@@ -122,7 +122,8 @@ const contentKey = computed(() => `step-${props.step}`);
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：阻断，首次启动向导走完（或跳过）之前不该使用应用 -->
+    <ModalDialog
         :open="open"
         size="md"
         :width="640"
@@ -131,6 +132,7 @@ const contentKey = computed(() => `step-${props.step}`);
         :show-header="false"
         :close-on-overlay="false"
         :close-on-request="false"
+        :dirty="false"
         :status="error ?? ''"
         initial-focus="[data-first-run-primary]"
         body-class="first-run__body"
@@ -266,7 +268,7 @@ const contentKey = computed(() => `step-${props.step}`);
             <Button :variant="step === 1 ? 'ghost' : 'secondary'" :disabled="busy" data-first-run-secondary @click="secondary">{{ text(step === 1 ? "firstRun.buttons.skip" : "firstRun.buttons.back") }}</Button>
             <Button ref="primaryButton" variant="primary" :loading="busy" data-first-run-primary @click="primary">{{ primaryLabel }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

@@ -1,5 +1,5 @@
 /**
- * 居中类浮层的传送目标：宿主提供的目标、组件自己写明的目标、查不到时回到 body。用真实的 Dialog 与 AlertDialog。
+ * 居中类浮层的传送目标：宿主提供的目标、组件自己写明的目标、查不到时回到 body。用真实的 ModalDialog 与 AlertDialog。
  */
 
 import {mount} from "@vue/test-utils";
@@ -8,7 +8,7 @@ import {defineComponent, h, nextTick} from "vue";
 import type {Component} from "vue";
 
 import AlertDialog from "../components/feedback/AlertDialog.vue";
-import Dialog from "../components/feedback/Dialog.vue";
+import ModalDialog from "../components/feedback/ModalDialog.vue";
 import {provideTeleportTarget} from "./useTeleportTarget";
 
 const mounted: Array<{unmount(): void}> = [];
@@ -36,7 +36,7 @@ async function settle(): Promise<void> {
     for (let index = 0; index < 4; index += 1) await nextTick();
 }
 
-const dialog = (props: Record<string, unknown> = {}) => () => h(Dialog as Component, {open: true, title: "章节属性", ...props}, {default: () => "内容"});
+const dialog = (props: Record<string, unknown> = {}) => () => h(ModalDialog as Component, {open: true, title: "章节属性", ...props}, {default: () => "内容"});
 
 describe("传送目标", () => {
     it("宿主提供了目标：对话框落进目标", async () => {

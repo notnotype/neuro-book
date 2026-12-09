@@ -4,7 +4,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
@@ -55,8 +55,11 @@ async function clickOverlay(): Promise<void> {
     await flushPromises();
 }
 
+/** 关闭请求碰上没保存的改动时，nb-ui 叠上来的“放弃没保存的修改？”里的按钮。 */
+const discardButton = (name: string): HTMLButtonElement | undefined => [...document.body.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")].find((item) => item.textContent?.trim() === name);
+
 describe("ProjectInfoDialog", () => {
-    it("打开时焦点在书名，书名的标签仍关联着输入框；没改过时点空白关闭，改过之后点空白不关、Esc 照常关闭", async () => {
+    it("打开时焦点在书名，书名的标签仍关联着输入框；没改过时点空白直接关闭，改过之后点空白与 Esc 先问“放弃没保存的修改”，选“放弃”才关、选“继续编辑”不关", async () => {
         const wrapper = open();
         await flushPromises();
         const title = query<HTMLInputElement>("input[data-project-title], [data-project-title] input");
@@ -68,10 +71,17 @@ describe("ProjectInfoDialog", () => {
 
         await type("input[data-project-title], [data-project-title] input", "长夜行");
         await clickOverlay();
+        await vi.waitFor(() => expect(discardButton("放弃")).toBeDefined());
         expect(wrapper.emitted("cancel")).toHaveLength(1);
+        discardButton("继续编辑")?.click();
+        await vi.waitFor(() => expect(discardButton("放弃")).toBeUndefined());
+        expect(wrapper.emitted("cancel")).toHaveLength(1);
+
         title.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
-        await flushPromises();
-        expect(wrapper.emitted("cancel")).toHaveLength(2);
+        await vi.waitFor(() => expect(discardButton("放弃")).toBeDefined());
+        expect(wrapper.emitted("cancel")).toHaveLength(1);
+        discardButton("放弃")?.click();
+        await vi.waitFor(() => expect(wrapper.emitted("cancel")).toHaveLength(2));
     });
 
     it("新建：文件夹名随书名作路径后缀；“浏览…”发 browse-location；提交带位置、书名与色板的颜色", async () => {

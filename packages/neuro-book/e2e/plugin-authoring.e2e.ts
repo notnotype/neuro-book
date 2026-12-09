@@ -118,7 +118,7 @@ test("仓库外 create、build 的插件：安装、重启后视图显示设置�
     await openSettings(page, "nbook.plugins.installed");
     await page.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(join(author, "dist"));
     await page.locator("[data-plugin-install]").click();
-    await page.getByRole("dialog", {name: "安装插件"}).getByRole("button", {name: "安装"}).click();
+    await page.getByRole("alertdialog", {name: "安装插件"}).getByRole("button", {name: "安装"}).click();
     await expect(pluginRow(page).locator("[data-plugin-pending='install']")).toBeVisible();
 
     await restart(page);
@@ -154,7 +154,7 @@ test("仓库外 create、build 的插件：安装、重启后视图显示设置�
 
     // 卸载：重启后插件页不再列出它。
     await pluginRow(page).locator("[data-plugin-uninstall]").click();
-    await page.getByRole("dialog", {name: "卸载插件"}).getByRole("button", {name: "卸载"}).click();
+    await page.getByRole("alertdialog", {name: "卸载插件"}).getByRole("button", {name: "卸载"}).click();
     await expect(pluginRow(page).locator("[data-plugin-pending='uninstall']")).toBeVisible();
     await restart(page);
     await openWorkbench(page);

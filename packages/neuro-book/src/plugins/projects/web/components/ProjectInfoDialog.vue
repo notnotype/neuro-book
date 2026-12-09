@@ -1,18 +1,18 @@
 <script setup lang="ts">
 /**
- * 作品信息对话框（同名 .md）：新建作品与编辑信息共用的模态 `Dialog`。只收集输入；提交交给宿主。
+ * 作品信息对话框（同名 .md）：新建作品与编辑信息共用的居中模态 `ModalDialog`（书架的例外，不改成浮动窗口）。只收集输入；提交交给宿主。
  *
  * 校验不在字段下插字（表单会跟着重排）：能事先防住的（书名空着、新建时没有位置）让确认按钮不可用；提交之后才知道的
  * （宿主经 `fieldErrors` 放回的服务端拒绝、选的封面文件不合规）把字段标红、焦点移过去，原因写在页脚的状态行。
  * 别的失败由宿主发通知。
  *
- * 点遮罩关闭只在没改过时生效：改过之后误点一下空白就丢掉一整页输入，代价太大；Esc 与“取消”照常关闭。
+ * 改过输入之后（`dirty`）任何关闭请求，包括误点一下空白，都先问“放弃没保存的修改？”，不会直接丢掉一整页输入；没改过时照常关闭。
+ * 关闭由 `update:open(false)` 转成 `cancel` 交给宿主：有改动时它在用户选了“放弃”之后才来。
  *
  * 主题色与保存位置两个字段不用 `Field`：它的根是 `<label>`，点到标签里的空白会把点击转给第一个可标记的控件，色板里那就是
  * “自动”那一格；这两个字段自己画标签行。
  */
-import {Button, ColorSwatches, Dialog, Field, Input, Textarea, InfoTip} from "@notnotype/nb-ui/components";
-import type {DialogCloseReason} from "@notnotype/nb-ui/components";
+import {Button, ColorSwatches, ModalDialog, Field, Input, Textarea, InfoTip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, useId, watch} from "vue";
 
 import {PROJECT_COLOR_PATTERN, PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_TITLE_MAX_LENGTH} from "../../shared/contracts";
@@ -82,16 +82,16 @@ watch(() => props.open, (open) => {
     opened.value = {title: props.initial.title, description: props.initial.description, color: props.initial.color, location: props.location};
 }, {immediate: true});
 
-/** 书名、简介、主题色、保存位置与封面任一和打开时不同。 */
+/** 书名、简介、主题色、保存位置与封面任一和打开时不同；ModalDialog 的 `dirty`：为真时关闭请求先问“放弃没保存的修改？”。 */
 const dirty = computed(() => title.value !== opened.value.title
     || description.value !== opened.value.description
     || color.value !== opened.value.color
     || (props.mode === "create" && props.location !== opened.value.location)
     || coverChange.value.kind !== "keep");
 
-function onRequestClose(reason: DialogCloseReason): void {
-    if (reason === "outside" && dirty.value) return;
-    emit("cancel");
+/** 对话框要关了（没改过，或用户选了“放弃”）：交给宿主去关。 */
+function onUpdateOpen(open: boolean): void {
+    if (!open) emit("cancel");
 }
 
 function revokePreview(): void {
@@ -179,16 +179,18 @@ function onConfirm(): void {
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：例外，书架的新建与作品信息保持居中模态（开发者 2026-10-11 定，2026-12-08 确认） -->
+    <ModalDialog
         :open="open"
         :title="windowTitle"
         size="lg"
         :width="700"
         :busy="busy"
+        :dirty="dirty"
         :status="status"
         :initial-focus="`[id='${uid}-title']`"
         body-class="project-info__body"
-        @request-close="onRequestClose"
+        @update:open="onUpdateOpen"
     >
         <form ref="formRef" class="project-info" data-project-info @submit.prevent="onConfirm">
             <div class="project-info__side">
@@ -254,11 +256,11 @@ function onConfirm(): void {
             <!-- 让回车提交；按钮本身在窗口页脚。 -->
             <button type="submit" hidden tabindex="-1" aria-hidden="true" />
         </form>
-        <template #footer>
-            <Button variant="secondary" :disabled="busy" data-project-cancel @click="emit('cancel')">{{ text('projectInfo.cancel') }}</Button>
+        <template #footer="{cancel}">
+            <Button variant="secondary" :disabled="busy" data-project-cancel @click="cancel">{{ text('projectInfo.cancel') }}</Button>
             <Button variant="primary" :loading="busy" :disabled="submittable === null" data-project-confirm @click="onConfirm">{{ confirmLabel }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

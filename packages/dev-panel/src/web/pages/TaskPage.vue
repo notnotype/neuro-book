@@ -207,7 +207,7 @@ const peekEvidence = computed(() => {
             <p v-if="artifactSummary" :class="{'lg:hidden': !(peek && peekMode === 'side')}">
                 <a href="#task-artifacts" class="inline-flex items-center gap-1.5" @click.prevent="jumpToArtifacts"><span class="i-lucide-arrow-down size-3.5" aria-hidden="true" />产物与文档 {{ artifactSummary.count }}<Badge v-if="artifactSummary.waiting > 0" tone="warning" variant="soft" size="sm">待答 {{ artifactSummary.waiting }}</Badge></a>
             </p>
-            <UncommittedDialog :open="status.pending.value !== null" :path="status.pending.value?.path ?? ''" :changes="status.pending.value?.changes ?? null" :pending="status.write.pending.value" @confirm="status.confirmUncommitted" @cancel="status.pending.value = null" />
+            <UncommittedDialog :open="status.pending.value !== null" :path="status.pending.value?.path ?? ''" :changes="status.pending.value?.changes ?? null" :run="status.confirmUncommitted" @cancel="status.pending.value = null" />
             <!-- 速览面板并排时正文只剩约 680px，放不下阅读宽度的卡片加 22rem 的侧栏：改成一栏，侧栏接在 README 下面。 -->
             <div class="grid grid-cols-1 gap-5" :class="{'lg:grid-cols-[minmax(0,max-content)_22rem]': !(peek && peekMode === 'side')}">
                 <article class="nbdev-surface nbdev-reading-card min-w-0">

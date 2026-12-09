@@ -309,7 +309,7 @@ async function closeAllTabs(session: Session): Promise<void> {
         const close = session.page.locator("[data-editor-tab-close]").first();
         if (await close.count() === 0) return;
         await close.click();
-        const discard = session.page.locator("[data-editor-close-discard]");
+        const discard = session.page.locator("[data-editor-close-dialog] [data-alert-alternate]");
         if (await discard.isVisible()) await discard.click();
     }
     throw new Error("关不完标签");

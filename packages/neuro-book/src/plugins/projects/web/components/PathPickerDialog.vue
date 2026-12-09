@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * 目录选择器（同名 .md）：模态 `Dialog` 包 `FileBrowser`，数据从 `source.list` 取（产品里是远程 `browse`）。
- * 从作品信息对话框里打开时叠在它上面（模态按打开顺序叠放），Esc 与点遮罩只关这一层。
+ * 目录选择器（同名 .md）：模态 `ModalDialog` 包 `FileBrowser`，数据从 `source.list` 取（产品里是远程 `browse`）。
+ * 从作品信息对话框里打开时叠在它上面（模态按打开顺序叠放），Esc 只关这一层；点遮罩不关，免得误点就丢掉选到一半的位置。
  * 选作品（打开已有作品）或选目录（更改作品目录）两种用途，区别只在哪些条目能选、确认按钮叫什么。
  */
-import {Button, Dialog, Input, IconButton, InfoTip, Tooltip} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Input, IconButton, InfoTip, Tooltip} from "@notnotype/nb-ui/components";
 
 import {computed, nextTick, ref, useId, watch} from "vue";
 
@@ -165,12 +165,15 @@ function activate(path: string): void {
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：阻断，从表单里叠出来的子步骤，选完（或取消）才能接着填；取消就是不选，没有要保存的东西，所以 dirty 为 false -->
+    <ModalDialog
         :open="open"
         :title="text(mode === 'project' ? 'pathPicker.projectTitle' : 'pathPicker.directoryTitle')"
         size="md"
         :width="640"
         :busy="busy"
+        :close-on-overlay="false"
+        :dirty="false"
         :status="error"
         initial-focus="[data-path-picker] [role='listbox']"
         @request-close="emit('cancel')"
@@ -208,7 +211,7 @@ function activate(path: string): void {
             <Button variant="secondary" :disabled="busy" @click="emit('cancel')">{{ text('pathPicker.cancel') }}</Button>
             <Button variant="primary" :disabled="chosenPath === null" :loading="busy" data-path-picker-confirm @click="confirm">{{ text(mode === "project" ? 'pathPicker.add' : 'pathPicker.choose') }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

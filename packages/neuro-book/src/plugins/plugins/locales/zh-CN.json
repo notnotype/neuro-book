@@ -141,6 +141,7 @@
         "title": "立即重启",
         "body": "这些工作正在进行，重启会中断它们。",
         "confirm": "仍然重启",
+        "workChanged": "又有新的工作开始了，上面是最新的清单。",
         "work": {
             "inProject": "{{project}}：{{work}}",
             "pluginUnknown": "{{plugin}} 的工作没有取到",

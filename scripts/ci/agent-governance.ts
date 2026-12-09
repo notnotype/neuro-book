@@ -18,6 +18,7 @@ import {communityFileFailures} from "#scripts/ci/community-files";
 import {componentInjectFailures} from "#scripts/ci/component-inject-tags";
 import {messageCatalogFailures} from "#scripts/ci/message-catalogs";
 import {testConventionReport} from "#scripts/ci/test-conventions";
+import {uiConventionFailures} from "#scripts/ci/ui-conventions";
 
 const {repoRoot, since, all} = readChangeScopeArguments(import.meta.url);
 const failures: string[] = [];
@@ -73,6 +74,7 @@ if (trackedAgent.length > 0) failures.push(`仓库仍跟踪开发运行态 .agen
 failures.push(...await communityFileFailures(repoRoot));
 failures.push(...messageCatalogFailures(repoRoot));
 failures.push(...componentInjectFailures(repoRoot));
+failures.push(...uiConventionFailures(repoRoot));
 
 const testConventions = testConventionReport(repoRoot);
 failures.push(...testConventions.failures);

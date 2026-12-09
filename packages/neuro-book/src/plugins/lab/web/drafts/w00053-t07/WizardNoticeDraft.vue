@@ -3,7 +3,7 @@
  * w00053 t07 第 1 轮静态稿：首次启动向导里新加的一步“匿名统计”（同名 .md）。照 `FirstRunWizard` 的外框、进度、看板娘与行的画法，
  * 进度改成五段，这一步排在“桌面”之后、“准备好了”之前。只画这一步；前后几步不变，评审板旁附现状截图。
  */
-import {Button, Dialog, Switch} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Switch} from "@notnotype/nb-ui/components";
 import {ref, watch} from "vue";
 
 import NeuroBookMood from "nbook/ui/brand/NeuroBookMood.vue";
@@ -31,7 +31,7 @@ watch(() => [props.usage, props.anonymous, props.details] as const, ([usage, ano
 </script>
 
 <template>
-    <Dialog
+    <ModalDialog
         :open="true"
         size="md"
         :width="640"
@@ -83,15 +83,15 @@ watch(() => [props.usage, props.anonymous, props.details] as const, ([usage, ano
             <Button variant="secondary">上一步</Button>
             <Button variant="primary">下一步</Button>
         </template>
-    </Dialog>
-    <Dialog v-model:open="showDetails" size="md" :width="560" :title="NOTICE.full.title">
+    </ModalDialog>
+    <ModalDialog v-model:open="showDetails" size="md" :width="560" :title="NOTICE.full.title">
         <div class="wizard-notice-draft__full">
             <p v-for="line in NOTICE.full.summary" :key="line">{{ line }}</p>
         </div>
         <template #footer>
             <Button variant="primary" @click="showDetails = false">知道了</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

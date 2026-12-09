@@ -27,7 +27,7 @@
 
 - 开关：nb-ui `Switch` 自己的过渡。
 - 使用统计一行停用、恢复：名字的透明度过渡（`--motion-fast`）；说明换成原因时淡出淡入（`--motion-fast`，`out-in`）。
-- 二级对话框：`Dialog` 自己的入场与关闭。
+- 二级对话框：`ModalDialog` 自己的入场与关闭。
 
 ## 数据
 
@@ -61,4 +61,4 @@ defineEmits<{
 
 - `state:local`：二级对话框开没开，卸载即丢。
 - `state:inject`：文字经宿主注入的翻译端口取，键在 `nbook.telemetry` 的目录里。
-- `env:portal`：二级对话框 `TelemetryDetailsDialog` 是 nb-ui `Dialog`，渲染到宿主提供的传送目标。
+- `env:portal`：二级对话框 `TelemetryDetailsDialog` 是 nb-ui `ModalDialog`，渲染到宿主提供的传送目标。

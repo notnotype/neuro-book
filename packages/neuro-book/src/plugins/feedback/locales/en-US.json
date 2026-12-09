@@ -48,12 +48,6 @@
         "submit": "Submit",
         "finish": "Done",
         "retry": "Answer again",
-        "discard": {
-            "title": "Discard your answers?",
-            "description": "What you wrote will not be saved.",
-            "confirm": "Discard",
-            "cancel": "Keep answering"
-        },
         "result": {
             "submitted": "Submitted, thank you",
             "pending": "Saved; it will be sent automatically later",

@@ -48,12 +48,6 @@
         "submit": "提交",
         "finish": "完成",
         "retry": "重新作答",
-        "discard": {
-            "title": "放弃作答？",
-            "description": "写下的文字不会保存。",
-            "confirm": "放弃",
-            "cancel": "继续作答"
-        },
         "result": {
             "submitted": "已提交，谢谢",
             "pending": "已保存，稍后自动发送",

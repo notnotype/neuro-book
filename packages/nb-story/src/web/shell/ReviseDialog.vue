@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, Dialog, Input, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, Input, SegmentedControl} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {parseAt, useBook} from "../host/book";
@@ -41,6 +41,12 @@ const typedProblem = computed(() => {
 const chosenEvidence = computed(() => (typed.value.trim() !== "" ? typed.value.trim() : evidence.value));
 const ready = computed(() => chosenEvidence.value !== null && typedProblem.value === "" && (!needsTarget.value || target.value !== null) && (props.mode !== "name" || name.value !== "") && (props.mode !== "kind" || (newKind.value !== null && newKind.value !== props.kind)));
 const status = computed(() => error.value ?? typedProblem.value);
+/** 选过或填过任何一项：关窗（Esc、取消）先问“放弃没保存的修改？”，由 FloatingWindow 自带。 */
+const dirty = computed(() => search.value !== "" || target.value !== null || certainty.value !== "candidate" || newKind.value !== null || name.value !== (props.names[0] ?? "") || evidence.value !== null || typed.value !== "");
+
+/** 人物卡再点同一个修订、或换成别的修订之前用：把开着的窗口提到最上、问有没有改动可放弃（见 FloatingWindow.md 的“一个对象一个窗口”）。 */
+const frame = ref<{raise: () => void; confirmDiscard: () => Promise<boolean>} | null>(null);
+defineExpose({raise: () => frame.value?.raise(), confirmDiscard: async () => (await frame.value?.confirmDiscard()) ?? true});
 
 function pickName(text: string): void {
     name.value = text;
@@ -88,7 +94,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Dialog :open="open" :title="title" size="lg" closable :busy="busy" :status="status" @update:open="emit('update:open', $event)">
+    <FloatingWindow ref="frame" :open="open" :title="title" size="lg" closable :busy="busy" :status="status" :dirty="dirty" @update:open="emit('update:open', $event)">
         <div class="flex flex-col gap-2" data-testid="revise-dialog" :data-mode="mode">
             <template v-if="mode === 'name'">
                 <p id="revise-name-label" class="lab">哪个称呼</p>
@@ -125,13 +131,13 @@ async function submit(): Promise<void> {
             </template>
             <div class="effect" data-testid="revise-effects"><b>改完会怎样</b><ul><li v-for="line in effects" :key="line">{{ line }}</li></ul></div>
         </div>
-        <template #footer>
+        <template #footer="{cancel}">
             <div class="flex justify-end gap-2">
-                <Button variant="ghost" size="sm" :disabled="busy" @click="emit('update:open', false)">取消</Button>
+                <Button variant="ghost" size="sm" :disabled="busy" @click="cancel">取消</Button>
                 <Button variant="primary" size="sm" :disabled="!ready || busy" data-testid="revise-submit" @click="submit">{{ submitText }}</Button>
             </div>
         </template>
-    </Dialog>
+    </FloatingWindow>
 </template>
 
 <style scoped>

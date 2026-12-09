@@ -286,6 +286,32 @@ describe("登录与安全：密码", () => {
         expect(seen.filter((entry) => entry.changing || entry.currentField)).toEqual([]);
     });
 
+    it("填了字之后取消先问“放弃没保存的修改？”：继续编辑留着输入，放弃才关；一个字没填时取消直接关", async () => {
+        const {harness, page} = await openAccount({section: "security", me: {hasPassword: false}});
+        const row = section(page, "security").querySelector<HTMLElement>("[data-site-account-password]")!;
+
+        button(row, text.security.setPassword).click();
+        const blank = await openedDialog();
+        button(blank, "取消").click();
+        await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')).toBeNull());
+
+        button(row, text.security.setPassword).click();
+        const found = await openedDialog();
+        type(input(found, "newPassword"), "new-password-1");
+        await vi.waitFor(() => expect(button(found, text.save).disabled).toBe(false));
+        button(found, "取消").click();
+        await vi.waitFor(() => expect(document.body.querySelector('[role="alertdialog"]')).not.toBeNull());
+        button(document.body.querySelector('[role="alertdialog"]')!, "继续编辑").click();
+        await vi.waitFor(() => expect(document.body.querySelector('[role="alertdialog"]')).toBeNull());
+        expect(input(found, "newPassword").value).toBe("new-password-1");
+
+        button(found, "取消").click();
+        await vi.waitFor(() => expect(document.body.querySelector('[role="alertdialog"]')).not.toBeNull());
+        button(document.body.querySelector('[role="alertdialog"]')!, "放弃").click();
+        await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')).toBeNull());
+        expect(actions(harness)).toEqual([]);
+    });
+
     it("rate_limited：对话框页脚只写一句不带秒数的话，倒数完之前不能再提交", async () => {
         const {harness, page} = await openAccount({
             section: "security",
@@ -861,13 +887,16 @@ describe("已授权的应用", () => {
         expect(gets(harness, GRANTS)).toBe(before + 1);
     });
 
-    it("撤销回别的失败（rate_limited）：状态行写原因，列表不重取，那一行还在", async () => {
+    it("撤销回别的失败（rate_limited）：原因写在确认框里、框留着，可以再试；列表不重取，那一行还在", async () => {
         const {harness, page} = await openAccount({section: "apps", handlers: () => ({[`DELETE ${grantUrl(41)}`]: () => rateLimited({"Retry-After": "30"})})});
         const apps = section(page, "apps");
         const before = gets(harness, GRANTS);
         await confirmRevoke(apps.querySelector<HTMLElement>('[data-site-account-grant="41"]')!);
 
-        await vi.waitFor(() => expect(statusOf(apps)).not.toBe(""));
+        const dialog = document.body.querySelector<HTMLElement>('[role="alertdialog"]')!;
+        await vi.waitFor(() => expect(dialog.querySelector("[data-alert-failure]")?.textContent?.trim()).toBe(zhCN.form.rateLimitedSpoken));
+        expect(button(dialog, text.apps.revoke).disabled).toBe(false);
+        expect(statusOf(apps)).toBe("");
         expect(apps.querySelector('[data-site-account-grant="41"]')).not.toBeNull();
         expect(gets(harness, GRANTS)).toBe(before);
     });

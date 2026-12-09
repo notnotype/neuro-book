@@ -2,10 +2,10 @@
 /**
  * 插件页“市场”页签（w00038 t04 切片 5 第 1 轮原型内部零件）：
  * - 市场源一节：等高行 + 同列对齐状态与操作；官方源支持停用/启用，第三方源支持刷新与移除确认；
- * - 添加市场对话框：常驻第三方警告，取索引失败时原位写进 Dialog 页脚状态行、对话框不关；
+ * - 添加市场对话框：常驻第三方警告，取索引失败时原位写进 ModalDialog 页脚状态行、对话框不关；
  * - 浏览一节：搜索框 + 市场范围选择 + 等高结果列表，空态原地淡入不塌缩高度。
  */
-import {Badge, Button, Dialog, EmptyState, Field, InfoTip, Input, Select} from "@notnotype/nb-ui/components";
+import {Badge, Button, ModalDialog, EmptyState, Field, InfoTip, Input, Select} from "@notnotype/nb-ui/components";
 import type {SelectOption} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
@@ -395,7 +395,7 @@ function clearSearch(): void {
         </section>
 
         <!-- 模态：添加第三方市场需在写入前确认安全警告，并在框内等待远程索引校验结果。 -->
-        <Dialog
+        <ModalDialog :dirty="false"
             :open="addOpen"
             size="md"
             title="添加第三方市场"
@@ -439,10 +439,10 @@ function clearSearch(): void {
                     {{ adding ? "正在获取…" : "添加市场" }}
                 </Button>
             </template>
-        </Dialog>
+        </ModalDialog>
 
         <!-- 模态：移除第三方市场会清除缓存与封禁记录，属于不可逆操作。 -->
-        <Dialog
+        <ModalDialog :dirty="false"
             :open="removeOpen"
             size="sm"
             title="移除市场"
@@ -455,7 +455,7 @@ function clearSearch(): void {
                 <Button class="flex-1" variant="secondary" @click="cancel">取消</Button>
                 <Button class="flex-1" variant="danger" @click="confirmRemove">移除市场</Button>
             </template>
-        </Dialog>
+        </ModalDialog>
     </div>
 </template>
 

@@ -127,7 +127,7 @@ test("设为关闭：失焦后仍未保存，关闭时照旧询问（场景 36�
     await prose(page).click();
     await page.keyboard.press("Control+w");
     await expect(page.locator("[data-editor-close-dialog]")).toBeVisible();
-    await page.locator("[data-editor-close-cancel]").click();
+    await page.locator("[data-editor-close-dialog] [data-alert-cancel]").click();
     await expect(tab(page, "a36.md")).toHaveAttribute("data-editor-tab-dirty", "");
     expect(await disk("notes/a36.md")).toBe("甲\n");
 });

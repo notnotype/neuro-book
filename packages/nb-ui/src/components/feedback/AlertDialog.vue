@@ -1,132 +1,203 @@
 <script setup lang="ts">
-import {
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogOverlay,
-    AlertDialogPortal,
-    AlertDialogRoot,
-    AlertDialogTitle,
-    AlertDialogTrigger,
-} from "reka-ui";
-import {computed, ref, useSlots, watch} from "vue";
+/**
+ * 收不回的操作前的确认（同名 .md）：建在 ModalDialog 上，固定 alertdialog 角色、点遮罩不关、打开时焦点在取消。
+ *
+ * 不用 Reka 的 AlertDialog 原语：它的确认按钮点了就关，框里等不了结果、也写不了失败原因（`run` 要的正是这个）。
+ * 关闭全由这里决定（ModalDialog 的 `closeOnRequest=false`），所以 `update:open(false)` 先于 `confirm`、`cancel`、
+ * `alternate` 发出，与换底座之前的先后相同。
+ *
+ * 与 ModalDialog 互相导入（它的放弃确认是本组件）：两边只在渲染时用到对方，顶层代码不要引用对方导出的值，否则按导入
+ * 先后会读到还没初始化的模块。
+ */
+import {computed, onBeforeUnmount, ref, watch} from "vue";
+
+import {reportUnexpectedError} from "../../report-error";
 import {useUiText} from "../../text-port";
-import {useOverlayLayer} from "../../composables/useOverlayLayer";
-import {useTeleportTarget} from "../../composables/useTeleportTarget";
 import Button from "../controls/Button.vue";
-import {useCloseHandoff} from "./close-handoff";
 import type {Tone} from "../shared-types";
+import ModalDialog from "./ModalDialog.vue";
+import type {ModalDialogCloseReason} from "./ModalDialog.vue";
 
 /** `danger`：确认按钮用危险样式；`neutral`：用主按钮样式。 */
 export type AlertDialogTone = Extract<Tone, "danger" | "neutral">;
 
 const props = withDefaults(defineProps<{
-    open?: boolean;
-    defaultOpen?: boolean;
-    title?: string;
+    /** 受控的打开态：组件只发 `update:open`，自己不翻转。 */
+    open: boolean;
+    title: string;
     description?: string;
-    confirmLabel?: string;
+    /** 确认按钮写这一步做什么（“删除”“吊销”）；没有缺省的“确定”。 */
+    confirmLabel: string;
     cancelLabel?: string;
     tone?: AlertDialogTone;
+    /** 第三个出口（例如“不保存”旁边的“另存一份”）：点了先关再发 `alternate`。 */
+    alternateLabel?: string;
+    /**
+     * 给了就在框里等结果：resolve `null` 关闭；resolve 字符串留着，并把它写在正文里；reject 写通用的失败文字，
+     * 错误交给 `reportError`。宿主应自己 catch、按错误码交回给人看的原因。
+     */
+    run?: () => Promise<string | null>;
 }>(), {
-    open: undefined,
-    defaultOpen: false,
     description: "",
+    cancelLabel: undefined,
     tone: "danger",
+    alternateLabel: undefined,
+    run: undefined,
 });
-const text = useUiText();
-const titleText = computed(() => props.title ?? text("alertDialog.title"));
-const confirmText = computed(() => props.confirmLabel ?? text("alertDialog.confirm"));
-const cancelText = computed(() => props.cancelLabel ?? text("alertDialog.cancel"));
-// 居中类浮层：宿主可以把它收进更近的目标（例如 Lab 的画布），见 useTeleportTarget。
-const teleportTo = useTeleportTarget(() => undefined);
 
 const emit = defineEmits<{
     (e: "update:open", value: boolean): void;
+    /** 没给 `run` 时点确认发出（先关再发）；给了 `run` 时不发，结果由 `run` 自己处理。 */
     (e: "confirm"): void;
     (e: "cancel"): void;
+    (e: "alternate"): void;
     (e: "closed"): void;
 }>();
 
-const slots = useSlots();
-// 打开状态：受控时跟 open，带触发器的非受控用法跟 reka 发出的变化。层级按打开顺序与 Dialog 同一个序列。
-const opened = ref(props.open ?? props.defaultOpen);
-watch(() => props.open, (value) => {
-    if (value !== undefined) opened.value = value;
+const text = useUiText();
+const cancelText = computed(() => props.cancelLabel ?? text("alertDialog.cancel"));
+
+/** `run` 进行中：按钮停用、Esc 不关（经 ModalDialog 的 `busy`）。 */
+const running = ref(false);
+/** 写在正文里的失败原因；空串表示没有。 */
+const failure = ref("");
+/**
+ * 每次打开、关闭与卸载都换一个号：`run` 完成时号已经变了，说明这次的结果作废（宿主中途关掉了它，或它已卸载），
+ * 不再改界面、不再发事件。失败照样交给 `reportError`，不因作废而吞掉。
+ */
+let attempt = 0;
+
+watch(() => props.open, (open) => {
+    attempt += 1;
+    // 只在重开时清：关的那一下还在播退场动画，失败文字跟着淡出，不在半途消失。
+    if (open) {
+        running.value = false;
+        failure.value = "";
+    }
 });
-// 与 Dialog 同一个模态序列，叠在别的对话框里打开时画二级的面（useOverlayLayer）。
-const {zIndex, nested} = useOverlayLayer({kind: "modal", open: () => opened.value});
+onBeforeUnmount(() => {
+    attempt += 1;
+});
 
-function onOpenChange(value: boolean): void {
-    opened.value = value;
-    emit("update:open", value);
-}
-// 跟内部打开态而不是 props.open：非受控用法（带触发器）重开时也要作废上一次没结算的 closed。
-const handoff = useCloseHandoff(() => opened.value);
-
-function preventTriggerlessCloseFocus(event: Event): void {
-    if (!slots.trigger) event.preventDefault();
+/** 先关再发事件：宿主在事件里读到的打开态已经是关。 */
+function closeWith(event: "confirm" | "cancel" | "alternate" | null): void {
+    emit("update:open", false);
+    if (event === "confirm") emit("confirm");
+    else if (event === "cancel") emit("cancel");
+    else if (event === "alternate") emit("alternate");
 }
 
 /**
- * `closed` 是「关闭真的做完了」：内容已卸载、Reka 的焦点栈与指针锁已释放，
- * 有触发器时焦点也已归还。宿主用它在关闭后再激活下一个交互层，不要改用固定毫秒数。
+ * 取消按钮与 Escape 都是取消：先关再发 `cancel`。ModalDialog 在 busy 时不发关闭请求；点遮罩已关掉（closeOnOverlay=false），
+ * 关闭按钮不画，所以只有这两种。宿主在 `cancel` 里答复“不做了”，不用再从 `update:open(false)` 里猜是不是 Escape。
  */
-function onCloseAutoFocus(event: Event): void {
-    preventTriggerlessCloseFocus(event);
-    handoff.schedule(() => emit("closed"));
+function onRequestClose(_reason: ModalDialogCloseReason): void {
+    closeWith("cancel");
+}
+
+function onConfirm(): void {
+    if (running.value) return;
+    if (props.run === undefined) {
+        closeWith("confirm");
+        return;
+    }
+    void execute(props.run);
+}
+
+async function execute(run: () => Promise<string | null>): Promise<void> {
+    attempt += 1;
+    const mine = attempt;
+    running.value = true;
+    failure.value = "";
+    let outcome: string | null;
+    try {
+        outcome = await run();
+    } catch (error) {
+        reportUnexpectedError(error);
+        if (mine !== attempt) return;
+        running.value = false;
+        failure.value = text("alertDialog.failed");
+        return;
+    }
+    if (mine !== attempt) return;
+    running.value = false;
+    if (outcome === null) closeWith(null);
+    else failure.value = outcome;
 }
 </script>
 
 <template>
-    <AlertDialogRoot
+    <!-- 挡页面：确认，收不回的操作前问一句（ui-development-spec 的“4.2 同类零件的分工”）。 -->
+    <ModalDialog
         :open="props.open"
-        :default-open="props.defaultOpen"
-        @update:open="onOpenChange"
+        :title="props.title"
+        size="default"
+        role="alertdialog"
+        class="nb-ui-dialog-surface--compact"
+        :close-on-overlay="false"
+        :close-on-request="false"
+        :dirty="false"
+        :busy="running"
+        initial-focus="[data-alert-cancel]"
+        @request-close="onRequestClose"
+        @closed="emit('closed')"
     >
-        <AlertDialogTrigger v-if="$slots.trigger" as-child>
-            <slot name="trigger" />
-        </AlertDialogTrigger>
-        <AlertDialogPortal :to="teleportTo()">
-            <AlertDialogOverlay
-                :style="{zIndex}"
-                class="nb-ui-overlay fixed inset-0 bg-[var(--overlay-bg)] backdrop-blur-[4px]"
-            />
-            <AlertDialogContent
-                @close-auto-focus="onCloseAutoFocus"
-                :style="{zIndex}"
-                :class="{'nb-ui-dialog-surface--nested': nested}"
-                class="nb-ui-popover-surface nb-ui-dialog-surface nb-ui-dialog-surface--compact fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-[420px] p-6 text-[var(--text-main)] outline-none select-none transition-[transform,opacity] [transition-duration:var(--motion-base)] [transition-timing-function:var(--ease-layout)]"
-            >
-                <div class="flex flex-col gap-2">
-                    <AlertDialogTitle class="nb-ui-dialog-title">
-                        <slot name="title">
-                            {{ titleText }}
-                        </slot>
-                    </AlertDialogTitle>
-
-                    <AlertDialogDescription v-if="props.description || $slots.description" class="text-[length:var(--text-sm)] text-[var(--text-secondary)] leading-relaxed">
-                        <slot name="description">
-                            {{ props.description }}
-                        </slot>
-                    </AlertDialogDescription>
+        <template v-if="props.description || $slots.description" #description>
+            <slot name="description">{{ props.description }}</slot>
+        </template>
+        <Transition name="nb-alert-dialog-failure">
+            <div v-if="failure !== ''" class="nb-alert-dialog__failure">
+                <div class="min-h-0 overflow-hidden">
+                    <p role="alert" class="nb-alert-dialog__failure-text m-0 flex items-start gap-1.5 text-[var(--status-danger)] select-text" data-alert-failure>
+                        <span class="i-lucide-circle-alert mt-[0.2em] h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
+                        <span>{{ failure }}</span>
+                    </p>
                 </div>
-
-                <div class="nb-ui-dialog-footer mt-6 justify-end">
-                    <AlertDialogCancel as-child v-bind="{onClick: () => emit('cancel')}">
-                        <Button variant="secondary">
-                            {{ cancelText }}
-                        </Button>
-                    </AlertDialogCancel>
-
-                    <AlertDialogAction as-child v-bind="{onClick: () => emit('confirm')}">
-                        <Button :variant="props.tone === 'danger' ? 'danger' : 'primary'">
-                            {{ confirmText }}
-                        </Button>
-                    </AlertDialogAction>
-                </div>
-            </AlertDialogContent>
-        </AlertDialogPortal>
-    </AlertDialogRoot>
+            </div>
+        </Transition>
+        <template #footer="{cancel}">
+            <div class="nb-alert-dialog__actions">
+                <Button variant="secondary" class="nb-alert-dialog__action" :disabled="running" data-alert-cancel @click="cancel">{{ cancelText }}</Button>
+                <Button v-if="props.alternateLabel !== undefined" variant="secondary" class="nb-alert-dialog__action" :disabled="running" data-alert-alternate @click="closeWith('alternate')">{{ props.alternateLabel }}</Button>
+                <Button :variant="props.tone === 'danger' ? 'danger' : 'primary'" class="nb-alert-dialog__action" :loading="running" data-alert-confirm @click="onConfirm">{{ props.confirmLabel }}</Button>
+            </div>
+        </template>
+    </ModalDialog>
 </template>
+
+<style scoped>
+/*
+ * 按钮放得下时等宽排一行；名字长（英文、三个出口）放不下时折到下一行并铺满，不溢出框。等宽靠从 0 长起（flex-basis 0），
+ * 不窄于自己的字靠 min-width: fit-content（它不超过可用宽度，单个名字比框还长时才截断）。
+ */
+.nb-alert-dialog__actions {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+}
+.nb-alert-dialog__action {
+    flex: 1 1 0;
+    min-width: fit-content;
+}
+
+/* 失败原因是后来补上的一段：出现与消失时高度从 0 展开（grid 的 0fr 到 1fr）并淡入淡出，框不一下子跳高，按钮不在指针下跳开。 */
+.nb-alert-dialog__failure {
+    display: grid;
+    grid-template-rows: 1fr;
+}
+.nb-alert-dialog-failure-enter-active,
+.nb-alert-dialog-failure-leave-active {
+    transition: grid-template-rows var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+}
+.nb-alert-dialog-failure-enter-from,
+.nb-alert-dialog-failure-leave-to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+}
+/* 说明与失败原因之间留一档，留在收起的那一层里，跟着一起收掉。 */
+.nb-alert-dialog__failure:not(:first-child) .nb-alert-dialog__failure-text {
+    padding-top: var(--space-3);
+}
+</style>

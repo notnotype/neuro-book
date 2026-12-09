@@ -118,7 +118,7 @@ function spoken(harness: Harness): string {
 }
 
 function confirmButton(dialog: HTMLElement): HTMLButtonElement {
-    return dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!;
+    return dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!;
 }
 
 function cancelButton(dialog: HTMLElement): HTMLButtonElement {
@@ -314,7 +314,7 @@ describe("版本冲突", () => {
         button(harness, editor.reload).click();
         const dialog = await confirmDialog();
         expect(dialog.textContent).toContain(editor.discard.title);
-        dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await vi.waitFor(() => expect(field(harness, editor.fields.title).value).toBe("别人改的标题"));
         expect(saveState(harness)).toBe("saved");
         expect(publishButton(harness).disabled).toBe(false);
@@ -458,7 +458,7 @@ describe("发布", () => {
         expect(dialog.textContent).toContain(fill(editor.publishConfirm.title, {title: "改过的标题"}));
         expect(dialog.textContent).toContain(fill(editor.publishConfirm.questionsValue, {count: 3}));
         expect(dialog.textContent).toContain(text.editor.audience.any);
-        dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await settledAt(harness, `/admin/surveys/${ID}`, "admin-survey");
         const publish = harness.requests.find((request) => request.path === FEEDBACK_URLS.publish(ID));
         expect(publish?.body).toEqual({revision: 4});
@@ -547,7 +547,7 @@ describe("离开", () => {
 
         page(harness).querySelector<HTMLAnchorElement>("header a")!.click();
         dialog = await confirmDialog();
-        dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        dialog.querySelector<HTMLButtonElement>("[data-alert-confirm]")!.click();
         await settledAt(harness, "/admin/surveys", "admin-surveys");
     });
 

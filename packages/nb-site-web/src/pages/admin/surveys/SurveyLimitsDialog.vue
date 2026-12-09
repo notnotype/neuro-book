@@ -7,7 +7,7 @@
 
 import {CLOSES_WITHIN_DAYS, MAX_RESPONSES} from "@notnotype/nb-site-feedback-contract/constants";
 import type {PatchSurveyRequest, SurveyDetail} from "@notnotype/nb-site-feedback-contract/constants";
-import {Button, Dialog, NumberInput} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, NumberInput} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useId, watch} from "vue";
 
 import {useSite} from "../../../context";
@@ -90,6 +90,9 @@ const patch = computed<PatchSurveyRequest>(() => ({
     ...(maxFits.value && maxValue.value !== props.survey.maxResponses ? {maxResponses: maxValue.value} : {}),
 }));
 
+/** 有没保存的改动：截止或上限的输入与问卷现在的值不同（含写到一半不合规则的）；`ModalDialog` 据此在关闭前问一句。 */
+const dirty = computed(() => closesAt.value !== props.survey.closesAt || closesTyping.value || maxText.value !== String(props.survey.maxResponses));
+
 const canSubmit = computed(() => closesFits.value && maxFits.value && !submitting.value && !feedback.waiting.value);
 
 async function submit(): Promise<void> {
@@ -119,7 +122,18 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-    <Dialog :open="open" size="md" :title="t('admin.surveys.results.limitsDialog.title')" :status="statusSteady" :busy="submitting" data-survey-limits @update:open="emit('update:open', $event)">
+    <!-- 挡页面：网页表单，官方站是给访客看的网页，表单居中挡页面 -->
+    <ModalDialog
+        :open="open"
+        size="md"
+        :title="t('admin.surveys.results.limitsDialog.title')"
+        :status="statusSteady"
+        :busy="submitting"
+        :close-on-overlay="false"
+        :dirty="dirty"
+        data-survey-limits
+        @update:open="emit('update:open', $event)"
+    >
         <form id="survey-limits-form" class="survey-limits" novalidate @submit.prevent="submit">
             <div class="survey-limits__field">
                 <label :for="closesId">{{ t("admin.surveys.results.limitsDialog.closesAt") }}</label>
@@ -146,7 +160,7 @@ async function submit(): Promise<void> {
             <Button variant="secondary" :disabled="submitting" @click="cancel">{{ t("admin.list.cancel") }}</Button>
             <Button variant="primary" type="submit" form="survey-limits-form" :disabled="!canSubmit" :loading="submitting">{{ t("admin.surveys.results.limitsDialog.submit") }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

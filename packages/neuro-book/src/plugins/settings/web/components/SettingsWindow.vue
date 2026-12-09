@@ -277,8 +277,11 @@ function onLeaveOpen(open: boolean): void {
 </script>
 
 <template>
+    <!-- 不绑 `dirty`：关窗与换页、切标签等一起走 `model.leaving`（`model.close()` 先看有没有未保存的页面，再弹下面那个确认），
+         关窗也可能来自别处（命令、再次打开设置），窗口自带的放弃确认管不到它们，两个一起开会问两遍。 -->
     <FloatingWindow
         :open="open"
+        :dirty="false"
         :title="text('window.title')"
         :show-header="false"
         :close-label="text('window.close')"

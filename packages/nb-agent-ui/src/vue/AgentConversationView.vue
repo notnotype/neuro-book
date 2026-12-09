@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
-import {Button, Dialog, IconButton, ImagePreviewDialog, OverlayScrollbar, Spinner} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, IconButton, ImagePreviewDialog, OverlayScrollbar, Spinner} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import type {
     ContextInspectionView,
@@ -179,6 +179,7 @@ function onOverflowSelect(value: string) {
         openInspector();
     }
     else if (value === "tree") {
+        if (treeOpen.value) treeWindow.value?.raise();
         treeOpen.value = true;
         emit("action", {type: "tree.refresh"});
     }
@@ -190,7 +191,12 @@ function onOverflowSelect(value: string) {
 const inspectorOpen = ref(false);
 const IDLE_INSPECTION: ContextInspectionView = {state: "idle"};
 
+/** 窗口不挡页面，开着时菜单、状态栏还能再点：只把它提到最上并重取数据，不开第二个。 */
+const inspectorWindow = ref<{raise: () => void} | null>(null);
+const treeWindow = ref<{raise: () => void} | null>(null);
+
 function openInspector(): void {
+    if (inspectorOpen.value) inspectorWindow.value?.raise();
     inspectorOpen.value = true;
     emit("action", {type: "context.refresh"});
 }
@@ -622,7 +628,8 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             @toggle="(id: string) => emit('action', {type: 'statusLine.toggle', id})"
             @open-settings="emit('action', {type: 'statusLine.openSettings'})"
         />
-        <Dialog
+        <FloatingWindow
+            ref="inspectorWindow"
             :open="inspectorOpen"
             size="default"
             :title="t('panel.context.title')"
@@ -641,9 +648,11 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                 :usage="props.ctx.usage"
                 @load-system-prompt="emit('action', {type: 'systemPrompt.load', refresh: false})"
             />
-        </Dialog>
-        <Dialog
+        </FloatingWindow>
+        <FloatingWindow
+            ref="treeWindow"
             :open="treeOpen"
+            :dirty="false"
             size="default"
             :title="t('panel.tree.title')"
             closable
@@ -659,7 +668,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                 @activate="onTreeActivate"
                 @copy="emit('action', {type: 'tree.copyId', entryId: $event})"
             />
-        </Dialog>
+        </FloatingWindow>
         <ImagePreviewDialog
             v-if="preview !== null"
             v-model:open="previewOpen"

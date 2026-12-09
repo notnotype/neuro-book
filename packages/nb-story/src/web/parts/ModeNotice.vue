@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button, Dialog} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog} from "@notnotype/nb-ui/components";
 import {onBeforeUnmount, ref, watch} from "vue";
 
 /** 确认键停用的秒数：留够时间读完对比，不是点掉就算。 */
@@ -33,7 +33,8 @@ const ROWS = [
 </script>
 
 <template>
-    <Dialog
+    <!-- 挡页面：确认，切换前的知情确认，确认键故意停用 3 秒；AlertDialog 成品没有停用确认键的出口，所以用 ModalDialog 自己搭 -->
+    <ModalDialog
         :open="open" size="md" title="两种读书方式" closable data-testid="mode-notice"
         @request-close="emit('cancel')"
     >
@@ -54,7 +55,7 @@ const ROWS = [
             <Button variant="secondary" @click="cancel">先不切换</Button>
             <Button variant="primary" :disabled="left > 0" @click="emit('confirm')">{{ left > 0 ? `知道了，切换（${left}）` : "知道了，切换" }}</Button>
         </template>
-    </Dialog>
+    </ModalDialog>
 </template>
 
 <style scoped>

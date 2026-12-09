@@ -43,13 +43,13 @@ emits：`tab-change(tab)`、`action(name, detail)`，供 Lab 事件面板记录�
 - **安装副行（拖放提示 ↔ 获取中+取消）**：行高锁定 `min-height: var(--control-h-sm)`；主按钮宽度锁定 `min-width: 112px`，原地切 `loading` 写“正在获取…”。
 - **失败说明区（空 ↔ 单行失败 ↔ 多行失败）**：复用表单与下方列表之间的预留间距带，单行失败经 `opacity`（`--motion-fast` `--ease-layout`）淡入，不推动下方列表；超过一行的详细字段会顺势增高。
 - **列表行重排（封禁升级置顶 / 更新完成后回落）**：`<TransitionGroup>` 对 `transform`（`--motion-move` `--ease-layout`）与 `opacity`（`--motion-fast` `--ease-layout`）过渡；首次挂载不播入场；`prefers-reduced-motion: reduce` 下取消位移。
-- **确认框 / 添加市场 / 移除市场 / 卸载确认**：复用 `Dialog` 原生从触发点展开与收回动效；`busy` 期间锁关闭并保持外框尺寸不动；关闭淡出时保留上一次预览内容。
+- **确认框 / 添加市场 / 移除市场 / 卸载确认**：复用 `ModalDialog` 原生从触发点展开与收回动效；`busy` 期间锁关闭并保持外框尺寸不动；关闭淡出时保留上一次预览内容。
 - **市场搜索空态（结果 ↔ 空态）**：结果容器 `min-height: 280px`，经 `nb-ui-switch`（`out-in`）原地切换。
 - **封禁通知浮层**：以 `sticky` + `height: 0` 叠加在容器右上角，经 `transform` + `opacity`（`--motion-enter` `--ease-layout`）入场，不推动页面文档流。
 
 ## 隐藏通道理由
 
 - `state:local`：纯内存世界状态、表单输入、暂存定时器与对话框开合。
-- `state:inject`：内部消费 nb-ui 控件（`Tabs`、`Input`、`Select`、`Dialog`、`DropdownMenu`、`EmptyState`、`InfoTip`、`Notification`）的翻译端口与浮层传送目标。
-- `env:portal`：来自 `Dialog`、`DropdownMenu`、`Select`、`InfoTip`。
+- `state:inject`：内部消费 nb-ui 控件（`Tabs`、`Input`、`Select`、`ModalDialog`、`DropdownMenu`、`EmptyState`、`InfoTip`、`Notification`）的翻译端口与浮层传送目标。
+- `env:portal`：来自 `ModalDialog`、`DropdownMenu`、`Select`、`InfoTip`。
 - `env:timer`：用 `window.setTimeout` 模拟 GitHub/git 获取、检查更新、逐个更新与市场刷新延迟，支持取消并在卸载时清理全部定时器。

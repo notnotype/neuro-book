@@ -141,8 +141,10 @@ test("技能分页：三行各写名字、等级与消耗；“添加技能”�
     // 去掉：“…”里选“去掉”，确认以后这一行消失，别的三行还在。
     await added.locator("[data-more]").click();
     await page.getByRole("menuitem", {name: /^去掉/u}).click();
-    await dialog.getByRole("button", {name: "去掉", exact: true}).click();
-    await expect(dialog).toHaveCount(0);
+    // 去掉前的确认是确认框（alertdialog），不是上面元素的窗口。
+    const confirm = page.getByRole("alertdialog");
+    await confirm.getByRole("button", {name: "去掉", exact: true}).click();
+    await expect(confirm).toHaveCount(0);
     await expect(elementNamed(list, "瞬移")).toHaveCount(0);
     await expect(elementsOf(list)).toHaveCount(3);
     await expect(elementNamed(list, "回溯")).toBeVisible();

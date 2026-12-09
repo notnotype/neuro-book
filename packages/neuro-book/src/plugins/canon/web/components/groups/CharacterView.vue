@@ -7,7 +7,7 @@
 import {computed, inject, onBeforeUnmount, shallowRef, watch} from "vue";
 
 import type {FieldDraft} from "@notnotype/nb-canon";
-import {Button, Dialog, Input, Popover} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, Input, Popover} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {LOOK_COMPONENT} from "../../../shared/components";
@@ -174,38 +174,52 @@ const restore = async (id: string): Promise<void> => {
     if (await run(() => context.fieldRestore?.(id))) addOpen.value = false;
 };
 
-const renaming = shallowRef<{id: string; label: string} | null>(null);
+const renaming = shallowRef<{id: string; label: string; anchor: HTMLElement} | null>(null);
 const newName = shallowRef("");
 const removing = shallowRef<{id: string; label: string} | null>(null);
-const dialogError = shallowRef("");
+/** 去掉的确认框开着没有：目标等收起的动画结束（`closed`）才清，标题在动画里不先变空。 */
+const removeOpen = shallowRef(false);
+const root = shallowRef<HTMLElement | null>(null);
+/** 改名浮层的进行中与被拒的原因；去掉的进行中与原因由确认框的 `run` 管。 */
+const renameError = shallowRef("");
 const busy = shallowRef(false);
 /** 改名的确认按钮与输入框回车用同一个判据。 */
 const canRename = computed(() => !busy.value && renaming.value !== null && newName.value.trim() !== "" && newName.value.trim() !== renaming.value.label);
-const submitRename = (): void => {
-    if (canRename.value) void confirm(() => context.fieldRename?.(renaming.value!.id, newName.value.trim()), () => (renaming.value = null));
-};
-const openRename = (id: string): void => {
-    renaming.value = {id, label: declarationOf(id)?.label ?? id};
-    newName.value = renaming.value.label;
-    dialogError.value = "";
-};
-const openRemove = (id: string): void => {
-    removing.value = {id, label: declarationOf(id)?.label ?? id};
-    dialogError.value = "";
-};
-const confirm = async (write: () => Promise<{readonly ok: boolean; readonly reason?: unknown}> | undefined, done: () => void): Promise<void> => {
-    const pending = write();
+const submitRename = async (): Promise<void> => {
+    const target = renaming.value;
+    if (!canRename.value || target === null) return;
+    const pending = context.fieldRename?.(target.id, newName.value.trim());
     if (pending === undefined) return;
     busy.value = true;
     const result = await pending;
     busy.value = false;
-    if (result.ok) done();
-    else dialogError.value = port.t(result.reason as never);
+    if (result.ok) renaming.value = null;
+    else renameError.value = port.t(result.reason as never);
+};
+/** 改名浮层贴在这一项行尾的“更多”上（菜单选完关了，按钮还在）。 */
+const openRename = (id: string): void => {
+    const anchor = root.value?.querySelector<HTMLElement>(`[data-more="${id.replace(/["\\]/g, "\\$&")}"]`) ?? null;
+    if (anchor === null) return;
+    renaming.value = {id, label: declarationOf(id)?.label ?? id, anchor};
+    newName.value = renaming.value.label;
+    renameError.value = "";
+};
+const openRemove = (id: string): void => {
+    removing.value = {id, label: declarationOf(id)?.label ?? id};
+    removeOpen.value = true;
+};
+/** 确认框的 `run`：成功 resolve `null` 关掉，被拒就把原因写在框里。 */
+const runRemove = async (): Promise<string | null> => {
+    const target = removing.value;
+    const pending = target === null ? undefined : context.fieldRemove?.(target.id);
+    if (pending === undefined) return null;
+    const result = await pending;
+    return result.ok ? null : port.t(result.reason as never);
 };
 </script>
 
 <template>
-    <div class="min-w-0" :data-character-view="shape.image.from === 'look' ? '' : undefined" :data-facts-view="context.namespace">
+    <div ref="root" class="min-w-0" :data-character-view="shape.image.from === 'look' ? '' : undefined" :data-facts-view="context.namespace">
         <CharacterCard
             ref="card"
             :facts="facts"
@@ -250,23 +264,22 @@ const confirm = async (write: () => Promise<{readonly ok: boolean; readonly reas
         <Popover :open="originsOpen" :anchor="detailAnchor" side="bottom" align="start" content-class="w-[34rem] max-w-[calc(100vw-32px)] select-text" @update:open="(open: boolean) => { if (!open) context.showDetail?.(null); }">
             <component :is="context.FieldDetail" v-if="originsOpen && context.FieldDetail !== undefined" :path="context.detail!" />
         </Popover>
-        <Dialog :open="renaming !== null" size="sm" :title="text('card.renameTitle', {label: renaming?.label ?? ''})" show-cancel :busy="busy" @update:open="(open: boolean) => { if (!open) renaming = null; }">
+        <Popover :open="renaming !== null" :anchor="renaming?.anchor ?? null" side="bottom" align="end" content-class="w-[16rem]" :label="text('card.renameTitle', {label: renaming?.label ?? ''})" @update:open="(open: boolean) => { if (!open && !busy) renaming = null; }">
             <form class="flex flex-col gap-2" @submit.prevent="submitRename">
                 <Input v-model="newName" size="sm" :aria-label="text('card.newName')" autofocus />
-                <p v-if="dialogError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ dialogError }}</p>
+                <p v-if="renameError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ renameError }}</p>
+                <Button type="submit" variant="primary" size="sm" :disabled="!canRename">{{ text("card.rename") }}</Button>
             </form>
-            <template #footer="{cancel}">
-                <Button variant="ghost" :disabled="busy" @click="cancel()">{{ text("edit.cancel") }}</Button>
-                <Button variant="primary" :disabled="!canRename" @click="submitRename">{{ text("card.rename") }}</Button>
-            </template>
-        </Dialog>
-        <Dialog :open="removing !== null" size="sm" :title="text('card.removeTitle', {label: removing?.label ?? ''})" show-cancel :busy="busy" @update:open="(open: boolean) => { if (!open) removing = null; }">
-            <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("card.removeDescription") }}</p>
-            <p v-if="dialogError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ dialogError }}</p>
-            <template #footer="{cancel}">
-                <Button variant="ghost" :disabled="busy" @click="cancel()">{{ text("edit.cancel") }}</Button>
-                <Button variant="danger" :disabled="busy" @click="confirm(() => context.fieldRemove?.(removing!.id), () => (removing = null))">{{ text("card.remove") }}</Button>
-            </template>
-        </Dialog>
+        </Popover>
+        <AlertDialog
+            :open="removeOpen"
+            :title="text('card.removeTitle', {label: removing?.label ?? ''})"
+            :description="text('card.removeDescription')"
+            :confirm-label="text('card.remove')"
+            :cancel-label="text('edit.cancel')"
+            :run="runRemove"
+            @update:open="(open: boolean) => (removeOpen = open)"
+            @closed="removing = null"
+        />
     </div>
 </template>

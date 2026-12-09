@@ -30,7 +30,7 @@
 - 说明换成原因、换回：两段交叉淡入淡出（`--motion-fast`）。
 - “最近一次发送”的值换了（含从空着到有值）：淡出淡入（`--motion-fast`，`out-in`）。
 - 展开、收起：nb-ui `Collapsible` 的高度与透明度过渡；展开着时内容换了（原文变了、状态文字换成原文、换了一种状态）：淡出淡入（`--motion-fast`，`out-in`），展开区的高度从旧的高过渡到新的高（`--motion-move`、`--ease-layout`），下面的页底滑过去、不跳。减弱动效时高度直接换。
-- 完整说明：`Dialog` 自己的入场与关闭过渡。
+- 完整说明：`ModalDialog` 自己的入场与关闭过渡。
 
 ## 数据
 
@@ -79,6 +79,6 @@ defineModel<boolean>("previewOpen", {required: true});   // 受控：“下一�
 
 - `state:inject`：文字经宿主注入的翻译端口取（遥测自己的目录与设置行的目录）。
 - `env:clipboard`：原文的复制按钮（nb-ui `CopyButton`）写系统剪贴板。
-- `env:portal`：“查看完整说明”的对话框（`TelemetryDetailsDialog`，nb-ui `Dialog`）渲染到宿主提供的传送目标。
+- `env:portal`：“查看完整说明”的对话框（`TelemetryDetailsDialog`，nb-ui `ModalDialog`）渲染到宿主提供的传送目标。
 
 开关读写走传入的配置服务，状态经属性传入，所以页面没有 `io:*` 标签，能在 Lab 里用内存里的替身摆出来。

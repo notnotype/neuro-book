@@ -45,6 +45,7 @@ export const ACCEPTANCE_DEFINITIONS: Record<string, LabComponentDefinition> = {
             {id: "window-probe", label: "浮动窗口里的浮动窗口（二级那档与对话框圆角改成可区分的值）"},
             {id: "drawer-in-dialog", label: "对话框里的抽屉（抽屉不画二级的面）"},
             {id: "alert-in-window", label: "浮动窗口里的确认框"},
+            {id: "alert-long-labels", label: "确认框的三个出口都是长英文（窄屏下折行）"},
         ],
         controls: [],
         events: [],

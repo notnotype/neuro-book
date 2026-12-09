@@ -24,6 +24,7 @@
         "ci/community-files.ts",
         "ci/component-inject-tags.ts",
         "ci/message-catalogs.ts",
+        "ci/ui-conventions.ts",
         "ci/workspace-graph.ts",
         "cli/agent-context.ts",
         "cli/create-agent-worktree.ts",

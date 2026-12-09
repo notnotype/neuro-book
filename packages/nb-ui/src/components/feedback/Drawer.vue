@@ -25,7 +25,6 @@ const props = withDefaults(defineProps<{
     direction?: DrawerDirection;
     title?: string;
     description?: string;
-    modal?: boolean;
     handle?: boolean;
     contentClass?: string;
     /** 关闭按钮的读屏名称；缺省经翻译端口取。 */
@@ -36,7 +35,6 @@ const props = withDefaults(defineProps<{
     direction: "right",
     title: "",
     description: "",
-    modal: true,
     handle: false,
     contentClass: "",
 });
@@ -81,7 +79,7 @@ function onCloseAutoFocus(): void {
         :open="props.open"
         :default-open="props.defaultOpen"
         :swipe-direction="props.direction === 'bottom' ? 'down' : (props.direction === 'top' ? 'up' : props.direction)"
-        :modal="props.modal"
+        :modal="true"
         @update:open="onOpenChange"
     >
         <DrawerTrigger as-child>

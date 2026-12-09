@@ -16,6 +16,7 @@ import PopupScrollbar from "./PopupScrollbar.vue";
 import {usePopoverLayer} from "../../composables/usePopoverLayer";
 import {usePopupScroll} from "../../composables/usePopupScroll";
 import {cn} from "../../utils/cn";
+import {elementOf} from "../../utils/element-of";
 import {useFieldContext} from "../form/field-context";
 import type {ControlSize, Tone} from "../shared-types";
 
@@ -168,9 +169,22 @@ function handleTriggerPointerdown(event: PointerEvent): void {
     if (props.readonly) (event.currentTarget as HTMLElement).focus();
 }
 
-/** 关闭时不把焦点强行弹回触发器（reka 会先弹一次焦点再交还，触发器的焦点环会闪一下）。 */
+const triggerRef = ref<HTMLElement | null>(null);
+function setTriggerRef(element: unknown): void {
+    triggerRef.value = elementOf(element);
+}
+
+/**
+ * 收起后把焦点还给触发器，但不用 reka 的还法（它不看焦点在哪就还，触发器的焦点环会闪一下）：等一个宏任务，焦点还丢着
+ * （在 body 上或随列表一起没了）才还。选完、按 Escape 收起都回到触发器，键盘用户接着往下走；在浮动窗口里时，窗口的
+ * Escape 也才认得焦点在它里面。点外面收起、焦点已经落到别的元素上的不抢。
+ */
 function handleCloseAutoFocus(event: Event): void {
     event.preventDefault();
+    setTimeout(() => {
+        const active = document.activeElement;
+        if (active === null || active === document.body || !active.isConnected) triggerRef.value?.focus({preventScroll: true});
+    }, 0);
 }
 </script>
 
@@ -185,6 +199,7 @@ function handleCloseAutoFocus(event: Event): void {
         @update:model-value="handleUpdate"
     >
         <SelectTrigger
+            :ref="setTriggerRef"
             v-bind="mergeProps(forwardedAttrs, {id: controlId, onFocus: (event: FocusEvent) => emit('focus', event), onPointerdown: handleTriggerPointerdown})"
             :aria-describedby="field?.ariaDescribedby.value"
             :aria-invalid="isInvalid || undefined"

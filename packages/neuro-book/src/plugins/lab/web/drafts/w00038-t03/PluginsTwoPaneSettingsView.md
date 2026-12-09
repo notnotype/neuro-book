@@ -52,13 +52,13 @@ expose：`openInstallWith(value)`、`triggerBan()`、`resetWorld()`，供夹具 
 - **右栏切换（插件 ↔ 插件 ↔ 市场）**：复用 `.nb-ui-switch`（`out-in`，`opacity` + 短横移，`--motion-fast` `--ease-layout`）。
 - **左栏“全部更新”按钮显隐**：无更新时随 `opacity`（`--motion-fast` `--ease-layout`）淡出收起；位于可滚列表下方，不推动列表项与右栏内容。
 - **底部重启提示栏（常态 ↔ 待生效 ↔ 正在重启）**：图标与文字 `color` 过渡（`--motion-fast` `--ease-layout`）；行高锁定 `min-height: var(--control-h-sm)`，“立即重启”按钮显隐不改高度。
-- **安装输入对话框 → 统一确认框交接**：安装对话框复用 `Dialog` 原生展开/收回动效；获取期间锁定遮罩但保留“取消获取”；失败原因与详情写入预留的固定高度提示区，外框不变；获取成功后先关闭安装框，等待 `closed` 事件再打开 `PluginsConfirmDialog`。
+- **安装输入对话框 → 统一确认框交接**：安装对话框复用 `ModalDialog` 原生展开/收回动效；获取期间锁定遮罩但保留“取消获取”；失败原因与详情写入预留的固定高度提示区，外框不变；获取成功后先关闭安装框，等待 `closed` 事件再打开 `PluginsConfirmDialog`。
 - **市场浏览结果 ↔ 空态**：结果区锁定 `min-height: 240px`，复用 `.nb-ui-switch`（`out-in`）原地过渡。
 - **封禁通知浮层**：`sticky` + `height: 0` 叠加在右上角，经 `transform` + `opacity`（`--motion-enter` `--ease-layout`）入场，退场用 `--motion-fast` `--ease-dialog-leave`，不推动文档流。
 
 ## 隐藏通道理由
 
 - `state:local`：纯内存世界状态、选中项、批量更新剩余队列、表单输入、定时器与对话框开合。
-- `state:inject`：内部消费 nb-ui 控件（`Input`、`Select`、`Dialog`、`DropdownMenu`、`EmptyState`、`InfoTip`、`Notification`、`Tooltip`、`Switch`、`Badge`、`Button`、`IconButton`、`Spinner`）的翻译端口与浮层传送目标。
-- `env:portal`：来自 `Dialog`、`DropdownMenu`、`Select`、`InfoTip`、`Tooltip`。
+- `state:inject`：内部消费 nb-ui 控件（`Input`、`Select`、`ModalDialog`、`DropdownMenu`、`EmptyState`、`InfoTip`、`Notification`、`Tooltip`、`Switch`、`Badge`、`Button`、`IconButton`、`Spinner`）的翻译端口与浮层传送目标。
+- `env:portal`：来自 `ModalDialog`、`DropdownMenu`、`Select`、`InfoTip`、`Tooltip`。
 - `env:timer`：用 `window.setTimeout` 模拟远程获取、检查更新、逐个更新与市场刷新延迟，支持取消并在卸载时清理全部定时器。
