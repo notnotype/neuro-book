@@ -258,8 +258,8 @@ test.describe("外壳", () => {
                 await expect(page.locator(ready).first()).toBeVisible();
                 // 内容区的可用宽度不含它自己的滚动条（看板比内容区高，内容区出竖向滚动条）。
                 const gaps = await page.evaluate(() => {
-                    const main = document.querySelector<HTMLElement>(".site-main")!;
-                    const content = document.querySelector<HTMLElement>(".site-main__page")!.getBoundingClientRect();
+                    const main = document.querySelector<HTMLElement>("[data-nb-site-section-main]")!;
+                    const content = document.querySelector<HTMLElement>("[data-nb-site-section-page]")!.getBoundingClientRect();
                     const area = main.getBoundingClientRect();
                     return {
                         left: content.left - area.left,
@@ -272,7 +272,8 @@ test.describe("外壳", () => {
                 const label = `${viewport.width} ${path}`;
                 expect({label, mainX: gaps.mainX, pageX: gaps.pageX}).toEqual({label, mainX: 0, pageX: 0});
                 if (viewport.width === 1920) {
-                    expect({label, width: gaps.width}).toEqual({label, width: 1280});
+                    // 管理面板的内容列封顶 1112 像素，另有左右各 48 像素的内边距。
+                    expect({label, width: gaps.width}).toEqual({label, width: 1208});
                     expect(Math.abs(gaps.left - gaps.right), `${label} ${JSON.stringify(gaps)}`).toBeLessThanOrEqual(1);
                     expect(gaps.left, label).toBeGreaterThan(0);
                 } else {

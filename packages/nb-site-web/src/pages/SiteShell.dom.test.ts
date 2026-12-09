@@ -67,7 +67,7 @@ async function groups(harness: Harness): Promise<{name: string | undefined; item
         await nextTask();
     }
     return [...shell(harness).querySelectorAll<HTMLElement>("nav [data-site-nav-group]")].map((group) => ({
-        name: group.querySelector(".site-nav-group__title")?.textContent?.trim(),
+        name: group.querySelector("[data-nb-site-nav-group-title]")?.textContent?.trim(),
         items: [...group.querySelectorAll<HTMLAnchorElement>("a")].map((link) => ({text: link.textContent?.trim(), href: link.getAttribute("href")})),
     }));
 }
@@ -145,6 +145,38 @@ describe("导航", () => {
         await settledAt(harness, "/admin", "admin-dashboard");
         expect(current(harness)).toEqual(["admin-dashboard"]);
         expect(shell(harness)).toBe(before);
+    });
+
+    it("内容区在路径变了时回到顶上（换页、账号里换节、同一页换一份问卷），只改查询参数时留在原处", async () => {
+        const handlers = feedbackHandlers({surveys: [{detail: publishedDetail("live-1"), responses: []}, {detail: publishedDetail("live-2"), responses: []}], otherPublished: 0});
+        const harness = await openAdmin("/admin/users", "admin-users", handlers);
+        const main = shell(harness).querySelector<HTMLElement>("main")!;
+        const goFrom300 = async (path: string): Promise<void> => {
+            main.scrollTop = 300;
+            await harness.site.router.push(path);
+        };
+        const backAtTop = (): Promise<void> => vi.waitFor(() => expect(main.scrollTop, harness.site.router.currentRoute.value.fullPath).toBe(0));
+        const stays = async (path: string): Promise<void> => {
+            await goFrom300(path);
+            await nextTask();
+            expect(main.scrollTop, path).toBe(300);
+        };
+
+        await stays("/admin/users?q=a");
+        await goFrom300("/admin/surveys/live-1");
+        await backAtTop();
+        await settledAt(harness, "/admin/surveys/live-1", "admin-survey");
+        await goFrom300("/admin/surveys/live-2");
+        await backAtTop();
+        await goFrom300("/account/profile");
+        await backAtTop();
+        // 账号页的列表取到、各节画出来之后换节才有过渡。
+        await vi.waitFor(() => expect(harness.target.querySelector('[data-site-account-section="profile"]')).not.toBeNull());
+        await settledAt(harness, "/account/profile", "account");
+        await goFrom300("/account/security");
+        await backAtTop();
+        await settledAt(harness, "/account/security", "account");
+        await stays("/account/security?x=1");
     });
 
     it("问卷的出题页与结果页：左栏标成当前的是“问卷”", async () => {

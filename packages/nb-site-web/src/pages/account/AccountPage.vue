@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * 账号页（t10 计划 3.12；w00037 t14 第 1 条起每节一个子页面 `/account/<节>`）：站名、导航与账号菜单在站点外壳里（`../SiteShell.vue`），
+ * 账号页（t10 计划 3.12；w00037 t14 第 1 条起每节一个子页面 `/account/<节>`）：品牌、导航与账号菜单在站点外壳里（`../SiteShell.vue`），
  * 这里只画当前那一节。五节是同一条路由，节与节之间切换时本组件不重建，进页时取到的列表留着，各节在自己的操作之后重取自己那一份。
+ * 节与节之间的过渡在这里做（外壳按路由名换页，看不到换节）；旧的一节离开时告诉外壳，它那时才回到顶上。
  *
  * - 页面级的加载（计划 3.1）：四份列表（`account-lists.ts`）与 `meta` 都回来了才画；超过 200 毫秒才显示“正在载入”，列表失败时
  *   同一位置写原因与重试。`meta` 决定“登录与安全”列出哪几个上游，晚到时那几行会消失，所以一起等；它失败不挡页面，
@@ -11,14 +12,16 @@
  */
 
 import {SOCIAL_ERROR_PARAM} from "@notnotype/nb-site-identity-contract/constants";
+import {PageTransition} from "@notnotype/nb-site-shell/transition";
 import {Button, Spinner} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, onBeforeUnmount, onMounted, shallowRef, watch} from "vue";
+import {computed, inject, onBeforeUnmount, onMounted, shallowRef, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
 import {failureText} from "../../http/failure-text";
 import {useSite} from "../../context";
 import {useSiteText} from "../../text";
+import {SECTION_GONE} from "../section-gone";
 import {readSocialError, stripSocialError} from "../social-error";
 import {usePageMeta} from "../use-meta";
 import {useAccountLists} from "./account-lists";
@@ -37,6 +40,7 @@ const route = useRoute();
 const router = useRouter();
 const t = useSiteText();
 const port = useText();
+const sectionGone = inject(SECTION_GONE, () => {});
 
 const me = computed(() => (account.state.value.kind === "signed-in" ? account.state.value.me : undefined));
 /** 路由表的参数正则只放五节进来，取不到时按资料画。 */
@@ -116,7 +120,7 @@ function onPasswordChanged(): void {
 <template>
     <div class="account-page" data-site-page="account" :data-site-account-current="section">
         <h1 class="sr-only">{{ t("account.title") }}</h1>
-        <Transition name="account-fade" mode="out-in">
+        <PageTransition fill @after-leave="sectionGone">
             <div v-if="pageKind === 'loading'" key="loading" class="account-state" aria-busy="true" data-site-account-loading>
                 <template v-if="loadingShown">
                     <Spinner />
@@ -135,18 +139,16 @@ function onPasswordChanged(): void {
                 <InvitesSection v-else-if="section === 'invites'" :invites="lists.invites" />
                 <GrantsSection v-else :grants="lists.grants" />
             </div>
-        </Transition>
+        </PageTransition>
     </div>
 </template>
 
 <style scoped>
 .account-page {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
     font-size: var(--text-md);
-}
-
-.account-sections {
-    display: grid;
-    gap: 16px;
 }
 
 .account-state {
@@ -166,15 +168,5 @@ function onPasswordChanged(): void {
 
 .account-state__reason {
     font-size: var(--text-sm);
-}
-
-.account-fade-enter-active,
-.account-fade-leave-active {
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.account-fade-enter-from,
-.account-fade-leave-to {
-    opacity: 0;
 }
 </style>

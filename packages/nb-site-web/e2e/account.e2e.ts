@@ -54,6 +54,8 @@ async function goToSection(page: Page, section: SectionId): Promise<void> {
 }
 
 async function shown(page: Page, section: SectionId): Promise<void> {
+    // 换节的过渡期间两节都在页面上。
+    await expect(page.locator("[data-nb-site-transitioning]")).toHaveCount(0);
     await expect(page.locator("[data-site-account-section]")).toHaveCount(1);
     await expect(page.locator(`[data-site-account-section="${section}"]`)).toBeVisible();
     await settled(page);
@@ -102,10 +104,10 @@ for (const viewport of VIEWPORTS) {
             await openAccount(page, viewport, scheme);
             for (const section of SECTIONS) {
                 if (section !== "profile") await goToSection(page, section);
-                // 宽屏时外壳占满窗口、滚的是内容区（`.site-main`），窗口本身横不过去：两处都量。
+                // 宽屏时外壳占满窗口、滚的是内容区，窗口本身横不过去：两处都量。
                 const scrolled = await page.evaluate(() => {
                     window.scrollTo(100, window.scrollY);
-                    const main = document.querySelector<HTMLElement>(".site-main")!;
+                    const main = document.querySelector<HTMLElement>("[data-nb-site-section-main]")!;
                     return {page: window.scrollX, main: Math.max(0, main.scrollWidth - main.clientWidth)};
                 });
                 expect.soft(scrolled, section).toEqual({page: 0, main: 0});
@@ -182,12 +184,12 @@ for (const viewport of VIEWPORTS) {
 test("360 宽：左栏是顶上一排横向滑动的标签；直接打开最后一节时那一排滚到让它露出来，点回第一节又滚回开头，页面本身不跟着横滚", async ({page}) => {
     fake = await installFakeIdentity(page, {session: "user"});
     await openAccount(page, VIEWPORTS[2], "light", "apps");
-    const row = page.locator("[data-site-shell] .site-nav__links");
+    const row = page.locator("[data-site-shell] [data-nb-site-section-links]");
     // 这一档宽度下五个标签放不下一排：这条用例的前提。
     expect(await row.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
     const inside = (id: SectionId): Promise<boolean> =>
         page.evaluate((target) => {
-            const bar = document.querySelector("[data-site-shell] .site-nav__links")?.getBoundingClientRect();
+            const bar = document.querySelector("[data-site-shell] [data-nb-site-section-links]")?.getBoundingClientRect();
             const item = document.querySelector(`[data-site-account-nav="${target}"]`)?.getBoundingClientRect();
             return bar !== undefined && item !== undefined && item.left >= bar.left - 0.5 && item.right <= bar.right + 0.5;
         }, id);
