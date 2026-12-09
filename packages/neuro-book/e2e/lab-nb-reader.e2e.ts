@@ -514,9 +514,8 @@ async function readAllPages(page: Page): Promise<Awaited<ReturnType<typeof readL
     return pages;
 }
 
-function assertNoClipping(pages: Awaited<ReturnType<typeof readLeaves>>[], label: string, skipPages: ReadonlySet<number> = new Set()): void {
+function assertNoClipping(pages: Awaited<ReturnType<typeof readLeaves>>[], label: string): void {
     for (const [pageIndex, leaves] of pages.entries()) {
-        if (skipPages.has(pageIndex)) continue;
         for (const leaf of leaves) {
             const where = `${label} 第 ${String(pageIndex + 1)} 页 ${leaf.side}`;
             if (leaf.declaredScroll) {
@@ -656,8 +655,7 @@ test.describe("桌面（1440 宽画布）", () => {
         const blocks = await allBlockIndexes(page);
         await openScene(page, "oversized", "1440x900");
         const pages = await readAllPages(page);
-        // 末页（含尾部操作）超出盒高 20px，是产品缺陷，单独记在下面的 fixme 用例里；这里只排除它，其余页照量。
-        assertNoClipping(pages, "超高块", new Set([pages.length - 1]));
+        assertNoClipping(pages, "超高块");
         assertEachBlockOnce(pages, blocks, "超高块");
 
         const scrolling = pages.flatMap((leaves, index) => leaves.filter((leaf) => leaf.declaredScroll).map(() => index));
@@ -680,15 +678,6 @@ test.describe("桌面（1440 宽画布）", () => {
         expect(scrolled.hiddenBefore, "滚之前最后一条在盒外").toBe(true);
         expect(scrolled.scrollTop, "页内确实滚动了").toBeGreaterThan(0);
         expect(scrolled.lastBottom, "滚到底后最后一条在盒内").toBeLessThanOrEqual(scrolled.boxBottom + 1);
-    });
-
-    // 产品缺陷（S6 实测）：oversized 场景 1440x900 单页分页，末页（第 4 页，块 8 到 14 加尾部操作）内容高 548、盒高 528，
-    // 末页的下沿 20px 被 overflow:hidden 裁掉；同一场景之外的 desktop-paged 末页正常（内容高 528）。
-    // 超高块之后的那一页在分页时低估了尾部（作者的话与章末操作）的高度。修好后去掉 fixme。
-    test.fixme("14e 超高块场景的末页（含尾部操作）不裁切", async ({page}) => {
-        await openScene(page, "oversized", "1440x900");
-        const pages = await readAllPages(page);
-        assertNoClipping(pages.slice(-1), "超高块末页");
     });
 
     test("方言块外的正文文字：亮、暗两色下对比度不低于 4.5（段落与引用）", async ({page}) => {
