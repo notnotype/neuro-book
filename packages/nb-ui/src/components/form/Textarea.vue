@@ -29,6 +29,8 @@ const props = withDefaults(defineProps<{
     maxRows?: number;
     minlength?: number;
     maxlength?: number;
+    /** 行高（CSS `line-height` 的值，例如 `1.7`）；不给就按 `size` 的行高（md 20px、sm 18px）。写正文、批注这类要松一点的文字用，自动长高按它算行数。 */
+    lineHeight?: string;
 } & /* @vue-ignore */ TextareaHTMLAttributes>(), {
     modelValue: "",
     id: "",
@@ -55,6 +57,11 @@ const field = useFieldContext();
 const isInvalid = computed(() => props.invalid || field?.invalid.value === true);
 const isBare = computed(() => props.variant === "bare");
 const isSmall = computed(() => props.size === "sm");
+const textareaStyle = computed(() => ({
+    ...(props.variant === "inline" ? {width: "var(--nb-control-inline-width)"} : {}),
+    // 行内样式压过 `size` 的行高类，调用方不用靠样式顺序去盖。
+    ...(props.lineHeight === undefined ? {} : {lineHeight: props.lineHeight}),
+}));
 const frameClass = computed(() => {
     // 只写字号的类不带行高：行高要写明（md 20px 同原来的 `text-sm`），自动长高按它算行数。
     const text = isSmall.value ? "text-[length:var(--text-xs)] leading-[18px]" : "text-[length:var(--text-sm)] leading-5";
@@ -136,7 +143,7 @@ watch(() => [props.modelValue, props.autosize, props.minRows, props.maxRows], ()
         :aria-invalid="isInvalid || undefined"
         class="text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
         :class="[frameClass, props.variant === 'default' ? 'resize-y' : 'resize-none', props.variant === 'inline' ? '' : 'w-full']"
-        :style="props.variant === 'inline' ? {width: 'var(--nb-control-inline-width)'} : undefined"
+        :style="textareaStyle"
         @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
     ></textarea>
 </template>

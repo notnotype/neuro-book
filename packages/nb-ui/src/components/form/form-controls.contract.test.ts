@@ -80,6 +80,10 @@ describe("phase 2 form control contracts", () => {
         expect(small.classes()).not.toContain("px-3");
         await bare.setValue("改过");
         expect(bare.emitted("update:modelValue")?.at(-1)).toEqual(["改过"]);
+        // 行高：不给按 size（类），给了就是行内样式，调用方不用靠样式顺序去盖。
+        expect((bare.element as HTMLElement).style.lineHeight).toBe("");
+        const loose = mount(Textarea, {props: {modelValue: "五", variant: "bare", lineHeight: "1.7"}});
+        expect((loose.element as HTMLElement).style.lineHeight).toBe("1.7");
     });
 
     // happy-dom 没有排版，`scrollHeight` 恒为 0：用元素上的数据属性喂内容高度，核对夹取的算法（外观与真实高度由 Lab 与 e2e 看）。

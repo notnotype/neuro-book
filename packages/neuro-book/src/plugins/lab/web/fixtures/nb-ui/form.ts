@@ -155,6 +155,7 @@ export const formFixtures: LabFixture[] = [
             {id: "small", label: "小号", input: {props: {size: "sm", rows: 3}, model: {modelValue: "港口城市终年大雾。巡夜人沈屿在灯塔熄灭的那一夜，捡到一封写给自己的信。"}}},
             {id: "readonly", label: "只读", input: {props: {readonly: true, rows: 2}, model: {modelValue: "只读的长文本。"}}},
             {id: "bare", label: "bare：放在已有外框的容器里原地编辑（批注卡片）", input: {props: {variant: "bare", rows: 2}, model: {modelValue: "这里节奏太快：读者还不知道两人的过去。"}}},
+            {id: "bare-loose", label: "bare 松行高：lineHeight 1.7（写正文）", input: {props: {variant: "bare", rows: 3, lineHeight: "1.7"}, model: {modelValue: "客厅只开了一盏灶台灯，星瑾把蒙着灰的旧魔偶轻轻摆在两人中间，没先发火。他只是看着哥哥，等他先开口。"}}},
             {id: "autosize", label: "autosize：高度随内容增减，至多 maxRows 行再滚动", input: {props: {variant: "bare", autosize: true, rows: 1, maxRows: 4}, model: {modelValue: "第一行\n第二行\n第三行\n第四行\n第五行\n第六行"}}},
             {id: "autosize-min", label: "autosize 带框：至少 4 行，随内容长到 10 行，可拖高", input: {props: {autosize: true, minRows: 4, maxRows: 10}, model: {modelValue: "客厅只开了一盏灶台灯，星瑾把蒙着灰的旧魔偶轻轻摆在两人中间，没先发火。"}}},
             {id: "inline", label: "像正文：一句话随内容长高，聚焦才是字段", input: {props: {variant: "inline", autosize: true, rows: 1, placeholder: "一句话"}, model: {modelValue: "旧魔偶停摆后，星瑾把白车、晚饭与旧部下的疑点摊上餐桌，逼哥哥说出真相。"}}},
