@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {flushPromises, mount, type VueWrapper} from "@vue/test-utils";
-import {defineComponent, h} from "vue";
+import {defineComponent, h, nextTick, shallowRef} from "vue";
 
 import type {SystemMessageView} from "../../types";
 import {provideAgentView} from "../host";
@@ -46,6 +46,23 @@ describe("AgentInsertedEntry", () => {
         const english = mountEntry(message({modelVisible: false}), {locale: "en-US"});
         expect(english.text()).toContain("Only visible to you");
         english.unmount();
+    });
+
+    it("换了 message 属性：“仅你可见”跟着换，不停在挂载时的样子", async () => {
+        const entry = shallowRef(message());
+        const Host = defineComponent({
+            setup() {
+                provideAgentView({locale: () => "zh-CN"});
+                return () => h(AgentInsertedEntry, {message: entry.value, services: {resolveAttachmentUrl: () => null, resolveTriggerMenu: () => ({items: []})}});
+            },
+        });
+        const wrapper = mount(Host, {attachTo: document.body});
+        expect(wrapper.text()).not.toContain("仅你可见");
+        entry.value = message({modelVisible: false});
+        await nextTick();
+        expect(wrapper.text()).toContain("仅你可见");
+        expect(wrapper.get("[data-inserted]").attributes("data-model-hidden")).toBeDefined();
+        wrapper.unmount();
     });
 
     it("点开后全文在卡片里、aria-expanded 为真，再点收起", async () => {
