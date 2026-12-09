@@ -623,6 +623,7 @@ test("同档控件同高：sm 档的 Button、IconButton、Select、SegmentedCon
         segmented: await heightOf("c=SegmentedControl&s=xs", "[role='radiogroup']"),
     };
     expect(xs.segmented, JSON.stringify(xs)).toBe(xs.iconButton);
+});
 
 test("像正文的输入框（variant=inline）：文字与容器同一条左边线；悬停铺底、聚焦才有边框，框的大小都不变；出错时平时也描红边（nb-ui 的 Input.md、Textarea.md）", async ({page}) => {
     test.setTimeout(3 * 60_000);
@@ -664,4 +665,29 @@ test("像正文的输入框（variant=inline）：文字与容器同一条左边
     expect(area.textInset).toBe(0);
     expect(area.border).toBe(transparent);
     expect(area.resize).toBe("none");
+});
+
+test("字段的小号标签与标签在左：小号标签 12px、离控件 4px；标签在左时控件从标签列之后起、与标签同一行（nb-ui 的 Field.md）", async ({page}) => {
+    test.setTimeout(3 * 60_000);
+    await page.setViewportSize({width: 1440, height: 1200});
+    const parts = async () => {
+        const root = stage(page).locator("label").first();
+        const [field, label, input] = await Promise.all([rectOf(root), rectOf(root.locator("span").first()), rectOf(root.locator("input"))]);
+        const fontSize = await root.locator("span").first().evaluate((element) => getComputedStyle(element).fontSize);
+        return {field, label, input, fontSize};
+    };
+
+    await openScene(page, "c=Field&s=small");
+    const small = await parts();
+    expect(small.fontSize).toBe("12px");
+    expect(Math.round(small.input.y - small.label.bottom)).toBe(4);
+
+    await openScene(page, "c=Field&s=inline");
+    const inline = await parts();
+    // labelWidth 40px 加 --space-4（8px）的列距。
+    expect(Math.round(inline.input.x - inline.field.x)).toBe(48);
+    expect(inline.label.x).toBeCloseTo(inline.field.x, 0);
+    // 同一行：标签整个落在控件的上下沿之间。
+    expect(inline.label.y).toBeGreaterThanOrEqual(inline.input.y);
+    expect(inline.label.bottom).toBeLessThanOrEqual(inline.input.bottom);
 });

@@ -10,6 +10,10 @@
 
 根节点是一个 block 级 `label`（组形态 `group` 时是 `div`），内部依次是可选字段标题、出错时视觉隐藏的错误元素、默认 slot 内容与可选描述文字。标题和描述各占一行，默认间距由 `space-y-1.5` 提供。`error` 不显示成文字：出错时字段的排版不变（控件的位置与字段的高度都不变），只有控件标红，原因放在视觉隐藏的元素里给读屏；这个元素排在 slot 之前，所以没有描述时控件仍是最后一个子元素，下面不多出间距；看得见的原因由宿主写在固定位置（对话框里是页脚左侧的状态行），规则见 [UI 开发规范](../../../docs/ui-development-spec.md) 的“表单与无障碍”。标题过长或辅助文案过长时由父级宽度决定换行，组件不设置固定宽度。
 
+`size="sm"` 的标签是 12px、次要色，与控件的间距收到 4px：表单密、值比标签重要时用（编辑窗口里逐项填的字段）；缺省 `md` 是 14px、主文字色、间距 6px。
+
+`layout="inline"` 把标签放在控件左边：两列网格，标签一列、控件与描述一列，按第一条基线对齐，单行控件里标签与控件的字在同一行，会折行的控件（标签输入、一排胶囊）标签停在第一行。`labelWidth` 给标签那一列定宽（CSS 长度），上下几行给同一个宽，控件就左对齐成一列；不给时按标签自己的宽。标签与控件隔 `--space-4`。这时不画 `label-extra`。
+
 `390×844` 下布局仍是单列结构，字段控件由默认 slot 决定宽度；Field 自身不创建横向滚动区域，也不改变 slot 内容的尺寸。
 
 ## 交互
@@ -36,6 +40,12 @@ type FieldProps = {
     required?: boolean;
     /** 组形态：根是 div，标题带 id 供组合控件的 aria-labelledby 引用；默认 false。 */
     group?: boolean;
+    /** 标签的分量：md 14px 主文字色；sm 12px 次要色、离控件近；默认 "md"。 */
+    size?: "sm" | "md";
+    /** stack 标签在上；inline 标签在左、按第一条基线对齐；默认 "stack"。 */
+    layout?: "stack" | "inline";
+    /** inline 时标签那一列的宽（CSS 长度）；默认空字符串，按标签自己的宽。 */
+    labelWidth?: string;
 };
 
 type FieldEmits = {
@@ -51,7 +61,7 @@ type FieldSlots = {
         ariaDescribedby: string | undefined;
         invalid: boolean;
     }) => unknown;
-    /** 标签行右侧的一个操作（例如“添加”），只在有 `label` 时画。 */
+    /** 标签行右侧的一个操作（例如“添加”），只在有 `label`、标签在上时画。 */
     "label-extra"?: () => unknown;
 };
 ```

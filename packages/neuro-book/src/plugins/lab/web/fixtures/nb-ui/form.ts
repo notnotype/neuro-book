@@ -225,6 +225,8 @@ export const formFixtures: LabFixture[] = [
             {id: "plain", label: "只有标签", input: {props: {label: "书名"}, slots: {default: true}}},
             {id: "plain-error", label: "只有标签、出错", input: {props: {label: "书名", error: "已有同名的书"}, slots: {default: true}}},
             {id: "label-extra", label: "标签行右侧一个操作", input: {props: {label: "别名"}, slots: {default: true, "label-extra": true}}},
+            {id: "small", label: "小号标签：12px、次要色，离控件近", input: {props: {label: "故事时间", size: "sm"}, slots: {default: true}}},
+            {id: "inline", label: "标签在左，定宽一列", input: {props: {label: "视角", size: "sm", layout: "inline", labelWidth: "40px"}, slots: {default: true}}},
         ],
         subject: nbUiSubject("Field"),
     }),
