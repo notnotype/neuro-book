@@ -78,7 +78,8 @@ const modelHidden = props.message.modelVisible === false;
     display: flex;
     align-items: center;
     gap: 6px;
-    width: 100%;
+    /* 悬停底色左右各伸出 4px，图标与箭头仍与下面卡片的左右边对齐。 */
+    width: calc(100% + 8px);
     min-width: 0;
     min-height: 24px;
     padding: 0 4px;
@@ -104,9 +105,9 @@ const modelHidden = props.message.modelVisible === false;
     height: 14px;
 }
 
+/* 标签很长时让它先于“仅你可见”、箭头收缩，不把它们挤出行外；首行预览没有基准宽度，已经收完了。 */
 .acv-inserted__label {
-    flex: 0 0 auto;
-    max-width: 100%;
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
