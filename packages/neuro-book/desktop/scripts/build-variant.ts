@@ -11,7 +11,7 @@
  * 正式变体不给后两个参数，标识与更新源用 `electrobun.config.ts` 的缺省；更新冒烟的 A′、B′ 两个都给（测试包装进另一个目录、
  * 从本机更新源取更新）。B′ 另给 `--previous-feed`：构建期间在测试更新源的端口上放 A′ 的产物，Hutch 从那里取上一版做补丁
  * （`electrobun.config.ts` 的 `generatePatch`）；请求记录在 `<out>/previous-feed.log`。
- * 构建前核对壳与载荷的版本，构建后核对 `stable-<平台>-update-v2.json` 的版本与标识（平台见 `artifactNames`）。
+ * 构建前核对壳与载荷的版本，构建后核对 `stable-<平台>-update.json` 的版本与标识（平台见 `artifactNames`）。
  * Hutch 的输出原样转到 stdout，另存一份 `<out>/hutch-build.log`（没有补丁时原因在这里）。
  * 退出码：0 成功；1 失败；2 用法错误。
  */
@@ -21,22 +21,24 @@ import {cp, mkdir, readdir, readFile, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {parseArgs} from "node:util";
 
+import {OFFICIAL_DESKTOP_IDENTIFIER} from "../../src/desktop/install-facts";
 import {feedServer} from "./smoke/feed";
 
 const DESKTOP = join(import.meta.dir, "..");
 /** 工程里 Hutch 要的源文件；`bundle/`、`payload/` 来自 `--inputs`，`build/`、`artifacts/`、`node_modules/` 是输出。 */
 const PROJECT_FILES = ["electrobun.config.ts", "hutch.config.ts", "package.json", "src", "assets"];
-const OFFICIAL_IDENTIFIER = "io.github.notnotype.neurobook";
+const OFFICIAL_IDENTIFIER = OFFICIAL_DESKTOP_IDENTIFIER;
 /**
- * 本机平台上 Hutch 的稳定版产物名（Electrobun 2.0.6 文档的“Artifact Names”）：更新清单与完整包带 `stable-<os>-<arch>-` 前缀，
- * 安装包不带。Windows 只有 x64；macOS 按本机架构。
+ * 本机平台上 Hutch 的稳定版产物名（Electrobun 2.0.8 文档的“Artifact Names”）：更新清单、归档摘要与完整包带 `stable-<os>-<arch>-` 前缀，
+ * 安装包不带。Windows 只有 x64；macOS 按本机架构。Hutch 0.30.0 起清单只有 `update.json`（不含归档摘要），摘要在固定名的
+ * `checksum.json`；不再产出 `update-v2.json`。
  */
 function artifactNames(platform: string, arch: string): {readonly required: readonly string[]; readonly manifest: string} {
     if (platform === "darwin") {
         const prefix = `macos-${arch}`;
-        return {required: [`${prefix}-NeuroBook.dmg`, `stable-${prefix}-NeuroBook.app.tar.zst`, `stable-${prefix}-update.json`, `stable-${prefix}-update-v2.json`], manifest: `stable-${prefix}-update-v2.json`};
+        return {required: [`${prefix}-NeuroBook.dmg`, `stable-${prefix}-NeuroBook.app.tar.zst`, `stable-${prefix}-update.json`, `stable-${prefix}-checksum.json`], manifest: `stable-${prefix}-update.json`};
     }
-    return {required: ["win-x64-NeuroBook-Setup.zip", "stable-win-x64-NeuroBook.tar.zst", "stable-win-x64-update.json", "stable-win-x64-update-v2.json"], manifest: "stable-win-x64-update-v2.json"};
+    return {required: ["win-x64-NeuroBook-Setup.zip", "stable-win-x64-NeuroBook.tar.zst", "stable-win-x64-update.json", "stable-win-x64-checksum.json"], manifest: "stable-win-x64-update.json"};
 }
 
 class UsageError extends Error {}
@@ -100,7 +102,7 @@ async function buildVariant(options: Options): Promise<void> {
     for (const name of ["bundle", "payload"]) await cp(join(options.inputs, name), join(options.out, name), {recursive: true});
 
     const env: Record<string, string | undefined> = {...process.env};
-    // Hutch 0.29.0 设了代理时下载必失败（desktop/README.md 的“构建”）。
+    // Hutch 0.29.0 设了代理时下载必失败，0.31.0 是否修好没验过，仍照旧清掉（desktop/README.md 的“构建”）。
     for (const key of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NBOOK_UPDATE_BASE_URL", "NBOOK_DESKTOP_IDENTIFIER"]) delete env[key];
     if (options.test !== undefined) {
         env.NBOOK_DESKTOP_IDENTIFIER = options.test.identifier;
@@ -125,7 +127,7 @@ async function buildVariant(options: Options): Promise<void> {
     const manifest = JSON.parse(await readFile(join(artifacts, expected.manifest), "utf8")) as {version?: unknown; identifier?: unknown};
     const identifier = options.test?.identifier ?? OFFICIAL_IDENTIFIER;
     if (manifest.version !== options.version || manifest.identifier !== identifier) {
-        throw new BuildFailure(`update-v2.json 是 ${String(manifest.identifier)} ${String(manifest.version)}，应当是 ${identifier} ${options.version}`);
+        throw new BuildFailure(`update.json 是 ${String(manifest.identifier)} ${String(manifest.version)}，应当是 ${identifier} ${options.version}`);
     }
     const patches = names.filter((name) => name.endsWith(".patch"));
     console.log(`✓ ${identifier} ${options.version}：${artifacts}（${patches.length > 0 ? `补丁 ${patches.join("、")}` : "没有补丁"}）`);

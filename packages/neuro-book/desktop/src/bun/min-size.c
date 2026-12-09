@@ -1,5 +1,5 @@
 /*
- * 产品窗口的最小尺寸（docs/specs/runtime/desktop-shell.md 输出 10）。Electrobun 2.0.6 没有 minWidth/minHeight，它的窗口过程只给
+ * 产品窗口的最小尺寸（docs/specs/runtime/desktop-shell.md 输出 10）。Electrobun 2.0.8（2.0.6 也一样）没有 minWidth/minHeight，它的窗口过程只给
  * WS_POPUP 处理 WM_GETMINMAXINFO。壳（win32.ts 的 setMinimumSize）在运行时用 bun:ffi 的 cc（Bun 内嵌的 TinyCC）编译这份源码，
  * 用 SetWindowLongPtrW(GWLP_WNDPROC) 把下面的窗口过程装到产品窗口上：每条消息先原样交给 Electrobun 原来的过程，WM_GETMINMAXINFO
  * 再把 ptMinTrackSize 抬到最小值。为什么是子类化而不是消息钩子、为什么这样编译，见 w00046 t18 的 evidences/min-size-probe-r1.txt。

@@ -185,7 +185,7 @@ describe("@sel 与页面地址", () => {
     });
 
     it("粘贴 Release 页面地址按其中的标签原样取：不试 v 前缀，也不比对包说明的版本", async () => {
-        const {parseSourceSpec} = await import("./spec");
+        const {parseSourceSpec} = await import("../../shared/source-spec");
         const parse = (url: string) => {
             const parsed = parseSourceSpec(url, {exists: () => false});
             if (!parsed.ok || parsed.spec.kind !== "github") throw new Error("没有解析成 GitHub 来源");

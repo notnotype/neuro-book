@@ -23,7 +23,7 @@ import {failure, SourceFailureError} from "./failure";
 import type {SourceFailure} from "./failure";
 import {noCompatibleDetail, pickVersion} from "./select";
 import type {Candidate} from "./select";
-import type {SourceSpec} from "./spec";
+import type {SourceSpec} from "../../shared/source-spec";
 
 export type MarketSpec = Extract<SourceSpec, {readonly kind: "market"}>;
 

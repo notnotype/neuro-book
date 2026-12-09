@@ -27,7 +27,7 @@ import {acquireMarket} from "./market";
 import {bannedVersion} from "../markets/bans";
 import type {Markets} from "../markets/markets";
 import {noCompatibleDetail} from "./select";
-import type {SourceSpec} from "./spec";
+import type {SourceSpec} from "../../shared/source-spec";
 
 export type RemoteSpec = Exclude<SourceSpec, {readonly kind: "local"}>;
 

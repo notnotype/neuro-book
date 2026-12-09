@@ -200,6 +200,7 @@ const DESKTOP: WindowDesktop = {
     onFacts: () => () => undefined,
     onUpdateOutcome: () => () => undefined,
     openStateRoot: () => undefined,
+    onLink: () => () => undefined,
 };
 
 /**

@@ -64,7 +64,7 @@ export type GitAddress = {readonly ok: true; readonly protocol: GitProtocol} | S
 
 /**
  * 地址是不是 git 能放心取的：只收 https、ssh（含 `git@主机:路径`）与 `file://`；以 `-` 开头会被 git 当成选项，空白与控制字符不收；
- * 别的写法（`ext::…`、`fd::…`、本地路径、`http://`、`git://`）都拒绝。来源写法的解析（`spec.ts`）已经拦过一道，这里是第二道：
+ * 别的写法（`ext::…`、`fd::…`、本地路径、`http://`、`git://`）都拒绝。来源写法的解析（`shared/source-spec.ts`）已经拦过一道，这里是第二道：
  * 本模块的函数也被更新检查按登记表里的旧地址调用。
  */
 export function classifyGitUrl(url: string): GitAddress {

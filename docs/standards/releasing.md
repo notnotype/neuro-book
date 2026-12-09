@@ -46,7 +46,7 @@
 - `npm-packages`：`release:smoke`、发布计划（`publish.ts --plan`）、正式桌面变体的壳与载荷。
 - `update-test-packages`：更新冒烟用的 B′（标签提交加一个只在 runner 上的测试提交，补丁号加 1）。
 - `desktop-macos`（与 Windows 的桌面作业并行，调用 `desktop-macos-build.yml`）：同一份应用包按 darwin-arm64 组装载荷，在 Apple Silicon runner 上用 Hutch 构建，安装包改名为 `NeuroBook-macos-arm64.dmg`，写 `SHA256SUMS-macos`。不签名、不公证、没有冒烟。它失败不挡发布：Release 只带 Windows 的资产，作业摘要写明；事后用 `desktop-macos.yml` 手动触发（输入标签与那一轮的运行编号）补传。
-- `desktop`（Windows）：用 Hutch 构建正式、A′、B′ 三个变体；冻结发布资产：安装包改名为 `NeuroBook-win-x64-Setup.zip`、从完整包打便携版 `NeuroBook-win-x64-portable.zip`、写 `SHA256SUMS`；跑安装版、便携版与更新的冒烟。两个名字不带版本号，`releases/latest/download/<名>` 是固定的最新版链接；更新用的文件名由 Electrobun 定（`stable-win-x64-…`，`stable` 是发布频道，不是阶段）。
+- `desktop`（Windows）：用 Hutch 构建正式、A′、B′ 三个变体；冻结发布资产：安装包改名为 `NeuroBook-win-x64-Setup.zip`、从完整包打便携版 `NeuroBook-win-x64-portable.zip`、写 `SHA256SUMS`；跑安装版、便携版与更新的冒烟。两个名字不带版本号，`releases/latest/download/<名>` 是固定的最新版链接；更新用的文件名由 Electrobun 定（`stable-win-x64-…`，`stable` 是发布频道，不是阶段）：清单 `update.json`、带归档摘要的 `checksum.json`、完整包与补丁；Hutch 0.30.0 起不再产出 `update-v2.json`，已发布的 2.0.6 客户端取它得 404、退回读 `update.json`，仍能升级，只是那一次没有归档摘要核对。
 - `publish-npm`（Environment `release`，trusted publishing）：只发计划里本次发布的包，dist-tag 显式给（高于 `latest` 时 `latest`，否则 `history`）。
 - `registry-smoke`：先等本次的版本都能从 registry 取到（最多 30 分钟；刚发的版本 npm 要处理几分钟，大包更久），再装一遍（不挡 Release）。
 - `github-release`：把 macOS 的资产（成功时）与 Windows 的放进同一个目录，建草稿（标题 `NeuroBook <版本>（<阶段>）`，正文是 `gate` 生成的说明；草稿已在时换成这一轮的），只补缺的资产，公开；本次不低于当前最新时设为最新。macOS 的资产可有可无，有就要齐全（安装包、`.app.tar.zst`、两份更新清单、`SHA256SUMS-macos`，补丁可以没有）。

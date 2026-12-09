@@ -210,6 +210,8 @@ interface FakeRegistry {
     deferNext(method: keyof PluginsRegistry & string): () => void;
     hangNext(method: keyof PluginsRegistry & string): void;
     setPlugins(next: PluginListEntry[]): void;
+    /** 让下一次 `list` 失败（之后恢复正常）。 */
+    failNextList(): void;
 }
 
 const NOT_USED = async (): Promise<never> => {
@@ -218,6 +220,7 @@ const NOT_USED = async (): Promise<never> => {
 
 function registry(initial: PluginListEntry[], preview: InstallPreview = MARKET_PREVIEW): FakeRegistry {
     let plugins = [...initial];
+    let listFails = false;
     const calls: string[] = [];
     const scripted = script<PluginsRegistry>();
     const stageSignals: AbortSignal[] = [];
@@ -225,6 +228,10 @@ function registry(initial: PluginListEntry[], preview: InstallPreview = MARKET_P
     const client: PluginsRegistry = {
         list: async () => {
             calls.push("list");
+            if (listFails) {
+                listFails = false;
+                return {ok: false, code: "registry-failed", detail: {detail: "读不出登记表"}};
+            }
             return {ok: true, value: {checkedAt: null, safeMode: false, restart: {available: true}, plugins}};
         },
         stage: async ({source}, options) => {
@@ -266,6 +273,7 @@ function registry(initial: PluginListEntry[], preview: InstallPreview = MARKET_P
         deferNext: scripted.deferNext,
         hangNext: scripted.hangNext,
         setPlugins: (next) => void (plugins = [...next]),
+        failNextList: () => void (listFails = true),
     };
 }
 
@@ -1011,5 +1019,195 @@ describe("页面卸载", () => {
         mounted.splice(mounted.indexOf(wrapper), 1);
 
         expect(fake.signals.every((signal) => signal.aborted)).toBe(true);
+    });
+});
+
+describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、场景 10）", () => {
+    const LINK = "nbook://market/add?url=https%3A%2F%2Fexample.com%2Fshufang%2Fnbook-marketplace.json";
+
+    /** 同安装链接的做法：`takeFocus` 只交一次；`later` 为真时先挂载、再改 `focus`（设置窗口已开着时来的链接）。 */
+    async function openWithLink(fakeMarkets: FakeMarkets, link: string | null, options: {readonly later?: boolean; readonly registry?: FakeRegistry} = {}) {
+        const port = testTextPort("zh-CN", {"nbook.plugins": pluginsCatalogs});
+        let pending = link;
+        const taken: Array<string | null> = [];
+        const takeFocus = (): string | null => {
+            const value = pending;
+            pending = null;
+            taken.push(value);
+            return value;
+        };
+        const busyNotices: number[] = [];
+        const wrapper = mount(PluginsPage, {
+            props: {
+                registry: (options.registry ?? registry([BUILTIN])).client, markets: fakeMarkets.client, locale: "zh-CN", windowPlugins: null, folderUpload: null,
+                ...(options.later === true ? {} : {focus: link, takeFocus}),
+                notifyBusy: () => void busyNotices.push(1),
+            },
+            attachTo: document.body,
+            global: {provide: provideText(port)},
+        });
+        mounted.push(wrapper);
+        await flushPromises();
+        return {
+            wrapper, taken, busyNotices,
+            deliver: async (next: string) => {
+                pending = next;
+                await wrapper.setProps({focus: next, takeFocus});
+                await flushPromises();
+            },
+        };
+    }
+
+    it("切到“市场”，打开添加框并预填地址，写明来自外部链接，焦点放“取消”；不添加、不联网", async () => {
+        const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
+        const {taken} = await openWithLink(fake, LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-market-add-dialog]")).not.toBeNull());
+        expect(taken).toEqual([LINK]);
+        expect(q("[data-plugins-market-entry]")!.getAttribute("aria-current")).toBe("true");
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe(SHUFANG_URL);
+        expect(q("[data-plugin-market-add-link]")!.textContent).toContain("来自外部链接");
+        await vi.waitFor(() => expect(document.activeElement).toBe(q("[data-plugin-market-add-cancel]")));
+        // 只读了市场列表；没有添加也没有刷新。
+        expect(fake.calls.filter((call) => call.startsWith("add") || call.startsWith("refresh"))).toEqual([]);
+    });
+
+    it("点“添加”才添加；取消后再手动打开添加框，不再写来自外部链接", async () => {
+        const fake = markets([OFFICIAL_CLOSED]);
+        await openWithLink(fake, LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-market-add-dialog]")).not.toBeNull());
+        q("[data-plugin-market-add-cancel]")!.click();
+        await gone("[data-plugin-market-add-dialog]");
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        expect(q("[data-plugin-market-add-link]")).toBeNull();
+        q("[data-plugin-market-add-cancel]")!.click();
+        await gone("[data-plugin-market-add-dialog]");
+
+        await openWithLink(fake, LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-market-add-link]")).not.toBeNull());
+        await submitAddForm();
+        await gone("[data-plugin-market-add-dialog]");
+        expect(fake.calls.filter((call) => call.startsWith("add"))).toEqual([`add ${SHUFANG_URL}`]);
+    });
+
+    it("页面已在市场里、设置窗口已开着时来的链接：同样预填", async () => {
+        const fake = markets([OFFICIAL_CLOSED]);
+        const {deliver} = await openWithLink(fake, null, {later: true});
+        await openMarket();
+        expect(q("[data-plugin-market-add-dialog]")).toBeNull();
+        await deliver(LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-market-add-dialog]")).not.toBeNull());
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe(SHUFANG_URL);
+        expect(q("[data-plugin-market-add-link]")).not.toBeNull();
+    });
+
+    it("不合格的 focus（http、回环、本地路径）按没有处理：不切到市场，不开添加框", async () => {
+        for (const bad of ["nbook://market/add?url=http%3A%2F%2Fexample.com%2Fi.json", "nbook://market/add?url=https%3A%2F%2F127.0.0.1%2Fi.json", "nbook://market/add?url=%2Fetc%2Fpasswd", "market-add"]) {
+            const fake = markets([OFFICIAL_CLOSED]);
+            const {taken, wrapper} = await openWithLink(fake, bad);
+            expect(taken).toEqual([bad]);
+            expect(q("[data-plugin-market-page]")).toBeNull();
+            expect(q("[data-plugin-market-add-dialog]")).toBeNull();
+            wrapper.unmount();
+            mounted.splice(mounted.indexOf(wrapper), 1);
+        }
+    });
+
+    it("添加框开着且里面已有输入：丢弃新链接并通知，不覆盖用户写的字", async () => {
+        const fake = markets([OFFICIAL_CLOSED]);
+        const {deliver, busyNotices} = await openWithLink(fake, null, {later: true});
+        await openMarket();
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        await typeInto(inputIn("[data-plugin-market-add-input]"), "https://mine.example.org/index.json");
+        await deliver(LINK);
+        expect(busyNotices).toEqual([1]);
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe("https://mine.example.org/index.json");
+        expect(q("[data-plugin-market-add-link]")).toBeNull();
+    });
+
+    it("添加框开着但里面是空的：照常预填，不算忙", async () => {
+        const fake = markets([OFFICIAL_CLOSED]);
+        const {deliver, busyNotices} = await openWithLink(fake, null, {later: true});
+        await openMarket();
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        await deliver(LINK);
+        expect(busyNotices).toEqual([]);
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe(SHUFANG_URL);
+        expect(q("[data-plugin-market-add-link]")).not.toBeNull();
+        // 框是已经开着的：打开时的初始焦点管不到这一次，焦点要自己移到“取消”。
+        await vi.waitFor(() => expect(document.activeElement).toBe(q("[data-plugin-market-add-cancel]")));
+    });
+
+    it("正在添加或刷新市场时来的链接：丢弃并通知，不打开添加框", async () => {
+        const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
+        const {deliver, busyNotices} = await openWithLink(fake, null, {later: true});
+        await openMarket();
+        const release = fake.deferNext("refresh");
+        rowButton("shufang", "data-plugin-market-refresh").click();
+        await flushPromises();
+        await deliver(LINK);
+        expect(busyNotices).toEqual([1]);
+        expect(q("[data-plugin-market-add-dialog]")).toBeNull();
+        release();
+        await flushPromises();
+    });
+
+    it("“移除市场”确认框开着时来的链接：丢弃并通知，不在它上面再叠添加框", async () => {
+        const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
+        const {deliver, busyNotices} = await openWithLink(fake, null, {later: true});
+        await openMarket();
+        rowButton("shufang", "data-plugin-market-remove").click();
+        await flushPromises();
+        expect(q("[data-plugin-market-remove-dialog]")).not.toBeNull();
+        await deliver(LINK);
+        expect(busyNotices).toEqual([1]);
+        expect(q("[data-plugin-market-add-dialog]")).toBeNull();
+        // 取消移除之后链接照常可用。
+        q("[data-plugin-market-remove-dialog] [data-alert-cancel]")!.click();
+        await gone("[data-plugin-market-remove-dialog]");
+        // `focus` 不变的话页面不会再取：换一个地址。
+        await deliver("nbook://market/add?url=https%3A%2F%2Fexample.com%2Fother%2Findex.json");
+        expect(busyNotices).toEqual([1]);
+        await vi.waitFor(() => expect(inputIn("[data-plugin-market-add-input]").value).toBe("https://example.com/other/index.json"));
+    });
+
+    it("添加框里有字时整页读失败、市场页被卸掉，重试成功后新来的链接照常预填（框随页面一起没了，不留“忙”）", async () => {
+        const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
+        const reg = registry([BUILTIN]);
+        const {deliver, busyNotices} = await openWithLink(fake, null, {later: true, registry: reg});
+        await openMarket();
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        await typeInto(inputIn("[data-plugin-market-add-input]"), "https://mine.example.org/index.json");
+        // 刷新市场完成后页面重读列表，这一次读失败：整个分栏（含市场页与它的添加框）换成“重试”。
+        reg.failNextList();
+        rowButton("shufang", "data-plugin-market-refresh").click();
+        await flushPromises();
+        expect(q("[data-plugins-load-failure]")).not.toBeNull();
+        expect(q("[data-plugin-market-add-dialog]")).toBeNull();
+        q("[data-plugins-retry]")!.click();
+        await flushPromises();
+        expect(q("[data-plugins-load-failure]")).toBeNull();
+
+        await deliver(LINK);
+        expect(busyNotices).toEqual([]);
+        await vi.waitFor(() => expect(q("[data-plugin-market-add-dialog]")).not.toBeNull());
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe(SHUFANG_URL);
+    });
+
+    it("预填之后用户改了地址，“来自外部链接”仍在（说的是这个框由外部链接打开）；关框后再手动打开没有", async () => {
+        const fake = markets([OFFICIAL_CLOSED]);
+        await openWithLink(fake, LINK);
+        await vi.waitFor(() => expect(q("[data-plugin-market-add-link]")).not.toBeNull());
+        await typeInto(inputIn("[data-plugin-market-add-input]"), "https://mine.example.org/index.json");
+        expect(q("[data-plugin-market-add-link]")).not.toBeNull();
+        q("[data-plugin-market-add-cancel]")!.click();
+        await gone("[data-plugin-market-add-dialog]");
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe("");
+        expect(q("[data-plugin-market-add-link]")).toBeNull();
     });
 });

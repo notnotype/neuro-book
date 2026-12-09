@@ -29,6 +29,7 @@ import {createCloseQuery} from "./host/close-query";
 import {createCloseUi, installCloseKeyGuard} from "./host/close-ui";
 import {createConnection} from "./host/connection";
 import {createDesktopFrame} from "./host/desktop-frame";
+import {createLinkInbox} from "./host/desktop-links";
 import {provideAppHostText} from "./host/host-text";
 import {watchWindowAppearance} from "./host/window-appearance";
 import {createDesktopUpdates, createUpdateOutcomes} from "./host/desktop-updates";
@@ -88,6 +89,8 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
     });
     // 升级结果（telemetry.client 输出 12）：更新提示的处理在窗口之后才建，转发先建好，插件激活时就能订阅；诊断在窗口建好后才有出口。
     const updateOutcomes = createUpdateOutcomes((input) => browserWindow.record(input));
+    // 外部链接（browser-host 输出 11 的 onLink）：同样在窗口装配之前建好，插件入口激活前到的链接先存着。
+    const linkInbox = createLinkInbox({bridge, enabled: inDesktop, report: (input) => browserWindow.record(input)});
     const browserWindow = createBrowserWindow({
         connection,
         desktop: {available: inDesktop, reportSettings: (values) => {
@@ -102,7 +105,7 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
             return () => factsListeners.delete(listener);
         }, onUpdateOutcome: (listener) => updateOutcomes.subscribe(listener), openStateRoot: () => {
             if (inDesktop) bridge.send({type: "open-state-root"});
-        }},
+        }, onLink: (listener) => linkInbox.subscribe(listener)},
         page: window,
         console,
         navigation,

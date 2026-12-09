@@ -202,6 +202,12 @@ export interface WindowDesktop {
     onUpdateOutcome(listener: (outcome: UpdateOutcome) => void): () => void;
     /** 请壳用系统的文件管理器打开这次运行的状态根；壳打不开只记日志，没有回音。浏览器里什么都不做。 */
     openStateRoot(): void;
+    /**
+     * 收壳送来的外部链接（`nbook://…`，docs/specs/runtime/browser-host.md 输出 11）：交一次。没有订阅者时存着，最多一条，新到的替换旧的；
+     * 最早订阅且还在的那个监听拿走它，之后到的直接交给它。一条链接只触发一次动作，所以不分发给每个监听。返回取消订阅。
+     * 只有窗口在壳里时接收：浏览器里监听永远不被调，页面里别的脚本派发同名消息也不算。
+     */
+    onLink(listener: (link: string) => void): () => void;
 }
 
 export const windowDesktopKey: ServiceKey<WindowDesktop> = defineServiceKey<WindowDesktop>("nbook/window-desktop");

@@ -29,7 +29,7 @@ import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugi
 import {acquireRemote, failureOfThrown} from "nbook/plugin-platform/backend/sources/acquire";
 import type {Acquisition} from "nbook/plugin-platform/backend/sources/acquire";
 import type {SourceFailure} from "nbook/plugin-platform/backend/sources/failure";
-import {parseSourceSpec} from "nbook/plugin-platform/backend/sources/spec";
+import {parseSourceSpec} from "nbook/plugin-platform/shared/source-spec";
 import {createUpdateChecker, hasUpdate, openUpdateStore, prepareUpdate} from "nbook/plugin-platform/backend/sources/updates";
 import type {UpdateEntry, UpdateTarget} from "nbook/plugin-platform/backend/sources/updates";
 import {NO_INSTALLED_PLUGINS, previewInstalledPlugins} from "nbook/plugin-platform/backend/startup";

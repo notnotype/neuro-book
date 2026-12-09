@@ -83,8 +83,8 @@ const step = (line: string) => console.log(line);
 const TELEMETRY_OFF = {name: "NBOOK_TELEMETRY", value: "off"} as const;
 
 async function feedVersion(dir: string): Promise<string> {
-    const version = (JSON.parse(await readFile(join(dir, "stable-win-x64-update-v2.json"), "utf8")) as {version?: unknown}).version;
-    if (typeof version !== "string") throw new SmokeFailure(`${dir} 的 update-v2.json 里没有版本`);
+    const version = (JSON.parse(await readFile(join(dir, "stable-win-x64-update.json"), "utf8")) as {version?: unknown}).version;
+    if (typeof version !== "string") throw new SmokeFailure(`${dir} 的 update.json 里没有版本`);
     return version;
 }
 

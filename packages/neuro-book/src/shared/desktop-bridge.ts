@@ -18,6 +18,21 @@ export type CloseReason = "window" | "quit";
 /** 壳在页面里派发的事件名。 */
 export const DESKTOP_EVENT = "nbook-desktop";
 
+/**
+ * 外部链接（`nbook://…`，docs/specs/runtime/desktop-shell.md）：壳只做粗检，前缀对、不超长、没有控制字符就当作链接转交；认哪些路径与参数、
+ * 收哪些来源由页面一侧的插件管理严格解析（`plugins/shared/plugin-link.ts`）。系统交来的参数一律不可信。
+ */
+export const APP_LINK_SCHEME = "nbook:";
+export const APP_LINK_MAX = 2048;
+
+/** 控制字符与双向控制字符（U+202A–U+202E、U+2066–U+2069）：链接里出现就不收，后者能让显示的文字与实际内容不同。 */
+const LINK_FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
+
+/** 粗检：以 `nbook:` 开头（不区分大小写）、不超过上限、没有控制字符。壳收参数、页面收事件都先过它。 */
+export function isAppLinkCandidate(text: string): boolean {
+    return text.length <= APP_LINK_MAX && text.slice(0, APP_LINK_SCHEME.length).toLowerCase() === APP_LINK_SCHEME && !LINK_FORBIDDEN.test(text);
+}
+
 const Generation = Type.Integer({minimum: 0});
 
 /**
@@ -123,6 +138,8 @@ const ShellMessageSchema = Type.Union([
     Type.Object({type: Type.Literal("window-state"), maximized: Type.Boolean()}),
     /** 这次运行的安装事实；壳在这个窗口每次 `page-ready` 时发。 */
     Type.Object({type: Type.Literal("install-facts"), facts: InstallFactsSchema}),
+    /** 一条外部链接（`nbook://…`，`APP_LINK_SCHEME`）：壳已粗检；页面一侧收下前仍过 `isAppLinkCandidate`，认哪些链接由插件管理严格解析。 */
+    Type.Object({type: Type.Literal("link"), link: Type.String({maxLength: APP_LINK_MAX})}),
 ]);
 
 /**

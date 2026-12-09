@@ -18,6 +18,7 @@ import {BROWSER_BOOTSTRAP_PATH} from "../shared/browser-bootstrap";
 import {PRODUCT_VERSION} from "../shared/product";
 import {systemClock} from "./deadline";
 import {acquireDesktopLock, askRunningShell} from "./lock";
+import type {OpenWindowReply} from "./lock";
 import {DesktopShell, readUncleanStop} from "./shell";
 import type {ShellUpdates, StartupView} from "./shell";
 import type {TrayView, WorkCheck} from "./tray";
@@ -55,6 +56,7 @@ interface FakeShellOptions {
     readonly trayFails?: boolean;
     readonly runningWork?: (serverUrl: string) => Promise<WorkCheck>;
     readonly shortcuts?: {close(deadlineMs: number): Promise<void>};
+    readonly initialLink?: string | null;
 }
 
 function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
@@ -70,6 +72,8 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
     /** 交给适配层的托盘视图、置前的窗口、“有工作在跑”对话框的显示与关闭（`close`），按先后记。 */
     const trays: TrayView[] = [];
     const focused: WindowId[] = [];
+    /** 派发给页面的外部链接。 */
+    const links: Array<[WindowId, string]> = [];
     const quitWork: Array<WorkCheck | "close"> = [];
     /** 每次服务端意外退出对话框的 `background`。 */
     const exitedAsks: boolean[] = [];
@@ -95,6 +99,8 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
         closeNotResponding: () => undefined,
         sendHint: () => undefined,
         endHint: () => undefined,
+        focus: (id) => void focused.push(id),
+        sendLink: (id, link) => void links.push([id, link]),
     };
     shell = new DesktopShell({
         root: {ok: true, stateRoot, portable: options.source === "portable", source: options.source ?? "env"},
@@ -128,6 +134,7 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
         closeLastWindow: options.closeLastWindow,
         runningWork: options.runningWork,
         ...(options.shortcuts === undefined ? {} : {shortcuts: options.shortcuts}),
+        initialLink: options.initialLink,
     });
     /** 用户关一个窗口，页面接下并同意。 */
     const closeAndAllow = (id: WindowId) => {
@@ -140,7 +147,7 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
     };
     /** 开窗转交开的、托盘打开开的最近一个窗口。 */
     const newest = () => Math.max(...open);
-    return {shell, views, loaded, asks, open, events, facts, trays, focused, quitWork, exitedAsks, restartFailures, closeAndAllow, newest, exitCode: () => exitCode};
+    return {shell, views, loaded, asks, open, events, facts, trays, focused, links, quitWork, exitedAsks, restartFailures, closeAndAllow, newest, exitCode: () => exitCode};
 }
 
 /** 脚本入口在状态根上记下的各代（`testing/scripted-server.ts`）。 */
@@ -352,6 +359,109 @@ describe("桌面壳的流程", () => {
         await running;
         await waitUntil("壳退出", () => b.exitCode() !== null);
     }, 60_000);
+});
+
+describe("外部链接（desktop-shell.md 输出 38 到 40）", () => {
+    const LINK = "nbook://install?source=github%3Ao%2Fr";
+    const LATER = "nbook://market/add?url=https%3A%2F%2Fexample.com%2Findex.json";
+
+    it("锁在同版本的壳手里：后来者带着启动参数里的链接转交（open-link）后以 0 退出；先来的把它置前、派发给就绪的窗口，不另开窗口", async () => {
+        const root = nextRoot();
+        const a = fakeShell(root);
+        void a.shell.run();
+        await waitUntil("窗口加载了页面", () => a.loaded.length === 1, {timeoutMs: 60_000, intervalMs: 50});
+        a.shell.windows.pageReady(1);
+        const b = fakeShell(root, {initialLink: LINK});
+        await b.shell.run();
+        expect(b.exitCode()).toBe(0);
+        expect(a.links).toEqual([[1, LINK]]);
+        expect(a.focused).toContain(1);
+        expect(a.open.size).toBe(1);
+        expect(b.loaded).toEqual([]);
+        a.closeAndAllow(1);
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 60_000, intervalMs: 50});
+    }, 90_000);
+
+    it("对方在确认关闭、再在停止：每一轮都带着同一条链接去问；对方放锁后自己取到锁，链接挂起，页面就绪时派发", async () => {
+        const root = nextRoot();
+        const received: string[] = [];
+        const replies: OpenWindowReply[] = [{ok: false, code: "closing"}, {ok: false, code: "stopping"}];
+        const other = await acquireDesktopLock({stateRoot: root, report: () => undefined, onOpenWindow: () => ({ok: true}), onOpenLink: (link) => {
+            received.push(link);
+            return replies[received.length - 1] ?? {ok: false, code: "stopping"};
+        }});
+        if (!other.ok) throw new Error(other.reason);
+        const b = fakeShell(root, {initialLink: LINK});
+        const running = b.shell.run();
+        await waitUntil("两轮都问过", () => received.length >= 2, {timeoutMs: 30_000, intervalMs: 50});
+        expect(received.every((link) => link === LINK)).toBe(true);
+        expect(b.views.map((view) => view.kind)).toEqual(expect.arrayContaining(["waiting-close", "waiting-exit"]));
+        await other.claim.release();
+        await waitUntil("自己取到锁、窗口加载了页面", () => b.loaded.length === 1, {timeoutMs: 60_000, intervalMs: 50});
+        expect(b.links).toEqual([]);
+        b.shell.windows.pageReady(1);
+        expect(b.links).toEqual([[1, LINK]]);
+        b.closeAndAllow(1);
+        await running;
+        await waitUntil("壳退出", () => b.exitCode() !== null, {timeoutMs: 60_000, intervalMs: 50});
+    }, 90_000);
+
+    it("取到锁之后收到的链接（macOS 的 open-url）：取锁之前到的留到取到锁、就绪时派发；之后到的直接派发；不合格的不收；停止中记一条", async () => {
+        const root = nextRoot();
+        const a = fakeShell(root);
+        a.shell.openLink(LINK);
+        void a.shell.run();
+        await waitUntil("窗口加载了页面", () => a.loaded.length === 1, {timeoutMs: 60_000, intervalMs: 50});
+        expect(a.links).toEqual([]);
+        a.shell.windows.pageReady(1);
+        expect(a.links).toEqual([[1, LINK]]);
+        a.shell.openLink(LATER);
+        expect(a.links).toEqual([[1, LINK], [1, LATER]]);
+        a.shell.openLink("https://example.com");
+        a.shell.openLink("nbook://x\u202ey");
+        expect(a.links).toHaveLength(2);
+        expect(a.events.filter((event) => event === "desktop.link.rejected")).toHaveLength(2);
+        a.closeAndAllow(1);
+        a.shell.openLink(LINK);
+        expect(a.events).toContain("desktop.link.dropped");
+        expect(a.links).toHaveLength(2);
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 60_000, intervalMs: 50});
+    }, 90_000);
+
+    it("取锁之前到的链接被后来的覆盖：记一条 replaced（只记长度，不记链接）", () => {
+        const a = fakeShell(nextRoot(), {initialLink: LINK});
+        a.shell.openLink(LATER);
+        expect(a.facts).toEqual([`desktop.link.replaced dropped-length=${String(LINK.length)}`]);
+        a.shell.openLink(LINK);
+        expect(a.facts.at(-1)).toBe(`desktop.link.replaced dropped-length=${String(LATER.length)}`);
+        expect(a.facts.join("\n")).not.toContain("nbook://");
+    });
+
+    it("锁在不同版本的壳手里、带着链接：链接不会送出，记一条 dropped（只记原因与长度）", async () => {
+        const root = nextRoot();
+        const other = await acquireDesktopLock({stateRoot: root, version: "0.0.1", report: () => undefined, onOpenWindow: () => ({ok: true})});
+        if (!other.ok) throw new Error(other.reason);
+        const b = fakeShell(root, {initialLink: LINK});
+        const running = b.shell.run();
+        await waitUntil("版本不同的说明", () => b.views.some((view) => view.kind === "error" && view.reason === "version-mismatch-shell"));
+        expect(b.facts).toContain(`desktop.link.dropped reason=version-mismatch length=${String(LINK.length)}`);
+        b.shell.startupAction("exit");
+        await running;
+        await other.claim.release();
+    });
+
+    it("锁在同版本、却不认 open-link 的壳手里（没有应答）：链接丢掉，记一条 dropped", async () => {
+        const root = nextRoot();
+        const other = await acquireDesktopLock({stateRoot: root, report: () => undefined, onOpenWindow: () => ({ok: true})});
+        if (!other.ok) throw new Error(other.reason);
+        const b = fakeShell(root, {initialLink: LINK});
+        const running = b.shell.run();
+        await waitUntil("没有应答的说明", () => b.views.some((view) => view.kind === "error" && view.reason === "shell-unresponsive"));
+        expect(b.facts).toContain(`desktop.link.dropped reason=unresponsive length=${String(LINK.length)}`);
+        b.shell.startupAction("exit");
+        await running;
+        await other.claim.release();
+    });
 });
 
 describe("桌面壳的更新（desktop-update 输出 8 到 10）", () => {

@@ -1,8 +1,9 @@
 /**
  * 产品窗口的预加载脚本（docs/specs/runtime/desktop-shell.md 输出 10、12、13）：在页面脚本之前运行，经 Electrobun 的事件桥
  * `window.__electrobunSendToHost` 把三件事交给壳：页面标题、`window.open` 与带 `target` 的链接（新窗口请求）。别的什么都不
- * 暴露。Electrobun 2.0.6 在 Windows 上没有处理 WebView2 的新窗口请求，这里截住页面自己发起的两种；内嵌页面里的弹窗截不到
- * （Spec 的已知限制）。Ctrl、Meta 点击链接不在这里管：SDK 自己的预加载先在 window 的捕获阶段截下，发 `new-window-open`，
+ * 暴露。页面自己发起的两种新窗口请求在这里截住，不等 WebView2 弹窗：Electrobun 2.0.6 在 Windows 上没有处理 WebView2 的新窗口请求，
+ * 内嵌页面里的弹窗截不到；2.0.8 起它自己处理（`NewWindowRequested` 吞掉请求、发 `new-window-open`），内嵌页面里的弹窗也经壳的
+ * `new-window-open` 监听，这里先截住的两种不会再双开（要在 Windows 上确认）。Ctrl、Meta 点击链接不在这里管：SDK 自己的预加载先在 window 的捕获阶段截下，发 `new-window-open`，
  * 壳的主进程接它；不带 `target` 的外部链接是整页导航，由导航规则拦下、经 `will-navigate` 交系统浏览器。
  *
  * 运行时机是文档刚创建（WebView2 的 `AddScriptToExecuteOnDocumentCreated`），那时还没有 `document.documentElement`，

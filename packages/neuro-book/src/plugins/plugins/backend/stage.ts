@@ -20,7 +20,7 @@ import {acquireRemote, failureOfThrown} from "nbook/plugin-platform/backend/sour
 import type {AcquireOptions, Acquisition} from "nbook/plugin-platform/backend/sources/acquire";
 import type {SourceFailure} from "nbook/plugin-platform/backend/sources/failure";
 import {failure} from "nbook/plugin-platform/backend/sources/failure";
-import {parseSourceSpec} from "nbook/plugin-platform/backend/sources/spec";
+import {parseSourceSpec} from "nbook/plugin-platform/shared/source-spec";
 import {prepareUpdate} from "nbook/plugin-platform/backend/sources/updates";
 import type {UpdateTarget} from "nbook/plugin-platform/backend/sources/updates";
 import type {Origin} from "nbook/plugin-platform/shared/origin";
