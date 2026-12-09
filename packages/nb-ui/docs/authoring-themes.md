@@ -101,7 +101,8 @@ installTheme(myTheme);
 - 装饰：`--surface-raise` `--inset-shadow` `--elevation-raised/popover/dialog` `--focus-ring`
 - 动效：`--motion-fast` `--motion-base` `--motion-enter`，要小于 `--motion-layout`（470ms），`--motion-enter` 要大于 `--motion-move`（280ms）；曲线与这两档不随主题变，见 [设计语言](./design-language.md) 的“缓动”
 - **角色映射**：`--control-surface` `--button-surface` `--panel-surface` `--sidebar-surface`
-  `--toolbar-surface` `--overlay-surface` `--dialog-surface` `--dialog-surface-nested` `--overlay-blur` `--strip-surface` `--divider` 及对应的 `-outline`
+  `--toolbar-surface` `--overlay-surface` `--dialog-surface` `--dialog-surface-nested` `--overlay-blur` `--strip-surface` `--divider` 及对应的 `-outline`；
+  字段悬停时的边色 `--control-outline-hover`（缺省等于 `--control-outline`，悬停不改边）
 
 - **语法着色**：`--syntax-comment` `--syntax-keyword` `--syntax-string` `--syntax-number` `--syntax-type` `--syntax-tag`
   `--syntax-attribute` `--syntax-regexp` `--syntax-variable` `--syntax-punctuation`，宿主的源码编辑器按它们着色。缺省由配色变量推导，

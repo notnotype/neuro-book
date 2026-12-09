@@ -104,6 +104,7 @@ export const nbThemeDecorTokens = ["--surface-raise", "--inset-shadow", "--eleva
 export const nbThemeRoleTokens = [
     "--control-surface",
     "--control-outline",
+    "--control-outline-hover",
     "--button-surface",
     "--button-outline",
     "--panel-surface",

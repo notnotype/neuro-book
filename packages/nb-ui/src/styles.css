@@ -107,6 +107,11 @@
                 color var(--motion-base) var(--ease-layout);
 }
 
+/* 悬停时的边色由主题给（--control-outline-hover，缺省与常态相同）；聚焦、只读、禁用时不变。 */
+.nb-ui-control:hover:not(:focus, :focus-within, :disabled, [readonly], :has(input:disabled, input[readonly], textarea:disabled, textarea[readonly])) {
+    border-color: var(--control-outline-hover);
+}
+
 .nb-ui-control:focus,
 .nb-ui-control:focus-within,
 .nb-ui-control[data-state="open"] {
