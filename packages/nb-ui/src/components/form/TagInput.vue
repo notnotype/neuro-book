@@ -180,6 +180,16 @@ function onKeydownCapture(event: KeyboardEvent): void {
     }
 }
 
+/** 末尾输入上的监听：reka 的 `TagsInputInput` 不声明这些事件，经属性对象落到 input 上。 */
+const inputListeners = {
+    onInput,
+    onCompositionstart: () => {
+        composing.value = true;
+    },
+    onCompositionend: onCompositionEnd,
+    onBlur: closeMenu,
+};
+
 /** 末尾的箭头：按下不让输入失焦，开合整张候选列表。 */
 function onToggleMousedown(event: MouseEvent): void {
     event.preventDefault();
@@ -253,15 +263,11 @@ const splitAttrs = computed(() => {
         <TagsInputInput
             v-if="!props.readonly"
             ref="inputRef"
-            v-bind="{...comboboxAttrs, ...splitAttrs.aria, id: props.id || field?.inputId.value || undefined}"
+            v-bind="{...comboboxAttrs, ...splitAttrs.aria, ...inputListeners, id: props.id || field?.inputId.value || undefined}"
             :placeholder="items.length === 0 ? props.placeholder : ''"
             :aria-invalid="isInvalid || undefined"
             :aria-describedby="field?.ariaDescribedby.value"
             class="nb-ui-native-input min-w-[4em] flex-1 bg-transparent text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)]"
-            @input="onInput"
-            @compositionstart="composing = true"
-            @compositionend="onCompositionEnd"
-            @blur="closeMenu"
         />
         <!-- 不进 Tab 顺序：键盘用下键打开，同 `SearchSelect` 的箭头。 -->
         <span

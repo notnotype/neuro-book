@@ -126,6 +126,8 @@ export const formFixtures: LabFixture[] = [
             {id: "empty", label: "没有项：占位", input: {props: {placeholder: "地点"}, model: {modelValue: []}}},
             {id: "wrap", label: "项多换行", input: {props: {}, model: {modelValue: ["青石镇", "北山", "渡口", "客栈二楼", "井台", "林家老宅", "沈舟的船"]}}},
             {id: "bare", label: "无外框（卡片里原地编辑）", input: {props: {variant: "bare", size: "sm"}, model: {modelValue: ["林雪", "沈舟"]}}},
+            {id: "suggestions", label: "从已有人物里挑（候选）", input: {props: {suggestions: ["林雪", "沈舟", "沈母", "老周", "林家老三", "渡口的船夫"], placeholder: "参与者"}, model: {modelValue: ["林雪"]}}},
+            {id: "suggestions-sm", label: "候选，小号", input: {props: {size: "sm", suggestions: ["林雪", "沈舟", "沈母", "老周"]}, model: {modelValue: ["沈舟"]}}},
             {id: "readonly", label: "只读", input: {props: {readonly: true}, model: {modelValue: ["青石镇", "北山"]}}},
             {id: "disabled", label: "禁用", input: {props: {disabled: true}, model: {modelValue: ["青石镇", "北山"]}}},
         ],
