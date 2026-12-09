@@ -22,8 +22,12 @@ updated: 2026-12-09
 
 ## 当前状态
 
-2026-11-23 经 nbdev 新建，尚未开工。
+2026-12-09 开工（开发者：“进入编排模式，继续推进”）。Work 分支快进到 master `eb6a88ba4`。
+
+- **内核停止的收口已不用修**：w00043 t17 的 `535060f72`（2026-11-30）让停止等待者按自己的受理记录结算，收口批没写下时 `abort` 交回 `log-broken`，`kernel/run/control.test.ts`“输出 30、33：中止受理后收口批写失败”与 `buffer.test.ts`“句柄损坏”守着。剩下插件一侧：真实子代理驱动拿到 `log-broken` 时 `kill`、`killJob` 交回 `stop-failed`、清单交回未知，并进补断言的 A2。
+- **补断言**分两份并行，各派一个 Sonnet coder，在各自的 worktree 里只改测试、每条做变异：A1 清单插件（`.worktree/w00032-t44-tasks-tests`，分支 `w00032-t44/tasks-tests`），A2 Agent 插件（`.worktree/w00032-t44-agent-tests`，分支 `w00032-t44/agent-tests`）。说明与报告在本地 `.local/agent/works/w00032-agent-integration/tasks/t44-task-list-followups/reports/`。
+- Smoke 那句不补 e2e：范围开关由视图的组件测试守，打开成功已由 `agent-subagents.e2e.ts` 打开子会话覆盖，晋升时改措辞。
 
 ## 下一步
 
-先补中档断言、逐句去标记（核对仍派 Opus 逐句对断言）；内核那一项先写计划，按高风险后端走快速审查；偶发另起探针，查窗口会话宿主的 `publishSubtree` 与过程区收起时卡片的卸载。
+两份补断言交回后主会话审 diff、自跑、并回 Work 分支；派 Opus 逐句核对（按句子对断言），去掉有断言的标记、没断言的把标记挪到那一句；最后查验收 2 的偶发（窗口会话宿主的 `publishSubtree` 与过程区收起时卡片的卸载）。
