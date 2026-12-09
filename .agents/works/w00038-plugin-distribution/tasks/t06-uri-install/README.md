@@ -45,9 +45,9 @@ updated: 2026-12-09
   - Electrobun 2.0.8 相关的措辞。
 
   变更记录补了 t03、t04 漏写的条目与 t06 的条目（在分支上）。
+- 2026-12-09 第 2 片审查修正（3dba0512b）：取消后清来源、提示放预留位置且随框保留、git 与市场地址的主机限 ASCII 并预填 `URL` 规范形式、市场页卸载与移除确认框算忙；Spec 同步（master 5c1c04358）。合入前验证：清缓存后 typecheck 通过，`plugin-links`、`plugins`、`plugin-marketplace` 三个 e2e 共 17 条全过。分支可交 Windows 验证。
 - 2026-12-09 开发者定：Windows 验证由开发者自己照 [`evidences/windows-checklist.md`](evidences/windows-checklist.md) 做，结果记进 `evidences/windows-acceptance.txt`。
 
 ## 下一步
 
-1. 第 2 片审查修正交回后，跑合入前验证（含 `e2e/plugin-links.e2e.ts`、`plugins.e2e.ts`、`plugin-marketplace.e2e.ts`）。
-2. 等开发者的 Windows 验证结果；通过后合入 master，同时把 plugin-sources 证据里 `backend/sources/spec.ts` 的链接改成 `plugin-platform/shared/source-spec.ts`，再晋升 Spec。
+1. 等开发者的 Windows 验证结果；通过后合入 master，同时把 plugin-sources 证据里 `backend/sources/spec.ts` 的链接改成 `plugin-platform/shared/source-spec.ts`，再晋升 Spec。
