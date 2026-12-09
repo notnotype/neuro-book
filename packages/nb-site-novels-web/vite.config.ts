@@ -22,7 +22,9 @@ export default defineConfig(({command, isPreview}) => ({
             checks: {pluginTimings: false},
             treeshake: {
                 moduleSideEffects: [
+                    // 两个工作区包的出口都是汇总文件：标上无副作用，没用到的组件才不会跟着进访客的入口（`tests/build.test.ts`）。
                     {test: /\/nb-ui\/src\/.*\.(?:ts|vue)$/u, sideEffects: false},
+                    {test: /\/nb-site-shell\/src\/.*\.(?:ts|vue)$/u, sideEffects: false},
                 ],
             },
         },
