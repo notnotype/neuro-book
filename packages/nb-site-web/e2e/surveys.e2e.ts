@@ -535,3 +535,26 @@ for (const viewport of VIEWPORTS) {
         });
     });
 }
+
+// 1009：经典滚动条占掉 15 像素时，1024 宽的窗口里内容区就只剩这么宽。
+test("1024 宽的结果页（含滚动条占宽）：概览三格里的数与说明各占一行", async ({page}) => {
+    fake = await installFakeIdentity(page, {session: "admin"});
+    await page.setViewportSize(VIEWPORTS[1]);
+    await openResults(page, PUBLISHED_ID);
+    await expect(page.locator("[data-nb-site-transitioning]")).toHaveCount(0);
+    for (const width of [VIEWPORTS[1].width, VIEWPORTS[1].width - 15]) {
+        await page.setViewportSize({width, height: VIEWPORTS[1].height});
+        const overview = await page.locator("[data-survey-overview]").evaluate((element) => ({
+            overflow: element.scrollWidth - element.clientWidth,
+            wrapped: [...element.querySelectorAll(":scope > div > span")].flatMap((span) => {
+                const range = document.createRange();
+                range.selectNodeContents(span);
+                // 同一行里字号不同的两段（“23”与“/ 500 份”）顶边不一样高：按有没有整段落到另一段下面判折行。
+                const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
+                const folded = rects.some((rect) => rects.some((other) => rect.top >= other.bottom - 1));
+                return folded ? [span.textContent] : [];
+            }),
+        }));
+        expect(overview, `${width}`).toEqual({overflow: 0, wrapped: []});
+    }
+});
