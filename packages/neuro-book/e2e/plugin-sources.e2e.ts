@@ -161,8 +161,8 @@ async function openPlugin(page: Page, id: string = ID): Promise<Locator> {
     await expect(detail).toBeVisible();
     return detail;
 }
-/** 确认框（安装、升级共用，标题随关系变）。 */
-const confirmDialog = (page: Page, title = "安装插件"): Locator => page.getByRole("dialog", {name: title});
+/** 确认框（安装、升级、一键更新与全部更新停下时是同一个，标题随关系变）。 */
+const confirmDialog = (page: Page): Locator => page.locator("[data-plugin-confirm-dialog]");
 
 /**
  * 打开安装对话框、写来源、回车，等暂存：暂存期间（`data-plugin-staging`，提交按钮换成它）假 GitHub 扣着下载，所以这个状态稳定地
@@ -258,7 +258,7 @@ test("插件页输入 o/r 安装（验收 2）：暂存后确认框写明发布�
     expect(github.requests).toContain(`GET /${REPO}/releases/download/${releases.v110.tag}/${releases.v110.info.file}`);
     expect(github.requests).not.toContain(`GET /${REPO}/releases/download/${releases.v100.tag}/${releases.v100.info.file}`);
 
-    await dialog.getByRole("button", {name: "安装"}).click();
+    await dialog.locator("[data-plugin-install-confirm]").click();
     const pending = await openPlugin(page);
     await expect(pending.locator("[data-plugin-pending='install']")).toBeVisible();
     await expect(pending.locator("[data-plugin-origin='github']")).toBeVisible();
@@ -357,11 +357,13 @@ test("发布新版本后检查更新、单个更新（验收 7、输出 15 到 1
     expect(github.requests).toContain(`GET /${target.repo}/releases.atom`);
     await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "update");
     await expect(detail.locator("[data-plugin-update='1.1.0']")).toBeVisible();
+    // 只有一个可更新也出现“全部更新”。
+    await expect(page.locator("[data-plugins-update-all]")).toBeVisible();
 
     // 同一个仓库、同一种来源、没有本地改动、没有新增服务端代码：直接装，不弹确认框。
     await detail.locator("[data-plugin-update-run]").click();
     await expect(page.locator("[data-plugins-restart]")).toBeVisible();
-    await expect(confirmDialog(page, "升级插件")).toHaveCount(0);
+    await expect(confirmDialog(page)).toHaveCount(0);
     expect(await exists(join(root, "plugins", target.id, "1.1.0", "package.json"))).toBe(true);
     expect((await registry(root))[target.id]).toMatchObject({version: "1.0.0", pendingVersion: "1.1.0", pinned: false, origin: {kind: "github", repo: target.repo}});
 
@@ -396,7 +398,7 @@ test("全部更新，都不需要确认（验收 7、输出 18、19）：两个�
     await expect(page.locator("[data-plugins-restart]")).toBeVisible();
     await expect.poll(async () => (await registry(root))[first.id]?.pendingVersion).toBe("1.1.0");
     await expect.poll(async () => (await registry(root))[second.id]?.pendingVersion).toBe("1.1.0");
-    await expect(confirmDialog(page, "升级插件")).toHaveCount(0);
+    await expect(confirmDialog(page)).toHaveCount(0);
     await stop(page, server);
 });
 
@@ -415,25 +417,23 @@ test("全部更新遇到要确认的就停下（验收 7、输出 11、18、19�
     await page.locator("[data-plugins-update-all]").click();
 
     // 停在新增了服务端代码的那一个：确认框写明发布者、新增的提醒；它还没有装。
-    const dialog = confirmDialog(page, "升级插件");
+    const dialog = confirmDialog(page);
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("[data-plugin-confirm-publisher]")).toContainText("acme");
     await expect(dialog.locator("[data-plugin-confirm-added]")).toBeVisible();
     expect((await registry(root))[added.id]?.pendingVersion ?? null).toBeNull();
 
-    await dialog.getByRole("button", {name: "升级"}).click();
+    await dialog.locator("[data-plugin-install-confirm]").click();
     await expect(dialog).toHaveCount(0);
     // 确认之后继续：两个都待升级到 1.1.0（不需要确认的那个在它前面或后面装，都不再停）。
     await expect.poll(async () => (await registry(root))[added.id]?.pendingVersion).toBe("1.1.0");
     await expect.poll(async () => (await registry(root))[plain.id]?.pendingVersion).toBe("1.1.0");
     await expect(page.locator("[data-plugins-restart]")).toBeVisible();
-    await expect(confirmDialog(page, "升级插件")).toHaveCount(0);
+    await expect(confirmDialog(page)).toHaveCount(0);
     await stop(page, server);
 });
 
 test("固定与取消固定（验收 3、输出 19）：固定后检查不显示可更新、不查它的来源，详情写已固定；取消固定后检查又显示可更新", async ({page}) => {
-    // 取消固定后的第二次手动检查可能落在“两次手动检查至少间隔 1 分钟”之内（交回上次的结果），下面的重试最长等一个间隔。
-    test.setTimeout(180_000);
     const target = subject("pin-one");
     await publishSubject(target, "1.0.0");
     const root = await freshStateRoot();
@@ -458,10 +458,9 @@ test("固定与取消固定（验收 3、输出 19）：固定后检查不显示
     await chooseFromMore(page, detail, "unpin");
     await expect(detail.locator("[data-plugin-pinned]")).toHaveCount(0);
     await expect.poll(async () => (await registry(root))[target.id]?.pinned).toBe(false);
-    await expect(async () => {
-        await checkButton(page).click();
-        await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "update", {timeout: 3_000});
-    }).toPass({timeout: 90_000, intervals: [5_000]});
+    // 固定或取消固定之后的下一次手动检查不受“两次手动检查至少间隔 1 分钟”限制（输出 17），点一次就够。
+    await checkUpdates(page);
+    await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "update");
     await expect(detail.locator("[data-plugin-update='1.1.0']")).toBeVisible();
     expect(github.requests.filter((request) => request === atom).length).toBeGreaterThan(queried);
     await stop(page, server);

@@ -119,9 +119,9 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     await expect(builtin).toContainText("内置");
     await expect(builtin.locator("[data-plugin-toggle]")).toHaveCount(0);
     await submitInstallSource(page, SOURCE);
-    const dialog = page.getByRole("dialog", {name: "安装插件"});
+    const dialog = page.locator("[data-plugin-confirm-dialog]");
     await expect(dialog).toContainText("插件能访问你的全部作品和这台电脑");
-    await dialog.getByRole("button", {name: "安装"}).click();
+    await dialog.locator("[data-plugin-install-confirm]").click();
     await expect(dialog).toHaveCount(0);
     await expect(page.locator("[data-plugins-restart]")).toBeVisible();
     await expect((await openPlugin(page, "example.hello")).locator("[data-plugin-pending='install']")).toBeVisible();
@@ -188,7 +188,7 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
     await restart(page);
     await openSettings(page, "nbook.plugins.installed");
     await submitInstallSource(page, source);
-    await page.getByRole("dialog", {name: "安装插件"}).getByRole("button", {name: "安装"}).click();
+    await page.locator("[data-plugin-install-confirm]").click();
     await expect((await openPlugin(page, "example.broken")).locator("[data-plugin-pending='install']")).toBeVisible();
 
     await restart(page);
@@ -226,16 +226,16 @@ test("选择文件夹上传安装（输出 11、场景 18）：不带 node_modul
         await expect(page.locator("[data-plugin-install-dialog]")).toHaveCount(0);
     };
     await chooseFolder();
-    const dialog = page.getByRole("dialog", {name: "安装插件"});
+    const dialog = page.locator("[data-plugin-confirm-dialog]");
     await expect(dialog.locator("[data-plugin-confirm-origin]")).toContainText("dropped");
     expect(await leftovers()).toHaveLength(1);
-    await dialog.getByRole("button", {name: "取消"}).click();
+    await dialog.locator("[data-plugin-install-cancel]").click();
     await expect.poll(leftovers).toEqual([]);
 
     // 确认安装：服务端装好后自己删暂存目录；安装目录里有清单与子目录里的文件，没有 node_modules。
     await chooseFolder();
     await expect(dialog.locator("[data-plugin-confirm-origin]")).toContainText("dropped");
-    await dialog.getByRole("button", {name: "安装"}).click();
+    await dialog.locator("[data-plugin-install-confirm]").click();
     await expect((await openPlugin(page, "example.dropped")).locator("[data-plugin-pending='install']")).toBeVisible();
     await expect.poll(leftovers).toEqual([]);
     const installed = join(stateRoot, "plugins", "example.dropped", "1.0.0");

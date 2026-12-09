@@ -128,7 +128,7 @@ test("仓库外 create、build 的插件：安装、重启后视图显示设置�
     await installDialog.locator("[data-plugin-path] input, input[data-plugin-path]").first().fill(join(author, "dist"));
     await installDialog.locator("[data-plugin-install]").click();
     await expect(installDialog).toHaveCount(0);
-    await page.getByRole("dialog", {name: "安装插件"}).getByRole("button", {name: "安装"}).click();
+    await page.locator("[data-plugin-install-confirm]").click();
     await expect((await openPlugin(page)).locator("[data-plugin-pending='install']")).toBeVisible();
 
     await restart(page);
