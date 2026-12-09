@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t03-discovery-pages",
+    "artifactId": "review",
+    "ackId": "20261209T160653506Z-208253f2",
+    "answers": [
+        "20261209T160622163Z-3410dc8a"
+    ],
+    "through": "20261209T160622163Z-3410dc8a",
+    "included": [
+        ".agents/works/w00062-site-novels-redesign/tasks/t03-discovery-pages/README.md"
+    ],
+    "ackedAt": "2026-12-09T16:06:53.506Z"
+}
