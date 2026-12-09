@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00038-plugin-distribution",
+    "taskId": "t03-git-install",
+    "artifactId": "review",
+    "answerId": "20261209T015131763Z-0a68099e",
+    "artifactVersion": 2,
+    "contentHash": "9d81a3daab4d256359635ec5b4ccdc1ed684ad49481af1350148090e31c08da0",
+    "submittedAt": "2026-12-09T01:51:30.538Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r2-direction": true
+    },
+    "comments": {},
+    "note": "顺便改一下规则，以后评审版可以一直等，至少要大于 12 小时"
+}
