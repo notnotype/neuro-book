@@ -131,6 +131,7 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 ### 展示
 
 - [`Badge`](src/components/display/Badge.md)：状态徽章。
+- [`CornerBadge`](src/components/display/CornerBadge.md)：叠在按钮右上角、不占位的计数或圆点。
 - [`Kbd`](src/components/display/Kbd.md)：键帽。
 - [`Table`](src/components/display/Table.md)：数据表格。
 - [`DataTable`](src/components/display/DataTable.md)：带工具条与分页的数据表格，各种状态下工具条与页脚不动。

@@ -13,6 +13,7 @@ export {useTabsAdapt} from "./controls/useTabsAdapt";
 export {default as ToggleGroup} from "./controls/ToggleGroup.vue";
 export {default as Toolbar} from "./controls/Toolbar.vue";
 export {default as Badge} from "./display/Badge.vue";
+export {default as CornerBadge} from "./display/CornerBadge.vue";
 export {default as CodeBlock} from "./display/CodeBlock.vue";
 export {default as DiffView} from "./display/DiffView.vue";
 export {default as EmptyState} from "./display/EmptyState.vue";

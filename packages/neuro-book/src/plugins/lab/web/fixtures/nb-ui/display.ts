@@ -1,6 +1,6 @@
 /** nb-ui 展示类（`display/`）与导航类（`navigation/`）的场景。 */
 
-import type {Badge, Breadcrumb, CodeBlock, DiffView, EmptyState, Kbd, Pagination, Progress, Skeleton, Spinner, Table, Tree} from "@notnotype/nb-ui/components";
+import type {Badge, Breadcrumb, CodeBlock, CornerBadge, DiffView, EmptyState, Kbd, Pagination, Progress, Skeleton, Spinner, Table, Tree} from "@notnotype/nb-ui/components";
 import {h} from "vue";
 
 import {Button as NbButton} from "@notnotype/nb-ui/components";
@@ -84,6 +84,20 @@ export const displayFixtures: LabFixture[] = [
             {id: "count", label: "计数", input: {props: {tone: "danger", variant: "solid", size: "sm", count: 128}, slots: {default: false}}},
         ],
         subject: nbUiSubject("Badge"),
+    }),
+    defineSubjectFixture<typeof CornerBadge>({
+        component: "CornerBadge",
+        class: "p-4",
+        slotPresets: {
+            default: () => h(NbButton, {size: "sm", variant: "secondary", iconClass: "i-lucide-panel-right"}, () => "侧栏"),
+        },
+        scenes: [
+            {id: "count", label: "文字按钮角上一个计数", input: {props: {count: 1, tone: "danger"}, slots: {default: true}}},
+            {id: "none", label: "没有计数：与按钮一样大", input: {props: {count: null}, slots: {default: true}}},
+            {id: "overflow", label: "超过 99 写 99+", input: {props: {count: 128}, slots: {default: true}}},
+            {id: "dot", label: "圆点", input: {props: {dot: true}, slots: {default: true}}},
+        ],
+        subject: nbUiSubject("CornerBadge"),
     }),
     defineSubjectFixture<typeof EmptyState>({
         component: "EmptyState",
