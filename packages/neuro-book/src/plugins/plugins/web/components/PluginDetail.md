@@ -1,0 +1,42 @@
+---
+标签: [state:inject]
+别名: ["插件详情", "PluginDetail"]
+---
+
+# PluginDetail
+
+插件页（[`PluginsPage`](./PluginsPage.md)）的右栏详情：所选插件的名称、状态、操作与来源。不发请求，操作都经事件交给页面。
+
+## 布局
+
+- 标题行：图标、显示名、一枚主徽标（内置插件是“内置”）；下一行是 id、版本与其余状态（`status.secondary`）；右边是启用开关与“更多”菜单（固定在此版本或取消固定、卸载）。内置插件与卸载中的插件没有开关与菜单。
+- 说明：一段，可选中。
+- 节（没有内容的不画）：待生效、问题（没有登记的原因与每条问题，带个数）、更新（可更新的版本与“更新”、检查失败的原因与“重试”、只有不兼容的新版本时的说明）、来源（安装来源、代码仓库链接、发布者、固定状态；本地来源写不参与检查更新）、贡献（摘要一行）。链接只放行 http 与 https。
+
+## 交互
+
+- 开关发 `toggle(enabled)`；菜单项发 `pin(pinned)`、`uninstall`；“更新”发 `update`；失败行的“重试”发 `check-updates`。
+- 进行中（`busyKey`）：正在操作的控件保持可聚焦，别的停用；本地来源的“固定”菜单项停用。
+
+## 数据
+
+```ts
+type Props = {
+    item: PluginListEntry;
+    name: string;
+    description: string | null;
+    status: StatusView;
+    problems: ReadonlyArray<{group: "entries" | "contributions" | "catalogs"; text: string}>;
+    busyKey: string | null;
+    checking: boolean;
+    join: (parts: ReadonlyArray<string>) => string;
+    timeText: (at: number) => string;
+};
+// emits: toggle(enabled)、pin(pinned)、uninstall、update、check-updates
+```
+
+`data-*` 见 [`PluginsPage.md`](./PluginsPage.md) 的“数据”。菜单项没有自己的属性字段，`data-plugin-pin`、`data-plugin-unpin`、`data-plugin-uninstall` 落在 `#item` 插槽里的文字上。
+
+## 隐藏通道理由
+
+- `state:inject`：经 `usePluginsText()` 取本插件目录的文字。
