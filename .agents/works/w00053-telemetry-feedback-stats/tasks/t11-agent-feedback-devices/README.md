@@ -45,6 +45,8 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 ## 下一步
 
-1. 等评审板 v1 的答复；按答复与“直接修”改原型（或直接写进 Spec），把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
-2. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
-3. 实施计划（`implementation-planning`），应用、官方站两边分片。
+1. 先做第 2 轮选中的库改动：w00063 t24 到 t34（t24 窄窗口状态行与原因里的动作、t25 折叠卡片的过渡与图标可选、t26 `CodeBlock` 折行、t27 `DescriptionList`、t28 `ListRow`、t29 `Field` 隐藏标签、t30 页脚左侧按钮、t31 标题字重、t32 `Tabs` 贴边与计数、t33 `Textarea` bare 行高、t34 `Button` 读主题变量）；材质另在 w00064 t02。
+2. 库改完并进 `t11/drafts`，交 Gemini 按第 2 轮的决定（信笺、清样、错误在页脚、第 1 轮与第 2 轮的直接修）重画原型，出第 3 轮评审板。
+3. 定稿后把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
+4. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
+5. 实施计划（`implementation-planning`），应用、官方站两边分片。
