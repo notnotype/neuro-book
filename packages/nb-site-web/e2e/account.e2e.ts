@@ -14,7 +14,7 @@ import type {Page} from "@playwright/test";
 import {installFakeIdentity} from "./fake-api";
 import type {FakeIdentity} from "./fake-api";
 import {userMe, userMeWithoutEmail} from "./fixtures/identity";
-import {boxes} from "./geometry";
+import {box, boxes} from "./geometry";
 import type {Box} from "./geometry";
 
 const zhCN = JSON.parse(readFileSync(new URL("../src/locales/zh-CN.json", import.meta.url), "utf8")) as {
@@ -178,6 +178,29 @@ for (const viewport of VIEWPORTS) {
             expect.soft(gap, id).toBeGreaterThanOrEqual(-0.5);
             expect.soft(gap, id).toBeLessThanOrEqual(1.5);
         }
+    });
+}
+
+for (const viewport of [VIEWPORTS[1], VIEWPORTS[2]]) {
+    test(`${viewport.name} 宽：用户名很长时退出没成，那一句在顶上一条里看得见，夹在品牌与账号按钮之间`, async ({page}) => {
+        fake = await installFakeIdentity(page, {session: "user"});
+        const username = "abcdefghijklmnopqrstuvwxyz0123";
+        fake.me = {...userMeWithoutEmail, username, displayName: username};
+        await page.route(`**${IDENTITY_API_PREFIX}${IDENTITY_PATHS.logout}`, (route) => route.fulfill({status: 503, contentType: "application/json", body: JSON.stringify({error: {code: "unavailable"}})}));
+        await openAccount(page, viewport, "light", "sessions");
+        await page.locator("[data-site-shell-menu]").click();
+        await page.getByRole("menuitem", {name: "退出登录"}).click();
+
+        const text = page.locator("[data-site-shell] nav [data-site-form-status-text]");
+        await expect(text).toHaveText(zhCN.errors.identity.unavailable!);
+        const brand = await box(page, "[data-site-shell] [data-nb-site-brand]");
+        const status = await box(page, "[data-site-shell] nav [data-site-form-status-text]");
+        const menu = await box(page, "[data-site-shell-menu]");
+        // 两行放得下这一句里的大半：宽度在 80 像素以上。
+        expect(status.width).toBeGreaterThanOrEqual(80);
+        expect(status.x).toBeGreaterThanOrEqual(brand.x + brand.width);
+        expect(status.x + status.width).toBeLessThanOrEqual(menu.x);
+        expect(menu.x + menu.width).toBeLessThanOrEqual(viewport.width);
     });
 }
 

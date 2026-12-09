@@ -158,7 +158,7 @@ async function onMenu(id: string): Promise<void> {
             <AdminNav v-if="isAdmin" />
         </template>
         <template #foot>
-            <FormStatus class="site-shell__sign-out" :text="signOutStatus === undefined ? '' : port.t(signOutStatus.text)" :reason="signOutStatus?.reason" />
+            <FormStatus class="site-shell__sign-out" :class="{'site-shell__sign-out--failed': signOutStatus !== undefined}" :text="signOutStatus === undefined ? '' : port.t(signOutStatus.text)" :reason="signOutStatus?.reason" />
             <AvatarMenu
                 v-if="me !== undefined"
                 :name="me.username"
@@ -192,6 +192,11 @@ async function onMenu(id: string): Promise<void> {
     .site-shell__sign-out {
         flex: 1 1 0;
         min-width: 0;
+    }
+
+    /* 有这一句时给它留出两行放得下的宽度，让长用户名先省略：否则账号按钮占满整格，这一句一个字都看不见。 */
+    .site-shell__sign-out--failed {
+        min-width: 9em;
     }
 }
 </style>
