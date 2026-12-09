@@ -1,6 +1,7 @@
 ---
 标签: [state:local, state:inject, env:portal]
 别名: ["安装确认框", "PluginConfirmDialog"]
+验证入口: PluginsPage
 ---
 
 # PluginConfirmDialog

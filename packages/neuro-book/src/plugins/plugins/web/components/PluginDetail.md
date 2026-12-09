@@ -1,6 +1,7 @@
 ---
 标签: [state:inject]
 别名: ["插件详情", "PluginDetail"]
+验证入口: PluginsPage
 ---
 
 # PluginDetail

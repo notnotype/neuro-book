@@ -1,6 +1,7 @@
 ---
 标签: [state:inject, env:portal]
 别名: ["安装对话框", "PluginInstallDialog"]
+验证入口: PluginsPage
 ---
 
 # PluginInstallDialog

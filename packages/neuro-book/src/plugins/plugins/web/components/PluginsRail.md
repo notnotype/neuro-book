@@ -1,6 +1,7 @@
 ---
 标签: [state:local, state:inject]
 别名: ["插件页左栏", "PluginsRail"]
+验证入口: PluginsPage
 ---
 
 # PluginsRail

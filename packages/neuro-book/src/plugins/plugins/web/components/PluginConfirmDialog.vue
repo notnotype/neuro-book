@@ -83,7 +83,7 @@ function onUpdateOpen(value: boolean): void {
 </script>
 
 <template>
-    <!-- 模态：确认安装或升级完全受信任的第三方插件（可执行任意本机代码），要阻断页面、等提交的结果。 -->
+    <!-- 挡页面：确认，安装或升级完全受信任的第三方插件（可执行任意本机代码），要等提交的结果 -->
     <ModalDialog
         :open="open"
         size="md"

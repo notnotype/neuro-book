@@ -104,7 +104,7 @@ defineExpose({focusInput});
 </script>
 
 <template>
-    <!-- 模态：安装前要先取得来源或取消，成功后无缝交给确认框。 -->
+    <!-- 挡页面：阻断，安装前要先取得来源或取消，成功后无缝交给确认框 -->
     <ModalDialog
         :open="open"
         size="md"

@@ -1140,7 +1140,7 @@ onBeforeUnmount(() => {
             @closed="onConfirmClosed"
         />
 
-        <!-- 模态：卸载在重启后删除安装目录，到重启之前不能撤回，要在框内等结果。 -->
+        <!-- 挡页面：确认，卸载在重启后删除安装目录且到重启前不能撤回，要在框内等结果 -->
         <ModalDialog
             :open="uninstallOpen"
             size="sm"
