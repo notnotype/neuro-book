@@ -9,6 +9,7 @@ import {computed, ref, type Ref} from "vue";
 
 import type {AppContext} from "../app-context";
 import type {NovelsTextKey} from "../text";
+import {parseChapterOrdinal} from "./chapter-ordinal";
 
 type Translate = (key: NovelsTextKey, params?: Record<string, string | number>) => string;
 
@@ -26,8 +27,8 @@ export interface ChapterDataOptions {
 /** 标题以“第N章”开头时取出章序，用于章扉的“第 N 章”；其余章型显示章型名。 */
 function chapterOrdinal(chapter: PublicChapterResponse, t: Translate): string {
     if (chapter.kind !== "chapter") return t(`chapterKind.${chapter.kind}` as NovelsTextKey);
-    const match = chapter.title.match(/^第([一二三四五六七八九十百千万零〇\d]+)[章回节]/u);
-    return match === null ? "" : t("reader.ordinal", {n: match[1]!});
+    const ordinal = parseChapterOrdinal(chapter.title);
+    return ordinal === null ? "" : t("reader.ordinal", {n: ordinal});
 }
 
 export function useChapterData(options: ChapterDataOptions) {

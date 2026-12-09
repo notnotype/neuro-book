@@ -17,6 +17,7 @@ import {useAppContext} from "../app-context";
 import CommentThreadList from "../components/CommentThreadList.vue";
 import WorkCover from "../components/WorkCover.vue";
 import {consumePendingCommentDraft, readReadingPosition, savePendingCommentDraft} from "../host/storage";
+import {parseChapterOrdinal} from "../reader/chapter-ordinal";
 import {useNovelsText} from "../text";
 
 /** 不属于任何分卷的章节在目录里合成的一组，key 不会与后端的卷 id 冲突。 */
@@ -75,11 +76,10 @@ const resumeChapter = computed<TocChapterItem | null>(() => {
     return publishedChapters.value.find((c) => c.id === saved.chapterId) ?? null;
 });
 
-/** “第N章”只数正文章：序章、公告这类没有章序，主按钮退回不带序号的“继续阅读”。 */
-const resumeOrdinal = computed<number | null>(() => {
+/** 章序取自标题，与阅读器章扉同一个来源：序章、公告和标题不带章序的章，主按钮退回不带序号的“继续阅读”。 */
+const resumeOrdinal = computed<string | null>(() => {
     const chapter = resumeChapter.value;
-    if (chapter === null || chapter.kind !== "chapter") return null;
-    return publishedChapters.value.filter((c) => c.kind === "chapter").findIndex((c) => c.id === chapter.id) + 1;
+    return chapter === null || chapter.kind !== "chapter" ? null : parseChapterOrdinal(chapter.title);
 });
 
 const primaryReadLabel = computed(() => {
