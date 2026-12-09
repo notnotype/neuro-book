@@ -457,7 +457,8 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
                 // 显示名与说明取行上那个版本的清单（运行中的，或重启后要装上的）；读不了时不显示，原因另在 notLoaded 里。
                 const manifest = item.version === "" ? null : await installedManifest(join(root, id, item.version), options.profile.format);
                 const shown = manifest?.ok === true ? manifest.manifest : null;
-                return {...item, displayName: shown?.displayName ?? null, description: shown?.description ?? null, problems: problemsOf(id)};
+                const shownFields = shown === null ? {} : {publisher: shown.publisher, repository: shown.repository, contributes: summarizeContributions(shown)};
+                return {...item, displayName: shown?.displayName ?? null, description: shown?.description ?? null, ...shownFields, problems: problemsOf(id)};
             }));
             return {ok: true, value: {safeMode: options.startup.safeMode, plugins: [...builtin, ...thirdParty]}};
         },

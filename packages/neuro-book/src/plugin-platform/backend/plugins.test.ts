@@ -493,6 +493,18 @@ describe("来源与预览的新事实（plugin-sources 输出 11、13、14）", 
         expect(await entryOf(w)).toMatchObject({origin: archive, pinned: true});
     });
 
+    it("列表里第三方插件带发布者、仓库与贡献摘要（与预览同取法），内置插件没有这三项", async () => {
+        const w = await world();
+        const source = await w.source("hello", manifest("1.0.0", {displayName: "Hello", repository: "https://example.com/hello"}));
+        expect(await w.inventory.install(source)).toMatchObject({ok: true});
+        const listed = await w.inventory.list();
+        expect(itemOf(listed, "example.hello")).toMatchObject({publisher: "example", repository: "https://example.com/hello", contributes: {serverCode: false, browserCode: false, agentTools: 0}});
+        const builtin = itemOf(listed, "acme.settings");
+        expect(builtin).not.toHaveProperty("publisher");
+        expect(builtin).not.toHaveProperty("repository");
+        expect(builtin).not.toHaveProperty("contributes");
+    });
+
     it("升级预览：已装目标版本的来源、已装目录被改过、仓库地址变了、新增的服务端代码与 Agent 工具个数", async () => {
         const w = await world();
         const tools = (count: number) => Array.from({length: count}, (_, index) => ({capability: "agent.tools", id: `example.hello/tool-${String(index)}`, declaration: {}}));
