@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 2 轮：阅读器拆成可复用组件，手机沉浸式与控件体系</title>
+<title>第 3 轮：引用块与标注块重画</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -35,139 +35,48 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 2 轮：阅读器拆成可复用组件，手机沉浸式与控件体系</h1>
+<h1>第 3 轮：引用块与标注块重画</h1>
 
-<section data-nbdev-question="r2-mobile-immersive" data-nbdev-type="confirm" data-nbdev-label="手机阅读器的沉浸方式按这一版定">
-  <h2>手机阅读器按“默认只有正文、点中部唤出上下栏”这一版定下来？</h2>
-  <p class="rec"><strong>推荐同意：栏悬浮在正文上方、不推正文（唤出前后首行位置不变）；收起时滚动模式只在最底留 2px 进度线，分页模式右下一行“第 3 / 14 页”；一开始滚动就自动收栏；底栏五个入口：目录、进度、外观、Aa、听书。</strong></p>
-  <figure>
-    <img src="r2/m-chrome.webp" alt="390 宽三张手机图：左，连续滚动收栏只有正文；中，唤出后顶栏有返回、章名、评论，底栏五个入口；右，分页模式收栏，右下角第 1 / 14 页">
-    <figcaption>左：滚动，栏收起；中：栏唤出；右：分页，栏收起。顶栏高 52，底栏高 56，实测 390 宽没有横向溢出</figcaption>
-    <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-scroll&amp;vp=390x844&amp;cw=light">在 Lab 打开滚动</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-bars-open&amp;vp=390x844&amp;cw=light">栏唤出</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-paged&amp;vp=390x844&amp;cw=light">分页</a></p>
-  </figure>
-</section>
-
-<section data-nbdev-question="r2-mobile-sheets" data-nbdev-type="confirm" data-nbdev-label="手机的四个面板按这一版定">
-  <h2>设置、进度、目录、段评四个面板都从底部升起，这样定？</h2>
-  <p class="rec"><strong>推荐同意：四个面板同一种底部抽屉；设置能调阅读方式、字号、行距、段距、字体、主题、章扉版式、段评开关；进度面板可拖动，拖动后出“回到刚才的位置”，一点就回去；目录打开时自动滚到当前章并居中。</strong></p>
-  <figure>
-    <img src="r2/m-sheets.webp" alt="390 宽四张手机图，依次是阅读设置、阅读进度、目录、段评四个底部面板">
-    <figcaption>依次：设置、进度、目录、段评</figcaption>
-    <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-settings&amp;vp=390x844&amp;cw=light">设置</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-progress&amp;vp=390x844&amp;cw=light">进度</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-toc&amp;vp=390x844&amp;cw=light">目录</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-comments&amp;vp=390x844&amp;cw=light">段评</a></p>
-  </figure>
-</section>
-
-<section data-nbdev-question="r2-listen-slot" data-nbdev-type="single" data-nbdev-recommend="hide">
-  <h2>听书功能还没有时，底栏第五格要不要先放着？</h2>
-  <p class="rec"><strong>推荐 B 先不显示：一个点不了的灰按钮占了五分之一底栏，读者只会觉得没做完；底栏先是四格，每格更宽。听书的位置、上方迷你播放条的位置和样式都已画好，等有声音再加一格。</strong></p>
+<section data-nbdev-question="r3-quote-style" data-nbdev-type="single" data-nbdev-recommend="a">
+  <h2>引用块（<code>&gt;</code>）与标注块（<code>&gt; [!类型] 标题</code>）用哪个方向？</h2>
+  <p class="rec"><strong>推荐 A 素笺版刻：不用底色和整圈边框，引文靠左上的直角书钩与淡线，标注靠通栏的题眉线，四种语义用线形、符号和字重分开（note 细单线、tip 虚线、warning 双线、danger 粗细双线加朱红题眉），读长篇时最安静，手机上每行字数也不被占；B 夹页印签更像夹在书里的信笺和印章，扫读时更醒目，但多占内边距，同一章手机多出 1 页（14 页对 13 页），连续几个标注时像一摞卡片。</strong></p>
   <div class="cands">
-    <figure class="cand" data-nbdev-option="show" data-nbdev-label="A 灰显预留">
-      <h3>A 灰显预留（点不了）</h3>
-      <img class="crop" src="r2/listen-a.webp" alt="手机底栏五格，最右一格听书是灰色">
+    <figure class="cand" data-nbdev-option="a" data-nbdev-label="A 素笺版刻">
+      <h3>A 素笺版刻</h3>
+      <img src="r3/m-a-1.webp" alt="手机三张图：带署名的引文与书钩、嵌套引文、警告与危险标注，全部无底色，靠线条与题眉">
+      <img src="r3/m-a-2.webp" alt="手机三张图：含列表的引文、多段标注、多段引文，同样无底色">
+      <img src="r3/m-a-dark.webp" alt="深色纸面，引文与标注">
+      <img src="r3/d-a.webp" alt="1440 宽，危险、笔记、未知类型、带列表的标注，通栏题眉线">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-scroll&amp;vp=390x844&amp;cw=light">在 Lab 打开（手机）</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-scroll&amp;vp=1440x900&amp;cw=light">桌面</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-dark&amp;vp=390x844&amp;cw=dark">深色</a>，A、B 用场景下方控制栏的“引用 A / B”切换</p>
     </figure>
-    <figure class="cand" data-nbdev-option="hide" data-nbdev-label="B 先不显示">
-      <h3>B 先不显示（四格）</h3>
-      <img class="crop" src="r2/listen-b.webp" alt="手机底栏四格，目录、进度、外观、Aa 平分整行">
+    <figure class="cand" data-nbdev-option="b" data-nbdev-label="B 夹页印签">
+      <h3>B 夹页印签</h3>
+      <img src="r3/m-b-1.webp" alt="手机三张图：带署名的引文装在浅色纸笺里四角压角线、嵌套引文、警告与危险标注带印章式题签和双线边框">
+      <img src="r3/m-b-2.webp" alt="手机三张图：含列表的引文、多段标注、多段引文，同样装在纸笺里">
+      <img src="r3/m-b-dark.webp" alt="深色纸面，引文与标注">
+      <img src="r3/d-b.webp" alt="1440 宽，危险标注为红色双线框加朱泥印题签，其余为细框加小题签">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-scroll&amp;vp=390x844&amp;cw=light">在 Lab 打开（手机）</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-scroll&amp;vp=1440x900&amp;cw=light">桌面</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r3-quote-dark&amp;vp=390x844&amp;cw=dark">深色</a>，切到“引用 B”</p>
     </figure>
   </div>
-  <figure>
-    <img class="crop" src="r2/listen-demo.webp" alt="听书上线后的样子：底栏上方一条迷你播放条，写着正在朗读第 3 句，带上一句、暂停、下一句、展开、停止">
-    <figcaption>以后有声音时：底栏上方一条迷你播放条（上一句、暂停、下一句、展开、停止）</figcaption>
-    <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-listen&amp;vp=390x844&amp;cw=light">在 Lab 打开演示态</a></p>
-  </figure>
-</section>
-
-<section data-nbdev-question="r2-tap-zones" data-nbdev-type="single" data-nbdev-recommend="balanced">
-  <h2>手机分页阅读时，点屏幕哪里翻页、哪里唤出栏？</h2>
-  <p class="rec"><strong>推荐 A 三等分：左三分之一上一页，中间唤栏，右三分之一下一页；Apple Books、Kobo 和开源的 Readest 都是中部唤栏、两边翻页，比例没有任何一家公开，三等分是我们的起点，比例做成一个常量，真机上试了再调。滚动模式不分区，点空白处唤栏或收栏；有选中文字时点一下只取消选中；点到段评气泡、链接交给它们自己。</strong></p>
-  <div class="cands">
-    <figure class="cand" data-nbdev-option="balanced" data-nbdev-label="A 三等分">
-      <h3>A 三等分</h3>
-      <div class="zone"><span class="z-prev" style="width:33.3%">上一页</span><span class="z-mid" style="width:33.4%">唤栏</span><span class="z-next" style="width:33.3%">下一页</span></div>
-    </figure>
-    <figure class="cand" data-nbdev-option="wide-center" data-nbdev-label="B 宽中区">
-      <h3>B 宽中区（中间 50%）</h3>
-      <div class="zone"><span class="z-prev" style="width:25%">上一页</span><span class="z-mid" style="width:50%">唤栏</span><span class="z-next" style="width:25%">下一页</span></div>
-    </figure>
-    <figure class="cand" data-nbdev-option="one-hand" data-nbdev-label="C 单手偏右">
-      <h3>C 单手偏右（左 20% 也是下一页）</h3>
-      <div class="zone"><span class="z-next" style="width:20%">下一页</span><span class="z-mid" style="width:25%">唤栏</span><span class="z-next" style="width:55%">下一页</span></div>
-    </figure>
-  </div>
-  <table>
-    <tr><th>情形</th><th>结果</th></tr>
-    <tr><td>栏已唤出，点正文任意处</td><td>只收栏，不翻页</td></tr>
-    <tr><td>有选中文字，点正文空白</td><td>只取消选中</td></tr>
-    <tr><td>点段评气泡、链接、按钮</td><td>交给它们，不翻页不唤栏</td></tr>
-    <tr><td>分页时向左、向右横滑</td><td>下一页、上一页（位移、速度够才算，纵向滚动超高块不误翻）</td></tr>
-    <tr><td>桌面</td><td>点中部唤栏，边缘悬停出翻页箭头，键盘 ← → 空格翻页</td></tr>
-  </table>
-  <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-paged&amp;vp=390x844&amp;cw=light">在 Lab 打开分页并切换热区预设</a></p>
-</section>
-
-<section data-nbdev-question="r2-dialect" data-nbdev-type="confirm" data-nbdev-label="方言 Markdown 的画法按这一版定">
-  <h2>方言 Markdown 的各种块，按这样画？</h2>
-  <p class="rec"><strong>推荐同意：样本是服务端净化器真实输出的形状，覆盖标注（提示、警告）、双语对照（原文在上、译文在下）、居中题记、注音、高亮、上标脚注、彩色字、引用、列表、小标题、分隔线、作者的话；分页时整块移到下一页，不会从中间切开，超过一屏的块在页内滚动。</strong></p>
-  <figure>
-    <img src="r2/dialect-m1.webp" alt="两张手机图：左，连续滚动里的标注、双语对照、正文；右，分页里同样的块">
-    <figcaption>标注与双语对照：左滚动，右分页</figcaption>
-  </figure>
-  <figure>
-    <img src="r2/dialect-m2.webp" alt="三张手机图：警告标注与引用，列表与分隔线，脚注、作者的话、上下章与章评">
-    <figcaption>警告标注、列表、分隔线、脚注、作者的话</figcaption>
-  </figure>
-  <figure>
-    <img src="r2/d-dialect.webp" alt="1440 宽分页，高亮、上标脚注、链接、标注、双语对照在纸面里">
-    <figcaption>桌面分页里的高亮、脚注、链接、标注与双语</figcaption>
-    <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-dialect-scroll&amp;vp=390x844&amp;cw=light">在 Lab 打开滚动</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-dialect-paged&amp;vp=390x844&amp;cw=light">分页</a></p>
-  </figure>
-</section>
-
-<section data-nbdev-question="r2-reader-desktop" data-nbdev-type="confirm" data-nbdev-label="阅读器桌面形态按这一版定">
-  <h2>阅读器的桌面形态按这一版定下来？</h2>
-  <p class="rec"><strong>推荐同意：纸面 960，正文列 640 / 700 / 760 三档；顶部一条栏（返回、章名、目录、进度、评论、主题、Aa、听书位）；设置是顶栏下拉的浮层；段评抽屉 380 与正文并排，正文列宽不变、只向左平移；双页对开在容器够宽时才出现。</strong></p>
-  <figure><img src="r2/d-scroll.webp" alt="1440 宽连续滚动，顶栏一行，纸面居中，段落右侧有评论数"><figcaption>连续滚动</figcaption></figure>
-  <figure><img src="r2/d-paged.webp" alt="1440 宽单页分页，下面一行上一章、第 1 / 9 页、下一页"><figcaption>单页分页</figcaption></figure>
-  <figure><img src="r2/d-spread.webp" alt="1440 宽双页对开，左叶章扉，右叶接正文"><figcaption>双页对开</figcaption></figure>
-  <figure><img src="r2/d-settings.webp" alt="1440 宽，右上角设置浮层，含阅读方式、字号、行距、段距、正文列宽、字体、主题、章扉版式、显示段评、快捷键"><figcaption>设置浮层</figcaption></figure>
-  <figure>
-    <img src="r2/d-comments.webp" alt="1440 宽，右侧 380 宽段评抽屉与纸面并排，纸面向左平移">
-    <figcaption>段评抽屉并栏</figcaption>
-    <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-scroll&amp;vp=1440x900&amp;cw=light">在 Lab 打开滚动</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-paged&amp;vp=1440x900&amp;cw=light">分页</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-spread&amp;vp=1440x900&amp;cw=light">双页</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-settings&amp;vp=1440x900&amp;cw=light">设置</a> · <a class="lab" data-nbdev-skip href="http://127.0.0.1:4617/lab?c=NovelsReaderApp&amp;s=r2-comments&amp;vp=1440x900&amp;cw=light">段评并栏</a></p>
-  </figure>
 </section>
 
 <section>
   <h2>直接修，不用答</h2>
   <table>
     <tr><th>问题</th><th>怎么修</th></tr>
-    <tr><td>分页第 1 页页眉的卷名与章扉上方的“卷二 渡口残筐 · 三十八”重复</td><td>分页页眉只在第 2 页起显示章名</td></tr>
-    <tr><td>桌面快捷键原稿有 H、L、S、N、T 等单字母</td><td>首版只留 ← → 空格、PgUp、PgDn、Alt+←、Alt+→、Esc；单字母会和评论输入、中文输入法冲突</td></tr>
-    <tr><td>翻页动画用页码当 key，字体加载后重排会闪一帧空白</td><td>key 改成翻页序号；减弱动效时只淡入淡出</td></tr>
-    <tr><td>深色纸面上 sienna 彩色字对比度只有 2.57</td><td>实现时按浅、深纸面各映射一个色值</td></tr>
-    <tr><td>服务端净化器与样式表对不上：标注的属性名、双语的类名与先后（译文在 DOM 里排在原文前）、脚注没有可点链接、待办列表的勾选状态</td><td>实现时以净化器输出为准改样式表，双语让原文排在前面；脚注链接是净化器的缺口，记进计划</td></tr>
-    <tr><td>原型里 ReaderSource 只有一种来源（服务端渲染好的块）</td><td>保持判别联合；以后加 HTML、EPUB、MDX 要先把定位从“块序号加段落键”泛化成可序列化的位置，这一轮不做</td></tr>
+    <tr><td>标注的样式表匹配 <code>data-callout</code>，净化器输出 <code>data-kind</code>，类型大小写也没归一</td><td>实现时样式只认 <code>data-kind</code>，净化器统一输出小写</td></tr>
+    <tr><td>引文末尾“——署名”只是普通段落，纯样式认不出</td><td>净化器在产块时给署名段加标记；以破折号开头的普通对话尾段要在方言规范里写清判定边界</td></tr>
+    <tr><td>无标题标注靠 <code>:has()</code> 画眉线</td><td>净化器在无标题时加一个属性，免得旧浏览器没有眉线</td></tr>
+    <tr><td>“作者的话”画在阅读器纸面里，不在方言块组件里</td><td>实现时把它与引用、标注放进同一套书页按语样式一起检查</td></tr>
+    <tr><td>其余方言块（双语、居中题记、分隔线、列表、脚注、高亮）为与新样式协调的线形调整</td><td>随定稿方向一起实现，不另问</td></tr>
   </table>
 </section>
 
 <section>
-  <h2>库做不到的，主会话去改库</h2>
-  <table>
-    <tr><th>现象</th><th>处理</th></tr>
-    <tr><td>手机底栏与顶栏按钮要 44px 触控目标；IconButton 最大 38、Button lg 高 42</td><td>已开 Task：w00063 t20（触控档）</td></tr>
-    <tr><td>阅读进度线要 2px 发丝；Progress 最细 6px，原型要外面再包一层裁切</td><td>同 t20</td></tr>
-    <tr><td>设置里的快捷键标签：Kbd 强制等宽字体，原型只好改用 Badge</td><td>同 t20</td></tr>
-    <tr><td>段评抽屉要与正文并排推开：SidePanel 与 Drawer 都是盖在上面的</td><td>不改库：并排的侧栏规范上用 nb-layout 的 Splitter，实现时照它写</td></tr>
-  </table>
-</section>
-
-<section>
-  <h2>已定（第 1 轮与会话中）</h2>
+  <h2>已定（前两轮）</h2>
   <ol class="decided">
-    <li>详情页单列；继续阅读最显眼；目录默认只展开最新章；评论默认收起</li>
-    <li>桌面纸面 960；正文列 640 / 700 / 760；手机纸面铺满</li>
-    <li>手机用点中部唤栏的沉浸式；阅读器拆成可复用部件；正文支持带方言的 Markdown，以后再接 HTML、EPUB、MDX</li>
-    <li>加书架与续读位置先画稿，实现等 t06 的接口</li>
+    <li>手机沉浸方式、四个底部面板、三等分热区、桌面形态都已定稿；听书位先灰显预留</li>
+    <li>详情页单列；继续阅读最显眼</li>
   </ol>
 </section>
 </main>
