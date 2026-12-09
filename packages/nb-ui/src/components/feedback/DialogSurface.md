@@ -17,12 +17,14 @@
 - `flush` 时宿主把面板上的留白换成零（`dialog-frame.ts` 的 `dialogSurfaceStyle`），外框把留白挪到标题栏与页脚上（左右读 `--nb-dialog-pad-inline`，缺省 `--panel-p`），正文不再留给光环的那一圈。
 - 页脚按钮平分整行还是靠右，看外框量到的宽度（`ResizeObserver`），还没量到时看宿主给的 `widthPx`，都没有时看档位。
 - `confirmDisabled` 只禁用默认页脚的确认按钮。
+- 状态行：宽的框里常驻在按钮左边；窄的框（页脚按钮平分整行）里只在 `status` 非空时画，是按钮行上方整行宽的一块（网格行 0fr 到 1fr 的高度过渡，包在先于错误挂载的 `aria-live` 区域里，最多两行）。`statusAction` 给了名字就在错误旁画一颗强调色的 xs 文字按钮，点击发 `status-action`。
+- `footer-leading` 插槽在页脚最左（窄框里在错误行之后、按钮行最左），带 `fillsRow` 参数；只给这个插槽也画页脚。
 
 ## 合同
 
 单根 `<section>`：宿主与 reka `DialogContent as-child` 给的 class、style、`data-*`、ARIA 属性与 `@pointerdown`（窗口拖动）都落在它上面。下面这些属性与类名是测试与宿主样式在读的合同，不要改名：
 
-- `data-dialog-surface`、`data-dialog-window`（窗口时）、`data-dialog-drag`（标题栏，窗口时）、`data-dialog-body`、`data-dialog-status`、`data-dialog-status-error`；
+- `data-dialog-surface`、`data-dialog-window`（窗口时）、`data-dialog-drag`（标题栏，窗口时）、`data-dialog-body`、`data-dialog-status`、`data-dialog-status-error`、`data-dialog-status-action`；
 - `.nb-dialog`、`.nb-dialog__header`、`.nb-dialog__body`、`.nb-dialog__corner-close`、`.nb-ui-dialog-surface--window`、`.nb-ui-dialog-surface--nested`；
 - CSS 变量 `--nb-dialog-close-room`（没有标题栏时角上关闭按钮占的见方，宿主的正文按它让位）；宿主可写的 `--nb-dialog-pad-inline`（`flush` 时标题栏与页脚的左右留白）；
 - CSS 变量 `--nb-dialog-from-x`、`--nb-dialog-from-y`、`--nb-dialog-from-scale`、`--nb-dialog-enter-duration`、`--nb-dialog-enter-ease`、`--nb-dialog-leave-duration`：入场与关闭动画的起点，由宿主经 `style` 写进来（见下一节），没写就是原地缩放淡入。
@@ -35,7 +37,7 @@
 
 `defineExpose({panel})`：外框元素，宿主用它做初始焦点、窗口拖动与“遮罩下是不是最上层”的判断。
 
-插槽：`default`（正文）、`header`、`header-extra`、`status`、`footer`（参数 `{confirm, cancel, fillsRow}`）、`edges`。
+插槽：`default`（正文）、`header`、`header-extra`、`status`、`footer-leading`（参数 `{fillsRow}`）、`footer`（参数 `{confirm, cancel, fillsRow}`）、`edges`。
 
 ## 隐藏通道理由
 

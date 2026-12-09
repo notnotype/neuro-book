@@ -190,14 +190,54 @@ describe("ModalDialog（模态）", () => {
         expect(status.hasAttribute("data-dialog-status-error")).toBe(true);
         expect(status.getAttribute("aria-live")).toBe("polite");
 
-        await wrapper.setProps({size: "sm"});
+        // 窄的框：没有常驻的状态行，平时的中性状态也不画；错误非空时才在按钮行上方长出一行。
+        await wrapper.setProps({size: "sm", status: ""});
         expect(document.body.querySelector("[data-dialog-status]")).toBeNull();
+        await wrapper.setProps({status: "没有加入书架：路径无效"});
+        const narrow = query("[data-dialog-status]");
+        expect(narrow.textContent).toBe("没有加入书架：路径无效");
+        expect(narrow.hasAttribute("data-dialog-status-error")).toBe(true);
+        // 播报区先于错误挂载（读屏只念已有区域里的变化），错误行在按钮之前。
+        const live = narrow.closest("[aria-live]");
+        expect(live?.getAttribute("aria-live")).toBe("polite");
+        expect(query(".nb-ui-dialog-footer").firstElementChild).toBe(live);
 
         // 给了宽度就按宽度判断“窄不窄”，不看档位：缺省档给 1080 是宽的，md 档给 400 是窄的。
-        await wrapper.setProps({size: "default", width: 1080});
+        await wrapper.setProps({size: "default", width: 1080, status: ""});
         expect(document.body.querySelector("[data-dialog-status]")).not.toBeNull();
         await wrapper.setProps({size: "md", width: "400px"});
         expect(document.body.querySelector("[data-dialog-status]")).toBeNull();
+    });
+
+    it("状态行的动作按钮：宽窄两种框里都在错误旁，点击发 status-action；没有错误时不画", async () => {
+        const wrapper = track(mount(ModalDialog, {
+            props: {open: true, title: "反馈", size: "md", confirmLabel: "发送", statusAction: "查看正在发送"},
+            attachTo: document.body,
+        }));
+        await flushPromises();
+        expect(document.body.querySelector("[data-dialog-status-action]")).toBeNull();
+        for (const size of ["md", "sm"] as const) {
+            await wrapper.setProps({size, status: ""});
+            expect(document.body.querySelector("[data-dialog-status-action]")).toBeNull();
+            await wrapper.setProps({status: "正在发送的已满 20 条"});
+            const action = query<HTMLButtonElement>("[data-dialog-status-action]");
+            expect(action.textContent?.trim()).toBe("查看正在发送");
+            action.click();
+        }
+        expect(wrapper.emitted("status-action")).toHaveLength(2);
+    });
+
+    it("页脚左缘插槽：和按钮同一行，在状态行之前；只有这个插槽时也画页脚；自定义页脚也不丢", async () => {
+        track(mount(ModalDialog, {
+            props: {open: true, title: "向导", size: "md"},
+            slots: {"footer-leading": () => h("button", {"data-prev": ""}, "上一步")},
+            attachTo: document.body,
+        }));
+        await flushPromises();
+        const footer = query(".nb-ui-dialog-footer");
+        const leading = query("[data-prev]", footer);
+        const status = query("[data-dialog-status]", footer);
+        expect(leading.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it("confirmDisabled 只禁用确认按钮：取消照常可点；自定义页脚拿到按钮该不该填满一行", async () => {

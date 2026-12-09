@@ -74,8 +74,10 @@ interface FloatingWindowProps {
     showFooter?: boolean;
     /** 是否阻止关闭、确认与缩放；默认 false */
     busy?: boolean;
-    /** 页脚左侧状态行的错误原因；只在宽的窗口里有（判据见 ModalDialog 的“默认页脚”） */
+    /** 页脚状态行的错误原因；宽的窗口里在左侧，窄的窗口里在按钮行上方单独画一行（判据与行为见 ModalDialog 的“默认页脚”） */
     status?: string;
+    /** 错误原因旁的动作按钮的名字（例如“查看正在发送”）；status 为空时不画；默认不画 */
+    statusAction?: string;
     /** 只禁用默认页脚的确认按钮，关闭、取消与缩放照常；默认 false */
     confirmDisabled?: boolean;
     /** 面板不留白，正文贴满面板的宽（见 ModalDialog 的“布局”）；默认 false */
@@ -91,6 +93,8 @@ interface FloatingWindowProps {
 interface FloatingWindowEmits {
     (event: "update:open", value: boolean): void;
     (event: "confirm"): void;
+    /** 状态行里的动作按钮（statusAction）被点 */
+    (event: "status-action"): void;
     (event: "request-close", reason: FloatingWindowCloseReason): void;
     (event: "closed"): void;
     /** 缩放后提交的宽度（px） */
@@ -100,7 +104,7 @@ interface FloatingWindowEmits {
 }
 ```
 
-插槽与 `ModalDialog` 相同（`default`、`header`、`header-extra`、`status`、`footer`）。`expose`：`raise()`，把这个窗口提到同一层级带的最上（与点它一下相同）；`confirmDiscard(): Promise<boolean>`，换对象之前问一句（见“一个对象一个窗口”）。没有声明为 props 的 attrs 落在面板上。
+插槽与 `ModalDialog` 相同（`default`、`header`、`header-extra`、`status`、`footer-leading`、`footer`）。`expose`：`raise()`，把这个窗口提到同一层级带的最上（与点它一下相同）；`confirmDiscard(): Promise<boolean>`，换对象之前问一句（见“一个对象一个窗口”）。没有声明为 props 的 attrs 落在面板上。
 
 ## 不支持
 
