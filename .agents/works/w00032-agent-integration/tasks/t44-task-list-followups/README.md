@@ -24,10 +24,16 @@ updated: 2026-12-09
 
 2026-12-09 开工（开发者：“进入编排模式，继续推进”）。Work 分支快进到 master `eb6a88ba4`。
 
-- **内核停止的收口已不用修**：w00043 t17 的 `535060f72`（2026-11-30）让停止等待者按自己的受理记录结算，收口批没写下时 `abort` 交回 `log-broken`，`kernel/run/control.test.ts`“输出 30、33：中止受理后收口批写失败”与 `buffer.test.ts`“句柄损坏”守着。剩下插件一侧：真实子代理驱动拿到 `log-broken` 时 `kill`、`killJob` 交回 `stop-failed`、清单交回未知，并进补断言的 A2。
-- **补断言**分两份并行，各派一个 Sonnet coder，在各自的 worktree 里只改测试、每条做变异：A1 清单插件（`.worktree/w00032-t44-tasks-tests`，分支 `w00032-t44/tasks-tests`），A2 Agent 插件（`.worktree/w00032-t44-agent-tests`，分支 `w00032-t44/agent-tests`）。说明与报告在本地 `.local/agent/works/w00032-agent-integration/tasks/t44-task-list-followups/reports/`。
-- Smoke 那句不补 e2e：范围开关由视图的组件测试守，打开成功已由 `agent-subagents.e2e.ts` 打开子会话覆盖，晋升时改措辞。
+**内核停止的收口不用修了**：w00043 t17 的 `535060f72`（2026-11-30）让停止等待者按自己的受理记录结算，收口批没写下时 `abort` 交回 `log-broken`，`kernel/run/control.test.ts`“输出 30、33：中止受理后收口批写失败”与 `buffer.test.ts`“句柄损坏”守着。插件一侧并进补断言。
+
+**补断言与晋升（完成）**
+
+- 两份并行，各派一个 Sonnet coder，在各自的 worktree 里只改测试、每条新断言做变异：A1 清单插件 6 个提交，合并 `aadb7eb4f`（[`evidences/a1-tasks.txt`](evidences/a1-tasks.txt)）；A2 Agent 插件 9 个提交，合并 `579901c18`（[`evidences/a2-agent.txt`](evidences/a2-agent.txt)）。A2 的真实子代理停不下来用只读的 `blobs/` 目录造写入失败（内核真实交回 `log-broken`），主会话补了 root 与 Windows 下跳过。两份都没发现产品与 Spec 不一致。
+- Opus 逐句核对（[`evidences/promotion-check.txt`](evidences/promotion-check.txt)）：缺 6 条、措辞 6 处。主会话补了两条低档断言（状态栏条目只看自己的任务与提供方的后台在跑行、项目组按名字排与 id 序相反，`399dc09e3`，三处变异各有用例失败），措辞 6 处照改。
+- 去掉标记：`background-tasks.md` 全部（Smoke 末句改成实际覆盖：范围开关在仓库测试、打开成功见 `agent-subagents.e2e.ts`）；`jobs.md` 输出 4、18 的 planned 句、输出 20、`stop-failed`；`sessions.md` 输出 30（删掉不可达的“句柄打开时已在跑取打开时刻”）；`conversation.md` 输出 53 的“或远程 `ancestors` 的根带 `owner`”。注册表三行同改。
+- **仍标 planned**：`conversation.md` 输出 53 句末的“打开之后读快照的失败仍画在视图里；编辑区页面把有归属的会话转给它时等它的结果”——只有挂上真实的编辑区页面与消息视图才走得到，测试窗口的工作台布局不就绪，要 e2e 才能守。
+- 验证：`agent` 与 `tasks` 两个插件目录 950 过、12 跳过、0 失败；typecheck、`governance:check`、`docs:check` 通过。
 
 ## 下一步
 
-两份补断言交回后主会话审 diff、自跑、并回 Work 分支；派 Opus 逐句核对（按句子对断言），去掉有断言的标记、没断言的把标记挪到那一句；最后查验收 2 的偶发（窗口会话宿主的 `publishSubtree` 与过程区收起时卡片的卸载）。
+合入 master；再查验收 2 的偶发：先在当前 master 上同条件大样本复跑确认它还在（t42 时 2/15），在的话查窗口会话宿主收到最后一份树推送后卡片为什么没变。
