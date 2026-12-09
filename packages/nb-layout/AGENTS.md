@@ -27,7 +27,7 @@
 
 - 每个公开名字带恰好一个 `@experimental` 或 `@stable`（0.x 期间全部 `@experimental`，开发者 2026-11-23 定），写在这个声明自己的 JSDoc 里：紧贴声明、中间没有空行的那一块（文件头注释不算）；函数的每个重载签名都标，实现签名与类型成员不标；不在一个语句里声明几个公开名字。组件写在 `src/vue/index.ts` 那一行的行尾（`// @experimental`），打包时插进声明（`scripts/component-tags.ts`；插件 SDK 的打包读同一行）。
 - `@stable` 由本包定，条件写在 README 的“版本承诺”；插件 SDK 转出一个名字不改变它在这里的标注。
-- 改了 `src` 之后跑 `bun run api:check`：先构建，再与入库的 `api/*.api.txt` 比；公开面变了确认后 `bun run api:report` 更新报告，与改动同一个提交。`@stable` 名字（新旧任一侧）变了，`CHANGELOG.md` 的 `[Unreleased]` 要有一条写出这个名字。报告的读法见 `scripts/api-report.ts` 的模块头。
+- 改了 `src` 之后跑 `bun run api:check`：先构建，再与入库的 `api/*.api.txt` 比；公开面变了确认后 `bun run api:report` 更新报告，与改动同一个提交。`@stable` 名字（新旧任一侧）变了，`CHANGELOG.md` 的 `[Unreleased]` 要有一条写出这个名字。报告的读法见 `scripts/api-report.ts` 的模块头。插件 SDK 转出的 nb-layout 名字在应用里另有一份签名快照：公开面变了还要在 `packages/neuro-book` 下跑 `bun test src/sdk/sdk.test.ts`，判断兼容后 `bun scripts/nb-layout-surface.ts --write` 重写（w00026 t68 加了 `Splitter` 的事件，`api:check` 过了，这份快照漏改，master 上这条测试红了）。
 - 插件 SDK 转出的名字（及它们引到的名字）变了，应用的 `src/sdk/sdk.test.ts` 的快照会失败：判断是不是不兼容，不兼容就提 `PLUGIN_API_SINCE`，再照提示重写快照。
 
 ## 谁还用这里的 Splitter
