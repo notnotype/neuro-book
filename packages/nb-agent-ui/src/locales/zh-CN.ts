@@ -112,6 +112,9 @@ export default {
         previousBranch: "上一个分支",
         nextBranch: "下一个分支",
     },
+    inserted: {
+        onlyYou: "仅你可见",
+    },
     step: {
         thinking: "思考",
         steer: "补充说明",

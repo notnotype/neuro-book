@@ -3,7 +3,7 @@
  *
  * 规则以 Spec「分轮视图」为准，核心是按注意力分三层：
  * - 常显层：Agent 说出的 content、人机交互控件（渲染器 `presentation: "node"`）、
- *   信息条目（系统提醒、自定义消息）、分隔线、steer、错误。
+ *   信息条目（系统提醒）、分隔线、steer、错误。
  * - 思维链：思考、普通工具调用、系统提示词。两个常显条目之间的思维链合成一条，默认折叠。
  * - 汇总层：本轮改动的文件与用量，放在轮末。
  *
@@ -13,6 +13,9 @@
  *
  * 轮次从一条普通用户消息开始，到下一条普通用户消息之前结束；steer 不开启新轮次。
  * 最终回复是本轮最后一条正文非空、自身不调用工具、且其后再无工具调用的 assistant 消息。
+ *
+ * 插进来的消息（`source: "custom"` 的系统消息，docs/specs/ui/agent-conversation-view.md“分轮视图”）不属于任何一轮的过程：
+ * 切组时它自成一组，插在一轮中间时把那一轮在它的位置拆成两组（见 `splitIntoTurnGroups`）。每一组各自整理、各自收起、各自汇总。
  */
 import type {Text} from "@notnotype/nb-ui/text";
 
@@ -163,6 +166,17 @@ export type ConversationTurn = {
     outcomeStart: number;
     /** 可以整轮收起：轮次已结束且有过程。收起时只露出结果，过程收成一行摘要。 */
     foldable: boolean;
+    /**
+     * 这一组是一条插进来的消息（`source: "custom"`）：整组只有它，`blocks` 等都是空的，视图画成信息条目。它夹在两轮之间，
+     * 或把一轮在它的位置拆开的前后两组之间；`id` 就是这条消息的 id。运行中的最新一组是它时，`status` 随运行状态
+     * （消息之后模型还没开口，视图仍要有“正在回复”的位置）。
+     */
+    inserted: SystemMessageView | null;
+    /**
+     * 这一组接着前一组（被插进来的消息拆开的同一轮的后一组）：没有用户消息，却不是对话开头的开场组。视图在它上面重新出一次助手的
+     * 角色行；用时、操作次数与轮末汇总只算这一组自己。
+     */
+    continued: boolean;
 };
 
 /** 最终回复与成功的结果节点：一轮的答案。错误另算，它也是结果，但不当作“结果所在的消息”。 */
@@ -205,15 +219,26 @@ export type TurnEnvironment = {
 
 export type BuildTurnsInput = TurnEnvironment & {messages: readonly MessageView[]};
 
-/** 一轮在整段对话中的位置：最新一轮跟随运行状态，第一轮可能开头不完整。 */
-export type TurnPosition = {isLatest: boolean; isFirst: boolean};
+/**
+ * 一轮在整段对话中的位置：最新一组跟随运行状态，第一组可能开头不完整。
+ * `isLatestSpoken`：它后面的组都是插进来的消息（最新一组自己也算）。插进来的消息不开新的一轮，所以“最新一轮”的默认展开、
+ * 运行中的过程要看这个，不看 `isLatest`。
+ */
+export type TurnPosition = {isLatest: boolean; isLatestSpoken: boolean; isFirst: boolean};
 
 export function buildTurns(input: BuildTurnsInput): ConversationTurn[] {
     const groups = splitIntoTurnGroups(input.messages);
+    const latestSpoken = latestSpokenIndex(groups);
     return groups.map((group, index) => buildTurn(group, input, {
         isLatest: index === groups.length - 1,
+        isLatestSpoken: index >= latestSpoken,
         isFirst: index === 0,
     }));
+}
+
+/** 最后一个不是“插进来的消息”的组的序号；没有时为 -1。它之后只有插进来的组（`TurnPosition.isLatestSpoken`）。 */
+export function latestSpokenIndex(groups: readonly (readonly MessageView[])[]): number {
+    return groups.findLastIndex((group) => !isInserted(group[0]!));
 }
 
 /**
@@ -228,12 +253,23 @@ export function reuseTurnGroups(previous: readonly MessageView[][], next: Messag
     });
 }
 
-/** 按轮次边界切分；每组第一条要么是普通用户消息，要么是开场或开头不完整的内容。 */
+/** 插进来的消息：切组时自成一组（`buildTurn` 的 `inserted`）。 */
+function isInserted(message: MessageView): message is SystemMessageView {
+    return message.kind === "system" && message.source === "custom";
+}
+
+/**
+ * 按轮次边界切分；每组第一条要么是普通用户消息，要么是开场或开头不完整的内容，要么是插进来的消息，
+ * 要么是被它拆开的一轮的后一组（`buildTurn` 的 `continued`）。
+ *
+ * 插进来的消息各自成一组；它之后的非用户消息另起一组接着前面的轮次，所以连着几条插进来的消息之间不会有空组，
+ * 插在一轮开头（用户消息之后）或末尾时也不会多出内容为空的前一组或后一组。
+ */
 export function splitIntoTurnGroups(messages: readonly MessageView[]): MessageView[][] {
     const groups: MessageView[][] = [];
     for (const message of messages) {
         const current = groups.at(-1);
-        if ((message.kind === "user" && message.intent === "normal") || current === undefined) {
+        if ((message.kind === "user" && message.intent === "normal") || isInserted(message) || current === undefined || isInserted(current[0]!)) {
             groups.push([message]);
         } else {
             current.push(message);
@@ -247,12 +283,23 @@ export function splitIntoTurnGroups(messages: readonly MessageView[]): MessageVi
  * （分页不按轮次切，补上的可能是它的用户消息，也可能只是更早的过程），第一条消息因此变了。
  * 沿用组里第一条“上次是组首”的消息的 key，视图才能保持同一个组件，手动展开的状态与阅读位置都不丢。
  * `previous` 是上一次的结果，按每组第一条消息的 id 索引。
+ *
+ * 被插进来的消息拆开的后一组（续接组）不按组首沿用：它没有用户消息，组首是后一次模型回复的助手消息，流式时 id 是 `live-N`，
+ * 回复落盘后换成事件 id，组里没有一条消息出现在上一次的表里，按组首找会在落盘那一刻换 key、整组重挂，丢掉展开状态。
+ * 所以它的 key 取前一组（插进来的那一组，id 稳定）的 key 加 `:after`；一条插进来的消息后面至多一个续接组。
  */
 export function assignTurnKeys(groups: readonly (readonly MessageView[])[], previous: ReadonlyMap<string, string>): Map<string, string> {
     const keys = new Map<string, string>();
+    let before: readonly MessageView[] | undefined;
     for (const group of groups) {
-        const kept = group.find((message) => previous.has(message.id));
-        keys.set(group[0]!.id, kept === undefined ? group[0]!.id : previous.get(kept.id)!);
+        const head = group[0]!;
+        if (before !== undefined && isInserted(before[0]!) && !isInserted(head) && !(head.kind === "user" && head.intent === "normal")) {
+            keys.set(head.id, `${keys.get(before[0]!.id)!}:after`);
+        } else {
+            const kept = group.find((message) => previous.has(message.id));
+            keys.set(head.id, kept === undefined ? head.id : previous.get(kept.id)!);
+        }
+        before = group;
     }
     return keys;
 }
@@ -263,6 +310,7 @@ type TurnContext = TurnEnvironment & TurnPosition;
 export function buildTurn(group: readonly MessageView[], environment: TurnEnvironment, position: TurnPosition): ConversationTurn {
     const context: TurnContext = {...environment, ...position};
     const head = group[0]!;
+    if (isInserted(head)) return buildInserted(head, context);
     const user = head.kind === "user" && head.intent === "normal" ? head : null;
     const body = user === null ? group : group.slice(1);
     const finalReply = findFinalReply(body);
@@ -295,6 +343,36 @@ export function buildTurn(group: readonly MessageView[], environment: TurnEnviro
         changedFiles: collectChangedFiles(tools, context.registry),
         outcomeStart,
         foldable: finished && outcomeStart > 0,
+        inserted: null,
+        // 非开头的组只有被插进来的消息拆开的后一组没有用户消息。
+        continued: user === null && !context.isFirst,
+    };
+}
+
+/**
+ * 一条插进来的消息单独成的一组。状态照常按这一组是不是最新、运行在不在跑算：它是运行中最新的一组时，模型还没在它之后开口，
+ * 视图在它下面留出“正在回复”的位置；模型一开口，后面的内容是另一组（`continued`），这一组随即不再是最新、回到已结束。
+ */
+function buildInserted(message: SystemMessageView, context: TurnContext): ConversationTurn {
+    const status = resolveStatus([], context);
+    return {
+        id: message.id,
+        user: null,
+        truncatedStart: false,
+        leading: [],
+        blocks: [],
+        trailing: [],
+        processDividers: [],
+        finalReply: null,
+        outcomeMessage: null,
+        outcomeCallId: null,
+        status,
+        metrics: computeMetrics([message], [], new Set(), status, false, context.now, context.registry),
+        changedFiles: [],
+        outcomeStart: 0,
+        foldable: false,
+        inserted: message,
+        continued: false,
     };
 }
 
@@ -370,6 +448,7 @@ function buildBlocks(
                 if (message.source === "prompt") {
                     chain.push({kind: "prompt", id: message.id, message});
                 } else {
+                    // 经 `splitIntoTurnGroups` 切出的组里，插进来的消息（custom）只会是组首、由 `buildInserted` 接走，到不了这里。
                     flush();
                     blocks.push(isDividerSource(message)
                         ? {kind: "divider", id: message.id, message}
@@ -560,7 +639,10 @@ function makeToolGroup(items: ToolGroupItem[], tools: ToolStep[], registry: Agen
 
 function resolveStatus(body: readonly MessageView[], context: TurnContext): TurnStatus {
     // 只压缩的运行不属于任何一轮：上一轮不算运行中，也不转圈。
-    if (context.isLatest && context.run.kind !== "compact") {
+    // 最新一组随运行状态。最新一组之前、只隔着插进来的消息的那一组，自己还有在跑的工具调用时也随：扩展可以在 assistant 事件后、
+    // 工具结果前插入消息，这时工具还在执行，把这一组算成已结束会把它收起，正在执行的调用就看不见了。只看这一组自己的调用，
+    // 更早的组里残留的“运行中”不会被当成现在在跑。
+    if (context.run.kind !== "compact" && (context.isLatest || (context.isLatestSpoken && collectTools(body).some(isActive)))) {
         if (context.run.status === "running" || context.run.status === "stopping") {
             return "running";
         }
@@ -625,8 +707,11 @@ function computeMetrics(
     // 消息只有开始时间，结束于最后一条消息开始的时刻是近似值；运行中按宿主提供的 now 计算。
     // 系统条目不算：手动压缩的分隔线可以在回复完成很久之后才进这一轮的 group。
     const end = live ? now : (group.findLast((message) => message.kind !== "system") ?? group.at(-1)!).timestamp;
+    // 起点取第一条有真实时间的消息：流式中的助手消息时间戳是 0（落盘后才有），被插进来的消息拆开的后一组的组首就是它，
+    // 按 0 算会得到几千万分钟。一条都没有时不显示用时。
+    const start = group.find((message) => message.timestamp > 0)?.timestamp;
     return {
-        durationMs: truncatedStart ? null : Math.max(0, end - group[0]!.timestamp),
+        durationMs: truncatedStart || start === undefined ? null : Math.max(0, end - start),
         steps: tools.filter((tool) => !outcomeCalls.has(tool.call.id)).length,
         requests: group.filter((message) => message.kind === "assistant").length,
         failed: tools.filter(isFailed).length,
@@ -672,10 +757,11 @@ function mergeChange(previous: FileChangeView, next: FileChangeView): FileChange
 
 /**
  * 可收起轮次的默认展开状态（用户没有手动操作过时）：最新一轮出错或被停止时展开，方便看清停在哪；其余收起。
+ * “最新一轮”是 `TurnPosition.isLatestSpoken`：后面只跟着插进来的消息时仍算最新，否则用户正在看的出错现场会因为末尾来了一条消息而收起。
  * 运行中与等待回答的轮次不可收起，不经过这里。
  */
-export function defaultTurnExpanded(turn: ConversationTurn, isLatest: boolean, activeCalls?: ReadonlySet<string>): boolean {
-    return (isLatest && (turn.status === "error" || turn.status === "stopped")) || (activeCalls !== undefined && hasActiveCall(turn, activeCalls));
+export function defaultTurnExpanded(turn: ConversationTurn, isLatestSpoken: boolean, activeCalls?: ReadonlySet<string>): boolean {
+    return (isLatestSpoken && (turn.status === "error" || turn.status === "stopped")) || (activeCalls !== undefined && hasActiveCall(turn, activeCalls));
 }
 
 /**

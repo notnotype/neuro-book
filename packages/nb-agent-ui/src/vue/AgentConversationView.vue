@@ -17,7 +17,7 @@ import type {
 import {visibleEntries} from "../registry";
 import type {AgentViewRegistry, HeaderActionEntry} from "../registry";
 import type {StatusLineSetting} from "../status-line";
-import {assignTurnKeys, reuseTurnGroups, splitIntoTurnGroups} from "../conversation-turns";
+import {assignTurnKeys, latestSpokenIndex, reuseTurnGroups, splitIntoTurnGroups} from "../conversation-turns";
 import {localDayIndex} from "../format";
 import {dividersBefore} from "../stream-dividers";
 import {useStreamScroll} from "@notnotype/nb-ui/composables";
@@ -236,6 +236,9 @@ const turnGroups = computed(() => {
     previousTurnGroups = reuseTurnGroups(previousTurnGroups, splitIntoTurnGroups(props.ctx.messages));
     return previousTurnGroups;
 });
+
+/** 最后一个有人说话的组的序号：它之后只有插进来的消息，默认展开与运行中的过程仍按“最新一轮”算。 */
+const latestSpoken = computed(() => latestSpokenIndex(turnGroups.value));
 
 /**
  * 轮与轮之间的线（`ctx.dividers`，同名 Spec 的“分轮视图”）：按首条消息 id 索引。线上的日子按 `now` 的日序号写，宿主每秒换 `now`
@@ -565,6 +568,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                                     :services="props.services"
                                     :registry="props.registry"
                                     :latest="index === turnGroups.length - 1"
+                                    :latest-spoken="index >= latestSpoken"
                                     :first="index === 0"
                                     :process-disclosure="props.processDisclosure"
                                     @action="onAction"

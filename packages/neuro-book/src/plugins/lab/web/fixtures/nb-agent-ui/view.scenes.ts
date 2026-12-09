@@ -9,6 +9,11 @@ import {
     longConversationMessages,
     unverifiedReplyMessages,
     conversationContext,
+    insertedBetweenMessages,
+    insertedEnglishMessages,
+    insertedRunningMessages,
+    insertedRunningNow,
+    insertedSplitMessages,
     messageStateMessages,
     pagedConversationMessages,
     runningConversationMessages,
@@ -293,6 +298,26 @@ export const agentConversationViewScenes: Scene[] = [
             },
             model: {viewMode: "turns"},
         },
+    },
+    {
+        id: "inserted-between",
+        label: "插进来的消息：两轮之间（看得到的、仅你可见的长正文、正文为空的）",
+        input: {props: {ctx: conversationContext({messages: insertedBetweenMessages, branches: {}}), teleportTarget: false, locale: "zh-CN"}, model: {viewMode: "turns"}},
+    },
+    {
+        id: "inserted-split",
+        label: "插进来的消息：一轮中间拆开（前一组收起、后一组续接）",
+        input: {props: {ctx: conversationContext({messages: insertedSplitMessages, branches: {}}), teleportTarget: false, locale: "zh-CN"}, model: {viewMode: "turns"}},
+    },
+    {
+        id: "inserted-running",
+        label: "插进来的消息：运行中最新一项，下面是“正在回复”",
+        input: {props: {ctx: conversationContext({messages: insertedRunningMessages, branches: {}, run: {status: "running", phase: ""}, now: insertedRunningNow}), teleportTarget: false, locale: "zh-CN"}, model: {viewMode: "turns"}},
+    },
+    {
+        id: "inserted-english",
+        label: "插进来的消息：英文界面",
+        input: {props: {ctx: conversationContext({messages: insertedEnglishMessages, branches: {}}), teleportTarget: false, locale: "en-US"}, model: {viewMode: "turns"}},
     },
     {
         id: "running-live",

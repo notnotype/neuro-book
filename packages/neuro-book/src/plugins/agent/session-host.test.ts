@@ -877,8 +877,9 @@ describe("提醒（conversation.md 输出 51）", () => {
         await until("跑完", () => assistants(h.ctx().messages).at(-1)?.text === "排的那条处理了");
         await idle(h);
         expect(JSON.stringify(endpoint.requests.map((request) => request.messages))).not.toContain("内核重置了");
-        const reminder = h.ctx().messages.find((message) => message.kind === "system" && message.source === "reminder");
-        expect(reminder).toMatchObject({label: {key: "kernel.hostNotice", params: {name: "日程"}}, text: "空闲时的提醒"});
+        // 取走的提醒是插进来的消息（agent/conversation.md 输出 70），模型看得到。
+        const reminder = h.ctx().messages.find((message) => message.kind === "system" && message.source === "custom");
+        expect(reminder).toMatchObject({label: {key: "kernel.hostNotice", params: {name: "日程"}}, text: "空闲时的提醒", modelVisible: true});
     });
 
     test("门关着又没有运行时按留着画、宿主开的运行里不算留着；重开的窗口显示同样的开头；空着继续开一次运行把提醒送出去，消息流里是全文", async () => {
@@ -928,7 +929,7 @@ describe("提醒（conversation.md 输出 51）", () => {
         expect(h.ctx().composer.queued).toEqual([]);
         const sent = JSON.stringify(endpoint.requests.at(-1)!.messages);
         expect([sent.includes("第一条提醒"), sent.includes("内核重置了")]).toEqual([true, true]);
-        const reminders = h.ctx().messages.filter((message) => message.kind === "system" && message.source === "reminder");
+        const reminders = h.ctx().messages.filter((message) => message.kind === "system" && message.source === "custom");
         expect(reminders.map((message) => (message as {text: string}).text)).toEqual(expect.arrayContaining(["第一条提醒", text]));
     });
 

@@ -1,5 +1,6 @@
 import {
     conversationContext,
+    insertedEntrySamples,
     longConversationMessages,
     messageStateMessages,
     runningConversationMessages,
@@ -11,7 +12,7 @@ import {
 import type {UserMessageView} from "@notnotype/nb-agent-ui";
 import {createAgentViewRegistry} from "@notnotype/nb-agent-ui";
 import {builtinRolesContribution, builtinToolsContribution} from "@notnotype/nb-agent-ui/vue";
-import type {AgentChainSummary, AgentCommandDetail, AgentConversationTurn, AgentStreamDivider, AgentFileChanges, AgentFileContentDetail, AgentMarkdown, AgentMessageActions, AgentRawView, AgentTaskList, AgentTaskListNode, AgentToolDetail, AgentTurnBlock, AgentUserContent} from "@notnotype/nb-agent-ui/lab";
+import type {AgentChainSummary, AgentCommandDetail, AgentConversationTurn, AgentStreamDivider, AgentFileChanges, AgentFileContentDetail, AgentInsertedEntry, AgentMarkdown, AgentMessageActions, AgentRawView, AgentTaskList, AgentTaskListNode, AgentToolDetail, AgentTurnBlock, AgentUserContent} from "@notnotype/nb-agent-ui/lab";
 import {buildTurns, type ConversationTurn, type TurnBlock} from "@notnotype/nb-agent-ui/lab";
 import type {LabFixtureDefinition} from "../define";
 import {labDomainToolsContribution} from "./domain-tools";
@@ -202,4 +203,15 @@ export const agentDeliveryNoticeScenes: Array<{id: string; label: string}> = [
 export const agentRawViewScenes: LabFixtureDefinition<typeof AgentRawView>["scenes"] = [
     {id: "long-conversation", label: "多轮长对话", input: {props: {messages: longConversationMessages, ctx: conversationContext()}}},
     {id: "message-states", label: "附件与投递状态", input: {props: {messages: messageStateMessages, ctx: conversationContext({messages: messageStateMessages})}}},
+];
+
+export const agentInsertedEntryScenes: LabFixtureDefinition<typeof AgentInsertedEntry>["scenes"] = [
+    {id: "visible", label: "模型看得到：一行，点开看全文", input: {props: {message: insertedEntrySamples.visible}}},
+    {id: "hidden", label: "仅你可见（多行带表格）", input: {props: {message: insertedEntrySamples.hidden}}},
+    {id: "empty", label: "正文为空：不可点开", input: {props: {message: insertedEntrySamples.empty}}},
+    {id: "hidden-empty", label: "仅你可见、正文为空", input: {props: {message: insertedEntrySamples.hiddenEmpty}}},
+    {id: "long", label: "长正文：点开后一张较高的卡片", input: {props: {message: insertedEntrySamples.long}}},
+    {id: "long-label", label: "标签很长：窄处先收标签前的预览", input: {props: {message: insertedEntrySamples.longLabel}}},
+    {id: "english", label: "英文", input: {props: {message: insertedEntrySamples.english}}},
+    {id: "entering", label: "刚到的：挂载时淡入", input: {props: {message: insertedEntrySamples.visible, entering: true}}},
 ];
