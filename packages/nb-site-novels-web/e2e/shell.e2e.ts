@@ -232,8 +232,9 @@ test("工作台里退出登录：草稿存不下、在确认框里选留下，�
 });
 
 /** 按需加载的块下载不到：部署换了散列，或者断网。 */
-const failChunk = (page: Page, name: string): Promise<void> =>
-    page.route(new RegExp(`/assets/${name}-[^/]+\\.js$`, "u"), (route) => route.fulfill({status: 404}));
+const failChunk = async (page: Page, name: string): Promise<void> => {
+    await page.route(new RegExp(`/assets/${name}-[^/]+\\.js$`, "u"), (route) => route.fulfill({status: 404}));
+};
 
 test("要去的首页下载不到时，退出登录照样先存草稿再退出", async ({page, fake}) => {
     fake.session = "user";
