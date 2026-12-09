@@ -132,7 +132,7 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
                 <span class="nbr-touch-slot">
                     <Button
                         variant="ghost"
-                        size="md"
+                        size="lg"
                         icon-class="i-lucide-message-square"
                         :aria-expanded="commentsOpen"
                         :aria-label="t('chrome.comments')"
