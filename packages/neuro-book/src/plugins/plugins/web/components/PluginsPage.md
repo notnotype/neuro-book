@@ -7,7 +7,7 @@
 
 设置窗口里“插件”分区的页面（[`runtime/plugin-install.md`](../../../../../../../docs/specs/runtime/plugin-install.md) 与 [`runtime/plugin-sources.md`](../../../../../../../docs/specs/runtime/plugin-sources.md)）：`nbook.plugins` 贡献的 fill 布局页面（`web/plugin.ts` 的 `layout: "fill"`，页面自己占满内容区、右栏自己滚），只在“用户”标签下可用。左右两栏：左栏列出第三方与内置插件并放检查更新、全部更新与安装入口，右栏是所选插件的详情。安装来源有服务端上的文件夹、`.nbook.zip`、`owner/repo`、GitHub 地址、`git+https://…#v1`，也可以把文件夹或插件包拖进页面；先取得、再预览、确认后才安装。所有改动都在下一次启动 NeuroBook 后生效：右栏底部常驻说明，有待生效的变化时写出它，服务端有重启托管者时提示行里给“立即重启”。
 
-本组件只编排（请求、忙与失败的处理、选中与焦点），画法在并列的几个组件里：[`PluginsRail`](./PluginsRail.md)（左栏）、[`PluginDetail`](./PluginDetail.md)（右栏）、[`PluginInstallDialog`](./PluginInstallDialog.md)（安装对话框）、[`PluginConfirmDialog`](./PluginConfirmDialog.md)（确认框）。状态的判断与文字（主徽标的顺序、来源与贡献摘要的写法）在 `../plugin-status.ts`，左栏与右栏共用。
+本组件只编排（请求、忙与失败的处理、选中与焦点），画法在并列的几个组件里：[`PluginsRail`](./PluginsRail.md)（左栏）、[`PluginMarketPage`](./PluginMarketPage.md)（右栏的市场页）、[`PluginDetail`](./PluginDetail.md)（右栏）、[`PluginInstallDialog`](./PluginInstallDialog.md)（安装对话框）、[`PluginConfirmDialog`](./PluginConfirmDialog.md)（确认框）。状态的判断与文字（主徽标的顺序、来源与贡献摘要的写法）在 `../plugin-status.ts`，左栏与右栏共用；市场的请求与搜索状态在 `../market-state.ts`（`useMarkets`），页面持有它。
 
 ## 布局
 
@@ -22,7 +22,7 @@
 
 ## 状态与徽标
 
-一个插件同时命中几种状态时，左栏条目与右栏标题行只画一枚主徽标，其余写进右栏第二行。顺序是开发者定的：待生效、问题、可更新、已固定、检查失败、只有不兼容的新版本。左栏条目只在行尾画一格图标，文字写在 `title` 与读屏描述里；条目带 `data-plugin-status`（主状态的种类，没有则无该属性）。已禁用不是主徽标的候选，只写进第二行。
+一个插件同时命中几种状态时，左栏条目与右栏标题行只画一枚主徽标，其余写进右栏第二行。顺序是开发者定的：待生效、已封禁（目标版本被市场封禁，进“需处理”）、问题、可更新、已固定、检查失败、只有不兼容的新版本。左栏条目只在行尾画一格图标，文字写在 `title` 与读屏描述里；条目带 `data-plugin-status`（主状态的种类，没有则无该属性）。已禁用不是主徽标的候选，只写进第二行。
 
 ## 交互
 
@@ -36,6 +36,9 @@
   - 恰好一个 `.nbook.zip` 插件包或一个文件夹才收，别的在上传之前就说明；收集时就查文件数、总大小、单个文件大小与路径规则，任何深度的 `node_modules` 与 `.git` 不收。通过后一个请求上传（“正在上传 N%”，期间提交与“选择文件夹…”停用），成功后对上传的文件夹调 `inspect`，之后与别的来源同一个确认框，来源一行写“拖入的文件夹 名字（N 个文件，大小）”或“拖入的插件包 名字（N 个文件）”。
   - 上传、预览或确认框开着时再拖入：说明“正在处理上一个文件夹”，不理。上传失效（`path-rejected`）写“上传的文件夹已经失效，重新选择或拖入”。
   - 清理：取消预览、预览失败时页面请求删除上传；页面离开（卸载、`pagehide`）时用 `keepalive` 请求删除；发出安装请求之后页面不再删，由服务端在安装结束时删。
+- **市场**：左栏最上面的“市场”入口选中时右栏是市场页（`PluginMarketPage`，`selected` 取 `@market`）。页面挂载时读一次市场列表（`markets.list`）；打开市场页不联网刷新，只按本地缓存重新搜一次（市场只在每天的检查与手动刷新时联网）。刷新、移除、停用或启用官方市场之后页面重读插件列表（封禁可能变了）。写操作（添加、移除、停用、启用、刷新）与安装互斥：进行中市场页的写控件停用。
+- **从市场安装或更新**：结果里的“安装”“更新到”用来源写法 `<市场 key>:<插件 id>` 走与别的来源同一条 `stage`、`inspect`、确认框、`install` 的路径（`stageAndPreview`）；取得期间那一行的按钮转圈。确认后停在市场页，重新搜索，结果里的“已安装”随之变化，不跳去详情。
+- **被封禁的插件**：左栏状态写“已被 市场名 封禁：原因”，右栏详情见 `PluginDetail`；开关停用、卸载照常。市场名一律走 `market-state.ts` 的写法：官方写“官方市场”，第三方写索引自称的名字，没有名字写 key。
 - **检查更新**：点“检查更新”调 `checkUpdates`，进行中按钮写“正在检查…”、别的写控件停用；完成后更新“上次检查”（每次检查之后都更新，包括没有可检查的插件，例如全部固定时）、重读列表，提示行写结果（“检查完成，N 个可更新”或“检查完成，都是最新兼容版本”）。距上次手动检查不满一分钟时服务端不联网（`throttled`），但固定或取消固定之后的下一次不受这个间隔限制。检查失败写在各插件自己的结果里，右栏“更新”节显示失败原因与“重试”。
 - **更新单个插件**：右栏“更新”节的“更新”按钮调 `stageUpdate` 重新求最新兼容版本，再 `inspect`。没有任何提醒时直接 `install`，不弹确认框；有提醒时停在确认框，按钮写“升级”；服务端说已是最新时提示行写一句并重读列表。进行中左栏条目与按钮转圈。装完这个插件的检查结果随目标版本变化而作废（右栏不再有“更新”节）。
 - **全部更新**：按左栏顺序逐个更新；没有提醒的直接装，停在需要确认的插件处：右栏切到它，确认框页脚写进度（“已自动更新 N 个；升级后继续更新其余 M 个”），“升级”后接着做其余的，“取消”则停止、其余保持原版本（提示行写“已停止全部更新，其余 M 个保持原版本”，暂停那个暂存的上传删掉）。某个更新失败时也停下，原因写在失败说明区，其余不再更新。页面离开时进行中的取得与预览中止，刚暂存的上传删掉，不再安装。全部完成后提示行写“已完成全部更新（共 N 个）”。
@@ -56,12 +59,14 @@
 ```ts
 import type {WindowPlugins} from "nbook/shared/host";
 import type {DisplayLocale} from "nbook/shared/localized-text";
-import type {PluginsRegistry} from "../../shared/contracts";
+import type {PluginMarkets, PluginsRegistry} from "../../shared/contracts";
 import type {FolderUploadClient} from "../folder-upload";
 
 type Props = {
     /** `nbook.plugins/registry` 合同（v8）的方法（浏览器入口经 `context.remote.use` 取得的客户端）。必填。 */
     registry: PluginsRegistry;
+    /** `nbook.plugins/markets` 合同（v1）的方法；市场页的读写、搜索都经它。必填。 */
+    markets: PluginMarkets;
     /** 显示语言，只用来按语言连接列表（`Intl.ListFormat`）；文字经注入的翻译端口取，两者由宿主从同一个语言来源给。必填。 */
     locale: DisplayLocale;
     /** 本窗口的插件问题与变化通知（宿主能力 `window.plugins` 的那两项）；不给时只显示 `list` 带来的服务端问题。 */
@@ -78,10 +83,12 @@ type Props = {
 
 - 页面根：`data-plugins-page`、`data-plugins-state`（`loading`、`failed` 或 `ready`）、`data-plugin-drop`（拖入的覆盖层）；读取失败的说明 `data-plugins-load-failure`，其中的“重试”`data-plugins-retry`；安全模式说明 `data-plugins-safe-mode`；问题说明行 `data-plugins-snapshot`；失败说明区 `data-plugin-problem`（失败码，没有失败时没有这个属性；安装对话框开着时同一时刻只有对话框里那一处带它）；提示行 `data-plugins-restart`，其中的结果文字 `data-plugins-live-note`，“立即重启”`data-plugins-restart-now`（请求成功后另带 `data-plugins-restarting`），工作确认框里的列表 `data-plugins-restart-work`。
 - 窄页面顶部：`data-plugins-narrow-picker`、`data-plugin-picker`、`data-plugin-open-install-narrow`、`data-plugin-update-all-narrow`、`data-plugin-check-narrow`。
-- 左栏：`data-plugins-rail`；分组 `data-plugin-group`（`attention`、`third-party`、`builtin`）；第三方为空时的说明 `data-plugins-empty`；条目 `data-plugin-row`（id）、`aria-current="true"`（当前项）、`data-plugin-status`（主状态种类）；动作区 `data-plugins-update-all`、`data-plugins-check`、`data-plugins-checked-at`、`data-plugins-install-open`。
+- 左栏：`data-plugins-market-entry`（市场入口，选中时 `aria-current`）、`data-plugins-market-count`、`data-plugins-rail`；分组 `data-plugin-group`（`attention`、`third-party`、`builtin`）；第三方为空时的说明 `data-plugins-empty`；条目 `data-plugin-row`（id）、`aria-current="true"`（当前项）、`data-plugin-status`（主状态种类）；动作区 `data-plugins-update-all`、`data-plugins-check`、`data-plugins-checked-at`、`data-plugins-install-open`。
 - 右栏详情：`data-plugin-detail`（id）、`data-plugin-source`、`data-plugin-display-name`、`data-plugin-description`、`data-plugin-primary-badge`（种类）、`data-plugin-builtin-badge`、`data-plugin-secondary-status`、`data-plugin-toggle`、`data-plugin-more`（菜单项的文字上有 `data-plugin-pin`、`data-plugin-unpin`、`data-plugin-uninstall`）、`data-plugin-section`（节名）、`data-plugin-pending`（种类）、`data-plugin-not-loaded`（码）、`data-plugin-problems`（类别）与 `data-plugin-problem-line`、`data-plugin-update`（最新版本）、`data-plugin-update-run`、`data-plugin-update-error`（码）、`data-plugin-retry-check`、`data-plugin-incompatible`（版本）、`data-plugin-origin`（来源种类）、`data-plugin-repository`与`data-plugin-repository-link`、`data-plugin-publisher`、`data-plugin-pinned`（只在已固定时有）、`data-plugin-contributes`。
+- 右栏详情的封禁：`data-plugin-banned`（详情根，值是市场 key）、`data-plugin-ban-item`（市场 key）、`data-plugin-banned-uninstall`；`data-plugin-origin` 的值在来源是市场时为 `market`。
+- 市场页：见 [`PluginMarketPage.md`](./PluginMarketPage.md) 的“数据”。
 - 安装对话框：`data-plugin-install-dialog`、`data-plugin-path`、`data-plugin-install`（提交）、`data-plugin-staging`（取得中，替代提交）、`data-plugin-install-close`、`data-plugin-choose-folder`、`data-plugin-folder-input`、`data-plugin-staging-status`、`data-plugin-upload-progress`。
-- 确认框：`data-plugin-confirm-dialog`、取消 `data-plugin-install-cancel`、确认 `data-plugin-install-confirm`、`data-plugin-confirm-publisher`、`-version`、`-origin`（与 `-origin-kind`）、`-repository`、`-contributes`、提醒行 `-downgrade`、`-origin-changed`、`-modified`、`-repository-changed`、`-added`（`server` 或 `tools`）、`data-plugin-confirm-pause`（全部更新的进度）、`data-plugin-preview-source`、`data-plugin-confirm-hint`、`data-plugin-preview-blocked`、`data-plugin-preview-blocked-item`、`data-plugin-preview-unchecked`。
+- 确认框：`data-plugin-confirm-dialog`、取消 `data-plugin-install-cancel`、确认 `data-plugin-install-confirm`、`data-plugin-confirm-publisher`、`-version`、`-origin`（与 `-origin-kind`）、`-market`（`official` 或 `third-party`，只在从市场装时有）、`-market-publisher`、`-repository`、`-contributes`、提醒行 `-downgrade`、`-origin-changed`、`-modified`、`-repository-changed`、`-added`（`server` 或 `tools`）、`data-plugin-confirm-pause`（全部更新的进度）、`data-plugin-preview-source`、`data-plugin-confirm-hint`、`data-plugin-preview-blocked`、`data-plugin-preview-blocked-item`、`data-plugin-preview-unchecked`。
 - 卸载确认框：`data-plugin-uninstall-dialog`、`data-plugin-uninstall-cancel`、`data-plugin-uninstall-confirm`、失败原因 `data-plugin-uninstall-error`。重启确认框：`data-plugins-restart-dialog`。
 
 ## 状态

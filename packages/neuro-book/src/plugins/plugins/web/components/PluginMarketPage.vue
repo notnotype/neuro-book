@@ -451,7 +451,7 @@ function clearSearch(): void {
             </section>
         </template>
 
-        <!-- 挡页面：添加第三方市场要先看到安全警告，并在框内等服务端取索引、校验的结果；失败写在框里、框不关 -->
+        <!-- 挡页面：网页表单，添加第三方市场要先看到安全警告，并在框内等服务端取索引、校验的结果；失败写在框里、框不关 -->
         <ModalDialog
             :open="addOpen"
             size="md"
