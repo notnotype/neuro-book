@@ -1,0 +1,137 @@
+# w00032 t49 切片 2、3 实现审查报告
+
+范围：`7455c424d..HEAD`（worktree `.worktree/w00032-t49-ui`）。只读；实验文件在 `/tmp/t49-review-s23/`（用 node_modules 软链指到 worktree 的 node_modules 跑 `bun test`），仓库没有改动。
+下面的条目按核实顺序追加；末尾有按影响排好的总表。
+
+---
+
+## F1 【重要】续接组的视图 key 在“流式消息变成日志消息”那一刻变化，组被整个重挂
+
+- 类别：正确性 / 不变量（组 key 稳定）
+- 位置：`packages/nb-agent-ui/src/conversation-turns.ts:276`（`assignTurnKeys`）与 `conversation-turns.ts:255`（`splitIntoTurnGroups` 让续接组的组首是助手消息）；key 的使用在 `vue/AgentConversationView.vue:554`。
+- 现象：续接组没有用户消息，组首是后一次模型回复的助手消息。流式阶段这条消息的 id 是 `live-<request>`（`kernel-transcript.ts:916`），回复落盘后换成事件 id。`assignTurnKeys` 只按“上一次作为组首的消息 id”沿用 key，新旧组首 id 不同，组里也没有任何一条消息出现在上一次的 key 表里，于是 key 从 `live-1` 变成 `ev-a2`，`AgentConversationTurn` 整个卸载再挂载。
+- 为什么是问题：基线里组首总是用户消息（id 不变），只有对话开头的开场组有这个隐患。现在“插进来的消息 + 模型接着说话”是常态，每个续接组在第一次回复结束时必重挂一次：`manualExpanded`（用户手动展开或收起整组过程）、`useOpenSet` 里展开过的思考与工具卡片、`AgentChainBlock` 等子组件状态全部丢掉，流式中逐步展开的过程会在回复结束瞬间重新折叠或重排，滚动位置可能跳；角色行、入场动效重播。这正是 brief 重点 1 担心的“已展开的组被重挂、丢失展开状态”。
+- 如何核实：`/tmp/t49-review-s23/keys.test.ts`：
+  `m1=[u1,a1,x1(custom),live-1(streaming)]` -> `assignTurnKeys` 得 `{u1:u1, x1:x1, live-1:live-1}`；`m2=[u1,a1,x1,ev-a2]` 带上 `m1` 的结果，得 `{…, ev-a2:"ev-a2"}`，不是 `"live-1"`。`bun test keys.test.ts` 的期望 `k2.get("ev-a2") === "live-1"` 失败。切片 2 的测试里没有“流式 -> 落盘”的用例（`reuseTurnGroups` 那条只测了插入新消息）。
+- 建议改法：二选一。(a) `assignTurnKeys` 对续接组不以组首为准：把组与它前面那个插进来的消息绑定（key 取“前一个插进来的组的 key + `:cont`”，续接组是它之后的第一组，id 稳定）。(b) 让适配器把 `live-N` 变成日志消息时保持 id（根因在适配器，改动更大）。补一条用例：流式的续接组落盘前后 key 相同，且前一次的 key 表只含组首也能沿用。
+
+## F2 【重要】插进来的消息到在“工具调用已写入、结果未写入”之间时，前一组被当作已结束整个收起，正在执行的工具看不见
+
+- 类别：正确性 / 异常时序
+- 位置：`conversation-turns.ts:620`（`resolveStatus` 只有最新一组才随运行状态）、`conversation-turns.ts:297`（`finished` 影响 `buildBlocks`）、`vue/stream/AgentConversationTurn.vue:55`（`expanded` 依赖 `defaultTurnExpanded`）。
+- 现象：扩展在 `on: {assistant}` 里 `ctx.emit` 一条带 `display` 的事件，内核把它写在 `assistant` 事件之后、`toolStarted` 与工具结果之前（真实内核实测路径：`assistant, lab.shown/seen, toolStarted`）。此时前一组 `[用户消息, 带运行中工具调用的助手消息]` 因为不再是最新一组，状态算 `done`，`foldable: true`，默认收起（只剩一行摘要）；工具调用的状态仍是 `running`。运行中的最新一组是插进来的那一组（带转圈的空角色行）。
+- 为什么是问题：用户看到的是“一行已结束的摘要”加下面一个转圈，正在执行的工具（子代理、命令、等待审批的调用）藏在折叠里；`defaultTurnExpanded` 只认 `activeCalls`（后台调用），前台正在跑的工具不算。运行中逐步展开的合同（Spec“分轮视图”：运行中过程全部显示）被拆组破坏。同时 `finished` 为真使 `rejectedOutcome` 把运行中的结果工具当成“被退回”画成过程里的一行。s2 报告里“前一组以工具调用收尾，没有结果”只讨论了工具已结束的情况，没有覆盖工具还在执行的情况。
+- 如何核实：`/tmp/t49-review-s23/mid.test.ts`（真内核 + 适配器 + `buildTurns`，工具用门闩卡住）输出：`path=[…assistant, lab.shown/seen, toolStarted]`，消息 `assistant:done:running`、`system:custom`；两组：`{status:"done", foldable:true, expanded:false}` 与 `{status:"running", inserted}`。
+- 建议改法：拆组后的“已结束”判断要看这一组自己：组内还有状态为运行中的调用时，不算 `done`、不可收起（`foldable` 为假，或 `defaultTurnExpanded` 把含运行中调用的组当作展开）。至少在 `resolveStatus` 里对非最新组也检查“有运行中的调用且运行未结束”。补上述真内核用例。
+
+## F3 【建议】出错或被停止的一轮之后只要来一条插进来的消息，它就不再是“最新一轮”，默认展开被收回
+
+- 类别：不变量 / 既有约定被破坏
+- 位置：`conversation-turns.ts:734`（`defaultTurnExpanded(turn, isLatest, …)`），`isLatest` 来自组序号；`AgentConversationTurn.md` 写“最新一轮出错或被停止时默认展开”。
+- 现象：`[u1, a1(工具), a2(stopped)]` 单独时：`u1: stopped, foldable, expanded=true`；末尾多一条 `custom`（例如停止后跑一条斜杠命令、或后台回执）：`u1: stopped, expanded=false`，`x1: done`。已展开着看错误原因的那一轮，因为末尾来了一条消息，过程自动收起（`manualExpanded` 为 null 时）。
+- 为什么是问题：基线里只有用户开始下一轮才会让上一轮脱离“最新”，现在任何插进来的消息都会，而它们正是在用户查看出错现场时最容易到达的（斜杠命令的结果、后台回执）。收起后的摘要仍有警示色，所以后果是展开状态突然消失而不是信息丢失。
+- 如何核实：`/tmp/t49-review-s23/err.test.ts` 输出 `false [ "u1:stopped:fold=true:expanded=true" ]`，`true [ "u1:stopped:…expanded=false", "x1:done:… ]`。
+- 建议改法：`isLatest` 对 `defaultTurnExpanded` 的含义改成“它之后没有普通用户消息起头的新一轮”（把末尾的插进来的组与续接组当作同一轮的延伸），或者最少在 Spec 里写明这是预期。
+
+## F4 【重要】流式中的续接组，轮末汇总里的“用时”按时间戳 0 算，显示成天文数字
+
+- 类别：正确性
+- 位置：`conversation-turns.ts:684-686`（`computeMetrics` 的 `durationMs = end - group[0].timestamp`）；组首消息的时间戳来自 `kernel-transcript.ts:917`（流式消息 `timestamp: 0`）；显示在 `vue/stream/AgentConversationTurn.vue:63` 一带的 `usage`（`showDuration: hasAssistantSide`）。
+- 现象：续接组的组首是助手消息；它还在流式时是 `live-N`，`timestamp` 为 0。运行中 `end` 取宿主的 `now`，用时就是 `now - 0`。基线里组首是用户消息，总有真实时间；只有对话开头的开场组可能遇到，且很短暂。
+- 为什么是问题：每个被插进来的消息拆开、模型接着说话的运行，在第一条回复落盘之前（流式阶段，可能几十秒），续接组的轮末汇总会显示一个几千万分钟的用时。`footer` 在 `usage.parts.length > 0` 时出现，所以这个数字在界面上看得见。Lab 的“一轮中间”场景用的消息全是已落盘的，看不到。
+- 如何核实：`/tmp/t49-review-s23/dur.test.ts`：消息 `[u1, a1, x1, live-2(timestamp 0, streaming)]`，`run=running`，`now=1.79e12`，`describeUsage(...).parts` 的计时是 `"29833333:20"`（`durationMs=1790000000000`）。
+- 建议改法：`computeMetrics` 取组里第一条时间戳大于 0 的消息作起点，没有时 `durationMs` 为 null（与 `truncatedStart` 同样不显示）；补一条“流式续接组用时合理”的用例，用真适配器（带 live 帧）而不是手写消息。
+
+## F5 【建议】续接组只要存在就画助手角色行，哪怕它里面没有任何可画的内容
+
+- 类别：正确性 / 边界
+- 位置：`vue/stream/AgentConversationTurn.vue:75`（`hasAssistantSide` 加 `|| turn.continued`）。
+- 现象：`buildTurn` 的结果里续接组可以是：只有一条压缩分隔线（分隔线全被拣进 `leading`，`blocks` 为空）、只有一条提醒（整组收起成一行摘要）、只有一条 steer、只有一条空回复。这几种都画出“ASSISTANT”角色行，下面没有内容（分隔线则画在角色行上面）。`AgentConversationView.dom.test.ts` 的“续接组……即使它自己没有可画的内容”把空回复这种情况写成了预期，没有覆盖分隔线与提醒。
+- 为什么是问题：“后一组重出角色行”的用意是让后一段回复有说话者；一个没有任何回复的角色行只是噪声，还在斜杠命令（compact 一类）之后出现。基线的同类情形（开场组只有分隔线）是不画的。影响面小，所以只是建议。
+- 如何核实：`/tmp/t49-review-s23/shapes.test.ts`：`[u1,a1,x1,compaction]` 的第三组 `cont:true, blocks:[], leading:["divider"]`；`[u1,a1,x1,reminder]` 的第三组 `blocks:["notice"], fold:true`。`hasAssistantSide` 为真是 `continued` 直接给的。
+- 建议改法：`hasAssistantSide = blocks.length > 0 || status !== "done" || (continued && 有回复内容：finalReply 或 outcome 非空)`；或者把“只有分隔线与提醒”的续接组并回上一个插进来的组下面不单独成组。
+
+## F6 【建议】入场淡入的判据对“时间戳在未来”不设下界；两个 `const` 不是响应式
+
+- 类别：边界 / 代码质量
+- 位置：`vue/stream/AgentConversationTurn.vue:66`（`props.ctx.now - timestamp <= 5_000`）；`vue/stream/AgentInsertedEntry.vue:32`（`const modelHidden = props.message.modelVisible === false`）。
+- 现象 1：`now - timestamp` 为负（日志时间戳比宿主时钟快，例如服务端与浏览器不同机、时钟差几分钟）时判据为真，打开历史会话时所有插进来的消息都带 `data-entering`，各播一次淡入。brief 担心的是“重连、切换会话”，这两种情况本身都没问题（切会话时 key 含会话 id，整组重挂但消息老，不播；重连不重挂）；只有时钟漂移会让历史也淡入。后果只是一次淡入，不影响内容。
+- 现象 2：`modelHidden` 与 `insertedEntering` 在 setup 时算一次。当前的 key（消息 id）保证同一个组件只对应同一条消息，所以现在不出错；但 `AgentInsertedEntry` 是单独导出给 Lab 的组件，调用方换 `message` 属性时标签会换、“仅你可见”不会跟着换。其它处（`props.message.text` 等）都是响应式读的，同一个文件里两种写法并存。
+- 建议改法：`age >= -1_000 && age <= 5_000`（或 `Math.abs`）；`modelHidden` 改成 `computed`。
+
+## F7 【建议】可达性：命令结果这类“用户动作的回声”进不了读屏的播报区；整行按钮没有自己的焦点样式
+
+- 类别：可达性（UI 固定检查 5、9）
+- 位置：`vue/AgentConversationView.vue:610`（唯一的 `role="status"` 是 dock 的播报）；`vue/stream/AgentInsertedEntry.vue` 的 `.acv-inserted__row--button`。
+- 现象：用户跑 `/xxx` 后，结果以插进来的消息出现在消息流里，消息流本身没有 `aria-live`，读屏什么也念不到；任务名“slash-command-result-display”说的正是这件事。焦点：整行按钮没有 `nb-ui-focus-ring-inset`，也没有自己的 `:focus-visible` 规则，靠浏览器默认描边；同文件的兄弟 `AgentTurnBlock` 信息条目也一样（基线就有）。
+- 为什么是问题：UI 固定检查 5：结果进 `role="status"` 且不移焦点。对话里助手的回复同样没有播报（基线），所以这条不只是新代码的问题，但插进来的消息是新的“用户动作的回应”入口。
+- 如何核实：读 `AgentConversationView.vue` 与 `AgentInsertedEntry.vue` 的模板与样式；焦点环需在 Lab 里 Tab 一次复核（需在 Lab 复核）。
+- 建议改法：dock 的播报区旁边加一条只念标签（不念正文）的 status：最新一条插进来的消息到达时更新（挂载在结果出现之前）；按钮加 `nb-ui-focus-ring-inset`。可以记成已知限制，由切片 4 或后续决定。
+
+## F8 【建议】英文文案 “Only you” 离开图标后含义不全
+
+- 类别：文案（UI 固定检查 2）
+- 位置：`locales/en-US.ts:119`。
+- 现象：标签后一个小徽标，英文只写 “Only you”，读屏读出的是“标签，Only you，首行预览”，没有“可见”这个动词；中文“仅你可见”是完整的。
+- 建议改法：`Only visible to you`（徽标里 11px、约 100px 宽，390 宽的行里标签先收缩，空间够）；或 `Hidden from the model` 更直接地说明它的含义（Spec 里定义是 `modelVisible` 为假）。由开发者定叫法。
+
+## F9 【建议】测试：切片 2、3 的用例都用“已落盘”的消息，漏掉流式与运行中的时序；一条断言空过
+
+- 类别：测试
+- 位置：`conversation-turns.test.ts` 新 describe（“运行中的轮被拆”用手写消息，不经适配器的 live 帧）；`vue/AgentConversationView.dom.test.ts:1431` 附近“运行中最新一项……”里的 `find("[data-turn-summary]").exists() === false`。
+- 现象：F1（流式 -> 落盘 key 变）、F2（工具调用已写入、结果未写入时拆组）、F4（流式组用时）三个问题都出在“组首是流式消息”或“工具还在跑”，现有 12 条纯 TS 用例和 4 条 dom 用例没有一条经过 `applyFrame` 的 delta，也没有一条让前一组含运行中的调用。`[data-turn-summary]` 为假的断言在这个场景里本来就成立（插进来的组 `blocks` 为空、`foldable` 为假），去掉“插进来的组不收起”的实现它照样通过，属于空过。除此之外“测行为”“真内核”的做法是好的，变异检查（s2 报告列的 6 个、s3 的 8 个）覆盖了数据形状。
+- 建议改法：补三条用例：(1) 真适配器喂 delta 帧再喂落盘的 `assistant` 事件，断言 `assignTurnKeys` 的续接组 key 不变；(2) `on: {assistant}` 里 emit 的真内核用例，工具被门闩卡住时前一组 `foldable` 为假或默认展开；(3) 流式续接组 `metrics.durationMs` 在合理范围。把 `[data-turn-summary]` 那条换成对前一组（有摘要）与插进来的组的对照断言，或删掉。
+
+---
+
+# UI 固定检查（十条）
+
+1. 说明文字：**过**。新增的字只有“仅你可见”（状态标签，类别“标签与状态”）；没有说明性文字，约束与内部处理的话都在组件 `.md` 与 Spec 里。
+2. 文案：**过，附 F8**。按钮是展开行，名称是消息的标签（不是动作词，但属于展开器惯例）；“仅你可见”与 Spec 一致，英文 “Only you” 偏短（F8，建议）。
+3. 动效清单：**过**。`AgentInsertedEntry.md` 的“状态”写了展开（箭头 `--motion-move` + `--ease-layout`、卡片由 `Collapsible` 同一组令牌）、预览淡出（`--motion-fast`）、悬停（`--motion-fast`）、入场淡入（`--motion-base`）、减弱动效下的表现；CSS 与文档一致：没有写死时长、没有 `transition-all`，用令牌 `--motion-*` 与 `--ease-layout`。`AgentConversationTurn.md` 新增“状态与过渡”小节。需在 Lab 复核：减弱动效下箭头直接到终态（s3 报告只在不减弱动效的浏览器里量过）。
+4. 动效行为：**过，附 F6、F1**。来回切换用 `transition`，可折返（s3 报告在开发服务上量过 90ms 时折返）；过渡期间按钮不停用；展开没有位移动效；首次挂载不播入场只靠“离 `now` 5 秒内”的判据，时钟漂移时不稳（F6）；组被 F1 的 key 变化重挂时会重播淡入（仅在 5 秒内）。
+5. 反馈：**不过（建议）**。按下后箭头与预览同帧回应；但用户动作的结果（斜杠命令的回应）没有进 `role="status"`（F7）。
+6. 确认与通知：**不适用**。没有确认框，没有通知。
+7. 分组：**过**。插进来的组与前后的轮间距 24（前一组的下外边距）与 12（本组的下外边距），组内最大间距 20（`gap`）；20 × 2 > 24 的条件对“同一组内的角色行与条目”不构成问题（运行中的插进来的组里条目与角色行隔 20，与前面的轮隔 24，这里“组内间距接近组间间距”，条目看上去与哪一边都不贴）。需在 Lab 复核 `inserted-running` 场景的视觉归属。
+8. 可点区域：**过**。行高 `min-height: 24px`，宽度铺满内容列加 8px；无其它小目标。
+9. 可达性：**过，附 F7**。颜色组合是已有令牌（`--text-secondary`、`--text-muted` 在 `--bg-main`、`--bg-hover` 上），已被 `builtin-colorways-contrast.dom.test.ts` 覆盖，不新增组合；状态“仅你可见”是图标加文字，不只靠颜色；`aria-expanded` 由 Reka 的触发器给出；焦点样式靠浏览器默认描边、没有显式的 3:1 焦点（F7）。
+10. 四态：**不适用 / 过**。无加载与错误态；正文为空是显式的第四态（无按钮无箭头）；用时、计数里的数字沿用既有 `tabular-nums` 的汇总行。
+
+---
+
+# 未发现问题的方面
+
+- 适配器帧路径（`applyEvent`）与重建路径（`applyPath`）：两处都调用同一个 `reduceExtension`，顺序与去重（`seq <= lastSeq`）一致；分支切换时 `leafChanged` 先返回 `"leaf-changed"`，宿主重取路径，旧分支上的插进来的消息随 `resetPath` 清掉；`display` 写坏的各种形状（非记录、缺 label、缺 modelVisible、label 是消息目录引用、`data.text` 非字符串、会话作用域）都有用例并实测不抛错、不出消息。
+- `splitIntoTurnGroups` 的分组规则：连着几条、在一轮开头与末尾、开场组与历史不完整的第一组、`continued` 不把它们算进去，均按预期；`reuseTurnGroups`、`dividersBefore` 按组工作，没有发现冲突（日分隔线在跨零点时可能落在一轮中间，是 s2 已报告的已知后果）。
+- `reduceExtension` 对 `hostNotice` 的改动：`modelVisible: true` 写死，与 Spec 输出 51 一致；`session-host.test.ts` 的两处断言与改动同步。
+- 类型检查（`bun run typecheck`，nb-agent-ui）退出 0；`bun test src/conversation-turns.test.ts src/kernel-transcript.test.ts` 110 条全过；`git status --short` 干净（实验文件只在 `/tmp/t49-review-s23/`）。
+
+# 按影响排序的总表与数量
+
+| 序号 | 级别 | 一句话 |
+|---|---|---|
+| F1 | 重要 | 续接组 key 在流式消息落盘时变化，组被整个重挂，展开状态丢失 |
+| F2 | 重要 | 插进来的消息夹在“工具调用已写、结果未写”之间时，前一组被收起，正在执行的工具看不见 |
+| F4 | 重要 | 流式续接组的轮末汇总用时按时间戳 0 算，显示成 29833333:20 |
+| F3 | 建议 | 出错或停止的轮之后来一条消息，它的默认展开被收回 |
+| F5 | 建议 | 续接组哪怕没有任何内容也画助手角色行 |
+| F7 | 建议 | 命令结果不进播报区；整行按钮没有自己的焦点样式 |
+| F6 | 建议 | 入场淡入判据无下界；两个 const 不响应式 |
+| F8 | 建议 | 英文 “Only you” 含义不全 |
+| F9 | 建议 | 测试漏掉流式与运行中的时序，一条断言空过 |
+
+数量：阻断 0，重要 3，建议 6，共 9 条。
+
+## 处理（主会话，2026-12-09）
+
+修正由编码子代理按主会话定的改法完成（w00032-t49/ui 的 7a6c9428c、864fee42d、37637f567），每条新断言做过变异。
+
+- F1 成立，已改：续接组的 key 取前一组（插进来的消息）的 key 加 `:after`；补流式落盘前后 key 不变的用例。
+- F2 成立，已改：紧挨插进来的消息、自己还有在跑的工具调用的那一组随运行状态，不收起；补真内核用例（`on: {assistant}` 里 emit、工具被门闩卡住）。
+- F3 成立，已改：`TurnPosition.isLatestSpoken`（后面只跟着插进来的消息），默认展开按它判断。
+- F4 成立，已改：用时从第一条时间戳大于 0 的消息算起，没有时不显示。
+- F5 成立，已改：没有内容的续接组不画角色行。
+- F6 成立，已改：淡入判据加下界（晚于 now 超过 1 秒的不淡入），`modelHidden` 改成响应式。
+- F7 部分改：整行按钮加内嵌焦点环；读屏播报记为已知限制（助手回复同样不播报），写进 Spec 与组件文档。
+- F8 成立，已改：英文改成 “Only visible to you”。
+- F9 成立，已改：补上述时序用例，空过的断言换成对照断言。
