@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t49-slash-command-result-display
-status: active
+status: done
 updated: 2026-12-09
 ---
 
@@ -13,7 +13,7 @@ updated: 2026-12-09
 
 来源：[t47](../t47-agent-slash-commands/README.md) 的决定 9（开发者 2026-12-07）。起因见 t47 的 `evidences/design-review-frontend.txt` 第 4、5 条：用真实 `buildTurns` 跑出，运行中写进对话的这一行会被整轮收起折进“过程”，空对话里只有它时整轮折成 0 次操作；系统消息没有按事件类型匹配条目渲染器的途径，`label` 取什么也没定。插件卸载后这些行会消失（不改日志格式时）也要定。
 
-合同：待定，开工时写。
+合同：[`harness/extensions.md`](../../../../../docs/specs/harness/extensions.md) 输出 40、[`harness/session.md`](../../../../../docs/specs/harness/session.md) 输出 32、[`harness/runtime.md`](../../../../../docs/specs/harness/runtime.md) 输出 54、[`agent/conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 51、69、70、[`ui/agent-conversation-view.md`](../../../../../docs/specs/ui/agent-conversation-view.md) 的“插进来的消息”。计划见 [`plan.md`](plan.md)。
 
 ## 决定
 
@@ -39,14 +39,25 @@ updated: 2026-12-09
 
 ## 当前状态
 
-2026-12-09：调研完成，结构上的规则已定（第 1、2、5–8 条）。第 1 轮静态稿已合进 master（Lab 草稿区 `drafts/w00032-t49`：`InsertedConversationDraft`、`InsertedEntryDraft`），评审板 `artifacts/review` 发布 v1，问两题：`r1-look`（信息条目一行 / 轻量卡片，推荐卡片）、`r1-split`（拆开的一轮后一组重不重出角色行，推荐照图）。设计顾问（Gemini）的意见在本地 reports/designer-advice.md：推荐轻量卡片；它提的左侧色条（设计语言禁止）与 400 ms 高亮边（时长要走令牌）没采用。
+2026-12-09 完成，Work 分支合入 master。
+
+- 切片 1（内核）：扩展事件写入时盖上显示信息 `display: {label, text?, modelVisible}`。显示文字与 `data.text` 相同时不另存，改写过的上限 16 KiB；标题写错降为告警。旧版本读新日志的探针通过。Sonnet 快速审查：重要 2、建议 4，改 5 条（[`evidences/impl-review-s1.txt`](evidences/impl-review-s1.txt)）。
+- 切片 2、3（适配器、分轮与画法）：
+  - 命令写的事件、后台回执与宿主提醒成为插进来的消息，插在一轮中间时把这一轮拆成两组。
+  - 新组件 `AgentInsertedEntry`：平时一行信息条目，点开全文在轻量卡片里；模型看不到的挂“仅你可见”。
+  - Sonnet 前端审查：重要 3、建议 6，全部处理（[`evidences/impl-review-s23.txt`](evidences/impl-review-s23.txt)）。
+- 切片 4（e2e）：
+  - `agent-slash-commands` 新增两条：命令事件的位置、标签、首行、“仅你可见”、展开收起，刷新与插件卸载之后仍在。
+  - `agent-subagents` 验收 2 补了回执断言：单独一组，后面的回复重出角色行。
+  - 四个受影响文件共 48 条，47 条通过。挂的一条是产品缺陷：提醒标签的占位符写成 `{name}`，界面露出原样。已修（3676a98bc），目录检查补了单花括号的拦截并做过变异；重跑 `agent-subagents` 5 条全过。
+- 晋升：Sonnet 逐句核对（[`evidences/promotion-check.txt`](evidences/promotion-check.txt)，开头写了主会话的处理）。
+  - 补了“后一组有自己的操作时可收起、各算各的”单测（08b80f958，做过变异）。
+  - 去掉 `conversation.md` 输出 51、69、70 与视图 Spec 三处的（planned），改掉“取走的提醒是 `source: "reminder"`”与“自定义系统消息收在过程里”两处旧说法。
+- 已知限制：
+  - 插进来的消息不进读屏的播报区。
+  - Profile 对 `turn`、`commit` 的改写不进显示文字。
+  - 回执恰好落在一轮中间的拆组没有 e2e，假端点无法在运行中途确定地送回执；这个情形由真实内核单测覆盖。
 
 ## 下一步
 
-开发者 2026-12-09 确认计划（含“显示的文字取模型看到的那段”）。
-
-- 切片 1（内核）：在 `w00032-t49/kernel` 实现并提交（096026413、aa1e8fe26、514e169fe、7455c424d），旧版本读新日志的探针通过。实施时改了两处（已写进 Spec 与 plan）：显示文字与 `data.text` 相同时不另存、改写过的上限 16 KiB；标题写错降为告警、按没写标题显示。Sonnet 快速审查进行中，处理完并进 Work 分支。
-- 切片 1 经 Sonnet 快速审查（重要 2、建议 4；改 5 条、1 条不改，见 `evidences/impl-review-s1.txt`），已并进 Work 分支。
-- 切片 2（适配器与分轮）：编码子代理在 `w00032-t49/ui` 完成（adcabb009、544f7da69、683ed8bda、2e251bd94）。数据形状：`ConversationTurn.inserted`（这一组就是一条插进来的消息）、`continued`（被拆开的一轮的后一组）；宿主提醒改为 `custom`、`modelVisible: true`。主会话定：工具执行中插进来的消息让前一组以工具调用收尾时，前一组没有结果、收起后只有摘要（与以工具调用收尾的一轮一致），写进 Spec；跨零点时日分隔线画在拆开的两组之间，照现状。
-- 切片 3（渲染）：新组件 `AgentInsertedEntry`（信息条目一行，点开全文在轻量卡片里，“仅你可见”，入场淡入只对 5 秒内到的消息），续接组重出角色行，Lab 场景 12 个。切片 2、3 合并做一次 Sonnet 前端审查（重要 3、建议 6，全部处理，读屏播报记为已知限制，见 `evidences/impl-review-s23.txt`），已并进 Work 分支；Work 分支随后并了 master（无冲突，相关包没有变化）。
-- 切片 4（e2e 与收口）：e2e 子代理在 `w00032-t49/e2e` 写用例并跑 agent-slash-commands、agent-conversation、agent-subagents、background-tasks。
+无。
