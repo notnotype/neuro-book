@@ -160,7 +160,7 @@ async function link(provider: SocialProvider): Promise<void> {
                     <span :key="String(props.me.hasPassword)" class="account-rows__meta">{{ t(props.me.hasPassword ? "account.security.passwordSet" : "account.security.passwordUnset") }}</span>
                 </Transition>
                 <span class="account-rows__actions">
-                    <Button variant="secondary" size="sm" @click="passwordOpen = true">{{ t(props.me.hasPassword ? "account.security.changePassword" : "account.security.setPassword") }}</Button>
+                    <Button variant="ghost" size="sm" @click="passwordOpen = true">{{ t(props.me.hasPassword ? "account.security.changePassword" : "account.security.setPassword") }}</Button>
                 </span>
             </li>
             <li v-for="row in rows" :key="row.provider" :data-site-account-identity="row.provider" :data-site-account-linked="row.linked === undefined ? 'false' : 'true'">
@@ -171,7 +171,7 @@ async function link(provider: SocialProvider): Promise<void> {
                 <span class="account-rows__actions">
                     <Button
                         v-if="row.linked !== undefined"
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
                         :disabled="busyProvider !== undefined"
                         :loading="busyProvider === row.provider"
@@ -180,7 +180,7 @@ async function link(provider: SocialProvider): Promise<void> {
                     >{{ t("account.security.unlink") }}</Button>
                     <Button
                         v-else
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
                         :disabled="busyProvider !== undefined"
                         :loading="busyProvider === row.provider"

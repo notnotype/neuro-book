@@ -108,7 +108,13 @@
             "emailPending": "待补",
             "website": "网站",
             "avatarUrl": "头像地址",
-            "bio": "签名"
+            "bio": "签名",
+            "groupPublic": "公开资料",
+            "groupPrivate": "仅自己可见",
+            "avatarChange": "更换",
+            "avatarClose": "收起",
+            "joined": "{{date}}加入",
+            "admin": "管理员"
         },
         "rules": {
             "displayName": "显示名要 1 到 50 个字",
@@ -145,6 +151,7 @@
         "sessions": {
             "title": "已登录的设备",
             "current": "这台设备",
+            "count": "{{count}} 台",
             "unknownDevice": "认不出的设备",
             "device": "{{browser}} · {{os}}",
             "createdAt": "登录于 {{time}}",
@@ -158,6 +165,7 @@
         },
         "invites": {
             "title": "邀请码",
+            "count": "{{count}} 个",
             "used": "已用 {{count}} 次",
             "usedOf": "已用 {{count}} / {{max}} 次",
             "expires": "{{time}} 到期",
@@ -174,6 +182,7 @@
         },
         "apps": {
             "title": "已授权的应用",
+            "count": "{{count}} 个",
             "granted": "{{time}}授权",
             "justNow": "刚刚",
             "scopeJoin": "、",

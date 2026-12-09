@@ -140,6 +140,8 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
         await displayName.fill("老猫");
         // 输入后“保存”可用，这时量的版式里已含输入框的新值；之后只有状态行在变。
         await expect(page.locator("[data-site-account-save]")).toBeEnabled();
+        // 窄屏上“保存”在首屏之外：先滚到它，点击时页面就不会再滚（滚动会带着吸顶的左栏一起动，不算内容移位）。
+        await page.locator("[data-site-account-save]").scrollIntoViewIfNeeded();
         await settled(page);
         const before = await layout(page);
         const saveBefore = await boxes(page, "[data-site-account-save]");
@@ -156,6 +158,49 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
         await expect(status).not.toContainText(zhCN.account.saved, {timeout: 6_000});
         await settled(page);
         expect(await layout(page)).toEqual(before);
+    });
+}
+
+// 外部图片一律拦在 Playwright 的路由里：构建产物的网页不该靠真实网络，也要看得到“真去请求了没有”。
+const PIXEL = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
+
+for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]]) {
+    test(`${viewport.name} 宽：头像只请求 https 地址，预览随输入变；图片加载失败回到首字；保存后侧栏账号菜单换成新头像`, async ({page}) => {
+        const requested: string[] = [];
+        await page.route(/^https?:\/\/img\.example\//u, async (route) => {
+            const url = route.request().url();
+            requested.push(url);
+            if (url.includes("/broken")) await route.abort();
+            else await route.fulfill({status: 200, contentType: "image/svg+xml", body: PIXEL});
+        });
+        fake = await installFakeIdentity(page, {session: "user", me: {...userMe, avatarUrl: "https://img.example/a.svg"}});
+        await openAccount(page, viewport, "light");
+        const preview = page.locator("[data-site-account-preview-avatar]");
+        const loaded = (image: ReturnType<Page["locator"]>) => image.evaluate((element) => (element as HTMLImageElement).complete && (element as HTMLImageElement).naturalWidth > 0);
+        const menuAvatar = page.locator("[data-nb-site-avatar-menu] img");
+        await expect.poll(() => loaded(preview.locator("img"))).toBe(true);
+
+        await page.locator("[data-site-account-avatar-toggle]").click();
+        const field = page.locator('input[name="avatarUrl"]');
+        await expect(field).toBeFocused();
+
+        await field.fill("http://img.example/plain.svg");
+        await expect(preview.locator("img")).toHaveCount(0);
+        await expect(preview).toHaveText(userMe.displayName.slice(0, 1));
+
+        await field.fill("https://img.example/broken.svg");
+        await expect.poll(() => requested.some((url) => url.includes("/broken"))).toBe(true);
+        await expect(preview.locator("img")).toHaveCount(0);
+
+        await field.fill("https://img.example/b.svg");
+        await expect(preview.locator("img")).toHaveAttribute("src", "https://img.example/b.svg");
+        await expect.poll(() => loaded(preview.locator("img"))).toBe(true);
+        expect(requested.some((url) => url.startsWith("http://"))).toBe(false);
+
+        await page.locator("[data-site-account-save]").click();
+        await expect(page.locator('[data-site-account-section="profile"] [data-site-form-status]')).toContainText(zhCN.account.saved);
+        expect(fake.accountChanges).toEqual([{request: `PATCH ${IDENTITY_API_PREFIX}${IDENTITY_PATHS.me}`, body: {avatarUrl: "https://img.example/b.svg"}}]);
+        await expect(menuAvatar).toHaveAttribute("src", "https://img.example/b.svg");
     });
 }
 

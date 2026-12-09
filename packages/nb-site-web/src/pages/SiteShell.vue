@@ -163,6 +163,7 @@ async function onMenu(id: string): Promise<void> {
                 v-if="me !== undefined"
                 :name="me.username"
                 :avatar-name="me.displayName"
+                :avatar-url="me.avatarUrl"
                 :label="t('account.menu', {username: me.username})"
                 :items="menuItems"
                 placement="sidebar"

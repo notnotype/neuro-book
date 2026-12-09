@@ -111,6 +111,7 @@ async function disable(): Promise<string | null> {
         ref="section"
         padding="list"
         :title="t('account.invites.title')"
+        :count="props.invites.items.value.length > 0 ? t('account.invites.count', {count: props.invites.items.value.length}) : ''"
         :status-text="statusText"
         :status-reason="status?.reason"
         :status-spoken="statusSpoken"
@@ -130,7 +131,7 @@ async function disable(): Promise<string | null> {
                 <span v-if="item.usable" class="account-rows__actions">
                     <CopyButton :text="inviteLink(item)" :label="t('account.invites.copy')" data-site-account-invite-copy />
                     <Button
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
                         :aria-label="t('account.invites.disableNamed', {code: item.code})"
                         data-site-account-invite-disable
