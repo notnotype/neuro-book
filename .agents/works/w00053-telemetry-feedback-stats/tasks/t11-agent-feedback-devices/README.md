@@ -30,8 +30,10 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 2026-12-09：提案接受，ADR 0070 与 Spec（planned）写完，没有代码改动。两轮设计审查的报告与处理在 evidences/design-review-r1-*.txt、design-review-r2-*.txt。site.admin 没有改：两页的列表参数写在 `site.feedback` 自己的管理接口表里，形状沿用 `site.admin`。bots 的 Spec 没有改：星璃岗位复用主创的工具表（`bots/backend/profile.ts` 的 `MAIN_PROFILE_TOOLS`）。Spec 审查一轮（一位 Sonnet，19 条：阻断 1、重要 15、建议 3）全部改进 Spec，见 evidences/spec-review-r1*.txt。
 
+设计评审第 1 轮（2026-12-09）：Gemini（omp `@designer`）在草稿 worktree 画了数据驱动的原型，Lab 草稿区 `drafts/w00053-t11/`（`FeedbackWindow` 15 个场景、`FeedbackSettingsView` 5 个、`FeedbackToolCards` 4 个），已合进 master。主会话复核：typecheck、Lab 挂载测试、架构测试都过；Playwright 走完 24 个场景与主路径（发送的三种结果、认领、取消与放弃待发、选自动发送、卡片审阅、设置页），没有 pageerror 与控制台报错。评审板 v1 问两题（待发送放哪一页、照这一版写进 Spec），列了七条直接修。组件复盘核实两条库缺口，开在 w00063：t24 窄对话框没有提交错误的位置、t25 `CollapsibleCard`/`CollapsibleRow` 展开没有过渡；Gemini 报的其余几条（`AlertDialog` 事件先后、`Select` 没有 xs、`Badge` 间距、`FloatingWindow` 的 `dirty`、`SidePanel`）是已写明的用法或口味，不改。
+
 ## 下一步
 
-1. 新界面（反馈窗口、“Agent 遇到的问题”、反馈设置页）走设计评审出静态稿，定稿后补进 `feedback.messages`。
+1. 等评审板 v1 的答复；按答复与“直接修”改原型（或直接写进 Spec），把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
 2. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
 3. 实施计划（`implementation-planning`），应用、官方站两边分片。
