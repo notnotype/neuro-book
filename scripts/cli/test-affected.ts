@@ -68,10 +68,6 @@ const ROOT_SCRIPT_PREFIXES = ["scripts/"];
 const ROOT_SCRIPTS = "scripts";
 // 旧应用只读，不参加测试，也不列出。
 const LEGACY_PACKAGE = "neuro-book-legacy";
-// 选中了也不运行、在跳过里写明理由的包。
-const RETIRED_PACKAGES: Readonly<Record<string, string>> = {
-    llmlint: "准备退役（开发者 2026-10-27 定）；它的测试要网页自带的依赖与 nuxt prepare 的生成物",
-};
 
 /** 脚本是单条 `bun test`（可带环境变量前缀）时，追加的参数会传给 Bun 测试器；串联多条命令时不会。 */
 function isSingleBunTest(script: string): boolean {
@@ -133,11 +129,6 @@ export function selectAffectedTargets(input: AffectedSelectionInput): AffectedSe
     for (const directory of [...selected].sort()) {
         const info = known.get(directory);
         if (info === undefined) continue;
-        const retired = RETIRED_PACKAGES[directory];
-        if (retired !== undefined) {
-            skipped.push({name: directory, reason: retired});
-            continue;
-        }
         const script = info.scripts[scriptName];
         if (script === undefined) {
             skipped.push({name: directory, reason: `没有 ${scriptName} 脚本`});

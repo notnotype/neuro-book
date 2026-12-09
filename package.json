@@ -15,7 +15,6 @@
     "packages/nb-workflow",
     "packages/nb-memory",
     "packages/nb-ui",
-    "packages/neuro-agent-harness",
     "packages/nb-harness",
     "packages/nb-profile",
     "packages/nb-session",
@@ -27,7 +26,6 @@
     "packages/nb-tree",
     "packages/nb-markdown-core",
     "packages/nb-markdown",
-    "packages/llmlint",
     "packages/dev-panel",
     "packages/nb-story",
     "packages/nb-time",
@@ -59,7 +57,7 @@
     "#scripts/*": "./scripts/*"
   },
   "scripts": {
-    "postinstall": "bun run --cwd packages/neuro-agent-harness build && bun scripts/git/install-hooks.ts",
+    "postinstall": "bun scripts/git/install-hooks.ts",
     "github:labels": "bun scripts/ci/github-labels.ts",
     "governance:check": "bun scripts/ci/agent-governance.ts",
     "docs:check": "bun scripts/ci/check-documentation.ts",
