@@ -27,4 +27,4 @@ nb-ui Checkbox 不传 label 也没有默认插槽时，旁边显示字面的 fal
 
 ## 下一步
 
-1. 合入 master：自动模式拦下了主工作区的合并，等开发者执行 `git merge --no-ff fix/w00063-t03-checkbox-without-label`。合入后 Task 标完成。
+1. 已合入 master（开发者 2026-12-09 同意），合并提交 `86cac7962`。没有后续。
