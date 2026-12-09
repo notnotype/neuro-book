@@ -19,7 +19,7 @@ function mountPages() {
     const Host = defineComponent(() => () => h(
         PageTransition,
         {onAfterLeave: () => seen.push(pages().map((element) => element.dataset.page!))},
-        {default: () => h("section", {key: page.value, "data-page": page.value}, `${page.value}页${note.value}`)},
+        {default: () => (page.value === "" ? [] : [h("section", {key: page.value, "data-page": page.value}, `${page.value}页${note.value}`)])},
     ));
     const wrapper = mount(Host, {attachTo: document.body, global: {stubs: {transition: false}}});
     const container = (): HTMLElement => wrapper.element as HTMLElement;
@@ -45,6 +45,17 @@ describe("PageTransition", () => {
         expect(host.pages().map((element) => element.textContent)).toEqual(["甲页（已保存）"]);
         expect(host.running()).toBe(false);
         expect(host.seen).toEqual([]);
+    });
+
+    it("插槽变空时旧页照样淡出，走完后不再标着过渡中", async () => {
+        const host = mountPages();
+        await host.show("");
+        expect(host.state()).toEqual([{page: "甲", inert: true}]);
+        expect(host.running()).toBe(true);
+
+        await host.settled();
+        expect(host.state()).toEqual([]);
+        expect(host.seen).toEqual([[]]);
     });
 
     it("换页时两页并存，离开的那页 inert，过渡类挂在插槽根上；落定后只剩新页", async () => {
