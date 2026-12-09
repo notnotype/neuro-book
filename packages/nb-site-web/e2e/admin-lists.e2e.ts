@@ -283,17 +283,19 @@ test.describe("外壳", () => {
         }
     });
 
-    test("内容列取 1112 像素与内容区减 32 像素中较小的一个，随窗口单调变化；1440 宽两侧各 48 像素", async ({page}) => {
+    test("内容列取 1112 像素与内容区减 32 像素中较小的一个，随窗口单调变化；列满 1112 之后两侧留白相等，窗口 1450 宽时各 48 像素", async ({page}) => {
         fake = await installFakeIdentity(page, {session: "admin"});
         await openList(page, "/admin/users", "users");
         const widths: number[] = [];
-        for (const width of [900, 960, 961, 1024, 1280, 1281, 1366, 1400, 1440, 1600, 1920]) {
+        for (const width of [900, 960, 961, 1024, 1280, 1281, 1366, 1400, 1440, 1450, 1600, 1920]) {
             await page.setViewportSize({width, height: 900});
             const sizes = await column(page);
             widths.push(sizes.width);
             // 960 像素以下侧栏收窄、两侧留白换成 28 像素（`SectionLayout.md`），那里只核对单调。
             if (width > 960) expect({width, column: sizes.width}).toEqual({width, column: Math.min(1112, sizes.area - 32)});
-            if (width === 1440) expect({left: sizes.left, right: sizes.right}).toEqual({left: 48, right: 48});
+            // 根元素 `scrollbar-gutter: stable` 恒占 10 像素：内容区比窗口减侧栏窄 10，所以 1440 宽时两侧是 43，到 1450 才是 48。
+            if (width >= 1440) expect({width, left: sizes.left, right: sizes.right}).toEqual({width, left: (sizes.area - 1112) / 2, right: (sizes.area - 1112) / 2});
+            if (width === 1450) expect(sizes.left).toBe(48);
         }
         expect(widths).toEqual([...widths].sort((a, b) => a - b));
     });

@@ -327,4 +327,6 @@ export async function register(page: Page, code: string, username: string, passw
     await agreeToBoth(page);
     await page.locator('[data-site-paper-card] button[type="submit"]').click();
     await expect(page.locator('[data-site-page="account"]')).toBeVisible();
+    // 进入页在旧页淡出时不接点击与键盘（`PageTransition.md`）：等换页结束再动手，否则紧接着的输入会落空。
+    await expect(page.locator("[data-nb-site-transitioning]")).toHaveCount(0);
 }
