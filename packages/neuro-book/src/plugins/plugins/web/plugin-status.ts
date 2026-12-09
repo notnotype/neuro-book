@@ -211,6 +211,12 @@ const SOURCE_FAILURE_KEYS = {
     "source-not-built": "stageErrors.source-not-built",
     "upload-busy": "upload.errors.upload-busy",
     "upload-failed": "upload.errors.upload-failed",
+    "market-unreachable": "stageErrors.market-unreachable",
+    "index-invalid": "stageErrors.index-invalid",
+    "market-missing": "stageErrors.market-missing",
+    "source-ambiguous": "stageErrors.source-ambiguous",
+    "markets-file-failed": "stageErrors.markets-file-failed",
+    "plugin-banned": "errors.plugin-banned",
 } as const satisfies Record<SourceFailureCode, PluginsTextKey>;
 
 /** 来源失败码的一句原因；不是来源的失败码（检查结果里的码是字符串）交回 null，由调用方用“没有成功（码）”。`retryAt` 是已格式化的恢复时刻。 */

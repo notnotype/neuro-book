@@ -286,6 +286,11 @@
         "git-unavailable": "git is not installed on this machine",
         "git-failed": "git could not fetch the content",
         "source-not-built": "The selected version has no built plugin",
+        "market-unreachable": "Could not get the market index. Check the address, network or mirrors",
+        "index-invalid": "The market index is invalid. Contact the market maintainer",
+        "market-missing": "The market this plugin came from was removed. Add the market again, or install from another source",
+        "source-ambiguous": "Several third-party markets have this plugin. Write it as <market>:<plugin id>",
+        "markets-file-failed": "The market list file could not be read or written",
         "rateLimitedUntil": "The source is rate limiting requests. Try again after {{time}}"
     },
     "updateErrors": {

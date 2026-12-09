@@ -277,6 +277,11 @@
         "git-unavailable": "本机没有 git",
         "git-failed": "git 没有取到内容",
         "source-not-built": "所选版本里没有构建好的插件",
+        "market-unreachable": "取不到市场的索引：检查地址、网络或镜像",
+        "index-invalid": "市场的索引不合格，请联系市场维护者",
+        "market-missing": "插件的来源市场已被移除：重新添加市场，或改从别的来源安装",
+        "source-ambiguous": "几个第三方市场都有这个插件：写成 <市场>:<插件 id>",
+        "markets-file-failed": "市场源文件读不懂或写不进",
         "rateLimitedUntil": "来源限流了请求，{{time}} 后可再试"
     },
     "updateErrors": {
