@@ -1,0 +1,26 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t02-reading-pages",
+    "artifactId": "review",
+    "answerId": "20261209T104410461Z-43b38dd9",
+    "artifactVersion": 2,
+    "contentHash": "b988881032079cafe31051f4889fee991d86de3cf4865860c3e34cdb2f4d1c89",
+    "submittedAt": "2026-12-09T10:44:01.850Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r2-mobile-immersive": true,
+        "r2-mobile-sheets": true,
+        "r2-listen-slot": "show",
+        "r2-tap-zones": "balanced",
+        "r2-dialect": false,
+        "r2-reader-desktop": true
+    },
+    "comments": {
+        "r2-dialect": "再优化一得好看一点。特别是这个 > 块"
+    },
+    "note": null
+}
