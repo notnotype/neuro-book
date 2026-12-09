@@ -658,7 +658,12 @@ test("像正文的输入框（variant=inline）：文字与容器同一条左边
     expect((await look(input)).size).toBe(rest.size);
 
     await openScene(page, "c=Input&s=inline-invalid");
-    expect((await look(stage(page).locator("input"))).border).not.toBe(transparent);
+    const invalid = stage(page).locator("input");
+    const invalidRest = (await look(invalid)).border;
+    expect(invalidRest).not.toBe(transparent);
+    // 聚焦时仍是红边，不被聚焦的边色盖掉。
+    await invalid.focus();
+    expect((await look(invalid)).border).toBe(invalidRest);
 
     await openScene(page, "c=Textarea&s=inline");
     const area = await look(stage(page).locator("textarea"));
@@ -718,4 +723,10 @@ test("编辑器型窗口（flush）：属性带贴满窗宽；标题与页脚按
     await expect(dialog.getByRole("button", {name: "保存"})).toBeDisabled();
     await dialog.getByRole("button", {name: "取消"}).click();
     await expect(dialog).toHaveCount(0);
+
+    // 给了 640 宽、被 400 宽的画布压窄的窗口算窄：页脚两颗按钮平分整行（按量到的宽度，不按给的宽度）。
+    await openScene(page, "c=FloatingWindow&s=flush&vp=400x800");
+    const [cancel, save] = await Promise.all([rectOf(dialog.getByRole("button", {name: "取消"})), rectOf(dialog.getByRole("button", {name: "保存"}))]);
+    expect(Math.round(cancel.width)).toBe(Math.round(save.width));
+    expect(cancel.width).toBeGreaterThan(120);
 });

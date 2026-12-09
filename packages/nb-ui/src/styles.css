@@ -190,6 +190,12 @@ input.nb-ui-native-input[type="number"] {
 .nb-ui-control-inline {
     --control-inline-px: var(--space-4);
 
+    /*
+     * 两侧各借出留白加边框的一截：外边距只把框往左挪，宽度要补回两截，右边线才与容器对齐。组件把这个宽度写在元素的
+     * 行内样式上（`width: var(--nb-control-inline-width)`），调用方的 `w-full` 这类宽度类盖不掉它；要限宽就限容器。
+     */
+    --nb-control-inline-width: calc(100% + (var(--control-inline-px) + var(--border-w)) * 2);
+
     margin-inline: calc((var(--control-inline-px) + var(--border-w)) * -1);
     padding: var(--space-1) var(--control-inline-px);
     border: var(--border-w) solid transparent;
@@ -213,9 +219,14 @@ input.nb-ui-native-input[type="number"] {
     box-shadow: var(--focus-ring);
 }
 
-/* 出错时一直描红边：平时没有框，不描就看不出哪个字段错了。 */
+/* 出错时一直描红边：平时没有框，不描就看不出哪个字段错了。聚焦时也是红边、红光晕，选择器比上面的聚焦规则更具体。 */
 .nb-ui-control-inline.nb-ui-control-invalid {
     border-color: var(--status-danger);
+}
+
+.nb-ui-control-inline.nb-ui-control-invalid:is(:focus, :focus-within):not([readonly], :has(input[readonly])) {
+    border-color: var(--status-danger);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-danger) 18%, transparent);
 }
 
 /*

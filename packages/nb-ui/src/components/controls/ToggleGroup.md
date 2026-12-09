@@ -22,6 +22,7 @@
 - 点击或键盘激活项目后发出 `update:modelValue`。传 `modelValue` 时父组件控制最终值；省略时上游以 `defaultValue` 作为非受控初值。
 - 禁用整个组或单项时相应项目不可操作。方向键导航、焦点停靠、选择/取消规则由 Reka ToggleGroup 原语负责。
 - `options` 非空时按数组渲染项目并忽略默认插槽；`options` 为空时显示默认插槽内容。
+- 放在 `Field` 的组形态（`group`）里时，组的名字是字段标签（`aria-labelledby` 指向它），说明与出错原因经 `aria-describedby` 关联，调用方不用再给 `aria-label`；不在 `Field` 里时由调用方给 `aria-label`。
 
 ## 数据
 
