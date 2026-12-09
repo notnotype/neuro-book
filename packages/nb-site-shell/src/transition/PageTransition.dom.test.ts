@@ -11,19 +11,20 @@ import PageTransition from "./PageTransition.vue";
 
 enableAutoUnmount(afterEach);
 
-/** 一个按 key 换页的父组件；`seen` 记下每次 `after-leave` 那一刻容器里有哪几页。 */
+/** 一个按 key 换页的父组件；`seen` 记下每次 `after-leave` 那一刻容器里有哪几页、各自是不是 `inert`。 */
 function mountPages() {
     const page = shallowRef("甲");
     const note = shallowRef("");
-    const seen: string[][] = [];
+    const seen: {page: string; inert: boolean}[][] = [];
     const Host = defineComponent(() => () => h(
         PageTransition,
-        {onAfterLeave: () => seen.push(pages().map((element) => element.dataset.page!))},
+        {onAfterLeave: () => seen.push(state())},
         {default: () => (page.value === "" ? [] : [h("section", {key: page.value, "data-page": page.value}, `${page.value}页${note.value}`)])},
     ));
     const wrapper = mount(Host, {attachTo: document.body, global: {stubs: {transition: false}}});
     const container = (): HTMLElement => wrapper.element as HTMLElement;
     const pages = (): HTMLElement[] => [...container().children] as HTMLElement[];
+    const state = (): {page: string; inert: boolean}[] => pages().map((element) => ({page: element.dataset.page!, inert: element.hasAttribute("inert")}));
     const running = (): boolean => container().hasAttribute("data-nb-site-transitioning");
     const show = async (next: string): Promise<void> => {
         page.value = next;
@@ -32,7 +33,7 @@ function mountPages() {
     const settled = async (): Promise<void> => {
         await waitUntil("过渡落定", () => !running());
     };
-    return {note, seen, pages, running, show, settled, state: () => pages().map((element) => ({page: element.dataset.page, inert: element.hasAttribute("inert")}))};
+    return {note, seen, pages, running, show, settled, state};
 }
 
 describe("PageTransition", () => {
@@ -58,11 +59,11 @@ describe("PageTransition", () => {
         expect(host.seen).toEqual([[]]);
     });
 
-    it("换页时两页并存，离开的那页 inert，过渡类挂在插槽根上；落定后只剩新页", async () => {
+    it("换页时两页并存，旧页在场时两页都是 inert，过渡类挂在插槽根上；旧页一走新页就能操作，落定后只剩新页", async () => {
         const host = mountPages();
         await host.show("乙");
 
-        expect(host.state()).toEqual([{page: "甲", inert: true}, {page: "乙", inert: false}]);
+        expect(host.state()).toEqual([{page: "甲", inert: true}, {page: "乙", inert: true}]);
         expect(host.running()).toBe(true);
         const [leaving, entering] = host.pages();
         expect(leaving!.classList.contains("nb-site-page-leave-active")).toBe(true);
@@ -71,19 +72,29 @@ describe("PageTransition", () => {
         await host.settled();
         expect(host.state()).toEqual([{page: "乙", inert: false}]);
         expect([...host.pages()[0]!.classList]).toEqual([]);
-        // 发事件那一刻旧页已经不在了：调用方在这里回到顶部。
-        expect(host.seen).toEqual([["乙"]]);
+        // 发事件那一刻旧页已经不在了、新页已经不是 inert：调用方在这里回到顶部。
+        expect(host.seen).toEqual([[{page: "乙", inert: false}]]);
+    });
+
+    it("插槽从空变成有内容时没有旧页可挡，新页一开始就能操作", async () => {
+        const host = mountPages();
+        await host.show("");
+        await host.settled();
+
+        await host.show("乙");
+        expect(host.state()).toEqual([{page: "乙", inert: false}]);
+        await host.settled();
     });
 
     it("还没过渡完又换页，after-leave 只在最后一个旧页离开后发一次", async () => {
         const host = mountPages();
         await host.show("乙");
         await host.show("丙");
-        expect(host.state()).toEqual([{page: "甲", inert: true}, {page: "乙", inert: true}, {page: "丙", inert: false}]);
+        expect(host.state()).toEqual([{page: "甲", inert: true}, {page: "乙", inert: true}, {page: "丙", inert: true}]);
 
         await host.settled();
         expect(host.state()).toEqual([{page: "丙", inert: false}]);
-        expect(host.seen).toEqual([["丙"]]);
+        expect(host.seen).toEqual([[{page: "丙", inert: false}]]);
     });
 
     it("还没过渡完又换回原来那页，落定后只有它、可以操作", async () => {
@@ -93,6 +104,6 @@ describe("PageTransition", () => {
 
         await host.settled();
         expect(host.state()).toEqual([{page: "甲", inert: false}]);
-        expect(host.seen).toEqual([["甲"]]);
+        expect(host.seen).toEqual([[{page: "甲", inert: false}]]);
     });
 });

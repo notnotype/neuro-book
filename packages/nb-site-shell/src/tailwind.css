@@ -59,8 +59,9 @@
 }
 
 /*
- * 减弱动效：nb-ui 把 `--motion-enter` 归零、保留 `--motion-fast` 与 `--motion-base`，也管不到延迟。照上面的写法新页会空等一段再硬切
- * 出来，所以这里改成短淡化；简写同时把延迟清掉。
+ * 减弱动效：nb-ui 把 `--motion-enter` 归零、保留 `--motion-fast` 与 `--motion-base`，照上面的写法新页会空等一段再硬切出来，所以这里
+ * 换成短淡化。新页仍要等旧页淡完（延迟等于旧页的淡出时长，延迟不是运动）：旧页在场时新页叠在按旧页排的版面里，滚动位置与内容列
+ * 宽度要到旧页离开才换，提前淡入的话新页会在看得见的时候跳动。
  */
 @media (prefers-reduced-motion: reduce) {
     .nb-site-page-leave-active {
@@ -68,7 +69,7 @@
     }
 
     .nb-site-page-enter-active {
-        transition: opacity var(--motion-base) var(--ease-layout);
+        transition: opacity var(--motion-base) var(--ease-layout) calc(var(--motion-base) * 0.5);
     }
 }
 

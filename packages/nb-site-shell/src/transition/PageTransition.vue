@@ -30,6 +30,8 @@ function release(element: Element): void {
     // 被缓存的页（`KeepAlive`）以后会带着同一个节点回来，`inert` 不能留在上面。
     element.removeAttribute("inert");
     leaving.delete(element);
+    // 旧页都走了，叠在下面等着的那一页开始看得见，放开它。
+    if (leaving.size === 0) for (const page of entering) page.removeAttribute("inert");
     sync();
 }
 
@@ -38,7 +40,13 @@ function onAfterLeave(element: Element): void {
     if (leaving.size === 0) emit("after-leave");
 }
 
+/**
+ * 旧页在场时进入页还看不见，却叠在上面：不挡的话，点在旧页上的第二下、一次 Tab 会落到看不见的按钮上。Vue 先调旧页的
+ * `before-leave`、再调新页的 `before-enter`，所以这里看得出有没有旧页。节点这时还没插进页面，里面不会有焦点；之后只摘属性，
+ * 用户在淡入期间放进新页的焦点不动。页面在 `onMounted` 里调的 `focus()` 在这段时间里不生效。
+ */
 function onBeforeEnter(element: Element): void {
+    if (leaving.size > 0) element.setAttribute("inert", "");
     entering.add(element);
     sync();
 }
