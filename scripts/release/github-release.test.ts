@@ -177,6 +177,14 @@ describe("最新与上一版", () => {
         expect(hasDesktopSetup([{name: "neuro-book-0.9.2.zip"}])).toBe(false);
         expect(localAssetProblems(new Map([["win-x64-NeuroBook-Setup.zip", "a".repeat(64)]]), "")).toContain("资产目录里有不认识的文件 win-x64-NeuroBook-Setup.zip");
     });
+
+    it("归档摘要在 checksum.json（Hutch 0.30.0 起）：缺它要报，旧的 update-v2.json 混进资产目录算不认识的文件", () => {
+        const digest = "a".repeat(64);
+        const withoutChecksum = new Map(REQUIRED_ASSETS.filter((name) => name !== "stable-win-x64-checksum.json").map((name) => [name, digest]));
+        expect(localAssetProblems(withoutChecksum, "")).toContain("资产目录里缺 stable-win-x64-checksum.json");
+        const withLegacyManifest = new Map([...REQUIRED_ASSETS, "stable-win-x64-update-v2.json"].map((name) => [name, digest]));
+        expect(localAssetProblems(withLegacyManifest, "")).toContain("资产目录里有不认识的文件 stable-win-x64-update-v2.json");
+    });
 });
 
 describe("草稿与公开", () => {

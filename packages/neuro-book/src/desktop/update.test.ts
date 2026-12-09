@@ -564,7 +564,7 @@ describe("更新控制器", () => {
         expect(calls).toEqual(["send 1 1 available 0.90.2", "end 1 1", "send 1 2 available 0.90.3"]);
     });
 
-    it("真实的结果文件（Electrobun 2.0.6 的格式）驱动运行中重判：换上程序写出失败的结果后通知“更新没有完成”", async () => {
+    it("真实的结果文件（Electrobun 的格式）驱动运行中重判：换上程序写出失败的结果后通知“更新没有完成”", async () => {
         const dir = await createTestTmpRoot("neuro-book-desktop", "update-results");
         try {
             const attemptAt = 1_000_000 - 10_000;

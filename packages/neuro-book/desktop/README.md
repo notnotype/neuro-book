@@ -1,6 +1,6 @@
 # NeuroBook 桌面壳（Electrobun）
 
-桌面版的主进程与壳自己的页面（Windows 完整支持；macOS 是预览，见 Spec 的输出 35）。行为合同是 [`runtime/desktop-shell`](../../../docs/specs/runtime/desktop-shell.md) 与 [`runtime/desktop-update`](../../../docs/specs/runtime/desktop-update.md)；流程与规则都在核心 [`src/desktop/`](../src/desktop/)（不依赖 Electrobun，`bun test src/desktop` 在 Linux 上用真实进程测），这里只把核心要的端口接到 Electrobun 2.0.6 上。
+桌面版的主进程与壳自己的页面（Windows 完整支持；macOS 是预览，见 Spec 的输出 35）。行为合同是 [`runtime/desktop-shell`](../../../docs/specs/runtime/desktop-shell.md) 与 [`runtime/desktop-update`](../../../docs/specs/runtime/desktop-update.md)；流程与规则都在核心 [`src/desktop/`](../src/desktop/)（不依赖 Electrobun，`bun test src/desktop` 在 Linux 上用真实进程测），这里只把核心要的端口接到 Electrobun 2.0.8 上。
 
 | 文件 | 作用 |
 |---|---|
@@ -22,14 +22,14 @@
 ## 构建
 
 1. 仓库里（Linux 或 Windows 都行），在 `packages/neuro-book` 下：先 `bun run release:smoke`（仓库根）得到发布清单，再 `bun desktop/scripts/build.ts ../../dist/release/release-manifest.json`。只打主进程时不给清单。`release:smoke` 与 `scripts/smoke*` 起的是发行构建，启动前要求遥测关着：bash、zsh 在命令前加 `NBOOK_TELEMETRY=off`，PowerShell 先 `$env:NBOOK_TELEMETRY = "off"`；没设时立即报错退出。
-2. Windows 上进 `desktop/`：清掉 `HTTPS_PROXY`、`HTTP_PROXY`（Hutch 0.29.0 设了它们下载必失败），`hutch install`，`hutch electrobun build --env=stable`。产物在 `artifacts/`：`Setup.zip`（无界面安装包）与更新文件。Hutch 每次构建都清空 `artifacts/`、文件名里没有标识与版本，要留几份产物时用 `scripts/build-variant.ts`，每份一个工程目录。Hutch 的版本固定在 `package.json` 的 `config.hutch`。
+2. Windows 上进 `desktop/`：清掉 `HTTPS_PROXY`、`HTTP_PROXY`（Hutch 0.29.0 设了它们下载必失败；0.31.0 的上游有代理的回归测试，没在本仓库验过，仍清掉），`hutch install`，`hutch electrobun build --env=stable`。产物在 `artifacts/`：`Setup.zip`（无界面安装包）与更新文件（`update.json` 清单、带归档摘要的 `checksum.json`；Hutch 0.30.0 起不再产出 `update-v2.json`）。Hutch 每次构建都清空 `artifacts/`、文件名里没有标识与版本，要留几份产物时用 `scripts/build-variant.ts`，每份一个工程目录。Hutch 的版本固定在 `package.json` 的 `config.hutch`，与 Electrobun 成对升（2.0.8 配 0.31.0）。
 3. 便携包：`bun desktop/scripts/portable.ts <artifacts/stable-win-x64-NeuroBook.tar.zst> <输出目录>`，从完整包解压出应用目录、根目录放空文件 `NeuroBook.portable` 再打 zip（安装包里没有这个标记）。不从 `build/stable-win-x64/NeuroBook/` 打：stable 构建打完内层 tar 后会把它重建成解压器外壳。
 
 更新源（`release.baseUrl`）缺省是 GitHub 最新 Release 的下载地址，构建进包里，装好之后改不了。自动更新的验收在第 2 步之前设两个环境变量：`NBOOK_UPDATE_BASE_URL` 指向本地更新源（与 Release 同样的文件布局），`NBOOK_DESKTOP_IDENTIFIER` 换一个应用标识，测试包装进另一个目录、不碰正式安装。测试版本不加构建参数：在独立的检出副本里同时改 `src/shared/product.ts` 的 `PRODUCT_VERSION` 与 `package.json` 的 `version`，在仓库根 `bun install` 刷新 `bun.lock`（不刷新时 `release:smoke` 报依赖与 bun.lock 不一致），从第 1 步开始构建。
 
 `NBOOK_STATE_ROOT` 只收绝对路径：Electrobun 的启动器以安装里的 `app\bin` 为工作目录启动主进程，不传原来的工作目录。
 
-窗口外框（desktop-shell 输出 10）：WebView2 主版本不低于 123 时窗口用 `titleBarStyle: "hiddenInset"`，页面画按钮、用 CSS `app-region` 标拖动区域；更旧的 WebView2 退回系统标题栏。升级 Electrobun 时复测：`hiddenInset` 的窗口最大化是否落在工作区（`win32.ts` 补样式所依赖的行为），以及沙箱页面里的 `app-region` 是否仍回 `HTCAPTION`（w00046 t03 的 `evidences/windows-frame-r1.txt` 与它的脚本）。最小尺寸（`min-size.c`）也要复测：Electrobun 有了 `minWidth`/`minHeight`（上游 PR blackboardsh/electrobun#478 那类接口）就改用它、删掉子类化；它若自己也换窗口过程，确认我们的过程仍在链上（w00046 t18 的 `evidences/min-size-probe-r1.txt`）。
+窗口外框（desktop-shell 输出 10）：WebView2 主版本不低于 123 时窗口用 `titleBarStyle: "hiddenInset"`，页面画按钮、用 CSS `app-region` 标拖动区域；更旧的 WebView2 退回系统标题栏。升级 Electrobun 时复测：`hiddenInset` 的窗口最大化是否落在工作区（`win32.ts` 补样式所依赖的行为；2.0.8 自己给这类窗口加了 `WS_SYSMENU`、`WS_MINIMIZEBOX`、`WS_MAXIMIZEBOX`，`win32.ts` 的补样式变成幂等的保险，实测最大化落在工作区后可删），以及沙箱页面里的 `app-region` 是否仍回 `HTCAPTION`（w00046 t03 的 `evidences/windows-frame-r1.txt` 与它的脚本）。最小尺寸（`min-size.c`）也要复测：Electrobun 有了 `minWidth`/`minHeight`（上游 PR blackboardsh/electrobun#478 那类接口）就改用它、删掉子类化；它若自己也换窗口过程，确认我们的过程仍在链上（w00046 t18 的 `evidences/min-size-probe-r1.txt`）。
 
 `src/bun/` 只在 Hutch 构建的应用里运行，类型检查不覆盖它（`preload.ts`、`win32.ts` 例外，不依赖 Electrobun，纳入应用包的类型检查）（Electrobun 的类型由 Hutch 提供）；它的行为靠 Windows 上的实测把关，记录在 w00046 t08 的证据里。
 

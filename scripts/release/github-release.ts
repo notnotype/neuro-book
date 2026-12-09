@@ -44,13 +44,18 @@ export const PORTABLE_ASSET = "NeuroBook-win-x64-portable.zip";
 export const SUMS_ASSET = "SHA256SUMS";
 const PATCH_ASSET = /^stable-win-x64-[a-z0-9]{1,13}\.patch$/;
 
-/** 每个桌面 Release 都有的资产；补丁另按 `stable-win-x64-<上一版哈希>.patch` 认，可以没有。更新器的文件名由 Electrobun 定，不改。 */
+/**
+ * 每个桌面 Release 都有的资产；补丁另按 `stable-win-x64-<上一版哈希>.patch` 认，可以没有。更新器的文件名由 Electrobun 定，不改。
+ * Hutch 0.30.0 起不再产出 `stable-win-x64-update-v2.json`，归档摘要放在固定名的 `stable-win-x64-checksum.json`（2.0.8 的更新器读它）。
+ * 没有 `update-v2.json` 时，已发布的 2.0.6 客户端取它得 404、退回读 `update.json`，仍能升级，只是这一次没有归档摘要核对。
+ * 旧名不在这份清单里，混进资产目录会被当作不认识的文件拒收。
+ */
 export const REQUIRED_ASSETS: readonly string[] = [
     SETUP_ASSET,
     PORTABLE_ASSET,
     "stable-win-x64-NeuroBook.tar.zst",
     "stable-win-x64-update.json",
-    "stable-win-x64-update-v2.json",
+    "stable-win-x64-checksum.json",
     SUMS_ASSET,
 ];
 
@@ -64,7 +69,7 @@ export const MACOS_ASSETS: readonly string[] = [
     "NeuroBook-macos-arm64.dmg",
     "stable-macos-arm64-NeuroBook.app.tar.zst",
     "stable-macos-arm64-update.json",
-    "stable-macos-arm64-update-v2.json",
+    "stable-macos-arm64-checksum.json",
     MACOS_SUMS_ASSET,
 ];
 const MACOS_PATCH_ASSET = /^stable-macos-arm64-[a-z0-9]{1,13}\.patch$/;

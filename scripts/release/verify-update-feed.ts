@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * 发布完成门禁：照装好的桌面版的更新器（Electrobun 2.0.6）与下一次构建的 Hutch 的取法，从 GitHub 上取这次发布的更新文件，
+ * 发布完成门禁：照装好的桌面版的更新器（Electrobun 2.0.8）与下一次构建的 Hutch 的取法，从 GitHub 上取这次发布的更新文件，
  * 核对它们就是冻结的那批、更新器会收下（`.github/workflows/release.yml` 的 `verify-feed` 作业；t10 计划“验证”一节交下来的门禁，
  * docs/specs/runtime/desktop-update.md）。
  *
@@ -26,9 +26,10 @@ export const PLATFORM_PREFIX = `${OFFICIAL.channel}-${OFFICIAL.platform}-${OFFIC
 export const ARCHIVE_ASSET = `${PLATFORM_PREFIX}-NeuroBook.tar.zst`;
 
 /**
- * 查询串的形状，照 Electrobun 2.0.6 `Updater.ts`：取清单时 `?<randomBytes(8) 的十六进制>`，取完整包与补丁时
- * `?cache=<32 位十六进制的事务号>`（`addUpdateArtifactCacheBuster`）；Hutch 0.29.0 构建时取上一版的清单与完整包也用
- * `?cache=<32 位>`。t10 的请求日志里看到的就是这三种（w00046 t10 evidences/windows-update-r1.txt 的“请求形状”）。
+ * 查询串的形状：更新器取清单与归档摘要时 `?<8 字节随机数的 16 位十六进制>`，两个文件用同一个（Electrobun 2.0.8
+ * `updater_http.zig` 的 `resolve`；2.0.6 取 `update-v2.json` 时也是这个形状）；取完整包与补丁时 `?cache=<32 位十六进制的事务号>`
+ * （`extractor/prepare_update.zig`）；Hutch 构建时取上一版的清单与完整包也用 `?cache=<32 位>`。t10 的请求日志里看到的就是这几种
+ * （w00046 t10 evidences/windows-update-r1.txt 的“请求形状”）。
  */
 export const manifestQuery = () => `?${randomBytes(8).toString("hex")}`;
 export const cacheQuery = () => `?cache=${randomBytes(16).toString("hex")}`;
@@ -36,13 +37,15 @@ export const cacheQuery = () => `?cache=${randomBytes(16).toString("hex")}`;
 export class FeedFailure extends Error {}
 class UsageError extends Error {}
 
-type Manifest = {version: string; hash: string; identifier: string; channel: string; platform: string; arch: string; file: string; tarSha256?: string; tarSize?: number};
+type Manifest = {version: string; hash: string; identifier: string; channel: string; platform: string; arch: string; file: string};
+/** `<通道>-<系统>-<架构>-checksum.json`：Hutch 0.30.0 起把归档摘要放在这里，不再写进清单。 */
+type Checksum = {hash: string; tarSha256: string; tarSize: number};
 
 /**
  * 按更新器的清单校验（`validateUpdateManifest`）读一份 update.json：`schemaVersion` 为 1，身份与正式包一致，
- * 文件名以平台前缀开头、是 `.tar.zst`；`requireIntegrity` 时（v2 清单）`tarSha256`、`tarSize` 必须有且合法。
+ * 文件名以平台前缀开头、是 `.tar.zst`。Hutch 0.30.0 起清单只有这些字段，归档摘要在 `readChecksum` 读的另一个文件里。
  */
-export function readManifest(text: string, requireIntegrity: boolean): {manifest: Manifest | null; problems: string[]} {
+export function readManifest(text: string): {manifest: Manifest | null; problems: string[]} {
     const problems: string[] = [];
     let document: Record<string, unknown>;
     try {
@@ -67,17 +70,25 @@ export function readManifest(text: string, requireIntegrity: boolean): {manifest
     if (artifact === null) return {manifest: null, problems: [...problems, "缺 artifact"]};
     const file = field("file", artifact);
     if (!file.startsWith(`${PLATFORM_PREFIX}-`) || !file.endsWith(".tar.zst") || /[\u0000-\u001f\u007f/\\:]/.test(file)) problems.push(`artifact.file 不是本平台的 .tar.zst：${file}`);
-    const manifest: Manifest = {version, hash, ...identity, file};
-    const {tarSha256, tarSize} = artifact;
-    if (tarSha256 !== undefined || tarSize !== undefined || requireIntegrity) {
-        if (typeof tarSha256 !== "string" || !/^[a-f0-9]{64}$/.test(tarSha256) || typeof tarSize !== "number" || !Number.isSafeInteger(tarSize) || tarSize <= 0) {
-            problems.push("artifact.tarSha256 或 artifact.tarSize 缺失或不合法（v2 清单必须有，更新器靠它们核对解压后的归档）");
-        } else {
-            manifest.tarSha256 = tarSha256;
-            manifest.tarSize = tarSize;
-        }
+    return {manifest: {version, hash, ...identity, file}, problems};
+}
+
+/** 按更新器的校验（`validateChecksum`）读 checksum.json：`hash` 是合法的构建哈希，`tarSha256` 是 64 位小写十六进制，`tarSize` 是正的安全整数。 */
+export function readChecksum(text: string): {checksum: Checksum | null; problems: string[]} {
+    let document: Record<string, unknown>;
+    try {
+        document = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+        return {checksum: null, problems: ["不是 JSON"]};
     }
-    return {manifest, problems};
+    const {hash, tarSha256, tarSize} = document;
+    const problems: string[] = [];
+    // 固定名的 checksum.json 必须带 hash：没有它更新器按“没有核对依据”拒绝（InvalidUpdateArchiveIntegrity）。
+    if (typeof hash !== "string" || !/^[a-z0-9]{1,13}$/.test(hash)) problems.push("hash 缺失或形状不对");
+    if (typeof tarSha256 !== "string" || !/^[a-f0-9]{64}$/.test(tarSha256)) problems.push("tarSha256 缺失或不合法");
+    if (typeof tarSize !== "number" || !Number.isSafeInteger(tarSize) || tarSize <= 0) problems.push("tarSize 缺失或不合法");
+    if (problems.length > 0) return {checksum: null, problems};
+    return {checksum: {hash: hash as string, tarSha256: tarSha256 as string, tarSize: tarSize as number}, problems};
 }
 
 /**
@@ -116,22 +127,21 @@ const isVersionJson = (path: string) => /^[^/]+\/Resources\/version\.json$/.test
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-/** 本地这批更新文件自洽：两份清单指向同一个目标，完整包解压后与 v2 的摘要相同，包里的 version.json 是正式的身份与更新源。 */
+/** 本地这批更新文件自洽：清单与 checksum.json 指向同一个构建，完整包解压后与 checksum.json 的摘要相同，包里的 version.json 是正式的身份与更新源。 */
 export async function localFeedProblems(version: string, directory: string, officialBaseUrl: string): Promise<{problems: string[]; manifest: Manifest | null}> {
     const problems: string[] = [];
-    const v2 = readManifest(await readFile(join(directory, `${PLATFORM_PREFIX}-update-v2.json`), "utf8"), true);
-    const v1 = readManifest(await readFile(join(directory, `${PLATFORM_PREFIX}-update.json`), "utf8"), false);
-    problems.push(...v2.problems.map((problem) => `update-v2.json：${problem}`), ...v1.problems.map((problem) => `update.json：${problem}`));
-    const manifest = v2.manifest;
-    if (manifest === null || v1.manifest === null) return {problems, manifest};
-    if (manifest.version !== version) problems.push(`update-v2.json 的版本是 ${manifest.version}，不是 ${version}`);
-    for (const key of ["version", "hash", "file"] as const) {
-        if (v1.manifest[key] !== manifest[key]) problems.push(`update.json 的 ${key} 是 ${v1.manifest[key]}，与 update-v2.json 的 ${manifest[key]} 不同`);
-    }
+    const update = readManifest(await readFile(join(directory, `${PLATFORM_PREFIX}-update.json`), "utf8"));
+    const sums = readChecksum(await readFile(join(directory, `${PLATFORM_PREFIX}-checksum.json`), "utf8"));
+    problems.push(...update.problems.map((problem) => `update.json：${problem}`), ...sums.problems.map((problem) => `checksum.json：${problem}`));
+    const manifest = update.manifest;
+    if (manifest === null || sums.checksum === null) return {problems, manifest};
+    if (manifest.version !== version) problems.push(`update.json 的版本是 ${manifest.version}，不是 ${version}`);
+    // 更新器发现两个文件的哈希不同会重取一次，仍不同就以 UpdateChecksumBuildMismatch 失败。
+    if (sums.checksum.hash !== manifest.hash) problems.push(`checksum.json 的 hash 是 ${sums.checksum.hash}，与 update.json 的 ${manifest.hash} 不同`);
     if (manifest.file !== ARCHIVE_ASSET) problems.push(`artifact.file 是 ${manifest.file}，资产里的完整包是 ${ARCHIVE_ASSET}`);
     const tar = zstdDecompressSync(await readFile(join(directory, ARCHIVE_ASSET)));
-    if (tar.length !== manifest.tarSize) problems.push(`完整包解压后 ${tar.length} 字节，update-v2.json 记的是 ${String(manifest.tarSize)}`);
-    if (sha256(tar) !== manifest.tarSha256) problems.push("完整包解压后的 SHA-256 与 update-v2.json 的 tarSha256 不同（更新器会以 ArchiveHashMismatch 失败）");
+    if (tar.length !== sums.checksum.tarSize) problems.push(`完整包解压后 ${tar.length} 字节，checksum.json 记的是 ${sums.checksum.tarSize}`);
+    if (sha256(tar) !== sums.checksum.tarSha256) problems.push("完整包解压后的 SHA-256 与 checksum.json 的 tarSha256 不同（更新器会以 ArchiveHashMismatch 失败）");
     const entry = readTarEntry(tar, isVersionJson);
     if (entry === null) return {problems: [...problems, "完整包里没有 <应用名>/Resources/version.json"], manifest};
     const info = JSON.parse(new TextDecoder().decode(entry.content)) as Record<string, unknown>;
@@ -171,10 +181,16 @@ export async function fetchFollowing(url: string, fetcher: typeof fetch = fetch)
     }
 }
 
-/** 远端要取的文件：清单两份、完整包、这次实际生成的每个补丁（清单里没有补丁列表，按冻结的资产列出）。 */
+/**
+ * 远端要取的文件：更新器取的清单与归档摘要（同一个随机查询串）、Hutch 取的上一版清单、完整包、这次实际生成的每个补丁
+ * （清单里没有补丁列表，按冻结的资产列出）。已发布的 2.0.6 客户端先取 `update-v2.json`，本次发布没有它（404）时退回读
+ * `update.json`、没有归档摘要核对；这个门禁不取 `update-v2.json`，资产目录里出现它由 `localAssetProblems` 拒收。
+ */
 export function feedRequests(assets: Iterable<string>): Array<{asset: string; purpose: string; query: () => string}> {
+    const updaterQuery = manifestQuery();
     const requests = [
-        {asset: `${PLATFORM_PREFIX}-update-v2.json`, purpose: "更新器取清单", query: manifestQuery},
+        {asset: `${PLATFORM_PREFIX}-update.json`, purpose: "更新器取清单", query: () => updaterQuery},
+        {asset: `${PLATFORM_PREFIX}-checksum.json`, purpose: "更新器取归档摘要（与清单同一个查询串）", query: () => updaterQuery},
         {asset: `${PLATFORM_PREFIX}-update.json`, purpose: "下一次构建的 Hutch 取上一版清单", query: cacheQuery},
         {asset: ARCHIVE_ASSET, purpose: "更新器取完整包；Hutch 取上一版", query: cacheQuery},
     ];

@@ -21,8 +21,8 @@ export default {
         identifier,
         version,
         // macOS：Hutch 把它写进应用包的 Info.plist（`CFBundleURLTypes`），系统用 `open-url` 事件交链接（壳的主进程监听，t06）。
-        // Windows 与 Linux 上 Electrobun 不处理这一项；Windows 由壳自己登记注册表（`src/bun/url-scheme.ts`）。2.0.6 的 Hutch 是否认这个字段
-        // 没有核对，不认时 macOS 预览收不到链接。
+        // Windows 与 Linux 上 Electrobun 不处理这一项；Windows 由壳自己登记注册表（`src/bun/url-scheme.ts`）。Hutch 0.31.0 的
+        // `electrobun.zig` 读这个字段写 `CFBundleURLTypes`（读源码核对，没有在 macOS 上实测）。
         urlSchemes: ["nbook"],
     },
     build: {

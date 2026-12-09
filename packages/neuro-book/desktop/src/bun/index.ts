@@ -14,10 +14,10 @@
  *   用 CSS `app-region` 标拖动区域，拖动、双击最大化、贴边分屏由 WebView2 与系统处理；这里补窗口样式与图标（`win32.ts`），
  *   接页面的 `window-control`，并把是否最大化推给页面。
  * - 托盘（输出 28 到 30）：要显示时新建一个 `Tray`（id 为 0 就是没建出来，丢掉、记诊断，核心按没有托盘处理），菜单与点击只在
- *   建成时设一次；要隐藏时 `remove()` 并丢掉对象，下次要显示再新建。没用 `setVisible`（2.0.6 隐藏后再显示也沿用 id 与菜单）：
+ *   建成时设一次；要隐藏时 `remove()` 并丢掉对象，下次要显示再新建。没用 `setVisible`（2.0.6 隐藏后再显示也沿用 id 与菜单，2.0.8 的 `setVisible` 逻辑没变）：
  *   删掉再建让“有对象”与“图标显示着”始终是一回事，核心的 `trayShown` 直接读它。建不出来之后只在托盘视图下一次变化时再试
  *   （例如开机自启时任务栏还没就绪），这一点要在 Windows 上验收（t13 切片 6）。左键、右键都弹菜单是它的 Windows 实现（已知限制）。
- * - 更新（docs/specs/runtime/desktop-update.md）：`UpdaterPort` 接 Electrobun 2.0.6 的 `Updater`，规则都在核心
+ * - 更新（docs/specs/runtime/desktop-update.md）：`UpdaterPort` 接 Electrobun 2.0.8 的 `Updater`，规则都在核心
  *   （`src/desktop/update.ts`、`update-install.ts`）。更新器的事件不用来判断结果（`error` 是检查、下载、换上共用的通道），每次调用
  *   之后读它的状态；`before-quit` 在取桌面锁之前放行（`DesktopShell.acceptsQuit`），换上要经它结束进程。
  * - 外部链接（`nbook://…`，t06）：Windows 经启动参数（`linkFromArgv`，Electrobun 2.0.8 起 launcher 才转发参数），macOS 经 `open-url`
@@ -40,6 +40,8 @@ import {createShortcutSync, desktopShortcutAction} from "../../../src/desktop/de
 import type {ShortcutSync} from "../../../src/desktop/desktop-shortcut";
 import {isInstalledRun} from "../../../src/desktop/install-facts";
 import {linkFromArgv} from "../../../src/desktop/links";
+import {EMPTY_LOCAL_INFO, parseLocalInfo} from "../../../src/desktop/local-info";
+import type {LocalInfo} from "../../../src/desktop/local-info";
 import {resolveDesktopStateRoot} from "../../../src/desktop/state-root";
 import type {TrayView} from "../../../src/desktop/tray";
 import {registersUrlScheme} from "../../../src/desktop/url-scheme";
@@ -143,17 +145,41 @@ function webView2Runtime(): {major: number | null} | null {
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
- * 接 Electrobun 的更新器。读不到 `Resources/version.json`（开发运行）时不给更新。通道根取不到（不在
- * `%LOCALAPPDATA%\<identifier>\<channel>\app\` 下：便携、开发构建）时 `channelRoot` 为 null，核心只提示、不建安装级文件。
+ * 本地版本信息，以及更新器能不能用。
+ *
+ * Electrobun 2.0.8 的 `Updater.getLocalInfo()` 要先让原生更新器配置成功，配置不成功就抛错（2.0.6 只读文件、读不到给空字段，不抛）：
+ * 程序不在 `%LOCALAPPDATA%\<identifier>\<channel>\app\` 下又不是 dev 通道时配置会失败，便携包正是这样（读上游源码推断，
+ * 便携包上的实测另算）。此时更新器整个不可用（检查、下载、换上都经它），壳自己读 `Resources/version.json`：标识、通道与名字
+ * 不依赖更新器；读不到时给空字段，与 2.0.6 的“读不到本地信息”相同，调用方照常按空字段处理。
  */
-async function desktopUpdates(): Promise<ShellUpdates | undefined> {
-    const info = await Updater.getLocalInfo();
-    if (info.version === "" || info.hash === "") {
-        log("update.disabled version.json is unavailable");
+async function readLocalInfo(): Promise<{info: LocalInfo; updaterUsable: boolean}> {
+    try {
+        return {info: await Updater.getLocalInfo(), updaterUsable: true};
+    } catch (error) {
+        log("update.updater-unavailable", error);
+    }
+    try {
+        return {info: parseLocalInfo(await Bun.file(join(PATHS.RESOURCES_FOLDER, "version.json")).text()), updaterUsable: false};
+    } catch (error) {
+        log("update.version-json-unreadable", error);
+        return {info: EMPTY_LOCAL_INFO, updaterUsable: false};
+    }
+}
+
+/**
+ * 接 Electrobun 的更新器。读不到 `Resources/version.json`（开发运行）或更新器不可用（`readLocalInfo`：2.0.8 上的便携包）时不给更新，
+ * 与 2.0.6 读不到本地信息时同一个分支；便携版因此暂时没有“有新版本”的提示（desktop-update 输出 10 的便携部分）：2.0.8 的更新器在便携包上检查也不可用。
+ * 通道根取不到时 `channelRoot` 为 null，核心只提示、不建安装级文件。
+ */
+async function desktopUpdates(local: {info: LocalInfo; updaterUsable: boolean}): Promise<ShellUpdates | undefined> {
+    const {info} = local;
+    if (!local.updaterUsable || info.version === "" || info.hash === "") {
+        log(`update.disabled ${local.updaterUsable ? "version.json is unavailable" : "the updater is unavailable"}`);
         return undefined;
     }
     let channelRoot: string | null = null;
     try {
+        // 2.0.8：`getLocalInfo()` 成功就说明原生更新器已配置好，这里不会再抛；留着当保险，取不到就按没有通道根处理。
         channelRoot = await Updater.appDataFolder();
     } catch (error) {
         log("update.not-managed-install", error);
@@ -205,7 +231,7 @@ async function desktopUpdates(): Promise<ShellUpdates | undefined> {
 }
 
 /**
- * 更新器的换上程序还在不在：它被复制成 `%TEMP%\electrobun-update-<事务号>.exe` 运行（Electrobun 2.0.6 `copyUpdateHelper`）。
+ * 更新器的换上程序还在不在：它被复制成 `%TEMP%\electrobun-update-<事务号>.exe` 运行（Electrobun 2.0.8 `package/src/core/updater_handoff.zig` 的 `copyHelper`；2.0.6 在 `Updater.ts` 的 `copyUpdateHelper`，名字与位置没变）。
  * 用 `tasklist` 的 CSV（第一列是映像名，不随系统语言变），不经 PowerShell。查不了时 null，核心按“还在”处理。
  */
 async function updateHelperRunning(): Promise<boolean | null> {
@@ -335,7 +361,7 @@ async function main(): Promise<void> {
         sentMaximized.set(id, maximized);
         dispatch(managed.win, {type: "window-state", maximized});
     };
-    // 一个全局监听按窗口 id 查表：Electrobun 2.0.6 的 `win.on` 没有解绑，每个窗口挂一个会随开关窗累积。
+    // 一个全局监听按窗口 id 查表：Electrobun 的 `win.on` 没有解绑（2.0.6、2.0.8 都是），每个窗口挂一个会随开关窗累积。
     Electrobun.events.on("resize", (event: {data?: {id?: number}}) => {
         if (typeof event.data?.id === "number") pushWindowState(event.data.id as WindowId, false);
     });
@@ -371,14 +397,16 @@ async function main(): Promise<void> {
             if (message === null) return;
             onWindowMessage(id, win, message);
         });
-        // Electrobun 2.0.6 的 will-navigate 载荷是 JSON 字符串 `{url, allowed}`（SDK 不替它解析），new-window-open 已由 SDK 解成
+        // Electrobun 的 will-navigate 载荷（2.0.6、2.0.8 都）是 JSON 字符串 `{url, allowed}`（SDK 不替它解析），new-window-open 已由 SDK 解成
         // `{url, isCmdClick, ...}`（解析失败时仍是字符串）；`parse` 两种都收。被导航规则放行的整页导航（同源、启动页）不用处理。
         win.webview.on("will-navigate", (event: unknown) => {
             const detail = parse(event);
             if (detail === null || detail.allowed === true) return;
             routeAway(detail.url, () => undefined);
         });
-        // Ctrl 点击链接、按住 Ctrl 的前端路由跳转：SDK 自己的预加载与 WebView2 的导航事件截下后发 new-window-open（输出 12）。
+        // Ctrl 点击链接（SDK 自己的预加载在捕获阶段截下）与 WebView2 的新窗口请求（2.0.8 起 Windows 原生层吞掉弹窗请求后发这个事件，
+        // 内嵌页面里的弹窗也走这里）：都发 new-window-open（输出 12）。2.0.6 的 WebView2 导航事件里“按住 Ctrl 就发”这一条 2.0.8 删了，
+        // 按住 Ctrl 的 `location` 赋值、表单提交现在按普通导航处理；“按住 Ctrl 的前端路由跳转”两版是否曾被截住没查到，要 Windows 上手测。
         win.webview.on("new-window-open", (event: unknown) => {
             routeAway(parse(event)?.url, (url) => void shell.windows.pageWindowRequested(url));
         });
@@ -555,7 +583,7 @@ async function main(): Promise<void> {
         win?.close();
     };
 
-    /** 置前窗口：Electrobun 2.0.6 的 activate 不还原最小化的窗口，所以先还原。 */
+    /** 置前窗口：Electrobun（2.0.6、2.0.8 都）的 activate 不还原最小化的窗口，所以先还原。 */
     const focusManaged = (id: WindowId): void => {
         const managed = windows.get(id);
         if (managed === undefined) return;
@@ -706,9 +734,10 @@ async function main(): Promise<void> {
     if (process.platform === "darwin") ApplicationMenu.setApplicationMenu(macApplicationMenu());
 
     const env = {...process.env};
-    const updates = await desktopUpdates();
+    const local = await readLocalInfo();
+    const updates = await desktopUpdates(local);
     // 开机自启的值名是应用标识（测试标识不碰正式安装的项）；安装版才登记（通道根取得到）。
-    const localInfo = await Updater.getLocalInfo();
+    const localInfo = local.info;
     const installed = isInstalledRun({channel: localInfo.channel, portable: root.ok && root.portable, channelRoot: updates?.channelRoot ?? null, execPath: process.execPath, platform: process.platform});
     loginIdentity = localInfo.identifier === "" ? null : {name: localInfo.identifier, managed: installed};
     if (root.ok) installFacts = {installed, defaultStateRoot: root.source === "default", stateRoot: root.stateRoot};
