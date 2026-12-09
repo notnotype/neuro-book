@@ -28,6 +28,11 @@ import type {Browser, BrowserContext, Page, Response} from "@playwright/test";
 
 import {createAdmin, createSiteSandbox, SANDBOX_SITE_URL, type Env, type ManagedSiteSandbox, type SiteProcess} from "@notnotype/nb-site-contract-tests/testing";
 
+import {LEGAL_VERSION} from "../legal-version";
+
+/** 被测进程用它作 `NB_SITE_IDENTITY_TERMS_VERSION`：发布时两边要一致（`site/identity` 的 S5），冒烟按一致的配置起。 */
+export {LEGAL_VERSION};
+
 /** 被测进程发出的前端产物：本次构建的 `dist/`（`test:e2e` 先构建）。 */
 export const WEB_DIR = resolve(import.meta.dirname, "..", "..", "dist");
 
@@ -57,23 +62,6 @@ export const adminZhCN = (
 /** 目录里 `{{名字}}` 的插值，与站点的 i18next 同一种写法。 */
 export function fill(template: string, values: Readonly<Record<string, string>>): string {
     return template.replace(/\{\{(\w+)\}\}/gu, (whole, name: string) => values[name] ?? whole);
-}
-
-/**
- * 条款正文 front matter 里的版本（隐私政策与服务条款是同一个版本）。被测进程用它作 `NB_SITE_IDENTITY_TERMS_VERSION`：
- * 发布时两边要一致（`site/identity` 的 S5），冒烟按一致的配置起。
- */
-export const LEGAL_VERSION = legalVersion();
-
-function legalVersion(): string {
-    const versions = ["privacy", "terms"].map((name) => {
-        const text = readFileSync(resolve(import.meta.dirname, "..", "..", "src", "legal", "zh-CN", `${name}.md`), "utf8");
-        const version = /^---\n(?:.*\n)*?version:\s*(\S+)\n/u.exec(text)?.[1];
-        if (version === undefined) throw new Error(`src/legal/zh-CN/${name}.md has no version in its front matter`);
-        return version;
-    });
-    if (versions[0] !== versions[1]) throw new Error(`the privacy policy (${versions[0]!}) and the terms (${versions[1]!}) have different versions`);
-    return versions[0]!;
 }
 
 export const ADMIN = {username: "admin", email: "admin@example.test", password: "admin-password-1"} as const;
