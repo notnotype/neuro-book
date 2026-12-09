@@ -203,6 +203,8 @@ test("管理员：新建问卷、出题，自动保存后刷新内容还在；�
     await expect(page.locator('[data-site-page="admin-surveys"]')).toBeVisible();
     await page.locator("[data-survey-new]").click();
     await expect(page.locator('[data-site-page="admin-survey-edit"]')).toBeVisible();
+    // 旧页淡出时新页不接键盘（`PageTransition.md`）：等换页结束再填标题。
+    await expect(page.locator("[data-nb-site-transitioning]")).toHaveCount(0);
     const surveyPath = new URL(page.url()).pathname;
 
     await page.getByLabel("标题", {exact: true}).fill("真实进程上的问卷");

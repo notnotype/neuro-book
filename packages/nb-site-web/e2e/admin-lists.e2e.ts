@@ -293,7 +293,7 @@ test.describe("外壳", () => {
             widths.push(sizes.width);
             // 960 像素以下侧栏收窄、两侧留白换成 28 像素（`SectionLayout.md`），那里只核对单调。
             if (width > 960) expect({width, column: sizes.width}).toEqual({width, column: Math.min(1112, sizes.area - 32)});
-            // 根元素 `scrollbar-gutter: stable` 恒占 10 像素：内容区比窗口减侧栏窄 10，所以 1440 宽时两侧是 43，到 1450 才是 48。
+            // 根元素 `scrollbar-gutter: stable` 恒为滚动条留位：内容区比窗口减侧栏窄一个滚动条宽（无头 Chrome 里 10 像素），所以 1440 宽时两侧是 43，到 1450 才是 48。
             if (width >= 1440) expect({width, left: sizes.left, right: sizes.right}).toEqual({width, left: (sizes.area - 1112) / 2, right: (sizes.area - 1112) / 2});
             if (width === 1450) expect(sizes.left).toBe(48);
         }
