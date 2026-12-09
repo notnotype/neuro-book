@@ -169,6 +169,24 @@ describe("栏与面板", () => {
     });
 });
 
+describe("宿主给定外观", () => {
+    it("给了 theme 就以它为准：挂载不发 theme-change、不读写存档里的 theme，读者操作只发出事件", async () => {
+        const {store, writes} = memoryStore({theme: "dark"});
+        const wrapper = await shell({prefsStore: store, theme: "light"});
+        expect(root(wrapper).attributes("data-theme-mode")).toBe("light");
+        expect(wrapper.emitted("theme-change")).toBeUndefined();
+
+        await action(wrapper, "theme").trigger("click");
+        expect(wrapper.emitted("theme-change")).toEqual([["dark"]]);
+        // 宿主还没改外观，界面不先动；存档里的 theme 不被改写。
+        expect(root(wrapper).attributes("data-theme-mode")).toBe("light");
+        expect(writes.every((saved) => saved.theme === "dark")).toBe(true);
+
+        await wrapper.setProps({theme: "dark"});
+        expect(root(wrapper).attributes("data-theme-mode")).toBe("dark");
+    });
+});
+
 describe("键盘", () => {
     it("Esc 先关面板；没有面板时不动", async () => {
         const wrapper = await shell();
@@ -313,6 +331,27 @@ describe("评论入口", () => {
     });
 });
 
+describe("评论面板的范围", () => {
+    it("收起的滑出动画里仍显示收起前的范围：段评不会先变成章评", async () => {
+        const wrapper = await shell({paragraphCommentCounts: {p_1: 3}}, {comments: (scope: {kind: string}) => h("p", {"data-slot-scope": scope.kind})});
+        const shown = () => wrapper.get("[data-reader-comments-dock] [data-slot-scope]").attributes("data-slot-scope");
+        await action(wrapper, "comments").trigger("click");
+        expect(shown()).toBe("chapter");
+
+        stageOf(wrapper).vm.$emit("open-paragraph-comments", "p_1");
+        await flushPromises();
+        expect(shown()).toBe("paragraph");
+
+        await action(wrapper, "comments").trigger("click");
+        expect(root(wrapper).attributes("data-drawer")).toBe("closed");
+        expect(shown()).toBe("paragraph");
+
+        // 下次打开再换成新的范围。
+        await action(wrapper, "comments").trigger("click");
+        expect(shown()).toBe("chapter");
+    });
+});
+
 describe("阅读方式的降级", () => {
     const spread = {mode: "paged-spread"} satisfies Partial<ReaderPrefs>;
 
@@ -375,6 +414,25 @@ describe("阅读位置", () => {
         stageOf(wrapper).vm.$emit("progress", {percent: 40, firstBlockIndex: 2});
         expect(anchors(wrapper)).toHaveLength(baseline + 1);
         window.dispatchEvent(new Event("pagehide"));
+        expect(anchors(wrapper).at(-1)).toMatchObject({blockIndex: 2});
+    });
+
+    it("页面变成不可见（手机切后台，pagehide 不保证触发）时同步发出待发的位置", async () => {
+        vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+        const wrapper = await shell();
+        vi.advanceTimersByTime(700);
+        stageOf(wrapper).vm.$emit("progress", {percent: 10, firstBlockIndex: 1});
+        stageOf(wrapper).vm.$emit("progress", {percent: 40, firstBlockIndex: 2});
+        const before = anchors(wrapper).length;
+        const visibility = vi.spyOn(document, "visibilityState", "get");
+
+        // 变回可见不发：只有“隐藏”才是该存档的时机。
+        visibility.mockReturnValue("visible");
+        document.dispatchEvent(new Event("visibilitychange"));
+        expect(anchors(wrapper)).toHaveLength(before);
+
+        visibility.mockReturnValue("hidden");
+        document.dispatchEvent(new Event("visibilitychange"));
         expect(anchors(wrapper).at(-1)).toMatchObject({blockIndex: 2});
     });
 
@@ -486,6 +544,40 @@ describe("分页模式换章的落点", () => {
         await wrapper.setProps({chapter: CHAPTER, source: {kind: "blocks", blocks: blocks(24)}});
         await untilReady(wrapper);
         expect(stageState(wrapper)["data-current-page"]).toBe("1");
+    });
+
+    const visibleBlocks = (wrapper: VueWrapper) => wrapper.findAll("[data-reader-leaf] [data-block-index]").map((row) => Number(row.attributes("data-block-index")));
+
+    it("起始位置：段落键优先于块序号（改稿后块序号可能变），找不到段落键时用块序号", async () => {
+        const keyed = await shell({
+            source: {kind: "blocks", blocks: blocks(24)},
+            prefsStore: memoryStore(PAGED).store,
+            startAnchor: {paragraphKey: "p_20", blockIndex: 3},
+        });
+        await untilReady(keyed);
+        expect(visibleBlocks(keyed)).toContain(20);
+        expect(visibleBlocks(keyed)).not.toContain(3);
+
+        const missingKey = await shell({
+            source: {kind: "blocks", blocks: blocks(24)},
+            prefsStore: memoryStore(PAGED).store,
+            startAnchor: {paragraphKey: "p_gone", blockIndex: 18},
+        });
+        await untilReady(missingKey);
+        expect(visibleBlocks(missingKey)).toContain(18);
+    });
+
+    it("内容晚到时起始位置在内容就绪后补定位", async () => {
+        const wrapper = await shell({
+            source: {kind: "blocks", blocks: blocks(24)},
+            prefsStore: memoryStore(PAGED).store,
+            startAnchor: {paragraphKey: "p_20", blockIndex: 3},
+            loading: true,
+        });
+        expect(wrapper.find("[data-reader-leaf]").exists()).toBe(false);
+        await wrapper.setProps({loading: false});
+        await untilReady(wrapper);
+        await vi.waitFor(() => expect(visibleBlocks(wrapper)).toContain(20));
     });
 
     it("翻章没有发生（宿主加载失败）时，之后换到别的章不沿用“落在末页”", async () => {

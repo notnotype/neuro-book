@@ -60,6 +60,11 @@ const props = withDefaults(
         readonly listenStatus?: string;
         /** 没有宿主翻译端口时界面文字的语言；有端口时以端口为准。 */
         readonly locale?: string;
+        /**
+         * 宿主当前的外观。给了就以它为准：外壳不再读写偏好里的 `theme`、挂载时也不替宿主改外观，只在读者操作时发出 `theme-change`；
+         * 不给时外观存在偏好里，挂载时不是“跟随”就发一次（没有宿主外观可对的场合，例如 Lab）。
+         */
+        readonly theme?: ReaderThemeMode;
     }>(),
     {
         paragraphCommentCounts: undefined,
@@ -71,6 +76,7 @@ const props = withDefaults(
         listenMode: "reserved",
         listenStatus: "",
         locale: undefined,
+        theme: undefined,
     },
 );
 
@@ -83,7 +89,7 @@ const emit = defineEmits<{
     (event: "navigate-chapter", payload: ReaderChapterNavigation): void;
     /** 阅读位置变了。节流发出；卸载与 `pagehide` 时同步再发最后一份。 */
     (event: "anchor-change", anchor: ReaderAnchor): void;
-    /** 读者在设置或顶栏改了外观；挂载时若不是“跟随”也发一次，宿主据此把站点外观对上。 */
+    /** 读者在设置或顶栏改了外观；宿主据此改站点外观。没给 `theme` 时挂载若不是“跟随”也发一次。 */
     (event: "theme-change", theme: ReaderThemeMode): void;
     /** 打开了评论面板（或在面板里切了范围），宿主据此取数。 */
     (event: "open-comments", scope: ReaderCommentsScope): void;
@@ -121,12 +127,16 @@ const hasComments = (): boolean => props.commentsEnabled && slots.comments !== u
 
 // ---- 偏好 ----
 
-const prefs = shallowRef<ReaderPrefs>(props.prefsStore.read());
+const storedPrefs = shallowRef<ReaderPrefs>(props.prefsStore.read());
+/** 界面与舞台看到的偏好：宿主给了 `theme` 时外观取宿主的，存档里的 `theme` 不参与。 */
+const prefs = computed<ReaderPrefs>(() => (props.theme === undefined ? storedPrefs.value : {...storedPrefs.value, theme: props.theme}));
 
 function updatePrefs(next: ReaderPrefs): void {
     const themeChanged = next.theme !== prefs.value.theme;
-    prefs.value = next;
-    props.prefsStore.write(next);
+    // 外观归宿主时存档保持原样，免得留下一份会与宿主外观分叉的第二个来源。
+    const stored = props.theme === undefined ? next : {...next, theme: storedPrefs.value.theme};
+    storedPrefs.value = stored;
+    props.prefsStore.write(stored);
     if (themeChanged) emit("theme-change", next.theme);
 }
 
@@ -196,8 +206,21 @@ function setPopover(kind: "progress" | "settings", open: boolean): void {
     else if (drawer.value === kind) drawer.value = "closed";
 }
 
+/**
+ * 评论面板显示的范围：面板收起的滑出动画里仍是收起前的范围。直接看 `drawer` 的话，关闭的那一刻
+ * 段评会在还没滑出时换成章评。同步观察是为了 `openDrawer` 紧接着读它时已经是新值。
+ */
+const shownCommentsKind = ref<ReaderCommentsKind>("chapter");
+watch(
+    drawer,
+    (next) => {
+        if (next === "paragraph" || next === "chapter") shownCommentsKind.value = next;
+    },
+    {flush: "sync"},
+);
+
 function commentsScope(): ReaderCommentsScope {
-    return drawer.value === "paragraph" ? {kind: "paragraph", paragraphKey: activeParagraphKey.value} : {kind: "chapter", paragraphKey: null};
+    return shownCommentsKind.value === "paragraph" ? {kind: "paragraph", paragraphKey: activeParagraphKey.value} : {kind: "chapter", paragraphKey: null};
 }
 
 function toggleComments(): void {
@@ -295,6 +318,11 @@ watch(
 
 function flushAnchor(): void {
     anchorEmitter.flush();
+}
+
+/** 手机浏览器把页面切到后台后可能直接回收它，不保证触发 `pagehide`；变成不可见就是最后可靠的时机。 */
+function flushAnchorWhenHidden(): void {
+    if (document.visibilityState === "hidden") flushAnchor();
 }
 
 // ---- 回到刚才的位置 ----
@@ -458,11 +486,13 @@ onMounted(() => {
     // 首帧不过渡：进页面时栏与并栏不该先滑一下。
     requestAnimationFrame(() => requestAnimationFrame(() => (hasAnimated.value = true)));
     window.addEventListener("pagehide", flushAnchor);
-    if (prefs.value.theme !== "follow") emit("theme-change", prefs.value.theme);
+    document.addEventListener("visibilitychange", flushAnchorWhenHidden);
+    if (props.theme === undefined && prefs.value.theme !== "follow") emit("theme-change", prefs.value.theme);
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener("pagehide", flushAnchor);
+    document.removeEventListener("visibilitychange", flushAnchorWhenHidden);
     // 此时父组件的监听还在：卸载后 `emit` 不再送达，位置要在这里同步发出。
     flushAnchor();
 });
@@ -629,7 +659,7 @@ const stageCommentCounts = computed(() => (hasComments() ? (props.paragraphComme
             <header class="nbr-shell-dock__head">
                 <div class="nbr-shell-dock__tabs">
                     <ShellCommentTabs
-                        :kind="drawer === 'paragraph' ? 'paragraph' : 'chapter'"
+                        :kind="shownCommentsKind"
                         :paragraph-count="activeParagraphCount"
                         :chapter-count="chapterCount"
                         :paragraph-selectable="activeParagraphKey !== null"
@@ -643,7 +673,7 @@ const stageCommentCounts = computed(() => (hasComments() ? (props.paragraphComme
                 </Tooltip>
             </header>
             <div v-if="dockEverOpened" class="nbr-shell-dock__body">
-                <ShellCommentsBody :kind="drawer === 'paragraph' ? 'paragraph' : 'chapter'" :excerpt="activeParagraphExcerpt">
+                <ShellCommentsBody :kind="shownCommentsKind" :excerpt="activeParagraphExcerpt">
                     <slot name="comments" v-bind="commentsScope()" />
                 </ShellCommentsBody>
             </div>
@@ -701,20 +731,20 @@ const stageCommentCounts = computed(() => (hasComments() ? (props.paragraphComme
             v-if="hasComments()"
             :open="isMobile && commentsDrawerOpen"
             direction="bottom"
-            :title="t(drawer === 'paragraph' ? 'shell.commentsTitle.paragraph' : 'shell.commentsTitle.chapter')"
+            :title="t(shownCommentsKind === 'paragraph' ? 'shell.commentsTitle.paragraph' : 'shell.commentsTitle.chapter')"
             handle
             content-class="nbr-shell-drawer nbr-shell-drawer--comments"
             @update:open="(open: boolean) => { if (!open && commentsDrawerOpen) drawer = 'closed'; }"
         >
             <div class="nbr-shell-mobile-comments" data-reader-paragraph-drawer data-reader-mobile-comments>
                 <ShellCommentTabs
-                    :kind="drawer === 'paragraph' ? 'paragraph' : 'chapter'"
+                    :kind="shownCommentsKind"
                     :paragraph-count="activeParagraphCount"
                     :chapter-count="chapterCount"
                     :paragraph-selectable="activeParagraphKey !== null"
                     @update:kind="selectCommentsKind"
                 />
-                <ShellCommentsBody :kind="drawer === 'paragraph' ? 'paragraph' : 'chapter'" :excerpt="activeParagraphExcerpt">
+                <ShellCommentsBody :kind="shownCommentsKind" :excerpt="activeParagraphExcerpt">
                     <slot name="comments" v-bind="commentsScope()" />
                 </ShellCommentsBody>
             </div>
@@ -757,7 +787,6 @@ const stageCommentCounts = computed(() => (hasComments() ? (props.paragraphComme
     transform: translateX(100%);
     opacity: 0;
     pointer-events: none;
-    user-select: none;
 }
 
 .nbr-shell-dock--animated {
@@ -778,6 +807,8 @@ const stageCommentCounts = computed(() => (hasComments() ? (props.paragraphComme
     gap: var(--space-4);
     padding: var(--space-5) var(--space-6);
     border-bottom: var(--border-w) solid var(--divider);
+    /* 只有标题与标签条防选中；评论正文要能选中复制。 */
+    user-select: none;
 }
 
 .nbr-shell-dock__tabs {
@@ -806,38 +837,39 @@ const stageCommentCounts = computed(() => (hasComments() ? (props.paragraphComme
     position: absolute;
     left: 50%;
     bottom: calc(20px + env(safe-area-inset-bottom));
+    /* 让位底栏与听书条靠平移，不动 `bottom`：布局属性的过渡会逐帧重排。 */
+    --nbr-return-lift: 0px;
     z-index: 19;
     background-color: var(--overlay-surface);
     backdrop-filter: var(--overlay-blur);
     border: var(--border-w) solid var(--divider);
     border-radius: var(--radius-control);
     box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
-    transform: translate(-50%, 8px);
+    transform: translate(-50%, calc(8px - var(--nbr-return-lift)));
     opacity: 0;
     pointer-events: none;
     user-select: none;
     transition:
-        transform var(--motion-fast) var(--ease-layout),
-        opacity var(--motion-fast) var(--ease-layout),
-        bottom var(--motion-move) var(--ease-layout);
+        transform var(--motion-move) var(--ease-layout),
+        opacity var(--motion-fast) var(--ease-layout);
 }
 
 .nbr-shell-return.is-visible {
-    transform: translate(-50%, 0);
+    transform: translate(-50%, calc(0px - var(--nbr-return-lift)));
     opacity: 1;
     pointer-events: auto;
 }
 
 .nbr-shell-return.is-above-bottom {
-    bottom: calc(68px + env(safe-area-inset-bottom));
+    --nbr-return-lift: 48px;
 }
 
 .nbr-shell-return.is-above-listen {
-    bottom: calc(74px + env(safe-area-inset-bottom));
+    --nbr-return-lift: 54px;
 }
 
 .nbr-shell-return.is-above-bottom.is-above-listen {
-    bottom: calc(118px + env(safe-area-inset-bottom));
+    --nbr-return-lift: 98px;
 }
 
 /* 浮层与抽屉的内容传送到页面根上，scoped 样式够不着；类名带包前缀。不用原子类：宽度与间距是这几块面板的版式，不是调用方的调整。 */

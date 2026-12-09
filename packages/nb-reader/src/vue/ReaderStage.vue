@@ -464,8 +464,11 @@ onBeforeUnmount(() => {
     touch-action: pan-y;
 }
 
-/* 评论抽屉并栏时由宿主改右内边距，过渡只在宿主改值时发生。 */
-.nbr-stage--animated {
+/*
+ * 评论并栏开合时由宿主改右内边距，滚动模式让它过渡。分页模式不过渡：正文列宽每帧都在变，
+ * 每帧都会触发重新装页甚至重新量块，主线程被测量占满；瞬时切换只重排一次。
+ */
+.nbr-stage--animated:not(.nbr-stage--paged) {
     transition: padding-right var(--motion-layout) var(--ease-layout);
 }
 
