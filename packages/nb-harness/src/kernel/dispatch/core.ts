@@ -11,6 +11,7 @@
  */
 
 import type {AttachmentPort} from "../api/index.js";
+import {DISPLAY_TEXT_BYTES} from "../api/index.js";
 import {createAttachmentResolver} from "./attachments.js";
 import type {AttachmentResolver} from "./attachments.js";
 import {randomBytes} from "node:crypto";
@@ -469,7 +470,9 @@ export class SessionCore {
             text = raw;
         }
         // 内核不知道插件的显示名，没写标题时用扩展 id 的最后一段加事件名。
-        return {label: declared.label ?? `${extension.slice(extension.lastIndexOf(".") + 1)} · ${name}`, text, modelVisible: event.kind === "conv"};
+        const label = declared.label ?? `${extension.slice(extension.lastIndexOf(".") + 1)} · ${name}`;
+        const own = (event.data as {text?: unknown} | null)?.text;
+        return text === own ? {label, modelVisible: event.kind === "conv"} : {label, text: fitDisplayText(text), modelVisible: event.kind === "conv"};
     }
 
     /**
@@ -587,4 +590,20 @@ export class SessionCore {
         this.#brokenListeners.add(listener);
         return () => this.#brokenListeners.delete(listener);
     }
+}
+
+/** 截到 `DISPLAY_TEXT_BYTES` 字节以内（按码点，不切开字符），截了的以“…”结尾。 */
+function fitDisplayText(text: string): string {
+    const encoder = new TextEncoder();
+    if (encoder.encode(text).length <= DISPLAY_TEXT_BYTES) return text;
+    const budget = DISPLAY_TEXT_BYTES - encoder.encode("…").length;
+    let used = 0;
+    let end = 0;
+    for (const char of text) {
+        const size = encoder.encode(char).length;
+        if (used + size > budget) break;
+        used += size;
+        end += char.length;
+    }
+    return `${text.slice(0, end)}…`;
 }

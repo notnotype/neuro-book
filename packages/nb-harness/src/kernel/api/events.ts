@@ -23,16 +23,23 @@ export type DisplayOption = false | {readonly label?: DisplayLabel};
 /** 写入时盖进事件的显示信息（session.md 输出 32）：没有它的事件不显示，包括这一字段出现之前写下的旧事件。 */
 export interface EventDisplay {
     readonly label: DisplayLabel;
-    readonly text: string;
+    /**
+     * 显示的文字与 `data.text` 相同时不写，读的一方取 `data.text`：同一段内容只存一处，大段的随 `data` 外置成 blob。
+     * 只有扩展的 `render` 改写过的才写，至多 `DISPLAY_TEXT_BYTES` 字节，超出的截短并以“…”结尾。
+     */
+    readonly text?: string;
     readonly modelVisible: boolean;
 }
+
+/** `display.text` 的上限，与日志里大块内容外置的门槛相同（session.md 输出 32）。 */
+export const DISPLAY_TEXT_BYTES = 16_384;
 
 /** 事件的声明：作用域、种类、版本与数据；数据只用于类型推断。 */
 export interface EventSpec<S extends Scope, K extends EventKind, D> {
     readonly scope: S;
     readonly kind: K;
     readonly version: number;
-    /** 只有声明时写了才有；会话作用域的事件不在对话路径上，写了是装配问题 `display-label-invalid`。 */
+    /** 只有声明时写了才有；会话作用域的事件不在对话路径上，写了只告警 `display-label-invalid`、不显示。 */
     readonly display?: DisplayOption;
     readonly _data?: D;
 }

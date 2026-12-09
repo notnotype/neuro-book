@@ -27,7 +27,7 @@ export interface Assembled {
 }
 
 export interface AssemblyProblem {
-    readonly code: "bad-extension-id" | "duplicate-extension-id" | "dependency-missing" | "referenced-extension-missing" | "dependency-cycle" | "event-name-reserved" | "slice-initial-not-json" | "display-label-invalid";
+    readonly code: "bad-extension-id" | "duplicate-extension-id" | "dependency-missing" | "referenced-extension-missing" | "dependency-cycle" | "event-name-reserved" | "slice-initial-not-json";
     readonly extension: string;
     /** `dependency-missing` 时缺的那个依赖；`referenced-extension-missing` 时引用的那个 id。 */
     readonly dependency?: string;
@@ -37,7 +37,7 @@ export interface AssemblyProblem {
 
 /** 不挡装配的问题：会话照常打开，交成诊断。 */
 export interface AssemblyWarning {
-    readonly code: Extract<DiagnosticCode, "setting-missing-default" | "unknown-event-handler" | "bad-slot-name" | "reminder-without-trigger" | "slot-collision">;
+    readonly code: Extract<DiagnosticCode, "setting-missing-default" | "unknown-event-handler" | "bad-slot-name" | "reminder-without-trigger" | "slot-collision" | "display-label-invalid">;
     readonly extension: string;
     readonly message: string;
     readonly hint: string;
@@ -289,10 +289,6 @@ export function assemble(profile: AnyProfile, contributed: readonly ContributedE
         for (const name of Object.keys(item.definition.events ?? {})) {
             if (Object.hasOwn(kernelEventSpecs, name)) problems.push({code: "event-name-reserved", extension: id, message: `event ${name} of ${id} has the name of a kernel event`, hint: `rename it; kernel event names are ${Object.keys(kernelEventSpecs).join(", ")}`});
         }
-        for (const [name, spec] of Object.entries((item.definition.events ?? {}) as Record<string, {scope: Scope; display?: unknown}>)) {
-            const problem = displayProblem(spec.display, spec.scope);
-            if (problem !== null) problems.push({code: "display-label-invalid", extension: id, message: `the display of event ${name} of ${id} is invalid: ${problem}`, hint: "write display: {label: \"…\"} with a string or a per-locale object of strings; session events cannot be displayed"});
-        }
         for (const [name, declared] of Object.entries((item.definition.state ?? {}) as Record<string, {initial?: unknown}>)) {
             const problem = jsonProblem(declared.initial);
             if (problem !== null) problems.push({code: "slice-initial-not-json", extension: id, message: `the initial value of slice ${name} of ${id} is not JSON (${problem})`, hint: "use arrays and plain objects instead of Map, Set or Date; store dates as numbers"});
@@ -316,12 +312,22 @@ export function assemble(profile: AnyProfile, contributed: readonly ContributedE
     const eventVersions = new Map<string, number>();
     for (const item of order) for (const [name, spec] of Object.entries((item.definition.events ?? {}) as Record<string, {version: number}>)) eventVersions.set(`${item.definition.id}/${name}`, spec.version);
     const eventDisplays = new Map<string, {label: DisplayLabel | undefined}>();
+    // 写错的 `display` 只告警、不拒绝装配：第三方插件写错一个标题不该让整个会话打不开（extensions.md 输出 40）。
+    // 标题写错的按没写标题处理（用回退标题）；会话作用域的事件不在对话路径上，声明了也不显示。
+    const displayWarnings: AssemblyWarning[] = [];
     for (const item of order) {
-        for (const [name, spec] of Object.entries((item.definition.events ?? {}) as Record<string, {kind: string; display?: false | {label?: DisplayLabel}}>)) {
+        const id = item.definition.id;
+        for (const [name, spec] of Object.entries((item.definition.events ?? {}) as Record<string, {kind: string; scope: Scope; display?: unknown}>)) {
+            const problem = displayProblem(spec.display, spec.scope);
+            if (problem !== null) displayWarnings.push({code: "display-label-invalid", extension: id, params: {event: name}, message: `the display of event ${name} of ${id} is invalid: ${problem}`, hint: "write display: {label: \"…\"} with a string or a per-locale object of strings; session events cannot be displayed"});
+            if (spec.scope === "session") continue;
+            const display = spec.display;
             // `conv` 缺省显示、`display: false` 才不显示；`ext` 缺省不显示、写了对象才显示。
-            const shown = spec.kind === "conv" ? spec.display !== false : spec.display !== undefined && spec.display !== false;
-            if (shown) eventDisplays.set(`${item.definition.id}/${name}`, {label: spec.display === undefined || spec.display === false ? undefined : spec.display.label});
+            const shown = spec.kind === "conv" ? display !== false : typeof display === "object" && display !== null;
+            if (!shown) continue;
+            const label = typeof display === "object" && display !== null ? (display as {label?: unknown}).label : undefined;
+            eventDisplays.set(`${id}/${name}`, {label: label === undefined || labelProblem(label) !== null ? undefined : label as DisplayLabel});
         }
     }
-    return {ok: true, assembly: {profile, order, reducers: order.map((item) => reducerOf(item.definition)), hash, manifest, warnings: [...order.flatMap(warningsOf), ...slotCollisions(order)], eventVersions, eventDisplays}};
+    return {ok: true, assembly: {profile, order, reducers: order.map((item) => reducerOf(item.definition)), hash, manifest, warnings: [...order.flatMap(warningsOf), ...slotCollisions(order), ...displayWarnings], eventVersions, eventDisplays}};
 }

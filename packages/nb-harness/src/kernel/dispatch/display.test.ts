@@ -60,12 +60,13 @@ describe("输出 40、session 输出 32：conv 事件", () => {
         const displays = Object.fromEntries(await Promise.all(["rendered", "plain", "structured"].map(async (name) => [name, (await written(session, name))[0]!.display] as const)));
         expect(displays).toEqual({
             rendered: {label: "shown · rendered", text: "渲染后：7", modelVisible: true},
-            plain: {label: "shown · plain", text: "插进来的话", modelVisible: true},
+            // 文字就是 data.text 时不另存一份，读的一方取 data.text。
+            plain: {label: "shown · plain", modelVisible: true},
             structured: {label: "shown · structured", text: "<system-reminder>\n{\"n\":3}\n</system-reminder>", modelVisible: true},
         });
-        // 界面上的字就是模型看到的字：三段文字都原样出现在发给模型的请求里。
+        // 界面上的字就是模型看到的字：三段文字（没另存的取 data.text）都原样出现在发给模型的请求里。
         const seen = modelTexts(session);
-        for (const display of Object.values(displays)) expect(seen).toContain(display!.text);
+        for (const text of [displays.rendered!.text, "插进来的话", displays.structured!.text]) expect(seen).toContain(text!);
     });
 
     test("display: {label} 的标题原样存，字符串与按语言给的几份都是", async () => {
@@ -99,7 +100,8 @@ describe("输出 40、session 输出 32：conv 事件", () => {
         }});
         await using session = await createTestSession({extensions: [extension]});
         await say(session);
-        expect((await written(session, "plain"))[0]!.display?.text).toBe("原文");
+        // 缺省文字就是 data.text，不另存。
+        expect((await written(session, "plain"))[0]!.display).toEqual({label: "shown · plain", modelVisible: true});
         expect((await session.raw.diagnostics()).some((item) => item.code === "render-threw" && item.extension === "lab.shown")).toBe(true);
     });
 });
@@ -113,8 +115,8 @@ describe("输出 40、session 输出 32：ext 事件", () => {
         await using session = await createTestSession({extensions: [extension]});
         await say(session);
         expect((await written(session, "quiet"))[0]!.display).toBeUndefined();
-        expect((await written(session, "shown"))[0]!.display).toEqual({label: "进度", text: "显示这句", modelVisible: false});
-        expect((await written(session, "bare"))[0]!.display).toEqual({label: "shown · bare", text: "没写标题", modelVisible: false});
+        expect((await written(session, "shown"))[0]!.display).toEqual({label: "进度", modelVisible: false});
+        expect((await written(session, "bare"))[0]!.display).toEqual({label: "shown · bare", modelVisible: false});
         // ext 事件不进请求，显示的文字不会因此漏给模型。
         expect(modelTexts(session)).not.toContain("显示这句");
     });
@@ -166,8 +168,8 @@ describe("session 输出 32：各条写入路径", () => {
         await using session = await createTestSession({extensions: [{extension, plugin: "lab"} satisfies ContributedExtension]});
         const result = await session.raw.runSlashCommand({commandId: "display-slash", name: "ask", argsText: "天气"});
         expect(result.ok).toBe(true);
-        expect((await written(session, "answered"))[0]!.display).toEqual({label: "命令结果", text: "答：天气", modelVisible: true});
-        expect((await written(session, "noted"))[0]!.display).toEqual({label: "shown · noted", text: "记：天气", modelVisible: false});
+        expect((await written(session, "answered"))[0]!.display).toEqual({label: "命令结果", modelVisible: true});
+        expect((await written(session, "noted"))[0]!.display).toEqual({label: "shown · noted", modelVisible: false});
     });
 
     test("mount 的外部事实（空闲时直接写）同样盖章", async () => {
@@ -185,7 +187,7 @@ describe("session 输出 32：各条写入路径", () => {
             const found = await written(session, "changed");
             return found.length === 1 ? found : null;
         });
-        expect(event!.display).toEqual({label: "文件变了", text: "第一章.md", modelVisible: false});
+        expect(event!.display).toEqual({label: "文件变了", modelVisible: false});
     });
 });
 
@@ -195,29 +197,49 @@ describe("session 输出 32：重开之后", () => {
         await using session = await createTestSession({extensions: [extension], store: {root}});
         await say(session);
         const before = (await written(session, "plain"))[0]!.display;
-        expect(before).toEqual({label: {"zh-CN": "提示", "en-US": "Hint"}, text: "一句话", modelVisible: true});
+        expect(before).toEqual({label: {"zh-CN": "提示", "en-US": "Hint"}, modelVisible: true});
         await session.reopen();
         expect((await written(session, "plain"))[0]!.display).toEqual(before!);
     });
 });
 
-describe("extensions 输出 40：装配检查", () => {
-    const rejected = (extension: AnyExtension) => createTestSession({extensions: [extension]}).then(() => null, (error: Error) => error.message);
+describe("extensions 输出 40：写错的声明只告警", () => {
+    const warned = async (extension: AnyExtension) => {
+        await using session = await createTestSession({extensions: [extension]});
+        await say(session);
+        return (await session.raw.diagnostics()).filter((item) => item.code === "display-label-invalid").map((item) => item.extension);
+    };
 
-    test("label 是文字引用（或别的不是字符串、语言映射的形状）：display-label-invalid，拒绝装配", async () => {
-        const reference = defineExtension({id: "lab.ref", events: {plain: conv({display: {label: {kind: "text", key: "lab.title"}}})}} as never) as unknown as AnyExtension;
+    test("label 是文字引用（或别的不是字符串、语言映射的形状）：会话照常创建，留 display-label-invalid，事件按没写标题显示", async () => {
+        const reference = emitting({plain: conv({display: {label: {kind: "text", key: "lab.title"}}} as never)}, [["plain", {text: "一"}]]);
+        await using session = await createTestSession({extensions: [reference]});
+        await say(session);
+        expect((await session.raw.diagnostics()).filter((item) => item.code === "display-label-invalid").map((item) => item.extension)).toEqual(["lab.shown"]);
+        expect((await written(session, "plain"))[0]!.display).toEqual({label: "shown · plain", modelVisible: true});
         const number = defineExtension({id: "lab.number", events: {plain: conv({display: {label: 42}} as never)}} as never) as unknown as AnyExtension;
         const mixed = defineExtension({id: "lab.mixed", events: {plain: ext({display: {label: {"zh-CN": "好", "en-US": 1}}} as never)}} as never) as unknown as AnyExtension;
-        for (const extension of [reference, number, mixed]) expect(await rejected(extension)).toContain("display-label-invalid");
+        for (const extension of [number, mixed]) expect(await warned(extension)).toEqual([(extension as unknown as {id: string}).id]);
     });
 
-    test("会话作用域的事件声明了显示（类型不收，绕过类型的作者）：display-label-invalid", async () => {
+    test("会话作用域的事件声明了显示（类型不收，绕过类型的作者）：告警，不显示", async () => {
         const session = defineExtension({id: "lab.session", events: {changed: ext.session({display: {label: "x"}} as never)}} as never) as unknown as AnyExtension;
-        expect(await rejected(session)).toContain("display-label-invalid");
+        expect(await warned(session)).toEqual(["lab.session"]);
     });
 
-    test("写对的声明不受影响：字符串、语言映射、false、空对象", async () => {
+    test("写对的声明不告警：字符串、语言映射、false、空对象", async () => {
         const fine = defineExtension({id: "lab.fine", events: {a: conv({display: {label: "好"}}), b: conv({display: false}), c: ext({display: {}}), d: ext({display: {label: {"zh-CN": "好"}}})}} as never) as unknown as AnyExtension;
-        expect(await rejected(fine)).toBeNull();
+        expect(await warned(fine)).toEqual([]);
+    });
+});
+
+describe("session 输出 32：显示文字的上限", () => {
+    test("render 改写过的文字超过 16384 字节时截短、以“…”结尾，不切开字符", async () => {
+        const extension = emitting({long: conv<{text: string}>()}, [["long", {text: "短"}]], {long: () => "长".repeat(20_000)});
+        await using session = await createTestSession({extensions: [extension]});
+        await say(session);
+        const text = (await written(session, "long"))[0]!.display?.text ?? "";
+        expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(16_384);
+        expect(text.endsWith("…")).toBe(true);
+        expect(text.slice(0, -1)).toBe("长".repeat(text.length - 1));
     });
 });
