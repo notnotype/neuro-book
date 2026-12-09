@@ -123,7 +123,7 @@ test("安装 → 重启后配置项出现、能写进本作品层 → 禁用 →
     await expect(dialog).toContainText("插件能访问你的全部作品和这台电脑");
     await dialog.locator("[data-alert-confirm]").click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator("[data-plugins-restart]")).toBeVisible();
+    await expect(page.locator("[data-plugins-restart-now]")).toBeVisible();
     await expect((await openPlugin(page, "example.hello")).locator("[data-plugin-pending='install']")).toBeVisible();
     // 本次运行里插件没有登记：“其它”分区里没有它的配置项。
     await expectNotInOther(page);

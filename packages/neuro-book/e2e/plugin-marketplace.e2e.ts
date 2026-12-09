@@ -380,9 +380,9 @@ test("发布新版本后更新（验收 5 的界面部分）：索引加 1.1.0�
 
     // 同一个市场、没有新增服务端代码：不弹确认框，直接装好等重启。
     await updated.locator("[data-plugin-update-run]").click();
-    await expect(page.locator("[data-plugins-restart]")).toBeVisible();
+    await expect(page.locator("[data-plugins-restart-now]")).toBeVisible();
     await expect(confirmDialog(page)).toHaveCount(0);
-    // 重启提示栏先于登记表落盘可见，读登记表要等（plugin-sources.e2e.ts 的“全部更新”同写法）。
+    // 提示栏常驻右栏底部，“立即重启”只在有待生效的变化时出现：等到它就是安装已经返回。
     await expect.poll(async () => (await registry(world))[id]?.pendingVersion).toBe("1.1.0");
     expect((await registry(world))[id]).toMatchObject({version: "1.0.0", pendingVersion: "1.1.0", origin: {kind: "market", market: world.officialUrl}});
 

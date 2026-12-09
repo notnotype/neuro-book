@@ -362,7 +362,7 @@ test("发布新版本后检查更新、单个更新（验收 7、输出 15 到 1
 
     // 同一个仓库、同一种来源、没有本地改动、没有新增服务端代码：直接装，不弹确认框。
     await detail.locator("[data-plugin-update-run]").click();
-    await expect(page.locator("[data-plugins-restart]")).toBeVisible();
+    await expect(page.locator("[data-plugins-restart-now]")).toBeVisible();
     await expect(confirmDialog(page)).toHaveCount(0);
     expect(await exists(join(root, "plugins", target.id, "1.1.0", "package.json"))).toBe(true);
     expect((await registry(root))[target.id]).toMatchObject({version: "1.0.0", pendingVersion: "1.1.0", pinned: false, origin: {kind: "github", repo: target.repo}});
@@ -395,7 +395,7 @@ test("全部更新，都不需要确认（验收 7、输出 18、19）：两个�
     for (const target of [first, second]) await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "update");
     await page.locator("[data-plugins-update-all]").click();
 
-    await expect(page.locator("[data-plugins-restart]")).toBeVisible();
+    await expect(page.locator("[data-plugins-restart-now]")).toBeVisible();
     await expect.poll(async () => (await registry(root))[first.id]?.pendingVersion).toBe("1.1.0");
     await expect.poll(async () => (await registry(root))[second.id]?.pendingVersion).toBe("1.1.0");
     await expect(confirmDialog(page)).toHaveCount(0);
@@ -428,7 +428,7 @@ test("全部更新遇到要确认的就停下（验收 7、输出 11、18、19�
     // 确认之后继续：两个都待升级到 1.1.0（不需要确认的那个在它前面或后面装，都不再停）。
     await expect.poll(async () => (await registry(root))[added.id]?.pendingVersion).toBe("1.1.0");
     await expect.poll(async () => (await registry(root))[plain.id]?.pendingVersion).toBe("1.1.0");
-    await expect(page.locator("[data-plugins-restart]")).toBeVisible();
+    await expect(page.locator("[data-plugins-restart-now]")).toBeVisible();
     await expect(confirmDialog(page)).toHaveCount(0);
     await stop(page, server);
 });
