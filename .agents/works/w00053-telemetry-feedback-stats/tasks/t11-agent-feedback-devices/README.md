@@ -35,6 +35,8 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 设计评审第 1 轮（2026-12-09）：Gemini（omp `@designer`）在草稿 worktree 画了数据驱动的原型，Lab 草稿区 `drafts/w00053-t11/`（`FeedbackWindow` 15 个场景、`FeedbackSettingsView` 5 个、`FeedbackToolCards` 4 个），已合进 master。主会话复核：typecheck、Lab 挂载测试、架构测试都过；Playwright 走完 24 个场景与主路径（发送的三种结果、认领、取消与放弃待发、选自动发送、卡片审阅、设置页），没有 pageerror 与控制台报错。评审板 v1 问两题（待发送放哪一页、照这一版写进 Spec），列了七条直接修。组件复盘核实两条库缺口，开在 w00063：t24 窄对话框没有提交错误的位置、t25 `CollapsibleCard`/`CollapsibleRow` 展开没有过渡；Gemini 报的其余几条（`AlertDialog` 事件先后、`Select` 没有 xs、`Badge` 间距、`FloatingWindow` 的 `dirty`、`SidePanel`）是已写明的用法或口味，不改。
 
+设计评审第 2 轮（2026-12-09）：Gemini 在仓库外只用 Tailwind 自由设计了反馈窗口（说明、页面、截图、报告与对照在本地 `designer/r2/`）；Sonnet 子代理拿零件清单对 nb-ui（`compare.txt`），我在代码里核过了关键几条：`CodeBlock` 不折行、对话框标题字重 700 和 tokens 的规则矛盾（标题 13px）、`Field` 没有隐藏标签、主题的 `--button-surface`/`--button-outline` 没人读、没有键值清单与两行列表行零件。评审板 v3 问五题：写反馈用信笺画法、确认页用清样、字段错误放字段下（要放宽 UI 开发规范“表单与无障碍”第 7 条）还是页脚、改哪些组件（13 项多选）、材质另开主题 Task。
+
 ## 下一步
 
 1. 等评审板 v1 的答复；按答复与“直接修”改原型（或直接写进 Spec），把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
