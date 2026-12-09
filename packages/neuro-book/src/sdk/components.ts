@@ -17,8 +17,8 @@ import type {SashGestureCancelReason as CancelReason, SashGestureSource as Sourc
 export {
     AlertDialog, AnchoredPopover, Badge, Banner, Breadcrumb, Button, Checkbox,
     CheckboxGroup, CodeBlock, Collapsible, CollapsibleCard, CollapsibleRow, ColorSwatches,
-    ContextMenu, CopyButton, CornerBadge, DataTable, DateInput, DetailDialog, DiffView, Drawer, FloatingWindow, DropdownMenu,
-    EmptyState, Field, IconButton, ImagePreviewDialog, InfoTip, Input, Kbd,
+    ContextMenu, CopyButton, CornerBadge, DataTable, DateInput, DescriptionList, DetailDialog, DiffView, Drawer, FloatingWindow, DropdownMenu,
+    EmptyState, Field, IconButton, ImagePreviewDialog, InfoTip, Input, Kbd, ListGroup, ListRow,
     Menubar, ModalDialog, Notification, NotificationStack, NumberInput, OverlayScrollbar,
     Pagination, Popover, Progress, QuickPick, RadioGroup, ScrollArea, SearchSelect,
     SegmentedControl, Select, Separator, SidePanel, Skeleton, Slider, Spinner,
@@ -28,7 +28,7 @@ export {
 
 export type {
     Align, AlertDialogTone, BadgeSize, BadgeTone, BadgeVariant, BannerTone,
-    BreadcrumbItemData, ButtonSize, ButtonVariant, CheckboxOption, CodeBlockLine,
+    BreadcrumbItemData, ButtonSize, ButtonVariant, CheckboxOption, CodeBlockLine, DescriptionItem,
     CollapsibleCardStatus, CollapsibleRowStatus, ColorSwatchesSize, ControlSize, ContextMenuCloseReason, ContextMenuItem, CopyButtonState,
     DateInputSize, DateInputVariant,
     DialogSize, DrawerDirection, FloatingWindowCloseReason, DropdownMenuItemData,

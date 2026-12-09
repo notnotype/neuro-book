@@ -9,6 +9,9 @@ import Tabs from "./controls/Tabs.vue";
 import ToggleGroup from "./controls/ToggleGroup.vue";
 import Toolbar from "./controls/Toolbar.vue";
 import Badge from "./display/Badge.vue";
+import DescriptionList from "./display/DescriptionList.vue";
+import ListGroup from "./display/ListGroup.vue";
+import ListRow from "./display/ListRow.vue";
 import CodeBlock from "./display/CodeBlock.vue";
 import Kbd from "./display/Kbd.vue";
 import Progress from "./display/Progress.vue";
@@ -286,6 +289,52 @@ describe("nb-ui components", () => {
         await card.setProps({expanded: false});
         expect(card.get(".nb-collapsible-content").attributes("data-state")).toBe("closed");
         expect(chevron.attributes("data-expanded")).toBeUndefined();
+    });
+
+    it("description list: one dt and dd per pair, empty values are muted, two columns and a fixed label width are plain attributes", () => {
+        const list = mount(DescriptionList, {props: {items: [{label: "类别", value: "功能建议"}, {label: "联系方式", value: "未留", empty: true}]}});
+        expect(list.findAll("dt").map((node) => node.text())).toEqual(["类别", "联系方式"]);
+        expect(list.findAll("dd").map((node) => node.text())).toEqual(["功能建议", "未留"]);
+        expect(list.findAll("dd").map((node) => node.attributes("data-empty") !== undefined)).toEqual([false, true]);
+        expect(list.get("dl").attributes("data-columns")).toBe("1");
+        const wide = mount(DescriptionList, {props: {items: [{label: "系统", value: "Linux"}], columns: 2, labelWidth: "64px"}});
+        expect(wide.get("dl").attributes("data-columns")).toBe("2");
+        expect(wide.get("dl").attributes("style")).toContain("--nb-description-label-width: 64px");
+        expect(mount(DescriptionList, {props: {items: []}}).findAll("dt")).toHaveLength(0);
+    });
+
+    it("list row: only an interactive row is a button and emits activate; the actions sit outside it so they never activate the row", async () => {
+        const slots = {default: "标题", subtitle: "副行", meta: "12:30", actions: "<button class='more'>更多</button>"};
+        const plain = mount(ListRow, {slots});
+        expect(plain.find(".nb-list-row__main").element.tagName).toBe("DIV");
+        await plain.get(".nb-list-row__main").trigger("click");
+        expect(plain.emitted("activate")).toBeUndefined();
+        const row = mount(ListRow, {props: {interactive: true, bleed: true, divider: true}, slots});
+        expect(row.attributes("role")).toBe("listitem");
+        expect(row.attributes("data-bleed")).toBe("");
+        expect(row.attributes("data-divider")).toBe("");
+        const main = row.get(".nb-list-row__main");
+        expect(main.element.tagName).toBe("BUTTON");
+        expect(main.text()).toContain("标题");
+        expect(main.text()).toContain("副行");
+        expect(main.element.contains(row.get(".more").element)).toBe(false);
+        await row.get(".more").trigger("click");
+        expect(row.emitted("activate")).toBeUndefined();
+        await main.trigger("click");
+        expect(row.emitted("activate")).toHaveLength(1);
+        expect(row.get(".nb-list-row__meta").text()).toBe("12:30");
+        expect(mount(ListRow, {slots: {default: "只有标题"}}).find(".nb-list-row__side").exists()).toBe(false);
+    });
+
+    it("list group: the heading names the list, the count is optional, an empty group has no list container", () => {
+        const group = mount(ListGroup, {props: {title: "正在发送", count: 2}, slots: {default: "<div role='listitem'>一</div>", actions: "<button class='all'>全部放弃</button>"}});
+        const list = group.get("[role='list']");
+        expect(group.get("h3").attributes("id")).toBe(list.attributes("aria-labelledby"));
+        expect(group.get(".nb-list-group__count").text()).toBe("2");
+        expect(group.get(".all").exists()).toBe(true);
+        const empty = mount(ListGroup, {props: {title: "已发送"}});
+        expect(empty.find("[role='list']").exists()).toBe(false);
+        expect(empty.find(".nb-list-group__count").exists()).toBe(false);
     });
 
     it("code block: marks added and removed lines, numbers from startLine, and shows the given empty and truncated texts", () => {

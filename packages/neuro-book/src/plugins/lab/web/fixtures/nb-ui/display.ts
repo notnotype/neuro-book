@@ -1,9 +1,9 @@
 /** nb-ui 展示类（`display/`）与导航类（`navigation/`）的场景。 */
 
-import type {Badge, Breadcrumb, CodeBlock, CornerBadge, DiffView, EmptyState, Kbd, Pagination, Progress, Skeleton, Spinner, Table, Tree} from "@notnotype/nb-ui/components";
+import type {Badge, Breadcrumb, CodeBlock, CornerBadge, DescriptionList, DiffView, EmptyState, Kbd, ListGroup, ListRow, Pagination, Progress, Skeleton, Spinner, Table, Tree} from "@notnotype/nb-ui/components";
 import {h} from "vue";
 
-import {Button as NbButton} from "@notnotype/nb-ui/components";
+import {Button as NbButton, Badge as NbBadge, IconButton as NbIconButton, ListRow as NbListRow} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
@@ -110,6 +110,50 @@ export const displayFixtures: LabFixture[] = [
             {id: "plain", label: "只有说明", input: {props: {description: "没有匹配的结果"}, slots: {action: false}}},
         ],
         subject: nbUiSubject("EmptyState"),
+    }),
+    defineSubjectFixture<typeof DescriptionList>({
+        component: "DescriptionList",
+        class: "w-full max-w-[480px]",
+        scenes: [
+            {id: "default", label: "一列，值可折行", input: {props: {items: [{label: "类别", value: "功能建议"}, {label: "标题", value: "导出时能不能保留脚注"}, {label: "正文", value: "第一段。\n第二段写得很长很长很长，用来看值折成几行时键还停在第一行。"}, {label: "联系方式", value: "未留", empty: true}]}}},
+            {id: "two-columns", label: "两列（容器窄于 360px 退成一列）", input: {props: {columns: 2, items: [{label: "系统", value: "Linux 6.12"}, {label: "版本", value: "1.4.2"}, {label: "语言", value: "zh-CN"}, {label: "窗口", value: "1440 × 900"}, {label: "主题", value: "nbook · 亮色"}]}}},
+            {id: "label-width", label: "键列定宽", input: {props: {labelWidth: "72px", items: [{label: "类别", value: "功能建议"}, {label: "联系方式", value: "someone@example.com"}]}}},
+            {id: "english-long", label: "英文长串（390 宽看折行）", input: {props: {items: [{label: "Category", value: "Feature request"}, {label: "Body", value: "Please keep footnotes when exporting a chapter to plain text, including those nested in blockquotes."}, {label: "Path", value: "/home/someone/Documents/novels/long-night/chapters/chapter-03-rain-on-the-harbour-draft-2.md"}]}}},
+            {id: "empty", label: "空", input: {props: {items: []}}},
+        ],
+        subject: nbUiSubject("DescriptionList"),
+    }),
+    defineSubjectFixture<typeof ListRow>({
+        component: "ListRow",
+        class: "w-full max-w-[520px]",
+        events: ["activate"],
+        slotPresets: {
+            default: () => "导出时能不能保留脚注（Keep footnotes when exporting a chapter to plain text）",
+            subtitle: () => [h(NbBadge, {tone: "neutral", size: "sm"}, () => "功能建议"), h("span", "第三章 雨夜.md"), h("span", "已读 3 次")],
+            meta: () => h("span", "12:30"),
+            actions: () => h(NbIconButton, {size: "xs", title: "更多", ariaLabel: "更多"}, () => h("span", {class: "i-lucide-ellipsis h-4 w-4"})),
+        },
+        scenes: [
+            {id: "plain", label: "只有标题", input: {props: {}, slots: {default: true}}},
+            {id: "full", label: "标题、副行、右列、行末操作", input: {props: {}, slots: {default: true, subtitle: true, meta: true, actions: true}}},
+            {id: "interactive", label: "整行可点、分隔线", input: {props: {interactive: true, divider: true}, slots: {default: true, subtitle: true, meta: true, actions: true}}},
+            {id: "narrow-wrap", label: "中英混排的长标题（390 宽时右列落到第二行）", input: {props: {interactive: true}, slots: {default: true, subtitle: true, meta: true, actions: true}}},
+        ],
+        subject: nbUiSubject("ListRow"),
+    }),
+    defineSubjectFixture<typeof ListGroup>({
+        component: "ListGroup",
+        // 两侧留 8px：行的 bleed 悬停底色向外长出这一截，容器要给它不裁切的地方。
+        class: "w-full max-w-[520px] px-2",
+        slotPresets: {
+            default: () => ["导出时能不能保留脚注", "夜间主题下滚动条太亮", "窗口缩得很窄时按钮溢出"].map((title, index) => h(NbListRow, {interactive: true, bleed: true, divider: true, key: title}, {default: () => title, subtitle: () => h("span", `第 ${String(index + 1)} 条`), meta: () => h("span", "12:3" + String(index))})),
+            actions: () => h(NbButton, {size: "xs", variant: "ghost"}, () => "全部放弃"),
+        },
+        scenes: [
+            {id: "default", label: "标题、数量、操作与三行", input: {props: {title: "正在发送", count: 3}, slots: {default: true, actions: true}}},
+            {id: "title-only", label: "只有标题（空组）", input: {props: {title: "已发送"}}},
+        ],
+        subject: nbUiSubject("ListGroup"),
     }),
     defineSubjectFixture<typeof Kbd>({
         component: "Kbd",

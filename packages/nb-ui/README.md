@@ -136,6 +136,8 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 - [`Table`](src/components/display/Table.md)：数据表格。
 - [`DataTable`](src/components/display/DataTable.md)：带工具条与分页的数据表格，各种状态下工具条与页脚不动。
 - [`CodeBlock`](src/components/display/CodeBlock.md)：代码块。
+- [`DescriptionList`](src/components/display/DescriptionList.md)：键值清单，键弱色、值主色、基线对齐、值可折行。
+- [`ListRow`](src/components/display/ListRow.md)、[`ListGroup`](src/components/display/ListGroup.md)：两行的列表行（标题、副行、右列、行末操作）与带标题的分组。
 - [`DiffView`](src/components/display/DiffView.md)：比较改前改后，按行、按字标出改动。
 
 ## 界面文字
