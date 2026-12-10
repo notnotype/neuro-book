@@ -33,9 +33,10 @@ const open = ref(false);
 const sortOptions = computed<SegmentedControlOption[]>(() =>
     DISCOVER_SORTS.map((sort) => ({value: sort, label: t(SORT_TEXT_KEY[sort]), testId: `discover-sort-${sort}`})),
 );
+/** 窄屏抽屉里五段并排，“暂停更新”放不下会被截成“暂停…”，段里用短名；摘要行的条件芯片仍写全名。 */
 const serialOptions = computed<SegmentedControlOption[]>(() => [
     {value: ALL_FILTER_VALUE, label: t("library.filterAll"), testId: `discover-serial-${ALL_FILTER_VALUE}`},
-    ...SERIAL_STATUSES.map((status) => ({value: status, label: t(`serialStatus.${status}` as const), testId: `discover-serial-${status}`})),
+    ...SERIAL_STATUSES.map((status) => ({value: status, label: status === "hiatus" ? t("library.filterHiatus") : t(`serialStatus.${status}` as const), testId: `discover-serial-${status}`})),
 ]);
 const aiOptions = computed<SegmentedControlOption[]>(() => [
     {value: ALL_FILTER_VALUE, label: t("library.filterAll"), testId: `discover-ai-${ALL_FILTER_VALUE}`},

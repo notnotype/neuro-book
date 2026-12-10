@@ -131,32 +131,40 @@ describe("请求与标亮", () => {
 });
 
 describe("条件芯片", () => {
-    it("搜索词、标签、状态、标注与非默认排序各一枚；移除其中一枚只去掉那一项并重取", async () => {
+    it("标签、状态、标注与非默认排序各一枚；移除其中一枚只去掉那一项并重取", async () => {
         const {site, requests} = await mount(`/search?q=${encodeURIComponent("灯")}&tag=${encodeURIComponent("奇幻")}`);
         await listed();
         await pickFilter("discover-serial-dropped");
         await pickFilter("discover-ai-ai_generated");
         await pickFilter("discover-sort-words");
-        await vi.waitFor(() => expect(chipIds()).toEqual(["q", "tag", "serial", "ai", "sort"]));
+        await vi.waitFor(() => expect(chipIds()).toEqual(["tag", "serial", "ai", "sort"]));
         await vi.waitFor(() => expect(requests.at(-1)).toContain("serialStatus=dropped"));
         expect(one("[data-discover-filter-count]")?.textContent?.trim()).toBe("3");
 
         // 地址里的两项：只去掉标签，词留着。
         click('[data-discover-chip="tag"]');
         await vi.waitFor(() => expect(site.router.currentRoute.value.query).toEqual({q: "灯"}));
-        await vi.waitFor(() => expect(chipIds()).toEqual(["q", "serial", "ai", "sort"]));
+        await vi.waitFor(() => expect(chipIds()).toEqual(["serial", "ai", "sort"]));
         await vi.waitFor(() => expect(requests.at(-1)).toBe(`${WORKS_URL}?sort=words&serialStatus=dropped&aiDisclosure=ai_generated&q=灯`));
 
         // 页内的三项：只复位被点的那一项。
         click('[data-discover-chip="serial"]');
-        await vi.waitFor(() => expect(chipIds()).toEqual(["q", "ai", "sort"]));
+        await vi.waitFor(() => expect(chipIds()).toEqual(["ai", "sort"]));
         click('[data-discover-chip="sort"]');
-        await vi.waitFor(() => expect(chipIds()).toEqual(["q", "ai"]));
+        await vi.waitFor(() => expect(chipIds()).toEqual(["ai"]));
         await vi.waitFor(() => expect(requests.at(-1)).toBe(`${WORKS_URL}?sort=updated&aiDisclosure=ai_generated&q=灯`));
 
-        click('[data-discover-chip="q"]');
+        // 搜索词不是芯片：标题里写着，不重复一枚。
+        expect(one('[data-discover-chip="q"]')).toBeNull();
+        expect(one("[data-discover-heading]")?.textContent?.trim()).toBe("搜索“灯”");
+    });
+
+    it("只有搜索词时没有芯片，但有清除筛选，点了回到不带词的结果", async () => {
+        const {site} = await mount(`/search?q=${encodeURIComponent("灯")}`);
+        await listed();
+        expect(chipIds()).toEqual([]);
+        click("[data-discover-clear]");
         await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe("/search"));
-        await vi.waitFor(() => expect(chipIds()).toEqual(["ai"]));
     });
 
     it("清除筛选：词、标签、状态、标注与排序一起复位，路径不变", async () => {
@@ -164,7 +172,7 @@ describe("条件芯片", () => {
         await listed();
         await pickFilter("discover-serial-hiatus");
         await pickFilter("discover-sort-newest");
-        await vi.waitFor(() => expect(chipIds()).toHaveLength(4));
+        await vi.waitFor(() => expect(chipIds()).toHaveLength(3));
 
         click("[data-discover-clear]");
         await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe("/search"));
@@ -313,7 +321,7 @@ describe("书目里的标签", () => {
 
         click("[data-discover-tag]");
         await vi.waitFor(() => expect(site.router.currentRoute.value.query).toEqual({q: "灯", tag: "奇幻"}));
-        await vi.waitFor(() => expect(chipIds()).toEqual(["q", "tag"]));
+        await vi.waitFor(() => expect(chipIds()).toEqual(["tag"]));
         expect(one("[data-discover-tag]")!.getAttribute("aria-pressed")).toBe("true");
 
         click("[data-discover-tag]");

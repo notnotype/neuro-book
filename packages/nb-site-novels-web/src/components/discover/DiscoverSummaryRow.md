@@ -23,8 +23,10 @@
 type DiscoverSummaryRowProps = {
     /** 结果数或“正在加载…”。 */
     summary: string;
-    /** 已选条件，顺序即显示顺序。 */
+    /** 已选条件，顺序即显示顺序；搜索词不在其中，它写在页面标题里。 */
     chips: readonly DiscoverChip[];
+    /** 有任何条件（含只有搜索词）时才显示“清除筛选”。 */
+    clearable: boolean;
 };
 
 type DiscoverSummaryRowEmits = {

@@ -95,8 +95,10 @@ test("改筛选、清除筛选时停在原处，不滚回顶部", async ({page, 
     await expect(page.locator("[data-library-grid]")).toBeVisible();
     expect(await scrolled()).toBe(10);
 
-    // 浮层不挡着摘要行上的“清除筛选”：先收起它。
+    // 浮层不挡着摘要行上的“清除筛选”：先收起它，等它真的消失再点。收起的过渡里它还盖着按钮，
+    // Playwright 的点击会为“被盖住”把页面滚动一下，量到的就不是产品的滚动。
     await page.keyboard.press("Escape");
+    await expect(page.getByRole("radio", {name: "连载中", exact: true})).toBeHidden();
     await page.locator("[data-discover-clear]").click();
     await expect(page).toHaveURL("/search");
     await expect(page.locator("[data-work-card]")).toHaveCount(8);
@@ -413,8 +415,8 @@ test.describe("390 像素", () => {
         await input.press("Enter");
         await expect(page).toHaveURL(`/search?q=${encodeURIComponent("渡口")}`);
         await expect(input).toBeHidden();
-        // 搜索条收起后，从条件芯片看得出搜的是什么。
+        // 搜索条收起后，从页面标题看得出搜的是什么。
         await arrived(page, "[data-library-grid]");
-        await expect(page.locator('[data-discover-chip="q"]')).toContainText("“渡口”");
+        await expect(page.locator("[data-discover-heading]")).toContainText("“渡口”");
     });
 });

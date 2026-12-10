@@ -98,7 +98,7 @@ export type WorkListResponse = Static<typeof WorkListResponse>;
 /**
  * 首页“继续阅读”条的批量水合：浏览器只在本地存了 `{workId, chapterId}`，书名、作者与章名由这个接口一次取回。
  * 请求里的项由客户端按最近阅读时间排好，服务端不重排；不可见的作品（非公开、已下架、已删）与找不到的章直接不出现在结果里，
- * 不报错，客户端据此丢弃本地记录。
+ * 不报错；客户端不显示这些项，也不删本地记录（可能只是暂时下架）。
  */
 export const ReadingResumeRequest = StrictObject({
     items: Type.Array(StrictObject({workId: NonEmptyId, chapterId: NonEmptyId}), {

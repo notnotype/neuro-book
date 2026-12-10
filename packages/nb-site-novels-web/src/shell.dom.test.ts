@@ -100,8 +100,8 @@ describe("版式", () => {
 
 describe("搜索", () => {
     const input = (): HTMLInputElement => one<HTMLInputElement>("[data-novels-search] input")!;
-    /** 搜索词在列表上方的条件芯片里；摘要行只写数量。 */
-    const term = (): string => one('[data-discover-chip="q"]')?.textContent?.trim() ?? "";
+    /** 搜索词在页面标题里（“搜索“词””）；摘要行只写数量。没有词时标题是排序名，读成空串。 */
+    const term = (): string => /^搜索(“.*”)$/.exec(one("[data-discover-heading]")?.textContent?.trim() ?? "")?.[1] ?? "";
     const listed = (requests: readonly string[]): string[] => requests.filter((request) => request.startsWith("GET /api/novels/v1/works?"));
     const search = (value: string): void => {
         input().value = value;

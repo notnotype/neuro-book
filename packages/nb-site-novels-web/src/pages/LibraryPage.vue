@@ -64,7 +64,7 @@ const heading = computed(() => {
     return t(SORT_TEXT_KEY[sort.value]);
 });
 
-/** 搜索词只在标题与条件芯片里出现，摘要只写数量。 */
+/** 搜索词只在标题里出现一次，摘要只写数量，条件芯片也不再重复它；离开搜索用“清除筛选”或顶栏搜索框的清除。 */
 const summary = computed(() => {
     if (stage.value === "loading") return t("common.loading");
     if (stage.value === "error") return t("library.loadFailed");
@@ -76,7 +76,6 @@ const chips = computed<DiscoverChip[]>(() => {
     const add = (id: DiscoverChipId, label: string): void => {
         list.push({id, label, removeLabel: t("library.removeFilter", {label})});
     };
-    if (query.value !== "") add("q", t("library.termChip", {q: query.value}));
     if (selectedTag.value !== "") add("tag", `#${selectedTag.value}`);
     if (serialStatus.value !== null) add("serial", t(`serialStatus.${serialStatus.value}` as const));
     if (aiDisclosure.value !== null) add("ai", t(`aiDisclosure.${aiDisclosure.value}` as const));
@@ -95,8 +94,7 @@ function dropAddressKeys(...keys: readonly string[]): void {
 }
 
 function removeChip(id: DiscoverChipId): void {
-    if (id === "q") dropAddressKeys("q");
-    else if (id === "tag") dropAddressKeys("tag");
+    if (id === "tag") dropAddressKeys("tag");
     else if (id === "serial") serialStatus.value = null;
     else if (id === "ai") aiDisclosure.value = null;
     else sort.value = DEFAULT_SORT;
@@ -217,7 +215,7 @@ onBeforeUnmount(() => {
             />
         </header>
 
-        <DiscoverSummaryRow :summary="summary" :chips="chips" @remove="removeChip" @clear="clearFilters" />
+        <DiscoverSummaryRow :summary="summary" :chips="chips" :clearable="narrowing || panelActiveCount > 0" @remove="removeChip" @clear="clearFilters" />
         <div class="dc-rule" aria-hidden="true" />
 
         <Transition name="dc-stage" mode="out-in">

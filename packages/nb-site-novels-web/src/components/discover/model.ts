@@ -15,7 +15,7 @@ export const SORT_TEXT_KEY = {
 /** `SegmentedControl` 的值不能是 null 之外的空缺，“全部”用这个占位值表达。 */
 export const ALL_FILTER_VALUE = "__all__";
 
-export type DiscoverChipId = "q" | "tag" | "serial" | "ai" | "sort";
+export type DiscoverChipId = "tag" | "serial" | "ai" | "sort";
 
 export interface DiscoverChip {
     readonly id: DiscoverChipId;

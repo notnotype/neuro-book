@@ -7,8 +7,10 @@ import type {DiscoverChip, DiscoverChipId} from "./model";
 defineProps<{
     /** 结果数或“正在加载…”；播报给读屏。 */
     readonly summary: string;
-    /** 已选的条件：搜索词、标签、状态、标注与非默认排序，各一枚。 */
+    /** 已选的条件：标签、状态、标注与非默认排序，各一枚；搜索词不在其中（它在页面标题里）。 */
     readonly chips: readonly DiscoverChip[];
+    /** 有任何条件（含只有搜索词）时才给“清除筛选”。 */
+    readonly clearable: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -40,7 +42,7 @@ const t = useNovelsText();
             </Button>
         </div>
 
-        <Button v-if="chips.length > 0" variant="ghost" size="xs" class="dc-summary__clear" data-discover-clear @click="emit('clear')">
+        <Button v-if="clearable" variant="ghost" size="xs" class="dc-summary__clear" data-discover-clear @click="emit('clear')">
             {{ t("library.clearFilters") }}
         </Button>
     </div>
