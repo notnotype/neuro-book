@@ -50,9 +50,9 @@ function dividerHasBody(message: {label: Text; text: string; compaction?: unknow
     return body !== "" && body !== text(message.label).trim();
 }
 
-/** 步骤只带调用本身，渲染器按工具名向注册表查。 */
+/** 步骤只带调用本身，渲染器按工具 id 与工具名向注册表查（插件登记的卡片只认工具 id）。 */
 function rendererOf(step: ToolStep): ToolRendererEntry {
-    return props.registry.resolveTool(step.call.name);
+    return props.registry.resolveTool(step.call.name, step.call.toolId);
 }
 
 /** 节点的组件：渲染器自带的，或它指名的宿主注入组件（后台命令）；都没有时画通用卡片。 */

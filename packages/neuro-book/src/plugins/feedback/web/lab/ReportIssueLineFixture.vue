@@ -76,7 +76,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="root" class="w-full max-w-[560px]" data-lab-subject>
+    <div ref="root" class="w-full" data-lab-subject>
         <AgentConversationTurn :messages="messages" :ctx="ctx" :services="services" :registry="registry" :latest="true" :first="true" process-disclosure="live" />
     </div>
 </template>

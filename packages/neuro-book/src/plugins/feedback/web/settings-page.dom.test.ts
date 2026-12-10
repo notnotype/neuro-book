@@ -193,4 +193,31 @@ describe("“问卷”页的宿主", () => {
         await flushPromises();
         expect(dialog()).toBeNull();
     });
+    describe("发送设置行（issue-reports.md 输出 8、10）", () => {
+        const issueRow = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-feedback-issue-setting]");
+        const radios = (): HTMLButtonElement[] => [...(issueRow()?.querySelectorAll<HTMLButtonElement>("button[role='radio']") ?? [])];
+        const selected = (): string[] => radios().filter((item) => item.getAttribute("aria-checked") === "true").map((item) => item.textContent?.trim() ?? "");
+
+        it("读到服务端的设置：没回答时两项都不选；选一项写服务端的设置，反馈窗口那边（另一个窗口）随之看到", async () => {
+            const {world: opened} = await open();
+            await waitUntil("the issue setting is read", () => issueRow()?.getAttribute("data-feedback-issue-setting") === "unasked");
+            expect(radios().map((item) => item.textContent?.trim())).toEqual(["自动发送", "不发送"]);
+            expect(selected()).toEqual([]);
+
+            radios()[0]!.click();
+            await waitUntil("the row selects auto-send", () => selected().join() === "自动发送");
+            const other = await opened.window("w2");
+            const status = await other.issues.status({});
+            expect(status.ok && status.value.setting).toBe("auto");
+        });
+
+        it("设置在别处（反馈窗口的询问页）回答了：这一行随之选中", async () => {
+            const {world: opened} = await open();
+            await waitUntil("the issue setting is read", () => issueRow()?.getAttribute("data-feedback-issue-setting") === "unasked");
+            const other = await opened.window("w2");
+            const answered = await other.issues.answerIssueSetting({value: "never"});
+            expect(answered.ok && answered.value.written).toBe(true);
+            await waitUntil("the row follows", () => selected().join() === "不发送");
+        });
+    });
 });

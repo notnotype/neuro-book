@@ -6,6 +6,7 @@
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
+import {defineComponent, h} from "vue";
 
 import {createSettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
 import {settingsCatalogs} from "nbook/plugins/settings/web/text";
@@ -13,6 +14,9 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {feedbackSettings} from "../../shared/contracts";
 import type {FeedbackEntry, FeedbackView} from "../../shared/contracts";
+import {IssuesStore} from "../issues";
+import {createMemoryIssues} from "../lab/memory-issues";
+import type {MemoryIssuesSeed} from "../lab/memory-issues";
 import {SAMPLE_SURVEY} from "../lab/samples";
 import {feedbackCatalogs} from "../text";
 import SurveySettingsPage from "./SurveySettingsPage.vue";
@@ -150,5 +154,114 @@ describe("SurveySettingsPage", () => {
         document.body.innerHTML = "";
         await render({writable: false});
         expect(toggle().hasAttribute("disabled") || toggle().getAttribute("aria-disabled") === "true").toBe(true);
+    });
+});
+
+describe("SurveySettingsPage 的发送设置行（输出 8、10）", () => {
+    /** 宿主的接法（`web/settings-page.ts`）：页面读仓库的状态、回答交给仓库；仓库接内存版服务端，第二份仓库等于反馈窗口那边。 */
+    async function renderRow(seed: MemoryIssuesSeed = {}) {
+        const api = createMemoryIssues(seed);
+        const store = new IssuesStore({api});
+        await store.start();
+        cleanup.push(() => store.stop());
+        const host = createSettingsHost({settings: [{plugin: "nbook.feedback", definition: invites}], sections: [], user: {values: {}}, notify: () => undefined, report: () => undefined});
+        cleanup.push(() => host.dispose());
+        const settings = host.service("nbook.feedback");
+        const port = testTextPort("zh-CN", {"nbook.feedback": feedbackCatalogs, "nbook.settings": settingsCatalogs});
+        const Host = defineComponent({
+            setup: () => () => h(SurveySettingsPage, {
+                settings,
+                writable: true,
+                reportWriteFailure: () => undefined,
+                view: {network: "ok", stale: false, entries: []},
+                cancelling: [],
+                issueStatus: store.status.value,
+                onAnswerIssueSetting: (value: "auto" | "never") => void store.answer(value),
+            }),
+        });
+        const wrapper = mount(Host, {global: {provide: provideText(port)}, attachTo: document.body});
+        cleanup.push(() => wrapper.unmount());
+        await flushPromises();
+        return {api, store};
+    }
+
+    const issueRow = (): HTMLElement => document.querySelector<HTMLElement>(".survey-settings__group [data-settings-action-row]")!;
+    const options = (): HTMLButtonElement[] => [...issueRow().querySelectorAll<HTMLButtonElement>("button[role='radio']")];
+    const checked = (): string[] => options().filter((button) => button.getAttribute("aria-checked") === "true").map((button) => button.textContent?.trim() ?? "");
+
+    it("是页面最上面的一组；标题写“把 Agent 遇到的问题发给开发者”，两个选项“自动发送”“不发送”", async () => {
+        await renderRow();
+        const groups = [...document.querySelectorAll(".survey-settings__group")];
+        expect(groups[0]!.contains(issueRow())).toBe(true);
+        expect(issueRow().textContent).toContain("把 Agent 遇到的问题发给开发者");
+        expect(options().map((button) => button.textContent?.trim())).toEqual(["自动发送", "不发送"]);
+    });
+
+    it("没回答过：两项都不选；选一项就写服务端，行随之选中；没有“恢复默认”、没有已修改的点", async () => {
+        const {api} = await renderRow();
+        expect(issueRow().getAttribute("data-feedback-issue-setting")).toBe("unasked");
+        expect(checked()).toEqual([]);
+
+        options()[0]!.click();
+        await flushPromises();
+        expect(api.current.setting).toBe("auto");
+        expect(checked()).toEqual(["自动发送"]);
+        expect(issueRow().getAttribute("data-feedback-issue-setting")).toBe("auto");
+        // 这个设置只能回答、不能撤回：行里只有两个选项，没有恢复默认的按钮与已修改的点。
+        expect(issueRow().querySelectorAll("button")).toHaveLength(2);
+        expect(issueRow().querySelector("[data-settings-row-reset], [data-settings-row-remove], [data-settings-row-dot]")).toBeNull();
+
+        options()[1]!.click();
+        await flushPromises();
+        expect(api.current.setting).toBe("never");
+        expect(checked()).toEqual(["不发送"]);
+    });
+
+    it("已经选过的：打开就是选中的那一项", async () => {
+        await renderRow({setting: "never"});
+        expect(checked()).toEqual(["不发送"]);
+        expect(issueRow().getAttribute("data-feedback-issue-setting")).toBe("never");
+    });
+
+    it("前提不成立：两项停用，原因写在行里，不写成别处的提示；点不动", async () => {
+        const {api} = await renderRow({blocked: "basic-off"});
+        expect(options().every((button) => button.disabled)).toBe(true);
+        expect(issueRow().getAttribute("data-feedback-issue-block")).toBe("basic-off");
+        expect(issueRow().textContent).toContain("基础统计已关");
+        options()[0]!.click();
+        await flushPromises();
+        expect(api.current.setting).toBeNull();
+        expect(checked()).toEqual([]);
+    });
+
+    it("反馈窗口那边（询问页）回答了：这一行随之选中", async () => {
+        const {api} = await renderRow({reports: []});
+        const window = new IssuesStore({api});
+        await window.start();
+        await window.answer("auto");
+        window.stop();
+        await flushPromises();
+        expect(checked()).toEqual(["自动发送"]);
+    });
+
+    it("还没读到状态：两项停用、都不选", async () => {
+        const api = createMemoryIssues();
+        api.failCalls(true);
+        const store = new IssuesStore({api});
+        await store.start();
+        cleanup.push(() => store.stop());
+        expect(store.status.value).toBeNull();
+        const port = testTextPort("zh-CN", {"nbook.feedback": feedbackCatalogs, "nbook.settings": settingsCatalogs});
+        const host = createSettingsHost({settings: [{plugin: "nbook.feedback", definition: invites}], sections: [], user: {values: {}}, notify: () => undefined, report: () => undefined});
+        cleanup.push(() => host.dispose());
+        const wrapper = mount(SurveySettingsPage, {
+            global: {provide: provideText(port)},
+            props: {settings: host.service("nbook.feedback"), writable: true, reportWriteFailure: () => undefined, view: null, cancelling: [], issueStatus: null},
+            attachTo: document.body,
+        });
+        cleanup.push(() => wrapper.unmount());
+        await flushPromises();
+        expect(options().every((button) => button.disabled)).toBe(true);
+        expect(checked()).toEqual([]);
     });
 });
