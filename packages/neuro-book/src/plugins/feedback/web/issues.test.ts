@@ -126,6 +126,7 @@ describe("读与订阅", () => {
         const store = await started(window, (api) => ({...api, subscribe: () => Promise.reject(new Error("offline"))}));
         expect(issuesOf(store)).toEqual(["先记下一份"]);
         await report("订阅不上之后记下的");
+        // test-lint-allow fixed-wait: 否定断言，没有可等的可观察状态（事件根本不会来）；前面已有正向证据
         await new Promise((resolve) => setTimeout(resolve, 40));
         expect(issuesOf(store)).toEqual(["先记下一份"]);
         await store.refresh();
@@ -203,6 +204,7 @@ describe("停止", () => {
         const store = await started(await world.window("w"));
         store.stop();
         await report("停止之后记下的");
+        // test-lint-allow fixed-wait: 否定断言，没有可等的可观察状态（事件根本不会来）；前面已有正向证据
         await new Promise((resolve) => setTimeout(resolve, 40));
         expect(store.reports.value).toEqual([]);
     });

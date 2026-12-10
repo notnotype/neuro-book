@@ -278,7 +278,7 @@ function deleted(): void {
                 <span v-else class="admin-muted">{{ t("admin.messages.read") }}</span>
             </template>
         </DataTable>
-        <!-- 只看一份反馈、没有输入：模态对话框（nb-ui `ModalDialog.md` 的“什么时候用”：只看一样东西的）。 -->
+        <!-- 挡页面：只看，只看一份反馈、没有输入（nb-ui `ModalDialog.md` 的“什么时候用”：只看一样东西的）。 -->
         <ModalDialog v-model:open="detailOpen" size="md" :title="detail?.title ?? ''" :status="detailStatus" data-site-admin-message-detail>
             <DescriptionList :items="detailItems" label-width="72px" />
             <div class="messages-body" data-site-admin-message-body>{{ detail?.body }}</div>

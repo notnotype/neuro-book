@@ -137,6 +137,7 @@ async function reachRequests(world: FeedbackWorld, count: number): Promise<void>
 }
 
 /** 让出事件循环，给“本不该发生的发送”一个发生的机会；之后再看请求数与到达时刻。 */
+// test-lint-allow fixed-wait: 否定断言，没有可等的可观察状态；每处调用前都先有一次“该发生”的正向证据
 const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 40));
 
 const ENVIRONMENT: IssueEnvironment = {appVersion: "1.2.3", channel: "stable", form: "desktop", os: "linux", locale: "zh-CN"};

@@ -55,6 +55,7 @@ function report(world: FeedbackWorld, issue: string): Promise<unknown> {
 }
 
 /** 让出事件循环，给“本不该发生的交出”一个发生的机会。 */
+// test-lint-allow fixed-wait: 否定断言，没有可等的可观察状态；每处调用前都先有一次“该发生”的正向证据
 const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 40));
 
 describe("什么时候问（输出 9）", () => {
