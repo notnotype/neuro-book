@@ -28,9 +28,10 @@ export function relativeAge(updatedAt: number, nowMs: number): RelativeAge {
 }
 
 /**
- * 章序以标题自带的“第N章”为准（与详情页主按钮、阅读器章扉同一个来源），标题没有时用接口给的已发布章序号。
- * 只在下拉的单行“书名 · 第N章”里用；主条显示章标题原文。
+ * 章序以标题自带的“第N章”为准（与详情页主按钮、阅读器章扉同一个来源）；标题没有序号（序章、尾声）时返回 `null`，
+ * 不用接口给的已发布章序号顶替：序章会被写成“第1章”，与详情页只写“继续阅读”不一致。
+ * 只在下拉的单行“书名 · 章”里用；主条显示章标题原文。
  */
-export function resumeOrdinal(item: Pick<ReadingResumeItem, "chapterTitle" | "chapterIndex">): string {
-    return parseChapterOrdinal(item.chapterTitle) ?? String(item.chapterIndex);
+export function resumeOrdinal(item: Pick<ReadingResumeItem, "chapterTitle">): string | null {
+    return parseChapterOrdinal(item.chapterTitle);
 }

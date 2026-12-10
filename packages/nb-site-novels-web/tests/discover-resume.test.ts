@@ -26,9 +26,9 @@ describe("relativeAge", () => {
 });
 
 describe("resumeOrdinal", () => {
-    it("章序取标题自带的“第N章”，没有时用接口给的已发布章序号", () => {
-        expect(resumeOrdinal({chapterTitle: "第三章 钟声", chapterIndex: 5})).toBe("三");
-        expect(resumeOrdinal({chapterTitle: "第12章 雾港", chapterIndex: 14})).toBe("12");
-        expect(resumeOrdinal({chapterTitle: "序章 归来", chapterIndex: 1})).toBe("1");
+    it("章序取标题自带的“第N章”；序章、尾声没有序号，返回 null，不拿已发布章序号顶替", () => {
+        expect(resumeOrdinal({chapterTitle: "第三章 钟声"})).toBe("三");
+        expect(resumeOrdinal({chapterTitle: "第12章 雾港"})).toBe("12");
+        expect(resumeOrdinal({chapterTitle: "序章 归来"})).toBeNull();
     });
 });

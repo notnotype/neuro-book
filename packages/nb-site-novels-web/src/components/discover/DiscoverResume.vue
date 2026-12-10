@@ -54,7 +54,13 @@ const ageText = (row: ResumeRow): string => {
 };
 
 /** 主条的章名：章标题原文；标题为空时退回章序。 */
-const chapterText = (row: ResumeRow): string => row.item.chapterTitle || t("resume.chapterOrdinal", {n: resumeOrdinal(row.item)});
+const chapterText = (row: ResumeRow): string => row.item.chapterTitle || t("resume.chapterOrdinal", {n: String(row.item.chapterIndex)});
+
+/** 下拉单行里的章：有“第N章”写序号，序章之类没有序号的写标题，标题也空才退回已发布章序号。 */
+const shortChapterText = (row: ResumeRow): string => {
+    const ordinal = resumeOrdinal(row.item);
+    return ordinal === null ? chapterText(row) : t("resume.chapterOrdinal", {n: ordinal});
+};
 
 const primaryMeta = computed(() => (primary.value === null ? "" : `${primary.value.item.authorName} · ${ageText(primary.value)}`));
 
@@ -62,7 +68,7 @@ const primaryMeta = computed(() => (primary.value === null ? "" : `${primary.val
 const otherItems = computed<DropdownMenuItemData[]>(() =>
     others.value.map((row) => ({
         id: row.workId,
-        label: `${row.item.title} · ${t("resume.chapterOrdinal", {n: resumeOrdinal(row.item)})}`,
+        label: `${row.item.title} · ${shortChapterText(row)}`,
         iconClass: "i-lucide-book-open",
     })),
 );
