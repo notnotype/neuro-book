@@ -364,6 +364,33 @@ describe("输出 18、19、9：入口、下一步与预览", () => {
         expect(session.draftsFull.value).toBe(true);
     });
 
+    it("满 20 份之后草稿少了（自己删、别处删）或重读摘要：draftsFull 清掉，不留着“已有 20 份”", async () => {
+        const first = await world.window("a");
+        const second = await world.window("b");
+        const draft = (id: string) => ({id, origin: "user" as const, owner: "user" as const, sessionId: null, category: "other" as const, title: "t", body: "b", contact: "", includeEnvironment: false, edited: true, version: 1, updatedAt: 1, returnedReason: null});
+        const ids = Array.from({length: 21}, (_, index) => `d${String(index).padStart(21, "0")}`);
+        await world.writeDrafts(() => ({drafts: ids.slice(0, 20).map(draft)}));
+        const {session, hooks} = await openSession(first);
+        /** 把服务端补回 20 份、再让会话撞一次 full。 */
+        const makeFull = async (): Promise<void> => {
+            await world.writeDrafts(() => ({drafts: ids.slice(0, 20).map(draft)}));
+            await session.createDraft();
+            expect(session.draftsFull.value).toBe(true);
+        };
+
+        await makeFull();
+        await session.deleteDraft(ids[0] ?? "");
+        expect(session.draftsFull.value).toBe(false);
+
+        await makeFull();
+        await second.messages.deleteDraft({id: ids[1] ?? ""});
+        await waitUntil("the removal event arrives", () => !session.draftsFull.value);
+
+        await makeFull();
+        hooks.listener?.resync();
+        await waitUntil("the index is read again", () => !session.draftsFull.value);
+    });
+
     it("下一步：不合的字段写在页脚、焦点请求给第一个不合的字段；合格进预览", async () => {
         const window = await world.window("w");
         const {session} = await openSession(window);

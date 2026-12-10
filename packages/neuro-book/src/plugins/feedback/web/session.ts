@@ -266,7 +266,10 @@ export class FeedbackSession {
             this.#fail("feedback.window-new-failed", "a new draft could not be created", error);
         }
     }
-    /** 用户的草稿满 20 份、新建不了（输出 19、15）。 */
+    /**
+     * 用户的草稿满 20 份、新建不了（输出 19、15）。服务端回 `full` 时置真；草稿少了（自己删、别处删）或摘要重读之后清掉，
+     * 下一次新建仍满时服务端会再回 `full`。
+     */
     readonly draftsFull: Ref<boolean> = ref(false);
 
     /** 切页签：先尽力冲刷，不成也切（缓冲留着，冲突与保存失败的状态行在每个页签都看得到）。 */
@@ -405,6 +408,7 @@ export class FeedbackSession {
             return;
         }
         this.drafts.value = this.drafts.value.filter((draft) => draft.id !== id);
+        this.draftsFull.value = false;
         if (active) this.#clearBuffer();
     }
 
@@ -572,6 +576,7 @@ export class FeedbackSession {
 
     #onDraftRemoved(id: string): void {
         this.drafts.value = this.drafts.value.filter((draft) => draft.id !== id);
+        this.draftsFull.value = false;
         if (this.buffer.value?.id === id) this.#clearBuffer();
     }
 
@@ -593,6 +598,7 @@ export class FeedbackSession {
         try {
             const index = await this.#options.api.index();
             this.drafts.value = index.drafts;
+            this.draftsFull.value = false;
             this.outbox.value = index.outbox;
             this.network.value = index.network;
             this.disconnected.value = false;

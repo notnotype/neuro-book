@@ -458,6 +458,26 @@ describe("FeedbackWindow 草稿页", () => {
         expect(api.drafts.some((row) => row.id === "d-user-2")).toBe(false);
     });
 
+    it("满 20 份时新建撞了 full，随后在草稿页删掉一份：回到“写反馈”页给的是“新建反馈”，不再写“已有 20 份”", async () => {
+        const {session, api} = await render({scene: "limits-reached", open: async (s) => s.enter({kind: "new"})});
+        expect(session.buffer.value).toBeNull();
+        expect(session.draftsFull.value).toBe(true);
+        expect($("[data-feedback-view-drafts]")).not.toBeNull();
+
+        await click("[data-feedback-tab='drafts']");
+        $("[data-feedback-draft] [aria-haspopup='menu']")!.click();
+        await flushPromises();
+        all("[role='menuitem']").find((item) => item.textContent?.trim() === "删除草稿")!.click();
+        await flushPromises();
+        all("button").find((button) => button.textContent?.trim() === "删除草稿")!.click();
+        await flushPromises();
+        expect(api.drafts.filter((row) => row.owner === "user")).toHaveLength(19);
+
+        await click("[data-feedback-tab='compose']");
+        expect($("[data-feedback-new]")).not.toBeNull();
+        expect($("[data-feedback-view-drafts]")).toBeNull();
+    });
+
     it("用户的草稿满 20 份：列表与编辑页的空状态都不再给“新建”", async () => {
         await render({scene: "limits-reached", open: async (session) => session.setTab("drafts")});
         expect($("[data-feedback-drafts-limit]")).not.toBeNull();
