@@ -125,6 +125,7 @@ export const NOVELS_ERROR_STATUS = {
     toc_conflict: 409,
     import_already_committed: 409,
     revision_outdated: 409,
+    shelf_full: 409,
     payload_too_large: 413,
     unsupported_media_type: 415,
     malformed_comment_tag: 422,
