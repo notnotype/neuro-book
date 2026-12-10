@@ -111,6 +111,26 @@
         "moreFailed": "没能加载更多",
         "endNote": "已显示全部 {{total}} 部"
     },
+    "resume": {
+        "label": "继续阅读",
+        "loading": "正在读取阅读记录",
+        "open": "继续阅读",
+        "readTo": "读到 {{chapter}}",
+        "chapterOrdinal": "第{{n}}章",
+        "othersCount": "其余 {{count}} 部",
+        "others": "其余在读的书",
+        "remove": "移除记录",
+        "removeLabel": "移除《{{title}}》的阅读记录",
+        "removed": "已移除《{{title}}》的阅读记录",
+        "undo": "撤销",
+        "justNow": "刚刚",
+        "minutesAgo": "{{count}} 分钟前",
+        "hoursAgo": "{{count}} 小时前",
+        "yesterday": "昨天",
+        "daysAgo": "{{count}} 天前",
+        "monthsAgo": "{{count}} 个月前",
+        "yearsAgo": "{{count}} 年前"
+    },
     "work": {
         "startReading": "开始阅读",
         "continueReading": "继续阅读",

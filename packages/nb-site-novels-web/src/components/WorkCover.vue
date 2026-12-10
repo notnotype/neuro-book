@@ -8,8 +8,8 @@ const props = withDefaults(
         readonly authorName: string;
         readonly coverUrl: string | null;
         readonly themeColor: string | null;
-        /** `card` 是书目列表用的 100×150，窄屏收成与 `md` 一样的 88×132。 */
-        readonly size?: "sm" | "md" | "lg" | "card";
+        /** `card` 是书目列表用的 100×150，窄屏收成与 `md` 一样的 88×132；`xs` 是首页“继续阅读”条用的 48×72，窄屏 44×66。 */
+        readonly size?: "xs" | "sm" | "md" | "lg" | "card";
     }>(),
     {size: "md"},
 );
@@ -62,6 +62,11 @@ const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: vali
     container-type: inline-size;
 }
 
+.work-cover--xs {
+    width: 48px;
+    height: 72px;
+}
+
 .work-cover--sm {
     width: 56px;
     height: 84px;
@@ -100,7 +105,8 @@ const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: vali
     display: flex;
 }
 
-.work-cover--sm .work-cover__paper {
+.work-cover--sm .work-cover__paper,
+.work-cover--xs .work-cover__paper {
     padding: 5px;
 }
 
@@ -117,7 +123,8 @@ const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: vali
     min-width: 0;
 }
 
-.work-cover--sm .work-cover__frame {
+.work-cover--sm .work-cover__frame,
+.work-cover--xs .work-cover__frame {
     padding: 5px 4px;
 }
 
@@ -137,7 +144,8 @@ const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: vali
     overflow: hidden;
 }
 
-.work-cover--sm .work-cover__title {
+.work-cover--sm .work-cover__title,
+.work-cover--xs .work-cover__title {
     font-size: 11px;
     line-height: 1.3;
 }
@@ -154,7 +162,8 @@ const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: vali
     background: var(--page-rule, var(--divider));
 }
 
-.work-cover--sm .work-cover__rule {
+.work-cover--sm .work-cover__rule,
+.work-cover--xs .work-cover__rule {
     width: 12px;
     margin-top: 5px;
 }
@@ -178,6 +187,11 @@ const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: vali
 }
 
 @media (max-width: 720px) {
+    .work-cover--xs {
+        width: 44px;
+        height: 66px;
+    }
+
     .work-cover--card {
         width: 88px;
         height: 132px;

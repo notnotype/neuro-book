@@ -11,6 +11,7 @@ import {useRoute, useRouter, type LocationQueryRaw} from "vue-router";
 import {useAppContext} from "../app-context";
 import DiscoverCard from "../components/discover/DiscoverCard.vue";
 import DiscoverFilters from "../components/discover/DiscoverFilters.vue";
+import DiscoverResume from "../components/discover/DiscoverResume.vue";
 import DiscoverSummaryRow from "../components/discover/DiscoverSummaryRow.vue";
 import {DEFAULT_SORT, SORT_TEXT_KEY, type DiscoverChip, type DiscoverChipId, type DiscoverSort} from "../components/discover/model";
 import {useNarrowViewport} from "../components/discover/use-narrow-viewport";
@@ -197,7 +198,8 @@ onBeforeUnmount(() => {
 
 <template>
     <section class="dc-page" :aria-labelledby="headingId">
-        <!-- 继续阅读条挂在这里，标题行之上：有内容才挂载，不预留高度。 -->
+        <!-- 继续阅读只在不带搜索词与标签的首页出现；它自己决定挂不挂（没有本机存档就不占高度）。 -->
+        <DiscoverResume v-if="query === '' && selectedTag === ''" />
 
         <header class="dc-toolbar" data-discover-toolbar>
             <h1 :id="headingId" class="dc-heading" data-discover-heading>{{ heading }}</h1>
