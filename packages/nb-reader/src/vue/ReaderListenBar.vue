@@ -7,10 +7,11 @@
  * 产品里听书入口是灰显的（`ReaderChrome` 的 `listenMode="reserved"`），这条只在演示模式里切得出来。
  */
 import {IconButton, Tooltip} from "@notnotype/nb-ui/components";
+import {computed} from "vue";
 
 import {useReaderText} from "./text";
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         readonly visible: boolean;
         readonly playing: boolean;
@@ -35,6 +36,8 @@ const emit = defineEmits<{
 }>();
 
 const {t} = useReaderText();
+// 手机上按手指点：触控档 44px；桌面指针点，沿用紧凑的 sm。
+const buttonSize = computed(() => (props.isMobile ? "touch" : "sm"));
 </script>
 
 <template>
@@ -62,7 +65,7 @@ const {t} = useReaderText();
                 <span class="nbr-listen-wrap">
                     <IconButton
                         icon-class="i-lucide-skip-back"
-                        size="sm"
+                        :size="buttonSize"
                         :aria-label="t('listenBar.prevSentence')"
                         data-listen-action="prev"
                         @click="emit('prev-sentence')"
@@ -74,7 +77,7 @@ const {t} = useReaderText();
                     <IconButton
                         :icon-class="playing ? 'i-lucide-pause' : 'i-lucide-play'"
                         variant="accent"
-                        size="sm"
+                        :size="buttonSize"
                         :aria-label="playing ? t('listenBar.pause') : t('listenBar.play')"
                         data-listen-action="toggle-play"
                         @click="emit('toggle-play')"
@@ -85,7 +88,7 @@ const {t} = useReaderText();
                 <span class="nbr-listen-wrap">
                     <IconButton
                         icon-class="i-lucide-skip-forward"
-                        size="sm"
+                        :size="buttonSize"
                         :aria-label="t('listenBar.nextSentence')"
                         data-listen-action="next"
                         @click="emit('next-sentence')"
@@ -96,7 +99,7 @@ const {t} = useReaderText();
                 <span class="nbr-listen-wrap">
                     <IconButton
                         icon-class="i-lucide-chevron-up"
-                        size="sm"
+                        :size="buttonSize"
                         :aria-label="t('listenBar.expand')"
                         data-listen-action="expand"
                         @click="emit('expand')"
@@ -107,7 +110,7 @@ const {t} = useReaderText();
                 <span class="nbr-listen-wrap">
                     <IconButton
                         icon-class="i-lucide-square"
-                        size="sm"
+                        :size="buttonSize"
                         :aria-label="t('listenBar.stop')"
                         data-listen-action="stop"
                         @click="emit('stop')"
@@ -120,7 +123,7 @@ const {t} = useReaderText();
 
 <style scoped>
 .nbr-listen-bar {
-    /* 手机底栏展开时迷你条上抬，只用 transform 做（不动 bottom，避免触发布局）；52px 是底栏高度与迷你条自身下边距之差。 */
+    /* 手机底栏展开时迷你条上抬，只用 transform 做（不动 bottom，避免触发布局）；56px 是底栏高度（60px）与迷你条自身下边距（12px）之差，再加 8px 间隙。 */
     --nbr-lift: 0px;
     user-select: none;
     position: absolute;
@@ -148,12 +151,14 @@ const {t} = useReaderText();
     left: var(--space-5);
     right: var(--space-5);
     bottom: calc(12px + env(safe-area-inset-bottom));
+    /* 触控档按钮 44px，条高放到 52px：边框之内上下各留 3px。 */
+    height: 52px;
     width: auto;
     transform: translateY(var(--nbr-lift));
 }
 
 .nbr-listen-bar--above-bottom {
-    --nbr-lift: -52px;
+    --nbr-lift: -56px;
 }
 
 .nbr-listen-bar--animated {

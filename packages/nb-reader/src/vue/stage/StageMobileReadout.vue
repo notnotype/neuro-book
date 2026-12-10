@@ -16,12 +16,8 @@ defineProps<{
 </script>
 
 <template>
-    <!--
-        进度线用 Progress 的最细档外包 2px 高的裁切容器：nb-ui 还没有发丝线档（w00063 t20），
-        档位合入后换成它并去掉外层裁切。
-    -->
     <div v-if="mode === 'scroll'" class="nbr-hairline" :class="{'is-hidden': barsOpen}" aria-hidden="true" data-reader-mobile-progress-line>
-        <Progress size="sm" :model-value="progress" />
+        <Progress size="xs" :model-value="progress" />
     </div>
     <div v-else class="nbr-page-readout" :class="{'is-hidden': barsOpen}" :aria-hidden="barsOpen || undefined" data-reader-mobile-page-indicator>
         {{ pageIndicator }}
@@ -33,10 +29,6 @@ defineProps<{
     position: absolute;
     inset: auto 0 0 0;
     z-index: 5;
-    display: flex;
-    align-items: center;
-    height: 2px;
-    overflow: hidden;
     pointer-events: none;
     opacity: 0.72;
     transition: opacity var(--motion-fast) var(--ease-layout);
