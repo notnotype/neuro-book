@@ -220,6 +220,15 @@ export type ActivityItem = {readonly id: string; readonly state: "running" | "wa
 /** `list` 的条目：会话头的调用方是会话时带 `parent`（sessions.md 输出 18）。 */
 export type ListedSession = SessionIndexEntry & {readonly parent?: string};
 
+/** `page` 一批缺省与至多几条，搜索词至多几个字符。 */
+export const SESSION_PAGE_DEFAULT = 20;
+export const SESSION_PAGE_MAX = 50;
+export const SESSION_QUERY_CHARS = 200;
+
+/** `page` 的条目（sessions.md 输出 34）：`updatedAt` 是自己与各级子会话里最近的活动，`hasTemps` 是有没有临时目录。 */
+export type PagedSessionItem = Omit<ListedSession, "runs"> & {readonly updatedAt: number; readonly hasTemps: boolean};
+export type SessionPage = {readonly items: readonly PagedSessionItem[]; readonly nextCursor: string | null; readonly total: number};
+
 /** 后台命令输出的最后几行与 `status.json`（jobs.md 输出 10）。 */
 export type JobTail = {readonly lines: readonly string[]; readonly status: CommandStatus | null};
 
@@ -247,6 +256,19 @@ const methods = {
         output: Type.Unsafe<readonly ListedSession[]>(Type.Array(Type.Object({}, {additionalProperties: true}))),
         effect: "read",
         errors: errorsOf(storageErrors),
+    },
+    /** 一批顶层会话，或按 `ids` 取摘要（sessions.md 输出 34）。给 `ids` 时别的字段不起作用。 */
+    page: {
+        input: Type.Object({
+            project: Type.Optional(Type.String()),
+            query: Type.Optional(Type.String({maxLength: SESSION_QUERY_CHARS})),
+            cursor: Type.Optional(Type.String({maxLength: 400})),
+            limit: Type.Optional(Type.Integer({minimum: 1, maximum: SESSION_PAGE_MAX})),
+            ids: Type.Optional(Type.Array(SessionId, {maxItems: SESSION_PAGE_MAX})),
+        }, {additionalProperties: false}),
+        output: Type.Unsafe<SessionPage>(Type.Object({}, {additionalProperties: true})),
+        effect: "read",
+        errors: errorsOf([...storageErrors, "invalid-cursor"] as const),
     },
     /** 祖先链，从父会话起；不受归档与作品范围过滤（subagents.md 输出 25）。 */
     ancestors: {input: Type.Object(BySession, {additionalProperties: false}), output: Type.Unsafe<readonly AncestorItem[]>(Type.Array(Type.Unknown())), effect: "read"},
@@ -400,6 +422,8 @@ const events = {
     /** 先订阅、再用 `log` 补到 `through`；`onResync` 时按最后收到的 seq 再补（sessions.md 输出 7、8）。 */
     frames: {filter: Type.Object(BySession, {additionalProperties: false}), payload: object<RemoteFrame>()},
     activityChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: Type.Unsafe<readonly ActivityItem[]>(Type.Array(Type.Unknown()))},
+    /** `page` 与 `list` 看得到的内容变了，没有载荷，至多每秒一次：先订阅、再取，`onResync` 时重取（sessions.md 输出 35）。 */
+    sessionsChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: Type.Object({}, {additionalProperties: false})},
     /** 任一后代变化时推整份，合并后至多每秒 4 次（subagents.md 输出 22）；`onResync` 时重取 `tree`。 */
     treeChanged: {filter: Type.Object(BySession, {additionalProperties: false}), payload: Type.Unsafe<readonly TreeItem[]>(Type.Array(Type.Unknown()))},
     /** 任一任务变化时推整份，合并后至多每秒 4 次（jobs.md 输出 9）；`onResync` 时重取 `jobs`。 */

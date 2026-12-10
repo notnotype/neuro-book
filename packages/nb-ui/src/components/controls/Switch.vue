@@ -79,9 +79,10 @@ const hasLabel = computed(() => props.label !== "");
 const textId = `nb-switch-${useId()}`;
 const descriptionId = `nb-switch-desc-${useId()}`;
 const hasDescription = computed(() => hasLabel.value && props.description !== "");
-/** 字段上下文的描述（错误与提示）在前，自己的说明在后。 */
+/** 调用方给的 `aria-describedby`（没有 `label` 时属性落在开关上，下面的绑定会盖掉它，所以并进来）在最前，字段上下文的描述（错误与提示）次之，自己的说明在后。 */
 const describedBy = computed(() => {
-    const ids = [field?.ariaDescribedby.value, hasDescription.value ? descriptionId : undefined].filter(Boolean);
+    const given = hasLabel.value ? undefined : (attrs["aria-describedby"] as string | undefined);
+    const ids = [given, field?.ariaDescribedby.value, hasDescription.value ? descriptionId : undefined].filter(Boolean);
     return ids.length > 0 ? ids.join(" ") : undefined;
 });
 const switchBindings = computed(() => ({

@@ -1,8 +1,8 @@
 /**
  * 反馈模块的请求底座与样例（docs/specs/feedback/protocol.md、docs/specs/site/feedback.md）：
- * - 应用用的两个地址（取问卷、交答卷）：发到遥测写入口的主机名，来源地址由每个调用自己给（`X-Forwarded-For`）；
+ * - 应用用的四个地址（取问卷、交答卷、交报告、交反馈）：发到遥测写入口的主机名，来源地址由每个调用自己给（`X-Forwarded-For`）；
  * - 管理接口：补齐站点地址的 `Host`、`Origin`、`Content-Type` 与 Cookie 罐，包一层“新建、发布、关闭、删除”等常用操作；
- * - 一份合格的问卷、答案与环境的样例，不合格的由用例在它上面改。
+ * - 一份合格的问卷、答案、环境、报告与反馈的样例，不合格的由用例在它上面改。
  *
  * 不依赖测试运行器，不碰库：只经 HTTP，所以官方站前端的真实冒烟（Node）也能经包的 `./testing` 入口用。
  * 路径、码与 schema 都来自反馈合同包；本文件不重复写。
@@ -16,7 +16,7 @@ import {randomBytes} from "node:crypto";
 import {FEEDBACK_ADMIN_PATHS, FEEDBACK_API_PREFIX, FEEDBACK_PATHS} from "@notnotype/nb-site-feedback-contract";
 
 import {cookieJar, login, SITE_ORIGIN, type CookieJar} from "./identity";
-import {requestJson, SANDBOX_SITE_URL, SANDBOX_TELEMETRY_URL, type Env, type JsonResponse} from "./process";
+import {requestJson, SANDBOX_SITE_URL, SANDBOX_TELEMETRY_URL, type Env, type JsonResponse, type SiteProcess} from "./process";
 
 const SITE_HOST = new URL(SANDBOX_SITE_URL).host;
 /** 应用用的两个地址所在的主机名：与遥测的写入口同一个（protocol 术语）。 */
@@ -28,7 +28,8 @@ export const DEFAULT_SOURCE = "198.51.100.10";
 const BIG_LIMIT = "1000000";
 
 /**
- * 起进程时盖在底座环境上的变量：信任回环上的代理；取问卷、交答卷、每小时新答卷三个额度都设到碰不到。
+ * 起进程时盖在底座环境上的变量：信任回环上的代理；取问卷、交答卷、每小时新答卷三个额度，以及报告与反馈各自的请求额度与每小时额度
+ * 都设到碰不到（反馈的每小时额度缺省只有 5，不设大会让用同一来源交到第 6 份的用例得 429）。
  * 专测限流的用例用 `feedbackEnv({...})` 盖掉其中的一项。
  */
 export const FEEDBACK_SITE_ENV = {
@@ -36,6 +37,10 @@ export const FEEDBACK_SITE_ENV = {
     NB_SITE_FEEDBACK_RATE_LIMIT: BIG_LIMIT,
     NB_SITE_FEEDBACK_POST_LIMIT: BIG_LIMIT,
     NB_SITE_FEEDBACK_SUBMIT_LIMIT: BIG_LIMIT,
+    NB_SITE_FEEDBACK_ISSUE_LIMIT: BIG_LIMIT,
+    NB_SITE_FEEDBACK_ISSUE_POST_LIMIT: BIG_LIMIT,
+    NB_SITE_FEEDBACK_MESSAGE_LIMIT: BIG_LIMIT,
+    NB_SITE_FEEDBACK_MESSAGE_POST_LIMIT: BIG_LIMIT,
 } as const;
 
 /** `FEEDBACK_SITE_ENV` 加上 `overrides`；值为 undefined 的键去掉（回到被测程序的缺省值）。 */
@@ -43,7 +48,21 @@ export function feedbackEnv(overrides: Env = {}): Env {
     return {...FEEDBACK_SITE_ENV, ...overrides};
 }
 
-const DAY_MS = 86_400_000;
+export const HOUR_MS = 3_600_000;
+export const DAY_MS = 86_400_000;
+/** 请求额度的时间窗（每 10 分钟，从整点起算）。 */
+export const WINDOW_MS = 600_000;
+
+/** 进程看到的当前时间：拨 1 毫秒，取它返回的 `now`。 */
+export function serverNow(site: SiteProcess): Promise<number> {
+    return site.advanceClock(1);
+}
+
+/** 把进程的时钟拨到下一个整窗口的开头（`windowMs` 取 `WINDOW_MS` 或 `HOUR_MS`），之后的请求落在一个新的窗口里；返回拨过之后的当前时间。 */
+export async function toNextWindow(site: SiteProcess, windowMs: number): Promise<number> {
+    const now = await serverNow(site);
+    return site.advanceClock(windowMs - (now % windowMs));
+}
 
 /** `ms` 那一刻写成问卷的 `closesAt` 的样子：到秒的 UTC，不带小数秒。 */
 export function utcSecond(ms: number): string {
@@ -121,7 +140,31 @@ export function sampleResponse(surveyId: string, overrides: Json = {}): Json {
     return {surveyId, responseId: newResponseId(), answers: sampleAnswers(), ...overrides};
 }
 
-/** 应用用的两个地址的一次请求。 */
+/** 一份合格的报告；每次编号不同。 */
+export function sampleReport(overrides: Json = {}): Json {
+    return {reportId: newResponseId(), tool: "read_file", issue: "读取文件时返回的内容被截断了", profile: "novel-writer", environment: sampleEnvironment(), ...overrides};
+}
+
+/** 一批报告：`format` 是 1。`reports` 缺省是一份合格的报告；`overrides` 盖在外壳上（值为 undefined 的键去掉，用来造缺 `format` 的批）。 */
+export function sampleIssueBatch(reports: readonly unknown[] = [sampleReport()], overrides: Json = {}): Json {
+    const batch: Json = {format: 1, reports, ...overrides};
+    for (const key of Object.keys(batch)) if (batch[key] === undefined) delete batch[key];
+    return batch;
+}
+
+/** `count` 份各不相同的合格报告。 */
+export function sampleReports(count: number, overrides: Json = {}): Json[] {
+    return Array.from({length: count}, () => sampleReport(overrides));
+}
+
+/** 一份合格的反馈（不带联系方式与环境）；每次编号不同。值为 undefined 的键去掉。 */
+export function sampleMessage(overrides: Json = {}): Json {
+    const message: Json = {format: 1, messageId: newResponseId(), category: "problem", title: "导出按钮没反应", body: "点了导出之后没有任何提示。\n用的是长篇作品。", ...overrides};
+    for (const key of Object.keys(message)) if (message[key] === undefined) delete message[key];
+    return message;
+}
+
+/** 应用用的地址的一次请求。 */
 export interface IngestInit {
     /** 来源地址，写进 `X-Forwarded-For`；缺省 `DEFAULT_SOURCE`；`null` 不带这个头（可信代理的请求取不到来源地址）。 */
     readonly from?: string | null;
@@ -157,11 +200,25 @@ export function submitResponse(url: string, body: unknown, init: IngestInit = {}
     return requestJson(new URL(FEEDBACK_PATHS.responses.slice(1), url).href, {method: "POST", headers: ingestHeaders(init, true), body: encodeBody(body)});
 }
 
-/** 管理接口的路径，相对 `FEEDBACK_API_PREFIX`；`:id`、`:responseId` 按 `params` 填。 */
+/** 交报告：`POST /feedback/v1/issues`；`body` 的规则同 `submitResponse`。 */
+export function submitIssues(url: string, body: unknown, init: IngestInit = {}): Promise<JsonResponse> {
+    return requestJson(new URL(FEEDBACK_PATHS.issues.slice(1), url).href, {method: "POST", headers: ingestHeaders(init, true), body: encodeBody(body)});
+}
+
+/** 交反馈：`POST /feedback/v1/messages`；`body` 的规则同 `submitResponse`。 */
+export function submitMessage(url: string, body: unknown, init: IngestInit = {}): Promise<JsonResponse> {
+    return requestJson(new URL(FEEDBACK_PATHS.messages.slice(1), url).href, {method: "POST", headers: ingestHeaders(init, true), body: encodeBody(body)});
+}
+
+/** 管理接口的路径，相对 `FEEDBACK_API_PREFIX`；`:id`、`:responseId`、`:reportId`、`:messageId` 按 `params` 填。 */
 export type AdminPathKey = keyof typeof FEEDBACK_ADMIN_PATHS;
 
-export function adminPath(key: AdminPathKey, params: {readonly id?: string; readonly responseId?: string} = {}): string {
-    return FEEDBACK_ADMIN_PATHS[key].replace(":id", params.id ?? "").replace(":responseId", params.responseId ?? "");
+export function adminPath(key: AdminPathKey, params: {readonly id?: string; readonly responseId?: string; readonly reportId?: string; readonly messageId?: string} = {}): string {
+    return FEEDBACK_ADMIN_PATHS[key]
+        .replace(":id", params.id ?? "")
+        .replace(":responseId", params.responseId ?? "")
+        .replace(":reportId", params.reportId ?? "")
+        .replace(":messageId", params.messageId ?? "");
 }
 
 export interface AdminRequestInit {
@@ -216,6 +273,13 @@ export interface FeedbackAdmin {
     results(id: string): Promise<JsonResponse>;
     responses(id: string, query?: string): Promise<JsonResponse>;
     removeResponse(id: string, responseId: string): Promise<void>;
+    /** 报告与反馈的管理接口：列表、汇总与用量只读，回原始的响应；删除类的成功是 200，别的状态抛错。`query` 含开头的 `?`。 */
+    reports(query?: string): Promise<JsonResponse>;
+    reportSummary(query?: string): Promise<JsonResponse>;
+    usage(): Promise<JsonResponse>;
+    messages(query?: string): Promise<JsonResponse>;
+    removeReport(reportId: string): Promise<void>;
+    removeMessage(messageId: string): Promise<void>;
     /** 删掉全部问卷（用例收口用）。 */
     removeAll(): Promise<void>;
 }
@@ -266,6 +330,16 @@ export function feedbackAdmin(url: string, jar: CookieJar, from: string): Feedba
         responses: (id, query = "") => request("GET", adminPath("responses", {id}), {query}),
         removeResponse: async (id, responseId) => {
             expectOk(await request("DELETE", adminPath("response", {id, responseId})), `DELETE surveys/${id}/responses/${responseId}`);
+        },
+        reports: (query = "") => request("GET", adminPath("reports"), {query}),
+        reportSummary: (query = "") => request("GET", adminPath("reportsSummary"), {query}),
+        usage: () => request("GET", adminPath("usage")),
+        messages: (query = "") => request("GET", adminPath("messages"), {query}),
+        removeReport: async (reportId) => {
+            expectOk(await request("DELETE", adminPath("report", {reportId})), `DELETE reports/${reportId}`);
+        },
+        removeMessage: async (messageId) => {
+            expectOk(await request("DELETE", adminPath("message", {messageId})), `DELETE messages/${messageId}`);
         },
         removeAll: async () => {
             const list = expectOk(await request("GET", adminPath("surveys"), {query: "?pageSize=100"}), "GET surveys");

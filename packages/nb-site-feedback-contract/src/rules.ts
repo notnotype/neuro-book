@@ -206,7 +206,7 @@ const ENCODER = new TextEncoder();
 const LONE_SURROGATE = /\p{Surrogate}/u;
 
 /** 字符串是不是合格的 Unicode：没有落单的代理码点（`String.prototype.isWellFormed` 的同义写法）。 */
-function isWellFormedText(value: string): boolean {
+export function isWellFormedText(value: string): boolean {
     return !LONE_SURROGATE.test(value);
 }
 
@@ -576,19 +576,26 @@ export function responseIssues(survey: Survey, body: unknown): Issue[] {
     return c.issues;
 }
 
-function environmentIssues(c: Collector, environment: unknown): void {
+/** 附上的环境的问题（点分路径以 `path` 开头）：答卷、报告、反馈共用（protocol 答卷表的 `environment`）。 */
+export function environmentProblems(environment: unknown, path: string): Issue[] {
+    const c = new Collector("response");
+    environmentIssues(c, environment, path);
+    return c.issues;
+}
+
+function environmentIssues(c: Collector, environment: unknown, path = "environment"): void {
     if (!isRecord(environment)) {
-        c.add("environment", "type");
+        c.add(path, "type");
         return;
     }
-    c.extraKeys("environment", environment, ["appVersion", "channel", "form", "os", "locale"]);
+    c.extraKeys(path, environment, ["appVersion", "channel", "form", "os", "locale"]);
     const version = environment.appVersion;
-    if (typeof version !== "string") c.add("environment.appVersion", version === undefined ? "missing" : "type");
-    else if (version.length > APP_VERSION_MAX_LENGTH || !SEMVER.test(version)) c.add("environment.appVersion", "pattern");
+    if (typeof version !== "string") c.add(join(path, "appVersion"), version === undefined ? "missing" : "type");
+    else if (version.length > APP_VERSION_MAX_LENGTH || !SEMVER.test(version)) c.add(join(path, "appVersion"), "pattern");
     for (const [key, allowed] of [["channel", CHANNELS], ["form", ENVIRONMENT_FORMS], ["os", ENVIRONMENT_OS], ["locale", AUDIENCE_LOCALES]] as const) {
         const item = environment[key];
-        if (typeof item !== "string") c.add(join("environment", key), item === undefined ? "missing" : "type");
-        else if (!(allowed as readonly string[]).includes(item)) c.add(join("environment", key), "pattern");
+        if (typeof item !== "string") c.add(join(path, key), item === undefined ? "missing" : "type");
+        else if (!(allowed as readonly string[]).includes(item)) c.add(join(path, key), "pattern");
     }
 }
 

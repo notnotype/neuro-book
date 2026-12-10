@@ -1,10 +1,10 @@
 /**
- * 设置窗口的“问卷”页（docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13）：`nbook.feedback` 贡献的 column 页面，只在用户层。
+ * 设置窗口的“反馈”页（原“问卷”，docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13）：`nbook.feedback` 贡献的 column 页面，只在用户层。
  * 窗口第一次显示这页时才激活。页面自己挂一份作答对话框（设置窗口没有工作台的浮层），“当前作答中的问卷”只在这个窗口里。
  *
  * 页面挂着期间订阅 `changed`：别的窗口交了答卷、服务端发出了一份或取到了新清单，列表跟着换。先订阅再读，读与订阅之间的变化不漏；
  * 订阅断了重新接上时（`onResync`）重读。读完再手动取一次清单（输出 2：距上一次成功不到 1 小时等情况下服务端不取，回此刻的状态）。
- * 卸载时退订。
+ * 卸载时退订。页面最上面的发送设置行（`IssueSettingRow`）的数据是一份 `IssuesStore`（`issues.ts`，同反馈窗口里的问题报告页），挂载时开始、卸载时停。
  *
  * 用渲染函数包页面，组件在 `load()` 里动态导入：插件的合同测试在 bun test 里导入插件，bun 不能加载 `.vue`。
  */
@@ -26,16 +26,19 @@ import {settingsPage} from "nbook/ui/settings/settings-page";
 
 import {FEEDBACK_PLUGIN, FEEDBACK_SECTION, feedbackContract} from "../shared/contracts";
 import type {FeedbackView} from "../shared/contracts";
+import {issuesContract} from "../shared/issues";
 import {feedbackText} from "../shared/text";
 import {createSurveyDialogSlot} from "./dialog-host";
 import type {Warn} from "./dialog-host";
 import {windowEnvironment} from "./environment";
+import {IssuesStore, remoteIssuesApi} from "./issues";
+import {useFeedbackText} from "./text";
 
 // order 57：“隐私”（55）之后。唯一的设置只在用户层。
 const SURVEYS_PAGE: WrittenSettingsPageDeclaration = {
     title: feedbackText("settingsPages.nbook.feedback.title"),
     description: feedbackText("settingsPages.nbook.feedback.description"),
-    icon: "i-lucide-clipboard-list",
+    icon: "i-lucide-message-square",
     category: "app",
     order: 57,
     layout: "column",
@@ -46,6 +49,7 @@ interface HostInput {
     readonly page: Component;
     readonly dialog: Component;
     readonly remote: RemoteUse<typeof feedbackContract>;
+    readonly issuesRemote: RemoteUse<typeof issuesContract>;
     readonly settings: SettingsService;
     readonly desktop: boolean;
     /** 设置窗口的通知服务；拿不到时“参加”打不开只记诊断。 */
@@ -68,6 +72,14 @@ function surveysHost(input: HostInput): Component {
         setup(props) {
             const view = shallowRef<FeedbackView | null>(null);
             const cancelling = ref<ReadonlyArray<string>>([]);
+            // 发送设置行的数据：同反馈窗口里的“Agent 遇到的问题”页一份来源，别处回答之后服务端推来，这一行随之更新。
+            const issues = new IssuesStore({api: remoteIssuesApi(input.issuesRemote), warn});
+            const text = useFeedbackText();
+            // 回答没写到服务端（断开、超时）：选中项不会动，同设置窗口里别的行一样交给窗口的写入失败通知，用户才知道要再试。
+            const answerIssueSetting = async (value: "auto" | "never"): Promise<void> => {
+                await issues.answer(value);
+                if (issues.failure.value === "answer") props.context.reportWriteFailure(text("page.issues.title"), {reason: text("page.issues.writeFailed")});
+            };
             const dialog = createSurveyDialogSlot({remote, warn, environment: () => windowEnvironment({desktop: input.desktop, locale: displayLocale(input.settings)})});
             let reads = 0;
             let release: (() => void) | null = null;
@@ -117,6 +129,7 @@ function surveysHost(input: HostInput): Component {
                 if (result.value.outcome === "not-cancellable") void read("state");
             };
             onMounted(async () => {
+                void issues.start();
                 const subscribed = await remote.events.changed.subscribe({}, (next) => {
                     reads += 1;
                     view.value = next;
@@ -133,6 +146,7 @@ function surveysHost(input: HostInput): Component {
             });
             onBeforeUnmount(() => {
                 unmounted = true;
+                issues.stop();
                 release?.();
             });
             return () => [
@@ -142,6 +156,8 @@ function surveysHost(input: HostInput): Component {
                     reportWriteFailure: props.context.reportWriteFailure,
                     view: view.value,
                     cancelling: cancelling.value,
+                    issueStatus: issues.status.value,
+                    onAnswerIssueSetting: (value: "auto" | "never") => void answerIssueSetting(value),
                     onJoin: (surveyId: string) => void join(surveyId),
                     onCancel: (surveyId: string) => void cancel(surveyId),
                 }),
@@ -167,6 +183,7 @@ export const surveysPageEntry = defineEntry({
         const desktop = desktopResolved.status === "resolved" && desktopResolved.instance.available;
         const notifications = notificationsResolved.status === "resolved" ? notificationsResolved.instance : null;
         const remote = context.remote.use(feedbackContract);
+        const issuesRemote = context.remote.use(issuesContract);
         // 问卷的诊断同遥测，一律 `warn`、不带错误码（`data.code` 会被本机统计记成错误码）。
         const warn: Warn = (event, message, data) => {
             diagnostics.record({level: "warn", event, message, ...(data === undefined ? {} : {data}), source: {plugin: FEEDBACK_PLUGIN}});
@@ -174,7 +191,7 @@ export const surveysPageEntry = defineEntry({
         return {contributions: {[SETTINGS_PAGES_POINT]: {
             [FEEDBACK_SECTION]: settingsPage(async () => {
                 const [page, dialog] = await Promise.all([import("./components/SurveySettingsPage.vue"), import("./components/SurveyDialog.vue")]);
-                return surveysHost({page: page.default, dialog: dialog.default, remote, settings, desktop, notifications, warn});
+                return surveysHost({page: page.default, dialog: dialog.default, remote, issuesRemote, settings, desktop, notifications, warn});
             }),
         }}};
     },

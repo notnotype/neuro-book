@@ -1948,6 +1948,14 @@ describe("nb-ui dialog anatomy", () => {
         wrapper.unmount();
     });
 
+    it("Switch 没有文字时，调用方传的 aria-describedby 落在开关上，不被说明与字段上下文的合成盖掉", async () => {
+        const wrapper = mount(Switch, {props: {modelValue: false, ariaLabel: "使用统计"}, attrs: {"aria-describedby": "outside-note"}});
+        await nextTick();
+
+        expect(wrapper.find("[role='switch']").attributes("aria-describedby")).toBe("outside-note");
+        wrapper.unmount();
+    });
+
     it("Switch 带文字：点文字也切换；开关以这段文字为名字，给了 ariaLabel 时以它为准；透传属性落在根上", async () => {
         const wrapper = mount(Switch, {
             props: {modelValue: false, label: "暗拍", labelPosition: "start"},

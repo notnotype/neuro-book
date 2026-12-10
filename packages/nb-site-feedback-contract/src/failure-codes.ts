@@ -5,12 +5,16 @@
 
 /** 应用用的两个地址的码（protocol 失败表）。 */
 export const INGEST_FAILURE_CODES = [
+    // 前三个带 `field`（protocol 输出 7、14、17），其余不带；`response.ts` 的 `IngestErrorBody` 按这个位置拆开。
     "invalid_response",
+    "invalid_batch",
+    "invalid_message",
     "survey_not_found",
     "survey_full",
     "survey_closed",
     "payload_too_large",
     "rate_limited",
+    "storage_full",
     "unavailable",
 ] as const;
 

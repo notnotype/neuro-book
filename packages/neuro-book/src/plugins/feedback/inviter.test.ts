@@ -11,8 +11,9 @@ import {eventSource} from "@notnotype/nb-runtime/remote";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import type {LocalFacts} from "./backend/audience";
-import {INPUT_WITHIN_MS, INVITE_INTERVAL_MS, Inviter, inviteCandidate, PRESENCE_TTL_MS, WindowSlot, windowEligible} from "./backend/inviter";
-import type {WindowPresence} from "./backend/inviter";
+import {INVITE_INTERVAL_MS, Inviter, inviteCandidate} from "./backend/inviter";
+import {INPUT_WITHIN_MS, PRESENCE_TTL_MS, WindowSlot, windowEligible} from "./backend/window-slot";
+import type {WindowPresence} from "./backend/window-slot";
 import {FeedbackStore, initialState, markOf, withMark} from "./backend/state";
 import type {FeedbackState, Invite} from "./shared/contracts";
 import {DAY, failingWrites, openStateRecord, storedSurvey} from "./testing/samples";

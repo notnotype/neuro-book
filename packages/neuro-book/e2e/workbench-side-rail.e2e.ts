@@ -335,7 +335,7 @@ test.describe("产品页：右轨", () => {
         const doc = (await saved(page))!;
         expect(doc.panels[await sectionOf(page, EXPLORER)]?.container).toBe(DELTA_CONTAINER);
         expect(doc.panels.auxiliarybar?.activeContainer).toBe(DELTA_CONTAINER);
-        // 资源管理器是从“项目”容器里拿走的：侧栏还是“项目”，里面剩测试视图。
+        // 文件视图是从“项目”容器里拿走的：侧栏还是“项目”，测试视图还在里面。
         await expect(barEntry(page, PROJECT_CONTAINER)).toHaveAttribute("aria-pressed", "true");
         await expect(tab(page, SESSIONS)).toBeVisible();
     });

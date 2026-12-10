@@ -1,0 +1,144 @@
+# t11 应用后端实现审查报告（范围：feedback/{backend,shared,testing}、feedback/*.test.ts、agent 里 toolCatalog 相关改动）
+
+审查对象：分支 feat/w00053-t11-active-feedback 对 master 的 diff（后端部分）。依据：计划 plan/app-backend.md、Spec feedback/{issue-reports,messages,protocol}.md（主工作区版本）。
+做法：先读测试再读实现；对 redact 在 /tmp/reviews/t11/work-backend/ 下直接调真实 `redact` 函数做探针（纯函数，无运行时差异）；在仓库外副本里对 redact.ts 做 11 处变异（见末尾）。
+
+## 发现清单
+
+1. [重要] 被 JSON 转义的 Windows 路径（`C:\\Users\\bob\\…` 双反斜杠）既不被第 1 步换掉、也过不了最后的核对关卡：主目录用户名与上级目录原样发出，`ok` 仍为真。redact.ts:129-155、297-301、370-377
+2. [重要] 任何一个已登记项目的身份文件读不出（目录被删、移动、盘没挂），就让之后的每一份报告都“脱敏失败、不存原文”，且没有任何界面解释；`os.userInfo()` 抛错同理。known-values.ts:73-76、100-109（issues.test.ts:232 把它固化成了期望）
+3. [建议] 已知值比较不做 Unicode 规范化：书名 `Café` 在文字里写成 NFD（`Cafe\u0301`）时不被第 2 步换掉，核对关卡也认不出，`ok` 为真。redact.ts:221-230、370-377
+4. [建议] 形状步骤的起点与词表偏窄：`cwd=/data/…`、`open:/data/…`、`a,/data/…` 这类未登记的绝对路径原样发出；`ghp_…`、`AKIA…`、JWT 的头与载荷不被第 7 步认出。redact.ts:297-301、306-314
+5. [建议] 草稿总数没有真正的上界：Agent 草稿被用户打开后转成 user，不再占 Agent 名额，Agent 可以再写；`MAX_DRAFTS` 只出现在注释里，“至多 20 加 10 加 5 份、小于 1 MiB”的论证不成立。messages.ts:321-324、shared/messages.ts:36-40、78
+6. [建议] `Notices.#deliverReminder` 在 `await draftWanted` 之后不复核目标窗口：等待期间窗口断开时提醒被清空并发给一个已撤掉的槽，提醒丢失、不会再交给别的窗口。notices.ts:91-103
+7. [建议] `MessageSender.#settle` 的退回分支在读待发与条件写之间有空档：此时用户“放弃发送”，被放弃的反馈会作为“退回的草稿”复活。message-sender.ts:304-317、346
+8. [建议] 测试：41 处 `quiet()` 用 40 毫秒真实计时器等“本不该发生的请求”，负断言在高负载下可能空过，违反“不按固定时长等待”。issues-sender.test.ts（29 处）、inquiry.test.ts（12 处）
+9. [建议] 合同包 `message-rules.ts` 头注释写 `issueDraftIssues` 与 `messageDraftIssues` 并说简述“多一条不含控制字符”，实际函数名是单数，且 `issueDraftIssue` 没有控制字符规则。message-rules.ts:4-5、146-153
+
+阻断 0，重要 2，建议 7（末尾有汇总）。
+
+---
+## 1. [重要] JSON 转义的 Windows 路径漏过已知值替换与核对
+
+类别：正确性、安全（脱敏）。位置：redact.ts:129-155（`rootSpellings`）、297-301（第 6 步的起点）、370-377（`stillContainsKnownValue`）。
+
+现象（真实函数探针，/tmp/reviews/t11/work-backend/probe3.ts，已知主目录 `C:\Users\bob`、项目根 `D:\写作\我的 书`）：
+
+| 输入（字面） | 结果 | ok |
+|---|---|---|
+| `C:\Users\bob\Documents`（单反斜杠，前面是汉字） | `打开~/<path>` | 真 |
+| `path=C:\\Users\\bob\\Documents`（双反斜杠，前面是 `=`） | 原样不变 | 真 |
+| `打开D:\\写作\\我的 书\\正文.md` | `打开D:\\写作\\<project>\\正文.md` | 真 |
+| `C:\\Users\\bob\\Documents`（前面是行首） | `<path>` | 真 |
+
+为什么是问题：第 1 步没有左边界，所以单反斜杠写法在任何位置都能换；但 `rootSpellings` 只生成“原样、正反斜杠互换、file://、WSL”，没有“每个反斜杠写成两个”的写法。双反斜杠只有被第 6 步当作“盘符开头的绝对路径”才会被整段换掉，而第 6 步的起点必须在行首、空白、引号或括号之后。前面是 `=`、`:`、`,`、汉字等就漏。漏掉之后核对关卡也找不到：它找的是单反斜杠的 `C:\Users\bob`，在 `C:\\Users\\bob` 里不是子串，所以 `ok` 仍为真，这份会照常发出。模型从 JSON 工具结果、报错里整段抄路径时双反斜杠很常见（Windows 上尤其）。用户名、上级目录名是脱敏要挡的主要对象（Spec 输出 5 第 1 步）。
+
+如何核实：`bun /tmp/reviews/t11/work-backend/probe3.ts`。
+
+建议改法：`rootSpellings` 里为含反斜杠的写法补一个“反斜杠加倍”的变体（同时进核对关卡，它用的是同一份 `collectRootVariants`）；redact.test.ts 补一行“`path=C:\\Users\\…` 与 `打开D:\\…` 被换掉”的表驱动用例。
+
+## 2. [重要] 一个读不出身份文件的项目让所有报告都脱敏失败
+
+类别：正确性、可用性（失败方向安全，但整个功能静默失效）。位置：known-values.ts:73-76（`if (title === undefined) complete = false`）、100-109（`#title`）；plugin.ts:401（`login: () => userInfo().username`）；issues.test.ts:232-239。
+
+现象：`collect()` 对书架上的每个项目都调 `projects.readMetadata(id)`，任何一个返回 `ok: false` 就把整次收集标成 `complete: false`，`redact` 因此对所有文字返回 `ok: false`，`IssueService.record` 把这份存成 status `never`、`redactionFailed`、`issue` 为空。真实的项目管理器（server/projects/manager.ts:325-336）对“身份文件不存在”返回 `identity-invalid`、对读盘出错返回 `read-failed`、对 id 不符返回 `identity-conflict`。也就是说书架上留着一个被删掉、被移走、在没挂载的盘上、身份文件被改坏的作品，就让这台机器上之后所有 `report_issue` 都变成“脱敏失败，未保存原文”，直到用户把那个作品移出书架。界面只会对每一份写“脱敏失败”，不说是哪个项目的哪一步。同一机制下，`os.userInfo()` 在 Node 里遇到没有 passwd 记录的 uid（容器里 `--user` 指定任意 uid）会抛，`login` 读不到同样让全部报告失败（从代码推断，未在容器里实测）。
+
+为什么是问题：书名（title）不在 Spec 输出 5 第 2 步要求认的值里：第 2 步写的是“各已登记项目的名称与短名”，书名是计划风险 2 加上的额外已知值。把“额外的值读不到”和“Spec 要求的值读不到”按同一档处理，等于让一个可选项的失败拖垮整个功能；而且 `project.name`、目录名这两个 Spec 要求的值在这时是读得到的。
+
+如何核实：issues.test.ts:232 的用例就是这个行为（`metadataFails` 一律失败），期望 `status: "never"`；manager.ts:325-336 给出真实返回值。
+
+建议改法：书名读不到时只跳过这一项（短名与目录名照认），并记诊断；`complete` 只在项目登记表本身读不出、或 Spec 列出的值读不出时置假。`login` 读不到同理可落到“取 home 的最后一段”。若开发者认为宁可严格，则至少让“脱敏失败”的行写出原因（“某个作品的书名读不到”），否则用户无从自救。
+
+## 3. [建议] 已知值比较不做 Unicode 规范化
+
+类别：正确性（脱敏）。位置：redact.ts:221-230（第 2 步）、370-377（核对）。
+
+现象：已知项目名 `Café`（NFC）时，文字 `file Cafe\u0301/x.md`（NFD）输出 `file Café/x.md`（输出里是 NFC 的显示，实际字节仍是原样 NFD）、`ok: true`（probe2.ts 的 “NFD name”）。已知值与文字只差规范化形式，第 2 步的正则、核对的 `includes` 都认不出。macOS 的文件系统与拖放路径常给 NFD，Windows 与输入法给 NFC，同一台机器上两种写法都会出现在报告里。项目根目录非主目录之下时（`/data/books/Café`）同样认不出。只影响带重音符的西文书名与路径，汉字没有分解形式，所以对中文作品基本无影响；建议级。
+
+如何核实：`bun /tmp/reviews/t11/work-backend/probe2.ts`，看 “NFD name”。
+
+建议改法：已知值与输入都 `normalize("NFC")` 后再匹配（输出也用规范化后的文字，它就是存下与发出的那一份）；成本是一行，核对关卡里同样处理。
+
+## 4. [建议] 形状步骤对常见报错形态的覆盖偏窄
+
+类别：正确性（脱敏）。位置：redact.ts:297-301（第 6 步的 `(?<=^|[\s"'“”‘’「」『』()（）\[\]【】<>《》`])`）、306-314（第 7 步）。
+
+现象（probe2.ts）：未登记的路径出现在 `=`、`:`、`,` 之后原样发出：`cwd=/data/novels/mybook/ch1.md`、`open:/data/novels/mybook/ch1.md`、`a,/data/novels/mybook/ch1.md`，`ok` 为真。密钥：`ghp_…`（GitHub）、`AKIA…`（AWS 访问键）不被认出；JWT 只有第三段被当作 Base64 换掉，头与载荷（载荷常含邮箱、用户编号）留下。
+
+这些都在 Spec 表的字面范围内（第 6 步写“在行首、空白、引号或括号之后开始”，第 7 步只列了四种形状），所以不是实现错误；问题在于 `NAME=/path`、`key: /path`、`error:/path` 是命令行与日志里最常见的路径出现方式，起点集合漏了它们，而“不承诺”一节只写了“没加引号的正文、相对路径与带空格的路径”，没写这个。已登记的根目录（主目录、状态根、项目根）不受影响（第 1 步没有左边界），漏的是主目录之外的路径，例如外置盘上的作品、共享盘。
+
+建议改法：把 `=`、`:`、`,`、`;` 加进第 6 步的起点集合（注意 `scheme://` 已先被第 4、5 步换掉，`C:\` 的盘符冒号要靠后面的反斜杠区分）；第 7 步补 `ghp_`/`gho_`/`github_pat_`、`AKIA`、`xox[bp]-` 与 `eyJ` 开头的点分三段。改 Spec 表与表驱动测试一起。若决定不做，把 `=`/`:` 之后的路径写进“不承诺”。
+
+## 5. [建议] 草稿总数没有真正的上界，大小论证不成立
+
+类别：不变量、正确性。位置：messages.ts:321-324（`agentDraft` 的名额判断）、shared/messages.ts:36-40、78。
+
+现象：Agent 的名额只数 `owner === "agent"` 的草稿（全部 10、每会话 3）。用户“打开”一份 Agent 草稿（或在里面输入）就把它转成 `owner: "user"`，名额随之释放，Agent 又能写新的。用户新建草稿的 20 份上限只在 `newDraft` 里判，Agent 写入与“打开”都不判。于是 Agent 写 10 份、用户逐份打开、Agent 再写 10 份……用户草稿数没有上界。`MAX_DRAFTS`（35）除注释外没有任何引用（grep 全仓库），记录的 schema 里也没有 `maxItems`；shared/messages.ts:78 的“至多 35 份，合计约 910 KB，小于 1 MiB”因此只是愿望。Spec 输入一节写“用户的草稿至多 20 加 10 加 5 份”，同样依赖这个不成立的前提。
+
+后果：每份最坏约 25 KB，到约 40 份最坏的草稿时记录超过 1 MiB，`drafts.update` 之后全部写入（用户当前正在输入的保存、确认、Agent 写草稿）都以存储失败收场，窗口显示保存失败。需要用户亲手打开几十份，实际概率低，所以是建议级。
+
+如何核实：从代码推断，未实跑（需要在测试场地里循环 agentDraft 与 openDraft 40 次）。
+
+建议改法：`agentDraft` 新建时用全部草稿数对 `MAX_DRAFTS` 判（满了回 `drafts-full`），并把 Spec 里的“至多 20 加 10 加 5”改成“全部至多 35”；或让 `openDraft` 在用户草稿已满 20 时回失败。
+
+## 6. [建议] 草稿提醒在等待之后不复核目标窗口
+
+类别：不变量（竞态）。位置：notices.ts:91-103（`#deliverReminder`），对照 plugin.ts 的窗口 `release`（`handlers.windows.delete(slot)`）。
+
+现象：先在 92 行选出 `target`（有空的合格窗口），然后 94 行 `await draftWanted(draft)`（要读一次草稿记录），之后 100-103 行无条件 `this.#reminder = null; target.shown = "reminder"; target.reminders.emit(...)`。等待期间这个窗口断开（门面释放，槽已从 `windows` 删掉）时，提醒发给了一个没人听的槽，`#reminder` 已被清空，别的合格窗口不会再收到：这条草稿提醒丢了，要等下一份 Agent 草稿才会再提醒。窗口刷新（断开再连）本来就是常态，而等待只是一次磁盘读，空档很窄。Spec messages.md 输出 8 只写“没有合格窗口时不发，草稿照样在”，没有写“交出之后没显示出来算漏掉”（那是询问的豁免，issue-reports.md 状态与转换），所以这不算违反 Spec，只是一次可以避免的漏提醒；影响小，所以是建议级。
+
+如何核实：从代码推断；没有测试覆盖（notices.test.ts 的“窗口断开”只测了槽占用的清理，没有在 `draftWanted` 的等待期间断开）。
+
+建议改法：100 行之前再确认 `target` 仍在 `windows()` 里且 `shown === null`（或仍是 `"reminder"`），否则不清 `#reminder`、直接返回，让下一次 `evaluate` 重判。
+
+## 7. [建议] 待发的反馈被拒时与“放弃发送”赛跑，被放弃的反馈复活成草稿
+
+类别：不变量（竞态）。位置：message-sender.ts:304-317（读待发、先加回草稿）、318-325（条件删待发）、346（`draftChanged`）。
+
+现象：`#settle` 对 `rejected` 先 `outbox.read()` 取出这份待发，再 `drafts.update` 把内容加回成草稿，最后才在 `outbox.update` 里删待发。两步之间用户点“放弃发送”（`abandon`，不在 `MessageService` 的锁里），`abandon` 把待发删了；`#settle` 的条件写发现 `item === undefined` 返回 `null`，但草稿已经加回，且 346 行照样 `draftChanged(returned)`。结果：用户明确放弃的反馈作为“被退回”的草稿出现在草稿页。放弃时 `sentEver` 必为真（请求在途），也就是说这是一份服务端已经表示不合格的内容，用户本来就不会再要，影响是多出一份草稿，不丢数据；窗口两个 await，窄。
+
+如何核实：从代码推断；messages.test.ts 没有这一交错。
+
+建议改法：把“加回草稿”挪到条件写之后（先删待发再加草稿，崩溃时内容会丢，与文件头“先写接收方、再删来源”的原则相反，不可取）；或加回草稿之后在条件写发现 `item === undefined` 时把刚加的草稿撤回（`cancel` 的失败分支已经是这个写法，216 行）。后者一致、改动小。
+
+## 8. [建议] 测试里用 40 毫秒真实计时器等“不该发生的事”
+
+类别：测试（违反 docs/testing/README.md“测试写法”的“不按固定时长等待”）。位置：issues-sender.test.ts:140（`quiet`）及其 29 处调用，inquiry.test.ts:58 及 12 处调用。
+
+现象：`quiet()` 是 `setTimeout(40)`，随后断言 `posts()` 为空、`inquiries` 没有新的。这些是负断言（“没回答之前不发”“没有合格窗口不问”），被测代码若出错，要走真实的本地 HTTP 请求或几次存储读写才会出现后果，高负载时一次往返超过 40 毫秒，断言就空过。本次审查时机器负载在 50 到 95，几个会话同时跑测试是常态。其余计时都用手动时钟，这 41 处是仅有的依赖真实时间的地方。
+
+如何核实：没有做变异检查（高负载下跑不动整包）；建议对其中两条（issues-sender.test.ts:166 附近“没回答之前不发”、inquiry.test.ts:78 附近“没有合格窗口不问”）把被测的判断条件拿掉，看用例是否变红，且在负载高时重复跑。
+
+建议改法：测试文件里的 `settled(world)`（issues-sender.test.ts:124）只看记录里没有 `attempt` 在途，不能直接替代（它看不到“马上要认领”的那一刻）。更稳的是让测试场地暴露发送队列与通知队列的“当前排着的工作做完了”的承诺（`IssueSender`、`Notices` 的队列本来就是一条 Promise 链），负断言前等它，再断言；这样不依赖时长，也不会在高负载下空过。
+
+## 9. [建议] 合同包的头注释与实现不符
+
+类别：代码质量（注释）。位置：packages/nb-site-feedback-contract/src/message-rules.ts:4-5、146-153。
+
+现象：头注释写应用按 `messageDraftIssues`、`issueDraftIssues` 判草稿与简述，“多一条不含控制字符”。实际导出的是单数 `messageDraftIssue`、`issueDraftIssue`；`messageDraftIssue` 有控制字符规则，`issueDraftIssue` 没有（只查合格 Unicode 与去空白后的码点数，与 issue-reports.md 输入一节一致，这个实现是对的）。读者按注释会以为简述也禁控制字符，并去找不存在的函数名。
+
+建议改法：注释改成实际的函数名，并写明控制字符规则只用于反馈草稿。
+
+---
+
+## 汇总
+
+有效发现编号：1、2、3、4、5、6、7、8、9。
+阻断 0 条；重要 2 条（1、2）；建议 7 条（3 到 9）；共 9 条。
+
+## 未发现问题的方面（仔细检查后）
+
+- 脱敏出口：存下的 `issue` 只来自 `IssueService.record` 一处（issues.ts:95-112），`ok` 为假时 `issue: ""` 且 status `never`（issues.ts:105、108），发送体 `bodyOf` 只取存下的字段（issue-sender.ts:122-124），工具结果的 `details` 也取存下的值（tools.ts:111）。`tool` 只会是目录里的工具名、`plugin` 或 `other`，`profile` 只会是 `nbook.` 开头且合协议写法的 key 或 `custom`，没有模型自由文字进入请求体的第二条路。脱敏抛错时按失败处理（issues.ts:226-233）。
+- redact.ts 变异检查（副本在 /tmp/reviews/t11/work-backend/mut/）：分别拿掉邮箱、网址、引号、密钥、核对关卡、截断、登录名、项目名、WSL 写法、绝对路径、资源地址这 11 步，redact.test.ts 每次都有至少 1 条变红（50 到 54 过、1 到 5 失败），每步都有专属用例。`redact` 对 500 个码点的最坏输入（长串斜杠、长串字母、`sk-` 加长串、长引文、`/a ` 重复）：首次调用约 51 毫秒（含正则编译），之后都不超过 7 毫秒，没有看到正则灾难性回溯。
+- 随机延迟、批量 16、会话上限 10、去重、100 条、7 天过期、14 天再问、格式版本升级重置、不发送与自动发送的联动、前提不成立的各原因：逐条对照代码与测试名，都有用例；时钟一律用手动时钟（`testing/world.ts` 注入）。
+- 发送分类表（recorded、duplicate、invalid、deferred、整批 429、503 storage_full、invalid_batch 的 format 与其余、413、solo、连不上、超时）在 issue-sender.ts:61-96 与 settle 的 switch 里都有对应分支，issues-sender.test.ts 348-657 行每格一条用例；`deferred`、429、`storage_full` 不计入指数退避、`nextRetryAt` 落记录重启后仍等，实现与测试一致。`#drain` 的每个结局（sent、idle、failed、stopped）都会推进或重排，没有发现空转路径。
+- 与站点合同字段对齐：`ISSUE_TOOL`、`ISSUE_TEXT`、`ISSUE_PROFILE`、`FORMAT_VERSION`、`ISSUE_RESULT_STATUSES`、`CODE_STATUS` 都从合同包取，应用侧没有另写一份；`messageIssues` 在确认时再校验一遍（messages.ts:255）。200 回应的 `results` 按序对应、对不上按结果不明处理。
+- 草稿与反馈：确认的“先存待发、再删草稿”与启动对账（reconcileDrafts）、`saveDraft` 的版本比较、确认以预览版本为准（Agent 在预览与确认之间改草稿会让版本变化、确认回 stale）、messageId 幂等重发、取消与发送谁先写下谁赢（message-sender.ts:197-223 的撤回刚加的草稿）都成立；确认没有检查 `owner`，但远程方法只给浏览器调用（`callers: ["browser"]`），且 Agent 在预览与确认之间改草稿会让版本变化、确认回 stale，工具 `feedback_draft` 本身只写草稿，所以没有看到“Agent 绕过用户发送”的路径。
+- 通知调度：优先级询问、草稿提醒、邀请的顺序与单槽占用成立（notices.ts:78-85）；`noticeSettled` 的种类与槽不一致时忽略、不清槽（notices.ts:59-62，有测试 notices.test.ts:183）；窗口断开时槽随门面释放（plugin.ts release），等着的通知重判；通知中心挤出不回告是文档已写明的已知限制（web/invite.ts 头注释），不再重复。
+- 设置只在用户层（shared/contracts.ts 的 `layers: ["user"]`），项目层不能把发送设置改成自动发送。`RecordCell` 取代 `FeedbackStore` 的读写后行为与原来一致（缺记录时失败、整理按此刻）。
+- agent 侧改动：`toolCatalog` 经门面与 `table.gate()` 检查，作废后抛，反馈插件已把抛错按 `other` 处理（issues.ts:235-242）；`MAIN_PROFILE_TOOLS` 与临时帮手 `optional` 的改动与 builtin-profiles.md 输出 21 一致。
+
+## 没有做的事
+
+- 没有跑 e2e 与开发服务；没有跑 issues-sender.test.ts、inquiry.test.ts、messages.test.ts、issues.test.ts 的全量（负载 50 到 95）。只跑了 redact.test.ts、tool-kind.test.ts、notices.test.ts（69 条全过）。
+- 发现 3、5、6、7、8 是从代码推断，没有在真实运行时复现；发现 1、3、4 用真实 `redact` 函数复现（纯函数，与运行时无差异）；发现 2 的行为由 issues.test.ts:232 与 manager.ts 的返回值共同证实。

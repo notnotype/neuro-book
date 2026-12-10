@@ -415,3 +415,58 @@ describe("从默认树出发，任何操作之后都合骨架", () => {
         // 一千多步，每步拖动都要按矩形算一遍缝：一个视图一个分节之后面板比以前多，本机空闲时三秒多，别的进程占着 CPU 时过默认的 5 秒。
     }, 30_000);
 });
+
+describe("缺省收起与权重（输出 1、4）", () => {
+    const column: ViewCatalog = new Map([
+        ["t.files", {title: "文件", icon: "i-lucide-files", location: "sidebar", layout: "fill", order: 1, container: "t.project", weight: 3}],
+        ["t.sessions", {title: "会话", icon: "i-lucide-messages-square", location: "sidebar", layout: "fill", order: 2, container: "t.project", weight: 2}],
+        ["t.agent", {title: "设定", icon: "i-lucide-bot", location: "sidebar", layout: "fill", order: 3, container: "t.project", collapsed: true}],
+        ["t.reference", {title: "资料", icon: "i-lucide-book", location: "sidebar", layout: "fill", order: 4, container: "t.project", collapsed: true}],
+    ]);
+    const project: ContainerCatalog = new Map([["t.project", {title: "项目", icon: "i-lucide-folder", location: "sidebar"}]]);
+    const only = (id: string): ViewCatalog => new Map([[id, column.get(id) as NonNullable<ReturnType<ViewCatalog["get"]>>]]);
+
+    const sectionOf = (doc: LayoutDoc, viewId: string): string => viewSection(doc, viewId)?.panel as string;
+
+    /** 呈现出来的各分节高度，按视图 id。 */
+    function presented(doc: LayoutDoc): Map<string, number> {
+        const sections = [...column.keys()].map((viewId) => sectionOf(doc, viewId));
+        const rects = previewPanelRects(doc, sections, layoutProjectionOptions({doc, catalog: column, viewportWidth: 1440}), {width: 1440, height: 864}, 1);
+        return new Map([...column.keys()].map((viewId, index) => {
+            const rect = rects[sections[index] as string];
+            return [viewId, rect === undefined ? 0 : rect.bottom - rect.top];
+        }));
+    }
+
+    function expectSplit(doc: LayoutDoc): void {
+        const heights = presented(doc);
+        const [files, sessions, agent, reference] = [...column.keys()].map((viewId) => heights.get(viewId) as number);
+        expect((files as number) / (sessions as number)).toBeCloseTo(1.5, 1);
+        expect(agent).toBe(reference);
+        expect(agent).toBeLessThan(60);
+        for (const viewId of ["t.agent", "t.reference"]) expect(doc.panels[sectionOf(doc, viewId)]?.collapsed).toBe(true);
+        expect(fitsSkeleton(doc)).toBe(true);
+        expect(validateLayoutDoc(doc).ok).toBe(true);
+    }
+
+    it("没有记录：后两个分节收起，前两个按 3 : 2 分高度", () => {
+        expectSplit(defaultLayoutDoc(column, project));
+    });
+
+    it("记录里只有文件这一个分节：补上三个后比例与默认布局相同", () => {
+        expectSplit(reconcileViews(defaultLayoutDoc(only("t.files"), project), column, project));
+    });
+
+    it("记录里一个都没有：补出来的和默认布局一样分", () => {
+        expectSplit(reconcileViews(defaultLayoutDoc(new Map(), project), column, project));
+    });
+
+    it("收起的分节展开时按权重拿到高度", () => {
+        let doc = reconcileViews(defaultLayoutDoc(only("t.files"), project), column, project);
+        const opened = setPanelCollapsed(doc, sectionOf(doc, "t.agent"), false);
+        expect(opened.ok).toBe(true);
+        doc = opened.ok ? opened.doc : doc;
+        const heights = presented(doc);
+        expect((heights.get("t.files") as number) / (heights.get("t.agent") as number)).toBeCloseTo(3, 1);
+    });
+});

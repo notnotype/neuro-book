@@ -136,15 +136,28 @@ e2e 按“测试与业务并行”交 Sonnet 子代理：切片 5 前写第一�
 
 ## 6. 验收映射
 
-Spec 条目编号在第 4 节改动写完后补到这里。至少要有的场景：
+Spec 条目在左，覆盖它的测试在右。`views`、`sessions`、`explorer` 指 `e2e/files-explorer-views.e2e.ts`、`files-explorer-sessions.e2e.ts`、`files-explorer.e2e.ts`；其余是 `src/plugins/` 下的 bun 与组件测试。
 
-- 布局：无记录、只有 `nbook.explorer` 的老记录、只有旧单分节的模板，三种起点下四个分节的高度与收起（bun 测试走真实 `reconcileViews`）。
-- 按下的按钮：组件测试读计算后的透明度，按下的常显、同组别的仍隐。
-- `page`：两批之间会话被推到游标前、改名、归档、新建时不重项、合并后不漏；`caller.kind === "session"` 的子会话不出现；搜索匹配说明；非法游标；5000 个会话的耗时（真实服务端）。
-- `origin`：浏览器看得到、Agent 的渲染没有；旧版本合同的调用方得到明确的版本错误。
-- 开着的对话：三种卸载与挂载次序；`focusedSession` 与清单同源；agent 停用后贡献撤回、会话视图回到空态。
-- 资源管理器：方向键不跨视图、全选只在本视图、在别的视图点选换掉选择、文件视图的新建不落到会话里、对话框只画一份。
-- 会话视图：第 200 个之后的会话展开后不被修剪；状态机各迁移（注入时钟与可控的贡献）；内容不足一屏时接着取；会话行上新建落进 `home/`。
+| Spec | 覆盖 |
+|---|---|
+| `files-explorer` 验收 31–33（会话下直接列 `home/`、订阅与撤订阅、挂载点失败重试） | `explorer/mounted.test.ts`；`explorer` 的“Agent 的资源”组 |
+| 验收 34、35（右键与拖放的结构保护） | `explorer/mounted.test.ts`；`explorer` 的“结构保护”；`sessions` 的“会话行代表它的 home/” |
+| 验收 36（跟随当前对话） | `explorer/mounted.test.ts`；`explorer` 的“当前对话与跟随”；`sessions` 的“开着的” |
+| 验收 37（刷新恢复展开） | `explorer/session.test.ts` |
+| 验收 38（Bot 根） | `explorer` 的“Bot 根”；`explorer/mounted.test.ts` |
+| 验收 39（老布局追加三个分节） | `views` 的“打开作品”“老布局”；`workbench/web/state/default-tree.test.ts` |
+| 验收 40（四个视图的选择、键盘、命令） | `views`；`explorer/mounted.test.ts` |
+| 验收 41–43（“全部”分批、展开与日志开关、失败与重试） | `sessions`；`explorer/web/sessions/session-list.test.ts`；`explorer/web/components/SessionsFrame.dom.test.ts` |
+| `agent/sessions` 输出 34、35（分页、变化通知、开着的对话） | `agent/session-pages.test.ts`、`agent/backend/session-catalog.test.ts`、`agent/conversation-focus.test.ts` |
+| `workbench/views` 输出 10（按下的按钮常显）、17（标题后的文字） | `sessions` 的“按下的查看全部会话”“缺省只列开着的对话”；`e2e/lab-workbench-surface.e2e.ts` |
+| 标题只差一个按钮时不收进“⋯” | `ui/menus/title-actions.test.ts`；`views` 的“打开作品” |
+| `workbench/views` 输出 26、`ui/workbench-layout` 输出 1、4（缺省收起与权重、第三方插件的两个字段忽略） | `workbench/web/state/default-tree.test.ts`、`workbench/web/views/registry.test.ts`；`views` 的“打开作品”“老布局” |
+| `ui/virtual-tree` 输出 13（离底距离，量到尺寸前不发） | `sessions` 的“超过一批”“一直滚能取到底”“首次加载失败”“下一批加载失败”（要真实布局，组件测试量不到） |
+| `agent/conversation` 输出 72（开着的对话与来源） | `agent/conversation-focus.test.ts`；`sessions` 的“开着的”“会话行右键打开对话” |
+| `workspace/resources` 的 `origin`（浏览器看得到、Agent 读根的文字里没有） | `agent/resources.test.ts`、`stickers/stickers.test.ts`；`explorer/mounted.test.ts` 的参考资料一条。旧版本合同的 `version-changed` 是远程层的通用机制，不另写 |
+| `harness/session` 输出 19（打开时补写的 `profileChanged` 不算活动） | `nb-harness` 的 `kernel/session/session.test.ts` |
+
+缺口：“会话来源撤回后视图回到空态”只覆盖到来源为空时的列表与组件两层（`session-list.test.ts`、`SessionsFrame.dom.test.ts`），贡献点接收方 `explorer/web/conversation-sources.ts` 没有单独的用例。
 
 ## 7. 验证
 

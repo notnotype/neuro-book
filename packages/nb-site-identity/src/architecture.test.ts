@@ -57,7 +57,8 @@ describe("账号库的连接只经 db/connection.ts 用", () => {
  * `deleteSession`、`deleteSessions` 调用，是提醒，拦不住拼出来的 SQL；真正的防线是 `oauth/revoke.test.ts` 的用例（每种结束会话的
  * 操作之后令牌都失效）。
  */
-const SESSION_DELETERS = ["session.ts"];
+// `backup.ts` 清的是每日备份的脱敏副本，不是在线库：在线登录会话与短期凭据不进备份。
+const SESSION_DELETERS = ["session.ts", "backup.ts"];
 
 function sessionDeletes(source: string): number {
     const code = withoutComments(source);
@@ -92,7 +93,8 @@ describe("删会话只经 session.ts 的一组函数", () => {
  * 就管不到它。范围比“写 `revoked`、按 `authorization_code` 删”宽：清理任务删过期行也在那里，这样守卫只认表名，不认 SQL 里的
  * 列名与字面值。与上一条一样只按源码文字找，是提醒；防线是 `oauth/revoke.test.ts` 的用例。
  */
-const OAUTH_ROW_WRITERS = ["oauth/revoke.ts"];
+// `backup.ts` 同上：只删备份副本里的短期凭据行。
+const OAUTH_ROW_WRITERS = ["backup.ts", "oauth/revoke.ts"];
 
 /** 表名的各种引法：双引号（可带反斜杠）、反引号、方括号、单引号、不加引号。 */
 function quotedTable(table: string): string {

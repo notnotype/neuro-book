@@ -426,8 +426,10 @@ slots:
 
 ### experimental type SplitterCollapseState
 引用：SashCollapseState
-type SplitterCollapseState = SashCollapseState & {
-    restoreSize: number;
+type SplitterCollapseState = Omit<SashCollapseState, "collapseThreshold" | "expandThreshold"> & {
+    collapseThreshold?: number;
+    expandThreshold?: number;
+    restoreSize?: number;
 };
 
 ### experimental interface SplitterGestureCancellation

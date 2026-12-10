@@ -37,6 +37,16 @@ interface DropdownMenuItemBase {
  * 下拉菜单项。radio 项必须写 `group`（同层同组标识，组内互斥同样由 checked 受控）：漏写在类型检查时就报，
  * 不等到运行时；运行时的开发诊断留给绕过类型的调用方。其它项的 `group` 不起作用。
  */
-export type DropdownMenuItemData =
-    | (DropdownMenuItemBase & {type?: Exclude<DropdownMenuItemType, "radio">; group?: string})
-    | (DropdownMenuItemBase & {type: "radio"; group: string});
+export type DropdownMenuItemData = DropdownMenuPlainItemData | DropdownMenuRadioItemData;
+
+/** 普通项与 checkbox 项：`group` 不起作用。写成具名接口而不是内联的交叉类型：后者让 vue-tsc 悄悄不出 `DropdownMenu.vue` 的声明，SDK 打包找不到它。 */
+export interface DropdownMenuPlainItemData extends DropdownMenuItemBase {
+    type?: Exclude<DropdownMenuItemType, "radio">;
+    group?: string;
+}
+
+/** radio 项：`group` 必填。 */
+export interface DropdownMenuRadioItemData extends DropdownMenuItemBase {
+    type: "radio";
+    group: string;
+}

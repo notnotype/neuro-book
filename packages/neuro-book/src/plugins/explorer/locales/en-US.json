@@ -71,6 +71,18 @@
                 },
                 "reveal": {
                     "title": "Reveal in Explorer"
+                },
+                "toggle-all-sessions": {
+                    "title": "Show All Sessions"
+                },
+                "new-conversation": {
+                    "title": "New Conversation"
+                },
+                "toggle-session-log": {
+                    "title": "Show Session Logs"
+                },
+                "open-conversation": {
+                    "title": "Open Conversation"
                 }
             },
             "view": {
@@ -83,7 +95,7 @@
     "views": {
         "nbook": {
             "explorer": {
-                "title": "Explorer",
+                "title": "Files",
                 "actions": {
                     "nbook": {
                         "files": {
@@ -104,6 +116,61 @@
                             "refresh-files": {
                                 "title": "Refresh"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "sessions": {
+            "title": "Sessions",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "Collapse All"
+                        },
+                        "toggle-all-sessions": {
+                            "title": "Show All Sessions"
+                        },
+                        "new-conversation": {
+                            "title": "New Conversation"
+                        },
+                        "toggle-session-log": {
+                            "title": "Show Session Logs"
+                        }
+                    }
+                }
+            }
+        },
+        "agent": {
+            "title": "Agent setup",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "Collapse All"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "Refresh"
+                        }
+                    }
+                }
+            }
+        },
+        "reference": {
+            "title": "References",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "Collapse All"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "Refresh"
                         }
                     }
                 }
@@ -175,6 +242,15 @@
         },
         "showManifests": {
             "reason": "Manifest files are hidden"
+        },
+        "hasConversations": {
+            "reason": "Agent is not enabled"
+        },
+        "sessionsAll": {
+            "reason": "The sessions view lists open conversations"
+        },
+        "sessionLog": {
+            "reason": "Session logs are hidden"
         }
     },
     "menu": {
@@ -196,7 +272,8 @@
         "setDisplay": "Edit Display Name and Icon",
         "moveUp": "Move Up",
         "moveDown": "Move Down",
-        "delete": "Delete"
+        "delete": "Delete",
+        "openConversation": "Open Conversation"
     },
     "tree": {
         "label": "Files",
@@ -215,7 +292,8 @@
             "needsPlot": "Needs the plot plugin",
             "cutMark": "Cut",
             "readOnly": "Read-only",
-            "current": "Current conversation"
+            "current": "Current conversation",
+            "open": "Conversation is open"
         },
         "newFileName": "New file name",
         "newFolderName": "New folder name",
@@ -230,7 +308,11 @@
             "openSome": "{{label}} ({{skipped}} more not opened)"
         },
         "dragItems_one": "{{count}} item",
-        "dragItems_other": "{{count}} items"
+        "dragItems_other": "{{count}} items",
+        "untitledSession": "Untitled conversation",
+        "temps": "Temporary files",
+        "justNow": "Just now",
+        "loadingSession": "Loading"
     },
     "view": {
         "openProject": "Open Project",
@@ -353,5 +435,25 @@
         "copyFailed": "Could not copy the path",
         "notVisible": "The explorer is not visible",
         "staleView": "The explorer view was recreated"
+    },
+    "sessions": {
+        "allSuffix": " (All)",
+        "search": "Search sessions",
+        "clearSearch": "Clear search",
+        "newConversation": "New conversation",
+        "viewAll": "Show all",
+        "retry": "Retry",
+        "noneOpen": "No open conversations",
+        "none": "No sessions yet",
+        "noMatch": "No matching sessions",
+        "loading": "Loading sessions",
+        "searching": "Searching sessions",
+        "loadingMore": "Loading",
+        "loadFailed": "Couldn’t load sessions",
+        "searchFailed": "Couldn’t finish the search",
+        "moreFailed": "Couldn’t load more sessions",
+        "progress": "Showing {{loaded}} of {{total}}",
+        "all": "All {{total}} sessions shown",
+        "recovered": "Loaded"
     }
 }

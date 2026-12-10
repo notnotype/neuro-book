@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: feedback.issue-reports
 owners:
   - nbook.feedback
@@ -48,7 +48,7 @@ owners:
 
 1. **记下。** 合格的调用记下一份报告，回“已记下。”；记下的那次存储写入完成之后才交回。发送设置是不发送时记为“不发送”，否则记为“待发送”（前提不成立时也是，按输出 13 过期）。
 2. **会话限额与去重。** 一个会话至多记 10 份；同一会话里脱敏后的简述与已有的一份相同时不另记，照样回“已记下。”。超过 10 份回 `session-limit`。
-3. **工具字段。** `tool` 是工具目录（[`agent.contributions`](../agent/contributions.md) 输出 17）里某个内置插件（id 以 `nbook.` 开头）工具交给模型的名字时照写；写成 `<对象名>.<方法名>`、对象与方法都已登记（[`agent.eval`](../agent/eval.md)）时照写；第三方插件的工具记 `plugin`；都不是记 `other`。
+3. **工具字段。** `tool` 是工具目录（[`agent.contributions`](../agent/contributions.md) 输出 17）里某个内置插件（id 以 `nbook.` 开头）工具交给模型的名字时照写；写成 `<对象名>.<方法名>`、对象与方法都已登记（[`agent.eval`](../agent/eval.md)）且由内置插件登记时照写；第三方插件的工具与对象方法记 `plugin`；都不是记 `other`。
 4. **环境与 Profile。** 每份带应用版本、发行渠道、运行形态、系统、界面语言（取值同 [`telemetry.client`](../telemetry/client.md)），与会话的 Profile key：内置 Profile（id 以 `nbook.` 开头）照写，其余记 `custom`。
 5. **脱敏。** 简述只在记下时脱敏一次，存下的就是将要发送的全文，界面显示的与发出的逐字相同。先按已知的值换，再按形状换：
 
@@ -57,7 +57,7 @@ owners:
    | 1 | 本机的主目录、状态根、系统临时目录、各已登记项目的根目录：原样、正反斜杠互换、`file://` 开头（含百分号编码）、Windows 路径的 WSL 写法 `/mnt/<小写盘符>/…`，不分大小写；根目录后面紧跟分隔符时，连同到下一个空白之前的部分一起换。几个根互相包含时先换最长的；根目录后面既不是分隔符也不是空白、标点或结尾时（例如 `/home/al` 之于 `/home/alice2`）不算匹配。根目录另按解析符号链接之后的真实路径再找一遍；Windows 路径另按 JSON 转义后的反斜杠成对写法再找；名字与路径按 Unicode 的 NFC 与 NFD 两种写法都找 | 依次为 `~`、`<state>`、`<tmp>`、`<project>`；后面有部分时再加 `/<path>` |
    | 2 | 各已登记项目的名称与短名（至少 2 个码点），不分大小写；不在已经换上的占位里找；某个项目的书名读不出时只少认这一项，不影响别的已知值与这份报告 | `<project>` |
    | 3 | 登录名：`/home/<名>`、`/Users/<名>`、`C:\Users\<名>`、`-Users-<名>-`、`~<名>` 里的那一段与反向域名里的那一段（只换名字这一段，余下的路径交给第 6 步） | `<user>` |
-| 3a | 邮箱：`<本地部分>@<域名>` | `<email>` |
+   | 3a | 邮箱：`<本地部分>@<域名>` | `<email>` |
    | 4 | 资源地址：方案是已注册的方案或单数地址，`://` 之后到下一个空白或 `)`、`]`、`"`、`'`、`` ` ``、`”`、`」` 之前 | 方案加 `://<path>` |
    | 5 | 网址：`http`、`https`、`ws`、`wss` 开头的，终点同第 4 步 | `<url>` |
    | 6 | 剩下的绝对路径：在行首、空白、引号或括号之后开始，盘符开头（`X:\`、`X:/`）、`\\` 开头、`/` 开头且至少两段的（含第 3 步换过名字的），到下一个空白之前（路径后紧跟的中文也一起换掉） | `<path>` |
@@ -129,6 +129,19 @@ owners:
 
 Smoke：场景 1 的服务端插件级测试。
 
+## 实现合同
+
+- **公开入口**：内置插件 `nbook.feedback` 的后端插件：工具 `report_issue`、记录 `feedback.issues`、设置项（`null`、`auto`、`never`）、询问通知；浏览器入口的“Agent 遇到的问题”页与设置页的发送设置行、`report_issue` 的一行卡片（`agent.toolCards`）。
+- **owner 与依赖方向**：同 `feedback.messages`；脱敏只在 `redact.ts` 一个出口，调用方不自己拼脱敏后的文字。
+- **关键不变量**：
+  - 报告只在脱敏完成后写入本机与发出；脱敏失败时状态为 `never`、不发空报告（`redact.test.ts`、`issues.test.ts`）。
+  - 脱敏认得的已知值包括真实路径、JSON 转义后的反斜杠、NFC 与 NFD 写法；项目标题读不到只跳过这一项（`redact.test.ts`）。
+  - 上传按每批 16 份、0 到 60 秒随机延迟，结果不明的一律按发出过算、同编号重发（`issues-sender.test.ts`）。
+  - 询问最多一次，再问间隔 14 天；`noticeSettled` 每条通知只回告一次（`inquiry.test.ts`、`notices.test.ts`）。
+
 ## 证据
 
+- 实现入口：[`backend/issues.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/issues.ts)、[`backend/issue-sender.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/issue-sender.ts)、[`backend/redact.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/redact.ts)、[`backend/known-values.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/known-values.ts)、[`backend/inquiry.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/inquiry.ts)、[`backend/notices.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/notices.ts)、[`IssuesTab.vue`](../../../packages/neuro-book/src/plugins/feedback/web/components/IssuesTab.vue)
+- 合同测试：[`issues.test.ts`](../../../packages/neuro-book/src/plugins/feedback/issues.test.ts)、[`issues-sender.test.ts`](../../../packages/neuro-book/src/plugins/feedback/issues-sender.test.ts)、[`redact.test.ts`](../../../packages/neuro-book/src/plugins/feedback/redact.test.ts)、[`inquiry.test.ts`](../../../packages/neuro-book/src/plugins/feedback/inquiry.test.ts)、[`notices.test.ts`](../../../packages/neuro-book/src/plugins/feedback/notices.test.ts)、[`issues.test.ts（web）`](../../../packages/neuro-book/src/plugins/feedback/web/issues.test.ts)、[`IssuesTab.dom.test.ts`](../../../packages/neuro-book/src/plugins/feedback/web/components/IssuesTab.dom.test.ts)、[`feedback-issues.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-issues.test.ts)
+- Smoke：[`feedback-issues.e2e.ts`](../../../packages/neuro-book/e2e/feedback-issues.e2e.ts)（真实应用与真实反馈模块：报告、询问、上传、过期）
 - 批准依据：[主动反馈](../../proposals/active-feedback.md)（2026-12-09 接受）4.1 至 4.3；[ADR 0070](../../adr/0070-agent-issue-reports-tier.md)；开发者 2026-12-09 同意的能力地图与三条假设（[w00053 t11](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t11-agent-feedback-devices/README.md)）

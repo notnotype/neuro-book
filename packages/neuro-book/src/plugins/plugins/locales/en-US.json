@@ -474,8 +474,8 @@
             "description": "The file tree of your book in the sidebar."
         },
         "nbook-feedback": {
-            "name": "Surveys",
-            "description": "Surveys published by the official site: fetching the list, inviting you to take part, and storing and sending your answers."
+            "name": "Feedback",
+            "description": "Surveys published by the official site and the feedback you write to the developers: fetching the survey list, inviting you to take part, storing and sending your answers and feedback, and reviewing the feedback drafts the Agent writes for you."
         },
         "nbook-files": {
             "name": "Files",

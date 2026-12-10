@@ -17,12 +17,20 @@
 import {
     ADMIN_MAX_BODY_BYTES,
     ANCHOR_PATTERN,
+    APP_VERSION_MAX_LENGTH,
     FEEDBACK_ADMIN_PATHS,
+    ISSUE_TOOL,
     MAX_RESPONSES,
+    MESSAGE_CATEGORIES,
+    MESSAGE_CONTACT,
+    RESPONSE_ID,
     SURVEY_ID,
+    codePointLength,
     draftContent,
     surveyIssues,
     type AdminFailureCode,
+    type AdminMessageItem,
+    type AdminReportItem,
     type AdminResponseItem,
     type AdminSurveyItem,
     type SurveyContent,
@@ -32,6 +40,7 @@ import {
 import {Hono, type Context, type MiddlewareHandler} from "hono";
 import type {ContentfulStatusCode} from "hono/utils/http-status";
 
+import {serverDayNumber, type InboxStore, type MessageFilter, type ReportFilter} from "./inbox";
 import type {FeedbackLog} from "./log";
 import {contentOf, effectiveState, endedAt, formatServerDay, isDbUnavailable, isoTimestamp, serverDayAt, DAY_MS, type FeedbackStore, type Rejection, type SurveyRow} from "./store";
 
@@ -53,10 +62,13 @@ const SURVEY_ID_RE = new RegExp(SURVEY_ID.pattern, "u");
 const ANCHOR_RE = new RegExp(ANCHOR_PATTERN, "u");
 const PAGE_RE = /^[1-9][0-9]{0,15}$/u;
 const PAGE_SIZE_RE = /^(?:[1-9][0-9]?|100)$/u;
+const REPORT_ID_RE = new RegExp(RESPONSE_ID.pattern, "u");
 const DEFAULT_PAGE_SIZE = 20;
 
 export interface AdminOptions {
     readonly store: FeedbackStore;
+    /** 报告与反馈的存储（接口表 `reports`、`messages`、`usage`）。 */
+    readonly inbox: InboxStore;
     readonly clock: {now(): number};
     readonly log: FeedbackLog;
     /** 站点地址的 origin（`NB_SITE_URL`），来源头与它比。 */
@@ -100,7 +112,7 @@ function rejection(result: Rejection): AdminFailure {
 }
 
 export function createAdminApp(options: AdminOptions): Hono {
-    const {store, clock} = options;
+    const {store, inbox, clock} = options;
 
     const requireAdmin = async (request: Request): Promise<void> => {
         const identity = await identityOf(await options.whoami(request));
@@ -140,21 +152,76 @@ export function createAdminApp(options: AdminOptions): Hono {
     };
 
     /** 分页参数（同 site.admin 的写法）：多余的键、写法不对的值都报出来。`anchor` 的前缀与取值由调用方判。 */
-    const pageQuery = (c: Context): {readonly page: number; readonly pageSize: number; readonly anchor: string | undefined} => {
+    const pageQuery = (c: Context, extraKeys: readonly string[] = []): {readonly page: number; readonly pageSize: number; readonly anchor: string | undefined; readonly extra: Readonly<Record<string, string>>} => {
         // 直接读 URL 上的参数，不经 `c.req.query()`：它只给每个键的第一个值，名叫 `__proto__` 的键也看不见。
         // 同一个键给了几次、多出不认识的键，都算这个键不合规则（同账号模块的列表）。
         const params = new URL(c.req.url).searchParams;
         const query: Record<string, string | undefined> = {page: undefined, pageSize: undefined, anchor: undefined};
+        const extra: Record<string, string> = {};
         const fields: string[] = [];
         for (const key of new Set(params.keys())) {
-            if (!["page", "pageSize", "anchor"].includes(key) || params.getAll(key).length > 1) fields.push(key);
+            if (!["page", "pageSize", "anchor", ...extraKeys].includes(key) || params.getAll(key).length > 1) fields.push(key);
+            else if (extraKeys.includes(key)) extra[key] = params.get(key) ?? "";
             else query[key] = params.get(key) ?? undefined;
         }
         if (query.page !== undefined && !PAGE_RE.test(query.page)) fields.push("page");
         if (query.pageSize !== undefined && !PAGE_SIZE_RE.test(query.pageSize)) fields.push("pageSize");
         if (query.anchor !== undefined && !ANCHOR_RE.test(query.anchor)) fields.push("anchor");
         if (fields.length > 0) throw new AdminFailure("validation_failed", fields);
-        return {page: Number(query.page ?? "1"), pageSize: Number(query.pageSize ?? String(DEFAULT_PAGE_SIZE)), anchor: query.anchor};
+        return {page: Number(query.page ?? "1"), pageSize: Number(query.pageSize ?? String(DEFAULT_PAGE_SIZE)), anchor: query.anchor, extra};
+    };
+
+    /** 没有分页的查询串（`reports/summary`）：同样不许多出不认识的键、同一个键给几次。 */
+    const plainQuery = (c: Context, keys: readonly string[]): Readonly<Record<string, string>> => {
+        const params = new URL(c.req.url).searchParams;
+        const out: Record<string, string> = {};
+        const fields: string[] = [];
+        for (const key of new Set(params.keys())) {
+            if (!keys.includes(key) || params.getAll(key).length > 1) fields.push(key);
+            else out[key] = params.get(key) ?? "";
+        }
+        if (fields.length > 0) throw new AdminFailure("validation_failed", fields);
+        return out;
+    };
+
+    const textLength = (value: string, min: number, max: number): boolean => {
+        const length = codePointLength(value);
+        return length >= min && length <= max;
+    };
+
+    /** 报告的筛选四项；取值不合的字段名都报出来。 */
+    const reportFilter = (values: Readonly<Record<string, unknown>>): ReportFilter => {
+        const fields: string[] = [];
+        const filter: {tool?: string; appVersion?: string; fromDay?: number; toDay?: number} = {};
+        if (values.tool !== undefined) {
+            if (typeof values.tool === "string" && textLength(values.tool, ISSUE_TOOL.minLength, ISSUE_TOOL.maxLength)) filter.tool = values.tool;
+            else fields.push("tool");
+        }
+        if (values.appVersion !== undefined) {
+            if (typeof values.appVersion === "string" && textLength(values.appVersion, 1, APP_VERSION_MAX_LENGTH)) filter.appVersion = values.appVersion;
+            else fields.push("appVersion");
+        }
+        for (const [key, target] of [["from", "fromDay"], ["to", "toDay"]] as const) {
+            const value = values[key];
+            if (value === undefined) continue;
+            const day = typeof value === "string" ? serverDayNumber(value) : null;
+            if (day === null) fields.push(key);
+            else filter[target] = day;
+        }
+        if (fields.length > 0) throw new AdminFailure("validation_failed", fields);
+        return filter;
+    };
+
+    const reportId = (c: Context): string => {
+        const id = c.req.param("reportId") ?? "";
+        if (!REPORT_ID_RE.test(id)) throw new AdminFailure("not_found");
+        return id;
+    };
+
+    const messageId = (c: Context): string => {
+        const id = c.req.param("messageId") ?? "";
+        if (!REPORT_ID_RE.test(id)) throw new AdminFailure("not_found");
+        return id;
     };
 
     /** `anchor` 的数字部分；前缀不对、或比此刻的基准还新时为 `validation_failed`（site.admin 输出 10）。 */
@@ -342,6 +409,89 @@ export function createAdminApp(options: AdminOptions): Hono {
         if (result.kind !== "removed") throw rejection(result);
         return c.json({});
     });
+
+    // ---- Agent 的报告与用户的反馈（接口表 `reports`、`messages`、`usage`） ----
+
+    app.get(FEEDBACK_ADMIN_PATHS.reports, (c) => {
+        const query = pageQuery(c, ["tool", "appVersion", "from", "to"]);
+        const filter = reportFilter(query.extra);
+        const anchor = anchorValue(query.anchor, "d", serverDayAt(clock.now()));
+        const {rows, total} = inbox.reportsPage(filter, anchor, query.page, query.pageSize);
+        const items: AdminReportItem[] = rows.map((row) => ({
+            reportId: row.report_id,
+            day: formatServerDay(row.day),
+            tool: row.tool,
+            issue: row.issue,
+            profile: row.profile,
+            environment: JSON.parse(row.environment_json) as AdminReportItem["environment"],
+        }));
+        return c.json({items, total, page: query.page, pageSize: query.pageSize, anchor: `d${anchor}`});
+    });
+
+    app.get(FEEDBACK_ADMIN_PATHS.reportsSummary, (c) => c.json({tools: inbox.reportSummary(reportFilter(plainQuery(c, ["tool", "appVersion", "from", "to"])))}));
+
+    app.post(FEEDBACK_ADMIN_PATHS.reportsDelete, async (c) => {
+        const body = await readBody(c, false);
+        const unknown = Object.keys(body).filter((key) => !["tool", "appVersion", "from", "to"].includes(key));
+        if (unknown.length > 0) throw new AdminFailure("validation_failed", unknown);
+        // 没有筛选项不删（输出 22）：误点不能清空整张表。
+        if (Object.keys(body).length === 0) throw new AdminFailure("validation_failed");
+        const filter = reportFilter(body);
+        await recheck(c);
+        return c.json({deleted: await inbox.removeReports(filter)});
+    });
+
+    app.delete(FEEDBACK_ADMIN_PATHS.report, async (c) => {
+        const id = reportId(c);
+        await recheck(c);
+        if (!inbox.removeReport(id)) throw new AdminFailure("not_found");
+        return c.json({});
+    });
+
+    app.get(FEEDBACK_ADMIN_PATHS.messages, (c) => {
+        const query = pageQuery(c, ["category", "from", "to", "contact", "unread"]);
+        const fields: string[] = [];
+        const {category, contact, unread} = query.extra;
+        if (category !== undefined && !(MESSAGE_CATEGORIES as readonly string[]).includes(category)) fields.push("category");
+        if (contact !== undefined && !textLength(contact, 1, MESSAGE_CONTACT.maxLength)) fields.push("contact");
+        if (unread !== undefined && unread !== "true") fields.push("unread");
+        const days = reportFilter({from: query.extra.from, to: query.extra.to});
+        if (fields.length > 0) throw new AdminFailure("validation_failed", fields);
+        const filter: MessageFilter = {category, contact, unread: unread === "true" ? true : undefined, fromDay: days.fromDay, toDay: days.toDay};
+        const anchor = anchorValue(query.anchor, "d", serverDayAt(clock.now()));
+        const {rows, total} = inbox.messagesPage(filter, anchor, query.page, query.pageSize);
+        const items: AdminMessageItem[] = rows.map((row) => ({
+            messageId: row.message_id,
+            day: formatServerDay(row.day),
+            category: row.category as AdminMessageItem["category"],
+            title: row.title,
+            body: row.body,
+            contact: row.contact,
+            environment: row.environment_json === null ? null : (JSON.parse(row.environment_json) as AdminMessageItem["environment"]),
+            read: row.read === 1,
+        }));
+        return c.json({items, total, page: query.page, pageSize: query.pageSize, anchor: `d${anchor}`});
+    });
+
+    app.patch(FEEDBACK_ADMIN_PATHS.message, async (c) => {
+        const id = messageId(c);
+        const body = await readBody(c, false);
+        const extra = Object.keys(body).filter((key) => key !== "read");
+        if (extra.length > 0) throw new AdminFailure("validation_failed", extra);
+        if (typeof body.read !== "boolean") throw new AdminFailure("validation_failed", ["read"]);
+        await recheck(c);
+        if (!inbox.setMessageRead(id, body.read)) throw new AdminFailure("not_found");
+        return c.json({});
+    });
+
+    app.delete(FEEDBACK_ADMIN_PATHS.message, async (c) => {
+        const id = messageId(c);
+        await recheck(c);
+        if (!inbox.removeMessage(id)) throw new AdminFailure("not_found");
+        return c.json({});
+    });
+
+    app.get(FEEDBACK_ADMIN_PATHS.usage, (c) => c.json(inbox.usage()));
 
     app.onError((error, c) => {
         if (error instanceof AdminFailure) {

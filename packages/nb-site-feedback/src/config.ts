@@ -16,6 +16,22 @@ export interface FeedbackConfig {
     readonly submitLimit: number;
     /** 新建问卷时的答卷上限。 */
     readonly defaultMaxResponses: number;
+    /** 每个来源每小时记入的新报告份数（重发、不合格与额度用完的不算）。 */
+    readonly issueLimit: number;
+    /** 每个来源每 10 分钟交报告的请求数，含重发。 */
+    readonly issuePostLimit: number;
+    /** 每个来源每小时记入的新反馈份数。 */
+    readonly messageLimit: number;
+    /** 每个来源每 10 分钟交反馈的请求数，含重发。 */
+    readonly messagePostLimit: number;
+    /** 报告表与反馈表的份数与字节数上限，先到哪个算哪个。 */
+    readonly issueTable: TableLimits;
+    readonly messageTable: TableLimits;
+}
+
+export interface TableLimits {
+    readonly maxRows: number;
+    readonly maxBytes: number;
 }
 
 export interface FeedbackConfigProblem {
@@ -37,6 +53,17 @@ const SURVEYS_LIMIT: IntegerVariable = {name: "NB_SITE_FEEDBACK_RATE_LIMIT", min
 const POST_LIMIT: IntegerVariable = {name: "NB_SITE_FEEDBACK_POST_LIMIT", min: 1, max: 1_000_000, fallback: 30};
 const SUBMIT_LIMIT: IntegerVariable = {name: "NB_SITE_FEEDBACK_SUBMIT_LIMIT", min: 1, max: 1_000_000, fallback: 10};
 const MAX_RESPONSES_VARIABLE: IntegerVariable = {name: "NB_SITE_FEEDBACK_MAX_RESPONSES", min: MAX_RESPONSES.min, max: MAX_RESPONSES.max, fallback: 5000};
+
+const ISSUE_LIMIT: IntegerVariable = {name: "NB_SITE_FEEDBACK_ISSUE_LIMIT", min: 1, max: 1_000_000, fallback: 60};
+const ISSUE_POST_LIMIT: IntegerVariable = {name: "NB_SITE_FEEDBACK_ISSUE_POST_LIMIT", min: 1, max: 1_000_000, fallback: 30};
+const MESSAGE_LIMIT: IntegerVariable = {name: "NB_SITE_FEEDBACK_MESSAGE_LIMIT", min: 1, max: 1_000_000, fallback: 5};
+const MESSAGE_POST_LIMIT: IntegerVariable = {name: "NB_SITE_FEEDBACK_MESSAGE_POST_LIMIT", min: 1, max: 1_000_000, fallback: 30};
+const ISSUE_MAX_ROWS: IntegerVariable = {name: "NB_SITE_FEEDBACK_ISSUE_MAX_ROWS", min: 1, max: 10_000_000, fallback: 100_000};
+const ISSUE_MAX_MIB: IntegerVariable = {name: "NB_SITE_FEEDBACK_ISSUE_MAX_MIB", min: 1, max: 100_000, fallback: 200};
+const MESSAGE_MAX_ROWS: IntegerVariable = {name: "NB_SITE_FEEDBACK_MESSAGE_MAX_ROWS", min: 1, max: 10_000_000, fallback: 20_000};
+const MESSAGE_MAX_MIB: IntegerVariable = {name: "NB_SITE_FEEDBACK_MESSAGE_MAX_MIB", min: 1, max: 100_000, fallback: 100};
+
+const MIB = 1_048_576;
 
 export function parseFeedbackConfig(env: Readonly<Record<string, string | undefined>>): FeedbackConfigResult {
     const problems: FeedbackConfigProblem[] = [];
@@ -60,6 +87,19 @@ export function parseFeedbackConfig(env: Readonly<Record<string, string | undefi
         postLimit: read(POST_LIMIT),
         submitLimit: read(SUBMIT_LIMIT),
         defaultMaxResponses: read(MAX_RESPONSES_VARIABLE),
+        issueLimit: read(ISSUE_LIMIT),
+        issuePostLimit: read(ISSUE_POST_LIMIT),
+        messageLimit: read(MESSAGE_LIMIT),
+        messagePostLimit: read(MESSAGE_POST_LIMIT),
+        issueTable: {maxRows: read(ISSUE_MAX_ROWS), maxBytes: read(ISSUE_MAX_MIB) * MIB},
+        messageTable: {maxRows: read(MESSAGE_MAX_ROWS), maxBytes: read(MESSAGE_MAX_MIB) * MIB},
     };
     return problems.length > 0 ? {ok: false, problems} : {ok: true, config};
 }
+
+/** 全部取缺省值的配置：测试里用 `{...DEFAULT_FEEDBACK_CONFIG, 要改的项}` 造配置，新增配置项时不用逐个测试补字段。 */
+export const DEFAULT_FEEDBACK_CONFIG: FeedbackConfig = (() => {
+    const result = parseFeedbackConfig({});
+    if (!result.ok) throw new Error("feedback config defaults must be valid");
+    return result.config;
+})();

@@ -8,7 +8,7 @@
  * 表格那一格是定位的容器，`DataTable` 放在绝对定位、四边贴住它的一层里：这样它的 `height: 100%` 一定有确定的高度可占，
  * 不靠浏览器把弹性项长出来的高度当不当作“确定”。
  *
- * 窗口矮到表格那一格不到 `DataTable` 的最小高度（出错的内容要整块放得下，见它的 `.md`）时，那一格按最小高度画，内容区自己滚。
+ * `band` 槽夹在页名与表格之间、按内容的高度排，表格那一格拿剩下的。窗口矮到表格那一格不到 `DataTable` 的最小高度（出错的内容要整块放得下，见它的 `.md`）时，那一格按最小高度画，内容区自己滚。
  */
 
 import AdminPageHead from "./AdminPageHead.vue";
@@ -21,6 +21,8 @@ defineProps<{title: string; page: string}>();
         <AdminPageHead :title="title">
             <slot name="head" />
         </AdminPageHead>
+        <!-- 页名与表格之间的一条带（报告页的汇总与用量）；别的列表页不传，这一格不占位。 -->
+        <slot name="band" />
         <div class="admin-list__table">
             <div class="admin-list__fill">
                 <slot />

@@ -27,9 +27,22 @@ describe("harness 适配器：日志", () => {
         const [user, first, second] = transcript.messages();
         expect(user).toMatchObject({kind: "user", blocks: [{kind: "text", text: "第三章里谁知道钟声的秘密？"}], intent: "normal"});
         expect(first).toMatchObject({kind: "assistant", status: "done", text: "我查一下。", thinking: "先查。", usage: {input: 10, cost: null}});
-        expect(first?.kind === "assistant" && first.toolCalls).toEqual([{id: "c1", name: "lookup", status: "success", args: {query: "雨夜"}, result: {text: "林默在第三章听到了钟声。", truncated: false}}]);
+        expect(first?.kind === "assistant" && first.toolCalls).toEqual([{id: "c1", name: "lookup", toolId: "lookup", status: "success", args: {query: "雨夜"}, result: {text: "林默在第三章听到了钟声。", truncated: false}}]);
         expect(second).toMatchObject({kind: "assistant", text: "林默知道。", usage: {cost: 0}});
         expect(transcript.problems()).toEqual([]);
+    });
+
+    it("日志里的工具名是交给服务商的名字：会话快照里有声明时 toolId 是声明的 id，显式的 providerName 也认；没有快照时退回名字", () => {
+        const transcript = createHarnessTranscript();
+        transcript.applyLogEntry(entry("session_snapshot", {profile: {key: "qa", version: "1"}, initial: {}, tools: [{id: "nbook.story.search"}, {id: "nbook.lookup", providerName: "lookup_tool"}]}));
+        transcript.applyLogEntry(assistantEntry([{type: "toolCall", id: "c1", name: "nbook__story__search", arguments: {}}, {type: "toolCall", id: "c2", name: "lookup_tool", arguments: {}}]));
+        const [message] = transcript.messages();
+        expect(message?.kind === "assistant" && message.toolCalls.map((item) => item.toolId)).toEqual(["nbook.story.search", "nbook.lookup"]);
+
+        const bare = createHarnessTranscript();
+        bare.applyLogEntry(assistantEntry([{type: "toolCall", id: "c1", name: "nbook__story__search", arguments: {}}]));
+        const [first] = bare.messages();
+        expect(first?.kind === "assistant" && first.toolCalls[0]?.toolId).toBe("nbook__story__search");
     });
 
     it("运行出错：末尾一条按错误类型写成的说明（本包目录的引用，视图按当前语言翻译），不带 provider 的原文；可重试的类型标为可重试", () => {

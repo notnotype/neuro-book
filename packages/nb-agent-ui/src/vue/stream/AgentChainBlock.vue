@@ -40,7 +40,7 @@ const {t, text} = useAgentText();
 const openSet = useOpenSet();
 
 function rendererOf(step: ToolStep): ToolRendererEntry {
-    return props.registry.resolveTool(step.call.name);
+    return props.registry.resolveTool(step.call.name, step.call.toolId);
 }
 
 /** 运行中的思维链摘要行换成正在执行的那一步，让人知道没有卡住。 */
@@ -77,7 +77,7 @@ function cardSubtitle(step: ToolStep): string {
         parts.push(...describeChildren(children.length, childFiles(step.call, props.registry), running).map(text));
         const active = running ? children.findLast((child) => toolCallPhase(child.status) === "running") : undefined;
         if (active !== undefined) {
-            const renderer = props.registry.resolveTool(active.name);
+            const renderer = props.registry.resolveTool(active.name, active.toolId);
             parts.push(`${text(renderer.label)} ${renderer.summary(active)}`.trim());
         }
     }

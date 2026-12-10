@@ -326,7 +326,7 @@ describe("stickers://", () => {
     test("输出 13：根列出表情包；表情包的文件能读能列、不能写；整个文件夹换掉后读到新的", async () => {
         const {world, user, files} = await scene(async (user) => lyra(join(user, "lyra")));
         const listed = await files.list("stickers://");
-        expect(listed.ok && "kind" in listed.value && listed.value.entries.filter((entry) => entry.name.startsWith("user.")).map((entry) => [entry.name, entry.title, entry.meta?.stickers])).toEqual([["user.lyra", "星璃", "4"]]);
+        expect(listed.ok && "kind" in listed.value && listed.value.entries.filter((entry) => entry.name.startsWith("user.")).map((entry) => [entry.name, entry.title, entry.meta?.stickers, entry.origin])).toEqual([["user.lyra", "星璃", "4", "user"]]);
         const manifest = await files.read("stickers://user.lyra/stickers.json");
         expect(manifest.ok && new TextDecoder().decode(manifest.value.bytes)).toContain("被夸的时候");
         // 方案没有写能力，文件服务这一层就拒绝；Agent 的资源层对它分类为不可写（agent/resources.md），工具得 permission-denied。

@@ -10,3 +10,6 @@ export {useLabSubject, type LabFixtureProps, type LabSceneInput} from "./lab-sub
 export {LAB_EVENT_SINK, useLabDataSink, useLabEventSink} from "./lab-event-sink";
 export {LAB_LOCALE} from "./lab-locale";
 export {default as LabFixtureControls} from "./LabFixtureControls.vue";
+// Agent 对话场景的样本与宿主：插件里画对话中某一行或某张卡的场景（例如反馈插件的 report_issue 一行）要用同一份样本与渲染器。
+export {conversationContext} from "./fixtures/nb-agent-ui/data";
+export {labAgentRenderers, labAgentServices, provideLabMarkdown} from "./fixtures/nb-agent-ui/host";

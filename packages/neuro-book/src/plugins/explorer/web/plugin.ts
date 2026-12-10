@@ -1,6 +1,6 @@
 /**
- * `nbook.explorer` 浏览器入口（docs/specs/workbench/files-explorer.md 的“新应用的插件、命令与界面”）：贡献侧栏视图
- * `nbook.explorer`、资源管理器的命令与公开状态。会话在激活时建立，视图第一次挂上时才打开偏好记录、列出文件，所以
+ * `nbook.explorer` 浏览器入口（docs/specs/workbench/files-explorer.md 的“新应用的插件、命令与界面”）：贡献侧栏的四个视图、
+ * 资源管理器的命令与公开状态，接收右键菜单项与会话来源。会话在激活时建立，视图第一次挂上时才打开偏好记录、列出文件，所以
  * 直接打开 Lab 的窗口不读产品偏好、不列目录。
  */
 
@@ -21,35 +21,62 @@ import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {PROJECT_VIEW_CONTAINER, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ViewImplementation} from "nbook/plugins/workbench/web/contracts";
+import {clockKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
-import {EXPLORER_CONTEXT_POINT, validateExplorerContextItem} from "../shared/contracts";
+import {conversationSourcePoint, EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_SOURCE_POINT, validateExplorerContextItem} from "../shared/contracts";
+import {createConversationSources} from "./conversation-sources";
 import {EXPLORER_SECTION, EXPLORER_SECTION_DECLARATION, followConversationSetting, hideMarkdownExtensionSetting, indentGuidesSetting} from "../shared/settings";
 import type {ExplorerContextItemDeclaration} from "../shared/contracts";
-import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, explorerCommands, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, REFRESH_FILES_COMMAND, TOGGLE_MANIFESTS_COMMAND} from "./commands";
+import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, NEW_CONVERSATION_COMMAND, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, REFRESH_FILES_COMMAND, TOGGLE_ALL_SESSIONS_COMMAND, TOGGLE_MANIFESTS_COMMAND, TOGGLE_SESSION_LOG_COMMAND, explorerCommands} from "./commands";
 import {explorerStoreFor} from "./preferences";
 import {createExplorerSession} from "./session";
 import {explorerState, explorerStateValues} from "./state";
+import {explorerText} from "../shared/text";
 import {createExplorerViewHost} from "./view-host";
+import {EXPLORER_VIEW_IDS, EXPLORER_VIEW_KINDS} from "./tree/views";
+import type {ExplorerViewKind} from "./tree/views";
 
-export const EXPLORER_VIEW_ID = "nbook.explorer";
+export const EXPLORER_VIEW_ID = EXPLORER_VIEW_IDS.files;
 
-/** 视图标题上的五个动作（docs/specs/workbench/files-explorer.md 的“新应用的插件、命令与界面”）：外壳画按钮、执行命令。 */
-const VIEW: WrittenViewDeclaration = {
-    icon: "i-lucide-files",
-    location: "sidebar",
-    order: 0,
-    layout: "fill",
-    container: PROJECT_VIEW_CONTAINER,
-    actions: [
-        {command: NEW_FILE_COMMAND, icon: "i-lucide-file-plus"},
-        {command: NEW_FOLDER_COMMAND, icon: "i-lucide-folder-plus"},
-        {command: REFRESH_FILES_COMMAND, icon: "i-lucide-refresh-cw", args: "instance"},
-        {command: COLLAPSE_ALL_COMMAND, icon: "i-lucide-copy-minus"},
-        {command: TOGGLE_MANIFESTS_COMMAND, icon: "i-lucide-file-code", toggled: "nbook.explorer/showManifests"},
-    ],
+const REFRESH = {command: REFRESH_FILES_COMMAND, icon: "i-lucide-refresh-cw", args: "instance"} as const;
+const COLLAPSE = {command: COLLAPSE_ALL_COMMAND, icon: "i-lucide-copy-minus", args: "instance"} as const;
+const SHARED = {location: "sidebar", layout: "fill", container: PROJECT_VIEW_CONTAINER} as const;
+
+/**
+ * 同一个侧栏容器里的四个视图与它们的标题动作（docs/specs/workbench/files-explorer.md 的“四个视图”）：外壳画按钮、执行命令。
+ * 文件与会话按 3 : 2 分高度，另两个缺省收起。
+ */
+const VIEWS: Readonly<Record<ExplorerViewKind, WrittenViewDeclaration>> = {
+    files: {
+        ...SHARED,
+        icon: "i-lucide-files",
+        order: 0,
+        weight: 3,
+        actions: [
+            {command: NEW_FILE_COMMAND, icon: "i-lucide-file-plus", args: "instance"},
+            {command: NEW_FOLDER_COMMAND, icon: "i-lucide-folder-plus", args: "instance"},
+            REFRESH,
+            COLLAPSE,
+            {command: TOGGLE_MANIFESTS_COMMAND, icon: "i-lucide-file-code", toggled: "nbook.explorer/showManifests"},
+        ],
+    },
+    sessions: {
+        ...SHARED,
+        icon: "i-lucide-messages-square",
+        order: 1,
+        weight: 2,
+        actions: [
+            {command: TOGGLE_ALL_SESSIONS_COMMAND, icon: "i-lucide-history", toggled: "nbook.explorer/sessionsAll"},
+            {command: NEW_CONVERSATION_COMMAND, icon: "i-lucide-message-square-plus"},
+            COLLAPSE,
+            {command: TOGGLE_SESSION_LOG_COMMAND, icon: "i-lucide-file-code", toggled: "nbook.explorer/sessionLog"},
+        ],
+    },
+    agent: {...SHARED, icon: "i-lucide-bot", order: 2, collapsed: true, actions: [REFRESH, COLLAPSE]},
+    reference: {...SHARED, icon: "i-lucide-library", order: 3, collapsed: true, actions: [REFRESH, COLLAPSE]},
 };
 
 /**
@@ -87,16 +114,16 @@ function systemClipboard(): {writeText(text: string): Promise<void>} | undefined
 export const explorerBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
     // 右键菜单的贡献点：菜单项只有声明，同工作台的菜单位置交空实现（docs/specs/workbench/menus.md）。
-    contributionPoints: [{id: EXPLORER_CONTEXT_POINT, implementation: "required", complete: completeMenuItemDeclaration, validate: validateExplorerContextItem, idPrefix: "plugin"}],
+    contributionPoints: [{id: EXPLORER_CONTEXT_POINT, implementation: "required", complete: completeMenuItemDeclaration, validate: validateExplorerContextItem, idPrefix: "plugin"}, conversationSourcePoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
         // 编辑器的文档协调是可选的：编辑器没有加载时复制、移动、删除直接放行。
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: storageKey}, {key: windowProjectKey}, {key: settingsKey}, {key: publicStateKey}, {key: documentCoordinatorKey, required: false}, {key: windowTextKey, required: false}],
-        receives: [EXPLORER_CONTEXT_POINT],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: storageKey}, {key: windowProjectKey}, {key: settingsKey}, {key: publicStateKey}, {key: clockKey}, {key: documentCoordinatorKey, required: false}, {key: windowTextKey, required: false}],
+        receives: [EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_SOURCE_POINT],
         contributions: [
-            {capability: WORKBENCH_VIEWS_POINT, id: EXPLORER_VIEW_ID, declaration: VIEW},
+            ...EXPLORER_VIEW_KINDS.map((kind) => ({capability: WORKBENCH_VIEWS_POINT, id: EXPLORER_VIEW_IDS[kind], declaration: VIEWS[kind]})),
             ...Object.entries(EXPLORER_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...explorerState.contributions,
         ],
@@ -117,7 +144,9 @@ export const explorerBrowserPlugin: PluginDefinition = {
                 const read = state.read(`nbook.agent/${name}`);
                 return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
             };
+            const conversations = createConversationSources();
             const session = createExplorerSession({
+                conversations: {source: () => conversations.current.value, clock: context.services.require(clockKey)},
                 files: context.services.require(filesKey),
                 ...(documents.status === "resolved" ? {documents: documents.instance} : {}),
                 ...(systemClipboard() === undefined ? {} : {clipboard: systemClipboard()}),
@@ -142,9 +171,13 @@ export const explorerBrowserPlugin: PluginDefinition = {
                 viewModule = null;
             });
             const contextMenu = new MenuItemRegistry(context.declarations.list<ExplorerContextItemDeclaration>(EXPLORER_CONTEXT_POINT), context.signal);
-            const view: ViewImplementation = {
+            const views = Object.fromEntries(EXPLORER_VIEW_KINDS.map((kind): [string, ViewImplementation] => [EXPLORER_VIEW_IDS[kind], {
+                // “全部”时分节标题写“会话（全部）”，收着时也看得出。
+                ...(kind === "sessions" ? {titleSuffix: () => (session.controller.value?.sessions?.scope() === "all" ? explorerText("sessions.allSuffix") : null)} : {}),
                 load: async () => createExplorerViewHost((await (viewModule ?? importView())).default, {
                     session,
+                    view: kind,
+                    label: () => text.t(explorerText(kind === "files" ? "views.nbook.explorer.title" : `views.${kind}.title`)),
                     commands,
                     state: context.services.require(publicStateKey),
                     contextMenu,
@@ -153,13 +186,13 @@ export const explorerBrowserPlugin: PluginDefinition = {
                     display: computed(() => ({indentGuides: settings.get(indentGuidesSetting), hideMarkdownExtension: settings.get(hideMarkdownExtensionSetting)})),
                     report: (id, reason) => diagnostics.record({level: "warn", event: "explorer.command", message: `${id} 执行失败：${reason}`, source: {plugin: descriptor.id}}),
                 }),
-            };
+            }]));
             const published = bindingsOf(explorerState, explorerStateValues(session.controller));
             return {
-                receivers: {[EXPLORER_CONTEXT_POINT]: contextMenu.receiver()},
+                receivers: {[EXPLORER_CONTEXT_POINT]: contextMenu.receiver(), [EXPLORER_CONVERSATION_SOURCE_POINT]: conversations.receiver()},
                 contributions: {
-                    [WORKBENCH_VIEWS_POINT]: {[EXPLORER_VIEW_ID]: view},
-                    [COMMANDS_POINT]: explorerCommands(session, text),
+                    [WORKBENCH_VIEWS_POINT]: views,
+                    [COMMANDS_POINT]: explorerCommands(session, text, commands),
                     [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),
                 },
             };

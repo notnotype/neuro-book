@@ -1,6 +1,7 @@
 /**
- * 问卷的管理接口（docs/specs/site/feedback.md 输入与前置条件的接口表；w00053 t04 计划 3.4）：列表、新建、读一份、整份替换草稿、发布、
- * 改截止与上限、关闭、删除、汇总、逐份答卷与删除一份。建在接口层的核心上，路径与类型都取反馈合同包的 `./constants`（不带 TypeBox）；
+ * 反馈模块的管理接口（docs/specs/site/feedback.md 输入与前置条件的接口表；w00053 t04 计划 3.4、t11 S3）：问卷的列表、新建、读一份、
+ * 整份替换草稿、发布、改截止与上限、关闭、删除、汇总、逐份答卷与删除一份，以及 Agent 的报告与用户反馈的列表、汇总、删除、已读与
+ * 用量。建在接口层的核心上，路径与类型都取反馈合同包的 `./constants`（不带 TypeBox）；
  * 页面只拿 `Result`。失败码的文案归 `feedback`（`failure-text.ts`）。
  *
  * 同 `admin.ts`：不进应用根的上下文，问卷各页用 `createFeedbackAdminApi(useSite().api)` 自己建一份，跟着各页的块走；
@@ -10,14 +11,23 @@
 import {FEEDBACK_ADMIN_PATHS, FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract/constants";
 import type {
     CreateSurveyRequest,
+    DeleteReportsRequest,
+    DeleteReportsResponse,
     EmptyResponse,
+    MessageListResponse,
+    MessageQuery,
     PageQuery,
+    PatchMessageRequest,
     PatchSurveyRequest,
+    ReportListResponse,
+    ReportQuery,
+    ReportSummary,
     ResponseListResponse,
     SurveyContent,
     SurveyDetail,
     SurveyListResponse,
     SurveyResults,
+    UsageResponse,
 } from "@notnotype/nb-site-feedback-contract/constants";
 
 import type {ApiCore, Result} from "./core";
@@ -28,6 +38,9 @@ import type {ApiCore, Result} from "./core";
  * 形状一样，服务端照 schema 再判一遍。
  */
 export type ReplaceSurveyBody = Partial<SurveyContent> & {readonly revision: number};
+
+/** `GET reports/summary` 的查询：筛选同 `GET reports`，不分页。 */
+export type ReportSummaryQuery = Omit<ReportQuery, keyof PageQuery>;
 
 export interface FeedbackAdminApi {
     listSurveys(query: PageQuery): Promise<Result<SurveyListResponse>>;
@@ -44,6 +57,18 @@ export interface FeedbackAdminApi {
     getResults(id: string): Promise<Result<SurveyResults>>;
     listResponses(id: string, query: PageQuery): Promise<Result<ResponseListResponse>>;
     deleteResponse(id: string, responseId: string): Promise<Result<EmptyResponse>>;
+    listReports(query: ReportQuery): Promise<Result<ReportListResponse>>;
+    /** 按工具汇总的份数，按份数倒序；筛选同 `listReports`，不分页。 */
+    reportSummary(query: ReportSummaryQuery): Promise<Result<ReportSummary>>;
+    deleteReport(reportId: string): Promise<Result<EmptyResponse>>;
+    /** 删除符合筛选的报告（`POST reports/delete`）：至少给一项筛选，没有时服务端回 `validation_failed`。回实际删掉的份数。 */
+    deleteReports(body: DeleteReportsRequest): Promise<Result<DeleteReportsResponse>>;
+    listMessages(query: MessageQuery): Promise<Result<MessageListResponse>>;
+    /** 改已读（`PATCH messages/:messageId`）。 */
+    patchMessage(messageId: string, body: PatchMessageRequest): Promise<Result<EmptyResponse>>;
+    deleteMessage(messageId: string): Promise<Result<EmptyResponse>>;
+    /** 报告与反馈两张表各自的份数、字节数与上限。 */
+    usage(): Promise<Result<UsageResponse>>;
 }
 
 /** 合同里的路径参数换成值。`id` 是问卷 id（小写字母、数字与连字符），答卷编号是 base64url 的字母表；仍按路径段编码，不信任它们的写法。 */
@@ -53,7 +78,7 @@ function at(template: string, params: Readonly<Record<string, string>>): string 
 }
 
 /** 查询串：没给的参数不写；参数的先后按调用方给的键序（同 `admin.ts`）。 */
-function withQuery(path: string, query: PageQuery): string {
+function withQuery(path: string, query: Readonly<Record<string, string | undefined>>): string {
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) if (value !== undefined) search.set(key, value);
     const text = search.toString();
@@ -74,5 +99,13 @@ export function createFeedbackAdminApi(core: ApiCore): FeedbackAdminApi {
         getResults: (id) => core.request<SurveyResults>({method: "GET", path: at(FEEDBACK_ADMIN_PATHS.results, {id})}),
         listResponses: (id, query) => core.request<ResponseListResponse>({method: "GET", path: withQuery(at(FEEDBACK_ADMIN_PATHS.responses, {id}), query)}),
         deleteResponse: (id, responseId) => core.request<EmptyResponse>({method: "DELETE", path: at(FEEDBACK_ADMIN_PATHS.response, {id, responseId})}),
+        listReports: (query) => core.request<ReportListResponse>({method: "GET", path: withQuery(at(FEEDBACK_ADMIN_PATHS.reports, {}), query)}),
+        reportSummary: (query) => core.request<ReportSummary>({method: "GET", path: withQuery(at(FEEDBACK_ADMIN_PATHS.reportsSummary, {}), query)}),
+        deleteReport: (reportId) => core.request<EmptyResponse>({method: "DELETE", path: at(FEEDBACK_ADMIN_PATHS.report, {reportId})}),
+        deleteReports: (body) => core.request<DeleteReportsResponse>({method: "POST", path: at(FEEDBACK_ADMIN_PATHS.reportsDelete, {}), body}),
+        listMessages: (query) => core.request<MessageListResponse>({method: "GET", path: withQuery(at(FEEDBACK_ADMIN_PATHS.messages, {}), query)}),
+        patchMessage: (messageId, body) => core.request<EmptyResponse>({method: "PATCH", path: at(FEEDBACK_ADMIN_PATHS.message, {messageId}), body}),
+        deleteMessage: (messageId) => core.request<EmptyResponse>({method: "DELETE", path: at(FEEDBACK_ADMIN_PATHS.message, {messageId})}),
+        usage: () => core.request<UsageResponse>({method: "GET", path: at(FEEDBACK_ADMIN_PATHS.usage, {})}),
     };
 }

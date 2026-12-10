@@ -170,7 +170,7 @@ describe("一轮对话", () => {
         transcript.applyFrame({type: "delta", request: 1, purpose: "turn", n: 1, part: "toolArgs", callId: "c1", tool: "nbook.agent.write", text: '{"path":"project://正文/一.md","con'});
         transcript.applyFrame({type: "delta", request: 1, purpose: "turn", n: 2, part: "toolArgs", callId: "c1", text: 'tent":"很长的正文'});
         const [message] = assistants(transcript.messages());
-        expect(message!.toolCalls).toEqual([{id: "c1", name: "write", status: "streaming", args: {path: "project://正文/一.md", partialChars: 44}}]);
+        expect(message!.toolCalls).toEqual([{id: "c1", name: "write", toolId: "nbook.agent.write", status: "streaming", args: {path: "project://正文/一.md", partialChars: 44}}]);
     });
 
     test("工具参数流式：写完的 title 也抽出来（eval 的卡片在代码还在生成时就有标题），转义按 JSON 还原；还没写完的不抽", () => {
@@ -225,7 +225,7 @@ describe("工具", () => {
         stop();
         expect(assistants(midway)[0]!.toolCalls.map((call) => call.status)).toEqual(["success", "running"]);
         const [call] = assistants(transcript.messages())[0]!.toolCalls;
-        expect(call).toMatchObject({name: "first", status: "success", args: {path: "改过的"}, result: {text: "第一个好了"}});
+        expect(call).toMatchObject({name: "first", toolId: "lab.first", status: "success", args: {path: "改过的"}, result: {text: "第一个好了"}});
         // 宿主跨回复认调用用的身份：就是 toolStarted 记的那个（harness/runtime.md 输出 87）。
         const started = (await session.eventsOf("toolStarted")).map((event) => (event.data as {invocation: string}).invocation);
         expect(assistants(transcript.messages())[0]!.toolCalls.map((item) => item.invocation)).toEqual(started);

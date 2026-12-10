@@ -29,6 +29,7 @@ import {SAMPLE_VIEWS_RUN_EVENT} from "nbook/shared/testing/sample-views-contract
 import {startProbeServer} from "./fixtures";
 import {pressEntry} from "./support/press-entry";
 import type {ProbeServer, ProductServer} from "./fixtures";
+import {parkExplorerExtras} from "./support/explorer";
 
 /** “项目”容器里资源管理器之外的第二个视图（测试插件 `test.project-view`，声明同以前的会话面板）。 */
 const SESSIONS = PROJECT_TEST_VIEW;
@@ -323,10 +324,10 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         await open(page);
         // 资源管理器移进底部面板的新容器，测试视图再移进它那个容器：底部面板这个容器左右两节，入口条只有入口，两节各自画头写标题。
         await moveViaMenu(page, EXPLORER, "新容器（底部面板）");
-        await moveViaMenu(page, SESSIONS, "资源管理器");
+        await moveViaMenu(page, SESSIONS, "文件");
         const strip = page.locator('[data-region-strip="panel"]');
         await expect(strip.locator("[data-panel-head]")).toHaveCount(0);
-        await expect(strip.locator('[data-region-entry][aria-pressed="true"]')).toHaveText("资源管理器");
+        await expect(strip.locator('[data-region-entry][aria-pressed="true"]')).toHaveText("文件");
         const [explorer, sessions] = [await sectionOf(page, EXPLORER), await sectionOf(page, SESSIONS)];
         const first = (await box(page, explorer)).x < (await box(page, sessions)).x ? explorer : sessions;
         const entryInset = await leftOf(page, '[data-region-strip="panel"] [data-region-entry] .workbench-region-strip__title') - await leftOf(page, '[data-shell-card="strip:panel"]');
@@ -357,7 +358,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         await open(page);
         // 资源管理器移进右栏的新容器，测试视图再移进它那个容器：右栏这个容器两节（都不接管标题区，标题按钮就是开关）。
         await moveViaMenu(page, EXPLORER, "新容器（右栏）");
-        await moveViaMenu(page, SESSIONS, "资源管理器");
+        await moveViaMenu(page, SESSIONS, "文件");
         const [explorer, sessions] = [await sectionOf(page, EXPLORER), await sectionOf(page, SESSIONS)];
         await expect(page.locator('[data-region-strip="auxiliarybar"]')).toHaveCount(0);
         await expect(leaf(page, explorer).locator("[data-panel-head]")).toHaveCount(1);
@@ -386,6 +387,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
 
     test("分节的标题行是展开、收起的开关：点标题、Enter 切换，双击回到原样；全部收起时最后一节垫底、卡片满高、右下角是圆的，拖侧栏宽度时它的内容照旧停放（ui/workbench-layout 输出 11、20）", async ({page}) => {
         await open(page);
+        await parkExplorerExtras(page);
         const [sessions, explorer] = [await sectionOf(page, SESSIONS), await sectionOf(page, EXPLORER)];
         const before = [await box(page, sessions), await box(page, explorer)];
         const [upperView, lowerView] = before[0]!.y < before[1]!.y ? [SESSIONS, EXPLORER] : [EXPLORER, SESSIONS];
@@ -477,7 +479,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
                 return found === undefined ? null : {left: found.left, top: found.top, bottom: found.bottom, center: (found.top + found.bottom) / 2};
             };
             const head = document.querySelector(`[data-panel-head="${panel}"]`)!;
-            const twisty = document.querySelector("[data-explorer-twisty] > span");
+            const twisty = document.querySelector("[data-explorer-view=\"files\"] [data-explorer-twisty] > span");
             return {
                 head: rect(head), chevron: rect(head.querySelector("span[data-panel-fold]")), label: rect(head.querySelector(".workbench-panel-head__label")),
                 twisty: rect(twisty), treeLabel: rect(twisty?.closest("[data-explorer-twisty]")?.parentElement?.querySelector("[data-explorer-label]") ?? null),
@@ -825,6 +827,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
 
     test("一个容器一张卡片：“项目”的两节拼成一张、整列和活动栏相连，两节之间是两端缩进的线，线所在的那 1px 也是卡片，浅色深色都不露底、外框不断开（ui/workbench-layout 输出 19）", async ({page}) => {
         await open(page);
+        await parkExplorerExtras(page);
         const sections = [await sectionOf(page, SESSIONS), await sectionOf(page, EXPLORER)];
         const tops = await Promise.all(sections.map(async (id) => (await page.locator(`[data-shell-card="${id}"]`).boundingBox())!.y));
         const [upper, lower] = tops[0]! < tops[1]! ? sections : [...sections].reverse();
@@ -895,6 +898,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
     test("侧栏两节时角照样接过去：隐藏、显示的每一刻，两节之间那一行在活动栏与侧栏之间也不露底，侧栏右上角是圆的（ui/workbench-layout 输出 19）", async ({page}) => {
         await page.emulateMedia({reducedMotion: "no-preference"});
         await open(page);
+        await parkExplorerExtras(page);
         const bar = page.locator('[data-shell-card="activitybar"]');
         const moving = page.locator("[data-workbench-surface] [data-moving]");
         await expect(bar).toHaveAttribute("data-shell-join", "start");
@@ -960,6 +964,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
     test("侧栏切换容器：卡片不动（外框、缝与右边两个圆角都在原处），里面的内容竖着滚过去，卡片外不画，活动栏一直相连、不换画法，按下的块和内容同时走；滚到一半点回来，从这一刻往回滚，结束时两节原样（ui/workbench-layout 输出 22、42；验收 33）", async ({page}) => {
         await page.emulateMedia({reducedMotion: "no-preference"});
         await open(page);
+        await parkExplorerExtras(page);
         const bar = page.locator('[data-shell-card="activitybar"]');
         const sections = [await sectionOf(page, EXPLORER), await sectionOf(page, SESSIONS)];
         const homes = await Promise.all(sections.map((id) => box(page, id)));
@@ -1151,12 +1156,12 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         await open(page);
         // 资源管理器移进底部面板的新容器，测试视图再移进它那个容器：底部面板的当前容器左右两节，入口条里没有并进来的头。
         await moveViaMenu(page, EXPLORER, "新容器（底部面板）");
-        await moveViaMenu(page, SESSIONS, "资源管理器");
+        await moveViaMenu(page, SESSIONS, "文件");
         const strip = page.locator('[data-region-strip="panel"]');
         await expect(strip.locator("[data-panel-head]")).toHaveCount(0);
         await expect(page.locator("[data-workbench-surface] [data-moving]")).toHaveCount(0);
         const pressed = strip.locator('[data-region-entry][aria-pressed="true"]');
-        await expect(pressed).toHaveText("资源管理器");
+        await expect(pressed).toHaveText("文件");
         const many = (await pressed.getAttribute("data-region-entry"))!;
         const one = (await strip.locator("[data-region-entry]", {hasText: "样例戊"}).getAttribute("data-region-entry"))!;
         const sections = [await sectionOf(page, EXPLORER), await sectionOf(page, SESSIONS)];
@@ -1232,6 +1237,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
     test("侧栏还在滚时点右栏的入口：侧栏这一刻直接到终点，右栏照常滚（ui/workbench-layout 输出 42；ui/nested-grid 输出 73）", async ({page}) => {
         await page.emulateMedia({reducedMotion: "no-preference"});
         await open(page);
+        await parkExplorerExtras(page);
         const rail = page.locator('[data-rail="auxiliarybar"]');
         const to = (await rail.locator("[data-tool-band] [data-tool-entry]").nth(1).getAttribute("data-tool-entry"))!;
         const sidebar = [await sectionOf(page, EXPLORER), await sectionOf(page, SESSIONS)];
@@ -1331,9 +1337,13 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
         await expect(toggle).toHaveAttribute("aria-pressed", "true");
         await expect(moving).toHaveCount(0);
-        // 底部面板那一节：显示着的内容里最靠下的那块。
+        // 底部面板那一节：面板入口条下面、横向落在它范围里的内容（侧栏靠下的分节可能比面板的内容更靠下）。
         const target = await page.evaluate(() => {
-            const contents = [...document.querySelectorAll<HTMLElement>("[data-workbench-surface] > [data-grid-scope] > [data-content]")].filter((element) => getComputedStyle(element).visibility === "visible");
+            const strip = document.querySelector('[data-workbench-surface] > [data-grid-scope] > [data-leaf="strip:panel"]')!.getBoundingClientRect();
+            const contents = [...document.querySelectorAll<HTMLElement>("[data-workbench-surface] > [data-grid-scope] > [data-content]")].filter((element) => {
+                const rect = element.getBoundingClientRect();
+                return getComputedStyle(element).visibility === "visible" && rect.top >= strip.top && rect.left < strip.right && rect.right > strip.left;
+            });
             const lowest = contents.sort((left, right) => right.getBoundingClientRect().top - left.getBoundingClientRect().top)[0]!;
             return {content: lowest.dataset.content!, leaf: lowest.dataset.contentLeaf!};
         });

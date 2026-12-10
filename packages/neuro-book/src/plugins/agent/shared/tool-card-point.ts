@@ -1,0 +1,43 @@
+/**
+ * `agent.toolCards`（docs/specs/agent/contributions.md 输出 28）：内置插件给自己的一个工具在对话里换一种画法。只在浏览器入口，所以
+ * 单独放在这里（理由同 `status-item-point.ts`）。
+ */
+
+import {Type} from "typebox";
+import type {Static} from "typebox";
+import {Value} from "typebox/value";
+
+import type {ContributionDescriptor, ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
+
+import {TextSchema} from "nbook/shared/text";
+
+export const TOOL_CARDS_POINT = "agent.toolCards";
+
+/**
+ * 声明：`tool` 是贡献插件自己的工具 id；`presentation` 是 `node`（常显的卡片，切开思维链）、`card` 或 `line`（收进过程，展开后分别是一张卡片、一行；
+ * 组件是展开后的内容）。`title` 是 `card`、`line` 那一行的标题（写法同 `agent.statusItems` 的 `title`）：不给时这一行只写工具名，
+ * 给了就写它，工具名不再出现，行尾只在调用失败时写原因；`node` 的卡片自己画整块，不用它。实现 `{load()}` 交一个组件，属性是 `{call, sessionId}`；shared 里不带 Vue 类型，组件写成 `unknown`。
+ * `tool` 是不是贡献插件自己的、有没有重复、贡献插件是不是内置插件，由接收者核对（核对不过写诊断 `tool-card-invalid`），点本身只管形状。
+ */
+export const ToolCardDeclarationSchema = Type.Object({
+    tool: Type.String({minLength: 1}),
+    presentation: Type.Union([Type.Literal("node"), Type.Literal("card"), Type.Literal("line")]),
+    title: Type.Optional(TextSchema),
+}, {additionalProperties: false});
+export type AgentToolCardDeclaration = Static<typeof ToolCardDeclarationSchema>;
+export interface AgentToolCardImplementation {
+    /** 交组件或带 `default` 的模块（`() => import("./Card.vue")` 直接写）。 */
+    load(): Promise<unknown>;
+}
+
+export function validateToolCardContribution(descriptor: ContributionDescriptor): string | null {
+    if (descriptor.location !== "browser") return `${TOOL_CARDS_POINT} only accepts contributions from browser entries`;
+    return Value.Check(ToolCardDeclarationSchema, descriptor.declaration) ? null : `Tool card ${descriptor.id} has an invalid declaration`;
+}
+export const toolCardsPoint: ContributionPointDefinition<AgentToolCardDeclaration> = {id: TOOL_CARDS_POINT, implementation: "required", idPrefix: "plugin", validate: validateToolCardContribution};
+
+/** 工具卡片组件收到的属性：这次调用与会话编号（没有选中会话时为 null）。`call` 是 nb-agent-ui 的 `ToolCallView`，shared 里不引它。 */
+export interface ToolCardProps {
+    readonly call: unknown;
+    readonly sessionId: string | null;
+}

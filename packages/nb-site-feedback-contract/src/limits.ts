@@ -47,6 +47,25 @@ export const CHANNELS = ["canary", "preview", "stable"] as const;
 export const ENVIRONMENT_OS = ["windows", "macos", "linux", "other"] as const;
 export const ENVIRONMENT_FORMS = ["desktop", "cli"] as const;
 
+/** 报告与反馈的格式版本（protocol 输出 13 起：现在只有 1）。 */
+export const FORMAT_VERSION = 1;
+
+/** 一批报告的份数（protocol 报告请求体表，输出 14）。 */
+export const ISSUE_BATCH = {min: 1, max: 16} as const;
+/** 报告的字段（protocol 报告表）。长度按码点。 */
+export const ISSUE_TOOL = {minLength: 1, maxLength: 64} as const;
+export const ISSUE_TEXT = {minLength: 1, maxLength: 500} as const;
+export const ISSUE_PROFILE = {minLength: 1, maxLength: 64, pattern: "^[a-z0-9._-]{1,64}$"} as const;
+
+/** 反馈的字段（protocol 反馈表）。长度按码点，应用发出前已去掉首尾空白。 */
+export const MESSAGE_CATEGORIES = ["problem", "suggestion", "other"] as const;
+export const MESSAGE_TITLE = {minLength: 1, maxLength: 100} as const;
+export const MESSAGE_BODY = {minLength: 1, maxLength: 5000} as const;
+export const MESSAGE_CONTACT = {minLength: 1, maxLength: 200} as const;
+
+/** 报告的结果（protocol 输出 13）。 */
+export const ISSUE_RESULT_STATUSES = ["recorded", "duplicate", "invalid", "deferred"] as const;
+
 /** 题型（protocol 题目表）。应用遇到别的 `kind` 跳过整份问卷（边界与兼容）。 */
 export const QUESTION_KINDS = ["single", "multi", "rating", "text"] as const;
 

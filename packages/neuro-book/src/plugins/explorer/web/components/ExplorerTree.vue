@@ -44,6 +44,8 @@ const props = defineProps<{
     hideMarkdownExtension?: boolean;
     /** 宿主最近一次提交的结构变化预告：之后的刷新里认出这些地址才放动画。 */
     motion?: MotionNote | null;
+    /** 会话行的相对时间按它算。 */
+    now?: number;
 }>();
 
 const text = useExplorerText();
@@ -63,6 +65,8 @@ const emit = defineEmits<{
     (event: "drag-cancel"): void;
     /** 拖动中指针在收起的目录行中段停了 600 毫秒：展开它。 */
     (event: "drag-expand", id: string): void;
+    /** 离列表末尾还有多少像素（会话视图据此取下一批）。 */
+    (event: "end-distance", distance: number): void;
 }>();
 
 const tree = ref<{focus(): void} | null>(null);
@@ -99,7 +103,7 @@ const expandOnHover = (over: DropOver, action: DropAction): string | null => {
 const rowOf = (id: string): Row | undefined => props.rows.find((candidate) => candidate.id === id);
 const nameOfRow = (id: string): string => {
     const row = rowOf(id);
-    if (row?.kind === "entry") return displayLabel(row, props.hideMarkdownExtension === true);
+    if (row?.kind === "entry") return row.named === undefined ? displayLabel(row, props.hideMarkdownExtension === true) : text(`tree.${row.named}`);
     if (row?.kind === "root") return rootLabel(row.scheme, props.projectTitle);
     return id;
 };
@@ -209,6 +213,7 @@ defineExpose({focus: () => tree.value?.focus()});
         @drag-drop="onDrop"
         @drag-cancel="onCancel"
         @drag-expand="(id) => emit('drag-expand', id)"
+        @end-distance="(distance) => emit('end-distance', distance)"
     >
         <template #row="slot">
             <ExplorerRow
@@ -223,6 +228,7 @@ defineExpose({focus: () => tree.value?.focus()});
                 :edit="slot.editing && editing != null ? editing : null"
                 :hide-markdown-extension="hideMarkdownExtension === true"
                 :guide-active="slot.guideActive"
+                :now="now"
                 @edit-input="(name) => emit('edit-input', name)"
                 @edit-commit="emit('edit-commit')"
                 @edit-cancel="emit('edit-cancel')"

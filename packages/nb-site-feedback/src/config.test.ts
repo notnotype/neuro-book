@@ -8,7 +8,19 @@ describe("反馈模块的配置", () => {
     it("都没设时取缺省值", () => {
         expect(parseFeedbackConfig({})).toEqual({
             ok: true,
-            config: {retentionDays: 180, surveysLimit: 120, postLimit: 30, submitLimit: 10, defaultMaxResponses: 5000},
+            config: {
+                retentionDays: 180,
+                surveysLimit: 120,
+                postLimit: 30,
+                submitLimit: 10,
+                defaultMaxResponses: 5000,
+                issueLimit: 60,
+                issuePostLimit: 30,
+                messageLimit: 5,
+                messagePostLimit: 30,
+                issueTable: {maxRows: 100_000, maxBytes: 200 * 1_048_576},
+                messageTable: {maxRows: 20_000, maxBytes: 100 * 1_048_576},
+            },
         });
     });
 

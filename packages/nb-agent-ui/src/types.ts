@@ -48,6 +48,8 @@ export type ToolCallStatus = "streaming" | "running" | "success" | "error" | "in
 export type ToolCallView = {
     id: string;
     name: string;
+    /** 工具自己的 id（内核的工具标识，例如 `nbook.feedback.feedback_draft`）；`name` 是显示用的末段，不同插件的工具可能撞名，插件登记的卡片按它认。适配器没有它时不带。 */
+    toolId?: string;
     status: ToolCallStatus;
     /**
      * 工具参数，字段名与工具自己的参数一致（例如 edit 的 `{path, edits: [{oldText, newText}]}`）。

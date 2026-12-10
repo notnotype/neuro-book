@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 设置窗口的“问卷”页（同名 .md；docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13）：“邀请我参加问卷”开关与问卷列表。
+ * 设置窗口的“反馈”页（同名 .md；docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13，issue-reports.md 输出 8）：最上面是“Agent 遇到的问题”
+ * 的发送设置行，下面是“邀请我参加问卷”开关与问卷列表。
  * 开关经传入的配置服务写用户层，写失败交给设置窗口的通知；列表取宿主读到的状态（`web/settings-page.ts` 先订阅 `changed`、再读、
  * 再手动取一次清单），“参加”“取消发送”交给宿主。
  */
@@ -17,7 +18,9 @@ import SettingsRow from "nbook/ui/settings/SettingsRow.vue";
 
 import {feedbackSettings} from "../../shared/contracts";
 import type {EntryState, FeedbackEntry, FeedbackView} from "../../shared/contracts";
+import type {IssueSettingStatus} from "../../shared/issues";
 import {useFeedbackText} from "../text";
+import IssueSettingRow from "./IssueSettingRow.vue";
 
 const props = defineProps<{
     settings: SettingsService;
@@ -27,15 +30,19 @@ const props = defineProps<{
     view: FeedbackView | null;
     /** 正在取消发送的问卷 id。 */
     cancelling: ReadonlyArray<string>;
+    /** 问题报告的发送设置与前提不成立的原因；还没读到或没给为 null（那一行的选项停用）。 */
+    issueStatus?: IssueSettingStatus | null;
 }>();
 
 const emit = defineEmits<{
     (event: "join", surveyId: string): void;
     (event: "cancel", surveyId: string): void;
+    (event: "answer-issue-setting", value: "auto" | "never"): void;
 }>();
 
 const text = useFeedbackText();
 const port = useText();
+const issuesId = useId();
 const invitesId = useId();
 const surveysId = useId();
 const {invites} = feedbackSettings.settings;
@@ -80,6 +87,11 @@ function tailKey(entry: FeedbackEntry): string {
 
 <template>
     <div class="survey-settings" data-feedback-settings>
+        <section class="survey-settings__group" :aria-labelledby="issuesId">
+            <h3 :id="issuesId" class="survey-settings__title">{{ text("page.issues.group") }}</h3>
+            <IssueSettingRow :status="issueStatus ?? null" @answer="(value) => emit('answer-issue-setting', value)" />
+        </section>
+
         <section class="survey-settings__group" :aria-labelledby="invitesId">
             <h3 :id="invitesId" class="survey-settings__title">{{ text("page.invites") }}</h3>
             <SettingsRow :settings="settings" :setting="invites" layer="user">

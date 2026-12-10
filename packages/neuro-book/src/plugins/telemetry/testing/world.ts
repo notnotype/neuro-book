@@ -37,7 +37,7 @@ import {networkBackendPlugin} from "nbook/plugins/network/backend/plugin";
 import {descriptor as networkDescriptor} from "nbook/plugins/network/plugin";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {settingsWorld} from "nbook/plugins/settings/testing/world";
-import type {SettingsWorld} from "nbook/plugins/settings/testing/world";
+import type {HostCapability, SettingsWorld} from "nbook/plugins/settings/testing/world";
 import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
 import {statsReadKey} from "nbook/plugins/stats/shared/contracts";
 import type {LocalDay, StatsDay, StatsReadService} from "nbook/plugins/stats/shared/contracts";
@@ -96,6 +96,8 @@ export interface TelemetryWorldOptions {
     readonly withoutStats?: boolean;
     /** 另装在服务端的插件定义（例如用遥测只读查询的插件），排在遥测之后。 */
     readonly serverPlugins?: ReadonlyArray<PluginDefinition>;
+    /** 服务端另加的宿主能力（例如项目管理、用户目录）；启动环境由 `env` 给，不在这里写。 */
+    readonly hostCapabilities?: ReadonlyArray<HostCapability>;
 }
 
 export interface TelemetryWorld {
@@ -168,7 +170,7 @@ export async function telemetryWorld(root: string, clock: ManualClock, options: 
         definitionAt("server", networkDescriptor, networkBackendPlugin),
         definitionAt("server", descriptor, wrapped),
         ...(options.serverPlugins ?? []),
-    ], {clock, hubCapabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env})}]});
+    ], {clock, hubCapabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env})}, ...(options.hostCapabilities ?? [])]});
     const own = (): {storage: StorageService; settings: SettingsService} => {
         if (storage === null || settings === null) throw new Error("nbook.telemetry did not activate");
         return {storage, settings};

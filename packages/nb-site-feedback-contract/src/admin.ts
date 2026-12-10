@@ -11,8 +11,8 @@ import {Type} from "typebox";
 import type {Static, TSchema} from "typebox";
 
 import {ADMIN_FAILURE_CODES} from "./failure-codes";
-import {ANCHOR_PATTERN, MAX_RESPONSES, OPTIONS, SURVEY_STATES} from "./limits";
-import {EnvironmentSchema} from "./response";
+import {ANCHOR_PATTERN, APP_VERSION_MAX_LENGTH, ISSUE_TOOL, MAX_RESPONSES, MESSAGE_CATEGORIES, MESSAGE_CONTACT, OPTIONS, SURVEY_STATES} from "./limits";
+import {EnvironmentSchema, MessageSchema, ReportSchema} from "./response";
 import {codePointPattern, literalUnion, nullable, strictObject} from "./schema";
 import {SurveyContentSchema, SurveyId, UtcSecond} from "./survey";
 
@@ -130,6 +130,75 @@ export const AdminResponseItem = strictObject({
 /** 逐份答卷的分页回应；答卷已按保留天数删除时 `items` 为空，`responsesDeletedAt` 写明时刻（输出 9）。 */
 export const ResponseListResponse = strictObject({...pageProperties(AdminResponseItem), responsesDeletedAt: nullable(IsoTimestamp)});
 
+// ---- 报告与反馈（site.feedback 接口表、输出 19 到 25） ----
+
+/** 报告筛选的四项（`GET reports`、`GET reports/summary`、`POST reports/delete` 共用）：查询串里都是字符串。 */
+const reportFilterProperties = {
+    tool: Type.Optional(Type.String({pattern: codePointPattern(ISSUE_TOOL.minLength, ISSUE_TOOL.maxLength)})),
+    appVersion: Type.Optional(Type.String({pattern: codePointPattern(1, APP_VERSION_MAX_LENGTH)})),
+    from: Type.Optional(ServerDay),
+    to: Type.Optional(ServerDay),
+};
+
+export const ReportQuery = strictObject({...PageQuery.properties, ...reportFilterProperties});
+
+/** `GET reports/summary`：筛选同上，不分页。 */
+export const ReportSummaryQuery = strictObject(reportFilterProperties);
+
+/** 列表里的一份报告（接口表 `GET reports`）。 */
+export const AdminReportItem = strictObject({
+    reportId: ReportSchema.properties.reportId,
+    day: ServerDay,
+    tool: ReportSchema.properties.tool,
+    issue: ReportSchema.properties.issue,
+    profile: ReportSchema.properties.profile,
+    environment: EnvironmentSchema,
+});
+
+export const ReportListResponse = strictObject(pageProperties(AdminReportItem));
+
+/** `GET reports/summary`：按工具汇总的份数，按份数倒序。 */
+export const ReportSummary = strictObject({tools: Type.Array(strictObject({tool: ReportSchema.properties.tool, count: Count}))});
+
+/** `POST reports/delete`：筛选项至少给一项（没有时回 `validation_failed`，输出 22）。 */
+export const DeleteReportsRequest = strictObject(
+    {
+        tool: reportFilterProperties.tool,
+        appVersion: reportFilterProperties.appVersion,
+        from: reportFilterProperties.from,
+        to: reportFilterProperties.to,
+    },
+    {minProperties: 1},
+);
+export const DeleteReportsResponse = strictObject({deleted: Count});
+
+export const MessageQuery = strictObject({
+    ...PageQuery.properties,
+    category: Type.Optional(literalUnion(MESSAGE_CATEGORIES)),
+    from: Type.Optional(ServerDay),
+    to: Type.Optional(ServerDay),
+    contact: Type.Optional(Type.String({pattern: codePointPattern(1, MESSAGE_CONTACT.maxLength)})),
+    unread: Type.Optional(Type.Literal("true")),
+});
+
+/** 列表里的一份反馈（接口表 `GET messages`）。 */
+export const AdminMessageItem = strictObject({
+    messageId: MessageSchema.properties.messageId,
+    day: ServerDay,
+    category: MessageSchema.properties.category,
+    title: MessageSchema.properties.title,
+    body: MessageSchema.properties.body,
+    contact: nullable(Type.String()),
+    environment: nullable(EnvironmentSchema),
+    read: Type.Boolean(),
+});
+export const MessageListResponse = strictObject(pageProperties(AdminMessageItem));
+export const PatchMessageRequest = strictObject({read: Type.Boolean()});
+
+const TableUsage = strictObject({rows: Count, bytes: Count, maxRows: Count, maxBytes: Count});
+/** `GET usage`：报告与反馈两张表各自的份数与字节数、上限。 */
+export const UsageResponse = strictObject({issues: TableUsage, messages: TableUsage});
+
 /** 没有内容可回的成功：`{}`。 */
 export const EmptyResponse = strictObject({});
 
@@ -145,3 +214,14 @@ export type AdminResponseItem = Static<typeof AdminResponseItem>;
 export type ResponseListResponse = Static<typeof ResponseListResponse>;
 export type PageQuery = Static<typeof PageQuery>;
 export type EmptyResponse = Static<typeof EmptyResponse>;
+export type ReportQuery = Static<typeof ReportQuery>;
+export type AdminReportItem = Static<typeof AdminReportItem>;
+export type ReportListResponse = Static<typeof ReportListResponse>;
+export type ReportSummary = Static<typeof ReportSummary>;
+export type DeleteReportsRequest = Static<typeof DeleteReportsRequest>;
+export type DeleteReportsResponse = Static<typeof DeleteReportsResponse>;
+export type MessageQuery = Static<typeof MessageQuery>;
+export type AdminMessageItem = Static<typeof AdminMessageItem>;
+export type MessageListResponse = Static<typeof MessageListResponse>;
+export type PatchMessageRequest = Static<typeof PatchMessageRequest>;
+export type UsageResponse = Static<typeof UsageResponse>;

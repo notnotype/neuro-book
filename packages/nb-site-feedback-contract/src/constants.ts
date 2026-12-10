@@ -6,6 +6,7 @@
 
 export * from "./failure-codes";
 export * from "./limits";
+export * from "./message-rules";
 export * from "./path-constants";
 export * from "./rules";
 

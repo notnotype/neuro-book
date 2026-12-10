@@ -40,6 +40,7 @@ import {JobCenter} from "./jobs/center";
 import {agentRunningWork, SessionTitles} from "./running-work";
 import {agentTaskRows} from "./task-rows";
 import {RequestOwners} from "./requests";
+import {ownedTrees, SessionCatalog, trackedStore} from "./session-catalog";
 import {ChildRuns} from "./subagents/children";
 import {JobDelivery} from "./jobs/delivery";
 import {JobLedger} from "./jobs/ledger";
@@ -144,6 +145,8 @@ export interface AgentRuntime {
     evalDocs(): ReadonlyMap<string, string>;
     /** 存储层的会话列表，不加缺省的过滤（含归档与后台的），`sessions://` 与临时目录的清理用。 */
     listSessions(): Promise<readonly SessionIndexEntry[]>;
+    /** 会话索引的常驻快照：远程的分页与它的变化事件用。 */
+    readonly catalog: SessionCatalog;
     stop(): Promise<void>;
 }
 
@@ -251,7 +254,9 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         report: options.report,
     });
 
-    const store = createJsonlStore({root: sessionsRoot});
+    const jsonl = createJsonlStore({root: sessionsRoot});
+    const catalog = new SessionCatalog(jsonl);
+    const store = trackedStore(jsonl, (id) => catalog.written(id));
     // 扫完才交出服务（深度与费用上限靠它）：之后的派发与 fork 增量登记。读不了的索引不在列表里，那些会话按没有父会话算。
     const relations = new SessionRelations();
     const treeSpend = new TreeSpend(relations);
@@ -266,6 +271,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     const background = new Set<string>();
     const scanned = await store.list();
     if (scanned.ok) {
+        catalog.load(scanned.value);
         relations.load(scanned.value);
         treeSpend.load(scanned.value);
         titles.load(scanned.value);
@@ -454,7 +460,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         header: (id) => table.header(id),
         list: async (filter = {}) => {
             table.gate();
-            const all = await store.list();
+            const all = await catalog.entries();
             if (!all.ok) return all;
             const wanted = {archived: false, background: false, ...filter};
             const owned = ownedTrees(all.value);
@@ -466,6 +472,10 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         profiles: () => {
             table.gate();
             return profiles.list();
+        },
+        toolCatalog: () => {
+            table.gate();
+            return tools.catalog();
         },
         onProfilesChanged: (listener) => {
             table.gate();
@@ -564,8 +574,9 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         stopping: () => stopping,
         kernelClock: clock,
         sessionsRoot,
+        catalog,
         listSessions: async () => {
-            const listed = await store.list();
+            const listed = await catalog.entries();
             if (!listed.ok) throw new Error(`读不了会话列表：${listed.code}`);
             return listed.value;
         },
@@ -595,26 +606,6 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             jobs.clear();
         },
     };
-}
-
-/**
- * 有归属的会话与它们的后代（sessions.md 输出 25）：父链取自同一次读到的全部索引（`caller`），不看会话关系表，所以刚 fork 或刚派出、
- * 关系表还没登记的子会话也算得到。中间的祖先没有索引时，断开处以下的不算（已知限制）。
- */
-function ownedTrees(entries: readonly SessionIndexEntry[]): Set<string> {
-    const byId = new Map(entries.map((entry) => [entry.id, entry]));
-    const known = new Map<string, boolean>();
-    const owned = (id: string, seen: Set<string>): boolean => {
-        const memo = known.get(id);
-        if (memo !== undefined) return memo;
-        const entry = byId.get(id);
-        if (entry === undefined || seen.has(id)) return false;
-        seen.add(id);
-        const result = entry.owner !== undefined || (entry.caller?.kind === "session" && owned(entry.caller.id, seen));
-        known.set(id, result);
-        return result;
-    };
-    return new Set(entries.filter((entry) => owned(entry.id, new Set())).map((entry) => entry.id));
 }
 
 /** 一个会话的工具集交给内核之前：eval 的说明按这个会话里的全局对象算（eval.md 输出 16）。 */
@@ -715,6 +706,10 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
         header: (id) => service.header(id),
         list: (filter) => service.list(filter),
         profiles: () => service.profiles(),
+        toolCatalog: () => {
+            check();
+            return service.toolCatalog();
+        },
         // 同 `subscribe`：登记进这个门面的订阅，作废时一起取消；取消不过作废的门。
         onProfilesChanged: (listener) => {
             check();

@@ -23,7 +23,7 @@ import {IDENTITY_PATHS} from "@notnotype/nb-site-identity-contract";
 
 import {backupsDir, BACKUP_NAME, listBackups, quickCheck} from "./testing/backup";
 import {holdWriteLock} from "./testing/fault";
-import {sampleResponse, sampleSurvey, signInFeedbackAdmin, submitResponse} from "./testing/feedback";
+import {sampleIssueBatch, sampleMessage, sampleReport, sampleResponse, sampleSurvey, signInFeedbackAdmin, submitIssues, submitMessage, submitResponse} from "./testing/feedback";
 import {cookieJar, createAdmin, IDENTITY_SITE_ENV, identityRequest, login} from "./testing/identity";
 import {
     isListening,
@@ -341,6 +341,11 @@ describe("备份（输出 6、10，验收 3 的前半，失败码 backup_failed�
         surveyId = await feedbackAdmin.createPublished(sampleSurvey(Date.now()));
         const submitted = await submitResponse(serving.url, sampleResponse(surveyId));
         if (submitted.status !== 201) throw new Error(`feedback response was not recorded: ${String(submitted.status)}`);
+        // 报告与反馈：副本里两张表的内容都在（site.feedback 副作用一节：报告与反馈随备份）。
+        const reported = await submitIssues(serving.url, sampleIssueBatch([sampleReport({tool: "backup_tool"})]), {from: "203.0.113.20"});
+        if (reported.status !== 200) throw new Error(`feedback report was not recorded: ${String(reported.status)}`);
+        const messaged = await submitMessage(serving.url, sampleMessage({title: "备份里的反馈"}), {from: "203.0.113.21"});
+        if (messaged.status !== 201) throw new Error(`feedback message was not recorded: ${String(messaged.status)}`);
         backup = await sandbox.run("backup", {dataDir: servingDir});
 
         // 副本拷进一个新的数据目录，单独起一个服务。没有备份时不起：空目录起的服务同样会就绪，用例会空过。
@@ -400,6 +405,16 @@ describe("备份（输出 6、10，验收 3 的前半，失败码 backup_failed�
         expect({status: results.status, count: (results.body as {readonly responseCount?: number}).responseCount}).toEqual({status: 200, count: 1});
         const responses = await admin.responses(surveyId);
         expect({status: responses.status, total: (responses.body as {readonly total?: number}).total}).toEqual({status: 200, total: 0});
+    });
+
+    it("反馈模块的副本里有报告与反馈（site.feedback 验收 7 与备份）", async () => {
+        expect(restored).toBeDefined();
+        const admin = await signInFeedbackAdmin(restored!.url, "keeper", KEEPER_PASSWORD, "203.0.113.10");
+        const reports = await admin.reports("?tool=backup_tool");
+        expect({status: reports.status, total: (reports.body as {readonly total?: number}).total}).toEqual({status: 200, total: 1});
+        const messages = await admin.messages();
+        const items = (messages.body as {readonly items?: readonly {readonly title?: string}[]}).items ?? [];
+        expect({status: messages.status, total: (messages.body as {readonly total?: number}).total, titles: items.map((item) => item.title)}).toEqual({status: 200, total: 1, titles: ["备份里的反馈"]});
     });
 
     it("备份之前建的账号在副本起的服务上能登录（验收 3）", async () => {
