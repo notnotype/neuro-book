@@ -4,7 +4,6 @@
  * 章数据流在 `reader/use-chapter-data.ts`，评论在 `reader/use-reader-comments.ts`，评论面板内容在 `reader/ReaderCommentsPanel.vue`。
  * 这里负责三件只有站点知道的事：路由与换章、阅读位置的落盘、站点外观与阅读主题的同步。
  */
-import {createReaderPrefs} from "@notnotype/nb-reader";
 import {ReaderShell, type ReaderAnchor, type ReaderCommentsScope} from "@notnotype/nb-reader/vue";
 import {Button, EmptyState} from "@notnotype/nb-ui/components";
 import {novelsPagePath} from "@notnotype/nb-site-novels-contract/constants";
@@ -12,7 +11,7 @@ import {computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "
 import {useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
-import {readReadingPosition, READER_PREFS_KEY, writeReadingPosition} from "../host/storage";
+import {readReadingPosition, writeReadingPosition} from "../host/storage";
 import ReaderCommentsPanel from "../reader/ReaderCommentsPanel.vue";
 import {useChapterData} from "../reader/use-chapter-data";
 import {useReaderComments, type OutdatedRecovery} from "../reader/use-reader-comments";
@@ -26,7 +25,8 @@ const router = useRouter();
 const workId = computed(() => String(route.params.workId ?? ""));
 const chapterId = computed(() => String(route.params.chapterId ?? ""));
 
-const prefsStore = createReaderPrefs(ctx.storage, READER_PREFS_KEY);
+// 与小说站设置页共用 `ctx.readerPrefs`：两处读写同一份偏好。
+const prefsStore = ctx.readerPrefs;
 const shell = useTemplateRef("shell");
 
 /**
