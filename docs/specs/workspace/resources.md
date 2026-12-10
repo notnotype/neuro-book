@@ -143,12 +143,14 @@ glob、grep 不是文件服务的方法：Agent 的工具取本机读路径后�
 
 ### 浏览器访问已注册的方案
 
-浏览器与 TUI 经远程服务 `nbook.files/schemes`（版本 2，服务端提供）访问挂载方案。每个方法带方案名，路径相对方案根、第一段是挂载点。调用方是窗口里的插件：来源记为写作者 `{kind: "user", plugin}`，授权时不代表任何 Agent 会话（各方案对浏览器的规则见 [`agent.resources`](../agent/resources.md)）。
+浏览器与 TUI 经远程服务 `nbook.files/schemes`（版本 3，服务端提供）访问挂载方案。每个方法带方案名，路径相对方案根、第一段是挂载点。调用方是窗口里的插件：来源记为写作者 `{kind: "user", plugin}`，授权时不代表任何 Agent 会话（各方案对浏览器的规则见 [`agent.resources`](../agent/resources.md)）。
+
+虚拟根的条目可以带 `origin`（`builtin`、`plugin` 或 `user`）：条目从哪来，给界面决定列不列（`skills://`、`stickers://` 填它）。给 Agent 的列出与读根的文字里不写它。版本 3 加了这个字段：结果按调用方自己那份合同核对、多出的字段不收，所以升版本，没刷新的窗口整个得 `version-changed`、提示刷新。
 
 | 方法 | 行为 |
 |---|---|
 | `schemes()` | 已注册的挂载方案，每项 `{name, capabilities, readOnly, group, order, focus, mounts}`：`readOnly` 为没有声明写；`group` 为 `agent` 或 `reference`；`order` 是组内顺序；`focus` 是挂载点里的重点子目录名或 null；`mounts` 为 `session`、`profile` 或 null。先 `agent` 组后 `reference` 组，组内按 `order`、再按名字；没有声明呈现的归 `reference`、排在组末 |
-| `list` | 一层目录。方案根交回虚拟根 `{kind: "virtual", description, entries}`，每个条目 `{name, title?, meta?, address}`；挂载点与它下面同 `user://` 的列出 |
+| `list` | 一层目录。方案根交回虚拟根 `{kind: "virtual", description, entries}`，每个条目 `{name, title?, meta?, origin?, address}`；挂载点与它下面同 `user://` 的列出 |
 | `read`、`write` | 读文本与按基线保存，同 `user://` 合同；第一次写在授权通过后建挂载点的目录 |
 | `realPath` | 本机路径与类型；不建目录，挂载点或声明的子目录还没建时为 `not-found` |
 | `find` | `{scheme, path, query, limit?}`：在一个目录下按名字或标题找文件，缺省 20 个、至多 100 个，交回 `{items: [{path, name, title?}], truncated}`。排序、跳过的名字与 5,000 项的上限同 `project://` 的 `find`（见“找文件”）；路径只算起点以下的那一截，查挂载点或 `home` 的名字不命中起点下的每个文件。一层层照 `list` 授权与过滤，读不到的不出现；起点读不了时交回与列它相同的失败，下层读不了的跳过；调用方中止、方案没了或挂载点所在的容器不可用时停下、交回那个失败；扫描中途挂载点被删时余下的目录按读不了跳过。起点是方案根时为 `unsupported`。不建目录 |
