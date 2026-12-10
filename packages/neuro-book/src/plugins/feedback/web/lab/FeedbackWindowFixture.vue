@@ -20,7 +20,8 @@ const props = defineProps<LabFixtureProps>();
 const record = useLabEventSink();
 const subject = useLabSubject<typeof FeedbackWindow>(() => props.input, ["closed"]);
 
-const language = sceneLocale(props.scene);
+// 场景 id 以 `english` 结尾的用英文样本与英文界面（与 `withFeedbackText` 同一判据）。
+const language = sceneLocale(props.scene) === "en-US" ? "en-US" : "zh-CN";
 const environment = sampleEnvironment(language);
 const sessionTitle = sampleSessionTitle(language);
 
