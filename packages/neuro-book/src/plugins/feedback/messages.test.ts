@@ -280,6 +280,34 @@ describe("输出 11、12：结果不明与重发（验收 1）", () => {
         expect((await world.drafts())?.drafts).toMatchObject([{id: draft.id, title: "取消我", body: "取消正文", contact: "c@example.com", includeEnvironment: true, version: 1, owner: "user", returnedReason: null}]);
     });
 
+    it("联网的前提不成立：重启后留着不发（待发还在、没有新请求）；前提成立的下一次启动才发出", async () => {
+        let world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        ingest.loseNextResponse();
+        expect(await confirm(window, draft)).toEqual({outcome: "uncertain"});
+        expect(ingest.requests.filter((request) => request.method === "POST")).toHaveLength(1);
+
+        // 重启成非发行构建：发送器不醒来；窗口读到的待发还在，页面标“开发构建”。
+        worlds.splice(worlds.indexOf(world), 1);
+        await world.close();
+        world = await open({params: {release: false}});
+        clock.advance(0);
+        const offline = await world.window("offline");
+        const index = await offline.messages.index({});
+        expect(index.ok && index.value.network).toBe("dev");
+        expect(index.ok && index.value.outbox.pending).toMatchObject([{draftId: draft.id}]);
+        expect((await outboxOf(world)).pending).toMatchObject([{draftId: draft.id, sentEver: true}]);
+        expect(ingest.requests.filter((request) => request.method === "POST")).toHaveLength(1);
+
+        // 前提回来（再次重启成发行构建）：同一份重发，收件端仍只记一份。
+        world = await restart(world);
+        clock.advance(0);
+        await waitUntil("the kept message is resent", async () => (await outboxOf(world)).sent.length === 1);
+        expect(ingest.storedMessages()).toHaveLength(1);
+        expect(ingest.requests.filter((request) => request.method === "POST")).toHaveLength(2);
+    });
+
     it("限流：Retry-After 存进待发，重启后照样等到那时", async () => {
         let world = await open();
         const window = await world.window("w");
@@ -334,6 +362,20 @@ describe("输出 11：被判不合格回到草稿", () => {
         const saved = await window.messages.saveDraft({id: draft.id, version: 1, patch: {body: "改了"}});
         expect(saved.ok && saved.value.outcome).toBe("saved");
         expect((await world.drafts())?.drafts[0]?.returnedReason).toBe(reason);
+    });
+
+    it("退回时记一条诊断，写明原因、不含反馈的内容", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window, {title: "独特的标题甲", body: "独特的正文乙", contact: "someone@example.com"});
+        ingest.script({status: 400, body: JSON.stringify({code: "invalid_message"})});
+        expect(await confirm(window, draft)).toEqual({outcome: "returned"});
+
+        const [event, ...rest] = world.events("feedback.message-rejected");
+        expect(rest).toEqual([]);
+        expect(event?.data).toMatchObject({reason: "invalid"});
+        const text = JSON.stringify(event);
+        for (const content of ["独特的标题甲", "独特的正文乙", "someone@example.com"]) expect(text).not.toContain(content);
     });
 });
 
