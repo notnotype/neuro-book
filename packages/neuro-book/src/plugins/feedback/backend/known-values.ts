@@ -31,7 +31,7 @@ export interface KnownValueSources {
 }
 
 /**
- * `KnownValues` 里 `home`、`stateRoot`、`tmp` 各只有一个值：给宿主报的写法（不是 `realpath`）。项目根目录两种写法都给。
+ * `KnownValues` 里 `home`、`stateRoot`、`tmp` 与项目根目录都给两种写法：宿主报的与 `realpath` 之后的（Spec 输出 5 第 1 步）。
  * 主目录等的真实路径（符号链接另一头）认不出，是 `redact` 接口的缺口，见交付摘要。
  */
 export class KnownValueCollector {
@@ -79,7 +79,8 @@ export class KnownValueCollector {
         } catch (error) {
             incomplete("projects", error);
         }
-        return {home, stateRoot, tmp, projectRoots, projectNames, login, complete};
+        const withReal = async (path: string | null): Promise<string | readonly string[] | null> => (path === null ? null : [path, ...(await this.#real(path))]);
+        return {home: await withReal(home), stateRoot: await withReal(stateRoot), tmp: await withReal(tmp), projectRoots, projectNames, login, complete};
     }
 
     /**

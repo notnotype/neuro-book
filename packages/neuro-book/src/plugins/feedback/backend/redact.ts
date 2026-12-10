@@ -16,11 +16,11 @@
  * 本函数不读文件系统，所以不会自己解析符号链接。
  */
 export interface KnownValues {
-    /** 主目录；读不到时 null（这一项不参与，`complete` 由调用方另行置假）。 */
-    readonly home: string | null;
-    readonly stateRoot: string | null;
+    /** 主目录；读不到时 null（这一项不参与，`complete` 由调用方另行置假）。给几个值时（报的写法与 `realpath` 之后的）都参与。 */
+    readonly home: string | readonly string[] | null;
+    readonly stateRoot: string | readonly string[] | null;
     /** 系统临时目录。 */
-    readonly tmp: string | null;
+    readonly tmp: string | readonly string[] | null;
     /** 各已登记项目的根目录。 */
     readonly projectRoots: readonly string[];
     /** 各已登记项目的名称与短名；不足 2 个码点的不参与（第 2 步的下限）。 */
@@ -156,10 +156,12 @@ function rootSpellings(base: string): string[] {
 
 function collectRoots(known: KnownValues): Array<{label: RootLabel; base: string}> {
     const roots: Array<{label: RootLabel; base: string}> = [];
-    const add = (label: RootLabel, root: string | null): void => {
-        const base = normalizeRoot(root);
-        if (base !== null) {
-            roots.push({label, base});
+    const add = (label: RootLabel, value: string | readonly string[] | null): void => {
+        for (const root of typeof value === "string" || value === null ? [value] : value) {
+            const base = normalizeRoot(root);
+            if (base !== null) {
+                roots.push({label, base});
+            }
         }
     };
     add("home", known.home);

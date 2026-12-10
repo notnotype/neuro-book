@@ -25,6 +25,11 @@ const WINDOWS_HOME = "C:\\Users\\陈雨";
 const SPACED_PROJECT = "D:\\写作\\我的 书";
 
 describe("验收 2 的正反例", () => {
+    it("主目录给了几个写法（报的与 realpath 之后的）时都换", () => {
+        const options = known({home: ["/home/alice", "/data/users/alice"]});
+        expect(redact("读 /home/alice/a.md 与 /data/users/alice/b.md", options)).toEqual({text: "读 ~/<path> 与 ~/<path>", ok: true});
+    });
+
     it("主目录之下的 Windows 路径换成 ~/<path>", () => {
         const result = redact("C:\\Users\\陈雨\\Documents\\我的书\\第一章.md", known({home: WINDOWS_HOME}));
         expect(result).toEqual({text: "~/<path>", ok: true});
