@@ -13,7 +13,7 @@ import {afterEach, beforeEach, describe, expect, it} from "bun:test";
 
 import {FEEDBACK_ADMIN_PATHS} from "@notnotype/nb-site-feedback-contract";
 
-import {createFeedbackModule, type FeedbackLog, type FeedbackModule} from "./index";
+import {createFeedbackModule, DEFAULT_FEEDBACK_CONFIG, type FeedbackLog, type FeedbackModule} from "./index";
 import {createFeedbackStore, type FeedbackStore} from "./store";
 import {createTestDbRoot, type TestDbRoot} from "./testing/db";
 import {answerBody, content, NOW} from "./testing/samples";
@@ -56,7 +56,7 @@ beforeEach(async () => {
     plan = [admin];
     module = createFeedbackModule({
         db,
-        config: {retentionDays: 180, surveysLimit: 1000, postLimit: 1000, submitLimit: 1000, defaultMaxResponses: 5000},
+        config: {...DEFAULT_FEEDBACK_CONFIG, retentionDays: 180, surveysLimit: 1000, postLimit: 1000, submitLimit: 1000, defaultMaxResponses: 5000},
         log,
         siteUrl: SITE_ORIGIN,
         clock: {now: () => NOW},

@@ -17,7 +17,7 @@
 import {Database} from "bun:sqlite";
 import {join} from "node:path";
 
-import {createFeedbackModule, FEEDBACK_INGEST_PREFIX, feedbackMigrations} from "@notnotype/nb-site-feedback";
+import {createFeedbackModule, DEFAULT_FEEDBACK_CONFIG, FEEDBACK_INGEST_PREFIX, feedbackMigrations} from "@notnotype/nb-site-feedback";
 import type {SurveyContent} from "@notnotype/nb-site-feedback-contract";
 import {Hono} from "hono";
 
@@ -85,7 +85,7 @@ export function startTestFeedbackIngest(dir: string, clock: {now(): number}): Te
     const silent = (): void => undefined;
     const module = createFeedbackModule({
         db,
-        config: {retentionDays: 30, surveysLimit: 100_000, postLimit: 100_000, submitLimit: 100_000, defaultMaxResponses: 1000},
+        config: {...DEFAULT_FEEDBACK_CONFIG, retentionDays: 30, surveysLimit: 100_000, postLimit: 100_000, submitLimit: 100_000, defaultMaxResponses: 1000},
         log: {info: silent, warn: silent, error: silent},
         siteUrl: SITE_URL,
         clock,
