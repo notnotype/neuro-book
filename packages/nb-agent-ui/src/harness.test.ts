@@ -32,6 +32,19 @@ describe("harness 适配器：日志", () => {
         expect(transcript.problems()).toEqual([]);
     });
 
+    it("日志里的工具名是交给服务商的名字：会话快照里有声明时 toolId 是声明的 id，显式的 providerName 也认；没有快照时退回名字", () => {
+        const transcript = createHarnessTranscript();
+        transcript.applyLogEntry(entry("session_snapshot", {profile: {key: "qa", version: "1"}, initial: {}, tools: [{id: "nbook.story.search"}, {id: "nbook.lookup", providerName: "lookup_tool"}]}));
+        transcript.applyLogEntry(assistantEntry([{type: "toolCall", id: "c1", name: "nbook__story__search", arguments: {}}, {type: "toolCall", id: "c2", name: "lookup_tool", arguments: {}}]));
+        const [message] = transcript.messages();
+        expect(message?.kind === "assistant" && message.toolCalls.map((item) => item.toolId)).toEqual(["nbook.story.search", "nbook.lookup"]);
+
+        const bare = createHarnessTranscript();
+        bare.applyLogEntry(assistantEntry([{type: "toolCall", id: "c1", name: "nbook__story__search", arguments: {}}]));
+        const [first] = bare.messages();
+        expect(first?.kind === "assistant" && first.toolCalls[0]?.toolId).toBe("nbook__story__search");
+    });
+
     it("运行出错：末尾一条按错误类型写成的说明（本包目录的引用，视图按当前语言翻译），不带 provider 的原文；可重试的类型标为可重试", () => {
         const transcript = createHarnessTranscript();
         transcript.applyLogEntry(entry("session_snapshot", {profile: {key: "qa", version: "1"}, initial: {}, tools: []}));
