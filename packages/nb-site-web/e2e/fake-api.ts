@@ -8,6 +8,8 @@
  *
  * 反馈模块的管理接口（`site.feedback`，问卷三页用）也只答管理员的会话：问卷记在 `surveys` 里，新建、保存、发布、关闭、改上限、删除都改它，
  * 下一次 `GET` 按改过的回答。每个回应与每个请求体都按合同包的 schema 核对，对不上记进 `contractViolations`（用例结束时断言为空）。
+ * 同一个模块的报告、反馈与用量接口（“Agent 的报告”“用户反馈”两页用，`inboxRoute`）记在 `reports`、`messages` 里：筛选、分页、汇总、批量与单份删除、
+ * 改已读都改它，查询串也按合同包的查询 schema 核对；数据在 `fixtures/reports-messages.ts`。
  *
  * 授权确认页的两个接口按 `oauth` 回答；浏览器整页去授权端点（登录续接的继续地址）时回一页写着“授权端点”的 HTML，记进 `authorizeVisits`。
  */

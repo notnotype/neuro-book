@@ -170,6 +170,10 @@ test("导航：管理组里有“Agent 的报告”“用户反馈”，点它�
 test("导航：普通用户的会话进不了两页，也看不到入口", async ({page}) => {
     fake = await installFakeIdentity(page, {session: "user"});
     await page.goto(REPORTS);
+    // 先等外壳画好（账号一组的入口出现），再等管理一组的块有没有被拉：管理组是异步块，没等就数会空过。
+    await expect(page.getByRole("link", {name: "资料", exact: true})).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page).not.toHaveURL(/\/admin\/reports$/u);
     await expect(page.getByRole("link", {name: "Agent 的报告"})).toHaveCount(0);
     await expect(page.getByRole("link", {name: "用户反馈"})).toHaveCount(0);
     await expect(rowsOf(page, "reports")).toHaveCount(0);
@@ -349,10 +353,10 @@ test("报告：删除单份先确认，写明哪个工具哪一天；取消不�
 test("报告：简述当纯文字显示，标签与脚本不生效", async ({page}) => {
     await openReports(page);
     await expect(rowsOf(page, "reports")).toHaveCount(12);
-    const row = rowsOf(page, "reports").first();
-    expect((await cellsOf(row))[2]).toBe(MARKUP_ISSUE);
+    // 先看有没有真的画出标签、脚本有没有跑，再看文字原样：这两条各自能抓住 v-html。
     await expect(list(page, "reports").locator("img, b")).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as {__reportXss?: boolean}).__reportXss)).toBeUndefined();
+    expect((await cellsOf(rowsOf(page, "reports").first()))[2]).toBe(MARKUP_ISSUE);
     expect(fake.reports[0]!.reportId).toBe(MARKUP_ID);
 });
 
@@ -579,10 +583,10 @@ test("反馈：没留联系方式、没附环境的，详情里写明；标题�
     await expect(detail(page)).toBeVisible();
     await expect(detail(page).locator("dl")).toContainText("没有留联系方式");
     await expect(detail(page).locator("dl")).toContainText("没有附带环境");
-    await expect(detail(page).getByRole("heading", {level: 2})).toHaveText("<script>window.__messageXss = true</script>谢谢");
-    await expect(detail(page).locator("[data-site-admin-message-body]")).toHaveText("用了一个月，<b>很喜欢</b>。");
     await expect(detail(page).locator("[data-site-admin-message-body] b")).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as {__messageXss?: boolean}).__messageXss)).toBeUndefined();
+    await expect(detail(page).getByRole("heading", {level: 2})).toHaveText("<script>window.__messageXss = true</script>谢谢");
+    await expect(detail(page).locator("[data-site-admin-message-body]")).toHaveText("用了一个月，<b>很喜欢</b>。");
 });
 
 test("反馈：详情里删除先确认；取消不删，确认后详情关闭、这一行消失", async ({page}) => {
