@@ -459,6 +459,20 @@ describe("发出前整理请求头（adjustHeaders）", () => {
         expect(received.at(-1)!["x-mine"]).toBeUndefined();
     });
 
+    test("请求记录里的头是整理之后、实际发出的那份", async () => {
+        received.length = 0;
+        const recorded: Array<Readonly<Record<string, string>> | undefined> = [];
+        const response = await ompCall({model, apiKey: resolved.apiKey, priceKnown: false, transport: {maxHttpAttempts: 1}, headers: {"X-Mine": "mine"}, adjustHeaders: (_url, headers) => {
+            headers.delete("x-mine");
+            headers.set("X-Added", "1");
+        }})(request(), new AbortController().signal, () => undefined, {observe: {attempt: (attempt) => recorded.push(attempt.headers)}});
+        expect(response.stopReason).toBe("stop");
+        expect(recorded).toHaveLength(1);
+        expect(recorded[0]!["x-added"]).toBe("1");
+        expect(recorded[0]!["x-mine"]).toBeUndefined();
+        expect(received.at(-1)!["x-mine"]).toBeUndefined();
+    });
+
     test("钩子抛错：按这次请求发送失败处理，一个请求都没有发出", async () => {
         received.length = 0;
         const response = await send({adjustHeaders: () => {

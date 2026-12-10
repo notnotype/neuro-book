@@ -414,19 +414,24 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
                 if (late !== null) block(late);
                 for (const secret of proxySecrets(route.proxy)) if (!secrets.includes(secret)) secrets.push(secret);
             }
+            // 重定向交给调用方改地址，不替它跟随：跟随会把密钥带到没核对过的地址（docs/specs/harness/models.md）。
+            // `proxy: false` 是 Bun 的按次直连（1.4.3 起），类型声明里没有 `false` 这一项。
+            return (target.send ?? fetch)(input, {...init, redirect: "error", ...(route === null ? {} : {proxy: route.proxy as string})});
+        }) as typeof fetch;
+        const observed = observedFetch(guarded, observer, secrets);
+        /**
+         * 请求头在交给观察者之前定稿：请求记录里的头就是实际发出的（docs/specs/agent/request-trace.md 输出 5）。适配器自己加的头
+         * 在这之前都已经加上，所以宿主的整理（`adjustHeaders`）能改到它们。
+         */
+        const counted = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+            requests += 1;
+            const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
             const headers = new Headers(input instanceof Request ? input.headers : undefined);
             if (init?.headers !== undefined) new Headers(init.headers).forEach((value, name) => headers.set(name, value));
             // 只剥适配器垫的占位值本身（或 `Bearer <占位>`）：用户自己配的同名头哪怕含有同样的字符也照发。
             if (target.keyless === true) for (const name of AUTH_HEADERS) if (isSentinel(headers.get(name))) headers.delete(name);
-            target.adjustHeaders?.(url, headers, configuredHeaders);
-            // 重定向交给调用方改地址，不替它跟随：跟随会把密钥带到没核对过的地址（docs/specs/harness/models.md）。
-            // `proxy: false` 是 Bun 的按次直连（1.4.3 起），类型声明里没有 `false` 这一项。
-            return (target.send ?? fetch)(input, {...init, headers, redirect: "error", ...(route === null ? {} : {proxy: route.proxy as string})});
-        }) as typeof fetch;
-        const observed = observedFetch(guarded, observer, secrets);
-        const counted = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
-            requests += 1;
-            return observed(input, init);
+            target.adjustHeaders?.(new URL(href), headers, configuredHeaders);
+            return observed(input, {...init, headers});
         }) as typeof fetch;
         /** 不经 `fetch` 的传输（Bedrock SDK、Codex WebSocket）只交得出请求体：在回调里立刻序列化，provider 之后还会改这个对象。 */
         let builtPayload: string | null = null;
