@@ -1,0 +1,62 @@
+# t45 实现审查第 2 轮报告（592e11edd..HEAD）
+
+## 发现
+
+### 1. [重要] 正确性：adjustHeaders 抛错没有走 block()，不像 guard 那样立刻结束整次调用；Anthropic 协议上重试 11 次、约 49 秒，最后归成可重试的 network
+- 位置：`packages/nb-harness/src/kernel/model/omp.ts` 的 `counted`（约 427-435 行）；Spec `docs/specs/harness/models.md` 输出 21“抛错按这次请求发送失败处理”。
+- 现象（实验 /tmp/review-t45-impl-r2/expA.ts、expE.ts，真实 buildResolution + 本机假端点，钩子恒抛 `boom`，`transport.maxHttpAttempts: 1` 与产品一致）：
+  - openai-completions：65 ms，钩子 1 次，`error.kind="provider"`，message `boom`。
+  - anthropic-messages：48670 ms，钩子 11 次，`error={kind:"network", message:"Connection error.", retryable:true}`，`usage.complete=false`；原因 `boom` 丢了。
+  - OpenRouter 模板（openai-responses，没给 transport）：15517 ms、钩子 6 次。
+- 为什么是问题：`guarded` 里的地址核对失败用 `block()`（记下原因、`stopOnBlock.abort()`、抛错），注释写明“有的协议（Anthropic）会对抛错的请求按退避重试十来次，本地拦下的没有重试的意义”。钩子抛错是同一类确定性的本地失败，却走了普通抛错：SDK 把它当网络错误重试，最后以 `retryable:true` 交回，外层重试还会再乘一轮；用户看到的是“Connection error.”而不是真因。钩子是宿主代码，触发需要宿主有 bug，所以不是阻断，但合同写了“按发送失败处理”，现状是 49 秒挂住加丢原因。
+- 测试为何没抓到：`omp.test.ts`“钩子抛错”用 `maxHttpAttempts: 1` 且走 openai-completions，只断言 `stopReason==="error"` 与没有请求到达，看不出重试与归类。
+- 建议：在 `counted` 里 `try { target.adjustHeaders?.(...) } catch (error) { block({code: "adjust-headers-failed", message: ...}) }`（类别 local、立刻结束），测试改用 Anthropic 协议并断言耗时短、钩子只调一次、`error.kind==="local"`。`requests` 与请求记录：抛错时 `requests` 已 +1 而 observer 一次尝试都没记（钩子在 observedFetch 之外），可以接受但要在 Spec 写明“钩子抛错时请求记录里没有这次尝试”。
+
+### 2. [重要] 测试：插件接线（设置项 -> 钩子 -> 核心）没有任何用例，一行变异存活
+- 位置：`packages/neuro-book/src/plugins/models/backend/plugin.ts:60`。
+- 核实：把 `openRouterHeaderAdjuster(() => settings.get(modelsSettings.settings.openRouterAttribution), PRODUCT_VERSION)` 改成 `openRouterHeaderAdjuster(() => true, PRODUCT_VERSION)`，`bun test src/plugins/models src/plugins/agent/requests.test.ts` 仍 79 通过 0 失败 1 跳过。已恢复。`grep openRouterAttribution` 在测试里只有 `attribution.test.ts:41` 的默认值断言；`attribution.test.ts` 的“每次请求现读”用的是测试自己的闭包，不经真实设置服务。
+- 为什么是问题：这条接线正是“关掉开关就是不注明”这个对用户与隐私政策的承诺落地的地方；写错设置键、忘了接 `adjustHeaders`、版本号换成别的都没有用例会红。Spec 验收 8“同一份解析里开关拨了下一次请求跟着变”按字面是被闭包版本满足的，不是真实设置。
+- 建议：在 `models.test.ts`（真实设置场地）加一条：OpenRouter 地址的服务商经假端点发一次，读实收的头有 `http-referer`；用设置场地把 `nbook.models/openRouterAttribution` 写成 false 再发一次，实收没有；并断言 `user-agent` 以 `NeuroBook/${PRODUCT_VERSION}` 开头。
+
+### 3. [建议] 一致性：用户或扩展在请求级头里配的同名头会被归属整理覆盖或删除（`configured` 不含 request.headers）
+- 位置：`omp.ts` `configuredHeaders` 只取 `target.headers`；`options.headers` 却是 `{...target.headers, ...request.headers}`。
+- 现象：`ModelRequest.headers` 产品里现在恒为 `{}`（`complete.ts:50`、`view/request.ts:197`），但 `session/preview.ts` 有 `area: "headers"` 的改动项，说明扩展钩子可以改请求头。这类请求级头与归属头、缓存头、User-Agent 同名时，`applyAttribution` 因为 `configured` 里没有它而覆盖（归属三条、开关开）、删除（缓存头、开关关的归属头）或加前缀（User-Agent）。上一版（592e11edd）“请求自己的头赢”由 `taken` 集合保证，这次返工丢了这条。
+- 影响小：现在没有产品内的写入方；Spec 只写“服务商级或模型级请求头”。建议要么把 `request.headers` 也并进 `configured`（一行，且 Spec 写“请求级”），要么在 Spec 输出 27 写明请求级头不受保护。
+
+### 4. [建议] 测试：三处防御分支的变异存活
+- `attribution.ts`：
+  - 删旧名 `X-Title`（`for (const name of [LEGACY_TITLE, ...CACHE_HEADERS])` 里去掉 LEGACY_TITLE，变异 M2）：9 通过 0 失败。pi-ai 对 OpenRouter 本来就不发 `X-Title`（只有 vercel-ai-gateway 路径发），所以这一删在真实路径上是空操作，测试里的 `x-title` 断言也恒真；要么给一条“头里预先有 `X-Title` 时被删”的纯函数用例，要么删掉这个分支与 Spec 里“旧名不发”的一半（它只在请求级头带了 `X-Title` 时才有作用，见发现 3）。
+  - User-Agent 原值为空或缺失（变异 M4，去掉 `original === null || original === ""` 分支）：9 通过 0 失败。该分支在真实路径上不会走到（pi-ai 总会设 `omp/<版本>`），但代码里有，没有单测。
+  - 变异 M5（`original` 恒为空串）被检出，说明有原值的前缀拼接是有测的。
+- `omp.ts`：占位认证头的剥除挪到 `counted` 之后，没有用例在“删掉这一行”时失败（变异 O1：`omp.test.ts` 与 `tests/` 共 252 通过 0 失败）。`tests/models.test.ts` 的“免认证”用例只断言 openai-completions 上 `authorization` 为空，但 pi-ai 在这条路径上本来就不发哨兵。我另写实验（expD.ts）核对了行为：HEAD 上 openai-completions、openai-responses、anthropic-messages、google-generative-ai 四种协议都没有哨兵头；去掉剥除后 google 的 `x-goog-api-key: N/A` 会发出去。所以挪层没有回归，只是回归保护本来就薄（原有缺口，不是这次引入，但这次动了这行）。建议补一条 google-generative-ai 的免认证用例。
+
+### 5. [建议] 文档与顺序：adjustHeaders 在地址核对与选路之前调用，注释与 Spec 没说
+- 位置：`omp.ts` 的 `counted` 在 `observed -> guarded` 之外：先整理，后 `guard`、`route`。
+- 影响：对 guard 判不符的地址（例如 OMP 按环境变量改写的地址）宿主钩子照样被调用、拿到未经核对的 URL；`read()` 也照读设置。只加归属头所以无害，且观察者记录要放在整理之后才满足 Spec“请求记录的头是实际发出的”，顺序是有理由的；但 `OmpTarget.adjustHeaders` 的注释写“交给 `send` 之前”、Spec 输出 21 没提这一点，宿主要写“按地址做事”的钩子时不知道地址还没核对。建议在注释与 Spec 各加半句：“调用时地址尚未经 `guard` 与选路核对”。
+
+### 6. [建议] 设计：用户只配了 HTTP-Referer 时仍发我们的 Title 与 Categories
+- 位置：`applyAttribution`，逐头判断 `unset(name)`。
+- 现象（expB.ts 第三例）：用户配了 `HTTP-Referer` 与旧名 `X-Title: Legacy`，开关开时实收 `http-referer=用户值`、`x-openrouter-title=NeuroBook`、`x-title=Legacy`、`x-openrouter-categories=creative-writing`。OpenRouter 以 `HTTP-Referer` 识别应用，所以这些请求会在用户自己的应用页上记成标题 NeuroBook、分类 creative-writing，两个名字混在一起。Spec 明写“同名头照用户的”，实现与它一致，所以只是设计取舍：Referer 一旦被用户占用，整套归属三条（含 Title、Categories）一起不发会更干净。属边角，用户自己配 OpenRouter 归属头的人很少，可记已知限制。
+
+### 7. [建议] 文档：变更记录没有条目；上一轮建议 6 仍未处理
+- `packages/neuro-book/CHANGELOG.md` 的 `[Unreleased]` 没有关于这一特性的条目（新设置项、向 OpenRouter 注明来源、关掉 OpenRouter 响应缓存、User-Agent 前缀；在全 Task 范围 `29b14a40f..HEAD` 里也没有改动该文件）。按项目惯例用户可见改动合入前要补；关闭响应缓存会改变用户可观察的行为（以前“逐字相同的请求”会拿回缓存的同一段文字），更应写进去。
+- 上一轮建议 6（run-guards 分区描述没有提这一项；`docs/specs/agent/run-guards.md` 没有列 `openRouterAttribution`）本轮没动，Spec `models/service.md` 说它“显示在 run-guards 的分区里”，而 run-guards 里没有；未处理即可，由开发者决定。
+
+### 8. [建议] 代码质量：请求头合并逻辑重复
+- `wire.ts:sentOf` 与 `omp.ts:counted` 各写一遍“Request 上的头在前、init.headers 叠在后面”。现在 `counted` 已把合并结果作为 `init.headers` 交给 `observed`，`sentOf` 再合并一遍是恒等。抽成共享的 `mergedHeaders(input, init)` 可以避免两处以后分歧；`sentOf` 的注释“与 fetch 实际发的一致”其实不对（真实 `fetch(Request, {headers})` 里 `init.headers` 整个替换 Request 的头，不是叠加），能成立是因为 `counted` 先合并了。只是注释与重复，不影响行为。
+
+## 未发现问题的方面（逐项核对过）
+- 重点 1：`input` 是 `Request` 时，`counted` 合并出的 `Headers` 作为 `init.headers` 传下去，对真实 `fetch` 来说 init.headers 替换 Request 的头，而合并结果是并集，所以实发与 `sentOf` 一致；O2 变异（`observed(input, init)`）被两条新用例检出。重试时每次 `counted` 都从 `init.headers` 重新复制，不会累加 `NeuroBook/` 前缀（expB：两次尝试的 UA 都是 `NeuroBook/9.9.9 omp/18.14.0`，请求记录与线上一致）。
+- 重点 1：占位认证头剥除移层后，四种协议实测都不发哨兵（见发现 4）；Bedrock 与 Codex WebSocket 不经 fetch，原本就没有这一步，不受影响。
+- 重点 1：地址核对在整理之后做，没有功能性问题（见发现 5，只是文档）。
+- 重点 2：`configured` 来自 `requestAuth`（`{...provider.headers, ...config.headers}` 再解析 `env:`），模型级盖过服务商级，名字小写；用例与我的 expB 第三例（模型级 `http-REFERER` 盖过服务商级 `HTTP-Referer`）都对。目标头在每次 `call` 时现算，不进 `targetOf`。
+- 重点 3：`applyAttribution` 对 `Headers` 用 `set`，pi-ai 以别的大小写加的同名头在 `Headers` 里已并成一条，`set` 整条替换，没有残留；用户值在开关开关两种状态下都生效；归属三条开关关时删光；两条缓存头不论开关删（用户配了的留）；`User-Agent` 开关开时前缀、关时不动、用户配了的用用户的；开关每次请求现读（`read()` 在每次整理里调用）。已含 `NeuroBook/` 的原值不可能出现（用户配了就不整理；每次整理都从干净的 `Headers` 开始），所以不去重没有问题。
+- 重点 4：`attribution.test.ts` 用 `hooks.send` 改道到假端点，pi-ai 的 `model.provider === "openrouter"` 分支真的被走到：不给钩子时实收 `http-referer: https://omp.sh/`、`x-openrouter-cache: true`、`x-openrouter-cache-ttl: 3600`、`x-openrouter-categories: cli-agent`、`x-openrouter-title: omp`、`user-agent: omp/18.14.0`（expA.ts）。反过来，OpenRouter 模板把地址改成别的地址时 `model.provider` 变成 `generic-endpoint`，pi-ai 不加 omp 的头（expC.ts），所以“OpenRouter 模板改到中转站”不会把 omp 的归属头泄给中转站，Spec 的口径成立。plan 第 9 节各条在测试里都有对应用例；变异 M1（不删缓存头）、M3（User-Agent 不看开关）、M5、M6（开关关不删）被检出。`core.test.ts` 的 `check` 经钩子、列表与协议检测不经钩子，用例成立。
+- 重点 5：Spec 输出 27、验收 8、`harness/models.md` 输出 21 与隐私政策“关掉之后不再注明来源”和实现一致（关掉后 `User-Agent: omp/18.14.0` 仍在，那是 pi-ai 的原值、不含 NeuroBook 信息）；头里没有用户信息，只对 `openrouter.ai` 及子域名（含末尾的点）整理。
+- 不变量：输出 24 的身份与过期不受开关影响——`adjustHeaders` 只在 `buildResolution` 的 hooks 里传，不进 `targetOf`/`identityOf`/`stillCurrentFor`，结构上成立（只是没有用例专门测，属测试缺口，见下）；请求记录的头与实际发出一致（`omp.test.ts` 第二条与 expB 的 trace 对比）。
+- r1 的发现 1、2（omp 归属头/缓存头残留、大小写拼接）经 expB 核实已解决；发现 3（`request.headers` 分支无测）已随该分支删除而消失（但见本轮发现 3）；发现 4（check 与协议检测的用例）已补；发现 5（尾点主机）已改。
+- 验证：`bun test`：nb-harness `src/kernel/model` 70 通过、nb-models 89 通过、neuro-book `attribution.test.ts` 9 通过、`src/plugins/models` 与 `agent/requests.test.ts` 79 通过 1 跳过；nb-harness、nb-models、neuro-book 的 `tsc --noEmit` 均无输出。
+- 小的测试缺口（不单列）：Spec 输出 27“不影响身份”在 `core.test.ts` 里没有专门用例（结构保证，建议顺手补一条：解析之后拨钩子行为，`stillCurrent`/凭据身份不变）。
+
+## 数量
+阻断 0；重要 2（发现 1、2）；建议 6（发现 3 至 8）。

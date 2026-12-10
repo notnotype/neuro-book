@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t45-openrouter-app-attribution
-status: active
+status: done
 updated: 2026-12-10
 ---
 
@@ -31,7 +31,16 @@ updated: 2026-12-10
 
 ## 当前状态
 
-2026-12-10 开工：官方站域名已定（`neurobook.net`，w00037 t13），写了[计划](plan.md)。第一版实现（de80359e3、126f4dfca、592e11edd）经 Sonnet 审查：重要 2、建议 4，重要的两条引出决定 6–8，计划改为第二稿。
+2026-12-10 完成，Work 分支合入 master。
+
+- 实现：模型请求发出前的最后一层（nb-harness `OmpTarget.adjustHeaders`，在交给请求记录之前）由 `nbook.models` 整理发往 OpenRouter 的请求头：开关开时发我们的归属三条、`User-Agent` 前加 `NeuroBook/<版本>`；开关关时不发任何归属头（含 pi-ai 自带的 omp 那三条）；不论开关去掉 pi-ai 默认打开的响应缓存头；用户配了同名头一律用用户的值。整理钩子抛错按 `local`、码 `adjust-headers-failed` 结束整次调用。请求记录里的头改为实际发出的那份。Spec：`models/service.md` 输出 27 与验收 8、`harness/models.md` 输出 21；隐私政策与变更记录各一条。
+- 审查（Sonnet 两轮）：
+  - 第 1 轮（[`evidences/impl-review-r1.txt`](evidences/impl-review-r1.txt)）：重要 2、建议 4。两条重要引出决定 6–8，按计划第二稿返工；建议 3–5 随返工解决，建议 6（设置项放在“运行可靠性”页）不改：放到遥测的“隐私”页要两个插件互相依赖。
+  - 第 2 轮（[`evidences/impl-review-r2.txt`](evidences/impl-review-r2.txt)）：重要 2、建议 6。改了：钩子抛错立刻结束、不重试（补 Anthropic 协议用例，做过变异）；去掉空转的 `X-Title` 分支与 `User-Agent` 空值分支；Spec 写明整理在地址核对之前；变更记录补条目。不改：插件接线（`plugin.ts` 一行读设置）没有端到端用例，要测得给产品代码开测试专用的发送口子，取值逻辑与核心路径各有用例；`request.headers` 不进 `configured`（产品里没有写入方）；占位认证头剥除的覆盖本来就薄（审查实测四种协议无回归，不在本 Task 范围）；用户只配了 `HTTP-Referer` 时仍发我们的另两条（与 Spec 逐头判断一致）；`wire.ts` 与 `omp.ts` 各合并一次请求头（只是重复，行为一致）。
+- 验证：nb-harness `src/kernel/model` 70、nb-models 89、`src/plugins/models` 与 `agent/requests.test.ts` 79 条通过；三个包类型检查与 `governance:check` 通过。变异检查：缓存头不删、开关关不删归属、不留用户值、不去末尾点、不加 `User-Agent` 前缀、内核不调钩子、整理结果不交给记录层、抛错不走拦截，均有用例失败。`watch.test.ts` 与 `TelemetryWizardStep.dom.test.ts` 的失败是原有的（master 上与退回 t45 改动后同样失败），不属本 Task。
+- 已知限制：
+  - pi-ai 升级后若对 OpenRouter 新加别的头，不在整理名单里；归属头的变化有用例能发现，新增无关头发现不了。
+  - 没发过真实 OpenRouter 请求：NeuroBook 能否出现在 OpenRouter 的应用排行，要开发者用自己的密钥发一次后看。
 
 2026-11-24 记下，未开工。来源：开发者在讨论遥测（[w00053 t02](../../../w00053-telemetry-feedback-stats/tasks/t02-collection-scope-and-terms/README.md)）时提出。
 
@@ -51,4 +60,4 @@ updated: 2026-12-10
 
 ## 下一步
 
-按计划第二稿（决定 6–8）派 Sonnet coder 返工，再审一轮后合入。
+无。开发者用自己的 OpenRouter 密钥发一次请求，看应用排行里有没有 NeuroBook。
