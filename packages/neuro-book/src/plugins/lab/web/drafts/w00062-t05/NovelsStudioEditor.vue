@@ -2514,8 +2514,8 @@ defineExpose({
     align-items: center;
     gap: var(--space-3);
     min-width: 0;
-    padding: 3px;
-    margin: -3px;
+    padding: 6px;
+    margin: -6px;
     overflow: hidden;
 }
 
