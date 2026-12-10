@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t05-studio-and-editor
-status: active
+status: done
 updated: 2026-12-10
 ---
 
@@ -33,7 +33,7 @@ updated: 2026-12-10
 4. `shell-desktop`：同意。桌面顶栏、目录树、状态轨退到案头底色；目录树分卷折叠，当前章素白纸笺，状态只留“有未发布改动”圆点，字数悬停才显；发布本章是唯一主按钮。
 5. `mobile-views`：同意。手机顶栏 52 像素单行，写作、目录总表、作品设置收进书名菜单，保存与发布留在顶栏，版本历史与预览进“…”；目录抽屉行 44 像素；软键盘上抬时底条贴键盘；浮层按底条上方安全区定位。
 
-设计评审到此结束，外观与交互按 `r2-*` 场景定稿；下一步写 Spec 与计划。
+已完成并合入本地 master（未 push）：写作视图换成 NeuroBook 富文本编辑器，外壳按 `r2-*` 场景重做，Spec 输出 26 与验收 26 已晋升为 implemented。
 
 ## 当前状态
 
@@ -49,6 +49,16 @@ updated: 2026-12-10
 
 原型暴露的库缺口（实现时处理，评审板已列）：nb-ui `AnchoredPopover` 没有 `collisionBoundary`；禁用按钮上的提示要外包可聚焦容器；`createMarkdownEditorExtensions` 无条件带图片粘贴与贴图扩展；`onlyColor()` 不认设计 token。第 2 轮又暴露：nb-ui 的 `Input`、`Select`、`Textarea`、`ColorSwatches`、`SegmentedControl` 没有 44 像素触控档；`Drawer` 内置关闭按钮写死 28 像素，同传 `title` 与 `#header` 插槽报缺 `DrawerTitle`；`SuggestionMenu` 与 `DropdownMenu` 行高由全局变量定死，`SuggestionMenu` 没有 `collisionBoundary`；`Select` 的 `w-full` 只能用原子宽度类覆盖；`Popover` 的触发器里直接放 `Tooltip` 会吞掉点击。进入实现阶段时在 w00063 下开 Task 处理，先于编辑器实现的触控相关部分。
 
+## 实现与验证（2026-12-10）
+
+分 4 片在 `w00062-t05/impl` 实现（编辑器、工具条与浮层、页面接入与外壳、e2e），每片由 Sonnet reviewer 审查后修正；Spec 晋升前又逐句核对 88 条（63 条对上，余下为缺口），查出并修了一个真缺陷（站点编辑器里在首块键入 `---` 会变成 frontmatter，现已滤掉该扩展）并补了测试。e2e 另外查出两个产品缺陷并已修：工具提示先吃掉第一次 Esc、桌面窄宽度（721 到约 1000 像素）顶栏标签与右侧控件重叠（现分档收成图标，标签始终居中）。
+
+验证：包 `typecheck`、`bun test` 31 条、`vitest` 260 条、`governance:check`、`docs:check` 通过；`bun run test:e2e` 六个文件 129 条通过（收口前的整份运行，其后又补的 `studio-editor.e2e.ts` 41 条整份通过）；入口闭包 gzip 84.93 KB，写作台块约 966 KB 原始（`chunkSizeWarningLimit` 放到 1100，构建测试另设写作台块不超 1,110,000 字节、其余块不超 600,000）；在预览服务上走查桌面 1440 与手机 390，输入、选中、斜杠菜单、保存状态正常，无 pageerror。
+
+晋升的 Spec：`site/novels` 输出 26 与验收 26。核对时按实现改了字面：自动保存写“约 1.5 秒”；当前章字数常显；目录树记号含“草稿”；桌面右侧多“更多”；“不用分隔线”限定为三块之间；窄宽度分档；验收 26 写明各子句测的视口。
+
+已知限制与没验证到：真机软键盘、Safari 与 Mac 键位、Word 与网页粘贴的结构、输入法组合输入的真实行为、10 万字实机输入延迟、撤销栈在“载入”重读后的行为（只读过代码）。`src/novels-app.dom.test.ts` 里阅读页的存档用例在 master 上同样偶发失败（交替重跑 master 5/8、本分支 4/8 失败），与本 Task 无关，未处理。库缺口（nb-ui 触控档、Drawer、SuggestionMenu 与 AnchoredPopover 的 `collisionBoundary`、nb-markdown 扩展开关等）已记入 w00063 的“后续”，写作台内用调用方的最小办法绕开。
+
 ## 下一步
 
-写 Spec 与计划（`plan.md`），开发者无须再确认外观；再交 coder 实现。
+无。w00062 的 t06 按需做。
