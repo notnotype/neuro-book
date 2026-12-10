@@ -4,7 +4,7 @@
  * 调用触发（`support/feedback-world.ts`），不伪造调用方。
  *
  * 前提成立要“告知记录在这次运行之前写下”：场地先起一次不带收件地址的运行并关掉遥测告知。服务端入口是可推时钟的那个
- * （`support/feedback-clock-entry.ts`）：Agent 报告发送前的随机延迟缩短，“满 14 天再问”靠推时钟。
+ * （`plugins/feedback/testing/probe.ts` 的可推时钟）：Agent 报告发送前的随机延迟缩短，“满 14 天再问”靠推时钟。
  * 等页面上可观察的状态，不按固定时长等待。
  */
 

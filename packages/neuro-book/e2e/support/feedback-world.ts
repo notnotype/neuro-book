@@ -5,8 +5,8 @@
  * Agent 工具（`feedback_draft`、`report_issue`）不伪造调用方：模型端点（`agent-endpoint.ts`）排一条“调这个工具”的脚本回复，真实的
  * Agent 会话去调，工具的结果、对话里的卡片与服务端插件的状态都走真实路径。
  *
- * 两种服务端入口：缺省是探针入口（`fixture-entry.ts`，系统时钟）；`clock: true` 是 `feedback-clock-entry.ts`，时刻可推、
- * Agent 报告发送前的随机延迟缩短（见那个文件的头注释）。
+ * 服务端入口都是探针入口（`fixture-entry.ts`）：缺省用系统时钟；`clock: true` 时给它偏移文件，时刻可推、Agent 报告发送前的随机延迟
+ * 缩短（见 `plugins/feedback/testing/probe.ts` 的头注释）。
  */
 
 import {spawn} from "node:child_process";
@@ -27,7 +27,7 @@ import type {FeedbackIngest} from "./feedback";
 export interface FeedbackWorldOptions {
     /** 用例名，进临时根的名字。 */
     readonly name: string;
-    /** 用可推时钟的入口（`feedback-clock-entry.ts`）。 */
+    /** 用可推的时钟（`plugins/feedback/testing/probe.ts`）。 */
     readonly clock?: boolean;
     /** 第一次启动之前先起一次不带收件地址的运行并关掉遥测告知（报告的前提要告知写在这次运行之前）。 */
     readonly acknowledged?: boolean;
@@ -56,26 +56,6 @@ export interface FeedbackWorld {
 
 const NO_ONLINE_CATALOG = {NBOOK_MODELS_CATALOG_URL: "", NBOOK_NETWORK_TEST_URL: "http://127.0.0.1:9/cdn-cgi/trace"};
 
-/** 起 `feedback-clock-entry.ts`：环境同 `startProbeServer`，只是入口不同。 */
-async function startClockedServer(stateRoot: string, env: Readonly<Record<string, string>>, port: number): Promise<ProbeServer> {
-    const child = spawn("bun", [join("e2e", "support", "feedback-clock-entry.ts"), "--stop-stdin"], {
-        cwd: PACKAGE_ROOT,
-        env: {...process.env, NBOOK_STATE_ROOT: stateRoot, NBOOK_PORT: String(port), NBOOK_RPC_PORT: "0", NBOOK_WEB_ROOT: join("dist", "e2e", "web"), NBOOK_TEST_PLUGINS: "test.remote-probe", ...NO_ONLINE_CATALOG, ...env},
-    });
-    const handle = track(child);
-    const rpcUrl = (await handle.waitFor(/RPC listening on (\S+)/u))[1] as string;
-    const url = (await handle.waitFor(/Listening on (\S+)/u))[1] as string;
-    return {
-        ...handle,
-        url,
-        rpcPort: Number(new URL(rpcUrl).port),
-        async stop() {
-            child.stdin.end("stop\n");
-            return handle.exit;
-        },
-    };
-}
-
 export async function startFeedbackWorld(browser: Browser | null, options: FeedbackWorldOptions): Promise<FeedbackWorld> {
     const tmp = await createTestTmpRoot("neuro-book-e2e", options.name);
     const stateRoot = join(tmp, "state");
@@ -103,8 +83,8 @@ export async function startFeedbackWorld(browser: Browser | null, options: Feedb
         expect(await before.stop()).toBe(0);
     }
 
-    const env = {HOME: tmp, NBOOK_TELEMETRY: "", NBOOK_TEST_FEEDBACK_ORIGIN: ingest.origin, NBOOK_E2E_CLOCK_FILE: clockFile};
-    const startServer = (port: number): Promise<ProbeServer> => options.clock === true ? startClockedServer(stateRoot, env, port) : startProbeServer(stateRoot, {port, env});
+    const env = {HOME: tmp, NBOOK_TELEMETRY: "", NBOOK_TEST_FEEDBACK_ORIGIN: ingest.origin, ...(options.clock === true ? {NBOOK_E2E_CLOCK_FILE: clockFile} : {})};
+    const startServer = (port: number): Promise<ProbeServer> => startProbeServer(stateRoot, {port, env});
     let server = await startServer(0);
     const port = Number(new URL(server.url).port);
     let offset = 0;
