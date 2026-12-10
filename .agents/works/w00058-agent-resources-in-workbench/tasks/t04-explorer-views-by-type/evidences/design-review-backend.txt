@@ -1,0 +1,242 @@
+# w00058 t04 设计审查：服务端、跨进程与工作台合同
+
+审查对象：`.agents/works/w00058-agent-resources-in-workbench/tasks/t04-explorer-views-by-type/plan.md`（3.1、3.2、3.3、第 4 节）。只读；实验脚本在本目录 `exp/`。条目按核实先后追加，末尾“汇总”里按影响排序。
+
+---
+
+## B1 【重要】【依赖的机制不存在】`page` 说在“agent 后端内存里的会话索引”上做，实际每次调用都是整盘读索引
+
+- 位置：plan.md:19（技术选型）、plan.md:30（`page`）；`packages/nb-harness/src/kernel/log/jsonl-store.ts:436-449`（`list`）、`packages/neuro-book/src/plugins/agent/backend/agent.ts:455-466`（服务的 `list`）。
+- 现象：`store.list()` 对 `sessions/` 下每个会话目录 `await files.read(<id>/index.json)` 再 `JSON.parse`，串行逐个读（循环里 await），最后排序。后端里没有常驻的“全部会话索引”：`SessionTitles`、`SessionRelations`、`TreeSpend` 只在启动时 `load(scanned)` 一次，只存标题、父子关系、花费，没有 `lastActivityAt`、`archived`、`profile`、`caller`。
+- 为什么是问题：计划的“游标分页 + 标题搜索 + total”每一批都要重新做一次整盘读：游标只省网络，不省磁盘。取 20 条的一批，磁盘开销和取全部一样。`total` 更是只能全量过滤才知道。计划第 7 节把“会话数上千时的分页性能”列为未验证边界，但开发者决定 3 要的恰恰是取消 200 上限，所以最坏情形就是主路径。
+- 数字（本机实测，`exp/list-bench2.ts`，模拟 `list` 的“读目录、逐个异步读 index.json、parse、排序”，热缓存，测量时系统负载约 24，所以是偏悲观值）：2000 个会话约 244 毫秒每次，5000 个约 538 毫秒每次；同步读的下界（`exp/list-bench.ts`）2000 个约 34 毫秒。每滚一批一次，滚完 2000 个会话是 100 批，累计在服务端事件循环上占 3 到 24 秒；搜索防抖后每个按键间隔一次。这段读盘和会话运行共用同一个 Node 事件循环与文件句柄（`list` 在 `agent.ts:456` 还要先过 `table.gate()`）。
+- 如何核实：读 `jsonl-store.ts:436-449`；跑 `bun run exp/list-bench2.ts 2000`。
+- 建议改法：二选一并写进计划。(a) 后端维护一份内存里的索引快照（启动时 `scanned` 已经读了全部，之后由 `onLog` 的 `titleChanged`、`archived`、非 quiet 事件增量更新，`onForked` 与首条日志登记新会话），`page` 与 `list` 都从它出；这同时是 B2 里“变化通知”的来源。(b) 不做缓存，`page` 在一次调用里复用同一次 `store.list()` 结果并给整份短期缓存（比如 1 秒，或按 `onLog` 失效）。无论哪种，第 7 节的性能验证要从“只用生成的样本测”改成写出预算（例如 5000 个会话每批 < 50 毫秒）。
+
+---
+
+## B2 【重要】【接口与合同、遗漏】`page` 的游标与总数在会话变动时的行为没有定义，且没有“列表变了”的通道
+
+- 位置：plan.md:19、plan.md:30、plan.md:35（`page(query, cursor)`）；排序键来源 `packages/nb-harness/src/kernel/log/index-file.ts:44-66`（`lastActivityAt` 的推进规则）。
+- 事实核实：
+  1. 排序键 `lastActivityAt` 是可变键：`advanceIndex` 对除 `noticeQueued/noticeRemoved/noticeTaken/wakeGate` 与两个提醒命令之外的**每个**事件取 `Math.max(old, event.at)`。所以正在对话的会话每条消息、每个工具事件都在变；**改标题（`titleChanged`）与归档/恢复（`archived`）也是非 quiet 事件，会把会话顶到最前**；新会话的自动标题在第一轮结束后写入，也会再顶一次。
+  2. `list` 的现有排序 `b.lastActivityAt - a.lastActivityAt` 没有次级键（`jsonl-store.ts:448`），同一毫秒的两个会话顺序取决于目录读取顺序。
+  3. 合同里没有任何“会话列表变了”的事件：`events` 只有 `frames`、`activityChanged`、`treeChanged`、`jobsChanged`、`profileCatalogChanged`、`skillsChanged`（`shared/remote.ts:399-411`）。右栏靠面板开着时每 15 秒轮询 `list`（`web/SessionPanelHost.vue:43`）。
+- 异常序列（按“（lastActivityAt, id）倒序 keyset 游标”推演，不是 offset）：
+  - 漏项：滚到第 1 批尾（游标 = 第 20 条）后，位于第 3 批的会话 X 收到一条消息或被改名，`lastActivityAt` 超过游标，X 跳到游标之前；后续各批不再返回 X，直到客户端重头来。用户看到的是“这个刚动过的会话列表里找不到”。
+  - 过期行：已加载的会话 A 被改名或归档，客户端手里的是旧标题、旧时间，归档的仍在列表里；没有事件也没有重取，直到用户重新进入。
+  - 新会话不出现：计划没有让“全部”在新建会话后刷新的办法（`sessions://` 根现在靠文件服务的 `watchRoot`/`onSessionsChanged` 订阅自动重列，见 `agent/backend/plugin.ts:180-195`；换成 `page` 后这条通路就丢了）。
+  - `total` 每批重算，批与批之间会变，底部“已显示 X / Y”可能出现 X 大于 Y（已加载行里有刚归档的）或 Y 在滚动中跳动。
+  - 搜索时 `total` 的含义计划没写：应明确是“命中的条数”，并说明与不搜索时同样每批重算。
+  - 游标不绑定过滤条件：换查询后用旧游标，keyset 仍然成立但结果是意外的；客户端必须丢弃在途批并从第一批重来，计划只在 3.5 提了“防抖后从第一批重来”，没有丢弃在途请求（右栏 `session-list.ts:57` 有 `latest` 令牌，可参照）。
+  - 游标格式、非法游标的失败码、`limit` 越界与 `query` 长度上限均未写；合同习惯是用 `errorsOf` 声明失败码，计划的 `page` 没有 `errors`。
+- 为什么是问题：后续切片“照字面实现”得到的是一个会漏项、会过期、没有失效通道的列表，而 Spec 条目（sessions.md 的 `page`）要写的语义恰好没有可写的东西。
+- 如何核实：读 `index-file.ts:44-66`、`shared/remote.ts:399-411`、`agent/backend/plugin.ts:175-195`。
+- 建议改法：
+  1. 游标定为 `(lastActivityAt 倒序, id 倒序)` 的不透明字符串，服务端比较时用同一对键，并给 `list` 的排序也补上 id 次级键。
+  2. 加一个没有载荷的事件（形状同 `skillsChanged`），例如 `sessionsChanged`：由 B1 的内存索引在“出现新会话、改标题、归档、`lastActivityAt` 变化（合并，至多每秒几次）”时推；客户端收到后从第一批起按已加载的批数重取（或只重取第一批并按 id 合并去重）。
+  3. 条目里带 `lastActivityAt`（`ListedSession` 已有），客户端按 id 合并，重复 id 以新的为准。
+  4. `total` 定义为“当前作品、当前查询下命中的会话数，每次调用重新计算”，Spec 写明批与批之间可能变。
+  5. `page` 声明 `errors`：`invalid-cursor`、`storage-failed`（`storageErrors`），输入加 `query` 与 `cursor` 的 `maxLength`。
+
+---
+
+## B3 【重要】【与已定设计一致、破坏既有约定】“范围与右栏列表一致”不成立：服务端的 `list` 过滤的是“归属树”，不是“挂在别的会话下的子会话”，且排序与搜索也与右栏不同
+
+- 位置：plan.md:30；`agent/backend/agent.ts:455-466` 与 `:604-619`（`ownedTrees`）；`agent/backend/remote.ts:210-216`；`agent/web/session-list.ts:78-85`（`roots`）、`:87-135`（`items`）。
+- 事实核实：
+  1. 服务端 `list` 的默认过滤是 `!owned.has(id) && archived===false && background===false`（可再按 `project`）。`ownedTrees` 只排除“`owner` 非空的会话与它们的后代”（bot 的主对话及其子会话），**不排除一般的子代理会话**。
+  2. 右栏把子会话挂在父会话下，是**前端**按 `entry.parent` 做的：`remote.ts:213` 在 `caller.kind==="session"` 时给条目加 `parent`，`session-list.ts:80` 的 `roots` 取 `parent === undefined`。所以“不含挂在别的会话下的子会话”在服务端需要新增一条判据 `caller?.kind !== "session"`；计划写“范围与右栏一致”却没写这条，照字面实现 `page` 会把前台子代理会话当成顶层行。
+  3. `caller.kind === "workflow"` 的会话：右栏里它们没有 `parent`，是顶层行；服务端判据要写成“只排除 `kind === "session"`”，不能写成“有 caller 就排除”。
+  4. 排序：右栏 `items` 的 `updatedAt` 是“自身与全部后代中最新的”（`session-list.ts:116`），即子代理刚动过的父会话在右栏排最前；`page` 只按自身的 `lastActivityAt`，同一个会话在两处排位不同。计划没有说明这是有意的。
+  5. 搜索：右栏匹配“标题与说明”（`session-list.ts:99-100`，`description` 也参与），`page` 只匹配标题；用户在右栏搜得到的词在这里搜不到。“搜索按标题子串”是计划自己定的（开发者决定 3 只说“可搜索”）。
+  6. 右栏的 `scope` 有“本作品/全部作品”，无作品窗口时 `project` 为空；`page` 输入写 `{project, ...}`，没写 `project` 是否可选。`sessions://` 根现在不按作品过滤（plan.md:14）；而开着的对话（3.3）里可以有别的作品的会话，它们在“全部”里没有但在“开着的”里有。
+- 为什么是问题：决定 7 第一点（开发者已认可）依据的是“与右栏列表一致”，实际不一致的三处（子代理、排序、搜索字段）会被用户当成缺陷。
+- 如何核实：读上面各行；`bun test` 里造一个有 `caller.kind==="session"` 的非归属会话调 `service.list()`，它会出现在结果里。
+- 建议改法：服务端 `page` 明确写四条过滤：作品、`!archived`、`!background`、`caller?.kind !== "session"`（再叠 `ownedTrees`）；搜索字段与右栏统一为标题加说明（或把差异写进 Spec 并由开发者认可）；排序是否要“含后代最近活动”要决定——要的话服务端要有后代索引（`SessionRelations` 已有 `childrenOf`），不要的话 Spec 写明与右栏顺序可能不同。`project` 缺省的含义写进合同。
+
+---
+
+## B4 【重要】【遗漏】“开着的”一行要显示标题、Profile、时间，但 `open()` 只给 `{sessionId, current}`，没有按 id 取摘要的途径
+
+- 位置：plan.md:37（`open`）、plan.md:47（行尾相对时间与圆点）；`agent/shared/remote.ts:284`（`header`）、`:220`（`ListedSession`）；`agent/backend/remote.ts` 里的 `entry(id)`（后端内部有，合同没有）。
+- 现象：开着的会话可以是：已归档的、`background` 的、别的作品的、有归属的 bot 会话、被打开的子代理会话（`FOCUS_SESSION_COMMAND` 不限制），它们都不在 `page`（范围已排除）里。`header` 返回的是 `SessionHeader`（`events.ts:364-383`），没有标题与最近活动时间；`ancestors` 只给祖先。浏览器目前拿到某个会话的标题与时间的唯一途径是 `list`。
+- 为什么是问题：“开着的”视图是缺省视图，一打开就要画；没有按 id 取摘要的方法，要么再拉一次全量 `list`（和取消 200 上限的目标矛盾），要么这几行只能显示 id。
+- 如何核实：读 `shared/remote.ts` 的方法表，没有按 id 取索引条目的方法。
+- 建议改法：`page` 加可选 `ids`（按 id 取摘要，不受归档、后台、作品范围限制），或新增 `entries({ids})`；返回形状同 `ListedSession`；`open` 的变化与 B2 的 `sessionsChanged` 共用刷新。
+
+---
+
+## B5 【重要】【破坏既有约定、重复造轮子】服务的 `openSession`、`newSession` 与已有命令 `nbook.agent.focus-session`、`nbook.agent.new-session` 重复，且“在右栏打开”与命令的实际规则冲突
+
+- 位置：plan.md:37；`agent/web/plugin.ts:104-105`、`:141`、`:1016-1020`（`reveal`）、`:1056-1075`（`FOCUS_SESSION_COMMAND`）。
+- 现象：`focus-session` 已经实现了：打开前读会话头，确定打不开的码（`session-not-found`、`log-corrupt`、`needs-migration`）直接交回失败；会话树的根有归属（bot 的主对话及其子会话）时开到消息视图而不是对话视图（conversation.md 输出 53）；其余按 `lastPosition`（右栏或编辑区页面）揭示后打开。`new-session` 会先弹 Profile 选择（`pickProfile`）。资源管理器已经依赖 `commandServiceKey`，可直接 `commands.execute`。
+- 为什么是问题：计划的 `openSession(id)`“在右栏打开”会绕过归属判定（开出 bot 会话的右栏对话视图，破坏输出 53），也与“最后用过的位置”规则不一致；两套入口要一起维护。`newSession()` 若不弹 Profile 选择就是新行为。
+- 如何核实：读 `plugin.ts:1056-1075`。
+- 建议改法：删掉 `openSession`、`newSession`，资源管理器经命令服务执行 `nbook.agent.focus-session {sessionId}` 与 `nbook.agent.new-session`；“没有 agent 时没有‘新对话’”由命令不存在（命令服务查不到）判断，不另设可选服务能力。服务只剩 `open`（响应式）与 `page`。如果坚持要 `page` 在服务里，也只是 `remote.page` 的薄包装，可以让资源管理器自己用 `context.remote.use(agentSessionsContract)`（`agentSessionsContract` 已经导出，`callers: ["browser"]`），则整个“浏览器内服务”只剩 `open` 一件事。
+
+---
+
+## B6 【重要】【接口与合同】`weight` 在老用户的追加路径上无法生效：`reconcileViews` 的落位规则是“从前一个分节取一半”，3 : 2 只在第一次生成时成立
+
+- 位置：plan.md:25、plan.md:41（`weight: 3` / `weight: 2`）；`packages/neuro-book/src/plugins/workbench/web/state/default-tree.ts:88-93`（默认树平分）、`:168-182`（`reconcileViews` 逐个 `openPanelAtEdge`）；`state/containers.ts:132-138`（`sectionLanding`）；Spec `docs/specs/ui/workbench-layout.md` 输出 4（成为最后一个分节）、测试 `default-tree.test.ts:236-247`（“从前一个分节取一半”）。
+- 实验（`exp/reconcile-exp.ts`，真实 `defaultLayoutDoc` + `reconcileViews`，侧栏高 878）：老用户文档只有 `nbook.explorer` 一个分节，目录里变成四个视图后，追加出的分节意图高度是 文件 439、会话 219.5、Agent 设定 109.75、参考资料 109.75，即 4 : 2 : 1 : 1；两个缺省收起的不占份额，所以文件与会话展示比是 2 : 1，不是决定 7 要的 3 : 2。第一次生成（无记录、无模板）时 `defaultLayoutDoc` 现在是四个分节各 219.5（平分）。
+- 为什么是问题：
+  1. 计划 3.1 写“`defaultLayoutDoc` 与 `reconcileViews` 新建分节时用它们（`collapsed`、`weight`）”，但 `reconcileViews` 面对的是已有用户记录：已有分节的意图是用户拖出来的，“已存在的分节不动”与“展开分节按 3 : 2 分高度”在这里是矛盾的。`weight` 缺省 1 的含义也只对“同一批新建的分节之间”成立，没有写清谁与谁比。
+  2. 受影响的不止“老用户”：每个已打开过的作品各存一份布局（project 分区），无作品窗口一份（user 分区），新项目的初始布局取模板 `workbench.layout-template`（`records.ts:6`、`:32`，去掉动态标签的整份文档）。升级后的模板仍只有 `nbook.explorer` 一个分节，所以升级后**新建的项目**也走 `reconcileViews` 的追加路径、拿到 2 : 1，只有“从没存过布局的新用户”才拿到 3 : 2。
+  3. “收起”如何落到追加的分节上也没写：`reconcileViews` 用 `openPanelAtEdge` 新建面板记录，这里要把 `collapsed: true` 写进新记录；`setPanelCollapsed` 的限制（区域此刻只显示一个分节时收不起，`layout-doc.ts:1296-1307`）与 Spec 输出 11 要一起核对。
+  4. Spec 输出 1 里“每个容器的分节各自平分整列”（`default-tree.test.ts:162-167` 的用例）会变，计划第 4 节的 `ui/workbench-layout.md` 只说“内置侧栏分节的说法改成现状”，没有列“平分”与“追加取一半”两条规则的改写。
+- 如何核实：跑 `bun run .local/agent/works/w00058-agent-resources-in-workbench/tasks/t04-explorer-views-by-type/reports/exp/reconcile-exp.ts`（在 `packages/neuro-book` 下）。
+- 建议改法：把 `weight` 的语义缩小并写死——只在 `defaultLayoutDoc` 里按声明的比例分配（四个分节按 3 : 2 : 1 : 1 分，收起的不占展示份额但留份额）；`reconcileViews` 追加时：新分节的 `collapsed` 照声明写入，尺寸仍按“从前一个分节取一半”，但取的是最后一个**展开**分节的一半，使展开着的两节比例落在 3 : 2 附近（或明确说老布局追加后是 2 : 1 并写进 Spec 与 e2e 验收，不再承诺 3 : 2）。验收映射里要加三个用例：无记录、有记录只含 `nbook.explorer`、模板只含 `nbook.explorer` 各自的分节高度。
+
+---
+
+## B7 【重要】【接口与合同、被破坏的既有约定】“按下的切换动作常显”按现有 CSS 写不成“一条豁免”：透明度挂在整组动作容器上，豁免会让整组按钮一起常显
+
+- 位置：plan.md:26、plan.md:10；`packages/neuro-book/src/plugins/workbench/web/components/hover-actions.css`（整份）、`components/WorkbenchPanelHead.vue:292-306`。
+- 现象：视图动作是一个容器 `<div data-hover-actions>`，里面是该视图的全部动作按钮（`WorkbenchPanelHead.vue:292`），`opacity: 0` 的选择器作用在这个容器上；现有的“按下常显”豁免写成 `:not([data-hover-actions="frame"]:has([aria-pressed="true"]))`，只给框架按钮那个容器，原因是框架按钮容器里的就是那几个按钮。子元素的不透明度不能高于父元素，所以要让“按下的那一个按钮常显”，不能只在选择器末尾再加一个 `:not(...)`：把豁免放宽到视图动作容器，结果是容器里**所有**按钮（刷新、新建文件夹等）在“显示清单文件”或“全部”按下期间一起常显。
+- 影响面：使用 `toggled` 的视图动作目前有 `nbook.explorer`（`explorer/web/plugin.ts:51`）与 `nbook.tasks`（`tasks/web/plugin.ts:82` 的 `TOGGLE_ALL_PROJECTS_COMMAND`），加上第三方视图；会话视图按计划有两个开关（“全部”“显示会话日志”），常开一个就让整组常显。这和决定 5 的“按下的按钮不随鼠标移开隐去”（只指那一个按钮）不同，也让 views.md 输出 10 写的“框架按钮和它们同一个随鼠标显示的范围”失去意义。
+- 为什么是问题：计划把它列成 3.1 第二条、“一条同样的豁免”，实现者照字面做会得到上面的整组常显，或者发现不行再返工；风险节只提了“改了所有视图的行为”，没提这是一个结构性改动。
+- 如何核实：读 `hover-actions.css` 与 `WorkbenchPanelHead.vue:292-306`；在 Lab 里摆一个有 `toggled` 动作且按下的视图，悬停离开后看其余按钮是否隐去。
+- 建议改法：把透明度从容器下放到按钮（`[data-hover-actions] > button:not([aria-pressed="true"])`，容器本身不再 `opacity: 0`），框架容器沿用现有规则；Spec 输出 10 改写为“按下的切换按钮一直显示，其余按钮照旧随鼠标显示”，并在 `view-actions.test.ts` 加“按下的按钮常显、同组别的按钮仍隐”的用例（组件级，Lab 或 dom 测试里读计算样式 opacity，不要只断言 `aria-pressed`）。
+
+---
+
+## B8 【重要】【遗漏】决定 5 的“标题写会话（全部）”在视图合同里没有对应机制，计划的任何一节都没有负责
+
+- 位置：README 决定 5（`scope-toggle=header`）；plan.md 3.1、3.4、3.5 均未提；`packages/neuro-book/src/plugins/workbench/web/contracts.ts:36-43`（`ViewImplementation` 只有 `load` 与 `badge()`）、`plugins/workbench/shared/views.ts:57-100`（`title` 是登记后不变的声明数据）。
+- 现象：视图的标题是静态声明（`TextSchema`），实现侧能动态给的只有 `badge(): number | null`（标题后的计数，正整数才显示，views.md 输出 17）；内置视图“申请接管面板头标题区”的机制（views.md 输出 19）标着 planned、且不经 SDK 公开。“会话（全部）”既不是计数也不是静态标题。
+- 为什么是问题：开发者已定的设计（决定 5，按下即“全部”、标题随之变）在工作台合同里没有实现路径；实现到切片 5 才发现要么改 `ViewImplementation`（加 `title?()`，影响面是整个视图系统与 Spec）、要么违背决定。
+- 如何核实：`grep -n "title" packages/neuro-book/src/plugins/workbench/web/contracts.ts` 只有 `badge`；views.md 输出 17、19。
+- 建议改法：在 3.1 里加一条：`ViewImplementation` 增加可选的 `titleSuffix?(): Text | null`（响应式，同 `badge`），外壳在标题后追加；或者把“全部”只靠按下态的切换按钮与行内容表达，并向开发者确认放弃标题后缀。无论选哪个，要写进 views.md 输出 17。
+
+---
+
+## B9 【重要】【兼容与迁移】`VirtualEntrySchema` 是 `additionalProperties: false`，且浏览器端会再校验一遍输出；加 `origin` 而不升 `nbook.files/schemes` 的版本，会让没刷新的旧窗口整条虚拟根读失败
+
+- 位置：plan.md:31；`packages/neuro-book/src/plugins/files/shared/contracts.ts:293-300`（`VirtualEntrySchema`，`additionalProperties: false`）与 `:360`（`schemesFilesContract`，version 2）；`packages/nb-runtime/src/remote/node.ts:693-700`（`#checkOutcome`：调用方一侧用自己那份合同的输出 schema 再核对一次）；约定见 `agent/shared/remote.ts:414-419` 的版本注释。
+- 现象：新服务端对 `skills://`、`stickers://` 根给出的条目带 `origin`；旧窗口的合同副本里条目对象不允许额外属性，`validationProblems` 失败 → 调用方得 `provider-error`“返回值不符合合同”，而不是项目约定的 `version-changed`（提示刷新）。agent 合同的注释写得很明白：调用方按自己那份合同核对，没刷新的窗口会把新形状报成 `provider-error`；“升版本让它整个得 version-changed”。该注释豁免的“加方法与快照字段”是宽松对象（`Type.Unsafe`/`object<>()`），这里不是。
+- 另外核实的：Agent 一侧不会看到 `origin`。`renderVirtual`（`packages/nb-harness/src/kit/files/index.ts:127-133`）只输出 `address`、`title` 与 `meta` 的键值，三个调用点（`files/backend/mounted.ts:240`、`files/backend/workspace-files.ts:139`、`agent/backend/resources.ts:166`）都经它，新加的顶层字段不会被渲染。TUI 调用方（`callers: ["browser", "tui"]`）会收到字段，无影响。`stickers://` 的 `meta.source` 是中文显示字（`stickers/backend/scheme.ts:13`：“我的/插件/内置”），Agent 仍会看到它，这是现状，不变。
+- 为什么是问题：计划只说“核对渲染函数并加用例守住”，没有说合同版本；而且 `origin` 只用于浏览器端过滤，如果过滤做在服务端（给 `list` 加一个可选参数）就不用改条目形状。
+- 如何核实：读 `contracts.ts:293-300`；在旧合同副本上验证：`validationProblems(VirtualEntrySchema, {name:"x", address:"a", origin:"user"})` 会报额外属性。
+- 建议改法：二选一。(a) 升 `nbook.files/schemes` 到 version 3，Spec 写明；(b) 不动条目形状：`nbook.files/schemes` 的 `list` 不改，参考资料视图不靠 `origin` 过滤，改为资源管理器用 Skill 与表情的既有来源判断（`nbook.stickers` 的 `stickersCatalogContract`、`nbook.agent` 的 `skills` 方法已有 `source` 字段，`SkillEntry.source`、`StickerSource`），在客户端把 `skills://<id>` 的条目与它们对齐，不碰文件合同。(b) 的改动面更小，但要让资源管理器依赖两个插件的合同；(a) 简单且符合约定。另在 `files-explorer.md` 写明：被过滤掉的用户来源条目，`reveal` 与“跟随当前对话”遇到它们的地址时的行为（它们在 `user://skills/`、`user://stickers/` 下仍可揭示）。
+
+---
+
+## B10 【重要】【依赖的机制、既有约定】浏览器服务 `nbook.agent/conversations` 让资源管理器的激活等待 agent 的激活，并改变了 files-explorer 现有的依赖方向；agent 在“同一个插件里已有”的反向做法（贡献点）没有被考虑
+
+- 位置：plan.md:37；`packages/neuro-book/src/plugins/explorer/web/plugin.ts:96`（现有依赖只有诊断、文件、命令、存储、窗口项目、设置、公开状态，外加可选的文档协调与窗口文字）、`:101-128`（`activate`）；`packages/neuro-book/src/plugins/agent/web/plugin.ts:190`（agent 的必需依赖含 `markdownKey`、`filesKey`、`quickPickKey` 等）、`:213-220`（激活里还要 `await resolve(stickerPickerKey)`）；Spec `docs/specs/workbench/files-explorer.md:279`（“依赖方向……与 `nbook.agent` 的公开状态（只读，没有 Agent 时没有当前对话）”）；`docs/specs/runtime/plugin-api.md:59-64`（可选依赖加 `resolve`：“它让依赖留在依赖图里，激活顺序与受阻推导照常”）。
+- 现象与推演：
+  1. 照 `documentCoordinatorKey` 的写法（`{key, required: false}` + `await context.services.resolve(key)`）取新服务，资源管理器的 `activate` 要等 agent 浏览器入口激活完成才继续（依赖图里 explorer → agent → markdown → stickers…；没有环：explorer 不 `provides` 任何服务）。现在 explorer 的激活刻意轻：偏好首读与视图代码下载在激活时开始“与工作台外壳的挂载同时进行”（`plugin.ts:131-134` 的注释，files-explorer 的性能标准，w00017 t72）。从代码推断，未量：打开项目到可操作文件树的时间会加上 agent 激活（含 markdown 等）的时间；需要在切片 3 里量一次 explorer `activate` 完成时刻的前后对比。
+  2. `resolve` 的结果在一次激活里一次性取得，引用随提供方入口的这一代；agent 被停用或热重载后，资源管理器手里的 `open`/`page` 是上一代的响应式对象与已关闭的远程客户端。计划只写了“没有 agent 时会话视图显示空态”，没写“agent 中途停用/换代”的行为（`ownerStopSignal` 之类）；现有 `documents` 可选依赖有同样的缺口，但它是编辑器文档协调，而这里是整个会话视图。
+  3. 依赖方向变了：Spec files-explorer 现在写的是只读公开状态，计划第 4 节列的 files-explorer 改动只有“挂载方案的根改写为四个视图”，没有改“owner 与依赖方向”那一行。
+  4. 计划里服务的 `page`（转 RPC）、`openSession`、`newSession` 都不需要跨插件的服务：`agentSessionsContract` 的 `callers: ["browser"]`，资源管理器可以直接 `context.remote.use(agentSessionsContract)`；打开与新建见 B5 的命令。真正需要同步响应式取值的只有 `open()` 一项（公开状态只能是布尔/字符串/数字，`public-state.md:40`，放不下清单）。
+- 为什么是问题：为一个响应式清单把资源管理器绑到 agent 的激活上，代价（激活等待、换代缺口、依赖方向变更）比收益大；而仓库里“agent 向资源管理器贡献”已经有现成的做法：agent 已经向 `EXPLORER_CONTEXT_POINT` 贡献“引用到对话”菜单项（`agent/web/plugin.ts:200` 附近，`explorer/web/plugin.ts:93`），Spec 的选用规则也写明“许多插件各交声明加实现、由一个拥有者统一管理 → 贡献点，贡献方与拥有者之间没有依赖”。
+- 如何核实：读 `plugin-api.md:59-64`、两个插件的 `dependencies`；在 explorer 的 `activate` 首尾打时间点比较有无新依赖时的差。
+- 建议改法：把“开着的对话清单”做成资源管理器拥有的贡献点（例如 `explorer.conversation-source`，`implementation: "required"`，每个插件至多一条，形状 `{open: Ref<readonly {sessionId, current}[]>}`），agent 在激活产出里贡献实现；资源管理器用 `receivers` 接收，没有贡献时“开着的”为空、会话视图只有空态。这样无依赖、无激活等待、agent 停用时贡献被撤回（`revoke`）、资源管理器自然回到空态，Spec 的依赖方向不用改。`page` 走 `context.remote.use(agentSessionsContract)`；打开与新建走命令。
+
+---
+
+## B11 【重要】【遗漏】`open()` 的“当前”与现有公开状态 `focusedSession` 是两个来源，且 `conversation-focus.ts` 只认位置、不认会话；位置到会话的映射与响应式细节计划都没写
+
+- 位置：plan.md:36-37；`packages/neuro-book/src/plugins/agent/web/conversation-focus.ts:21-61`（泛型 `<P>`，`shown: Map<P,number>`、`recent: P[]` 都是普通结构，只有 `current` 是 `shallowRef`）；`agent/web/plugin.ts:395-399`、`:446-450`（`focusedHost`）、`:608-625`（`hostAt` 懒建、`hostsChanged` 计数）、`:1127`（`focusedSession` = `focusedHost.value?.sessionId.value ?? ""`）。
+- 现象：
+  1. `conversation-focus.ts` 对位置 `P` 一无所知，位置到会话的映射在 `plugin.ts`（`hosts` 是普通 `Map`，靠 `hostsChanged` 手动触发）。计划写“`conversation-focus.ts` 的 `shown` 与 `recent` 改成响应式，加 `open()`”，而 `open()` 返回的是会话，不是位置；它应该落在 `plugin.ts` 里：`computed` 读 focus 的响应式位置清单、`hostsChanged` 与每个宿主的 `sessionId`（`ShallowRef<string|null>`）。计划把职责放错了文件。
+  2. “按会话去重”与 `current`：同一会话可同时画在右栏与编辑区页面；`current` 应是“最近获得焦点的位置的会话”。若那个位置的宿主此刻没有会话（第一屏，`sessionId` 为 null），现有 `focusedSession` 发布 `""`（资源管理器视为没有当前对话），而计划的 `open()` 里别的位置的会话 `current` 是 false、清单里没有任何 `current`——两处判定要有同一份定义。计划 3.5 里“跟随”又读 `open()`，“Profile 笔记”的圆点仍读公开状态 `focusedProfile`（plan 未说换掉），资源管理器会同时依赖两个来源，在位置切换的一瞬间可能不一致。
+  3. 排序：`recent` 只含获得过焦点的位置；`show()` 在已有当前位置时不 `touch`，所以从未获得焦点、只是画着的位置在清单里的次序没有定义（现在靠 `Map` 插入序）。位置实例换手时（“先卸旧后挂新”：`released` 到 0 时会 `recent.splice` 抹掉这个位置的最近记录，`:50`）最近次序丢失，当前位置落到别的位置，新实例挂上后并不夺回——对 `focusedSession` 一直如此，改成响应式清单后，清单的次序会因为一次换手而重排。同帧内两种顺序（先挂后卸、先卸后挂）在一次 Vue patch 内没有中间态，但跨 tick 的换手（异步组件）会可见。
+  4. 响应式写法没写：`Map` 与 `Array.splice` 本身不触发更新，需要把两者合成一个 `shallowRef` 的不可变快照（每次变化换新数组），否则 `computed` 不会重算。
+  5. 位置集合：`ConversationPosition = "view" | "page" | "desk"`（`plugin.ts:98`）。决定 2 只写“右栏的与编辑区里开着的对话页都算”；计划写成三个位置并含书房。书房是没有绑定作品的窗口，那里没有视图区（`docs/specs/agent/conversation.md` 输出 54），不会与资源管理器同屏，纳入它没有可观察效果，只会让“开着的”清单在无作品窗口里出现 bot 主对话。
+- 为什么是问题：按字面实现，“开着的”会出现“当前圆点与跟随目标不一致”“排序随换手抖动”“更新不触发”三类缺陷，并且 `focusedSession` 与新清单可能对同一时刻给出不同答案。
+- 如何核实：读上述行；用现有 `conversation-focus.ts` 在 bun 测试里依次 `show("a")`、`focus("a")`、`show("b")`、释放 `a`、再 `show("a")`，对 `current` 与 `recent` 的次序做断言（现有测试没有“先卸旧后挂新”）。
+- 建议改法：只在 `plugin.ts` 里定义一个 `computed` 产出 `openSessions: {sessionId, current}[]`，并让 `focusedSession` 也从同一个 `computed` 发布（`focusedSession = openSessions.find(current)?.sessionId ?? ""`），资源管理器两处（跟随与 Profile 圆点）只读这一个来源；`conversation-focus.ts` 改成对外暴露不可变的位置快照 `positions(): readonly P[]`（最近获得焦点在前，没获得过焦点的按显示先后补在后面），并在 `show` 释放时不丢 `recent`（仅当该位置确实不再画着时才抹）；位置集合缩到决定 2 的两个，或把书房留下并写明理由；补“先卸后挂/先挂后卸/从未聚焦”三种次序的单测。
+
+---
+
+## B12 【建议】【遗漏、性能】“有临时文件时末尾一个‘临时文件’子节点”需要一直订阅 `temps://` 根，而该根每次重列都整盘读一遍会话索引
+
+- 位置：plan.md:49；`agent/backend/schemes.ts:239-251`（`tempEntries`：`readdir` 容器、逐个 `exists`、再 `options.listSessions()` 取标题与时间）、`:140-150`（`watchRoot` 同时监视容器与 `onSessionsChanged`）；`agent/backend/plugin.ts:175-195`（每个会话的第一条日志、`titleChanged`、`archived` 都会 `notify`）。
+- 现象：现在 `temps://` 根只有用户展开“临时文件”根时才有订阅；按计划会话视图要知道每个会话行有没有临时目录，只能列 `temps://` 根（或逐会话列 `temps://<id>`，后者对不存在的目录要先判错误）。会话视图一开着，每次 `onSessionsChanged`（新会话、改标题、归档，加上容器第一层变化）都触发 `tempEntries`，里面再次 `listSessions` = 整盘读索引（见 B1）。
+- 为什么是问题：把原来“按需展开才有”的成本变成“视图在就有”，且与 B1 的整盘读叠加；`tempEntries` 对没有标题的、不在列表里的会话还会多出行（`{name}` 只有 id）。
+- 如何核实：读 `schemes.ts:239-251`；在后端测试里统计 `store.list` 调用次数：订阅 `temps://` 根后创建 10 个会话，调用次数应线性增长。
+- 建议改法：B1 的内存索引落地后这条自然消解；否则 `page` 返回的条目多带一个 `temp: boolean`（后端对容器做一次 `readdir` 得到集合，每批只做一次），资源管理器不再订阅 `temps://` 根，只在展开某个会话时列 `temps://<id>`。
+
+---
+
+## B13 【建议】【验收映射、遗漏】第 6 节“验收映射”是空的，而服务端这几块已经能列出必须写的用例；README 与 plan 对要改的 Spec 也对不上
+
+- 位置：plan.md:76-78；README“合同”一段列了 `agent/resources.md`，plan 第 4 节没有它；plan.md:32 又写“`sessions://`、`temps://` 给 Agent 的内容与 200 的上限不变”。
+- 建议补的用例（均可在真实服务端上写，参照 `agent/sessions.test.ts`）：
+  1. `page`：每批不超过 `limit`；`limit: 51` 被合同拒绝；坏游标 → 声明过的失败码；游标在最后一项后返回空且 `nextCursor` 为 null。
+  2. 范围：不含归档、后台、有归属的树、`caller.kind==="session"` 的子会话；含 `caller.kind==="workflow"` 的会话；`project` 过滤；无 `project` 的行为。
+  3. 并发：两批之间 (a) 未加载的会话被写入一条事件、(b) 已加载的被改名、(c) 被归档、(d) 新建一个——结果不重复、已知漏项（a）与失效通知（B2）按设计出现；同一毫秒两个会话的次序稳定。
+  4. 搜索：标题子串不分大小写，`total` 是命中数，查询变了旧游标的处理，`query` 超长被拒。
+  5. `origin`：`renderVirtual` 对带 `origin` 的条目输出与不带时逐字相同；旧合同副本校验失败的用例（B9）。
+  6. 分节：无记录/只含 `nbook.explorer` 的记录/模板，三种情形下四个分节的 `collapsed` 与高度（B6）；按下的切换按钮常显、别的按钮仍随鼠标隐去（B7）。
+  7. 开着的对话：位置换手三种次序下 `open()` 的次序与 `current`，与 `focusedSession` 同一来源（B11）。
+- 第 4 节需补：`files-explorer.md` 的依赖方向行与 `ui/workbench-layout.md` 里“平分”“追加取一半”两条（B6、B10）、`workbench/views.md` 输出 17 的标题后缀（B8）、`agent/resources.md` 是否改（README 与 plan 要对齐）、合同版本（B9）。
+
+---
+
+## B11 补充核实（`exp/focus-swap.ts`，真实 `createConversationFocus`）
+
+两个位置 `view`、`page` 都画着，焦点在 `view`。输出：`before swap current = view`；旧 `view` 实例先卸载 → `current = page`；新 `view` 实例挂上 → `current = page`（用户焦点其实在 `view`，没被夺回）。新实例先挂、旧实例后卸则保持 `view`。即“先卸后挂”的换手会把“当前对话”永久换到另一个位置，直到用户再点一次。现有 `conversation-focus.test.ts` 的四个用例没有覆盖这个次序。`open().current` 与跟随都会随之变动。
+
+## B8 补充
+
+views.md 输出 19 的“内置视图申请接管面板头的标题区”是现成的替代：资源管理器是内置视图，可以自己把“会话（全部）”画进接管的头里（同时自己画两个开关，也就绕开了 B7）。但该条目整体标 planned，且接管只在特定条件下成立（面板头并入入口条、宽度足够等）；采用前要核实它在侧栏分节里是否已实现，没实现就是 B8 里说的缺口。
+
+---
+
+## B14 【建议】【接口与合同】`collapsed`、`weight` 默认会成为第三方插件 SDK 的公开字段，取值范围与合同位置计划没写
+
+- 位置：plan.md:25；`packages/neuro-book/src/sdk/workbench-helpers.ts:50`（`view()` 只 `Omit` 了 `replaces`、`confinedTo`，其余声明字段原样进 SDK）、`plugins/workbench/shared/views.ts:57-100`（`ViewDeclarationSchema`，`additionalProperties: false`）。
+- 现象：计划只说“视图声明加两个可选字段”。照 `ViewDeclarationSchema` 加字段后，`view()` 的参数类型自动包含它们，于是成为第三方插件的公共 API；取值没有约束：`weight` 为 0、负数、`NaN`、`Infinity` 时 `defaultLayoutDoc` 会算出零高度或非有限尺寸分节（`size[main] * weight / sum`），布局文档校验再把整份记录判为不合法回落默认树；第三方给一个 `weight: 1000` 的视图进“项目”容器会挤压内置视图。`collapsed: true` 的第一次出现语义对第三方也成立，但“第一次出现”的判据是“文档里没有这个视图的标签”（`reconcileViews` 的 `present` 判定），用户把它关掉或搬走再恢复时是否又收起，Spec 要写。
+- 如何核实：读 `workbench-helpers.ts:50`；在 `default-tree.test.ts` 旁用 `weight: 0` 的声明调 `defaultLayoutDoc` 看产出文档是否过 `validateLayoutDoc`。
+- 建议改法：Schema 里写 `weight: Type.Number({exclusiveMinimum: 0, maximum: 100})`（与 `Size` 同风格）；决定是否对第三方开放：不开放就像 `replaces` 那样加进 `view()` 的 `Omit` 并在 views.md 说明“内置视图用”，开放就写进 SDK 文档与 `plugin-sdk` 示例；`collapsed` 的“第一次”写成“文档里还没有这个视图的分节时”。
+
+---
+
+## 汇总（按影响排序）
+
+阻断：0 条。
+
+重要：11 条
+1. B1 `page` 所说的“内存里的会话索引”不存在，每批整盘读（2000 个会话每次约 244 毫秒，负载下的实测）。
+2. B2 游标、总数与变动的语义没定义：已加载的行过期、未加载的被顶走会漏、新会话不出现，合同里没有“列表变了”的事件；没有 `errors`。
+3. B3 “与右栏一致”不成立：服务端 `list` 只排除归属树，不排除子代理会话；排序（右栏含后代最近活动）、搜索字段（右栏含说明）也不同。
+4. B4 “开着的”行没有按 id 取标题与时间的途径，且开着的会话可以落在 `page` 的范围之外。
+5. B5 服务里的 `openSession`、`newSession` 与已有命令 `nbook.agent.focus-session`、`nbook.agent.new-session` 重复，会绕过归属会话的分流。
+6. B6 `weight` 在老用户追加路径上不生效（实测 4 : 2 : 1 : 1，展示 2 : 1），模板同理，Spec 里“平分”“追加取一半”要改。
+7. B7 “按下的动作常显”在 CSS 上是整组动作一起常显，需要把透明度下放到按钮；影响 explorer、tasks 等所有带 `toggled` 动作的视图。
+8. B8 决定 5 的标题“会话（全部）”在视图合同里没有机制，计划没有任何一节负责。
+9. B9 `VirtualEntrySchema` 严格且调用方会重新校验输出，加 `origin` 不升 `nbook.files/schemes` 版本会让旧窗口读 `skills://`、`stickers://` 根时 `provider-error`。
+10. B10 新的浏览器服务让资源管理器的激活等待 agent，改变 files-explorer 的依赖方向，换代无规则；agent 已有向资源管理器贡献的贡献点做法可用。
+11. B11 `open()` 与 `focusedSession` 两个来源、位置到会话的映射放错文件、响应式写法缺、换手次序会永久换走当前位置（已用真实代码复现）、书房位置超出决定 2。
+
+建议：3 条
+12. B12 临时文件子节点要一直订阅 `temps://` 根，每次重列再整盘读索引。
+13. B13 第 6 节验收映射为空，已列出七组应写的用例；README 与 plan 对 `agent/resources.md` 的改动不一致。
+14. B14 `collapsed`、`weight` 自动成为第三方 SDK 字段，取值范围未约束（`weight: 0` 会产出零高度分节）。
+
+共 14 条（阻断 0、重要 11、建议 3）。
+
+## 未发现问题的方面
+
+- 决定 1 到 7 对服务端、跨进程与工作台合同这一部分：没有被悄悄改写的；不一致处都已列为上面的条目（决定 2 的位置范围见 B11 第 5 点，决定 5 的标题见 B8）。
+- “已存在的分节不动”：`reconcileViews` 只对文档里没有标签的视图追加（`default-tree.ts:162-164`），用户拖过、收起过的分节不被改（实验里原分节只是被后来的分节取半，`collapsed` 不变）。
+- “四个分区都收起时外壳已有垫底的分节”：`ui/workbench-layout.md` 输出 11 明文写了，属实。
+- 给 `nbook.agent/sessions` 加方法 `page`、不改 `list`：合同注释（`shared/remote.ts:414-419`）明确“加方法不升版本”，旧窗口不会调新方法，无兼容问题。
+- Agent 看不到 `origin`：三个渲染调用点都经 `renderVirtual`，只输出 `address`、`title`、`meta`，属实（B9 里已写，问题只在合同版本）。
+- 作品切换：窗口一生只绑定一个项目（`workbench/web/state/records.ts:4-5`），`page` 的 `project` 参数在窗口寿命内不变，没有“中途换作品”的游标问题；`project` 缺省（无作品窗口）的含义见 B3。
+- 旧布局不用迁移：保留 id `nbook.explorer` 与容器，老记录不需要改写；追加是 `reconcileViews` 现有路径（只是尺寸不是 3 : 2，见 B6）。
+
+## 起过的进程
+
+没有起后台进程；`exp/` 下的 bun 脚本都是前台跑完退出。实验用的临时会话索引目录（系统临时目录下的 `sessbench-*`）已删除。
+
+## 附：实验文件（均在 `exp/`）
+
+- `reconcile-exp.ts`：老布局追加三个分节的尺寸。
+- `list-bench.ts`、`list-bench2.ts`：整盘读索引的耗时。
+- `output-strict.ts`：旧合同副本对带 `origin` 的条目的校验结果（false）。
+- `focus-swap.ts`：位置换手次序对当前位置的影响。

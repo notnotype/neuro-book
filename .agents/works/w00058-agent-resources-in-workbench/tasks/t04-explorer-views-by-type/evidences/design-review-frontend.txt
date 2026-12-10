@@ -1,0 +1,215 @@
+# w00058 t04 设计审查（前端：3.4、3.5、切片 4、5、e2e 分工）
+
+审查对象：`.agents/works/w00058-agent-resources-in-workbench/tasks/t04-explorer-views-by-type/plan.md`。
+范围：资源管理器拆视图（3.4）、会话视图与 `ExplorerTree` 扩展（3.5）、切片 4 与 5、e2e 分工。服务端与工作台合同不审。
+方法：读 `packages/neuro-book/src/plugins/explorer/web/` 全部相关文件与 nb-tree；探针放在 `reports/probe/visibility.probe.test.ts`（真实内核与真实目录，用 `explorerWorlds` 场地，只读，已跑）。
+编号 F1、F2 ……，按核实顺序追加；末尾汇总时再按影响排序。
+
+## F1 【阻断】会话视图的顶层行不走模型，但展开、列出、订阅、跟随都要走模型：`sessions://` 根不展开并列出时，展开会话什么也不会发生；展开了又会被 200 上限的列出修剪
+
+- 类别：依赖的机制与计划不符、遗漏
+- 位置：plan.md 3.5 第一、二条与 3.4“共享一个控制器”；`explorer/web/tree/model.ts:210`（`visible`）、`:269-273`（`ensureVisible`）、`:289-295`（`prune`）；`controller.ts:764-810`（跟随）
+- 现象：计划让会话视图的顶层行 `sessions://<id>` 来自 agent 服务（`open`、`page`），展开会话“直接列出 `home/`”，“订阅与列出照现在的挂载点”。但控制器和模型里目录是否可见的规则是：一个目录要列出、要订阅，它自己与全部祖先都在展开集合里，且每个祖先都已有列出结果（`visible`：`expanded.has(address) && visible(parent) && store.get(parent)?.listing != null`）。`sessions://abc` 的父是 `sessions://` 根，所以 `sessions://` 根必须在展开集合里并且已列出，`sessions://abc` 才会被列出。计划里 `sessions://` 根不再是一行，没有任何地方说要由谁展开它。
+- 探针（真实内核，测试方案 `board` 的形状同会话：`focus: home`、`mounts: session`、根只列 `s1`）：
+  - A：根没展开，`model.expand("board://s1")` 后等 1.5 秒：`slots` 里没有 `board://s1`，也没有 `board://`，没有发列出请求；行里没有它。会话视图会永远停在“列出中”（`problemOf` 对没有槽的目录给 `loading`）。老用户的展开记录里 `sessions://` 多半没有（缺省只展开项目根）。
+  - C：根展开并列出后，再展开一个不在根列表里的会话 `board://s3`（等价于“全部”里加载到第 3 批、排在 200 个之外的会话）：能列出，但 `model.refresh()` 之后展开集合从 `[project://, board://, board://s3, board://s3/home]` 变成 `[project://, board://]`，即被 `prune` 修剪，且这一步还会经 `onExpandedChange` 写回偏好记录。`sessions://` 根在 `changed`（有新会话、改标题、归档）时也会同样重列，所以不用手动刷新，会话一活动就会修剪。
+- 为什么是问题：
+  1. 取消 200 上限是这个 Task 的主目标之一（决定 3），但上限在 `sessions://` 虚拟根的列出里（`SESSIONS_LISTED`），模型对挂载点展开的修剪与可见性都以那份列出为准；“全部”里往下翻到的老会话展开后下一次根变化就被收起，还会把展开记录改掉。
+  2. 为了让 `visible` 通过，必须让 `sessions://` 与 `temps://` 在展开集合里并持续订阅（`syncWatches` 只订可见的展开目录）。于是每个窗口都在后台下载并监视两份 200 项的虚拟根列表，即便会话视图收起；“视图收起时不工作”的假设不成立。
+  3. 跟随当前对话（`follow`/`advance`）现在的实现就是“展开 `sessions://` 根、等列出、确认会话在列出里再展开”；会话不在 200 里（归档、后台、较老的会话）只展开根就放下。计划只写“跟随就展开它并滚进视野”，没写这条链路怎么改；照字面实现会继续依赖根列出。
+  4. 会话标题、相对时间要从哪来：`open` 只给 `{sessionId, current}`，没有标题；现状里标题来自根列出的 `virtual.entries[].title`（`rows.ts` 的 `titles`），而这正是上面那份 200 项列表。`page` 的条目带标题，但“开着的”那一半计划没写取标题的来源。开着的会话若是别的作品的、归档的、200 之外的，标题就是空，行只会显示 id。
+- 如何核实：运行 `reports/probe/visibility.probe.test.ts`（`bun test --preload ./src/server/testing/offline-env.ts <路径> -t "A:"`、`-t "C:"`，在 `packages/neuro-book` 下）；A、C 的输出如上。
+- 建议改法（两选一，计划要在 3.4 或 3.5 里写明，切片 5 之前定）：
+  - a. 给模型一个“挂载点直接可见”的概念：对 `mounts: "session"`、有 `focus` 的方案，会话行不依赖虚拟根展开与列出；`visible` 对挂载点（深度 1）不再要求父根已列出，`prune` 对这类根的挂载点不修剪（挂载点的存在由 `mount` 解析决定，不由 200 项列表决定，`sessions://` 的 `mount` 只检查会话目录是否存在，见 `agent/backend/schemes.ts:182`）。会话标题、更新时间由会话视图自己的服务提供，不再借虚拟根。这也让“全部”不再被 200 卡住。
+  - b. 保留虚拟根作为数据源，由会话视图强制展开 `sessions://` 与 `temps://`，把 200 上限在 `sessions://` 的列出里取消。代价是服务端不止 `page`，要改 Agent 看到的列出，与 3.2 末条“`sessions://` 给 Agent 的内容与 200 的上限不变”冲突；不推荐。
+  - 不论选哪个，跟随与“有无临时文件”（见 F5）的数据来源也要在计划里写明。
+
+## F2 【重要】控制器里的“一份”界面状态会被四个视图实例各画一遍：确认框、结果区、偏好提示、焦点请求
+
+- 类别：隐含的共享状态、按单视图写死
+- 位置：`explorer/web/view-host.ts:133-147`（把 `notice`、`problem`、`dialog`、`report`、`running`、`unknown`、`focusRequest` 直接交给视图）；`components/FilesExplorerView.vue:92`（`watch(focusRequest, focusTree)`）、`:228`、`:240`、`:264`、`:285`、`:311`（`ExplorerFeedback`、两个 `AlertDialog`、`Popover`、`ModalDialog` 挂在每个视图根里）；plan.md 3.4“展开、选择、剪贴板、拖动、编辑、对话框、跟随仍是一份”
+- 现象：现在只有一个视图实例，所以这些“一份”的东西画一次。拆成四个后，`createExplorerViewHost` 对每个实例都传同一个 `controller.dialog.value` 等；`FilesExplorerView` 对每个实例都渲染 `AlertDialog`（删除）、`ModalDialog`（重名）、`Popover`（展示名）、`ExplorerFeedback`（提示、逐项结果、进行中、结果未知）与偏好提示条。计划只写“对话框仍是一份”，没写它挂在哪个视图。
+- 为什么是问题：
+  - 一次删除会叠出四个删除确认框（只有按下“确认”的那个会 emit，但其余三个仍盖在页面上，`@closed="focusTree"` 也会各自抢焦点）。重名对话框是 `ModalDialog` 阻断型，四个叠加。
+  - `controller.report`（批量逐项结果）有关闭按钮与明细列表，四个视图各一份；“结果未知”还带“重新检查”“放弃”，两个入口同时可点，会各自 emit。
+  - 偏好读不出的提示 `problem` 在每个视图顶上各一条。
+  - `focusRequest`（新建、改名、确认结束后“把焦点放回树”）每个实例都 `watch` 并 `tree.focus()`；四个 `nextTick` 的最后一个赢，不一定是动作发生的视图，键盘用户会被带到别的分节。
+  - 展示名浮层的锚点 `displayAnchor` 找不到行时“退回贴整个视图”，没有那一行的三个视图都会各画一个浮层贴在自己身上。
+  - `view-host.ts:113` 的 `onBeforeUnmount(() => controller.cancelDrag())` 是每个实例各注册一份：任何一个视图卸载（例如 Lab 或换位置）都取消全局拖动。
+- 如何核实：在 Lab 或 dom 测试里把同一个控制器接到两个 `createExplorerViewHost` 组件，打开删除确认，数 `[role=alertdialog]` 个数（预计等于视图数）；看 `FilesExplorerView.vue:228-330`。
+- 建议改法：计划 3.4 要把共享状态分成两类写清楚：①界面状态只由一个“主视图”渲染（对话框、结果区、偏好提示、焦点请求），主视图 = 触发这次意图的视图，控制器的 `editing`、`dialog`、`report`、`running`、`unknown`、`notice`、`focusRequest` 各带一个 `owner`（视图 id），宿主只在 `owner` 等于自己时传入；②每视图的状态（菜单、行投影、滚动请求、落点反馈）各自一份。没有 owner 的意图（命令面板里的命令）定义缺省归属，见 F4。
+
+## F3 【阻断】控制器的键盘、点选、全选、范围选择都按全部行算，投影成四份后会跨视图跑
+
+- 类别：按单视图写死、合同
+- 位置：`controller.ts:919-943`（`key` 用 `rows.value` 调 `treeKey`）、`:867`（`click(selection, rows.value, id, modifiers)`）、`:320`（`rows` 是整棵树的投影）、`:326-337`（`prune` 用整份行）、`:493-503`（`focusAfterDelete`）；`tree/keys.ts:25-30`（`selectAllRows`）；plan.md 3.4“每个视图一份投影（只取自己的根）”“选择全局一份”
+- 现象：计划写的是“每个视图一份投影”，但控制器内部只有 `rows`（所有根的行）一份，`key`、`click`、`contextSelect`、`prune`、`focusAfterDelete`、`createTarget` 全部在这份上算。
+- 为什么是问题（逐项，均按代码读出）：
+  - 方向键：`navigate(rows, selection, key, page)` 的下一行、上一行、Home、End、翻页都按整份行。在“文件”视图最后一行按 ArrowDown，焦点与选择会落到“Agent 设定”下一个根的行上，但这个行不在当前树里：焦点所在的树收不到，`aria-activedescendant` 指向别的树的元素，读屏和视觉都看不到焦点去了哪。`page`（视口行数）是触发按键的那棵树的，翻页也错。
+  - 范围选择：Shift 点击用 `click(selection, rows, id, modifiers)`，锚点在一个视图、点击在另一个时，会选中两个视图间的所有行（含被收起、没渲染的视图里的行）。Ctrl+A 选的是 `selectAllRows` 过滤后整份行：在“文件”里按 Ctrl+A 会把 Skill、表情、Profile 笔记也选中，随后 Delete 会对只读根的条目报错或（可写的 Profile 笔记、Bot、会话 home）真的发起删除确认。
+  - 修剪：`prune` 在可见行变化时去掉不可见的选择与焦点；“视图被收起”不改 `rows`（模型与展开集合没变），所以收起的视图里的选择仍算有效，之后在这个收起的视图里 Delete 会对用户看不见的行操作。
+  - 焦点：`selection.focus` 全局一个，另一个视图收不到焦点，该视图里键盘 Tab 进来后落在哪一行未定义。
+- 如何核实：`ExplorerTree.dom.test.ts` 与 `controller` 单测里用两个根（例如 `board://` 与 `refs://`）分别投影到两棵树，对第一棵最后一行发 ArrowDown，看 `selection.focus`；或读 `keys.ts` 的 `navigate` 调用。
+- 建议改法：把“视图”作为控制器的一等概念，而不是在外面再包一层投影：每个视图声明自己的根集合（或会话视图的行来源），控制器的 `rows`、`key`、`click`、`prune`、`createTarget` 的“当前行集”按视图 id 取；选择的值仍全局一份，但带 `view`（哪个视图），在另一个视图点选时先清掉旧选择再设新的（这与决定 7“在另一个视图点选即换掉选择”一致），Ctrl+A 与范围选择只在本视图的行里。计划的“切片 4”要把这点列为第一项，并且规定控制器的公开接口（例如 `controller.rowsOf(viewId)`、`controller.key(viewId, key, page)`），后面的会话视图（切片 5）才有地方挂；现在 5 里再改控制器接口是返工。
+
+## F4 【重要】“命令按焦点所在的视图判可见”没有可用的“焦点所在的视图”，标题动作又作用在全局选择上
+
+- 类别：接口与合同、隐含的共享状态
+- 位置：plan.md 3.4“`ExplorerSession` 的 `view` 改成按视图 id 记多个实例，命令按‘焦点所在的视图’判可见”；`explorer/web/commands.ts:106-115`（`NEEDS_VIEW`）、`:146-155`（`REFRESH_FILES_COMMAND` 对 `session.view`）；`web/state.ts:23-31`；`web/plugin.ts:33-46`（标题动作五个，除刷新外都不带实例）；`view-host.ts`（没有任何 `onFocusChange`）
+- 现象与问题：
+  1. “焦点所在的视图”没有现成的来源。`ExplorerTree` 与 `FilesExplorerView` 虽然会 emit `focus-change`，`view-host.ts` 没有监听它（`grep focus-change` 只在组件与它们的测试里出现）。而且按它的语义（树元素本身获得、失去焦点），点命令面板、点菜单、确认框抢走焦点时它立刻是 false；命令执行那一刻“焦点所在视图”正好不存在。键盘快捷键走树内 `controller.key` → `commands.execute(id)`，命令实现里看不到是哪棵树发的。需要的是“最近一次交互的视图”（最近一次在哪棵树里点选或按键），这是新状态，计划没写它的定义、初值（没有交互过时）、视图卸载时的回落。
+  2. 标题动作与全局选择错位：`新建文件`、`新建文件夹`（文件视图头上的 `+`）经 `createTarget` 作用在全局选择上，没有 `args: "instance"`。用户先在“会话”视图点了一个会话，再点“文件”视图头上的 `+`：新文件建到会话的 `home/`，而不是项目根。反过来，选择落在只读的“参考资料”里时 `canCreate` 为 false（`createTarget` 要 `accepts`），“文件”头上的 `+` 变灰，原因文字是“不可用”而与文件视图无关。这是决定 7“选择全局一份”带来的直接后果，评审时没有展示过。
+  3. 公开状态是全局布尔，不分视图：`hasSelection`、`canPaste`、`canReorder`、`canCreateContent`、`canConvert`、`canEditManifest` 是按全局选择算的，没问题；但 `showManifests` 的按下态现在是全局的，计划里“显示清单文件”仍在“文件”视图头上，生效范围却是全部四个视图（`controller.setShowManifests`），其他视图里有清单文件的目录（若有）也随之显示或隐藏。行为合理但没写；三个视图头上也没有说明各自带哪些动作。
+  4. `REFRESH_FILES_COMMAND` 现在对 `session.view`（最后挂上的那个）核对 `viewId`、`generation`。四个视图各自挂上，`view` 只剩最后一个，从“文件”头点刷新会得到 `stale-target`（“资源管理器视图已重建”）。计划里“按视图 id 记多个实例”能修这一条，但要求写进计划的是：`NEEDS_VIEW` 的几个命令（新建、重命名、删除、展示名、粘贴）应该核对的是“意图所在的那一个视图”（目标行所在的视图，且可见），不是“当前焦点视图”：新建的内联输入要出现在目标目录所在视图里，该视图收起时（停放）输入框不可见，现在的 `unavailable.notVisible` 才有意义。
+  5. 会话视图与 Agent 设定、参考资料的标题动作计划只字未提（新对话？刷新？全部收起只作用于本视图？）。“全部收起”现在是 `model.collapseAll()`，对整个展开集合生效：在“文件”点收起会同时把会话视图里展开的会话收起，在 Agent 设定里点同理。
+- 如何核实：读 `commands.ts:106-110`、`view-host.ts`（搜 `focus-change`）；在 Lab 的两根场景里选中第二个根下的行，再对 `createTarget` 取值。
+- 建议改法：
+  - 控制器的“意图归属”显式化：`create`、`rename`、`delete` 等入口带 `viewId`（由菜单、按键、标题动作的 `args: "instance"` 带入，命令面板执行时用“最近交互的视图”并在计划里写明初值为第一个可见视图），而不是由全局选择隐式决定；`createTarget` 在没有选择或选择不在该视图时按该视图的“默认目标”（文件视图是项目根，会话视图没有默认目标）算。
+  - 标题动作按视图分别写出表格（视图 × 动作 × 作用范围），放进计划 3.4；“全部收起”改成 `collapseAll(viewRoots)`。
+  - 选择和视图之间约定：不同视图的选择互斥是对的，但标题动作的可用性要按“该视图的选择”算，选择不在本视图时动作按“无选择”处理。
+
+## F5 【重要】会话行代表 `home/`：新建、粘贴、拖放、复制路径、右键菜单与改名删除保护，现有行模型里没有这个对象
+
+- 类别：接口与合同、别扭之处
+- 位置：plan.md 3.5“会话行代表 `home/`：新建、粘贴落进 `home/`”“`session.jsonl` 只在‘显示会话日志’开着时列出，调淡只读”；`tree/rows.ts:271`（`accepts: isDirectory && !root.readOnly && !dim && !(mount && root.focus !== null)`）、`:236-238`（`mount`、`focus`、`dim`）；`controller.ts:380-406`（`createTarget`）；`actions/drop.ts:84-92`（`moveInto`）、`:120-130`（`resolveGap`）
+- 现象：现有的行模型里，会话目录（挂载点，深度 1）是 `mount: true`，`accepts: false`（“会话目录本身只放宿主的文件”）；`home/`（深度 2）是 `focus: true`，不能改名删除；`session.jsonl` 是同一层的 `dim` 只读。计划把这两层压成一行，但只写了“会话行代表 `home/`”。逐项看对应：
+  - 新建、粘贴：`createTarget` 选中会话行时 `row.expandable` → `parent = row.address` = `sessions://id`，`accepts()` 为 false，`canCreate` 为 false。要让新建落进 `home/`，必须在 `createTarget` 里对“会话行”改写目标为 `…/home`，同时 `Creating.parent`、`before`、编辑行 id（`creatingId(parent)`）、`model.expand`、`noteMotion` 的地址都用 home 的地址；而 `home/` 这一行此时不在行里，编辑行要插在哪一层（深度）、`parent` 字段指向谁，现有 `EditRow` 靠 `parent` 找位置（`rows.ts:221-222`），要靠投影改成“会话行下第一个子项之前”。
+  - 拖放：落到会话行上（中段）走 `moveInto(sources, row)`，`row.accepts` false、`target.address` 是 `sessions://id`，要改成 home 的地址；`isWithin`、`every(parentAddress(source) === target.address)`、`transferUnitOf` 都用这个地址。落在会话下平铺的 `home/` 子项之间的缝：`resolveGap` 在子项（深度 3）之间靠 `depth` 与 `anchor.parent` 找父，扁平后父是会话行（`accepts` false → `NONE`）或隐藏的 home（`byId` 取不到 → `NONE`），所以“拖到 home 里某两个文件之间”不可用（内容文件夹排序之外，普通目录的 `place` 也失效）。
+  - 复制路径、复制相对路径：`copyPaths` 对会话行给的是会话目录的真实路径，而用户理解的“会话行 = home”，路径应为 `…/home`；相对路径（`sessions://id`）也一样。没写。
+  - 剪切、拖走：会话行是 `mount`，`movable` false（正确）；但“home 下的第一层条目”原先在 `focus` 里，`movable` 是 true，不变。
+  - 右键菜单：`menuEntries` 以行的 `mount`、`focus`、`dim`、`readOnly` 决定项目；会话行（mount+代表 home）要显示“新建文件、新建文件夹、粘贴、复制路径”，同时“重命名、删除、剪切”禁用。计划没写这张表。
+  - `session.jsonl` 打开开关后“排在哪”：它在挂载点那一层，与 `home` 同级。会话行下已经平铺了 `home/` 的内容；日志文件排在 `home/` 内容之前、之后、还是“临时文件”之后？它的 `depth`、`parent`、`dim` 都要写；它属于挂载点层，`createTarget` 选中它时 `parent = row.parent`（会话目录，`accepts` false），所以新建/粘贴不可用（合理），但也要写。
+- 为什么是问题：这些都落在控制器、`rows.ts`、`drop.ts` 的既有断言里；切片 5 把“会话行 = home”只当成一个行的渲染选择，实现者会在 `rows` 里改 `depth`/`parent`，然后发现落点、新建、选择、键盘左键、跟随各有一处用的是“真实目录”语义，一处用的是“树里的上级”语义（F6）。
+- 建议改法：行上加一个明确的“动作目标”字段：`target: string`（会话行是 `…/home`，其余等于自身 `address`），控制器的新建、粘贴、`moveInto`、`copyPaths` 一律读它；`parent`（树上的上级）与“目录地址”拆开。计划在 3.5 里补一张“会话行与它下面的行 × 新建/粘贴/拖放/复制路径/右键菜单”的表，并规定 `session.jsonl`、`临时文件` 的位置（建议：`home/` 内容之后，日志在最末，调淡）。
+
+## F6 【重要】“`parentOf` 可由调用方给”不够：行的 `depth`、`parent` 与“真实目录地址”混用，`temps://<id>` 挂到会话下以及会话行与 `home/` 合并都要改投影，不只是 `VirtualTree` 的一个 prop
+
+- 类别：隐含的耦合、别扭之处
+- 位置：plan.md 3.5 末条；`ExplorerTree.vue:205`（`:parent-of="parentAddress"`）；`nb-tree/src/vue/VirtualTree.vue:62、467`（`parentOf` 只用于动画预告的上级）；`nb-tree/src/navigate.ts:79`（左键按行的 `parent`）；`controller.ts:311、336、501、850`（`parentAddress` 算祖先）；`actions/drop.ts:122-126`（`depth` 与 `anchor.parent`）
+- 现象：nb-tree 里 `parentOf` 只回答“一个 id 的上级是谁”，供动画预告用；方向键左跳到上级、焦点行消失后回到上级用的是行的 `parent` 字段（`navigate.ts:79`，要求 `ids.includes(focused.parent)`）。控制器里还有至少六处直接用 `parentAddress(address)`（按地址算上级）：`pending`、`prune`、`focusAfterDelete`、`reveal` 展开祖先、`moving`/`staying` 判定、删除后焦点。
+  - `temps://<id>` 的 `parentAddress` 是 `temps://`；计划让它挂在会话行下。给 `ExplorerTree` 的 `parentOf` 只改动画；行的 `parent` 要改成会话行的 id，`depth` 也要改（扁平后是 1）。`reveal(address)` 对 `temps://<id>/x` 会展开 `temps://` 根（不在任何行里）。`prune` 用 `parentAddress` 找“最近的可见祖先”，焦点行消失后会回到 `temps://`（不可见），焦点掉进空里。
+  - 会话行与 `home/` 合并后，`home/` 的子项（真实上级 `sessions://id/home`）在树上的上级是会话行；`parent`（树上的）与 `createTarget`、`reorderOf`、`pendingFocus = childAddress(row.parent, name)`（真实目录）冲突。两个含义共用一个字段是现有设计，扁平化让它们第一次分叉。
+  - “临时文件”节点显示的名字：现在挂载点行用 `titles.get(name)`（会话标题）作 `label`；`temps://<id>` 作为“临时文件”子节点，标签要覆盖成固定文字，同一个投影里同一个地址在“会话”下显示会话标题、在 `temps://` 根下显示临时文件，现有 `label` 的来源不能同时满足；计划没提这个覆盖。
+- 为什么是问题：不是“补一个 prop”能解决的；漏改的地方在键盘（左键）、删除后焦点、拖放、新建后聚焦这些地方各炸一次，且多数没有现成测试覆盖挂载方案扁平化的情形。
+- 建议改法：在 `Row` 上区分两个字段：`dir`（真实目录地址，现在的 `parent` 的含义，给文件操作用）与 `parent`（树上的上级行 id，给导航、动画用），`depth` 只跟树结构；控制器里用地址算祖先的几处改成按行的 `parent` 链走；会话视图不复用 `projectRows` 的深度逻辑，另写一个小投影（会话行 + `home/` 展开的子树 + 临时文件子树，子树用现有 `directory()` 递归，但传入基础深度与树上上级）。计划 3.5 的“`ExplorerTree` 补三处”改成“行模型补两个字段，`ExplorerTree` 补两处”，并把投影改动放进切片 5 的第一条。
+
+## F7 【重要】“偏好：新增两个开关，存法同显示清单文件”会把老用户的偏好记录判成损坏
+
+- 类别：兼容与迁移
+- 位置：plan.md 3.4 末条；`explorer/web/preferences.ts:22、33`（`PreferencesSchema = Type.Object({showManifests: Type.Boolean()}, {additionalProperties: false})`，记录 `explorer.preferences` `version: 1`）；`explorer/web/preferences.ts:59`（`initial: {showManifests: false}`）；`docs/specs/storage/persistence.md` 输出 3 与第 107、124 行（读取分类与 `protected`）
+- 现象：“显示清单文件”存在 `explorer.preferences` 这条记录里，schema 不许多余字段，版本 1。计划“新增会话视图的‘开着的 / 全部’与‘显示会话日志’两个开关，存法同显示清单文件”，若照字面把两个字段加进同一条记录：
+  - 字段必填：老用户已存的 `{showManifests}` 不符合新 schema，读取分类为 `corrupt`；`save`、`remove` 对它为 `protected`，视图顶部出现偏好提示（`view.prefsProtected`），用户要点“放弃”才恢复（原件进原件区），且展开记录以外的显示偏好也丢。每个升级用户第一次打开就会碰到。
+  - 字段可选：老记录有效；但新版本写入带新字段的记录后用户回退到旧版本，旧 schema 因 `additionalProperties: false` 判为 `corrupt`，同一提示。
+  - 升 `version: 2`：另一端读到版本不同是 `unsupported-version`，要有搬迁（`docs/specs/runtime/state-migrations.md`），而项目有“搬迁不进业务代码”的规则。
+- 为什么是问题：计划把它当成一行的小事，会话视图是新功能，但这个记录是老用户已经有的数据；不处理就变成发布阻断（升级首启即出提示）。
+- 如何核实：构造 `{showManifests: false}` 的旧记录，用带新字段（必填）的 schema 读，期望 `corrupt`；或看 `persistence.md` 第 107、109 行。
+- 建议改法：新开关放在新记录里（例如 `explorer.sessions-view`，user/local，`version: 1`，字段都有缺省），不改 `explorer.preferences`；旧版本不认识新记录键，不受影响。计划 3.4 的偏好一条改写成“新记录 `explorer.sessions-view`”，并在 `explorerStoreFor` 的两种形态（有无项目）里都写上。另外这两个开关要有各自的公开状态键（供标题动作 `toggled` 与 `when`）与命令声明，目前计划与第 4 节的 Spec 改动里都没列。
+
+## F8 【重要】“分批、触底、自动重试、搜索防抖”没有状态机：在途请求的归属、内容不足一屏、视图收起、结果过期都没写
+
+- 类别：遗漏（并发、失败路径、资源释放）
+- 位置：plan.md 3.5 第一条与“失败”一条；`nb-tree/src/vue/VirtualTree.vue`（无滚到底事件）；`agent/web/session-list.ts:48-67`（右键列表的做法：`latest` 令牌）、`web/SessionPanelHost.vue:41-43`（每 15 秒重取）
+- 现象与问题（逐项）：
+  1. 在途请求的归属。右栏列表用一个自增令牌，只有最后一次请求的结果算数。会话视图的“全部”有四种触发（首批、下一批、搜索、切换范围）加两种重试（自动与手动），计划只写“搜索从第一批重来”。没有写：同一时刻至多一个在途；搜索词、范围变化时旧请求作废（含游标：旧搜索词的 `cursor` 不能拿去请求新搜索词）；自动重试的计时器随作废一起取消；响应带的是哪个代次。缺了任意一条，都会出现“搜索词已变、旧页追加到新结果后面”的重复与错行。
+  2. 内容不足一屏时永远不会触底。每批 20 行，行高 26 左右，约 520 像素；“全部”分到的侧栏高度按 weight 2/5 加搜索框与底栏后可以高于这个数（高屏、1440 视口以上、拖大会话分节）。“离底 48 像素加载下一批，离开 72 像素后再次触底才再触发”要求先滚动，没有滚动条时不能触发，列表停在 20 条且没有任何入口再加载；失败后的“离底一段再滚到底也重试”同理。（行高、侧栏高度按代码常量与 Task 里的 3:2 估算，没有在真实页面量；这条是从代码推断。）需要规定：每批到达后若内容未溢出且还有下一批，继续取（至多几批、或到溢出为止），或在底栏常驻“加载更多”。展开会话再收起、侧栏拖高也会让溢出状态改变，要再核对。
+  3. “位移为零”。决定 6 要求失败行“不加行、已有的行不动”。树是虚拟列表，底栏在树外，所以行本身不会动；但底栏的有无会改变树视口的高度（转圈 → 文字加重试按钮的高度不同，或失败行出现时撑高）：树视口高度一变，`scrollTop` 不变但底部多露出或少露出一行，`VirtualTree` 的 `viewport` 与锚点按“行高变了”才补偿，视口高度变化不补偿（从 `VirtualTree.vue:101-210` 的读法推断，没有跑）。若底栏高度可变，要么固定底栏高度（转圈、文字、成功三态同高），要么在计划里写出“视口变化不改 scrollTop 与可见行”的验证。目前计划没有固定高度的约束。
+  4. 结果过期。`page` 是一次性 RPC，没有订阅。右栏列表每 15 秒与归档、还原时重取；会话视图“全部”没有任何刷新：新建的会话、改了标题、归档、有了新活动都不出现，已加载页的顺序是加载那一刻的快照。游标按“最近使用时间加 id”，一个还没加载的老会话变成最近使用后排到游标之前，之后的批次永远取不到它（除非重来）。要写：触发刷新的时机（视图重新可见、点击切换、固定间隔、或服务端的变化事件）、刷新时保留已加载的批次数还是回到第一批、展开状态和滚动位置怎么保。
+  5. 视图收起（停放）时。工作台只停放、不重建实例，`visible` 为 false；自动重试的计时器、刷新的计时器没有理由在收起时继续。需要“收起暂停、展开补一次”。收起着首次加载的视图（缺省展开，不影响）要在第一次可见时才发首批。
+  6. 切换“开着的 / 全部”。“开着的”是同步响应式的，“全部”是异步；切换时搜索框内容是否保留、“全部”的已加载批次是否保留（切回再切回来要不要重新取）、在途请求是否作废，没写。
+  7. 滚到底的事件现在不存在：`VirtualTree` 只有 `scrollRequest`（程序滚动）没有滚动事件。计划写“若做不到，在 nb-tree 加，另开它所属 Work 的 Task 时先问”，但切片 5 的描述里把它当作已有；这是切片 5 的前置依赖，且要改 nb-tree 的公开接口与它的同名 `.md`、Spec（`ui/virtual-tree.md`）。如果要先问，应该在切片 1 之前问，否则实施时被卡住。
+  8. 相对时间（行尾）要按钟走：没有定时器时“3 分钟前”一直是 3 分钟。需要一个按分钟走的时钟，且要可注入（项目的测试规则要求注入时钟，见 `docs/testing/README.md` 的“测试写法”）；计划没有写。
+- 如何核实：读 `VirtualTree.vue` 的 `emit` 列表与 `onScroll`；在 Lab 里把侧栏拉高到行放不满，看没有滚动条；右栏 `SessionPanelHost.vue` 的 `setInterval`。
+- 建议改法：在 3.5 补一张状态表：状态（空闲、取首批、取下一批、失败待重试、到底）、迁移条件（令牌、查询、范围、可见）、定时器归属；“批到达后内容不足一屏继续取”写成明确规则；底栏三态等高；刷新策略采用右栏同款（可见时每 15 秒、操作后即刻），刷新保留已加载批次数（重取前 N 批）。验收映射里每一行用真实服务（`bun` 测试走真实服务端，组件用注入的时钟与可控的 RPC）写出。
+
+## F9 【重要】决定 5 里有三项没有出现在计划里：标题动态写“会话（全部）”、命中字浅底标出与会话图标、“已显示 X / Y”
+
+- 类别：与已定设计一致
+- 位置：Task README 的决定 5（`scope-toggle=header`、`all-view=a`）；plan.md 3.1、3.5
+- 现象：
+  - `scope-toggle=header`：“按下即‘全部’，标题写‘会话（全部）’”，`collapsed-title=clean`：“收起的分区标题只写名字”。视图声明的 `title` 是静态文字，工作台只有 `badge()`（标题后的计数）与视图接管标题区（`ViewHead.claim`，planned）两个机制。计划 3.1 只加 `collapsed`、`weight` 与“按下的动作常显”，没有动态标题。收起时只写“会话”意味着标题要随“收起”状态变，这又是面板头在读视图状态。
+  - `all-view=a`：“命中字浅底标出”“底部一行‘已显示 X / Y’”。计划 3.5 的 `ExplorerTree` 补三处没有“标出命中字”（行的标签要拆成片段画 `<mark>`），也没有“已显示 X / Y”那一行，且 `total` 在搜索时是命中数，要写明。
+  - README 的“搭稿时发现”里列了“会话图标”，3.5 没有；会话行用的图标是什么（`i-lucide-message-square`？Profile 的图标？），`ExplorerRow` 的图标来自 `fileIconOf`/内容文件夹的 `icon`，会话行要给一个固定图标。
+  - “开着的但不是当前”的淡色圆点：`EntryRow.current` 是布尔，计划要加一档“开着”，行模型要改（`current: "current" | "open" | null`），影响 `data-explorer-current`、tooltip、`aria-description`。
+- 为什么是问题：决定已经由开发者确认；实现者照计划做会少这三块，收口验收时回头补，且标题动态那一项要动工作台，晚发现就在切片 1 之外。
+- 建议改法：3.1 增加“视图标题随状态变”的机制（例如视图可交一个响应式 `title()` 覆盖，收起时由外壳按声明标题回落），或写明改用 `badge`/接管标题区的哪一种；3.5 的 `ExplorerTree`、`ExplorerRow` 扩展改成列出五处（父级字段、行尾元数据、命中标出、图标、`current` 三态）加滚到底事件。
+
+## F10 【重要】切片 4 与 5 之间会话与临时文件没有归处；e2e 的第一段和第二段会在中途大批失败
+
+- 类别：兼容与迁移、验收映射
+- 位置：plan.md 第 5 节切片 4、5 与 e2e 分工；3.4 各视图根的列表；`e2e/files-explorer.e2e.ts:125-155、1298-1750`
+- 现象：3.4 把根分给三个视图：文件（项目、用户资产）、Agent 设定（Profile 笔记、Bot）、参考资料（Skill、表情、文档）。会话与临时文件两个根只出现在 3.5。切片 4 完成时（“拆四视图”）会话视图只有壳，`sessions://`、`temps://` 的行没有视图画出；`files-explorer.e2e.ts` 的“Agent 的资源”这一组 9 条用例（行 1298-1750）里至少有 6 条依赖会话根、临时文件根（九个根的名单与分组、临时文件为空、新对话先展开再写、结构保护、当前对话与跟随），在切片 4 后失败，直到切片 5 才回来。计划没说切片 4 是否保留一个临时的会话视图（例如照旧显示 `sessions://` 根的一棵树）。
+- 另外：
+  - Agent 设定与参考资料缺省收起，而视图“首次有效可见才加载”（`workbench/views.md` 输出 3）：`bots://`、`profiles://`、`skills://`、`stickers://`、`docs://` 的行在用户展开分节之前根本不在 DOM 里。“Agent 的资源”这一组与 `sticker-*`、`agent-skills`、`bot-settings` 一类用例若直接 `item(page, "bots://")` 都会超时；辅助函数 `open()` 需要先展开对应分节并等它加载完，这要在切片 4 前写进约定。
+  - `tree(page)` 用 `getByRole("tree", {name: "文件"})`：按子串匹配，“Agent 设定”“参考资料”“会话”不含“文件”，可以继续用。但无限定的定位器在两个以上视图挂着时（文件与会话缺省展开，所以默认就是两棵树）匹配多个：`files-explorer.e2e.ts:628`、`:1178` 的 `expect(page.locator("[data-tree]")).not.toHaveAttribute(...)` 与 `:212` 的 `page.locator("[data-explorer-view] [role=toolbar]")` 取的是多个元素时，`expect` 对多匹配的定位器会触发严格模式错误（`toHaveCount` 除外）；`:165`、`:218` 的 `document.querySelector("[data-tree]")` 取到的是第一个（恰好是文件视图，且视图都已挂载时才对）。这是按行读出的 6 处，没有逐个跑。
+  - `open()` 里把侧栏拉宽到 400 放下五个动作，之后 `explorerHead(page).locator("[data-title-action]")` 数 5：四个视图各有自己的头，数量与定位都要重写；视图头里第二个视图的动作数不是 5。
+  - 文件分节的高度：原来整个“项目”容器都是它，现在是 3:2 加两个收起的头。“大目录只渲染视口附近的行”“靠下边缘自动滚动”“拖到空白移入根”这些靠视口高度的用例，数量（渲染的行数、需要滚动的距离）会变，需要在辅助函数里把会话分节收起或固定视口，或在 `open()` 里设布局。
+  - 除这 5 个文件外，`workbench-views`、`editor-area`、`workbench-shell`、`workbench-drag-cost` 等用 `view:nbook.explorer` 做定位点（视图 id 不变，大概率不受影响），但 `editor-area.e2e.ts:1055`、`workbench-shell.e2e.ts:442、539` 取的是“资源管理器分节”的位置与尺寸，布局里多了三节后，位置会变；计划的 e2e 清单没有包含它们（`NB_E2E_WIDE` 要说明理由，但这里是计划里已知要查的）。
+  - “`data-*` 约定在切片 4 开工前写进本文件的‘测试分工’”：计划里没有预列哪些属性，且第 6 节“验收映射”是空的，Spec 条目编号要等第 4 节写完；这与“先列验收场景与失败方式，再写实现”冲突，第一段 e2e 由子代理先写，没有可对的映射。
+- 建议改法：切片 4 保留“会话”视图的过渡实现（沿用现有 `sessions://` 根的整棵树，切片 5 替换），这样第一段 e2e 可以全绿地验证拆分；或把切片 4 与 5 的顺序改成“先做会话视图的数据与行（不接入），再拆视图”。验收映射在切片 4 开工前至少列出“拆分、不重复、老布局追加三个分节、选择互斥、命令按视图”的场景名；`files-explorer.e2e.ts` 的“Agent 的资源”组按视图分三处改写，并列入计划，不要等失败后再迁移。
+- 另外一处事实校正：Task README“已知情况”说“Spec 写了‘当前对话的会话在会话根里排第一’，在 explorer 与 agent 后端代码里没搜到排序的实现”。`explorer/web/tree/rows.ts:219-220` 的 `shown` 就是这个排序（`mounts === "session"` 时把当前会话排第一，只在浏览器端做）；切片 5 重写时这段投影要保留或迁到会话视图，别因为“没找到实现”而漏迁，也别当作新功能写。
+
+## F11 【重要】“组件新写”的会话视图若自带一套行，菜单、拖放、打开、复制路径、跟随都找不到这些行；临时文件节点还会带上多余的当前圆点
+
+- 类别：隐含的耦合
+- 位置：plan.md 3.5 标题“组件新写，从草稿 `SessionsViewDraft` 起步”；`view-host.ts:119-120、156`（右键菜单按 `controller.rows.value.find(...)` 找行，`lastTargets` 也从 `controller.rows` 取）；`controller.ts:352、372`（`find`、`single`、`selectedEntries` 都按 `rows`）、`:718`（`resolveEditorDrop(sources, over, find)`）；`tree/rows.ts:219-220、273`（`current` 圆点与排序按 `mounts === "session"` 的根算）
+- 现象与问题：
+  1. 控制器的所有动作——菜单项可用性、选中资源的集合、`copyPaths`、`openSelection`、拖到编辑组打开（`resolveEditorDrop` 的 `rowOf`）、拖到对话输入框引用——都从 `controller.rows`（`projectRows` 的结果）里按行 id 找行。会话视图的顶层行来自 agent 服务（3.5 第一条），如果它的行不进 `controller.rows`，右键会话行没有菜单（`menuRow` 为 undefined）、选中后命令的 `single`/`selectedEntries` 为空、把 `home/` 下的文件拖到编辑区什么也不打开。计划写成“从草稿的组件起步”，草稿是一个自带数据的原型，容易被实现成独立组件。
+  2. 所以会话视图的行必须由控制器投影出来（F3 的“按视图取行”的一部分），顶层的会话来源是 agent 服务给的 id 列表（带标题、时间），子层仍走模型的槽。计划要明写“`projectRows` 增加一种投影：给定会话 id 列表与元数据，输出会话行、`home/` 内容与临时文件子树”，数据来源由 F1 决定。
+  3. `current` 圆点与排序：`rows.ts:219-220` 对所有 `mounts === "session"` 的根（`sessions://` 与 `temps://` 都是）在深度 1 给当前会话标 `current`。`temps://<id>` 变成“临时文件”子节点后，当前会话的“临时文件”节点会再画一个当前圆点（现状里这是两棵不同的树里的两个点）；会话行与它的临时文件节点各有一个点，且“临时文件”的 `label` 取的是会话标题（`titles.get(name)`）。必须在新投影里去掉这两处（当前点只给会话行；节点标签固定为“临时文件”）。
+  4. 跟随（`controller.ts:764-810`）：现在的链路是“展开 `sessions://` 根 → 等列出 → 会话在列出里就展开它 → 滚到 `home/`”。新结构里没有根行，`home/` 行也没有（扁平）；`scroll()` 里的目标 `…/home` 改成会话行，`find(target)` 找不到时退回会话行的分支要改；`following`、`busy`（拖动、内联输入、确认框开着时延后）要保留。在“全部”里“只在它已加载时滚进视野、不切回、不多加载”意味着要有“当前会话是否在已加载批次里”的查询，且“开着的”里当前会话“总排第一”，跟随不用滚。计划没写会话分节收起时跟随做什么（滚动没有意义；也不应自动展开用户收起的分节，应该写成“不做”）。
+  5. 当前对话有两个来源：控制器读公开状态 `nbook.agent/focusedSession`，会话视图读服务的 `open[].current`；两者更新时机不同时，圆点与跟随会短暂不一致。计划应只保留一个（建议都读 `nbook.agent/conversations`）。
+- 如何核实：读 `view-host.ts:119-120` 与 `controller.ts:352、718` 的行查找。
+- 建议改法：写进 3.5“会话视图的行由控制器投影”，并把“当前点”“临时文件标签”“跟随链路”三处列为切片 5 的验收项。
+
+## F12 【重要】展开记录与订阅数量随“全部”不再有上限：每个已展开的会话一条挂载点订阅，记录里的老会话不会被清理
+
+- 类别：遗漏（资源释放、并发、兼容）
+- 位置：`explorer/web/tree/model.ts:269-273、427`（`ensureVisible`、`syncWatches`：每个可见的展开目录各开一个挂载点订阅）；`session.ts:123`（`onExpandedChange` 把所有非 project/user 地址写进 `explorer.mounted-expanded`，上限 2000）；`preferences.ts:44-52`（`limitBranches`）
+- 现象：现状里挂载点展开受 `sessions://` 的 200 条列出约束（见 F1：不在列出里的展开项会被 `prune` 清掉），记录与订阅最多约 200 个会话。F1 的修法（让会话行不依赖虚拟根）会把这条约束拿掉：展开过的会话地址 `sessions://<id>`、`sessions://<id>/home` 一直留在展开集合与偏好记录里，`session.ts:112` 在窗口启动时把它们全放回模型，`syncWatches` 对每一个“可见”的展开挂载点各订一份。上限是 `EXPANDED_LIMIT` 2000，对会话是约 1000 个会话 × 1 条订阅；每条订阅在服务端是一个 `home/` 目录的文件监视。会话视图只显示开着的或已加载的行，订阅却对不在视图里的会话也开。
+- 为什么是问题：监视数、启动时的列出数随使用时间只增不减，展开记录是 user 作用域，跨项目累积；决定 3 取消 200 个上限恰恰把这个界限拿掉了，而计划里没有收敛策略。
+- 如何核实：在探针里把 `expandedOf` 的结果设成 N 个会话地址，数 `files.watch` 的调用次数（探针 `reports/probe/visibility.probe.test.ts` 改一下即可，没有做）。
+- 建议改法：订阅与列出只对会话视图“当前行集里的会话”开（行集 = 开着的 ∪ 已加载批次里展开的），不在行集里的展开项只留在记录里、不进模型；记录里的会话地址按上限（例如最近展开的 50 个）淘汰，淘汰不改会话本身。计划写出这条规则与它的单元测试（真实模型加真实场地，展开 N 个再看订阅数）。
+
+## F13 【建议】“开着的”按最近获得焦点排、当前排第一：每次切换对话焦点行就重排，点会话行会让被点的行在鼠标下跳走
+
+- 类别：别扭之处、对照参照
+- 位置：plan.md 3.3“还画着的位置按最近获得焦点排”、3.5“当前会话在‘开着的’里总排第一”；`conversation-focus.ts`（`recent` 在 `focus()` 里 `touch`）
+- 现象：在会话视图里点会话 B，B 在右栏打开并成为当前对话；B 的行立刻排到第一，原来的第一行掉到第二。对比 VS Code 的 OPEN EDITORS：按打开顺序稳定，当前项只加高亮，不重排。这里点第二行后第二行消失、原第一行出现在鼠标下，连点（双击、点了又点展开箭头）会落到别的行上；展开着的会话的整棵子树也随之整体移动。
+- 为什么是问题：决定 2 只定了“当前对话排第一、带圆点”，没有定“其余的按最近获得焦点排”，那是计划自己加的；两者叠加让列表在每次切换焦点时全体洗牌。
+- 建议改法：“开着的”其余按稳定顺序（会话第一次画出的先后），当前的排第一；或者当前行不重排、只加圆点（这与决定 2 不同，要问开发者）。若坚持当前排第一，点击来自本视图时延后重排到下一次非本视图触发的焦点变化，并用 `motionNote` 放移动动画（现有树已支持）。这条按“收益小、成本不对等”的标准可以不做，写一句理由即可。
+
+---
+
+## 汇总（按影响排序）
+
+| 级别 | 编号 | 一句话 |
+|---|---|---|
+| 阻断 | F1 | 会话行不走虚拟根，但模型的可见性与修剪规则要求 `sessions://` 根展开并列出；根没展开时展开会话什么也不做（探针 A），老会话（200 之外）被修剪（探针 C）；取消 200 上限的目标因此落空 |
+| 阻断 | F3 | 控制器的键盘、点选、全选、范围选择、修剪都按全部行算，投影成四份后会跨视图；Ctrl+A 会选到只读根与别的视图的行 |
+| 重要 | F2 | 确认框、结果区、偏好提示、焦点请求由每个视图实例各画一遍 |
+| 重要 | F4 | “按焦点所在的视图”没有来源（`focus-change` 没人接、命令执行时焦点已离开）；标题动作作用在全局选择上，会把新文件建到别的视图的目标里 |
+| 重要 | F5 | “会话行代表 `home/`”在新建、粘贴、拖放、复制路径、菜单、`session.jsonl` 位置上的对应没有写；拖到 home 子项之间的缝会失效 |
+| 重要 | F6 | `depth`、`parent` 与真实目录地址混用，`parentOf` 一个 prop 不够；`temps://<id>` 挂到会话下、会话行与 home 合并都要改投影与六处按地址求上级的代码 |
+| 重要 | F7 | 往 `explorer.preferences`（`additionalProperties: false`，版本 1）里加字段会让老记录变 `corrupt`；改放新记录 |
+| 重要 | F8 | 分批、触底、重试、搜索防抖没有状态机：在途归属、内容不足一屏时无法触底、底栏高度、结果过期、收起时计时器、滚到底事件不存在、相对时间的时钟 |
+| 重要 | F9 | 决定 5 的三项没进计划：标题“会话（全部）”（静态标题做不到）、命中字标出、会话图标与“已显示 X / Y”、当前点三态 |
+| 重要 | F10 | 切片 4 到 5 之间会话与临时文件没有归处；e2e 第一、二段中途大批失败；定位器与默认高度的影响；验收映射为空 |
+| 重要 | F11 | 会话视图若自带行，菜单、拖放、打开、复制路径、跟随都找不到；临时文件节点带多余当前点与会话标题；当前对话有两个来源 |
+| 重要 | F12 | “全部”无上限后展开记录与挂载点订阅无界增长 |
+| 建议 | F13 | 按最近焦点排加当前排第一，点击会让被点的行在鼠标下跳走（可不改，写理由） |
+
+数量：阻断 2，重要 10，建议 1，共 13 条。
+
+## 未发现问题的方面
+
+- 决定 1（四视图、各自高度与缺省收起）、决定 3 的范围（当前作品、不含归档与后台）、决定 4（参考资料不列用户来源）、决定 6、7 的取舍：计划逐条覆盖，没有悄悄改变。
+- 视图 id `nbook.explorer` 不改：老布局里的视图记录与 `view:nbook.explorer` 这批 e2e 定位点（`editor-area`、`workbench-shell` 等）不用迁移，只有位置与尺寸会变（F10）。
+- “不新增跨视图搬运”的判断成立：跨根搬运由 `transferUnitOf` 与 `moveInto` 挡住（从代码读出，没有跑）；跨视图的树外落点不会指向另一棵树（`ExplorerTree` 的 `resolveOutsideTarget` 只认编辑组与引用输入框，从代码读出）。
+- 依赖环：explorer 对 `nbook.agent/conversations` 的可选依赖不成环，agent 浏览器入口的依赖里没有 explorer 的服务（`agent/web/plugin.ts:190`）；explorer 与 agent 之间只有贡献点（`explorer.context`）一个方向。
+- 没有 agent 时的退化（空态、没有“新对话”）与现有 `documentCoordinatorKey` 的可选依赖写法一致。
+- 没有审：服务端 `page`、`origin`、游标语义；工作台 `collapsed`/`weight`、`reconcileViews` 对老布局的处理、按下动作常显（另一位审查者）。
+
+## 核实用的东西
+
+- 探针：`reports/probe/visibility.probe.test.ts`（真实内核实例与真实目录，只读；在 `packages/neuro-book` 下 `bun test --preload ./src/server/testing/offline-env.ts <路径> -t "A:"` 等）。三条探针 A、B、C 都已跑，A 与 C 的结果见 F1；B 显示不在根列表里的会话可以被模型列出，是在“修剪发生前”的状态。
+- 其余结论从代码读出，没有跑 e2e 与开发服务；每条在“如何核实”里标了依据。没有起后台进程。

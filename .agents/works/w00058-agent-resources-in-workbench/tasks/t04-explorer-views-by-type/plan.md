@@ -2,7 +2,7 @@
 
 ## 1. Context
 
-开发者 2026-12-10 要求优化资源管理器：会话一次全列（至多 200）、表情出现两次、九个根挤在一棵树上。设计经两轮评审定稿，决定见 [Task README](README.md) 的“决定”1 到 6，原型在草稿 worktree `.worktree/w00058-t04-drafts` 的 `lab/web/drafts/w00058-t04/`（组件 `ProjectSidebarDraft`），评审板 [review](artifacts/review/index.html) v1、v2。
+开发者 2026-12-10 要求优化资源管理器：会话一次全列（至多 200）、表情出现两次、九个根挤在一棵树上。设计经两轮评审定稿，决定见 [Task README](README.md) 的“决定”1 到 8，原型在草稿 worktree `.worktree/w00058-t04-drafts` 的 `lab/web/drafts/w00058-t04/`（组件 `ProjectSidebarDraft`），评审板 [review](artifacts/review/index.html) v1、v2。
 
 代码现状由只读调研核实（2026-12-10，Opus），要点：
 
@@ -16,75 +16,123 @@
 
 ## 2. 技术选型
 
-无新增依赖。分页用游标（会话的最近使用时间加 id），搜索按标题子串（不分大小写），都在 agent 后端内存里的会话索引上做；不引入全文检索。
+无新增依赖。分页用不透明的键集游标（含后代的最近活动时间倒序、id 倒序），在 agent 后端常驻的会话索引上做；搜索与右栏一致，匹配标题与说明的子串、不分大小写；不引入全文检索。
 
 ## 3. 关键设计
 
-### 3.1 工作台：视图声明与按下的动作（`plugins/workbench/`、`nb-workbench-layout`）
+第二稿：按 [设计审查](evidences/design-review-frontend.txt)（F1–F13）与 [服务端审查](evidences/design-review-backend.txt)（B1–B14）改写，处理见第 9 节。
 
-- 视图声明加两个可选字段：`collapsed?: boolean`（第一次出现时收起）、`weight?: number`（同一容器里展开分节分高度的比例，缺省 1）。`defaultLayoutDoc` 与 `reconcileViews` 新建分节时用它们；已存在的分节不动（用户拖过、收起过的照旧）。
-- 视图动作里按下的切换按钮（`aria-pressed="true"`）不随鼠标隐去，与框架按钮同一条豁免；对所有视图生效（例如“显示清单文件”开着时也一直显示）。
+### 3.1 工作台：视图声明、按下的动作、动态标题（`plugins/workbench/`、`nb-workbench-layout`）
 
-### 3.2 服务端（`plugins/agent/backend/`、`plugins/files/shared/`、`plugins/stickers/backend/`）
+- 视图声明加两个可选字段，只给内置视图（同 `replaces` 从 SDK 的 `view()` 里去掉）：`collapsed?: boolean`（文档里还没有这个视图的分节时，新建的分节收起）、`weight?: number`（`exclusiveMinimum: 0`、`maximum: 100`，缺省 1）。`defaultLayoutDoc` 按展开分节的 `weight` 比例分高度；`reconcileViews` 追加分节时写入声明的 `collapsed`，展开的新分节从前一个展开分节里按两者 `weight` 的比例取高度（老用户只有“文件”时，追加后文件与会话是 3 : 2）。布局模板只含旧单分节时走同一条追加路径。
+- 视图动作里按下的切换按钮（`aria-pressed="true"`）一直显示，同组别的按钮照旧随鼠标显示：透明度从动作容器下放到每个按钮，框架按钮的规则不变。对所有视图生效。
+- `ViewImplementation` 加可选的 `titleSuffix?(): Text | null`（响应式，同 `badge`），外壳追加在标题后、收起时也显示；会话视图在“全部”时给“（全部）”。
 
-- `nbook.agent/sessions` 加 `page`：输入 `{project, query?, cursor?, limit}`（`limit` 上限 50），输出 `{items, nextCursor, total}`；条目形状同 `list` 的会话摘要。范围与右栏列表一致：当前作品、不含归档与后台、不含挂在别的会话下的子会话；按最近使用倒序。`list` 不变。
-- 虚拟根的条目（`VirtualEntrySchema`）加只给浏览器的 `origin?: "builtin" | "plugin" | "user"`；`skills://`、`stickers://` 的根填它。Agent 看到的渲染不输出这个字段（核对渲染函数并加用例守住）。
+### 3.2 服务端：会话索引与分页（`plugins/agent/backend/`、`agent/shared/remote.ts`）
+
+- 后端维护一份常驻的会话索引快照：启动扫描时建，之后由日志事件（改标题、归档、后台、活动）、分叉与新会话的首条日志增量更新；`list` 与新方法都从它出（`list` 的排序补 id 次级键）。预算：5000 个会话时 `page` 每批 50 毫秒以内（bun 测试量）。
+- `nbook.agent/sessions` 加 `page`：输入 `{project?, query?, cursor?, limit?, ids?}`（`limit` 缺省 20、上限 50；`query`、`cursor` 有长度上限）；输出 `{items, nextCursor, total}`，条目同 `list` 的摘要并多 `hasTemps`。范围与右栏一致：当前作品（`project` 缺省为全部作品）、不含归档与后台、不含归属树、不含 `caller.kind === "session"` 的子会话；排序按自身与后代中最新的活动时间。`total` 是当前作品、当前查询下的命中数，每次调用重算、批与批之间可能变。给 `ids` 时按 id 取摘要，不受范围限制、不分页（“开着的”取标题与时间用）。失败码 `invalid-cursor`、`storage-failed`。
+- 事件 `sessionsChanged`（无载荷，合并到每秒至多一次）：索引里有会话新增、改标题、归档、后台变化、活动时间变化时推。
 - `sessions://`、`temps://` 给 Agent 的内容与 200 的上限不变。
 
-### 3.3 Agent 前端：开着的对话（`plugins/agent/web/`）
+### 3.3 服务端：参考资料的来源（`plugins/files/shared/`、`agent/backend/schemes.ts`、`stickers/backend/scheme.ts`）
 
-- `conversation-focus.ts` 的 `shown` 与 `recent` 改成响应式，加 `open()`：还画着的位置按最近获得焦点排。
-- agent 浏览器入口提供服务 `nbook.agent/conversations`（浏览器内），给 `open: ReadonlyArray<{sessionId, current}>`（按会话去重）、`page(query, cursor)`（转 3.2 的 RPC）、`openSession(id)`（在右栏打开）、`newSession()`；资源管理器以可选依赖取它，没有 agent 时会话视图显示空态、没有“新对话”。
+- 虚拟根条目（`VirtualEntrySchema`）加只给浏览器的 `origin?: "builtin" | "plugin" | "user"`，`nbook.files/schemes` 升版本；`skills://`、`stickers://` 的根填它（表情按 `pack.source`，不按显示字）。Agent 看到的渲染不输出它（加用例守住）。
+- 被过滤掉的用户来源条目，揭示与跟随遇到它们的地址时按 `user://skills/`、`user://stickers/` 下的对应位置揭示。
 
-### 3.4 资源管理器拆成四个视图（`plugins/explorer/web/`）
+### 3.4 开着的对话（`plugins/agent/web/`、资源管理器的贡献点）
 
-- 登记四个视图，同在容器“项目”：`nbook.explorer`（文件，id 不改，老布局不用迁移，`weight: 3`）、`nbook.explorer-sessions`（会话，`weight: 2`）、`nbook.explorer-agent`（Agent 设定，`collapsed: true`）、`nbook.explorer-reference`（参考资料，`collapsed: true`）。确切 id 按 `VIEW_ID` 写法定，实现时核对与已有视图不撞。
-- 共享一个控制器：展开、选择、剪贴板、拖动、编辑、对话框、跟随仍是一份；每个视图一份投影（只取自己的根），树的可访问名称用视图标题。选择全局一份：在另一个视图里点选即换掉选择。`ExplorerSession` 的 `view` 改成按视图 id 记多个实例，命令按“焦点所在的视图”判可见。
-- 文件视图：项目、用户资产两个根，标题动作照旧。Agent 设定：Profile 笔记、Bot 两个根。参考资料：Skill、表情、文档三个根，过滤掉 `origin: "user"` 的条目。不再有组间分隔线（`data-explorer-group` 去掉）。
-- 偏好：挂载方案的展开记录照旧一条；新增会话视图的“开着的 / 全部”与“显示会话日志”两个开关，存法同“显示清单文件”。
+- `conversation-focus.ts` 对外给不可变的位置快照 `positions()`（最近获得焦点在前，没获得过焦点的按显示先后补在后面）；释放一个位置时只在它确实不再画着时才从 `recent` 抹掉（修先卸后挂的换手把当前位置换走的问题，审查 B11 已复现）。补“先卸后挂、先挂后卸、从未聚焦”三种次序的单测。
+- `plugin.ts` 里一个 `computed` 产出 `openSessions: {sessionId, current}[]`（右栏、编辑区对话页、书房三个位置，按会话去重），公开状态 `focusedSession` 也从它派生，两处不会不一致。
+- 资源管理器拥有新贡献点 `explorer.conversation-source`（每个插件至多一条）：形状 `{open: 响应式的 openSessions, page(input), changed(listener)}`。agent 在激活产出里贡献，停用时撤回；资源管理器没收到贡献时会话视图只有空态、没有“新对话”。打开会话、新对话走已有命令 `nbook.agent.focus-session`、`nbook.agent.new-session`（bot 会话的分流照旧）。依赖方向不变：资源管理器不依赖 agent。
 
-### 3.5 会话视图（`plugins/explorer/web/`，组件新写，从草稿 `SessionsViewDraft` 起步）
+### 3.5 资源管理器：视图是控制器的一等概念（`plugins/explorer/web/`）
 
-- 顶层行来自 3.3 的服务：“开着的”是 `open`；“全部”是 `page` 分批（每批 20，离底 48 像素加载下一批，离开 72 像素后再次触底才再触发），搜索框常驻、输入防抖后从第一批重来。顶层行是 `sessions://<id>`，行尾相对时间与圆点（当前：强调色；“全部”里开着的：淡色）。
-- 展开会话：直接列出 `home/` 的内容（会话行代表 `home/`：新建、粘贴落进 `home/`），有临时文件时末尾一个“临时文件”子节点（地址 `temps://<id>`，订阅与列出照现在的挂载点）；`session.jsonl` 只在“显示会话日志”开着时列出，调淡只读。
-- 失败：首次、搜索、下一批都先自动重试两次（间隔 0.6、1.2 秒），底栏或列表区转圈；仍失败显示一行弱化字加文字按钮“重试”，`role="alert"`；成功 `role="status"`。不加行、已有的行不动。
-- 空态：开着的为空：“新对话”“查看全部”；全部为空：“新对话”；搜索没结果：“清除搜索”。
-- 跟随当前对话：当前会话在“开着的”里总排第一，跟随就展开它并滚进视野；在“全部”里只在它已在已加载的批次里时滚进视野，不切回“开着的”、不多加载。
-- `ExplorerTree` 补三处（同名 `.md` 一起改）：`parentOf` 可由调用方给（`temps://<id>` 挂到会话下）；行尾元数据（相对时间）；滚到底的事件（`nb-tree` 的 `VirtualTree` 若做不到，在 nb-tree 加，另开它所属 Work 的 Task 时先问）。
+- 登记四个视图，同在容器“项目”：`nbook.explorer`（文件，id 不改，`weight: 3`）、会话（`weight: 2`）、Agent 设定（`collapsed: true`）、参考资料（`collapsed: true`）；id 按 `VIEW_ID` 写法定，实现时核对不撞。
+- 控制器按视图组织：每个视图声明它的行来源（文件：项目、用户资产；Agent 设定：Profile 笔记、Bot；参考资料：Skill、表情、文档，过滤 `origin: "user"`；会话：见 3.6）。`rowsOf(view)`、`key(view, …)`、点选、全选、范围选择、`createTarget`、`collapseAll` 都按视图取行集。选择全局一份但记着所在视图：在另一个视图点选先清掉旧选择；标题动作的可用性按“本视图的选择”算，选择不在本视图时按无选择（文件视图的缺省目标是项目根）。
+- 意图归属：新建、改名、删除、展示名、粘贴等入口带视图 id（菜单、按键、带 `args: "instance"` 的标题动作带入；命令面板用“最近交互的视图”，初值是第一个可见视图，视图卸载时回落到下一个）。`editing`、`dialog`、`report`、`running`、`unknown`、`notice`、`focusRequest` 带 `owner`，只在 owner 视图里画；偏好读写失败的提示只在文件视图画。拖动的取消只在最后一个视图卸载时做。
+- `ExplorerSession` 按视图 id 记多个实例；刷新等核对视图的命令核对意图所在的视图。树的可访问名称用视图标题。
+- 行模型拆两个字段：`dir`（真实目录地址，给文件操作）与 `parent`（树上的上级行，给导航与动画）；动作目标读 `target`（会话行是它的 `home/`，其余等于地址）。
+- 各视图的标题动作：
+
+  | 视图 | 动作 |
+  |---|---|
+  | 文件 | 新建文件、新建文件夹、刷新、全部收起、显示清单文件（同现在，只作用于本视图） |
+  | 会话 | 切换“全部”（按下态）、新对话、全部收起、显示会话日志（按下态） |
+  | Agent 设定 | 刷新、全部收起 |
+  | 参考资料 | 刷新、全部收起 |
+
+- 偏好：新记录 `explorer.sessions-view`（用户作用域，`version: 1`，字段 `scope`、`showLog` 都有缺省），不动 `explorer.preferences`；两个开关各有公开状态键与命令。挂载方案的展开记录里会话地址按最近展开留 50 个。
+
+### 3.6 会话视图（从草稿 `SessionsViewDraft` 起步）
+
+- 行由控制器投影（菜单、拖放、打开、复制路径、跟随都找得到）：顶层是会话行 `sessions://<id>`，数据来自 3.4 的贡献（“开着的”用 `open` 加 `page({ids})` 取标题与时间；“全部”用 `page` 分批）。挂载点不再依赖 `sessions://` 根的展开与列出：对声明 `mounts` 的方案，会话视图行集里的挂载点直接可见、不被根列出修剪（审查 F1 的探针已证实旧规则下会被修剪）；订阅与列出只对行集里展开的会话开。
+- 展开会话：子行是 `home/` 的内容（`dir` 是 `…/home`），有临时文件（`hasTemps`）时末尾一个“临时文件”行（地址 `temps://<id>`，`parent` 是会话行）；“显示会话日志”开着时 `session.jsonl` 排在最后，调淡只读。会话行的新建、粘贴、落点都是 `home/`；“临时文件”行与里面的条目照 `temps://` 的权限；当前圆点只画在会话行。
+- “全部”的状态机：
+
+  | 状态 | 进入 | 离开 |
+  |---|---|---|
+  | 空闲 | 视图第一次可见、切到“全部” | 发首批 |
+  | 取批中（带代次） | 首批、下一批、刷新 | 到达：追加并按 id 合并；内容未溢出且还有下一批时接着取 |
+  | 失败待重试 | 请求失败 | 0.6、1.2 秒后自动重试两次；仍失败停在“失败”，手动重试或离底 72 像素后再滚到离底 48 像素内重来 |
+  | 到底 | `nextCursor` 为空 | 刷新 |
+
+  同一时刻至多一个在途请求；搜索词（防抖 250 毫秒）、范围、作品变化时代次加一，旧请求与重试计时器作废，从第一批重来。收到 `changed` 或视图重新可见时，按已加载的批数从头重取并按 id 合并，保留展开与滚动位置。视图收起时暂停计时器，展开补一次。切换“开着的 / 全部”保留搜索词与已加载的批次。底栏固定一行高，转圈、进度、失败三态同高。
+- 失败显示（决定 6）：弱化字加文字按钮“重试”，下一批在底栏、首次与搜索在列表区居中；`role="alert"`，恢复用 `role="status"`；不抢焦点。
+- 空态：开着的为空：“新对话”“查看全部”；全部为空：“新对话”；搜索没结果：“清除搜索”。没有贡献时只有空态句子。
+- 跟随：当前会话在“开着的”里总排第一（重排时放移动动画），跟随就展开它并滚进视野；在“全部”里只在它已在已加载的批次里时滚进视野。
+- 行尾：相对时间（按分钟走的时钟，可注入）、圆点（当前：强调色；“全部”里开着的：淡色）；搜索命中字浅底标出；会话图标。
+- `nb-tree` 的 `VirtualTree` 加滚动位置事件（离底距离），同名 `.md` 与 `ui/virtual-tree.md` 一起改；`ExplorerTree`、`ExplorerRow` 补行尾元数据、命中标出、会话图标、圆点的三态，同名 `.md` 一起改。
 
 ## 4. Spec 与文档改动
 
-- `docs/specs/workbench/files-explorer.md`：“挂载方案的根”改写为“四个视图”：各视图的根、会话视图（开着的、全部、分批、搜索、失败与重试、空态、展开结构、会话日志开关）、参考资料不列用户来源、当前对话与跟随在新结构下的规则、测试可观察属性。
-- `docs/specs/workbench/views.md`：声明字段 `collapsed`、`weight`；输出 10 补“按下的切换动作一直显示”；改正“视图容器未实现”的过时说法。
-- `docs/specs/ui/workbench-layout.md`：内置侧栏分节的说法改成现状。
-- `docs/specs/agent/sessions.md`：`page` 的输入、输出、范围与游标语义。
-- `docs/specs/workspace/resources.md`：虚拟根条目的 `origin` 字段（只给浏览器）。
-- `docs/specs/agent/conversation.md`：浏览器服务 `nbook.agent/conversations`（开着的对话清单）。
+- `docs/specs/workbench/files-explorer.md`：“挂载方案的根”改写为“四个视图”：各视图的根与标题动作、会话视图（开着的、全部、分批、搜索、失败与重试、空态、展开结构、会话日志开关）、参考资料不列用户来源、当前对话与跟随在新结构下的规则、选择与意图归属、测试可观察属性。
+- `docs/specs/workbench/views.md`：声明字段 `collapsed`、`weight`（只给内置视图）；`titleSuffix`；输出 10 改为“按下的切换按钮一直显示，同组其余照旧”；改正“视图容器未实现”的过时说法。
+- `docs/specs/ui/workbench-layout.md`：内置侧栏分节的说法改成现状；追加分节按 `weight` 分高度。
+- `docs/specs/ui/virtual-tree.md`：滚动位置事件。
+- `docs/specs/agent/sessions.md`：会话索引、`page`、`sessionsChanged`。
+- `docs/specs/workspace/resources.md`：虚拟根条目的 `origin` 与合同版本。
+- `docs/specs/agent/conversation.md`：开着的对话（位置、顺序、与 `focusedSession` 同源）与 `explorer.conversation-source` 的贡献。
 - 应用 `CHANGELOG.md` [Unreleased]。
 
 ## 5. 切片
 
-1. 工作台声明字段与按下动作常显（3.1），单测加 `workbench-containers` 相关 e2e。
-2. 服务端 `page` 与 `origin`（3.2），bun 测试走真实服务端。
-3. 开着的对话服务（3.3），`conversation-focus.test.ts` 扩展。
-4. 资源管理器拆四视图（3.4），先迁移 e2e 辅助函数（`tree` 按名称“文件”找树、`explorerHead` 要 5 个动作这些假设）。
-5. 会话视图（3.5）与 `ExplorerTree` 的三处扩展。
-6. Spec 晋升、CHANGELOG、收口验证与实现审查。
+1. 工作台（3.1）：声明字段、追加分节的比例、按下的按钮常显、`titleSuffix`。
+2. 服务端会话索引与 `page`、`sessionsChanged`（3.2）。
+3. `origin` 与合同版本（3.3）。
+4. 开着的对话与贡献点（3.4）。
+5. 资源管理器按视图组织（3.5）：先迁移 e2e 辅助函数（按视图找树、各视图的动作数）。这一片里会话视图是过渡实现：沿用现有 `sessions://` 与 `temps://` 两个根的整棵树放进会话视图，第一段 e2e 全绿地验证拆分。
+6. 会话视图（3.6）：`VirtualTree` 的滚动事件、行模型扩展、状态机、换掉过渡实现。
+7. Spec 晋升、CHANGELOG、收口验证与实现审查。
 
-e2e 按“测试与业务并行”交 Sonnet 子代理：切片 4 前写第一段（四视图结构、参考资料不重复、老布局追加三个分节），切片 5 前写第二段（会话视图）。`data-*` 约定在切片 4 开工前写进本文件的“测试分工”。
+e2e 按“测试与业务并行”交 Sonnet 子代理：切片 5 前写第一段（拆分、参考资料不重复、老布局追加三个分节、选择互斥、命令按视图），切片 6 前写第二段（会话视图）。`data-*` 约定在切片 5 开工前写进本文件的“测试分工”。`files-explorer.e2e.ts` 的“Agent 的资源”组按视图分三处改写。
 
 ## 6. 验收映射
 
-Spec 条目编号在第 4 节改动写完后补到这里，每条对到测试。
+Spec 条目编号在第 4 节改动写完后补到这里。至少要有的场景：
+
+- 布局：无记录、只有 `nbook.explorer` 的老记录、只有旧单分节的模板，三种起点下四个分节的高度与收起（bun 测试走真实 `reconcileViews`）。
+- 按下的按钮：组件测试读计算后的透明度，按下的常显、同组别的仍隐。
+- `page`：两批之间会话被推到游标前、改名、归档、新建时不重项、合并后不漏；`caller.kind === "session"` 的子会话不出现；搜索匹配说明；非法游标；5000 个会话的耗时（真实服务端）。
+- `origin`：浏览器看得到、Agent 的渲染没有；旧版本合同的调用方得到明确的版本错误。
+- 开着的对话：三种卸载与挂载次序；`focusedSession` 与清单同源；agent 停用后贡献撤回、会话视图回到空态。
+- 资源管理器：方向键不跨视图、全选只在本视图、在别的视图点选换掉选择、文件视图的新建不落到会话里、对话框只画一份。
+- 会话视图：第 200 个之后的会话展开后不被修剪；状态机各迁移（注入时钟与可控的贡献）；内容不足一屏时接着取；会话行上新建落进 `home/`。
 
 ## 7. 验证
 
 - 每片：受影响的 bun 测试与组件测试、三处 typecheck。
-- 收口：`test:affected --since master`；e2e 只跑 `files-explorer`、`agent-conversation`、`workbench-containers`、`workbench-shell`、`workbench-side-rail`（超过的写理由）；开发服务上把主路径点一遍（切换、搜索、滚动加载、失败重试用断网模拟、展开会话、新建文件落进 `home/`、跟随）。
-- 未验证边界：会话数上千时的分页性能只用生成的样本测。
+- 收口：`test:affected --since master`；e2e 只跑 `files-explorer`、`agent-conversation`、`workbench-containers`、`workbench-shell`、`workbench-side-rail`（超过的写理由；引用 `nbook.explorer` 的其它 e2e 先读一遍是否假设侧栏只有一个分节）；开发服务上把主路径点一遍（切换、搜索、滚动加载、断网模拟失败与重试、展开会话、新建文件落进 `home/`、跟随）。
 
 ## 8. 不做与风险
 
-- 不做跨视图拖动与跨根搬运（原本就不支持）。
-- 右栏会话列表不改。
-- 风险：控制器从单视图改多视图牵动命令可见性与焦点，是本 Task 最大的一片；按下动作常显改了所有视图的行为。
+- 不做跨视图拖动与跨根搬运（原本就不支持）。右栏会话列表不改。
+- 风险：控制器按视图重组是最大的一片，牵动命令、焦点、对话框；会话索引常驻改了 `list` 的数据来源，要守住与现在一致的结果。
+
+## 9. 设计审查的处理
+
+两位 Sonnet 审查者（前端 13 条：阻断 2、重要 10、建议 1；服务端 14 条：重要 11、建议 3），逐条核实全部成立，已改进上文：
+
+- F1 会话行依赖 `sessions://` 根的列出与修剪 → 3.6 挂载点直接可见、只订阅行集里的。F3、F4、F2 → 3.5 视图是控制器的一等概念、意图带视图、界面状态带 owner。F5、F6、F11 → 3.5 行模型 `dir`、`parent`、`target`，3.6 行由控制器投影。F7 → 新偏好记录。F8 → 3.6 状态机。F9、B8 → 3.1 `titleSuffix`、3.6 行尾。F10 → 切片 5 的过渡实现与 e2e 分段。F12 → 只订阅行集里的、展开记录留 50 个。F13 → 当前排第一保留（决定 2），重排放移动动画；开着的至多三个，跳动有限。
+- B1 → 常驻索引与耗时预算。B2 → 游标、`total`、`sessionsChanged`、失败码。B3 → 范围补 `caller.kind`、排序含后代、搜索含说明，与右栏一致。B4 → `page({ids})`。B5 → 打开与新建走已有命令。B6 → 追加分节按 `weight` 比例取高度，验收三种起点。B7 → 透明度下放到按钮。B9 → 升合同版本。B10 → 改为资源管理器的贡献点，依赖方向不变。B11 → 同源 `computed` 与位置快照，修换手问题。B12 → `hasTemps`，不再订阅 `temps://` 根。B13 → 第 6 节。B14 → 字段只给内置视图、取值范围。
+- 偏离决定 2 的一处：开着的对话含书房（第三个位置，调研时才知道）；书房也是画着的对话，计入。
