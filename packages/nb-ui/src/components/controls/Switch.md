@@ -17,7 +17,7 @@
 - 点击开关在开启/关闭之间切换；受控模式下通过 `update:modelValue` 请求父组件回写，非受控模式下由上游原语暂存变化。
 - 键盘激活行为、焦点移动与 `role="switch"` 的语义由 Reka Switch 原语负责；组件提供可见焦点环。
 - `disabled` 为真时不可点击或键盘激活，轨道降低透明度。
-- `name` 传给原语用于表单关联；`ariaLabel` 为开关提供可访问名称，没有缺省值：缺省的名称会盖过字段标签。放在 `Field` 里时，开关的 id 取字段上下文的 `inputId`，名字经 `<label for>` 来自字段标签，`aria-describedby` 与出错时的 `aria-invalid` 也来自上下文；不在 `Field` 里时由调用方给 `ariaLabel`，或给 `label`：点文字也切换，开关经 `aria-labelledby` 以这段文字为名字（`ariaLabel` 给了时以它为准）；给了 `description` 时说明经 `aria-describedby` 并入开关的描述，排在 `Field` 上下文的描述之后。组件挂载或卸载时不主动转移焦点。禁用时文字一起降透明度、指针是禁止；只读时文字不画成可点。
+- `name` 传给原语用于表单关联；`ariaLabel` 为开关提供可访问名称，没有缺省值：缺省的名称会盖过字段标签。放在 `Field` 里时，开关的 id 取字段上下文的 `inputId`，名字经 `<label for>` 来自字段标签，`aria-describedby` 与出错时的 `aria-invalid` 也来自上下文；不在 `Field` 里时由调用方给 `ariaLabel`，或给 `label`：点文字也切换，开关经 `aria-labelledby` 以这段文字为名字（`ariaLabel` 给了时以它为准）；给了 `description` 时说明经 `aria-describedby` 并入开关的描述，排在 `Field` 上下文的描述之后；没有 `label` 时调用方自己传的 `aria-describedby` 排在最前，不被盖掉。组件挂载或卸载时不主动转移焦点。禁用时文字一起降透明度、指针是禁止；只读时文字不画成可点。
 
 ## 数据
 
