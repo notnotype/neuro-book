@@ -401,7 +401,8 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
                 presentation: {group: "agent", order: 3, mounts: "session"},
             }),
         ]});
-        await until(at, "会话行出现", () => at.controller.rowsOf("sessions").length === 2);
+        // 不按行数等：记录里展开着会话时，它的内容列出来后行就多于两个了。
+        await until(at, "会话行出现", () => ["board://s2", "board://s1"].every((id) => at.controller.rowsOf("sessions").some((candidate) => candidate.id === id)));
         const ids = () => at.controller.rowsOf("sessions").map((candidate) => candidate.id);
         return {at, controller: at.controller, ids, showLog, focused, board, items};
     }
