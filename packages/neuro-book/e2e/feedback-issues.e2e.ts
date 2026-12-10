@@ -142,6 +142,41 @@ test("验收 3（输出 1、7、9）：前提不成立（基础统计关着）�
     expect(await postedIssueBatches()).toEqual([]);
 });
 
+test("验收 3（输出 12）：选了自动发送之后基础统计关掉：新记的报告不发，页面写明原因；再打开后发出", async ({page, browser}) => {
+    world = await startFeedbackWorld(browser, {name: "feedback-issues", acknowledged: true, clock: true});
+    await openSession(page);
+
+    // 先走通一次：询问、选自动发送、发出。
+    await report(page, "基础统计关掉之前的报告");
+    await inquiryNotice(page).getByRole("button", {name: "查看"}).click();
+    await issueChoice(page, "auto").click();
+    await expect(issueRow(page)).toHaveAttribute("data-status", "sent");
+    expect(await postedIssueBatches()).toEqual([1]);
+    await page.keyboard.press("Escape");
+    await expect(feedbackWindow(page)).toHaveCount(0);
+
+    // 基础统计关掉：新报告记下但不发（随机延迟已缩到毫秒级，页面上看到它还是“待发送”时发送早该有动静）。
+    await openPrivacyPage(page);
+    await privacySwitch(page, "basic").click();
+    await expect(privacySwitch(page, "basic")).not.toBeChecked();
+    await closeSettingsWindow(page);
+    await report(page, "基础统计关掉之后的报告");
+    await openFeedbackFromHelp(page);
+    await openFeedbackTab(page, "issues");
+    await expect(issueRow(page).filter({hasText: "基础统计关掉之后的报告"})).toHaveAttribute("data-status", "pending");
+    await expect(feedbackWindow(page)).toContainText("基础统计已关");
+    expect(await postedIssueBatches()).toEqual([1]);
+
+    // 再打开：前提重新成立，待发的这份发出。
+    await page.keyboard.press("Escape");
+    await expect(feedbackWindow(page)).toHaveCount(0);
+    await openPrivacyPage(page);
+    await privacySwitch(page, "basic").click();
+    await expect(privacySwitch(page, "basic")).toBeChecked();
+    await closeSettingsWindow(page);
+    await expect.poll(postedIssueBatches).toEqual([1, 1]);
+});
+
 test("验收 4（输出 11）：关掉询问通知不选，不算回答；13 天后的新报告不问，满 14 天的新报告再问", async ({page, browser}) => {
     world = await startFeedbackWorld(browser, {name: "feedback-issues", acknowledged: true, clock: true});
     await openSession(page);
