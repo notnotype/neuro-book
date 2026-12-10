@@ -452,7 +452,7 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
             if (fake.session === "unavailable") return fail(route, 503, "unavailable");
             if (!signedIn) return fail(route, 401, "unauthenticated");
             const me = authorOf(fake.userId);
-            return reply(route, MeResponse, {user: {id: me.id, username: me.username, displayName: fake.displayName, role: fake.session}});
+            return reply(route, MeResponse, {user: {id: me.id, username: me.username, displayName: fake.displayName, role: fake.session}, author: {penName: null, bio: ""}});
         }
         if (method === "GET" && path === "/works") {
             if (fake.worksFailures > 0) {
