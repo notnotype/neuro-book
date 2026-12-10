@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t05-studio-and-editor",
+    "artifactId": "review",
+    "ackId": "20261210T130250771Z-984389de",
+    "answers": [
+        "20261210T130228148Z-cff436ae"
+    ],
+    "through": "20261210T130228148Z-cff436ae",
+    "included": [
+        ".agents/works/w00062-site-novels-redesign/tasks/t05-studio-and-editor/README.md"
+    ],
+    "ackedAt": "2026-12-10T13:02:50.771Z"
+}

@@ -28,11 +28,18 @@ updated: 2026-12-10
 2. `conflict-flow`：同意。保存状态、冲突、写不回都在状态轨原位切换；冲突给“载入远端草稿”“覆盖远端”；`codec.write` 返回失败时禁用保存与发布。
 3. 整板附言：“记得适配移动端。还有就是整个写作界面，特别是这个左侧边栏和 header，这个外壳能再做的好看一点吗？” 所以第 2 轮重画外壳（顶栏与左侧目录树，桌面与手机），并把手机路径逐条适配；此前“骨架沿用 t01 定稿、不重画”的取舍对外壳放开，稿面与编辑器本体不动。
 
+第 2 轮（`review` v2，2026-12-10 开发者答复，整板附言与第 1 轮相同）：
+
+4. `shell-desktop`：同意。桌面顶栏、目录树、状态轨退到案头底色；目录树分卷折叠，当前章素白纸笺，状态只留“有未发布改动”圆点，字数悬停才显；发布本章是唯一主按钮。
+5. `mobile-views`：同意。手机顶栏 52 像素单行，写作、目录总表、作品设置收进书名菜单，保存与发布留在顶栏，版本历史与预览进“…”；目录抽屉行 44 像素；软键盘上抬时底条贴键盘；浮层按底条上方安全区定位。
+
+设计评审到此结束，外观与交互按 `r2-*` 场景定稿；下一步写 Spec 与计划。
+
 ## 当前状态
 
 2026-12-10 调研完成（本地 `reports/survey.md`）。第 1 轮原型由 Gemini（`@designer`）画成 Lab 草稿 `NovelsStudioEditor`（14 个 `r1-*` 场景），已合入 master。主会话走查：`vue-tsc`、`fixtures/index.dom.test.ts`、`architecture.test.ts` 通过；在 Lab 里用 Playwright 走了固定条输入与加粗、1.5 秒自动保存、斜杠菜单插提示块、冲突覆盖、只读、手机抽屉，没有 pageerror 与控制台报错；修了 5 处类型错误（`holdSelection` 只收编辑器）、聚焦环被裁、斜杠菜单里的英文提示词。
 
-评审板 `review` v1 已答复（见上）。第 2 轮原型（`shell="r2"`，8 个 `r2-*` 场景，`r1-*` 不变）交回并合入 master（`StudioEditorR2Header.vue`、`StudioEditorChapterTree.vue`）。主会话走查：`vue-tsc` 0 错误、`fixtures/index.dom.test.ts` 11 通过、`architecture.test.ts` 15 通过、约束 grep 无命中；Playwright 逐场景（`r1-*` 加 `r2-*`，桌面 1440x900、手机 390x844 与 360x740）0 pageerror、0 控制台报错、无横向溢出；`nbdev shot --cw light` 无 problems。评审板 `review` v2 已发（2 道新题：桌面外壳 `shell-desktop`、手机顶栏与视图切换 `mobile-views`；推荐都是同意），等答复。
+评审板 `review` v1 已答复（见上）。第 2 轮原型（`shell="r2"`，8 个 `r2-*` 场景，`r1-*` 不变）交回并合入 master（`StudioEditorR2Header.vue`、`StudioEditorChapterTree.vue`）。主会话走查：`vue-tsc` 0 错误、`fixtures/index.dom.test.ts` 11 通过、`architecture.test.ts` 15 通过、约束 grep 无命中；Playwright 逐场景（`r1-*` 加 `r2-*`，桌面 1440x900、手机 390x844 与 360x740）0 pageerror、0 控制台报错、无横向溢出；`nbdev shot --cw light` 无 problems。评审板 `review` v2 已答复，两题都同意（见上）。
 
 第 2 轮的设计：桌面外壳退到案头底色上（无顶栏底线，目录树无实底），书名用展示字体，中段 Tabs，右段只留“发布本章”为主按钮；目录树分卷折叠，当前章浮成素白纸笺，状态只留“有未发布改动”圆点，非当前章字数悬停才显；固定工具条收成与稿面等宽的檐条。手机顶栏压成 52 像素单行，视图切换收进书名下拉，版本历史与预览进“…”，抽屉行 44 像素，软键盘上抬时底条贴键盘、稿面留白，浮层按“底条上方安全区”定位。
 
@@ -44,4 +51,4 @@ updated: 2026-12-10
 
 ## 下一步
 
-等 `review` v2 的答复，把决定写进“设计评审决定”并确认答复；外壳定稿后写 Spec 与计划，再交 coder 实现。
+写 Spec 与计划（`plan.md`），开发者无须再确认外观；再交 coder 实现。
