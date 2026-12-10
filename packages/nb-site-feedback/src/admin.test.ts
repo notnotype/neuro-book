@@ -14,6 +14,7 @@ import {afterEach, beforeEach, describe, expect, it} from "bun:test";
 import {FEEDBACK_ADMIN_PATHS} from "@notnotype/nb-site-feedback-contract";
 
 import {createFeedbackModule, DEFAULT_FEEDBACK_CONFIG, type FeedbackLog, type FeedbackModule} from "./index";
+import {createInboxStore, type InboxStore} from "./inbox";
 import {createFeedbackStore, type FeedbackStore} from "./store";
 import {createTestDbRoot, type TestDbRoot} from "./testing/db";
 import {answerBody, content, NOW} from "./testing/samples";
@@ -41,6 +42,8 @@ const UNREADABLE: readonly [string, WhoamiAnswer][] = [
 let root: TestDbRoot;
 let db: Database;
 let store: FeedbackStore;
+/** 与模块同一个库上的收件读写：只用来给“改状态的路由”备好可写的报告与反馈。 */
+let inbox: InboxStore;
 let module: FeedbackModule;
 /** 每次被问身份记一笔（按顺序）；`plan` 是第几次问给什么。 */
 let asked: number;
@@ -52,6 +55,7 @@ beforeEach(async () => {
     root = await createTestDbRoot("admin");
     db = root.open();
     store = createFeedbackStore(db);
+    inbox = createInboxStore(db, {issues: {maxRows: 1_000_000, maxBytes: 1_000_000_000}, messages: {maxRows: 1_000_000, maxBytes: 1_000_000_000}});
     asked = 0;
     plan = [admin];
     module = createFeedbackModule({
@@ -114,20 +118,37 @@ describe("账号模块不可用时管理接口回 unavailable（输出 1）", ()
 });
 
 describe("改状态的操作在写入之前再问一次身份（输出 1）", () => {
-    /** 发布并记入一份答卷的问卷，供每条写路由有东西可写。 */
+    const REPORT_ID = "r00000000000000000seed";
+    const BULK_REPORT_ID = "r0000000000000bulkseed";
+    const MESSAGE_ID = "m00000000000000000seed";
+    const ENVIRONMENT = {appVersion: "0.19.0", channel: "stable", form: "desktop", os: "linux", locale: "zh-CN"} as const;
+
+    /** 发布并记入一份答卷的问卷，再记入报告与反馈，供每条写路由有东西可写。 */
     function seed(): {id: string; responseId: string} {
         const id = store.create(content(), 5000, NOW);
         store.publish(id, 1, NOW);
         const body = answerBody(id);
         const outcome = store.record({surveyId: id, responseId: body.responseId}, body, NOW, () => ({ok: true as const, commit: () => undefined}));
         expect(outcome.kind).toBe("accepted");
+        // 一份给单删、一份给按筛选批量删（工具名不同，互不牵连）；反馈一份给改已读，删除时用同一份。
+        const unlimited = () => ({ok: true as const, commit: () => undefined});
+        const issues = inbox.recordIssues(
+            [
+                {reportId: REPORT_ID, tool: "canon_read", issue: "返回的版本与说明对不上", profile: "nbook.main", environment: ENVIRONMENT},
+                {reportId: BULK_REPORT_ID, tool: "bulk_tool", issue: "批量删除用", profile: "nbook.main", environment: ENVIRONMENT},
+            ],
+            NOW,
+            unlimited,
+        );
+        expect(issues.kind).toBe("results");
+        expect(inbox.recordMessage({format: 1, messageId: MESSAGE_ID, category: "problem", title: "标题", body: "正文"}, NOW, unlimited).kind).toBe("accepted");
         return {id, responseId: body.responseId};
     }
 
-    /** 七个改状态的路由：请求，与“库里没被动过”的快照。 */
+    /** 十一个改状态的路由：请求，与“库里没被动过”的快照。 */
     function writes(id: string, responseId: string): readonly {name: string; send: () => Promise<Response>}[] {
         const path = (key: keyof typeof FEEDBACK_ADMIN_PATHS): string => FEEDBACK_ADMIN_PATHS[key].replace(":id", id).replace(":responseId", responseId);
-        // 每条都是合格的请求：若第二次问身份没拦住，就会改动上面的问卷或答卷。
+        // 每条都是合格的请求：若第二次问身份没拦住，就会改动上面的问卷、答卷、报告或反馈。
         const draft = store.create(content(), 5000, NOW);
         // 发布与整份替换各用一份草稿：前者成功之后后者的版本号就对不上了。
         const toPublish = store.create(content(), 5000, NOW);
@@ -137,6 +158,10 @@ describe("改状态的操作在写入之前再问一次身份（输出 1）", ()
             {name: "发布", send: () => call("POST", path("publish").replace(id, toPublish), {revision: 1})},
             {name: "改截止与上限", send: () => call("PATCH", path("survey"), {maxResponses: 4000})},
             {name: "关闭", send: () => call("POST", path("close"))},
+            {name: "按筛选批量删除报告", send: () => call("POST", FEEDBACK_ADMIN_PATHS.reportsDelete, {tool: "bulk_tool"})},
+            {name: "删除一份报告", send: () => call("DELETE", FEEDBACK_ADMIN_PATHS.report.replace(":reportId", REPORT_ID))},
+            {name: "改反馈已读", send: () => call("PATCH", FEEDBACK_ADMIN_PATHS.message.replace(":messageId", MESSAGE_ID), {read: true})},
+            {name: "删除一份反馈", send: () => call("DELETE", FEEDBACK_ADMIN_PATHS.message.replace(":messageId", MESSAGE_ID))},
             {name: "删除答卷", send: () => call("DELETE", path("response"))},
             {name: "删除问卷", send: () => call("DELETE", path("survey"))},
         ];
@@ -146,6 +171,10 @@ describe("改状态的操作在写入之前再问一次身份（输出 1）", ()
         return {
             surveys: db.query("SELECT id, state, revision, max_responses, response_count, content FROM feedback_survey ORDER BY id").all(),
             responses: db.query("SELECT survey_id, response_id FROM feedback_response ORDER BY response_id").all(),
+            // 报告与反馈连同用量计数：删除不成功时三处都不该动。
+            reports: db.query("SELECT report_id, day, tool, issue, profile, app_version, environment_json, bytes FROM feedback_issue ORDER BY report_id").all(),
+            messages: db.query("SELECT message_id, day, category, title, body, contact, environment_json, read, bytes FROM feedback_message ORDER BY message_id").all(),
+            usage: db.query("SELECT kind, rows, bytes FROM feedback_usage ORDER BY kind").all(),
         };
     }
 
@@ -154,7 +183,7 @@ describe("改状态的操作在写入之前再问一次身份（输出 1）", ()
         ["匿名", anonymous, "unauthenticated", 401],
         ["账号模块不可用", accountsDown, "unavailable", 503],
     ] as const) {
-        it(`第一次问是管理员、写入前再问时是${becomes}：七个改状态的路由都不写`, async () => {
+        it(`第一次问是管理员、写入前再问时是${becomes}：十一个改状态的路由都不写`, async () => {
             const {id, responseId} = seed();
             const routes = writes(id, responseId);
             for (const route of routes) {
@@ -180,6 +209,7 @@ describe("改状态的操作在写入之前再问一次身份（输出 1）", ()
             expect({route: route.name, asked}).toEqual({route: route.name, asked: 2});
         }
         // 最后两个是删答卷与删问卷：问卷已没有。
+        expect(inbox.usage()).toMatchObject({issues: {rows: 0}, messages: {rows: 0}});
         expect(store.get(id)).toBeNull();
     });
 
