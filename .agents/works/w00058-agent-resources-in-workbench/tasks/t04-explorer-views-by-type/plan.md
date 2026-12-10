@@ -151,6 +151,13 @@ Spec 条目在左，覆盖它的测试在右。`views`、`sessions`、`explorer`
 | `agent/sessions` 输出 34、35（分页、变化通知、开着的对话） | `agent/session-pages.test.ts`、`agent/backend/session-catalog.test.ts`、`agent/conversation-focus.test.ts` |
 | `workbench/views` 输出 10（按下的按钮常显）、17（标题后的文字） | `sessions` 的“按下的查看全部会话”“缺省只列开着的对话”；`e2e/lab-workbench-surface.e2e.ts` |
 | 标题只差一个按钮时不收进“⋯” | `ui/menus/title-actions.test.ts`；`views` 的“打开作品” |
+| `workbench/views` 输出 26、`ui/workbench-layout` 输出 1、4（缺省收起与权重、第三方插件的两个字段忽略） | `workbench/web/state/default-tree.test.ts`、`workbench/web/views/registry.test.ts`；`views` 的“打开作品”“老布局” |
+| `ui/virtual-tree` 输出 13（离底距离，量到尺寸前不发） | `sessions` 的“超过一批”“一直滚能取到底”“首次加载失败”“下一批加载失败”（要真实布局，组件测试量不到） |
+| `agent/conversation` 输出 72（开着的对话与来源） | `agent/conversation-focus.test.ts`；`sessions` 的“开着的”“会话行右键打开对话” |
+| `workspace/resources` 的 `origin`（浏览器看得到、Agent 读根的文字里没有） | `agent/resources.test.ts`、`stickers/stickers.test.ts`；`explorer/mounted.test.ts` 的参考资料一条。旧版本合同的 `version-changed` 是远程层的通用机制，不另写 |
+| `harness/session` 输出 19（打开时补写的 `profileChanged` 不算活动） | `nb-harness` 的 `kernel/session/session.test.ts` |
+
+缺口：“会话来源撤回后视图回到空态”只覆盖到来源为空时的列表与组件两层（`session-list.test.ts`、`SessionsFrame.dom.test.ts`），贡献点接收方 `explorer/web/conversation-sources.ts` 没有单独的用例。
 
 ## 7. 验证
 
