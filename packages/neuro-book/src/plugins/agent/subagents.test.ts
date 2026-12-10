@@ -9,7 +9,7 @@ import type {JsonValue, LogEvent, RunResult, SessionApi} from "@notnotype/nb-har
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {subagentsSection} from "./backend/subagents/prompt";
+import {ProfileShapes, subagentsSection} from "./backend/subagents/prompt";
 import {SessionRelations} from "./backend/subagents/relations";
 import {TreeSpend} from "./backend/subagents/tree-spend";
 import {ADHOC_PROFILE, MAIN_PROFILE, SESSION_TITLE_PROFILE} from "./shared/contracts";
@@ -58,6 +58,16 @@ describe("提示词里的“可派的子代理”", () => {
         expect(section).toContain(`结果（交回时调用 yield）：${JSON.stringify({type: "string"})}`);
         expect(section).toContain("checker（设定核对）：设定核对的说明");
         expect(section.indexOf("helper")).toBeLessThan(section.indexOf("checker"));
+    });
+
+    test("输出 20：Profile 目录变了之后重新取形状，新的取到之前仍给旧的", async () => {
+        let required = "role";
+        const shapes = new ProfileShapes(async () => ({initial: {required: [required]}}) as never);
+        await shapes.load(["helper"]);
+        required = "task";
+        shapes.refresh();
+        expect(shapes.get("helper")).toEqual({initial: {required: ["role"]}});
+        await waitUntil("换成新的形状", () => JSON.stringify(shapes.get("helper")) === JSON.stringify({initial: {required: ["task"]}}));
     });
 
     test("输出 20：没有 agent_spawn、白名单为空时没有这一节；用户去掉之后不再写", () => {
@@ -168,6 +178,16 @@ const lastRun = async (session: SessionApi): Promise<string> => {
     const started = (await session.path()).filter((event: LogEvent) => event.type === "runStarted").at(-1);
     return (started!.data as {runId: string}).runId;
 };
+
+describe("第一次请求就带形状", () => {
+    test("输出 20：服务启动后的第一次模型请求里，推荐的 Profile 已经带着初始输入的形状", async () => {
+        const {parent} = await open();
+        await turn(parent, "第一句话", ["好"]);
+        const first = endpoint.requests.find((request) => request.system.includes("<subagents>"))!;
+        expect(first.system).toContain("初始输入（initial）：");
+        expect(first.system).toContain(`"required":["role"]`);
+    });
+});
 
 /** 子会话收口的原因（等它的最近一次运行）。 */
 async function settledReason(session: SessionApi): Promise<string> {
