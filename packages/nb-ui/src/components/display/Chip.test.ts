@@ -60,7 +60,7 @@ describe("Chip", () => {
         const sm = mount(Chip, {props: {removable: true}, slots: {default: "x"}});
         expect(sm.classes()).toContain("h-[var(--control-h-sm)]");
         expect(sm.classes()).toContain("nb-chip--neutral");
-        expect(sm.classes()).toContain("rounded-[var(--radius-inline,3px)]");
+        expect(sm.classes()).toContain("rounded-[var(--radius-inline)]");
         sm.unmount();
     });
 });
