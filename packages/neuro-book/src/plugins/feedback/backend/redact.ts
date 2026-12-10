@@ -125,11 +125,18 @@ function normalizeRoot(root: string | null): string | null {
     return base;
 }
 
-/** 一个根目录在文字里可能的写法：原样、正反斜杠互换、`file://`（含百分号编码）、Windows 路径的 WSL 写法。 */
+/**
+ * 一个根目录在文字里可能的写法：原样、正反斜杠互换、`file://`（含百分号编码）、Windows 路径的 WSL 写法，
+ * 以及反斜杠各写成两个的 JSON 转义写法（模型从 JSON 工具结果或报错里整段抄路径时常见，前面可以紧贴 `=`、汉字，
+ * 第 6 步管不到，所以要在这一步认；核对关卡用同一份写法）。
+ */
 function rootSpellings(base: string): string[] {
     const forward = base.replaceAll("\\", "/");
     const spellings = [base, forward, base.replaceAll("/", "\\")];
     const drive = /^([A-Za-z]):\/(.+)$/u.exec(forward);
+    if (drive !== null || base.includes("\\")) {
+        spellings.push(forward.replaceAll("/", "\\\\"));
+    }
     if (drive !== null) {
         const [, letter = "", rest = ""] = drive;
         spellings.push(`/mnt/${letter.toLowerCase()}/${rest}`);

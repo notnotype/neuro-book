@@ -90,6 +90,18 @@ describe("第 1 步：已知的根目录", () => {
         );
     });
 
+    it("JSON 转义的 Windows 路径（反斜杠成对）在任何位置都换，不要求前面是空白", () => {
+        const home = known({home: "C:\\Users\\bob", projectRoots: [SPACED_PROJECT]});
+        // 双反斜杠：前面紧贴 =、汉字、冒号时第 6 步的起点不成立，只有第 1 步认得出
+        expect(redact("path=C:\\\\Users\\\\bob\\\\Documents", home)).toEqual({text: "path=~/<path>", ok: true});
+        expect(redact("打开C:\\\\Users\\\\bob\\\\a.md", home)).toEqual({text: "打开~/<path>", ok: true});
+        expect(redact("cwd:C:\\\\Users\\\\bob", home)).toEqual({text: "cwd:~", ok: true});
+        expect(redact("打开D:\\\\写作\\\\我的 书\\\\正文.md", home)).toEqual({text: "打开<project>/<path>", ok: true});
+        // 根目录后面接字母时不算匹配（留给第 6 步）；核对关卡认的是同一份写法
+        expect(redact("C:\\\\Users\\\\bobby", home)).toEqual({text: "<path>", ok: true});
+        expect(redact("x=C:\\\\Users\\\\bobby", home).ok).toBe(false);
+    });
+
     it("WSL 写法 /mnt/<盘符>/ 同样认", () => {
         const options = known({home: "C:\\Users\\Alice"});
         expect(redact("/mnt/c/Users/Alice/Documents/书/第一章.md", options)).toEqual({text: "~/<path>", ok: true});
