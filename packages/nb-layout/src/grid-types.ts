@@ -77,9 +77,18 @@ export type GridCollapseOptions = {
 /**
  * 独立 `Splitter` 面板的收起策略与状态：`Splitter` 的面板没有意图，尺寸就是宿主给的呈现像素，所以显式恢复（Enter、命令）
  * 要一个 `restoreSize`（CSS px）做目标，再按当前容量夹取。网格的节点不用它，展开回到意图。
+ *
+ * 两个拖动阈值与 `restoreSize` 可以不写（缺省值见 `Splitter.md`）：只用按钮开关、锁住的面板用不上它们，宿主不必为类型填数。
  * @experimental
  */
-export type SplitterCollapseState = SashCollapseState & {restoreSize: number};
+export type SplitterCollapseState = Omit<SashCollapseState, "collapseThreshold" | "expandThreshold"> & {
+    /** 缺省 24。 */
+    collapseThreshold?: number;
+    /** 缺省 24。 */
+    expandThreshold?: number;
+    /** 缺省取面板的 `defaultSizePx`；也没有时按能展开的最小尺寸。 */
+    restoreSize?: number;
+};
 
 /** @experimental */
 export type GridLeaf<T> = {
