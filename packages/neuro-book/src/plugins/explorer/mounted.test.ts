@@ -441,6 +441,22 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         expect(focused).toEqual(["s1"]);
     });
 
+    it("收起会话行后，展开过的临时目录也撤掉订阅", async () => {
+        const {at, controller, ids} = await sessionsWorld();
+        controller.click("board://s2", {toggle: false, range: false}, "row", "sessions");
+        await until(at, "临时文件行出现", () => ids().includes("scratch://s2"));
+        controller.click("scratch://s2", {toggle: false, range: false}, "row", "sessions");
+        await until(at, "临时文件列出", () => ids().includes("scratch://s2/tmp.txt"));
+        expect(idleClosed(at, "s2")).toBe(0);
+        controller.click("board://s2", {toggle: false, range: false}, "row", "sessions");
+        // 会话目录与临时目录两个挂载点都空闲关闭。
+        // 撤订阅经远程到服务端之后才开始计空闲时间：边拨钟边等。
+        await until(at, "两个挂载点空闲关闭", () => {
+            at.scene.world.clock.advance(IDLE_CLOSE_MS);
+            return idleClosed(at, "s2") >= 2;
+        });
+    });
+
     it("列表里不再有的会话撤掉订阅、不再占着行", async () => {
         const {at, controller, ids, items} = await sessionsWorld();
         controller.click("board://s1", {toggle: false, range: false}, "row", "sessions");

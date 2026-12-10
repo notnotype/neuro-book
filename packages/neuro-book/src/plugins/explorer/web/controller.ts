@@ -360,8 +360,17 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         ? project(model.roots.value, false)
         : [...project(model.roots.value.filter((root) => viewKindOfRoot(root) !== "sessions"), false), ...sessionRows.value]));
     const viewRows = new Map(EXPLORER_VIEW_KINDS.map((kind) => [kind, kind === "sessions" && sessionRows !== null ? sessionRows : computed(() => project(model.roots.value.filter((root) => viewKindOfRoot(root) === kind), kind === "reference"))]));
-    /** 会话视图里列着的会话：它们的目录不经虚拟根就看得见。 */
-    const pinned = computed(() => (conversations === undefined ? "" : conversations.list.items.value.flatMap((session) => sessionRoots.value.map((root) => childAddress(root.address, session.id))).join("\n")));
+    /** 会话视图里列着的会话：它们的目录不经虚拟根就看得见。临时目录只在会话行展开着时算：收起后不再订阅它。 */
+    const pinned = computed(() => {
+        if (conversations === undefined) return "";
+        const sessions = sessionRoots.value.find((root) => root.focus !== null);
+        if (sessions === undefined) return "";
+        return conversations.list.items.value.flatMap((session) => {
+            const mount = childAddress(sessions.address, session.id);
+            if (!model.expanded.value.has(mount)) return [mount];
+            return sessionRoots.value.map((root) => childAddress(root.address, session.id));
+        }).join("\n");
+    });
     const stopPin = watch(pinned, (mounts) => model.pin(mounts === "" ? [] : mounts.split("\n")), {immediate: true});
     const rowsOf = (view: ViewScope): ReadonlyArray<Row> => (view === "all" ? rows.value : viewRows.get(view)!.value);
     const viewOf = (address: string): ExplorerViewKind => {

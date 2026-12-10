@@ -7,6 +7,7 @@ import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
 import type {ExplorerConversationSource} from "nbook/plugins/explorer/shared/contracts";
 
+import {SESSION_QUERY_CHARS} from "../shared/remote";
 import type {agentSessionsContract} from "../shared/remote";
 import type {OpenConversation} from "./conversation-focus";
 
@@ -26,7 +27,9 @@ export function explorerConversations(options: ExplorerConversationsOptions): Ex
     return {
         open: options.open,
         page: async ({ids, ...input}) => {
-            const result = await remote.page(ids === undefined ? {...(project === null ? {} : {project}), ...input} : {ids: [...ids]});
+            // 搜索框不限长度，超过合同上限的部分不发：超长会让整个请求被拒、显示成取失败。
+            const asked = input.query === undefined ? input : {...input, query: input.query.slice(0, SESSION_QUERY_CHARS)};
+            const result = await remote.page(ids === undefined ? {...(project === null ? {} : {project}), ...asked} : {ids: [...ids]});
             if (!result.ok) return {ok: false, code: result.code};
             return {ok: true, items: result.value.items.map(({id, title, updatedAt, hasTemps}) => ({id, title, updatedAt, hasTemps})), nextCursor: result.value.nextCursor, total: result.value.total};
         },

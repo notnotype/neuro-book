@@ -97,8 +97,10 @@ export function createSessionList(options: SessionListOptions): SessionList {
     let failures = 0;
     let retryTimer: (() => void) | null = null;
     let searchTimer: (() => void) | null = null;
-    /** 取的途中又要刷新：这一次回来之后再刷。 */
+    /** 取的途中、或等着自动重试时又要刷新：取成之后再刷（打断重试的话，刷新失败后没人再重试）。 */
     let stale = false;
+    /** 树最后一次说的“离底多近”：刷新可能让下一批重新出现而行数不变，树不会再说一次。 */
+    let atEnd = false;
     /** 失败后离开过底部。 */
     let rearmed = false;
     let disposed = false;
@@ -120,6 +122,7 @@ export function createSessionList(options: SessionListOptions): SessionList {
         failures = 0;
         stale = false;
         stopRetry();
+        atEnd = false;
         loaded.value = [];
         cursor.value = undefined;
         total.value = 0;
@@ -158,23 +161,26 @@ export function createSessionList(options: SessionListOptions): SessionList {
         failures = 0;
         remember(result.items);
         const have = new Set(loaded.value);
-        loaded.value = [...loaded.value, ...result.items.map((item) => item.id).filter((id) => !have.has(id))];
+        const added = result.items.map((item) => item.id).filter((id) => !have.has(id));
+        loaded.value = [...loaded.value, ...added];
         cursor.value = result.nextCursor;
         total.value = result.total;
         status.value = "ready";
         if (stale) void refresh();
+        // 这一批全是已经有的：行数不变，树不会再说离底多近。
+        else if (added.length === 0) void next();
     };
 
     /** 从头重取已加载的那么多条，整份换掉。失败时留着现有的。 */
     const refresh = async (): Promise<void> => {
         const from = source.value;
         if (from === null || !watching()) return;
-        if (cursor.value === undefined) {
-            if (status.value !== "failed") void next();
+        if (inflight || retryTimer !== null) {
+            stale = true;
             return;
         }
-        if (inflight) {
-            stale = true;
+        if (cursor.value === undefined) {
+            if (status.value !== "failed") void next();
             return;
         }
         stale = false;
@@ -206,6 +212,7 @@ export function createSessionList(options: SessionListOptions): SessionList {
         stopRetry();
         status.value = "ready";
         if (stale) void refresh();
+        else if (atEnd) void next();
     };
 
     // ---- 开着的 ----
@@ -308,6 +315,7 @@ export function createSessionList(options: SessionListOptions): SessionList {
             else searchTimer = clock.schedule(send, SEARCH_DEBOUNCE_MS);
         },
         reachEnd: (distance) => {
+            atEnd = distance <= END_DISTANCE;
             if (status.value === "failed") {
                 if (distance > REARM_DISTANCE) rearmed = true;
                 else if (rearmed && distance <= END_DISTANCE) {

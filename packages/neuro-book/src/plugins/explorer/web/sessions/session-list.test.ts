@@ -155,6 +155,8 @@ describe("全部：分批", () => {
         at.list.reachEnd(0);
         await at.last().answer();
         expect(at.ids()).toHaveLength(40);
+        // 追加之后树离底远了。
+        at.list.reachEnd(500);
         // 一个没加载到的老会话有了新消息，跳到最前；另一个被归档没了。
         at.fake.store.all = [at.fake.store.all[44]!, ...at.fake.store.all.slice(0, 44).filter((item) => item.id !== "s2")];
         at.fake.changed();
@@ -200,6 +202,63 @@ describe("全部：分批", () => {
         await tick();
         await other.requests.at(-1)!.answer();
         expect(at.ids()).toEqual(["s1", "s2", "s3"]);
+    });
+});
+
+describe("全部：刷新与取批交错", () => {
+    it("到底之后刷新又露出下一批（行数没变）：停在底部时接着取", async () => {
+        const at = setup(20);
+        await at.last().answer();
+        at.list.reachEnd(0);
+        expect(at.list.hasMore.value).toBe(false);
+        // 来了一个新会话：按原条数重取，最旧的一个掉到下一批。
+        at.fake.store.all = [{id: "new", title: "新", updatedAt: 2_000_000, hasTemps: false}, ...at.fake.store.all];
+        at.fake.changed();
+        await at.last().answer();
+        await at.last().answer();
+        expect(at.ids()).toHaveLength(21);
+        expect(at.list.hasMore.value).toBe(false);
+    });
+
+    it("刷新在途时滚到底：刷新回来后取下一批", async () => {
+        const at = setup(45);
+        await at.last().answer();
+        at.fake.changed();
+        const refreshing = at.last();
+        at.list.reachEnd(0);
+        await refreshing.answer();
+        await at.last().answer();
+        expect(at.ids()).toHaveLength(40);
+    });
+
+    it("等着自动重试时来了变化：不打断重试，取成后再刷新；列表不会停在加载中", async () => {
+        const at = setup(45);
+        await at.last().answer();
+        at.list.reachEnd(0);
+        await at.last().answer(false);
+        at.list.reachEnd(200);
+        const before = at.pages();
+        at.fake.changed();
+        expect(at.pages()).toBe(before);
+        at.clock.advance(RETRY_DELAYS_MS[0]!);
+        await at.last().answer();
+        // 取成之后补上刚才那次刷新。
+        await at.last().answer();
+        expect(at.list.status.value).toBe("ready");
+        expect(at.ids()).toHaveLength(40);
+    });
+
+    it("首批在途时的变化在取到后补刷新", async () => {
+        const at = setup(5);
+        const first = at.last();
+        at.fake.changed();
+        expect(at.pages()).toBe(1);
+        await first.answer();
+        // 首批的结果可能是变化之前的：再取一次。
+        expect(at.pages()).toBe(2);
+        at.fake.store.all = sessions(6);
+        await at.last().answer();
+        expect(at.ids()).toHaveLength(6);
     });
 });
 

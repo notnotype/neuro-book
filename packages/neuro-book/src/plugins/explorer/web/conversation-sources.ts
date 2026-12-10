@@ -20,7 +20,7 @@ export function createConversationSources(): ConversationSources {
     const handles = shallowRef<readonly Handle[]>([]);
     return {
         current: computed(() => {
-            // 入口开始停止时句柄先失去 `published`、撤回稍后才到，这段时间不再用它。
+            // 撤回到达时换掉。`published` 不是响应式的：这里只在重算那一刻挡住已经开始停止、撤回还没到的句柄。
             const handle = handles.value.find((candidate) => candidate.published);
             return handle === undefined ? null : handle.implementation();
         }),
