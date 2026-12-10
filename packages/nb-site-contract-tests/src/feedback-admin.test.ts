@@ -76,6 +76,9 @@ import {dataFilesContaining} from "./testing/files";
 import {cookieJar, createAdmin, identityRequest, type CookieJar} from "./testing/identity";
 import {useSiteSandbox, type Env, type JsonResponse, type SiteProcess} from "./testing/site";
 
+/** 日期筛选的字段名。写成模板字符串：合同测试的导入边界按文字扫描，`"from"` 紧跟引号会被当成导入的开头（boundary.test.ts）。 */
+const FROM_FIELD = `from`;
+
 const sandbox = useSiteSandbox("nb-site-contract-tests feedback-admin.test.ts");
 
 const SETUP_TIMEOUT_MS = 30_000;
@@ -1129,11 +1132,11 @@ describe("报告列表、筛选与按工具汇总（接口表，输出 19）", (
             ["?pageSize=0", "pageSize"],
             ["?pageSize=101", "pageSize"],
             ["?anchor=zzz", "anchor"],
-            ["?from=yesterday", "from"],
+            ["?from=yesterday", FROM_FIELD],
             ["?to=2026-1-1", "to"],
         ];
         for (const [query, field] of cases) expect({query, fields: validationFields(await site.admin.reports(query))}).toEqual({query, fields: [field]});
-        expect({fields: validationFields(await site.admin.reportSummary("?from=yesterday"))}).toEqual({fields: ["from"]});
+        expect({fields: validationFields(await site.admin.reportSummary("?from=yesterday"))}).toEqual({fields: [FROM_FIELD]});
     });
 
     it("汇总：按工具的份数，按份数倒序；筛选同列表", async () => {
@@ -1373,7 +1376,7 @@ describe("反馈列表、已读与删除（接口表，输出 19、23）", () =>
         const cases: readonly (readonly [string, string])[] = [
             ["?page=0", "page"],
             ["?pageSize=101", "pageSize"],
-            ["?from=yesterday", "from"],
+            ["?from=yesterday", FROM_FIELD],
         ];
         for (const [query, field] of cases) expect({query, fields: validationFields(await site.admin.messages(query))}).toEqual({query, fields: [field]});
     });
