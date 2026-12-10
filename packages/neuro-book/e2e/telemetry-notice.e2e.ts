@@ -16,6 +16,7 @@ import {mkdir, rm} from "node:fs/promises";
 import {join} from "node:path";
 import {DatabaseSync} from "node:sqlite";
 
+import {LATEST_ANONYMOUS_MANIFEST, LATEST_USAGE_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 import {expect, test} from "@playwright/test";
 import type {Browser, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -180,7 +181,9 @@ test("告知记录比这份构建的清单新（装回了旧版本）：不再�
     }
     expect(await first.stop()).toBe(0);
     server = null;
-    rewriteNoticeManifests({anonymous: 1, usage: 2});
+    // 记录里的版本要比这份构建的最新版本大；清单升版时写死的数会变成“比构建旧”，触发“发送的内容有变化”通知。
+    const newer = {anonymous: LATEST_ANONYMOUS_MANIFEST.version + 1, usage: LATEST_USAGE_MANIFEST.version + 1};
+    rewriteNoticeManifests(newer);
 
     const second = await start(TELEMETRY_ON);
     await openWorkbench(page, second.url);
@@ -191,5 +194,5 @@ test("告知记录比这份构建的清单新（装回了旧版本）：不再�
     await expect(telemetryNotice(page)).toHaveCount(0);
     expect(await second.stop()).toBe(0);
     server = null;
-    expect(readNoticeManifests()).toEqual({anonymous: 1, usage: 2});
+    expect(readNoticeManifests()).toEqual(newer);
 });
