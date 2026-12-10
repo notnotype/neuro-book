@@ -3,8 +3,8 @@
  * 状态根、系统临时目录、各已登记项目的根目录与名称、登录名。
  *
  * 每次记下报告时现收：项目登记表随时在变。项目的书名要读各项目的身份文件，按项目缓存一小段时间（同一个会话常连着报几份）；
- * 书名可以被作者改，所以缓存有寿命，不是一直有效。收集的任何一步失败都不抛，落到 `complete: false`，由 `redact` 把结果标为核对不过
- * （输出 5 末尾：读不到这些值时这份标“不发送”）。
+ * 书名可以被作者改，所以缓存有寿命，不是一直有效。Spec 要求的值（登记表、主目录、临时目录、登录名）读不到时不抛，落到 `complete: false`，由 `redact` 把结果标为核对不过
+ * （输出 5 末尾：读不到这些值时这份标“不发送”）；只有书名读不到的项目不算，见 `collect`。
  */
 
 import {realpath} from "node:fs/promises";
@@ -72,8 +72,9 @@ export class KnownValueCollector {
                     projectRoots.push(project.path, ...(await this.#real(project.path)));
                     projectNames.push(project.name, projectFolderName(project.path));
                     const title = await this.#title(project.id, now);
-                    if (title === undefined) complete = false;
-                    else if (title !== null) projectNames.push(title);
+                    // 书名是计划另加的已知值，不在 Spec 第 2 步的名单里：读不出只少认这一项，项目根与名称、短名照认
+                    // （读不出的项目多半已被删、移走或盘没挂，不能让它拖垮此后每一份报告）。
+                    if (title !== undefined && title !== null) projectNames.push(title);
                 }
             }
         } catch (error) {
@@ -96,13 +97,13 @@ export class KnownValueCollector {
         }
     }
 
-    /** 书名；没有书名为 null；读不到为 undefined（不缓存）。 */
+    /** 书名；没有书名为 null；读不到为 undefined（不缓存，下次再试）。 */
     async #title(id: string, now: number): Promise<string | null | undefined> {
         const cached = this.#titles.get(id);
         if (cached !== undefined && now - cached.at < TITLE_CACHE_MS) return cached.title;
         const read = await this.#sources.projects.readMetadata(id);
         if (!read.ok) {
-            this.#sources.warn("feedback.known-values-incomplete", "a project's title could not be read; the report is not kept", {step: "title", reason: read.reason});
+            this.#sources.warn("feedback.known-values-title-unreadable", "a project's title could not be read; that title is not redacted, the project's root and names still are", {projectId: id, reason: read.reason});
             return undefined;
         }
         this.#titles.set(id, {title: read.metadata.title, at: now});
