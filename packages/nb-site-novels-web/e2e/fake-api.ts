@@ -19,10 +19,12 @@ import {
     MeResponse,
     MeSummaryResponse,
     MyCommentListResponse,
+    NOVELS_ERROR_STATUS,
     NovelsErrorBody,
     NovelsMetaResponse,
     ParagraphCountsResponse,
     PublicChapterResponse,
+    PublishChapterResponse,
     PushReaderPrefsRequest,
     PushReaderPrefsResponse,
     PushReadingPositionsRequest,
@@ -70,6 +72,14 @@ export interface FakeComment {
     /** 软删三态：自删、管理员下架、作者隐藏，优先级 deleted > removed > hidden。 */
     state: PlaceholderReason | null;
     readonly createdAt: string;
+}
+
+/** 假服务端里一章的草稿（合同 `ChapterDraftResponse` 里用例会读写的字段）。 */
+export interface FakeDraft {
+    version: number;
+    title: string;
+    contentMd: string;
+    authorNote: string;
 }
 
 /** 往假接口里预置一条评论。 */
@@ -141,6 +151,15 @@ export interface FakeNovels {
     userId: number;
     /** 打开后保存草稿回 503。 */
     draftSaveFails: boolean;
+    /**
+     * 两章的服务端草稿（`c_1`、`c_2`）：用例开页前可改 `contentMd`，开页后读它就是“服务端此刻存着的稿”。
+     * 保存（`PUT`）按合同核对 `expectedDraftVersion`，对不上回 409 `draft_conflict`；保存成功版本加一。
+     */
+    readonly drafts: Record<"c_1" | "c_2", FakeDraft>;
+    /** 模拟另一个标签页先保存了这一章：草稿换成 `contentMd`、版本加一，本页手里的版本从此过期。 */
+    remoteSave(chapterId: "c_1" | "c_2", contentMd: string): void;
+    /** 非 null 时发布本章回这个错误码（例如 `malformed_comment_tag`）；成功发布时为 null。 */
+    publishFails: NovelsErrorCode | null;
     /** 打开后首页“继续阅读”的批量水合回 503。 */
     resumeUnavailable: boolean;
     /** 书库列表还要失败几次：大于 0 时 `GET works` 回 503 并减一，减到 0 后恢复正常，用来走错误态与重试。 */
@@ -252,18 +271,18 @@ const LONG_PARAGRAPHS = Array.from({length: 40}, (_, index) => `第${String(inde
 const paragraphBlocks = (texts: readonly string[]): RenderedBlock[] =>
     texts.map((text, blockIndex) => ({blockIndex, paragraphKey: `p_${blockIndex}`, commentable: true, blockType: "paragraph", renderedHtml: `<p>${text}</p>`}));
 
-const draftOf = (version: number, title: string, contentMd: string): unknown => ({
-    chapterId: "c_1",
+const draftOf = (chapterId: string, draft: FakeDraft): unknown => ({
+    chapterId,
     workId: "w_1",
     volumeId: "v_1",
     status: "published",
-    title,
+    title: draft.title,
     kind: "chapter",
-    contentMd,
-    authorNote: "",
-    draftVersion: version,
-    publishedRevisionId: "rev_1",
-    latestRevisionId: "rev_1",
+    contentMd: draft.contentMd,
+    authorNote: draft.authorNote,
+    draftVersion: draft.version,
+    publishedRevisionId: `rev_${chapterId.slice(2)}`,
+    latestRevisionId: `rev_${chapterId.slice(2)}`,
     updatedAt: NOW,
 });
 
@@ -286,6 +305,16 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous",
         displayName: AUTHOR.displayName,
         userId: AUTHOR.id,
         draftSaveFails: false,
+        drafts: {
+            c_1: {version: 2, title: "第一章 雾起", contentMd: PARAGRAPHS.join("\n\n"), authorNote: ""},
+            c_2: {version: 2, title: "第二章 渡口", contentMd: "渡口的船夫不说话。\n\n他只在收钱的时候点一下头。", authorNote: ""},
+        },
+        remoteSave(chapterId, contentMd) {
+            const remote = fake.drafts[chapterId];
+            remote.contentMd = contentMd;
+            remote.version += 1;
+        },
+        publishFails: null,
         resumeUnavailable: false,
         worksFailures: 0,
         extraWork: false,
@@ -323,7 +352,6 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous",
             }
         },
     };
-    let draft = {version: 2, title: "第一章 雾起", contentMd: PARAGRAPHS.join("\n\n")};
 
     const reply = async (route: Route, schema: TSchema, body: unknown, status = 200): Promise<void> => {
         if (!Value.Check(schema, body)) fake.contractViolations.push(`${route.request().url()}: ${JSON.stringify([...Value.Errors(schema, body)].slice(0, 3))}`);
@@ -800,13 +828,27 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous",
             comment.pinned = false;
             return noContent(route);
         }
-        if (path === "/chapters/c_1/draft" && signedIn) {
+        if ((match = /^\/chapters\/(c_[12])\/draft$/u.exec(path)) && signedIn) {
+            const chapterId = match[1] as "c_1" | "c_2";
+            const stored = fake.drafts[chapterId];
             if (method === "PUT") {
                 if (fake.draftSaveFails) return fail(route, 503, "unavailable");
-                const body = request.postDataJSON() as {title: string; contentMd: string};
-                draft = {version: draft.version + 1, title: body.title, contentMd: body.contentMd};
+                const body = request.postDataJSON() as {expectedDraftVersion: number; title: string; contentMd: string; authorNote?: string};
+                if (body.expectedDraftVersion !== stored.version) return fail(route, 409, "draft_conflict");
+                stored.version += 1;
+                stored.title = body.title;
+                stored.contentMd = body.contentMd;
+                stored.authorNote = body.authorNote ?? stored.authorNote;
             }
-            return reply(route, ChapterDraftResponse, draftOf(draft.version, draft.title, draft.contentMd));
+            return reply(route, ChapterDraftResponse, draftOf(chapterId, stored));
+        }
+        if (method === "POST" && (match = /^\/chapters\/(c_[12])\/publish$/u.exec(path)) && signedIn) {
+            const chapterId = match[1] as "c_1" | "c_2";
+            const stored = fake.drafts[chapterId];
+            if (fake.publishFails !== null) return fail(route, NOVELS_ERROR_STATUS[fake.publishFails], fake.publishFails);
+            const body = request.postDataJSON() as {expectedDraftVersion: number};
+            if (body.expectedDraftVersion !== stored.version) return fail(route, 409, "draft_conflict");
+            return reply(route, PublishChapterResponse, {chapterId, revisionId: `rev_${chapterId.slice(2)}`, versionNo: stored.version, wordCount: stored.contentMd.length, draftVersion: stored.version, publishedAt: NOW, detachedCount: 0, reattachedCount: 0});
         }
         fake.unexpected.push(call);
         return fail(route, 404, "not_found");
