@@ -11,6 +11,12 @@ export const COMPACT_MAX_WIDTH = 720;
 /** 容器宽度不超过它时目录不再常驻侧栏，改由抽屉承载（桌面窄窗与平板）。 */
 export const DRAWER_MAX_WIDTH = 860;
 
+/**
+ * 容器宽度不超过它时，桌面顶栏右侧的次要动作只留图标（目录总表的“新建卷”“导入”）：标签组靠两侧等宽的栏居中，
+ * 目录总表三个带字的按钮加头像要 390 像素左右，比这个宽度下每栏剩的还多。
+ */
+export const HEADER_TIGHT_MAX_WIDTH = 1100;
+
 /** 停手后自动保存草稿的等待时间。组字期间的顺延由 `flushEditor` 等 `settled()` 完成，不在这里。 */
 export const AUTOSAVE_MS = 1500;
 

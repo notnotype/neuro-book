@@ -68,7 +68,7 @@ const treeCollapsed = ref(false);
 /** 窄窗与手机上目录由左抽屉承载。 */
 const drawerOpen = ref(false);
 const pageRef = ref<HTMLElement | null>(null);
-const {compact, drawerMode, keyboardLift} = useStudioLayout(pageRef);
+const {compact, drawerMode, tight: headerTight, keyboardLift} = useStudioLayout(pageRef);
 const logout = useLogout();
 const openVolumes = ref<Record<string, boolean>>({});
 
@@ -1289,6 +1289,7 @@ onBeforeUnmount(() => {
             :chapter-count="toc?.chapters.length ?? 0"
             :compact="compact"
             :drawer-mode="drawerMode"
+            :tight="headerTight"
             :tree-collapsed="treeCollapsed"
             :drawer-open="drawerOpen"
             :has-chapter="Boolean(activeChapterId)"

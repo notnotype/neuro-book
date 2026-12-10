@@ -70,7 +70,17 @@ function handlePickHighlight(value: string | null): void {
             </span>
         </template>
 
-        <div class="set-color-panel" :class="{'set-color-panel--touch': touch}" data-editor-color-panel @mousedown.prevent>
+        <!--
+            Esc 在这里再收一次：焦点落在色块上时色块的提示（nb-ui 的 ColorSwatches 自带，调用方关不掉）随焦点冒出来，成了最上层，
+            reka 把第一次 Esc 给了它，色板要按两次才收起。按键事件仍会冒泡到这里，直接关色板；色板一卸载，提示随它一起没了。
+        -->
+        <div
+            class="set-color-panel"
+            :class="{'set-color-panel--touch': touch}"
+            data-editor-color-panel
+            @mousedown.prevent
+            @keydown.esc="open = false"
+        >
             <div class="set-color-group">
                 <span class="set-color-label">{{ t("studio.editor.tools.colorText") }}</span>
                 <ColorSwatches

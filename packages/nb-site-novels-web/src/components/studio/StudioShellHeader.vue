@@ -15,6 +15,8 @@ const props = defineProps<{
     chapterCount: number;
     compact: boolean;
     drawerMode: boolean;
+    /** 容器宽度不超过 `HEADER_TIGHT_MAX_WIDTH`：桌面右侧的次要动作只留图标（见下面“桌面右侧让位”）。 */
+    tight: boolean;
     /** 桌面常驻目录是否收起（专注态）。 */
     treeCollapsed: boolean;
     /** 手机与窄窗的目录抽屉是否开着。 */
@@ -108,6 +110,17 @@ const compactMoreItems = computed<DropdownMenuItemData[]>(() => {
 });
 
 const primaryAction = computed(() => props.viewActions[0] ?? null);
+
+/*
+ * 桌面右侧让位：中间的标签组靠两侧等宽的栏绝对居中，右侧动作放不下自己那一栏时会压到标签上（页面宽度够的话不会）。
+ * 所以容器变窄时右侧先让位，而不是让标签跟着挪：宽度由大到小，先是目录总表里主动作之外带图标的动作只留图标（`tight`），
+ * 再是写作视图的版本号文字与“保存草稿”的文字去掉（`drawerMode`）。文字去掉的按钮名字不变，悬停提示照旧。
+ * 各档的阈值与右侧各档的实际宽度对应，`e2e/shell.e2e.ts` 在 721 到 1280 像素逐个宽度量过两两不重叠。
+ */
+const ACTION_ICON_BUTTON_VARIANT = {primary: "primary", secondary: "secondary", ghost: "default"} as const;
+function showsLabel(action: StudioHeaderAction, index: number): boolean {
+    return !props.tight || index === 0 || !action.iconClass;
+}
 
 function onViewMenuSelect(id: string): void {
     if (id === "home") emit("home");
@@ -280,12 +293,26 @@ function attrsOf(action: StudioHeaderAction): Record<string, string> {
                             data-studio-history
                             @click="emit('history')"
                         >
-                            <template v-if="draftVersion !== null">v{{ draftVersion }}</template>
+                            <template v-if="draftVersion !== null && !drawerMode">v{{ draftVersion }}</template>
                         </Button>
                     </Tooltip>
                     <Tooltip :text="saveTip">
                         <span class="ssh__tip-host">
+                            <IconButton
+                                v-if="drawerMode"
+                                :icon-class="saveLoading ? '' : 'i-lucide-save'"
+                                :variant="compactSaveVariant"
+                                size="sm"
+                                :disabled="saveDisabled"
+                                :aria-busy="saveLoading ? 'true' : undefined"
+                                :aria-label="t('studio.saveDraft')"
+                                data-studio-save-draft
+                                @click="emit('save')"
+                            >
+                                <Spinner v-if="saveLoading" size="sm" :label="t('studio.rail.saving')" />
+                            </IconButton>
                             <Button
+                                v-else
                                 :variant="saveVariant"
                                 size="sm"
                                 class="ssh__save"
@@ -322,18 +349,32 @@ function attrsOf(action: StudioHeaderAction): Record<string, string> {
                     </DropdownMenu>
                 </template>
                 <template v-else>
-                    <Button
-                        v-for="action in viewActions"
-                        :key="action.id"
-                        :variant="action.variant"
-                        size="sm"
-                        :icon-class="action.iconClass"
-                        :disabled="action.disabled"
-                        v-bind="attrsOf(action)"
-                        @click="emit('view-action', action.id)"
-                    >
-                        {{ action.label }}
-                    </Button>
+                    <template v-for="(action, index) in viewActions" :key="action.id">
+                        <Button
+                            v-if="showsLabel(action, index)"
+                            :variant="action.variant"
+                            size="sm"
+                            :icon-class="action.iconClass"
+                            :disabled="action.disabled"
+                            v-bind="attrsOf(action)"
+                            @click="emit('view-action', action.id)"
+                        >
+                            {{ action.label }}
+                        </Button>
+                        <Tooltip v-else :text="action.label">
+                            <span class="ssh__tip-host">
+                                <IconButton
+                                    :icon-class="action.iconClass"
+                                    :variant="ACTION_ICON_BUTTON_VARIANT[action.variant]"
+                                    size="sm"
+                                    :disabled="action.disabled"
+                                    :aria-label="action.label"
+                                    v-bind="attrsOf(action)"
+                                    @click="emit('view-action', action.id)"
+                                />
+                            </span>
+                        </Tooltip>
+                    </template>
                 </template>
                 <div v-if="signedIn" class="ssh__account">
                     <UserMenu compact />

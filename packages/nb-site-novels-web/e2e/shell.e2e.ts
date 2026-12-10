@@ -291,6 +291,19 @@ const crowded = (page: Page, bar: string): Promise<string[]> => page.locator(bar
     return problems;
 }, WORK_TITLE);
 
+/** 桌面顶栏里，与标签组（`data-studio-tabs`）的盒子相交的其它可见控件；空数组是没有压到标签的。 */
+const tabsClearOfSides = (page: Page): Promise<string[]> => page.locator("[data-studio-header]").evaluate((header) => {
+    const tabs = header.querySelector<HTMLElement>("[data-studio-tabs]")!.getBoundingClientRect();
+    const overlaps: string[] = [];
+    for (const element of header.querySelectorAll<HTMLElement>("a, button, input, .ssh__title")) {
+        if (element.closest("[data-studio-tabs]") !== null || !element.checkVisibility({visibilityProperty: true})) continue;
+        const box = element.getBoundingClientRect();
+        if (box.width <= 1) continue;
+        if (Math.min(box.right, tabs.right) - Math.max(box.left, tabs.left) > 0.5) overlaps.push(`${element.getAttribute("aria-label") ?? element.textContent?.trim() ?? element.tagName} 压住标签`);
+    }
+    return overlaps;
+});
+
 test("顶栏在各宽度下控件不重叠、不出屏，长昵称也一样；工作台的书名看得见、桌面的标签不随视图挪位", async ({page, fake}) => {
     fake.session = "admin";
     fake.displayName = "一个很长很长的昵称占满菜单";
@@ -311,10 +324,11 @@ test("顶栏在各宽度下控件不重叠、不出屏，长昵称也一样；�
     await expect(page.locator(`${header} [data-nb-site-avatar-menu]`).getByText(fake.displayName)).toBeHidden();
     // 容器不超过 720 像素是手机形态：视图在书名下拉里切，账号收进“更多”；更宽时视图是顶栏中间的标签。
     const VIEWS = [["写作", "write"], ["目录总表", "toc"], ["作品设置", "settings"]] as const;
-    for (const width of [360, 390, 600, 601, 720, 721, 1000, 1100, 1101, 1280]) {
+    for (const width of [360, 390, 600, 601, 720, 721, 740, 760, 781, 800, 900, 960, 1000, 1100, 1101, 1280]) {
         await page.setViewportSize({width, height: 800});
-        // 手机形态按容器宽判而不是视口宽（721 的视口仍是手机形态）：看书名下拉在不在，边界上的宽度两种形态各查各的。
-        const phone = await page.locator("[data-studio-view-menu]").isVisible();
+        // 手机形态按容器宽（工作台根节点）判而不是视口宽，721 的视口仍是手机形态；先等对应形态的切换器画出来，免得读到改宽前的那一套。
+        const phone = (await page.locator("[data-studio-work-page]").boundingBox())!.width <= 720;
+        await expect(page.locator(phone ? "[data-studio-view-menu]" : "[data-studio-tabs]"), `${width} 形态`).toBeVisible();
         const switcherAt = new Set<number>();
         for (const [view] of VIEWS) {
             if (phone) {
@@ -322,26 +336,14 @@ test("顶栏在各宽度下控件不重叠、不出屏，长昵称也一样；�
                 await page.getByRole("menuitemradio", {name: new RegExp(view, "u")}).click();
             } else await page.getByRole("tab", {name: new RegExp(view, "u")}).click();
             await expect.poll(() => crowded(page, header), {message: `${view} ${width}`}).toEqual([]);
+            // 桌面形态里标签组的两侧：左边的返回、书名、目录开关，右边的动作与头像，都不压到标签上（左右都按盒子求交，不写死像素）。
+            if (!phone) await expect.poll(() => tabsClearOfSides(page), {message: `${view} ${width} 标签两侧`}).toEqual([]);
             const switcher = phone ? "[data-studio-view-menu]" : "[data-studio-tabs]";
             switcherAt.add(Math.round((await page.locator(switcher).boundingBox())!.x));
         }
         // 换视图时右边的动作组变宽变窄，桌面的标签组不跟着挪。手机的书名下拉左边是抽屉按钮，它只在“写作”里有，
         // 下拉会随之左移一格，合同没有要求它不动，所以只查桌面。
         if (!phone) expect({width, switcherAt: [...switcherAt]}).toEqual({width, switcherAt: [expect.any(Number)]});
-    }
-});
-
-// 已知产品缺陷（见交回摘要）：桌面形态的窄宽度里，标签组压在右侧的动作按钮上：写作视图 740 到 781 像素时“作品设置”压在“版本历史”上，
-// 先改宽度再切到目录总表视图时，900 到 960 像素“新建章节”压在标签上（1000 起正常）。
-// test.fail 让它在缺陷修好后翻成“意外通过”提醒摘掉这行，并把这几个宽度并回上面的宽度表。
-test.fail("顶栏在桌面形态的窄宽度（写作 760、目录总表 900）下标签与右侧按钮不重叠", async ({page, fake}) => {
-    fake.session = "admin";
-    await page.goto("/studio/works/w_1");
-    await arrived(page, "[data-studio-work-page]");
-    for (const [view, width] of [["写作", 760], ["目录总表", 900]] as const) {
-        await page.setViewportSize({width, height: 800});
-        await page.getByRole("tab", {name: new RegExp(view, "u")}).click();
-        await expect.poll(() => crowded(page, "[data-studio-header]"), {message: `${view} ${width}`, timeout: 3_000}).toEqual([]);
     }
 });
 

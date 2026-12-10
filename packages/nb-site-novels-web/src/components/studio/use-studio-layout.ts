@@ -1,7 +1,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import type {Ref} from "vue";
 
-import {COMPACT_MAX_WIDTH, DRAWER_MAX_WIDTH, KEYBOARD_MIN_LIFT} from "./studio-model";
+import {COMPACT_MAX_WIDTH, DRAWER_MAX_WIDTH, HEADER_TIGHT_MAX_WIDTH, KEYBOARD_MIN_LIFT} from "./studio-model";
 
 /**
  * 按工作台根节点的容器宽度（不是窗口宽度）分档，并在手机壳里跟踪软键盘。
@@ -12,12 +12,14 @@ export function useStudioLayout(root: Ref<HTMLElement | null>): {
     width: Ref<number>;
     compact: Ref<boolean>;
     drawerMode: Ref<boolean>;
+    tight: Ref<boolean>;
     keyboardLift: Ref<number>;
 } {
     const width = ref(0);
     const keyboardLift = ref(0);
     const compact = computed(() => width.value > 0 && width.value <= COMPACT_MAX_WIDTH);
     const drawerMode = computed(() => width.value > 0 && width.value <= DRAWER_MAX_WIDTH);
+    const tight = computed(() => width.value > 0 && width.value <= HEADER_TIGHT_MAX_WIDTH);
     let observer: ResizeObserver | null = null;
 
     function refreshLift(): void {
@@ -57,5 +59,5 @@ export function useStudioLayout(root: Ref<HTMLElement | null>): {
 
     watch(compact, refreshLift);
 
-    return {width, compact, drawerMode, keyboardLift};
+    return {width, compact, drawerMode, tight, keyboardLift};
 }

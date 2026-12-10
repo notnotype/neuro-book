@@ -38,6 +38,9 @@ const t = useNovelsText();
 /**
  * 三个下拉的展开态：`aria-haspopup`、`aria-expanded` 要写在可聚焦的按钮上。reka 把它们写在触发器的外层 `span`（`Tooltip` 夹在
  * 触发器里，要隔一层 `span` 才不吞点击），读屏聚焦在按钮上听不到，所以按钮自己再写一份。nb-ui 的 `Tooltip` 嵌在触发器里能直接用后可拿掉。
+ *
+ * 展开态也绑在触发器 Tooltip 的 `disabled` 上：提示开着时它是最上层，Esc 先被它接走，下拉要按两次才收起（Spec 26b 要求一次）。
+ * 禁用会关掉已开的提示，也让悬停时已排好的延时打开作废（nb-ui 的 Tooltip 同名 .md）。
  */
 const headingOpen = ref(false);
 const alignOpen = ref(false);
@@ -163,7 +166,7 @@ function handleAlignSelect(id: string): void {
             <div class="set-group">
                 <DropdownMenu v-model:open="headingOpen" :items="headingMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
-                        <Tooltip :text="tip(t('studio.editor.tools.headingMenu'))">
+                        <Tooltip :text="tip(t('studio.editor.tools.headingMenu'))" :disabled="headingOpen">
                             <Button
                                 variant="ghost"
                                 :size="btnSize"
@@ -318,7 +321,7 @@ function handleAlignSelect(id: string): void {
                 </Tooltip>
                 <DropdownMenu v-model:open="alignOpen" :items="alignMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="handleAlignSelect">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
-                        <Tooltip :text="tip(t('studio.editor.tools.alignMenu'))">
+                        <Tooltip :text="tip(t('studio.editor.tools.alignMenu'))" :disabled="alignOpen">
                             <IconButton
                                 :icon-class="currentAlignIcon"
                                 :size="btnSize"
@@ -374,7 +377,7 @@ function handleAlignSelect(id: string): void {
                 </Tooltip>
                 <DropdownMenu v-model:open="moreOpen" :items="moreMenuItems" :side="menuSide" align="end" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
-                        <Tooltip :text="tip(t('studio.editor.tools.moreMenu'))">
+                        <Tooltip :text="tip(t('studio.editor.tools.moreMenu'))" :disabled="moreOpen">
                             <IconButton
                                 icon-class="i-lucide-ellipsis"
                                 :size="btnSize"

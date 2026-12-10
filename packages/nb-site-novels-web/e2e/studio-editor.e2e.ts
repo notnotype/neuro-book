@@ -35,14 +35,17 @@ async function openStudio(page: Page, fake: FakeNovels, contentMd?: string): Pro
 const twoFrames = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
 /**
- * 浮层展开后用 Esc 收起：先把鼠标移开并等工具提示消失。提示在按钮上悬停一会儿才冒出来，机器慢时恰好落在 Esc 之前，
- * 它会先吃掉这次 Esc（见“鼠标停在按钮上时”那条已知缺陷的用例）。
+ * 浮层展开后用 Esc 收起。鼠标不移开：点开浮层后鼠标还停在按钮上，工具提示不能先吃掉这次 Esc（26b 要求一次就收起）。
  */
 async function escapeFromOpenLayer(page: Page): Promise<void> {
-    await page.mouse.move((page.viewportSize()?.width ?? 0) / 2, (page.viewportSize()?.height ?? 0) - 5);
-    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await page.keyboard.press("Escape");
 }
+
+/**
+ * 开着的工具提示。reka 给读屏留的那份 `role="tooltip"` 带 `aria-hidden`，默认的角色定位看不到它，要 `includeHidden`；
+ * 它在提示开着时才在 DOM 里，所以按“在不在”断言，不按可见。
+ */
+const tooltipOf = (page: Page): Locator => page.getByRole("tooltip", {includeHidden: true});
 
 /** 三击选中含这段文字的段落，并等选区同步完再返回（见 browser-tests 的“用键盘选字之后”）。 */
 async function selectParagraph(page: Page, text: string): Promise<void> {
@@ -237,7 +240,7 @@ for (const [name, viewport] of [["桌面 1440", DESKTOP], ["手机 390", MOBILE]
             await expect.poll(() => fake.drafts.c_1.contentMd).toBe("前一段。\n\n> 引的话");
         });
 
-        test("26b：对齐与更多的菜单，鼠标移开后按 Esc 一次就收起", async ({page, fake}) => {
+        test("26b：对齐与更多的菜单，按 Esc 一次就收起", async ({page, fake}) => {
             await openStudio(page, fake, "一段。");
             await selectParagraph(page, "一段。");
             for (const id of ["align", "more"]) {
@@ -249,30 +252,37 @@ for (const [name, viewport] of [["桌面 1440", DESKTOP], ["手机 390", MOBILE]
             }
         });
 
-        // 已知产品缺陷（见交回摘要）：色板展开后焦点落在一个色块上，色块的工具提示随焦点冒出来，第一次 Esc 先关掉它，第二次才收起色板。
-        // test.fail 让它在缺陷修好后翻成“意外通过”提醒摘掉这行。
-        test.fail("26b：色板展开后按 Esc 一次就收起", async ({page, fake}) => {
+        // 色板展开后焦点落在一个色块上，色块的工具提示随焦点冒出来（nb-ui 的色板自带）：Esc 不能先被提示吃掉。
+        test("26b：色板展开后按 Esc 一次就收起", async ({page, fake}) => {
             await openStudio(page, fake, "一段。");
             await selectParagraph(page, "一段。");
             await toolOf(page, "color").click();
             await expect(page.getByRole("dialog")).toBeVisible();
             await page.keyboard.press("Escape");
             await expect(toolOf(page, "color")).toHaveAttribute("aria-expanded", "false", {timeout: 2_000});
+            await expect(page.getByRole("dialog")).toHaveCount(0);
         });
 
-        // 手机没有悬停，工具提示的缺陷只在桌面。
+        // 手机没有悬停，下拉触发器的工具提示只在桌面。
         if (viewport === DESKTOP) {
-            // 已知产品缺陷（见交回摘要）：鼠标还停在按钮上时工具提示会在浮层展开之后冒出来，Esc 先关掉它，浮层要按两次。
-            // test.fail 让它在缺陷修好后翻成“意外通过”提醒摘掉这行。
-            test.fail("26b：鼠标停在按钮上时，浮层展开后按 Esc 一次就收起", async ({page, fake}) => {
+            test("26b：鼠标停在按钮上、提示已冒出来时点开下拉，提示随即收起，按 Esc 一次就收起浮层", async ({page, fake}) => {
                 await openStudio(page, fake, "一段。");
                 await selectParagraph(page, "一段。");
-                await toolOf(page, "align").click();
-                await expect(page.getByRole("menu").last()).toBeVisible();
-                // 工具提示有出现延迟：等它出现，免得 Esc 先于它发出而空过。
-                await expect(page.getByRole("tooltip")).toBeVisible();
-                await page.keyboard.press("Escape");
-                await expect(toolOf(page, "align")).toHaveAttribute("aria-expanded", "false", {timeout: 2_000});
+                for (const id of ["block", "align", "more"]) {
+                    await toolOf(page, id).hover();
+                    // 工具提示有出现延迟：等它出现再点，免得没有提示的一遍空过。
+                    await expect(tooltipOf(page), `${id} 悬停提示`).toBeAttached();
+                    await toolOf(page, id).click();
+                    await expect(page.getByRole("menu").last()).toBeVisible();
+                    await expect(toolOf(page, id), `${id} 展开`).toHaveAttribute("aria-expanded", "true");
+                    await expect(tooltipOf(page), `${id} 展开后提示收起`).toHaveCount(0);
+                    await page.keyboard.press("Escape");
+                    await expect(toolOf(page, id), `${id} 收起`).toHaveAttribute("aria-expanded", "false", {timeout: 2_000});
+                    await expect(page.getByRole("menu")).toHaveCount(0);
+                    // 鼠标移开，免得下一轮的悬停没有“进入”事件。
+                    await page.mouse.move(5, (page.viewportSize()?.height ?? 0) - 5);
+                    await expect(tooltipOf(page)).toHaveCount(0);
+                }
             });
         }
 
