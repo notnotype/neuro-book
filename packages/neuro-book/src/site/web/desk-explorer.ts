@@ -65,6 +65,9 @@ export function createDeskExplorer(options: {
             };
         },
         setShowManifests: (show) => controller.value?.setShowManifests(show),
+        // 没有会话视图。
+        setSessionsView: () => undefined,
+        newConversation: () => undefined,
         retryPreferences: async () => undefined,
         discardPreferences: () => undefined,
         dispose: () => {

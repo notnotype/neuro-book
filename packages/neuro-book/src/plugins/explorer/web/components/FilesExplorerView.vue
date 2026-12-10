@@ -17,12 +17,16 @@ import type {Modifiers, MotionNote, TreeKey} from "@notnotype/nb-tree";
 import type {Row} from "../tree/rows";
 import ExplorerFeedback from "./ExplorerFeedback.vue";
 import ExplorerTree from "./ExplorerTree.vue";
+import SessionsFrame from "./SessionsFrame.vue";
+import type {SessionsViewState} from "../sessions/view-state";
 
 const props = defineProps<{
     /** 四个视图里的哪一个；不分视图时不给。 */
     view?: "files" | "sessions" | "agent" | "reference" | null;
     /** 树的可访问名称；不给时是“文件”。 */
     label?: string;
+    /** 会话视图的状态；别的视图不给。 */
+    sessions?: SessionsViewState | null;
     rows: ReadonlyArray<Row>;
     selected: ReadonlyArray<string>;
     focus: string | null;
@@ -59,6 +63,11 @@ const text = useExplorerText();
 const rootLabel = useRootLabel();
 
 const emit = defineEmits<{
+    (event: "session-search", query: string): void;
+    (event: "session-retry"): void;
+    (event: "session-end", distance: number): void;
+    (event: "new-conversation"): void;
+    (event: "view-all"): void;
     (event: "row-press", id: string, modifiers: Modifiers, part: "twisty" | "row"): void;
     (event: "row-activate", id: string): void;
     (event: "row-context", id: string, x: number, y: number): void;
@@ -198,13 +207,22 @@ defineExpose({focusTree});
                 <button v-if="problem.kind === 'unsaved'" type="button" class="nb-ui-focus-ring rounded px-1.5 py-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]" @click="emit('prefs-discard')">{{ text("view.discard") }}</button>
             </div>
         </div>
-        <ExplorerTree
+        <SessionsFrame
             v-if="ready"
+            :state="sessions ?? null"
+            @search="(query) => emit('session-search', query)"
+            @retry="emit('session-retry')"
+            @new-conversation="emit('new-conversation')"
+            @view-all="emit('view-all')"
+        >
+        <ExplorerTree
             ref="tree"
             :rows="rows"
             :selected="selected"
             :focus="focus"
             :label="label ?? text('tree.label')"
+            :now="sessions?.now"
+            @end-distance="(distance: number) => emit('session-end', distance)"
             :handle-key="handleKey"
             :project-title="projectTitle ?? null"
             :indent-guides="indentGuides ?? 'hover'"
@@ -228,6 +246,7 @@ defineExpose({focusTree});
             @drag-cancel="emit('drag-cancel')"
             @drag-expand="(id) => emit('drag-expand', id)"
         />
+        </SessionsFrame>
         <div v-else role="status" aria-busy="true" class="px-3 py-2 text-xs text-[var(--text-muted)]" data-explorer-loading>{{ text("tree.loading") }}</div>
         <ExplorerFeedback
             :notice="notice"

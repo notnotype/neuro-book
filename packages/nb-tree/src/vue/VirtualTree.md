@@ -20,6 +20,7 @@
 
 - 按下能聚焦的行（`focusable` 不为 false）发 `row-press`（带 Ctrl/Meta、Shift 修饰与按在箭头还是行上；`multiple` 为 false 时修饰一律为 false）；能选中的行（`selectable`，缺省同 `focusable`）双击发 `row-activate`、右键发 `row-context`。按下任何一行都把焦点放到树上（不滚动），之后的按键都在树上处理；行里的按钮与输入框的按键不交给 `handleKey`。
 - `blankMenu` 为 true 时，行以外的空白处右键发 `blank-context` 并挡掉浏览器的菜单。
+- `end-distance` 给出离最后一行底部的像素（内容不够一屏时是 0）：挂上、滚动、行数或视口高度变了各发一次。分批加载的宿主按它决定要不要取下一批。
 - 焦点换了一行先滚入视口再更新 `aria-activedescendant`；`editingId` 换了一行同样滚入视口；`scrollRequest` 的 `seq` 变了只滚动。按 id 的变化触发：前方插入或删除行只改变下标，阅读位置由锚点保持。
 - `handleKey` 返回 `{menu}` 时，树在那一行下方发出 `row-context`（Shift+F10、ContextMenu 键）。
 - 树获得与失去焦点时发出 `focus-change`。

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 资源管理器的一行：根或资源，以及新建与改名的内联输入（同名 .md）。 */
 import {Input, Tooltip} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onMounted, ref, watch} from "vue";
 
 import {fileIconOf} from "../icons/file-icons";
@@ -27,9 +28,12 @@ const props = defineProps<{
     guideActive?: number | null;
     /** 根行在全部根里的位置（从 1 开始）与根的个数。 */
     rootPosition?: {readonly index: number; readonly count: number} | null;
+    /** 会话行的相对时间按它算；默认不写时间。 */
+    now?: number;
 }>();
 
 const text = useExplorerText();
+const port = useText();
 const rootLabel = useRootLabel();
 
 const emit = defineEmits<{
@@ -86,7 +90,7 @@ const guides = computed(() => Array.from({length: Math.max(0, props.row.depth - 
 const label = computed(() => {
     const row = props.row;
     if (row.kind === "root") return rootLabel(row.scheme, props.projectTitle);
-    if (row.kind === "entry") return displayLabel(row, props.hideMarkdownExtension === true);
+    if (row.kind === "entry") return row.named === undefined ? displayLabel(row, props.hideMarkdownExtension === true) : text(`tree.${row.named}`);
     if (row.kind === "empty") return text("tree.emptyRoot", {root: rootLabel(row.scheme, null)});
     return "";
 });
@@ -96,6 +100,36 @@ const icon = computed(() => {
     if (row.kind === "edit") return row.entry === "directory" ? "folder" : "file";
     if (row.kind !== "entry") return null;
     return fileIconOf({kind: row.type, name: row.name, folder: row.folder, expanded: row.expanded, node: row.node, body: row.body});
+});
+
+const session = computed(() => (props.row.kind === "entry" ? props.row.session ?? null : null));
+
+/** 名字按搜索词分段，命中的几段标出（不分大小写，同服务端的匹配）。 */
+const segments = computed((): ReadonlyArray<{readonly text: string; readonly hit: boolean}> => {
+    const whole = label.value;
+    const needle = session.value?.match.toLowerCase() ?? "";
+    if (needle === "") return [{text: whole, hit: false}];
+    const found: Array<{text: string; hit: boolean}> = [];
+    let from = 0;
+    for (let at = whole.toLowerCase().indexOf(needle); at >= 0; at = whole.toLowerCase().indexOf(needle, from)) {
+        if (at > from) found.push({text: whole.slice(from, at), hit: false});
+        found.push({text: whole.slice(at, at + needle.length), hit: true});
+        from = at + needle.length;
+    }
+    if (from < whole.length) found.push({text: whole.slice(from), hit: false});
+    return found;
+});
+
+const MINUTE = 60_000;
+/** 离现在多久：不到一分钟写“刚刚”，之后按分、时、天、周、月取整。 */
+const age = computed((): string | null => {
+    const updatedAt = session.value?.updatedAt ?? null;
+    if (updatedAt === null || props.now === undefined) return null;
+    const minutes = Math.floor(Math.max(0, props.now - updatedAt) / MINUTE);
+    if (minutes < 1) return text("tree.justNow");
+    const days = Math.floor(minutes / (24 * 60));
+    const [value, unit]: [number, Intl.RelativeTimeFormatUnit] = minutes < 60 ? [minutes, "minute"] : days < 1 ? [Math.floor(minutes / 60), "hour"] : days < 14 ? [days, "day"] : days < 60 ? [Math.floor(days / 7), "week"] : [Math.floor(days / 30), "month"];
+    return new Intl.RelativeTimeFormat(port.locale.value, {numeric: "auto"}).format(-value, unit);
 });
 
 const expandable = computed(() => props.row.expandable);
@@ -144,7 +178,8 @@ const address = computed(() => (props.row.kind === "entry" || props.row.kind ===
 const description = computed(() => {
     const empty = props.row.kind === "root" && props.row.empty ? text("tree.emptyRoot", {root: rootLabel(props.row.scheme, null)}) : null;
     const current = props.row.kind === "entry" && props.row.current ? text("tree.marks.current") : null;
-    const parts = [address.value, problemText.value, empty, current, ...marks.value.map((mark) => mark.text)].filter((part): part is string => part != null && part !== "");
+    const open = session.value?.open === true && current === null ? text("tree.marks.open") : null;
+    const parts = [address.value, problemText.value, empty, current, open, age.value, ...marks.value.map((mark) => mark.text)].filter((part): part is string => part != null && part !== "");
     return parts.length === 0 ? undefined : parts.join("；");
 });
 
@@ -218,6 +253,7 @@ const inputLabel = computed(() => {
         :data-explorer-group-start="row.kind === 'root' && row.groupStart ? '' : undefined"
         :data-explorer-readonly="(row.kind === 'root' && row.readOnly) || (row.kind === 'entry' && row.dim) ? '' : undefined"
         :data-explorer-current="row.kind === 'entry' && row.current ? '' : undefined"
+        :data-explorer-open="session?.open === true && !(row.kind === 'entry' && row.current) ? '' : undefined"
         :data-explorer-cut="row.kind === 'entry' && row.cut ? '' : undefined"
         :data-explorer-problem="problem?.kind"
         :style="{height: `${height}px`, paddingLeft: indent}"
@@ -246,18 +282,24 @@ const inputLabel = computed(() => {
             <span v-if="problem?.kind === 'loading'" class="i-lucide-loader-circle h-3.5 w-3.5 animate-spin text-[var(--text-muted)]" data-explorer-loading></span>
             <span v-else-if="expandable" class="i-lucide-chevron-right h-3.5 w-3.5 transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)]" :class="expanded ? 'rotate-90' : ''"></span>
         </span>
-        <FileIcon v-if="icon" :icon="icon" />
+        <span v-if="session !== null" class="i-lucide-message-square h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true"></span>
+        <FileIcon v-else-if="icon" :icon="icon" />
         <span
             class="min-w-0 shrink truncate"
             :class="problem?.kind === 'error' ? 'text-[var(--status-danger)]' : problem?.kind === 'manifest' ? 'text-[var(--status-warning)]' : ''"
             data-explorer-label
-        >{{ label }}</span>
+        ><template v-for="(part, index) in segments" :key="index"><mark v-if="part.hit" class="explorer-row__hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
         <span v-if="row.kind === 'entry' && row.subtitle" class="min-w-0 shrink-[2] truncate text-xs text-[var(--text-muted)]" data-explorer-subtitle>{{ row.subtitle }}</span>
         <span v-if="rootNote" class="shrink-0 truncate text-xs font-normal" data-explorer-mark>{{ rootNote }}</span>
         <span class="ml-auto flex shrink-0 items-center gap-1 pl-1">
+            <span v-if="age !== null" class="text-[length:var(--text-2xs)] tabular-nums text-[var(--text-muted)]" data-explorer-meta>{{ age }}</span>
             <!-- 当前对话的会话、Profile：强调色圆点，悬停与读屏是“当前对话”。 -->
             <Tooltip v-if="row.kind === 'entry' && row.current" :text="text('tree.marks.current')">
                 <span class="explorer-row__current h-1.5 w-1.5 rounded-full" role="img" :aria-label="text('tree.marks.current')"></span>
+            </Tooltip>
+            <!-- “全部”里开着但不是当前的会话：淡色圆点。 -->
+            <Tooltip v-else-if="session?.open === true" :text="text('tree.marks.open')">
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)] opacity-60" role="img" :aria-label="text('tree.marks.open')"></span>
             </Tooltip>
             <Tooltip v-for="mark in marks" :key="mark.icon" :text="mark.text">
                 <span :class="mark.icon" class="h-3.5 w-3.5 text-[var(--text-muted)]" :aria-label="mark.text" role="img" :data-explorer-mark="mark.text"></span>
@@ -340,6 +382,12 @@ const inputLabel = computed(() => {
 }
 
 /* 当前对话的会话、Profile 的圆点。 */
+.explorer-row__hit {
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--accent-main) 18%, transparent);
+    color: inherit;
+}
+
 .explorer-row__current {
     background: var(--accent-main);
 }

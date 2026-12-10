@@ -19,7 +19,9 @@ import type {TextResolver} from "nbook/shared/localized-text";
 
 import type {DropAction, DropOver} from "./actions/drop";
 import type {CollisionChoice} from "./actions/paste-plan";
-import type {Dialog, KeyOutcome} from "./controller";
+import {NEW_CONVERSATION_COMMAND} from "./commands";
+import type {Dialog, ExplorerController, KeyOutcome} from "./controller";
+import type {SessionsViewState} from "./sessions/view-state";
 import {nameErrorText} from "./feedback-text";
 import type {ExplorerContextItemDeclaration} from "../shared/contracts";
 import {menuEntries} from "./menu";
@@ -48,6 +50,12 @@ export interface ExplorerViewHostOptions {
     readonly display: ComputedRef<{readonly indentGuides: "none" | "hover" | "always"; readonly hideMarkdownExtension: boolean}>;
     /** 命令执行失败（界面已经可用时不该发生）：记诊断。 */
     readonly report: (id: string, reason: string) => void;
+}
+
+/** 会话视图在树之外要画的东西：搜索框、底栏、空态与失败。 */
+function sessionsState(sessions: NonNullable<ExplorerController["sessions"]>): SessionsViewState {
+    const {list} = sessions;
+    return {scope: sessions.scope(), available: list.available.value, count: list.items.value.length, status: list.status.value, context: list.context.value, total: list.total.value, hasMore: list.hasMore.value, settled: list.settled.value, query: list.query.value, now: list.now.value};
 }
 
 /** 确认框的对象在哪：用来决定它画在哪个视图里。 */
@@ -147,6 +155,12 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                 const menuItems = opened === null || menuRow === undefined || controller === null ? [] : [...menuEntries(menuRow, controller.available.value, options.text), ...contributedEntries(menuRow, opened.targets, options)];
                 return h(view, {
                     view: options.view ?? null,
+                    sessions: scope === "sessions" && controller?.sessions !== undefined ? sessionsState(controller.sessions) : null,
+                    onSessionSearch: (query: string) => controller?.sessions?.list.setQuery(query),
+                    onSessionRetry: () => controller?.sessions?.list.retry(),
+                    onSessionEnd: (distance: number) => controller?.sessions?.list.reachEnd(distance),
+                    onNewConversation: () => execute(NEW_CONVERSATION_COMMAND),
+                    onViewAll: () => session.setSessionsView({scope: "all"}),
                     ...(options.label === undefined ? {} : {label: options.label()}),
                     rows,
                     selected: selection?.selected ?? [],

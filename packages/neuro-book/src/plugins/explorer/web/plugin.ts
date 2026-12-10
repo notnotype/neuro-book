@@ -21,6 +21,7 @@ import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {PROJECT_VIEW_CONTAINER, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ViewImplementation} from "nbook/plugins/workbench/web/contracts";
+import {clockKey} from "nbook/shared/host";
 import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf} from "nbook/shared/store/public";
 
@@ -29,7 +30,7 @@ import {conversationSourcePoint, EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_S
 import {createConversationSources} from "./conversation-sources";
 import {EXPLORER_SECTION, EXPLORER_SECTION_DECLARATION, followConversationSetting, hideMarkdownExtensionSetting, indentGuidesSetting} from "../shared/settings";
 import type {ExplorerContextItemDeclaration} from "../shared/contracts";
-import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, explorerCommands, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, REFRESH_FILES_COMMAND, TOGGLE_MANIFESTS_COMMAND} from "./commands";
+import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, NEW_CONVERSATION_COMMAND, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, REFRESH_FILES_COMMAND, TOGGLE_ALL_SESSIONS_COMMAND, TOGGLE_MANIFESTS_COMMAND, TOGGLE_SESSION_LOG_COMMAND, explorerCommands} from "./commands";
 import {explorerStoreFor} from "./preferences";
 import {createExplorerSession} from "./session";
 import {explorerState, explorerStateValues} from "./state";
@@ -62,7 +63,18 @@ const VIEWS: Readonly<Record<ExplorerViewKind, WrittenViewDeclaration>> = {
             {command: TOGGLE_MANIFESTS_COMMAND, icon: "i-lucide-file-code", toggled: "nbook.explorer/showManifests"},
         ],
     },
-    sessions: {...SHARED, icon: "i-lucide-messages-square", order: 1, weight: 2, actions: [REFRESH, COLLAPSE]},
+    sessions: {
+        ...SHARED,
+        icon: "i-lucide-messages-square",
+        order: 1,
+        weight: 2,
+        actions: [
+            {command: TOGGLE_ALL_SESSIONS_COMMAND, icon: "i-lucide-history", toggled: "nbook.explorer/sessionsAll"},
+            {command: NEW_CONVERSATION_COMMAND, icon: "i-lucide-message-square-plus"},
+            COLLAPSE,
+            {command: TOGGLE_SESSION_LOG_COMMAND, icon: "i-lucide-file-code", toggled: "nbook.explorer/sessionLog"},
+        ],
+    },
     agent: {...SHARED, icon: "i-lucide-bot", order: 2, collapsed: true, actions: [REFRESH, COLLAPSE]},
     reference: {...SHARED, icon: "i-lucide-library", order: 3, collapsed: true, actions: [REFRESH, COLLAPSE]},
 };
@@ -108,7 +120,7 @@ export const explorerBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         // 编辑器的文档协调是可选的：编辑器没有加载时复制、移动、删除直接放行。
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: storageKey}, {key: windowProjectKey}, {key: settingsKey}, {key: publicStateKey}, {key: documentCoordinatorKey, required: false}, {key: windowTextKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: storageKey}, {key: windowProjectKey}, {key: settingsKey}, {key: publicStateKey}, {key: clockKey}, {key: documentCoordinatorKey, required: false}, {key: windowTextKey, required: false}],
         receives: [EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_SOURCE_POINT],
         contributions: [
             ...EXPLORER_VIEW_KINDS.map((kind) => ({capability: WORKBENCH_VIEWS_POINT, id: EXPLORER_VIEW_IDS[kind], declaration: VIEWS[kind]})),
@@ -132,7 +144,9 @@ export const explorerBrowserPlugin: PluginDefinition = {
                 const read = state.read(`nbook.agent/${name}`);
                 return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
             };
+            const conversations = createConversationSources();
             const session = createExplorerSession({
+                conversations: {source: () => conversations.current.value, clock: context.services.require(clockKey)},
                 files: context.services.require(filesKey),
                 ...(documents.status === "resolved" ? {documents: documents.instance} : {}),
                 ...(systemClipboard() === undefined ? {} : {clipboard: systemClipboard()}),
@@ -156,9 +170,10 @@ export const explorerBrowserPlugin: PluginDefinition = {
             viewModule.catch(() => {
                 viewModule = null;
             });
-            const conversations = createConversationSources();
             const contextMenu = new MenuItemRegistry(context.declarations.list<ExplorerContextItemDeclaration>(EXPLORER_CONTEXT_POINT), context.signal);
             const views = Object.fromEntries(EXPLORER_VIEW_KINDS.map((kind): [string, ViewImplementation] => [EXPLORER_VIEW_IDS[kind], {
+                // “全部”时分节标题写“会话（全部）”，收着时也看得出。
+                ...(kind === "sessions" ? {titleSuffix: () => (session.controller.value?.sessions?.scope() === "all" ? explorerText("sessions.allSuffix") : null)} : {}),
                 load: async () => createExplorerViewHost((await (viewModule ?? importView())).default, {
                     session,
                     view: kind,

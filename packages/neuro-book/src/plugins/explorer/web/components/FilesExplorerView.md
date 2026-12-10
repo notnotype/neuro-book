@@ -26,6 +26,8 @@ type Props = {
     view?: "files" | "sessions" | "agent" | "reference" | null;
     /** 树的可访问名称（视图标题）；默认“文件”。 */
     label?: string;
+    /** 会话视图的状态，给了就在树外画搜索框、底栏与空态（见 SessionsFrame）；别的视图不给。 */
+    sessions?: SessionsViewState | null;
     rows: ReadonlyArray<Row>;
     selected: ReadonlyArray<string>;
     focus: string | null;
@@ -61,6 +63,12 @@ type Props = {
 };
 
 type Emits = {
+    /** 会话视图：搜索词、重试、离底距离、空态上的“新对话”“查看全部”。 */
+    (event: "session-search", query: string): void;
+    (event: "session-retry"): void;
+    (event: "session-end", distance: number): void;
+    (event: "new-conversation"): void;
+    (event: "view-all"): void;
     (event: "row-press", id: string, modifiers: Modifiers, part: "twisty" | "row"): void;
     (event: "row-activate", id: string): void;
     (event: "row-context", id: string, x: number, y: number): void;

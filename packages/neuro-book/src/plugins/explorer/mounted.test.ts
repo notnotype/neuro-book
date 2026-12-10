@@ -9,7 +9,7 @@ import {chmod, mkdir, readdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
-import {shallowRef} from "@vue/reactivity";
+import {computed, shallowRef} from "@vue/reactivity";
 import type {TextResolver} from "nbook/shared/localized-text";
 
 import {IDLE_CLOSE_MS} from "nbook/plugins/files/backend/mounted";
@@ -19,6 +19,7 @@ import {entry, explorerWorlds, row, until} from "./testing/world";
 import type {ExplorerWorld, WorldOptions} from "./testing/world";
 import {resolveDrop} from "./web/actions/drop";
 import {MENU_COMMANDS, menuEntries} from "./web/menu";
+import type {SessionItem, SessionList} from "./web/sessions/session-list";
 
 let tmp = "";
 let cases = 0;
@@ -360,5 +361,93 @@ describe("分视图（files-explorer.md 的“四个视图”）", () => {
         controller.collapseAll("sessions");
         // 参考资料里刚点开的目录不受影响。
         expect([...controller.model.expanded.value].sort()).toEqual(["board://", "project://", "refs://", "refs://r1"]);
+    });
+});
+
+describe("会话视图（files-explorer.md 的“会话视图”）", () => {
+    /** 会话根只列得出 `s1`：`s2` 像根列出上限之外的会话。 */
+    async function sessionsWorld() {
+        cases += 1;
+        const base = join(tmp, `sessions-${String(cases)}`);
+        const board = join(base, "board");
+        const scratch = join(base, "scratch");
+        for (const id of ["s1", "s2"]) {
+            await mkdir(join(board, id, "home"), {recursive: true});
+            await writeFile(join(board, id, "home", "plan.md"), "# 计划");
+            await writeFile(join(board, id, "session.jsonl"), "{}\n");
+        }
+        await mkdir(join(scratch, "s2"), {recursive: true});
+        await writeFile(join(scratch, "s2", "tmp.txt"), "临时");
+        const items = shallowRef<ReadonlyArray<SessionItem>>([
+            {id: "s2", title: "乙", updatedAt: 2, hasTemps: true, open: true, current: true},
+            {id: "s1", title: null, updatedAt: 1, hasTemps: false, open: true, current: false},
+        ]);
+        const showLog = shallowRef(false);
+        const focused: string[] = [];
+        const sessions = {list: {items: computed(() => items.value), query: shallowRef("")} as unknown as SessionList, scope: () => "open" as const, showLog: () => showLog.value, focus: (id: string) => void focused.push(id)};
+        const at = await worlds.world({"a.md": "正文"}, ["project://"], ["project://a.md"], {}, {sessions, serverPlugins: [
+            mountedSchemePlugin("nbook.test-board", "board", board, {
+                root: () => ({description: "测试用的会话", entries: [{name: "s1"}]}),
+                mount: () => ({create: false, ensure: ["home"], watch: "home"}),
+                presentation: {group: "agent", order: 1, focus: "home", mounts: "session"},
+            }),
+            mountedSchemePlugin("nbook.test-scratch", "scratch", scratch, {
+                root: () => ({description: "测试用的临时目录", entries: [{name: "s2"}]}),
+                mount: () => ({create: false}),
+                presentation: {group: "agent", order: 3, mounts: "session"},
+            }),
+        ]});
+        await until(at, "会话行出现", () => at.controller.rowsOf("sessions").length === 2);
+        const ids = () => at.controller.rowsOf("sessions").map((candidate) => candidate.id);
+        return {at, controller: at.controller, ids, showLog, focused, board, items};
+    }
+
+    it("顶层是会话行、不经虚拟根；根列出里没有的会话照样能展开，虚拟根列出之后也不收起", async () => {
+        const {at, controller, ids} = await sessionsWorld();
+        expect(ids()).toEqual(["board://s2", "board://s1"]);
+        expect(entry(controller, "board://s1").named).toBe("untitledSession");
+        controller.click("board://s2", {toggle: false, range: false}, "row", "sessions");
+        await until(at, "home 与临时文件行列出", () => ids().includes("board://s2/home/plan.md") && ids().includes("scratch://s2"));
+        // `home/` 不成行，它的内容直接挂在会话行下；没开会话日志时没有它。
+        expect(ids()).toEqual(["board://s2", "board://s2/home/plan.md", "scratch://s2", "board://s1"]);
+        expect(entry(controller, "board://s2/home/plan.md")).toMatchObject({depth: 1, parent: "board://s2"});
+        controller.model.expand("board://");
+        await until(at, "虚拟根列出", () => controller.model.slots.value.get("board://")?.listing != null);
+        expect(controller.model.expanded.value.has("board://s2")).toBe(true);
+        expect(ids()).toContain("board://s2/home/plan.md");
+        controller.click("scratch://s2", {toggle: false, range: false}, "row", "sessions");
+        await until(at, "临时文件列出", () => ids().includes("scratch://s2/tmp.txt"));
+    });
+
+    it("会话行代表它的 home：在它上面新建落进去，收着时先展开；日志开关打开后末尾是调淡只读的日志；双击打开对话", async () => {
+        const {at, controller, ids, showLog, focused} = await sessionsWorld();
+        controller.click("board://s1", {toggle: false, range: false}, "row", "sessions");
+        controller.click("board://s1", {toggle: false, range: false}, "row", "sessions");
+        expect(controller.model.expanded.value.has("board://s1")).toBe(false);
+        expect(controller.available.value.create).toBe(true);
+        expect(controller.create("file")).toEqual({ok: true});
+        expect(controller.editing.value).toMatchObject({creating: {parent: "board://s1/home"}});
+        await until(at, "输入行出现在会话下", () => ids().includes("board://s1/home#new"));
+        controller.editName("新笔记.md");
+        await controller.commitEdit();
+        await until(at, "新文件成行并选中", () => controller.selectionIn("sessions").selected[0] === "board://s1/home/新笔记.md");
+        expect(controller.viewOf("board://s1/home/新笔记.md")).toBe("sessions");
+
+        showLog.value = true;
+        await until(at, "日志行出现", () => ids().includes("board://s1/session.jsonl"));
+        expect(entry(controller, "board://s1/session.jsonl")).toMatchObject({dim: true, readOnly: true, movable: false});
+
+        controller.activate("board://s1");
+        expect(focused).toEqual(["s1"]);
+    });
+
+    it("列表里不再有的会话撤掉订阅、不再占着行", async () => {
+        const {at, controller, ids, items} = await sessionsWorld();
+        controller.click("board://s1", {toggle: false, range: false}, "row", "sessions");
+        await until(at, "home 列出", () => ids().includes("board://s1/home/plan.md"));
+        items.value = items.value.filter((item) => item.id !== "s1");
+        await until(at, "行没了", () => ids().join() === "board://s2");
+        at.scene.world.clock.advance(IDLE_CLOSE_MS);
+        await until(at, "挂载点空闲关闭", () => idleClosed(at, "s1") > 0);
     });
 });

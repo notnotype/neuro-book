@@ -26,15 +26,16 @@ import type {DropAction, DropOver} from "./actions/drop";
 import {candidateName, planNames} from "./actions/paste-plan";
 import type {CollisionChoice, PlanSource} from "./actions/paste-plan";
 import {shiftNames} from "./actions/reorder-plan";
-import {childAddress, isWithin, nameOf, parentAddress, pathOf, rootAddress, schemeOf, transferUnitOf} from "./tree/address";
+import {childAddress, depthOf, isWithin, nameOf, parentAddress, pathOf, rootAddress, schemeOf, transferUnitOf} from "./tree/address";
 import {treeKey} from "./tree/keys";
 import {createTreeModel} from "./tree/model";
 import type {RootState, TreeModel} from "./tree/model";
-import {creatingId, projectRows} from "./tree/rows";
+import {creatingId, projectRows, projectSessionRows} from "./tree/rows";
 import type {Creating, CurrentConversation, EntryRow, Row} from "./tree/rows";
 import {followPaths} from "./tree/follow-paths";
 import {EXPLORER_VIEW_KINDS, userCounterpart, viewKindOfRoot} from "./tree/views";
 import type {ExplorerViewKind, ViewScope} from "./tree/views";
+import type {SessionList, SessionScope} from "./sessions/session-list";
 
 /** 打开编辑器的命令；编辑器区随 t71 登记它。 */
 export const OPEN_COMMAND = "nbook.editor.open";
@@ -173,6 +174,8 @@ export interface ExplorerControllerOptions {
     readonly current?: () => CurrentConversation;
     /** 设置“跟随当前对话”；响应式读取。不给时不跟随。 */
     readonly follow?: () => boolean;
+    /** 会话视图的会话从哪来；不给时按会话起名的方案照普通挂载方案画（官网的演示、Lab、测试）。后两项响应式读取。 */
+    readonly sessions?: {readonly list: SessionList; readonly scope: () => SessionScope; readonly showLog: () => boolean; readonly focus: (sessionId: string) => void};
     readonly report: (error: unknown) => void;
 }
 
@@ -181,6 +184,8 @@ export type RowPart = "twisty" | "row";
 
 export interface ExplorerController {
     readonly model: TreeModel;
+    /** 建控制器时给的会话视图来源；没有时为 undefined。 */
+    readonly sessions: ExplorerControllerOptions["sessions"];
     /** 不分视图的全部行。 */
     readonly rows: ComputedRef<ReadonlyArray<Row>>;
     /** 一个视图的行。 */
@@ -224,6 +229,8 @@ export interface ExplorerController {
      * 打开在那一组（docs/specs/workbench/files-explorer.md 的 `open`、`open-to-side`）。
      */
     openSelection(side: boolean): ActionResult;
+    /** 在对话里打开选中的会话（只选着一个会话行时）。 */
+    openConversation(): ActionResult;
     /** 把选中资源的路径按树里的顺序每行一个写进系统剪贴板：服务端机器上的绝对路径，或相对所在根的路径；根行不算。 */
     copyPaths(relative: boolean): Promise<ActionResult>;
     contextSelect(id: string, view?: ViewScope): void;
@@ -337,6 +344,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         for (let ancestor = parentAddress(id); ancestor !== null; ancestor = parentAddress(ancestor)) {
             if (!model.expanded.value.has(ancestor)) return false;
             if (model.slots.value.get(ancestor)?.listing == null) unlisted = true;
+            // 直接看得见的挂载点上面没有要等的目录。
+            if (model.isPinned(ancestor)) break;
         }
         return unlisted;
     };
@@ -344,8 +353,16 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     const cutMarks = computed((): ReadonlySet<string> => new Set(clipboard.value?.mode === "cut" ? clipboard.value.items.map((item) => item.address) : []));
     const current = computed((): CurrentConversation => options.current?.() ?? {session: null, profile: null});
     const project = (roots: ReadonlyArray<RootState>, hideUserEntries: boolean): Row[] => projectRows({roots, slots: model.slots.value, expanded: model.expanded.value, showManifests: showManifests.value, creating: creating.value, cut: cutMarks.value, current: current.value, hideUserEntries});
-    const rows = computed(() => project(model.roots.value, false));
-    const viewRows = new Map(EXPLORER_VIEW_KINDS.map((kind) => [kind, computed(() => project(model.roots.value.filter((root) => viewKindOfRoot(root) === kind), kind === "reference"))]));
+    const conversations = options.sessions;
+    const sessionRoots = computed(() => model.roots.value.filter((root) => viewKindOfRoot(root) === "sessions"));
+    const sessionRows = conversations === undefined ? null : computed(() => projectSessionRows({roots: sessionRoots.value, slots: model.slots.value, expanded: model.expanded.value, showManifests: showManifests.value, creating: creating.value, cut: cutMarks.value, current: current.value, sessions: conversations.scope() === "all" ? conversations.list.items.value : conversations.list.items.value.map((session) => ({...session, open: false})), showLog: conversations.showLog(), query: conversations.scope() === "all" ? conversations.list.query.value.trim() : ""}));
+    const rows = computed(() => (sessionRows === null
+        ? project(model.roots.value, false)
+        : [...project(model.roots.value.filter((root) => viewKindOfRoot(root) !== "sessions"), false), ...sessionRows.value]));
+    const viewRows = new Map(EXPLORER_VIEW_KINDS.map((kind) => [kind, kind === "sessions" && sessionRows !== null ? sessionRows : computed(() => project(model.roots.value.filter((root) => viewKindOfRoot(root) === kind), kind === "reference"))]));
+    /** 会话视图里列着的会话：它们的目录不经虚拟根就看得见。 */
+    const pinned = computed(() => (conversations === undefined ? "" : conversations.list.items.value.flatMap((session) => sessionRoots.value.map((root) => childAddress(root.address, session.id))).join("\n")));
+    const stopPin = watch(pinned, (mounts) => model.pin(mounts === "" ? [] : mounts.split("\n")), {immediate: true});
     const rowsOf = (view: ViewScope): ReadonlyArray<Row> => (view === "all" ? rows.value : viewRows.get(view)!.value);
     const viewOf = (address: string): ExplorerViewKind => {
         const root = model.roots.value.find((candidate) => candidate.scheme === schemeOf(address));
@@ -394,7 +411,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     const find = (id: string): Row | undefined => rows.value.find((row) => row.id === id);
     /** 能往这个目录里新建、移入、粘贴（只读方案、挂载方案的虚拟根与有重点子目录的挂载点那一层不能）；目录不在行里时不能。 */
     const accepts = (directory: string): boolean => {
-        const row = find(directory);
+        const row = find(directory) ?? rows.value.find((candidate) => candidate.kind === "entry" && candidate.target === directory);
         return (row?.kind === "root" || row?.kind === "entry") && row.accepts;
     };
     const toggle = (row: Row): void => {
@@ -424,9 +441,9 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         // 选中的行暂时不在（改名后等待重列）：不是“没有选择”，不能改投到当前根。
         else if (row === undefined) parent = null;
         else if (row.kind === "root") parent = row.status.kind === "live" ? row.address : null;
-        else if (row.kind === "entry" && row.expandable) parent = row.address;
+        else if (row.kind === "entry" && row.expandable) parent = row.target ?? row.address;
         else if (row.kind === "entry") {
-            parent = row.parent;
+            parent = parentAddress(row.address);
             // 内容文件夹里新项插到选中项之前。
             if (row.content) before = row.name;
         } else parent = null;
@@ -445,8 +462,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     const reorderOf = (direction: "up" | "down"): {readonly parent: string; readonly names: string[]} | null => {
         const chosen = selectedEntries.value;
         if (chosen.length === 0 || chosen.length !== selection.value.selected.length) return null;
-        const parent = chosen[0]?.parent as string;
-        if (!chosen.every((row) => row.content && row.listed === true && row.parent === parent)) return null;
+        const parent = parentAddress(chosen[0]!.address) as string;
+        if (!chosen.every((row) => row.content && row.listed === true && parentAddress(row.address) === parent)) return null;
         const order = manifestOrder(parent);
         if (order === null) return null;
         const names = shiftNames(order, new Set(chosen.map((row) => row.name)), direction);
@@ -809,6 +826,10 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             followPending = null;
             return;
         }
+        if (conversations !== undefined) {
+            followRow(session);
+            return;
+        }
         const root = model.roots.value.find((candidate) => candidate.kind === "mounted" && candidate.mounts === "session" && candidate.focus !== null && candidate.status.kind === "live");
         // 方案表还没到：留着，根出现时再做。
         if (root === undefined || root.focus === null) return;
@@ -817,6 +838,19 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         mountPending = {root: root.address, session, focus: root.focus};
         model.expand(root.address);
         advance();
+    };
+    /**
+     * 会话视图里跟随：“开着的”里当前对话总在最前，行出现后展开它并滚过去；“全部”里只在它已经加载到时滚过去，不多取、不展开。
+     */
+    const followRow = (session: string): void => {
+        const row = sessionRows!.value.find((candidate) => candidate.kind === "entry" && candidate.session !== undefined && candidate.name === session);
+        if (row === undefined) {
+            if (conversations!.scope() === "all") followPending = null;
+            return;
+        }
+        followPending = null;
+        if (conversations!.scope() === "open") model.expand(row.id);
+        scrollRequest.value = {id: row.id, seq: ++scrollSeq};
     };
     /** 根列出来了：会话在里面就展开它，不在就放下。 */
     const advance = (): void => {
@@ -862,6 +896,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             scroll();
         }),
         watch(rows, () => {
+            if (conversations !== undefined) follow();
             advance();
             scroll();
         }),
@@ -872,6 +907,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
 
     return {
         model,
+        sessions: conversations,
         rows,
         rowsOf,
         selection,
@@ -924,7 +960,16 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         },
         activate: (id) => {
             const row = find(id);
-            if (row?.kind === "entry" && row.opens !== null) void open(row.opens, "permanent");
+            if (row?.kind !== "entry") return;
+            if (row.session !== undefined) conversations?.focus(row.name);
+            else if (row.opens !== null) void open(row.opens, "permanent");
+        },
+        openConversation: () => {
+            const chosen = selectedEntries.value;
+            const row = chosen.length === 1 && selection.value.selected.length === 1 ? chosen[0] : undefined;
+            if (row?.session === undefined) return {ok: false, reason: chosen.length === 0 ? "no-selection" : "not-applicable"};
+            conversations?.focus(row.name);
+            return {ok: true};
         },
         openSelection: (side) => {
             const chosen = new Set(selection.value.selected);
@@ -1017,6 +1062,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             if (editing.value !== null || dialog.value !== null || target === null) return unavailable("no-target");
             beginIntent();
             enter(view);
+            // 目标上面的各级也展开：会话行代表它的 `home/`，收着时输入行出不来。
+            for (let ancestor = parentAddress(target.parent); ancestor !== null && depthOf(ancestor) > 0; ancestor = parentAddress(ancestor)) model.expand(ancestor);
             model.expand(target.parent);
             editing.value = {mode: "create", creating: {...target, entry}, name: "", error: null, busy: false};
             return OK;
@@ -1053,7 +1100,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             const result = await files.convert(row.address, to, {expected: (frozen[0] as Frozen).token});
             if (settle("convert", row.address, result)) {
                 const name = to === "content" ? `${row.name}.content` : row.name.replace(/\.content$/u, "");
-                pendingFocus = childAddress(row.parent, name);
+                pendingFocus = childAddress(parentAddress(row.address) as string, name);
             }
             return OK;
         },
@@ -1328,6 +1375,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             pendingLease = null;
             cancelDrag();
             stopPrune();
+            stopPin();
             stopRoots();
             stopFollow();
             model.dispose();

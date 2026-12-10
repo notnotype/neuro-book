@@ -79,15 +79,19 @@ const middle = (offset: number): boolean => offset >= 0.25 && offset <= 0.75;
 
 const isDirectory = (row: Row): row is RootRow | EntryRow => row.kind === "root" || (row.kind === "entry" && row.type === "directory");
 
+/** 落进这一行时实际的目录：会话行是它的 `home/`。 */
+const dirOf = (row: RootRow | EntryRow): string => (row.kind === "entry" ? row.target ?? row.address : row.address);
+
 /** 目标是内容树里的目录：内容文件夹本身或其中的节点目录。 */
 const orderedTarget = (row: RootRow | EntryRow): boolean => row.kind === "entry" && (row.folder === "content" || row.node);
 
 function moveInto(sources: ReadonlyArray<string>, target: RootRow | EntryRow): DropAction {
     if (!target.accepts || (target.kind === "root" && target.status.kind !== "live")) return NONE;
-    if (sources.some((source) => isWithin(target.address, source))) return NONE;
-    if (sources.some((source) => transferUnitOf(source) !== transferUnitOf(target.address))) return NONE;
-    if (sources.every((source) => parentAddress(source) === target.address)) return NONE;
-    return {kind: "move", target: target.address, ordered: orderedTarget(target)};
+    const into = dirOf(target);
+    if (sources.some((source) => isWithin(into, source))) return NONE;
+    if (sources.some((source) => transferUnitOf(source) !== transferUnitOf(into))) return NONE;
+    if (sources.every((source) => parentAddress(source) === into)) return NONE;
+    return {kind: "move", target: into, ordered: orderedTarget(target)};
 }
 
 /**

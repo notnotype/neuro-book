@@ -20,7 +20,7 @@ import {createLinkTap} from "nbook/plugins/files/testing/tap";
 import type {LinkTap} from "nbook/plugins/files/testing/tap";
 
 import {createExplorerController} from "../web/controller";
-import type {ExplorerController} from "../web/controller";
+import type {ExplorerController, ExplorerControllerOptions} from "../web/controller";
 import type {CurrentConversation, EntryRow} from "../web/tree/rows";
 
 export interface ExplorerWorld {
@@ -37,6 +37,8 @@ export interface WorldOptions {
     /** 当前对话与“跟随当前对话”（响应式读取），原样交给控制器。 */
     readonly current?: () => CurrentConversation;
     readonly follow?: () => boolean;
+    /** 会话视图的会话来源，原样交给控制器。 */
+    readonly sessions?: ExplorerControllerOptions["sessions"];
 }
 
 export interface ExplorerWorlds {
@@ -64,6 +66,7 @@ export function explorerWorlds(root: () => string): ExplorerWorlds {
             bound: true,
             ...(options.current === undefined ? {} : {current: options.current}),
             ...(options.follow === undefined ? {} : {follow: options.follow}),
+            ...(options.sessions === undefined ? {} : {sessions: options.sessions}),
             expanded,
             report: (error) => {
                 throw error;

@@ -20,6 +20,10 @@ import {EXPLORER_VIEW_IDS, viewKindOfId} from "./tree/views";
 import type {ViewScope} from "./tree/views";
 
 export const COLLAPSE_ALL_COMMAND = "nbook.files.collapse-all";
+export const TOGGLE_ALL_SESSIONS_COMMAND = "nbook.files.toggle-all-sessions";
+export const NEW_CONVERSATION_COMMAND = "nbook.files.new-conversation";
+export const TOGGLE_SESSION_LOG_COMMAND = "nbook.files.toggle-session-log";
+export const OPEN_CONVERSATION_COMMAND = "nbook.files.open-conversation";
 export const TOGGLE_MANIFESTS_COMMAND = "nbook.files.toggle-manifests";
 export const REFRESH_FILES_COMMAND = "nbook.view.refresh-files";
 export const NEW_FILE_COMMAND = "nbook.files.new-file";
@@ -83,6 +87,10 @@ export const EXPLORER_COMMAND_DECLARATIONS = {
     [OPEN_TO_SIDE_COMMAND]: onSelection("Open the selected files in the editor group to the right of the active one, splitting right when there is none.", "read", ["ready", "hasSelection"]),
     [COPY_PATH_COMMAND]: onSelection("Copy the absolute paths (on the server machine) of the selected items to the system clipboard, one per line.", "read", ["ready", "hasSelection"]),
     [COPY_RELATIVE_PATH_COMMAND]: onSelection("Copy the paths of the selected items relative to their root to the system clipboard, one per line.", "read", ["ready", "hasSelection"]),
+    [TOGGLE_ALL_SESSIONS_COMMAND]: onSelection("Switch the sessions view between the open conversations and all sessions of this project.", "write", ["ready", "hasConversations"]),
+    [NEW_CONVERSATION_COMMAND]: onSelection("Start a new Agent conversation.", "write", ["ready", "hasConversations"]),
+    [TOGGLE_SESSION_LOG_COMMAND]: onSelection("Show or hide each session's log file in the sessions view.", "write", ["ready"]),
+    [OPEN_CONVERSATION_COMMAND]: onSelection("Open the selected session in the Agent conversation.", "read", ["ready", "hasConversations", "hasSelection"]),
     [REFRESH_FILES_COMMAND]: {
         category: CATEGORY,
         description: "Re-list every loaded folder of the explorer view instance given by viewId and generation.",
@@ -160,6 +168,19 @@ export function explorerCommands(session: ExplorerSession, text: TextResolver, c
         [COPY_COMMAND]: action(COPY_COMMAND, (controller) => controller.copy()),
         [CUT_COMMAND]: action(CUT_COMMAND, (controller) => controller.cut()),
         [PASTE_COMMAND]: action(PASTE_COMMAND, (controller) => controller.paste()),
+        [TOGGLE_ALL_SESSIONS_COMMAND]: action(TOGGLE_ALL_SESSIONS_COMMAND, (controller) => {
+            session.setSessionsView({scope: controller.sessions?.scope() === "all" ? "open" : "all"});
+            return done;
+        }),
+        [NEW_CONVERSATION_COMMAND]: action(NEW_CONVERSATION_COMMAND, () => {
+            session.newConversation();
+            return done;
+        }),
+        [TOGGLE_SESSION_LOG_COMMAND]: action(TOGGLE_SESSION_LOG_COMMAND, (controller) => {
+            session.setSessionsView({showLog: controller.sessions?.showLog() !== true});
+            return done;
+        }),
+        [OPEN_CONVERSATION_COMMAND]: action(OPEN_CONVERSATION_COMMAND, (controller) => controller.openConversation()),
         [CLEAR_CUT_COMMAND]: action(CLEAR_CUT_COMMAND, (controller) => controller.clearCut()),
         [OPEN_SELECTION_COMMAND]: action(OPEN_SELECTION_COMMAND, (controller) => controller.openSelection(false)),
         [OPEN_TO_SIDE_COMMAND]: action(OPEN_TO_SIDE_COMMAND, (controller) => controller.openSelection(true)),
