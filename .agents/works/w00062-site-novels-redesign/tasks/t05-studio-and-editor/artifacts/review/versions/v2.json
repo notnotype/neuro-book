@@ -1,0 +1,97 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t05-studio-and-editor",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 2 轮：写作界面的外壳与手机适配",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6d4e91f150ba9a48a70f85a85522289ed7e37d1227d5041c751148a7aa7bc93a",
+    "files": [
+        "index.html",
+        "r1/d-conflict.webp",
+        "r1/d-selection-b.webp",
+        "r1/d-slash-b.webp",
+        "r1/d-toolbar-a.webp",
+        "r1/m-mobile-a.webp",
+        "r1/m-mobile-b.webp",
+        "r2/d-after.webp",
+        "r2/d-before.webp",
+        "r2/m-after.webp",
+        "r2/m-before.webp",
+        "r2/m-drawer.webp",
+        "r2/m-keyboard.webp",
+        "r2/m-menu.webp",
+        "r2/m-popovers.webp"
+    ],
+    "questions": [
+        {
+            "id": "toolbar",
+            "type": "single",
+            "label": "格式工具放在固定工具条里，还是选中文字时浮出来？",
+            "options": [
+                {
+                    "value": "fixed",
+                    "label": "A 固定工具条"
+                },
+                {
+                    "value": "floating",
+                    "label": "B 选区浮动加斜杠"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "fixed"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "conflict-flow",
+            "type": "confirm",
+            "label": "按这个画法定稿保存状态与冲突处理",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "shell-desktop",
+            "type": "confirm",
+            "label": "按这个画法定稿桌面外壳",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "mobile-views",
+            "type": "confirm",
+            "label": "手机顶栏单行，视图切换收进书名菜单",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-10T13:00:12.588Z"
+}
