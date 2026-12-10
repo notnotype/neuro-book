@@ -52,11 +52,16 @@ export function buttonBudget(width: number | null, reserved: number, max: number
 }
 
 /**
- * 拼出标题行：按钮是自己的按钮在前、贡献来的按钮在后，至多 `maxButtons` 个。其余的项都进“⋯”，按来源分节：自己的一节在前
- * （放不下的按钮与声明了 menu 的动作，按声明顺序），贡献来的各节在后、保留原来的分节与节内顺序。没有项的节不出现。
+ * 拼出标题行：按钮是自己的按钮在前、贡献来的按钮在后，宽度放得下 `room` 个、至多 `cap` 个。其余的项都进“⋯”，按来源分节：
+ * 自己的一节在前（放不下的按钮与声明了 menu 的动作，按声明顺序），贡献来的各节在后、保留原来的分节与节内顺序。没有项的节不出现。
+ *
+ * `room` 是 `buttonBudget` 算的数，已经另给“⋯”留了一格：全部项都是按钮、只比 `room` 多一个时不会有“⋯”，那一格画这个按钮。
  */
-export function assembleTitleActions(own: ReadonlyArray<TitleActionCandidate>, contributed: ReadonlyArray<ReadonlyArray<TitleActionCandidate>>, maxButtons: number): TitleActionsModel {
-    const buttons = [...own, ...contributed.flat()].filter((item) => !item.menu).slice(0, Math.max(0, maxButtons)).map((item) => item.entry);
+export function assembleTitleActions(own: ReadonlyArray<TitleActionCandidate>, contributed: ReadonlyArray<ReadonlyArray<TitleActionCandidate>>, room: number, cap: number = room): TitleActionsModel {
+    const all = [...own, ...contributed.flat()];
+    const inline = all.filter((item) => !item.menu);
+    const fits = inline.length === all.length && all.length === room + 1 ? all.length : room;
+    const buttons = inline.slice(0, Math.max(0, Math.min(fits, cap))).map((item) => item.entry);
     const shown = new Set(buttons);
     const rest = (section: ReadonlyArray<TitleActionCandidate>): TitleActionEntry[] => section.map((item) => item.entry).filter((entry) => !shown.has(entry));
     return {buttons, menu: [rest(own), ...contributed.map(rest)].filter((section) => section.length > 0)};
