@@ -167,6 +167,11 @@ describe("入口（输出 1、17、18）", () => {
         const opened = await open();
         const command = opened.commands.get(OPEN_FEEDBACK_COMMAND);
         expect(command.ok).toBe(true);
+        // 标题与分类是约定键：键对不上时（严格的测试端口）这里抛错，命令面板与菜单里会露出键名。
+        if (command.ok) {
+            const {title, category} = command.value;
+            expect([title === undefined ? null : text.t(title), category === undefined || category === null ? null : text.t(category)]).toEqual(["反馈", "帮助"]);
+        }
         expect(opened.menuItems).toEqual([{id: "nbook.feedback.menu.open", declaration: expect.objectContaining({group: "help", section: "1_help", order: 3, command: OPEN_FEEDBACK_COMMAND})}]);
     });
 
@@ -194,6 +199,7 @@ describe("入口（输出 1、17、18）", () => {
         const opened = await open();
         const refused = await opened.commands.execute(OPEN_FEEDBACK_COMMAND, {}, {source: "user"});
         expect(refused).toMatchObject({ok: false, code: "unavailable"});
+        if (!refused.ok) expect(text.t(refused.reason)).toBe("这个窗口里没有反馈窗口");
         expect((await opened.world.drafts())?.drafts ?? []).toEqual([]);
 
         const component = await opened.stand.overlay("nbook.feedback.window").load();

@@ -44,7 +44,7 @@ const MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: Titl
 ];
 
 const OPEN_DECLARATION: WrittenCommandDeclaration = {
-    category: feedbackText("commands.nbook.feedback.open.category"),
+    category: feedbackText("commands.category"),
     description: "Open the feedback window: write feedback to the developers, review drafts the Agent wrote, or look at sent feedback. With draftId the draft opens on the write page.",
     args: Type.Object({
         tab: Type.Optional(Type.Union([Type.Literal("write"), Type.Literal("drafts"), Type.Literal("sent"), Type.Literal("issues")])),
@@ -115,7 +115,7 @@ export const openEntry = defineEntry({
                 [OPEN_FEEDBACK_COMMAND]: {
                     run: async (args: unknown) => {
                         // 没有浮层的窗口（设置窗口、没装工作台的页）里不新建会话：界面上什么也不出现，却会留下一份空白草稿。
-                        if (!host.attached()) return {ok: false, code: "unavailable", reason: feedbackText("commands.nbook.feedback.open.unmounted")};
+                        if (!host.attached()) return {ok: false, code: "unavailable", reason: feedbackText("commands.open.unmounted")};
                         await host.show(args as FeedbackOpenRequest);
                         return {ok: true, value: null};
                     },

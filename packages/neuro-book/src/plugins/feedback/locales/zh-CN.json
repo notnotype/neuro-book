@@ -13,14 +13,10 @@
         }
     },
     "commands": {
-        "nbook": {
-            "feedback": {
-                "open": {
-                    "title": "反馈",
-                    "category": "帮助",
-                    "unmounted": "这个窗口里没有反馈窗口"
-                }
-            }
+        "category": "帮助",
+        "open": {
+            "title": "反馈",
+            "unmounted": "这个窗口里没有反馈窗口"
         }
     },
     "notice": {

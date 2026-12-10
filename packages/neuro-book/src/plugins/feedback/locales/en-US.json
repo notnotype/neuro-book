@@ -13,14 +13,10 @@
         }
     },
     "commands": {
-        "nbook": {
-            "feedback": {
-                "open": {
-                    "title": "Feedback",
-                    "category": "Help",
-                    "unmounted": "This window has no feedback window"
-                }
-            }
+        "category": "Help",
+        "open": {
+            "title": "Feedback",
+            "unmounted": "This window has no feedback window"
         }
     },
     "notice": {
