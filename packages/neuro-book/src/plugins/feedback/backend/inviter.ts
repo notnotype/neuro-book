@@ -9,21 +9,16 @@
  * 给的调用方身份区分（`plugin.ts`）；连接断开时订阅结束、门面释放，这个窗口随之不算。
  */
 
-import type {EventSource} from "@notnotype/nb-runtime/remote";
-
-import type {FeedbackState, Invite, PresenceReport, StoredSurvey} from "../shared/contracts";
+import type {FeedbackState, StoredSurvey} from "../shared/contracts";
 import {eligible} from "./audience";
 import type {LocalFacts} from "./audience";
 import {DAY_MS, markOf, pendingOf, withMark} from "./state";
 import type {FeedbackStore} from "./state";
+import {windowEligible} from "./window-slot";
+import type {WindowSlot} from "./window-slot";
 
 /** 两次邀请（任何一份问卷）之间至少隔这么久。 */
 export const INVITE_INTERVAL_MS = 14 * DAY_MS;
-/** 前台报告过了这么久就不算。 */
-export const PRESENCE_TTL_MS = 90_000;
-/** 这么久以内有过真实输入才算。 */
-export const INPUT_WITHIN_MS = 15 * 60_000;
-
 /**
  * 有没有可以邀请的问卷、是哪一份（输出 5 里与记录有关的条件）：没交过、没有待发的答卷、从没邀请过、合适；距上一次邀请满 14 天（记下的
  * 时刻晚于此刻时按此刻算）。有几份时取本机清单里最靠前的（服务端按发布时间从早到晚排）。设置、前提与“这次运行还没邀请过”由调用方判。
@@ -36,45 +31,6 @@ export function inviteCandidate(state: FeedbackState, local: LocalFacts, now: nu
         if (eligible(survey, local, now, state.list.skewMs)) return survey;
     }
     return null;
-}
-
-/** 一个窗口在服务端记下的样子。`reportedAt`、`inputAt` 是服务端收到报告的时刻。 */
-export interface WindowPresence {
-    readonly foreground: boolean;
-    readonly reportedAt: number | null;
-    readonly inputAt: number | null;
-    /** 订阅着 `invited`。 */
-    readonly listening: boolean;
-}
-
-/** 这个窗口此刻合不合格。 */
-export function windowEligible(window: WindowPresence, now: number): boolean {
-    return window.listening
-        && window.foreground
-        && window.reportedAt !== null && now - window.reportedAt <= PRESENCE_TTL_MS
-        && window.inputAt !== null && now - window.inputAt <= INPUT_WITHIN_MS;
-}
-
-/** 一个窗口（一个调用方）在服务端的槽：报告与交出邀请用的事件源。 */
-export class WindowSlot {
-    foreground = false;
-    reportedAt: number | null = null;
-    inputAt: number | null = null;
-    readonly invites: EventSource<Invite>;
-
-    constructor(invites: EventSource<Invite>) {
-        this.invites = invites;
-    }
-
-    report(report: PresenceReport, now: number): void {
-        this.foreground = report.foreground;
-        this.reportedAt = now;
-        if (report.input) this.inputAt = now;
-    }
-
-    get presence(): WindowPresence {
-        return {foreground: this.foreground, reportedAt: this.reportedAt, inputAt: this.inputAt, listening: this.invites.size > 0};
-    }
 }
 
 type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;

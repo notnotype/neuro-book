@@ -42,7 +42,8 @@ import type {CancelOutcome, FeedbackEntry, FeedbackState, FeedbackView, Invite, 
 import {eligible} from "./audience";
 import type {LocalFacts} from "./audience";
 import {ListFetcher} from "./fetcher";
-import {Inviter, WindowSlot} from "./inviter";
+import {Inviter} from "./inviter";
+import {WindowSlot} from "./window-slot";
 import {postResponse, ResponseSender} from "./sender";
 import {FeedbackStore, initialState, markOf, pendingOf} from "./state";
 
