@@ -7,7 +7,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
@@ -80,6 +80,17 @@ const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<H
 const textOf = (selector: string): string => $(selector)?.textContent?.trim() ?? "";
 /** 页脚状态行（FloatingWindow 的 status 槽与危险行共用的那一行）。 */
 const status = (): string => $("[data-dialog-status]")?.textContent?.trim() ?? "";
+/** 放弃没保存的修改的确认框（外框自带的那一个）。 */
+const discardDialog = (): HTMLElement | null => $("[role='alertdialog']");
+async function answerDiscard(label: "放弃" | "继续编辑"): Promise<void> {
+    const dialog = discardDialog();
+    expect(dialog, "没有放弃确认框").not.toBeNull();
+    const button = [...dialog!.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent?.trim() === label);
+    expect(button, `确认框里没有“${label}”`).toBeDefined();
+    button!.click();
+    await flushPromises();
+    await vi.waitFor(() => expect(discardDialog()).toBeNull());
+}
 const saveState = (): string | null => $("[data-feedback-save-state]")?.getAttribute("data-feedback-save-state") ?? null;
 
 async function click(selector: string): Promise<void> {
@@ -138,18 +149,117 @@ describe("FeedbackWindow 编辑一步", () => {
         expect($<HTMLInputElement>("[data-feedback-title]")!.value ?? "").toBe("别处的标题");
     });
 
-    it("保存失败：状态行写“没能保存，稍后再试”，关闭不放行；恢复后能关", async () => {
+    it("保存失败：状态行写“没能保存，稍后再试”，关闭先问放弃；继续编辑不关，恢复之后存下再关", async () => {
         const {session, api, closes} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
         await type("[data-feedback-body]", "新的正文");
         api.broken = true;
         await click("[data-feedback-close]");
         expect(status()).toContain("没能保存，稍后再试");
+        expect(discardDialog()).not.toBeNull();
+        expect(closes).toEqual([]);
+
+        await answerDiscard("继续编辑");
         expect(closes).toEqual([]);
 
         api.broken = false;
         await session.flush();
         await click("[data-feedback-close]");
+        expect(discardDialog()).toBeNull();
         expect(closes).toEqual([false]);
+        expect(api.drafts.find((row) => row.id === "d1")?.body).toBe("新的正文");
+    });
+
+    it("保存失败又不想等：选“放弃”照样关得掉", async () => {
+        const {api, closes} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await type("[data-feedback-body]", "存不下的字");
+        api.broken = true;
+        await click("[data-feedback-close]");
+        await answerDiscard("放弃");
+        expect(closes).toEqual([false]);
+    });
+
+    it("冲突时输入框是只读不是停用：能聚焦、选中文字；类别与勾选停用", async () => {
+        const {api} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await type("[data-feedback-body]", "没存下的正文");
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+
+        for (const selector of ["[data-feedback-title]", "[data-feedback-body]", "[data-feedback-contact]"]) {
+            const host = $(selector)!;
+            const field = host.matches("input, textarea") ? (host as HTMLInputElement) : host.querySelector<HTMLInputElement>("input, textarea")!;
+            expect(field.readOnly, `${selector} 只读`).toBe(true);
+            expect(field.disabled, `${selector} 没有停用`).toBe(false);
+        }
+        expect($<HTMLInputElement>("[data-feedback-body]")!.value).toBe("没存下的正文");
+        expect(all("[data-feedback-category] button").every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+    });
+
+    it("冲突而且有没存下的字：关闭先问，继续编辑不关，放弃才关", async () => {
+        const {api, closes} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await type("[data-feedback-body]", "没存下的正文");
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+
+        await click("[data-feedback-close]");
+        expect(discardDialog()?.textContent).toContain("放弃没保存的修改？");
+        expect(closes).toEqual([]);
+        await answerDiscard("继续编辑");
+        expect(closes).toEqual([]);
+
+        await click("[data-feedback-close]");
+        await answerDiscard("放弃");
+        expect(closes).toEqual([false]);
+    });
+
+    it("冲突但自己没动过字：关闭直接关，不问", async () => {
+        const {api, closes} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+        expect(status()).toContain("这份草稿在别处改过");
+
+        await click("[data-feedback-close]");
+        expect(discardDialog()).toBeNull();
+        expect(closes).toEqual([false]);
+    });
+
+    it("人在“草稿”页时别处改了正在编辑的那份：状态行与“重新载入”在每个页签都看得到，页签照切；打开别的草稿先问放弃", async () => {
+        const {session, api} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"}), blankDraft("d2", {title: "第二份", body: "B2"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        // 先有没存下的字，再被别处改（冲刷在冲突之前会把字存下，那就没有可丢的了），然后才去“草稿”页。
+        await type("[data-feedback-body]", "没存下的正文");
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+        await click("[data-feedback-tab='drafts']");
+        expect(session.tab.value).toBe("drafts");
+        expect(status()).toContain("这份草稿在别处改过");
+        expect(all("button").some((button) => button.textContent?.trim() === "重新载入")).toBe(true);
+
+        // 页签照切，状态行跟着；不是死状态。
+        await click("[data-feedback-tab='sent']");
+        expect(session.tab.value).toBe("sent");
+        expect(status()).toContain("这份草稿在别处改过");
+        await click("[data-feedback-tab='drafts']");
+        expect(session.tab.value).toBe("drafts");
+
+        // 行的主区是行里的第一个按钮（行末菜单在它之后）。
+        await click("[data-feedback-draft='d2'] button");
+        expect(session.buffer.value?.id).toBe("d1");
+        expect(discardDialog()).not.toBeNull();
+        await answerDiscard("放弃");
+        expect(session.buffer.value?.id).toBe("d2");
+        expect(session.tab.value).toBe("compose");
+        expect(status()).toBe("");
+    });
+
+    it("在“草稿”页点页脚的“重新载入”：换成别处的那一版，状态行消失", async () => {
+        const {session, api} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await click("[data-feedback-tab='drafts']");
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+        const reload = all("button").find((button) => button.textContent?.trim() === "重新载入");
+        reload!.click();
+        await flushPromises();
+        expect(status()).toBe("");
+        expect(session.buffer.value?.title).toBe("别处的标题");
     });
 
     it("字数计数：标题 70、正文 3500 起出现，超过上限（100、5000）标 data-over", async () => {

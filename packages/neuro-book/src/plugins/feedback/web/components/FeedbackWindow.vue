@@ -64,7 +64,12 @@ provide(FEEDBACK_WINDOW_KEY, {
     },
 });
 
-const floating = ref<{raise(): void} | null>(null);
+const floating = ref<{raise(): void; confirmDiscard(): Promise<boolean>} | null>(null);
+
+// 会话换掉缓冲之前要问“放弃没保存的修改”（`session.leaveBuffer`）：问的框是外框自带的那一个，会话经这里借用。
+watch(() => props.session, (session, _before, onCleanup) => {
+    onCleanup(session.bindDiscardPrompt(() => floating.value?.confirmDiscard() ?? Promise.resolve(false)));
+}, {immediate: true});
 
 const tab = computed(() => props.session.tab.value);
 const step = computed(() => props.session.step.value);
@@ -92,11 +97,11 @@ function selectTab(value: string): void {
 // ---- 关闭：先冲刷，成功才关 ----
 
 /**
- * 点关闭、Esc：先把没存的改动存下，存下了才关；冲突、没能保存时留着，页脚写原因。窗口没有“放弃修改”的确认：输入随时自动保存，
- * 关掉不丢字。
+ * 点关闭、Esc：先把没存的改动存下，存下了才关。冲突、没能保存而缓冲里还有没落盘的字时，问一句“放弃没保存的修改”，放弃才关；
+ * 没有没落盘的字（别处改了而自己没动过）直接关。输入随时自动保存，平时关掉不丢字。
  */
 async function requestClose(): Promise<void> {
-    if (await props.session.flush()) open.value = false;
+    if (await props.session.leaveBuffer()) open.value = false;
 }
 
 /**
@@ -159,6 +164,16 @@ function pendingFullLine(): StatusLine {
     return {text: text("window.status.pendingFull", {max: MAX_PENDING_MESSAGES}), action: text("window.status.viewPending"), run: () => void props.session.setTab("sent")};
 }
 
+/**
+ * 冲突、没能保存、超长：这三种原因在每个页签都看得到（别的页签没有页脚时页脚单为它出现）。否则人在“草稿”页，点页签与草稿都没有
+ * 说法可看，只会觉得窗口坏了。
+ */
+const blockingLine = computed<StatusLine | null>(() => {
+    if (buffer.value === null) return null;
+    const status = props.session.status.value;
+    return status.kind === "conflict" || status.kind === "save-failed" || status.kind === "too-long" ? dangerLine(status) : null;
+});
+
 /** 发送前确认一步另有两条前提，会话的状态里没有：联网前提、待发已满。它们成立时“发送”停用。 */
 const sendBlocked = computed<StatusLine | null>(() => {
     const network = props.session.network.value;
@@ -170,15 +185,16 @@ const sendBlocked = computed<StatusLine | null>(() => {
 
 /** 发送前确认一步不画字段原因、退回原因与保存状态（那是编辑页的）；其余的原因会话在先，再是发送的前提。 */
 const dangerStatus = computed<StatusLine | null>(() => {
+    if (tab.value !== "compose") return blockingLine.value;
     const status = props.session.status.value;
     if (step.value === "edit") return dangerLine(status);
     if (status.kind === "field" || status.kind === "returned") return sendBlocked.value;
     return dangerLine(status) ?? sendBlocked.value;
 });
 
-const footerVisible = computed(() => tab.value === "compose" && buffer.value !== null && (step.value === "edit" || step.value === "preview"));
+const footerVisible = computed(() => (tab.value === "compose" ? buffer.value !== null && (step.value === "edit" || step.value === "preview") : blockingLine.value !== null));
 const saveState = computed<"saving" | "saved" | null>(() => {
-    if (step.value !== "edit") return null;
+    if (tab.value !== "compose" || step.value !== "edit") return null;
     const kind = props.session.status.value.kind;
     return kind === "saving" || kind === "saved" ? kind : null;
 });
@@ -265,7 +281,7 @@ function resetScroll(): void {
         :height="680"
         :title="text('window.title')"
         closable
-        :dirty="false"
+        :dirty="session.unsaved.value"
         flush
         :close-on-request="false"
         :show-footer="footerVisible"
@@ -315,7 +331,8 @@ function resetScroll(): void {
         </template>
 
         <template #footer="{cancel, fillsRow}">
-            <template v-if="step === 'edit'">
+            <template v-if="tab !== 'compose'" />
+            <template v-else-if="step === 'edit'">
                 <Button :variant="fillsRow ? 'secondary' : 'ghost'" :class="fillsRow ? 'flex-1' : ''" data-feedback-close @click="cancel">{{ text("window.compose.close") }}</Button>
                 <Button variant="primary" :class="fillsRow ? 'flex-1' : ''" :disabled="session.conflict.value" data-feedback-next @click="next">{{ text("window.compose.next") }}</Button>
             </template>
