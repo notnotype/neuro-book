@@ -13,12 +13,13 @@
  * 停止：先中止在途的请求，撤掉排好的计时与设置的监听，再等取清单、发送、邀请的队列走完；队列里的结算写入因此落在存储停止之前。
  */
 
+import {homedir, tmpdir, userInfo} from "node:os";
 import {platform} from "node:process";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {eventSource, provideRemote} from "@notnotype/nb-runtime/remote";
 import type {EventSource, RemoteImplementation, RemoteProvision} from "@notnotype/nb-runtime/remote";
 
@@ -28,29 +29,39 @@ import {networkKey} from "nbook/plugins/network/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {dayNumber} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
+import type {SettingsService} from "nbook/shared/settings";
+import type {StorageService} from "nbook/shared/storage";
 import {telemetryNoticeKey, telemetrySettings} from "nbook/plugins/telemetry/shared/contracts";
 import type {TelemetryNoticeQuery} from "nbook/plugins/telemetry/shared/contracts";
-import {clockKey, startupEnvKey, stateRootKey} from "nbook/shared/host";
+import {clockKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
 import {localDate} from "nbook/shared/local-date";
 import {PRODUCT_STAGE, PRODUCT_VERSION} from "nbook/shared/product";
+import {projectsKey} from "nbook/shared/projects";
+import {RUN_FORM_ENV, runFormOf} from "nbook/shared/run-form";
 import type {RecordHandle} from "nbook/shared/storage";
 import {envTurnsOff, TELEMETRY_ENV} from "nbook/shared/telemetry-env";
 
 import {descriptor} from "../plugin";
 import {FEEDBACK_STATE, feedbackContract, feedbackSettings} from "../shared/contracts";
+import {emptyIssues, FEEDBACK_ISSUES, FEEDBACK_REPORT_TOOL, issuesContract} from "../shared/issues";
+import type {IssueEnvironment, IssueList} from "../shared/issues";
 import {FEEDBACK_DRAFT_TOOL, FEEDBACK_DRAFTS, FEEDBACK_OUTBOX, messagesContract} from "../shared/messages";
 import type {DraftSummary, OutboxView} from "../shared/messages";
 import type {CancelOutcome, FeedbackEntry, FeedbackState, FeedbackView, Invite, NetworkState, Reminder, SubmitOutcome} from "../shared/contracts";
 import {eligible} from "./audience";
 import type {LocalFacts} from "./audience";
 import {ListFetcher} from "./fetcher";
-import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
+import {agentKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 
 import {RecordCell} from "./cell";
 import {Inviter} from "./inviter";
+import {IssueService} from "./issues";
+import {KnownValueCollector} from "./known-values";
 import {Notices} from "./notices";
 import {MessageService} from "./messages";
-import {draftImplementation, draftTool} from "./tools";
+import {redact} from "./redact";
+import {toolKindOf} from "./tool-kind";
+import {draftImplementation, draftTool, reportImplementation, reportTool} from "./tools";
 import {postMessage} from "./message-sender";
 import {WindowSlot} from "./window-slot";
 import type {NoticeKind} from "./window-slot";
@@ -79,7 +90,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
         entries: [defineEntry({
             id: "server",
             location: "server",
-            activationEvents: ["onStartup", draftTool.activationEvent],
+            activationEvents: ["onStartup", draftTool.activationEvent, reportTool.activationEvent],
             dependencies: [
                 {key: diagnosticsKey},
                 {key: clockKey},
@@ -88,12 +99,18 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                 {key: networkKey},
                 {key: startupEnvKey},
                 {key: stateRootKey},
+                // 脱敏要认各已登记项目的根目录与书名（issue-reports.md 输出 5）；读不到时报告标“不发送”，所以必须有它。
+                {key: projectsKey},
+                // 主目录：缺它时取进程的 `os.homedir()`。
+                {key: userDirectoriesKey, required: false},
+                // 工具字段按工具目录归类（输出 3）：没有 `nbook.agent` 时一律记 `other`。
+                {key: agentKey, required: false},
                 // 遥测不在时按没告知过：不自动取、不邀请，手动打开问卷入口照常（surveys.md 边界与兼容）。
                 {key: telemetryNoticeKey, required: false},
             ],
-            // 工具 `feedback_draft`（messages.md）：声明在这里，实现随激活交出。
-            contributions: [draftTool.contribution],
-            remoteProvides: [feedbackContract, messagesContract],
+            // 工具 `feedback_draft`（messages.md）与 `report_issue`（issue-reports.md）：声明在这里，实现随激活交出。
+            contributions: [draftTool.contribution, reportTool.contribution],
+            remoteProvides: [feedbackContract, messagesContract, issuesContract],
             activate: async (context) => {
                 const diagnostics = context.services.require(diagnosticsKey);
                 const clock = params.clock ?? context.services.require(clockKey);
@@ -206,6 +223,20 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                     await messageService.start();
                 }
 
+                // 问题报告（issue-reports.md）：同草稿，不依赖问卷的记录。记录打不开时服务为 null：工具回 `storage-failed`，窗口得到空列表。
+                const issueEvents = {changed: eventSource<IssueList>()};
+                const issueService = await openIssues({
+                    context,
+                    storage,
+                    clock,
+                    settings,
+                    env,
+                    random: params.random,
+                    changed: issueEvents.changed,
+                    stopHooks,
+                    warn,
+                });
+
                 const output = {remote: [feedbackRemote({
                     clock,
                     view,
@@ -224,7 +255,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                         return view();
                     },
                     presence: evaluateInvite,
-                }), messagesRemote(messageService, messageEvents, network)] as const, contributions: {[TOOLS_POINT]: {[FEEDBACK_DRAFT_TOOL]: draftImplementation(() => messageService)}}};
+                }), messagesRemote(messageService, messageEvents, network), issuesRemote(issueService, issueEvents)] as const, contributions: {[TOOLS_POINT]: {[FEEDBACK_DRAFT_TOOL]: draftImplementation(() => messageService), [FEEDBACK_REPORT_TOOL]: reportImplementation(() => issueService)}}};
 
                 const opened = await storage.open(FEEDBACK_STATE);
                 if (!opened.ok) {
@@ -288,7 +319,115 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
     };
 }
 
+/** 丢到期的报告没成功时的重试间隔。 */
+const EXPIRE_RETRY_MS = 60_000;
+
 type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+
+/**
+ * 装配问题报告的服务（issue-reports.md）：记录、脱敏用的已知值、工具归类、环境、过期的计时与给窗口的事件。记录打不开时交回 null。
+ * 停止：撤掉计时，等在途的过期与推送走完（它们的写入要落在存储停止之前）。
+ */
+async function openIssues(input: {
+    readonly context: ActivationContext;
+    readonly storage: StorageService;
+    readonly clock: RuntimeClock;
+    readonly settings: SettingsService;
+    readonly env: Readonly<Record<string, string | undefined>>;
+    readonly random: () => number;
+    readonly changed: EventSource<IssueList>;
+    readonly stopHooks: (() => Promise<unknown>)[];
+    readonly warn: Warn;
+}): Promise<IssueService | null> {
+    const {context, storage, clock, settings, env, changed, stopHooks, warn} = input;
+    const opened = await storage.open(FEEDBACK_ISSUES);
+    if (!opened.ok) {
+        warn("feedback.issues-unavailable", "the issue report record could not be opened; reports are not kept", {code: opened.code, detail: opened.detail});
+        return null;
+    }
+    const projects = context.services.require(projectsKey);
+    const directories = await context.services.resolve(userDirectoriesKey, {signal: context.signal});
+    const agent = await context.services.resolve(agentKey, {signal: context.signal});
+    const catalogOwner = agent.status === "resolved" ? agent.instance : null;
+    if (catalogOwner === null) warn("feedback.agent-unavailable", "the agent service is unavailable; issue report tools are recorded as other");
+    const collector = new KnownValueCollector({
+        stateRoot: context.services.require(stateRootKey).path,
+        home: () => (directories.status === "resolved" ? directories.instance.home : homedir()),
+        tmp: () => tmpdir(),
+        login: () => userInfo().username,
+        projects,
+        now: () => clock.now(),
+        warn,
+    });
+
+    let stopped = false;
+    let cancelExpiry: (() => void) | null = null;
+    let armTicket = 0;
+    const inflight = new Set<Promise<unknown>>();
+    const track = (work: Promise<unknown>): void => {
+        inflight.add(work);
+        void work.finally(() => inflight.delete(work));
+    };
+    let service: IssueService | null = null;
+    /**
+     * 按最早到期的待发报告重排过期的计时；后到的调用盖掉先到的（读记录是异步的）。`afterExpire`：刚丢过一次、此刻仍有到期的
+     * （存储写失败了）时隔一分钟再试，不空转。
+     */
+    const armExpiry = async (afterExpire = false): Promise<void> => {
+        const ticket = (armTicket += 1);
+        const at = await service?.nextExpiryAt();
+        if (stopped || ticket !== armTicket) return;
+        cancelExpiry?.();
+        cancelExpiry = null;
+        if (at === undefined || at === null) return;
+        const expireNow = (): void => {
+            cancelExpiry = null;
+            // 无论这一次丢没丢，丢完都要再排下一次：系统计时可能比到期时刻早几毫秒到。
+            track((service?.expire() ?? Promise.resolve(0)).catch((error: unknown) => warn("feedback.issues-expire-failed", "expired issue reports could not be dropped", {error: errorText(error)})).then(() => armExpiry(true)));
+        };
+        // 已经到期的（启动时记录里留着过期的、读记录的这段时间里时钟走过了到期时刻）不排计时，立即丢。
+        if (at <= clock.now() && !afterExpire) expireNow();
+        else cancelExpiry = clock.schedule(expireNow, afterExpire && at <= clock.now() ? EXPIRE_RETRY_MS : at - clock.now());
+    };
+    const publish = async (): Promise<void> => {
+        if (changed.size === 0 || service === null) return;
+        changed.emit(await service.list());
+    };
+
+    service = new IssueService({
+        cell: new RecordCell(opened.handle, {initial: emptyIssues}),
+        clock,
+        random: input.random,
+        environment: () => environmentOf(displayLocale(settings), env),
+        redactor: async (text) => redact(text, await collector.collect()),
+        toolKind: (tool) => toolKindOf(catalogOwner === null ? null : catalogOwner.toolCatalog(), tool),
+        sendSetting: () => settings.get(feedbackSettings.settings.issueReports),
+        warn,
+        changed: () => {
+            track(publish().catch((error: unknown) => warn("feedback.publish-failed", "the issue report list could not be pushed to the windows", {error: errorText(error)})));
+            track(armExpiry());
+        },
+    });
+    stopHooks.push(async () => {
+        stopped = true;
+        cancelExpiry?.();
+        cancelExpiry = null;
+        await Promise.allSettled([...inflight]);
+    });
+    track(armExpiry());
+    return service;
+}
+
+/** 报告里的环境五项（输出 4）：版本、渠道、运行形态（桌面壳设的启动环境）、系统、界面语言；取法同问卷的本机条件（`localFacts`）。 */
+export function environmentOf(locale: string, env: Readonly<Record<string, string | undefined>>): IssueEnvironment {
+    return {
+        appVersion: PRODUCT_VERSION,
+        channel: PRODUCT_STAGE,
+        form: runFormOf(env[RUN_FORM_ENV]),
+        os: osOf(platform),
+        locale: locale === "zh-CN" || locale === "en-US" ? locale : "other",
+    };
+}
 
 /**
  * 第一次激活时写下初值，记下安装日（surveys.md“输入与前置条件”）：状态根里已有今天以前的文件或目录时取其中最早的那个日子，没有时取
@@ -411,6 +550,20 @@ function feedbackRemote(handlers: {
             void handlers.presence();
         },
     });
+}
+
+/**
+ * 交给窗口的问题报告合同（`shared/issues.ts`）。服务为 null（记录打不开）时：列表为空，删除回没有删掉，窗口照样调得通。
+ */
+function issuesRemote(service: IssueService | null, events: {readonly changed: EventSource<IssueList>}): RemoteProvision<typeof issuesContract> {
+    return provideRemote(issuesContract, () => ({
+        methods: {
+            list: async (_input, call) => call.ok(service === null ? {reports: []} : await service.list()),
+            remove: async ({id}, call) => call.ok(service === null ? {removed: false} : await service.remove(id)),
+            clear: async (_input, call) => call.ok(service === null ? {removed: 0} : await service.clear()),
+        },
+        events,
+    }));
 }
 
 /**

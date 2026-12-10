@@ -16,9 +16,10 @@ const DESCRIPTION = "按派它的 Agent 写的角色做一件事：读、查、�
 
 // 同主创：`edit`、`shell` 与 `eval` 可选，用户能用工具绑定换另一种 `edit` 或去掉 `shell`、`eval`。`shell` 能转后台，所以带上任务中心的三个工具：
 // 否则它起的后台命令自己取不到结果、停不掉，父 Agent 的 `wait`、`kill` 也只管自己启动的（jobs.md 输出 3、4）。
+// `report_issue` 是 `defaultForAll`，但临时帮手声明了 `defaultTools: false`，所以显式列出（builtin-profiles.md 输出 21）。
 const TOOLS = {
     required: ["nbook.agent.read", "nbook.agent.write", "nbook.agent.grep", "nbook.agent.glob"],
-    optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs"],
+    optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs", "nbook.feedback.report_issue"],
 };
 
 export const ADHOC_DECLARATION: AgentProfileDeclaration = {name: NAME, description: DESCRIPTION, tools: TOOLS, icon: "i-lucide-bot", hidden: true, defaultTools: false,
