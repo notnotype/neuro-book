@@ -348,6 +348,26 @@ describe("草稿提醒（输出 8；issue-reports.md 输出 15）", () => {
     });
 });
 
+describe("回告只发一次", () => {
+    it("先关掉弹出的提醒、再在通知中心里点“审阅”：同一条通知只回告一次 reminder", async () => {
+        const opened = await open();
+        await mountWindowOverlay(opened);
+        await eligible(opened);
+        const id = await agentDraft(opened, "sa", "引用失联");
+        await waitUntil("the reminder is shown", () => entries(opened).length === 1);
+        const notice = entries(opened)[0]!;
+
+        opened.notifications.queue.notifications.value[0]!.onDismiss?.();
+        await waitUntil("the close is reported", () => settledKinds(opened.tap).length === 1);
+        // 关掉的那条还留在通知中心里，动作仍可点：这一次打开窗口，但不再回告。
+        opened.notifications.center.run(notice.id);
+        await waitUntil("the window opens on the draft", () => titleValue() === "引用失联");
+        expect((await opened.world.drafts())?.drafts.find((draft) => draft.id === id)).toMatchObject({owner: "user"});
+        await flushPromises();
+        expect(settledKinds(opened.tap)).toEqual(["reminder"]);
+    });
+});
+
 describe("问题报告的询问（issue-reports.md 输出 9、10、15）", () => {
     /** 真实的 `report_issue` 调用记下一份报告：设置没问过、有待发的、窗口合格，服务端就把询问交给这个窗口。 */
     const report = (opened: Opened, session: string, issue: string): Promise<unknown> => opened.world.callReportTool(session, "nbook.agent.main", {tool: "read", issue});

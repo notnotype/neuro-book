@@ -19,7 +19,7 @@
  * 同样要命令服务，所以没有它的窗口不订阅 `reminded` 与 `inquired`。
  *
  * 回告：邀请、提醒与询问被用户“点动作”“点关闭”时各调一次 `noticeSettled(kind)`，服务端据此把下一条交出去（`backend/notices.ts`）。点动作、点关闭有
- * 回调，通知中心挤出（超过 100 条）时通知服务不给回调，这一处没有回告：服务端仍当这个窗口占着那一类通知，直到窗口断开。
+ * 回调，每条通知只回告第一次（先关弹出的、再在通知中心点动作，两条路都会走到），通知中心挤出（超过 100 条）时通知服务不给回调，这一处没有回告：服务端仍当这个窗口占着那一类通知，直到窗口断开。
  *
  * 前台报告（计划 3.6）：窗口拿到、失去焦点，页面显示、隐藏，各报一次；指针按下、按键报一次，至多每分钟一次（节流只看上一次因输入
  * 而报的时刻，同遥测的 `presence.ts`，按两次之差的绝对值比，墙钟往回拨不会一直不报）；窗口在前台时每 60 秒续报一次，服务端把
@@ -138,17 +138,28 @@ export const inviteEntry = defineEntry({
                 warn("feedback.notice-settle-failed", "the server could not be told that a notice was removed", {kind, failure: result.code});
             });
         };
+        // 每条通知各建一份：用户先关掉弹出的那一份、再在通知中心里点动作（或相反）时，两条路都会走到这里，回告只发第一次，
+        // 免得服务端把同一条通知算成两次移除、多交一条出去。
+        const settleOnce = (kind: "invite" | "reminder" | "inquiry"): (() => void) => {
+            let done = false;
+            return () => {
+                if (done) return;
+                done = true;
+                settled(kind);
+            };
+        };
         const subscribed = await remote.events.invited.subscribe({}, (invite) => {
+            const settle = settleOnce("invite");
             notifications.notify({
                 tone: "neutral",
                 sticky: true,
                 title: invite.title,
                 message: feedbackText("invite.message", {count: invite.questions}),
                 action: {label: feedbackText("invite.join"), run: () => {
-                    settled("invite");
+                    settle();
                     void join(invite);
                 }},
-                onClose: () => settled("invite"),
+                onClose: settle,
             });
         });
         if (!subscribed.ok) {
@@ -163,15 +174,16 @@ export const inviteEntry = defineEntry({
             const remind = (reminder: Reminder): void => {
                 // 替换旧的：`dismiss` 不触发 `onClose`，窗口仍占着这一类通知的位置，不回告。
                 current?.dismiss();
+                const settle = settleOnce("reminder");
                 current = notifications.notify({
                     tone: "neutral",
                     sticky: true,
                     message: feedbackText("notice.reminder.message"),
                     action: {label: feedbackText("notice.reminder.review"), run: () => {
-                        settled("reminder");
+                        settle();
                         void commands.execute(OPEN_FEEDBACK_COMMAND, {draftId: reminder.draft}, {source: "user"});
                     }},
-                    onClose: () => settled("reminder"),
+                    onClose: settle,
                 });
             };
             const reminded = await remote.events.reminded.subscribe({}, remind);
@@ -182,16 +194,17 @@ export const inviteEntry = defineEntry({
             let inquiry: NotificationHandle | null = null;
             const inquire = (inquired: Inquiry): void => {
                 inquiry?.dismiss();
+                const settle = settleOnce("inquiry");
                 inquiry = notifications.notify({
                     tone: "neutral",
                     sticky: true,
                     title: feedbackText("notice.inquiry.title"),
                     message: feedbackText("notice.inquiry.message", {count: inquired.count}),
                     action: {label: feedbackText("notice.inquiry.view"), run: () => {
-                        settled("inquiry");
+                        settle();
                         void commands.execute(OPEN_FEEDBACK_COMMAND, {tab: "issues"}, {source: "user"});
                     }},
-                    onClose: () => settled("inquiry"),
+                    onClose: settle,
                 });
             };
             const inquired = await remote.events.inquired.subscribe({}, inquire);
