@@ -1,8 +1,12 @@
 /**
  * 报告与反馈的格式规则（docs/specs/feedback/protocol.md 的报告表、反馈表与输出 13 到 23；应用一侧的输入规则见
  * docs/specs/feedback/messages.md 与 issue-reports.md 的输入一节）。同 `./rules`，不导入 TypeBox，两端共用：官方站收件按
- * `issueBatchShape`、`issueReportIssues`、`messageIssues` 判；应用的服务端插件与反馈窗口按 `messageDraftIssues`、
- * `issueDraftIssues` 判草稿与简述（多一条“不含控制字符”，那是应用自己的规则，不是协议的）。
+ * `issueBatchShape`、`issueReportIssues`、`messageIssues` 判；应用的服务端插件与反馈窗口按 `messageDraftIssue`、
+ * `issueDraftIssue` 判草稿与简述。
+ *
+ * 控制字符只有应用一侧判，而且只判反馈：`messageDraftIssue` 拒绝标题与联系方式里的 U+0000 到 U+001F、U+007F，正文里除换行与制表
+ * 之外的同一批（应用自己的输入规则，不是协议的）；`issueDraftIssue` 不判。收件端的三个函数只判长度与合格的 Unicode，协议没有这一条，
+ * 所以发送方不是 NeuroBook 应用时，控制字符与 U+202E 之类会原样存进收件库；管理面板按纯文字显示它们。
  *
  * 长度一律按 Unicode 码点；所有字符串要是合格的 Unicode（protocol 问卷格式表之后一段）。
  */
