@@ -47,6 +47,11 @@ export type ToolEffects = {
 };
 
 type ToolRendererBase = RegistryEntryBase & {
+    /**
+     * 精确匹配的工具 id（`ToolCallView.toolId`），先于工具名：插件给自己的工具登记卡片时用它，免得与别的插件、内置工具的同名工具撞上。
+     * 调用没带 id（适配器不给）时不按它匹配。
+     */
+    toolIds?: readonly string[];
     /** 精确匹配的工具名。 */
     toolNames?: readonly string[];
     /** 工具名前缀匹配，例如 `list_`。精确名优先；前缀互相包含时取最长的。 */
@@ -268,8 +273,8 @@ export type ExtensionPoint = keyof ExtensionPointEntries;
 export type AgentViewRegistry = {
     /** 某个扩展点的全部登记项，已按 order 排序。 */
     list<P extends ExtensionPoint>(point: P): readonly ExtensionPointEntries[P][];
-    /** 工具名对应的渲染器：精确工具名优先，其次最长的匹配前缀；都不匹配时是通用渲染器。 */
-    resolveTool(toolName: string): ToolRendererEntry;
+    /** 工具对应的渲染器：精确工具 id（调用带着时）优先，其次精确工具名，再其次最长的匹配前缀；都不匹配时是通用渲染器。 */
+    resolveTool(toolName: string, toolId?: string): ToolRendererEntry;
     /** 附注的 `customType` 对应的条目渲染器；没有登记时为 null，视图画默认的淡色一行。与 resolveTool 一样不看 when。 */
     resolveEntry(customType: string): EntryRendererEntry | null;
 };
@@ -286,6 +291,7 @@ export type AgentViewContribution = {
 export type RegistryConflict =
     | {kind: "id"; id: string}
     | {kind: "toolName"; name: string}
+    | {kind: "toolId"; id: string}
     | {kind: "toolNamePrefix"; prefix: string}
     | {kind: "customType"; customType: string};
 
@@ -293,6 +299,7 @@ function describeConflict(conflict: RegistryConflict): string {
     switch (conflict.kind) {
         case "id": return `id「${conflict.id}」重复登记`;
         case "toolName": return `工具名「${conflict.name}」被两个渲染器声明`;
+        case "toolId": return `工具 id「${conflict.id}」被两个渲染器声明`;
         case "toolNamePrefix": return `工具名前缀「${conflict.prefix}」被两个渲染器声明`;
         case "customType": return `条目类型「${conflict.customType}」被两个渲染器声明`;
     }
@@ -359,9 +366,15 @@ function guardTool(entry: ToolRendererEntry): ToolRendererEntry {
  */
 function checkToolNames(contributions: readonly AgentViewContribution[]): void {
     const names = new Map<string, string>();
+    const ids = new Map<string, string>();
     const prefixes = new Map<string, string>();
     for (const contribution of contributions) {
         for (const entry of contribution.tools ?? []) {
+            for (const id of entry.toolIds ?? []) {
+                const owner = ids.get(id);
+                if (owner !== undefined) throw new AgentViewRegistryConflictError("tools", {kind: "toolId", id}, [owner, contribution.source]);
+                ids.set(id, contribution.source);
+            }
             for (const name of entry.toolNames ?? []) {
                 const owner = names.get(name);
                 if (owner !== undefined) throw new AgentViewRegistryConflictError("tools", {kind: "toolName", name}, [owner, contribution.source]);
@@ -423,7 +436,8 @@ export function createAgentViewRegistry(contributions: readonly AgentViewContrib
         .sort((a, b) => b.toolNamePrefix!.length - a.toolNamePrefix!.length);
     return {
         list: (point) => merged[point],
-        resolveTool: (toolName) => tools.find((entry) => entry.toolNames?.includes(toolName))
+        resolveTool: (toolName, toolId) => (toolId === undefined ? undefined : tools.find((entry) => entry.toolIds?.includes(toolId)))
+            ?? tools.find((entry) => entry.toolNames?.includes(toolName))
             ?? byPrefix.find((entry) => toolName.startsWith(entry.toolNamePrefix!))
             ?? GENERIC_TOOL_RENDERER,
         resolveEntry: (customType) => merged.entries.find((entry) => entry.customType === customType) ?? null,
