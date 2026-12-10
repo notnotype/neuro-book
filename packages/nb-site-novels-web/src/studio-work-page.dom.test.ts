@@ -634,7 +634,7 @@ describe("按键与离开页面的保护（输出 26e）", () => {
         expect(railState()).toBe("dirty");
     });
 
-    it("冲突期间不自动保存：等过 1.5 秒防抖也不再发请求", async () => {
+    it("冲突期间不自动保存：防抖计时器到点也不再发请求", async () => {
         const server = fakeServer();
         server.putHandler = () => jsonResponse({error: "draft_conflict", message: "conflict", details: {draftVersion: 5}}, 409);
         const nextAutosave = watchAutosaveTimer();
