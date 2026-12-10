@@ -102,8 +102,10 @@ const click = (selector: string): void => {
     expect(element, selector).not.toBeNull();
     element!.click();
 };
-const ready = (): Promise<void> => vi.waitFor(() => expect(one("[data-author-works-grid]")).not.toBeNull());
+const ready = (): Promise<void> => vi.waitFor(() => expect(one("[data-author-works-grid]")).not.toBeNull(), {timeout: 5000});
 const cardIds = (): string[] => all("[data-work-card]").map((card) => card.getAttribute("data-work-card") ?? "");
+/** 路由页面是按需加载的：第一次进某个页面要等它的块载入，比默认的 1 秒久。 */
+const arrived = (site: StartedNovelsSite, fullPath: string): Promise<void> => vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe(fullPath), {timeout: 10_000});
 const worksCalls = (world: World): string[] => world.calls.filter((call) => call.startsWith("GET /works?"));
 
 describe("页头与列表", () => {
@@ -186,7 +188,7 @@ describe("本人态的“编辑主页”", () => {
         expect(slot().getAttribute("aria-hidden")).toBe("false");
         expect(slot().classList.contains("is-visible")).toBe(true);
         click("[data-author-edit]");
-        await vi.waitFor(() => expect(world.site.router.currentRoute.value.fullPath).toBe("/me/settings"));
+        await arrived(world.site, "/me/settings");
     });
 });
 
@@ -314,7 +316,7 @@ describe("作者名链接", () => {
         expect(one<HTMLAnchorElement>("[data-work-card] h2 a")!.getAttribute("href")).toBe("/novels/a");
 
         link.click();
-        await vi.waitFor(() => expect(world.site.router.currentRoute.value.fullPath).toBe("/authors/q%2Fr"));
+        await arrived(world.site, "/authors/q%2Fr");
     });
 
     it("搜索页里命中的作者名仍标亮，标亮在链接里", async () => {
@@ -332,7 +334,7 @@ describe("作者名链接", () => {
         expect(link.textContent?.trim()).toBe("林青");
 
         link.click();
-        await vi.waitFor(() => expect(world.site.router.currentRoute.value.fullPath).toBe("/authors/linqing"));
+        await arrived(world.site, "/authors/linqing");
     });
 });
 
