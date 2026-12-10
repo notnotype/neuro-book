@@ -87,6 +87,8 @@ export const NOVELS_LIMITS = {
     bookshelfMax: 500,
     readingPositionsMax: 300,
     readingPushItemsMax: 20,
+    /** 同步的块序号上界：一章不会有这么多块，只防 `1e300` 这类能通过整数检查的值被存下并回给别的设备。 */
+    syncedBlockIndexMax: 1_000_000,
     readingRemovalRetentionDays: 90,
     readerPrefsMaxBytes: 2_048,
     readerPrefsMaxKeys: 16,

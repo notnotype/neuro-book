@@ -1,9 +1,9 @@
 /** 同步引擎：假接口加内存存储，验证拉取后的本机、推送批次、去抖与失败后的重算。规则本身在 reading-sync-plan.dom.test.ts。 */
-import {beforeEach, describe, expect, it} from "vitest";
+import {beforeEach, describe, expect, it, vi} from "vitest";
 import type {PushReadingPositionsRequest, ReadingSyncResponse} from "@notnotype/nb-site-novels-contract/constants";
 
 import type {ApiResult} from "../http/api";
-import {createReadingSync, READER_PREFS_STAMP_KEY} from "./reading-sync";
+import {createReadingSync, READER_PREFS_STAMP_KEY, type ReadingSyncOptions} from "./reading-sync";
 import {listReadingPositions, READER_PREFS_KEY, readReadingPosition, writeReadingPosition} from "./storage";
 
 class MemoryStorage implements Storage {
@@ -31,9 +31,13 @@ class MemoryStorage implements Storage {
 const ok = <T>(value: T): ApiResult<T> => ({ok: true, value});
 const fail = (): ApiResult<never> => ({ok: false, failure: {kind: "network"}});
 
-function harness(serverSync: ReadingSyncResponse) {
+function harness(serverSync: ReadingSyncResponse, extra: Partial<ReadingSyncOptions> = {}) {
     const storage = new MemoryStorage();
     const pushes: PushReadingPositionsRequest[] = [];
+    /** 与 `pushes` 一一对应：每次推带没带 `keepalive`。 */
+    const pushKeepalives: (boolean | undefined)[] = [];
+    /** 设上之后推位置的请求停在这里，直到放行：模拟慢网络里还没回来的上一次推。 */
+    let gate: Promise<void> | null = null;
     const prefsPushes: unknown[] = [];
     const calls = {sync: 0};
     let failPush = false;
@@ -46,8 +50,10 @@ function harness(serverSync: ReadingSyncResponse) {
                 calls.sync += 1;
                 return ok(serverSync);
             },
-            pushReadingPositions: async (body) => {
+            pushReadingPositions: async (body, pushOptions) => {
                 pushes.push(body);
+                pushKeepalives.push(pushOptions?.keepalive);
+                await gate;
                 return failPush ? fail() : ok({results: body.items.map((item) => ({workId: item.workId, outcome: "applied" as const}))});
             },
             pushReaderPrefs: async (body) => {
@@ -62,8 +68,25 @@ function harness(serverSync: ReadingSyncResponse) {
         onLocalChanged: () => {
             changed += 1;
         },
+        ...extra,
     });
-    return {storage, sync, pushes, prefsPushes, calls, timers, tick: (ms: number) => (clock += ms), failPushes: (value: boolean) => (failPush = value), changed: () => changed};
+    return {
+        storage,
+        sync,
+        pushes,
+        pushKeepalives,
+        prefsPushes,
+        calls,
+        timers,
+        tick: (ms: number) => (clock += ms),
+        failPushes: (value: boolean) => (failPush = value),
+        changed: () => changed,
+        holdPushes(): () => void {
+            let release = (): void => {};
+            gate = new Promise<void>((resolve) => (release = resolve));
+            return release;
+        },
+    };
 }
 
 const empty: ReadingSyncResponse = {serverTime: 5_000, positions: [], removals: [], prefs: null};
@@ -153,6 +176,40 @@ describe("推送", () => {
         h.sync.notePrefsChanged();
         await h.sync.flush({keepalive: true});
         expect(h.prefsPushes).toEqual([{prefs: {fontSize: 19, theme: "dark"}, updatedAt: 1_500}]);
+    });
+
+    it("页面转入后台的 keepalive 冲刷不排在慢请求后面：上一次推还没回来也立即发出，且带 keepalive", async () => {
+        const h = harness(empty);
+        const release = h.holdPushes();
+        writeReadingPosition(h.storage, "w_a", {chapterId: "c1", updatedAt: 10});
+        h.sync.notePositionWritten("w_a");
+        const slow = h.sync.flush();
+        await vi.waitFor(() => expect(h.pushes).toHaveLength(1));
+
+        writeReadingPosition(h.storage, "w_b", {chapterId: "c2", updatedAt: 20});
+        h.sync.notePositionWritten("w_b");
+        const hidden = h.sync.flush({keepalive: true});
+        await vi.waitFor(() => expect(h.pushes).toHaveLength(2));
+        expect(h.pushKeepalives).toEqual([false, true]);
+        expect(h.pushes[1]!.items.map((item) => item.workId)).toEqual(["w_b"]);
+
+        release();
+        await Promise.all([slow, hidden]);
+    });
+
+    it("本机存档已不属于这个账号（另一个标签页换了账号）：不推、丢掉待推的、通知宿主一次，之后不再受理", async () => {
+        const lost = vi.fn();
+        const h = harness(empty, {ownerLost: () => true, onOwnerLost: lost});
+        writeReadingPosition(h.storage, "w_a", {chapterId: "c1", updatedAt: 10});
+        h.sync.notePositionWritten("w_a");
+        h.sync.notePrefsChanged();
+        await h.sync.flush();
+        await h.sync.flush({keepalive: true});
+        expect(h.pushes).toEqual([]);
+        expect(h.prefsPushes).toEqual([]);
+        expect(lost).toHaveBeenCalledTimes(1);
+        h.sync.notePositionWritten("w_a");
+        expect(h.timers.length).toBeLessThanOrEqual(1);
     });
 
     it("dispose 之后不再调度也不推", async () => {

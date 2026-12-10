@@ -12,6 +12,9 @@ import {listReadingPositions, removeReadingPosition} from "./storage";
 
 export const SYNC_OWNER_KEY = "nb-site-novels.sync-owner";
 
+/** 退出前最多等这么久让待推的位置推完。 */
+const LOGOUT_FLUSH_WAIT_MS = 3_000;
+
 export interface AccountSync {
     /** 会话确认已登录（`userId`）或已确认没登录（`null`）时调；同一个人重复调不会重复拉。 */
     onSession(userId: number | null): void;
@@ -37,7 +40,14 @@ function clearLocalReading(storage: Storage | null): void {
     }
 }
 
-export function createAccountSync(options: {readonly api: NovelsApiClient; readonly storage: Storage | null}): AccountSync {
+export function createAccountSync(options: {
+    readonly api: NovelsApiClient;
+    readonly storage: Storage | null;
+    /** 同步写了本机存档或偏好之后调。 */
+    readonly onLocalChanged?: () => void;
+    /** 本机存档的属主已不是当前账号（另一个标签页退出或换了账号）：引擎已停，宿主应重新确认会话。 */
+    readonly onOwnerLost?: () => void;
+}): AccountSync {
     const {api, storage} = options;
     let engine: ReadingSync | null = null;
     let currentUser: number | null = null;
@@ -61,7 +71,22 @@ export function createAccountSync(options: {readonly api: NovelsApiClient; reado
                 // 读不到属主就按没有属主处理：并入
             }
             currentUser = userId;
-            engine = createReadingSync({api, storage});
+            engine = createReadingSync({
+                api,
+                storage,
+                onLocalChanged: options.onLocalChanged,
+                ownerLost: () => {
+                    try {
+                        return storage !== null && storage.getItem(SYNC_OWNER_KEY) !== String(userId);
+                    } catch {
+                        return false;
+                    }
+                },
+                onOwnerLost() {
+                    stop();
+                    options.onOwnerLost?.();
+                },
+            });
             void engine.pull();
         },
         notePositionWritten: (workId) => engine?.notePositionWritten(workId),
@@ -70,7 +95,8 @@ export function createAccountSync(options: {readonly api: NovelsApiClient; reado
             void engine?.flush({keepalive: true});
         },
         async beforeLogout() {
-            await engine?.flush();
+            // 推送没有超时：网络卡住时不能让退出按钮一直转，到点放弃（没推出去的位置本机已有，账号里没有）
+            await Promise.race([engine?.flush(), new Promise<void>((resolve) => setTimeout(resolve, LOGOUT_FLUSH_WAIT_MS))]);
         },
         afterLogout() {
             stop();

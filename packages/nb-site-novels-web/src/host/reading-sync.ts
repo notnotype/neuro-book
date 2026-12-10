@@ -21,7 +21,8 @@ import {listReadingPositions, readReadingPosition, READER_PREFS_KEY, removeReadi
 /** 本机偏好最后一次被用户改动的毫秒时间戳；偏好本身存在 `READER_PREFS_KEY`，`nb-reader` 不管时间，所以另存一个键。 */
 export const READER_PREFS_STAMP_KEY = "nb-site-novels.reader-prefs-at";
 
-const DEFAULT_DEBOUNCE_MS = 3_000;
+/** 推送的合并窗口：持续阅读时每个标签页至多每 10 秒推一次，多设备同时读也远低于账号 60 次每分钟的同步限流。 */
+const DEFAULT_DEBOUNCE_MS = 10_000;
 const PREFS_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,31}$/u;
 
 export interface ReadingSyncOptions {
@@ -31,8 +32,15 @@ export interface ReadingSyncOptions {
     readonly debounceMs?: number;
     readonly setTimer?: (callback: () => void, ms: number) => unknown;
     readonly clearTimer?: (handle: unknown) => void;
-    /** 同步写了本机阅读存档或偏好之后调：首页“继续阅读”条据此刷新。 */
+    /** 同步写了本机阅读存档或偏好之后调：首页“继续阅读”条与已挂载的阅读器、设置页据此重读。 */
     readonly onLocalChanged?: () => void;
+    /**
+     * 推送前问一句：本机存档现在还是这个引擎的账号的吗。同一浏览器的另一个标签页可能已经退出或换了账号，
+     * cookie 与 localStorage 是各标签页共享的，这时再推会把读到的位置记到新账号名下。返回 true 表示已不是，
+     * 引擎丢掉待推的并调 `onOwnerLost`（宿主据此停掉引擎、重新确认会话）。
+     */
+    readonly ownerLost?: () => boolean;
+    readonly onOwnerLost?: () => void;
 }
 
 export interface ReadingSync {
@@ -92,6 +100,16 @@ export function createReadingSync(options: ReadingSyncOptions): ReadingSync {
     let flushing: Promise<void> = Promise.resolve();
     let disposed = false;
 
+    /** 本机存档已不属于这个引擎的账号：丢掉待推的、通知宿主。每次推送前调。 */
+    function lostOwner(): boolean {
+        if (options.ownerLost?.() !== true) return false;
+        pendingWorks.clear();
+        prefsDirty = false;
+        disposed = true;
+        options.onOwnerLost?.();
+        return true;
+    }
+
     function schedule(): void {
         if (disposed || timer !== null) return;
         timer = setTimer(() => {
@@ -139,9 +157,8 @@ export function createReadingSync(options: ReadingSyncOptions): ReadingSync {
             timer = null;
         }
         const keepalive = flushOptions.keepalive === true;
-        // 串行：上一次推还没回来时，新的等它，避免同一本书的两次推在网络上乱序
-        flushing = flushing.then(async () => {
-            if (disposed) return;
+        const run = async (): Promise<void> => {
+            if (disposed || lostOwner()) return;
             const works = [...pendingWorks];
             const prefs = prefsDirty;
             pendingWorks.clear();
@@ -150,7 +167,10 @@ export function createReadingSync(options: ReadingSyncOptions): ReadingSync {
                 for (const workId of works) pendingWorks.add(workId);
             }
             if (prefs && !(await pushPrefs(keepalive))) prefsDirty = true;
-        });
+        };
+        // 串行：上一次推还没回来时，新的等它，避免同一本书的两次推在网络上乱序。
+        // keepalive 的冲刷不等：它在页面转入后台时发，排在慢请求后面会等到页面被卸载也发不出去；服务端按时间戳取新，乱序无害。
+        flushing = keepalive ? Promise.all([flushing, run()]).then(() => undefined) : flushing.then(run);
         return flushing;
     }
 
@@ -167,6 +187,7 @@ export function createReadingSync(options: ReadingSyncOptions): ReadingSync {
         if (prefsPlan.kind === "adopt") writeLocalPrefs(storage, prefsPlan.prefs, prefsPlan.updatedAt);
         if (positionPlan.writeLocal.length > 0 || positionPlan.removeLocal.length > 0 || prefsPlan.kind === "adopt") options.onLocalChanged?.();
 
+        if (lostOwner()) return false;
         const pushed = await pushPositions(positionPlan.push, false);
         const prefsPushed = prefsPlan.kind === "push" ? (await api.pushReaderPrefs({prefs: prefsPlan.prefs, updatedAt: prefsPlan.updatedAt})).ok : true;
         return pushed && prefsPushed;

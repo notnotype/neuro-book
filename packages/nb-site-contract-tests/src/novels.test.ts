@@ -1826,6 +1826,8 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect((await dev.push(tooMany)).status).toBe(400);
         expect((await novelsJson(novelsPath.meReadingPositions(), {method: "PUT", jar: reader.jar, body: {items: [{...A(0, now), scrollTop: 10}]}})).status).toBe(400);
         expect((await dev.push([A(0, 0)])).status).toBe(400);
+        // 块序号有上界：`1e300` 过得了整数检查，但不该被存下再回给别的设备
+        expect((await dev.push([A(0, now, {blockIndex: 1e300})])).status).toBe(400);
         expect((await novelsJson(novelsPath.meReadingPositions(), {method: "PUT", jar: reader.jar, body: {items: [{workId: wa!.workId}]}})).status).toBe(400);
         expect((await dev.push([])).body).toEqual({results: []});
 
@@ -2229,6 +2231,9 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect(full.positions.map((p) => p.workId)).not.toContain(works[0]!.workId);
         expect(full.positions.map((p) => p.workId)).toContain(works[max]!.workId);
         expect(full.removals).toEqual([]);
+        // 比现存 300 条都旧的记录写进去马上被淘汰：报 stale 而不是 applied，库里也没有它
+        expect(await r1.pushOne(input(0, past(0) - 1_000))).toBe("stale");
+        expect((await r1.sync()).positions).toHaveLength(max);
         // 作品 1 删成标记（299 条有效加 1 个标记，共 300），再给一个服务端不认识的作品建标记：合计 301，最旧的标记（作品 1 的）让位
         expect((await r1.remove(works[1]!.workId)).status).toBe(204);
         expect((await r1.sync()).removals.map((r) => r.workId)).toEqual([works[1]!.workId]);

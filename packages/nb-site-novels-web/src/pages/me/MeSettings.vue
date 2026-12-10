@@ -16,7 +16,7 @@ import {DEFAULT_READER_PREFS, type ReaderPrefs} from "@notnotype/nb-reader";
 import {ReaderSettings} from "@notnotype/nb-reader/vue";
 import {PageHeader, SectionCard} from "@notnotype/nb-site-shell/shell";
 import {Button, EmptyState, Field, Input, Skeleton, Textarea} from "@notnotype/nb-ui/components";
-import {computed, onMounted, shallowRef, useId} from "vue";
+import {computed, onBeforeUnmount, onMounted, shallowRef, useId} from "vue";
 
 import {useAppContext} from "../../app-context";
 import {authorPath} from "../../author-path";
@@ -33,6 +33,11 @@ const formId = useId();
 // ---- 阅读偏好 ----
 
 const storedPrefs = shallowRef<ReaderPrefs>(ctx.readerPrefs.read());
+// 账号同步在页面打开之后才采用了别处的偏好时重读，否则下一次改动会把这里的旧值整份推回账号
+const stopWatchingPrefs = ctx.readerPrefs.subscribe?.(() => {
+    storedPrefs.value = ctx.readerPrefs.read();
+});
+onBeforeUnmount(() => stopWatchingPrefs?.());
 const shownPrefs = computed<ReaderPrefs>(() => ({
     ...storedPrefs.value,
     theme: ctx.theme.appearance.value === "system" ? "follow" : ctx.theme.appearance.value,

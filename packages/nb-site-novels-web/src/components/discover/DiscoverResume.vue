@@ -85,7 +85,8 @@ function selectOther(workId: string): void {
 /** 先删本机存档再收起，撤销时按移除前的内容写回：存档里的 `updatedAt` 原样回去，排位不变。 */
 function remove(row: ResumeRow): void {
     removeReadingPosition(ctx.storage, row.workId);
-    // 登录用户的记录也在账号里：不删账号那份，下次同步会把它拉回来。失败时记录会回来，不为这个弹错
+    // 登录用户的记录也在账号里，一并删。这里先收起再等服务端（与历史页“先服务端后本机”不同，条上的移除要马上有反馈）；
+    // 服务端删除失败时账号里那份还在，下次拉取会把它写回本机，不为这个弹错（已知限制，Spec 输出 21）
     if (ctx.user.value !== null) void ctx.api.removeReadingPosition(row.workId);
     rows.value = rows.value.filter((candidate) => candidate.workId !== row.workId);
     lastRemoved.value = row;

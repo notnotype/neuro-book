@@ -134,6 +134,12 @@ const storedPrefs = shallowRef<ReaderPrefs>(props.prefsStore.read());
 /** 界面与舞台看到的偏好：宿主给了 `theme` 时外观取宿主的，存档里的 `theme` 不参与。 */
 const prefs = computed<ReaderPrefs>(() => (props.theme === undefined ? storedPrefs.value : {...storedPrefs.value, theme: props.theme}));
 
+// 存档被宿主在外面改写（账号同步采用了别处的偏好）时重读，否则下一次改动会把挂载时的旧值整份写回去
+const stopWatchingPrefs = props.prefsStore.subscribe?.(() => {
+    storedPrefs.value = props.prefsStore.read();
+});
+onBeforeUnmount(() => stopWatchingPrefs?.());
+
 function updatePrefs(next: ReaderPrefs): void {
     const themeChanged = next.theme !== prefs.value.theme;
     // 外观归宿主时存档保持原样，免得留下一份会与宿主外观分叉的第二个来源。

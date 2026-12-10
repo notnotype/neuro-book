@@ -19,6 +19,15 @@ function fakeApi() {
     return {api, getReadingSync, pushReadingPositions};
 }
 
+/** 拉取时服务端带一份偏好，用来看“本机存档被同步改写”的通知。 */
+function fakeApiWithPrefs() {
+    const base = fakeApi();
+    (base.getReadingSync as unknown as {mockImplementation(fn: () => unknown): void}).mockImplementation(async () =>
+        ok({serverTime: 9, positions: [], removals: [], prefs: {prefs: {fontSize: 21}, updatedAt: 700}}),
+    );
+    return base;
+}
+
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("createAccountSync", () => {
@@ -51,7 +60,56 @@ describe("createAccountSync", () => {
         expect(localStorage.getItem(SYNC_OWNER_KEY)).toBe("8");
     });
 
-    it("退出：先把待推的推掉，退出成功后才清本机存档与属主；退出失败时本机不动", async () => {
+    it("同步采用了账号里的偏好后通知宿主，已挂载的阅读器据此重读", async () => {
+        const {api} = fakeApiWithPrefs();
+        const changed = vi.fn();
+        createAccountSync({api, storage: localStorage, onLocalChanged: changed}).onSession(7);
+        await settle();
+        expect(changed).toHaveBeenCalledTimes(1);
+    });
+
+    it("另一个标签页换了账号：这个标签页不再把读到的位置推进新账号，引擎停掉并通知宿主重新确认会话", async () => {
+        const {api, pushReadingPositions} = fakeApi();
+        const lost = vi.fn();
+        const sync = createAccountSync({api, storage: localStorage, onOwnerLost: lost});
+        sync.onSession(7);
+        await settle();
+        // 另一个标签页登录了账号 8，属主键被改写（localStorage 是标签页共享的）
+        localStorage.setItem(SYNC_OWNER_KEY, "8");
+        writeReadingPosition(localStorage, "w1", {chapterId: "c1", updatedAt: 50});
+        sync.notePositionWritten("w1");
+        sync.flushOnHide();
+        await settle();
+        expect(pushReadingPositions).not.toHaveBeenCalled();
+        expect(lost).toHaveBeenCalledTimes(1);
+        // 宿主重新确认会话得到账号 8 之后，引擎按新账号重建：属主已是 8，不清本机、正常拉取
+        sync.onSession(8);
+        await settle();
+        expect(localStorage.getItem(SYNC_OWNER_KEY)).toBe("8");
+    });
+
+    it("退出前的冲刷最多等 3 秒：推送卡住时退出不会一直转", async () => {
+        vi.useFakeTimers();
+        try {
+            const {api, pushReadingPositions} = fakeApi();
+            pushReadingPositions.mockImplementation(() => new Promise(() => {}));
+            const sync = createAccountSync({api, storage: localStorage});
+            sync.onSession(7);
+            await vi.advanceTimersByTimeAsync(0);
+            writeReadingPosition(localStorage, "w1", {chapterId: "c1", updatedAt: 50});
+            sync.notePositionWritten("w1");
+            let done = false;
+            void sync.beforeLogout().then(() => (done = true));
+            await vi.advanceTimersByTimeAsync(2_900);
+            expect(done).toBe(false);
+            await vi.advanceTimersByTimeAsync(200);
+            expect(done).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("退出：先把待推的推掉，退出成功后才清本机存档与属主", async () => {
         const {api, pushReadingPositions} = fakeApi();
         const sync = createAccountSync({api, storage: localStorage});
         sync.onSession(7);

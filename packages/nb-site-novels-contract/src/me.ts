@@ -110,7 +110,7 @@ export const SyncedReadingPosition = StrictObject({
     workId: NonEmptyId,
     chapterId: NonEmptyId,
     paragraphKey: Nullable(NonEmptyId),
-    blockIndex: Nullable(NonNegativeInt),
+    blockIndex: Nullable(Type.Integer({minimum: 0, maximum: NOVELS_LIMITS.syncedBlockIndexMax})),
     updatedAt: PositiveInt,
 });
 export type SyncedReadingPosition = Static<typeof SyncedReadingPosition>;

@@ -163,6 +163,14 @@ export function pushReadingPositions(
                 results.push({workId: item.workId, outcome: written.changes === 1 ? "applied" : "stale"});
             }
             enforceRowLimits(db, userId);
+            // 账号已满上限时，比所有现存记录都旧的那条刚写入就被淘汰：对客户端等于没写进去，报 stale，免得它每次会话都当成已同步再推一遍
+            for (const result of results) {
+                if (result.outcome !== "applied") continue;
+                const kept = db
+                    .query<{ok: number}, [number, string]>(`SELECT 1 AS ok FROM reading_positions WHERE user_id = ? AND work_id = ? AND deleted_at IS NULL`)
+                    .get(userId, result.workId);
+                if (kept === null) result.outcome = "stale";
+            }
             return results;
         })
         .immediate();
