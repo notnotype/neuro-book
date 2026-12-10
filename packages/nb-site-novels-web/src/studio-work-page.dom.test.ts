@@ -536,6 +536,8 @@ describe("字数上限（输出 26c）", () => {
         expect(disabled("[data-studio-save-draft]")).toBe(true);
         expect(disabled("[data-studio-publish]")).toBe(true);
         expect(mountEl!.querySelector("[data-studio-limit-badge]")?.textContent).toContain("100,000");
+        // 超出以危险色标出：断言 nb-ui 徽章的语气类，不写死色值。
+        expect(mountEl!.querySelector("[data-studio-limit-badge]")?.classList.contains("nb-badge--danger")).toBe(true);
 
         // 自动保存的防抖计时器到点之后，也没有请求发出。
         await autosaveRan;
@@ -558,6 +560,10 @@ describe("字数上限（输出 26c）", () => {
         writeBody("字".repeat(80_000));
         await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-limit-badge]")).not.toBeNull());
         expect(disabled("[data-studio-save-draft]")).toBe(false);
+        // 未超出时是提醒色，不是危险色。
+        const badge = mountEl!.querySelector("[data-studio-limit-badge]")!;
+        expect(badge.classList.contains("nb-badge--warning")).toBe(true);
+        expect(badge.classList.contains("nb-badge--danger")).toBe(false);
     });
 });
 
