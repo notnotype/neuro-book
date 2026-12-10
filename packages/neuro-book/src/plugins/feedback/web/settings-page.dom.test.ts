@@ -44,6 +44,7 @@ import {DAY, rawAnswer, storedSurvey} from "../testing/samples";
 import {feedbackWorld} from "../testing/world";
 import type {FeedbackWorld} from "../testing/world";
 import {feedbackWindowPlugin} from "./plugin";
+import {surveysPageEntry} from "./settings-page";
 import {feedbackCatalogs} from "./text";
 
 const NOW = new Date(2026, 11, 1, 12, 0, 0).getTime();
@@ -150,6 +151,14 @@ const reads = (tap: LinkTap): number => tap.requests.filter((request) => request
 const row = (surveyId: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-feedback-survey='${surveyId}']`);
 const button = (container: HTMLElement, label: string): HTMLButtonElement | undefined => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === label);
 const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-feedback-dialog]");
+
+describe("设置页的页名（surveys.md 输出 6）", () => {
+    it("设置窗口的导航里这一页叫“反馈”，不再叫“问卷”", () => {
+        const declaration = surveysPageEntry.contributions?.[0]?.declaration as {readonly title: Parameters<typeof text.t>[0]} | undefined;
+        expect(declaration).toBeDefined();
+        expect(text.t(declaration!.title)).toBe("反馈");
+    });
+});
 
 describe("“问卷”页的宿主", () => {
     it("别的窗口交了答卷：按 changed 推来的状态重画那一行，不另读", async () => {
