@@ -438,7 +438,7 @@ export class FeedbackSession {
     }
 
     async cancelPending(id: string): Promise<"cancelled" | "not-cancellable" | "failed"> {
-        const outcome = await this.#act(() => this.#options.api.cancel(id), "failed", "cancel");
+        const outcome = await this.#act(() => this.#options.api.cancel(id), "failed" as const, "cancel");
         // 已经有请求发出过（别处刚发出、或按钮停用之前点下）：取消不了，页上写出来，不静默。
         if (outcome === "not-cancellable") this.actionFailure.value = "cancel-unavailable";
         return outcome;
