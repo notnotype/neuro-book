@@ -33,6 +33,11 @@ describe("nb-ui design tokens", () => {
         expect(readTokensCss()).toContain("--radius-menu: var(--radius-panel)");
     });
 
+    it("registers the button radii and the inline radius with a 3px baseline", () => {
+        expect(nbRadiusTokens).toEqual(expect.arrayContaining(["--radius-button-sm", "--radius-button-md", "--radius-button-lg", "--radius-inline"]));
+        expect(readTokensCss()).toContain("--radius-inline: 3px");
+    });
+
     it("registers the compact dialog radius as a theme token that falls back to the dialog radius", () => {
         expect(nbThemeTokens).toContain("--radius-dialog-compact");
         expect(readTokensCss()).toContain("--radius-dialog-compact: var(--radius-dialog)");

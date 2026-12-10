@@ -49,6 +49,8 @@
     --radius-button-sm: 6px;
     --radius-button-md: 8px;
     --radius-button-lg: 10px;
+    /* 比控件更小的一档：行内文字链接的焦点环、命中词标亮、行内小标记。各主题不覆盖，缺省不跟 --radius-control 走。 */
+    --radius-inline: 3px;
     --radius-panel: 10px;
     --radius-menu: var(--radius-panel);
     --radius-pill: 999px;

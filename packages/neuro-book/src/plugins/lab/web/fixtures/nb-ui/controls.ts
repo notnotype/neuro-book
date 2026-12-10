@@ -98,10 +98,24 @@ const THINKING_SEVEN = [
 /** 评分按键的样本：1 到 5（w00053 t04 的问卷评分）。 */
 const RATING_KEYS = [1, 2, 3, 4, 5].map((value) => ({value, label: String(value)}));
 
+/** Button 按钮上的字：英文场景（id 以 `-english` 结尾）换一句英文，看 390 宽下单行不折、不溢出。其余场景按 id 取各自的字。 */
+const BUTTON_LABELS: Record<string, string> = {
+    "touch": "开始阅读",
+    "touch-english": "Continue reading from chapter 112",
+    "danger-ghost": "删除",
+    "danger-ghost-disabled": "下架",
+    "danger-ghost-english": "Take down",
+    "as": "返回书架",
+    "as-disabled": "返回书架",
+    "as-english": "Back to the library",
+};
+
 export const controlsFixtures: LabFixture[] = [
     defineSubjectFixture<typeof Button>({
         component: "Button",
-        slotPresets: {default: () => "保存草稿"},
+        slotPresets: {default: (scene) => BUTTON_LABELS[scene] ?? "保存草稿"},
+        // `as` 为 a 时才需要链接目标；按钮上的 href 是无意义的 attribute，不影响外观。点击不跳走，免得 Lab 页面被带离。
+        runtimeProps: async () => ({href: "/lab-link-target", onClick: (event: Event) => event.preventDefault()}),
         scenes: [
             {id: "primary", label: "主要", input: {props: {variant: "primary", size: "md"}, slots: {default: true}}},
             {id: "secondary", label: "次要", input: {props: {variant: "secondary", size: "md", iconClass: "i-lucide-download"}, slots: {default: true}}},
@@ -114,6 +128,14 @@ export const controlsFixtures: LabFixture[] = [
             {id: "block", label: "撑满宽度", input: {props: {variant: "secondary", size: "lg", block: true}, slots: {default: true}}},
             {id: "xs", label: "最小号（24px）", input: {props: {variant: "secondary", size: "xs"}, slots: {default: true}}},
             {id: "accent", label: "强调色文字按钮", input: {props: {variant: "accent", size: "xs", iconClass: "i-lucide-plus"}, slots: {default: true}}},
+            {id: "touch", label: "触控档（44px）", input: {props: {variant: "primary", size: "touch", iconClass: "i-lucide-book-open"}, slots: {default: true}}},
+            {id: "touch-english", label: "触控档、英文、撑满宽度（390 宽看单行）", input: {props: {variant: "secondary", size: "touch", block: true, iconClass: "i-lucide-book-open"}, slots: {default: true}}},
+            {id: "danger-ghost", label: "危险色文字按钮（透明底）", input: {props: {variant: "danger-ghost", size: "xs", iconClass: "i-lucide-trash-2"}, slots: {default: true}}},
+            {id: "danger-ghost-disabled", label: "危险色文字按钮禁用（悬停不铺底）", input: {props: {variant: "danger-ghost", size: "xs", disabled: true}, slots: {default: true}}},
+            {id: "danger-ghost-english", label: "危险色文字按钮、英文", input: {props: {variant: "danger-ghost", size: "sm", iconClass: "i-lucide-ban"}, slots: {default: true}}},
+            {id: "as", label: "渲染成链接（as=a）", input: {props: {as: "a", variant: "ghost", size: "sm", iconClass: "i-lucide-arrow-left"}, slots: {default: true}}},
+            {id: "as-disabled", label: "禁用的链接（aria-disabled，点不到）", input: {props: {as: "a", variant: "secondary", size: "sm", disabled: true, iconClass: "i-lucide-arrow-left"}, slots: {default: true}}},
+            {id: "as-english", label: "触控档的链接、英文、撑满宽度（390 宽）", input: {props: {as: "a", variant: "primary", size: "touch", block: true, iconClass: "i-lucide-arrow-left"}, slots: {default: true}}},
         ],
         subject: nbUiSubject("Button"),
     }),
@@ -136,7 +158,11 @@ export const controlsFixtures: LabFixture[] = [
             {id: "primary", label: "主色（窄处只剩图标的主操作）", input: {props: {title: "新建", iconClass: "i-lucide-plus", size: "sm", variant: "primary"}}},
             {id: "primary-disabled", label: "主色禁用", input: {props: {title: "新建", iconClass: "i-lucide-plus", size: "sm", variant: "primary", disabled: true}}},
             {id: "disabled", label: "禁用", input: {props: {title: "上移", iconClass: "i-lucide-arrow-up", size: "md", disabled: true}}},
+            {id: "touch", label: "触控档（44×44）", input: {props: {title: "Back to the library", iconClass: "i-lucide-arrow-left", size: "touch", variant: "default"}}},
+            {id: "as", label: "渲染成链接（as=a）", input: {props: {as: "a", title: "书架", iconClass: "i-lucide-library", size: "sm", variant: "default"}}},
+            {id: "as-disabled", label: "禁用的链接（aria-disabled，点不到）", input: {props: {as: "a", title: "书架", iconClass: "i-lucide-library", size: "touch", variant: "secondary", disabled: true}}},
         ],
+        runtimeProps: async () => ({href: "/lab-link-target", onClick: (event: Event) => event.preventDefault()}),
         subject: nbUiSubject("IconButton"),
     }),
     defineSubjectFixture<typeof DropdownMenu>({

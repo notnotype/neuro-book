@@ -1,9 +1,10 @@
 /**
- * Button 的缺省变体（Button.md 的“交互”）：不写 variant 是次按钮，主按钮要写明。外观在 Lab 里看，这里只比缺省与两种写明的
- * 是否同一套类，不断言具体类名。
+ * Button 的缺省变体与触控档（Button.md 的“交互”“布局”）：不写 variant 是次按钮，主按钮要写明。外观在 Lab 里看，这里只比缺省与两种写明的
+ * 是否同一套类，不断言具体色值。
  */
 
 import {mount} from "@vue/test-utils";
+import {defineComponent, h} from "vue";
 import {describe, expect, it} from "vitest";
 
 import Button from "./Button.vue";
@@ -14,5 +15,78 @@ describe("Button 的缺省变体", () => {
     it("不写 variant 时与写明 secondary 一样", () => {
         expect(surface()).toEqual(surface("secondary"));
         expect(surface()).not.toEqual(surface("primary"));
+    });
+});
+
+describe("Button 的触控档", () => {
+    it("touch 是定值 44px 高，不取主题的控件高度", () => {
+        const classes = mount(Button, {props: {size: "touch"}, slots: {default: "开始阅读"}}).get("button").classes();
+        expect(classes).toContain("h-[44px]");
+        expect(classes.some((name) => name.includes("--control-h"))).toBe(false);
+        expect(mount(Button, {props: {size: "lg"}}).get("button").classes()).not.toContain("h-[44px]");
+    });
+});
+
+describe("Button 的 danger-ghost 变体", () => {
+    it("透明底，与 ghost、danger 的外观都不同；禁用时悬停不铺底", () => {
+        const classes = (variant: "ghost" | "danger" | "danger-ghost") => mount(Button, {props: {variant}, slots: {default: "删除"}}).get("button").classes();
+        expect(classes("danger-ghost")).toContain("bg-transparent");
+        expect(classes("danger-ghost")).toContain("disabled:hover:bg-transparent");
+        expect(classes("danger-ghost")).not.toEqual(classes("ghost"));
+        expect(classes("danger-ghost")).not.toEqual(classes("danger"));
+    });
+});
+
+describe("Button 渲染成链接（as）", () => {
+    it("缺省是 button 且写 type；as 为 a 时是带 href 的 <a>，不写 type 与 disabled", () => {
+        const native = mount(Button, {slots: {default: "保存"}}).get("button");
+        expect(native.attributes("type")).toBe("button");
+
+        const link = mount(Button, {props: {as: "a"}, attrs: {href: "/works/1"}, slots: {default: "开始阅读"}});
+        expect(link.element.tagName).toBe("A");
+        expect(link.attributes("href")).toBe("/works/1");
+        expect(link.attributes("type")).toBeUndefined();
+        expect(link.attributes("disabled")).toBeUndefined();
+        expect(link.attributes("aria-disabled")).toBeUndefined();
+        expect(link.text()).toBe("开始阅读");
+    });
+
+    it("可用的链接响应点击", async () => {
+        let clicks = 0;
+        const link = mount(Button, {props: {as: "a"}, attrs: {href: "#a", onClick: () => { clicks += 1; }}});
+        await link.trigger("click");
+        expect(clicks).toBe(1);
+    });
+
+    it.each([["disabled"], ["loading"]] as const)("%s 的链接：aria-disabled、移出 Tab 顺序、点击不触发", async (flag) => {
+        let clicks = 0;
+        const link = mount(Button, {props: {as: "a", [flag]: true}, attrs: {href: "#a", onClick: () => { clicks += 1; }}});
+        expect(link.attributes("aria-disabled")).toBe("true");
+        expect(link.attributes("tabindex")).toBe("-1");
+        expect(link.attributes("disabled")).toBeUndefined();
+        const event = new MouseEvent("click", {bubbles: true, cancelable: true});
+        link.element.dispatchEvent(event);
+        expect(clicks).toBe(0);
+        expect(event.defaultPrevented).toBe(true);
+    });
+
+    it("as 是组件时属性与监听都落到它渲染的 <a> 上，禁用时它自己的导航监听也不执行", async () => {
+        // 模仿 RouterLink：根是 <a>，自己的导航监听挂在同一个元素上，`to` 是它的 prop。
+        let navigations = 0;
+        const LinkLike = defineComponent({
+            props: {to: {type: String, required: true}},
+            setup(props, {slots}) {
+                return () => h("a", {href: props.to, onClick: () => { navigations += 1; }}, slots.default?.());
+            },
+        });
+        const enabled = mount(Button, {props: {as: LinkLike}, attrs: {to: "/me"}, slots: {default: "我的"}});
+        expect(enabled.attributes("href")).toBe("/me");
+        await enabled.trigger("click");
+        expect(navigations).toBe(1);
+
+        const disabled = mount(Button, {props: {as: LinkLike, disabled: true}, attrs: {to: "/me"}, slots: {default: "我的"}});
+        expect(disabled.attributes("aria-disabled")).toBe("true");
+        await disabled.trigger("click");
+        expect(navigations).toBe(1);
     });
 });
