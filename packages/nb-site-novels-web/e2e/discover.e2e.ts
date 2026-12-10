@@ -146,6 +146,40 @@ test.describe("首页与搜索页的列表（输出 19）", () => {
         await expect(page.locator("[data-discover-heading]")).toHaveText("最近更新");
     });
 
+    test("条件增减不推动下面的列表；骨架条目与真实条目等高", async ({page}) => {
+        await page.setViewportSize({width: 1280, height: 800});
+        // 扣住第一次列表请求，量骨架；放行后量真实条目。
+        let release = (): void => {};
+        const held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        await page.route("**/api/novels/v1/works?*", async (route) => {
+            await held;
+            await route.fallback();
+        });
+        await page.goto("/");
+        await expect(page.locator("[data-discover-loading]")).toBeVisible();
+        const skeleton = await rectOf(page, "[data-discover-loading] > *");
+        release();
+        await arrived(page, "[data-library-grid]");
+        const card = await rectOf(page, "[data-work-card]");
+        expect(skeleton.height).toBeGreaterThan(0);
+        expect(skeleton.height).toBe(card.height);
+
+        const before = await rectOf(page, "[data-library-grid]");
+        await page.locator("[data-discover-filter-trigger]").click();
+        await page.getByRole("radio", {name: "连载中", exact: true}).click();
+        await expect(page.locator('[data-discover-chip="serial"]')).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("radio", {name: "连载中", exact: true})).toBeHidden();
+        await arrived(page, "[data-library-grid]");
+        expect((await rectOf(page, "[data-library-grid]")).top).toBe(before.top);
+        await page.locator('[data-discover-chip="serial"]').click();
+        await expect(page.locator('[data-discover-chip="serial"]')).toHaveCount(0);
+        await arrived(page, "[data-library-grid]");
+        expect((await rectOf(page, "[data-library-grid]")).top).toBe(before.top);
+    });
+
     test("书目里的标签：点一下按它筛，标题改成“#标签”，再点取消", async ({page, fake}) => {
         await page.goto("/");
         await arrived(page, "[data-library-grid]");
