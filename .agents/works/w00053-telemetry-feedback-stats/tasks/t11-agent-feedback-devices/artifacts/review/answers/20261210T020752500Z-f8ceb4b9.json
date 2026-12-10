@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t11-agent-feedback-devices",
+    "artifactId": "review",
+    "answerId": "20261210T020752500Z-f8ceb4b9",
+    "artifactVersion": 4,
+    "contentHash": "7e80c9fdcdc02feafb45f188267048967b0b7004276c6671758220857289b8d6",
+    "submittedAt": "2026-12-10T02:07:51.043Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r3-go": true
+    },
+    "comments": {},
+    "note": null
+}
