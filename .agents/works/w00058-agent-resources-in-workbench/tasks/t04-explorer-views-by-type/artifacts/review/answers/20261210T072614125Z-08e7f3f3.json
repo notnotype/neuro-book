@@ -1,0 +1,26 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00058-agent-resources-in-workbench",
+    "taskId": "t04-explorer-views-by-type",
+    "artifactId": "review",
+    "answerId": "20261210T072614125Z-08e7f3f3",
+    "artifactVersion": 1,
+    "contentHash": "e9c1677e970076268bec3faf89edb26e4012be19a2c1485fca884569328dc3f8",
+    "submittedAt": "2026-12-10T07:26:11.473Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "scope-toggle": "header",
+        "all-view": "a",
+        "session-tree": "flat",
+        "session-log": "hidden",
+        "collapsed-title": "clean",
+        "rest": false
+    },
+    "comments": {
+        "rest": "加载失败这里不好"
+    },
+    "note": null
+}
