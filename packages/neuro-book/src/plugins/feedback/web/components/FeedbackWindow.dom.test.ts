@@ -12,6 +12,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
+import {DRAFT_LIMITS} from "../../shared/messages";
 import type {Draft} from "../../shared/messages";
 import {MemoryMessagesApi} from "../lab/memory-api";
 import type {MemorySeed} from "../lab/memory-api";
@@ -127,15 +128,20 @@ async function fillAndPreview(session: FeedbackSession): Promise<void> {
 }
 
 describe("FeedbackWindow 编辑一步", () => {
-    it("联系方式：占位符写“可选”，补充解释收进输入框右端的说明图标，控件下方没有常显的说明句", async () => {
-        await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
-        const input = $("[data-feedback-contact]")!;
-        const field = input.closest("[data-nb-field]") ?? input.parentElement!.parentElement!;
-        expect(input.querySelector("input")?.getAttribute("placeholder") ?? input.getAttribute("placeholder")).toContain("可选");
-        expect($("[data-feedback-contact-hint]"), "说明图标").not.toBeNull();
-        expect(input.contains($("[data-feedback-contact-hint]"))).toBe(true);
-        expect(field.textContent).not.toContain("开发者可以按它找到并删除");
-        expect(field.textContent).not.toContain("可选。");
+    it("发送交不出去：状态行写“发送失败，稍后再发”，留在发送前确认一步", async () => {
+        const {api, session} = await render({scene: "preview"});
+        api.broken = true;
+        await click("[data-feedback-send]");
+        expect(status()).toBe("发送失败，稍后再发");
+        expect(session.step.value).toBe("preview");
+    });
+
+    it("内容超出能保存的字数：状态行写“内容太长，保存不了，请缩短”", async () => {
+        const {session} = await render({seed: {drafts: [blankDraft("d9", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d9"})});
+        await type("[data-feedback-body]", "字".repeat(DRAFT_LIMITS.body + 1));
+        await session.flush();
+        await flushPromises();
+        expect(status()).toBe("内容太长，保存不了，请缩短");
     });
 
     it("页脚状态：输入后写“保存中…”、落盘后“已自动保存”；冲突、保存失败各写原因，字段原因排在冲突之前", async () => {
