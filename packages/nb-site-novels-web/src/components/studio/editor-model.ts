@@ -11,6 +11,12 @@ export const WRITE_DEBOUNCE_MS = 150;
  */
 export const WORD_COUNT_DEBOUNCE_MS = 300;
 
+/**
+ * `flush()` 的结果：`flushed` 页面手里的文字已是编辑器此刻的内容；`composing` 正在输入法组字，没写（可以等 `settled()` 后再调一次）；
+ * `unwritable` 文档写不出 Markdown，没写（不会自己好，要作者改动或换稿）。
+ */
+export type StudioEditorFlushResult = "flushed" | "composing" | "unwritable";
+
 /** 站点服务端接受的方言（`docs/adr/0066`、净化器 `sanitizer.ts`）：批注、提示块、对齐、双语、注音、文字标记；另加核心语法。 */
 export const SITE_DIALECTS: ReadonlySet<string> = new Set(["comment", "callout", "align", "bilingual", "ruby", "text-marks"]);
 

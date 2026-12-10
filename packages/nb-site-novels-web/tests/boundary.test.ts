@@ -2,7 +2,7 @@
  * 小说站前端能导入什么（规则与理由在本包的 `AGENTS.md`），写法与账号站的 `nb-site-web/tests/boundary.test.ts` 相同。
  *
  * - `src/` 的源码与样式：`@notnotype/*` 只许 nb-ui、阅读器包、Markdown 的两个包（写作台的富文本编辑器用：语言与编解码器在 `nb-markdown`，
- *   写作字数口径在 `nb-markdown-core`）、共用外壳包与小说站合同包的 `./constants`；合同包的入口 `.` 带着全部 schema 与 TypeBox 的运行时。
+ *   写作字数口径在 `nb-markdown-core`；`nb-markdown` 只开 `./editor`、`./language`、`./chip`、`./locales` 与两个样式入口）、共用外壳包与小说站合同包的 `./constants`；合同包的入口 `.` 带着全部 schema 与 TypeBox 的运行时。
  *   第三方包不限；不许 `bun:`、`node:`。样式里 `@source` 的相对路径不出本包。
  * - `tests/`、`e2e/`、`build/` 与两个构建配置跑在 Bun 或 Node 里：另许 `bun:`、`node:`、测试支持包与合同包的整个入口（假接口按 schema
  *   核对回应）。
@@ -20,7 +20,9 @@ import {offendingSpecifiers, type ImportRule} from "@notnotype/neuro-book-test-s
 
 const PACKAGE_ROOT = join(import.meta.dir, "..");
 
-const BROWSER_WORKSPACE = /^@notnotype\/(?:nb-ui(?:\/|$)|nb-reader(?:\/|$)|nb-markdown(?:-core)?(?:\/|$)|nb-site-shell\/|nb-site-novels-contract\/constants$)/u;
+// nb-markdown 只开写作台编辑器用到的子路径：`.`、`./prompt`、`./display`、`./lab-sources` 等会把展示器与提示词编辑器整包拉进访客入口。
+// nb-markdown-core 只开 `.`（写作字数与方言表）。要用别的子路径时，先看它对入口体积的影响再加进来。
+const BROWSER_WORKSPACE = /^@notnotype\/(?:nb-ui(?:\/|$)|nb-reader(?:\/|$)|nb-markdown-core$|nb-markdown\/(?:editor|language|chip|locales|markdown\.css|tailwind\.css)$|nb-site-shell\/|nb-site-novels-contract\/constants$)/u;
 const BUN_WORKSPACE = /^@notnotype\/(?:nb-ui|nb-reader|nb-markdown(?:-core)?|nb-site-shell|nb-site-novels-contract|neuro-book-test-support)(?:\/|$)/u;
 const BROWSER_RULE: ImportRule = {packages: [BROWSER_WORKSPACE, /^(?!@notnotype\/|bun:|node:)/u], within: PACKAGE_ROOT};
 const BUN_RULE: ImportRule = {packages: [BUN_WORKSPACE, /^(?!@notnotype\/)/u], within: PACKAGE_ROOT};
@@ -91,10 +93,10 @@ describe("小说站前端的依赖边界", () => {
 
     it("反例：服务端与别的站点的包、合同包的整包入口、浏览器代码里的平台内置模块、样式里导入别的包都被拦下", () => {
         const main = join(PACKAGE_ROOT, "src", "main.ts");
-        for (const specifier of ["@notnotype/nb-site-novels", "@notnotype/nb-site-server", "@notnotype/nb-site-web", "@notnotype/nb-site-identity-contract/constants", "@notnotype/nb-site-novels-contract", "@notnotype/nb-markdown-extra", "@notnotype/neuro-book", "@notnotype/neuro-book-test-support/tmp", "node:fs", "bun:sqlite"]) {
+        for (const specifier of ["@notnotype/nb-site-novels", "@notnotype/nb-site-server", "@notnotype/nb-site-web", "@notnotype/nb-site-identity-contract/constants", "@notnotype/nb-site-novels-contract", "@notnotype/nb-markdown-extra", "@notnotype/nb-markdown", "@notnotype/nb-markdown/prompt", "@notnotype/nb-markdown/display", "@notnotype/nb-markdown/lab-sources", "@notnotype/nb-markdown/editor/extra", "@notnotype/nb-markdown-core/marked", "@notnotype/neuro-book", "@notnotype/neuro-book-test-support/tmp", "node:fs", "bun:sqlite"]) {
             expect({specifier, offending: offendingSpecifiers(main, importStatement(specifier), BROWSER_RULE)}).toEqual({specifier, offending: [specifier]});
         }
-        for (const specifier of ["@notnotype/nb-ui/theme", "@notnotype/nb-markdown/editor", "@notnotype/nb-markdown/markdown.css", "@notnotype/nb-markdown-core", "@tiptap/core", "@notnotype/nb-site-shell/transition", "@notnotype/nb-site-novels-contract/constants", "vue"]) {
+        for (const specifier of ["@notnotype/nb-ui/theme", "@notnotype/nb-markdown/editor", "@notnotype/nb-markdown/language", "@notnotype/nb-markdown/chip", "@notnotype/nb-markdown/locales", "@notnotype/nb-markdown/markdown.css", "@notnotype/nb-markdown/tailwind.css", "@notnotype/nb-markdown-core", "@tiptap/core", "@notnotype/nb-site-shell/transition", "@notnotype/nb-site-novels-contract/constants", "vue"]) {
             expect({specifier, offending: offendingSpecifiers(main, importStatement(specifier), BROWSER_RULE)}).toEqual({specifier, offending: []});
         }
         const css = join(PACKAGE_ROOT, "src", "app.css");

@@ -5,6 +5,7 @@
 import {mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {BUILTIN_DIALECT_TABLE, countWords} from "@notnotype/nb-markdown-core";
+import {markdownEditingActions} from "@notnotype/nb-markdown/editor";
 import {markdownRef} from "@notnotype/nb-markdown/locales";
 import {defaultTextPort} from "@notnotype/nb-ui/text-port";
 import {Slice} from "@tiptap/pm/model";
@@ -13,12 +14,15 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 
 import StudioEditor from "./StudioEditor.vue";
 import {WORD_COUNT_DEBOUNCE_MS} from "./editor-model";
-import type {StudioEditorStats} from "./editor-model";
+import type {StudioEditorFlushResult, StudioEditorStats} from "./editor-model";
 
 const mounted: VueWrapper[] = [];
 
+/** 写出靠真实的 150 ms 与 300 ms 计时器：机器负载高时缺省的 1000 ms 不够，只放宽等待上限，不改被测的节奏。 */
+const WAIT = {timeout: 10_000};
+
 afterEach(() => {
-    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    for (const wrapper of mounted.splice(0)) if (wrapper.exists()) wrapper.unmount();
 });
 
 /** 含 html 块、图片、脚注、数学、批注的章节：站点语言读不懂的写法都要原字节留着。 */
@@ -53,8 +57,10 @@ interface Opened {
     /** 与 `stats` 一一对应：每次收到的时刻（毫秒）。 */
     readonly times: number[];
     readonly notices: string[];
-    flush(): boolean;
+    flush(): StudioEditorFlushResult;
     reload(text: string): void;
+    settled(): Promise<void>;
+    isComposing(): boolean;
 }
 
 function open(modelValue: string): Opened {
@@ -76,8 +82,16 @@ function open(modelValue: string): Opened {
     });
     mounted.push(wrapper);
     const root = wrapper.get("[data-studio-editor-body]").element as HTMLElement & {editor: Editor};
-    const exposed = wrapper.vm as unknown as {flush(): boolean; reload(text: string): void};
-    return {wrapper, editor: root.editor, texts, stats, times, notices, flush: () => exposed.flush(), reload: (text) => exposed.reload(text)};
+    const exposed = wrapper.vm as unknown as {flush(): StudioEditorFlushResult; reload(text: string): void; settled(): Promise<void>; isComposing(): boolean};
+    return {wrapper, editor: root.editor, texts, stats, times, notices, flush: () => exposed.flush(), reload: (text) => exposed.reload(text), settled: () => exposed.settled(), isComposing: () => exposed.isComposing()};
+}
+
+/** 稿面获得、失去焦点（happy-dom 里 `commands.blur()` 不触发事件，直接发 Tiptap 听的 DOM 事件）。 */
+function focusEditor(editor: Editor): void {
+    editor.view.dom.dispatchEvent(new FocusEvent("focus"));
+}
+function blurEditor(editor: Editor): void {
+    editor.view.dom.dispatchEvent(new FocusEvent("blur"));
 }
 
 /** 文档里第一处这段文字的位置。 */
@@ -102,7 +116,7 @@ const lastStats = (opened: Opened): StudioEditorStats => opened.stats.at(-1)!;
 describe("读入与写出（输出 26a）", () => {
     it("读入后什么都没改：不交出新稿，立即写出也是原字节", () => {
         const opened = open(RICH);
-        expect(opened.flush()).toBe(true);
+        expect(opened.flush()).toBe("flushed");
         expect(opened.texts).toEqual([]);
         expect(lastStats(opened).unwritable).toBe(false);
     });
@@ -112,7 +126,7 @@ describe("读入与写出（输出 26a）", () => {
         typeBefore(opened.editor, "尾段", "新增");
         // 停手之前不交出。
         expect(opened.texts).toEqual([]);
-        await vi.waitFor(() => expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]));
+        await vi.waitFor(() => expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]), WAIT);
     });
 
     it("页面接着给回同一份文字时不重读；给了别的文字就整篇换成它，且不进撤销栈", async () => {
@@ -133,7 +147,77 @@ describe("读入与写出（输出 26a）", () => {
         expect(opened.editor.getText()).toContain("状态面板");
         expect(opened.editor.can().undo()).toBe(false);
         typeBefore(opened.editor, "尾段", "新增");
-        await vi.waitFor(() => expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]));
+        await vi.waitFor(() => expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]), WAIT);
+    });
+});
+
+describe("交出稿子之后的回声与离开前的补写（输出 26a、26d）", () => {
+    it("页面把编辑器交出的新稿原样回给 modelValue：不重读；回声到达前作者又打的字不丢", async () => {
+        const opened = open(RICH);
+        typeBefore(opened.editor, "尾段", "甲");
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts).toHaveLength(1);
+        // 页面异步回声：回声到达前作者又打了一个字。
+        typeBefore(opened.editor, "尾段", "乙");
+        const during = opened.editor.state.doc;
+        await opened.wrapper.setProps({modelValue: opened.texts[0]});
+        expect(opened.editor.state.doc).toBe(during);
+        expect(opened.editor.getText()).toContain("甲乙尾段");
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts).toEqual([RICH.replace("尾段。", "甲尾段。"), RICH.replace("尾段。", "甲乙尾段。")]);
+    });
+
+    it("写出被接受后新建的块带着回填的写法，再改别处时它写回同样的字节", () => {
+        const opened = open("前文\n\n- 甲\n- 乙\n");
+        const {editor} = opened;
+        editor.commands.setTextSelection(1);
+        editor.commands.toggleBold();
+        editor.commands.insertContent([{type: "bulletList", content: [{type: "listItem", content: [{type: "paragraph", content: [{type: "text", text: "新项", marks: [{type: "bold"}]}]}]}]}]);
+        const boldStyles = (): unknown[] => {
+            const found: unknown[] = [];
+            editor.state.doc.descendants((node) => {
+                for (const mark of node.marks) if (mark.type.name === "bold") found.push(mark.attrs.markdown);
+            });
+            return found;
+        };
+        expect(boldStyles()).toEqual([null]);
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts).toEqual(["- **新项**\n\n前文\n\n- 甲\n- 乙\n"]);
+        expect(boldStyles()).toEqual(["**"]);
+        typeBefore(editor, "乙", "丙");
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts.at(-1)).toBe("- **新项**\n\n前文\n\n- 甲\n- 丙乙\n");
+    });
+
+    it("卸载前补写：打字后立即卸载，不等停手计时器", () => {
+        const opened = open(RICH);
+        typeBefore(opened.editor, "尾段", "新增");
+        expect(opened.texts).toEqual([]);
+        opened.wrapper.unmount();
+        expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]);
+    });
+
+    it("失焦立即写出", () => {
+        const opened = open(RICH);
+        focusEditor(opened.editor);
+        typeBefore(opened.editor, "尾段", "新增");
+        expect(opened.texts).toEqual([]);
+        blurEditor(opened.editor);
+        expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]);
+    });
+
+    it("只读：可写时的待写改动在变成只读的当下交出；只读后不可编辑，写不出的改动仍报 unwritable；切回可写后照常", async () => {
+        const opened = open(RICH);
+        typeBefore(opened.editor, "尾段", "新增");
+        await opened.wrapper.setProps({readonly: true});
+        expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]);
+        expect(opened.editor.isEditable).toBe(false);
+        expect(opened.flush()).toBe("flushed");
+        await opened.wrapper.setProps({readonly: false});
+        expect(opened.editor.isEditable).toBe(true);
+        typeBefore(opened.editor, "尾段", "再");
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts).toHaveLength(2);
     });
 });
 
@@ -148,23 +232,23 @@ describe("写不出 Markdown（输出 26a）", () => {
     it("真实的 codec 写不出时：不交出任何稿子（更不交出上一版）、置 unwritable；作者改回能写出的文档后恢复", async () => {
         const opened = open(RICH);
         typeBefore(opened.editor, "尾段", "新增");
-        await vi.waitFor(() => expect(opened.texts).toHaveLength(1));
+        await vi.waitFor(() => expect(opened.texts).toHaveLength(1), WAIT);
 
         breakDocument(opened.editor);
-        await vi.waitFor(() => expect(lastStats(opened).unwritable).toBe(true));
+        await vi.waitFor(() => expect(lastStats(opened).unwritable).toBe(true), WAIT);
         expect(opened.texts).toHaveLength(1);
         expect(opened.wrapper.get("[data-studio-editor]").classes()).toContain("se--unwritable");
-        expect(opened.flush()).toBe(false);
+        expect(opened.flush()).toBe("unwritable");
 
         opened.editor.commands.undo();
-        await vi.waitFor(() => expect(lastStats(opened).unwritable).toBe(false));
-        expect(opened.flush()).toBe(true);
+        await vi.waitFor(() => expect(lastStats(opened).unwritable).toBe(false), WAIT);
+        expect(opened.flush()).toBe("flushed");
     });
 
     it("写不出之后页面换稿：恢复为可写", () => {
         const opened = open(RICH);
         breakDocument(opened.editor);
-        expect(opened.flush()).toBe(false);
+        expect(opened.flush()).toBe("unwritable");
         expect(lastStats(opened).unwritable).toBe(true);
         opened.reload("换稿\n");
         expect(lastStats(opened).unwritable).toBe(false);
@@ -178,11 +262,56 @@ describe("组字期间（输出 26d 顺延的部分）", () => {
         dom.dispatchEvent(new Event("compositionstart"));
         typeBefore(opened.editor, "尾段", "新增");
         // 不按固定时长等“没写出”：改走同一条写出路径上结果看得见的动作，立即写出也被顺延。
-        expect(opened.flush()).toBe(false);
+        expect(opened.flush()).toBe("composing");
+        expect(opened.isComposing()).toBe(true);
         expect(opened.texts).toEqual([]);
 
         dom.dispatchEvent(new Event("compositionend"));
-        await vi.waitFor(() => expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]));
+        await vi.waitFor(() => expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]), WAIT);
+    });
+
+    it("settled() 在组字结束后放行，文字没变（组字被取消）也有这个信号；之后 flush 不再是 composing", async () => {
+        const opened = open(RICH);
+        const dom = opened.editor.view.dom;
+        await expect(opened.settled()).resolves.toBeUndefined();
+        dom.dispatchEvent(new Event("compositionstart"));
+        let released = false;
+        const waiting = opened.settled().then(() => (released = true));
+        await Promise.resolve();
+        expect(released).toBe(false);
+        dom.dispatchEvent(new Event("compositionend"));
+        await waiting;
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts).toEqual([]);
+    });
+
+    it("没收到 compositionend 也不会卡死：下一次不在组字中的按键复位，失焦时直接写出", async () => {
+        const opened = open(RICH);
+        const dom = opened.editor.view.dom;
+        dom.dispatchEvent(new Event("compositionstart"));
+        typeBefore(opened.editor, "尾段", "新增");
+        expect(opened.flush()).toBe("composing");
+        dom.dispatchEvent(new KeyboardEvent("keydown", {key: "a", isComposing: true}));
+        expect(opened.isComposing()).toBe(true);
+        dom.dispatchEvent(new KeyboardEvent("keydown", {key: "a", isComposing: false}));
+        expect(opened.isComposing()).toBe(false);
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]);
+
+        dom.dispatchEvent(new Event("compositionstart"));
+        focusEditor(opened.editor);
+        typeBefore(opened.editor, "尾段", "再");
+        blurEditor(opened.editor);
+        expect(opened.texts).toHaveLength(2);
+        expect(opened.isComposing()).toBe(false);
+    });
+
+    it("卸载时组字中的稿子也交出", () => {
+        const opened = open(RICH);
+        opened.editor.view.dom.dispatchEvent(new Event("compositionstart"));
+        typeBefore(opened.editor, "尾段", "新增");
+        opened.wrapper.unmount();
+        expect(opened.texts).toEqual([RICH.replace("尾段。", "新增尾段。")]);
     });
 });
 
@@ -201,7 +330,7 @@ describe("字数与上限（输出 26c）", () => {
         const after = countWords("四五六七一二三\n", BUILTIN_DIALECT_TABLE);
         expect(lastStats(opened).wordCount).toBe(before);
         typeBefore(opened.editor, "一二三", "四五六七");
-        await vi.waitFor(() => expect(lastStats(opened).wordCount).toBe(after));
+        await vi.waitFor(() => expect(lastStats(opened).wordCount).toBe(after), WAIT);
         // 按事件的先后看：先有“码点已是新的、字数还是旧的”那一次，再有字数补上的那一次。
         const sequence = opened.stats.map((stats) => `${stats.codePointCount}/${stats.wordCount}`);
         expect(sequence.slice(-2)).toEqual([`${"四五六七一二三\n".length}/${before}`, `${"四五六七一二三\n".length}/${after}`]);
@@ -257,15 +386,35 @@ describe("粘贴与链接（输出 26a）", () => {
         expect(opened.notices).toHaveLength(3);
     });
 
-    it("拖进来的图片文件同样被拦下；拖文字不受影响", () => {
+    it("拖进来的图片文件被拦下并提示；别的文件也拦下默认动作（不然浏览器离开页面）但不提示；拖文字不受影响", () => {
         const opened = open("前文\n");
         const {view} = opened.editor;
         let prevented = 0;
-        const drop = (files: File[]): boolean => view.someProp("handleDrop", (handle) => handle(view, {dataTransfer: {files}, preventDefault: () => (prevented += 1)} as unknown as DragEvent, Slice.empty, false)) === true;
+        const drop = (files: File[]): boolean => view.someProp("handleDrop", (handle) => handle(view, {dataTransfer: {files, types: files.length > 0 ? ["Files"] : ["text/plain"]}, preventDefault: () => (prevented += 1)} as unknown as DragEvent, Slice.empty, false)) === true;
         expect(drop([PNG])).toBe(true);
         expect(prevented).toBe(1);
         expect(opened.notices).toHaveLength(1);
+        expect(drop([new File(["x"], "第一章.docx", {type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"})])).toBe(true);
+        expect(prevented).toBe(2);
+        expect(opened.notices).toHaveLength(1);
         expect(drop([])).toBe(false);
+        expect(prevented).toBe(2);
+    });
+
+    it("只读时 ProseMirror 不处理拖放：落在稿面上的文件仍被拦下默认动作", async () => {
+        const opened = open("前文\n");
+        await opened.wrapper.setProps({readonly: true});
+        const dropEvent = (files: File[]): Event => {
+            const event = new Event("drop", {bubbles: true, cancelable: true});
+            Object.defineProperty(event, "dataTransfer", {value: {files, types: files.length > 0 ? ["Files"] : []}});
+            return event;
+        };
+        const withFile = dropEvent([new File(["x"], "第一章.pdf", {type: "application/pdf"})]);
+        opened.editor.view.dom.dispatchEvent(withFile);
+        expect(withFile.defaultPrevented).toBe(true);
+        const plain = dropEvent([]);
+        opened.editor.view.dom.dispatchEvent(plain);
+        expect(plain.defaultPrevented).toBe(false);
     });
 
     it("图文混排的粘贴放行，HTML 里的 <img> 只留替代文字", () => {
@@ -303,10 +452,66 @@ describe("粘贴与链接（输出 26a）", () => {
         expect(opened.editor.commands.setLink({href: "https://example.com"})).toBe(true);
     });
 
+    describe("nb-markdown 自己的链接动作（工具条与链接卡用它，不经 Tiptap 的 setLink）", () => {
+        const linkHrefs = (editor: Editor): string[] => {
+            const found: string[] = [];
+            editor.state.doc.descendants((node) => {
+                for (const mark of node.marks) if (mark.type.name === "link") found.push(String(mark.attrs.href));
+            });
+            return found;
+        };
+        const link = (editor: Editor, href: string, label?: string): boolean => markdownEditingActions.link!.run(editor, {href, label});
+
+        it("选中文字设 ftp、paragraph、file 地址：事务被拒，文档不变；设 https 通过", () => {
+            const opened = open("一句话\n");
+            for (const href of ["ftp://example.com/a", "paragraph://41.20", "file:///etc/passwd"]) {
+                opened.editor.commands.selectAll();
+                const before = opened.editor.state.doc;
+                link(opened.editor, href);
+                expect({href, links: linkHrefs(opened.editor), same: opened.editor.state.doc === before}).toEqual({href, links: [], same: true});
+            }
+            opened.editor.commands.selectAll();
+            expect(link(opened.editor, "https://example.com/")).toBe(true);
+            expect(linkHrefs(opened.editor)).toEqual(["https://example.com/"]);
+        });
+
+        it("光标处插入链接文字的写法同样被拒；改已有链接的地址不能改成不允许的", () => {
+            const opened = open("一句话\n");
+            opened.editor.commands.setTextSelection(1);
+            const before = opened.editor.state.doc;
+            link(opened.editor, "ftp://example.com/a", "标签");
+            expect(opened.editor.state.doc).toBe(before);
+
+            opened.editor.commands.selectAll();
+            link(opened.editor, "https://example.com/");
+            opened.editor.commands.setTextSelection(2);
+            link(opened.editor, "ftp://example.com/a");
+            expect(linkHrefs(opened.editor)).toEqual(["https://example.com/"]);
+            link(opened.editor, "mailto:a@example.com");
+            expect(linkHrefs(opened.editor)).toEqual(["mailto:a@example.com"]);
+        });
+
+        it("读入的旧链接不受影响：删掉它再撤销，仍然是原来的链接", async () => {
+            const source = "旧[出处](paragraph://41.20)。\n";
+            const opened = open(source);
+            expect(linkHrefs(opened.editor)).toEqual(["paragraph://41.20"]);
+            opened.editor.commands.selectAll();
+            opened.editor.commands.deleteSelection();
+            expect(linkHrefs(opened.editor)).toEqual([]);
+            opened.editor.commands.undo();
+            expect(linkHrefs(opened.editor)).toEqual(["paragraph://41.20"]);
+            expect(opened.flush()).toBe("flushed");
+            // 撤销回到读入的文字，没有新稿要交出。
+            expect(opened.texts).toEqual([]);
+            opened.reload("换稿[出处](ftp://x/y)\n");
+            expect(linkHrefs(opened.editor)).toEqual(["ftp://x/y"]);
+        });
+    });
+
     it("读入的草稿里已有的不规范链接照样原字节写回", async () => {
         const source = "旧[出处](paragraph://41.20)与[坏](javascript:alert(1))。\n\n尾。\n";
         const opened = open(source);
         typeBefore(opened.editor, "尾", "新");
-        await vi.waitFor(() => expect(opened.texts).toEqual([source.replace("尾。", "新尾。")]));
+        await vi.waitFor(() => expect(opened.texts).toEqual([source.replace("尾。", "新尾。")]), WAIT);
     });
 });

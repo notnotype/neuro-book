@@ -19,9 +19,9 @@
 
 - 可编辑区是 `contenteditable`，无障碍名称取目录键 `studio.editor.ariaLabel`；空文档时第一段显示占位（`studio.editor.placeholder`）。
 - 站点只开批注、提示块、对齐、双语、注音、文字标记六种方言与核心语法，不带 frontmatter；`html` 嵌入、表情与图片没有入口。读到不认识的写法时以原样块显示、字节保留。
-- 粘贴：只有图片（截图、从文件管理器复制文件）的粘贴整个拦下，发出 `notice`；图文混排的粘贴放行，HTML 里的 `<img>` 只留替代文字并发出 `notice`；拖进来的图片文件同样拦下。链接只认 `http`、`https`、`mailto`，粘贴进来的 `javascript:`、引用地址落成纯文字，命令也设不上。
-- 输入法：组字期间不写出、不重新计算；`compositionend` 后补写出。`Escape`、`Enter`、`Tab` 与方向键不拦，留给输入法与编辑器。
-- 失焦时立即写出一次，不等停手。
+- 粘贴：只有图片（截图、从文件管理器复制文件）的粘贴整个拦下，发出 `notice`；图文混排的粘贴放行，HTML 里的 `<img>` 只留替代文字并发出 `notice`；拖进来的图片文件同样拦下并提示；拖进来的其他文件（`.docx`、`.pdf` 等）也拦下浏览器的默认动作（否则会离开页面，未交出的输入随之丢失），不提示。只读时 ProseMirror 不处理拖放，根上另有一个原生 `drop` 监听做同样的拦截。链接只认 `http`、`https`、`mailto`：粘贴进来的 `javascript:`、引用地址落成纯文字；Tiptap 的 `setLink` 与 nb-markdown 的 `link` 编辑动作（工具条与链接卡用它，直接给文字加链接标记）设不上别的协议，后者靠一个拒收事务的 ProseMirror 插件（作者的事务给文档新设了不在名单里的链接就整个拒掉，文档不变）。读入的旧链接、读入换稿与回填写法的宿主事务、撤销与重做不受影响，旧链接照样原字节写回。
+- 输入法：组字期间不写出、不重新计算；`compositionend` 后补写出。组字状态只看可编辑区上的 `compositionstart` 与 `compositionend`；没收到 `compositionend` 时，下一次 `isComposing` 为假的按键或输入事件、失焦都会结束它，不会一直卡在组字中。`Escape`、`Enter`、`Tab` 与方向键不拦，留给输入法与编辑器。
+- 失焦时立即写出一次，不等停手（不看组字状态）。
 - 焦点：组件不抢焦点；页面要时调 `focus()`。
 
 ## 数据
@@ -61,11 +61,18 @@ type StudioEditorExposed = {
     focus(): void;
     /** 载入远端草稿等：整篇换成 `text`，只替换不同的那一段，不进撤销栈，不触发 `update:modelValue`；同时清除 `unwritable`。 */
     reload(text: string): void;
-    /** 立即写出还没写出的改动。返回页面手里的文字是否已是编辑器此刻的内容：组字中或写不出时为 false。切章、发布、离开页面前先调。 */
-    flush(): boolean;
+    /** 立即写出还没写出的改动，三态结果见下。切章、发布、离开页面前先调。 */
+    flush(): StudioEditorFlushResult;
+    /** 此刻没有组字时立即 resolve；组字中则在这次组字结束（`compositionend`、兜底复位、失焦、卸载）后 resolve，文字没变也 resolve。 */
+    settled(): Promise<void>;
     /** 此刻是否在输入法组字：页面的自动保存防抖据此顺延。 */
     isComposing(): boolean;
 };
+
+type StudioEditorFlushResult =
+    | "flushed" // 页面手里的文字已是编辑器此刻的内容（有新稿时已经 emit；没有未交出的改动也是它）
+    | "composing" // 正在组字，什么都没写；组字结束后自己会写
+    | "unwritable"; // 文档写不出 Markdown，什么都没写；不会自己好
 ```
 
 无 slots；未声明的 attrs 透传到根元素。
@@ -73,7 +80,7 @@ type StudioEditorExposed = {
 ## 状态
 
 - 默认：可编辑，`stats` 为读入文字的数。
-- 只读：`editable=false`，不写出；切回可写后照常。
+- 只读：`editable=false`，不再排写出；变成只读的当下若还有未交出的改动，先交出一次（不看组字状态）。切回可写后照常。
 - 写不出：根加 `se--unwritable`，`stats.unwritable` 为真，不交出新稿；作者改到能写出（例如撤销）后自动恢复，换稿（`reload` 或 `modelValue`）同样清除。
 - 超限：只体现在 `stats.overLimit`；编辑器仍照常交出新稿，禁用保存与发布是页面的事。
 - 过渡：`unwritable` 的底色与方言块边界的 `outline-color` 过渡 `--motion-fast`、`--ease-layout`；减弱动效时降为即时。字数不做过渡。
@@ -88,11 +95,13 @@ type StudioEditorExposed = {
 
 ## 注意事项
 
-- `update:modelValue` 是停手后才发的，页面在这之前读到的 `modelValue` 可能落后一拍；要保存、切章、发布时先 `flush()`，返回 false 时不能把页面手里的文字当作新稿。
+- `update:modelValue` 是停手后才发的，页面在这之前读到的 `modelValue` 可能落后一拍；要保存、切章、发布时先 `flush()`，只有返回 `"flushed"` 才能把页面手里的文字当作新稿。两种失败要的处理相反：
+  - `"composing"`：短暂的，不是错误。`await settled()` 后再调一次 `flush()`（或延后保存），不要提示保存失败。
+  - `"unwritable"`：不会自己好。留在原章、禁用保存与发布并提示作者（`stats.unwritable` 同时为真）；作者改到能写出或换稿后才会恢复。
 - 页面把 `modelValue` 设成与编辑器上一次交出的不同的值就会重读整篇：不要用它回显别的转换结果。
 - 字数是延后算的，保存与发布的禁用依据 `overLimit` 与 `unwritable`，它们不延后。
 - 编辑器实例含原生对象，组件内用 `markRaw` 持有；不要把 `.editor` 放进响应式。
-- 组件被卸载时先 `flush()` 一次，页面此刻仍在，能收到。
+- 组件被卸载时先写出一次，页面此刻仍在，能收到；这一次不看组字状态（卸载后没有机会补写），写不出的改动只能放弃（`stats.unwritable` 已经报过）。用 `key` 切章时旧编辑器的这次补写会在页面状态已指向新章之后到达：切章前必须先 `flush()`、拿到 `"flushed"` 后再改状态。
 
 ## 隐藏通道理由
 

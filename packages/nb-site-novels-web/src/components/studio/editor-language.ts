@@ -8,7 +8,12 @@
 import {onlyColor} from "@notnotype/nb-markdown-core";
 import {builtinSyntaxes, coreSyntax, createMarkdownLanguage} from "@notnotype/nb-markdown/language";
 import type {MarkdownLanguage} from "@notnotype/nb-markdown/language";
+import {Extension} from "@tiptap/core";
 import type {AnyExtension} from "@tiptap/core";
+import type {Mark} from "@tiptap/pm/model";
+import {Plugin, PluginKey} from "@tiptap/pm/state";
+import type {Transaction} from "@tiptap/pm/state";
+import {AddMarkStep, ReplaceAroundStep, ReplaceStep} from "@tiptap/pm/transform";
 
 import {SITE_DIALECTS} from "./editor-model";
 
@@ -36,12 +41,46 @@ export function isSiteAllowedHref(raw: string): boolean {
     }
 }
 
+/** 宿主自己的事务（读入、回填写法）带这个标记：它们搬的是已有的文字，不算作者新设的链接，`siteLinkGuard` 放行。 */
+export const HOST_TRANSACTION_META = "nbSiteHostTransaction";
+
+/** 事务里有没有“新设上”不允许的链接标记：加标记的步骤，或带着这种标记的内容被插入（粘贴、插入链接文字）。 */
+function addsDisallowedLink(tr: Transaction): boolean {
+    const bad = (marks: readonly Mark[]): boolean => marks.some((mark) => mark.type.name === "link" && !isSiteAllowedHref(String(mark.attrs.href ?? "")));
+    return tr.steps.some((step) => {
+        if (step instanceof AddMarkStep) return bad([step.mark]);
+        if (!(step instanceof ReplaceStep || step instanceof ReplaceAroundStep)) return false;
+        let found = false;
+        step.slice.content.descendants((node) => {
+            if (bad(node.marks)) found = true;
+        });
+        return found;
+    });
+}
+
 /**
- * 把语言的扩展组里的链接扩展收紧到站点允许的协议。核心语法的链接扩展还放行引用小块用的 `paragraph://` 之类，站点没有引用小块。
- * 读入的文档不经这个检查（codec 直接建节点），所以已有的不规范链接照样原字节写回，只是不再显示成可点的链接。
+ * 站点链接守卫：作者的编辑事务不能给文档设上不在 `http`、`https`、`mailto` 里的链接。
+ *
+ * 只配 Tiptap 链接扩展的 `isAllowedUri` 拦不住 nb-markdown 自己的 `link` 编辑动作（`setLinkHref` 直接 `addMark`），所以在事务上再守一道。
+ * 放行三类事务：宿主自己的（`HOST_TRANSACTION_META`，读入换稿与回填写法）、撤销与重做（把作者删掉的旧链接还回去，不是新设）。
+ * 读入的文档不经事务（`codec.read` 直接建节点），读进来的旧链接照样原字节写回。
+ */
+const siteLinkGuard = Extension.create({
+    name: "siteLinkGuard",
+    addProseMirrorPlugins: () => [
+        new Plugin({
+            key: new PluginKey("siteLinkGuard"),
+            filterTransaction: (tr) => tr.getMeta(HOST_TRANSACTION_META) === true || tr.getMeta("history$") !== undefined || !addsDisallowedLink(tr),
+        }),
+    ],
+});
+
+/**
+ * 把语言的扩展组里的链接扩展收紧到站点允许的协议，并加上事务一层的守卫。核心语法的链接扩展还放行引用小块用的 `paragraph://` 之类，
+ * 站点没有引用小块。
  */
 export function restrictLinks(extensions: readonly AnyExtension[]): AnyExtension[] {
-    return extensions.map((extension) => (extension.name === "link" ? extension.configure({isAllowedUri: (url: string) => isSiteAllowedHref(url)}) : extension));
+    return [...extensions.map((extension) => (extension.name === "link" ? extension.configure({isAllowedUri: (url: string) => isSiteAllowedHref(url)}) : extension)), siteLinkGuard];
 }
 
 const DROP_TAGS = new Set(["script", "style", "meta", "link", "xml", "iframe", "object", "embed", "noscript", "head", "title"]);

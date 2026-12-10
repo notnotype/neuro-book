@@ -14,9 +14,9 @@ import type {EditorView} from "@tiptap/pm/view";
 import {markRaw, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {useNovelsText} from "../../text";
-import {isImageOnly, restrictLinks, sanitizePastedHtml, siteMarkdownLanguage} from "./editor-language";
+import {HOST_TRANSACTION_META, isImageOnly, restrictLinks, sanitizePastedHtml, siteMarkdownLanguage} from "./editor-language";
 import {countCodePoints, WORD_COUNT_DEBOUNCE_MS, WRITE_DEBOUNCE_MS} from "./editor-model";
-import type {StudioEditorStats} from "./editor-model";
+import type {StudioEditorFlushResult, StudioEditorStats} from "./editor-model";
 
 const props = withDefaults(
     defineProps<{
@@ -48,8 +48,16 @@ let map: SourceMap | null = null;
 let lastText = props.modelValue;
 /** 为真时的事务是宿主自己做的（读入、回填写法），不算作者的编辑。 */
 let quiet = false;
+/**
+ * 输入法组字中。只看自己挂在可编辑区上的 `compositionstart`/`compositionend`，不看 ProseMirror 的 `view.composing`：后者同样只靠
+ * `compositionend` 复位，取消组字却不发 `compositionend` 的浏览器会让两者一起卡住。兜底见 `endStuckComposition` 与失焦。
+ */
 let composing = false;
 let pendingWriteAfterCompose = false;
+/** 有作者的改动还没交出（含写不出的）：`flush` 没有可写的就直接算已是最新，只读时也一样。 */
+let dirty = false;
+/** `settled()` 等着组字结束的人。 */
+let settleWaiters: (() => void)[] = [];
 let writeTimer = 0;
 let wordsTimer = 0;
 /** `wordCount` 算的是哪一份文字：同一份不重算。 */
@@ -100,6 +108,7 @@ function quietly(change: (tr: Transaction) => void): void {
         const tr = editor.state.tr;
         change(tr);
         tr.setMeta("addToHistory", false);
+        tr.setMeta(HOST_TRANSACTION_META, true);
         if (tr.steps.length > 0) editor.view.dispatch(tr);
     } finally {
         quiet = false;
@@ -107,25 +116,28 @@ function quietly(change: (tr: Transaction) => void): void {
 }
 
 /**
- * 把编辑器的文档写成 Markdown 交给页面。返回页面手里的文字是否已是编辑器此刻的内容：组字中、写不出时为假。
+ * 把编辑器的文档写成 Markdown 交给页面，返回结果见 `StudioEditorFlushResult`。`force` 用于之后没有机会再补写的时刻（失焦、卸载、
+ * 切到只读）：这时组字状态已经没有意义，直接用当前文档写出。
  *
  * 不变量：`codec.write` 失败时不交出任何文字（更不交出上一版当作新稿）；失败后作者再改、写得出了就自然恢复。
  */
-function flush(): boolean {
+function flushNow(force: boolean): StudioEditorFlushResult {
     window.clearTimeout(writeTimer);
     writeTimer = 0;
-    if (editor === null || codec === null || map === null || props.readonly) return true;
-    if (composing || editor.view.composing) {
+    if (editor === null || codec === null || map === null) return "flushed";
+    if (composing && !force) {
         pendingWriteAfterCompose = true;
-        return false;
+        return "composing";
     }
+    if (!dirty) return "flushed";
     pendingWriteAfterCompose = false;
     const written = codec.write(editor.state.doc, map);
     if (!written.ok) {
         setUnwritable(true);
-        return false;
+        return "unwritable";
     }
     setUnwritable(false);
+    dirty = false;
     if (written.text !== lastText) {
         lastText = written.text;
         emit("update:modelValue", written.text);
@@ -133,17 +145,33 @@ function flush(): boolean {
     // 写出被接受：把重新写出的块实际用的写法回填到节点上，没改过的块下次仍写回原字节。
     quietly((tr) => written.accept(tr));
     refreshStats(written.text, false);
-    return true;
+    return "flushed";
 }
 
 function scheduleWrite(): void {
     if (props.readonly) return;
-    if (composing || editor?.view.composing === true) {
+    if (composing) {
         pendingWriteAfterCompose = true;
         return;
     }
     window.clearTimeout(writeTimer);
-    writeTimer = window.setTimeout(flush, WRITE_DEBOUNCE_MS);
+    writeTimer = window.setTimeout(() => flushNow(false), WRITE_DEBOUNCE_MS);
+}
+
+function releaseSettled(): void {
+    const waiters = settleWaiters;
+    settleWaiters = [];
+    for (const release of waiters) release();
+}
+
+/** 组字结束（`compositionend`、失焦、兜底）：补上组字期间顺延的写出，放行 `settled()` 的等待者。 */
+function endComposition(): void {
+    composing = false;
+    // 组字结束的事件先于编辑器处理最后一次输入：等一个微任务，补上组字期间顺延的写出。
+    queueMicrotask(() => {
+        if (pendingWriteAfterCompose) scheduleWrite();
+        releaseSettled();
+    });
 }
 
 /** 页面换了整篇（载入远端草稿等）：只换不同的那一段，不进撤销栈。 */
@@ -151,6 +179,7 @@ function reload(text: string): void {
     window.clearTimeout(writeTimer);
     writeTimer = 0;
     pendingWriteAfterCompose = false;
+    dirty = false;
     lastText = text;
     setUnwritable(false);
     if (editor === null || codec === null) return;
@@ -169,7 +198,11 @@ watch(
 
 watch(
     () => props.readonly,
-    (readonly) => editor?.setEditable(!readonly, false),
+    (readonly) => {
+        // 变成只读之后 `scheduleWrite` 不再排写出：还没交出的改动趁现在交出。
+        if (readonly && dirty) flushNow(true);
+        editor?.setEditable(!readonly, false);
+    },
 );
 
 function notify(key: "studio.editor.pasteImageIgnored" | "studio.editor.pasteImageRemoved"): void {
@@ -190,13 +223,22 @@ function handlePaste(_view: EditorView, event: ClipboardEvent): boolean {
     return false;
 }
 
-/** 拖进来的图片文件同样不收：不拦的话浏览器会把页面导航到那张图。 */
+/** 拖进来的文件：任何文件都拦下默认动作（不拦的话浏览器会离开页面去打开它，未交出的输入随之丢失）；图片再提示作者。 */
+function hasFiles(data: DataTransfer | null): data is DataTransfer {
+    return data !== null && (data.files.length > 0 || Array.from(data.types ?? []).includes("Files"));
+}
+
 function handleDrop(_view: EditorView, event: DragEvent): boolean {
     const data = event.dataTransfer;
-    if (data === null || !Array.from(data.files).some((file) => file.type.startsWith("image/"))) return false;
+    if (!hasFiles(data)) return false;
     event.preventDefault();
-    notify("studio.editor.pasteImageIgnored");
+    if (Array.from(data.files).some((file) => file.type.startsWith("image/"))) notify("studio.editor.pasteImageIgnored");
     return true;
+}
+
+/** ProseMirror 只在可编辑时处理拖放；只读（和落在稿面之外的空白）时同样要拦下文件的默认动作。 */
+function blockFileDrop(event: DragEvent): void {
+    if (hasFiles(event.dataTransfer)) event.preventDefault();
 }
 
 onMounted(() => {
@@ -230,27 +272,34 @@ onMounted(() => {
     map = read.map;
     created.view.updateState(EditorState.create({doc: read.doc, plugins: created.state.plugins}));
     created.on("transaction", ({transaction}) => {
-        if (!quiet && transaction.docChanged) scheduleWrite();
+        if (quiet || !transaction.docChanged) return;
+        dirty = true;
+        scheduleWrite();
     });
     created.on("blur", () => {
-        flush();
+        // 失焦时浏览器已结束组字（有的不补发 `compositionend`）：不再等它。
+        if (composing) endComposition();
+        flushNow(true);
     });
-    created.view.dom.addEventListener("compositionstart", () => {
+    const dom = created.view.dom;
+    dom.addEventListener("compositionstart", () => {
         composing = true;
     });
-    created.view.dom.addEventListener("compositionend", () => {
-        composing = false;
-        // 组字结束的事件先于编辑器处理最后一次输入：等一个微任务，补上组字期间顺延的写出。
-        queueMicrotask(() => {
-            if (pendingWriteAfterCompose) scheduleWrite();
-        });
-    });
+    dom.addEventListener("compositionend", endComposition);
+    // 兜底：没收到 `compositionend` 但已有不在组字中的按键或输入，说明组字早已结束。
+    const endStuckComposition = (event: Event): void => {
+        if (composing && !(event as KeyboardEvent | InputEvent).isComposing) endComposition();
+    };
+    dom.addEventListener("keydown", endStuckComposition);
+    dom.addEventListener("input", endStuckComposition);
+    mount.value.addEventListener("drop", blockFileDrop as EventListener);
     refreshStats(lastText, true);
 });
 
 onBeforeUnmount(() => {
-    // 离开前把还没写出的补交出去：页面此刻仍在，能收到。
-    flush();
+    // 离开前把还没写出的补交出去：页面此刻仍在，能收到。此后没有机会补写，组字中也直接写；写不出的只能放弃（`stats.unwritable` 已报过）。
+    flushNow(true);
+    releaseSettled();
     window.clearTimeout(writeTimer);
     window.clearTimeout(wordsTimer);
     editor?.destroy();
@@ -262,8 +311,9 @@ defineExpose({
         editor?.commands.focus();
     },
     reload,
-    flush,
-    isComposing: (): boolean => composing || editor?.view.composing === true,
+    flush: (): StudioEditorFlushResult => flushNow(false),
+    settled: (): Promise<void> => (composing ? new Promise<void>((resolve) => settleWaiters.push(resolve)) : Promise.resolve()),
+    isComposing: (): boolean => composing,
 });
 </script>
 
