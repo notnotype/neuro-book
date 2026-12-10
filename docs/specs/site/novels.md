@@ -65,7 +65,7 @@ owners:
 
 | 类别 | 接口 | 权限 |
 |---|---|---|
-| 公开/授权读 | `GET works`、`GET works/:workId`、`GET works/:workId/toc`、`GET works/:workId/cover`、`GET chapters/:chapterId` | 书库列表仅返回 `public`；单作品、目录、封面与章节按统一可见性判定 |
+| 公开/授权读 | `GET works`、`POST works/resume`、`GET works/:workId`、`GET works/:workId/toc`、`GET works/:workId/cover`、`GET chapters/:chapterId` | 书库列表仅返回 `public`；`POST works/resume` 是只读的批量水合，游客可用（输出 18）；单作品、目录、封面与章节按统一可见性判定 |
 | 创作作品管理 | `GET studio/works`、`POST works`、`PATCH works/:workId`、`DELETE works/:workId`、`POST works/:workId/unlisted-token/rotate`、`PUT works/:workId/cover`、`DELETE works/:workId/cover` | 作者 |
 | 分卷与调序 | `POST works/:workId/volumes`、`PATCH volumes/:volumeId`、`DELETE volumes/:volumeId`、`PUT works/:workId/volumes/order`、`PUT works/:workId/chapters/order`、`POST chapters/:chapterId/move` | 作者（带 `expectedTocVersion`） |
 | 章节、草稿与版本 | `POST works/:workId/chapters`、`GET chapters/:chapterId/draft`、`PUT chapters/:chapterId/draft`、`POST chapters/:chapterId/publish`、`POST chapters/:chapterId/unpublish`、`DELETE chapters/:chapterId`、`GET chapters/:chapterId/revisions`、`GET chapters/:chapterId/revisions/:revisionId`、`POST chapters/:chapterId/revisions/:revisionId/rollback` | 作者（保存/发布/回滚带 `expectedDraftVersion`） |
@@ -121,8 +121,10 @@ owners:
     - 已知限制：详情页目录没有“展开本卷较早的 N 章”；站点界面文字目前只有简体中文；阅读位置只记到块与段落，不含滚动偏移；听书入口灰显。
 
 15. **站点外壳与导航。** 除沉浸页（阅读页 `/novels/:workId/chapters/:chapterId` 与写作台 `/studio/works/:workId`）外，所有页面共用一个站点外壳：顶栏、会话提示条（登录状态变化、条款复核等）与页脚在换页时保持不动，只有中间的页面内容切换。沉浸页不带外壳，自己管顶部。顶栏从左到右是品牌、搜索框、写作入口与头像菜单；游客没有头像菜单，改为登录按钮；头像只显示昵称首字（不加载账号站头像图）。头像菜单列出创作中心、（管理员才有）管理、外观与退出。视口宽度不超过 720 像素时搜索框收成顶栏上的一个按钮，点开后占满顶栏；极窄宽度下品牌后缀与昵称先让位，不出现横向滚动。页面内容与顶栏左缘对齐。
-16. **搜索。** 搜索入口只有顶栏的一个搜索框。提交后跳 `/search?q=<词>`，结果页的词只从地址读取，后退、前进与直接打开同一个地址都回到同一批结果；提交空词回到不带词的结果；在结果页里改筛选条件不滚回页顶。
+16. **搜索。** 搜索入口只有顶栏的一个搜索框。提交后跳 `/search?q=<词>`，结果页的词只从地址读取，后退、前进与直接打开同一个地址都回到同一批结果；提交空词回到不带词的结果；在结果页里改筛选条件不滚回页顶。搜索只匹配作品卡上看得到的字段：标题、简介与作者显示名（大小写不敏感，包含即命中）；副标题与作者用户名不参与匹配，命中的词在卡上标亮（输出 19）。
 17. **切页、加载与会话提示。** 切页用淡出再淡入：旧页先淡出，新页等旧页淡出完再淡入，两页不同时可见；旧页淡出期间与新页入场期间都不可点（`inert`），切换后滚回页顶；点链接到加载慢的页面时，顶部有一条加载进度条，不另弹提示。系统开启减弱动效（`prefers-reduced-motion`）时过渡缩成很短的淡入淡出，新页仍等旧页退场。点退出只结束本站会话（输出 1），不离开小说站；在写作台与管理页上点退出，先回首页再退出，写作台有未保存内容、用户在确认里选了留下时，这次退出也不做。
+18. **继续阅读批量水合。** `POST /api/novels/v1/works/resume`，请求体 `{items: [{workId, chapterId}]}`，最多 20 项，超出或形状不对回 400 `bad_request`；游客可用，只读，不占写入限流，响应带 `Cache-Control: private, no-store`。浏览器只在本地存阅读位置，这个接口一次取回书名、作者显示名、封面与章名。结果保持请求顺序，同一 `workId` 重复时只取第一项；作品不是 `public`、已下架或已删，或章不属于该作品、未发布，该项直接不出现在结果里，不报错。每项返回 `workId`、`title`、`authorName`、`themeColor`、`hasCover`、`coverUrl`、`chapterId`、`chapterTitle`、`chapterIndex`（该章在作品已发布章的阅读顺序里的序号，从 1 起，顺序与输出 6 的目录排序相同）与 `publishedChapterCount`。
+19. **首页与搜索页的列表。**（planned）首页、搜索页与标签页共用一套作品列表：按最近更新平铺，书目是发丝线分隔的目录条目；排序、连载状态（连载中、已完结、暂停更新、已弃坑）与创作标注（人工原创、AI 辅助、AI 生成）收进“筛选”入口，桌面是浮层、窄屏是抽屉，入口上标出非默认项个数；搜索词、标签与非默认的筛选各以一枚可移除的条件显示在摘要行，摘要行定高，条件增减不推动下方列表。加载中的骨架条目与真实条目等高。本机有阅读记录时，列表上方显示“继续阅读”条（最近读的一部，其余在读的书在下拉里）；没有记录时整条不出现，下方内容不位移。
 
 ## 状态与转换
 
