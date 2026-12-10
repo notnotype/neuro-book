@@ -1,6 +1,7 @@
 /**
  * 作品路由（`site.novels` 输出 2、输出 3、输出 4、输出 5）：
  * - 公开作品列表 `GET /works`（支持 `sort=updated|newest|words`、`tag`、`serialStatus`、`aiDisclosure`、`q`、游标分页）
+ * - 继续阅读批量水合 `POST /works/resume`（游客可用）
  * - 我的作品列表 `GET /studio/works`、`GET /me`
  * - 作品 CRUD：`POST /works`、`GET /works/:workId`、`PATCH /works/:workId`、`DELETE /works/:workId`
  * - `unlisted` 令牌轮换：`POST /works/:workId/unlisted-token/rotate`
@@ -16,8 +17,10 @@ import {
     NOVELS_LIMITS,
     novelsPagePath,
     novelsPath,
+    ReadingResumeRequest,
     SERIAL_STATUSES,
     UpdateWorkRequest,
+    type ReadingResumeItem,
 } from "@notnotype/nb-site-novels-contract";
 
 import {deriveUnlistedToken} from "../auth/cookies";
@@ -29,6 +32,7 @@ import {NovelsFailure, readJsonBody, readLimitedBytes} from "../errors";
 import type {DualRateLimiter} from "../rate-limit";
 import {assertDiskSpaceAvailable} from "../storage";
 import {
+    authorSummaryFromRow,
     decodeCursor,
     encodeCursor,
     normalizeSubtitle,
@@ -37,6 +41,7 @@ import {
     normalizeThemeColor,
     normalizeWorkTitle,
     parseTagsJson,
+    queryPublishedReadingOrders,
     queryWorkById,
     serializeWorkDetail,
     serializeWorkSummary,
@@ -131,7 +136,8 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
                 if (!tags.includes(tag)) return false;
             }
             if (q !== "") {
-                const haystack = `${row.title}\n${row.subtitle}\n${row.synopsis}\n${row.author_display_name ?? ""}\n${row.author_username ?? ""}`.toLowerCase();
+                // 只搜卡面看得到的字段（标题、简介、作者显示名）：副标题和作者用户名卡面不显示，搜到了读者也看不出为什么命中
+                const haystack = `${row.title}\n${row.synopsis}\n${row.author_display_name ?? ""}`.toLowerCase();
                 if (!haystack.includes(q)) return false;
             }
             return true;
@@ -144,6 +150,66 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
             total: filtered.length,
             nextCursor,
         });
+    });
+
+    // 首页“继续阅读”条的批量水合：游客也有本地阅读记录，所以不要求登录；只读，不占写入限流。
+    // 路径比 `/works/:workId` 多一段，且只有 POST，不会被详情路由吞掉。
+    app.post(novelsPath.worksResume(), async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        const body = await readJsonBody(c, ReadingResumeRequest);
+
+        // 同一部作品只取第一项：客户端按最近阅读排序，靠前的是最新位置
+        const wanted = new Map<string, string>();
+        for (const item of body.items) {
+            if (!wanted.has(item.workId)) wanted.set(item.workId, item.chapterId);
+        }
+        if (wanted.size === 0) return c.json({items: []});
+
+        // 三次查询取完，不逐项查：作品、章、各作品已发布章的阅读顺序
+        const workIds = [...wanted.keys()];
+        const workRows = deps.db
+            .query<WorkDbRow, string[]>(
+                `SELECT w.*, p.username AS author_username, p.display_name AS author_display_name
+                   FROM works w
+                   LEFT JOIN author_profiles p ON p.user_id = w.author_id
+                  WHERE w.id IN (${workIds.map(() => "?").join(", ")}) AND w.visibility = 'public' AND w.deleted_at IS NULL`,
+            )
+            .all(...workIds);
+        const works = new Map(workRows.map((row) => [row.id, row]));
+
+        const chapterIds = [...new Set(wanted.values())];
+        const chapterRows = deps.db
+            .query<{id: string; work_id: string; title: string}, string[]>(
+                `SELECT id, work_id, title FROM chapters
+                  WHERE id IN (${chapterIds.map(() => "?").join(", ")}) AND deleted_at IS NULL AND status = 'published'`,
+            )
+            .all(...chapterIds);
+        const chapters = new Map(chapterRows.map((row) => [row.id, row]));
+
+        const visibleWorkIds = workIds.filter((workId) => {
+            const chapter = chapters.get(wanted.get(workId)!);
+            return works.has(workId) && chapter !== undefined && chapter.work_id === workId;
+        });
+        const orders = queryPublishedReadingOrders(deps.db, visibleWorkIds);
+
+        const items: ReadingResumeItem[] = visibleWorkIds.map((workId) => {
+            const work = works.get(workId)!;
+            const chapter = chapters.get(wanted.get(workId)!)!;
+            const summary = serializeWorkSummary(work);
+            return {
+                workId,
+                title: work.title,
+                authorName: authorSummaryFromRow(work.author_id, work.author_username, work.author_display_name).displayName,
+                themeColor: summary.themeColor,
+                hasCover: summary.hasCover,
+                coverUrl: summary.coverUrl,
+                chapterId: chapter.id,
+                chapterTitle: chapter.title,
+                chapterIndex: orders.get(workId)!.indexOf(chapter.id) + 1,
+                publishedChapterCount: work.published_chapter_count,
+            };
+        });
+        return c.json({items});
     });
 
     // 我的创作作品列表（对齐 site.novels GET /studio/works，包含 draft / unlisted / public / removed）

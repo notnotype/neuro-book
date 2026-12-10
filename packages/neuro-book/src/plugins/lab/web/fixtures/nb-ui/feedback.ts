@@ -128,6 +128,8 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "headerless", label: "没有标题栏，关闭按钮在右上角，留白可拖", input: {props: {title: "素材", closable: true, showHeader: false, showFooter: false}, model: {open: true, width: 480}, slots: {default: true}}},
             {id: "resizable", label: "可缩放", input: {props: {title: "素材预览", closable: true, showFooter: false, resizable: true, minWidth: 360, minHeight: 240}, model: {open: true, width: 640, height: 420}, slots: {default: true}}},
             {id: "flush", label: "编辑器型：正文贴满窗宽，属性带铺底；保存先禁用", input: {props: {title: "编辑场景", closable: true, flush: true, showCancel: true, confirmLabel: "保存", confirmDisabled: true}, model: {open: true, width: 640}, slots: {default: true}}},
+            {id: "object", label: "对象窗口的抬头：种类、名字、一句话，属性带里的色板带名字", input: {props: {title: "编辑剧情线", kind: "剧情线", closable: true, flush: true, showCancel: true, confirmLabel: "保存", dirty: false}, model: {open: true, width: 580}, slots: {default: true}}},
+            {id: "object-narrow", label: "对象窗口，窄：留白退回一档，按钮平分整行", input: {props: {title: "编辑剧情线", kind: "剧情线", closable: true, flush: true, showCancel: true, confirmLabel: "保存", dirty: false}, model: {open: true, width: 400}, slots: {default: true}}},
         ],
         load: async () => (await import("./FloatingWindowFixture.vue")).default,
     }),

@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 改动
+
+- 独立 `Splitter` 面板的收起策略（`SplitterCollapseState`）里，`collapseThreshold`、`expandThreshold` 可以不写，缺省都是 24px；`restoreSize` 也可以不写，缺省取面板的 `defaultSizePx`，也没有时按能展开的最小尺寸。只用按钮开关的面板只写 `collapsedSize` 与 `collapsed` 就够。以前不写阈值时类型检查报错，绕过类型时拖动收不起来。
+
 ## [0.4.0] - 2026-11-26
 
 ### 不兼容的改动

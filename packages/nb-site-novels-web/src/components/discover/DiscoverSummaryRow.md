@@ -1,0 +1,42 @@
+---
+标签: [state:inject]
+---
+
+# DiscoverSummaryRow
+
+列表上方定高的一行：左边是结果数（加载中写“正在加载…”），右边依次是已选条件的芯片与“清除筛选”。条件增减、换行都不推动下面的列表。
+
+## 布局
+
+- 高 36px，里面的芯片行只横向滚、不换行，所以怎么变都不改这一行的高度；“清除筛选”贴右端。
+- 芯片：搜索词、标签、连载状态、创作标注、非默认排序，各一枚，`xs` 的 `Button` 加关闭图标。可移除的芯片 nb-ui 还没有（w00063 t20），换成它时只改这里。
+- 没有任何条件时芯片行与“清除筛选”都不出现，只剩结果数。
+
+## 交互
+
+- 点一枚芯片发出 `remove`（带它的 id），读屏名称写明移除的是哪一项；点“清除筛选”发出 `clear`。
+- 结果数在 `role="status"` 里，变化会播报。
+
+## 数据
+
+```ts
+type DiscoverSummaryRowProps = {
+    /** 结果数或“正在加载…”。 */
+    summary: string;
+    /** 已选条件，顺序即显示顺序；搜索词不在其中，它写在页面标题里。 */
+    chips: readonly DiscoverChip[];
+    /** 有任何条件（含只有搜索词）时才显示“清除筛选”。 */
+    clearable: boolean;
+};
+
+type DiscoverSummaryRowEmits = {
+    (event: "remove", id: DiscoverChipId): void;
+    (event: "clear"): void;
+};
+```
+
+无 slots、无 expose、不透传 attrs。钩子：结果数 `data-library-total`，每枚芯片 `data-discover-chip="id"`，“清除筛选”`data-discover-clear`。
+
+## 隐藏通道理由
+
+`state:inject`：经 `useNovelsText()` 取界面文案。

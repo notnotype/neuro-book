@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：作者公开主页</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 720px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 12px 0; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+.shot { display: grid; gap: 12px; margin: 8px 0 16px; }
+.shot.two { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+.lab { font-size: 13px; margin: 4px 0 0; }
+.lab a { color: var(--accent); }
+@media (max-width: 720px) { .shot.two { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：作者公开主页</h1>
+
+<section data-nbdev-question="author-page" data-nbdev-type="single" data-nbdev-recommend="approve">
+  <h2>作者公开主页的版式定稿吗？</h2>
+  <p class="rec"><strong>推荐定稿：笔名是页上唯一用力的地方，其余安静；作品列表直接用首页的目录条目，没有另画一套；本人看自己的主页只多一个“编辑主页”，位置不动。</strong></p>
+  <div class="shot two">
+    <div><img src="r1/desktop.webp" alt="桌面：笔名、简介与三行著录，下面是两列作品目录"><p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-default&vp=1440x900&cw=light">在 Lab 里打开：正常（访客）</a> · <a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-owner&vp=1440x900&cw=light">作者本人</a> · <a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-long-profile&vp=1440x900&cw=light">长笔名与长简介</a> · <a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-single-work&vp=1440x900&cw=light">只有一部作品</a> · <a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-not-found-empty&vp=1440x900&cw=light">404（不存在或没有公开作品）</a> · <a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-loading&vp=1440x900&cw=light">加载中</a> · <a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-error&vp=1440x900&cw=light">加载失败</a></p></div>
+    <div><img src="r1/mobile.webp" alt="手机：笔名、简介、三列著录，下面是单列作品目录"><p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-default-mobile&vp=390x844&cw=light">手机：正常</a> · <a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-owner-mobile&vp=390x844&cw=light">手机：本人</a> · <a href="http://127.0.0.1:4317/lab?c=NovelsAuthorPage&s=r1-no-bio-mobile&vp=390x844&cw=light">手机：无简介</a></p></div>
+  </div>
+  <div class="shot two">
+    <div><img src="r1/owner.webp" alt="桌面：作者本人查看，页头右上多一个编辑主页按钮，其余位置不变"></div>
+    <div><img src="r1/mobile-no-bio.webp" alt="手机：没有简介时页头收起"></div>
+  </div>
+  <table>
+    <thead><tr><th>量到的</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>骨架与真实页头、书目卡高度</td><td>桌面 126 与 126、191 与 191；手机 144 与 144、165 与 165</td></tr>
+      <tr><td>“编辑主页”出现与消失前后首张书目的位置</td><td>桌面、手机都差 0 像素（槽位定高，访客态只是看不见）</td></tr>
+      <tr><td>桌面有简介与无简介的页头高度</td><td>都是 126 像素；手机无简介时收起，页头矮 56 像素（这是作者资料不同，不是同一页的状态切换）</td></tr>
+      <tr><td>手机横向滚动</td><td>没有（宽 390 对 390）</td></tr>
+      <tr><td>字面色、裸按钮、字面圆角</td><td>主会话 grep 没有</td></tr>
+    </tbody>
+  </table>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="approve" data-nbdev-label="定稿">
+      <h3>定稿，按这个实现</h3>
+      <p>下面“直接修”的几项一并改。</p>
+    </div>
+    <div class="cand" data-nbdev-option="revise" data-nbdev-label="还要改">
+      <h3>还要改</h3>
+      <p>在这道题的评论里写哪里。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>直接修（不用答）</h2>
+  <table>
+    <thead><tr><th>处理</th><th>原因</th></tr></thead>
+    <tbody>
+      <tr><td>目录栏标题“公开作品”改成“作品”</td><td>与页头著录首项“公开作品”重复</td></tr>
+      <tr><td>书目卡加“隐藏作者名”的参数，实现时补进 `DiscoverCard`</td><td>本页作者名已在页头，卡里再写是重复</td></tr>
+      <tr><td>“编辑主页”“返回首页”现在是按钮加回调跳转，实现时改成真链接</td><td>nb-ui 的 Button 还不能渲染成链接，已在 w00063 t20 的缺口里</td></tr>
+      <tr><td>书卡、详情页、继续阅读条里的作者名都链到本页</td><td>页面的入口</td></tr>
+      <tr><td>设置页去掉“公开主页”开关与主页路径段，只留笔名与简介</td><td>没有开关：作者有公开作品，主页就存在</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>地址 <code>/authors/&lt;账号用户名&gt;</code>；作者有独立笔名（24 字内，没设取账号显示名）与简介（160 字内）。</li>
+    <li>没有“公开主页”开关；没有公开作品或用户名不存在，回同一个 404。</li>
+    <li>不做关注、粉丝、排行榜；页头没有头像。</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

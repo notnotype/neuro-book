@@ -182,6 +182,72 @@ export function serializeWorkDetail(
     return detail;
 }
 
+/**
+ * 阅读顺序的比较规则：先按分卷顺序（无卷区排最前，已删分卷的章排最后），再按章内排序号，最后按 id 定序。
+ * 目录接口、阅读页上一章下一章与继续阅读的章序号都用它，三处必须是同一个顺序，所以只在这里写一份。
+ */
+export function compareReadingOrder(
+    a: {readonly volume_id: string | null; readonly sort_order: number; readonly id: string},
+    b: {readonly volume_id: string | null; readonly sort_order: number; readonly id: string},
+    volumeRank: ReadonlyMap<string, number>,
+): number {
+    const va = a.volume_id === null ? 0 : (volumeRank.get(a.volume_id) ?? Number.MAX_SAFE_INTEGER);
+    const vb = b.volume_id === null ? 0 : (volumeRank.get(b.volume_id) ?? Number.MAX_SAFE_INTEGER);
+    if (va !== vb) return va - vb;
+    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** 把已按 `sort_order, id` 排好的分卷列表转成“分卷 id 到名次（从 1 起）”的表，供 {@link compareReadingOrder} 用。 */
+export function volumeRankMap(orderedVolumes: readonly {readonly id: string}[]): Map<string, number> {
+    const rank = new Map<string, number>();
+    for (let i = 0; i < orderedVolumes.length; i += 1) rank.set(orderedVolumes[i]!.id, i + 1);
+    return rank;
+}
+
+/**
+ * 一次取回多部作品的“已发布章按阅读顺序排列的 id 列表”：分卷一次查询、已发布章一次查询，不随作品数增加查询次数。
+ * 章序号是这份列表里的位置，所以要把整部作品的已发布章都取出来；每次最多 {@link NOVELS_LIMITS.resumeItemsMax} 部，
+ * 只取四个窄列，量级可以接受。
+ */
+export function queryPublishedReadingOrders(db: Database, workIds: readonly string[]): Map<string, string[]> {
+    const result = new Map<string, string[]>();
+    if (workIds.length === 0) return result;
+    const marks = workIds.map(() => "?").join(", ");
+    const volumes = db
+        .query<{id: string; work_id: string}, string[]>(
+            `SELECT id, work_id FROM volumes WHERE work_id IN (${marks}) AND deleted_at IS NULL ORDER BY sort_order ASC, id ASC`,
+        )
+        .all(...workIds);
+    const volumesByWork = new Map<string, {id: string}[]>();
+    for (const v of volumes) {
+        const list = volumesByWork.get(v.work_id);
+        if (list === undefined) volumesByWork.set(v.work_id, [v]);
+        else list.push(v);
+    }
+    const chapters = db
+        .query<{id: string; work_id: string; volume_id: string | null; sort_order: number}, string[]>(
+            `SELECT id, work_id, volume_id, sort_order FROM chapters
+              WHERE work_id IN (${marks}) AND deleted_at IS NULL AND status = 'published'`,
+        )
+        .all(...workIds);
+    const chaptersByWork = new Map<string, typeof chapters>();
+    for (const ch of chapters) {
+        const list = chaptersByWork.get(ch.work_id);
+        if (list === undefined) chaptersByWork.set(ch.work_id, [ch]);
+        else list.push(ch);
+    }
+    for (const workId of workIds) {
+        const rank = volumeRankMap(volumesByWork.get(workId) ?? []);
+        const sorted = [...(chaptersByWork.get(workId) ?? [])].sort((a, b) => compareReadingOrder(a, b, rank));
+        result.set(
+            workId,
+            sorted.map((ch) => ch.id),
+        );
+    }
+    return result;
+}
+
 /** 事务内重算某作品的公开字数、已发布章数与最近发布时间。 */
 export function recomputeWorkStats(db: Database, workId: string, nowMs: number): void {
     const stats = db

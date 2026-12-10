@@ -223,7 +223,7 @@ export function solveSashCollapse(input: {
         issues.push(noRoomToRestore(panel.id, capacity, targetBounds.low));
         return {sizesPx: [...sizes], collapsed: {}, issues};
     }
-    // 独立 `Splitter` 的配置类型要求给 `restoreSize`；网格的面板不带它，也不走这里。没给时按能展开的最小尺寸。
+    // 独立 `Splitter` 的配置没写 `restoreSize` 时已补成面板的 `defaultSizePx`；两样都没有才按能展开的最小尺寸。网格的面板不走这里。
     const restored = clampAxis(panel.collapse.restoreSize ?? targetBounds.low, targetBounds.low, Math.min(targetBounds.high, capacity));
     const next = relocate({sizes, total, sashIndex: input.sashIndex, index: input.index, target: restored, boundsOf});
     return {sizesPx: next, collapsed: {[panel.id]: false}, issues};

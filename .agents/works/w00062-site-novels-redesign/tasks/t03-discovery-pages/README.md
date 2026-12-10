@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-discovery-pages
-status: active
+status: done
 updated: 2026-12-10
 ---
 
@@ -36,8 +36,16 @@ updated: 2026-12-10
 
 ## 当前状态
 
+2026-12-10 完成并合入本地 master：首页、搜索页列表与继续阅读条（Spec 输出 16、18、19，验收 9）；后端批量接口与搜索收窄随同合入。第 2 轮评审板 7 题全部落定，见上。遗留：手机上移除非最后一条继续阅读记录时无撤销（草稿窄屏即无，待设计）；空结果页“修改搜索词”靠 DOM 查询聚焦顶栏搜索框（顶栏没有正式的聚焦接口）；继续阅读下拉的两行项与每项单独移除等 w00063 t20 的库缺口做完后再改；书架的历史阅读记录在 t04（本地 `listReadingPositions`、`removeReadingPosition` 已就绪）；work-detail 的两条 dom 测试在负载 20 以上时因懒加载阅读页超时（master 上同样如此，与本 Task 无关）。
+
+以下是开工时的记录：
+
 2026-12-09 开工：现状截图在本地 `.local/agent/works/w00062-site-novels-redesign/tasks/t03-discovery-pages/shots/now/`；第 1 轮评审板同时问了 t02 收尾的字体、对开收尾、库缺口与页面顺序。
 
 ## 下一步
+
+无；分类入口按决定 6 暂不做，等标签积累后另议。
+
+以下是开工时的记录：
 
 按第 2 轮的决定派 Sonnet 实现首页与搜索页（替换 `LibraryPage.vue`）；t06 设计搜索分页与批量继续阅读接口；t20 补三项库缺口（更小圆角档、可移除筛选芯片、DropdownMenu 两行项）。并行事项：对开末页收尾屏（t02 遗留）、t20 库缺口、t07 阅读字体。

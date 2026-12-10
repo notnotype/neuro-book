@@ -134,7 +134,8 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await site.router.isReady();
         await flushUi();
 
-        expect(mountEl!.textContent).toContain("青灯录");
+        // 列表在加载阶段淡出之后才出来，等到它出来。
+        await vi.waitFor(() => expect(mountEl!.textContent).toContain("青灯录"));
         expect(site.ctx.sessionState.value).toBe("consent_required");
         expect(mountEl!.querySelector("[data-novels-session-rail]")?.textContent).toContain("前往账号中心确认条款");
     });

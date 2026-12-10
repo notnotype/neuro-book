@@ -44,7 +44,7 @@ export function sashPanelsOfConfig(
     return panels.map((panel, index) => {
         const minimum = Math.max(0, panel.minSizePx ?? 0);
         const maximum = Math.max(minimum, panel.maxSizePx ?? Number.MAX_SAFE_INTEGER);
-        const collapse: SplitterCollapseState | undefined = panel.collapse;
+        const collapse = panel.collapse === undefined ? undefined : splitterCollapsePolicy(panel.collapse, panel.defaultSizePx);
         return {
             id: panel.id ?? `panel-${index}`,
             size: Math.max(0, sizesPx?.[index] ?? panel.defaultSizePx ?? 0),
@@ -56,8 +56,30 @@ export function sashPanelsOfConfig(
     });
 }
 
+/** 独立 `Splitter` 收起与恢复阈值的缺省（CSS px），文档写在 `Splitter.md`。 */
+const SPLITTER_COLLAPSE_THRESHOLD_PX = 24;
+
+/**
+ * 宿主写的收起配置 → 会话用的收起策略：补上没写的阈值与恢复尺寸。拖动判定直接拿阈值做比较，
+ * 缺了会让比较恒为假、拖动收不起来，所以缺省只在这一处补，会话层不再兜底。
+ */
+function splitterCollapsePolicy(collapse: SplitterCollapseState, defaultSizePx: number | undefined): NonNullable<SashPanel["collapse"]> {
+    const restoreSize = collapse.restoreSize ?? defaultSizePx;
+    return {
+        ...collapse,
+        collapseThreshold: collapse.collapseThreshold ?? SPLITTER_COLLAPSE_THRESHOLD_PX,
+        expandThreshold: collapse.expandThreshold ?? SPLITTER_COLLAPSE_THRESHOLD_PX,
+        ...(restoreSize === undefined ? {} : {restoreSize}),
+    };
+}
+
+/** 求主轴区间只读这几样：网格分支的面板与独立 `Splitter` 的面板都满足它，两边收起策略的其余字段不同。 */
+type PanelBoundsInput = Pick<SplitterPanelConfig, "minSizePx" | "maxSizePx"> & {
+    collapse?: Pick<SashCollapseState, "collapsed" | "collapsedSize">;
+};
+
 /** 面板的主轴区间：收起时锁在收起尺寸，否则取声明的上下界；面板不存在时不设限。 */
-export function panelBounds(panel: GridBranchPanelConfig | undefined): {low: number; high: number} {
+export function panelBounds(panel: PanelBoundsInput | undefined): {low: number; high: number} {
     if (panel === undefined) {
         return {low: 0, high: Number.MAX_SAFE_INTEGER};
     }
@@ -70,7 +92,7 @@ export function panelBounds(panel: GridBranchPanelConfig | undefined): {low: num
 }
 
 /** 可访问性上限：面板的主轴上限不可能超过容器可用空间；`available` 是调用方量到的可用长度（CSS px）。 */
-export function ariaMax(panel: GridBranchPanelConfig | undefined, available: number): number {
+export function ariaMax(panel: PanelBoundsInput | undefined, available: number): number {
     const {low, high} = panelBounds(panel);
     return Math.round(Math.max(low, Math.min(high, available)));
 }

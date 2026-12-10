@@ -17,6 +17,8 @@ import {
     NovelsMetaResponse,
     ParagraphCountsResponse,
     PublicChapterResponse,
+    ReadingResumeRequest,
+    ReadingResumeResponse,
     TocResponse,
     WorkDetail,
     WorkListResponse,
@@ -82,6 +84,12 @@ export interface FakeNovels {
     userId: number;
     /** 打开后保存草稿回 503。 */
     draftSaveFails: boolean;
+    /** 打开后首页“继续阅读”的批量水合回 503。 */
+    resumeUnavailable: boolean;
+    /** 书库列表还要失败几次：大于 0 时 `GET works` 回 503 并减一，减到 0 后恢复正常，用来走错误态与重试。 */
+    worksFailures: number;
+    /** 打开后书库列表里多一部标题与副标题含同一个词的作品（`EXTRA_WORK`）；默认关，免得改变其余用例数的作品数。 */
+    extraWork: boolean;
     /** 阅读页的章节用 40 段正文：手机上放不下一屏，才有滚动与位置可测。 */
     longChapters: boolean;
     /** 按章替换正文块；没给的章用缺省正文。块 HTML 是已净化的形状（合同 `RenderedBlock`）。 */
@@ -143,6 +151,9 @@ export const WORKS = TITLES.map(([title, subtitle, synopsis], index) => ({
     createdAt: "2026-11-01T08:00:00.000Z",
     updatedAt: NOW,
 }));
+
+/** 标题与副标题都含“夜航”、简介不含：搜“夜航”时只有标题能被标亮（卡面上没有副标题）。只出现在书库列表里。 */
+const EXTRA_WORK = {...WORKS[0]!, id: "w_9", title: "夜航船", subtitle: "夜航补记", synopsis: "一艘只在无月的晚上靠岸的船。", tags: ["奇幻"]};
 
 const detailOf = (workId: string): unknown => WORKS.find((work) => work.id === workId);
 
@@ -208,6 +219,9 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
         displayName: AUTHOR.displayName,
         userId: AUTHOR.id,
         draftSaveFails: false,
+        resumeUnavailable: false,
+        worksFailures: 0,
+        extraWork: false,
         longChapters: false,
         blocksOverride: {},
         requests: [],
@@ -351,6 +365,27 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
      * 发表主楼或回复（工作、章、段三种目标共用）。校验顺序同真后端：登录、请求体、目标；段评主楼要带当前修订号，
      * 过期回 409 `revision_outdated`。
      */
+    /**
+     * 首页“继续阅读”的批量水合：按请求里的项在假作品表与目录里查，查不到的作品或章不出现（与真后端一致）；顺序照请求，不重排。
+     * `fake.resumeUnavailable` 为真时回 503，用来走接口失败时整条不出现的分支。
+     */
+    const resolveResume = async (route: Route): Promise<void> => {
+        const raw = route.request().postDataJSON() as unknown;
+        if (!Value.Check(ReadingResumeRequest, raw)) {
+            fake.contractViolations.push(`请求体不合合同 ${route.request().url()}: ${JSON.stringify([...Value.Errors(ReadingResumeRequest, raw)].slice(0, 3))}`);
+            return fail(route, 400, "bad_request");
+        }
+        if (fake.resumeUnavailable) return fail(route, 503, "unavailable");
+        const items = (raw as ReadingResumeRequest).items.flatMap(({workId, chapterId}) => {
+            const work = WORKS.find((candidate) => candidate.id === workId);
+            const chapters = (tocOf(workId) as {chapters: {id: string; title: string}[]}).chapters;
+            const index = chapters.findIndex((chapter) => chapter.id === chapterId);
+            if (work === undefined || index < 0) return [];
+            return [{workId, title: work.title, authorName: work.author.displayName, themeColor: work.themeColor, hasCover: work.hasCover, coverUrl: work.coverUrl, chapterId, chapterTitle: chapters[index]!.title, chapterIndex: index + 1, publishedChapterCount: work.publishedChapterCount}];
+        });
+        return reply(route, ReadingResumeResponse, {items});
+    };
+
     const createComment = async (route: Route, target: {targetType: CommentTargetType; chapterId: string | null; paragraphKey: string | null}): Promise<void> => {
         if (fake.session !== "user" && fake.session !== "admin") return fail(route, 401, "unauthenticated");
         const raw = route.request().postDataJSON() as unknown;
@@ -420,8 +455,22 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
             return reply(route, MeResponse, {user: {id: me.id, username: me.username, displayName: fake.displayName, role: fake.session}});
         }
         if (method === "GET" && path === "/works") {
-            const term = url.searchParams.get("q") ?? "";
-            const items = WORKS.filter((work) => work.title.includes(term) || work.synopsis.includes(term));
+            if (fake.worksFailures > 0) {
+                fake.worksFailures -= 1;
+                return fail(route, 503, "unavailable");
+            }
+            // 与 Spec 输出 16 一致：只匹配标题、简介与作者显示名（大小写不敏感），副标题与用户名不参与。
+            const term = (url.searchParams.get("q") ?? "").toLowerCase();
+            const serialStatus = url.searchParams.get("serialStatus");
+            const aiDisclosure = url.searchParams.get("aiDisclosure");
+            const tag = url.searchParams.get("tag");
+            const items = (fake.extraWork ? [...WORKS, EXTRA_WORK] : WORKS).filter(
+                (work) =>
+                    [work.title, work.synopsis, work.author.displayName].some((text) => text.toLowerCase().includes(term)) &&
+                    (serialStatus === null || work.serialStatus === serialStatus) &&
+                    (aiDisclosure === null || work.aiDisclosure === aiDisclosure) &&
+                    (tag === null || work.tags.includes(tag)),
+            );
             return reply(route, WorkListResponse, {items, total: items.length, nextCursor: null});
         }
         if (method === "GET" && path === "/admin/works" && fake.session === "admin") {
@@ -435,6 +484,7 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
         if (method === "GET" && (match = /^\/studio\/works\/[^/]+\/hidden-comments$/u.exec(path))) return reply(route, HiddenCommentListResponse, {items: [], total: 0, nextCursor: null});
         if (method === "GET" && (match = /^\/works\/([^/]+)$/u.exec(path))) return reply(route, WorkDetail, detailOf(match[1]!));
         if (method === "GET" && (match = /^\/works\/([^/]+)\/toc$/u.exec(path))) return reply(route, TocResponse, tocOf(match[1]!));
+        if (method === "POST" && path === "/works/resume") return resolveResume(route);
 
         // 评论读：工作评论、章评（含脱钩的历史段评）、段评、回复展开、段落评论数。
         if (method === "GET" && /^\/works\/[^/]+\/comments$/u.test(path)) return reply(route, CommentListResponse, listThreads(comments.filter((comment) => comment.targetType === "work"), cursor));

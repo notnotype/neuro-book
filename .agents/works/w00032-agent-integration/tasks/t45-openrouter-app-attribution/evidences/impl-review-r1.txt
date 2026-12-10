@@ -1,0 +1,48 @@
+# t45 实现审查报告（29b14a40f..HEAD）
+
+## 发现
+
+### 1. [重要] 正确性/合同：开关关掉后，跟随 openrouter 模板的服务商仍发 omp 自己的归属头；开着时还多带缓存头
+- 位置：依赖 `@oh-my-pi/pi-ai/src/providers/openai-shared.ts:256-258`（`model.provider === "openrouter"` 时 `Object.assign(headers, getOpenRouterHeaders())`，内容见 `utils/openrouter-headers.ts`）；本次的 `core.ts:409-421`、`privacy.md:222`、Spec 输出 27 没有处理它。
+- 现象：用真实 `buildResolution`（模板 `openrouter`、跟随、`ResolveHooks.send` 截获，实验 `/tmp/review-t45-impl/exp1.ts`）发一次请求，实收头：
+  - 不带附加头（相当于开关关）：`http-referer: https://omp.sh/`、`x-openrouter-title: omp`、`x-openrouter-categories: cli-agent`、`x-openrouter-cache: true`、`x-openrouter-cache-ttl: 3600`、`user-agent: omp/18.14.0`。
+  - 带我们的三条（开关开）：前三条被我们覆盖（同名同大小写，`Object.assign` 后者赢），但 `x-openrouter-cache: true`、`cache-ttl: 3600`、`user-agent: omp/...` 仍在。
+- 为什么是问题：(a) 隐私政策与设置项都说“可以关掉”，关掉之后 OpenRouter 上这批流量仍被记在 omp（omp.sh、cli-agent）名下，开关关掉的实际效果是“换成别家归属”，不是“不注明”；(b) `X-OpenRouter-Cache: true` 让 OpenRouter 对相同请求缓存响应 3600 秒，对创作类“重新生成”可能直接回缓存，与本任务无关但随请求一起出站，Spec 输出 27 的“发什么”没有登记；(c) 计划与 Spec 把“同名时用户的赢”只验证在通用假端点上（`model.provider` 不是 `openrouter`），没覆盖真实 openrouter 路径。
+- 核实：`bun run /tmp/review-t45-impl/exp1.ts`（在 packages/nb-harness 下）。
+- 建议：至少在 Spec 输出 27 与隐私政策里照实写（关掉后 omp 默认的归属头与缓存头仍会发；或把“关掉”说成“不加 NeuroBook 的归属”）；更彻底的是由 `build` 对 openrouter 路径显式把这几个 omp 默认头也纳入（关时发空串或改成中性值是否被 OpenRouter 接受要另查），属于要开发者拍板的范围。
+
+### 2. [重要] 正确性：用户同名头“赢”在真实 openrouter 路径上不成立，大小写不同时变成逗号拼接
+- 位置：`core.ts:416-419`（只与 `target.headers`、`model.headers`、`request.headers` 比较），实际合并在 pi-ai `openai-shared.ts:257-259`（大小写敏感的 `Object.assign`）与 `omp.ts:408-409`（`Headers` 合并）。
+- 现象：服务商是 openrouter 模板、用户配 `http-referer: https://mine`（小写）：我们那条被正确剔掉，但 pi-ai 先放入的 `HTTP-Referer: https://omp.sh/` 与用户的小写键并存，Headers 合并后实收 `http-referer: https://omp.sh/, https://mine`（exp1 的 C 例）。用户值和 omp 值被拼在一起，发给 OpenRouter 的身份是错的。
+- 为什么是问题：Spec 输出 27“实收的是用户的值”在最典型的目标（OpenRouter 模板）上被破坏；新增测试用的是 `custom()` 空白模板，`model.provider` 不是 `openrouter`，没触发 pi-ai 的内置头，所以测试绿。属已有缺陷，但这次的合同把它暴露成可观察的错误。
+- 建议：在 Spec 里把“同名”限定在我们自己的那一条（与 pi-ai 内置头的冲突记为已知限制），或在 `build` 包装里对 openrouter 路径把用户同名头统一成 pi-ai 内置头的写法；二选一由开发者定，成本小的是记已知限制。
+
+### 3. [建议] 测试：`request.headers` 参与同名判断这一支没有被任何用例测到
+- 位置：`core.ts:418` 的 `...Object.keys(request.headers)`。
+- 核实：变异 M3（删掉 `Object.keys(request.headers)`）后 `core.test.ts` 仍 16 通过 0 失败；三条新用例都传 `headers: {}`。
+- 为什么：产品里 `ModelRequest.headers` 目前只在 `complete.ts` 恒为 `{}`，所以不影响正确性，但这一支是死代码或缺测试。建议要么删掉该支（让 `ompCall` 的“请求的赢”由 `{...added, ...request.headers}` 自己保证，同名并存也只是大小写不同时才有问题），要么补一条用例。
+
+### 4. [建议] 测试：`check`（Spec 输出 27 明写“含 check”）与协议检测不带，没有各自的用例
+- 位置：`core.test.ts` 新增三条只经 `resolved.call` 与 `refreshSource`；`check` 只被 M5 变异间接覆盖。
+- 核实：协议检测走 `probeProtocol`，与 `build` 无关，由构造保证不带，但没有断言。建议加一条：`call("check", …)` 的实收带头、`probe`（检测）的实收不带。
+
+### 5. [建议] 正确性：地址判断对尾点主机不识别
+- 位置：`attribution.ts:20-26`。
+- 核实：`https://openrouter.ai./api/v1` 交回 false（exp2）；`http://openrouter.ai`（明文）、带端口、带用户信息都为 true，行为合理。
+- 影响：极少人写尾点；漏发归属而已，无安全后果。可记已知限制，或 `hostname.replace(/\.$/u, "")`。
+
+### 6. [建议] 设置项位置与文案
+- 位置：`shared/settings.ts:68-78`、`models/locales/zh-CN.json`。
+- “运行可靠性”页名与 `agent/locales/zh-CN.json:181` 的分区标题一致，“模型请求”组存在，locales 测试通过。但该分区描述（“模型请求失败时的重试、卡死超时、上下文压缩的触发点、费用与重复调用的保护”）没有提到这一项，用户去那里找“向 OpenRouter 注明”的开关不自然；隐私政策指向“运行可靠性页”是对的但依赖这个并不直观的位置。计划里开发者已确认放法，仅提示：可在分区描述里加一句。
+
+## 核对后没有问题的方面
+- `{...built, resolution: {...resolution, call}}`：`resolution` 是 `buildResolution` 返回的普通对象字面量（`target.ts:150-176`），成员只有 `ok/info/call`，没有 getter、原型或 `this`；`resolveRole` 之后再叠 `defaultEffort/role` 也走展开，不丢 `call`。`identityOf`、`stillCurrent`、`guard` 全在内层 `ompCall` 的 target 里，没有被改；附加头不进 `targetOf`，凭据身份与解析过期核对不受开关影响（`stillCurrentFor` 的指纹没变）。
+- 合并顺序：`ompCall` 的 `headers: {...target.headers, ...request.headers}` 后者赢；`taken` 含 target、model、request 三处名字，不分大小写，所以通用路径上不会出现同名两条（用例 2 与 M1、M2 变异检出）。`env:` 引用的头名字照样占位；值缺失时整次请求在 `apiKey()` 处就失败，不涉及。
+- 请求记录与遮盖：观察者记的是线上头（`wire.ts:sentOf`），附加头作为普通头出现在请求记录里，是预期且非敏感；遮盖密钥列表 `SECRET_HEADER_MIN` 只来自 `target.headers`，附加头不是密钥，无影响。附加头没有写进会话日志（包装只改交给内层的那份 `request`，内核自己的请求对象不变）。
+- `built.baseUrl` 是该协议的生效地址（`materialize` 结果），混合协议模板按模型协议各取各的；`wireGuard` 保证实际请求的 origin 与它一致，所以判断的主机就是实际主机。IDN、大小写、端口、`openrouter.ai@evil` 这类 userinfo 欺骗、`notopenrouter.ai`、`openrouter.ai.evil.example` 均判对。
+- 每次请求现读：M4（在 `build` 里快照）使用例 3 失败。类型检查：neuro-book、nb-models 的 `tsc --noEmit` 均无输出（通过）。`bun test src/core/core.test.ts` 16 通过；`bun test src/plugins/models` 66 通过 1 跳过。
+- `fake-endpoint.ts` 只给 `seen` 条目加了 `headers` 字段（只增不减），不影响其它用者。
+- 变异：M1（忽略模型级头）、M2（不转小写）、M4、M5 均被检出；M3 存活（见发现 3）。已全部用 `git show HEAD:<路径>` 恢复，`git status --short` 为空。
+
+## 数量
+阻断 0；重要 2（发现 1、2）；建议 4（发现 3 至 6）。

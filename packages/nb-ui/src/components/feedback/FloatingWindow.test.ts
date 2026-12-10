@@ -73,3 +73,48 @@ describe("FloatingWindow 的页脚：状态动作与左缘插槽", () => {
         expect(wrapper.emitted("status-action")).toHaveLength(1);
     });
 });
+
+describe("FloatingWindow 的对象窗口抬头", () => {
+    function mountObjectWindow(kind: string) {
+        const wrapper = mount(FloatingWindow, {
+            props: {open: true, title: "编辑剧情线", kind, closable: true, flush: true, teleportTarget: false, width: 580, confirmLabel: "保存"},
+            slots: {
+                heading: () => h("input", {"data-name": "", "aria-label": "剧情线名称", value: "兄妹的心结"}),
+                subheading: () => h("textarea", {"data-intent": "", "aria-label": "意图"}),
+                "header-extra": () => h("button", {"data-extra": ""}, "日常"),
+            },
+            attachTo: document.body,
+        });
+        mounted.push(wrapper);
+        return wrapper;
+    }
+
+    it("给了 kind：拖动条写种类、右端是 header-extra 与关闭按钮，下面依次是名字与一句话；窗口名字只给读屏", async () => {
+        const wrapper = mountObjectWindow("剧情线");
+        await flushPromises();
+        const header = surface().querySelector<HTMLElement>("[data-dialog-object-header]");
+        expect(header).not.toBeNull();
+        expect(header!.querySelector("[data-dialog-kind]")?.textContent).toBe("剧情线");
+        const bar = header!.querySelector("[data-dialog-kind]")!.parentElement!;
+        expect([...bar.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["日常", "关闭"]);
+        expect(header!.querySelector("[data-dialog-heading] [data-name]")).not.toBeNull();
+        expect(header!.querySelector("[data-dialog-subheading] [data-intent]")).not.toBeNull();
+        // 名字在前、一句话在后，都在拖动条之后
+        const order = [...header!.querySelectorAll("[data-dialog-kind], [data-name], [data-intent]")].map((node) => node.getAttribute("data-dialog-kind") !== null ? "kind" : node.hasAttribute("data-name") ? "name" : "intent");
+        expect(order).toEqual(["kind", "name", "intent"]);
+        const labelledby = surface().getAttribute("aria-labelledby");
+        const title = labelledby === null ? null : document.getElementById(labelledby);
+        expect(title?.textContent).toBe("编辑剧情线");
+        expect(title?.classList.contains("sr-only")).toBe(true);
+        bar.querySelector<HTMLButtonElement>("button[aria-label='关闭']")!.click();
+        expect(wrapper.emitted("request-close")).toEqual([["close-button"]]);
+    });
+
+    it("不给 kind：普通标题区，heading 与 subheading 不画", async () => {
+        mountObjectWindow("");
+        await flushPromises();
+        expect(surface().querySelector("[data-dialog-object-header]")).toBeNull();
+        expect(surface().querySelector("[data-name]")).toBeNull();
+        expect(surface().querySelector(".nb-dialog__header")?.textContent).toContain("编辑剧情线");
+    });
+});

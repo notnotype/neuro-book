@@ -40,6 +40,20 @@ describe("ColorSwatches", () => {
         expect(swatch("custom").getAttribute("aria-label")).toBe("自定义 #123456");
     });
 
+    it("色块可以带名字：读屏念名字，没名字的念小写颜色值；发出的值与选中判定只看颜色", async () => {
+        const wrapper = mount(ColorSwatches, {
+            props: {modelValue: "OKLCH(0.51 0.12 252)", colors: [{color: "oklch(0.51 0.12 252)", label: "青黛"}, {color: "oklch(0.55 0.1 160)", label: "松绿"}, "#8F3F2E"]},
+            attachTo: document.body,
+        });
+        mounted.push(wrapper);
+        expect(swatch("oklch(0.51 0.12 252)").getAttribute("aria-label")).toBe("青黛");
+        expect(swatch("#8f3f2e").getAttribute("aria-label")).toBe("#8f3f2e");
+        expect(checked()).toEqual(["oklch(0.51 0.12 252)"]);
+        swatch("oklch(0.55 0.1 160)").click();
+        await flushPromises();
+        expect(wrapper.emitted("update:modelValue")).toEqual([["oklch(0.55 0.1 160)"]]);
+    });
+
     it("点色块发出它，点“自动”发出 null，再点已选的不改值、但 pick 照发；点“自定义”不改值，打开取色面板", async () => {
         const wrapper = mountSwatches("#2f5d8a");
         swatch("#2f5d8a").click();

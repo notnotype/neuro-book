@@ -2,6 +2,14 @@ import {mount, type VueWrapper} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {h, nextTick} from "vue";
 import DropdownMenu from "./DropdownMenu.vue";
+import type {DropdownMenuItemData} from "./dropdown-menu.types";
+
+/**
+ * 类型合同：radio 项必须写 group，漏写时类型检查就报（下一行的标注在不报错时会让类型检查失败）。
+ * 运行时的开发诊断留给绕过类型的调用方，下面“任意层级的 children”那条用例拿它验诊断。
+ */
+// @ts-expect-error radio 项缺 group
+const RADIO_WITHOUT_GROUP: DropdownMenuItemData = {label: "孤例", id: "lonely", type: "radio", checked: true};
 
 /**
  * DropdownMenu 的行为面：菜单项执行、子菜单展开、radio/checkbox 受控勾选、
@@ -211,7 +219,7 @@ describe("DropdownMenu", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const wrapper = mountDropdownMenu({
             items: [
-                {label: "孤例", id: "lonely", type: "radio", checked: true},
+                RADIO_WITHOUT_GROUP,
                 {
                     label: "外层",
                     id: "outer",

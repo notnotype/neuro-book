@@ -15,10 +15,12 @@ import ColorPickerPanel from "./ColorPickerPanel.vue";
 import type {ControlSize} from "../shared-types";
 
 export type ColorSwatchesSize = Extract<ControlSize, "sm" | "md">;
+/** 色板里的一色：只给颜色，或颜色加名字（读屏念名字、悬停显示名字；只给颜色时读屏念颜色值）。 */
+export type ColorSwatchesColor = string | {readonly color: string; readonly label: string};
 
 const props = withDefaults(defineProps<{
     modelValue: string | null;
-    colors: ReadonlyArray<string>;
+    colors: ReadonlyArray<ColorSwatchesColor>;
     autoLabel?: string;
     autoColor?: string;
     customLabel?: string;
@@ -51,7 +53,9 @@ const CUSTOM = "custom";
 const popoverStyle = {zIndex: usePopoverLayer().zIndex};
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
-const listed = (value: string): string | undefined => props.colors.find((color) => same(color, value));
+/** 色板统一成颜色加名字；没给名字的，读屏名字是小写的颜色值，悬停不显示提示。 */
+const swatches = computed(() => props.colors.map((entry) => (typeof entry === "string" ? {color: entry, label: ""} : entry)));
+const listed = (value: string): string | undefined => swatches.value.find((swatch) => same(swatch.color, value))?.color;
 
 /** 当前值不在色板里时就是自定义色，“自定义”色块显示它。 */
 const customColor = computed(() => (props.modelValue !== null && listed(props.modelValue) === undefined ? props.modelValue : null));
@@ -117,7 +121,7 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
             selection-behavior="replace"
             :disabled="props.disabled"
             class="outline-none"
-            :class="props.columns > 0 ? 'grid' : 'flex flex-wrap'"
+            :class="props.columns > 0 ? 'grid min-w-0 flex-1' : 'flex min-w-0 flex-1 flex-wrap'"
             :style="[{gap: 'var(--nb-swatch-gap)'}, layout ?? {}]"
             :aria-label="labelText"
         >
@@ -127,17 +131,17 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
                     <span class="nb-swatches__mark i-lucide-sparkles" aria-hidden="true" />
                 </ColorSwatchPickerItem>
             </Tooltip>
-            <ColorSwatchPickerItem
-                v-for="color in props.colors"
-                :key="color"
-                :value="color"
-                :aria-label="color.toLowerCase()"
-                class="nb-swatches__item"
-                :data-color-swatch="color.toLowerCase()"
-                @select="choose(color)"
-            >
-                <span class="nb-swatches__fill" :style="{background: color}" />
-            </ColorSwatchPickerItem>
+            <Tooltip v-for="swatch in swatches" :key="swatch.color" :text="swatch.label" :disabled="swatch.label === ''">
+                <ColorSwatchPickerItem
+                    :value="swatch.color"
+                    :aria-label="swatch.label || swatch.color.toLowerCase()"
+                    class="nb-swatches__item"
+                    :data-color-swatch="swatch.color.toLowerCase()"
+                    @select="choose(swatch.color)"
+                >
+                    <span class="nb-swatches__fill" :style="{background: swatch.color}" />
+                </ColorSwatchPickerItem>
+            </Tooltip>
             <HoldListboxFocus :hold="customOpen" />
             <PopoverRoot v-if="props.customLabel !== ''" v-model:open="customOpen">
                 <PopoverAnchor as-child>
@@ -164,7 +168,7 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
                         data-color-swatches-panel
                         @close-auto-focus="onPanelCloseAutoFocus"
                     >
-                        <ColorPickerPanel :model-value="customColor ?? props.colors[0] ?? ''" :disabled="props.disabled" @update:model-value="(value: string) => emit('update:modelValue', value)" />
+                        <ColorPickerPanel :model-value="customColor ?? swatches[0]?.color ?? ''" :disabled="props.disabled" @update:model-value="(value: string) => emit('update:modelValue', value)" />
                     </PopoverContent>
                 </PopoverPortal>
             </PopoverRoot>
@@ -176,6 +180,21 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
 .nb-swatches {
     --nb-swatch: 22px;
     --nb-swatch-gap: 8px;
+    display: flex;
+    align-items: flex-start;
+}
+
+/*
+ * 基线撑子：色块没有文字，浏览器给色板合成的基线在色块底边，放进按基线对齐的地方（Field 的 inline）标签就比色块中线低。
+ * 最前面放一个零宽的字，行高等于色块，色板的第一条基线就落在第一行色块的中线上（文字在行盒里居中）。不占宽。
+ */
+.nb-swatches::before {
+    content: "\200b";
+    /* 替代文字写空：读屏不念它；不认这种写法的浏览器丢掉这一条，用上一条 */
+    content: "\200b" / "";
+    flex: none;
+    width: 0;
+    line-height: var(--nb-swatch);
 }
 
 .nb-swatches--sm {
