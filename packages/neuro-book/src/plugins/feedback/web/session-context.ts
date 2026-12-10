@@ -1,6 +1,6 @@
 /**
  * 反馈窗口外壳（`components/FeedbackWindow.vue`）向子组件提供的东西：会话控制器、此刻的环境、Agent 草稿来源会话的标题。
- * 外壳 `provide`，`ComposeStep`、`PreviewStep`、`DraftsTab`、`SentTab` `inject`，所以子组件自己不碰远程，Lab 与测试换一份会话就能挂。
+ * 外壳 `provide`，`ComposeStep`、`PreviewStep`、`DraftsTab`、`SentTab`、`IssuesTab` `inject`，所以子组件自己不碰远程，Lab 与测试换一份会话就能挂。
  *
  * 只含类型、key 与一个不碰 DOM 的小函数：后端的类型检查范围也引得到。
  */
@@ -9,6 +9,7 @@ import type {DraftField, Environment} from "@notnotype/nb-site-feedback-contract
 import {inject} from "vue";
 import type {InjectionKey} from "vue";
 
+import type {IssuesStore} from "./issues";
 import type {FeedbackSession} from "./session";
 
 export interface FeedbackWindowContext {
@@ -17,6 +18,8 @@ export interface FeedbackWindowContext {
     readonly environment: () => Environment;
     /** Agent 草稿来源会话的标题；会话已删除（或取不到）时回 null，界面写“来自一次已删除的对话”。 */
     readonly sessionTitle: (sessionId: string) => string | null;
+    /** “Agent 遇到的问题”页的数据（`issues.ts`）；宿主没有接 `issuesContract`（Lab 之外的测试、没有这条合同的窗口）时为 null，那一页只画插槽。 */
+    readonly issues: IssuesStore | null;
 }
 
 export const FEEDBACK_WINDOW_KEY: InjectionKey<FeedbackWindowContext> = Symbol("nbook.feedback.window");
@@ -34,4 +37,11 @@ export function useFeedbackWindow(): FeedbackWindowContext {
     const context = inject(FEEDBACK_WINDOW_KEY, null);
     if (context === null) throw new Error("feedback window parts must be mounted inside FeedbackWindow");
     return context;
+}
+
+/** `IssuesTab` 取问题报告的数据；窗口没有接 `issuesContract` 时抛错（外壳只在有数据时才画这一页）。 */
+export function useIssuesStore(): IssuesStore {
+    const {issues} = useFeedbackWindow();
+    if (issues === null) throw new Error("the issues tab needs the window to provide an IssuesStore");
+    return issues;
 }

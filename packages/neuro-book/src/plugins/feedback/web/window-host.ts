@@ -6,6 +6,9 @@
  * 请求落在哪（输出 18）：给了 `draftId` 是“写反馈”页打开那份草稿（`session.enter`，归 Agent 的草稿由它经 `openDraft` 归用户，宿主不再做）；
  * 没给时按 `tab`：缺省或 `write` 是“写反馈”页的一份空白草稿，其余切到对应页签。请求先排队：两次触发连着来时先后落下，不交错建会话。
  *
+ * “Agent 遇到的问题”页的数据（`IssuesStore`，输出 7）与会话同生同灭：会话建好时一起建、订阅，关闭的过渡走完时一起停。
+ * 宿主没有接 `issuesContract`（`input.issues` 缺省）时窗口没有这份数据，那一页只画插槽。
+ *
  * 草稿来源会话的标题（输出 2）由 `loadTitles` 读：窗口打开时读一次，列表里出现读不到的来源会话时再读一次（`drafts` 的监视）。读不到
  * 或没有的会话窗口写“来自一次已删除的对话”。
  *
@@ -16,6 +19,8 @@ import type {Environment} from "@notnotype/nb-site-feedback-contract/constants";
 import {h, nextTick, ref, shallowRef, watch} from "vue";
 import type {Component, Ref, VNode} from "vue";
 
+import {IssuesStore} from "./issues";
+import type {IssuesApi} from "./issues";
 import {FeedbackSession} from "./session";
 import type {MessagesApi} from "./session";
 
@@ -55,6 +60,8 @@ export interface FeedbackWindowHost {
 
 export function createFeedbackWindowHost(input: {
     readonly api: MessagesApi;
+    /** “Agent 遇到的问题”页的服务端接口；缺省时窗口不带这一页的数据。 */
+    readonly issues?: IssuesApi;
     /** 此刻窗口的环境（`environment.ts` 的 `windowEnvironment`）。 */
     readonly environment: () => Environment;
     /** 读各会话的标题；读不到时交回 null。 */
@@ -63,6 +70,7 @@ export function createFeedbackWindowHost(input: {
 }): FeedbackWindowHost {
     const open = ref(false);
     const session = shallowRef<FeedbackSession | null>(null);
+    const issues = shallowRef<IssuesStore | null>(null);
     const titles = shallowRef<ReadonlyMap<string, string | null>>(new Map());
     const handle = shallowRef<WindowHandle | null>(null);
     let queue: Promise<void> = Promise.resolve();
@@ -123,14 +131,19 @@ export function createFeedbackWindowHost(input: {
             return;
         }
         const created = new FeedbackSession({api: input.api, environment: input.environment, warn: input.warn});
+        const createdIssues = input.issues === undefined ? null : new IssuesStore({api: input.issues, warn: input.warn});
+        // 问题报告的读不挡打开窗口：它读完时页面自己更新。
+        if (createdIssues !== null) void createdIssues.start();
         await created.start();
         await apply(created, request);
         // 等的期间入口停了：会话没人接，放掉订阅。
         if (stopped) {
+            createdIssues?.stop();
             await created.stop();
             return;
         }
         session.value = created;
+        issues.value = createdIssues;
         open.value = true;
         void refreshTitles();
     }
@@ -161,6 +174,7 @@ export function createFeedbackWindowHost(input: {
             if (current === null) return null;
             return h(window, {
                 session: current,
+                issues: issues.value,
                 open: open.value,
                 environment: input.environment,
                 sessionTitle: (sessionId: string): string | null => titles.value.get(sessionId) ?? null,
@@ -171,6 +185,8 @@ export function createFeedbackWindowHost(input: {
                 onClosed: () => {
                     if (open.value || session.value !== current) return;
                     session.value = null;
+                    issues.value?.stop();
+                    issues.value = null;
                     handle.value = null;
                     void current.stop();
                 },
@@ -184,6 +200,8 @@ export function createFeedbackWindowHost(input: {
             stopWatching();
             const current = session.value;
             session.value = null;
+            issues.value?.stop();
+            issues.value = null;
             open.value = false;
             await queue;
             await current?.stop();

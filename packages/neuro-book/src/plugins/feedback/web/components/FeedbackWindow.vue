@@ -2,7 +2,7 @@
 /**
  * 主动反馈的窗口外壳（同名 .md；docs/specs/feedback/messages.md 输出 15 到 22）：外框、页签、页脚（状态行与按钮）、焦点与关窗前的冲刷。
  * 页签里的内容在四个子组件里（编辑、发送前确认与结果、草稿、已发送），它们经 `FEEDBACK_WINDOW_KEY` 取会话，不碰远程；“Agent 遇到的问题”
- * 页是 `issues` 插槽。页脚状态行的文字由这里按 `session.status` 的结构取，会话不碰界面文案。
+ * 页是 `IssuesTab`（宿主给了 `issues` 数据时；`issues` 插槽可以换掉它）。页脚状态行的文字由这里按 `session.status` 的结构取，会话不碰界面文案。
  */
 import type {Environment} from "@notnotype/nb-site-feedback-contract/constants";
 import {Button, FloatingWindow, Tabs} from "@notnotype/nb-ui/components";
@@ -10,11 +10,13 @@ import type {TabsItem} from "@notnotype/nb-ui/components";
 import {computed, nextTick, provide, ref, useId, watch} from "vue";
 
 import {MAX_PENDING_MESSAGES} from "../../shared/messages";
+import type {IssuesStore} from "../issues";
 import type {ComposeStep as Step, FeedbackSession, FeedbackTab, FooterStatus} from "../session";
 import {FEEDBACK_WINDOW_KEY, requestFieldFocus} from "../session-context";
 import {useFeedbackText} from "../text";
 import ComposeStep from "./ComposeStep.vue";
 import DraftsTab from "./DraftsTab.vue";
+import IssuesTab from "./IssuesTab.vue";
 import PreviewStep from "./PreviewStep.vue";
 import SentTab from "./SentTab.vue";
 
@@ -27,10 +29,13 @@ const props = withDefaults(defineProps<{
     environment: () => Environment;
     /** Agent 草稿来源会话的标题；返回 null 表示会话已删除。 */
     sessionTitle?: (sessionId: string) => string | null;
-    /** “Agent 遇到的问题”页签的计数。 */
+    /** “Agent 遇到的问题”页的数据：宿主建、`start`、`stop`；给了时页签的计数与那一页的内容都来自它。 */
+    issues?: IssuesStore | null;
+    /** “Agent 遇到的问题”页签的计数；没给 `issues` 时用它（Lab 与只测外壳的场景）。 */
     issueCount?: number;
 }>(), {
     sessionTitle: () => null,
+    issues: null,
     issueCount: 0,
 });
 
@@ -54,6 +59,9 @@ provide(FEEDBACK_WINDOW_KEY, {
     },
     environment: () => props.environment(),
     sessionTitle: (sessionId) => props.sessionTitle(sessionId),
+    get issues() {
+        return props.issues;
+    },
 });
 
 const floating = ref<{raise(): void} | null>(null);
@@ -65,7 +73,7 @@ const buffer = computed(() => props.session.buffer.value);
 const TABS: readonly FeedbackTab[] = ["compose", "drafts", "sent", "issues"];
 
 const tabItems = computed<TabsItem[]>(() => {
-    const counts: Record<FeedbackTab, number | undefined> = {compose: undefined, drafts: props.session.draftCount.value, sent: props.session.sentCount.value, issues: props.issueCount};
+    const counts: Record<FeedbackTab, number | undefined> = {compose: undefined, drafts: props.session.draftCount.value, sent: props.session.sentCount.value, issues: props.issues === null ? props.issueCount : props.issues.reports.value.length};
     return TABS.map((value) => ({
         value,
         label: text(`window.tabs.${value}`),
@@ -291,7 +299,7 @@ function resetScroll(): void {
                     <SentTab />
                 </div>
                 <div v-else :id="`${baseId}-panel-issues`" key="issues" role="tabpanel" :aria-labelledby="`${baseId}-tab-issues`" class="fb-pane">
-                    <slot name="issues" />
+                    <slot name="issues"><IssuesTab v-if="issues !== null" /></slot>
                 </div>
             </Transition>
         </div>

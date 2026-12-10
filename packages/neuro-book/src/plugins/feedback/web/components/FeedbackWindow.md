@@ -7,13 +7,13 @@
 
 主动反馈的窗口（[`feedback.messages`](../../../../../../../docs/specs/feedback/messages.md) 输出 15 到 22）：一个不挡页面的浮动窗口，顶上四个页签——写反馈、草稿、已发送、Agent 遇到的问题。写反馈分编辑、发送前确认、结果三步；草稿与待发的反馈都在服务端插件里，窗口只是显示与编辑，所有动作经传进来的 [`FeedbackSession`](../session.ts) 做，窗口自己不碰远程。外观与交互以 Lab 草稿区 `w00053-t11` 的第 4 轮定稿为准。
 
-外壳管：外框、页签与计数、页脚（状态行与按钮）、焦点、关窗前的冲刷；每个页签里的内容交给子组件：[`ComposeStep`](ComposeStep.md)（编辑）、[`PreviewStep`](PreviewStep.md)（发送前确认与结果）、[`DraftsTab`](DraftsTab.md)、[`SentTab`](SentTab.md)；“Agent 遇到的问题”页是 `issues` 插槽，外壳不认识它的内容。
+外壳管：外框、页签与计数、页脚（状态行与按钮）、焦点、关窗前的冲刷；每个页签里的内容交给子组件：[`ComposeStep`](ComposeStep.md)（编辑）、[`PreviewStep`](PreviewStep.md)（发送前确认与结果）、[`DraftsTab`](DraftsTab.md)、[`SentTab`](SentTab.md)、[`IssuesTab`](IssuesTab.md)（“Agent 遇到的问题”，宿主给了 `issues` 数据时画；`issues` 插槽可以换掉它）。
 
 ## 布局
 
 nb-ui `FloatingWindow`（`md`，宽 560，高 680px，`flush`），不挡页面：写反馈时常要对照页面。窗口的容器查询在 390px 处折叠（窄窗口里字号、对齐与行内布局各子组件自己收）。
 
-- **页签条**：外框标题行下面贴边的 `Tabs`，四项：写反馈、草稿、已发送、Agent 遇到的问题；后三项带弱色等宽的计数（草稿数、已发送数、`issueCount`），数字从 0 变 1 时不推动相邻页签；放不下时在条内横向滚动。正文滚离顶部时条的下沿出现分隔线。
+- **页签条**：外框标题行下面贴边的 `Tabs`，四项：写反馈、草稿、已发送、Agent 遇到的问题；后三项带弱色等宽的计数（草稿数、已发送数、问题报告数：`issues` 给了时是它的份数，否则 `issueCount`），数字从 0 变 1 时不推动相邻页签；放不下时在条内横向滚动。正文滚离顶部时条的下沿出现分隔线。
 - **正文**：页签条下面一块可滚动的区域，放当前页签的内容。切页签时旧内容淡出、新内容淡入（`nb-ui-switch`）。
 - **页脚**：只在“写反馈”页签、已有打开的草稿、且在编辑或发送前确认两步时画；别的页签与结果页没有页脚（按钮在内容里）。页脚左边是状态行，右边是按钮：
 
@@ -52,7 +52,9 @@ defineProps<{
     environment: () => Environment;
     /** Agent 草稿来源会话的标题；返回 null 表示会话已删除。不传时一律当作已删除。 */
     sessionTitle?: (sessionId: string) => string | null;
-    /** “Agent 遇到的问题”页签的计数；缺省 0。 */
+    /** “Agent 遇到的问题”页的数据；宿主建、`start`、`stop`。给了时页签的计数与那一页都来自它；缺省 null。 */
+    issues?: IssuesStore | null;
+    /** “Agent 遇到的问题”页签的计数；没给 `issues` 时用它，缺省 0。 */
     issueCount?: number;
 }>();
 
@@ -65,8 +67,8 @@ defineEmits<{
 }>();
 ```
 
-- 插槽：`issues`，“Agent 遇到的问题”页签的内容；没有时画空白。没有别的插槽；expose：`reveal()`，窗口已经开着时宿主又被要求打开（命令、卡片的“审阅”、通知）调它：窗口提到最上，焦点落在编辑页的正文，别的页落在当前页签；attrs 落在 `FloatingWindow` 的面板上。
-- 外壳 `provide` 一份 [`FeedbackWindowContext`](../session-context.ts)（会话、环境、会话标题）给四个子组件。
+- 插槽：`issues`，“Agent 遇到的问题”页签的内容；没有插槽内容时画 `IssuesTab`（没给 `issues` 数据时画空白）。没有别的插槽；expose：`reveal()`，窗口已经开着时宿主又被要求打开（命令、卡片的“审阅”、通知）调它：窗口提到最上，焦点落在编辑页的正文，别的页落在当前页签；attrs 落在 `FloatingWindow` 的面板上。
+- 外壳 `provide` 一份 [`FeedbackWindowContext`](../session-context.ts)（会话、环境、会话标题、问题报告的数据）给子组件。
 - 面板带 `data-feedback-window`；页签带 `data-feedback-tab="compose|drafts|sent|issues"` 与 `aria-selected`；页脚的“下一步”“上一步”“发送”带 `data-feedback-next`、`data-feedback-back`、`data-feedback-send`，“关闭”带 `data-feedback-close`。其余属性见各子组件。与问卷对话框共用 `data-feedback-summary`、`data-feedback-raw` 等名字，所以 e2e 要限定在 `[data-feedback-window]` 里找。
 
 ## 状态
@@ -77,7 +79,6 @@ defineEmits<{
 
 ## 不支持
 
-- “Agent 遇到的问题”页的内容与它的数据：由 `issues` 插槽的提供者负责（S11）。
 - 存窗口的位置与尺寸；多开（一个会话一个窗口）。
 - 在窗口里重发或编辑已进入“正在发送”的反馈：只能取消发送（回到草稿）或放弃发送。
 

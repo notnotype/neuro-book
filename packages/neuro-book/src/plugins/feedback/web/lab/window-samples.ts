@@ -8,8 +8,11 @@ import type {Environment} from "@notnotype/nb-site-feedback-contract/constants";
 
 import {MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "../../shared/messages";
 import type {Draft, PendingMessage, SentMessage} from "../../shared/messages";
+import type {IssueBlocked, IssueView} from "../../shared/issues";
 import type {FeedbackSession} from "../session";
 import type {MemoryConfirmOutcome, MemoryMessagesApi, MemorySeed} from "./memory-api";
+import {issueView} from "./memory-issues";
+import type {MemoryIssuesSeed} from "./memory-issues";
 
 export type Language = "zh-CN" | "en-US";
 
@@ -139,6 +142,8 @@ export interface WindowPlan {
     readonly seed: MemorySeed;
     readonly network: "ok" | "dev" | "env";
     readonly confirmOutcome: MemoryConfirmOutcome;
+    /** “Agent 遇到的问题”页的服务端状态（内存版 `createMemoryIssues` 的种子）；缺省没有报告、没回答、前提成立。 */
+    readonly issues?: MemoryIssuesSeed;
     /** 会话启动之后怎么把窗口开到场景要的样子。 */
     readonly open: (session: FeedbackSession, api: MemoryMessagesApi) => Promise<void>;
 }
@@ -149,7 +154,44 @@ const openPreview = (id: string) => async (session: FeedbackSession): Promise<vo
     await session.enter({kind: "draft", id});
     await session.next();
 };
+const openIssues = async (session: FeedbackSession): Promise<void> => session.enter({kind: "issues"});
 const openTab = (tab: "drafts" | "sent") => async (session: FeedbackSession): Promise<void> => session.setTab(tab);
+
+/**
+ * 问题报告样本，从旧到新（记下的先后）。`statuses` 给了几种就凑几种；脱敏失败的那份只在 `withFailure` 时有。
+ * 简述里带 `<path>` 这类占位，列表把它们画成等宽小块。
+ */
+function issueReports(language: Language, kinds: ReadonlyArray<IssueView["status"]>, withFailure: boolean): IssueView[] {
+    const en = language === "en-US";
+    const environment = sampleEnvironment(language);
+    const rows: IssueView[] = [
+        issueView("i-1", {at: SAMPLE_NOW - 5 * DAY, tool: "bash", issue: en ? "The shell tool reports exit code 0 for a command that was killed by the timeout." : "shell 工具把超时被杀掉的命令也报成退出码 0。", environment}),
+        issueView("i-2", {at: SAMPLE_NOW - 3 * DAY, tool: "nbook.canon.edit", issue: en ? "Editing an entry under <path> fails with a stale revision error right after reading it." : "刚读完 <path> 下的条目就去改，报修订过期。", environment}),
+        issueView("i-3", {at: SAMPLE_NOW - 2 * DAY, tool: "read", issue: en ? "Reading a 3 MB chapter file returns an empty result with no error." : "读 3 MB 的章节文件时返回空结果，也没有报错。", environment}),
+        issueView("i-4", {at: SAMPLE_NOW - 6 * HOUR, tool: "other", issue: en ? "The tool list from <url> was empty after the plugin restarted." : "插件重启之后 <url> 给的工具列表是空的。", environment}),
+    ];
+    const picked = rows.map((row, index) => ({...row, status: kinds[index % kinds.length] ?? "pending"}));
+    return withFailure ? [...picked, issueView("i-5", {at: SAMPLE_NOW - HOUR, tool: "bash", issue: "", redactionFailed: true, status: "never", environment})] : picked;
+}
+
+/** 问题报告页的场景计划：设置、前提与报告。 */
+function issuesPlan(id: string, language: Language): MemoryIssuesSeed {
+    const blocked = {"issues-blocked-dev": "dev", "issues-blocked-env": "env", "issues-blocked-basic-off": "basic-off", "issues-blocked-no-notice": "no-notice"} as const satisfies Record<string, IssueBlocked>;
+    switch (id) {
+        case "issues-empty":
+            return {};
+        case "issues-list":
+        case "issues-clear-confirm":
+            return {setting: "auto", reports: issueReports(language, ["sent", "pending", "rejected", "never"], true)};
+        case "issues-blocked-dev":
+        case "issues-blocked-env":
+        case "issues-blocked-basic-off":
+        case "issues-blocked-no-notice":
+            return {reports: issueReports(language, ["pending"], false), blocked: blocked[id]};
+        default:
+            return {reports: issueReports(language, ["pending"], false)};
+    }
+}
 
 /** 场景 id 到计划；id 以 `english` 结尾的用英文样本。 */
 export function planFor(scene: string, language: Language): WindowPlan {
@@ -183,6 +225,16 @@ export function planFor(scene: string, language: Language): WindowPlan {
             return {...base, seed: {drafts: fullDrafts(language), pending: fullPending(language), sent: sentRows(language)}, open: openPreview("d-user-1")};
         case "empty":
             return {...base, seed: {}, open: openTab("drafts")};
+        case "issues-empty":
+        case "issues-inquiry":
+        case "issues-list":
+        case "issues-clear-confirm":
+        case "issues-blocked-dev":
+        case "issues-blocked-env":
+        case "issues-blocked-basic-off":
+        case "issues-blocked-no-notice":
+        case "issues-narrow":
+            return {...base, seed: {}, issues: issuesPlan(id, language), open: openIssues};
         case "conflict":
             return {...base, seed: everything, open: async (session, api) => {
                 await session.enter({kind: "draft", id: "d-user-1"});
