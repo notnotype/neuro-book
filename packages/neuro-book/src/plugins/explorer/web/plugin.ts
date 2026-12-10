@@ -25,7 +25,8 @@ import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
-import {EXPLORER_CONTEXT_POINT, validateExplorerContextItem} from "../shared/contracts";
+import {conversationSourcePoint, EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_SOURCE_POINT, validateExplorerContextItem} from "../shared/contracts";
+import {createConversationSources} from "./conversation-sources";
 import {EXPLORER_SECTION, EXPLORER_SECTION_DECLARATION, followConversationSetting, hideMarkdownExtensionSetting, indentGuidesSetting} from "../shared/settings";
 import type {ExplorerContextItemDeclaration} from "../shared/contracts";
 import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, explorerCommands, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, REFRESH_FILES_COMMAND, TOGGLE_MANIFESTS_COMMAND} from "./commands";
@@ -87,14 +88,14 @@ function systemClipboard(): {writeText(text: string): Promise<void>} | undefined
 export const explorerBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
     // 右键菜单的贡献点：菜单项只有声明，同工作台的菜单位置交空实现（docs/specs/workbench/menus.md）。
-    contributionPoints: [{id: EXPLORER_CONTEXT_POINT, implementation: "required", complete: completeMenuItemDeclaration, validate: validateExplorerContextItem, idPrefix: "plugin"}],
+    contributionPoints: [{id: EXPLORER_CONTEXT_POINT, implementation: "required", complete: completeMenuItemDeclaration, validate: validateExplorerContextItem, idPrefix: "plugin"}, conversationSourcePoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
         // 编辑器的文档协调是可选的：编辑器没有加载时复制、移动、删除直接放行。
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: storageKey}, {key: windowProjectKey}, {key: settingsKey}, {key: publicStateKey}, {key: documentCoordinatorKey, required: false}, {key: windowTextKey, required: false}],
-        receives: [EXPLORER_CONTEXT_POINT],
+        receives: [EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_SOURCE_POINT],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: EXPLORER_VIEW_ID, declaration: VIEW},
             ...Object.entries(EXPLORER_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
@@ -141,6 +142,7 @@ export const explorerBrowserPlugin: PluginDefinition = {
             viewModule.catch(() => {
                 viewModule = null;
             });
+            const conversations = createConversationSources();
             const contextMenu = new MenuItemRegistry(context.declarations.list<ExplorerContextItemDeclaration>(EXPLORER_CONTEXT_POINT), context.signal);
             const view: ViewImplementation = {
                 load: async () => createExplorerViewHost((await (viewModule ?? importView())).default, {
@@ -156,7 +158,7 @@ export const explorerBrowserPlugin: PluginDefinition = {
             };
             const published = bindingsOf(explorerState, explorerStateValues(session.controller));
             return {
-                receivers: {[EXPLORER_CONTEXT_POINT]: contextMenu.receiver()},
+                receivers: {[EXPLORER_CONTEXT_POINT]: contextMenu.receiver(), [EXPLORER_CONVERSATION_SOURCE_POINT]: conversations.receiver()},
                 contributions: {
                     [WORKBENCH_VIEWS_POINT]: {[EXPLORER_VIEW_ID]: view},
                     [COMMANDS_POINT]: explorerCommands(session, text),

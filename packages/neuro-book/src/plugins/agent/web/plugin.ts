@@ -12,7 +12,7 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
-import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
+import {EXPLORER_CONTEXT_POINT, EXPLORER_CONVERSATION_SOURCE_POINT} from "nbook/plugins/explorer/shared/contracts";
 import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {stickerPickerKey, stickersCatalogContract} from "nbook/plugins/stickers/shared/contracts";
 import type {StickerPicker} from "nbook/plugins/stickers/shared/contracts";
@@ -83,7 +83,8 @@ import {gatedProvider} from "./owner-providers";
 import type {OwnerProvider} from "./owner-providers";
 import {createContactOpener} from "./contact-opener";
 import type {ContactOpener} from "./contact-opener";
-import {createConversationFocus} from "./conversation-focus";
+import {createConversationFocus, openConversations} from "./conversation-focus";
+import {explorerConversations} from "./explorer-conversations";
 import {createSessionHost} from "./session-host";
 import {modelGroups, modelOptions, roleOptions} from "./model-options";
 import type {RoleOption, SessionHost, SessionHostDeps, SessionOwners, UploadedAttachment} from "./session-host";
@@ -100,6 +101,8 @@ type ConversationPosition = "view" | "page" | "desk";
 const ACTIVITY_ITEM = "nbook.agent.activity";
 /** 书房案头看板娘那一格上的入口（`projects.desk`）。 */
 const DESK_CONTRIBUTION = "nbook.agent.desk";
+/** 资源管理器会话视图的来源。 */
+const CONVERSATIONS_CONTRIBUTION = "nbook.agent.conversations";
 export const OPEN_COMMAND = "nbook.agent.open";
 export const NEW_SESSION_COMMAND = "nbook.agent.new-session";
 export const FOCUS_SESSION_COMMAND = "nbook.agent.focus-session";
@@ -194,6 +197,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: EDITOR_PAGES_POINT, id: REQUESTS_PAGE, declaration: REQUESTS_PAGE_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: ACTIVITY_ITEM, declaration: ACTIVITY_DECLARATION},
             {capability: PROJECTS_DESK_POINT, id: DESK_CONTRIBUTION, declaration: {}},
+            {capability: EXPLORER_CONVERSATION_SOURCE_POINT, id: CONVERSATIONS_CONTRIBUTION, declaration: {}},
             ...Object.entries(COMMANDS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...REFERENCE_MENU_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
             {capability: SETTINGS_PAGES_POINT, id: PROFILES_SECTION, declaration: PROFILES_PAGE},
@@ -447,6 +451,11 @@ export const agentBrowserPlugin: PluginDefinition = {
                 void hostsChanged.value;
                 const position = conversationFocus.current.value;
                 return position === null ? null : (hosts.get(position) ?? null);
+            });
+            /** 开着的对话：公开状态 `focusedSession` 与资源管理器的会话视图都读它，两处不会对不上。 */
+            const openSessions = computed(() => {
+                void hostsChanged.value;
+                return openConversations(conversationFocus.positions.value, conversationFocus.current.value, (position) => hosts.get(position)?.sessionId.value ?? null);
             });
             /**
              * 归属插件（conversation.md 输出 53）：每个插件至多一条贡献，第二条不接、记诊断。发布与撤回换整个列表：消息视图的 bot 一页、
@@ -1121,10 +1130,16 @@ export const agentBrowserPlugin: PluginDefinition = {
                     return approvalControl;
                 },
             };
+            /** 资源管理器的会话视图打开、新建对话：失败时提示用户（那边拿不到命令的结果）。 */
+            const runForExplorer = (command: string, args: object): void => {
+                void commands.execute(command, args).then((result) => {
+                    if (!result.ok) void notifications.notify({tone: "warning", message: result.reason});
+                });
+            };
             const published = bindingsOf(agentState, {
                 active: activity.active,
                 attention: computed(() => activity.active.value || unreadTotal.value > 0),
-                focusedSession: computed(() => focusedHost.value?.sessionId.value ?? ""),
+                focusedSession: computed(() => openSessions.value.find((session) => session.current)?.sessionId ?? ""),
                 focusedProfile: computed(() => (focusedHost.value?.sessionId.value == null ? "" : (focusedHost.value.sessionProfile() ?? ""))),
             });
             return {
@@ -1139,6 +1154,14 @@ export const agentBrowserPlugin: PluginDefinition = {
                     [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view},
                     [EDITOR_PAGES_POINT]: {[CONVERSATION_PAGE]: page, [REQUESTS_PAGE]: requestsPage},
                     [PROJECTS_DESK_POINT]: {[DESK_CONTRIBUTION]: desk},
+                    [EXPLORER_CONVERSATION_SOURCE_POINT]: {[CONVERSATIONS_CONTRIBUTION]: explorerConversations({
+                        remote,
+                        project,
+                        open: () => openSessions.value,
+                        focus: (sessionId) => runForExplorer(FOCUS_SESSION_COMMAND, {sessionId}),
+                        create: () => runForExplorer(NEW_SESSION_COMMAND, {}),
+                        report,
+                    })},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[ACTIVITY_ITEM]: item},
                     [COMMANDS_POINT]: commandImplementations,
                     [EXPLORER_CONTEXT_POINT]: menuImplementations(REFERENCE_MENU_ITEMS),
