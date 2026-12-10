@@ -467,6 +467,10 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             table.gate();
             return profiles.list();
         },
+        toolCatalog: () => {
+            table.gate();
+            return tools.catalog();
+        },
         onProfilesChanged: (listener) => {
             table.gate();
             return onCatalogChanged(listener);
@@ -715,6 +719,10 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
         header: (id) => service.header(id),
         list: (filter) => service.list(filter),
         profiles: () => service.profiles(),
+        toolCatalog: () => {
+            check();
+            return service.toolCatalog();
+        },
         // 同 `subscribe`：登记进这个门面的订阅，作废时一起取消；取消不过作废的门。
         onProfilesChanged: (listener) => {
             check();

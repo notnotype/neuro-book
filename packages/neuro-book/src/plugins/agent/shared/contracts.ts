@@ -190,6 +190,8 @@ export interface AgentService {
     /** 缺省不列归档的与后台的（sessions.md 输出 1），不列有归属的会话与它们的后代（输出 25）。 */
     list(filter?: {readonly project?: string; readonly archived?: boolean; readonly background?: boolean}): Promise<StorageResult<readonly SessionIndexEntry[]>>;
     profiles(): readonly ProfileEntry[];
+    /** 工具目录（contributions.md 输出 17）：别的插件按工具名认出它是哪个插件的工具（例如 `nbook.feedback` 的问题报告）。 */
+    toolCatalog(): readonly ToolCatalogEntry[];
     /**
      * Profile 目录每变一次调 `listener()`，时刻同远程事件 `profileCatalogChanged`；调用时 `profiles()` 已是新目录（sessions.md
      * 输出 33）。交回退订函数；调用方停止（门面作废）时一并取消。监听者抛错只写诊断，不影响别的监听者。
@@ -212,6 +214,7 @@ export interface AgentRuntimeService {
     header: AgentService["header"];
     list: AgentService["list"];
     profiles: AgentService["profiles"];
+    toolCatalog: AgentService["toolCatalog"];
     onProfilesChanged: AgentService["onProfilesChanged"];
     running: AgentService["running"];
     startTask(options: StartTaskOptions, issuer?: Issuer): Promise<StartTaskResult & {readonly result?: Promise<RunResult>}>;
