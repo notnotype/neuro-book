@@ -1,5 +1,5 @@
 /**
- * 设置窗口的“问卷”页（docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13）：`nbook.feedback` 贡献的 column 页面，只在用户层。
+ * 设置窗口的“反馈”页（原“问卷”，docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13）：`nbook.feedback` 贡献的 column 页面，只在用户层。
  * 窗口第一次显示这页时才激活。页面自己挂一份作答对话框（设置窗口没有工作台的浮层），“当前作答中的问卷”只在这个窗口里。
  *
  * 页面挂着期间订阅 `changed`：别的窗口交了答卷、服务端发出了一份或取到了新清单，列表跟着换。先订阅再读，读与订阅之间的变化不漏；
@@ -35,7 +35,7 @@ import {windowEnvironment} from "./environment";
 const SURVEYS_PAGE: WrittenSettingsPageDeclaration = {
     title: feedbackText("settingsPages.nbook.feedback.title"),
     description: feedbackText("settingsPages.nbook.feedback.description"),
-    icon: "i-lucide-clipboard-list",
+    icon: "i-lucide-message-square",
     category: "app",
     order: 57,
     layout: "column",

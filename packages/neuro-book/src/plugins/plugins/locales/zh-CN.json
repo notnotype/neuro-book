@@ -460,8 +460,8 @@
             "description": "侧栏里作品的文件树。"
         },
         "nbook-feedback": {
-            "name": "问卷",
-            "description": "官方站发布的问卷：取问卷清单、邀请参加、存下并发送答卷。"
+            "name": "反馈",
+            "description": "官方站发布的问卷，以及写给开发者的反馈：取问卷清单、邀请参加、存下并发送答卷与反馈，Agent 代写的反馈草稿也在这里审阅。"
         },
         "nbook-files": {
             "name": "文件",

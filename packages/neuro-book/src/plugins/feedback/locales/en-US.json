@@ -7,9 +7,26 @@
     "settingsPages": {
         "nbook": {
             "feedback": {
-                "title": "Surveys",
-                "description": "Surveys from NeuroBook"
+                "title": "Feedback",
+                "description": "NeuroBook surveys and the feedback you write to the developers"
             }
+        }
+    },
+    "commands": {
+        "nbook": {
+            "feedback": {
+                "open": {
+                    "title": "Feedback",
+                    "category": "Help",
+                    "unmounted": "This window has no feedback window"
+                }
+            }
+        }
+    },
+    "notice": {
+        "reminder": {
+            "message": "A feedback draft is waiting for your review",
+            "review": "Review"
         }
     },
     "invite": {

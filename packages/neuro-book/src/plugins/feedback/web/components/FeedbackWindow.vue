@@ -11,7 +11,7 @@ import {computed, nextTick, provide, ref, useId, watch} from "vue";
 
 import {MAX_PENDING_MESSAGES} from "../../shared/messages";
 import type {ComposeStep as Step, FeedbackSession, FeedbackTab, FooterStatus} from "../session";
-import {FEEDBACK_WINDOW_KEY} from "../session-context";
+import {FEEDBACK_WINDOW_KEY, requestFieldFocus} from "../session-context";
 import {useFeedbackText} from "../text";
 import ComposeStep from "./ComposeStep.vue";
 import DraftsTab from "./DraftsTab.vue";
@@ -56,6 +56,8 @@ provide(FEEDBACK_WINDOW_KEY, {
     sessionTitle: (sessionId) => props.sessionTitle(sessionId),
 });
 
+const floating = ref<{raise(): void} | null>(null);
+
 const tab = computed(() => props.session.tab.value);
 const step = computed(() => props.session.step.value);
 const buffer = computed(() => props.session.buffer.value);
@@ -88,6 +90,23 @@ function selectTab(value: string): void {
 async function requestClose(): Promise<void> {
     if (await props.session.flush()) open.value = false;
 }
+
+/**
+ * 宿主在窗口已经开着时又被要求打开（命令、卡片的“审阅”、通知）：提到最上，焦点放到该放的地方（messages.md 输出 18）：编辑页放正文，
+ * 别的页放当前页签（草稿页等没有字段可放）。页签与字段是请求落下之后才换的，所以等下一帧再放。
+ */
+function reveal(): void {
+    floating.value?.raise();
+    void nextTick(() => {
+        if (tab.value === "compose" && step.value === "edit" && buffer.value !== null) {
+            requestFieldFocus(props.session, "body");
+            return;
+        }
+        scrollElement.value?.closest("[data-feedback-window]")?.querySelector<HTMLElement>("[data-feedback-tab][aria-selected='true']")?.focus();
+    });
+}
+
+defineExpose({reveal});
 
 // ---- 页脚 ----
 
@@ -231,6 +250,7 @@ function resetScroll(): void {
 
 <template>
     <FloatingWindow
+        ref="floating"
         v-bind="$attrs"
         v-model:open="open"
         size="md"

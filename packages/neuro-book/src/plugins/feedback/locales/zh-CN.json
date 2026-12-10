@@ -7,9 +7,26 @@
     "settingsPages": {
         "nbook": {
             "feedback": {
-                "title": "问卷",
-                "description": "NeuroBook 的调查问卷"
+                "title": "反馈",
+                "description": "NeuroBook 的调查问卷与写给开发者的反馈"
             }
+        }
+    },
+    "commands": {
+        "nbook": {
+            "feedback": {
+                "open": {
+                    "title": "反馈",
+                    "category": "帮助",
+                    "unmounted": "这个窗口里没有反馈窗口"
+                }
+            }
+        }
+    },
+    "notice": {
+        "reminder": {
+            "message": "有一份反馈草稿等你审阅",
+            "review": "审阅"
         }
     },
     "invite": {
