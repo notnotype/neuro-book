@@ -1,0 +1,199 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00058-agent-resources-in-workbench",
+    "taskId": "t04-explorer-views-by-type",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：侧栏拆成四个视图",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d2dde9021dc174dcb59f8436141fa0ae1ca24e28ef5e368d9d5abadc9ca2f8f3",
+    "files": [
+        "index.html",
+        "r1/all-a.webp",
+        "r1/all-b.webp",
+        "r1/all-open.webp",
+        "r1/compact-500.webp",
+        "r1/empty-open.webp",
+        "r1/error-more.webp",
+        "r1/now.webp",
+        "r1/overview.webp",
+        "r1/scope-header.webp",
+        "r1/scope-segmented.webp",
+        "r1/tree-flat.webp",
+        "r1/tree-grouped.webp",
+        "r2/initial-a.webp",
+        "r2/initial-b.webp",
+        "r2/more-a.webp",
+        "r2/more-b.webp",
+        "r2/more-c.webp",
+        "r2/search-c.webp"
+    ],
+    "questions": [
+        {
+            "id": "scope-toggle",
+            "type": "single",
+            "label": "“开着的 / 全部”的切换放哪？",
+            "options": [
+                {
+                    "value": "header",
+                    "label": "A 标题行按钮"
+                },
+                {
+                    "value": "segmented",
+                    "label": "B 顶部分段条"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "header"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "all-view",
+            "type": "single",
+            "label": "“全部”里怎么找、怎么加载？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A 常驻搜索、自动加载、标出开着的"
+                },
+                {
+                    "value": "b",
+                    "label": "B 搜索按钮、加载更多、只标当前"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "session-tree",
+            "type": "single",
+            "label": "展开一个会话，下面怎么排？",
+            "options": [
+                {
+                    "value": "flat",
+                    "label": "A home 平铺，末尾临时文件"
+                },
+                {
+                    "value": "grouped",
+                    "label": "B home 与临时文件两个子项"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "flat"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "session-log",
+            "type": "single",
+            "label": "会话目录里的 session.jsonl 还显示吗？",
+            "options": [
+                {
+                    "value": "hidden",
+                    "label": "A 缺省藏起，标题行开关"
+                },
+                {
+                    "value": "always",
+                    "label": "B 照旧总显示"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "hidden"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "collapsed-title",
+            "type": "single",
+            "label": "收起的分区标题要不要带补充？",
+            "options": [
+                {
+                    "value": "clean",
+                    "label": "A 只写名字"
+                },
+                {
+                    "value": "hint",
+                    "label": "B 带数量或只读"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "clean"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rest",
+            "type": "confirm",
+            "label": "其余照原型",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "load-error",
+            "type": "single",
+            "label": "第 2 轮：“全部”加载失败怎么显示？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A 列表末尾一行"
+                },
+                {
+                    "value": "b",
+                    "label": "B 底栏安静一行"
+                },
+                {
+                    "value": "c",
+                    "label": "C 先自动重试，再同 B"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-10T07:51:29.389Z"
+}
