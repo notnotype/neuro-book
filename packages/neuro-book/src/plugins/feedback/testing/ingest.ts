@@ -18,6 +18,7 @@ import {Database} from "bun:sqlite";
 import {join} from "node:path";
 
 import {createFeedbackModule, DEFAULT_FEEDBACK_CONFIG, FEEDBACK_INGEST_PREFIX, feedbackMigrations} from "@notnotype/nb-site-feedback";
+import type {FeedbackConfig} from "@notnotype/nb-site-feedback";
 import type {SurveyContent} from "@notnotype/nb-site-feedback-contract";
 import {Hono} from "hono";
 
@@ -55,6 +56,8 @@ export interface TestFeedbackIngest {
     /** 模块库里这份问卷记下的答卷编号，按编号排。 */
     storedResponseIds(surveyId: string): string[];
     /** 模块库里记下的反馈：编号、类别、标题、正文、联系方式（没留为 null）、环境（没附为 null），按编号排。 */
+    /** 模块库里记下的报告：编号、工具、简述、Profile、环境（JSON 原文），按编号排。 */
+    storedIssues(): Array<{reportId: string; tool: string; issue: string; profile: string; environment: string}>;
     storedMessages(): Array<{messageId: string; category: string; title: string; body: string; contact: string | null; environment: string | null}>;
     script(...responses: ScriptedResponse[]): void;
     loseNextResponse(): void;
@@ -82,12 +85,17 @@ function openDb(dir: string): Database {
     return db;
 }
 
-export function startTestFeedbackIngest(dir: string, clock: {now(): number}): TestFeedbackIngest {
+/** 收件端的配置覆盖：限流与表上限，用来在真实的模块上造出额度用完、被限流、收件端已满。 */
+export interface TestIngestOptions {
+    readonly config?: Partial<FeedbackConfig>;
+}
+
+export function startTestFeedbackIngest(dir: string, clock: {now(): number}, options: TestIngestOptions = {}): TestFeedbackIngest {
     const db = openDb(dir);
     const silent = (): void => undefined;
     const module = createFeedbackModule({
         db,
-        config: {...DEFAULT_FEEDBACK_CONFIG, retentionDays: 30, surveysLimit: 100_000, postLimit: 100_000, submitLimit: 100_000, defaultMaxResponses: 1000},
+        config: {...DEFAULT_FEEDBACK_CONFIG, retentionDays: 30, surveysLimit: 100_000, postLimit: 100_000, submitLimit: 100_000, defaultMaxResponses: 1000, issueLimit: 100_000, issuePostLimit: 100_000, ...options.config},
         log: {info: silent, warn: silent, error: silent},
         siteUrl: SITE_URL,
         clock,
@@ -163,6 +171,7 @@ export function startTestFeedbackIngest(dir: string, clock: {now(): number}): Te
             await admin("POST", `/admin/surveys/${surveyId}/close`);
         },
         storedResponseIds: (surveyId) => db.query<{response_id: string}, [string]>("SELECT response_id FROM feedback_response WHERE survey_id = ? ORDER BY response_id").all(surveyId).map((row) => row.response_id),
+        storedIssues: () => db.query<{report_id: string; tool: string; issue: string; profile: string; environment_json: string}, []>("SELECT report_id, tool, issue, profile, environment_json FROM feedback_issue ORDER BY report_id").all().map((row) => ({reportId: row.report_id, tool: row.tool, issue: row.issue, profile: row.profile, environment: row.environment_json})),
         storedMessages: () => db.query<{message_id: string; category: string; title: string; body: string; contact: string | null; environment_json: string | null}, []>("SELECT message_id, category, title, body, contact, environment_json FROM feedback_message ORDER BY message_id").all().map((row) => ({messageId: row.message_id, category: row.category, title: row.title, body: row.body, contact: row.contact, environment: row.environment_json})),
         script: (...responses) => void scripted.push(...responses),
         loseNextResponse: () => {

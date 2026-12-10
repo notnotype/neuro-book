@@ -24,6 +24,11 @@ export const RETRY_MAX_MS = 60 * 60_000;
  */
 export const RETRY_AFTER_RANGE: RetryAfterRange = {minMs: 30_000, maxMs: DAY_MS};
 
+/** 把毫秒数夹进 `RETRY_AFTER_RANGE`（回应体里的 `retryAfter` 秒数换成毫秒之后用）。 */
+export function clampRetryAfterMs(ms: number): number {
+    return Math.min(Math.max(RETRY_AFTER_RANGE.minMs, ms), RETRY_AFTER_RANGE.maxMs);
+}
+
 /** 第 `failures` 次失败（从 1 起）之后要等多久。 */
 export function backoffDelay(failures: number): number {
     return Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS);

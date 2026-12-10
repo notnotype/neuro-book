@@ -209,8 +209,17 @@ export type Invite = Static<typeof InviteSchema>;
 export const ReminderSchema = Type.Object({draft: Type.String()}, {additionalProperties: false});
 export type Reminder = Static<typeof ReminderSchema>;
 
+/**
+ * 交给一个窗口的询问（issue-reports.md 输出 9）：要不要把 Agent 遇到的问题发给开发者。`count` 是此刻待发的报告数；动作“查看”
+ * 打开“Agent 遇到的问题”，回答经 `issuesContract` 的 `answerIssueSetting`，或在设置页改发送设置。
+ */
+export const InquirySchema = Type.Object({count: Type.Integer({minimum: 1})}, {additionalProperties: false});
+export type Inquiry = Static<typeof InquirySchema>;
+/** 询问被撤回的事件没有载荷。 */
+export type InquiryWithdrawn = Static<typeof NoInput>;
+
 /** 窗口回告它显示的哪一类通知被移除了（issue-reports.md 输出 15）。 */
-export const NoticeKindSchema = Type.Union([Type.Literal("invite"), Type.Literal("reminder")]);
+export const NoticeKindSchema = Type.Union([Type.Literal("invite"), Type.Literal("reminder"), Type.Literal("inquiry")]);
 
 const NoInput = Type.Object({}, {additionalProperties: false});
 
@@ -226,6 +235,9 @@ const NoInput = Type.Object({}, {additionalProperties: false});
  * - 事件 `changed`：状态变了推给所有订阅的窗口。窗口先订阅再读，断开重连后重读。
  * - 事件 `invited`：只推给被选中的那一个窗口（服务端入口按调用方实例各给一份事件源）。没有订阅它的窗口不会被选中。
  * - 事件 `reminded`：草稿提醒，同样只推给被选中的窗口；窗口要两个事件都订阅才收得到提醒。
+ * - 事件 `inquired`：问题报告的询问（issue-reports.md 输出 9），同样只推给被选中的窗口；窗口要订阅 `invited`、`reminded`、`inquired`
+ *   三个才可能被选中。
+ * - 事件 `inquiryWithdrawn`：交出去的询问被撤回（发送设置有了回答，来源不分，输出 10）；只推给显示着询问的那个窗口，窗口撤掉通知。
  */
 export const feedbackContract = defineRemoteService({
     id: "nbook.feedback/surveys",
@@ -252,5 +264,7 @@ export const feedbackContract = defineRemoteService({
         changed: {filter: NoInput, payload: FeedbackViewSchema},
         invited: {filter: NoInput, payload: InviteSchema},
         reminded: {filter: NoInput, payload: ReminderSchema},
+        inquired: {filter: NoInput, payload: InquirySchema},
+        inquiryWithdrawn: {filter: NoInput, payload: NoInput},
     },
 });

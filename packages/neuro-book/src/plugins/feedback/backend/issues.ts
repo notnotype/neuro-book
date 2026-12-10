@@ -1,6 +1,8 @@
 /**
- * 问题报告的本机记录（docs/specs/feedback/issue-reports.md 输出 1 到 6、13、14 与“失败与恢复”）：工具 `report_issue` 调到的服务，
- * 窗口调的 `issuesContract` 的实现体。发送、询问与设置行是后面的片（S11），它们与本服务共用同一份 `RecordCell<IssuesState>`。
+ * 问题报告的本机记录（docs/specs/feedback/issue-reports.md 输出 1 到 6、10、13、14、16 与“失败与恢复”）：工具 `report_issue` 调到的服务，
+ * 窗口调的 `issuesContract` 的实现体。发送（`issue-sender.ts`）、询问（`inquiry.ts`）与设置的联动（`issue-setting.ts`）与本服务共用同一份
+ * `RecordCell<IssuesState>`；它们各自的状态改动由它们自己经 `update` 写，本服务只管报告的记下、删除、过期，和设置联动要改的两处：待发改成
+ * 不发送、同意时的格式版本。
  *
  * 每次改动经记录的 `update` 一次写完；工具的结果在写入完成之后才交回。脱敏发生在写入之前（它要读项目登记表，是异步的），
  * 会话限额、去重与修剪在 `update` 的回调里，所以几个进程共用这条记录时也按写入时的最新状态算。
@@ -9,7 +11,7 @@
 import {issueDraftIssue} from "@notnotype/nb-site-feedback-contract/constants";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {ISSUE_EXPIRY_MS, MAX_ISSUES, MAX_ISSUES_PER_SESSION} from "../shared/issues";
+import {ISSUE_EXPIRY_MS, ISSUE_FORMAT_VERSION, MAX_ISSUES, MAX_ISSUES_PER_SESSION} from "../shared/issues";
 import type {IssueEnvironment, IssueList, IssueReport, IssuesState, IssueView} from "../shared/issues";
 import type {RecordCell} from "./cell";
 import type {RedactResult} from "./redact";
@@ -33,8 +35,10 @@ export interface IssueServiceOptions {
     /** 发送设置；没问过为 null。 */
     readonly sendSetting: () => "auto" | "never" | null;
     readonly warn: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
-    /** 报告列表变了（记下、删除、过期）：推事件、重排过期的计时。 */
+    /** 报告列表变了（记下、删除、过期、状态变）：推事件、重排过期的计时。 */
     readonly changed: () => void;
+    /** 新记下了一份（只在这时调，不含重复与超限）：排发送的随机延迟、让询问再判一次。 */
+    readonly recorded: () => void;
 }
 
 /**
@@ -110,6 +114,7 @@ export class IssueService {
             return {ok: false, code: "storage-failed"};
         }
         if (written.result.outcome === "recorded" || written.result.dropped) this.#options.changed();
+        if (written.result.outcome === "recorded") this.#options.recorded();
         if (written.result.outcome === "session-limit") return {ok: false, code: "session-limit"};
         return {ok: true};
     }
@@ -157,6 +162,40 @@ export class IssueService {
         if (!read.ok) return null;
         const pending = read.state.reports.filter((report) => report.status === "pending").map((report) => report.at + ISSUE_EXPIRY_MS);
         return pending.length === 0 ? null : Math.min(...pending);
+    }
+
+    /** 发送设置改成不发送（输出 14）：待发的全部标“不发送”，交回改了几份。已发送、被拒的不动。 */
+    async markNever(): Promise<number> {
+        return this.#write("never", (state, now) => {
+            const live = pruneExpired(state, now);
+            const pending = live.reports.filter((report) => report.status === "pending").length;
+            return {state: pending === 0 ? live : {...live, reports: live.reports.map((report) => (report.status === "pending" ? {...report, status: "never"} : report))}, count: pending, dropped: live !== state};
+        });
+    }
+
+    /** 同意（输出 10）：记下此刻的报告格式版本；已经是它时不写。交回有没有记下（写失败为假，已是它为真）。 */
+    async recordConsent(): Promise<boolean> {
+        const written = await this.#options.cell.update((state) => ({state: state.consentFormat === ISSUE_FORMAT_VERSION ? state : {...state, consentFormat: ISSUE_FORMAT_VERSION}, result: null}));
+        if (!written.ok) this.#options.warn("feedback.issues-unwritable", "the consent could not be recorded", {step: "consent", code: written.code, detail: written.detail});
+        return written.ok;
+    }
+
+    /**
+     * 报告格式升级（输出 16）：发送设置是自动发送、而同意时记下的版本低于应用现在的（没记过也算：记不清同意的是哪一版时保守地再问）时，
+     * 清掉同意与上一次询问的时刻（回到没问过，询问按输出 9 的条件再问，不再等 14 天），交回 true；调用方随后清掉设置值。
+     * 只在启动时调：别处调会赶在刚写下的同意落盘之前误清。
+     */
+    async revokeStaleConsent(): Promise<boolean> {
+        if (this.#options.sendSetting() !== "auto") return false;
+        const written = await this.#options.cell.update((state) => {
+            const stale = state.consentFormat === null || state.consentFormat < ISSUE_FORMAT_VERSION;
+            return {state: stale ? {...state, consentFormat: null, lastInquiryAt: null} : state, result: stale};
+        });
+        if (!written.ok) {
+            this.#options.warn("feedback.issues-unwritable", "the consent could not be checked against the report format", {step: "format", code: written.code, detail: written.detail});
+            return false;
+        }
+        return written.result;
     }
 
     /** 写一次，改了才通知；交回 `count`。写失败记诊断、算没改。 */
