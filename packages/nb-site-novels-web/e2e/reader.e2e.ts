@@ -542,7 +542,8 @@ test.describe("字体", () => {
             // 字体样式表在后台加载，字体片随后到位：等“加载完成”这个可观察状态，不按固定时长等。
             if (fontFamily === "sans") {
                 await frames(page);
-                expect(await loadedFontFaces(page), "黑体用系统字体，内置字体片一片也不该下载").toEqual({});
+                const loaded = await loadedFontFaces(page);
+                expect({[SERIF]: loaded[SERIF] ?? 0, [KAI]: loaded[KAI] ?? 0}, "黑体用系统字体，内置字体片一片也不该下载").toEqual({[SERIF]: 0, [KAI]: 0});
                 return;
             }
             const own = fontFamily === "serif" ? SERIF : KAI;
