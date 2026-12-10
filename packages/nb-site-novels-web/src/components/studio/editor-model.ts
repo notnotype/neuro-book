@@ -17,6 +17,12 @@ export const WORD_COUNT_DEBOUNCE_MS = 300;
  */
 export type StudioEditorFlushResult = "flushed" | "composing" | "unwritable";
 
+/**
+ * `reload`（页面换了整篇：载入远端草稿等）那次事务带的标记：文档整篇换了，工具条的控制器据此收起全部卡片
+ * （批注卡里的 `ref`、被选中的文字在新文档里都没有意义，写模式里没存的意见随之丢弃）。回填写法等别的宿主事务不带它，卡片不受影响。
+ */
+export const RELOAD_TRANSACTION_META = "nbSiteReload";
+
 /** 站点服务端接受的方言（`docs/adr/0066`、净化器 `sanitizer.ts`）：批注、提示块、对齐、双语、注音、文字标记；另加核心语法。 */
 export const SITE_DIALECTS: ReadonlySet<string> = new Set(["comment", "callout", "align", "bilingual", "ruby", "text-marks"]);
 
@@ -39,4 +45,51 @@ export function countCodePoints(text: string): number {
     let count = 0;
     for (const _ of text) count += 1;
     return count;
+}
+
+/**
+ * 跟踪稿面的输入法组字：宿主（`StudioEditor.vue`）与工具条控制器（`use-editor-tools.ts`）各自要一份组字状态，用同一套判断。
+ * 只看可编辑区上的 `compositionstart` 与 `compositionend`，不看 ProseMirror 的 `view.composing`：后者同样只靠 `compositionend` 复位，
+ * 取消组字却不发 `compositionend` 的浏览器会让两者一起卡住。兜底有两路：这里在已有不在组字中（`isComposing` 为假）的按键或输入时
+ * 视为组字已结束；失焦由调用方在自己的失焦处理里调返回值的 `endIfActive`。
+ */
+export function trackComposition(
+    dom: HTMLElement,
+    hooks: {onStart(): void; onEnd(): void},
+): {endIfActive(): void; stop(): void} {
+    let active = false;
+    const end = (): void => {
+        active = false;
+        hooks.onEnd();
+    };
+    const onStart = (): void => {
+        active = true;
+        hooks.onStart();
+    };
+    const onStuck = (event: Event): void => {
+        if (active && !(event as KeyboardEvent | InputEvent).isComposing) end();
+    };
+    dom.addEventListener("compositionstart", onStart);
+    dom.addEventListener("compositionend", end);
+    dom.addEventListener("keydown", onStuck);
+    dom.addEventListener("input", onStuck);
+    return {
+        endIfActive: () => {
+            if (active) end();
+        },
+        stop: () => {
+            dom.removeEventListener("compositionstart", onStart);
+            dom.removeEventListener("compositionend", end);
+            dom.removeEventListener("keydown", onStuck);
+            dom.removeEventListener("input", onStuck);
+        },
+    };
+}
+
+/**
+ * 这一次按键是不是输入法的：`isComposing`，或 `keyCode === 229`（WebKit 上组字结束后才发的、确认候选词的那一下 Enter，
+ * 此时 `isComposing` 已为假）。nb-ui 的 `SearchSelect`、`TagInput` 与 `PromptEditor` 同一写法。
+ */
+export function isImeKeydown(event: KeyboardEvent): boolean {
+    return event.isComposing || event.keyCode === 229;
 }

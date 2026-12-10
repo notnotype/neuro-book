@@ -6,7 +6,7 @@
  */
 import {Button, DropdownMenu, IconButton, Separator, Toolbar, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
-import {computed} from "vue";
+import {computed, ref} from "vue";
 
 import {useNovelsText} from "../../text";
 import {ALIGN_ITEMS, HEADING_ITEMS} from "./editor-tools-model";
@@ -34,6 +34,14 @@ const emit = defineEmits<{
 }>();
 
 const t = useNovelsText();
+
+/**
+ * 三个下拉的展开态：`aria-haspopup`、`aria-expanded` 要写在可聚焦的按钮上。reka 把它们写在触发器的外层 `span`（`Tooltip` 夹在
+ * 触发器里，要隔一层 `span` 才不吞点击），读屏聚焦在按钮上听不到，所以按钮自己再写一份。nb-ui 的 `Tooltip` 嵌在触发器里能直接用后可拿掉。
+ */
+const headingOpen = ref(false);
+const alignOpen = ref(false);
+const moreOpen = ref(false);
 
 const btnSize = computed<"sm" | "touch">(() => (props.touch ? "touch" : "sm"));
 const menuSide = computed<"top" | "bottom">(() => (props.touch ? "top" : "bottom"));
@@ -128,6 +136,7 @@ function handleAlignSelect(id: string): void {
                             :disabled="readonly || !snapshot.canUndo"
                             :aria-label="t('studio.editor.tools.undo')"
                             data-editor-action="undo"
+                            data-studio-tool="undo"
                             @mousedown.prevent
                             @click="emit('action', 'undo')"
                         />
@@ -141,6 +150,7 @@ function handleAlignSelect(id: string): void {
                             :disabled="readonly || !snapshot.canRedo"
                             :aria-label="t('studio.editor.tools.redo')"
                             data-editor-action="redo"
+                            data-studio-tool="redo"
                             @mousedown.prevent
                             @click="emit('action', 'redo')"
                         />
@@ -151,7 +161,7 @@ function handleAlignSelect(id: string): void {
             <Separator orientation="vertical" class="set-sep" />
 
             <div class="set-group">
-                <DropdownMenu :items="headingMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
+                <DropdownMenu v-model:open="headingOpen" :items="headingMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
                         <Tooltip :text="tip(t('studio.editor.tools.headingMenu'))">
                             <Button
@@ -161,6 +171,9 @@ function handleAlignSelect(id: string): void {
                                 class="set-heading-btn"
                                 :aria-label="t('studio.editor.tools.headingMenu')"
                                 data-editor-action="heading-menu"
+                                aria-haspopup="menu"
+                                :aria-expanded="headingOpen"
+                                data-studio-tool="block"
                                 @mousedown.prevent
                             >
                                 <span class="set-heading-btn__label">{{ currentHeadingLabel }}</span>
@@ -184,6 +197,7 @@ function handleAlignSelect(id: string): void {
                             :aria-label="t('studio.editor.tools.bold')"
                             :aria-pressed="snapshot.bold"
                             data-editor-action="bold"
+                            data-studio-tool="bold"
                             @mousedown.prevent
                             @click="emit('action', 'bold')"
                         />
@@ -199,6 +213,7 @@ function handleAlignSelect(id: string): void {
                             :aria-label="t('studio.editor.tools.italic')"
                             :aria-pressed="snapshot.italic"
                             data-editor-action="italic"
+                            data-studio-tool="italic"
                             @mousedown.prevent
                             @click="emit('action', 'italic')"
                         />
@@ -214,6 +229,7 @@ function handleAlignSelect(id: string): void {
                             :aria-label="t('studio.editor.tools.strike')"
                             :aria-pressed="snapshot.strike"
                             data-editor-action="strike"
+                            data-studio-tool="strike"
                             @mousedown.prevent
                             @click="emit('action', 'strike')"
                         />
@@ -246,6 +262,7 @@ function handleAlignSelect(id: string): void {
                             :aria-label="t('studio.editor.tools.bulletList')"
                             :aria-pressed="snapshot.bulletList"
                             data-editor-action="bullet-list"
+                            data-studio-tool="bullet"
                             @mousedown.prevent
                             @click="emit('action', 'bullet-list')"
                         />
@@ -261,6 +278,7 @@ function handleAlignSelect(id: string): void {
                             :aria-label="t('studio.editor.tools.orderedList')"
                             :aria-pressed="snapshot.orderedList"
                             data-editor-action="ordered-list"
+                            data-studio-tool="ordered"
                             @mousedown.prevent
                             @click="emit('action', 'ordered-list')"
                         />
@@ -276,6 +294,7 @@ function handleAlignSelect(id: string): void {
                             :aria-label="t('studio.editor.tools.quote')"
                             :aria-pressed="snapshot.quote"
                             data-editor-action="quote"
+                            data-studio-tool="quote"
                             @mousedown.prevent
                             @click="emit('action', 'quote')"
                         />
@@ -291,12 +310,13 @@ function handleAlignSelect(id: string): void {
                             :aria-label="t('studio.editor.tools.callout')"
                             :aria-pressed="snapshot.callout"
                             data-editor-action="callout"
+                            data-studio-tool="callout"
                             @mousedown.prevent
                             @click="emit('action', 'callout')"
                         />
                     </span>
                 </Tooltip>
-                <DropdownMenu :items="alignMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="handleAlignSelect">
+                <DropdownMenu v-model:open="alignOpen" :items="alignMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="handleAlignSelect">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
                         <Tooltip :text="tip(t('studio.editor.tools.alignMenu'))">
                             <IconButton
@@ -306,6 +326,9 @@ function handleAlignSelect(id: string): void {
                                 :disabled="readonly"
                                 :aria-label="t('studio.editor.tools.alignMenu')"
                                 data-editor-action="align-menu"
+                                aria-haspopup="menu"
+                                :aria-expanded="alignOpen"
+                                data-studio-tool="align"
                                 @mousedown.prevent
                             />
                         </Tooltip>
@@ -326,6 +349,7 @@ function handleAlignSelect(id: string): void {
                             :aria-label="t('studio.editor.tools.comment')"
                             :aria-pressed="snapshot.inComment"
                             data-editor-action="comment"
+                            data-studio-tool="comment"
                             data-editor-comment-trigger
                             @mousedown.prevent
                             @click="emit('action', 'comment')"
@@ -342,12 +366,13 @@ function handleAlignSelect(id: string): void {
                             :aria-label="t('studio.editor.tools.link')"
                             :aria-pressed="snapshot.link"
                             data-editor-action="link"
+                            data-studio-tool="link"
                             @mousedown.prevent
                             @click="emit('action', 'link')"
                         />
                     </span>
                 </Tooltip>
-                <DropdownMenu :items="moreMenuItems" :side="menuSide" align="end" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
+                <DropdownMenu v-model:open="moreOpen" :items="moreMenuItems" :side="menuSide" align="end" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
                         <Tooltip :text="tip(t('studio.editor.tools.moreMenu'))">
                             <IconButton
@@ -357,6 +382,9 @@ function handleAlignSelect(id: string): void {
                                 :disabled="readonly"
                                 :aria-label="t('studio.editor.tools.moreMenu')"
                                 data-editor-action="more-menu"
+                                aria-haspopup="menu"
+                                :aria-expanded="moreOpen"
+                                data-studio-tool="more"
                                 @mousedown.prevent
                             />
                         </Tooltip>

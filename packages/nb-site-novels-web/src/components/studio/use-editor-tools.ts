@@ -32,11 +32,12 @@ import {
     sharedHref,
 } from "@notnotype/nb-markdown/editor";
 import type {CommentInfo, CommentRef, SlashMatch} from "@notnotype/nb-markdown/editor";
-import {suggestionMenuOptions} from "@notnotype/nb-ui/components";
+import {suggestionMenuOptions, suggestionOptionId} from "@notnotype/nb-ui/components";
 import type {SuggestionMenuGroup} from "@notnotype/nb-ui/components";
 import {getMarkRange} from "@tiptap/core";
 import type {Editor} from "@tiptap/core";
 import {NodeSelection, TextSelection} from "@tiptap/pm/state";
+import type {Transaction} from "@tiptap/pm/state";
 import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
@@ -44,6 +45,7 @@ import type {useNovelsText} from "../../text";
 import {createCommentLineAnchor, createNodeTopAnchor, createPosAnchor, createSelectionAnchor} from "./editor-anchors";
 import type {VirtualAnchor} from "./editor-anchors";
 import {setStudioKeyHandlers} from "./editor-keys";
+import {isImeKeydown, RELOAD_TRANSACTION_META, trackComposition} from "./editor-model";
 import {isSiteAllowedHref} from "./editor-language";
 import {EMPTY_SNAPSHOT, filterSlashCommands, normalizeAlignOption, normalizeCalloutKind, SLASH_COMMANDS, SLASH_GROUPS} from "./editor-tools-model";
 import type {ActiveDialectBlock, AlignOption, CalloutKind, EditorToolbarSnapshot, HeadingId, SlashGroupId} from "./editor-tools-model";
@@ -58,6 +60,8 @@ export interface EditorToolsOptions {
     readonly touch: Readonly<Ref<boolean>>;
     /** 工具条与软键盘盖在稿面底部的高度（像素），浮层的锚点避开它。 */
     readonly bottomReserve: Readonly<Ref<number>>;
+    /** 斜杠菜单列表的 DOM id（同一个 id 交给 `SuggestionMenu`）：稿面的 `aria-controls` 指向它。 */
+    readonly slashMenuId: string;
     readonly t: ReturnType<typeof useNovelsText>;
 }
 
@@ -105,7 +109,7 @@ const OVERLAY_EDGE_PX = 16;
 const OVERLAY_MIN_CAP_PX = 240;
 
 export function useEditorTools(options: EditorToolsOptions) {
-    const {editor, scroller, readonly, touch, bottomReserve, t} = options;
+    const {editor, scroller, readonly, touch, bottomReserve, slashMenuId, t} = options;
 
     const snapshot = ref<EditorToolbarSnapshot>(EMPTY_SNAPSHOT);
     /** 文档每换一版加一：依赖文档内容的计算属性（批注卡里的条目）靠它重算。 */
@@ -114,6 +118,9 @@ export function useEditorTools(options: EditorToolsOptions) {
     /** 输入法组字中：组字期间不刷新菜单与卡片（候选词会让文档反复变化）。 */
     const composing = ref(false);
     const overlayCapPx = ref(0);
+
+    /** 给锚点用：软键盘弹出后高度才变，锚点每次量矩形时现读。 */
+    const readBottomReserve = (): number => bottomReserve.value;
 
     let lastDocRef: Editor["state"]["doc"] | null = null;
     let highlightedDialectEl: Element | null = null;
@@ -143,7 +150,7 @@ export function useEditorTools(options: EditorToolsOptions) {
         const instance = editor.value;
         if (!slashOpen.value || instance === null || slashMatch.value === null) return null;
         const from = slashMatch.value.from;
-        return createPosAnchor(instance, scroller.value, () => from, bottomReserve.value);
+        return createPosAnchor(instance, scroller.value, () => from, readBottomReserve);
     });
     /** 触控布局下，下方放不下 220 像素且上方更宽时翻到上面；别的布局交给菜单自己按空间选。 */
     const slashSide = computed<"auto" | "top" | "bottom">(() => {
@@ -245,7 +252,7 @@ export function useEditorTools(options: EditorToolsOptions) {
         const instance = editor.value;
         if (block === null || instance === null) return null;
         const pos = block.pos;
-        return createNodeTopAnchor(instance, scroller.value, () => pos, bottomReserve.value);
+        return createNodeTopAnchor(instance, scroller.value, () => pos, readBottomReserve);
     });
     /** 光标所在的方言块在稿面上标出虚线边界（样式在 `StudioEditor.vue`）：只在微条显示时标。 */
     watch(visibleDialectBlock, (block) => {
@@ -303,9 +310,11 @@ export function useEditorTools(options: EditorToolsOptions) {
             textColor: typeof textColor === "string" && textColor !== "" ? textColor : null,
             highlightColor: typeof highlightColor === "string" && highlightColor !== "" ? highlightColor : null,
         };
-        // 斜杠只在段首触发：正文里输入斜杠不弹。
+        // 斜杠只在空段落里触发（段里只有 `/查询` 或 `、查询`）：正文中间与非空段落的行首打斜杠都不弹。
         const rawSlash = activeSlash(instance);
-        slashMatch.value = rawSlash !== null && selection.$from.parent.type.name === "paragraph" && rawSlash.from === selection.$from.start() ? rawSlash : null;
+        const {parent} = selection.$from;
+        slashMatch.value =
+            rawSlash !== null && parent.type.name === "paragraph" && rawSlash.from === selection.$from.start() && parent.content.size === rawSlash.to - rawSlash.from ? rawSlash : null;
         dialectBlock.value = selection.empty ? findActiveDialectBlock(instance) : null;
     }
 
@@ -339,7 +348,7 @@ export function useEditorTools(options: EditorToolsOptions) {
         if (instance.state.selection.empty) return;
         rubyInitial.value = selectedRubyText(instance) ?? "";
         rubyCanRemove.value = markdownEditingActions["ruby-remove"]!.enabled(instance, {});
-        rubyAnchor.value = createSelectionAnchor(instance, scroller.value, bottomReserve.value);
+        rubyAnchor.value = createSelectionAnchor(instance, scroller.value, readBottomReserve);
         holdSelection(instance);
         rubyOpen.value = true;
     }
@@ -373,7 +382,7 @@ export function useEditorTools(options: EditorToolsOptions) {
         linkInitialHref.value = sharedHref(touching) ?? "";
         linkNeedLabel.value = touching.length === 0 && selection.empty;
         linkInitialLabel.value = "";
-        linkAnchor.value = createSelectionAnchor(instance, scroller.value, bottomReserve.value);
+        linkAnchor.value = createSelectionAnchor(instance, scroller.value, readBottomReserve);
         if (selection.empty) holdCaret(instance);
         else holdSelection(instance);
         linkOpen.value = true;
@@ -425,7 +434,7 @@ export function useEditorTools(options: EditorToolsOptions) {
         closeAllCards(false);
         const linePos = ending ? Math.max(0, pos - 1) : pos;
         const first = list[0]!;
-        commentAnchor.value = createCommentLineAnchor(instance, scroller.value, () => linePos, () => list.flatMap((item) => item.segments), bottomReserve.value);
+        commentAnchor.value = createCommentLineAnchor(instance, scroller.value, () => linePos, () => list.flatMap((item) => item.segments), readBottomReserve);
         commentState.value = {mode: "view", isNew: false, pos, ending, ref: refOf(first), quote: first.quote, initialBody: first.body, cursorIndex: 0};
     }
 
@@ -441,7 +450,7 @@ export function useEditorTools(options: EditorToolsOptions) {
                 return;
             }
             closeAllCards(false);
-            commentAnchor.value = createCommentLineAnchor(instance, scroller.value, () => target.start, () => target.segments, bottomReserve.value);
+            commentAnchor.value = createCommentLineAnchor(instance, scroller.value, () => target.start, () => target.segments, readBottomReserve);
             commentState.value = {mode: "write", isNew: false, pos: target.start, ending: false, ref: refOf(target), quote: target.quote, initialBody: target.body, cursorIndex: 0};
             return;
         }
@@ -449,7 +458,7 @@ export function useEditorTools(options: EditorToolsOptions) {
         closeAllCards(false);
         const {from, to} = instance.state.selection;
         const quote = instance.state.doc.textBetween(from, to, " ", " ").trim().slice(0, 40);
-        commentAnchor.value = createSelectionAnchor(instance, scroller.value, bottomReserve.value);
+        commentAnchor.value = createSelectionAnchor(instance, scroller.value, readBottomReserve);
         holdSelection(instance);
         commentState.value = {mode: "write", isNew: true, pos: from, ending: false, ref: null, quote, initialBody: "", cursorIndex: 0};
     }
@@ -518,10 +527,13 @@ export function useEditorTools(options: EditorToolsOptions) {
                 instance.chain().focus().unsetMarkdownBilingual().run();
             } else {
                 markdownEditingActions.bilingual!.run(instance, {text: ""});
-                // 插入后微条出现，焦点交给它的译文输入框。
+                // 插入后微条出现，焦点交给它的译文输入框。Tiptap 的 `focus()` 会在下一帧再把焦点抢回稿面，
+                // 所以请求要等那一帧之后发（它的帧回调先登记、先执行）。
                 void nextTick(() => {
                     syncEditorUi();
-                    dialectFocusRequest.value += 1;
+                    requestAnimationFrame(() => {
+                        if (!instance.isDestroyed) dialectFocusRequest.value += 1;
+                    });
                 });
             }
             syncEditorUi();
@@ -578,7 +590,9 @@ export function useEditorTools(options: EditorToolsOptions) {
         if (instance === null || block === null || block.kind !== "callout") return;
         const node = instance.state.doc.nodeAt(block.pos);
         if (node === null || node.type.name !== "callout") return;
-        instance.view.dispatch(instance.state.tr.setNodeMarkup(block.pos, undefined, {...node.attrs, type: payload.type, title: payload.title.trim() === "" ? null : payload.title}));
+        // 写进文档的标题去掉首尾空白：带首尾空格的标题写不出 Markdown，整页会进入“写不出”。作者敲的原串留在微条的输入框里。
+        const title = payload.title.trim();
+        instance.view.dispatch(instance.state.tr.setNodeMarkup(block.pos, undefined, {...node.attrs, type: payload.type, title: title === "" ? null : title}));
         syncEditorUi();
     }
 
@@ -623,7 +637,9 @@ export function useEditorTools(options: EditorToolsOptions) {
      */
     function interceptKey(event: KeyboardEvent): boolean {
         const instance = editor.value;
-        if (instance === null || composing.value || event.isComposing) return false;
+        // 只看这一次按键本身：组字中的按键归输入法（WebKit 上确认候选词的那一下 Enter 的 `isComposing` 已为假，`keyCode` 是 229）。
+        // 不看 `composing` 标志：漏发 `compositionend` 时它会卡住，而这里要的是“这一键是不是输入法的”。
+        if (instance === null || isImeKeydown(event)) return false;
         if (slashOpen.value) {
             const list = slashFlatOptions.value;
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -702,8 +718,21 @@ export function useEditorTools(options: EditorToolsOptions) {
         (instance, _previous, onCleanup) => {
             if (instance === null) return;
             const dom = instance.view.dom;
-            const onTransaction = (): void => {
-                if (!composing.value && !instance.view.composing) syncEditorUi();
+            // 组字状态只看自己的标志（含失焦与普通按键的兜底，同宿主）：ProseMirror 的 `view.composing` 同样靠 `compositionend` 复位，
+            // 漏发时两者一起卡住，不能拿它兜底。
+            const tracker = trackComposition(dom, {
+                onStart: () => {
+                    composing.value = true;
+                },
+                onEnd: () => {
+                    composing.value = false;
+                    queueMicrotask(syncEditorUi);
+                },
+            });
+            const onTransaction = ({transaction}: {transaction: Transaction}): void => {
+                // 页面换了整篇（`reload`）：卡片里的引用与选区在新文档里没有意义，全部收起；写模式里没存的批注意见随之丢弃。
+                if (transaction.getMeta(RELOAD_TRANSACTION_META) === true) closeAllCards(false);
+                if (!composing.value) syncEditorUi();
             };
             const onFocus = (): void => {
                 editorFocused.value = true;
@@ -711,19 +740,23 @@ export function useEditorTools(options: EditorToolsOptions) {
             };
             const onBlur = (): void => {
                 editorFocused.value = false;
+                tracker.endIfActive();
             };
-            const onCompositionStart = (): void => {
-                composing.value = true;
+            // 焦点留在稿面：读屏经 `aria-activedescendant` 知道斜杠菜单当前项（`SuggestionMenu.md`）。属性写在稿面的 DOM 上，菜单关了就拿掉。
+            const announceSlash = (): void => {
+                const index = slashFlatOptions.value.findIndex((item) => item.id === slashActiveId.value);
+                if (slashOpen.value && index >= 0) {
+                    dom.setAttribute("aria-controls", slashMenuId);
+                    dom.setAttribute("aria-activedescendant", suggestionOptionId(slashMenuId, index));
+                } else {
+                    dom.removeAttribute("aria-controls");
+                    dom.removeAttribute("aria-activedescendant");
+                }
             };
-            const onCompositionEnd = (): void => {
-                composing.value = false;
-                queueMicrotask(syncEditorUi);
-            };
+            const stopAnnouncing = watch([slashOpen, slashActiveId, slashFlatOptions], announceSlash, {immediate: true, flush: "post"});
             instance.on("transaction", onTransaction);
             instance.on("focus", onFocus);
             instance.on("blur", onBlur);
-            dom.addEventListener("compositionstart", onCompositionStart);
-            dom.addEventListener("compositionend", onCompositionEnd);
             dom.addEventListener("click", handleEditorClick);
             setStudioKeyHandlers(instance, {comment: openCommentAction, link: openLinkCard, intercept: interceptKey});
             syncEditorUi();
@@ -731,8 +764,11 @@ export function useEditorTools(options: EditorToolsOptions) {
                 instance.off("transaction", onTransaction);
                 instance.off("focus", onFocus);
                 instance.off("blur", onBlur);
-                dom.removeEventListener("compositionstart", onCompositionStart);
-                dom.removeEventListener("compositionend", onCompositionEnd);
+                tracker.stop();
+                stopAnnouncing();
+                // 实例可能已销毁：只动捕获下来的 DOM，不经 `instance.view`。
+                dom.removeAttribute("aria-controls");
+                dom.removeAttribute("aria-activedescendant");
                 dom.removeEventListener("click", handleEditorClick);
                 setStudioKeyHandlers(instance, null);
                 highlightedDialectEl?.removeAttribute("data-dialect-active");

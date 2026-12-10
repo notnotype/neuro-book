@@ -20,7 +20,7 @@
 - 可编辑区是 `contenteditable`，无障碍名称取目录键 `studio.editor.ariaLabel`；空文档时第一段显示占位（`studio.editor.placeholder`）。
 - 站点只开批注、提示块、对齐、双语、注音、文字标记六种方言与核心语法，不带 frontmatter；`html` 嵌入、表情与图片没有入口。读到不认识的写法时以原样块显示、字节保留。
 - 粘贴：只有图片（截图、从文件管理器复制文件）的粘贴整个拦下，发出 `notice`；图文混排的粘贴放行，HTML 里的 `<img>` 只留替代文字并发出 `notice`；拖进来的图片文件同样拦下并提示；拖进来的其他文件（`.docx`、`.pdf` 等）也拦下浏览器的默认动作（否则会离开页面，未交出的输入随之丢失），不提示。只读时 ProseMirror 不处理拖放，根上另有一个原生 `drop` 监听做同样的拦截。链接只认 `http`、`https`、`mailto`：粘贴进来的 `javascript:`、引用地址落成纯文字；Tiptap 的 `setLink` 与 nb-markdown 的 `link` 编辑动作（工具条与链接卡用它，直接给文字加链接标记）设不上别的协议，后者靠一个拒收事务的 ProseMirror 插件（作者的事务给文档新设了不在名单里的链接就整个拒掉，文档不变）。读入的旧链接、读入换稿与回填写法的宿主事务、撤销与重做不受影响，旧链接照样原字节写回。
-- 输入法：组字期间不写出、不重新计算；`compositionend` 后补写出。组字状态只看可编辑区上的 `compositionstart` 与 `compositionend`；没收到 `compositionend` 时，下一次 `isComposing` 为假的按键或输入事件、失焦都会结束它，不会一直卡在组字中。`Escape`、`Enter`、`Tab` 与方向键不拦，留给输入法与编辑器。
+- 输入法：组字期间不写出、不重新计算；`compositionend` 后补写出。组字状态只看可编辑区上的 `compositionstart` 与 `compositionend`；没收到 `compositionend` 时，下一次 `isComposing` 为假的按键或输入事件、失焦都会结束它，不会一直卡在组字中；这套判断（`editor-model.ts` 的 `trackComposition`）与工具条的控制器共用。`Escape`、`Enter`、`Tab` 与方向键不拦，留给输入法与编辑器。
 - 快捷键：编辑器带一个 `StudioEditorKeys` 扩展（`editor-keys.ts`），优先级高于核心：`Ctrl/⌘+K`、`Ctrl/⌘+Alt+M` 转给工具条的控制器（打开链接卡与批注卡），控制器还能在斜杠菜单与卡片开着时先截下 `Enter`、`Tab`、方向键与 `Esc`；组字期间一律不截。控制器按编辑器实例登记（`setStudioKeyHandlers`），没登记时这些键不处理。粗体、斜体、删除线、行内代码的快捷键是 Tiptap 标记自带的。
 - 失焦时立即写出一次，不等停手（不看组字状态）。
 - 焦点：组件不抢焦点；页面要时调 `focus()`。
@@ -62,7 +62,7 @@ type StudioEditorExposed = {
     editor: Editor | null;
     /** 把焦点放进稿面。 */
     focus(): void;
-    /** 载入远端草稿等：整篇换成 `text`，只替换不同的那一段，不进撤销栈，不触发 `update:modelValue`；同时清除 `unwritable`。 */
+    /** 载入远端草稿等：整篇换成 `text`，只替换不同的那一段，不进撤销栈，不触发 `update:modelValue`；同时清除 `unwritable`。文档确有改动时，工具条的控制器收起全部卡片（批注卡写模式里没存的意见随之丢弃）。 */
     reload(text: string): void;
     /** 立即写出还没写出的改动，三态结果见下。切章、发布、离开页面前先调。 */
     flush(): StudioEditorFlushResult;
@@ -83,7 +83,7 @@ type StudioEditorFlushResult =
 ## 状态
 
 - 默认：可编辑，`stats` 为读入文字的数。
-- 只读：`editable=false`，不再排写出；变成只读的当下若还有未交出的改动，先交出一次（不看组字状态）。切回可写后照常。
+- 只读：`editable=false`，不再排写出；变成只读的当下若还有未交出的改动，先交出一次（不看组字状态）。切回可写后照常。只读表达“作品已下架”这类长期状态；加载中、保存中、切章中这类临时态不要用 `readonly` 表达：变成只读会让工具条收起全部卡片，作者正在写的批注意见随之丢失。
 - 写不出：根加 `se--unwritable`，`stats.unwritable` 为真，不交出新稿；作者改到能写出（例如撤销）后自动恢复，换稿（`reload` 或 `modelValue`）同样清除。
 - 超限：只体现在 `stats.overLimit`；编辑器仍照常交出新稿，禁用保存与发布是页面的事。
 - 过渡：`unwritable` 的底色与方言块边界的 `outline-color` 过渡 `--motion-fast`、`--ease-layout`；减弱动效时降为即时。字数不做过渡。

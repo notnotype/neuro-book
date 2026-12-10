@@ -12,10 +12,12 @@ import type {CommentInfo} from "@notnotype/nb-markdown/editor";
 import {AnchoredPopover, Badge, Button, IconButton, Input, SegmentedControl, Select, Separator, SuggestionMenu, Textarea, Tooltip} from "@notnotype/nb-ui/components";
 import type {SegmentedControlOption, SegmentedControlValue, SelectOption, SuggestionMenuGroup} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
+import type {Ref} from "vue";
 
 import {useNovelsText} from "../../text";
 import type {VirtualAnchor} from "./editor-anchors";
 import {isSiteAllowedHref} from "./editor-language";
+import {isImeKeydown} from "./editor-model";
 import {ALIGN_ITEMS, CALLOUT_KINDS} from "./editor-tools-model";
 import type {ActiveDialectBlock, AlignOption, CalloutKind} from "./editor-tools-model";
 import type {LinkCardFailure} from "./use-editor-tools";
@@ -116,10 +118,30 @@ const linkErrorText = computed(() => {
     return props.linkFailure === "rejected" ? t("studio.editor.tools.linkCard.rejected") : "";
 });
 
-function focusFirstInput(container: HTMLElement | null): void {
-    void nextTick(() => {
-        container?.querySelector<HTMLElement>("input, textarea")?.focus();
-    });
+/**
+ * 浮层打开后把焦点交给卡里的第一个输入框。
+ * 卡片内容在 `open` 变真之后的那次渲染才挂载（`AnchoredPopover` 的内容经 Portal 与 Presence），所以触发的那一刻读不到元素：
+ * 触发时只记下“要聚焦”，元素出现（或下一个渲染周期里它已在）时再聚焦并清掉记号。`AnchoredPopover` 自己不移焦点。
+ * 元素已挂着的情况（批注卡从查看切到写、卡片收起又在同一渲染周期里重开）靠 `trigger` 变化后的 `nextTick` 再试一次。
+ */
+function focusOnMount(el: Readonly<Ref<HTMLElement | null>>, trigger: () => unknown, wanted: () => boolean): void {
+    let pending = false;
+    const attempt = (): void => {
+        if (!pending || el.value === null) return;
+        const input = el.value.querySelector<HTMLElement>("input, textarea");
+        if (input === null) return;
+        pending = false;
+        input.focus();
+    };
+    watch(
+        trigger,
+        () => {
+            pending = wanted();
+            if (pending) void nextTick(attempt);
+        },
+        {immediate: true},
+    );
+    watch(el, attempt, {flush: "post"});
 }
 
 watch(
@@ -127,8 +149,9 @@ watch(
     () => {
         const block = props.dialectBlock;
         if (block?.kind === "callout") {
+            // 文档里的标题是去掉首尾空白的（`handleUpdateCallout`）：草稿只差空白时是作者刚敲的，不回填。
             const next = block.calloutTitle ?? "";
-            if (calloutTitleDraft.value !== next) calloutTitleDraft.value = next;
+            if (calloutTitleDraft.value.trim() !== next) calloutTitleDraft.value = next;
         } else if (block?.kind === "bilingual") {
             const next = block.bilingualText ?? "";
             if (bilingualDraft.value !== next) bilingualDraft.value = next;
@@ -137,31 +160,38 @@ watch(
     {immediate: true},
 );
 
-watch(
+// 方言微条只在“刚插入双语对照”那一次聚焦（`dialectFocusRequest` 递增）；平时光标移进块里不抢焦点。
+focusOnMount(
+    dialectBarEl,
     () => props.dialectFocusRequest,
-    (count) => {
-        if (count > 0 && props.dialectBlock !== null) focusFirstInput(dialectBarEl.value);
-    },
+    () => props.dialectFocusRequest > 0 && props.dialectBlock !== null,
 );
 
 watch(
     () => [props.rubyOpen, props.rubyInitial] as const,
     ([open, initial]) => {
-        if (!open) return;
-        rubyDraft.value = initial;
-        focusFirstInput(rubyCardEl.value);
+        if (open) rubyDraft.value = initial;
     },
     {immediate: true},
+);
+focusOnMount(
+    rubyCardEl,
+    () => [props.rubyOpen, props.rubyInitial] as const,
+    () => props.rubyOpen,
 );
 
 watch(
     () => [props.commentOpen, props.commentMode, props.commentInitialBody] as const,
     ([open, mode, initial]) => {
-        if (!open || mode !== "write") return;
-        commentDraft.value = initial;
-        focusFirstInput(commentCardEl.value);
+        if (open && mode === "write") commentDraft.value = initial;
     },
     {immediate: true},
+);
+// 查看模式里没有输入框；切到写模式时卡片不重新挂载，靠 `commentMode` 变化再聚焦。
+focusOnMount(
+    commentCardEl,
+    () => [props.commentOpen, props.commentMode, props.commentInitialBody] as const,
+    () => props.commentOpen && props.commentMode === "write",
 );
 
 watch(
@@ -170,9 +200,26 @@ watch(
         if (!open) return;
         linkHrefDraft.value = href;
         linkLabelDraft.value = label;
-        focusFirstInput(linkCardEl.value);
     },
     {immediate: true},
+);
+focusOnMount(
+    linkCardEl,
+    () => [props.linkOpen, props.linkInitialHref, props.linkInitialLabel] as const,
+    () => props.linkOpen,
+);
+
+/**
+ * e2e 约定的 `data-studio-slash`（`plan.md`）要落在斜杠菜单的外框上，而 `SuggestionMenu` 不转发属性、外框又传送到了 body：
+ * 菜单打开后按列表的 id 找到外框补上。外框随菜单关闭卸载，不用清。nb-ui 的缺口：`SuggestionMenu` 转发属性后可删。
+ */
+watch(
+    () => props.slashAnchor,
+    (anchor) => {
+        if (anchor === null) return;
+        void nextTick(() => document.getElementById(props.slashMenuId)?.closest("[data-suggestion-menu]")?.setAttribute("data-studio-slash", ""));
+    },
+    {flush: "post"},
 );
 
 function handleCalloutTypeChange(value: string | number): void {
@@ -194,7 +241,7 @@ function handleAlignSegment(value: SegmentedControlValue): void {
 }
 
 function handleDialectKeydown(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isImeKeydown(event)) return;
     if (event.key === "Enter" || event.key === "Escape") {
         event.preventDefault();
         emit("focus-editor");
@@ -211,7 +258,7 @@ function submitRuby(): void {
 }
 
 function handleRubyKeydown(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isImeKeydown(event)) return;
     if (event.key === "Enter") {
         event.preventDefault();
         submitRuby();
@@ -228,7 +275,7 @@ function submitComment(): void {
 }
 
 function handleCommentKeydown(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isImeKeydown(event)) return;
     if (event.key === "Escape") {
         event.preventDefault();
         emit("comment-close");
@@ -249,7 +296,7 @@ function handleLinkHrefInput(value: string): void {
 }
 
 function handleLinkKeydown(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isImeKeydown(event)) return;
     if (event.key === "Enter") {
         event.preventDefault();
         submitLink();

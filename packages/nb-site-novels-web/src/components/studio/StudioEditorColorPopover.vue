@@ -50,7 +50,7 @@ function handlePickHighlight(value: string | null): void {
 <template>
     <Popover v-model:open="open" :side="side" align="center" :label="t('studio.editor.tools.colorMenu')">
         <template #trigger>
-            <!-- Tooltip 直接套在 Popover 触发器里会吞掉点击，隔一层容器。 -->
+            <!-- Tooltip 直接套在 Popover 触发器里会吞掉点击，隔一层容器；reka 的 aria-haspopup 因此落在这层容器上，按钮自己再写一份。 -->
             <span class="set-tip-host" :tabindex="disabled ? 0 : undefined">
                 <Tooltip :text="t('studio.editor.tools.colorMenu')" :disabled="open">
                     <IconButton
@@ -61,6 +61,9 @@ function handlePickHighlight(value: string | null): void {
                         :aria-label="t('studio.editor.tools.colorMenu')"
                         :aria-pressed="hasActiveColor"
                         data-editor-action="color"
+                        aria-haspopup="dialog"
+                        :aria-expanded="open"
+                        data-studio-tool="color"
                         @mousedown.prevent
                     />
                 </Tooltip>

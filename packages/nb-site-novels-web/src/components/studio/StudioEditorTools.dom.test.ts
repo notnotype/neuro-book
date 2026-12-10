@@ -7,7 +7,7 @@ import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import type {Editor} from "@tiptap/core";
 import {defineComponent, h, nextTick, ref, shallowRef} from "vue";
-import {afterEach, beforeEach, describe, expect, it} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 
 import StudioEditor from "./StudioEditor.vue";
 import StudioEditorTools from "./StudioEditorTools.vue";
@@ -23,6 +23,10 @@ interface Studio {
     readonly texts: string[];
     /** 立即写出并返回此刻交出的最新稿。 */
     md(): string;
+    /** 立即写出并返回宿主的结果（`flushed`、`unwritable`……）。 */
+    flush(): string;
+    /** 页面整篇换稿（载入远端草稿）。 */
+    reload(text: string): void;
 }
 
 interface StudioOptions {
@@ -38,7 +42,7 @@ function openStudio(markdown: string, options: StudioOptions = {}): Studio {
     });
     mounted.push(editorWrapper);
     // 编辑器实例由宿主暴露（`StudioEditor.md`），工具条从这里拿，不去翻 DOM。
-    const exposed = editorWrapper.vm as unknown as {editor: Editor | null; flush(): string};
+    const exposed = editorWrapper.vm as unknown as {editor: Editor | null; flush(): string; reload(text: string): void};
     const editor = exposed.editor;
     if (editor === null) throw new Error("宿主没有暴露编辑器");
     const tools = mount(StudioEditorTools, {
@@ -50,6 +54,8 @@ function openStudio(markdown: string, options: StudioOptions = {}): Studio {
         editor,
         tools,
         texts,
+        flush: () => exposed.flush(),
+        reload: (text: string) => exposed.reload(text),
         md: () => {
             exposed.flush();
             return texts.at(-1) ?? markdown;
@@ -117,6 +123,14 @@ function press(editor: Editor, key: string, init: KeyboardEventInit = {}): Keybo
     const event = new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...init});
     Object.defineProperty(event, "keyCode", {value: code});
     editor.view.dom.dispatchEvent(event);
+    return event;
+}
+
+/** 输入法的按键：WebKit 上确认候选词的那一下 Enter，`isComposing` 已为假、`keyCode` 是 229。 */
+function pressIme(target: Element, key: string): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, isComposing: false});
+    Object.defineProperty(event, "keyCode", {value: 229});
+    target.dispatchEvent(event);
     return event;
 }
 
@@ -268,6 +282,31 @@ describe("按钮的按下与禁用跟着选区（输出 26b）", () => {
     });
 });
 
+describe("工具条的定位属性与触发器的无障碍属性（输出 26b）", () => {
+    it("15 个工具按钮各有一个 data-studio-tool；三个下拉与色板的 aria-haspopup、aria-expanded 在按钮上并随展开态变化", async () => {
+        const studio = openStudio("一段文字\n");
+        for (const id of ["undo", "redo", "block", "bold", "italic", "strike", "color", "bullet", "ordered", "quote", "callout", "align", "comment", "link", "more"]) {
+            expect(studio.tools.findAll(`[data-studio-tool="${id}"]`), id).toHaveLength(1);
+        }
+        for (const [id, tool] of [["heading-menu", "block"], ["align-menu", "align"], ["more-menu", "more"]] as const) {
+            expect(studio.tools.get(`[data-studio-tool="${tool}"]`).element).toBe(action(studio, id).element);
+            expect(action(studio, id).attributes("aria-haspopup")).toBe("menu");
+            expect(action(studio, id).attributes("aria-expanded")).toBe("false");
+            action(studio, id).element.parentElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
+            await settle();
+            expect(action(studio, id).attributes("aria-expanded")).toBe("true");
+            document.querySelector('[role="menu"]')?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+            await settle();
+            expect(action(studio, id).attributes("aria-expanded")).toBe("false");
+        }
+        expect(action(studio, "color").attributes("aria-haspopup")).toBe("dialog");
+        expect(action(studio, "color").attributes("aria-expanded")).toBe("false");
+        await action(studio, "color").trigger("click");
+        await settle();
+        expect(action(studio, "color").attributes("aria-expanded")).toBe("true");
+    });
+});
+
 describe("两种布局的按钮尺寸（输出 26b）", () => {
     const sizeOf = (studio: Studio, id: string): string => action(studio, id).classes().join(" ");
 
@@ -403,7 +442,7 @@ describe("链接没能写进文档（输出 26b）", () => {
         const Probe = defineComponent({
             setup(_props, {expose}) {
                 const t = useNovelsText();
-                const tools = useEditorTools({editor: shallowRef<Editor | null>(editor), scroller: ref(null), readonly: ref(false), touch: ref(false), bottomReserve: ref(0), t});
+                const tools = useEditorTools({editor: shallowRef<Editor | null>(editor), scroller: ref(null), readonly: ref(false), touch: ref(false), bottomReserve: ref(0), slashMenuId: "test-slash", t});
                 expose(tools);
                 return () => h("div");
             },
@@ -434,6 +473,7 @@ describe("斜杠块菜单（输出 26b）", () => {
         await emptyLineAfter(studio.editor, "前文");
         studio.editor.commands.insertContent("/");
         await settle();
+        expect(document.querySelectorAll("[data-studio-slash]")).toHaveLength(1);
         const labels = options();
         expect(labels.length).toBeGreaterThan(8);
         for (const wanted of ["正文", "一级标题", "无序列表", "有序列表", "任务列表", "引用", "提示块", "双语对照", "分隔线", "代码块"]) {
@@ -486,6 +526,82 @@ describe("斜杠块菜单（输出 26b）", () => {
         expect(options().length).toBeGreaterThan(0);
     });
 
+    it("非空段落的行首打 / 不弹；点击选项（触屏点选）与键盘一样写出块", async () => {
+        const studio = openStudio("前文\n\n后文\n");
+        await caretIn(studio.editor, "后文", 0);
+        studio.editor.commands.insertContent("/");
+        await settle();
+        expect(options()).toEqual([]);
+
+        const second = openStudio("前文\n\n后文\n");
+        await emptyLineAfter(second.editor, "前文");
+        second.editor.commands.insertContent("/列表");
+        await settle();
+        const bullet = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent?.includes("无序列表"));
+        expect(bullet).toBeDefined();
+        bullet!.click();
+        await settle();
+        expect(options()).toEqual([]);
+        second.editor.commands.insertContent("项");
+        expect(second.md()).toBe("前文\n\n- 项\n\n后文\n");
+    });
+
+    it("稿面带着 aria-controls 与 aria-activedescendant：指向菜单与当前项，方向键后跟着换，收起后拿掉", async () => {
+        const studio = openStudio("前文\n\n后文\n");
+        await emptyLineAfter(studio.editor, "前文");
+        const dom = studio.editor.view.dom;
+        expect(dom.getAttribute("aria-activedescendant")).toBeNull();
+        studio.editor.commands.insertContent("/列表");
+        await settle();
+        const selected = (): HTMLElement => document.body.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')!;
+        expect(dom.getAttribute("aria-controls")).toBe(document.body.querySelector('[role="listbox"]')!.id);
+        expect(dom.getAttribute("aria-activedescendant")).toBe(selected().id);
+        const first = selected().id;
+        press(studio.editor, "ArrowDown");
+        await settle();
+        expect(selected().id).not.toBe(first);
+        expect(dom.getAttribute("aria-activedescendant")).toBe(selected().id);
+        press(studio.editor, "Escape");
+        await settle();
+        expect(dom.getAttribute("aria-activedescendant")).toBeNull();
+        expect(dom.getAttribute("aria-controls")).toBeNull();
+    });
+
+    it("输入法：组字期间插入 / 不弹，组字结束后弹；输入法按键（isComposing 为假、keyCode 229）不被菜单截走", async () => {
+        const studio = openStudio("前文\n\n后文\n");
+        await emptyLineAfter(studio.editor, "前文");
+        const dom = studio.editor.view.dom;
+        dom.dispatchEvent(new CompositionEvent("compositionstart", {bubbles: true}));
+        studio.editor.commands.insertContent("、");
+        await settle();
+        expect(options()).toEqual([]);
+        dom.dispatchEvent(new CompositionEvent("compositionend", {bubbles: true}));
+        await settle();
+        expect(options().length).toBeGreaterThan(0);
+        // 输入法的方向键（keyCode 229）归输入法：菜单不拿去移动当前项。
+        const current = document.body.querySelector('[role="option"][aria-selected="true"]')!.id;
+        const ime = pressIme(dom, "ArrowDown");
+        await settle();
+        expect(ime.defaultPrevented).toBe(false);
+        expect(document.body.querySelector('[role="option"][aria-selected="true"]')!.id).toBe(current);
+        press(studio.editor, "ArrowDown");
+        await settle();
+        expect(document.body.querySelector('[role="option"][aria-selected="true"]')!.id).not.toBe(current);
+    });
+
+    it("漏发 compositionend：下一个不在组字中的按键结束组字，菜单照常出现", async () => {
+        const studio = openStudio("前文\n\n后文\n");
+        await emptyLineAfter(studio.editor, "前文");
+        const dom = studio.editor.view.dom;
+        dom.dispatchEvent(new CompositionEvent("compositionstart", {bubbles: true}));
+        studio.editor.commands.insertContent("/");
+        await settle();
+        expect(options()).toEqual([]);
+        dom.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true, isComposing: false}));
+        await settle();
+        expect(options().length).toBeGreaterThan(0);
+    });
+
     it("只读不弹出：变成只读的当下已弹出的菜单也收起", async () => {
         const studio = openStudio("前文\n\n后文\n");
         await emptyLineAfter(studio.editor, "前文");
@@ -530,6 +646,16 @@ describe("方言块微条与注音（输出 26b）", () => {
         expect(studio.md()).toContain("要点");
         await clickBody("[data-dialect-unwrap]");
         expect(studio.md()).toBe("要点\n\n一段文字\n");
+    });
+
+    it("提示块标题带首尾空格时：写进文档的是去掉空格的标题，页面不进入“写不出”，输入框里留着作者敲的原串", async () => {
+        const studio = openStudio("> [!NOTE] 旧\n> 内容\n");
+        await caretIn(studio.editor, "内容", 1);
+        await settle();
+        await setInput("[data-dialect-callout-title]", " lead ");
+        expect(studio.flush()).toBe("flushed");
+        expect(studio.md()).toBe("> [!NOTE] lead\n> 内容\n");
+        expect((body("[data-dialect-callout-title]") as HTMLInputElement).value).toBe(" lead ");
     });
 
     it("双语对照：从“更多”里加，微条里填译文写进稿子；取消双语对照去掉块", async () => {
@@ -581,6 +707,222 @@ describe("方言块微条与注音（输出 26b）", () => {
         studio.editor.commands.setTextSelection(positionOf(studio.editor, "文字"));
         await settle();
         expect(body("[data-dialect-align-control]")).toBeNull();
+    });
+});
+
+/** 在当前焦点元素里打字：真实输入进的是 `document.activeElement`，所以这里也只认它。 */
+function typeIntoActive(text: string): void {
+    const active = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
+    if (active === null || !("value" in active)) throw new Error("焦点不在输入框里");
+    active.value = text;
+    active.dispatchEvent(new Event("input", {bubbles: true}));
+}
+
+describe("浮层打开后输入框直接获得焦点（输出 26b）", () => {
+    it("批注卡：Ctrl+Alt+M 打开后焦点在意见框，打的字进卡片而不是稿面", async () => {
+        const studio = openStudio("一段文字\n");
+        await select(studio.editor, "文字");
+        press(studio.editor, "m", {ctrlKey: true, altKey: true});
+        await settle();
+        expect(document.activeElement).toBe(body("[data-comment-input]"));
+        typeIntoActive("先打字");
+        await settle();
+        await clickBody("[data-comment-save]");
+        expect(studio.md()).toBe('一段<comment body="先打字">文字</comment>\n');
+    });
+
+    it("批注卡：已开着的查看卡点“编辑”切到写模式后，焦点也进意见框", async () => {
+        const studio = openStudio('甲<comment body="批语">乙乙</comment>丙\n');
+        studio.editor.view.dom.querySelector<HTMLElement>("[data-comment-marker]")!.click();
+        await settle();
+        expect(body("[data-comment-input]")).toBeNull();
+        await clickBody("[data-comment-edit]");
+        expect(document.activeElement).toBe(body("[data-comment-input]"));
+    });
+
+    it("链接卡：选中文字按 Ctrl+K 后焦点在地址框；没有选区时在显示文字框", async () => {
+        const studio = openStudio("一段文字\n");
+        await select(studio.editor, "文字");
+        press(studio.editor, "k", {ctrlKey: true});
+        await settle();
+        expect(document.activeElement).toBe(body("[data-link-href-input]"));
+        press(studio.editor, "Escape");
+        await settle();
+        await caretIn(studio.editor, "文字", 2);
+        await action(studio, "link").trigger("click");
+        await settle();
+        expect(document.activeElement).toBe(body("[data-link-label-input]"));
+    });
+
+    it("注音卡：从“更多”选注音后焦点在读音框", async () => {
+        const studio = openStudio("一段文字\n");
+        await select(studio.editor, "文字");
+        await chooseFromMenu(studio, "more-menu", "注音");
+        await settle();
+        expect(document.activeElement).toBe(body("[data-ruby-input]"));
+    });
+
+    it("双语对照：插入后焦点交给微条里的译文框；光标只是移进别的提示块时不抢焦点", async () => {
+        const studio = openStudio("一段文字\n\n> [!NOTE] 题\n> 内容\n");
+        await caretIn(studio.editor, "一段文字", 1);
+        await chooseFromMenu(studio, "more-menu", "双语对照");
+        // Tiptap 的 focus() 下一帧才把焦点抢回稿面，微条的聚焦要排在它之后：等到焦点真的落进译文框。
+        await vi.waitFor(() => expect(document.activeElement).toBe(body("[data-dialect-bilingual-text]")), WAIT);
+        studio.editor.commands.focus();
+        await caretIn(studio.editor, "内容", 1);
+        await settle();
+        expect(body("[data-dialect-callout-title]")).not.toBeNull();
+        expect(document.activeElement).not.toBe(body("[data-dialect-callout-title]"));
+    });
+});
+
+describe("卡片的收起、输入法与锚点（输出 26b）", () => {
+    it("点卡片外面与点工具条收起卡片，点卡片里面不收", async () => {
+        const studio = openStudio("一段文字\n");
+        await select(studio.editor, "文字");
+        await action(studio, "link").trigger("click");
+        await settle();
+        const input = body("[data-link-href-input]")!;
+        input.dispatchEvent(new Event("pointerdown", {bubbles: true}));
+        await settle();
+        expect(body("[data-editor-link-card]")).not.toBeNull();
+        document.body.dispatchEvent(new Event("pointerdown", {bubbles: true}));
+        await settle();
+        expect(body("[data-editor-link-card]")).toBeNull();
+
+        await select(studio.editor, "文字");
+        await action(studio, "link").trigger("click");
+        await settle();
+        expect(body("[data-editor-link-card]")).not.toBeNull();
+        action(studio, "bold").element.dispatchEvent(new Event("pointerdown", {bubbles: true}));
+        await settle();
+        expect(body("[data-editor-link-card]")).toBeNull();
+    });
+
+    it("注音卡里确认候选词的 Enter（keyCode 229）不提交；真正的 Enter 才提交", async () => {
+        const studio = openStudio("一段文字\n");
+        await select(studio.editor, "文字");
+        await chooseFromMenu(studio, "more-menu", "注音");
+        await settle();
+        await setInput("[data-ruby-input]", "wen");
+        const ime = pressIme(body("[data-ruby-input]")!, "Enter");
+        await settle();
+        expect(ime.defaultPrevented).toBe(false);
+        expect(body('[data-dialect-editor="ruby"]')).not.toBeNull();
+        expect(studio.md()).toBe("一段文字\n");
+        body("[data-ruby-input]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        await settle();
+        expect(studio.md()).toContain("wen");
+    });
+
+    it("链接卡与批注卡里同样：keyCode 229 的 Enter 与 Ctrl+Enter 不提交", async () => {
+        const studio = openStudio("一段文字\n");
+        await select(studio.editor, "文字");
+        await action(studio, "link").trigger("click");
+        await settle();
+        await setInput("[data-link-href-input]", "https://example.com");
+        pressIme(body("[data-link-href-input]")!, "Enter");
+        await settle();
+        expect(body("[data-editor-link-card]")).not.toBeNull();
+        expect(studio.md()).toBe("一段文字\n");
+        press(studio.editor, "Escape");
+        await settle();
+
+        await select(studio.editor, "文字");
+        await action(studio, "comment").trigger("click");
+        await settle();
+        await setInput("[data-comment-input]", "意见");
+        const event = new KeyboardEvent("keydown", {key: "Enter", ctrlKey: true, bubbles: true, cancelable: true, isComposing: false});
+        Object.defineProperty(event, "keyCode", {value: 229});
+        body("[data-comment-input]")!.dispatchEvent(event);
+        await settle();
+        expect(body("[data-editor-comment-card]")).not.toBeNull();
+        expect(studio.md()).toBe("一段文字\n");
+    });
+
+    it("双语对照里再从“更多”点一次双语对照：取消，不再多包一层", async () => {
+        const studio = openStudio("一段文字\n");
+        await caretIn(studio.editor, "文字");
+        await chooseFromMenu(studio, "more-menu", "双语对照");
+        await settle();
+        expect(studio.md()).not.toBe("一段文字\n");
+        await chooseFromMenu(studio, "more-menu", "双语对照");
+        await settle();
+        expect(studio.md()).toBe("一段文字\n");
+    });
+
+    it("页面整篇换稿（载入远端草稿）时开着的批注卡收起，写模式里没存的意见随之丢弃", async () => {
+        const studio = openStudio('甲<comment body="批语">乙乙</comment>丙\n');
+        await caretIn(studio.editor, "乙乙", 1);
+        await action(studio, "comment").trigger("click");
+        await settle();
+        await setInput("[data-comment-input]", "没存的意见");
+        expect(body("[data-editor-comment-card]")).not.toBeNull();
+        studio.reload("全新内容\n");
+        await settle();
+        expect(body("[data-editor-comment-card]")).toBeNull();
+        expect(studio.editor.getText()).toBe("全新内容");
+    });
+
+    it("软键盘弹出后才变大的底部留白：已打开的卡片的锚点现读，不按打开那一刻的值", async () => {
+        const editorWrapper = mount(StudioEditor, {props: {modelValue: "一段文字\n"}, attachTo: document.body});
+        mounted.push(editorWrapper);
+        const editor = (editorWrapper.vm as unknown as {editor: Editor}).editor;
+        // happy-dom 没有版面：稿面容器给一个 400 x 600 的窄屏矩形，光标矩形停在 y=500。
+        const scroller = document.createElement("div");
+        scroller.getBoundingClientRect = () => new DOMRect(0, 0, 400, 600);
+        editor.view.coordsAtPos = () => ({left: 10, right: 12, top: 500, bottom: 520});
+        const bottomReserve = ref(0);
+        const Probe = defineComponent({
+            setup(_props, {expose}) {
+                const t = useNovelsText();
+                expose(useEditorTools({editor: shallowRef<Editor | null>(editor), scroller: shallowRef<HTMLElement | null>(scroller), readonly: ref(false), touch: ref(true), bottomReserve, slashMenuId: "test-slash", t}));
+                return () => h("div");
+            },
+        });
+        const probe = mount(Probe, {attachTo: document.body});
+        mounted.push(probe);
+        const tools = probe.vm as unknown as ReturnType<typeof useEditorTools>;
+        await select(editor, "文字");
+        tools.runAction("link");
+        // 经 `vm` 暴露后 ref 已被解开，类型仍是 ref。
+        const anchor = tools.linkAnchor as unknown as {getBoundingClientRect(): DOMRect};
+        const before = anchor.getBoundingClientRect().top;
+        expect(before).toBe(500);
+        bottomReserve.value = 300;
+        expect(anchor.getBoundingClientRect().top).toBeLessThan(300);
+    });
+});
+
+describe("编辑器用 key 真重建（输出 26b）", () => {
+    it("重建 StudioEditor：开着的链接卡收起，旧实例上的监听撤净，工具条跟着新实例", async () => {
+        const slot = ref(0);
+        const docs = ["一段文字\n", "**另一章**\n"];
+        const Host = defineComponent({
+            setup() {
+                const editorRef = shallowRef<{editor: Editor | null} | null>(null);
+                return () => [
+                    h(StudioEditor, {key: slot.value, ref: editorRef, modelValue: docs[slot.value]!}),
+                    h(StudioEditorTools, {editor: editorRef.value?.editor ?? null}),
+                ];
+            },
+        });
+        const host = mount(Host, {attachTo: document.body});
+        mounted.push(host);
+        await settle();
+        const first = (host.findComponent(StudioEditor).vm as unknown as {editor: Editor}).editor;
+        await select(first, "文字");
+        press(first, "k", {ctrlKey: true});
+        await settle();
+        expect(body("[data-editor-link-card]")).not.toBeNull();
+
+        slot.value = 1;
+        await settle();
+        const second = (host.findComponent(StudioEditor).vm as unknown as {editor: Editor}).editor;
+        expect(second).not.toBe(first);
+        expect(body("[data-editor-link-card]")).toBeNull();
+        await caretIn(second, "另一章", 1);
+        expect(host.get('[data-editor-action="bold"]').attributes("aria-pressed")).toBe("true");
     });
 });
 

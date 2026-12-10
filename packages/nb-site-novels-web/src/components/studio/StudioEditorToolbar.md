@@ -39,7 +39,7 @@ type StudioEditorToolbarEmits = {
 };
 ```
 
-无 slots、无 expose。按钮有 `data-editor-action`（`undo`、`redo`、`heading-menu`、`bold`、`italic`、`strike`、`color`、`bullet-list`、`ordered-list`、`quote`、`callout`、`align-menu`、`comment`、`link`、`more-menu`），根有 `data-studio-toolbar`。
+无 slots、无 expose。按钮有 `data-editor-action`（`undo`、`redo`、`heading-menu`、`bold`、`italic`、`strike`、`color`、`bullet-list`、`ordered-list`、`quote`、`callout`、`align-menu`、`comment`、`link`、`more-menu`），根有 `data-studio-toolbar`；每个按钮另有 `data-studio-tool`（`undo`、`redo`、`block`、`bold`、`italic`、`strike`、`color`、`bullet`、`ordered`、`quote`、`callout`、`align`、`comment`、`link`、`more`），是 e2e 的定位约定。三个下拉（块类型、对齐、更多）与颜色按钮自己带 `aria-haspopup` 与随展开态变化的 `aria-expanded`（reka 写在外层 `span` 上的那一份读屏听不到；`Tooltip` 嵌进触发器后可去掉这个绕法）。
 
 ## 不支持
 

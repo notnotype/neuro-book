@@ -2,6 +2,9 @@
  * 浮层的虚拟锚点：把编辑器里的位置（选区、某个位置、批注所在行、块的顶边）换成每帧重读的矩形，交给 `AnchoredPopover` 与
  * `SuggestionMenu`。这两个组件没有碰撞边界的参数，窄屏下底部的工具条与软键盘会盖住它们，所以在这里把矩形夹进稿面滚动容器
  * 的安全区（`clampRectToCompactSafeArea`）。
+ *
+ * 底部要让出的高度（`readBottomReserve`）每次量矩形时现读，不在创建锚点时按值捕获：软键盘常在卡片打开、输入框取得焦点之后才弹出，
+ * 这时高度才变大，锚点要跟着更新。
  */
 
 import {posToDOMRect} from "@tiptap/core";
@@ -40,12 +43,12 @@ function withContext(anchor: Omit<VirtualAnchor, "contextElement">, contextEleme
 }
 
 /** 当前选区（折叠时是光标）的矩形。 */
-export function createSelectionAnchor(editor: Editor, contextElement: Element | null, bottomReservePx = 0): VirtualAnchor {
+export function createSelectionAnchor(editor: Editor, contextElement: Element | null, readBottomReserve: () => number): VirtualAnchor {
     return withContext(
         {
             getBoundingClientRect: () => {
                 const {from, to} = editor.state.selection;
-                return clampRectToCompactSafeArea(posToDOMRect(editor.view, from, to), contextElement, bottomReservePx, true);
+                return clampRectToCompactSafeArea(posToDOMRect(editor.view, from, to), contextElement, readBottomReserve(), true);
             },
         },
         contextElement,
@@ -53,13 +56,13 @@ export function createSelectionAnchor(editor: Editor, contextElement: Element | 
 }
 
 /** 文档里某个位置的矩形；位置每帧重读（斜杠触发点会随输入移动文档，但起点不变）。 */
-export function createPosAnchor(editor: Editor, contextElement: Element | null, readPos: () => number, bottomReservePx = 0): VirtualAnchor {
+export function createPosAnchor(editor: Editor, contextElement: Element | null, readPos: () => number, readBottomReserve: () => number): VirtualAnchor {
     return withContext(
         {
             getBoundingClientRect: () => {
                 const max = editor.state.doc.content.size;
                 const clamped = Math.max(0, Math.min(readPos(), max));
-                return clampRectToCompactSafeArea(posToDOMRect(editor.view, clamped, clamped), contextElement, bottomReservePx, false);
+                return clampRectToCompactSafeArea(posToDOMRect(editor.view, clamped, clamped), contextElement, readBottomReserve(), false);
             },
         },
         contextElement,
@@ -94,7 +97,7 @@ export function createCommentLineAnchor(
     contextElement: Element | null,
     readPos: () => number,
     readRanges: () => ReadonlyArray<{readonly from: number; readonly to: number}>,
-    bottomReservePx = 0,
+    readBottomReserve: () => number,
 ): VirtualAnchor {
     return withContext(
         {
@@ -108,7 +111,7 @@ export function createCommentLineAnchor(
                     const edge = leftOnLine(editor, range.from, range.to, middle, caret.height);
                     if (edge !== null) left = Math.min(left, edge);
                 }
-                return clampRectToCompactSafeArea(new DOMRect(left, caret.top, Math.max(caret.width, 4), caret.height), contextElement, bottomReservePx, true);
+                return clampRectToCompactSafeArea(new DOMRect(left, caret.top, Math.max(caret.width, 4), caret.height), contextElement, readBottomReserve(), true);
             },
         },
         contextElement,
@@ -116,14 +119,14 @@ export function createCommentLineAnchor(
 }
 
 /** 块的顶边（方言块的编辑微条贴在它上方）。 */
-export function createNodeTopAnchor(editor: Editor, contextElement: Element | null, readPos: () => number, bottomReservePx = 0): VirtualAnchor {
+export function createNodeTopAnchor(editor: Editor, contextElement: Element | null, readPos: () => number, readBottomReserve: () => number): VirtualAnchor {
     return withContext(
         {
             getBoundingClientRect: () => {
                 const dom = editor.view.nodeDOM(readPos());
                 if (!(dom instanceof Element)) return new DOMRect(0, 0, 0, 0);
                 const rect = dom.getBoundingClientRect();
-                return clampRectToCompactSafeArea(new DOMRect(rect.left, rect.top, rect.width, 1), contextElement, bottomReservePx, true);
+                return clampRectToCompactSafeArea(new DOMRect(rect.left, rect.top, rect.width, 1), contextElement, readBottomReserve(), true);
             },
         },
         contextElement,

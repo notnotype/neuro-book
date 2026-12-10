@@ -14,6 +14,8 @@ import {Extension} from "@tiptap/core";
 import type {Editor} from "@tiptap/core";
 import {Plugin, PluginKey} from "@tiptap/pm/state";
 
+import {isImeKeydown} from "./editor-model";
+
 export interface StudioKeyHandlers {
     /** `Ctrl/⌘+Alt+M`：新建或打开批注卡。 */
     comment(): void;
@@ -56,7 +58,7 @@ export const StudioEditorKeys = Extension.create({
                 props: {
                     handleKeyDown: (view, event) => {
                         // 组字中的按键归输入法（Enter 确认候选词、Escape 取消）。
-                        if (view.composing || event.isComposing) return false;
+                        if (view.composing || isImeKeydown(event)) return false;
                         return registry.get(editor)?.intercept(event) ?? false;
                     },
                 },

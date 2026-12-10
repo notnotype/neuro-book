@@ -16,7 +16,7 @@ import {markRaw, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 import {useNovelsText} from "../../text";
 import {StudioEditorKeys} from "./editor-keys";
 import {HOST_TRANSACTION_META, isImageOnly, restrictLinks, sanitizePastedHtml, siteMarkdownLanguage} from "./editor-language";
-import {countCodePoints, WORD_COUNT_DEBOUNCE_MS, WRITE_DEBOUNCE_MS} from "./editor-model";
+import {countCodePoints, RELOAD_TRANSACTION_META, trackComposition, WORD_COUNT_DEBOUNCE_MS, WRITE_DEBOUNCE_MS} from "./editor-model";
 import type {StudioEditorFlushResult, StudioEditorStats} from "./editor-model";
 
 const props = withDefaults(
@@ -53,7 +53,7 @@ let lastText = props.modelValue;
 let quiet = false;
 /**
  * 输入法组字中。只看自己挂在可编辑区上的 `compositionstart`/`compositionend`，不看 ProseMirror 的 `view.composing`：后者同样只靠
- * `compositionend` 复位，取消组字却不发 `compositionend` 的浏览器会让两者一起卡住。兜底见 `endStuckComposition` 与失焦。
+ * `compositionend` 复位，取消组字却不发 `compositionend` 的浏览器会让两者一起卡住。兜底见 `trackComposition` 与失焦。
  */
 let composing = false;
 let pendingWriteAfterCompose = false;
@@ -104,7 +104,7 @@ function refreshStats(text: string, immediateWords: boolean): void {
 }
 
 /** 宿主自己改文档（读入、回填写法）：不进撤销栈，也不当作作者的编辑。 */
-function quietly(change: (tr: Transaction) => void): void {
+function quietly(change: (tr: Transaction) => void, extraMeta?: string): void {
     if (editor === null) return;
     quiet = true;
     try {
@@ -112,6 +112,7 @@ function quietly(change: (tr: Transaction) => void): void {
         change(tr);
         tr.setMeta("addToHistory", false);
         tr.setMeta(HOST_TRANSACTION_META, true);
+        if (extraMeta !== undefined) tr.setMeta(extraMeta, true);
         if (tr.steps.length > 0) editor.view.dispatch(tr);
     } finally {
         quiet = false;
@@ -188,7 +189,7 @@ function reload(text: string): void {
     if (editor === null || codec === null) return;
     quietly((tr) => {
         map = codec!.reload(tr, text);
-    });
+    }, RELOAD_TRANSACTION_META);
     refreshStats(text, true);
 }
 
@@ -283,22 +284,18 @@ onMounted(() => {
         dirty = true;
         scheduleWrite();
     });
+    // 组字的判断与控制器共用（`trackComposition`）；编辑器随组件销毁，监听不必撤。
+    const compositionTracker = trackComposition(created.view.dom, {
+        onStart: () => {
+            composing = true;
+        },
+        onEnd: endComposition,
+    });
     created.on("blur", () => {
         // 失焦时浏览器已结束组字（有的不补发 `compositionend`）：不再等它。
-        if (composing) endComposition();
+        compositionTracker.endIfActive();
         flushNow(true);
     });
-    const dom = created.view.dom;
-    dom.addEventListener("compositionstart", () => {
-        composing = true;
-    });
-    dom.addEventListener("compositionend", endComposition);
-    // 兜底：没收到 `compositionend` 但已有不在组字中的按键或输入，说明组字早已结束。
-    const endStuckComposition = (event: Event): void => {
-        if (composing && !(event as KeyboardEvent | InputEvent).isComposing) endComposition();
-    };
-    dom.addEventListener("keydown", endStuckComposition);
-    dom.addEventListener("input", endStuckComposition);
     mount.value.addEventListener("drop", blockFileDrop as EventListener);
     refreshStats(lastText, true);
 });

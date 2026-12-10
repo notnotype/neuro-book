@@ -37,6 +37,7 @@ const tools = useEditorTools({
     readonly: toRef(props, "readonly"),
     touch: toRef(props, "touch"),
     bottomReserve: toRef(props, "bottomReserve"),
+    slashMenuId,
     t,
 });
 const {

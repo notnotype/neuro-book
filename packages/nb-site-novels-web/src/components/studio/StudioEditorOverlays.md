@@ -38,7 +38,9 @@ type StudioEditorOverlaysProps = {
 };
 ```
 
-事件名见组件的 `defineEmits`；暴露 `contains(node)`，判断一个节点是否在这些浮层里（含浮层里再打开的下拉）。挂的 `data-*`：`data-editor-comment-card`、`data-comment-prev|next|edit|delete|close|input|cancel|save|body|counter`、`data-editor-link-card`、`data-link-label-input|href-input|error|save|remove|close`、`data-studio-dialect-bar`、`data-dialect-callout-type|callout-title|bilingual-text|unwrap|align-control`、`data-dialect-editor="ruby"`、`data-ruby-input|save|remove`。
+事件名见组件的 `defineEmits`；暴露 `contains(node)`，判断一个节点是否在这些浮层里（含浮层里再打开的下拉）。挂的 `data-*`：`data-editor-comment-card`、`data-comment-prev|next|edit|delete|close|input|cancel|save|body|counter`、`data-editor-link-card`、`data-link-label-input|href-input|error|save|remove|close`、`data-studio-dialect-bar`、`data-dialect-callout-type|callout-title|bilingual-text|unwrap|align-control`、`data-dialect-editor="ruby"`、`data-ruby-input|save|remove`；斜杠菜单外框的 `data-studio-slash` 由本组件在菜单打开后补上（`SuggestionMenu` 不转发属性）。
+
+打开后输入框自动聚焦由元素挂载驱动：卡片内容要等 `AnchoredPopover` 打开后的那次渲染才挂载，所以触发时只记“要聚焦”，元素出现再聚焦；批注卡从查看切到写不重新挂载，按 `commentMode` 变化再聚焦。
 
 ## 不支持
 
