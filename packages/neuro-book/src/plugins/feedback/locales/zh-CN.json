@@ -100,5 +100,21 @@
             "stale": "暂时取不到新的问卷",
             "empty": "现在没有问卷"
         }
+    },
+    "tools": {
+        "draftCard": {
+            "review": "审阅",
+            "pending": "正在发送",
+            "sent": "已发送",
+            "missing": "草稿已不在",
+            "failed": "失败",
+            "untitled": "未命名草稿",
+            "running": "正在写草稿"
+        },
+        "issueLine": {
+            "label": "向开发者报告了一个问题",
+            "tool": "工具",
+            "issue": "简述"
+        }
     }
 }

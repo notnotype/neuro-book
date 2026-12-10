@@ -14,6 +14,7 @@ import type SurveySettingsPage from "nbook/plugins/feedback/web/components/Surve
 import type {FeedbackEntry, FeedbackView, StoredSurvey} from "../../shared/contracts";
 import {rawBodyOf} from "../answers";
 import {withFeedbackText} from "./feedback-text";
+import {toolCardFixtures} from "./tool-cards.fixtures";
 import {
     SAMPLE_DRAFT,
     SAMPLE_ENVIRONMENT,
@@ -141,4 +142,5 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => withFeedbackText((await import("./SurveySettingsPageFixture.vue")).default),
     }),
+    ...toolCardFixtures,
 ];
