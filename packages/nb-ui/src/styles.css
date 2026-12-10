@@ -411,6 +411,11 @@ input.nb-ui-native-input[type="number"] {
     margin-right: auto;
 }
 
+/* 列里的名称不再靠自动外边距把右侧推开（那会让它按内容宽度排、省略号出不来），改成撑满列宽，由列自己取内容宽度。 */
+.nb-ui-menu-item__text > .nb-ui-menu-item__label {
+    margin-right: 0;
+}
+
 /*
  * 第二行：与 Checkbox、Switch 的 description 同一组令牌（`--text-xs`、`--text-muted`），单行省略。
  * 同一项里 `hint`（右侧快捷键）占 `flex: 1 1 0%`，说明在名称列里不和它抢宽度：列取内容宽度，列放不下时一起截。
