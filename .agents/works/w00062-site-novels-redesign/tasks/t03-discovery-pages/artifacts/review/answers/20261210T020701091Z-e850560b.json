@@ -1,0 +1,27 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t03-discovery-pages",
+    "artifactId": "review",
+    "answerId": "20261210T020701091Z-e850560b",
+    "artifactVersion": 2,
+    "contentHash": "1a60542e5e103647c95fbb7cb97301e25ad0604520496b2cad2d6ce6d2a2eb99",
+    "submittedAt": "2026-12-10T02:06:59.542Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "resume-form": "latest-plus-menu",
+        "filter-form": "popover-drawer",
+        "card-style": "open-list",
+        "search-highlight": "mark",
+        "search-fields": "visible-only",
+        "enum-filters": "add-all",
+        "resume-api": "batch"
+    },
+    "comments": {
+        "resume-form": "书架这边应该还可以加一个历史数据记录"
+    },
+    "note": null
+}
