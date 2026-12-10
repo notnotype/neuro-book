@@ -96,6 +96,8 @@ export interface ResolveHooks {
     readonly send?: typeof fetch;
     /** 网络出口（`OmpTarget.route`），宿主按这家服务商的代理设置给；不给时直连（`DIRECT_ROUTE`），不吃进程环境里的代理变量。 */
     readonly route?: NetworkRoute;
+    /** 发出前整理请求头（`OmpTarget.adjustHeaders`）；宿主按这次请求的地址增删改，例如去掉适配器自己加的头。协议检测不给。 */
+    readonly adjustHeaders?: (url: URL, headers: Headers, configured: Readonly<Record<string, string>>) => void;
 }
 
 /** 直连：模型、列表与目录请求在宿主没给出口时都用它，不让进程环境的 `HTTP_PROXY`、`PI_PROXY` 决定请求去哪。 */
@@ -159,6 +161,7 @@ export function buildResolution(provider: ProviderTarget, config: ModelTarget, a
                     guard: (url) => (hooks.stillCurrent?.() === false ? {code: "endpoint-mismatch", message: "the provider was changed after this model was resolved; resolve it again"} : wire(url)),
                     ...(provider.auth === "none" ? {keyless: true} : {}),
                     route: hooks.route ?? DIRECT_ROUTE,
+                    ...(hooks.adjustHeaders === undefined ? {} : {adjustHeaders: hooks.adjustHeaders}),
                     onRequestDump: discardRequestDump,
                     ...(hooks.transport === undefined ? {} : {transport: hooks.transport()}),
                     ...(hooks.send === undefined ? {} : {send: hooks.send}),

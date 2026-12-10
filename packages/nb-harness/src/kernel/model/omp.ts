@@ -63,6 +63,14 @@ export interface OmpTarget {
      * 协议检测用它只放行一次请求、读到首个生成证据就停（`models/probe.ts`）；不给用全局 `fetch`。
      */
     readonly send?: typeof fetch;
+    /**
+     * 请求头最后一次整理：在合并请求自己的头、剥掉占位认证头之后、交给 `send`（或全局 `fetch`）之前调用，参数是这次请求的完整
+     * 地址、即将发出的 `Headers`（宿主就地增删改）与 `headers` 里宿主配置的那些（名字小写，宿主据此让用户配的值赢）。放在这一层
+     * 是因为 pi-ai 的适配器在更靠外的层里自己往请求头里加东西（例如对某些服务商加它自己的应用归属头、缓存头与 `User-Agent`），
+     * 名字的大小写与用户配的不一定一致，宿主在 `headers` 里管不到；到了这里请求头已经并成一份名字不分大小写的 `Headers`，才能
+     * 按名字改准。抛错按这次请求发送失败处理，不吞。
+     */
+    readonly adjustHeaders?: (url: URL, headers: Headers, configured: Readonly<Record<string, string>>) => void;
     /** 错误文字里 OMP 写的请求全文路径（docs/specs/harness/models.md 输出 19）。抛错的原因追加到错误文字末尾。内核不碰文件系统，由宿主删。 */
     readonly onRequestDump?: (path: string) => Promise<void>;
 }
@@ -372,6 +380,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             return failed("auth", error instanceof Error ? error.message : String(error), {code: "missing-key"});
         }
         const secrets = [apiKey, ...Object.values(target.headers ?? {}).filter((value) => value.length >= SECRET_HEADER_MIN)];
+        const configuredHeaders = Object.fromEntries(Object.entries(target.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]));
         let context: Context;
         try {
             const vision = target.model.input.includes("image");
@@ -409,6 +418,7 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             if (init?.headers !== undefined) new Headers(init.headers).forEach((value, name) => headers.set(name, value));
             // 只剥适配器垫的占位值本身（或 `Bearer <占位>`）：用户自己配的同名头哪怕含有同样的字符也照发。
             if (target.keyless === true) for (const name of AUTH_HEADERS) if (isSentinel(headers.get(name))) headers.delete(name);
+            target.adjustHeaders?.(url, headers, configuredHeaders);
             // 重定向交给调用方改地址，不替它跟随：跟随会把密钥带到没核对过的地址（docs/specs/harness/models.md）。
             // `proxy: false` 是 Bun 的按次直连（1.4.3 起），类型声明里没有 `false` 这一项。
             return (target.send ?? fetch)(input, {...init, headers, redirect: "error", ...(route === null ? {} : {proxy: route.proxy as string})});

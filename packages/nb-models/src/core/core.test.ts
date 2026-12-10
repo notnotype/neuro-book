@@ -256,59 +256,81 @@ describe("检测（输出 11）", () => {
     });
 });
 
-describe("应用附加请求头（输出 27）", () => {
-    const APP = {"HTTP-Referer": "https://app.example", "X-Title": "Example App"};
-    /** 经真实核心解析、真实发出一次模型请求，交回假端点收到的那一条。 */
-    async function sendOnce(patch: Partial<ProviderConfig>, appHeaders: ModelsCoreDeps["appHeaders"]) {
-        const {core, call} = await start(memoryModelsConfig({providers: [custom("one", patch)]}), {}, appHeaders === undefined ? {} : {appHeaders});
+describe("请求头整理钩子（输出 27）", () => {
+    type Adjust = NonNullable<ModelsCoreDeps["adjustHeaders"]>;
+    /** 经真实核心解析一次；`send` 真实发出一次模型请求并交回假端点收到的那一条。适配器自己加头的路径（OpenRouter 模板）在宿主应用的测试里核对。 */
+    async function resolveWith(provider: ProviderConfig, adjustHeaders: Adjust | undefined, env: Readonly<Record<string, string>> = {}) {
+        const {core, call} = await start(memoryModelsConfig({providers: [provider]}), env, adjustHeaders === undefined ? {} : {adjustHeaders});
         expect(await call("setKey", {provider: "one", value: KEY})).toEqual({ok: true, value: {kind: "stored"}});
-        const resolved = core.service.port().resolve(query({settings: {...CORE, model: "one/qwen3:8b"}}));
-        if (!resolved.ok) throw new Error(`resolve: ${resolved.code}`);
-        const text = {kind: "text" as const, text: "你好", origin: {kind: "fixed" as const, by: "kernel" as const}};
-        const before = endpoint.seen.length;
-        const response = await resolved.call({purpose: "turn", model: "one/qwen3:8b", params: {}, headers: {}, system: [], messages: [{role: "user", content: [text]}], tools: []}, new AbortController().signal, () => undefined);
-        expect(response.stopReason).toBe("stop");
-        return {core, call, request: endpoint.seen.slice(before).find((item) => item.path.endsWith("/chat/completions"))!};
-    }
-
-    it("给了 appHeaders：模型请求带上这些头，参数是服务商的生效地址；不给时没有", async () => {
-        const addresses: string[] = [];
-        const {request} = await sendOnce({}, (baseUrl) => {
-            addresses.push(baseUrl);
-            return APP;
-        });
-        expect(request.headers).toMatchObject({"http-referer": "https://app.example", "x-title": "Example App"});
-        expect(addresses.at(-1)).toBe(endpoint.baseUrl);
-        const plain = await sendOnce({}, undefined);
-        expect(plain.request.headers["http-referer"]).toBeUndefined();
-    });
-
-    it("用户在服务商或模型上配了同名头（大小写不同也算同名）：实收的是用户的值，我们的那条不发", async () => {
-        const {request} = await sendOnce({headers: {"http-referer": "https://mine.example"}, models: [{id: "qwen3:8b", enabled: true, contextWindow: 32_000, origin: "manual", headers: {"X-TITLE": "My Title"}}]}, () => APP);
-        expect(request.headers["http-referer"]).toBe("https://mine.example");
-        expect(request.headers["x-title"]).toBe("My Title");
-    });
-
-    it("每次请求现取：开关改了，已解析的模型从下一次请求起变化；列表请求不带", async () => {
-        let attribution: Readonly<Record<string, string>> = APP;
-        const {core, call} = await start(memoryModelsConfig({providers: [custom("one")]}), {}, {appHeaders: () => attribution});
-        await call("setKey", {provider: "one", value: KEY});
         const resolved = core.service.port().resolve(query({settings: {...CORE, model: "one/qwen3:8b"}}));
         if (!resolved.ok) throw new Error(`resolve: ${resolved.code}`);
         const text = {kind: "text" as const, text: "你好", origin: {kind: "fixed" as const, by: "kernel" as const}};
         const send = async () => {
             const before = endpoint.seen.length;
-            await resolved.call({purpose: "turn", model: "one/qwen3:8b", params: {}, headers: {}, system: [], messages: [{role: "user", content: [text]}], tools: []}, new AbortController().signal, () => undefined);
+            const response = await resolved.call({purpose: "turn", model: "one/qwen3:8b", params: {}, headers: {}, system: [], messages: [{role: "user", content: [text]}], tools: []}, new AbortController().signal, () => undefined);
+            expect(response.stopReason).toBe("stop");
             return endpoint.seen.slice(before).find((item) => item.path.endsWith("/chat/completions"))!;
         };
-        expect((await send()).headers["x-title"]).toBe("Example App");
-        attribution = {};
-        expect((await send()).headers["x-title"]).toBeUndefined();
-        attribution = APP;
+        return {core, call, send};
+    }
 
+    it("钩子拿到完整请求地址与即将发出的 Headers，改动照实发出；不给钩子时请求头原样", async () => {
+        const hooked: Array<{url: string; headers: Record<string, string>}> = [];
+        const {send} = await resolveWith(custom("one", {headers: {"X-Mine": "m"}}), (url, headers) => {
+            hooked.push({url: url.href, headers: Object.fromEntries(headers)});
+            headers.delete("x-mine");
+            headers.set("X-Added-By-Host", "1");
+        });
+        const request = await send();
+        expect(hooked.at(-1)!.url).toBe(`${endpoint.baseUrl}/chat/completions`);
+        expect(hooked.at(-1)!.headers).toMatchObject({authorization: `Bearer ${KEY}`, "x-mine": "m"});
+        expect(request.headers["x-added-by-host"]).toBe("1");
+        expect(request.headers["x-mine"]).toBeUndefined();
+
+        const plain = await (await resolveWith(custom("one", {headers: {"X-Mine": "m"}}), undefined)).send();
+        expect(plain.headers["x-mine"]).toBe("m");
+        expect(plain.headers["x-added-by-host"]).toBeUndefined();
+    });
+
+    it("第三个参数是用户在服务商与模型上配的头：env: 已解析、名字小写、模型级盖过服务商级", async () => {
+        const configured: Array<Readonly<Record<string, string>>> = [];
+        const {send} = await resolveWith(
+            custom("one", {headers: {"HTTP-Referer": "https://provider.example", "X-From-Env": "env:HOOK_TEST_VALUE"}, models: [{id: "qwen3:8b", enabled: true, contextWindow: 32_000, origin: "manual", headers: {"X-Title": "My Title", "http-referer": "https://model.example"}}]}),
+            (_url, _headers, given) => void configured.push(given),
+            {HOOK_TEST_VALUE: "from-env"},
+        );
+        await send();
+        expect(configured.at(-1)).toMatchObject({"http-referer": "https://model.example", "x-title": "My Title", "x-from-env": "from-env"});
+        expect(Object.keys(configured.at(-1)!).every((name) => name === name.toLowerCase())).toBe(true);
+    });
+
+    it("每次请求现调：钩子的行为变了，已解析的模型从下一次请求起变化", async () => {
+        let on = true;
+        const {send} = await resolveWith(custom("one"), (_url, headers) => {
+            if (on) headers.set("X-Host-Switch", "on");
+        });
+        expect((await send()).headers["x-host-switch"]).toBe("on");
+        on = false;
+        expect((await send()).headers["x-host-switch"]).toBeUndefined();
+    });
+
+    it("check 经钩子；列表请求与协议检测不经钩子", async () => {
+        const called: string[] = [];
+        const {call} = await resolveWith(custom("one"), (url, headers) => {
+            called.push(url.pathname);
+            headers.set("X-Host-Adjusted", "1");
+        });
+        expect(await call("check", {provider: "one", model: "qwen3:8b"})).toEqual({ok: true, value: {ok: true}});
+        expect(called).toEqual(["/v1/chat/completions"]);
+
+        called.length = 0;
         const before = endpoint.seen.length;
         expect(await call("refreshSource", {provider: "one"})).toMatchObject({ok: true});
+        expect(await call("detectApi", {provider: "one", model: "qwen3:8b"})).toMatchObject({ok: true});
         await waitUntil("列表请求发出", () => endpoint.seen.slice(before).some((item) => item.path.endsWith("/models")));
-        for (const item of endpoint.seen.slice(before).filter((entry) => entry.path.endsWith("/models"))) expect(item.headers["x-title"]).toBeUndefined();
+        const after = endpoint.seen.slice(before);
+        expect(after.some((item) => item.path.endsWith("/chat/completions"))).toBe(true);
+        expect(after.filter((item) => item.headers["x-host-adjusted"] !== undefined)).toEqual([]);
+        expect(called).toEqual([]);
     });
 });

@@ -425,3 +425,46 @@ describe("发送前核对地址（guard）与免认证（keyless）", () => {
         expect(seenUrls).toEqual(["/moved/chat/completions"]);
     });
 });
+
+describe("发出前整理请求头（adjustHeaders）", () => {
+    const received: Array<Record<string, string>> = [];
+    const wire = Bun.serve({port: 0, hostname: "127.0.0.1", async fetch(incoming) {
+        received.push(Object.fromEntries(incoming.headers));
+        await incoming.text();
+        const chunk = (body: object) => `data: ${JSON.stringify({id: "c", object: "chat.completion.chunk", created: 0, model: "m", ...body})}\n\n`;
+        return new Response(chunk({choices: [{index: 0, delta: {role: "assistant", content: "好"}, finish_reason: null}]}) + chunk({choices: [{index: 0, delta: {}, finish_reason: "stop"}]}) + "data: [DONE]\n\n", {headers: {"content-type": "text/event-stream"}});
+    }});
+    afterAll(() => wire.stop(true));
+    const model = defineModel({provider: "local-test", api: "openai-completions", baseUrl: `http://127.0.0.1:${wire.port}/v1`, id: "m", apiKeyEnv: "NB_KERNEL_ADAPTER_TEST_KEY", contextWindow: 32_000, maxTokens: 4_000}).model;
+    const send = (target: Partial<Parameters<typeof ompCall>[0]>) => ompCall({model, apiKey: resolved.apiKey, priceKnown: false, transport: {maxHttpAttempts: 1}, ...target})(request(), new AbortController().signal, () => undefined);
+
+    test("在合并了宿主配置的头与适配器自己的头之后调用，收到完整地址与宿主配置的头（名字小写）；改动照实发出", async () => {
+        received.length = 0;
+        const hooked: Array<{url: string; headers: Record<string, string>; configured: Record<string, string>}> = [];
+        const response = await send({
+            headers: {"X-Mine": "mine", "X-Other": "x"},
+            adjustHeaders: (url, headers, configured) => {
+                hooked.push({url: url.href, headers: Object.fromEntries(headers), configured: {...configured}});
+                headers.delete("x-mine");
+                headers.set("X-Added", "1");
+            },
+        });
+        expect(response.stopReason).toBe("stop");
+        expect(hooked).toHaveLength(1);
+        expect(hooked[0]!.url).toBe(`http://127.0.0.1:${wire.port}/v1/chat/completions`);
+        // 适配器自己加的头（认证、内容类型）与宿主配置的头都已经在 `Headers` 里。
+        expect(hooked[0]!.headers).toMatchObject({"x-mine": "mine", authorization: expect.stringContaining("Bearer "), "content-type": "application/json"});
+        expect(hooked[0]!.configured).toEqual({"x-mine": "mine", "x-other": "x"});
+        expect(received.at(-1)!["x-added"]).toBe("1");
+        expect(received.at(-1)!["x-mine"]).toBeUndefined();
+    });
+
+    test("钩子抛错：按这次请求发送失败处理，一个请求都没有发出", async () => {
+        received.length = 0;
+        const response = await send({adjustHeaders: () => {
+            throw new Error("adjust failed");
+        }});
+        expect(response.stopReason).toBe("error");
+        expect(received).toEqual([]);
+    });
+});

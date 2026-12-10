@@ -22,7 +22,7 @@
         },
         "openRouterAttribution": {
             "title": "向 OpenRouter 注明请求来自 NeuroBook",
-            "description": "只带应用名称与网址，不含你的信息"
+            "description": "只带应用名称、版本与网址，不含你的信息"
         }
     },
     "settingsPages": {
