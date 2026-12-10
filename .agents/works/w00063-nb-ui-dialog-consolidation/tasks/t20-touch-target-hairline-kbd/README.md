@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t20-touch-target-hairline-kbd
-status: active
+status: done
 updated: 2026-12-10
 ---
 
@@ -28,8 +28,19 @@ w00062 t02 第 2 轮阅读器原型暴露的三处库缺口：手机端底栏与
 
 ## 当前状态
 
-2026-12-09 经 nbdev 新建。2026-12-10 对着 master 逐项核对完（十一项，其中最小档对齐一项已不成立，删去），取舍与切片写进 plan.md；库侧分两片做，调用方迁移归 w00062。
+2026-12-10 库侧完成，两片并入 master（`c5686ba55`、`ed0892f34`）。取舍与切片见 [plan.md](plan.md)。
+
+- 库 A：`Button`、`IconButton` 加 `touch`（定值 44px）与 `as`（渲染成 `<a>` 或 `RouterLink`，禁用时 `aria-disabled` 加禁点，库不依赖 router）；`Button` 加变体 `danger-ghost`；新令牌 `--radius-inline`（3px），`nbRadiusTokens` 补登记 `--radius-button-*`。
+- 库 B：`Progress` 加 `xs`（2px）；`Kbd` 加 `family`；`SegmentedControl` 加 `option-prefix` 插槽；`Switch` 加 `description`；新组件 `Chip`；`DropdownMenu` 项加 `description`。
+- 核对后删去：最小档与行内文字对齐（xs 已有，缺的是行内文字链接，另记）。
+- 没做：行内文字链接组件 `Link`；阅读器主题三选一不换回 `SegmentedControl`（t02 定稿的预览卡片）；`Menubar`、`ContextMenu` 的项说明；触控的令牌级方案。
+- 留意：`Switch` 的 DOM 变了（文字包进一列），迁调用方时留意依赖文字位置的选择器；`as` 只用仿 RouterLink 的组件测过，真 `RouterLink` 要在 nb-site-novels-web 迁移时验。
+
+## 证据
+
+- nb-ui 全量单测 732 条过，nb-ui 与 neuro-book 类型检查过，`governance:check`、`docs:check` 过；Lab 新场景（含英文）按 390 宽截过图；`as` 与 `touch` 在真实浏览器里量过尺寸与禁用行为；对比度按实测颜色算过（`danger-ghost` 静止最低 7.10:1）。
+- 触控档在真机上的手感没验证。
 
 ## 下一步
 
-派库 A、库 B 两个 `coder` 分支实现，主会话审 diff、验证、合入 master，再迁调用方。
+调用方迁移归 [w00062](../../../w00062-site-novels-redesign/README.md)：nb-reader 与 nb-site-novels-web 改用新能力，删各处覆写与“依赖 w00063 t20”的注释。
