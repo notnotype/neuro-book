@@ -47,6 +47,7 @@ export function summaryOf(draft: Draft): DraftSummary {
         updatedAt: draft.updatedAt,
         returnedReason: draft.returnedReason,
         edited: draft.edited,
+        version: draft.version,
     };
 }
 

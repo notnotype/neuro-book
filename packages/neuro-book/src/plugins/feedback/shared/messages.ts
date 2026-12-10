@@ -131,6 +131,8 @@ const DraftSummarySchema = Type.Object({
     updatedAt: Type.Number(),
     returnedReason: Type.Union([ReturnReasonSchema, Type.Null()]),
     edited: Type.Boolean(),
+    /** 窗口靠它认出自己保存引起的回声、与别处的改动（界面不显示）。 */
+    version: Type.Integer({minimum: 1}),
 }, {additionalProperties: false});
 export type DraftSummary = Static<typeof DraftSummarySchema>;
 
