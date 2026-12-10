@@ -82,6 +82,36 @@ describe("DropdownMenu", () => {
         expect(wrapper.emitted("select")).toEqual([["save"]]);
     });
 
+    it("项的 description：画在名称下一行，经 aria-describedby 并入读屏，与 title 分开；不要求整菜单 wrap；选中仍发 id", async () => {
+        const wrapper = mountDropdownMenu({
+            items: [
+                {label: "星夏纪事", id: "book-1", description: "第12章 · 读到 38%", title: "继续读这本"},
+                {label: "另一本", id: "book-2"},
+            ],
+        });
+        await open(wrapper);
+
+        const [described, plain] = menuItems();
+        const descriptionId = described!.getAttribute("aria-describedby");
+        expect(descriptionId).not.toBeNull();
+        const desc = document.getElementById(descriptionId!);
+        expect(desc?.textContent).toBe("第12章 · 读到 38%");
+        // 名称不含说明；title 仍是原生提示与 aria-description，不被说明顶掉。
+        expect(described!.querySelector(".nb-ui-menu-item__label")?.textContent).toBe("星夏纪事");
+        expect(described!.getAttribute("title")).toBe("继续读这本");
+        expect(described!.getAttribute("aria-description")).toBe("继续读这本");
+        // 没有说明的项不带 aria-describedby，也不画第二行。
+        expect(plain!.hasAttribute("aria-describedby")).toBe(false);
+        expect(plain!.querySelector(".nb-ui-menu-item__desc")).toBeNull();
+        // 有说明的项自己用多行几何，不依赖整菜单 wrap。
+        expect(described!.classList.contains("nb-ui-menu-item--described")).toBe(true);
+        expect(plain!.classList.contains("nb-ui-menu-item--described")).toBe(false);
+
+        described!.click();
+        await flush();
+        expect(wrapper.emitted("select")).toEqual([["book-1"]]);
+    });
+
     it("子菜单：父项不执行，键盘展开后选中子项", async () => {
         const wrapper = mountDropdownMenu({
             items: [

@@ -119,7 +119,8 @@ function setTriggerRef(element: unknown): void {
 const unscaledAnchor = computed(() => toPopoverReference(triggerRef.value));
 const {zIndex} = usePopoverLayer();
 const scroll = usePopupScroll();
-const resolvedMenuClass = computed(() => [props.menuClass ?? "min-w-[160px]", props.wrap ? "max-w-[320px]" : ""]);
+/** 有说明行的菜单也封顶 320px：说明是单行省略，不封顶的话菜单会随最长的说明一路变宽，省略号永远不出现。 */
+const resolvedMenuClass = computed(() => [props.menuClass ?? "min-w-[160px]", props.wrap || props.items.some((item) => item.description) ? "max-w-[320px]" : ""]);
 
 
 /** 一级菜单的条目直接放在滚动视口里；一级的键盘漫游归 reka。 */

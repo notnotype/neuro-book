@@ -13,6 +13,11 @@ interface DropdownMenuItemBase {
     rightIconClass?: string;
     /** 右侧快捷键提示（如 ⌘K） */
     shortcut?: string;
+    /**
+     * 名称下的第二行说明：单行、放不下时省略，次要色；有它的项自动用两行高度（不要求整菜单 `wrap`）。
+     * 与 `title` 分开：`title` 是悬停提示与读屏描述，`description` 是看得见的一行字，也经 `aria-describedby` 并入读屏。
+     */
+    description?: string;
     /** 原生 title 提示（如禁用原因或操作说明） */
     title?: string;
     /** danger 用于删除等破坏性动作：文字与图标用 --status-danger，高亮底色与其它项相同 */

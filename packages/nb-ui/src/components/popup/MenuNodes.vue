@@ -1,5 +1,5 @@
-<script setup lang="ts" generic="T extends {label?: string; title?: string; disabled?: boolean; separator?: boolean; iconClass?: string; shortcut?: string; tone?: 'neutral' | 'danger'; checked?: boolean; type?: string}">
-import {computed, ref, type Component} from "vue";
+<script setup lang="ts" generic="T extends {label?: string; title?: string; description?: string; disabled?: boolean; separator?: boolean; iconClass?: string; shortcut?: string; tone?: 'neutral' | 'danger'; checked?: boolean; type?: string}">
+import {computed, ref, useId, type Component} from "vue";
 import {elementOf} from "../../utils/element-of";
 import MenuRow from "./MenuRow.vue";
 
@@ -36,6 +36,18 @@ const leadColumn = computed(() => props.items.some((item) => isCheckable(item) |
 
 function isCheckable(item: T): boolean {
     return item.type === "radio" || item.type === "checkbox" || item.checked !== undefined;
+}
+
+/**
+ * 有 `description` 的项：第二行说明经 `aria-describedby` 指向行里那一格（读屏念“名称，说明”），id 按这一级的前缀加下标。
+ * `title` 仍是原生提示与 `aria-description`，两者各管各的。只有 `DropdownMenu` 的项类型开放这个字段。
+ */
+const idPrefix = `nb-menu-${useId()}`;
+function descriptionId(index: number): string {
+    return `${idPrefix}-desc-${index}`;
+}
+function descriptionOf(item: T): string | undefined {
+    return item.description === undefined || item.description === "" ? undefined : item.description;
 }
 
 /** 普通按钮项里当前聚焦的那一项（下标）；reka 的项自己挂高亮，不经这里。 */
@@ -99,7 +111,8 @@ function onButtonPointerleave(event: PointerEvent): void {
     target.closest<HTMLElement>("[role='menu']")?.focus({preventScroll: true});
 }
 /** 两种形态共用的属性：语义、勾选、级联、说明（禁用原因经 `title` 给出，也作读屏的描述）。 */
-function common(item: T): Record<string, unknown> {
+function common(item: T, index: number): Record<string, unknown> {
+    const described = descriptionOf(item) !== undefined;
     return {
         "role": role(item),
         "aria-checked": item.type === "radio" || item.type === "checkbox" ? item.checked === true : undefined,
@@ -107,9 +120,10 @@ function common(item: T): Record<string, unknown> {
         "aria-expanded": hasChildren(item) ? props.active === item : undefined,
         "title": item.title,
         "aria-description": item.title,
+        "aria-describedby": described ? descriptionId(index) : undefined,
         "class": [
             "nb-ui-menu-item",
-            {"nb-ui-menu-item--multiline": props.wrap === true, "nb-ui-menu-item-danger": item.tone === "danger"},
+            {"nb-ui-menu-item--multiline": props.wrap === true, "nb-ui-menu-item--described": described, "nb-ui-menu-item-danger": item.tone === "danger"},
             props.itemClass?.(item) ?? "",
         ],
     };
@@ -123,7 +137,7 @@ function common(item: T): Record<string, unknown> {
             :is="itemComponent"
             v-else-if="itemComponent"
             :ref="(element: unknown) => setRekaItem(index, element)"
-            v-bind="common(item)"
+            v-bind="common(item, index)"
             :disabled="item.disabled"
             :text-value="item.label"
             @select="onRekaSelect(item, index, $event)"
@@ -131,7 +145,7 @@ function common(item: T): Record<string, unknown> {
             @mouseenter="emit('hover', hasChildren(item) ? item : null, $event.currentTarget as HTMLElement, false)"
             @keydown="onKeydown(item, $event)"
         >
-            <MenuRow :label="item.label" :lead-column="leadColumn" :checked="item.checked === true" :icon="item.iconClass" :hint="item.shortcut" :submenu="hasChildren(item)">
+            <MenuRow :label="item.label" :lead-column="leadColumn" :checked="item.checked === true" :icon="item.iconClass" :hint="item.shortcut" :submenu="hasChildren(item)" :description="descriptionOf(item)" :description-id="descriptionId(index)">
                 <template #label><slot name="item" :item="item" /></template>
                 <template #right><slot name="item-right" :item="item" /></template>
             </MenuRow>
@@ -139,7 +153,7 @@ function common(item: T): Record<string, unknown> {
         <button
             v-else
             type="button"
-            v-bind="common(item)"
+            v-bind="common(item, index)"
             :disabled="item.disabled"
             :data-highlighted="focusedIndex === index ? '' : undefined"
             @pointerenter="emit('hover', hasChildren(item) ? item : null, $event.currentTarget as HTMLElement, false)"
@@ -151,7 +165,7 @@ function common(item: T): Record<string, unknown> {
             @click="onButtonClick(item, $event)"
             @keydown="onKeydown(item, $event)"
         >
-            <MenuRow :label="item.label" :lead-column="leadColumn" :checked="item.checked === true" :icon="item.iconClass" :hint="item.shortcut" :submenu="hasChildren(item)">
+            <MenuRow :label="item.label" :lead-column="leadColumn" :checked="item.checked === true" :icon="item.iconClass" :hint="item.shortcut" :submenu="hasChildren(item)" :description="descriptionOf(item)" :description-id="descriptionId(index)">
                 <template #label><slot name="item" :item="item" /></template>
                 <template #right><slot name="item-right" :item="item" /></template>
             </MenuRow>
