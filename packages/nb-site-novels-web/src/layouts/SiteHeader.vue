@@ -61,7 +61,7 @@ function goLogin(): void {
 
         <template #nav>
             <nav :aria-label="t('header.nav')">
-                <Button :as="RouterLink" to="/" variant="ghost" exact-active-class="novels-header__link--active">
+                <Button :as="RouterLink" to="/" variant="ghost" size="sm" exact-active-class="novels-header__link--active">
                     {{ t("brand.home") }}
                 </Button>
             </nav>

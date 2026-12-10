@@ -1089,7 +1089,7 @@ onBeforeUnmount(() => {
         <!-- 固定 52px 三段等稳顶栏：中区 Tabs 绝对居中，右区随视图原地切换等高动作组 -->
         <header class="ns-topbar">
             <div class="ns-topbar__left">
-                <Button :as="RouterLink" to="/studio" variant="ghost" size="sm" icon-class="i-lucide-arrow-left">
+                <Button :as="RouterLink" to="/studio" variant="ghost" size="xs" icon-class="i-lucide-arrow-left">
                     {{ t("brand.studio") }}
                 </Button>
                 <span class="ns-sep" aria-hidden="true">/</span>
@@ -2240,7 +2240,8 @@ onBeforeUnmount(() => {
 .ns-topbar__left {
     display: flex;
     align-items: center;
-    gap: 8px;
+    /* 返回按钮自带 8px 内边距，间隔只补一小段；601 像素宽时书名要留出 40 像素。 */
+    gap: 4px;
     min-width: 0;
 }
 
