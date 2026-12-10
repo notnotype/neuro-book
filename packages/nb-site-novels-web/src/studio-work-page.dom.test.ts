@@ -77,6 +77,33 @@ function draftBody(chapterId: string, contentMd: string, draftVersion: number) {
     };
 }
 
+const REVISION_TEXT: Record<string, string> = {rev_1: "第一版的旧正文", rev_2: "第二版的新正文"};
+
+function revisionSummary(id: string, versionNo: number) {
+    return {
+        id,
+        chapterId: "c_1",
+        versionNo,
+        sourceKind: "publish",
+        rollbackFromRevisionId: null,
+        title: "第一章 雾起",
+        kind: "chapter",
+        changeNote: "",
+        wordCount: 7,
+        sanitizerVersion: 1,
+        createdAt: "2026-12-03T08:00:00.000Z",
+    };
+}
+
+function revisionDetail(id: string) {
+    return {
+        ...revisionSummary(id, id === "rev_1" ? 1 : 2),
+        contentMd: REVISION_TEXT[id]!,
+        authorNote: "",
+        blocks: [{blockIndex: 0, paragraphKey: null, commentable: false, blockType: "paragraph", renderedHtml: `<p>${REVISION_TEXT[id]!}</p>`}],
+    };
+}
+
 /** 假后端：记下每次请求，PUT 的回答由用例决定。 */
 interface FakeServer {
     readonly fetch: typeof fetch;
@@ -137,6 +164,9 @@ function fakeServer(): FakeServer {
                 if (server.putHandler) return server.putHandler(chapterId, body);
                 return jsonResponse(draftBody(chapterId, body.contentMd, body.expectedDraftVersion + 1));
             }
+            if (/\/chapters\/c_1\/revisions$/u.test(url)) return jsonResponse({items: [revisionSummary("rev_2", 2), revisionSummary("rev_1", 1)]});
+            const revisionMatch = /\/chapters\/c_1\/revisions\/(rev_\d)$/u.exec(url);
+            if (revisionMatch) return jsonResponse(revisionDetail(revisionMatch[1]!));
             if (url.endsWith("/publish") && method === "POST") {
                 server.calls.push("POST:publish");
                 return jsonResponse({chapterId: "c_1", revisionId: "rev_9", versionNo: 1, wordCount: 3, draftVersion: 4, publishedAt: "2026-12-10T00:00:00.000Z", detachedCount: 0, reattachedCount: 0});
@@ -564,6 +594,23 @@ describe("字数上限（输出 26c）", () => {
         const badge = mountEl!.querySelector("[data-studio-limit-badge]")!;
         expect(badge.classList.contains("nb-badge--warning")).toBe(true);
         expect(badge.classList.contains("nb-badge--danger")).toBe(false);
+    });
+});
+
+describe("版本历史对话框的预览（输出 26 总述：对话框外观不变）", () => {
+    it("打开后预览显示当前版本的标题与正文；点另一版换成那一版的正文", async () => {
+        const server = fakeServer();
+        await openStudio(server);
+        click("[data-studio-history]");
+        const preview = (): string => document.querySelector(".chd-preview")?.textContent ?? "";
+        await vi.waitFor(() => expect(preview()).toContain("第二版的新正文"));
+        expect(preview()).toContain("第一章 雾起");
+        expect(document.querySelector(".chd-preview p")?.textContent).toBe("第二版的新正文");
+        expect(preview()).not.toContain("第一版的旧正文");
+
+        document.querySelector<HTMLElement>('[data-revision-id="rev_1"]')!.click();
+        await vi.waitFor(() => expect(preview()).toContain("第一版的旧正文"));
+        expect(preview()).not.toContain("第二版的新正文");
     });
 });
 
