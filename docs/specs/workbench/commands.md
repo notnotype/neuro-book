@@ -121,7 +121,7 @@ owners:
 ### 命名与域词表（第一批）
 
 - 格式：内置插件写 `nbook.<domain>.<action>`；`action` 可为复合（如 `go-to-line`）。其它插件写 `<插件 id>.<action>`。
-- 域词表：`view`、`editor`、`edit`、`quick-open`、`settings`、`account`、`project`、`app`、`help`、`files`、`canon`（planned：世界引擎的作者界面，[`canon.author-ui`](../canon/author-ui.md)）、`plot`（planned：剧情侧的作者界面，[`plot.author-ui`](../plot/author-ui.md)）、`tasks` 与 `notifications`（planned：后台任务与通知中心，[`workbench.background-tasks`](background-tasks.md)、[`workbench.notifications`](notifications.md)）、`agent`（Agent 对话，[`agent.conversation`](../agent/conversation.md)）、`stats`（planned：本机统计视图，[`stats.local`](../stats/local.md)）、`schedule`（planned：日程，[`bots/schedule.md`](../bots/schedule.md)）。本批只用 `editor` / `edit` / `quick-open`；`files` 随资源管理器加入。
+- 域词表：`view`、`editor`、`edit`、`quick-open`、`settings`、`account`、`project`、`app`、`help`、`feedback`（反馈窗口，[`feedback.messages`](../feedback/messages.md)）、`files`、`canon`（planned：世界引擎的作者界面，[`canon.author-ui`](../canon/author-ui.md)）、`plot`（planned：剧情侧的作者界面，[`plot.author-ui`](../plot/author-ui.md)）、`tasks` 与 `notifications`（planned：后台任务与通知中心，[`workbench.background-tasks`](background-tasks.md)、[`workbench.notifications`](notifications.md)）、`agent`（Agent 对话，[`agent.conversation`](../agent/conversation.md)）、`stats`（planned：本机统计视图，[`stats.local`](../stats/local.md)）、`schedule`（planned：日程，[`bots/schedule.md`](../bots/schedule.md)）。本批只用 `editor` / `edit` / `quick-open`；`files` 随资源管理器加入。
 
 ### 命令目录（第一批 · 本批全部交付）
 

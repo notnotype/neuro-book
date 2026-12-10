@@ -22,6 +22,8 @@ const leaving = shallowRef(false);
 const name = computed(() => ctx.user.value?.displayName.trim() ?? "");
 
 const items = computed<DropdownMenuItemData[]>(() => [
+    {id: "me", label: t("brand.me"), iconClass: "i-lucide-user-round"},
+    {id: "history", label: t("brand.history"), iconClass: "i-lucide-history"},
     {id: "studio", label: t("brand.studio"), iconClass: "i-lucide-pen-line"},
     ...(ctx.user.value?.role === "admin" ? [{id: "admin", label: t("brand.admin"), iconClass: "i-lucide-shield-alert"}] : []),
     appearanceMenuItem(
@@ -37,6 +39,10 @@ async function onSelect(id: string): Promise<void> {
         ctx.theme.setAppearance(appearance);
     } else if (id === "studio" || id === "admin") {
         await router.push(`/${id}`);
+    } else if (id === "me") {
+        await router.push("/me");
+    } else if (id === "history") {
+        await router.push("/me/history");
     } else if (id === "logout") {
         leaving.value = true;
         await logout();

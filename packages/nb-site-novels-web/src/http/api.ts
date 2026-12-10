@@ -5,6 +5,10 @@ import {
     NOVELS_ERROR_CODES,
     novelsPath,
     type AdminAuditLogListResponse,
+    type AuthorPageResponse,
+    type AuthorProfileResponse,
+    type BookshelfListResponse,
+    type BookshelfStateResponse,
     type AdminCommentListResponse,
     type AdminRemoveCommentRequest,
     type AdminRemoveWorkRequest,
@@ -25,7 +29,10 @@ import {
     type ImportCommitResponse,
     type ImportItemContentResponse,
     type ImportPreviewResponse,
+    type MeResponse,
+    type MeSummaryResponse,
     type MoveChapterRequest,
+    type MyCommentListResponse,
     type NovelsErrorCode,
     type NovelsMetaResponse,
     type ParagraphCountsResponse,
@@ -44,9 +51,18 @@ import {
     type UnlistedTokenRotateResponse,
     type UnpublishChapterResponse,
     type UpdateVolumeRequest,
+    type UpdateAuthorProfileRequest,
     type UpdateWorkRequest,
     type VolumeMutationResponse,
     type WorkDetail,
+    type PushReaderPrefsRequest,
+    type PushReaderPrefsResponse,
+    type PushReadingPositionsRequest,
+    type PushReadingPositionsResponse,
+    type ReadingHistoryResponse,
+    type ReadingResumeRequest,
+    type ReadingResumeResponse,
+    type ReadingSyncResponse,
     type WorkListResponse,
 } from "@notnotype/nb-site-novels-contract/constants";
 
@@ -84,7 +100,7 @@ export interface RequestOptions {
 
 export interface NovelsApiClient {
     meta(signal?: AbortSignal): Promise<ApiResult<NovelsMetaResponse>>;
-    me(options?: RequestOptions): Promise<ApiResult<{readonly user: SessionUser}>>;
+    me(options?: RequestOptions): Promise<ApiResult<MeResponse>>;
     logout(): Promise<ApiResult<void>>;
     listPublicWorks(
         query: {
@@ -92,12 +108,31 @@ export interface NovelsApiClient {
             tag?: string;
             serialStatus?: string;
             aiDisclosure?: string;
+            /** 账号用户名：只列这位作者的公开作品（作者主页）。 */
+            author?: string;
             sort?: "updated" | "newest" | "words";
             cursor?: string;
             limit?: number;
         },
         signal?: AbortSignal,
     ): Promise<ApiResult<WorkListResponse>>;
+    resolveReadingResume(body: ReadingResumeRequest, signal?: AbortSignal): Promise<ApiResult<ReadingResumeResponse>>;
+    /** 作者公开主页；没有这位作者或他没有公开作品都是 `not_found`。 */
+    getAuthorPage(username: string, signal?: AbortSignal): Promise<ApiResult<AuthorPageResponse>>;
+    updateAuthorProfile(body: UpdateAuthorProfileRequest): Promise<ApiResult<AuthorProfileResponse>>;
+    listBookshelf(query?: {cursor?: string; limit?: number}, signal?: AbortSignal): Promise<ApiResult<BookshelfListResponse>>;
+    getBookshelfState(workId: string, signal?: AbortSignal): Promise<ApiResult<BookshelfStateResponse>>;
+    addToBookshelf(workId: string): Promise<ApiResult<void>>;
+    removeFromBookshelf(workId: string): Promise<ApiResult<void>>;
+    listMyComments(query?: {cursor?: string; limit?: number}, signal?: AbortSignal): Promise<ApiResult<MyCommentListResponse>>;
+    getMeSummary(signal?: AbortSignal): Promise<ApiResult<MeSummaryResponse>>;
+    /** 阅读位置与偏好的账号同步（登录后）：语义见 t04 plan 的“同步语义”与合同 `me.ts`。 */
+    getReadingSync(signal?: AbortSignal): Promise<ApiResult<ReadingSyncResponse>>;
+    pushReadingPositions(body: PushReadingPositionsRequest, options?: {keepalive?: boolean}): Promise<ApiResult<PushReadingPositionsResponse>>;
+    removeReadingPosition(workId: string): Promise<ApiResult<void>>;
+    clearReadingPositions(): Promise<ApiResult<void>>;
+    pushReaderPrefs(body: PushReaderPrefsRequest, options?: {keepalive?: boolean}): Promise<ApiResult<PushReaderPrefsResponse>>;
+    getReadingHistory(query?: {cursor?: string; limit?: number}, signal?: AbortSignal): Promise<ApiResult<ReadingHistoryResponse>>;
     getWork(workId: string, signal?: AbortSignal): Promise<ApiResult<WorkDetail>>;
     listStudioWorks(query?: {cursor?: string; limit?: number}, signal?: AbortSignal): Promise<ApiResult<WorkListResponse>>;
     createWork(body: CreateWorkRequest): Promise<ApiResult<WorkDetail>>;
@@ -175,6 +210,8 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
             signal?: AbortSignal;
             localHandles?: ReadonlySet<NovelsErrorCode>;
             absolutePath?: boolean;
+            /** 页面隐藏时的最后一次推送：让浏览器在页面卸载后继续发完。 */
+            keepalive?: boolean;
         } = {},
     ): Promise<ApiResult<T>> {
         const base = options.absolutePath ? path : `${NOVELS_API_PREFIX}${path}`;
@@ -204,6 +241,7 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
                 body,
                 credentials: "same-origin",
                 signal: options.signal,
+                keepalive: options.keepalive,
             });
         } catch (err) {
             if (err instanceof DOMException && err.name === "AbortError") {
@@ -264,7 +302,7 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
 
     return {
         meta: (signal?: AbortSignal) => request<NovelsMetaResponse>("GET", novelsPath.meta(), {signal}),
-        me: (options?: RequestOptions) => request<{readonly user: SessionUser}>("GET", novelsPath.me(), options),
+        me: (options?: RequestOptions) => request<MeResponse>("GET", novelsPath.me(), options),
         logout: () => request<void>("POST", `${NOVELS_AUTH_PREFIX}${NOVELS_AUTH_PATHS.logout}`, {absolutePath: true}),
 
         listPublicWorks: (
@@ -273,12 +311,37 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
                 tag?: string;
                 serialStatus?: string;
                 aiDisclosure?: string;
+                author?: string;
                 sort?: "updated" | "newest" | "words";
                 cursor?: string;
                 limit?: number;
             },
             signal?: AbortSignal,
         ) => request<WorkListResponse>("GET", novelsPath.works(), {query, signal}),
+
+        resolveReadingResume: (body: ReadingResumeRequest, signal?: AbortSignal) =>
+            request<ReadingResumeResponse>("POST", novelsPath.worksResume(), {body, signal}),
+
+        getAuthorPage: (username: string, signal?: AbortSignal) => request<AuthorPageResponse>("GET", novelsPath.author(username), {signal}),
+        updateAuthorProfile: (body: UpdateAuthorProfileRequest) => request<AuthorProfileResponse>("PATCH", novelsPath.meAuthorProfile(), {body}),
+        listBookshelf: (query: {cursor?: string; limit?: number} = {}, signal?: AbortSignal) =>
+            request<BookshelfListResponse>("GET", novelsPath.meBookshelf(), {query, signal}),
+        getBookshelfState: (workId: string, signal?: AbortSignal) =>
+            request<BookshelfStateResponse>("GET", novelsPath.meBookshelfItem(workId), {signal}),
+        addToBookshelf: (workId: string) => request<void>("PUT", novelsPath.meBookshelfItem(workId)),
+        removeFromBookshelf: (workId: string) => request<void>("DELETE", novelsPath.meBookshelfItem(workId)),
+        listMyComments: (query: {cursor?: string; limit?: number} = {}, signal?: AbortSignal) =>
+            request<MyCommentListResponse>("GET", novelsPath.meComments(), {query, signal}),
+        getMeSummary: (signal?: AbortSignal) => request<MeSummaryResponse>("GET", novelsPath.meSummary(), {signal}),
+        getReadingSync: (signal?: AbortSignal) => request<ReadingSyncResponse>("GET", novelsPath.meReadingSync(), {signal}),
+        pushReadingPositions: (body: PushReadingPositionsRequest, options: {keepalive?: boolean} = {}) =>
+            request<PushReadingPositionsResponse>("PUT", novelsPath.meReadingPositions(), {body, keepalive: options.keepalive}),
+        removeReadingPosition: (workId: string) => request<void>("DELETE", novelsPath.meReadingPosition(workId)),
+        clearReadingPositions: () => request<void>("DELETE", novelsPath.meReadingPositions()),
+        pushReaderPrefs: (body: PushReaderPrefsRequest, options: {keepalive?: boolean} = {}) =>
+            request<PushReaderPrefsResponse>("PUT", novelsPath.meReaderPrefs(), {body, keepalive: options.keepalive}),
+        getReadingHistory: (query: {cursor?: string; limit?: number} = {}, signal?: AbortSignal) =>
+            request<ReadingHistoryResponse>("GET", novelsPath.meReadingHistory(), {query, signal}),
 
         getWork: (workId: string, signal?: AbortSignal) => request<WorkDetail>("GET", novelsPath.work(workId), {signal}),
         listStudioWorks: (query: {cursor?: string; limit?: number} = {}, signal?: AbortSignal) =>

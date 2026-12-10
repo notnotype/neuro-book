@@ -19,6 +19,10 @@
         "compaction": {
             "title": "Auto-compaction trigger",
             "description": "Compact automatically when the context reaches this size: keep a reserve, a percent of the window, or a fixed token count. Each model can override it."
+        },
+        "openRouterAttribution": {
+            "title": "Tell OpenRouter that requests come from NeuroBook",
+            "description": "Only the app name, version and website, nothing about you"
         }
     },
     "settingsPages": {

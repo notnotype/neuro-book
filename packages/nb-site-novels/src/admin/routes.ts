@@ -24,7 +24,7 @@ import {assertAdminTxFresh, requireAdmin, type FirstPartyAuthDeps} from "../auth
 import {isoTime} from "../crypto";
 import {NovelsFailure, readOptionalJsonBody} from "../errors";
 import type {DualRateLimiter} from "../rate-limit";
-import {decodeCursor, encodeCursor, queryWorkById, serializeWorkSummary, type WorkDbRow} from "../works/helpers";
+import {decodeCursor, encodeCursor, queryWorkById, serializeWorkSummary, WORK_AUTHOR_COLUMNS, workRowAuthorName, type WorkDbRow} from "../works/helpers";
 
 export interface AdminRoutesDeps extends FirstPartyAuthDeps {
     readonly writeLimiter: DualRateLimiter;
@@ -86,7 +86,7 @@ export function mountAdminRoutes(app: Hono, deps: AdminRoutesDeps): void {
         }
         const rows = deps.db
             .query<WorkDbRow, string[]>(
-                `SELECT w.*, p.username AS author_username, p.display_name AS author_display_name
+                `SELECT w.*, ${WORK_AUTHOR_COLUMNS}
                    FROM works w
                    LEFT JOIN author_profiles p ON p.user_id = w.author_id
                   WHERE ${where.join(" AND ")}
@@ -97,7 +97,10 @@ export function mountAdminRoutes(app: Hono, deps: AdminRoutesDeps): void {
         const filtered =
             q === ""
                 ? rows
-                : rows.filter((r) => `${r.id}\n${r.title}\n${r.author_username ?? ""}\n${r.author_display_name ?? ""}`.toLowerCase().includes(q));
+                : rows.filter((r) =>
+                      // 管理员既能按对外作者名（笔名优先）也能按账号显示名找到作品：处置时手里常只有账号上的名字
+                      `${r.id}\n${r.title}\n${r.author_username ?? ""}\n${workRowAuthorName(r)}\n${r.author_display_name ?? ""}`.toLowerCase().includes(q),
+                  );
         const page = filtered.slice(offset, offset + limit);
         const nextCursor = offset + limit < filtered.length ? encodeCursor({offset: offset + limit}) : null;
 

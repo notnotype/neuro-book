@@ -5,6 +5,10 @@
 
 import {
     AdminWorkListResponse,
+    AuthorPageResponse,
+    AuthorProfileResponse,
+    BookshelfListResponse,
+    BookshelfStateResponse,
     ChapterDraftResponse,
     CommentListResponse,
     CommentRepliesResponse,
@@ -13,11 +17,22 @@ import {
     CreateWorkOrChapterCommentRequest,
     HiddenCommentListResponse,
     MeResponse,
+    MeSummaryResponse,
+    MyCommentListResponse,
     NovelsErrorBody,
     NovelsMetaResponse,
     ParagraphCountsResponse,
     PublicChapterResponse,
+    PushReaderPrefsRequest,
+    PushReaderPrefsResponse,
+    PushReadingPositionsRequest,
+    PushReadingPositionsResponse,
+    ReadingHistoryResponse,
+    ReadingResumeRequest,
+    ReadingResumeResponse,
+    ReadingSyncResponse,
     TocResponse,
+    UpdateAuthorProfileRequest,
     WorkDetail,
     WorkListResponse,
     type AnchorState,
@@ -27,7 +42,10 @@ import {
     type CommentThreadItem,
     type NovelsErrorCode,
     type PlaceholderReason,
+    type ReadingResumeItem,
     type RenderedBlock,
+    type SyncedReaderPrefs,
+    type SyncedReadingPosition,
 } from "@notnotype/nb-site-novels-contract";
 import type {Page, Route} from "@playwright/test";
 import type {TSchema} from "typebox";
@@ -74,14 +92,61 @@ export interface FakeWrite {
     readonly body: unknown;
 }
 
+/**
+ * 假服务端里属于“这个账号”的数据：书架、阅读位置与删除标记、偏好、作者资料。两台设备（两个浏览器上下文）要看到同一份，
+ * 所以它独立于页面，用 `createFakeAccount()` 建一份交给每个上下文的 `fakeNovels(page, session, account)`。
+ * 语义对照真后端（Spec `site/novels` 输出 20 到 24）：位置按 `updatedAt` 严格大者胜、相等时服务端胜，删除留软删标记。
+ */
+export interface FakeAccount {
+    /** 作品编号到加入时间（毫秒）。 */
+    readonly bookshelf: Map<string, number>;
+    /** 作品编号到服务端存的阅读位置。 */
+    readonly positions: Map<string, SyncedReadingPosition>;
+    /** 作品编号到删除时刻（毫秒）：另一台设备据此删掉比它旧的本机记录。 */
+    readonly removals: Map<string, number>;
+    prefs: SyncedReaderPrefs | null;
+    /** 笔名；null 表示没设，对外名取账号显示名。 */
+    penName: string | null;
+    bio: string;
+}
+
+export function createFakeAccount(): FakeAccount {
+    return {bookshelf: new Map(), positions: new Map(), removals: new Map(), prefs: null, penName: null, bio: ""};
+}
+
+/** 打开后对应的写接口回 503，用来走“失败后回滚或提示”的分支。 */
+export interface FakeFailures {
+    /** `PUT`、`DELETE me/bookshelf/:workId`。 */
+    shelfWrite: boolean;
+    /** `DELETE me/reading-positions[/:workId]`。 */
+    historyDelete: boolean;
+    /** `PATCH me/author-profile`。 */
+    authorSave: boolean;
+}
+
 export interface FakeNovels {
     session: FakeSession;
+    /** 这个账号在假服务端里的数据；多个上下文共用同一份时是同一个对象。 */
+    readonly account: FakeAccount;
+    readonly fail: FakeFailures;
+    /** 打开后 `PUT me/bookshelf/:workId`（加入还不在书架上的作品）回 409 `shelf_full`。 */
+    shelfFull: boolean;
+    /** 用户中心列表与作者主页作品列表的单页条数上限（请求的 `limit` 更大时按它截）；缺省 20，调小就能走“加载更多”。 */
+    pageSize: number;
+    /** 预置书架：按给定顺序从新到旧排。 */
+    seedBookshelf(workIds: readonly string[]): void;
     /** 当前账号的昵称：顶栏的宽度随它变。 */
     displayName: string;
     /** 当前账号的编号。缺省是作品作者本人（1）：能置顶、隐藏别人的评论；读者用别的编号，例如 2。 */
     userId: number;
     /** 打开后保存草稿回 503。 */
     draftSaveFails: boolean;
+    /** 打开后首页“继续阅读”的批量水合回 503。 */
+    resumeUnavailable: boolean;
+    /** 书库列表还要失败几次：大于 0 时 `GET works` 回 503 并减一，减到 0 后恢复正常，用来走错误态与重试。 */
+    worksFailures: number;
+    /** 打开后书库列表里多一部标题与副标题含同一个词的作品（`EXTRA_WORK`）；默认关，免得改变其余用例数的作品数。 */
+    extraWork: boolean;
     /** 阅读页的章节用 40 段正文：手机上放不下一屏，才有滚动与位置可测。 */
     longChapters: boolean;
     /** 按章替换正文块；没给的章用缺省正文。块 HTML 是已净化的形状（合同 `RenderedBlock`）。 */
@@ -144,7 +209,13 @@ export const WORKS = TITLES.map(([title, subtitle, synopsis], index) => ({
     updatedAt: NOW,
 }));
 
+/** 标题与副标题都含“夜航”、简介不含：搜“夜航”时只有标题能被标亮（卡面上没有副标题）。只出现在书库列表里。 */
+const EXTRA_WORK = {...WORKS[0]!, id: "w_9", title: "夜航船", subtitle: "夜航补记", synopsis: "一艘只在无月的晚上靠岸的船。", tags: ["奇幻"]};
+
 const detailOf = (workId: string): unknown => WORKS.find((work) => work.id === workId);
+
+/** 作者主页“最近更新”排序下的作品顺序（WORKS 的下标，新的在前）；故意与字数顺序不同，两种排序才看得出区别。 */
+const UPDATED_ORDER = [2, 0, 5, 1, 7, 3, 6, 4] as const;
 
 function tocOf(workId: string): unknown {
     const chapter = (id: string, title: string, sortOrder: number) => ({
@@ -196,7 +267,7 @@ const draftOf = (version: number, title: string, contentMd: string): unknown => 
     updatedAt: NOW,
 });
 
-export async function fakeNovels(page: Page, session: FakeSession = "anonymous"): Promise<FakeNovels> {
+export async function fakeNovels(page: Page, session: FakeSession = "anonymous", account: FakeAccount = createFakeAccount()): Promise<FakeNovels> {
     const comments: FakeComment[] = [];
     const revisions: Record<string, {id: string; dropped: ReadonlySet<string>}> = {
         c_1: {id: "rev_1", dropped: new Set()},
@@ -205,9 +276,19 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
     let commentSeq = 0;
     const fake: FakeNovels = {
         session,
+        account,
+        fail: {shelfWrite: false, historyDelete: false, authorSave: false},
+        shelfFull: false,
+        pageSize: 20,
+        seedBookshelf(workIds) {
+            workIds.forEach((workId, index) => account.bookshelf.set(workId, Date.parse(NOW) - index * 60_000));
+        },
         displayName: AUTHOR.displayName,
         userId: AUTHOR.id,
         draftSaveFails: false,
+        resumeUnavailable: false,
+        worksFailures: 0,
+        extraWork: false,
         longChapters: false,
         blocksOverride: {},
         requests: [],
@@ -253,6 +334,23 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
     const noContent = (route: Route): Promise<void> => route.fulfill({status: 204});
 
     const authorOf = (id: number): AuthorSummary => (id === fake.userId ? {id, username: PEOPLE[id]?.username ?? "me", displayName: fake.displayName} : (PEOPLE[id] ?? {id, username: `user_${String(id)}`, displayName: `用户${String(id)}`}));
+
+    /** 作品作者（账号 1）的对外名：设了笔名取笔名，否则取账号显示名。 */
+    const publicName = (): string => account.penName ?? AUTHOR.displayName;
+    /** 作品里的作者对外名跟笔名走；评论署名仍是账号显示名，不经过这里。 */
+    const withPublicAuthor = <T extends {author: AuthorSummary}>(work: T): T => ({...work, author: {...work.author, displayName: publicName()}});
+    const pageOf = <T>(all: readonly T[], cursor: string | null, limit: string | null): {items: T[]; total: number; nextCursor: string | null} => {
+        const offset = cursor === null ? 0 : Number(cursor);
+        const size = Math.min(limit === null ? PAGE_LIMIT : Number(limit), fake.pageSize);
+        return {items: all.slice(offset, offset + size), total: all.length, nextCursor: offset + size < all.length ? String(offset + size) : null};
+    };
+    const chapterIndexOf = (workId: string, chapterId: string): number | null => {
+        const index = (tocOf(workId) as {chapters: {id: string}[]}).chapters.findIndex((chapter) => chapter.id === chapterId);
+        return index < 0 ? null : index + 1;
+    };
+    /** 我的评论：自己发的、仍可见的评论与回复，新的在前。 */
+    const myComments = (): FakeComment[] =>
+        comments.filter((comment) => comment.authorId === fake.userId && comment.state === null).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
     // ---- 正文 ----
 
@@ -351,6 +449,32 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
      * 发表主楼或回复（工作、章、段三种目标共用）。校验顺序同真后端：登录、请求体、目标；段评主楼要带当前修订号，
      * 过期回 409 `revision_outdated`。
      */
+    /**
+     * 首页“继续阅读”的批量水合：按请求里的项在假作品表与目录里查，查不到的作品或章不出现（与真后端一致）；顺序照请求，不重排。
+     * `fake.resumeUnavailable` 为真时回 503，用来走接口失败时整条不出现的分支。
+     */
+    /** 一条阅读位置的水合：作品或章不存在时 null。批量续读与历史页共用。 */
+    const resumeItemOf = (workId: string, chapterId: string): ReadingResumeItem | null => {
+        const work = WORKS.find((candidate) => candidate.id === workId);
+        const chapters = (tocOf(workId) as {chapters: {id: string; title: string}[]}).chapters;
+        const index = chapters.findIndex((chapter) => chapter.id === chapterId);
+        if (work === undefined || index < 0) return null;
+        return {workId, title: work.title, authorName: publicName(), themeColor: work.themeColor, hasCover: work.hasCover, coverUrl: work.coverUrl, chapterId, chapterTitle: chapters[index]!.title, chapterIndex: index + 1, publishedChapterCount: work.publishedChapterCount};
+    };
+    const resolveResume = async (route: Route): Promise<void> => {
+        const raw = route.request().postDataJSON() as unknown;
+        if (!Value.Check(ReadingResumeRequest, raw)) {
+            fake.contractViolations.push(`请求体不合合同 ${route.request().url()}: ${JSON.stringify([...Value.Errors(ReadingResumeRequest, raw)].slice(0, 3))}`);
+            return fail(route, 400, "bad_request");
+        }
+        if (fake.resumeUnavailable) return fail(route, 503, "unavailable");
+        const items = (raw as ReadingResumeRequest).items.flatMap(({workId, chapterId}) => {
+            const item = resumeItemOf(workId, chapterId);
+            return item === null ? [] : [item];
+        });
+        return reply(route, ReadingResumeResponse, {items});
+    };
+
     const createComment = async (route: Route, target: {targetType: CommentTargetType; chapterId: string | null; paragraphKey: string | null}): Promise<void> => {
         if (fake.session !== "user" && fake.session !== "admin") return fail(route, 401, "unauthenticated");
         const raw = route.request().postDataJSON() as unknown;
@@ -417,12 +541,186 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
             if (fake.session === "unavailable") return fail(route, 503, "unavailable");
             if (!signedIn) return fail(route, 401, "unauthenticated");
             const me = authorOf(fake.userId);
-            return reply(route, MeResponse, {user: {id: me.id, username: me.username, displayName: fake.displayName, role: fake.session}});
+            return reply(route, MeResponse, {user: {id: me.id, username: me.username, displayName: fake.displayName, role: fake.session}, author: {penName: account.penName, bio: account.bio}});
+        }
+
+        // ---- 用户中心（Spec 输出 20 到 23）与同步（输出 21、24）：都要登录 ----
+        if (path.startsWith("/me/")) {
+            if (!signedIn) return fail(route, 401, "unauthenticated");
+            if (method === "GET" && path === "/me/summary") {
+                const reading = [...account.positions.values()].filter((position) => resumeItemOf(position.workId, position.chapterId) !== null).length;
+                return reply(route, MeSummaryResponse, {bookshelfCount: account.bookshelf.size, readingWorkCount: reading, commentCount: myComments().length, publicWorkCount: fake.userId === AUTHOR.id ? WORKS.length : 0});
+            }
+
+            if (method === "GET" && path === "/me/bookshelf") {
+                const items = [...account.bookshelf.entries()]
+                    .sort((a, b) => b[1] - a[1])
+                    .flatMap(([workId, addedAt]) => {
+                        const work = WORKS.find((candidate) => candidate.id === workId);
+                        if (work === undefined) return [];
+                        const position = account.positions.get(workId);
+                        return [{
+                            workId,
+                            title: work.title,
+                            authorName: publicName(),
+                            authorUsername: work.author.username,
+                            themeColor: work.themeColor,
+                            hasCover: work.hasCover,
+                            coverUrl: work.coverUrl,
+                            serialStatus: work.serialStatus,
+                            aiDisclosure: work.aiDisclosure,
+                            publishedChapterCount: work.publishedChapterCount,
+                            lastChapterPublishedAt: work.lastChapterPublishedAt,
+                            addedAt: new Date(addedAt).toISOString(),
+                            readChapterIndex: position === undefined ? null : chapterIndexOf(workId, position.chapterId),
+                        }];
+                    });
+                return reply(route, BookshelfListResponse, pageOf(items, cursor, url.searchParams.get("limit")));
+            }
+            if ((match = /^\/me\/bookshelf\/([^/]+)$/u.exec(path))) {
+                const workId = decodeURIComponent(match[1]!);
+                if (method === "GET") return reply(route, BookshelfStateResponse, {inBookshelf: account.bookshelf.has(workId)});
+                if (fake.fail.shelfWrite) return fail(route, 503, "unavailable");
+                if (method === "PUT") {
+                    if (!WORKS.some((work) => work.id === workId)) return fail(route, 404, "not_found");
+                    if (!account.bookshelf.has(workId)) {
+                        if (fake.shelfFull) return fail(route, 409, "shelf_full");
+                        account.bookshelf.set(workId, Date.now());
+                    }
+                    return noContent(route);
+                }
+                if (method === "DELETE") {
+                    account.bookshelf.delete(workId);
+                    return noContent(route);
+                }
+            }
+
+            if (method === "GET" && path === "/me/reading-history") {
+                const items = [...account.positions.values()]
+                    .sort((a, b) => b.updatedAt - a.updatedAt)
+                    .flatMap((position) => {
+                        const item = resumeItemOf(position.workId, position.chapterId);
+                        return item === null ? [] : [{...item, paragraphKey: position.paragraphKey, updatedAt: position.updatedAt}];
+                    });
+                return reply(route, ReadingHistoryResponse, pageOf(items, cursor, url.searchParams.get("limit")));
+            }
+            if (method === "GET" && path === "/me/reading-sync") {
+                return reply(route, ReadingSyncResponse, {
+                    serverTime: Date.now(),
+                    positions: [...account.positions.values()],
+                    removals: [...account.removals.entries()].map(([workId, removedAt]) => ({workId, removedAt})),
+                    prefs: account.prefs,
+                });
+            }
+            if (method === "PUT" && path === "/me/reading-positions") {
+                const raw = request.postDataJSON() as unknown;
+                if (!Value.Check(PushReadingPositionsRequest, raw)) {
+                    fake.contractViolations.push(`请求体不合合同 ${request.url()}: ${JSON.stringify([...Value.Errors(PushReadingPositionsRequest, raw)].slice(0, 3))}`);
+                    return fail(route, 400, "bad_request");
+                }
+                const results = (raw as PushReadingPositionsRequest).items.map((item) => {
+                    if (resumeItemOf(item.workId, item.chapterId) === null) return {workId: item.workId, outcome: "skipped" as const};
+                    // 晚于服务端当前时间 5 分钟以上的按服务端当前时间记。
+                    const updatedAt = Math.min(item.updatedAt, Date.now());
+                    const existing = account.positions.get(item.workId);
+                    const removedAt = account.removals.get(item.workId);
+                    // 严格大者胜，相等时服务端胜；比删除标记旧的也不收。
+                    if ((existing !== undefined && existing.updatedAt >= updatedAt) || (removedAt !== undefined && removedAt >= updatedAt)) return {workId: item.workId, outcome: "stale" as const};
+                    account.positions.set(item.workId, {...item, updatedAt});
+                    account.removals.delete(item.workId);
+                    return {workId: item.workId, outcome: "applied" as const};
+                });
+                return reply(route, PushReadingPositionsResponse, {results});
+            }
+            if (method === "DELETE" && (path === "/me/reading-positions" || /^\/me\/reading-positions\/[^/]+$/u.test(path))) {
+                if (fake.fail.historyDelete) return fail(route, 503, "unavailable");
+                const workIds = path === "/me/reading-positions" ? [...account.positions.keys()] : [decodeURIComponent(path.split("/").at(-1)!)];
+                for (const workId of workIds) {
+                    account.positions.delete(workId);
+                    account.removals.set(workId, Date.now());
+                }
+                return noContent(route);
+            }
+            if (method === "PUT" && path === "/me/reader-prefs") {
+                const raw = request.postDataJSON() as unknown;
+                if (!Value.Check(PushReaderPrefsRequest, raw)) {
+                    fake.contractViolations.push(`请求体不合合同 ${request.url()}: ${JSON.stringify([...Value.Errors(PushReaderPrefsRequest, raw)].slice(0, 3))}`);
+                    return fail(route, 400, "bad_request");
+                }
+                const next = raw as SyncedReaderPrefs;
+                if (account.prefs !== null && account.prefs.updatedAt >= next.updatedAt) return reply(route, PushReaderPrefsResponse, {outcome: "stale"});
+                account.prefs = next;
+                return reply(route, PushReaderPrefsResponse, {outcome: "applied"});
+            }
+
+            if (method === "GET" && path === "/me/comments") {
+                const items = myComments().map((comment) => {
+                    const chapterIndex = comment.chapterId === null ? null : chapterIndexOf("w_1", comment.chapterId);
+                    return {
+                        id: comment.id,
+                        parentId: comment.parentId,
+                        workId: "w_1",
+                        workTitle: WORKS[0]!.title,
+                        chapterId: comment.chapterId,
+                        chapterTitle: chapterIndex === null ? null : (tocOf("w_1") as {chapters: {title: string}[]}).chapters[chapterIndex - 1]!.title,
+                        targetType: comment.targetType,
+                        anchorQuote: comment.targetType === "paragraph" && comment.parentId === null ? (bodyTexts()[Number((comment.paragraphKey ?? "").slice(2))]?.slice(0, 80) ?? null) : null,
+                        body: comment.body,
+                        createdAt: comment.createdAt,
+                    };
+                });
+                return reply(route, MyCommentListResponse, pageOf(items, cursor, url.searchParams.get("limit")));
+            }
+            if (method === "PATCH" && path === "/me/author-profile") {
+                if (fake.fail.authorSave) return fail(route, 503, "unavailable");
+                const raw = request.postDataJSON() as unknown;
+                if (!Value.Check(UpdateAuthorProfileRequest, raw)) {
+                    fake.contractViolations.push(`请求体不合合同 ${request.url()}: ${JSON.stringify([...Value.Errors(UpdateAuthorProfileRequest, raw)].slice(0, 3))}`);
+                    return fail(route, 400, "bad_request");
+                }
+                const body = raw as UpdateAuthorProfileRequest;
+                if (body.penName !== undefined) account.penName = body.penName === null || body.penName.trim() === "" ? null : body.penName.trim();
+                if (body.bio !== undefined) account.bio = body.bio.trim();
+                return reply(route, AuthorProfileResponse, {penName: account.penName, bio: account.bio});
+            }
+        }
+
+        // 作者公开主页：只有 linqing 有公开作品；没有公开作品的账号与不存在的用户名同一个 404，不暴露用户名是否存在。
+        if (method === "GET" && (match = /^\/authors\/([^/]+)$/u.exec(path))) {
+            if (decodeURIComponent(match[1]!).toLowerCase() !== AUTHOR.username) return fail(route, 404, "not_found");
+            return reply(route, AuthorPageResponse, {
+                username: AUTHOR.username,
+                name: publicName(),
+                bio: account.bio,
+                workCount: WORKS.length,
+                wordCount: WORKS.reduce((sum, work) => sum + work.wordCount, 0),
+                lastUpdatedAt: NOW,
+            });
         }
         if (method === "GET" && path === "/works") {
-            const term = url.searchParams.get("q") ?? "";
-            const items = WORKS.filter((work) => work.title.includes(term) || work.synopsis.includes(term));
-            return reply(route, WorkListResponse, {items, total: items.length, nextCursor: null});
+            if (fake.worksFailures > 0) {
+                fake.worksFailures -= 1;
+                return fail(route, 503, "unavailable");
+            }
+            // 与 Spec 输出 16 一致：只匹配标题、简介与作者显示名（大小写不敏感），副标题与用户名不参与。
+            const term = (url.searchParams.get("q") ?? "").toLowerCase();
+            const serialStatus = url.searchParams.get("serialStatus");
+            const aiDisclosure = url.searchParams.get("aiDisclosure");
+            const tag = url.searchParams.get("tag");
+            const author = url.searchParams.get("author");
+            if (author !== null) {
+                // 作者的作品：只有 linqing 有；“最近更新”与“字数”两种排序给出不同的顺序，用来看排序真的重取了。
+                const own = author.toLowerCase() === AUTHOR.username ? (url.searchParams.get("sort") === "words" ? [...WORKS].sort((a, b) => b.wordCount - a.wordCount) : UPDATED_ORDER.map((index) => WORKS[index]!)) : [];
+                return reply(route, WorkListResponse, pageOf(own.map(withPublicAuthor), cursor, null));
+            }
+            const items = (fake.extraWork ? [...WORKS, EXTRA_WORK] : WORKS).filter(
+                (work) =>
+                    [work.title, work.synopsis, work.author.displayName].some((text) => text.toLowerCase().includes(term)) &&
+                    (serialStatus === null || work.serialStatus === serialStatus) &&
+                    (aiDisclosure === null || work.aiDisclosure === aiDisclosure) &&
+                    (tag === null || work.tags.includes(tag)),
+            );
+            return reply(route, WorkListResponse, {items: items.map(withPublicAuthor), total: items.length, nextCursor: null});
         }
         if (method === "GET" && path === "/admin/works" && fake.session === "admin") {
             const items = WORKS.slice(0, 3).map((work) => ({work, preRemoveVisibility: null, removeReason: null, removedAt: null, removedBy: null}));
@@ -433,8 +731,12 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
             return reply(route, WorkListResponse, {items: WORKS.slice(0, 3), total: 3, nextCursor: null});
         }
         if (method === "GET" && (match = /^\/studio\/works\/[^/]+\/hidden-comments$/u.exec(path))) return reply(route, HiddenCommentListResponse, {items: [], total: 0, nextCursor: null});
-        if (method === "GET" && (match = /^\/works\/([^/]+)$/u.exec(path))) return reply(route, WorkDetail, detailOf(match[1]!));
+        if (method === "GET" && (match = /^\/works\/([^/]+)$/u.exec(path))) {
+            const work = detailOf(match[1]!) as (typeof WORKS)[number] | undefined;
+            return reply(route, WorkDetail, work === undefined ? work : withPublicAuthor(work));
+        }
         if (method === "GET" && (match = /^\/works\/([^/]+)\/toc$/u.exec(path))) return reply(route, TocResponse, tocOf(match[1]!));
+        if (method === "POST" && path === "/works/resume") return resolveResume(route);
 
         // 评论读：工作评论、章评（含脱钩的历史段评）、段评、回复展开、段落评论数。
         if (method === "GET" && /^\/works\/[^/]+\/comments$/u.test(path)) return reply(route, CommentListResponse, listThreads(comments.filter((comment) => comment.targetType === "work"), cursor));

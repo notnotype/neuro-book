@@ -81,6 +81,17 @@ export const NOVELS_LIMITS = {
     workTagMin: 1,
     workTagMax: 24,
     workChaptersMax: 5_000,
+    resumeItemsMax: 20,
+    penNameMax: 24,
+    authorBioMax: 160,
+    bookshelfMax: 500,
+    readingPositionsMax: 300,
+    readingPushItemsMax: 20,
+    /** 同步的块序号上界：一章不会有这么多块，只防 `1e300` 这类能通过整数检查的值被存下并回给别的设备。 */
+    syncedBlockIndexMax: 1_000_000,
+    readingRemovalRetentionDays: 90,
+    readerPrefsMaxBytes: 2_048,
+    readerPrefsMaxKeys: 16,
     volumeTitleMin: 1,
     volumeTitleMax: 80,
     chapterTitleMin: 1,
@@ -121,6 +132,7 @@ export const NOVELS_ERROR_STATUS = {
     toc_conflict: 409,
     import_already_committed: 409,
     revision_outdated: 409,
+    shelf_full: 409,
     payload_too_large: 413,
     unsupported_media_type: 415,
     malformed_comment_tag: 422,
@@ -158,9 +170,21 @@ export function sliceCodePoints(value: string, max: number): string {
 export const novelsPath = {
     meta: () => "/meta",
     me: () => "/me",
+    meAuthorProfile: () => "/me/author-profile",
+    meSummary: () => "/me/summary",
+    meComments: () => "/me/comments",
+    meBookshelf: () => "/me/bookshelf",
+    meBookshelfItem: (workId: string) => `/me/bookshelf/${encodeURIComponent(workId)}`,
+    meReadingSync: () => "/me/reading-sync",
+    meReadingPositions: () => "/me/reading-positions",
+    meReadingPosition: (workId: string) => `/me/reading-positions/${encodeURIComponent(workId)}`,
+    meReadingHistory: () => "/me/reading-history",
+    meReaderPrefs: () => "/me/reader-prefs",
+    author: (username: string) => `/authors/${encodeURIComponent(username)}`,
     studioWorks: () => "/studio/works",
     studioWorkHiddenComments: (workId: string) => `/studio/works/${encodeURIComponent(workId)}/hidden-comments`,
     works: () => "/works",
+    worksResume: () => "/works/resume",
     work: (workId: string) => `/works/${encodeURIComponent(workId)}`,
     workToc: (workId: string) => `/works/${encodeURIComponent(workId)}/toc`,
     workCover: (workId: string) => `/works/${encodeURIComponent(workId)}/cover`,
@@ -216,3 +240,4 @@ export type * from "./imports";
 export type * from "./comments";
 export type * from "./admin";
 export type * from "./meta";
+export type * from "./me";

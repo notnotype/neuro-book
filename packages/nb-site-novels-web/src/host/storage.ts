@@ -73,13 +73,12 @@ export function consumePendingCommentDraft(
     }
 }
 
-export function readReadingPosition(storage: Storage | null, workId: string): ReadingPosition | null {
-    if (storage === null || !workId) return null;
+/** 一条存档；解析不出来（不是 JSON、没有章 id）返回 `null`。 */
+function parseReadingPosition(raw: string | null): ReadingPosition | null {
+    if (!raw) return null;
     try {
-        const raw = storage.getItem(`${READER_POSITION_PREFIX}${workId}`);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw) as Partial<ReadingPosition>;
-        if (typeof parsed.chapterId !== "string" || parsed.chapterId.length === 0) return null;
+        const parsed = JSON.parse(raw) as Partial<ReadingPosition> | null;
+        if (parsed === null || typeof parsed !== "object" || typeof parsed.chapterId !== "string" || parsed.chapterId.length === 0) return null;
         return {
             chapterId: parsed.chapterId,
             paragraphKey: typeof parsed.paragraphKey === "string" ? parsed.paragraphKey : null,
@@ -93,10 +92,58 @@ export function readReadingPosition(storage: Storage | null, workId: string): Re
     }
 }
 
+export function readReadingPosition(storage: Storage | null, workId: string): ReadingPosition | null {
+    if (storage === null || !workId) return null;
+    try {
+        return parseReadingPosition(storage.getItem(`${READER_POSITION_PREFIX}${workId}`));
+    } catch {
+        return null;
+    }
+}
+
 export function writeReadingPosition(storage: Storage | null, workId: string, pos: ReadingPosition): void {
     if (storage === null || !workId) return;
     try {
         storage.setItem(`${READER_POSITION_PREFIX}${workId}`, JSON.stringify(pos));
+    } catch {
+        // 静默降级
+    }
+}
+
+export interface StoredReadingPosition {
+    readonly workId: string;
+    readonly position: ReadingPosition;
+}
+
+/**
+ * 本机全部作品的阅读存档，最近读的在前；首页“继续阅读”条取前几条，书架的历史阅读记录取全部。
+ * 不设条数上限，调用方自己截。`updatedAt` 相同时按作品 id 定序，列表才不会随存储枚举的顺序抖动。
+ */
+export function listReadingPositions(storage: Storage | null): StoredReadingPosition[] {
+    if (storage === null) return [];
+    try {
+        // 先收齐键再读：枚举与读取交错时，别的标签页同时增删键会让下标错位。
+        const keys: string[] = [];
+        for (let index = 0; index < storage.length; index += 1) {
+            const key = storage.key(index);
+            if (key !== null && key.startsWith(READER_POSITION_PREFIX) && key.length > READER_POSITION_PREFIX.length) keys.push(key);
+        }
+        const records: StoredReadingPosition[] = [];
+        for (const key of keys) {
+            const position = parseReadingPosition(storage.getItem(key));
+            if (position !== null) records.push({workId: key.slice(READER_POSITION_PREFIX.length), position});
+        }
+        return records.sort((a, b) => b.position.updatedAt - a.position.updatedAt || (a.workId < b.workId ? -1 : a.workId > b.workId ? 1 : 0));
+    } catch {
+        return [];
+    }
+}
+
+/** 删一部作品的存档；用户在历史记录里移除时调用。 */
+export function removeReadingPosition(storage: Storage | null, workId: string): void {
+    if (storage === null || !workId) return;
+    try {
+        storage.removeItem(`${READER_POSITION_PREFIX}${workId}`);
     } catch {
         // 静默降级
     }

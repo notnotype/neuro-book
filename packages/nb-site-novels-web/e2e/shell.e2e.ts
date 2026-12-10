@@ -89,13 +89,17 @@ test("改筛选、清除筛选时停在原处，不滚回顶部", async ({page, 
     const scrolled = (): Promise<number> => page.evaluate(() => window.scrollY);
     await expect.poll(scrolled).toBe(10);
 
-    await page.getByRole("combobox").first().click();
-    await page.getByRole("option", {name: "连载中"}).click();
+    await page.locator("[data-discover-filter-trigger]").click();
+    await page.getByRole("radio", {name: "连载中", exact: true}).click();
     await expect.poll(() => fake.requests.at(-1)).toContain("serialStatus=ongoing");
     await expect(page.locator("[data-library-grid]")).toBeVisible();
     expect(await scrolled()).toBe(10);
 
-    await page.getByRole("button", {name: "清除筛选"}).click();
+    // 浮层不挡着摘要行上的“清除筛选”：先收起它，等它真的消失再点。收起的过渡里它还盖着按钮，
+    // Playwright 的点击会为“被盖住”把页面滚动一下，量到的就不是产品的滚动。
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("radio", {name: "连载中", exact: true})).toBeHidden();
+    await page.locator("[data-discover-clear]").click();
     await expect(page).toHaveURL("/search");
     await expect(page.locator("[data-work-card]")).toHaveCount(8);
     expect(await scrolled()).toBe(10);
@@ -351,7 +355,7 @@ const edges = (page: Page, selector: string): Promise<{left: number; right: numb
 
 test("首页、创作中心、管理与页脚的内容和顶栏左右对齐", async ({page, fake}) => {
     fake.session = "admin";
-    const pages = [["/", "[data-library-grid]", ".nl-filters"], ["/studio", ".nsh-main", ".nsh-head"], ["/admin", ".admin-page", ".admin-head"]] as const;
+    const pages = [["/", "[data-library-grid]", "[data-discover-toolbar]"], ["/studio", ".nsh-main", ".nsh-head"], ["/admin", ".admin-page", ".admin-head"]] as const;
     for (const width of [1440, 900, 390]) {
         await page.setViewportSize({width, height: 900});
         for (const [path, ready, block] of pages) {
@@ -411,8 +415,8 @@ test.describe("390 像素", () => {
         await input.press("Enter");
         await expect(page).toHaveURL(`/search?q=${encodeURIComponent("渡口")}`);
         await expect(input).toBeHidden();
-        // 搜索条收起后，从计数行看得出搜的是什么。
+        // 搜索条收起后，从页面标题看得出搜的是什么。
         await arrived(page, "[data-library-grid]");
-        await expect(page.locator("[data-library-total]")).toContainText("“渡口”");
+        await expect(page.locator("[data-discover-heading]")).toContainText("“渡口”");
     });
 });

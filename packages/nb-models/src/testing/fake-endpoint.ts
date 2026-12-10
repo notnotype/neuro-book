@@ -6,8 +6,8 @@
 export interface FakeOpenAiEndpoint {
     /** 带 `/v1` 的地址，填进服务商的 `baseUrl`。 */
     readonly baseUrl: string;
-    /** 收到的每个请求的路径与 `authorization` 头。 */
-    readonly seen: ReadonlyArray<{readonly path: string; readonly authorization: string | null}>;
+    /** 收到的每个请求的路径、`authorization` 头与全部请求头（名字小写）。 */
+    readonly seen: ReadonlyArray<{readonly path: string; readonly authorization: string | null; readonly headers: Readonly<Record<string, string>>}>;
     /** 下一次补全请求回 401（密钥不对）或 503（服务过载）。 */
     failNext(kind: "unauthorized" | "overloaded"): void;
     stop(): Promise<void>;
@@ -15,7 +15,7 @@ export interface FakeOpenAiEndpoint {
 
 export function startFakeOpenAiEndpoint(options: {readonly models?: ReadonlyArray<string>} = {}): FakeOpenAiEndpoint {
     const models = options.models ?? ["qwen3:8b", "gemma3:12b"];
-    const seen: Array<{readonly path: string; readonly authorization: string | null}> = [];
+    const seen: Array<{readonly path: string; readonly authorization: string | null; readonly headers: Readonly<Record<string, string>>}> = [];
     let next: "unauthorized" | "overloaded" | null = null;
     const server = Bun.serve({
         port: 0,
@@ -23,7 +23,7 @@ export function startFakeOpenAiEndpoint(options: {readonly models?: ReadonlyArra
         async fetch(request) {
             const path = new URL(request.url).pathname;
             const authorization = request.headers.get("authorization");
-            seen.push({path, authorization});
+            seen.push({path, authorization, headers: Object.fromEntries(request.headers)});
             if (path.endsWith("/models")) return Response.json({object: "list", data: models.map((id) => ({id, object: "model"}))});
             await request.text();
             const failure = next;

@@ -22,6 +22,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ### 改动
 
+- 发往 OpenRouter 的模型请求注明来自 NeuroBook（应用名称、官网网址与“创作”分类，`User-Agent` 也带上 NeuroBook 的版本），让 NeuroBook 出现在 OpenRouter 的应用排行里；不含你的信息，可在设置的“运行可靠性”页关掉，关掉后不注明任何来源。同时关掉了底层模型库默认替 OpenRouter 打开的响应缓存：以前一小时内逐字相同的请求会原样拿回上一次的回答，什么都不改就重新生成会得到同一段文字。
 - 插件能从更多地方装：插件包（`.nbook.zip`，作者用 `nbooke pack` 打）、GitHub Release（写 `o/r`，或贴 Release 页面地址）、别的 git 服务与插件市场。安装前的确认框写明发布者、来源、代码仓库与这个插件带了什么；来源、代码仓库变了，或新版本多了服务端代码、Agent 工具时，各有一行提醒。命令行 `nbook plugin install <来源>` 收同样的写法。
 - 插件更新：应用开着时每天检查一次（设置里可以关），插件页标出可更新的插件，可以单个更新或“全部更新”，遇到要确认的停在确认框；装了指定版本的插件自动固定，不参与检查，可以取消固定。命令行有 `nbook plugin outdated`、`update`、`pin`、`unpin`。
 - 插件市场：插件页左栏顶部的“市场”里能浏览、搜索与安装；预先配好官方市场（官方站上线前显示“尚未开放”），也能添加第三方市场。被市场封禁的插件下次启动起不再加载，并会通知你。命令行有 `nbook plugin market …` 与 `nbook plugin search`。
@@ -46,6 +47,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ### 修复
 
+- 小浮层在提交或改完后关掉时，焦点回到打开它的按钮上；以前有几处（例如角色改名、条目里的标签）会丢到页面上，接着用键盘得先点一下。
 - 归档父对话后，子代理会话不会单独出现在会话面板、侧栏和首页的最近对话中（[#273](https://github.com/notnotype/neuro-book/issues/273)，[#274](https://github.com/notnotype/neuro-book/pull/274) by [@Danieldexter](https://github.com/Danieldexter)）。
 - 连续打开大型 Agent 上下文或审批预览时，服务会限制预览缓存占用。缓存已满时，新预览返回容量错误，之前打开的预览仍可在五分钟有效期内读取（[#279](https://github.com/notnotype/neuro-book/issues/279)，[#281](https://github.com/notnotype/neuro-book/pull/281) by [@Danieldexter](https://github.com/Danieldexter)）。
 - 修复资源管理器展开和收起目录时子项短暂盖住相邻行的问题，保留滑动和淡入淡出动画；几处目录同时开合（例如“全部收起”）时直接换，不放动画。设定树同样（[#271](https://github.com/notnotype/neuro-book/pull/271) by [@sevenfate](https://github.com/sevenfate)，移植到现在的树由 [@Danieldexter](https://github.com/Danieldexter) 完成）。

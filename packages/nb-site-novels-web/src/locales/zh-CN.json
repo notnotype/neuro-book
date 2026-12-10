@@ -15,12 +15,15 @@
         "appearance": "外观",
         "appearanceSystem": "跟随系统",
         "appearanceLight": "浅色",
-        "appearanceDark": "深色"
+        "appearanceDark": "深色",
+        "me": "用户中心",
+        "history": "阅读历史"
     },
     "header": {
         "nav": "主导航",
         "search": "搜索作品",
-        "accountMenu": "账号菜单：{{name}}"
+        "accountMenu": "账号菜单：{{name}}",
+        "shelf": "我的书架"
     },
     "common": {
         "loading": "正在加载…",
@@ -82,17 +85,54 @@
         "loginToContinue": "登录以继续"
     },
     "library": {
-        "title": "公开书库",
-        "countSummary": "共 {{total}} 部公开作品",
         "searchPlaceholder": "搜索书名、简介或作者…",
+        "countSummary": "共 {{total}} 部公开作品",
+        "foundSummary": "找到 {{total}} 部作品",
+        "filterHiatus": "暂停",
         "searchedFor": "搜索“{{q}}”",
         "sortUpdated": "最近更新",
         "sortNewest": "最新发布",
         "sortWords": "字数最多",
-        "allStatus": "全部状态",
-        "allAi": "全部标注",
-        "emptyTitle": "暂时没有找到匹配的作品",
-        "emptyDesc": "换个关键词或筛选条件试试，或前往创作中心发布你的第一部作品。"
+        "filterButton": "筛选",
+        "filterTitle": "筛选与排序",
+        "filterSort": "排序",
+        "filterSerial": "连载状态",
+        "filterAi": "创作标注",
+        "filterAll": "全部",
+        "filterReset": "重置",
+        "filterIsDefault": "当前为默认筛选",
+        "filterShow": "查看 {{total}} 部",
+        "activeFilters": "已选筛选条件",
+        "removeFilter": "移除筛选：{{label}}",
+        "clearFilters": "清除筛选",
+        "tagsOf": "{{title}} 的标签",
+        "emptyCatalog": "暂无公开作品",
+        "goWrite": "去写作",
+        "emptyMatch": "没有符合条件的作品",
+        "editSearch": "修改搜索词",
+        "loadFailed": "作品列表加载失败",
+        "moreFailed": "没能加载更多",
+        "endNote": "已显示全部 {{total}} 部"
+    },
+    "resume": {
+        "label": "继续阅读",
+        "loading": "正在读取阅读记录",
+        "open": "继续阅读",
+        "readTo": "读到 {{chapter}}",
+        "chapterOrdinal": "第{{n}}章",
+        "othersCount": "其余 {{count}} 部",
+        "others": "其余在读的书",
+        "remove": "移除记录",
+        "removeLabel": "移除《{{title}}》的阅读记录",
+        "removed": "已移除《{{title}}》的阅读记录",
+        "undo": "撤销",
+        "justNow": "刚刚",
+        "minutesAgo": "{{count}} 分钟前",
+        "hoursAgo": "{{count}} 小时前",
+        "yesterday": "昨天",
+        "daysAgo": "{{count}} 天前",
+        "monthsAgo": "{{count}} 个月前",
+        "yearsAgo": "{{count}} 年前"
     },
     "work": {
         "startReading": "开始阅读",
@@ -126,7 +166,14 @@
         "noChapters": "这部作品还没有公开发布的章节。",
         "synopsisEmpty": "作者暂未填写作品简介。",
         "unlistedBanner": "当前通过分享链接访问未公开作品。",
-        "commentsClosed": "作者已关闭本作评论。"
+        "commentsClosed": "作者已关闭本作评论。",
+        "addToShelf": "加入书架",
+        "inShelf": "已在书架",
+        "shelfBusy": "书架更新中",
+        "shelfAdded": "已加入书架",
+        "shelfRemoved": "已移出书架",
+        "shelfFailed": "书架没有更新：{{reason}}",
+        "shelfLoginTitle": "登录后可以加入书架"
     },
     "reader": {
         "backToWork": "返回作品页",
@@ -263,6 +310,105 @@
         "comments_disabled": "作者已关闭本作评论。",
         "comment_target_invalid": "评论目标不可用或无法回复该评论。",
         "malformed_comment_tag": "正文含未闭合或格式错误的批注标签，已拒绝发布。",
-        "import_already_committed": "该导入任务已提交，不能重复提交。"
+        "import_already_committed": "该导入任务已提交，不能重复提交。",
+        "shelf_full": "书架已满（最多 {{limit}} 部），请先移出几部再加入。"
+    },
+    "tabs": {
+        "label": "主导航",
+        "home": "首页",
+        "shelf": "书架",
+        "me": "我的"
+    },
+    "author": {
+        "documentTitle": "{{name}} · 作者主页",
+        "loadingLabel": "正在加载作者主页",
+        "loadFailed": "作者主页加载失败",
+        "worksLoadFailed": "作品列表加载失败",
+        "statsLabel": "作者作品统计",
+        "statWorks": "公开作品",
+        "statWorksValue": "{{count}} 部",
+        "statWords": "总字数",
+        "statUpdated": "最近更新",
+        "statNoUpdate": "暂无",
+        "editProfile": "编辑主页",
+        "worksTitle": "作品",
+        "worksCount": "共 {{count}} 部",
+        "sortLabel": "作品排序"
+    },
+    "me": {
+        "title": "用户中心",
+        "documentTitle": "{{section}} - 用户中心",
+        "browse": "去书库逛逛",
+        "nav": {
+            "label": "用户中心分节",
+            "profile": "资料",
+            "shelf": "书架",
+            "history": "阅读历史",
+            "comments": "我的评论",
+            "settings": "设置"
+        },
+        "list": {
+            "moreFailed": "没有加载更多："
+        },
+        "profile": {
+            "roleAdmin": "管理员",
+            "roleUser": "读者",
+            "editAccount": "在账号中心修改",
+            "countsLabel": "数量",
+            "countsFailed": "数量没有取到。",
+            "countShelf": "书架",
+            "countReading": "在读",
+            "countComments": "评论",
+            "countWorks": "公开作品"
+        },
+        "shelf": {
+            "count": "共 {{count}} 部",
+            "chapters": "{{count}} 章",
+            "hasUpdate": "有更新",
+            "remove": "移出",
+            "removeLabel": "把《{{title}}》移出书架",
+            "removed": "已把《{{title}}》移出书架",
+            "removeFailed": "《{{title}}》没有移出书架：{{reason}}",
+            "loadFailed": "书架没有加载出来",
+            "emptyTitle": "书架还是空的",
+            "emptyDesc": "在作品页点“加入书架”，更新时这里会提醒你。"
+        },
+        "history": {
+            "count": "共 {{count}} 部",
+            "remove": "移除",
+            "removeLabel": "移除《{{title}}》的阅读历史",
+            "removed": "已移除《{{title}}》的阅读历史",
+            "removeFailed": "《{{title}}》的阅读历史没有移除：{{reason}}",
+            "cleared": "已清空阅读历史",
+            "clear": "清空历史",
+            "clearTitle": "清空阅读历史",
+            "clearDesc": "账号上的阅读位置与这台设备上的阅读记录都会删除，不能恢复。",
+            "clearConfirm": "清空",
+            "loadFailed": "阅读历史没有加载出来",
+            "emptyTitle": "还没有阅读历史",
+            "emptyDesc": "读过的作品会按时间排在这里。"
+        },
+        "comments": {
+            "count": "共 {{count}} 条",
+            "onWork": "作品评论",
+            "reply": "回复",
+            "loadFailed": "评论没有加载出来",
+            "emptyTitle": "还没有发表过评论",
+            "emptyDesc": "在章节或作品页写下的评论会汇总在这里。"
+        },
+        "settings": {
+            "readingTitle": "阅读设置",
+            "authorTitle": "作者资料",
+            "authorLoadFailed": "作者资料没有加载出来",
+            "penName": "笔名",
+            "bio": "个人简介",
+            "bioPlaceholder": "介绍一下自己和你写的故事",
+            "penNameTooLong": "笔名最多 {{max}} 个字",
+            "bioTooLong": "简介最多 {{max}} 个字",
+            "count": "{{count}} / {{max}}",
+            "homepage": "作者主页",
+            "viewHomepage": "查看",
+            "revert": "还原"
+        }
     }
 }

@@ -9,7 +9,7 @@ const router = useRouter();
 </script>
 
 <template>
-    <section class="not-found-page">
+    <section class="not-found-page" data-not-found>
         <EmptyState
             title="页面不存在"
             description="你访问的地址没有对应页面，或内容已不可见。"

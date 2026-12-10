@@ -730,3 +730,46 @@ test("编辑器型窗口（flush）：属性带贴满窗宽；标题与页脚按
     expect(Math.round(cancel.width)).toBe(Math.round(save.width));
     expect(cancel.width).toBeGreaterThan(120);
 });
+
+test("对象窗口的抬头（kind）：种类、名字、属性带标签、页脚同一条左边线，窄框留白退一档；横排里色板的标签与色块中线对齐（nb-ui 的 FloatingWindow.md、ColorSwatches.md）", async ({page}) => {
+    await page.setViewportSize({width: 1600, height: 1000});
+    const dialog = page.getByRole("dialog");
+    const lines = () => dialog.evaluate((element) => {
+        const panel = element.getBoundingClientRect();
+        const textLeft = (control: HTMLElement): number => {
+            const style = getComputedStyle(control);
+            return control.getBoundingClientRect().left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+        };
+        const field = element.querySelector<HTMLElement>("[data-lab-swatch-field]")!;
+        const label = field.querySelector<HTMLElement>("[id$='-label']")!;
+        const range = document.createRange();
+        range.selectNodeContents(label.firstChild!);
+        const glyph = range.getBoundingClientRect();
+        const swatch = field.querySelector<HTMLElement>("[data-color-swatch]")!.getBoundingClientRect();
+        const left = (x: number) => Math.round(x - panel.left);
+        return {
+            kind: left(element.querySelector<HTMLElement>("[data-dialog-kind]")!.getBoundingClientRect().left),
+            name: left(textLeft(element.querySelector<HTMLElement>("[data-dialog-heading] input")!)),
+            intent: left(textLeft(element.querySelector<HTMLElement>("[data-dialog-subheading] textarea")!)),
+            bandLabel: left(element.querySelector<HTMLElement>("[data-lab-flush-band] [id$='-label']")!.getBoundingClientRect().left),
+            labelOffset: Math.round(glyph.top + glyph.height / 2 - (swatch.top + swatch.height / 2)),
+        };
+    });
+
+    await openScene(page, "c=FloatingWindow&s=object");
+    await expect(dialog.locator("[data-dialog-kind]")).toHaveText("剧情线");
+    // 窗口的读屏名字是 title，不是名字输入框里的字
+    await expect(dialog).toHaveAccessibleName("编辑剧情线");
+    const wide = await lines();
+    const status = await rectOf(dialog.locator("[data-dialog-status]"));
+    const box = await rectOf(dialog);
+    // 宽的框：--panel-p 加 --space-4，再加 1px 边框
+    expect(wide).toEqual({kind: 25, name: 25, intent: 25, bandLabel: 25, labelOffset: 0});
+    expect(Math.round(status.x - box.x)).toBe(25);
+    // 关闭按钮在拖动条里，停在角上：离右边、上边各 --space-4（加边框）
+    const close = await rectOf(dialog.getByRole("button", {name: "关闭"}));
+    expect({right: Math.round(box.right - close.right), top: Math.round(close.y - box.y)}).toEqual({right: 9, top: 9});
+
+    await openScene(page, "c=FloatingWindow&s=object-narrow");
+    expect(await lines()).toEqual({kind: 17, name: 17, intent: 17, bandLabel: 17, labelOffset: 0});
+});

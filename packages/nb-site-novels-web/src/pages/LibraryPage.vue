@@ -1,33 +1,38 @@
 <script setup lang="ts">
-import {Badge, Button, EmptyState, Select} from "@notnotype/nb-ui/components";
-import type {BadgeTone} from "@notnotype/nb-ui/components";
-import {
-    AI_DISCLOSURES,
-    novelsPagePath,
-    SERIAL_STATUSES,
-    type AiDisclosure,
-    type SerialStatus,
-    type WorkSummary,
-} from "@notnotype/nb-site-novels-contract/constants";
-import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {useRoute, useRouter} from "vue-router";
+/**
+ * 首页 `/`、搜索页 `/search?q=` 与标签页 `/?tag=` 共用的作品列表。
+ * 搜索词与标签只在地址里（词由顶栏的搜索框提交，标签从作品页或书目里的标签点进来）；排序、状态与标注是页内状态，不进地址。
+ */
+import {Button, EmptyState} from "@notnotype/nb-ui/components";
+import type {AiDisclosure, SerialStatus, WorkSummary} from "@notnotype/nb-site-novels-contract/constants";
+import {computed, onBeforeUnmount, onMounted, ref, useId, watch} from "vue";
+import {useRoute, useRouter, type LocationQueryRaw} from "vue-router";
 
 import {useAppContext} from "../app-context";
-import WorkCover from "../components/WorkCover.vue";
+import DiscoverCard from "../components/discover/DiscoverCard.vue";
+import DiscoverFilters from "../components/discover/DiscoverFilters.vue";
+import DiscoverResume from "../components/discover/DiscoverResume.vue";
+import DiscoverSummaryRow from "../components/discover/DiscoverSummaryRow.vue";
+import {DEFAULT_SORT, SORT_TEXT_KEY, type DiscoverChip, type DiscoverChipId, type DiscoverSort} from "../components/discover/model";
+import {useNarrowViewport} from "../components/discover/use-narrow-viewport";
 import {useNovelsText} from "../text";
+
+/** 骨架条目的个数：窄屏一屏的量；桌面两列时是三行。 */
+const SKELETON_COUNT = 6;
 
 const ctx = useAppContext();
 const t = useNovelsText();
 const route = useRoute();
 const router = useRouter();
+const narrow = useNarrowViewport();
+const headingId = useId();
 
-/** 搜索词与标签只在地址里：词由顶栏的搜索框提交（`layouts/SiteHeader.vue`），标签从作品页点进来。 */
 const queryText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 const query = computed(() => queryText(route.query.q));
 const selectedTag = computed(() => queryText(route.query.tag));
-const sort = ref<"updated" | "newest" | "words">("updated");
-const serialStatus = ref("__all__");
-const aiDisclosure = ref("__all__");
+const sort = ref<DiscoverSort>(DEFAULT_SORT);
+const serialStatus = ref<SerialStatus | null>(null);
+const aiDisclosure = ref<AiDisclosure | null>(null);
 
 const works = ref<WorkSummary[]>([]);
 const total = ref(0);
@@ -35,62 +40,98 @@ const nextCursor = ref<string | null>(null);
 const loading = ref(true);
 const loadingMore = ref(false);
 const errorMsg = ref("");
+/** “加载更多”失败：列表留着，失败写在列表下面那一行里，不把已经看到的内容换成错误页。 */
+const moreFailed = ref(false);
+/** 本次追加从第几条开始，用来只给新来的条目播入场；整批刷新时为 null。 */
+const appendedFrom = ref<number | null>(null);
 
 let requestSeq = 0;
 let activeController: AbortController | null = null;
 
-const sortOptions = computed(() => [
-    {value: "updated", label: t("library.sortUpdated")},
-    {value: "newest", label: t("library.sortNewest")},
-    {value: "words", label: t("library.sortWords")},
-]);
+/** 会缩小结果集的条件；排序只改顺序，不算。书库本身为空还是筛没了，靠它区分。 */
+const narrowing = computed(() => query.value !== "" || selectedTag.value !== "" || serialStatus.value !== null || aiDisclosure.value !== null);
+const panelActiveCount = computed(() => Number(sort.value !== DEFAULT_SORT) + Number(serialStatus.value !== null) + Number(aiDisclosure.value !== null));
 
-const statusOptions = computed(() => [
-    {value: "__all__", label: t("library.allStatus")},
-    ...SERIAL_STATUSES.map((s) => ({value: s, label: t(`serialStatus.${s}` as const)})),
-]);
+const stage = computed<"loading" | "error" | "empty-catalog" | "empty-match" | "list">(() => {
+    if (loading.value) return "loading";
+    if (errorMsg.value !== "") return "error";
+    if (works.value.length === 0) return narrowing.value ? "empty-match" : "empty-catalog";
+    return "list";
+});
 
-const aiOptions = computed(() => [
-    {value: "__all__", label: t("library.allAi")},
-    ...AI_DISCLOSURES.map((a) => ({value: a, label: t(`aiDisclosure.${a}` as const)})),
-]);
+const heading = computed(() => {
+    if (query.value !== "") return t("library.searchedFor", {q: query.value});
+    if (selectedTag.value !== "") return `#${selectedTag.value}`;
+    return t(SORT_TEXT_KEY[sort.value]);
+});
 
-const hasActiveFilter = computed(
-    () =>
-        query.value !== "" ||
-        serialStatus.value !== "__all__" ||
-        aiDisclosure.value !== "__all__" ||
-        selectedTag.value !== "",
-);
+/** 搜索词只在标题里出现一次，摘要只写数量，条件芯片也不再重复它；离开搜索用“清除筛选”或顶栏搜索框的清除。 */
+const summary = computed(() => {
+    if (stage.value === "loading") return t("common.loading");
+    if (stage.value === "error") return t("library.loadFailed");
+    return narrowing.value ? t("library.foundSummary", {total: total.value}) : t("library.countSummary", {total: total.value});
+});
 
-function serialTone(status: SerialStatus): BadgeTone {
-    if (status === "ongoing") return "accent";
-    if (status === "completed") return "success";
-    if (status === "hiatus") return "warning";
-    return "neutral";
+const chips = computed<DiscoverChip[]>(() => {
+    const list: DiscoverChip[] = [];
+    const add = (id: DiscoverChipId, label: string): void => {
+        list.push({id, label, removeLabel: t("library.removeFilter", {label})});
+    };
+    if (selectedTag.value !== "") add("tag", `#${selectedTag.value}`);
+    if (serialStatus.value !== null) add("serial", t(`serialStatus.${serialStatus.value}` as const));
+    if (aiDisclosure.value !== null) add("ai", t(`aiDisclosure.${aiDisclosure.value}` as const));
+    if (sort.value !== DEFAULT_SORT) add("sort", t(SORT_TEXT_KEY[sort.value]));
+    return list;
+});
+
+/**
+ * 只改地址里的搜索词与标签。`keepScroll`：用户在列表中间点了芯片，停在原处（`router.ts` 的 `scrollBehavior`）。
+ * 用 replace：芯片与“清除筛选”是撤销条件，不是新去处。
+ */
+function dropAddressKeys(...keys: readonly string[]): void {
+    const rest: LocationQueryRaw = {...route.query};
+    for (const key of keys) delete rest[key];
+    void router.replace({path: route.path, query: rest, state: {keepScroll: true}});
 }
 
-function aiIcon(ai: AiDisclosure): string {
-    if (ai === "human") return "i-lucide-feather";
-    if (ai === "ai_assisted") return "i-lucide-sparkles";
-    return "i-lucide-bot";
-}
-
-function formatWordCount(count: number): string {
-    if (count >= 10_000) return `${(count / 10_000).toFixed(1)} 万字`;
-    return `${count.toLocaleString("zh-CN")} 字`;
-}
-
-function formatUpdatedDate(iso: string): string {
-    return iso.slice(0, 10);
+function removeChip(id: DiscoverChipId): void {
+    if (id === "tag") dropAddressKeys("tag");
+    else if (id === "serial") serialStatus.value = null;
+    else if (id === "ai") aiDisclosure.value = null;
+    else sort.value = DEFAULT_SORT;
 }
 
 function clearFilters(): void {
-    serialStatus.value = "__all__";
-    aiDisclosure.value = "__all__";
-    if (route.query.tag || route.query.q) {
-        // `keepScroll`：只是去掉筛选，用户停在原处（`router.ts` 的 `scrollBehavior`）。
-        void router.replace({path: route.path, state: {keepScroll: true}});
+    sort.value = DEFAULT_SORT;
+    serialStatus.value = null;
+    aiDisclosure.value = null;
+    if (Object.keys(route.query).length > 0) void router.replace({path: route.path, state: {keepScroll: true}});
+}
+
+function resetPanel(): void {
+    sort.value = DEFAULT_SORT;
+    serialStatus.value = null;
+    aiDisclosure.value = null;
+}
+
+/** 书目里的标签：点一下按它筛，再点已选中的那枚取消。搜索词保留。是去另一个结果，所以用 push，后退回得来。 */
+function toggleTag(tag: string): void {
+    const next: LocationQueryRaw = {...route.query};
+    if (selectedTag.value === tag) delete next.tag;
+    else next.tag = tag;
+    void router.push({path: route.path, query: next});
+}
+
+/**
+ * 顶栏的搜索框是页面上唯一的搜索入口，顶栏没有提供“聚焦搜索”的方法：宽屏直接聚焦框，窄屏框藏在点开图标才出现的搜索条里，
+ * 点图标（`SiteTopBar` 打开条并聚焦框）。
+ */
+function editSearch(): void {
+    if (narrow.value) document.querySelector<HTMLElement>("[data-nb-site-search-toggle]")?.click();
+    else {
+        const input = document.querySelector<HTMLInputElement>("[data-novels-search] input");
+        input?.focus();
+        input?.select();
     }
 }
 
@@ -100,17 +141,20 @@ async function fetchWorks(append = false): Promise<void> {
     activeController = controller;
     const seq = ++requestSeq;
 
-    if (append) loadingMore.value = true;
-    else {
+    if (append) {
+        loadingMore.value = true;
+        moreFailed.value = false;
+    } else {
         loading.value = true;
         errorMsg.value = "";
+        moreFailed.value = false;
     }
 
     const res = await ctx.api.listPublicWorks(
         {
             sort: sort.value,
-            serialStatus: serialStatus.value === "__all__" ? undefined : serialStatus.value,
-            aiDisclosure: aiDisclosure.value === "__all__" ? undefined : aiDisclosure.value,
+            serialStatus: serialStatus.value ?? undefined,
+            aiDisclosure: aiDisclosure.value ?? undefined,
             tag: selectedTag.value || undefined,
             q: query.value || undefined,
             cursor: append ? (nextCursor.value ?? undefined) : undefined,
@@ -124,12 +168,18 @@ async function fetchWorks(append = false): Promise<void> {
 
     if (!res.ok) {
         if (res.failure.kind === "aborted") return;
-        errorMsg.value = ctx.formatFailure(res.failure);
+        if (append) moreFailed.value = true;
+        else errorMsg.value = ctx.formatFailure(res.failure);
         return;
     }
     total.value = res.value.total;
     nextCursor.value = res.value.nextCursor;
+    appendedFrom.value = append ? works.value.length : null;
     works.value = append ? [...works.value, ...res.value.items] : [...res.value.items];
+}
+
+function enterIndexOf(index: number): number | null {
+    return appendedFrom.value !== null && index >= appendedFrom.value ? index - appendedFrom.value : null;
 }
 
 // 一个监听看全部条件：一次导航里词与标签一起变时只取一次。
@@ -147,379 +197,207 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <section class="nl-main" aria-label="公开书库">
-        <!-- 筛选工具条（无占屏 Hero，对齐 t05 R1） -->
-        <div class="nl-filters">
-            <div class="nl-select-slot nl-select-slot--status">
-                <Select v-model="serialStatus" :options="statusOptions" />
+    <section class="dc-page" :aria-labelledby="headingId">
+        <!-- 继续阅读只在不带搜索词与标签的首页出现；它自己决定挂不挂（没有本机存档就不占高度）。 -->
+        <DiscoverResume v-if="query === '' && selectedTag === ''" />
+
+        <header class="dc-toolbar" data-discover-toolbar>
+            <h1 :id="headingId" class="dc-heading" data-discover-heading>{{ heading }}</h1>
+            <DiscoverFilters
+                :sort="sort"
+                :serial-status="serialStatus"
+                :ai-disclosure="aiDisclosure"
+                :active-count="panelActiveCount"
+                :total="total"
+                :compact="narrow"
+                @update:sort="sort = $event"
+                @update:serial-status="serialStatus = $event"
+                @update:ai-disclosure="aiDisclosure = $event"
+                @reset="resetPanel"
+            />
+        </header>
+
+        <DiscoverSummaryRow :summary="summary" :chips="chips" :clearable="narrowing || panelActiveCount > 0" @remove="removeChip" @clear="clearFilters" />
+        <div class="dc-rule" aria-hidden="true" />
+
+        <Transition name="dc-stage" mode="out-in">
+            <div v-if="stage === 'loading'" key="loading" class="dc-grid" aria-busy="true" data-discover-loading>
+                <DiscoverCard v-for="index in SKELETON_COUNT" :key="index" skeleton :compact="narrow" />
             </div>
-            <div class="nl-select-slot nl-select-slot--ai">
-                <Select v-model="aiDisclosure" :options="aiOptions" />
+
+            <div v-else-if="stage === 'error'" key="error" class="dc-state" role="alert" data-discover-error>
+                <EmptyState :title="t('library.loadFailed')" :description="errorMsg">
+                    <template #icon>
+                        <span class="i-lucide-alert-circle dc-state__error-icon" aria-hidden="true" />
+                    </template>
+                    <template #action>
+                        <Button variant="secondary" size="md" icon-class="i-lucide-rotate-cw" data-discover-retry @click="fetchWorks(false)">{{ t("common.retry") }}</Button>
+                    </template>
+                </EmptyState>
             </div>
-            <div class="nl-select-slot nl-select-slot--sort">
-                <Select v-model="sort" :options="sortOptions" />
+
+            <div v-else-if="stage === 'empty-catalog'" key="empty-catalog" class="dc-state" data-discover-empty-catalog>
+                <EmptyState icon-class="i-lucide-book-open" :title="t('library.emptyCatalog')">
+                    <template #action>
+                        <Button variant="primary" size="md" icon-class="i-lucide-pen-line" @click="router.push('/studio')">{{ t("library.goWrite") }}</Button>
+                    </template>
+                </EmptyState>
             </div>
-        </div>
 
-        <!-- 固定高度 32px 结果统计行：零垂直位移 -->
-        <div class="nl-summary-row" role="status" aria-live="polite">
-            <span class="nl-summary-count" data-library-total>
-                <template v-if="hasActiveFilter">
-                    找到 {{ total }} 部作品<template v-if="query"> · {{ t("library.searchedFor", {q: query}) }}</template><template v-if="selectedTag"> · 标签 #{{ selectedTag }}</template>
-                </template>
-                <template v-else>{{ t("library.countSummary", {total}) }}</template>
-            </span>
-            <Button
-                v-if="hasActiveFilter"
-                variant="ghost"
-                size="sm"
-                class="nl-summary-clear"
-                @click="clearFilters"
-            >
-                清除筛选
-            </Button>
-        </div>
+            <div v-else-if="stage === 'empty-match'" key="empty-match" class="dc-state" data-discover-empty-match>
+                <EmptyState icon-class="i-lucide-search-x" :title="t('library.emptyMatch')">
+                    <template #action>
+                        <div class="dc-state__actions">
+                            <Button variant="secondary" size="md" data-discover-empty-clear @click="clearFilters">{{ t("library.clearFilters") }}</Button>
+                            <Button v-if="query !== ''" variant="ghost" size="md" icon-class="i-lucide-search" data-discover-edit-search @click="editSearch">{{ t("library.editSearch") }}</Button>
+                        </div>
+                    </template>
+                </EmptyState>
+            </div>
 
-        <div v-if="errorMsg" class="nl-error-rail" role="alert">
-            <span>{{ errorMsg }}</span>
-            <Button variant="subtle" size="sm" @click="fetchWorks(false)">{{ t("common.retry") }}</Button>
-        </div>
-
-        <div v-else-if="loading" class="nl-empty-panel">
-            <span class="nl-loading-text">{{ t("common.loading") }}</span>
-        </div>
-
-        <div v-else-if="works.length === 0" class="nl-empty-panel">
-            <EmptyState
-                v-if="!hasActiveFilter"
-                icon-class="i-lucide-book-open"
-                title="书库还没有公开作品"
-                :description="t('library.emptyDesc')"
-            >
-                <template #action>
-                    <Button variant="primary" size="md" @click="router.push('/studio')">
-                        去创作
-                    </Button>
-                </template>
-            </EmptyState>
-            <EmptyState
-                v-else
-                icon-class="i-lucide-search-x"
-                title="没有符合条件的作品"
-                description="换个关键词或筛选条件试试。"
-            >
-                <template #action>
-                    <Button variant="secondary" size="md" @click="clearFilters">清除筛选</Button>
-                </template>
-            </EmptyState>
-        </div>
-
-        <!-- 定案 1A：双列书目卡（88×132 书封 + 四轨定高正文） -->
-        <div v-else class="nl-grid" data-library-grid>
-            <article
-                v-for="work in works"
-                :key="work.id"
-                class="nl-card"
-                :data-work-card="work.id"
-            >
-                <RouterLink :to="novelsPagePath.work(work.id)" class="nl-card__link">
-                    <WorkCover
-                        :title="work.title"
-                        :author-name="work.author.displayName"
-                        :cover-url="work.coverUrl"
-                        :theme-color="work.themeColor"
-                        size="md"
-                        class="nl-card__cover"
+            <div v-else key="list">
+                <div class="dc-grid" data-library-grid>
+                    <DiscoverCard
+                        v-for="(work, index) in works"
+                        :key="work.id"
+                        :work="work"
+                        :highlight-query="query"
+                        :active-tag="selectedTag"
+                        :compact="narrow"
+                        :enter-index="enterIndexOf(index)"
+                        @select-tag="toggleTag"
                     />
+                </div>
 
-                    <div class="nl-card__body">
-                        <div class="nl-card__head">
-                            <h2 class="nl-card__title">{{ work.title }}</h2>
-                            <Badge size="sm" variant="soft" :tone="serialTone(work.serialStatus)" dot>
-                                {{ t(`serialStatus.${work.serialStatus}` as const) }}
-                            </Badge>
-                        </div>
-
-                        <div class="nl-card__byline">
-                            <span class="nl-author">{{ work.author.displayName }}</span>
-                            <Badge
-                                size="sm"
-                                variant="outline"
-                                tone="neutral"
-                                :icon-class="aiIcon(work.aiDisclosure)"
-                            >
-                                {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
-                            </Badge>
-                        </div>
-
-                        <p class="nl-card__synopsis">
-                            {{ work.synopsis || t("work.synopsisEmpty") }}
-                        </p>
-
-                        <div class="nl-card__foot">
-                            <span class="nl-metric">{{ formatWordCount(work.wordCount) }}</span>
-                            <span class="nl-dot" aria-hidden="true">·</span>
-                            <span class="nl-metric">{{ work.publishedChapterCount }} 章</span>
-                            <span class="nl-card__updated">{{ formatUpdatedDate(work.updatedAt) }}</span>
-                        </div>
-                    </div>
-                </RouterLink>
-            </article>
-        </div>
-
-        <div v-if="nextCursor && !loading" class="nl-more">
-            <Button variant="secondary" :disabled="loadingMore" @click="fetchWorks(true)">
-                {{ loadingMore ? t("common.loading") : t("common.loadMore") }}
-            </Button>
-        </div>
+                <!-- 定高：按钮、加载中、失败与“已显示全部”互相换，都不推动下面的页脚。 -->
+                <div class="dc-more">
+                    <template v-if="moreFailed">
+                        <span class="dc-more__note" role="alert">{{ t("library.moreFailed") }}</span>
+                        <Button variant="secondary" size="md" data-discover-more @click="fetchWorks(true)">{{ t("common.retry") }}</Button>
+                    </template>
+                    <Button v-else-if="nextCursor" variant="secondary" size="md" :loading="loadingMore" data-discover-more @click="fetchWorks(true)">{{ t("common.loadMore") }}</Button>
+                    <span v-else class="dc-more__note" data-discover-end>{{ t("library.endNote", {total}) }}</span>
+                </div>
+            </div>
+        </Transition>
     </section>
 </template>
 
 <style scoped>
-.nl-main {
-    max-width: var(--novels-shell-width);
+.dc-page {
+    box-sizing: border-box;
     width: 100%;
+    max-width: var(--novels-shell-width);
     margin: 0 auto;
-    padding: 24px var(--novels-shell-gutter) 56px;
+    padding: 28px var(--novels-shell-gutter) 56px;
 }
 
-.nl-filters {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.nl-select-slot--status {
-    width: 118px;
-}
-
-.nl-select-slot--ai {
-    width: 132px;
-}
-
-.nl-select-slot--sort {
-    width: 132px;
-}
-
-.nl-summary-row {
-    height: 32px;
-    margin-top: 10px;
-    margin-bottom: 12px;
+.dc-toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-}
-
-.nl-summary-count {
-    /* 搜索词可以很长，统计行定高，超出的部分省略。 */
+    gap: var(--space-5);
+    height: 34px;
     min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
 }
 
-.nl-summary-clear {
-    height: 28px;
-}
-
-.nl-error-rail {
-    min-height: 44px;
-    padding: 8px 14px;
-    border: 1px solid var(--status-danger-border);
-    border-radius: var(--radius-control);
-    background: var(--status-danger-bg);
-    box-shadow: inset 3px 0 0 var(--status-danger);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    color: var(--text-main);
-    font-size: var(--text-xs);
-}
-
-.nl-empty-panel {
-    background: var(--bg-panel);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-panel);
-    box-shadow: var(--shell-card-shadow);
-    min-height: 320px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-}
-
-.nl-loading-text {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-}
-
-/* 定案 1A：双列书目卡 */
-.nl-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-}
-
-.nl-card {
-    background: var(--bg-panel);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-panel);
-    box-shadow: var(--shell-card-shadow);
-    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
-}
-
-.nl-card:hover {
-    border-color: var(--border-strong);
-}
-
-.nl-card__link {
-    display: flex;
-    gap: 16px;
-    padding: 16px;
-    text-decoration: none;
-    color: inherit;
-}
-
-.nl-card__body {
-    flex: 1;
-    min-width: 0;
-    height: 132px;
-    display: flex;
-    flex-direction: column;
-}
-
-.nl-card__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-}
-
-.nl-card__title {
+.dc-heading {
     margin: 0;
     min-width: 0;
-    font-family: var(--font-display);
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 24px;
-    color: var(--text-main);
-    white-space: nowrap;
     overflow: hidden;
+    color: var(--page-ink);
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-medium);
+    line-height: 24px;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.nl-card__byline {
-    margin-top: 6px;
-    height: 22px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.dc-rule {
+    height: var(--border-w);
+    background-color: var(--page-rule);
+}
+
+.dc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 44px;
     min-width: 0;
 }
 
-.nl-author {
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.nl-card__synopsis {
-    margin: 8px 0 0;
-    font-size: var(--text-xs);
-    line-height: 20px;
-    height: 40px;
-    color: var(--text-secondary);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.nl-card__foot {
-    margin-top: auto;
-    height: 20px;
+/* 错误、空书库与空结果占列表的位置，高度够居中即可；不放在列表上方，上面的标题与摘要行不动。 */
+.dc-state {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-}
-
-.nl-metric {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.nl-dot {
-    color: var(--text-muted);
-}
-
-.nl-card__updated {
-    margin-left: auto;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.nl-more {
-    display: flex;
     justify-content: center;
-    padding-top: 20px;
+    min-height: 360px;
+    padding: var(--space-7);
 }
 
-/* 窄屏（含 390px 手机） */
-@media (max-width: 760px) {
-    .nl-main {
-        padding-block: 16px 40px;
+.dc-state__error-icon {
+    width: 22px;
+    height: 22px;
+    color: var(--status-danger);
+}
+
+.dc-state__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+}
+
+.dc-more {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    height: 64px;
+    padding-top: var(--space-6);
+}
+
+.dc-more__note {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 20px;
+}
+
+/* 阶段切换只动不透明度；进来的慢一点、出去的快一点。 */
+.dc-stage-enter-active {
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+.dc-stage-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-dialog-leave);
+}
+
+.dc-stage-enter-from,
+.dc-stage-leave-to {
+    opacity: 0;
+}
+
+@media (max-width: 960px) {
+    .dc-grid {
+        column-gap: 32px;
+    }
+}
+
+@media (max-width: 720px) {
+    .dc-page {
+        padding-block: 16px 36px;
     }
 
-    .nl-filters {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 6px;
-    }
-
-    .nl-select-slot--status,
-    .nl-select-slot--ai,
-    .nl-select-slot--sort {
-        width: auto;
-        min-width: 0;
-    }
-
-    .nl-grid {
+    .dc-grid {
         grid-template-columns: minmax(0, 1fr);
-        gap: 12px;
     }
 
-    .nl-card__link {
-        gap: 12px;
-        padding: 12px;
-    }
-
-    .nl-card__cover {
-        width: 72px;
-        height: 108px;
-    }
-
-    .nl-card__body {
-        height: 108px;
-    }
-
-    .nl-card__title {
-        font-size: 15px;
-        line-height: 22px;
-    }
-
-    .nl-card__synopsis {
-        margin-top: 4px;
-        height: 36px;
-        line-height: 18px;
+    .dc-state {
+        min-height: 300px;
+        padding: var(--space-6);
     }
 }
 </style>

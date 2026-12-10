@@ -100,7 +100,8 @@ describe("版式", () => {
 
 describe("搜索", () => {
     const input = (): HTMLInputElement => one<HTMLInputElement>("[data-novels-search] input")!;
-    const summary = (): string => one("[data-library-total]")?.textContent?.trim() ?? "";
+    /** 搜索词在页面标题里（“搜索“词””）；摘要行只写数量。没有词时标题是排序名，读成空串。 */
+    const term = (): string => /^搜索(“.*”)$/.exec(one("[data-discover-heading]")?.textContent?.trim() ?? "")?.[1] ?? "";
     const listed = (requests: readonly string[]): string[] => requests.filter((request) => request.startsWith("GET /api/novels/v1/works?"));
     const search = (value: string): void => {
         input().value = value;
@@ -108,7 +109,7 @@ describe("搜索", () => {
         input().closest("form")!.requestSubmit();
     };
 
-    it("顶栏提交到 /search?q=，后退时搜索框、结果与计数行跟着地址；页面上只有顶栏这一个搜索框", async () => {
+    it("顶栏提交到 /search?q=，后退时搜索框、结果与条件芯片跟着地址；页面上只有顶栏这一个搜索框", async () => {
         const {site, requests} = await mount("/");
         await vi.waitFor(() => expect(one("[data-library-grid]")).not.toBeNull());
 
@@ -116,15 +117,15 @@ describe("搜索", () => {
         await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe(`/search?q=${encodeURIComponent("青灯")}`));
         await settled();
         await vi.waitFor(() => expect(listed(requests).at(-1)).toContain("q=青灯"));
-        expect(summary()).toContain("“青灯”");
+        expect(term()).toBe("“青灯”");
         expect(document.querySelectorAll("input[type=search]")).toHaveLength(1);
 
         search("时钟");
-        await vi.waitFor(() => expect(summary()).toContain("“时钟”"));
+        await vi.waitFor(() => expect(term()).toBe("“时钟”"));
 
         requests.length = 0;
         site.router.back();
-        await vi.waitFor(() => expect(summary()).toContain("“青灯”"));
+        await vi.waitFor(() => expect(term()).toBe("“青灯”"));
         expect(input().value).toBe("青灯");
         await vi.waitFor(() => expect(listed(requests).at(-1)).toContain("q=青灯"));
 
@@ -146,7 +147,7 @@ describe("搜索", () => {
         search("");
         await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe("/search"));
         await vi.waitFor(() => expect(listed(requests)).toEqual(["GET /api/novels/v1/works?sort=updated"]));
-        expect(summary()).not.toContain("青灯");
+        expect(term()).toBe("");
     });
 
     it("带着标签换词只取一次结果", async () => {
@@ -156,8 +157,8 @@ describe("搜索", () => {
         requests.length = 0;
         search("bbb");
         await vi.waitFor(() => expect(site.router.currentRoute.value.query.q).toBe("bbb"));
-        // 计数行写出新词时结果已经回来，该发的请求都早已发出。
-        await vi.waitFor(() => expect(summary()).toContain("bbb"));
+        // 芯片写出新词时该发的请求都早已发出。
+        await vi.waitFor(() => expect(term()).toBe("“bbb”"));
         expect(listed(requests)).toEqual(["GET /api/novels/v1/works?sort=updated&q=bbb"]);
     });
 });

@@ -192,6 +192,7 @@ function deleteLocalSession(db: Database, sessionHash: string, c: Context): void
     c.header("Set-Cookie", clearHostCookie(SESSION_COOKIE_NAME), {append: true});
 }
 
+/** 刷新账号投影。`pen_name` 与 `bio` 是作者在小说站自己设的，不来自账号，所以 INSERT 与 DO UPDATE 都不碰它们。 */
 export function upsertAuthorProfile(
     db: Database,
     user: {readonly id: number; readonly username: string; readonly displayName: string; readonly role: "user" | "admin"},

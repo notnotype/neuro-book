@@ -1,7 +1,10 @@
+import {createReaderPrefs, type ReaderPrefsStore} from "@notnotype/nb-reader";
 import type {NovelsMetaResponse} from "@notnotype/nb-site-novels-contract/constants";
-import {NOVELS_AUTH_PREFIX} from "@notnotype/nb-site-novels-contract/constants";
+import {NOVELS_AUTH_PREFIX, NOVELS_LIMITS} from "@notnotype/nb-site-novels-contract/constants";
 import {inject, provide, readonly, ref, type InjectionKey, type Ref} from "vue";
 
+import {createAccountSync, SYNC_OWNER_KEY} from "./host/account-sync";
+import {READER_PREFS_KEY} from "./host/storage";
 import type {NovelsApiClient, NovelsApiFailure, SessionUser} from "./http/api";
 import type {NovelsTheme} from "./host/theme";
 import {formatNovelsErrorCode} from "./text";
@@ -19,6 +22,13 @@ export interface AppContext {
     readonly theme: NovelsTheme;
     readonly storage: Storage | null;
     readonly sessionStorage: Storage | null;
+    /**
+     * 阅读偏好的本机存取：阅读页与小说站设置页读写同一份，所以在这里建一次。
+     * 写入会通知账号同步（`host/account-sync.ts`），页面不要自己再 `createReaderPrefs`。
+     */
+    readonly readerPrefs: ReaderPrefsStore;
+    /** 阅读器写了某本书的本机阅读位置之后调：登录用户会把它同步到账号，游客什么都不发生。 */
+    noteReadingPosition(workId: string): void;
     readonly user: Readonly<Ref<SessionUser | null>>;
     readonly sessionState: Readonly<Ref<SessionState>>;
     readonly meta: Readonly<Ref<NovelsMetaResponse | null>>;
@@ -41,6 +51,41 @@ export function createAppContext(options: {
     const user = ref<SessionUser | null>(null);
     const sessionState = ref<SessionState>("loading");
     const meta = ref<NovelsMetaResponse | null>(null);
+    const localPrefs = createReaderPrefs(options.storage, READER_PREFS_KEY);
+    // 账号同步采用了别处的偏好时，已挂载的阅读器与设置页要重读，否则它们下一次改动会把挂载时的旧值整份推回账号
+    const prefsListeners = new Set<() => void>();
+    const accountSync = createAccountSync({
+        api: options.api,
+        storage: options.storage,
+        onLocalChanged: () => {
+            for (const listener of [...prefsListeners]) listener();
+        },
+        // 另一个标签页换了账号：重新确认会话，引擎按新会话重建
+        onOwnerLost: () => void refreshSession(),
+    });
+    const readerPrefs: ReaderPrefsStore = {
+        read: () => localPrefs.read(),
+        write(prefs) {
+            localPrefs.write(prefs);
+            accountSync.notePrefsChanged();
+        },
+        subscribe(listener) {
+            prefsListeners.add(listener);
+            return () => prefsListeners.delete(listener);
+        },
+    };
+    // 页面隐藏时把待推的阅读位置与偏好推掉；`keepalive` 让浏览器在页面卸载后继续发完
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "hidden") accountSync.flushOnHide();
+        });
+    }
+    // 另一个标签页登录、换账号或退出时会改本机存档的属主：这边的会话状态可能已经过期，马上重新确认
+    if (typeof window !== "undefined") {
+        window.addEventListener("storage", (event) => {
+            if (event.key === SYNC_OWNER_KEY) void refreshSession();
+        });
+    }
 
     async function loadMeta(): Promise<void> {
         const res = await options.api.meta();
@@ -54,12 +99,14 @@ export function createAppContext(options: {
         if (res.ok) {
             user.value = res.value.user;
             sessionState.value = "authenticated";
+            accountSync.onSession(res.value.user.id);
             return;
         }
         if (res.failure.kind === "code") {
             if (res.failure.code === "unauthenticated") {
                 user.value = null;
                 sessionState.value = "anonymous";
+                accountSync.onSession(null);
                 return;
             }
             if (res.failure.code === "consent_required") {
@@ -87,11 +134,13 @@ export function createAppContext(options: {
     }
 
     async function logout(): Promise<boolean> {
+        await accountSync.beforeLogout();
         const res = await options.api.logout();
         if (!res.ok) {
             sessionState.value = "unavailable";
             return false;
         }
+        accountSync.afterLogout();
         user.value = null;
         sessionState.value = "anonymous";
         return true;
@@ -111,7 +160,7 @@ export function createAppContext(options: {
             if (failure.code === "revision_outdated") {
                 return "作者刚更新了本章，请刷新到最新修订后重试。";
             }
-            return formatNovelsErrorCode(failure.code, {seconds: failure.retryAfterSeconds ?? 30});
+            return formatNovelsErrorCode(failure.code, {seconds: failure.retryAfterSeconds ?? 30, limit: NOVELS_LIMITS.bookshelfMax});
         }
         if (failure.kind === "network") {
             return failure.status ? `服务端响应异常（HTTP ${String(failure.status)}）。` : "网络连接异常，请检查网络后重试。";
@@ -128,6 +177,8 @@ export function createAppContext(options: {
         theme: options.theme,
         storage: options.storage,
         sessionStorage: options.sessionStorage,
+        readerPrefs,
+        noteReadingPosition: (workId) => accountSync.notePositionWritten(workId),
         user: readonly(user),
         sessionState: readonly(sessionState),
         meta: readonly(meta),

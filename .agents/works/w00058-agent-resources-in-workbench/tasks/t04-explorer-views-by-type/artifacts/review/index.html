@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：侧栏拆成四个视图</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.badge { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 999px; font-size: 13px; background: #fff4d6; color: #7a5200; vertical-align: 2px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 640px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand img, .shot img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.lab { display: inline-block; margin-top: 8px; font-size: 14px; color: var(--accent); }
+.pair { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.shot { margin: 0; }
+.shot figcaption { margin-top: 6px; font-size: 14px; color: var(--muted); max-width: 340px; }
+ul.notes { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：侧栏“项目”拆成四个视图</h1>
+
+<section>
+  <h2>现状与已定</h2>
+  <div class="pair">
+    <figure class="shot"><img src="r1/now.webp" alt="现在的侧栏：一个资源管理器，九个根挤在一棵树上" width="300"><figcaption>现在：一个视图、九个根</figcaption></figure>
+    <figure class="shot"><img src="r1/overview.webp" alt="原型：文件、会话两个分区展开，Agent 设定、参考资料收在底部" width="300"><figcaption>原型：文件、会话展开，Agent 设定、参考资料收在底部；会话里只有开着的 3 个，当前的带圆点</figcaption></figure>
+  </div>
+  <p>已定（不再问）：四个视图按类型分；会话缺省只列开着的、可切到全部；参考资料里不再列你自己的表情与 Skill。原型由 Gemini 画，用的是真实的资源管理器树、分区头与可收起分区。</p>
+  <a class="lab" href="http://127.0.0.1:4517/lab?c=ProjectSidebarDraft&amp;s=r1-default&amp;vp=340x900&amp;cw=light" data-nbdev-skip>在 Lab 里打开（能点）</a>
+</section>
+
+<section data-nbdev-question="scope-toggle" data-nbdev-type="single" data-nbdev-recommend="header">
+  <h2><span class="badge" data-nbdev-skip>待定</span>“开着的 / 全部”的切换放哪？</h2>
+  <p class="rec"><strong>推荐 A 标题行按钮：多数时候只看开着的，不必常驻占一行；切到全部时标题写“会话（全部）”，收起分区也看得出。要做的库改动：按下的切换按钮不随鼠标移开隐去（现在分区头的动作一律悬停才显示）。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="header" data-nbdev-label="A 标题行按钮">
+      <h3>A 标题行按钮</h3>
+      <img src="r1/scope-header.webp" alt="会话标题行右侧一组按钮，第一个时钟按钮按下，标题写会话（全部）">
+      <p>标题行右侧的时钟按钮，按下即“全部”；同一组还有新对话、全部收起、显示会话日志。</p>
+    </div>
+    <div class="cand" data-nbdev-option="segmented" data-nbdev-label="B 顶部分段条">
+      <h3>B 顶部分段条</h3>
+      <img src="r1/scope-segmented.webp" alt="会话分区顶部一条分段控件：开着的 3、全部 180">
+      <p>分区顶部常驻一条“开着的 3 ｜ 全部 180”，多占一行（30 像素），数量一直看得到。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="all-view" data-nbdev-type="single" data-nbdev-recommend="a">
+  <h2><span class="badge" data-nbdev-skip>待定</span>“全部”里怎么找、怎么加载？</h2>
+  <p class="rec"><strong>推荐 A：切到全部多半是为了找旧对话，搜索框直接在顶上；滚到底自动接着加载，底部一行写“已显示 20 / 180”；开着但不是当前的会话行尾一个淡圆点，和“开着的”对得上。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="a" data-nbdev-label="A 常驻搜索、自动加载、标出开着的">
+      <h3>A 常驻搜索、自动加载、标出开着的</h3>
+      <img src="r1/all-a.webp" alt="全部：顶部搜索框输入设定，命中字浅底标出，底部已显示 20 / 46">
+      <p>搜到的字浅底标出；每批 20 个，滚到离底 48 像素时加载下一批，已有的行不跳。</p>
+    </div>
+    <div class="cand" data-nbdev-option="b" data-nbdev-label="B 搜索按钮、加载更多、只标当前">
+      <h3>B 搜索按钮、加载更多、只标当前</h3>
+      <img src="r1/all-b.webp" alt="全部：没有搜索框，列表底部一行加载更多（剩余 160 个）">
+      <p>搜索框要点标题行的搜索按钮才出来（出来时把列表往下推一行）；底部“加载更多（剩余 N 个）”。</p>
+    </div>
+  </div>
+  <a class="lab" href="http://127.0.0.1:4517/lab?c=ProjectSidebarDraft&amp;s=r1-all-search&amp;vp=340x900&amp;cw=light" data-nbdev-skip>在 Lab 里打开</a>
+</section>
+
+<section data-nbdev-question="session-tree" data-nbdev-type="single" data-nbdev-recommend="flat">
+  <h2><span class="badge" data-nbdev-skip>待定</span>展开一个会话，下面怎么排？</h2>
+  <p class="rec"><strong>推荐 A 平铺：<code>home</code> 这层改不了名、删不掉，单独占一行一层没有信息；去掉后少一层缩进，展开就是文件。会话行本身就代表 <code>home</code>，在它上面新建落进 <code>home</code>。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="flat" data-nbdev-label="A home 平铺，末尾临时文件">
+      <h3>A <code>home</code> 平铺，末尾“临时文件”</h3>
+      <img src="r1/tree-flat.webp" alt="会话下直接是 plan.md、批注、片段文件夹，末尾一个临时文件文件夹">
+      <p>没有临时文件时不出现那一项。</p>
+    </div>
+    <div class="cand" data-nbdev-option="grouped" data-nbdev-label="B home 与临时文件两个子项">
+      <h3>B <code>home</code> 与“临时文件”两个子项</h3>
+      <img src="r1/tree-grouped.webp" alt="会话下先是 home 文件夹，里面才是文件；再是临时文件">
+      <p>和 Agent 用的地址一一对得上（<code>sessions://…/home/</code>），多一层。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="session-log" data-nbdev-type="single" data-nbdev-recommend="hidden">
+  <h2><span class="badge" data-nbdev-skip>待定</span>会话目录里的 <code>session.jsonl</code> 还显示吗？</h2>
+  <p class="rec"><strong>推荐 A：它是对话的原始记录，写作时用不到，每个会话下挂一行只读的淡字是噪音。会话分区标题行加一个“显示会话日志”开关（同文件视图的“显示清单文件”），排查问题时再打开。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="hidden" data-nbdev-label="A 缺省藏起，标题行开关">
+      <h3>A 缺省藏起，标题行开关</h3>
+      <p>打开开关后照旧调淡、只读，排在会话最后。</p>
+    </div>
+    <div class="cand" data-nbdev-option="always" data-nbdev-label="B 照旧总显示">
+      <h3>B 照旧总显示</h3>
+      <p>每个会话下都有一行调淡的 <code>session.jsonl</code>（现在的做法）。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="collapsed-title" data-nbdev-type="single" data-nbdev-recommend="clean">
+  <h2><span class="badge" data-nbdev-skip>待定</span>收起的分区标题要不要带补充？</h2>
+  <p class="rec"><strong>推荐 A 只写名字：“（2）”分不清是两个 Bot 还是两个根；只读已经由展开后每个根行尾的锁表达。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="clean" data-nbdev-label="A 只写名字">
+      <h3>A 只写名字</h3>
+      <img src="r1/overview.webp" alt="底部两条收起的标题：Agent 设定、参考资料" width="300">
+    </div>
+    <div class="cand" data-nbdev-option="hint" data-nbdev-label="B 带数量或只读">
+      <h3>B 带数量或“只读”</h3>
+      <img src="r1/compact-500.webp" alt="侧栏 500 高：底部标题写 Agent 设定（2）、参考资料（只读）" width="300">
+      <p>这张也是侧栏只有 500 高时的分配：文件 281、会话 151，另两个各剩一条标题。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="rest" data-nbdev-type="confirm" data-nbdev-label="其余照原型">
+  <h2><span class="badge" data-nbdev-skip>待定</span>其余照原型做？</h2>
+  <p class="rec"><strong>推荐同意。</strong></p>
+  <div class="pair">
+    <figure class="shot"><img src="r1/empty-open.webp" alt="没有开着的对话：一句话加新对话、查看全部两个按钮" width="300"><figcaption>没有开着的对话：“新对话”“查看全部”</figcaption></figure>
+    <figure class="shot"><img src="r1/error-more.webp" alt="加载下一批失败：底部一行加载更多失败与重试" width="300"><figcaption>下一批加载失败：底部一行带“重试”，已有的行不动</figcaption></figure>
+    <figure class="shot"><img src="r1/all-open.webp" alt="四个分区都展开：Agent 设定里 Profile 笔记与 Bot，参考资料里 Skill、表情带锁" width="300"><figcaption>四个都展开：Agent 设定下是 Profile 笔记与 Bot 两个根，参考资料三个根带锁</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>搭稿时发现、要另外改的（不用答）</h2>
+  <ul class="notes">
+    <li>资源管理器的树要能让会话视图用：行尾放相对时间与圆点、会话图标、跨方案的父级（<code>temps://</code> 挂到会话下）、滚到底的事件、搜索命中标字。</li>
+    <li>分区头的动作一律悬停才显示，按下的切换按钮也会隐去（题 1 选 A 时要改）。</li>
+    <li>四个分区都收起时，下面空出一大块（真实工作台有垫底的分节，要核对拆成四个视图后还成立）。</li>
+    <li>服务端：会话要能分页、按标题搜索；“开着的对话”要公开成一份清单；表情与 Skill 的列出要分出内置、插件与用户的来源。</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

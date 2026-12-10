@@ -87,6 +87,20 @@ afterEach(() => {
     sessionStorage.clear();
 });
 
+/**
+ * 各用例的假 fetch 多按 `includes("/api/novels/v1/me")` 匹配登录概要，会把阅读同步的拉取也吞成概要体，
+ * 同步层读不到 `positions` 而抛出未处理的拒绝；这里统一让拉取回 404（503 会触发全站“服务不可用”提示），同步本身的行为由 `host/reading-sync*.dom.test.ts` 覆盖。
+ */
+function withoutReadingSync(fetchImpl: typeof fetch): typeof fetch {
+    // 不用 async 包一层：多一次微任务会让依赖 flushUi 轮数的用例错位
+    return ((input, init) => {
+        if (String(input).includes("/api/novels/v1/me/reading-sync")) {
+            return Promise.resolve(jsonResponse({error: "not_found", message: "not found"}, 404));
+        }
+        return fetchImpl(input, init);
+    }) as typeof fetch;
+}
+
 function mountWithFetch(fetchImpl: typeof fetch, initialPath = "/", leave: (url: string) => void = () => {}): StartedNovelsSite {
     mountEl = document.createElement("div");
     document.body.appendChild(mountEl);
@@ -107,7 +121,7 @@ function mountWithFetch(fetchImpl: typeof fetch, initialPath = "/", leave: (url:
     activeSite = startNovelsSite({
         target: mountEl,
         window,
-        fetch: fetchImpl,
+        fetch: withoutReadingSync(fetchImpl),
         history,
         leave,
     });
@@ -134,7 +148,8 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await site.router.isReady();
         await flushUi();
 
-        expect(mountEl!.textContent).toContain("青灯录");
+        // 列表在加载阶段淡出之后才出来，等到它出来。
+        await vi.waitFor(() => expect(mountEl!.textContent).toContain("青灯录"));
         expect(site.ctx.sessionState.value).toBe("consent_required");
         expect(mountEl!.querySelector("[data-novels-session-rail]")?.textContent).toContain("前往账号中心确认条款");
     });

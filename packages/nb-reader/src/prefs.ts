@@ -79,6 +79,11 @@ export interface ReaderPrefsStore {
     read(): ReaderPrefs;
     /** 写入偏好；存储不可用（隐私模式、配额满）时静默降级，偏好只在本次页面里生效。 */
     write(prefs: ReaderPrefs): void;
+    /**
+     * 存档在阅读器之外被改写（例如宿主把账号里的偏好同步到了本机）时通知，监听者应重新 `read()`；返回取消订阅函数。
+     * 宿主不会在阅读器之外改存档时不用实现；不实现时，已挂载的阅读器不会感知外部改动，下一次写入会把它挂载时读到的整份写回去。
+     */
+    subscribe?(listener: () => void): () => void;
 }
 
 function pick<T>(values: readonly T[], raw: unknown, fallback: T): T {
