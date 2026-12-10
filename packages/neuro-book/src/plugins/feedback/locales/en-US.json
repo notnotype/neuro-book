@@ -215,5 +215,21 @@
             "networkDev": "This build does not send feedback",
             "networkEnv": "Turned off (environment variable)"
         }
+    },
+    "tools": {
+        "draftCard": {
+            "review": "Review",
+            "pending": "Sending",
+            "sent": "Sent",
+            "missing": "Draft gone",
+            "failed": "Failed",
+            "untitled": "Untitled draft",
+            "running": "Writing a draft"
+        },
+        "issueLine": {
+            "label": "Reported an issue to the developers",
+            "tool": "Tool",
+            "issue": "Summary"
+        }
     }
 }
