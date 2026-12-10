@@ -1,0 +1,13 @@
+/*
+ * 阅读器内置的中文正文字体：宋体（思源宋体，字重 400 与 700）与楷体（霞鹜文楷屏幕阅读 GB 版，只有常规字重）。
+ * 许可与来源见仓库根的 ACKNOWLEDGEMENTS.md。
+ *
+ * 两个包的 CSS 都按 unicode-range 切成许多小片，浏览器只取页面用到的字所在的片；`font-display: swap` 让首屏先用回退字，
+ * 字体到了再换，阅读器监听 `document.fonts` 的 `loadingdone` 重排分页。
+ *
+ * 只在阅读视图的懒加载块里引入，不进宿主的入口：不然访客打开任何页面都先下载这几百个 @font-face 声明。
+ * 字体族名由上游 CSS 决定，`ReaderStage` 的 `--nb-reader-font-family` 按这两个名字取字。
+ */
+@import "@fontsource/noto-serif-sc/400.css";
+@import "@fontsource/noto-serif-sc/700.css";
+@import "lxgw-wenkai-screen-web/lxgwwenkaigbscreen/result.css";

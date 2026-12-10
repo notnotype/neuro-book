@@ -79,6 +79,7 @@ export default {
             label: "字体",
             aria: "正文字体",
             serif: "宋体",
+            kai: "楷体",
             sans: "黑体",
         },
         theme: {

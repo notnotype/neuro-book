@@ -71,6 +71,7 @@ export default {
             label: "Typeface",
             aria: "Text typeface",
             serif: "Serif",
+            kai: "Kai",
             sans: "Sans",
         },
         theme: {

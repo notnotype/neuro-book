@@ -16,14 +16,17 @@
         "./lab": "./src/vue/lab.ts",
         "./lab-sources": "./src/vue/lab-sources.ts",
         "./locales": "./src/locales/index.ts",
-        "./tailwind.css": "./src/tailwind.css"
+        "./tailwind.css": "./src/tailwind.css",
+        "./fonts.css": "./src/fonts.css"
     },
     "scripts": {
         "test": "bun test && vitest run",
         "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && vue-tsc --noEmit -p tsconfig.vue.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.vue.tsbuildinfo"
     },
     "dependencies": {
-        "@notnotype/nb-ui": "workspace:^"
+        "@fontsource/noto-serif-sc": "5.3.2",
+        "@notnotype/nb-ui": "workspace:^",
+        "lxgw-wenkai-screen-web": "1.530.0"
     },
     "devDependencies": {
         "@iconify-json/lucide": "^1.2.95",

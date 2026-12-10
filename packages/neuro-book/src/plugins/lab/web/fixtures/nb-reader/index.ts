@@ -3,13 +3,14 @@
  * 栏、舞台与各面板是它的零件，只在外壳里看（同名 `.md` 说明各自的状态）。外壳经 `@notnotype/nb-reader/lab` 取。
  *
  * 版式看容器宽度：手机场景用画布尺寸 `vp=390x844` 看，桌面场景在默认画布上看；对开要容器至少 1160 宽。
+ * 字体三个场景（`font-*`）看宋体、楷体、黑体各自的字面；宋体与楷体来自 `@notnotype/nb-reader/fonts.css`，夹具引入它。
  * 需要“已经打开着”的面板由夹具在挂载后经外壳的 expose 打开，见 `ReaderShellFixture.vue`。
  */
 
 import type {ReaderShell} from "@notnotype/nb-reader/lab";
 
 import {defineLabFixture} from "../define";
-import {CHAPTER_COMMENT_COUNT, oversizedBlocks, PARAGRAPH_COMMENT_COUNTS, READER_BLOCKS, READER_CHAPTER, READER_VOLUMES, TOTAL_COMMENT_COUNT} from "./samples";
+import {CHAPTER_COMMENT_COUNT, fontSampleBlocks, oversizedBlocks, PARAGRAPH_COMMENT_COUNTS, READER_BLOCKS, READER_CHAPTER, READER_VOLUMES, TOTAL_COMMENT_COUNT} from "./samples";
 
 const BASE = {
     source: {kind: "blocks" as const, blocks: READER_BLOCKS},
@@ -42,6 +43,9 @@ export const nbReaderFixtures = [
             {id: "mobile-progress", label: "手机 · 进度面板", input: {props: WITH_COMMENTS, slots: COMMENTS_SLOT}},
             {id: "mobile-settings", label: "手机 · 设置面板（Aa）", input: {props: WITH_COMMENTS, slots: COMMENTS_SLOT}},
             {id: "mobile-comments", label: "手机 · 评论面板（第四段的段评）", input: {props: WITH_COMMENTS, slots: COMMENTS_SLOT}},
+            {id: "font-serif", label: "桌面 · 字体：宋体（内置思源宋体，缺省）", input: {props: {...WITH_COMMENTS, source: {kind: "blocks", blocks: fontSampleBlocks()}}, slots: COMMENTS_SLOT}},
+            {id: "font-kai", label: "桌面 · 字体：楷体（内置霞鹜文楷，没有粗体）", input: {props: {...WITH_COMMENTS, source: {kind: "blocks", blocks: fontSampleBlocks()}}, slots: COMMENTS_SLOT}},
+            {id: "font-sans", label: "桌面 · 字体：黑体（系统界面字体）", input: {props: {...WITH_COMMENTS, source: {kind: "blocks", blocks: fontSampleBlocks()}}, slots: COMMENTS_SLOT}},
             {id: "dark", label: "桌面 · 深色", input: {props: WITH_COMMENTS, slots: COMMENTS_SLOT}},
             {id: "oversized", label: "单页分页 · 超高块独占一页", input: {props: {...WITH_COMMENTS, source: {kind: "blocks", blocks: oversizedBlocks()}}, slots: COMMENTS_SLOT}},
             {id: "no-comments", label: "没有评论插槽（作者预览）：不画任何评论入口", input: {props: BASE}},
