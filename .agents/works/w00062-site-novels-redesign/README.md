@@ -88,4 +88,4 @@ updated: 2026-12-10
 | [t04](tasks/t04-user-center/README.md) | `done` | 用户中心与作者公开主页（对齐账号站） |
 | [t05](tasks/t05-studio-and-editor/README.md) | `planned` | 作者工作台：章节管理与 NeuroBook 富文本编辑器 |
 | [t06](tasks/t06-api-revamp/README.md) | `planned` | 后端接口整改：搜索分页、分类、读者数据 |
-| [t07](tasks/t07-reading-fonts/README.md) | `active` | 内置中文阅读字体：思源宋体与霞鹜文楷 |
+| [t07](tasks/t07-reading-fonts/README.md) | `done` | 内置中文阅读字体：思源宋体与霞鹜文楷 |
