@@ -9,7 +9,7 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {readdir, readFile, rm} from "node:fs/promises";
+import {readdir, readFile, rm, stat} from "node:fs/promises";
 import {createRequire} from "node:module";
 import {dirname, join, resolve} from "node:path";
 import {gzipSync} from "node:zlib";
@@ -37,9 +37,18 @@ const POPUP_SOURCES: readonly RegExp[] = [
 ];
 /** 浏览器只从合同包的 `./constants` 取常量（`tests/design-guards.test.ts`），产物里不该有 TypeBox 的运行时。 */
 const TYPEBOX_SOURCE = fromPackage("typebox");
-/** 清单里的键相对 Vite 的根 `src/`。首页与站点版式都按需加载。 */
+/** 写作台的编辑器栈：只有写作台页面这一条动态导入链该带，访客的入口与版式闭包里出现任何一个都是漏进来了。 */
+const EDITOR_SOURCES: readonly RegExp[] = [fromPackage("@tiptap/[^/]+", "prosemirror-[^/]+"), /\/packages\/nb-markdown(?:-core)?\/src\//u];
+/** 清单里的键相对 Vite 的根 `src/`。首页、站点版式与写作台都按需加载。 */
 const HOME_SOURCE = "pages/LibraryPage.vue";
 const LAYOUT_SOURCE = "layouts/SiteLayout.vue";
+const STUDIO_SOURCE = "pages/StudioWorkPage.vue";
+/**
+ * 块的原始（未压缩）字节上限。`vite.config.ts` 的 `chunkSizeWarningLimit: 1100`（千字节）是为写作台块放开的，但那是全局的：
+ * 别的块长到 600 kB 以上也不再有警告。这里把意图写成断言：写作台块的上限比实测（约 966 kB）多出约 15%，其余每块仍守原来的 600 kB。
+ */
+const STUDIO_CHUNK_LIMIT = 1_110_000;
+const OTHER_CHUNK_LIMIT = 600_000;
 
 /** Vite 清单（`.vite/manifest.json`）里一个块的样子：`imports` 是别的块在清单里的键。 */
 interface ManifestChunk {
@@ -139,6 +148,27 @@ describe("vite build", () => {
         const withTypebox: string[] = [];
         for (const file of await assetsOf(".js")) if ((await sourcesOf(file)).some((source) => TYPEBOX_SOURCE.test(source))) withTypebox.push(file);
         expect(withTypebox).toEqual([]);
+    });
+
+    test("编辑器栈（TipTap、ProseMirror、nb-markdown）只在写作台页面的块里，不进访客的入口与版式", async () => {
+        const chunks = await manifest();
+        const sourcesIn = async (keys: Iterable<string>): Promise<string[]> => (await Promise.all([...keys].map((key) => sourcesOf(chunks[key]!.file)))).flat();
+        const editorSources = (sources: readonly string[]): string[] => sources.filter((source) => EDITOR_SOURCES.some((pattern) => pattern.test(source)));
+        expect({key: STUDIO_SOURCE, lazy: chunks[STUDIO_SOURCE]?.isDynamicEntry}).toEqual({key: STUDIO_SOURCE, lazy: true});
+        // 先确认写作台那条链里按来源认得出编辑器栈，免得下面两条因为读不到来源而空过。
+        expect(editorSources(await sourcesIn(closure(chunks, [STUDIO_SOURCE]))).length).toBeGreaterThan(0);
+        expect(editorSources(await sourcesIn(entryClosure(chunks)))).toEqual([]);
+        expect(editorSources(await sourcesIn(closure(chunks, [LAYOUT_SOURCE])))).toEqual([]);
+    });
+
+    test("块的原始体积：写作台块不超过放宽的上限，其余每块不超过 600 kB（放开警告阈值不能放过别的块）", async () => {
+        const chunks = await manifest();
+        const studioFile = chunks[STUDIO_SOURCE]!.file;
+        const sizes = await Promise.all((await assetsOf(".js")).map(async (file) => ({file, bytes: (await stat(join(outDir, file))).size})));
+        const studio = sizes.find((size) => size.file === studioFile)!;
+        console.info(`写作台块 ${studio.file} 原始 ${studio.bytes} 字节（上限 ${STUDIO_CHUNK_LIMIT}）`);
+        expect(studio.bytes).toBeLessThanOrEqual(STUDIO_CHUNK_LIMIT);
+        expect(sizes.filter((size) => size.file !== studioFile && size.bytes > OTHER_CHUNK_LIMIT)).toEqual([]);
     });
 
     test("入口静态导入闭包的 gzip 不超过上限", async () => {

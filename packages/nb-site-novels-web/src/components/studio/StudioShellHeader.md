@@ -25,7 +25,7 @@ type StudioShellHeaderProps = {
     treeCollapsed: boolean; drawerOpen: boolean; hasChapter: boolean; draftVersion: number | null;
     saveDisabled: boolean; saveLoading: boolean; saveEmphasis: boolean; saveFailed: boolean;
     publishDisabled: boolean; publishLoading: boolean; disabledHint: string;
-    chapterItems: readonly MenuItem[]; viewActions: readonly StudioHeaderAction[]; signedIn: boolean;
+    chapterItems: readonly DropdownMenuItemData[]; viewActions: readonly StudioHeaderAction[]; signedIn: boolean;
 };
 ```
 
