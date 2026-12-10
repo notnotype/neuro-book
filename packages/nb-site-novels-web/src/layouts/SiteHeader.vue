@@ -172,6 +172,11 @@ function goLogin(): void {
     .novels-header__consent {
         display: none;
     }
+
+    /* 书架图标在 721 到 960 像素之间也让位，免得宽版式的搜索框窄过可打字的下限；账号菜单里有“书架”。 */
+    .novels-header__shelf {
+        display: none;
+    }
 }
 
 /* 手机宽只留品牌、搜索与账号：写作入口收进账号菜单的“创作中心”，条款与封禁的说明在状态行里。 */
