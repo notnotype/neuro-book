@@ -144,6 +144,8 @@ export interface WindowPlan {
     readonly confirmOutcome: MemoryConfirmOutcome;
     /** “Agent 遇到的问题”页的服务端状态（内存版 `createMemoryIssues` 的种子）；缺省没有报告、没回答、前提成立。 */
     readonly issues?: MemoryIssuesSeed;
+    /** 第一份数据的读取：`loading` 一直不回应（控件“读取完成”放行），`failed` 读不到（控件“恢复连接”之后重试）；缺省正常读到。 */
+    readonly startup?: "loading" | "failed";
     /** 会话启动之后怎么把窗口开到场景要的样子。 */
     readonly open: (session: FeedbackSession, api: MemoryMessagesApi) => Promise<void>;
 }
@@ -225,6 +227,15 @@ export function planFor(scene: string, language: Language): WindowPlan {
             return {...base, seed: {drafts: fullDrafts(language), pending: fullPending(language), sent: sentRows(language)}, open: openPreview("d-user-1")};
         case "empty":
             return {...base, seed: {}, open: openTab("drafts")};
+        case "drafts-loading":
+        case "drafts-failed":
+            return {...base, seed: everything, startup: id === "drafts-loading" ? "loading" : "failed", open: openTab("drafts")};
+        case "sent-loading":
+        case "sent-failed":
+            return {...base, seed: everything, startup: id === "sent-loading" ? "loading" : "failed", open: openTab("sent")};
+        case "issues-loading":
+        case "issues-failed":
+            return {...base, seed: {}, issues: issuesPlan("issues-inquiry", language), startup: id === "issues-loading" ? "loading" : "failed", open: openIssues};
         case "issues-empty":
         case "issues-inquiry":
         case "issues-list":

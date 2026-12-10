@@ -5,7 +5,7 @@
  */
 import {MESSAGE_BODY, MESSAGE_CATEGORIES, MESSAGE_TITLE, codePointLength} from "@notnotype/nb-site-feedback-contract/constants";
 import type {DraftField} from "@notnotype/nb-site-feedback-contract/constants";
-import {Badge, Button, Checkbox, EmptyState, Field, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Badge, Button, Checkbox, EmptyState, Field, InfoTip, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 import type {SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
@@ -23,7 +23,11 @@ const text = useFeedbackText();
 const port = useText();
 
 const buffer = computed(() => session.buffer.value);
-const frozen = computed(() => session.conflict.value || session.submitting.value);
+/** 正在提交：整张表停用。 */
+const submitting = computed(() => session.submitting.value);
+/** 冲突：不能再改，但文字要能选中复制（用户得把没存下的那段带走再重新载入），所以输入框用只读，不用停用。 */
+const locked = computed(() => session.conflict.value);
+const frozen = computed(() => locked.value || submitting.value);
 const userDraftsFull = computed(() => session.draftsFull.value || session.drafts.value.filter((draft) => draft.owner === "user").length >= MAX_USER_DRAFTS);
 
 const categoryOptions = computed<SegmentedControlOption[]>(() => MESSAGE_CATEGORIES.map((value) => ({value, label: text(`window.categories.${value}`)})));
@@ -77,7 +81,8 @@ function onCategory(value: SegmentedControlValue): void {
                     variant="inline"
                     :model-value="buffer.title"
                     :placeholder="text('window.compose.titlePlaceholder')"
-                    :disabled="frozen"
+                    :disabled="submitting"
+                    :readonly="locked"
                     :invalid="invalidField === 'title'"
                     autocomplete="off"
                     data-feedback-title
@@ -96,7 +101,8 @@ function onCategory(value: SegmentedControlValue): void {
                 line-height="1.75"
                 :model-value="buffer.body"
                 :placeholder="text('window.compose.bodyPlaceholder')"
-                :disabled="frozen"
+                :disabled="submitting"
+                :readonly="locked"
                 :invalid="invalidField === 'body'"
                 data-feedback-body
                 @update:model-value="(value: string) => session.edit({body: value})"
@@ -110,16 +116,20 @@ function onCategory(value: SegmentedControlValue): void {
         </div>
 
         <div class="fb-compose__extras">
-            <Field :label="text('window.compose.contactLabel')" size="sm" layout="inline" :label-width="labelWidth" :description="text('window.compose.contactHint')">
+            <Field :label="text('window.compose.contactLabel')" size="sm" layout="inline" :label-width="labelWidth">
                 <Input
                     :model-value="buffer.contact"
                     size="md"
                     :placeholder="text('window.compose.contactPlaceholder')"
-                    :disabled="frozen"
+                    :disabled="submitting"
+                    :readonly="locked"
                     :invalid="invalidField === 'contact'"
                     data-feedback-contact
                     @update:model-value="(value: string) => session.edit({contact: value})"
-                />
+                >
+                    <!-- 补充解释（为什么要这项数据）：收进说明图标，不摆在控件下方；“可选”已在占位符里。 -->
+                    <template #suffix><InfoTip :text="text('window.compose.contactHint')" side="top" align="end" data-feedback-contact-hint /></template>
+                </Input>
             </Field>
             <div class="fb-compose__env-row">
                 <Checkbox

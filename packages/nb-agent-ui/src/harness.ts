@@ -138,6 +138,8 @@ export function createHarnessTranscript(): HarnessTranscript {
     let live: AssistantMessageView | null = null;
     let liveStamp: number | null = null;
     let running = false;
+    /** 服务商名字到工具 id：从会话快照的工具声明里收，见 `assistantFrom`。 */
+    const toolIdByName = new Map<string, string>();
     const liveTools = new Map<string, {status: ToolCallView["status"]; result?: ToolCallView["result"]; error?: string}>();
 
     const problem = (source: string, reason: string): void => {
@@ -158,7 +160,9 @@ export function createHarnessTranscript(): HarnessTranscript {
                     problem(source, "工具调用缺 id 或 name");
                     continue;
                 }
-                toolCalls.push({id: callId, name, status: status === "streaming" ? "streaming" : "running", args: toJsonValue(block.arguments ?? {})});
+                // 日志里的 name 是交给服务商的名字（id 里的 `.` 换成 `__`，或显式的 providerName），工具 id 在会话快照的工具声明里：
+                // 查得到就带上 id，按 id 登记的卡片（`ToolCardRegistration.toolIds`）才认得出；没有快照（旧日志）时只能退回 name。
+                toolCalls.push({id: callId, name, toolId: toolIdByName.get(name) ?? name, status: status === "streaming" ? "streaming" : "running", args: toJsonValue(block.arguments ?? {})});
             }
         }
         return {kind: "assistant", id, timestamp, status, text: contentText(content), thinking, model: stringField(message, "model") ?? "", toolCalls, contentOmitted: false};
@@ -317,6 +321,12 @@ export function createHarnessTranscript(): HarnessTranscript {
                     return;
                 // 会话快照与元数据不显示；只存文字的旧条目 harness 已不再写。
                 case "session_snapshot":
+                    for (const tool of Array.isArray(entry.tools) ? entry.tools : []) {
+                        if (!isRecord(tool)) continue;
+                        const id = stringField(tool, "id");
+                        if (id !== null) toolIdByName.set(stringField(tool, "providerName") ?? id.replaceAll(".", "__"), id);
+                    }
+                    return;
                 case "meta":
                 case "message":
                 case "tool_call":

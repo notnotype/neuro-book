@@ -227,6 +227,118 @@ describe("输出 3：自动保存队列", () => {
     });
 });
 
+describe("输出 3、18：冲突与保存失败时离得开", () => {
+    const OTHER = "other-draft-0000000000";
+
+    /** 四种“冲刷不成”的局面各造一个；`unsaved` 是缓冲里有没有没落盘的字。 */
+    type Case = "conflict-with-edits" | "conflict-untouched" | "conflict-by-stale-reply" | "save-failed" | "too-long";
+    const CASES: ReadonlyArray<{readonly name: Case; readonly unsaved: boolean}> = [
+        {name: "conflict-with-edits", unsaved: true},
+        {name: "conflict-untouched", unsaved: false},
+        {name: "conflict-by-stale-reply", unsaved: true},
+        {name: "save-failed", unsaved: true},
+        {name: "too-long", unsaved: true},
+    ];
+
+    async function stuckSession(name: Case): Promise<FeedbackSession> {
+        const first = await world.window("a");
+        const second = await world.window("b");
+        const {session, hooks} = await openSession(first);
+        await world.writeDrafts((state) => ({drafts: [...state.drafts, {id: OTHER, origin: "user", owner: "user", sessionId: null, category: "other", title: "另一份", body: "另一份的正文", contact: "", includeEnvironment: false, edited: true, version: 1, updatedAt: 1, returnedReason: null}]}));
+        await session.enter({kind: "new"});
+        const id = session.buffer.value?.id ?? "";
+        switch (name) {
+            case "conflict-with-edits":
+                session.edit({body: "还没存下的字"});
+                await second.messages.saveDraft({id, version: 1, patch: {body: "别处的"}});
+                await waitUntil("the conflict is noticed", () => session.conflict.value);
+                break;
+            case "conflict-untouched":
+                await second.messages.saveDraft({id, version: 1, patch: {body: "别处的"}});
+                await waitUntil("the conflict is noticed", () => session.conflict.value);
+                break;
+            case "conflict-by-stale-reply": {
+                const gate = Promise.withResolvers<void>();
+                hooks.gate = gate.promise;
+                session.edit({body: "我的"});
+                pause();
+                await second.messages.saveDraft({id, version: 1, patch: {body: "别处先到"}});
+                gate.resolve();
+                expect(await session.flush()).toBe(false);
+                break;
+            }
+            case "save-failed":
+                hooks.failSaves = true;
+                session.edit({title: "不能丢"});
+                pause();
+                expect(await session.flush()).toBe(false);
+                break;
+            case "too-long":
+                session.edit({body: "长".repeat(100_000)});
+                pause();
+                expect(await session.flush()).toBe(false);
+                expect(session.status.value).toEqual({kind: "too-long"});
+                break;
+        }
+        expect(session.unsaved.value).toBe(CASES.find((entry) => entry.name === name)?.unsaved === true);
+        return session;
+    }
+
+    for (const {name, unsaved} of CASES) {
+        it(`${name}：切页签照切，缓冲留着；没接上确认时不放行换草稿与关窗（有没落盘的字才拦）`, async () => {
+            const session = await stuckSession(name);
+            const buffer = session.buffer.value;
+
+            await session.setTab("sent");
+            expect(session.tab.value).toBe("sent");
+            await session.setTab("compose");
+            expect(session.buffer.value).toBe(buffer);
+
+            expect(await session.leaveBuffer()).toBe(!unsaved);
+            await session.enter({kind: "draft", id: OTHER});
+            expect(session.buffer.value?.id).toBe(unsaved ? buffer?.id : OTHER);
+        });
+
+        if (!unsaved) continue;
+        it(`${name}：选“继续编辑”不换，选“放弃”后换成别的草稿、状态清空`, async () => {
+            const session = await stuckSession(name);
+            const buffer = session.buffer.value;
+            let asked = 0;
+            let answer = false;
+            session.bindDiscardPrompt(async () => {
+                asked += 1;
+                return answer;
+            });
+
+            await session.enter({kind: "draft", id: OTHER});
+            expect(asked).toBe(1);
+            expect(session.buffer.value?.id).toBe(buffer?.id);
+            expect(session.unsaved.value).toBe(true);
+
+            answer = true;
+            await session.enter({kind: "draft", id: OTHER});
+            expect(asked).toBe(2);
+            expect(session.buffer.value).toMatchObject({id: OTHER, body: "另一份的正文"});
+            expect(session.unsaved.value).toBe(false);
+            expect(session.conflict.value).toBe(false);
+            expect(session.status.value).toEqual({kind: "none"});
+        });
+    }
+
+    it("一次保存把缓冲里的改动都存下之后 unsaved 清掉；重新载入也清掉", async () => {
+        const first = await world.window("a");
+        const {session} = await openSession(first);
+        await session.enter({kind: "new"});
+        expect(session.unsaved.value).toBe(false);
+        session.edit({body: "写了"});
+        expect(session.unsaved.value).toBe(true);
+        pause();
+        expect(await session.flush()).toBe(true);
+        expect(session.unsaved.value).toBe(false);
+        expect(await session.leaveBuffer()).toBe(true);
+    });
+});
+
 describe("输出 18、19、9：入口、下一步与预览", () => {
     it("入口新建时复用没动过的空白草稿；点 Agent 的草稿的入口归用户", async () => {
         const window = await world.window("w");
@@ -250,6 +362,33 @@ describe("输出 18、19、9：入口、下一步与预览", () => {
         await session.enter({kind: "new"});
         expect(session.buffer.value).toBeNull();
         expect(session.draftsFull.value).toBe(true);
+    });
+
+    it("满 20 份之后草稿少了（自己删、别处删）或重读摘要：draftsFull 清掉，不留着“已有 20 份”", async () => {
+        const first = await world.window("a");
+        const second = await world.window("b");
+        const draft = (id: string) => ({id, origin: "user" as const, owner: "user" as const, sessionId: null, category: "other" as const, title: "t", body: "b", contact: "", includeEnvironment: false, edited: true, version: 1, updatedAt: 1, returnedReason: null});
+        const ids = Array.from({length: 21}, (_, index) => `d${String(index).padStart(21, "0")}`);
+        await world.writeDrafts(() => ({drafts: ids.slice(0, 20).map(draft)}));
+        const {session, hooks} = await openSession(first);
+        /** 把服务端补回 20 份、再让会话撞一次 full。 */
+        const makeFull = async (): Promise<void> => {
+            await world.writeDrafts(() => ({drafts: ids.slice(0, 20).map(draft)}));
+            await session.createDraft();
+            expect(session.draftsFull.value).toBe(true);
+        };
+
+        await makeFull();
+        await session.deleteDraft(ids[0] ?? "");
+        expect(session.draftsFull.value).toBe(false);
+
+        await makeFull();
+        await second.messages.deleteDraft({id: ids[1] ?? ""});
+        await waitUntil("the removal event arrives", () => !session.draftsFull.value);
+
+        await makeFull();
+        hooks.listener?.resync();
+        await waitUntil("the index is read again", () => !session.draftsFull.value);
     });
 
     it("下一步：不合的字段写在页脚、焦点请求给第一个不合的字段；合格进预览", async () => {

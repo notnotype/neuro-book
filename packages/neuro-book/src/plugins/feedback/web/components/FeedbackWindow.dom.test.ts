@@ -7,11 +7,12 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
+import {DRAFT_LIMITS} from "../../shared/messages";
 import type {Draft} from "../../shared/messages";
 import {MemoryMessagesApi} from "../lab/memory-api";
 import type {MemorySeed} from "../lab/memory-api";
@@ -38,6 +39,8 @@ interface Options {
     readonly scene?: string;
     readonly open?: (session: FeedbackSession, api: MemoryMessagesApi) => Promise<void>;
     readonly configure?: (api: MemoryMessagesApi) => void;
+    /** 不等第一份摘要读完就挂窗口（配合 `api.holdIndex()` 摆“读取中”）；读完的 promise 在返回值的 `started`。 */
+    readonly pendingStart?: boolean;
 }
 
 async function render(options: Options = {}) {
@@ -49,7 +52,8 @@ async function render(options: Options = {}) {
     }
     options.configure?.(api);
     const session = new FeedbackSession({api, environment: () => ({...ENVIRONMENT}), schedule: () => () => undefined});
-    await session.start();
+    const started = session.start();
+    if (options.pendingStart !== true) await started;
     await (options.open ?? plan?.open)?.(session, api);
     const port = testTextPort("zh-CN", {"nbook.feedback": feedbackCatalogs, "nbook.settings": settingsCatalogs});
     const closes: boolean[] = [];
@@ -72,7 +76,7 @@ async function render(options: Options = {}) {
         await session.stop();
     });
     await flushPromises();
-    return {wrapper, api, session, closes};
+    return {wrapper, api, session, closes, started};
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
@@ -80,6 +84,17 @@ const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<H
 const textOf = (selector: string): string => $(selector)?.textContent?.trim() ?? "";
 /** 页脚状态行（FloatingWindow 的 status 槽与危险行共用的那一行）。 */
 const status = (): string => $("[data-dialog-status]")?.textContent?.trim() ?? "";
+/** 放弃没保存的修改的确认框（外框自带的那一个）。 */
+const discardDialog = (): HTMLElement | null => $("[role='alertdialog']");
+async function answerDiscard(label: "放弃" | "继续编辑"): Promise<void> {
+    const dialog = discardDialog();
+    expect(dialog, "没有放弃确认框").not.toBeNull();
+    const button = [...dialog!.querySelectorAll<HTMLButtonElement>("button")].find((candidate) => candidate.textContent?.trim() === label);
+    expect(button, `确认框里没有“${label}”`).toBeDefined();
+    button!.click();
+    await flushPromises();
+    await vi.waitFor(() => expect(discardDialog()).toBeNull());
+}
 const saveState = (): string | null => $("[data-feedback-save-state]")?.getAttribute("data-feedback-save-state") ?? null;
 
 async function click(selector: string): Promise<void> {
@@ -113,6 +128,22 @@ async function fillAndPreview(session: FeedbackSession): Promise<void> {
 }
 
 describe("FeedbackWindow 编辑一步", () => {
+    it("发送交不出去：状态行写“发送失败，稍后再发”，留在发送前确认一步", async () => {
+        const {api, session} = await render({scene: "preview"});
+        api.broken = true;
+        await click("[data-feedback-send]");
+        expect(status()).toBe("发送失败，稍后再发");
+        expect(session.step.value).toBe("preview");
+    });
+
+    it("内容超出能保存的字数：状态行写“内容太长，保存不了，请缩短”", async () => {
+        const {session} = await render({seed: {drafts: [blankDraft("d9", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d9"})});
+        await type("[data-feedback-body]", "字".repeat(DRAFT_LIMITS.body + 1));
+        await session.flush();
+        await flushPromises();
+        expect(status()).toBe("内容太长，保存不了，请缩短");
+    });
+
     it("页脚状态：输入后写“保存中…”、落盘后“已自动保存”；冲突、保存失败各写原因，字段原因排在冲突之前", async () => {
         const {session, api} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
         expect(saveState()).toBeNull();
@@ -138,18 +169,117 @@ describe("FeedbackWindow 编辑一步", () => {
         expect($<HTMLInputElement>("[data-feedback-title]")!.value ?? "").toBe("别处的标题");
     });
 
-    it("保存失败：状态行写“没能保存，稍后再试”，关闭不放行；恢复后能关", async () => {
+    it("保存失败：状态行写“没能保存，稍后再试”，关闭先问放弃；继续编辑不关，恢复之后存下再关", async () => {
         const {session, api, closes} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
         await type("[data-feedback-body]", "新的正文");
         api.broken = true;
         await click("[data-feedback-close]");
         expect(status()).toContain("没能保存，稍后再试");
+        expect(discardDialog()).not.toBeNull();
+        expect(closes).toEqual([]);
+
+        await answerDiscard("继续编辑");
         expect(closes).toEqual([]);
 
         api.broken = false;
         await session.flush();
         await click("[data-feedback-close]");
+        expect(discardDialog()).toBeNull();
         expect(closes).toEqual([false]);
+        expect(api.drafts.find((row) => row.id === "d1")?.body).toBe("新的正文");
+    });
+
+    it("保存失败又不想等：选“放弃”照样关得掉", async () => {
+        const {api, closes} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await type("[data-feedback-body]", "存不下的字");
+        api.broken = true;
+        await click("[data-feedback-close]");
+        await answerDiscard("放弃");
+        expect(closes).toEqual([false]);
+    });
+
+    it("冲突时输入框是只读不是停用：能聚焦、选中文字；类别与勾选停用", async () => {
+        const {api} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await type("[data-feedback-body]", "没存下的正文");
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+
+        for (const selector of ["[data-feedback-title]", "[data-feedback-body]", "[data-feedback-contact]"]) {
+            const host = $(selector)!;
+            const field = host.matches("input, textarea") ? (host as HTMLInputElement) : host.querySelector<HTMLInputElement>("input, textarea")!;
+            expect(field.readOnly, `${selector} 只读`).toBe(true);
+            expect(field.disabled, `${selector} 没有停用`).toBe(false);
+        }
+        expect($<HTMLInputElement>("[data-feedback-body]")!.value).toBe("没存下的正文");
+        expect(all("[data-feedback-category] button").every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+    });
+
+    it("冲突而且有没存下的字：关闭先问，继续编辑不关，放弃才关", async () => {
+        const {api, closes} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await type("[data-feedback-body]", "没存下的正文");
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+
+        await click("[data-feedback-close]");
+        expect(discardDialog()?.textContent).toContain("放弃没保存的修改？");
+        expect(closes).toEqual([]);
+        await answerDiscard("继续编辑");
+        expect(closes).toEqual([]);
+
+        await click("[data-feedback-close]");
+        await answerDiscard("放弃");
+        expect(closes).toEqual([false]);
+    });
+
+    it("冲突但自己没动过字：关闭直接关，不问", async () => {
+        const {api, closes} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+        expect(status()).toContain("这份草稿在别处改过");
+
+        await click("[data-feedback-close]");
+        expect(discardDialog()).toBeNull();
+        expect(closes).toEqual([false]);
+    });
+
+    it("人在“草稿”页时别处改了正在编辑的那份：状态行与“重新载入”在每个页签都看得到，页签照切；打开别的草稿先问放弃", async () => {
+        const {session, api} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"}), blankDraft("d2", {title: "第二份", body: "B2"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        // 先有没存下的字，再被别处改（冲刷在冲突之前会把字存下，那就没有可丢的了），然后才去“草稿”页。
+        await type("[data-feedback-body]", "没存下的正文");
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+        await click("[data-feedback-tab='drafts']");
+        expect(session.tab.value).toBe("drafts");
+        expect(status()).toContain("这份草稿在别处改过");
+        expect(all("button").some((button) => button.textContent?.trim() === "重新载入")).toBe(true);
+
+        // 页签照切，状态行跟着；不是死状态。
+        await click("[data-feedback-tab='sent']");
+        expect(session.tab.value).toBe("sent");
+        expect(status()).toContain("这份草稿在别处改过");
+        await click("[data-feedback-tab='drafts']");
+        expect(session.tab.value).toBe("drafts");
+
+        // 行的主区是行里的第一个按钮（行末菜单在它之后）。
+        await click("[data-feedback-draft='d2'] button");
+        expect(session.buffer.value?.id).toBe("d1");
+        expect(discardDialog()).not.toBeNull();
+        await answerDiscard("放弃");
+        expect(session.buffer.value?.id).toBe("d2");
+        expect(session.tab.value).toBe("compose");
+        expect(status()).toBe("");
+    });
+
+    it("在“草稿”页点页脚的“重新载入”：换成别处的那一版，状态行消失", async () => {
+        const {session, api} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await click("[data-feedback-tab='drafts']");
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+        const reload = all("button").find((button) => button.textContent?.trim() === "重新载入");
+        reload!.click();
+        await flushPromises();
+        expect(status()).toBe("");
+        expect(session.buffer.value?.title).toBe("别处的标题");
     });
 
     it("字数计数：标题 70、正文 3500 起出现，超过上限（100、5000）标 data-over", async () => {
@@ -348,9 +478,139 @@ describe("FeedbackWindow 草稿页", () => {
         expect(api.drafts.some((row) => row.id === "d-user-2")).toBe(false);
     });
 
+    it("满 20 份时新建撞了 full，随后在草稿页删掉一份：回到“写反馈”页给的是“新建反馈”，不再写“已有 20 份”", async () => {
+        const {session, api} = await render({scene: "limits-reached", open: async (s) => s.enter({kind: "new"})});
+        expect(session.buffer.value).toBeNull();
+        expect(session.draftsFull.value).toBe(true);
+        expect($("[data-feedback-view-drafts]")).not.toBeNull();
+
+        await click("[data-feedback-tab='drafts']");
+        $("[data-feedback-draft] [aria-haspopup='menu']")!.click();
+        await flushPromises();
+        all("[role='menuitem']").find((item) => item.textContent?.trim() === "删除草稿")!.click();
+        await flushPromises();
+        all("button").find((button) => button.textContent?.trim() === "删除草稿")!.click();
+        await flushPromises();
+        expect(api.drafts.filter((row) => row.owner === "user")).toHaveLength(19);
+
+        await click("[data-feedback-tab='compose']");
+        expect($("[data-feedback-new]")).not.toBeNull();
+        expect($("[data-feedback-view-drafts]")).toBeNull();
+    });
+
     it("用户的草稿满 20 份：列表与编辑页的空状态都不再给“新建”", async () => {
         await render({scene: "limits-reached", open: async (session) => session.setTab("drafts")});
         expect($("[data-feedback-drafts-limit]")).not.toBeNull();
         expect($<HTMLButtonElement>("[data-feedback-new]")?.disabled ?? true).toBe(true);
+    });
+});
+
+describe("FeedbackWindow 三页的读取状态与动作失败（审查 10、11）", () => {
+    const loadState = (): string | null => $("[data-feedback-load-state]")?.getAttribute("data-feedback-load-state") ?? null;
+
+    it.each([
+        {tab: "drafts", scene: "drafts", rows: "[data-feedback-draft]", empty: "还没有草稿"},
+        {tab: "sent", scene: "sent", rows: "[data-feedback-sent]", empty: "还没有已发送的反馈"},
+    ])("$tab 页：第一份摘要还在读时写“正在读取”，不画“$empty”也不给新建；读到了换成列表", async ({scene, rows, empty}) => {
+        let release: () => void = () => undefined;
+        const {started} = await render({scene, pendingStart: true, configure: (api) => void (release = api.holdIndex())});
+        expect(loadState()).toBe("loading");
+        expect($("[role='status']")?.textContent).toContain("正在读取");
+        expect(document.body.textContent).not.toContain(empty);
+        expect($("[data-feedback-new]")).toBeNull();
+
+        release();
+        await started;
+        await flushPromises();
+        expect(loadState()).toBeNull();
+        expect(all(rows).length).toBeGreaterThan(0);
+    });
+
+    it.each([
+        {tab: "drafts", scene: "drafts", rows: "[data-feedback-draft]", title: "没能读取草稿", empty: "还没有草稿"},
+        {tab: "sent", scene: "sent", rows: "[data-feedback-sent]", title: "没能读取已发送的反馈", empty: "还没有已发送的反馈"},
+    ])("$tab 页：第一次读不到写“$title”并给“重试”，不画“$empty”；仍读不到时留在失败态，读得到了换成列表", async ({scene, rows, title, empty}) => {
+        const {api} = await render({scene, configure: (memory) => void (memory.broken = true)});
+        expect(loadState()).toBe("failed");
+        expect($("[role='alert']")?.textContent).toContain(title);
+        expect(document.body.textContent).not.toContain(empty);
+        expect($("[data-feedback-new]")).toBeNull();
+
+        await click("[data-feedback-retry]");
+        expect(loadState()).toBe("failed");
+
+        api.broken = false;
+        await click("[data-feedback-retry]");
+        expect(loadState()).toBeNull();
+        expect(all(rows).length).toBeGreaterThan(0);
+    });
+
+    /** 点某份草稿行上的菜单项（“删除草稿”）并确认。 */
+    async function deleteDraftThroughMenu(id: string): Promise<void> {
+        $(`[data-feedback-draft='${id}'] [aria-haspopup='menu']`)!.click();
+        await flushPromises();
+        all("[role='menuitem']").find((item) => item.textContent?.trim() === "删除草稿")!.click();
+        await flushPromises();
+        all("button").find((button) => button.textContent?.trim() === "删除草稿")!.click();
+        await flushPromises();
+    }
+
+    it("草稿页删除没做成（与服务端断了）：页脚写“没能删除草稿，稍后再试”，那一行还在；换页签清掉，恢复后再删成功不再写", async () => {
+        const {api} = await render({scene: "drafts"});
+        expect(status()).toBe("");
+        // 播报区在失败之前就挂着（读屏只念已有区域里的变化），失败后同一个元素换上文字。
+        const announce = $("[data-feedback-announce]");
+        expect(announce?.getAttribute("role")).toBe("alert");
+        expect(announce?.textContent).toBe("");
+        api.broken = true;
+        await deleteDraftThroughMenu("d-user-2");
+        expect(status()).toContain("没能删除草稿，稍后再试");
+        expect($("[data-feedback-announce]")).toBe(announce);
+        expect(announce?.textContent).toContain("没能删除草稿，稍后再试");
+        expect($("[data-feedback-draft='d-user-2']")).not.toBeNull();
+        expect(api.drafts.some((row) => row.id === "d-user-2")).toBe(true);
+
+        await click("[data-feedback-tab='sent']");
+        expect(status()).toBe("");
+        expect(announce?.textContent).toBe("");
+        await click("[data-feedback-tab='drafts']");
+        expect(status()).toBe("");
+
+        api.broken = false;
+        await deleteDraftThroughMenu("d-user-2");
+        expect(status()).toBe("");
+        expect($("[data-feedback-draft='d-user-2']")).toBeNull();
+    });
+
+    it("已发送页的取消、放弃没做成：页脚各写一句带下一步的话，待发项还在；服务端回“取消不了”时写“请求已经发出，取消不了了”", async () => {
+        const {api, session} = await render({scene: "with-pending"});
+        api.broken = true;
+        await click("[data-feedback-pending='d-pending-1'] [data-feedback-cancel]");
+        expect(status()).toContain("没能取消发送，稍后再试");
+        expect($("[data-feedback-pending='d-pending-1']")).not.toBeNull();
+
+        await click("[data-feedback-pending='d-pending-2'] [data-feedback-abandon]");
+        await click("[data-feedback-pending='d-pending-2'] [data-feedback-abandon-ok]");
+        expect(status()).toContain("没能放弃发送，稍后再试");
+        expect($("[data-feedback-pending='d-pending-2']")).not.toBeNull();
+
+        api.broken = false;
+        // 请求发出过的那份服务端不让取消：按钮平时是停用的，别处刚发出时才会走到这里。
+        expect(await session.cancelPending("d-pending-2")).toBe("not-cancellable");
+        await flushPromises();
+        expect(status()).toContain("请求已经发出，取消不了了");
+    });
+
+    it("已发送页从本机删除记录没做成：页脚写“没能删除这条记录，稍后再试”，记录还在", async () => {
+        const {api} = await render({scene: "sent"});
+        api.broken = true;
+        $("[data-feedback-sent='m-sent-1'] [aria-haspopup='menu']")!.click();
+        await flushPromises();
+        all("[role='menuitem']").find((item) => item.textContent?.trim() === "从本机删除")!.click();
+        await flushPromises();
+        all("button").find((button) => button.textContent?.trim() === "删除记录")!.click();
+        await flushPromises();
+        expect(status()).toContain("没能删除这条记录，稍后再试");
+        expect($("[data-feedback-sent='m-sent-1']")).not.toBeNull();
     });
 });

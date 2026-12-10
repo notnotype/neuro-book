@@ -39,6 +39,8 @@ export interface MemoryIssues extends IssuesApi {
     /** 接下来的读与写失败；`false` 恢复。 */
     failCalls(failing: boolean): void;
     failSubscribe(failing: boolean): void;
+    /** 暂停读（列表与状态）：读的调用不回应，直到交回的函数被调用；Lab 用它摆“读取中”。 */
+    holdReads(): () => void;
 }
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -50,6 +52,7 @@ export function createMemoryIssues(seed: MemoryIssuesSeed = {}): MemoryIssues {
     const stats = {subscriptions: 0, active: 0, settingWrites: 0};
     let failing = false;
     let failingSubscribe = false;
+    let gate: Promise<void> | null = null;
 
     const listOf = (): IssueList => clone({reports: [...reports].reverse()});
     const emit = (): void => {
@@ -77,10 +80,12 @@ export function createMemoryIssues(seed: MemoryIssuesSeed = {}): MemoryIssues {
         },
         stats,
         list: async () => {
+            await gate;
             guard();
             return listOf();
         },
         status: async () => {
+            await gate;
             guard();
             return {setting: status.setting, blocked: status.blocked};
         },
@@ -137,6 +142,16 @@ export function createMemoryIssues(seed: MemoryIssuesSeed = {}): MemoryIssues {
         },
         failSubscribe: (value) => {
             failingSubscribe = value;
+        },
+        holdReads: () => {
+            let release!: () => void;
+            gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            return () => {
+                gate = null;
+                release();
+            };
         },
     };
 }

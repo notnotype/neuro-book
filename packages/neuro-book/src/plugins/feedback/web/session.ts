@@ -8,7 +8,9 @@
  *   保存队列不丢字的前提是：`drain` 的循环判断与退出之间没有 `await`，所以在它退出之前调 `drain` 的人总会被这一轮循环带上。
  * - **回声**：自己的保存引起的 `draftChanged` 事件版本号等于回复里的版本，不算别处改过；在途期间的事件一律不看，由回复判定（别处先存了，
  *   这次回 `stale`）。回复之后，版本号高于自己最近一次回复的事件才是“别处改过”。草稿归属变了（版本不变）也不算。
- * - 点“下一步”、切页签、关窗前**冲刷**（`flush`）：等队列走空；冲刷不成（冲突、保存失败）时留在原处，页脚状态行写原因。
+ * - 点“下一步”、切页签、换草稿、关窗前**冲刷**（`flush`）：等队列走空。冲刷不成（冲突、保存失败、超长）时，“下一步”与“发送”留在原处，页脚状态行写原因；
+ *   切页签不丢缓冲，照切；会换掉缓冲的动作（打开别的草稿、新建、关窗）在缓冲里有没落盘的改动（`unsaved`）时先问一句“放弃没保存的修改”
+ *   （`leaveBuffer`，问的框由窗口外壳经 `bindDiscardPrompt` 接上），没有就直接走：冲突、保存失败不能让窗口关不掉或停在原处。
  *
  * 页脚状态行交出的是结构化的 `status`，文字由组件按语言取，这里不碰界面文案。
  */
@@ -121,6 +123,9 @@ export interface SessionOptions {
 /** 输入停下来多久之后存（毫秒）。 */
 export const SAVE_DEBOUNCE_MS = 400;
 
+/** 草稿、已发送页上的动作没做成：窗口页脚的状态行按它写一句带下一步的话（`FeedbackWindow.vue`）。 */
+export type ActionFailure = "delete-draft" | "cancel" | "cancel-unavailable" | "abandon" | "delete-sent";
+
 type Entry = {readonly kind: "new"} | {readonly kind: "draft"; readonly id: string} | {readonly kind: "issues"} | {readonly kind: "sent"};
 
 const hasPatch = (patch: DraftPatch): boolean => Object.values(patch).some((value) => value !== undefined);
@@ -138,6 +143,15 @@ export class FeedbackSession {
     readonly submitting = ref(false);
     /** 窗口与服务端之间断了、或第一次读不到。 */
     readonly disconnected = ref(false);
+    /**
+     * 第一份摘要（草稿与待发、已发送）的读取：读到之前是 loading，第一次读不到是 failed（`retryIndex` 重来）。读到之后断线不回到
+     * 这里，列表留着旧的、只有 `disconnected` 为真。草稿与已发送两页据此分开画“读取中”“没读到”“没有”，没读到不能画成没有。
+     */
+    readonly indexState: Ref<"loading" | "ready" | "failed"> = ref("loading");
+    /** 最近一次没做成的动作；下一次动作开始、换页签时清掉。 */
+    readonly actionFailure: Ref<ActionFailure | null> = ref(null);
+    /** 缓冲里有没落盘的改动：输入时置真，一次保存把它们都存下、或换了缓冲时清掉。冲突与保存失败时它还是真：本地的字只剩这一份。 */
+    readonly unsaved = ref(false);
     /** 请求把焦点放到某个字段（`n` 递增，同一个字段连续请求也能触发）。 */
     readonly focusRequest: Ref<{readonly field: DraftField; readonly n: number} | null> = ref(null);
 
@@ -151,6 +165,7 @@ export class FeedbackSession {
     readonly #notice: Ref<Extract<FooterStatus, {kind: "field" | "send-failed" | "preview-stale" | "pending-full"}> | null> = ref(null);
     #unsubscribe: (() => void) | null = null;
     #stopped = false;
+    #discardPrompt: (() => Promise<boolean>) | null = null;
 
     constructor(options: SessionOptions) {
         this.#options = options;
@@ -182,6 +197,19 @@ export class FeedbackSession {
 
     /** 订阅事件并读第一份摘要；订阅或读取失败时标记断开，窗口照样能开。 */
     async start(): Promise<void> {
+        await this.#subscribe();
+        await this.#readIndex();
+    }
+
+    /** 第一份摘要没读到时的“重试”：没订阅上的补订阅，再读一次。 */
+    async retryIndex(): Promise<void> {
+        if (this.#stopped) return;
+        this.indexState.value = "loading";
+        if (this.#unsubscribe === null) await this.#subscribe();
+        await this.#readIndex();
+    }
+
+    async #subscribe(): Promise<void> {
         try {
             this.#unsubscribe = await this.#options.api.subscribe({
                 draftChanged: (summary) => this.#onDraftChanged(summary),
@@ -194,10 +222,12 @@ export class FeedbackSession {
         } catch (error) {
             this.#fail("feedback.window-unsubscribed", "the window could not subscribe to draft changes", error);
         }
-        await this.#readIndex();
     }
 
-    /** 窗口关闭：先冲刷，再退订。冲刷不成时草稿仍在服务端缓冲之外的改动会丢，所以窗口关之前应先调 `flush` 看结果。 */
+    /**
+     * 窗口关闭：取消防抖、退订；不冲刷，没存的字直接丢（`#stopped` 之后保存队列不再存）。窗口关之前应先调 `flush` 或 `leaveBuffer`
+     * 把没存的字存下或让用户放弃；入口停止时由宿主先 `flush` 再调它（`window-host.ts` 的 `dispose`）。
+     */
     async stop(): Promise<void> {
         this.#stopped = true;
         this.#cancelDebounce?.();
@@ -211,12 +241,15 @@ export class FeedbackSession {
      * 打开草稿经 `openDraft`：用户亲手打开，Agent 的草稿归用户。
      */
     async enter(entry: Entry): Promise<void> {
-        if (!(await this.flush())) return;
-        this.#notice.value = null;
         if (entry.kind === "issues" || entry.kind === "sent") {
+            // 只切页签：缓冲留着，冲刷不成也照切（状态行在每个页签都看得到）。
+            await this.flush();
+            this.#notice.value = null;
             this.tab.value = entry.kind;
             return;
         }
+        if (!(await this.leaveBuffer())) return;
+        this.#notice.value = null;
         this.tab.value = "compose";
         if (entry.kind === "new") {
             await this.createDraft();
@@ -255,13 +288,37 @@ export class FeedbackSession {
             this.#fail("feedback.window-new-failed", "a new draft could not be created", error);
         }
     }
-    /** 用户的草稿满 20 份、新建不了（输出 19、15）。 */
+    /**
+     * 用户的草稿满 20 份、新建不了（输出 19、15）。服务端回 `full` 时置真；草稿少了（自己删、别处删）或摘要重读之后清掉，
+     * 下一次新建仍满时服务端会再回 `full`。
+     */
     readonly draftsFull: Ref<boolean> = ref(false);
 
+    /** 切页签：先尽力冲刷，不成也切（缓冲留着，冲突与保存失败的状态行在每个页签都看得到）。 */
     async setTab(tab: FeedbackTab): Promise<void> {
         if (tab === this.tab.value) return;
-        if (!(await this.flush())) return;
+        await this.flush();
+        this.actionFailure.value = null;
         this.tab.value = tab;
+    }
+
+    /** 窗口外壳接上“放弃没保存的修改”的确认（交回 true 是放弃）；交回的函数解除。没接上时 `leaveBuffer` 一律不放行。 */
+    bindDiscardPrompt(prompt: () => Promise<boolean>): () => void {
+        this.#discardPrompt = prompt;
+        return () => {
+            if (this.#discardPrompt === prompt) this.#discardPrompt = null;
+        };
+    }
+
+    /**
+     * 要换掉缓冲（打开别的草稿、新建、关窗）之前：冲刷；冲刷不成而缓冲里还有没落盘的改动时，问用户放不放弃。交回能不能接着走。
+     * 冲突时没有本地改动（别处改了而自己没动过）直接放行；放行之后调用方换缓冲或关窗，不在这里清缓冲（关窗的过渡里不该闪出空白）。
+     */
+    async leaveBuffer(): Promise<boolean> {
+        if (await this.flush()) return true;
+        if (!this.unsaved.value) return true;
+        const prompt = this.#discardPrompt;
+        return prompt === null ? false : prompt();
     }
 
     /** 输入：立即改缓冲，合并进待存的改动，输入停下来之后存。 */
@@ -272,6 +329,7 @@ export class FeedbackSession {
         if (!hasPatch(defined)) return;
         this.buffer.value = {...buffer, ...defined};
         this.#pending = {...this.#pending, ...defined};
+        this.unsaved.value = true;
         this.#notice.value = null;
         this.#saveState.value = "saving";
         this.#cancelDebounce?.();
@@ -359,6 +417,7 @@ export class FeedbackSession {
     }
 
     async deleteDraft(id: string): Promise<void> {
+        this.actionFailure.value = null;
         const active = this.buffer.value?.id === id;
         if (active) {
             this.#cancelDebounce?.();
@@ -370,29 +429,36 @@ export class FeedbackSession {
             await this.#options.api.deleteDraft(id);
         } catch (error) {
             this.#fail("feedback.window-delete-failed", "the draft could not be deleted", error);
+            this.actionFailure.value = "delete-draft";
             return;
         }
         this.drafts.value = this.drafts.value.filter((draft) => draft.id !== id);
+        this.draftsFull.value = false;
         if (active) this.#clearBuffer();
     }
 
     async cancelPending(id: string): Promise<"cancelled" | "not-cancellable" | "failed"> {
-        return this.#act(() => this.#options.api.cancel(id), "failed");
+        const outcome = await this.#act(() => this.#options.api.cancel(id), "failed" as const, "cancel");
+        // 已经有请求发出过（别处刚发出、或按钮停用之前点下）：取消不了，页上写出来，不静默。
+        if (outcome === "not-cancellable") this.actionFailure.value = "cancel-unavailable";
+        return outcome;
     }
 
     async abandonPending(id: string): Promise<"abandoned" | "missing" | "failed"> {
-        return this.#act(() => this.#options.api.abandon(id), "failed");
+        return this.#act(() => this.#options.api.abandon(id), "failed", "abandon");
     }
 
     async deleteSent(id: string): Promise<boolean> {
-        return this.#act(() => this.#options.api.deleteSent(id), false);
+        return this.#act(() => this.#options.api.deleteSent(id), false, "delete-sent");
     }
 
-    async #act<T, F>(call: () => Promise<T>, failed: F): Promise<T | F> {
+    async #act<T, F>(call: () => Promise<T>, failed: F, failure: ActionFailure): Promise<T | F> {
+        this.actionFailure.value = null;
         try {
             return await call();
         } catch (error) {
             this.#fail("feedback.window-action-failed", "the request did not reach the server", error);
+            this.actionFailure.value = failure;
             return failed;
         }
     }
@@ -445,6 +511,7 @@ export class FeedbackSession {
             }
             this.#version = draft.version;
             this.#pending = {};
+            this.unsaved.value = false;
             this.conflict.value = false;
             this.#saveState.value = "idle";
             this.disconnected.value = false;
@@ -459,6 +526,7 @@ export class FeedbackSession {
     #clearBuffer(): void {
         this.buffer.value = null;
         this.#pending = {};
+        this.unsaved.value = false;
         this.conflict.value = false;
         this.#saveState.value = "idle";
         if (this.step.value !== "result") this.step.value = "edit";
@@ -514,7 +582,11 @@ export class FeedbackSession {
                             return;
                     }
                 }
-                if (this.buffer.value !== null && this.#saveState.value === "saving") this.#saveState.value = "saved";
+                if (this.buffer.value !== null && this.#saveState.value === "saving") {
+                    this.#saveState.value = "saved";
+                    // 因为存完而退出（不是冲突、停止）：缓冲里的改动都落盘了。保存失败、超长之后的空转不算，那时字还没存下。
+                    if (!hasPatch(this.#pending) && !this.conflict.value && !this.#stopped) this.unsaved.value = false;
+                }
             } finally {
                 this.#inflight = null;
             }
@@ -534,6 +606,7 @@ export class FeedbackSession {
 
     #onDraftRemoved(id: string): void {
         this.drafts.value = this.drafts.value.filter((draft) => draft.id !== id);
+        this.draftsFull.value = false;
         if (this.buffer.value?.id === id) this.#clearBuffer();
     }
 
@@ -555,11 +628,14 @@ export class FeedbackSession {
         try {
             const index = await this.#options.api.index();
             this.drafts.value = index.drafts;
+            this.draftsFull.value = false;
             this.outbox.value = index.outbox;
             this.network.value = index.network;
             this.disconnected.value = false;
+            this.indexState.value = "ready";
         } catch (error) {
             this.#fail("feedback.window-index-failed", "the feedback lists could not be read", error);
+            if (this.indexState.value !== "ready") this.indexState.value = "failed";
         }
     }
 

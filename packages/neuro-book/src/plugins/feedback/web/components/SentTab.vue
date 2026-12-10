@@ -4,7 +4,7 @@
  * 待发与已发送的动作都按草稿编号走：窗口看到的待发摘要里没有消息编号。放弃发送的确认就地展开在那一条下面，不弹对话框；
  * 从本机删除已发送记录弹 `AlertDialog`。
  */
-import {AlertDialog, Badge, Button, Collapsible, DropdownMenu, EmptyState, IconButton, ListGroup, ListRow} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, Collapsible, DropdownMenu, EmptyState, IconButton, ListGroup, ListRow, Spinner} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref, watch} from "vue";
@@ -61,7 +61,18 @@ function confirmDelete(): void {
 
 <template>
     <div class="fb-sent" data-feedback-sent-tab>
-        <div v-if="pending.length === 0 && sent.length === 0" class="fb-sent__empty">
+        <!-- 第一份摘要还没读到、或读不到：不能画成“还没有已发送的反馈”。 -->
+        <div v-if="session.indexState.value !== 'ready'" class="fb-sent__empty" :data-feedback-load-state="session.indexState.value">
+            <EmptyState v-if="session.indexState.value === 'loading'" role="status" :title="text('window.sent.loading')">
+                <template #icon><Spinner size="sm" :label="text('window.sent.loading')" /></template>
+            </EmptyState>
+            <EmptyState v-else role="alert" icon-class="i-lucide-cloud-off" :title="text('window.sent.failedTitle')">
+                <template #action>
+                    <Button variant="secondary" data-feedback-retry @click="session.retryIndex()">{{ text("window.retry") }}</Button>
+                </template>
+            </EmptyState>
+        </div>
+        <div v-else-if="pending.length === 0 && sent.length === 0" class="fb-sent__empty">
             <EmptyState icon-class="i-lucide-send" :title="text('window.sent.emptyTitle')" />
         </div>
         <div v-else class="fb-sent__stack">

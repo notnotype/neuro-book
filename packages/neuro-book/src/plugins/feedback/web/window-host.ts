@@ -1,7 +1,8 @@
 /**
  * 反馈窗口的宿主（docs/specs/feedback/messages.md 输出 1、17、18）：工作台页的浮层（`open.ts`）挂一份 `FeedbackWindow.vue`，这里管“现在开着哪个
  * 会话”。会话（`FeedbackSession`）只在窗口开着时存在：第一次要打开时建并订阅，窗口关闭的过渡走完（`closed`）之后停掉、放掉订阅。
- * 关闭过渡期间再要打开时沿用同一个会话，不另建。同一时刻只有一个窗口：已经开着时再触发只按请求切页签与选中项，并把窗口提到最上。
+ * 关闭过渡期间再要打开时沿用同一个会话，不另建；请求还在落下（`enter` 要先冲刷、读几次远程）时过渡走完也不卸会话，落下之后窗口重开在
+ * 请求指的地方（`busy`）。同一时刻只有一个窗口：已经开着时再触发只按请求切页签与选中项，并把窗口提到最上。
  *
  * 请求落在哪（输出 18）：给了 `draftId` 是“写反馈”页打开那份草稿（`session.enter`，归 Agent 的草稿由它经 `openDraft` 归用户，宿主不再做）；
  * 没给时按 `tab`：缺省或 `write` 是“写反馈”页的一份空白草稿，其余切到对应页签。请求先排队：两次触发连着来时先后落下，不交错建会话。
@@ -77,6 +78,24 @@ export function createFeedbackWindowHost(input: {
     let reading = false;
     let stopped = false;
     let mounts = 0;
+    /** 在已有会话上落下的请求数：关闭的过渡走完时它们还没落完的话，不卸会话（卸了它们落在一个没人画的会话上，请求没有任何可见结果）。 */
+    let busy = 0;
+    /** 过渡走完时被 `busy` 拦下了卸会话：最后一个请求落完时补上（请求失败、没有把窗口重新打开的情形）。 */
+    let closedWhileBusy = false;
+
+    /** 关闭的过渡走完：卸掉会话与问题报告的数据。过渡期间又被要求打开时 `open` 已回到 true，不卸。 */
+    const retire = (current: FeedbackSession): void => {
+        if (open.value || session.value !== current) return;
+        if (busy > 0) {
+            closedWhileBusy = true;
+            return;
+        }
+        session.value = null;
+        issues.value?.stop();
+        issues.value = null;
+        handle.value = null;
+        void current.stop();
+    };
 
     const refreshTitles = async (): Promise<void> => {
         if (reading) return;
@@ -123,11 +142,20 @@ export function createFeedbackWindowHost(input: {
         const existing = session.value;
         if (existing !== null) {
             // 开着（或正在关闭）：沿用同一个会话。
-            await apply(existing, request);
-            open.value = true;
-            void refreshTitles();
-            await nextTick();
-            handle.value?.reveal();
+            busy += 1;
+            try {
+                await apply(existing, request);
+                open.value = true;
+                void refreshTitles();
+                await nextTick();
+                handle.value?.reveal();
+            } finally {
+                busy -= 1;
+                if (busy === 0 && closedWhileBusy) {
+                    closedWhileBusy = false;
+                    retire(existing);
+                }
+            }
             return;
         }
         const created = new FeedbackSession({api: input.api, environment: input.environment, warn: input.warn});
@@ -181,15 +209,8 @@ export function createFeedbackWindowHost(input: {
                 "onUpdate:open": (value: boolean) => {
                     open.value = value;
                 },
-                // 关闭的过渡走完才卸掉：过渡期间窗口还在画它。过渡期间又被要求打开时 `open` 已回到 true，不卸。
-                onClosed: () => {
-                    if (open.value || session.value !== current) return;
-                    session.value = null;
-                    issues.value?.stop();
-                    issues.value = null;
-                    handle.value = null;
-                    void current.stop();
-                },
+                // 关闭的过渡走完才卸掉：过渡期间窗口还在画它。
+                onClosed: () => retire(current),
                 ref: (instance: unknown) => {
                     handle.value = instance === null ? null : (instance as WindowHandle);
                 },
@@ -204,6 +225,8 @@ export function createFeedbackWindowHost(input: {
             issues.value = null;
             open.value = false;
             await queue;
+            // 入口停止时窗口里距上次输入不到防抖时间的字还没存：先冲刷再停（冲刷不成时远程调用已被取消，那些字存不下，没有别的办法）。
+            await current?.flush();
             await current?.stop();
         },
     };

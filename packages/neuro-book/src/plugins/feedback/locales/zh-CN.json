@@ -121,7 +121,8 @@
         },
         "issues": {
             "group": "Agent 遇到的问题",
-            "title": "把 Agent 遇到的问题发给开发者"
+            "title": "把 Agent 遇到的问题发给开发者",
+            "writeFailed": "没能保存，稍后再试"
         }
     },
     "window": {
@@ -153,7 +154,7 @@
             "bodyPlaceholder": "写下具体经过或想法",
             "contactLabel": "联系方式",
             "contactPlaceholder": "邮箱或其他联系方式（可选）",
-            "contactHint": "可选。留了之后，开发者可以按它找到并删除这份反馈。",
+            "contactHint": "留了之后，开发者可以按它找到并删除这份反馈。",
             "includeEnvironment": "附上应用版本与环境",
             "fullTitle": "用户的草稿已有 {{max}} 份",
             "fullDescription": "先删掉一些草稿，再新建反馈。",
@@ -190,7 +191,9 @@
             "delete": "删除草稿",
             "rowActions": "草稿操作",
             "emptyTitle": "还没有草稿",
-            "limitReached": "已满 {{max}} 份"
+            "limitReached": "已满 {{max}} 份",
+            "loading": "正在读取草稿",
+            "failedTitle": "没能读取草稿"
         },
         "sent": {
             "pendingHeading": "正在发送",
@@ -206,7 +209,9 @@
             "limitReached": "已满 {{max}} 份",
             "deleteLocal": "从本机删除",
             "rowActions": "已发送操作",
-            "emptyTitle": "还没有已发送的反馈"
+            "emptyTitle": "还没有已发送的反馈",
+            "loading": "正在读取已发送的反馈",
+            "failedTitle": "没能读取已发送的反馈"
         },
         "confirms": {
             "cancel": "取消",
@@ -229,8 +234,8 @@
             "conflict": "这份草稿在别处改过",
             "reload": "重新载入",
             "saveFailed": "没能保存，稍后再试",
-            "storageTooLong": "内容超出能保存的字数",
-            "sendFailed": "发送失败",
+            "storageTooLong": "内容太长，保存不了，请缩短",
+            "sendFailed": "发送失败，稍后再发",
             "previewStale": "草稿有改动，请再看一遍",
             "pendingFull": "待发送已满 {{max}} 份，送出或清理后再发",
             "viewPending": "查看正在发送",
@@ -240,7 +245,15 @@
             "saving": "保存中…",
             "saved": "已自动保存",
             "networkDev": "此构建不发送反馈",
-            "networkEnv": "已关闭（环境变量）"
+            "networkEnv": "已关闭（环境变量）",
+            "deleteDraftFailed": "没能删除草稿，稍后再试",
+            "cancelFailed": "没能取消发送，稍后再试",
+            "cancelUnavailable": "请求已经发出，取消不了了",
+            "abandonFailed": "没能放弃发送，稍后再试",
+            "deleteSentFailed": "没能删除这条记录，稍后再试",
+            "issueRemoveFailed": "没能删除这份报告，稍后再试",
+            "issueClearFailed": "没能清空问题报告，稍后再试",
+            "issueAnswerFailed": "没能保存发送设置，稍后再试"
         },
         "issues": {
             "listHeading": "问题记录",
@@ -259,14 +272,18 @@
                 "sent": "已发送",
                 "never": "不发送",
                 "rejected": "被拒"
-            }
-        }
+            },
+            "loading": "正在读取问题报告",
+            "failedTitle": "没能读取问题报告"
+        },
+        "retry": "重试"
     },
     "tools": {
         "draftCard": {
             "review": "审阅",
             "pending": "正在发送",
-            "sent": "已发送",
+            "viewPending": "查看发送进度",
+            "viewSent": "查看已发送",
             "missing": "草稿已不在",
             "failed": "失败",
             "untitled": "未命名草稿",

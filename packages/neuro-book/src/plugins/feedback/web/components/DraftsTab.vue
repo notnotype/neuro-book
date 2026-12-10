@@ -3,7 +3,7 @@
  * “草稿”页签（同名 .md；docs/specs/feedback/messages.md 输出 15 到 17）：用户的草稿与 Agent 起草的草稿一张列表，只放草稿，
  * 正在发送的反馈在“已发送”页签。打开与删除都走会话；删除前的确认框在这里。
  */
-import {AlertDialog, Badge, Button, DropdownMenu, EmptyState, IconButton, ListGroup, ListRow} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, DropdownMenu, EmptyState, IconButton, ListGroup, ListRow, Spinner} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref} from "vue";
@@ -71,7 +71,18 @@ function onMenu(draft: DraftSummary, id: string): void {
 
 <template>
     <div class="fb-drafts" data-feedback-drafts>
-        <div v-if="drafts.length === 0" class="fb-drafts__empty">
+        <!-- 第一份摘要还没读到、或读不到：不能画成“还没有草稿”（草稿其实在，只是没读到）。 -->
+        <div v-if="session.indexState.value !== 'ready'" class="fb-drafts__empty" :data-feedback-load-state="session.indexState.value">
+            <EmptyState v-if="session.indexState.value === 'loading'" role="status" :title="text('window.drafts.loading')">
+                <template #icon><Spinner size="sm" :label="text('window.drafts.loading')" /></template>
+            </EmptyState>
+            <EmptyState v-else role="alert" icon-class="i-lucide-cloud-off" :title="text('window.drafts.failedTitle')">
+                <template #action>
+                    <Button variant="secondary" data-feedback-retry @click="session.retryIndex()">{{ text("window.retry") }}</Button>
+                </template>
+            </EmptyState>
+        </div>
+        <div v-else-if="drafts.length === 0" class="fb-drafts__empty">
             <EmptyState icon-class="i-lucide-file-text" :title="text('window.drafts.emptyTitle')">
                 <template #action>
                     <Button variant="primary" :disabled="full" data-feedback-new @click="create">{{ text("window.compose.newDraft") }}</Button>

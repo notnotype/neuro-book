@@ -4,7 +4,8 @@
  *
  * 不生效的（写诊断 `tool-card-invalid`，别的贡献不受影响）：
  * - `tool` 不是贡献插件自己的工具（工具 id 以 `<插件 id>.` 开头）；
- * - 同一个工具有两条贡献：先发布的那条留着，后到的不生效；
+ * - 同一个工具有两条贡献：两条都不生效，与发布先后无关（Spec 输出 28）；各写一条诊断，其中先发布的那条在第二条发布时才被判为无效，
+ *   所以诊断在那时补上。只在通过了前两项检查的贡献里找对手：不是自己工具、非内置的那条本来就无效，不挡合法的那条。撤回其中一条后另一条恢复生效；
  * - 贡献插件不是内置插件（id 不以 `nbook.` 开头）。
  * 组件加载失败时（`tool-card-failed`）这一项画成只写工具名的一行：卡片要等组件加载完才有，失败后注册表里没有别的画法可退，
  * 所以由包装组件自己兜底，不让加载的错误冒到应用的错误处理里。
@@ -33,16 +34,24 @@ function failureOf(call: ToolCallView): string {
 
 /** `report`：贡献不合、组件加载失败时写诊断，不抛出。 */
 export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-failed", message: string) => void): ToolCards {
-    /** 按发布先后；同一个工具只认先到的。 */
     const handles = new Map<string, Handle>();
+    /** 已经写过诊断的无效贡献：一条贡献只写一次，撤回对手而恢复生效、之后再次无效时才再写。 */
+    let flagged = new Set<Handle>();
     const entries = shallowRef<readonly ToolRendererEntry[]>([]);
     const components = new WeakMap<Handle, Component>();
 
-    const invalid = (handle: Handle): string | null => {
+    /** 单条贡献自己的问题：不是内置插件的、不是自己的工具。 */
+    const ownProblem = (handle: Handle): string | null => {
         if (!handle.plugin.startsWith("nbook.")) return `Tool card ${handle.id} comes from ${handle.plugin}, which is not a built-in plugin`;
         if (!handle.declaration.tool.startsWith(`${handle.plugin}.`)) return `Tool card ${handle.id} names tool ${handle.declaration.tool}, which does not belong to ${handle.plugin}`;
-        const rival = [...handles.values()].find((other) => other !== handle && other.declaration.tool === handle.declaration.tool && other.id < handle.id);
-        if (rival !== undefined) return `Tool card ${handle.id} names tool ${handle.declaration.tool}, which ${rival.id} already has a card for`;
+        return null;
+    };
+
+    const invalid = (handle: Handle): string | null => {
+        const own = ownProblem(handle);
+        if (own !== null) return own;
+        const rival = [...handles.values()].find((other) => other !== handle && other.declaration.tool === handle.declaration.tool && ownProblem(other) === null);
+        if (rival !== undefined) return `Tool card ${handle.id} names tool ${handle.declaration.tool}, which ${rival.id} also has a card for; neither takes effect`;
         return null;
     };
 
@@ -75,8 +84,16 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
     const rebuild = (): void => {
         const list = [...handles.values()].sort((a, b) => a.id.localeCompare(b.id));
         const valid: ToolRendererEntry[] = [];
+        const problems = new Map<Handle, string>();
         for (const handle of list) {
-            if (invalid(handle) !== null) continue;
+            const problem = invalid(handle);
+            if (problem !== null) problems.set(handle, problem);
+        }
+        // 新判为无效的写诊断（包括先发布的、被后来的对手拖成无效的那条）；已写过的不重复。
+        for (const [handle, problem] of problems) if (!flagged.has(handle)) report("tool-card-invalid", problem);
+        flagged = new Set(problems.keys());
+        for (const handle of list) {
+            if (problems.has(handle)) continue;
             const component = componentOf(handle);
             const {title} = handle.declaration;
             valid.push({
@@ -104,8 +121,6 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
                     return;
                 }
                 handles.set(handle.id, handle);
-                const problem = invalid(handle);
-                if (problem !== null) report("tool-card-invalid", problem);
                 rebuild();
             },
             revoke: (handle) => {

@@ -71,6 +71,9 @@ export interface IssuesStoreOptions {
     readonly warn?: Warn;
 }
 
+/** 页上的动作没做成：窗口页脚的状态行、设置页的写入失败通知按它写一句话。 */
+export type IssueActionFailure = "remove" | "clear" | "answer";
+
 export class IssuesStore {
     /** 全部报告，从新到旧（服务端给的顺序）。 */
     readonly reports: ShallowRef<readonly IssueView[]> = shallowRef([]);
@@ -80,6 +83,8 @@ export class IssuesStore {
     readonly loaded: Ref<boolean> = ref(false);
     /** 第一次读不到、或订阅断了之后重读也不成：显示的是旧的数据（或没有）。 */
     readonly disconnected: Ref<boolean> = ref(false);
+    /** 最近一次没做成的动作（远程调用失败）；下一次动作开始时清掉。服务端回“没删到、没写下”不算失败。 */
+    readonly failure: Ref<IssueActionFailure | null> = ref(null);
     /** 有待发的报告（询问页要列出的）。 */
     readonly pending: ComputedRef<readonly IssueView[]> = computed(() => this.reports.value.filter((report) => report.status === "pending"));
 
@@ -101,6 +106,19 @@ export class IssuesStore {
     async start(): Promise<void> {
         if (!this.#stopped) return;
         this.#stopped = false;
+        await this.#subscribe();
+        if (!this.#stopped) await this.refresh();
+    }
+
+    /** 第一份列表没读到时的“重试”：没订阅上的补订阅，再读一次。 */
+    async retry(): Promise<void> {
+        if (this.#stopped) return;
+        if (!this.loaded.value) this.disconnected.value = false;
+        if (this.#unsubscribe === null) await this.#subscribe();
+        await this.refresh();
+    }
+
+    async #subscribe(): Promise<void> {
         try {
             const unsubscribe = await this.#api.subscribe({
                 changed: (list) => this.#onChanged(list),
@@ -113,7 +131,6 @@ export class IssuesStore {
             this.disconnected.value = true;
             this.#note("feedback.issues-unsubscribed", "the issue reports will not follow changes", error);
         }
-        if (!this.#stopped) await this.refresh();
     }
 
     stop(): void {
@@ -150,38 +167,49 @@ export class IssuesStore {
         }
     }
 
+    /** 离开“Agent 遇到的问题”页时清掉上一次的失败，回来不看到旧的提示。 */
+    clearFailure(): void {
+        this.failure.value = null;
+    }
+
     /** 删一份。交回有没有这一份；失败（断开）时交回 false，列表不动。 */
     async remove(reportId: string): Promise<boolean> {
+        this.failure.value = null;
         try {
             const removed = await this.#api.remove(reportId);
             await this.refresh();
             return removed;
         } catch (error) {
             this.#note("feedback.issue-remove-failed", "an issue report could not be removed", error);
+            this.failure.value = "remove";
             return false;
         }
     }
 
     /** 全部清空；交回删掉了几份，失败时 0。 */
     async clear(): Promise<number> {
+        this.failure.value = null;
         try {
             const removed = await this.#api.clear();
             await this.refresh();
             return removed;
         } catch (error) {
             this.#note("feedback.issues-clear-failed", "the issue reports could not be cleared", error);
+            this.failure.value = "clear";
             return 0;
         }
     }
 
     /** 回答发送设置（询问页的两个按钮、设置页的两个选项都经它）；交回有没有写下。 */
     async answer(value: "auto" | "never"): Promise<boolean> {
+        this.failure.value = null;
         try {
             const written = await this.#api.answer(value);
             await this.refresh();
             return written;
         } catch (error) {
             this.#note("feedback.issue-answer-failed", "the issue report setting could not be written", error);
+            this.failure.value = "answer";
             return false;
         }
     }

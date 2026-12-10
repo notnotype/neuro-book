@@ -3,7 +3,8 @@
  * 对话里 `feedback_draft` 调用的卡片（同名 .md；docs/specs/feedback/messages.md 输出 7、23）：标题、正文前两行、右边随草稿去向变的动作。
  * 草稿编号取自工具结果的 `details.draft`；草稿此刻在哪里查共享的摘要（`../draft-index.ts`），打开窗口交给宿主（`../card-context.ts`）。
  *
- * 高度不随状态变：正文区固定两行；动作位换内容时只淡出淡入，不位移。
+ * 高度不随状态变：正文区固定两行；动作位换内容时只淡出淡入，不位移。按钮写动作（查看发送进度、查看已发送）；状态词“正在发送”只做头部的
+ * 运行标签与状态图标，免得同一个词既像状态又像可点的按钮。
  */
 import type {ToolCallView} from "@notnotype/nb-agent-ui";
 import {Badge, Button, CollapsibleCard} from "@notnotype/nb-ui/components";
@@ -93,10 +94,10 @@ const runningLabel = computed(() => text(view.value.state === "pending" ? "tools
                         {{ text("tools.draftCard.review") }}
                     </Button>
                     <Button v-else-if="view.state === 'pending'" size="xs" variant="ghost" data-feedback-card-open @click="draftId !== null && open(draftId)">
-                        {{ text("tools.draftCard.pending") }}
+                        {{ text("tools.draftCard.viewPending") }}
                     </Button>
                     <Button v-else-if="view.state === 'sent'" size="xs" variant="ghost" data-feedback-card-open @click="draftId !== null && open(draftId)">
-                        {{ text("tools.draftCard.sent") }}
+                        {{ text("tools.draftCard.viewSent") }}
                     </Button>
                     <Badge v-else-if="view.state === 'missing'" tone="neutral" variant="soft" size="sm">{{ text("tools.draftCard.missing") }}</Badge>
                     <Badge v-else-if="view.state === 'error'" tone="danger" variant="soft" size="sm">{{ text("tools.draftCard.failed") }}</Badge>

@@ -87,7 +87,7 @@ describe("FeedbackDraftCard", () => {
         api.removeDraft("d-1");
         await flushPromises();
         expect(state(wrapper)).toBe("pending");
-        expect(wrapper.get("[data-feedback-card-open]").text()).toBe("正在发送");
+        expect(wrapper.get("[data-feedback-card-open]").text()).toBe("查看发送进度");
         // 待发的摘要没有正文：沿用见过的草稿摘要。
         expect(wrapper.text()).toContain("移入子目录后引用不再跳转");
         await wrapper.get("[data-feedback-card-open]").trigger("click");
@@ -95,7 +95,7 @@ describe("FeedbackDraftCard", () => {
         api.setOutbox({pending: [], sent: [{draftId: "d-1", messageId: "m-1", title: "引用失联", category: "problem", excerpt: "发出去的正文", sentAt: 2}]});
         await flushPromises();
         expect(state(wrapper)).toBe("sent");
-        expect(wrapper.get("[data-feedback-card-open]").text()).toBe("已发送");
+        expect(wrapper.get("[data-feedback-card-open]").text()).toBe("查看已发送");
         expect(wrapper.text()).toContain("发出去的正文");
         await wrapper.get("[data-feedback-card-open]").trigger("click");
         expect(opened).toEqual(["d-1", "d-1"]);

@@ -29,15 +29,19 @@ afterEach(async () => {
 const ENVIRONMENT = sampleEnvironment("zh-CN");
 
 /** 用 Lab 的场景计划开窗口，停在“Agent 遇到的问题”页；`api` 是窗口连着的服务端。 */
-async function render(scene: string) {
+async function render(scene: string, startup: "loading" | "failed" | null = null) {
     const plan = planFor(scene, "zh-CN");
     const api = createMemoryIssues(plan.issues);
+    // “读取中”：第一份列表的读暂停到 `release`；“读不到”：读都失败。
+    const release = startup === "loading" ? api.holdReads() : () => undefined;
+    if (startup === "failed") api.failCalls(true);
     const messages = new MemoryMessagesApi({seed: plan.seed, now: () => SAMPLE_NOW});
     const session = new FeedbackSession({api: messages, environment: () => ({...ENVIRONMENT}), schedule: () => () => undefined});
     await session.start();
     await plan.open(session, messages);
     const store = new IssuesStore({api});
-    await store.start();
+    const started = store.start();
+    if (startup !== "loading") await started;
     const port = testTextPort("zh-CN", {"nbook.feedback": feedbackCatalogs, "nbook.settings": settingsCatalogs});
     const wrapper = mount(FeedbackWindow, {
         global: {provide: provideText(port)},
@@ -50,7 +54,7 @@ async function render(scene: string) {
         await session.stop();
     });
     await flushPromises();
-    return {wrapper, api, store, session};
+    return {wrapper, api, store, session, release, started};
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
@@ -163,11 +167,11 @@ describe("IssuesTab 删除与清空", () => {
 });
 
 describe("IssuesTab 询问页与发送设置", () => {
-    it("设置没回答而有待发的报告：画询问页，写“选了自动发送，下面这些和以后的都会发出”和两个按钮，报告列在下面", async () => {
+    it("设置没回答而有待发的报告：画询问页，写“选了自动发送，下面这些和以后的都会发出”和两个按钮（顺序同设置页：自动发送、不发送），报告列在下面", async () => {
         await render("issues-inquiry");
         expect(settingState()).toBe("unasked");
         expect($("[data-feedback-issues-tab]")!.textContent).toContain("选了自动发送，下面这些和以后的都会发出");
-        expect(all("[data-feedback-issue-choice]").map((button) => `${button.getAttribute("data-feedback-issue-choice")}:${button.textContent?.trim()}`)).toEqual(["never:不发送", "auto:自动发送"]);
+        expect(all("[data-feedback-issue-choice]").map((button) => `${button.getAttribute("data-feedback-issue-choice")}:${button.textContent?.trim()}`)).toEqual(["auto:自动发送", "never:不发送"]);
         expect(all("[data-feedback-issue-choice]").every((button) => !(button as HTMLButtonElement).disabled)).toBe(true);
         expect(rowIds().length).toBeGreaterThan(0);
         expect($("[data-feedback-issue-block]")).toBeNull();
@@ -281,5 +285,72 @@ describe("IssuesTab 断线重连", () => {
         await flushPromises();
         expect(store.disconnected.value).toBe(false);
         expect(rowIds()).toEqual(ids);
+    });
+});
+
+describe("IssuesTab 读取状态与动作失败（审查 10、11）", () => {
+    const loadState = (): string | null => $("[data-feedback-load-state]")?.getAttribute("data-feedback-load-state") ?? null;
+    /** 页脚状态行（外框的 status 槽）。 */
+    const footer = (): string => $("[data-dialog-status]")?.textContent?.trim() ?? "";
+
+    it("第一份列表还在读：写“正在读取问题报告”，不写“还没有问题报告”；读到了换成列表", async () => {
+        const {release, started} = await render("issues-list", "loading");
+        expect(loadState()).toBe("loading");
+        expect($("[data-feedback-issues-tab]")!.textContent).toContain("正在读取问题报告");
+        expect($("[data-feedback-issues-tab]")!.textContent).not.toContain("还没有问题报告");
+        release();
+        await started;
+        await flushPromises();
+        expect(loadState()).toBeNull();
+        expect(rowIds()).toHaveLength(5);
+    });
+
+    it("第一次读不到：写“没能读取问题报告”和“重试”，不写“还没有问题报告”；仍读不到留在失败态，读得到了换成列表", async () => {
+        const {api} = await render("issues-list", "failed");
+        expect(loadState()).toBe("failed");
+        expect($("[data-feedback-issues-tab]")!.textContent).toContain("没能读取问题报告");
+        expect($("[data-feedback-issues-tab]")!.textContent).not.toContain("还没有问题报告");
+
+        await click("[data-feedback-retry]");
+        expect(loadState()).toBe("failed");
+
+        api.failCalls(false);
+        await click("[data-feedback-retry]");
+        expect(loadState()).toBeNull();
+        expect(rowIds()).toHaveLength(5);
+    });
+
+    it("删除、全部清空、回答发送设置没做成：页脚各写一句带下一步的话，列表原样；换页签回来不带着旧的提示", async () => {
+        const {api, store} = await render("issues-list");
+        const before = rowIds();
+        api.failCalls(true);
+        await click("[data-feedback-issue='i-3'] [data-feedback-issue-delete]");
+        expect(footer()).toContain("没能删除这份报告，稍后再试");
+        expect(rowIds()).toEqual(before);
+
+        await click("[data-feedback-issue-clear]");
+        dialogButton("全部清空")!.click();
+        await flushPromises();
+        expect(footer()).toContain("没能清空问题报告，稍后再试");
+        expect(rowIds()).toEqual(before);
+
+        await click("[data-feedback-tab='drafts']");
+        expect(footer()).toBe("");
+        await click("[data-feedback-tab='issues']");
+        expect(footer()).toBe("");
+        expect(store.failure.value).toBeNull();
+
+        api.failCalls(false);
+        await click("[data-feedback-issue='i-3'] [data-feedback-issue-delete]");
+        expect(footer()).toBe("");
+        expect(rowIds()).not.toContain("i-3");
+    });
+
+    it("询问页回答没做成：页脚写“没能保存发送设置，稍后再试”，仍是询问页", async () => {
+        const {api} = await render("issues-inquiry");
+        api.failCalls(true);
+        await click("[data-feedback-issue-choice='auto']");
+        expect(footer()).toContain("没能保存发送设置，稍后再试");
+        expect(settingState()).toBe("unasked");
     });
 });
