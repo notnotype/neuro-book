@@ -41,7 +41,7 @@ const closeClass = computed(() => (props.size === "xs" ? "h-3 w-3" : "h-3.5 w-3.
         :is="props.removable ? 'button' : 'span'"
         :type="props.removable ? 'button' : undefined"
         :aria-label="props.removable ? props.removeLabel : undefined"
-        class="nb-chip box-border inline-flex max-w-full shrink-0 items-center gap-[var(--space-2)] whitespace-nowrap border-[length:var(--border-w)] rounded-[var(--radius-inline,3px)] [font-weight:var(--weight-medium)] select-none transition-[background-color,color,border-color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
+        class="nb-chip box-border inline-flex max-w-full shrink-0 items-center gap-[var(--space-2)] whitespace-nowrap border-[length:var(--border-w)] rounded-[var(--radius-inline)] [font-weight:var(--weight-medium)] select-none transition-[background-color,color,border-color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
         :class="[
             `nb-chip--${props.tone}`,
             sizeClass,
