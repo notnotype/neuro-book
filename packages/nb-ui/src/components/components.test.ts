@@ -379,6 +379,32 @@ describe("nb-ui components", () => {
         expect(items.some((item) => item.attributes("aria-pressed") !== undefined)).toBe(false);
     });
 
+    it("segmented control option-prefix slot gets option and selected, replaces iconClass, and falls back to it when empty", async () => {
+        const options = [
+            {label: "浅色", value: "light"},
+            {label: "深色", value: "dark", iconClass: "i-lucide-moon"},
+        ];
+        const wrapper = mount(SegmentedControl, {
+            props: {modelValue: "light", options},
+            slots: {
+                "option-prefix": ({option, selected}: {option: {value: unknown}; selected: boolean}) =>
+                    option.value === "light" ? h("i", {"data-swatch": String(option.value), "data-selected": String(selected)}) : undefined,
+            },
+        });
+        const [light, dark] = wrapper.findAll("button");
+
+        expect(light!.get("[data-swatch='light']").attributes("data-selected")).toBe("true");
+        // 插槽对这一项没有内容：退回 iconClass 的图标。
+        expect(dark!.find("[data-swatch]").exists()).toBe(false);
+        expect(dark!.find(".i-lucide-moon").exists()).toBe(true);
+        // 前缀不进可访问名称：名称仍取 label。
+        expect(light!.attributes("aria-label")).toBe("浅色");
+
+        await wrapper.setProps({modelValue: "dark"});
+        expect(light!.get("[data-swatch='light']").attributes("data-selected")).toBe("false");
+        wrapper.unmount();
+    });
+
     it("segmented control without a matching value still has one tab stop and arrows start from the ends", async () => {
         const options = [
             {label: "随窗口", value: "free"},
@@ -1575,6 +1601,14 @@ describe("nb-ui dialog anatomy", () => {
         expect(wrapper.classes()).toContain("h-4");
         expect(wrapper.classes()).toContain("font-mono");
         wrapper.unmount();
+
+        const ui = mount(Kbd, {
+            props: {family: "ui"},
+            slots: {default: "空格"},
+        });
+        expect(ui.classes()).toContain("[font-family:var(--font-ui)]");
+        expect(ui.classes()).not.toContain("font-mono");
+        ui.unmount();
     });
 
     it("renders tree with nodes and indentation", () => {
@@ -1925,8 +1959,8 @@ describe("nb-ui dialog anatomy", () => {
         expect(text.text()).toBe("暗拍");
         expect(wrapper.element.tagName).toBe("LABEL");
         expect(wrapper.attributes("data-testid")).toBe("dark-beat");
-        // 文字在开关前。
-        expect(wrapper.element.firstElementChild).toBe(text.element);
+        // 文字（所在的文字列）在开关前。
+        expect(wrapper.element.firstElementChild!.contains(text.element)).toBe(true);
 
         await text.trigger("click");
         expect(wrapper.emitted("update:modelValue")).toEqual([[true]]);
@@ -1935,6 +1969,34 @@ describe("nb-ui dialog anatomy", () => {
         expect(control.attributes("aria-labelledby")).toBeUndefined();
         expect(control.attributes("aria-label")).toBe("这一拍是暗拍");
         wrapper.unmount();
+    });
+
+    it("Switch 带说明：说明在标题下一行，经 aria-describedby 并入描述；Field 里的描述排在前面；点说明也切换", async () => {
+        const wrapper = mount(Switch, {
+            props: {modelValue: false, label: "允许评论", description: "关闭后已有评论保留只读", labelPosition: "start"},
+            attachTo: document.body,
+        });
+        const control = wrapper.get("[role='switch']");
+        const desc = wrapper.get(`#${control.attributes("aria-describedby")}`);
+        expect(desc.text()).toBe("关闭后已有评论保留只读");
+        expect(desc.classes()).toContain("text-[var(--text-muted)]");
+        // 名字仍是标题，说明不并入名字。
+        expect(wrapper.get(`#${control.attributes("aria-labelledby")}`).text()).toBe("允许评论");
+        // 标题与说明在同一列里，列在开关前。
+        expect(wrapper.element.firstElementChild!.contains(desc.element)).toBe(true);
+
+        await desc.trigger("click");
+        expect(wrapper.emitted("update:modelValue")).toEqual([[true]]);
+        wrapper.unmount();
+
+        // 没有 label 时说明不画；没有 description 时没有 aria-describedby。
+        const bare = mount(Switch, {props: {description: "孤立的说明", ariaLabel: "x"}});
+        expect(bare.text()).toBe("");
+        expect(bare.get("[role='switch']").attributes("aria-describedby")).toBeUndefined();
+        bare.unmount();
+        const plain = mount(Switch, {props: {label: "只有标题"}});
+        expect(plain.get("[role='switch']").attributes("aria-describedby")).toBeUndefined();
+        plain.unmount();
     });
 
     it("renders toggle group with multiple selection options", () => {
@@ -2098,6 +2160,16 @@ describe("nb-ui dialog anatomy", () => {
 
         expect(wrapper.find("[role='progressbar']").exists()).toBe(true);
         expect(wrapper.find("[role='progressbar']").attributes("aria-valuenow")).toBe("60");
+        wrapper.unmount();
+    });
+
+    it("renders xs progress as a 2px hairline with pill ends", () => {
+        const wrapper = mount(Progress, {props: {modelValue: 30, size: "xs"}});
+
+        const track = wrapper.find("[role='progressbar']");
+        expect(track.classes()).toContain("h-[2px]");
+        expect(track.classes()).toContain("rounded-[var(--radius-pill)]");
+        expect(track.attributes("aria-valuenow")).toBe("30");
         wrapper.unmount();
     });
 

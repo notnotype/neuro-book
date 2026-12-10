@@ -10,7 +10,7 @@
 
 ## 布局
 
-根节点是带边框和浅底色的水平选项组。各段等宽，选中指示块位于选项下方，宽度与一段相同、按整段平移。图标、标签与可选计数在同一项内排列。整组的高度对齐同档控件：`sm` 等于 `--control-h-sm`，与同档的 `Button`、`Select`、`IconButton` 放在一行时同高；`xs` 是 24px，与 `IconButton` 的 `xs` 同高。
+根节点是带边框和浅底色的水平选项组。各段等宽，选中指示块位于选项下方，宽度与一段相同、按整段平移。前缀（图标或调用方画的内容）、标签与可选计数在同一项内排列；前缀与标签、计数之间是 6px 间距，高度由调用方内容自己控制（建议不超过 14px，段高不随它撑开）。整组的高度对齐同档控件：`sm` 等于 `--control-h-sm`，与同档的 `Button`、`Select`、`IconButton` 放在一行时同高；`xs` 是 24px，与 `IconButton` 的 `xs` 同高。
 
 `variant="keys"` 不同：没有底座、指示块与分隔线，键铺满一行、等宽、键与键之间 8px；每个键高 40px、分隔线色的细框、圆角 `--radius-menu`、底是面板色，文字 `text-base`、等宽数字。悬停时没选中的键底换成 `--bg-hover`；选中的描 `--accent-main`、加一层 10% 的强调色底，数字取强调色、加粗；底色、边框与文字的变化走 `--motion-fast`。用于 1 到 5 分这类等距刻度（问卷的评分）。不支持 `wrap`，同时给时退回 `solid`。语义、键盘、只读、停用与别的外观相同。
 
@@ -46,7 +46,7 @@
 - 键盘保持 radio 组的约定：方向键移动即选中。需要避免连续写入的调用方自己对 `update:modelValue` 做合并（思考档的选择器停 200 毫秒才写），组件不提供“只移焦点、回车才选”的模式。
 - 每个选项使用 `role="radio"`、`aria-checked` 和选中项 roving tabindex；根节点为 `role="radiogroup"`，可通过 `ariaLabel` 命名；放在 `Field` 的组形态里时，根拿字段的 `id`，经 `aria-labelledby` 以字段标签为名、`aria-describedby` 接字段说明（docs/specs/ui/forms.md 输出 27）。不写 `aria-pressed`（它是切换按钮的状态，与单选的 `aria-checked` 冲突）。
 - 只读（`readonly`）：根写 `aria-readonly`，选项照常可聚焦；点击不发出变化，方向键只把焦点移到相邻项、不改选中；悬停不变色、按下不缩。停用（`disabled`）：各项停用，不进 Tab 顺序（docs/specs/ui/forms.md 输出 28）。
-- `title` 优先作为选项可访问名称和悬停提示，否则使用 `label`。选项本身的 `iconClass` 是装饰性图标，不进入可访问名称。
+- `title` 优先作为选项可访问名称和悬停提示，否则使用 `label`。选项本身的 `iconClass` 是装饰性图标，不进入可访问名称；`option-prefix` 插槽的内容同样不会被计入名称（名称只取 `title` 或 `label`），所以只有图标没有文字的选项仍要给 `title`。
 
 ## 数据
 
@@ -105,10 +105,16 @@ type SegmentedControlEmits = {
     (event: "update:modelValue", value: SegmentedControlValue): void;
 };
 
-type SegmentedControlSlots = {};
+type SegmentedControlSlots = {
+    /**
+     * 选项前缀：画在标签前，取代 iconClass 的图标；不写时退回 iconClass。
+     * 给带真实颜色的色块、头像、图片这类 iconClass 画不了的前缀用。
+     */
+    "option-prefix"?(props: {option: SegmentedControlOption; selected: boolean}): unknown;
+};
 ```
 
-没有 slot 或 `expose` API。未声明的 attribute、`class` 与 `style` 按 Vue 默认行为落在根分组 `<div>` 上。选中状态严格使用 `option.value === modelValue` 比较；值应唯一，且需与支持的原始类型一致。
+只有 `option-prefix` 一个插槽，没有 `expose` API。插槽对每个选项各调用一次，选中状态变化时随之重画；它不改变段的几何，也不加 touch 尺寸。未声明的 attribute、`class` 与 `style` 按 Vue 默认行为落在根分组 `<div>` 上。选中状态严格使用 `option.value === modelValue` 比较；值应唯一，且需与支持的原始类型一致。
 
 ## 状态
 
@@ -125,7 +131,7 @@ type SegmentedControlSlots = {};
 
 - 不支持“只移焦点、回车才选”的手动激活：radio 组没有这个约定，选中会带来写入时由调用方合并。
 - `variant="raised"` 不支持 `wrap` 与 `count`（见上）。
-- 不支持多选、动态搜索、选项插槽或在组件内保存选择。
+- 不支持多选、动态搜索、替换整个选项（只有前缀位置有插槽）或在组件内保存选择。
 - 不支持在 `wrap` 模式下显示连续滑动指示块。
 - `count` 仅展示为计数，不隐含数据过滤或状态语义。
 

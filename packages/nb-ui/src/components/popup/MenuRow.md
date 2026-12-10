@@ -12,7 +12,7 @@
 从左到右：
 
 - 左列（`.nb-ui-menu-item__icon`，16px）：勾与图标共用一列，勾选的项画勾、替代图标，其余项画自己的图标，没有图标的留空占位。这一级要不要留这一列由列表对整级算一次，经 `leadColumn` 传下来，名称才对得齐。
-- 名称（`.nb-ui-menu-item__label`）：取内容宽度，放不下时截断。
+- 名称（`.nb-ui-menu-item__label`）：取内容宽度，放不下时截断。给了 `description` 时，名称与说明叠成一列（`.nb-ui-menu-item__text`，占名称原来的位置与收缩规则），说明（`.nb-ui-menu-item__desc`，`--text-xs`、`--text-muted`、单行省略）在名称下方，两行间 1px；行本身要不要加高由各列表给 `.nb-ui-menu-item--described`（`MenuNodes` 按项自动加）。
 - 右侧：父项画右箭头（`.nb-ui-menu-item__chevron`）；其余项画次要文字（`.nb-ui-menu-item__hint`：快捷键、路径或说明，右对齐，放不下时先截它）。
 - 行尾（`trailing` 插槽）：列表自己的附加物，例如 `QuickPick` 的快捷键、`SuggestionMenu` 的勾。
 
@@ -40,6 +40,10 @@ type MenuRowProps = {
     hint?: string;
     /** 父项：右侧画箭头，不画次要文字与 `right` 插槽 */
     submenu?: boolean;
+    /** 名称下的一行说明；默认不画。给了时名称包进文字列，`label` 插槽照常替换名称那一格 */
+    description?: string;
+    /** 说明那一格的 id，供行元素的 `aria-describedby` 指向；没有说明时不用 */
+    descriptionId?: string;
 };
 
 type MenuRowSlots = {

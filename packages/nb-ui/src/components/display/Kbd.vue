@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import type {ControlSize} from "../shared-types";
 export type KbdSize = Extract<ControlSize, "sm" | "md" | "lg">;
+/** mono 适合拉丁键名；内容混有中文词（“空格”）或整句本地化文案时用 ui，等宽字体对 CJK 的回退由主题与系统决定。 */
+export type KbdFamily = "mono" | "ui";
 
 const props = withDefaults(defineProps<{
     size?: KbdSize;
+    family?: KbdFamily;
 }>(), {
     size: "md",
+    family: "mono",
 });
 
 function sizeClass(): string {
@@ -21,8 +25,8 @@ function sizeClass(): string {
 
 <template>
     <kbd
-        class="inline-flex items-center justify-center border border-[color:var(--control-outline)] bg-[var(--bg-subtle)] font-mono font-medium text-[var(--text-main)] shadow-[var(--elevation-raised)] select-none whitespace-nowrap"
-        :class="sizeClass()"
+        class="inline-flex items-center justify-center border border-[color:var(--control-outline)] bg-[var(--bg-subtle)] font-medium text-[var(--text-main)] shadow-[var(--elevation-raised)] select-none whitespace-nowrap"
+        :class="[sizeClass(), props.family === 'ui' ? '[font-family:var(--font-ui)]' : 'font-mono']"
     >
         <slot />
     </kbd>

@@ -12,12 +12,15 @@
 
 浮层通过 `DropdownMenuPortal` 脱离触发器所在 stacking context。`side`、`align`、`sideOffset` 控制锚点关系，默认在底部、起点对齐并留 7px 间距；碰撞时由上游定位原语按 8px 边界向视口内调整。级联菜单与父项保留 6px 间隙并在空间不足时翻到另一侧。触发器带按下缩放时，浮层按缩放前的外框定位，不跟着形变移动。
 
-组件本身不换行菜单项，条目文字超出时截断；在 `390×844` 窄屏中浮层会按定位原语的碰撞规则收进视口，但触发器的宽度和菜单项的内容宽度仍由父级提供。父级应给触发器合理的可用宽度。
+有 `description` 的项在名称下多一行说明：字号 `--text-xs`、颜色 `--text-muted`（与 `Checkbox`、`Switch` 的说明同一组令牌），单行、放不下时省略；这样的项自动用两行高度（最矮一档行高、上下各留 5px），左列图标与右侧快捷键对着两行竖直居中，不要求整菜单开 `wrap`，同一菜单里有说明和没有说明的项可以混排。有说明项的菜单最宽 320px（同 `wrap`），否则菜单会随最长的说明一路变宽、省略号永远不出现；子菜单面板的宽度仍由级联的量法决定。
+
+组件本身不换行菜单项（`wrap` 才换），条目文字超出时截断；在 `390×844` 窄屏中浮层会按定位原语的碰撞规则收进视口，但触发器的宽度和菜单项的内容宽度仍由父级提供。父级应给触发器合理的可用宽度。
 
 ## 交互
 
 - 默认插槽内容是触发器；点击或由上游菜单原语支持的键盘操作打开/关闭菜单。组件不锁定页面指针事件（`modal` 为 `false`）。
 - 点击普通叶子项发出 `select`，传该项的 `id`；禁用项不发出，带 `children` 的父项只展开子菜单，不选择自己。
+- 有 `description` 的项：读屏念“名称，说明”（说明那一格的 id 在 `aria-describedby` 里）；`title` 仍写在 `aria-description` 与原生提示上，两者互不覆盖。说明不进首字母跳转（跳转只看 `label`）。
 - `type: "radio"` 或 `"checkbox"` 的项分别使用对应 menuitem 语义并显示 `checked`；组件只读 `checked`，选择后仍由宿主更新输入数据，不在内部切换。
 - 指针悬停首次展开子菜单等待 300ms；点击、键盘 ArrowRight（以及父项上的 Enter、空格）或已有同级面板切换立即展开。离开/关闭会清理级联状态。
 - 级联面板的键盘：键盘展开时焦点进新一级的第一项；上下键、Home、End 在本级可用项之间移动（跳过分隔线与禁用项）；ArrowRight、Enter、空格在父项上展开下一级；ArrowLeft 收起本级、焦点回到展开它的那一项；Escape 关掉整个菜单、焦点还给触发器。
@@ -87,6 +90,11 @@ interface DropdownMenuItemData {
     rightIconClass?: string;
     /** 快捷键提示文字：靠右对齐、正文字体的小一号弱化色；默认不显示 */
     shortcut?: string;
+    /**
+     * 名称下的第二行说明：单行省略、次要色；有它的项自动用两行高度。看得见的一行字，同时经
+     * `aria-describedby` 并入读屏的描述（名称仍只是 `label`）；与 `title` 分开，两者可同时给；默认不显示
+     */
+    description?: string;
     /** 原生提示与读屏描述（`aria-description`），例如禁用原因；禁用项同样带上；默认 undefined */
     title?: string;
     /** 视觉语气；"danger" 只换文字与图标的颜色，高亮底色与其它项相同；默认 "neutral" */
@@ -125,6 +133,7 @@ type DropdownMenuItemType = "item" | "radio" | "checkbox";
 ## 不支持
 
 - 不支持替宿主切换 radio/checkbox 的 `checked`，也不执行 `id` 对应的业务命令。
+- `description` 只在 `DropdownMenu` 的项类型里开放；`Menubar`、`ContextMenu` 的项没有这个字段（共用的 `MenuNodes` 虽然能画，但它们的类型不收，也没有为它们验收过）。说明不换行、不支持富文本；要换行或带链接的两行项仍用 `item` 插槽加 `wrap`。
 - 不支持内置搜索、分页、异步加载或多选结果汇总；长列表只有滚动能力。
 - 不支持自定义 Portal 目标；目标位置及目标不可用时的具体表现由 Reka `DropdownMenuPortal` 决定，本地源码未核实。
 
