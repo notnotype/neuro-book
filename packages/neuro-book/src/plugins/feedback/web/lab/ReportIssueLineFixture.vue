@@ -15,9 +15,7 @@ import {computed, onBeforeUnmount, onMounted, ref} from "vue";
 
 import type {AgentToolCardDeclaration, AgentToolCardImplementation} from "nbook/plugins/agent/shared/tool-card-point";
 import {createToolCards} from "nbook/plugins/agent/web/tool-cards";
-import {conversationContext} from "nbook/plugins/lab/web/fixtures/nb-agent-ui/data";
-import {labAgentRenderers, labAgentServices, provideLabMarkdown} from "nbook/plugins/lab/web/fixtures/nb-agent-ui/host";
-import {useLabSubject} from "nbook/plugins/lab/web/scene-kit";
+import {conversationContext, labAgentRenderers, labAgentServices, provideLabMarkdown, useLabSubject} from "nbook/plugins/lab/web/scene-kit";
 import type {LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 
 import ReportIssueLine from "../components/ReportIssueLine.vue";
