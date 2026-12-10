@@ -100,7 +100,7 @@ owners:
 ### Profile 与提示词
 
 19. 内置 Profile `nbook.agent.adhoc`（[`builtin-profiles.md`](builtin-profiles.md) 输出 14）：父 Agent 用初始输入 `{role}` 定义角色，任务从 `prompt` 来。
-20. Profile 有 `agent_spawn` 且白名单不空时，系统提示词里有一节“可派的子代理”：推荐的写 key、名字、说明、初始输入与结果的形状，其余写 key、名字与说明。白名单为空或没有 `agent_spawn` 时没有这一节。白名单改了，下一次模型请求就按新的写。
+20. Profile 有 `agent_spawn` 且白名单不空时，系统提示词里有一节“可派的子代理”：推荐的写 key、名字、说明、初始输入与结果的形状，其余写 key、名字与说明。白名单为空或没有 `agent_spawn` 时没有这一节。白名单改了，下一次模型请求就按新的写。这两样形状从会话的第一次模型请求起就有（模型看不到时会不带 `initial` 就派）。Profile 目录变了、新形状还没取到时，沿用上一份。
 
 ### 进度（远程）
 
