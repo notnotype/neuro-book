@@ -31,37 +31,39 @@ export function getNovelsMarkdownLanguage(): MarkdownLanguage {
 
 const COMPACT_ANCHOR_MAX_WIDTH = 720;
 
-function centerInCompactContainer(rect: DOMRect, contextElement: Element | null): DOMRect {
+/** 窄屏底条启用时预留底边安全间距，避免 AnchoredPopover / SuggestionMenu 被底部横滑工具条遮住。 */
+function clampRectToCompactSafeArea(rect: DOMRect, contextElement: Element | null, bottomReservePx: number, centerX: boolean): DOMRect {
     if (contextElement === null) return rect;
     const container = contextElement.getBoundingClientRect();
     if (container.width <= 0 || container.width > COMPACT_ANCHOR_MAX_WIDTH) return rect;
-    return new DOMRect(container.left + container.width / 2, rect.top, 0, rect.height);
+    const safeTop = container.top + 8;
+    const safeBottom = Math.max(safeTop + 24, container.bottom - bottomReservePx - 8);
+    const clampedTop = Math.min(Math.max(rect.top, safeTop), safeBottom - Math.min(rect.height, 24));
+    const clampedHeight = Math.max(1, Math.min(rect.height, safeBottom - clampedTop));
+    if (centerX) {
+        return new DOMRect(container.left + container.width / 2, clampedTop, 0, clampedHeight);
+    }
+    const left = Math.min(Math.max(rect.left, container.left + 12), Math.max(container.left + 12, container.right - 232));
+    return new DOMRect(left, clampedTop, rect.width, clampedHeight);
 }
 
-export function createSelectionAnchor(editor: Editor, contextElement: Element | null): VirtualAnchor {
+export function createSelectionAnchor(editor: Editor, contextElement: Element | null, bottomReservePx = 0): VirtualAnchor {
     return {
         getBoundingClientRect: () => {
             const {from, to} = editor.state.selection;
-            return centerInCompactContainer(posToDOMRect(editor.view, from, to), contextElement);
+            return clampRectToCompactSafeArea(posToDOMRect(editor.view, from, to), contextElement, bottomReservePx, true);
         },
         ...(contextElement === null ? {} : {contextElement}),
     };
 }
 
-export function createPosAnchor(editor: Editor, contextElement: Element | null, readPos: () => number): VirtualAnchor {
+export function createPosAnchor(editor: Editor, contextElement: Element | null, readPos: () => number, bottomReservePx = 0): VirtualAnchor {
     return {
         getBoundingClientRect: () => {
             const max = editor.state.doc.content.size;
             const clamped = Math.max(0, Math.min(readPos(), max));
             const rect = posToDOMRect(editor.view, clamped, clamped);
-            if (contextElement !== null) {
-                const container = contextElement.getBoundingClientRect();
-                if (container.width > 0 && container.width <= COMPACT_ANCHOR_MAX_WIDTH) {
-                    const left = Math.min(Math.max(rect.left, container.left + 12), Math.max(container.left + 12, container.right - 240));
-                    return new DOMRect(left, rect.top, rect.width, rect.height);
-                }
-            }
-            return rect;
+            return clampRectToCompactSafeArea(rect, contextElement, bottomReservePx, false);
         },
         ...(contextElement === null ? {} : {contextElement}),
     };
@@ -92,6 +94,7 @@ export function createCommentLineAnchor(
     contextElement: Element | null,
     readPos: () => number,
     readRanges: () => ReadonlyArray<{readonly from: number; readonly to: number}>,
+    bottomReservePx = 0,
 ): VirtualAnchor {
     return {
         getBoundingClientRect: () => {
@@ -104,19 +107,19 @@ export function createCommentLineAnchor(
                 const edge = leftOnLine(editor, range.from, range.to, middle, caret.height);
                 if (edge !== null) left = Math.min(left, edge);
             }
-            return centerInCompactContainer(new DOMRect(left, caret.top, Math.max(caret.width, 4), caret.height), contextElement);
+            return clampRectToCompactSafeArea(new DOMRect(left, caret.top, Math.max(caret.width, 4), caret.height), contextElement, bottomReservePx, true);
         },
         ...(contextElement === null ? {} : {contextElement}),
     };
 }
 
-export function createNodeTopAnchor(editor: Editor, contextElement: Element | null, readPos: () => number): VirtualAnchor {
+export function createNodeTopAnchor(editor: Editor, contextElement: Element | null, readPos: () => number, bottomReservePx = 0): VirtualAnchor {
     return {
         getBoundingClientRect: () => {
             const dom = editor.view.nodeDOM(readPos());
             if (!(dom instanceof Element)) return new DOMRect(0, 0, 0, 0);
             const rect = dom.getBoundingClientRect();
-            return centerInCompactContainer(new DOMRect(rect.left, rect.top, rect.width, 1), contextElement);
+            return clampRectToCompactSafeArea(new DOMRect(rect.left, rect.top, rect.width, 1), contextElement, bottomReservePx, true);
         },
         ...(contextElement === null ? {} : {contextElement}),
     };

@@ -34,6 +34,8 @@ import type {EditorToolbarSnapshot} from "./StudioEditorFixedToolbar.vue";
 
 const props = defineProps<{
     compact: boolean;
+    touchMode: boolean;
+    slashSide: "auto" | "top" | "bottom";
     overlayCapPx: number;
     readonly: boolean;
     snapshot: EditorToolbarSnapshot;
@@ -146,6 +148,9 @@ const selectionMoreItems = computed<DropdownMenuItemData[]>(() => [
     {id: "clear-format", label: "清除格式", iconClass: "i-lucide-remove-formatting"},
 ]);
 
+
+const actionBtnSize = computed<"xs" | "touch">(() => (props.touchMode ? "touch" : "xs"));
+const inputSize = computed<"sm" | "md">(() => (props.touchMode ? "md" : "sm"));
 const activeComment = computed<CommentInfo | null>(() => props.commentItems[props.commentCursorIndex] ?? props.commentItems[0] ?? null);
 const linkTrimmed = computed(() => linkHrefDraft.value.trim());
 const linkInvalid = computed(() => linkTrimmed.value !== "" && !isSiteAllowedHref(linkTrimmed.value));
@@ -439,10 +444,10 @@ defineExpose({contains});
         :groups="slashGroups"
         :active-id="slashActiveId"
         :anchor="slashAnchor"
+        :side="slashSide"
         label="插入块"
         empty-text="无匹配块"
         :side-offset="6"
-        @select="emit('slash-select', $event)"
         @highlight="emit('slash-highlight', $event)"
     />
 
@@ -459,8 +464,8 @@ defineExpose({contains});
             v-if="dialectBlock !== null"
             ref="dialectBarEl"
             class="nse-dialect-bar"
+            :class="{'nse-dialect-bar--touch': touchMode}"
             :style="{maxWidth: `${overlayCapPx}px`}"
-            :data-dialect-editor="dialectBlock.kind"
             @focusin="emit('dialect-focus', true)"
             @focusout="emit('dialect-focus', contains($event.relatedTarget as Node | null))"
         >
@@ -468,8 +473,8 @@ defineExpose({contains});
                 <Select
                     :model-value="dialectBlock.calloutType ?? 'NOTE'"
                     :options="CALLOUT_KIND_OPTIONS"
-                    size="sm"
-                    class="nse-dialect-select"
+                    :size="inputSize"
+                    class="w-[92px] shrink-0 nse-dialect-select"
                     aria-label="提示块类型"
                     data-dialect-callout-type
                     @update:model-value="handleCalloutTypeChange"
@@ -478,7 +483,7 @@ defineExpose({contains});
                 <Input
                     :model-value="calloutTitleDraft"
                     variant="bare"
-                    size="sm"
+                    :size="inputSize"
                     placeholder="提示块标题…"
                     class="nse-dialect-input"
                     aria-label="提示块标题"
@@ -489,7 +494,7 @@ defineExpose({contains});
                 <Tooltip text="转为正文">
                     <IconButton
                         icon-class="i-lucide-ungroup"
-                        size="xs"
+                        :size="actionBtnSize"
                         aria-label="转为正文"
                         data-dialect-unwrap
                         @click="emit('unwrap-dialect')"
@@ -502,7 +507,7 @@ defineExpose({contains});
                 <Input
                     :model-value="bilingualDraft"
                     variant="bare"
-                    size="sm"
+                    :size="inputSize"
                     placeholder="输入对照译文…"
                     class="nse-dialect-input nse-dialect-input--wide"
                     aria-label="对照译文"
@@ -513,7 +518,7 @@ defineExpose({contains});
                 <Tooltip text="取消双语对照">
                     <IconButton
                         icon-class="i-lucide-ungroup"
-                        size="xs"
+                        :size="actionBtnSize"
                         aria-label="取消双语对照"
                         data-dialect-unwrap
                         @click="emit('unwrap-dialect')"
@@ -522,7 +527,22 @@ defineExpose({contains});
             </template>
 
             <template v-else-if="dialectBlock.kind === 'align'">
+                <template v-if="touchMode">
+                    <div class="nse-dialect-align-touch" role="group" aria-label="对齐方式" data-dialect-align-control>
+                        <IconButton
+                            v-for="item in ALIGN_ITEMS"
+                            :key="item.value"
+                            :icon-class="item.iconClass"
+                            size="touch"
+                            :variant="(dialectBlock.alignValue ?? 'left') === item.value ? 'accent' : 'default'"
+                            :aria-label="item.label"
+                            :aria-pressed="(dialectBlock.alignValue ?? 'left') === item.value"
+                            @click="emit('update-align', item.value)"
+                        />
+                    </div>
+                </template>
                 <SegmentedControl
+                    v-else
                     :model-value="dialectBlock.alignValue ?? 'left'"
                     :options="alignSegmentOptions"
                     size="xs"
@@ -544,12 +564,12 @@ defineExpose({contains});
         align="center"
         :side-offset="8"
     >
-        <div ref="rubyCardEl" class="nse-dialect-bar" :style="{maxWidth: `${overlayCapPx}px`}" data-dialect-editor="ruby">
+        <div ref="rubyCardEl" class="nse-dialect-bar" :class="{'nse-dialect-bar--touch': touchMode}" :style="{maxWidth: `${overlayCapPx}px`}" data-dialect-editor="ruby">
             <span class="i-lucide-spell-check nse-dialect-icon" aria-hidden="true" />
             <Input
                 v-model="rubyDraft"
                 variant="bare"
-                size="sm"
+                :size="inputSize"
                 placeholder="输入读音…"
                 class="nse-dialect-input"
                 aria-label="注音读音"
@@ -559,7 +579,7 @@ defineExpose({contains});
             <Tooltip text="应用注音">
                 <IconButton
                     icon-class="i-lucide-check"
-                    size="xs"
+                    :size="actionBtnSize"
                     variant="accent"
                     aria-label="应用注音"
                     data-ruby-save
@@ -569,7 +589,7 @@ defineExpose({contains});
             <Tooltip v-if="rubyCanRemove" text="移除注音">
                 <IconButton
                     icon-class="i-lucide-trash-2"
-                    size="xs"
+                    :size="actionBtnSize"
                     variant="danger"
                     aria-label="移除注音"
                     data-ruby-remove
@@ -584,11 +604,11 @@ defineExpose({contains});
         ref="commentRef"
         :open="commentOpen"
         :anchor="commentAnchor"
-        side="bottom"
+        :side="touchMode ? 'top' : 'bottom'"
         :align="compact ? 'center' : 'start'"
         :side-offset="8"
     >
-        <div ref="commentCardEl" class="nse-card" :style="{maxWidth: `${overlayCapPx}px`}" role="dialog" aria-label="私有批注" data-editor-comment-card>
+        <div ref="commentCardEl" class="nse-card" :class="{'nse-card--touch': touchMode}" :style="{maxWidth: `${overlayCapPx}px`}" role="dialog" aria-label="私有批注" data-editor-comment-card>
             <div class="nse-card__head">
                 <div class="nse-card__title-group">
                     <Badge tone="warning" variant="soft" size="sm" icon-class="i-lucide-lock">
@@ -603,14 +623,14 @@ defineExpose({contains});
                         <template v-if="commentItems.length > 1">
                             <IconButton
                                 icon-class="i-lucide-chevron-up"
-                                size="xs"
+                                :size="actionBtnSize"
                                 aria-label="上一条批注"
                                 data-comment-prev
                                 @click="emit('comment-step', -1)"
                             />
                             <IconButton
                                 icon-class="i-lucide-chevron-down"
-                                size="xs"
+                                :size="actionBtnSize"
                                 aria-label="下一条批注"
                                 data-comment-next
                                 @click="emit('comment-step', 1)"
@@ -620,7 +640,7 @@ defineExpose({contains});
                             <span class="nse-tip-host">
                                 <IconButton
                                     icon-class="i-lucide-pencil"
-                                    size="xs"
+                                    :size="actionBtnSize"
                                     :disabled="readonly"
                                     aria-label="编辑批注"
                                     data-comment-edit
@@ -632,7 +652,7 @@ defineExpose({contains});
                             <span class="nse-tip-host">
                                 <IconButton
                                     icon-class="i-lucide-trash-2"
-                                    size="xs"
+                                    :size="actionBtnSize"
                                     variant="danger"
                                     :disabled="readonly"
                                     aria-label="删除批注"
@@ -644,7 +664,7 @@ defineExpose({contains});
                     </template>
                     <IconButton
                         icon-class="i-lucide-x"
-                        size="xs"
+                        :size="actionBtnSize"
                         aria-label="关闭批注卡片"
                         data-comment-close
                         @click="emit('comment-close')"
@@ -666,7 +686,7 @@ defineExpose({contains});
                 <Textarea
                     v-model="commentDraft"
                     variant="bare"
-                    size="sm"
+                    :size="inputSize"
                     autosize
                     :min-rows="2"
                     :max-rows="6"
@@ -677,12 +697,12 @@ defineExpose({contains});
                     @keydown="handleCommentKeydown"
                 />
                 <div class="nse-card__foot">
-                    <Button variant="ghost" size="xs" data-comment-cancel @click="emit('comment-close')">
+                    <Button variant="ghost" :size="actionBtnSize" data-comment-cancel @click="emit('comment-close')">
                         取消
                     </Button>
                     <Button
                         variant="primary"
-                        size="xs"
+                        :size="actionBtnSize"
                         :disabled="commentDraft.trim() === ''"
                         data-comment-save
                         @click="submitComment"
@@ -699,16 +719,16 @@ defineExpose({contains});
         ref="linkRef"
         :open="linkOpen && !readonly"
         :anchor="linkAnchor"
-        side="bottom"
+        :side="touchMode ? 'top' : 'bottom'"
         :align="compact ? 'center' : 'start'"
         :side-offset="8"
     >
-        <div ref="linkCardEl" class="nse-card" :style="{maxWidth: `${overlayCapPx}px`}" role="dialog" aria-label="编辑链接" data-editor-link-card>
+        <div ref="linkCardEl" class="nse-card" :class="{'nse-card--touch': touchMode}" :style="{maxWidth: `${overlayCapPx}px`}" role="dialog" aria-label="编辑链接" data-editor-link-card>
             <div class="nse-card__head">
                 <span class="nse-card__heading">链接</span>
                 <IconButton
                     icon-class="i-lucide-x"
-                    size="xs"
+                    :size="actionBtnSize"
                     aria-label="关闭链接卡片"
                     data-link-close
                     @click="emit('link-close')"
@@ -717,7 +737,7 @@ defineExpose({contains});
             <Input
                 v-if="linkNeedLabel"
                 v-model="linkLabelDraft"
-                size="sm"
+                :size="inputSize"
                 placeholder="显示文字"
                 aria-label="显示文字"
                 data-link-label-input
@@ -725,7 +745,7 @@ defineExpose({contains});
             />
             <Input
                 v-model="linkHrefDraft"
-                size="sm"
+                :size="inputSize"
                 inputmode="url"
                 placeholder="https://…"
                 :invalid="linkInvalid"
@@ -741,7 +761,7 @@ defineExpose({contains});
                     <Button
                         v-if="linkCanRemove"
                         variant="danger-ghost"
-                        size="xs"
+                        :size="actionBtnSize"
                         data-link-remove
                         @click="emit('link-remove')"
                     >
@@ -749,7 +769,7 @@ defineExpose({contains});
                     </Button>
                     <Button
                         variant="primary"
-                        size="xs"
+                        :size="actionBtnSize"
                         :disabled="!linkCanSubmit"
                         data-link-save
                         @click="submitLink"
@@ -804,9 +824,29 @@ defineExpose({contains});
     user-select: none;
 }
 
+.nse-dialect-bar--touch {
+    width: min(360px, calc(100vw - var(--space-6)));
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+}
+
+.nse-dialect-bar--touch .nse-dialect-input,
+.nse-dialect-bar--touch .nse-dialect-input--wide {
+    flex: 1;
+    width: auto;
+}
+
+.nse-dialect-align-touch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: var(--space-2);
+}
+
 .nse-dialect-select {
+    flex: 0 0 92px;
     width: 92px;
-    flex-shrink: 0;
 }
 
 .nse-dialect-icon {
@@ -830,6 +870,12 @@ defineExpose({contains});
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+}
+
+.nse-card--touch {
+    width: min(358px, calc(100vw - var(--space-6)));
+    padding: var(--space-4) var(--space-5);
+    gap: var(--space-3);
 }
 
 .nse-card__head {

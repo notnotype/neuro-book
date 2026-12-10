@@ -1,6 +1,6 @@
 /**
- * w00062 t05 小说站作者工作台“写作”视图第 1 轮原型的 Component Lab 场景登记。
- * 桌面建议 vp=1440x900，手机建议 vp=390x844。
+ * w00062 t05 小说站作者工作台“写作”视图原型（第 1 轮 / 第 2 轮）的 Component Lab 场景登记。
+ * 桌面建议 vp=1440x900，手机建议 vp=390x844 与 360x740。
  */
 import {defineLabFixture} from "../../scene-kit";
 import type NovelsStudioEditor from "./NovelsStudioEditor.vue";
@@ -65,6 +65,47 @@ export const fixtures = [
             scene("r1-loading", "r1 边界 · 加载骨架", {
                 initialToolbarMode: "fixed",
                 initialLoading: true,
+            }),
+            // ---- 第 2 轮：案头纸笺外壳 + 移动端全路径适配 ----
+            scene("r2-desktop", "r2 桌面 · 案头纸笺外壳", {
+                shell: "r2",
+                initialToolbarMode: "fixed",
+            }),
+            scene("r2-desktop-focus", "r2 桌面 · 专注态折叠目录树", {
+                shell: "r2",
+                initialToolbarMode: "fixed",
+                initialFocusMode: true,
+            }),
+            scene("r2-desktop-tree-many", "r2 桌面 · 三卷 24 章目录树", {
+                shell: "r2",
+                catalogPreset: "many",
+                initialToolbarMode: "fixed",
+            }),
+            scene("r2-mobile", "r2 手机 · 单行主头与底条", {
+                shell: "r2",
+                catalogPreset: "many",
+                initialToolbarMode: "fixed",
+            }),
+            scene("r2-mobile-drawer", "r2 手机 · 左目录抽屉展开", {
+                shell: "r2",
+                catalogPreset: "many",
+                initialToolbarMode: "fixed",
+                initialMobileTreeOpen: true,
+            }),
+            scene("r2-mobile-keyboard", "r2 手机 · 软键盘上抬底条", {
+                shell: "r2",
+                initialToolbarMode: "fixed",
+                simulatedKeyboardInsetPx: 296,
+            }),
+            scene("r2-mobile-conflict", "r2 手机 · 远端草稿冲突", {
+                shell: "r2",
+                initialToolbarMode: "fixed",
+                initialSaveState: "conflict",
+            }),
+            scene("r2-mobile-popovers", "r2 手机 · 批注/链接/斜杠浮层演示", {
+                shell: "r2",
+                initialToolbarMode: "fixed",
+                initialDemoState: "comment",
             }),
         ],
         // 按 Lab 运行时场景注册表约定按需加载 fixture 组件。
