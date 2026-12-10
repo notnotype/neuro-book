@@ -102,6 +102,23 @@ describe("接收者", () => {
     });
 });
 
+describe("一行的写法", () => {
+    const call = {id: "c1", name: "feedback_draft", toolId: "nbook.feedback.feedback_draft", status: "success"} as unknown as ToolCallView;
+    const failedCall = {...call, status: "error", error: "存不下"} as unknown as ToolCallView;
+
+    it("title 不给时这一行只写工具名；给了就写标题，行尾只在失败时写原因", () => {
+        const cards = createToolCards(() => undefined);
+        const receiver = cards.receiver();
+        receiver.published?.(handle({id: "nbook.feedback.plain", declaration: {tool: "nbook.feedback.feedback_draft", presentation: "line"}}) as never, undefined as never);
+        receiver.published?.(handle({id: "nbook.feedback.titled", declaration: {tool: "nbook.feedback.report_issue", presentation: "line", title: "向开发者报告了一个问题"}}) as never, undefined as never);
+        const plain = cards.entries.value.find((entry) => entry.id === "nbook.feedback.plain");
+        const titled = cards.entries.value.find((entry) => entry.id === "nbook.feedback.titled");
+        // 有标题的那条先证明“标题”这条路是通的，没有标题的那条才有对照。
+        expect([titled?.label, titled?.summary(call), titled?.summary(failedCall)]).toEqual(["向开发者报告了一个问题", "", "存不下"]);
+        expect([plain?.label, plain?.summary(call), plain?.summary(failedCall)]).toEqual(["", "feedback_draft", "feedback_draft"]);
+    });
+});
+
 describe("卡片组件", () => {
     const call = {id: "c1", name: "feedback_draft", toolId: "nbook.feedback.feedback_draft"} as unknown as ToolCallView;
 
@@ -125,5 +142,28 @@ describe("卡片组件", () => {
         await flushPromises();
         expect(reports).toEqual(["tool-card-failed"]);
         expect(mounted.get("[data-tool-card-failed]").text()).toBe("feedback_draft");
+    });
+
+    it("加载失败的结果缓存到页面重载：再画一次、别的贡献发布导致登记项重建，都不再加载，也不再写诊断", async () => {
+        const reports: string[] = [];
+        let loads = 0;
+        const cards = createToolCards((code) => reports.push(code));
+        const receiver = cards.receiver();
+        receiver.published?.(handle({}, async () => {
+            loads += 1;
+            throw new Error("boom");
+        }) as never, undefined as never);
+        const first = mount(cards.entries.value[0]!.node!, {props: {call, ctx: {}}});
+        await flushPromises();
+        expect(first.get("[data-tool-card-failed]").text()).toBe("feedback_draft");
+        expect([loads, reports]).toEqual([1, ["tool-card-failed"]]);
+
+        // 另一个贡献发布，登记项整体重建；同一条贡献的组件还是第一次加载的结果。
+        receiver.published?.(handle({id: "nbook.feedback.other", declaration: {tool: "nbook.feedback.report_issue", presentation: "line"}}) as never, undefined as never);
+        const again = cards.entries.value.find((entry) => entry.id === "nbook.feedback.card")!;
+        const second = mount(again.node!, {props: {call, ctx: {}}});
+        await flushPromises();
+        expect(second.get("[data-tool-card-failed]").text()).toBe("feedback_draft");
+        expect([loads, reports]).toEqual([1, ["tool-card-failed"]]);
     });
 });
