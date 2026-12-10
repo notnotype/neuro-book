@@ -20,6 +20,8 @@ const props = withDefaults(defineProps<{
     buttonSize?: "xs" | "sm" | "touch";
     side?: "top" | "bottom";
     testIdPrefix?: string;
+    touchTargets?: boolean;
+    collisionBoundary?: Element | null;
 }>(), {
     disabled: false,
     readonly: false,
@@ -27,6 +29,8 @@ const props = withDefaults(defineProps<{
     buttonSize: "sm",
     side: "bottom",
     testIdPrefix: "toolbar",
+    touchTargets: false,
+    collisionBoundary: null,
 });
 
 const emit = defineEmits<{
@@ -53,14 +57,14 @@ function handlePickHighlight(value: string | null): void {
 </script>
 
 <template>
-    <Popover v-model:open="open" :side="side" align="center" label="文字与高亮颜色" content-class="nse-color-popover">
+    <Popover v-model:open="open" :side="side" align="center" :collision-boundary="collisionBoundary" label="文字与高亮颜色" content-class="nse-color-popover">
         <template #trigger>
-            <Tooltip :text="tipText" :disabled="open">
-                <span
-                    class="nse-tip-host"
-                    :tabindex="disabled && readonly ? 0 : undefined"
-                    :aria-describedby="disabled && readonly ? readonlyDescId : undefined"
-                >
+            <span
+                class="nse-tip-host"
+                :tabindex="disabled && readonly ? 0 : undefined"
+                :aria-describedby="disabled && readonly ? readonlyDescId : undefined"
+            >
+                <Tooltip :text="tipText" :disabled="open">
                     <IconButton
                         icon-class="i-lucide-palette"
                         :size="buttonSize"
@@ -71,11 +75,11 @@ function handlePickHighlight(value: string | null): void {
                         :data-editor-action="`${testIdPrefix}-color`"
                         @mousedown.prevent
                     />
-                </span>
-            </Tooltip>
+                </Tooltip>
+            </span>
         </template>
 
-        <div class="nse-color-panel" data-editor-color-panel @mousedown.prevent>
+        <div class="nse-color-panel" :class="{'nse-color-panel--touch': touchTargets}" data-editor-color-panel @mousedown.prevent>
             <div class="nse-color-group">
                 <span class="nse-color-label">文字颜色</span>
                 <ColorSwatches
@@ -84,7 +88,7 @@ function handlePickHighlight(value: string | null): void {
                     auto-label="默认"
                     auto-color="var(--page-ink)"
                     label="文字颜色"
-                    size="sm"
+                    :size="touchTargets ? 'md' : 'sm'"
                     :disabled="disabled"
                     data-editor-text-swatches
                     @pick="handlePickText"
@@ -98,7 +102,7 @@ function handlePickHighlight(value: string | null): void {
                     :colors="highlightOptions"
                     auto-label="清除"
                     label="高亮底色"
-                    size="sm"
+                    :size="touchTargets ? 'md' : 'sm'"
                     :disabled="disabled"
                     data-editor-highlight-swatches
                     @pick="handlePickHighlight"
@@ -120,6 +124,11 @@ function handlePickHighlight(value: string | null): void {
     gap: var(--space-4);
     min-width: 196px;
     user-select: none;
+}
+
+.nse-color-panel--touch {
+    min-width: 0;
+    max-width: calc(100vw - var(--space-6));
 }
 
 .nse-color-group {
