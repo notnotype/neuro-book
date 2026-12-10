@@ -82,7 +82,9 @@ function goLogin(): void {
 
         <template #actions>
             <!-- 手机宽的底部标签栏有书架，顶栏上这个收起。游客点了先到 /me/shelf，由用户中心带去登录。 -->
+            <!-- 待确认条款与被封禁时用户中心的接口都拒绝，不给入口；省下的宽度也留给搜索框。 -->
             <IconButton
+                v-if="ctx.sessionState.value !== 'consent_required' && ctx.sessionState.value !== 'banned'"
                 icon-class="i-lucide-bookmark"
                 class="novels-header__shelf"
                 :title="t('header.shelf')"
