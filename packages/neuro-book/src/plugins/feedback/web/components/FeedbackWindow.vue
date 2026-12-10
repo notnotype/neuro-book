@@ -220,6 +220,12 @@ const dangerStatus = computed<StatusLine | null>(() => {
     return dangerLine(status) ?? sendBlocked.value;
 });
 
+/**
+ * 非“写反馈”页平时没有页脚，出错时页脚与它的播报区（aria-live）同一次挂上，读屏只念已有区域里的变化，会漏念。
+ * 所以另放一个一直挂着、视觉隐藏的播报区，非“写反馈”页的失败文字写进它；“写反馈”页的页脚是常驻的，不重复。
+ */
+const announcement = computed(() => (tab.value === "compose" ? "" : (dangerStatus.value?.text ?? "")));
+
 const footerVisible = computed(() => (tab.value === "compose" ? buffer.value !== null && (step.value === "edit" || step.value === "preview") : blockingLine.value !== null || actionLine.value !== null));
 const saveState = computed<"saving" | "saved" | null>(() => {
     if (tab.value !== "compose" || step.value !== "edit") return null;
@@ -348,6 +354,8 @@ function resetScroll(): void {
                 </div>
             </Transition>
         </div>
+
+        <p class="sr-only" role="alert" data-feedback-announce>{{ announcement }}</p>
 
         <template #footer-leading="{fillsRow}">
             <Button v-if="tab === 'compose' && step === 'preview' && buffer !== null" variant="secondary" :class="fillsRow ? 'flex-1' : ''" :disabled="session.submitting.value" data-feedback-back @click="back">{{ text("window.preview.back") }}</Button>

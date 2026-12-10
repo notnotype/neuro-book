@@ -558,14 +558,21 @@ describe("FeedbackWindow 三页的读取状态与动作失败（审查 10、11�
     it("草稿页删除没做成（与服务端断了）：页脚写“没能删除草稿，稍后再试”，那一行还在；换页签清掉，恢复后再删成功不再写", async () => {
         const {api} = await render({scene: "drafts"});
         expect(status()).toBe("");
+        // 播报区在失败之前就挂着（读屏只念已有区域里的变化），失败后同一个元素换上文字。
+        const announce = $("[data-feedback-announce]");
+        expect(announce?.getAttribute("role")).toBe("alert");
+        expect(announce?.textContent).toBe("");
         api.broken = true;
         await deleteDraftThroughMenu("d-user-2");
         expect(status()).toContain("没能删除草稿，稍后再试");
+        expect($("[data-feedback-announce]")).toBe(announce);
+        expect(announce?.textContent).toContain("没能删除草稿，稍后再试");
         expect($("[data-feedback-draft='d-user-2']")).not.toBeNull();
         expect(api.drafts.some((row) => row.id === "d-user-2")).toBe(true);
 
         await click("[data-feedback-tab='sent']");
         expect(status()).toBe("");
+        expect(announce?.textContent).toBe("");
         await click("[data-feedback-tab='drafts']");
         expect(status()).toBe("");
 
