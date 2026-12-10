@@ -33,6 +33,7 @@ describe("ReaderSettings", () => {
             ["reader-setting-line-height-2.2", {lineHeight: 2.2}],
             ["reader-setting-para-spacing-1.35", {paraSpacing: 1.35}],
             ["reader-setting-measure-760", {measure: 760}],
+            ["reader-setting-font-family-kai", {fontFamily: "kai"}],
             ["reader-setting-font-family-sans", {fontFamily: "sans"}],
             ["reader-setting-folio-left", {folio: "left"}],
         ];

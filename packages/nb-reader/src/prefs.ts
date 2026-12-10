@@ -5,7 +5,8 @@
 
 export type ReadingMode = "scroll" | "paged-single" | "paged-spread";
 export type ReaderThemeMode = "follow" | "light" | "dark";
-export type ReaderFontFamily = "serif" | "sans";
+/** 宋体、楷体、黑体；宋体与楷体由 `fonts.css` 带来，黑体取系统界面字体。旧存档里只有 `serif` 与 `sans`，仍有效。 */
+export type ReaderFontFamily = "serif" | "kai" | "sans";
 export type FolioStyle = "centered" | "left";
 
 export const FONT_SIZE_VALUES = [16, 17, 19, 21] as const;
@@ -15,7 +16,7 @@ export const PARA_SPACING_VALUES = [0.6, 0.92, 1.35] as const;
 export const MEASURE_VALUES = [640, 700, 760] as const;
 export const READING_MODE_VALUES: readonly ReadingMode[] = ["scroll", "paged-single", "paged-spread"];
 export const THEME_MODE_VALUES: readonly ReaderThemeMode[] = ["follow", "light", "dark"];
-export const FONT_FAMILY_VALUES: readonly ReaderFontFamily[] = ["serif", "sans"];
+export const FONT_FAMILY_VALUES: readonly ReaderFontFamily[] = ["serif", "kai", "sans"];
 export const FOLIO_STYLE_VALUES: readonly FolioStyle[] = ["centered", "left"];
 
 export type ReaderFontSize = (typeof FONT_SIZE_VALUES)[number];

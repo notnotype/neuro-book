@@ -1,6 +1,6 @@
 import {describe, expect, it} from "bun:test";
 
-import {createReaderPrefs, DEFAULT_READER_PREFS, isDefaultReaderPrefs, nextThemeMode, parseReaderPrefs, stepFontSize, type ReaderPrefs, type ReaderPrefsStorage} from "./prefs";
+import {createReaderPrefs, DEFAULT_READER_PREFS, FONT_FAMILY_VALUES, isDefaultReaderPrefs, nextThemeMode, parseReaderPrefs, stepFontSize, type ReaderPrefs, type ReaderPrefsStorage} from "./prefs";
 
 const KEY = "nb-site-novels.reader-prefs";
 
@@ -35,6 +35,17 @@ describe("createReaderPrefs", () => {
     it("坏字段只让自己回到缺省，别的字段保留", () => {
         const storage = memoryStorage({[KEY]: JSON.stringify({fontSize: 18, lineHeight: 2.05, theme: "sepia", mode: "paged-spread", showParagraphComments: "yes"})});
         expect(createReaderPrefs(storage, KEY).read()).toEqual({...DEFAULT_READER_PREFS, lineHeight: 2.05, mode: "paged-spread"});
+    });
+
+    it("字体三选：旧存档的 serif、sans 照旧有效，新增的 kai 可读可写，不认识的值回到缺省宋体", () => {
+        for (const fontFamily of ["serif", "kai", "sans"] as const) {
+            const store = createReaderPrefs(memoryStorage(), KEY);
+            store.write({...DEFAULT_READER_PREFS, fontFamily});
+            expect(store.read().fontFamily).toBe(fontFamily);
+        }
+        expect(createReaderPrefs(memoryStorage({[KEY]: JSON.stringify({fontFamily: "sans"})}), KEY).read().fontFamily).toBe("sans");
+        expect(createReaderPrefs(memoryStorage({[KEY]: JSON.stringify({fontFamily: "script"})}), KEY).read().fontFamily).toBe(DEFAULT_READER_PREFS.fontFamily);
+        expect(FONT_FAMILY_VALUES).toEqual(["serif", "kai", "sans"]);
     });
 
     it("存档不是 JSON 或不是对象时回到缺省值", () => {

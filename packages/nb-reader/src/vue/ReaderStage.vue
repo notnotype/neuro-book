@@ -12,7 +12,7 @@ import {DEFAULT_GESTURE_CONFIG} from "../gestures";
 import type {ReaderGestureConfig, TapAction} from "../gestures";
 import {progressToPageIndex} from "../pagination";
 import type {ReaderPageSheet} from "../pagination";
-import type {ReaderPrefs, ReadingMode} from "../prefs";
+import type {ReaderFontFamily, ReaderPrefs, ReadingMode} from "../prefs";
 import type {ReaderBlock, ReaderSource} from "../source";
 import StageMeasureLayer from "./stage/StageMeasureLayer.vue";
 import StageMobileReadout from "./stage/StageMobileReadout.vue";
@@ -185,6 +185,17 @@ const blockView = computed<StageBlockView>(() => ({
 }));
 
 /**
+ * 三种正文字体的取字顺序。宋体与楷体的族名是 `fonts.css` 引入的上游 CSS 声明的名字，宿主没引时（或字体片加载失败时）
+ * 逐级回退到系统字体，所以每一项都以宿主主题的 `--font-display`、`--font-ui` 收尾。
+ * 楷体的回退链先试各平台自带的楷体，再落到宋体，避免楷体字片没到时整段换成黑体或宋体再跳回来。
+ */
+const FONT_STACKS: Readonly<Record<ReaderFontFamily, string>> = {
+    serif: `"Noto Serif SC", var(--font-display)`,
+    kai: `"LXGW WenKai GB Screen", KaiTi, STKaiti, "Kaiti SC", var(--font-display)`,
+    sans: "var(--font-ui)",
+};
+
+/**
  * 排版参数经 CSS 变量交给 `ReaderBlockHtml`（它只认 `--nb-reader-*`）。`color-scheme`：方言块里作者指定的颜色用 `light-dark()` 选值，
  * 读者在阅读器里单独选了浅色或深色时，纸面必须带与它一致的 `color-scheme`，否则作者颜色会选到另一侧；
  * 选“跟随”时沿用宿主主题给的 `--color-scheme`（nb-ui 的色板约定），没给就跟系统。
@@ -194,7 +205,10 @@ const stageStyle = computed<Record<string, string>>(() => ({
     "--nb-reader-font-size": `${props.prefs.fontSize}px`,
     "--nb-reader-line-height": String(props.prefs.lineHeight),
     "--nb-reader-para-spacing": String(props.prefs.paraSpacing),
-    "--nb-reader-font-family": props.prefs.fontFamily === "sans" ? "var(--font-ui)" : "var(--font-display)",
+    "--nb-reader-font-family": FONT_STACKS[props.prefs.fontFamily],
+    // 楷体只有常规字重：加粗处不让浏览器合成粗体（合成的粗体笔画糊在一起），保留颜色上的区别；宋体有 700，加粗取真粗体。
+    "--nb-reader-strong-weight": props.prefs.fontFamily === "serif" ? "700" : props.prefs.fontFamily === "kai" ? "400" : "var(--weight-medium)",
+    "font-synthesis-weight": props.prefs.fontFamily === "kai" ? "none" : "auto",
     "--nb-reader-text-align": props.isMobile ? "left" : "justify",
     "color-scheme": props.prefs.theme === "follow" ? "var(--color-scheme, light dark)" : props.prefs.theme,
 }));

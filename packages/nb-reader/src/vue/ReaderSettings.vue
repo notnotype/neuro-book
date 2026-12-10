@@ -70,6 +70,7 @@ const MEASURE_LABELS: Readonly<Record<ReaderMeasure, ReaderTextKey>> = {
 };
 const FONT_FAMILY_LABELS: Readonly<Record<ReaderFontFamily, ReaderTextKey>> = {
     serif: "settings.fontFamily.serif",
+    kai: "settings.fontFamily.kai",
     sans: "settings.fontFamily.sans",
 };
 const FOLIO_LABELS: Readonly<Record<FolioStyle, ReaderTextKey>> = {
