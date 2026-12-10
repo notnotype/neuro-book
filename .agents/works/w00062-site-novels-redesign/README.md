@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00062-site-novels-redesign
 issueId: null
 status: active
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # 小说站逐页重做
@@ -83,8 +83,9 @@ updated: 2026-12-08
 | Task | 状态 | 内容 |
 |---|---|---|
 | [t01](tasks/t01-site-shell-and-ia/README.md) | `done` | 站点外壳与信息架构：路由、布局、品牌、动效、与账号站统一 |
-| [t02](tasks/t02-reading-pages/README.md) | `active` | 阅读：书籍详情、书首页与章节阅读器 |
-| [t03](tasks/t03-discovery-pages/README.md) | `planned` | 首页、搜索与分类 |
+| [t02](tasks/t02-reading-pages/README.md) | `done` | 阅读：书籍详情、书首页与章节阅读器 |
+| [t03](tasks/t03-discovery-pages/README.md) | `done` | 首页、搜索与分类 |
 | [t04](tasks/t04-user-center/README.md) | `done` | 用户中心与作者公开主页（对齐账号站） |
 | [t05](tasks/t05-studio-and-editor/README.md) | `planned` | 作者工作台：章节管理与 NeuroBook 富文本编辑器 |
 | [t06](tasks/t06-api-revamp/README.md) | `planned` | 后端接口整改：搜索分页、分类、读者数据 |
+| [t07](tasks/t07-reading-fonts/README.md) | `active` | 内置中文阅读字体：思源宋体与霞鹜文楷 |
