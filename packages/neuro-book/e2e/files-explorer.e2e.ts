@@ -18,6 +18,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {approveWrites, chatInput, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
 import {PACKAGE_ROOT, startProbeServer, startProductServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle, ProductServer} from "./fixtures";
+import {collapseAllButton, collapseSection, expandRow, expandSection, explorerRow, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
 
 const MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
 <content>
@@ -125,35 +126,22 @@ test.afterAll(async () => {
 const tree = (page: Page) => page.getByRole("tree", {name: "文件"});
 /** 编辑组的头（标签条与标题动作）在工作台的外框里，与正文（`[data-editor-group]`）是两个根，按组 id 对上。 */
 const headOf = async (group: Locator): Promise<Locator> => group.page().locator(`[data-editor-group-head="${(await group.getAttribute("data-editor-group")) ?? ""}"]`);
-const item = (page: Page, address: string) => page.locator(`[data-explorer-row="${address}"]`);
+const item = explorerRow;
 
-const WIDE_SIDEBAR = 400;
-
-/** 资源管理器那一节的头：侧栏是“项目”容器的会话、资源管理器两个分节（docs/specs/ui/workbench-layout.md 输出 4、40），分节的 id 是布局起的。 */
-const explorerHead = (page: Page) => page.locator("[data-panel-head]:has([data-panel-tab=\"view:nbook.explorer\"])");
-
-/** 资源管理器所在分节的叶：内容项上写着它所在的叶。 */
-async function explorerLeaf(page: Page): Promise<Locator> {
-    const id = await page.locator("[data-content=\"view:nbook.explorer\"]").getAttribute("data-content-leaf");
-    if (id === null) throw new Error("资源管理器不在任何面板里");
-    return page.locator(`[data-leaf="${id}"]`);
-}
+/** 文件视图的树元素、标题动作与拖动播报。四个视图各有自己的树和同名的标题按钮，要限定到文件视图。 */
+const filesTree = (page: Page) => viewRoot(page, "files").locator("[data-tree]");
+const filesAction = (page: Page, name: "new-file" | "collapse-all" | "toggle-manifests") => viewHead(page, "files").locator(`[data-title-action="nbook.files.${name}"]`);
+/** 每棵树各挂一个播报节点到 body 上，只看有字的那个。 */
+const dropLive = (page: Page) => page.locator("[data-tree-drop-live]").filter({hasText: /\S/u});
 
 async function open(page: Page, bound = true): Promise<void> {
     // 没有项目的 `/` 是书架页；外壳（含资源管理器）在 `/workbench`。
     await page.goto(new URL(bound ? "/?project=book" : "/workbench", server.url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(tree(page)).toBeVisible();
-    // 标题动作放不下的收进“⋯”（ui/workbench-layout.md 输出 20）。这里测的是动作本身，把侧栏拉到五个都放得下。
-    const sidebar = await (await explorerLeaf(page)).boundingBox();
-    if (sidebar !== null && sidebar.width < WIDE_SIDEBAR) {
-        const edge = {x: sidebar.x + sidebar.width, y: sidebar.y + 100};
-        await page.mouse.move(edge.x, edge.y);
-        await page.mouse.down();
-        await page.mouse.move(edge.x + WIDE_SIDEBAR - sidebar.width, edge.y, {steps: 3});
-        await page.mouse.up();
-        await expect(explorerHead(page).locator("[data-title-action]")).toHaveCount(5);
-    }
+    await widenSidebar(page);
+    // 这些用例测文件视图：收起会话分节，让文件树占满侧栏的高度（大目录、拖到空白处都靠它的高度）。
+    await collapseSection(page, "sessions");
 }
 
 /**
@@ -162,7 +150,7 @@ async function open(page: Page, bound = true): Promise<void> {
  */
 async function sampleFolderMotion(page: Page, folder: string) {
     return page.evaluateHandle((folder) => {
-        const tree = document.querySelector<HTMLElement>("[data-tree]")!;
+        const tree = document.querySelector<HTMLElement>("[data-explorer-view=\"files\"] [data-tree]")!;
         const samples: Array<{overlap: number; pair: string[]; fading: boolean; children: number; scrollTop: number}> = [];
         let request: number;
         function sample(): void {
@@ -206,7 +194,7 @@ test("项目根是作品名、标题行五个动作；目录开合子项不盖�
     await open(page);
     // 作品没有书名：项目根显示目录原名。
     await expect(item(page, "project://").locator("[data-explorer-label]")).toHaveText("Book");
-    const actions = explorerHead(page).locator("[data-title-action]");
+    const actions = viewHead(page, "files").locator("[data-title-action]");
     await expect(actions).toHaveCount(5);
     for (const box of await actions.evaluateAll((buttons) => buttons.map((button) => [button.getBoundingClientRect().width, button.getBoundingClientRect().height]))) expect(box).toEqual([24, 24]);
     await expect(page.locator("[data-explorer-view] [role=toolbar]")).toHaveCount(0);
@@ -215,7 +203,7 @@ test("项目根是作品名、标题行五个动作；目录开合子项不盖�
     const record = () => page.evaluate(() => {
         const log: string[] = [];
         (window as unknown as {__expanding: string[]}).__expanding = log;
-        const treeElement = document.querySelector("[data-tree]")!;
+        const treeElement = document.querySelector("[data-explorer-view=\"files\"] [data-tree]")!;
         new MutationObserver((records) => {
             for (const changed of records) {
                 const target = changed.target as Element;
@@ -232,7 +220,7 @@ test("项目根是作品名、标题行五个动作；目录开合子项不盖�
     await expect.poll(log).toEqual(expect.arrayContaining(["on", "enter", "off"]));
     expect((await log()).at(-1)).toBe("off");
 
-    const active = () => page.evaluate(() => getComputedStyle(document.querySelector(".explorer-row[data-active=\"true\"]")!).boxShadow);
+    const active = () => page.evaluate(() => getComputedStyle(document.querySelector("[data-explorer-view=\"files\"] .explorer-row[data-active=\"true\"]")!).boxShadow);
     await item(page, "project://ops/keep.md").click();
     expect(await active()).toBe("none");
     await page.keyboard.press("ArrowDown");
@@ -345,9 +333,9 @@ test("显示清单文件与展开记录：重新加载后恢复；收起再展�
     await open(page);
     await item(page, "project://lore.content").click();
     await expect(item(page, "project://lore.content/alice")).toBeVisible();
-    await page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]").click();
+    await filesAction(page, "toggle-manifests").click();
     await expect(item(page, "project://lore.content/content.xml")).toBeVisible();
-    await expect(page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]")).toHaveAttribute("aria-pressed", "true");
+    await expect(filesAction(page, "toggle-manifests")).toHaveAttribute("aria-pressed", "true");
     await item(page, "user://").click();
     await expect(item(page, "user://notes.md")).toBeVisible();
 
@@ -355,11 +343,11 @@ test("显示清单文件与展开记录：重新加载后恢复；收起再展�
     await expect(tree(page)).toBeVisible();
     await expect(item(page, "project://lore.content/content.xml")).toBeVisible();
     await expect(item(page, "user://notes.md")).toBeVisible();
-    await expect(page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]")).toHaveAttribute("aria-pressed", "true");
+    await expect(filesAction(page, "toggle-manifests")).toHaveAttribute("aria-pressed", "true");
 
     // 恢复原状，后面的用例不受影响。
-    await page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]").click();
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "toggle-manifests").click();
+    await filesAction(page, "collapse-all").click();
     await expect(item(page, "project://lore.content/alice")).toHaveCount(0);
     await item(page, "user://").click();
     await expect(item(page, "user://notes.md")).toHaveCount(0);
@@ -430,7 +418,7 @@ test("大目录：只渲染视口附近的行；键盘走到末尾，焦点行�
         await expect(page.locator("[data-editor-tab][aria-selected=\"true\"]")).toHaveAttribute("title", below);
     }
 
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
     await expect(item(page, "project://big/file-0000.md")).toHaveCount(0);
 });
 
@@ -459,7 +447,7 @@ test("外部新建的文件出现在已展开的目录里", async ({page}) => {
 
 test("没有绑定项目：提示“尚未打开项目”，用户资产照常浏览", async ({page}) => {
     await open(page, false);
-    await expect(page.locator("[data-explorer-unbound]")).toContainText("尚未打开项目");
+    await expect(viewRoot(page, "files").locator("[data-explorer-unbound]")).toContainText("尚未打开项目");
     await expect(item(page, "project://")).toContainText("尚未打开项目");
     await item(page, "user://").click();
     await expect(item(page, "user://notes.md")).toBeVisible();
@@ -586,7 +574,7 @@ test("工具栏新建（验收 29）：输入行出现在选中的目录里、�
     await open(page);
     if (await item(page, "project://ops").getAttribute("aria-expanded") !== "true") await item(page, "project://ops").click();
     await pick(page, "project://ops/keep.md");
-    await page.locator("[data-title-action=\"nbook.files.new-file\"]").click();
+    await filesAction(page, "new-file").click();
     const input = page.locator("[data-explorer-edit] input");
     await expect(input).toBeFocused();
     await page.keyboard.type("keep.md");
@@ -625,7 +613,7 @@ const center = async (page: Page, address: string): Promise<{x: number; y: numbe
 /** 在一行上按下并越过拖动门槛，停在另一行的 `offset`（相对行高的比例）处，不松手。 */
 async function dragOver(page: Page, from: string, to: string, offset = 0.5): Promise<void> {
     // 刚展开的目录里行还在滑动：先等动画走完再量位置，否则按下时指针下面已经换成别的行。
-    await expect(page.locator("[data-tree]")).not.toHaveAttribute("data-motion");
+    await expect(filesTree(page)).not.toHaveAttribute("data-motion");
     const start = await center(page, from);
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
@@ -651,7 +639,7 @@ test("拖动：移入目录显示“移入”反馈并移动；内容文件夹�
     await dragOver(page, "project://moves/m1.md", "project://moves/into");
     const feedback = page.locator("[data-tree-drop=\"move\"] [data-tree-drop-band]");
     await expect(feedback).toBeVisible();
-    await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 into");
+    await expect(dropLive(page)).toHaveText("移入 into");
     await page.mouse.up();
     await expect(feedback).toHaveCount(0);
     await expect.poll(() => exists(join(projectDir, "moves", "into", "m1.md"))).toBe(true);
@@ -682,7 +670,7 @@ test("拖动（验收 25、26）：拖到别的文件夹里的文件上移入它
     // 拖到 plain 里的文件 a.md 上：移入 plain，整个 plain 的范围画浅底，拖影跟着指针。
     await dragOver(page, "project://drags/d1.md", "project://plain/a.md", 0.7);
     await expect(page.locator("[data-tree-drop=\"move\"] [data-tree-drop-band]")).toBeVisible();
-    await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 plain");
+    await expect(dropLive(page)).toHaveText("移入 plain");
     await expect(page.locator("[data-tree-drag-ghost]")).toContainText("d1.md");
     await expect(page.locator("[data-tree-drag-ghost]")).toContainText("移入 plain");
     await expect(item(page, "project://drags/d1.md")).toHaveAttribute("data-tree-drag-source", "");
@@ -697,7 +685,7 @@ test("拖动（验收 25、26）：拖到别的文件夹里的文件上移入它
     await expect(item(page, "project://drags/shut/s.md")).toBeVisible();
     const inner = await center(page, "project://drags/shut/s.md");
     await page.mouse.move(inner.x, inner.y + 4, {steps: 3});
-    await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 shut");
+    await expect(dropLive(page)).toHaveText("移入 shut");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "drags", "shut", "d2.md"))).toBe(true);
 
@@ -713,10 +701,10 @@ test("拖动（验收 25、26）：拖到别的文件夹里的文件上移入它
     await page.mouse.down();
     await page.mouse.move(start.x, start.y + 8, {steps: 2});
     // 最后一行之下一点：行数随场地变，按行容器的底边算，不按树的高度。
-    const rowsBox = await page.locator("[data-tree-rows]").boundingBox();
+    const rowsBox = await filesTree(page).locator("[data-tree-rows]").boundingBox();
     if (rowsBox === null || rowsBox.y + rowsBox.height + 30 > treeBox.y + treeBox.height) throw new Error("树里没有留出空白");
     await page.mouse.move(start.x, rowsBox.y + rowsBox.height + 20, {steps: 6});
-    await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 Book");
+    await expect(dropLive(page)).toHaveText("移入 Book");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "f.md"))).toBe(true);
 
@@ -738,7 +726,7 @@ test("拖动（验收 25、26）：拖到别的文件夹里的文件上移入它
     expect(await readFile(join(projectDir, "plain", "d1.md"), "utf8")).toBe("D1");
 
     // 靠树的下边缘：自己往下滚。
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
     await item(page, "project://big").click();
     await expect(item(page, "project://big/file-0003.md")).toBeVisible();
     await barrier(page, "big");
@@ -752,7 +740,7 @@ test("拖动（验收 25、26）：拖到别的文件夹里的文件上移入它
     await expect.poll(() => tree(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(before + 100);
     await page.keyboard.press("Escape");
     await page.mouse.up();
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
 });
 
 test("行的样子与设置（验收 21、23、29）：中文数字排序、内容文件夹去后缀、叶子节点没有展开控件、有类型图标；改设置后参考线与隐藏 .md 即时生效", async ({page}) => {
@@ -813,7 +801,7 @@ test("行的样子与设置（验收 21、23、29）：中文数字排序、内�
     await writeFile(join(stateDir, "settings.json"), "{}");
     await expect(tree(page)).toHaveAttribute("data-guides", "hover");
     await expect(item(page, "project://卷/第三章.md").locator("[data-explorer-label]")).toHaveText("第三章.md");
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
 });
 
 test("右键菜单（验收 24、26）：在侧边打开拆出右边的组；复制相对路径写进系统剪贴板；把文件拖到右边的组在那一组打开", async ({page, context}) => {
@@ -846,7 +834,7 @@ test("右键菜单（验收 24、26）：在侧边打开拆出右边的组；复
     await page.mouse.up();
     await expect(right).toHaveAttribute("data-editor-group-active", "");
     await expect((await headOf(right)).locator("[data-editor-tab][aria-selected=\"true\"] [data-editor-tab-label]")).toHaveText("a.md");
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
 });
 
 /** 内容文件夹一层的清单条目名（`level` 为空是根这一层）。 */
@@ -875,7 +863,7 @@ test("拖动（验收 27）：内容文件夹里跨层放到两行之间、子�
     await dragOver(page, "project://r4/place.content/p1/k1.md", "project://r4/place.content/p3.md", 0.1);
     await expect(page.locator("[data-tree-drop=\"place\"] [data-tree-drop-line]")).toBeVisible();
     await expect(page.locator("[data-tree-drop=\"place\"] [data-tree-drop-band]")).toBeVisible();
-    await expect(page.locator("[data-tree-drop-live]")).toHaveText("放到 p2.md 之后（移入 place）");
+    await expect(dropLive(page)).toHaveText("放到 p2.md 之后（移入 place）");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "r4", "place.content", "k1.md"))).toBe(true);
     await expect.poll(() => placeOrder()).toEqual(["p1", "p2.md", "k1.md", "p3.md"]);
@@ -883,7 +871,7 @@ test("拖动（验收 27）：内容文件夹里跨层放到两行之间、子�
 
     // 子树末尾（k2.md 的下沿）指针在名字上：放进 p1、排在最后。
     await dragOver(page, "project://r4/place.content/p3.md", "project://r4/place.content/p1/k2.md", 0.9);
-    await expect(page.locator("[data-tree-drop-live]")).toHaveText("放到 k2.md 之后（移入 p1）");
+    await expect(dropLive(page)).toHaveText("放到 k2.md 之后（移入 p1）");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "r4", "place.content", "p1", "p3.md"))).toBe(true);
     await expect.poll(() => placeOrder(["p1"])).toEqual(["k2.md", "p3.md"]);
@@ -897,7 +885,7 @@ test("拖动（验收 27）：内容文件夹里跨层放到两行之间、子�
     const last = await item(page, "project://r4/place.content/p1/p3.md").boundingBox();
     if (p1 === null || last === null) throw new Error("行不在页面上");
     await page.mouse.move(p1.x + 12, last.y + last.height * 0.9, {steps: 4});
-    await expect(page.locator("[data-tree-drop-live]")).toHaveText("放到 p1 之后（移入 place）");
+    await expect(dropLive(page)).toHaveText("放到 p1 之后（移入 place）");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "r4", "place.content", "w.md"))).toBe(true);
     await expect.poll(() => placeOrder()).toEqual(["p1", "w.md", "p2.md", "k1.md"]);
@@ -985,7 +973,7 @@ test("拖到编辑组经外壳的落点登记查到，不读 data-editor-group�
     await expect(page.locator("[data-drop-kind=\"center\"]")).toBeVisible();
     await page.mouse.up();
     await expect(head.locator("[data-editor-tab][aria-selected=\"true\"] [data-editor-tab-label]")).toHaveText("a.md");
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
 });
 
 /** 按下资源树的一行、拖到 `to`：拖动在这一步之后进行中。 */
@@ -1000,7 +988,7 @@ async function dragRow(page: Page, address: string, to: {x: number; y: number}):
 test("文件拖出树走工作台的落点（docs/specs/ui/workbench-layout.md 输出 39）：标签条插入、四边拆分；没有落点浮动打开；拖影写落点的字；树所在的面板里取消", async ({page}) => {
     await open(page);
     // 前面的用例可能留着展开的目录，点一下会收起。
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
     // 这个文件的用例共用项目，别的用例会把文件搬走：用自己的。
     for (const name of ["drop-one.md", "drop-two.md"]) await writeFile(join(projectDir, "plain", name), name);
     await item(page, "project://plain").click();
@@ -1061,7 +1049,7 @@ test("文件拖出树走工作台的落点（docs/specs/ui/workbench-layout.md �
     await expect(openedLabel(page.locator(`[data-editor-group-head="${await windows.getAttribute("data-leaf")}"]`))).toHaveText("drop-two.md");
 
     // 树所在的面板里（面板头）：取消，不开窗。
-    const sidebarHead = (await explorerHead(page).boundingBox())!;
+    const sidebarHead = (await viewHead(page, "files").boundingBox())!;
     await dragRow(page, "project://plain/a.md", {x: sidebarHead.x + 20, y: sidebarHead.y + sidebarHead.height / 2});
     await expect(page.locator("[data-drop-kind]:not([data-drop-kind=\"\"])")).toHaveCount(0);
     await page.mouse.up();
@@ -1083,7 +1071,7 @@ test("文件拖出树走工作台的落点（docs/specs/ui/workbench-layout.md �
     // 收拾：窗与新组不留给后面的用例。
     for (let guard = 0; guard < 8 && await page.locator("[data-editor-tab-close]").count() > 0; guard += 1) await page.locator("[data-editor-tab-close]").first().click();
     await expect(windows).toHaveCount(0);
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
 });
 
 test("拖动中按键归拖动；失去捕获、窗口失焦、焦点移到树外都取消且不写，松手不算点击（docs/specs/ui/layout-drag.md 验收 1、4）", async ({page}) => {
@@ -1129,14 +1117,14 @@ test("拖动中按键归拖动；失去捕获、窗口失焦、焦点移到树�
     await expect(row).not.toHaveAttribute("aria-selected", "true");
 
     await grab();
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").evaluate((button: HTMLElement) => button.focus());
+    await filesAction(page, "collapse-all").evaluate((button: HTMLElement) => button.focus());
     await expect(ghost).toHaveCount(0);
     await page.mouse.move(from.x, from.y);
     await page.mouse.up();
     await settled();
     await expect(row).not.toHaveAttribute("aria-selected", "true");
     expect(await exists(join(projectDir, "plain", "a.md"))).toBe(true);
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
 });
 
 test("边缘滚动中松手：文件落到松手时指针下的位置（docs/specs/ui/layout-drag.md 验收 6）", async ({page}) => {
@@ -1163,7 +1151,7 @@ test("边缘滚动中松手：文件落到松手时指针下的位置（docs/spe
     await expect.poll(() => page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-explorer-row]")?.dataset.explorerRow ?? "", edge)).toMatch(/^project:\/\/big\/file-/u);
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "big", "edge-drop.md"))).toBe(true);
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
 });
 
 test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
@@ -1175,7 +1163,7 @@ test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
         await item(page, "project://plain").click();
         await expect(item(page, "project://plain/touch-drop.md")).toBeVisible();
         await barrier(page, "plain");
-        await expect(page.locator("[data-tree]")).not.toHaveAttribute("data-motion");
+        await expect(filesTree(page)).not.toHaveAttribute("data-motion");
         // 前面的用例往 plain 里写过屏障文件，这一行可能排到了资源树的视口下面：行还渲染着，触点却落在树外。先把它滚进来。
         const source = item(page, "project://plain/touch-drop.md");
         await source.scrollIntoViewIfNeeded();
@@ -1190,10 +1178,10 @@ test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
         for (const ratio of [0.25, 0.5, 0.75, 1]) {
             await cdp.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio}]});
         }
-        await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 drags");
+        await expect(dropLive(page)).toHaveText("移入 drags");
         await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
         await expect.poll(() => exists(join(projectDir, "drags", "touch-drop.md"))).toBe(true);
-        await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+        await filesAction(page, "collapse-all").click();
     });
 });
 
@@ -1212,11 +1200,11 @@ test("拖动中按 Escape、切换显示清单文件、滚动后原地放下：�
     await dragOver(page, "project://moves/m2.md", "project://moves/keep");
     await expect(page.locator("[data-tree-drop=\"move\"] [data-tree-drop-band]")).toBeVisible();
     // 指针还按着：用 DOM 事件按下工具栏的切换按钮，不动指针。
-    await page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]").dispatchEvent("click");
-    await expect(page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]")).toHaveAttribute("aria-pressed", "true");
+    await filesAction(page, "toggle-manifests").dispatchEvent("click");
+    await expect(filesAction(page, "toggle-manifests")).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("[data-tree-drop]")).toHaveCount(0);
     await page.mouse.up();
-    await page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]").click();
+    await filesAction(page, "toggle-manifests").click();
 
     // 树要能滚动：展开大目录（moves 在它之后），滚到底让 moves 出现，从它开始拖，滚轮让指针下换了一行。
     await item(page, "project://big").click();
@@ -1235,7 +1223,7 @@ test("拖动中按 Escape、切换显示清单文件、滚动后原地放下：�
     expect(sent).toEqual([]);
     expect(await readFile(join(projectDir, "moves", "m2.md"), "utf8")).toBe("M2");
     expect(await exists(join(projectDir, "moves", "keep", "m2.md"))).toBe(false);
-    await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
+    await filesAction(page, "collapse-all").click();
 });
 
 test.describe("右键菜单的贡献项（docs/specs/workbench/files-explorer.md 的“右键菜单”，验收 20）", () => {
@@ -1296,8 +1284,11 @@ test.describe("右键菜单的贡献项（docs/specs/workbench/files-explorer.md
 });
 
 test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）", () => {
-    // 后两条用例要用前面建出来的会话（`sessionId`），按顺序跑，前面失败时后面不再跑。
+    // 各视图的根与名字在 files-explorer-views.e2e.ts。
+    // 后面的用例要用前面建出来的会话（`sessionId`），按顺序跑，前面失败时后面不再跑。
     test.describe.configure({mode: "serial"});
+    // 四个分节分高度，虚拟列表只画视口附近的行：给高一些的窗口。
+    test.use({viewport: {width: 1280, height: 1100}});
     // 这一组自带状态根、本机模型端点与服务：上面的用例会把用户层 settings.json 写成 `{}`，会抹掉模型设置。
     let agentTmp = "";
     let agentState = "";
@@ -1313,11 +1304,9 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await mkdir(join(book, ".nbook"), {recursive: true});
         await writeFile(join(book, ".nbook/project.json"), JSON.stringify({schema: 1, id}));
         await writeFile(join(book, "a.md"), "甲\n");
-        // 垫高：展开 pad/ 之后会话根被挤到视野外，才看得出切换对话时滚动。
-        for (let index = 0; index < 40; index += 1) {
-            await mkdir(join(book, "pad"), {recursive: true});
-            await writeFile(join(book, "pad", `p${String(index).padStart(2, "0")}.md`), "垫\n");
-        }
+        // 文件视图里的一个目录：看别的视图的动作不碰它。
+        await mkdir(join(book, "pad"), {recursive: true});
+        await writeFile(join(book, "pad", "p.md"), "垫\n");
         await mkdir(join(agentState, "user/skills/style-guide"), {recursive: true});
         await writeFile(join(agentState, "user/skills/style-guide/SKILL.md"), "---\nname: style-guide\ndescription: 文风说明\n---\n\n改写时用第一人称。\n");
         await writeFile(join(agentState, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: book}]}));
@@ -1338,11 +1327,10 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
     });
 
     const label = (page: Page, address: string) => item(page, address).locator("[data-explorer-label]");
-    /** 点开一行：已经展开的不再点（跟随当前对话会替用户展开）。 */
-    const expand = async (page: Page, address: string): Promise<void> => {
-        await expect(item(page, address)).toBeVisible();
-        if (await item(page, address).getAttribute("aria-expanded") !== "true") await item(page, address).click();
-        await expect(item(page, address)).toHaveAttribute("aria-expanded", "true");
+    const expand = expandRow;
+    const openBook = async (page: Page): Promise<void> => {
+        await page.goto(new URL("/?project=book", agentServer.url).href);
+        await expect(tree(page)).toBeVisible();
     };
     /** 新建一个会话并让 Agent 往 `session://` 写一个文件，返回新会话的 id（写会话自己的目录不问，直接等回复）。 */
     const startSessionWith = async (page: Page, name: string, content: string): Promise<string> => {
@@ -1355,50 +1343,14 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         return (await sessionIdsIn(agentState)).find((id) => !before.includes(id)) as string;
     };
 
-    test("根与分组：九个根按作品、Agent、参考资料排列，名字是中文（项目根是作品目录名）；会话根与 Skill 根带分隔标记；Skill、表情、文档只读带锁", async ({page}) => {
-        await page.goto(new URL("/?project=book", agentServer.url).href);
-        await expect(tree(page)).toBeVisible();
-        const roots = [
-            ["project://", "Book", "work"],
-            ["user://", "用户资产", "work"],
-            ["sessions://", "会话", "agent"],
-            ["profiles://", "Profile 笔记", "agent"],
-            ["temps://", "临时文件", "agent"],
-            ["bots://", "Bot", "agent"],
-            ["skills://", "Skill", "reference"],
-            ["stickers://", "表情", "reference"],
-            ["docs://", "文档", "reference"],
-        ] as const;
-        for (const [address, name, group] of roots) {
-            await expect(item(page, address)).toBeVisible();
-            await expect(label(page, address)).toHaveText(name);
-            await expect(item(page, address)).toHaveAttribute("data-explorer-group", group);
-        }
-        // 先后：按上表的顺序从上到下。
-        const order = await page.locator("[data-explorer-row][data-explorer-group]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-explorer-row")));
-        expect(order).toEqual(roots.map(([address]) => address));
-        // 每组第一个根（第一组除外）带分隔线标记。
-        const starts = await page.locator("[data-explorer-row][data-explorer-group-start]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-explorer-row")));
-        expect(starts).toEqual(["sessions://", "skills://"]);
-        // 只读的根带标记与行尾的锁；可写的根没有。
-        for (const address of ["skills://", "stickers://", "docs://"]) {
-            await expect(item(page, address)).toHaveAttribute("data-explorer-readonly");
-            await expect(item(page, address).locator("[data-explorer-mark=\"只读\"]")).toBeVisible();
-        }
-        for (const address of ["project://", "user://", "sessions://", "profiles://", "temps://", "bots://"]) {
-            await expect(item(page, address)).not.toHaveAttribute("data-explorer-readonly");
-            await expect(item(page, address).locator("[data-explorer-mark=\"只读\"]")).toHaveCount(0);
-        }
-    });
-
     test("临时文件为空：展开临时文件根，没有临时目录时是一行淡字", async ({page}) => {
-        await page.goto(new URL("/?project=book", agentServer.url).href);
-        await expect(tree(page)).toBeVisible();
+        await openBook(page);
         // 对照：别的虚拟根没有条目时才有这一行，有条目的根没有。
-        await expect(page.locator("[data-explorer-empty]")).toHaveCount(0);
+        await expect(item(page, "temps://")).toBeVisible();
+        await expect(viewRoot(page, "sessions").locator("[data-explorer-empty]")).toHaveCount(0);
         await expand(page, "temps://");
         await expect(page.locator("[data-explorer-empty=\"temps\"]")).toHaveCount(1);
-        await expect(page.locator("[data-explorer-empty=\"temps\"]")).toBeVisible();
+        await expect(viewRoot(page, "sessions").locator("[data-explorer-empty=\"temps\"]")).toBeVisible();
     });
 
     /** 右键这一行，读出右键菜单里的项名（菜单栏的“文件”等也是 menuitem，所以限定在 role=menu 里）；读完按 Esc 收起并等它收净。 */
@@ -1450,14 +1402,50 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await expect(item(page, `${mount}/home/y.md`)).toBeVisible();
     });
 
-    test("结构保护：会话行、home/、Skill 根下的文件右键没有重命名、删除（Skill 下也没有剪切、新建文件）；会话根本身不弹菜单", async ({page}) => {
+    test("会话视图的命令按视图：右键“新建文件”落进那个会话的 home/，全选与“全部收起”不碰另一个视图", async ({page}) => {
+        await openConversationAt(page, agentServer.url);
+        await widenSidebar(page);
+        const mount = `sessions://${sessionId}`;
+        await expand(page, "sessions://");
+        await expand(page, mount);
+        await expand(page, `${mount}/home`);
+        await expand(page, "project://pad");
+
+        // 在文件视图全选：会话视图里一行都不选。
+        await item(page, "project://a.md").click();
+        await expect(viewTree(page, "files")).toBeFocused();
+        await page.keyboard.press("Control+a");
+        await expect.poll(() => selectedIn(page, "files").count()).toBeGreaterThan(1);
+        await expect(selectedIn(page, "sessions")).toHaveCount(0);
+
+        // 文件视图里还选着东西时在会话视图右键新建：建在会话的 home/，不建在项目里。
+        await item(page, `${mount}/home/x.md`).click({button: "right"});
+        await page.getByRole("menuitem", {name: /^新建文件(?!夹)/u}).click();
+        await expect(viewRoot(page, "sessions").locator("[data-explorer-edit] input")).toBeFocused();
+        await expect(page.locator("[data-explorer-edit]")).toHaveCount(1);
+        await page.keyboard.type("from-view.md");
+        await page.keyboard.press("Enter");
+        await expect.poll(() => exists(join(agentState, "agent/sessions", sessionId, "home", "from-view.md"))).toBe(true);
+        await expect(item(page, `${mount}/home/from-view.md`)).toBeVisible();
+
+        await collapseAllButton(page, "sessions").click();
+        await expect(item(page, mount)).toHaveAttribute("aria-expanded", "false");
+        await expect(item(page, "project://pad")).toHaveAttribute("aria-expanded", "true");
+        await expand(page, mount);
+        await collapseAllButton(page, "files").click();
+        await expect(item(page, "project://pad")).toHaveAttribute("aria-expanded", "false");
+        await expect(item(page, mount)).toHaveAttribute("aria-expanded", "true");
+    });
+
+    test("结构保护：会话行、home/、参考资料里的文件右键没有重命名、删除（参考资料里也没有剪切、新建文件）；会话根本身不弹菜单", async ({page}) => {
         await openConversationAt(page, agentServer.url);
         const mount = `sessions://${sessionId}`;
         await expand(page, "sessions://");
         await expand(page, mount);
-        await expand(page, "skills://");
-        await expand(page, "skills://user.style-guide");
-        await expect(item(page, "skills://user.style-guide/SKILL.md")).toBeVisible();
+        await expandSection(page, "reference");
+        await expand(page, "stickers://");
+        await expand(page, "stickers://builtin.lyra");
+        await expect(item(page, "stickers://builtin.lyra/bixin.webp")).toBeVisible();
 
         // 对照：普通文件的菜单有这些项，下面的“没有”才不是空过。
         const normal = await menuItems(page, "project://a.md");
@@ -1470,8 +1458,8 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         const homeMenu = await menuItems(page, `${mount}/home`);
         for (const name of ["重命名", "删除"]) expect(has(homeMenu, name)).toBe(false);
         // 只读方案下的文件：改名、删除、剪切、新建都没有。
-        const skillMenu = await menuItems(page, "skills://user.style-guide/SKILL.md");
-        for (const name of ["重命名", "删除", "剪切", "新建文件"]) expect(has(skillMenu, name)).toBe(false);
+        const readonlyMenu = await menuItems(page, "stickers://builtin.lyra/bixin.webp");
+        for (const name of ["重命名", "删除", "剪切", "新建文件"]) expect(has(readonlyMenu, name)).toBe(false);
         // 会话根本身：不弹菜单。
         await item(page, "sessions://").click({button: "right"});
         await expect(page.getByRole("menu")).toHaveCount(0);
@@ -1501,16 +1489,17 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         const second = await startSessionWith(page, "z.md", "# z\n");
         const mountA = `sessions://${first}`;
         const mountB = `sessions://${second}`;
+        const sessionsTree = viewTree(page, "sessions");
         const inView = async (address: string): Promise<boolean> => {
             // 虚拟列表：视野外的行不在 DOM 里。
             if (await item(page, address).count() === 0) return false;
             const row = await item(page, address).boundingBox();
-            const area = await tree(page).boundingBox();
+            const area = await sessionsTree.boundingBox();
             return row !== null && area !== null && row.y >= area.y && row.y + row.height <= area.y + area.height;
         };
-        const scrollTree = (to: "top" | "bottom") => tree(page).evaluate((element, target) => {
+        const scrollTree = (to: "top" | "middle") => sessionsTree.evaluate((element, target) => {
             for (let node: Element | null = element; node !== null; node = node.parentElement) {
-                if (node.scrollHeight > node.clientHeight) node.scrollTop = target === "top" ? 0 : node.scrollHeight;
+                if (node.scrollHeight > node.clientHeight) node.scrollTop = target === "top" ? 0 : (node.scrollHeight - node.clientHeight) / 2;
             }
         }, to);
         await expand(page, "sessions://");
@@ -1522,10 +1511,14 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await expand(page, mountA);
         await item(page, mountA).click();
         await expect(item(page, mountA)).toHaveAttribute("aria-expanded", "false");
-        // 展开垫高的目录并滚回顶：会话根在视野外，切换之后才看得出“滚进视野”。
-        await item(page, "project://pad").click();
-        await expect(item(page, "project://pad")).toHaveAttribute("aria-expanded", "true");
-        await scrollTree("top");
+        // 用 B 的 home/ 垫高列表并滚到中段：A 切成当前后排在最上面，不滚过去就看不见，才看得出“滚进视野”。
+        for (let index = 0; index < 60; index += 1) await writeFile(join(agentState, "agent/sessions", second, "home", `p${String(index).padStart(2, "0")}.md`), "垫\n");
+        await collapseAllButton(page, "sessions").click();
+        await expand(page, mountB);
+        await expand(page, `${mountB}/home`);
+        await viewHead(page, "sessions").getByRole("button", {name: "刷新"}).click();
+        await expect(item(page, `${mountB}/home/p00.md`)).toBeVisible();
+        await scrollTree("middle");
         await expect.poll(() => inView(mountA)).toBe(false);
         await switchTo(page, "先打个招呼");
         await expect.poll(() => sessionOrder(page)).toEqual([mountA, mountB]);
@@ -1534,10 +1527,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await expect(item(page, mountA)).toHaveAttribute("aria-expanded", "true");
         await expect(item(page, `${mountA}/home`)).toHaveAttribute("aria-expanded", "true");
         await expect.poll(() => inView(mountA)).toBe(true);
-        // 收起垫高的目录，后面按地址找行。
         await scrollTree("top");
-        await item(page, "project://pad").click();
-        await expect(item(page, "project://pad")).toHaveAttribute("aria-expanded", "false");
 
         // 关掉跟随：两个会话都收起，切到 B，只有排序与圆点变。
         const settingsFile = join(agentState, "settings.json");
@@ -1565,14 +1555,14 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         const botDir = join(agentState, "bots", "lyra");
         const avatar = (await readdir(botDir)).find((name) => name.startsWith("avatar."));
         expect(avatar).toBeDefined();
-        await page.goto(new URL("/?project=book", agentServer.url).href);
-        await expect(tree(page)).toBeVisible();
+        await openBook(page);
+        await expandSection(page, "agent");
+        // 收起会话分节，Bot 的行才有地方全画出来。
+        await collapseSection(page, "sessions");
 
         await expect(label(page, "bots://")).toHaveText("Bot");
         await expect(item(page, "bots://")).not.toHaveAttribute("data-explorer-readonly");
         await expect(item(page, "bots://").locator("[data-explorer-mark=\"只读\"]")).toHaveCount(0);
-        // 组首仍在会话根上，Bot 根不是组首。
-        await expect(item(page, "bots://")).not.toHaveAttribute("data-explorer-group-start");
         await expand(page, "bots://");
         await expect(label(page, "bots://lyra")).toHaveText("星璃");
         await expand(page, "bots://lyra");
@@ -1611,12 +1601,16 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await expect(item(page, "bots://lyra/persona.md")).toHaveAttribute("aria-selected", "true");
 
         // 头像文件只经“Bot”页改：删除有失败提示，文件还在。
-        await pick(page, `bots://lyra/${avatar as string}`);
+        await item(page, `bots://lyra/${avatar as string}`).click();
+        await expect(item(page, `bots://lyra/${avatar as string}`)).toHaveAttribute("aria-selected", "true");
+        await expect(viewTree(page, "agent")).toBeFocused();
         await page.keyboard.press("Delete");
         const dialog = page.getByRole("alertdialog");
         await expect(dialog).toContainText(`bots://lyra/${avatar as string}`);
         await dialog.getByRole("button", {name: "删除"}).click();
-        await expect(page.locator("[data-explorer-notice], [data-explorer-report]")).toBeVisible();
+        // 提示只画在发起操作的视图里。
+        await expect(viewRoot(page, "agent").locator("[data-explorer-notice], [data-explorer-report]")).toBeVisible();
+        await expect(viewRoot(page, "files").locator("[data-explorer-feedback]")).toHaveCount(0);
         expect(await lstat(join(botDir, avatar as string)).then(() => true, () => false)).toBe(true);
         await expect(item(page, `bots://lyra/${avatar as string}`)).toBeVisible();
     });
@@ -1624,8 +1618,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
     test("用户资产根里没有 bot 的东西（memory 已知限制里搬迁的一条、验收 7）：展开 user:// 有自己的文件，没有 bots 目录，也没有 .removed- 开头的墓碑；bot 的文件只在“Bot”根下", async ({page}) => {
         // 先放一个用户文件：根里有别的条目，下面“没有 bots”才不是对着空根断言。
         await writeFile(join(agentState, "user", "notes.md"), "用户自己的笔记\n");
-        await page.goto(new URL("/?project=book", agentServer.url).href);
-        await expect(tree(page)).toBeVisible();
+        await openBook(page);
         await expand(page, "user://");
         await expect(item(page, "user://notes.md")).toBeVisible();
         const names = await page.locator("[data-explorer-row^=\"user://\"] [data-explorer-label]").evaluateAll((labels) => labels.map((node) => node.textContent ?? ""));
@@ -1633,6 +1626,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         expect(names.filter((name) => name === "bots" || name.startsWith(".removed-"))).toEqual([]);
         await expect(item(page, "user://bots")).toHaveCount(0);
         // 同一批文件在 Bot 根下只出现一次。
+        await expandSection(page, "agent");
         await expand(page, "bots://");
         await expect(item(page, "bots://lyra")).toBeVisible();
     });
@@ -1718,8 +1712,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
 
     test("右键“引用到对话”（conversation.md 输出 28）：文件行的菜单里有，点了引用插进输入框、焦点在输入框里；根行没有；消息视图没有画出来时先展开它再插", async ({page}) => {
         // 刚打开页面，对话还没带到前面：消息视图没有画着的输入框。
-        await page.goto(new URL("/?project=book", agentServer.url).href);
-        await expect(tree(page)).toBeVisible();
+        await openBook(page);
         await expect(item(page, "project://a.md")).toBeVisible();
         await expect(composer(page)).toHaveCount(0);
         // 根行没有这一项（对照：同一个菜单里有别的项，不是空菜单）。
