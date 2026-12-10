@@ -9,7 +9,7 @@ import {afterEach, beforeEach, describe, expect, it} from "bun:test";
 import type {MessageSchema, ReportSchema} from "@notnotype/nb-site-feedback-contract";
 import {createRateLimiter} from "@notnotype/nb-site-rate-limit";
 
-import {createInboxStore, escapeLike, serverDayNumber, type InboxStore, type ReportInput} from "./inbox";
+import {createInboxStore, escapeLike, REPORT_SUMMARY_MAX_TOOLS, serverDayNumber, type InboxStore, type ReportInput} from "./inbox";
 import {createTestDbRoot, type TestDbRoot} from "./testing/db";
 import {DAY, NOW} from "./testing/samples";
 
@@ -290,6 +290,19 @@ describe("筛选与翻页（site.feedback 接口表）", () => {
         expect(inbox.reportsPage({fromDay: day(older) + 1}, day(NOW), 1, 20).total).toBe(2);
         expect(inbox.reportSummary({})).toEqual([{tool: "canon_read", count: 2}, {tool: "plot_write", count: 1}]);
         expect(inbox.reportSummary({appVersion: "0.18.0"})).toEqual([{tool: "plot_write", count: 1}]);
+    });
+
+    it("汇总的工具个数有上限：份数多的留下，同份数按工具名，截掉的不计入", () => {
+        // 每个工具各一份，另有两个工具分别是 3 份、2 份：它们排在最前，其余按名字排。
+        const names = Array.from({length: REPORT_SUMMARY_MAX_TOOLS + 5}, (_, index) => `t${String(index).padStart(4, "0")}`);
+        inbox.recordIssues(names.map((tool) => report({tool})), NOW, unlimited);
+        inbox.recordIssues([report({tool: "many"}), report({tool: "many"}), report({tool: "many"}), report({tool: "some"}), report({tool: "some"})], NOW, unlimited);
+        const summary = inbox.reportSummary({});
+        expect(summary).toHaveLength(REPORT_SUMMARY_MAX_TOOLS);
+        expect(summary.slice(0, 2)).toEqual([{tool: "many", count: 3}, {tool: "some", count: 2}]);
+        expect(summary.at(-1)).toEqual({tool: names[REPORT_SUMMARY_MAX_TOOLS - 3], count: 1});
+        // 筛选之后个数没到上限就全给。
+        expect(inbox.reportSummary({tool: "many"})).toEqual([{tool: "many", count: 3}]);
     });
 
     it("翻页的基准：anchor 之后记入的不进这一次的翻页，total 也不变", () => {

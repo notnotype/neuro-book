@@ -157,6 +157,12 @@ export function serverDayNumber(text: string): number | null {
 /** 批量删除每块的行数：一块的删除是一次同步事务，别的请求只在块间被服务，所以块不能大到停上几百毫秒。 */
 export const DEFAULT_DELETE_CHUNK_ROWS = 5000;
 
+/**
+ * `reportSummary` 给出的工具个数上限。工具名由未登录的上报方在长度范围内任选，不设上限的话汇总可以涨到整张表那么多项，
+ * 响应与管理页的渲染都没有界。超出的按份数从多到少截掉（不并入“其它”：合同的汇总只有 `tool` 与 `count`，造一个假的工具名会与真名撞）。
+ */
+export const REPORT_SUMMARY_MAX_TOOLS = 200;
+
 export interface InboxOptions {
     /** 批量删除每块的行数，缺省 `DEFAULT_DELETE_CHUNK_ROWS`；测试用小块覆盖跨块的边界。 */
     readonly deleteChunkRows?: number;
@@ -277,7 +283,7 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
         reportSummary: (filter: ReportFilter): {readonly tool: string; readonly count: number}[] => {
             const {clauses, params} = reportClauses(filter);
             return db
-                .query<{tool: string; count: number}, [Record<string, string | number>]>(`SELECT tool, count(*) AS count FROM feedback_issue${where(clauses)} GROUP BY tool ORDER BY count DESC, tool`)
+                .query<{tool: string; count: number}, [Record<string, string | number>]>(`SELECT tool, count(*) AS count FROM feedback_issue${where(clauses)} GROUP BY tool ORDER BY count DESC, tool LIMIT ${REPORT_SUMMARY_MAX_TOOLS}`)
                 .all(params);
         },
 
