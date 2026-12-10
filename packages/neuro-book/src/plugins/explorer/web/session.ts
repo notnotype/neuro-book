@@ -2,11 +2,13 @@
  * 一个窗口里的资源管理器（docs/specs/workbench/files-explorer.md 的“新应用的插件、命令与界面”）：入口激活时建立，活到
  * 入口停止。入口激活时就打开偏好记录（`prepare`），让首读与工作台的挂载同时进行；控制器仍在视图第一次挂上、且偏好首读
  * 结束（读到或失败）之后才建，缺省值因此不会覆盖记录；之后视图停放、移动、渲染重试只解绑再绑定同一个控制器。命令经它
- * 找到控制器与当前挂着的视图。
+ * 找到控制器与当前挂着的视图。四个视图共用这一个对象，各自挂上、各自卸下。
  */
 
 import {computed, shallowRef, watch} from "@vue/reactivity";
 import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
+
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import type {DocumentCoordinator} from "nbook/plugins/editor/shared/contracts";
@@ -17,8 +19,12 @@ import type {FieldProblem} from "nbook/shared/store/problem";
 
 import {createExplorerController} from "./controller";
 import type {ExplorerController} from "./controller";
-import {EXPANDED_LIMIT, limitBranches} from "./preferences";
+import {EXPANDED_LIMIT, EXPANDED_SESSIONS_LIMIT, limitBranches, limitSessions} from "./preferences";
 import type {ExplorerStore} from "./preferences";
+import type {ExplorerConversationSource} from "../shared/contracts";
+import {createSessionList} from "./sessions/session-list";
+import type {SessionList, SessionScope} from "./sessions/session-list";
+import {EXPLORER_VIEW_IDS} from "./tree/views";
 import {addressOf, pathOf, schemeOf} from "./tree/address";
 import type {CurrentConversation} from "./tree/rows";
 
@@ -40,6 +46,8 @@ export interface ExplorerSessionOptions {
     /** 当前对话的会话与 Profile、设置“跟随当前对话”：交给控制器（见 `ExplorerControllerOptions`）。 */
     readonly current?: () => CurrentConversation;
     readonly follow?: () => boolean;
+    /** 会话视图的来源与取数用的时钟；不给时按会话起名的方案照普通挂载方案画（Lab、官网的演示）。 */
+    readonly conversations?: {readonly source: () => ExplorerConversationSource | null; readonly clock: RuntimeClock};
     /** 第一次挂上视图时调用：打开偏好记录。 */
     readonly createStore: () => ExplorerStore;
     readonly report: (error: unknown) => void;
@@ -48,13 +56,18 @@ export interface ExplorerSessionOptions {
 export interface ExplorerSession {
     readonly controller: Readonly<ShallowRef<ExplorerController | null>>;
     readonly store: Readonly<ShallowRef<ExplorerStore | null>>;
-    readonly view: Readonly<ShallowRef<AttachedView | null>>;
+    /** 这个视图 id 此刻挂着的实例；没挂着为 null。 */
+    view(viewId: string): AttachedView | null;
     /** 偏好记录此刻的问题（读不到、损坏、没保存上），给视图显示一条提示；没有为 null。 */
     readonly problem: ComputedRef<FieldProblem | null>;
     /** 打开偏好记录、开始首读；不建控制器。入口激活时调用，重复调用无事。 */
     prepare(): void;
     attach(view: AttachedView): () => void;
     setShowManifests(show: boolean): void;
+    /** 会话视图列“开着的”还是“全部”、末尾要不要会话日志。 */
+    setSessionsView(change: {readonly scope?: SessionScope; readonly showLog?: boolean}): void;
+    /** 开一个新对话；没有来源时无事。 */
+    newConversation(): void;
     /** 偏好提示上的“重试 / 重新读取”与“放弃”：之后树与显示按记录此刻的值。 */
     retryPreferences(): Promise<void>;
     discardPreferences(): void;
@@ -64,13 +77,14 @@ export interface ExplorerSession {
 export function createExplorerSession(options: ExplorerSessionOptions): ExplorerSession {
     const controller = shallowRef<ExplorerController | null>(null);
     const store = shallowRef<ExplorerStore | null>(null);
-    const view = shallowRef<AttachedView | null>(null);
+    const views = shallowRef<ReadonlyMap<string, AttachedView>>(new Map());
     let stopWaiting: (() => void) | null = null;
     let disposed = false;
     /** 视图挂上过：控制器在这之后才建（Spec：入口在视图第一次挂上时建控制器）。 */
     const attachedOnce = shallowRef(false);
 
-    const fieldsOf = (current: ExplorerStore) => [current.state.preferences, ...(current.state.expanded === null ? [] : [current.state.expanded]), current.state.userExpanded, current.state.mountedExpanded];
+    let list: SessionList | null = null;
+    const fieldsOf = (current: ExplorerStore) => [current.state.preferences, current.state.sessionsView, ...(current.state.expanded === null ? [] : [current.state.expanded]), current.state.userExpanded, current.state.mountedExpanded];
 
     /**
      * 记录 schema 已挡住结构上非法的路径；剩下字符数没超、按 UTF-8 字节超出上限的，在这里丢掉并报告，不让它在建控制器时
@@ -110,7 +124,11 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
     const start = (current: ExplorerStore): void => {
         const {state, actions} = current;
         const initial = expandedOf(current);
+        const conversations = options.conversations;
+        const scope = (): SessionScope => current.state.sessionsView.display.scope;
+        if (conversations !== undefined) list = createSessionList({source: conversations.source, scope, visible: () => views.value.get(EXPLORER_VIEW_IDS.sessions)?.visible.value === true, clock: conversations.clock});
         controller.value = createExplorerController({
+            ...(conversations === undefined || list === null ? {} : {sessions: {list, scope, showLog: () => current.state.sessionsView.display.showLog, focus: (sessionId: string) => conversations.source()?.focus(sessionId)}}),
             files: options.files,
             ...(options.documents === undefined ? {} : {documents: options.documents}),
             ...(options.clipboard === undefined ? {} : {clipboard: options.clipboard}),
@@ -124,7 +142,9 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
                 const paths = (scheme: "project" | "user"): string[] => limitBranches([...expanded].filter((address) => schemeOf(address) === scheme), EXPANDED_LIMIT).map((address) => pathOf(address));
                 actions.saveExpanded("expanded", paths("project"));
                 actions.saveExpanded("userExpanded", paths("user"));
-                actions.saveMountedExpanded(limitBranches([...expanded].filter((address) => schemeOf(address) !== "project" && schemeOf(address) !== "user"), EXPANDED_LIMIT));
+                const sessionSchemes = new Set((controller.value?.model.roots.value ?? []).filter((root) => root.mounts === "session").map((root) => root.scheme));
+                const mounted = [...expanded].filter((address) => schemeOf(address) !== "project" && schemeOf(address) !== "user");
+                actions.saveMountedExpanded(limitBranches(limitSessions(mounted, (scheme) => sessionSchemes.has(scheme), EXPANDED_SESSIONS_LIMIT), EXPANDED_LIMIT));
             },
             report: options.report,
         });
@@ -147,7 +167,7 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
     return {
         controller,
         store,
-        view,
+        view: (viewId) => views.value.get(viewId) ?? null,
         problem: computed(() => {
             const current = store.value;
             if (current === null) return null;
@@ -161,9 +181,12 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
         attach: (attached) => {
             acquire();
             attachedOnce.value = true;
-            view.value = attached;
+            views.value = new Map(views.value).set(attached.id, attached);
             return () => {
-                if (view.value === attached) view.value = null;
+                if (views.value.get(attached.id) !== attached) return;
+                const next = new Map(views.value);
+                next.delete(attached.id);
+                views.value = next;
             };
         },
         setShowManifests: (show) => {
@@ -172,6 +195,8 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
             current.setShowManifests(show);
             store.value?.actions.setShowManifests(show);
         },
+        setSessionsView: (change) => store.value?.actions.setSessionsView(change),
+        newConversation: () => options.conversations?.source()?.create(),
         retryPreferences: async () => {
             await store.value?.actions.retry();
             adopt();
@@ -185,7 +210,9 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
             stopWaiting?.();
             controller.value?.dispose();
             controller.value = null;
-            view.value = null;
+            list?.dispose();
+            list = null;
+            views.value = new Map();
         },
     };
 }

@@ -178,7 +178,7 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
                     ...(item.checked === null ? {} : {pressed: item.checked}),
                     ...(item.shortcut === null ? {} : {shortcut: item.shortcut}),
                 }})));
-            return assembleTitleActions(own, contributed, Math.min(VIEW_ACTIONS_MAX, maxButtons));
+            return assembleTitleActions(own, contributed, maxButtons, VIEW_ACTIONS_MAX);
         },
         runViewAction: (viewId, actions, key, instance) => {
             const target = instance === null ? {} : {viewId: instance.viewId, generation: instance.generation};

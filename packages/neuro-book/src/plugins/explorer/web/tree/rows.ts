@@ -12,7 +12,7 @@ import type {TreeRow} from "@notnotype/nb-tree";
 
 import type {DirectoryEntry, FolderKind, Listing} from "nbook/plugins/files/shared/contracts";
 
-import {childAddress, pathOf} from "./address";
+import {childAddress, depthOf, pathOf} from "./address";
 import type {DirectorySlot, RootGroup, RootState, RootStatus} from "./model";
 
 /** 目录行上的状态：正在列出、读取失败（`code` 是失败码）、清单不合法或读不出（`code` 是清单状态）。 */
@@ -102,6 +102,12 @@ export interface EntryRow extends TreeRow {
     /** 当前对话的会话（按会话起名的挂载方案里）或它的 Profile（按 Profile 起名的）的挂载点：行尾强调色圆点。 */
     readonly current: boolean;
     readonly problem: Problem | null;
+    /** 往这一行里新建、粘贴、移入时落到哪个目录；不给时是它自己。会话行是它的 `home/`。 */
+    readonly target?: string;
+    /** 会话视图的会话行：行尾的时间与圆点、搜索标字。 */
+    readonly session?: {readonly updatedAt: number | null; readonly open: boolean; readonly match: string};
+    /** 名字由界面按语言给出的行：没有标题的会话、会话下面的“临时文件”。 */
+    readonly named?: "untitledSession" | "loadingSession" | "temps";
 }
 
 /** 新建时的内联输入行：插在目标目录的第一个子项之前，内容文件夹里插在 `before` 之前。 */
@@ -153,6 +159,15 @@ export interface ProjectionInput {
     readonly cut?: ReadonlySet<string>;
     /** 当前对话的会话 id 与 Profile：按会话起名的挂载方案里它排第一并标出，按 Profile 起名的标出那个 Profile。 */
     readonly current?: CurrentConversation;
+    /** 虚拟根不列来源是用户的条目（参考资料视图）。 */
+    readonly hideUserEntries?: boolean;
+}
+
+/** 虚拟根这次要列的条目。 */
+function virtualEntries(input: ProjectionInput, address: string): ReadonlyArray<{readonly name: string; readonly title?: string; readonly origin?: string}> | null {
+    const virtual = input.slots.get(address)?.virtual;
+    if (virtual === undefined || virtual === null) return null;
+    return input.hideUserEntries === true ? virtual.entries.filter((entry) => entry.origin !== "user") : virtual.entries;
 }
 
 export interface CurrentConversation {
@@ -170,8 +185,8 @@ export function projectRows(input: ProjectionInput): Row[] {
         const expanded = root.status.kind !== "unbound" && input.expanded.has(root.address);
         const groupStart = index > 0 && input.roots[index - 1]?.group !== root.group;
         const accepts = root.kind === "local" && !root.readOnly && root.status.kind === "live";
-        const virtual = input.slots.get(root.address)?.virtual;
-        const empty = expanded && root.kind === "mounted" && virtual != null && virtual.entries.length === 0;
+        const virtual = virtualEntries(input, root.address);
+        const empty = expanded && root.kind === "mounted" && virtual !== null && virtual.length === 0;
         rows.push({kind: "root", id: root.address, depth: 0, parent: null, expandable: root.status.kind !== "unbound", scheme: root.scheme, address: root.address, root: root.kind, group: root.group, groupStart, readOnly: root.readOnly, accepts, expanded, empty, status: root.status, problem: expanded ? problemOf(input, root.address) : null});
         if (!expanded) return;
         directory(input, root.address, 1, rows, root);
@@ -184,7 +199,7 @@ export function projectRows(input: ProjectionInput): Row[] {
  * 一个展开的目录此刻的状态：还没有列出结果为列出中（之前列出失败则为读取失败）；有结果时，刷新失败为读取失败，它是内容根而
  * 清单不合法或读不出为清单问题（清单缺失是普通情形，不算）。收起的目录不看。
  */
-function problemOf(input: ProjectionInput, address: string): Problem | null {
+function problemOf(input: Pick<ProjectionInput, "slots">, address: string): Problem | null {
     const slot = input.slots.get(address);
     // 挂载点的订阅结束了：列出结果还在，但不再跟着外部变化；行上照读取失败画，点“重试”重订。
     if (slot?.ended != null && !slot.loading) return {kind: "error", code: slot.ended, detail: null};
@@ -206,20 +221,23 @@ function suffixOf(entry: DirectoryEntry): string | null {
     return entry.name.endsWith(suffix) && entry.name.length > suffix.length ? suffix : null;
 }
 
-function directory(input: ProjectionInput, address: string, depth: number, rows: Row[], root: RootState): void {
+/** `parent` 是这一层在树上挂在哪一行下面：通常就是目录自己；会话视图里 `home/` 不成行，它的内容挂在会话行下。 */
+function directory(input: ProjectionInput, address: string, depth: number, rows: Row[], root: RootState, parent: string = address): void {
     const slot = input.slots.get(address);
     if (slot === undefined || slot.listing === null) return;
     const {listing} = slot;
     const mounted = root.kind === "mounted";
     /** 虚拟根的条目：挂载点的标题。 */
-    const titles = new Map((slot.virtual?.entries ?? []).map((entry) => [entry.name, entry.title ?? null]));
+    const virtual = virtualEntries(input, address);
+    const titles = new Map((virtual ?? []).map((entry) => [entry.name, entry.title ?? null]));
     const content = contentLayer(listing);
-    const filtered = listing.entries.filter((entry) => (entry.role !== "body" || !content) && (entry.role !== "manifest" || input.showManifests));
+    const listed = virtual === null ? null : new Set(virtual.map((entry) => entry.name));
+    const filtered = listing.entries.filter((entry) => (entry.role !== "body" || !content) && (entry.role !== "manifest" || input.showManifests) && (listed === null || listed.has(entry.name)));
     // 挂载点那一层：当前对话的挂载点名字。会话按会话 id 排第一（排序只在浏览器端做），Profile 只标出不挪位置。
-    const currentName = !mounted || depth !== 1 ? null : root.mounts === "session" ? (input.current?.session ?? null) : root.mounts === "profile" ? (input.current?.profile ?? null) : null;
+    const currentName = !mounted || depthOf(address) !== 0 ? null : root.mounts === "session" ? (input.current?.session ?? null) : root.mounts === "profile" ? (input.current?.profile ?? null) : null;
     const shown = currentName !== null && root.mounts === "session" ? [...filtered.filter((entry) => entry.name === currentName), ...filtered.filter((entry) => entry.name !== currentName)] : filtered;
     const creating = input.creating?.parent === address ? input.creating : null;
-    const editRow: EditRow | null = creating === null ? null : {kind: "edit", id: creatingId(address), depth, parent: address, expandable: false, expanded: false, focusable: false, entry: creating.entry};
+    const editRow: EditRow | null = creating === null ? null : {kind: "edit", id: creatingId(address), depth, parent, expandable: false, expanded: false, focusable: false, entry: creating.entry};
     const insertAt = editRow === null ? -1 : Math.max(0, creating?.before === null ? 0 : shown.findIndex((entry) => entry.name === creating?.before));
     if (editRow !== null && insertAt >= shown.length) rows.push(editRow);
     shown.forEach((entry, index) => {
@@ -233,9 +251,11 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
         const body = node && entry.body === true;
         const titled = content && entry.title !== undefined;
         const suffix = titled ? null : suffixOf(entry);
-        const mount = mounted && depth === 1;
-        const focus = mounted && depth === 2 && root.focus !== null && entry.name === root.focus;
-        const dim = mounted && depth === 2 && root.focus !== null && !focus;
+        // 挂载点与它下面一层按地址里第几段认，不按画出来的缩进：会话视图里缩进少一到两层。
+        const level = depthOf(child);
+        const mount = mounted && level === 1;
+        const focus = mounted && level === 2 && root.focus !== null && entry.name === root.focus;
+        const dim = mounted && level === 2 && root.focus !== null && !focus;
         const title = mount ? (titles.get(entry.name) ?? null) : null;
         const label = title ?? (titled ? (entry.title as string) : suffix === null ? entry.name : entry.name.slice(0, -suffix.length));
         rows.push({
@@ -243,7 +263,7 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
             id: child,
             depth,
             address: child,
-            parent: address,
+            parent,
             name: entry.name,
             label,
             // 挂载点的名字是会话 id 这类不给人看的标识，有标题时不作副标题（悬停时看完整地址）。
@@ -275,6 +295,90 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
         });
         if (expanded) directory(input, child, depth + 1, rows, root);
     });
+}
+
+export interface SessionRowsInput extends Omit<ProjectionInput, "roots" | "hideUserEntries"> {
+    /** 按会话起名的两个方案：有重点子目录的是会话（`sessions://`），另一个是临时文件（`temps://`）。 */
+    readonly roots: ReadonlyArray<RootState>;
+    readonly sessions: ReadonlyArray<{readonly id: string; readonly title: string | null; readonly updatedAt: number | null; readonly hasTemps: boolean; readonly open: boolean; readonly current: boolean}>;
+    /** 每个会话末尾列出会话日志。 */
+    readonly showLog: boolean;
+    /** 搜索词，行上标出命中。 */
+    readonly query: string;
+}
+
+/** 会话日志在会话目录里的名字。 */
+const SESSION_LOG = "session.jsonl";
+
+/**
+ * 会话视图的行（docs/specs/workbench/files-explorer.md 的“会话视图”）：顶层是会话行，不经 `sessions://` 的根；展开后平铺 `home/`
+ * 里的内容，有临时文件时接一行“临时文件”，开着会话日志时最后是它。会话行代表 `home/`：在它上面新建落进去。
+ */
+export function projectSessionRows(input: SessionRowsInput): Row[] {
+    const sessions = input.roots.find((root) => root.focus !== null);
+    if (sessions === undefined || sessions.focus === null) return [];
+    const temps = input.roots.find((root) => root.focus === null);
+    const rows: Row[] = [];
+    const common = {kind: "entry", folder: null, content: false, node: false, body: false, listed: null, manifest: false, binder: false, opens: null, cut: false, focus: false, root: "mounted", subtitle: null, icon: null} as const;
+    input.sessions.forEach((session, index) => {
+        const mount = childAddress(sessions.address, session.id);
+        const home = childAddress(mount, sessions.focus as string);
+        const expanded = input.expanded.has(mount);
+        rows.push({
+            ...common,
+            id: mount, depth: 0, address: mount, parent: sessions.address, name: session.id,
+            label: session.title ?? session.id,
+            // 摘要还没取到时不说它没有标题。
+            ...(session.title === null ? {named: session.updatedAt === null ? "loadingSession" as const : "untitledSession" as const} : {}),
+            type: "directory", expandable: true, expanded, position: index + 1, siblings: input.sessions.length,
+            mount: true, readOnly: sessions.readOnly, dim: false, accepts: !sessions.readOnly, movable: false,
+            current: session.current,
+            problem: expanded ? sessionProblem(input, mount, home) : null,
+            target: home,
+            session: {updatedAt: session.updatedAt, open: session.open, match: input.query},
+        });
+        if (!expanded) return;
+        const children = rows.length;
+        const listing = input.slots.get(mount)?.listing ?? null;
+        // `home/` 在第一次写文件时才建：会话目录里还没有它时没有子行，正在往里新建的照样给输入行。
+        if (input.slots.get(home)?.listing != null) directory(input, home, 1, rows, sessions, mount);
+        else if (input.creating?.parent === home) rows.push({kind: "edit", id: creatingId(home), depth: 1, parent: mount, expandable: false, expanded: false, focusable: false, entry: input.creating.entry});
+        if (temps !== undefined && session.hasTemps) {
+            const address = childAddress(temps.address, session.id);
+            const open = input.expanded.has(address);
+            rows.push({
+                ...common,
+                id: address, depth: 1, address, parent: mount, name: session.id, label: session.id, named: "temps",
+                type: "directory", expandable: true, expanded: open, position: 1, siblings: 1,
+                mount: true, readOnly: temps.readOnly, dim: false, accepts: !temps.readOnly, movable: false, current: false,
+                problem: open ? problemOf(input, address) : null,
+            });
+            if (open) directory(input, address, 2, rows, temps);
+        }
+        if (input.showLog && listing?.entries.some((entry) => entry.name === SESSION_LOG) === true) {
+            const address = childAddress(mount, SESSION_LOG);
+            rows.push({
+                ...common,
+                id: address, depth: 1, address, parent: mount, name: SESSION_LOG, label: SESSION_LOG,
+                type: "file", expandable: false, expanded: false, opens: address, position: 1, siblings: 1,
+                mount: false, readOnly: true, dim: true, accepts: false, movable: false, current: false, problem: null,
+            });
+        }
+        // 会话行下直接的几项（`home/` 的内容、临时文件、日志）是同一层：位置与总数一起编。
+        const direct = rows.slice(children).flatMap((row, at) => (row.kind === "entry" && row.parent === mount ? [children + at] : []));
+        direct.forEach((at, position) => {
+            rows[at] = {...rows[at] as EntryRow, position: position + 1, siblings: direct.length};
+        });
+    });
+    return rows;
+}
+
+/** 展开的会话行上的状态：会话目录读不了，或它的 `home/` 读不了（还没建出来不算）。 */
+function sessionProblem(input: Pick<ProjectionInput, "slots">, mount: string, home: string): Problem | null {
+    const own = problemOf(input, mount);
+    if (own !== null) return own;
+    const inside = input.slots.get(home);
+    return inside?.error != null && inside.error.code !== "not-found" && !inside.loading ? {kind: "error", code: inside.error.code, detail: inside.error.detail} : null;
 }
 
 /**

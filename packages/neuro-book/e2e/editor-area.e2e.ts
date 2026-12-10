@@ -16,6 +16,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
 import {startProbeServer, startProductServer} from "./fixtures";
 import type {ProbeServer, ProductServer} from "./fixtures";
+import {collapseSection} from "./support/explorer";
 
 /** 含方言、CRLF、`*` 列表、标准 ruby 与 frontmatter 的章节：编辑器的写法与它不同，用来看字节保持。 */
 const DIALECT = [
@@ -256,6 +257,8 @@ async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-editor-group]").first()).toBeVisible();
+    // 虚拟列表只画视口附近的行：收起会话视图，让文件树够高。
+    await collapseSection(page, "sessions");
     await expand(page, "project://notes");
     await expect(item(page, "project://notes/a.md")).toBeVisible();
 }
@@ -1051,7 +1054,7 @@ test("编辑器标签和工具面板（docs/specs/ui/workbench-layout.md 输出 
     const noDrop = () => rejectedHere(page);
 
     // 工具面板的标题（侧栏这一列只有标题）、中央、上下缘：编辑器标签都没有落点，只能浮动。
-    // 侧栏是“项目”的两个分节：拿资源管理器那一节。
+    // 侧栏是“项目”的几个分节：拿文件视图那一节。
     const head = await page.locator("[data-panel-head]:has([data-panel-tab=\"view:nbook.explorer\"])").boundingBox();
     const sidebar = await page.locator(`[data-leaf="${await explorerSection(page)}"]`).boundingBox();
     if (head === null || sidebar === null) throw new Error("没有侧栏");
@@ -1134,12 +1137,12 @@ test("编辑器标签的落点（docs/specs/ui/workbench-layout.md 输出 25、2
     await expect(tabs(page)).toHaveCount(2);
 
     // 侧栏和编辑组之间的缝：工具视图归侧栏，编辑器标签归编辑组。
-    // 侧栏显示两个分节，挨着编辑区的是区域的分支：只认编辑区那一侧。
+    // 侧栏显示几个分节，挨着编辑区的是区域的分支：只认编辑区那一侧。
     const sash = await page.getByRole("separator", {name: /^调整 \S+ 与 (?:center|g0) 的宽度$/u}).boundingBox();
     if (sash === null) throw new Error("没有侧栏与编辑区之间的分隔线");
     const seamX = sash.x + sash.width / 2;
     const seamY = sash.y + sash.height / 2;
-    // 会话那一节收成了标题行（见 open），缝的这一侧整段是资源管理器那一节；在它的下半段量，结果唯一。
+    // 缝的这一侧在资源管理器那一节的高度范围里只有它；在它的下半段量，结果唯一。
     const explorerBox = await page.locator(`[data-leaf="${await explorerSection(page)}"]`).boundingBox();
     if (explorerBox === null) throw new Error("没有资源管理器那一节");
     const lowY = explorerBox.y + explorerBox.height * 0.75;
@@ -1579,6 +1582,8 @@ test("关闭之后活动视图还在加载时，用户把焦点移到资源管�
         await monaco.promise;
         await route.continue();
     });
+    // data/ 与 notes/ 都展开着时还要看得到后面的 target/：虚拟列表只画视口附近的行。
+    await page.setViewportSize({width: 1280, height: 900});
     await open(page);
     await closeAll(page);
     await item(page, "project://notes/a.md").dblclick();

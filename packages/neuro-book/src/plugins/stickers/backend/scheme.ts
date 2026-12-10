@@ -22,6 +22,7 @@ export function stickersScheme(catalog: Pick<StickerCatalog, "list" | "item" | "
             const entries = packs.map((pack) => ({
                 name: pack.id,
                 title: pack.title,
+                origin: pack.source,
                 meta: {
                     source: SOURCE_TEXT[pack.source],
                     stickers: String(pack.stickers.length),

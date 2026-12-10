@@ -17,6 +17,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {newAgentSession} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
+import {expandSection} from "./support/explorer";
 
 let tmp = "";
 let server: ProductServer;
@@ -284,7 +285,8 @@ test("bots.memory 验收 5：绑定作品的窗口里，资源管理器的“Bot
     const sentence = "她说话时总带一点慢半拍的笑意。";
     await openBot(page);
 
-    // 资源管理器：Bot 根展开是星璃，下面有 persona.md 与 memory/，没有创建凭据。
+    // 资源管理器的“Agent 设定”：Bot 根展开是星璃，下面有 persona.md 与 memory/，没有创建凭据。
+    await expandSection(page, "agent");
     for (const address of ["bots://", "bots://lyra"]) {
         await expect(explorerRow(page, address)).toBeVisible();
         if (await explorerRow(page, address).getAttribute("aria-expanded") !== "true") await explorerRow(page, address).click();

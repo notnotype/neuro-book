@@ -384,11 +384,14 @@ function tabsIn(source: LayoutDoc, panelId: string): PanelHeadTab[] {
     });
 }
 
-/** 面板头的标签在标题后接视图的计数（views 输出 17）；活动栏的入口不接，所以只在这里加。 */
+/** 面板头的标签在标题后接视图给的文字与计数（views 输出 17）；活动栏的入口不接，所以只在这里加。 */
 const headTabs = (panelId: string): PanelHeadTab[] => tabsIn(renderedDoc.value, panelId).map((tab) => {
     const viewId = viewIdOf(tab.id);
-    const count = viewId === null ? null : props.views.badge?.(viewId) ?? null;
-    return count === null ? tab : {...tab, label: `${tab.label} ${String(count)}`};
+    if (viewId === null) return tab;
+    const suffix = props.views.titleSuffix?.(viewId) ?? null;
+    const count = props.views.badge?.(viewId) ?? null;
+    if (suffix === null && count === null) return tab;
+    return {...tab, label: `${tab.label}${suffix === null ? "" : text(suffix)}${count === null ? "" : ` ${String(count)}`}`};
 });
 
 const DOCK_ICON = "i-lucide-panel-top";

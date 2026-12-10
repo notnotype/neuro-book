@@ -11,7 +11,8 @@ import {defineComponent} from "vue";
 import type {Component} from "vue";
 
 import type {Application} from "@notnotype/nb-runtime/application";
-import type {ActivationContext, ContributionHandle, PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ActivationContext, ContributionDescriptor, ContributionHandle, PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {Text} from "@notnotype/nb-ui/text";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -70,6 +71,7 @@ interface ContributorControl {
     context: ActivationContext | null;
     load: () => Promise<Component>;
     badge?: () => number | null;
+    titleSuffix?: ViewImplementation["titleSuffix"];
     /** 实现申请标题区（输出 19）。 */
     head?: boolean;
     /** 实现声明浮动窗里自绘头（同条的“自绘头”）。 */
@@ -93,7 +95,7 @@ function contributor(id: string, views: ReadonlyArray<string>, control: Contribu
                 if (control.fail) throw new Error("样例入口按开关激活失败");
                 control.context = context;
                 const badge = control.badge;
-                const implementation: ViewImplementation = {load: () => control.load(), ...(badge === undefined ? {} : {badge: () => badge()}), ...(control.head === true ? {[VIEW_HEAD]: true as const} : {}), ...(control.ownHead === undefined ? {} : {[VIEW_OWN_HEAD]: control.ownHead}), ...(control.rail === undefined ? {} : {[VIEW_RAIL]: control.rail as ViewRailBounds})};
+                const implementation: ViewImplementation = {load: () => control.load(), ...(badge === undefined ? {} : {badge: () => badge()}), ...(control.titleSuffix === undefined ? {} : {titleSuffix: control.titleSuffix}), ...(control.head === true ? {[VIEW_HEAD]: true as const} : {}), ...(control.ownHead === undefined ? {} : {[VIEW_OWN_HEAD]: control.ownHead}), ...(control.rail === undefined ? {} : {[VIEW_RAIL]: control.rail as ViewRailBounds})};
                 return {contributions: {[WORKBENCH_VIEWS_POINT]: Object.fromEntries(views.map((view) => [view, implementation]))}};
             },
             ...extra,
@@ -155,6 +157,33 @@ describe("视图注册表", () => {
         expect(owner.reports.filter((report) => report.includes("badge()"))).toHaveLength(1);
         expect(loads).toBe(0);
         expect(registry.badge("test.missing")).toBeNull();
+    });
+
+    it("标题后的文字：不加载视图就能读、随贡献方的状态重算；不是文字的、抛错的按没有（views.md 输出 17）", async () => {
+        const suffix = shallowRef<unknown>(null);
+        let broken = false;
+        const {registry, owner} = await start([contributor("test.suffix", ["test.suffix.view"], control({titleSuffix: () => {
+            if (broken) throw new Error("suffix failed");
+            return suffix.value as Text | null;
+        }}))]);
+        const shown = computed(() => registry.titleSuffix("test.suffix.view"));
+        expect(shown.value).toBeNull();
+        suffix.value = "（全部）";
+        expect(shown.value).toBe("（全部）");
+        suffix.value = 3;
+        expect(shown.value).toBeNull();
+        broken = true;
+        expect(registry.titleSuffix("test.suffix.view")).toBeNull();
+        expect(registry.titleSuffix("test.suffix.view")).toBeNull();
+        expect(owner.reports.filter((report) => report.includes("titleSuffix()"))).toHaveLength(1);
+    });
+
+    it("缺省收起与权重只认内置视图的：第三方写了也从目录里去掉", () => {
+        const written = (plugin: string) => ({id: `${plugin}.view`, plugin, entry: "browser", declaration: {...declaration(plugin), collapsed: true, weight: 100}}) as unknown as ContributionDescriptor<ViewDeclaration>;
+        const registry = new ViewRegistry([written("nbook.sample"), written("test.sample")], null, new AbortController().signal);
+        expect(registry.catalog.get("nbook.sample.view")).toMatchObject({collapsed: true, weight: 100});
+        expect(registry.catalog.get("test.sample.view")?.collapsed).toBeUndefined();
+        expect(registry.catalog.get("test.sample.view")?.weight).toBeUndefined();
     });
 
     it("视图段：不加载视图就能读，加载结果也带着；形状不合按没声明；撤回后没有（views.md 输出 21）", async () => {

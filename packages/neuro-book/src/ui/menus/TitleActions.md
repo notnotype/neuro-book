@@ -5,7 +5,7 @@
 
 # TitleActions
 
-标题行的动作：一排 24px 的图标按钮（`IconButton` 的 `xs`）加末尾的“⋯”下拉，放在 32px 的标题行里。两处使用：视图标题（[`workbench/views.md`](../../../../../docs/specs/workbench/views.md) 输出 10、11，由工作台的外壳放进视图或容器的标题行、排在“移动到”之前）与编辑区标题（[`workbench/editor.md`](../../../../../docs/specs/workbench/editor.md) 输出 34，放在活动编辑组的标签条右侧）。按钮与“⋯”里有什么、怎样排由拥有者算好交来：自己的在前、别的插件贡献的在后，按钮有上限、多出的收进“⋯”（`title-actions.ts` 的 `assembleTitleActions`）。
+标题行的动作：一排 24px 的图标按钮（`IconButton` 的 `xs`）加末尾的“⋯”下拉，放在 32px 的标题行里。两处使用：视图标题（[`workbench/views.md`](../../../../../docs/specs/workbench/views.md) 输出 10、11，由工作台的外壳放进视图或容器的标题行、排在“移动到”之前）与编辑区标题（[`workbench/editor.md`](../../../../../docs/specs/workbench/editor.md) 输出 34，放在活动编辑组的标签条右侧）。按钮与“⋯”里有什么、怎样排由拥有者算好交来：自己的在前、别的插件贡献的在后，按钮有上限、多出的收进“⋯”（`title-actions.ts` 的 `assembleTitleActions`）；视图标题里“⋯”只会装一个放不下的按钮时，直接把它画在“⋯”的位置上。
 
 ## 数据
 

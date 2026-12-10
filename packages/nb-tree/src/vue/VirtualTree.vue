@@ -77,6 +77,8 @@ const emit = defineEmits<{
     (event: "drag-cancel"): void;
     /** 拖动中指针在 `expandOnHover` 给的那一行上停了 600 毫秒：展开它。 */
     (event: "drag-expand", id: string): void;
+    /** 离最后一行的底还有多少像素（内容不够一屏时是 0）：挂上、滚动、行数或视口变了各发一次，宿主据此分批加载。 */
+    (event: "end-distance", distance: number): void;
 }>();
 
 defineSlots<{row(props: TreeRowSlot<R>): unknown}>();
@@ -100,6 +102,14 @@ watch(extent, (next) => {
 
 const scrollTop = ref(0);
 const treeFocused = ref(false);
+
+// 按这几样触发而不按算出的距离：一批追加后仍不够一屏时距离还是 0，也要再说一次。没量到尺寸时不说：假定的视口高度
+// 会把装不下的内容算成装得下，分批加载的宿主就多取一批。
+const measured = computed(() => extent.value !== null && extent.value.height > 0);
+watch([() => props.rows.length, scrollTop, viewport, rowHeight, measured], () => {
+    if (!measured.value) return;
+    emit("end-distance", Math.max(0, props.rows.length * rowHeight.value - scrollTop.value - viewport.value));
+}, {immediate: true, flush: "post"});
 
 const selectedSet = computed(() => new Set(props.selected));
 const focusIndex = computed(() => (props.focus === null ? -1 : props.rows.findIndex((row) => row.id === props.focus)));

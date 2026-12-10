@@ -51,6 +51,8 @@ export interface VirtualEntry {
     readonly name: string;
     readonly title?: string;
     readonly meta?: Readonly<Record<string, string>>;
+    /** 条目从哪来（workspace/resources.md）：资源管理器据此决定列不列。给 Agent 的渲染不写它。 */
+    readonly origin?: "builtin" | "plugin" | "user";
 }
 
 export interface SchemeRoot {

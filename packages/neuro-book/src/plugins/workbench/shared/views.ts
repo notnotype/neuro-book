@@ -72,6 +72,13 @@ export const ViewDeclarationSchema = Type.Object({
     revealRegion: Type.Optional(Type.Boolean()),
     actions: Type.Optional(Type.Array(ViewActionSchema, {maxItems: VIEW_ACTIONS_MAX})),
     /**
+     * 布局里还没有这个视图的分节时，新建的那个收起、按这个权重分高度（docs/specs/ui/workbench-layout.md 输出 1、4）；缺省展开、1。
+     * 用户改过的收起与高度记在布局里，之后不再看这两个值。给内置视图用：SDK 的 `view()` 不收，第三方插件写了也在编目时去掉
+     * （`catalogDeclaration`），免得一个插件靠大权重挤占共用容器。
+     */
+    collapsed: Type.Optional(Type.Boolean()),
+    weight: Type.Optional(Type.Number({exclusiveMinimum: 0, maximum: 100})),
+    /**
      * 所属容器的 id（docs/specs/workbench/views.md 输出 16），可以是别的插件声明的。只在视图第一次放进布局时用；指向的容器没有已接受的声明时
      * 视图落回自己的隐式容器，所以这里不核对它存不存在。
      */

@@ -20,6 +20,7 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
 import {startDevSession, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {collapseSection} from "./support/explorer";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const STUDY = "nbook.theme-study.study";
@@ -627,12 +628,13 @@ test.describe("可读性", () => {
             await openFile(page, "contrast.md");
             await expect(prose(page)).toBeVisible();
             for (const selector of ["[data-editor-group-active] [data-editor-prose] p", "[data-editor-group-active] [data-editor-prose] blockquote p", "[data-editor-group-active] [data-editor-prose] a", "[data-editor-group-active] [data-editor-prose] mark", "[data-editor-breadcrumbs] .editor-crumbs__label"]) await check(selector);
-            // 侧栏下角：文件多到列表压在图上时，压在图上的那几行也读得动。
-            const rows = await page.locator("[data-content-leaf=\"sidebar\"] [data-explorer-label]").evaluateAll((labels, height) => labels.flatMap((label, index) => (label.getBoundingClientRect().bottom > height - 230 && label.getBoundingClientRect().bottom < height - 30 ? [index] : [])), page.viewportSize()?.height ?? 0);
+            // 侧栏下角：文件多到列表压在图上时，压在图上的那几行也读得动。收起会话分节，让文件树伸到下面。
+            await collapseSection(page, "sessions");
+            const rows = await page.locator("[data-explorer-view=\"files\"] [data-explorer-label]").evaluateAll((labels, height) => labels.flatMap((label, index) => (label.getBoundingClientRect().bottom > height - 230 && label.getBoundingClientRect().bottom < height - 30 ? [index] : [])), page.viewportSize()?.height ?? 0);
             expect(rows.length, "要有压在下角图上的行").toBeGreaterThan(0);
             for (const index of rows) {
                 await sceneIs();
-                const result = await measure(page, `[data-content-leaf="sidebar"] [data-explorer-row]:nth-child(n) [data-explorer-label] >> nth=${String(index)}`);
+                const result = await measure(page, `[data-explorer-view="files"] [data-explorer-row]:nth-child(n) [data-explorer-label] >> nth=${String(index)}`);
                 report.push(`${appearance} ${state} 侧栏第 ${String(index)} 行：${result.worst.toFixed(2)}（${String(result.distinct)} 种像素）`);
                 expect(result.worst, `侧栏第 ${String(index)} 行`).toBeGreaterThanOrEqual(4.5);
             }

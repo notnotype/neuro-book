@@ -40,6 +40,11 @@ export interface ViewImplementation {
      * 不依赖视图实例。正整数才显示；`null`、0 只写标题。
      */
     badge?(): number | null;
+    /**
+     * 接在标题后的文字（同在 views.md 输出 17），读法与 `badge()` 相同：用来写出视图此刻在看哪一部分，例如“（全部）”。
+     * 括号与间隔由文字自带；`null` 只写标题。
+     */
+    titleSuffix?(): Text | null;
 }
 
 /**

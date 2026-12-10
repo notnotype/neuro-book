@@ -20,8 +20,8 @@ import {PushThrottle} from "nbook/shared/push-throttle";
 
 import type {AgentRuntimeService, ProfileAdmin} from "../shared/contracts";
 import type {Rule} from "../shared/permissions";
-import type {agentSessionsContract, ApprovalPreview, JobTail, RemoteCommandName} from "../shared/remote";
-import {remoteNotice} from "../shared/remote";
+import type {agentSessionsContract, ApprovalPreview, JobTail, ListedSession, RemoteCommandName} from "../shared/remote";
+import {remoteNotice, SESSION_PAGE_DEFAULT} from "../shared/remote";
 import type {AncestorItem, JobItem} from "../shared/subagents";
 
 import {byteLength, chunkOf, FrameMerger, PAGE_BYTES, pageOf, pageOfItems, trimText} from "./frames";
@@ -32,6 +32,7 @@ import type {SkillCatalog} from "./skills/catalog";
 import type {OpenFolderResult} from "./skills/folder";
 import type {SkillInstaller} from "./skills/install";
 import type {SessionRelations} from "./subagents/relations";
+import {sessionPage, sessionsById, type PagedSession, type SessionCatalog} from "./session-catalog";
 import {fitTree, TREE_PUSH_MS, type SubagentTree} from "./subagents/tree";
 
 type Contract = typeof agentSessionsContract;
@@ -48,6 +49,9 @@ export interface AgentRemoteOptions {
     readonly profileAdmin: ProfileAdmin;
     readonly sessions: SessionTable;
     readonly clock: RuntimeClock;
+    /** 会话列表的分页与变化事件（sessions.md 输出 34、35）。 */
+    readonly catalog: SessionCatalog;
+    readonly hasTemps: (sessionId: string) => Promise<boolean>;
     /** Skill 目录（skills.md 输出 1、5）。 */
     readonly skills: Pick<SkillCatalog, "list" | "onChanged">;
     readonly skillInstaller: Pick<SkillInstaller, "plan" | "init">;
@@ -185,6 +189,14 @@ async function whole<T>(run: () => Promise<T>, context: {ok: (value: T) => unkno
     }
 }
 
+/** 列表上的一条：运行的收口（各带回复首句）只给子代理的树用，不随列表发。 */
+function listedSession({runs: _runs, ...session}: SessionIndexEntry): ListedSession {
+    return session.caller?.kind === "session" ? {...session, parent: session.caller.id} : session;
+}
+
+/** `sessionsChanged` 两次推送之间至少隔这么久（sessions.md 输出 35）。 */
+const SESSIONS_PUSH_MS = 1000;
+
 /** 树的一页的字节上限：比通道的上限留出外壳的余量。 */
 const TREE_PAGE_BYTES = PAGE_BYTES - 4096;
 
@@ -209,10 +221,22 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
         },
         list: async (filter, context) => {
             const listed = await service.list(filter);
-            return listed.ok
-                // 运行的收口（各带回复首句）只给子代理的树用，会话列表用不到，不随列表发。
-                ? context.ok(listed.value.map(({runs: _runs, ...session}) => (session.caller?.kind === "session" ? {...session, parent: session.caller.id} : session)))
-                : context.fail(listed.code, listed.detail as undefined);
+            return listed.ok ? context.ok(listed.value.map(listedSession)) : context.fail(listed.code, listed.detail as undefined);
+        },
+        page: async ({project, query, cursor, limit, ids}, context) => {
+            const all = await options.catalog.entries();
+            if (!all.ok) return context.fail(all.code, all.detail as undefined);
+            let found: {readonly items: readonly PagedSession[]; readonly nextCursor: string | null; readonly total: number};
+            if (ids !== undefined) {
+                const items = sessionsById(all.value, ids);
+                found = {items, nextCursor: null, total: items.length};
+            } else {
+                const paged = sessionPage(all.value, {...(project === undefined ? {} : {project}), ...(query === undefined ? {} : {query}), ...(cursor === undefined ? {} : {cursor}), limit: limit ?? SESSION_PAGE_DEFAULT});
+                if (paged === "invalid-cursor") return context.fail("invalid-cursor", undefined);
+                found = paged;
+            }
+            const items = await Promise.all(found.items.map(async ({entry, updatedAt}) => ({...listedSession(entry), updatedAt, hasTemps: await options.hasTemps(entry.id)})));
+            return context.ok({items, nextCursor: found.nextCursor, total: found.total});
         },
         ancestors: async ({sessionId}, context) => {
             const icons = new Map(service.profiles().map((profile) => [profile.key, profile.icon]));
@@ -395,6 +419,24 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
                     if (context.signal.aborted) return;
                     const stop = options.profileAdmin.onCatalogChanged(() => sink.next({}));
                     context.signal.addEventListener("abort", stop, {once: true});
+                },
+            },
+            sessionsChanged: {
+                async subscribe(_filter, sink, context) {
+                    if (context.signal.aborted) return;
+                    let pushed: number | null = null;
+                    const throttle = new PushThrottle({clock: options.clock, intervalMs: SESSIONS_PUSH_MS, compute: () => options.catalog.revision(), push: (revision) => {
+                        if (revision === pushed) return;
+                        pushed = revision;
+                        sink.next({});
+                    }, failed: pushFailed("sessionsChanged")});
+                    const stop = options.catalog.onWritten(() => throttle.trigger());
+                    context.signal.addEventListener("abort", () => {
+                        throttle.close();
+                        stop();
+                    }, {once: true});
+                    // 先挂监听再记下现在的版本：订阅建立之后的写入一定推得出来。
+                    pushed = await options.catalog.revision();
                 },
             },
             skillsChanged: {

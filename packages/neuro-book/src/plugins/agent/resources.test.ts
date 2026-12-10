@@ -359,7 +359,11 @@ describe("各方案对 Agent 的权限", () => {
             const result = await resources.list("skills://");
             return result.ok && "kind" in result.value && result.value.entries.length > 0 ? result.value : undefined;
         }, {timeoutMs: 10_000});
-        expect(listed.entries).toEqual([{name: `user.${name}`, title: name, address, meta: {status: "可用", description: "按本书的文风改写", invoke: "不在白名单"}}]);
+        expect(listed.entries).toEqual([{name: `user.${name}`, title: name, origin: "user", address, meta: {status: "可用", description: "按本书的文风改写", invoke: "不在白名单"}}]);
+        // 来源只给界面分列用，读根得到的文字里没有。
+        const rendered = await textOf(resources.read("skills://"));
+        expect(rendered).toContain(address);
+        expect(rendered).not.toContain("origin");
         expect(await textOf(resources.read(`${address}/SKILL.md`))).toContain("正文");
         expect(await textOf(resources.read(`${address}/references/对白.md`))).toContain("对白规范");
         expect(await resources.readPath(`${address}/SKILL.md`)).toMatchObject({ok: true, value: {path: join(await realpath(w.stateRoot), "user", "skills", name, "SKILL.md")}});

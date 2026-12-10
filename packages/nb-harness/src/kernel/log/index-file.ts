@@ -41,10 +41,12 @@ export function emptyIndex(header: SessionHeader): SessionIndexEntry {
     };
 }
 
-/** 不算会话活动的事件：后台发来的提醒与门（session.md 输出 19），连同发提醒、撤回提醒的受理记录，免得把没人动过的会话顶到列表前面。 */
+/** 不算会话活动的事件（session.md 输出 19），免得把没人动过的会话顶到列表前面：后台发来的提醒与门，连同发提醒、撤回提醒的受理记录；打开时因 Profile 内容变了补写的那条。 */
 const QUIET: ReadonlySet<string> = new Set(["noticeQueued", "noticeRemoved", "noticeTaken", "wakeGate"]);
 const QUIET_COMMANDS: ReadonlySet<string> = new Set(["notice", "removeNotice"]);
-const quiet = (event: LogEvent): boolean => QUIET.has(event.type) || (event.type === "commandAccepted" && QUIET_COMMANDS.has((event.data as {name?: string}).name ?? ""));
+const quiet = (event: LogEvent): boolean => QUIET.has(event.type)
+    || (event.type === "commandAccepted" && QUIET_COMMANDS.has((event.data as {name?: string}).name ?? ""))
+    || (event.type === "profileChanged" && (event.data as {reason?: string}).reason === "code-updated");
 
 export function advanceIndex(fold: IndexFold, events: readonly LogEvent[]): IndexFold {
     let next = fold.index;

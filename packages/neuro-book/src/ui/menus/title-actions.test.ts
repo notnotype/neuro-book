@@ -32,6 +32,20 @@ describe("标题行的拼装", () => {
     });
 });
 
+describe("“⋯”只会装一个按钮时", () => {
+    const three = [candidate("own:a"), candidate("own:b"), candidate("own:c")];
+
+    it("它占的那一格直接画按钮，仍不超过硬上限", () => {
+        expect(keys(assembleTitleActions(three, [], 2, 8))).toEqual({buttons: ["own:a", "own:b", "own:c"], menu: []});
+        expect(keys(assembleTitleActions(three, [], 2, 2))).toEqual({buttons: ["own:a", "own:b"], menu: [["own:c"]]});
+    });
+
+    it("本来就有“⋯”，或放不下的不止一个时，照常收进去", () => {
+        expect(keys(assembleTitleActions([...three, candidate("own:menu", true)], [], 2, 8))).toEqual({buttons: ["own:a", "own:b"], menu: [["own:c", "own:menu"]]});
+        expect(keys(assembleTitleActions(three, [], 1, 8))).toEqual({buttons: ["own:a"], menu: [["own:b", "own:c"]]});
+    });
+});
+
 describe("按宽度算按钮个数", () => {
     it("先留出别的内容与“⋯”的一格，余下按每格 26px 算，至多 max；放不下时为 0；量不到宽度时按 max", () => {
         expect(buttonBudget(null, 100, 4)).toBe(4);

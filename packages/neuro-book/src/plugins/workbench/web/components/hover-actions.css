@@ -10,9 +10,21 @@
     transition: opacity var(--motion-reveal-in) linear;
 }
 
+/*
+ * 面板头里按下的按钮一直显示（输出 10）：它是这块面板此刻状态的唯一指示。框架按钮（`data-hover-actions="frame"`，最大化着时的还原）整组留着；
+ * 视图动作只留按下的那个，同组的别的按钮照旧随鼠标，所以这时透明度要落到按钮上。按钮的过渡属性是 nb-ui 用工具类写的，这里补透明度时
+ * 把它原有的几项一起列出，否则按下缩放与背景过渡会丢。编辑组头的动作不在此列。
+ */
+.workbench-panel-head__actions[data-hover-actions=""] button {
+    transition: opacity var(--motion-reveal-in) linear, background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
 @media (hover: hover) {
-    /* 框架按钮（`data-hover-actions="frame"`）里有按下的（最大化着时的还原）也一直显示：它是这块面板此刻状态的唯一指示。只给框架按钮，视图动作照旧。 */
-    [data-hover-actions-scope]:not(:hover):not(:focus-within):not([data-hover-actions-active]) [data-hover-actions]:not([data-nb-agent-reveal]):not(:has([aria-expanded="true"], [data-state="open"])):not([data-hover-actions="frame"]:has([aria-pressed="true"])) {
+    [data-hover-actions-scope]:not(:hover):not(:focus-within):not([data-hover-actions-active]) [data-hover-actions]:not([data-nb-agent-reveal]):not(:has([aria-expanded="true"], [data-state="open"])):not(.workbench-panel-head__actions:has([aria-pressed="true"])) {
+        opacity: 0;
+    }
+
+    [data-hover-actions-scope]:not(:hover):not(:focus-within):not([data-hover-actions-active]) .workbench-panel-head__actions[data-hover-actions=""]:not([data-nb-agent-reveal]):not(:has([aria-expanded="true"], [data-state="open"])):has([aria-pressed="true"]) button:not([aria-pressed="true"]) {
         opacity: 0;
     }
 }

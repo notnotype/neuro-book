@@ -1,6 +1,6 @@
 /**
  * 资源管理器的偏好记录（docs/specs/workbench/files-explorer.md 的“新应用的插件、命令与界面”中“持久化”）：“显示清单
- * 文件”与两棵树的展开集合。记录归 `nbook.explorer`；旧应用的 `workbench.files` 记录不迁移。
+ * 文件”、会话视图的范围与会话日志开关、各棵树的展开集合。记录归 `nbook.explorer`；旧应用的 `workbench.files` 记录不迁移。
  *
  * 展开按根分三份：项目树按项目记忆（project/local），用户资产跨项目（user/local，没打开项目也保存），挂载方案（会话、Profile
  * 笔记等）也跨项目、存完整地址（user/local）。保存暂停（确定
@@ -20,6 +20,10 @@ import {isWithin, parentAddress} from "./tree/address";
 export const EXPANDED_LIMIT = 2000;
 
 const PreferencesSchema = Type.Object({showManifests: Type.Boolean()}, {additionalProperties: false});
+const SessionsViewSchema = Type.Object({scope: Type.Union([Type.Literal("open"), Type.Literal("all")]), showLog: Type.Boolean()}, {additionalProperties: false});
+export type SessionsViewPreferences = {readonly scope: "open" | "all"; readonly showLog: boolean};
+/** 挂载方案的展开记录里，会话这类挂载点按展开先后只留这么多个。 */
+export const EXPANDED_SESSIONS_LIMIT = 50;
 // 路径按资源地址的规则校验：外部改坏的记录（`..`、空段）由 Storage 判为损坏并保护，不让非法地址进到树的地址运算里。
 const ExpandedSchema = Type.Object({paths: Type.Array(Type.String({pattern: RESOURCE_PATH_PATTERN, maxLength: MAX_PATH_BYTES}), {maxItems: EXPANDED_LIMIT})}, {additionalProperties: false});
 
@@ -34,6 +38,7 @@ export const EXPLORER_RECORDS = {
     preferences: defineRecord({key: "explorer.preferences", scope: "user", locality: "local", version: 1, schema: PreferencesSchema}),
     expanded: defineRecord({key: "explorer.expanded", scope: "project", locality: "local", version: 1, schema: ExpandedSchema, maxBytes: MAX_RECORD_MAX_BYTES}),
     userExpanded: defineRecord({key: "explorer.user-expanded", scope: "user", locality: "local", version: 1, schema: ExpandedSchema, maxBytes: MAX_RECORD_MAX_BYTES}),
+    sessionsView: defineRecord({key: "explorer.sessions-view", scope: "user", locality: "local", version: 1, schema: SessionsViewSchema}),
     mountedExpanded: defineRecord({key: "explorer.mounted-expanded", scope: "user", locality: "local", version: 1, schema: MountedExpandedSchema, maxBytes: MAX_RECORD_MAX_BYTES}),
 } as const;
 
@@ -51,6 +56,25 @@ export function limitBranches(addresses: ReadonlyArray<string>, limit: number): 
     return kept;
 }
 
+/**
+ * 会话下的展开按会话淘汰：只留最近展开的 `limit` 个会话（它在 `sessions://`、`temps://` 里的地址算同一个）。`addresses` 按展开
+ * 先后排列；`isSession` 认按会话起名的方案。会话越开越多，不淘汰的话记录只增不减。
+ */
+export function limitSessions(addresses: ReadonlyArray<string>, isSession: (scheme: string) => boolean, limit: number): string[] {
+    const sessionOf = (address: string): string | null => {
+        const at = address.indexOf("://");
+        const mount = address.slice(at + 3).split("/", 1)[0] ?? "";
+        return isSession(address.slice(0, at)) && mount !== "" ? mount : null;
+    };
+    // 按每个会话最后一次出现排：收起只删会话目录那一条，`home/` 还留在前面，按首次出现会把刚重新展开的淘汰掉。
+    const latest = [...new Set(addresses.flatMap((address) => sessionOf(address) ?? []).reverse())].slice(0, limit);
+    const kept = new Set(latest);
+    return addresses.filter((address) => {
+        const session = sessionOf(address);
+        return session === null || kept.has(session);
+    });
+}
+
 export type ExpandedRecord = "expanded" | "userExpanded";
 
 const paused = (field: PersistedField<unknown>): boolean => field.save.state === "failed" || field.save.state === "unknown";
@@ -61,7 +85,8 @@ function defineExplorerStore(bound: boolean) {
         const expanded = bound ? persist(EXPLORER_RECORDS.expanded, {initial: {paths: [""]}}) : null;
         const userExpanded = persist(EXPLORER_RECORDS.userExpanded, {initial: {paths: []}});
         const mountedExpanded = persist(EXPLORER_RECORDS.mountedExpanded, {initial: {addresses: []}});
-        const fields: Array<PersistedField<ExplorerPreferences> | PersistedField<ExpandedPaths> | PersistedField<ExpandedAddresses>> = [preferences, ...(expanded === null ? [] : [expanded]), userExpanded, mountedExpanded];
+        const sessionsView = persist(EXPLORER_RECORDS.sessionsView, {initial: {scope: "open", showLog: false} as SessionsViewPreferences});
+        const fields: Array<PersistedField<ExplorerPreferences> | PersistedField<SessionsViewPreferences> | PersistedField<ExpandedPaths> | PersistedField<ExpandedAddresses>> = [preferences, sessionsView, ...(expanded === null ? [] : [expanded]), userExpanded, mountedExpanded];
         /** 暂停期间每份记录的最后一个值：恢复保存后只提交它。 */
         const latest = new Map<PersistedField<unknown>, () => void>();
 
@@ -76,9 +101,10 @@ function defineExplorerStore(bound: boolean) {
         };
 
         return {
-            state: {preferences, expanded, userExpanded, mountedExpanded},
+            state: {preferences, sessionsView, expanded, userExpanded, mountedExpanded},
             actions: {
                 setShowManifests: (show: boolean): void => commitLatest(preferences, {showManifests: show}),
+                setSessionsView: (change: Partial<SessionsViewPreferences>): void => commitLatest(sessionsView, {...sessionsView.display, ...change}),
                 saveExpanded: (record: ExpandedRecord, paths: ReadonlyArray<string>): void => {
                     const field = record === "expanded" ? expanded : userExpanded;
                     if (field === null) return;
