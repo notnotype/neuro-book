@@ -38,15 +38,18 @@ import {envTurnsOff, TELEMETRY_ENV} from "nbook/shared/telemetry-env";
 
 import {descriptor} from "../plugin";
 import {FEEDBACK_STATE, feedbackContract, feedbackSettings} from "../shared/contracts";
-import {FEEDBACK_DRAFTS, FEEDBACK_OUTBOX, messagesContract} from "../shared/messages";
+import {FEEDBACK_DRAFT_TOOL, FEEDBACK_DRAFTS, FEEDBACK_OUTBOX, messagesContract} from "../shared/messages";
 import type {DraftSummary, OutboxView} from "../shared/messages";
 import type {CancelOutcome, FeedbackEntry, FeedbackState, FeedbackView, Invite, NetworkState, SubmitOutcome} from "../shared/contracts";
 import {eligible} from "./audience";
 import type {LocalFacts} from "./audience";
 import {ListFetcher} from "./fetcher";
+import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
+
 import {RecordCell} from "./cell";
 import {Inviter} from "./inviter";
 import {MessageService} from "./messages";
+import {draftImplementation, draftTool} from "./tools";
 import {postMessage} from "./message-sender";
 import {WindowSlot} from "./window-slot";
 import {postResponse, ResponseSender} from "./sender";
@@ -74,7 +77,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
         entries: [defineEntry({
             id: "server",
             location: "server",
-            activationEvents: ["onStartup"],
+            activationEvents: ["onStartup", draftTool.activationEvent],
             dependencies: [
                 {key: diagnosticsKey},
                 {key: clockKey},
@@ -86,6 +89,8 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                 // 遥测不在时按没告知过：不自动取、不邀请，手动打开问卷入口照常（surveys.md 边界与兼容）。
                 {key: telemetryNoticeKey, required: false},
             ],
+            // 工具 `feedback_draft`（messages.md）：声明在这里，实现随激活交出。
+            contributions: [draftTool.contribution],
             remoteProvides: [feedbackContract, messagesContract],
             activate: async (context) => {
                 const diagnostics = context.services.require(diagnosticsKey);
@@ -202,7 +207,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                         return view();
                     },
                     presence: evaluateInvite,
-                }), messagesRemote(messageService, messageEvents, network)] as const};
+                }), messagesRemote(messageService, messageEvents, network)] as const, contributions: {[TOOLS_POINT]: {[FEEDBACK_DRAFT_TOOL]: draftImplementation(() => messageService)}}};
 
                 const opened = await storage.open(FEEDBACK_STATE);
                 if (!opened.ok) {

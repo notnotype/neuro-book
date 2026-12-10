@@ -12,6 +12,7 @@
  * 只由测试使用，不含断言。
  */
 
+import type {ToolContext, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import type {DiagnosticRecord} from "@notnotype/nb-runtime/diagnostics";
 import type {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -19,6 +20,8 @@ import type {ActivationContext, PluginDefinition, PluginEntryDefinition} from "@
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 
 import {definitionAt} from "nbook/manifest";
+import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
+import type {AgentToolImplementation} from "nbook/plugins/agent/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {NOTICE, telemetryWorld} from "nbook/plugins/telemetry/testing/world";
@@ -30,7 +33,7 @@ import {createFeedbackBackendPlugin} from "../backend/plugin";
 import type {FeedbackBackendParams} from "../backend/plugin";
 import {descriptor} from "../plugin";
 import {FEEDBACK_PLUGIN, FEEDBACK_STATE, feedbackContract, feedbackSettings} from "../shared/contracts";
-import {FEEDBACK_DRAFTS, FEEDBACK_OUTBOX, messagesContract} from "../shared/messages";
+import {FEEDBACK_DRAFT_TOOL, FEEDBACK_DRAFTS, FEEDBACK_OUTBOX, messagesContract} from "../shared/messages";
 import type {DraftsState, OutboxState} from "../shared/messages";
 import type {FeedbackState} from "../shared/contracts";
 
@@ -64,6 +67,8 @@ export interface FeedbackWorld {
      * 以问卷的身份直接改写状态记录，不经服务端入口：等于共用这份记录的别的进程写的，入口下一次读记录时才看到，不推 `changed`。
      */
     writeState(change: (state: FeedbackState) => FeedbackState): Promise<void>;
+    /** 以某个会话的身份调工具 `feedback_draft`（不经 agent 插件：直接用入口交出的实现）。 */
+    callDraftTool(sessionId: string, args: {readonly title: string; readonly body: string; readonly draft?: string}): Promise<ToolResult>;
     /** 读草稿与待发、已发送的记录；没有为 null。 */
     drafts(): Promise<DraftsState | null>;
     outbox(): Promise<OutboxState | null>;
@@ -82,6 +87,7 @@ export interface FeedbackWorld {
 export async function feedbackWorld(root: string, clock: ManualClock, options: FeedbackWorldOptions = {}): Promise<FeedbackWorld> {
     let storage: StorageService | null = null;
     let settings: SettingsService | null = null;
+    let draftTool: AgentToolImplementation | null = null;
     const definition = createFeedbackBackendPlugin({release: true, origin: "", random: Math.random, ...options.params});
     const wrapped: PluginDefinition = {
         ...definition,
@@ -92,7 +98,10 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
                 storage = own;
                 settings = context.services.require(settingsKey);
                 if (options.stateBeforeStart !== undefined) await seedState(own, options.stateBeforeStart);
-                return entry.activate(context);
+                const output = await entry.activate(context);
+                const tools = (output as {readonly contributions?: Readonly<Record<string, Readonly<Record<string, AgentToolImplementation>>>>}).contributions?.[TOOLS_POINT];
+                draftTool = tools?.[FEEDBACK_DRAFT_TOOL] ?? null;
+                return output;
             },
         }),
     };
@@ -127,6 +136,12 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
                 return change(current);
             });
             if (!written.ok) throw new Error(`feedback state was not rewritten: ${JSON.stringify(written)}`);
+        },
+        callDraftTool: async (sessionId, args) => {
+            if (draftTool === null) throw new Error("nbook.feedback did not contribute feedback_draft");
+            const implementation = await draftTool.create({sessionId, profile: "nbook.agent.main"}, {} as never);
+            // 工具只用到参数；别的上下文字段在这个工具里没人读。
+            return implementation.execute(args, {signal: new AbortController().signal, callId: "c", invocation: "i", sessionId, initial: undefined, read: () => undefined} as unknown as ToolContext) as Promise<ToolResult>;
         },
         drafts: async () => {
             const opened = await own().storage.open(FEEDBACK_DRAFTS);

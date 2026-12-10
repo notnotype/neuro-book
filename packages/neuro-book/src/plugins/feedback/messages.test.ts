@@ -80,6 +80,13 @@ async function outboxOf(world: FeedbackWorld): Promise<OutboxState> {
     return (await world.outbox()) ?? {pending: [], sent: []};
 }
 
+/** 工具结果里的草稿编号（结构化部分 `{draft}`）。 */
+function draftIdFrom(result: {readonly details?: unknown}): string {
+    const draft = (result.details as {readonly draft?: unknown} | undefined)?.draft;
+    if (typeof draft !== "string") throw new Error(`the tool result has no draft id: ${JSON.stringify(result)}`);
+    return draft;
+}
+
 const draftOf = (id: string, over: Partial<Draft> = {}): Draft => ({id, origin: "user", owner: "user", sessionId: null, category: "other", title: `草稿 ${id}`, body: "正文", contact: "", includeEnvironment: false, edited: true, version: 1, updatedAt: 1, returnedReason: null, ...over});
 
 describe("输出 10、11：确认即定下，记入后移到已发送", () => {
@@ -362,6 +369,79 @@ describe("搬动草稿与待发的两条记录：中途退出后启动时对账"
         expect(sent).toHaveLength(50);
         expect(sent[0]?.draftId).toBe("s1");
         expect(sent[49]?.title).toBe("新的");
+    });
+});
+
+describe("输出 4、5、6 与验收 2：工具 feedback_draft", () => {
+    it("新建：回编号，存成 Agent 的草稿（类别其他、归 Agent、来源会话）；A 带编号改；会话 B 得 draft-not-found", async () => {
+        const world = await open();
+        const created = await world.callDraftTool("sa", {title: "  标题 ", body: " 正文 "});
+        expect(created.text).toContain("已交给用户审阅");
+        const id = draftIdFrom(created);
+        expect(created.text).toContain(id);
+        expect((await world.drafts())?.drafts).toMatchObject([{id, origin: "agent", owner: "agent", sessionId: "sa", category: "other", title: "标题", body: "正文", edited: false, version: 1}]);
+
+        const changed = await world.callDraftTool("sa", {title: "改过", body: "新正文", draft: id});
+        expect(changed).toMatchObject({details: {draft: id}});
+        expect((await world.drafts())?.drafts[0]).toMatchObject({title: "改过", body: "新正文", version: 2});
+
+        expect(await world.callDraftTool("sb", {title: "t", body: "b", draft: id})).toMatchObject({status: "error", code: "draft-not-found"});
+        expect(await world.callDraftTool("sa", {title: "t", body: "b", draft: "不存在的编号"})).toMatchObject({status: "error", code: "draft-not-found"});
+    });
+
+    it("用户打开之后 Agent 再改得 draft-taken；用户的草稿数不受影响", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const created = await world.callDraftTool("sa", {title: "t", body: "b"});
+        const id = draftIdFrom(created);
+        await window.messages.openDraft({id});
+        expect(await world.callDraftTool("sa", {title: "t2", body: "b2", draft: id})).toMatchObject({status: "error", code: "draft-taken"});
+        // 归用户之后按用户的草稿计数：Agent 的名额空出来了。
+        for (let index = 0; index < 3; index += 1) expect(await world.callDraftTool("sa", {title: `t${index}`, body: "b"})).not.toMatchObject({status: "error"});
+        expect(await world.callDraftTool("sa", {title: "第四份", body: "b"})).toMatchObject({status: "error", code: "drafts-full"});
+        const mine = await window.messages.newDraft({});
+        expect(mine.ok && mine.value.outcome).toBe("created");
+    });
+
+    it("一个会话写满 3 份得 drafts-full，别的会话照写；全部 10 份满了谁都得 drafts-full", async () => {
+        const world = await open();
+        for (let index = 0; index < 3; index += 1) await world.callDraftTool("sa", {title: `a${index}`, body: "b"});
+        expect(await world.callDraftTool("sa", {title: "多的", body: "b"})).toMatchObject({status: "error", code: "drafts-full"});
+        for (const session of ["s1", "s2", "s3"]) {
+            for (let index = 0; index < 3; index += 1) {
+                const result = await world.callDraftTool(session, {title: `${session}${index}`, body: "b"});
+                if (session === "s3" && index === 1) expect(result).toMatchObject({status: "error", code: "drafts-full"});
+            }
+        }
+        expect((await world.drafts())?.drafts.filter((draft) => draft.owner === "agent")).toHaveLength(10);
+    });
+
+    it.each([
+        ["标题空", {title: "  ", body: "正文"}],
+        ["正文空", {title: "标题", body: ""}],
+        ["标题超长", {title: "字".repeat(101), body: "正文"}],
+        ["正文超长", {title: "标题", body: "字".repeat(5001)}],
+        ["标题含换行", {title: "两\n行", body: "正文"}],
+    ] as const)("%s：invalid-draft，不写入", async (_name, args) => {
+        const world = await open();
+        expect(await world.callDraftTool("sa", args)).toMatchObject({status: "error", code: "invalid-draft"});
+        expect((await world.drafts())?.drafts ?? []).toEqual([]);
+    });
+
+    it("草稿已经发出（不在草稿里了）：改它得 draft-not-found；窗口收到变化事件", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const changed: string[] = [];
+        await window.messages.events.draftChanged.subscribe({}, (summary) => void changed.push(summary.title));
+        const created = await world.callDraftTool("sa", {title: "写的", body: "b"});
+        const id = draftIdFrom(created);
+        await waitUntil("the agent draft event arrives", () => changed.includes("写的"));
+        await window.messages.openDraft({id});
+        const read = await window.messages.readDraft({id});
+        const draft = read.ok ? read.value.draft : null;
+        expect(draft).not.toBeNull();
+        expect(await window.messages.confirm({id, version: draft?.version ?? 0, environment: null})).toMatchObject({ok: true, value: {outcome: "recorded"}});
+        expect(await world.callDraftTool("sa", {title: "t", body: "b", draft: id})).toMatchObject({status: "error", code: "draft-not-found"});
     });
 });
 

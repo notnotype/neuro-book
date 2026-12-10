@@ -9,7 +9,7 @@
 import {FORMAT_VERSION, messageDraftIssue, messageIssues} from "@notnotype/nb-site-feedback-contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {DRAFT_LIMITS, EXCERPT_LENGTH, MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "../shared/messages";
+import {DRAFT_LIMITS, MAX_AGENT_DRAFTS, MAX_AGENT_DRAFTS_PER_SESSION, MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "../shared/messages";
 import type {ConfirmOutcome, Draft, DraftPatch, DraftsState, DraftSummary, MessageEnvironment, MessageIndex, OutboxState, OutboxView} from "../shared/messages";
 import type {NetworkState} from "../shared/contracts";
 import type {RecordCell} from "./cell";
@@ -57,6 +57,9 @@ export function viewOf(outbox: OutboxState): OutboxView {
         sent: outbox.sent,
     };
 }
+
+/** `feedback_draft` 的失败码（messages.md 失败表）。 */
+export type AgentDraftFailure = "invalid-draft" | "drafts-full" | "draft-not-found" | "draft-taken" | "storage-failed";
 
 /** 码点数（按去掉首尾空白前的原文算存储上限，`DRAFT_LIMITS`）。 */
 const codePoints = (text: string): number => [...text].length;
@@ -296,6 +299,44 @@ export class MessageService {
                     resolve("unclear");
                 },
             );
+        });
+    }
+
+    /**
+     * Agent 写草稿（messages.md 输出 4、5、6 与工具的失败表）：不带 `draft` 新建一份 Agent 的草稿，带了就替换标题与正文。
+     * 返回前草稿已经写进存储；成功才发 `draftChanged`。
+     */
+    agentDraft(sessionId: string, input: {readonly title: string; readonly body: string; readonly draft?: string | undefined}): Promise<{ok: true; id: string} | {ok: false; code: AgentDraftFailure}> {
+        return this.#locked(async () => {
+            const {drafts, clock, random, warn} = this.#options;
+            const title = input.title.trim();
+            const body = input.body.trim();
+            if (messageDraftIssue({title, body, contact: ""}) !== null) return {ok: false as const, code: "invalid-draft" as const};
+            const id = input.draft === undefined ? newResponseId(random) : input.draft;
+            type Written = {readonly ok: true; readonly draft: Draft} | {readonly ok: false; readonly code: AgentDraftFailure};
+            const written = await drafts.update((state): {state: DraftsState; result: Written} => {
+                if (input.draft === undefined) {
+                    const agentDrafts = state.drafts.filter((entry) => entry.owner === "agent");
+                    if (agentDrafts.length >= MAX_AGENT_DRAFTS || agentDrafts.filter((entry) => entry.sessionId === sessionId).length >= MAX_AGENT_DRAFTS_PER_SESSION) {
+                        return {state, result: {ok: false, code: "drafts-full"}};
+                    }
+                    const draft: Draft = {id, origin: "agent", owner: "agent", sessionId, category: "other", title, body, contact: "", includeEnvironment: false, edited: false, version: 1, updatedAt: clock.now(), returnedReason: null};
+                    return {state: {drafts: [...state.drafts, draft]}, result: {ok: true, draft}};
+                }
+                // 只有同一个会话写的才改得了；别的会话、已发出（草稿已不在）的都当不存在。
+                const draft = state.drafts.find((entry) => entry.id === id && entry.origin === "agent" && entry.sessionId === sessionId);
+                if (draft === undefined) return {state, result: {ok: false, code: "draft-not-found"}};
+                if (draft.owner === "user") return {state, result: {ok: false, code: "draft-taken"}};
+                const next: Draft = {...draft, title, body, version: draft.version + 1, updatedAt: clock.now()};
+                return {state: {drafts: state.drafts.map((entry) => (entry.id === id ? next : entry))}, result: {ok: true, draft: next}};
+            });
+            if (!written.ok) {
+                warn("feedback.drafts-unwritable", "the agent draft could not be stored", {step: "agent-draft", code: written.code, detail: written.detail});
+                return {ok: false as const, code: "storage-failed" as const};
+            }
+            if (!written.result.ok) return written.result;
+            this.#options.emit.draftChanged(summaryOf(written.result.draft));
+            return {ok: true as const, id: written.result.draft.id};
         });
     }
 

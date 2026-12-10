@@ -18,6 +18,9 @@ import {defineRecord} from "nbook/shared/storage";
 /** 一条记录的大小上限（`MAX_RECORD_MAX_BYTES`，`shared/storage.ts`）。 */
 const RECORD_MAX_BYTES = 1024 * 1024;
 
+/** 工具 `feedback_draft` 的 id（`agent.tools` 的贡献 id，末段就是交给模型的名字）；对话里的卡片按它认（`agent.toolCards`）。 */
+export const FEEDBACK_DRAFT_TOOL = "nbook.feedback.feedback_draft";
+
 /** 草稿里存下的字数上限比发送的上限宽一成：输入框在上限之上仍能写、字数变成危险色（messages.md 输出 19），点“下一步”时才校验。 */
 export const DRAFT_LIMITS = {
     title: Math.ceil(MESSAGE_TITLE.maxLength * 1.2),
