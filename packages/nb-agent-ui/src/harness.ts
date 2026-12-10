@@ -321,7 +321,7 @@ export function createHarnessTranscript(): HarnessTranscript {
                     return;
                 // 会话快照与元数据不显示；只存文字的旧条目 harness 已不再写。
                 case "session_snapshot":
-                    for (const tool of entry.tools) {
+                    for (const tool of Array.isArray(entry.tools) ? entry.tools : []) {
                         if (!isRecord(tool)) continue;
                         const id = stringField(tool, "id");
                         if (id !== null) toolIdByName.set(stringField(tool, "providerName") ?? id.replaceAll(".", "__"), id);
