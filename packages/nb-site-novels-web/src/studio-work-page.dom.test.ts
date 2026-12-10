@@ -133,7 +133,6 @@ let activeSite: StartedNovelsSite | null = null;
 let mountEl: HTMLElement | null = null;
 
 afterEach(() => {
-    vi.useRealTimers();
     activeSite?.unmount();
     activeSite = null;
     mountEl?.remove();
@@ -141,6 +140,12 @@ afterEach(() => {
     localStorage.clear();
     sessionStorage.clear();
 });
+
+async function flushUi(): Promise<void> {
+    for (let i = 0; i < 12; i += 1) {
+        await Promise.resolve();
+    }
+}
 
 async function openStudio(server: FakeServer): Promise<EditorRoot> {
     mountEl = document.createElement("div");
@@ -262,40 +267,36 @@ describe("状态轨七态（输出 26e）", () => {
 });
 
 describe("自动保存（输出 26e）", () => {
-    it("停手 1.5 秒后自动保存；没到点不发请求", async () => {
+    it("停手后约 1.5 秒自动保存：交稿当下不发请求，保存发出时离交稿不少于 1.4 秒", async () => {
         const server = fakeServer();
         await openStudio(server);
-        vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
 
+        const typedAt = performance.now();
         writeBody("停手之后");
-        await vi.advanceTimersByTimeAsync(0);
-        expect(railState()).toBe("dirty");
-        await vi.advanceTimersByTimeAsync(1400);
+        await vi.waitFor(() => expect(railState()).toBe("dirty"));
         expect(server.puts).toHaveLength(0);
 
-        await vi.advanceTimersByTimeAsync(200);
-        vi.useRealTimers();
-        await vi.waitFor(() => expect(server.puts).toHaveLength(1));
+        await vi.waitFor(() => expect(server.puts).toHaveLength(1), {timeout: 5000});
+        expect(performance.now() - typedAt).toBeGreaterThanOrEqual(1400);
         expect(server.puts[0]).toMatchObject({chapterId: "c_1", version: 2});
         await vi.waitFor(() => expect(railState()).toBe("saved"));
     });
 
-    it("组字期间不保存，组字结束后补写并照常保存", async () => {
+    it("组字期间不保存：此时按 Ctrl+S 也要等组字结束才发出，保存的是组字后的稿", async () => {
         const server = fakeServer();
         await openStudio(server);
-        vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
         const {editor} = editorRoot();
 
         editor.view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
         writeBody("拼音输入中", false);
-        await vi.advanceTimersByTimeAsync(5000);
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "s", ctrlKey: true, cancelable: true}));
+        await flushUi();
         expect(server.puts).toHaveLength(0);
 
         editor.view.dom.dispatchEvent(new CompositionEvent("compositionend"));
-        await vi.advanceTimersByTimeAsync(2000);
-        vi.useRealTimers();
         await vi.waitFor(() => expect(server.puts).toHaveLength(1));
         expect(server.puts[0]!.text).toContain("拼音输入中");
+        await vi.waitFor(() => expect(railState()).toBe("saved"));
     });
 });
 
@@ -353,8 +354,8 @@ describe("切章与发布前先存（输出 26e）", () => {
         breakDocument();
         await vi.waitFor(() => expect(railState()).toBe("unwritable"));
         click('[data-studio-chapter="c_2"]');
-        // 切章的第一步 flush 立即得出结论；再等一个宏任务让可能错发的请求有机会出现
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        // 切章的第一步 flush 立即得出结论；让可能错发的保存与载入请求有机会出现
+        await flushUi();
         expect(server.calls).toEqual(["GET:c_1"]);
         expect(railState()).toBe("unwritable");
         expect(mountEl!.querySelector('[data-studio-chapter="c_1"]')?.getAttribute("aria-current")).toBe("true");
@@ -429,7 +430,7 @@ describe("快捷键只触发一次（输出 26e）", () => {
         const claim = (event: Event): void => event.preventDefault();
         document.body.addEventListener("keydown", claim, {once: true});
         press("s");
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await flushUi();
         expect(server.puts).toHaveLength(1);
     });
 });

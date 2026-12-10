@@ -17,10 +17,10 @@ export default defineConfig(({command, isPreview}) => ({
     build: {
         outDir: resolve(import.meta.dirname, "dist"),
         emptyOutDir: true,
-        // 写作台的编辑器块（TipTap、ProseMirror 与 Markdown 编解码器，未压缩约 720 kB）只有写作台页面用到，按需加载，登录作者打开写作台时下载一次；
+        // 写作台块（TipTap、ProseMirror、Markdown 编解码器与写作台页面本身，未压缩约 960 kB）只有写作台页面用到，按需加载，登录作者打开写作台时下载一次；
         // 不拆块：拆开后总量不变，只多几次请求。访客入口的体积由 `tests/build.test.ts` 的闭包上限管，不靠这条警告。编辑器依赖变大到超过这个值时先看是不是
         // 带进了不该进的东西（例如 TypeBox）。
-        chunkSizeWarningLimit: 800,
+        chunkSizeWarningLimit: 1100,
         rolldownOptions: {
             checks: {pluginTimings: false},
             treeshake: {
