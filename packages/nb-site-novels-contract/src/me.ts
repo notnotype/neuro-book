@@ -92,7 +92,7 @@ export const MyCommentListResponse = StrictObject({
 });
 export type MyCommentListResponse = Static<typeof MyCommentListResponse>;
 
-/** 用户中心资料页的计数。`readingWorkCount` 在阅读位置同步上线前恒为 0。 */
+/** 用户中心资料页的计数。`readingWorkCount` 与阅读历史的 `total` 同口径。 */
 export const MeSummaryResponse = StrictObject({
     bookshelfCount: NonNegativeInt,
     readingWorkCount: NonNegativeInt,
