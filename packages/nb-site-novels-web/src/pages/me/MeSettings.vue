@@ -19,6 +19,7 @@ import {Button, EmptyState, Field, Input, Skeleton, Textarea} from "@notnotype/n
 import {computed, onMounted, shallowRef, useId} from "vue";
 
 import {useAppContext} from "../../app-context";
+import {authorPath} from "../../author-path";
 import {useNarrowViewport} from "../../components/discover/use-narrow-viewport";
 import {useNovelsText} from "../../text";
 import {useMeSummary} from "./me-summary";
@@ -66,7 +67,7 @@ const dirty = computed(() => penNameTrimmed.value !== saved.value.penName || bio
 const canSave = computed(() => dirty.value && penNameError.value === "" && bioError.value === "" && !saving.value);
 
 const username = computed(() => ctx.user.value?.username ?? "");
-const homepagePath = computed(() => `/authors/${encodeURIComponent(username.value)}`);
+const homepagePath = computed(() => authorPath(username.value));
 const hasPublicWorks = computed(() => summary.state.value.kind === "ready" && summary.state.value.value.publicWorkCount > 0);
 const authorReady = computed(() => authorLoad.value.kind === "ready" && summary.state.value.kind !== "loading");
 

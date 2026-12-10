@@ -14,6 +14,7 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
+import {authorPath} from "../author-path";
 import CommentThreadList from "../components/CommentThreadList.vue";
 import WorkCover from "../components/WorkCover.vue";
 import {consumePendingCommentDraft, readReadingPosition, savePendingCommentDraft} from "../host/storage";
@@ -455,7 +456,7 @@ onBeforeUnmount(() => {
                             </div>
 
                             <div class="nd-byline">
-                                <span class="nd-author-label">{{ work.author.displayName }}</span>
+                                <RouterLink :to="authorPath(work.author.username)" class="nd-author-label nb-ui-focus-ring" data-work-author-link>{{ work.author.displayName }}</RouterLink>
                                 <Badge size="sm" variant="outline" tone="neutral" :icon-class="aiIcon(work.aiDisclosure)">
                                     {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
                                 </Badge>
@@ -853,9 +854,15 @@ onBeforeUnmount(() => {
 }
 
 .nd-author-label {
+    border-radius: 3px;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     color: var(--text-main);
+    text-decoration: none;
+}
+
+.nd-author-label:hover {
+    text-decoration: underline;
 }
 
 .nd-synopsis {

@@ -30,6 +30,7 @@ export function createNovelsRouter(history: RouterHistory, pageSwap: PageSwap): 
                     {path: "", name: "library", component: library},
                     {path: "search", name: "search", component: library},
                     {path: "novels/:workId", name: "work", component: () => import("./pages/WorkDetailPage.vue")},
+                    {path: "authors/:username", name: "author", component: () => import("./pages/AuthorPage.vue")},
                     {path: "me", redirect: "/me/profile"},
                     // 五节同一个路由名：换节时 `MePage` 不重建，节间过渡在页内做。节名写进路径正则，别的写法落到 not-found。
                     {path: "me/:section(profile|shelf|history|comments|settings)", name: "me", component: () => import("./pages/MePage.vue")},

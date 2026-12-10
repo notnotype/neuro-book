@@ -319,6 +319,22 @@
         "shelf": "书架",
         "me": "我的"
     },
+    "author": {
+        "documentTitle": "{{name}} · 作者主页",
+        "loadingLabel": "正在加载作者主页",
+        "loadFailed": "作者主页加载失败",
+        "worksLoadFailed": "作品列表加载失败",
+        "statsLabel": "作者作品统计",
+        "statWorks": "公开作品",
+        "statWorksValue": "{{count}} 部",
+        "statWords": "总字数",
+        "statUpdated": "最近更新",
+        "statNoUpdate": "暂无",
+        "editProfile": "编辑主页",
+        "worksTitle": "作品",
+        "worksCount": "共 {{count}} 部",
+        "sortLabel": "作品排序"
+    },
     "me": {
         "title": "用户中心",
         "documentTitle": "{{section}} - 用户中心",
