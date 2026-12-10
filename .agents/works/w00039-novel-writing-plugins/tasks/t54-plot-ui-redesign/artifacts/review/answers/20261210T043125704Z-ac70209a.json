@@ -1,0 +1,28 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261210T043125704Z-ac70209a",
+    "artifactVersion": 16,
+    "contentHash": "a1fdb419a72d64ba0302f10b76292c896d891c3097923d349bbde946cc44d85b",
+    "submittedAt": "2026-12-10T04:31:22.792Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r17-net": true,
+        "r17-edit": true,
+        "r17-side": false,
+        "r17-lib": [
+            "splitter-collapse",
+            "radio-group"
+        ]
+    },
+    "comments": {
+        "r17-net": "现在这种因果网的视角可以方便的看前因后果。但是我还想要有一种视角能看到所有的剧情关系（看到并行剧情）。这个能做吗？",
+        "r17-side": "我感觉没必要挤在一起。这里其实可以做成两个视图，借助 workbench 的分屏操作用户自己可以组合的（你觉得是做成一个面板还是说做成编辑器里的一个标签？还是说两者都要？）"
+    },
+    "note": null
+}
