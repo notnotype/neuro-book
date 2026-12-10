@@ -26,7 +26,7 @@ export const KEYBOARD_MIN_LIFT = 80;
 /** 码点数达到上限的这个比例起，状态轨显示“当前 / 上限”徽标。 */
 export const LIMIT_HINT_RATIO = 0.8;
 
-/** 状态轨的七种状态，原位切换：见 Spec 26e。 */
+/** 状态轨的七种状态，原位切换：见 Spec 26d。 */
 export type StudioRailState = "saved" | "dirty" | "saving" | "error" | "conflict" | "unwritable" | "readonly";
 
 export type StudioView = "write" | "toc" | "settings";

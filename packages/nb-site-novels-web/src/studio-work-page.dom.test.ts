@@ -1,6 +1,6 @@
 /**
  * 作者工作台写作页（`StudioWorkPage`）：状态轨七态、自动保存、组字顺延、冲突、切章与发布前先存、超限、快捷键。
- * 行为合同：`docs/specs/site/novels.md` 输出 26d（编辑器交稿）、26e（状态轨与保存）。
+ * 行为合同：`docs/specs/site/novels.md` 输出 26b（快捷键）、26c（字数与上限）、26d（保存状态与冲突）。
  * 编辑器经挂在 `[data-studio-editor-body]` 上的 TipTap 实例驱动，不合成键盘。
  */
 import type {Editor} from "@tiptap/core";
@@ -242,7 +242,7 @@ function breakDocument(): void {
     editor.view.dom.dispatchEvent(new FocusEvent("blur"));
 }
 
-describe("状态轨七态（输出 26e）", () => {
+describe("状态轨七态（输出 26d）", () => {
     it("saved、dirty、saving、error 随保存进程原位切换，状态轨始终只有一份", async () => {
         const server = fakeServer();
         let release: (r: Response) => void = () => {};
@@ -320,6 +320,23 @@ describe("状态轨七态（输出 26e）", () => {
         await vi.waitFor(() => expect(disabled("[data-studio-save-draft]")).toBe(false));
     });
 
+    it("unwritable：先输入排上自动保存，再变成写不出，防抖计时器到点也不发保存请求", async () => {
+        const server = fakeServer();
+        await openStudio(server);
+        const autosaveRan = watchAutosaveTimer()();
+        writeBody("写得出的一笔");
+        // 已交稿、计时器已排上：状态轨是未保存。
+        await vi.waitFor(() => expect(railState()).toBe("dirty"));
+        breakDocument();
+        await vi.waitFor(() => expect(railState()).toBe("unwritable"));
+
+        // 计时器没被取消，到点的那次自动保存必须被“写不出”拦下（不是根本没排上：没排上这里会一直等不到）。
+        await autosaveRan;
+        await flushUi();
+        expect(server.puts).toHaveLength(0);
+        expect(railState()).toBe("unwritable");
+    });
+
     it("readonly：作品已下架时进入只读态，编辑器不可编辑，保存与发布禁用", async () => {
         const server = fakeServer();
         server.visibility = "removed";
@@ -336,7 +353,7 @@ describe("状态轨七态（输出 26e）", () => {
     });
 });
 
-describe("自动保存（输出 26e）", () => {
+describe("自动保存（输出 26d）", () => {
     it("停手后约 1.5 秒自动保存：交稿当下不发请求，保存发出时离交稿不少于 1.4 秒", async () => {
         const server = fakeServer();
         await openStudio(server);
@@ -370,7 +387,7 @@ describe("自动保存（输出 26e）", () => {
     });
 });
 
-describe("冲突的两条出路（输出 26e）", () => {
+describe("冲突的两条出路（输出 26d）", () => {
     it("载入服务端稿：确认后换成服务端的正文，回到 saved，丢弃本地改动", async () => {
         const server = fakeServer();
         server.putHandler = () => jsonResponse({error: "draft_conflict", message: "conflict", details: {draftVersion: 5}}, 409);
@@ -407,7 +424,7 @@ describe("冲突的两条出路（输出 26e）", () => {
     });
 });
 
-describe("切章与发布前先存（输出 26e）", () => {
+describe("切章与发布前先存（输出 26d）", () => {
     it("改完立即切章：先存旧章再载入新章", async () => {
         const server = fakeServer();
         await openStudio(server);
@@ -509,7 +526,7 @@ describe("切章与发布前先存（输出 26e）", () => {
     });
 });
 
-describe("字数上限（输出 26e）", () => {
+describe("字数上限（输出 26c）", () => {
     it("超过上限：状态轨显示“当前 / 上限”，保存与发布禁用；自动保存与 Ctrl+S 都不发请求，删回上限内后自动保存恢复", async () => {
         const server = fakeServer();
         await openStudio(server);
@@ -566,7 +583,7 @@ function controlContainerWidth(): (width: number) => void {
     };
 }
 
-describe("按键与离开页面的保护（输出 26e）", () => {
+describe("按键与离开页面的保护（输出 26b、26d）", () => {
     function press(key: string, init: KeyboardEventInit = {}, target: EventTarget = window): KeyboardEvent {
         const event = new KeyboardEvent("keydown", {key, ctrlKey: true, bubbles: true, cancelable: true, ...init});
         Object.defineProperty(event, "keyCode", {value: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0});
@@ -750,7 +767,7 @@ describe("手机壳与桌面壳来回切换（输出 26b、26f）", () => {
     });
 });
 
-describe("快捷键只触发一次（输出 26e）", () => {
+describe("快捷键只触发一次（输出 26b）", () => {
     function press(key: string, init: KeyboardEventInit = {}, target: EventTarget = document.body): KeyboardEvent {
         const event = new KeyboardEvent("keydown", {key, ctrlKey: true, bubbles: true, cancelable: true, ...init});
         target.dispatchEvent(event);

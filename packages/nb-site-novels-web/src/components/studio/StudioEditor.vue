@@ -338,7 +338,7 @@ defineExpose({
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-/* 写不出的提示只画颜色，不动盒模型：内边距一变，正文折行与光标位置跟着跳（输出 26e：状态切换不推动稿面）。
+/* 写不出的提示只画颜色，不动盒模型：内边距一变，正文折行与光标位置跟着跳（输出 26d：状态切换不推动稿面）。
    左侧的细条画在稿面外沿的留白里（伪元素绝对定位，不占流）。 */
 .se::before {
     content: "";
