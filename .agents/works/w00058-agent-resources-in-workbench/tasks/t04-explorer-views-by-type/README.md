@@ -53,7 +53,8 @@ updated: 2026-12-10
 - 第 1 轮原型 `@designer` 用 27 分钟交回（本地 `designer/report-r1.md`），草稿在草稿 worktree 的 `lab/web/drafts/w00058-t04/`（组件 `ProjectSidebarDraft`，13 个 `r1-` 场景）；主会话抽查了主路径与硬约束（没有裸控件与字面颜色）。[评审板](artifacts/review/index.html) v1 六题：切换放哪、“全部”的找与加载、会话展开的结构、`session.jsonl`、收起的标题、其余照原型。
 - 搭稿时发现、实现时要改的：`ExplorerTree` 要能给会话视图用（行尾相对时间与圆点、会话图标、`temps://` 挂到会话下的父级、滚到底的事件、搜索标字）；分区头动作一律悬停显示，按下的切换按钮也会隐去；四个分区都收起时下面空一块；服务端要有会话的分页与按标题搜索、“开着的对话”的公开清单、表情与 Skill 列出的来源。
 - [计划](plan.md)第一稿交两个 Sonnet 设计审查：[前端](evidences/design-review-frontend.txt) 13 条（阻断 2、重要 10、建议 1）、[服务端](evidences/design-review-backend.txt) 14 条（重要 11、建议 3），核实全部成立，第二稿已改进（处理见计划“设计审查的处理”）。
+- 实现进度（分支 `feat/w00058-t04-views`）：第 1 片 `fa880de0c`（视图缺省收起与权重、按下的动作常显、标题后缀）、第 2 片 `1398ad8c3`（会话索引、`page`、`sessionsChanged`）、第 3 片 `ed834a039`（虚拟根条目 `origin`，`nbook.files/schemes` 版本 3）、第 4 片 `20c19b74c`（开着的对话与贡献点 `explorer.conversation-source`）。受影响的 bun 与组件测试、typecheck 通过；第 1 片的浏览器测试 85 过 2 败，一条单独重跑通过（负载），一条在改动前的提交上同样失败（`workbench-views:1235`）。
 
 ## 下一步
 
-按[计划](plan.md)的切片实现，分支 `feat/w00058-t04-views`、worktree `.worktree/w00058-t04`；从第 1 片（工作台）开始。草稿 worktree 留到实现结束作对照。
+第 5 片：资源管理器按视图组织（计划 3.5），先写“测试分工”并派第一段 e2e；之后第 6 片会话视图、第 7 片 Spec 与收口。草稿 worktree 留到实现结束作对照；`.worktree/w00058-t04-verify` 是跑浏览器测试用的临时检出，收口时删。
