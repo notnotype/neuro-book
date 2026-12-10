@@ -3,7 +3,7 @@
 标题: 反馈窗口（w00053 t11 原型）
 ---
 
-# FeedbackWindow
+# FeedbackWindowDraft
 
 `w00053 t11` 第 1 轮数据驱动可交互原型：单栏非模态浮动窗口（与 `SurveyDialog` 同用 `FloatingWindow`），顶部用 `Tabs` 切换四个去处：`写反馈`、`草稿`、`已发送`、`Agent 遇到的问题`。窗口只消费状态并派发动作事件，状态变更全部由同目录 `model.ts` 纯函数完成。
 

@@ -6,8 +6,8 @@
 import {defineLabFixture, type LabFixture} from "../../scene-kit";
 import type FeedbackSettingsView from "./FeedbackSettingsView.vue";
 import type FeedbackToolCards from "./FeedbackToolCards.vue";
-import type FeedbackWindow from "./FeedbackWindow.vue";
-import type {ComposeStep} from "./FeedbackWindow.vue";
+import type FeedbackWindowDraft from "./FeedbackWindowDraft.vue";
+import type {ComposeStep} from "./FeedbackWindowDraft.vue";
 import type {FeedbackTab, IssuePrerequisite, IssueReportSetting, NetworkPrerequisite} from "./model";
 import {buildSettingsSample, buildToolCardsSample, buildWindowSample, type WindowPreset} from "./samples";
 import {localeFromScene, withDraftFeedbackText} from "./settings-bridge";
@@ -99,8 +99,8 @@ function toolCardsScene(id: string, label: string, section: "all" | "draft" | "i
 }
 
 export const fixtures: LabFixture[] = [
-    defineLabFixture<typeof FeedbackWindow>({
-        component: "FeedbackWindow",
+    defineLabFixture<typeof FeedbackWindowDraft>({
+        component: "FeedbackWindowDraft",
         scenes: [
             windowScene("from-help", "从帮助菜单打开：空白新反馈，光标落正文", {preset: "from-help", tab: "compose", step: "edit"}),
             windowScene("from-card-review", "从卡片“审阅”打开：Agent 草稿已归用户", {preset: "from-card-review", tab: "compose", step: "edit"}),
@@ -120,7 +120,7 @@ export const fixtures: LabFixture[] = [
             windowScene("pending-narrow-english", "390 宽（视口选 phone）、英文界面：正在发送与已发送", {preset: "with-pending", tab: "sent"}),
             windowScene("issues-narrow-english", "390 宽（视口选 phone）、英文界面：Agent 遇到的问题", {preset: "issues-from-prompt", tab: "issues"}),
         ],
-        load: async () => withDraftFeedbackText((await import("./FeedbackWindowFixture.vue")).default),
+        load: async () => withDraftFeedbackText((await import("./FeedbackWindowDraftFixture.vue")).default),
     }),
     defineLabFixture<typeof FeedbackSettingsView>({
         component: "FeedbackSettingsView",
