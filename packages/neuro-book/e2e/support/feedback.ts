@@ -34,6 +34,23 @@ export interface IngestRequest {
     readonly at: number;
 }
 
+export interface StoredMessage {
+    readonly messageId: string;
+    readonly category: string;
+    readonly title: string;
+    readonly body: string;
+    readonly contact: string | null;
+    readonly environment: string | null;
+}
+
+export interface StoredIssue {
+    readonly reportId: string;
+    readonly tool: string;
+    readonly issue: string;
+    readonly profile: string;
+    readonly environment: string;
+}
+
 export interface FeedbackIngest {
     /** 交给问卷插件的收件地址。 */
     readonly origin: string;
@@ -44,6 +61,13 @@ export interface FeedbackIngest {
     requests(): Promise<ReadonlyArray<IngestRequest>>;
     /** 收件端的库里记下的这份问卷的答卷编号。 */
     storedResponseIds(surveyId: string): Promise<ReadonlyArray<string>>;
+    /** 库里记下的反馈（`messageId` 即请求体里的反馈编号）与报告。 */
+    storedMessages(): Promise<ReadonlyArray<StoredMessage>>;
+    storedIssues(): Promise<ReadonlyArray<StoredIssue>>;
+    /** 下一个请求记进库之后丢掉回应：发送方看到连接被重置，结果不明。 */
+    loseNextResponse(): Promise<void>;
+    /** 之后的请求不交给模块，按给的回应回（请求照样记下）。 */
+    script(...responses: ReadonlyArray<{readonly status: number; readonly headers?: Readonly<Record<string, string>>; readonly body?: string}>): Promise<void>;
     /** 关掉收件端进程，核对正常退出。 */
     shutdown(): Promise<void>;
 }
@@ -69,6 +93,14 @@ export async function startFeedbackIngest(dir: string): Promise<FeedbackIngest> 
             await call("/listen", {});
         },
         requests: () => call<IngestRequest[]>("/requests"),
+        storedMessages: () => call<StoredMessage[]>("/messages"),
+        storedIssues: () => call<StoredIssue[]>("/issues"),
+        loseNextResponse: async () => {
+            await call("/lose", {});
+        },
+        script: async (...responses) => {
+            await call("/script", {responses});
+        },
         storedResponseIds: (surveyId) => call<string[]>(`/stored?surveyId=${encodeURIComponent(surveyId)}`),
         shutdown: async () => {
             child.stdin.end();
@@ -137,6 +169,17 @@ export async function activateWindow(page: Page): Promise<void> {
     await page.mouse.click(2, 2);
 }
 
+/**
+ * 推过时钟之后让服务端知道这个窗口“刚有过操作”：页面对输入的报告按一个间隔节流（上一次报告之后的几十秒内的点击只记下、等下一次定时报），
+ * 所以点击之后再派一个 `focus`，页面的前台监听立刻报一次（带上记下的输入）。
+ */
+export async function reassertPresence(page: Page): Promise<void> {
+    await activateWindow(page);
+    await page.evaluate(() => {
+        window.dispatchEvent(new Event("focus"));
+    });
+}
+
 /** 邀请通知：按通知栈与问卷标题定位（同遥测的告知通知）。 */
 export const inviteNotice = (page: Page, title: string = SURVEY_TITLE): Locator => page.locator("[data-notification-stack] [role='status']").filter({hasText: title});
 
@@ -186,3 +229,59 @@ export async function answerAll(page: Page): Promise<void> {
 export const nextButton = (page: Page): Locator => surveyDialog(page).getByRole("button", {name: "下一步"});
 export const submitButton = (page: Page): Locator => surveyDialog(page).getByRole("button", {name: "提交"});
 export const finishButton = (page: Page): Locator => surveyDialog(page).getByRole("button", {name: "完成"});
+
+// ---- 反馈窗口（docs/specs/feedback/messages.md 输出 17 到 22，issue-reports.md 输出 7、9） ----
+//
+// 属性是 w00053 t11 计划第 8 节“测试分工”约定的。与问卷对话框同名的几个（`data-feedback-summary`、`-raw`、`-env-toggle`、`-result`、`-cancel`）
+// 会在同一页并存，所以窗口里的定位一律先限定在 `[data-feedback-window]` 里。通知同问卷：按通知栈与标题文字定位。
+
+export type FeedbackTab = "compose" | "drafts" | "sent" | "issues";
+
+export const feedbackWindow = (page: Page): Locator => page.locator("[data-feedback-window]");
+export const feedbackTab = (page: Page, tab: FeedbackTab): Locator => feedbackWindow(page).locator(`[data-feedback-tab='${tab}']`);
+/** 属性可能落在输入控件上也可能落在外层（带装饰的控件）：往里找到真正能填的那个。 */
+const control = (root: Locator): Locator => root.locator("xpath=descendant-or-self::*[self::input or self::textarea][1]");
+export const composeField = (page: Page, field: "title" | "body" | "contact"): Locator => control(feedbackWindow(page).locator(`[data-feedback-${field}]`));
+export const composeEnvToggle = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-env-toggle]");
+export const feedbackStatus = (page: Page): Locator => feedbackWindow(page).locator("[data-dialog-status]");
+export const aiBadge = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-ai-badge]");
+export const nextStep = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-next]");
+export const sendButton = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-send]");
+export const backButton = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-back]");
+export const closeButton = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-close]");
+export const previewSummary = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-summary]");
+export const previewRaw = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-raw]");
+export const previewDestination = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-destination]");
+export const resultOf = (page: Page, kind: "recorded" | "uncertain"): Locator => feedbackWindow(page).locator(`[data-feedback-result='${kind}']`);
+export const draftRow = (page: Page, draftId?: string): Locator => feedbackWindow(page).locator(draftId === undefined ? "[data-feedback-draft]" : `[data-feedback-draft='${draftId}']`);
+export const sentRow = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-sent]");
+export const pendingRow = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-pending]");
+export const issueRow = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-issue]");
+export const issueSetting = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-issue-setting]");
+export const issueChoice = (page: Page, choice: "auto" | "never"): Locator => feedbackWindow(page).locator(`[data-feedback-issue-choice='${choice}']`);
+
+/** 帮助菜单“发送反馈…”打开反馈窗口（输出 1）。 */
+export async function openFeedbackFromHelp(page: Page): Promise<void> {
+    await page.locator("[data-workbench-titlebar] [role='menuitem']", {hasText: "帮助"}).click();
+    await page.getByRole("menuitem", {name: "发送反馈…"}).click();
+    await expect(feedbackWindow(page)).toBeVisible();
+}
+
+/** 切到窗口里的一个页签（按钮上带 `aria-selected` 之后才算到）。 */
+export async function openFeedbackTab(page: Page, tab: FeedbackTab): Promise<void> {
+    await feedbackTab(page, tab).click();
+    await expect(feedbackTab(page, tab)).toHaveAttribute("aria-selected", "true");
+}
+
+/** 写一份反馈：类别按分段选择里的可见文字。联系方式不给就不填。 */
+export async function composeMessage(page: Page, fields: {readonly category?: "问题" | "建议" | "其他"; readonly title: string; readonly body: string; readonly contact?: string}): Promise<void> {
+    if (fields.category !== undefined) await feedbackWindow(page).locator("[data-feedback-category]").getByText(fields.category, {exact: true}).click();
+    await composeField(page, "title").fill(fields.title);
+    await composeField(page, "body").fill(fields.body);
+    if (fields.contact !== undefined) await composeField(page, "contact").fill(fields.contact);
+}
+
+/** 通知栈里的一条：按标题文字（反馈插件的常驻通知同问卷邀请，通知不加测试属性）。 */
+export const noticeTitled = (page: Page, title: string | RegExp): Locator => page.locator("[data-notification-stack] [role='status']").filter({hasText: title});
+export const draftReminder = (page: Page): Locator => noticeTitled(page, "有一份反馈草稿等你审阅");
+export const inquiryNotice = (page: Page): Locator => noticeTitled(page, "要把 Agent 遇到的问题发给开发者吗？");
