@@ -853,6 +853,8 @@ async function placeOrder(level: ReadonlyArray<string> = []): Promise<string[]> 
 }
 
 test("拖动（验收 27）：内容文件夹里跨层放到两行之间、子树末尾按横向位置选层、从普通文件夹拖进来放到指定位置", async ({page}) => {
+    // 另外三个视图的节头占掉文件树的高度：窗口加高，拖动的起点与终点同时在视野里。
+    await page.setViewportSize({width: 1280, height: 820});
     await open(page);
     await item(page, "project://r4").click();
     await item(page, "project://r4/place.content").click();
@@ -1155,7 +1157,8 @@ test("边缘滚动中松手：文件落到松手时指针下的位置（docs/spe
 });
 
 test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
-    test.use({hasTouch: true});
+    // 另外三个视图的节头占掉文件树的高度：窗口加高，拖动的起点与终点同时在视野里。
+    test.use({hasTouch: true, viewport: {width: 1280, height: 820}});
 
     test("行上按下带 1 px 抖动，按住后拖到别的目录：不被隐式捕获的换手取消，也不让给树的滚动", async ({page}) => {
         await open(page);

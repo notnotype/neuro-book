@@ -1337,9 +1337,13 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
         await expect(toggle).toHaveAttribute("aria-pressed", "true");
         await expect(moving).toHaveCount(0);
-        // 底部面板那一节：显示着的内容里最靠下的那块。
+        // 底部面板那一节：面板入口条下面、横向落在它范围里的内容（侧栏靠下的分节可能比面板的内容更靠下）。
         const target = await page.evaluate(() => {
-            const contents = [...document.querySelectorAll<HTMLElement>("[data-workbench-surface] > [data-grid-scope] > [data-content]")].filter((element) => getComputedStyle(element).visibility === "visible");
+            const strip = document.querySelector('[data-workbench-surface] > [data-grid-scope] > [data-leaf="strip:panel"]')!.getBoundingClientRect();
+            const contents = [...document.querySelectorAll<HTMLElement>("[data-workbench-surface] > [data-grid-scope] > [data-content]")].filter((element) => {
+                const rect = element.getBoundingClientRect();
+                return getComputedStyle(element).visibility === "visible" && rect.top >= strip.top && rect.left < strip.right && rect.right > strip.left;
+            });
             const lowest = contents.sort((left, right) => right.getBoundingClientRect().top - left.getBoundingClientRect().top)[0]!;
             return {content: lowest.dataset.content!, leaf: lowest.dataset.contentLeaf!};
         });
