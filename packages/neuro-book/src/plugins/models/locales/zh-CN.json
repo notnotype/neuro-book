@@ -19,6 +19,10 @@
         "compaction": {
             "title": "自动压缩的触发点",
             "description": "上下文用到这个量就自动压缩。可以留预留量、按窗口的百分比，或者写固定的 token 数；每个模型也可以单独设置。"
+        },
+        "openRouterAttribution": {
+            "title": "向 OpenRouter 注明请求来自 NeuroBook",
+            "description": "请求头只带应用名称与网址，不含你的信息；只对地址是 OpenRouter 的服务商生效，你配了同名请求头时以你的为准"
         }
     },
     "settingsPages": {
