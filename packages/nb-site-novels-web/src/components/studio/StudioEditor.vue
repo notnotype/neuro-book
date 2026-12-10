@@ -333,16 +333,31 @@ defineExpose({
 <style scoped>
 /* 稿面排版：字体与行距沿用原来的正文文本框（`--font-display`），呼应阅读器的素笺版刻。 */
 .se {
+    position: relative;
     border-radius: var(--radius-inline);
-    transition:
-        box-shadow var(--motion-fast) var(--ease-layout),
-        background-color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+/* 写不出的提示只画颜色，不动盒模型：内边距一变，正文折行与光标位置跟着跳（输出 26e：状态切换不推动稿面）。
+   左侧的细条画在稿面外沿的留白里（伪元素绝对定位，不占流）。 */
+.se::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(var(--space-3) * -1);
+    width: calc(var(--border-w) * 2);
+    background-color: var(--status-danger);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .se--unwritable {
     background-color: color-mix(in srgb, var(--status-danger-bg) 38%, transparent);
-    box-shadow: inset calc(var(--border-w) * 2) 0 0 var(--status-danger);
-    padding-inline: var(--space-4);
+}
+
+.se--unwritable::before {
+    opacity: 1;
 }
 
 .se-mount :deep(.se-prose) {
@@ -583,6 +598,7 @@ defineExpose({
 
 @media (prefers-reduced-motion: reduce) {
     .se,
+    .se::before,
     .se-mount :deep(.se-prose .nb-callout),
     .se-mount :deep(.se-prose .nb-bilingual-block),
     .se-mount :deep(.se-prose align) {

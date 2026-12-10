@@ -4,6 +4,7 @@
  * 编辑器经挂在 `[data-studio-editor-body]` 上的 TipTap 实例驱动，不合成键盘。
  */
 import type {Editor} from "@tiptap/core";
+import {Slice} from "@tiptap/pm/model";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {createMemoryHistory} from "vue-router";
 
@@ -55,7 +56,7 @@ const TOC = {
     workId: "w_demo",
     tocVersion: 3,
     volumes: [{id: "v_1", workId: "w_demo", title: "卷一", sortOrder: 0, createdAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z"}],
-    chapters: [tocChapter("c_1", "第一章 雾起", 0, 2), tocChapter("c_2", "第二章 渡口", 1, 1)],
+    chapters: [tocChapter("c_1", "第一章 雾起", 0, 2), tocChapter("c_2", "第二章 渡口", 1, 1), tocChapter("c_3", "第三章 灯塔", 2, 1)],
 };
 
 function draftBody(chapterId: string, contentMd: string, draftVersion: number) {
@@ -87,6 +88,10 @@ interface FakeServer {
     visibility: string;
     /** 读这些章的草稿时回 500（载入失败的用例）。 */
     readonly failDraftGet: Set<string>;
+    /** 读这些章的草稿时一直不回答，直到页面中止请求（载入还在途中的用例）。 */
+    readonly holdDraftGet: Set<string>;
+    /** 读草稿的请求到达时先执行一下（在回答之前），用来在载入途中制造作者的操作。 */
+    onDraftGet: ((chapterId: string) => void) | null;
 }
 
 function fakeServer(): FakeServer {
@@ -97,6 +102,8 @@ function fakeServer(): FakeServer {
         remoteDraft: {contentMd: "旧正文", draftVersion: 2},
         visibility: "public",
         failDraftGet: new Set<string>(),
+        holdDraftGet: new Set<string>(),
+        onDraftGet: null,
         fetch: (async (input, init) => {
             const url = String(input);
             const method = init?.method ?? "GET";
@@ -113,6 +120,12 @@ function fakeServer(): FakeServer {
                 const chapterId = draftMatch[1]!;
                 if (method === "GET") {
                     server.calls.push(`GET:${chapterId}`);
+                    server.onDraftGet?.(chapterId);
+                    if (server.holdDraftGet.has(chapterId)) {
+                        return new Promise<Response>((_resolve, reject) => {
+                            init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+                        });
+                    }
                     if (server.failDraftGet.has(chapterId)) return jsonResponse({error: "internal", message: "boom"}, 500);
                     const remote = chapterId === "c_1" ? server.remoteDraft : {contentMd: "第二章正文", draftVersion: 1};
                     return jsonResponse(draftBody(chapterId, remote.contentMd, remote.draftVersion));
@@ -136,7 +149,11 @@ function fakeServer(): FakeServer {
 let activeSite: StartedNovelsSite | null = null;
 let mountEl: HTMLElement | null = null;
 
+const realResizeObserver = globalThis.ResizeObserver;
+
 afterEach(() => {
+    globalThis.ResizeObserver = realResizeObserver;
+    Reflect.deleteProperty(window, "confirm");
     activeSite?.unmount();
     activeSite = null;
     mountEl?.remove();
@@ -226,6 +243,34 @@ describe("状态轨七态（输出 26e）", () => {
         click("[data-studio-save-retry]");
         await vi.waitFor(() => expect(railState()).toBe("saved"));
         expect(server.puts.map((p) => p.text.trim())).toEqual(["新稿", "新稿"]);
+    });
+
+    it("贴图提示只在已保存、有未保存改动时占右侧槽位：保存失败与写不出时让位给原因与“重试”", async () => {
+        const server = fakeServer();
+        server.putHandler = () => jsonResponse({error: "internal", message: "boom"}, 500);
+        await openStudio(server);
+
+        const {view} = editorRoot().editor;
+        const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "shot.png", {type: "image/png"});
+        const event = {clipboardData: {files: [png], getData: () => ""}, preventDefault: () => {}} as unknown as ClipboardEvent;
+        view.someProp("handlePaste", (handle) => handle(view, event, Slice.empty));
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-paste-notice]")).not.toBeNull());
+
+        writeBody("贴图之后写的");
+        click("[data-studio-save-draft]");
+        await vi.waitFor(() => expect(railState()).toBe("error"));
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-save-retry]")).not.toBeNull());
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-paste-notice]")).toBeNull());
+
+        // 写不出同理
+        server.putHandler = null;
+        click("[data-studio-save-retry]");
+        await vi.waitFor(() => expect(railState()).toBe("saved"));
+        view.someProp("handlePaste", (handle) => handle(view, event, Slice.empty));
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-paste-notice]")).not.toBeNull());
+        breakDocument();
+        await vi.waitFor(() => expect(railState()).toBe("unwritable"));
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-paste-notice]")).toBeNull());
     });
 
     it("conflict：保存撞上 409 进入冲突态，保存与发布禁用", async () => {
@@ -377,6 +422,43 @@ describe("切章与发布前先存（输出 26e）", () => {
         expect(mountEl!.querySelector('[data-studio-chapter="c_2"]')?.getAttribute("aria-current")).toBe("true");
     });
 
+    it("连点换章、第二次载入失败：稿面还是原章，之后保存只能写给原章，不会写给没载入的章", async () => {
+        const server = fakeServer();
+        server.holdDraftGet.add("c_2");
+        server.failDraftGet.add("c_3");
+        await openStudio(server);
+
+        click('[data-studio-chapter="c_2"]');
+        await vi.waitFor(() => expect(server.calls).toContain("GET:c_2"));
+        // c_2 的载入还在途中，作者又点了 c_3，c_3 的载入失败
+        click('[data-studio-chapter="c_3"]');
+        await vi.waitFor(() => expect(railState()).toBe("error"));
+        expect(bodyText()).toBe("旧正文");
+        expect(mountEl!.querySelector('[data-studio-chapter="c_1"]')?.getAttribute("aria-current")).toBe("true");
+
+        writeBody("失败后继续写的");
+        await vi.waitFor(() => expect(disabled("[data-studio-save-draft]")).toBe(false));
+        click("[data-studio-save-draft]");
+        await vi.waitFor(() => expect(server.puts.length).toBeGreaterThan(0));
+        await vi.waitFor(() => expect(railState()).toBe("saved"));
+        expect(server.puts.map((p) => p.chapterId)).toEqual(["c_1"]);
+    });
+
+    it("换章载入完成、旧编辑器卸载前一刻还有补交：补交被丢弃，新章不被标脏、不写入旧章的字", async () => {
+        const server = fakeServer();
+        await openStudio(server);
+        // 先交稿的那一步已经过去；GET 回答之前，旧编辑器（此刻只读）里又有了没交出的改动。
+        server.onDraftGet = (chapterId) => {
+            if (chapterId === "c_2") editorRoot().editor.commands.setContent("<p>迟到的字</p>");
+        };
+        click('[data-studio-chapter="c_2"]');
+        await vi.waitFor(() => expect(bodyText()).toBe("第二章正文"));
+        await flushUi();
+        expect(bodyText()).toBe("第二章正文");
+        expect(railState()).toBe("saved");
+        expect(server.puts).toHaveLength(0);
+    });
+
     it("写不出时切章：留在原章，不发任何保存与载入请求", async () => {
         const server = fakeServer();
         await openStudio(server);
@@ -407,7 +489,7 @@ describe("切章与发布前先存（输出 26e）", () => {
 });
 
 describe("字数上限（输出 26e）", () => {
-    it("超过上限：状态轨显示“当前 / 上限”，保存与发布禁用，不发保存请求", async () => {
+    it("超过上限：状态轨显示“当前 / 上限”，保存与发布禁用；自动保存与 Ctrl+S 都不发请求，删回上限内后自动保存恢复", async () => {
         const server = fakeServer();
         await openStudio(server);
         writeBody("字".repeat(100_001));
@@ -415,6 +497,18 @@ describe("字数上限（输出 26e）", () => {
         expect(disabled("[data-studio-save-draft]")).toBe(true);
         expect(disabled("[data-studio-publish]")).toBe(true);
         expect(mountEl!.querySelector("[data-studio-limit-badge]")?.textContent).toContain("100,000");
+
+        // 等过自动保存的 1.5 秒防抖（等的就是“没有请求发出”，没有可观察的信号能替代）。
+        await new Promise((resolve) => setTimeout(resolve, 1700));
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "s", ctrlKey: true, cancelable: true}));
+        await flushUi();
+        expect(server.puts).toHaveLength(0);
+        expect(railState()).not.toBe("error");
+
+        writeBody("删回上限内");
+        await vi.waitFor(() => expect(server.puts).toHaveLength(1), {timeout: 5000});
+        expect(server.puts[0]!.text).toContain("删回上限内");
+        await vi.waitFor(() => expect(railState()).toBe("saved"));
     });
 
     it("接近上限（80%）才出现徽标，平时不出现", async () => {
@@ -424,6 +518,210 @@ describe("字数上限（输出 26e）", () => {
         writeBody("字".repeat(80_000));
         await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-limit-badge]")).not.toBeNull());
         expect(disabled("[data-studio-save-draft]")).toBe(false);
+    });
+});
+
+/**
+ * 把页面容器的宽度“变成”给定值：页面按容器宽度（不是窗口）分桌面与手机壳，happy-dom 没有布局，
+ * 所以包住 `ResizeObserver`，对观察页面根的那个回调手动推一次尺寸。必须在挂载页面之前调用。
+ */
+function controlContainerWidth(): (width: number) => void {
+    const observers: {callback: ResizeObserverCallback; target: Element}[] = [];
+    class FakeResizeObserver {
+        constructor(private readonly callback: ResizeObserverCallback) {}
+        observe(target: Element): void {
+            observers.push({callback: this.callback, target});
+        }
+        unobserve(): void {}
+        disconnect(): void {}
+    }
+    globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
+    return (width) => {
+        const page = observers.filter((o) => o.target.hasAttribute("data-studio-work-page"));
+        if (page.length === 0) throw new Error("页面还没有观察容器宽度");
+        for (const o of page) o.callback([{contentRect: {width}, target: o.target} as unknown as ResizeObserverEntry], {} as ResizeObserver);
+    };
+}
+
+describe("按键与离开页面的保护（输出 26e）", () => {
+    function press(key: string, init: KeyboardEventInit = {}, target: EventTarget = window): KeyboardEvent {
+        const event = new KeyboardEvent("keydown", {key, ctrlKey: true, bubbles: true, cancelable: true, ...init});
+        Object.defineProperty(event, "keyCode", {value: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0});
+        target.dispatchEvent(event);
+        return event;
+    }
+    const expanded = (): string | null => mountEl!.querySelector("[data-studio-toggle-tree]")?.getAttribute("aria-expanded") ?? null;
+
+    it("焦点在稿面里：Ctrl+S 保存一次，Ctrl+\\ 开合目录一次；Ctrl+Shift+S 归编辑器（删除线），页面不保存", async () => {
+        const server = fakeServer();
+        await openStudio(server);
+        const {editor} = editorRoot();
+        const dom = editor.view.dom;
+
+        writeBody("稿面里按保存");
+        expect(press("s", {}, dom).defaultPrevented).toBe(true);
+        await vi.waitFor(() => expect(server.puts).toHaveLength(1));
+        await vi.waitFor(() => expect(railState()).toBe("saved"));
+
+        const before = expanded();
+        press("\\", {}, dom);
+        await vi.waitFor(() => expect(expanded()).not.toBe(before));
+        await flushUi();
+        expect(expanded()).not.toBe(before);
+
+        editor.commands.focus();
+        editor.commands.setTextSelection({from: 1, to: 3});
+        press("S", {shiftKey: true}, dom);
+        await flushUi();
+        expect(server.puts).toHaveLength(1);
+        expect(JSON.stringify(editor.getJSON())).toContain("strike");
+    });
+
+    it("焦点在批注卡的意见框里：Ctrl+S 与 Ctrl+\\ 同样只触发一次", async () => {
+        const server = fakeServer();
+        await openStudio(server);
+        const {editor} = editorRoot();
+        editor.commands.focus();
+        editor.commands.setTextSelection({from: 1, to: 3});
+        press("m", {altKey: true}, editor.view.dom);
+        await vi.waitFor(() => expect(document.body.querySelector("[data-comment-input]")).not.toBeNull());
+        const input = document.body.querySelector<HTMLElement>("[data-comment-input]")!;
+
+        writeBody("批注卡里按保存", false);
+        press("s", {}, input);
+        await vi.waitFor(() => expect(server.puts).toHaveLength(1));
+
+        const before = expanded();
+        press("\\", {}, input);
+        await vi.waitFor(() => expect(expanded()).not.toBe(before));
+        await flushUi();
+        expect(expanded()).not.toBe(before);
+        expect(server.puts).toHaveLength(1);
+    });
+
+    it("输入法组字中的 Ctrl+S 页面不响应", async () => {
+        const server = fakeServer();
+        await openStudio(server);
+        writeBody("组字中的稿");
+        await vi.waitFor(() => expect(railState()).toBe("dirty"));
+        const event = press("s", {isComposing: true});
+        await flushUi();
+        expect(event.defaultPrevented).toBe(false);
+        expect(server.puts).toHaveLength(0);
+        expect(railState()).toBe("dirty");
+    });
+
+    it("冲突期间不自动保存：等过 1.5 秒防抖也不再发请求", async () => {
+        const server = fakeServer();
+        server.putHandler = () => jsonResponse({error: "draft_conflict", message: "conflict", details: {draftVersion: 5}}, 409);
+        await openStudio(server);
+        writeBody("本地稿");
+        click("[data-studio-save-draft]");
+        await vi.waitFor(() => expect(railState()).toBe("conflict"));
+        expect(server.puts).toHaveLength(1);
+
+        writeBody("冲突后又改的");
+        // 等的就是“没有请求发出”，没有可观察的信号能替代这 1.5 秒。
+        await new Promise((resolve) => setTimeout(resolve, 1700));
+        expect(server.puts).toHaveLength(1);
+        expect(railState()).toBe("conflict");
+    });
+
+    it("关闭标签页（beforeunload）：有未保存的改动或写不出时拦下，干净时放行", async () => {
+        const server = fakeServer();
+        await openStudio(server);
+        const unload = (): boolean => {
+            const event = new Event("beforeunload", {cancelable: true});
+            window.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        expect(unload()).toBe(false);
+
+        writeBody("还没保存的字", false);
+        expect(unload()).toBe(true);
+        await vi.waitFor(() => expect(railState()).toBe("dirty"));
+        click("[data-studio-save-draft]");
+        await vi.waitFor(() => expect(server.puts).toHaveLength(1));
+        await vi.waitFor(() => expect(railState()).toBe("saved"));
+        expect(unload()).toBe(false);
+
+        breakDocument();
+        await vi.waitFor(() => expect(railState()).toBe("unwritable"));
+        expect(unload()).toBe(true);
+    });
+
+    it("离开页面（路由守卫）：先存再走；写不出时按确认框的回答，选留下就不走", async () => {
+        const server = fakeServer();
+        await openStudio(server);
+        const router = activeSite!.router;
+
+        writeBody("离开前的最后一笔", false);
+        await router.push("/");
+        expect(server.puts).toHaveLength(1);
+        expect(server.puts[0]!.text).toContain("离开前的最后一笔");
+        expect(router.currentRoute.value.path).toBe("/");
+
+        await router.push("/studio/works/w_demo");
+        await vi.waitFor(() => expect(bodyText()).toBe("旧正文"));
+        breakDocument();
+        await vi.waitFor(() => expect(railState()).toBe("unwritable"));
+        // happy-dom 的 window 没有 confirm：补一个假的，记下被问过几次。
+        let asked = 0;
+        window.confirm = () => {
+            asked += 1;
+            return false;
+        };
+        await router.push("/");
+        expect(asked).toBe(1);
+        expect(router.currentRoute.value.path).toBe("/studio/works/w_demo");
+        expect(server.puts).toHaveLength(1);
+    });
+});
+
+describe("手机壳与桌面壳来回切换（输出 26b、26f）", () => {
+    it("容器宽度从手机变回桌面后，稿面里的 Ctrl+K、Ctrl+Alt+M、斜杠菜单的方向键与 Enter 仍有效", async () => {
+        const setWidth = controlContainerWidth();
+        await openStudio(fakeServer());
+        const inDocument = (selector: string): Element | null => document.body.querySelector(selector);
+        const press = (key: string, init: KeyboardEventInit = {}): void => {
+            const event = new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...init});
+            Object.defineProperty(event, "keyCode", {value: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0});
+            editorRoot().editor.view.dom.dispatchEvent(event);
+        };
+        const select = (): void => {
+            editorRoot().editor.commands.focus();
+            editorRoot().editor.commands.setTextSelection({from: 1, to: 3});
+        };
+
+        setWidth(600);
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-dock]")).not.toBeNull());
+        setWidth(1000);
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-dock]")).toBeNull());
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-toolbar]")).not.toBeNull());
+        await flushUi();
+
+        select();
+        press("k", {ctrlKey: true});
+        await vi.waitFor(() => expect(inDocument("[data-editor-link-card]")).not.toBeNull());
+        press("Escape");
+        await vi.waitFor(() => expect(inDocument("[data-editor-link-card]")).toBeNull());
+
+        select();
+        press("m", {ctrlKey: true, altKey: true});
+        await vi.waitFor(() => expect(inDocument("[data-comment-input]")).not.toBeNull());
+        press("Escape");
+        await vi.waitFor(() => expect(inDocument("[data-comment-input]")).toBeNull());
+
+        // 斜杠菜单：空段落行首打 /，Enter 选中第一项（不是换段）。
+        const {editor} = editorRoot();
+        editor.commands.setContent("<p></p>");
+        editor.commands.focus("start");
+        editor.commands.insertContent("/");
+        await vi.waitFor(() => expect(inDocument("[data-studio-slash]")).not.toBeNull());
+        press("ArrowDown");
+        press("Enter");
+        await vi.waitFor(() => expect(inDocument("[data-studio-slash]")).toBeNull());
+        expect(editor.getText()).not.toContain("/");
     });
 });
 

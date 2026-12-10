@@ -633,8 +633,6 @@ async function loadChapterDraft(chapterId: string): Promise<boolean> {
     draftLoadController = ac;
     const loadSeq = ++draftLoadSeq;
 
-    // 载入失败时稿面还是旧章的内容：要退回旧章，不能让 `activeChapterId` 指着没载入的章（之后保存会把旧章的字写给它）。
-    const previousChapterId = activeChapterId.value;
     activeChapterId.value = chapterId;
     draftLoading.value = true;
     draftConflict.value = false;
@@ -645,7 +643,9 @@ async function loadChapterDraft(chapterId: string): Promise<boolean> {
     draftLoading.value = false;
     if (!res.ok) {
         if (res.failure.kind === "aborted") return false;
-        if (previousChapterId !== null && draft.value?.chapterId === previousChapterId) activeChapterId.value = previousChapterId;
+        // 载入失败时稿面还是原来那章的内容：`activeChapterId` 要回到稿面的主人，不能指着没载入的章（之后保存会把稿面的字写给它）。
+        // 不取调用时的 `activeChapterId`：连点换章时它可能是上一次还在途中、已被中止的那章。
+        if (draft.value !== null) activeChapterId.value = draft.value.chapterId;
         saveStatus.value = ctx.formatFailure(res.failure);
         return false;
     }
@@ -757,10 +757,12 @@ function markDraftDirty(): void {
 
 async function runSingleSave(force: boolean): Promise<boolean> {
     if (!draft.value || !activeChapterId.value || draftLoading.value) return false;
+    // 底线：写入目标只能是稿面的主人。`activeChapterId` 与稿面错位（别的路径漏回退）时宁可不存，也不把一章的字写给另一章。
+    if (draft.value.chapterId !== activeChapterId.value) return false;
     if (isRemovedWork.value) return false;
     if (draftConflict.value && !force) return false;
     const mySeq = draftEditSeq;
-    const chapterIdAtStart = activeChapterId.value;
+    const chapterIdAtStart = draft.value.chapterId;
     saving.value = true;
     saveStatus.value = "";
 
@@ -822,6 +824,8 @@ async function saveDraft(force = false): Promise<boolean> {
     }
     // 编辑器里最后一小段还没交出：先交，`editBody` 才是最新的（组字中会等输入法结束）。
     if (!(await flushEditor())) return false;
+    // 超过字数上限（输出 26c）：服务端也会拒收，这里不发请求，状态轨已经给出超限提示。自动保存、快捷键、重试与发布前的隐式保存都走这里。
+    if (editorStats.value.overLimit) return false;
     if (saveDrainPromise) {
         await saveDrainPromise;
         if (!draftDirty.value && !force) return true;

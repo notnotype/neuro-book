@@ -926,6 +926,25 @@ describe("编辑器用 key 真重建（输出 26b）", () => {
     });
 });
 
+describe("两个工具条先后接管同一个编辑器（输出 26b、26f）", () => {
+    it("新实例先登记、旧实例后卸载（壳在桌面与手机之间切换的补丁顺序）：稿面的 Ctrl+K 仍打开链接卡", async () => {
+        const editorWrapper = mount(StudioEditor, {props: {modelValue: "一段文字\n"}, attachTo: document.body});
+        mounted.push(editorWrapper);
+        const editor = (editorWrapper.vm as unknown as {editor: Editor}).editor;
+        const old = mount(StudioEditorTools, {props: {editor}, attachTo: document.body});
+        mounted.push(old);
+        const next = mount(StudioEditorTools, {props: {editor}, attachTo: document.body});
+        mounted.push(next);
+        old.unmount();
+        await settle();
+
+        await select(editor, "文字");
+        press(editor, "k", {ctrlKey: true});
+        await settle();
+        expect(body("[data-editor-link-card]")).not.toBeNull();
+    });
+});
+
 describe("快捷键（输出 26b）", () => {
     it("Ctrl+B、Ctrl+I、Ctrl+Shift+S、Ctrl+E：粗体、斜体、删除线、行内代码", async () => {
         const studio = openStudio("一段文字\n");

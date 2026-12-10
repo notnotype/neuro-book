@@ -54,8 +54,10 @@ const mode = computed<"readonly" | "conflict" | "empty" | "normal">(() => {
 const limitText = computed(
     () => `${props.codePointCount.toLocaleString("zh-CN")} / ${NOVELS_LIMITS.chapterContentMax.toLocaleString("zh-CN")}`,
 );
-/** 右侧槽位当前显示什么：提示优先，然后按保存状态。槽位自己原位淡入淡出。 */
-const slotKey = computed(() => (props.notice ? "notice" : props.state));
+/** 贴图提示只在没有更要紧的事时占槽位：保存失败与写不出的文字和“重试”不能被它盖住。 */
+const showNotice = computed(() => props.notice !== "" && (props.state === "saved" || props.state === "dirty"));
+/** 右侧槽位当前显示什么；槽位自己原位淡入淡出。 */
+const slotKey = computed(() => (showNotice.value ? "notice" : props.state));
 const dotClass = computed(() => {
     if (props.state === "dirty" || props.state === "saving") return "ssr__dot--warning";
     return "ssr__dot--neutral";
@@ -157,7 +159,7 @@ const dotClass = computed(() => {
 
                 <div class="ssr__right ssr__slot" data-studio-save-stamp>
                     <Transition name="ssr-fade" mode="out-in">
-                        <span v-if="notice" :key="slotKey" class="ssr__danger-text" data-studio-paste-notice>{{ notice }}</span>
+                        <span v-if="showNotice" :key="slotKey" class="ssr__danger-text" data-studio-paste-notice>{{ notice }}</span>
                         <span v-else-if="state === 'saving'" :key="slotKey" class="ssr__item">
                             <Spinner size="sm" :label="t('studio.rail.saving')" />
                             <span class="ssr__meta">{{ t("studio.rail.saving") }}</span>
@@ -217,20 +219,34 @@ const dotClass = computed(() => {
     min-width: 0;
     margin-inline: auto;
     padding: var(--space-2) 0;
-    border-radius: var(--radius-control);
-    background-color: transparent;
-    transition:
-        width var(--motion-layout) var(--ease-layout),
-        background-color var(--motion-fast) var(--ease-layout);
+    transition: width var(--motion-layout) var(--ease-layout);
 }
 
 .ssr--focus .ssr__row {
     width: min(760px, 100%);
 }
 
-.ssr--danger .ssr__row {
-    padding-inline: var(--space-4);
+/* 危险态的底色画在伪元素上，向两侧外扩：不改行的内边距，左侧文字在状态切换时不横移。 */
+.ssr__row {
+    position: relative;
+    isolation: isolate;
+}
+
+.ssr__row::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline: calc(var(--space-4) * -1);
+    z-index: -1;
+    border-radius: var(--radius-control);
     background-color: color-mix(in srgb, var(--status-danger-bg) 62%, var(--page-surface, var(--bg-panel)));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.ssr--danger .ssr__row::before {
+    opacity: 1;
 }
 
 .ssr__left {
@@ -356,12 +372,14 @@ const dotClass = computed(() => {
     background-color: color-mix(in srgb, var(--status-danger-bg) 56%, var(--page-surface, var(--bg-panel)));
 }
 
-.ssr--compact .ssr__row,
-.ssr--compact.ssr--danger .ssr__row {
+.ssr--compact .ssr__row {
     width: 100%;
     gap: var(--space-2);
     padding: 0;
-    background-color: transparent;
+}
+
+.ssr--compact .ssr__row::before {
+    display: none;
 }
 
 .ssr--compact .ssr__left {
@@ -384,6 +402,7 @@ const dotClass = computed(() => {
 
 @media (prefers-reduced-motion: reduce) {
     .ssr__row,
+    .ssr__row::before,
     .ssr__dot,
     .ssr--compact,
     .ssr-fade-enter-active,

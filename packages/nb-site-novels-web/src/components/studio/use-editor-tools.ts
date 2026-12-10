@@ -44,7 +44,7 @@ import type {Ref} from "vue";
 import type {useNovelsText} from "../../text";
 import {createCommentLineAnchor, createNodeTopAnchor, createPosAnchor, createSelectionAnchor} from "./editor-anchors";
 import type {VirtualAnchor} from "./editor-anchors";
-import {setStudioKeyHandlers} from "./editor-keys";
+import {clearStudioKeyHandlers, setStudioKeyHandlers} from "./editor-keys";
 import {isImeKeydown, RELOAD_TRANSACTION_META, trackComposition} from "./editor-model";
 import {isSiteAllowedHref} from "./editor-language";
 import {EMPTY_SNAPSHOT, filterSlashCommands, normalizeAlignOption, normalizeCalloutKind, SLASH_COMMANDS, SLASH_GROUPS} from "./editor-tools-model";
@@ -758,7 +758,8 @@ export function useEditorTools(options: EditorToolsOptions) {
             instance.on("focus", onFocus);
             instance.on("blur", onBlur);
             dom.addEventListener("click", handleEditorClick);
-            setStudioKeyHandlers(instance, {comment: openCommentAction, link: openLinkCard, intercept: interceptKey});
+            const keyHandlers = {comment: openCommentAction, link: openLinkCard, intercept: interceptKey};
+            setStudioKeyHandlers(instance, keyHandlers);
             syncEditorUi();
             onCleanup(() => {
                 instance.off("transaction", onTransaction);
@@ -770,7 +771,7 @@ export function useEditorTools(options: EditorToolsOptions) {
                 dom.removeAttribute("aria-controls");
                 dom.removeAttribute("aria-activedescendant");
                 dom.removeEventListener("click", handleEditorClick);
-                setStudioKeyHandlers(instance, null);
+                clearStudioKeyHandlers(instance, keyHandlers);
                 highlightedDialectEl?.removeAttribute("data-dialect-active");
                 highlightedDialectEl = null;
                 lastDocRef = null;

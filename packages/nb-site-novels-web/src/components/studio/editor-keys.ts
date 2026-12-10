@@ -27,10 +27,17 @@ export interface StudioKeyHandlers {
 
 const registry = new WeakMap<Editor, StudioKeyHandlers>();
 
-/** 登记（或传 null 撤销）这个编辑器的按键处理；每个编辑器只有一份。 */
-export function setStudioKeyHandlers(editor: Editor, handlers: StudioKeyHandlers | null): void {
-    if (handlers === null) registry.delete(editor);
-    else registry.set(editor, handlers);
+/** 登记这个编辑器的按键处理；每个编辑器只有一份，后登记的顶替先登记的。 */
+export function setStudioKeyHandlers(editor: Editor, handlers: StudioKeyHandlers): void {
+    registry.set(editor, handlers);
+}
+
+/**
+ * 撤销登记，但只撤自己登记的那一份。同一个编辑器可能先后（甚至同时）被两个工具条实例接管：壳在桌面与手机之间切换时，
+ * 新实例的登记与旧实例的清理谁先谁后取决于 Vue 的补丁顺序；无条件撤销会把刚登记的新实例也撤掉，Ctrl+K 与斜杠菜单的键从此失灵。
+ */
+export function clearStudioKeyHandlers(editor: Editor, handlers: StudioKeyHandlers): void {
+    if (registry.get(editor) === handlers) registry.delete(editor);
 }
 
 export const StudioEditorKeys = Extension.create({
