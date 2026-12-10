@@ -8,6 +8,7 @@ import {Slice} from "@tiptap/pm/model";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {createMemoryHistory} from "vue-router";
 
+import {AUTOSAVE_MS} from "./components/studio/studio-model";
 import {startNovelsSite, type StartedNovelsSite} from "./site";
 
 type EditorRoot = HTMLElement & {editor: Editor};
@@ -150,8 +151,10 @@ let activeSite: StartedNovelsSite | null = null;
 let mountEl: HTMLElement | null = null;
 
 const realResizeObserver = globalThis.ResizeObserver;
+const realSetTimeout = globalThis.setTimeout;
 
 afterEach(() => {
+    globalThis.setTimeout = realSetTimeout;
     globalThis.ResizeObserver = realResizeObserver;
     Reflect.deleteProperty(window, "confirm");
     activeSite?.unmount();
@@ -166,6 +169,24 @@ async function flushUi(): Promise<void> {
     for (let i = 0; i < 12; i += 1) {
         await Promise.resolve();
     }
+}
+
+/**
+ * 自动保存的防抖计时器（`AUTOSAVE_MS`）跑完的信号：要断言“到点了也没有发请求”时，据此知道到点已过，不按固定时长等。
+ * 在引发编辑之前调用；返回的函数给出“下一次这个计时器跑完”的承诺（回调已执行，页面据此发起的保存尚在异步途中，调用方再让微任务排空）。
+ */
+function watchAutosaveTimer(): () => Promise<void> {
+    let waiters: (() => void)[] = [];
+    globalThis.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+        if (delay !== AUTOSAVE_MS || typeof handler !== "function") return realSetTimeout(handler, delay, ...args);
+        return realSetTimeout(() => {
+            handler(...args);
+            const released = waiters;
+            waiters = [];
+            for (const release of released) release();
+        }, delay);
+    }) as typeof setTimeout;
+    return () => new Promise<void>((resolve) => waiters.push(resolve));
 }
 
 async function openStudio(server: FakeServer): Promise<EditorRoot> {
@@ -492,14 +513,16 @@ describe("字数上限（输出 26e）", () => {
     it("超过上限：状态轨显示“当前 / 上限”，保存与发布禁用；自动保存与 Ctrl+S 都不发请求，删回上限内后自动保存恢复", async () => {
         const server = fakeServer();
         await openStudio(server);
+        const autosaveRan = watchAutosaveTimer()();
         writeBody("字".repeat(100_001));
         await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-limit-badge]")).not.toBeNull());
         expect(disabled("[data-studio-save-draft]")).toBe(true);
         expect(disabled("[data-studio-publish]")).toBe(true);
         expect(mountEl!.querySelector("[data-studio-limit-badge]")?.textContent).toContain("100,000");
 
-        // 等过自动保存的 1.5 秒防抖（等的就是“没有请求发出”，没有可观察的信号能替代）。
-        await new Promise((resolve) => setTimeout(resolve, 1700));
+        // 自动保存的防抖计时器到点之后，也没有请求发出。
+        await autosaveRan;
+        await flushUi();
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "s", ctrlKey: true, cancelable: true}));
         await flushUi();
         expect(server.puts).toHaveLength(0);
@@ -614,15 +637,17 @@ describe("按键与离开页面的保护（输出 26e）", () => {
     it("冲突期间不自动保存：等过 1.5 秒防抖也不再发请求", async () => {
         const server = fakeServer();
         server.putHandler = () => jsonResponse({error: "draft_conflict", message: "conflict", details: {draftVersion: 5}}, 409);
+        const nextAutosave = watchAutosaveTimer();
         await openStudio(server);
         writeBody("本地稿");
         click("[data-studio-save-draft]");
         await vi.waitFor(() => expect(railState()).toBe("conflict"));
         expect(server.puts).toHaveLength(1);
 
+        const autosaveRan = nextAutosave();
         writeBody("冲突后又改的");
-        // 等的就是“没有请求发出”，没有可观察的信号能替代这 1.5 秒。
-        await new Promise((resolve) => setTimeout(resolve, 1700));
+        await autosaveRan;
+        await flushUi();
         expect(server.puts).toHaveLength(1);
         expect(railState()).toBe("conflict");
     });
