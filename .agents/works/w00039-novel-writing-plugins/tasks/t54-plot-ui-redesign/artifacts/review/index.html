@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 19 轮：用完整版星瑕看“段”和“直链”</title>
+<title>第 20 轮：因果网按段看</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; --group: #f3f0e8; }
 * { box-sizing: border-box; }
@@ -24,6 +24,9 @@ th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: le
 th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 .crop { max-width: 300px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 760px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.narrowfig { max-width: 360px; }
 .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .opt { padding: 14px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 10px; align-content: start; }
 .opt p { margin: 0; }
@@ -34,11 +37,71 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 19 轮：用完整版星瑕看“段”和“直链”</h1>
+<h1>第 20 轮：因果网按段看</h1>
+
+<section data-nbdev-question="r20-segment-view" data-nbdev-type="confirm" data-nbdev-label="按段看按这一版定">
+  <h2>按段看按这一版定吗？</h2>
+  <p class="rec"><strong>推荐定。</strong>四段逐段量过：只出这一段的主线和窗口里有场景的支线，道头的数等于道上的卡加小圈，挂两条线的场景只画一次，前因都在后果左边；“设为前因”点了接上、撤销退回。</p>
+  <div class="fig">
+    <h3>第 1 段 做个好哥哥，打开时（90%）</h3>
+    <img class="shot" src="r20/seg1.webp" alt="按段看第 1 段：左边道头六条线（做个好哥哥 14、兄妹的心结 15、官方的腐败 16、双王 3、彗的研究 12、面馆打工 5），带勾选框；前史的支线卡片在左，主线第一场“回家”在右上；挂几条线的场景在别的道上留空心小圈，竖虚线连到卡片；“冬至夜的研究室”标着讲在第 33 章">
+  </div>
+  <div class="grid2">
+    <div class="fig">
+      <h3>第 2 段 巡检组的影子，左端接上一段</h3>
+      <img class="shot" src="r20/seg2.webp" alt="第 2 段：主线巡检组的影子 24 场，左端“接上一段 做个好哥哥”标记写 6 条前因；支线陈屿失踪在最下面">
+    </div>
+    <div class="fig">
+      <h3>悬停一个小圈</h3>
+      <img class="shot" src="r20/ghost.webp" alt="悬停兄妹的心结道上的小圈：上面主线的“第一个早上”卡片亮起，前后的前因变蓝，其它变淡，下方浮出一句话：星瑕想做顿像样的早饭讨好妹妹，煎蛋被冷着脸推开">
+    </div>
+    <div class="fig">
+      <h3>悬停主线上相邻两场之间那一截</h3>
+      <img class="shot" src="r20/chain-confirm.webp" alt="主线“替妹妹开家长会”到“适度示弱”之间那一截变成蓝色虚线，中点浮出“设为前因”按钮">
+    </div>
+    <div class="fig">
+      <h3>只勾两条线</h3>
+      <img class="shot" src="r20/seg-filter.webp" alt="第 2 段只勾巡检组的影子与官方的腐败：只剩两道，其余四条线收在道头下方，勾上就回来">
+    </div>
+  </div>
+  <div class="pair" style="margin-top:16px">
+    <div class="fig">
+      <h3>第 3 段 静默所，适配到整段（33%）</h3>
+      <img class="shot" src="r20/seg3.webp" alt="第 3 段缩到 33%：主线 18 场一排看全，中间“3 选 1”的三个候选菱形分叉再汇合，两端是接上一段巡检组的影子、接下一段双王归来；卡片上的字太小看不清">
+    </div>
+    <div class="fig narrowfig">
+      <h3>竖屏 590 宽</h3>
+      <img class="shot" src="r20/narrow.webp" alt="竖屏：道变成竖列，主线静默所在左、宽一些，支线在右；顶栏世界线名字被截成一个字">
+    </div>
+  </div>
+  <table style="margin-top:16px">
+    <tr><th>段</th><th>章</th><th>窗口里的场景</th><th>道</th></tr>
+    <tr><td>1 做个好哥哥</td><td>前史–第 12 章</td><td>37 场（主线 14）</td><td>6 条</td></tr>
+    <tr><td>2 巡检组的影子</td><td>第 12–26 章</td><td>34 场（主线 24）</td><td>6 条</td></tr>
+    <tr><td>3 静默所</td><td>第 27–33 章</td><td>20 场（主线 18）</td><td>4 条</td></tr>
+    <tr><td>4 双王归来</td><td>第 34–40 章</td><td>20 场（主线 19）</td><td>2 条</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>直接改（不用答）</h2>
+  <table>
+    <tr><th>问题</th><th>改法</th></tr>
+    <tr><td>适配到整段时卡片上的字只有五六像素，看不清</td><td>中景档的标题按屏幕字号画，不随缩放变小，放不下就截断；再小才退成色块</td></tr>
+    <tr><td>第 1 段打开时停在前史的支线上，主线那道空着大半屏</td><td>打开一段时让主线第一场落在左边，更早的支线往左拖才看得到</td></tr>
+    <tr><td>竖屏顶栏的世界线名字被截成一个字</td><td>窄时世界线只留图标，名字放进下拉</td></tr>
+    <tr><td>霜钟录两条主线从第 1 章并行到书末，按段看一段就是全书（452 场）；左端写“88 条更早前因”，其实是另一条主线上的，不是更早</td><td>样本改成一条主线按卷切成首尾相接的几段，另一条改成支线；窗口外的前因按来自哪一段标</td></tr>
+    <tr><td>霜钟录停止缩放后整段重排一次，负载 55 时卡 0.5 到 0.9 秒（缩放过程中每帧 17 毫秒）</td><td>样本改完每段几十场再量；还卡就只重排看得见的卡</td></tr>
+    <tr><td>就地展开的卡片，焦点在展开钮上时按 Esc 关不掉</td><td>Esc 一律关掉展开的卡</td></tr>
+    <tr><td>段的下拉是自己拼的列表，因为草稿分支上的 DropdownMenu 还没有第二行说明</td><td>master 上已经有了（description），草稿分支并进 master 后改用 DropdownMenu</td></tr>
+  </table>
+</section>
 
 <section>
   <h2>完整版星瑕</h2>
-  <table>
+  <details>
+    <summary>规模、进度与每卷梗概</summary>
+    <table>
     <tr><th>规模</th><td>前史加正文 40 章，三卷（第 1–12、13–26、27–40 章）；127 场、292 拍；剧情线 10 条（主线切成 4 段、支线 6 条，其中暗线 2 条）；视角 6 个；世界线 3 条（第 2 章第一次回溯、第 25 章第二次）；伏笔 17 组（跨卷 11 组、到书末没收 1 组）；待定决策 3 个</td></tr>
     <tr><th>进度</th><td>前史与第 1–19 章已写，第 20–36 章计划，第 37–40 章设想</td></tr>
     <tr><th>和旧样本比</th><td>魔偶编号理顺（01 号留在静默所当替身、02 号在家、旧址留下 03 号空壳）；巡检组拆成林鸢的一队与严鹤调遣的二队；旧部下叫葛川，是严鹤安插在学校的安保主任；“冷战的清晨”挪到第 22 章，借残响仪插叙</td></tr>
@@ -50,91 +113,13 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <p><strong>第二卷 · 巡检组的影子（第 13–26 章）</strong>　林鸢以保险调查员的身份搬进隔壁。小满的哥哥陈屿在灾区失踪，星瑕循着“歌声”摸进去，发现那是严鹤在灾区养灾蚀的诱饵；葛川深夜上门承认当年押送了他。林鸢在巢边看着银发魔法少女，枪口抬起又放下，深夜敲门：“我知道你是谁。”星瑕在 02 号魔偶里找到残响仪，看见第一次回溯放弃的那条线没有消失：那条线上星瑾被葛川带上了白车。文化祭上严鹤设局，钟楼上葛川挡枪身亡、林鸢中弹、星瑾坠落，楔子兑现。星瑕倒回文化祭清晨，先敲开林鸢的门，三人反设一局，没有人坠落；代价是第五道裂纹。</p>
     <p><strong>第三卷 · 星之瑕（第 27–40 章）</strong>　兄妹搬进北郊的安全屋；静默所第九层关着彗和九个前魔法少女，怎么进去还没定（正式稽查、回溯试错、葛川开门）。营救中星瑾体内父母的力量第一次醒来。听证会上严鹤被收押，却当众抛出：灾难是星瑕父母造成的；彗讲出三年前研究室里的一切，父母没死，是被逼到失控成了双王。冬至夜严鹤启动容器，彗刻下的反纹把指令弹回。父母以什么样子回来、星瑕用不用最后两道回溯，都还没定。</p>
   </details>
-</section>
-
-<section data-nbdev-question="r19-segment" data-nbdev-type="single" data-nbdev-label="段怎么定" data-nbdev-recommend="range">
-  <h2>“段”怎么定？</h2>
-  <p class="rec"><strong>推荐 B 段是章节范围：段长不是问题，按冲突切出的 4 段每段 7 到 15 章、15 到 31 场，一屏看得下；问题在“一段就是一条主线”：主线被切成 4 条线，全书图上一路往下走，段与段之间至少 8 条因果变成跨线前因，卷末钩子、楔子、回溯又让首尾接不上。只有按副本切（3 到 5 章）时才会太短。</strong></p>
-  <div style="display:grid;gap:16px">
-    <div class="fig">
-      <h3>A 的全书：主线切成四条，一路往下走（世界线“第二次的清晨”）</h3>
-      <img class="shot" src="r19/full-book.webp" alt="全书模式缩到 14%：十条横道从上到下是做个好哥哥 10、巡检组的影子 24、静默所 18、双王归来 19、兄妹的心结 15、官方的腐败 33（淡）、双王 8（淡）、彗的研究 21、面馆打工 5、陈屿失踪 9；四段主线的小块像台阶一样，前一段在左上结束、下一段在右下一道开始；左半边有大量竖直的线在几道之间穿来穿去">
-    </div>
-    <div class="fig">
-        <h3>第 1 段（前史到第 12 章）：三股分量相当</h3>
-        <img class="shot" src="r19/seg1.webp" alt="第 1 段的窗口：做个好哥哥、兄妹的心结、官方的腐败三道都有一串场景，彼此之间有很多斜线；静默所、双王归来、陈屿失踪三道是 0，空着">
-      </div>
-      <div class="fig">
-        <h3>第 3 段（第 27 到 33 章）：主线 18 场一字排开</h3>
-        <img class="shot" src="r19/seg3.webp" alt="第 3 段的窗口：只有静默所一道有一串 18 个场景，中间一个“3 选 1”；官方的腐败道上两场；其余七道都空着">
-      </div>
-  </div>
-  <div class="opts" style="margin-top:16px">
-    <div class="opt" data-nbdev-option="mainline" data-nbdev-label="A 段就是主线本身">
-      <h3>A 段就是主线本身</h3>
-      <p>每段是一条主线，有自己的名字，首尾相接，同一时间只有一条主线。这份样本就是这样写的。</p>
-      <table>
-        <tr><th>撞上的</th><td>卷末钩子：第 12 章里第 1 段收尾、第 2 段开头同在一章，下一段那场在故事里还更早</td></tr>
-        <tr><th></th><td>楔子：第 2 段有一场讲在第 1 章，按“第一场到最后一场”取范围会把第一卷整个框进第 2 段</td></tr>
-        <tr><th></th><td>回溯：第 2 段在两条世界线上各有一个结尾</td></tr>
-        <tr><th></th><td>两条主线并重：第二卷星瑕躲藏与林鸢追查，第三卷救彗与父母的真相</td></tr>
-      </table>
-    </div>
-    <div class="opt" data-nbdev-option="range" data-nbdev-label="B 段是章节范围">
-      <h3>B 段是章节范围</h3>
-      <p>段是作者划的一段章，有名字；缺省就是卷，可以在卷里再切小段（事件、地图）。主线是一条完整的线，跨段不断开。</p>
-      <table>
-        <tr><th>全书窗口</th><td>一次看一段，两端各多露一章作上下文；只画这一段里出现的线</td></tr>
-        <tr><th>楔子、插叙</th><td>在讲到的位置显示成引用，不拉长段的范围</td></tr>
-        <tr><th>内核</th><td>缺省用卷时不加东西；卷里再切小段时要多一个“段”（名字与起止章）</td></tr>
-      </table>
-    </div>
-  </div>
-</section>
-
-<section data-nbdev-question="r19-chain" data-nbdev-type="single" data-nbdev-label="同一条线上相邻的两场，默认算前因吗" data-nbdev-recommend="order">
-  <h2>同一条线上相邻的两场，默认算前因吗？</h2>
-  <p class="rec"><strong>推荐 B 只表示先后：这本书 10 条线的 182 个相邻对里，82 个（45%）之间没有因果，默认算前因会在近一半的地方画出不存在的因果，未接因、悬尾这些检查也跟着失真。线照样画成一串，看起来和 A 一样。</strong></p>
-  <table>
-    <tr><th>线</th><th>相邻对</th><th>是前因</th><th>没有因果的例子</th></tr>
-    <tr><td>陈屿失踪（事件短线）</td><td>9</td><td>6</td><td>基本是一件事从发生到解决，天然一串</td></tr>
-    <tr><td>做个好哥哥（主线第 1 段）</td><td>14</td><td>9</td><td>适度示弱 → 巷尾的低语 → 生日蛋糕：几段各自独立的“当哥哥”小插曲</td></tr>
-    <tr><td>兄妹的心结（主题线）</td><td>24</td><td>10</td><td>每一场是兄妹距离的一个刻度，不是一件事引出下一件</td></tr>
-    <tr><td>官方的腐败（暗线）</td><td>39</td><td>20</td><td>严鹤的布局、葛川的动摇、二队的行动三股轮流出场</td></tr>
-    <tr><td>双王归来（主线第 4 段）</td><td>14</td><td>4</td><td>食谱背面的徽记 → 严鹤脱逃 → 彗的计算，三场彼此没有前因</td></tr>
-  </table>
-  <div class="opts" style="margin-top:16px">
-    <div class="opt" data-nbdev-option="cause" data-nbdev-label="A 默认算前因">
-      <h3>A 默认算前因</h3>
-      <p>相邻两场就是前一场引出后一场，不用再接；只有跨线、隔几场的前因要单独接。直链能省掉这本书 160 条前因里的 75 条。</p>
-    </div>
-    <div class="opt" data-nbdev-option="order" data-nbdev-label="B 只表示先后">
-      <h3>B 只表示先后</h3>
-      <p>线上相邻两场用细线连成一串，只表示这条线先讲到谁；前因照旧单独接，相邻的一对可以一键确认成前因。线内要并行发展时照样另开一条线。</p>
-    </div>
-  </div>
+  </details>
 </section>
 
 <section>
-  <h2>焦点模式用完整版样本</h2>
-  <img class="shot" src="r19/focus.webp" alt="焦点“焚稿撤离”（第 9 章）：左边两层前因（严鹤翻出 01 号、面馆的熟客、雨夜封锁旧址），右边两层后果十来张卡（封条、葛川的犹豫、魔偶信号失效、彗醒来、静默所的探视、林鸢的证据链、深夜对质、葛川来访、容器、严鹤的后手、听证会），端头写还有 43、42、9、8、18 场后果">
-</section>
-
-<section>
-  <h2>第 19 轮原型要做的（交 Gemini）</h2>
-  <table>
-    <tr><th>要做的</th><th>来源</th></tr>
-    <tr><td>挂两条线的场景用影子站</td><td>第 18 轮答复</td></tr>
-    <tr><td>全书的小块换成焦点模式的卡片，加一个收起的样式</td><td>第 18 轮评语</td></tr>
-    <tr><td>全书按段开窗口，左右切段；可以只勾几条线看</td><td>第 18 轮评语，段的口径照上面第一题</td></tr>
-    <tr><td>窗口里只画这一段出现的线；十条线时纵向也要放得下（现在最上面一道会被挤出去）</td><td>这一轮看图</td></tr>
-    <tr><td>样本换成完整版星瑕</td><td>这一轮</td></tr>
-    <tr><td>缩放卡顿、竖列道太窄、“2 选 1”标签盖字、跨章选中时章节编排不滚过去</td><td>第 18 轮“直接改”剩下的四处</td></tr>
-  </table>
-</section>
-
-<section>
-  <h2>这份样本新暴露的模型缺口（写 Spec 时处理）</h2>
+  <h2>完整版星瑕暴露的模型缺口（写 Spec 时处理）</h2>
+  <details>
+    <summary>13 条</summary>
   <table>
     <tr><th>缺口</th><th>例子</th></tr>
     <tr><td>回溯者带过去的东西</td><td>星核的第四道裂纹记在被放弃的那条世界线上，新世界线按规则看不到，可裂纹长在回溯者身上；跨世界线的前因其实是“他记得”或“有人测到”，不是普通的因果</td></tr>
@@ -148,11 +133,16 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <tr><td>待定决策的结果当前因</td><td>“第九层”是计划场景，可怎么进去取决于还没拍板的决策；选“回溯试错”会分出新世界线，候选带不了它；几个候选挤在同一章里</td></tr>
     <tr><td>伏笔按讲述先后</td><td>“给孩子们留条后路”收在插叙里，收的那一拍在故事里比埋的早三年；“林鸢的弟弟”分两次收，没有“半收”</td></tr>
     <tr><td>整场没讲与讲了一半</td><td>暗线 40 场里 19 拍没讲进正文，有的整场不讲、有的只讲一半，界面上要一眼分得出</td></tr>
+    <tr><td>主线段重叠</td><td>霜钟录的两条主线从第 1 章并行到书末，不合“同一时间只有一条主线”；作者真这样写时是拒收、告警，还是按段看时把两条并成一段</td></tr>
+    <tr><td>共用场景跨两代世界线</td><td>主线上的前史场景要一直共用到第二次回溯出来的世界线；草稿原来只认直接的父世界线，这一轮改成沿父线往上找，拍的判断还没改</td></tr>
   </table>
+  </details>
 </section>
 
 <section>
   <h2>之前几轮记下的模型缺口</h2>
+  <details>
+    <summary>27 条</summary>
   <table>
     <tr><th>缺口</th><th>例子</th></tr>
     <tr><td>伏笔条目与拍的回收关系</td><td>伏笔账本按伏笔条目列重要程度、阶段（埋了、呼应中、收了一部分……）与节点带；第 8 轮起伏笔记成拍上的“埋下伏笔”和拍之间的回收关系。两套怎么并没定：条目留着当伏笔的名字与重要程度、阶段由回收关系算出，还是只留回收关系</td></tr>
@@ -180,6 +170,7 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <tr><td>分叉点只记到章</td><td>霜钟录的“霜钟倒转”线只记了第 118 章分叉，没记哪一场，因果网里的分叉入口挂不到卡片上</td></tr>
     <tr><td>待定决策的前因记在哪</td><td>“星瑾怎么认出哥哥”的前因记在决策上（重来的那个晚上），两个候选各自又有前因（星瑾发现魔偶）；两处都能记，口径没定</td></tr>
   </table>
+  </details>
 </section>
 
 <section>
@@ -204,6 +195,7 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <li>因果网编辑视图的注意力排序：以焦点为中心看前后两层，左因右果按层排，两层外收成端头，世界线一次一条，三张清单只显示数字，前因可带一句“为什么”；单独一个标签页，与章节编排并排时选中同步（12-10）</li>
     <li>因果网的焦点看法与就地编辑（接前因、写“为什么”、加设想、合成待定决策与拍板）按第 17 轮定；不和章节编排挤在一个宿主里，因果网是编辑器里的独立标签，两个标签共用当前场景，章节编排顶栏的按钮没开时在旁边分屏打开、开了就切过去；另加一个看全部剧情关系的“全书”模式；Splitter 收起策略的缺省值与 DropdownMenu 单选项必须写 group 都改进组件库（12-10）</li>
     <li>第 18 轮的全书模式不通过：没有焦点模式好看；全书的卡片和焦点模式共用一种（加收起样式）；全书要么只看选中的几条线，要么限制一段剧情、显示这一段里的所有线；挂两条线的场景用影子站；Popover 关掉后焦点还给打开时的锚点，已改库（12-10）</li>
+    <li>段就是主线本身：主线切成首尾相接的几条，各有名字，同一时间只有一条主线；看全书时一次看一段，只显示这一段的剧情线；同一条线上相邻的两场只表示先后，前因另接，可以一键确认（12-10）</li>
   </ol>
 </section>
 </main>
