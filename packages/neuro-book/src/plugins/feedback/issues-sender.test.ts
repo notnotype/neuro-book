@@ -299,6 +299,39 @@ describe("输出 12：什么时候发", () => {
         expect(await statusesOf(world)).toEqual(["sent"]);
     });
 
+    it("延迟取自随机数：0.5 是 30 秒，到点才发；随机数接近 1 时仍在 60 秒内", async () => {
+        const half = await autoWorld({params: {random: () => 0.5}});
+        await report(half, "一件事");
+        clock.advance(30 * SECOND - 1);
+        await quiet();
+        expect(posts()).toEqual([]);
+        clock.advance(1);
+        await reachRequests(half, 1);
+        const sentAt = posts()[0]?.at ?? 0;
+        expect(sentAt).toBe(clock.now());
+
+        const late = await restart(half, {params: {random: () => 0.999_999}});
+        await report(late, "又一件事");
+        const recordedAt = clock.now();
+        clock.advance(SEND_DELAY_SPAN_MS - 1);
+        await reachRequests(late, 2);
+        expect(posts()[1]?.at).toBe(recordedAt + SEND_DELAY_SPAN_MS - 1);
+    });
+
+    it("排下发送之后前提不再成立（基础统计关掉）：到点不发；设置还是自动发送，前提回来后再排一次", async () => {
+        const world = await autoWorld();
+        await report(world, "一件事");
+        await world.telemetry.setSetting("basic", false);
+        clock.advance(SEND_DELAY_SPAN_MS);
+        await quiet();
+        expect(posts()).toEqual([]);
+        expect(await statusesOf(world)).toEqual(["pending"]);
+
+        await world.telemetry.setSetting("basic", true);
+        await fire(world, 1);
+        expect(await statusesOf(world)).toEqual(["sent"]);
+    });
+
     it("前提从不成立变成成立（基础统计重新打开）时按随机延迟发一次", async () => {
         const world = await autoWorld({userSettings: {[telemetrySettings.settings.basic.key]: false}});
         await report(world, "一件事");
@@ -372,7 +405,7 @@ describe("classify 表：每种回应怎样处理", () => {
         clock.advance(wait - 1);
         await quiet();
         expect(posts()).toHaveLength(1);
-        ingest.script({status: 500});
+        ingest.scriptAt(ISSUES_PATH, {status: 500});
         clock.advance(1);
         await reachRequests(world, 2);
         expect(posts()[1]?.at).toBe(sentAt + wait);
@@ -392,7 +425,7 @@ describe("classify 表：每种回应怎样处理", () => {
         const world = await autoWorld();
         await report(world, "甲");
         await report(world, "乙");
-        ingest.script(failure(429, "rate_limited", {}, {"Retry-After": "120"}));
+        ingest.scriptAt(ISSUES_PATH, failure(429, "rate_limited", {}, {"Retry-After": "120"}));
         await fire(world, 1);
         const sentAt = clock.now();
 
@@ -401,7 +434,7 @@ describe("classify 表：每种回应怎样处理", () => {
         clock.advance(120 * SECOND - 1);
         await quiet();
         expect(posts()).toHaveLength(1);
-        ingest.script({status: 500});
+        ingest.scriptAt(ISSUES_PATH, {status: 500});
         clock.advance(1);
         await reachRequests(world, 2);
         expect(posts()[1]?.at).toBe(sentAt + 120 * SECOND);
@@ -439,7 +472,7 @@ describe("classify 表：每种回应怎样处理", () => {
     it("限流的最早下一次时刻存下，重启后照样等到那时", async () => {
         let world = await autoWorld();
         await report(world, "一件事");
-        ingest.script(failure(429, "rate_limited", {}, {"Retry-After": "600"}));
+        ingest.scriptAt(ISSUES_PATH, failure(429, "rate_limited", {}, {"Retry-After": "600"}));
         await fire(world, 1);
         const sentAt = clock.now();
 
@@ -459,7 +492,7 @@ describe("classify 表：每种回应怎样处理", () => {
         const world = await autoWorld();
         await report(world, "甲");
         await report(world, "乙");
-        ingest.script(failure(400, "invalid_batch", {field: "format"}));
+        ingest.scriptAt(ISSUES_PATH, failure(400, "invalid_batch", {field: "format"}));
         await fire(world, 1);
         const firstAt = clock.now();
 
@@ -481,7 +514,7 @@ describe("classify 表：每种回应怎样处理", () => {
         const world = await autoWorld();
         await report(world, "甲");
         await report(world, "乙");
-        ingest.script(refusal);
+        ingest.scriptAt(ISSUES_PATH, refusal);
         await fire(world, 3);
 
         expect(posts().map((entry) => entry.reports.map((report) => report.issue))).toEqual([["甲", "乙"], ["甲"], ["乙"]]);
@@ -494,7 +527,7 @@ describe("classify 表：每种回应怎样处理", () => {
         let world = await autoWorld();
         await report(world, "甲");
         await report(world, "乙");
-        ingest.script(failure(400, "invalid_batch", {field: "reports"}), {status: 500});
+        ingest.scriptAt(ISSUES_PATH, failure(400, "invalid_batch", {field: "reports"}), {status: 500});
         await fire(world, 2);
         expect(await reportsOf(world)).toMatchObject([{status: "pending", solo: true}, {status: "pending", solo: true}]);
 
@@ -508,7 +541,7 @@ describe("classify 表：每种回应怎样处理", () => {
         const world = await autoWorld();
         await report(world, "有问题的简述");
         await report(world, "没问题的简述");
-        ingest.script(failure(400, "invalid_batch", {field: "reports.0.issue"}), failure(400, "invalid_batch", {field: "reports.0.issue"}));
+        ingest.scriptAt(ISSUES_PATH, failure(400, "invalid_batch", {field: "reports.0.issue"}), failure(400, "invalid_batch", {field: "reports.0.issue"}));
         await fire(world, 3);
 
         expect(await statusesOf(world)).toEqual(["rejected", "sent"]);
@@ -525,7 +558,7 @@ describe("classify 表：每种回应怎样处理", () => {
     it("只有一份的批被 413 拒收：它本来就是单发，直接标被拒、不再多发一次", async () => {
         const world = await autoWorld();
         await report(world, "一件事");
-        ingest.script(failure(413, "payload_too_large"));
+        ingest.scriptAt(ISSUES_PATH, failure(413, "payload_too_large"));
         await fire(world, 1);
         expect(await statusesOf(world)).toEqual(["rejected"]);
         clock.advance(HOUR);
@@ -589,7 +622,7 @@ describe("classify 表：每种回应怎样处理", () => {
         const world = await autoWorld();
         await report(world, "一件事");
         const id = (await reportsOf(world))[0]?.reportId ?? "";
-        ingest.script(response(id));
+        ingest.scriptAt(ISSUES_PATH, response(id));
         await fire(world, 1);
         const firstAt = clock.now();
 
@@ -607,7 +640,7 @@ describe("classify 表：每种回应怎样处理", () => {
     it("连续失败的退避逐次加倍（1 分钟、2 分钟）", async () => {
         const world = await autoWorld();
         await report(world, "一件事");
-        ingest.script({status: 500}, {status: 500});
+        ingest.scriptAt(ISSUES_PATH, {status: 500}, {status: 500});
         await fire(world, 1);
         const firstAt = clock.now();
         clock.advance(MINUTE);
@@ -648,7 +681,7 @@ describe("输出 14：改成不发送、改回自动发送", () => {
         const world = await autoWorld();
         await report(world, "已经发出去的");
         await fire(world, 1);
-        ingest.script({status: 500});
+        ingest.scriptAt(ISSUES_PATH, {status: 500});
         await report(world, "还没发出去的");
         await fire(world, 2);
         expect(await statusesOf(world)).toEqual(["sent", "pending"]);

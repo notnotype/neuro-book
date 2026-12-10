@@ -6,6 +6,7 @@
  *
  * 故障点放在 HTTP 边界上（docs/testing/README.md 的“断线、丢回复这类时序”），写法同遥测的 `testing/ingest.ts`：
  * - `script(...)`：之后的几个请求不交给模块，按给的状态码、头与回应体直接回应；请求照样记下。
+ * - `scriptAt(path, ...)`：同上，但只给这个路径的请求：应用在同一个收件端上还有取清单这类别的请求，时钟前进时它们可能抢先把脚本用掉。
  * - `loseNextResponse()`：下一个请求照常交给模块处理（记进库），然后关掉连接、不回应，再在同一个端口上重新监听。发送方看到的是
  *   连接被重置，结果未知。
  * - `stop()` 与 `listen()`：停掉监听（之后连不上），再在同一个端口上起来。
@@ -60,6 +61,8 @@ export interface TestFeedbackIngest {
     storedIssues(): Array<{reportId: string; tool: string; issue: string; profile: string; environment: string}>;
     storedMessages(): Array<{messageId: string; category: string; title: string; body: string; contact: string | null; environment: string | null}>;
     script(...responses: ScriptedResponse[]): void;
+    /** 只给 `path` 的请求按脚本回应（按先后用掉）；别的路径的请求照常交给模块。 */
+    scriptAt(path: string, ...responses: ScriptedResponse[]): void;
     loseNextResponse(): void;
     /** 挂住下一个请求；交回的 `release` 用给的回应回它（在请求到达之前调也行，到达时立刻回）。 */
     holdNext(): HeldRequest;
@@ -120,7 +123,7 @@ export function startTestFeedbackIngest(dir: string, clock: {now(): number}, opt
     };
 
     const requests: ReceivedRequest[] = [];
-    const scripted: ScriptedResponse[] = [];
+    const scripted: Array<ScriptedResponse & {readonly path?: string}> = [];
     let lose = false;
     /** `holdNext()` 排下、还没被请求认领的那一个。 */
     let hold: {readonly response: Promise<ScriptedResponse>; arrived: boolean} | null = null;
@@ -138,7 +141,8 @@ export function startTestFeedbackIngest(dir: string, clock: {now(): number}, opt
             const response = await held.response;
             return new Response(response.body ?? null, {status: response.status, headers: response.headers});
         }
-        const next = scripted.shift();
+        const at = scripted.findIndex((entry) => entry.path === undefined || entry.path === path);
+        const next = at < 0 ? undefined : scripted.splice(at, 1)[0];
         if (next !== undefined) return new Response(next.body ?? null, {status: next.status, headers: next.headers});
         const response = await app.request(path, {method: request.method, headers: request.headers, ...(request.method === "GET" ? {} : {body})});
         if (lose) {
@@ -174,6 +178,7 @@ export function startTestFeedbackIngest(dir: string, clock: {now(): number}, opt
         storedIssues: () => db.query<{report_id: string; tool: string; issue: string; profile: string; environment_json: string}, []>("SELECT report_id, tool, issue, profile, environment_json FROM feedback_issue ORDER BY report_id").all().map((row) => ({reportId: row.report_id, tool: row.tool, issue: row.issue, profile: row.profile, environment: row.environment_json})),
         storedMessages: () => db.query<{message_id: string; category: string; title: string; body: string; contact: string | null; environment_json: string | null}, []>("SELECT message_id, category, title, body, contact, environment_json FROM feedback_message ORDER BY message_id").all().map((row) => ({messageId: row.message_id, category: row.category, title: row.title, body: row.body, contact: row.contact, environment: row.environment_json})),
         script: (...responses) => void scripted.push(...responses),
+        scriptAt: (path, ...responses) => void scripted.push(...responses.map((response) => ({...response, path}))),
         loseNextResponse: () => {
             lose = true;
         },
