@@ -285,7 +285,7 @@ describe("先后（输出 15）：询问、草稿提醒、邀请", () => {
         expect(target.inquiries).toEqual([{count: 1}]);
     });
 
-    it("窗口断开：占着的询问槽随之清掉，询问交给别的窗口", async () => {
+    it("询问交出之后窗口断开：占着的询问槽随之清掉，这一次算漏掉，不补发给别的窗口", async () => {
         const world = await open();
         const gone = await listening(world, "gone");
         await gone.present();
