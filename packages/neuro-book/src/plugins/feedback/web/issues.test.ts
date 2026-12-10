@@ -145,6 +145,22 @@ describe("动作", () => {
         expect(await store.remove(target.reportId)).toBe(false);
     });
 
+    it("订阅不上时动作之后照样读回服务端的结果：删除、清空、回答都不靠事件", async () => {
+        const store = await started(await world.window("w"), (api) => ({...api, subscribe: () => Promise.reject(new Error("offline"))}));
+        await report("第一件事");
+        await report("第二件事");
+        await store.refresh();
+        expect(store.reports.value).toHaveLength(2);
+
+        expect(await store.remove(store.reports.value[0]!.reportId)).toBe(true);
+        expect(store.reports.value).toHaveLength(1);
+        expect(await store.answer("never")).toBe(true);
+        expect(store.status.value?.setting).toBe("never");
+        expect(store.reports.value[0]?.status).toBe("never");
+        expect(await store.clear()).toBe(1);
+        expect(store.reports.value).toEqual([]);
+    });
+
     it("全部清空：交回删了几份", async () => {
         const store = await started(await world.window("w"));
         await report("第一件事");
