@@ -10,8 +10,8 @@ import type {TabsItem} from "@notnotype/nb-ui/components";
 import {computed, nextTick, provide, ref, useId, watch} from "vue";
 
 import {MAX_PENDING_MESSAGES} from "../../shared/messages";
-import type {IssuesStore} from "../issues";
-import type {ComposeStep as Step, FeedbackSession, FeedbackTab, FooterStatus} from "../session";
+import type {IssueActionFailure, IssuesStore} from "../issues";
+import type {ActionFailure, ComposeStep as Step, FeedbackSession, FeedbackTab, FooterStatus} from "../session";
 import {FEEDBACK_WINDOW_KEY, requestFieldFocus} from "../session-context";
 import {useFeedbackText} from "../text";
 import ComposeStep from "./ComposeStep.vue";
@@ -174,6 +174,34 @@ const blockingLine = computed<StatusLine | null>(() => {
     return status.kind === "conflict" || status.kind === "save-failed" || status.kind === "too-long" ? dangerLine(status) : null;
 });
 
+const ACTION_FAILURE_KEY = {
+    "delete-draft": "window.status.deleteDraftFailed",
+    "cancel": "window.status.cancelFailed",
+    "cancel-unavailable": "window.status.cancelUnavailable",
+    "abandon": "window.status.abandonFailed",
+    "delete-sent": "window.status.deleteSentFailed",
+} as const satisfies Record<ActionFailure, string>;
+
+const ISSUE_FAILURE_KEY = {
+    remove: "window.status.issueRemoveFailed",
+    clear: "window.status.issueClearFailed",
+    answer: "window.status.issueAnswerFailed",
+} as const satisfies Record<IssueActionFailure, string>;
+
+/**
+ * 草稿、已发送、问题记录三页上的动作没做成（删除、取消、放弃、回答发送设置）：在页脚状态行里写一句带下一步的话。列表行与按钮
+ * 不动，不往列表上方插横幅（页面会跳）；换页签或下一次动作开始时清掉。
+ */
+const actionLine = computed<StatusLine | null>(() => {
+    if (tab.value === "compose") return null;
+    if (tab.value === "issues") {
+        const failure = props.issues?.failure.value ?? null;
+        return failure === null ? null : {text: text(ISSUE_FAILURE_KEY[failure])};
+    }
+    const failure = props.session.actionFailure.value;
+    return failure === null ? null : {text: text(ACTION_FAILURE_KEY[failure])};
+});
+
 /** 发送前确认一步另有两条前提，会话的状态里没有：联网前提、待发已满。它们成立时“发送”停用。 */
 const sendBlocked = computed<StatusLine | null>(() => {
     const network = props.session.network.value;
@@ -185,14 +213,14 @@ const sendBlocked = computed<StatusLine | null>(() => {
 
 /** 发送前确认一步不画字段原因、退回原因与保存状态（那是编辑页的）；其余的原因会话在先，再是发送的前提。 */
 const dangerStatus = computed<StatusLine | null>(() => {
-    if (tab.value !== "compose") return blockingLine.value;
+    if (tab.value !== "compose") return blockingLine.value ?? actionLine.value;
     const status = props.session.status.value;
     if (step.value === "edit") return dangerLine(status);
     if (status.kind === "field" || status.kind === "returned") return sendBlocked.value;
     return dangerLine(status) ?? sendBlocked.value;
 });
 
-const footerVisible = computed(() => (tab.value === "compose" ? buffer.value !== null && (step.value === "edit" || step.value === "preview") : blockingLine.value !== null));
+const footerVisible = computed(() => (tab.value === "compose" ? buffer.value !== null && (step.value === "edit" || step.value === "preview") : blockingLine.value !== null || actionLine.value !== null));
 const saveState = computed<"saving" | "saved" | null>(() => {
     if (tab.value !== "compose" || step.value !== "edit") return null;
     const kind = props.session.status.value.kind;
@@ -257,6 +285,7 @@ watch(step, (now, before) => {
 });
 
 watch(tab, () => {
+    props.issues?.clearFailure();
     wishFor(null);
     resetScroll();
 });

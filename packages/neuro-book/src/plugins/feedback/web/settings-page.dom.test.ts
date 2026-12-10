@@ -25,6 +25,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {definitionAt} from "nbook/manifest";
 import {createLinkTap} from "nbook/plugins/files/testing/tap";
 import type {LinkTap} from "nbook/plugins/files/testing/tap";
+import type {WorldWindow} from "nbook/plugins/settings/testing/world";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import {settingsWindowSourceKey} from "nbook/plugins/settings/web/window-source";
@@ -85,6 +86,9 @@ function seeded(): FeedbackState {
 
 interface Opened {
     readonly world: FeedbackWorld;
+    readonly window: WorldWindow;
+    /** 页面交给设置窗口的写入失败：项名与原因。 */
+    readonly writeFailures: ReadonlyArray<{readonly subject: string; readonly reason: string}>;
     readonly tap: LinkTap;
     readonly notifications: WindowNotifications;
 }
@@ -123,6 +127,7 @@ async function open(): Promise<Opened> {
     const loaded = await found.load(FEEDBACK_SECTION);
     if (loaded.status !== "loaded") throw new Error(`the surveys page did not load: ${loaded.status}`);
 
+    const writeFailures: Array<{readonly subject: string; readonly reason: string}> = [];
     const context: SettingsPageContext = {
         id: FEEDBACK_SECTION,
         layer: ref("user"),
@@ -130,7 +135,7 @@ async function open(): Promise<Opened> {
         writable: ref(true),
         options: found.options(),
         dirty: () => undefined,
-        reportWriteFailure: () => undefined,
+        reportWriteFailure: (subject, failure) => void writeFailures.push({subject, reason: failure.reason}),
         focus: ref(null),
         takeFocus: () => null,
     };
@@ -138,7 +143,7 @@ async function open(): Promise<Opened> {
     cleanup.push(() => wrapper.unmount());
     // 挂上时先读状态、再手动取一次清单：取不到，列表照旧、标出“暂时取不到新的问卷”。两次的回复都收下之后才开始。
     await waitUntil("the mounted reads settle", () => document.querySelector("[data-feedback-notice='stale']") !== null && row(OPEN) !== null);
-    return {world, tap, notifications};
+    return {world, window, writeFailures, tap, notifications};
 }
 
 const reads = (tap: LinkTap): number => tap.requests.filter((request) => request.contract === feedbackContract.id && (request.method === "state" || request.method === "refresh")).length;
@@ -209,6 +214,16 @@ describe("“问卷”页的宿主", () => {
             const other = await opened.window("w2");
             const status = await other.issues.status({});
             expect(status.ok && status.value.setting).toBe("auto");
+        });
+
+        it("回答没写到服务端（链路断了）：选中项不动，交给设置窗口一条写入失败，项名是“把 Agent 遇到的问题发给开发者”", async () => {
+            const {window: link, writeFailures} = await open();
+            await waitUntil("the issue setting is read", () => issueRow()?.getAttribute("data-feedback-issue-setting") === "unasked");
+            link.disconnect();
+            radios()[0]!.click();
+            await waitUntil("the failure is reported", () => writeFailures.length === 1);
+            expect(writeFailures[0]).toEqual({subject: "把 Agent 遇到的问题发给开发者", reason: "没能保存，稍后再试"});
+            expect(selected()).toEqual([]);
         });
 
         it("设置在别处（反馈窗口的询问页）回答了：这一行随之选中", async () => {

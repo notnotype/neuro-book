@@ -20,7 +20,8 @@
   - 主行：工具名（等宽）与状态徽标（待发送 警告色、已发送 成功色、不发送 中性、被拒 危险色）。
   - 副行：简述（里面的 `<path>`、`<url>` 这类占位画成等宽小块；脱敏失败的那份写淡色“脱敏失败，未保存原文”）；下面一行环境：应用版本 · 渠道 · 形态 · 系统 · 语言。
   - 右端：记下的时间（月日时分，本机时区）与“删除”（幽灵小按钮，危险色；读屏读“删除这份报告”）。
-- 没有报告：整页居中一个 `EmptyState`（旗标图标、“还没有问题报告”）；第一份列表读到之前不写它。
+- 第一份列表读到之前（`store.loaded` 与 `store.disconnected` 都为假）：整页居中一个 `EmptyState`（转圈、“正在读取问题报告”，`role="status"`）；第一次读不到（`disconnected` 且没读到过）：`EmptyState`（断开图标、“没能读取问题报告”，`role="alert"`）加次要按钮“重试”（`store.retry`）。这两种状态不写“还没有问题报告”。读到之后断线仍画旧的列表。
+- 读到了而没有报告：整页居中一个 `EmptyState`（旗标图标、“还没有问题报告”）。
 - 行增减淡变加 4px 位移。
 
 ## 交互
@@ -45,6 +46,7 @@
 | `data-feedback-issue-block="dev|env|basic-off|no-notice"` | 前提不成立的原因那一行 |
 | `data-feedback-issue-delete`、`data-feedback-issue-clear` | 一行里的“删除”，顶部块里的“全部清空” |
 | `data-feedback-issue-redact-failed` | 脱敏失败那份的副行 |
+| `data-feedback-load-state="loading|failed"`、`data-feedback-retry` | 读取中或读不到时的整页占位，与失败时的“重试”按钮 |
 
 ## 状态
 

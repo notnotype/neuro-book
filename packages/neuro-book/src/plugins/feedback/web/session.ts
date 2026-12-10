@@ -123,6 +123,9 @@ export interface SessionOptions {
 /** 输入停下来多久之后存（毫秒）。 */
 export const SAVE_DEBOUNCE_MS = 400;
 
+/** 草稿、已发送页上的动作没做成：窗口页脚的状态行按它写一句带下一步的话（`FeedbackWindow.vue`）。 */
+export type ActionFailure = "delete-draft" | "cancel" | "cancel-unavailable" | "abandon" | "delete-sent";
+
 type Entry = {readonly kind: "new"} | {readonly kind: "draft"; readonly id: string} | {readonly kind: "issues"} | {readonly kind: "sent"};
 
 const hasPatch = (patch: DraftPatch): boolean => Object.values(patch).some((value) => value !== undefined);
@@ -140,6 +143,13 @@ export class FeedbackSession {
     readonly submitting = ref(false);
     /** 窗口与服务端之间断了、或第一次读不到。 */
     readonly disconnected = ref(false);
+    /**
+     * 第一份摘要（草稿与待发、已发送）的读取：读到之前是 loading，第一次读不到是 failed（`retryIndex` 重来）。读到之后断线不回到
+     * 这里，列表留着旧的、只有 `disconnected` 为真。草稿与已发送两页据此分开画“读取中”“没读到”“没有”，没读到不能画成没有。
+     */
+    readonly indexState: Ref<"loading" | "ready" | "failed"> = ref("loading");
+    /** 最近一次没做成的动作；下一次动作开始、换页签时清掉。 */
+    readonly actionFailure: Ref<ActionFailure | null> = ref(null);
     /** 缓冲里有没落盘的改动：输入时置真，一次保存把它们都存下、或换了缓冲时清掉。冲突与保存失败时它还是真：本地的字只剩这一份。 */
     readonly unsaved = ref(false);
     /** 请求把焦点放到某个字段（`n` 递增，同一个字段连续请求也能触发）。 */
@@ -187,6 +197,19 @@ export class FeedbackSession {
 
     /** 订阅事件并读第一份摘要；订阅或读取失败时标记断开，窗口照样能开。 */
     async start(): Promise<void> {
+        await this.#subscribe();
+        await this.#readIndex();
+    }
+
+    /** 第一份摘要没读到时的“重试”：没订阅上的补订阅，再读一次。 */
+    async retryIndex(): Promise<void> {
+        if (this.#stopped) return;
+        this.indexState.value = "loading";
+        if (this.#unsubscribe === null) await this.#subscribe();
+        await this.#readIndex();
+    }
+
+    async #subscribe(): Promise<void> {
         try {
             this.#unsubscribe = await this.#options.api.subscribe({
                 draftChanged: (summary) => this.#onDraftChanged(summary),
@@ -199,7 +222,6 @@ export class FeedbackSession {
         } catch (error) {
             this.#fail("feedback.window-unsubscribed", "the window could not subscribe to draft changes", error);
         }
-        await this.#readIndex();
     }
 
     /**
@@ -276,6 +298,7 @@ export class FeedbackSession {
     async setTab(tab: FeedbackTab): Promise<void> {
         if (tab === this.tab.value) return;
         await this.flush();
+        this.actionFailure.value = null;
         this.tab.value = tab;
     }
 
@@ -394,6 +417,7 @@ export class FeedbackSession {
     }
 
     async deleteDraft(id: string): Promise<void> {
+        this.actionFailure.value = null;
         const active = this.buffer.value?.id === id;
         if (active) {
             this.#cancelDebounce?.();
@@ -405,6 +429,7 @@ export class FeedbackSession {
             await this.#options.api.deleteDraft(id);
         } catch (error) {
             this.#fail("feedback.window-delete-failed", "the draft could not be deleted", error);
+            this.actionFailure.value = "delete-draft";
             return;
         }
         this.drafts.value = this.drafts.value.filter((draft) => draft.id !== id);
@@ -413,22 +438,27 @@ export class FeedbackSession {
     }
 
     async cancelPending(id: string): Promise<"cancelled" | "not-cancellable" | "failed"> {
-        return this.#act(() => this.#options.api.cancel(id), "failed");
+        const outcome = await this.#act(() => this.#options.api.cancel(id), "failed", "cancel");
+        // 已经有请求发出过（别处刚发出、或按钮停用之前点下）：取消不了，页上写出来，不静默。
+        if (outcome === "not-cancellable") this.actionFailure.value = "cancel-unavailable";
+        return outcome;
     }
 
     async abandonPending(id: string): Promise<"abandoned" | "missing" | "failed"> {
-        return this.#act(() => this.#options.api.abandon(id), "failed");
+        return this.#act(() => this.#options.api.abandon(id), "failed", "abandon");
     }
 
     async deleteSent(id: string): Promise<boolean> {
-        return this.#act(() => this.#options.api.deleteSent(id), false);
+        return this.#act(() => this.#options.api.deleteSent(id), false, "delete-sent");
     }
 
-    async #act<T, F>(call: () => Promise<T>, failed: F): Promise<T | F> {
+    async #act<T, F>(call: () => Promise<T>, failed: F, failure: ActionFailure): Promise<T | F> {
+        this.actionFailure.value = null;
         try {
             return await call();
         } catch (error) {
             this.#fail("feedback.window-action-failed", "the request did not reach the server", error);
+            this.actionFailure.value = failure;
             return failed;
         }
     }
@@ -602,8 +632,10 @@ export class FeedbackSession {
             this.outbox.value = index.outbox;
             this.network.value = index.network;
             this.disconnected.value = false;
+            this.indexState.value = "ready";
         } catch (error) {
             this.#fail("feedback.window-index-failed", "the feedback lists could not be read", error);
+            if (this.indexState.value !== "ready") this.indexState.value = "failed";
         }
     }
 

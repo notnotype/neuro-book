@@ -39,6 +39,8 @@ const outcome = ref<MemoryConfirmOutcome>("recorded");
 const network = ref<"ok" | "dev" | "env">("ok");
 const disconnected = ref(false);
 const generation = ref(0);
+/** “读取中”场景里被暂停的第一次读；“读取完成”放行。 */
+const releases = shallowRef<ReadonlyArray<() => void>>([]);
 
 /** 整份重建：新的内存 API、新的会话，窗口换一份 key 重新挂。 */
 async function boot(): Promise<void> {
@@ -55,7 +57,15 @@ async function boot(): Promise<void> {
     const created = new FeedbackSession({api: memory, environment: () => ({...environment}), warn: (event, message) => record("warn", {event, message})});
     const memoryIssues = createMemoryIssues(plan.issues);
     const store = new IssuesStore({api: memoryIssues, warn: (event, message) => record("warn", {event, message})});
-    await Promise.all([created.start(), store.start()]);
+    releases.value = plan.startup === "loading" ? [memory.holdIndex(), memoryIssues.holdReads()] : [];
+    if (plan.startup === "failed") {
+        memory.broken = true;
+        memoryIssues.failCalls(true);
+        disconnected.value = true;
+    }
+    const started = Promise.all([created.start(), store.start()]);
+    // 读取中的场景不等读完：窗口先开着，读取被暂停。
+    if (plan.startup !== "loading") await started;
     await plan.open(created, memory);
     blocked.value = memoryIssues.current.blocked ?? "ok";
     api.value = memory;
@@ -133,7 +143,16 @@ function toggleConnection(): void {
     if (api.value === null) return;
     disconnected.value = !disconnected.value;
     api.value.broken = disconnected.value;
-    if (!disconnected.value) api.value.reconnect();
+    issuesApi.value?.failCalls(disconnected.value);
+    if (!disconnected.value) {
+        api.value.reconnect();
+        issuesApi.value?.reconnect();
+    }
+}
+
+function finishLoading(): void {
+    for (const release of releases.value) release();
+    releases.value = [];
 }
 
 const show = (): void => subject.write("model", "open", true);
@@ -148,6 +167,7 @@ const show = (): void => subject.write("model", "open", true);
             <Button size="sm" variant="secondary" data-sim-issue-answer @click="answerElsewhere">模拟设置页回答：自动发送</Button>
             <Button size="sm" variant="secondary" data-sim-issue-record @click="recordIssue">模拟 Agent 记下一份报告</Button>
             <Button size="sm" variant="secondary" :disabled="session === null" data-sim-external-edit @click="editElsewhere">模拟别处改草稿</Button>
+            <Button size="sm" variant="secondary" :disabled="releases.length === 0" data-sim-finish-loading @click="finishLoading">读取完成</Button>
             <Button size="sm" variant="secondary" data-sim-disconnect @click="toggleConnection">{{ disconnected ? "恢复连接" : "断开连接" }}</Button>
             <Button size="sm" variant="secondary" @click="show">显示窗口</Button>
             <Button size="sm" variant="ghost" @click="boot">重置</Button>

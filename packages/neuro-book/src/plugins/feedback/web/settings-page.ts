@@ -32,6 +32,7 @@ import {createSurveyDialogSlot} from "./dialog-host";
 import type {Warn} from "./dialog-host";
 import {windowEnvironment} from "./environment";
 import {IssuesStore, remoteIssuesApi} from "./issues";
+import {useFeedbackText} from "./text";
 
 // order 57：“隐私”（55）之后。唯一的设置只在用户层。
 const SURVEYS_PAGE: WrittenSettingsPageDeclaration = {
@@ -73,6 +74,12 @@ function surveysHost(input: HostInput): Component {
             const cancelling = ref<ReadonlyArray<string>>([]);
             // 发送设置行的数据：同反馈窗口里的“Agent 遇到的问题”页一份来源，别处回答之后服务端推来，这一行随之更新。
             const issues = new IssuesStore({api: remoteIssuesApi(input.issuesRemote), warn});
+            const text = useFeedbackText();
+            // 回答没写到服务端（断开、超时）：选中项不会动，同设置窗口里别的行一样交给窗口的写入失败通知，用户才知道要再试。
+            const answerIssueSetting = async (value: "auto" | "never"): Promise<void> => {
+                await issues.answer(value);
+                if (issues.failure.value === "answer") props.context.reportWriteFailure(text("page.issues.title"), {reason: text("page.issues.writeFailed")});
+            };
             const dialog = createSurveyDialogSlot({remote, warn, environment: () => windowEnvironment({desktop: input.desktop, locale: displayLocale(input.settings)})});
             let reads = 0;
             let release: (() => void) | null = null;
@@ -150,7 +157,7 @@ function surveysHost(input: HostInput): Component {
                     view: view.value,
                     cancelling: cancelling.value,
                     issueStatus: issues.status.value,
-                    onAnswerIssueSetting: (value: "auto" | "never") => void issues.answer(value),
+                    onAnswerIssueSetting: (value: "auto" | "never") => void answerIssueSetting(value),
                     onJoin: (surveyId: string) => void join(surveyId),
                     onCancel: (surveyId: string) => void cancel(surveyId),
                 }),

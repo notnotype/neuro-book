@@ -18,6 +18,7 @@ import {LabFixtureControls, type LabFixtureProps, useLabEventSink, useLabSubject
 import type {IssueBlocked} from "../../shared/issues";
 import SurveySettingsPage from "../components/SurveySettingsPage.vue";
 import {IssuesStore} from "../issues";
+import {useFeedbackText} from "../text";
 import {createMemoryIssues} from "./memory-issues";
 
 const props = defineProps<LabFixtureProps>();
@@ -49,6 +50,13 @@ function toggleFailing(): void {
 }
 
 const reportWriteFailure: SettingsPageContext["reportWriteFailure"] = (subject, failure) => record("reportWriteFailure", {subject, ...failure});
+
+// 同宿主（`web/settings-page.ts`）：回答没写到服务端时交给窗口的写入失败通知。
+const text = useFeedbackText();
+async function answerIssueSetting(value: "auto" | "never"): Promise<void> {
+    await issues.answer(value);
+    if (issues.failure.value === "answer") reportWriteFailure(text("page.issues.title"), {reason: text("page.issues.writeFailed")});
+}
 </script>
 
 <template>
@@ -57,7 +65,7 @@ const reportWriteFailure: SettingsPageContext["reportWriteFailure"] = (subject, 
             <Button size="sm" variant="secondary" @click="toggleFailing">{{ failing ? "恢复写入" : "让写入失败" }}</Button>
         </LabFixtureControls>
         <div class="survey-settings-fixture">
-            <SurveySettingsPage v-bind="subject.bindings.value" :settings="settings" :report-write-failure="reportWriteFailure" :issue-status="issues.status.value" data-lab-subject @answer-issue-setting="(value) => void issues.answer(value)" />
+            <SurveySettingsPage v-bind="subject.bindings.value" :settings="settings" :report-write-failure="reportWriteFailure" :issue-status="issues.status.value" data-lab-subject @answer-issue-setting="(value) => void answerIssueSetting(value)" />
         </div>
     </div>
 </template>

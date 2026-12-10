@@ -4,7 +4,7 @@
  * 时是询问页）加上报告列表。数据与动作都在外壳注入的 `IssuesStore`，这里不碰远程。
  * 单份删除不确认；全部清空先弹 `AlertDialog`。
  */
-import {AlertDialog, Badge, Button, EmptyState, ListGroup, ListRow} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, EmptyState, ListGroup, ListRow, Spinner} from "@notnotype/nb-ui/components";
 import type {BadgeTone} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref, useId} from "vue";
@@ -22,6 +22,8 @@ const port = useText();
 const reasonId = `${useId()}-issues-reason`;
 const reports = store.reports;
 const status = store.status;
+/** 第一份列表读到之前是读取中，读不到是失败（重试）；读到之后断线仍画旧的列表。 */
+const loadState = computed<"loading" | "failed" | "ready">(() => (store.loaded.value ? "ready" : store.disconnected.value ? "failed" : "loading"));
 const pending = store.pending;
 
 const STATUS_TONE: Record<IssueView["status"], BadgeTone> = {pending: "warning", sent: "success", never: "neutral", rejected: "danger"};
@@ -86,7 +88,17 @@ const confirmClear = (): void => void store.clear();
             </div>
         </Transition>
 
-        <div v-if="reports.length === 0 && store.loaded.value" class="fb-issues__empty">
+        <div v-if="loadState !== 'ready'" class="fb-issues__empty" :data-feedback-load-state="loadState">
+            <EmptyState v-if="loadState === 'loading'" role="status" :title="text('window.issues.loading')">
+                <template #icon><Spinner size="sm" :label="text('window.issues.loading')" /></template>
+            </EmptyState>
+            <EmptyState v-else role="alert" icon-class="i-lucide-cloud-off" :title="text('window.issues.failedTitle')">
+                <template #action>
+                    <Button variant="secondary" data-feedback-retry @click="store.retry()">{{ text("window.retry") }}</Button>
+                </template>
+            </EmptyState>
+        </div>
+        <div v-else-if="reports.length === 0" class="fb-issues__empty">
             <EmptyState icon-class="i-lucide-flag" :title="text('window.issues.emptyTitle')" />
         </div>
         <ListGroup v-else-if="reports.length > 0" :title="text('window.issues.listHeading')">

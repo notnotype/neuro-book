@@ -66,6 +66,8 @@ export class MemoryMessagesApi implements MessagesApi {
     returnedReason: ReturnReason = "invalid";
     /** 为真时除订阅外的调用都 reject：模拟窗口与服务端断开。 */
     broken = false;
+    /** 不为 null 时 `index` 先等它：Lab 用 `holdIndex` 摆“读取中”。 */
+    #indexGate: Promise<void> | null = null;
 
     #drafts: Draft[];
     #pending: PendingMessage[];
@@ -132,7 +134,20 @@ export class MemoryMessagesApi implements MessagesApi {
         this.#drafts = this.#drafts.some((entry) => entry.id === draft.id) ? this.#drafts.map((entry) => (entry.id === draft.id ? draft : entry)) : [...this.#drafts, draft];
     }
 
+    /** 暂停 `index` 的回应，直到交回的函数被调用。 */
+    holdIndex(): () => void {
+        let release!: () => void;
+        this.#indexGate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        return () => {
+            this.#indexGate = null;
+            release();
+        };
+    }
+
     async index(): Promise<MessageIndex> {
+        await this.#indexGate;
         this.#guard();
         return {drafts: this.#drafts.map(summaryOf), outbox: this.#view(), network: this.network};
     }
