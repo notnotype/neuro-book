@@ -35,6 +35,10 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
   4. `r2-lib`：改 11 项组件：`CodeBlock` 折行、新 `DescriptionList`、新 `ListRow`、`Field` 隐藏标签、窄窗口状态行与原因里的动作、页脚左侧放按钮、对话框标题字重 600、`Tabs` 贴边与纯数字计数、`Textarea` bare 行高、`Button` 读主题的按钮变量、`CollapsibleCard` 图标可选与正文贴边；不改 `Badge` 字重、不加 `Input` 底线外观。
   5. `r2-theme=true`：按钮光晕、复选渐变、饱和蓝这些材质另开主题 Task，挑几个页面比过再定。
 
+第 3 轮答复（2026-12-10，评审板 v4）：
+
+  6. `r3-go=true`：这版界面定稿，进入 Spec 与实施计划。第 3 轮的四条直接修（已发送记完整时间、退回原因改字不清、“正在发送”与“待发送”叫法统一、字段错误写页脚）与六条库缺口按评审板上的打算处理。
+
 ## 当前状态
 
 2026-12-09：提案接受，ADR 0070 与 Spec（planned）写完，没有代码改动。两轮设计审查的报告与处理在 evidences/design-review-r1-*.txt、design-review-r2-*.txt。site.admin 没有改：两页的列表参数写在 `site.feedback` 自己的管理接口表里，形状沿用 `site.admin`。bots 的 Spec 没有改：星璃岗位复用主创的工具表（`bots/backend/profile.ts` 的 `MAIN_PROFILE_TOOLS`）。Spec 审查一轮（一位 Sonnet，19 条：阻断 1、重要 15、建议 3）全部改进 Spec，见 evidences/spec-review-r1*.txt。
@@ -47,7 +51,7 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 ## 下一步
 
-1. 等开发者答第 3 轮评审板（`nbdev answers w00053 t11 review --json`），把决定按编号写进本 README；定稿后把第 3 轮的直接修（已发送记完整时间、退回原因改字不清、术语统一、`SettingsRow` 关恢复默认等）与六条库缺口里要做的开 Task。
+1. 界面已定稿（第 3 轮 `r3-go`）：把第 3 轮的直接修（已发送记完整时间、退回原因改字不清、术语统一、`SettingsRow` 关恢复默认等）与六条库缺口里要做的开 Task。
 2. 定稿后把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
 3. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
 4. 实施计划（`implementation-planning`），应用、官方站两边分片。
