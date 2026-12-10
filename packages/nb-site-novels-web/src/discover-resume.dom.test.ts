@@ -270,14 +270,14 @@ describe("其余在读的书", () => {
         await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe("/novels/w_c/chapters/c_w_c"), READER_LOAD);
     });
 
-    it("章标题没有章序时，单行里的章序用接口给的已发布章序号", async () => {
+    it("章标题没有章序时（尾声、序章），单行里写章标题，不拿已发布章序号顶替", async () => {
         seed("w_a", 900);
         seed("w_b", 500);
         await mount({answer: (call) => json({items: call.items.map((item) => resumeItem(item.workId, item.chapterId, "尾声 灯灭", 12))})});
         await hydrated();
         openOthers();
         await vi.waitFor(() => expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(1));
-        expect(document.body.querySelector('[role="menuitem"]')?.textContent).toContain("书w_b · 第12章");
+        expect(document.body.querySelector('[role="menuitem"]')?.textContent).toContain("书w_b · 尾声 灯灭");
         // 主条显示章标题原文。
         expect(one('[data-resume-field="chapter"]')?.textContent).toContain("尾声 灯灭");
     });
