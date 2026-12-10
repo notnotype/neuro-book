@@ -100,5 +100,120 @@
             "stale": "暂时取不到新的问卷",
             "empty": "现在没有问卷"
         }
+    },
+    "window": {
+        "title": "反馈",
+        "tabsLabel": "反馈分区",
+        "tabs": {
+            "compose": "写反馈",
+            "drafts": "草稿",
+            "sent": "已发送",
+            "issues": "Agent 遇到的问题"
+        },
+        "categories": {
+            "problem": "问题",
+            "suggestion": "建议",
+            "other": "其他"
+        },
+        "fieldNames": {
+            "title": "标题",
+            "body": "正文",
+            "contact": "联系方式"
+        },
+        "compose": {
+            "newDraft": "新建反馈",
+            "aiDrafted": "AI 助手起草",
+            "categoryLabel": "类别",
+            "titleLabel": "标题",
+            "titlePlaceholder": "一句话概括问题或建议",
+            "bodyLabel": "正文",
+            "bodyPlaceholder": "写下具体经过或想法",
+            "contactLabel": "联系方式",
+            "contactPlaceholder": "邮箱或其他联系方式（可选）",
+            "contactHint": "可选。留了之后，开发者可以按它找到并删除这份反馈。",
+            "includeEnvironment": "附上应用版本与环境",
+            "fullTitle": "用户的草稿已有 {{max}} 份",
+            "fullDescription": "先删掉一些草稿，再新建反馈。",
+            "viewDrafts": "查看草稿",
+            "noActiveTitle": "当前没有打开的草稿",
+            "userLimitShort": "用户的草稿已满 {{max}} 份，请先删除一些",
+            "counter": "{{length}}/{{max}}",
+            "close": "关闭",
+            "next": "下一步"
+        },
+        "preview": {
+            "summaryHeading": "将要发送的反馈",
+            "emptyContact": "未留",
+            "destination": "发给 NeuroBook 官方站，服务器在美国洛杉矶。",
+            "includeEnvironment": "附上应用版本与环境",
+            "rawHeading": "将要发送的原文",
+            "back": "上一步",
+            "send": "发送"
+        },
+        "result": {
+            "recorded": "已发送，谢谢",
+            "uncertain": "已保存，稍后自动发送",
+            "viewSent": "查看已发送",
+            "viewPending": "查看正在发送",
+            "done": "完成"
+        },
+        "drafts": {
+            "heading": "草稿",
+            "untitled": "无标题草稿",
+            "needsEdit": "需修改",
+            "deletedSession": "来自一次已删除的对话",
+            "ownerUser": "我的草稿",
+            "open": "打开",
+            "delete": "删除草稿",
+            "rowActions": "草稿操作",
+            "emptyTitle": "还没有草稿",
+            "limitReached": "已满 {{max}} 份"
+        },
+        "sent": {
+            "pendingHeading": "正在发送",
+            "pendingLimitReached": "已满 {{max}} 份",
+            "pendingSentMeta": "请求已发出过",
+            "pendingUnsentMeta": "还没发出过",
+            "cancelSend": "取消发送",
+            "abandonSend": "放弃发送",
+            "abandonPrompt": "开发者可能已经收到，确定放弃发送？",
+            "abandonKeep": "保留",
+            "abandonConfirm": "确认放弃",
+            "heading": "已发送",
+            "limitReached": "已满 {{max}} 份",
+            "deleteLocal": "从本机删除",
+            "rowActions": "已发送操作",
+            "emptyTitle": "还没有已发送的反馈"
+        },
+        "confirms": {
+            "cancel": "取消",
+            "deleteDraftTitle": "删除这份草稿？",
+            "deleteDraftDescription": "删除后无法恢复。",
+            "deleteDraftConfirm": "删除草稿",
+            "deleteSentTitle": "从本机删除这条记录？",
+            "deleteSentDescription": "只删本机这一行，不影响开发者已收到的反馈。",
+            "deleteSentConfirm": "删除记录"
+        },
+        "status": {
+            "required": "请填写{{field}}",
+            "tooLong": "{{field}}超出字数上限",
+            "control": "{{field}}包含不能发送的控制字符",
+            "invalid": "{{field}}包含无效字符",
+            "conflict": "这份草稿在别处改过",
+            "reload": "重新载入",
+            "saveFailed": "没能保存，稍后再试",
+            "storageTooLong": "内容超出能保存的字数",
+            "sendFailed": "发送失败",
+            "previewStale": "草稿有改动，请再看一遍",
+            "pendingFull": "待发送已满 {{max}} 份，送出或清理后再发",
+            "viewPending": "查看正在发送",
+            "returnedInvalid": "发送失败，可以修改后再发",
+            "returnedTooLarge": "内容超出大小上限，可以修改后再发",
+            "disconnected": "与应用断开了，恢复后再试",
+            "saving": "保存中…",
+            "saved": "已自动保存",
+            "networkDev": "此构建不发送反馈",
+            "networkEnv": "已关闭（环境变量）"
+        }
     }
 }

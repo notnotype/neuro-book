@@ -100,5 +100,120 @@
             "stale": "New surveys can't be fetched right now",
             "empty": "No surveys right now"
         }
+    },
+    "window": {
+        "title": "Feedback",
+        "tabsLabel": "Feedback sections",
+        "tabs": {
+            "compose": "Write",
+            "drafts": "Drafts",
+            "sent": "Sent",
+            "issues": "Issues"
+        },
+        "categories": {
+            "problem": "Bug",
+            "suggestion": "Idea",
+            "other": "Other"
+        },
+        "fieldNames": {
+            "title": "Title",
+            "body": "Details",
+            "contact": "Contact"
+        },
+        "compose": {
+            "newDraft": "New draft",
+            "aiDrafted": "AI drafted",
+            "categoryLabel": "Category",
+            "titleLabel": "Title",
+            "titlePlaceholder": "Short summary of the bug or idea",
+            "bodyLabel": "Details",
+            "bodyPlaceholder": "Describe what happened or what you want",
+            "contactLabel": "Contact",
+            "contactPlaceholder": "Email or handle (optional)",
+            "contactHint": "Optional. Developers can use it to find and delete this feedback.",
+            "includeEnvironment": "Include app version and environment",
+            "fullTitle": "You already have {{max}} drafts",
+            "fullDescription": "Delete a draft before creating a new one.",
+            "viewDrafts": "View drafts",
+            "noActiveTitle": "No draft selected",
+            "userLimitShort": "{{max}} user drafts reached. Delete one first",
+            "counter": "{{length}}/{{max}}",
+            "close": "Close",
+            "next": "Next"
+        },
+        "preview": {
+            "summaryHeading": "Feedback to be sent",
+            "emptyContact": "None",
+            "destination": "Sent to the NeuroBook website, hosted in Los Angeles, USA.",
+            "includeEnvironment": "Include app version and environment",
+            "rawHeading": "Text to be sent",
+            "back": "Back",
+            "send": "Send"
+        },
+        "result": {
+            "recorded": "Sent, thank you",
+            "uncertain": "Saved; it will be sent automatically later",
+            "viewSent": "View sent",
+            "viewPending": "View sending",
+            "done": "Done"
+        },
+        "drafts": {
+            "heading": "Drafts",
+            "untitled": "Untitled draft",
+            "needsEdit": "Needs edit",
+            "deletedSession": "From a deleted chat",
+            "ownerUser": "Your draft",
+            "open": "Open",
+            "delete": "Delete draft",
+            "rowActions": "Draft actions",
+            "emptyTitle": "No drafts yet",
+            "limitReached": "{{max}} limit reached"
+        },
+        "sent": {
+            "pendingHeading": "Sending",
+            "pendingLimitReached": "{{max}} limit reached",
+            "pendingSentMeta": "Request sent",
+            "pendingUnsentMeta": "Not sent yet",
+            "cancelSend": "Cancel send",
+            "abandonSend": "Discard",
+            "abandonPrompt": "Developers may already have received this. Discard it?",
+            "abandonKeep": "Keep",
+            "abandonConfirm": "Confirm discard",
+            "heading": "Sent",
+            "limitReached": "{{max}} limit reached",
+            "deleteLocal": "Remove from device",
+            "rowActions": "Sent item actions",
+            "emptyTitle": "No sent feedback yet"
+        },
+        "confirms": {
+            "cancel": "Cancel",
+            "deleteDraftTitle": "Delete this draft?",
+            "deleteDraftDescription": "This cannot be undone.",
+            "deleteDraftConfirm": "Delete draft",
+            "deleteSentTitle": "Remove this entry from this device?",
+            "deleteSentDescription": "Only this local record is removed. Feedback already received is unchanged.",
+            "deleteSentConfirm": "Remove"
+        },
+        "status": {
+            "required": "{{field}} is required",
+            "tooLong": "{{field}} exceeds the character limit",
+            "control": "{{field}} has control characters that cannot be sent",
+            "invalid": "{{field}} contains invalid Unicode",
+            "conflict": "This draft was changed elsewhere",
+            "reload": "Reload",
+            "saveFailed": "Could not save. Try again shortly",
+            "storageTooLong": "Too long to be saved",
+            "sendFailed": "Sending failed",
+            "previewStale": "Draft changed. Review it again",
+            "pendingFull": "{{max}} sending slots full. Remove one first",
+            "viewPending": "View sending",
+            "returnedInvalid": "Sending failed. Edit and try again",
+            "returnedTooLarge": "Exceeds the size limit. Edit and try again",
+            "disconnected": "Disconnected from the app. Try again once it is back",
+            "saving": "Saving…",
+            "saved": "Saved",
+            "networkDev": "This build does not send feedback",
+            "networkEnv": "Turned off (environment variable)"
+        }
     }
 }
