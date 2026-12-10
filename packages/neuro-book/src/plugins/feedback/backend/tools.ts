@@ -107,7 +107,8 @@ export function reportImplementation(service: () => IssueService | null): AgentT
                 if (typeof input.tool !== "string" || typeof input.issue !== "string") return {text: REPORT_FAILURE_TEXT["invalid-report"], status: "error", code: "invalid-report"};
                 const recorded = await issues.record(session.sessionId, profileKeyOf(session.profile), {tool: input.tool, issue: input.issue});
                 if (!recorded.ok) return {text: REPORT_FAILURE_TEXT[recorded.code], status: "error", code: recorded.code};
-                return {text: "已记下。"};
+                // 对话里的一行（输出 17）展开时画的就是 `details`：记下的工具字段与脱敏后的简述，不是模型写的原文。
+                return {text: "已记下。", details: {tool: recorded.recorded.tool, issue: recorded.recorded.issue}};
             },
         }),
     };

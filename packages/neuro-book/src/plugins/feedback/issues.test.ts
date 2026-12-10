@@ -88,7 +88,9 @@ describe("输出 1、4：记下一份", () => {
     it("回“已记下。”，返回时这份已写进记录；重启之后仍在", async () => {
         let world = await open();
         const result = await report(world, "read 回的内容和说明对不上");
-        expect(result).toEqual({text: "已记下。"});
+        expect(result).toMatchObject({text: "已记下。"});
+        // 结果带记下的工具字段与脱敏后的简述（输出 17：对话里的一行展开时画它）：没有工具目录时工具字段记 other。
+        expect(result.details).toEqual({tool: "other", issue: "read 回的内容和说明对不上"});
 
         // 返回之后立即读记录就有：写入在工具回答之前完成。
         const stored = await reportsOf(world);
@@ -142,9 +144,9 @@ describe("输出 3：工具字段按 nbook.agent 的工具目录归类", () => {
 
     it("内置工具照写，第三方记 plugin，模型编的名字记 other", async () => {
         const world = await open({toolCatalog: catalog});
-        await report(world, "甲", {tool: "read"});
-        await report(world, "乙", {tool: "acme_search"});
-        await report(world, "丙", {tool: "我自己编的工具"});
+        const results = [await report(world, "甲", {tool: "read"}), await report(world, "乙", {tool: "acme_search"}), await report(world, "丙", {tool: "我自己编的工具"})];
+        // 结果带的是归类后的工具字段，模型写的名字不回到对话卡片。
+        expect(results.map((result) => (result.details as {tool: string}).tool)).toEqual(["read", "plugin", "other"]);
         const stored = await reportsOf(world);
         expect(stored.map((entry) => entry.tool)).toEqual(["read", "plugin", "other"]);
         expect(JSON.stringify(stored)).not.toContain("acme_search");
@@ -154,24 +156,27 @@ describe("输出 3：工具字段按 nbook.agent 的工具目录归类", () => {
 describe("输出 2：会话限额与去重", () => {
     it(`一个会话至多记 ${String(MAX_ISSUES_PER_SESSION)} 份，再报回 session-limit；别的会话不受影响`, async () => {
         const world = await open();
-        for (let index = 0; index < MAX_ISSUES_PER_SESSION; index += 1) expect(await report(world, `第 ${String(index)} 个问题`)).toEqual({text: "已记下。"});
+        for (let index = 0; index < MAX_ISSUES_PER_SESSION; index += 1) expect(await report(world, `第 ${String(index)} 个问题`)).toMatchObject({text: "已记下。"});
         const over = await report(world, "多出来的一个问题");
         expect(over).toMatchObject({status: "error", code: "session-limit"});
         expect(await reportsOf(world)).toHaveLength(MAX_ISSUES_PER_SESSION);
-        expect(await report(world, "多出来的一个问题", {session: "s2"})).toEqual({text: "已记下。"});
+        expect(await report(world, "多出来的一个问题", {session: "s2"})).toMatchObject({text: "已记下。"});
     });
 
     it("同一会话里脱敏后相同的简述不另记，照样回已记下；已满限额时重复也不算超限", async () => {
         const world = await open();
         // 两段文字只在主目录之后的部分不同，脱敏之后都是“~/<path>”。
-        expect(await report(world, `打不开 ${world.home}/a/一.md`)).toEqual({text: "已记下。"});
-        expect(await report(world, `打不开 ${world.home}/b/二.md`)).toEqual({text: "已记下。"});
-        expect(await report(world, `  打不开 ${world.home}/c/三.md  `)).toEqual({text: "已记下。"});
+        expect(await report(world, `打不开 ${world.home}/a/一.md`)).toMatchObject({text: "已记下。"});
+        expect(await report(world, `打不开 ${world.home}/b/二.md`)).toMatchObject({text: "已记下。"});
+        const duplicate = await report(world, `  打不开 ${world.home}/c/三.md  `);
+        expect(duplicate).toMatchObject({text: "已记下。"});
+        // 重复的回已有那一份的内容，不是这次的原文。
+        expect(duplicate.details).toEqual({tool: "other", issue: "打不开 ~/<path>"});
         expect((await reportsOf(world)).map((entry) => entry.issue)).toEqual(["打不开 ~/<path>"]);
 
         for (let index = 1; index < MAX_ISSUES_PER_SESSION; index += 1) await report(world, `别的问题 ${String(index)}`);
         expect(await reportsOf(world)).toHaveLength(MAX_ISSUES_PER_SESSION);
-        expect(await report(world, `打不开 ${world.home}/c/三.md`)).toEqual({text: "已记下。"});
+        expect(await report(world, `打不开 ${world.home}/c/三.md`)).toMatchObject({text: "已记下。"});
         expect(await reportsOf(world)).toHaveLength(MAX_ISSUES_PER_SESSION);
     });
 
@@ -214,7 +219,10 @@ describe("输出 5：脱敏", () => {
         const world = await open();
         world.projects.listFails = true;
         const original = "某个很独特的简述 abc";
-        expect(await report(world, original)).toEqual({text: "已记下。"});
+        const result = await report(world, original);
+        expect(result).toMatchObject({text: "已记下。"});
+        // 脱敏失败时没有可给的简述：结果里是空串，原文不会经结果回到对话卡片。
+        expect(result.details).toEqual({tool: "other", issue: ""});
         const stored = (await reportsOf(world))[0]!;
         expect(stored).toMatchObject({status: "never", redactionFailed: true, issue: ""});
         expect(JSON.stringify(await world.issues())).not.toContain("独特");
@@ -382,7 +390,7 @@ describe("失败与恢复", () => {
     it("上下限正好：tool 64 个、issue 500 个码点（按码点算，不按 UTF-16 单元）", async () => {
         const world = await open();
         const result = await world.callReportTool("s1", "nbook.agent.main", {tool: longText(64), issue: "😀".repeat(500)});
-        expect(result).toEqual({text: "已记下。"});
+        expect(result).toMatchObject({text: "已记下。"});
         expect([...(await reportsOf(world))[0]!.issue]).toHaveLength(500);
     });
 
