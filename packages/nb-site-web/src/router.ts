@@ -9,7 +9,7 @@
  *
  * 隐私政策与服务条款各自一个块，正文随块下载（`pages/legal/`，计划 3.11）。
  * 看板是单独的 `admin/DashboardPage.vue`：构建测试按它认出看板的块（ECharts 只许在那里）。用户、注册码与邀请码、OAuth 客户端、
- * 审计四个列表页与问卷三页各自一个块，共用的取数与表格骨架由打包器拆成它们共用的块。
+ * 审计四个列表页、问卷三页与报告、反馈两页各自一个块，共用的取数与表格骨架由打包器拆成它们共用的块。
  */
 
 import {CONTINUE_PARAM, OAUTH_ERROR_PARAM, OAUTH_PAGES} from "@notnotype/nb-site-identity-contract/constants";
@@ -109,6 +109,9 @@ export function createSiteRouter(options: SiteRouterOptions): Router {
                     {path: "surveys", name: "admin-surveys", component: () => import("./pages/admin/SurveysPage.vue"), meta: {title: adminRef("admin.surveys.title")}},
                     {path: "surveys/:id/edit", name: "admin-survey-edit", component: () => import("./pages/admin/SurveyEditPage.vue"), meta: {title: adminRef("admin.surveys.editor.title")}},
                     {path: "surveys/:id", name: "admin-survey", component: () => import("./pages/admin/SurveyResultsPage.vue"), meta: {title: adminRef("admin.surveys.results.title")}},
+                    // Agent 的报告与用户反馈（w00053 t11 S3）：两个列表页，各自一个块。
+                    {path: "reports", name: "admin-reports", component: () => import("./pages/admin/ReportsPage.vue"), meta: {title: adminRef("admin.reports.title")}},
+                    {path: "messages", name: "admin-messages", component: () => import("./pages/admin/MessagesPage.vue"), meta: {title: adminRef("admin.messages.title")}},
                     {path: "users", name: "admin-users", component: () => import("./pages/admin/UsersPage.vue"), meta: {title: adminRef("admin.users.title")}},
                     {path: "codes", name: "admin-codes", component: () => import("./pages/admin/CodesPage.vue"), meta: {title: adminRef("admin.codes.title")}},
                     {path: "clients", name: "admin-clients", component: () => import("./pages/admin/ClientsPage.vue"), meta: {title: adminRef("admin.clients.title")}},

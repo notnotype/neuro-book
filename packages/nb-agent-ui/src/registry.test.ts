@@ -70,6 +70,18 @@ describe("registry.resolveTool", () => {
         expect(custom.resolveTool("list_other").id).toBe("list");
     });
 
+    it("按工具 id 认：先于同名的内置工具名；调用没带 id 时按名；id 重复构造失败", () => {
+        const plugin = {id: "feedback-draft", toolIds: ["nbook.feedback.read"], category: "other" as const, icon: "", label: "", summary: () => "", presentation: "node" as const};
+        const custom = createAgentViewRegistry([builtinToolsContribution, {source: "plugin:feedback", tools: [plugin]}]);
+
+        expect(custom.resolveTool("read", "nbook.feedback.read").id).toBe("feedback-draft");
+        expect(custom.resolveTool("read", "other.read").id).toBe("read");
+        expect(custom.resolveTool("read").id).toBe("read");
+        const build = () => createAgentViewRegistry([{source: "a", tools: [plugin]}, {source: "b", tools: [{...plugin, id: "other"}]}]);
+        expect(build).toThrow(AgentViewRegistryConflictError);
+        expect(build).toThrow(/nbook\.feedback\.read.*a.*b/u);
+    });
+
     it("前缀互相包含时取最长的，与登记顺序无关", () => {
         const longer = {id: "atlas", toolNamePrefix: "list_atlas_", category: "other" as const, icon: "", label: "", summary: () => "", presentation: "card" as const};
         for (const contributions of [[builtinToolsContribution, {source: "p", tools: [longer]}], [{source: "p", tools: [longer]}, builtinToolsContribution]]) {

@@ -4,26 +4,23 @@
  * 先后：条件都成立、有合适的问卷时，先等到有一个合格的窗口；有了之后在一次 `update` 里再查一遍条件，写下“这份问卷邀请过”与此刻，
  * 写成了才把邀请交给那一个窗口；写不下就不发。交出之后窗口没显示出来算漏掉，不补发。判断与交出排在一条队列上，一次运行至多一次。
  *
+ * 通知的先后（同一个窗口至多一条常驻通知）归 `notices.ts`：`windows` 只给没有显示着别的通知的窗口，交出时在槽上记下占用。
+ *
  * 合格的窗口：订阅着 `invited`（连接还在，服务端能把邀请交到它）、最近一次报告说在前台且在 90 秒以内（窗口在前台时每 60 秒续报）、
  * 15 分钟以内报过有真实输入。时刻都按服务端收到报告的时刻算，不信窗口给的时刻；前台续报不刷新“有过输入”。窗口按 `provideRemote`
  * 给的调用方身份区分（`plugin.ts`）；连接断开时订阅结束、门面释放，这个窗口随之不算。
  */
 
-import type {EventSource} from "@notnotype/nb-runtime/remote";
-
-import type {FeedbackState, Invite, PresenceReport, StoredSurvey} from "../shared/contracts";
+import type {FeedbackState, StoredSurvey} from "../shared/contracts";
 import {eligible} from "./audience";
 import type {LocalFacts} from "./audience";
 import {DAY_MS, markOf, pendingOf, withMark} from "./state";
 import type {FeedbackStore} from "./state";
+import {windowEligible} from "./window-slot";
+import type {WindowSlot} from "./window-slot";
 
 /** 两次邀请（任何一份问卷）之间至少隔这么久。 */
 export const INVITE_INTERVAL_MS = 14 * DAY_MS;
-/** 前台报告过了这么久就不算。 */
-export const PRESENCE_TTL_MS = 90_000;
-/** 这么久以内有过真实输入才算。 */
-export const INPUT_WITHIN_MS = 15 * 60_000;
-
 /**
  * 有没有可以邀请的问卷、是哪一份（输出 5 里与记录有关的条件）：没交过、没有待发的答卷、从没邀请过、合适；距上一次邀请满 14 天（记下的
  * 时刻晚于此刻时按此刻算）。有几份时取本机清单里最靠前的（服务端按发布时间从早到晚排）。设置、前提与“这次运行还没邀请过”由调用方判。
@@ -36,45 +33,6 @@ export function inviteCandidate(state: FeedbackState, local: LocalFacts, now: nu
         if (eligible(survey, local, now, state.list.skewMs)) return survey;
     }
     return null;
-}
-
-/** 一个窗口在服务端记下的样子。`reportedAt`、`inputAt` 是服务端收到报告的时刻。 */
-export interface WindowPresence {
-    readonly foreground: boolean;
-    readonly reportedAt: number | null;
-    readonly inputAt: number | null;
-    /** 订阅着 `invited`。 */
-    readonly listening: boolean;
-}
-
-/** 这个窗口此刻合不合格。 */
-export function windowEligible(window: WindowPresence, now: number): boolean {
-    return window.listening
-        && window.foreground
-        && window.reportedAt !== null && now - window.reportedAt <= PRESENCE_TTL_MS
-        && window.inputAt !== null && now - window.inputAt <= INPUT_WITHIN_MS;
-}
-
-/** 一个窗口（一个调用方）在服务端的槽：报告与交出邀请用的事件源。 */
-export class WindowSlot {
-    foreground = false;
-    reportedAt: number | null = null;
-    inputAt: number | null = null;
-    readonly invites: EventSource<Invite>;
-
-    constructor(invites: EventSource<Invite>) {
-        this.invites = invites;
-    }
-
-    report(report: PresenceReport, now: number): void {
-        this.foreground = report.foreground;
-        this.reportedAt = now;
-        if (report.input) this.inputAt = now;
-    }
-
-    get presence(): WindowPresence {
-        return {foreground: this.foreground, reportedAt: this.reportedAt, inputAt: this.inputAt, listening: this.invites.size > 0};
-    }
 }
 
 type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
@@ -146,6 +104,7 @@ export class Inviter {
         const survey = written.result;
         if (survey === null) return;
         this.#invited = true;
+        window.shown = "invite";
         window.invites.emit({surveyId: survey.id, title: survey.title, questions: survey.questions.length});
         this.#options.changed();
     }

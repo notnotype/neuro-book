@@ -27,6 +27,17 @@ export const feedbackSettings = defineSettings(FEEDBACK_PLUGIN, {
         layers: ["user"],
         section: FEEDBACK_SECTION,
     },
+    /**
+     * 发送设置“把 Agent 遇到的问题发给开发者”（issue-reports.md 输入一节）：`null` 是没问过，`auto`、`never` 是用户的回答。回答之后
+     * 不能回到 `null`（设置页没有“恢复默认”）；报告格式升级时由服务端清回 `null`（输出 16）。询问页与设置页写同一个值。
+     */
+    issueReports: {
+        schema: Type.Union([Type.Null(), Type.Literal("auto"), Type.Literal("never")]),
+        default: null,
+        title: {"zh-CN": "把 Agent 遇到的问题发给开发者", "en-US": "Send problems the agent runs into to the developers"},
+        layers: ["user"],
+        section: FEEDBACK_SECTION,
+    },
 });
 
 // 问卷的形状（protocol 问卷格式）：只列应用认识的字段。存进记录之前已按这些字段重新组过（多余的字段丢掉），所以记录的大小只由
@@ -194,6 +205,22 @@ export type PresenceReport = Static<typeof PresenceSchema>;
 export const InviteSchema = Type.Object({surveyId: Type.String(), title: Type.String(), questions: Type.Integer({minimum: 1})}, {additionalProperties: false});
 export type Invite = Static<typeof InviteSchema>;
 
+/** 交给一个窗口的草稿提醒（messages.md 输出 8）：窗口里的动作是打开草稿页。 */
+export const ReminderSchema = Type.Object({draft: Type.String()}, {additionalProperties: false});
+export type Reminder = Static<typeof ReminderSchema>;
+
+/**
+ * 交给一个窗口的询问（issue-reports.md 输出 9）：要不要把 Agent 遇到的问题发给开发者。`count` 是此刻待发的报告数；动作“查看”
+ * 打开“Agent 遇到的问题”，回答经 `issuesContract` 的 `answerIssueSetting`，或在设置页改发送设置。
+ */
+export const InquirySchema = Type.Object({count: Type.Integer({minimum: 1})}, {additionalProperties: false});
+export type Inquiry = Static<typeof InquirySchema>;
+/** 询问被撤回的事件没有载荷。 */
+export type InquiryWithdrawn = Static<typeof NoInput>;
+
+/** 窗口回告它显示的哪一类通知被移除了（issue-reports.md 输出 15）。 */
+export const NoticeKindSchema = Type.Union([Type.Literal("invite"), Type.Literal("reminder"), Type.Literal("inquiry")]);
+
 const NoInput = Type.Object({}, {additionalProperties: false});
 
 /**
@@ -204,8 +231,13 @@ const NoInput = Type.Object({}, {additionalProperties: false});
  * - `cancel(surveyId)`：取消发送。
  * - `refresh()`：问卷入口打开时的手动取清单（输出 2）：距上一次成功不到 1 小时、联网的前提不满足、被限流时不取；回应取完之后的状态。
  * - `reportPresence(report)`：前台报告；服务端按收到的时刻与调用的窗口记。
+ * - `noticeSettled(kind)`：这个窗口里那一类常驻通知被移除了（点了动作、关掉、被通知中心挤出），服务端据此交下一条。
  * - 事件 `changed`：状态变了推给所有订阅的窗口。窗口先订阅再读，断开重连后重读。
  * - 事件 `invited`：只推给被选中的那一个窗口（服务端入口按调用方实例各给一份事件源）。没有订阅它的窗口不会被选中。
+ * - 事件 `reminded`：草稿提醒，同样只推给被选中的窗口；窗口要两个事件都订阅才收得到提醒。
+ * - 事件 `inquired`：问题报告的询问（issue-reports.md 输出 9），同样只推给被选中的窗口；窗口要订阅 `invited`、`reminded`、`inquired`
+ *   三个才可能被选中。
+ * - 事件 `inquiryWithdrawn`：交出去的询问被撤回（发送设置有了回答，来源不分，输出 10）；只推给显示着询问的那个窗口，窗口撤掉通知。
  */
 export const feedbackContract = defineRemoteService({
     id: "nbook.feedback/surveys",
@@ -226,9 +258,13 @@ export const feedbackContract = defineRemoteService({
         },
         refresh: {input: NoInput, output: FeedbackViewSchema, effect: "write"},
         reportPresence: {input: PresenceSchema, output: Type.Null(), effect: "write"},
+        noticeSettled: {input: Type.Object({kind: NoticeKindSchema}, {additionalProperties: false}), output: Type.Null(), effect: "write"},
     },
     events: {
         changed: {filter: NoInput, payload: FeedbackViewSchema},
         invited: {filter: NoInput, payload: InviteSchema},
+        reminded: {filter: NoInput, payload: ReminderSchema},
+        inquired: {filter: NoInput, payload: InquirySchema},
+        inquiryWithdrawn: {filter: NoInput, payload: NoInput},
     },
 });

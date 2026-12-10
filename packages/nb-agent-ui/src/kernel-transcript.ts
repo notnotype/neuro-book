@@ -307,7 +307,7 @@ const NO_USAGE: KernelUsage = {cost: 0, unpriced: 0, input: 0, output: 0, cacheR
 const NO_META: KernelMeta = {title: null, description: null, archived: false, settings: {}, extensionSettings: {}, model: null, profile: null, readOnly: null};
 const IDLE_RUN: KernelRun = {status: "idle", phase: null, kind: null, startedAt: null, retry: null};
 
-type LiveCall = {readonly id: string; readonly name: string; args: string};
+type LiveCall = {readonly id: string; readonly name: string; readonly toolId?: string; args: string};
 type Live = {request: number; next: number; text: string; thinking: string; calls: LiveCall[]; broken: boolean};
 type Optimistic = {readonly commandId: string; view: UserMessageView};
 
@@ -528,7 +528,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         }
         const toolCalls = calls.flatMap((call): ToolCallView[] => {
             if (!isRecord(call) || typeof call.id !== "string" || typeof call.tool !== "string") return [];
-            return [{id: call.id, name: toolName(call.tool), status: "running", args: toJsonValue(call.args ?? {})}];
+            return [{id: call.id, name: toolName(call.tool), toolId: call.tool, status: "running", args: toJsonValue(call.args ?? {})}];
         });
         const view = usageView(data.usage);
         // 只有记过 `modelStarted` 的序号才是真发出去的请求（拦截层直接交回的回复也带序号，但没有请求）。
@@ -637,7 +637,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 const found = updateChild(within.invocation, nested, (child) => {
                     // 拦截层改派时开始事件写的是实际执行的工具、结果事件写的是代码原本调的那个：已有的名字以开始事件的为准。
                     const name = type === "nestedToolResult" && child?.invocation !== undefined ? child.name : toolName(tool);
-                    const base: ToolCallView = {...(child ?? {status: "running" as const}), id: nested, name, args, invocation: nested, ...(clipped || child?.argsPreview === true ? {argsPreview: true as const} : {})};
+                    const base: ToolCallView = {...(child ?? {status: "running" as const}), id: nested, name, toolId: tool, args, invocation: nested, ...(clipped || child?.argsPreview === true ? {argsPreview: true as const} : {})};
                     if (type === "nestedToolStarted") return {...base, status: "running", ...approvedByOf(data), startedAt: at};
                     const outcome = callOutcome(data);
                     const preview = stringField(data, "preview") ?? "";
@@ -776,7 +776,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 // 那时它已经在了。
                 if (within !== null && kind === "approval" && isRecord(request) && typeof request.tool === "string") {
                     const tool = request.tool;
-                    updateChild(within.invocation, callId, (child) => child ?? {id: callId, name: toolName(tool), status: "running", args: toJsonValue(request.args ?? {})});
+                    updateChild(within.invocation, callId, (child) => child ?? {id: callId, name: toolName(tool), toolId: tool, status: "running", args: toJsonValue(request.args ?? {})});
                 }
                 pending = [...pending, {id: interaction, callId, kind, request, ...(data.async === true ? {async: true as const} : {}), ...(within === null ? {} : {within})}];
                 return;
@@ -919,7 +919,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             text: current.text,
             thinking: current.thinking,
             model: "",
-            toolCalls: current.calls.map((call) => ({id: call.id, name: call.name, status: "streaming" as const, args: streamingArgs(call.args)})),
+            toolCalls: current.calls.map((call) => ({id: call.id, name: call.name, ...(call.toolId === undefined ? {} : {toolId: call.toolId}), status: "streaming" as const, args: streamingArgs(call.args)})),
             contentOmitted: false,
         };
     }
@@ -949,7 +949,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             let call = live.calls.find((item) => item.id === callId);
             if (call === undefined) {
                 const tool = stringField(frame, "tool");
-                call = {id: callId, name: tool === null ? "" : toolName(tool), args: ""};
+                call = {id: callId, name: tool === null ? "" : toolName(tool), ...(tool === null ? {} : {toolId: tool}), args: ""};
                 live.calls.push(call);
             }
             call.args += text;

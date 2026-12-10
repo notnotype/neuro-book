@@ -13,10 +13,15 @@ import {
     FEEDBACK_PATHS,
     INGEST_FAILURE_CODES,
     IngestErrorBody,
+    IssueBatchSchema,
+    MessageSchema,
     PatchSurveyRequest,
     ResponseSchema,
     SurveyContentSchema,
     SurveySchema,
+    issueBatchShape,
+    issueReportIssues,
+    messageIssues,
     responseIssues,
     surveyIssues,
     type Survey,
@@ -24,17 +29,22 @@ import {
 
 describe("路径与码（照 Spec 手写）", () => {
     it("应用用的两个地址在写入口的 /feedback/v1/ 下（protocol 输入一节）", () => {
-        expect(FEEDBACK_PATHS).toEqual({surveys: "/feedback/v1/surveys", responses: "/feedback/v1/responses"});
+        expect(FEEDBACK_PATHS).toEqual({
+            surveys: "/feedback/v1/surveys",
+            responses: "/feedback/v1/responses",
+            issues: "/feedback/v1/issues",
+            messages: "/feedback/v1/messages",
+        });
     });
 
     it("管理接口在 /api/feedback/v1/admin/ 下（site.feedback 输入一节）", () => {
         expect(FEEDBACK_API_PREFIX).toBe("/api/feedback/v1");
-        expect(Object.values(FEEDBACK_ADMIN_PATHS).every((path) => path.startsWith("/admin/surveys"))).toBe(true);
+        expect(Object.values(FEEDBACK_ADMIN_PATHS).every((path) => /^\/admin\/(?:surveys|reports|messages|usage)/u.test(path))).toBe(true);
     });
 
     it("应用的失败码（protocol 失败表）", () => {
         expect([...INGEST_FAILURE_CODES].sort()).toEqual(
-            ["invalid_response", "payload_too_large", "rate_limited", "survey_closed", "survey_full", "survey_not_found", "unavailable"],
+            ["invalid_batch", "invalid_message", "invalid_response", "payload_too_large", "rate_limited", "storage_full", "survey_closed", "survey_full", "survey_not_found", "unavailable"],
         );
     });
 
@@ -46,7 +56,11 @@ describe("路径与码（照 Spec 手写）", () => {
 });
 
 describe("错误体", () => {
-    it("应用的：只有 invalid_response 带 field，可以为 null（protocol 输出 7、11）", () => {
+    it("应用的：invalid_response、invalid_batch、invalid_message 带 field，可以为 null（protocol 输出 7、11、14、17）", () => {
+        expect(Value.Check(IngestErrorBody, {code: "invalid_batch", field: "reports"})).toBe(true);
+        expect(Value.Check(IngestErrorBody, {code: "invalid_message", field: null})).toBe(true);
+        expect(Value.Check(IngestErrorBody, {code: "storage_full"})).toBe(true);
+        expect(Value.Check(IngestErrorBody, {code: "storage_full", field: null})).toBe(false);
         expect(Value.Check(IngestErrorBody, {code: "invalid_response", field: "answers.q3"})).toBe(true);
         expect(Value.Check(IngestErrorBody, {code: "invalid_response", field: null})).toBe(true);
         expect(Value.Check(IngestErrorBody, {code: "survey_full"})).toBe(true);
@@ -120,6 +134,52 @@ describe("schema 与规则对齐", () => {
         ];
         for (const [name, sample] of samples) {
             expect({name, schema: Value.Check(ResponseSchema, sample)}).toEqual({name, schema: responseIssues(survey, sample).length === 0});
+        }
+    });
+});
+
+const ENVIRONMENT = {appVersion: "0.19.0", channel: "stable", form: "desktop", os: "linux", locale: "zh-CN"};
+const REPORT = {reportId: "r".repeat(22), tool: "canon_read", issue: "返回的版本与说明对不上", profile: "nbook.main", environment: ENVIRONMENT};
+const MESSAGE = {format: 1, messageId: "m".repeat(22), category: "problem", title: "标题", body: "正文", contact: "a@b.cc", environment: ENVIRONMENT};
+
+describe("报告与反馈：schema 与规则对齐", () => {
+    it("一批报告：IssueBatchSchema 与外壳加逐份规则的结论一致", () => {
+        const samples: [string, unknown][] = [
+            ["合格", {format: 1, reports: [REPORT]}],
+            ["16 份", {format: 1, reports: Array.from({length: 16}, () => REPORT)}],
+            ["17 份", {format: 1, reports: Array.from({length: 17}, () => REPORT)}],
+            ["0 份", {format: 1, reports: []}],
+            ["format 是 2", {format: 2, reports: [REPORT]}],
+            ["外壳多一个键", {format: 1, reports: [REPORT], extra: 1}],
+            ["简述 501 个四字节码点", {format: 1, reports: [{...REPORT, issue: "𝄞".repeat(501)}]}],
+            ["简述 500 个四字节码点", {format: 1, reports: [{...REPORT, issue: "𝄞".repeat(500)}]}],
+            ["profile 含大写", {format: 1, reports: [{...REPORT, profile: "User.Main"}]}],
+            ["缺环境", {format: 1, reports: [{...REPORT, environment: undefined}]}],
+            ["报告多一个键", {format: 1, reports: [{...REPORT, extra: 1}]}],
+        ];
+        for (const [name, sample] of samples) {
+            const shape = issueBatchShape(sample);
+            const reports = (sample as {reports?: unknown[]}).reports ?? [];
+            const reportProblems = shape === null ? reports.flatMap((report, index) => issueReportIssues(report, `reports.${index}`)) : [];
+            expect({name, schema: Value.Check(IssueBatchSchema, sample)}).toEqual({name, schema: shape === null && reportProblems.length === 0});
+        }
+    });
+
+    it("一份反馈：MessageSchema 与 messageIssues 的结论一致", () => {
+        const samples: [string, unknown][] = [
+            ["合格", MESSAGE],
+            ["不留联系方式也不附环境", {format: 1, messageId: "m".repeat(22), category: "other", title: "t", body: "b"}],
+            ["类别不认识", {...MESSAGE, category: "praise"}],
+            ["标题 101 个码点", {...MESSAGE, title: "x".repeat(101)}],
+            ["正文 5000 个四字节码点", {...MESSAGE, body: "𝄞".repeat(5000)}],
+            ["正文 5001 个码点", {...MESSAGE, body: "x".repeat(5001)}],
+            ["联系方式 201 个码点", {...MESSAGE, contact: "x".repeat(201)}],
+            ["联系方式是空串", {...MESSAGE, contact: ""}],
+            ["多一个键", {...MESSAGE, extra: 1}],
+            ["format 缺", {...MESSAGE, format: undefined}],
+        ];
+        for (const [name, sample] of samples) {
+            expect({name, schema: Value.Check(MessageSchema, sample)}).toEqual({name, schema: messageIssues(sample).length === 0});
         }
     });
 });

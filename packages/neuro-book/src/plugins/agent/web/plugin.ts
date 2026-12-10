@@ -55,10 +55,12 @@ import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
 import {agentSettings, PERMISSIONS_SECTION, PROFILES_SECTION, REQUESTS_SECTION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
 import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point";
+import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
 import type {SettingWriteResult} from "nbook/shared/settings";
 import {MESSAGES_HEAD_BAND, MESSAGES_RAIL_BOUNDS} from "./messages-head";
 import {createStatusItems} from "./status-items";
+import {createToolCards} from "./tool-cards";
 import {createStatusLineWriter} from "./status-line-writes";
 import {statusLinePage, statusCatalog} from "./status-line-page";
 import {profileAllowlist} from "../shared/profile-allowlist";
@@ -183,12 +185,12 @@ const SKILLS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-sparkles", 
 
 export const agentBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
-    contributionPoints: [statusItemsPoint, sessionOwnersPoint, ownerRootsPoint],
+    contributionPoints: [statusItemsPoint, toolCardsPoint, sessionOwnersPoint, ownerRootsPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
-        receives: [STATUS_ITEMS_POINT, SESSION_OWNERS_POINT],
+        receives: [STATUS_ITEMS_POINT, TOOL_CARDS_POINT, SESSION_OWNERS_POINT],
         provides: [stickerAllowlistUsageKey, approvalModeControlKey],
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}],
         contributions: [
@@ -249,6 +251,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             /** 状态栏里插件加的项（conversation.md 输出 45）：目录与登记项；写入走同一个队列，菜单与设置页共用。 */
             const statusItems = createStatusItems((message) => report("status-item-failed", message));
+            const toolCards = createToolCards((code, message) => report(code, message));
             const statusLineWriter = createStatusLineWriter(settings, () => statusCatalog(statusItems));
 
             const activity = createAgentActivity(remote, (message) => report("activity-failed", message));
@@ -808,7 +811,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             type ConversationParts = Awaited<ReturnType<typeof conversationParts>>;
             /** 状态栏里插件加的项随贡献的发布与撤回变：登记项变了重建注册表（注册表是只读的合并结果）。每个对话位置一份。 */
             const positionRegistry = (create: ConversationParts["createAgentViewRegistry"], base: ConversationParts["baseContributions"]) =>
-                computed(() => create([...base, {source: "agent.statusItems", statusItems: statusItems.entries.value}]));
+                computed(() => create([...base, {source: "agent.statusItems", statusItems: statusItems.entries.value}, {source: "agent.toolCards", tools: toolCards.entries.value}]));
 
             /** 交给 `ConversationHost` 的那一大组属性：右栏、编辑区页面与书房的面板各按自己的宿主取一份。 */
             const conversationProps = (position: ConversationPosition, host: SessionHost, registry: AgentViewRegistry, services: AgentConversationServices, renderers: ConversationParts["renderers"]) => ({
@@ -1149,7 +1152,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         return listed.ok ? profilesUsingSticker(listed.value, settings.get(agentSettings.settings.profileSettings), packId) : null;
                     },
                 }), provideService(approvalModeControlKey, approvalModeControl)],
-                receivers: {[STATUS_ITEMS_POINT]: statusItems.receiver(), [SESSION_OWNERS_POINT]: ownersReceiver},
+                receivers: {[STATUS_ITEMS_POINT]: statusItems.receiver(), [TOOL_CARDS_POINT]: toolCards.receiver(), [SESSION_OWNERS_POINT]: ownersReceiver},
                 contributions: {
                     [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view},
                     [EDITOR_PAGES_POINT]: {[CONVERSATION_PAGE]: page, [REQUESTS_PAGE]: requestsPage},

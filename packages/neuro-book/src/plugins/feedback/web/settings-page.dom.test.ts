@@ -25,6 +25,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {definitionAt} from "nbook/manifest";
 import {createLinkTap} from "nbook/plugins/files/testing/tap";
 import type {LinkTap} from "nbook/plugins/files/testing/tap";
+import type {WorldWindow} from "nbook/plugins/settings/testing/world";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import {settingsCatalogs} from "nbook/plugins/settings/web/text";
 import {settingsWindowSourceKey} from "nbook/plugins/settings/web/window-source";
@@ -43,6 +44,7 @@ import {DAY, rawAnswer, storedSurvey} from "../testing/samples";
 import {feedbackWorld} from "../testing/world";
 import type {FeedbackWorld} from "../testing/world";
 import {feedbackWindowPlugin} from "./plugin";
+import {surveysPageEntry} from "./settings-page";
 import {feedbackCatalogs} from "./text";
 
 const NOW = new Date(2026, 11, 1, 12, 0, 0).getTime();
@@ -85,6 +87,9 @@ function seeded(): FeedbackState {
 
 interface Opened {
     readonly world: FeedbackWorld;
+    readonly window: WorldWindow;
+    /** 页面交给设置窗口的写入失败：项名与原因。 */
+    readonly writeFailures: ReadonlyArray<{readonly subject: string; readonly reason: string}>;
     readonly tap: LinkTap;
     readonly notifications: WindowNotifications;
 }
@@ -123,6 +128,7 @@ async function open(): Promise<Opened> {
     const loaded = await found.load(FEEDBACK_SECTION);
     if (loaded.status !== "loaded") throw new Error(`the surveys page did not load: ${loaded.status}`);
 
+    const writeFailures: Array<{readonly subject: string; readonly reason: string}> = [];
     const context: SettingsPageContext = {
         id: FEEDBACK_SECTION,
         layer: ref("user"),
@@ -130,7 +136,7 @@ async function open(): Promise<Opened> {
         writable: ref(true),
         options: found.options(),
         dirty: () => undefined,
-        reportWriteFailure: () => undefined,
+        reportWriteFailure: (subject, failure) => void writeFailures.push({subject, reason: failure.reason}),
         focus: ref(null),
         takeFocus: () => null,
     };
@@ -138,13 +144,21 @@ async function open(): Promise<Opened> {
     cleanup.push(() => wrapper.unmount());
     // 挂上时先读状态、再手动取一次清单：取不到，列表照旧、标出“暂时取不到新的问卷”。两次的回复都收下之后才开始。
     await waitUntil("the mounted reads settle", () => document.querySelector("[data-feedback-notice='stale']") !== null && row(OPEN) !== null);
-    return {world, tap, notifications};
+    return {world, window, writeFailures, tap, notifications};
 }
 
 const reads = (tap: LinkTap): number => tap.requests.filter((request) => request.contract === feedbackContract.id && (request.method === "state" || request.method === "refresh")).length;
 const row = (surveyId: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-feedback-survey='${surveyId}']`);
 const button = (container: HTMLElement, label: string): HTMLButtonElement | undefined => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === label);
 const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-feedback-dialog]");
+
+describe("设置页的页名（surveys.md 输出 6）", () => {
+    it("设置窗口的导航里这一页叫“反馈”，不再叫“问卷”", () => {
+        const declaration = surveysPageEntry.contributions?.[0]?.declaration as {readonly title: Parameters<typeof text.t>[0]} | undefined;
+        expect(declaration).toBeDefined();
+        expect(text.t(declaration!.title)).toBe("反馈");
+    });
+});
 
 describe("“问卷”页的宿主", () => {
     it("别的窗口交了答卷：按 changed 推来的状态重画那一行，不另读", async () => {
@@ -192,5 +206,42 @@ describe("“问卷”页的宿主", () => {
         await waitUntil("the row follows the read", () => row(OPEN)?.dataset.state === "done");
         await flushPromises();
         expect(dialog()).toBeNull();
+    });
+    describe("发送设置行（issue-reports.md 输出 8、10）", () => {
+        const issueRow = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-feedback-issue-setting]");
+        const radios = (): HTMLButtonElement[] => [...(issueRow()?.querySelectorAll<HTMLButtonElement>("button[role='radio']") ?? [])];
+        const selected = (): string[] => radios().filter((item) => item.getAttribute("aria-checked") === "true").map((item) => item.textContent?.trim() ?? "");
+
+        it("读到服务端的设置：没回答时两项都不选；选一项写服务端的设置，反馈窗口那边（另一个窗口）随之看到", async () => {
+            const {world: opened} = await open();
+            await waitUntil("the issue setting is read", () => issueRow()?.getAttribute("data-feedback-issue-setting") === "unasked");
+            expect(radios().map((item) => item.textContent?.trim())).toEqual(["自动发送", "不发送"]);
+            expect(selected()).toEqual([]);
+
+            radios()[0]!.click();
+            await waitUntil("the row selects auto-send", () => selected().join() === "自动发送");
+            const other = await opened.window("w2");
+            const status = await other.issues.status({});
+            expect(status.ok && status.value.setting).toBe("auto");
+        });
+
+        it("回答没写到服务端（链路断了）：选中项不动，交给设置窗口一条写入失败，项名是“把 Agent 遇到的问题发给开发者”", async () => {
+            const {window: link, writeFailures} = await open();
+            await waitUntil("the issue setting is read", () => issueRow()?.getAttribute("data-feedback-issue-setting") === "unasked");
+            link.disconnect();
+            radios()[0]!.click();
+            await waitUntil("the failure is reported", () => writeFailures.length === 1);
+            expect(writeFailures[0]).toEqual({subject: "把 Agent 遇到的问题发给开发者", reason: "没能保存，稍后再试"});
+            expect(selected()).toEqual([]);
+        });
+
+        it("设置在别处（反馈窗口的询问页）回答了：这一行随之选中", async () => {
+            const {world: opened} = await open();
+            await waitUntil("the issue setting is read", () => issueRow()?.getAttribute("data-feedback-issue-setting") === "unasked");
+            const other = await opened.window("w2");
+            const answered = await other.issues.answerIssueSetting({value: "never"});
+            expect(answered.ok && answered.value.written).toBe(true);
+            await waitUntil("the row follows", () => selected().join() === "不发送");
+        });
     });
 });

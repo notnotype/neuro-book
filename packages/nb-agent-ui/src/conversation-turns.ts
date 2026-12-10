@@ -182,7 +182,7 @@ export type ConversationTurn = {
 /** 最终回复与成功的结果节点：一轮的答案。错误另算，它也是结果，但不当作“结果所在的消息”。 */
 function isAnswer(block: TurnBlock, registry: AgentViewRegistry): boolean {
     if (block.kind === "content") return block.final;
-    return block.kind === "node" && block.step.call.status === "success" && registry.resolveTool(block.step.call.name).outcome === true;
+    return block.kind === "node" && block.step.call.status === "success" && registry.resolveTool(block.step.call.name, block.step.call.toolId).outcome === true;
 }
 
 /** 信息条目与单独成行的附注：跟着前面的结果显示，不算结果也不切开结果区。 */
@@ -473,7 +473,7 @@ function buildBlocks(
                 }
                 for (const call of message.toolCalls) {
                     const step: ToolStep = {kind: "tool", id: call.id, messageId: message.id, call};
-                    const renderer = registry.resolveTool(call.name);
+                    const renderer = registry.resolveTool(call.name, call.toolId);
                     // 结果工具被退回（出错、参数无效，或运行结束时还没有结果）的那几次属于过程：进思维链画成一行，不画宿主的
                     // 节点组件，免得和作数的那张并排（Spec“术语”的结果节点）。运行中的照旧是节点，宿主组件看得到正在写的答案；
                     // 运行已结束却仍在写的（宿主没把它标成出错）同样算退回，不留一张永远在写的卡片。
@@ -566,7 +566,7 @@ function collectTools(body: readonly MessageView[]): ToolStep[] {
 }
 
 function isExploreTool(entry: FlatEntry, registry: AgentViewRegistry): entry is ToolStep {
-    return entry.kind === "tool" && registry.resolveTool(entry.call.name).category === "explore";
+    return entry.kind === "tool" && registry.resolveTool(entry.call.name, entry.call.toolId).category === "explore";
 }
 
 /**
@@ -615,7 +615,7 @@ function makeToolGroup(items: ToolGroupItem[], tools: ToolStep[], registry: Agen
     // 按渲染器收集调用，Map 保留首次出现的顺序，短语也按它排。
     const callsByRenderer = new Map<ToolRendererEntry, ToolCallView[]>();
     for (const tool of tools) {
-        const renderer = registry.resolveTool(tool.call.name);
+        const renderer = registry.resolveTool(tool.call.name, tool.call.toolId);
         const calls = callsByRenderer.get(renderer);
         if (calls === undefined) callsByRenderer.set(renderer, [tool.call]);
         else calls.push(tool.call);
@@ -729,7 +729,7 @@ function computeMetrics(
  */
 function settledEffects(tools: readonly ToolStep[], registry: AgentViewRegistry): Array<{tool: ToolStep; nested: boolean; effects: ToolEffects}> {
     return tools.flatMap((tool) => [tool.call, ...(tool.call.children ?? [])].flatMap((call) => {
-        const effects = call.status === "success" ? callEffects(registry.resolveTool(call.name), call) : undefined;
+        const effects = call.status === "success" ? callEffects(registry.resolveTool(call.name, call.toolId), call) : undefined;
         return effects === undefined ? [] : [{tool, nested: call !== tool.call, effects}];
     }));
 }
@@ -788,7 +788,7 @@ export function hasActiveCall(turn: ConversationTurn, activeCalls: ReadonlySet<s
  */
 export function notableChildren(call: ToolCallView, registry: AgentViewRegistry): ToolCallView[] {
     return (call.children ?? []).filter((child) => {
-        if (child.status === "success") return (callEffects(registry.resolveTool(child.name), child)?.changed.length ?? 0) > 0;
+        if (child.status === "success") return (callEffects(registry.resolveTool(child.name, child.toolId), child)?.changed.length ?? 0) > 0;
         return child.status === "error" || child.status === "invalid" || child.status === "denied" || child.status === "unknown";
     });
 }
@@ -798,7 +798,7 @@ export function childFiles(call: ToolCallView, registry: AgentViewRegistry): {re
     const read = new Set<string>();
     const changed = new Set<string>();
     for (const child of call.children ?? []) {
-        const effects = child.status === "success" ? callEffects(registry.resolveTool(child.name), child) : undefined;
+        const effects = child.status === "success" ? callEffects(registry.resolveTool(child.name, child.toolId), child) : undefined;
         effects?.read.forEach((path) => read.add(path));
         effects?.changed.forEach((change) => changed.add(change.path));
     }

@@ -7,9 +7,28 @@
     "settingsPages": {
         "nbook": {
             "feedback": {
-                "title": "Surveys",
-                "description": "Surveys from NeuroBook"
+                "title": "Feedback",
+                "description": "NeuroBook surveys and the feedback you write to the developers"
             }
+        }
+    },
+    "commands": {
+        "category": "Help",
+        "open": {
+            "title": "Send feedback…",
+            "unmounted": "This window has no feedback window"
+        }
+    },
+    "notice": {
+        "reminder": {
+            "message": "A feedback draft is waiting for your review",
+            "review": "Review"
+        },
+        "inquiry": {
+            "title": "Send the issues your agent runs into to the developers?",
+            "message_one": "{{count}} issue report is waiting for your decision. No account, device or install identifiers are included.",
+            "message_other": "{{count}} issue reports are waiting for your decision. No account, device or install identifiers are included.",
+            "view": "View"
         }
     },
     "invite": {
@@ -99,6 +118,192 @@
             "env": "Turned off (environment variable)",
             "stale": "New surveys can't be fetched right now",
             "empty": "No surveys right now"
+        },
+        "issues": {
+            "group": "Agent issues",
+            "title": "Send issues the agent runs into",
+            "writeFailed": "Could not save. Try again later"
+        }
+    },
+    "window": {
+        "title": "Feedback",
+        "tabsLabel": "Feedback sections",
+        "tabs": {
+            "compose": "Write",
+            "drafts": "Drafts",
+            "sent": "Sent",
+            "issues": "Issues"
+        },
+        "categories": {
+            "problem": "Bug",
+            "suggestion": "Idea",
+            "other": "Other"
+        },
+        "fieldNames": {
+            "title": "Title",
+            "body": "Details",
+            "contact": "Contact"
+        },
+        "compose": {
+            "newDraft": "New draft",
+            "aiDrafted": "AI drafted",
+            "categoryLabel": "Category",
+            "titleLabel": "Title",
+            "titlePlaceholder": "Short summary of the bug or idea",
+            "bodyLabel": "Details",
+            "bodyPlaceholder": "Describe what happened or what you want",
+            "contactLabel": "Contact",
+            "contactPlaceholder": "Email or handle (optional)",
+            "contactHint": "If you leave one, developers can use it to find and delete this feedback.",
+            "includeEnvironment": "Include app version and environment",
+            "fullTitle": "You already have {{max}} drafts",
+            "fullDescription": "Delete a draft before creating a new one.",
+            "viewDrafts": "View drafts",
+            "noActiveTitle": "No draft selected",
+            "userLimitShort": "{{max}} user drafts reached. Delete one first",
+            "counter": "{{length}}/{{max}}",
+            "close": "Close",
+            "next": "Next"
+        },
+        "preview": {
+            "summaryHeading": "Feedback to be sent",
+            "emptyContact": "None",
+            "destination": "Sent to the NeuroBook website, hosted in Los Angeles, USA.",
+            "identityReminder": "Don't include your name or anything that identifies you unless you want to.",
+            "includeEnvironment": "Include app version and environment",
+            "rawHeading": "Text to be sent",
+            "back": "Back",
+            "send": "Send"
+        },
+        "result": {
+            "recorded": "Sent, thank you",
+            "uncertain": "Saved; it will be sent automatically later",
+            "viewSent": "View sent",
+            "viewPending": "View sending",
+            "done": "Done"
+        },
+        "drafts": {
+            "heading": "Drafts",
+            "untitled": "Untitled draft",
+            "needsEdit": "Needs edit",
+            "deletedSession": "From a deleted chat",
+            "ownerUser": "Your draft",
+            "open": "Open",
+            "delete": "Delete draft",
+            "rowActions": "Draft actions",
+            "emptyTitle": "No drafts yet",
+            "limitReached": "{{max}} limit reached",
+            "loading": "Loading drafts",
+            "failedTitle": "Could not load drafts"
+        },
+        "sent": {
+            "pendingHeading": "Sending",
+            "pendingLimitReached": "{{max}} limit reached",
+            "pendingSentMeta": "Request sent",
+            "pendingUnsentMeta": "Not sent yet",
+            "cancelSend": "Cancel send",
+            "abandonSend": "Discard",
+            "abandonPrompt": "Developers may already have received this. Discard it?",
+            "abandonKeep": "Keep",
+            "abandonConfirm": "Confirm discard",
+            "heading": "Sent",
+            "limitReached": "{{max}} limit reached",
+            "deleteLocal": "Remove from device",
+            "rowActions": "Sent item actions",
+            "emptyTitle": "No sent feedback yet",
+            "loading": "Loading sent feedback",
+            "failedTitle": "Could not load sent feedback"
+        },
+        "confirms": {
+            "cancel": "Cancel",
+            "deleteDraftTitle": "Delete this draft?",
+            "deleteDraftDescription": "This cannot be undone.",
+            "deleteDraftConfirm": "Delete draft",
+            "deleteSentTitle": "Remove this entry from this device?",
+            "deleteSentDescription": "Only this local record is removed. Feedback already received is unchanged.",
+            "deleteSentConfirm": "Remove",
+            "clearIssuesTitle_one": "Clear this issue report?",
+            "clearIssuesTitle_other": "Clear all {{count}} issue reports?",
+            "clearIssuesDescription": "This cannot be undone.",
+            "clearIssuesConfirm": "Clear all"
+        },
+        "status": {
+            "required": "{{field}} is required",
+            "tooLong": "{{field}} exceeds the character limit",
+            "control": "{{field}} has control characters that cannot be sent",
+            "invalid": "{{field}} contains invalid Unicode",
+            "conflict": "This draft was changed elsewhere",
+            "reload": "Reload",
+            "saveFailed": "Could not save. Try again shortly",
+            "storageTooLong": "Too long to save. Shorten it",
+            "sendFailed": "Sending failed. Try again later",
+            "previewStale": "Draft changed. Review it again",
+            "pendingFull": "{{max}} sending slots full. Remove one first",
+            "viewPending": "View sending",
+            "returnedInvalid": "Sending failed. Edit and try again",
+            "returnedTooLarge": "Exceeds the size limit. Edit and try again",
+            "disconnected": "Disconnected from the app. Try again once it is back",
+            "saving": "Saving…",
+            "saved": "Saved",
+            "networkDev": "This build does not send feedback",
+            "networkEnv": "Turned off (environment variable)",
+            "deleteDraftFailed": "Could not delete the draft. Try again later",
+            "cancelFailed": "Could not cancel sending. Try again later",
+            "cancelUnavailable": "The request has already gone out, so it cannot be cancelled",
+            "abandonFailed": "Could not abandon sending. Try again later",
+            "deleteSentFailed": "Could not delete this record. Try again later",
+            "issueRemoveFailed": "Could not delete this report. Try again later",
+            "issueClearFailed": "Could not clear the issue reports. Try again later",
+            "issueAnswerFailed": "Could not save the sending setting. Try again later"
+        },
+        "issues": {
+            "listHeading": "Reports",
+            "promptHeading": "With automatic sending on, these and future reports will be sent",
+            "setting": {
+                "auto": "Automatic sending is on",
+                "never": "Automatic sending is off"
+            },
+            "clearAll": "Clear all",
+            "delete": "Delete",
+            "deleteOne": "Delete report",
+            "redactFailed": "Redaction failed; text not stored",
+            "emptyTitle": "No issue reports yet",
+            "statuses": {
+                "pending": "Waiting",
+                "sent": "Sent",
+                "never": "Don't send",
+                "rejected": "Rejected"
+            },
+            "loading": "Loading issue reports",
+            "failedTitle": "Could not load issue reports"
+        },
+        "retry": "Retry"
+    },
+    "tools": {
+        "draftCard": {
+            "review": "Review",
+            "pending": "Sending",
+            "viewPending": "View progress",
+            "viewSent": "View sent",
+            "missing": "Draft gone",
+            "failed": "Failed",
+            "untitled": "Untitled draft",
+            "running": "Writing a draft"
+        },
+        "issueLine": {
+            "label": "Reported an issue to the developers",
+            "tool": "Tool",
+            "issue": "Summary"
+        }
+    },
+    "issues": {
+        "autoSend": "Send automatically",
+        "neverSend": "Don't send",
+        "reasons": {
+            "dev": "This build does not send reports",
+            "env": "Turned off (environment variable)",
+            "basicOff": "Basic stats are off",
+            "noNotice": "Sending notice not reviewed yet"
         }
     }
 }

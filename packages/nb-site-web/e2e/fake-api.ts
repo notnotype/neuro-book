@@ -8,6 +8,8 @@
  *
  * 反馈模块的管理接口（`site.feedback`，问卷三页用）也只答管理员的会话：问卷记在 `surveys` 里，新建、保存、发布、关闭、改上限、删除都改它，
  * 下一次 `GET` 按改过的回答。每个回应与每个请求体都按合同包的 schema 核对，对不上记进 `contractViolations`（用例结束时断言为空）。
+ * 同一个模块的报告、反馈与用量接口（“Agent 的报告”“用户反馈”两页用，`inboxRoute`）记在 `reports`、`messages` 里：筛选、分页、汇总、批量与单份删除、
+ * 改已读都改它，查询串也按合同包的查询 schema 核对；数据在 `fixtures/reports-messages.ts`。
  *
  * 授权确认页的两个接口按 `oauth` 回答；浏览器整页去授权端点（登录续接的继续地址）时回一页写着“授权端点”的 HTML，记进 `authorizeVisits`。
  */
@@ -42,21 +44,32 @@ import {
     CLOSES_WITHIN_DAYS,
     CreateSurveyRequest,
     CreateSurveyResponse,
+    DeleteReportsRequest,
+    DeleteReportsResponse,
     EmptyResponse,
+    FEEDBACK_ADMIN_PATHS,
     FEEDBACK_API_PREFIX,
     MAX_PUBLISHED,
+    MessageListResponse,
+    MessageQuery,
+    PatchMessageRequest,
     PatchSurveyRequest,
     PublishSurveyRequest,
     ReplaceSurveyRequest,
     ReplaceSurveyResponse,
+    ReportListResponse,
+    ReportQuery,
+    ReportSummary,
+    ReportSummaryQuery,
     ResponseListResponse,
     SurveyDetail,
     SurveyListResponse,
     SurveyResults,
+    UsageResponse,
     draftContent,
     surveyIssues,
 } from "@notnotype/nb-site-feedback-contract";
-import type {AdminSurveyItem, SurveyContent} from "@notnotype/nb-site-feedback-contract";
+import type {AdminMessageItem, AdminReportItem, AdminSurveyItem, SurveyContent} from "@notnotype/nb-site-feedback-contract";
 import {TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract";
 import type {BrowserContext, Page, Route} from "@playwright/test";
 import type {TSchema} from "typebox";
@@ -76,6 +89,7 @@ import {
 
 import {feedbackSurveys} from "./fixtures/feedback";
 import type {FakeSurvey} from "./fixtures/feedback";
+import {TABLE_LIMITS, feedbackMessages, feedbackReports} from "./fixtures/reports-messages";
 import {
     adminInviteCodeItems,
     adminMe,
@@ -184,6 +198,9 @@ export interface FakeIdentity {
     readonly feedbackPuts: {inFlight: number; max: number};
     /** 新建过几份问卷（给新问卷编号）。 */
     createdSurveys: number;
+    /** 反馈模块收到的报告与反馈（管理面板的“Agent 的报告”“用户反馈”两页）；缺省是 `fixtures/reports-messages.ts` 的副本。删除、改已读跟着改。 */
+    reports: AdminReportItem[];
+    messages: AdminMessageItem[];
     /** 请求体或回应对不上合同包的 schema 的记录（`方法 路径：原因`）。 */
     readonly contractViolations: string[];
     /** 没准备的请求（`方法 路径`）。 */
@@ -467,7 +484,8 @@ interface FeedbackSchemas {
 /** 反馈管理接口（`site.feedback` 的接口表）。不是这些接口时回 `undefined`。 */
 async function answerFeedback(fake: FakeIdentity, method: string, pathname: string, query: URLSearchParams, body: unknown): Promise<FakeAnswer | undefined> {
     const match = FEEDBACK_ROUTE.exec(pathname);
-    if (match === null) return undefined;
+    const inbox = INBOX_ROUTE.exec(pathname);
+    if (match === null && inbox === null) return undefined;
     if (fake.session === undefined) return {status: 401, body: unauthenticated};
     if (fake.session !== "admin") return {status: 403, body: {error: {code: "forbidden"}} satisfies ErrorBody};
     const request = `${method} ${pathname}`;
@@ -478,8 +496,10 @@ async function answerFeedback(fake: FakeIdentity, method: string, pathname: stri
     if (counting) fake.feedbackPuts.max = Math.max(fake.feedbackPuts.max, ++fake.feedbackPuts.inFlight);
     try {
         const override = await fake.feedback(request, fake);
-        const [, id, action, responseId] = match;
-        const routed = override === undefined ? feedbackRoute(fake, method, id, action, responseId, query, body) : {answer: override, schemas: undefined};
+        const [, id, action, responseId] = match ?? [];
+        const routed = override !== undefined
+            ? {answer: override, schemas: undefined}
+            : inbox !== null ? inboxRoute(fake, method, inbox[1]!, inbox[2], query, body) : feedbackRoute(fake, method, id, action, responseId, query, body);
         if (routed === undefined) return undefined;
         const violation = contractViolation(routed.answer, routed.schemas);
         if (violation !== undefined) fake.contractViolations.push(`${request}：${violation}`);
@@ -496,6 +516,147 @@ function contractViolation(answer: FakeAnswer, schemas: FeedbackSchemas | undefi
     const schema = answer.status >= 400 ? AdminErrorBody : schemas?.response;
     if (schema === undefined || Value.Check(schema, answer.body)) return undefined;
     return `回应不合合同 ${JSON.stringify(Value.Errors(schema, answer.body)[0])}`;
+}
+
+/** 报告、反馈与用量的路径；`rest` 是 `/summary`、`/delete`、`/<id>` 这样接在集合名后面的部分。 */
+export function reportsPath(rest = ""): string {
+    return `${FEEDBACK_API_PREFIX}${FEEDBACK_ADMIN_PATHS.reports}${rest}`;
+}
+
+export function messagesPath(rest = ""): string {
+    return `${FEEDBACK_API_PREFIX}${FEEDBACK_ADMIN_PATHS.messages}${rest}`;
+}
+
+export function usagePath(): string {
+    return `${FEEDBACK_API_PREFIX}${FEEDBACK_ADMIN_PATHS.usage}`;
+}
+
+const INBOX_ROUTE = new RegExp(`^${FEEDBACK_API_PREFIX}/admin/(reports|messages|usage)(?:/([^/]+))?$`, "u");
+/** 假接口里“现在”的服务端日：夹具里的日子都不晚于它。 */
+const FAKE_TODAY = "20261210";
+
+interface InboxItem {
+    readonly day: string;
+    readonly reportId?: string;
+    readonly messageId?: string;
+}
+
+/** 报告与反馈共有的筛选：日期范围（含两端，服务端日按字符串比）与基准日（`anchor` 之后记入的不算）。 */
+function inRange(item: InboxItem, filter: {readonly from?: string | undefined; readonly to?: string | undefined}, anchor: string): boolean {
+    return (filter.from === undefined || item.day >= filter.from) && (filter.to === undefined || item.day <= filter.to) && item.day.replaceAll("-", "") <= anchor.slice(1);
+}
+
+/** 服务端日倒序、同一天按编号排（Spec 接口表）。 */
+function byDayThenId<Item extends InboxItem>(items: readonly Item[]): Item[] {
+    const id = (item: Item): string => item.reportId ?? item.messageId ?? "";
+    return [...items].sort((a, b) => (a.day === b.day ? id(a).localeCompare(id(b)) : b.day.localeCompare(a.day)));
+}
+
+/** 查询串的值（都是字符串），用来对合同里的查询 schema。 */
+function queryRecord(query: URLSearchParams): Record<string, string> {
+    return Object.fromEntries(query.entries());
+}
+
+type ReportFilter = {readonly tool?: string | undefined; readonly appVersion?: string | undefined; readonly from?: string | undefined; readonly to?: string | undefined};
+
+function reportFilterOf(query: URLSearchParams): ReportFilter {
+    return {tool: query.get("tool") ?? undefined, appVersion: query.get("appVersion") ?? undefined, from: query.get("from") ?? undefined, to: query.get("to") ?? undefined};
+}
+
+function reportsMatching(fake: FakeIdentity, filter: ReportFilter, anchor = `d${FAKE_TODAY}`): AdminReportItem[] {
+    return byDayThenId(fake.reports.filter((item) =>
+        (filter.tool === undefined || item.tool === filter.tool)
+        && (filter.appVersion === undefined || item.environment.appVersion === filter.appVersion)
+        && inRange(item, filter, anchor)));
+}
+
+/** 报告、反馈与用量的管理接口（`site.feedback` 接口表的 planned 部分）。 */
+function inboxRoute(
+    fake: FakeIdentity,
+    method: string,
+    collection: string,
+    rest: string | undefined,
+    query: URLSearchParams,
+    body: unknown,
+): {answer: FakeAnswer; schemas: FeedbackSchemas | undefined} | undefined {
+    const done = (answer: FakeAnswer, schemas?: FeedbackSchemas) => ({answer, schemas});
+    const ok = (response: TSchema, value: unknown, request?: TSchema) => done({status: 200, body: value}, {response, ...(request === undefined ? {} : {request})});
+    const notFound = () => done(adminError(404, "not_found"));
+    /** 查询串不合合同：真实服务端回 `validation_failed`，假接口同样回，并记下来让用例失败。 */
+    const badQuery = (schema: TSchema) => {
+        if (Value.Check(schema, queryRecord(query))) return undefined;
+        fake.contractViolations.push(`${method} ${collection}：查询串不合合同 ${JSON.stringify(Value.Errors(schema, queryRecord(query))[0])}`);
+        return done(adminError(400, "validation_failed", []));
+    };
+    const anchor = query.get("anchor") ?? `d${FAKE_TODAY}`;
+
+    if (collection === "usage") {
+        if (method !== "GET" || rest !== undefined) return undefined;
+        // 每份按固定大小记字节：用量的数字随份数变，具体数值不重要。
+        return ok(UsageResponse, {
+            issues: {rows: fake.reports.length, bytes: fake.reports.length * 700, ...TABLE_LIMITS.issues},
+            messages: {rows: fake.messages.length, bytes: fake.messages.length * 1200, ...TABLE_LIMITS.messages},
+        });
+    }
+
+    if (collection === "reports") {
+        if (rest === undefined && method === "GET") {
+            const invalid = badQuery(ReportQuery);
+            if (invalid !== undefined) return invalid;
+            return ok(ReportListResponse, {...pageOf(reportsMatching(fake, reportFilterOf(query), anchor), query), anchor});
+        }
+        if (rest === "summary" && method === "GET") {
+            const invalid = badQuery(ReportSummaryQuery);
+            if (invalid !== undefined) return invalid;
+            const counts = new Map<string, number>();
+            for (const item of reportsMatching(fake, reportFilterOf(query))) counts.set(item.tool, (counts.get(item.tool) ?? 0) + 1);
+            const tools = [...counts].map(([tool, count]) => ({tool, count})).sort((a, b) => b.count - a.count || a.tool.localeCompare(b.tool));
+            return ok(ReportSummary, {tools});
+        }
+        if (rest === "delete" && method === "POST") {
+            // 没有筛选项不删（Spec 输出 22）：回 `validation_failed`。
+            const filter = (typeof body === "object" && body !== null ? body : {}) as ReportFilter;
+            if (Object.keys(filter).length === 0) return done(adminError(400, "validation_failed", []));
+            const doomed = new Set(reportsMatching(fake, filter));
+            fake.reports = fake.reports.filter((item) => !doomed.has(item));
+            return ok(DeleteReportsResponse, {deleted: doomed.size}, DeleteReportsRequest);
+        }
+        if (rest !== undefined && rest !== "summary" && rest !== "delete" && method === "DELETE") {
+            const index = fake.reports.findIndex((item) => item.reportId === rest);
+            if (index < 0) return notFound();
+            fake.reports.splice(index, 1);
+            return ok(EmptyResponse, {});
+        }
+        return undefined;
+    }
+
+    // collection === "messages"
+    if (rest === undefined && method === "GET") {
+        const invalid = badQuery(MessageQuery);
+        if (invalid !== undefined) return invalid;
+        const category = query.get("category");
+        const contact = query.get("contact")?.toLowerCase();
+        const range = {from: query.get("from") ?? undefined, to: query.get("to") ?? undefined};
+        const matching = byDayThenId(fake.messages.filter((item) =>
+            (category === null || item.category === category)
+            && (contact === undefined || (item.contact ?? "").toLowerCase().includes(contact))
+            && (query.get("unread") !== "true" || !item.read)
+            && inRange(item, range, anchor)));
+        return ok(MessageListResponse, {...pageOf(matching, query), anchor});
+    }
+    if (rest === undefined) return undefined;
+    const message = fake.messages.find((item) => item.messageId === rest);
+    if (method === "PATCH") {
+        if (message === undefined) return notFound();
+        message.read = (body as {read: boolean}).read;
+        return ok(EmptyResponse, {}, PatchMessageRequest);
+    }
+    if (method === "DELETE") {
+        if (message === undefined) return notFound();
+        fake.messages = fake.messages.filter((item) => item !== message);
+        return ok(EmptyResponse, {});
+    }
+    return undefined;
 }
 
 function feedbackRoute(
@@ -725,7 +886,7 @@ export async function installFakeIdentity(
     initial: Partial<Pick<
         FakeIdentity,
         "session" | "consentRequired" | "me" | "meta" | "metaArrives" | "login" | "register" | "socialStart" | "sessions" | "identities" | "invites" | "grants" | "patchMe" | "unlink"
-        | "dashboard" | "adminUsers" | "registrationCodes" | "adminInvites" | "audit" | "oauthClients" | "admin" | "oauth" | "surveys" | "feedback"
+        | "dashboard" | "adminUsers" | "registrationCodes" | "adminInvites" | "audit" | "oauthClients" | "admin" | "oauth" | "surveys" | "feedback" | "reports" | "messages"
     >> = {},
 ): Promise<FakeIdentity> {
     const fake: FakeIdentity = {
@@ -762,6 +923,8 @@ export async function installFakeIdentity(
         feedbackRequests: [],
         feedbackPuts: {inFlight: 0, max: 0},
         createdSurveys: 0,
+        reports: initial.reports ?? feedbackReports(),
+        messages: initial.messages ?? feedbackMessages(),
         contractViolations: [],
         oauth: initial.oauth ?? oauthSucceeds(),
         oauthDecisions: [],

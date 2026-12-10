@@ -30,3 +30,16 @@ export function localToday(now: number): string {
     const date = new Date(now);
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+/** 存储用量的字节数：到 KB、MB、GB（1024 进位），最多一位小数，按界面语言的数字写法。 */
+export function formatBytes(bytes: number, locale: string): string {
+    const units = ["B", "KB", "MB", "GB"];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+        value /= 1024;
+        unit += 1;
+    }
+    const number = new Intl.NumberFormat(locale, {maximumFractionDigits: unit === 0 ? 0 : 1}).format(value);
+    return `${number} ${units[unit]}`;
+}

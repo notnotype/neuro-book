@@ -9,6 +9,8 @@ export const FEEDBACK_INGEST_PREFIX = "/feedback/v1";
 export const FEEDBACK_PATHS = {
     surveys: `${FEEDBACK_INGEST_PREFIX}/surveys`,
     responses: `${FEEDBACK_INGEST_PREFIX}/responses`,
+    issues: `${FEEDBACK_INGEST_PREFIX}/issues`,
+    messages: `${FEEDBACK_INGEST_PREFIX}/messages`,
 } as const;
 
 /** 站点地址上反馈模块的前缀；管理接口在它下面的 `admin/`。 */
@@ -23,4 +25,11 @@ export const FEEDBACK_ADMIN_PATHS = {
     results: "/admin/surveys/:id/results",
     responses: "/admin/surveys/:id/responses",
     response: "/admin/surveys/:id/responses/:responseId",
+    reports: "/admin/reports",
+    reportsSummary: "/admin/reports/summary",
+    reportsDelete: "/admin/reports/delete",
+    report: "/admin/reports/:reportId",
+    messages: "/admin/messages",
+    message: "/admin/messages/:messageId",
+    usage: "/admin/usage",
 } as const;

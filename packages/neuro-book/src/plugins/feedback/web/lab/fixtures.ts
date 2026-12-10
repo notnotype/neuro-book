@@ -5,6 +5,7 @@
  */
 
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type FeedbackWindow from "nbook/plugins/feedback/web/components/FeedbackWindow.vue";
 import type SurveyDialog from "nbook/plugins/feedback/web/components/SurveyDialog.vue";
 import type SurveyPreview from "nbook/plugins/feedback/web/components/SurveyPreview.vue";
 import type SurveyQuestion from "nbook/plugins/feedback/web/components/SurveyQuestion.vue";
@@ -14,6 +15,7 @@ import type SurveySettingsPage from "nbook/plugins/feedback/web/components/Surve
 import type {FeedbackEntry, FeedbackView, StoredSurvey} from "../../shared/contracts";
 import {rawBodyOf} from "../answers";
 import {withFeedbackText} from "./feedback-text";
+import {toolCardFixtures} from "./tool-cards.fixtures";
 import {
     SAMPLE_DRAFT,
     SAMPLE_ENVIRONMENT,
@@ -62,6 +64,44 @@ function previewInput(survey: StoredSurvey, draft: Readonly<Record<string, strin
 }
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof FeedbackWindow>({
+        component: "FeedbackWindow",
+        scenes: [
+            {id: "from-help", label: "从帮助菜单打开：新的空白草稿，光标落正文", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "from-card-review", label: "从卡片“审阅”打开：Agent 起草的草稿，带“AI 助手起草”", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "preview", label: "发送前确认：对照板、可折叠原文、可勾环境", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "preview-uncertain", label: "发送前确认，点“发送”回“结果不明”（控件里可改结局）", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "preview-returned", label: "发送前确认，点“发送”被退回：回编辑页、页脚写原因", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "drafts", label: "草稿列表：用户的与 Agent 的（含已删除对话的来源）", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "with-pending", label: "已发送页：顶部含正在发送（发出过与没发出过各一份）", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "sent", label: "已发送列表：新的在上，副行是正文前 200 字", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "network-dev", label: "开发构建：能写能存，预览步“发送”不可用", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "limits-reached", label: "达到上限：用户草稿 20 份、待发 5 份，预览步“发送”不可用", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "empty", label: "空态：无草稿、无待发、无已发送", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "conflict", label: "冲突：草稿在别处改过，页脚给“重新载入”", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "returned", label: "被退回（需修改）：页脚写原因，草稿行带“需修改”", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "narrow-english", label: "390 宽（视口选 phone）、英文界面：写反馈", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "preview-narrow-english", label: "390 宽（视口选 phone）、英文界面：发送前确认", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "pending-narrow-english", label: "390 宽（视口选 phone）、英文界面：正在发送与已发送", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "drafts-narrow-english", label: "390 宽（视口选 phone）、英文界面：草稿列表", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "drafts-loading", label: "草稿页：第一份摘要还在读（控件“读取完成”放行）", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "drafts-failed", label: "草稿页：第一次读不到，画“没能读取草稿”与重试（控件“恢复连接”后点重试）", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "sent-loading", label: "已发送页：第一份摘要还在读", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "sent-failed", label: "已发送页：第一次读不到，画“没能读取已发送的反馈”与重试", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-loading", label: "Agent 遇到的问题：第一份列表还在读", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-failed", label: "Agent 遇到的问题：第一次读不到，画“没能读取问题报告”与重试", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-empty", label: "Agent 遇到的问题：还没有报告", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-inquiry", label: "Agent 遇到的问题：设置没回答、有待发的报告，询问页两个按钮", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-list", label: "Agent 遇到的问题：选了自动发送，四种状态与一份脱敏失败", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-clear-confirm", label: "Agent 遇到的问题：点“全部清空”看确认框", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-blocked-dev", label: "询问页，前提不成立：此构建不发送（按钮停用）", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-blocked-env", label: "询问页，前提不成立：已关闭（环境变量）", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-blocked-basic-off", label: "询问页，前提不成立：基础统计已关", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-blocked-no-notice", label: "询问页，前提不成立：还没看过发送说明", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "issues-narrow-english", label: "390 宽（视口选 phone）、英文界面：询问页与报告列表", input: {props: {issueCount: 0}, model: {open: true}}},
+        ],
+        load: async () => withFeedbackText((await import("./FeedbackWindowFixture.vue")).default),
+    }),
     defineLabFixture<typeof SurveyDialog>({
         component: "SurveyDialog",
         scenes: [
@@ -138,7 +178,15 @@ export const fixtures: LabFixture[] = [
             {id: "default-english", label: "英文界面", input: {props: {writable: true, view: ENGLISH_VIEW, cancelling: []}}},
             {id: "default-narrow-english", label: "390 宽（视口选 phone）、英文界面", input: {props: {writable: true, view: ENGLISH_VIEW, cancelling: []}}},
             {id: "env-english", label: "英文界面：已关闭（环境变量）", input: {props: {writable: true, view: {...EMPTY, network: "env"}, cancelling: []}}},
+            {id: "issue-auto", label: "发送设置：已选自动发送", input: {props: {writable: true, view: EMPTY, cancelling: []}}},
+            {id: "issue-never", label: "发送设置：已选不发送", input: {props: {writable: true, view: EMPTY, cancelling: []}}},
+            {id: "issue-blocked-dev", label: "发送设置：此构建不发送（两项停用，原因写在行里）", input: {props: {writable: true, view: EMPTY, cancelling: []}}},
+            {id: "issue-blocked-env", label: "发送设置：已关闭（环境变量）", input: {props: {writable: true, view: EMPTY, cancelling: []}}},
+            {id: "issue-blocked-basic-off", label: "发送设置：基础统计已关", input: {props: {writable: true, view: EMPTY, cancelling: []}}},
+            {id: "issue-blocked-no-notice", label: "发送设置：还没看过发送说明", input: {props: {writable: true, view: EMPTY, cancelling: []}}},
+            {id: "issue-narrow-english", label: "390 宽（视口选 phone）、英文界面：发送设置没回答，两项都不选", input: {props: {writable: true, view: ENGLISH_VIEW, cancelling: []}}},
         ],
         load: async () => withFeedbackText((await import("./SurveySettingsPageFixture.vue")).default),
     }),
+    ...toolCardFixtures,
 ];

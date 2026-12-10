@@ -7,9 +7,28 @@
     "settingsPages": {
         "nbook": {
             "feedback": {
-                "title": "问卷",
-                "description": "NeuroBook 的调查问卷"
+                "title": "反馈",
+                "description": "NeuroBook 的调查问卷与写给开发者的反馈"
             }
+        }
+    },
+    "commands": {
+        "category": "帮助",
+        "open": {
+            "title": "发送反馈…",
+            "unmounted": "这个窗口里没有反馈窗口"
+        }
+    },
+    "notice": {
+        "reminder": {
+            "message": "有一份反馈草稿等你审阅",
+            "review": "审阅"
+        },
+        "inquiry": {
+            "title": "要把 Agent 遇到的问题发给开发者吗？",
+            "message_one": "有 {{count}} 份问题报告等你决定，不包含账号、设备或安装标识。",
+            "message_other": "有 {{count}} 份问题报告等你决定，不包含账号、设备或安装标识。",
+            "view": "查看"
         }
     },
     "invite": {
@@ -99,6 +118,192 @@
             "env": "已关闭（环境变量）",
             "stale": "暂时取不到新的问卷",
             "empty": "现在没有问卷"
+        },
+        "issues": {
+            "group": "Agent 遇到的问题",
+            "title": "把 Agent 遇到的问题发给开发者",
+            "writeFailed": "没能保存，稍后再试"
+        }
+    },
+    "window": {
+        "title": "反馈",
+        "tabsLabel": "反馈分区",
+        "tabs": {
+            "compose": "写反馈",
+            "drafts": "草稿",
+            "sent": "已发送",
+            "issues": "Agent 遇到的问题"
+        },
+        "categories": {
+            "problem": "问题",
+            "suggestion": "建议",
+            "other": "其他"
+        },
+        "fieldNames": {
+            "title": "标题",
+            "body": "正文",
+            "contact": "联系方式"
+        },
+        "compose": {
+            "newDraft": "新建反馈",
+            "aiDrafted": "AI 助手起草",
+            "categoryLabel": "类别",
+            "titleLabel": "标题",
+            "titlePlaceholder": "一句话概括问题或建议",
+            "bodyLabel": "正文",
+            "bodyPlaceholder": "写下具体经过或想法",
+            "contactLabel": "联系方式",
+            "contactPlaceholder": "邮箱或其他联系方式（可选）",
+            "contactHint": "留了之后，开发者可以按它找到并删除这份反馈。",
+            "includeEnvironment": "附上应用版本与环境",
+            "fullTitle": "用户的草稿已有 {{max}} 份",
+            "fullDescription": "先删掉一些草稿，再新建反馈。",
+            "viewDrafts": "查看草稿",
+            "noActiveTitle": "当前没有打开的草稿",
+            "userLimitShort": "用户的草稿已满 {{max}} 份，请先删除一些",
+            "counter": "{{length}}/{{max}}",
+            "close": "关闭",
+            "next": "下一步"
+        },
+        "preview": {
+            "summaryHeading": "将要发送的反馈",
+            "emptyContact": "未留",
+            "destination": "发给 NeuroBook 官方站，服务器在美国洛杉矶。",
+            "identityReminder": "不要写姓名等能认出身份的信息，除非自己愿意。",
+            "includeEnvironment": "附上应用版本与环境",
+            "rawHeading": "将要发送的原文",
+            "back": "上一步",
+            "send": "发送"
+        },
+        "result": {
+            "recorded": "已发送，谢谢",
+            "uncertain": "已保存，稍后自动发送",
+            "viewSent": "查看已发送",
+            "viewPending": "查看正在发送",
+            "done": "完成"
+        },
+        "drafts": {
+            "heading": "草稿",
+            "untitled": "无标题草稿",
+            "needsEdit": "需修改",
+            "deletedSession": "来自一次已删除的对话",
+            "ownerUser": "我的草稿",
+            "open": "打开",
+            "delete": "删除草稿",
+            "rowActions": "草稿操作",
+            "emptyTitle": "还没有草稿",
+            "limitReached": "已满 {{max}} 份",
+            "loading": "正在读取草稿",
+            "failedTitle": "没能读取草稿"
+        },
+        "sent": {
+            "pendingHeading": "正在发送",
+            "pendingLimitReached": "已满 {{max}} 份",
+            "pendingSentMeta": "请求已发出过",
+            "pendingUnsentMeta": "还没发出过",
+            "cancelSend": "取消发送",
+            "abandonSend": "放弃发送",
+            "abandonPrompt": "开发者可能已经收到，确定放弃发送？",
+            "abandonKeep": "保留",
+            "abandonConfirm": "确认放弃",
+            "heading": "已发送",
+            "limitReached": "已满 {{max}} 份",
+            "deleteLocal": "从本机删除",
+            "rowActions": "已发送操作",
+            "emptyTitle": "还没有已发送的反馈",
+            "loading": "正在读取已发送的反馈",
+            "failedTitle": "没能读取已发送的反馈"
+        },
+        "confirms": {
+            "cancel": "取消",
+            "deleteDraftTitle": "删除这份草稿？",
+            "deleteDraftDescription": "删除后无法恢复。",
+            "deleteDraftConfirm": "删除草稿",
+            "deleteSentTitle": "从本机删除这条记录？",
+            "deleteSentDescription": "只删本机这一行，不影响开发者已收到的反馈。",
+            "deleteSentConfirm": "删除记录",
+            "clearIssuesTitle_one": "清空全部 {{count}} 份问题报告？",
+            "clearIssuesTitle_other": "清空全部 {{count}} 份问题报告？",
+            "clearIssuesDescription": "清空后无法恢复。",
+            "clearIssuesConfirm": "全部清空"
+        },
+        "status": {
+            "required": "请填写{{field}}",
+            "tooLong": "{{field}}超出字数上限",
+            "control": "{{field}}包含不能发送的控制字符",
+            "invalid": "{{field}}包含无效字符",
+            "conflict": "这份草稿在别处改过",
+            "reload": "重新载入",
+            "saveFailed": "没能保存，稍后再试",
+            "storageTooLong": "内容太长，保存不了，请缩短",
+            "sendFailed": "发送失败，稍后再发",
+            "previewStale": "草稿有改动，请再看一遍",
+            "pendingFull": "待发送已满 {{max}} 份，送出或清理后再发",
+            "viewPending": "查看正在发送",
+            "returnedInvalid": "发送失败，可以修改后再发",
+            "returnedTooLarge": "内容超出大小上限，可以修改后再发",
+            "disconnected": "与应用断开了，恢复后再试",
+            "saving": "保存中…",
+            "saved": "已自动保存",
+            "networkDev": "此构建不发送反馈",
+            "networkEnv": "已关闭（环境变量）",
+            "deleteDraftFailed": "没能删除草稿，稍后再试",
+            "cancelFailed": "没能取消发送，稍后再试",
+            "cancelUnavailable": "请求已经发出，取消不了了",
+            "abandonFailed": "没能放弃发送，稍后再试",
+            "deleteSentFailed": "没能删除这条记录，稍后再试",
+            "issueRemoveFailed": "没能删除这份报告，稍后再试",
+            "issueClearFailed": "没能清空问题报告，稍后再试",
+            "issueAnswerFailed": "没能保存发送设置，稍后再试"
+        },
+        "issues": {
+            "listHeading": "问题记录",
+            "promptHeading": "选了自动发送，下面这些和以后的都会发出",
+            "setting": {
+                "auto": "已选择自动发送",
+                "never": "已选择不发送"
+            },
+            "clearAll": "全部清空",
+            "delete": "删除",
+            "deleteOne": "删除这份报告",
+            "redactFailed": "脱敏失败，未保存原文",
+            "emptyTitle": "还没有问题报告",
+            "statuses": {
+                "pending": "待发送",
+                "sent": "已发送",
+                "never": "不发送",
+                "rejected": "被拒"
+            },
+            "loading": "正在读取问题报告",
+            "failedTitle": "没能读取问题报告"
+        },
+        "retry": "重试"
+    },
+    "tools": {
+        "draftCard": {
+            "review": "审阅",
+            "pending": "正在发送",
+            "viewPending": "查看发送进度",
+            "viewSent": "查看已发送",
+            "missing": "草稿已不在",
+            "failed": "失败",
+            "untitled": "未命名草稿",
+            "running": "正在写草稿"
+        },
+        "issueLine": {
+            "label": "向开发者报告了一个问题",
+            "tool": "工具",
+            "issue": "简述"
+        }
+    },
+    "issues": {
+        "autoSend": "自动发送",
+        "neverSend": "不发送",
+        "reasons": {
+            "dev": "此构建不发送",
+            "env": "已关闭（环境变量）",
+            "basicOff": "基础统计已关",
+            "noNotice": "还没看过发送说明"
         }
     }
 }

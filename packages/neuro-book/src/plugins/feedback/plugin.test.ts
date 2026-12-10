@@ -19,6 +19,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {TELEMETRY_ENV} from "nbook/shared/telemetry-env";
 
 import {INVITE_INTERVAL_MS} from "./backend/inviter";
+import {createFeedbackBackendPlugin} from "./backend/plugin";
 import type {FeedbackState, FeedbackView, Invite} from "./shared/contracts";
 import {startTestFeedbackIngest} from "./testing/ingest";
 import type {TestFeedbackIngest} from "./testing/ingest";
@@ -259,5 +260,24 @@ describe("前提（输入与前置条件）", () => {
         expect(shown.stale).toBe(true);
         expect(shown.entries.map((entry) => entry.surveyId)).toEqual([survey]);
         expect(world.events("feedback.fetch-failed").length).toBe(1);
+    });
+});
+
+describe("工具声明（agent.permissions 的 read 例外）", () => {
+    /** 入口声明里贡献给 `agent.tools` 的工具：按工具 id 取声明。 */
+    const declared = (): ReadonlyMap<string, {readonly effect?: unknown; readonly defaultForAll?: unknown}> => {
+        const definition = createFeedbackBackendPlugin({release: true, origin: "", random: Math.random});
+        const tools = definition.entries.flatMap((entry) => entry.contributions ?? []).filter((contribution) => contribution.capability === "agent.tools");
+        return new Map(tools.map((tool) => [tool.id, tool.declaration as {readonly effect?: unknown; readonly defaultForAll?: unknown}]));
+    };
+
+    it("feedback_draft 与 report_issue 都声明为 read：写的是用户待审的草稿与本机的记录，不是项目或系统", () => {
+        const tools = declared();
+        expect([...tools.keys()].sort()).toEqual(["nbook.feedback.feedback_draft", "nbook.feedback.report_issue"]);
+        expect(tools.get("nbook.feedback.feedback_draft")?.effect).toBe("read");
+        expect(tools.get("nbook.feedback.report_issue")?.effect).toBe("read");
+        // 两者的差别也在声明里：report_issue 装到所有 Profile，feedback_draft 要 Profile 自己列出。
+        expect(tools.get("nbook.feedback.report_issue")?.defaultForAll).toBe(true);
+        expect(tools.get("nbook.feedback.feedback_draft")?.defaultForAll).toBeUndefined();
     });
 });

@@ -317,6 +317,39 @@ describe("临时帮手", () => {
     });
 });
 
+describe("反馈的工具（输出 21）", () => {
+    /** 装成 `nbook.feedback` 的测试插件：只声明两个工具（声明里的效果、参数与产品的无关，Profile 要的是工具 id）。 */
+    function feedbackTools(): PluginDefinition {
+        const declaration = {description: "测试用", parameters: {type: "object", properties: {}}, version: "1", effect: "read"} as const;
+        const draft = agentTool("nbook.feedback.feedback_draft", {...declaration, providerName: "feedback_draft"});
+        const report = agentTool("nbook.feedback.report_issue", {...declaration, providerName: "report_issue"});
+        return {id: "nbook.feedback", entries: [defineEntry({id: "server", location: "server", activationEvents: [draft.activationEvent, report.activationEvent], contributions: [draft.contribution, report.contribution], activate: () => ({contributions: {"agent.tools": {
+            "nbook.feedback.feedback_draft": {create: () => ({execute: async () => "ok"})},
+            "nbook.feedback.report_issue": {create: () => ({execute: async () => "ok"})},
+        }}})})]};
+    }
+
+    test("输出 21：主创的 optional 有 feedback_draft；临时帮手没有它、optional 里有 report_issue", async () => {
+        const w = await world();
+        const optional = (key: string): readonly string[] => w.service.profiles().find((profile) => profile.key === key)?.tools?.optional ?? [];
+        expect(optional(MAIN_PROFILE)).toContain("nbook.feedback.feedback_draft");
+        expect(optional(ADHOC_PROFILE)).toContain("nbook.feedback.report_issue");
+        expect(optional(ADHOC_PROFILE)).not.toContain("nbook.feedback.feedback_draft");
+        expect(optional(MAIN_PROFILE)).not.toContain("nbook.feedback.report_issue");
+    });
+
+    test("输出 21：会话工具集里，主创有 feedback_draft，临时帮手没有它、有 report_issue", async () => {
+        const w = await world({plugins: [feedbackTools()]});
+        const main = await turn(await createMain(w), "开始");
+        expect(main.tools).toContain("feedback_draft");
+        const created = await w.service.create({profile: ADHOC_PROFILE, initial: {role: "你是设定核对员。"}});
+        if (!created.ok) throw new Error(`create failed: ${created.code}`);
+        const adhoc = await turn(created.value, "核对第三章");
+        expect(adhoc.tools).toContain("report_issue");
+        expect(adhoc.tools).not.toContain("feedback_draft");
+    });
+});
+
 describe("规则文件的读取", () => {
     const files = (entries: Readonly<Record<string, string | Error>>) => ({
         resolve: (uri: string) => uri,

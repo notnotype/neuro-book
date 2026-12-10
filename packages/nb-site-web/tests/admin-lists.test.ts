@@ -7,7 +7,7 @@ import {describe, expect, it} from "bun:test";
 
 import {LOGIN_IDENTIFIER, USER_FILTERS} from "@notnotype/nb-site-identity-contract/constants";
 
-import {endOfLocalDay, localToday, shortDate} from "../src/pages/admin/format";
+import {endOfLocalDay, formatBytes, localToday, shortDate} from "../src/pages/admin/format";
 import {anchorFor, lastPageIfPastEnd, listKey, listQueryOf, matching, oneOf, readListState, rememberAnchor, searchText, searchTerm, withField} from "../src/pages/admin/list-query";
 import type {ListSchema, ListState} from "../src/pages/admin/list-query";
 
@@ -142,5 +142,20 @@ describe("时间写法", () => {
     it("今天按本地时区", () => {
         expect(localToday(now)).toBe("2026-11-26");
         expect(localToday(new Date(2026, 0, 1, 0, 0).getTime())).toBe("2026-01-01");
+    });
+});
+
+describe("存储用量的字节写法", () => {
+    it("1024 进位、整字节不带小数、其余最多一位小数", () => {
+        expect(formatBytes(0, "en-GB")).toBe("0 B");
+        expect(formatBytes(1023, "en-GB")).toBe("1,023 B");
+        expect(formatBytes(1024, "en-GB")).toBe("1 KB");
+        expect(formatBytes(1536, "en-GB")).toBe("1.5 KB");
+        expect(formatBytes(5 * 1024 * 1024, "en-GB")).toBe("5 MB");
+    });
+
+    it("到 GB 为止不再升级，数字按界面语言", () => {
+        expect(formatBytes(2048 * 1024 ** 3, "en-GB")).toBe("2,048 GB");
+        expect(formatBytes(1234 * 1024, "de-DE")).toBe("1,2 MB");
     });
 });

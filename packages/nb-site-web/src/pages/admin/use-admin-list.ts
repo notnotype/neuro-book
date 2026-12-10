@@ -23,7 +23,7 @@ import type {Result} from "../../http/core";
 import {failureText} from "../../http/failure-text";
 import type {FailureOwner} from "../../http/failure-text";
 import type {SiteClock} from "../../host/clock";
-import {anchorFor, isListPage, lastPageIfPastEnd, listKey, listQueryOf, readListState, rememberAnchor} from "./list-query";
+import {anchorFor, isListPage, lastPageIfPastEnd, listKey, listQueryOf, readListState, rememberAnchor, searchTerm, withField} from "./list-query";
 import type {AnchorMemory, ListSchema, ListState} from "./list-query";
 
 /** 每页条数（t09 第 12 条）。 */
@@ -248,5 +248,36 @@ export function useSearchPause(clock: SiteClock, apply: (value: string) => void)
             flush();
         },
         cancel,
+    };
+}
+
+/**
+ * 一个文字筛选框（工具、应用版本、联系方式）：框里的字与地址里的参数分开，停 300 毫秒才把去掉前后空白的值写进地址（`replace`）；
+ * 后退到别的值时框跟着换。`UsersPage` 的搜索框是同一套做法，写在页面里；一页有几个这样的框时从这里取。
+ */
+export function useTextFilter<Field extends string>(route: ListRoute<Field>, clock: SiteClock, name: Field): {input: ShallowRef<string>; onInput(value: string): void; onEnter(event: KeyboardEvent): void} {
+    const input = shallowRef(route.state.value?.fields[name] ?? "");
+    const pause = useSearchPause(clock, (value) => {
+        const current = route.state.value;
+        const term = searchTerm(value);
+        if (current !== undefined && term !== current.fields[name]) void route.go(withField(current, name, term), "replace");
+    });
+
+    watch(
+        () => route.state.value?.fields[name],
+        (value) => {
+            if (value === undefined || searchTerm(input.value) === value) return;
+            pause.cancel();
+            input.value = value;
+        },
+    );
+
+    return {
+        input,
+        onInput(value) {
+            input.value = value;
+            pause.schedule(value);
+        },
+        onEnter: pause.enter,
     };
 }

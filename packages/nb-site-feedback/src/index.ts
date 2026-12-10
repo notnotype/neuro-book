@@ -12,13 +12,14 @@ import type {Context, Hono} from "hono";
 
 import {createAdminApp} from "./admin";
 import type {FeedbackConfig} from "./config";
+import {createInboxStore} from "./inbox";
 import {createIngestApp} from "./ingest";
 import type {FeedbackLog} from "./log";
 import {createPurge, PURGE_INTERVAL_MS} from "./purge";
 import {createFeedbackStore} from "./store";
 
 export {feedbackMigrations, type FeedbackMigration} from "./migrations";
-export {parseFeedbackConfig, type FeedbackConfig, type FeedbackConfigProblem, type FeedbackConfigResult} from "./config";
+export {DEFAULT_FEEDBACK_CONFIG, parseFeedbackConfig, type FeedbackConfig, type FeedbackConfigProblem, type FeedbackConfigResult} from "./config";
 export {FEEDBACK_INGEST_PREFIX} from "./ingest";
 export {prepareFeedbackBackupCopy} from "./backup";
 export type {FeedbackLog} from "./log";
@@ -63,15 +64,36 @@ export function createFeedbackModule(options: FeedbackModuleOptions): FeedbackMo
     db.exec("PRAGMA secure_delete = ON");
 
     const store = createFeedbackStore(db);
+    const inbox = createInboxStore(db, {issues: config.issueTable, messages: config.messageTable});
     const now = (): number => clock.now();
-    // 限流状态只在内存里，进程重启就清零；三个额度各算各的（site.feedback 输出 12）。
+    // 限流状态只在内存里，进程重启就清零；各个额度各算各的（site.feedback 输出 12）：答卷三个，报告与反馈各两个。
     const surveysLimiter = createRateLimiter({limit: config.surveysLimit, now});
     const postLimiter = createRateLimiter({limit: config.postLimit, now});
     const submitLimiter = createRateLimiter({limit: config.submitLimit, windowMs: HOUR_MS, now});
+    const issuePostLimiter = createRateLimiter({limit: config.issuePostLimit, now});
+    const issueLimiter = createRateLimiter({limit: config.issueLimit, windowMs: HOUR_MS, now});
+    const messagePostLimiter = createRateLimiter({limit: config.messagePostLimit, now});
+    const messageLimiter = createRateLimiter({limit: config.messageLimit, windowMs: HOUR_MS, now});
+    // 都要进 `purge` 的定时清理，否则长跑之后来源数涨到上限。
+    const limiters = [surveysLimiter, postLimiter, submitLimiter, issuePostLimiter, issueLimiter, messagePostLimiter, messageLimiter];
 
-    const ingest = createIngestApp({store, surveysLimiter, postLimiter, submitLimiter, clock, log, clientAddress: options.clientAddress});
+    const ingest = createIngestApp({
+        store,
+        inbox,
+        surveysLimiter,
+        postLimiter,
+        submitLimiter,
+        issuePostLimiter,
+        issueLimiter,
+        messagePostLimiter,
+        messageLimiter,
+        clock,
+        log,
+        clientAddress: options.clientAddress,
+    });
     const site = createAdminApp({
         store,
+        inbox,
         clock,
         log,
         siteOrigin: new URL(options.siteUrl).origin,
@@ -82,7 +104,7 @@ export function createFeedbackModule(options: FeedbackModuleOptions): FeedbackMo
 
     let closing = false;
     const running = new Set<Promise<void>>();
-    const purge = createPurge({db, store, limiters: [surveysLimiter, postLimiter, submitLimiter], clock, retentionDays: config.retentionDays, log, closing: () => closing});
+    const purge = createPurge({db, store, limiters, clock, retentionDays: config.retentionDays, log, closing: () => closing});
     options.jobs.register({
         name: "purge",
         intervalMs: PURGE_INTERVAL_MS,

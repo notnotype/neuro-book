@@ -7,7 +7,7 @@ import {Button, Select} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, ref, toRaw, watch} from "vue";
 
 import {LabFixtureControls, type LabFixtureProps, useLabDataSink, useLabEventSink, useLabSubject} from "../../scene-kit";
-import FeedbackWindow, {type ComposeStep} from "./FeedbackWindow.vue";
+import FeedbackWindow, {type ComposeStep} from "./FeedbackWindowDraft.vue";
 import StoreInspector from "./StoreInspector.vue";
 import {
     abandonPendingFeedback,

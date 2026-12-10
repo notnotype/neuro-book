@@ -20,10 +20,10 @@ import type {IngestFailureCode} from "@notnotype/nb-site-feedback-contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import {errorText, retryAfterMs} from "nbook/backend/egress";
-import type {RetryAfterRange} from "nbook/backend/egress";
 
 import type {CancelOutcome, FeedbackState, PendingResponse, SubmitOutcome} from "../shared/contracts";
 import {parseJson, request} from "./request";
+import {backoffDelay, BackoffTable, RETRY_AFTER_RANGE, WakeTimer} from "./retry";
 import type {RequestOptions, RequestResult} from "./request";
 import {DAY_MS, listedSurvey, markOf, MAX_PENDING, pendingOf, settleInterruptedAttempts, withMark, withoutPending, withPending} from "./state";
 import type {FeedbackStore} from "./state";
@@ -34,27 +34,20 @@ export const POST_TIMEOUT_MS = 30_000;
 export const POST_READ_LIMIT = 64 * 1024;
 /** 满 7 天还没有明确结果时丢弃正文（输出 11）。 */
 export const PENDING_TTL_MS = 7 * DAY_MS;
-/**
- * 本次运行里的退避：从 1 分钟起逐次加倍，至多 1 小时。用户在问卷入口里看着“待发送”，所以上限比遥测的 6 小时短；
- * 重启后从头算（输出 11“每次启动后再试”）。
- */
-export const RETRY_BASE_MS = 60_000;
-export const RETRY_MAX_MS = 60 * 60_000;
-/**
- * `Retry-After` 的夹紧范围：下限 30 秒（`0` 或已经过去的日期不让发送器连着重发），上限 1 天（再长就由满 7 天的规则收口，没有理由
- * 让一个错写的头把答卷压上几周）。服务端按整数秒给（protocol 输出 9）。
- */
-export const RETRY_AFTER_RANGE: RetryAfterRange = {minMs: 30_000, maxMs: DAY_MS};
+export {RETRY_AFTER_RANGE, RETRY_BASE_MS, RETRY_MAX_MS} from "./retry";
 
 /** protocol 失败表：每个码对应的 HTTP 状态。码与状态都对得上才算明确的结果（surveys.md 输出 10）。 */
-const CODE_STATUS: Readonly<Record<IngestFailureCode, number>> = {
+export const CODE_STATUS: Readonly<Record<IngestFailureCode, number>> = {
     invalid_response: 400,
+    invalid_batch: 400,
+    invalid_message: 400,
     survey_not_found: 404,
     survey_full: 409,
     survey_closed: 410,
     payload_too_large: 413,
     rate_limited: 429,
     unavailable: 503,
+    storage_full: 503,
 };
 
 /**
@@ -107,12 +100,26 @@ export function classifyResponse(status: number, text: string, retryAfter: () =>
             return {kind: "unclear", status, retryAfterMs: retryAfter(), detail: "rate limited"};
         case "unavailable":
             return {kind: "unclear", status, retryAfterMs: null, detail: "the feedback module is unavailable"};
+        // 报告与反馈那两个入口的码：答卷的入口不会回，回了就是网关或服务端出错，按结果不明处理（重发同一个编号总是安全的）。
+        case "invalid_batch":
+        case "invalid_message":
+        case "storage_full":
+            return {kind: "unclear", status, retryAfterMs: null, detail: `code ${code} does not belong to the responses endpoint`};
     }
 }
 
-/** 发一份答卷：`POST /feedback/v1/responses`，不跟随重定向、30 秒超时、回应体至多 64 KiB。 */
-export async function postResponse(origin: string, body: string, options: RequestOptions): Promise<PostResult> {
-    const result: RequestResult = await request(new URL(FEEDBACK_PATHS.responses, origin), {method: "POST", body, timeoutMs: POST_TIMEOUT_MS, readLimit: POST_READ_LIMIT}, options);
+/**
+ * 发一份请求体，把回应按 `classify` 归类：不跟随重定向、30 秒超时、回应体至多 64 KiB。答卷、反馈与报告三条发送共用，各自给自己的归类
+ * （归类按各自的协议失败表；状态码与 `code` 都对得上才算明确的结果）。
+ */
+export async function postBody<Result>(
+    path: string,
+    origin: string,
+    body: string,
+    options: RequestOptions,
+    classify: (status: number, text: string, retryAfter: () => number | null) => Result,
+): Promise<Result | Extract<PostResult, {kind: "aborted" | "not-sent"}> | Extract<PostResult, {kind: "unclear"}>> {
+    const result: RequestResult = await request(new URL(path, origin), {method: "POST", body, timeoutMs: POST_TIMEOUT_MS, readLimit: POST_READ_LIMIT}, options);
     switch (result.kind) {
         case "aborted":
             return result;
@@ -121,8 +128,13 @@ export async function postResponse(origin: string, body: string, options: Reques
         case "unclear":
             return {kind: "unclear", status: result.status, retryAfterMs: null, detail: `${result.reason}: ${result.detail}`};
         case "response":
-            return classifyResponse(result.response.status, result.text, () => retryAfterMs(result.response, options.clock.now(), RETRY_AFTER_RANGE));
+            return classify(result.response.status, result.text, () => retryAfterMs(result.response, options.clock.now(), RETRY_AFTER_RANGE));
     }
+}
+
+/** 发一份答卷：`POST /feedback/v1/responses`。 */
+export function postResponse(origin: string, body: string, options: RequestOptions): Promise<PostResult> {
+    return postBody(FEEDBACK_PATHS.responses, origin, body, options, classifyResponse);
 }
 
 /**
@@ -238,15 +250,17 @@ export class ResponseSender {
     readonly #options: SenderOptions;
     /** 尝试排成一条队列：同一时刻至多一个请求在途。 */
     #queue: Promise<unknown> = Promise.resolve();
-    /** 本次运行里的退避（按答卷编号）：失败次数与不早于的时刻。不存进记录：重启后从头试。 */
-    readonly #backoff = new Map<string, {readonly failures: number; readonly notBefore: number}>();
+    /** 本次运行里的退避（按答卷编号）。不存进记录：重启后从头试。 */
+    readonly #backoff: BackoffTable;
     /** 记录写不进时整个发送器的退避（读得出、写不进时，否则醒来、写失败、按此刻再排会空转）。 */
     #storeBackoff: {readonly failures: number; readonly notBefore: number} | null = null;
-    #cancelTimer: (() => void) | null = null;
+    readonly #timer: WakeTimer;
     #stopped = false;
 
     constructor(options: SenderOptions) {
         this.#options = options;
+        this.#backoff = new BackoffTable(options.clock);
+        this.#timer = new WakeTimer(options.clock);
     }
 
     /** 启动：把上一次运行里没清掉的 `attempt` 记成发出过、丢弃满 7 天的，然后排上该发的。 */
@@ -268,8 +282,7 @@ export class ResponseSender {
     /** 置上停止（同步，在第一个 `await` 之前），再等队列里在途的那一次结算：不让结算的写入落在存储停止之后。 */
     async stop(): Promise<void> {
         this.#stopped = true;
-        this.#cancelTimer?.();
-        this.#cancelTimer = null;
+        this.#timer.cancel();
         await this.#queue;
     }
 
@@ -368,8 +381,8 @@ export class ResponseSender {
         const {store, clock, warn} = this.#options;
         // 停止已经开始时不认领：认领之后请求会因停止信号作罢，答卷却留着 `attempt`。
         if (this.#stopped || !this.#options.networkOk()) return {kind: "skipped"};
-        const backoff = this.#backoff.get(responseId);
-        if (backoff !== undefined && backoff.notBefore > clock.now()) return {kind: "skipped"};
+        const notBefore = this.#backoff.notBefore(responseId);
+        if (notBefore !== undefined && notBefore > clock.now()) return {kind: "skipped"};
         const claimed = await store.update((state) => {
             const item = state.pending.find((pending) => pending.responseId === responseId);
             const now = clock.now();
@@ -379,7 +392,7 @@ export class ResponseSender {
         if (!claimed.ok) {
             // 写不下 `attempt` 就不发：否则分不清这一次有没有发出。
             warn("feedback.state-unwritable", "the response could not be claimed for sending; it waits for the next try", {step: "claim", code: claimed.code, detail: claimed.detail});
-            this.#noteFailure(responseId);
+            this.#backoff.note(responseId);
             return {kind: "skipped"};
         }
         const body = claimed.result;
@@ -401,25 +414,19 @@ export class ResponseSender {
         this.#reportExpired(settled.result);
         if (result.kind === "unclear" || result.kind === "not-sent") {
             warn("feedback.send-retry", "the response will be sent again later", {result: result.kind, detail: result.detail, ...(result.kind === "unclear" ? {status: result.status} : {})});
-            this.#noteFailure(responseId);
+            this.#backoff.note(responseId);
         } else {
-            this.#backoff.delete(responseId);
+            this.#backoff.clear(responseId);
             if (result.kind === "rejected") warn("feedback.response-rejected", "the feedback module rejected the response; it is discarded", {code: result.code, field: result.field});
         }
         this.#options.changed();
         return {kind: "settled", result};
     }
 
-    #noteFailure(responseId: string): void {
-        const failures = (this.#backoff.get(responseId)?.failures ?? 0) + 1;
-        const wait = Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS);
-        this.#backoff.set(responseId, {failures, notBefore: this.#options.clock.now() + wait});
-    }
-
     #reportExpired(expired: ReadonlyArray<PendingResponse>): void {
         for (const item of expired) {
             this.#options.warn("feedback.pending-expired", "a pending response got no definite result within 7 days; its body is discarded", {surveyId: item.surveyId, sentEver: item.sentEver});
-            this.#backoff.delete(item.responseId);
+            this.#backoff.clear(item.responseId);
         }
         if (expired.length > 0) this.#options.changed();
     }
@@ -440,16 +447,11 @@ export class ResponseSender {
         for (const item of read.state.pending) {
             if (item.attempt) continue;
             consider(item.storedAt + PENDING_TTL_MS);
-            if (this.#options.networkOk()) consider(Math.max(item.retryAfter ?? now, this.#backoff.get(item.responseId)?.notBefore ?? now));
+            if (this.#options.networkOk()) consider(Math.max(item.retryAfter ?? now, this.#backoff.notBefore(item.responseId) ?? now));
         }
-        this.#cancelTimer?.();
-        this.#cancelTimer = null;
+        this.#timer.cancel();
         if (wake === null || this.#stopped) return;
-        const at = Math.max(wake as number, this.#storeBackoff?.notBefore ?? now);
-        this.#cancelTimer = this.#options.clock.schedule(() => {
-            this.#cancelTimer = null;
-            void this.#wake();
-        }, Math.max(0, at - now));
+        this.#timer.set(Math.max(wake as number, this.#storeBackoff?.notBefore ?? now), () => void this.#wake());
     }
 
     /** 到点：丢弃满 7 天的，依次试该发的，再排下一次。 */
@@ -461,14 +463,14 @@ export class ResponseSender {
             });
             if (!written.ok) {
                 const failures = (this.#storeBackoff?.failures ?? 0) + 1;
-                this.#storeBackoff = {failures, notBefore: this.#options.clock.now() + Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS)};
+                this.#storeBackoff = {failures, notBefore: this.#options.clock.now() + backoffDelay(failures)};
                 this.#options.warn("feedback.state-unwritable", "the feedback state could not be written; sending waits", {step: "expire", failures, code: written.code, detail: written.detail});
                 return;
             }
             this.#storeBackoff = null;
             this.#reportExpired(written.result);
             const now = this.#options.clock.now();
-            const due = written.state.pending.filter((item) => !item.attempt && (item.retryAfter === null || item.retryAfter <= now) && (this.#backoff.get(item.responseId)?.notBefore ?? now) <= now);
+            const due = written.state.pending.filter((item) => !item.attempt && (item.retryAfter === null || item.retryAfter <= now) && (this.#backoff.notBefore(item.responseId) ?? now) <= now);
             for (const item of due) {
                 if (this.#stopped) return;
                 await this.#attempt(item.responseId);

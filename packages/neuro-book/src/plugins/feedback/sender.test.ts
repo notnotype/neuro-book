@@ -54,6 +54,10 @@ describe("回应的归类（输出 10；状态与 code 都对得上才算明确�
         ["payload_too_large", 413, json({code: "payload_too_large"}), "rejected"],
         ["rate_limited", 429, json({code: "rate_limited"}), "unclear"],
         ["unavailable", 503, json({code: "unavailable"}), "unclear"],
+        // 报告与反馈入口的码：答卷入口不会回，回了按结果不明（重发同一个编号总是安全的）。
+        ["invalid_batch", 400, json({code: "invalid_batch", field: "reports"}), "unclear"],
+        ["invalid_message", 400, json({code: "invalid_message", field: null}), "unclear"],
+        ["storage_full", 503, json({code: "storage_full"}), "unclear"],
         ["码与状态对不上：410 带 survey_full", 410, json({code: "survey_full"}), "unclear"],
         ["码与状态对不上：200 带 survey_closed", 200, json({code: "survey_closed"}), "unclear"],
         ["不认识的码", 400, json({code: "something_new"}), "unclear"],
