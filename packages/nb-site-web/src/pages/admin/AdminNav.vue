@@ -18,6 +18,8 @@ const route = useRoute();
 const NAV = [
     {route: "admin-dashboard", icon: "i-lucide-chart-line", title: "admin.dashboard.title"},
     {route: "admin-surveys", icon: "i-lucide-clipboard-list", title: "admin.surveys.title", also: ["admin-survey-edit", "admin-survey"]},
+    {route: "admin-reports", icon: "i-lucide-bug", title: "admin.reports.title"},
+    {route: "admin-messages", icon: "i-lucide-message-square-text", title: "admin.messages.title"},
     {route: "admin-users", icon: "i-lucide-users", title: "admin.users.title"},
     {route: "admin-codes", icon: "i-lucide-ticket", title: "admin.codes.title"},
     {route: "admin-clients", icon: "i-lucide-key-round", title: "admin.clients.title"},

@@ -11,6 +11,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import zhCN from "../locales/zh-CN.json";
 import {APPEARANCE_KEY} from "../host/storage";
 import {feedbackHandlers, publishedDetail, surveyDetail} from "../testing/feedback-answers";
+import {inboxHandlers} from "../testing/inbox-answers";
 import {cleanUp, failure, identityUrl, menuClosed, nextTask, openMenu, openSubmenu, pressEscape, radioStates, settledAt, startAt, stopKeepingStorage} from "../testing/site-harness";
 import {loadAdminNav} from "./shell-chunks";
 import type {Handler, Harness} from "../testing/site-harness";
@@ -31,6 +32,8 @@ const ACCOUNT_NAV = [
 const ADMIN_NAV = [
     {route: "admin-dashboard", path: "/admin", title: adminZhCN.admin.dashboard.title},
     {route: "admin-surveys", path: "/admin/surveys", title: adminZhCN.admin.surveys.title},
+    {route: "admin-reports", path: "/admin/reports", title: adminZhCN.admin.reports.title},
+    {route: "admin-messages", path: "/admin/messages", title: adminZhCN.admin.messages.title},
     {route: "admin-users", path: "/admin/users", title: adminZhCN.admin.users.title},
     {route: "admin-codes", path: "/admin/codes", title: adminZhCN.admin.codes.title},
     {route: "admin-clients", path: "/admin/clients", title: adminZhCN.admin.clients.title},
@@ -90,7 +93,7 @@ async function openUserMenu(harness: Harness): Promise<HTMLElement[]> {
 }
 
 describe("导航", () => {
-    it("管理员：上面“我的账号”五项、下面“管理”六项，各指向自己的页；当前页那一项标成当前", async () => {
+    it("管理员：上面“我的账号”五项、下面“管理”八项，各指向自己的页；当前页那一项标成当前", async () => {
         const harness = await openAdmin("/admin", "admin-dashboard");
         expect(await groups(harness)).toEqual([
             {name: zhCN.account.group, items: ACCOUNT_NAV.map(({title, path}) => ({text: title, href: path}))},
@@ -123,7 +126,7 @@ describe("导航", () => {
     });
 
     it("在管理面板的各页与账号的各节之间点来点去：当前项跟着换，外壳不重建", async () => {
-        const harness = await openAdmin("/admin", "admin-dashboard");
+        const harness = await openAdmin("/admin", "admin-dashboard", inboxHandlers({reports: [], messages: []}));
         const before = shell(harness);
 
         for (const {route, path} of ADMIN_NAV.slice(1)) {

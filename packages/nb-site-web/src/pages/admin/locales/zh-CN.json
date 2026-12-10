@@ -655,6 +655,114 @@
                     "submit": "提交"
                 }
             }
+        },
+        "reports": {
+            "title": "Agent 的报告",
+            "empty": "没有符合的报告",
+            "columns": {
+                "day": "服务端日",
+                "tool": "工具",
+                "issue": "简述",
+                "profile": "Profile",
+                "appVersion": "应用版本",
+                "actions": "操作"
+            },
+            "environment": "{{channel}}、{{form}}、{{os}}、{{locale}}",
+            "filters": {
+                "tool": "工具",
+                "appVersion": "应用版本",
+                "day": "服务端日（UTC）",
+                "from": "起始日",
+                "to": "截止日",
+                "label": "筛选报告"
+            },
+            "summary": {
+                "label": "按工具",
+                "empty": "还没有报告",
+                "other": "其余 {{count}} 个",
+                "otherTitle": "{{count}} 份",
+                "failed": "汇总没有取回来",
+                "retry": "重试"
+            },
+            "usage": {
+                "issues": "报告",
+                "messages": "反馈",
+                "rows": "份数",
+                "bytes": "容量",
+                "of": "{{used}} / {{max}}",
+                "failed": "用量没有取回来"
+            },
+            "delete": {
+                "matching": "删除符合筛选的报告",
+                "needFilter": "先设置至少一项筛选",
+                "title": "删除符合筛选的报告？",
+                "description": "符合当前筛选（{{filters}}）的报告大约有 {{count}} 份，都会被删除，删除后找不回。",
+                "confirm": "删除",
+                "done": "已删除 {{count}} 份报告",
+                "parts": {
+                    "tool": "工具 {{value}}",
+                    "appVersion": "应用版本 {{value}}",
+                    "dayFrom": "服务端日 {{from}} 起",
+                    "dayTo": "服务端日 {{to}} 止",
+                    "dayBoth": "服务端日 {{from}} 到 {{to}}",
+                    "separator": "、"
+                }
+            },
+            "deleteOne": {
+                "menu": "删除这份报告",
+                "title": "删除这份报告？",
+                "description": "{{tool}} 在 {{day}} 的这份报告会被删除，删除后找不回。",
+                "confirm": "删除"
+            }
+        },
+        "messages": {
+            "title": "用户反馈",
+            "empty": "没有符合的反馈",
+            "filterLabel": "筛选类别",
+            "categories": {
+                "all": "全部",
+                "problem": "问题",
+                "suggestion": "建议",
+                "other": "其他"
+            },
+            "unreadOnly": "只看未读",
+            "search": "联系方式",
+            "searchLabel": "按联系方式搜索",
+            "filters": {
+                "day": "服务端日（UTC）",
+                "from": "起始日",
+                "to": "截止日"
+            },
+            "columns": {
+                "day": "服务端日",
+                "category": "类别",
+                "title": "标题",
+                "contact": "联系方式",
+                "state": "状态"
+            },
+            "read": "已读",
+            "unread": "未读",
+            "noContact": "没有留联系方式",
+            "detail": {
+                "fields": {
+                    "category": "类别",
+                    "day": "服务端日（UTC）",
+                    "contact": "联系方式",
+                    "environment": "环境",
+                    "body": "正文"
+                },
+                "noEnvironment": "没有附带环境",
+                "environment": "{{version}}，{{channel}}、{{form}}、{{os}}、{{locale}}",
+                "markUnread": "标为未读",
+                "markRead": "标为已读",
+                "delete": "删除",
+                "close": "关闭"
+            },
+            "deleteConfirm": {
+                "title": "删除这份反馈？",
+                "description": "「{{title}}」会被删除，删除后找不回。",
+                "confirm": "删除"
+            }
         }
     }
 }
