@@ -129,6 +129,32 @@ test.describe("面板头", () => {
         await expect.poll(opacity).toBe("1");
     });
 
+    test("按下的切换动作在指针与焦点都走开后仍显示，同组没按下的照旧隐去；弹起后整组回到随鼠标（views.md 输出 10）", async ({page}) => {
+        await open(page);
+        const head = `[data-panel-head='${section("a")}']`;
+        const zone = page.locator(`${head} [data-hover-actions=""]`);
+        const toggle = page.locator(`${head} [data-view-toggle]`);
+        const other = page.locator(`${head} [data-view-action]`);
+        const away = async () => {
+            await page.locator("[data-content='view:c']").hover();
+            await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        };
+
+        await toggle.click();
+        await expect(toggle).toHaveAttribute("aria-pressed", "true");
+        await away();
+        await expect(other).toHaveCSS("opacity", "0");
+        await expect(toggle).toHaveCSS("opacity", "1");
+        await expect(zone).toHaveCSS("opacity", "1");
+
+        await page.locator(head).hover();
+        await expect(other).toHaveCSS("opacity", "1");
+
+        await toggle.click();
+        await away();
+        await expect(zone).toHaveCSS("opacity", "0");
+    });
+
     test("Agent 高亮里面的按钮时动作区带 data-nb-agent-reveal：指针不在面板上也显示，去掉后回到随鼠标（views.md 输出 25）", async ({page}) => {
         await open(page);
         const head = `[data-panel-head='${section("a")}']`;
