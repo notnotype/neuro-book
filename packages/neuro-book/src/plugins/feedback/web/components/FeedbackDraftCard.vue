@@ -93,10 +93,10 @@ const runningLabel = computed(() => text(view.value.state === "pending" ? "tools
                     <Button v-if="view.state === 'draft'" size="xs" variant="secondary" data-feedback-card-review @click="draftId !== null && open(draftId)">
                         {{ text("tools.draftCard.review") }}
                     </Button>
-                    <Button v-else-if="view.state === 'pending'" size="xs" variant="ghost" data-feedback-card-open @click="draftId !== null && open(draftId)">
+                    <Button v-else-if="view.state === 'pending'" size="xs" variant="ghost" data-feedback-card-open @click="draftId !== null && open(draftId, 'sent')">
                         {{ text("tools.draftCard.viewPending") }}
                     </Button>
-                    <Button v-else-if="view.state === 'sent'" size="xs" variant="ghost" data-feedback-card-open @click="draftId !== null && open(draftId)">
+                    <Button v-else-if="view.state === 'sent'" size="xs" variant="ghost" data-feedback-card-open @click="draftId !== null && open(draftId, 'sent')">
                         {{ text("tools.draftCard.viewSent") }}
                     </Button>
                     <Badge v-else-if="view.state === 'missing'" tone="neutral" variant="soft" size="sm">{{ text("tools.draftCard.missing") }}</Badge>

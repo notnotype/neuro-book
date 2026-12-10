@@ -45,7 +45,7 @@ async function mountCard(call: ToolCallView, api: MemoryMessages, options: {read
     const port = testTextPort(options.locale ?? "zh-CN", {"nbook.feedback": feedbackCatalogs});
     const wrapper = mount(FeedbackDraftCard, {
         props: {call, sessionId: "s-1"},
-        global: {provide: {...provideText(port), [openFeedbackDraftKey as symbol]: (id: string) => opened.push(id)}},
+        global: {provide: {...provideText(port), [openFeedbackDraftKey as symbol]: (id: string, tab?: "sent") => opened.push(tab === undefined ? id : `${id}@${tab}`)}},
         attachTo: document.body,
     });
     cleanup.push(() => wrapper.unmount());
@@ -79,7 +79,7 @@ describe("FeedbackDraftCard", () => {
         expect(state(wrapper)).toBe("draft");
     });
 
-    it("正在发送、已发送：按钮可点，点了交出同一个编号", async () => {
+    it("正在发送、已发送：按钮可点，点了交出编号并要求落到“已发送”页（草稿已不在“草稿”页）", async () => {
         const api = createMemoryMessages({drafts: [DRAFT]});
         const {wrapper, opened} = await mountCard(draftCall(), api);
 
@@ -98,7 +98,7 @@ describe("FeedbackDraftCard", () => {
         expect(wrapper.get("[data-feedback-card-open]").text()).toBe("查看已发送");
         expect(wrapper.text()).toContain("发出去的正文");
         await wrapper.get("[data-feedback-card-open]").trigger("click");
-        expect(opened).toEqual(["d-1", "d-1"]);
+        expect(opened).toEqual(["d-1@sent", "d-1@sent"]);
     });
 
     it("草稿已不在：徽标不可点，标题与正文取调用参数", async () => {

@@ -99,8 +99,8 @@ export const openEntry = defineEntry({
 
         // 卡片的“审阅”：同命令一条路，参数只有草稿编号。
         if (commands !== null) {
-            context.onStop(setFeedbackDraftOpener((draftId) => {
-                void commands.execute(OPEN_FEEDBACK_COMMAND, {draftId}, {source: "user"});
+            context.onStop(setFeedbackDraftOpener((draftId, tab) => {
+                void commands.execute(OPEN_FEEDBACK_COMMAND, tab === undefined ? {draftId} : {tab}, {source: "user"});
             }));
         }
 

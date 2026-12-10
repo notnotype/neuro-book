@@ -9,7 +9,8 @@
 import {inject} from "vue";
 import type {InjectionKey} from "vue";
 
-export type OpenFeedbackDraft = (draftId: string) => void;
+/** `tab` 给了就按页签打开（待发送与已发送的草稿已不在“草稿”页，落到“已发送”页）；不给就打开那一份草稿。 */
+export type OpenFeedbackDraft = (draftId: string, tab?: "sent") => void;
 
 export const openFeedbackDraftKey: InjectionKey<OpenFeedbackDraft> = Symbol("nbook.feedback.openDraft");
 
@@ -23,9 +24,9 @@ export function setFeedbackDraftOpener(next: OpenFeedbackDraft): () => void {
     };
 }
 
-const fallback: OpenFeedbackDraft = (draftId) => {
+const fallback: OpenFeedbackDraft = (draftId, tab) => {
     if (opener !== null) {
-        opener(draftId);
+        opener(draftId, tab);
         return;
     }
     if (import.meta.env.DEV) console.warn(`nbook.feedback: nothing opens the feedback window yet, draft ${draftId} was not opened`);
