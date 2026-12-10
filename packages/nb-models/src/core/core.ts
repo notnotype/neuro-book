@@ -414,7 +414,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
         const appHeaders = deps.appHeaders;
         const {resolution} = built;
         const call: typeof resolution.call = (request, signal, onDelta, meta) => {
-            const taken = new Set([...Object.keys(requestAuth(target, model, access).headers), ...Object.keys(request.headers)].map((name) => name.toLowerCase()));
+            const taken = new Set([...Object.keys({...target.headers, ...model.headers}), ...Object.keys(request.headers)].map((name) => name.toLowerCase()));
             const added = Object.entries(appHeaders(built.baseUrl)).filter(([name]) => !taken.has(name.toLowerCase()));
             return resolution.call(added.length === 0 ? request : {...request, headers: {...Object.fromEntries(added), ...request.headers}}, signal, onDelta, meta);
         };

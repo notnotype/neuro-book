@@ -22,7 +22,7 @@
         },
         "openRouterAttribution": {
             "title": "Tell OpenRouter that requests come from NeuroBook",
-            "description": "The headers carry only the app name and website, nothing about you; applies only to providers whose address is OpenRouter, and a header of the same name you set takes precedence"
+            "description": "Only the app name and website, nothing about you"
         }
     },
     "settingsPages": {
