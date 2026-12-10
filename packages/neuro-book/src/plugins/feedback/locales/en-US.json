@@ -15,7 +15,7 @@
     "commands": {
         "category": "Help",
         "open": {
-            "title": "Feedback",
+            "title": "Send feedback…",
             "unmounted": "This window has no feedback window"
         }
     },

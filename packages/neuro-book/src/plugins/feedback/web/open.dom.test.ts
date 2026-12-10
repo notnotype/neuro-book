@@ -170,7 +170,7 @@ describe("入口（输出 1、17、18）", () => {
         // 标题与分类是约定键：键对不上时（严格的测试端口）这里抛错，命令面板与菜单里会露出键名。
         if (command.ok) {
             const {title, category} = command.value;
-            expect([title === undefined ? null : text.t(title), category === undefined || category === null ? null : text.t(category)]).toEqual(["反馈", "帮助"]);
+            expect([title === undefined ? null : text.t(title), category === undefined || category === null ? null : text.t(category)]).toEqual(["发送反馈…", "帮助"]);
         }
         expect(opened.menuItems).toEqual([{id: "nbook.feedback.menu.open", declaration: expect.objectContaining({group: "help", section: "1_help", order: 3, command: OPEN_FEEDBACK_COMMAND})}]);
     });

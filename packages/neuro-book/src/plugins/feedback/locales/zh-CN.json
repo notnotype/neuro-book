@@ -15,7 +15,7 @@
     "commands": {
         "category": "帮助",
         "open": {
-            "title": "反馈",
+            "title": "发送反馈…",
             "unmounted": "这个窗口里没有反馈窗口"
         }
     },
