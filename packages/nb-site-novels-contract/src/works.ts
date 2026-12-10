@@ -95,6 +95,36 @@ export const WorkListResponse = StrictObject({
 });
 export type WorkListResponse = Static<typeof WorkListResponse>;
 
+/**
+ * 首页“继续阅读”条的批量水合：浏览器只在本地存了 `{workId, chapterId}`，书名、作者与章名由这个接口一次取回。
+ * 请求里的项由客户端按最近阅读时间排好，服务端不重排；不可见的作品（非公开、已下架、已删）与找不到的章直接不出现在结果里，
+ * 不报错，客户端据此丢弃本地记录。
+ */
+export const ReadingResumeRequest = StrictObject({
+    items: Type.Array(StrictObject({workId: NonEmptyId, chapterId: NonEmptyId}), {
+        maxItems: NOVELS_LIMITS.resumeItemsMax,
+    }),
+});
+export type ReadingResumeRequest = Static<typeof ReadingResumeRequest>;
+
+export const ReadingResumeItem = StrictObject({
+    workId: NonEmptyId,
+    title: Type.String(),
+    authorName: Type.String(),
+    themeColor: Nullable(Type.String()),
+    hasCover: Type.Boolean(),
+    coverUrl: Nullable(Type.String()),
+    chapterId: NonEmptyId,
+    chapterTitle: Type.String(),
+    /** 已发布章在阅读顺序里的序号，从 1 起；章标题自带“第N章”时客户端以标题为准（`parseChapterOrdinal`）。 */
+    chapterIndex: PositiveInt,
+    publishedChapterCount: NonNegativeInt,
+});
+export type ReadingResumeItem = Static<typeof ReadingResumeItem>;
+
+export const ReadingResumeResponse = StrictObject({items: Type.Array(ReadingResumeItem)});
+export type ReadingResumeResponse = Static<typeof ReadingResumeResponse>;
+
 export const CreateWorkRequest = StrictObject({
     title: Type.String({minLength: NOVELS_LIMITS.workTitleMin}),
     subtitle: Type.Optional(Type.String()),

@@ -47,6 +47,8 @@ import {
     type UpdateWorkRequest,
     type VolumeMutationResponse,
     type WorkDetail,
+    type ReadingResumeRequest,
+    type ReadingResumeResponse,
     type WorkListResponse,
 } from "@notnotype/nb-site-novels-contract/constants";
 
@@ -98,6 +100,7 @@ export interface NovelsApiClient {
         },
         signal?: AbortSignal,
     ): Promise<ApiResult<WorkListResponse>>;
+    resolveReadingResume(body: ReadingResumeRequest, signal?: AbortSignal): Promise<ApiResult<ReadingResumeResponse>>;
     getWork(workId: string, signal?: AbortSignal): Promise<ApiResult<WorkDetail>>;
     listStudioWorks(query?: {cursor?: string; limit?: number}, signal?: AbortSignal): Promise<ApiResult<WorkListResponse>>;
     createWork(body: CreateWorkRequest): Promise<ApiResult<WorkDetail>>;
@@ -279,6 +282,9 @@ export function createNovelsApi(fetchImpl: typeof fetch, hooks: NovelsApiHooks =
             },
             signal?: AbortSignal,
         ) => request<WorkListResponse>("GET", novelsPath.works(), {query, signal}),
+
+        resolveReadingResume: (body: ReadingResumeRequest, signal?: AbortSignal) =>
+            request<ReadingResumeResponse>("POST", novelsPath.worksResume(), {body, signal}),
 
         getWork: (workId: string, signal?: AbortSignal) => request<WorkDetail>("GET", novelsPath.work(workId), {signal}),
         listStudioWorks: (query: {cursor?: string; limit?: number} = {}, signal?: AbortSignal) =>
