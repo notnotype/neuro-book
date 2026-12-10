@@ -297,7 +297,10 @@ export class MessageSender {
         return {kind: "settled", result};
     }
 
-    /** 结算一次尝试；交回有没有写成。被拒的先把内容加回草稿，再删待发。 */
+    /**
+     * 结算一次尝试；交回有没有写成。被拒的先把内容加回草稿，再删待发；删待发时发现它已经不在（读待发与条件写之间用户放弃了发送）
+     * 就把刚加的草稿撤回，被放弃的反馈不复活成草稿（同 `cancel` 里撤回的做法）。
+     */
     async #settle(messageId: string, result: Exclude<MessagePostResult, {kind: "aborted"}>): Promise<boolean> {
         const {outbox, drafts, clock, warn} = this.#options;
         let returned: Draft | null = null;
@@ -318,14 +321,14 @@ export class MessageSender {
         const written = await outbox.update((state) => {
             const item = state.pending.find((pending) => pending.messageId === messageId);
             // 结算时已经不在了（用户放弃了发送）：不记已发送，也不动别的。
-            if (item === undefined) return {state, result: null};
+            if (item === undefined) return {state, result: false};
             switch (result.kind) {
                 case "accepted":
-                    return {state: withSent(withoutPending(state, messageId), {draftId: item.draftId, messageId, title: item.title, category: item.category, excerpt: excerptOf(messageBodyText(item.body)), sentAt: clock.now()}), result: null};
+                    return {state: withSent(withoutPending(state, messageId), {draftId: item.draftId, messageId, title: item.title, category: item.category, excerpt: excerptOf(messageBodyText(item.body)), sentAt: clock.now()}), result: true};
                 case "rejected":
-                    return {state: withoutPending(state, messageId), result: null};
+                    return {state: withoutPending(state, messageId), result: true};
                 case "not-sent":
-                    return {state: withPending(state, messageId, (pending) => ({...pending, attempt: false})), result: null};
+                    return {state: withPending(state, messageId, (pending) => ({...pending, attempt: false})), result: true};
                 case "unclear":
                     return {
                         state: withPending(state, messageId, (pending) => ({
@@ -334,7 +337,7 @@ export class MessageSender {
                             sentEver: true,
                             retryAfter: result.retryAfterMs === null ? pending.retryAfter : clock.now() + result.retryAfterMs,
                         })),
-                        result: null,
+                        result: true,
                     };
             }
         });
@@ -343,7 +346,16 @@ export class MessageSender {
             warn("feedback.outbox-unwritable", "the send result could not be recorded", {step: "settle", result: result.kind, code: written.code, detail: written.detail});
             return false;
         }
-        if (returned !== null) this.#options.draftChanged(returned);
+        if (returned !== null) {
+            if (written.result) {
+                this.#options.draftChanged(returned);
+            } else {
+                // 撤回刚加的草稿；窗口还没收到过它的事件，不用通知。撤不掉时那份草稿留着（内容只会多、不会丢）。
+                const draft = returned;
+                const removed = await drafts.update((state) => ({state: {drafts: state.drafts.filter((entry) => entry.id !== draft.id)}, result: null}));
+                if (!removed.ok) warn("feedback.drafts-unwritable", "the abandoned message could not be taken back out of the drafts", {step: "settle", code: removed.code, detail: removed.detail});
+            }
+        }
         this.#options.outboxChanged(written.state);
         return true;
     }
