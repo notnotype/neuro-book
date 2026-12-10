@@ -73,8 +73,9 @@ const confirmClear = (): void => void store.clear();
                 <p v-if="blocked !== null" :id="reasonId" class="fb-issues__reason" :data-feedback-issue-block="blocked">{{ reason }}</p>
                 <div class="fb-issues__actions">
                     <div class="fb-issues__choices">
-                        <Button size="sm" variant="secondary" :disabled="blocked !== null" :aria-describedby="blocked !== null ? reasonId : undefined" data-feedback-issue-choice="never" @click="answer('never')">{{ text("issues.neverSend") }}</Button>
+                        <!-- 顺序同设置页的发送设置行与 Spec（issue-reports.md 输出 8、9）：自动发送在前。 -->
                         <Button size="sm" variant="secondary" :disabled="blocked !== null" :aria-describedby="blocked !== null ? reasonId : undefined" data-feedback-issue-choice="auto" @click="answer('auto')">{{ text("issues.autoSend") }}</Button>
+                        <Button size="sm" variant="secondary" :disabled="blocked !== null" :aria-describedby="blocked !== null ? reasonId : undefined" data-feedback-issue-choice="never" @click="answer('never')">{{ text("issues.neverSend") }}</Button>
                     </div>
                     <Button v-if="reports.length > 0" class="fb-issues__clear" size="xs" variant="ghost" data-feedback-issue-clear @click="requestClear">{{ text("window.issues.clearAll") }}</Button>
                 </div>

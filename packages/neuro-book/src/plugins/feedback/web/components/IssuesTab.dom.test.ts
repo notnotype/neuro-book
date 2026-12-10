@@ -167,11 +167,11 @@ describe("IssuesTab 删除与清空", () => {
 });
 
 describe("IssuesTab 询问页与发送设置", () => {
-    it("设置没回答而有待发的报告：画询问页，写“选了自动发送，下面这些和以后的都会发出”和两个按钮，报告列在下面", async () => {
+    it("设置没回答而有待发的报告：画询问页，写“选了自动发送，下面这些和以后的都会发出”和两个按钮（顺序同设置页：自动发送、不发送），报告列在下面", async () => {
         await render("issues-inquiry");
         expect(settingState()).toBe("unasked");
         expect($("[data-feedback-issues-tab]")!.textContent).toContain("选了自动发送，下面这些和以后的都会发出");
-        expect(all("[data-feedback-issue-choice]").map((button) => `${button.getAttribute("data-feedback-issue-choice")}:${button.textContent?.trim()}`)).toEqual(["never:不发送", "auto:自动发送"]);
+        expect(all("[data-feedback-issue-choice]").map((button) => `${button.getAttribute("data-feedback-issue-choice")}:${button.textContent?.trim()}`)).toEqual(["auto:自动发送", "never:不发送"]);
         expect(all("[data-feedback-issue-choice]").every((button) => !(button as HTMLButtonElement).disabled)).toBe(true);
         expect(rowIds().length).toBeGreaterThan(0);
         expect($("[data-feedback-issue-block]")).toBeNull();
