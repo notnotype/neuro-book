@@ -35,12 +35,15 @@ for (const path of Object.values(FEEDBACK_PATHS)) {
 /** 失败码的 HTTP 状态（protocol 失败表）。 */
 const STATUS: Readonly<Record<IngestFailureCode, ContentfulStatusCode>> = {
     invalid_response: 400,
+    invalid_batch: 400,
+    invalid_message: 400,
     survey_not_found: 404,
     survey_full: 409,
     survey_closed: 410,
     payload_too_large: 413,
     rate_limited: 429,
     unavailable: 503,
+    storage_full: 503,
 };
 
 export interface IngestOptions {
@@ -85,7 +88,7 @@ function uploadAbandoned(c: Context): boolean {
     return c.req.raw.signal.aborted;
 }
 
-function failure(c: Context, code: Exclude<IngestFailureCode, "invalid_response">): Response {
+function failure(c: Context, code: Exclude<IngestFailureCode, "invalid_response" | "invalid_batch" | "invalid_message">): Response {
     return c.json({code}, STATUS[code]);
 }
 

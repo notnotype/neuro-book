@@ -49,12 +49,15 @@ export const RETRY_AFTER_RANGE: RetryAfterRange = {minMs: 30_000, maxMs: DAY_MS}
 /** protocol 失败表：每个码对应的 HTTP 状态。码与状态都对得上才算明确的结果（surveys.md 输出 10）。 */
 const CODE_STATUS: Readonly<Record<IngestFailureCode, number>> = {
     invalid_response: 400,
+    invalid_batch: 400,
+    invalid_message: 400,
     survey_not_found: 404,
     survey_full: 409,
     survey_closed: 410,
     payload_too_large: 413,
     rate_limited: 429,
     unavailable: 503,
+    storage_full: 503,
 };
 
 /**
@@ -107,6 +110,11 @@ export function classifyResponse(status: number, text: string, retryAfter: () =>
             return {kind: "unclear", status, retryAfterMs: retryAfter(), detail: "rate limited"};
         case "unavailable":
             return {kind: "unclear", status, retryAfterMs: null, detail: "the feedback module is unavailable"};
+        // 报告与反馈那两个入口的码：答卷的入口不会回，回了就是网关或服务端出错，按结果不明处理（重发同一个编号总是安全的）。
+        case "invalid_batch":
+        case "invalid_message":
+        case "storage_full":
+            return {kind: "unclear", status, retryAfterMs: null, detail: `code ${code} does not belong to the responses endpoint`};
     }
 }
 
