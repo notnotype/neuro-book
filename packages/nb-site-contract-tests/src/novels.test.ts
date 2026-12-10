@@ -23,6 +23,11 @@ import {
     NOVELS_LIMITS,
     novelsPagePath,
     novelsPath,
+    PushReaderPrefsResponse,
+    PushReadingPositionsResponse,
+    ReadingHistoryResponse,
+    ReadingSyncResponse,
+    type SyncedReadingPosition,
 } from "@notnotype/nb-site-novels-contract";
 import {cookieJar, createAdmin, identityRequest, IDENTITY_SITE_ENV, login, type CookieJar} from "./testing/identity";
 import {registerOAuthClient, siteFetch, step, type RegisteredClient} from "./testing/oauth-client";
@@ -1657,6 +1662,501 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect((await summaryOf(reader.jar)).bookshelfCount).toBe(0);
     });
 
+    /** 阅读同步用例共用的小工具（w00062 t04）。 */
+    interface ReadableWork {
+        readonly workId: string;
+        readonly chapterIds: readonly string[];
+    }
+
+    /** 建 `count` 部公开作品，每部有 `chapters` 个已发布章；并发度 25，建几百部时不把进程压垮。 */
+    async function makeReadableWorks(jar: CookieJar, count: number, prefix: string, chapters = 1): Promise<ReadableWork[]> {
+        const works: ReadableWork[] = new Array<ReadableWork>(count);
+        await inBatches(Array.from({length: count}, (_, i) => i), 25, async (i) => {
+            const workId = await createWorkAs(jar, {title: `${prefix}${String(i)}`, visibility: "public"});
+            const chapterIds: string[] = [];
+            for (let k = 0; k < chapters; k += 1) chapterIds.push(await createChapterAs(jar, workId, `${prefix}${String(i)}第${String(k + 1)}章`, {published: true}));
+            works[i] = {workId, chapterIds};
+        });
+        return works;
+    }
+
+    interface PositionInput {
+        readonly workId: string;
+        readonly chapterId: string;
+        readonly updatedAt: number;
+        readonly paragraphKey?: string | null;
+        readonly blockIndex?: number | null;
+    }
+
+    /** 一台“设备”：一个登录会话加固定的来源地址（同步写入的限流按账号与来源计，用例各用各的地址）。 */
+    function readingDevice(jar: CookieJar, from: string = nextIp()) {
+        const call = (path: string, init: {method?: string; body?: unknown} = {}): Promise<NovelsResponse> => novelsJson(path, {jar, from, ...init});
+        return {
+            jar,
+            push: (items: readonly PositionInput[]): Promise<NovelsResponse> =>
+                call(novelsPath.meReadingPositions(), {
+                    method: "PUT",
+                    body: {items: items.map((i) => ({paragraphKey: null, blockIndex: null, ...i}))},
+                }),
+            /** 推一条并返回它的结果。 */
+            pushOne: async (item: PositionInput): Promise<string> => {
+                const res = await call(novelsPath.meReadingPositions(), {
+                    method: "PUT",
+                    body: {items: [{paragraphKey: null, blockIndex: null, ...item}]},
+                });
+                expect(res.status).toBe(200);
+                expect(Value.Check(PushReadingPositionsResponse, res.body)).toBe(true);
+                return (res.body as PushReadingPositionsResponse).results[0]!.outcome;
+            },
+            remove: (workId: string): Promise<NovelsResponse> => call(novelsPath.meReadingPosition(workId), {method: "DELETE"}),
+            clear: (): Promise<NovelsResponse> => call(novelsPath.meReadingPositions(), {method: "DELETE"}),
+            sync: async (): Promise<ReadingSyncResponse> => {
+                const res = await call(novelsPath.meReadingSync());
+                expect(res.status).toBe(200);
+                expect(res.headers.get("cache-control")).toBe("private, no-store");
+                expect(Value.Check(ReadingSyncResponse, res.body)).toBe(true);
+                return res.body as ReadingSyncResponse;
+            },
+            pushPrefs: (prefs: unknown, updatedAt: unknown): Promise<NovelsResponse> =>
+                call(novelsPath.meReaderPrefs(), {method: "PUT", body: {prefs, updatedAt}}),
+            history: async (query = ""): Promise<ReadingHistoryResponse> => {
+                const res = await call(`${novelsPath.meReadingHistory()}${query}`);
+                expect(res.status).toBe(200);
+                expect(res.headers.get("cache-control")).toBe("private, no-store");
+                expect(Value.Check(ReadingHistoryResponse, res.body)).toBe(true);
+                return res.body as ReadingHistoryResponse;
+            },
+        };
+    }
+
+    it("阅读位置的取新规则：较新的覆盖，较旧与相等的被拒，未来时间被校正，软删后更旧的推送被拒而更新的复活", async () => {
+        const writer = await registerNovelsUser("syncwriter", "同步作者");
+        const reader = await registerNovelsUser("syncreader", "同步读者");
+        const [wa, wb, wc, wd] = await makeReadableWorks(writer.jar, 4, "取新作品", 2);
+        const dev = readingDevice(reader.jar);
+
+        // 七个接口都要登录
+        const guest = readingDevice(cookieJar());
+        expect((await guest.push([])).status).toBe(401);
+        expect((await guest.remove(wa!.workId)).status).toBe(401);
+        expect((await guest.clear()).status).toBe(401);
+        expect((await novelsJson(novelsPath.meReadingSync())).status).toBe(401);
+        expect((await novelsJson(novelsPath.meReadingHistory())).status).toBe(401);
+        expect((await novelsJson(novelsPath.meReaderPrefs(), {method: "PUT", body: {prefs: {}, updatedAt: 1}})).status).toBe(401);
+
+        // 空账号：什么都没有，偏好为 null
+        const empty = await dev.sync();
+        expect(empty).toMatchObject({positions: [], removals: [], prefs: null});
+
+        const now = await site.advanceClock(1_000);
+        const A = (chapter: number, at: number, extra: Partial<PositionInput> = {}): PositionInput => ({workId: wa!.workId, chapterId: wa!.chapterIds[chapter]!, updatedAt: at, ...extra});
+        const positionOf = async (workId: string): Promise<SyncedReadingPosition | undefined> => (await dev.sync()).positions.find((p) => p.workId === workId);
+
+        // 首次推送：采用，段落锚点原样存下；写入后响应带 no-store
+        const first = await dev.push([A(0, now - 1_000, {paragraphKey: "p-1", blockIndex: 3})]);
+        expect(first.status).toBe(200);
+        expect(first.headers.get("cache-control")).toBe("private, no-store");
+        expect(first.body).toEqual({results: [{workId: wa!.workId, outcome: "applied"}]});
+        const synced = await dev.sync();
+        expect(synced.serverTime).toBeGreaterThanOrEqual(now);
+        expect(synced.positions).toEqual([{workId: wa!.workId, chapterId: wa!.chapterIds[0], paragraphKey: "p-1", blockIndex: 3, updatedAt: now - 1_000}]);
+
+        // 较旧与相等的被拒，服务端的不变（相等时服务端胜）
+        expect(await dev.pushOne(A(1, now - 2_000))).toBe("stale");
+        expect(await dev.pushOne(A(1, now - 1_000))).toBe("stale");
+        expect((await positionOf(wa!.workId))?.chapterId).toBe(wa!.chapterIds[0]!);
+        // 较新的覆盖，锚点也跟着换成新值（包括清成 null）
+        expect(await dev.pushOne(A(1, now - 500))).toBe("applied");
+        expect(await positionOf(wa!.workId)).toEqual({workId: wa!.workId, chapterId: wa!.chapterIds[1]!, paragraphKey: null, blockIndex: null, updatedAt: now - 500});
+
+        // 同一请求里同一部作品两条：按顺序逐条比较，第二条看到的是第一条写入的结果
+        const twice = await dev.push([A(0, now - 400), A(1, now - 450)]);
+        expect((twice.body as PushReadingPositionsResponse).results.map((r) => r.outcome)).toEqual(["applied", "stale"]);
+
+        // 未来时间：一小时后的按服务端现在记，不会压住别的设备；5 分钟以内的原样保留
+        const farFuture = now + 3_600_000;
+        expect(await dev.pushOne({workId: wb!.workId, chapterId: wb!.chapterIds[0]!, updatedAt: farFuture})).toBe("applied");
+        const clamped = (await positionOf(wb!.workId))!;
+        const afterClamp = await dev.sync();
+        expect(clamped.updatedAt).toBeGreaterThanOrEqual(now);
+        expect(clamped.updatedAt).toBeLessThanOrEqual(afterClamp.serverTime);
+        expect(await dev.pushOne({workId: wb!.workId, chapterId: wb!.chapterIds[1]!, updatedAt: afterClamp.serverTime + 1_000})).toBe("applied");
+        const withinSkew = now + 240_000;
+        expect(await dev.pushOne({workId: wc!.workId, chapterId: wc!.chapterIds[0]!, updatedAt: withinSkew})).toBe("applied");
+        expect((await positionOf(wc!.workId))?.updatedAt).toBe(withinSkew);
+
+        // 软删：标记的时间不早于被删记录自己的时间；比标记旧的与相等的推送被拒，比标记新的复活并清掉标记
+        const aTime = (await positionOf(wa!.workId))!.updatedAt;
+        expect((await dev.remove(wa!.workId)).status).toBe(204);
+        const afterRemove = await dev.sync();
+        expect(afterRemove.positions.map((p) => p.workId)).not.toContain(wa!.workId);
+        const marker = afterRemove.removals.find((r) => r.workId === wa!.workId)!;
+        expect(marker.removedAt).toBeGreaterThanOrEqual(aTime);
+        expect(await dev.pushOne(A(0, marker.removedAt - 1))).toBe("stale");
+        expect(await dev.pushOne(A(0, marker.removedAt))).toBe("stale");
+        expect((await dev.sync()).removals.map((r) => r.workId)).toContain(wa!.workId);
+        expect(await dev.pushOne(A(0, marker.removedAt + 1))).toBe("applied");
+        const revived = await dev.sync();
+        expect(revived.positions.find((p) => p.workId === wa!.workId)?.updatedAt).toBe(marker.removedAt + 1);
+        expect(revived.removals.map((r) => r.workId)).not.toContain(wa!.workId);
+
+        // 时钟快的设备推的记录（比服务端现在晚 4 分钟）被删后，标记不早于它：同一条记录再推回来仍被拒
+        expect(await dev.pushOne({workId: wd!.workId, chapterId: wd!.chapterIds[0]!, updatedAt: withinSkew})).toBe("applied");
+        expect((await dev.remove(wd!.workId)).status).toBe(204);
+        expect((await dev.sync()).removals.find((r) => r.workId === wd!.workId)!.removedAt).toBeGreaterThanOrEqual(withinSkew);
+        expect(await dev.pushOne({workId: wd!.workId, chapterId: wd!.chapterIds[0]!, updatedAt: withinSkew})).toBe("stale");
+
+        // 删除幂等；没有行也建标记（服务端不认识的作品 id 同样）；作品 id 长度受合同限制
+        expect((await dev.remove(wd!.workId)).status).toBe(204);
+        expect((await dev.remove("w_never_existed")).status).toBe(204);
+        expect((await dev.sync()).removals.map((r) => r.workId)).toContain("w_never_existed");
+        expect((await dev.remove("w".repeat(65))).status).toBe(400);
+
+        // 清空：所有有效记录变标记，重复清空幂等
+        const before = await dev.sync();
+        expect(before.positions.length).toBeGreaterThan(0);
+        expect((await dev.clear()).status).toBe(204);
+        expect((await dev.clear()).status).toBe(204);
+        const cleared = await dev.sync();
+        expect(cleared.positions).toEqual([]);
+        for (const p of before.positions) expect(cleared.removals.find((r) => r.workId === p.workId)!.removedAt).toBeGreaterThanOrEqual(p.updatedAt);
+
+        // 请求形状：超过一次最多条数、多余字段、时间为 0、缺字段都是 400
+        const tooMany = Array.from({length: NOVELS_LIMITS.readingPushItemsMax + 1}, () => A(0, now));
+        expect((await dev.push(tooMany)).status).toBe(400);
+        expect((await novelsJson(novelsPath.meReadingPositions(), {method: "PUT", jar: reader.jar, body: {items: [{...A(0, now), scrollTop: 10}]}})).status).toBe(400);
+        expect((await dev.push([A(0, 0)])).status).toBe(400);
+        expect((await novelsJson(novelsPath.meReadingPositions(), {method: "PUT", jar: reader.jar, body: {items: [{workId: wa!.workId}]}})).status).toBe(400);
+        expect((await dev.push([])).body).toEqual({results: []});
+
+        // 别人的账号互不影响
+        const other = readingDevice((await registerNovelsUser("syncother", "旁人")).jar);
+        expect(await other.sync()).toMatchObject({positions: [], removals: [], prefs: null});
+    });
+
+    it("阅读位置的 skipped：作品不存在、不公开、已下架、已删，章不属于该作品或未发布，都不存", async () => {
+        const writer = await registerNovelsUser("skipwriter", "跳过作者");
+        const reader = await registerNovelsUser("skipreader", "跳过读者");
+        const dev = readingDevice(reader.jar);
+        const now = await site.advanceClock(1_000);
+
+        const [good, other] = await makeReadableWorks(writer.jar, 2, "跳过作品", 1);
+        const draftChapter = await createChapterAs(writer.jar, good!.workId, "未发布的章", {published: false});
+        const hiddenWork = (await makeReadableWorks(writer.jar, 1, "转草稿作品"))[0]!;
+        expect((await novelsJson(novelsPath.work(hiddenWork.workId), {method: "PATCH", jar: writer.jar, body: {visibility: "draft"}})).status).toBe(200);
+        const unlisted = await createWorkAs(writer.jar, {title: "跳过不公开作品", visibility: "unlisted"});
+        const unlistedChapter = await createChapterAs(writer.jar, unlisted, "不公开作品的章", {published: true});
+        const removed = (await makeReadableWorks(writer.jar, 1, "下架作品"))[0]!;
+        expect((await novelsJson(novelsPath.adminWorkRemove(removed.workId), {method: "POST", jar: adminNovelsJar, body: {reason: "阅读同步合同测试"}})).status).toBe(200);
+        const deleted = (await makeReadableWorks(writer.jar, 1, "已删作品"))[0]!;
+        expect((await novelsJson(novelsPath.work(deleted.workId), {method: "DELETE", jar: writer.jar})).status).toBe(204);
+        const unpublished = (await makeReadableWorks(writer.jar, 1, "撤回章作品"))[0]!;
+        expect((await novelsJson(novelsPath.chapterUnpublish(unpublished.chapterIds[0]!), {method: "POST", jar: writer.jar, body: {}})).status).toBe(200);
+
+        const items: PositionInput[] = [
+            {workId: "w_not_exist", chapterId: "c_not_exist", updatedAt: now},
+            {workId: unlisted, chapterId: unlistedChapter, updatedAt: now},
+            {workId: hiddenWork.workId, chapterId: hiddenWork.chapterIds[0]!, updatedAt: now},
+            {workId: removed.workId, chapterId: removed.chapterIds[0]!, updatedAt: now},
+            {workId: deleted.workId, chapterId: deleted.chapterIds[0]!, updatedAt: now},
+            {workId: good!.workId, chapterId: other!.chapterIds[0]!, updatedAt: now},
+            {workId: good!.workId, chapterId: draftChapter, updatedAt: now},
+            {workId: unpublished.workId, chapterId: unpublished.chapterIds[0]!, updatedAt: now},
+            {workId: good!.workId, chapterId: "c_not_exist", updatedAt: now},
+            {workId: good!.workId, chapterId: good!.chapterIds[0]!, updatedAt: now},
+        ];
+        const res = await dev.push(items);
+        expect(res.status).toBe(200);
+        // 结果与请求逐条对应；只有最后一条是合法的
+        expect((res.body as PushReadingPositionsResponse).results).toEqual(items.map((item, i) => ({workId: item.workId, outcome: i === items.length - 1 ? "applied" : "skipped"})));
+        const synced = await dev.sync();
+        expect(synced.positions.map((p) => p.workId)).toEqual([good!.workId]);
+        expect(synced.removals).toEqual([]);
+
+        // skipped 不留任何痕迹：作品之后恢复公开，之前被跳过的推送不会冒出来
+        expect((await novelsJson(novelsPath.work(hiddenWork.workId), {method: "PATCH", jar: writer.jar, body: {visibility: "public"}})).status).toBe(200);
+        expect((await dev.sync()).positions.map((p) => p.workId)).toEqual([good!.workId]);
+    });
+
+    it("两台设备：A 推、B 拉到；A 删、B 拉到标记；B 再推比标记更旧的记录被拒；偏好整份取新", async () => {
+        const writer = await registerNovelsUser("devwriter", "双设备作者");
+        const reader = await registerNovelsUser("devreader", "双设备读者");
+        const [w1] = await makeReadableWorks(writer.jar, 1, "双设备作品", 2);
+        const a = readingDevice(reader.jar);
+        // 同一账号再登录一次：另一个会话，另一个来源
+        const b = readingDevice(await loginToNovelsViaOidc(reader.accountJar, "/"));
+        const now = await site.advanceClock(1_000);
+
+        // A 推，B 拉到
+        expect(await a.pushOne({workId: w1!.workId, chapterId: w1!.chapterIds[0]!, updatedAt: now - 5_000, paragraphKey: "pa", blockIndex: 1})).toBe("applied");
+        expect((await b.sync()).positions).toEqual([{workId: w1!.workId, chapterId: w1!.chapterIds[0], paragraphKey: "pa", blockIndex: 1, updatedAt: now - 5_000}]);
+        // B 推更新的，A 拉到
+        expect(await b.pushOne({workId: w1!.workId, chapterId: w1!.chapterIds[1]!, updatedAt: now - 4_000})).toBe("applied");
+        expect((await a.sync()).positions[0]).toMatchObject({chapterId: w1!.chapterIds[1], updatedAt: now - 4_000});
+        // A 用旧时间再推（比如离线期间读的旧位置）：被拒，B 看到的不变
+        expect(await a.pushOne({workId: w1!.workId, chapterId: w1!.chapterIds[0]!, updatedAt: now - 4_500})).toBe("stale");
+        expect((await b.sync()).positions[0]).toMatchObject({chapterId: w1!.chapterIds[1]});
+
+        // A 删，B 拉到标记；B 本机还留着 now-4000 的那条，再推它被拒；比标记新的才算重新读了
+        expect((await a.remove(w1!.workId)).status).toBe(204);
+        const seen = await b.sync();
+        expect(seen.positions).toEqual([]);
+        expect(seen.removals).toHaveLength(1);
+        const removedAt = seen.removals[0]!.removedAt;
+        expect(seen.removals[0]).toMatchObject({workId: w1!.workId});
+        expect(await b.pushOne({workId: w1!.workId, chapterId: w1!.chapterIds[1]!, updatedAt: now - 4_000})).toBe("stale");
+        expect((await a.sync()).positions).toEqual([]);
+        expect(await b.pushOne({workId: w1!.workId, chapterId: w1!.chapterIds[1]!, updatedAt: removedAt + 10})).toBe("applied");
+        const back = await a.sync();
+        expect(back.positions.map((p) => p.workId)).toEqual([w1!.workId]);
+        expect(back.removals).toEqual([]);
+
+        // 偏好：A 推，B 拉到；旧的与相等的被拒；新的整份替换；未来时间被校正
+        const prefsOf = async (device: typeof a): Promise<ReadingSyncResponse["prefs"]> => (await device.sync()).prefs;
+        const pushPrefs = async (device: typeof a, prefs: unknown, at: number): Promise<string> => {
+            const res = await device.pushPrefs(prefs, at);
+            expect(res.status).toBe(200);
+            expect(Value.Check(PushReaderPrefsResponse, res.body)).toBe(true);
+            return (res.body as {outcome: string}).outcome;
+        };
+        expect(await prefsOf(a)).toBeNull();
+        expect(await pushPrefs(a, {theme: "dark", fontSize: 18, justify: true}, now)).toBe("applied");
+        expect(await prefsOf(b)).toEqual({prefs: {theme: "dark", fontSize: 18, justify: true}, updatedAt: now});
+        expect(await pushPrefs(b, {theme: "light"}, now - 1)).toBe("stale");
+        expect(await pushPrefs(b, {theme: "light"}, now)).toBe("stale");
+        expect((await prefsOf(a))?.prefs).toEqual({theme: "dark", fontSize: 18, justify: true});
+        expect(await pushPrefs(b, {theme: "light"}, now + 1)).toBe("applied");
+        expect(await prefsOf(a)).toEqual({prefs: {theme: "light"}, updatedAt: now + 1});
+        expect(await pushPrefs(a, {theme: "sepia"}, now + 7_200_000)).toBe("applied");
+        const clampedPrefs = (await a.sync()).prefs!;
+        expect(clampedPrefs.prefs).toEqual({theme: "sepia"});
+        expect(clampedPrefs.updatedAt).toBeLessThan(now + 3_600_000);
+        // 偏好与位置互不牵连：清空历史不动偏好；别的账号看不到
+        expect((await a.clear()).status).toBe(204);
+        expect((await a.sync()).prefs).toEqual(clampedPrefs);
+        expect((await readingDevice((await registerNovelsUser("devother", "旁人乙")).jar).sync()).prefs).toBeNull();
+    });
+
+    it("阅读偏好的校验：键与值的形状、键数、大小，失败时已存的不变", async () => {
+        const reader = await registerNovelsUser("prefsreader", "偏好读者");
+        const dev = readingDevice(reader.jar);
+        const now = await site.advanceClock(1_000);
+        expect((await dev.pushPrefs({theme: "dark", fontSize: 16}, now)).status).toBe(200);
+
+        const bad: Array<[string, unknown, unknown]> = [
+            ["键含空格", {"bad key": "x"}, now + 10],
+            ["键含空格且值是对象（合同的模式只管匹配的键）", {"bad key": {a: 1}}, now + 10],
+            ["键以数字开头", {"1x": "x"}, now + 10],
+            ["键过长", {["k".repeat(33)]: "x"}, now + 10],
+            ["值是 null", {theme: null}, now + 10],
+            ["值是对象", {theme: {a: 1}}, now + 10],
+            ["值是数组", {theme: ["dark"]}, now + 10],
+            ["字符串值过长", {theme: "x".repeat(33)}, now + 10],
+            ["键数超限", Object.fromEntries(Array.from({length: NOVELS_LIMITS.readerPrefsMaxKeys + 1}, (_, i) => [`k${String(i)}`, i])), now + 10],
+            ["偏好不是对象", "dark", now + 10],
+            ["时间为 0", {theme: "dark"}, 0],
+            ["时间是小数", {theme: "dark"}, 1.5],
+            ["时间是字符串", {theme: "dark"}, "1"],
+        ];
+        for (const [label, prefs, at] of bad) {
+            const res = await dev.pushPrefs(prefs, at);
+            expect([label, res.status]).toEqual([label, 400]);
+        }
+        // 键数恰好等于上限时可以
+        const atLimit = Object.fromEntries(Array.from({length: NOVELS_LIMITS.readerPrefsMaxKeys}, (_, i) => [`k${String(i)}`, i]));
+        expect((await dev.pushPrefs(atLimit, now + 20)).status).toBe(200);
+        // 多余的顶层字段、缺字段
+        expect((await novelsJson(novelsPath.meReaderPrefs(), {method: "PUT", jar: reader.jar, body: {prefs: {}, updatedAt: now + 30, extra: 1}})).status).toBe(400);
+        expect((await novelsJson(novelsPath.meReaderPrefs(), {method: "PUT", jar: reader.jar, body: {updatedAt: now + 30}})).status).toBe(400);
+        // 请求体超过偏好上限加信封余量：按过大拒绝，不先整份解析
+        const oversized = await novelsJson(novelsPath.meReaderPrefs(), {
+            method: "PUT",
+            jar: reader.jar,
+            body: {prefs: {theme: "dark"}, updatedAt: now + 30, pad: "x".repeat(NOVELS_LIMITS.readerPrefsMaxBytes * 2)},
+        });
+        expect(oversized.status).toBe(413);
+        expect((oversized.body as {error: string}).error).toBe("payload_too_large");
+        // 空对象是合法的偏好（全部回到缺省）
+        expect((await dev.pushPrefs({}, now + 40)).status).toBe(200);
+        expect((await dev.sync()).prefs).toEqual({prefs: {}, updatedAt: now + 40});
+        // 前面所有失败都没有改动已存的内容
+        expect((await dev.pushPrefs(atLimit, now + 50)).status).toBe(200);
+        expect((await dev.sync()).prefs).toEqual({prefs: atLimit, updatedAt: now + 50});
+    });
+
+    it("真实并发：同一账号同时推同一本书的两条不同时间，最终留下较新的", async () => {
+        const writer = await registerNovelsUser("racewriter", "并发作者");
+        const reader = await registerNovelsUser("racereader", "并发读者");
+        const rounds = 8;
+        const works = await makeReadableWorks(writer.jar, rounds, "并发作品", 2);
+        const dev = readingDevice(reader.jar);
+        const now = await site.advanceClock(1_000);
+
+        for (let round = 0; round < rounds; round += 1) {
+            const work = works[round]!;
+            const older: PositionInput = {workId: work.workId, chapterId: work.chapterIds[0]!, updatedAt: now - 2_000};
+            const newer: PositionInput = {workId: work.workId, chapterId: work.chapterIds[1]!, updatedAt: now - 1_000};
+            // 交替“较新的先发”与“较旧的先发”，两种到达顺序都要覆盖
+            const [first, second] = round % 2 === 0 ? [older, newer] : [newer, older];
+            const results = await Promise.all([dev.push([first]), dev.push([second])]);
+            for (const res of results) expect(res.status).toBe(200);
+            const outcomeOf = (input: PositionInput): string => (results[input === first ? 0 : 1]!.body as PushReadingPositionsResponse).results[0]!.outcome;
+            expect(outcomeOf(newer)).toBe("applied");
+            expect(["applied", "stale"]).toContain(outcomeOf(older));
+        }
+        const synced = await dev.sync();
+        expect(synced.positions).toHaveLength(rounds);
+        for (const work of works) {
+            expect(synced.positions.find((p) => p.workId === work.workId)).toMatchObject({chapterId: work.chapterIds[1], updatedAt: now - 1_000});
+        }
+    });
+
+    it("阅读历史、书架里的读到章序与资料页计数：顺序、分页、不可见项隐藏且不计入 total", async () => {
+        const writer = await registerNovelsUser("histwriter", "历史作者");
+        const reader = await registerNovelsUser("histreader", "历史读者");
+        expect((await patchAuthorProfile(writer.jar, {penName: "历史笔名"})).status).toBe(200);
+        const dev = readingDevice(reader.jar);
+        const [wa, wb, wc, wd, we] = await makeReadableWorks(writer.jar, 5, "历史作品", 3);
+        const now = await site.advanceClock(1_000);
+        const summary = async (): Promise<MeSummaryResponse> => {
+            const res = await novelsJson(novelsPath.meSummary(), {jar: reader.jar});
+            expect(Value.Check(MeSummaryResponse, res.body)).toBe(true);
+            return res.body as MeSummaryResponse;
+        };
+        const shelf = async (): Promise<Map<string, number | null>> => {
+            const res = await novelsJson(novelsPath.meBookshelf(), {jar: reader.jar});
+            expect(Value.Check(BookshelfListResponse, res.body)).toBe(true);
+            return new Map((res.body as BookshelfListResponse).items.map((i) => [i.workId, i.readChapterIndex]));
+        };
+        const ids = async (query = ""): Promise<string[]> => (await dev.history(query)).items.map((i) => i.workId);
+
+        // 空历史
+        expect(await dev.history()).toEqual({items: [], total: 0, nextCursor: null});
+        expect((await summary()).readingWorkCount).toBe(0);
+
+        // 推 A 到 D 四本（A 最早），E 不读；A 读到第 2 章，其余第 1 章
+        await dev.push([
+            {workId: wa!.workId, chapterId: wa!.chapterIds[1]!, updatedAt: now - 4_000, paragraphKey: "pa"},
+            {workId: wb!.workId, chapterId: wb!.chapterIds[0]!, updatedAt: now - 3_000},
+            {workId: wc!.workId, chapterId: wc!.chapterIds[0]!, updatedAt: now - 2_000},
+            {workId: wd!.workId, chapterId: wd!.chapterIds[0]!, updatedAt: now - 1_000},
+        ]);
+
+        // 倒序，项是续读项加段落锚点与最近阅读时间；水合与 POST /works/resume 是同一份逻辑
+        const all = await dev.history();
+        expect(all.items.map((i) => i.workId)).toEqual([wd!.workId, wc!.workId, wb!.workId, wa!.workId]);
+        expect(all.total).toBe(4);
+        expect(all.nextCursor).toBeNull();
+        const itemA = all.items[3]!;
+        expect(itemA).toMatchObject({
+            workId: wa!.workId,
+            title: "历史作品0",
+            authorName: "历史笔名",
+            chapterId: wa!.chapterIds[1],
+            chapterTitle: "历史作品0第2章",
+            chapterIndex: 2,
+            publishedChapterCount: 3,
+            paragraphKey: "pa",
+            updatedAt: now - 4_000,
+        });
+        expect(all.items[0]).toMatchObject({paragraphKey: null, updatedAt: now - 1_000});
+        const resume = await novelsJson(novelsPath.worksResume(), {
+            method: "POST",
+            body: {items: all.items.map((i) => ({workId: i.workId, chapterId: i.chapterId}))},
+        });
+        const stripped = all.items.map(({paragraphKey: _p, updatedAt: _u, ...rest}) => rest);
+        expect((resume.body as {items: unknown[]}).items).toEqual(stripped);
+
+        // 分页：游标写法同书架
+        const page1 = await dev.history("?limit=3");
+        expect(page1.items.map((i) => i.workId)).toEqual([wd!.workId, wc!.workId, wb!.workId]);
+        expect(page1.total).toBe(4);
+        expect(page1.nextCursor).not.toBeNull();
+        const page2 = await dev.history(`?limit=3&cursor=${encodeURIComponent(page1.nextCursor!)}`);
+        expect(page2.items.map((i) => i.workId)).toEqual([wa!.workId]);
+        expect(page2.nextCursor).toBeNull();
+        expect((await novelsJson(`${novelsPath.meReadingHistory()}?limit=0`, {jar: reader.jar})).status).toBe(400);
+        expect((await novelsJson(`${novelsPath.meReadingHistory()}?limit=51`, {jar: reader.jar})).status).toBe(400);
+
+        // 书架里的“读到第几章”与资料页的“在读作品”接上
+        for (const w of [wa!, wc!, we!]) expect((await novelsJson(novelsPath.meBookshelfItem(w.workId), {method: "PUT", jar: reader.jar})).status).toBe(204);
+        expect(await shelf()).toEqual(
+            new Map([
+                [we!.workId, null],
+                [wc!.workId, 1],
+                [wa!.workId, 2],
+            ]),
+        );
+        expect((await summary()).readingWorkCount).toBe(4);
+
+        // 不可见的作品与章：不出现、不计入 total，同步拉取仍原样带着；恢复后回来
+        expect((await novelsJson(novelsPath.work(wa!.workId), {method: "PATCH", jar: writer.jar, body: {visibility: "draft"}})).status).toBe(200);
+        expect((await novelsJson(novelsPath.adminWorkRemove(wb!.workId), {method: "POST", jar: adminNovelsJar, body: {reason: "阅读历史合同测试"}})).status).toBe(200);
+        expect((await novelsJson(novelsPath.chapterUnpublish(wc!.chapterIds[0]!), {method: "POST", jar: writer.jar, body: {}})).status).toBe(200);
+        expect(await ids()).toEqual([wd!.workId]);
+        expect((await dev.history()).total).toBe(1);
+        expect(await ids("?limit=1")).toEqual([wd!.workId]);
+        expect((await dev.history("?limit=1")).nextCursor).toBeNull();
+        expect((await summary()).readingWorkCount).toBe(1);
+        expect((await dev.sync()).positions.map((p) => p.workId).sort()).toEqual([wa!.workId, wb!.workId, wc!.workId, wd!.workId].sort());
+        // 书架里 C 的章已不在已发布章里：读到第几章为 null；A 作品不可见整条不出现
+        expect(await shelf()).toEqual(
+            new Map([
+                [we!.workId, null],
+                [wc!.workId, null],
+            ]),
+        );
+        expect((await novelsJson(novelsPath.work(wa!.workId), {method: "PATCH", jar: writer.jar, body: {visibility: "public"}})).status).toBe(200);
+        expect((await novelsJson(novelsPath.adminWorkRestore(wb!.workId), {method: "POST", jar: adminNovelsJar})).status).toBe(200);
+        expect(await ids()).toEqual([wd!.workId, wb!.workId, wa!.workId]);
+        // 已发布章被删除或撤回后位置作废，重新发布后位置又指向它
+        expect((await novelsJson(novelsPath.chapterPublish(wc!.chapterIds[0]!), {method: "POST", jar: writer.jar, body: {expectedDraftVersion: 2}})).status).toBe(201);
+        expect(await ids()).toEqual([wd!.workId, wc!.workId, wb!.workId, wa!.workId]);
+
+        // 删一条后历史、计数与书架都跟着变；清空后全空
+        expect((await dev.remove(wd!.workId)).status).toBe(204);
+        expect(await ids()).toEqual([wc!.workId, wb!.workId, wa!.workId]);
+        expect((await summary()).readingWorkCount).toBe(3);
+        expect((await dev.clear()).status).toBe(204);
+        expect(await dev.history()).toEqual({items: [], total: 0, nextCursor: null});
+        expect((await summary()).readingWorkCount).toBe(0);
+        expect(await shelf()).toEqual(
+            new Map([
+                [we!.workId, null],
+                [wc!.workId, null],
+                [wa!.workId, null],
+            ]),
+        );
+    });
+
+    it("阅读同步写入的限流：账号每分钟 60 次，位置、删除与偏好共用一个额度，读取不受限，窗口过后恢复", async () => {
+        const reader = await registerNovelsUser("limitreader", "限流读者");
+        const dev = readingDevice(reader.jar);
+        // 固定窗口按服务端时钟对齐到整分钟：先把时钟推到下一个窗口开头，60 次才不会被分成两个窗口
+        const t = await site.advanceClock(1);
+        await site.advanceClock(60_000 - (t % 60_000) + 500);
+
+        for (let i = 0; i < 20; i += 1) expect((await dev.remove(`w_limit_${String(i)}`)).status).toBe(204);
+        for (let i = 0; i < 20; i += 1) expect((await dev.push([])).status).toBe(200);
+        for (let i = 0; i < 20; i += 1) expect((await dev.pushPrefs({}, 1 + i)).status).toBe(200);
+        const limited = await dev.clear();
+        expect(limited.status).toBe(429);
+        expect((limited.body as {error: string}).error).toBe("rate_limited");
+        expect(Number(limited.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+        expect((await dev.push([])).status).toBe(429);
+        expect((await dev.remove("w_limit_x")).status).toBe(429);
+        expect((await dev.pushPrefs({}, 100)).status).toBe(429);
+        // 读取不占额度，也不受限
+        expect((await dev.sync()).removals).toHaveLength(20);
+        expect((await dev.history()).total).toBe(0);
+        // 别的账号不受影响
+        const other = readingDevice((await registerNovelsUser("limitother", "限流旁人")).jar);
+        expect((await other.remove("w_limit_0")).status).toBe(204);
+        // 下一个窗口恢复
+        await site.advanceClock(60_000);
+        expect((await dev.clear()).status).toBe(204);
+    });
+
     // 书架上限要先有 500 部公开作品并逐个加入，单个用例远超 200 毫秒预算；所以这条放在文件最后，
     // 它建的几百部作品也不会挤占前面用例对公开书库列表的断言。
     it("书架上限：每人至多 500 条，满了回 shelf_full；499 条时两个并发加入至多一个成功", async () => {
@@ -1700,4 +2200,74 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect((await put(lost)).status).toBe(204);
         expect(await count()).toBe(NOVELS_LIMITS.bookshelfMax);
     }, 180_000);
+
+    // 上限的用例要先有 300 多部带已发布章的公开作品，和书架上限一样放在文件最后，建的作品不挤占前面用例对公开书库列表的断言。
+    it("阅读位置的行数上限：有效记录至多 300 条，超出丢最旧的且不留标记；标记也计入上限；并发推超出上限的多本不会超", async () => {
+        const writer = await registerNovelsUser("capwriter", "上限作者");
+        const max = NOVELS_LIMITS.readingPositionsMax;
+        const works = await makeReadableWorks(writer.jar, max + 5, "上限作品");
+        const now = await site.advanceClock(1_000);
+        // 第 i 部的时间递增：编号小的更旧。全在过去，删除标记的时间就是删除时刻的服务端时间
+        const past = (i: number): number => now - 100_000 + i;
+        const input = (i: number, at: number): PositionInput => ({workId: works[i]!.workId, chapterId: works[i]!.chapterIds[0]!, updatedAt: at});
+        const pushRange = async (dev: ReturnType<typeof readingDevice>, from: number, to: number, at: (i: number) => number): Promise<void> => {
+            for (let start = from; start < to; start += NOVELS_LIMITS.readingPushItemsMax) {
+                const items = Array.from({length: Math.min(NOVELS_LIMITS.readingPushItemsMax, to - start)}, (_, k) => input(start + k, at(start + k)));
+                const res = await dev.push(items);
+                expect(res.status).toBe(200);
+                for (const r of (res.body as PushReadingPositionsResponse).results) expect(r.outcome).toBe("applied");
+            }
+        };
+
+        // 情形一：放满 300 条，再推第 301 条，最旧的被挤掉，不留删除标记；删除标记与有效记录合计也不超过 300
+        const r1 = readingDevice((await registerNovelsUser("capreader1", "上限读者一")).jar);
+        await pushRange(r1, 0, max, past);
+        expect((await r1.sync()).positions).toHaveLength(max);
+        expect(await r1.pushOne(input(max, now))).toBe("applied");
+        const full = await r1.sync();
+        expect(full.positions).toHaveLength(max);
+        expect(full.positions.map((p) => p.workId)).not.toContain(works[0]!.workId);
+        expect(full.positions.map((p) => p.workId)).toContain(works[max]!.workId);
+        expect(full.removals).toEqual([]);
+        // 作品 1 删成标记（299 条有效加 1 个标记，共 300），再给一个服务端不认识的作品建标记：合计 301，最旧的标记（作品 1 的）让位
+        expect((await r1.remove(works[1]!.workId)).status).toBe(204);
+        expect((await r1.sync()).removals.map((r) => r.workId)).toEqual([works[1]!.workId]);
+        await site.advanceClock(10);
+        expect((await r1.remove("w_extra_marker")).status).toBe(204);
+        const squeezed = await r1.sync();
+        expect(squeezed.positions).toHaveLength(max - 1);
+        expect(squeezed.removals.map((r) => r.workId)).toEqual(["w_extra_marker"]);
+        // 有标记在时再推新的有效记录：先让位的仍是标记，有效记录不受影响
+        expect(await r1.pushOne(input(max + 1, now))).toBe("applied");
+        const afterPush = await r1.sync();
+        expect(afterPush.positions).toHaveLength(max);
+        expect(afterPush.removals).toEqual([]);
+
+        // 情形二：300 条全部清空成标记（时间在未来 5 分钟内，标记时间按记录自己的时间，彼此不同），再推 1 条有效记录，最旧的标记让位
+        const r2 = readingDevice((await registerNovelsUser("capreader2", "上限读者二")).jar);
+        await pushRange(r2, 0, max, (i) => now + 10_000 + i * 100);
+        expect((await r2.clear()).status).toBe(204);
+        const markers = await r2.sync();
+        expect(markers.positions).toEqual([]);
+        expect(markers.removals).toHaveLength(max);
+        expect(await r2.pushOne(input(max, now))).toBe("applied");
+        const markersAfter = await r2.sync();
+        expect(markersAfter.positions.map((p) => p.workId)).toEqual([works[max]!.workId]);
+        expect(markersAfter.removals).toHaveLength(max - 1);
+        expect(markersAfter.removals.map((r) => r.workId)).not.toContain(works[0]!.workId);
+        expect(markersAfter.removals.map((r) => r.workId)).toContain(works[1]!.workId);
+
+        // 情形三：同一账号同时推超出上限的多本（305 本分 16 个请求并发），最终恰好 300 条，留下的是时间最新的 300 本
+        const r3 = readingDevice((await registerNovelsUser("capreader3", "上限读者三")).jar);
+        const chunks: PositionInput[][] = [];
+        for (let start = 0; start < works.length; start += NOVELS_LIMITS.readingPushItemsMax) {
+            chunks.push(works.slice(start, start + NOVELS_LIMITS.readingPushItemsMax).map((_, k) => input(start + k, past(start + k))));
+        }
+        const responses = await Promise.all(chunks.map((items) => r3.push(items)));
+        for (const res of responses) expect(res.status).toBe(200);
+        const raced = await r3.sync();
+        expect(raced.positions).toHaveLength(max);
+        expect(new Set(raced.positions.map((p) => p.workId))).toEqual(new Set(works.slice(works.length - max).map((w) => w.workId)));
+        expect(raced.removals).toEqual([]);
+    }, 300_000);
 });

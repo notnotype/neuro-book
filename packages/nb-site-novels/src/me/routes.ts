@@ -3,11 +3,10 @@
  * - 作者资料 `PATCH /me/author-profile`（`GET /me` 里的 `author` 在 `works/routes.ts`）
  * - 书架 `GET /me/bookshelf`、`GET|PUT|DELETE /me/bookshelf/:workId`
  * - 我的评论 `GET /me/comments`、计数 `GET /me/summary`
- *
- * 阅读位置与偏好的同步在后一片加入，所以书架条目的 `readChapterIndex` 与计数里的 `readingWorkCount` 现在恒为空与 0。
+ * - 阅读位置与偏好的账号同步、阅读历史在 `./reading.ts`；书架条目的 `readChapterIndex` 与计数里的 `readingWorkCount` 从那里取数
  */
 
-import type {Context, Hono} from "hono";
+import type {Hono} from "hono";
 
 import {
     codePointLength,
@@ -31,17 +30,15 @@ import {
     parsePageSize,
     queryAuthorProfile,
     serializeWorkSummary,
+    VISIBLE_WORK_SQL,
     WORK_AUTHOR_COLUMNS,
     type WorkDbRow,
 } from "../works/helpers";
+import {countVisibleReadingPositions, mountReadingRoutes, queryReadChapterIndexes, type ReadingRoutesDeps} from "./reading";
 
-export interface MeRoutesDeps extends FirstPartyAuthDeps {
+export interface MeRoutesDeps extends ReadingRoutesDeps {
     readonly writeLimiter: DualRateLimiter;
-    readonly clientIp: (c: Context) => string | null;
 }
-
-/** 书架与我的评论里“作品对读者可见”的条件：公开且未删；非公开、已下架、已删的作品条目保留但不出现。 */
-const VISIBLE_WORK_SQL = `w.visibility = 'public' AND w.deleted_at IS NULL`;
 
 /**
  * 名字里不许出现的字符：控制字符（含换行、制表）、行与段分隔符，以及能让后面的文字倒着排的双向控制符。
@@ -119,6 +116,8 @@ interface BookshelfRow extends WorkDbRow {
 }
 
 export function mountMeRoutes(app: Hono, deps: MeRoutesDeps): void {
+    mountReadingRoutes(app, deps);
+
     // 改作者笔名与简介：只带要改的字段，另一个不变；笔名 null 或空白串表示清掉。
     app.patch("/me/author-profile", async (c) => {
         c.header("Cache-Control", "private, no-store");
@@ -163,6 +162,11 @@ export function mountMeRoutes(app: Hono, deps: MeRoutesDeps): void {
             )
             .all(user.userId, limit, offset);
 
+        const readChapterIndexes = queryReadChapterIndexes(
+            deps.db,
+            user.userId,
+            rows.map((row) => row.id),
+        );
         const items = rows.map((row): BookshelfItem => {
             const summary = serializeWorkSummary(row);
             return {
@@ -178,8 +182,8 @@ export function mountMeRoutes(app: Hono, deps: MeRoutesDeps): void {
                 publishedChapterCount: summary.publishedChapterCount,
                 lastChapterPublishedAt: summary.lastChapterPublishedAt,
                 addedAt: isoTime(row.shelf_added_at),
-                // 阅读位置的账号同步在后一片加入；在那之前书架拿不到“读到第几章”
-                readChapterIndex: null,
+                // 没有阅读位置，或位置的章已不在已发布章里时为 null
+                readChapterIndex: readChapterIndexes.get(row.id) ?? null,
             };
         });
         const nextCursor = offset + limit < total ? encodeCursor({offset: offset + limit}) : null;
@@ -281,8 +285,8 @@ export function mountMeRoutes(app: Hono, deps: MeRoutesDeps): void {
                 .get(user.userId)?.n ?? 0;
         const summary: MeSummaryResponse = {
             bookshelfCount,
-            // 阅读位置的账号同步在后一片加入，之前没有“在读作品”的数据来源
-            readingWorkCount: 0,
+            // 与阅读历史的 total 同口径：作品与位置指向的章都对读者可见
+            readingWorkCount: countVisibleReadingPositions(deps.db, user.userId),
             commentCount: queryMyVisibleComments(deps.db, user.userId).length,
             publicWorkCount,
         };

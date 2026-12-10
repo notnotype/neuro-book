@@ -20,7 +20,6 @@ import {
     ReadingResumeRequest,
     SERIAL_STATUSES,
     UpdateWorkRequest,
-    type ReadingResumeItem,
 } from "@notnotype/nb-site-novels-contract";
 
 import {deriveUnlistedToken} from "../auth/cookies";
@@ -34,6 +33,7 @@ import {assertDiskSpaceAvailable} from "../storage";
 import {
     cursorOffset,
     encodeCursor,
+    hydrateResumeItems,
     normalizeSubtitle,
     normalizeSynopsis,
     normalizeTags,
@@ -43,7 +43,6 @@ import {
     parsePageSize,
     parseTagsJson,
     queryAuthorProfile,
-    queryPublishedReadingOrders,
     queryWorkById,
     serializeWorkDetail,
     serializeWorkSummary,
@@ -162,53 +161,7 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
         for (const item of body.items) {
             if (!wanted.has(item.workId)) wanted.set(item.workId, item.chapterId);
         }
-        if (wanted.size === 0) return c.json({items: []});
-
-        // 三次查询取完，不逐项查：作品、章、各作品已发布章的阅读顺序
-        const workIds = [...wanted.keys()];
-        const workRows = deps.db
-            .query<WorkDbRow, string[]>(
-                `SELECT w.*, ${WORK_AUTHOR_COLUMNS}
-                   FROM works w
-                   LEFT JOIN author_profiles p ON p.user_id = w.author_id
-                  WHERE w.id IN (${workIds.map(() => "?").join(", ")}) AND w.visibility = 'public' AND w.deleted_at IS NULL`,
-            )
-            .all(...workIds);
-        const works = new Map(workRows.map((row) => [row.id, row]));
-
-        const chapterIds = [...new Set(wanted.values())];
-        const chapterRows = deps.db
-            .query<{id: string; work_id: string; title: string}, string[]>(
-                `SELECT id, work_id, title FROM chapters
-                  WHERE id IN (${chapterIds.map(() => "?").join(", ")}) AND deleted_at IS NULL AND status = 'published'`,
-            )
-            .all(...chapterIds);
-        const chapters = new Map(chapterRows.map((row) => [row.id, row]));
-
-        const visibleWorkIds = workIds.filter((workId) => {
-            const chapter = chapters.get(wanted.get(workId)!);
-            return works.has(workId) && chapter !== undefined && chapter.work_id === workId;
-        });
-        const orders = queryPublishedReadingOrders(deps.db, visibleWorkIds);
-
-        const items: ReadingResumeItem[] = visibleWorkIds.map((workId) => {
-            const work = works.get(workId)!;
-            const chapter = chapters.get(wanted.get(workId)!)!;
-            const summary = serializeWorkSummary(work);
-            return {
-                workId,
-                title: work.title,
-                authorName: workRowAuthorName(work),
-                themeColor: summary.themeColor,
-                hasCover: summary.hasCover,
-                coverUrl: summary.coverUrl,
-                chapterId: chapter.id,
-                chapterTitle: chapter.title,
-                chapterIndex: orders.get(workId)!.indexOf(chapter.id) + 1,
-                publishedChapterCount: work.published_chapter_count,
-            };
-        });
-        return c.json({items});
+        return c.json({items: hydrateResumeItems(deps.db, wanted)});
     });
 
     // 我的创作作品列表（对齐 site.novels GET /studio/works，包含 draft / unlisted / public / removed）

@@ -39,4 +39,28 @@ describe("nb-site-novels migrations", () => {
         expect(() => db.query(`INSERT INTO bookshelf_items (user_id, work_id, added_at) VALUES (7, 'w1', 2)`).run()).toThrow();
         db.close();
     });
+
+    it("0003 建好阅读位置与偏好表：主键、索引，以及“有效记录必有章、标记必没有章”的约束", () => {
+        const db = new Database(":memory:");
+        for (const migration of novelsMigrations.slice(0, 3)) db.exec(migration.sql);
+
+        const columns = db.query<{name: string}, []>(`PRAGMA table_info(reading_positions)`).all();
+        expect(columns.map((c) => c.name)).toEqual(["user_id", "work_id", "chapter_id", "paragraph_key", "block_index", "updated_at", "deleted_at"]);
+        const indexes = db.query<{name: string}, []>(`PRAGMA index_list(reading_positions)`).all().map((i) => i.name);
+        expect(indexes).toContain("idx_reading_positions_user_updated");
+        expect(db.query<{name: string}, []>(`PRAGMA table_info(reader_prefs)`).all().map((c) => c.name)).toEqual(["user_id", "prefs", "updated_at"]);
+
+        const insert = (workId: string, chapterId: string | null, deletedAt: number | null): void => {
+            db.query(`INSERT INTO reading_positions (user_id, work_id, chapter_id, updated_at, deleted_at) VALUES (1, ?, ?, 10, ?)`).run(workId, chapterId, deletedAt);
+        };
+        insert("w1", "c1", null);
+        insert("w2", null, 20);
+        // 主键 (user_id, work_id)；有效记录没有章与标记带着章都被拒
+        expect(() => insert("w1", "c2", null)).toThrow();
+        expect(() => insert("w3", null, null)).toThrow();
+        expect(() => insert("w4", "c4", 20)).toThrow();
+        // 作品 id 不要求在 works 里：标记可以指向服务端不认识的作品
+        expect(() => insert("w_unknown", null, 30)).not.toThrow();
+        db.close();
+    });
 });

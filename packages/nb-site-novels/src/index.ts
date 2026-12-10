@@ -19,6 +19,7 @@ import type {NovelsConfig} from "./config";
 import {handleUnexpectedError} from "./errors";
 import {mountImportsRoutes} from "./imports/routes";
 import type {NovelsLog} from "./log";
+import {SYNC_RATE_LIMIT_IP_PER_MINUTE, SYNC_RATE_LIMIT_USER_PER_MINUTE, SYNC_RATE_LIMIT_WINDOW_MS} from "./me/reading";
 import {mountMeRoutes} from "./me/routes";
 import {novelsMigrations} from "./migrations";
 import {runNovelsPurge, type NovelsPurgeSummary} from "./purge";
@@ -75,6 +76,12 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
         userLimit: init.config.commentRateLimitUser,
         now: () => init.clock.now(),
     });
+    const syncLimiter = createDualRateLimiter({
+        ipLimit: SYNC_RATE_LIMIT_IP_PER_MINUTE,
+        userLimit: SYNC_RATE_LIMIT_USER_PER_MINUTE,
+        windowMs: SYNC_RATE_LIMIT_WINDOW_MS,
+        now: () => init.clock.now(),
+    });
     const originGuard = requireNovelsOrigin(novelsOrigin);
     const clientIp = (c: Context): string | null => init.clientAddress(c);
     const shutdownController = new AbortController();
@@ -104,7 +111,7 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
         });
     });
     mountWorksRoutes(api, {...sharedAuth, dataDir: init.dataDir, blobs, writeLimiter, clientIp, shutdownSignal: shutdownController.signal});
-    mountMeRoutes(api, {...sharedAuth, writeLimiter, clientIp});
+    mountMeRoutes(api, {...sharedAuth, writeLimiter, syncLimiter, clientIp});
     mountAuthorsRoutes(api, sharedAuth);
     mountChaptersRoutes(api, {...sharedAuth, writeLimiter, clientIp});
     mountImportsRoutes(api, {...sharedAuth, dataDir: init.dataDir, writeLimiter, clientIp, shutdownSignal: shutdownController.signal});
@@ -160,7 +167,7 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
                 dataDir: init.dataDir,
                 blobs,
                 clock: init.clock,
-                limiters: [loginLimiter, writeLimiter, commentLimiter],
+                limiters: [loginLimiter, writeLimiter, commentLimiter, syncLimiter],
                 log: init.log,
             });
         },

@@ -12,6 +12,7 @@ import {
     novelsPath,
     type AiDisclosure,
     type AuthorSummary,
+    type ReadingResumeItem,
     type SerialStatus,
     type WorkDetail,
     type WorkSummary,
@@ -288,6 +289,62 @@ export function queryPublishedReadingOrders(db: Database, workIds: readonly stri
         );
     }
     return result;
+}
+
+/** 作品“对读者可见”的条件（别名 `w`）：公开且未删。非公开、已下架、已删的作品，书架与阅读历史的条目保留但不出现。 */
+export const VISIBLE_WORK_SQL = `w.visibility = 'public' AND w.deleted_at IS NULL`;
+
+/**
+ * 把“作品加章”的清单水合成续读项：只留下作品公开、章属于该作品且已发布的项，顺序跟清单一致。
+ * `POST /works/resume`（游客的本机记录）与阅读历史（账号的同步记录）共用这一个函数，
+ * 两处的可见性判断、章序号与作者名因此不会各写各的。
+ * 三次查询取完，不逐项查：作品、章、各作品已发布章的阅读顺序；调用方负责把清单限制在一页的量级。
+ */
+export function hydrateResumeItems(db: Database, wanted: ReadonlyMap<string, string>): ReadingResumeItem[] {
+    if (wanted.size === 0) return [];
+    const workIds = [...wanted.keys()];
+    const workRows = db
+        .query<WorkDbRow, string[]>(
+            `SELECT w.*, ${WORK_AUTHOR_COLUMNS}
+               FROM works w
+               LEFT JOIN author_profiles p ON p.user_id = w.author_id
+              WHERE w.id IN (${workIds.map(() => "?").join(", ")}) AND ${VISIBLE_WORK_SQL}`,
+        )
+        .all(...workIds);
+    const works = new Map(workRows.map((row) => [row.id, row]));
+
+    const chapterIds = [...new Set(wanted.values())];
+    const chapterRows = db
+        .query<{id: string; work_id: string; title: string}, string[]>(
+            `SELECT id, work_id, title FROM chapters
+              WHERE id IN (${chapterIds.map(() => "?").join(", ")}) AND deleted_at IS NULL AND status = 'published'`,
+        )
+        .all(...chapterIds);
+    const chapters = new Map(chapterRows.map((row) => [row.id, row]));
+
+    const visibleWorkIds = workIds.filter((workId) => {
+        const chapter = chapters.get(wanted.get(workId)!);
+        return works.has(workId) && chapter !== undefined && chapter.work_id === workId;
+    });
+    const orders = queryPublishedReadingOrders(db, visibleWorkIds);
+
+    return visibleWorkIds.map((workId): ReadingResumeItem => {
+        const work = works.get(workId)!;
+        const chapter = chapters.get(wanted.get(workId)!)!;
+        const summary = serializeWorkSummary(work);
+        return {
+            workId,
+            title: work.title,
+            authorName: workRowAuthorName(work),
+            themeColor: summary.themeColor,
+            hasCover: summary.hasCover,
+            coverUrl: summary.coverUrl,
+            chapterId: chapter.id,
+            chapterTitle: chapter.title,
+            chapterIndex: orders.get(workId)!.indexOf(chapter.id) + 1,
+            publishedChapterCount: work.published_chapter_count,
+        };
+    });
 }
 
 /** 事务内重算某作品的公开字数、已发布章数与最近发布时间。 */
