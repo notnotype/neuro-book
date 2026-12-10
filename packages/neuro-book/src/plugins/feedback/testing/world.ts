@@ -21,6 +21,7 @@ import type {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, PluginDefinition, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
 import {definitionAt} from "nbook/manifest";
 import {agentKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
@@ -65,6 +66,17 @@ export interface FeedbackWorldOptions {
      */
     readonly toolCatalog?: readonly ToolCatalogEntry[];
 }
+
+/** 被挂住的一次存储调用（`FeedbackWorld.holdNext`）：真实的存储，只是调用在进入存储之前停着，等测试放行。 */
+export interface HeldStorageCall {
+    /** 调用到达（已停住，还没进存储）。 */
+    readonly arrived: Promise<void>;
+    release(): void;
+}
+
+/** 可挂住的记录与操作。 */
+export type HoldableRecord = "drafts" | "outbox";
+export type HoldableOperation = "read" | "update";
 
 /** 一个窗口：测试页拿到的问卷远程合同，与断开它的链路。 */
 export interface FeedbackWindow {
@@ -114,6 +126,12 @@ export interface FeedbackWorld {
     setInvites(value: boolean): Promise<void>;
     /** 服务端诊断里问卷记的、`event` 为它的。 */
     events(event: string): ReadonlyArray<DiagnosticRecord>;
+    /**
+     * 挂住问卷插件下一次对这条记录的这种调用（`read` 或 `update`）：调用在进入真实存储之前停着，直到 `release`，之后照常执行。
+     * 只挂一次；场地自己的读写（`drafts()`、`writeDrafts` 等）不受影响。用来在两步存储调用之间插进别的操作（断线、放弃发送），
+     * 不靠固定时长去撞时序。
+     */
+    holdNext(record: HoldableRecord, operation: HoldableOperation): HeldStorageCall;
     /** 起一个只装测试页的窗口。窗口随场地一起关。 */
     window(id: string): Promise<FeedbackWindow>;
     close(): Promise<void>;
@@ -125,6 +143,7 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
     let draftTool: AgentToolImplementation | null = null;
     let reportTool: AgentToolImplementation | null = null;
     const registry = testProjects(options.projects);
+    const holds = new Map<string, {arrive(): void; readonly released: Promise<void>}>();
     const home = join(root, "home");
     const stateRoot = join(root, "state");
     const definition = createFeedbackBackendPlugin({release: true, origin: "", random: Math.random, ...options.params});
@@ -137,7 +156,7 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
                 storage = own;
                 settings = context.services.require(settingsKey);
                 if (options.stateBeforeStart !== undefined) await seedState(own, options.stateBeforeStart);
-                const output = await entry.activate(context);
+                const output = await entry.activate(withHoldableStorage(context, own, holds));
                 const tools = (output as {readonly contributions?: Readonly<Record<string, Readonly<Record<string, AgentToolImplementation>>>>}).contributions?.[TOOLS_POINT];
                 draftTool = tools?.[FEEDBACK_DRAFT_TOOL] ?? null;
                 reportTool = tools?.[FEEDBACK_REPORT_TOOL] ?? null;
@@ -262,6 +281,19 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
             if (!written.ok) throw new Error(`invites was not written: ${JSON.stringify(written)}`);
         },
         events: (event) => telemetry.settings.diagnostics("hub").query({}).records.filter((record) => record.event === event && record.origin.plugin === FEEDBACK_PLUGIN),
+        holdNext: (record, operation) => {
+            const key = `${record}.${operation}`;
+            let arrive = (): void => undefined;
+            let release = (): void => undefined;
+            const arrived = new Promise<void>((resolve) => {
+                arrive = resolve;
+            });
+            const released = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            holds.set(key, {arrive, released});
+            return {arrived, release};
+        },
         window: async (id) => {
             let captured: ActivationContext | null = null;
             const page: PluginDefinition = {id: `test.page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -283,4 +315,61 @@ async function seedState(storage: StorageService, state: FeedbackState): Promise
     if (!opened.ok) throw new Error(`feedback state did not open: ${opened.detail}`);
     const saved = await opened.handle.save(state, {expect: null});
     if (!saved.ok) throw new Error(`feedback state was not seeded: ${JSON.stringify(saved)}`);
+}
+
+/**
+ * 交给问卷插件的上下文：存储服务换成一层只在被挂住时停一下的包装（`FeedbackWorld.holdNext`），别的原样。
+ * 包装不改存储的行为：挂住的调用放行后原样转给真实的句柄。
+ */
+function withHoldableStorage(
+    context: ActivationContext,
+    storage: StorageService,
+    holds: Map<string, {arrive(): void; readonly released: Promise<void>}>,
+): ActivationContext {
+    const records: Readonly<Record<string, HoldableRecord>> = {[FEEDBACK_DRAFTS.key]: "drafts", [FEEDBACK_OUTBOX.key]: "outbox"};
+    /** 有挂着的就取出它（一次性），没有为 undefined。 */
+    const takeHold = (record: HoldableRecord, operation: HoldableOperation): {arrive(): void; readonly released: Promise<void>} | undefined => {
+        const key = `${record}.${operation}`;
+        const hold = holds.get(key);
+        holds.delete(key);
+        return hold;
+    };
+    const holdable: StorageService = {
+        open: async (definition, resource) => {
+            const opened = await storage.open(definition, resource);
+            const record = records[definition.key];
+            if (!opened.ok || record === undefined) return opened;
+            const handle = opened.handle;
+            // `update` 内部的读写走句柄自己，不经这层：被挂住的只是插件直接发起的那一次调用。
+            const wrapped = new Proxy(handle, {
+                get: (target, property) => {
+                    if (property === "read" || property === "update") {
+                        const operation: HoldableOperation = property;
+                        // 没有挂着的时候原样转给句柄、不多加一层 async：多出来的微任务会改变通知先后这类时序，被测的行为不该因此不同。
+                        return (...args: unknown[]) => {
+                            const call = (): unknown => Reflect.apply(target[operation] as (...inner: unknown[]) => unknown, target, args);
+                            const hold = takeHold(record, operation);
+                            if (hold === undefined) return call();
+                            hold.arrive();
+                            return hold.released.then(call);
+                        };
+                    }
+                    const value: unknown = Reflect.get(target, property, target);
+                    return typeof value === "function" ? value.bind(target) : value;
+                },
+            }) as typeof handle;
+            return {...opened, handle: wrapped};
+        },
+    };
+    const services: ActivationContext["services"] = {
+        require: <T>(key: ServiceKey<T>): T => (key === (storageKey as unknown) ? (holdable as unknown as T) : context.services.require(key)),
+        resolve: (key, options) => context.services.resolve(key, options),
+    };
+    return new Proxy(context, {
+        get: (target, property) => {
+            if (property === "services") return services;
+            const value: unknown = Reflect.get(target, property, target);
+            return typeof value === "function" ? value.bind(target) : value;
+        },
+    });
 }
