@@ -9,7 +9,7 @@
  *
  * Spec 没写死、本文件因此放宽了断言的地方：
  * - 一份 `invalid` 的 `field` 是相对这一份报告（`issue`、`environment.os`）还是带批里的位置（`reports.1.issue`）：协议只说“写法同输出 7”，
- *   这里两种写法都收，只核对落在哪个字段；`reportId` 缺了或写法不对的那一份，结果里的 `reportId` 取什么也不断言；
+ *   实现用带批里位置的写法（请求体就是一批），这里按实现写法精确匹配；Spec 若改成相对这一份，这里与实现一起改；`reportId` 缺了或写法不对的那一份，结果里的 `reportId` 取什么也不断言；
  * - 内容类型或编码不对时的失败码（输出 15 只写 400）：只断言 400 与失败体的形状；
  * - 同一份额度用完时被标 `deferred` 的是批里靠后的几份：协议输出 15 写“逐份”依次判，所以断言前几份 `recorded`。
  *
@@ -117,9 +117,9 @@ function retryAfterOf(response: JsonResponse): number | undefined {
     return (response.body as IssueBatchResult).retryAfter;
 }
 
-/** 一份 `invalid` 的 `field` 落在 `path` 这个字段上，不论带不带批里的位置前缀。 */
-function expectFieldAt(field: string | undefined, path: string): void {
-    expect(field).toMatch(new RegExp(`^(?:reports\\.\\d+\\.)?${path.replaceAll(".", "\\.")}$`, "u"));
+/** 批里第 `index` 份 `invalid` 的 `field`：批内路径 `reports.<index>.<path>`（请求体是一批，路径相对它）。 */
+function expectFieldAt(field: string | undefined, index: number, path: string): void {
+    expect(field).toBe(`reports.${String(index)}.${path}`);
 }
 
 /** 429 与整数秒的 `Retry-After`，至少 1、至多 `maxSeconds`。 */
@@ -178,7 +178,7 @@ describe("记入、重发与逐份判定（协议输出 13、19，验收 3）", 
         const reports = [sampleReport({tool, issue: ""}), known, sampleReport({tool})];
         const results = resultsOf(await send(sampleIssueBatch(reports)), reports);
         expect(results.map((result) => result.status)).toEqual(["invalid", "duplicate", "recorded"]);
-        expectFieldAt(results[0]!.field, "issue");
+        expectFieldAt(results[0]!.field, 0, "issue");
         expect([results[1]!.reportId, results[2]!.reportId]).toEqual([known.reportId as string, reports[2]!.reportId as string]);
         expect(await recordedIds(site.admin, tool)).toHaveLength(2);
     });
@@ -283,7 +283,7 @@ describe("每份报告的字段（协议报告表，输出 13）", () => {
             const bad = sampleReport({tool, ...overrides});
             const results = resultsOf(await submitIssues(site.process.url, sampleIssueBatch([good, bad]), {from: fresh()}), [good, bad]);
             expect(results.map((result) => result.status)).toEqual(["recorded", "invalid"]);
-            expectFieldAt(results[1]!.field, path);
+            expectFieldAt(results[1]!.field, 1, path);
             expect(await recordedIds(site.admin, tool)).toEqual([good.reportId as string]);
         });
     }
@@ -301,7 +301,7 @@ describe("每份报告的字段（协议报告表，输出 13）", () => {
             const bad = {...withoutKey(key), tool: key === "tool" ? undefined : tool};
             const results = resultsOf(await submitIssues(site.process.url, sampleIssueBatch([bad]), {from: fresh()}), [bad]);
             expect(results[0]!.status).toBe("invalid");
-            expectFieldAt(results[0]!.field, key);
+            expectFieldAt(results[0]!.field, 0, key);
         });
     }
 
