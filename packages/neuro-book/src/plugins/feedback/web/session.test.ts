@@ -50,11 +50,19 @@ interface Hooks {
     failSaves: boolean;
     listener: MessagesListener | null;
     saves: number;
+    /** 为真时事件先攒着，`release` 时一起投递：模拟回声晚于保存回复到达。 */
+    holdEvents: boolean;
+    release(): void;
 }
 
 async function openSession(window: FeedbackWindow): Promise<{session: FeedbackSession; hooks: Hooks}> {
     const real = remoteMessagesApi(window.messages);
-    const hooks: Hooks = {gate: null, failSaves: false, listener: null, saves: 0};
+    const held: (() => void)[] = [];
+    const hooks: Hooks = {gate: null, failSaves: false, listener: null, saves: 0, holdEvents: false, release: () => void held.splice(0).forEach((deliver) => deliver())};
+    const later = (deliver: () => void): void => {
+        if (hooks.holdEvents) held.push(deliver);
+        else deliver();
+    };
     const api: MessagesApi = {
         ...real,
         saveDraft: async (id, version, patch) => {
@@ -65,7 +73,12 @@ async function openSession(window: FeedbackWindow): Promise<{session: FeedbackSe
         },
         subscribe: (listener) => {
             hooks.listener = listener;
-            return real.subscribe(listener);
+            return real.subscribe({
+                draftChanged: (summary) => later(() => listener.draftChanged(summary)),
+                draftRemoved: (id) => later(() => listener.draftRemoved(id)),
+                outboxChanged: (view) => later(() => listener.outboxChanged(view)),
+                resync: () => listener.resync(),
+            });
         },
     };
     const session = new FeedbackSession({api, environment: () => ENVIRONMENT, schedule: (callback, ms) => clock.schedule(callback, ms)});
@@ -115,6 +128,21 @@ describe("输出 3：自动保存队列", () => {
         expect(session.conflict.value).toBe(false);
         expect(session.buffer.value?.body).toBe("abc");
         expect((await world.drafts())?.drafts[0]).toMatchObject({body: "abc", version: 3});
+    });
+
+    it("自己保存的回声晚于保存回复到达：不算别处改过", async () => {
+        const window = await world.window("w");
+        const {session, hooks} = await openSession(window);
+        await session.enter({kind: "new"});
+        hooks.holdEvents = true;
+
+        session.edit({body: "存下来"});
+        pause();
+        expect(await session.flush()).toBe(true);
+        hooks.release();
+        await waitUntil("the echo is delivered", () => session.drafts.value.some((draft) => draft.version === 2));
+        expect(session.conflict.value).toBe(false);
+        expect(session.status.value).toEqual({kind: "saved"});
     });
 
     it("别处存了更新的一版：标记冲突、不再往服务端存；重新载入换成服务端的那一版，之后的输入照常存", async () => {
