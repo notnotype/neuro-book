@@ -1,0 +1,212 @@
+# 实现审查（前端）：w00058 t04 资源管理器按资源类型拆成四个视图
+
+被审：worktree `.worktree/w00058-t04-review`（`f800e8fcf`）。范围：`plugins/explorer/web/`、`plugins/workbench/`、`packages/nb-tree/src/vue/`。
+下列条目按核实先后追加；按影响排序的清单见文末“汇总”。路径省略前缀 `packages/neuro-book/src/`。
+
+## F1 重要（正确性、时序）：别的三个视图的树也在驱动“会话”分批加载与重试
+
+- 位置：`plugins/explorer/web/components/FilesExplorerView.vue:225`（对每个视图无条件 `emit('session-end')`）、`plugins/explorer/web/view-host.ts` 的 `onSessionEnd`（不看 `scope`）、`plugins/explorer/web/components/ExplorerTree.vue:216`。
+- 现象：`VirtualTree` 挂上、滚动、行数或视口变化都发 `end-distance`，内容不够一屏时是 0。文件、Agent 设定、参考资料三个视图的这个事件同样进了 `sessions.list.reachEnd`。会话视图在“全部”且看得见时：在文件树里展开或收起一个目录、滚动到底，会话就多取一批；失败停下时，在文件树里往上滚超过 72 像素再滚回底，会触发会话的重试（Spec 写的是会话列表自己离底再回底）。内容不足一屏的文件树（缺省的小作品很常见）每次行数变化都带着距离 0。
+- 为什么是问题：分批加载按别人的滚动位置走，浏览文件时会话在用户没碰它的情况下一批批往后取（每取一批，之后的刷新要重取的条数也变多）；失败态被无关操作改动。
+- 核实：读代码核实（未跑组件测试）：三处转发都没有视图过滤；`reachEnd` 只看自身状态与距离。
+- 改法：`view-host.ts` 里 `onSessionEnd: scope === "sessions" ? ... : undefined`（`all` 范围的演示不需要会话），并给组件测试加一条“文件视图的 end-distance 不到会话列表”。
+
+## F2 阻断（正确性）：选中 `session.jsonl` 时新建，进入一个画不出来的输入状态，资源管理器从此锁住
+
+- 行号：`plugins/explorer/web/controller.ts:413`（`accepts`）、`:433`（`targetIn`）；`tree/rows.ts:317`。
+- 位置：`plugins/explorer/web/controller.ts` 的 `targetIn`（非目录行取 `parentAddress`）与 `accepts`（`find(目录)` 命中会话行）；`tree/rows.ts` 的 `projectSessionRows`（输入行只画在 `home` 或临时文件下）。
+- 现象：开“显示会话日志”，点 `session.jsonl`，从命令面板执行“新建文件”（或新建文件夹）。目标算成 `sessions://<id>`（挂载点目录本身）：`find("sessions://<id>")` 拿到的是会话行，它的 `accepts` 表示“能收进 home”，于是放行。`editing` 被设上，但没有任何视图画输入行。`editing !== null` 让全部动作不可用、文件视图的“新建”置灰、不能起拖、跟随挂起，而唯一的出口是输入框里的 Esc，只能刷新页面。拆分前同样的选择算出的是挂载点行（`accepts: false`），命令不可用。
+- 同一根因：选着 `session.jsonl` 时 Ctrl+V（剪贴板是同一会话的）目标是会话目录本身，服务端 `sessionRule` 回 `protected-path`，用户只看到粘贴失败。
+- 核实：`reports/exp/controller-probe.test.ts` 的 P1（真实内核与文件服务）：`create` 回 `ok`，`editing.creating.parent = "board://s2"`，全部视图的行里没有 `#new`，`canCreateInFiles=false`、`available.create=false`。
+- 改法：行上分开两件事。`accepts(directory)` 只在 `row.target === directory`（有 target 时）或 `row.target === undefined && row.id === directory` 时算数；会话行的 id（挂载点目录）不接收。补一条用例：选着 `session.jsonl` 时 `create` 回 `no-target`（或落到该会话的 `home/`），`editing` 要么为 null、要么在行里有输入行。
+
+## F3 重要（对照拆分前的行为丢失）：揭示在三种情形下什么也不显示，还清掉原来的选择
+
+- 行号：`plugins/explorer/web/controller.ts:367`（`viewOf`）、`:932`（`reveal`）；`tree/rows.ts:317`。
+- 位置：`controller.ts` 的 `reveal` 与 `viewOf`；`tree/rows.ts` 的 `projectSessionRows`。调用方：编辑器标签菜单的“在资源管理器中显示”（`plugins/editor/web/tab-menu.ts:162`）、打开作品时的 `revealOnOpen`、`nbook.files.reveal`。
+- (a) 临时文件：`reveal("temps://<id>/x")` 只展开 `temps://` 链，不展开会话行 `sessions://<id>`，“临时文件”行不出来，永远选不中。核实：P3a，`rows=["board://s2"]`、`selected=[]`。
+- (b) 方案表还没到：`viewOf` 找不到根时回落 `"files"`，`enter("files")`；方案表到了、行出现在参考资料或 Agent 设定里，`pendingFocus` 只在 `rowsOf(selectionView="files")` 里找，永远匹配不上。编辑器区先于控制器建好时，`revealOnOpen` 紧跟着控制器创建就调，正落在这个窗口（恢复出的活动标签是 `skills://`、`bots://`、会话文件时）。同一时刻 `userCounterpart` 也因为判成 files 而不改投。核实：P3b，`selectionView="files"`、选择为空。
+- (c) 会话不在列表里（“开着的”里没开着它，或“全部”里没加载到）：行不存在，`pendingFocus` 一直挂着，`selectionView` 切到 sessions、原选择被清空，用户只看到“没有开着的对话”。拆分前会展开 `sessions://` 根并选中文件。（从代码推断。Spec 只对“跟随”写了不多取，没写揭示可以失败。）
+- 另外会话日志开关关着时揭示 `session.jsonl` 同样落空。
+- 改法：(a) 揭示 `temps://<id>…` 时同时展开会话挂载点；(b) 根未知时不 `enter`，保留 `pendingFocus` 带“待定视图”，行出现时按 `viewOf` 切换；`REVEAL_COMMAND` 打开视图同理（现在会打开文件视图）；(c) 会话视图要么把揭示目标临时钉进列表，要么明确失败（返回 `unavailable` 并说明），且不清选择。
+
+## F4 重要（资源泄漏、订阅）：`sessions://`、`temps://` 根一旦在展开集合里就再也收不起来，不显示的会话照样订阅
+
+- 行号：`plugins/explorer/web/tree/model.ts:218`、`:436`、`:514`；`controller.ts:932`；`tree/rows.ts:317`。
+- 位置：`tree/model.ts` 的 `visible`/`syncWatches`（pin 之外仍按父链判可见）、`collapseAll`（根保留）；`controller.ts` 的 `reveal`（祖先循环一直展开到根）；`projectSessionRows` 不画根。
+- 现象：根行在会话视图里不画，用户无法收起它；`全部收起`保留根。两条路让根进展开集合：升级用户的 `explorer.mounted-expanded` 记录（拆分前展开过“会话”“临时文件”根），以及任何一次对会话文件的揭示（会持久化）。之后：根被列出并 `watchRoot` 长期订阅；记录里展开过的会话（至多 50 个）经父链“可见”，每个都列出并订阅挂载点（服务端 `fs.watch`），哪怕列表里没有它、视图收着。根列出后 `prune` 还会按至多 200 条的列出删掉别的会话的展开记录。
+- 核实：`reports/exp/leak-probe.test.ts`：列表只有 `s2`，展开记录带 `board://`、`board://s1`、`board://s1/home` 时，后来写进 `s1/home` 的 `later.md` 出现在缓存里（订阅着）；记录里不带根时 `s1` 完全不列。
+- 改法：会话视图启用时，模型把按会话起名的根当作“永不展开”（建控制器与 `setExpanded` 时剔除，`reveal` 的祖先循环跳过 `depthOf === 0`），挂载点只认 `pinned`。补用例：带旧记录启动后，不在列表里的会话没有订阅。
+
+## F5 重要（时序）：下一批等重试时来一次变化通知，底栏可能永远转圈
+
+- 行号：`plugins/explorer/web/sessions/session-list.ts:130`（`failed`）、`:144`（`next`）、`:169`（`refresh`）。
+- 位置：`sessions/session-list.ts` 的 `next`/`refresh`/`failed`。
+- 现象：下一批失败后排了 0.6 秒的重试（`status="loading"`）→ 期间 `changed` 触发 `refresh`（占住 `inflight`）→ 重试计时器到点，`next` 因 `inflight` 直接返回、不再排 → `refresh` 失败只清 `inflight`。结果 `status` 停在 `loading`，没有计时器也没有在途请求；`reachEnd` 只处理 `ready`/`failed`，`retry()` 只处理 `failed`。要等下一次变化通知或收起再展开视图。
+- 为什么是问题：Spec 的“两次自动重试后显示重试”走不到；会话在跑时通知每秒至多一次，撞上 0.6/1.2 秒窗口很容易。
+- 核实：`reports/exp/session-list-probe.test.ts` S-A：推进 120 秒后 `status="loading"`、请求数停在 3，手动 `retry()` 无效。
+- 改法：`refresh` 在 `status==="loading" && retryTimer!==null` 时先 `stopRetry()`，失败时走 `failed()` 或恢复排程；最省事是 `refresh` 的失败分支里 `if (status.value === "loading") failed();`。补这条交错的单测。
+
+## F6 重要（时序）：刷新在途时的“到底了”被丢掉，内容不足一屏时分批停死
+
+- 行号：`plugins/explorer/web/sessions/session-list.ts:144`、`:169`、`:310`；`view-host.ts:161`。
+- 位置：`session-list.ts` 的 `reachEnd`→`next`（`inflight` 直接返回，不记账）、`refresh`；`packages/nb-tree/src/vue/VirtualTree.vue:107`（只在行数、滚动、视口变化时发 `end-distance`）。
+- 现象：`refresh` 在途时树说“距底 0”，被丢；`refresh` 回来条数不变，树不会再说。内容不足一屏时没有可滚的东西，底栏停在“已显示 20 / 45”。同样的窗口还出现在 `next` 成功后紧接的补刷（`if (stale) void refresh()` 先占 `inflight`，渲染后的 `end-distance` 随后到达）。
+- 核实：S-B：刷新期间 `reachEnd(0)`，之后 `hasMore=true`、`loaded=20`、请求数 2（没有下一批）。
+- 改法：记下最后一次距离，`refresh` 结束后若 `<= END_DISTANCE` 且还有下一批就接着 `next()`；或在途时置 `wantMore` 标记。
+- 附（建议）：同一处还有两点。`refresh` 失败时把途中记下的 `stale` 丢了，那次变化不再补（S-C）。首批在等重试时每个 `changed` 都立刻调 `next`，把 0.6、1.2 秒的间隔吃掉，三个通知在 0 毫秒内就判失败（S-D）。
+
+## F7 建议（正确性）：还没在任何视图里点过时，从命令面板新建后焦点不回树、新项不显示选中
+
+- 行号：`plugins/explorer/web/controller.ts:299`、`:455`、`:545`。
+- 位置：`controller.ts`：`selectionView` 初值 `"all"`（计划写的是“初值是第一个可见视图”）；`createView`、`refocus`、`selectionIn`。
+- 现象：刚打开作品（编辑器没有恢复出标签）直接执行“新建文件”：输入框画在文件视图，提交后 `refocus` 只给 `"all"` 计数，文件视图的 `focusRequest` 不变（焦点掉到 body）；新项的选择记在 `"all"` 下，`selectionIn("files")` 是空。拆分前焦点回树、新项选中。
+- 核实：P2：`focusRequestOf("files")` 0→0，`selectionIn("files").selected=[]`，全局选择是新文件。
+- 改法：`create` 里 `createView` 得 `"all"` 且按视图组织时，用目标地址的 `viewOf(target.parent)` 作为进入的视图；或 `refocus` 与 prune 按对象地址而不是 `selectionView` 归属。
+
+## F8 建议（行为丢失）：删掉会话 `home/` 里最后一项后，焦点落到会话行但不选中，随后的新建改投项目根
+
+- 行号：`plugins/explorer/web/controller.ts:433`、`:554`。
+- 位置：`controller.ts` 的 `focusAfterDelete`（用地址的父目录 `.../home`，它不成行）与 `targetIn`（无选择时取 `rootAddress(焦点)`，会话视图里根不成行）。
+- 现象：删除后选择为空、焦点在会话行；此时命令面板“新建文件”的 `createView` 回落到 files，文件建在项目根。Spec“焦点”写的是“再没有则父目录或根”并选中。同样，会话视图里 Ctrl 点掉选择后焦点在会话内时，新建也落到项目根。
+- 核实：P4：删除后 `{selected: [], focus: "board://s2"}`、`createView()="files"`。
+- 改法：`focusAfterDelete` 回落用行的 `parent`（树上的上级行，计划里本就打算区分 `dir` 与 `parent`）；`targetIn` 无选择而焦点在会话内时取焦点所在会话的 `target`。
+
+## F9 建议（正确性）：会话 `home/` 列出失败时，行上的“重试”不起作用
+
+- 行号：`plugins/explorer/web/tree/rows.ts:370`；`tree/model.ts:530`。
+- 位置：`tree/rows.ts` 的 `sessionProblem`（把 `home` 那一格的错误挂到会话行上）；`ExplorerRow` 的错误按钮与 `nbook.files.retry-list` 都以行 id（挂载点）调 `model.retry`，`tree/model.ts` 的 `retry` 只重列这一个地址。
+- 现象：`home` 的列出失败一次（超时、暂时读不了，而挂载点订阅没有结束）后，点会话行的重试只重列挂载点目录，`home` 的错误原样留着。会话视图标题没有“刷新”，只能去别的视图点刷新。
+- 核实：`reports/exp/retry-probe.test.ts`，用代理给客户端的 `list(home)` 注入一次失败：重试后调用记录是 `board://s1` 两次、`board://s1/home` 一次，行上仍是 `{kind:"error",code:"timeout"}`。
+- 定级：真实运行时要走到这里，得是订阅还活着而 `home` 的某一次列出超时或读盘出错（目录权限问题会让订阅结束，那条路重试有效）；`home` 里再有变化也会重列。条件窄、未在真实故障下复现，定为建议。
+- 改法：`retry`（或控制器层）对会话行同时重列行的 `target`；或 `model.retry` 对挂载点顺带重列它下面带 `error` 的已展开目录。补用例。
+
+## F10 建议（正确性）：新建输入还开着时那个会话从列表里消失，输入框跟着没了、`editing` 留着
+
+- 行号：`plugins/explorer/web/controller.ts:382`；`tree/rows.ts:317`。
+- 位置：`controller.ts`（可见行变化的 watch 只收拖动，不收 `editing`）；`projectSessionRows` 只为列表里且展开的会话画输入行。
+- 现象：在会话下新建中，关掉那个对话（“开着的”）、切“开着的/全部”或改搜索词：失焦时空名字或同名只会让 `editing` 带错误留下，行没了，全部动作被锁住且没有可见原因；把会话换回列表才看得到。
+- 核实：从代码推断（与 F2 同一类“有状态没有行”）。
+- 为什么是问题：用户看不到输入框，却发现四个视图的改动动作都不能用。
+- 改法：`editing.mode==="create"` 的目标不在任何行里（且不是待列出）时 `cancelEdit`。
+
+## F11 建议（可达性）：会话视图里“临时文件”与 `session.jsonl` 的位置信息是写死的
+
+- 行号：`plugins/explorer/web/tree/rows.ts:350`、`:361`。
+- 位置：`tree/rows.ts` `projectSessionRows`：两种行都是 `position: 1, siblings: 1`；会话行的 `siblings` 是已加载条数。
+- 现象：同一会话下 `home` 的内容报 1..n / n，紧接着“临时文件”和日志又各报 1/1，读屏听到矛盾的位置。Spec“焦点”要求行带完整同层集合的位置与总数。
+- 核实：读代码。
+- 改法：先收齐一个会话下的直接子行，再统一回填 `position`、`siblings`；会话行在“全部”里用 `total`。
+
+## F12 建议（时序、订阅）：收起会话行后它的临时文件目录仍订阅着
+
+- 行号：`plugins/explorer/web/controller.ts:364`；`tree/model.ts:218`。
+- 位置：`controller.ts` 的 `pinned`（把 `temps://<id>` 也钉成“直接看得见”）；`tree/model.ts` `visible`。
+- 现象：展开过“临时文件”后收起会话行，`temps://<id>` 仍在展开集合且被钉住，判为可见，订阅不撤；`sessions` 侧的 `home` 会随父行收起撤掉。验收 32 写的是收起即撤订阅。
+- 为什么是问题：看不见的目录占着服务端监视，与“收起即撤”的合同不符。
+- 核实：从代码推断。
+- 改法：只有会话挂载点展开时才钉它的 `temps://<id>`。
+
+## F13 建议（偏好）：展开记录的“最近 50 个会话”按首次进集合的先后淘汰，刚重新展开的会话会被丢
+
+- 行号：`plugins/explorer/web/preferences.ts:63`。
+- 位置：`preferences.ts` `limitSessions`（去重取首次出现）。`model.collapse` 只删挂载点地址，`…/home` 留在集合前部。
+- 核实：`reports/exp/limit-probe.ts`：s0 刚重新展开、上限 2 时被淘汰的正是 s0。
+- 为什么是问题：重开作品后刚在看的会话反而收着。
+- 改法：按每个会话的最后一次出现排序（倒着去重）。
+
+## F14 建议（计划与固定检查 3）：当前对话换了会话时“开着的”列表直接跳位，没有移动动画
+
+- 行号：`plugins/explorer/web/controller.ts:312`。
+- 位置：`controller.ts`：`noteMotion` 只在文件操作里调；`VirtualTree` 只按 `MotionNote` 放位移。
+- 现象：计划 3.6 与第 9 节 F13 的处理写的是“重排时放移动动画”，实现没有。
+- 为什么是问题：双击会话或切换对话后行突然换位，正是设计审查担心的跳动。
+- 核实：`grep noteMotion` 只在文件的移动、排序、新建、删除处调用。
+- 改法：当前会话变化时 `noteMotion({moves: [{from: 行, to: 行}]})`；或改计划并在 `ExplorerTree.md` 写明不过渡的理由。
+
+## F15 建议（反馈、可达性）：按“重试”后焦点掉到 body；同样的失败第二次不再播报；空与有行切换时整棵树重建
+
+- 行号：`plugins/explorer/web/components/SessionsFrame.vue:44`、`:79`、`:98`。
+- 位置：`SessionsFrame.vue`：`Transition mode="out-in"` 的两层（`surface` 一层、底栏一层）；`watch` 里 `alert.value = failure.value`。
+- 现象：重试按钮是焦点所在元素，状态变 `loading` 后被卸载。手动重试又失败时 `alert` 文字与上次相同，DOM 不变，读屏没有反馈。“开着的”最后一个对话关掉（或第一个出现）时 `ExplorerTree` 卸载再挂，树上的焦点与滚动位置丢失，期间到达的 `focusRequest`、`scrollRequest` 落空。
+- 核实：从代码推断，需在 Lab 复核焦点。
+- 为什么是问题：键盘用户丢失位置，读屏听不到重试的结果。
+- 改法：重试后把焦点放到搜索框或树；失败时先清空再写（或进入 `loading` 时清 `alert`）；树常驻、空态盖在上面。
+
+## F16 建议（行为）：最后交互过的视图收起后，命令面板的新建报“资源管理器没有显示”
+
+- 行号：`plugins/explorer/web/controller.ts:455`；`commands.ts:121`、`:143`。
+- 位置：`controller.ts` `createView`、`commands.ts` `creating`/`shown`。
+- 现象：计划 3.5 写“视图卸载时回落到下一个”，没有实现。在会话视图选过一个会话后收起该分节，再从命令面板新建：文件视图明明开着，命令却失败（`canCreate` 仍为真）。
+- 核实：从代码推断。
+- 为什么是问题：用户看着文件视图，却被告知资源管理器没有显示。
+- 改法：`creating` 在目标视图不可见且没带 `args` 时回落到 `"files"`。
+
+## F17 建议（文案、可达性）：置灰原因的措辞、圆点与选中行上的对比
+
+- 行号：`plugins/explorer/web/state.ts:25`；`components/ExplorerRow.vue:302`、`:385`。
+- 没有会话来源时，“查看全部会话”“新对话”置灰的原因是 `state.hasConversations.reason`“没有可用的对话来源”，“对话来源”是内部概念。建议“Agent 未启用”。
+- “当前”与“开着”的圆点同形同大，只差颜色；淡圆点（`--text-muted` 乘 0.6）对底色亮色 2.46:1、暗色约 3:1，亮色不到非文字对比 3:1。读屏与悬停有名称。建议开着的用空心圈（描边 `--text-muted`），形状与对比一起解决。（外观是已定的“淡圆点”，改法需开发者认可。）
+- 选中行上的两处文字对比不到 4.5:1：有焦点的选中行里命中标出处（`--accent-text` 叠 18% 强调色底）亮色 3.8 到 4.2、暗色 4.3 到 4.5；没焦点的选中行上的时间（`--text-muted`、2xs）亮色 4.09、暗色 3.79。建议命中底色在选中行上改用更浅的混色或加下划线，时间在选中行上用 `--text-secondary`。
+- 为什么是问题：固定检查 9。核实：按 nbook 主题明暗两套令牌计算（未算 macos 主题），需在 Lab 复核。
+
+## F18 建议（代码与文档）
+
+- 行号：`plugins/explorer/web/components/SessionsFrame.md`；`sessions/session-list.ts:3`；`plugin.ts:2`。
+- `SessionsFrame.md` 写“Lab 场景随会话视图登记在资源管理器的场景里”，`explorer/web/lab/` 与 Lab fixtures 里没有任何会话视图场景（只有旧的挂载方案根场景），空态、底栏、失败态无处走查。
+- `session-list.ts:3` 指向不存在的 `session-rows.ts`；`plugin.ts` 文件头仍写只贡献一个视图；`sessions.openLabel`、`sessions.allLabel` 两个文案键没有使用方。
+- `ExplorerRow.md`、`ExplorerTree.md` 为新增的时间、圆点、命中标出没有写过渡或不过渡的理由。
+- “开着的”里摘要取到之前行写“未命名对话”（把“还没取到”说成“没有标题”），`page({ids})` 失败后也没有重试，直到下一次变化通知。
+- 为什么是问题：说明与实现对不上，走查与后续修改没有依据。核实：`grep` 搜 Lab 目录与文案键。
+- 测试缺口：F1 到 F6、F9 对应的路径（别的视图的 `end-distance`、选着日志时新建、揭示会话与临时文件、带旧展开记录启动、刷新与重试交错）都没有用例。
+
+## F19 建议（反馈）：结果未知或批量进行中只画在发起的视图，门禁却对四个视图都生效
+
+- 行号：`plugins/explorer/web/view-host.ts:185`、`:186`。
+- 现象：`unknown`、`running` 按第一项所在视图画；那个分节收起后，别的视图里复制、粘贴、删除报“先核对，再在结果区放弃它”或菜单置灰，页面上却没有结果区。
+- 为什么是问题：停用的原因说得出，出口看不到。拆分前结果区总在同一个视图里。
+- 核实：读代码。
+- 改法：`unknown` 的画处在发起视图不可见时回落到第一个可见视图；或提示里写明是哪个分节。
+
+## 固定检查
+
+| 项 | 结论 | 说明 |
+|---|---|---|
+| 1 说明文字 | 不过（轻） | 新增界面文字都是标签或状态；唯一例外是置灰原因“没有可用的对话来源”带内部概念（F17） |
+| 2 文案 | 过 | 按钮写动作；三种失败各写对象并给“重试”；“对话”（界面里的聊天）与“会话”（记录）沿用现有分法 |
+| 3 动效清单 | 不过 | `ExplorerRow.md`、`ExplorerTree.md` 未写新状态的过渡取舍（F18）；计划要的重排动画没做（F14）。时长都取令牌，没有 `transition-all` |
+| 4 动效行为 | 过，需在 Lab 复核 | 首次挂载不播入场，过渡期间不停用控件；`out-in` 的两层过渡折返与树重建见 F15 |
+| 5 反馈 | 不过 | 按下即有回应、在取有转圈、结果进 `alert`/`status`；但重试后焦点掉到 body、二次失败不播报（F15）；`home` 的重试无效（F9） |
+| 6 确认与通知 | 过 | 没有新确认框，没有常规成功通知 |
+| 7 分组 | 过 | 空态按钮组内 `gap-1` 小于组间 `gap-2`，没有 primary；外观需在 Lab 复核 |
+| 8 可点区域 | 过 | “重试”等是 `Button size="xs"`（定高 24px），底栏 `h-7` 放得下 |
+| 9 可达性 | 不过 | 位置信息错（F11）、淡圆点与选中行上的两处对比（F17）。未选中时时间文字对底色 5.4:1 以上；减弱动效时只有透明度过渡 |
+| 10 四态 | 不过 | “全部”加载、空、失败齐全；“开着的”没有加载态，摘要未到时写成“未命名对话”（F18）。数字有 `tabular-nums` |
+
+Lab 里没有会话视图的场景（F18），以上凡涉及外观与焦点的都还没法在 Lab 走查。
+
+## 未发现问题的方面
+
+- 工作台：框架按钮组与视图动作组的按下常显选择器（两组同类名，`data-hover-actions=""` 与 `"frame"` 分得开）；`titleSuffix` 的抛错与形状兜底、收起时照写；第三方插件的 `collapsed`、`weight` 在编目时去掉；`weighSection` 从“只有文件”的老记录补三节得到文件与会话 3 : 2。
+- `VirtualTree` 的 `end-distance` 事件本身（挂上、滚动、行数、视口各发一次，行数变了即使距离同为 0 也再发）。
+- `conversation-sources.ts` 的交付与撤回；换来源时代次作废旧请求；`dispose` 后不再取数、计时器清掉。
+- 对话框与结果按对象地址分到一个视图，仔细检查后没有发现画两份的路径（不画的情形见 F2、F10）。
+- 跨会话、跨根的拖放仍被搬运单位挡住；会话行与它下面的缝落进 `home/`。
+- 来源的 `page` 不会 reject 而让 `inflight` 卡住：远端方法（`nb-runtime/src/remote/node.ts:598` 起）对误投、拒绝、离线、取消、超时都交回结果值（读了调用入口与本地请求路径，没有逐行读上游链路的实现）。
+- `ExplorerTree` 把 `parentAddress` 当 `parentOf` 传给树：只用在移动预告的两处判断，展开收起的滑入与参考线按深度算，会话视图不受影响（跨目录移动时可能提前闪会话行，从代码推断，不另列）。
+
+## 汇总（按影响排序）
+
+| 级别 | 编号 | 一句话 |
+|---|---|---|
+| 阻断 | F2 | 开着会话日志、选中 `session.jsonl` 后从命令面板新建：进入画不出来的输入状态，锁到刷新页面 |
+| 重要 | F3 | 揭示临时文件、方案表未到时、不在列表的会话：什么也不显示，还清掉选择 |
+| 重要 | F1 | 别的三个视图的滚动与行数变化在驱动会话分批加载与重试 |
+| 重要 | F4 | `sessions://` 根留在展开集合里收不掉，不显示的会话照样订阅 |
+| 重要 | F5 | 重试窗口里来变化通知且刷新失败，底栏永远转圈、无法重试 |
+| 重要 | F6 | 刷新在途时的“到底了”被丢，内容不足一屏时分批停死 |
+| 建议 | F7 到 F19 | 焦点与选择归属、`home` 重试、读屏位置、临时文件订阅、淘汰顺序、动画、焦点与播报、命令回落、结果区不可见、文案与对比、文档与测试缺口 |
+
+阻断 1，重要 5，建议 13，共 19 条。
+
+实验文件（`reports/exp/`）：`controller-probe.test.ts`、`leak-probe.test.ts`、`session-list-probe.test.ts`、`retry-probe.test.ts`、`limit-probe.ts`；在被审 worktree 的 `packages/neuro-book` 下用 `bun test <绝对路径>` 跑。没有跑 e2e 与开发服务。
