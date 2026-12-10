@@ -10,7 +10,7 @@ import type {ReadingHistoryItem} from "@notnotype/nb-site-novels-contract/consta
 import {novelsPagePath} from "@notnotype/nb-site-novels-contract/constants";
 import {AlertDialog, Button, EmptyState} from "@notnotype/nb-ui/components";
 import {computed, onMounted, shallowRef} from "vue";
-import {useRouter} from "vue-router";
+import {RouterLink} from "vue-router";
 
 import {useAppContext} from "../../app-context";
 import {listReadingPositions, removeReadingPosition as removeLocalReadingPosition} from "../../host/storage";
@@ -25,7 +25,6 @@ const PAGE_SIZE = 20;
 
 const ctx = useAppContext();
 const t = useNovelsText();
-const router = useRouter();
 const summary = useMeSummary();
 
 const list = usePagedList<ReadingHistoryItem>({
@@ -140,7 +139,7 @@ onMounted(() => {
             <template #empty>
                 <EmptyState icon-class="i-lucide-history" :title="t('me.history.emptyTitle')" :description="t('me.history.emptyDesc')" data-me-empty>
                     <template #action>
-                        <Button variant="secondary" data-me-browse @click="router.push('/')">{{ t("me.browse") }}</Button>
+                        <Button :as="RouterLink" to="/" variant="secondary" data-me-browse>{{ t("me.browse") }}</Button>
                     </template>
                 </EmptyState>
             </template>

@@ -347,7 +347,7 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
     display: inline-block;
     max-width: 100%;
     overflow: hidden;
-    border-radius: 3px;
+    border-radius: var(--radius-inline);
     color: inherit;
     text-decoration: none;
     text-overflow: ellipsis;
@@ -459,7 +459,7 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
 }
 
 .dc-mark {
-    border-radius: var(--space-1);
+    border-radius: var(--radius-inline);
     background-color: color-mix(in srgb, var(--accent-main) 14%, transparent);
     color: var(--page-ink);
 }

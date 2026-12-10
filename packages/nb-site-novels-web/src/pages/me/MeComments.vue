@@ -8,7 +8,7 @@ import type {MyCommentItem} from "@notnotype/nb-site-novels-contract/constants";
 import {novelsPagePath} from "@notnotype/nb-site-novels-contract/constants";
 import {Badge, Button, EmptyState} from "@notnotype/nb-ui/components";
 import {computed, onMounted} from "vue";
-import {useRouter} from "vue-router";
+import {RouterLink} from "vue-router";
 
 import {useAppContext} from "../../app-context";
 import WorkCover from "../../components/WorkCover.vue";
@@ -21,7 +21,6 @@ const PAGE_SIZE = 20;
 
 const ctx = useAppContext();
 const t = useNovelsText();
-const router = useRouter();
 
 const list = usePagedList<MyCommentItem>({
     fetch: (cursor, signal) => ctx.api.listMyComments({...(cursor === null ? {} : {cursor}), limit: PAGE_SIZE}, signal),
@@ -72,7 +71,7 @@ onMounted(() => {
         <template #empty>
             <EmptyState icon-class="i-lucide-message-square" :title="t('me.comments.emptyTitle')" :description="t('me.comments.emptyDesc')" data-me-empty>
                 <template #action>
-                    <Button variant="secondary" data-me-browse @click="router.push('/')">{{ t("me.browse") }}</Button>
+                    <Button :as="RouterLink" to="/" variant="secondary" data-me-browse>{{ t("me.browse") }}</Button>
                 </template>
             </EmptyState>
         </template>
@@ -115,7 +114,7 @@ onMounted(() => {
     flex: none;
     max-width: 60%;
     overflow: hidden;
-    border-radius: 3px;
+    border-radius: var(--radius-inline);
     color: var(--text-main);
     font-family: var(--font-display);
     font-size: var(--text-lg);

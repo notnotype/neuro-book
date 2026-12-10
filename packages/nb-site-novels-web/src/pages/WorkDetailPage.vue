@@ -11,7 +11,7 @@ import {
     type WorkDetail,
 } from "@notnotype/nb-site-novels-contract/constants";
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {useRoute, useRouter} from "vue-router";
+import {RouterLink, useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
 import {authorPath} from "../author-path";
@@ -174,10 +174,6 @@ function toggleAllVolumes(): void {
 
 function updateSort(value: SegmentedControlValue): void {
     if (value === "asc" || value === "desc") reversed.value = value === "desc";
-}
-
-function readChapter(chapterId: string): void {
-    if (work.value) void router.push(novelsPagePath.chapter(work.value.id, chapterId));
 }
 
 async function loadWork(): Promise<void> {
@@ -391,10 +387,9 @@ onBeforeUnmount(() => {
     <section class="nd-main" data-work-root>
         <!-- 固定 36px 顶行导航轨：public 留空、unlisted 原地显示徽标，0px 垂直位移 -->
         <div class="nd-subrail">
-            <RouterLink to="/" class="nd-back-link nb-ui-focus-ring-inset">
-                <span class="i-lucide-arrow-left nd-back-icon" aria-hidden="true" />
-                <span>{{ t("brand.home") }}</span>
-            </RouterLink>
+            <Button :as="RouterLink" to="/" variant="ghost" size="sm" icon-class="i-lucide-arrow-left">
+                {{ t("brand.home") }}
+            </Button>
             <div class="nd-subrail__slot">
                 <Badge
                     v-if="work?.visibility === 'unlisted'"
@@ -428,7 +423,7 @@ onBeforeUnmount(() => {
                 :description="t('work.missingDescription')"
             >
                 <template #action>
-                    <Button variant="primary" size="sm" @click="router.push('/')">{{ t("brand.home") }}</Button>
+                    <Button :as="RouterLink" to="/" variant="primary" size="sm">{{ t("brand.home") }}</Button>
                 </template>
             </EmptyState>
         </div>
@@ -480,23 +475,23 @@ onBeforeUnmount(() => {
                                 </RouterLink>
                             </div>
 
-                            <!-- 触控目标 44px 依赖 w00063 t20，先用 nb-ui 现有最大档（lg） -->
                             <div class="nd-actions">
                                 <Button
                                     v-if="primaryReadTarget"
+                                    :as="RouterLink"
+                                    :to="novelsPagePath.chapter(work.id, primaryReadTarget.id)"
                                     variant="primary"
-                                    size="lg"
+                                    size="touch"
                                     icon-class="i-lucide-book-open"
                                     data-work-start-reading
                                     data-work-action="primary-read"
-                                    @click="readChapter(primaryReadTarget.id)"
                                 >
                                     {{ primaryReadLabel }}
                                 </Button>
                                 <Button
                                     v-if="shelfVisible"
                                     variant="secondary"
-                                    size="lg"
+                                    size="touch"
                                     :icon-class="shelfState === true ? 'i-lucide-bookmark-check' : 'i-lucide-bookmark-plus'"
                                     :disabled="ctx.sessionState.value !== 'anonymous' && (shelfState === null || shelfBusy)"
                                     :aria-pressed="shelfState === true"
@@ -514,11 +509,12 @@ onBeforeUnmount(() => {
                                 />
                                 <Button
                                     v-if="isAuthor"
+                                    :as="RouterLink"
+                                    :to="`/studio/works/${encodeURIComponent(work.id)}`"
                                     variant="ghost"
-                                    size="lg"
+                                    size="touch"
                                     icon-class="i-lucide-pen-line"
                                     data-work-action="enter-studio"
-                                    @click="router.push(`/studio/works/${encodeURIComponent(work.id)}`)"
                                 >
                                     {{ t("work.enterStudio") }}
                                 </Button>
@@ -612,7 +608,7 @@ onBeforeUnmount(() => {
                             @update:open="setVolumeOpen(vol.key, $event)"
                         >
                             <template #trigger>
-                                <Button variant="ghost" size="md" block focus-ring="inset" class="nd-volume-head">
+                                <Button variant="ghost" size="touch" block focus-ring="inset" class="nd-volume-head">
                                     <span class="nd-volume-head__left">
                                         <span
                                             class="i-lucide-chevron-right nd-chevron"
@@ -662,7 +658,7 @@ onBeforeUnmount(() => {
             <section class="nd-panel nd-comments-card" :aria-label="t('work.commentsTitle')" data-work-comments>
                 <Collapsible v-model:open="commentsOpen">
                     <template #trigger>
-                        <Button variant="ghost" size="lg" block focus-ring="inset" class="nd-comments-trigger" data-work-comments-toggle>
+                        <Button variant="ghost" size="touch" block focus-ring="inset" class="nd-comments-trigger" data-work-comments-toggle>
                             <span class="nd-section-head__title">
                                 <span class="nd-section-title">{{ t("work.commentsTitle") }}</span>
                                 <Badge v-if="work.commentsEnabled" tone="neutral" variant="soft" size="sm">
@@ -724,29 +720,6 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-}
-
-.nd-back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 6px 0 2px;
-    border-radius: var(--radius-control);
-    color: var(--text-secondary);
-    text-decoration: none;
-    font-size: var(--text-sm);
-    transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
-}
-
-.nd-back-link:hover {
-    color: var(--text-main);
-    background: var(--bg-hover);
-}
-
-.nd-back-icon {
-    width: 15px;
-    height: 15px;
 }
 
 .nd-subrail__slot {
@@ -854,7 +827,7 @@ onBeforeUnmount(() => {
 }
 
 .nd-author-label {
-    border-radius: 3px;
+    border-radius: var(--radius-inline);
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     color: var(--text-main);
@@ -1047,7 +1020,6 @@ onBeforeUnmount(() => {
 
 .nd-volume-head {
     justify-content: space-between;
-    min-height: 44px;
     padding-inline: var(--space-4);
 }
 
@@ -1151,7 +1123,6 @@ onBeforeUnmount(() => {
 
 .nd-comments-trigger {
     justify-content: space-between;
-    min-height: 44px;
     padding-inline: var(--space-5);
 }
 

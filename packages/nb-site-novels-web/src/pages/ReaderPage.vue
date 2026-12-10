@@ -8,7 +8,7 @@ import {ReaderShell, type ReaderAnchor, type ReaderCommentsScope} from "@notnoty
 import {Button, EmptyState} from "@notnotype/nb-ui/components";
 import {novelsPagePath} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
-import {useRoute, useRouter} from "vue-router";
+import {RouterLink, useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
 import {readReadingPosition, writeReadingPosition} from "../host/storage";
@@ -145,7 +145,7 @@ onBeforeUnmount(() => {
         <div v-if="data.errorMessage.value && data.chapter.value === null" class="nrp-state" data-reader-state="missing">
             <EmptyState icon-class="i-lucide-book-x" :title="data.errorMessage.value" :description="t('reader.missingDescription')">
                 <template #action>
-                    <Button variant="primary" size="sm" @click="router.push(novelsPagePath.work(workId))">
+                    <Button :as="RouterLink" :to="novelsPagePath.work(workId)" variant="primary" size="sm">
                         {{ t("reader.backToWorkDetail") }}
                     </Button>
                 </template>

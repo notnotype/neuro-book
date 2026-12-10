@@ -393,12 +393,12 @@ function sendReply(): void {
                         <Button v-if="canHideThread(thread)" variant="ghost" size="xs" @click="requestConfirm('hide', thread.id)">
                             {{ t("reader.hide") }}
                         </Button>
-                        <Button v-if="canDeleteThread(thread)" variant="ghost" size="xs" @click="requestConfirm('delete', thread.id)">
+                        <Button v-if="canDeleteThread(thread)" variant="danger-ghost" size="xs" @click="requestConfirm('delete', thread.id)">
                             {{ t("common.delete") }}
                         </Button>
                         <Button
                             v-if="canAdminRemoveThread(thread)"
-                            variant="ghost"
+                            variant="danger-ghost"
                             size="xs"
                             @click="requestConfirm('adminRemove', thread.id)"
                         >
@@ -441,10 +441,10 @@ function sendReply(): void {
                                     <Button v-if="canHideReply(rep)" variant="ghost" size="xs" @click="requestConfirm('hide', rep.id)">
                                         {{ t("reader.hide") }}
                                     </Button>
-                                    <Button v-if="canDeleteReply(rep)" variant="ghost" size="xs" @click="requestConfirm('delete', rep.id)">
+                                    <Button v-if="canDeleteReply(rep)" variant="danger-ghost" size="xs" @click="requestConfirm('delete', rep.id)">
                                         {{ t("common.delete") }}
                                     </Button>
-                                    <Button v-if="isAdmin" variant="ghost" size="xs" @click="requestConfirm('adminRemove', rep.id)">
+                                    <Button v-if="isAdmin" variant="danger-ghost" size="xs" @click="requestConfirm('adminRemove', rep.id)">
                                         {{ t("reader.adminRemove") }}
                                     </Button>
                                 </div>

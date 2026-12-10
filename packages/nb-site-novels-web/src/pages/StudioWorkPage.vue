@@ -38,7 +38,7 @@ import {
     type WorkDetail,
 } from "@notnotype/nb-site-novels-contract/constants";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
-import {onBeforeRouteLeave, useRoute, useRouter} from "vue-router";
+import {onBeforeRouteLeave, RouterLink, useRoute, useRouter} from "vue-router";
 import {useAppContext} from "../app-context";
 import ChapterHistoryDialog from "../components/ChapterHistoryDialog.vue";
 import ImportDialog from "../components/ImportDialog.vue";
@@ -1089,10 +1089,9 @@ onBeforeUnmount(() => {
         <!-- 固定 52px 三段等稳顶栏：中区 Tabs 绝对居中，右区随视图原地切换等高动作组 -->
         <header class="ns-topbar">
             <div class="ns-topbar__left">
-                <RouterLink to="/studio" class="ns-back-link">
-                    <span class="i-lucide-arrow-left ns-icon-sm" aria-hidden="true" />
-                    <span>{{ t("brand.studio") }}</span>
-                </RouterLink>
+                <Button :as="RouterLink" to="/studio" variant="ghost" size="sm" icon-class="i-lucide-arrow-left">
+                    {{ t("brand.studio") }}
+                </Button>
                 <span class="ns-sep" aria-hidden="true">/</span>
                 <span class="ns-work-name">{{ work?.title || t("studio.title") }}</span>
                 <div class="ns-tree-toggle-slot">
@@ -1228,7 +1227,7 @@ onBeforeUnmount(() => {
         <main v-else-if="errorMsg || !work" class="ns-center-state">
             <EmptyState icon-class="i-lucide-alert-circle" :title="errorMsg || t('errors.not_found')">
                 <template #action>
-                    <Button variant="primary" size="sm" @click="router.push('/studio')">返回创作台</Button>
+                    <Button :as="RouterLink" to="/studio" variant="primary" size="sm">返回创作台</Button>
                 </template>
             </EmptyState>
         </main>
@@ -1921,17 +1920,15 @@ onBeforeUnmount(() => {
                                 </template>
                             </div>
 
-                            <div class="ns-switch-row">
-                                <div>
-                                    <div class="ns-switch-row__title">允许读者发表评论与段评</div>
-                                    <div class="ns-switch-row__sub">关闭后已有评论保留只读，隐藏发表入口</div>
-                                </div>
-                                <Switch
-                                    v-model="setCommentsEnabled"
-                                    :disabled="isRemovedWork"
-                                    @update:model-value="markSettingsDirty"
-                                />
-                            </div>
+                            <Switch
+                                v-model="setCommentsEnabled"
+                                label="允许读者发表评论与段评"
+                                description="关闭后已有评论保留只读，隐藏发表入口"
+                                label-position="start"
+                                class="w-full justify-between"
+                                :disabled="isRemovedWork"
+                                @update:model-value="markSettingsDirty"
+                            />
                         </section>
 
                         <section class="ns-section" aria-label="已隐藏的读者评论">
@@ -2247,25 +2244,6 @@ onBeforeUnmount(() => {
     min-width: 0;
 }
 
-.ns-back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--text-secondary);
-    text-decoration: none;
-    font-size: var(--text-xs);
-    flex-shrink: 0;
-    min-height: 28px;
-    padding: 0 4px;
-    border-radius: var(--radius-control);
-    transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
-}
-
-.ns-back-link:hover {
-    color: var(--text-main);
-    background: var(--bg-hover);
-}
-
 .ns-sep {
     color: var(--text-muted);
     opacity: 0.65;
@@ -2312,11 +2290,6 @@ onBeforeUnmount(() => {
     font-size: var(--text-2xs);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
-}
-
-.ns-icon-sm {
-    width: 15px;
-    height: 15px;
 }
 
 .ns-icon-xs {
@@ -3095,22 +3068,12 @@ onBeforeUnmount(() => {
     text-overflow: ellipsis;
 }
 
-.ns-switch-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-top: 4px;
-}
-
-.ns-switch-row__title,
 .ns-danger-row__title {
     font-size: var(--text-sm);
     font-weight: 500;
     color: var(--text-main);
 }
 
-.ns-switch-row__sub,
 .ns-danger-row__sub {
     margin-top: 2px;
     font-size: var(--text-xs);

@@ -247,6 +247,15 @@ describe("直达阅读页", () => {
 });
 
 /** 键盘打开下拉：与 nb-ui 自己的菜单测试同一个做法，happy-dom 里指针事件打不开 Reka 的菜单。 */
+/** 下拉项的两行：名称（书名）与说明行（经 aria-describedby 指向的那一格）。 */
+function menuItemLines(item: HTMLElement): {label: string; description: string} {
+    const descriptionId = item.getAttribute("aria-describedby");
+    const description = descriptionId === null ? null : document.getElementById(descriptionId);
+    const full = item.textContent?.trim() ?? "";
+    const note = description?.textContent?.trim() ?? "";
+    return {label: full.endsWith(note) ? full.slice(0, full.length - note.length).trim() : full, description: note};
+}
+
 function openOthers(): void {
     const trigger = one('[data-resume-action="others"]')!;
     trigger.focus();
@@ -254,7 +263,7 @@ function openOthers(): void {
 }
 
 describe("其余在读的书", () => {
-    it("下拉里每项是单行“书名 · 第N章”，按本机时间排，点一项直达它的阅读页", async () => {
+    it("下拉里每项两行：书名，加“第N章 · 多久以前读的”，按本机时间排，点一项直达它的阅读页", async () => {
         seed("w_a", 900);
         seed("w_b", 500);
         seed("w_c", 100);
@@ -264,20 +273,24 @@ describe("其余在读的书", () => {
         openOthers();
         await vi.waitFor(() => expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(2));
         const items = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-        expect(items.map((item) => item.textContent?.trim())).toEqual(["书w_b · 第三章", "书w_c · 第三章"]);
+        const lines = items.map(menuItemLines);
+        expect(lines.map((line) => line.label)).toEqual(["书w_b", "书w_c"]);
+        for (const line of lines) expect(line.description).toMatch(/^第三章 · .+/);
 
         items[1]!.click();
         await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe("/novels/w_c/chapters/c_w_c"), READER_LOAD);
     });
 
-    it("章标题没有章序时（尾声、序章），单行里写章标题，不拿已发布章序号顶替", async () => {
+    it("章标题没有章序时（尾声、序章），说明行写章标题，不拿已发布章序号顶替", async () => {
         seed("w_a", 900);
         seed("w_b", 500);
         await mount({answer: (call) => json({items: call.items.map((item) => resumeItem(item.workId, item.chapterId, "尾声 灯灭", 12))})});
         await hydrated();
         openOthers();
         await vi.waitFor(() => expect(document.body.querySelectorAll('[role="menuitem"]')).toHaveLength(1));
-        expect(document.body.querySelector('[role="menuitem"]')?.textContent).toContain("书w_b · 尾声 灯灭");
+        const line = menuItemLines(document.body.querySelector<HTMLElement>('[role="menuitem"]')!);
+        expect(line.label).toBe("书w_b");
+        expect(line.description).toMatch(/^尾声 灯灭 · .+/);
         // 主条显示章标题原文。
         expect(one('[data-resume-field="chapter"]')?.textContent).toContain("尾声 灯灭");
     });
