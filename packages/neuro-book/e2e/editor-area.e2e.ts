@@ -16,6 +16,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
 import {startProbeServer, startProductServer} from "./fixtures";
 import type {ProbeServer, ProductServer} from "./fixtures";
+import {collapseSection} from "./support/explorer";
 
 /** 含方言、CRLF、`*` 列表、标准 ruby 与 frontmatter 的章节：编辑器的写法与它不同，用来看字节保持。 */
 const DIALECT = [
@@ -256,6 +257,8 @@ async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-editor-group]").first()).toBeVisible();
+    // 虚拟列表只画视口附近的行：收起会话视图，让文件树够高。
+    await collapseSection(page, "sessions");
     await expand(page, "project://notes");
     await expect(item(page, "project://notes/a.md")).toBeVisible();
 }
@@ -1579,6 +1582,8 @@ test("关闭之后活动视图还在加载时，用户把焦点移到资源管�
         await monaco.promise;
         await route.continue();
     });
+    // data/ 与 notes/ 都展开着时还要看得到后面的 target/：虚拟列表只画视口附近的行。
+    await page.setViewportSize({width: 1280, height: 900});
     await open(page);
     await closeAll(page);
     await item(page, "project://notes/a.md").dblclick();

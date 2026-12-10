@@ -1,7 +1,7 @@
 /**
  * 资源管理器的四个视图在真实 Chrome 中的验收（docs/specs/workbench/files-explorer.md）：生产构建的后端与前端，
  * 项目 `book` 先登记好，状态根里放着一个用户 Skill 与一个用户表情包。这里测分节的缺省样子、各视图列什么、
- * 以及选择、键盘、命令、确认框与全部收起按视图走。带会话的行为在 files-explorer.e2e.ts（那里有本机模型端点）。
+ * 以及选择、键盘、命令、确认框与全部收起按视图走。会话视图自己的行为在 files-explorer-sessions.e2e.ts，要 Agent 回合的在 files-explorer.e2e.ts。
  *
  * 每个用例是新的浏览器上下文，也就是新的客户端身份：布局与展开记录都从缺省开始。
  */
@@ -23,6 +23,7 @@ import {startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 import {collapseAllButton, EXPLORER_VIEWS, expandRow, expandSection, explorerRow, rootsOf, sectionTitle, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
 import type {ExplorerView} from "./support/explorer";
+import {sessionsEmpty} from "./support/sessions-view";
 
 /** 1×1 的 PNG：取图路由按字节判类型。 */
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -110,16 +111,18 @@ test("打开作品：侧栏“项目”从上到下是文件、会话、Agent �
     await expectDefaultSections(page);
 });
 
-test("每个视图只列自己的根：名字是中文（项目根是作品目录名），每个视图只有一组、没有组间分隔；参考资料的三个根只读带锁，别的没有", async ({page}) => {
+test("每个视图只列自己的根：名字是中文（项目根是作品目录名），每个视图只有一组、没有组间分隔；参考资料的三个根只读带锁，别的没有；会话视图没有根行", async ({page}) => {
     await open(page);
     await expandSection(page, "agent");
     await expandSection(page, "reference");
     const roots: Record<ExplorerView, readonly (readonly [string, string])[]> = {
         files: [["project://", "Book"], ["user://", "用户资产"]],
-        sessions: [["sessions://", "会话"], ["temps://", "临时文件"]],
+        sessions: [],
         agent: [["profiles://", "Profile 笔记"], ["bots://", "Bot"]],
         reference: [["skills://", "Skill"], ["stickers://", "表情"], ["docs://", "文档"]],
     };
+    // 会话视图画出来了才看得出“没有根行”。
+    await expect(sessionsEmpty(page, "open")).toBeVisible();
     for (const view of VIEWS) {
         await expect.poll(() => rootsOf(page, view)).toEqual(roots[view].map(([address]) => address));
         await expect(viewRoot(page, view).locator("[data-explorer-row][data-explorer-group-start]")).toHaveCount(0);
@@ -201,17 +204,19 @@ test("老布局：记录里资源管理器只有 nbook.explorer 一个分节，�
 
 test("选择在四个视图里只有一份：在另一个视图点一行，原来视图里的选中就没了", async ({page}) => {
     await open(page);
+    await expandSection(page, "agent");
     await pick(page, "files", "project://a.md");
-    await pick(page, "sessions", "temps://");
+    await pick(page, "agent", "bots://");
     await expect(selectedIn(page, "files")).toHaveCount(0);
     await pick(page, "files", "project://a.md");
-    await expect(selectedIn(page, "sessions")).toHaveCount(0);
+    await expect(selectedIn(page, "agent")).toHaveCount(0);
 });
 
 test("键盘不跨视图：文件视图最后一行按下方向键，焦点与选中都留在文件视图", async ({page}) => {
     await open(page);
-    // 会话视图缺省展开着、有根行，跨过去的话有行可去。
-    await expect(explorerRow(page, "sessions://")).toBeVisible();
+    // Agent 设定展开后有根行，跨过去的话有行可去。
+    await expandSection(page, "agent");
+    await expect(explorerRow(page, "bots://")).toBeVisible();
     await pick(page, "files", "project://a.md");
     await page.keyboard.press("End");
     await expect(explorerRow(page, "user://")).toHaveAttribute("aria-selected", "true");
@@ -222,7 +227,7 @@ test("键盘不跨视图：文件视图最后一行按下方向键，焦点与�
     await page.keyboard.press("ArrowUp");
     await expect(explorerRow(page, "user://")).toHaveAttribute("aria-selected", "false");
     await expect(selectedIn(page, "files")).toHaveCount(1);
-    await expect(selectedIn(page, "sessions")).toHaveCount(0);
+    await expect(selectedIn(page, "agent")).toHaveCount(0);
 });
 
 test("全选只在本视图：文件视图里 Ctrl+A，别的视图里的行都没有选中", async ({page}) => {
@@ -277,7 +282,7 @@ test("“全部收起”只收本视图的目录", async ({page}) => {
     await expandSection(page, "reference");
     await expandRow(page, "bots://");
     await expandRow(page, "stickers://");
-    // 会话视图的这个按钮要有会话才有目录可收，在 files-explorer.e2e.ts。
+    // 会话视图的这个按钮要有会话才有行可收，在 files-explorer-sessions.e2e.ts。
     const folders = {files: "project://dir", agent: "bots://lyra", reference: "stickers://builtin.lyra"} as const;
     for (const view of ["files", "agent", "reference"] as const) {
         for (const address of Object.values(folders)) await expandRow(page, address);

@@ -19,6 +19,7 @@ import {approveWrites, chatInput, endpointControl, newAgentSession, openConversa
 import {PACKAGE_ROOT, startProbeServer, startProductServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle, ProductServer} from "./fixtures";
 import {collapseAllButton, collapseSection, expandRow, expandSection, explorerRow, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
+import {sessionMark, setSessionLog, setSessionScope, shownSessions, WHEEL_TO_END, wheelSessions} from "./support/sessions-view";
 
 const MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
 <content>
@@ -853,6 +854,8 @@ async function placeOrder(level: ReadonlyArray<string> = []): Promise<string[]> 
 }
 
 test("拖动（验收 27）：内容文件夹里跨层放到两行之间、子树末尾按横向位置选层、从普通文件夹拖进来放到指定位置", async ({page}) => {
+    // 另外三个视图的节头占掉文件树的高度：窗口加高，拖动的起点与终点同时在视野里。
+    await page.setViewportSize({width: 1280, height: 820});
     await open(page);
     await item(page, "project://r4").click();
     await item(page, "project://r4/place.content").click();
@@ -1155,7 +1158,8 @@ test("边缘滚动中松手：文件落到松手时指针下的位置（docs/spe
 });
 
 test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
-    test.use({hasTouch: true});
+    // 另外三个视图的节头占掉文件树的高度：窗口加高，拖动的起点与终点同时在视野里。
+    test.use({hasTouch: true, viewport: {width: 1280, height: 820}});
 
     test("行上按下带 1 px 抖动，按住后拖到别的目录：不被隐式捕获的换手取消，也不让给树的滚动", async ({page}) => {
         await open(page);
@@ -1343,16 +1347,6 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         return (await sessionIdsIn(agentState)).find((id) => !before.includes(id)) as string;
     };
 
-    test("临时文件为空：展开临时文件根，没有临时目录时是一行淡字", async ({page}) => {
-        await openBook(page);
-        // 对照：别的虚拟根没有条目时才有这一行，有条目的根没有。
-        await expect(item(page, "temps://")).toBeVisible();
-        await expect(viewRoot(page, "sessions").locator("[data-explorer-empty]")).toHaveCount(0);
-        await expand(page, "temps://");
-        await expect(page.locator("[data-explorer-empty=\"temps\"]")).toHaveCount(1);
-        await expect(viewRoot(page, "sessions").locator("[data-explorer-empty=\"temps\"]")).toBeVisible();
-    });
-
     /** 右键这一行，读出右键菜单里的项名（菜单栏的“文件”等也是 menuitem，所以限定在 role=menu 里）；读完按 Esc 收起并等它收净。 */
     const menuItems = async (page: Page, address: string): Promise<string[]> => {
         const menu = page.getByRole("menu");
@@ -1367,8 +1361,9 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
 
     let sessionId = "";
 
-    test("新对话先展开再写：会话那一层显示标题，home/ 在 Agent 第一次写 session:// 后出现并展开，不点刷新；session.jsonl 只读", async ({page}) => {
+    test("新对话先展开再写：会话那一层显示标题，会话自己的文件在 Agent 第一次写 session:// 后直接列在会话下面，不点刷新；日志缺省不列，打开开关后只读", async ({page}) => {
         await openConversationAt(page, agentServer.url);
+        await widenSidebar(page);
         const before = await sessionIdsIn(agentState);
         await newAgentSession(page);
         // 第一轮不写文件：会话目录有了（日志在），home/ 还没有。
@@ -1378,22 +1373,22 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await expect.poll(async () => (await sessionIdsIn(agentState)).filter((id) => !before.includes(id)).length).toBe(1);
         sessionId = (await sessionIdsIn(agentState)).find((id) => !before.includes(id)) as string;
         const mount = `sessions://${sessionId}`;
-        await expand(page, "sessions://");
         await expand(page, mount);
-        // 会话行显示的是会话标题，不是目录名；日志调淡标只读。
+        // 会话行显示的是会话标题，不是目录名。
         await expect(label(page, mount)).toHaveText("先打个招呼");
+        // 日志缺省不列；打开开关后列出来、调淡标只读。
+        await setSessionLog(page, true);
         await expect(item(page, `${mount}/session.jsonl`)).toHaveAttribute("data-explorer-readonly");
-        await expect(item(page, `${mount}/home`)).toHaveCount(0);
+        await setSessionLog(page, false);
+        await expect(item(page, `${mount}/session.jsonl`)).toHaveCount(0);
 
-        // 第二轮写 session://x.md：树上不点刷新就出现 home/ 与 x.md，home/ 跟着展开。
+        // 第二轮写 session://x.md：树上不点刷新就出现 x.md，直接在会话下面，没有 home/ 这一层。
         await model.script({tool: "write", args: {path: "session://x.md", content: "# 稿子\n"}}, "x.md 写好了");
         await sendMessage(page, "写 x.md");
         await expect(page.getByText("x.md 写好了")).toBeVisible();
-        await expect(item(page, `${mount}/home`)).toHaveAttribute("aria-expanded", "true");
         await expect(item(page, `${mount}/home/x.md`)).toBeVisible();
-        await expect(item(page, `${mount}/home`)).not.toHaveAttribute("data-explorer-readonly");
+        await expect(item(page, `${mount}/home`)).toHaveCount(0);
         await expect(item(page, `${mount}/home/x.md`)).not.toHaveAttribute("data-explorer-readonly");
-        await expect(item(page, `${mount}/session.jsonl`)).toHaveAttribute("data-explorer-readonly");
 
         // 再写一个：同样不刷新就出现。
         await model.script({tool: "write", args: {path: "session://y.md", content: "# 第二份\n"}}, "y.md 写好了");
@@ -1405,10 +1400,10 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
     test("会话视图的命令按视图：右键“新建文件”落进那个会话的 home/，全选与“全部收起”不碰另一个视图", async ({page}) => {
         await openConversationAt(page, agentServer.url);
         await widenSidebar(page);
+        // 刚打开的页面没有指定开着哪个对话，在“全部”里找前面建的会话。
+        await setSessionScope(page, "all");
         const mount = `sessions://${sessionId}`;
-        await expand(page, "sessions://");
         await expand(page, mount);
-        await expand(page, `${mount}/home`);
         await expand(page, "project://pad");
 
         // 在文件视图全选：会话视图里一行都不选。
@@ -1435,12 +1430,14 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await collapseAllButton(page, "files").click();
         await expect(item(page, "project://pad")).toHaveAttribute("aria-expanded", "false");
         await expect(item(page, mount)).toHaveAttribute("aria-expanded", "true");
+        await setSessionScope(page, "open");
     });
 
-    test("结构保护：会话行、home/、参考资料里的文件右键没有重命名、删除（参考资料里也没有剪切、新建文件）；会话根本身不弹菜单", async ({page}) => {
+    test("结构保护：会话行、参考资料里的文件右键没有重命名、删除（参考资料里也没有剪切、新建文件）；会话自己的文件可以改名", async ({page}) => {
         await openConversationAt(page, agentServer.url);
+        await widenSidebar(page);
+        await setSessionScope(page, "all");
         const mount = `sessions://${sessionId}`;
-        await expand(page, "sessions://");
         await expand(page, mount);
         await expandSection(page, "reference");
         await expand(page, "stickers://");
@@ -1452,26 +1449,16 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         for (const name of ["重命名", "删除", "剪切"]) expect(normal.some((entry) => entry.startsWith(name))).toBe(true);
 
         const has = (names: string[], name: string) => names.some((entry) => entry.startsWith(name));
-        // 会话行（挂载点那一层）、home/：不能改名、删除；home/ 里的文件可以动，所以 home/ 本身仍能新建。
+        // 会话行不能改名、删除；它下面的文件可以。
         const mountMenu = await menuItems(page, mount);
         for (const name of ["重命名", "删除"]) expect(has(mountMenu, name)).toBe(false);
-        const homeMenu = await menuItems(page, `${mount}/home`);
-        for (const name of ["重命名", "删除"]) expect(has(homeMenu, name)).toBe(false);
+        expect(has(await menuItems(page, `${mount}/home/x.md`), "重命名")).toBe(true);
         // 只读方案下的文件：改名、删除、剪切、新建都没有。
         const readonlyMenu = await menuItems(page, "stickers://builtin.lyra/bixin.webp");
         for (const name of ["重命名", "删除", "剪切", "新建文件"]) expect(has(readonlyMenu, name)).toBe(false);
-        // 会话根本身：不弹菜单。
-        await item(page, "sessions://").click({button: "right"});
-        await expect(page.getByRole("menu")).toHaveCount(0);
-        // 对照：紧接着右键普通行，菜单照常出现，说明上一次右键已经处理完、不是菜单还没来。
-        expect(has(await menuItems(page, "project://a.md"), "重命名")).toBe(true);
+        await setSessionScope(page, "open");
     });
 
-    /** 会话根下各会话行的地址，自上而下（虚拟列表的行是绝对定位，DOM 顺序不算，按位置排）。 */
-    const sessionOrder = (page: Page): Promise<string[]> => page.locator("[data-explorer-row]").evaluateAll((rows) => rows
-        .filter((row) => /^sessions:\/\/[^/]+$/u.test(row.getAttribute("data-explorer-row") ?? ""))
-        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-        .map((row) => row.getAttribute("data-explorer-row") as string));
     /** 在右轨的会话列表里按标题切到那个会话。 */
     const switchTo = async (page: Page, title: string): Promise<void> => {
         const list = page.locator("[data-messages-list-panel]");
@@ -1483,12 +1470,22 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
     /** 两帧：切换后的展开与滚动在下一次渲染里做，要断言“没有发生”时先等过它。 */
     const settle = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
-    test("当前对话与跟随：当前会话排第一、带圆点；切换后新的当前会话排第一并展开、滚进视野；关掉“跟随当前对话”后只改排序与圆点，不展开收起着的会话", async ({page}) => {
+    test("当前对话与跟随：“开着的”里是右侧面板正在看的会话并展开；“全部”里当前会话排第一、带圆点，切换后新的当前会话排第一并展开、滚进视野；关掉“跟随当前对话”后只改排序与圆点，不展开收起着的会话", async ({page}) => {
         await openConversationAt(page, agentServer.url);
         const first = sessionId;
         const second = await startSessionWith(page, "z.md", "# z\n");
         const mountA = `sessions://${first}`;
         const mountB = `sessions://${second}`;
+        await expect.poll(() => shownSessions(page)).toEqual([second]);
+        await expect(item(page, mountB)).toHaveAttribute("aria-expanded", "true");
+        await expect(sessionMark(page, second, "data-explorer-current")).toHaveCount(1);
+
+        // 用 B 的文件垫高列表。外面直接写的文件，重新打开页面后一定列得到。
+        for (let index = 0; index < 60; index += 1) await writeFile(join(agentState, "agent/sessions", second, "home", `p${String(index).padStart(2, "0")}.md`), "垫\n");
+        await openConversationAt(page, agentServer.url);
+        await widenSidebar(page);
+        await switchTo(page, "写 z.md");
+        await setSessionScope(page, "all");
         const sessionsTree = viewTree(page, "sessions");
         const inView = async (address: string): Promise<boolean> => {
             // 虚拟列表：视野外的行不在 DOM 里。
@@ -1497,37 +1494,23 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
             const area = await sessionsTree.boundingBox();
             return row !== null && area !== null && row.y >= area.y && row.y + row.height <= area.y + area.height;
         };
-        const scrollTree = (to: "top" | "middle") => sessionsTree.evaluate((element, target) => {
-            for (let node: Element | null = element; node !== null; node = node.parentElement) {
-                if (node.scrollHeight > node.clientHeight) node.scrollTop = target === "top" ? 0 : (node.scrollHeight - node.clientHeight) / 2;
-            }
-        }, to);
-        await expand(page, "sessions://");
-        await expect.poll(() => sessionOrder(page)).toEqual([mountB, mountA]);
-        await expect(item(page, mountB)).toHaveAttribute("data-explorer-current");
-        await expect(item(page, mountA)).not.toHaveAttribute("data-explorer-current");
+        await expect.poll(() => shownSessions(page)).toContain(second);
+        await expect(sessionMark(page, second, "data-explorer-current")).toHaveCount(1);
+        await expect(sessionMark(page, first, "data-explorer-current")).toHaveCount(0);
 
-        // 把 A 收起来，再切回 A：它排第一、带圆点，目录与 home/ 跟着展开，行在视野里。
-        await expand(page, mountA);
-        await item(page, mountA).click();
-        await expect(item(page, mountA)).toHaveAttribute("aria-expanded", "false");
-        // 用 B 的 home/ 垫高列表并滚到中段：A 切成当前后排在最上面，不滚过去就看不见，才看得出“滚进视野”。
-        for (let index = 0; index < 60; index += 1) await writeFile(join(agentState, "agent/sessions", second, "home", `p${String(index).padStart(2, "0")}.md`), "垫\n");
+        // 把 A 收起来、停在 B 的文件中段，再切回 A：它排第一、带圆点、展开，行滚进视野。
         await collapseAllButton(page, "sessions").click();
         await expand(page, mountB);
-        await expand(page, `${mountB}/home`);
-        await viewHead(page, "sessions").getByRole("button", {name: "刷新"}).click();
         await expect(item(page, `${mountB}/home/p00.md`)).toBeVisible();
-        await scrollTree("middle");
+        await wheelSessions(page, 600);
         await expect.poll(() => inView(mountA)).toBe(false);
         await switchTo(page, "先打个招呼");
-        await expect.poll(() => sessionOrder(page)).toEqual([mountA, mountB]);
-        await expect(item(page, mountA)).toHaveAttribute("data-explorer-current");
-        await expect(item(page, mountB)).not.toHaveAttribute("data-explorer-current");
         await expect(item(page, mountA)).toHaveAttribute("aria-expanded", "true");
-        await expect(item(page, `${mountA}/home`)).toHaveAttribute("aria-expanded", "true");
         await expect.poll(() => inView(mountA)).toBe(true);
-        await scrollTree("top");
+        await expect(sessionMark(page, first, "data-explorer-current")).toHaveCount(1);
+        await expect(sessionMark(page, second, "data-explorer-current")).toHaveCount(0);
+        await wheelSessions(page, -WHEEL_TO_END);
+        await expect.poll(() => shownSessions(page)).toEqual([first, second]);
 
         // 关掉跟随：两个会话都收起，切到 B，只有排序与圆点变。
         const settingsFile = join(agentState, "settings.json");
@@ -1540,15 +1523,16 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
             await item(page, mountB).click();
             await expect(item(page, mountB)).toHaveAttribute("aria-expanded", "false");
             await switchTo(page, "写 z.md");
-            await expect.poll(() => sessionOrder(page)).toEqual([mountB, mountA]);
-            await expect(item(page, mountB)).toHaveAttribute("data-explorer-current");
-            await expect(item(page, mountA)).not.toHaveAttribute("data-explorer-current");
+            await expect.poll(() => shownSessions(page)).toEqual([second, first]);
+            await expect(sessionMark(page, second, "data-explorer-current")).toHaveCount(1);
+            await expect(sessionMark(page, first, "data-explorer-current")).toHaveCount(0);
             await settle(page);
             await expect(item(page, mountB)).toHaveAttribute("aria-expanded", "false");
             await expect(item(page, mountA)).toHaveAttribute("aria-expanded", "false");
         } finally {
             await writeFile(settingsFile, original);
         }
+        await setSessionScope(page, "open");
     });
 
     test("Bot 根（files-explorer 验收 38）：根叫“Bot”不带锁，挂载点写“星璃”，下面是 persona.md、memory/ 与头像、没有凭据文件；改 persona.md 保存落盘；星璃行不能改名删除而 memory/ 可以；头像删不掉并提示；编辑区标签的“在资源管理器中显示”揭示 bots:// 的地址", async ({page}) => {
@@ -1729,9 +1713,9 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
 
         // 对话已经画着：再引用一个会话里的文件，接在后面。
         const mount = `sessions://${sessionId}`;
-        await expand(page, "sessions://");
+        await widenSidebar(page);
+        await setSessionScope(page, "all");
         await expand(page, mount);
-        await expand(page, `${mount}/home`);
         const address = `${mount}/home/x.md`;
         await item(page, address).click({button: "right"});
         await page.getByRole("menuitem", {name: "引用到对话"}).click();
