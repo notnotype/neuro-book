@@ -147,10 +147,14 @@ export async function startFeedbackWorld(browser: Browser | null, options: Feedb
 export async function modelCalls(world: FeedbackWorld, page: Page, tool: string, args: Readonly<Record<string, unknown>>, userText: string, reply: string): Promise<void> {
     await world.script({tool, args}, reply);
     const input = page.getByRole("textbox", {name: "消息输入框"});
-    await input.focus();
-    await page.keyboard.type(userText);
-    // 编辑器刚挂上时前几个字符可能落空：确认字进了输入框再发。
-    await expect(input).toContainText(userText);
+    // 编辑器刚挂上或界面刚重排时，前几个字符会落空（只留下半句）：清空重打，直到整句进了输入框再发。
+    await expect(async () => {
+        await input.focus();
+        await page.keyboard.press("Control+A");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.type(userText);
+        await expect(input).toContainText(userText, {timeout: 2000});
+    }).toPass();
     await page.keyboard.press("Enter");
     await expect(page.getByText(reply, {exact: true})).toBeVisible();
 }
