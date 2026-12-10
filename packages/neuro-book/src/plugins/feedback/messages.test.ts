@@ -13,7 +13,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {classifyMessageResponse} from "./backend/message-sender";
 import type {ConfirmOutcome, Draft, MessageEnvironment, OutboxState} from "./shared/messages";
-import {MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "./shared/messages";
+import {MAX_DRAFTS, MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "./shared/messages";
 import {startTestFeedbackIngest} from "./testing/ingest";
 import type {TestFeedbackIngest} from "./testing/ingest";
 import {feedbackWorld} from "./testing/world";
@@ -414,6 +414,21 @@ describe("输出 4、5、6 与验收 2：工具 feedback_draft", () => {
             }
         }
         expect((await world.drafts())?.drafts.filter((draft) => draft.owner === "agent")).toHaveLength(10);
+    });
+
+    it("用户逐份打开 Agent 的草稿、Agent 接着写：草稿总数守在 35 份，之后 Agent 再写得 drafts-full", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const total = MAX_DRAFTS;
+        for (let index = 0; index < total; index += 1) {
+            const created = await world.callDraftTool(`s${Math.floor(index / 3)}`, {title: `t${index}`, body: "b"});
+            expect(created).not.toMatchObject({status: "error"});
+            // 打开之后归用户、Agent 的名额空出来：只靠名额的判断拦不住，总数才拦得住
+            await window.messages.openDraft({id: draftIdFrom(created)});
+        }
+        expect((await world.drafts())?.drafts).toHaveLength(total);
+        expect(await world.callDraftTool("s-new", {title: "多的", body: "b"})).toMatchObject({status: "error", code: "drafts-full"});
+        expect((await world.drafts())?.drafts).toHaveLength(total);
     });
 
     it.each([
