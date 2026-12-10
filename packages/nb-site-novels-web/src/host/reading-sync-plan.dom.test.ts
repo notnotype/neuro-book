@@ -1,6 +1,6 @@
 /** 同步计划的纯函数：逐条规则对输入输出，见 `src/host/reading-sync-plan.ts` 文件头。 */
 import {describe, expect, it} from "vitest";
-import type {ReadingSyncResponse} from "@notnotype/nb-site-novels-contract";
+import type {ReadingSyncResponse} from "@notnotype/nb-site-novels-contract/constants";
 
 import {planPositionSync, planPrefsSync} from "./reading-sync-plan";
 import type {StoredReadingPosition} from "./storage";

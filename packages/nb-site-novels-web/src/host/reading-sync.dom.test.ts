@@ -1,6 +1,6 @@
 /** 同步引擎：假接口加内存存储，验证拉取后的本机、推送批次、去抖与失败后的重算。规则本身在 reading-sync-plan.dom.test.ts。 */
 import {beforeEach, describe, expect, it} from "vitest";
-import type {PushReadingPositionsRequest, ReadingSyncResponse} from "@notnotype/nb-site-novels-contract";
+import type {PushReadingPositionsRequest, ReadingSyncResponse} from "@notnotype/nb-site-novels-contract/constants";
 
 import type {ApiResult} from "../http/api";
 import {createReadingSync, READER_PREFS_STAMP_KEY} from "./reading-sync";

@@ -136,7 +136,8 @@ describe("作品详情页", () => {
         const primary = mountEl!.querySelector<HTMLElement>("[data-work-action='primary-read']");
         expect(primary?.textContent).toContain("开始阅读");
         primary!.click();
-        await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe("/novels/w_demo/chapters/c_1"));
+        // 阅读页是按需加载的块，整包并行跑时冷转换会超过默认的 1 秒
+        await vi.waitFor(() => expect(site.router.currentRoute.value.fullPath).toBe("/novels/w_demo/chapters/c_1"), {timeout: 10_000});
     });
 
     it("目录只展开最新卷：较早的卷折叠，点卷标题后展开", async () => {

@@ -11,7 +11,7 @@
  * 并发：`pull()` 同一时刻只跑一个（再调等同一个）；拉到结果后“取本机快照、算计划、写本机”在同一个同步段里完成，
  * 阅读器不会在中间插进一条新位置被覆盖。
  */
-import type {ReaderPrefsDoc, SyncedReadingPosition} from "@notnotype/nb-site-novels-contract";
+import type {ReaderPrefsDoc, SyncedReadingPosition} from "@notnotype/nb-site-novels-contract/constants";
 import {NOVELS_LIMITS} from "@notnotype/nb-site-novels-contract/constants";
 
 import type {ApiResult, NovelsApiClient} from "../http/api";

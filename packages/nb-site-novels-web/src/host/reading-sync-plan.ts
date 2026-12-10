@@ -8,7 +8,7 @@
  * - 只有 R：L 不比 R 新就删本机（它是另一台设备删掉的）；L 比 R 新说明删除之后又读过，推上去复活。
  * - 都没有：本机独有的记录推上去。登录后第一次同步时，游客期间读过的书就是这样并进账号的。
  */
-import type {ReaderPrefsDoc, ReadingSyncResponse, SyncedReadingPosition} from "@notnotype/nb-site-novels-contract";
+import type {ReaderPrefsDoc, ReadingSyncResponse, SyncedReadingPosition} from "@notnotype/nb-site-novels-contract/constants";
 
 import type {ReadingPosition, StoredReadingPosition} from "./storage";
 
