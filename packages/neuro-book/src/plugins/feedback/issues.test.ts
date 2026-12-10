@@ -229,13 +229,15 @@ describe("输出 5：脱敏", () => {
         expect(world.events("feedback.known-values-incomplete").length).toBeGreaterThan(0);
     });
 
-    it("读不到某个项目的书名：同样标不发送", async () => {
+    it("读不到某个项目的书名：只少认这一个书名，项目根与名称照换，报告照常记下", async () => {
         const book = join(root, "书架", "甲");
         await mkdir(book, {recursive: true});
-        const world = await open({projects: [{id: "p1", name: "jia", path: book, title: "甲书"}]});
+        const world = await open({projects: [{id: "p1", name: "jia-book", path: book, title: "甲书"}]});
         world.projects.metadataFails = true;
-        await report(world, "出错了");
-        expect((await reportsOf(world))[0]).toMatchObject({status: "never", redactionFailed: true, issue: ""});
+        await report(world, `在 ${book}/正文.md 里 jia-book 出错了`);
+        expect((await reportsOf(world))[0]).toMatchObject({status: "pending", redactionFailed: false, issue: "在 <project>/<path> 里 <project> 出错了"});
+        expect(world.events("feedback.known-values-title-unreadable").length).toBeGreaterThan(0);
+        expect(world.events("feedback.known-values-incomplete")).toEqual([]);
     });
 
     it("脱敏失败的各占一份限额，不去重（没有可比的文字）", async () => {

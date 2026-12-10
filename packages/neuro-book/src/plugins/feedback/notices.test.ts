@@ -206,4 +206,24 @@ describe("先后（输出 15）", () => {
         await report(next.window);
         await waitUntil("the reminder reaches the next window", () => next.reminders.length === 1);
     });
+
+    it("窗口在“读草稿看是否仍值得提醒”的等待期间断开：提醒不丢，交给之后合格的窗口", async () => {
+        const world = await open();
+        const gone = await listening(world, "gone");
+        await report(gone.window);
+        // 挂住插件对草稿记录的下一次读：提醒已选定目标窗口、正等着读草稿，窗口就在这时断开。
+        const held = world.holdNext("drafts", "read");
+        const id = await agentDraft(world);
+        await held.arrived;
+        gone.window.disconnect();
+        // 断线经内存链路在微任务里送到服务端；让出一次事件循环，等槽被释放之后再放行。
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        held.release();
+
+        const next = await listening(world, "next");
+        await report(next.window);
+        await waitUntil("the reminder reaches the next window", () => next.reminders.length === 1);
+        expect(next.reminders).toEqual([{draft: id}]);
+        expect(gone.reminders).toEqual([]);
+    });
 });

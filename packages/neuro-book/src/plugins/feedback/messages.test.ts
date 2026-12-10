@@ -13,7 +13,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {classifyMessageResponse} from "./backend/message-sender";
 import type {ConfirmOutcome, Draft, MessageEnvironment, OutboxState} from "./shared/messages";
-import {MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "./shared/messages";
+import {MAX_DRAFTS, MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "./shared/messages";
 import {startTestFeedbackIngest} from "./testing/ingest";
 import type {TestFeedbackIngest} from "./testing/ingest";
 import {feedbackWorld} from "./testing/world";
@@ -324,6 +324,30 @@ describe("输出 11：被判不合格回到草稿", () => {
     });
 });
 
+describe("输出 11、13：被判不合格与放弃发送赛跑", () => {
+    it("退回的内容已加回草稿、待发还没删的当口用户放弃发送：放弃赢，被放弃的反馈不复活成草稿", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window, {title: "被放弃的", body: "被放弃的正文"});
+        const response = ingest.holdNext();
+        const confirming = confirm(window, draft);
+        await waitUntil("the request arrives", () => response.arrived());
+        // 请求在途、待发已认领。挂住结算里对待发的条件写：它之前被退回的内容已经加回了草稿。
+        const held = world.holdNext("outbox", "update");
+        response.release({status: 400, body: JSON.stringify({code: "invalid_message"})});
+        await held.arrived;
+        expect((await world.drafts())?.drafts.map((entry) => entry.id)).toEqual([draft.id]);
+
+        const abandoned = await window.messages.abandon({id: draft.id});
+        expect(abandoned.ok && abandoned.value).toEqual({outcome: "abandoned"});
+        held.release();
+        await confirming;
+
+        expect((await outboxOf(world)).pending).toEqual([]);
+        expect((await world.drafts())?.drafts).toEqual([]);
+    });
+});
+
 describe("搬动草稿与待发的两条记录：中途退出后启动时对账", () => {
     it("确认存了待发、没来得及删草稿就退出：重启后草稿被丢掉，不会重复发送", async () => {
         let world = await open();
@@ -414,6 +438,21 @@ describe("输出 4、5、6 与验收 2：工具 feedback_draft", () => {
             }
         }
         expect((await world.drafts())?.drafts.filter((draft) => draft.owner === "agent")).toHaveLength(10);
+    });
+
+    it("用户逐份打开 Agent 的草稿、Agent 接着写：草稿总数守在 35 份，之后 Agent 再写得 drafts-full", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const total = MAX_DRAFTS;
+        for (let index = 0; index < total; index += 1) {
+            const created = await world.callDraftTool(`s${Math.floor(index / 3)}`, {title: `t${index}`, body: "b"});
+            expect(created).not.toMatchObject({status: "error"});
+            // 打开之后归用户、Agent 的名额空出来：只靠名额的判断拦不住，总数才拦得住
+            await window.messages.openDraft({id: draftIdFrom(created)});
+        }
+        expect((await world.drafts())?.drafts).toHaveLength(total);
+        expect(await world.callDraftTool("s-new", {title: "多的", body: "b"})).toMatchObject({status: "error", code: "drafts-full"});
+        expect((await world.drafts())?.drafts).toHaveLength(total);
     });
 
     it.each([

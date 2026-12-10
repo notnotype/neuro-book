@@ -87,19 +87,26 @@ export class Notices {
     async #deliverReminder(): Promise<void> {
         const draft = this.#reminder;
         if (draft === null) return;
-        // 已经显示着提醒的窗口优先：新的替换它，不另占一个窗口。
-        const showing = [...this.#options.windows()].find((slot) => slot.shown === "reminder" && slot.reminders.size > 0);
-        const target = showing ?? this.freeWindows().find((slot) => slot.reminders.size > 0);
-        if (target === undefined) return;
+        if (this.#reminderTarget() === undefined) return;
         if (!(await this.#options.draftWanted(draft))) {
             if (this.#reminder === draft) this.#reminder = null;
             return;
         }
         // 判断期间有更新的提醒时让它自己再走一遍。
         if (this.#reminder !== draft) return;
+        // 等待期间窗口可能断开（槽已从 `windows()` 删掉）或被别的通知占了：目标要在等待之后重选，不能沿用等待之前选的，
+        // 否则提醒发给没人听的槽、`#reminder` 又已清空，这条提醒就丢了。没有合格的就留着，窗口再报告或槽空出来时重判。
+        const target = this.#reminderTarget();
+        if (target === undefined) return;
         this.#reminder = null;
         target.shown = "reminder";
         const reminder: Reminder = {draft};
         target.reminders.emit(reminder);
+    }
+
+    /** 提醒该交给的窗口：已经显示着提醒的优先（新的替换它，不另占一个窗口），否则第一个空的合格窗口。 */
+    #reminderTarget(): WindowSlot | undefined {
+        const showing = [...this.#options.windows()].find((slot) => slot.shown === "reminder" && slot.reminders.size > 0);
+        return showing ?? this.freeWindows().find((slot) => slot.reminders.size > 0);
     }
 }

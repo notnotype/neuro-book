@@ -125,11 +125,26 @@ function normalizeRoot(root: string | null): string | null {
     return base;
 }
 
-/** 一个根目录在文字里可能的写法：原样、正反斜杠互换、`file://`（含百分号编码）、Windows 路径的 WSL 写法。 */
+/**
+ * 带重音符的西文名字有两种等价的写法：NFC（`é`）与 NFD（`e` 加组合符）。文件系统与拖放路径常给 NFD，输入法给 NFC，
+ * 同一份报告里两种都可能出现，而字符串比较不认它们相等，所以已知值两种写法都要认（第 1、2 步与核对关卡）。
+ */
+function unicodeForms(value: string): string[] {
+    return [...new Set([value, value.normalize("NFC"), value.normalize("NFD")])];
+}
+
+/**
+ * 一个根目录在文字里可能的写法：原样、正反斜杠互换、`file://`（含百分号编码）、Windows 路径的 WSL 写法，
+ * 以及反斜杠各写成两个的 JSON 转义写法（模型从 JSON 工具结果或报错里整段抄路径时常见，前面可以紧贴 `=`、汉字，
+ * 第 6 步管不到，所以要在这一步认；核对关卡用同一份写法）。
+ */
 function rootSpellings(base: string): string[] {
     const forward = base.replaceAll("\\", "/");
     const spellings = [base, forward, base.replaceAll("/", "\\")];
     const drive = /^([A-Za-z]):\/(.+)$/u.exec(forward);
+    if (drive !== null || base.includes("\\")) {
+        spellings.push(forward.replaceAll("/", "\\\\"));
+    }
     if (drive !== null) {
         const [, letter = "", rest = ""] = drive;
         spellings.push(`/mnt/${letter.toLowerCase()}/${rest}`);
@@ -178,7 +193,7 @@ function collectRootVariants(known: KnownValues): RootVariant[] {
     const seen = new Set<string>();
     const variants: RootVariant[] = [];
     for (const {label, base} of collectRoots(known)) {
-        for (const value of rootSpellings(base)) {
+        for (const value of rootSpellings(base).flatMap(unicodeForms)) {
             const key = value.toLowerCase();
             if (!seen.has(key)) {
                 seen.add(key);
@@ -217,11 +232,14 @@ function replaceKnownRoots(text: string, known: KnownValues): string {
 // ---------------------------------------------------------------------------------------------
 // 第 2 步：项目名称与短名
 
+/** 第 2 步与核对关卡共用的名字：不足 2 个码点的不参与，其余各取 NFC 与 NFD 两种写法。 */
+function knownNames(known: KnownValues): string[] {
+    return [...new Set(known.projectNames.filter((name) => [...name].length >= 2).flatMap(unicodeForms))];
+}
+
 /** 子串匹配、不分大小写、不要求词边界（名字常常紧贴中文）；占位已是私用区字符，不会被再换。 */
 function replaceProjectNames(text: string, known: KnownValues): string {
-    const names = [...new Set(known.projectNames.filter((name) => [...name].length >= 2))].sort(
-        (a, b) => b.length - a.length,
-    );
+    const names = knownNames(known).sort((a, b) => b.length - a.length);
     if (names.length === 0) {
         return text;
     }
@@ -371,7 +389,7 @@ function stillContainsKnownValue(text: string, known: KnownValues): boolean {
     const rest = text.replace(PLACEHOLDER_TEXT_PATTERN, " ").toLowerCase();
     const values = [
         ...collectRootVariants(known).map((variant) => variant.value),
-        ...known.projectNames.filter((name) => [...name].length >= 2),
+        ...knownNames(known),
     ];
     return values.some((value) => rest.includes(value.toLowerCase()));
 }

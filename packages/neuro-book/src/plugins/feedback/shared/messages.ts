@@ -32,7 +32,11 @@ export const MESSAGE_CATEGORY_VALUES = MESSAGE_CATEGORIES;
 export type MessageCategory = (typeof MESSAGE_CATEGORIES)[number];
 const CategorySchema = Type.Union([Type.Literal("problem"), Type.Literal("suggestion"), Type.Literal("other")]);
 
-/** 用户的草稿至多 20 份、Agent 的（还没被打开过的）至多 10 份、被退回或取消转进来的至多 5 份（messages.md 输入一节）。 */
+/**
+ * 用户的草稿至多 20 份、Agent 的（还没被打开过的）至多 10 份、被退回或取消转进来的至多 5 份（messages.md 输入一节）。
+ * `MAX_DRAFTS` 是三者之和：Agent 草稿被打开后转成用户的、不再占 Agent 的名额，所以名额各自的判断挡不住总数，
+ * Agent 新建草稿时另按它判总数（`MessageService.agentDraft`）；用户新建只判 `MAX_USER_DRAFTS`。
+ */
 export const MAX_USER_DRAFTS = 20;
 export const MAX_AGENT_DRAFTS = 10;
 export const MAX_AGENT_DRAFTS_PER_SESSION = 3;
@@ -75,7 +79,8 @@ export type Draft = Static<typeof DraftSchema>;
 
 /**
  * 草稿记录。大小上界：一份最坏是标题、正文、联系方式按各自的存储上限（`DRAFT_LIMITS`：120、6000、240 个码点）每码点 4 字节
- * 约 25 KB，加编号、会话编号与其余字段约 1 KB；至多 `MAX_DRAFTS`（35）份，合计约 910 KB，小于 1 MiB。
+ * 约 25 KB，加编号、会话编号与其余字段约 1 KB；Agent 新建时守住 `MAX_DRAFTS`（35）份的总数，合计约 910 KB，小于 1 MiB；
+ * 被退回、取消转进来的不受这道判断（至多再加待发的 5 份），且每个码点都按 4 字节算已是上界，实际远小于此。
  */
 export const DraftsStateSchema = Type.Object({drafts: Type.Array(DraftSchema)}, {additionalProperties: false});
 export type DraftsState = Static<typeof DraftsStateSchema>;

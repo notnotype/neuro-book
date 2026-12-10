@@ -90,6 +90,18 @@ describe("第 1 步：已知的根目录", () => {
         );
     });
 
+    it("JSON 转义的 Windows 路径（反斜杠成对）在任何位置都换，不要求前面是空白", () => {
+        const home = known({home: "C:\\Users\\bob", projectRoots: [SPACED_PROJECT]});
+        // 双反斜杠：前面紧贴 =、汉字、冒号时第 6 步的起点不成立，只有第 1 步认得出
+        expect(redact("path=C:\\\\Users\\\\bob\\\\Documents", home)).toEqual({text: "path=~/<path>", ok: true});
+        expect(redact("打开C:\\\\Users\\\\bob\\\\a.md", home)).toEqual({text: "打开~/<path>", ok: true});
+        expect(redact("cwd:C:\\\\Users\\\\bob", home)).toEqual({text: "cwd:~", ok: true});
+        expect(redact("打开D:\\\\写作\\\\我的 书\\\\正文.md", home)).toEqual({text: "打开<project>/<path>", ok: true});
+        // 根目录后面接字母时不算匹配（留给第 6 步）；核对关卡认的是同一份写法
+        expect(redact("C:\\\\Users\\\\bobby", home)).toEqual({text: "<path>", ok: true});
+        expect(redact("x=C:\\\\Users\\\\bobby", home).ok).toBe(false);
+    });
+
     it("WSL 写法 /mnt/<盘符>/ 同样认", () => {
         const options = known({home: "C:\\Users\\Alice"});
         expect(redact("/mnt/c/Users/Alice/Documents/书/第一章.md", options)).toEqual({text: "~/<path>", ok: true});
@@ -139,6 +151,20 @@ describe("第 2 步：项目名称与短名", () => {
     it("不分大小写、紧贴中文也换", () => {
         const options = known({projectNames: ["Star Book", "星夏"]});
         expect(redact("《星夏》与 star BOOK 的设定", options)).toEqual({text: "《<project>》与 <project> 的设定", ok: true});
+    });
+
+    it("带重音符的名字，文字里写成 NFC 或 NFD 都换，核对关卡也认两种写法", () => {
+        const nfc = "Caf\u00e9";
+        const nfd = "Cafe\u0301";
+        expect(nfc).not.toBe(nfd);
+        // 已知值给哪一种写法都一样
+        for (const name of [nfc, nfd]) {
+            const options = known({projectNames: [name]});
+            expect(redact(`见 ${nfc} 与 ${nfd} 的设定`, options)).toEqual({text: "见 <project> 与 <project> 的设定", ok: true});
+        }
+        // 根目录里的名字同理
+        const root = known({projectRoots: [`/data/books/${nfc}`]});
+        expect(redact(`读 /data/books/${nfd}/a.md`, root)).toEqual({text: "读 <project>/<path>", ok: true});
     });
 
     it("不足 2 个码点的名字不参与", () => {
@@ -287,6 +313,11 @@ describe("核对与截断", () => {
         // 前面紧贴字符，第 1 步不认；也不是起在边界上的路径，第 6 步不认
         const result = redact("相对 a/srv/datax 这里", known({home: "/srv/data"}));
         expect(result).toEqual({text: "相对 a/srv/datax 这里", ok: false});
+    });
+
+    it("已知值与文字只差 NFC 与 NFD 时，核对关卡同样认得出", () => {
+        const result = redact("相对 a/srv/data/Cafe\u0301x 这里", known({home: "/srv/data/Caf\u00e9"}));
+        expect(result.ok).toBe(false);
     });
 
     it("超过 500 个码点时截到 500 个码点并以省略号结尾", () => {

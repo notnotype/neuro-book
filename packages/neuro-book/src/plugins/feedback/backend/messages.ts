@@ -9,7 +9,7 @@
 import {FORMAT_VERSION, messageDraftIssue, messageIssues} from "@notnotype/nb-site-feedback-contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {DRAFT_LIMITS, MAX_AGENT_DRAFTS, MAX_AGENT_DRAFTS_PER_SESSION, MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "../shared/messages";
+import {DRAFT_LIMITS, MAX_AGENT_DRAFTS, MAX_AGENT_DRAFTS_PER_SESSION, MAX_DRAFTS, MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "../shared/messages";
 import type {ConfirmOutcome, Draft, DraftPatch, DraftsState, DraftSummary, MessageEnvironment, MessageIndex, OutboxState, OutboxView} from "../shared/messages";
 import type {NetworkState} from "../shared/contracts";
 import type {RecordCell} from "./cell";
@@ -319,7 +319,8 @@ export class MessageService {
             const written = await drafts.update((state): {state: DraftsState; result: Written} => {
                 if (input.draft === undefined) {
                     const agentDrafts = state.drafts.filter((entry) => entry.owner === "agent");
-                    if (agentDrafts.length >= MAX_AGENT_DRAFTS || agentDrafts.filter((entry) => entry.sessionId === sessionId).length >= MAX_AGENT_DRAFTS_PER_SESSION) {
+                    // 总数上界：用户打开 Agent 草稿后它转成 user、不再占 Agent 名额，只数名额的话 Agent 可以接着写，草稿记录就没有上界。
+                    if (state.drafts.length >= MAX_DRAFTS || agentDrafts.length >= MAX_AGENT_DRAFTS || agentDrafts.filter((entry) => entry.sessionId === sessionId).length >= MAX_AGENT_DRAFTS_PER_SESSION) {
                         return {state, result: {ok: false, code: "drafts-full"}};
                     }
                     const draft: Draft = {id, origin: "agent", owner: "agent", sessionId, category: "other", title, body, contact: "", includeEnvironment: false, edited: false, version: 1, updatedAt: clock.now(), returnedReason: null};
