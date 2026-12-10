@@ -22,6 +22,19 @@
 - **缩放**（`resizable`）：手柄是右、下两条边加四个角；拖左、上方向的手柄时窗口的 `left`、`top` 跟着那条边走，触到 `minWidth`、`minHeight` 后不再漂移。鼠标在松开时提交 `update:width`、`update:height`；方向键按 10px、Shift + 方向键按 1px 调整，语义是“移动那条边”（在 `top-left` 上按左键是变大）。拖动与鼠标缩放不改变页面滚动位置。拖动或缩放后的位置只留在本次组件实例里，下次打开重新居中。
 - **可访问性**：面板是 `role="dialog"`，不带 `aria-modal`；标题经 `aria-labelledby` 作可访问名称，没有标题时用视觉隐藏的“对话框”。缩放手柄是 `role="separator"`，带方向与可访问名称（经翻译端口取）。
 
+## 对象窗口的抬头
+
+编辑一个对象的窗口（场景、剧情线、视角）给 `kind`（对象种类）时，标题区换成对象窗口的抬头，标题就是窗头：
+
+- 顶上一条拖动条：左边是对象种类的小字（`--text-xs`、`--text-muted`），右端依次是 `header-extra`（例如“日常”这样的开关）与关闭按钮（`closable`）。整条可拖，按钮与输入控件照常操作。
+- 下面是对象的名字一档（`heading` 插槽，`--text-xl`、`--weight-strong`）：放一个 `Input variant="inline"`，它的字号字重从这里继承；名字必填时空着给 `invalid`、页脚用 `confirmDisabled`。
+- 再下面是名字下的一句话（`subheading` 插槽，`--text-sm`、`--text-secondary`）：放 `Textarea variant="inline"`、`autosize`。
+- `title` 仍是窗口的读屏名字（例如“编辑剧情线”），不画出来；名字输入框自己带可访问名称。
+- 与 `flush` 一起用（属性带贴满窗宽）：抬头各行、页脚的左右留白读 `--nb-dialog-pad-inline`，缺省 `--panel-p` 加 `--space-4`（名字是 inline 输入框，左右各借出一截，留白要宽一档），窄的框（页脚按钮平分整行时）是 `--panel-p`；正文各分区读同一个变量，与抬头、页脚同一条左边线。宿主在面板上写了这个变量时以宿主为准。关闭按钮停在离右边、上边各 `--space-4` 处。
+- 抬头不随正文滚动；正文滚离顶部时抬头下沿出现分隔线（同普通标题区）。
+
+不给 `kind` 时是普通的标题区，`heading`、`subheading` 插槽不画。
+
 ## 叠放与层级
 
 - 按**最近聚焦**叠放，同桌面系统的窗口：互不嵌套的窗口各占一条车道，打开、点一下窗口的任何位置、或把焦点放进窗口，都把它提到最上；从窗口里开出的窗口跟着外层的车道、压住外层。窗口里的下拉与菜单在窗口带的最上一格（只在用户正在这个窗口里操作时开着）。整条窗口层级带（8900 起，10 条车道）在模态对话框之下。
@@ -42,6 +55,8 @@ interface FloatingWindowProps {
     size?: DialogSize;
     /** 标题；默认空字符串，此时用视觉隐藏的标题 */
     title?: string;
+    /** 对象种类；非空时标题区画成对象窗口的抬头（见“对象窗口的抬头”）；默认 "" */
+    kind?: string;
     /** 是否显示关闭按钮；默认 false */
     closable?: boolean;
     /** 是否显示标题区；默认 true */
@@ -104,7 +119,7 @@ interface FloatingWindowEmits {
 }
 ```
 
-插槽与 `ModalDialog` 相同（`default`、`header`、`header-extra`、`status`、`footer-leading`、`footer`）。`expose`：`raise()`，把这个窗口提到同一层级带的最上（与点它一下相同）；`confirmDiscard(): Promise<boolean>`，换对象之前问一句（见“一个对象一个窗口”）。没有声明为 props 的 attrs 落在面板上。
+插槽与 `ModalDialog` 相同（`default`、`header`、`header-extra`、`status`、`footer-leading`、`footer`），另有对象窗口抬头的 `heading`（名字）与 `subheading`（名字下的一句话），只在给了 `kind` 时画。`expose`：`raise()`，把这个窗口提到同一层级带的最上（与点它一下相同）；`confirmDiscard(): Promise<boolean>`，换对象之前问一句（见“一个对象一个窗口”）。没有声明为 props 的 attrs 落在面板上。
 
 ## 不支持
 

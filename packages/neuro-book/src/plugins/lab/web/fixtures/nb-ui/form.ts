@@ -270,6 +270,7 @@ export const formFixtures: LabFixture[] = [
             {id: "listed", label: "选中色板里的色", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", customLabel: "自定义", columns: 5}, model: {modelValue: "#2e7d55"}}},
             {id: "custom", label: "自定义色", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", customLabel: "自定义", columns: 5}, model: {modelValue: "#d4a017"}}},
             {id: "row-small", label: "一行、小号、无自动", input: {props: {colors: BOOK_SWATCHES, size: "sm"}, model: {modelValue: "#b8423a"}}},
+            {id: "named", label: "色块带名字：读屏念名字，悬停显示", input: {props: {colors: [{color: "oklch(0.51 0.12 252)", label: "青黛"}, {color: "oklch(0.55 0.1 160)", label: "松绿"}, {color: "oklch(0.58 0.14 40)", label: "赭石"}, "#b8423a"], label: "轨道色"}, model: {modelValue: "oklch(0.55 0.1 160)"}}},
             {id: "disabled", label: "禁用", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", customLabel: "自定义", disabled: true}, model: {modelValue: "#2f63a8"}}},
         ],
         subject: nbUiSubject("ColorSwatches"),
