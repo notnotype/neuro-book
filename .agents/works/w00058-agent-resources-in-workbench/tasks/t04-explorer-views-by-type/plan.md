@@ -107,6 +107,21 @@
 
 e2e 按“测试与业务并行”交 Sonnet 子代理：切片 5 前写第一段（拆分、参考资料不重复、老布局追加三个分节、选择互斥、命令按视图），切片 6 前写第二段（会话视图）。`data-*` 约定在切片 5 开工前写进本文件的“测试分工”。`files-explorer.e2e.ts` 的“Agent 的资源”组按视图分三处改写。
 
+### 测试分工
+
+主会话写业务代码与 bun、组件测试；浏览器测试交 Sonnet 子代理，两边照下面的约定。
+
+| 对象 | 约定 |
+|---|---|
+| 视图 id 与标题 | `nbook.explorer`（文件 / Files）、`nbook.explorer.sessions`（会话 / Sessions）、`nbook.explorer.agent`（Agent 设定 / Agent setup）、`nbook.explorer.reference`（参考资料 / References） |
+| 视图根元素 | `[data-explorer-view="files|sessions|agent|reference"]`；分节头沿用工作台的 `[data-panel-tab="view:<视图 id>"]` |
+| 行 | 沿用 `[data-explorer-row="<地址>"]`、`aria-selected` |
+| 缺省 | 文件、会话展开（高度 3 : 2），Agent 设定、参考资料收起；收起的视图展开后才加载 |
+| 归属 | 文件：`project://`、`user://`；会话：按会话起名的挂载方案（`sessions://`、`temps://`）；Agent 设定：Profile 笔记、Bot；参考资料：Skill、表情、文档，不列用户来源（`skills://user.*`、`stickers://user.*`） |
+| 标题动作 | 文件：新建文件、新建文件夹、刷新、全部收起、显示清单文件；其余三个：刷新、全部收起（第 6 片会话视图改成：全部、新对话、全部收起、显示会话日志） |
+
+第 5 片里会话视图是过渡实现：两个根的整棵树，行与现在相同。
+
 ## 6. 验收映射
 
 Spec 条目编号在第 4 节改动写完后补到这里。至少要有的场景：
