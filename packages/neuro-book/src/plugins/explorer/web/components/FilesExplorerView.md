@@ -26,7 +26,7 @@ type Props = {
     view?: "files" | "sessions" | "agent" | "reference" | null;
     /** 树的可访问名称（视图标题）；默认“文件”。 */
     label?: string;
-    /** 会话视图的状态，给了就在树外画搜索框、底栏与空态（见 SessionsFrame）；别的视图不给。 */
+    /** 会话视图的状态，给了就在树外画搜索框、底栏与空态（见 SessionsFrame），范围写在根元素的 `data-session-scope` 上；别的视图不给。 */
     sessions?: SessionsViewState | null;
     rows: ReadonlyArray<Row>;
     selected: ReadonlyArray<string>;

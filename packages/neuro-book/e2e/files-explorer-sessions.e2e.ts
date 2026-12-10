@@ -19,7 +19,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {choosePickedProfile, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
-import {collapseAllButton, collapseSection, expandRow, explorerRow, sectionTitle, viewTree, widenSidebar} from "./support/explorer";
+import {collapseAllButton, collapseSection, expandRow, explorerRow, sectionTitle, viewTree} from "./support/explorer";
 import type {SeededSession} from "./support/seed-sessions";
 import {sessionMark, sessionRow, sessionSearch, sessionsAction, sessionsButton, sessionsEmpty, sessionsError, sessionsFooter, sessionsView, setSessionLog, setSessionScope, shownSessions, WHEEL_TO_END, wheelSessions} from "./support/sessions-view";
 
@@ -58,7 +58,6 @@ async function openBook(page: Page, url: string): Promise<void> {
     await page.goto(new URL("/?project=book", url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(viewTree(page, "files")).toBeVisible();
-    await widenSidebar(page);
     await expect(sessionsView(page)).toHaveAttribute("data-session-scope", /^(open|all)$/u);
 }
 
@@ -464,7 +463,6 @@ test.describe("开着的对话与会话的内容", () => {
 
     test("开着的：右栏与编辑区对话页各一个，当前的排第一带圆点；换到另一处输入框，当前跟着换；“全部”里开着但不是当前的带淡圆点", async ({page}) => {
         await openConversationAt(page, server.url);
-        await widenSidebar(page);
         await setSessionScope(page, "open");
         const side = page.locator("[data-content=\"view:nbook.agent.conversation\"]").getByRole("textbox", {name: "消息输入框"});
         const inEditor = page.locator("[data-editor-page=\"nbook.agent.conversation\"]").getByRole("textbox", {name: "消息输入框"});
@@ -519,7 +517,6 @@ test.describe("开着的对话与会话的内容", () => {
             await newAgentSession(page);
             await say(page, "只写稿子", {tool: "write", args: {path: "session://t.md", content: "# 稿\n"}}, "只写好了");
         });
-        await widenSidebar(page);
         await setSessionLog(page, false);
         await setSessionScope(page, "all");
 

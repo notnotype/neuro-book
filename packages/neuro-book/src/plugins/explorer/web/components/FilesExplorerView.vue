@@ -191,7 +191,7 @@ defineExpose({focusTree});
 </script>
 
 <template>
-    <div ref="viewRoot" class="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_fit-content(40%)] text-sm" :data-explorer-view="view ?? ''">
+    <div ref="viewRoot" class="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_fit-content(40%)] text-sm" :data-explorer-view="view ?? ''" :data-session-scope="sessions?.scope">
         <div class="min-w-0">
             <div v-if="unbound" class="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-secondary)]" data-explorer-unbound>
                 <span>{{ text("tree.noProject") }}</span>

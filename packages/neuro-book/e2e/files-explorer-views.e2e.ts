@@ -21,7 +21,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
 import {startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {collapseAllButton, EXPLORER_VIEWS, expandRow, expandSection, explorerRow, rootsOf, sectionTitle, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
+import {collapseAllButton, EXPLORER_VIEWS, expandRow, expandSection, explorerRow, rootsOf, sectionTitle, selectedIn, viewHead, viewRoot, viewTree} from "./support/explorer";
 import type {ExplorerView} from "./support/explorer";
 import {sessionsEmpty} from "./support/sessions-view";
 
@@ -71,7 +71,6 @@ async function ready(page: Page): Promise<void> {
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await ready(page);
-    await widenSidebar(page);
 }
 
 /** 点中一行：焦点在它所在视图的树上。 */
@@ -109,6 +108,9 @@ test("打开作品：侧栏“项目”从上到下是文件、会话、Agent �
     await page.goto(new URL("/?project=book", server.url).href);
     await ready(page);
     await expectDefaultSections(page);
+    // 缺省侧栏宽度下文件视图的五个标题动作都画得出，没有哪个收进“⋯”。
+    await expect(viewHead(page, "files").locator("[data-title-action]")).toHaveCount(5);
+    await expect(viewHead(page, "files").locator("[data-title-actions-more]")).toHaveCount(0);
 });
 
 test("每个视图只列自己的根：名字是中文（项目根是作品目录名），每个视图只有一组、没有组间分隔；参考资料的三个根只读带锁，别的没有；会话视图没有根行", async ({page}) => {

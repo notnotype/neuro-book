@@ -68,7 +68,7 @@ const clearSearch = (): void => {
 
 <template>
     <slot v-if="state === null"></slot>
-    <div v-else class="flex min-h-0 min-w-0 flex-col" :data-session-scope="state.scope">
+    <div v-else class="flex min-h-0 min-w-0 flex-col">
         <span class="sr-only" role="alert">{{ alert }}</span>
         <span class="sr-only" role="status">{{ status }}</span>
         <div v-if="all" ref="search" class="shrink-0 px-2 pb-1.5 pt-0.5" data-session-search @keydown.esc="state.query === '' || (emit('search', ''), $event.preventDefault())">

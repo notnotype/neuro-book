@@ -60,28 +60,6 @@ export async function expandRow(page: Page, address: string): Promise<void> {
     await expect(row).toHaveAttribute("aria-expanded", "true");
 }
 
-const WIDE_SIDEBAR = 400;
-
-/** 文件视图所在分节的叶：内容项上写着它所在的叶。 */
-export async function filesLeaf(page: Page): Promise<Locator> {
-    const id = await page.locator(`[data-content="view:${EXPLORER_VIEWS.files.id}"]`).getAttribute("data-content-leaf");
-    if (id === null) throw new Error("文件视图不在任何面板里");
-    return page.locator(`[data-leaf="${id}"]`);
-}
-
-/** 标题动作放不下的收进“⋯”（ui/workbench-layout.md 输出 20）：测动作本身时把侧栏拉到文件视图的五个都放得下。 */
-export async function widenSidebar(page: Page): Promise<void> {
-    await expect(viewTree(page, "files")).toBeVisible();
-    const sidebar = await (await filesLeaf(page)).boundingBox();
-    if (sidebar === null || sidebar.width >= WIDE_SIDEBAR) return;
-    const edge = {x: sidebar.x + sidebar.width, y: sidebar.y + 100};
-    await page.mouse.move(edge.x, edge.y);
-    await page.mouse.down();
-    await page.mouse.move(edge.x + WIDE_SIDEBAR - sidebar.width, edge.y, {steps: 3});
-    await page.mouse.up();
-    await expect(viewHead(page, "files").locator("[data-title-action]")).toHaveCount(5);
-}
-
 /**
  * 把会话、Agent 设定、参考资料三个视图移进底部面板的一个新容器、再藏起底部面板：容器“项目”里只剩文件视图和别的插件
  * 放进去的视图。给测“同一容器里挨着的两节”的工作台用例用。它会写布局记录，量缺省布局的用例不用它。
