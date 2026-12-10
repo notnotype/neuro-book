@@ -1,0 +1,16 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t03-discovery-pages",
+    "artifactId": "review",
+    "ackId": "20261210T020726704Z-2c830d99",
+    "answers": [
+        "20261210T020701091Z-e850560b"
+    ],
+    "through": "20261210T020701091Z-e850560b",
+    "included": [
+        ".agents/works/w00062-site-novels-redesign/tasks/t03-discovery-pages/README.md",
+        ".agents/works/w00063-nb-ui-dialog-consolidation/tasks/t20-touch-target-hairline-kbd/README.md"
+    ],
+    "ackedAt": "2026-12-10T02:07:26.704Z"
+}
