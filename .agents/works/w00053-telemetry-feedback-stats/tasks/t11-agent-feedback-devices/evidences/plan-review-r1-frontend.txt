@@ -1,0 +1,181 @@
+# w00053 t11 实施计划（前端部分）审查报告
+
+范围：plan.md、plan/app-web.md、plan/site.md 的 S3；plan/app-backend.md 只看影响前端处。全部依据主工作区只读核对，未改任何文件。
+
+## 发现清单
+
+| 编号 | 级别 | 一句话 | 位置 |
+|---|---|---|---|
+| 1 | 阻断 | 原型输入框由同步的整份 state 受控，换成异步、带版本的远程保存后会丢字、误报“别处改过”、输入框被禁用 | app-web S5 “改”；FeedbackWindow.vue:238、434、636 |
+| 2 | 重要 | 原型的“窗口会话控制器”在 FeedbackWindowFixture.vue 与 model.ts 的 reducer 里，计划只搬校验函数，控制器与假远程没有去处 | app-web S5 |
+| 3 | 重要 | 拆成六个组件后，页脚、焦点、滚动、确认框依赖同一份状态，计划没写谁持有 | app-web S5 “搬” |
+| 4 | 重要 | 后端 confirm(id, version) 没有环境入参，预览与存下的请求体可能不一致 | app-backend S4 第 4 条 |
+| 5 | 重要 | 窗口怎么得知“记入/结果不明/退回”没写；原型的 submitting 会让窗口最长 30 秒关不掉 | app-web S5；Fixture onSendDraft |
+| 6 | 重要 | “AI 助手起草”标记：Spec 19、原型、Spec 6 三者不一致，原型靠窗口本地的 claimedDraftId | messages.md 输出 6、19 |
+| 7 | 重要 | 回答 Q3：ToolCallView 不带工具 id，nb-agent-ui 必须改，计划写成可能不用改 | nb-agent-ui types.ts:48 |
+| 8 | 重要 | toolCardsPoint 放错文件；静态 baseContributions 收不到晚到的贡献；实现形状与 Spec 28 不符 | app-web S7；agent/web/plugin.ts:723、801 |
+| 9 | 重要 | app-backend S7 把两个工具登记进 AGENT_TOOL_KEYS，既无效又与 Spec 71“按工具 id 认”矛盾 | app-backend S7 末条 |
+| 10 | 重要 | 卡片“按编号问远程”会变成每张卡一次调用与订阅 | app-web S7 |
+| 11 | 重要 | 命令与菜单：invite 入口早返回路径、无浮层窗口、effect 与文案键没写（order 3 无冲突） | app-web S5 “入口” |
+| 12 | 重要 | 常驻通知“被移除”的回告：onClose 不覆盖点动作与挤出，前端侧没有计划 | app-web S11；app-backend S8 |
+| 13 | 重要 | S6 改名“反馈”会打坏 e2e 定位与插件显示名 | e2e/support/feedback.ts:164；builtin-names.test.ts:39 |
+| 14 | 重要 | Lab 场景数对不上：计划写 12 个、括号里 9 项，原型有 17 个；冲突、退回两项原型没有 | app-web S5 “Lab” |
+| 15 | 重要 | 管理面板：list-query.ts 已是多字段，前提不实；AdminListFrame 没有放汇总与多筛选的位置 | site.md S3 |
+| 16 | 建议 | 文案迁移：函数式文案、与现有 environment 键重复、按语言写死的宽度 | app-web S5 “文案” |
+| 17 | 建议 | 原型时间显示截取 UTC 字符串，产品会显示 UTC 而不是本机时间 | copy.ts:597、602 |
+| 18 | 建议 | 校验规则与上限在原型 model.ts、合同包 rules.ts 两份 | app-web S5；site.md S1 |
+| 19 | 建议 | 每次触发入口都新建草稿，空白草稿会累积到满 20 份 | messages.md 输出 1、21 |
+| 20 | 建议 | e2e 属性表对 Spec 17 到 22 有缺口，且保存状态在窄窗口不渲染 | plan.md 第 8 节 |
+| 21 | 建议 | 键盘与焦点：raise()、关窗前冲刷保存、焦点落点、保存失败与断线的文案 | app-web S5 |
+| 22 | 建议 | SettingsActionRow 的文档声明“不对应任何配置项”，发送设置一行要改文档 | app-web S11 |
+
+核对后没有发现问题的方面：model.ts 的 DOM 或浏览器依赖（只用 Date.parse 与 toISOString，类型只引 Environment）；帮助菜单 order（欢迎 1、文档 2、反馈 3，无冲突）；locales 顶层键与新分组无同名冲突（现有分组 settings、settingsPages、invite、joinFailed、dialog、environment、page）；`data-dialog-status` 在 nb-ui 中存在。
+
+---
+## 1（阻断）异步版本化保存与同步受控输入不兼容
+
+事实：原型输入是受控的，直接读整份 state 里的草稿：`:model-value="activeDraft.title"`（FeedbackWindow.vue:636、659、688），输入即 `emit("edit-draft")`，夹具里 `onEditDraft` 同步调用 `editDraft(state, id, patch, expected = loadedDraftVersion ?? 1)` 并立刻换掉 state（Fixture）。`pulseAutosave` 只是 420 ms 的“保存中…”假指示（:160），不是真保存。冲突判定 `hasConflict = activeDraft.version !== loadedDraftVersion`（:238），为真时所有输入 `:disabled="submitting || hasConflict"`。
+
+计划把数据源换成“远程方法的结果 + messagesChanged 订阅”（app-web S5“改”），后端 `saveDraft(id, version, patch)` 版本不对回 `stale`（app-backend S4 第 4 条）。三个后果，计划都没写：
+1. 连续两次按键：第二次调用带的仍是旧版本（第一次的回复还没到），服务端回 `stale`，用户被自己的上一次按键“冲突”了。
+2. 自己的写入也会触发 `messagesChanged`，事件与 RPC 回复到达的先后不保证：事件先到时 `activeDraft.version` 已加一而 `loadedDraftVersion` 还是旧的，`hasConflict` 瞬间为真，输入框被禁用、焦点丢失，正在打的字中断。
+3. 输入框直接读服务端回来的值，网络往返期间显示会回弹，快速输入会丢字。
+
+需要在计划里写明：本地输入缓冲（草稿字段以本地值为准，服务端值只在“别处改过”时覆盖）、串行的保存队列（每次带上一次回复的版本、合并中间的改动）、自己写入的回声识别（按版本号或调用序号）、关窗与“下一步”前强制冲刷、真保存完成才把“已自动保存”亮起（现在是假的）。另外后端计划里 `messages()` 返回整份状态、事件推整份（草稿至多 35 份、约 12 KiB 一份），每个防抖周期推数百 KB 到每个窗口，前端应收增量或只收变更的那一项，这条要与后端审查对一下。
+
+## 2（重要）窗口会话控制器没有去处
+
+事实：`FeedbackWindow.vue` 有 14 个 props 与 16 个 emit，其中 activeTab、activeDraftId、loadedDraftVersion、composeStep、previewVersion、previewVersionChanged、claimedDraftId、resultTitle、highlightedId、submitting、focusBodyOnOpen 都是“窗口会话状态”，全部由 `FeedbackWindowFixture.vue`（445 行）里的 `onCreateDraft`、`onOpenDraft`、`onEditDraft`、`onEnterPreview`、`onSendDraft`（含 version-changed 时推进 previewVersion 与 loadedDraftVersion）、`onCancelPending` 等处理器维护；领域规则在 model.ts 的 reducer（editDraft、confirmDraftToPending、settlePendingFeedback 等，约 600 行）。组件文件头也写明“窗口本身不持有存储真相，所有写入事件交由宿主”（FeedbackWindow.vue:3-6）。
+
+计划“搬”的只是 `validateDraft`、`countCodePoints`、字数阈值（app-web S5“改”），并说 `FeedbackWindow.vue` 经 props 取状态所以搬得动。漏掉的：这套 445 行的控制器必须作为产品代码重写成一个 composable（如 `useFeedbackWindow()`），它与 `useMessages()` 的分工没写；Lab 夹具“用真实组件加内存里的假远程”意味着要把 reducer 再实现成假的服务端（版本、claim、confirm、settle 一整套），否则夹具无法驱动场景。reducer 是否直接复用为服务端的实现（plan/app-backend.md 里没有提 model.ts）也应当定下，否则假远程与真服务端是两份会分叉的状态机。
+
+## 3（重要）拆成六个组件后的共享状态
+
+事实：页脚由外壳 `FloatingWindow` 的 `status`、`status-action`、`show-footer` 与页脚插槽承载（FeedbackWindow.vue:552-570），内容由一批跨页 computed 算出：`showWindowFooter`、`footerStatusState`、`sendDisabled`（:289-313），它们读 `attemptedNext`、`validation`、`hasConflict`、`pendingFull`、`composeStep`，而这些分别属于“信笺”与“清样”两个步骤。另有 `pendingFocusSelector` 与 `flushPendingFocus` 在外壳的滚动容器里 `querySelector` 子组件的字段（:403-414）；`scrollEl`/`bodyScrolled`（:133-134）驱动外壳页签条的分隔线；`confirmOpen/pendingConfirm` 的 AlertDialog 供草稿页、已发送页、问题页三处共用（:141、:512-528）；`stepDirection` 的 Transition 包着编辑与预览两个步骤。
+
+计划只说“四页各有自己的状态，样式随组件走”。拆开后 ComposeStep、PreviewStep 不能各自拥有页脚，必须由外壳或控制器（见 2）持有这些状态并向下传，否则：页脚状态行要么由子组件经事件逐项上报（上报与渲染之间多一拍，e2e 看到的 `data-dialog-status` 会晚一帧），要么页脚搬进子组件（`FloatingWindow` 的页脚不在滚动区内，做不到）。请在计划里写明状态归属表（外壳、控制器、各页本地），以及六个组件里哪些是纯 props 视图。
+
+另一点：同名 `.md` 的标签规则（components.md:64）要求调用 `useFeedbackText()` 的组件标 `state:inject`；若子组件自己调 `useMessages()`，会带 `io:` 或 `state:shared-read`，components.md:177 说含 `io:` 的只能在真实产品界面验证，Lab 场景就挂不了。建议六个组件保持纯 props，数据只在外壳一层接（计划现有措辞“数据来源换成 composable”没有指明接在哪一层）。
+
+## 4（重要）confirm 没有环境入参
+
+事实：预览的请求体由窗口里的 `buildPreviewPayload(draft, environment)`（model.ts:224）算出，环境来自 `windowEnvironment({desktop, locale})`（feedback/web/environment.ts：系统看浏览器平台、运行形态看窗口是否在桌面壳、语言取窗口的显示语言）；该文件头写明服务端的 `process.platform` 窗口拿不到、两边“在同一台机器上结果相同”。Spec 反馈输出 9、20 要求预览全文与实际请求体逐字段相同，surveys 输出 9 的做法是窗口把“这一步显示的那一份（包括当时环境的取值）”交出去存。
+
+app-backend S4 第 4 条的 `confirm(id, version)` 只有编号与版本，请求体由服务端在 confirm 时生成（“存请求体”）。服务端不知道窗口的界面语言（多个窗口可以不同）、`form`（desktop 或 cli）与浏览器报的 `os`，生成出来的环境可能与用户刚看过的不同，也与 `windowEnvironment` 的口径分叉。要么 `confirm` 带上窗口算好的 `environment`（服务端校验后用它拼体），要么带上整份预览文本由服务端核对版本后原样存。请前后端计划统一。
+
+## 5（重要）发送结果的来源与 busy 时长
+
+事实：夹具里 `onSendDraft` 先 `confirmDraftToPending`，再 `setTimeout(450)` 调 `settlePendingFeedback`，据结果切到 `result-recorded`、`result-uncertain` 或回到 edit（FeedbackWindowFixture.vue）。`submitting` 期间窗口 `:busy="submitting"`（FeedbackWindow.vue:558），页签全部 `disabled`（:246-251）。FloatingWindow.md：`busy` 时关闭、确认与缩放都不生效，Escape 也不关。
+
+后端计划的 `confirm` 只负责“一次 update 定下”，发送由 outbox 异步做。窗口怎么知道首次尝试的结果（记入、结果不明、被判不合格退回）没写：是 `confirm` 等到首次尝试结束再回，还是窗口从 `messagesChanged` 的状态变化里推断（pending 消失且出现 sent；pending 仍在且 `sentEver`；草稿重新出现且带 `returnedReason`）？两种做法界面不同。
+
+数字：请求超时 30 秒（feedback.surveys 输出 11，messages 输出 12 同问卷）。若 `submitting` 沿用原型，窗口最长 30 秒不能关、不能切页签。Spec 反馈输出 21 只要求“发送之后窗口留在结果页”，并没要求这期间不能关；确认已经存为待发，随时可关。建议 busy 只覆盖 `confirm` 这一次 RPC（毫秒级），之后的等待用页面内进行态，可以关窗，结果以后在“已发送/正在发送”页体现。还有 `confirm` 的 RPC 自己断线或超时（结果未知）时的界面，需要读回状态判断，计划没写。
+
+## 6（重要）“AI 助手起草”标记三处说法不一
+
+- Spec 输出 19：“Agent 写的草稿且没被打开过时写‘AI 助手起草’（打开后随归属消失）”。
+- Spec 输出 6：用户点列表、点卡片或通知的“审阅”、或在它上面输入才算打开；窗口为了显示而自动选中的不算。
+- 原型：`showAiDraftBadge = draft.owner === "agent" || claimedDraftId === draft.id`，并且在本窗口本地 `editedDraftIds` 出现该草稿（即输入过）后才隐藏（FeedbackWindow.vue:257-262）。也就是点“审阅”打开后标记仍在，直到输入第一个字；刷新或换窗口后 `claimedDraftId` 丢失，标记消失。这与 Spec 19 的“打开后随归属消失”字面相反。原型还有一个场景 `agent-unclaimed`（“自动选中的 Agent 草稿，输入后归用户”），Spec 6 说自动选中不算打开，但产品里窗口什么时候自动选中一份 Agent 草稿、计划与 Spec 都没写。
+
+计划的 12 场景里没有这一项，也没说 `claimedDraftId` 与 `editedDraftIds` 这两个窗口本地状态在产品里是否保留。要定：标记按服务端归属（打开即消失，改 Spec 19 之外的原型行为）还是按窗口本地（保留原型，改 Spec 19 的文字，并接受刷新后消失）。这是行为决定，应在实施前交开发者确认，不应由实施者在拆组件时顺手选。
+
+## 7（重要）Q3 的答案：ToolCallView 不带工具 id
+
+事实：`packages/nb-agent-ui/src/types.ts:48-80` 的 `ToolCallView` 只有 `id`（调用 id）、`name`、`status`、`args`、`result`、`invocation` 等，没有工具 id。`kernel-transcript.ts:531、639、779、952` 都是 `name: toolName(call.tool)`，其中 `toolName` 是宿主传入的 `displayToolName`（session-host.ts:240：取 id 最后一段，`edit-replace` 改 `edit`，`ask-form` 改 `ask`，`AGENT_TOOL_KEYS` 里的显式映射除外）。`registry.ts:426` 的 `resolveTool(toolName)` 只按这个视图名精确匹配 `toolNames` 或前缀。
+
+所以 Spec 输出 71 说的“对话里的每次调用因此要带着它的工具 id”今天不成立，计划写成“实施第一步核对它现在是否带”并把改动范围描述成 `nbook.agent` 的登记，其实要改 `nb-agent-ui` 本身：`ToolCallView` 加可选 `tool`（工具 id）、`kernel-transcript.ts` 四处填它（含 eval 嵌套调用 `children` 的那条，:639 的 `child.name` 分支）、注册表按 id 解析（新字段或新入口）、`checkToolNames`（registry.ts:361-374）加 id 维度的冲突检查，`nb-agent-ui` 的 `harness.contract.test.ts` 与 `registry.test.ts` 同步。风险：该字段进入所有会话回放；`nb-agent-ui` 是“纯 TS 加 Vue 层，宿主注入”的包，工具 id 的概念在这里是新词，需要在包的文档与类型注释里定义。S7 的工作量与审查范围因此比计划写的大，建议把“加 tool 字段”单独成一片先做。
+
+## 8（重要）toolCards 贡献点的位置、时序与实现形状
+
+1. **位置**：计划把 `toolCardsPoint` 放进 `agent/shared/points.ts`。该文件头明确说它是服务端的贡献点，并且被 SDK 的 `agent` 子路径转出，“不拖这边的文字类型”；浏览器入口的贡献点另放文件（`shared/status-item-point.ts` 的文件头与 `agent/web/plugin.ts:57、183、188、1137` 的登记、`receives`、`receivers` 三处是现成样板）。放进 `points.ts` 会把浏览器侧类型带进 SDK 出口。
+2. **时序**：计划说“把收到的贡献并进 `baseContributions`”。但 `baseContributions` 是 `conversationParts()` 里算一次的静态数组（web/plugin.ts:723），状态栏项走的是 `positionRegistry` 里的 `computed(() => create([...base, {source: "agent.statusItems", statusItems: statusItems.entries.value}]))`（:801-803），这样晚到的贡献才会重建注册表。`nbook.feedback` 的入口是 onStartup 激活、与 agent 的对话视图先后不定；照计划写，先打开的对话看不到卡片，且不会自己补上。要照 statusItems 的写法放进 computed。
+3. **形状**：Spec contributions 输出 28 写实现是 `{load(): Promise<Component>}`，组件属性是“这次调用的视图（工具 id、参数、状态、结果）与 `sessionId`”；而 nb-agent-ui 的 `ToolRendererEntry`（registry.ts:76-110）要的是 `label`、`icon`、`category`、`summary`、`presentation`，`node` 组件拿到的是 `ToolComponentProps = {ctx, services, locale, call}`（:128），没有 `sessionId`。计划没写适配层：谁把声明与 `{load}` 转成 `ToolRendererEntry`（label、图标、summary 从哪来；`presentation: "node"|"line"` 对应哪个 category）、`sessionId` 从 `ctx` 的哪里取、`load()` 异步而注册表同步创建（要先加载好或用 `defineAsyncComponent`）。
+4. Spec 28 要求的诊断 `tool-card-invalid`（`tool` 不是自己的工具、同一工具两条贡献、非内置插件）与 `tool-card-failed`（加载失败按缺省画法）没出现在计划的任何一片或测试里；plan.md 第 6 节验收映射只列了“登记冲突测试”。注册表对重复 `toolNames` 是抛 `AgentViewRegistryConflictError`（registry.ts:361），放在 computed 里会让整个对话视图崩溃，而 Spec 要的是“不生效、写诊断”。
+
+## 9（重要）AGENT_TOOL_KEYS 的登记无效且与 Spec 71 矛盾
+
+app-backend S7 末条：“`session-host.ts` 的 `AGENT_TOOL_KEYS` 显式登记 `feedback_draft`、`report_issue`，免得 id 末段撞名”。核对：`AGENT_TOOL_KEYS` 是“工具 id → 视图键”的表（session-host.ts:207-214），键的写法如 `nbook.agent.wait` 映射到带点的 `agent.wait`，作用是让别的插件的 `x.wait` 取最后一段得到 `wait` 时撞不上。把 `nbook.feedback.feedback_draft` 映射成 `feedback_draft` 等于缺省值，别的插件有同名末段的 `x.feedback_draft` 仍会得到同一个视图键，保护不到任何东西；要真有保护，需映射到不会撞的键（带点的）。更根本的是 Spec 71 明说卡片“按工具 id 认（不按显示用的工具名，免得与内置工具撞名）”，登记表是视图名那条路，应该删掉这条，改为 7 里的 id 方案；`displayToolName` 对这两个工具不需要登记任何东西（缺省取末段即 `feedback_draft`、`report_issue`，思维链里没登记的行仍用它）。这条在后端计划里，前端审查者应通知后端审查者一并改。
+
+## 10（重要）卡片的状态来源
+
+原型 `lookupDraftCardState(state, draftId)` 吃整份 state（FeedbackToolCards.vue 的 `props.state`）。计划写成“状态由卡片按草稿编号问远程”。长对话里有多张卡、历史会话回放还会一次挂出很多张：每张卡一次 RPC 加一次 `messagesChanged` 订阅会放大成 N 次调用。应该是 `nbook.feedback` 浏览器入口里的一份共享快照（引用计数的单个订阅，复用 `useMessages()`），卡片只按编号在快照里查；快照未就绪时卡片按 Spec 输出 7 的哪一态画、不就绪时间过长怎么办也要写（不能闪成“草稿已不在”）。卡片组件由 `nbook.feedback` 提供，要读它自己的快照；`ToolComponentProps` 里没有 feedback 的服务，用闭包或 provide，计划没说，涉及到 8 的适配层。
+
+## 11（重要）命令与菜单的落地细节
+
+核对 `projects/web/plugin.ts:72-101、206-218` 与 `workbench/web/titlebar/menu-items.ts:29`：帮助组 `1_help` 里现有欢迎 order 1、文档 order 2，反馈 order 3 无冲突，Spec 表（workbench-shell.md:59）也一致。要补的：
+1. 计划把命令放进 `web/plugin.ts` 的 `invite` 入口。该入口在没有通知服务的窗口（设置窗口、测试窗口）里走 `if (notifications === null) return {contributions}` 的早返回（invite.ts:96-105），文件头写明“贡献点要求每条贡献都有实现”。新增的命令与菜单项实现必须出现在两条返回路径里；没有浮层宿主的窗口里命令的 `run` 要回 `{ok:false, code:"unavailable", reason}`，否则命令面板里有“发送反馈…”而点了无事发生。
+2. 命令声明必填 `effect`（"read"|"write"）、`args`、`title`、`category`；打开窗口要新建草稿，应当是 `write`；`expose.agent` 缺省是 never（registry.ts:149-151），无需写。文案键要进 feedback 目录：`commands.nbook.feedback.open.title` 与 `.category`（照 projects 目录的写法，locales/zh-CN.json 第 20-37 行），菜单项不另写 label 时取命令标题。
+3. 入口要加依赖 `commandServiceKey`（若需要）与菜单实现的 `menuImplementations`，这些在计划里一个字没提。
+
+## 12（重要）常驻通知“被移除”的回告
+
+Spec issue-reports 输出 15：同一窗口同一时刻至多一条反馈常驻通知，要交下一条时等“它从那个窗口移除（用户按了动作或关掉、或被撤掉）”；app-backend S8 用远程事件 `noticeSettled` 由窗口上报。前端侧计划（app-web S11 只有一句“`invite.ts` 同一套订阅事件发出：tone、常驻、动作”）没写回告的实现。通知服务的合同（workbench/shared/contracts.ts:170-176、notifications.md 输出 18）是：`onClose` 只在用户点关闭、中心移除或“全部清除”时调一次；点动作、发出方 `dismiss`、按时消失、中心超过 100 条被挤出、页面卸载都不调用。因此前端必须在三处自己上报：`action.run`、`onClose`、自己调用 `dismiss`（询问被设置页的回答撤掉，草稿提醒被新的替换）。中心被挤出这条路没有回调，服务端的槽会一直占着，后续的问卷邀请与询问都被挡住，直到窗口刷新。要么服务端槽设超时，要么承认为已知限制并写进计划。
+
+另外 `invite.ts` 现在只订阅 `invited` 一种事件且“只有拿得到通知服务的窗口才订阅”；询问、草稿提醒、撤回三种新事件的订阅、取消订阅与“订阅着却发不出通知的窗口会白吞”的约束（invite.ts 文件头）要沿用，计划没说新事件是否并入同一订阅与同一资格。
+
+## 13（重要）S6 的改名打坏现有定位
+
+S6：“页声明 `FEEDBACK_SECTION` 的标题由‘问卷’改‘反馈’”。核对到的引用：
+- `packages/neuro-book/e2e/support/feedback.ts:164`：`page.locator("[data-settings-nav]").filter({hasText: "问卷"}).click()`，所有设置页问卷用例（feedback-surveys.e2e.ts、telemetry-notice.e2e.ts 等经此辅助）都会因此找不到入口。第 7 节“基线”与第 8 节分工没有把它列入。
+- `plugins/plugins/shared/builtin-names.test.ts:39`：`nbook.feedback` 的显示名 `{"zh-CN": "问卷", "en-US": "Surveys"}` 与说明“官方站发布的问卷：…”，插件列表里仍写“问卷”，页面却叫“反馈”。
+- `settingsPages.nbook.feedback.description` 仍是“NeuroBook 的调查问卷”，图标仍是 `i-lucide-clipboard-list`（settings-page.ts:40-47）。
+- `settings-page.dom.test.ts`、`SurveySettingsPage.dom.test.ts` 里按“问卷”字样的断言。
+改名应同时改这些，并先改 e2e 辅助函数再开宽范围（记忆“改定位点前先改 e2e 辅助函数”）。surveys.md 输出 6 里已有“改名‘反馈’”的 planned 说明，Spec 侧是对的。
+
+## 14（重要）Lab 场景数对不上
+
+计划写“窗口 12 个场景：空白、确认、草稿、已发送含正在发送、冲突、退回、满额、联网前提不成立、英文窄屏各一”。括号里是 9 项，不是 12。原型 `drafts/w00053-t11/fixtures.ts` 实际有 17 个窗口场景（from-help、from-card-review、agent-unclaimed、preview、drafts、with-pending、sent、issues-from-prompt、issues-auto、issues-blocked、network-dev、limits-reached、empty，以及四个 `*-narrow-english`：写反馈、发送前确认、已发送与正在发送、Agent 遇到的问题），另有设置页 5 个、卡片 4 个。对照：
+- 计划列的“冲突”“退回”两项原型里没有场景（夹具有 `simulateExternalEdit` 控件，但没有预置场景；“退回”靠发送结果下拉现点）。Spec 19 要求的版本冲突页脚与“重新载入”、输出 11 的退回原因因此没有可看的静态场景。
+- “英文窄屏各一”会把原型里按页分开的四个窄屏英文场景（写反馈、清样、已发送、问题页）压成一个，而 Spec 20 明说窄窗口与英文界面下摘要换成一列、不溢出，components.md:183 要求 390×844 下核心操作可完成；问题页与已发送页也各有英文长文本。
+- 原型的 `agent-unclaimed` 场景计划里没有（见 6）。
+按 `feedback/web/lab/fixtures.ts` 的既有约定（场景 id 以 `english` 结尾用英文界面，带 `narrow` 看 phone 视口）逐页列表，并把每个应用侧可挂载子组件（见 3）的登记写进计划。
+
+## 15（重要）管理面板两页：前提与版面
+
+1. **list-query.ts 的前提不实**：site.md S3 说它“现在只有一个枚举加关键字，要扩成可声明多字段的形式”。核对 `pages/admin/list-query.ts`：`ListSchema<Field>` 本来就是任意字段的表，`readListState`、`listQueryOf`、`withField`、`listKey`、`anchorFor` 全是按 `Object.keys(schema)` 遍历的，并且已有 `oneOf`、`matching(pattern)`、`searchText(max)` 三个字段构造器；UsersPage 的 `SCHEMA` 只是恰好两个字段。多字段筛选直接写一张表即可（日期用 `matching`，输入框用 `searchText`）。计划里“扩成”会无谓地改一份有 `tests/admin-lists.test.ts` 守着的纯函数。
+2. **没有“DataTable 的筛选插槽”**：`AdminListFrame.vue` 只有 `head`（页名旁，实际落在 `PageHeader` 的 meta 单行）、默认（表格）和 `foot` 三个槽，表格一格 `min-height: 330px`、页面不滚。Spec 24 要的“上方是按工具汇总的份数与两张表的用量，下方是通用表格；工具、应用版本输入框、日期范围、删除符合筛选的报告”放不进单行 `head`（1024 宽会溢出或折行），汇总带也无处放。需要新增版面零件（带 `.md` 与 dom 测试）或给 AdminListFrame 加槽，两页 e2e 只测 1440 与 1024 两个宽度也不够，窄屏没有计划。
+3. 日期范围按“服务端日”（site.feedback 输出 19）过滤，而 `DateInput` 与 `ClosesAtInput.md` 的做法是浏览器本地时区；范围的时区口径计划与 Spec 都没写。
+4. 导航键是类型化的 `AdminTextKey`（AdminNav.vue:20-27），要加 `admin.reports.*`、`admin.messages.*` 文字目录；`tests/build.test.ts` 守着管理面板目录不进普通用户下载，计划没提。
+5. 文字当纯文字：模板用 `{{ }}`、不用 `v-html` 即可；反馈正文有换行，需要 `white-space: pre-wrap`；联系方式是个人信息，列表里是否整列显示由 Spec 输出 25 的“按联系方式搜”可见，无新增发现。
+
+## 16（建议）文案迁移的三个遗漏
+
+事实：`copy.ts`（604 行）的 `PrototypeCopy` 里有函数成员，不能直接落成 JSON：`clearIssuesTitle(count)`（:125，中文“清空全部 n 份问题报告？”）、`validation(field, issue)`（:145，3 字段乘 4 种问题的原因）、`surveyMeta(count, month, day)`（:151）；英文的单复数也要走目录的 `_one/_other` 写法（现有目录 `invite.message_one/_other` 是样板）。计划只写“中英文写进 locales”。另：
+1. `copy.ts` 的 `envLabels/envValues`（应用版本、发行渠道、运行形态、系统、界面语言及取值名）与现有目录的 `environment.*`（appVersion、channel、form、os、locale、channels、forms、oses、locales）重复，应复用，不要新开一份。
+2. 窗口里 `inlineLabelWidth`、`proofLabelWidth`、`envLabelWidth` 按 `props.locale === "en-US"` 取不同的 rem（FeedbackWindow.vue:317-319），按语言写死宽度。产品里没有 `locale` prop，需要改成按内容（`max-content` 或 grid 的 `auto` 列）或明说取显示语言；否则新增语言（以后）要改组件。components.md:295 也要求会被嵌进别处的组件不按视口排版。
+3. 新增分组名要避开现有的 `dialog`（问卷对话框：next、back、close、raw、environment 等键，语义与新窗口重叠但不是同一个文案）、`page`、`invite`、`settings`、`settingsPages`、`environment`；按“窗口、写反馈、清样、草稿页、已发送页、问题页、卡片、命令”各开新分组即可，没有现成冲突。`locales.test.ts` 要求中英键一一对应、值非空，新增键一起过。
+
+## 17（建议）时间显示
+
+`copy.ts:597-604` 的 `formatTimestamp`、`formatShortTimestamp` 直接截取 UTC ISO 字符串（`iso.slice(5, 10)`、`slice(11, 16)`）显示，已发送的 `sentDate` 也是 `datePart(now)`（model.ts:662）的 UTC 日。原型里时间是假数据看不出，产品里用户在 UTC+8 看到的“最后修改的时刻”与“发送日期”会差最多一天或八小时。Spec 只写“最后修改的时刻”“发送日期”，没写时区；按本机时区显示是显然的期望，要在计划里写明并用注入的时区测试（测试场地的时钟是手动的，见记忆）。
+
+## 18（建议）校验规则与上限有两份
+
+app-web 要把 model.ts 的 `validateDraft`、`countCodePoints`、字数阈值搬到 `shared/messages.ts`，同时 site.md S1 在合同包 `rules.ts` 里新增 `messageIssues` 与 `limits.ts` 里的 `MESSAGE_TITLE_MAX = 100` 等。原型 model.ts 自带一套常量（TITLE_MAX_CODE_POINTS = 100、BODY 5000、CONTACT 200、FEEDBACK_MESSAGE_PATH 等，model.ts:11-27）。`./constants` 子路径是 neutral 侧（architecture.test.ts:139），窗口与 shared 可以直接引用，所以应让 `shared/messages.ts` 只做“逐字段原因与首个不合字段”的薄层，规则与上限引合同包，不要在应用里再留一份。细节：合同写“码点数按原样算（应用发出前已去掉首尾空白）”（protocol.md:113），应用侧写“去掉首尾空白后算”，`validateTextField` 先 `trim` 再判控制字符，二者要一一对上，并对同一批用例两边跑一遍。
+
+## 19（建议）空白草稿累积
+
+Spec 输出 1、18：帮助菜单与命令每次都新建一份空白草稿，已打开时“揭示它并新建一份”；输出 21：结果页“完成”回到新的空白草稿；原型 `openFromHelpMenu` 就是无条件 `onCreateDraft`。用户点 20 次菜单就得到 20 份空白草稿，之后“新建反馈”不可用、页脚写“已满”，且这些草稿计入输出 15 的上限、出现在草稿页。Spec 与计划都没有“空白草稿不落盘”或“复用已有的空白草稿”的规则。属于行为决定，建议在实施前定（例如：已有一份没写任何字的用户草稿就直接打开它，不新建），不要由前端自行取舍。命令在 `submitting`、预览步、满额时的行为也同样没写。
+
+## 20（建议）e2e 属性表与 Spec 17 到 22 的对应
+
+plan.md 第 8 节的 `data-feedback-*` 覆盖了主路径，缺口：
+- 输出 17 的页签份数（后三个写份数、0 也写、正在发送不计入已发送）没有属性；Tabs 自带 `data-tab-value`，并且 `TabsItem` 有 `attrs` 可加 `data-*`，所以 `data-feedback-tab` 只是别名，份数要另加。
+- 输出 19 的“当前没有打开的草稿”与“新建反馈”、字数提示、“重新载入”（状态行动作，对应 `data-dialog-status-action`）没有属性。
+- 输出 15 的“已满 20 份/5 份/50 份”文字、输出 22 的“需修改”标记与退回原因没有属性，验收 4 的最后一句（400 回草稿、原因留着、改字后仍在、再点发送才清除）需要一个判定点。
+- 输出 21 的结果页“完成”“查看已发送”“查看正在发送”、输出 22 的行内放弃确认（“保留”“确认放弃”）与行末菜单没有属性。
+- `data-feedback-save-state`：窗口窄于 420 像素时 FloatingWindow 没有常驻的中性状态行（ModalDialog.md“默认页脚”：按钮平分整行的窄框，平时的中性状态不画），所以保存状态在窄窗口不渲染（Spec 19 也写“窄窗口时状态行只在有原因时出现”）；该属性的 e2e 只能在宽窗口断言，应写进表里。
+- **同页重名**：现有问卷对话框已经在用 `data-feedback-summary`、`data-feedback-summary-row`、`data-feedback-raw`、`data-feedback-env-toggle`、`data-feedback-result`、`data-feedback-cancel`（SurveyPreview.vue:75-107、SurveyResult.vue:31），且 `e2e/support/feedback.ts:149-153` 的辅助是整页不加作用域的 `page.locator("[data-feedback-summary]")` 等。新窗口与问卷对话框都是非模态 FloatingWindow，可同时打开；同名属性会让现有辅助匹配到两处、严格模式下失败。要么新属性换前缀（如 `data-feedback-window-…`），要么辅助都加作用域并先改辅助再开宽范围。
+
+## 21（建议）键盘、焦点、读屏、断线
+
+事实与缺口：
+1. 再次触发入口时 Spec 要“揭示”已开的窗口；FloatingWindow 对此的规定是“同一个对象再点编辑时，把开着的窗口提到最上，不开第二个”，用 expose 的 `raise()`（FloatingWindow.md“一个对象一个窗口”）。计划只写“切页签与选中项”，没有 `raise()`，窗口被别的 FloatingWindow 盖住时用户看不到。
+2. Escape 会请求关窗（`closeOnEsc` 缺省真），原型 `dirty` 固定为 false，所以编辑中按 Esc 直接关。与 1 的真保存结合：关窗（含 Esc 与关闭按钮）前必须冲刷未发出的保存，否则丢最后一段输入；这条与发现 1 合并实施。
+3. `initialFocus` 只在 `focusBodyOnOpen && 写反馈页 && 编辑步` 时指向正文（FeedbackWindow.vue:565），点通知“审阅”或“查看”打开时焦点落在 `[data-feedback-scroll]`；而通知的动作按钮点后随通知移除，关窗后焦点“还给打开前的元素”也已不存在。三种入口（Spec 18）各自的焦点落点，以及关窗后焦点回到哪里，计划没列。
+4. 状态行经 FloatingWindow 的 `aria-live` 播报（ModalDialog.md“默认页脚”）；原型“保存中…/已自动保存”的交替若进了这一行，会随输入反复播报（未在读屏下实测，从代码推断）；应只在变为“已保存”或失败时播。
+5. 断线：计划写了“先订阅再读，断开重连后重读”，但 `copy.ts` 里没有任何“保存失败”“连接已断开”的文案（只有 returnedInvalid 与 redactFailed）。Spec 失败表里“确认时存不下待发的反馈：显示发送失败”“存草稿时版本不对”有，“保存请求本身失败或超时”没有。断线期间继续打字的内容放哪里、重连后是否重放、`confirm` 超时按未知处理（见 5），要有界面态。settings-page.ts 的 `onResync: () => void read("state")` 是读侧样板，写侧没有。
+
+## 22（建议）SettingsActionRow 的声明
+
+S11 用 `SettingsActionRow` 包 `SegmentedControl` 做“发送设置一行”。其 `.md` 第一段写明“它不对应任何配置项，所以没有已修改、恢复默认与层的规则”，现有用法是“测试代理”“现在更新”这类动作（网络页）。发送设置是要持久化的三态值（没问过、自动、不发送），语义上是配置项。这是计划已承认的库缺口（需要时另开 Task 给 SettingsRow 加属性），实施时应同步改 `SettingsActionRow.md` 的用法说明，并把三态值的存放位置写清（记录里还是设置里；app-backend 里 `feedback.issues` 记录是否含它我没有核对到）。

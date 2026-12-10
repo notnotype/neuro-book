@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t01-survey
-status: active
-updated: 2026-10-28
+status: done
+updated: 2026-12-10
 ---
 
 # 调研与讨论清单
@@ -14,6 +14,8 @@ updated: 2026-10-28
 合同：只读调研，行为合同未变。
 
 ## 当前状态
+
+2026-12-10 关闭（开发者定）：调研的结论已分散进各 Task，讨论顺序走完。
 
 - 调研（2026-10-28）：
   - [仓库内的现状](../../research/2026-10-28-repo-survey.md)：harness 两条线、新应用现状、文档冲突、其它 Work 里相关的未完成事项、旧应用的 Agent 功能面、nb-story 问答的预演；
@@ -27,4 +29,4 @@ updated: 2026-10-28
 
 ## 下一步
 
-开发者读报告、按需批注；从 t02 开始逐个讨论。批注用 `nbdev answers w00032-agent-integration t01-survey report` 读，读到的决定写进对应 Task 的 README。
+无。

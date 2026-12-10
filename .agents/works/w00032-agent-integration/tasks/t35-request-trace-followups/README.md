@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t35-request-trace-followups
-status: planned
-updated: 2026-11-15
+status: shelved
+updated: 2026-12-10
 ---
 
 # 模型请求查看器的后续：t30 没做的几项
@@ -30,7 +30,7 @@ t30 记为已知限制、要不要做开工时再定：比较的候选只来自�
 
 ## 当前状态
 
-2026-11-15 新建，尚未开工。
+2026-11-15 新建，尚未开工。2026-12-10 搁置（开发者定）。
 
 ## 下一步
 

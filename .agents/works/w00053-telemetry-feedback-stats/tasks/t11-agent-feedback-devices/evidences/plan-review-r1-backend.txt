@@ -1,0 +1,153 @@
+w00053 t11 实施计划（后端部分）设计审查：发现清单
+范围：plan.md、plan/site.md、plan/app-backend.md（app-web.md 只看对后端的影响）。只读，未改仓库。共 17 条：阻断 3、重要 11、建议 3。
+
+| 编号 | 级别 | 一句话 | 位置 |
+|---|---|---|---|
+| F1 | 阻断 | 两条记录 maxBytes 写 2 MiB，defineRecord 上限是 1 MiB，加载即抛错 | app-backend S4 第 3 条、S10 |
+| F2 | 重要 | 记录大小估算偏小（12 KiB/份，实际最坏 21.5 KB/份，合计约 930 KB 占 1 MiB 的 89%）；整份状态推送逼近 RPC 1 MiB 帧上限；自动保存整条重写 | app-backend S4 |
+| F3 | 阻断 | outbox 只给 load/save、post、三类 classify：丢原子认领，装不下三种结算、三种过期策略、批量发送、随机延迟 | plan.md 第 2 节、app-backend S4 第 1 条 |
+| F4 | 阻断 | RateLimiter 的 check/commit 一批多份时额度形同虚设（16 份只计 1，约 48 倍），且没有改限流包的条目；限流器应为四个 | site.md S2 store |
+| F5 | 重要 | 反馈的校验先后与报告相反（重发 200 先于 storage_full），计划统一成上限在前；“已有加这次是否超过”与“达到上限”不一致；feedback_usage 未播种初值 | site.md S2 |
+| F6 | 重要 | 批量重试：拆分状态没落点、413 无 field、体里 retryAfter 未夹紧、deferred 被计入退避、storage_full 的 Retry-After 头现有分类不取、新错误码让 sender.ts 穷尽性编译失败 | app-backend S11、sender.ts |
+| F7 | 重要 | report_issue 归类要工具目录，toolCatalog 只在 ProfileAdmin 上且明确不进 agentKey，反馈插件拿不到 | app-backend S10 |
+| F8 | 重要 | 漏临时帮手 Profile 的 optional；激活早返回路径上工具不交出；测试场地没有 agent、projectsKey，收件端测试辅助也要加 | app-backend S7、S10、测试 |
+| F9 | 建议 | 会话限额按存下的报告计数，清空、过期、挤掉、fork 与子会话会让它重置，写成已知限制 | app-backend S10 |
+| F10 | 重要 | purge “不改”不对：四个新限流器要进 sweep 数组，否则来源地址按时离开内存的 Spec 失守 | site.md S2 |
+| F11 | 重要 | 新路由复用 jsonOnly/invalid 会回 invalid_response，Spec 是 invalid_batch/invalid_message | site.md S2 ingest |
+| F12 | 重要 | 管理接口：appVersion 无列无索引、排序索引不对、LIKE 通配符与非 ASCII 大小写、单事务批量删除卡住收件 | site.md S2 admin |
+| F13 | 建议 | “删除后调一次 WAL 截断”：purge 已每 10 分钟做；admin 没有 db 句柄、busy_timeout=0 | site.md S2 admin |
+| F14 | 重要 | 脱敏：projectsKey 读代码即可确认能用，“开工实测”不是风险所在；真缺口是依赖 required 取舍、title 要 readMetadata 与缓存、漏 3a 邮箱、核对步被占位词误伤、第 2 步无词边界 | app-backend S9 |
+| F15 | 重要 | notices 与 inviter：重判与交出的所有权、noticeSettled 方向错（应是方法）、槽泄漏、遥测告知谓词只有“运行前”、替换旧提醒要撤销接口 | app-backend S8 |
+| F16 | 重要 | 切片与验收映射：S5 依赖 S10 才有的 issues 后端；段 A 的 e2e 含 S7 的卡片；映射表缺 issue-reports 输出 7、8、14 到 17、agent.permissions、builtin-profiles 21、workbench-shell 菜单项；“sender.test.ts 全过”要求构造形状稳定 | plan.md 第 5、6、8 节 |
+| F17 | 建议 | 工具实现的小项：owner 与草稿“归属”别混；read 例外无用例；写后退出会重复建草稿；记录字符串上限用码点 | app-backend S7 |
+
+仔细检查后没有发现问题的方面：
+- SQL 注入：现有 store.ts 全部用 db.query 的具名参数，计划沿用即可（无拼接面）；无界输入的长度上限见 F12-c。
+- 迁移规则：0002 不含 PRAGMA/ATTACH/VACUUM 的写法与 nb-site-server/AGENTS.md、db/migrate.ts 的 FORBIDDEN_STATEMENT 一致。
+- 备份：prepareFeedbackBackupCopy 只 DELETE feedback_response，新表原样进副本，“backup.ts 不改”成立。
+- 事务顺序：单连接同步事务（store.ts 文件头），计划的“一个事务里加减 usage”成立；批内“越过上限照常记完”在批开头判一次即可满足（见 F5 的写法）。
+- 验证清单里的现有文件（feedback-surveys.e2e.ts、telemetry-notice.e2e.ts、surveys.e2e.ts、admin-lists.e2e.ts、sender/inviter/plugin 测试）都真实存在。
+
+=== 详细论证（按核实顺序追加；开头的发现清单在文件最前） ===
+
+[F1 阻断] 两条用户层记录的 maxBytes 写 2 MiB，defineRecord 会抛 TypeError
+位置：plan/app-backend.md S4 第 3 条（feedback.messages，maxBytes: 2 MiB）、S10（feedback.issues，2 MiB）。
+事实：packages/neuro-book/src/shared/storage.ts:15 `MAX_RECORD_MAX_BYTES = 1024 * 1024`；descriptorProblem（同文件约 97 行）对 maxBytes > 1 MiB 返回“maxBytes 须为 1 到 1048576 之间的整数”，defineRecord 在模块加载时抛 TypeError（同文件 57-70 行）。现有 FEEDBACK_STATE 已经用满 1 MiB（contracts.ts:139）。
+后果：S4、S10 的服务端插件在加载时就失败，不是运行时降级。计划里“余量 2 MiB”的前提不存在，实际余量是 0：1 MiB 是硬上限，超了 partition.ts:342 抛 too-large，用户的草稿存不下。
+建议：改成“上限 1 MiB 是硬顶”，按下一条的最坏值重新定份数或拆记录（草稿一条、待发与已发送一条；或草稿正文不进列表视图）。
+
+[F2 重要] 记录大小估算站不住；整份状态既是写放大也逼近 RPC 帧上限
+位置：plan/app-backend.md S4 第 3 条“草稿至多 35 份 × 约 12 KiB（正文 5000 个码点按 3 字节、转义后）…合计小于 1 MiB”。
+核实：
+- 按它自己的 3 字节假设，正文就是 5000×3 = 15,000 B，已超过 12 KiB（12,288 B），标题与联系方式还要 (100+200)×3。
+- 最坏情形是 4 字节码点（emoji、CJK 扩展 B）：(100+5000+200)×4 = 21,200 B，加字段名与编号约 300 B，约 21.5 KB/份。存储用 encodeJsonValue = 紧凑 JSON.stringify（nb-runtime json-codec.ts:70），不把非 ASCII 转成 \uXXXX，所以不会更大。
+- 35 份 ≈ 752 KB；待发 5 份：存下的请求体是字符串里的 JSON，结构上的引号被再转义一次，约 22 KB/份，共 ≈ 110 KB；已发送 50 份（标题 400 B + 前 200 码点 800 B + 字段）≈ 1.4 KB/份，共 ≈ 70 KB。合计 ≈ 930 KB，占 1,048,576 的 89%。“小于 1 MiB”碰巧成立，但没有余量，加任何一个字段（比如来源会话标题快照）就会越界。
+- 每次改动“一次写完”意味着整条记录重写。普通用户很小；最坏情形下每次自动保存重写 ~0.9 MB。计划没写自动保存的合并或防抖，也没写 saveDraft 是整份还是 patch 的传输量。
+- messages() “整份状态”与 messagesChanged 事件把全部草稿正文推给每个窗口：packages/nb-host/src/shared/socket.ts:16 `RPC_MAX_MESSAGE_BYTES = 1 MiB`，rpc-listener.ts:81 把它设成 maxPayloadLength。最坏整份状态（再加上视图要补的来源会话标题、待发原文）≈ 0.93–0.97 MiB，会撞帧上限，链路被关闭。
+- 另：TypeBox 的 maxLength 数的是 UTF-16 单元，不是码点；记录 schema 里若直接写 maxLength: 5000，含 emoji 的合格正文会在 save 时被 Value.Check 判 invalid-value。计划没说 schema 怎么写字符串上限。
+建议：列表视图只带标题、类别、更新时刻、正文前 N 字，正文在打开时单取；事件只带变更的那一份编号与版本；schema 不写 maxLength，由 shared/messages.ts 的码点校验把关；把 35 份的最坏值按 4 字节重算并写进注释。
+
+[F3 阻断] outbox 的“参数”只够单项发送，答卷、反馈、报告三种结局与批量都放不进
+位置：plan.md 第 2 节选型表与 S4 第 1 步；plan/app-backend.md S4 第 1 条。
+对照 sender.ts 的真实结构：
+(a) 原子认领丢失。#attempt 用 store.update(change) 在一次条件写里“核对答卷还在、没有在途、限流时刻已到、写 attempt”，cancel 也在 update 里认领（cancelPending 要求 sentEver 与 attempt 都假）。state.ts 里 update 会在冲突时重跑回调（storage.ts UPDATE_ATTEMPTS=5）。计划给的构造参数是 load/save，load 后 save 没有条件，取消与发送“谁先写下谁赢”的不变量（sender.ts 文件头）失效。应传 update(change) 而不是 load/save。
+(b) 三类 classify 装不下结算。答卷要 accepted/ended/full/rejected 各自改不同状态（settleAttempt 写 marks）；反馈的 rejected 要把内容连同 returnedReason 退回草稿，invalid_message 与 payload_too_large 的原因文字不同；报告是按份的四类。outbox 应当收一个纯函数 settle(state, id, result)，而不是三类枚举。
+(c) 结局不同：答卷满 7 天丢弃正文，sentEver 为真时问卷记“没能确认”（expirePending）；报告满 7 天丢弃，不论发出过没有；反馈不过期（messages.md 输出 12）。sender.ts 的 #reschedule 把 storedAt+7 天当成唤醒时刻，#attempt 结算后也调 expirePending。计划完全没有“过期策略”参数，抽出来的 outbox 会让反馈被 7 天丢弃。
+(d) 批量：#wake 是 for (item of due) await #attempt(item)，每份一个请求；#backoff 按单个编号。报告要“全部待发按先后每批至多 16 份”“同一时刻至多一批在途”，claim 要一次写 16 份的 attempt，退避与 Retry-After 要整批共享。post(item, signal) 的签名放不下。
+(e) 0 到 60 秒随机延迟、“设置改成自动/启动/前提成立时各发一次”是报告独有，outbox 没有“不早于”的外部输入。
+(f) 前提：问卷与反馈的 networkOk 是 network==="ok"；报告要再加遥测“基础统计”开着、告知在这次运行之前写下、发送设置为 auto（autoOk 类）。outbox 需要每种用途各给一个“此刻能不能发”。
+(g) 另外要一起带的：settleInterruptedAttempts、tidy 里 storedAt 回拨夹紧、#storeBackoff、changed/warn 的事件名（sender.test.ts 可能断言 warn 事件名）。
+结论：风险 1 的兜底（抽不干净退回只共用 request.ts）实际会被触发；应在 S4 开工前把 outbox 的接口写成 update + settle + expire + due(batch) 四个注入点，并先在问卷上证明接口够用。
+
+[F4 阻断] 每小时新报告额度的 check/commit 在“一批多份”时失效（可绕过）
+位置：plan/site.md S2 store 一条“额度判与记分两步（先 check、记入成功后 commit），同 ingest.ts:192、200 的做法”。
+核实 packages/nb-site-rate-limit/src/index.ts：check(source) 在闭包里取下 count = counts.get(...)，返回的 commit 做 counts.set(source, (count ?? 0) + 1)；类型注释写明“check 与它给的 commit 之间不能有别的 take、check、commit”。现有 record() 一次事务只记一份答卷，所以用一对 check/commit 够。
+批量的后果（报告一批至多 16 份、每份各判额度）：
+- 在事务里对 16 份各调一次 check 而不 commit：16 次看到同一个 count，额度（缺省 60/小时）在批内永远不会用完，第 3 份起该 deferred 的也记入。
+- 事务后补 16 次 commit：每次都写 count+1（同一个捕获的 count），最终只多记 1。
+- 实际效果：每个请求记 16 份却只计 1 份。交报告请求额度 30/10 分钟 = 180 请求/小时 × 16 = 2880 份/小时，而不是 60 份/小时，是 48 倍；Spec 的“来源每小时报告额度”与 protocol 验收 3（额度设为 1 时第二份 deferred）都做不到。
+- 若改成每份 check→insert→commit 串着做（同步，不违反约束），则“事务回滚或撞锁不占额度”只对整批开头的失败成立，批中写失败会多扣。
+计划没有改 nb-site-rate-limit 的条目。需要新增按份数的 API（例如 check(source, n) 返回可用份数与一个 commit(k)），并给该包补单测。
+附：计划只写了 issueLimiter 与 messageLimiter 两个，Spec 配置表（site.feedback 约 76-79 行）是四个额度：报告每小时、报告请求每 10 分钟、反馈每小时、反馈请求每 10 分钟。index.ts 要建四个限流器；配置数 8 个变量没错。
+
+[F5 重要] 校验先后：计划把报告的顺序套到了反馈上；“已有加这次是否超过”与 Spec 的“达到上限”不一致
+位置：plan/site.md S2 store“顺序按 Spec 输出 15、17：先判份数与字节上限（storage_full）、再逐份判重发、每小时额度、记入。…上限判‘已有加这次是否超过’”。
+对照 protocol.md：
+- 报告（输出 15）：外壳 → 收件端已满 → 逐份(invalid → duplicate → deferred → recorded)。计划对报告成立，但漏了逐份的 invalid 一步，且 invalid 与 duplicate 的先后要由 store 保证。
+- 反馈（输出 17）：字段 → 编号已记入过（200 重发）→ storage_full（503）→ 每小时额度（429）→ 记入，“所以重发已记入的编号总得到重发的 200”。计划的统一顺序是“上限在前、重发在后”，对反馈是反的：表满之后，回执丢失重发的那份会得到 503 storage_full，而不是 200 duplicate，应用把它留着重试，直到有人腾出空间。两种相反的顺序要分别写，分别测。
+- 上限语义：Spec 输出 22 写的是“那张表达到份数或字节上限时 → storage_full”，批内越界“照常记完”，上限可被超出至多 16 份。“已有加这次是否超过”若按整批算，会拒掉一批只越过一点的报告；若按单份算，会在批中间停下。应写成“已有份数 ≥ 上限，或已有字节 ≥ 上限”，在批开头判一次。
+- usage 计数的初值：feedback_usage(kind PRIMARY KEY, rows, bytes) 没写迁移里插入 'issue'、'message' 两行；UPDATE 对不存在的行静默不动，计数永远为 0，storage_full 永不触发，GET usage 全为 0。迁移要 INSERT 两行或写成 upsert，并加一个“记入后 usage 增加”的测试。
+- 去掉的 purge/backup“不改”也有错，见 F10。
+
+[F6 重要] 报告批量重试的几处没写死，有死循环或长时间卡住的路径
+位置：plan/app-backend.md S11 发送一条；对照 protocol.md 输出 13、14、22 与 issue-reports.md 输出 12。
+(a) 拆分的收口。计划说“invalid_batch 与 413：field 非 format 时拆成每批一份逐份再发一次”。没有写“拆过”的状态放在哪。#backoff 是内存里按编号的，item 里没有 split 标记：重启后第一次发又是整批 → 又 400 → 又拆；每轮 +1 个必败请求，只在拆后的每份都能得到结果时才收敛。单份批仍收到 invalid_batch 时就应标被拒，但“一份待发”的普通批与“拆后的一份”无法区分（需要一个仅内存的 splitMode 或 item 上的标记），否则一份时会白发一次。
+(b) 413 没有 field。Spec 文字是“field 是 format 时整批留着，其余拆开”，413 的响应体是 {code:"payload_too_large"}，没有 field，应显式写成“field 缺省按‘其余’处理”。
+(c) 回应体里的 retryAfter 没有夹紧。现有 Retry-After 头走 retryAfterMs(response, now, RETRY_AFTER_RANGE)（sender.ts 的 RETRY_AFTER_RANGE：下限 30 秒、上限 1 天）；体里的秒数计划没说也夹紧。取 0 会在 wake 里连环重发，取极大值会把报告压到 7 天过期。
+(d) 退避与 retryAfter 谁盖谁。sender.ts #reschedule 取 max(retryAfter, backoff.notBefore)，后到的更晚者赢。deferred 若归进“结果不明”，#attempt 里的 #noteFailure 会让退避逐次加倍到 1 小时：服务端说 60 秒后再来，之前累计的网络失败退避却把它拖到 1 小时。deferred 不是失败，不应加退避计数，需要在 outbox 里单列。
+(e) 头里的 Retry-After 只在 429 rate_limited 取（classifyResponse 里 `case "rate_limited"` 才调 retryAfter()）。Spec 要求整批 storage_full（503 带 Retry-After: 3600）、unavailable、连不上都按头存下“最早下一次时刻”。当前 classify 对 503 返回 retryAfterMs: null，storage_full 按 1、2、4、8…分钟的退避重试，头一小时内约 6 个必败请求，没有按服务端给的 3600 秒等。反馈（messages.md 输出 12）同理。
+(f) 新错误码进 INGEST_FAILURE_CODES 之后，sender.ts 的 CODE_STATUS: Record<IngestFailureCode, number> 与 classifyResponse 的 switch 失去穷尽性，应用侧 typecheck 在 S1 就红。S1 的验证清单只有合同包内，没有跑 neuro-book 的 typecheck。
+
+[F7 重要] report_issue 的 tool 字段归类，计划没有取得“工具目录”的路径，而这条路径被明确关着
+位置：plan/app-backend.md S10“tool 字段归类（工具目录 toolCatalog 查内置插件工具名；全局对象方法按已登记对象名；第三方插件工具记 plugin）”。
+核实：toolCatalog() 只在 ProfileAdmin 上（agent/shared/contracts.ts:137），该接口注释写明“只给同插件的远程实现，不进 agentKey”；agent/backend/agent.ts:498 只在 profileAdmin 里提供。agentKey（contracts.ts:183-220）只有 create/session/hold/header/list/profiles/onProfilesChanged/running 等，没有工具目录。nbook.feedback 服务端插件（现有依赖见 backend/plugin.ts 的 dependencies 列表）拿不到它。
+需要二选一并写进计划：给 agentKey 加只读的工具目录查询（动 nbook.agent，要审），或把归类放在工具运行的上下文里（ToolContext.read(合同) 一类，需确认）。另外目录条目的字段是 plugin（贡献插件 id）与 object{name,method}，Spec 输出 3 的“内置插件工具名”是“交给模型的名字”即 providerName，而同名只有先出现的进工具集（contracts.ts:122 注释）；用 id 还是 providerName 比对要写清。
+顺带：agentKey.header(sessionId) 与 list() 可以取会话标题（S7 风险 4 的“实测”其实读合同就能答：有），不需要开工实测。
+
+[F8 重要] Profile 声明漏了临时帮手；工具贡献与激活的早返回
+(a) builtin-profiles.md 输出 21（planned）：临时帮手（ADHOC，defaultTools:false，adhoc.ts:24）要在自己的 optional 里显式列 report_issue；report_issue 是 defaultForAll，别的 defaultTools:false 的内置 Profile（session-title.ts:23）也不会有它。S7 只写了 MAIN_PROFILE_TOOLS.optional 加 feedback_draft，没有 adhoc；晋升 agent.builtin-profiles 时会漏。另外 defaultForAll 一加，断言各 Profile 工具集内容的现有测试（例如 agent/profiles.test.ts 引用了 toolCatalog，可能要改，未逐个核对）计划没列。
+(b) 工具是由服务端入口 activate 的返回值 {contributions: {[TOOLS_POINT]: …}} 贡献的（canon/backend/agent-tools.ts:352 同形）。feedback 的 activate 在记录打不开时早早 `return output`（backend/plugin.ts 里两处，文件头写“每条路径上都交出”）。工具必须也在这两条路径上交出并回 storage-failed，否则记录故障时 report_issue 与 feedback_draft 从工具集里消失（optional 的缺失不报 tools-missing，静默没有），模型不知道、也没有诊断，与“失败回 storage-failed”的 Spec 不符（从代码推断，未在真实运行时验证）。
+(c) 测试场地：testing/world.ts 的 feedbackWorld 只挂遥测与反馈两个服务端插件，没有 agent 与 projectsKey；验收里的“会话调 report_issue”“会话 A、B 调 feedback_draft”需要真实的工具调用与会话 id，计划没有列出场地要加什么（agent 插件？还是用 ToolSessionContext 直接调工具实现，那就不是“真实会话”）。同样 testing/ingest.ts（应用测试收件端，现在只有 storedResponseIds）要加报告与反馈的读回，e2e/support/feedback-ingest.ts 也是；计划只列了合同测试的 testing/feedback.ts。
+
+[F9 建议] 会话限额与去重的计数来源会被用户操作重置，fork 与子会话各算各的
+issue-reports.md 输出 2“一个会话至多记 10 份”，S10 按存下的报告里的来源会话 id 计数。用户“全部清空”、删一份、7 天过期、满 100 份被挤掉之后，同一会话又能记 10 份；fork 出来的会话 sessionId 不同（ToolSessionContext 注释：fork 与子会话没有 owner），一个主会话派 N 个子代理就是 10N 份，上限只剩 100 份。这是可接受的取舍，但应写成已知限制并测一条“清空后可再记”，免得被审查当成缺陷。
+
+[F10 重要] 计划说 purge 与 backup 不改，purge 必须改
+位置：plan/site.md S2“purge.ts、backup.ts：不改”。
+核实 nb-site-feedback/src/index.ts：createPurge({limiters: [surveysLimiter, postLimiter, submitLimiter], …})，purge 每 10 分钟 sweep 各限流器，依据 site.feedback 输出 11“没有新请求时，上一个窗口的来源地址也按时离开内存”。新增的四个限流器不进这个数组，来源地址（IPv4/IPv6 /64 的键）会留在内存里，直到下一次有同类请求才换窗口（check 里的 roll）；一小时窗口的限流器最长会留 1 小时以上，违背输出 11。需要改 index.ts 的数组，并在 purge 测试里加一个“新限流器被 sweep”的断言。backup.ts 确实不用改（只 DELETE feedback_response，新表原样留在副本里），这一点计划是对的，该有的测试是“副本里有报告与反馈各 n 行”。
+
+[F11 重要] 新路由复用 jsonOnly/invalid 会回错误码
+位置：plan/site.md S2 ingest“前置检查（内容类型、admit、64 KiB）复用现有函数”。
+ingest.ts 的 jsonOnly 与 sizeLimit 的“上传中断”分支都回 invalid(c, null)，即 400 + {"code":"invalid_response","field":null}。protocol.md 输出 14、17、21 规定新路由的 400 是 invalid_batch 与 invalid_message（请求体读不成 JSON 对象时 field 为 null）。应用侧按“码与状态都对得上才算明确结果”分类，invalid_response 不在报告与反馈的表里，会落到“其余”，对反馈就是永远重试一份不会被接受的请求。应用自己不会发错内容类型，所以这只会在合同测试与别的客户端上暴露，但合同测试会按 Spec 断言它。须把 jsonOnly、sizeLimit、解析失败各自参数化出错误码。
+
+[F12 重要] 管理接口的查询与删除：appVersion 没有可查的列，LIKE 通配符，单事务大删除会卡住收件
+位置：plan/site.md S2 迁移与 admin。
+(a) GET reports 的 appVersion 要“精确匹配”，但计划的表是 feedback_issue(report_id, day, tool, issue, profile, environment_json, bytes)，appVersion 在 environment_json 里，索引只有 tool 与 day。appVersion 筛选、summary、POST reports/delete 都要对 environment_json 逐行 json_extract，最多 10 万行（上限 100000）全表扫；而 bun:sqlite 是同步的、模块只有一条库连接（store.ts 文件头），一次扫描期间收件请求都在等。应加 app_version 列（记入时从已校验的 environment 取）与索引。
+(b) 排序：规范要求“服务端日倒序、同一天按报告编号排”。WITHOUT ROWID 表上 (day) 索引隐含 (day, report_id) 升序，反向扫得到 report_id 降序，对不上“同一天按编号升序”，会多一次排序；问卷答卷表专门建了 (survey_id, day DESC, response_id) 索引（0001_init.sql）。应建 (day DESC, report_id)；带 tool 筛选时 (tool, day DESC, report_id)。
+(c) contact“包含这段文字，不分大小写”：SQLite 的 LIKE 只对 ASCII 不分大小写，联系方式里的西里尔、带音标字母、全角字母不会匹配；用户输入的 %、_ 要 ESCAPE，否则搜“_”或“100%”命中全部。SQL 注入面：仔细检查后没有发现（现有 store.ts 全部用 db.query 的具名参数，计划只要沿用；筛选字符串不拼进 SQL）。需要补的是长度上限（contact 查询词 ≤ 200 码点，tool ≤ 64，appVersion ≤ 32），防止无界输入；现有 pageQuery 对多余键与重复键报 validation_failed 的做法也要用到新筛选上。
+(d) POST reports/delete“在一个事务里”删，缺省 tool 或日期范围可能匹配 10 万行；secure_delete=ON（index.ts:63）下每行要抹页并更新 2 到 3 个索引，我估计在秒的数量级（未实测，建议用 10 万行实测）；期间同一事件循环上的收件请求排队，应用端每份 30 秒超时可能触发“结果不明”重发。purge 对答卷是 500 行一批并让出事件循环（purge.ts PURGE_BATCH_ROWS），Spec 输出 22 要求单事务，这个冲突要么在 Spec 里放宽成“按批、回总数”，要么在计划里注明已知代价并测 10 万行的耗时。usage 的字节要在同一事务里先 SELECT SUM(bytes) 再 DELETE，或用 RETURNING，计划没写。
+(e) anchor 是服务端日：今天记入的新行仍进 day<=anchor 的范围，翻页时当天的行会因新插入而位移（与答卷同，沿用即可），但 total 因此不是“基准那一刻”的份数，计划的测试别断言它在有新记入时不变。
+
+[F13 建议] “删除后内容不留在库文件里”的做法：计划的“删除后调一次 WAL 截断”没必要且不好接
+purge.ts 已经每 10 分钟无条件做一次 wal_checkpoint(TRUNCATE)，注释写明“问卷与单份答卷的删除（输出 5、14）也靠这一步清 WAL”，secure_delete=ON 负责页内抹除。同输出 14 的做法就是依赖这一轮，不在删除请求里调。计划改成请求里同步调：(1) createAdminApp 没有 db 句柄（index.ts 只传 store 等），要加；(2) 业务连接 busy_timeout=0（index.ts:62），有读者持旧快照时返回 busy，要处理“没截断成功”的响应语义；(3) 回应要等检查点。若要“管理员删除后立刻不留”，应写进 Spec 并给出失败时的表现；否则沿用 purge，删掉这一条。备份副本不属于“库文件”，早先备份里留着已被删除的反馈是 Spec 没有处理的残留（Spec 层面，建议在 site.feedback 不承诺一节补一句）。
+
+[F14 重要] 脱敏（S9）：风险 2 的“开工第一步实测”不是问题所在，真正的缺口在别处
+位置：plan.md 风险 2；plan/app-backend.md S9。
+(a) 能不能拿到：packages/neuro-book/src/shared/projects.ts:142-162 的 projectsKey（ProjectsService.list() 返回 id、name（短名）、path，readMetadata(id) 返回身份文件里的 title）是宿主能力，服务端插件在入口依赖里声明即可（agent、files、canon 都在用，start.ts:305 提供）；stateRootKey feedback 已经依赖；主目录、临时目录、登录名是 node:os。所以答案读代码就能得到：能，不必“实测”才决定。要决定的是：依赖写 required:true 还是 false（agent 与 files 用 false，因为有的进程没有项目管理）；缺失时 Spec 要求“读不到项目登记表时标不发送”，那 false 的进程里 report_issue 就永远是不发送，应在计划里写出这个后果。
+(b) 项目“名称”有两个来源：登记表的 name 是短名；Spec 输出 5 第 2 步还要“名称”，只能来自 readMetadata(id).title（可能为 null，也可能读失败）。计划只写了“项目名与短名”，没说用不用 readMetadata、读不到算不算“读不到登记表”（会不会让这份变不发送）。每次 report_issue 都 list() 一次（registry.ts 每次都读文件）再 N 次 readMetadata 与每个根的 realpath，一个会话至多 10 次、并行的会话更多，需要缓存加刷新或超时，计划没写。
+(c) Spec 输出 5 的表有 3a（邮箱 → <email>），计划写“按 Spec 输出 5 的表 1 到 8 的先后”，测试清单与“每步一个函数、每步一条变异用例”都没有邮箱一步，容易漏。
+(d) 核对步骤会被自己的占位词误伤：“简述里不应再出现第 1、2 步的任何一个已知值（不分大小写）”。项目短名由目录名小写化得到（registry.ts shortNameBase），若有项目叫 project、path、state、tmp、user（或两码点的 pa、at 这类是占位词的子串），`<project>/<path>` 这些占位本身就含已知值，核对永远失败，这个用户的所有带路径的报告都变“脱敏失败”。核对前应先去掉占位，或把占位串排除；加一条表驱动用例：项目短名为 project。
+(e) 第 2 步按名字不分大小写替换且没有词边界，名字 ≥2 码点即可，目录名叫“to”“my”“ai”的项目会把“tomorrow”“mystery”改成 `t<project>morrow`，且核对步骤认为合格。这是 Spec 的取舍，建议在计划里列为已知限制并写一条用例固定下来。
+
+[F15 重要] notices.ts 与 inviter 现有“先复判再交出”的衔接没写，三处会冲突
+位置：plan/app-backend.md S8；对照 backend/inviter.ts 与 web/invite.ts。
+现状：Inviter.#evaluate 是“读 → 选合格窗口 → 一次 update 里复判并写下‘邀请过’与 lastInviteAt → 写成了才 emit 给那个窗口 → #invited=true”。选窗口、复判写入、交出三步都在 inviter 里；web/invite.ts 交出后不再有任何回报（文件头：“交出之后不补发”），服务端不知道通知是否还在。
+冲突与缺口：
+(a) 所有权：计划让“每窗口一个槽、同一时刻至多交出一条”，并在槽空出时“按各自的条件重判”。重判含持久写入（问卷邀请写 lastInviteAt 与 marks；询问写“上一次询问的时刻，在交出时记下”），所以 notices 必须调用各请求方的“复判并写入、成功才交出”回调，且槽要在回调之前占住、写失败时释放；计划只说 inviter“改成通过 notices 交邀请”，没写 inviter 的 evaluate 要拆成 judge+deliver 两个回调，WindowSlot 与 windowEligible 搬走后选窗口由谁做。
+(b) 信号方向：计划写“窗口上报，经远程事件 noticeSettled”。事件是服务端到窗口；窗口到服务端要新增远程方法。web 端 NotificationInput 有 onClose（workbench/shared/contracts.ts:180），可以用来报，但要在窗口入口里为三类通知各接一次，并处理“通知服务不可用的窗口不订阅”（invite.ts 文件头的理由）。
+(c) 槽泄漏：窗口交出后崩溃、标签页被冻结、通知被别的机制清掉而没有触发 onClose 时，槽一直占着；合格窗口本来是前台且 15 分钟内有输入，这个窗口的 15 分钟过去后依然“有一条未移除的通知”，其它请求等不到。需要“槽随门面释放而清、或超过一定时间按已漏掉处理”的规则，计划没有，Spec 只说“漏掉这一次，等下一次”。
+(d) 谓词：Spec 输出 15 “遥测的告知记录还没写下时都先不发”。TelemetryNoticeQuery 只有 noticeWrittenBeforeRun()（telemetry/shared/contracts.ts:304-309），“这次运行里才写下”也返回假。对询问（本来就要求前提里的“告知在这次运行开始之前写下”）合适；对草稿提醒（用户亲自让 Agent 写的草稿）它会让全新安装的第一次运行里永远没有提醒，遥测插件不在时（required:false）也永远没有。若 Spec 意思是“告知写下之前”，应扩展查询；若沿用现有谓词，应写成已知限制。
+(e) 同一时刻只留最新的草稿提醒“替换旧的”：替换要撤掉窗口里旧的那一条再交新的，槽语义不变，但要有撤销接口（与 inquiryWithdrawn 同类），计划只给了询问的撤回事件。
+
+[F16 重要] 切片顺序与验收映射的缺口
+(a) S5（窗口）依赖还没有的后端：Spec messages 输出 17 页签旁要写“报告的份数（0 也写）”，S5 要建 IssuesTab 与 useIssues()，但 issues 记录与远程方法到 S10、S11 才有（S4 的远程合同只有 messages）。S6 的段 A 晋升又包含 messages 输出 2、17、18（带“Agent 遇到的问题”页）。要么 S4 先放一个空的 issues() 与事件，要么段 A 的晋升剔除这几条并在计划里写出。
+(b) 段 A 的 e2e（feedback-messages.e2e.ts，验收 4）包含“对话里 feedback_draft 的卡片点‘审阅’”，那是 S7（段 B）的东西；第 8 节第 2 段在 S5 之后派，没有为 S7 之后补卡片用例的安排。messages 输出 23（卡片内容）、输出 8（提醒）也不在验收映射里单列，被“输出 1 到 16”“17 到 23”两行吞掉；验收 2（工具与归属）只在 S7 行里出现，映射表里没有对应行。
+(c) 映射表缺行：issue-reports 输出 15（通知先后）、16（格式版本升高回到没问过）、17（卡片）、7（报告页）、8（设置页，现有 settings-page.dom.test.ts 要改）、14（改成不发送）没有各自的测试名；agent.permissions 的 effect 例外条款与 agent.builtin-profiles 输出 21 在“晋升”里列了，但验证清单没有任何用例（例如 always-ask 模式下 report_issue 不弹审批、计划模式下 feedback_draft 能写自己的记录）；ui/workbench-shell 里的“发送反馈…”菜单项也没列。晋升前“逐句对到用例”会在这里卡住。
+(d) 验证清单里的 e2e 文件：feedback-surveys.e2e.ts、telemetry-notice.e2e.ts、nb-site-web/e2e/surveys.e2e.ts、admin-lists.e2e.ts 真实存在；feedback-messages.e2e.ts、feedback-issues.e2e.ts、reports-messages.e2e.ts 与合同测试 feedback-issues.test.ts、feedback-messages.test.ts 是新建（feedback-admin.test.ts、operations.test.ts 已有，要改）。“合入前共 7 个文件”里 3 个是新建，数得上。基线清单里的 sender.test.ts（516 行）、inviter.test.ts、plugin.test.ts 在 plugins/feedback/ 下存在，“sender.test.ts 全过”要求 ResponseSender 的构造参数形状稳定（它直接 new ResponseSender({store, clock, random, post, networkOk, changed, warn})，见 sender.test.ts 的 import），outbox 抽出时这个形状若变就要改测试，不能再叫“先过再接”。
+(e) 其余依赖：S1 → S4 在 typecheck 上有隐含依赖（F6-f）；S9 → S10 对 projectsKey 的依赖（F14）；S10 对 agentKey/工具目录的依赖（F7）；S7 依赖 S5 只因为卡片“审阅”要开窗口，工具本身只依赖 S4，可以早做。
+
+[F17 建议] 工具实现的几处小事（逐项核对后）
+- ToolSessionContext（nb-harness/src/kernel/api/host.ts:432）：sessionId、profile、project?、background?、owner?；“实现每个会话每个工具建一次、懒建”。S7 写“create(context) 拿到 sessionId、profile、owner”，owner 是会话头的归属（fork 与子会话没有），与草稿的“归属（用户的/Agent 的）”是两回事，别混用字段名。草稿的“来源会话”只用 sessionId；fork 出来的新会话 sessionId 不同，父会话写的草稿它改不了（回 draft-not-found），Spec 已把这写成已知限制，没问题。
+- effect:"read"：Spec 在 agent.permissions 边界与兼容里有例外条款；仔细检查后没有发现需要代码改动，但没有用例证明“只写自己插件记录的 read 工具在 always-ask、计划模式下不被询问也不被拦”，见 F16-c。
+- “存储写入先于结果交回”：做法对（update 成功后才 return）。唯一缝隙是写成功之后、结果回到模型之前进程退出：模型会重试，再建一份草稿（同会话上限 3 份兜底）。Spec 没有承诺幂等，可记为已知限制。
+- 记录里的字符串上限与 F2 一样要用码点。

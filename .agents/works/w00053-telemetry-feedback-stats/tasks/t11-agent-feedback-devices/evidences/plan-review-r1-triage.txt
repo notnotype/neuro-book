@@ -1,0 +1,35 @@
+w00053 t11 实施计划设计审查第 1 轮的处理（2026-12-10）
+审查者：两位 Claude Sonnet（后端 17 条：阻断 3、重要 11、建议 3；前端 22 条：阻断 1、重要 14、建议 7）。报告：plan-review-r1-backend.txt、plan-review-r1-frontend.txt。
+我自己读代码核实的几条：defineRecord 的 maxBytes 上限 1 MiB（shared/storage.ts:15）、RPC 帧上限 1 MiB（nb-host shared/socket.ts:16）、限流包 check 的 commit 用捕获的计数加 1（nb-site-rate-limit index.ts:112-135）、ToolCallView 不带工具 id（nb-agent-ui types.ts:48）。其余按报告处理，实施时遇到再核。
+
+后端
+- F1 成立，要改：两条记录拆成 feedback.drafts、feedback.outbox，各 1 MiB（app-backend S4）。
+- F2 成立：按 21.5 KB 一份重算；窗口收摘要，全文按需取（S4 第 6 条）。
+- F3 成立：放弃通用 outbox，只抽 retry.ts，三个发送器各自成型（plan 第 2 节、S4）。
+- F4 成立：逐份 check、记入、commit；限流器四个；加“额度 5、一批 16 份”的测试（site S2）。
+- F5 成立：两地址的先后各自照 Spec；迁移播种 feedback_usage。
+- F6 成立：上表每格写进 S11；新错误码在 S1 同提交处理 sender.ts 的穷尽判断。
+- F7 成立：agent 导出只读 toolCatalog，读不到记 other（S10）。
+- F8 成立：临时帮手 optional 写进 S7/S10；测试场地缺项记进风险 2。
+- F9 接受：写成已知限制，已进 issue-reports.md 的“不承诺”。
+- F10、F11 成立：sweep 数组与错误码映射写进 site S2。
+- F12 部分成立：app_version 列与索引、排序索引、LIKE 转义要加；批量删除仍按 Spec 一个事务，S2 量 10 万行，超过 1 秒再改 Spec。
+- F13 接受：删除后的 WAL 截断沿用 purge 的做法，S2 实施时看 admin 有无 db 句柄，没有就由 purge 的下一轮做。
+- F14 成立：风险 2 与 S9 重写；加 3a 邮箱，核对前先去占位。
+- F15 成立：notices 独占判条件与交出；noticeSettled 改成方法；槽清理；告知谓词 S8 第一步核对。
+- F16 成立：空桩解决 S5 对 S10 的依赖；段 A e2e 去掉卡片；映射表补行。
+- F17 部分接受：多数是实施细节，实施时按 Spec 处理。
+
+前端
+- 1（阻断）成立：本地缓冲、串行保存、回声识别、冲刷（app-web S5）。
+- 2、3 成立：useFeedbackSession 加 FeedbackRemote 接口；子组件 inject。
+- 4 成立：confirm 带 environment。
+- 5 成立：confirm 返回 outcome，窗口不因等待禁用（待确认 5）。
+- 6 成立：来源字段 origin，Spec 19 改（待确认 3）。
+- 7 成立：nb-agent-ui 必须改（ToolCallView 加 toolId）。
+- 8、9 成立：新文件 tool-card-point.ts、computed 注册、适配层与诊断；删 AGENT_TOOL_KEYS 登记。
+- 10、11、12 成立：共享摘要订阅；命令与菜单细节；三处回告。
+- 13 成立：S6 改 e2e 定位与显示名。
+- 14 成立：场景改 17 加 2 加 4。
+- 15 部分成立：list-query 不用扩；AdminListFrame 放不下的先试布局，再加槽。
+- 16 到 22 接受：时间用本机时区；规则只用合同包；空白草稿复用（待确认 4，Spec 1 已改）；e2e 先限定在窗口里；SettingsActionRow 文档改。

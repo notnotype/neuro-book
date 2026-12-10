@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t45-openrouter-app-attribution
-status: planned
-updated: 2026-11-24
+status: active
+updated: 2026-12-10
 ---
 
 # 给 OpenRouter 的请求带应用归属请求头
@@ -11,9 +11,21 @@ updated: 2026-11-24
 
 发往 OpenRouter 的模型请求带上应用归属请求头，让 NeuroBook 出现在 OpenRouter 的应用排行与分析里。由模型服务一侧负责，不属于遥测插件（开发者 2026-11-24）。
 
-合同：待定。会改模型服务对外发出的请求头，开工时在模型服务的 Spec 里加一条。
+合同：[`models/service.md`](../../../../../docs/specs/models/service.md) 输出 27（新）。计划见 [`plan.md`](plan.md)。
+
+## 决定
+
+开发者 2026-12-10 在会话里定（都按推荐）：
+
+1. `HTTP-Referer` 用 `https://neurobook.net`（主域名；不用账号站 `account.neurobook.net`）。
+2. 在 OpenRouter 的排行里公开：不发 `X-OpenRouter-App-Visibility`。
+3. 给用户关闭的开关，缺省开，放在模型服务的设置里。
+4. 隐私政策“发给第三方的信息”在本 Task 合入时加 OpenRouter 一条。
+5. 显示名 `NeuroBook`，分类只填 `creative-writing`；只对 OpenRouter 的地址发，其它服务商与中转站不发。
 
 ## 当前状态
+
+2026-12-10 开工：官方站域名已定（`neurobook.net`，w00037 t13），写了[计划](plan.md)。
 
 2026-11-24 记下，未开工。来源：开发者在讨论遥测（[w00053 t02](../../../w00053-telemetry-feedback-stats/tasks/t02-collection-scope-and-terms/README.md)）时提出。
 
@@ -33,4 +45,4 @@ updated: 2026-11-24
 
 ## 下一步
 
-等官方站的域名与隐私说明定稿后开工。
+开发者确认计划后派 Sonnet coder 实施。

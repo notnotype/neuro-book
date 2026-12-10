@@ -138,7 +138,7 @@ Agent 作为内置插件接入 NeuroBook：以 master 的 nb-harness 为底座�
 | [t41](tasks/t41-session-notices-and-wake/README.md) | 内核缓冲区的提示与会话级唤起门，完成：合入 master，Spec 按逐句核对晋升 | — |
 | [t42](tasks/t42-task-list-providers/README.md) | 后台任务清单的提供方与分组视图，完成：合入 master，Spec 按逐句核对晋升了有断言的部分，其余交 t44 | t22 |
 | [t44](tasks/t44-task-list-followups/README.md) | 后台任务清单的余项：补断言晋升、内核停止的收口、验收 2 的偶发；完成：合入 master，偶发是用例写法 | t42 |
-| [t45](tasks/t45-openrouter-app-attribution/README.md) | 给 OpenRouter 的请求带应用归属请求头，未开工 | 官方站的域名与隐私说明（w00037、w00053） |
+| [t45](tasks/t45-openrouter-app-attribution/README.md) | 给 OpenRouter 的请求带应用归属请求头，进行中（域名已定 `neurobook.net`） | 官方站的域名与隐私说明（w00037、w00053） |
 | [t46](tasks/t46-profile-extensions-by-id/README.md) | Profile 声明按 id 引用扩展，模式控件跟着模式扩展走，修插件 Profile 切换模式报 unknown-extension；完成：合入 master | — |
 | [t47](tasks/t47-agent-slash-commands/README.md) | Agent 输入框的斜杠命令注册点：扩展与宿主登记命令，内置命令迁到同一机制；完成：合入 master，Spec 按逐句核对晋升 | t20 |
 | [t48](tasks/t48-slash-command-model-calls/README.md) | 斜杠命令调模型并记进会话费用，搁置（开发者 2026-12-09） | t47 |
