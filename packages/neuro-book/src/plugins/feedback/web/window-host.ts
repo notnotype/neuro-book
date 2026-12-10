@@ -225,6 +225,8 @@ export function createFeedbackWindowHost(input: {
             issues.value = null;
             open.value = false;
             await queue;
+            // 入口停止时窗口里距上次输入不到防抖时间的字还没存：先冲刷再停（冲刷不成时远程调用已被取消，那些字存不下，没有别的办法）。
+            await current?.flush();
             await current?.stop();
         },
     };
