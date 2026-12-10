@@ -37,7 +37,7 @@ afterAll(async () => {
 /** 菜单只看有哪些项（命令 id），文字不在这里断言。 */
 const TEXT: TextResolver = {t: () => "", variants: () => []};
 
-async function mountedWorld(follow: Pick<WorldOptions, "current" | "follow"> = {}): Promise<{readonly at: ExplorerWorld; readonly board: string}> {
+async function mountedWorld(follow: Pick<WorldOptions, "current" | "follow"> = {}, referenceEntries?: ReadonlyArray<{readonly name: string; readonly origin: "builtin" | "user"}>): Promise<{readonly at: ExplorerWorld; readonly board: string}> {
     cases += 1;
     const base = join(tmp, `case-${String(cases)}`);
     const board = join(base, "board");
@@ -57,7 +57,7 @@ async function mountedWorld(follow: Pick<WorldOptions, "current" | "follow"> = {
         }),
         mountedSchemePlugin("nbook.test-refs", "refs", refs, {
             capabilities: ["read", "list"],
-            root: async () => ({description: "测试用的参考资料", entries: (await readdir(refs)).map((name) => ({name}))}),
+            root: async () => ({description: "测试用的参考资料", entries: referenceEntries ?? (await readdir(refs)).map((name) => ({name}))}),
             presentation: {group: "reference", order: 1, mounts: "profile"},
         }),
     ]});
@@ -290,5 +290,75 @@ describe("资源管理器里的挂载方案", () => {
         expect(onto("refs://r1/a.md", "refs://r1")).toBe("none");
         expect(onto("board://s1/home/plan.md", "project://")).toBe("none");
         expect(onto("board://s1/home/plan.md", "board://s1/home/sub")).toBe("move");
+    });
+});
+
+describe("分视图（files-explorer.md 的“四个视图”）", () => {
+    it("每个视图只列自己的根；参考资料不列用户来源的条目，揭示到它们时落到用户资产里的同一份", async () => {
+        const {at} = await mountedWorld({}, [{name: "r1", origin: "builtin"}, {name: "user.mine", origin: "user"}]);
+        const {controller} = at;
+        const roots = (view: "files" | "sessions" | "agent" | "reference") => controller.rowsOf(view).flatMap((candidate) => (candidate.kind === "root" ? [candidate.address] : []));
+        expect(roots("files")).toEqual(["project://", "user://"]);
+        expect(roots("sessions")).toEqual(["board://"]);
+        expect(roots("agent")).toEqual([]);
+        expect(roots("reference")).toEqual(["refs://"]);
+        controller.model.expand("refs://");
+        await until(at, "参考资料列出", () => controller.rowsOf("reference").some((candidate) => candidate.id === "refs://r1"));
+        expect(controller.rowsOf("reference").map((candidate) => candidate.id)).toEqual(["refs://", "refs://r1"]);
+        // 不分视图的整棵树照旧列出全部。
+        expect(row(controller, "refs://user.mine")).toBeDefined();
+        controller.reveal("refs://user.mine/a.md");
+        expect(controller.selectionView.value).toBe("files");
+        expect(controller.model.expanded.value.has("user://refs/mine")).toBe(true);
+    });
+
+    it("选择记着在哪个视图：换一个视图点选就换掉；按键与全选只在本视图；别的视图里的选择删不到", async () => {
+        const {at} = await mountedWorld();
+        const {controller} = at;
+        const click = (id: string, view: "files" | "sessions") => controller.click(id, {toggle: false, range: false}, "row", view);
+        click("project://a.md", "files");
+        expect(controller.selectionIn("files").selected).toEqual(["project://a.md"]);
+        controller.model.expand("board://");
+        await until(at, "会话根列出", () => row(controller, "board://s1") !== undefined);
+        click("board://s1", "sessions");
+        expect(controller.selectionIn("files").selected).toEqual([]);
+        expect(controller.selectionIn("sessions").selected).toEqual(["board://s1"]);
+        // 在文件视图里按全选：只选到文件视图的行。
+        controller.key({key: "a", toggle: true, shift: false, alt: false}, 10, "files");
+        expect(controller.selectionIn("files").selected.every((id) => id.startsWith("project://") || id.startsWith("user://"))).toBe(true);
+        expect(controller.selectionIn("sessions").selected).toEqual([]);
+        // 文件视图最后一行按下方向键不进别的视图。
+        controller.key({key: "End", toggle: false, shift: false, alt: false}, 10, "files");
+        controller.key({key: "ArrowDown", toggle: false, shift: false, alt: false}, 10, "files");
+        expect(controller.selectionIn("files").focus?.startsWith("user://")).toBe(true);
+    });
+
+    it("选着只读的参考资料时，文件视图照样能新建，落到项目根；会话里选着目录时新建落在它里面", async () => {
+        const {at} = await mountedWorld();
+        const {controller} = at;
+        controller.model.expand("refs://");
+        await until(at, "参考资料列出", () => row(controller, "refs://r1") !== undefined);
+        controller.click("refs://r1", {toggle: false, range: false}, "row", "reference");
+        expect(controller.available.value.create).toBe(false);
+        expect(controller.canCreateInFiles.value).toBe(true);
+        expect(controller.createView()).toBe("files");
+        expect(controller.create("file")).toEqual({ok: true});
+        expect(controller.editing.value).toMatchObject({mode: "create", creating: {parent: "project://"}});
+        expect(controller.selectionIn("reference").selected).toEqual([]);
+        controller.cancelEdit();
+
+        controller.model.expand("board://");
+        await until(at, "会话根列出", () => row(controller, "board://s1") !== undefined);
+        controller.model.expand("board://s1");
+        await until(at, "home 列出", () => row(controller, "board://s1/home/sub") !== undefined);
+        controller.click("board://s1/home/sub", {toggle: false, range: false}, "row", "sessions");
+        expect(controller.create("file")).toEqual({ok: true});
+        expect(controller.editing.value).toMatchObject({creating: {parent: "board://s1/home/sub"}});
+        expect(controller.viewOf("board://s1/home/sub")).toBe("sessions");
+        controller.cancelEdit();
+        // 全部收起只收本视图。
+        controller.collapseAll("sessions");
+        // 参考资料里刚点开的目录不受影响。
+        expect([...controller.model.expanded.value].sort()).toEqual(["board://", "project://", "refs://", "refs://r1"]);
     });
 });

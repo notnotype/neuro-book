@@ -84,8 +84,8 @@ export interface TreeModel {
     /** 展开一个目录；展开挂载点时连带展开它的重点子目录。 */
     expand(address: string): void;
     collapse(address: string): void;
-    /** 收起除根以外的全部目录。 */
-    collapseAll(): void;
+    /** 收起除根以外的全部目录；给 `within` 时只收它认的那些。 */
+    collapseAll(within?: (address: string) => boolean): void;
     /** 重列全部已加载的目录（用户点“刷新”）；结束了的挂载点订阅重新订阅。 */
     refresh(): void;
     /** 重列一个目录（读取失败后的“重试”）。 */
@@ -502,8 +502,8 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
             expandedChanged();
             syncWatches();
         },
-        collapseAll: () => {
-            const kept = new Set([...expanded.value].filter((address) => parentAddress(address) === null));
+        collapseAll: (within) => {
+            const kept = new Set([...expanded.value].filter((address) => parentAddress(address) === null || (within !== undefined && !within(address))));
             if (kept.size === expanded.value.size) return;
             expanded.value = kept;
             options.onExpandedChange?.(kept);

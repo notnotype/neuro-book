@@ -153,6 +153,15 @@ export interface ProjectionInput {
     readonly cut?: ReadonlySet<string>;
     /** 当前对话的会话 id 与 Profile：按会话起名的挂载方案里它排第一并标出，按 Profile 起名的标出那个 Profile。 */
     readonly current?: CurrentConversation;
+    /** 虚拟根不列来源是用户的条目（参考资料视图）。 */
+    readonly hideUserEntries?: boolean;
+}
+
+/** 虚拟根这次要列的条目。 */
+function virtualEntries(input: ProjectionInput, address: string): ReadonlyArray<{readonly name: string; readonly title?: string; readonly origin?: string}> | null {
+    const virtual = input.slots.get(address)?.virtual;
+    if (virtual === undefined || virtual === null) return null;
+    return input.hideUserEntries === true ? virtual.entries.filter((entry) => entry.origin !== "user") : virtual.entries;
 }
 
 export interface CurrentConversation {
@@ -170,8 +179,8 @@ export function projectRows(input: ProjectionInput): Row[] {
         const expanded = root.status.kind !== "unbound" && input.expanded.has(root.address);
         const groupStart = index > 0 && input.roots[index - 1]?.group !== root.group;
         const accepts = root.kind === "local" && !root.readOnly && root.status.kind === "live";
-        const virtual = input.slots.get(root.address)?.virtual;
-        const empty = expanded && root.kind === "mounted" && virtual != null && virtual.entries.length === 0;
+        const virtual = virtualEntries(input, root.address);
+        const empty = expanded && root.kind === "mounted" && virtual !== null && virtual.length === 0;
         rows.push({kind: "root", id: root.address, depth: 0, parent: null, expandable: root.status.kind !== "unbound", scheme: root.scheme, address: root.address, root: root.kind, group: root.group, groupStart, readOnly: root.readOnly, accepts, expanded, empty, status: root.status, problem: expanded ? problemOf(input, root.address) : null});
         if (!expanded) return;
         directory(input, root.address, 1, rows, root);
@@ -212,9 +221,11 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
     const {listing} = slot;
     const mounted = root.kind === "mounted";
     /** 虚拟根的条目：挂载点的标题。 */
-    const titles = new Map((slot.virtual?.entries ?? []).map((entry) => [entry.name, entry.title ?? null]));
+    const virtual = virtualEntries(input, address);
+    const titles = new Map((virtual ?? []).map((entry) => [entry.name, entry.title ?? null]));
     const content = contentLayer(listing);
-    const filtered = listing.entries.filter((entry) => (entry.role !== "body" || !content) && (entry.role !== "manifest" || input.showManifests));
+    const listed = virtual === null ? null : new Set(virtual.map((entry) => entry.name));
+    const filtered = listing.entries.filter((entry) => (entry.role !== "body" || !content) && (entry.role !== "manifest" || input.showManifests) && (listed === null || listed.has(entry.name)));
     // 挂载点那一层：当前对话的挂载点名字。会话按会话 id 排第一（排序只在浏览器端做），Profile 只标出不挪位置。
     const currentName = !mounted || depth !== 1 ? null : root.mounts === "session" ? (input.current?.session ?? null) : root.mounts === "profile" ? (input.current?.profile ?? null) : null;
     const shown = currentName !== null && root.mounts === "session" ? [...filtered.filter((entry) => entry.name === currentName), ...filtered.filter((entry) => entry.name !== currentName)] : filtered;

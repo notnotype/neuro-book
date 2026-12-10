@@ -5,11 +5,11 @@
 
 # FilesExplorerView
 
-资源管理器视图的界面（[`workbench/files-explorer.md`](../../../../../../../docs/specs/workbench/files-explorer.md)）：偏好与根状态的提示、虚拟树、底部结果区，以及右键菜单、删除确认框、复制确认框、展示名小浮层与碰撞对话框；拖动的手势与落点反馈在树里。它是受控零件：数据全部经 props 进来，动作经事件交给宿主（`web/view-host.ts`），宿主再执行命令或调控制器；组件不知道命令 id，也不持有文件客户端。
+资源管理器视图的界面（[`workbench/files-explorer.md`](../../../../../../../docs/specs/workbench/files-explorer.md)）：偏好与根状态的提示、虚拟树、底部结果区，以及右键菜单、删除确认框、复制确认框、展示名小浮层与碰撞对话框；拖动的手势与落点反馈在树里。它是受控零件：数据全部经 props 进来，动作经事件交给宿主（`web/view-host.ts`），宿主再执行命令或调控制器；组件不知道命令 id，也不持有文件客户端。文件、会话、Agent 设定、参考资料四个视图各用一个实例：宿主只把属于本视图的行、选择、输入框、确认框、结果与提示交进来。
 
 ## 布局
 
-视图自己不画工具栏：新建文件、新建文件夹、刷新、全部收起、显示清单文件是视图声明的标题动作，由外壳画在标题行里（[`workbench/views.md`](../../../../../../../docs/specs/workbench/views.md) 输出 10）。纵向网格：提示条按内容高度；树 `minmax(0, 1fr)` 占满剩余高度并自己滚动；结果区的行是 `fit-content(40%)`，按内容高度、最多视图高度的 40%，结果区在行内滚动。窄到 `390px` 时树的标签先截断。
+视图自己不画工具栏：新建、刷新、全部收起这些是视图声明的标题动作（各视图的清单见 files-explorer.md 的“四个视图”），由外壳画在标题行里（[`workbench/views.md`](../../../../../../../docs/specs/workbench/views.md) 输出 10）。纵向网格：提示条按内容高度；树 `minmax(0, 1fr)` 占满剩余高度并自己滚动；结果区的行是 `fit-content(40%)`，按内容高度、最多视图高度的 40%，结果区在行内滚动。窄到 `390px` 时树的标签先截断。
 
 - 右键菜单（nb-ui `ContextMenu`，键盘可操作）按 `menu` 的位置与菜单项显示：不可用的项禁用、原因作悬停提示与读屏描述，勾选项画成 `menuitemcheckbox`；点一项发出它的 key（固定动作是命令 id，别的插件经 `explorer.context` 贡献的是 `menu:<贡献 id>`）；菜单关闭时发出 `menu-close`；选择、Escape 或 Tab 关闭时焦点回到树上（菜单项开始的内联输入或对话框会再把焦点拿走），点菜单外关闭时焦点留在被点的地方。
 - 删除确认（nb-ui `AlertDialog`）列出受影响的最外层项与数量，说明不能恢复，焦点默认在取消上；受影响项多时只有列表在框内滚动，按钮始终可见。有会丢失未保存修改的打开文档时（`dialog.unsaved`）另列一段。关闭完成（`closed`）后焦点回到树上。
@@ -22,6 +22,10 @@
 
 ```ts
 type Props = {
+    /** 四个视图里的哪一个，写在根元素的 `data-explorer-view` 上；不分视图时（Lab、官网演示）不给。 */
+    view?: "files" | "sessions" | "agent" | "reference" | null;
+    /** 树的可访问名称（视图标题）；默认“文件”。 */
+    label?: string;
     rows: ReadonlyArray<Row>;
     selected: ReadonlyArray<string>;
     focus: string | null;

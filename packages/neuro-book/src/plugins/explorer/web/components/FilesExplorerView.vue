@@ -19,6 +19,10 @@ import ExplorerFeedback from "./ExplorerFeedback.vue";
 import ExplorerTree from "./ExplorerTree.vue";
 
 const props = defineProps<{
+    /** 四个视图里的哪一个；不分视图时不给。 */
+    view?: "files" | "sessions" | "agent" | "reference" | null;
+    /** 树的可访问名称；不给时是“文件”。 */
+    label?: string;
     rows: ReadonlyArray<Row>;
     selected: ReadonlyArray<string>;
     focus: string | null;
@@ -178,7 +182,7 @@ defineExpose({focusTree});
 </script>
 
 <template>
-    <div ref="viewRoot" class="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_fit-content(40%)] text-sm" data-explorer-view>
+    <div ref="viewRoot" class="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_fit-content(40%)] text-sm" :data-explorer-view="view ?? ''">
         <div class="min-w-0">
             <div v-if="unbound" class="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-secondary)]" data-explorer-unbound>
                 <span>{{ text("tree.noProject") }}</span>
@@ -200,7 +204,7 @@ defineExpose({focusTree});
             :rows="rows"
             :selected="selected"
             :focus="focus"
-            :label="text('tree.label')"
+            :label="label ?? text('tree.label')"
             :handle-key="handleKey"
             :project-title="projectTitle ?? null"
             :indent-guides="indentGuides ?? 'hover'"

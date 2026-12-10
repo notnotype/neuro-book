@@ -83,7 +83,7 @@
     "views": {
         "nbook": {
             "explorer": {
-                "title": "资源管理器",
+                "title": "文件",
                 "actions": {
                     "nbook": {
                         "files": {
@@ -104,6 +104,57 @@
                             "refresh-files": {
                                 "title": "刷新"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "sessions": {
+            "title": "会话",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "全部收起"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "刷新"
+                        }
+                    }
+                }
+            }
+        },
+        "agent": {
+            "title": "Agent 设定",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "全部收起"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "刷新"
+                        }
+                    }
+                }
+            }
+        },
+        "reference": {
+            "title": "参考资料",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "全部收起"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "刷新"
                         }
                     }
                 }

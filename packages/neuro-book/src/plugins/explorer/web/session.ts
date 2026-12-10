@@ -2,7 +2,7 @@
  * 一个窗口里的资源管理器（docs/specs/workbench/files-explorer.md 的“新应用的插件、命令与界面”）：入口激活时建立，活到
  * 入口停止。入口激活时就打开偏好记录（`prepare`），让首读与工作台的挂载同时进行；控制器仍在视图第一次挂上、且偏好首读
  * 结束（读到或失败）之后才建，缺省值因此不会覆盖记录；之后视图停放、移动、渲染重试只解绑再绑定同一个控制器。命令经它
- * 找到控制器与当前挂着的视图。
+ * 找到控制器与当前挂着的视图。四个视图共用这一个对象，各自挂上、各自卸下。
  */
 
 import {computed, shallowRef, watch} from "@vue/reactivity";
@@ -48,7 +48,8 @@ export interface ExplorerSessionOptions {
 export interface ExplorerSession {
     readonly controller: Readonly<ShallowRef<ExplorerController | null>>;
     readonly store: Readonly<ShallowRef<ExplorerStore | null>>;
-    readonly view: Readonly<ShallowRef<AttachedView | null>>;
+    /** 这个视图 id 此刻挂着的实例；没挂着为 null。 */
+    view(viewId: string): AttachedView | null;
     /** 偏好记录此刻的问题（读不到、损坏、没保存上），给视图显示一条提示；没有为 null。 */
     readonly problem: ComputedRef<FieldProblem | null>;
     /** 打开偏好记录、开始首读；不建控制器。入口激活时调用，重复调用无事。 */
@@ -64,7 +65,7 @@ export interface ExplorerSession {
 export function createExplorerSession(options: ExplorerSessionOptions): ExplorerSession {
     const controller = shallowRef<ExplorerController | null>(null);
     const store = shallowRef<ExplorerStore | null>(null);
-    const view = shallowRef<AttachedView | null>(null);
+    const views = shallowRef<ReadonlyMap<string, AttachedView>>(new Map());
     let stopWaiting: (() => void) | null = null;
     let disposed = false;
     /** 视图挂上过：控制器在这之后才建（Spec：入口在视图第一次挂上时建控制器）。 */
@@ -147,7 +148,7 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
     return {
         controller,
         store,
-        view,
+        view: (viewId) => views.value.get(viewId) ?? null,
         problem: computed(() => {
             const current = store.value;
             if (current === null) return null;
@@ -161,9 +162,12 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
         attach: (attached) => {
             acquire();
             attachedOnce.value = true;
-            view.value = attached;
+            views.value = new Map(views.value).set(attached.id, attached);
             return () => {
-                if (view.value === attached) view.value = null;
+                if (views.value.get(attached.id) !== attached) return;
+                const next = new Map(views.value);
+                next.delete(attached.id);
+                views.value = next;
             };
         },
         setShowManifests: (show) => {
@@ -185,7 +189,7 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
             stopWaiting?.();
             controller.value?.dispose();
             controller.value = null;
-            view.value = null;
+            views.value = new Map();
         },
     };
 }

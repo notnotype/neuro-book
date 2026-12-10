@@ -28,7 +28,8 @@ export function explorerStateValues(controller: Readonly<ShallowRef<ExplorerCont
     const available = (pick: (available: Availability) => boolean) => computed(() => controller.value !== null && pick(controller.value.available.value));
     return {
         ready: computed(() => controller.value !== null),
-        canCreate: available((can) => can.create),
+        // 命令的 `when` 读它：选择所在的视图建得了，或者建不了时还能落到文件视图。
+        canCreate: computed(() => controller.value !== null && (controller.value.available.value.create || controller.value.canCreateInFiles.value)),
         hasSelection: computed(() => (controller.value?.selection.value.selected.length ?? 0) > 0),
         canPaste: available((can) => can.paste),
         canReorder: available((can) => can.moveUp || can.moveDown),

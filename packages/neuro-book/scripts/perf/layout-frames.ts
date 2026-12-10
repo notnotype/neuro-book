@@ -308,7 +308,7 @@ const SCENARIOS: ReadonlyArray<readonly [string, Scenario]> = [
     }],
     ["tree-scroll", async (page, cdp) => {
         // 树本身是滚动元素（`ExplorerTree.vue`）；在它的可见部分中间滚。
-        const tree = page.locator("[data-tree]");
+        const tree = page.locator("[data-explorer-view=\"files\"] [data-tree]");
         const at = await centre(tree);
         await page.mouse.move(at.x, at.y);
         await frames(page, 30);

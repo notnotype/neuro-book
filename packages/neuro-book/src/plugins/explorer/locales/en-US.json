@@ -83,7 +83,7 @@
     "views": {
         "nbook": {
             "explorer": {
-                "title": "Explorer",
+                "title": "Files",
                 "actions": {
                     "nbook": {
                         "files": {
@@ -104,6 +104,57 @@
                             "refresh-files": {
                                 "title": "Refresh"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "sessions": {
+            "title": "Sessions",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "Collapse All"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "Refresh"
+                        }
+                    }
+                }
+            }
+        },
+        "agent": {
+            "title": "Agent setup",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "Collapse All"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "Refresh"
+                        }
+                    }
+                }
+            }
+        },
+        "reference": {
+            "title": "References",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "Collapse All"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "Refresh"
                         }
                     }
                 }
