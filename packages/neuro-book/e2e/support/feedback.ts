@@ -169,6 +169,17 @@ export async function activateWindow(page: Page): Promise<void> {
     await page.mouse.click(2, 2);
 }
 
+/**
+ * 推过时钟之后让服务端知道这个窗口“刚有过操作”：页面对输入的报告按一个间隔节流（上一次报告之后的几十秒内的点击只记下、等下一次定时报），
+ * 所以点击之后再派一个 `focus`，页面的前台监听立刻报一次（带上记下的输入）。
+ */
+export async function reassertPresence(page: Page): Promise<void> {
+    await activateWindow(page);
+    await page.evaluate(() => {
+        window.dispatchEvent(new Event("focus"));
+    });
+}
+
 /** 邀请通知：按通知栈与问卷标题定位（同遥测的告知通知）。 */
 export const inviteNotice = (page: Page, title: string = SURVEY_TITLE): Locator => page.locator("[data-notification-stack] [role='status']").filter({hasText: title});
 

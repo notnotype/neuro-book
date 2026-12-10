@@ -15,7 +15,7 @@ import {mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {expect} from "@playwright/test";
-import type {Browser} from "@playwright/test";
+import type {Browser, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
@@ -136,4 +136,21 @@ export async function startFeedbackWorld(browser: Browser | null, options: Feedb
             await rm(tmp, {recursive: true, force: true});
         },
     };
+}
+
+/**
+ * 真实的 Agent 会话里让模型调一次工具：模型端点排“调这个工具、之后说一句话”的脚本，用户发一条消息，等那句话出现在对话里
+ * （工具已经执行完、结果已交回模型）。不伪造调用方：工具经会话的工具集、权限与存储走真实路径。
+ *
+ * 常驻通知在右下角，会盖住对话输入框：不点它，焦点直接放进去再打字。
+ */
+export async function modelCalls(world: FeedbackWorld, page: Page, tool: string, args: Readonly<Record<string, unknown>>, userText: string, reply: string): Promise<void> {
+    await world.script({tool, args}, reply);
+    const input = page.getByRole("textbox", {name: "消息输入框"});
+    await input.focus();
+    await page.keyboard.type(userText);
+    // 编辑器刚挂上时前几个字符可能落空：确认字进了输入框再发。
+    await expect(input).toContainText(userText);
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(reply, {exact: true})).toBeVisible();
 }

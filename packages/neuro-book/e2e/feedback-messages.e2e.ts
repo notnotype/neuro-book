@@ -10,7 +10,7 @@
 import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 
-import {newAgentSession, openConversationAt, sendMessage} from "./agent-chat";
+import {newAgentSession, openConversationAt} from "./agent-chat";
 import {
     activateWindow,
     aiBadge,
@@ -38,7 +38,7 @@ import {
     sentRow,
     winterSurvey,
 } from "./support/feedback";
-import {startFeedbackWorld} from "./support/feedback-world";
+import {modelCalls, startFeedbackWorld} from "./support/feedback-world";
 import type {FeedbackWorld} from "./support/feedback-world";
 
 // 窗口与通知栈同屏：默认 1280 宽时工作台落到窄版，1440 起版式稳定。
@@ -163,22 +163,12 @@ test("输出 3、16、22：写到一半关窗再开，草稿在草稿页，点�
 
 const agentCard = (page: Page): Locator => page.locator("[data-feedback-card='draft']");
 
-/**
- * 真实的 Agent 会话里让模型调一次工具：模型端点排“调这个工具、之后说一句话”的脚本，等那句话出现在对话里（工具已经执行完、结果已交回）。
- * 不伪造调用方：工具经会话的工具集、权限与存储走真实路径。
- */
-async function modelCalls(page: Page, tool: string, args: Readonly<Record<string, unknown>>, userText: string, reply: string): Promise<void> {
-    await world!.script({tool, args}, reply);
-    await sendMessage(page, userText);
-    await expect(page.getByText(reply, {exact: true})).toBeVisible();
-}
-
 test("输出 4、6、7、8、19、23：Agent 经 feedback_draft 写草稿：提醒出现，点“审阅”打开窗口并定位那份草稿，带“AI 助手起草”，归用户之后刷新仍在；对话里的卡片显示草稿状态", async ({page, browser}) => {
     // 告知记录要在这次运行之前写下，否则遥测的告知通知会盖住对话的输入框。
     world = await startFeedbackWorld(browser, {name: "feedback-messages", acknowledged: true});
     await openConversationAt(page, world.url);
     await newAgentSession(page);
-    await modelCalls(page, "feedback_draft", {title: "导出章节时丢了脚注", body: "把第三章导出成 Markdown 之后，脚注全没了。\n希望导出时保留。"}, "帮我把这个问题反馈给开发者", "草稿已经交给你审阅了。");
+    await modelCalls(world, page, "feedback_draft", {title: "导出章节时丢了脚注", body: "把第三章导出成 Markdown 之后，脚注全没了。\n希望导出时保留。"}, "帮我把这个问题反馈给开发者", "草稿已经交给你审阅了。");
 
     // 卡片：草稿标题、正文前两行、可点“审阅”；状态是草稿（输出 7、23）。这一轮结束后整轮收起（同子代理卡片的用例），卡片在过程里，展开看。
     await page.locator("[data-turn-summary]").last().click();
@@ -379,12 +369,7 @@ test("输出 8（issue-reports 输出 15）：同一窗口里问卷邀请显示�
     await activateWindow(page);
     await expect(inviteNotice(page)).toBeVisible();
 
-    // 邀请盖着对话输入框，不点它：焦点直接放进去再打字。
-    await world.script({tool: "feedback_draft", args: {title: "等邀请关掉之后再提醒", body: "两条通知不同时出现。"}}, "草稿写好了。");
-    await page.getByRole("textbox", {name: "消息输入框"}).focus();
-    await page.keyboard.type("写一份反馈草稿");
-    await page.keyboard.press("Enter");
-    await expect(page.getByText("草稿写好了。", {exact: true})).toBeVisible();
+    await modelCalls(world, page, "feedback_draft", {title: "等邀请关掉之后再提醒", body: "两条通知不同时出现。"}, "写一份反馈草稿", "草稿写好了。");
     await page.locator("[data-turn-summary]").last().click();
     // 草稿已经存下（卡片按草稿编号画出了草稿状态；提醒在存下的那一刻就会交出，早于工具的结果回到模型与这句话出现），提醒还在等：邀请还显示着。
     await expect(page.locator("[data-feedback-card='draft']")).toHaveAttribute("data-state", "draft");
