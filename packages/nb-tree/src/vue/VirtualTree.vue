@@ -103,8 +103,11 @@ watch(extent, (next) => {
 const scrollTop = ref(0);
 const treeFocused = ref(false);
 
-// 按这三样触发而不按算出的距离：一批追加后仍不够一屏时距离还是 0，也要再说一次。
-watch([() => props.rows.length, scrollTop, viewport], () => {
+// 按这几样触发而不按算出的距离：一批追加后仍不够一屏时距离还是 0，也要再说一次。没量到尺寸时不说：假定的视口高度
+// 会把装不下的内容算成装得下，分批加载的宿主就多取一批。
+const measured = computed(() => extent.value !== null && extent.value.height > 0);
+watch([() => props.rows.length, scrollTop, viewport, rowHeight, measured], () => {
+    if (!measured.value) return;
     emit("end-distance", Math.max(0, props.rows.length * rowHeight.value - scrollTop.value - viewport.value));
 }, {immediate: true, flush: "post"});
 
