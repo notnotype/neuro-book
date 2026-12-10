@@ -280,7 +280,7 @@ describe("输出 3、18：冲突与保存失败时离得开", () => {
                 expect(session.status.value).toEqual({kind: "too-long"});
                 break;
         }
-        expect(session.unsaved.value).toBe(CASES.find((entry) => entry.name === name)?.unsaved);
+        expect(session.unsaved.value).toBe(CASES.find((entry) => entry.name === name)?.unsaved === true);
         return session;
     }
 
