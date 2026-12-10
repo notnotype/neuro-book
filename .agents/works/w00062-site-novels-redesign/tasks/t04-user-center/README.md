@@ -43,10 +43,11 @@ Work 与 t01 已定的（不重复讨论）：用户中心地址 `/me`、子页�
 
 ## 下一步
 
-1. 补 `e2e/fake-api.ts` 的接口，派 Sonnet 写 `me.e2e.ts`、`author.e2e.ts`，改 `discover.e2e.ts`（作者名成链接）；低负载下跑 me、author、discover、shell、reader。
-2. 在开发服务上截 `/me/*` 与作者主页（桌面与 390 窄屏）对照 Lab 稿，查视觉与点一遍。
-3. 同步的深入审查（Opus reviewer 加 omp `@review`，范围：服务端 `me/reading.ts`、客户端 plan/engine/account-sync），开审前先向开发者报计划与预算。
-4. 合入 master，Spec 晋升（逐条核对）。
+e2e 已并入 Work 分支（me、author、discover、shell、reader 五个文件 91 过；其间顶栏书架图标在 721 到 960 像素挤窄搜索框，已改为 960 以下收起、待确认条款与封禁时不显示）；`/me/*` 与作者页桌面与 390 窄屏截图已对照 Lab 稿，版式一致。nb-site-novels 20、合同测试 23、web vitest 129、tests/ 29 过，`governance:check` 与 `docs:check` 无新增。
+
+1. 同步的深入审查（Opus reviewer 加 omp `@review`，范围：服务端 `me/reading.ts`、客户端 plan/engine/account-sync），计划与预算已报开发者，等批准。
+2. 处理审查发现，单独提交。
+3. 合入 master，Spec 晋升（逐条核对输出 20 到 25）。
 
 ## 已知限制与待记
 
