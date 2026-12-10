@@ -53,7 +53,7 @@ async function buildState(root: string, sessions: (book: string, other: string) 
     return stateRoot;
 }
 
-/** 打开作品，等会话视图画出来；侧栏拉宽到标题动作都放得下。 */
+/** 打开作品，等会话视图画出来。 */
 async function openBook(page: Page, url: string): Promise<void> {
     await page.goto(new URL("/?project=book", url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
