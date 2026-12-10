@@ -14,7 +14,7 @@
 - “自动”：给了 `autoColor` 时填这个颜色（使用方推算出来的那一色），中间一个小星星标记；没给时是控件底色加描边。
 - “自定义”：还没有自定义色时是控件底色加描边，中间一个吸管图标；当前值不在色板里时整块填这个颜色。
 - 选中的色块外面隔一圈底色再画一圈正文色的环；键盘聚焦时画控件的焦点环。
-- “自动”“自定义”悬停时用 Tooltip 显示各自的文字。
+- “自动”“自定义”悬停时用 Tooltip 显示各自的文字；带名字的色块悬停时显示名字，没名字的不显示提示。
 
 取色面板（“自定义”打开的那个）从上到下是：饱和度与明度面、色相条、颜色值输入框。
 
@@ -30,12 +30,14 @@
 
 ```ts
 type ColorSwatchesSize = "sm" | "md";
+/** 色板里的一色：只给颜色，或颜色加名字 */
+type ColorSwatchesColor = string | {readonly color: string; readonly label: string};
 
 interface ColorSwatchesProps {
     /** 当前颜色；null 表示“自动”。受控，必填 */
     modelValue: string | null;
-    /** 色板里的颜色（CSS 颜色字符串，比较时不分大小写）；必填 */
-    colors: ReadonlyArray<string>;
+    /** 色板里的颜色（CSS 颜色字符串，比较时不分大小写），可带名字；必填 */
+    colors: ReadonlyArray<ColorSwatchesColor>;
     /** “自动”的文字；非空才显示“自动”色块。默认 "" */
     autoLabel?: string;
     /** “自动”色块填的颜色，任意 CSS 颜色（可以是 var() 或 oklch() 表达式）；默认 "" 即不填色 */
@@ -60,7 +62,9 @@ interface ColorSwatchesEmits {
 }
 ```
 
-没有插槽与 expose。未声明的 attrs 落在整组的根元素上。每个色块带 `data-color-swatch`：普通色块是小写的颜色值，另外两个是 `auto`、`custom`。
+没有插槽与 expose。未声明的 attrs 落在整组的根元素上。每个色块带 `data-color-swatch`：普通色块是小写的颜色值（带不带名字都是），另外两个是 `auto`、`custom`。
+
+色块的读屏名字：带名字的是名字（“青黛”），没名字的是小写的颜色值。色板本来有名字（作品主题色、轨道色）时给名字：读屏念 `oklch(0.51 0.12 252)` 这样的原串没有意义。发出的值、选中判定与 `data-color-swatch` 只看颜色，名字不参与。
 
 ## 不支持
 
