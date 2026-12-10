@@ -32,6 +32,7 @@ nb-ui `FloatingWindow`（`md`，宽 560，高 680px，`flush`），不挡页面�
 - **下一步**：`session.next()`。有字段不合格时留在编辑页，页脚写第一处原因，焦点交给那个字段（`session.focusRequest`，外壳等字段挂上再聚焦）。
 - **发送**：`session.send()`。按钮进入加载态，上一步停用；页签仍可点（切走不取消这次发送，结果由服务端的回应定下，回来时界面按会话的状态走）。
 - **完成**（结果页）：`session.finish()`：回到编辑页的新空白草稿，窗口不关（Spec 输出 21）。“查看已发送”“查看正在发送”：切到“已发送”页签。
+- **再次打开**：宿主（[`window-host.ts`](../window-host.ts)）按请求让会话落到对应页签与草稿之后调 `reveal()`。
 - **焦点**：打开时落到正文（草稿还没读到时落到窗口面板）；换步后新的一步的第一处可聚焦的位置：编辑页的正文、发送前确认的开头、结果页的“完成”；“下一步”被拦下时到第一个不合格的字段。按 `session.focusRequest` 走，不另设状态。
 - **删除草稿、从本机删除已发送记录**：弹 `AlertDialog` 确认（危险色）；确认框属于各自的页签组件（[`DraftsTab`](DraftsTab.md)、[`SentTab`](SentTab.md)），外壳不管。没编辑过的空白草稿直接删，不确认。
 
@@ -64,7 +65,7 @@ defineEmits<{
 }>();
 ```
 
-- 插槽：`issues`，“Agent 遇到的问题”页签的内容；没有时画空白。没有别的插槽，没有 expose；attrs 落在 `FloatingWindow` 的面板上。
+- 插槽：`issues`，“Agent 遇到的问题”页签的内容；没有时画空白。没有别的插槽；expose：`reveal()`，窗口已经开着时宿主又被要求打开（命令、卡片的“审阅”、通知）调它：窗口提到最上，焦点落在编辑页的正文，别的页落在当前页签；attrs 落在 `FloatingWindow` 的面板上。
 - 外壳 `provide` 一份 [`FeedbackWindowContext`](../session-context.ts)（会话、环境、会话标题）给四个子组件。
 - 面板带 `data-feedback-window`；页签带 `data-feedback-tab="compose|drafts|sent|issues"` 与 `aria-selected`；页脚的“下一步”“上一步”“发送”带 `data-feedback-next`、`data-feedback-back`、`data-feedback-send`，“关闭”带 `data-feedback-close`。其余属性见各子组件。与问卷对话框共用 `data-feedback-summary`、`data-feedback-raw` 等名字，所以 e2e 要限定在 `[data-feedback-window]` 里找。
 

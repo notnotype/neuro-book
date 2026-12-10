@@ -158,10 +158,10 @@ export const surveyRow = (page: Page, surveyId: string): Locator => surveyPage(p
 export const cancelButton = (row: Locator): Locator => row.locator("[data-feedback-cancel]");
 export const entryNotice = (page: Page): Locator => surveyPage(page).locator("[data-feedback-notice]");
 
-/** 打开设置窗口并进“问卷”页。 */
+/** 打开设置窗口并进“反馈”页（原“问卷”页，按页的分区 id 找，不依赖标题文字）。 */
 export async function openSurveyEntry(page: Page): Promise<void> {
     await page.locator("[data-shelf-settings], [data-activity-item='nbook.settings']").first().click();
-    await page.locator("[data-settings-nav]").filter({hasText: "问卷"}).click();
+    await page.locator("[data-settings-nav='nbook.feedback']").click();
     await expect(surveyPage(page)).toBeVisible();
 }
 

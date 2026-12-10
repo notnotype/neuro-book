@@ -8,6 +8,13 @@
  * 不补发。所以只有拿得到通知服务的窗口才订阅 `invited`、才报告前台：订阅着却发不出通知的窗口会白白吞掉这次邀请。点“参加”时先读
  * 一次状态，取那份问卷此刻的样子：通知发出到点下之间，问卷可能已经离开清单、在别的窗口里交过，那时不打开。
  *
+ * 草稿提醒（messages.md 输出 8，issue-reports.md 输出 15）：同一套订阅还订阅 `reminded`，服务端把提醒只交给两个事件都订阅着的窗口。通知常驻，
+ * 动作“审阅”执行命令 `nbook.feedback.open`（`open.ts`）；同一时刻只留最新的一条：新的提醒来时先移除旧的（`dismiss`，不算用户关闭、不回告：窗口
+ * 仍占着这一类通知的位置），再发新的。没有命令服务的窗口打不开反馈窗口，所以不订阅 `reminded`，提醒就不会交给它。
+ *
+ * 回告：邀请与提醒被用户“点动作”“点关闭”时各调一次 `noticeSettled(kind)`，服务端据此把下一条交出去（`backend/notices.ts`）。点动作、点关闭有
+ * 回调，通知中心挤出（超过 100 条）时通知服务不给回调，这一处没有回告：服务端仍当这个窗口占着那一类通知，直到窗口断开。
+ *
  * 前台报告（计划 3.6）：窗口拿到、失去焦点，页面显示、隐藏，各报一次；指针按下、按键报一次，至多每分钟一次（节流只看上一次因输入
  * 而报的时刻，同遥测的 `presence.ts`，按两次之差的绝对值比，墙钟往回拨不会一直不报）；窗口在前台时每 60 秒续报一次，服务端把
  * 90 秒内没续报的当作不在前台。`input` 只说“上一次报告以来有过真实输入”，被节流掉的输入随下一次报告带上；续报不凭空造输入，
@@ -24,17 +31,20 @@ import type {ActivationContext} from "@notnotype/nb-runtime/plugins";
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 import {defineComponent} from "vue";
 
+import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {notificationsKey, WORKBENCH_OVERLAYS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {NotificationHandle} from "nbook/plugins/workbench/shared/contracts";
 import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import {clockKey, windowDesktopKey} from "nbook/shared/host";
 
 import {FEEDBACK_PLUGIN, feedbackContract} from "../shared/contracts";
-import type {Invite} from "../shared/contracts";
+import type {Invite, Reminder} from "../shared/contracts";
 import {feedbackText} from "../shared/text";
 import {createSurveyDialogSlot} from "./dialog-host";
 import type {Warn} from "./dialog-host";
 import {windowEnvironment} from "./environment";
+import {OPEN_FEEDBACK_COMMAND} from "./window-host";
 
 /** 两次因输入而报之间至少隔这么久；窗口在前台时也按这个间隔续报。 */
 export const PRESENCE_INTERVAL_MS = 60_000;
@@ -64,17 +74,20 @@ export const inviteEntry = defineEntry({
         {key: settingsKey},
         {key: notificationsKey, required: false},
         {key: windowDesktopKey, required: false},
+        {key: commandServiceKey, required: false},
     ],
     contributions: [{capability: WORKBENCH_OVERLAYS_POINT, id: SURVEY_OVERLAY, declaration: {}}],
     activate: async (context) => {
         const diagnostics = context.services.require(diagnosticsKey);
         const clock = context.services.require(clockKey);
         const settings = context.services.require(settingsKey);
-        const [notificationsResolved, desktopResolved] = await Promise.all([
+        const [notificationsResolved, desktopResolved, commandsResolved] = await Promise.all([
             context.services.resolve(notificationsKey, {signal: context.signal}),
             context.services.resolve(windowDesktopKey, {signal: context.signal}),
+            context.services.resolve(commandServiceKey, {signal: context.signal}),
         ]);
         const notifications = notificationsResolved.status === "resolved" ? notificationsResolved.instance : null;
+        const commands = commandsResolved.status === "resolved" ? commandsResolved.instance : null;
         const inDesktop = desktopResolved.status === "resolved" && desktopResolved.instance.available;
         const remote = context.remote.use(feedbackContract);
         // 问卷的诊断同遥测，一律 `warn`、不带错误码（`data.code` 会被本机统计记成错误码）：失败码放在 `failure` 里。
@@ -112,13 +125,24 @@ export const inviteEntry = defineEntry({
             }
             dialog.show(entry.survey);
         };
+        // 告诉服务端这一类通知被移除了：它据此把下一条交出去。不等回应，失败只记诊断。
+        const settled = (kind: "invite" | "reminder"): void => {
+            void remote.noticeSettled({kind}).then((result) => {
+                if (result.ok || context.signal.aborted) return;
+                warn("feedback.notice-settle-failed", "the server could not be told that a notice was removed", {kind, failure: result.code});
+            });
+        };
         const subscribed = await remote.events.invited.subscribe({}, (invite) => {
             notifications.notify({
                 tone: "neutral",
                 sticky: true,
                 title: invite.title,
                 message: feedbackText("invite.message", {count: invite.questions}),
-                action: {label: feedbackText("invite.join"), run: () => void join(invite)},
+                action: {label: feedbackText("invite.join"), run: () => {
+                    settled("invite");
+                    void join(invite);
+                }},
+                onClose: () => settled("invite"),
             });
         });
         if (!subscribed.ok) {
@@ -126,6 +150,28 @@ export const inviteEntry = defineEntry({
             return {contributions};
         }
         context.onStop(() => subscribed.value.release());
+
+        // 草稿提醒：服务端要两个事件都订阅了才把提醒交给这个窗口，所以两个都建好之后才报前台。
+        if (commands !== null) {
+            let current: NotificationHandle | null = null;
+            const remind = (reminder: Reminder): void => {
+                // 替换旧的：`dismiss` 不触发 `onClose`，窗口仍占着这一类通知的位置，不回告。
+                current?.dismiss();
+                current = notifications.notify({
+                    tone: "neutral",
+                    sticky: true,
+                    message: feedbackText("notice.reminder.message"),
+                    action: {label: feedbackText("notice.reminder.review"), run: () => {
+                        settled("reminder");
+                        void commands.execute(OPEN_FEEDBACK_COMMAND, {draftId: reminder.draft}, {source: "user"});
+                    }},
+                    onClose: () => settled("reminder"),
+                });
+            };
+            const reminded = await remote.events.reminded.subscribe({}, remind);
+            if (reminded.ok) context.onStop(() => reminded.value.release());
+            else warn("feedback.reminder-unsubscribed", "draft reminders will not reach this window", {failure: reminded.code});
+        }
         reportPresence(context, remote, clock, warn);
         return {contributions};
     },
