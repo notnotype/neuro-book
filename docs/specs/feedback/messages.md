@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: feedback.messages
 owners:
   - nbook.feedback
@@ -136,6 +136,19 @@ owners:
 
 Smoke：场景 1 的服务端插件级测试。
 
+## 实现合同
+
+- **公开入口**：内置插件 `nbook.feedback`（`packages/neuro-book/src/plugins/feedback`）的后端插件与浏览器入口：工具 `feedback_draft`、两条记录 `feedback.drafts` 与 `feedback.outbox`、帮助菜单命令与反馈窗口、`agent.toolCards` 的 `feedback_draft` 卡片；规则函数在合同包 `@notnotype/nb-site-feedback-contract` 的 `./constants`（`message-rules.ts`），两端共用。
+- **owner 与依赖方向**：反馈插件依赖合同包、agent 插件的只读 `toolCatalog()` 与通知中心；官方站模块不依赖应用；窗口与卡片只经合同包的 `./constants` 与插件自己的 `shared/`。
+- **关键不变量**：
+  - 草稿与待发在两条记录之间移动时先写接收方再删来源，启动时对账，崩溃留下的重复按编号去重（`messages.test.ts`）。
+  - 同一份反馈编号只对应一次确认：确认即定下，重发用同一个编号，取消发送与被判不合格才回到草稿（`messages.test.ts`、`feedback-messages.e2e.ts`）。
+  - 草稿数有分类上限与总上限（`drafts-full`），超出时 `feedback_draft` 拒收并写明原因（`messages.test.ts`）。
+  - 窗口缓冲区的保存走一个队列，离开前冲刷；丢弃经确认（`session.test.ts`、`FeedbackWindow.dom.test.ts`）。
+
 ## 证据
 
+- 实现入口：[`plugin.ts`](../../../packages/neuro-book/src/plugins/feedback/plugin.ts)、[`backend/messages.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/messages.ts)、[`backend/message-sender.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/message-sender.ts)、[`backend/tools.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/tools.ts)、[`web/session.ts`](../../../packages/neuro-book/src/plugins/feedback/web/session.ts)、[`FeedbackWindow.vue`](../../../packages/neuro-book/src/plugins/feedback/web/components/FeedbackWindow.vue)
+- 合同测试：[`messages.test.ts`](../../../packages/neuro-book/src/plugins/feedback/messages.test.ts)、[`compose.test.ts`](../../../packages/neuro-book/src/plugins/feedback/compose.test.ts)、[`session.test.ts`](../../../packages/neuro-book/src/plugins/feedback/web/session.test.ts)、[`FeedbackWindow.dom.test.ts`](../../../packages/neuro-book/src/plugins/feedback/web/components/FeedbackWindow.dom.test.ts)、[`FeedbackDraftCard.dom.test.ts`](../../../packages/neuro-book/src/plugins/feedback/web/components/FeedbackDraftCard.dom.test.ts)、[`feedback-messages.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-messages.test.ts)
+- Smoke：[`feedback-messages.e2e.ts`](../../../packages/neuro-book/e2e/feedback-messages.e2e.ts)（真实应用：帮助菜单打开、写、确认、发送与已发送页）
 - 批准依据：[主动反馈](../../proposals/active-feedback.md)（2026-12-09 接受）4.1、4.4；开发者 2026-12-09 同意的能力地图与三条假设（[w00053 t11](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t11-agent-feedback-devices/README.md)）

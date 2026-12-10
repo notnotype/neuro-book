@@ -11,7 +11,7 @@ owners:
 
 ## 目标与非目标
 
-官方站的反馈模块给两种人用：给管理员出题、发布与关闭问卷、看汇总与逐份答卷；给 NeuroBook 应用按 [`feedback.protocol`](../feedback/protocol.md) 取问卷、交答卷。它是官方站的第三个模块，与账号、统计并列（[`site.operations`](operations.md)）。诊断报告以后也收进这个模块。（planned）它还收 Agent 报告的问题与用户的反馈，给管理员看与删除（输出 19 到 25）。
+官方站的反馈模块给两种人用：给管理员出题、发布与关闭问卷、看汇总与逐份答卷；给 NeuroBook 应用按 [`feedback.protocol`](../feedback/protocol.md) 取问卷、交答卷。它是官方站的第三个模块，与账号、统计并列（[`site.operations`](operations.md)）。诊断报告以后也收进这个模块。它还收 Agent 报告的问题与用户的反馈，给管理员看与删除（输出 19 到 25）。
 
 不承诺：
 
@@ -54,14 +54,14 @@ owners:
 | `GET surveys/:id/results` | 汇总 |
 | `GET surveys/:id/responses` | 分页列出逐份答卷：答卷编号、服务端日、每题的答案、附上的环境；参数 `page`、`pageSize`（1 到 100）、`anchor` |
 | `DELETE surveys/:id/responses/:responseId` | 删除一份答卷 |
-| `GET reports`（planned） | 分页列出报告：报告编号、服务端日、工具、简述、Profile、环境；参数 `tool`（精确匹配）、`appVersion`（精确匹配）、`from`、`to`（服务端日，含两端）、`page`、`pageSize`（1 到 100）、`anchor`；按服务端日倒序、同一天按报告编号排 |
-| `GET reports/summary`（planned） | 参数同上（不分页）：按工具汇总的份数，按份数倒序，至多 200 个工具（超出的截断；工具名由上报方任选，不设上限会让响应与管理页没有界） |
-| `DELETE reports/:reportId`（planned） | 删除一份报告 |
-| `POST reports/delete`（planned） | 按请求体里的筛选（同 `GET reports` 的 `tool`、`appVersion`、`from`、`to`，至少给一项）删除，回删掉的份数 |
-| `GET messages`（planned） | 分页列出反馈：反馈编号、服务端日、类别、标题、正文、联系方式、环境、已读；参数 `category`、`from`、`to`、`contact`（包含这段文字，不分大小写）、`unread`（只列未读）、分页同上 |
-| `PATCH messages/:messageId`（planned） | 改已读，请求体 `{"read": 布尔}` |
-| `DELETE messages/:messageId`（planned） | 删除一份反馈 |
-| `GET usage`（planned） | 报告与反馈两张表各自的份数与字节数、上限 |
+| `GET reports` | 分页列出报告：报告编号、服务端日、工具、简述、Profile、环境；参数 `tool`（精确匹配）、`appVersion`（精确匹配）、`from`、`to`（服务端日，含两端）、`page`、`pageSize`（1 到 100）、`anchor`；按服务端日倒序、同一天按报告编号排 |
+| `GET reports/summary` | 参数同上（不分页）：按工具汇总的份数，按份数倒序，至多 200 个工具（超出的截断；工具名由上报方任选，不设上限会让响应与管理页没有界） |
+| `DELETE reports/:reportId` | 删除一份报告 |
+| `POST reports/delete` | 按请求体里的筛选（同 `GET reports` 的 `tool`、`appVersion`、`from`、`to`，至少给一项）删除，回删掉的份数 |
+| `GET messages` | 分页列出反馈：反馈编号、服务端日、类别、标题、正文、联系方式、环境、已读；参数 `category`、`from`、`to`、`contact`（包含这段文字，不分大小写）、`unread`（只列未读）、分页同上 |
+| `PATCH messages/:messageId` | 改已读，请求体 `{"read": 布尔}` |
+| `DELETE messages/:messageId` | 删除一份反馈 |
+| `GET usage` | 报告与反馈两张表各自的份数与字节数、上限 |
 
 - 问卷的字段规则同 [`feedback.protocol`](../feedback/protocol.md) 的问卷格式；`id` 由服务端随机生成，一经分配永不再分配给别的问卷（删除之后也不）。草稿可以没有截止时刻；发布时必须有，且不晚于发布时刻之后 90 天。每份问卷有自己的答卷上限，新建时取下面配置的缺省值。草稿只按上界与写法校验：长度、个数与取值的上界、id 与选项不重复、文字上限合计、紧凑写出至多 64 KiB 照问卷格式；必填与下限不查（标题、题干、选项文字可以是空的，单选可以少于 2 个选项，题目可以是 0 道，可以没有截止时刻）。发布时按问卷格式完整校验，回 `validation_failed` 时带全部出问题的字段。
 - 配置（不合格时的问题词见 [`site.operations`](operations.md)）：
@@ -73,12 +73,12 @@ owners:
 | 交答卷的额度 | `NB_SITE_FEEDBACK_POST_LIMIT` | 30 | 每个来源每 10 分钟交答卷的请求数（含重发），1 到 1000000 的整数 |
 | 提交额度 | `NB_SITE_FEEDBACK_SUBMIT_LIMIT` | 10 | 每个来源每小时记入的新答卷份数，1 到 1000000 的整数 |
 | 答卷上限的缺省值 | `NB_SITE_FEEDBACK_MAX_RESPONSES` | 5000 | 新建问卷时的答卷上限，1 到 100000 的整数 |
-| 报告额度（planned） | `NB_SITE_FEEDBACK_ISSUE_LIMIT` | 60 | 每个来源每小时记入的新报告份数，1 到 1000000 的整数 |
-| 交报告的请求额度（planned） | `NB_SITE_FEEDBACK_ISSUE_POST_LIMIT` | 30 | 每个来源每 10 分钟交报告的请求数（含重发），1 到 1000000 的整数 |
-| 反馈额度（planned） | `NB_SITE_FEEDBACK_MESSAGE_LIMIT` | 5 | 每个来源每小时记入的新反馈份数，1 到 1000000 的整数 |
-| 交反馈的请求额度（planned） | `NB_SITE_FEEDBACK_MESSAGE_POST_LIMIT` | 30 | 每个来源每 10 分钟交反馈的请求数（含重发），1 到 1000000 的整数 |
-| 报告表上限（planned） | `NB_SITE_FEEDBACK_ISSUE_MAX_ROWS`、`NB_SITE_FEEDBACK_ISSUE_MAX_MIB` | 100000、200 | 报告的份数与字节数（MiB）上限，先到哪个算哪个；1 到 10000000、1 到 100000 的整数 |
-| 反馈表上限（planned） | `NB_SITE_FEEDBACK_MESSAGE_MAX_ROWS`、`NB_SITE_FEEDBACK_MESSAGE_MAX_MIB` | 20000、100 | 反馈的份数与字节数（MiB）上限，同上 |
+| 报告额度 | `NB_SITE_FEEDBACK_ISSUE_LIMIT` | 60 | 每个来源每小时记入的新报告份数，1 到 1000000 的整数 |
+| 交报告的请求额度 | `NB_SITE_FEEDBACK_ISSUE_POST_LIMIT` | 30 | 每个来源每 10 分钟交报告的请求数（含重发），1 到 1000000 的整数 |
+| 反馈额度 | `NB_SITE_FEEDBACK_MESSAGE_LIMIT` | 5 | 每个来源每小时记入的新反馈份数，1 到 1000000 的整数 |
+| 交反馈的请求额度 | `NB_SITE_FEEDBACK_MESSAGE_POST_LIMIT` | 30 | 每个来源每 10 分钟交反馈的请求数（含重发），1 到 1000000 的整数 |
+| 报告表上限 | `NB_SITE_FEEDBACK_ISSUE_MAX_ROWS`、`NB_SITE_FEEDBACK_ISSUE_MAX_MIB` | 100000、200 | 报告的份数与字节数（MiB）上限，先到哪个算哪个；1 到 10000000、1 到 100000 的整数 |
+| 反馈表上限 | `NB_SITE_FEEDBACK_MESSAGE_MAX_ROWS`、`NB_SITE_FEEDBACK_MESSAGE_MAX_MIB` | 20000、100 | 反馈的份数与字节数（MiB）上限，同上 |
 
 - 定时任务（名字给 [`site.operations`](operations.md) 输出 11 的测试控制入口用）：`purge` 每 10 分钟跑一次，服务启动后立即先跑一次。
 - 部署前置同 [`site.telemetry-ingest`](telemetry-ingest.md)：收件地址所在的反向代理不记访问日志，错误日志不带客户端地址或在 3 天内轮转。
@@ -104,14 +104,14 @@ owners:
 17. **管理面板：出题**。只给草稿：左边编辑，右边是它在应用作答对话框里的样子，随编辑实时变、不可操作。自动保存：同一时刻只有一个保存在途，期间的改动合进下一次，用上一次回应的 `revision`；保存状态、发布前没合规则的项、`stale_revision` 写在页头同一格里，不推动编辑区。`stale_revision` 之后不再自动保存、不能发布，内容仍能选中复制，“重新读出”取回服务端那一份。发布先等在途的保存完成，再按问卷格式完整校验，出错的字段在各自控件下预留的那一行写原因；已发布且没结束的已有 5 份时“发布”不可用并写原因。发布成功后转到结果页。问卷与答卷里的文字一律当纯文字显示。
 18. **管理面板：结果**。先是份数与上限、截止或结束、逐份答卷留到哪天（或已删除），再是每道题的汇总（单选、多选、评分画同一种颜色的分布条，分母是这道题作答的份数，评分另给均分；文字题只给作答份数），逐份答卷默认收起，展开时才取第一页。删除单份、关闭、删除问卷都要确认，成功后重取份数与汇总。
 
-19. （planned）**记入报告与反馈。** 按 [`feedback.protocol`](../feedback/protocol.md) 输出 13 到 22 记入，额度见配置；只记服务端日，不记到达的时刻与来源地址。
-20. （planned）**不自动删除。** 报告与反馈不按时间删除，`purge` 不删它们；只有管理员经管理接口删除。删除后的内容不留在库文件里（同输出 14 的做法），编号随之删除。
-21. （planned）**上限。** 一张表的份数或字节数达到上限时，新的报告或反馈得到 `storage_full`，不删旧的；删除之后低于上限即恢复收件。
-22. （planned）**批量删除。** `POST reports/delete` 没有筛选项时回 `validation_failed`，不删；删除分块进行（每块 5000 份一个事务，块与块之间让出，不长时间占住写库），回实际删掉的份数（可能与之前查到的 `total` 不同：其间有新记入或删除；块之间新记入且符合筛选的一并删掉）；中途进程停下时已提交的块不回滚，用量与剩下的报告始终对得上，再删一次即可删完。
+19. **记入报告与反馈。** 按 [`feedback.protocol`](../feedback/protocol.md) 输出 13 到 22 记入，额度见配置；只记服务端日，不记到达的时刻与来源地址。
+20. **不自动删除。** 报告与反馈不按时间删除，`purge` 不删它们；只有管理员经管理接口删除。删除后的内容不留在库文件里（同输出 14 的做法），编号随之删除。
+21. **上限。** 一张表的份数或字节数达到上限时，新的报告或反馈得到 `storage_full`，不删旧的；删除之后低于上限即恢复收件。
+22. **批量删除。** `POST reports/delete` 没有筛选项时回 `validation_failed`，不删；删除分块进行（每块 5000 份一个事务，块与块之间让出，不长时间占住写库），回实际删掉的份数（可能与之前查到的 `total` 不同：其间有新记入或删除；块之间新记入且符合筛选的一并删掉）；中途进程停下时已提交的块不回滚，用量与剩下的报告始终对得上，再删一次即可删完。
     `GET reports`、`GET messages` 的分页、`anchor` 与越界同逐份答卷（输出 8）：`anchor` 是基准那一刻的服务端日，`total` 是符合筛选、不晚于基准日的份数。
-23. （planned）**已读。** 反馈的已读是这份反馈的状态，所有管理员看到同一个。
-24. （planned）**管理面板：Agent 的报告。** 管理面板多一页“Agent 的报告”：上方是按工具汇总的份数与两张表的用量，下方是通用表格；工具、应用版本是输入框，日期是范围；“删除符合筛选的报告”只在有筛选时可用，确认时写明大约会删几份（`GET reports` 的 `total`），删完显示实际删掉的份数。文字一律当纯文字显示。
-25. （planned）**管理面板：用户反馈。** 管理面板多一页“用户反馈”：通用表格，按类别、日期、未读筛，按联系方式搜；点一份看全文、自动标已读，能改回未读、能删除。文字一律当纯文字显示。
+23. **已读。** 反馈的已读是这份反馈的状态，所有管理员看到同一个。
+24. **管理面板：Agent 的报告。** 管理面板多一页“Agent 的报告”：上方是按工具汇总的份数与两张表的用量，下方是通用表格；工具、应用版本是输入框，日期是范围；“删除符合筛选的报告”只在有筛选时可用，确认时写明大约会删几份（`GET reports` 的 `total`），删完显示实际删掉的份数。文字一律当纯文字显示。
+25. **管理面板：用户反馈。** 管理面板多一页“用户反馈”：通用表格，按类别、日期、未读筛，按联系方式搜；点一份看全文、自动标已读，能改回未读、能删除。文字一律当纯文字显示。
 
 ## 状态与转换
 
@@ -134,7 +134,7 @@ owners:
 
 - 数据目录里多一个库文件与它的锁（[`site.operations`](operations.md) 的布局，planned）：问卷、答卷、汇总都在里面。
 - 每晚的备份带着这个库的问卷与汇总，备份时去掉逐份答卷与答卷编号（同 [`site.telemetry-ingest`](telemetry-ingest.md) 对原始上报的做法），所以备份里没有答卷的文字。
-- （planned）报告与反馈随库进每晚的备份，按备份的轮换（[`site.operations`](operations.md) 的“备份保留份数”）在删除后再做满那么多次备份之后从备份里消失（每晚一次、缺省 7 份时约 7 天）。从备份恢复之后，恢复点之后记入的报告与反馈没有了、做过的删除被撤销，要人工再删一次。
+- 报告与反馈随库进每晚的备份，按备份的轮换（[`site.operations`](operations.md) 的“备份保留份数”）在删除后再做满那么多次备份之后从备份里消失（每晚一次、缺省 7 份时约 7 天）。从备份恢复之后，恢复点之后记入的报告与反馈没有了、做过的删除被撤销，要人工再删一次。
 - 库里不存来源地址、Cookie、请求头、答卷到达的时刻。
 - 输出 5、9、14 的删除都按同一个口径算“不留在库文件里”：删除那一刻之后的下一次 `purge` 结束时，主库与日志文件里都没有被删的内容；有别的读者拿着删除之前的快照时，至迟在它放开之后的下一次 `purge` 结束时。
 
@@ -171,8 +171,8 @@ owners:
 5. 让反馈模块的库不可写：交答卷回 503、取问卷照常，账号的登录与统计的写入口正常。
 6. 两个来源同时交最后一个名额：只有一份记入，另一份得到 409；记入的那一份回执丢失后重发，得到重发的 200。
 
-7. （planned）报告与反馈：交一批报告与一份反馈，管理接口按工具筛到报告、汇总份数对得上，按联系方式搜到反馈；把时钟拨到一年后触发 `purge`：都还在；按工具批量删除报告后 `GET usage` 的份数随之减少；不带筛选的批量删除得到 `validation_failed`。
-8. （planned）报告表的份数上限设为当前份数：新报告得到 `storage_full`，删掉一份后恢复记入；做一次备份，备份里有报告与反馈。
+7. 报告与反馈：交一批报告与一份反馈，管理接口按工具筛到报告、汇总份数对得上，按联系方式搜到反馈；把时钟拨到一年后触发 `purge`：都还在；按工具批量删除报告后 `GET usage` 的份数随之减少；不带筛选的批量删除得到 `validation_failed`。
+8. 报告表的份数上限设为当前份数：新报告得到 `storage_full`，删掉一份后恢复记入；做一次备份，备份里有报告与反馈。
 
 Smoke：合同测试包里出题、发布、取到、提交、看汇总的用例。
 
@@ -185,10 +185,11 @@ Smoke：合同测试包里出题、发布、取到、提交、看汇总的用例
   - 库、日志与错误里不留来源地址；限流的来源只在内存里（`feedback-ingest.test.ts`）。
   - 备份去掉逐份答卷与答卷编号（`operations.test.ts`）。
   - 改状态的管理操作在写入前再问一次身份；账号模块不可用时回 `unavailable`，不当作匿名（`admin.test.ts`）。
+  - 报告与反馈的记入同样在一个库事务里按固定先后判再写；批量删除报告分块进行（每块 5000 份一个事务，块间让出），汇总至多列 200 个工具（`inbox.test.ts`、`admin.test.ts`、`feedback-admin.test.ts`）。
 
 ## 证据
 
-- 实现入口：[`index.ts`](../../../packages/nb-site-feedback/src/index.ts)、[`admin.ts`](../../../packages/nb-site-feedback/src/admin.ts)、[`ingest.ts`](../../../packages/nb-site-feedback/src/ingest.ts)、[`store.ts`](../../../packages/nb-site-feedback/src/store.ts)、[`modules.ts`](../../../packages/nb-site-server/src/modules.ts)、[`SurveyEditPage.vue`](../../../packages/nb-site-web/src/pages/admin/SurveyEditPage.vue)
-- 合同测试：[`feedback-admin.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-admin.test.ts)、[`feedback-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-ingest.test.ts)、[`operations.test.ts`](../../../packages/nb-site-contract-tests/src/operations.test.ts)、[`store.test.ts`](../../../packages/nb-site-feedback/src/store.test.ts)、[`admin.test.ts`](../../../packages/nb-site-feedback/src/admin.test.ts)、[`SurveyEditPage.dom.test.ts`](../../../packages/nb-site-web/src/pages/admin/SurveyEditPage.dom.test.ts)、[`SurveyResultsPage.dom.test.ts`](../../../packages/nb-site-web/src/pages/admin/SurveyResultsPage.dom.test.ts)、[`surveys.e2e.ts`](../../../packages/nb-site-web/e2e/surveys.e2e.ts)
+- 实现入口：[`inbox.ts`](../../../packages/nb-site-feedback/src/inbox.ts)、[`index.ts`](../../../packages/nb-site-feedback/src/index.ts)、[`admin.ts`](../../../packages/nb-site-feedback/src/admin.ts)、[`ingest.ts`](../../../packages/nb-site-feedback/src/ingest.ts)、[`store.ts`](../../../packages/nb-site-feedback/src/store.ts)、[`modules.ts`](../../../packages/nb-site-server/src/modules.ts)、[`SurveyEditPage.vue`](../../../packages/nb-site-web/src/pages/admin/SurveyEditPage.vue)
+- 合同测试：[`feedback-issues.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-issues.test.ts)、[`feedback-messages.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-messages.test.ts)、[`inbox.test.ts`](../../../packages/nb-site-feedback/src/inbox.test.ts)、[`feedback-admin.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-admin.test.ts)、[`feedback-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-ingest.test.ts)、[`operations.test.ts`](../../../packages/nb-site-contract-tests/src/operations.test.ts)、[`store.test.ts`](../../../packages/nb-site-feedback/src/store.test.ts)、[`admin.test.ts`](../../../packages/nb-site-feedback/src/admin.test.ts)、[`SurveyEditPage.dom.test.ts`](../../../packages/nb-site-web/src/pages/admin/SurveyEditPage.dom.test.ts)、[`SurveyResultsPage.dom.test.ts`](../../../packages/nb-site-web/src/pages/admin/SurveyResultsPage.dom.test.ts)、[`surveys.e2e.ts`](../../../packages/nb-site-web/e2e/surveys.e2e.ts)
 - Smoke：[`site.e2e.ts`](../../../packages/nb-site-web/e2e/real/site.e2e.ts) 的问卷一条（真实的 `nb-site serve`：新建、出题、刷新后还在、发布、到结果页）
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[官方站重写](../../proposals/official-site-rewrite.md)；开发者 2026-11-30 在会话里同意问卷的七条推荐（[w00053 t04](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t04-surveys/README.md)）

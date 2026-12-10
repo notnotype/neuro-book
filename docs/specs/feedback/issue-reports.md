@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: feedback.issue-reports
 owners:
   - nbook.feedback
@@ -129,6 +129,19 @@ owners:
 
 Smoke：场景 1 的服务端插件级测试。
 
+## 实现合同
+
+- **公开入口**：内置插件 `nbook.feedback` 的后端插件：工具 `report_issue`、记录 `feedback.issues`、设置项（`null`、`auto`、`never`）、询问通知；浏览器入口的“Agent 遇到的问题”页与设置页的发送设置行、`report_issue` 的一行卡片（`agent.toolCards`）。
+- **owner 与依赖方向**：同 `feedback.messages`；脱敏只在 `redact.ts` 一个出口，调用方不自己拼脱敏后的文字。
+- **关键不变量**：
+  - 报告只在脱敏完成后写入本机与发出；脱敏失败时状态为 `never`、不发空报告（`redact.test.ts`、`issues.test.ts`）。
+  - 脱敏认得的已知值包括真实路径、JSON 转义后的反斜杠、NFC 与 NFD 写法；项目标题读不到只跳过这一项（`redact.test.ts`）。
+  - 上传按每批 16 份、0 到 60 秒随机延迟，结果不明的一律按发出过算、同编号重发（`issues-sender.test.ts`）。
+  - 询问最多一次，再问间隔 14 天；`noticeSettled` 每条通知只回告一次（`inquiry.test.ts`、`notices.test.ts`）。
+
 ## 证据
 
+- 实现入口：[`backend/issues.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/issues.ts)、[`backend/issue-sender.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/issue-sender.ts)、[`backend/redact.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/redact.ts)、[`backend/known-values.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/known-values.ts)、[`backend/inquiry.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/inquiry.ts)、[`backend/notices.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/notices.ts)、[`IssuesTab.vue`](../../../packages/neuro-book/src/plugins/feedback/web/components/IssuesTab.vue)
+- 合同测试：[`issues.test.ts`](../../../packages/neuro-book/src/plugins/feedback/issues.test.ts)、[`issues-sender.test.ts`](../../../packages/neuro-book/src/plugins/feedback/issues-sender.test.ts)、[`redact.test.ts`](../../../packages/neuro-book/src/plugins/feedback/redact.test.ts)、[`inquiry.test.ts`](../../../packages/neuro-book/src/plugins/feedback/inquiry.test.ts)、[`notices.test.ts`](../../../packages/neuro-book/src/plugins/feedback/notices.test.ts)、[`issues.test.ts（web）`](../../../packages/neuro-book/src/plugins/feedback/web/issues.test.ts)、[`IssuesTab.dom.test.ts`](../../../packages/neuro-book/src/plugins/feedback/web/components/IssuesTab.dom.test.ts)、[`feedback-issues.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-issues.test.ts)
+- Smoke：[`feedback-issues.e2e.ts`](../../../packages/neuro-book/e2e/feedback-issues.e2e.ts)（真实应用与真实反馈模块：报告、询问、上传、过期）
 - 批准依据：[主动反馈](../../proposals/active-feedback.md)（2026-12-09 接受）4.1 至 4.3；[ADR 0070](../../adr/0070-agent-issue-reports-tier.md)；开发者 2026-12-09 同意的能力地图与三条假设（[w00053 t11](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t11-agent-feedback-devices/README.md)）
