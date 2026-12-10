@@ -56,9 +56,9 @@ export interface TestFeedbackIngest {
     close(surveyId: string): Promise<void>;
     /** 模块库里这份问卷记下的答卷编号，按编号排。 */
     storedResponseIds(surveyId: string): string[];
-    /** 模块库里记下的反馈：编号、类别、标题、正文、联系方式（没留为 null）、环境（没附为 null），按编号排。 */
     /** 模块库里记下的报告：编号、工具、简述、Profile、环境（JSON 原文），按编号排。 */
     storedIssues(): Array<{reportId: string; tool: string; issue: string; profile: string; environment: string}>;
+    /** 模块库里记下的反馈：编号、类别、标题、正文、联系方式（没留为 null）、环境（没附为 null），按编号排。 */
     storedMessages(): Array<{messageId: string; category: string; title: string; body: string; contact: string | null; environment: string | null}>;
     script(...responses: ScriptedResponse[]): void;
     /** 只给 `path` 的请求按脚本回应（按先后用掉）；别的路径的请求照常交给模块。 */
@@ -98,7 +98,7 @@ export function startTestFeedbackIngest(dir: string, clock: {now(): number}, opt
     const silent = (): void => undefined;
     const module = createFeedbackModule({
         db,
-        config: {...DEFAULT_FEEDBACK_CONFIG, retentionDays: 30, surveysLimit: 100_000, postLimit: 100_000, submitLimit: 100_000, defaultMaxResponses: 1000, issueLimit: 100_000, issuePostLimit: 100_000, ...options.config},
+        config: {...DEFAULT_FEEDBACK_CONFIG, retentionDays: 30, surveysLimit: 100_000, postLimit: 100_000, submitLimit: 100_000, defaultMaxResponses: 1000, issueLimit: 100_000, issuePostLimit: 100_000, messageLimit: 100_000, messagePostLimit: 100_000, ...options.config},
         log: {info: silent, warn: silent, error: silent},
         siteUrl: SITE_URL,
         clock,
