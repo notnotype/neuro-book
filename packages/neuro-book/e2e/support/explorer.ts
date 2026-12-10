@@ -28,11 +28,11 @@ export const explorerRow = (page: Page, address: string): Locator => page.locato
 export const selectedIn = (page: Page, view: ExplorerView): Locator => viewRoot(page, view).locator("[data-explorer-row][aria-selected=\"true\"]");
 export const collapseAllButton = (page: Page, view: ExplorerView): Locator => viewHead(page, view).getByRole("button", {name: "全部收起"});
 
-/** 视图里的根，自上而下（虚拟列表的行是绝对定位，DOM 顺序不算，按位置排）。 */
-export function rootsOf(page: Page, view: ExplorerView): Promise<(string | null)[]> {
-    return viewRoot(page, view).locator("[data-explorer-row][data-explorer-group]").evaluateAll((rows) => rows
+/** 视图里的根（地址只有方案名的行），自上而下（虚拟列表的行是绝对定位，DOM 顺序不算，按位置排）。 */
+export function rootsOf(page: Page, view: ExplorerView): Promise<string[]> {
+    return viewRoot(page, view).locator("[data-explorer-row$=\"://\"]").evaluateAll((rows) => rows
         .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-        .map((row) => row.getAttribute("data-explorer-row")));
+        .map((row) => row.getAttribute("data-explorer-row")!));
 }
 
 async function setSection(page: Page, view: ExplorerView, expanded: boolean): Promise<void> {

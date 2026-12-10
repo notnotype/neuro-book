@@ -120,14 +120,12 @@ test("每个视图只列自己的根：名字是中文（项目根是作品目�
         agent: [["profiles://", "Profile 笔记"], ["bots://", "Bot"]],
         reference: [["skills://", "Skill"], ["stickers://", "表情"], ["docs://", "文档"]],
     };
-    const groups: Record<ExplorerView, string> = {files: "work", sessions: "agent", agent: "agent", reference: "reference"};
     for (const view of VIEWS) {
         await expect.poll(() => rootsOf(page, view)).toEqual(roots[view].map(([address]) => address));
         await expect(viewRoot(page, view).locator("[data-explorer-row][data-explorer-group-start]")).toHaveCount(0);
         for (const [address, name] of roots[view]) {
             const row = explorerRow(page, address);
             await expect(row.locator("[data-explorer-label]")).toHaveText(name);
-            await expect(row).toHaveAttribute("data-explorer-group", groups[view]);
             const lock = row.locator("[data-explorer-mark=\"只读\"]");
             if (view === "reference") {
                 await expect(row).toHaveAttribute("data-explorer-readonly");
