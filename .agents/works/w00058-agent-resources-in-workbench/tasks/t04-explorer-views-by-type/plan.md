@@ -127,7 +127,7 @@ e2e 按“测试与业务并行”交 Sonnet 子代理：切片 5 前写第一�
 | 对象 | 约定 |
 |---|---|
 | 视图根 | `[data-explorer-view="sessions"]`，另带 `data-session-scope="open|all"` |
-| 标题动作 | 命令 `nbook.sessions.toggle-all`（名“查看全部会话”，按下即“全部”）、`nbook.sessions.new-conversation`（“新对话”）、`nbook.files.collapse-all`（“全部收起”）、`nbook.sessions.toggle-log`（“显示会话日志”，按下态）；“全部”时分节标题写“会话（全部）” |
+| 标题动作 | 命令 `nbook.files.toggle-all-sessions`（名“查看全部会话”，按下即“全部”）、`nbook.files.new-conversation`（“新对话”）、`nbook.files.collapse-all`（“全部收起”）、`nbook.files.toggle-session-log`（“显示会话日志”，按下态）；“全部”时分节标题写“会话（全部）” |
 | 行 | 会话 `[data-explorer-row="sessions://<id>"]`；它下面是 `sessions://<id>/home/…` 的内容（`home` 自己不成行），有临时文件时末尾“临时文件”行 `temps://<id>`，开着会话日志时最后是 `sessions://<id>/session.jsonl` |
 | 行尾 | 相对时间 `[data-explorer-meta]`；当前会话 `[data-explorer-current]`；“全部”里开着但不是当前的 `[data-explorer-open]` |
 | 搜索与底栏 | 输入框在 `[data-session-search]` 里；底栏 `[data-session-footer="loading|error|progress|done"]`，文字“已显示 X / Y”“已显示全部 N 个会话” |
