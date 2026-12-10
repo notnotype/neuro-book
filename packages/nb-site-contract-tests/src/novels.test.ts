@@ -9,7 +9,21 @@ import {mkdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {IDENTITY_PATHS, identityPath, type RegistrationCodeItem} from "@notnotype/nb-site-identity-contract";
-import {ImportItemContentResponse, NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, novelsPagePath, novelsPath} from "@notnotype/nb-site-novels-contract";
+import {
+    AuthorPageResponse,
+    AuthorProfileResponse,
+    BookshelfListResponse,
+    BookshelfStateResponse,
+    ImportItemContentResponse,
+    MeResponse,
+    MeSummaryResponse,
+    MyCommentListResponse,
+    NOVELS_API_PREFIX,
+    NOVELS_AUTH_PREFIX,
+    NOVELS_LIMITS,
+    novelsPagePath,
+    novelsPath,
+} from "@notnotype/nb-site-novels-contract";
 import {cookieJar, createAdmin, identityRequest, IDENTITY_SITE_ENV, login, type CookieJar} from "./testing/identity";
 import {registerOAuthClient, siteFetch, step, type RegisteredClient} from "./testing/oauth-client";
 import {REQUEST_TIMEOUT_MS, type SiteProcess} from "./testing/process";
@@ -256,6 +270,10 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
                 NB_SITE_NOVELS_OIDC_CLIENT_SECRET: client.clientSecret!,
                 NB_SITE_NOVELS_SESSION_SECRET: NOVELS_SESSION_SECRET,
                 NB_SITE_NOVELS_SESSION_CHECK_TTL_SEC: "60",
+                // 书架上限的用例要在一个账号下建 500 部作品并逐个加入，默认的每十分钟 60 次写入不够；
+                // 限流本身的行为由账号站的合同测试覆盖，这里只放宽小说站的写入额度
+                NB_SITE_NOVELS_WRITE_RATE_LIMIT_USER: "100000",
+                NB_SITE_NOVELS_WRITE_RATE_LIMIT_IP: "100000",
             },
         });
         await site.ready();
@@ -952,6 +970,14 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
 
     /** 新注册一个作者并登录小说站：显示名与用户名不同，用来区分“按显示名搜”与“按用户名搜”。 */
     async function registerDistinctAuthor(username: string, displayName: string): Promise<CookieJar> {
+        return (await registerNovelsUser(username, displayName)).jar;
+    }
+
+    /** 新注册一个账号并登录小说站；返回小说站的 Cookie 罐、账号站的 Cookie 罐（重新登录用）与账号 id。 */
+    async function registerNovelsUser(
+        username: string,
+        displayName: string,
+    ): Promise<{readonly jar: CookieJar; readonly accountJar: CookieJar; readonly userId: number}> {
         const codeRes = await identityRequest(site.url, IDENTITY_PATHS.adminRegistrationCodes, {
             method: "POST",
             jar: adminAccountJar,
@@ -960,7 +986,7 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         });
         expect(codeRes.status).toBe(200);
         const account = await registerNormalUser((codeRes.body as RegistrationCodeItem).code, username, `${username}@novels.test`, displayName);
-        return loginToNovelsViaOidc(account.jar, "/studio");
+        return {jar: await loginToNovelsViaOidc(account.jar, "/studio"), accountJar: account.jar, userId: account.userId};
     }
 
     async function createWorkAs(jar: CookieJar, body: Record<string, unknown>): Promise<string> {
@@ -1157,4 +1183,521 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect((await novelsJson(novelsPath.worksResume(), {method: "POST", body: {items: [{workId: workA}]}})).status).toBe(400);
         expect((await novelsJson(novelsPath.worksResume(), {method: "POST", body: {items: [], extra: 1}})).status).toBe(400);
     });
+
+    /** 作者资料、作者主页、书架与我的评论的用例共用的小工具（w00062 t04）。 */
+    async function patchAuthorProfile(jar: CookieJar | undefined, body: unknown): Promise<NovelsResponse> {
+        return novelsJson(novelsPath.meAuthorProfile(), {method: "PATCH", jar, body});
+    }
+
+    async function authorProfileOf(jar: CookieJar): Promise<{penName: string | null; bio: string}> {
+        const res = await novelsJson(novelsPath.me(), {jar});
+        expect(res.status).toBe(200);
+        expect(Value.Check(MeResponse, res.body)).toBe(true);
+        return (res.body as MeResponse).author;
+    }
+
+    /** 按完成顺序之外的并发度执行：一次最多 `size` 个，用来在建几百部作品时不把进程压垮。 */
+    async function inBatches<T>(items: readonly T[], size: number, run: (item: T, index: number) => Promise<void>): Promise<void> {
+        for (let start = 0; start < items.length; start += size) {
+            await Promise.all(items.slice(start, start + size).map((item, offset) => run(item, start + offset)));
+        }
+    }
+
+    it("作者笔名与简介：设置、清除、只改一项、重新登录不被覆盖；笔名进作品卡片、搜索与续读，评论署名仍是账号显示名", async () => {
+        const user = await registerNovelsUser("penwriter", "账号显示名甲");
+        const jar = user.jar;
+
+        // 没设过：笔名 null、简介空串；写接口要登录
+        expect(await authorProfileOf(jar)).toEqual({penName: null, bio: ""});
+        expect((await patchAuthorProfile(undefined, {penName: "游客笔名"})).status).toBe(401);
+
+        const workId = await createWorkAs(jar, {title: "笔名测试作品", visibility: "public"});
+        const chapterId = await createChapterAs(jar, workId, "笔名章", {published: true});
+        const posted = await novelsJson(novelsPath.workComments(workId), {method: "POST", jar, from: nextIp(), body: {body: "作者自己留的书评"}});
+        expect(posted.status).toBe(201);
+        const authorOf = async (): Promise<{id: number; username: string; displayName: string}> =>
+            ((await novelsJson(novelsPath.work(workId))).body as {author: {id: number; username: string; displayName: string}}).author;
+        expect(await authorOf()).toEqual({id: user.userId, username: "penwriter", displayName: "账号显示名甲"});
+
+        // 设笔名与简介：去首尾空白，简介里的 CRLF 统一成 LF，响应是设完之后的整份资料
+        const set = await patchAuthorProfile(jar, {penName: "  雪夜笔名  ", bio: "  第一行\r\n第二行  "});
+        expect(set.status).toBe(200);
+        expect(set.headers.get("cache-control")).toBe("private, no-store");
+        expect(Value.Check(AuthorProfileResponse, set.body)).toBe(true);
+        expect(set.body).toEqual({penName: "雪夜笔名", bio: "第一行\n第二行"});
+        expect(await authorProfileOf(jar)).toEqual({penName: "雪夜笔名", bio: "第一行\n第二行"});
+
+        // 作品详情、列表、搜索、批量续读都用笔名；用户名不变；账号显示名不再命中搜索
+        expect(await authorOf()).toEqual({id: user.userId, username: "penwriter", displayName: "雪夜笔名"});
+        const listed = await novelsJson(`${novelsPath.works()}?author=penwriter`);
+        expect((listed.body as {items: Array<{author: {displayName: string}}>}).items.map((w) => w.author.displayName)).toEqual(["雪夜笔名"]);
+        const search = async (q: string): Promise<string[]> =>
+            ((await novelsJson(`${novelsPath.works()}?q=${encodeURIComponent(q)}`)).body as {items: Array<{id: string}>}).items.map((w) => w.id);
+        expect(await search("雪夜笔名")).toContain(workId);
+        expect(await search("账号显示名甲")).not.toContain(workId);
+        const resume = await novelsJson(novelsPath.worksResume(), {method: "POST", body: {items: [{workId, chapterId}]}});
+        expect((resume.body as {items: Array<{authorName: string}>}).items.map((i) => i.authorName)).toEqual(["雪夜笔名"]);
+        // 管理页的作品列表显示笔名，但管理员仍能按账号显示名搜到
+        const adminByAccountName = await novelsJson(`${novelsPath.adminWorks()}?q=${encodeURIComponent("账号显示名甲")}`, {jar: adminNovelsJar});
+        expect((adminByAccountName.body as {items: Array<{work: {id: string; author: {displayName: string}}}>}).items.map((i) => [i.work.id, i.work.author.displayName])).toEqual([
+            [workId, "雪夜笔名"],
+        ]);
+
+        // 评论署名不走笔名：新发的评论与已有的评论都是账号显示名
+        const another = await novelsJson(novelsPath.workComments(workId), {method: "POST", jar, from: nextIp(), body: {body: "设了笔名之后的书评"}});
+        expect(another.status).toBe(201);
+        expect((another.body as {comment: {author: {displayName: string}}}).comment.author.displayName).toBe("账号显示名甲");
+        const threads = await novelsJson(novelsPath.workComments(workId));
+        const names = (threads.body as {items: Array<{author: {displayName: string} | null}>}).items.map((t) => t.author?.displayName);
+        expect(names).toEqual(["账号显示名甲", "账号显示名甲"]);
+
+        // 只带一个字段时另一个不变；空对象不改任何东西
+        expect((await patchAuthorProfile(jar, {bio: "新的简介"})).body).toEqual({penName: "雪夜笔名", bio: "新的简介"});
+        expect((await patchAuthorProfile(jar, {penName: "另一个笔名"})).body).toEqual({penName: "另一个笔名", bio: "新的简介"});
+        expect((await patchAuthorProfile(jar, {})).body).toEqual({penName: "另一个笔名", bio: "新的简介"});
+
+        // 重新登录（账号投影随登录刷新）不覆盖笔名与简介
+        const relogin = await loginToNovelsViaOidc(user.accountJar, "/");
+        expect(await authorProfileOf(relogin)).toEqual({penName: "另一个笔名", bio: "新的简介"});
+
+        // 清掉笔名：null 与全空白都算清掉，回到账号显示名；简介不受影响
+        expect((await patchAuthorProfile(jar, {penName: null})).body).toEqual({penName: null, bio: "新的简介"});
+        expect(await authorOf()).toEqual({id: user.userId, username: "penwriter", displayName: "账号显示名甲"});
+        expect((await patchAuthorProfile(jar, {penName: "又设一个"})).status).toBe(200);
+        expect((await patchAuthorProfile(jar, {penName: "   "})).body).toEqual({penName: null, bio: "新的简介"});
+        expect((await patchAuthorProfile(jar, {bio: "   "})).body).toEqual({penName: null, bio: ""});
+    });
+
+    it("笔名与简介的校验：码点上限、控制字符、多余字段，失败时资料不变", async () => {
+        const user = await registerNovelsUser("penlimits", "校验用户");
+        const jar = user.jar;
+        expect((await patchAuthorProfile(jar, {penName: "原笔名", bio: "原简介"})).status).toBe(200);
+        const intact = async (): Promise<void> => expect(await authorProfileOf(jar)).toEqual({penName: "原笔名", bio: "原简介"});
+        const rejected = async (body: unknown): Promise<void> => {
+            const res = await patchAuthorProfile(jar, body);
+            expect(res.status).toBe(400);
+            expect((res.body as {error: string}).error).toBe("bad_request");
+            await intact();
+        };
+        const astral = String.fromCodePoint(0x20bb7);
+        const control = String.fromCharCode(7);
+        const lineSeparator = String.fromCharCode(0x2028);
+        const bidiOverride = String.fromCharCode(0x202e);
+
+        // 笔名按码点计：24 个可以（含每个占两个 UTF-16 单元的字），25 个不行
+        expect(NOVELS_LIMITS.penNameMax).toBe(24);
+        await rejected({penName: "笔".repeat(25)});
+        await rejected({penName: astral.repeat(25)});
+        expect((await patchAuthorProfile(jar, {penName: astral.repeat(24)})).body).toEqual({penName: astral.repeat(24), bio: "原简介"});
+        expect((await patchAuthorProfile(jar, {penName: "笔".repeat(24)})).status).toBe(200);
+        expect((await patchAuthorProfile(jar, {penName: "原笔名"})).status).toBe(200);
+
+        // 笔名里不许换行、制表、其它控制字符、行分隔符与双向控制符
+        for (const bad of ["甲\n乙", "甲\r乙", "甲\t乙", `甲${control}乙`, `甲${lineSeparator}乙`, `甲${bidiOverride}乙`]) {
+            await rejected({penName: bad});
+        }
+
+        // 简介至多 160 码点，换行也算一个；允许换行，不许其它控制字符
+        expect(NOVELS_LIMITS.authorBioMax).toBe(160);
+        await rejected({bio: "简".repeat(161)});
+        await rejected({bio: `${"简".repeat(159)}\n甲`});
+        expect((await patchAuthorProfile(jar, {bio: astral.repeat(160)})).status).toBe(200);
+        expect((await patchAuthorProfile(jar, {bio: `${"简".repeat(79)}\n${"简".repeat(80)}`})).status).toBe(200);
+        expect((await patchAuthorProfile(jar, {bio: "第一段\n\n第二段"})).body).toEqual({penName: "原笔名", bio: "第一段\n\n第二段"});
+        expect((await patchAuthorProfile(jar, {bio: "原简介"})).status).toBe(200);
+        for (const bad of ["甲\t乙", `甲${control}乙`, `甲${bidiOverride}乙`, `甲${lineSeparator}乙`]) {
+            await rejected({bio: bad});
+        }
+
+        // 形状不对：多余字段、类型不对；一个字段不合法时另一个字段也不改
+        await rejected({nickname: "多余字段"});
+        await rejected({penName: 5});
+        await rejected({bio: null});
+        await rejected({penName: "新笔名", bio: "简".repeat(161)});
+    });
+
+    it("作者主页与作品列表的作者过滤：统计口径、用户名大小写、没有公开作品与用户名不存在无法区分", async () => {
+        const writer = await registerNovelsUser("pagewriter", "主页作者");
+        const draftOnly = await registerNovelsUser("draftonly", "只有草稿");
+        await registerNovelsUser("nowork", "没有作品");
+        const jar = writer.jar;
+
+        // 两部公开作品（各一章）、一部草稿、一部公开后删除的作品：后两者不进统计
+        const workA = await createWorkAs(jar, {title: "主页作品甲", visibility: "public"});
+        await createChapterAs(jar, workA, "甲的章", {published: true});
+        await site.advanceClock(2_000);
+        const workB = await createWorkAs(jar, {title: "主页作品乙", visibility: "public"});
+        await createChapterAs(jar, workB, "乙的第一章", {published: true});
+        await createChapterAs(jar, workB, "乙的第二章", {published: true});
+        const workDraft = await createWorkAs(jar, {title: "主页草稿作品", visibility: "draft"});
+        await createChapterAs(jar, workDraft, "草稿章", {published: true});
+        const workDeleted = await createWorkAs(jar, {title: "主页已删作品", visibility: "public"});
+        await createChapterAs(jar, workDeleted, "已删章", {published: true});
+        expect((await novelsJson(novelsPath.work(workDeleted), {method: "DELETE", jar})).status).toBe(204);
+        await createWorkAs(draftOnly.jar, {title: "只有草稿的作品", visibility: "draft"});
+
+        const page = async (username: string): Promise<NovelsResponse> => novelsJson(novelsPath.author(username));
+
+        // 统计与作品列表同一口径：公开且未删的作品数、字数之和、最近一次章节发布时间
+        const listed = await novelsJson(`${novelsPath.works()}?author=pagewriter`);
+        expect(listed.status).toBe(200);
+        const items = (listed.body as {items: Array<{id: string; wordCount: number; lastChapterPublishedAt: string | null}>}).items;
+        expect(items.map((w) => w.id).sort()).toEqual([workA, workB].sort());
+        const words = items.reduce((sum, w) => sum + w.wordCount, 0);
+        expect(words).toBeGreaterThan(0);
+        const latest = items.map((w) => w.lastChapterPublishedAt!).sort().at(-1)!;
+        const res = await page("pagewriter");
+        expect(res.status).toBe(200);
+        expect(res.headers.get("cache-control")).toBe("no-store");
+        expect(Value.Check(AuthorPageResponse, res.body)).toBe(true);
+        expect(res.body).toEqual({username: "pagewriter", name: "主页作者", bio: "", workCount: 2, wordCount: words, lastUpdatedAt: latest});
+
+        // 用户名按小写精确匹配，大写输入也能找到；不是前缀或包含匹配
+        expect((await page("PageWriter")).body).toEqual(res.body);
+        expect((await page("pagewrite")).status).toBe(404);
+
+        // 设了笔名与简介后主页显示它们，用户名仍是账号用户名
+        expect((await patchAuthorProfile(jar, {penName: "主页笔名", bio: "写点东西"})).status).toBe(200);
+        expect((await page("pagewriter")).body).toEqual({
+            username: "pagewriter",
+            name: "主页笔名",
+            bio: "写点东西",
+            workCount: 2,
+            wordCount: words,
+            lastUpdatedAt: latest,
+        });
+
+        // 用户名不存在、用户存在但只有草稿、用户存在但一部作品都没有：状态、响应体与头完全一致
+        const missing = await page("nobodyatall");
+        expect(missing.status).toBe(404);
+        expect((missing.body as {error: string}).error).toBe("not_found");
+        for (const username of ["draftonly", "nowork"]) {
+            const same = await page(username);
+            expect(same.status).toBe(missing.status);
+            expect(same.text).toBe(missing.text);
+            expect(same.headers.get("cache-control")).toBe(missing.headers.get("cache-control"));
+            expect(same.headers.get("content-type")).toBe(missing.headers.get("content-type"));
+        }
+        // 草稿作品公开后，同一个用户名从 404 变成 200
+        const draftId = ((await novelsJson(`${novelsPath.studioWorks()}`, {jar: draftOnly.jar})).body as {items: Array<{id: string}>}).items[0]!.id;
+        expect((await novelsJson(novelsPath.work(draftId), {method: "PATCH", jar: draftOnly.jar, body: {visibility: "public"}})).status).toBe(200);
+        const nowPublic = await page("draftonly");
+        expect(nowPublic.status).toBe(200);
+        expect((nowPublic.body as {workCount: number; wordCount: number; lastUpdatedAt: string | null}).workCount).toBe(1);
+        expect((nowPublic.body as {lastUpdatedAt: string | null}).lastUpdatedAt).toBeNull();
+
+        // 作品列表按作者过滤：沿用分页，大小写不敏感，未知用户名与没有公开作品的用户都是空列表而不是错误
+        expect(((await novelsJson(`${novelsPath.works()}?author=PAGEWRITER`)).body as {items: unknown[]}).items).toHaveLength(2);
+        const firstPage = await novelsJson(`${novelsPath.works()}?author=pagewriter&limit=1`);
+        const first = firstPage.body as {items: Array<{id: string}>; total: number; nextCursor: string | null};
+        expect(first.total).toBe(2);
+        expect(first.nextCursor).not.toBeNull();
+        const secondPage = await novelsJson(`${novelsPath.works()}?author=pagewriter&limit=1&cursor=${encodeURIComponent(first.nextCursor!)}`);
+        const second = secondPage.body as {items: Array<{id: string}>; nextCursor: string | null};
+        expect([first.items[0]!.id, second.items[0]!.id].sort()).toEqual([workA, workB].sort());
+        expect(second.nextCursor).toBeNull();
+        expect(((await novelsJson(`${novelsPath.works()}?author=pagewriter&q=${encodeURIComponent("没有这个词")}`)).body as {items: unknown[]}).items).toEqual([]);
+        for (const username of ["nobodyatall", "nowork"]) {
+            const empty = await novelsJson(`${novelsPath.works()}?author=${username}`);
+            expect(empty.status).toBe(200);
+            expect(empty.body).toEqual({items: [], total: 0, nextCursor: null});
+        }
+
+        // 公开作品都没了，主页也跟着回到“不存在”
+        for (const id of [workA, workB]) expect((await novelsJson(novelsPath.work(id), {method: "DELETE", jar})).status).toBe(204);
+        const gone = await page("pagewriter");
+        expect(gone.status).toBe(404);
+        expect(gone.text).toBe(missing.text);
+    });
+
+    it("书架：加入、重复加入、移出、倒序与分页、不可见作品被隐藏但条目保留", async () => {
+        const writer = await registerNovelsUser("shelfwriter", "书架作者");
+        const reader = await registerNovelsUser("shelfreader", "书架读者");
+        const other = await registerNovelsUser("shelfother", "另一位读者");
+        expect((await patchAuthorProfile(writer.jar, {penName: "架上笔名"})).status).toBe(200);
+        const makeWork = async (title: string, visibility = "public"): Promise<string> => {
+            const id = await createWorkAs(writer.jar, {title, visibility});
+            await createChapterAs(writer.jar, id, `${title}的章`, {published: true});
+            return id;
+        };
+        const [w1, w2, w3] = [await makeWork("书架作品一"), await makeWork("书架作品二"), await makeWork("书架作品三")];
+        const jar = reader.jar;
+        const list = async (query = ""): Promise<{items: Array<{workId: string; addedAt: string}>; total: number; nextCursor: string | null}> => {
+            const res = await novelsJson(`${novelsPath.meBookshelf()}${query}`, {jar});
+            expect(res.status).toBe(200);
+            expect(res.headers.get("cache-control")).toBe("private, no-store");
+            expect(Value.Check(BookshelfListResponse, res.body)).toBe(true);
+            return res.body as {items: Array<{workId: string; addedAt: string}>; total: number; nextCursor: string | null};
+        };
+        const ids = async (): Promise<string[]> => (await list()).items.map((i) => i.workId);
+        const put = (id: string): Promise<NovelsResponse> => novelsJson(novelsPath.meBookshelfItem(id), {method: "PUT", jar});
+        const del = (id: string): Promise<NovelsResponse> => novelsJson(novelsPath.meBookshelfItem(id), {method: "DELETE", jar});
+        const inShelf = async (id: string): Promise<boolean> => {
+            const res = await novelsJson(novelsPath.meBookshelfItem(id), {jar});
+            expect(res.status).toBe(200);
+            expect(Value.Check(BookshelfStateResponse, res.body)).toBe(true);
+            return (res.body as {inBookshelf: boolean}).inBookshelf;
+        };
+        const setVisibility = async (id: string, visibility: string): Promise<void> => {
+            expect((await novelsJson(novelsPath.work(id), {method: "PATCH", jar: writer.jar, body: {visibility}})).status).toBe(200);
+        };
+
+        // 要登录；空书架
+        expect((await novelsJson(novelsPath.meBookshelf())).status).toBe(401);
+        expect((await novelsJson(novelsPath.meBookshelfItem(w1))).status).toBe(401);
+        expect((await novelsJson(novelsPath.meBookshelfItem(w1), {method: "PUT"})).status).toBe(401);
+        expect((await novelsJson(novelsPath.meBookshelfItem(w1), {method: "DELETE"})).status).toBe(401);
+        expect(await list()).toEqual({items: [], total: 0, nextCursor: null});
+        expect(await inShelf(w1)).toBe(false);
+
+        // 加入：204；按加入时间倒序
+        const first = await put(w1);
+        expect(first.status).toBe(204);
+        expect(first.text).toBe("");
+        expect(await inShelf(w1)).toBe(true);
+        await site.advanceClock(1_000);
+        expect((await put(w2)).status).toBe(204);
+        await site.advanceClock(1_000);
+        expect((await put(w3)).status).toBe(204);
+        const full = await list();
+        expect(full.items.map((i) => i.workId)).toEqual([w3, w2, w1]);
+        expect(full.total).toBe(3);
+        expect(full.items[0]).toMatchObject({
+            workId: w3,
+            title: "书架作品三",
+            authorName: "架上笔名",
+            authorUsername: "shelfwriter",
+            themeColor: null,
+            hasCover: false,
+            coverUrl: null,
+            serialStatus: "ongoing",
+            aiDisclosure: "human",
+            publishedChapterCount: 1,
+            readChapterIndex: null,
+        });
+        const addedAt = new Map(full.items.map((i) => [i.workId, i.addedAt]));
+        expect(Date.parse(addedAt.get(w3)!)).toBeGreaterThan(Date.parse(addedAt.get(w2)!));
+        expect(Date.parse(addedAt.get(w2)!)).toBeGreaterThan(Date.parse(addedAt.get(w1)!));
+
+        // 重复加入幂等：仍是 204，保持原来的加入时间与位置
+        await site.advanceClock(1_000);
+        expect((await put(w1)).status).toBe(204);
+        const again = await list();
+        expect(again.items.map((i) => [i.workId, i.addedAt])).toEqual(full.items.map((i) => [i.workId, i.addedAt]));
+
+        // 分页：游标写法同作品列表，limit 范围 1 到 50
+        const page1 = await list("?limit=2");
+        expect(page1.items.map((i) => i.workId)).toEqual([w3, w2]);
+        expect(page1.total).toBe(3);
+        expect(page1.nextCursor).not.toBeNull();
+        const page2 = await list(`?limit=2&cursor=${encodeURIComponent(page1.nextCursor!)}`);
+        expect(page2.items.map((i) => i.workId)).toEqual([w1]);
+        expect(page2.nextCursor).toBeNull();
+        expect((await novelsJson(`${novelsPath.meBookshelf()}?limit=0`, {jar})).status).toBe(400);
+        expect((await novelsJson(`${novelsPath.meBookshelf()}?limit=51`, {jar})).status).toBe(400);
+
+        // 移出幂等
+        expect((await del(w2)).status).toBe(204);
+        expect((await del(w2)).status).toBe(204);
+        expect(await ids()).toEqual([w3, w1]);
+        expect(await inShelf(w2)).toBe(false);
+        // 别人的书架不受影响
+        expect((await novelsJson(novelsPath.meBookshelf(), {jar: other.jar})).body).toEqual({items: [], total: 0, nextCursor: null});
+
+        // 不可见的作品：列表里不出现也不计入 total，状态回 false，不能新加；条目保留，作品恢复后原样回来
+        await setVisibility(w3, "draft");
+        expect(await list()).toMatchObject({total: 1});
+        expect(await ids()).toEqual([w1]);
+        expect(await inShelf(w3)).toBe(false);
+        expect((await put(w3)).status).toBe(404);
+        await setVisibility(w3, "public");
+        const restored = await list();
+        expect(restored.items.map((i) => [i.workId, i.addedAt])).toEqual([
+            [w3, addedAt.get(w3)!],
+            [w1, addedAt.get(w1)!],
+        ]);
+        expect((await novelsJson(novelsPath.adminWorkRemove(w1), {method: "POST", jar: adminNovelsJar, body: {reason: "书架合同测试"}})).status).toBe(200);
+        expect(await ids()).toEqual([w3]);
+        expect(await inShelf(w1)).toBe(false);
+        expect((await put(w1)).status).toBe(404);
+        expect((await novelsJson(novelsPath.adminWorkRestore(w1), {method: "POST", jar: adminNovelsJar})).status).toBe(200);
+        expect(await ids()).toEqual([w3, w1]);
+        expect((await novelsJson(novelsPath.work(w3), {method: "DELETE", jar: writer.jar})).status).toBe(204);
+        expect(await ids()).toEqual([w1]);
+        expect(await inShelf(w3)).toBe(false);
+
+        // 不存在、非公开（含 unlisted）的作品不能加入，查状态也不报 404
+        expect((await put("w_not_exist")).status).toBe(404);
+        const unlisted = await makeWork("书架不公开作品", "unlisted");
+        expect((await put(unlisted)).status).toBe(404);
+        expect(await inShelf("w_not_exist")).toBe(false);
+
+        // 作品不可见时仍能把条目移出，不会留下看不见又删不掉的条目
+        await setVisibility(w1, "draft");
+        expect((await del(w1)).status).toBe(204);
+        await setVisibility(w1, "public");
+        expect(await ids()).toEqual([]);
+    });
+
+    it("我的评论与计数：只列自己仍可见的评论与回复，软删三态与作品不可见时消失，总数与计数同口径", async () => {
+        const writer = await registerNovelsUser("cmtwriter", "评论作者");
+        const reader = await registerNovelsUser("cmtreader", "评论读者");
+        const other = await registerNovelsUser("cmtother", "旁人");
+        const workId = await createWorkAs(writer.jar, {title: "我的评论作品", visibility: "public"});
+        const created = await novelsJson(novelsPath.workChapters(workId), {
+            method: "POST",
+            jar: writer.jar,
+            body: {title: "评论章", contentMd: ["灯火在雨里摇晃，像一句没说完的话。", "", "城门在钟声里缓缓合拢。"].join("\n")},
+        });
+        expect(created.status).toBe(201);
+        const chapterId = (created.body as {chapterId: string}).chapterId;
+        const published = await novelsJson(novelsPath.chapterPublish(chapterId), {method: "POST", jar: writer.jar, body: {expectedDraftVersion: 1}});
+        expect(published.status).toBe(201);
+        const revisionId = (published.body as {revisionId: string}).revisionId;
+        const blocks = ((await novelsJson(novelsPath.chapter(chapterId))).body as {blocks: Array<{paragraphKey: string | null}>}).blocks;
+        const paragraphKey = blocks[0]!.paragraphKey!;
+
+        const post = async (jar: CookieJar, path: string, body: Record<string, unknown>): Promise<string> => {
+            await site.advanceClock(1_000);
+            const res = await novelsJson(path, {method: "POST", jar, from: nextIp(), body});
+            expect(res.status).toBe(201);
+            return (res.body as {comment: {id: string}}).comment.id;
+        };
+        const writerBook = await post(writer.jar, novelsPath.workComments(workId), {body: "作者的书评"});
+        const bookReview = await post(reader.jar, novelsPath.workComments(workId), {body: "读者的书评"});
+        const chapterComment = await post(reader.jar, novelsPath.chapterComments(chapterId), {body: "读者的章评"});
+        const paragraphComment = await post(reader.jar, novelsPath.paragraphComments(chapterId, paragraphKey), {body: "读者的段评", revisionId});
+        const reply = await post(reader.jar, novelsPath.workComments(workId), {body: "读者的回复", parentId: writerBook});
+        await post(other.jar, novelsPath.workComments(workId), {body: "旁人的书评"});
+
+        const mine = async (jar = reader.jar, query = ""): Promise<{items: Array<Record<string, unknown>>; total: number; nextCursor: string | null}> => {
+            const res = await novelsJson(`${novelsPath.meComments()}${query}`, {jar});
+            expect(res.status).toBe(200);
+            expect(res.headers.get("cache-control")).toBe("private, no-store");
+            expect(Value.Check(MyCommentListResponse, res.body)).toBe(true);
+            return res.body as {items: Array<Record<string, unknown>>; total: number; nextCursor: string | null};
+        };
+        const myIds = async (): Promise<unknown[]> => (await mine()).items.map((i) => i.id);
+        const summaryOf = async (jar: CookieJar): Promise<{bookshelfCount: number; readingWorkCount: number; commentCount: number; publicWorkCount: number}> => {
+            const res = await novelsJson(novelsPath.meSummary(), {jar});
+            expect(res.status).toBe(200);
+            expect(res.headers.get("cache-control")).toBe("private, no-store");
+            expect(Value.Check(MeSummaryResponse, res.body)).toBe(true);
+            return res.body as {bookshelfCount: number; readingWorkCount: number; commentCount: number; publicWorkCount: number};
+        };
+
+        expect((await novelsJson(novelsPath.meComments())).status).toBe(401);
+        expect((await novelsJson(novelsPath.meSummary())).status).toBe(401);
+
+        // 倒序；各类评论的作品与章节标题一次取出，段评带原文快照，回复带 parentId；别人的评论不出现
+        const all = await mine();
+        expect(all.items.map((i) => i.id)).toEqual([reply, paragraphComment, chapterComment, bookReview]);
+        expect(all.total).toBe(4);
+        expect(all.nextCursor).toBeNull();
+        const byId = new Map(all.items.map((i) => [i.id, i]));
+        expect(byId.get(bookReview)).toMatchObject({parentId: null, workId, workTitle: "我的评论作品", chapterId: null, chapterTitle: null, targetType: "work", anchorQuote: null, body: "读者的书评"});
+        expect(byId.get(chapterComment)).toMatchObject({parentId: null, chapterId, chapterTitle: "评论章", targetType: "chapter", anchorQuote: null});
+        expect(byId.get(paragraphComment)).toMatchObject({chapterId, chapterTitle: "评论章", targetType: "paragraph"});
+        expect(typeof byId.get(paragraphComment)!.anchorQuote).toBe("string");
+        expect(byId.get(reply)).toMatchObject({parentId: writerBook, workTitle: "我的评论作品", body: "读者的回复"});
+
+        // 分页
+        const first = await mine(reader.jar, "?limit=3");
+        expect(first.items.map((i) => i.id)).toEqual([reply, paragraphComment, chapterComment]);
+        expect(first.total).toBe(4);
+        expect(first.nextCursor).not.toBeNull();
+        const second = await mine(reader.jar, `?limit=3&cursor=${encodeURIComponent(first.nextCursor!)}`);
+        expect(second.items.map((i) => i.id)).toEqual([bookReview]);
+        expect(second.nextCursor).toBeNull();
+        expect((await novelsJson(`${novelsPath.meComments()}?limit=0`, {jar: reader.jar})).status).toBe(400);
+
+        // 计数：评论数与列表的 total 同口径；读者没有书架与作品；作者有一部公开作品
+        expect(await summaryOf(reader.jar)).toEqual({bookshelfCount: 0, readingWorkCount: 0, commentCount: 4, publicWorkCount: 0});
+        expect(await summaryOf(writer.jar)).toEqual({bookshelfCount: 0, readingWorkCount: 0, commentCount: 1, publicWorkCount: 1});
+
+        // 三态软删：自己删除（不可逆）、作品作者隐藏、管理员下架，都从“我的评论”里消失，总数与计数跟着变
+        expect((await novelsJson(novelsPath.comment(bookReview), {method: "DELETE", jar: reader.jar})).status).toBe(204);
+        expect((await novelsJson(novelsPath.commentHide(chapterComment), {method: "POST", jar: writer.jar})).status).toBe(204);
+        expect((await novelsJson(novelsPath.adminCommentRemove(paragraphComment), {method: "POST", jar: adminNovelsJar, body: {reason: "我的评论合同测试"}})).status).toBe(204);
+        expect(await myIds()).toEqual([reply]);
+        expect((await mine()).total).toBe(1);
+        expect((await summaryOf(reader.jar)).commentCount).toBe(1);
+        // 取消隐藏与管理员恢复后回来；自己删掉的不会回来
+        expect((await novelsJson(novelsPath.commentHide(chapterComment), {method: "DELETE", jar: writer.jar})).status).toBe(204);
+        expect((await novelsJson(novelsPath.adminCommentRestore(paragraphComment), {method: "POST", jar: adminNovelsJar})).status).toBe(204);
+        expect(await myIds()).toEqual([reply, paragraphComment, chapterComment]);
+
+        // 章节撤回后该章的评论读不到，列出来也点不开，所以不列；书评与回复不属于章节，不受影响
+        expect((await novelsJson(novelsPath.chapterUnpublish(chapterId), {method: "POST", jar: writer.jar, body: {}})).status).toBe(200);
+        expect(await myIds()).toEqual([reply]);
+        expect((await summaryOf(reader.jar)).commentCount).toBe(1);
+
+        // 作品不再公开时整部作品下的评论都不列；恢复公开后回来
+        expect((await novelsJson(novelsPath.work(workId), {method: "PATCH", jar: writer.jar, body: {visibility: "draft"}})).status).toBe(200);
+        expect(await mine()).toEqual({items: [], total: 0, nextCursor: null});
+        expect((await summaryOf(reader.jar)).commentCount).toBe(0);
+        expect((await novelsJson(novelsPath.work(workId), {method: "PATCH", jar: writer.jar, body: {visibility: "public"}})).status).toBe(200);
+        expect(await myIds()).toEqual([reply]);
+
+        // 旁人只看得到自己的
+        expect((await mine(other.jar)).total).toBe(1);
+
+        // 公开作品数：只数公开且未删的
+        const second2 = await createWorkAs(writer.jar, {title: "第二部公开作品", visibility: "public"});
+        await createWorkAs(writer.jar, {title: "草稿作品", visibility: "draft"});
+        expect((await summaryOf(writer.jar)).publicWorkCount).toBe(2);
+        expect((await novelsJson(novelsPath.work(second2), {method: "DELETE", jar: writer.jar})).status).toBe(204);
+        expect((await summaryOf(writer.jar)).publicWorkCount).toBe(1);
+
+        // 书架计数只数可见作品
+        const shelved = await createWorkAs(writer.jar, {title: "待加入的作品", visibility: "public"});
+        expect((await novelsJson(novelsPath.meBookshelfItem(shelved), {method: "PUT", jar: reader.jar})).status).toBe(204);
+        expect((await summaryOf(reader.jar)).bookshelfCount).toBe(1);
+        expect((await novelsJson(novelsPath.work(shelved), {method: "PATCH", jar: writer.jar, body: {visibility: "draft"}})).status).toBe(200);
+        expect((await summaryOf(reader.jar)).bookshelfCount).toBe(0);
+    });
+
+    // 书架上限要先有 500 部公开作品并逐个加入，单个用例远超 200 毫秒预算；所以这条放在文件最后，
+    // 它建的几百部作品也不会挤占前面用例对公开书库列表的断言。
+    it("书架上限：每人至多 500 条，满了回 shelf_full；499 条时两个并发加入至多一个成功", async () => {
+        const writer = await registerNovelsUser("bulkwriter", "批量作者");
+        const reader = await registerNovelsUser("fullreader", "满架读者");
+        const total = NOVELS_LIMITS.bookshelfMax + 1;
+        const workIds: string[] = new Array<string>(total);
+        await inBatches(Array.from({length: total}, (_, i) => i), 25, async (i) => {
+            workIds[i] = await createWorkAs(writer.jar, {title: `批量作品${String(i)}`, visibility: "public"});
+        });
+        const put = (id: string): Promise<NovelsResponse> => novelsJson(novelsPath.meBookshelfItem(id), {method: "PUT", jar: reader.jar});
+        const count = async (): Promise<number> => ((await novelsJson(novelsPath.meSummary(), {jar: reader.jar})).body as {bookshelfCount: number}).bookshelfCount;
+
+        // 先放满 499 条
+        const firstBatch = workIds.slice(0, NOVELS_LIMITS.bookshelfMax - 1);
+        await inBatches(firstBatch, 25, async (id) => {
+            expect((await put(id)).status).toBe(204);
+        });
+        expect(await count()).toBe(NOVELS_LIMITS.bookshelfMax - 1);
+
+        // 两个并发请求抢最后一个位置：一个 204，一个 409 shelf_full；总数恰好 500，不会超
+        const racers = workIds.slice(NOVELS_LIMITS.bookshelfMax - 1);
+        const results = await Promise.all(racers.map((id) => put(id)));
+        expect(results.map((r) => r.status).sort()).toEqual([204, 409]);
+        const rejected = results.find((r) => r.status === 409)!;
+        expect((rejected.body as {error: string}).error).toBe("shelf_full");
+        expect(await count()).toBe(NOVELS_LIMITS.bookshelfMax);
+        const lost = racers[results.findIndex((r) => r.status === 409)]!;
+
+        // 满了之后：新作品仍是 409，已在书架里的重复加入仍是 204
+        expect((await put(lost)).status).toBe(409);
+        expect((await put(workIds[0]!)).status).toBe(204);
+
+        // 条目数含已不可见作品的条目：作品下架后列表与计数少一条，但名额没有空出来
+        expect((await novelsJson(novelsPath.work(workIds[1]!), {method: "PATCH", jar: writer.jar, body: {visibility: "draft"}})).status).toBe(200);
+        expect(await count()).toBe(NOVELS_LIMITS.bookshelfMax - 1);
+        expect((await put(lost)).status).toBe(409);
+
+        // 移出一条（哪怕作品已不可见）就空出一个名额
+        expect((await novelsJson(novelsPath.meBookshelfItem(workIds[1]!), {method: "DELETE", jar: reader.jar})).status).toBe(204);
+        expect((await put(lost)).status).toBe(204);
+        expect(await count()).toBe(NOVELS_LIMITS.bookshelfMax);
+    }, 180_000);
 });
