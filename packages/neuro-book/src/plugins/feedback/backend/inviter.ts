@@ -4,6 +4,8 @@
  * 先后：条件都成立、有合适的问卷时，先等到有一个合格的窗口；有了之后在一次 `update` 里再查一遍条件，写下“这份问卷邀请过”与此刻，
  * 写成了才把邀请交给那一个窗口；写不下就不发。交出之后窗口没显示出来算漏掉，不补发。判断与交出排在一条队列上，一次运行至多一次。
  *
+ * 通知的先后（同一个窗口至多一条常驻通知）归 `notices.ts`：`windows` 只给没有显示着别的通知的窗口，交出时在槽上记下占用。
+ *
  * 合格的窗口：订阅着 `invited`（连接还在，服务端能把邀请交到它）、最近一次报告说在前台且在 90 秒以内（窗口在前台时每 60 秒续报）、
  * 15 分钟以内报过有真实输入。时刻都按服务端收到报告的时刻算，不信窗口给的时刻；前台续报不刷新“有过输入”。窗口按 `provideRemote`
  * 给的调用方身份区分（`plugin.ts`）；连接断开时订阅结束、门面释放，这个窗口随之不算。
@@ -102,6 +104,7 @@ export class Inviter {
         const survey = written.result;
         if (survey === null) return;
         this.#invited = true;
+        window.shown = "invite";
         window.invites.emit({surveyId: survey.id, title: survey.title, questions: survey.questions.length});
         this.#options.changed();
     }

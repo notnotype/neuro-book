@@ -194,6 +194,13 @@ export type PresenceReport = Static<typeof PresenceSchema>;
 export const InviteSchema = Type.Object({surveyId: Type.String(), title: Type.String(), questions: Type.Integer({minimum: 1})}, {additionalProperties: false});
 export type Invite = Static<typeof InviteSchema>;
 
+/** 交给一个窗口的草稿提醒（messages.md 输出 8）：窗口里的动作是打开草稿页。 */
+export const ReminderSchema = Type.Object({draft: Type.String()}, {additionalProperties: false});
+export type Reminder = Static<typeof ReminderSchema>;
+
+/** 窗口回告它显示的哪一类通知被移除了（issue-reports.md 输出 15）。 */
+export const NoticeKindSchema = Type.Union([Type.Literal("invite"), Type.Literal("reminder")]);
+
 const NoInput = Type.Object({}, {additionalProperties: false});
 
 /**
@@ -204,8 +211,10 @@ const NoInput = Type.Object({}, {additionalProperties: false});
  * - `cancel(surveyId)`：取消发送。
  * - `refresh()`：问卷入口打开时的手动取清单（输出 2）：距上一次成功不到 1 小时、联网的前提不满足、被限流时不取；回应取完之后的状态。
  * - `reportPresence(report)`：前台报告；服务端按收到的时刻与调用的窗口记。
+ * - `noticeSettled(kind)`：这个窗口里那一类常驻通知被移除了（点了动作、关掉、被通知中心挤出），服务端据此交下一条。
  * - 事件 `changed`：状态变了推给所有订阅的窗口。窗口先订阅再读，断开重连后重读。
  * - 事件 `invited`：只推给被选中的那一个窗口（服务端入口按调用方实例各给一份事件源）。没有订阅它的窗口不会被选中。
+ * - 事件 `reminded`：草稿提醒，同样只推给被选中的窗口；窗口要两个事件都订阅才收得到提醒。
  */
 export const feedbackContract = defineRemoteService({
     id: "nbook.feedback/surveys",
@@ -226,9 +235,11 @@ export const feedbackContract = defineRemoteService({
         },
         refresh: {input: NoInput, output: FeedbackViewSchema, effect: "write"},
         reportPresence: {input: PresenceSchema, output: Type.Null(), effect: "write"},
+        noticeSettled: {input: Type.Object({kind: NoticeKindSchema}, {additionalProperties: false}), output: Type.Null(), effect: "write"},
     },
     events: {
         changed: {filter: NoInput, payload: FeedbackViewSchema},
         invited: {filter: NoInput, payload: InviteSchema},
+        reminded: {filter: NoInput, payload: ReminderSchema},
     },
 });

@@ -32,6 +32,8 @@ export interface MessageServiceOptions {
         readonly draftRemoved: (id: string) => void;
         readonly outboxChanged: (view: OutboxView) => void;
     };
+    /** Agent 写了或改了一份草稿（草稿已存下）：要提醒用户审阅。 */
+    readonly agentDrafted: (id: string) => void;
     readonly warn: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
 
@@ -336,6 +338,7 @@ export class MessageService {
             }
             if (!written.result.ok) return written.result;
             this.#options.emit.draftChanged(summaryOf(written.result.draft));
+            this.#options.agentDrafted(written.result.draft.id);
             return {ok: true as const, id: written.result.draft.id};
         });
     }

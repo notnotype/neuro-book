@@ -40,7 +40,7 @@ import {descriptor} from "../plugin";
 import {FEEDBACK_STATE, feedbackContract, feedbackSettings} from "../shared/contracts";
 import {FEEDBACK_DRAFT_TOOL, FEEDBACK_DRAFTS, FEEDBACK_OUTBOX, messagesContract} from "../shared/messages";
 import type {DraftSummary, OutboxView} from "../shared/messages";
-import type {CancelOutcome, FeedbackEntry, FeedbackState, FeedbackView, Invite, NetworkState, SubmitOutcome} from "../shared/contracts";
+import type {CancelOutcome, FeedbackEntry, FeedbackState, FeedbackView, Invite, NetworkState, Reminder, SubmitOutcome} from "../shared/contracts";
 import {eligible} from "./audience";
 import type {LocalFacts} from "./audience";
 import {ListFetcher} from "./fetcher";
@@ -48,10 +48,12 @@ import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 
 import {RecordCell} from "./cell";
 import {Inviter} from "./inviter";
+import {Notices} from "./notices";
 import {MessageService} from "./messages";
 import {draftImplementation, draftTool} from "./tools";
 import {postMessage} from "./message-sender";
 import {WindowSlot} from "./window-slot";
+import type {NoticeKind} from "./window-slot";
 import {postResponse, ResponseSender} from "./sender";
 import {FeedbackStore, initialState, markOf, pendingOf} from "./state";
 
@@ -143,7 +145,20 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                     if (changed.size === 0) return;
                     void view().then((value) => changed.emit(value)).catch((error: unknown) => warn("feedback.publish-failed", "the survey state could not be pushed to the windows", {error: errorText(error)}));
                 };
-                const evaluateInvite = (): Promise<void> => inviter?.evaluate() ?? Promise.resolve();
+                let messages: MessageService | null = null;
+                // 常驻通知的先后（notices.ts）：邀请与草稿提醒都经它交出；各依赖在后面才建好，这里按引用取。
+                const notices = new Notices({
+                    now: () => clock.now(),
+                    windows: () => windows,
+                    noticeWritten: noticeBeforeRun,
+                    draftWanted: async (id) => {
+                        const read = await messages?.readDraft(id);
+                        return read?.draft?.owner === "agent";
+                    },
+                    invite: () => inviter?.evaluate() ?? Promise.resolve(),
+                    warn,
+                });
+                const evaluateInvite = (): Promise<void> => notices.evaluate();
 
                 const stopping = new AbortController();
                 const requestOptions = {fetch: context.services.require(networkKey).fetchFor(), clock, signal: stopping.signal};
@@ -161,7 +176,6 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
 
                 // 反馈与草稿（messages.md）不依赖问卷的记录：问卷的记录打不开时它们照样可用。记录打不开时服务为 null，窗口得到空的列表与“失败”。
                 const messageEvents = {draftChanged: eventSource<DraftSummary>(), draftRemoved: eventSource<{id: string}>(), outboxChanged: eventSource<OutboxView>()};
-                let messages: MessageService | null = null;
                 const draftsOpened = await storage.open(FEEDBACK_DRAFTS);
                 const outboxOpened = await storage.open(FEEDBACK_OUTBOX);
                 if (draftsOpened.ok && outboxOpened.ok) {
@@ -177,6 +191,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                             draftRemoved: (id) => messageEvents.draftRemoved.emit({id}),
                             outboxChanged: (view) => messageEvents.outboxChanged.emit(view),
                         },
+                        agentDrafted: (id) => void notices.remind(id),
                         warn,
                     });
                 } else {
@@ -184,6 +199,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                         if (!opened.ok) warn("feedback.messages-unavailable", "a feedback record could not be opened; drafts and messages are unavailable", {code: opened.code, detail: opened.detail});
                     }
                 }
+                stopHooks.push(() => notices.stop());
                 const messageService = messages;
                 if (messageService !== null) {
                     stopHooks.push(() => messageService.stop());
@@ -195,6 +211,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                     view,
                     changed,
                     windows,
+                    settled: (slot, kind) => notices.settled(slot, kind),
                     submit: async (surveyId, rawBody) => {
                         if (sender === null) return "failed";
                         const outcome = await sender.submit(surveyId, rawBody);
@@ -240,7 +257,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                     now: () => clock.now(),
                     allowed: () => autoOk() && settings.get(feedbackSettings.settings.invites),
                     facts,
-                    windows: () => windows,
+                    windows: () => notices.freeWindows(),
                     changed: publish,
                     warn,
                 });
@@ -350,6 +367,8 @@ function feedbackRemote(handlers: {
     readonly view: () => Promise<FeedbackView>;
     readonly changed: EventSource<FeedbackView>;
     readonly windows: Set<WindowSlot>;
+    /** 这个窗口里那一类通知被移除了：清掉槽上的占用、交下一条。 */
+    readonly settled: (slot: WindowSlot, kind: NoticeKind) => Promise<void>;
     readonly submit: (surveyId: string, rawBody: string) => Promise<SubmitOutcome>;
     readonly cancel: (surveyId: string) => Promise<CancelOutcome>;
     readonly refresh: () => Promise<FeedbackView>;
@@ -360,7 +379,7 @@ function feedbackRemote(handlers: {
     const slots = new WeakMap<RemoteImplementation<typeof feedbackContract>, WindowSlot>();
     return provideRemote(feedbackContract, () => {
         // `invited` 在工厂里建：每个窗口一份，`emit` 只到这个窗口（单窗口交出）。窗口开始收邀请时邀请再看一次。
-        const slot = new WindowSlot(eventSource<Invite>({onSubscribe: () => void handlers.presence()}));
+        const slot = new WindowSlot(eventSource<Invite>({onSubscribe: () => void handlers.presence()}), eventSource<Reminder>({onSubscribe: () => void handlers.presence()}));
         handlers.windows.add(slot);
         const facade: RemoteImplementation<typeof feedbackContract> = {
             methods: {
@@ -374,15 +393,23 @@ function feedbackRemote(handlers: {
                     await handlers.presence();
                     return call.ok(null);
                 },
+                noticeSettled: async ({kind}, call) => {
+                    await handlers.settled(slot, kind);
+                    return call.ok(null);
+                },
             },
-            events: {changed: handlers.changed, invited: slot.invites},
+            events: {changed: handlers.changed, invited: slot.invites, reminded: slot.reminders},
         };
         slots.set(facade, slot);
         return facade;
     }, {
         release: (facade) => {
             const slot = slots.get(facade);
-            if (slot !== undefined) handlers.windows.delete(slot);
+            if (slot === undefined) return;
+            // 槽随窗口清掉；它占着的通知不会再被回告，等着的通知按剩下的窗口重判。
+            handlers.windows.delete(slot);
+            slot.shown = null;
+            void handlers.presence();
         },
     });
 }
