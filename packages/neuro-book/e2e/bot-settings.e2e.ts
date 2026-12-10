@@ -21,6 +21,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
+import {sectionTitle} from "./support/explorer";
 
 // 作者界面：窄于 1280 时编辑区落到窄版（设置窗口里的页面是按容器宽度分档的，1440 下左列与详情并排）。
 test.use({viewport: {width: 1440, height: 900}});
@@ -377,9 +378,9 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
 
 test("bots.md 输出 18：作品窗口里“人设与记忆”一组：“打开”以正式标签打开 persona.md、设置窗口不关；“在资源管理器中显示”展开“Bot”根、选中并展开 bot 那一行，下面有 persona.md 与 memory/", async ({page}) => {
     await openBot(page);
-    // 起点：Bot 根收着、编辑区没有 persona.md 的标签（下面的展开与打开都是按钮做的）。
+    // 起点：Bot 根所在的“Agent 设定”分节收着、编辑区没有 persona.md 的标签（下面的展开与打开都是按钮做的）。
     const row = (address: string) => page.locator(`[data-explorer-row="${address}"]`);
-    await expect(row("bots://")).toHaveAttribute("aria-expanded", "false");
+    await expect(sectionTitle(page, "agent")).toHaveAttribute("aria-expanded", "false");
     const personaTab = page.locator("[data-editor-tab][title='bots://lyra/persona.md']");
     await expect(personaTab).toHaveCount(0);
     await openBotSettings(page);
@@ -394,6 +395,7 @@ test("bots.md 输出 18：作品窗口里“人设与记忆”一组：“打开
     await expect(botPage(page)).toHaveAttribute("data-state", "ready");
 
     await group.locator("[data-bot-reveal-memory]").click();
+    await expect(sectionTitle(page, "agent")).toHaveAttribute("aria-expanded", "true");
     await expect(row("bots://")).toHaveAttribute("aria-expanded", "true");
     await expect(row("bots://lyra")).toHaveAttribute("aria-selected", "true");
     await expect(row("bots://lyra")).toHaveAttribute("aria-expanded", "true");
