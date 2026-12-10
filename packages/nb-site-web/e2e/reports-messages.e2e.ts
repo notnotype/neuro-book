@@ -421,6 +421,26 @@ test("报告：连续换筛选时，晚到的旧请求不覆盖新的结果", as
     await expect(toolInput(page)).toHaveValue("web_fetch");
 });
 
+test("报告：连续换筛选时，晚到的旧汇总也不覆盖新的", async ({page}) => {
+    await openReports(page);
+    await expect(rowsOf(page, "reports")).toHaveCount(12);
+
+    const held = holdWhen(fake, (request) => request.startsWith(GET_SUMMARY) && request.includes("tool=edit_chapter"));
+    const stale = page.waitForResponse((response) => response.url().includes("/admin/reports/summary?") && response.url().includes("tool=edit_chapter"));
+    await toolInput(page).fill("edit_chapter");
+    await held.arrived;
+    await toolInput(page).fill("web_fetch");
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page)).toHaveAttribute("data-tool", "web_fetch");
+
+    held.release();
+    await stale;
+    await settle(page);
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page)).toHaveAttribute("data-tool", "web_fetch");
+    await expect(chips(page)).toHaveAttribute("data-count", "3");
+});
+
 test("报告：390 宽没有页面级横向溢出，筛选与批量删除都在屏幕内", async ({page}) => {
     fake = await installFakeIdentity(page, {session: "admin"});
     await page.setViewportSize({width: 390, height: 844});
