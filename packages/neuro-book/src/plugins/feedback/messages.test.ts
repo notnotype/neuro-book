@@ -1,0 +1,409 @@
+/**
+ * 反馈与草稿的服务端（docs/specs/feedback/messages.md 输出 3、6、10 到 13、15 与验收 1、3）：服务端是真实的内核实例，收件端是官方站反馈
+ * 模块的真实实现（`testing/ingest.ts`）；窗口经真实的内核远程服务调 `messagesContract`。与 `plugin.test.ts` 同一套场地。
+ */
+
+import {afterEach, beforeEach, describe, expect, it} from "bun:test";
+import {mkdir, rm} from "node:fs/promises";
+import {join} from "node:path";
+
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import {classifyMessageResponse} from "./backend/message-sender";
+import type {ConfirmOutcome, Draft, MessageEnvironment, OutboxState} from "./shared/messages";
+import {MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "./shared/messages";
+import {startTestFeedbackIngest} from "./testing/ingest";
+import type {TestFeedbackIngest} from "./testing/ingest";
+import {feedbackWorld} from "./testing/world";
+import type {FeedbackWindow, FeedbackWorld, FeedbackWorldOptions} from "./testing/world";
+
+let root = "";
+let clock: ManualClock;
+let ingest: TestFeedbackIngest;
+const worlds: FeedbackWorld[] = [];
+
+beforeEach(async () => {
+    root = await createTestTmpRoot("neuro-book-feedback", "messages");
+    clock = new ManualClock();
+    clock.advance(new Date(2026, 11, 1, 12, 0, 0).getTime());
+    await mkdir(join(root, "ingest"));
+    ingest = startTestFeedbackIngest(join(root, "ingest"), clock);
+});
+
+afterEach(async () => {
+    for (const world of worlds.splice(0)) await world.close();
+    await ingest.shutdown();
+    await rm(root, {recursive: true, force: true});
+});
+
+let seed = 100;
+function seeded(): () => number {
+    let state = (seed += 1) >>> 0;
+    return () => {
+        state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+        return state / 2 ** 32;
+    };
+}
+
+async function open(options: FeedbackWorldOptions = {}): Promise<FeedbackWorld> {
+    const world = await feedbackWorld(join(root, "app"), clock, {...options, params: {release: true, origin: ingest.origin, random: seeded(), ...options.params}});
+    worlds.push(world);
+    return world;
+}
+
+async function restart(world: FeedbackWorld): Promise<FeedbackWorld> {
+    worlds.splice(worlds.indexOf(world), 1);
+    await world.close();
+    return open();
+}
+
+const ENVIRONMENT: MessageEnvironment = {appVersion: "1.2.3", channel: "stable", form: "desktop", os: "linux", locale: "zh-CN"};
+
+/** 新建一份草稿并写好内容，交回编号与版本。 */
+async function writtenDraft(window: FeedbackWindow, patch: {title?: string; body?: string; contact?: string; category?: "problem" | "suggestion" | "other"} = {}): Promise<{id: string; version: number}> {
+    const created = await window.messages.newDraft({});
+    if (!created.ok || (created.value.outcome !== "created" && created.value.outcome !== "reused")) throw new Error(`newDraft failed: ${JSON.stringify(created)}`);
+    const saved = await window.messages.saveDraft({id: created.value.id, version: 1, patch: {title: "标题", body: "正文", ...patch}});
+    if (!saved.ok || saved.value.outcome !== "saved") throw new Error(`saveDraft failed: ${JSON.stringify(saved)}`);
+    return {id: created.value.id, version: saved.value.version};
+}
+
+async function confirm(window: FeedbackWindow, draft: {id: string; version: number}, environment: MessageEnvironment | null = null): Promise<{outcome: ConfirmOutcome; field?: string | undefined}> {
+    const result = await window.messages.confirm({id: draft.id, version: draft.version, environment});
+    if (!result.ok) throw new Error(`confirm failed: ${JSON.stringify(result)}`);
+    return result.value;
+}
+
+async function outboxOf(world: FeedbackWorld): Promise<OutboxState> {
+    return (await world.outbox()) ?? {pending: [], sent: []};
+}
+
+const draftOf = (id: string, over: Partial<Draft> = {}): Draft => ({id, origin: "user", owner: "user", sessionId: null, category: "other", title: `草稿 ${id}`, body: "正文", contact: "", includeEnvironment: false, edited: true, version: 1, updatedAt: 1, returnedReason: null, ...over});
+
+describe("输出 10、11：确认即定下，记入后移到已发送", () => {
+    it("去掉首尾空白、按勾选附环境；服务端记入一份；草稿没了、已发送多一行", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window, {title: "  标题  ", body: "\n正文第一行\n第二行 ", contact: " me@example.com ", category: "problem"});
+
+        expect(await confirm(window, draft, ENVIRONMENT)).toEqual({outcome: "recorded"});
+
+        const stored = ingest.storedMessages();
+        expect(stored).toHaveLength(1);
+        expect(stored[0]).toMatchObject({category: "problem", title: "标题", body: "正文第一行\n第二行", contact: "me@example.com"});
+        expect(JSON.parse(stored[0]?.environment ?? "null")).toEqual(ENVIRONMENT);
+        expect((await world.drafts())?.drafts).toEqual([]);
+        const outbox = await outboxOf(world);
+        expect(outbox.pending).toEqual([]);
+        expect(outbox.sent).toMatchObject([{draftId: draft.id, title: "标题", category: "problem", excerpt: "正文第一行\n第二行"}]);
+        const index = await window.messages.index({});
+        expect(index.ok && index.value.outbox.sent.length).toBe(1);
+    });
+
+    it("不附环境、不留联系方式时请求体里没有这两项", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        await confirm(window, draft, null);
+        expect(ingest.storedMessages()[0]).toMatchObject({contact: null, environment: null});
+    });
+
+    it("几个窗口同时确认同一份草稿，只产生一份", async () => {
+        const world = await open();
+        const first = await world.window("a");
+        const second = await world.window("b");
+        const draft = await writtenDraft(first);
+        const outcomes = await Promise.all([confirm(first, draft), confirm(second, draft), confirm(first, draft)]);
+        expect(ingest.storedMessages()).toHaveLength(1);
+        expect(outcomes.filter((outcome) => outcome.outcome === "recorded").length).toBeGreaterThanOrEqual(1);
+        expect(outcomes.every((outcome) => outcome.outcome === "recorded" || outcome.outcome === "uncertain")).toBe(true);
+        expect((await outboxOf(world)).sent).toHaveLength(1);
+    });
+
+    it("草稿在预览之后被改过（版本变了）：不发，草稿留着", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        const other = await window.messages.saveDraft({id: draft.id, version: draft.version, patch: {body: "改过了"}});
+        expect(other.ok && other.value.outcome).toBe("saved");
+
+        expect(await confirm(window, draft)).toEqual({outcome: "stale"});
+        expect(ingest.storedMessages()).toEqual([]);
+        expect((await world.drafts())?.drafts).toHaveLength(1);
+    });
+
+    it("标题为空等不合格的草稿：回 invalid 与字段名，不发", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window, {title: "   "});
+        expect(await confirm(window, draft)).toEqual({outcome: "invalid", field: "title"});
+        expect(ingest.storedMessages()).toEqual([]);
+    });
+
+    it("待发已满 5 份：回 full，草稿留着（输出 15）", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        await world.writeOutbox((state) => ({
+            ...state,
+            pending: Array.from({length: MAX_PENDING_MESSAGES}, (_, index) => ({draftId: `d${index}`, messageId: `m${index}`.padEnd(22, "x"), body: "{}", title: "t", category: "other" as const, origin: "user" as const, sessionId: null, storedAt: 1, sentEver: true, attempt: false, retryAfter: clock.now() + 86_400_000})),
+        }));
+        expect(await confirm(window, draft)).toEqual({outcome: "full"});
+        expect((await world.drafts())?.drafts).toHaveLength(1);
+        expect(ingest.storedMessages()).toEqual([]);
+    });
+});
+
+describe("输出 3、6：草稿的新建、保存与归属", () => {
+    it("已有一份没编辑过的空白用户草稿时复用；用户的草稿满 20 份新建不了", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const first = await window.messages.newDraft({});
+        const second = await window.messages.newDraft({});
+        expect(first.ok && second.ok && first.value.outcome === "created" && second.value.outcome === "reused" && first.value.id === second.value.id).toBe(true);
+
+        await world.writeDrafts(() => ({drafts: Array.from({length: MAX_USER_DRAFTS}, (_, index) => draftOf(`d${index}`))}));
+        const full = await window.messages.newDraft({});
+        expect(full.ok && full.value).toEqual({outcome: "full"});
+    });
+
+    it("版本不对不覆盖；超过存储上限的字数回 too-long；保存不清退回原因", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        await world.writeDrafts(() => ({drafts: [draftOf("a", {returnedReason: "invalid", version: 3})]}));
+
+        const stale = await window.messages.saveDraft({id: "a", version: 2, patch: {body: "x"}});
+        expect(stale.ok && stale.value).toEqual({outcome: "stale"});
+        const long = await window.messages.saveDraft({id: "a", version: 3, patch: {body: "字".repeat(6001)}});
+        expect(long.ok && long.value).toEqual({outcome: "too-long"});
+        // 比发送上限宽一成：5001 个码点还能存。
+        const over = await window.messages.saveDraft({id: "a", version: 3, patch: {body: "字".repeat(5001)}});
+        expect(over.ok && over.value.outcome).toBe("saved");
+
+        const read = await window.messages.readDraft({id: "a"});
+        expect(read.ok && read.value.draft).toMatchObject({version: 4, returnedReason: "invalid"});
+        const missing = await window.messages.saveDraft({id: "nope", version: 1, patch: {body: "x"}});
+        expect(missing.ok && missing.value).toEqual({outcome: "missing"});
+    });
+
+    it("Agent 的草稿：窗口自动选中（读）不算打开；打开或在上面输入后归用户", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        await world.writeDrafts(() => ({drafts: [draftOf("a", {origin: "agent", owner: "agent", sessionId: "s1", edited: false}), draftOf("b", {origin: "agent", owner: "agent", sessionId: "s1", edited: false})]}));
+
+        await window.messages.readDraft({id: "a"});
+        expect((await world.drafts())?.drafts.map((draft) => draft.owner)).toEqual(["agent", "agent"]);
+
+        await window.messages.openDraft({id: "a"});
+        const saved = await window.messages.saveDraft({id: "b", version: 1, patch: {body: "我来改"}});
+        expect(saved.ok && saved.value.outcome).toBe("saved");
+        expect((await world.drafts())?.drafts.map((draft) => [draft.owner, draft.origin])).toEqual([["user", "agent"], ["user", "agent"]]);
+    });
+
+    it("删除草稿；窗口订阅得到变化与删除的事件", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const changed: string[] = [];
+        const removed: string[] = [];
+        await window.messages.events.draftChanged.subscribe({}, (summary) => void changed.push(summary.id));
+        await window.messages.events.draftRemoved.subscribe({}, (payload) => void removed.push(payload.id));
+
+        const draft = await writtenDraft(window);
+        await waitUntil("the draft events arrive", () => changed.filter((id) => id === draft.id).length >= 2);
+        const deleted = await window.messages.deleteDraft({id: draft.id});
+        expect(deleted.ok && deleted.value).toEqual({deleted: true});
+        await waitUntil("the removal arrives", () => removed.includes(draft.id));
+        expect((await world.drafts())?.drafts).toEqual([]);
+    });
+});
+
+describe("输出 11、12：结果不明与重发（验收 1）", () => {
+    it("回执丢了：保留待发、标发出过；重启后用同一个编号重发，服务端只记一份", async () => {
+        let world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        ingest.loseNextResponse();
+
+        expect(await confirm(window, draft)).toEqual({outcome: "uncertain"});
+        expect(ingest.storedMessages()).toHaveLength(1);
+        const kept = await outboxOf(world);
+        expect(kept.pending).toMatchObject([{draftId: draft.id, sentEver: true, attempt: false}]);
+        const cancelled = await window.messages.cancel({id: draft.id});
+        expect(cancelled.ok && cancelled.value).toEqual({outcome: "not-cancellable"});
+
+        world = await restart(world);
+        clock.advance(0);
+        await waitUntil("the message is resent and recorded", async () => (await outboxOf(world)).sent.length === 1);
+        expect(ingest.storedMessages()).toHaveLength(1);
+        const posts = ingest.requests.filter((request) => request.method === "POST");
+        expect(posts).toHaveLength(2);
+        expect(posts[1]?.body).toBe(posts[0]?.body);
+        expect((await outboxOf(world)).pending).toEqual([]);
+    });
+
+    it("收件端不可达（建立连接之前就失败）：保留待发、没发出过，可以取消，内容回到同编号的草稿", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window, {title: "取消我", body: "取消正文", contact: "c@example.com"});
+        await ingest.stop();
+
+        expect(await confirm(window, draft, ENVIRONMENT)).toEqual({outcome: "uncertain"});
+        expect((await outboxOf(world)).pending).toMatchObject([{draftId: draft.id, sentEver: false}]);
+        const index = await window.messages.index({});
+        expect(index.ok && index.value.outbox.pending).toMatchObject([{cancellable: true}]);
+
+        const cancelled = await window.messages.cancel({id: draft.id});
+        expect(cancelled.ok && cancelled.value).toEqual({outcome: "cancelled"});
+        expect((await outboxOf(world)).pending).toEqual([]);
+        expect((await world.drafts())?.drafts).toMatchObject([{id: draft.id, title: "取消我", body: "取消正文", contact: "c@example.com", includeEnvironment: true, version: 1, owner: "user", returnedReason: null}]);
+    });
+
+    it("限流：Retry-After 存进待发，重启后照样等到那时", async () => {
+        let world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        ingest.script({status: 429, headers: {"Retry-After": "600"}, body: JSON.stringify({code: "rate_limited"})});
+
+        expect(await confirm(window, draft)).toEqual({outcome: "uncertain"});
+        const pending = (await outboxOf(world)).pending[0];
+        expect(pending?.sentEver).toBe(true);
+        expect(pending?.retryAfter).toBe(clock.now() + 600_000);
+
+        world = await restart(world);
+        clock.advance(0);
+        // 还没到 Retry-After：不发。
+        await world.window("again");
+        expect(ingest.requests.filter((request) => request.method === "POST")).toHaveLength(1);
+        clock.advance(600_000);
+        await waitUntil("the message is sent after Retry-After", async () => (await outboxOf(world)).sent.length === 1);
+    });
+
+    it("放弃发送：删掉待发，不回到草稿", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        ingest.loseNextResponse();
+        await confirm(window, draft);
+
+        const abandoned = await window.messages.abandon({id: draft.id});
+        expect(abandoned.ok && abandoned.value).toEqual({outcome: "abandoned"});
+        expect((await outboxOf(world)).pending).toEqual([]);
+        expect((await world.drafts())?.drafts).toEqual([]);
+        const again = await window.messages.abandon({id: draft.id});
+        expect(again.ok && again.value).toEqual({outcome: "missing"});
+    });
+});
+
+describe("输出 11：被判不合格回到草稿", () => {
+    it.each([
+        ["invalid_message", 400, "invalid"],
+        ["payload_too_large", 413, "too-large"],
+    ] as const)("%s：回到同编号的草稿，版本重新开始、原因留着、待发清掉", async (code, status, reason) => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window, {title: "被退回", body: "被退回的正文"});
+        ingest.script({status, body: JSON.stringify({code})});
+
+        expect(await confirm(window, draft)).toEqual({outcome: "returned"});
+        expect((await outboxOf(world)).pending).toEqual([]);
+        expect((await world.drafts())?.drafts).toMatchObject([{id: draft.id, title: "被退回", body: "被退回的正文", version: 1, returnedReason: reason}]);
+
+        // 改字不清除原因（输出 11）。
+        const saved = await window.messages.saveDraft({id: draft.id, version: 1, patch: {body: "改了"}});
+        expect(saved.ok && saved.value.outcome).toBe("saved");
+        expect((await world.drafts())?.drafts[0]?.returnedReason).toBe(reason);
+    });
+});
+
+describe("搬动草稿与待发的两条记录：中途退出后启动时对账", () => {
+    it("确认存了待发、没来得及删草稿就退出：重启后草稿被丢掉，不会重复发送", async () => {
+        let world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        ingest.loseNextResponse();
+        await confirm(window, draft);
+        // 模拟“先存待发、再删草稿”之间退出：把草稿原样放回去。
+        await world.writeDrafts(() => ({drafts: [draftOf(draft.id)]}));
+
+        world = await restart(world);
+        await waitUntil("the stale draft is dropped", async () => ((await world.drafts())?.drafts.length ?? 0) === 0);
+    });
+
+    it("上次运行在发送途中退出（attempt 没清）：启动时按发出过算，不能取消", async () => {
+        let world = await open();
+        const window = await world.window("w");
+        await ingest.stop();
+        const draft = await writtenDraft(window);
+        await confirm(window, draft);
+        await world.writeOutbox((state) => ({...state, pending: state.pending.map((item) => ({...item, attempt: true, sentEver: false}))}));
+
+        world = await restart(world);
+        const pending = (await outboxOf(world)).pending[0];
+        expect(pending).toMatchObject({attempt: false, sentEver: true});
+    });
+
+    it("已发送的一行能从本机删除；超过 50 行时挤掉最旧的", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        await confirm(window, draft);
+        const deleted = await window.messages.deleteSent({id: draft.id});
+        expect(deleted.ok && deleted.value).toEqual({deleted: true});
+        expect((await outboxOf(world)).sent).toEqual([]);
+        const again = await window.messages.deleteSent({id: draft.id});
+        expect(again.ok && again.value).toEqual({deleted: false});
+
+        await world.writeOutbox((state) => ({...state, sent: Array.from({length: 50}, (_, index) => ({draftId: `s${index}`, messageId: `m${index}`, title: `t${index}`, category: "other" as const, excerpt: "", sentAt: index}))}));
+        const next = await writtenDraft(window, {title: "新的"});
+        await confirm(window, next);
+        const sent = (await outboxOf(world)).sent;
+        expect(sent).toHaveLength(50);
+        expect(sent[0]?.draftId).toBe("s1");
+        expect(sent[49]?.title).toBe("新的");
+    });
+});
+
+describe("联网的前提不成立", () => {
+    it("非发行构建：照样能写草稿，确认回 failed、不发请求", async () => {
+        const world = await open({params: {release: false}});
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        expect(await confirm(window, draft)).toEqual({outcome: "failed"});
+        expect(ingest.requests).toEqual([]);
+        expect((await world.drafts())?.drafts).toHaveLength(1);
+        const index = await window.messages.index({});
+        expect(index.ok && index.value.network).toBe("dev");
+    });
+});
+
+describe("classifyMessageResponse：码与状态都对得上才算明确", () => {
+    const retry = (): number | null => 120_000;
+    it.each([
+        [201, {duplicate: false}, {kind: "accepted", duplicate: false}],
+        [200, {duplicate: true}, {kind: "accepted", duplicate: true}],
+        [400, {code: "invalid_message"}, {kind: "rejected", reason: "invalid"}],
+        [413, {code: "payload_too_large"}, {kind: "rejected", reason: "too-large"}],
+    ] as const)("%d %j", (status, body, expected) => {
+        expect(classifyMessageResponse(status, JSON.stringify(body), retry)).toEqual(expected);
+    });
+
+    it.each([
+        [429, {code: "rate_limited"}, 120_000],
+        [503, {code: "storage_full"}, 120_000],
+        [503, {code: "unavailable"}, null],
+        [400, {code: "payload_too_large"}, null],
+        [200, {duplicate: false}, null],
+        [201, {duplicate: true}, null],
+        [500, {}, null],
+        [400, {code: "something_new"}, null],
+    ] as const)("%d %j 结果不明", (status, body, retryAfterMs) => {
+        const result = classifyMessageResponse(status, JSON.stringify(body), retry);
+        expect(result).toMatchObject({kind: "unclear", status, retryAfterMs});
+    });
+
+    it("回应体读不出来：结果不明", () => {
+        expect(classifyMessageResponse(201, "<html>", retry).kind).toBe("unclear");
+    });
+});

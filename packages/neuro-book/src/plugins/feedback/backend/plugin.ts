@@ -38,11 +38,16 @@ import {envTurnsOff, TELEMETRY_ENV} from "nbook/shared/telemetry-env";
 
 import {descriptor} from "../plugin";
 import {FEEDBACK_STATE, feedbackContract, feedbackSettings} from "../shared/contracts";
+import {FEEDBACK_DRAFTS, FEEDBACK_OUTBOX, messagesContract} from "../shared/messages";
+import type {DraftSummary, OutboxView} from "../shared/messages";
 import type {CancelOutcome, FeedbackEntry, FeedbackState, FeedbackView, Invite, NetworkState, SubmitOutcome} from "../shared/contracts";
 import {eligible} from "./audience";
 import type {LocalFacts} from "./audience";
 import {ListFetcher} from "./fetcher";
+import {RecordCell} from "./cell";
 import {Inviter} from "./inviter";
+import {MessageService} from "./messages";
+import {postMessage} from "./message-sender";
 import {WindowSlot} from "./window-slot";
 import {postResponse, ResponseSender} from "./sender";
 import {FeedbackStore, initialState, markOf, pendingOf} from "./state";
@@ -81,7 +86,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                 // 遥测不在时按没告知过：不自动取、不邀请，手动打开问卷入口照常（surveys.md 边界与兼容）。
                 {key: telemetryNoticeKey, required: false},
             ],
-            remoteProvides: [feedbackContract],
+            remoteProvides: [feedbackContract, messagesContract],
             activate: async (context) => {
                 const diagnostics = context.services.require(diagnosticsKey);
                 const clock = params.clock ?? context.services.require(clockKey);
@@ -135,6 +140,51 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                 };
                 const evaluateInvite = (): Promise<void> => inviter?.evaluate() ?? Promise.resolve();
 
+                const stopping = new AbortController();
+                const requestOptions = {fetch: context.services.require(networkKey).fetchFor(), clock, signal: stopping.signal};
+                // 各条发送队列的停止：先让每条队列同步地置上停止、再中止在途的请求，否则中止之后、轮到某条队列停之前，它会认领下一份，
+                // 请求因信号已中止而作罢，那一份却留着 `attempt`，下次启动被当成发出过（不能再取消）。所以只注册一个停止回调统一排这个先后。
+                const stopHooks: (() => Promise<unknown>)[] = [];
+                context.onStop(async () => {
+                    const stopped = stopHooks.map((hook) => hook());
+                    stopping.abort();
+                    const results = await Promise.allSettled(stopped);
+                    for (const result of results) {
+                        if (result.status === "rejected") warn("feedback.stop-failed", "a queue did not stop cleanly", {error: errorText(result.reason)});
+                    }
+                });
+
+                // 反馈与草稿（messages.md）不依赖问卷的记录：问卷的记录打不开时它们照样可用。记录打不开时服务为 null，窗口得到空的列表与“失败”。
+                const messageEvents = {draftChanged: eventSource<DraftSummary>(), draftRemoved: eventSource<{id: string}>(), outboxChanged: eventSource<OutboxView>()};
+                let messages: MessageService | null = null;
+                const draftsOpened = await storage.open(FEEDBACK_DRAFTS);
+                const outboxOpened = await storage.open(FEEDBACK_OUTBOX);
+                if (draftsOpened.ok && outboxOpened.ok) {
+                    messages = new MessageService({
+                        drafts: new RecordCell(draftsOpened.handle, {initial: () => ({drafts: []})}),
+                        outbox: new RecordCell(outboxOpened.handle, {initial: () => ({pending: [], sent: []})}),
+                        clock,
+                        random: params.random,
+                        post: (body) => postMessage(params.origin, body, requestOptions),
+                        network,
+                        emit: {
+                            draftChanged: (summary) => messageEvents.draftChanged.emit(summary),
+                            draftRemoved: (id) => messageEvents.draftRemoved.emit({id}),
+                            outboxChanged: (view) => messageEvents.outboxChanged.emit(view),
+                        },
+                        warn,
+                    });
+                } else {
+                    for (const opened of [draftsOpened, outboxOpened]) {
+                        if (!opened.ok) warn("feedback.messages-unavailable", "a feedback record could not be opened; drafts and messages are unavailable", {code: opened.code, detail: opened.detail});
+                    }
+                }
+                const messageService = messages;
+                if (messageService !== null) {
+                    stopHooks.push(() => messageService.stop());
+                    await messageService.start();
+                }
+
                 const output = {remote: [feedbackRemote({
                     clock,
                     view,
@@ -152,7 +202,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                         return view();
                     },
                     presence: evaluateInvite,
-                })] as const};
+                }), messagesRemote(messageService, messageEvents, network)] as const};
 
                 const opened = await storage.open(FEEDBACK_STATE);
                 if (!opened.ok) {
@@ -164,8 +214,6 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                 const ready = new FeedbackStore(opened.handle, () => clock.now());
                 store = ready;
 
-                const stopping = new AbortController();
-                const requestOptions = {fetch: context.services.require(networkKey).fetchFor(), clock, signal: stopping.signal};
                 const onChanged = (): void => {
                     publish();
                     void evaluateInvite();
@@ -199,17 +247,14 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                     void listFetcher.armAuto();
                     void evaluateInvite();
                 });
-                context.onStop(async () => {
-                    // 发送器先停（`stop` 同步地置上停止）、再中止请求：否则中止之后、轮到发送器停之前，它的队列会认领下一份答卷，
-                    // 请求因信号已中止而作罢，那一份却留着 `attempt`，下次启动被当成发出过（不能再取消）。
+                stopHooks.push(async () => {
                     const stopped = [responseSender.stop(), invites.stop()];
                     listFetcher.stop();
                     stopSettings();
-                    stopping.abort();
                     // 三条队列各自收尾；一条出错不跳过别的。
                     const results = await Promise.allSettled([listFetcher.settled(), ...stopped]);
                     for (const result of results) {
-                        if (result.status === "rejected") warn("feedback.stop-failed", "a queue did not stop cleanly", {error: errorText(result.reason)});
+                        if (result.status === "rejected") throw result.reason;
                     }
                 });
                 await responseSender.start();
@@ -335,4 +380,30 @@ function feedbackRemote(handlers: {
             if (slot !== undefined) handlers.windows.delete(slot);
         },
     });
+}
+
+/**
+ * 交给窗口的反馈与草稿合同（`shared/messages.ts`）。服务为 null（记录打不开）时：列表为空，写操作回失败，窗口照样调得通。
+ * 事件源是激活函数里建的、所有窗口共享的几份。
+ */
+function messagesRemote(
+    service: MessageService | null,
+    events: {readonly draftChanged: EventSource<DraftSummary>; readonly draftRemoved: EventSource<{id: string}>; readonly outboxChanged: EventSource<OutboxView>},
+    network: NetworkState,
+): RemoteProvision<typeof messagesContract> {
+    return provideRemote(messagesContract, () => ({
+        methods: {
+            index: async (_input, call) => call.ok(service === null ? {drafts: [], outbox: {pending: [], sent: []}, network} : await service.index()),
+            newDraft: async (_input, call) => call.ok(service === null ? {outcome: "failed"} : await service.newDraft()),
+            readDraft: async ({id}, call) => call.ok(service === null ? {draft: null} : await service.readDraft(id)),
+            saveDraft: async ({id, version, patch}, call) => call.ok(service === null ? {outcome: "failed"} : await service.saveDraft(id, version, patch)),
+            openDraft: async ({id}, call) => call.ok(service === null ? {opened: false} : await service.openDraft(id)),
+            deleteDraft: async ({id}, call) => call.ok(service === null ? {deleted: false} : await service.deleteDraft(id)),
+            confirm: async ({id, version, environment}, call) => call.ok(service === null ? {outcome: "failed"} : await service.confirm(id, version, environment)),
+            cancel: async ({id}, call) => call.ok(service === null ? {outcome: "not-cancellable"} : await service.cancel(id)),
+            abandon: async ({id}, call) => call.ok(service === null ? {outcome: "missing"} : await service.abandon(id)),
+            deleteSent: async ({id}, call) => call.ok(service === null ? {deleted: false} : await service.deleteSent(id)),
+        },
+        events,
+    }));
 }

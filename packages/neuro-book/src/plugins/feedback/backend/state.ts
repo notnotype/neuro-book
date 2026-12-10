@@ -1,9 +1,12 @@
 /**
  * 问卷记录的读写（surveys.md“副作用与数据”）：每次改动经记录的 `update` 一次写完，写之前按此刻整理（`tidy`）。取清单、邀请、提交、
- * 发送、取消各自在一次 `update` 里认领与改写；`update` 的回调只做纯计算、不发网络请求，冲突时由存储重跑回调。
+ * 发送、取消各自在一次 `update` 里认领与改写（读写的通用部分在 `cell.ts`）。
  */
 
 import type {RecordHandle} from "nbook/shared/storage";
+
+import {RecordCell} from "./cell";
+import type {CellUpdate} from "./cell";
 
 import type {FeedbackState, MarkStatus, PendingResponse, StoredSurvey, SurveyMark} from "../shared/contracts";
 
@@ -88,51 +91,11 @@ export function settleInterruptedAttempts(state: FeedbackState): FeedbackState {
     return {...state, pending: state.pending.map((item) => (item.attempt ? {...item, attempt: false, sentEver: true} : item))};
 }
 
-export type StoreUpdate<T> = {readonly ok: true; readonly state: FeedbackState; readonly result: T} | {readonly ok: false; readonly code: string; readonly detail: string};
+export type StoreUpdate<T> = CellUpdate<FeedbackState, T>;
 
-/**
- * 那条记录的读写。`update` 的 `change` 拿到整理过的当前值，交回新值与给调用方的结果；存储的 `update` 每次都写盘（版本号前进），
- * 所以只读的判断用 `read`。记录还不存在时以 `missing` 失败（第一次激活时由 `plugin.ts` 写下初值）。
- */
-export class FeedbackStore {
-    readonly #handle: RecordHandle<FeedbackState>;
-    readonly #now: () => number;
-
+/** 问卷那条记录的读写：整理按此刻（`tidy`）；记录还不存在时以 `missing` 失败（第一次激活时由 `plugin.ts` 写下初值）。 */
+export class FeedbackStore extends RecordCell<FeedbackState> {
     constructor(handle: RecordHandle<FeedbackState>, now: () => number) {
-        this.#handle = handle;
-        this.#now = now;
-    }
-
-    async read(): Promise<{readonly ok: true; readonly state: FeedbackState} | {readonly ok: false; readonly code: string; readonly detail: string}> {
-        const snapshot = await this.#handle.read();
-        if (snapshot.status === "ok") return {ok: true, state: tidy(snapshot.value, this.#now())};
-        return {ok: false, code: snapshot.status, detail: snapshot.status === "missing" ? "the feedback state record is missing" : snapshot.detail};
-    }
-
-    async update<T>(change: (state: FeedbackState) => {readonly state: FeedbackState; readonly result: T}): Promise<StoreUpdate<T>> {
-        let result: {value: T} | null = null;
-        let current: FeedbackState | null = null;
-        const written = await this.#handle.update((value) => {
-            if (value === null) throw new MissingStateError();
-            const next = change(tidy(value, this.#now()));
-            result = {value: next.result};
-            current = next.state;
-            return next.state;
-        }).catch((error: unknown) => {
-            if (error instanceof MissingStateError) return {ok: false as const, code: "missing", detail: error.message};
-            throw error;
-        });
-        if (!written.ok) return {ok: false, code: written.code, detail: written.detail};
-        // `update` 成功时回调至少跑过一次，最后一次的结果就是写下的那一份。
-        const settled = result as {value: T} | null;
-        if (settled === null || current === null) throw new Error("feedback state update settled without running the change");
-        return {ok: true, state: current, result: settled.value};
-    }
-}
-
-class MissingStateError extends Error {
-    constructor() {
-        super("the feedback state record is missing");
-        this.name = "MissingStateError";
+        super(handle, {normalize: (state) => tidy(state, now())});
     }
 }

@@ -54,6 +54,8 @@ export interface TestFeedbackIngest {
     close(surveyId: string): Promise<void>;
     /** 模块库里这份问卷记下的答卷编号，按编号排。 */
     storedResponseIds(surveyId: string): string[];
+    /** 模块库里记下的反馈：编号、类别、标题、正文、联系方式（没留为 null）、环境（没附为 null），按编号排。 */
+    storedMessages(): Array<{messageId: string; category: string; title: string; body: string; contact: string | null; environment: string | null}>;
     script(...responses: ScriptedResponse[]): void;
     loseNextResponse(): void;
     /** 挂住下一个请求；交回的 `release` 用给的回应回它（在请求到达之前调也行，到达时立刻回）。 */
@@ -161,6 +163,7 @@ export function startTestFeedbackIngest(dir: string, clock: {now(): number}): Te
             await admin("POST", `/admin/surveys/${surveyId}/close`);
         },
         storedResponseIds: (surveyId) => db.query<{response_id: string}, [string]>("SELECT response_id FROM feedback_response WHERE survey_id = ? ORDER BY response_id").all(surveyId).map((row) => row.response_id),
+        storedMessages: () => db.query<{message_id: string; category: string; title: string; body: string; contact: string | null; environment_json: string | null}, []>("SELECT message_id, category, title, body, contact, environment_json FROM feedback_message ORDER BY message_id").all().map((row) => ({messageId: row.message_id, category: row.category, title: row.title, body: row.body, contact: row.contact, environment: row.environment_json})),
         script: (...responses) => void scripted.push(...responses),
         loseNextResponse: () => {
             lose = true;

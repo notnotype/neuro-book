@@ -30,6 +30,8 @@ import {createFeedbackBackendPlugin} from "../backend/plugin";
 import type {FeedbackBackendParams} from "../backend/plugin";
 import {descriptor} from "../plugin";
 import {FEEDBACK_PLUGIN, FEEDBACK_STATE, feedbackContract, feedbackSettings} from "../shared/contracts";
+import {FEEDBACK_DRAFTS, FEEDBACK_OUTBOX, messagesContract} from "../shared/messages";
+import type {DraftsState, OutboxState} from "../shared/messages";
 import type {FeedbackState} from "../shared/contracts";
 
 export interface FeedbackWorldOptions {
@@ -48,6 +50,8 @@ export interface FeedbackWorldOptions {
 /** 一个窗口：测试页拿到的问卷远程合同，与断开它的链路。 */
 export interface FeedbackWindow {
     readonly remote: RemoteUse<typeof feedbackContract>;
+    /** 反馈与草稿的远程合同。 */
+    readonly messages: RemoteUse<typeof messagesContract>;
     disconnect(): void;
 }
 
@@ -60,6 +64,12 @@ export interface FeedbackWorld {
      * 以问卷的身份直接改写状态记录，不经服务端入口：等于共用这份记录的别的进程写的，入口下一次读记录时才看到，不推 `changed`。
      */
     writeState(change: (state: FeedbackState) => FeedbackState): Promise<void>;
+    /** 读草稿与待发、已发送的记录；没有为 null。 */
+    drafts(): Promise<DraftsState | null>;
+    outbox(): Promise<OutboxState | null>;
+    /** 以插件的身份直接改写这两条记录，不经服务端入口：等于崩溃时写了一半、或别的进程写的。 */
+    writeDrafts(change: (state: DraftsState) => DraftsState): Promise<void>;
+    writeOutbox(change: (state: OutboxState) => OutboxState): Promise<void>;
     /** 以问卷的身份在用户层改“邀请我参加问卷”。 */
     setInvites(value: boolean): Promise<void>;
     /** 服务端诊断里问卷记的、`event` 为它的。 */
@@ -118,6 +128,34 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
             });
             if (!written.ok) throw new Error(`feedback state was not rewritten: ${JSON.stringify(written)}`);
         },
+        drafts: async () => {
+            const opened = await own().storage.open(FEEDBACK_DRAFTS);
+            if (!opened.ok) throw new Error(`feedback drafts did not open: ${opened.detail}`);
+            const snapshot = await opened.handle.read();
+            if (snapshot.status === "missing") return null;
+            if (snapshot.status !== "ok") throw new Error(`feedback drafts are ${snapshot.status}`);
+            return snapshot.value;
+        },
+        outbox: async () => {
+            const opened = await own().storage.open(FEEDBACK_OUTBOX);
+            if (!opened.ok) throw new Error(`feedback outbox did not open: ${opened.detail}`);
+            const snapshot = await opened.handle.read();
+            if (snapshot.status === "missing") return null;
+            if (snapshot.status !== "ok") throw new Error(`feedback outbox is ${snapshot.status}`);
+            return snapshot.value;
+        },
+        writeDrafts: async (change) => {
+            const opened = await own().storage.open(FEEDBACK_DRAFTS);
+            if (!opened.ok) throw new Error(`feedback drafts did not open: ${opened.detail}`);
+            const written = await opened.handle.update((current) => change(current ?? {drafts: []}));
+            if (!written.ok) throw new Error(`feedback drafts were not rewritten: ${JSON.stringify(written)}`);
+        },
+        writeOutbox: async (change) => {
+            const opened = await own().storage.open(FEEDBACK_OUTBOX);
+            if (!opened.ok) throw new Error(`feedback outbox did not open: ${opened.detail}`);
+            const written = await opened.handle.update((current) => change(current ?? {pending: [], sent: []}));
+            if (!written.ok) throw new Error(`feedback outbox was not rewritten: ${JSON.stringify(written)}`);
+        },
         setInvites: async (value) => {
             const written = await own().settings.update(feedbackSettings.settings.invites, value, {layer: "user"});
             if (!written.ok) throw new Error(`invites was not written: ${JSON.stringify(written)}`);
@@ -133,7 +171,7 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
             // 赋值在激活回调里，类型检查看不到，按声明的类型读。
             const context = captured as ActivationContext | null;
             if (context === null) throw new Error("the test page did not activate");
-            return {remote: context.remote.use(feedbackContract), disconnect: () => opened.disconnect()};
+            return {remote: context.remote.use(feedbackContract), messages: context.remote.use(messagesContract), disconnect: () => opened.disconnect()};
         },
         close: () => telemetry.close(),
     };

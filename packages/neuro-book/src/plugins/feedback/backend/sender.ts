@@ -37,7 +37,7 @@ export const PENDING_TTL_MS = 7 * DAY_MS;
 export {RETRY_AFTER_RANGE, RETRY_BASE_MS, RETRY_MAX_MS} from "./retry";
 
 /** protocol 失败表：每个码对应的 HTTP 状态。码与状态都对得上才算明确的结果（surveys.md 输出 10）。 */
-const CODE_STATUS: Readonly<Record<IngestFailureCode, number>> = {
+export const CODE_STATUS: Readonly<Record<IngestFailureCode, number>> = {
     invalid_response: 400,
     invalid_batch: 400,
     invalid_message: 400,
@@ -108,9 +108,18 @@ export function classifyResponse(status: number, text: string, retryAfter: () =>
     }
 }
 
-/** 发一份答卷：`POST /feedback/v1/responses`，不跟随重定向、30 秒超时、回应体至多 64 KiB。 */
-export async function postResponse(origin: string, body: string, options: RequestOptions): Promise<PostResult> {
-    const result: RequestResult = await request(new URL(FEEDBACK_PATHS.responses, origin), {method: "POST", body, timeoutMs: POST_TIMEOUT_MS, readLimit: POST_READ_LIMIT}, options);
+/**
+ * 发一份请求体，把回应按 `classify` 归类：不跟随重定向、30 秒超时、回应体至多 64 KiB。答卷、反馈与报告三条发送共用，各自给自己的归类
+ * （归类按各自的协议失败表；状态码与 `code` 都对得上才算明确的结果）。
+ */
+export async function postBody<Result>(
+    path: string,
+    origin: string,
+    body: string,
+    options: RequestOptions,
+    classify: (status: number, text: string, retryAfter: () => number | null) => Result,
+): Promise<Result | Extract<PostResult, {kind: "aborted" | "not-sent"}> | Extract<PostResult, {kind: "unclear"}>> {
+    const result: RequestResult = await request(new URL(path, origin), {method: "POST", body, timeoutMs: POST_TIMEOUT_MS, readLimit: POST_READ_LIMIT}, options);
     switch (result.kind) {
         case "aborted":
             return result;
@@ -119,8 +128,13 @@ export async function postResponse(origin: string, body: string, options: Reques
         case "unclear":
             return {kind: "unclear", status: result.status, retryAfterMs: null, detail: `${result.reason}: ${result.detail}`};
         case "response":
-            return classifyResponse(result.response.status, result.text, () => retryAfterMs(result.response, options.clock.now(), RETRY_AFTER_RANGE));
+            return classify(result.response.status, result.text, () => retryAfterMs(result.response, options.clock.now(), RETRY_AFTER_RANGE));
     }
+}
+
+/** 发一份答卷：`POST /feedback/v1/responses`。 */
+export function postResponse(origin: string, body: string, options: RequestOptions): Promise<PostResult> {
+    return postBody(FEEDBACK_PATHS.responses, origin, body, options, classifyResponse);
 }
 
 /**
