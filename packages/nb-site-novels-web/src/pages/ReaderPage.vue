@@ -80,6 +80,7 @@ function persistAnchor(anchor: ReaderAnchor): void {
         scrollTop: anchor.scrollTop,
         updatedAt: Date.now(),
     });
+    ctx.noteReadingPosition(anchoredWorkId);
 }
 
 const source = computed(() => ({kind: "blocks" as const, blocks: data.chapter.value?.blocks ?? []}));

@@ -3,6 +3,7 @@ import type {NovelsMetaResponse} from "@notnotype/nb-site-novels-contract/consta
 import {NOVELS_AUTH_PREFIX, NOVELS_LIMITS} from "@notnotype/nb-site-novels-contract/constants";
 import {inject, provide, readonly, ref, type InjectionKey, type Ref} from "vue";
 
+import {createAccountSync} from "./host/account-sync";
 import {READER_PREFS_KEY} from "./host/storage";
 import type {NovelsApiClient, NovelsApiFailure, SessionUser} from "./http/api";
 import type {NovelsTheme} from "./host/theme";
@@ -23,9 +24,11 @@ export interface AppContext {
     readonly sessionStorage: Storage | null;
     /**
      * 阅读偏好的本机存取：阅读页与小说站设置页读写同一份，所以在这里建一次。
-     * 账号同步要挂在这个对象的写入上（t04 后一片），页面不要自己再 `createReaderPrefs`。
+     * 写入会通知账号同步（`host/account-sync.ts`），页面不要自己再 `createReaderPrefs`。
      */
     readonly readerPrefs: ReaderPrefsStore;
+    /** 阅读器写了某本书的本机阅读位置之后调：登录用户会把它同步到账号，游客什么都不发生。 */
+    noteReadingPosition(workId: string): void;
     readonly user: Readonly<Ref<SessionUser | null>>;
     readonly sessionState: Readonly<Ref<SessionState>>;
     readonly meta: Readonly<Ref<NovelsMetaResponse | null>>;
@@ -48,7 +51,21 @@ export function createAppContext(options: {
     const user = ref<SessionUser | null>(null);
     const sessionState = ref<SessionState>("loading");
     const meta = ref<NovelsMetaResponse | null>(null);
-    const readerPrefs = createReaderPrefs(options.storage, READER_PREFS_KEY);
+    const localPrefs = createReaderPrefs(options.storage, READER_PREFS_KEY);
+    const accountSync = createAccountSync({api: options.api, storage: options.storage});
+    const readerPrefs: ReaderPrefsStore = {
+        read: () => localPrefs.read(),
+        write(prefs) {
+            localPrefs.write(prefs);
+            accountSync.notePrefsChanged();
+        },
+    };
+    // 页面隐藏时把待推的阅读位置与偏好推掉；`keepalive` 让浏览器在页面卸载后继续发完
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "hidden") accountSync.flushOnHide();
+        });
+    }
 
     async function loadMeta(): Promise<void> {
         const res = await options.api.meta();
@@ -62,12 +79,14 @@ export function createAppContext(options: {
         if (res.ok) {
             user.value = res.value.user;
             sessionState.value = "authenticated";
+            accountSync.onSession(res.value.user.id);
             return;
         }
         if (res.failure.kind === "code") {
             if (res.failure.code === "unauthenticated") {
                 user.value = null;
                 sessionState.value = "anonymous";
+                accountSync.onSession(null);
                 return;
             }
             if (res.failure.code === "consent_required") {
@@ -95,11 +114,13 @@ export function createAppContext(options: {
     }
 
     async function logout(): Promise<boolean> {
+        await accountSync.beforeLogout();
         const res = await options.api.logout();
         if (!res.ok) {
             sessionState.value = "unavailable";
             return false;
         }
+        accountSync.afterLogout();
         user.value = null;
         sessionState.value = "anonymous";
         return true;
@@ -137,6 +158,7 @@ export function createAppContext(options: {
         storage: options.storage,
         sessionStorage: options.sessionStorage,
         readerPrefs,
+        noteReadingPosition: (workId) => accountSync.notePositionWritten(workId),
         user: readonly(user),
         sessionState: readonly(sessionState),
         meta: readonly(meta),

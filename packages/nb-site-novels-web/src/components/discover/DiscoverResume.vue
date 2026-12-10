@@ -85,6 +85,8 @@ function selectOther(workId: string): void {
 /** 先删本机存档再收起，撤销时按移除前的内容写回：存档里的 `updatedAt` 原样回去，排位不变。 */
 function remove(row: ResumeRow): void {
     removeReadingPosition(ctx.storage, row.workId);
+    // 登录用户的记录也在账号里：不删账号那份，下次同步会把它拉回来。失败时记录会回来，不为这个弹错
+    if (ctx.user.value !== null) void ctx.api.removeReadingPosition(row.workId);
     rows.value = rows.value.filter((candidate) => candidate.workId !== row.workId);
     lastRemoved.value = row;
 }
@@ -92,8 +94,11 @@ function remove(row: ResumeRow): void {
 function undo(): void {
     const row = lastRemoved.value;
     if (row === null) return;
-    writeReadingPosition(ctx.storage, row.workId, row.position);
-    rows.value = sortRows([...rows.value, row]);
+    // 登录用户：账号里已有比原记录更晚的删除标记，原时间戳会被判为旧而再次删掉，所以按现在重写并推上去，排位随之回到最前
+    const restored = ctx.user.value === null ? row : {...row, position: {...row.position, updatedAt: Date.now()}};
+    writeReadingPosition(ctx.storage, restored.workId, restored.position);
+    if (ctx.user.value !== null) ctx.noteReadingPosition(restored.workId);
+    rows.value = sortRows([...rows.value, restored]);
     lastRemoved.value = null;
 }
 
