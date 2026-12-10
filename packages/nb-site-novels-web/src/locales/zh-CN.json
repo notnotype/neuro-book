@@ -270,7 +270,138 @@
             "commentMarker": "私有批注",
             "bilingualEmpty": "未填译文",
             "pasteImageIgnored": "站点暂不支持图片，已忽略粘贴",
-            "pasteImageRemoved": "已移除粘贴内容中的图片"
+            "pasteImageRemoved": "已移除粘贴内容中的图片",
+            "tools": {
+                "toolbarLabel": "正文格式工具栏",
+                "readonlyReason": "作品已下架，只读状态不可编辑",
+                "withShortcut": "{{label}}（{{shortcut}}）",
+                "undo": "撤销",
+                "redo": "重做",
+                "headingMenu": "段落与标题级别",
+                "bold": "粗体",
+                "italic": "斜体",
+                "italicTip": "斜体 / 楷体强调",
+                "strike": "删除线",
+                "colorMenu": "文字与高亮颜色",
+                "colorText": "文字颜色",
+                "colorHighlight": "高亮底色",
+                "colorAuto": "默认",
+                "colorClear": "清除",
+                "bulletList": "无序列表",
+                "orderedList": "有序列表",
+                "quote": "引用",
+                "callout": "提示块",
+                "alignMenu": "对齐方式",
+                "comment": "私有批注",
+                "commentAdd": "添加私有批注",
+                "commentEdit": "编辑私有批注",
+                "commentNeedSelection": "选中正文后添加批注",
+                "link": "链接",
+                "moreMenu": "更多格式与方言",
+                "heading": {
+                    "paragraph": "正文",
+                    "h1": "一级标题",
+                    "h2": "二级标题",
+                    "h3": "三级标题",
+                    "short": {
+                        "paragraph": "正文",
+                        "h1": "标题 1",
+                        "h2": "标题 2",
+                        "h3": "标题 3"
+                    }
+                },
+                "align": {
+                    "left": "左对齐",
+                    "center": "居中对齐",
+                    "right": "右对齐",
+                    "justify": "两端对齐"
+                },
+                "more": {
+                    "ruby": "注音",
+                    "rubyEdit": "编辑注音",
+                    "rubyNeedSelection": "选中文字后添加注音",
+                    "bilingual": "双语对照",
+                    "highlight": "高亮",
+                    "superscript": "上标",
+                    "subscript": "下标",
+                    "code": "行内代码",
+                    "taskList": "任务列表",
+                    "codeBlock": "代码块",
+                    "divider": "分隔线",
+                    "clearFormat": "清除格式"
+                },
+                "palette": {
+                    "muted": "淡墨",
+                    "accent": "靛蓝",
+                    "info": "青黛",
+                    "success": "松烟",
+                    "warning": "赭黄",
+                    "danger": "朱砂",
+                    "hlPaper": "素灰",
+                    "hlWarning": "杏黄",
+                    "hlSuccess": "竹青",
+                    "hlInfo": "天缥",
+                    "hlAccent": "月白",
+                    "hlDanger": "藕红"
+                },
+                "slash": {
+                    "label": "插入块",
+                    "empty": "无匹配块",
+                    "groupBasic": "基础",
+                    "groupLists": "列表",
+                    "groupBlocks": "版式与方言",
+                    "paragraphHint": "段落"
+                },
+                "calloutCard": {
+                    "type": "提示块类型",
+                    "title": "提示块标题",
+                    "titlePlaceholder": "提示块标题…",
+                    "unwrap": "转为正文",
+                    "kind": {
+                        "NOTE": "注记",
+                        "TIP": "提示",
+                        "IMPORTANT": "重要",
+                        "WARNING": "提醒",
+                        "CAUTION": "警示"
+                    }
+                },
+                "bilingualCard": {
+                    "text": "对照译文",
+                    "placeholder": "输入对照译文…",
+                    "unwrap": "取消双语对照"
+                },
+                "rubyCard": {
+                    "input": "注音读音",
+                    "placeholder": "输入读音…",
+                    "apply": "应用注音",
+                    "remove": "移除注音"
+                },
+                "commentCard": {
+                    "title": "私有批注",
+                    "prev": "上一条批注",
+                    "next": "下一条批注",
+                    "edit": "编辑批注",
+                    "delete": "删除批注",
+                    "close": "关闭批注卡片",
+                    "input": "批注意见",
+                    "placeholder": "写下批注意见…",
+                    "cancel": "取消",
+                    "add": "添加",
+                    "save": "保存"
+                },
+                "linkCard": {
+                    "aria": "编辑链接",
+                    "heading": "链接",
+                    "close": "关闭链接卡片",
+                    "labelInput": "显示文字",
+                    "hrefInput": "链接地址",
+                    "hrefPlaceholder": "https://…",
+                    "protocolError": "仅支持 http / https / mailto",
+                    "rejected": "链接未能应用",
+                    "remove": "移除",
+                    "apply": "应用"
+                }
+            }
         }
     },
     "imports": {

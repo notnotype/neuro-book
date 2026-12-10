@@ -11,9 +11,10 @@ import {Editor} from "@tiptap/core";
 import {EditorState} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
 import type {EditorView} from "@tiptap/pm/view";
-import {markRaw, onBeforeUnmount, onMounted, ref, watch} from "vue";
+import {markRaw, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 
 import {useNovelsText} from "../../text";
+import {StudioEditorKeys} from "./editor-keys";
 import {HOST_TRANSACTION_META, isImageOnly, restrictLinks, sanitizePastedHtml, siteMarkdownLanguage} from "./editor-language";
 import {countCodePoints, WORD_COUNT_DEBOUNCE_MS, WRITE_DEBOUNCE_MS} from "./editor-model";
 import type {StudioEditorFlushResult, StudioEditorStats} from "./editor-model";
@@ -42,6 +43,8 @@ const mount = ref<HTMLElement | null>(null);
 const unwritable = ref(false);
 
 let editor: Editor | null = null;
+/** 交给工具条与浮层用的编辑器实例（`defineExpose` 的 `editor`）：挂载后有值，卸载时清空。 */
+const editorRef = shallowRef<Editor | null>(null);
 let codec: MarkdownCodec | null = null;
 let map: SourceMap | null = null;
 /** 编辑器最近一次交出的、或页面最近一次给进来的文字：与它相同的写出和 `modelValue` 都不再重复处理。 */
@@ -246,14 +249,17 @@ onMounted(() => {
     const language = siteMarkdownLanguage();
     const created = new Editor({
         element: mount.value,
-        extensions: restrictLinks(
-            createMarkdownEditorExtensions({
-                language,
-                placeholder: t("studio.editor.placeholder"),
-                host: {base: () => null, assets: null, chips: defaultChipEnv},
-                commentMarkerLabel: t("studio.editor.commentMarker"),
-            }),
-        ),
+        extensions: [
+            ...restrictLinks(
+                createMarkdownEditorExtensions({
+                    language,
+                    placeholder: t("studio.editor.placeholder"),
+                    host: {base: () => null, assets: null, chips: defaultChipEnv},
+                    commentMarkerLabel: t("studio.editor.commentMarker"),
+                }),
+            ),
+            StudioEditorKeys,
+        ],
         // 节点视图在读入文档时建，宿主要先放好：先以空文档建编辑器，再换成读入的文档。
         content: "",
         editable: !props.readonly,
@@ -266,6 +272,7 @@ onMounted(() => {
     });
     // 编辑器内部有原生对象（MutationObserver）：不能被 Vue 代理。
     editor = markRaw(created);
+    editorRef.value = editor;
     codec = codecFor(created.schema, language);
     // 读入的文档就是编辑器的文档（同一个 schema）：原文对照登记在这些节点上，没改过的块写回原字节。
     const read = codec.read(props.modelValue);
@@ -302,11 +309,14 @@ onBeforeUnmount(() => {
     releaseSettled();
     window.clearTimeout(writeTimer);
     window.clearTimeout(wordsTimer);
+    editorRef.value = null;
     editor?.destroy();
     editor = null;
 });
 
 defineExpose({
+    /** 编辑器实例（挂载前与卸载后为 null）：工具条与浮层吃它。含原生对象，不要放进响应式。 */
+    editor: editorRef,
     focus: (): void => {
         editor?.commands.focus();
     },
