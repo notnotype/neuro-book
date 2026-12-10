@@ -505,3 +505,50 @@ test.describe("方言块", () => {
         });
     }
 });
+
+/** 页面里已加载完的字体片，按字体族分组计数。字体片是 `unicode-range` 切好的，没用到的族一片也不会下载。 */
+function loadedFontFaces(page: Page): Promise<Record<string, number>> {
+    return page.evaluate(() => {
+        const counts: Record<string, number> = {};
+        for (const face of document.fonts) {
+            if (face.status !== "loaded") continue;
+            const family = face.family.replace(/^["']|["']$/gu, "");
+            counts[family] = (counts[family] ?? 0) + 1;
+        }
+        return counts;
+    });
+}
+
+test.describe("字体", () => {
+    test.use({viewport: {width: 1440, height: 900}});
+
+    const SERIF = "Noto Serif SC";
+    const KAI = "LXGW WenKai GB Screen";
+
+    for (const [fontFamily, label] of [["serif", "宋体"], ["kai", "楷体"], ["sans", "黑体"]] as const) {
+        test(`14d 字体偏好选${label}：正文取对应的字体族，只下载这一款用到的字体片，旧存档的值仍有效`, async ({page}) => {
+            // 偏好存档写成旧版形状的子集：只有字体一项，别的字段缺失回缺省，证明旧存档与新取值兼容。
+            await page.addInitScript(
+                ([key, value]) => localStorage.setItem(key!, JSON.stringify({fontFamily: value})),
+                [PREFS_KEY, fontFamily] as const,
+            );
+            await openReader(page);
+
+            const stack = await page.locator(`${SEL.block}`).first().evaluate((element) => getComputedStyle(element.querySelector("p") ?? element).fontFamily);
+            if (fontFamily === "serif") expect(stack).toMatch(/^"?Noto Serif SC"?,/u);
+            else if (fontFamily === "kai") expect(stack).toMatch(/^"?LXGW WenKai GB Screen"?,/u);
+            else expect(stack).not.toMatch(/Noto Serif SC|LXGW/u);
+
+            // 字体样式表在后台加载，字体片随后到位：等“加载完成”这个可观察状态，不按固定时长等。
+            if (fontFamily === "sans") {
+                await frames(page);
+                expect(await loadedFontFaces(page), "黑体用系统字体，内置字体片一片也不该下载").toEqual({});
+                return;
+            }
+            const own = fontFamily === "serif" ? SERIF : KAI;
+            const other = fontFamily === "serif" ? KAI : SERIF;
+            await expect.poll(async () => (await loadedFontFaces(page))[own] ?? 0, {message: `${own} 的字体片加载完成`}).toBeGreaterThan(0);
+            expect((await loadedFontFaces(page))[other] ?? 0, `没选的 ${other} 不下载`).toBe(0);
+        });
+    }
+});

@@ -25,6 +25,8 @@ import {FIXTURE_SCRIPT, MAIN_SCRIPT, startServing, stopAllSiteProcesses, type Si
 const NOVELS_INDEX_HTML = "<!doctype html><html><head><title>novels</title></head><body></body></html>\n";
 const INDEX_HTML = '<!doctype html><html><head><script type="module" src="/assets/app-abc123.js"></script></head><body></body></html>\n';
 const APP_JS = "document.title = 'site';\n";
+/** 带哈希命名的字体片（阅读页的内置字体，w00062 t07）：与脚本同属 `assets/`，应带长缓存。内容不必是真字体，只看类型与缓存头。 */
+const FONT_WOFF2 = "wOF2-placeholder\n";
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
 const STYLE_CSS = "body { margin: 0; }\n";
 /** 产物目录之外、与它同级的文件：任何写法都不许把它发出去。 */
@@ -69,6 +71,7 @@ beforeAll(async () => {
     await mkdir(join(webDir, "assets"), {recursive: true});
     await writeFile(join(webDir, "index.html"), INDEX_HTML);
     await writeFile(join(webDir, "assets", "app-abc123.js"), APP_JS);
+    await writeFile(join(webDir, "assets", "noto-serif-sc-17-400-abc123.woff2"), FONT_WOFF2);
     await writeFile(join(webDir, "favicon.svg"), FAVICON_SVG);
     await writeFile(join(webDir, ".env"), DOT_FILE);
     await writeFile(join(webDir, ".hidden"), DOT_FILE);
@@ -186,6 +189,7 @@ describe("文件（输出 12）", () => {
         for (const [path, body, type] of [
             ["/index.html", INDEX_HTML, "text/html"],
             ["/assets/app-abc123.js", APP_JS, "text/javascript"],
+            ["/assets/noto-serif-sc-17-400-abc123.woff2", FONT_WOFF2, "font/woff2"],
             ["/favicon.svg", FAVICON_SVG, "image/svg+xml"],
             // 链到不带扩展名的文件：仍是样式表，不是 application/octet-stream。
             ["/style.css", STYLE_CSS, "text/css"],
@@ -482,6 +486,7 @@ describe("缓存与安全头（输出 12）", () => {
     it("/assets/ 下的文件带一年的 immutable；index.html、回退与别的文件带 no-cache", async () => {
         const cache = async (path: string): Promise<string | null> => (await get(web.url, path)).headers.get("Cache-Control");
         expect(await cache("/assets/app-abc123.js")).toBe("public, max-age=31536000, immutable");
+        expect(await cache("/assets/noto-serif-sc-17-400-abc123.woff2")).toBe("public, max-age=31536000, immutable");
         for (const path of ["/", "/index.html", "/account", "/favicon.svg"]) expect({path, cache: await cache(path)}).toEqual({path, cache: "no-cache"});
     });
 

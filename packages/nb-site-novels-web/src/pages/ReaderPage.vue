@@ -27,6 +27,12 @@ const chapterId = computed(() => String(route.params.chapterId ?? ""));
 
 // 与小说站设置页共用 `ctx.readerPrefs`：两处读写同一份偏好。
 const prefsStore = ctx.readerPrefs;
+
+// 内置的宋体与楷体：字体声明有 460 条 @font-face，样式表约 180 KB（gzip），静态引入会让阅读页的路由块等它下载完才渲染。
+// 动态引入后样式表在后台加载，正文先用系统字体，字体片到位后 `document.fonts` 的 `loadingdone` 让阅读器重排。
+// 只在阅读页的块里引入，不进访客入口（`tests/build.test.ts` 的体积上限）；加载失败时一直用系统字体，不打断阅读。
+void import("@notnotype/nb-reader/fonts.css").catch(() => undefined);
+
 const shell = useTemplateRef("shell");
 
 /**
