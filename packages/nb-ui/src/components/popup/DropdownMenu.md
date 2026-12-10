@@ -99,14 +99,16 @@ interface DropdownMenuItemData {
     type?: DropdownMenuItemType;
     /** radio/checkbox 是否勾选，由父级受控；默认 false */
     checked?: boolean;
-    /** radio 的分组标识；默认 undefined；仅供缺失值诊断，不执行分组 */
+    /** radio 的分组标识：radio 项必须写，漏写时类型检查报错；不执行分组；其它项写了不起作用 */
     group?: string;
 }
 
 type DropdownMenuItemType = "item" | "radio" | "checkbox";
 ```
 
-省略 `open` 时由上游维护展开状态；传入时由父组件回写 `update:open` 才能改变显示，两种模式都上报更新。radio `group` 缺失会输出开发诊断，但当前菜单节点不执行分组或互斥，勾选仍完全由 `checked` 控制。
+上面按字段列出；实际导出的 `DropdownMenuItemData` 是两种项的联合：`type` 为 `"radio"` 的项 `group` 必填，其余项可选。
+
+省略 `open` 时由上游维护展开状态；传入时由父组件回写 `update:open` 才能改变显示，两种模式都上报更新。radio 项漏写 `group` 时类型检查报错；绕过类型传进来的仍会输出开发诊断。菜单节点不执行分组或互斥，勾选仍完全由 `checked` 控制。
 
 组件没有 `expose` API。未声明的 attribute、`class` 与 `style` 按 Vue 默认规则落到根菜单原语；Portal 中的菜单属性使用 `contentProps` 指定，不应依赖根节点透传。没有业务请求、store 或持久化能力。
 
