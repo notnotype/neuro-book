@@ -297,7 +297,7 @@ Ant Design / Arco / TDesign 三家的排版规范页也都取不到正文。别�
 
 `Input`、`NumberInput`、`Select` 的默认单行高度消费 `.nb-ui-control-h-md`，
 水平内边距消费 `.nb-ui-control-px`，因此高度随主题。`Button` 的 `sm`、`md`、`lg` 同样取 `--control-h-*`，
-与输入框并排时等高，圆角按尺寸取 `--radius-button-*`，不是胶囊。`IconButton` 的尺寸是定值，
+与输入框并排时等高，圆角按尺寸取 `--radius-button-*`，不是胶囊；`touch` 档（`Button`、`IconButton`）是定值 44px，取 `--radius-button-lg`：44px 是手指的约束，不是密度偏好，不随主题变。`IconButton` 的 `2xs`、`xs`、`lg` 是定值，
 它多放在定宽的竖条与定高的工具条里。这几个静态类在 `src/styles.css` 登记，不依赖 Tailwind 对 arbitrary value 的扫描。
 
 nbook 的窗口圆角取值有出处（macOS 26 窗口圆角的实测，见调研文档）；Apple 自己没公布这个数。面板、气泡与输入框是 10，开发者 2026-11-05 定。

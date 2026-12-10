@@ -70,7 +70,7 @@
 
 ## 3. 几何、排版与动效
 
-1. 单行字段默认消费 `.nb-ui-control-h-md` 与 `.nb-ui-control-px`；紧凑档消费 `sm`，大档消费 `lg`。组件模板不得重新写固定高度模拟同一档。
+1. 单行字段默认消费 `.nb-ui-control-h-md` 与 `.nb-ui-control-px`；紧凑档消费 `sm`，大档消费 `lg`。组件模板不得重新写固定高度模拟同一档。手机与触控场景的按钮用 `Button`、`IconButton` 的 `size="touch"`（定值 44px，不随主题密度变），不在调用方覆写高度或加一层 44px 的外壳。
 2. 控件、面板、菜单、胶囊分别消费 `--radius-control`、`--radius-panel`、`--radius-menu`、`--radius-pill`；按钮按尺寸消费 `--radius-button-sm`、`-md`、`-lg`；行内文字链接的焦点环、命中词标亮这类比控件更小的圆角消费 `--radius-inline`，不写 2px、3px 的字面值，也不借 `--space-*` 当圆角。浮层内角由 `.nb-ui-menu-item` 推导，不独立写 `rounded-*`。
 3. 界面文字消费 `--font-ui` 与登记字号；长文内容消费 `--font-display` 和阅读刻度。`--text-2xs` 只用于计数、序号、时间戳和短角标。
 4. 布局使用明确的 grid/flex 轨道、gap、min/max 与 overflow 所有权，状态变化不推动周围内容：

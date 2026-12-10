@@ -4,8 +4,11 @@
  * 规则见 `docs/ui-development-spec.md` 的“取值词表”一节。
  */
 
-/** 控件尺寸档。面板宽度（例如 `DialogSize`）是另一套刻度，不用它。 */
-export type ControlSize = "2xs" | "xs" | "sm" | "md" | "lg";
+/**
+ * 控件尺寸档。面板宽度（例如 `DialogSize`）是另一套刻度，不用它。
+ * `touch` 是触控档，定值 44px（手指的约束，不随主题密度变），只有 `Button`、`IconButton` 渲染它。
+ */
+export type ControlSize = "2xs" | "xs" | "sm" | "md" | "lg" | "touch";
 
 /** 语调：颜色传达的语义。`neutral` 是不带语义的缺省档；组件不渲染的档不进它的类型。 */
 export type Tone = "neutral" | "accent" | "info" | "success" | "warning" | "danger";
