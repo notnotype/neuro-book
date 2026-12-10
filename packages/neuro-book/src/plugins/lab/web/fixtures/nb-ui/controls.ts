@@ -20,6 +20,18 @@ import type {LabFixture} from "../define";
 import {defineSubjectFixture} from "../subject-fixture";
 import {nbUiSubject} from "./shared";
 
+/** 带第二行说明的项：继续阅读下拉那种“书名加章节进度”；中间一项没有说明，混排时行高各按各的。 */
+const DROPDOWN_DESCRIBED_ITEMS = [
+    {label: "星夏纪事", id: "book-1", iconClass: "i-lucide-book-open", description: "第 12 章 · 读到 38%"},
+    {label: "雾港的灯", id: "book-2", iconClass: "i-lucide-book-open"},
+    {label: "一本名字特别特别长长到放不下的书，看名称怎样截断", id: "book-3", iconClass: "i-lucide-book-open", description: "第 3 章 · 昨天读过，说明也特别特别长长到放不下，看单行省略"},
+    {label: "停更的书", id: "book-4", iconClass: "i-lucide-book-open", description: "第 90 章 · 已读完", disabled: true},
+];
+const DROPDOWN_DESCRIBED_ITEMS_EN = [
+    {label: "Starsummer Chronicles", id: "book-1", iconClass: "i-lucide-book-open", description: "Chapter 12 · 38% read"},
+    {label: "The Lamp of Fogport", id: "book-2", iconClass: "i-lucide-book-open", description: "Chapter 3 · Read yesterday, a long caption that has to be truncated on one line"},
+];
+
 const DROPDOWN_ITEMS = [
     {label: "重命名", id: "rename", iconClass: "i-lucide-pencil", shortcut: "F2"},
     {label: "复制路径", id: "copy-path", iconClass: "i-lucide-copy"},
@@ -95,6 +107,9 @@ const THINKING_SEVEN = [
 ];
 
 
+/** 阅读主题三选一：前缀是各主题纸面色的圆点（浅、深、跟随系统是一半一半）。 */
+const READER_THEMES = [{value: "light", label: "浅色"}, {value: "dark", label: "深色"}, {value: "system", label: "跟随系统"}];
+const READER_THEMES_EN = [{value: "light", label: "Light"}, {value: "dark", label: "Dark"}, {value: "system", label: "System"}];
 /** 评分按键的样本：1 到 5（w00053 t04 的问卷评分）。 */
 const RATING_KEYS = [1, 2, 3, 4, 5].map((value) => ({value, label: String(value)}));
 
@@ -148,6 +163,8 @@ export const controlsFixtures: LabFixture[] = [
             {id: "checked", label: "勾选项与快捷键", input: {props: {items: DROPDOWN_CHECKED_ITEMS, align: "start", side: "bottom"}, model: {open: false}, slots: {default: true}}},
             {id: "long", label: "很多项时内部滚动", input: {props: {items: Array.from({length: 40}, (_, index) => ({label: `第 ${String(index + 1)} 章`, id: `chapter-${String(index + 1)}`})), align: "start", side: "bottom"}, model: {open: false}, slots: {default: true}}},
             {id: "disabled", label: "禁用", input: {props: {items: DROPDOWN_ITEMS, disabled: true, align: "start", side: "bottom"}, model: {open: false}, slots: {default: true}}},
+            {id: "described", label: "第二行说明（有说明的项自动两行，没有的保持一档行高；一行放不下就省略）", input: {props: {items: DROPDOWN_DESCRIBED_ITEMS, align: "start", side: "bottom"}, model: {open: true}, slots: {default: true}}},
+            {id: "described-english", label: "第二行说明，英文", input: {props: {items: DROPDOWN_DESCRIBED_ITEMS_EN, align: "start", side: "bottom"}, model: {open: true}, slots: {default: true}}},
             {id: "wrap", label: "长文字换行", input: {props: {items: [{label: "未保存的文档：未保存 3 个（第一章.md、第二章.md、第三章.md）", id: "unsaved"}, {label: "字数：12,345 字", id: "words", disabled: true}, ...DROPDOWN_ITEMS.slice(0, 2)], wrap: true, align: "start", side: "bottom"}, model: {open: false}, slots: {default: true}}},
         ],
         subject: nbUiSubject("DropdownMenu"),
@@ -182,10 +199,16 @@ export const controlsFixtures: LabFixture[] = [
             {id: "inherited-solid", label: "默认外观，跟随来的当前值", input: {props: {options: THINKING_FIVE, ariaLabel: "思考档", size: "xs", inherited: true}, model: {modelValue: "medium"}}},
             {id: "raised-seven", label: "七档英文，撑满一行（窄面板里标签用缩写）", input: {props: {options: THINKING_SEVEN, ariaLabel: "Thinking level", size: "xs", variant: "raised", fullWidth: true}, model: {modelValue: "xhigh"}}},
             {id: "raised-disabled", label: "浮起的外观，整组停用", input: {props: {options: THINKING_FIVE, ariaLabel: "思考档", size: "xs", variant: "raised", disabled: true}, model: {modelValue: "high"}}},
+            // 选项前缀插槽：色块、头像这类 iconClass 画不了的前缀；没给前缀的选项仍画 iconClass 的图标。
+            {id: "prefix-swatch", label: "前缀插槽：主题纸面色块（阅读主题三选一）", input: {props: {options: READER_THEMES, ariaLabel: "阅读主题", size: "sm", fullWidth: true}, model: {modelValue: "dark"}, slots: {"option-prefix": true}}},
+            {id: "prefix-fallback", label: "没给前缀插槽：仍画 iconClass 的图标", input: {props: {options: [{value: "list", label: "列表", iconClass: "i-lucide-list"}, {value: "grid", label: "网格", iconClass: "i-lucide-layout-grid"}], ariaLabel: "视图", size: "sm"}, model: {modelValue: "list"}}},
+            {id: "prefix-english", label: "前缀插槽，英文", input: {props: {options: READER_THEMES_EN, ariaLabel: "Reading theme", size: "sm", fullWidth: true}, model: {modelValue: "light"}, slots: {"option-prefix": true}}},
             // 换行：拖窄画布（或选手机尺寸）看整段换到下一行；选中第二行的那一段，它自己画实底。
             {id: "wrap", label: "换行（选中第二行的一段）", input: {props: {options: [{value: "all", label: "全部", count: 5}, {value: "readerOnly", label: "只有读者知道", count: 0}, {value: "readerUnaware", label: "读者还不知道", count: 2}, {value: "noPlan", label: "没打算怎么揭", count: 1}], ariaLabel: "分段", size: "sm", wrap: true}, model: {modelValue: "noPlan"}}},
         ],
-        subject: nbUiSubject("SegmentedControl"),
+        // 前缀的内容按选项现画（见 segmented-control-swatch-subject.ts）；预设只负责让场景能打开 option-prefix 这个插槽。
+        slotPresets: {"option-prefix": () => null},
+        subject: async () => (await import("./segmented-control-swatch-subject")),
     }),
     defineSubjectFixture<typeof Switch>({
         component: "Switch",
@@ -198,6 +221,10 @@ export const controlsFixtures: LabFixture[] = [
             {id: "invalid", label: "出错", input: {props: {ariaLabel: "自动保存", size: "md", invalid: true}, model: {modelValue: false}}},
             {id: "label", label: "带文字（文字在后，点文字也切换）", input: {props: {label: "埋下伏笔", size: "sm"}, model: {modelValue: true}}},
             {id: "label-start", label: "带文字（文字在前）", input: {props: {label: "暗拍", labelPosition: "start", size: "sm"}, model: {modelValue: false}}},
+            {id: "description", label: "文字加说明（两行，开关对着整块居中）", input: {props: {label: "允许读者发表评论与段评", description: "关闭后已有评论保留只读，隐藏发表入口", size: "md"}, model: {modelValue: true}}},
+            {id: "description-start", label: "文字加说明、文字在前", input: {props: {label: "允许读者发表评论与段评", description: "关闭后已有评论保留只读，隐藏发表入口", labelPosition: "start", size: "md"}, model: {modelValue: false}}},
+            {id: "description-english", label: "文字加说明，英文长说明", input: {props: {label: "Allow readers to comment", description: "When off, existing comments stay read-only and the composer is hidden.", labelPosition: "start", size: "md"}, model: {modelValue: true}}},
+            {id: "description-disabled", label: "文字加说明、禁用", input: {props: {label: "允许读者发表评论与段评", description: "关闭后已有评论保留只读", size: "md", disabled: true}, model: {modelValue: true}}},
             {id: "label-disabled", label: "带文字、禁用", input: {props: {label: "暗拍", labelPosition: "start", size: "sm", disabled: true}, model: {modelValue: false}}},
         ],
         subject: nbUiSubject("Switch"),

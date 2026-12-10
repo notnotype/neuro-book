@@ -26,7 +26,7 @@ function sizeClass(): string {
 <template>
     <kbd
         class="inline-flex items-center justify-center border border-[color:var(--control-outline)] bg-[var(--bg-subtle)] font-medium text-[var(--text-main)] shadow-[var(--elevation-raised)] select-none whitespace-nowrap"
-        :class="[sizeClass(), props.family === 'ui' ? 'font-[family-name:var(--font-ui)]' : 'font-mono']"
+        :class="[sizeClass(), props.family === 'ui' ? '[font-family:var(--font-ui)]' : 'font-mono']"
     >
         <slot />
     </kbd>

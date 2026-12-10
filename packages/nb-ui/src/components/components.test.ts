@@ -1606,7 +1606,7 @@ describe("nb-ui dialog anatomy", () => {
             props: {family: "ui"},
             slots: {default: "空格"},
         });
-        expect(ui.classes()).toContain("font-[family-name:var(--font-ui)]");
+        expect(ui.classes()).toContain("[font-family:var(--font-ui)]");
         expect(ui.classes()).not.toContain("font-mono");
         ui.unmount();
     });

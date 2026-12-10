@@ -1,6 +1,6 @@
 /** nb-ui 展示类（`display/`）与导航类（`navigation/`）的场景。 */
 
-import type {Badge, Breadcrumb, CodeBlock, CornerBadge, DescriptionList, DiffView, EmptyState, Kbd, ListGroup, ListRow, Pagination, Progress, Skeleton, Spinner, Table, Tree} from "@notnotype/nb-ui/components";
+import type {Badge, Breadcrumb, Chip, CodeBlock, CornerBadge, DescriptionList, DiffView, EmptyState, Kbd, ListGroup, ListRow, Pagination, Progress, Skeleton, Spinner, Table, Tree} from "@notnotype/nb-ui/components";
 import {h} from "vue";
 
 import {Button as NbButton, Badge as NbBadge, IconButton as NbIconButton, ListRow as NbListRow} from "@notnotype/nb-ui/components";
@@ -87,6 +87,21 @@ export const displayFixtures: LabFixture[] = [
         ],
         subject: nbUiSubject("Badge"),
     }),
+    defineSubjectFixture<typeof Chip>({
+        component: "Chip",
+        events: ["remove"],
+        class: "p-2",
+        slotPresets: {default: () => "玄幻"},
+        scenes: [
+            {id: "removable", label: "可移除（缺省 sm、中性）", input: {props: {removable: true, removeLabel: "移除 玄幻"}, slots: {default: true}}},
+            {id: "xs", label: "最小号（24px，筛选摘要条用）", input: {props: {removable: true, removeLabel: "移除 玄幻", size: "xs"}, slots: {default: true}}},
+            {id: "accent", label: "强调色", input: {props: {removable: true, removeLabel: "移除 玄幻", tone: "accent"}, slots: {default: true}}},
+            {id: "accent-xs", label: "强调色、最小号", input: {props: {removable: true, removeLabel: "移除 玄幻", tone: "accent", size: "xs"}, slots: {default: true}}},
+            {id: "static", label: "静态（不可移除，不是按钮）", input: {props: {}, slots: {default: true}}},
+            {id: "english", label: "英文（读屏名称：Remove Fantasy）", input: {props: {removable: true, removeLabel: "Remove Fantasy", size: "xs"}, slots: {default: true}}},
+        ],
+        subject: nbUiSubject("Chip"),
+    }),
     defineSubjectFixture<typeof CornerBadge>({
         component: "CornerBadge",
         class: "p-4",
@@ -162,6 +177,8 @@ export const displayFixtures: LabFixture[] = [
             {id: "md", label: "默认", input: {props: {size: "md"}, slots: {default: true}}},
             {id: "sm", label: "小号", input: {props: {size: "sm"}, slots: {default: true}}},
             {id: "lg", label: "大号", input: {props: {size: "lg"}, slots: {default: true}}},
+            {id: "family-ui", label: "界面字体（键名混中文词、整句本地化时用）", input: {props: {size: "sm", family: "ui"}, slots: {default: true}}},
+            {id: "family-mono-sm", label: "等宽字体（缺省），小号，与上一个对比", input: {props: {size: "sm", family: "mono"}, slots: {default: true}}},
         ],
         subject: nbUiSubject("Kbd"),
     }),
@@ -172,6 +189,9 @@ export const displayFixtures: LabFixture[] = [
             {id: "accent", label: "进行中", input: {props: {modelValue: 42, max: 100, tone: "accent", size: "md"}}},
             {id: "success", label: "完成", input: {props: {modelValue: 3000, max: 3000, tone: "success", size: "sm"}}},
             {id: "danger", label: "超出（危险色）", input: {props: {modelValue: 96, max: 100, tone: "danger", size: "lg"}}},
+            {id: "hairline", label: "发丝线（xs，2px，贴边的阅读进度）", input: {props: {modelValue: 42, max: 100, tone: "accent", size: "xs"}}},
+            {id: "hairline-empty", label: "发丝线，0 与满", input: {props: {modelValue: 0, max: 100, tone: "accent", size: "xs"}}},
+            {id: "hairline-full", label: "发丝线，满（胶囊端头）", input: {props: {modelValue: 100, max: 100, tone: "success", size: "xs"}}},
         ],
         subject: nbUiSubject("Progress"),
     }),
