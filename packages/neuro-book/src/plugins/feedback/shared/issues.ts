@@ -20,6 +20,9 @@ const RECORD_MAX_BYTES = 1024 * 1024;
 /** 工具 `report_issue` 的 id（`agent.tools` 的贡献 id，末段就是交给模型的名字）；对话里的卡片按它认（`agent.toolCards`）。 */
 export const FEEDBACK_REPORT_TOOL = "nbook.feedback.report_issue";
 
+/** 应用现在的报告格式版本（协议的 `format`，输出 16）：高于同意时记下的版本时，自动发送回到没问过。 */
+export const ISSUE_FORMAT_VERSION = 1;
+
 /** 本机至多存几份报告（输出 6）、一个会话至多记几份（输出 2）、待发的报告存几天（输出 13）。 */
 export const MAX_ISSUES = 100;
 export const MAX_ISSUES_PER_SESSION = 10;
@@ -51,7 +54,9 @@ export type IssueEnvironment = Static<typeof IssueEnvironmentSchema>;
  * - `tool`：已按输出 3 归类的工具字段。
  * - `issue`：脱敏之后的简述，存下的就是将要发送的全文；`redactionFailed` 为真时它是空串，原文没有存。
  * - `profile`：会话的 Profile key，内置的照写，其余是 `custom`。
- * - `sentEver`、`attempt`：同待发的反馈（有没有一次请求可能已经到了服务端；此刻有一次尝试在途），由发送队列写（S11）。
+ * - `sentEver`、`attempt`：同待发的反馈（有没有一次请求可能已经到了服务端；此刻有一次尝试在途），由发送队列写。
+ * - `solo`：整批被收件端按外壳不合或过大拒收（输出 12）之后标上，之后这一份单独成批发；落进记录，重启后仍记得。缺省按假：
+ *   记下时不写它，更早写下的记录也不用补。
  */
 const IssueReportSchema = Type.Object({
     reportId: Type.String(),
@@ -65,13 +70,14 @@ const IssueReportSchema = Type.Object({
     redactionFailed: Type.Boolean(),
     sentEver: Type.Boolean(),
     attempt: Type.Boolean(),
+    solo: Type.Optional(Type.Boolean()),
 }, {additionalProperties: false});
 export type IssueReport = Static<typeof IssueReportSchema>;
 
 /**
  * 报告的记录。大小上界：一份最坏是简述至多 500 个码点（脱敏之后已截断）、工具字段至多 64 个码点，存成 JSON 时每个码点至多 6 个字节
  * （控制字符写成 `\u00XX`；别的字符至多 4 个字节的 UTF-8，`"` 与 `\` 是 2 个字节），合计约 3.4 KB；编号至多 64 字节、会话编号按
- * 至多 200 字节、Profile 至多 64 字节、环境约 200 字节、其余字段约 200 字节，一份约 4.1 KB；至多 `MAX_ISSUES`（100）份，合计约
+ * 至多 200 字节、Profile 至多 64 字节、环境约 200 字节、其余字段（含 `solo`）约 200 字节，一份约 4.1 KB；至多 `MAX_ISSUES`（100）份，合计约
  * 410 KB，加三个标量小于 1 KB，小于 1 MiB。
  */
 export const IssuesStateSchema = Type.Object({
@@ -110,11 +116,28 @@ export type IssueList = Static<typeof IssueListSchema>;
 const NoInput = Type.Object({}, {additionalProperties: false});
 
 /**
+ * 发送设置的取值与“前提不成立的原因”（输出 7、8）：`blocked` 为 null 表示前提成立；`dev` 此构建不发送（非发行构建或没有收件地址）、
+ * `env` 已关闭（环境变量）、`basic-off` 基础统计已关、`no-notice` 还没看过发送说明（告知记录在这次运行之前还没写下）。
+ * 先后同这个顺序：同时不成立时报排在前面的。
+ */
+export const ISSUE_BLOCKED = ["dev", "env", "basic-off", "no-notice"] as const;
+export type IssueBlocked = (typeof ISSUE_BLOCKED)[number];
+const SettingSchema = Type.Union([Type.Null(), Type.Literal("auto"), Type.Literal("never")]);
+const IssueStatusSchema = Type.Object({
+    setting: SettingSchema,
+    blocked: Type.Union([Type.Null(), Type.Literal("dev"), Type.Literal("env"), Type.Literal("basic-off"), Type.Literal("no-notice")]),
+}, {additionalProperties: false});
+export type IssueSettingStatus = Static<typeof IssueStatusSchema>;
+
+/**
  * 窗口调服务端。报告与它们的状态都在服务端插件里，窗口只是显示与删除：
  * - `list()`：全部报告，按记下的先后从新到旧；窗口先订阅事件再读，断开重连后重读。
  * - `remove`：删一份（输出 7 “删除”）；没有这一份时 `removed` 为假。
  * - `clear()`：全部清空（“全部清空”），交回删掉了几份。
- * - 事件 `changed`：报告列表变了（记下、状态变、删除、过期），带整份新列表。
+ * - `status()`：发送设置的取值与前提不成立的原因（`IssueSettingStatus`）。报告记录打不开时照样回。
+ * - `answerIssueSetting`：询问页的两个按钮（输出 10）：写发送设置（选自动发送时连同当时的报告格式版本），交回有没有写下。
+ *   在设置页改设置不经过它：服务端监听设置的变化，来源不分（`backend/plugin.ts`），所以同样算回答。
+ * - 事件 `changed`：报告列表变了（记下、状态变、删除、过期），带整份新列表；发送设置或前提变了时也推（窗口收到后重读 `status()`）。
  */
 export const issuesContract = defineRemoteService({
     id: "nbook.feedback/issues",
@@ -125,6 +148,12 @@ export const issuesContract = defineRemoteService({
         list: {input: NoInput, output: IssueListSchema, effect: "read"},
         remove: {input: Type.Object({id: Type.String()}, {additionalProperties: false}), output: Type.Object({removed: Type.Boolean()}, {additionalProperties: false}), effect: "write"},
         clear: {input: NoInput, output: Type.Object({removed: Type.Integer({minimum: 0})}, {additionalProperties: false}), effect: "write"},
+        status: {input: NoInput, output: IssueStatusSchema, effect: "read"},
+        answerIssueSetting: {
+            input: Type.Object({value: Type.Union([Type.Literal("auto"), Type.Literal("never")])}, {additionalProperties: false}),
+            output: Type.Object({written: Type.Boolean()}, {additionalProperties: false}),
+            effect: "write",
+        },
     },
     events: {
         changed: {filter: NoInput, payload: IssueListSchema},

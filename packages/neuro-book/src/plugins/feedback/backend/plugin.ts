@@ -44,17 +44,20 @@ import {envTurnsOff, TELEMETRY_ENV} from "nbook/shared/telemetry-env";
 import {descriptor} from "../plugin";
 import {FEEDBACK_STATE, feedbackContract, feedbackSettings} from "../shared/contracts";
 import {emptyIssues, FEEDBACK_ISSUES, FEEDBACK_REPORT_TOOL, issuesContract} from "../shared/issues";
-import type {IssueEnvironment, IssueList} from "../shared/issues";
+import type {IssueBlocked, IssueEnvironment, IssueList, IssueSettingStatus} from "../shared/issues";
 import {FEEDBACK_DRAFT_TOOL, FEEDBACK_DRAFTS, FEEDBACK_OUTBOX, messagesContract} from "../shared/messages";
 import type {DraftSummary, OutboxView} from "../shared/messages";
-import type {CancelOutcome, FeedbackEntry, FeedbackState, FeedbackView, Invite, NetworkState, Reminder, SubmitOutcome} from "../shared/contracts";
+import type {CancelOutcome, FeedbackEntry, FeedbackState, FeedbackView, Inquiry, InquiryWithdrawn, Invite, NetworkState, Reminder, SubmitOutcome} from "../shared/contracts";
 import {eligible} from "./audience";
 import type {LocalFacts} from "./audience";
 import {ListFetcher} from "./fetcher";
 import {agentKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
 
 import {RecordCell} from "./cell";
+import {Inquirer} from "./inquiry";
 import {Inviter} from "./inviter";
+import {IssueSender, postIssues} from "./issue-sender";
+import {IssueSettingFollower} from "./issue-setting";
 import {IssueService} from "./issues";
 import {KnownValueCollector} from "./known-values";
 import {Notices} from "./notices";
@@ -66,6 +69,7 @@ import {postMessage} from "./message-sender";
 import {WindowSlot} from "./window-slot";
 import type {NoticeKind} from "./window-slot";
 import {postResponse, ResponseSender} from "./sender";
+import type {RequestOptions} from "./request";
 import {FeedbackStore, initialState, markOf, pendingOf} from "./state";
 
 /**
@@ -138,7 +142,13 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                         return false;
                     }
                 };
-                const autoOk = (): boolean => networkOk() && settings.get(telemetrySettings.settings.basic) && noticeBeforeRun();
+                // 前提不成立的原因（issue-reports.md 输出 7）：先后同 `ISSUE_BLOCKED`；自动取清单、邀请、询问与发送都按它是否为 null 判。
+                const blocked = (): IssueBlocked | null => {
+                    if (network !== "ok") return network;
+                    if (!settings.get(telemetrySettings.settings.basic)) return "basic-off";
+                    return noticeBeforeRun() ? null : "no-notice";
+                };
+                const autoOk = (): boolean => blocked() === null;
                 const facts = (state: FeedbackState): LocalFacts => localFacts(state.installDay, clock.now(), displayLocale(settings));
 
                 // 记录打不开时这些保持为 null：窗口照样调得通（见文件头）。
@@ -146,6 +156,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                 let fetcher: ListFetcher | null = null;
                 let sender: ResponseSender | null = null;
                 let inviter: Inviter | null = null;
+                const inquirer: {current: Inquirer | null} = {current: null};
                 const windows = new Set<WindowSlot>();
                 const changed = eventSource<FeedbackView>();
                 const view = async (): Promise<FeedbackView> => {
@@ -172,6 +183,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                         const read = await messages?.readDraft(id);
                         return read?.draft?.owner === "agent";
                     },
+                    inquire: () => inquirer.current?.evaluate() ?? Promise.resolve(),
                     invite: () => inviter?.evaluate() ?? Promise.resolve(),
                     warn,
                 });
@@ -223,19 +235,28 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                     await messageService.start();
                 }
 
-                // 问题报告（issue-reports.md）：同草稿，不依赖问卷的记录。记录打不开时服务为 null：工具回 `storage-failed`，窗口得到空列表。
+                // 问题报告（issue-reports.md）：同草稿，不依赖问卷的记录。记录打不开时服务为 null：工具回 `storage-failed`，窗口得到空列表与
+                // 发送设置、前提的状态，询问与发送都不在。
                 const issueEvents = {changed: eventSource<IssueList>()};
-                const issueService = await openIssues({
+                const issues = await openIssues({
                     context,
                     storage,
                     clock,
                     settings,
                     env,
                     random: params.random,
+                    origin: params.origin,
+                    request: requestOptions,
+                    prerequisite: autoOk,
+                    blocked,
+                    notices,
+                    windows,
+                    inquirer,
                     changed: issueEvents.changed,
                     stopHooks,
                     warn,
                 });
+                const issueService = issues.service;
 
                 const output = {remote: [feedbackRemote({
                     clock,
@@ -255,7 +276,7 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                         return view();
                     },
                     presence: evaluateInvite,
-                }), messagesRemote(messageService, messageEvents, network), issuesRemote(issueService, issueEvents)] as const, contributions: {[TOOLS_POINT]: {[FEEDBACK_DRAFT_TOOL]: draftImplementation(() => messageService), [FEEDBACK_REPORT_TOOL]: reportImplementation(() => issueService)}}};
+                }), messagesRemote(messageService, messageEvents, network), issuesRemote(issues, issueEvents)] as const, contributions: {[TOOLS_POINT]: {[FEEDBACK_DRAFT_TOOL]: draftImplementation(() => messageService), [FEEDBACK_REPORT_TOOL]: reportImplementation(() => issueService)}}};
 
                 const opened = await storage.open(FEEDBACK_STATE);
                 if (!opened.ok) {
@@ -324,9 +345,21 @@ const EXPIRE_RETRY_MS = 60_000;
 
 type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 
+/** 问题报告装配出来的部分：服务（记录打不开时为 null）与窗口调的发送设置状态、回答。 */
+interface IssueParts {
+    readonly service: IssueService | null;
+    /** 发送设置的取值与前提不成立的原因；记录打不开时照样有。 */
+    readonly status: () => IssueSettingStatus;
+    /** 询问页的回答：写发送设置（选自动发送时先记同意时的格式版本）；交回有没有写下。 */
+    readonly answer: (value: "auto" | "never") => Promise<boolean>;
+}
+
 /**
- * 装配问题报告的服务（issue-reports.md）：记录、脱敏用的已知值、工具归类、环境、过期的计时与给窗口的事件。记录打不开时交回 null。
- * 停止：撤掉计时，等在途的过期与推送走完（它们的写入要落在存储停止之前）。
+ * 装配问题报告：记录与服务、脱敏用的已知值、工具归类、环境、过期的计时、发送、询问、设置的联动与给窗口的事件。记录打不开时没有服务、
+ * 发送与询问，只有状态。
+ *
+ * 停止：先同步地让发送置上停止（再由 `onStop` 中止在途的请求，见 `activate`），撤掉过期的计时与设置的监听，再等在途的发送、联动、过期与推送走完
+ * （它们的写入要落在存储停止之前）。
  */
 async function openIssues(input: {
     readonly context: ActivationContext;
@@ -335,15 +368,26 @@ async function openIssues(input: {
     readonly settings: SettingsService;
     readonly env: Readonly<Record<string, string | undefined>>;
     readonly random: () => number;
+    readonly origin: string;
+    readonly request: RequestOptions;
+    /** 前提（`autoOk`）：发送、询问都按它。 */
+    readonly prerequisite: () => boolean;
+    readonly blocked: () => IssueBlocked | null;
+    readonly notices: Notices;
+    readonly windows: Set<WindowSlot>;
+    /** 询问建好之后放进这里，`Notices` 判通知先后时调它。 */
+    readonly inquirer: {current: Inquirer | null};
     readonly changed: EventSource<IssueList>;
     readonly stopHooks: (() => Promise<unknown>)[];
     readonly warn: Warn;
-}): Promise<IssueService | null> {
-    const {context, storage, clock, settings, env, changed, stopHooks, warn} = input;
+}): Promise<IssueParts> {
+    const {context, storage, clock, settings, env, changed, stopHooks, notices, warn} = input;
+    const sendSetting = (): "auto" | "never" | null => settings.get(feedbackSettings.settings.issueReports);
+    const status = (): IssueSettingStatus => ({setting: sendSetting(), blocked: input.blocked()});
     const opened = await storage.open(FEEDBACK_ISSUES);
     if (!opened.ok) {
         warn("feedback.issues-unavailable", "the issue report record could not be opened; reports are not kept", {code: opened.code, detail: opened.detail});
-        return null;
+        return {service: null, status, answer: async () => false};
     }
     const projects = context.services.require(projectsKey);
     const directories = await context.services.resolve(userDirectoriesKey, {signal: context.signal});
@@ -359,6 +403,7 @@ async function openIssues(input: {
         now: () => clock.now(),
         warn,
     });
+    const cell = new RecordCell(opened.handle, {initial: emptyIssues});
 
     let stopped = false;
     let cancelExpiry: (() => void) | null = null;
@@ -393,29 +438,93 @@ async function openIssues(input: {
         if (changed.size === 0 || service === null) return;
         changed.emit(await service.list());
     };
+    const pushList = (): void => track(publish().catch((error: unknown) => warn("feedback.publish-failed", "the issue report list could not be pushed to the windows", {error: errorText(error)})));
 
+    // 发送：下面各条路径调 `trigger` 排随机延迟。`sender` 在服务之后才建，记下一份时它已经在了。
+    let sender: IssueSender | null = null;
     service = new IssueService({
-        cell: new RecordCell(opened.handle, {initial: emptyIssues}),
+        cell,
         clock,
         random: input.random,
         environment: () => environmentOf(displayLocale(settings), env),
         redactor: async (text) => redact(text, await collector.collect()),
         toolKind: (tool) => toolKindOf(catalogOwner === null ? null : catalogOwner.toolCatalog(), tool),
-        sendSetting: () => settings.get(feedbackSettings.settings.issueReports),
+        sendSetting,
         warn,
         changed: () => {
-            track(publish().catch((error: unknown) => warn("feedback.publish-failed", "the issue report list could not be pushed to the windows", {error: errorText(error)})));
+            pushList();
             track(armExpiry());
         },
+        recorded: () => {
+            sender?.trigger();
+            track(notices.evaluate());
+        },
+    });
+    const issueService = service;
+    const issueSender = new IssueSender({
+        cell,
+        clock,
+        random: input.random,
+        post: (body, ids) => postIssues(input.origin, body, ids, input.request),
+        prerequisite: input.prerequisite,
+        setting: sendSetting,
+        changed: pushList,
+        warn,
+    });
+    sender = issueSender;
+    const inquirer = new Inquirer({
+        cell,
+        now: () => clock.now(),
+        prerequisite: input.prerequisite,
+        setting: sendSetting,
+        windows: () => input.windows,
+        freeWindows: () => notices.freeWindows(),
+        warn,
+    });
+    input.inquirer.current = inquirer;
+    const follower = new IssueSettingFollower({
+        service: issueService,
+        setting: sendSetting,
+        prerequisite: input.prerequisite,
+        write: async (value) => (await settings.update(feedbackSettings.settings.issueReports, value, {layer: "user"})).ok,
+        withdraw: () => void inquirer.withdraw(),
+        trigger: () => issueSender.trigger(),
+        // 窗口重读设置与前提（`changed` 带整份列表，窗口收到后重读 `status()`）；设置变回没问过、基础统计变了都可能让询问条件成立。
+        changed: () => {
+            pushList();
+            track(notices.evaluate());
+        },
+        warn,
+    });
+    const watched = new Set([feedbackSettings.settings.issueReports.key, telemetrySettings.settings.basic.key]);
+    const stopSettings = settings.onDidChange((keys) => {
+        if ([...keys].some((key) => watched.has(key))) track(follower.follow());
     });
     stopHooks.push(async () => {
         stopped = true;
         cancelExpiry?.();
         cancelExpiry = null;
-        await Promise.allSettled([...inflight]);
+        // `issueSender.stop()` 的同步部分在这里就跑完（置上停止），早于 `onStop` 里的中止。
+        const senderStopped = issueSender.stop();
+        inquirer.stop();
+        stopSettings();
+        await Promise.allSettled([senderStopped, follower.settled(), ...inflight]);
     });
     track(armExpiry());
-    return service;
+    await follower.start();
+    await issueSender.start();
+    return {
+        service: issueService,
+        status,
+        answer: async (value) => {
+            // 选自动发送时先记同意：中途退出时留下的是“同意了、设置还是没问过”，下次启动时报告格式的核对不会误清。
+            if (value === "auto" && !(await issueService.recordConsent())) return false;
+            const written = await settings.update(feedbackSettings.settings.issueReports, value, {layer: "user"});
+            if (!written.ok) return false;
+            await follower.follow();
+            return true;
+        },
+    };
 }
 
 /** 报告里的环境五项（输出 4）：版本、渠道、运行形态（桌面壳设的启动环境）、系统、界面语言；取法同问卷的本机条件（`localFacts`）。 */
@@ -518,7 +627,12 @@ function feedbackRemote(handlers: {
     const slots = new WeakMap<RemoteImplementation<typeof feedbackContract>, WindowSlot>();
     return provideRemote(feedbackContract, () => {
         // `invited` 在工厂里建：每个窗口一份，`emit` 只到这个窗口（单窗口交出）。窗口开始收邀请时邀请再看一次。
-        const slot = new WindowSlot(eventSource<Invite>({onSubscribe: () => void handlers.presence()}), eventSource<Reminder>({onSubscribe: () => void handlers.presence()}));
+        const slot = new WindowSlot(
+            eventSource<Invite>({onSubscribe: () => void handlers.presence()}),
+            eventSource<Reminder>({onSubscribe: () => void handlers.presence()}),
+            eventSource<Inquiry>({onSubscribe: () => void handlers.presence()}),
+            eventSource<InquiryWithdrawn>(),
+        );
         handlers.windows.add(slot);
         const facade: RemoteImplementation<typeof feedbackContract> = {
             methods: {
@@ -537,7 +651,7 @@ function feedbackRemote(handlers: {
                     return call.ok(null);
                 },
             },
-            events: {changed: handlers.changed, invited: slot.invites, reminded: slot.reminders},
+            events: {changed: handlers.changed, invited: slot.invites, reminded: slot.reminders, inquired: slot.inquiries, inquiryWithdrawn: slot.inquiryWithdrawals},
         };
         slots.set(facade, slot);
         return facade;
@@ -553,14 +667,18 @@ function feedbackRemote(handlers: {
 }
 
 /**
- * 交给窗口的问题报告合同（`shared/issues.ts`）。服务为 null（记录打不开）时：列表为空，删除回没有删掉，窗口照样调得通。
+ * 交给窗口的问题报告合同（`shared/issues.ts`）。服务为 null（记录打不开）时：列表为空，删除回没有删掉，回答回没有写下；
+ * 发送设置与前提的状态照样回；窗口照样调得通。
  */
-function issuesRemote(service: IssueService | null, events: {readonly changed: EventSource<IssueList>}): RemoteProvision<typeof issuesContract> {
+function issuesRemote(parts: IssueParts, events: {readonly changed: EventSource<IssueList>}): RemoteProvision<typeof issuesContract> {
+    const {service} = parts;
     return provideRemote(issuesContract, () => ({
         methods: {
             list: async (_input, call) => call.ok(service === null ? {reports: []} : await service.list()),
             remove: async ({id}, call) => call.ok(service === null ? {removed: false} : await service.remove(id)),
             clear: async (_input, call) => call.ok(service === null ? {removed: 0} : await service.clear()),
+            status: async (_input, call) => call.ok(parts.status()),
+            answerIssueSetting: async ({value}, call) => call.ok({written: await parts.answer(value)}),
         },
         events,
     }));

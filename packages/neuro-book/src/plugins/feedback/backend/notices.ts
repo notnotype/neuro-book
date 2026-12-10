@@ -1,10 +1,11 @@
 /**
- * 常驻通知的先后（issue-reports.md 输出 15）：一个窗口里同一时刻至多一条反馈插件的常驻通知。问卷邀请、草稿提醒（以后还有询问）都要经这里
+ * 常驻通知的先后（issue-reports.md 输出 15）：一个窗口里同一时刻至多一条反馈插件的常驻通知。问卷邀请、草稿提醒、询问都要经这里
  * 交出，各路径不自己找窗口。
  *
  * 做法：每个窗口槽（`WindowSlot.shown`）记着它此刻显示着哪一类通知，窗口回告被移除（用户点了动作、关掉、被通知中心挤出：`noticeSettled`）
  * 或连接断开时清掉。`evaluate` 排在一条队列上，每次从头判：告知记录还没写下就都先不发；草稿提醒有空的合格窗口就交出；再让邀请去找
- * 空的窗口。同时等着的几条依次是询问、草稿提醒、问卷邀请：高的先拿到空窗口，邀请只看得到剩下的空窗口。等待的状态都在这里
+ * 空的窗口。同时等着的几条依次是询问、草稿提醒、问卷邀请：高的先拿到空窗口，低的只看得到剩下的空窗口。询问与邀请一样自己判条件、
+ * 自己从 `freeWindows()` 里挑窗口并在槽上登记占用（`Inquirer`、`Inviter`）。等待的状态都在这里
  * （服务端插件），窗口刷新后重新订阅、再报告，按这里的状态重判。
  *
  * 草稿提醒同一时刻只留最新的一条：等着时新的替换旧的；已经显示在某个窗口里的，新的提醒直接发给那个窗口，窗口里换掉那一条，槽仍是占着。
@@ -24,6 +25,8 @@ export interface NoticesOptions {
     readonly noticeWritten: () => boolean;
     /** 这份草稿还值得提醒：还在、还归 Agent。 */
     readonly draftWanted: (draft: string) => Promise<boolean>;
+    /** 让询问看一次：条件与交出同邀请，排在草稿提醒与邀请之前。 */
+    readonly inquire: () => Promise<void>;
     /** 让邀请看一次：它从 `freeWindows()` 里挑窗口，交出时经 `shown` 登记占用。 */
     readonly invite: () => Promise<void>;
     readonly warn: Warn;
@@ -52,7 +55,7 @@ export class Notices {
         return this.evaluate();
     }
 
-    /** 窗口回告它显示的这一类通知被移除了。不是这一类（或槽已清）时忽略。 */
+    /** 窗口回告它显示的这一类通知被移除了（询问被撤回时服务端自己清槽，不经这里）。不是这一类（或槽已清）时忽略。 */
     settled(slot: WindowSlot, kind: NoticeKind): Promise<void> {
         if (slot.shown === kind) slot.shown = null;
         return this.evaluate();
@@ -74,6 +77,8 @@ export class Notices {
 
     async #evaluate(): Promise<void> {
         if (this.#stopped || !this.#options.noticeWritten()) return;
+        await this.#options.inquire();
+        if (this.#stopped) return;
         await this.#deliverReminder();
         if (this.#stopped) return;
         await this.#options.invite();
