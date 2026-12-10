@@ -121,7 +121,7 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
             selection-behavior="replace"
             :disabled="props.disabled"
             class="outline-none"
-            :class="props.columns > 0 ? 'grid' : 'flex flex-wrap'"
+            :class="props.columns > 0 ? 'grid min-w-0 flex-1' : 'flex min-w-0 flex-1 flex-wrap'"
             :style="[{gap: 'var(--nb-swatch-gap)'}, layout ?? {}]"
             :aria-label="labelText"
         >
@@ -180,6 +180,21 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
 .nb-swatches {
     --nb-swatch: 22px;
     --nb-swatch-gap: 8px;
+    display: flex;
+    align-items: flex-start;
+}
+
+/*
+ * 基线撑子：色块没有文字，浏览器给色板合成的基线在色块底边，放进按基线对齐的地方（Field 的 inline）标签就比色块中线低。
+ * 最前面放一个零宽的字，行高等于色块，色板的第一条基线就落在第一行色块的中线上（文字在行盒里居中）。不占宽。
+ */
+.nb-swatches::before {
+    content: "\200b";
+    /* 替代文字写空：读屏不念它；不认这种写法的浏览器丢掉这一条，用上一条 */
+    content: "\200b" / "";
+    flex: none;
+    width: 0;
+    line-height: var(--nb-swatch);
 }
 
 .nb-swatches--sm {
