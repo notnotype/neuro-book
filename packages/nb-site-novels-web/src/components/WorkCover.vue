@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {THEME_COLOR_PATTERN} from "@notnotype/nb-site-novels-contract/constants";
-import {computed} from "vue";
+import {computed, ref, watch} from "vue";
 
 const props = withDefaults(
     defineProps<{
@@ -8,7 +8,8 @@ const props = withDefaults(
         readonly authorName: string;
         readonly coverUrl: string | null;
         readonly themeColor: string | null;
-        readonly size?: "sm" | "md" | "lg";
+        /** `card` 是书目列表用的 100×150，窄屏收成与 `md` 一样的 88×132。 */
+        readonly size?: "sm" | "md" | "lg" | "card";
     }>(),
     {size: "md"},
 );
@@ -17,17 +18,28 @@ const validThemeColor = computed(() =>
     props.themeColor && THEME_COLOR_PATTERN.test(props.themeColor) ? props.themeColor : null,
 );
 
+/** 封面图加载失败就退回素纸护封：列表里不留破图。 */
+const imageFailed = ref(false);
+watch(
+    () => props.coverUrl,
+    () => {
+        imageFailed.value = false;
+    },
+);
+const showImage = computed(() => Boolean(props.coverUrl) && !imageFailed.value);
+
 const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: validThemeColor.value} : undefined));
 </script>
 
 <template>
     <div class="work-cover" :class="`work-cover--${size}`">
         <img
-            v-if="coverUrl"
-            :src="coverUrl"
+            v-if="showImage"
+            :src="coverUrl ?? undefined"
             :alt="`${title} 封面`"
             class="work-cover__img"
             loading="lazy"
+            @error="imageFailed = true"
         >
         <div v-else class="work-cover__paper" aria-hidden="true">
             <div class="work-cover__frame">
@@ -58,6 +70,11 @@ const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: vali
 .work-cover--md {
     width: 88px;
     height: 132px;
+}
+
+.work-cover--card {
+    width: 100px;
+    height: 150px;
 }
 
 .work-cover--lg {
@@ -158,6 +175,13 @@ const ruleStyle = computed(() => (validThemeColor.value ? {backgroundColor: vali
 
 :where(.work-cover--lg) .work-cover__author {
     font-size: var(--text-xs);
+}
+
+@media (max-width: 720px) {
+    .work-cover--card {
+        width: 88px;
+        height: 132px;
+    }
 }
 
 @container (min-width: 68px) and (max-width: 112px) {
