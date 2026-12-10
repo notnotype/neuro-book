@@ -7,7 +7,7 @@ import {
     PopoverRoot,
     PopoverTrigger,
 } from "reka-ui";
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 import {usePopoverLayer} from "../../composables/usePopoverLayer";
 import {elementOf} from "../../utils/element-of";
 
@@ -91,14 +91,25 @@ function setTriggerRef(element: unknown): void {
  */
 let interactedOutside = false;
 
+/**
+ * 打开期间最后拿到的锚点。调用方常把 `open` 写成“记下的锚点不为空”，关掉时 anchor 跟着清空，到还焦点时 `props.anchor`
+ * 已经是空的；所以打开时记下，还焦点时先看调用方还给不给，不给再用记下的。
+ */
+let openedAnchor: HTMLElement | null = null;
+watch([() => props.open, () => props.anchor], ([open, anchor]) => {
+    if (open === true && anchor) openedAnchor = anchor;
+}, {immediate: true});
+
 function onCloseAutoFocus(event: Event): void {
     event.preventDefault();
     const returnFocus = !interactedOutside;
     interactedOutside = false;
+    const remembered = openedAnchor;
+    openedAnchor = null;
     if (!returnFocus) return;
     setTimeout(() => {
         const active = document.activeElement;
-        if (active === null || active === document.body || !active.isConnected) (props.anchor ?? triggerRef.value)?.focus({preventScroll: true});
+        if (active === null || active === document.body || !active.isConnected) (props.anchor ?? remembered ?? triggerRef.value)?.focus({preventScroll: true});
     }, 0);
 }
 </script>
