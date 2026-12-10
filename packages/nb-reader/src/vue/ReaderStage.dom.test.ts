@@ -238,6 +238,21 @@ describe("纸面的 color-scheme", () => {
         expect(root.style.getPropertyValue("--nb-reader-para-spacing")).toBe("1.35");
         expect(root.style.getPropertyValue("--nb-reader-font-family")).toBe("var(--font-ui)");
     });
+
+    it("字体三选：宋体与楷体先取内置字体族、以主题字体收尾，黑体取界面字体；楷体不合成粗体，加粗字重随字体", async () => {
+        const wrapper = stage({prefs: prefs({fontFamily: "serif"})});
+        const root = () => wrapper.get("[data-reader-stage]").element as HTMLElement;
+        const read = () => ({
+            family: root().style.getPropertyValue("--nb-reader-font-family"),
+            strong: root().style.getPropertyValue("--nb-reader-strong-weight"),
+            synthesis: root().style.getPropertyValue("font-synthesis-weight"),
+        });
+        expect(read()).toEqual({family: '"Noto Serif SC", var(--font-display)', strong: "700", synthesis: "auto"});
+        await wrapper.setProps({prefs: prefs({fontFamily: "kai"})});
+        expect(read()).toEqual({family: '"LXGW WenKai GB Screen", KaiTi, STKaiti, "Kaiti SC", var(--font-display)', strong: "400", synthesis: "none"});
+        await wrapper.setProps({prefs: prefs({fontFamily: "sans"})});
+        expect(read()).toEqual({family: "var(--font-ui)", strong: "var(--weight-medium)", synthesis: "auto"});
+    });
 });
 
 describe("分页模式", () => {
@@ -340,6 +355,35 @@ describe("分页模式", () => {
         await untilReady(wrapper);
         expect(attr(wrapper, "data-page-count")).toBe(String(expectedPageCount(BLOCKS, {prefsOverrides: {fontSize: 21}})));
         expect(visibleBlockIndexes(wrapper)).toContain(anchorBlock);
+    });
+
+    it("换字体会重新量块；字体加载完成（loadingdone）后也重新量，页数与新块高一致", async () => {
+        const fontSet = new EventTarget() as EventTarget & {status: string; ready: Promise<unknown>};
+        fontSet.status = "loaded";
+        fontSet.ready = Promise.resolve(fontSet);
+        Object.defineProperty(document, "fonts", {configurable: true, value: fontSet});
+        try {
+            const wrapper = stage({source: source(BLOCKS), prefs: prefs({mode: "paged-single"}), effectiveMode: "paged-single"});
+            await untilReady(wrapper);
+            const pagesBefore = Number(attr(wrapper, "data-page-count"));
+
+            // 换字体族：缓存的块高按旧字体量的，必须重新量。
+            const versionAfterMount = Number(attr(wrapper, "data-measure-version"));
+            await wrapper.setProps({prefs: prefs({mode: "paged-single", fontFamily: "kai"})});
+            await vi.waitFor(() => expect(Number(attr(wrapper, "data-measure-version"))).toBeGreaterThan(versionAfterMount));
+            await untilReady(wrapper);
+
+            // 字体片后到：浏览器发 loadingdone，块变高（替身里把块高调大），分页要跟着变。
+            const versionBeforeLoad = Number(attr(wrapper, "data-measure-version"));
+            LAYOUT.blockHeight = 280;
+            fontSet.dispatchEvent(new Event("loadingdone"));
+            await vi.waitFor(() => expect(Number(attr(wrapper, "data-measure-version"))).toBeGreaterThan(versionBeforeLoad));
+            await untilReady(wrapper);
+            expect(Number(attr(wrapper, "data-page-count"))).toBeGreaterThan(pagesBefore);
+        } finally {
+            LAYOUT.blockHeight = 140;
+            Reflect.deleteProperty(document, "fonts");
+        }
     });
 
     it("只变高度（块高仍在缓存里）时重新装页但不重新量块", async () => {

@@ -39,6 +39,7 @@ owners:
 | 方法 | 读写 | 作用 |
 |---|---|---|
 | `list({project?, archived?, background?})` | 读 | 会话列表（缺省不列后台会话） |
+| `page({project?, query?, cursor?, limit?, ids?})` | 读 | 按批取顶层会话，或按 id 取摘要（输出 34） |
 | `create({profile, initial?, project?})` | 写 | 建会话 |
 | `send`、`enqueue`、`edit`、`remove`、`resolve`、`start`、`abort`、`rewind`、`switchBranch`、`fork`、`compact`、`changeSettings`、`changeProfile`、`setTitle`、`archive`、`resume`、`release` | 写 | 内核的指令，各带 `sessionId` 与 `commandId` |
 | `snapshot`、`log`、`rewindTargets`、`path`、`treeNodes`、`branchPoints`、`siblings`、`runResult`、`preview`、`diagnostics` | 读 | 内核的查询，各带 `sessionId` |
@@ -101,6 +102,8 @@ owners:
 31. （planned）**等用户的期限。** 期限是会话的核心设置 `pendingTimeoutMs`（[`harness/runtime.md`](../harness/runtime.md) 输出 123）：远程与 `agentKey` 的 `changeSettings` 都收 `{core: {pendingTimeoutMs}}`，值是 null 或 60000 到 604800000 的整数，浏览器来的不合得 `invalid-input`；快照的核心设置里有它，读写同一份。普通会话缺省不设；bot 的主对话缺省 30 分钟（[`bots/main-conversation.md`](../bots/main-conversation.md) 输出 8）；子会话建时取父会话的（[`subagents.md`](subagents.md) 输出 3）。`agentKey` 视图的 `send`、`enqueue` 收 `pendingTimeoutMs`，照内核原样；远程合同不收它（用户的话不带消息期限）。设置界面里改期限不在这里（bot 的设置页另定）。
 32. **只有会话头的会话。** 打开得 `session-incomplete` 的会话（上次建到一半留下的旧日志，[`harness/session.md`](../harness/session.md) 输出 30）：`hold`、指令、查询与进程内的订阅都交回这个码，远程订阅以 `provider-error` 失败（事件订阅没有业务失败码），与别的打开失败一样（输出 24 的码加上它，远程合同的打开码同样加上），不改动文件。`agentKey` 的 `create` 与 `startTask` 用同一个 id 再建、参数与会话头对上时补成完整的会话，之后照新建的会话处理（建会话时的初始审批设置照常写下）；会话头对不上时 `create` 得 `session-incomplete`，`startTask` 得 `task-conflict`。`startTask` 撞到已有的完整会话时先读会话头比 Profile、项目与 `background`，不同得 `task-conflict`，不打开会话。
 33. **服务端的目录通知。** `agentKey` 的 `onProfilesChanged(listener)` 在 Profile 目录变了的每个时刻调 `listener()`（时刻同远程事件 `profileCatalogChanged`，[`contributions.md`](contributions.md) 输出 16），没有参数；调用时 `profiles()` 已是变化之后的目录。交回退订函数，退订之后不再调：同一次通知里被前面的监听者退订的，这一轮也不再调。门面作废时（调用方停止，输出 21）它的监听一并取消。监听者抛错不影响别的监听者与目录的变化。
+34. **按批取会话。** `page` 交回 `{items, nextCursor, total}`。不给 `ids` 时列顶层会话：范围与会话列表缺省相同（不含归档、后台与有归属的会话树；给了 `project` 时只列它的），子会话不单独列；按自己与各级子会话里最近的活动时间倒序、同一时刻按 id 倒序。`query` 匹配标题与说明的子串、不分大小写（只看列出的会话自己），`limit` 缺省 20、至多 50，`total` 是当前范围与查询下的命中数、每次重算。`nextCursor` 是下一批的起点，到底为 null；它对调用方不透明，解不开得 `invalid-cursor`。两批之间排到游标之前的会话不会在下一批里再给。给 `ids`（至多 50 个）时按这个顺序交回它们的摘要，不受上述范围限制，没有的略过。条目是 `list` 的摘要加 `updatedAt`（上述排序时间）与 `hasTemps`（有临时目录）。取出的是服务端此刻写下的索引。
+35. **会话变化通知。** 事件 `sessionsChanged`（无载荷）在有会话新增、改标题或说明、归档、后台状态或活动时间变化后推出，两次之间至少隔 1 秒。订阅方先订阅再取，`onResync` 时重取。
 
 ## 状态与转换
 

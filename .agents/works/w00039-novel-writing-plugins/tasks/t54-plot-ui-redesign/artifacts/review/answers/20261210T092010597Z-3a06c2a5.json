@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261210T092010597Z-3a06c2a5",
+    "artifactVersion": 18,
+    "contentHash": "e33b82e2f2359e391d7a450838d267ffc7b521c26431190886c14d185310ff36",
+    "submittedAt": "2026-12-10T09:20:07.952Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r19-segment": "mainline",
+        "r19-chain": "order"
+    },
+    "comments": {},
+    "note": "要注意，当前段的视图只显示当前段的剧情线。防止横轴太多不适合浏览"
+}

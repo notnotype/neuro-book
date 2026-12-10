@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Button} from "@notnotype/nb-ui/components";
+import {Button, Chip} from "@notnotype/nb-ui/components";
 
 import {useNovelsText} from "../../text";
 import type {DiscoverChip, DiscoverChipId} from "./model";
@@ -26,20 +26,17 @@ const t = useNovelsText();
         <span class="dc-summary__text" role="status" aria-live="polite" data-library-total>{{ summary }}</span>
 
         <div v-if="chips.length > 0" class="dc-summary__chips" role="group" :aria-label="t('library.activeFilters')">
-            <!-- 可移除的芯片 nb-ui 还没有（w00063 t20），先用 xs 的 Button 加关闭图标。 -->
-            <Button
+            <Chip
                 v-for="chip in chips"
                 :key="chip.id"
-                variant="subtle"
+                removable
                 size="xs"
-                class="dc-summary__chip"
-                :aria-label="chip.removeLabel"
+                :remove-label="chip.removeLabel"
                 :data-discover-chip="chip.id"
-                @click="emit('remove', chip.id)"
+                @remove="emit('remove', chip.id)"
             >
-                <span>{{ chip.label }}</span>
-                <span class="i-lucide-x dc-summary__chip-close" aria-hidden="true" />
-            </Button>
+                {{ chip.label }}
+            </Chip>
         </div>
 
         <Button v-if="clearable" variant="ghost" size="xs" class="dc-summary__clear" data-discover-clear @click="emit('clear')">
@@ -88,17 +85,6 @@ const t = useNovelsText();
 
 .dc-summary__chips::-webkit-scrollbar {
     display: none;
-}
-
-.dc-summary__chip {
-    flex: none;
-    gap: var(--space-2);
-}
-
-.dc-summary__chip-close {
-    width: 12px;
-    height: 12px;
-    color: var(--text-muted);
 }
 
 .dc-summary__clear {

@@ -44,6 +44,14 @@ export const OVERSIZED_BLOCK: ReaderBlock = {
     renderedHtml: `<ul>${Array.from({length: 48}, (_, index) => `<li>灯署守则第 ${index + 1} 条：守灯人在雾夜须沿主街自东向西巡灯，遇灯芯结花即刻剪去，遇玻璃罩有裂纹须当夜记入册，天明交灯署核销。</li>`).join("")}</ul>`,
 };
 
+/** 看字体用：在第 38 章末尾多一段带加粗与强调的话，看楷体没有粗体时的样子。 */
+export function fontSampleBlocks(): ReaderBlock[] {
+    return [
+        ...READER_BLOCKS,
+        paragraph(15, "他把信折好，<strong>千万不要拆</strong>，这是守灯人的第一条规矩；<em>天明之前</em>，连风也不许知道信里写了什么。永、愿、鹜、龘、〇、“引号”与 ABC 123 一并看一眼。"),
+    ];
+}
+
 export function oversizedBlocks(): ReaderBlock[] {
     const blocks = READER_BLOCKS.map((block) => (block.blockIndex === OVERSIZED_BLOCK.blockIndex ? OVERSIZED_BLOCK : block));
     return blocks;

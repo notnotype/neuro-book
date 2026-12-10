@@ -3,7 +3,7 @@ import {BrandLockup} from "@notnotype/nb-site-shell/brand";
 import {SiteTopBar} from "@notnotype/nb-site-shell/shell";
 import {Button, IconButton, Input} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
-import {useRoute, useRouter} from "vue-router";
+import {RouterLink, useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
 import {useNovelsText} from "../text";
@@ -61,9 +61,9 @@ function goLogin(): void {
 
         <template #nav>
             <nav :aria-label="t('header.nav')">
-                <RouterLink to="/" class="novels-header__link" exact-active-class="novels-header__link--active">
+                <Button :as="RouterLink" to="/" variant="ghost" size="sm" exact-active-class="novels-header__link--active">
                     {{ t("brand.home") }}
-                </RouterLink>
+                </Button>
             </nav>
         </template>
 
@@ -85,14 +85,15 @@ function goLogin(): void {
             <!-- 待确认条款与被封禁时用户中心的接口都拒绝，不给入口；省下的宽度也留给搜索框。 -->
             <IconButton
                 v-if="ctx.sessionState.value !== 'consent_required' && ctx.sessionState.value !== 'banned'"
+                :as="RouterLink"
+                to="/me/shelf"
                 icon-class="i-lucide-bookmark"
                 class="novels-header__shelf"
                 :title="t('header.shelf')"
                 :aria-label="t('header.shelf')"
                 data-novels-shelf
-                @click="router.push('/me/shelf')"
             />
-            <Button variant="subtle" icon-class="i-lucide-pen-line" class="novels-header__write" data-novels-write @click="router.push('/studio')">
+            <Button :as="RouterLink" to="/studio" variant="subtle" icon-class="i-lucide-pen-line" class="novels-header__write" data-novels-write>
                 {{ t("brand.write") }}
             </Button>
 
@@ -130,23 +131,7 @@ function goLogin(): void {
     text-decoration: none;
 }
 
-.novels-header__link {
-    display: inline-flex;
-    align-items: center;
-    height: 32px;
-    padding: 0 10px;
-    border-radius: var(--radius-control);
-    color: var(--text-secondary);
-    text-decoration: none;
-    white-space: nowrap;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
-}
-
-.novels-header__link:hover {
-    background: var(--overlay-item-active);
-    color: var(--text-main);
-}
-
+/* 当前页高亮：RouterLink 精确匹配时加这个 class（Button 自己不知道路由）。 */
 .novels-header__link--active {
     color: var(--text-main);
     font-weight: var(--weight-medium);

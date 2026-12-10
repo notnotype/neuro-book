@@ -31,6 +31,7 @@ props: {
 | `--nb-reader-line-height` | `1.85` | 行距（倍数） |
 | `--nb-reader-para-spacing` | `0.92` | 段距，字号的倍数 |
 | `--nb-reader-font-family` | `var(--font-display)` | 正文字体 |
+| `--nb-reader-strong-weight` | `var(--weight-medium)` | `strong`、`b` 的字重；楷体只有常规字重，舞台给 400 |
 | `--nb-reader-text-align` | `justify` | 正文对齐 |
 
 纸面与墨色取主题的 `--page-surface`、`--page-ink`、`--page-rule`。

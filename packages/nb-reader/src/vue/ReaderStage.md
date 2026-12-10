@@ -85,7 +85,9 @@ type ReaderStageExpose = {
 
 attrs 落在根 `div`，宿主常用它给 `padding-right`（并栏抽屉让位）与样式。
 
-排版参数不经 props 单独传，由舞台把偏好换成 CSS 变量设在根上：`--nb-reader-font-size`、`--nb-reader-line-height`、`--nb-reader-para-spacing`、`--nb-reader-font-family`、`--nb-reader-text-align`（[`ReaderBlockHtml`](ReaderBlockHtml.md) 读它们），以及 `--nbr-measure`（正文列宽）。
+排版参数不经 props 单独传，由舞台把偏好换成 CSS 变量设在根上：`--nb-reader-font-size`、`--nb-reader-line-height`、`--nb-reader-para-spacing`、`--nb-reader-font-family`、`--nb-reader-strong-weight`、`--nb-reader-text-align`（[`ReaderBlockHtml`](ReaderBlockHtml.md) 读它们），以及 `--nbr-measure`（正文列宽）。
+
+字体偏好三选：宋体（`"Noto Serif SC"`）、楷体（`"LXGW WenKai GB Screen"`，后接各平台自带的楷体）、黑体（`--font-ui`），宋体与楷体的末位都是 `--font-display`。前两个族名由宿主引入的 `@notnotype/nb-reader/fonts.css`（上游的 `@font-face`，按 unicode-range 切片、`font-display: swap`）声明；宿主没引或字体片没到时逐级回退到系统字体，字体到位后由 `loadingdone` 触发重排。楷体只有常规字重：舞台根上设 `font-synthesis-weight: none`，加粗处的字重取 400，不合成粗体；宋体加粗取真 700。引入 `fonts.css` 的位置必须是阅读视图的懒加载块，不进宿主入口。
 
 ## 可观察的状态
 
