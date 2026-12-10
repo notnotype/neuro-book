@@ -28,6 +28,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 import {startDevSession, startProbeServer} from "./fixtures";
 import {PROJECT_TEST_VIEW} from "nbook/shared/testing/project-view-contract";
 import type {DevSession, ProductServer} from "./fixtures";
+import {parkExplorerExtras} from "./support/explorer";
 
 interface Box {
     readonly x: number;
@@ -460,6 +461,7 @@ test.describe("产品页", () => {
 
     test("侧栏里分节之间的边界：Enter 把分节收成标题行、内容停放，再按一次回到意图；兄弟吸收让出的高度、展开后回到原高（输出 11、12）", async ({page}) => {
         await open(page);
+        await parkExplorerExtras(page);
         const [explorer, sessions] = [await sectionOf(page, EXPLORER), await sectionOf(page, SESSIONS)];
         const [upper, lower] = (await box(page, explorer)).y < (await box(page, sessions)).y ? [explorer, sessions] : [sessions, explorer];
         // 收的是边界前面的那一块。
@@ -495,7 +497,8 @@ test.describe("产品页", () => {
 
     test("侧栏这一列全部收成标题行：页面大小不变，标题行排在上面，最后一节垫底、卡片满高，内容照旧停放，这一列的分隔线拖不动；点标题展开能回来（输出 11）", async ({page}) => {
         await open(page);
-        // 默认的侧栏就是上下两个分节（输出 1）。
+        await parkExplorerExtras(page);
+        // 侧栏上下两个分节。
         const [sessions, explorer] = [await sectionOf(page, SESSIONS), await sectionOf(page, EXPLORER)];
         const editor = await box(page, "g0");
         const before = [await box(page, sessions), await box(page, explorer)];

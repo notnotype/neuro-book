@@ -18,6 +18,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {startProductServer} from "./fixtures";
 import {markFirstRunSeen} from "./support/desktop-shell";
+import {sectionTitle} from "./support/explorer";
 import type {ProductServer} from "./fixtures";
 
 let tmp = "";
@@ -125,7 +126,7 @@ async function expectWorkbenchChrome(page: Page): Promise<void> {
     await expectNotSelectable(tabLabel(page), "note.md");
     await expectNotSelectable(crumbs(page), "note.md");
     await expectNotSelectable(blockType(page), (await blockType(page).innerText()).trim());
-    await expectNotSelectable(page.locator(".workbench-panel-head__label", {hasText: "资源管理器"}), "资源管理器");
+    await expectNotSelectable(sectionTitle(page, "files").locator(".workbench-panel-head__label"), "文件");
     await expectNotSelectable(page.locator("[data-workbench-status-bar]"), "显示面板");
 }
 
