@@ -85,6 +85,8 @@ interface FakeServer {
     /** 草稿里服务端当前的正文，冲突后“载入”用。 */
     remoteDraft: {contentMd: string; draftVersion: number};
     visibility: string;
+    /** 读这些章的草稿时回 500（载入失败的用例）。 */
+    readonly failDraftGet: Set<string>;
 }
 
 function fakeServer(): FakeServer {
@@ -94,6 +96,7 @@ function fakeServer(): FakeServer {
         putHandler: null,
         remoteDraft: {contentMd: "旧正文", draftVersion: 2},
         visibility: "public",
+        failDraftGet: new Set<string>(),
         fetch: (async (input, init) => {
             const url = String(input);
             const method = init?.method ?? "GET";
@@ -110,6 +113,7 @@ function fakeServer(): FakeServer {
                 const chapterId = draftMatch[1]!;
                 if (method === "GET") {
                     server.calls.push(`GET:${chapterId}`);
+                    if (server.failDraftGet.has(chapterId)) return jsonResponse({error: "internal", message: "boom"}, 500);
                     const remote = chapterId === "c_1" ? server.remoteDraft : {contentMd: "第二章正文", draftVersion: 1};
                     return jsonResponse(draftBody(chapterId, remote.contentMd, remote.draftVersion));
                 }
@@ -346,6 +350,31 @@ describe("切章与发布前先存（输出 26e）", () => {
         await vi.waitFor(() => expect(bodyText()).toBe("第二章正文"));
         expect(server.calls).toEqual(["GET:c_1", "PUT:c_1", "GET:c_2"]);
         expect(server.puts[0]!.text).toContain("旧章新写的");
+    });
+
+    it("载入别的章失败：留在原章，稿面还是原章的内容，之后保存写给原章而不是没载入的那一章", async () => {
+        const server = fakeServer();
+        server.failDraftGet.add("c_2");
+        await openStudio(server);
+        click('[data-studio-chapter="c_2"]');
+        await vi.waitFor(() => expect(railState()).toBe("error"));
+        expect(server.calls).toEqual(["GET:c_1", "GET:c_2"]);
+        expect(mountEl!.querySelector('[data-studio-chapter="c_1"]')?.getAttribute("aria-current")).toBe("true");
+        expect(mountEl!.querySelector('[data-studio-chapter="c_2"]')?.getAttribute("aria-current")).not.toBe("true");
+        expect(bodyText()).toBe("旧正文");
+
+        writeBody("失败后继续写的");
+        await vi.waitFor(() => expect(disabled("[data-studio-save-draft]")).toBe(false));
+        click("[data-studio-save-draft]");
+        await vi.waitFor(() => expect(server.puts).toHaveLength(1));
+        expect(server.puts[0]!.chapterId).toBe("c_1");
+        await vi.waitFor(() => expect(railState()).toBe("saved"));
+
+        // 恢复后再点能正常换章。
+        server.failDraftGet.clear();
+        click('[data-studio-chapter="c_2"]');
+        await vi.waitFor(() => expect(bodyText()).toBe("第二章正文"));
+        expect(mountEl!.querySelector('[data-studio-chapter="c_2"]')?.getAttribute("aria-current")).toBe("true");
     });
 
     it("写不出时切章：留在原章，不发任何保存与载入请求", async () => {

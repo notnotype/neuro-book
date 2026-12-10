@@ -633,6 +633,8 @@ async function loadChapterDraft(chapterId: string): Promise<boolean> {
     draftLoadController = ac;
     const loadSeq = ++draftLoadSeq;
 
+    // 载入失败时稿面还是旧章的内容：要退回旧章，不能让 `activeChapterId` 指着没载入的章（之后保存会把旧章的字写给它）。
+    const previousChapterId = activeChapterId.value;
     activeChapterId.value = chapterId;
     draftLoading.value = true;
     draftConflict.value = false;
@@ -643,6 +645,7 @@ async function loadChapterDraft(chapterId: string): Promise<boolean> {
     draftLoading.value = false;
     if (!res.ok) {
         if (res.failure.kind === "aborted") return false;
+        if (previousChapterId !== null && draft.value?.chapterId === previousChapterId) activeChapterId.value = previousChapterId;
         saveStatus.value = ctx.formatFailure(res.failure);
         return false;
     }

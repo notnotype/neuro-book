@@ -194,7 +194,6 @@
         "bubblesLabel": "段评气泡",
         "bubblesOn": "显示",
         "bubblesOff": "隐藏",
-        "authorNoteTitle": "作者的话",
         "chapterCommentsTab": "章节评论",
         "detachedCommentsTab": "改稿前历史段评（{{count}}）",
         "paragraphDrawerTitle": "段落评论",
@@ -420,8 +419,7 @@
             "saveSettings": "保存设置",
             "previewChapter": "打开读者页预览",
             "deleteChapter": "删除本章",
-            "importShort": "导入",
-            "account": "账号"
+            "importShort": "导入"
         },
         "tree": {
             "ariaLabel": "作品目录树",
