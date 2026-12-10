@@ -451,8 +451,23 @@ describe("输出 4、5、6 与验收 2：工具 feedback_draft", () => {
             await window.messages.openDraft({id: draftIdFrom(created)});
         }
         expect((await world.drafts())?.drafts).toHaveLength(total);
-        expect(await world.callDraftTool("s-new", {title: "多的", body: "b"})).toMatchObject({status: "error", code: "drafts-full"});
+        const full = await world.callDraftTool("s-new", {title: "多的", body: "b"});
+        expect(full).toMatchObject({status: "error", code: "drafts-full"});
+        // 这一种满（全部草稿 35 份）与名额满不同：话里要写出它，模型才知道不是换个会话就能写的。
+        expect(full.text).toContain(`${MAX_DRAFTS} 份`);
         expect((await world.drafts())?.drafts).toHaveLength(total);
+    });
+
+    it("本机存不下草稿：storage-failed，话里说没有存下、不说已交给用户；记一条诊断", async () => {
+        const world = await open();
+        // 先有一次成功的写入，证明工具在这个场地里是通的、失败来自损坏的记录。
+        expect(await world.callDraftTool("sa", {title: "好的", body: "b"})).not.toMatchObject({status: "error"});
+        await world.corruptDrafts();
+        const failed = await world.callDraftTool("sa", {title: "存不下", body: "b"});
+        expect(failed).toMatchObject({status: "error", code: "storage-failed"});
+        expect(failed.text).toContain("没有存下");
+        expect(failed.text).not.toContain("已交给用户");
+        expect(world.events("feedback.drafts-unwritable")).toHaveLength(1);
     });
 
     it.each([

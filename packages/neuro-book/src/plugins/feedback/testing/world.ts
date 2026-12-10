@@ -33,7 +33,7 @@ import type {TelemetryWorld} from "nbook/plugins/telemetry/testing/world";
 import {userDirectoriesKey} from "nbook/shared/host";
 import {projectsKey} from "nbook/shared/projects";
 import type {SettingsService} from "nbook/shared/settings";
-import type {StorageService} from "nbook/shared/storage";
+import type {RecordDefinition, StorageService} from "nbook/shared/storage";
 
 import {createFeedbackBackendPlugin} from "../backend/plugin";
 import type {FeedbackBackendParams} from "../backend/plugin";
@@ -114,6 +114,10 @@ export interface FeedbackWorld {
      * 把问题报告的记录改成别的版本写下的：之后读写它都失败（`unsupported-version`），等于存储坏了。只用来造“本机存不下”。
      */
     corruptIssues(): Promise<void>;
+    /** 同 `corruptIssues`，对草稿的记录：用来造“草稿存不下”。 */
+    corruptDrafts(): Promise<void>;
+    /** 同 `corruptIssues`，对待发与已发送的记录：用来造“确认时存不下待发”。 */
+    corruptOutbox(): Promise<void>;
     /** 以某个会话的身份调工具 `feedback_draft`（不经 agent 插件：直接用入口交出的实现）。 */
     callDraftTool(sessionId: string, args: {readonly title: string; readonly body: string; readonly draft?: string}): Promise<ToolResult>;
     /** 读草稿与待发、已发送的记录；没有为 null。 */
@@ -196,21 +200,9 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
             const written = await own().settings.update(feedbackSettings.settings.issueReports, value, {layer: "user"});
             if (!written.ok) throw new Error(`issueReports was not written: ${JSON.stringify(written)}`);
         },
-        corruptIssues: async () => {
-            // 存储服务不肯用别的版本的定义打开同一把键，所以直接改库里的一行：版本写成 2，读出来是 unsupported-version，普通保存被保护拒绝。
-            const opened = await own().storage.open(FEEDBACK_ISSUES);
-            if (!opened.ok) throw new Error(`feedback issues did not open: ${opened.detail}`);
-            await opened.handle.read();
-            const db = new Database(join(stateRoot, "storage", "user.sqlite"));
-            try {
-                const changed = db.query("UPDATE records SET version = 2, value = '{}', revision = '900' WHERE key = ?1").run(FEEDBACK_ISSUES.key).changes;
-                if (changed === 0) {
-                    db.query("INSERT INTO records (owner, key, resource, client, revision, version, value, updated_at) VALUES (?1, ?2, '', '', '900', 2, '{}', 0)").run(FEEDBACK_PLUGIN, FEEDBACK_ISSUES.key);
-                }
-            } finally {
-                db.close();
-            }
-        },
+        corruptIssues: () => corruptRecord(stateRoot, own().storage, FEEDBACK_ISSUES, FEEDBACK_PLUGIN),
+        corruptDrafts: () => corruptRecord(stateRoot, own().storage, FEEDBACK_DRAFTS, FEEDBACK_PLUGIN),
+        corruptOutbox: () => corruptRecord(stateRoot, own().storage, FEEDBACK_OUTBOX, FEEDBACK_PLUGIN),
         issues: async () => {
             const opened = await own().storage.open(FEEDBACK_ISSUES);
             if (!opened.ok) throw new Error(`feedback issues did not open: ${opened.detail}`);
@@ -308,6 +300,25 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
         },
         close: () => telemetry.close(),
     };
+}
+
+/**
+ * 把一条记录改成别的版本写下的：之后读写它都失败（`unsupported-version`），等于存储坏了。存储服务不肯用别的版本的定义打开同一把键，
+ * 所以直接改库里的一行：版本写成 2，读出来是 unsupported-version，普通保存被保护拒绝。
+ */
+async function corruptRecord<T>(stateRoot: string, storage: StorageService, definition: RecordDefinition<T>, owner: string): Promise<void> {
+    const opened = await storage.open(definition);
+    if (!opened.ok) throw new Error(`${definition.key} did not open: ${opened.detail}`);
+    await opened.handle.read();
+    const db = new Database(join(stateRoot, "storage", "user.sqlite"));
+    try {
+        const changed = db.query("UPDATE records SET version = 2, value = '{}', revision = '900' WHERE key = ?1").run(definition.key).changes;
+        if (changed === 0) {
+            db.query("INSERT INTO records (owner, key, resource, client, revision, version, value, updated_at) VALUES (?1, ?2, '', '', '900', 2, '{}', 0)").run(owner, definition.key);
+        }
+    } finally {
+        db.close();
+    }
 }
 
 async function seedState(storage: StorageService, state: FeedbackState): Promise<void> {

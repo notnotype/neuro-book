@@ -40,7 +40,7 @@ export const draftTool = agentTool(FEEDBACK_DRAFT_TOOL, {
 /** 失败时交给模型的话：说清哪里不对、下一步怎么办（messages.md 失败表）。 */
 const FAILURE_TEXT: Readonly<Record<AgentDraftFailure, string>> = {
     "invalid-draft": "标题或正文不合格：标题 1 到 100 个字、正文 1 到 5000 个字，都不能为空；标题不含换行，正文只能含换行与制表符。改好再调一次。",
-    "drafts-full": "草稿放不下了：这次对话已经写了 3 份，或者待用户处理的 Agent 草稿已有 10 份。告诉用户先处理已有的草稿。",
+    "drafts-full": "草稿放不下了：这次对话已经写了 3 份，或者待用户处理的 Agent 草稿已有 10 份，或者全部草稿已有 35 份。告诉用户先处理已有的草稿。",
     "draft-not-found": "找不到这份草稿：编号不对、不是这次对话写的，或者已经发出。不带 draft 参数另写一份。",
     "draft-taken": "用户已经打开过这份草稿，你不能再改了。另写一份，或请用户自己改。",
     "storage-failed": "没有存下来：本机存不下草稿。告诉用户没有存下，不要说已经交给用户了。",
