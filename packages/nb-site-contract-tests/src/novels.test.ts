@@ -172,7 +172,7 @@ function makeMinimalPng(width: number, height: number): Uint8Array {
     return buf;
 }
 
-async function registerNormalUser(code: string, username: string, email: string): Promise<{jar: CookieJar; userId: number}> {
+async function registerNormalUser(code: string, username: string, email: string, displayName?: string): Promise<{jar: CookieJar; userId: number}> {
     const jar = cookieJar();
     const res = await identityRequest(site.url, IDENTITY_PATHS.register, {
         method: "POST",
@@ -182,6 +182,7 @@ async function registerNormalUser(code: string, username: string, email: string)
             registrationCode: code,
             username,
             email,
+            ...(displayName === undefined ? {} : {displayName}),
             password: PASSWORD,
             termsVersion: TERMS_VERSION,
             overseasStorage: true,
@@ -947,5 +948,213 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect((await novelsJson(`/works/${wId}`, {method: "DELETE", jar: authorNovelsJar})).status).toBe(204);
         expect((await novelsFetch(`${NOVELS_API_PREFIX}/works/${wId}/cover`)).status).toBe(404);
         expect((await novelsFetch(`/novels/${wId}`)).status).toBe(404);
+    });
+
+    /** 新注册一个作者并登录小说站：显示名与用户名不同，用来区分“按显示名搜”与“按用户名搜”。 */
+    async function registerDistinctAuthor(username: string, displayName: string): Promise<CookieJar> {
+        const codeRes = await identityRequest(site.url, IDENTITY_PATHS.adminRegistrationCodes, {
+            method: "POST",
+            jar: adminAccountJar,
+            from: nextIp(),
+            body: {note: `novels-contract-${username}`, maxUses: 1},
+        });
+        expect(codeRes.status).toBe(200);
+        const account = await registerNormalUser((codeRes.body as RegistrationCodeItem).code, username, `${username}@novels.test`, displayName);
+        return loginToNovelsViaOidc(account.jar, "/studio");
+    }
+
+    async function createWorkAs(jar: CookieJar, body: Record<string, unknown>): Promise<string> {
+        const res = await novelsJson("/works", {method: "POST", jar, body: {aiDisclosure: "human", ...body}});
+        expect(res.status).toBe(201);
+        return (res.body as {id: string}).id;
+    }
+
+    /** 建一章；`published` 为真时顺手发布。返回章 id。 */
+    async function createChapterAs(jar: CookieJar, workId: string, title: string, options: {published: boolean; volumeId?: string}): Promise<string> {
+        const created = await novelsJson(novelsPath.workChapters(workId), {
+            method: "POST",
+            jar,
+            body: {title, contentMd: `${title}的正文，足够作为一个段落。`, ...(options.volumeId === undefined ? {} : {volumeId: options.volumeId})},
+        });
+        expect(created.status).toBe(201);
+        const chapterId = (created.body as {chapterId: string}).chapterId;
+        if (options.published) {
+            const pub = await novelsJson(novelsPath.chapterPublish(chapterId), {method: "POST", jar, body: {expectedDraftVersion: 1}});
+            expect(pub.status).toBe(201);
+        }
+        return chapterId;
+    }
+
+    async function tocVersionOf(jar: CookieJar, workId: string): Promise<number> {
+        const toc = await novelsJson(`${novelsPath.workToc(workId)}?includeDrafts=1`, {jar});
+        expect(toc.status).toBe(200);
+        return (toc.body as {tocVersion: number}).tocVersion;
+    }
+
+    it("公开书库搜索只匹配卡面可见字段：标题、简介、作者显示名命中，副标题与作者用户名不命中", async () => {
+        const jar = await registerDistinctAuthor("quillsmith", "雪夜执笔人");
+        const workId = await createWorkAs(jar, {
+            title: "Card Field 搜索卡面作品",
+            subtitle: "隐藏副标题砚池",
+            synopsis: "简介里有独特词汇墨痕。",
+            visibility: "public",
+        });
+        const search = async (q: string): Promise<string[]> => {
+            const res = await novelsJson(`${novelsPath.works()}?q=${encodeURIComponent(q)}`);
+            expect(res.status).toBe(200);
+            return (res.body as {items: Array<{id: string}>}).items.map((item) => item.id);
+        };
+
+        expect(await search("搜索卡面")).toContain(workId);
+        // 大小写不敏感的“包含”语义保持不变
+        expect(await search("CARD field")).toContain(workId);
+        expect(await search("墨痕")).toContain(workId);
+        expect(await search("雪夜执笔")).toContain(workId);
+
+        // 副标题与作者用户名卡面不显示，不再命中
+        expect(await search("砚池")).not.toContain(workId);
+        expect(await search("quillsmith")).not.toContain(workId);
+        expect(await search("QUILLSMITH")).not.toContain(workId);
+    });
+
+    it("继续阅读批量水合：游客可调用，保持请求顺序，丢弃不可见项，章序号按分卷顺序与目录一致", async () => {
+        const jar = await registerDistinctAuthor("resumewriter", "续读作者");
+
+        // 作品 A：无卷章在最前；两卷建好后把后建的卷排到前面，章序号必须跟着阅读顺序走；一个草稿章不计入
+        const workA = await createWorkAs(jar, {title: "续读作品甲", visibility: "public", themeColor: "#aabbcc"});
+        expect(
+            (
+                await novelsFetch(`${NOVELS_API_PREFIX}${novelsPath.workCover(workA)}`, {
+                    method: "PUT",
+                    jar,
+                    headers: {"Content-Type": "image/png"},
+                    body: makeMinimalPng(320, 480),
+                })
+            ).status,
+        ).toBe(200);
+        const volumeIds: string[] = [];
+        for (const title of ["上卷", "下卷"]) {
+            const res = await novelsJson(novelsPath.workVolumes(workA), {
+                method: "POST",
+                jar,
+                body: {title, expectedTocVersion: await tocVersionOf(jar, workA)},
+            });
+            expect(res.status).toBe(201);
+            volumeIds.push((res.body as {volume: {id: string}}).volume.id);
+        }
+        const loose = await createChapterAs(jar, workA, "序章", {published: true});
+        const inUpper = await createChapterAs(jar, workA, "上卷第一章", {published: true, volumeId: volumeIds[0]});
+        const inLower = await createChapterAs(jar, workA, "下卷第一章", {published: true, volumeId: volumeIds[1]});
+        const draftOnly = await createChapterAs(jar, workA, "未发布草稿章", {published: false});
+        expect(
+            (
+                await novelsJson(novelsPath.workVolumesOrder(workA), {
+                    method: "PUT",
+                    jar,
+                    body: {expectedTocVersion: await tocVersionOf(jar, workA), volumeIds: [volumeIds[1], volumeIds[0]]},
+                })
+            ).status,
+        ).toBe(200);
+
+        // 作品 B：无封面无主题色的普通公开作品
+        const workB = await createWorkAs(jar, {title: "续读作品乙", visibility: "public"});
+        const chapterB = await createChapterAs(jar, workB, "乙的第一章", {published: true});
+
+        // 作品 C、D、E：非公开、已下架、已删除，各有一个已发布章
+        const workDraft = await createWorkAs(jar, {title: "续读草稿作品", visibility: "public"});
+        const chapterDraftWork = await createChapterAs(jar, workDraft, "草稿作品章", {published: true});
+        expect((await novelsJson(novelsPath.work(workDraft), {method: "PATCH", jar, body: {visibility: "draft"}})).status).toBe(200);
+        const workRemoved = await createWorkAs(jar, {title: "续读下架作品", visibility: "public"});
+        const chapterRemovedWork = await createChapterAs(jar, workRemoved, "下架作品章", {published: true});
+        expect(
+            (await novelsJson(novelsPath.adminWorkRemove(workRemoved), {method: "POST", jar: adminNovelsJar, body: {reason: "继续阅读合同测试"}})).status,
+        ).toBe(200);
+        const workDeleted = await createWorkAs(jar, {title: "续读已删作品", visibility: "public"});
+        const chapterDeletedWork = await createChapterAs(jar, workDeleted, "已删作品章", {published: true});
+        expect((await novelsJson(novelsPath.work(workDeleted), {method: "DELETE", jar})).status).toBe(204);
+
+        // 作品 F：章属于别的作品，或未发布，都要丢弃
+        const workF = await createWorkAs(jar, {title: "续读作品丙", visibility: "public"});
+        await createChapterAs(jar, workF, "丙的第一章", {published: true});
+
+        const resume = (items: Array<{workId: string; chapterId: string}>, from?: string) =>
+            novelsJson(novelsPath.worksResume(), {method: "POST", body: {items}, from});
+
+        // 游客调用：请求顺序为 B、A；缺失项被丢弃；A 的章序号（下卷在前）是 2，已发布章共 3
+        const res = await resume([
+            {workId: workB, chapterId: chapterB},
+            {workId: workDraft, chapterId: chapterDraftWork},
+            {workId: workA, chapterId: inLower},
+            {workId: workRemoved, chapterId: chapterRemovedWork},
+            {workId: workDeleted, chapterId: chapterDeletedWork},
+            {workId: "w_not_exist", chapterId: "c_not_exist"},
+        ]);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("cache-control")).toBe("private, no-store");
+        expect(res.body).toEqual({
+            items: [
+                {
+                    workId: workB,
+                    title: "续读作品乙",
+                    authorName: "续读作者",
+                    themeColor: null,
+                    hasCover: false,
+                    coverUrl: null,
+                    chapterId: chapterB,
+                    chapterTitle: "乙的第一章",
+                    chapterIndex: 1,
+                    publishedChapterCount: 1,
+                },
+                {
+                    workId: workA,
+                    title: "续读作品甲",
+                    authorName: "续读作者",
+                    themeColor: "#aabbcc",
+                    hasCover: true,
+                    coverUrl: `${NOVELS_API_PREFIX}${novelsPath.workCover(workA)}`,
+                    chapterId: inLower,
+                    chapterTitle: "下卷第一章",
+                    chapterIndex: 2,
+                    publishedChapterCount: 3,
+                },
+            ],
+        });
+
+        // 章序号与目录接口的阅读顺序一致：无卷章、下卷（已排到前面）、上卷
+        const toc = await novelsJson(novelsPath.workToc(workA));
+        const publishedOrder = (toc.body as {volumes: Array<{id: string}>; chapters: Array<{id: string; volumeId: string | null}>}).chapters.map((ch) => ch.id);
+        expect(publishedOrder).toEqual([loose, inLower, inUpper]);
+        const indices: number[] = [];
+        for (const chapterId of publishedOrder) {
+            const one = await resume([{workId: workA, chapterId}]);
+            indices.push((one.body as {items: Array<{chapterIndex: number}>}).items[0]!.chapterIndex);
+        }
+        expect(indices).toEqual([1, 2, 3]);
+
+        // 章不属于该作品、章未发布：整项丢弃；同一作品重复时只取第一项
+        const mismatched = await resume([{workId: workF, chapterId: loose}]);
+        expect(mismatched.body).toEqual({items: []});
+        const unpublished = await resume([{workId: workA, chapterId: draftOnly}]);
+        expect(unpublished.body).toEqual({items: []});
+        const duplicated = await resume([
+            {workId: workA, chapterId: draftOnly},
+            {workId: workA, chapterId: inUpper},
+        ]);
+        expect(duplicated.body).toEqual({items: []});
+        const firstWins = await resume([
+            {workId: workA, chapterId: inUpper},
+            {workId: workA, chapterId: loose},
+        ]);
+        const firstWinsItems = (firstWins.body as {items: Array<{chapterId: string; chapterIndex: number}>}).items;
+        expect(firstWinsItems.map((item) => [item.chapterId, item.chapterIndex])).toEqual([[inUpper, 3]]);
+
+        // 空数组返回空数组；恰好 20 项可以，超过上限与形状不对按 bad_request 拒绝
+        expect((await resume([])).body).toEqual({items: []});
+        const tooMany = Array.from({length: 21}, (_, i) => ({workId: `w_${String(i)}`, chapterId: `c_${String(i)}`}));
+        expect((await resume(tooMany)).status).toBe(400);
+        const atLimit = Array.from({length: 20}, (_, i) => ({workId: `w_${String(i)}`, chapterId: `c_${String(i)}`}));
+        expect((await resume(atLimit)).status).toBe(200);
+        expect((await novelsJson(novelsPath.worksResume(), {method: "POST", body: {items: [{workId: workA}]}})).status).toBe(400);
+        expect((await novelsJson(novelsPath.worksResume(), {method: "POST", body: {items: [], extra: 1}})).status).toBe(400);
     });
 });

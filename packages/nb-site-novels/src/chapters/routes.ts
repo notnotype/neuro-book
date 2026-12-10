@@ -39,7 +39,7 @@ import {sanitizeChapterMarkdown, sanitizePlainMetadata} from "../content/sanitiz
 import {generateId, isoTime} from "../crypto";
 import {NovelsFailure, readJsonBody} from "../errors";
 import type {DualRateLimiter} from "../rate-limit";
-import {queryWorkById, recomputeWorkStats, type WorkDbRow} from "../works/helpers";
+import {compareReadingOrder, queryWorkById, recomputeWorkStats, volumeRankMap, type WorkDbRow} from "../works/helpers";
 export interface ChaptersRoutesDeps extends FirstPartyAuthDeps {
     readonly writeLimiter: DualRateLimiter;
     readonly clientIp: (c: Context) => string | null;
@@ -261,8 +261,7 @@ function orderedChapters(db: Database, workId: string, publishedOnly: boolean): 
             `SELECT id, sort_order FROM volumes WHERE work_id = ? AND deleted_at IS NULL ORDER BY sort_order ASC, id ASC`,
         )
         .all(workId);
-    const volOrder = new Map<string, number>();
-    for (let i = 0; i < volumes.length; i += 1) volOrder.set(volumes[i]!.id, i + 1);
+    const volOrder = volumeRankMap(volumes);
 
     const chapters = db
         .query<ChapterRow, [string]>(
@@ -272,13 +271,7 @@ function orderedChapters(db: Database, workId: string, publishedOnly: boolean): 
         )
         .all(workId);
 
-    chapters.sort((a, b) => {
-        const va = a.volume_id === null ? 0 : (volOrder.get(a.volume_id) ?? Number.MAX_SAFE_INTEGER);
-        const vb = b.volume_id === null ? 0 : (volOrder.get(b.volume_id) ?? Number.MAX_SAFE_INTEGER);
-        if (va !== vb) return va - vb;
-        if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
-        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-    });
+    chapters.sort((a, b) => compareReadingOrder(a, b, volOrder));
     return chapters;
 }
 
