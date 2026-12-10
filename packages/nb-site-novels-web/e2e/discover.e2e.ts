@@ -377,6 +377,8 @@ test.describe("继续阅读条（输出 18、19）", () => {
         await page.locator("[data-discover-tag]", {hasText: "奇幻"}).first().click();
         await expect(page).toHaveURL("/");
         await expect(page.locator("[data-discover-resume]")).toBeVisible();
+        // 等列表换完（骨架退场、八部回来）再点：换页过渡里的旧条目点不到。
+        await expect(page.locator("[data-work-card]")).toHaveCount(8);
         await page.locator("[data-discover-tag]", {hasText: "奇幻"}).first().click();
         await expect(page.locator("[data-discover-heading]")).toHaveText("#奇幻");
         await expect(page.locator("[data-discover-resume]")).toHaveCount(0);
