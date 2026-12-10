@@ -51,6 +51,8 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 实施计划（2026-12-10）：[plan.md](plan.md) 与 plan/ 下三份（官方站、应用服务端、应用窗口）；界面定稿后补进 `feedback.messages` 输出 17 到 23 与 `feedback.issue-reports` 输出 7、8。设计审查一轮（两位 Sonnet，后端 17 条：阻断 3、重要 11、建议 3；前端 22 条：阻断 1、重要 14、建议 7），处理见 evidences/plan-review-r1-triage.txt，计划已按它改（拆记录、放弃通用 outbox、窗口的异步保存、nb-agent-ui 按工具 id 认等）。待确认清单在 Work 目录的 pending-confirmations.md。
 
+实施进度（2026-12-10）：S1 合同包、S2 官方站收件与管理接口、S4 应用服务端（草稿与待发的两条记录、`MessageSender`、`MessageService`、远程合同、对账）已在 Work 分支提交（最新 a6f803895）；变异检查：对账、中断尝试按发出过算、Retry-After 都有用例兜底。S3 管理面板与合同测试各由一个子代理在做，回来后审 diff 再合入。下一片 S5 窗口。
+
 ## 下一步
 
 1. 开发者确认计划（要点见 plan.md 第 10 节待确认：是否拆三个 Task、两处 Spec 改动、`confirm` 等待 8 秒）；确认后按段开工，S1 先行。

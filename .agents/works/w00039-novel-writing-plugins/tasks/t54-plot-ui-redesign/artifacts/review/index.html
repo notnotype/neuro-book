@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 16 轮：章节编排剩下的窗口</title>
+<title>第 18 轮：因果网的全书模式</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; --group: #f3f0e8; }
 * { box-sizing: border-box; }
@@ -15,98 +15,141 @@ h3 { margin: 0 0 8px; font-size: 16px; }
 section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .rec { margin: 0 0 16px; color: var(--rec); }
 .shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
-.stack { display: grid; gap: 16px; }
 .pair { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .pair .side { display: grid; gap: 16px; }
-@media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .pair, .opts { grid-template-columns: minmax(0, 1fr); } }
 .fig h3 { margin-bottom: 6px; font-size: 14px; color: var(--muted); font-weight: 600; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-weight: 600; white-space: nowrap; }
-tr.group td { background: var(--group); font-weight: 600; }
-td.order { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
-ol.steps { margin: 16px 0 0; padding-left: 1.4em; }
-ol.steps li + li { margin-top: 4px; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
-.crop { max-width: 540px; }
+.crop { max-width: 300px; }
+.opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.opt { padding: 14px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 10px; align-content: start; }
+.opt p { margin: 0; }
+.schem { display: block; width: 100%; height: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.schem text { font-size: 12px; fill: var(--text); }
+.schem .lane { font-size: 11px; fill: var(--muted); }
 </style>
 </head>
 <body>
 <main>
-<h1>第 16 轮：章节编排剩下的窗口</h1>
+<h1>第 18 轮：因果网的全书模式</h1>
 
-<section data-nbdev-question="r16-plotline" data-nbdev-type="confirm" data-nbdev-label="剧情线窗口与侧栏剧情线一区">
-  <h2>剧情线窗口与侧栏的“剧情线”一区这样可以吗？</h2>
-  <p class="rec"><strong>推荐通过：版式照编辑场景窗口，名字与意图当窗头，主支、明暗、状态、颜色放进横带；下面是核心人物与这条线在当前世界线上的场景，点一行就关窗、选中那张卡。侧栏的行照“视角”一区的写法。</strong></p>
+<section data-nbdev-question="r18-overview" data-nbdev-type="confirm" data-nbdev-label="全书模式：横道按剧情线、横轴按因果先后">
+  <h2>全书模式照这个样子看，可以吗？</h2>
+  <p class="rec"><strong>推荐通过：每条剧情线一道，从左往右按因果先后排，没有因果的地方按讲到的先后对齐，几条线怎么并行、在哪里交汇一屏看得到；远看只有小块，放大出标题和章号；点一场回到焦点模式。挂两条线的场景怎么画见下一题。</strong></p>
   <div class="pair">
     <div class="fig">
-      <h3>编辑“兄妹的心结”，侧栏“剧情线”一区展开</h3>
-      <img class="shot" src="r16/plotline-edit.webp" alt="剧情线窗口：拖动条写“剧情线”；大字“兄妹的心结”，下面一句意图；浅底横带里层级（主线、支线）、明暗（明线、暗线）、状态（进行中、休眠、已收束）、颜色九个色块；下面核心人物“星瑾、星瑕”，场景七行“第 1 场 第 1 章 第一个早上”到“设想 第 7 章 深夜对质”；页脚取消、保存。右边侧栏“剧情线”一区五行：色点、名字，下面一行“支线 · 明线 进行中 7 场”">
+      <h3>星瑕，世界线“重来的那个晚上”，25 场</h3>
+      <img class="shot" src="r18/overview.webp" alt="全书模式：左边五条横道依次是做个好哥哥 11、兄妹的心结 12、官方的腐败 7（淡）、双王 3（淡）、彗的研究 7；场景是带色边的小块，从左往右按因果先后排开，同一条线的场景用这条线的颜色连起来，因果是细灰线；做个好哥哥道上自己撞见变身与兄妹的心结道上彗说漏了嘴被一个淡虚框框住，标“2 选 1”；顶栏中间“焦点 / 全书”切换、方向、已发生 计划 设想三个开关，右边未接因 1、悬尾 2、倒置 1；右下缩放 81%">
     </div>
     <div class="side">
       <div class="fig">
-        <h3>新建：名字空着时描红，“新建”禁用</h3>
-        <img class="shot" src="r16/plotline-new.webp" alt="新建剧情线：名字框描红写着占位“剧情线名称（必填）”，意图占位“这条线要推进什么”，横带同上，核心人物空着，没有场景一段，“新建”按钮灰着">
+        <h3>霜钟录 623 场，看全貌</h3>
+        <img class="shot" src="r18/long.webp" alt="霜钟录全书模式缩到 2%：四条横道霜钟秘史 173、朝局易储 169、海路旧债 136、守夜密约 148（淡），每道是一串竖条小块，第 120 章往后的计划场景变成虚边；中间一处“2 选 1”">
       </div>
       <div class="fig">
-        <h3>590 宽</h3>
-        <img class="shot" src="r16/plotline-narrow.webp" alt="590 宽的剧情线窗口：层级、明暗、状态三行分段选择各占满一行，颜色一行九个色块，页脚按钮仍靠右">
+        <h3>放大到第 120 章，选中“铭文里的第二个名字”</h3>
+        <img class="shot" src="r18/zoom.webp" alt="放大到 105%：小块带标题和章号，选中的铭文里的第二个名字加蓝框，它的前因后果连线亮成蓝色，其余变淡；下方朝局易储道上陆九反水递情报、陆九死守密令截船被框住标“2 选 1”">
       </div>
-    </div>
-  </div>
-  <table style="margin-top:20px">
-    <tr><th>入口</th><th>做法</th></tr>
-    <tr><td>侧栏“剧情线”一区</td><td>排在“待排”与“视角”之间；区标题右端加号新建；行尾悬停才出现穿线、编辑；休眠与已收束的行淡一档</td></tr>
-    <tr><td>卡片上的剧情线胶囊</td><td>点开的前后场浮层里加“编辑剧情线”</td></tr>
-    <tr><td>改名、改色</td><td>卡片胶囊、穿线下拉、侧栏与编辑场景窗口里的胶囊一起变，能撤销</td></tr>
-  </table>
-</section>
-
-<section data-nbdev-question="r16-others" data-nbdev-type="confirm" data-nbdev-label="视角、待定决策窗口与拍板浮层">
-  <h2>编辑视角、新建待定决策两个窗口与拍板浮层这样改可以吗？</h2>
-  <p class="rec"><strong>推荐通过：两个窗口的拖动条、窗头、标签与页脚和编辑场景窗口同一条左边线（实测四个窗口都是 0 像素差）；视角有五个短属性，放进横带；待定决策只有剧情线、截点两项，不要横带，免得把“问题、候选”隔开。两题都通过，章节编排整块定稿。</strong></p>
-  <div class="stack">
-    <div class="pair" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr)">
-      <div class="fig">
-        <h3>编辑视角“星瑕家里”</h3>
-        <img class="shot" src="r16/pov-window.webp" alt="编辑视角窗口：拖动条写“视角”，大字“星瑕家里”；浅底横带里关联类型（人物、地点、主题）、关联对象“南城公寓”、起始章“前史 · 旧日档案”、退役章“未退役（持续至末尾）”、轨道色八个色块；页脚取消、保存">
+      <div class="fig crop">
+        <h3>590 宽：横道改成竖列</h3>
+        <img class="shot" src="r18/narrow.webp" alt="590 宽的全书模式：道头排在顶上，先后从上往下，小块标题只露两三个字">
       </div>
-      <div class="fig">
-        <h3>新建待定决策</h3>
-        <img class="shot" src="r16/decision-window.webp" alt="新建待定决策窗口：拖动条写“待定决策”，大字问题“巡检组从哪条线索查到旧魔偶”；剧情线“官方的腐败”与截点“第 8 章前”并排；候选设想两个一样高的输入框，行尾叉号删除，下面“加一项候选”；页脚左边“有未保存的修改”，右边取消、新建">
-      </div>
-    </div>
-    <div class="fig crop">
-      <h3>拍板浮层</h3>
-      <img class="shot" src="r16/resolve-popover.webp" alt="拍板浮层：标题“星瑾怎么认出哥哥”，选择候选两张选项框（自己撞见变身、彗说漏了嘴，各带一句描述），排入章节“第 4 章 · 家长会与旧账”与视角“学校”两个小号下拉，右下取消、拍板">
     </div>
   </div>
   <table style="margin-top:20px">
     <tr><th>行为</th><th>做法</th></tr>
-    <tr><td>新建待定决策</td><td>问题空着描红；问题空着或候选不到两项时“新建”禁用，不写原因</td></tr>
-    <tr><td>拍板</td><td>选一个候选拍板，它转成计划排进所选章节，待定决策从待排里移走</td></tr>
+    <tr><td>横道</td><td>主线在上、支线在下，暗线整道淡一档；没挂线的场景放最下面一道；道头留在左边不随平移走，数字是这条线在这条世界线上的场数</td></tr>
+    <tr><td>横轴</td><td>前因一定在后果左边（星瑕 34 条、霜钟录 604 条前因逐条量过）；没有因果约束的按章序、章内序对齐；设想和没排章的放在它最晚的前因之后，没有前因的放在已排章的后面</td></tr>
+    <tr><td>缩放</td><td>只缩横轴，道高不变；42% 以下只有小块，42% 起出短标题，82% 起出标题与章号；悬停一场浮出标题、章与一句话</td></tr>
+    <tr><td>线</td><td>同一条剧情线按先后用自己的颜色连起来；因果是细灰线，悬停或选中一场时只亮它的前因后果，其余变淡</td></tr>
+    <tr><td>待定决策</td><td>几个候选留在各自的道上，用一个淡虚框框住、标“2 选 1”；候选不在相邻的道上时改用括号，不把中间道的场景框进去</td></tr>
+    <tr><td>筛选</td><td>世界线一次一条；选一条剧情线时其余变淡；已发生、计划、设想三个开关，关掉的淡到约一成，不拿掉，位置不动</td></tr>
+    <tr><td>回到焦点</td><td>点一场，或点三张清单里的一条，带过渡切回焦点模式，焦点就是这一场</td></tr>
   </table>
 </section>
 
-<section data-nbdev-question="r16-lib" data-nbdev-type="multi" data-nbdev-label="这一轮复盘出的三处组件，选你同意改的" data-nbdev-recommend="object-header,swatch-names,field-center">
-  <h2>这一轮复盘出的三处组件，改吗？</h2>
-  <p class="rec"><strong>推荐三条都改：第一条现在是四个窗口各抄一份；后两条一条读屏念出“oklch(0.58 0.14 40)”，一条要窗口写样式把标签挪正，都是调用方在替组件补。</strong></p>
+<section data-nbdev-question="r18-transfer" data-nbdev-type="single" data-nbdev-label="挂两条线的场景，另一条线怎么穿过它" data-nbdev-recommend="ghost">
+  <h2>挂两条线的场景，另一条线怎么画？</h2>
+  <p class="rec"><strong>推荐 B 影子站：每条线留在自己的道上，看并行推进时一道一道读得下去。现在的换乘站在星瑕里不好读：25 场有 14 场挂两条线，兄妹的心结 12 场只有 7 场在自己道上，线在几道之间来回折。</strong></p>
+  <div class="opts">
+    <div class="opt" data-nbdev-option="metro" data-nbdev-label="A 换乘站（现在）">
+      <h3>A 换乘站（现在）</h3>
+      <svg class="schem" viewBox="0 0 520 200" role="img" aria-label="A：兄妹的心结的橙线从大灾难往上折到第一个早上，再折回一起吃晚饭，又往上折到校门外的白车，最后折回魔偶信号失效；做个好哥哥的蓝线在上面一道直着走">
+        <rect x="0" y="0" width="520" height="100" fill="#f3f0e8"/>
+        <text class="lane" x="6" y="14">做个好哥哥</text>
+        <text class="lane" x="6" y="114">兄妹的心结</text>
+        <path d="M50 50 H450" stroke="#2f6fbf" stroke-width="3" fill="none"/>
+        <path d="M50 150 C105 150 100 50 155 50 C205 50 200 150 255 150 C305 150 300 50 355 50 C405 50 400 150 450 150" stroke="#c0583a" stroke-width="3" fill="none"/>
+        <g stroke="#cfc8bb" fill="#fff">
+          <rect x="12" y="39" width="76" height="22" rx="3"/><rect x="110" y="39" width="90" height="22" rx="3"/><rect x="217" y="39" width="76" height="22" rx="3"/><rect x="310" y="39" width="90" height="22" rx="3"/><rect x="412" y="39" width="76" height="22" rx="3"/>
+          <rect x="12" y="139" width="76" height="22" rx="3"/><rect x="210" y="139" width="90" height="22" rx="3"/><rect x="398" y="139" width="104" height="22" rx="3"/>
+        </g>
+        <g fill="#c0583a"><rect x="192" y="45" width="5" height="10"/><rect x="392" y="45" width="5" height="10"/></g>
+        <text x="20" y="54">回家</text><text x="118" y="54">第一个早上</text><text x="225" y="54">便利店</text><text x="318" y="54">校门外的白车</text><text x="420" y="54">深夜对质</text>
+        <text x="20" y="154">大灾难</text><text x="218" y="154">一起吃晚饭</text><text x="406" y="154">魔偶信号失效</text>
+      </svg>
+      <p>场景放在较主的那条道上，另一条线弯过去穿过它，站上有两种颜色。</p>
+      <img class="shot" src="r18/transfer-now.webp" alt="星瑕全书模式左半边的局部：兄妹的心结、彗的研究两条线从下面的道斜着穿到做个好哥哥道上的场景，又折回来，和灰色的因果线交错在一起">
+    </div>
+    <div class="opt" data-nbdev-option="ghost" data-nbdev-label="B 影子站">
+      <h3>B 影子站</h3>
+      <svg class="schem" viewBox="0 0 520 200" role="img" aria-label="B：两条线都在自己道上直着走；兄妹的心结道上在第一个早上、校门外的白车的位置各有一个空心小圈，用竖的虚线连到上面一道的场景">
+        <rect x="0" y="0" width="520" height="100" fill="#f3f0e8"/>
+        <text class="lane" x="6" y="14">做个好哥哥</text>
+        <text class="lane" x="6" y="114">兄妹的心结</text>
+        <path d="M50 50 H450" stroke="#2f6fbf" stroke-width="3" fill="none"/>
+        <path d="M50 150 H450" stroke="#c0583a" stroke-width="3" fill="none"/>
+        <g stroke="#8a8478" stroke-width="1.5" stroke-dasharray="3 3"><path d="M155 61 V143"/><path d="M355 61 V143"/></g>
+        <g stroke="#cfc8bb" fill="#fff">
+          <rect x="12" y="39" width="76" height="22" rx="3"/><rect x="110" y="39" width="90" height="22" rx="3"/><rect x="217" y="39" width="76" height="22" rx="3"/><rect x="310" y="39" width="90" height="22" rx="3"/><rect x="412" y="39" width="76" height="22" rx="3"/>
+          <rect x="12" y="139" width="76" height="22" rx="3"/><rect x="210" y="139" width="90" height="22" rx="3"/><rect x="398" y="139" width="104" height="22" rx="3"/>
+        </g>
+        <g fill="#fff" stroke="#c0583a" stroke-width="2.5"><circle cx="155" cy="150" r="6"/><circle cx="355" cy="150" r="6"/></g>
+        <g fill="#c0583a"><rect x="192" y="45" width="5" height="10"/><rect x="392" y="45" width="5" height="10"/></g>
+        <text x="20" y="54">回家</text><text x="118" y="54">第一个早上</text><text x="225" y="54">便利店</text><text x="318" y="54">校门外的白车</text><text x="420" y="54">深夜对质</text>
+        <text x="20" y="154">大灾难</text><text x="218" y="154">一起吃晚饭</text><text x="406" y="154">魔偶信号失效</text>
+      </svg>
+      <p>场景只在较主的道上画一次；另一条线在自己道上同一位置留一个空心小圈，用竖的虚线连到场景。悬停、点小圈等于悬停、点那一场；道头的场数就是这道上的站数。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>下一轮直接改</h2>
   <table>
-    <tr><th>改动</th><th>现在</th></tr>
-    <tr data-nbdev-option="object-header" data-nbdev-label="浮动窗口提供对象窗口的抬头"><td>FloatingWindow 提供对象窗口的抬头：拖动条（种类小字、右端控件、给关闭按钮让位）、名字一档大字、名字下一句话</td><td>编辑场景、剧情线、视角、待定决策四个窗口都是这套抬头；编辑场景窗口自己写了一份，另外三个共用草稿里抽的一个组件，拖动、让位、左边线都靠约定的 CSS 变量与属性拼出来</td></tr>
-    <tr data-nbdev-option="swatch-names" data-nbdev-label="色块可以带名字"><td>ColorSwatches 的色块可以带名字</td><td>色块只收颜色值，读屏念的是“oklch(0.58 0.14 40)”；色板本来有名字（青黛、松绿、赭石……），传不进去</td></tr>
-    <tr data-nbdev-option="field-center" data-nbdev-label="横排字段里没有文字的控件与标签对齐"><td>Field 横排时，没有文字的控件（色块这类）与标签对齐</td><td>横排按文字基线对齐，色块没有文字，标签比色块中线低 7 像素；剧情线、视角两个窗口各写了一条样式改成居中</td></tr>
+    <tr><th>问题</th><th>改法</th></tr>
+    <tr><td>霜钟录全书模式里滚轮缩放每帧约 115 毫秒，看着一顿一顿（拖动平移每帧约 17 毫秒，流畅；切到全书约 1.4 秒）。缩放比例的文字和 623 个小块在同一个组件里，比例一变整张图重新渲染</td><td>比例文字与小块分开，缩放只改变量，不触发小块重新渲染</td></tr>
+    <tr><td>590 宽的竖列里，同一位置并排几场时挤出道外，最左一列被裁掉；小块标题只剩两三个字</td><td>道宽按并排的场数算；竖列的小块只放标题，可以折两行</td></tr>
+    <tr><td>星瑕左边的“2 选 1”标签盖住了“成了失忆的…”的标题</td><td>标签放到框外</td></tr>
+    <tr><td>两个标签共用当前场景时，在因果网选中别的章的场景（例如前史的“被利用，又被抛弃”），章节编排顶栏切到了那一章，列表却没滚过去，看不到选中</td><td>和点顶栏章号一样滚过去，并选中那一场</td></tr>
+    <tr><td>加前因回车接上后，焦点掉到页面上，接着按 Ctrl+Z 撤销不了（点撤销按钮可以）</td><td>原因在 Popover，见下面组件复盘；改完草稿不用动</td></tr>
   </table>
 </section>
 
 <section>
-  <h2>核过，不是问题</h2>
+  <h2>组件复盘：这一轮直接改库</h2>
   <table>
-    <tr><th>Gemini 报的</th><th>核实</th></tr>
-    <tr><td>FloatingWindow 不传高度时正文塌成零高</td><td>md 档的高度本来随内容；是窗口里的内层写了 flex 基准 0 才塌，改成按内容后正常，属于写法问题</td></tr>
-    <tr><td>拍板浮层的选项框不随小号变小</td><td>每个候选是标题加一句描述，两行字本来比小号下拉高；组件文档写明选项框不分尺寸</td></tr>
-    <tr><td>IconButton 没有叫 ghost 的变体</td><td>它的 default 就是无框的那一种，只是名字不同；改名要动全部调用方，收益小</td></tr>
-    <tr><td>页脚按钮铺满整行时不显示“有未保存的修改”</td><td>只在 420 像素以下的窄框里这样，组件按手机宽度设计：平时不占那一行，关窗时照样问要不要放弃修改；剧情线窗口在 590 宽时 556 像素，状态照常显示</td></tr>
+    <tr><th>组件</th><th>现在</th><th>改法</th></tr>
+    <tr><td>nb-ui 的 Popover</td><td>被调用方关掉后把焦点还给锚点，读的是关掉那一刻的 anchor；调用方关浮层时常把 anchor 一起清空（加前因就是这样写的），焦点就还不回去</td><td>打开时记下锚点，关掉后还给记下的那个；锚点已经不在页面上时再退回现在的做法</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>上一轮要改的，核过</h2>
+  <table>
+    <tr><th>要改的</th><th>现在</th></tr>
+    <tr><td>“重来的那个晚上”被摆到焦点右边</td><td>焦点是“星瑾发现魔偶”时图里没有它，和别的“另有前因”一样不进图</td></tr>
+    <tr><td>加前因</td><td>卡片上的链接按钮打开浮层：22 个候选按相关度排，会成环的“深夜对质”不能选、写“会成环”；搜“便利”只剩便利店，回车接上，连线出现，撤销能退回；全程能用键盘</td></tr>
+    <tr><td>“断开前因”比“保存”还重</td><td>改成红字的文字按钮，保存仍是蓝底主按钮</td></tr>
+    <tr><td>待定决策框头的问题被截断</td><td>换行显示</td></tr>
+    <tr><td>连线浮层锚在隐形元素上</td><td>改用 Popover 的 reference 贴连线中点，浮层离中点 14 像素；画布里不再有隐形元素</td></tr>
+    <tr><td>样本里有因果环</td><td>两份样本四条世界线逐条查过都没有环；故意接一条成环的前因能查出来</td></tr>
+    <tr><td>和章节编排挤在一个宿主里</td><td>拿掉了；Lab 里只留一个演示，左右各一个标签共用一份数据，章节编排顶栏的“因果网”按钮让右边获得焦点</td></tr>
+    <tr><td>草稿为 Splitter 写的阈值与恢复尺寸</td><td>删掉了，用库的缺省值</td></tr>
+    <tr><td>（走查时发现）全书模式的剧情线一条都画不出来</td><td>推进线取了节点上不存在的字段，主会话改了</td></tr>
   </table>
 </section>
 
@@ -134,6 +177,10 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <tr><td>删除剧情线</td><td>剧情线现在只能新建与修改；删了以后场景上挂的这条线、待定决策的剧情线怎么办没定，也可以不让删、只用“已收束”</td></tr>
     <tr><td>剧情线的颜色</td><td>样本里几条线的颜色不在色板里；新建时取第一个没用过的色板颜色，可能和已有的线几乎一样（新线拿到青黛，“做个好哥哥”也是蓝）</td></tr>
     <tr><td>设定变化的结构</td><td>一条设定变化存成一句“对象：变化”，编辑窗口按第一个冒号拆成两格；对象名里带冒号时拆错。正式模型分成对象与变化两项，对象以后关联世界条目</td></tr>
+    <tr><td>收尾的场景（悬尾的口径）</td><td>悬尾现在只算已发生与计划。主线上“冷战的清晨”是回溯前那条线的自然收尾，也被算成悬尾；要么场景加“收尾”标记，要么挂的剧情线都已收束的不算</td></tr>
+    <tr><td>因果环</td><td>同一世界线里新接的前因会拒绝成环；样本里本来就有环（演示倒置时接错的）。正式模型要定：禁止成环，导入或 Agent 写入的已有环怎么报</td></tr>
+    <tr><td>分叉点只记到章</td><td>霜钟录的“霜钟倒转”线只记了第 118 章分叉，没记哪一场，因果网里的分叉入口挂不到卡片上</td></tr>
+    <tr><td>待定决策的前因记在哪</td><td>“星瑾怎么认出哥哥”的前因记在决策上（重来的那个晚上），两个候选各自又有前因（星瑾发现魔偶）；两处都能记，口径没定</td></tr>
   </table>
 </section>
 
@@ -155,6 +202,9 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <li>编辑窗口照第 12 轮的自由设计改：标题就是窗头、属性放进铺底贴满窗宽的横带（页脚不铺底）；字段白底细边在主题里试；七条组件改动都要；自由设计这个做法并进 design-review（12-09）</li>
     <li>编辑场景窗口按第 13 轮定，第 14 轮补齐页脚对齐、小号复选框与只读下拉后定稿；nbook 主题的字段改成白底细边（12-09）</li>
     <li>组件清单与先后按第 15 轮：章节编排剩下的窗口先做，因果网编辑其次，总览页与人物分页再后，故事侧栏收尾；Checkbox、Switch 的文字加次要色一档与 Select 只读收掉箭头位置都改（12-09）</li>
+    <li>剧情线窗口、视角与待定决策窗口、拍板浮层按第 16 轮定，章节编排整块定稿；对象窗口的抬头、色块带名字、色块与标签对齐都改进组件库（12-10）</li>
+    <li>因果网编辑视图的注意力排序：以焦点为中心看前后两层，左因右果按层排，两层外收成端头，世界线一次一条，三张清单只显示数字，前因可带一句“为什么”；单独一个标签页，与章节编排并排时选中同步（12-10）</li>
+    <li>因果网的焦点看法与就地编辑（接前因、写“为什么”、加设想、合成待定决策与拍板）按第 17 轮定；不和章节编排挤在一个宿主里，因果网是编辑器里的独立标签，两个标签共用当前场景，章节编排顶栏的按钮没开时在旁边分屏打开、开了就切过去；另加一个看全部剧情关系的“全书”模式；Splitter 收起策略的缺省值与 DropdownMenu 单选项必须写 group 都改进组件库（12-10）</li>
   </ol>
 </section>
 </main>

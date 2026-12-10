@@ -543,6 +543,35 @@ describe("splitter 键盘手势与可访问性", () => {
         expect(panelSizes(wrapper)).toEqual([155, 343, 200]);
     });
 
+    it("收起策略只写 collapsedSize 与 collapsed：拖动按缺省 24 的阈值收起，Enter 恢复到面板的 defaultSizePx", async () => {
+        const bare: SplitterPanelConfig[] = [
+            {id: "outline", defaultSizePx: 200, minSizePx: 150, sizing: "fixed", collapse: {collapsedSize: 0, collapsed: false}},
+            {id: "editor", defaultSizePx: 300},
+            {id: "inspector", defaultSizePx: 200, sizing: "fixed"},
+        ];
+        const dragged = mountSplitter(bare);
+        await nextTick();
+        stubSashRects(dragged);
+        press(dragged, 0);
+        // 理想尺寸 126 = 最小 150 − 24：还没越过阈值，停在最小尺寸
+        move(dragged, 0, -74);
+        await nextFrame();
+        expect(panelSizes(dragged)).toEqual([150, 348, 200]);
+        // 124：越过缺省阈值，收起
+        move(dragged, 0, -76);
+        await nextFrame();
+        expect(dragged.emitted("gesture-update")?.at(-1)?.[0]).toMatchObject({sizesPx: [0, 498, 200], collapsed: {outline: true}});
+
+        const collapsedPanels: SplitterPanelConfig[] = [{...bare[0]!, collapse: {collapsedSize: 0, collapsed: true}}, bare[1]!, bare[2]!];
+        const restored = mountSplitter(collapsedPanels, {sizesPx: [0, 498, 200]});
+        await nextTick();
+        const sash = sashElements(restored)[0]!;
+        pressKey(sash, "Enter");
+        pressKey(sash, "Enter", {type: "keyup"});
+        await nextTick();
+        expect(restored.emitted("gesture-end")?.[0]?.[0]).toMatchObject({sizesPx: [200, 298, 200], collapsed: {outline: false}});
+    });
+
     it("拖过收起阈值又拖回按下的位置：补发一次开始时的预览，松手不提交", async () => {
         const wrapper = mountSplitter(COLLAPSIBLE_PANELS);
         await nextTick();

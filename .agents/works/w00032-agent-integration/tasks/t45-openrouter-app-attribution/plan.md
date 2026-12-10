@@ -51,3 +51,16 @@
 
 - 不做英文版隐私政策（官方站第一版只有中文）。
 - 风险：`HTTP-Referer` 一经发出即成为 OpenRouter 上的固定身份，换网址等于换应用；已按开发者决定用 `https://neurobook.net`。
+
+## 9. 第二稿（实现审查第 1 轮之后，决定 6–8）
+
+第一版把附加头放进请求自己的 `headers`，管不到 pi-ai 在 OpenRouter 模板下自己加的头（见 README 决定 6 之前的说明）。改为在发出前的最后一层整理：
+
+- **nb-harness**（`src/kernel/model/omp.ts` 的发送包装 `guarded`，以及 `src/models/` 里把服务商目标变成 `OmpTarget` 的 `buildResolution` 选项）：`OmpTarget` 加可选的发出前整理钩子，形状大致是 `adjustHeaders?: (url: URL, headers: Headers) => void`，在合并请求头、剥占位认证头之后、交给 `send ?? fetch` 之前调用；`buildResolution` 的选项同名透传，与 `route` 同类。内核不写应用名；钩子抛错按发请求失败处理（不吞）。
+- **nb-models**：依赖 `appHeaders` 换成同一形状的整理钩子（宿主给），只在 `build`（发请求的解析）里传，列表与协议检测不传。用户在服务商与模型上配的头（`env:` 已解析的值，按名字小写）一并交给宿主，宿主据此保留用户的值；第一版在 `call` 外包一层的做法删掉。仍不进凭据身份与解析过期的核对。
+- **neuro-book models 插件**（`backend/attribution.ts`）：地址主机是 `openrouter.ai` 或子域名（主机名去掉末尾的点再比）时：
+  - 归属三条（含旧名 `X-Title`）：用户配了的设成用户的值；否则开关开设我们的值，开关关删掉。
+  - `X-OpenRouter-Cache`、`X-OpenRouter-Cache-TTL`：用户没配就删。
+  - `User-Agent`：用户没配且开关开时，在原值前加 `NeuroBook/<应用版本> `；开关关不动。应用版本取宿主已有的版本来源。
+- **测试**：要测到 pi-ai 的真实 OpenRouter 路径（OpenRouter 模板、本机假端点实收的头）：开关开时实收我们的三条、没有 omp 的归属与缓存头、User-Agent 以 `NeuroBook/` 开头；开关关时没有任何归属头与缓存头；用户配小写同名头时实收只有用户的值；列表与协议检测不带；主机判断含末尾点。不为测试在产品代码里加分支。
+- **Spec 与隐私政策**：输出 27 按以上改写（含响应缓存关掉、User-Agent），验收 8 同步；隐私政策那一条改成“关掉后不再注明来源”，不提缓存。

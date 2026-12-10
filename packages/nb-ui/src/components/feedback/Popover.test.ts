@@ -67,6 +67,27 @@ describe("Popover 锚在外部元素上", () => {
         await vi.waitFor(() => expect(document.activeElement).toBe(anchor()));
     });
 
+    it("调用方关掉时把 anchor 一起清空，焦点仍回到打开时的锚点", async () => {
+        // 调用方常这样写：记下点的是哪个按钮，有就开、清空就关（w00039 t54 草稿的“加前因”）。
+        const button = shallowRef<HTMLElement | null>(null);
+        const openedFrom = shallowRef<HTMLElement | null>(null);
+        const Host = defineComponent({
+            setup: () => () => [
+                h("button", {"ref": button, "type": "button", "data-anchor": "", "onClick": () => (openedFrom.value = button.value)}, "加前因"),
+                h(Popover, {"open": openedFrom.value !== null, "anchor": openedFrom.value, "label": "加前因", "onUpdate:open": (value: boolean) => {
+                    if (!value) openedFrom.value = null;
+                }}, {default: () => h("input", {"data-inside": ""})}),
+            ],
+        });
+        mounted.push(mount(Host, {attachTo: document.body}));
+        await settle();
+        document.querySelector<HTMLButtonElement>("[data-anchor]")!.click();
+        await settle();
+        document.querySelector<HTMLInputElement>("[data-inside]")!.focus();
+        openedFrom.value = null;
+        await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-anchor]")));
+    });
+
     it("没给锚点时回到触发器", async () => {
         const open = ref(false);
         const Host = defineComponent({

@@ -1,5 +1,5 @@
 /**
- * `nbook.models` 的设置项（docs/specs/models/service.md“输入与前置条件”）：服务商与模型、模型角色、压缩触发点与流的两个时限。
+ * `nbook.models` 的设置项（docs/specs/models/service.md“输入与前置条件”）：服务商与模型、模型角色、压缩触发点、流的两个时限与向 OpenRouter 的归属请求头。
  * 形状与缺省值在 `@notnotype/nb-models/config`，这里定分区、文字与允许的层：都只允许用户层（指定网络地址与凭据来源的项不让
  * 项目层改，configuration.md 的作者规则），只由本插件的服务端写（service.md 输出 6）。
  */
@@ -64,5 +64,16 @@ export const modelsSettings = defineSettings("nbook.models", {
         section: RUN_GUARDS_SECTION,
         group: "requests",
         order: 30,
+    },
+    /** 发往 OpenRouter 的请求带应用归属请求头（docs/specs/models/service.md 输出 27）；缺省开。 */
+    openRouterAttribution: {
+        schema: Type.Boolean(),
+        default: true,
+        title: modelsText("settings.openRouterAttribution.title"),
+        description: modelsText("settings.openRouterAttribution.description"),
+        layers: ["user"],
+        section: RUN_GUARDS_SECTION,
+        group: "requests",
+        order: 40,
     },
 });

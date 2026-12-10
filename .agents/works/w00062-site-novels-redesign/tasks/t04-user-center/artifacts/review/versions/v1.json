@@ -1,0 +1,48 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t04-user-center",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：作者公开主页",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "3cf75481552a7867ab855053bb0d87780ce2355e3cae22e028a6d59454978a53",
+    "files": [
+        "index.html",
+        "r1/desktop.webp",
+        "r1/mobile-no-bio.webp",
+        "r1/mobile.webp",
+        "r1/owner.webp"
+    ],
+    "questions": [
+        {
+            "id": "author-page",
+            "type": "single",
+            "label": "作者公开主页的版式定稿吗？",
+            "options": [
+                {
+                    "value": "approve",
+                    "label": "定稿"
+                },
+                {
+                    "value": "revise",
+                    "label": "还要改"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "approve"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-10T04:23:30.777Z"
+}

@@ -1,0 +1,165 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00058-agent-resources-in-workbench",
+    "taskId": "t04-explorer-views-by-type",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：侧栏拆成四个视图",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e9c1677e970076268bec3faf89edb26e4012be19a2c1485fca884569328dc3f8",
+    "files": [
+        "index.html",
+        "r1/all-a.webp",
+        "r1/all-b.webp",
+        "r1/all-open.webp",
+        "r1/compact-500.webp",
+        "r1/empty-open.webp",
+        "r1/error-more.webp",
+        "r1/now.webp",
+        "r1/overview.webp",
+        "r1/scope-header.webp",
+        "r1/scope-segmented.webp",
+        "r1/tree-flat.webp",
+        "r1/tree-grouped.webp"
+    ],
+    "questions": [
+        {
+            "id": "scope-toggle",
+            "type": "single",
+            "label": "“开着的 / 全部”的切换放哪？",
+            "options": [
+                {
+                    "value": "header",
+                    "label": "A 标题行按钮"
+                },
+                {
+                    "value": "segmented",
+                    "label": "B 顶部分段条"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "header"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "all-view",
+            "type": "single",
+            "label": "“全部”里怎么找、怎么加载？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A 常驻搜索、自动加载、标出开着的"
+                },
+                {
+                    "value": "b",
+                    "label": "B 搜索按钮、加载更多、只标当前"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "session-tree",
+            "type": "single",
+            "label": "展开一个会话，下面怎么排？",
+            "options": [
+                {
+                    "value": "flat",
+                    "label": "A home 平铺，末尾临时文件"
+                },
+                {
+                    "value": "grouped",
+                    "label": "B home 与临时文件两个子项"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "flat"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "session-log",
+            "type": "single",
+            "label": "会话目录里的 session.jsonl 还显示吗？",
+            "options": [
+                {
+                    "value": "hidden",
+                    "label": "A 缺省藏起，标题行开关"
+                },
+                {
+                    "value": "always",
+                    "label": "B 照旧总显示"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "hidden"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "collapsed-title",
+            "type": "single",
+            "label": "收起的分区标题要不要带补充？",
+            "options": [
+                {
+                    "value": "clean",
+                    "label": "A 只写名字"
+                },
+                {
+                    "value": "hint",
+                    "label": "B 带数量或只读"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "clean"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rest",
+            "type": "confirm",
+            "label": "其余照原型",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-10T07:01:45.920Z"
+}

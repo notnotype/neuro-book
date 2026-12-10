@@ -17,7 +17,7 @@ owners:
 
 - 不承诺跨子域共享 `account.neurobook.net` 的会话 Cookie。
 - 不承诺第一版支持 NeuroBook `.zip` 项目包导入、`.epub` 导入导出、桌面端一键直推、定时发布、逐行可视化 Diff、多作者合著或实时协同编辑。
-- 不承诺第一版支持书架收藏、点赞推荐、排行榜、全文检索（FTS5）、云端跨设备阅读进度同步、付费阅读或章节正文外部图片直连。
+- 不承诺第一版支持点赞推荐、排行榜、关注与粉丝、全文检索（FTS5）、付费阅读或章节正文外部图片直连；阅读位置的跨设备同步不含滚动偏移与页码，也不提供离线删除队列（输出 21）。
 - 不承诺第一版提供前台用户举报工单系统；管理员处置依托检索与审计记录。
 - 不承诺在发布前对每部作品或章节进行人工预审；采用已登录创作加管理员事后下架兜底。
 - 不承诺跨模块管理员处置与账号中心变更在同一个数据库事务内原子生效（实时复核把竞态窗口压到短窗口，见状态与转换）。
@@ -57,7 +57,7 @@ owners:
 | `GET /auth/login?next=<相对路径>` | 发起 OIDC 授权码 + S256 PKCE 登录 |
 | `GET /auth/callback` | 校验状态与回调，换码并建立 14 天 BFF 会话 |
 | `POST /auth/logout` | 删除本域 BFF 会话并清 Cookie，尽力通知账号侧撤权（需同源 `Origin`） |
-| `GET /api/novels/v1/me` | 读取当前登录会话概要与作者投影；未登录回 401 |
+| `GET /api/novels/v1/me` | 读取当前登录会话概要与作者投影（含笔名与简介，输出 23）；未登录回 401 |
 | `GET /novels/:workId`、`GET /novels/:workId/chapters/:chapterId`（含 `HEAD`） | 浏览器导航页与轻量 SEO/OG 注入；当 `unlisted` 入口带 `?key=<令牌>` 时兑换分享票据并 303 重定向至不含 `key` 的地址 |
 | `GET /robots.txt`、`GET /sitemap.xml` | 搜索引擎规则与公开作品站点地图 |
 
@@ -66,6 +66,8 @@ owners:
 | 类别 | 接口 | 权限 |
 |---|---|---|
 | 公开/授权读 | `GET works`、`POST works/resume`、`GET works/:workId`、`GET works/:workId/toc`、`GET works/:workId/cover`、`GET chapters/:chapterId` | 书库列表仅返回 `public`；`POST works/resume` 是只读的批量水合，游客可用（输出 18）；单作品、目录、封面与章节按统一可见性判定 |
+| 用户中心（均需登录，输出 20 到 23） | `GET me/summary`、`GET me/bookshelf`、`GET/PUT/DELETE me/bookshelf/:workId`、`GET me/reading-history`、`GET me/reading-sync`、`PUT me/reading-positions`、`DELETE me/reading-positions`、`DELETE me/reading-positions/:workId`、`PUT me/reader-prefs`、`GET me/comments`、`PATCH me/author-profile` | 登录用户，只能操作自己的数据；同步写入另有账号维度限流（输出 21） |
+| 作者公开主页 | `GET authors/:username`；`GET works?author=<用户名>` | 游客可用，输出 23 |
 | 创作作品管理 | `GET studio/works`、`POST works`、`PATCH works/:workId`、`DELETE works/:workId`、`POST works/:workId/unlisted-token/rotate`、`PUT works/:workId/cover`、`DELETE works/:workId/cover` | 作者 |
 | 分卷与调序 | `POST works/:workId/volumes`、`PATCH volumes/:volumeId`、`DELETE volumes/:volumeId`、`PUT works/:workId/volumes/order`、`PUT works/:workId/chapters/order`、`POST chapters/:chapterId/move` | 作者（带 `expectedTocVersion`） |
 | 章节、草稿与版本 | `POST works/:workId/chapters`、`GET chapters/:chapterId/draft`、`PUT chapters/:chapterId/draft`、`POST chapters/:chapterId/publish`、`POST chapters/:chapterId/unpublish`、`DELETE chapters/:chapterId`、`GET chapters/:chapterId/revisions`、`GET chapters/:chapterId/revisions/:revisionId`、`POST chapters/:chapterId/revisions/:revisionId/rollback` | 作者（保存/发布/回滚带 `expectedDraftVersion`） |
@@ -121,10 +123,23 @@ owners:
     - 已知限制：详情页目录没有“展开本卷较早的 N 章”；站点界面文字目前只有简体中文；阅读位置只记到块与段落，不含滚动偏移；听书入口灰显。
 
 15. **站点外壳与导航。** 除沉浸页（阅读页 `/novels/:workId/chapters/:chapterId` 与写作台 `/studio/works/:workId`）外，所有页面共用一个站点外壳：顶栏、会话提示条（登录状态变化、条款复核等）与页脚在换页时保持不动，只有中间的页面内容切换。沉浸页不带外壳，自己管顶部。顶栏从左到右是品牌、搜索框、写作入口与头像菜单；游客没有头像菜单，改为登录按钮；头像只显示昵称首字（不加载账号站头像图）。头像菜单列出创作中心、（管理员才有）管理、外观与退出。视口宽度不超过 720 像素时搜索框收成顶栏上的一个按钮，点开后占满顶栏；极窄宽度下品牌后缀与昵称先让位，不出现横向滚动。页面内容与顶栏左缘对齐。
-16. **搜索。** 搜索入口只有顶栏的一个搜索框。提交后跳 `/search?q=<词>`，结果页的词只从地址读取，后退、前进与直接打开同一个地址都回到同一批结果；提交空词回到不带词的结果；在结果页里改筛选条件不滚回页顶。搜索只匹配作品卡上看得到的字段：标题、简介与作者显示名（大小写不敏感，包含即命中）；副标题与作者用户名不参与匹配，命中的词在卡上标亮（输出 19）。
+16. **搜索。** 搜索入口只有顶栏的一个搜索框。提交后跳 `/search?q=<词>`，结果页的词只从地址读取，后退、前进与直接打开同一个地址都回到同一批结果；提交空词回到不带词的结果；在结果页里改筛选条件不滚回页顶。搜索只匹配作品卡上看得到的字段：标题、简介与作者的对外名（笔名，没设时取账号显示名，见输出 23；大小写不敏感，包含即命中）；副标题与作者用户名不参与匹配，命中的词在卡上标亮（输出 19）。
 17. **切页、加载与会话提示。** 切页用淡出再淡入：旧页先淡出，新页等旧页淡出完再淡入，两页不同时可见；旧页淡出期间与新页入场期间都不可点（`inert`），切换后滚回页顶；点链接到加载慢的页面时，顶部有一条加载进度条，不另弹提示。系统开启减弱动效（`prefers-reduced-motion`）时过渡缩成很短的淡入淡出，新页仍等旧页退场。点退出只结束本站会话（输出 1），不离开小说站；在写作台与管理页上点退出，先回首页再退出，写作台有未保存内容、用户在确认里选了留下时，这次退出也不做。
 18. **继续阅读批量水合。** `POST /api/novels/v1/works/resume`，请求体 `{items: [{workId, chapterId}]}`，最多 20 项，超出或形状不对回 400 `bad_request`；游客可用，只读，不占写入限流，响应带 `Cache-Control: private, no-store`。浏览器只在本地存阅读位置，这个接口一次取回书名、作者显示名、封面与章名。结果保持请求顺序，同一 `workId` 重复时只取第一项；作品不是 `public`、已下架或已删，或章不属于该作品、未发布，该项直接不出现在结果里，不报错。每项返回 `workId`、`title`、`authorName`、`themeColor`、`hasCover`、`coverUrl`、`chapterId`、`chapterTitle`、`chapterIndex`（该章在作品已发布章的阅读顺序里的序号，从 1 起，顺序与输出 6 的目录排序相同）与 `publishedChapterCount`。
-19. **首页与搜索页的列表。**（planned）首页、搜索页与标签页共用一套作品列表：按最近更新平铺，书目是发丝线分隔的目录条目；排序、连载状态（连载中、已完结、暂停更新、已弃坑）与创作标注（人工原创、AI 辅助、AI 生成）收进“筛选”入口，桌面是浮层、窄屏是抽屉，入口上标出非默认项个数；搜索词、标签与非默认的筛选各以一枚可移除的条件显示在摘要行，摘要行定高，条件增减不推动下方列表。加载中的骨架条目与真实条目等高。本机有阅读记录时，列表上方显示“继续阅读”条（最近读的一部，其余在读的书在下拉里）；没有记录时整条不出现，下方内容不位移。
+19. **首页与搜索页的列表。** 首页、搜索页与标签页共用一套作品列表：按最近更新平铺，书目是发丝线分隔的目录条目；排序、连载状态（连载中、已完结、暂停更新、已弃坑）与创作标注（人工原创、AI 辅助、AI 生成）收进“筛选”入口，桌面是浮层、窄屏是抽屉，入口上标出非默认项个数；标签与非默认的筛选各以一枚可移除的条件显示在摘要行，搜索词不是条件，只写在页面标题里（“搜索“词””）；有任何条件时摘要行最右有“清除筛选”。摘要行定高，条件增减不推动下方列表；加载中的骨架条目与真实条目等高。搜索无结果时给“清除筛选”与“修改搜索词”（聚焦顶栏搜索框），列表请求失败给错误与重试。本机有阅读记录且地址不带搜索词与标签时，列表上方显示“继续阅读”条：最近读的一部带“继续阅读”按钮直达那一章，其余在读的书（最多 20 部）收在“其余 N 部”下拉里；书名、作者、封面与章名由输出 18 一次取回，接口没有返回的作品不显示、也不删本机记录，接口失败时整条不出现；可移除当前这一部（只删本机记录）并撤销；没有记录时整条不出现，水合前后条的外框高度不变（桌面 100px、窄屏 136px）。
+
+20. **书架。**（planned）登录用户可把公开作品加入、移出自己的书架，`PUT` 与 `DELETE me/bookshelf/:workId` 幂等；每人至多 500 条，满了再加回 409 `shelf_full`；非公开、已下架或不存在的作品加入回 404。`GET me/bookshelf` 按加入时间倒序分页，每项是作品摘要加 `addedAt`、`readChapterIndex`（该作品的有效阅读位置所在章的序号，没有为 `null`）与 `publishedChapterCount`，前端以后者大于前者判“有更新”。作品之后变成不可见时条目保留、列表里不出现。`GET me/bookshelf/:workId` 回 `{inBookshelf}`，详情页的“加入书架”据此显示；游客点击该按钮引导登录。
+21. **阅读位置与偏好的跨设备同步。**（planned）登录用户的阅读位置与阅读偏好存在账号里，本机存储仍是阅读器的即时存储，游客不调任何同步接口。规则：
+    - 只同步 `chapterId`、`paragraphKey`、`blockIndex` 与 `updatedAt`，不含 `scrollTop`、`pageIndex`；
+    - `updatedAt` 以客户端写入时刻（毫秒）为准，服务端对晚于 `now + 5 分钟` 的值按 `now` 记；两端按“`updatedAt` 严格大者胜，相等时服务端胜”合并，逐作品一行；
+    - 删除是软删：服务端保留删除标记，比较时刻取 `COALESCE(deleted_at, updated_at)`，标记时刻不早于记录时刻，使另一台设备能知道“这条被删了”；标记保留 90 天，写入时顺手清理；
+    - 每人至多 300 条有效记录（有效记录加标记合计也受同一上限），超出时丢最旧的（刚推的那条就是最旧的时，它回 `stale`）；`PUT me/reading-positions` 每次至多 20 条，块序号 `blockIndex` 至多 100 万，逐条按上述规则合并并回每条结果；
+    - 阅读偏好整份按时间取新，只校验形状与大小（至多 16 个键，键名与值的类型受限，整份至多 2 KB），不按枚举校验取值，阅读器读取时逐字段回退缺省；本机在同步采用了别处的偏好后，已打开的阅读器与设置页会重读，不会把旧值整份推回；
+    - 登录确认后客户端拉 `GET me/reading-sync`（有效记录、近 90 天删除标记与偏好）并与本机逐项合并，本机有而服务端没有或更新者推上去，这是游客本机记录并入账号的唯一时机；阅读时按作品合并推送，持续阅读时每个标签页至多每 10 秒推一次，页面转入后台时用 `keepalive` 冲刷且不排在慢请求后面；推失败不影响阅读；同一浏览器的另一个标签页换了账号或退出时，这个标签页在推送前核对本机存档的属主，不一致就丢掉待推的并重新确认会话，不把位置记到新账号名下；
+    - 删除历史（单条或清空）先调服务端，成功后才删本机；离线失败只提示失败，不做离线删除队列；首页继续阅读条上的移除先收起再调服务端，服务端失败时记录在下一次拉取时回到本机，不弹错；退出前最多等 3 秒让待推的位置推完；
+    - 同步写入按账号每分钟 60 次、按来源地址每分钟 600 次限流，超出回 429 `rate_limited`，客户端当作推失败。
+22. **阅读历史与我的评论。**（planned）`GET me/reading-history` 分页返回有效阅读位置对应的公开作品，项含作品摘要、章节标题、`paragraphKey` 与 `updatedAt`，不可见作品不出现；`GET me/comments` 分页返回本人未删除的评论，项含作品与章节标题、`anchorQuote` 与创建时间；`GET me/summary` 返回书架本数、在读作品数、评论数与公开作品数。游客的历史只出现在首页“继续阅读”条（本机，输出 18 与 19）；完整历史页只在登录后的用户中心里。
+23. **笔名与作者公开主页。**（planned）作者的**对外名**是笔名（至多 24 个码点，去首尾空白，空串视为未设）、没设时取账号显示名、再没有取用户名；作品卡、详情页、搜索、批量续读、SEO 与管理页的作者列都用对外名，评论仍显示账号显示名。`PATCH me/author-profile` 设置 `{penName, bio}`，简介至多 160 个码点，两者都是纯文本，除换行外的控制字符被拒；登录时刷新账号投影不覆盖这两项。`GET authors/:username` 对游客开放，返回对外名、简介、公开作品数、总字数与最近更新；该账号没有任何公开作品，或用户名不存在，都回同一个 404 `not_found`，不暴露用户名是否存在。没有“公开主页”开关：有公开作品就有主页。`GET works?author=<用户名>` 在书库列表上加作者过滤，沿用排序与分页。
 
 ## 状态与转换
 
@@ -157,7 +172,7 @@ owners:
 | `account_banned` | 403 | 账号已被封禁 | 清除本地登录态并提示 |
 | `consent_required` | 403 | 站点条款已升级，需先在账号中心补交同意 | 引导重新登录补签条款 |
 | `forbidden` | 403 | 非作者、非管理员或来源头 `Origin` 不合法 | 拒绝操作 |
-| `not_found` | 404 | 作品、分卷、章节、修订、封面或暂存会话不存在或无权访问 | 展示不存在提示 |
+| `not_found` | 404 | 作品、分卷、章节、修订、封面、暂存会话或作者主页不存在或无权访问 | 展示不存在提示 |
 | `bad_request` | 400 | 字段长度、枚举、排序集合或请求格式不合规则 | 按字段修正后重试 |
 | `draft_conflict` | 409 | `expectedDraftVersion` 落后于服务端当前草稿版本 | 保留本地输入并提示刷新或确认覆盖 |
 | `toc_conflict` | 409 | `expectedTocVersion` 落后于服务端当前目录版本 | 刷新目录后重试 |
@@ -165,6 +180,7 @@ owners:
 | `payload_too_large` | 413 | 上传文件或导入请求超出大小/数量上限 | 缩小文件或拆批上传 |
 | `unsupported_media_type` | 415 | 封面格式/结构非法或导入文件扩展名不支持 | 更换合规图片或文本文件 |
 | `malformed_comment_tag` | 422 | 正文含无法可靠闭合或解析的 `<comment>` / `<inline-comment>` 批注，按失败关闭拒绝发布 | 修正批注标签后再发布 |
+| `shelf_full` | 409 | 书架已满 500 本 | 提示先移出几本 |
 | `rate_limited` | 429 | 触发 IP 维度或账号维度限流（附 `Retry-After`） | 等待后重试 |
 | `storage_low` | 507 | 数据分区可用空间低于安全水位 | 暂停上传并通知运维 |
 | `unavailable` | 503 | 账号模块检验不可达、实时复核超时或导入解析槽已满 | 稍后重试 |
@@ -188,6 +204,11 @@ owners:
 
 8. **站点外壳与切页**：游客与登录用户打开首页、搜索、详情页，顶栏品牌、搜索框、头像菜单与页脚在切页前后是同一批元素；旧页与新页在任一采样时刻不同时可见；旧页淡出期间点击旧页上的链接不触发导航；窄屏（320 到 720 像素）顶栏不出现横向滚动；搜索结果地址带词，后退回到上一批结果；管理员的头像菜单有“管理”，普通用户没有；沉浸页没有站点外壳。
 
+9. **首页、搜索与继续阅读**：首页列表筛选取全枚举并带非默认项个数，点条件只移除这一项；搜索结果标亮标题、简介与作者显示名里的命中词，副标题与用户名不参与；预置本机阅读记录时继续阅读条显示最近一部与“其余”下拉，水合前后条高与列表位置不变，没有记录与有记录两种情况下列表位置差等于条高加间距；接口不返回的作品不显示也不删本机记录，批量接口 503 时整条不出现；搜索页与带标签的首页没有该条；窄屏 390 像素首页、搜索页与继续阅读条各状态不横向溢出。
+
+24. **两台设备同步与删除。**（planned）设备甲读到第 5 章后推送，设备乙登录拉取后本机记录为第 5 章；乙随后读到第 6 章推送，甲再拉取得到第 6 章；甲在用户中心删除该作品历史后，乙再拉取时本机记录随之删除而不是推回；两台设备的时钟相差几分钟时，仍以写入时刻先后为准，晚于服务端 5 分钟以上的时间戳被按服务端时间记；并发推同一作品，终态是 `updatedAt` 最大的那一条。
+25. **主页 404 不暴露用户名。**（planned）存在但没有公开作品的账号与根本不存在的用户名，`GET authors/:username` 的状态码、响应体与响应头一致；该账号发布第一部公开作品后立即有主页，作品全部下架或改回草稿后主页回到 404。
+
 Smoke：合同测试包里起真实进程覆盖 OIDC 登录、建书发章、导入预览提交与公开读的端到端用例。
 
 ## 实现合同
@@ -200,5 +221,5 @@ Smoke：合同测试包里起真实进程覆盖 OIDC 登录、建书发章、导
 
 - 批准依据：[官方站扩展蓝图与官方小说站](../../proposals/site-novels.md)、[ADR 0065](../../adr/0065-official-site-subdomain-expansion-and-first-party-auth.md)、[ADR 0066](../../adr/0066-official-site-novels-content-and-comment-model.md)
 - 实现入口：[`packages/nb-site-novels/src/index.ts`](../../../packages/nb-site-novels/src/index.ts)、[`packages/nb-site-novels-web/src/site.ts`](../../../packages/nb-site-novels-web/src/site.ts)、[`packages/nb-reader/src/index.ts`](../../../packages/nb-reader/src/index.ts)（阅读器共享包）
-- 合同测试：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)、[`packages/nb-site-novels/src/content/sanitizer.test.ts`](../../../packages/nb-site-novels/src/content/sanitizer.test.ts)、[`packages/nb-site-novels/src/covers-and-imports.test.ts`](../../../packages/nb-site-novels/src/covers-and-imports.test.ts)、[`packages/nb-site-novels-web/src/novels-app.dom.test.ts`](../../../packages/nb-site-novels-web/src/novels-app.dom.test.ts)、[`packages/nb-site-novels-web/tests/design-guards.test.ts`](../../../packages/nb-site-novels-web/tests/design-guards.test.ts)、[`packages/nb-site-novels-web/e2e/shell.e2e.ts`](../../../packages/nb-site-novels-web/e2e/shell.e2e.ts)、[`packages/nb-site-novels-web/src/shell.dom.test.ts`](../../../packages/nb-site-novels-web/src/shell.dom.test.ts)、[`packages/nb-site-novels-web/tests/build.test.ts`](../../../packages/nb-site-novels-web/tests/build.test.ts)、[`packages/nb-reader/src/pagination.test.ts`](../../../packages/nb-reader/src/pagination.test.ts)、[`packages/nb-site-novels-web/src/novels-app.dom.test.ts`](../../../packages/nb-site-novels-web/src/novels-app.dom.test.ts)、[`packages/nb-site-novels-web/e2e/reader.e2e.ts`](../../../packages/nb-site-novels-web/e2e/reader.e2e.ts)、[`packages/neuro-book/e2e/lab-nb-reader.e2e.ts`](../../../packages/neuro-book/e2e/lab-nb-reader.e2e.ts)
+- 合同测试：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)、[`packages/nb-site-novels/src/content/sanitizer.test.ts`](../../../packages/nb-site-novels/src/content/sanitizer.test.ts)、[`packages/nb-site-novels/src/covers-and-imports.test.ts`](../../../packages/nb-site-novels/src/covers-and-imports.test.ts)、[`packages/nb-site-novels-web/src/novels-app.dom.test.ts`](../../../packages/nb-site-novels-web/src/novels-app.dom.test.ts)、[`packages/nb-site-novels-web/tests/design-guards.test.ts`](../../../packages/nb-site-novels-web/tests/design-guards.test.ts)、[`packages/nb-site-novels-web/e2e/shell.e2e.ts`](../../../packages/nb-site-novels-web/e2e/shell.e2e.ts)、[`packages/nb-site-novels-web/src/shell.dom.test.ts`](../../../packages/nb-site-novels-web/src/shell.dom.test.ts)、[`packages/nb-site-novels-web/tests/build.test.ts`](../../../packages/nb-site-novels-web/tests/build.test.ts)、[`packages/nb-reader/src/pagination.test.ts`](../../../packages/nb-reader/src/pagination.test.ts)、[`packages/nb-site-novels-web/src/novels-app.dom.test.ts`](../../../packages/nb-site-novels-web/src/novels-app.dom.test.ts)、[`packages/nb-site-novels-web/e2e/reader.e2e.ts`](../../../packages/nb-site-novels-web/e2e/reader.e2e.ts)、[`packages/neuro-book/e2e/lab-nb-reader.e2e.ts`](../../../packages/neuro-book/e2e/lab-nb-reader.e2e.ts)、[`packages/nb-site-novels-web/e2e/discover.e2e.ts`](../../../packages/nb-site-novels-web/e2e/discover.e2e.ts)、[`packages/nb-site-novels-web/src/library.dom.test.ts`](../../../packages/nb-site-novels-web/src/library.dom.test.ts)、[`packages/nb-site-novels-web/src/discover-resume.dom.test.ts`](../../../packages/nb-site-novels-web/src/discover-resume.dom.test.ts)
 - Smoke：[`packages/nb-site-contract-tests/src/novels.test.ts`](../../../packages/nb-site-contract-tests/src/novels.test.ts)、[`packages/nb-site-server/image/smoke.ts`](../../../packages/nb-site-server/image/smoke.ts)
