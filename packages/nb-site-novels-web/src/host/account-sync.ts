@@ -47,6 +47,8 @@ export function createAccountSync(options: {
     readonly onLocalChanged?: () => void;
     /** 本机存档的属主已不是当前账号（另一个标签页退出或换了账号）：引擎已停，宿主应重新确认会话。 */
     readonly onOwnerLost?: () => void;
+    /** 退出前等待冲刷的上限毫秒数，缺省 3 秒；测试里注入短的。 */
+    readonly logoutFlushWaitMs?: number;
 }): AccountSync {
     const {api, storage} = options;
     let engine: ReadingSync | null = null;
@@ -96,7 +98,7 @@ export function createAccountSync(options: {
         },
         async beforeLogout() {
             // 推送没有超时：网络卡住时不能让退出按钮一直转，到点放弃（没推出去的位置本机已有，账号里没有）
-            await Promise.race([engine?.flush(), new Promise<void>((resolve) => setTimeout(resolve, LOGOUT_FLUSH_WAIT_MS))]);
+            await Promise.race([engine?.flush(), new Promise<void>((resolve) => setTimeout(resolve, options.logoutFlushWaitMs ?? LOGOUT_FLUSH_WAIT_MS))]);
         },
         afterLogout() {
             stop();

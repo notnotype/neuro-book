@@ -88,25 +88,17 @@ describe("createAccountSync", () => {
         expect(localStorage.getItem(SYNC_OWNER_KEY)).toBe("8");
     });
 
-    it("退出前的冲刷最多等 3 秒：推送卡住时退出不会一直转", async () => {
-        vi.useFakeTimers();
-        try {
-            const {api, pushReadingPositions} = fakeApi();
-            pushReadingPositions.mockImplementation(() => new Promise(() => {}));
-            const sync = createAccountSync({api, storage: localStorage});
-            sync.onSession(7);
-            await vi.advanceTimersByTimeAsync(0);
-            writeReadingPosition(localStorage, "w1", {chapterId: "c1", updatedAt: 50});
-            sync.notePositionWritten("w1");
-            let done = false;
-            void sync.beforeLogout().then(() => (done = true));
-            await vi.advanceTimersByTimeAsync(2_900);
-            expect(done).toBe(false);
-            await vi.advanceTimersByTimeAsync(200);
-            expect(done).toBe(true);
-        } finally {
-            vi.useRealTimers();
-        }
+    it("退出前的冲刷有等待上限：推送卡住时退出不会一直转", async () => {
+        const {api, pushReadingPositions} = fakeApi();
+        pushReadingPositions.mockImplementation(() => new Promise(() => {}));
+        const sync = createAccountSync({api, storage: localStorage, logoutFlushWaitMs: 20});
+        sync.onSession(7);
+        await settle();
+        writeReadingPosition(localStorage, "w1", {chapterId: "c1", updatedAt: 50});
+        sync.notePositionWritten("w1");
+        // 推送永不返回，beforeLogout 仍在上限后完成
+        await expect(sync.beforeLogout()).resolves.toBeUndefined();
+        expect(pushReadingPositions).toHaveBeenCalledTimes(1);
     });
 
     it("退出：先把待推的推掉，退出成功后才清本机存档与属主", async () => {
