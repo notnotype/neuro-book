@@ -23,6 +23,10 @@ export const NovelsErrorBody = StrictObject({
 });
 export type NovelsErrorBody = Static<typeof NovelsErrorBody>;
 
+/**
+ * `displayName` 是对外显示的作者名：作者设了笔名取笔名，否则取账号显示名（w00062 t04）。
+ * 评论署名不走这个取值，仍是账号显示名。
+ */
 export const AuthorSummary = StrictObject({
     id: PositiveInt,
     username: Type.String({minLength: 1}),
@@ -37,6 +41,8 @@ export const MeResponse = StrictObject({
         displayName: Type.String(),
         role: Type.Union([Type.Literal("user"), Type.Literal("admin")]),
     }),
+    /** 作者笔名与简介，设置页据此预填；没设过时 `penName` 为 null、`bio` 为空串。 */
+    author: StrictObject({penName: Nullable(Type.String()), bio: Type.String()}),
 });
 export type MeResponse = Static<typeof MeResponse>;
 

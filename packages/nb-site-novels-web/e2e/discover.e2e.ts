@@ -241,6 +241,50 @@ test.describe("首页与搜索页的列表（输出 19）", () => {
         expect(strayMarks).toBe(0);
     });
 
+    test("书目里的作者名是链接：点它去 /authors/<用户名>，不进作品页；地址与链接文字都跟着用户名与对外名", async ({page, fake}) => {
+        await page.goto("/");
+        await arrived(page, "[data-library-grid]");
+        const link = page.locator('[data-work-card="w_1"] [data-discover-author-link]');
+        await expect(link).toHaveText("林青");
+        await expect(link).toHaveAttribute("href", "/authors/linqing");
+        // 整张卡的标题链接仍去作品页；作者名链接叠在它上面，点作者名只走作者主页。
+        await link.click();
+        await expect(page).toHaveURL("/authors/linqing");
+        await arrived(page, "[data-author-works-grid]");
+        await expect(page.locator("[data-author-name]")).toHaveText("林青");
+
+        // 笔名生效后书目上的链接文字是笔名，地址还是账号用户名。
+        fake.account.penName = "夜航人";
+        await page.goto("/");
+        await arrived(page, "[data-library-grid]");
+        await expect(link).toHaveText("夜航人");
+        await expect(link).toHaveAttribute("href", "/authors/linqing");
+    });
+
+    test("搜索标亮的作者名仍在链接里：命中词在 <a> 内标亮，点它去作者主页", async ({page}) => {
+        await page.goto(`/search?q=${encodeURIComponent("林青")}`);
+        await arrived(page, "[data-library-grid]");
+        await expect(page.locator("[data-work-card]")).toHaveCount(8);
+        await expect(page.locator('[data-discover-author-link] mark')).toHaveCount(8);
+        // 每一处标亮都在链接里，没有落在链接外的作者名文字上。
+        const outside = await page.locator('[data-discover-field="author"] mark').evaluateAll((marks) => marks.filter((mark) => mark.closest("[data-discover-author-link]") === null).length);
+        expect(outside).toBe(0);
+        await expect(page.locator('[data-work-card="w_1"] [data-discover-author-link] mark')).toHaveText("林青");
+
+        await page.locator('[data-work-card="w_1"] [data-discover-author-link]').click();
+        await expect(page).toHaveURL("/authors/linqing");
+    });
+
+    test("详情页头区的作者名也是链接，去作者主页", async ({page}) => {
+        await page.goto("/novels/w_1");
+        const link = page.locator("[data-work-author-link]");
+        await expect(link).toHaveText("林青");
+        await expect(link).toHaveAttribute("href", "/authors/linqing");
+        await link.click();
+        await expect(page).toHaveURL("/authors/linqing");
+        await arrived(page, "[data-author-works-grid]");
+    });
+
     test("搜不到时给无结果与“清除筛选”“修改搜索词”；修改搜索词后顶栏搜索框获得焦点", async ({page}) => {
         await page.setViewportSize({width: 1280, height: 800});
         await page.goto(`/search?q=${encodeURIComponent("不存在的书名")}`);

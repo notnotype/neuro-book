@@ -167,6 +167,21 @@ describe("栏与面板", () => {
         expect(wrapper.emitted("theme-change")?.at(-1)).toEqual(["follow"]);
         expect(writes.at(-1)?.theme).toBe("follow");
     });
+
+    it("存档在阅读器之外被改写（账号同步采用了别处的偏好）并通知后重读：下一次改动写回的是新整份，不是挂载时的旧值", async () => {
+        const {store, writes} = memoryStore();
+        const listeners = new Set<() => void>();
+        const subscribing: ReaderPrefsStore = {...store, subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener))};
+        const wrapper = await shell({prefsStore: subscribing});
+
+        store.write({...DEFAULT_READER_PREFS, measure: 760});
+        for (const listener of listeners) listener();
+        await action(wrapper, "theme").trigger("click");
+        expect(writes.at(-1)).toMatchObject({measure: 760, theme: "light"});
+
+        wrapper.unmount();
+        expect(listeners.size).toBe(0);
+    });
 });
 
 describe("宿主给定外观", () => {

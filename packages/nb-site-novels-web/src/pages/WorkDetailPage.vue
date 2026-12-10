@@ -14,6 +14,7 @@ import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
+import {authorPath} from "../author-path";
 import CommentThreadList from "../components/CommentThreadList.vue";
 import WorkCover from "../components/WorkCover.vue";
 import {consumePendingCommentDraft, readReadingPosition, savePendingCommentDraft} from "../host/storage";
@@ -330,6 +331,53 @@ watch(workId, () => {
     void loadWork();
 });
 
+/**
+ * 书架状态：`null` 是还没取到（按钮占位不跳，也不响应点击），登录用户进页后取一次。
+ * 点击乐观切换，失败回滚并在按钮下提示；同一时刻只放一个请求，连点不会让两次请求的先后决定最终状态。
+ */
+const shelfState = ref<boolean | null>(null);
+const shelfBusy = ref(false);
+const shelfStatus = ref("");
+let shelfSeq = 0;
+/** 游客也画按钮（点击去登录）；封禁、待确认条款与服务不可达时书架写不了，不画。 */
+const shelfVisible = computed(() => ["authenticated", "anonymous", "loading"].includes(ctx.sessionState.value));
+
+async function loadShelfState(): Promise<void> {
+    const mySeq = ++shelfSeq;
+    shelfState.value = null;
+    shelfStatus.value = "";
+    if (ctx.sessionState.value !== "authenticated") return;
+    const res = await ctx.api.getBookshelfState(workId.value);
+    if (mySeq !== shelfSeq) return;
+    // 取状态失败时按钮保持占位：此时写入会撞上同样的故障，状态也无从知道。
+    if (res.ok) shelfState.value = res.value.inBookshelf;
+}
+
+async function toggleShelf(): Promise<void> {
+    if (ctx.sessionState.value === "anonymous") {
+        ctx.navigateExternal(ctx.loginUrl(route.fullPath));
+        return;
+    }
+    if (shelfState.value === null || shelfBusy.value) return;
+    const target = !shelfState.value;
+    const mySeq = ++shelfSeq;
+    shelfBusy.value = true;
+    shelfState.value = target;
+    shelfStatus.value = "";
+    const res = target ? await ctx.api.addToBookshelf(workId.value) : await ctx.api.removeFromBookshelf(workId.value);
+    shelfBusy.value = false;
+    // 期间换了作品：这次结果不属于现在的页面。
+    if (mySeq !== shelfSeq) return;
+    if (res.ok) {
+        shelfStatus.value = t(target ? "work.shelfAdded" : "work.shelfRemoved");
+    } else {
+        shelfState.value = !target;
+        shelfStatus.value = t("work.shelfFailed", {reason: ctx.formatFailure(res.failure)});
+    }
+}
+
+watch([workId, () => ctx.sessionState.value], () => void loadShelfState(), {immediate: true});
+
 onMounted(() => {
     void loadWork();
 });
@@ -408,7 +456,7 @@ onBeforeUnmount(() => {
                             </div>
 
                             <div class="nd-byline">
-                                <span class="nd-author-label">{{ work.author.displayName }}</span>
+                                <RouterLink :to="authorPath(work.author.username)" class="nd-author-label nb-ui-focus-ring" data-work-author-link>{{ work.author.displayName }}</RouterLink>
                                 <Badge size="sm" variant="outline" tone="neutral" :icon-class="aiIcon(work.aiDisclosure)">
                                     {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
                                 </Badge>
@@ -445,6 +493,19 @@ onBeforeUnmount(() => {
                                 >
                                     {{ primaryReadLabel }}
                                 </Button>
+                                <Button
+                                    v-if="shelfVisible"
+                                    variant="secondary"
+                                    size="lg"
+                                    :icon-class="shelfState === true ? 'i-lucide-bookmark-check' : 'i-lucide-bookmark-plus'"
+                                    :disabled="ctx.sessionState.value !== 'anonymous' && (shelfState === null || shelfBusy)"
+                                    :aria-pressed="shelfState === true"
+                                    data-work-action="shelf"
+                                    :data-work-shelf="shelfState === null ? 'unknown' : shelfState ? 'in' : 'out'"
+                                    @click="toggleShelf"
+                                >
+                                    {{ shelfState === true ? t("work.inShelf") : t("work.addToShelf") }}
+                                </Button>
                                 <CopyButton
                                     v-if="canCopyShareLink"
                                     :text="shareUrl"
@@ -461,6 +522,7 @@ onBeforeUnmount(() => {
                                 >
                                     {{ t("work.enterStudio") }}
                                 </Button>
+                                <span v-if="shelfStatus !== ''" class="nd-shelf-status" role="status" data-work-shelf-status>{{ shelfStatus }}</span>
                             </div>
                         </div>
                     </div>
@@ -792,9 +854,15 @@ onBeforeUnmount(() => {
 }
 
 .nd-author-label {
+    border-radius: 3px;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     color: var(--text-main);
+    text-decoration: none;
+}
+
+.nd-author-label:hover {
+    text-decoration: underline;
 }
 
 .nd-synopsis {
@@ -831,11 +899,22 @@ onBeforeUnmount(() => {
 }
 
 .nd-actions {
+    position: relative;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-5);
     padding-top: var(--space-3);
+}
+
+/* 书架操作的结果浮在按钮行下面，出现与消失都不推开下方的内容。 */
+.nd-shelf-status {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: 1.4;
 }
 
 .nd-hero__vline {

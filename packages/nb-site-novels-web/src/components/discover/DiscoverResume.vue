@@ -85,15 +85,28 @@ function selectOther(workId: string): void {
 /** 先删本机存档再收起，撤销时按移除前的内容写回：存档里的 `updatedAt` 原样回去，排位不变。 */
 function remove(row: ResumeRow): void {
     removeReadingPosition(ctx.storage, row.workId);
+    // 登录用户的记录也在账号里，一并删。这里先收起再等服务端（与历史页“先服务端后本机”不同，条上的移除要马上有反馈）；
+    // 服务端删除失败时账号里那份还在，下次拉取会把它写回本机，不为这个弹错（已知限制，Spec 输出 21）
+    if (ctx.user.value !== null) serverRemoval = ctx.api.removeReadingPosition(row.workId);
     rows.value = rows.value.filter((candidate) => candidate.workId !== row.workId);
     lastRemoved.value = row;
 }
 
+/** 最近一次移除发给服务端的删除请求；撤销后的推送要等它落定，免得删除标记晚到、把刚恢复的位置又盖掉。 */
+let serverRemoval: Promise<unknown> | null = null;
+
 function undo(): void {
     const row = lastRemoved.value;
     if (row === null) return;
-    writeReadingPosition(ctx.storage, row.workId, row.position);
-    rows.value = sortRows([...rows.value, row]);
+    // 登录用户：账号里已有比原记录更晚的删除标记，原时间戳会被判为旧而再次删掉，所以按现在重写并推上去，排位随之回到最前
+    const restored = ctx.user.value === null ? row : {...row, position: {...row.position, updatedAt: Date.now()}};
+    writeReadingPosition(ctx.storage, restored.workId, restored.position);
+    if (ctx.user.value !== null) {
+        const note = (): void => ctx.noteReadingPosition(restored.workId);
+        if (serverRemoval === null) note();
+        else void serverRemoval.finally(note);
+    }
+    rows.value = sortRows([...rows.value, restored]);
     lastRemoved.value = null;
 }
 

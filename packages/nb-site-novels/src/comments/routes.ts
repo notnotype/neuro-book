@@ -31,7 +31,7 @@ import {buildAnchorQuote} from "../content/sanitizer";
 import {generateId, isoTime} from "../crypto";
 import {NovelsFailure, readJsonBody} from "../errors";
 import type {DualRateLimiter} from "../rate-limit";
-import {authorSummaryFromRow, decodeCursor, encodeCursor, queryWorkById} from "../works/helpers";
+import {accountAuthorSummary, decodeCursor, encodeCursor, queryWorkById} from "../works/helpers";
 
 export interface CommentsRoutesDeps extends FirstPartyAuthDeps {
     readonly commentLimiter: DualRateLimiter;
@@ -107,9 +107,9 @@ function serializeReply(row: CommentJoinRow): CommentReplyItem {
         parentId: row.parent_id!,
         replyToCommentId: hasVisibleReplyTo ? row.visible_reply_to_id : null,
         replyToAuthor: hasVisibleReplyTo
-            ? authorSummaryFromRow(row.reply_to_author_id!, row.reply_to_username, row.reply_to_display_name)
+            ? accountAuthorSummary(row.reply_to_author_id!, row.reply_to_username, row.reply_to_display_name)
             : null,
-        author: authorSummaryFromRow(row.author_id, row.author_username, row.author_display_name),
+        author: accountAuthorSummary(row.author_id, row.author_username, row.author_display_name),
         body: row.body,
         createdAt: isoTime(row.created_at),
     };
@@ -178,7 +178,7 @@ function buildThreadList(
             targetType: row.target_type as CommentTargetType,
             isPlaceholder,
             placeholderReason: softState,
-            author: isPlaceholder ? null : authorSummaryFromRow(row.author_id, row.author_username, row.author_display_name),
+            author: isPlaceholder ? null : accountAuthorSummary(row.author_id, row.author_username, row.author_display_name),
             body: isPlaceholder ? null : row.body,
             pinned: !isPlaceholder && row.pinned_at !== null,
             anchorState: (row.anchor_state as AnchorState | null) ?? null,
@@ -912,7 +912,7 @@ export function mountCommentsRoutes(app: Hono, deps: CommentsRoutesDeps): void {
                 chapterTitle: r.chapter_title,
                 targetType: r.target_type as CommentTargetType,
                 parentId: r.parent_id,
-                author: authorSummaryFromRow(r.author_id, r.author_username, r.author_display_name),
+                author: accountAuthorSummary(r.author_id, r.author_username, r.author_display_name),
                 body: r.body,
                 hiddenAt: isoTime(r.work_author_hidden_at),
                 createdAt: isoTime(r.created_at),

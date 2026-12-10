@@ -15,6 +15,7 @@
 ## 交互
 
 - 点书名或条目空白处进作品页（`RouterLink`）；Tab 先到这条链接，再到各标签。
+- 作者名是指向作者主页 `/authors/<用户名>` 的 `RouterLink`（`data-discover-author-link`），叠在整条链接的伪元素之上：点作者名去主页，点其余处去作品页。链接自己截断并用内嵌焦点环，所以署名行的 `overflow` 不会裁掉焦点。
 - 点标签发出 `select-tag`；正在筛选的标签是按下状态（`aria-pressed`），它排在后面时也提到可见的几枚里。
 - 搜索词在标题、作者显示名与简介里标亮（`<mark>`，由 `highlight.ts` 切段，不用 `v-html`）。副标题与用户名不在卡面上，也不在后端的搜索范围里，不标。
 
@@ -32,6 +33,8 @@ type DiscoverCardProps = {
     activeTag?: string;
     /** 窄屏：标签只留两枚；默认 false。 */
     compact?: boolean;
+    /** 写不写作者署名行；默认 true。作者主页传 false。 */
+    showAuthor?: boolean;
     /** 追加批次里的序号；有值才播入场，默认 null（不播）。 */
     enterIndex?: number | null;
 };
@@ -43,6 +46,10 @@ type DiscoverCardEmits = {
 
 无 slots、无 expose；未声明的 attrs 透传到根 `<article>`。根上带 `data-work-card="作品 id"`（骨架带 `data-discover-skeleton`）；标题、作者、简介三处带 `data-discover-field`。
 
+## 作者主页里的写法
+
+`showAuthor` 为假时没有署名行：创作标注并进指标行（字数、章数之后、更新日期之前，固定最小宽度），简介放宽到三行（桌面 60，`≤ 720px` 54），封面与正文的总高不变；骨架分支同样变高，所以骨架与真实条目仍然等高。
+
 ## 状态
 
 - 默认：透明落在页面底色上；悬停只改纸面的不透明度，不位移、不变高。
@@ -51,7 +58,7 @@ type DiscoverCardEmits = {
 
 ## 不支持
 
-不提供收藏、移除、展开简介与作者主页入口。
+不提供收藏、移除与展开简介。
 
 ## 隐藏通道理由
 

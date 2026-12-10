@@ -3,9 +3,11 @@ import {Button, Skeleton} from "@notnotype/nb-ui/components";
 import {novelsPagePath, type WorkSummary} from "@notnotype/nb-site-novels-contract/constants";
 import {computed} from "vue";
 
+import {authorPath} from "../../author-path";
 import {useNovelsText} from "../../text";
 import WorkCover from "../WorkCover.vue";
 import {highlightSegments} from "./highlight";
+import {formatWords} from "./words";
 
 const props = withDefaults(
     defineProps<{
@@ -19,10 +21,15 @@ const props = withDefaults(
         readonly activeTag?: string;
         /** 窄屏：标签只留两个。 */
         readonly compact?: boolean;
+        /**
+         * 写不写作者署名行；作者主页里每一条的作者都是页头那位，署名只会重复，传假。
+         * 署名行不写时，创作标注并进指标行，释放出来的一行交给简介（三行），条目高度不变。
+         */
+        readonly showAuthor?: boolean;
         /** 追加批次里的序号，有值才播入场；首次出现与整批刷新不播（换页与阶段切换自己有淡入）。 */
         readonly enterIndex?: number | null;
     }>(),
-    {work: undefined, skeleton: false, highlightQuery: "", activeTag: "", compact: false, enterIndex: null},
+    {work: undefined, skeleton: false, highlightQuery: "", activeTag: "", compact: false, showAuthor: true, enterIndex: null},
 );
 
 const emit = defineEmits<{
@@ -47,12 +54,7 @@ const titleSegments = computed(() => highlightSegments(props.work?.title ?? "", 
 const authorSegments = computed(() => highlightSegments(props.work?.author.displayName ?? "", props.highlightQuery));
 const synopsisSegments = computed(() => highlightSegments(props.work?.synopsis ?? "", props.highlightQuery));
 
-const wordsText = computed(() => {
-    const count = props.work?.wordCount ?? 0;
-    return count >= 10_000
-        ? t("work.wordsWan", {count: (count / 10_000).toFixed(1)})
-        : t("common.wordsUnit", {count: count.toLocaleString("zh-CN")});
-});
+const wordsText = computed(() => formatWords(t, props.work?.wordCount ?? 0));
 const updatedText = computed(() => (props.work === undefined ? "" : (props.work.lastChapterPublishedAt ?? props.work.updatedAt).slice(0, 10)));
 
 const enterStyle = computed(() => (props.enterIndex === null ? undefined : {"--dc-enter-step": String(Math.min(Math.max(0, props.enterIndex), 5))}));
@@ -75,12 +77,13 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
                 <div class="dc-card__head">
                     <Skeleton shape="text" width="62%" height="18px" />
                 </div>
-                <div class="dc-card__byline">
+                <div v-if="showAuthor" class="dc-card__byline">
                     <Skeleton shape="text" width="56px" height="12px" />
                 </div>
-                <div class="dc-card__synopsis dc-card__synopsis--skeleton">
+                <div class="dc-card__synopsis dc-card__synopsis--skeleton" :class="{'dc-card__synopsis--tall': !showAuthor}">
                     <Skeleton shape="text" width="100%" height="13px" />
-                    <Skeleton shape="text" width="76%" height="13px" />
+                    <Skeleton shape="text" :width="showAuthor ? '76%' : '92%'" height="13px" />
+                    <Skeleton v-if="!showAuthor" shape="text" width="68%" height="13px" />
                 </div>
                 <div class="dc-card__metrics">
                     <Skeleton shape="text" width="54px" height="12px" />
@@ -115,12 +118,15 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
                     </span>
                 </div>
 
-                <div class="dc-card__byline">
+                <div v-if="showAuthor" class="dc-card__byline">
                     <span class="dc-card__author" data-discover-field="author">
-                        <template v-for="(segment, index) in authorSegments" :key="index">
-                            <mark v-if="segment.matched" class="dc-mark">{{ segment.text }}</mark>
-                            <template v-else>{{ segment.text }}</template>
-                        </template>
+                        <!-- 链接叠在整条链接的伪元素（z-index 1）之上，点作者名去主页、不去作品页；它自己截断，焦点环画在里面免得被截。 -->
+                        <RouterLink :to="authorPath(work.author.username)" class="dc-card__author-link nb-ui-focus-ring-inset" data-discover-author-link>
+                            <template v-for="(segment, index) in authorSegments" :key="index">
+                                <mark v-if="segment.matched" class="dc-mark">{{ segment.text }}</mark>
+                                <template v-else>{{ segment.text }}</template>
+                            </template>
+                        </RouterLink>
                     </span>
                     <span class="dc-card__ai">
                         <span v-if="aiIcon(work.aiDisclosure)" :class="[aiIcon(work.aiDisclosure), 'dc-card__ai-icon']" aria-hidden="true" />
@@ -128,7 +134,7 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
                     </span>
                 </div>
 
-                <p class="dc-card__synopsis" data-discover-field="synopsis">
+                <p class="dc-card__synopsis" :class="{'dc-card__synopsis--tall': !showAuthor}" data-discover-field="synopsis">
                     <template v-for="(segment, index) in synopsisSegments" :key="index">
                         <mark v-if="segment.matched" class="dc-mark">{{ segment.text }}</mark>
                         <template v-else>{{ segment.text }}</template>
@@ -138,6 +144,10 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
                 <div class="dc-card__metrics">
                     <span class="dc-card__words">{{ wordsText }}</span>
                     <span class="dc-card__chapters">{{ t("common.chaptersUnit", {count: work.publishedChapterCount}) }}</span>
+                    <span v-if="!showAuthor" class="dc-card__ai dc-card__ai--inline">
+                        <span v-if="aiIcon(work.aiDisclosure)" :class="[aiIcon(work.aiDisclosure), 'dc-card__ai-icon']" aria-hidden="true" />
+                        <span>{{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}</span>
+                    </span>
                     <span class="dc-card__updated">{{ updatedText }}</span>
                 </div>
 
@@ -330,6 +340,25 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
     white-space: nowrap;
 }
 
+/* 作者名链接：自己截断（父级留给它整格宽）；悬停才有下划线，颜色沿用署名。 */
+.dc-card__author-link {
+    position: relative;
+    z-index: 2;
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    border-radius: 3px;
+    color: inherit;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    vertical-align: top;
+    white-space: nowrap;
+}
+
+.dc-card__author-link:hover {
+    text-decoration: underline;
+}
+
 .dc-card__ai {
     display: inline-flex;
     align-items: center;
@@ -359,6 +388,12 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
     -webkit-box-orient: vertical;
 }
 
+/* 不写署名行时，署名行的 20 与它的上边距让给简介，所以第三行简介正好补满，条目总高不变。 */
+.dc-card__synopsis--tall {
+    height: 60px;
+    -webkit-line-clamp: 3;
+}
+
 .dc-card__synopsis--skeleton {
     display: flex;
     flex-direction: column;
@@ -385,6 +420,11 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
 
 .dc-card__chapters {
     min-width: 44px;
+}
+
+.dc-card__ai--inline {
+    justify-content: flex-start;
+    min-width: 58px;
 }
 
 .dc-card__updated {
@@ -476,6 +516,10 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
         line-height: 18px;
     }
 
+    .dc-card__synopsis--tall {
+        height: 54px;
+    }
+
     .dc-card__metrics {
         gap: var(--space-3);
         height: 16px;
@@ -489,6 +533,10 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
 
     .dc-card__chapters {
         min-width: 38px;
+    }
+
+    .dc-card__ai--inline {
+        min-width: 48px;
     }
 }
 </style>
