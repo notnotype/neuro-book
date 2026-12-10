@@ -2,7 +2,8 @@
  * Agent 报告与用户反馈的读写（docs/specs/feedback/protocol.md 输出 13 到 23；docs/specs/site/feedback.md 输出 19 到 23）。
  *
  * 与 `store.ts` 同一套规则：每个写操作是同步的 `BEGIN IMMEDIATE` 事务，没有 `await`，所以“份数上限按这次写入时的份数判”
- * “同一个编号并发到达只记入一次”不需要别的锁。库一时用不了的错误照原样抛给调用方（回 503）。
+ * “同一个编号并发到达只记入一次”不需要别的锁。库一时用不了的错误照原样抛给调用方（回 503）。唯一的例外是按筛选批量
+ * 删除：它分块，块间 `await` 让出事件循环（见 `removeReports`），每块仍是这样一个同步事务。
  *
  * 两个地址的校验先后不同，各自逐字照 Spec：
  * - 报告（输出 15）：外壳（调用方在进事务之前判）、收件端已满、逐份“字段、编号已记入过、每小时额度、记入”；
@@ -153,7 +154,16 @@ export function serverDayNumber(text: string): number | null {
     return ms % DAY_MS === 0 && formatServerDay(day) === text ? day : null;
 }
 
-export function createInboxStore(db: Database, limits: {readonly issues: TableLimits; readonly messages: TableLimits}) {
+/** 批量删除每块的行数：一块的删除是一次同步事务，别的请求只在块间被服务，所以块不能大到停上几百毫秒。 */
+export const DEFAULT_DELETE_CHUNK_ROWS = 5000;
+
+export interface InboxOptions {
+    /** 批量删除每块的行数，缺省 `DEFAULT_DELETE_CHUNK_ROWS`；测试用小块覆盖跨块的边界。 */
+    readonly deleteChunkRows?: number;
+}
+
+export function createInboxStore(db: Database, limits: {readonly issues: TableLimits; readonly messages: TableLimits}, options: InboxOptions = {}) {
+    const deleteChunkRows = options.deleteChunkRows ?? DEFAULT_DELETE_CHUNK_ROWS;
     const q = {
         issueExists: db.query<{one: number}, [{$id: string}]>("SELECT 1 AS one FROM feedback_issue WHERE report_id = $id"),
         insertIssue: db.query<unknown, [{$id: string; $day: number; $tool: string; $issue: string; $profile: string; $version: string; $environment: string; $bytes: number}]>(
@@ -279,16 +289,32 @@ export function createInboxStore(db: Database, limits: {readonly issues: TableLi
                 return true;
             }),
 
-        /** 按筛选批量删除，一个事务；回实删份数（输出 22）。筛选至少一项由调用方保证。 */
-        removeReports: (filter: ReportFilter): number =>
-            immediate(() => {
-                const {clauses, params} = reportClauses(filter);
-                const sum = db.query<{rows: number; bytes: number | null}, [Record<string, string | number>]>(`SELECT count(*) AS rows, sum(bytes) AS bytes FROM feedback_issue${where(clauses)}`).get(params)!;
-                if (sum.rows === 0) return 0;
-                db.query<unknown, [Record<string, string | number>]>(`DELETE FROM feedback_issue${where(clauses)}`).run(params);
-                q.addUsage.run({$kind: "issue", $rows: -sum.rows, $bytes: -(sum.bytes ?? 0)});
-                return sum.rows;
-            }),
+        /**
+         * 按筛选批量删除，回实删份数（输出 22）。筛选至少一项由调用方保证。
+         *
+         * 分块：每块一个同步事务（删这一块的行，同一个事务里减用量），块与块之间 `await` 让出事件循环。`bun:sqlite` 是同步的，
+         * 一个事务删十万行会把整个站点进程（账号、统计、同一模块的收件）停上几秒；分块之后别的请求在块间照常被服务。
+         * 代价是不再原子：进程在中途停下时已提交的块不回滚，用量与剩下的行始终对得上，管理员再点一次删完。块与块之间新记入
+         * 的、也符合筛选的报告会被后面的块一并删掉并计入返回的份数，所以实删份数可能比点之前的 `total` 多。
+         */
+        removeReports: async (filter: ReportFilter): Promise<number> => {
+            const {clauses, params} = reportClauses(filter);
+            const deleteChunk = db.query<{bytes: number}, [Record<string, string | number>]>(
+                `DELETE FROM feedback_issue WHERE report_id IN (SELECT report_id FROM feedback_issue${where(clauses)} LIMIT $chunkRows) RETURNING bytes`,
+            );
+            let deleted = 0;
+            for (;;) {
+                const removed = immediate(() => {
+                    const rows = deleteChunk.all({...params, $chunkRows: deleteChunkRows});
+                    if (rows.length > 0) q.addUsage.run({$kind: "issue", $rows: -rows.length, $bytes: -rows.reduce((sum, row) => sum + row.bytes, 0)});
+                    return rows.length;
+                });
+                deleted += removed;
+                if (removed < deleteChunkRows) return deleted;
+                // 真的让出：宏任务队列里等着的请求先跑，下一块再接着删。
+                await new Promise<void>((resolve) => setImmediate(resolve));
+            }
+        },
 
         messagesPage: (filter: MessageFilter, anchorDay: number, page: number, pageSize: number): {readonly rows: MessageRow[]; readonly total: number} => {
             const {clauses, params} = messageClauses(filter, anchorDay);

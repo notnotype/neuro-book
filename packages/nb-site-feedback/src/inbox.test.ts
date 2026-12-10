@@ -214,26 +214,64 @@ describe("用量与删除（site.feedback 输出 20、21、22）", () => {
         expect(inbox.usage()).toEqual({issues: {rows: 0, bytes: 0, maxRows: 5, maxBytes: 7}, messages: {rows: 0, bytes: 0, maxRows: 9, maxBytes: 11}});
     });
 
-    it("按筛选批量删除：回实删份数，用量一起减", () => {
+    it("按筛选批量删除：回实删份数，用量一起减", async () => {
         inbox.recordIssues([report({tool: "a"}), report({tool: "a"}), report({tool: "b"})], NOW, unlimited);
-        expect(inbox.removeReports({tool: "a"})).toBe(2);
-        expect(inbox.removeReports({tool: "a"})).toBe(0);
+        expect(await inbox.removeReports({tool: "a"})).toBe(2);
+        expect(await inbox.removeReports({tool: "a"})).toBe(0);
         expect(usageOf().issueRows).toBe(1);
         expect(inbox.reportSummary({})).toEqual([{tool: "b", count: 1}]);
     });
 
-    it("批量删除 10 万行在一个事务里完成，用时远小于 1 秒的上限（plan 要求的量）", () => {
+    describe("批量删除分块（每块一个事务，块间让出）", () => {
+        /** 每块 3 行：行数取在块的边界上下，覆盖“不满一块、正好一块、正好两块、多出一行”。 */
+        beforeEach(() => {
+            inbox = createInboxStore(db, {issues: BIG, messages: BIG}, {deleteChunkRows: 3});
+        });
+
+        for (const rows of [0, 1, 2, 3, 4, 6, 7]) {
+            it(`${rows} 行都符合筛选：全删、返回份数对得上，用量回到只剩别的工具的那两份`, async () => {
+                inbox.recordIssues([report({tool: "keep"}), report({tool: "keep"})], NOW, unlimited);
+                const kept = usageOf();
+                inbox.recordIssues(Array.from({length: rows}, () => report({tool: "bulk"})), NOW, unlimited);
+                expect(await inbox.removeReports({tool: "bulk"})).toBe(rows);
+                expect(inbox.reportSummary({})).toEqual([{tool: "keep", count: 2}]);
+                expect(usageOf()).toEqual(kept);
+            });
+        }
+
+        it("删除中途别的调用能被服务：第一块提交后控制权就回到调用方，其余的块在后面接着删", async () => {
+            inbox.recordIssues(Array.from({length: 7}, () => report({tool: "bulk"})), NOW, unlimited);
+            const pending = inbox.removeReports({tool: "bulk"});
+            // 还没 await：第一块（3 行）已提交，用量跟着减，后面还有 4 行。
+            expect(usageOf().issueRows).toBe(4);
+            // 这时别的请求照常记入：不符合筛选的新报告不会被后面的块碰到。
+            expect(inbox.recordIssues([report({tool: "other"})], NOW, unlimited)).toMatchObject({results: [{status: "recorded"}]});
+            expect(await pending).toBe(7);
+            expect(inbox.reportSummary({})).toEqual([{tool: "other", count: 1}]);
+            expect(usageOf().issueRows).toBe(1);
+        });
+
+        it("中途新记入的、也符合筛选的报告被后面的块一起删掉，计入返回的份数", async () => {
+            inbox.recordIssues(Array.from({length: 4}, () => report({tool: "bulk"})), NOW, unlimited);
+            const pending = inbox.removeReports({tool: "bulk"});
+            inbox.recordIssues(Array.from({length: 2}, () => report({tool: "bulk"})), NOW, unlimited);
+            expect(await pending).toBe(6);
+            expect(usageOf()).toMatchObject({issueRows: 0, issueBytes: 0});
+        });
+    });
+
+    it("默认块大小下十万行带 secure_delete 照样删净、用量归零（不比用时，只比结果）", async () => {
+        // 生产连接开着它（index.ts）：删掉的内容不留在空闲页里，删除比不开时贵。
+        db.exec("PRAGMA secure_delete = ON");
         db.transaction(() => {
-            const insert = db.query("INSERT INTO feedback_issue (report_id, day, tool, issue, profile, app_version, environment_json, bytes) VALUES (?, ?, 'bulk', 'x', 'p', '1', '{}', 300)");
-            for (let index = 0; index < 100_000; index += 1) insert.run(`bulk-${String(index).padStart(20, "0")}`, 20_000 + (index % 30));
+            const insert = db.query("INSERT INTO feedback_issue (report_id, day, tool, issue, profile, app_version, environment_json, bytes) VALUES (?, ?, 'bulk', ?, 'p', '1', '{}', 300)");
+            for (let index = 0; index < 100_000; index += 1) insert.run(`bulk-${String(index).padStart(20, "0")}`, 20_000 + (index % 30), "x".repeat(300));
             db.query("UPDATE feedback_usage SET rows = 100000, bytes = 30000000 WHERE kind = 'issue'").run();
         })();
-        const started = performance.now();
-        expect(inbox.removeReports({tool: "bulk"})).toBe(100_000);
-        const elapsed = performance.now() - started;
+        expect(await inbox.removeReports({tool: "bulk"})).toBe(100_000);
         expect(usageOf()).toMatchObject({issueRows: 0, issueBytes: 0});
-        expect(elapsed).toBeLessThan(5000);
-    });
+        // 测试自带的超时只是别让负载下的慢机器挂死：不是对删除用时的断言。
+    }, 120_000);
 });
 
 describe("筛选与翻页（site.feedback 接口表）", () => {

@@ -438,7 +438,7 @@ export function createAdminApp(options: AdminOptions): Hono {
         if (Object.keys(body).length === 0) throw new AdminFailure("validation_failed");
         const filter = reportFilter(body);
         await recheck(c);
-        return c.json({deleted: inbox.removeReports(filter)});
+        return c.json({deleted: await inbox.removeReports(filter)});
     });
 
     app.delete(FEEDBACK_ADMIN_PATHS.report, async (c) => {
