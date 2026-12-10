@@ -20,7 +20,8 @@ const props = withDefaults(defineProps<{
     focusRing?: FocusRingStyle;
     /** 渲染成什么元素或组件，缺省 `button`；写 `a` 或 `RouterLink` 得到按钮外观的链接。 */
     as?: string | Component;
-} & /* @vue-ignore */ ButtonHTMLAttributes>(), {
+    // `to` 等链接属性只在类型上收下，运行时经 attribute 透传给根；每一段交叉类型都要带 `@vue-ignore`，否则它们会变成真 prop、不再透传。
+} & /* @vue-ignore */ ButtonHTMLAttributes & /* @vue-ignore */ {to?: unknown; href?: string; target?: string; rel?: string; exactActiveClass?: string}>(), {
     // 缺省是次按钮：一块区域至多一个主按钮，主按钮要写明（设计语言“分组与层次”第 3 条）。
     variant: "secondary",
     size: "md",
