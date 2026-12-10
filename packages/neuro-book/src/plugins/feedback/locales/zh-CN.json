@@ -169,6 +169,7 @@
             "summaryHeading": "将要发送的反馈",
             "emptyContact": "未留",
             "destination": "发给 NeuroBook 官方站，服务器在美国洛杉矶。",
+            "identityReminder": "不要写姓名等能认出身份的信息，除非自己愿意。",
             "includeEnvironment": "附上应用版本与环境",
             "rawHeading": "将要发送的原文",
             "back": "上一步",

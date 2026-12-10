@@ -169,6 +169,7 @@
             "summaryHeading": "Feedback to be sent",
             "emptyContact": "None",
             "destination": "Sent to the NeuroBook website, hosted in Los Angeles, USA.",
+            "identityReminder": "Don't include your name or anything that identifies you unless you want to.",
             "includeEnvironment": "Include app version and environment",
             "rawHeading": "Text to be sent",
             "back": "Back",

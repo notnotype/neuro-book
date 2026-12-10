@@ -15,7 +15,7 @@
 一列，块与块之间 16px，左右留白 20px：
 
 1. **对照板**（`data-feedback-summary`）：带细框的圆角板，上半是四行“名：值”：类别、标题、正文、联系方式（没留写淡色的“未留”）；值去掉首尾空白，保留换行。下半是环境块：一个“附上应用版本与环境”的勾选框，勾上后在它下面展开五项（应用版本、发行渠道、运行形态、系统、界面语言，放得下时两列，窄窗口一项一行；文字沿用 `environment.*` 的条目）；勾选框原地不动。
-2. **去向**（`data-feedback-destination`）：一行次要色小字，带地球图标：“发给 NeuroBook 官方站，服务器在美国洛杉矶。”
+2. **去向**（`data-feedback-destination`）：一行次要色小字，带地球图标：“发给 NeuroBook 官方站，服务器在美国洛杉矶。”正文不为空时同一行接着写“不要写姓名等能认出身份的信息，除非自己愿意。”（`data-feedback-identity-reminder`，messages.md 输出 9）。
 3. **原文**（`data-feedback-raw`）：默认收起的 `CollapsibleCard`，标题“将要发送的原文”；展开后是 `CodeBlock`，标题行是收件的路径 `POST /feedback/v1/messages`，内容是缩进的 JSON，换行显示。勾上环境时原文里随之多出 `environment`。收起时根元素带 `data-collapsed`。
 
 ### 结果

@@ -83,7 +83,7 @@ const done = (): void => void session.finish();
 
         <p class="fb-preview__destination" data-feedback-destination>
             <span class="i-lucide-globe fb-preview__destination-icon" aria-hidden="true" />
-            <span>{{ text("window.preview.destination") }}</span>
+            <span>{{ text("window.preview.destination") }}<template v-if="buffer.body.trim() !== ''"> <span data-feedback-identity-reminder>{{ text("window.preview.identityReminder") }}</span></template></span>
         </p>
 
         <CollapsibleCard v-model:expanded="rawExpanded" :title="text('window.preview.rawHeading')" flush data-feedback-raw :data-collapsed="rawExpanded ? undefined : ''">

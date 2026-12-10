@@ -349,6 +349,8 @@ describe("FeedbackWindow 发送前确认", () => {
         const summary = textOf("[data-feedback-summary]");
         expect(summary).toContain("希望支持按卷单独设置字数目标");
         expect(summary).toContain("author@example.com");
+        // 有正文时提醒别写能认出身份的信息（messages.md 输出 9）。
+        expect(textOf("[data-feedback-identity-reminder]")).toBe("不要写姓名等能认出身份的信息，除非自己愿意。");
         const toggle = $("[data-feedback-summary] [data-feedback-env-toggle]")!;
         const input = toggle.matches("input") ? toggle : toggle.querySelector("input")!;
         input.click();
