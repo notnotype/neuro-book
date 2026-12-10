@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 21 轮：日常场景当了前因</title>
+<title>第 22 轮：剧情线图一次一条线</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; --group: #f3f0e8; }
 * { box-sizing: border-box; }
@@ -27,6 +27,8 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-top: 16px; }
 @media (max-width: 760px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
 .narrowfig { max-width: 360px; }
+.grid3 { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr) minmax(0, 0.8fr); gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 760px) { .grid3 { grid-template-columns: minmax(0, 1fr); } }
 .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .opt { padding: 14px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 10px; align-content: start; }
 .opt p { margin: 0; }
@@ -37,7 +39,74 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 21 轮：日常场景当了前因</h1>
+<h1>第 22 轮：剧情线图一次一条线</h1>
+
+<section data-nbdev-question="r22-line" data-nbdev-type="confirm" data-nbdev-label="剧情线图按这一版定">
+  <h2>剧情线图按这一版定吗？</h2>
+  <p class="rec"><strong>推荐定。</strong>逐项点过：“巡检组的影子”24 场一场不差，卡边的进出标记逐张对上它和别的线之间的前因（引入 11 条、引出 14 条）；线内 25 条前因都是前因在左；“去那条线”切到“陈屿失踪”、选中那一场并滚进视野；空档“设为前因”点了接上、撤销退回；看“星瑕的主线”时，块卡写的场景数和前因条数与数据一致，点“静默所”展开它、其余收起；前后按钮在四条子线之间走，到头变灰。霜钟录一条子线 40 多场，页面上只挂 11 到 12 张卡。</p>
+  <div class="fig">
+    <h3>看“星瑕的主线”，当前场景在“巡检组的影子”，“做个好哥哥”收成块卡</h3>
+    <img class="shot" src="r22/line-parent.webp" alt="父线星瑕的主线：左边做个好哥哥收成块卡，写 14 场、前史到第 12 章、1 条前因，和第一张卡之间一条线写 1；分界处写巡检组的影子；顶上标尺写卷名与章号">
+  </div>
+  <div class="grid3">
+    <div class="fig">
+      <h3>卡边的引出标记点开</h3>
+      <img class="shot" src="r22/line-menu.webp" alt="跟踪者右边的引出标记点开，菜单写官方的腐败 1、去那条线、只看这一场 严鹤的回收令">
+    </div>
+    <div class="fig">
+      <h3>选线</h3>
+      <img class="shot" src="r22/line-picker.webp" alt="选线下拉：星瑕的主线下面缩进列出四条子线，每项第二行写场景数与章范围">
+    </div>
+    <div class="fig">
+      <h3>竖屏，“兄妹的心结”</h3>
+      <img class="shot" src="r22/line-narrow.webp" alt="竖屏剧情线图：卡片排成一列，标尺在左边，进出标记压在卡片上下边">
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r22-blank" data-nbdev-type="single" data-nbdev-label="剧情线图上下的空白">
+  <h2>剧情线图上下大半是空的，要不要折行，把一整条子线放进一屏？</h2>
+  <p class="rec"><strong>推荐一行。</strong>一行时左右就是先后，线最少；折行以后每行末尾那条前因要折回下一行开头，正是上一轮嫌乱的那种线。</p>
+  <div class="opts">
+    <div class="opt" data-nbdev-option="row" data-nbdev-recommend>
+      <h3>一行，横着滚</h3>
+      <img class="shot" src="r22/line-sub.webp" alt="子线巡检组的影子：一行 5 张卡，上下大片空白">
+      <p>现在的样子：1600 宽放 5 张，“巡检组的影子”24 场要滚 5 屏。</p>
+    </div>
+    <div class="opt" data-nbdev-option="wrap">
+      <h3>折行</h3>
+      <svg class="schem" viewBox="0 0 520 300" role="img" aria-label="折行示意：五行，每行五张卡，行末的前因折回下一行开头">
+        <g fill="#fff" stroke="#9a9384">
+          <rect x="40" y="20" width="70" height="34" rx="5"/><rect x="135" y="20" width="70" height="34" rx="5"/><rect x="230" y="20" width="70" height="34" rx="5"/><rect x="325" y="20" width="70" height="34" rx="5"/><rect x="420" y="20" width="70" height="34" rx="5"/>
+          <rect x="40" y="80" width="70" height="34" rx="5"/><rect x="135" y="80" width="70" height="34" rx="5"/><rect x="230" y="80" width="70" height="34" rx="5"/><rect x="325" y="80" width="70" height="34" rx="5"/><rect x="420" y="80" width="70" height="34" rx="5"/>
+          <rect x="40" y="140" width="70" height="34" rx="5"/><rect x="135" y="140" width="70" height="34" rx="5"/><rect x="230" y="140" width="70" height="34" rx="5"/><rect x="325" y="140" width="70" height="34" rx="5"/><rect x="420" y="140" width="70" height="34" rx="5"/>
+          <rect x="40" y="200" width="70" height="34" rx="5"/><rect x="135" y="200" width="70" height="34" rx="5"/><rect x="230" y="200" width="70" height="34" rx="5"/><rect x="325" y="200" width="70" height="34" rx="5"/><rect x="420" y="200" width="70" height="34" rx="5"/>
+          <rect x="40" y="260" width="70" height="34" rx="5"/><rect x="135" y="260" width="70" height="34" rx="5"/><rect x="230" y="260" width="70" height="34" rx="5"/><rect x="325" y="260" width="70" height="34" rx="5"/>
+        </g>
+        <g fill="none" stroke="#6f695d" stroke-width="1.2">
+          <path d="M110 37H135M205 37H230M300 37H325M395 37H420"/>
+          <path d="M110 97H135M205 97H230M395 97H420"/>
+          <path d="M110 157H135M300 157H325M395 157H420"/>
+          <path d="M110 217H135M205 217H230M300 217H325"/>
+          <path d="M110 277H135M205 277H230"/>
+          <path d="M455 54C455 68 75 66 75 80"/>
+          <path d="M455 114C455 128 75 126 75 140"/>
+          <path d="M455 174C455 188 75 186 75 200"/>
+          <path d="M490 217C510 217 510 262 395 270"/>
+          <path d="M170 54C200 66 330 70 360 80"/>
+        </g>
+        <text x="6" y="41" class="lane">12 章</text><text x="6" y="101" class="lane">13 章</text><text x="6" y="161" class="lane">14 章</text><text x="6" y="221" class="lane">16 章</text><text x="6" y="281" class="lane">18 章</text>
+      </svg>
+      <p>像正文一样排满一行换下一行，“巡检组的影子”约 5 行，一屏放得下；卷与章写在每行开头。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="r22-lib" data-nbdev-type="confirm" data-nbdev-label="DropdownMenu 的项加一级缩进">
+  <h2><code>DropdownMenu</code> 的项加一级缩进吗？</h2>
+  <p class="rec"><strong>推荐加。</strong>选线下拉里子线列在剧情线下面，剧情线自己也要能选；级联子菜单的父项点了只展开、不能选，用不上。草稿现在在宿主里写全局样式、靠 <code>:has</code> 把子线推进去。改法：项加 <code>indent</code>（0 或 1），缩进一格、左边一条细竖线。</p>
+  <img class="shot crop" src="r22/line-picker.webp" alt="选线下拉：星瑕的主线下面缩进列出四条子线">
+</section>
 
 <section data-nbdev-question="r21-routine" data-nbdev-type="single" data-nbdev-label="日常场景当了前因">
   <h2>日常场景当了别的场景的前因，因果视图怎么画？</h2>
@@ -63,12 +132,12 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <h2>直接改或记下（不用答）</h2>
   <table>
     <tr><th>问题</th><th>处理</th></tr>
-    <tr><td>缩小时两头的卷外标记跟着缩，43% 时看不清（霜钟录第二卷左端）</td><td>标记和中景的标题一样按屏幕字号画</td></tr>
-    <tr><td>竖屏因果的卷外标记排成一行，三枚时最后一枚出了画面</td><td>放不下时换行</td></tr>
-    <tr><td>剧情线图里两张卡之间常同时有前一张的引出和后一张的引入，隔着 20 像素，分不清是谁的</td><td>标记压在卡片的边上（一半在卡里），引入贴左边、引出贴右边</td></tr>
-    <tr><td>霜钟录四条线全勾，滚轮缩放每帧约 83 毫秒（负载 21；拖动平移每帧 17 毫秒）；只画看得见的以后 DOM 里只有 13 到 36 张卡</td><td>原型不再调；正式实现选画布做法时，把“623 场缩放每帧不超过 17 毫秒”写进验收</td></tr>
-    <tr><td>霜钟录第二卷最高一列 20 张：这一卷没有前因的场景多，按章插列后挤在同一列</td><td>记下，等真实作品再看要不要给一列设上限</td></tr>
-    <tr><td>组件：<code>IconButton</code> 没有 <code>ghost</code>，和 <code>Button</code> 互换时要改写法</td><td>不改：<code>IconButton</code> 缺省就是透明底，等于 <code>Button</code> 的 <code>ghost</code></td></tr>
+    <tr><td>霜钟录“霜钟秘史”拆成四条子线后，子线之间一条前因也没有，看父线时块卡都写 0 条</td><td>样本补几条跨子线的前因</td></tr>
+    <tr><td>“做个好哥哥”和“面馆打工”是同一种蓝，竖屏“重来的那个晚上”底边两枚引出标记分不清</td><td>样本给“面馆打工”换色；新建剧情线怎么取色已记在缺口里</td></tr>
+    <tr><td>远端场景挂两条线时，进出标记只算在它的第一条线下，免得一条前因数两次</td><td>先这样；归哪条线等“主剧情线”的缺口一起定</td></tr>
+    <tr><td>看剧情线（不是子线）时前后按钮在剧情线之间走；星瑕只有一条有子线的剧情线，两个按钮都灰</td><td>先这样</td></tr>
+    <tr><td>竖屏缩到 88% 时进出标记约 30×23 像素，比点按下限小</td><td>记下，正式实现时和卷外标记一样按屏幕尺寸画</td></tr>
+    <tr><td>因果图：卷外标记缩到 43% 仍是 12 像素字；竖屏三枚放不下换成两行；卡上色标写子线名</td><td>已改</td></tr>
   </table>
 </section>
 
@@ -120,7 +189,7 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <table>
     <tr><th>缺口</th><th>例子</th></tr>
     <tr><td>伏笔条目与拍的回收关系</td><td>伏笔账本按伏笔条目列重要程度、阶段（埋了、呼应中、收了一部分……）与节点带；第 8 轮起伏笔记成拍上的“埋下伏笔”和拍之间的回收关系。两套怎么并没定：条目留着当伏笔的名字与重要程度、阶段由回收关系算出，还是只留回收关系</td></tr>
-    <tr><td>主剧情线</td><td>校门外的白车挂了官方的腐败和兄妹的心结，现在约定第一条是主线；模型里没有这个字段，也表达不了两条线并重</td></tr>
+    <tr><td>主剧情线</td><td>校门外的白车挂了官方的腐败和兄妹的心结，现在约定第一条是主线；模型里没有这个字段，也表达不了两条线并重。剧情线图里远端场景挂两条线时，进出标记也只能约定算在第一条线下</td></tr>
     <tr><td>删光拍的场景</td><td>场景落在哪章是从拍推出来的；在编辑窗口里删光一场的拍、或把拍全拖走，它就退回待排，再排进画布时只能自动补一拍</td></tr>
     <tr><td>跨章场景的前因挂在哪一拍</td><td>家长会上的旧部下跨第 4、5 章，前因是第 4 章那拍引起的还是第 5 章那拍分不出；穿线时因果弧现在只画在第一段</td></tr>
     <tr><td>编辑中的场景没有锁</td><td>编辑窗口开着时这张卡不能拖，只是界面上的约定；同一场景在别的视图也被打开或被改时，模型里没有草稿与版本可以对</td></tr>
