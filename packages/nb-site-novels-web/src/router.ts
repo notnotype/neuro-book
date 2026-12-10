@@ -30,6 +30,9 @@ export function createNovelsRouter(history: RouterHistory, pageSwap: PageSwap): 
                     {path: "", name: "library", component: library},
                     {path: "search", name: "search", component: library},
                     {path: "novels/:workId", name: "work", component: () => import("./pages/WorkDetailPage.vue")},
+                    {path: "me", redirect: "/me/profile"},
+                    // 五节同一个路由名：换节时 `MePage` 不重建，节间过渡在页内做。节名写进路径正则，别的写法落到 not-found。
+                    {path: "me/:section(profile|shelf|history|comments|settings)", name: "me", component: () => import("./pages/MePage.vue")},
                     {path: "studio", name: "studio-home", component: () => import("./pages/StudioHomePage.vue")},
                     {path: "admin", name: "admin", component: () => import("./pages/AdminModerationPage.vue")},
                     {path: ":pathMatch(.*)*", name: "not-found", component: () => import("./pages/NotFoundPage.vue")},
@@ -53,7 +56,9 @@ export function createNovelsRouter(history: RouterHistory, pageSwap: PageSwap): 
             // 页内只去掉筛选条件的替换（`LibraryPage` 的“清除筛选”）不滚。
             if (savedPosition === null && history.state.keepScroll === true) return false;
             const target = savedPosition ?? {top: 0};
-            return from === START_LOCATION || to.name === from.name ? target : pageSwap.afterLeave(target);
+            // 用户中心换节同路由名但页内有过渡，跟换页一样等旧的一节淡完再滚。
+            const sameInPlace = to.name === from.name && !(to.name === "me" && to.params.section !== from.params.section);
+            return from === START_LOCATION || sameInPlace ? target : pageSwap.afterLeave(target);
         },
     });
 }

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-/** 站点版式：顶栏、会话状态行与页脚在换页时常驻，只有中间的内容过渡。 */
+/** 站点版式：顶栏、会话状态行、页脚与手机底部标签栏在换页时常驻，只有中间的内容过渡。 */
 import {PageTransition} from "@notnotype/nb-site-shell/transition";
 import {inject} from "vue";
 import {RouterView} from "vue-router";
 
 import {PAGE_SWAP} from "../page-swap";
+import MobileTabs from "./MobileTabs.vue";
 import SessionRail from "./SessionRail.vue";
 import SiteFooter from "./SiteFooter.vue";
 import SiteHeader from "./SiteHeader.vue";
@@ -24,6 +25,7 @@ const pageSwap = inject(PAGE_SWAP);
             </RouterView>
         </main>
         <SiteFooter />
+        <MobileTabs />
     </div>
 </template>
 

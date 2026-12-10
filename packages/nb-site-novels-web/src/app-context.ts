@@ -1,7 +1,9 @@
+import {createReaderPrefs, type ReaderPrefsStore} from "@notnotype/nb-reader";
 import type {NovelsMetaResponse} from "@notnotype/nb-site-novels-contract/constants";
-import {NOVELS_AUTH_PREFIX} from "@notnotype/nb-site-novels-contract/constants";
+import {NOVELS_AUTH_PREFIX, NOVELS_LIMITS} from "@notnotype/nb-site-novels-contract/constants";
 import {inject, provide, readonly, ref, type InjectionKey, type Ref} from "vue";
 
+import {READER_PREFS_KEY} from "./host/storage";
 import type {NovelsApiClient, NovelsApiFailure, SessionUser} from "./http/api";
 import type {NovelsTheme} from "./host/theme";
 import {formatNovelsErrorCode} from "./text";
@@ -19,6 +21,11 @@ export interface AppContext {
     readonly theme: NovelsTheme;
     readonly storage: Storage | null;
     readonly sessionStorage: Storage | null;
+    /**
+     * 阅读偏好的本机存取：阅读页与小说站设置页读写同一份，所以在这里建一次。
+     * 账号同步要挂在这个对象的写入上（t04 后一片），页面不要自己再 `createReaderPrefs`。
+     */
+    readonly readerPrefs: ReaderPrefsStore;
     readonly user: Readonly<Ref<SessionUser | null>>;
     readonly sessionState: Readonly<Ref<SessionState>>;
     readonly meta: Readonly<Ref<NovelsMetaResponse | null>>;
@@ -41,6 +48,7 @@ export function createAppContext(options: {
     const user = ref<SessionUser | null>(null);
     const sessionState = ref<SessionState>("loading");
     const meta = ref<NovelsMetaResponse | null>(null);
+    const readerPrefs = createReaderPrefs(options.storage, READER_PREFS_KEY);
 
     async function loadMeta(): Promise<void> {
         const res = await options.api.meta();
@@ -111,7 +119,7 @@ export function createAppContext(options: {
             if (failure.code === "revision_outdated") {
                 return "作者刚更新了本章，请刷新到最新修订后重试。";
             }
-            return formatNovelsErrorCode(failure.code, {seconds: failure.retryAfterSeconds ?? 30});
+            return formatNovelsErrorCode(failure.code, {seconds: failure.retryAfterSeconds ?? 30, limit: NOVELS_LIMITS.bookshelfMax});
         }
         if (failure.kind === "network") {
             return failure.status ? `服务端响应异常（HTTP ${String(failure.status)}）。` : "网络连接异常，请检查网络后重试。";
@@ -128,6 +136,7 @@ export function createAppContext(options: {
         theme: options.theme,
         storage: options.storage,
         sessionStorage: options.sessionStorage,
+        readerPrefs,
         user: readonly(user),
         sessionState: readonly(sessionState),
         meta: readonly(meta),

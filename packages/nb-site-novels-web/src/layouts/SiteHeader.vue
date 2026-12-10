@@ -81,6 +81,15 @@ function goLogin(): void {
         </template>
 
         <template #actions>
+            <!-- 手机宽的底部标签栏有书架，顶栏上这个收起。游客点了先到 /me/shelf，由用户中心带去登录。 -->
+            <IconButton
+                icon-class="i-lucide-bookmark"
+                class="novels-header__shelf"
+                :title="t('header.shelf')"
+                :aria-label="t('header.shelf')"
+                data-novels-shelf
+                @click="router.push('/me/shelf')"
+            />
             <Button variant="subtle" icon-class="i-lucide-pen-line" class="novels-header__write" data-novels-write @click="router.push('/studio')">
                 {{ t("brand.write") }}
             </Button>
@@ -168,6 +177,7 @@ function goLogin(): void {
 /* 手机宽只留品牌、搜索与账号：写作入口收进账号菜单的“创作中心”，条款与封禁的说明在状态行里。 */
 @media (max-width: 720px) {
     .novels-header__write,
+    .novels-header__shelf,
     .novels-header__wide {
         display: none;
     }
