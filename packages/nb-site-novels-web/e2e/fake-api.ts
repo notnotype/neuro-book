@@ -86,6 +86,10 @@ export interface FakeNovels {
     draftSaveFails: boolean;
     /** 打开后首页“继续阅读”的批量水合回 503。 */
     resumeUnavailable: boolean;
+    /** 书库列表还要失败几次：大于 0 时 `GET works` 回 503 并减一，减到 0 后恢复正常，用来走错误态与重试。 */
+    worksFailures: number;
+    /** 打开后书库列表里多一部标题与副标题含同一个词的作品（`EXTRA_WORK`）；默认关，免得改变其余用例数的作品数。 */
+    extraWork: boolean;
     /** 阅读页的章节用 40 段正文：手机上放不下一屏，才有滚动与位置可测。 */
     longChapters: boolean;
     /** 按章替换正文块；没给的章用缺省正文。块 HTML 是已净化的形状（合同 `RenderedBlock`）。 */
@@ -147,6 +151,9 @@ export const WORKS = TITLES.map(([title, subtitle, synopsis], index) => ({
     createdAt: "2026-11-01T08:00:00.000Z",
     updatedAt: NOW,
 }));
+
+/** 标题与副标题都含“夜航”、简介不含：搜“夜航”时只有标题能被标亮（卡面上没有副标题）。只出现在书库列表里。 */
+const EXTRA_WORK = {...WORKS[0]!, id: "w_9", title: "夜航船", subtitle: "夜航补记", synopsis: "一艘只在无月的晚上靠岸的船。", tags: ["奇幻"]};
 
 const detailOf = (workId: string): unknown => WORKS.find((work) => work.id === workId);
 
@@ -213,6 +220,8 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
         userId: AUTHOR.id,
         draftSaveFails: false,
         resumeUnavailable: false,
+        worksFailures: 0,
+        extraWork: false,
         longChapters: false,
         blocksOverride: {},
         requests: [],
@@ -446,8 +455,22 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous")
             return reply(route, MeResponse, {user: {id: me.id, username: me.username, displayName: fake.displayName, role: fake.session}});
         }
         if (method === "GET" && path === "/works") {
-            const term = url.searchParams.get("q") ?? "";
-            const items = WORKS.filter((work) => work.title.includes(term) || work.synopsis.includes(term));
+            if (fake.worksFailures > 0) {
+                fake.worksFailures -= 1;
+                return fail(route, 503, "unavailable");
+            }
+            // 与 Spec 输出 16 一致：只匹配标题、简介与作者显示名（大小写不敏感），副标题与用户名不参与。
+            const term = (url.searchParams.get("q") ?? "").toLowerCase();
+            const serialStatus = url.searchParams.get("serialStatus");
+            const aiDisclosure = url.searchParams.get("aiDisclosure");
+            const tag = url.searchParams.get("tag");
+            const items = (fake.extraWork ? [...WORKS, EXTRA_WORK] : WORKS).filter(
+                (work) =>
+                    [work.title, work.synopsis, work.author.displayName].some((text) => text.toLowerCase().includes(term)) &&
+                    (serialStatus === null || work.serialStatus === serialStatus) &&
+                    (aiDisclosure === null || work.aiDisclosure === aiDisclosure) &&
+                    (tag === null || work.tags.includes(tag)),
+            );
             return reply(route, WorkListResponse, {items, total: items.length, nextCursor: null});
         }
         if (method === "GET" && path === "/admin/works" && fake.session === "admin") {
