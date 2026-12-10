@@ -27,7 +27,7 @@ describe("harness 适配器：日志", () => {
         const [user, first, second] = transcript.messages();
         expect(user).toMatchObject({kind: "user", blocks: [{kind: "text", text: "第三章里谁知道钟声的秘密？"}], intent: "normal"});
         expect(first).toMatchObject({kind: "assistant", status: "done", text: "我查一下。", thinking: "先查。", usage: {input: 10, cost: null}});
-        expect(first?.kind === "assistant" && first.toolCalls).toEqual([{id: "c1", name: "lookup", status: "success", args: {query: "雨夜"}, result: {text: "林默在第三章听到了钟声。", truncated: false}}]);
+        expect(first?.kind === "assistant" && first.toolCalls).toEqual([{id: "c1", name: "lookup", toolId: "lookup", status: "success", args: {query: "雨夜"}, result: {text: "林默在第三章听到了钟声。", truncated: false}}]);
         expect(second).toMatchObject({kind: "assistant", text: "林默知道。", usage: {cost: 0}});
         expect(transcript.problems()).toEqual([]);
     });

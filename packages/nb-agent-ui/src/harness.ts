@@ -158,7 +158,8 @@ export function createHarnessTranscript(): HarnessTranscript {
                     problem(source, "工具调用缺 id 或 name");
                     continue;
                 }
-                toolCalls.push({id: callId, name, status: status === "streaming" ? "streaming" : "running", args: toJsonValue(block.arguments ?? {})});
+                // harness 的工具没有命名空间，日志里的工具名就是它的 id：带上 `toolId`，按 id 登记的卡片（`ToolCardRegistration.toolIds`）才认得出。
+                toolCalls.push({id: callId, name, toolId: name, status: status === "streaming" ? "streaming" : "running", args: toJsonValue(block.arguments ?? {})});
             }
         }
         return {kind: "assistant", id, timestamp, status, text: contentText(content), thinking, model: stringField(message, "model") ?? "", toolCalls, contentOmitted: false};
