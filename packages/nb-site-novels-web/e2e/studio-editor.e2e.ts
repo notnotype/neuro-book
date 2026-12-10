@@ -61,6 +61,15 @@ async function caretAtEndOf(page: Page, text: string): Promise<void> {
     await twoFrames(page);
 }
 
+/**
+ * 浮在稿面之上的层：reka 的定位外框、nb-ui 的锚定浮层与建议菜单、对话框、菜单、列表框、提示与固定工具条之外的 toolbar。
+ * 只数看得见的：reka 给读屏留的隐藏副本不算。选中文字“不弹浮动条”要靠它断言，所以另有用例在方言块里光标处对照，证明它看得到浮层。
+ */
+const floatingLayers = (page: Page): Locator =>
+    page
+        .locator("[data-reka-popper-content-wrapper], [data-anchored-popover], [data-suggestion-menu], [role=dialog], [role=menu], [role=listbox], [role=tooltip], [role=toolbar]:not([data-studio-toolbar] *):not([data-studio-toolbar])")
+        .filter({visible: true});
+
 const codePoints = (text: string): number => [...text].length;
 
 /** 造恰好 `count` 个码点的草稿：每 400 个码点一段，段间 `\n\n` 也计入；`fill` 是段落里用的字（可以是增补平面字）。 */
@@ -83,6 +92,25 @@ async function confirmPublish(page: Page): Promise<void> {
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button").last().click();
 }
+
+interface Geometry {
+    readonly paperY: number;
+    readonly paperHeight: number;
+    readonly railY: number;
+    readonly railHeight: number;
+    /** 状态轨里最左边一个叶子元素（图标、圆点或文字）的左缘。 */
+    readonly leftX: number;
+}
+
+/** 稿面纸张与状态轨的位置、高度，以及状态轨最左端的叶子元素；用叶子元素而不是某个类名，状态不同时左端是圆点或图标。 */
+const measureShell = (page: Page): Promise<Geometry> =>
+    page.evaluate(() => {
+        const paper = document.querySelector("[data-studio-paper]")!.getBoundingClientRect();
+        const rail = document.querySelector("[data-studio-status-rail]")!;
+        const railBox = rail.getBoundingClientRect();
+        const leaves = Array.from(rail.querySelectorAll("*")).filter((element) => element.children.length === 0 && element.getBoundingClientRect().width > 0);
+        return {paperY: paper.y, paperHeight: paper.height, railY: railBox.y, railHeight: railBox.height, leftX: Math.min(...leaves.map((element) => element.getBoundingClientRect().x))};
+    });
 
 const overflows = (page: Page): Promise<boolean> => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
@@ -160,7 +188,10 @@ for (const [name, viewport] of [["桌面 1440", DESKTOP], ["手机 390", MOBILE]
             // 行内与块级的开关按钮：开则按下、稿面出现对应元素，再点一下复原。
             await selectParagraph(page, P2);
             await expect(toolOf(page, "comment")).toBeEnabled();
-            // 选中文字时没有浮动条：页面上只有固定工具条一个 toolbar。
+            // 选中文字时没有浮动条：等选区同步、浮层若要出现也该出现了（两帧），再看页面上没有任何浮层。
+            // 固定工具条是页面上唯一的 toolbar。方言块里光标处会弹编辑条，对照用例见“选中文字不弹浮动条”。
+            await twoFrames(page);
+            await expect(floatingLayers(page)).toHaveCount(0);
             await expect(page.locator("[role=toolbar]")).toHaveCount(1);
             for (const [id, element] of [["bold", "strong"], ["italic", "em"], ["strike", "s, del"], ["bullet", "ul > li"], ["ordered", "ol > li"], ["quote", "blockquote"]] as const) {
                 await expect(toolOf(page, id), `${id} 起始未按下`).toHaveAttribute("aria-pressed", "false");
@@ -218,6 +249,20 @@ for (const [name, viewport] of [["桌面 1440", DESKTOP], ["手机 390", MOBILE]
             // 上面的开关来回、撤销来回之后，没动的段落字节不变；动过的是预期的写法。
             const expected = [`# ${P1}`, P2, `<align value="center">\n${P3}\n</align>`, `> [!NOTE]\n> ${P4}`].join("\n\n");
             await expect.poll(() => fake.drafts.c_1.contentMd).toBe(expected);
+        });
+
+        // 对照“选中文字不弹浮动条”：浮层定位器在会弹浮层的场景里必须数得到，否则那条否定断言可能空过。
+        test("26b：光标进提示块时弹出方言编辑条（浮层定位器看得到），选中普通文字则没有浮层", async ({page, fake}) => {
+            await openStudio(page, fake, "前一段。\n\n> [!NOTE]\n> 提示内容\n\n后一段。");
+            await expect(floatingLayers(page)).toHaveCount(0);
+            await bodyOf(page).locator("[data-callout]").getByText("提示内容").click();
+            await expect(page.locator("[data-studio-dialect-bar]")).toBeVisible();
+            await expect(floatingLayers(page)).not.toHaveCount(0);
+
+            await selectParagraph(page, "后一段。");
+            await expect(page.locator("[data-studio-dialect-bar]")).toHaveCount(0);
+            await twoFrames(page);
+            await expect(floatingLayers(page)).toHaveCount(0);
         });
 
         test("26b：空行输入 / 唤出块插入菜单，Esc 收起；选中块后插入", async ({page, fake}) => {
@@ -328,6 +373,54 @@ for (const [name, viewport] of [["桌面 1440", DESKTOP], ["手机 390", MOBILE]
             await expect(railOf(page)).toHaveAttribute("data-state", "saved");
             await expect(page.locator("[data-studio-overwrite-remote]")).toHaveCount(0);
             await expect(bodyOf(page)).toHaveText("本页读到的稿。本页新写的");
+        });
+
+        test("26d：状态在原位切换，不推动稿面：已保存、未保存、保存中、保存失败、远端已更新各态下，稿面与状态轨的位置与高度不变，状态轨左端文字不横移", async ({page, fake}) => {
+            await openStudio(page, fake, "一段。");
+            /** 量稿面、状态轨与状态轨里最左边一个叶子元素；等同一态下连续两次量到的值相同（过渡收完）再返回。 */
+            const geometry = async (state: string): Promise<Geometry> => {
+                await expect(railOf(page)).toHaveAttribute("data-state", state);
+                let last = await measureShell(page);
+                await expect.poll(async () => {
+                    const next = await measureShell(page);
+                    const same = JSON.stringify(next) === JSON.stringify(last);
+                    last = next;
+                    return same;
+                }, {message: `${state} 态的几何稳定`}).toBe(true);
+                return last;
+            };
+            const saved = await geometry("saved");
+            expect(saved.railHeight, "状态轨常驻定高").toBe(name === "桌面 1440" ? 44 : 52);
+
+            let release!: () => void;
+            fake.draftSaveGate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            await caretAtEndOf(page, "一段。");
+            await page.keyboard.type("甲");
+            // 未保存只停约 1.5 秒（自动保存的防抖）：打完字立刻量。
+            const dirty = await geometry("dirty");
+            // 自动保存发出后被假接口扣住：停在保存中。
+            const saving = await geometry("saving");
+            fake.draftSaveFails = true;
+            release();
+            const error = await geometry("error");
+            // 重试时另一个标签页已先保存：409，远端已更新。
+            fake.draftSaveFails = false;
+            fake.draftSaveGate = null;
+            fake.remoteSave("c_1", "另一个标签页先存的稿。");
+            await page.locator("[data-studio-save-retry]").click();
+            const conflict = await geometry("conflict");
+            await page.locator("[data-studio-overwrite-remote]").click();
+            const overwritten = await geometry("saved");
+
+            for (const [label, shot] of [["未保存", dirty], ["保存中", saving], ["保存失败", error], ["远端已更新", conflict], ["覆盖之后的已保存", overwritten]] as const) {
+                expect(shot.paperY, `${label}：稿面纵向位置`).toBeCloseTo(saved.paperY, 0);
+                expect(shot.paperHeight, `${label}：稿面高度`).toBeCloseTo(saved.paperHeight, 0);
+                expect(shot.railY, `${label}：状态轨纵向位置`).toBeCloseTo(saved.railY, 0);
+                expect(shot.railHeight, `${label}：状态轨高度`).toBeCloseTo(saved.railHeight, 0);
+                expect(shot.leftX, `${label}：状态轨左端文字不横移`).toBeCloseTo(saved.leftX, 0);
+            }
         });
     });
 }
@@ -491,6 +584,31 @@ test.describe("切章、发布与离开前先保存（桌面 1440）", () => {
         expect(published.expectedDraftVersion).toBe(fake.drafts.c_1.version);
     });
 
+    test("26d：发布前保存失败则不发布：状态轨报错、没有发布请求；接口恢复后重试保存，再发布才发出请求", async ({page, fake}) => {
+        const PUBLISH = "POST /api/novels/v1/chapters/c_1/publish";
+        await openStudio(page, fake, BASE);
+        fake.draftSaveFails = true;
+        await caretAtEndOf(page, BASE);
+        await page.keyboard.type("存不下的字");
+        await page.locator("[data-studio-publish]").click();
+        await confirmPublish(page);
+        await expect(railOf(page)).toHaveAttribute("data-state", "error");
+        // 发布对话框随这次失败关上（发布的决定已经做出），再看没有发布请求：到这里保存的失败已经落定，不是还没来得及发。
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        expect(requestsOf(fake, PUT_C1).length, "保存请求确实发出并失败").toBeGreaterThan(0);
+        expect(requestsOf(fake, PUBLISH)).toHaveLength(0);
+        expect(fake.drafts.c_1.contentMd).toBe(BASE);
+
+        // 对照：接口恢复后同一条路径能发出发布请求，说明上面的零不是发布入口本身坏了。
+        fake.draftSaveFails = false;
+        await page.locator("[data-studio-save-retry]").click();
+        await expect(railOf(page)).toHaveAttribute("data-state", "saved");
+        await page.locator("[data-studio-publish]").click();
+        await confirmPublish(page);
+        await expect.poll(() => requestsOf(fake, PUBLISH).length).toBe(1);
+        expect(fake.drafts.c_1.contentMd).toBe(`${BASE}存不下的字`);
+    });
+
     test("26d：发布被拒回 malformed_comment_tag，状态轨有提示且不指到“第 N 行”", async ({page, fake}) => {
         fake.publishFails = "malformed_comment_tag";
         await openStudio(page, fake, BASE);
@@ -592,6 +710,24 @@ test.describe("桌面外壳（1440）", () => {
             });
             expect(style, selector).toEqual({borders: ["0px", "0px", "0px", "0px"], background: "rgba(0, 0, 0, 0)", shadow: "none"});
         }
+    });
+
+    test("26b：固定工具条常驻稿面上方：在稿面纸张之上，稿面滚动后工具条不动", async ({page, fake}) => {
+        await openStudio(page, fake, LONG_DRAFT);
+        const toolbar = page.locator("[data-studio-toolbar]");
+        const paper = page.locator("[data-studio-paper]");
+        const before = {bar: await rect(toolbar), paper: await rect(paper), last: await rect(bodyOf(page).locator("p").last())};
+        expect(before.bar.bottom, "工具条在稿面纸张之上").toBeLessThanOrEqual(before.paper.y + 1);
+        expect(before.bar.width).toBeGreaterThan(0);
+
+        await scrollToEnd(page);
+        // 对照：稿面确实滚动了（最后一段上移），工具条没动。
+        await expect.poll(async () => (await rect(bodyOf(page).locator("p").last())).y).toBeLessThan(before.last.y - 200);
+        const after = await rect(toolbar);
+        expect(after.y).toBeCloseTo(before.bar.y, 0);
+        expect(after.bottom).toBeCloseTo(before.bar.bottom, 0);
+        expect(after.x).toBeCloseTo(before.bar.x, 0);
+        await expect(toolbar).toBeInViewport({ratio: 1});
     });
 
     test("26e：目录树按卷折叠展开，当前章 aria-current，目录总表与作品设置在顶栏标签里切换", async ({page, fake}) => {
@@ -813,6 +949,50 @@ test.describe("手机外壳（390）", () => {
         await scrollToEnd(page);
         const lastParagraph = bodyOf(page).locator("p").last();
         await expect.poll(async () => (await rect(lastParagraph)).bottom).toBeLessThanOrEqual((await rect(toolbar)).y + 1);
+        expect(await overflows(page)).toBe(false);
+    });
+
+    test("26f：色板与方言编辑条（提示块、对齐）完整落在视口内且不压在底条下：软键盘收起与弹出（上抬 300 像素）各量一遍", async ({page, fake}) => {
+        await openStudio(page, fake, LONG_DRAFT);
+        const toolbar = page.locator("[data-studio-toolbar]");
+        const fits = async (box: Locator, label: string): Promise<void> => {
+            await expect(box, label).toBeVisible();
+            const shown = await settledRect(box);
+            const bar = await rect(toolbar);
+            expect(shown.x, `${label} 左缘`).toBeGreaterThanOrEqual(-0.5);
+            expect(shown.right, `${label} 右缘`).toBeLessThanOrEqual(MOBILE.width + 0.5);
+            expect(shown.y, `${label} 上缘`).toBeGreaterThanOrEqual(-0.5);
+            expect(shown.bottom, `${label} 在底条之上`).toBeLessThanOrEqual(bar.y + 0.5);
+        };
+        for (const lift of [0, 300]) {
+            if (lift > 0) await raiseKeyboard(page, lift);
+            await scrollToEnd(page);
+            await expect.poll(async () => (await rect(toolbar)).bottom).toBeCloseTo(MOBILE.height - lift, 0);
+
+            // 色板：点工具条上的颜色按钮。
+            await selectParagraph(page, "第40段，写得长一些");
+            await toolOf(page, "color").click();
+            await fits(page.getByRole("dialog"), `色板（上抬 ${String(lift)}）`);
+            await toolOf(page, "color").click();
+            await expect(page.getByRole("dialog")).toHaveCount(0);
+
+            // 提示块的微条：把一段变成提示块，光标落在里面。
+            await caretAtEndOf(page, "第39段，写得长一些");
+            await toolOf(page, "callout").click();
+            await fits(page.locator("[data-studio-dialect-bar]"), `提示块微条（上抬 ${String(lift)}）`);
+            await toolOf(page, "callout").click();
+            await expect(page.locator("[data-studio-dialect-bar]")).toHaveCount(0);
+
+            // 对齐块的微条（触控布局下是四个图标按钮）。
+            await selectParagraph(page, "第38段，写得长一些");
+            await toolOf(page, "align").click();
+            await page.getByRole("menuitemradio", {name: "居中对齐"}).click();
+            // 微条只在光标（不是选区）落进方言块时出现。
+            await caretAtEndOf(page, "第38段，写得长一些");
+            await fits(page.locator("[data-studio-dialect-bar]"), `对齐微条（上抬 ${String(lift)}）`);
+            await page.keyboard.press("ControlOrMeta+z");
+            await expect(page.locator("[data-studio-dialect-bar]")).toHaveCount(0);
+        }
         expect(await overflows(page)).toBe(false);
     });
 

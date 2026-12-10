@@ -151,6 +151,8 @@ export interface FakeNovels {
     userId: number;
     /** 打开后保存草稿回 503。 */
     draftSaveFails: boolean;
+    /** 非 null 时保存草稿的请求先等它落定再回答：让“保存中”停得住，几何断言才能在这一态上量。 */
+    draftSaveGate: Promise<void> | null;
     /**
      * 两章的服务端草稿（`c_1`、`c_2`）：用例开页前可改 `contentMd`，开页后读它就是“服务端此刻存着的稿”。
      * 保存（`PUT`）按合同核对 `expectedDraftVersion`，对不上回 409 `draft_conflict`；保存成功版本加一。
@@ -305,6 +307,7 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous",
         displayName: AUTHOR.displayName,
         userId: AUTHOR.id,
         draftSaveFails: false,
+        draftSaveGate: null,
         drafts: {
             c_1: {version: 2, title: "第一章 雾起", contentMd: PARAGRAPHS.join("\n\n"), authorNote: ""},
             c_2: {version: 2, title: "第二章 渡口", contentMd: "渡口的船夫不说话。\n\n他只在收钱的时候点一下头。", authorNote: ""},
@@ -832,6 +835,7 @@ export async function fakeNovels(page: Page, session: FakeSession = "anonymous",
             const chapterId = match[1] as "c_1" | "c_2";
             const stored = fake.drafts[chapterId];
             if (method === "PUT") {
+                if (fake.draftSaveGate !== null) await fake.draftSaveGate;
                 if (fake.draftSaveFails) return fail(route, 503, "unavailable");
                 const body = request.postDataJSON() as {expectedDraftVersion: number; title: string; contentMd: string; authorNote?: string};
                 if (body.expectedDraftVersion !== stored.version) return fail(route, 409, "draft_conflict");
