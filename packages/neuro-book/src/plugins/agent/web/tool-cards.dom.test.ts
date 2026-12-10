@@ -46,7 +46,7 @@ describe("接收者", () => {
         expect(reports).toEqual([]);
     });
 
-    it("不合格的贡献不生效并写诊断：别人的工具、非内置插件、同一工具的第二条", () => {
+    it("不合格的贡献不生效并写诊断：别人的工具、非内置插件", () => {
         const reports: string[] = [];
         const cards = createToolCards((code, message) => reports.push(`${code}:${message}`));
         const receiver = cards.receiver();
@@ -55,11 +55,42 @@ describe("接收者", () => {
         expect(cards.entries.value).toEqual([]);
         expect(reports).toHaveLength(2);
         expect(reports.every((line) => line.startsWith("tool-card-invalid:"))).toBe(true);
+    });
 
+    // 同一个工具的两条贡献：两条都不生效、各写一条诊断，与发布先后（也与 id 的字典序）无关；撤回一条后另一条恢复。
+    it.each([
+        {name: "id 小的先发布", order: ["nbook.feedback.card", "nbook.feedback.card2"]},
+        {name: "id 大的先发布", order: ["nbook.feedback.card2", "nbook.feedback.card"]},
+    ])("同一工具的两条贡献（$name）：都不生效，各写 tool-card-invalid；撤回一条后另一条生效", ({order}) => {
+        const reports: string[] = [];
+        const cards = createToolCards((code, message) => reports.push(`${code}:${message}`));
+        const receiver = cards.receiver();
+        const [first, second] = order.map((id) => handle({id}));
+        receiver.published?.(first as never, undefined as never);
+        expect(cards.entries.value.map((entry) => entry.id)).toEqual([order[0]]);
+        expect(reports).toEqual([]);
+
+        receiver.published?.(second as never, undefined as never);
+        expect(cards.entries.value).toEqual([]);
+        expect(reports).toHaveLength(2);
+        expect(reports.every((line) => line.startsWith("tool-card-invalid:"))).toBe(true);
+        expect(order.every((id) => reports.some((line) => line.includes(`Tool card ${id} `)))).toBe(true);
+
+        receiver.revoke?.(second as never, undefined as never, "activation-stopped");
+        expect(cards.entries.value.map((entry) => entry.id)).toEqual([order[0]]);
+        expect(reports).toHaveLength(2);
+    });
+
+    it("自己就无效的贡献（别人的工具、非内置插件）不算对手：合法的那条照常生效", () => {
+        const reports: string[] = [];
+        const cards = createToolCards((code) => reports.push(code));
+        const receiver = cards.receiver();
+        // 别的内置插件声明了同一个工具 id（不是它自己的工具），id 排在合法那条前面。
+        receiver.published?.(handle({id: "nbook.a.card", plugin: "nbook.a"}) as never, undefined as never);
+        receiver.published?.(handle({id: "third.card", plugin: "third"}) as never, undefined as never);
         receiver.published?.(handle() as never, undefined as never);
-        receiver.published?.(handle({id: "nbook.feedback.card2"}) as never, undefined as never);
         expect(cards.entries.value.map((entry) => entry.id)).toEqual(["nbook.feedback.card"]);
-        expect(reports).toHaveLength(3);
+        expect(reports).toEqual(["tool-card-invalid", "tool-card-invalid"]);
     });
 
     it("没有 load 的实现不生效", () => {
