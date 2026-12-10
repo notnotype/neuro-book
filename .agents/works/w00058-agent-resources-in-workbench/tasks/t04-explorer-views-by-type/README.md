@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t04-explorer-views-by-type
-status: planned
+status: active
 updated: 2026-12-10
 ---
 
@@ -38,7 +38,7 @@ updated: 2026-12-10
 
 ## 当前状态
 
-2026-12-10 新建，结构已定，尚未开工。
+2026-12-10 新建，结构已定。设计评审第 1 轮开始：草稿 worktree `.worktree/w00058-t04-drafts`（分支 `w00058-t04/drafts`，不合并），现状截图在本地 `shots/`；第 1 轮的可交互原型交 `@designer`（说明在本地 `designer/brief-r1.md`），五个问题各出两个候选：会话视图“开着的 / 全部”的切换放哪、“全部”的搜索与分批、会话展开后的结构（`home` 与临时文件，`session.jsonl` 的去留）、空态与矮侧栏的分配、“全部”里开着的会话要不要区分。
 
 ## 下一步
 
