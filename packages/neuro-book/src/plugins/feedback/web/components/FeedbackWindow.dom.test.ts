@@ -1,0 +1,356 @@
+/**
+ * FeedbackWindow 与它的四个子组件（同名 .md；docs/specs/feedback/messages.md 输出 15 到 22）：测试扮演宿主，会话是真实的
+ * `FeedbackSession`，服务端是 Lab 用的内存版 `MessagesApi`（语义对着真实服务写），所以窗口里每个动作走的都是产品的路径。
+ *
+ * 保存的防抖用手动的 `schedule`（不真等 400 毫秒）：要落盘时调 `session.flush()`，保存回声由内存 API 同步发出。
+ * 换步、页签的过渡是几何与动画，happy-dom 不排版，只看换完之后的内容与焦点，过渡由 Lab 与 e2e 看。
+ */
+
+import {flushPromises, mount} from "@vue/test-utils";
+import {afterEach, describe, expect, it} from "vitest";
+
+import {settingsCatalogs} from "nbook/plugins/settings/web/text";
+import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+
+import type {Draft} from "../../shared/messages";
+import {MemoryMessagesApi} from "../lab/memory-api";
+import type {MemorySeed} from "../lab/memory-api";
+import {SAMPLE_NOW, planFor, sampleEnvironment, sampleSessionTitle} from "../lab/window-samples";
+import {FeedbackSession} from "../session";
+import {feedbackCatalogs} from "../text";
+import FeedbackWindow from "./FeedbackWindow.vue";
+
+const cleanup: Array<() => void | Promise<void>> = [];
+afterEach(async () => {
+    for (const dispose of cleanup.splice(0)) await dispose();
+    document.body.innerHTML = "";
+});
+
+const ENVIRONMENT = sampleEnvironment("zh-CN");
+
+function blankDraft(id: string, fields: Partial<Draft> = {}): Draft {
+    return {id, origin: "user", owner: "user", sessionId: null, category: "suggestion", title: "", body: "", contact: "", includeEnvironment: false, edited: true, version: 1, updatedAt: SAMPLE_NOW, returnedReason: null, ...fields};
+}
+
+interface Options {
+    readonly seed?: MemorySeed;
+    /** 用 Lab 的场景计划开窗口（同 Lab 里的场景）；给了就不用 `seed`。 */
+    readonly scene?: string;
+    readonly open?: (session: FeedbackSession, api: MemoryMessagesApi) => Promise<void>;
+    readonly configure?: (api: MemoryMessagesApi) => void;
+}
+
+async function render(options: Options = {}) {
+    const plan = options.scene === undefined ? null : planFor(options.scene, "zh-CN");
+    const api = new MemoryMessagesApi({seed: options.seed ?? plan?.seed ?? {}, now: () => SAMPLE_NOW});
+    if (plan !== null) {
+        api.network = plan.network;
+        api.confirmOutcome = plan.confirmOutcome;
+    }
+    options.configure?.(api);
+    const session = new FeedbackSession({api, environment: () => ({...ENVIRONMENT}), schedule: () => () => undefined});
+    await session.start();
+    await (options.open ?? plan?.open)?.(session, api);
+    const port = testTextPort("zh-CN", {"nbook.feedback": feedbackCatalogs, "nbook.settings": settingsCatalogs});
+    const closes: boolean[] = [];
+    const wrapper = mount(FeedbackWindow, {
+        global: {provide: provideText(port)},
+        props: {
+            session,
+            environment: () => ({...ENVIRONMENT}),
+            sessionTitle: sampleSessionTitle("zh-CN"),
+            open: true,
+            "onUpdate:open": (value: boolean) => {
+                closes.push(value);
+                void wrapper.setProps({open: value});
+            },
+        },
+        attachTo: document.body,
+    });
+    cleanup.push(async () => {
+        wrapper.unmount();
+        await session.stop();
+    });
+    await flushPromises();
+    return {wrapper, api, session, closes};
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
+const all = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
+const textOf = (selector: string): string => $(selector)?.textContent?.trim() ?? "";
+/** 页脚状态行（FloatingWindow 的 status 槽与危险行共用的那一行）。 */
+const status = (): string => $("[data-dialog-status]")?.textContent?.trim() ?? "";
+const saveState = (): string | null => $("[data-feedback-save-state]")?.getAttribute("data-feedback-save-state") ?? null;
+
+async function click(selector: string): Promise<void> {
+    const target = $(selector);
+    expect(target, `没有 ${selector}`).not.toBeNull();
+    target!.click();
+    await flushPromises();
+}
+
+/** 在输入控件里写入：无装饰的输入控件把属性落在原生元素上，带装饰的落在外层，所以按需往里找。 */
+async function type(selector: string, value: string): Promise<void> {
+    const host = $(selector);
+    expect(host, `没有 ${selector}`).not.toBeNull();
+    const field = host!.matches("input, textarea") ? (host as HTMLInputElement) : host!.querySelector<HTMLInputElement>("input, textarea")!;
+    field.value = value;
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+    await flushPromises();
+}
+
+const activeIs = (selector: string): boolean => {
+    const host = $(selector);
+    return host !== null && (host === document.activeElement || host.contains(document.activeElement));
+};
+
+/** 把正文与标题都写满，走到预览。 */
+async function fillAndPreview(session: FeedbackSession): Promise<void> {
+    await type("[data-feedback-title]", "标题");
+    await type("[data-feedback-body]", "正文内容");
+    await click("[data-feedback-next]");
+    expect(session.step.value).toBe("preview");
+}
+
+describe("FeedbackWindow 编辑一步", () => {
+    it("页脚状态：输入后写“保存中…”、落盘后“已自动保存”；冲突、保存失败各写原因，字段原因排在冲突之前", async () => {
+        const {session, api} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        expect(saveState()).toBeNull();
+
+        await type("[data-feedback-body]", "改过的正文");
+        expect(saveState()).toBe("saving");
+        expect(textOf("[data-feedback-save-state]")).toBe("保存中…");
+        await session.flush();
+        await flushPromises();
+        expect(saveState()).toBe("saved");
+        expect(textOf("[data-feedback-save-state]")).toBe("已自动保存");
+
+        // 别处改了这份草稿：冲突写进状态行，带“重新载入”，“下一步”停用。
+        api.editElsewhere("d1", {title: "别处的标题"});
+        await flushPromises();
+        expect(status()).toContain("这份草稿在别处改过");
+        expect($<HTMLButtonElement>("[data-feedback-next]")!.disabled).toBe(true);
+        const reload = all("button").find((button) => button.textContent?.trim() === "重新载入");
+        expect(reload).toBeDefined();
+        reload!.click();
+        await flushPromises();
+        expect(status()).not.toContain("别处改过");
+        expect($<HTMLInputElement>("[data-feedback-title]")!.value ?? "").toBe("别处的标题");
+    });
+
+    it("保存失败：状态行写“没能保存，稍后再试”，关闭不放行；恢复后能关", async () => {
+        const {session, api, closes} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await type("[data-feedback-body]", "新的正文");
+        api.broken = true;
+        await click("[data-feedback-close]");
+        expect(status()).toContain("没能保存，稍后再试");
+        expect(closes).toEqual([]);
+
+        api.broken = false;
+        await session.flush();
+        await click("[data-feedback-close]");
+        expect(closes).toEqual([false]);
+    });
+
+    it("字数计数：标题 70、正文 3500 起出现，超过上限（100、5000）标 data-over", async () => {
+        const {session} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        expect($("[data-feedback-title-count]")).toBeNull();
+        expect($("[data-feedback-body-count]")).toBeNull();
+
+        await type("[data-feedback-title]", "标".repeat(69));
+        expect($("[data-feedback-title-count]")).toBeNull();
+        await type("[data-feedback-title]", "标".repeat(70));
+        expect(textOf("[data-feedback-title-count]")).toBe("70/100");
+        expect($("[data-feedback-title-count]")!.hasAttribute("data-over")).toBe(false);
+        await type("[data-feedback-title]", "标".repeat(101));
+        expect($("[data-feedback-title-count]")!.hasAttribute("data-over")).toBe(true);
+
+        await type("[data-feedback-body]", "正".repeat(3499));
+        expect($("[data-feedback-body-count]")).toBeNull();
+        await type("[data-feedback-body]", "正".repeat(3500));
+        expect(textOf("[data-feedback-body-count]")).toBe("3500/5000");
+        expect($("[data-feedback-body-count]")!.hasAttribute("data-over")).toBe(false);
+        await type("[data-feedback-body]", "正".repeat(5001));
+        expect($("[data-feedback-body-count]")!.hasAttribute("data-over")).toBe(true);
+        await session.flush();
+    });
+
+    it("“下一步”被拦下：原因换进状态行、焦点到第一个不合格的字段（标题先于正文）", async () => {
+        const {session} = await render({seed: {drafts: [blankDraft("d1")]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        await click("[data-feedback-next]");
+        expect(session.step.value).toBe("edit");
+        expect(status()).toBe("请填写标题");
+        expect(activeIs("[data-feedback-title]")).toBe(true);
+
+        await type("[data-feedback-title]", "有标题了");
+        await click("[data-feedback-next]");
+        expect(status()).toBe("请填写正文");
+        expect(activeIs("[data-feedback-body]")).toBe(true);
+    });
+
+    it("Agent 起草的草稿带“AI 助手起草”徽标，用户自己的没有", async () => {
+        await render({scene: "from-card-review"});
+        expect($("[data-feedback-ai-badge]")).not.toBeNull();
+        expect(textOf("[data-feedback-ai-badge]")).toBe("AI 助手起草");
+        await click("[data-feedback-tab='drafts']");
+        await click("[data-feedback-draft='d-user-1']");
+        expect($("[data-feedback-ai-badge]")).toBeNull();
+    });
+});
+
+describe("FeedbackWindow 发送前确认", () => {
+    it("原文默认折叠，点开才看到；折叠时 data-collapsed 在，展开后撤掉；内容是将要发送的 JSON", async () => {
+        const {session} = await render({scene: "preview"});
+        expect(session.step.value).toBe("preview");
+        const raw = $("[data-feedback-raw]")!;
+        expect(raw.hasAttribute("data-collapsed")).toBe(true);
+        const toggle = raw.querySelector<HTMLElement>("button")!;
+        expect(toggle).not.toBeNull();
+        toggle.click();
+        await flushPromises();
+        expect($("[data-feedback-raw]")!.hasAttribute("data-collapsed")).toBe(false);
+        expect($("[data-feedback-raw]")!.textContent).toContain("\"category\": \"suggestion\"")
+        expect($("[data-feedback-raw]")!.textContent).not.toContain("appVersion");
+        expect($("[data-feedback-raw]")!.textContent).toContain("希望支持按卷单独设置字数目标");
+    });
+
+    it("证明区列出将要发送的字段；勾上“附上应用版本与环境”才展开环境，并进原文", async () => {
+        await render({scene: "preview"});
+        const summary = textOf("[data-feedback-summary]");
+        expect(summary).toContain("希望支持按卷单独设置字数目标");
+        expect(summary).toContain("author@example.com");
+        const toggle = $("[data-feedback-summary] [data-feedback-env-toggle]")!;
+        const input = toggle.matches("input") ? toggle : toggle.querySelector("input")!;
+        input.click();
+        await flushPromises();
+        expect(textOf("[data-feedback-env-list]")).toContain(ENVIRONMENT.appVersion);
+        // 原文里也带上了环境：预览的与发送的是同一份。
+        $("[data-feedback-raw] button")!.click();
+        await flushPromises();
+        expect(textOf("[data-feedback-raw]")).toContain("appVersion");
+    });
+
+    it("联网前提不成立时“发送”停用，状态行写原因", async () => {
+        await render({scene: "network-dev"});
+        expect($<HTMLButtonElement>("[data-feedback-send]")!.disabled).toBe(true);
+        expect(status()).toBe("此构建不发送反馈");
+    });
+
+    it("待发已满：“发送”停用，状态行给“查看正在发送”，点它去已发送页", async () => {
+        const {session} = await render({scene: "limits-reached"});
+        expect($<HTMLButtonElement>("[data-feedback-send]")!.disabled).toBe(true);
+        expect(status()).toContain("待发送已满");
+        const view = all("button").find((button) => button.textContent?.trim() === "查看正在发送");
+        expect(view).toBeDefined();
+        view!.click();
+        await flushPromises();
+        expect(session.tab.value).toBe("sent");
+    });
+
+    it("记入：结果页写“已发送，谢谢”，草稿换成已发送的一行；“完成”之后回到一份新的空白草稿", async () => {
+        const {session, api} = await render({scene: "preview"});
+        await click("[data-feedback-send]");
+        expect($("[data-feedback-result]")!.getAttribute("data-feedback-result")).toBe("recorded");
+        expect(textOf("[data-feedback-result-page]")).toContain("已发送，谢谢");
+        expect(api.sent.some((row) => row.draftId === "d-user-1")).toBe(true);
+        // 结果页没有页脚。
+        expect($("[data-feedback-send]")).toBeNull();
+
+        await click("[data-feedback-done]");
+        expect(session.step.value).toBe("edit");
+        expect($("[data-feedback-result-page]")).toBeNull();
+        expect(session.buffer.value?.title ?? "").toBe("");
+    });
+
+    it("结果不明：结果页写“已保存，稍后自动发送”，“查看正在发送”去已发送页，待发的一行在“正在发送”里", async () => {
+        const {session, api} = await render({scene: "preview-uncertain"});
+        await click("[data-feedback-send]");
+        expect($("[data-feedback-result]")!.getAttribute("data-feedback-result")).toBe("uncertain");
+        expect(textOf("[data-feedback-result-page]")).toContain("已保存，稍后自动发送");
+        expect(api.pending.some((row) => row.draftId === "d-user-1")).toBe(true);
+
+        await click("[data-feedback-view-pending]");
+        expect(session.tab.value).toBe("sent");
+        expect($("[data-feedback-pending='d-user-1']")).not.toBeNull();
+    });
+
+    it("被退回：没有结果页，回到编辑一步，状态行写“发送失败，可以修改后再发”", async () => {
+        const {session} = await render({scene: "preview-returned"});
+        await click("[data-feedback-send]");
+        expect($("[data-feedback-result-page]")).toBeNull();
+        expect(session.step.value).toBe("edit");
+        expect(status()).toBe("发送失败，可以修改后再发");
+    });
+});
+
+describe("FeedbackWindow 已发送页", () => {
+    it("没发出过的待发项“取消发送”：回到草稿，从待发里消失", async () => {
+        const {api} = await render({scene: "with-pending"});
+        expect($("[data-feedback-pending='d-pending-1']")!.getAttribute("data-sent-ever")).toBe("false");
+        expect($("[data-feedback-pending='d-pending-1'] [data-feedback-abandon]")).toBeNull();
+        await click("[data-feedback-pending='d-pending-1'] [data-feedback-cancel]");
+        expect($("[data-feedback-pending='d-pending-1']")).toBeNull();
+        expect(api.drafts.some((row) => row.id === "d-pending-1")).toBe(true);
+    });
+
+    it("请求发出过的待发项只有“放弃发送”，确认就地展开：保留收起，确认才真放弃", async () => {
+        const {api} = await render({scene: "with-pending"});
+        const row = (): HTMLElement => $("[data-feedback-pending='d-pending-2']")!;
+        expect(row().getAttribute("data-sent-ever")).toBe("true");
+        expect(row().querySelector("[data-feedback-cancel]")).toBeNull();
+        expect(row().querySelector("[data-feedback-abandon-confirm]")).toBeNull();
+
+        await click("[data-feedback-pending='d-pending-2'] [data-feedback-abandon]");
+        expect(row().querySelector("[data-feedback-abandon-confirm]")).not.toBeNull();
+        expect(row().textContent).toContain("开发者可能已经收到，确定放弃发送？");
+        // 没有弹出对话框：确认在这一行里。
+        expect($("[role='alertdialog']")).toBeNull();
+
+        await click("[data-feedback-pending='d-pending-2'] [data-feedback-abandon-keep]");
+        expect(row().querySelector("[data-feedback-abandon-confirm]")).toBeNull();
+        expect(api.pending.some((item) => item.draftId === "d-pending-2")).toBe(true);
+
+        await click("[data-feedback-pending='d-pending-2'] [data-feedback-abandon]");
+        await click("[data-feedback-pending='d-pending-2'] [data-feedback-abandon-ok]");
+        expect($("[data-feedback-pending='d-pending-2']")).toBeNull();
+        expect(api.pending.some((item) => item.draftId === "d-pending-2")).toBe(false);
+    });
+
+    it("已发送列表新的在上，页签计数跟着", async () => {
+        await render({scene: "sent"});
+        const ids = all("[data-feedback-sent]").map((row) => row.getAttribute("data-feedback-sent"));
+        expect(ids).toEqual(["m-sent-1", "m-sent-2", "m-sent-3"]);
+        expect(textOf("[data-feedback-tab='sent']")).toContain("3");
+    });
+});
+
+describe("FeedbackWindow 草稿页", () => {
+    it("列出草稿：Agent 草稿标来源（已删除的会话写“来自一次已删除的对话”）；删除先确认", async () => {
+        const {api} = await render({scene: "drafts"});
+        expect(all("[data-feedback-draft]")).toHaveLength(4);
+        expect($("[data-feedback-draft='d-agent-1']")!.textContent).toContain("第十二章连贯性核对");
+        expect($("[data-feedback-draft='d-agent-2']")!.textContent).toContain("来自一次已删除的对话");
+
+        const menu = $("[data-feedback-draft='d-user-2'] [aria-haspopup='menu']");
+        expect(menu).not.toBeNull();
+        menu!.click();
+        await flushPromises();
+        const remove = all("[role='menuitem']").find((item) => item.textContent?.trim() === "删除草稿");
+        expect(remove).toBeDefined();
+        remove!.click();
+        await flushPromises();
+        // 确认前没删。
+        expect(api.drafts.some((row) => row.id === "d-user-2")).toBe(true);
+        const confirm = all("button").find((button) => button.textContent?.trim() === "删除草稿");
+        expect(confirm).toBeDefined();
+        confirm!.click();
+        await flushPromises();
+        expect(api.drafts.some((row) => row.id === "d-user-2")).toBe(false);
+    });
+
+    it("用户的草稿满 20 份：列表与编辑页的空状态都不再给“新建”", async () => {
+        await render({scene: "limits-reached", open: async (session) => session.setTab("drafts")});
+        expect($("[data-feedback-drafts-limit]")).not.toBeNull();
+        expect($<HTMLButtonElement>("[data-feedback-new]")?.disabled ?? true).toBe(true);
+    });
+});

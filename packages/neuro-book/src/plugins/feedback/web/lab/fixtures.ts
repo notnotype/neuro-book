@@ -5,6 +5,7 @@
  */
 
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type FeedbackWindow from "nbook/plugins/feedback/web/components/FeedbackWindow.vue";
 import type SurveyDialog from "nbook/plugins/feedback/web/components/SurveyDialog.vue";
 import type SurveyPreview from "nbook/plugins/feedback/web/components/SurveyPreview.vue";
 import type SurveyQuestion from "nbook/plugins/feedback/web/components/SurveyQuestion.vue";
@@ -62,6 +63,29 @@ function previewInput(survey: StoredSurvey, draft: Readonly<Record<string, strin
 }
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof FeedbackWindow>({
+        component: "FeedbackWindow",
+        scenes: [
+            {id: "from-help", label: "从帮助菜单打开：新的空白草稿，光标落正文", input: {model: {open: true}}},
+            {id: "from-card-review", label: "从卡片“审阅”打开：Agent 起草的草稿，带“AI 助手起草”", input: {model: {open: true}}},
+            {id: "preview", label: "发送前确认：对照板、可折叠原文、可勾环境", input: {model: {open: true}}},
+            {id: "preview-uncertain", label: "发送前确认，点“发送”回“结果不明”（控件里可改结局）", input: {model: {open: true}}},
+            {id: "preview-returned", label: "发送前确认，点“发送”被退回：回编辑页、页脚写原因", input: {model: {open: true}}},
+            {id: "drafts", label: "草稿列表：用户的与 Agent 的（含已删除对话的来源）", input: {model: {open: true}}},
+            {id: "with-pending", label: "已发送页：顶部含正在发送（发出过与没发出过各一份）", input: {model: {open: true}}},
+            {id: "sent", label: "已发送列表：新的在上，副行是正文前 200 字", input: {model: {open: true}}},
+            {id: "network-dev", label: "开发构建：能写能存，预览步“发送”不可用", input: {model: {open: true}}},
+            {id: "limits-reached", label: "达到上限：用户草稿 20 份、待发 5 份，预览步“发送”不可用", input: {model: {open: true}}},
+            {id: "empty", label: "空态：无草稿、无待发、无已发送", input: {model: {open: true}}},
+            {id: "conflict", label: "冲突：草稿在别处改过，页脚给“重新载入”", input: {model: {open: true}}},
+            {id: "returned", label: "被退回（需修改）：页脚写原因，草稿行带“需修改”", input: {model: {open: true}}},
+            {id: "narrow-english", label: "390 宽（视口选 phone）、英文界面：写反馈", input: {model: {open: true}}},
+            {id: "preview-narrow-english", label: "390 宽（视口选 phone）、英文界面：发送前确认", input: {model: {open: true}}},
+            {id: "pending-narrow-english", label: "390 宽（视口选 phone）、英文界面：正在发送与已发送", input: {model: {open: true}}},
+            {id: "drafts-narrow-english", label: "390 宽（视口选 phone）、英文界面：草稿列表", input: {model: {open: true}}},
+        ],
+        load: async () => withFeedbackText((await import("./FeedbackWindowFixture.vue")).default),
+    }),
     defineLabFixture<typeof SurveyDialog>({
         component: "SurveyDialog",
         scenes: [
