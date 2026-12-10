@@ -56,9 +56,9 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 实现完成（2026-12-10，Work 分支 `feat/w00053-t11-active-feedback`，未合入 master）：A 用户反馈（S1 到 S6）、B Agent 代写反馈（S7、S8）、C Agent 问题报告（S9 到 S12）三段都做完。验证：typecheck、governance:check 退出码 0；vitest 反馈、设置、agent、Lab 夹具、架构 324 通过；bun 测试反馈与内置 Profile 444 通过；nb-agent-ui 342；nb-site-feedback 93；合同 132；合同测试的反馈文件 158；e2e 应用 25 与官方站 50 通过（M-1、M-2 与最后几个测试提交之前跑的，之后由 dom 测试覆盖，未重跑 e2e）。
 实现审查（三份：后端、官方站、前端，共 31 条）与 Spec 晋升前核对（19 条非 ok）都已处理，报告在 evidences/impl-review-*.txt 与 promotion-check.txt，处理见待确认清单；Spec 晋升草稿见 [evidences/spec-promotion-draft.md](evidences/spec-promotion-draft.md)，没有应用。
 
+合入（2026-12-10，开发者许可合并与 push）：Work 分支并入 master 后 fast-forward 合入本地 master；Spec 已晋升（见待确认清单最后一行）；推送前的 CI 检查见下一条记录。合并前在 Work 分支上抓到一处自己的问题：`report_issue` 一行的 Lab 场景绕过 scene-kit 引 Lab 夹具，架构测试报错，已改为 scene-kit 加导出；其余失败（plugin-sdk 构建、sdk 导出面、`watch.test`、`TelemetryWizardStep`）master 上同样存在。
+
 ## 下一步
 
-1. 开发者决定是否把 Work 分支合入 master（远端写入类事项，自主推进不做）；合入后按晋升草稿一次提交 Spec 晋升。
-2. 库缺口另开 Task：`SettingsRow` 的“恢复默认”开关；nb-agent-ui 导出 `AgentToolStepRow`；通知中心被移除的回调；标题栏菜单在 `closed` 之后再执行命令；`CollapsibleCard` 窄屏溢出（w00063 t41 已建）。
-3. 是否把 B 与 C 拆成独立 Task 记录：已一起做完，没有必要再拆，记在待确认清单。
-4. 保留 Lab 草稿文件直到评审板链接核对完。
+1. 库缺口另开 Task：`SettingsRow` 的“恢复默认”开关；nb-agent-ui 导出 `AgentToolStepRow`；通知中心被移除的回调；标题栏菜单在 `closed` 之后再执行命令；`CollapsibleCard` 窄屏溢出（w00063 t41 已建）。
+2. 保留 Lab 草稿文件直到评审板链接核对完。
