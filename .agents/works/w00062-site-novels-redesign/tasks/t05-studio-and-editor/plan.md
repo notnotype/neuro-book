@@ -75,7 +75,26 @@
 
 主会话与片 1 至 3 的 coder 写纯逻辑与 dom 测试；e2e 只在片 4 由子代理写，它不读实现，照 Spec 与本文件的 `data-studio-*` 约定。片 3 开头把新增属性列在这里：
 
-（片 3 开始时补）
+`data-studio-*` 约定（沿用原型与现有页面的名字，只规定挂在哪个组件上，不规定元素种类；带装饰的 nb-ui 组件把属性落在外层即可）：
+
+| 属性 | 挂在 | 可观察状态 |
+|---|---|---|
+| `data-studio-editor-body` | 编辑器的 contenteditable 根（`StudioEditor`） | 取代旧的 `data-studio-draft-body`；其内容是 ProseMirror 渲染 |
+| `data-studio-status-rail` | 状态轨 | `data-state` 取 `saved`、`dirty`、`saving`、`error`、`conflict`、`unwritable`、`readonly` 之一 |
+| `data-studio-word-count`、`data-studio-limit-badge`、`data-studio-note-count` | 字数、“当前 / 上限”徽标（80% 起才存在）、私有批注数 | 文本为数字 |
+| `data-studio-save-stamp` | 状态轨的保存时刻 | — |
+| `data-studio-save-draft`、`data-studio-publish`（沿用现有页面的名字，不改成 `-btn`） | 保存草稿、发布本章按钮 | 禁用时 `disabled` 或 `aria-disabled`（`unwritable`、超限、只读、加载中） |
+| `data-studio-load-remote`、`data-studio-overwrite-remote`（后者沿用现有名，前者新增） | 冲突时的“载入”“覆盖” | 仅 `conflict` 状态存在 |
+| `data-studio-toggle-tree`、`data-studio-tree`、`data-studio-tree-scroll` | 目录树开关、目录树、目录树滚动区 | 开关 `aria-expanded` |
+| `data-studio-chapter="<章 id>"` | 目录树里的章行 | 当前章 `aria-current="true"` |
+| `data-studio-volume="<卷 id>"` | 目录树里的卷行 | `aria-expanded` |
+| `data-studio-view-menu`、`data-studio-more-btn`、`data-studio-back-btn`、`data-studio-history` | 书名视图菜单（手机）、更多（手机）、返回、版本历史 | — |
+| `data-studio-chapter-title`、`data-studio-chapter-kind`、`data-studio-author-note` | 标题、章节类型、作者的话 | — |
+| `data-studio-toolbar` 与 `data-studio-tool="<id>"` | 固定工具条与各按钮，id 取 `undo`、`redo`、`block`、`bold`、`italic`、`strike`、`color`、`bullet`、`ordered`、`quote`、`callout`、`align`、`comment`、`link`、`more` | 按下态 `aria-pressed`；禁用 `disabled` |
+| `data-studio-slash` | 斜杠块菜单 | 开着时存在 |
+| `data-studio-paper` | 稿面纸 | 专注态宽 760，否则 720（桌面） |
+
+片 3 的 coder 若发现这些名字在实现里要改，改本表（我来改，coder 在摘要里写明）。
 
 ## 验证
 
