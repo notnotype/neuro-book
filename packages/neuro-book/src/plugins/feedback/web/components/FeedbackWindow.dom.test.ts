@@ -127,6 +127,17 @@ async function fillAndPreview(session: FeedbackSession): Promise<void> {
 }
 
 describe("FeedbackWindow 编辑一步", () => {
+    it("联系方式：占位符写“可选”，补充解释收进输入框右端的说明图标，控件下方没有常显的说明句", async () => {
+        await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
+        const input = $("[data-feedback-contact]")!;
+        const field = input.closest("[data-nb-field]") ?? input.parentElement!.parentElement!;
+        expect(input.querySelector("input")?.getAttribute("placeholder") ?? input.getAttribute("placeholder")).toContain("可选");
+        expect($("[data-feedback-contact-hint]"), "说明图标").not.toBeNull();
+        expect(input.contains($("[data-feedback-contact-hint]"))).toBe(true);
+        expect(field.textContent).not.toContain("开发者可以按它找到并删除");
+        expect(field.textContent).not.toContain("可选。");
+    });
+
     it("页脚状态：输入后写“保存中…”、落盘后“已自动保存”；冲突、保存失败各写原因，字段原因排在冲突之前", async () => {
         const {session, api} = await render({seed: {drafts: [blankDraft("d1", {title: "T", body: "B"})]}, open: (s) => s.enter({kind: "draft", id: "d1"})});
         expect(saveState()).toBeNull();

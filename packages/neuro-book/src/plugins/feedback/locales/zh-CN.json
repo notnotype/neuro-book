@@ -154,7 +154,7 @@
             "bodyPlaceholder": "写下具体经过或想法",
             "contactLabel": "联系方式",
             "contactPlaceholder": "邮箱或其他联系方式（可选）",
-            "contactHint": "可选。留了之后，开发者可以按它找到并删除这份反馈。",
+            "contactHint": "留了之后，开发者可以按它找到并删除这份反馈。",
             "includeEnvironment": "附上应用版本与环境",
             "fullTitle": "用户的草稿已有 {{max}} 份",
             "fullDescription": "先删掉一些草稿，再新建反馈。",

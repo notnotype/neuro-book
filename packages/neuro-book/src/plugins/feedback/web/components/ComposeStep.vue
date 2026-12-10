@@ -5,7 +5,7 @@
  */
 import {MESSAGE_BODY, MESSAGE_CATEGORIES, MESSAGE_TITLE, codePointLength} from "@notnotype/nb-site-feedback-contract/constants";
 import type {DraftField} from "@notnotype/nb-site-feedback-contract/constants";
-import {Badge, Button, Checkbox, EmptyState, Field, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Badge, Button, Checkbox, EmptyState, Field, InfoTip, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 import type {SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
@@ -116,7 +116,7 @@ function onCategory(value: SegmentedControlValue): void {
         </div>
 
         <div class="fb-compose__extras">
-            <Field :label="text('window.compose.contactLabel')" size="sm" layout="inline" :label-width="labelWidth" :description="text('window.compose.contactHint')">
+            <Field :label="text('window.compose.contactLabel')" size="sm" layout="inline" :label-width="labelWidth">
                 <Input
                     :model-value="buffer.contact"
                     size="md"
@@ -126,7 +126,10 @@ function onCategory(value: SegmentedControlValue): void {
                     :invalid="invalidField === 'contact'"
                     data-feedback-contact
                     @update:model-value="(value: string) => session.edit({contact: value})"
-                />
+                >
+                    <!-- 补充解释（为什么要这项数据）：收进说明图标，不摆在控件下方；“可选”已在占位符里。 -->
+                    <template #suffix><InfoTip :text="text('window.compose.contactHint')" side="top" align="end" data-feedback-contact-hint /></template>
+                </Input>
             </Field>
             <div class="fb-compose__env-row">
                 <Checkbox

@@ -154,7 +154,7 @@
             "bodyPlaceholder": "Describe what happened or what you want",
             "contactLabel": "Contact",
             "contactPlaceholder": "Email or handle (optional)",
-            "contactHint": "Optional. Developers can use it to find and delete this feedback.",
+            "contactHint": "If you leave one, developers can use it to find and delete this feedback.",
             "includeEnvironment": "Include app version and environment",
             "fullTitle": "You already have {{max}} drafts",
             "fullDescription": "Delete a draft before creating a new one.",
