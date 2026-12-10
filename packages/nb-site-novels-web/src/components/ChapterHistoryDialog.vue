@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {AlertDialog, Badge, Button, ModalDialog, EmptyState} from "@notnotype/nb-ui/components";
+import {ReaderBlockHtml} from "@notnotype/nb-reader/vue";
 import type {RevisionDetail, RevisionSummary} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, ref, watch} from "vue";
 
@@ -50,14 +51,6 @@ const isSelectedCurrent = computed(
         props.publishedRevisionId !== null &&
         selectedSummary.value.id === props.publishedRevisionId,
 );
-
-const previewParagraphs = computed(() => {
-    const raw = selectedDetail.value?.contentMd ?? "";
-    return raw
-        .split(/\n{2,}/)
-        .map((p: string) => p.trim())
-        .filter((p: string) => p.length > 0);
-});
 
 function formatWordCount(count: number): string {
     if (count >= 10_000) return `${(count / 10_000).toFixed(1)} 万字`;
@@ -231,7 +224,11 @@ watch(
                     <p v-if="detailLoading" class="chd-preview__muted">{{ t("common.loading") }}</p>
                     <template v-else-if="selectedDetail">
                         <h3 class="chd-preview__title">{{ selectedDetail.title }}</h3>
-                        <p v-for="(p, idx) in previewParagraphs" :key="idx" class="chd-preview__p">{{ p }}</p>
+                        <ReaderBlockHtml
+                            v-for="block in selectedDetail.blocks"
+                            :key="block.blockIndex"
+                            :html="block.renderedHtml"
+                        />
                     </template>
                 </article>
             </div>
@@ -444,6 +441,7 @@ watch(
     background: var(--page-surface, var(--bg-panel));
     color: var(--page-ink, var(--text-main));
     font-family: var(--font-display);
+    --nb-reader-font-size: 15.5px;
 }
 
 .chd-preview__muted {
@@ -457,14 +455,6 @@ watch(
     margin: 0 0 14px;
     font-size: 20px;
     font-weight: 600;
-}
-
-.chd-preview__p {
-    margin: 0 0 0.85em;
-    font-size: 15.5px;
-    line-height: 1.88;
-    text-indent: 2em;
-    white-space: pre-wrap;
 }
 
 .chd-foot {

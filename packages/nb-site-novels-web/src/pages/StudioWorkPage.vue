@@ -5,6 +5,7 @@ import {
     Button,
     Collapsible,
     CopyButton,
+    Drawer,
     ModalDialog,
     DropdownMenu,
     EmptyState,
@@ -15,15 +16,13 @@ import {
     RadioGroup,
     Select,
     Switch,
-    Tabs,
     TagInput,
     Textarea,
 } from "@notnotype/nb-ui/components";
-import type {BadgeTone, DropdownMenuItemData, RadioOption, TabsItem} from "@notnotype/nb-ui/components";
+import type {BadgeTone, DropdownMenuItemData, RadioOption} from "@notnotype/nb-ui/components";
 import {
     AI_DISCLOSURES,
     AUTHOR_VISIBILITIES,
-    CHAPTER_KINDS,
     NOVELS_LIMITS,
     novelsPagePath,
     SERIAL_STATUSES,
@@ -42,8 +41,18 @@ import {onBeforeRouteLeave, RouterLink, useRoute, useRouter} from "vue-router";
 import {useAppContext} from "../app-context";
 import ChapterHistoryDialog from "../components/ChapterHistoryDialog.vue";
 import ImportDialog from "../components/ImportDialog.vue";
+import type {StudioEditorStats} from "../components/studio/editor-model";
+import StudioChapterTree from "../components/studio/StudioChapterTree.vue";
+import StudioEditor from "../components/studio/StudioEditor.vue";
+import StudioEditorTools from "../components/studio/StudioEditorTools.vue";
+import StudioPaper from "../components/studio/StudioPaper.vue";
+import StudioShellHeader from "../components/studio/StudioShellHeader.vue";
+import StudioStatusRail from "../components/studio/StudioStatusRail.vue";
+import {AUTOSAVE_MS, resolveRailState, showsLimitHint} from "../components/studio/studio-model";
+import type {StudioHeaderAction, StudioTreeVolume, StudioView} from "../components/studio/studio-model";
+import {useStudioLayout} from "../components/studio/use-studio-layout";
 import WorkCover from "../components/WorkCover.vue";
-import {UserMenu} from "../layouts/user-menu";
+import {useLogout} from "../layouts/account-actions";
 import {generateIdempotencyKey} from "../http/idempotency";
 import {useNovelsText} from "../text";
 
@@ -54,8 +63,13 @@ const router = useRouter();
 
 const workId = computed(() => String(route.params.workId ?? ""));
 const initialTab = route.query.tab === "toc" || route.query.tab === "settings" ? route.query.tab : "write";
-const activeTab = ref<"write" | "toc" | "settings">(initialTab);
+const activeTab = ref<StudioView>(initialTab);
 const treeCollapsed = ref(false);
+/** 窄窗与手机上目录由左抽屉承载。 */
+const drawerOpen = ref(false);
+const pageRef = ref<HTMLElement | null>(null);
+const {compact, drawerMode, keyboardLift} = useStudioLayout(pageRef);
+const logout = useLogout();
 const openVolumes = ref<Record<string, boolean>>({});
 
 const work = ref<WorkDetail | null>(null);
@@ -80,10 +94,16 @@ const publishing = ref(false);
 const saveStatus = ref("");
 const lastSavedLabel = ref("");
 const draftConflict = ref(false);
-const malformedLine = ref<number | null>(null);
-const highlightMalformed = ref(false);
+/** 发布被拒：正文里的 `<comment>` 标签没有闭合。编辑一下就清掉，状态轨上只提示，不再定位到行。 */
+const malformedNotice = ref(false);
 const draftConflictServerVersion = ref<number | null>(null);
-const bodyTextareaRef = ref<HTMLTextAreaElement | null>(null);
+const editorRef = ref<InstanceType<typeof StudioEditor> | null>(null);
+const scrollerRef = ref<HTMLElement | null>(null);
+const editorStats = ref<StudioEditorStats>({wordCount: 0, codePointCount: 0, commentCount: 0, overLimit: false, unwritable: false});
+/** 编辑器报告的一句提示（图片被拦），在状态轨右侧槽位停几秒。 */
+const editorNotice = ref("");
+/** 保存并切章期间：编辑器只读，免得在保存与加载之间又敲进新字。 */
+const switching = ref(false);
 
 // 目录冲突 / 操作状态
 const tocConflict = ref(false);
@@ -139,6 +159,12 @@ const coverPreviewUrl = ref<string | null>(null);
 
 // 草稿串行保存队列（I6）+ 加载竞态序号
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let editorNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * 为真期间，编辑器交出的文字一律丢弃。切章时旧编辑器卸载会把还没交出的改动补交一次（`StudioEditor` 的卸载写出），
+ * 此刻页面状态已经是新章的：不丢弃它就会把上一章的文字写进新章。正常路径下切章前已经 `flush`，这里只兜底。
+ */
+let retargeting = false;
 let draftEditSeq = 0;
 let draftLoadSeq = 0;
 let draftLoadController: AbortController | null = null;
@@ -147,16 +173,6 @@ let activeController: AbortController | null = null;
 
 const hasUnsavedChanges = computed(() => draftDirty.value || settingsDirty.value);
 const isRemovedWork = computed(() => work.value?.visibility === "removed");
-
-const topTabs = computed<TabsItem[]>(() => [
-    {value: "write", label: t("studio.tabWrite")},
-    {value: "toc", label: t("studio.tabToc"), count: toc.value?.chapters.length ?? 0},
-    {value: "settings", label: t("studio.tabSettings")},
-]);
-
-const chapterKindOptions = computed(() =>
-    CHAPTER_KINDS.map((k) => ({value: k, label: t(`chapterKind.${k}` as const)})),
-);
 
 const volumeSelectOptions = computed(() => [
     {value: "__none__", label: t("work.ungroupedVolume")},
@@ -236,26 +252,10 @@ const activeVolumeTitle = computed(() => {
     return toc.value?.volumes.find((v) => v.id === volId)?.title ?? t("work.ungroupedVolume");
 });
 
-const closedCommentCount = computed(() => {
-    const matches = editBody.value.match(/<comment>[\s\S]*?<\/comment>/g);
-    return matches ? matches.length : 0;
-});
-
-const cleanWordCount = computed(() => {
-    const stripped = editBody.value.replace(/<comment>[\s\S]*?<\/comment>/g, "").replace(/\s+/g, "");
-    return stripped.length;
-});
-
 const shareUrl = computed(() => {
     if (!work.value?.unlistedSharePath) return "";
     const origin = typeof window !== "undefined" ? window.location.origin : "";
     return `${origin}${work.value.unlistedSharePath}`;
-});
-
-const editorAlert = computed<"none" | "draft-conflict" | "malformed-comment">(() => {
-    if (draftConflict.value) return "draft-conflict";
-    if (malformedLine.value !== null) return "malformed-comment";
-    return "none";
 });
 
 const editorMoreItems = computed<DropdownMenuItemData[]>(() => {
@@ -263,7 +263,7 @@ const editorMoreItems = computed<DropdownMenuItemData[]>(() => {
     if (activeChapterMeta.value && work.value) {
         items.push({
             id: "preview",
-            label: "打开读者页预览",
+            label: t("studio.shell.previewChapter"),
             iconClass: "i-lucide-external-link",
             disabled: activeChapterMeta.value.status !== "published",
         });
@@ -279,7 +279,7 @@ const editorMoreItems = computed<DropdownMenuItemData[]>(() => {
     if (activeChapterMeta.value) {
         items.push({
             id: "delete",
-            label: "删除本章",
+            label: t("studio.shell.deleteChapter"),
             iconClass: "i-lucide-trash-2",
             tone: "danger",
             disabled: isRemovedWork.value,
@@ -298,6 +298,138 @@ function onEditorMoreSelect(id: string): void {
         deleteChapterConfirmOpen.value = true;
     }
 }
+// ---- 写作视图外壳：状态轨、顶栏动作与目录的派生状态 ----
+
+/** 编辑器只读：作品下架，或章节正在加载与切换（此时的输入没有地方落）。 */
+const editorReadonly = computed(() => isRemovedWork.value || draftLoading.value || switching.value);
+/** 工具条的只读提示讲“作品已下架”，所以只在真下架时给它只读。 */
+const toolsReadonly = computed(() => isRemovedWork.value);
+
+const railState = computed(() =>
+    resolveRailState({
+        readonly: isRemovedWork.value,
+        conflict: draftConflict.value,
+        unwritable: editorStats.value.unwritable,
+        failed: Boolean(saveStatus.value) || Boolean(tocStatus.value) || malformedNotice.value,
+        saving: saving.value,
+        dirty: draftDirty.value,
+    }),
+);
+
+const railMessage = computed(() => (malformedNotice.value ? t("studio.rail.malformed") : saveStatus.value || tocStatus.value));
+const railRetryable = computed(() => !malformedNotice.value && Boolean(saveStatus.value) && draft.value !== null && !draftConflict.value);
+
+const railStatusText = computed(() => {
+    const d = draft.value;
+    if (!d) return "";
+    if (d.status !== "published") return t("studio.rail.draft", {version: d.draftVersion});
+    const pending = draftDirty.value || (activeChapterMeta.value ? hasPendingUpdate(activeChapterMeta.value) : false);
+    return t(pending ? "studio.rail.pending" : "studio.rail.published", {version: d.draftVersion});
+});
+
+const overLimit = computed(() => editorStats.value.overLimit);
+const showLimit = computed(() => showsLimitHint(editorStats.value.codePointCount));
+
+/** 保存与发布共同的禁用原因（只读、写不出、超限）；没有则空串，用于按钮提示。 */
+const disabledHint = computed(() => {
+    if (isRemovedWork.value) return t("studio.rail.readonlyReason");
+    if (editorStats.value.unwritable) return t("studio.rail.unwritableHint");
+    if (overLimit.value) return t("studio.rail.overLimitHint");
+    return "";
+});
+
+const saveDisabled = computed(
+    () =>
+        !activeChapterId.value ||
+        draftLoading.value ||
+        saving.value ||
+        draftConflict.value ||
+        isRemovedWork.value ||
+        editorStats.value.unwritable ||
+        overLimit.value,
+);
+const publishDisabled = computed(
+    () =>
+        !activeChapterId.value ||
+        draftLoading.value ||
+        saving.value ||
+        publishing.value ||
+        draftConflict.value ||
+        malformedNotice.value ||
+        isRemovedWork.value ||
+        editorStats.value.unwritable ||
+        overLimit.value,
+);
+
+const treeVolumes = computed<StudioTreeVolume[]>(() => volumeGroups.value);
+/** 目录收起的专注态：稿面与状态轨同步加宽，仅桌面。 */
+const focusMode = computed(() => treeCollapsed.value && !drawerMode.value);
+const toolsEditor = computed(() => editorRef.value?.editor ?? null);
+/** 软键盘盖住稿面底部的高度加一小段呼吸；手机以外工具条在稿面上方，不占。 */
+const toolsBottomReserve = computed(() => (compact.value ? 12 + keyboardLift.value : 0));
+const paperScrollStyle = computed(() => {
+    const lift = keyboardLift.value;
+    if (lift <= 0) return undefined;
+    return {paddingBottom: `${lift + 72}px`, scrollPaddingBottom: `${lift + 72}px`};
+});
+const dockStyle = computed(() => (keyboardLift.value > 0 ? {transform: `translateY(-${keyboardLift.value}px)`} : undefined));
+
+/** 目录总表与作品设置视图顶栏右侧的动作。 */
+const headerViewActions = computed<StudioHeaderAction[]>(() => {
+    if (activeTab.value === "toc") {
+        return [
+            {id: "new-chapter", label: t("studio.addChapter"), iconClass: "i-lucide-plus", variant: "primary", disabled: isRemovedWork.value, attr: "data-studio-new-chapter"},
+            {id: "new-volume", label: t("studio.addVolume"), iconClass: "i-lucide-folder-plus", variant: "secondary", disabled: isRemovedWork.value, attr: "data-studio-new-volume"},
+            {id: "import", label: t("studio.importAction"), iconClass: "i-lucide-upload", variant: "secondary", disabled: isRemovedWork.value, attr: "data-studio-open-import"},
+        ];
+    }
+    if (activeTab.value === "settings") {
+        return [
+            {id: "save-settings", label: settingsSaving.value ? t("common.saving") : t("studio.shell.saveSettings"), variant: "primary", disabled: !settingsDirty.value || settingsSaving.value || isRemovedWork.value, attr: "data-studio-save-settings"},
+            {id: "discard-settings", label: t("studio.shell.discardSettings"), variant: "ghost", disabled: !settingsDirty.value || settingsSaving.value},
+        ];
+    }
+    return [];
+});
+
+function onViewAction(id: string): void {
+    if (id === "new-chapter") openCreateChapter(null);
+    else if (id === "new-volume") newVolumeDialogOpen.value = true;
+    else if (id === "import") importOpen.value = true;
+    else if (id === "save-settings") void saveWorkSettings();
+    else if (id === "discard-settings") discardSettings();
+}
+
+function onAccount(id: "me" | "logout"): void {
+    if (id === "me") void router.push("/me");
+    else void logout();
+}
+
+/** 状态轨“载入远端草稿”确认后：重读草稿，并让编辑器整篇换成它（文字与编辑器上一次交出的相同时 `modelValue` 的监听不会触发）。 */
+async function confirmLoadRemote(): Promise<void> {
+    loadRemoteConfirmOpen.value = false;
+    const id = activeChapterId.value;
+    if (!id) return;
+    if (await loadChapterDraft(id)) {
+        await nextTick();
+        editorRef.value?.reload(editBody.value);
+    }
+}
+
+/** 状态轨“重试”：保存失败重试保存；加载失败（页面里的草稿不是当前章）重新加载。 */
+function retryFromRail(): void {
+    const id = activeChapterId.value;
+    if (!id) return;
+    if (draft.value === null || draft.value.chapterId !== id) void loadChapterDraft(id);
+    else void saveDraft(false);
+}
+
+function dismissRail(): void {
+    saveStatus.value = "";
+    tocStatus.value = "";
+    malformedNotice.value = false;
+}
+
 function formatWordCount(count: number): string {
     if (count >= 10_000) return `${(count / 10_000).toFixed(1)} 万字`;
     return `${count.toLocaleString("zh-CN")} 字`;
@@ -317,12 +449,6 @@ function nowTimeLabel(): string {
 
 function hasPendingUpdate(ch: TocChapterItem): boolean {
     return ch.status === "published" && ch.latestRevisionId !== null && ch.publishedRevisionId !== ch.latestRevisionId;
-}
-
-function statusDotClass(ch: TocChapterItem): string {
-    if (ch.status !== "published") return "ns-dot--neutral";
-    if (hasPendingUpdate(ch)) return "ns-dot--warning";
-    return "ns-dot--success";
 }
 
 function chapterStatusBadge(ch: TocChapterItem): {tone: BadgeTone; label: string; dot: boolean} {
@@ -349,12 +475,17 @@ function toggleAllVolumes(): void {
     openVolumes.value = next;
 }
 
-function onTopTabUpdate(v: string | number): void {
-    if (v === "write" || v === "toc" || v === "settings") {
-        activeTab.value = v;
-        if (v === "settings" && work.value) {
-            void loadHiddenComments();
-        }
+/**
+ * 切换视图。离开写作视图会卸载编辑器：写不出 Markdown 的正文卸载时交不出来，所以先确认编辑器的内容已交给页面，
+ * 交不出（写不出）就留在写作视图，由状态轨提示。
+ */
+async function goView(v: StudioView): Promise<void> {
+    drawerOpen.value = false;
+    if (v === activeTab.value) return;
+    if (activeTab.value === "write" && !(await flushEditor())) return;
+    activeTab.value = v;
+    if (v === "settings" && work.value) {
+        void loadHiddenComments();
     }
 }
 function syncSettingsFromWork(w: WorkDetail): void {
@@ -492,7 +623,7 @@ async function loadWorkAndToc(preserveChapterId?: string | null, forceReloadDraf
     }
 }
 
-async function loadChapterDraft(chapterId: string): Promise<void> {
+async function loadChapterDraft(chapterId: string): Promise<boolean> {
     if (autoSaveTimer) {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = null;
@@ -505,17 +636,19 @@ async function loadChapterDraft(chapterId: string): Promise<void> {
     activeChapterId.value = chapterId;
     draftLoading.value = true;
     draftConflict.value = false;
-    malformedLine.value = null;
-    highlightMalformed.value = false;
+    malformedNotice.value = false;
     saveStatus.value = "";
     const res = await ctx.api.getChapterDraft(chapterId, ac.signal);
-    if (ac.signal.aborted || loadSeq !== draftLoadSeq) return;
+    if (ac.signal.aborted || loadSeq !== draftLoadSeq) return false;
     draftLoading.value = false;
     if (!res.ok) {
-        if (res.failure.kind === "aborted") return;
+        if (res.failure.kind === "aborted") return false;
         saveStatus.value = ctx.formatFailure(res.failure);
-        return;
+        return false;
     }
+    // 换了章：编辑器按章重建（`:key`），旧编辑器卸载时的补交写出要拦下，见 `retargeting`。
+    const movesChapter = draft.value !== null && draft.value.chapterId !== res.value.chapterId;
+    if (movesChapter) retargeting = true;
     draft.value = res.value;
     editTitle.value = res.value.title;
     editKind.value = res.value.kind;
@@ -525,30 +658,98 @@ async function loadChapterDraft(chapterId: string): Promise<void> {
     draftDirty.value = false;
     draftEditSeq += 1;
     lastSavedLabel.value = formatShortTime(res.value.updatedAt);
+    if (movesChapter) {
+        await nextTick();
+        retargeting = false;
+    }
+    return true;
 }
+
+/**
+ * 让编辑器把还没交出的正文交给页面：切章、发布、离开页面与保存之前都要先过这一关，才能信任 `editBody`。
+ * 组字中等输入法结束再交一次；交不出（`unwritable`：正文写不出 Markdown）返回假，调用方留在原处，状态轨已经提示。
+ */
+async function flushEditor(): Promise<boolean> {
+    const editor = editorRef.value;
+    if (!editor) return true;
+    let result = editor.flush();
+    if (result === "composing") {
+        await editor.settled();
+        result = editorRef.value?.flush() ?? "flushed";
+    }
+    return result === "flushed";
+}
+
+/** 把编辑器里的字交给页面，再把有改动的草稿存下来。返回假：留在原处，不得往下走。 */
+async function commitPendingEdits(): Promise<boolean> {
+    if (!(await flushEditor())) return false;
+    if (draftDirty.value && activeChapterId.value && !isRemovedWork.value) return saveDraft(false);
+    return true;
+}
+
 async function selectChapter(ch: TocChapterItem): Promise<void> {
-    activeTab.value = "write";
+    drawerOpen.value = false;
+    if (activeTab.value !== "write") {
+        // 从别的视图点进来：编辑器不在，没有要交的字。
+        activeTab.value = "write";
+    }
     if (activeChapterId.value === ch.id && draft.value !== null) {
         return;
     }
-    if (draftDirty.value && activeChapterId.value && !isRemovedWork.value) {
-        const saved = await saveDraft(false);
-        if (!saved) {
-            // 保存失败（含 409 冲突）时留在原章节，禁止静默丢稿
-            return;
-        }
+    // 先只读再交稿：交稿与保存之间不能再敲进新字。
+    switching.value = true;
+    try {
+        // 交不出或保存失败（含 409 冲突）时留在原章节，禁止静默丢稿
+        if (!(await commitPendingEdits())) return;
+        await loadChapterDraft(ch.id);
+    } finally {
+        switching.value = false;
     }
-    await loadChapterDraft(ch.id);
 }
+
+/** 编辑器交出的新正文。载入与换章期间交出的是上一份的补交，页面状态已经是别章的，丢弃。 */
+function onBodyUpdate(text: string): void {
+    if (draftLoading.value || retargeting || !draft.value) return;
+    editBody.value = text;
+    markDraftDirty();
+}
+
+function onKindUpdate(value: ChapterKind): void {
+    editKind.value = value;
+    markDraftDirty();
+}
+
+function onTitleUpdate(value: string): void {
+    editTitle.value = value;
+    markDraftDirty();
+}
+
+function onAuthorNoteUpdate(value: string): void {
+    editAuthorNote.value = value;
+    markDraftDirty();
+}
+
+function onEditorStats(stats: StudioEditorStats): void {
+    editorStats.value = stats;
+}
+
+function onEditorNotice(message: string): void {
+    editorNotice.value = message;
+    if (editorNoticeTimer) clearTimeout(editorNoticeTimer);
+    editorNoticeTimer = setTimeout(() => {
+        editorNotice.value = "";
+        editorNoticeTimer = null;
+    }, 5000);
+}
+
 function markDraftDirty(): void {
     draftDirty.value = true;
     draftEditSeq += 1;
-    malformedLine.value = null;
-    highlightMalformed.value = false;
+    malformedNotice.value = false;
     if (autoSaveTimer) clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(() => {
         void saveDraft(false);
-    }, 1500);
+    }, AUTOSAVE_MS);
 }
 
 async function runSingleSave(force: boolean): Promise<boolean> {
@@ -616,6 +817,8 @@ async function saveDraft(force = false): Promise<boolean> {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = null;
     }
+    // 编辑器里最后一小段还没交出：先交，`editBody` 才是最新的（组字中会等输入法结束）。
+    if (!(await flushEditor())) return false;
     if (saveDrainPromise) {
         await saveDrainPromise;
         if (!draftDirty.value && !force) return true;
@@ -644,16 +847,12 @@ function openPublishDialog(): void {
 
 async function submitPublish(): Promise<void> {
     if (!draft.value || !activeChapterId.value || publishing.value || draftLoading.value) return;
-    if (draftDirty.value) {
-        const saved = await saveDraft(false);
-        if (!saved) {
-            publishDialogOpen.value = false;
-            return;
-        }
+    if (!(await commitPendingEdits())) {
+        publishDialogOpen.value = false;
+        return;
     }
     publishing.value = true;
-    malformedLine.value = null;
-    highlightMalformed.value = false;
+    malformedNotice.value = false;
     saveStatus.value = "";
     const idemKey = publishIdempotencyKey.value ?? generateIdempotencyKey();
     publishIdempotencyKey.value = idemKey;
@@ -668,9 +867,7 @@ async function submitPublish(): Promise<void> {
 
     if (!res.ok) {
         if (res.failure.kind === "code" && res.failure.code === "malformed_comment_tag") {
-            const detailLine = typeof res.failure.details?.line === "number" ? res.failure.details.line : 1;
-            malformedLine.value = detailLine;
-            highlightMalformed.value = true;
+            malformedNotice.value = true;
             publishIdempotencyKey.value = null;
             return;
         }
@@ -697,21 +894,6 @@ async function submitPublish(): Promise<void> {
     await loadWorkAndToc(activeChapterId.value, true);
 }
 
-function jumpToMalformedLine(): void {
-    highlightMalformed.value = true;
-    const el = bodyTextareaRef.value;
-    if (!el || malformedLine.value === null) return;
-    const lines = editBody.value.split("\n");
-    const targetIdx = Math.max(0, Math.min(lines.length - 1, malformedLine.value - 1));
-    let offset = 0;
-    for (let i = 0; i < targetIdx; i++) offset += (lines[i]?.length ?? 0) + 1;
-    const endOffset = offset + (lines[targetIdx]?.length ?? 0);
-    void nextTick(() => {
-        el.focus();
-        el.setSelectionRange(offset, endOffset);
-    });
-}
-
 /** 下面几个 `confirm*` 都是 `AlertDialog` 的 `run`：结果在确认框里等，成功回 `null`（框关），失败回给人看的一句、框留着可以再试。 */
 async function confirmUnpublish(): Promise<string | null> {
     if (!activeChapterId.value) return null;
@@ -732,10 +914,7 @@ function openCreateChapter(volumeId: string | null = null): void {
 
 async function submitCreateChapter(): Promise<void> {
     if (!work.value || !toc.value || tocMutating.value) return;
-    if (draftDirty.value && activeChapterId.value && !isRemovedWork.value) {
-        const saved = await saveDraft(false);
-        if (!saved) return;
-    }
+    if (!(await commitPendingEdits())) return;
     tocMutating.value = true;
     const title = newChapterTitle.value.trim() || "未命名章节";
     const res = await ctx.api.createChapter(work.value.id, {
@@ -1035,17 +1214,17 @@ async function confirmDeleteWork(): Promise<string | null> {
 }
 
 function onBeforeUnload(e: BeforeUnloadEvent): void {
-    if (!hasUnsavedChanges.value) return;
+    // 同步交稿：此刻不能等。交不出（组字中、写不出）的内容同样算未保存。
+    const flushed = editorRef.value?.flush() ?? "flushed";
+    if (!hasUnsavedChanges.value && flushed === "flushed") return;
     e.preventDefault();
     e.returnValue = "";
 }
 
 onBeforeRouteLeave(async () => {
-    if (draftDirty.value && activeChapterId.value && !isRemovedWork.value) {
-        const saved = await saveDraft(false);
-        if (saved && !settingsDirty.value) return true;
-    }
-    if (hasUnsavedChanges.value) {
+    const saved = await commitPendingEdits();
+    if (saved && !settingsDirty.value) return true;
+    if (hasUnsavedChanges.value || !saved) {
         if (typeof window !== "undefined" && typeof window.confirm === "function") {
             return window.confirm("还有未保存的修改，确定要离开当前页面吗？");
         }
@@ -1053,10 +1232,20 @@ onBeforeRouteLeave(async () => {
     return true;
 });
 
+function toggleTree(): void {
+    if (drawerMode.value) drawerOpen.value = !drawerOpen.value;
+    else treeCollapsed.value = !treeCollapsed.value;
+}
+
+/**
+ * 页面级快捷键：`Ctrl/⌘+\` 开合目录，`Ctrl/⌘+S` 存草稿。编辑器自己不处理这两个键，所以只在这里挂一份，每次按键只触发一次；
+ * 已被别处处理（`defaultPrevented`）或正在组字的按键不再响应。
+ */
 function onKeydown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.isComposing) return;
     if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
         e.preventDefault();
-        if (activeTab.value === "write") treeCollapsed.value = !treeCollapsed.value;
+        if (activeTab.value === "write") toggleTree();
     } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         if (activeTab.value === "write" && activeChapterId.value) {
             e.preventDefault();
@@ -1079,145 +1268,44 @@ onBeforeUnmount(() => {
     window.removeEventListener("keydown", onKeydown);
     window.removeEventListener("beforeunload", onBeforeUnload);
     if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    if (editorNoticeTimer) clearTimeout(editorNoticeTimer);
     if (activeController) activeController.abort();
     if (draftLoadController) draftLoadController.abort();
 });
 </script>
 
 <template>
-    <div class="ns-page" data-studio-work-page>
-        <!-- 固定 52px 三段等稳顶栏：中区 Tabs 绝对居中，右区随视图原地切换等高动作组 -->
-        <header class="ns-topbar">
-            <div class="ns-topbar__left">
-                <Button :as="RouterLink" to="/studio" variant="ghost" size="xs" icon-class="i-lucide-arrow-left">
-                    {{ t("brand.studio") }}
-                </Button>
-                <span class="ns-sep" aria-hidden="true">/</span>
-                <span class="ns-work-name">{{ work?.title || t("studio.title") }}</span>
-                <div class="ns-tree-toggle-slot">
-                    <IconButton
-                        v-if="activeTab === 'write'"
-                        :icon-class="treeCollapsed ? 'i-lucide-panel-left-open' : 'i-lucide-panel-left-close'"
-                        :aria-label="treeCollapsed ? '展开目录树' : '收起目录树'"
-                        :title="treeCollapsed ? '展开目录树 (⌘\\)' : '收起目录树 (⌘\\)'"
-                        size="sm"
-                        data-studio-toggle-tree
-                        @click="treeCollapsed = !treeCollapsed"
-                    />
-                </div>
-            </div>
-
-            <nav class="ns-topbar__center" aria-label="作品工作台视图">
-                <Tabs
-                    :model-value="activeTab"
-                    :items="topTabs"
-                    size="sm"
-                    data-studio-tabs
-                    @update:model-value="onTopTabUpdate"
-                />
-            </nav>
-
-            <div class="ns-topbar__right">
-                <template v-if="activeTab === 'write'">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        icon-class="i-lucide-history"
-                        :disabled="!activeChapterId"
-                        data-studio-history
-                        @click="historyOpen = true"
-                    >
-                        历史
-                        <span v-if="draft" class="ns-ver-pill">
-                            v{{ draft.draftVersion }}
-                        </span>
-                    </Button>
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        :disabled="!activeChapterId || draftLoading || saving || draftConflict || isRemovedWork"
-                        data-studio-save-draft
-                        @click="saveDraft(false)"
-                    >
-                        {{ saving ? t("common.saving") : t("studio.saveDraft") }}
-                    </Button>
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        :disabled="!activeChapterId || draftLoading || saving || publishing || editorAlert !== 'none' || isRemovedWork"
-                        data-studio-publish
-                        @click="openPublishDialog"
-                    >
-                        {{ publishing ? t("common.saving") : t("studio.publish") }}
-                    </Button>
-                    <DropdownMenu
-                        v-if="editorMoreItems.length > 0"
-                        :items="editorMoreItems"
-                        align="end"
-                        @select="onEditorMoreSelect"
-                    >
-                        <IconButton icon-class="i-lucide-more-horizontal" aria-label="更多章节操作" title="更多章节操作" size="sm" />
-                    </DropdownMenu>
-                </template>
-
-                <template v-else-if="activeTab === 'toc'">
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        icon-class="i-lucide-upload"
-                        :disabled="isRemovedWork"
-                        data-studio-open-import
-                        @click="importOpen = true"
-                    >
-                        {{ t("studio.importAction") }}
-                    </Button>
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        icon-class="i-lucide-folder-plus"
-                        :disabled="isRemovedWork"
-                        data-studio-new-volume
-                        @click="newVolumeDialogOpen = true"
-                    >
-                        {{ t("studio.addVolume") }}
-                    </Button>
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        icon-class="i-lucide-plus"
-                        :disabled="isRemovedWork"
-                        data-studio-new-chapter
-                        @click="openCreateChapter(null)"
-                    >
-                        {{ t("studio.addChapter") }}
-                    </Button>
-                </template>
-
-                <template v-else>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        :disabled="!settingsDirty || settingsSaving"
-                        @click="discardSettings"
-                    >
-                        放弃修改
-                    </Button>
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        :disabled="!settingsDirty || settingsSaving || isRemovedWork"
-                        data-studio-save-settings
-                        @click="saveWorkSettings"
-                    >
-                        {{ settingsSaving ? t("common.saving") : "保存设置" }}
-                    </Button>
-                </template>
-
-                <div v-if="ctx.sessionState.value === 'authenticated' && ctx.user.value" class="ns-topbar__account">
-                    <UserMenu compact />
-                </div>
-            </div>
-        </header>
+    <div ref="pageRef" class="ns-page" data-studio-work-page>
+        <StudioShellHeader
+            :view="activeTab"
+            :work-title="work?.title || t('studio.title')"
+            :chapter-count="toc?.chapters.length ?? 0"
+            :compact="compact"
+            :drawer-mode="drawerMode"
+            :tree-collapsed="treeCollapsed"
+            :drawer-open="drawerOpen"
+            :has-chapter="Boolean(activeChapterId)"
+            :draft-version="draft?.draftVersion ?? null"
+            :save-disabled="saveDisabled"
+            :save-loading="saving"
+            :save-emphasis="railState === 'dirty' || railState === 'error'"
+            :save-failed="railState === 'error'"
+            :publish-disabled="publishDisabled"
+            :publish-loading="publishing"
+            :disabled-hint="disabledHint"
+            :chapter-items="editorMoreItems"
+            :view-actions="headerViewActions"
+            :signed-in="ctx.sessionState.value === 'authenticated' && Boolean(ctx.user.value)"
+            @update:view="goView"
+            @toggle-tree="toggleTree"
+            @save="saveDraft(false)"
+            @publish="openPublishDialog"
+            @history="historyOpen = true"
+            @home="router.push('/studio')"
+            @chapter-action="onEditorMoreSelect"
+            @view-action="onViewAction"
+            @account="onAccount"
+        />
 
         <!-- 加载 / 错误态 -->
         <main v-if="loading" class="ns-center-state">
@@ -1232,229 +1320,124 @@ onBeforeUnmount(() => {
             </EmptyState>
         </main>
 
-        <!-- ==================== 视图 1：写作工作台（280px 左树 + 暖纸宋体稿面） ==================== -->
+        <!-- ==================== 视图 1：写作工作台（目录、状态轨、固定工具条与素白稿面都直接落在页面底色上） ==================== -->
         <main
             v-else-if="activeTab === 'write'"
             class="ns-workbench"
-            :class="{'is-tree-collapsed': treeCollapsed}"
+            :class="{'is-tree-collapsed': treeCollapsed && !drawerMode, 'is-compact': compact}"
         >
-            <aside class="ns-tree" :aria-hidden="treeCollapsed" :inert="treeCollapsed" aria-label="作品目录树">
+            <aside
+                v-if="!drawerMode"
+                class="ns-tree"
+                :aria-hidden="treeCollapsed"
+                :inert="treeCollapsed"
+                :aria-label="t('studio.tree.ariaLabel')"
+            >
                 <div class="ns-tree__inner">
-                    <div class="ns-tree__head">
-                        <span class="ns-tree__summary">
-                            共 {{ toc?.chapters.length ?? 0 }} 章 · {{ unpublishedCount }} 未发布
-                        </span>
-                        <div class="ns-tree__head-btns">
-                            <IconButton
-                                icon-class="i-lucide-plus"
-                                size="sm"
-                                aria-label="新建章节"
-                                title="新建章节"
-                                :disabled="isRemovedWork"
-                                @click="openCreateChapter(null)"
-                            />
-                            <IconButton
-                                icon-class="i-lucide-upload"
-                                size="sm"
-                                aria-label="导入章节"
-                                title="导入章节"
-                                :disabled="isRemovedWork"
-                                @click="importOpen = true"
-                            />
-                        </div>
-                    </div>
-
-                    <div class="ns-tree__scroll">
-                        <div v-for="vol in volumeGroups" :key="vol.key" class="ns-tree-vol">
-                            <button
-                                type="button"
-                                class="ns-tree-vol__bar"
-                                @click="setVolumeOpen(vol.key, openVolumes[vol.key] === false)"
-                            >
-                                <span
-                                    class="ns-tree-vol__chev"
-                                    :class="openVolumes[vol.key] !== false ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-                                    aria-hidden="true"
-                                />
-                                <span class="ns-tree-vol__title">{{ vol.title }}</span>
-                                <span class="ns-tree-vol__cnt">{{ vol.chapters.length }}</span>
-                            </button>
-                            <ul v-show="openVolumes[vol.key] !== false" class="ns-tree-list">
-                                <li v-for="ch in vol.chapters" :key="ch.id">
-                                    <button
-                                        type="button"
-                                        class="ns-tree-item"
-                                        :class="{'is-active tree-chapter--active': ch.id === activeChapterId}"
-                                        :data-studio-chapter="ch.id"
-                                        @click="selectChapter(ch)"
-                                    >
-                                        <span class="ns-dot" :class="statusDotClass(ch)" aria-hidden="true" />
-                                        <span class="sr-only">{{ ch.status === "published" ? "已发布" : "草稿" }}</span>
-                                        <span class="ns-tree-item__name">{{ ch.title }}</span>
-                                        <span class="ns-tree-item__words">{{ ch.wordCount.toLocaleString("zh-CN") }}</span>
-                                    </button>
-                                </li>
-                            </ul>
-                        </div>
-                    </div>
-
-                    <footer class="ns-tree__foot">
-                        <button type="button" class="ns-tree__manage-btn" @click="activeTab = 'toc'">
-                            <span class="i-lucide-table-properties ns-icon-xs" aria-hidden="true" />
-                            <span>管理全部卷章</span>
-                            <span class="i-lucide-arrow-right ns-icon-xs ns-tree__manage-arrow" aria-hidden="true" />
-                        </button>
-                    </footer>
+                    <StudioChapterTree
+                        mode="sidebar"
+                        :volumes="treeVolumes"
+                        :active-chapter-id="activeChapterId"
+                        :active-word-count="draft ? editorStats.wordCount : null"
+                        :active-modified="draftDirty"
+                        :total-chapters="toc?.chapters.length ?? 0"
+                        :readonly="isRemovedWork"
+                        :expanded-volumes="openVolumes"
+                        @select="selectChapter"
+                        @toggle-volume="setVolumeOpen"
+                        @new-chapter="openCreateChapter(null)"
+                        @import="importOpen = true"
+                        @manage="goView('toc')"
+                    />
                 </div>
             </aside>
 
-            <section class="ns-editor-col" aria-label="章节编辑器">
-                <!-- 常驻 40px 编辑器状态轨：正常态 / 409 draft_conflict / 422 malformed-comment / 已下架 原位切换，0px 位移 -->
-                <div
-                    class="ns-status-rail"
-                    :class="{
-                        'ns-status-rail--danger': editorAlert !== 'none' || isRemovedWork || Boolean(saveStatus) || Boolean(tocStatus),
-                    }"
-                    :role="editorAlert !== 'none' || isRemovedWork || Boolean(saveStatus) || Boolean(tocStatus) ? 'alert' : 'status'"
-                    aria-live="polite"
-                    data-studio-status-rail
-                >
-                    <template v-if="isRemovedWork">
-                        <div class="ns-status-rail__left">
-                            <span class="i-lucide-shield-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                            <span class="ns-status-rail__copy">
-                                <strong>作品已由管理员下架（只读）</strong>
-                                <span>{{ work.removeReason || "恢复前无法保存或发布" }}</span>
-                            </span>
-                        </div>
-                        <div class="ns-status-rail__actions">
-                            <Button variant="secondary" size="sm" class="ns-rail-btn" @click="activeTab = 'settings'">
-                                查看说明
-                            </Button>
-                        </div>
-                    </template>
+            <Drawer v-else :open="drawerOpen" direction="left" :title="work.title" @update:open="drawerOpen = $event">
+                <StudioChapterTree
+                    mode="drawer"
+                    :volumes="treeVolumes"
+                    :active-chapter-id="activeChapterId"
+                    :active-word-count="draft ? editorStats.wordCount : null"
+                    :active-modified="draftDirty"
+                    :total-chapters="toc?.chapters.length ?? 0"
+                    :readonly="isRemovedWork"
+                    :expanded-volumes="openVolumes"
+                    @select="selectChapter"
+                    @toggle-volume="setVolumeOpen"
+                />
+                <template #footer>
+                    <div class="ns-drawer-foot">
+                        <Button
+                            variant="secondary"
+                            size="touch"
+                            block
+                            icon-class="i-lucide-plus"
+                            :disabled="isRemovedWork"
+                            data-studio-new-chapter
+                            @click="drawerOpen = false; openCreateChapter(null)"
+                        >
+                            {{ t("studio.addChapter") }}
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="touch"
+                            icon-class="i-lucide-upload"
+                            :disabled="isRemovedWork"
+                            data-studio-import-chapter
+                            @click="drawerOpen = false; importOpen = true"
+                        >
+                            {{ t("studio.shell.importShort") }}
+                        </Button>
+                    </div>
+                </template>
+            </Drawer>
 
-                    <template v-else-if="draftConflict">
-                        <div class="ns-status-rail__left">
-                            <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                            <span class="ns-status-rail__copy">
-                                <strong>{{ saveStatus || "远端草稿已被更新" }}</strong>
-                                <span>当前本地输入已保留，请选择处理方式</span>
-                            </span>
-                        </div>
-                        <div class="ns-status-rail__actions">
-                            <Button
-                                variant="secondary"
-                                size="sm"
-                                class="ns-rail-btn"
-                                data-conflict-reload
-                                @click="loadRemoteConfirmOpen = true"
-                            >
-                                {{ t("studio.loadRemoteDraft") }}
-                            </Button>
-                            <Button
-                                variant="danger"
-                                size="sm"
-                                class="ns-rail-btn"
-                                data-studio-overwrite-remote
-                                @click="saveDraft(true)"
-                            >
-                                {{ t("studio.overwriteRemoteDraft") }}
-                            </Button>
-                        </div>
-                    </template>
+            <section class="ns-editor-col">
+                <StudioStatusRail
+                    :state="railState"
+                    :has-draft="draft !== null"
+                    :compact="compact"
+                    :focus="focusMode"
+                    :volume-title="activeVolumeTitle"
+                    :status-text="railStatusText"
+                    :word-count="editorStats.wordCount"
+                    :code-point-count="editorStats.codePointCount"
+                    :show-limit="showLimit"
+                    :over-limit="overLimit"
+                    :comment-count="editorStats.commentCount"
+                    :saved-label="lastSavedLabel"
+                    :message="railMessage"
+                    :retryable="railRetryable"
+                    :notice="editorNotice"
+                    :readonly-reason="work.removeReason || t('studio.rail.readonlyReason')"
+                    @load-remote="loadRemoteConfirmOpen = true"
+                    @overwrite-remote="saveDraft(true)"
+                    @retry="retryFromRail"
+                    @dismiss="dismissRail"
+                    @open-settings="goView('settings')"
+                />
 
-                    <template v-else-if="malformedLine !== null">
-                        <div class="ns-status-rail__left">
-                            <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                            <span class="ns-status-rail__copy">
-                                <strong>第 {{ malformedLine }} 行 &lt;comment&gt; 批注未闭合，暂无法发布</strong>
-                                <span>补全闭合标签或移除残缺标签后即可发布</span>
-                            </span>
-                        </div>
-                        <div class="ns-status-rail__actions">
-                            <Button
-                                variant="secondary"
-                                size="sm"
-                                class="ns-rail-btn"
-                                data-studio-jump-malformed
-                                @click="jumpToMalformedLine"
-                            >
-                                定位第 {{ malformedLine }} 行
-                            </Button>
-                        </div>
-                    </template>
-
-                    <template v-else-if="saveStatus || tocStatus">
-                        <div class="ns-status-rail__left">
-                            <span class="i-lucide-circle-alert ns-rail-icon ns-rail-icon--danger" aria-hidden="true" />
-                            <span class="ns-status-rail__copy">
-                                <strong>{{ saveStatus || tocStatus }}</strong>
-                            </span>
-                        </div>
-                        <div class="ns-status-rail__actions">
-                            <Button variant="ghost" size="sm" class="ns-rail-btn" @click="saveStatus = ''; tocStatus = ''">知道了</Button>
-                        </div>
-                    </template>
-
-                    <template v-else-if="draft">
-                        <div class="ns-status-rail__left">
-                            <span
-                                class="ns-dot"
-                                :class="draftDirty ? 'ns-dot--warning' : draft.status === 'published' ? 'ns-dot--success' : 'ns-dot--neutral'"
-                                aria-hidden="true"
-                            />
-                            <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
-                                <span>{{ activeVolumeTitle }}</span>
-                                <span class="ns-sep" aria-hidden="true">·</span>
-                                <span>
-                                    {{
-                                        draft.status === "published"
-                                            ? (draftDirty || (activeChapterMeta ? hasPendingUpdate(activeChapterMeta) : false)
-                                                ? `草稿 v${draft.draftVersion}（有未发布更改）`
-                                                : `已发布 · v${draft.draftVersion}`)
-                                            : `未发布草稿 · v${draft.draftVersion}`
-                                    }}
-                                </span>
-                                <span class="ns-sep" aria-hidden="true">·</span>
-                                <span>正文 {{ cleanWordCount.toLocaleString("zh-CN") }} 字</span>
-                                <template v-if="closedCommentCount > 0">
-                                    <span class="ns-sep" aria-hidden="true">·</span>
-                                    <span>含 {{ closedCommentCount }} 处私有批注</span>
-                                </template>
-                            </span>
-                        </div>
-                        <div class="ns-status-rail__actions">
-                            <span class="ns-saved-stamp">
-                                {{
-                                    saving
-                                        ? t("common.saving")
-                                        : draftDirty
-                                            ? "待保存…"
-                                            : lastSavedLabel
-                                                ? `已保存 ${lastSavedLabel}`
-                                                : t("common.saved")
-                                }}
-                            </span>
-                        </div>
-                    </template>
-
-                    <template v-else>
-                        <div class="ns-status-rail__left">
-                            <span class="ns-status-rail__copy ns-status-rail__copy--quiet">
-                                尚未选择章节 · 点击左上新建或导入章节开始写作
-                            </span>
-                        </div>
-                    </template>
+                <div v-if="draft && !compact" class="ns-toolbar" :class="{'ns-toolbar--focus': focusMode}">
+                    <div class="ns-toolbar__card">
+                        <StudioEditorTools
+                            :editor="toolsEditor"
+                            :scroller="scrollerRef"
+                            :readonly="toolsReadonly"
+                            :bottom-reserve="toolsBottomReserve"
+                        />
+                    </div>
                 </div>
 
-                <!-- 暖纸宋体稿面（展开左树 720px，折叠专注态平滑扩至 760px） -->
-                <div class="ns-paper-scroll">
+                <div
+                    ref="scrollerRef"
+                    class="ns-paper-scroll nb-ui-scrollbar-thin nb-ui-scrollbar-stable"
+                    :style="paperScrollStyle"
+                >
                     <EmptyState
                         v-if="!draft"
                         icon-class="i-lucide-pen-line"
-                        title="还没有章节"
-                        description="新建第一章，或从本地 TXT / Markdown / ZIP 批量导入稿件。"
+                        :title="t('studio.rail.emptyTitle')"
+                        :description="t('studio.rail.emptyDescription')"
                     >
                         <template #action>
                             <div class="ns-empty-actions">
@@ -1468,61 +1451,41 @@ onBeforeUnmount(() => {
                         </template>
                     </EmptyState>
 
-                    <article v-else class="ns-paper" :class="{'ns-paper--focus': treeCollapsed}">
-                        <div class="ns-title-row">
-                            <div class="ns-kind-select">
-                                <Select
-                                    v-model="editKind"
-                                    size="sm"
-                                    :options="chapterKindOptions"
-                                    :disabled="isRemovedWork || draftLoading"
-                                    aria-label="章节类型"
-                                    @update:model-value="markDraftDirty"
-                                />
-                            </div>
-                            <input
-                                v-model="editTitle"
-                                type="text"
-                                maxlength="80"
-                                class="ns-title-input"
-                                placeholder="输入章节标题"
-                                aria-label="章节标题"
-                                :disabled="isRemovedWork || draftLoading"
-                                data-editor-title
-                                @input="markDraftDirty"
-                            >
-                        </div>
-
-                        <div class="ns-title-rule" aria-hidden="true" />
-
-                        <div class="ns-body-wrap" :class="{'ns-body-wrap--error': highlightMalformed}">
-                            <textarea
-                                ref="bodyTextareaRef"
-                                v-model="editBody"
-                                rows="12"
-                                class="ns-body-textarea select-text"
-                                placeholder="开始写作… 使用 <comment>…</comment> 记录仅自己可见的私有批注"
-                                aria-label="章节正文"
-                                :disabled="isRemovedWork || draftLoading"
-                                data-studio-draft-body
-                                @input="markDraftDirty"
+                    <StudioPaper
+                        v-else
+                        :kind="editKind"
+                        :title="editTitle"
+                        :author-note="editAuthorNote"
+                        :focus="focusMode"
+                        :compact="compact"
+                        :readonly="isRemovedWork"
+                        :loading="draftLoading || switching"
+                        @update:kind="onKindUpdate"
+                        @update:title="onTitleUpdate"
+                        @update:author-note="onAuthorNoteUpdate"
+                    >
+                        <template #editor>
+                            <StudioEditor
+                                :key="draft.chapterId"
+                                ref="editorRef"
+                                :model-value="editBody"
+                                :readonly="editorReadonly"
+                                @update:model-value="onBodyUpdate"
+                                @stats="onEditorStats"
+                                @notice="onEditorNotice"
                             />
-                        </div>
+                        </template>
+                    </StudioPaper>
+                </div>
 
-                        <section class="ns-note-box" aria-label="作者的话">
-                            <div class="ns-note-box__head">
-                                <span>{{ t("reader.authorNoteTitle") }}（选填，发布后展示在章末）</span>
-                                <span class="ns-count">{{ editAuthorNote.length }}/{{ NOVELS_LIMITS.chapterAuthorNoteMax }}</span>
-                            </div>
-                            <Textarea
-                                v-model="editAuthorNote"
-                                :rows="2"
-                                placeholder="写给读者的章末附言…"
-                                :disabled="isRemovedWork || draftLoading"
-                                @update:model-value="markDraftDirty"
-                            />
-                        </section>
-                    </article>
+                <div v-if="draft && compact" class="ns-dock" :style="dockStyle" :data-keyboard-lift="keyboardLift" data-studio-dock>
+                    <StudioEditorTools
+                        :editor="toolsEditor"
+                        :scroller="scrollerRef"
+                        :readonly="toolsReadonly"
+                        touch
+                        :bottom-reserve="toolsBottomReserve"
+                    />
                 </div>
             </section>
         </main>
@@ -2009,9 +1972,9 @@ onBeforeUnmount(() => {
         >
             <div class="ns-pub-body">
                 <p class="ns-pub-summary">
-                    将把当前草稿（{{ cleanWordCount.toLocaleString("zh-CN") }} 字）发布为新的线上修订；
-                    <template v-if="closedCommentCount > 0">
-                        {{ closedCommentCount }} 处私有批注仅自己可见，不会向读者展示。
+                    将把当前草稿（{{ editorStats.wordCount.toLocaleString("zh-CN") }} 字）发布为新的线上修订；
+                    <template v-if="editorStats.commentCount > 0">
+                        {{ editorStats.commentCount }} 处私有批注仅自己可见，不会向读者展示。
                     </template>
                     <template v-else>
                         所有私有批注仅自己可见，不会向读者展示。
@@ -2168,7 +2131,7 @@ onBeforeUnmount(() => {
             cancel-label="保留本地修改"
             tone="danger"
             @update:open="loadRemoteConfirmOpen = $event"
-            @confirm="() => { loadRemoteConfirmOpen = false; if (activeChapterId) void loadChapterDraft(activeChapterId); }"
+            @confirm="confirmLoadRemote"
         />
 
         <!-- C2 独立宽 Dialog：版本历史 -->
@@ -2223,288 +2186,10 @@ onBeforeUnmount(() => {
     color: var(--text-muted);
 }
 
-/* 固定 52px 三段等稳顶栏 */
-.ns-topbar {
-    height: 52px;
-    padding: 0 16px;
-    border-bottom: 1px solid var(--divider);
-    background: var(--bg-panel);
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
-    flex-shrink: 0;
-}
-
-.ns-topbar__left {
-    display: flex;
-    align-items: center;
-    /* 返回按钮自带 8px 内边距，间隔只补一小段；601 像素宽时书名要留出 40 像素。 */
-    gap: 4px;
-    min-width: 0;
-}
-
 .ns-sep {
     color: var(--text-muted);
     opacity: 0.65;
     flex-shrink: 0;
-}
-
-.ns-work-name {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--text-main);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.ns-tree-toggle-slot {
-    width: 28px;
-    height: 28px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.ns-topbar__center {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.ns-topbar__right {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-    min-width: 0;
-}
-
-.ns-ver-pill {
-    margin-left: 2px;
-    padding: 0 5px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-subtle);
-    font-size: var(--text-2xs);
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-}
-
-.ns-icon-xs {
-    width: 13px;
-    height: 13px;
-}
-
-/* 视图 1：融合写作工作台（左树平滑折叠） */
-.ns-workbench {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
-    transition: grid-template-columns var(--motion-layout) var(--ease-layout);
-}
-
-.ns-workbench.is-tree-collapsed {
-    grid-template-columns: 0px minmax(0, 1fr);
-}
-
-.ns-tree {
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-    border-right: 1px solid var(--divider);
-    background: var(--bg-sidebar);
-    transition: border-color var(--motion-layout) var(--ease-layout);
-}
-
-.ns-workbench.is-tree-collapsed .ns-tree {
-    border-right-color: transparent;
-}
-
-.ns-tree__inner {
-    width: 280px;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    transition:
-        transform var(--motion-layout) var(--ease-layout),
-        opacity var(--motion-move) var(--ease-layout);
-}
-
-.ns-workbench.is-tree-collapsed .ns-tree__inner {
-    transform: translateX(-16px);
-    opacity: 0;
-    pointer-events: none;
-}
-
-.ns-tree__head {
-    height: 40px;
-    padding: 0 10px 0 14px;
-    border-bottom: 1px solid var(--divider);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-shrink: 0;
-}
-
-.ns-tree__summary {
-    font-size: var(--text-2xs);
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-}
-
-.ns-tree__head-btns {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-}
-
-.ns-tree__scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    scrollbar-gutter: stable;
-}
-
-.ns-tree-vol__bar {
-    width: 100%;
-    height: 28px;
-    padding: 0 6px;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: transparent;
-    color: var(--text-secondary);
-    font-family: inherit;
-    font-size: var(--text-2xs);
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    cursor: pointer;
-    text-align: left;
-}
-
-.ns-tree-vol__bar:hover {
-    background: var(--bg-hover);
-    color: var(--text-main);
-}
-
-.ns-tree-vol__chev {
-    width: 13px;
-    height: 13px;
-    color: var(--text-muted);
-    flex-shrink: 0;
-}
-
-.ns-tree-vol__title {
-    flex: 1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.ns-tree-vol__cnt {
-    color: var(--text-muted);
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-}
-
-.ns-tree-list {
-    list-style: none;
-    margin: 2px 0 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-}
-
-.ns-tree-item {
-    width: 100%;
-    height: 32px;
-    padding: 0 8px 0 18px;
-    border: 0;
-    border-radius: var(--radius-control);
-    background: transparent;
-    color: var(--text-secondary);
-    font-family: inherit;
-    font-size: var(--text-xs);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    text-align: left;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
-}
-
-.ns-tree-item:hover {
-    background: var(--bg-hover);
-    color: var(--text-main);
-}
-
-.ns-tree-item.is-active {
-    background: var(--accent-bg);
-    color: var(--accent-text);
-    font-weight: 500;
-}
-
-.ns-tree-item__name {
-    flex: 1;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.ns-tree-item__words {
-    font-size: var(--text-2xs);
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
-    flex-shrink: 0;
-}
-
-.ns-tree-item.is-active .ns-tree-item__words {
-    color: var(--accent-text);
-    opacity: 0.78;
-}
-
-.ns-tree__foot {
-    padding: 8px;
-    border-top: 1px solid var(--divider);
-    flex-shrink: 0;
-}
-
-.ns-tree__manage-btn {
-    width: 100%;
-    height: 32px;
-    padding: 0 10px;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-control);
-    background: var(--bg-panel);
-    color: var(--text-secondary);
-    font-family: inherit;
-    font-size: var(--text-xs);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
-}
-
-.ns-tree__manage-btn:hover {
-    background: var(--bg-hover);
-    color: var(--text-main);
-}
-
-.ns-tree__manage-arrow {
-    margin-left: auto;
-    color: var(--text-muted);
 }
 
 /* 常驻固定高状态轨（0px 垂直位移） */
@@ -2524,10 +2209,6 @@ onBeforeUnmount(() => {
         background-color var(--motion-fast) var(--ease-layout),
         border-color var(--motion-fast) var(--ease-layout),
         box-shadow var(--motion-fast) var(--ease-layout);
-}
-
-.ns-status-rail--tall {
-    height: 44px;
 }
 
 .ns-status-rail--panel {
@@ -2636,119 +2317,10 @@ onBeforeUnmount(() => {
     opacity: 0.6;
 }
 
-/* 暖纸宋体编辑稿面 */
-.ns-editor-col {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-}
-
-.ns-paper-scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 24px 28px 48px;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    scrollbar-gutter: stable;
-}
-
 .ns-empty-actions {
     display: flex;
     align-items: center;
     gap: 8px;
-}
-
-.ns-paper {
-    width: min(720px, 100%);
-    background: var(--page-surface, var(--bg-panel));
-    border: 1px solid color-mix(in srgb, var(--page-ink, var(--text-main)) 10%, transparent);
-    border-radius: 4px;
-    box-shadow: var(--page-lift, var(--shell-card-shadow));
-    padding: 36px 52px 44px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    transition: width var(--motion-layout) var(--ease-layout);
-}
-
-.ns-paper--focus {
-    width: min(760px, 100%);
-}
-
-.ns-title-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.ns-kind-select {
-    width: 84px;
-    flex-shrink: 0;
-}
-
-.ns-title-input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    background: transparent;
-    color: var(--page-ink, var(--text-main));
-    font-family: var(--font-display);
-    font-size: 24px;
-    font-weight: 600;
-    line-height: 1.35;
-    outline: none;
-    padding: 2px 0;
-}
-
-.ns-title-rule {
-    height: 1px;
-    background: var(--page-rule, var(--divider));
-    width: 100%;
-}
-
-.ns-body-wrap {
-    border-radius: var(--radius-control);
-    transition: box-shadow var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
-}
-
-.ns-body-wrap--error {
-    background: color-mix(in srgb, var(--status-danger-bg) 55%, transparent);
-    box-shadow: inset 3px 0 0 var(--status-danger);
-    padding: 10px 12px;
-}
-
-.ns-body-textarea {
-    width: 100%;
-    min-height: 300px;
-    field-sizing: content;
-    resize: none;
-    border: 0;
-    background: transparent;
-    color: var(--page-ink, var(--text-main));
-    font-family: var(--font-display);
-    font-size: 16.5px;
-    line-height: 1.92;
-    outline: none;
-}
-
-.ns-note-box {
-    margin-top: 8px;
-    padding-top: 16px;
-    border-top: 1px dashed var(--page-rule, var(--divider));
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.ns-note-box__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: var(--text-2xs);
-    color: var(--text-muted);
 }
 
 .ns-count {
@@ -2756,6 +2328,108 @@ onBeforeUnmount(() => {
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
+}
+
+/* 视图 1：写作工作台。顶栏、目录、状态轨与固定工具条直接落在页面底色上、不画分隔线；只有稿面与当前章的笺是素白的。 */
+.ns-workbench {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+.ns-tree {
+    flex-shrink: 0;
+    width: 264px;
+    min-height: 0;
+    overflow: hidden;
+    transition: width var(--motion-layout) var(--ease-layout);
+}
+
+.ns-tree__inner {
+    width: 264px;
+    height: 100%;
+    transition:
+        transform var(--motion-layout) var(--ease-layout),
+        opacity var(--motion-move) var(--ease-layout);
+}
+
+.ns-workbench.is-tree-collapsed .ns-tree {
+    width: 0;
+}
+
+.ns-workbench.is-tree-collapsed .ns-tree__inner {
+    transform: translateX(calc(var(--space-4) * -1));
+    opacity: 0;
+    pointer-events: none;
+}
+
+.ns-editor-col {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* 固定工具条在状态轨下方，与稿面等宽，目录收起时同步从 720 加宽到 760。 */
+.ns-toolbar {
+    flex-shrink: 0;
+    padding: 0 var(--space-6) var(--space-2);
+}
+
+.ns-toolbar__card {
+    width: min(720px, 100%);
+    margin-inline: auto;
+    padding: var(--space-1) var(--space-2);
+    background-color: var(--page-surface, var(--bg-panel));
+    border: var(--border-w) solid color-mix(in srgb, var(--page-ink, var(--text-main)) 10%, transparent);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shell-card-shadow);
+    transition: width var(--motion-layout) var(--ease-layout);
+}
+
+.ns-toolbar--focus .ns-toolbar__card {
+    width: min(760px, 100%);
+}
+
+.ns-paper-scroll {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: var(--space-3) var(--space-6) 64px;
+    scroll-padding-block: var(--space-7);
+}
+
+.ns-workbench.is-compact .ns-paper-scroll {
+    padding: var(--space-3) var(--space-3) var(--space-7);
+}
+
+/* 手机：触控工具条吸在稿面底部；软键盘弹出时整条上抬到键盘上方，下方让出的高度由稿面的底内边距补回。 */
+.ns-dock {
+    flex-shrink: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    background-color: color-mix(in srgb, var(--page-surface, var(--bg-panel)) 48%, var(--bg-main));
+    border-top: var(--border-w) solid var(--divider);
+    transition: transform var(--motion-fast) var(--ease-layout);
+}
+
+.ns-drawer-foot {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ns-tree,
+    .ns-tree__inner,
+    .ns-toolbar__card,
+    .ns-dock {
+        transition-duration: 0.01ms;
+    }
 }
 
 /* 视图 2 & 3 居中容器 */
@@ -3127,69 +2801,8 @@ onBeforeUnmount(() => {
     color: var(--text-secondary);
 }
 
-/*
- * 标签单独占第二行。左右两栏等宽，标签才不随视图挪位；窄到右栏装不下最宽的一组动作（目录视图）加账号菜单时会压到标签上，
- * 所以这个断点比主体的宽。右区加东西时要重量。
- */
-@media (max-width: 1100px) {
-    .ns-topbar {
-        height: auto;
-        padding: 8px 12px;
-        grid-template-columns: minmax(0, 1fr) auto;
-        row-gap: 6px;
-    }
-
-    .ns-topbar__center {
-        grid-column: 1 / -1;
-        order: 3;
-    }
-}
-
-/* 手机宽：动作按钮几乎占满一行，和书名同排时书名看不见，改成三行（返回与书名、动作、标签）。账号菜单留在第一行右端。 */
-@media (max-width: 600px) {
-    .ns-topbar {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .ns-topbar__left {
-        min-height: 32px;
-        padding-right: 56px;
-    }
-
-    .ns-topbar__account {
-        position: absolute;
-        top: 8px;
-        right: 12px;
-    }
-
-    /* 目录视图的三个动作在最窄的手机上一行放不下。 */
-    .ns-topbar__right {
-        flex-wrap: wrap;
-    }
-
-    /* 目录树在这个宽度不显示，开合按钮一起收起。 */
-    .ns-tree-toggle-slot {
-        display: none;
-    }
-}
-
 /* 窄屏适配（390px） */
 @media (max-width: 780px) {
-    .ns-workbench {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .ns-tree {
-        display: none;
-    }
-
-    .ns-paper-scroll {
-        padding: 12px;
-    }
-
-    .ns-paper {
-        padding: 20px 18px 28px;
-    }
 
     .ns-toc-head {
         display: none;
@@ -3215,13 +2828,6 @@ onBeforeUnmount(() => {
     .ns-vis-radio {
         grid-template-columns: minmax(0, 1fr) !important;
     }
-}
-
-.ns-title-input:focus-visible,
-.ns-body-textarea:focus-visible {
-    outline: 2px solid var(--accent-main);
-    outline-offset: 4px;
-    border-radius: var(--radius-control);
 }
 
 .ns-hidden-head {

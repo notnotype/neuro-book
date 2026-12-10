@@ -402,6 +402,73 @@
                     "apply": "应用"
                 }
             }
+        },
+        "shell": {
+            "nav": "作品工作台视图",
+            "back": "返回创作中心",
+            "treeExpand": "展开目录树",
+            "treeCollapse": "折叠目录树",
+            "treeExpandTip": "展开目录树（Ctrl+\\）",
+            "treeCollapseTip": "折叠目录树（Ctrl+\\）",
+            "treeOpen": "打开章节目录",
+            "viewMenu": "{{title}}，切换工作台视图",
+            "more": "更多作品操作",
+            "historyLabel": "版本历史，当前 v{{version}}",
+            "saveTip": "保存草稿（Ctrl+S）",
+            "publishShort": "发布",
+            "discardSettings": "放弃修改",
+            "saveSettings": "保存设置",
+            "previewChapter": "打开读者页预览",
+            "deleteChapter": "删除本章",
+            "importShort": "导入",
+            "account": "账号"
+        },
+        "tree": {
+            "ariaLabel": "作品目录树",
+            "heading": "目录",
+            "newChapter": "新建章节",
+            "importChapter": "导入章节",
+            "manage": "全部卷章",
+            "untitled": "未命名章节",
+            "statusDraft": "草稿",
+            "statusModified": "有未发布改动",
+            "statusPublished": "已发布"
+        },
+        "rail": {
+            "readonly": "只读",
+            "readonlyReason": "作品已由管理员下架，恢复前无法保存或发布",
+            "openSettings": "作品设置",
+            "conflict": "远端草稿已被更新",
+            "conflictShort": "远端已更新",
+            "load": "载入远端草稿",
+            "loadShort": "载入",
+            "overwrite": "覆盖远端",
+            "overwriteShort": "覆盖",
+            "saving": "保存中",
+            "dirty": "未保存",
+            "error": "保存失败",
+            "unwritable": "当前内容无法写回",
+            "saved": "已保存 {{time}}",
+            "wordUnit": "字",
+            "comments": "私有批注 {{count}} 处",
+            "published": "已发布 v{{version}}",
+            "pending": "有未发布改动 v{{version}}",
+            "draft": "草稿 v{{version}}",
+            "noChapter": "尚未选择章节",
+            "malformed": "批注标签未闭合，暂无法发布",
+            "dismiss": "知道了",
+            "unwritableHint": "正文暂时写不出，改动后会自动恢复",
+            "overLimitHint": "正文超过字数上限，删减后才能保存与发布",
+            "emptyTitle": "还没有章节",
+            "emptyDescription": "新建第一章，或从本地 TXT / Markdown / ZIP 批量导入稿件。"
+        },
+        "paper": {
+            "kind": "章节类型",
+            "titleLabel": "章节标题",
+            "titlePlaceholder": "输入章节标题",
+            "authorNote": "作者的话",
+            "authorNotePlaceholder": "写给读者的章末附言…",
+            "loading": "正在加载章节草稿"
         }
     },
     "imports": {

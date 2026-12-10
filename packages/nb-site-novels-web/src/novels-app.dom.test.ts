@@ -1,3 +1,4 @@
+import type {Editor} from "@tiptap/core";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {createMemoryHistory} from "vue-router";
 
@@ -14,6 +15,31 @@ async function flushUi(): Promise<void> {
     for (let i = 0; i < 6; i += 1) {
         await Promise.resolve();
     }
+}
+
+type EditorRoot = HTMLElement & {editor: Editor};
+
+/** 编辑器的可编辑根；挂在它上面的 `editor` 是 TipTap 实例，测试经它驱动输入，免得在 happy-dom 里合成键盘事件。 */
+function editorRoot(): EditorRoot {
+    const el = mountEl?.querySelector<EditorRoot>("[data-studio-editor-body]") ?? null;
+    if (!el) throw new Error("编辑器还没有挂上");
+    return el;
+}
+
+async function editorReady(): Promise<EditorRoot> {
+    await vi.waitFor(() => expect(mountEl?.querySelector("[data-studio-editor-body]")).not.toBeNull());
+    return editorRoot();
+}
+
+/** 作者把整篇正文换成这一段并离开稿面：失焦让编辑器立即把稿交给页面，不等 150 毫秒的停手写出。 */
+function writeBody(text: string): void {
+    const {editor} = editorRoot();
+    editor.commands.setContent(`<p>${text}</p>`);
+    editor.view.dom.dispatchEvent(new FocusEvent("blur"));
+}
+
+function bodyText(): string {
+    return editorRoot().editor.state.doc.textContent;
 }
 
 function makeWork(overrides: Record<string, unknown> = {}) {
@@ -319,26 +345,22 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await flushUi();
         await flushUi();
 
-        const host = mountEl!.querySelector<HTMLElement>("[data-studio-draft-body]");
-        const bodyInput = host?.tagName === "TEXTAREA" ? (host as HTMLTextAreaElement) : host?.querySelector("textarea") ?? null;
-        expect(bodyInput).not.toBeNull();
-        bodyInput!.value = "本地未保存的新稿件";
-        bodyInput!.dispatchEvent(new Event("input", {bubbles: true}));
-        await flushUi();
+        await editorReady();
+        writeBody("本地未保存的新稿件");
 
         const saveBtn = mountEl!.querySelector<HTMLButtonElement>("[data-studio-save-draft]");
         saveBtn!.click();
-        await flushUi();
 
-        // 触发 409 后本地文本不丢失，出现覆盖保存按钮
-        expect(bodyInput!.value).toBe("本地未保存的新稿件");
-        const overwriteBtn = mountEl!.querySelector<HTMLButtonElement>("[data-studio-overwrite-remote]");
-        expect(overwriteBtn).not.toBeNull();
-        overwriteBtn!.click();
-        await flushUi();
+        // 触发 409 后进入冲突态，本地文本不丢失，出现覆盖保存按钮
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-status-rail]")?.getAttribute("data-state")).toBe("conflict"));
+        expect(bodyText()).toBe("本地未保存的新稿件");
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-overwrite-remote]")).not.toBeNull());
+        mountEl!.querySelector<HTMLButtonElement>("[data-studio-overwrite-remote]")!.click();
 
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-status-rail]")?.getAttribute("data-state")).not.toBe("conflict"));
         expect(putVersions).toEqual([2, 5]);
-        expect(mountEl!.querySelector("[data-studio-status-rail]")?.textContent).toContain("v6");
+        // 状态轨内行用 out-in 过渡切换，版本号在过渡之后才出现
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-status-rail]")?.textContent).toContain("v6"));
     });
 
     it("匿名 /me 返回 NovelsErrorBody unauthenticated 时切为 anonymous，不误判 unavailable", async () => {
@@ -437,26 +459,20 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await flushUi();
         await flushUi();
 
-        const host = mountEl!.querySelector<HTMLElement>("[data-studio-draft-body]");
-        const bodyInput = host?.tagName === "TEXTAREA" ? (host as HTMLTextAreaElement) : host?.querySelector("textarea") ?? null;
-        expect(bodyInput).not.toBeNull();
+        await editorReady();
 
         // 第一次编辑并点击保存（请求挂起）
-        bodyInput!.value = "第一版正文";
-        bodyInput!.dispatchEvent(new Event("input", {bubbles: true}));
-        await flushUi();
+        writeBody("第一版正文");
         mountEl!.querySelector<HTMLButtonElement>("[data-studio-save-draft]")!.click();
-        await flushUi();
+        await vi.waitFor(() => expect(savedPayloads).toHaveLength(1));
 
         // 保存进行中继续键入第二版正文
-        bodyInput!.value = "第二版正文（保存中追加）";
-        bodyInput!.dispatchEvent(new Event("input", {bubbles: true}));
+        writeBody("第二版正文（保存中追加）");
         await flushUi();
 
         // 放行第一次保存：队列自动以 v3 补发第二次保存，保存“第二版正文（保存中追加）”
         releaseFirstPut();
-        await flushUi();
-        await flushUi();
+        await vi.waitFor(() => expect(savedPayloads).toHaveLength(2));
 
         expect(savedPayloads).toEqual([
             {expectedDraftVersion: 2, contentMd: "第一版正文"},
@@ -464,14 +480,13 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         ]);
 
         // 再次编辑后点击当前章节按钮：不得重新 GET 覆盖本地未保存文本
-        bodyInput!.value = "未保存的本地改动";
-        bodyInput!.dispatchEvent(new Event("input", {bubbles: true}));
-        await flushUi();
+        await vi.waitFor(() => expect(mountEl!.querySelector("[data-studio-status-rail]")?.getAttribute("data-state")).toBe("saved"));
+        writeBody("未保存的本地改动");
         const sameChapterBtn = mountEl!.querySelector<HTMLButtonElement>(".tree-chapter--active");
         sameChapterBtn?.click();
         await flushUi();
         expect(draftGetCount).toBe(1);
-        expect(bodyInput!.value).toBe("未保存的本地改动");
+        expect(bodyText()).toBe("未保存的本地改动");
     });
 
     it("阻断 #1：编辑后立即切章先保存旧章再载入新章，且新章加载期间禁止串章保存", async () => {
@@ -542,24 +557,19 @@ describe("nb-site-novels-web DOM 集成测试", () => {
         await flushUi();
         await flushUi();
 
-        const bodyInput = mountEl!.querySelector<HTMLTextAreaElement>("[data-studio-draft-body]");
-        expect(bodyInput).not.toBeNull();
-        bodyInput!.value = "新写的一章内容";
-        bodyInput!.dispatchEvent(new Event("input", {bubbles: true}));
-        await flushUi();
+        const oldEditor = await editorReady();
+        // 不失焦：交稿由切章前的 flush 完成，覆盖“还没来得及自己写出”的那一小段。
+        oldEditor.editor.commands.setContent("<p>新写的一章内容</p>");
 
         // 立即点击第二章：必须先 PUT c_1 再 GET c_2
         const ch2Btn = mountEl!.querySelector<HTMLButtonElement>('[data-studio-chapter="c_2"]');
         expect(ch2Btn).not.toBeNull();
         ch2Btn!.click();
-        await flushUi();
-        await flushUi();
-
-        expect(callOrder).toEqual(["GET:c_1", "PUT:c_1:新写的一章内容", "GET:c_2"]);
-        // c_2 草稿尚未返回时，保存按钮应禁用且编辑框禁用，防止把 c_1 文本写进 c_2
+        await vi.waitFor(() => expect(callOrder).toEqual(["GET:c_1", "PUT:c_1:新写的一章内容", "GET:c_2"]));
+        // c_2 草稿尚未返回时，保存按钮应禁用且编辑器只读，防止把 c_1 文本写进 c_2
         const saveBtn = mountEl!.querySelector<HTMLButtonElement>("[data-studio-save-draft]");
         expect(saveBtn?.disabled).toBe(true);
-        expect(bodyInput?.disabled).toBe(true);
+        expect(editorRoot().getAttribute("contenteditable")).toBe("false");
 
         resolveChapter2Get(
             jsonResponse({
@@ -577,9 +587,7 @@ describe("nb-site-novels-web DOM 集成测试", () => {
                 updatedAt: "2026-12-03T00:00:00.000Z",
             }),
         );
-        await flushUi();
-        await flushUi();
-        expect(bodyInput!.value).toBe("第二章正文");
+        await vi.waitFor(() => expect(bodyText()).toBe("第二章正文"));
         expect(callOrder).not.toContain("PUT:c_2:FORBIDDEN");
     });
 
