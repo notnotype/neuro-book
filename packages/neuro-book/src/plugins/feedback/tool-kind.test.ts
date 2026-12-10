@@ -1,6 +1,6 @@
 /**
  * 报告里“工具”字段的归类（docs/specs/feedback/issue-reports.md 输出 3）：目录是 `agentKey.toolCatalog()` 交出的数据形状，
- * 这里按它的类型直接写，不经替身。接上真实目录的路径在 `issues.test.ts`。
+ * 这里按它的类型直接写。接上 `agentKey` 目录的路径在 `issues.test.ts`（场地给一个只有 `toolCatalog` 的 `agentKey` 替身，真实的 nbook.agent 要带整套 Profile 与模型服务）。
  */
 
 import {describe, expect, it} from "bun:test";

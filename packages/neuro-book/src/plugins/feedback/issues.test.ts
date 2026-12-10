@@ -18,6 +18,8 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {PRODUCT_STAGE, PRODUCT_VERSION} from "nbook/shared/product";
 import {RUN_FORM_ENV} from "nbook/shared/run-form";
 
+import type {ToolCatalogEntry} from "nbook/plugins/agent/shared/contracts";
+
 import {TITLE_CACHE_MS} from "./backend/known-values";
 import {ISSUE_EXPIRY_MS, MAX_ISSUES, MAX_ISSUES_PER_SESSION} from "./shared/issues";
 import type {IssueEnvironment, IssueList, IssueReport, IssuesState, IssueStatus} from "./shared/issues";
@@ -129,6 +131,23 @@ describe("输出 1、4：记下一份", () => {
         const stored = await reportsOf(world);
         expect(stored.map((entry) => entry.tool)).toEqual(["other", "other"]);
         expect(JSON.stringify(stored)).not.toContain("我自己编的工具");
+    });
+});
+
+describe("输出 3：工具字段按 nbook.agent 的工具目录归类", () => {
+    const catalog: readonly ToolCatalogEntry[] = [
+        {id: "nbook.agent.read", description: "", providerName: "read", effect: "read", plugin: "nbook.agent"},
+        {id: "acme.tools.search", description: "", providerName: "acme_search", effect: "read", plugin: "acme.tools"},
+    ];
+
+    it("内置工具照写，第三方记 plugin，模型编的名字记 other", async () => {
+        const world = await open({toolCatalog: catalog});
+        await report(world, "甲", {tool: "read"});
+        await report(world, "乙", {tool: "acme_search"});
+        await report(world, "丙", {tool: "我自己编的工具"});
+        const stored = await reportsOf(world);
+        expect(stored.map((entry) => entry.tool)).toEqual(["read", "plugin", "other"]);
+        expect(JSON.stringify(stored)).not.toContain("acme_search");
     });
 });
 

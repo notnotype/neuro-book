@@ -23,8 +23,8 @@ import type {ActivationContext, PluginDefinition, PluginEntryDefinition} from "@
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 
 import {definitionAt} from "nbook/manifest";
-import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
-import type {AgentToolImplementation} from "nbook/plugins/agent/shared/contracts";
+import {agentKey, TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
+import type {AgentService, AgentToolImplementation, ToolCatalogEntry} from "nbook/plugins/agent/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {NOTICE, telemetryWorld} from "nbook/plugins/telemetry/testing/world";
@@ -59,6 +59,11 @@ export interface FeedbackWorldOptions {
     readonly stateBeforeStart?: FeedbackState;
     /** 项目登记表的初值（`testing/projects.ts`）；缺省是空的。 */
     readonly projects?: readonly TestProject[];
+    /**
+     * 工具目录（`agentKey.toolCatalog()` 交出的数据）：给了就装一个只有 `toolCatalog` 的 `agentKey` 替身。真实的 `nbook.agent` 要带上
+     * 整套 Profile 与模型服务，归类用到的只有目录；不给时没有 `nbook.agent`，报告里的工具一律是 other。
+     */
+    readonly toolCatalog?: readonly ToolCatalogEntry[];
 }
 
 /** 一个窗口：测试页拿到的问卷远程合同，与断开它的链路。 */
@@ -147,6 +152,7 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
         hostCapabilities: [
             {id: "host.projects", key: projectsKey, create: () => registry.service},
             {id: "host.user-directories", key: userDirectoriesKey, create: () => ({home, documents: null})},
+            ...(options.toolCatalog === undefined ? [] : [{id: "host.agent-catalog", key: agentKey, create: () => ({toolCatalog: () => options.toolCatalog ?? []}) as unknown as AgentService}]),
         ],
         ...(options.userSettings === undefined ? {} : {userSettings: options.userSettings}),
         serverPlugins: [definitionAt("server", descriptor, wrapped)],
