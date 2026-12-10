@@ -294,6 +294,7 @@ const VirtualEntrySchema = Type.Object({
     name: Type.String(),
     title: Type.Optional(Type.String()),
     meta: Type.Optional(Type.Record(Type.String(), Type.String())),
+    origin: Type.Optional(Type.Union([Type.Literal("builtin"), Type.Literal("plugin"), Type.Literal("user")])),
     address: Type.String(),
 }, {additionalProperties: false});
 /** 列出虚拟根：说明与条目，条目带全局地址与注册方给的标题、元数据（会话的 Profile 与更新时间）。 */
@@ -357,7 +358,8 @@ const schemeEvents = {
     schemesChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: Type.Object({}, {additionalProperties: false})},
 } as const;
 
-export const schemesFilesContract = defineRemoteService({id: "nbook.files/schemes", version: 2, provider: "server", callers: ["browser", "tui"], methods: schemeMethods, events: schemeEvents});
+/** 版本 3：虚拟根的条目带 `origin`。结果按调用方自己那份合同核对、多出的字段不收，升版本让没刷新的窗口整个得 `version-changed`、提示刷新。 */
+export const schemesFilesContract = defineRemoteService({id: "nbook.files/schemes", version: 3, provider: "server", callers: ["browser", "tui"], methods: schemeMethods, events: schemeEvents});
 
 /** 已注册方案里一个文件的字节地址（只读，`GET`、`HEAD`）；`path` 相对方案根，第一段是挂载点。 */
 export function schemeRawUrlOf(scheme: string, path: string): string {

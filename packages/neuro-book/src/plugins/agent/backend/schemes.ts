@@ -212,6 +212,7 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
                 const entries = options.skills.list().map((entry) => ({
                     name: entry.id,
                     title: entry.name,
+                    origin: entry.source,
                     meta: {
                         status: SKILL_STATUS_TEXT[entry.status],
                         ...(entry.status === "invalid" && entry.problem !== undefined ? {problem: entry.problem.code} : {}),
