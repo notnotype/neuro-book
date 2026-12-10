@@ -1,6 +1,6 @@
 /**
  * 会话视图列哪些会话（docs/specs/workbench/files-explorer.md 的“会话视图”）。数据来自 `explorer.conversation-source`；这里只管取数的
- * 时序，行怎么画在 `session-rows.ts` 与组件里。
+ * 时序，行怎么画在 `../tree/rows.ts` 的 `projectSessionRows` 与组件里。
  *
  * - “开着的”：来源给的清单，按它的先后；标题与时间按 id 另取，取到之前（或取不到）行照样在。
  * - “全部”：分批。同一时刻至多一个在途请求；换了搜索词、范围或来源时代次加一，旧请求与重试计时器作废。
@@ -56,6 +56,8 @@ export interface SessionList {
     /** 行尾相对时间按它算：看得见时每分钟走一次。 */
     readonly now: Readonly<ShallowRef<number>>;
     setQuery(query: string): void;
+    /** 临时列出一个不在列表里的会话（揭示到它的文件时）；换范围时撤掉。 */
+    reveal(sessionId: string): void;
     /** 树离底的像素；内容不够一屏时是 0。 */
     reachEnd(distance: number): void;
     retry(): void;
@@ -280,6 +282,12 @@ export function createSessionList(options: SessionListOptions): SessionList {
         }),
     ];
 
+    /** 因揭示临时列出的会话。 */
+    const revealed = shallowRef<string | null>(null);
+    stops.push(watch(() => options.scope(), () => {
+        revealed.value = null;
+    }));
+
     const item = (id: string, open: boolean, current: boolean): SessionItem => {
         const summary = known.value.get(id);
         return {id, title: summary?.title ?? null, updatedAt: summary?.updatedAt ?? null, hasTemps: summary?.hasTemps ?? false, open, current};
@@ -289,9 +297,11 @@ export function createSessionList(options: SessionListOptions): SessionList {
         available: computed(() => source.value !== null),
         items: computed(() => {
             const open = new Map(opened.value.map((entry) => [entry.sessionId, entry.current]));
-            return options.scope() === "open"
-                ? opened.value.map((entry) => item(entry.sessionId, true, entry.current))
-                : loaded.value.map((id) => item(id, open.has(id), open.get(id) === true));
+            const ids = options.scope() === "open" ? opened.value.map((entry) => entry.sessionId) : loaded.value;
+            const extra = revealed.value;
+            // “开着的”里排在后面（当前对话仍在最前），“全部”里排在前面（不用先滚到底）。
+            const listed = extra === null || ids.includes(extra) ? ids : options.scope() === "open" ? [...ids, extra] : [extra, ...ids];
+            return listed.map((id) => item(id, open.has(id), open.get(id) === true));
         }),
         status,
         context: computed(() => (loaded.value.length > 0 ? "more" : applied.value === "" ? "initial" : "search")),
@@ -313,6 +323,14 @@ export function createSessionList(options: SessionListOptions): SessionList {
             // 清掉搜索立刻回到全部，打字时等停下。
             if (text.trim() === "") send();
             else searchTimer = clock.schedule(send, SEARCH_DEBOUNCE_MS);
+        },
+        reveal: (sessionId) => {
+            revealed.value = sessionId;
+            const from = source.value;
+            if (from === null || known.value.has(sessionId)) return;
+            void from.page({ids: [sessionId]}).then((result) => {
+                if (!disposed && result.ok) remember(result.items);
+            });
         },
         reachEnd: (distance) => {
             atEnd = distance <= END_DISTANCE;

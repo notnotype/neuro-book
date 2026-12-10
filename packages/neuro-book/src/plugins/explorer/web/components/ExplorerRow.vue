@@ -299,7 +299,7 @@ const inputLabel = computed(() => {
             </Tooltip>
             <!-- “全部”里开着但不是当前的会话：淡色圆点。 -->
             <Tooltip v-else-if="session?.open === true" :text="text('tree.marks.open')">
-                <span class="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)] opacity-60" role="img" :aria-label="text('tree.marks.open')"></span>
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--text-muted)]" role="img" :aria-label="text('tree.marks.open')"></span>
             </Tooltip>
             <Tooltip v-for="mark in marks" :key="mark.icon" :text="mark.text">
                 <span :class="mark.icon" class="h-3.5 w-3.5 text-[var(--text-muted)]" :aria-label="mark.text" role="img" :data-explorer-mark="mark.text"></span>

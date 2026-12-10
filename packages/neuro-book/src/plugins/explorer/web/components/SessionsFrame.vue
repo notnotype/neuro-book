@@ -40,7 +40,10 @@ const loading = computed(() => text(props.state?.context === "more" ? "sessions.
 const alert = ref("");
 const status = ref("");
 watch(() => (all.value ? props.state?.status : undefined), (now, before) => {
-    if (now === "failed") {
+    if (now === "loading") {
+        // 再取一次又失败时要重新说：文字没变的话读屏听不到。
+        alert.value = alert.value === "" ? "" : " ";
+    } else if (now === "failed") {
         alert.value = failure.value;
         status.value = "";
     } else if (now === "ready" && alert.value !== "") {
@@ -52,6 +55,11 @@ watch(() => (all.value ? props.state?.status : undefined), (now, before) => {
 });
 
 const search = ref<HTMLElement | null>(null);
+/** “重试”按下后自己就不在了：焦点交给搜索框，不掉到页面上。 */
+const retry = (): void => {
+    search.value?.querySelector("input")?.focus();
+    emit("retry");
+};
 const clearSearch = (): void => {
     emit("search", "");
     search.value?.querySelector("input")?.focus();
@@ -81,7 +89,7 @@ const clearSearch = (): void => {
                 <Spinner v-if="surface === 'loading'" size="sm" :label="loading" show-label />
                 <template v-else-if="surface === 'error'">
                     <p class="m-0">{{ failure }}</p>
-                    <Button size="xs" variant="accent" data-session-action="retry" @click="emit('retry')">{{ text("sessions.retry") }}</Button>
+                    <Button size="xs" variant="accent" data-session-action="retry" @click="retry">{{ text("sessions.retry") }}</Button>
                 </template>
                 <template v-else>
                     <p class="m-0">{{ text(surface === "open" ? "sessions.noneOpen" : surface === "search" ? "sessions.noMatch" : "sessions.none") }}</p>
@@ -99,7 +107,7 @@ const clearSearch = (): void => {
                         <Spinner v-if="footer === 'loading'" key="loading" size="sm" :label="loading" show-label />
                         <span v-else-if="footer === 'error'" key="error" class="flex min-w-0 items-center">
                             <span class="truncate">{{ failure }}</span>
-                            <Button size="xs" variant="accent" focus-ring="inset" data-session-action="retry" @click="emit('retry')">{{ text("sessions.retry") }}</Button>
+                            <Button size="xs" variant="accent" focus-ring="inset" data-session-action="retry" @click="retry">{{ text("sessions.retry") }}</Button>
                         </span>
                         <span v-else-if="footer === 'progress'" key="progress" class="truncate">{{ text("sessions.progress", {loaded: state.count, total: state.total}) }}</span>
                         <span v-else key="done" class="truncate">{{ text("sessions.all", {total: state.total}) }}</span>

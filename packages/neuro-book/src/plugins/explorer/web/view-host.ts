@@ -29,6 +29,7 @@ import type {MenuEntry} from "./menu";
 import type {ExplorerSession} from "./session";
 import {creatingId} from "./tree/rows";
 import type {Row} from "./tree/rows";
+import {EXPLORER_VIEW_IDS} from "./tree/views";
 import type {ExplorerViewKind, ViewScope} from "./tree/views";
 
 export interface ExplorerViewHostOptions {
@@ -132,6 +133,13 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
             }));
             /** 这个对象是不是画在本视图里：输入框、确认框、结果与提示按它们的地址分到一个视图，同一时刻只画一份。 */
             const mine = (address: string | undefined): boolean => scope === "all" || (address !== undefined && session.controller.value?.viewOf(address) === scope);
+            /** 结果区画在发起它的视图里；那个视图收着时画到文件视图：它挡着四个视图的操作，出口要看得见。 */
+            const shows = (address: string | undefined): boolean => {
+                if (scope === "all") return true;
+                const owner = address === undefined ? undefined : session.controller.value?.viewOf(address);
+                if (owner === undefined) return false;
+                return scope === (session.view(EXPLORER_VIEW_IDS[owner])?.visible.value === true ? owner : "files");
+            };
             // 视图卸载：这个实例上的拖动手势随之消失，控制器里的拖动也取消。
             onBeforeUnmount(() => {
                 if (mine(session.controller.value?.drag.value?.sources[0])) session.controller.value?.cancelDrag();
@@ -158,7 +166,10 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                     sessions: scope === "sessions" && controller?.sessions !== undefined ? sessionsState(controller.sessions) : null,
                     onSessionSearch: (query: string) => controller?.sessions?.list.setQuery(query),
                     onSessionRetry: () => controller?.sessions?.list.retry(),
-                    onSessionEnd: (distance: number) => controller?.sessions?.list.reachEnd(distance),
+                    // 别的视图的树也发离底距离，只有会话视图的算数。
+                    onSessionEnd: (distance: number) => {
+                        if (scope === "sessions") controller?.sessions?.list.reachEnd(distance);
+                    },
                     onNewConversation: () => execute(NEW_CONVERSATION_COMMAND),
                     onViewAll: () => session.setSessionsView({scope: "all"}),
                     ...(options.label === undefined ? {} : {label: options.label()}),
@@ -181,9 +192,9 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                     // 没有一项可做（挂载方案的虚拟根）时不出菜单，不画一个空面板。
                     menu: opened === null || menuItems.length === 0 ? null : {x: opened.x, y: opened.y, entries: menuItems},
                     dialog,
-                    report: report !== null && mine(report.items[0]?.address) ? report : null,
-                    running: running !== null && mine(running.address) ? running : null,
-                    unknown: unknown !== null && mine(unknown.items[0]?.address) ? unknown : null,
+                    report: report !== null && shows(report.items[0]?.address) ? report : null,
+                    running: running !== null && shows(running.address) ? running : null,
+                    unknown: unknown !== null && shows(unknown.items[0]?.address) ? unknown : null,
                     drag: drag !== null && mine(drag.sources[0]) ? drag : null,
                     motion: controller?.motion.value ?? null,
                     startDrag: (id: string): boolean => controller?.startDrag(id, scope) ?? false,
@@ -204,7 +215,7 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                     onMenuClose: () => {
                         menu.value = null;
                     },
-                    onRetry: (address: string) => controller?.model.retry(address),
+                    onRetry: (address: string) => controller?.retry(address),
                     onReconnect: (scheme: string) => controller?.model.reconnect(scheme),
                     onOpenProject: () => execute(OPEN_PROJECT_COMMAND),
                     onDismissNotice: () => controller?.dismissNotice(),

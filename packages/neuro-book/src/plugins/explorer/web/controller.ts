@@ -256,6 +256,8 @@ export interface ExplorerController {
     cut(): Promise<ActionResult>;
     paste(): Promise<ActionResult>;
     clearCut(): ActionResult;
+    /** 重新列出一行；会话行连同它代表的 `home/`。 */
+    retry(id: string): void;
     /** 结果未知：重新列出只核对，不解除；放弃解除门禁并清掉这份意图与它的剪贴板。 */
     recheck(): void;
     abandon(): void;
@@ -327,6 +329,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     const focusCounts = shallowRef<Readonly<Partial<Record<ViewScope, number>>>>({});
     /** 新建或改名成功后的新地址：它的行出现时选中并聚焦它。 */
     let pendingFocus: string | null = null;
+    /** 方案表到之前要揭示的地址。 */
+    let pendingReveal: string | null = null;
 
     const model = createTreeModel({
         files,
@@ -350,6 +354,15 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         return unlisted;
     };
     const creating = computed(() => (editing.value?.mode === "create" ? editing.value.creating : null));
+    /** 正在输入名字的那个会话从列表里没了（对话关了、换了范围或搜索词）：行画不出来，留着输入会让四个视图都不能改动。 */
+    const dropOrphanedEdit = (): void => {
+        const edit = editing.value;
+        if (edit === null || conversations === undefined) return;
+        const address = edit.mode === "create" ? edit.creating.parent : edit.address;
+        if (viewOf(address) !== "sessions") return;
+        const mount = pathOf(address).split("/", 1)[0];
+        if (!conversations.list.items.value.some((session) => session.id === mount)) editing.value = null;
+    };
     const cutMarks = computed((): ReadonlySet<string> => new Set(clipboard.value?.mode === "cut" ? clipboard.value.items.map((item) => item.address) : []));
     const current = computed((): CurrentConversation => options.current?.() ?? {session: null, profile: null});
     const project = (roots: ReadonlyArray<RootState>, hideUserEntries: boolean): Row[] => projectRows({roots, slots: model.slots.value, expanded: model.expanded.value, showManifests: showManifests.value, creating: creating.value, cut: cutMarks.value, current: current.value, hideUserEntries});
@@ -371,7 +384,17 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             return sessionRoots.value.map((root) => childAddress(root.address, session.id));
         }).join("\n");
     });
-    const stopPin = watch(pinned, (mounts) => model.pin(mounts === "" ? [] : mounts.split("\n")), {immediate: true});
+    const stopPin = watch(pinned, (mounts) => {
+        model.pin(mounts === "" ? [] : mounts.split("\n"));
+        dropOrphanedEdit();
+    }, {immediate: true});
+    /**
+     * 会话视图不画 `sessions://`、`temps://` 的根，展开着也收不起来：旧版本留下的展开记录里有它们时收掉，否则根一直订阅着，
+     * 记录里展开过的会话即使不在列表里也跟着订阅。
+     */
+    const stopRootsClosed = conversations === undefined ? null : watch(() => sessionRoots.value.filter((root) => model.expanded.value.has(root.address)).map((root) => root.address).join("\n"), (open) => {
+        if (open !== "") for (const address of open.split("\n")) model.collapse(address);
+    }, {immediate: true});
     const rowsOf = (view: ViewScope): ReadonlyArray<Row> => (view === "all" ? rows.value : viewRows.get(view)!.value);
     const viewOf = (address: string): ExplorerViewKind => {
         const root = model.roots.value.find((candidate) => candidate.scheme === schemeOf(address));
@@ -420,7 +443,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     const find = (id: string): Row | undefined => rows.value.find((row) => row.id === id);
     /** 能往这个目录里新建、移入、粘贴（只读方案、挂载方案的虚拟根与有重点子目录的挂载点那一层不能）；目录不在行里时不能。 */
     const accepts = (directory: string): boolean => {
-        const row = find(directory) ?? rows.value.find((candidate) => candidate.kind === "entry" && candidate.target === directory);
+        // 带 `target` 的行（会话行）只代表那个目录，不代表它自己的地址：会话目录本身只放宿主的文件。
+        const row = rows.value.find((candidate) => (candidate.kind === "entry" && candidate.target !== undefined ? candidate.target : candidate.id) === directory);
         return (row?.kind === "root" || row?.kind === "entry") && row.accepts;
     };
     const toggle = (row: Row): void => {
@@ -569,7 +593,9 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         const siblings = visible.filter((row) => parentAddress(row.id) === parent);
         const at = siblings.findIndex((row) => row.id === focus);
         const next = siblings.slice(at + 1).find((row) => !gone(row.id)) ?? siblings.slice(0, Math.max(at, 0)).reverse().find((row) => !gone(row.id));
-        return next?.id ?? parent;
+        if (next !== undefined) return next.id;
+        // 父目录不成行（会话的 `home/`）时落到树上的上级行。
+        return visible.some((row) => row.id === parent) ? parent : (visible.find((row) => row.id === focus)?.parent ?? parent);
     };
 
     const validName = (name: string): NameError | null => {
@@ -896,8 +922,22 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             followPending = session;
             follow();
         }, {immediate: true}),
-        // 方案表晚到：根出现后再做一次挂着的跟随。
-        watch(() => model.roots.value, () => follow()),
+        // 方案表晚到：根出现后再做一次挂着的跟随与揭示。
+        watch(() => model.roots.value, () => {
+            follow();
+            const address = pendingReveal;
+            if (address !== null && model.roots.value.some((root) => root.scheme === schemeOf(address))) {
+                pendingReveal = null;
+                controller.reveal(address);
+            }
+        }),
+        // 当前对话排在“开着的”最前：换了时行换位置，放移动动画。
+        watch(() => current.value.session, (session) => {
+            const sessions = sessionRoots.value.find((root) => root.focus !== null);
+            if (session === null || sessions === undefined || conversations?.scope() !== "open") return;
+            const mount = childAddress(sessions.address, session);
+            noteMotion({moves: [{from: mount, to: mount}]});
+        }),
         watch(busy, (now) => {
             if (now) return;
             follow();
@@ -914,7 +954,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         for (const stop of stopFollowWatches) stop();
     };
 
-    return {
+    const controller: ExplorerController = {
         model,
         sessions: conversations,
         rows,
@@ -940,9 +980,24 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         focusRequest,
         reveal: (requested) => {
             if (disposed) return;
+            // 方案表还没到时不知道它在哪个视图：等到了再做。
+            if (!model.roots.value.some((root) => root.scheme === schemeOf(requested))) {
+                pendingReveal = requested;
+                return;
+            }
             const address = userCounterpart(requested, schemeOf(requested), viewOf(requested));
-            enter(viewOf(address));
-            for (let ancestor = parentAddress(address); ancestor !== null; ancestor = parentAddress(ancestor)) model.expand(ancestor);
+            const view = viewOf(address);
+            enter(view);
+            if (view === "sessions" && conversations !== undefined) {
+                // 会话视图里揭示：这个会话不在列表里也临时列出它；临时文件挂在会话行下面，会话行也要展开。
+                const session = pathOf(address).split("/", 1)[0] ?? "";
+                const sessions = sessionRoots.value.find((root) => root.focus !== null);
+                if (session !== "" && sessions !== undefined) {
+                    conversations.list.reveal(session);
+                    model.expand(childAddress(sessions.address, session));
+                }
+            }
+            for (let ancestor = parentAddress(address); ancestor !== null && !(view === "sessions" && conversations !== undefined && depthOf(ancestor) === 0); ancestor = parentAddress(ancestor)) model.expand(ancestor);
             if (rows.value.some((row) => row.id === address)) {
                 selection.value = {selected: [address], focus: address, anchor: address};
                 pendingFocus = null;
@@ -1070,7 +1125,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             const target = targetIn(view);
             if (editing.value !== null || dialog.value !== null || target === null) return unavailable("no-target");
             beginIntent();
-            enter(view);
+            // 分视图时还没在哪个视图里选过：进目标所在的那个，焦点与新项的选中才落得到它上面。
+            enter(view === "all" && conversations !== undefined ? viewOf(target.parent) : view);
             // 目标上面的各级也展开：会话行代表它的 `home/`，收着时输入行出不来。
             for (let ancestor = parentAddress(target.parent); ancestor !== null && depthOf(ancestor) > 0; ancestor = parentAddress(ancestor)) model.expand(ancestor);
             model.expand(target.parent);
@@ -1157,6 +1213,11 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             if (clipboard.value?.mode !== "cut") return unavailable("not-applicable");
             clipboard.value = null;
             return OK;
+        },
+        retry: (id) => {
+            model.retry(id);
+            const row = find(id);
+            if (row?.kind === "entry" && row.target !== undefined) model.retry(row.target);
         },
         recheck: () => {
             model.refresh();
@@ -1385,10 +1446,11 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             cancelDrag();
             stopPrune();
             stopPin();
+            stopRootsClosed?.();
             stopRoots();
             stopFollow();
             model.dispose();
         },
     };
+    return controller;
 }
-

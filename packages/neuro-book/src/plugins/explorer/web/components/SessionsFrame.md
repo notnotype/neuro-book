@@ -41,8 +41,8 @@ type Emits = {
 
 没取成的文字在常驻的 `role="alert"` 里播报一次，恢复后在 `role="status"` 里说一句；都不抢焦点。状态之间只过渡 `opacity`（`--motion-fast`、`--ease-layout`）。
 
-按钮带 `data-session-action`：`new`、`view-all`、`clear-search`、`retry`。
+按钮带 `data-session-action`：`new`、`view-all`、`clear-search`、`retry`。按“重试”后焦点交给搜索框。
 
 ## Lab 场景
 
-随“会话视图”的场景登记在资源管理器的场景里。
+组件库里的 `SessionsFrame`：开着的（有、没有、Agent 未启用）、全部（还有下一批、到底）、首批与下一批的在取和没取成、空、搜索命中与没结果，另一个英文场景。

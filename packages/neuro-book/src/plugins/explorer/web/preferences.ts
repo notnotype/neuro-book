@@ -66,8 +66,9 @@ export function limitSessions(addresses: ReadonlyArray<string>, isSession: (sche
         const mount = address.slice(at + 3).split("/", 1)[0] ?? "";
         return isSession(address.slice(0, at)) && mount !== "" ? mount : null;
     };
-    const recent = [...new Set(addresses.flatMap((address) => sessionOf(address) ?? []))].slice(-limit);
-    const kept = new Set(recent);
+    // 按每个会话最后一次出现排：收起只删会话目录那一条，`home/` 还留在前面，按首次出现会把刚重新展开的淘汰掉。
+    const latest = [...new Set(addresses.flatMap((address) => sessionOf(address) ?? []).reverse())].slice(0, limit);
+    const kept = new Set(latest);
     return addresses.filter((address) => {
         const session = sessionOf(address);
         return session === null || kept.has(session);

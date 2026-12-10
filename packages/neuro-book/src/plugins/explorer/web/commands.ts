@@ -141,8 +141,11 @@ export function explorerCommands(session: ExplorerSession, text: TextResolver, c
         },
     });
     const creating = (entry: "file" | "directory"): CommandImplementation => onView((controller, requested) => {
-        if (!shown(controller.createView(requested))) return unavailable(text.t(explorerText("unavailable.notVisible")));
-        return finish(controller.create(entry, requested));
+        const wanted = controller.createView(requested);
+        // 命令面板来的：选择所在的视图收着时落到文件视图。
+        const view = requested === undefined && wanted !== "all" && !shown(wanted) ? "files" : wanted;
+        if (!shown(view)) return unavailable(text.t(explorerText("unavailable.notVisible")));
+        return finish(controller.create(entry, view === "all" ? undefined : view));
     });
     const done: ActionResult = {ok: true};
     return {
@@ -191,7 +194,7 @@ export function explorerCommands(session: ExplorerSession, text: TextResolver, c
             const focus = controller.selection.value.focus;
             const row = focus === null ? undefined : controller.rows.value.find((candidate) => candidate.id === focus);
             if (row === undefined || row.kind === "edit" || row.kind === "empty" || row.problem?.kind !== "error") return {ok: false, reason: "not-applicable"};
-            controller.model.retry(row.id);
+            controller.retry(row.id);
             return done;
         }),
         [REVEAL_COMMAND]: {

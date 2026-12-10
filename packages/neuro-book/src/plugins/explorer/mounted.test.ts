@@ -366,7 +366,7 @@ describe("分视图（files-explorer.md 的“四个视图”）", () => {
 
 describe("会话视图（files-explorer.md 的“会话视图”）", () => {
     /** 会话根只列得出 `s1`：`s2` 像根列出上限之外的会话。 */
-    async function sessionsWorld() {
+    async function sessionsWorld(expanded: ReadonlyArray<string> = ["project://"]) {
         cases += 1;
         const base = join(tmp, `sessions-${String(cases)}`);
         const board = join(base, "board");
@@ -384,8 +384,12 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         ]);
         const showLog = shallowRef(false);
         const focused: string[] = [];
-        const sessions = {list: {items: computed(() => items.value), query: shallowRef("")} as unknown as SessionList, scope: () => "open" as const, showLog: () => showLog.value, focus: (id: string) => void focused.push(id)};
-        const at = await worlds.world({"a.md": "正文"}, ["project://"], ["project://a.md"], {}, {sessions, serverPlugins: [
+        // 列表按产品里会话列表给控制器的那几项做：条目与临时列出。
+        const reveal = (id: string): void => {
+            if (!items.value.some((item) => item.id === id)) items.value = [...items.value, {id, title: id, updatedAt: 0, hasTemps: false, open: false, current: false}];
+        };
+        const sessions = {list: {items: computed(() => items.value), query: shallowRef(""), reveal} as unknown as SessionList, scope: () => "open" as const, showLog: () => showLog.value, focus: (id: string) => void focused.push(id)};
+        const at = await worlds.world({"a.md": "正文"}, expanded, ["project://a.md"], {}, {sessions, serverPlugins: [
             mountedSchemePlugin("nbook.test-board", "board", board, {
                 root: () => ({description: "测试用的会话", entries: [{name: "s1"}]}),
                 mount: () => ({create: false, ensure: ["home"], watch: "home"}),
@@ -411,8 +415,9 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         // `home/` 不成行，它的内容直接挂在会话行下；没开会话日志时没有它。
         expect(ids()).toEqual(["board://s2", "board://s2/home/plan.md", "scratch://s2", "board://s1"]);
         expect(entry(controller, "board://s2/home/plan.md")).toMatchObject({depth: 1, parent: "board://s2"});
+        // 虚拟根一直收着（它只列得出一部分会话）：有人展开它也立刻收掉，展开着的会话不受影响。
         controller.model.expand("board://");
-        await until(at, "虚拟根列出", () => controller.model.slots.value.get("board://")?.listing != null);
+        await until(at, "虚拟根收掉", () => !controller.model.expanded.value.has("board://"));
         expect(controller.model.expanded.value.has("board://s2")).toBe(true);
         expect(ids()).toContain("board://s2/home/plan.md");
         controller.click("scratch://s2", {toggle: false, range: false}, "row", "sessions");
@@ -465,5 +470,52 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         await until(at, "行没了", () => ids().join() === "board://s2");
         at.scene.world.clock.advance(IDLE_CLOSE_MS);
         await until(at, "挂载点空闲关闭", () => idleClosed(at, "s1") > 0);
+    });
+
+    it("选着会话日志时建不了：不进入画不出来的输入状态；删到 home 里最后一项后焦点落在会话行上", async () => {
+        const {at, controller, ids, showLog} = await sessionsWorld();
+        showLog.value = true;
+        controller.click("board://s2", {toggle: false, range: false}, "row", "sessions");
+        await until(at, "日志与文件行出现", () => ids().includes("board://s2/session.jsonl") && ids().includes("board://s2/home/plan.md"));
+        controller.click("board://s2/session.jsonl", {toggle: false, range: false}, "row", "sessions");
+        expect(controller.available.value.create).toBe(false);
+        expect(controller.create("file", "sessions")).toEqual({ok: false, reason: "no-target"});
+        expect(controller.editing.value).toBeNull();
+        // 同一层的位置与总数一起编。
+        expect(["board://s2/home/plan.md", "scratch://s2", "board://s2/session.jsonl"].map((id) => [entry(controller, id).position, entry(controller, id).siblings])).toEqual([[1, 3], [2, 3], [3, 3]]);
+
+        controller.click("board://s2/home/plan.md", {toggle: false, range: false}, "row", "sessions");
+        await controller.delete();
+        await controller.confirmDelete();
+        await until(at, "文件删掉", () => !ids().includes("board://s2/home/plan.md"));
+        expect(controller.selectionIn("sessions").focus).toBe("board://s2");
+    });
+
+    it("正在往一个会话里新建时它从列表里没了：输入撤掉，别的视图照常能新建", async () => {
+        const {controller, items} = await sessionsWorld();
+        controller.click("board://s1", {toggle: false, range: false}, "row", "sessions");
+        expect(controller.create("file")).toEqual({ok: true});
+        items.value = items.value.filter((item) => item.id !== "s1");
+        expect(controller.editing.value).toBeNull();
+        expect(controller.canCreateInFiles.value).toBe(true);
+    });
+
+    it("揭示不在列表里的会话的文件、临时文件：临时列出它、展开到那一行并选中", async () => {
+        const {at, controller, ids, items} = await sessionsWorld();
+        items.value = [];
+        controller.reveal("board://s2/home/plan.md");
+        await until(at, "会话临时列出、文件选中", () => controller.selectionIn("sessions").selected[0] === "board://s2/home/plan.md");
+        expect(controller.model.expanded.value.has("board://")).toBe(false);
+        items.value = [{id: "s2", title: "乙", updatedAt: 2, hasTemps: true, open: true, current: true}];
+        controller.reveal("scratch://s2/tmp.txt");
+        await until(at, "临时文件选中", () => controller.selectionIn("sessions").selected[0] === "scratch://s2/tmp.txt");
+        expect(ids()).toContain("scratch://s2");
+    });
+
+    it("旧版本留下的会话根展开记录收掉：不在列表里的会话不跟着订阅", async () => {
+        const {at, controller} = await sessionsWorld(["project://", "board://", "board://s1", "board://s1/home"]);
+        await until(at, "会话根收掉", () => !controller.model.expanded.value.has("board://"));
+        controller.reveal("project://a.md");
+        expect(controller.model.expanded.value.has("board://")).toBe(false);
     });
 });

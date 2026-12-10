@@ -1,6 +1,6 @@
 /**
- * `nbook.explorer` 浏览器入口（docs/specs/workbench/files-explorer.md 的“新应用的插件、命令与界面”）：贡献侧栏视图
- * `nbook.explorer`、资源管理器的命令与公开状态。会话在激活时建立，视图第一次挂上时才打开偏好记录、列出文件，所以
+ * `nbook.explorer` 浏览器入口（docs/specs/workbench/files-explorer.md 的“新应用的插件、命令与界面”）：贡献侧栏的四个视图、
+ * 资源管理器的命令与公开状态，接收右键菜单项与会话来源。会话在激活时建立，视图第一次挂上时才打开偏好记录、列出文件，所以
  * 直接打开 Lab 的窗口不读产品偏好、不列目录。
  */
 

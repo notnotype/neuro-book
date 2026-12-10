@@ -244,7 +244,7 @@
             "reason": "Manifest files are hidden"
         },
         "hasConversations": {
-            "reason": "No conversation source is available"
+            "reason": "Agent is not enabled"
         },
         "sessionsAll": {
             "reason": "The sessions view lists open conversations"
@@ -311,7 +311,8 @@
         "dragItems_other": "{{count}} items",
         "untitledSession": "Untitled conversation",
         "temps": "Temporary files",
-        "justNow": "Just now"
+        "justNow": "Just now",
+        "loadingSession": "Loading"
     },
     "view": {
         "openProject": "Open Project",
@@ -437,8 +438,6 @@
     },
     "sessions": {
         "allSuffix": " (All)",
-        "openLabel": "Open conversations",
-        "allLabel": "All sessions",
         "search": "Search sessions",
         "clearSearch": "Clear search",
         "newConversation": "New conversation",

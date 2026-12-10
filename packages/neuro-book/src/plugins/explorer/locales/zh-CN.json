@@ -244,7 +244,7 @@
             "reason": "清单文件没有显示"
         },
         "hasConversations": {
-            "reason": "没有可用的对话来源"
+            "reason": "Agent 未启用"
         },
         "sessionsAll": {
             "reason": "会话视图列着开着的对话"
@@ -310,7 +310,8 @@
         "dragItems_other": "{{count}} 项",
         "untitledSession": "未命名对话",
         "temps": "临时文件",
-        "justNow": "刚刚"
+        "justNow": "刚刚",
+        "loadingSession": "正在加载"
     },
     "view": {
         "openProject": "打开项目",
@@ -433,8 +434,6 @@
     },
     "sessions": {
         "allSuffix": "（全部）",
-        "openLabel": "开着的对话",
-        "allLabel": "全部会话",
         "search": "搜索会话",
         "clearSearch": "清除搜索",
         "newConversation": "新对话",

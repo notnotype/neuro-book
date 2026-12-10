@@ -107,7 +107,7 @@ export interface EntryRow extends TreeRow {
     /** 会话视图的会话行：行尾的时间与圆点、搜索标字。 */
     readonly session?: {readonly updatedAt: number | null; readonly open: boolean; readonly match: string};
     /** 名字由界面按语言给出的行：没有标题的会话、会话下面的“临时文件”。 */
-    readonly named?: "untitledSession" | "temps";
+    readonly named?: "untitledSession" | "loadingSession" | "temps";
 }
 
 /** 新建时的内联输入行：插在目标目录的第一个子项之前，内容文件夹里插在 `before` 之前。 */
@@ -328,7 +328,8 @@ export function projectSessionRows(input: SessionRowsInput): Row[] {
             ...common,
             id: mount, depth: 0, address: mount, parent: sessions.address, name: session.id,
             label: session.title ?? session.id,
-            ...(session.title === null ? {named: "untitledSession" as const} : {}),
+            // 摘要还没取到时不说它没有标题。
+            ...(session.title === null ? {named: session.updatedAt === null ? "loadingSession" as const : "untitledSession" as const} : {}),
             type: "directory", expandable: true, expanded, position: index + 1, siblings: input.sessions.length,
             mount: true, readOnly: sessions.readOnly, dim: false, accepts: !sessions.readOnly, movable: false,
             current: session.current,
@@ -337,6 +338,7 @@ export function projectSessionRows(input: SessionRowsInput): Row[] {
             session: {updatedAt: session.updatedAt, open: session.open, match: input.query},
         });
         if (!expanded) return;
+        const children = rows.length;
         const listing = input.slots.get(mount)?.listing ?? null;
         // `home/` 在第一次写文件时才建：会话目录里还没有它时没有子行，正在往里新建的照样给输入行。
         if (input.slots.get(home)?.listing != null) directory(input, home, 1, rows, sessions, mount);
@@ -362,6 +364,11 @@ export function projectSessionRows(input: SessionRowsInput): Row[] {
                 mount: false, readOnly: true, dim: true, accepts: false, movable: false, current: false, problem: null,
             });
         }
+        // 会话行下直接的几项（`home/` 的内容、临时文件、日志）是同一层：位置与总数一起编。
+        const direct = rows.slice(children).flatMap((row, at) => (row.kind === "entry" && row.parent === mount ? [children + at] : []));
+        direct.forEach((at, position) => {
+            rows[at] = {...rows[at] as EntryRow, position: position + 1, siblings: direct.length};
+        });
     });
     return rows;
 }
