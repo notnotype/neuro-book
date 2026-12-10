@@ -153,6 +153,20 @@ describe("第 2 步：项目名称与短名", () => {
         expect(redact("《星夏》与 star BOOK 的设定", options)).toEqual({text: "《<project>》与 <project> 的设定", ok: true});
     });
 
+    it("带重音符的名字，文字里写成 NFC 或 NFD 都换，核对关卡也认两种写法", () => {
+        const nfc = "Caf\u00e9";
+        const nfd = "Cafe\u0301";
+        expect(nfc).not.toBe(nfd);
+        // 已知值给哪一种写法都一样
+        for (const name of [nfc, nfd]) {
+            const options = known({projectNames: [name]});
+            expect(redact(`见 ${nfc} 与 ${nfd} 的设定`, options)).toEqual({text: "见 <project> 与 <project> 的设定", ok: true});
+        }
+        // 根目录里的名字同理
+        const root = known({projectRoots: [`/data/books/${nfc}`]});
+        expect(redact(`读 /data/books/${nfd}/a.md`, root)).toEqual({text: "读 <project>/<path>", ok: true});
+    });
+
     it("不足 2 个码点的名字不参与", () => {
         expect(redact("a cat 书", known({projectNames: ["a", "书"]}))).toEqual({text: "a cat 书", ok: true});
     });
@@ -299,6 +313,11 @@ describe("核对与截断", () => {
         // 前面紧贴字符，第 1 步不认；也不是起在边界上的路径，第 6 步不认
         const result = redact("相对 a/srv/datax 这里", known({home: "/srv/data"}));
         expect(result).toEqual({text: "相对 a/srv/datax 这里", ok: false});
+    });
+
+    it("已知值与文字只差 NFC 与 NFD 时，核对关卡同样认得出", () => {
+        const result = redact("相对 a/srv/data/Cafe\u0301x 这里", known({home: "/srv/data/Caf\u00e9"}));
+        expect(result.ok).toBe(false);
     });
 
     it("超过 500 个码点时截到 500 个码点并以省略号结尾", () => {
