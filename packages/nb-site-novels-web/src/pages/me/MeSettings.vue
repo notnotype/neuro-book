@@ -226,7 +226,7 @@ const resetPrefs = (): void => onPrefs(DEFAULT_READER_PREFS);
 }
 
 .ms__homepage-link {
-    border-radius: 3px;
+    border-radius: var(--radius-inline);
     color: var(--accent-text);
     text-decoration: none;
     white-space: nowrap;

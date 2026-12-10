@@ -6,7 +6,7 @@
 import {Button, EmptyState} from "@notnotype/nb-ui/components";
 import type {AiDisclosure, SerialStatus, WorkSummary} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, onBeforeUnmount, onMounted, ref, useId, watch} from "vue";
-import {useRoute, useRouter, type LocationQueryRaw} from "vue-router";
+import {RouterLink, useRoute, useRouter, type LocationQueryRaw} from "vue-router";
 
 import {useAppContext} from "../app-context";
 import DiscoverCard from "../components/discover/DiscoverCard.vue";
@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
             <div v-else-if="stage === 'empty-catalog'" key="empty-catalog" class="dc-state" data-discover-empty-catalog>
                 <EmptyState icon-class="i-lucide-book-open" :title="t('library.emptyCatalog')">
                     <template #action>
-                        <Button variant="primary" size="md" icon-class="i-lucide-pen-line" @click="router.push('/studio')">{{ t("library.goWrite") }}</Button>
+                        <Button :as="RouterLink" to="/studio" variant="primary" size="md" icon-class="i-lucide-pen-line">{{ t("library.goWrite") }}</Button>
                     </template>
                 </EmptyState>
             </div>

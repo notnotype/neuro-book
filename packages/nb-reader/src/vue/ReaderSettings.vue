@@ -6,7 +6,7 @@
  * 每项修改都发出完整的新偏好对象；持久化由宿主做（核心的 `createReaderPrefs`）。
  */
 import nbookTheme from "@notnotype/nb-ui/themes/nbook";
-import {Badge, Button, SegmentedControl, Separator, Switch, Tooltip} from "@notnotype/nb-ui/components";
+import {Button, Kbd, SegmentedControl, Separator, Switch, Tooltip} from "@notnotype/nb-ui/components";
 import type {SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
@@ -352,7 +352,7 @@ function updateFolio(value: SegmentedControlValue): void {
                 <div class="nbr-shortcuts__list">
                     <div v-for="item in shortcuts" :key="item.action" class="nbr-shortcuts__row">
                         <span class="nbr-shortcuts__action">{{ item.action }}</span>
-                        <Badge variant="outline" size="sm" tone="neutral">{{ item.keys }}</Badge>
+                        <Kbd family="ui" size="sm">{{ item.keys }}</Kbd>
                     </div>
                 </div>
             </section>

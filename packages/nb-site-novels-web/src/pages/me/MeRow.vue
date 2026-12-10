@@ -73,7 +73,7 @@ const props = defineProps<{
 .me-row__title {
     max-width: 100%;
     overflow: hidden;
-    border-radius: 3px;
+    border-radius: var(--radius-inline);
     color: var(--text-main);
     font-family: var(--font-display);
     font-size: var(--text-lg);
