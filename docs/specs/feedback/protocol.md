@@ -127,7 +127,7 @@ owners:
 11. **失败的响应体。** 失败的回应是 `{"code": 码}`，`invalid_response` 另带 `field`。
 12. **校验的先后。** 一份答卷有几处问题时按下面的顺序判，先遇到的决定回应：内容类型或编码不对（400）；取不到来源地址（503）；被限流（429）；请求体过大（413）；请求体不是 JSON 对象，或 `surveyId`、`responseId` 缺了或不合写法（400）；问卷不在（404）；同一个编号已记入过（200 重发）；问卷已结束（410）；问卷收满（409）；其余字段（400）。每个来源每小时新答卷的额度（[`site.feedback`](../site/feedback.md) 输出 12）在这些都判过、确定要记入时才判，超出回 429、不记入；所以重发已记入的编号与被拒收的答卷不占这个额度。
 
-13. （planned）**记入报告。** `POST /feedback/v1/issues` 整批的外壳合格时得到 200 与 `{"results": [{"reportId", "status", "field"?}…], "retryAfter"?: 秒}`，`results` 与 `reports` 一一对应、顺序相同。`status` 是 `recorded`（记入）、`duplicate`（这个编号已记入过，不重复记入；内容不同时仍按重发处理）、`invalid`（这一份不合上表，带 `field`，写法同输出 7）、`deferred`（这一份合格但这次没记入：每个来源每小时的报告额度用完；`retryAfter` 给出再试前要等的秒数）。一批里有的不合格、有的额度用完时各自标出，其余照常记入。
+13. （planned）**记入报告。** `POST /feedback/v1/issues` 整批的外壳合格时得到 200 与 `{"results": [{"reportId", "status", "field"?}…], "retryAfter"?: 秒}`，`results` 与 `reports` 一一对应、顺序相同。`status` 是 `recorded`（记入）、`duplicate`（这个编号已记入过，不重复记入；内容不同时仍按重发处理）、`invalid`（这一份不合上表，带 `field`：整批里的路径 `reports.<序号>.<字段>`，例如 `reports.0.tool`，其余写法同输出 7）、`deferred`（这一份合格但这次没记入：每个来源每小时的报告额度用完；`retryAfter` 给出再试前要等的秒数）。一批里有的不合格、有的额度用完时各自标出，其余照常记入。
 14. （planned）**整批不合格。** 请求体不是 JSON 对象、`format` 不是认识的版本、`reports` 不是 1 到 16 项的数组、或外壳有不认识的字段时，整批回 400 `invalid_batch` 与 `field`。
 15. （planned）**报告的校验先后。** 内容类型或编码不对（400）；取不到来源地址（503）；请求次数被限流（429）；请求体过大（413）；外壳（输出 14）；收件端已满（输出 22）；然后逐份：字段不合（`invalid`）、编号已记入过（`duplicate`）、每小时额度（`deferred`）、记入。
 16. （planned）**记入反馈。** 合格的反馈得到 201 与 `{"duplicate": false}`；同一个 `messageId` 再次到达得到 200 与 `{"duplicate": true}`，记入的是第一次。

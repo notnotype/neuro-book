@@ -55,7 +55,7 @@ owners:
 | `GET surveys/:id/responses` | 分页列出逐份答卷：答卷编号、服务端日、每题的答案、附上的环境；参数 `page`、`pageSize`（1 到 100）、`anchor` |
 | `DELETE surveys/:id/responses/:responseId` | 删除一份答卷 |
 | `GET reports`（planned） | 分页列出报告：报告编号、服务端日、工具、简述、Profile、环境；参数 `tool`（精确匹配）、`appVersion`（精确匹配）、`from`、`to`（服务端日，含两端）、`page`、`pageSize`（1 到 100）、`anchor`；按服务端日倒序、同一天按报告编号排 |
-| `GET reports/summary`（planned） | 参数同上（不分页）：按工具汇总的份数，按份数倒序 |
+| `GET reports/summary`（planned） | 参数同上（不分页）：按工具汇总的份数，按份数倒序，至多 200 个工具（超出的截断；工具名由上报方任选，不设上限会让响应与管理页没有界） |
 | `DELETE reports/:reportId`（planned） | 删除一份报告 |
 | `POST reports/delete`（planned） | 按请求体里的筛选（同 `GET reports` 的 `tool`、`appVersion`、`from`、`to`，至少给一项）删除，回删掉的份数 |
 | `GET messages`（planned） | 分页列出反馈：反馈编号、服务端日、类别、标题、正文、联系方式、环境、已读；参数 `category`、`from`、`to`、`contact`（包含这段文字，不分大小写）、`unread`（只列未读）、分页同上 |
@@ -107,7 +107,7 @@ owners:
 19. （planned）**记入报告与反馈。** 按 [`feedback.protocol`](../feedback/protocol.md) 输出 13 到 22 记入，额度见配置；只记服务端日，不记到达的时刻与来源地址。
 20. （planned）**不自动删除。** 报告与反馈不按时间删除，`purge` 不删它们；只有管理员经管理接口删除。删除后的内容不留在库文件里（同输出 14 的做法），编号随之删除。
 21. （planned）**上限。** 一张表的份数或字节数达到上限时，新的报告或反馈得到 `storage_full`，不删旧的；删除之后低于上限即恢复收件。
-22. （planned）**批量删除。** `POST reports/delete` 没有筛选项时回 `validation_failed`，不删；删除在一个事务里完成，回实际删掉的份数（可能与之前查到的 `total` 不同：其间有新记入或删除）。
+22. （planned）**批量删除。** `POST reports/delete` 没有筛选项时回 `validation_failed`，不删；删除分块进行（每块 5000 份一个事务，块与块之间让出，不长时间占住写库），回实际删掉的份数（可能与之前查到的 `total` 不同：其间有新记入或删除；块之间新记入且符合筛选的一并删掉）；中途进程停下时已提交的块不回滚，用量与剩下的报告始终对得上，再删一次即可删完。
     `GET reports`、`GET messages` 的分页、`anchor` 与越界同逐份答卷（输出 8）：`anchor` 是基准那一刻的服务端日，`total` 是符合筛选、不晚于基准日的份数。
 23. （planned）**已读。** 反馈的已读是这份反馈的状态，所有管理员看到同一个。
 24. （planned）**管理面板：Agent 的报告。** 管理面板多一页“Agent 的报告”：上方是按工具汇总的份数与两张表的用量，下方是通用表格；工具、应用版本是输入框，日期是范围；“删除符合筛选的报告”只在有筛选时可用，确认时写明大约会删几份（`GET reports` 的 `total`），删完显示实际删掉的份数。文字一律当纯文字显示。
