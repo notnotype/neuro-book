@@ -9,13 +9,12 @@
  * nb-harness 的 `OmpTarget.adjustHeaders` 在最后一层、名字不分大小写的 `Headers` 上改。
  */
 
-/** 归属三条，值是我们的；`X-Title` 是 `X-OpenRouter-Title` 的旧名，不发，只在需要时一并去掉（见 `applyAttribution`）。 */
+/** 归属三条，值是我们的。 */
 export const OPENROUTER_ATTRIBUTION_HEADERS: Readonly<Record<string, string>> = Object.freeze({
     "HTTP-Referer": "https://neurobook.net",
     "X-OpenRouter-Title": "NeuroBook",
     "X-OpenRouter-Categories": "creative-writing",
 });
-const LEGACY_TITLE = "X-Title";
 const USER_AGENT = "User-Agent";
 /** pi-ai 对 OpenRouter 默认开的响应缓存：让创作类的“重新生成”拿回同一段文字，不要。 */
 const CACHE_HEADERS = ["X-OpenRouter-Cache", "X-OpenRouter-Cache-TTL"] as const;
@@ -38,12 +37,12 @@ export interface AttributionOptions {
 /**
  * 整理一次发往 OpenRouter 的请求头。`configured` 是用户在服务商与模型上配的头（`env:` 已解析、名字小写）：用户配了的头一律
  * 照用户的值，我们与 pi-ai 的都不留（pi-ai 以另一种大小写加的同名头与用户的在 `Headers` 里会拼成一个值，要整个换掉）。
- * 用户没配的：归属三条开关开时设成我们的、关时删掉；旧名 `X-Title` 与两条缓存头不论开关都删；`User-Agent` 开关开时在原值前
+ * 用户没配的：归属三条开关开时设成我们的、关时删掉；两条缓存头不论开关都删；`User-Agent` 开关开时在原值前
  * 加一段 `NeuroBook/<版本> `，关时不动。
  */
 export function applyAttribution(headers: Headers, configured: Readonly<Record<string, string>>, options: AttributionOptions): void {
     const attribution = Object.keys(OPENROUTER_ATTRIBUTION_HEADERS);
-    for (const name of [...attribution, LEGACY_TITLE, ...CACHE_HEADERS, USER_AGENT]) {
+    for (const name of [...attribution, ...CACHE_HEADERS, USER_AGENT]) {
         const mine = configured[name.toLowerCase()];
         if (mine !== undefined) headers.set(name, mine);
     }
@@ -53,10 +52,9 @@ export function applyAttribution(headers: Headers, configured: Readonly<Record<s
         if (options.enabled) headers.set(name, ours);
         else headers.delete(name);
     }
-    for (const name of [LEGACY_TITLE, ...CACHE_HEADERS]) if (unset(name)) headers.delete(name);
+    for (const name of CACHE_HEADERS) if (unset(name)) headers.delete(name);
     if (options.enabled && unset(USER_AGENT)) {
-        const original = headers.get(USER_AGENT);
-        headers.set(USER_AGENT, original === null || original === "" ? `NeuroBook/${options.version}` : `NeuroBook/${options.version} ${original}`);
+        headers.set(USER_AGENT, [`NeuroBook/${options.version}`, headers.get(USER_AGENT)].filter(Boolean).join(" "));
     }
 }
 

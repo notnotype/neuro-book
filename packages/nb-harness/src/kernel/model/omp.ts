@@ -421,7 +421,8 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
         const observed = observedFetch(guarded, observer, secrets);
         /**
          * 请求头在交给观察者之前定稿：请求记录里的头就是实际发出的（docs/specs/agent/request-trace.md 输出 5）。适配器自己加的头
-         * 在这之前都已经加上，所以宿主的整理（`adjustHeaders`）能改到它们。
+         * 在这之前都已经加上，所以宿主的整理（`adjustHeaders`）能改到它们。整理在地址核对（`guard`）与选路之前：宿主拿到的地址
+         * 还没核对过，不能据此放行什么；核对不过时整理过的头不会发出。
          */
         const counted = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
             requests += 1;
@@ -430,7 +431,12 @@ export function ompCall(target: OmpTarget): (request: ModelRequest, signal: Abor
             if (init?.headers !== undefined) new Headers(init.headers).forEach((value, name) => headers.set(name, value));
             // 只剥适配器垫的占位值本身（或 `Bearer <占位>`）：用户自己配的同名头哪怕含有同样的字符也照发。
             if (target.keyless === true) for (const name of AUTH_HEADERS) if (isSentinel(headers.get(name))) headers.delete(name);
-            target.adjustHeaders?.(new URL(href), headers, configuredHeaders);
+            // 抛错与地址核对不放行同样处理：本地的错，重试没有意义，整次调用就此结束、原因按 local 交回。
+            try {
+                target.adjustHeaders?.(new URL(href), headers, configuredHeaders);
+            } catch (error) {
+                block({code: "adjust-headers-failed", message: error instanceof Error ? error.message : String(error)});
+            }
             return observed(input, {...init, headers});
         }) as typeof fetch;
         /** 不经 `fetch` 的传输（Bedrock SDK、Codex WebSocket）只交得出请求体：在回调里立刻序列化，provider 之后还会改这个对象。 */

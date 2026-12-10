@@ -473,12 +473,18 @@ describe("发出前整理请求头（adjustHeaders）", () => {
         expect(received.at(-1)!["x-mine"]).toBeUndefined();
     });
 
-    test("钩子抛错：按这次请求发送失败处理，一个请求都没有发出", async () => {
+    test("钩子抛错：一个请求都不发、不重试，按 local 类别、码 adjust-headers-failed 交回原因", async () => {
         received.length = 0;
-        const response = await send({adjustHeaders: () => {
+        // Anthropic 的适配器对抛错的请求按退避重试十来次：用它核对抛错后整次调用就此结束。
+        const anthropic = defineModel({provider: "local-test", api: "anthropic-messages", baseUrl: `http://127.0.0.1:${wire.port}`, id: "m", apiKeyEnv: "NB_KERNEL_ADAPTER_TEST_KEY", contextWindow: 32_000, maxTokens: 4_000}).model;
+        let calls = 0;
+        const response = await ompCall({model: anthropic, apiKey: resolved.apiKey, priceKnown: false, adjustHeaders: () => {
+            calls += 1;
             throw new Error("adjust failed");
-        }});
+        }})(request(), new AbortController().signal, () => undefined);
         expect(response.stopReason).toBe("error");
+        expect(response.error).toMatchObject({kind: "local", code: "adjust-headers-failed", message: "adjust failed"});
+        expect(calls).toBe(1);
         expect(received).toEqual([]);
     });
 });

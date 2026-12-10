@@ -178,8 +178,8 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
 27. **向 OpenRouter 的应用归属请求头**：让 NeuroBook 出现在 OpenRouter 的应用排行里，并保证关掉开关就是不注明（依据：[w00032 t45](../../../.agents/works/w00032-agent-integration/tasks/t45-openrouter-app-attribution/README.md) 决定 1 到 8）。
     - **整理的是真正发出的请求头**：服务商用 OpenRouter 模板时，pi-ai 的适配器每次请求自己加一份 omp 的归属头（`HTTP-Referer: https://omp.sh/`、`X-OpenRouter-Title: omp`、`X-OpenRouter-Categories: cli-agent`）、`X-OpenRouter-Cache: true`、`X-OpenRouter-Cache-TTL: 3600` 与 `User-Agent: omp/<版本>`，名字的大小写与用户配的不一定一致。所以在请求发出前的最后一层、名字不分大小写的 `Headers` 上整理（nb-harness 的 `OmpTarget.adjustHeaders`，见 [`harness/models.md`](../harness/models.md) 输出 21），不靠请求自己的 `headers`。
     - **何时整理**：服务商的生效地址（请求的完整地址）的主机是 `openrouter.ai` 或它的子域名（主机名去掉末尾的点再比，大小写不分）时，这家的模型请求（含 `check`）整理；不看模板：手加的服务商地址指向 OpenRouter 也整理，OpenRouter 模板改到中转站地址的不整理，其它服务商不动。
-    - **开关开**：实收 `HTTP-Referer: https://neurobook.net`、`X-OpenRouter-Title: NeuroBook`、`X-OpenRouter-Categories: creative-writing`（替换 pi-ai 的 omp 那三条；旧名 `X-Title` 不发）；不发 `X-OpenRouter-App-Visibility`（缺省公开）；`User-Agent` 在原值前加 `NeuroBook/<应用版本> `（例如 `NeuroBook/0.19.2 omp/18.14.0`）。头里没有用户的信息。
-    - **开关关**：归属三条与旧名 `X-Title` 一条都不发（包括 pi-ai 的 omp 那三条），`User-Agent` 保持 pi-ai 的原值。
+    - **开关开**：实收 `HTTP-Referer: https://neurobook.net`、`X-OpenRouter-Title: NeuroBook`、`X-OpenRouter-Categories: creative-writing`（替换 pi-ai 的 omp 那三条）；不发 `X-OpenRouter-App-Visibility`（缺省公开）；`User-Agent` 在原值前加 `NeuroBook/<应用版本> `（例如 `NeuroBook/0.19.2 omp/18.14.0`）。头里没有用户的信息。
+    - **开关关**：归属三条一条都不发（包括 pi-ai 的 omp 那三条），`User-Agent` 保持 pi-ai 的原值。
     - **响应缓存不用**：不论开关，去掉 `X-OpenRouter-Cache` 与 `X-OpenRouter-Cache-TTL`。这两条让 OpenRouter 在一小时内对同一密钥发来的逐字相同的请求原样交回存着的回答（不计费，与 `temperature` 无关），创作类的“重新生成”会拿回同一段文字；服务商一侧的提示词缓存不受影响。
     - **用户配的头照用户的**：服务商级或模型级请求头里有同名的（不分大小写，含上面这些归属头、缓存头与 `User-Agent`），实收只有用户的值，不与 pi-ai 的拼在一起，开关开关都一样。
     - **不带的请求**：模型列表、在线目录与协议检测不整理。
