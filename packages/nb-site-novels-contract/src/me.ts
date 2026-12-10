@@ -133,6 +133,7 @@ export type PushReadingPositionsResponse = Static<typeof PushReadingPositionsRes
 /**
  * 阅读偏好整份文档。键与值的集合由 `nb-reader` 的 `ReaderPrefs` 定义并会随版本增加（例如字体多一档），
  * 服务端只校验形状与大小、不校验枚举，客户端读回时逐字段回退缺省值。
+ * 键的模式是 `patternProperties`，Schema 本身拦不住不匹配的键；服务端在 Schema 校验之后另核一遍键名。
  */
 export const ReaderPrefsDoc = Type.Record(
     Type.String({pattern: "^[A-Za-z][A-Za-z0-9]{0,31}$"}),
