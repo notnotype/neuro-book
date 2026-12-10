@@ -82,6 +82,9 @@ export const NOVELS_LIMITS = {
     workTagMax: 24,
     workChaptersMax: 5_000,
     resumeItemsMax: 20,
+    penNameMax: 24,
+    authorBioMax: 160,
+    bookshelfMax: 500,
     volumeTitleMin: 1,
     volumeTitleMax: 80,
     chapterTitleMin: 1,
@@ -159,6 +162,12 @@ export function sliceCodePoints(value: string, max: number): string {
 export const novelsPath = {
     meta: () => "/meta",
     me: () => "/me",
+    meAuthorProfile: () => "/me/author-profile",
+    meSummary: () => "/me/summary",
+    meComments: () => "/me/comments",
+    meBookshelf: () => "/me/bookshelf",
+    meBookshelfItem: (workId: string) => `/me/bookshelf/${encodeURIComponent(workId)}`,
+    author: (username: string) => `/authors/${encodeURIComponent(username)}`,
     studioWorks: () => "/studio/works",
     studioWorkHiddenComments: (workId: string) => `/studio/works/${encodeURIComponent(workId)}/hidden-comments`,
     works: () => "/works",
@@ -218,3 +227,4 @@ export type * from "./imports";
 export type * from "./comments";
 export type * from "./admin";
 export type * from "./meta";
+export type * from "./me";
