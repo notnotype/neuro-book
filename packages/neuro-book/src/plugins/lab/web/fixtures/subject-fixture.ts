@@ -24,9 +24,9 @@ export type SubjectFixtureOptions<C> = {
     runtimeProps?: () => Promise<Record<string, unknown>>;
     /**
      * 插槽预设：场景的 `slots` 层打开某个插槽时填进去的内容，例如按钮的文字。只放固定的文字或简单节点；
-     * 内容要随场景变、或要自己的状态时，仍手写夹具。登记的插槽就是这里的键。
+     * 内容只随场景 id 变（英文场景换一句英文）时按参数里的场景 id 选；要自己的状态时仍手写夹具。登记的插槽就是这里的键。
      */
-    slotPresets?: Partial<Record<LabSlotOf<C>, () => VNodeChild>>;
+    slotPresets?: Partial<Record<LabSlotOf<C>, (scene: string) => VNodeChild>>;
     /** 组件的根是片段或传送门（例如抽屉）时为 true：Vue 接不住透传的 `data-lab-subject`，不加这个标记。 */
     rootless?: boolean;
 };
@@ -69,8 +69,8 @@ export function createSubjectFixture<C>(component: Component, options: ResolvedO
                     const key = toHandlerKey(camelize(event));
                     bindings[key] = mergeHandlers(bindings[key], (value) => subject.write(target.layer, target.key, value));
                 }
-                const presets = Object.entries(options.slotPresets ?? {}) as Array<[string, () => VNodeChild]>;
-                const slots = Object.fromEntries(presets.filter(([name]) => subject.slots.value[name] === true));
+                const presets = Object.entries(options.slotPresets ?? {}) as Array<[string, (scene: string) => VNodeChild]>;
+                const slots = Object.fromEntries(presets.filter(([name]) => subject.slots.value[name] === true).map(([name, preset]) => [name, () => preset(props.scene)]));
                 return h(component, {...bindings, ...runtime, "class": options.class, ...(options.rootless === true ? {} : {"data-lab-subject": ""})}, slots);
             };
         },

@@ -89,4 +89,31 @@ describe("defineSubjectFixture", () => {
         expect(on.querySelector("section")!.hasAttribute("data-lab-subject")).toBe(false);
         expect((await render(false)).querySelector("section")!.textContent).toBe("标题没有内容");
     });
+
+    it("插槽预设可以按场景 id 选内容", async () => {
+        const Card = defineComponent({
+            slots: Object as SlotsType<{default?: () => VNodeChild}>,
+            setup(_props, {slots}) {
+                return () => h("section", [slots.default?.() ?? ""]);
+            },
+        });
+        const fixture = defineSubjectFixture<typeof Card>({
+            component: "Card",
+            scenes: [{id: "default", label: "默认", input: {slots: {default: true}}}, {id: "default-english", label: "英文", input: {slots: {default: true}}}],
+            subject: async () => ({default: Card}),
+            slotPresets: {default: (scene) => (scene.endsWith("-english") ? "Save draft" : "保存草稿")},
+            rootless: true,
+        });
+        const Fixture = await fixture.load();
+        const text = async (scene: string): Promise<string> => {
+            const host = document.createElement("div");
+            app?.unmount();
+            app = createApp({render: () => h(Fixture, {scene, input: {slots: {default: true}}})});
+            app.mount(host);
+            await nextTick();
+            return host.textContent ?? "";
+        };
+        expect(await text("default")).toBe("保存草稿");
+        expect(await text("default-english")).toBe("Save draft");
+    });
 });
