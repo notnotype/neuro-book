@@ -1,12 +1,12 @@
 ---
 标签: [state:local, env:timer, env:global]
-标题: 小说站作者工作台写作视图原型（第 1 轮）
+标题: 小说站作者工作台写作视图原型（第 1 / 2 轮）
 别名: ["小说站编辑器", "写作视图", "NovelsStudioEditor"]
 ---
 
 # NovelsStudioEditor
 
-`w00062 t05` 第 1 轮可交互原型，用于验证小说站作者工作台 `/studio/works/<作品>` 的“写作”视图接入 `@notnotype/nb-markdown/editor`（TipTap 3 + ProseMirror + 方言编解码器）的排版、交互与双工具栏候选方案。目录总表、作品设置、导入与版本历史对话框本轮不实现，点击仅发出 `navigate` 事件。
+`w00062 t05` 可交互原型，用于验证小说站作者工作台 `/studio/works/<作品>` 的“写作”视图接入 `@notnotype/nb-markdown/editor`（TipTap 3 + ProseMirror + 方言编解码器）的排版、交互、外壳材质与移动端全路径适配。第 2 轮通过 `shell="r2"` 在不改动 `r1-*` 外观与行为的前提下引入新外壳，目录总表、作品设置、导入与版本历史对话框仍仅发出 `navigate` 事件。
 
 ## 布局
 
@@ -16,6 +16,9 @@
 - 稿面纸宽常规 `720px`，折叠目录树进入专注态后平滑扩宽至 `760px`；正文字体消费 `--font-display`，强调用楷体 `--font-emphasis` 代替机械倾斜，方言块排版呼应 `nb-reader` 的素笺版刻风格，编辑态聚焦方言块时仅以不影响盒模型的虚线 `outline` 标识边界。
 - 候选 A（固定工具条）：桌面停靠在状态轨下方 `44px` 槽位，内部工具条宽度与稿面纸面（`720px` / `760px`）对齐；窄屏（`≤ 720px`）移至编辑区底部贴合软键盘上沿思路，单行横向滚动且按钮切为 `size="touch"`（`44×44px`）。
 - 候选 B（选区浮动菜单 + 斜杠菜单）：桌面稿面上方不放固定工具条；非空选区弹出 `AnchoredPopover` 选区菜单（桌面在选区上方，窄屏在选区下方以避让系统剪贴板菜单）；空段落行首输入 `/`（或中文顿号 `、`）触发 `SuggestionMenu` 块插入菜单；窄屏右下角叠加一颗 `size="touch"` 快捷插入按钮，不占文档流。
+- **第 2 轮外壳（`shell="r2"`）**：拆出 `StudioEditorR2Header.vue` 与 `StudioEditorChapterTree.vue`。一处用力放在“案头无框承载 + 素白纸笺目录”——撤掉顶栏与左栏之间的全宽灰线与实底，顶栏、目录树和状态轨直接落在 `--bg-main` 案头底色上；顶栏用 `--font-display` 宋体书名确立作品锚点，`Tabs`（`:baseline="false"`、`plain-count`）退清层次，右侧仅“发布本章”为 `primary`，其余退为 `ghost`（`dirty`/`error` 时“保存草稿”升为 `secondary`）并把版本号简写为 `v2`；左侧目录树以 3 卷 24 章预设（`catalogPreset="many"`）验证多卷折叠（`Collapsible`），当前章浮起为与稿面同源的 `--page-surface` + `--shell-card-shadow` 素白纸笺（不贴左侧彩色竖条），状态符号静默留白（已发布无标记、未发布改动琥珀点、草稿空心圆环），非当前章字数平时隐去并在悬停、聚焦或选中时渐显，底部改用短截内缩细线与全宽幽灵“全部卷章 + 章节数”入口；桌面候选 A 工具条收为与稿纸齐宽（`720px` / `760px`）的轻停靠檐条。
+- **第 2 轮移动端（`shell="r2"` 且容器宽 `≤ 720px`）**：主顶栏压成 `52px` 单行（左：目录抽屉按钮 + 书名下拉菜单承载 `写作 / 目录总表 / 作品设置` radio 切换与“返回创作中心”；右：保存图标按钮 + `primary`“发布” + `…` 菜单收放“版本历史 `vN` / 预览本章 / 账号”），状态轨常驻定高 `52px`（为 `44px` 按钮留出上下间距，所有按钮加 `focus-ring="inset"`），全部使用 `nb-ui` 原生 `size="touch"`（`44px`）。目录抽屉采用 `Drawer direction="left"`，卷标题与章节行均为 `size="touch"`（`44px`），底栏放“新建章节”与“导入”。斜杠菜单在 `shell="r2"` 候选 A 模式下同步开放；底部横滑工具条通过 `window.visualViewport`（`resize` + `scroll`）在覆盖式软键盘弹出时用 `translateY` 上抬，同时缩减 `editor-helpers.ts` 的锚点安全区底边；颜色面板传入 `:collision-boundary="scrollerRef"`，批注/链接/注音/方言微条及状态轨冲突/重试按钮统一切到 `size="touch"`（方言对齐在触控态改用 4 枚 `IconButton size="touch"`）。
+- **已知 `nb-ui` 触控与无障碍边界**：`ColorSwatches` 仅支持 `sm`（18px）/ `md`（22px）、`Input` / `Select` / `Textarea` 仅支持 `sm` / `md`、`SegmentedControl` 仅支持 `xs` / `sm` / `md`、`Drawer` 头部内置关闭按钮固定 `h-7 w-7`（`28×28px`）且同时传 `title` 与 `#header` 插槽时会省略 `DrawerTitle` 触发无障碍告警、`SuggestionMenu` 与 `DropdownMenu` 行高由全局 `--menu-item-h` 控制且 `AnchoredPopover` / `SuggestionMenu` 未暴露 `collisionBoundary` prop。原型不绕开或覆写内部尺寸，保留组件默认行为并在评审交付中列出。
 - 注意：`NovelsStudioEditor` 组件名以 `Editor` 结尾，Lab 索引 `component-index-model.ts` 默认推导为 `tight`；带 `vp=1440x900` 或 `vp=390x844` 打开时按指定视口铺满，正式接入 Lab 列表或重命名时可调整推导规则。
 
 ## 方言与格式子集
@@ -30,6 +33,8 @@
 ## 数据
 
 ```ts
+export type ShellVariant = "r1" | "r2";
+export type CatalogPreset = "minimal" | "many";
 export type ToolbarMode = "fixed" | "floating";
 export type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict" | "unwritable";
 export type ChapterKind = "body" | "extra" | "note";
@@ -37,6 +42,10 @@ export type ContentPreset = "rich" | "empty" | "near-limit" | "over-limit";
 export type DemoOverlayState = "none" | "selection" | "slash" | "comment" | "callout" | "bilingual" | "align" | "ruby" | "link";
 
 export type NovelsStudioEditorProps = {
+    /** 工作台外壳版本：r1 保留第 1 轮骨架供评审板对照，r2 启用第 2 轮案头纸笺外壳与移动端适配；默认 "r1"。 */
+    shell?: ShellVariant;
+    /** 目录样本预设：minimal 为 1 卷 2 章，many 为 3 卷 24 章；默认 "minimal"。 */
+    catalogPreset?: CatalogPreset;
     /** 工具栏候选形态：fixed 为候选 A，floating 为候选 B；默认 "fixed"。 */
     initialToolbarMode?: ToolbarMode;
     /** 初始保存状态；默认 "saved"。 */
@@ -55,6 +64,8 @@ export type NovelsStudioEditorProps = {
     initialMobileTreeOpen?: boolean;
     /** 挂载后自动进入的演示浮层态；默认 "none"。 */
     initialDemoState?: DemoOverlayState;
+    /** 仅用于 Lab 场景演示软键盘弹出时底条上抬高度（px）；真实运行时由 visualViewport 驱动。默认 0。 */
+    simulatedKeyboardInsetPx?: number;
     /** 仅用于 r1-save-states 控制演示时自动保存防抖时长（毫秒）；默认 1500。 */
     autosaveDelayMs?: number;
 };
@@ -67,7 +78,7 @@ export type NovelsStudioEditorEmits = {
 };
 ```
 
-暴露给 Lab 台子的控制方法：`setToolbarMode`、`setSaveState`、`applyContentPreset`、`setFocusMode`、`setLoading`、`setReadonly`、`triggerDemoState`、`triggerSaveNow`，以及响应式状态 `toolbarMode`、`saveState`、`contentPreset`、`focusMode`、`loading`、`readonly`、`wordCount`、`codePointCount`、`commentCount`、`lastNotice`、`contentMd`。
+暴露给 Lab 台子的控制方法：`setToolbarMode`、`setSaveState`、`applyContentPreset`、`setFocusMode`、`setLoading`、`setReadonly`、`setSimulatedKeyboardInset`、`triggerDemoState`、`triggerSaveNow`，以及响应式状态 `toolbarMode`、`saveState`、`contentPreset`、`focusMode`、`loading`、`readonly`、`wordCount`、`codePointCount`、`commentCount`、`lastNotice`、`contentMd`。
 
 ## 状态与动效
 
@@ -96,6 +107,8 @@ export type NovelsStudioEditorEmits = {
 - 色板受草稿区零字面颜色约束，运行时通过 CSS 主题变量采样换算为 6 位十六进制，使写出结果通过 `onlyColor()` 校验；真实实现需统一色板来源。
 - 受字面字体约束，原型内行内代码与代码块改用 `--font-ui`，正式版可按阅读器与站点排版规范决定代码块字体。
 - 顶栏中“目录总表”“作品设置”“历史”“导出/更多”以及左侧新建/导入章仅回显模拟事件，不切出写作视图。
+- `r2-mobile-keyboard` 使用 `simulatedKeyboardInsetPx: 296` 在无真实软键盘的桌面浏览器中展示底条上抬位置与占位带；真实移动浏览器中覆盖式键盘（iOS Safari 等）由 `window.visualViewport` 差值驱动 `translateY`，伸缩式布局视口（Android `resizes-content` 或浏览器窗口压矮）由 flex 列布局自然贴底。
+- `r2-desktop-tree-many` / `r2-mobile` / `r2-mobile-drawer` 中的第 3 至第 24 章为短示例底稿，用于校验 3 卷 24 章的滚动、折叠与三态圆点标记。
 
 ## 两个候选的取舍
 

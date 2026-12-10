@@ -1,0 +1,243 @@
+# w00053 t11 Spec 晋升前逐条核对报告
+实现：.worktree/w00053-t11-active-feedback（HEAD bb9c0b65e）；Spec 取主工作区 master。只读核对，没有改文件、没有跑测试（负载 33 以上）。
+
+## 汇总
+
+| Spec | 非 ok 条数 | 其中 | ok |
+|---|---|---|---|
+| feedback.messages（整份） | 12 | 没实现 1（M-1）；行为缺陷 1（M-2）；与字面不一致或 Spec 写错 6（M-3 到 M-8）；没有测试 4（M-9 到 M-12） | 其余输出、失败码与验收 |
+| feedback.issue-reports（整份） | 2 | Spec 排版 1（I-1）；措辞要澄清 1（I-2） | 17 条输出、状态、时序、失败码、验收 1 到 4 全部 ok（I-3 核过，改判 ok） |
+| feedback.protocol（planned） | 1 + 1 条晋升提醒 | 失败表与 issue-reports 矛盾 1（P-1）；实现合同与证据要补（P-2） | 输入两表、输出 13 到 23、验收 3、4 |
+| site.feedback（planned） | 0 | — | 接口、配置、输出 19 到 25、副作用、验收 7、8 |
+| agent.contributions 17 那句、28 | 1 | 没有测试（C-1，两个子句） | 输出 17 那句；28 其余 |
+| agent.conversation 71 | 0 | — | ok |
+| workbench.commands（feedback 域、open 命令） | 0 | — | ok |
+| feedback.surveys（本 Task 改的两处） | 1 | 没有测试，小（SV-1） | 输出 5 那句 |
+| agent.permissions（read 例外） | 1 | 没有测试，小（PM-1） | — |
+| agent.builtin-profiles 21 | 1 | 没有测试（BP-1） | 实现 ok |
+| ui.workbench-shell 帮助菜单项 | 0 | — | ok |
+| site.admin、bots | 0 | 本 Task 没有改动 | — |
+
+合计非 ok 19 条，另 1 条晋升提醒（P-2）。
+
+## 非 ok 清单（严重的在前；细节见后文同编号）
+1. M-2 messages 输出 7：点“正在发送”或“已发送”卡片的按钮，打开的是空白“写反馈”页（session.enter 走 openDraft，草稿已不在时清空缓冲），不是那一份。行为缺陷，没有测试碰到落点。改代码并补测试。
+2. M-1 messages 输出 9：反馈窗口没有“不要写姓名等能认出身份的信息”的提醒。没实现。
+3. BP-1 builtin-profiles 21：三个 Profile 的工具集（主创有 feedback_draft、临时帮手没有、临时帮手 optional 有 report_issue）没有单测；计划承诺过。
+4. P-1 protocol 失败表 invalid_batch（以及报告的 413）写“整批丢弃”，与 issue-reports 输出 12 和实现（format 时退避、其余拆批再发）矛盾。改 Spec。
+5. M-4 messages 副作用：Spec 写一条记录、每次改动一次写完；实现是两条记录（drafts、outbox），搬动要写两次，启动时对账。改 Spec。
+6. M-3 messages 输出 9、19：联系方式说明只在写反馈页的说明图标里，确认页没有，也不是“旁边写明”。改 Spec。
+7. M-9 messages 失败表 storage-failed（feedback_draft）没有用例；drafts-full 的话术漏了“全部 35 份”。
+8. M-5 messages 输出 22：已发送页的空状态没有“新建反馈”。
+9. M-6 messages 输出 15、19：草稿满 20 份时，原因写在空状态里（“已有 20 份”），按钮换成“查看草稿”，不是页脚加停用的按钮。改 Spec。
+10. M-8 messages 输出 20：“英文界面下换成一列”没有实现，只有容器窄于 360px 才换。改 Spec。
+11. M-7 messages 输出 19：“退回……旁边给重新载入”措辞歧义（只有冲突带重新载入）。改 Spec。
+12. M-11 messages 验收 4：标题留空的页脚提示与焦点只在 dom 测试里，e2e 没有。
+13. M-10 messages 界面失败表：“确认时存不下待发”没有服务端插件级用例。
+14. M-12 messages 输出 11 的诊断事件、输出 12 的“前提不成立时留着不发”（重启场景）没有断言。
+15. C-1 contributions 28：“title 不给时写工具名”“加载失败缓存不重试”没有断言。
+16. I-1 issue-reports 输出 5 的表：3a 行没缩进，会截断列表里的表格。
+17. I-2 issue-reports 输出 3：对象方法也分内置与第三方，Spec 措辞要跟上。
+18. SV-1 surveys 输出 6：页名“反馈”没有断言。
+19. PM-1 permissions：两个工具声明 effect read 没有断言。
+（P-2 晋升提醒：protocol 的实现合同与证据要补报告与反馈。）
+
+---- 以下为逐条细节（按核对顺序追加） ----
+
+# w00053 t11 Spec 晋升前逐条核对（进行中；汇总表在全部核完后放到最前）
+实现：.worktree/w00053-t11-active-feedback（分支 feat/w00053-t11-active-feedback，HEAD bb9c0b65e）；Spec 取主工作区 master。
+路径简写：F = packages/neuro-book/src/plugins/feedback；E = packages/neuro-book/e2e
+
+## 一、feedback.messages（整份）
+
+### 非 ok 细节
+
+M-1【没实现，较要紧】输出 9 “有正文时提醒不要写姓名等能认出身份的信息，除非自己愿意。”
+- 实现：反馈窗口里没有这句。F/web 下全部 .vue/.ts 搜“identity/身份”只命中问卷的 SurveyQuestion.vue:170（dialog.identity）；locales 的 window.* 没有对应键；PreviewStep.vue 与 ComposeStep.vue 都没有。
+- 测试：无。
+- 建议：补实现（清样页或写反馈页正文附近一句提醒，复用 dialog.identity 的措辞要改掉“联系方式”，因为反馈允许留联系方式）并补 dom 断言；若设计评审有意去掉，改 Spec 删这句并写进待确认。
+
+M-2【与字面不一致，要紧：行为缺陷】输出 7 “待发送时写“正在发送”、已发送时写“已发送”，点了打开反馈窗口里那一份”
+- 实现：FeedbackDraftCard.vue:96-101 待发送/已发送时按钮“查看发送进度/查看已发送”，点击都调 open(draftId) → open.ts:102 命令带 {draftId} → window-host.ts:120 enter({kind:"draft"}) → session.ts:259 api.openDraft(id)；草稿已转成待发或已发送时服务端 messages.ts:182 回 opened:false → session.ts:260 #clearBuffer()，落在“写反馈”页的“当前没有打开的草稿”。即点待发送/已发送的卡片打开的是空白编辑页，不是“已发送”页里那一份。
+- 测试：FeedbackDraftCard.dom.test.ts“正在发送、已发送：按钮可点，点了交出同一个编号”只断言交给打开函数的编号；e2e feedback-messages“输出 4、6、7、8、19、23”只断言卡片 data-state="sent"，没点它。没有测试碰到落点。
+- 建议：改代码：卡片按 index.stateOf 的 kind 交 {tab:"sent"}（或命令按 draftId 先查 outbox 落到“已发送”页并定位行）；补 dom/e2e 断言落点。文字部分（按钮写动作、“正在发送”放头部运行标签）是审查 13 的有意改动，Spec 输出 7、23 改成贴实现：“待发送时头部标“正在发送”、按钮“查看发送进度”；已发送时按钮“查看已发送””。
+
+M-3【与字面不一致】输出 9 与 19 的联系方式说明
+- Spec：输出 9 在“下一步”之后的确认屏显示“联系方式会被开发者用来找到并删除这份反馈的说明”；输出 19“联系方式（可选，旁边写明留了之后……）”。
+- 实现：只在写反馈页联系方式框的后缀 InfoTip（ComposeStep.vue:131，window.compose.contactHint，审查 12 收进说明图标）；确认页（PreviewStep.vue）没有这句。
+- 测试：无 dom/e2e 断言 contactHint。
+- 建议：Spec 改成贴实现（输出 9 删“联系方式会被……的说明”或改成“写反馈页联系方式旁的说明图标”；输出 19 的“旁边写明”改“旁边的说明图标”），补一条 dom 断言 InfoTip 文字。
+
+M-4【Spec 写错：两条记录】“副作用与数据”“用户层存一条反馈插件的记录……每次改动一次写完”
+- 实现：两条记录 feedback.drafts 与 feedback.outbox（F/shared/messages.ts:87、127，文件头写明理由：一条装不下最坏情形）；确认、取消、退回各两次写，先写接收方再删来源，启动对账 reconcileDrafts（message-sender.ts:104）。
+- 测试：messages.test.ts“搬动草稿与待发的两条记录：中途退出后启动时对账”两条。
+- 建议：改 Spec 成贴实现：两条记录、搬动的固定先后与启动对账；输出 10 的“删掉草稿、存好之后才发送”已贴合。
+
+M-5【与字面不一致，小】输出 22 “列表为空时各写“还没有草稿”“还没有已发送的反馈”并给“新建反馈””
+- 实现：DraftsTab.vue:86-88 有“新建反馈”；SentTab.vue:75-76 已发送页空状态只有标题，没有“新建反馈”。
+- 测试：无。
+- 建议：给 SentTab 空状态补按钮（或 Spec 改为只有草稿页给）。
+
+M-6【与字面不一致，小】输出 19 末条与输出 15 的“满 20 份”
+- Spec：“用户的草稿满 20 份时“新建反馈”不可用，页脚写原因并指向“草稿”页”；输出 15“份数只在满了的时候才写出来（“已满 20 份”……）”。
+- 实现：ComposeStep.vue:147-156 空状态换成标题“用户的草稿已有 20 份”、说明“先删掉一些草稿，再新建反馈。”与按钮“查看草稿”，原因在空状态里不在页脚；“新建反馈”不是停用而是换掉。草稿页 DraftsTab.vue:94 写“已满 20 份”。
+- 测试：FeedbackWindow.dom.test.ts“用户的草稿满 20 份：列表与编辑页的空状态都不再给“新建””。
+- 建议：Spec 改成贴实现（原因写在空状态，按钮换成“查看草稿”）。
+
+M-7【措辞歧义，小】输出 19 “草稿因版本冲突、或被判不合格退回时，同样写在页脚的状态行，旁边给“重新载入””
+- 实现：FeedbackWindow.vue:143 只有冲突带“重新载入”；退回（:155）不带动作，这是合理的。
+- 建议：Spec 改成“冲突时旁边给“重新载入””。
+
+M-8【与字面不一致，小】输出 20 “窄窗口与英文界面下摘要换成一列”
+- 实现：键值摘要本来就是一列（PreviewStep.vue:72 columns=1）；环境两列靠 nb-ui DescriptionList 的容器查询，容器窄于 360px 才退一列（DescriptionList.vue:48），英文界面宽窗口仍两列。
+- 测试：无 dom/e2e，只有 Lab 场景 preview-narrow-english。
+- 建议：Spec 改成“环境几项在容器窄于 360px 时换成一列，不溢出”。
+
+M-9【没有测试】失败表 feedback_draft 的 storage-failed
+- 实现：messages.ts:336-339 写不进回 storage-failed；tools.ts:55、46 文字。
+- 测试：messages.test.ts 没有这一码（issues 那边有 corruptIssues 的用例，草稿没有对应的 corrupt 辅助）。
+- 建议：补用例（world 加 corruptDrafts，断言 code 与“没有存下”的话、不发提醒）。同表的 drafts-full 话术（tools.ts:43）没提“全部草稿已有 35 份”一种，可顺手补一句。
+
+M-10【没有测试，小】界面失败表“确认时存不下待发的反馈 → 不发送，草稿留着，显示“发送失败””
+- 实现：messages.ts:267-270 回 failed；窗口 status send-failed。
+- 测试：只有窗口侧替身（FeedbackWindow.dom“发送交不出去”）；服务端插件级没有“outbox 写不进”用例。
+- 建议：可接受（低风险），或补一条 writeOutbox 损坏的用例。
+
+M-11【没有测试（e2e 层），小】验收 4 “标题留空点“下一步”时页脚写“请填写标题”、焦点回到标题”
+- 实现：session.next / FeedbackWindow.vue:137-140。
+- 测试：FeedbackWindow.dom.test.ts“下一步被拦下……”与 session.test.ts“下一步：不合的字段写在页脚……”覆盖；Spec 写的是 e2e，e2e 里没有这一段。
+- 建议：Spec 验收 4 把这一句移到 dom 层，或 e2e 补一段。
+
+M-12【没有测试，小】输出 11 “记一条诊断（不含反馈内容）”、输出 12 “联网的前提不满足时不发，留着”（已有待发时）
+- 实现：message-sender.ts:295 warn feedback.message-rejected；:269、:372 networkOk。
+- 测试：没有断言 message-rejected 事件；没有“已有待发、重启成非发行构建不重发”的用例。
+- 建议：低风险，可补断言或接受。
+
+### ok（一行带过）
+- 输入：feedback_draft 声明 tools.ts:21-38（effect read、非 defaultForAll、说明原文逐字一致）；进主创与星璃的 optional（agent/shared/contracts.ts:63 MAIN_PROFILE_TOOLS，bots/backend/profile.ts:38、122 复用）。字段规则与上限 shared/messages.ts:40-45、contract messageDraftIssue；测 messages.test.ts“invalid-draft”表、“满 3 份/10 份/35 份”三条。
+- 输出 1 open.ts、session.ts:240-290、messages.ts:115-136；open.dom“不带参数执行……”“窗口已经开着时再执行”、messages.test“已有一份没编辑过的空白用户草稿时复用”。
+- 输出 2 window-host.ts 标题读取；FeedbackWindow.dom“列出草稿：Agent 草稿标来源（已删除……）”。
+- 输出 3 messages.ts:147-175、session.ts 保存队列；session.test“输出 3：自动保存队列”七条、e2e“输出 3、16、22”。
+- 输出 4、5、6 messages.ts:311-345、177-195；messages.test“输出 4、5、6 与验收 2”与“Agent 的草稿：窗口自动选中（读）不算打开”。
+- 输出 8 notices.ts、open.ts；notices.test“草稿提醒”五条、open.dom“草稿提醒”三条、e2e“输出 8（issue-reports 输出 15）”。
+- 输出 10 messages.ts:216-279；messages.test“确认即定下”六条、session.test“连点发送只产生一份”“预览期间别处改过”。
+- 输出 11（除诊断）message-sender.ts:44-69、304-361；messages.test“被判不合格回到草稿”、classifyMessageResponse 表、e2e“验收 4（输出 11、19）”。
+- 输出 12 message-sender.ts:157-169、363-403；messages.test“回执丢了……重启”“限流：Retry-After……重启后照样等到那时”。
+- 输出 13 message-sender.ts:197-239；messages.test“收件端不可达……可以取消”“放弃发送”“赛跑”、e2e“输出 13、22”、FeedbackWindow.dom 已发送页两条。
+- 输出 14 messages.ts:233、FeedbackWindow.vue:208-209；messages.test“非发行构建”、FeedbackWindow.dom“联网前提不成立时“发送”停用”。
+- 输出 15（除 M-6 措辞）messages.ts:123、263、message-sender.ts:119；messages.test“待发已满 5 份”“超过 50 行时挤掉最旧的”、FeedbackWindow.dom“待发已满”。
+- 输出 16 deleteDraft/deleteSent；e2e“删除草稿先确认”、messages.test“已发送的一行能从本机删除”。
+- 输出 17、18 FeedbackWindow.vue:80-86、335、window-host.ts:119-135；open.dom“入口”七条、FeedbackWindow.dom“已发送列表新的在上，页签计数跟着”。
+- 输出 19（除 M-3、M-6、M-7）ComposeStep.vue；FeedbackWindow.dom“字数计数”“下一步被拦下”“AI 助手起草”、页脚状态与冲突各条。
+- 输出 20（除 M-8）PreviewStep.vue、format.ts previewBody；FeedbackWindow.dom“原文默认折叠”“证明区列出……”、e2e 验收 4。
+- 输出 21 PreviewStep.vue:97-103；FeedbackWindow.dom 记入/结果不明/被退回三条。
+- 输出 22（除 M-5）SentTab.vue、DraftsTab.vue；FeedbackWindow.dom 已发送页、草稿页各条。
+- 输出 23（除 M-2 的文字）FeedbackDraftCard.vue；FeedbackDraftCard.dom 九条。
+- 状态表与时序：messages.ts 锁、message-sender.ts 队列；messages.test“几个窗口同时确认同一份草稿”、session.test“断线重连（resync）后核对”。
+- 失败表 invalid-draft / drafts-full / draft-not-found / draft-taken；界面失败表的版本不对、结果不明、不合格三行：见上各条。
+- 边界：命令与工具是仅有入口（命令 expose agent never，open.ts:58）。
+- 验收 1、2、3、Smoke：messages.test.ts（真实内核 + 真实收件模块 testing/ingest.ts）对应用例；验收 4 e2e feedback-messages 五条（除 M-11）。
+
+## 二、feedback.issue-reports（整份）
+
+### 非 ok 细节
+
+I-1【Spec 排版错误】输出 5 的脱敏表，“| 3a | 邮箱 …”一行在 master 的 issue-reports.md 里行首没有缩进（其余各行缩进 3 格，表在列表项 5 之内），这一行会把列表里的表格截断（GFM 表格不吃懒续行）。
+- 实现与测试本身 ok：redact.ts 第 3a 步、redact.test.ts“第 3a 步：邮箱”两条。
+- 建议：晋升时补 3 格缩进；改后渲染看一眼。
+
+I-2【措辞需澄清，小】输出 3 “写成 `<对象名>.<方法名>`、对象与方法都已登记时照写；第三方插件的工具记 `plugin`”
+- 实现：tool-kind.ts:25-37 对象方法也区分内置与第三方：第三方登记的对象方法记 plugin（不泄露第三方对象名）。
+- 测试：tool-kind.test.ts“写成 <对象名>.<方法名> 且对象与方法都已登记：内置的照写，第三方的记 plugin”。
+- 建议：Spec 改成“……对象与方法都已登记、由内置插件登记时照写；第三方插件的工具与对象方法记 plugin”。
+
+I-3【没有测试，小】时序与寿命“询问的通知交出之后窗口没显示出来（刚好被关掉或刷新）算漏掉这一次，按输出 11 等下一次”
+- 实现：inquiry.ts 交给窗口时记下询问时刻（与输出 11 同一处）。
+- 测试：inquiry.test.ts 有“窗口断开：占着的询问槽随之清掉，询问交给别的窗口”（notices 先后），没有断言“交出后窗口断开不重发、要等 14 天”的那一面；而那条用例写的是“询问交给别的窗口”，读起来与本条“算漏掉这一次”相反。
+- 建议：核一下 inquiry.test.ts:288 那条到底是“交出前断开”还是“交出后断开”；若是交出后仍转给别的窗口，则与 Spec 本条不一致，需二选一（改 Spec 或改代码）。我只读到用例名，没逐行跑，标“待核”。
+
+### ok（一行带过）
+- 输入：report_issue 声明 tools.ts:68-85（effect read、defaultForAll、说明原文逐字一致）；临时帮手 optional 列出（agent/backend/builtin/profiles/adhoc.ts:22）。参数规则 issues.test“失败与恢复”invalid-report 表与“上下限正好”。
+- 输出 1 issues.ts record；issues.test“回“已记下。”，返回时这份已写进记录；重启之后仍在”“记为不发送；没问过与自动发送记为待发送”。
+- 输出 2 issues.test“输出 2：会话限额与去重”三条。
+- 输出 3 tool-kind.ts；tool-kind.test 四条、issues.test“输出 3：工具字段按 nbook.agent 的工具目录归类”。
+- 输出 4 issues.test“每份带环境五项”“Profile：内置的照写……custom”，tools.ts:95 profileKeyOf。
+- 输出 5 redact.ts、known-values.ts；redact.test 各步与“核对与截断”、issues.test“输出 5：脱敏”六条（含符号链接、读不到登记表、读不到某书名）。
+- 输出 6 issues.test“输出 6：本机至多 100 份”四条。
+- 输出 7 IssuesTab.vue；IssuesTab.dom“列表”“删除与清空”“前提不成立”“读取状态”各条、e2e feedback-issues“验收 4（输出 7）”。
+- 输出 8 IssueSettingRow.vue、SurveySettingsPage.vue；SurveySettingsPage.dom 发送设置行（首组、无恢复默认、blocked 原因）、settings-page.dom 三条、e2e“验收 4（输出 8、10）”。
+- 输出 9、10 inquiry.ts、open.ts；inquiry.test“什么时候问”“回答与撤回”、open.dom“问题报告的询问”五条、IssuesTab.dom 询问页各条、e2e 验收 1。
+- 输出 11 inquiry.test“再问”三条、e2e“验收 4（输出 11）”。
+- 输出 12 issue-sender.ts；issues-sender.test“什么时候发”八条与“classify 表”十余条。
+- 输出 13 issues.test“输出 13：待发满 7 天丢弃”四条。
+- 输出 14 issues-sender.test“输出 14”四条、IssuesTab.dom“点“不发送”……”。
+- 输出 15 notices.ts；inquiry.test“先后（输出 15）”三条、notices.test“先后”六条、e2e feedback-messages 输出 8 那条。
+- 输出 16 issue-setting.ts；issues-sender.test“输出 16”四条、inquiry.test“输出 16”。
+- 输出 17 ReportIssueLine.vue、tools.ts:111；FeedbackDraftCard.dom“ReportIssueLine”三条、agent/web/tool-cards.feedback.dom“report_issue 的一行经 agent.toolCards 登记”。
+- 状态表、时序（至多一批在途、停止时中止在途）：issues-sender.test“同一时刻至多一批在途”“在途时停止”。
+- 副作用与数据：单条记录 feedback.issues；issues.test“记录大小上界”。
+- 失败表三码：issues.test“失败的话说清下一步”“本机存不下：storage-failed”。
+- 验收 1、Smoke：issues-sender.test“验收 1”三条（真实内核 + 真实收件模块）；验收 2 redact.test“验收 2 的正反例”九条；验收 3 issues-sender.test“验收 3 与输出 7”与 e2e 两条；验收 4 e2e 两条。
+
+I-3 更正（已核）：inquiry.test.ts:288 那条实际断言 next.inquiries 为空、注释写“算漏掉（输出 11），不补发”，与 Spec 本条一致，改判 ok。只是用例名“询问交给别的窗口”与断言相反，建议改名为“……询问算漏掉，不交给别的窗口”。I-3 不计入非 ok。
+
+## 三、其余 Spec 的 planned 条目
+
+### feedback.protocol（输入一节两张表、输出 13 到 23、失败表三行、验收 3、4）
+
+P-1【与字面不一致：Spec 两处互相矛盾】失败表 `invalid_batch`（planned）一行“应用怎么办：整批丢弃，记一条诊断”
+- issue-reports 输出 12 与实现都不是这样：issue-sender.ts 对 invalid_batch 先看 field，format 时整批留着退避，其余拆成每批一份再发、仍被拒才标被拒（issues-sender.test.ts“400 invalid_batch，field 是 format”“solo 落进记录”“solo 的那份仍被拒”“只有一份的批被 413 拒收”）。同表 `payload_too_large` 一行“丢弃这份答卷”对报告也不适用（报告 413 同样拆批）。
+- 建议：改 Spec：invalid_batch 一行改成“field 是 format 时退避重发；其余拆成每批一份再发，单发仍被拒的标被拒（feedback.issue-reports 输出 12）”，413 一行补“报告：同 invalid_batch”。
+
+P-2【晋升时要补，不算缺陷】protocol 的“实现合同”与“证据”两节只写了问卷与答卷（responseIssues、feedback-ingest.test.ts 等），没提报告与反馈的规则函数（messageIssues、messageDraftIssue 等，nb-site-feedback-contract/src/message-rules.ts）与合同测试 feedback-issues.test.ts、feedback-messages.test.ts、feedback-admin.test.ts。晋升时补上。
+
+ok：输入一节两张表 → nb-site-feedback-contract（rules.test.ts、message-rules.test.ts、contract.test.ts）与 nb-site-contract-tests“每份报告的字段”“字段（协议反馈表）”“合格的边界值照收”；输出 13 到 16 → feedback-issues.test.ts“记入、重发与逐份判定”“整批的外壳与内容类型”、feedback-messages.test.ts“记入与重发”；输出 15 与 17 的校验先后 → 两个文件各一张逐行表；输出 18 → “每小时反馈额度”两条与缺省值；输出 19 → “管理员删掉一份报告之后，用同一个编号再交按新的处理”；输出 20 → “凭据、跨域与来源地址”两条；输出 21 → 失败体按 IngestErrorBody 校验；输出 22 → “收件端已满与恢复”（含“一批记到一半越过上限时照常记完”）；输出 23 → “装得下”与“最大的合格反馈……在 64 KiB 之内”；验收 3、4 → 同名用例。
+
+### site.feedback（接口表 8 行、配置 6 行、输出 19 到 25、副作用两句、验收 7、8）
+全部 ok：
+- 接口表与输出 19、21、22、23 → feedback-admin.test.ts“报告列表、筛选与按工具汇总”“删除报告”“用量”与已读各条；汇总至多 200 个工具 → nb-site-feedback/src/inbox.test.ts:295。
+- 输出 20 与副作用（不自动删除、删除后库文件不留内容、随备份）→ feedback-admin.test.ts 的 purge 两条、operations.test.ts:410“反馈模块的副本里有报告与反馈”。
+- 配置 6 行 → 各“缺省值”用例与两条请求额度用例。
+- 输出 24、25 → nb-site-web/e2e/reports-messages.e2e.ts 三十条（导航、筛选、批量删除、纯文字、390 宽、晚到不覆盖）。
+- 验收 7、8 → feedback-admin.test.ts 同名 describe。
+
+### agent.contributions 输出 17 的 AgentService.toolCatalog 一句、输出 28
+- 输出 17 那句 ok：agent/backend/agent.ts:722 门面 check() 后放行；没有单测直接调真实门面（反馈的单测用只带 toolCatalog 的 agentKey 替身，testing/world.ts:174），但 e2e feedback-issues 验收 1 用真实 nbook.agent，收件端记下的 tool 是 "write"（:100），走过真实目录，算覆盖。
+C-1【没有测试，小】输出 28 两个子句：
+- “`title` 不给时这一行只写工具名”：tool-cards.ts:101-102 实现了；测试只有带 title 的 report_issue 一行（tool-cards.feedback.dom“标题来自声明，行上不写工具名”），没有不带 title 的 line/card。
+- “失败的结果缓存到页面重载，不逐次重试”：tool-cards.ts:58-80 按 handle 缓存 defineAsyncComponent，只加载一次；测试“加载失败写 tool-card-failed”只挂一次，没断言第二次挂载不再调 load。
+- 建议：各补一条断言（第二次 mount 后 load 调用次数仍为 1；不带 title 的 line 写 call.name）。
+- 其余 ok：只收浏览器入口与内置插件、别人的工具、两条贡献同一工具都不生效并写 tool-card-invalid → tool-cards.dom.test.ts“贡献点校验”“接收者”五条；组件属性带调用与 sessionId → “加载后收到调用与会话编号”；真实 feedback_draft 调用画成 node → tool-cards.feedback.dom.test.ts。
+
+### agent.conversation 输出 71
+ok：nb-agent-ui 按 toolId 认（harness.test.ts:35“会话快照里有声明时 toolId 是声明的 id”、kernel-transcript.test.ts、registry.test.ts:74）；node 常显、加载失败画成工具名一行 → 同上；e2e feedback-messages 卡片一条。卡片在整轮收起后要展开“过程”才看到，与子代理卡片（输出 33、agent-subagents.e2e.ts:100）同一行为，不算不一致。
+
+### workbench.commands 的 feedback 域与 nbook.feedback.open
+ok：域词表 → commands/shared/registry.ts:83 COMMAND_DOMAINS 含 "feedback"；命令 → feedback/web/open.ts:48-59（命令面板、不绑快捷键、expose agent never），open.dom.test.ts“命令、帮助菜单项：命令进命令表……”。
+旁注（不属本 Task）：Spec 域词表有 `schedule`（planned），代码 COMMAND_DOMAINS 没有。
+
+### feedback.surveys（c82284631 之后本 Task 改的两处）
+- 输出 5 的“（planned）邀请与同一插件的别的常驻通知排先后” ok：notices.ts；notices.test“先后”六条、inquiry.test“先后”三条。
+SV-1【没有测试，小】输出 6 的“（planned：改名“反馈”，在问卷之前加一行发送设置）”
+- 实现：locales settingsPages.nbook.feedback.title=“反馈”（settings-page.ts:39）；发送设置行在第一组（SurveySettingsPage.dom.test.ts:195 断言了位置）。
+- 测试：没有断言页名“反馈”（e2e 按 data-settings-nav='nbook.feedback' 进页，feedback-issues.e2e.ts:228）。
+- 建议：晋升时把 planned 括注改写成正文；可在 settings-page.dom 断言页标题，或接受（文案低风险）。
+
+## 四、其余 Spec 里本 Task 的改动
+
+PM-1【没有测试，小】agent.permissions 的“（planned）例外：……可以声明 `read`，例如 report_issue 与 feedback_draft”
+- 实现：feedback/backend/tools.ts:35、81 effect "read"。
+- 测试：没有用例断言这两个声明的 effect（反馈测试里出现的 effect:"read" 都是造的目录项，issues.test.ts:141、tool-kind.test.ts:16）。
+- 建议：在 plugin 级测试里读 agent 工具目录断言两项 effect 为 read、report_issue 带 defaultForAll；或接受。
+
+BP-1【没有测试】agent.builtin-profiles 输出 21（planned）
+- 实现：主创 optional 含 nbook.feedback.feedback_draft（agent/shared/contracts.ts:63 MAIN_PROFILE_TOOLS）；星璃岗位复用同一份（bots/backend/profile.ts:38、122）；临时帮手 optional 列出 nbook.feedback.report_issue、没有 feedback_draft（agent/backend/builtin/profiles/adhoc.ts:22）。
+- 测试：plan.md 验收映射承诺的“工具声明的断言与会话工具集的测试（主创有 feedback_draft、临时帮手没有、临时帮手 optional 里有 report_issue）”没有写：agent、bots 的测试里搜不到 nbook.feedback 的工具 id。只有 e2e feedback-messages 在缺省会话里调通 feedback_draft，间接说明主创有它。
+- 建议：补一条会话工具集的单测（三个 Profile 各一行），晋升前要有。
+
+ok：ui.workbench-shell 帮助菜单“发送反馈…（nbook.feedback.open）”→ open.ts:43-46（help 组 1_help 节第 3 项），open.dom.test.ts“菜单项在帮助组第 3 位、指向这条命令”。
+ok（没有改动）：site.admin 与 bots 在 2026-12-08 之后没有 t11 的提交，与 Task 记录“site.admin 没有改”“bots 的 Spec 没有改”一致；bots 星璃岗位经 MAIN_PROFILE_TOOLS 自动带上 feedback_draft，见 BP-1。
+
+## 说明
+- 负载 33 到 36，按派发说明没有跑测试；上面“测试”栏都是读用例源码、按断言逐句核的，不是跑出来的结果。
+- e2e 只核对了覆盖关系，没有跑。

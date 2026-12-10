@@ -77,6 +77,7 @@ import {
     CHAPTER_KIND_OPTIONS,
     countCodePoints,
     filterSlashCommands,
+    groupChaptersByVolume,
     formatStamp,
     isSiteAllowedHref,
     MOCK_SAVE_DURATION_MS,
@@ -89,6 +90,8 @@ import {
     WRITE_DEBOUNCE_MS,
 } from "./model";
 import type {
+    CatalogPreset,
+    ShellVariant,
     ActiveDialectBlock,
     AlignOption,
     CalloutKind,
@@ -100,12 +103,19 @@ import type {
     StudioChapter,
     ToolbarMode,
 } from "./model";
-import {buildLongChapterMd, CHAPTER_ONE_RICH_MD, createInitialChapters, REMOTE_CONFLICT_MD} from "./samples";
+import {buildLongChapterMd, CHAPTER_ONE_RICH_MD, createInitialChapters, createManyChapters, REMOTE_CONFLICT_MD} from "./samples";
+import StudioEditorChapterTree from "./StudioEditorChapterTree.vue";
 import StudioEditorFixedToolbar from "./StudioEditorFixedToolbar.vue";
 import type {EditorToolbarSnapshot} from "./StudioEditorFixedToolbar.vue";
 import StudioEditorOverlays from "./StudioEditorOverlays.vue";
+import StudioEditorR2Header from "./StudioEditorR2Header.vue";
 
 const props = withDefaults(defineProps<{
+    /** 工作台外壳版本：r1 保留第 1 轮骨架供评审板对照，r2 为第 2 轮案头纸笺外壳与移动端适配；默认 "r1"。 */
+    shell?: ShellVariant;
+    /** 目录样本预设：minimal 为 1 卷 2 章，many 为 3 卷 24 章；默认 "minimal"。 */
+    catalogPreset?: CatalogPreset;
+    /** 工具栏候选形态：fixed 为候选 A，floating 为候选 B；默认 "fixed"。 */
     initialToolbarMode?: ToolbarMode;
     initialSaveState?: SaveState;
     initialContentPreset?: ContentPreset;
@@ -115,8 +125,12 @@ const props = withDefaults(defineProps<{
     initialReadonly?: boolean;
     initialMobileTreeOpen?: boolean;
     initialDemoState?: DemoOverlayState;
+    /** 仅用于 Lab 场景演示软键盘弹出时底条上抬高度（px）；真实运行时由 visualViewport 驱动。默认 0。 */
+    simulatedKeyboardInsetPx?: number;
     autosaveDelayMs?: number;
 }>(), {
+    shell: "r1",
+    catalogPreset: "minimal",
     initialToolbarMode: "fixed",
     initialSaveState: "saved",
     initialContentPreset: "rich",
@@ -126,6 +140,7 @@ const props = withDefaults(defineProps<{
     initialReadonly: false,
     initialMobileTreeOpen: false,
     initialDemoState: "none",
+    simulatedKeyboardInsetPx: 0,
     autosaveDelayMs: AUTOSAVE_DEBOUNCE_MS,
 });
 
@@ -146,9 +161,20 @@ const overlaysRef = useTemplateRef<InstanceType<typeof StudioEditorOverlays>>("o
 
 // 容器尺寸通过 ResizeObserver 测量，保证 Lab 内固定 390px 画布与真机行为一致。
 const shellWidth = ref(1440);
+const isR2 = computed(() => props.shell === "r2");
 const compact = computed(() => shellWidth.value <= 720);
 const drawerMode = computed(() => shellWidth.value <= 860);
+const touchUi = computed(() => isR2.value && compact.value);
 const keyboardLiftPx = ref(0);
+const effectiveKeyboardLiftPx = computed(() => {
+    if (!compact.value) return 0;
+    return Math.max(keyboardLiftPx.value, isR2.value ? simulatedKeyboardInset.value : 0);
+});
+// 窄屏底条上抬时缩小浮层安全区，避免锚定浮层被 53px 高底部横滑工具条盖住。
+const overlayBottomReservePx = computed(() => {
+    if (!compact.value || toolbarMode.value !== "fixed") return 0;
+    return (isR2.value ? 12 : 0) + effectiveKeyboardLiftPx.value;
+});
 
 const toolbarMode = ref<ToolbarMode>(props.initialToolbarMode);
 const saveState = ref<SaveState>(props.initialSaveState);
@@ -158,11 +184,14 @@ const loading = ref(props.initialLoading);
 const readonly = ref(props.initialReadonly);
 const mobileTreeOpen = ref(props.initialMobileTreeOpen);
 const volumeExpanded = ref(true);
+const expandedVolumes = ref<Record<string, boolean>>({});
 const loadRemoteConfirmOpen = ref(false);
 const lastNotice = ref("");
+const simulatedKeyboardInset = ref(props.simulatedKeyboardInsetPx);
 const pasteNotice = ref("");
 
-const chapters = ref<StudioChapter[]>(createInitialChapters());
+const chapters = ref<StudioChapter[]>(props.catalogPreset === "many" ? createManyChapters() : createInitialChapters());
+const volumeGroups = computed(() => groupChaptersByVolume(chapters.value));
 const activeChapterId = ref<string>(chapters.value[0]!.id);
 const activeChapter = computed<StudioChapter>(
     () => chapters.value.find((item) => item.id === activeChapterId.value) ?? chapters.value[0]!,
@@ -184,7 +213,7 @@ const codePointCount = computed(() => countCodePoints(contentMd.value));
 const showLimitHint = computed(() => codePointCount.value >= NEAR_LIMIT_THRESHOLD);
 const overLimit = computed(() => codePointCount.value > CHAPTER_CONTENT_MAX);
 const authorNoteLength = computed(() => countCodePoints(activeChapter.value.authorNote));
-const unpublishedCount = computed(() => chapters.value.filter((item) => item.status !== "published").length);
+const unpublishedCount = computed(() => chapters.value.filter((item) => item.status !== "published" || item.hasUnpublishedChanges).length);
 
 const navTabs = computed<TabsItem[]>(() => [
     {value: "write", label: "写作"},
@@ -273,12 +302,27 @@ const slashGroups = computed<SuggestionMenuGroup[]>(() => {
 });
 const slashFlatOptions = computed(() => suggestionMenuOptions(slashGroups.value));
 const slashOpen = computed(
-    () => toolbarMode.value === "floating" && slashMatch.value !== null && !composing.value && !readonly.value && !loading.value && slashFlatOptions.value.length > 0,
+    () =>
+        (toolbarMode.value === "floating" || isR2.value) &&
+        slashMatch.value !== null &&
+        !composing.value &&
+        !readonly.value &&
+        !loading.value &&
+        slashFlatOptions.value.length > 0,
 );
 const slashAnchor = computed<VirtualAnchor | null>(() => {
     if (!slashOpen.value || editor === null || slashMatch.value === null) return null;
     const from = slashMatch.value.from;
-    return createPosAnchor(editor, scrollerRef.value, () => from);
+    return createPosAnchor(editor, scrollerRef.value, () => from, overlayBottomReservePx.value);
+});
+const slashSide = computed<"auto" | "top" | "bottom">(() => {
+    if (!touchUi.value || scrollerRef.value === null || slashAnchor.value === null) return "auto";
+    const container = scrollerRef.value.getBoundingClientRect();
+    const rect = slashAnchor.value.getBoundingClientRect();
+    const safeBottom = container.bottom - effectiveKeyboardLiftPx.value;
+    const below = safeBottom - rect.bottom;
+    const above = rect.top - container.top;
+    return below >= 220 || below >= above ? "bottom" : "top";
 });
 
 watch(
@@ -385,7 +429,7 @@ const selectionOpen = computed(
 );
 const selectionAnchor = computed<VirtualAnchor | null>(() => {
     if (!selectionOpen.value || editor === null) return null;
-    return createSelectionAnchor(editor, scrollerRef.value);
+    return createSelectionAnchor(editor, scrollerRef.value, overlayBottomReservePx.value);
 });
 
 // 方言块编辑微条（callout / bilingual / align）
@@ -413,7 +457,7 @@ const dialectAnchor = computed<VirtualAnchor | null>(() => {
     const block = visibleDialectBlock.value;
     if (block === null || editor === null) return null;
     const pos = block.pos;
-    return createNodeTopAnchor(editor, scrollerRef.value, () => pos);
+    return createNodeTopAnchor(editor, scrollerRef.value, () => pos, overlayBottomReservePx.value);
 });
 
 const statusMode = computed<"readonly" | "conflict" | "normal">(() => {
@@ -553,6 +597,7 @@ function performSave(force: boolean): void {
         mockSaveTimer = 0;
         if (saveState.value !== "saving") return;
         if (force) chapter.draftVersion += 1;
+        if (chapter.status === "published") chapter.hasUnpublishedChanges = true;
         chapter.updatedLabel = formatStamp(new Date());
         saveState.value = "saved";
         lastNotice.value = force ? `已覆盖远端 · v${chapter.draftVersion}` : `已保存 ${chapter.updatedLabel}`;
@@ -716,7 +761,7 @@ function openRubyCard(): void {
     const existing = selectedRubyText(instance);
     rubyInitial.value = existing ?? "";
     rubyCanRemove.value = markdownEditingActions["ruby-remove"]!.enabled(instance, {});
-    rubyAnchor.value = createSelectionAnchor(instance, scrollerRef.value);
+    rubyAnchor.value = createSelectionAnchor(instance, scrollerRef.value, overlayBottomReservePx.value);
     holdSelection(instance);
     rubyOpen.value = true;
 }
@@ -750,7 +795,7 @@ function openLinkCard(): void {
     linkInitialHref.value = sharedHref(touching) ?? "";
     linkNeedLabel.value = touching.length === 0 && selection.empty;
     linkInitialLabel.value = "";
-    linkAnchor.value = createSelectionAnchor(instance, scrollerRef.value);
+    linkAnchor.value = createSelectionAnchor(instance, scrollerRef.value, overlayBottomReservePx.value);
     if (selection.empty) holdCaret(instance);
     else holdSelection(instance);
     linkOpen.value = true;
@@ -792,6 +837,7 @@ function openCommentViewAt(pos: number, ending: boolean): void {
         scrollerRef.value,
         () => linePos,
         () => list.flatMap((item) => item.segments),
+        overlayBottomReservePx.value,
     );
     commentState.value = {
         mode: "view",
@@ -821,6 +867,7 @@ function openCommentAction(): void {
             scrollerRef.value,
             () => target.start,
             () => target.segments,
+            overlayBottomReservePx.value,
         );
         commentState.value = {
             mode: "write",
@@ -838,7 +885,7 @@ function openCommentAction(): void {
     closeAllCards(false);
     const {from, to} = instance.state.selection;
     const quote = instance.state.doc.textBetween(from, to, " ", " ").trim().slice(0, 40);
-    commentAnchor.value = createSelectionAnchor(instance, scrollerRef.value);
+    commentAnchor.value = createSelectionAnchor(instance, scrollerRef.value, overlayBottomReservePx.value);
     holdSelection(instance);
     commentState.value = {
         mode: "write",
@@ -1220,6 +1267,13 @@ function toggleTree(): void {
     }
 }
 
+function handleToggleVolume(volumeTitle: string): void {
+    expandedVolumes.value = {
+        ...expandedVolumes.value,
+        [volumeTitle]: expandedVolumes.value[volumeTitle] === false,
+    };
+}
+
 function handleSelectChapter(chapterId: string): void {
     if (chapterId === activeChapterId.value) {
         mobileTreeOpen.value = false;
@@ -1266,6 +1320,7 @@ function handlePublish(): void {
     if (!flushWrite()) return;
     const chapter = activeChapter.value;
     chapter.status = "published";
+    chapter.hasUnpublishedChanges = false;
     chapter.draftVersion += 1;
     chapter.publishedWordCount = wordCount.value;
     chapter.updatedLabel = formatStamp(new Date());
@@ -1329,7 +1384,7 @@ function triggerDemoState(state: DemoOverlayState): void {
         return;
     }
     if (state === "slash") {
-        toolbarMode.value = "floating";
+        if (!isR2.value) toolbarMode.value = "floating";
         const firstPara = instance.state.doc.childCount > 1 ? instance.state.doc.child(0).nodeSize + instance.state.doc.child(1).nodeSize : instance.state.doc.content.size;
         const paragraph = instance.state.schema.nodes.paragraph!.create(null, instance.state.schema.text("/"));
         quietly((tr) => {
@@ -1380,6 +1435,8 @@ function handleVisualViewportChange(): void {
         keyboardLiftPx.value = 0;
         return;
     }
+    // 仅当 visualViewport 小于 layout viewport（真机覆盖式软键盘）时用 translateY 上抬底条；
+    // 当宿主自身高度缩短（如 resize-content / setViewportSize）时 flex 列已经自动让底条贴在底边。
     const delta = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
     keyboardLiftPx.value = delta > 80 ? delta : 0;
 }
@@ -1554,6 +1611,10 @@ function setReadonly(next: boolean): void {
     readonly.value = next;
 }
 
+function setSimulatedKeyboardInset(px: number): void {
+    simulatedKeyboardInset.value = Math.max(0, Math.round(px));
+}
+
 function triggerSaveNow(): void {
     performSave(false);
 }
@@ -1575,6 +1636,7 @@ defineExpose({
     applyContentPreset,
     setFocusMode,
     setLoading,
+    setSimulatedKeyboardInset,
     setReadonly,
     triggerDemoState,
     triggerSaveNow,
@@ -1586,12 +1648,14 @@ defineExpose({
         ref="shellRef"
         class="nse-shell"
         :class="{
+            'nse-shell--r2': isR2,
             'nse-shell--compact': compact,
             'nse-shell--drawer': drawerMode,
             'nse-shell--focus': focusMode && !drawerMode,
         }"
         :style="{'--nse-overlay-cap': `${rootOverlayWidth}px`}"
         data-studio-editor-root
+        :data-shell="shell"
         :data-toolbar-mode="toolbarMode"
         :data-save-state="saveState"
         :data-readonly="readonly ? 'true' : undefined"
@@ -1599,8 +1663,31 @@ defineExpose({
         <!-- 只读态共享无障碍描述，供被禁用控件外层 Tooltip 宿主关联 -->
         <span :id="readonlyDescId" class="nse-sr-only">{{ READONLY_REASON }}</span>
 
-        <!-- 顶栏三段骨架（沿用既定工作台版式，不重画） -->
-        <header class="nse-header" aria-label="作品工作台顶栏">
+        <StudioEditorR2Header
+            v-if="isR2"
+            work-title="青灯录"
+            :chapter-count="chapters.length"
+            :draft-version="activeChapter.draftVersion"
+            :save-state="saveState"
+            :readonly="readonly"
+            :loading="loading"
+            :over-limit="overLimit"
+            :compact="compact"
+            :drawer-mode="drawerMode"
+            :focus-mode="focusMode"
+            :mobile-tree-open="mobileTreeOpen"
+            :readonly-desc-id="readonlyDescId"
+            :nav-tabs="navTabs"
+            @navigate="emit('navigate', $event)"
+            @toggle-tree="toggleTree"
+            @save="performSave(false)"
+            @publish="handlePublish"
+            @tab-change="handleTabChange"
+            @overflow-select="handleOverflowSelect"
+        />
+
+        <!-- 第 1 轮顶栏三段骨架（缺省 shell="r1"，保留评审板对照） -->
+        <header v-else class="nse-header" aria-label="作品工作台顶栏">
             <div class="nse-header__left">
                 <Button
                     variant="ghost"
@@ -1694,7 +1781,22 @@ defineExpose({
                 aria-label="作品目录树"
                 data-studio-tree
             >
-                <div class="nse-tree__inner">
+                <div v-if="isR2" class="nse-tree__inner nse-tree__inner--r2">
+                    <StudioEditorChapterTree
+                        :volumes="volumeGroups"
+                        :active-chapter-id="activeChapterId"
+                        :active-word-count="wordCount"
+                        :total-chapters="chapters.length"
+                        :readonly="readonly"
+                        :readonly-desc-id="readonlyDescId"
+                        mode="sidebar"
+                        :expanded-volumes="expandedVolumes"
+                        @select="handleSelectChapter"
+                        @toggle-volume="handleToggleVolume"
+                        @navigate="emit('navigate', $event)"
+                    />
+                </div>
+                <div v-else class="nse-tree__inner">
                     <div class="nse-tree__head">
                         <span class="nse-tree__summary">共 {{ chapters.length }} 章 · {{ unpublishedCount }} 未发布</span>
                         <div class="nse-tree__head-actions">
@@ -1788,8 +1890,50 @@ defineExpose({
                 </div>
             </aside>
 
-            <!-- 窄屏目录抽屉 -->
-            <Drawer v-model:open="mobileTreeOpen" direction="left" title="青灯录 · 目录">
+            <!-- 第 2 轮窄屏目录抽屉：44px 触控行、分卷折叠、底栏新建与导入 -->
+            <Drawer v-if="isR2" v-model:open="mobileTreeOpen" direction="left" title="青灯录">
+                <StudioEditorChapterTree
+                    :volumes="volumeGroups"
+                    :active-chapter-id="activeChapterId"
+                    :active-word-count="wordCount"
+                    :total-chapters="chapters.length"
+                    :readonly="readonly"
+                    :readonly-desc-id="readonlyDescId"
+                    mode="drawer"
+                    :expanded-volumes="expandedVolumes"
+                    @select="handleSelectChapter"
+                    @toggle-volume="handleToggleVolume"
+                    @navigate="mobileTreeOpen = false; emit('navigate', $event)"
+                />
+                <template #footer>
+                    <div class="nse-r2-drawer-foot">
+                        <Button
+                            variant="secondary"
+                            size="touch"
+                            block
+                            icon-class="i-lucide-plus"
+                            :disabled="readonly"
+                            data-drawer-new-chapter
+                            @click="mobileTreeOpen = false; emit('navigate', 'new-chapter')"
+                        >
+                            新建章节
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="touch"
+                            icon-class="i-lucide-upload"
+                            :disabled="readonly"
+                            data-drawer-import-chapter
+                            @click="mobileTreeOpen = false; emit('navigate', 'import')"
+                        >
+                            导入
+                        </Button>
+                    </div>
+                </template>
+            </Drawer>
+
+            <!-- 第 1 轮窄屏目录抽屉 -->
+            <Drawer v-else v-model:open="mobileTreeOpen" direction="left" title="青灯录 · 目录">
                 <div class="nse-drawer-tree">
                     <div class="nse-tree__head">
                         <span class="nse-tree__summary">共 {{ chapters.length }} 章 · {{ unpublishedCount }} 未发布</span>
@@ -1840,7 +1984,7 @@ defineExpose({
                                 <span class="nse-rail-muted">{{ READONLY_REASON }}</span>
                             </div>
                             <div class="nse-status-rail__right">
-                                <Button variant="ghost" size="xs" @click="emit('navigate', 'settings')">
+                                <Button variant="ghost" :size="touchUi ? 'touch' : 'xs'" focus-ring="inset" @click="emit('navigate', 'settings')">
                                     作品设置
                                 </Button>
                             </div>
@@ -1849,24 +1993,28 @@ defineExpose({
                         <div v-else-if="statusMode === 'conflict'" key="conflict" class="nse-status-rail__row">
                             <div class="nse-status-rail__left">
                                 <span class="i-lucide-circle-alert nse-rail-icon nse-rail-icon--danger" aria-hidden="true" />
-                                <span class="nse-rail-strong">远端草稿已被更新</span>
+                                <span class="nse-rail-strong">{{ touchUi ? "远端已更新" : "远端草稿已被更新" }}</span>
                             </div>
                             <div class="nse-status-rail__right nse-conflict-actions">
                                 <Button
                                     variant="secondary"
-                                    size="xs"
+                                    :size="touchUi ? 'touch' : 'xs'"
+                                    focus-ring="inset"
+                                    aria-label="载入远端草稿"
                                     data-conflict-load
                                     @click="loadRemoteConfirmOpen = true"
                                 >
-                                    载入远端草稿
+                                    {{ touchUi ? "载入" : "载入远端草稿" }}
                                 </Button>
                                 <Button
                                     variant="danger"
-                                    size="xs"
+                                    :size="touchUi ? 'touch' : 'xs'"
+                                    focus-ring="inset"
+                                    aria-label="覆盖远端草稿"
                                     data-conflict-overwrite
                                     @click="handleOverwriteRemote"
                                 >
-                                    覆盖远端
+                                    {{ touchUi ? "覆盖" : "覆盖远端" }}
                                 </Button>
                             </div>
                         </div>
@@ -1900,7 +2048,8 @@ defineExpose({
                                 <Tooltip v-if="commentCount > 0" text="私有批注">
                                     <Button
                                         variant="ghost"
-                                        size="xs"
+                                        :size="touchUi ? 'touch' : 'xs'"
+                                        focus-ring="inset"
                                         icon-class="i-lucide-lock"
                                         class="nse-comment-chip nse-num"
                                         :aria-label="`私有批注 ${commentCount} 处`"
@@ -1927,7 +2076,7 @@ defineExpose({
                                 <template v-else-if="saveState === 'error'">
                                     <span class="i-lucide-circle-alert nse-rail-icon nse-rail-icon--danger" aria-hidden="true" />
                                     <span class="nse-rail-danger-text">保存失败</span>
-                                    <Button variant="ghost" size="xs" data-save-retry @click="performSave(false)">
+                                    <Button variant="ghost" :size="touchUi ? 'touch' : 'xs'" focus-ring="inset" data-save-retry @click="performSave(false)">
                                         重试
                                     </Button>
                                 </template>
@@ -1958,6 +2107,7 @@ defineExpose({
                             :loading="loading"
                             :compact="false"
                             :focus-mode="focusMode && !drawerMode"
+                            :elevated="isR2"
                             :readonly-desc-id="readonlyDescId"
                             :text-colors="textColors"
                             :highlight-colors="highlightColors"
@@ -1973,6 +2123,7 @@ defineExpose({
                 <div
                     ref="scrollerRef"
                     class="nse-paper-scroll nb-ui-scrollbar-thin nb-ui-scrollbar-stable"
+                    :style="effectiveKeyboardLiftPx > 0 ? {paddingBottom: `${effectiveKeyboardLiftPx + 72}px`, scrollPaddingBottom: `${effectiveKeyboardLiftPx + 72}px`} : undefined"
                     @click="handleScrollerClick"
                 >
                     <article
@@ -2086,7 +2237,9 @@ defineExpose({
                 <div
                     v-if="compact && toolbarMode === 'fixed'"
                     class="nse-mobile-dock"
-                    :style="keyboardLiftPx > 0 ? {transform: `translateY(-${keyboardLiftPx}px)`} : undefined"
+                    :style="effectiveKeyboardLiftPx > 0 ? {transform: `translateY(-${effectiveKeyboardLiftPx}px)`} : undefined"
+                    data-mobile-toolbar-dock
+                    :data-keyboard-lift="effectiveKeyboardLiftPx"
                 >
                     <StudioEditorFixedToolbar
                         :snapshot="snapshot"
@@ -2094,6 +2247,7 @@ defineExpose({
                         :loading="loading"
                         :compact="true"
                         :focus-mode="false"
+                        :collision-boundary="isR2 ? scrollerRef : null"
                         :readonly-desc-id="readonlyDescId"
                         :text-colors="textColors"
                         :highlight-colors="highlightColors"
@@ -2103,6 +2257,15 @@ defineExpose({
                         @pick-highlight-color="handlePickHighlightColor"
                     />
                 </div>
+                <div
+                    v-if="isR2 && compact && simulatedKeyboardInset > 0 && keyboardLiftPx === 0"
+                    class="nse-keyboard-stage"
+                    :style="{height: `${simulatedKeyboardInset}px`}"
+                    aria-hidden="true"
+                    data-simulated-keyboard
+                >
+                    <span class="nse-keyboard-stage__label">系统软键盘区</span>
+                </div>
             </main>
         </div>
 
@@ -2110,6 +2273,8 @@ defineExpose({
         <StudioEditorOverlays
             ref="overlaysRef"
             :compact="compact"
+            :touch-mode="touchUi"
+            :slash-side="slashSide"
             :overlay-cap-px="rootOverlayWidth"
             :readonly="readonly"
             :snapshot="snapshot"
@@ -3028,6 +3193,125 @@ defineExpose({
 .nse-fade-enter-from,
 .nse-fade-leave-to {
     opacity: 0;
+}
+
+/* ---- 第 2 轮外壳：案头无框承载 + 素白纸笺目录 + 窄屏紧凑衔接 ---- */
+.nse-shell--r2 .nse-tree {
+    width: 264px;
+    background-color: transparent;
+    border-right-color: transparent;
+}
+
+.nse-shell--r2 .nse-tree--collapsed {
+    width: 0;
+}
+
+.nse-tree__inner--r2 {
+    width: 264px;
+}
+
+.nse-shell--r2 .nse-status-rail {
+    height: 44px;
+    padding: 0 var(--space-6);
+    background-color: transparent;
+    border-bottom: 0;
+}
+
+.nse-shell--r2 .nse-status-rail__row {
+    width: min(720px, 100%);
+    margin-inline: auto;
+    transition: width var(--motion-layout) var(--ease-layout);
+}
+
+.nse-shell--r2.nse-shell--focus .nse-status-rail__row {
+    width: min(760px, 100%);
+}
+
+.nse-shell--r2 .nse-status-rail--danger .nse-status-rail__row {
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-control);
+    background-color: color-mix(in srgb, var(--status-danger-bg) 62%, var(--page-surface, var(--bg-panel)));
+}
+
+.nse-shell--r2 .nse-paper-scroll {
+    padding: var(--space-3) var(--space-6) 64px;
+}
+
+.nse-shell--r2 .nse-paper {
+    border-radius: var(--radius-panel);
+}
+
+.nse-shell--r2.nse-shell--compact .nse-status-rail {
+    height: 52px;
+    padding: 0 var(--space-3);
+    border-top: var(--border-w) solid var(--divider);
+    border-bottom: var(--border-w) solid var(--divider);
+    background-color: color-mix(in srgb, var(--page-surface, var(--bg-panel)) 48%, var(--bg-main));
+}
+
+.nse-shell--r2.nse-shell--compact .nse-status-rail--danger {
+    background-color: color-mix(in srgb, var(--status-danger-bg) 56%, var(--page-surface, var(--bg-panel)));
+}
+
+.nse-shell--r2.nse-shell--compact .nse-status-rail--danger .nse-status-rail__row {
+    padding: 0;
+    background-color: transparent;
+}
+
+.nse-shell--r2.nse-shell--compact .nse-status-rail__row {
+    width: 100%;
+    gap: var(--space-2);
+}
+
+.nse-shell--r2.nse-shell--compact .nse-status-rail__left {
+    gap: var(--space-2);
+    padding: 0;
+    margin: 0;
+}
+
+.nse-shell--r2.nse-shell--compact .nse-status-rail__right {
+    gap: var(--space-1);
+}
+
+.nse-shell--r2.nse-shell--compact .nse-paper-scroll {
+    padding: var(--space-3) var(--space-3) var(--space-7);
+}
+
+.nse-shell--r2.nse-shell--compact .nse-paper {
+    border-radius: var(--radius-control);
+    padding: 18px 16px 28px;
+}
+
+.nse-shell--r2.nse-shell--compact .nse-title-row {
+    gap: var(--space-3);
+}
+
+.nse-shell--r2.nse-shell--compact .nse-title-slot {
+    padding-inline: var(--space-2);
+}
+
+.nse-r2-drawer-foot {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.nse-keyboard-stage {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: color-mix(in srgb, var(--text-main) 8%, var(--bg-main));
+    border-top: var(--border-w) solid var(--divider);
+    pointer-events: none;
+}
+
+.nse-keyboard-stage__label {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

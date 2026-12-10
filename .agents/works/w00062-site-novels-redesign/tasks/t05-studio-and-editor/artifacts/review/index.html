@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 1 轮：作者工作台写作视图的富文本编辑器</title>
+<title>第 2 轮：写作界面的外壳与手机适配</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -27,36 +27,38 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-weight: 600; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+.trio { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.trio img { width: 220px; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ba img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.ba h3 { margin: 0 0 8px; font-size: 16px; }
+@media (max-width: 720px) { .ba { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
 <main>
-<h1>第 1 轮：作者工作台写作视图的富文本编辑器</h1>
+<h1>第 2 轮：写作界面的外壳与手机适配</h1>
 
-<section data-nbdev-question="toolbar" data-nbdev-type="single" data-nbdev-recommend="fixed">
-  <h2>格式工具放在固定工具条里，还是选中文字时浮出来？</h2>
-  <p class="rec"><strong>推荐 A 固定条：作者一眼能找到加粗、标题、提示块这些入口，手机上按钮也有固定的位置；选区浮动条留给以后做成“专注写作”的开关。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="fixed" data-nbdev-label="A 固定工具条">
-      <h3>A 固定工具条</h3>
-      <img src="r1/d-toolbar-a.webp" alt="候选 A 桌面：状态轨下方一条居中的固定工具条">
-      <div class="pairs"><img src="r1/m-mobile-a.webp" alt="候选 A 手机：底部一排横滑的工具条"></div>
-      <p>桌面在状态轨下方，手机贴在屏幕底部横向滑动，按钮 44 像素。<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r1-toolbar-a&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开</a>　<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r1-mobile-a&amp;vp=390x844" data-nbdev-skip>在 Lab 里打开</a></p>
-    </div>
-    <div class="cand" data-nbdev-option="floating" data-nbdev-label="B 选区浮动加斜杠">
-      <h3>B 选区浮动条加行首斜杠</h3>
-      <img src="r1/d-selection-b.webp" alt="候选 B 桌面：选中文字上方浮出迷你工具条">
-      <div class="pairs"><img src="r1/m-mobile-b.webp" alt="候选 B 手机：选区下方浮条与右下角加号"><img src="r1/d-slash-b.webp" alt="候选 B：行首输入斜杠弹出块菜单" style="width: 300px"></div>
-      <p>稿面上方没有任何条，选中文字才出现；空行输入 / 插入标题、列表、提示块。<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r1-selection-b&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开</a>　<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r1-slash-b&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开</a>　<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r1-mobile-b&amp;vp=390x844" data-nbdev-skip>在 Lab 里打开</a></p>
-    </div>
+<section data-nbdev-question="shell-desktop" data-nbdev-type="confirm" data-nbdev-label="按这个画法定稿桌面外壳">
+  <h2>桌面的顶栏与左侧目录树按这个画法定稿？</h2>
+  <p class="rec"><strong>推荐同意：顶栏、目录树、状态轨都退到案头底色上，不再用灰线和灰块把页面切成格子；当前章浮成一张素白纸笺，状态只留“有未发布改动”的圆点；发布本章是唯一的实心主按钮。</strong></p>
+  <div class="ba">
+    <div><h3>现在（第 1 轮外壳）</h3><img src="r2/d-before.webp" alt="第 1 轮外壳：灰色分栏、整排字数、厚重的底部按钮"></div>
+    <div><h3>新外壳（3 卷 24 章的目录）</h3><img src="r2/d-after.webp" alt="新外壳：无框顶栏、分卷折叠的目录树、当前章素白纸笺"></div>
   </div>
+  <p><a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r2-desktop&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开：两章</a>　<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r2-desktop-tree-many&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开：三卷二十四章</a>　<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r2-desktop-focus&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开：收起目录专注写</a></p>
 </section>
 
-<section data-nbdev-question="conflict-flow" data-nbdev-type="confirm" data-nbdev-label="按这个画法定稿保存状态与冲突处理">
-  <h2>保存状态与冲突按这个画法定稿？</h2>
-  <p class="rec"><strong>推荐同意：状态都在状态轨原位切换，不推动稿面；冲突时给“载入远端草稿”和“覆盖远端”两个动作，写不回 Markdown 时禁用保存与发布，免得把旧串写上去。</strong></p>
-  <div class="one"><img src="r1/d-conflict.webp" alt="状态轨原位变成冲突提示与两个动作">
-  <p><a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r1-conflict&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开</a>　<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r1-save-states&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开</a>　<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r1-near-limit&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开</a>（字数过 80% 起显示“当前 / 100,000”）</p></div>
+<section data-nbdev-question="mobile-views" data-nbdev-type="confirm" data-nbdev-label="手机顶栏单行，视图切换收进书名菜单">
+  <h2>手机顶栏压成一行，写作、目录总表、作品设置放进书名菜单？</h2>
+  <p class="rec"><strong>推荐同意：顶栏从三行约 100 像素降到 52 像素；底部已经有格式工具条，再叠一排页签会在软键盘弹出时抢位置；保存与发布留在顶栏一键直达，版本历史、预览收进“…”。</strong></p>
+  <div class="trio">
+    <img src="r2/m-before.webp" alt="现在：三行顶栏占去屏幕上部">
+    <img src="r2/m-after.webp" alt="新：52 像素单行顶栏，底部格式条">
+    <img src="r2/m-menu.webp" alt="书名菜单展开：写作、目录总表、作品设置、返回创作中心">
+    <img src="r2/m-drawer.webp" alt="目录抽屉：分卷、整行 44 像素、底部新建与导入">
+  </div>
+  <p>左起：现在、新顶栏、书名菜单、目录抽屉。<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r2-mobile&amp;vp=390x844" data-nbdev-skip>在 Lab 里打开</a>　<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r2-mobile-drawer&amp;vp=390x844" data-nbdev-skip>在 Lab 里打开：抽屉</a>　<a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r2-mobile&amp;vp=360x740" data-nbdev-skip>360 宽</a></p>
 </section>
 
 <section>
@@ -64,12 +66,13 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <table>
     <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
     <tbody>
-      <tr><td>斜杠菜单的右侧提示</td><td>提示块、双语对照、对齐几项原来写着 [!note]、bilingual、center，已去掉；标题与列表保留 #、- 这样的输入写法</td></tr>
-      <tr><td>状态轨左侧的聚焦环</td><td>留白加大，键盘聚焦时不再被裁</td></tr>
-      <tr><td>批注卡</td><td>头部用锁图标加“私有批注”标明只有作者自己看得到；意见读写、删除（保留正文）都在卡里 <a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r1-comment&amp;vp=1440x900" data-nbdev-skip>在 Lab 里打开</a></td></tr>
-      <tr><td>手机顶栏</td><td>仍是三行（返回与书名、操作、视图切换），照已定的骨架没改；发现它占了约 100 像素，实现时再看要不要把视图切换收进菜单</td></tr>
+      <tr><td>软键盘弹出时的底部工具条</td><td>贴在键盘上沿，稿面底部留出同样高度，光标不被工具条盖住 <a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r2-mobile-keyboard&amp;vp=390x844" data-nbdev-skip>在 Lab 里打开</a></td></tr>
+      <tr><td>手机上的浮层</td><td>斜杠菜单、色板、批注卡、链接卡、方言条都按“工具条上方的安全区”定位，不被底条或屏幕边缘盖住；批注卡与链接卡优先向上弹 <a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r2-mobile-popovers&amp;vp=390x844" data-nbdev-skip>在 Lab 里打开</a></td></tr>
+      <tr><td>手机上的按钮</td><td>顶栏、状态轨、冲突与重试按钮、抽屉里的行都是 44 像素 <a href="http://127.0.0.1:4317/lab?c=NovelsStudioEditor&amp;s=r2-mobile-conflict&amp;vp=390x844" data-nbdev-skip>在 Lab 里打开</a></td></tr>
+      <tr><td>文字色板打不开</td><td>第 1 轮里提示气泡包在色板触发器外面，点击落不到按钮；已换成先包一层再放气泡</td></tr>
     </tbody>
   </table>
+  <p class="trio"><img src="r2/m-popovers.webp" alt="手机上的批注卡，在选中文字上方弹出" style="width: 220px"><img src="r2/m-keyboard.webp" alt="软键盘区上方的底部工具条" style="width: 220px"></p>
 </section>
 
 <section>
@@ -77,10 +80,24 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <table>
     <thead><tr><th>谁</th><th>缺什么</th><th>原型里的做法</th></tr></thead>
     <tbody>
-      <tr><td>nb-ui 的 AnchoredPopover</td><td>没有 <code>collisionBoundary</code>（Popover 有），窄屏嵌入时避让以整个窗口为界</td><td>手机宽度下把锚点居中到编辑区</td></tr>
-      <tr><td>nb-ui 的禁用按钮加提示</td><td>原生禁用的按钮不触发指针事件，不能直接挂 Tooltip</td><td>外包一层可聚焦的容器，用 aria-describedby 说明原因</td></tr>
-      <tr><td>nb-markdown 的编辑器扩展</td><td><code>createMarkdownEditorExtensions</code> 无条件带上图片粘贴、图片视图、贴图触发，站点不开这些方言也裁不掉</td><td>在宿主里拦图片粘贴并剥掉 &lt;img&gt;；实现时给扩展工厂加开关</td></tr>
-      <tr><td>nb-markdown-core 的颜色校验</td><td>只认字面色值，不认设计 token，站点编辑器的文字色板要自己从主题采样</td><td>运行时采样成 6 位十六进制；实现前定一份共享色板</td></tr>
+      <tr><td>nb-ui 的 Input、Select、Textarea、ColorSwatches、SegmentedControl</td><td>只有 sm、md 两三档，没有 44 像素的触控档（输入框 34 像素、色块 22 像素）</td><td>按钮用 touch 档；输入与色块用最大档；对齐微条的分段控件换成四个 touch 档图标按钮</td></tr>
+      <tr><td>nb-ui 的 Drawer</td><td>内置关闭按钮写死 28 像素；同时传 title 和 #header 插槽会报“缺少 DrawerTitle”</td><td>不用 #header 插槽，只传 title</td></tr>
+      <tr><td>nb-ui 的 SuggestionMenu、DropdownMenu</td><td>行高由全局变量定死（30 像素），没有触控密度；SuggestionMenu 与 AnchoredPopover 都没有 <code>collisionBoundary</code></td><td>手机上按底条与键盘算安全区，自己限高与翻转</td></tr>
+      <tr><td>nb-ui 的 Select</td><td>默认 <code>w-full</code>，只认原子宽度类，用样式类覆盖不了，会把同一行的输入挤成 0 像素</td><td>加 <code>w-[92px] shrink-0</code></td></tr>
+      <tr><td>nb-ui 的 Popover 加 Tooltip</td><td>Tooltip 直接放在 <code>PopoverTrigger as-child</code> 里时，点击与 aria-expanded 落不到按钮</td><td>外包一层 span</td></tr>
+      <tr><td>第 1 轮已列的四项</td><td>AnchoredPopover 的 collisionBoundary、禁用按钮的提示、编辑器扩展的图片开关、颜色校验认 token</td><td>同第 1 轮</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>没验证到的</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>情况</th></tr></thead>
+    <tbody>
+      <tr><td>真机软键盘</td><td>用缩矮画布和“键盘上抬 296 像素”两种方式在桌面浏览器里模拟过，没在真机或虚拟键盘上跑；实现时要在真机上看一遍</td></tr>
+      <tr><td>对齐微条滚出顶缘</td><td>对齐块滚到屏幕顶之外时，微条不会跟着留在可视区内；实现时按锚点可见性处理</td></tr>
+      <tr><td>HTML 与图片粘贴、输入法组合输入</td><td>仍没验证，留给实现阶段的测试</td></tr>
     </tbody>
   </table>
 </section>
@@ -88,10 +105,10 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 <section>
   <h2>已定</h2>
   <ol class="decided">
+    <li>第 1 轮：固定工具条；保存状态与冲突的画法同意。</li>
     <li>站点自写编辑器宿主与精简工具栏，只开批注、提示块、对齐、双语、注音、文字标记六种方言；不开图片入口。</li>
     <li>字数与发布值同口径，上限 100,000 码点，80% 起提示。</li>
     <li>批注的意见第一版就能读写，窄屏也能写。</li>
-    <li>目录树加稿面、顶栏三段沿用 t01 的定稿。</li>
   </ol>
 </section>
 </main>

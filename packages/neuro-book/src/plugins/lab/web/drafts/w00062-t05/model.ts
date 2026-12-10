@@ -3,6 +3,8 @@
  */
 import type {DropdownMenuItemData, SelectOption} from "@notnotype/nb-ui/components";
 
+export type ShellVariant = "r1" | "r2";
+export type CatalogPreset = "minimal" | "many";
 export type ToolbarMode = "fixed" | "floating";
 export type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict" | "unwritable";
 export type ChapterKind = "body" | "extra" | "note";
@@ -17,11 +19,17 @@ export interface StudioChapter {
     title: string;
     kind: ChapterKind;
     status: "published" | "draft";
+    hasUnpublishedChanges?: boolean;
     draftVersion: number;
     publishedWordCount: number;
     contentMd: string;
     authorNote: string;
     updatedLabel: string;
+}
+
+export interface StudioVolumeGroup {
+    readonly title: string;
+    readonly chapters: readonly StudioChapter[];
 }
 
 export interface PaletteSwatch {
@@ -135,6 +143,21 @@ export const WORK_OVERFLOW_ITEMS: DropdownMenuItemData[] = [
     {id: "toc", label: "目录总表", iconClass: "i-lucide-list-tree"},
     {id: "settings", label: "作品设置", iconClass: "i-lucide-settings"},
 ];
+
+export function groupChaptersByVolume(chapters: readonly StudioChapter[]): StudioVolumeGroup[] {
+    const groups: Array<{readonly title: string; readonly chapters: StudioChapter[]}> = [];
+    const byTitle = new Map<string, {readonly title: string; readonly chapters: StudioChapter[]}>();
+    for (const chapter of chapters) {
+        let bucket = byTitle.get(chapter.volumeTitle);
+        if (bucket === undefined) {
+            bucket = {title: chapter.volumeTitle, chapters: []};
+            byTitle.set(chapter.volumeTitle, bucket);
+            groups.push(bucket);
+        }
+        bucket.chapters.push(chapter);
+    }
+    return groups;
+}
 
 export function filterSlashCommands(query: string): SlashCommandItem[] {
     const normalized = query.trim().toLowerCase();

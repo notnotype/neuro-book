@@ -55,7 +55,12 @@ updated: 2026-12-10
 - [计划](plan.md)第一稿交两个 Sonnet 设计审查：[前端](evidences/design-review-frontend.txt) 13 条（阻断 2、重要 10、建议 1）、[服务端](evidences/design-review-backend.txt) 14 条（重要 11、建议 3），核实全部成立，第二稿已改进（处理见计划“设计审查的处理”）。
 - 实现进度（分支 `feat/w00058-t04-views`）：第 1 片 `fa880de0c`（视图缺省收起与权重、按下的动作常显、标题后缀）、第 2 片 `1398ad8c3`（会话索引、`page`、`sessionsChanged`）、第 3 片 `ed834a039`（虚拟根条目 `origin`，`nbook.files/schemes` 版本 3）、第 4 片 `20c19b74c`（开着的对话与贡献点 `explorer.conversation-source`）。受影响的 bun 与组件测试、typecheck 通过；第 1 片的浏览器测试 85 过 2 败，一条单独重跑通过（负载），一条在改动前的提交上同样失败（`workbench-views:1235`）。
 - 第 5 片 `501767fe5`（四个视图，会话视图是过渡实现），第一段 e2e 已并入分支（`b0dee053b`）。受影响的 bun 与组件测试、typecheck 通过；e2e 未跑完（Sonnet 子代理在 `.worktree/w00058-t04-e2e` 跑第一段并写会话视图的第二段）。
+- 第 6 片 `5861fd651`（会话视图）。master 已并入分支（`c9011c291`），CHANGELOG `f800e8fcf`；Spec 已在 master 提交（`6995b8912`）。受影响的 bun 与组件测试、typecheck、`docs:check` 通过。
+- 并行中：Sonnet 子代理跑第一段 e2e 并写会话视图第二段（`.worktree/w00058-t04-e2e`）；两个 Sonnet 实现审查（服务端、前端，`.worktree/w00058-t04-review` 固定在 `f800e8fcf`，说明与报告在本地 `reports/impl-*`）。
+- 实现审查（两个 Sonnet，固定在 `f800e8fcf`）处理完：
+  - [服务端](evidences/impl-review-backend.txt)：阻断 0、重要 0、建议 3，另报消费端重要 1、建议 3；`965a3ade0` 修（会话列表在刷新、重试、取批交错时卡住，收起会话行后仍订阅临时目录，超长搜索词）。未改：`SessionCatalog` 没有直接测试（新鲜度由远程测试盖住）。
+  - [前端](evidences/impl-review-frontend.txt)：阻断 1、重要 5、建议 13；`70e629d06` 修。接受不改：揭示会话日志时不自动打开日志开关；“开着的”里空态与列表互换时树重建；没焦点的选中行上时间文字、选中行上命中标出的对比略低于 4.5:1。
 
 ## 下一步
 
-第 6 片会话视图（计划 3.6），之后第 7 片 Spec、CHANGELOG 与收口审查。子代理交回的产品缺陷先修。草稿 worktree 留到实现结束作对照。
+收浏览器测试子代理的结果并修；并入它的分支后跑会话视图那一段、变异检查、在开发服务上点一遍主路径；合并回 master，删 `w00058-t04`、`-e2e`、草稿三个 worktree；计划的验收映射补上。

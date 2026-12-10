@@ -162,10 +162,10 @@ owners:
 | `survey_not_found` | 404 | 没有这份已发布的问卷 | 丢弃答卷，按问卷已结束处理（不再列出） |
 | `survey_full` | 409 | 问卷收满 | 丢弃答卷；问卷不算结束，下一次取清单时以清单为准 |
 | `survey_closed` | 410 | 问卷已结束 | 丢弃答卷，按问卷已结束处理 |
-| `payload_too_large` | 413 | 请求体过大 | 丢弃这份答卷 |
+| `payload_too_large` | 413 | 请求体过大 | 丢弃这份答卷；报告同 `invalid_batch`（拆成每批一份再发） |
 | `rate_limited` | 429 | 来源被限流 | 等 `Retry-After` 秒后用同一个编号重发 |
 | `unavailable` | 503 | 反馈模块的库不可写，或取不到来源地址 | 退避后用同一个编号重发 |
-| `invalid_batch`（planned） | 400 | 报告整批的外壳不对（输出 14） | 整批丢弃，记一条诊断 |
+| `invalid_batch`（planned） | 400 | 报告整批的外壳不对（输出 14） | `field` 是 `format` 时退避重发；其余拆成每批一份再发，单发仍被拒的标被拒（[`feedback.issue-reports`](issue-reports.md) 输出 12） |
 | `invalid_message`（planned） | 400 | 反馈的字段不对 | 回到草稿，不重发（[`feedback.messages`](messages.md) 输出 11） |
 | `storage_full`（planned） | 503 | 收件端已满（输出 22） | 等 `Retry-After` 秒后用同一个编号重发 |
 | 其余 5xx、连不上、不认识的码或读不出的响应体（包括没有 `code` 的 404） | — | 服务端不可用，或地址配错、服务端换回了没有反馈模块的版本 | 退避后用同一个编号重发 |

@@ -41,16 +41,21 @@ export interface EditorToolbarSnapshot {
     readonly highlightColor: string | null;
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     snapshot: EditorToolbarSnapshot;
     readonly: boolean;
     loading: boolean;
     compact: boolean;
     focusMode: boolean;
+    elevated?: boolean;
+    collisionBoundary?: Element | null;
     readonlyDescId: string;
     textColors: readonly PaletteSwatch[];
     highlightColors: readonly PaletteSwatch[];
-}>();
+}>(), {
+    elevated: false,
+    collisionBoundary: null,
+});
 
 const emit = defineEmits<{
     (event: "action", id: string): void;
@@ -188,6 +193,7 @@ function handleAlignSelect(id: string): void {
         :class="{
             'nse-fixed-bar--compact': compact,
             'nse-fixed-bar--focus': focusMode,
+            'nse-fixed-bar--elevated': elevated && !compact,
         }"
         data-editor-fixed-toolbar
     >
@@ -309,6 +315,8 @@ function handleAlignSelect(id: string): void {
                         :readonly-desc-id="readonlyDescId"
                         :button-size="btnSize"
                         :side="menuSide"
+                        :touch-targets="compact"
+                        :collision-boundary="collisionBoundary"
                         test-id-prefix="toolbar"
                         @pick-text="emit('pick-text-color', $event)"
                         @pick-highlight="emit('pick-highlight-color', $event)"
@@ -473,6 +481,21 @@ function handleAlignSelect(id: string): void {
     border-bottom: var(--border-w) solid var(--divider);
     padding: var(--space-3) var(--space-6);
     user-select: none;
+}
+
+/* 第 2 轮桌面外壳：工具条退去通宽横带，化作与稿纸齐宽的轻停靠檐条。 */
+.nse-fixed-bar--elevated {
+    background-color: transparent;
+    border-bottom: 0;
+    padding: var(--space-1) var(--space-6) var(--space-3);
+}
+
+.nse-fixed-bar--elevated .nse-fixed-bar__track {
+    background-color: var(--page-surface, var(--bg-panel));
+    border: var(--border-w) solid color-mix(in srgb, var(--page-ink, var(--text-main)) 10%, transparent);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shell-card-shadow);
+    padding: var(--space-2) var(--space-4);
 }
 
 .nse-fixed-bar__track {
