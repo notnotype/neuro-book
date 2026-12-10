@@ -12,7 +12,13 @@
  * 动作“审阅”执行命令 `nbook.feedback.open`（`open.ts`）；同一时刻只留最新的一条：新的提醒来时先移除旧的（`dismiss`，不算用户关闭、不回告：窗口
  * 仍占着这一类通知的位置），再发新的。没有命令服务的窗口打不开反馈窗口，所以不订阅 `reminded`，提醒就不会交给它。
  *
- * 回告：邀请与提醒被用户“点动作”“点关闭”时各调一次 `noticeSettled(kind)`，服务端据此把下一条交出去（`backend/notices.ts`）。点动作、点关闭有
+ * 问题报告的询问（issue-reports.md 输出 9、10、15）：再订阅 `inquired` 与 `inquiryWithdrawn`；服务端把询问只交给三个事件（`invited`、`reminded`、
+ * `inquired`）都订阅着的窗口，所以三个都建好之后才报前台。通知常驻，标题问要不要把问题发给开发者，正文写份数与不带什么，动作“查看”执行命令
+ * `nbook.feedback.open {tab: "issues"}`（用户在页上回答，窗口不替他选）。关闭只回告 `noticeSettled({kind: "inquiry"})`，不写发送设置。
+ * 发送设置有了回答（来源不分）时服务端推 `inquiryWithdrawn`，窗口把通知移除：同样用 `dismiss`，不算用户关闭、不回告（服务端已经撤回了）。
+ * 同样要命令服务，所以没有它的窗口不订阅 `reminded` 与 `inquired`。
+ *
+ * 回告：邀请、提醒与询问被用户“点动作”“点关闭”时各调一次 `noticeSettled(kind)`，服务端据此把下一条交出去（`backend/notices.ts`）。点动作、点关闭有
  * 回调，通知中心挤出（超过 100 条）时通知服务不给回调，这一处没有回告：服务端仍当这个窗口占着那一类通知，直到窗口断开。
  *
  * 前台报告（计划 3.6）：窗口拿到、失去焦点，页面显示、隐藏，各报一次；指针按下、按键报一次，至多每分钟一次（节流只看上一次因输入
@@ -39,7 +45,7 @@ import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/c
 import {clockKey, windowDesktopKey} from "nbook/shared/host";
 
 import {FEEDBACK_PLUGIN, feedbackContract} from "../shared/contracts";
-import type {Invite, Reminder} from "../shared/contracts";
+import type {Inquiry, Invite, Reminder} from "../shared/contracts";
 import {feedbackText} from "../shared/text";
 import {createSurveyDialogSlot} from "./dialog-host";
 import type {Warn} from "./dialog-host";
@@ -126,7 +132,7 @@ export const inviteEntry = defineEntry({
             dialog.show(entry.survey);
         };
         // 告诉服务端这一类通知被移除了：它据此把下一条交出去。不等回应，失败只记诊断。
-        const settled = (kind: "invite" | "reminder"): void => {
+        const settled = (kind: "invite" | "reminder" | "inquiry"): void => {
             void remote.noticeSettled({kind}).then((result) => {
                 if (result.ok || context.signal.aborted) return;
                 warn("feedback.notice-settle-failed", "the server could not be told that a notice was removed", {kind, failure: result.code});
@@ -171,6 +177,32 @@ export const inviteEntry = defineEntry({
             const reminded = await remote.events.reminded.subscribe({}, remind);
             if (reminded.ok) context.onStop(() => reminded.value.release());
             else warn("feedback.reminder-unsubscribed", "draft reminders will not reach this window", {failure: reminded.code});
+
+            // 问题报告的询问：同提醒一条路；撤回时把通知移除。
+            let inquiry: NotificationHandle | null = null;
+            const inquire = (inquired: Inquiry): void => {
+                inquiry?.dismiss();
+                inquiry = notifications.notify({
+                    tone: "neutral",
+                    sticky: true,
+                    title: feedbackText("notice.inquiry.title"),
+                    message: feedbackText("notice.inquiry.message", {count: inquired.count}),
+                    action: {label: feedbackText("notice.inquiry.view"), run: () => {
+                        settled("inquiry");
+                        void commands.execute(OPEN_FEEDBACK_COMMAND, {tab: "issues"}, {source: "user"});
+                    }},
+                    onClose: () => settled("inquiry"),
+                });
+            };
+            const inquired = await remote.events.inquired.subscribe({}, inquire);
+            if (inquired.ok) context.onStop(() => inquired.value.release());
+            else warn("feedback.inquiry-unsubscribed", "issue report inquiries will not reach this window", {failure: inquired.code});
+            const withdrawn = await remote.events.inquiryWithdrawn.subscribe({}, () => {
+                inquiry?.dismiss();
+                inquiry = null;
+            });
+            if (withdrawn.ok) context.onStop(() => withdrawn.value.release());
+            else warn("feedback.inquiry-withdraw-unsubscribed", "withdrawn issue report inquiries will not reach this window", {failure: withdrawn.code});
         }
         reportPresence(context, remote, clock, warn);
         return {contributions};

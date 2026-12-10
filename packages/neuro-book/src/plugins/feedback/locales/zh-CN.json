@@ -23,6 +23,12 @@
         "reminder": {
             "message": "有一份反馈草稿等你审阅",
             "review": "审阅"
+        },
+        "inquiry": {
+            "title": "要把 Agent 遇到的问题发给开发者吗？",
+            "message_one": "有 {{count}} 份问题报告等你决定，不包含账号、设备或安装标识。",
+            "message_other": "有 {{count}} 份问题报告等你决定，不包含账号、设备或安装标识。",
+            "view": "查看"
         }
     },
     "invite": {
@@ -112,6 +118,10 @@
             "env": "已关闭（环境变量）",
             "stale": "暂时取不到新的问卷",
             "empty": "现在没有问卷"
+        },
+        "issues": {
+            "group": "Agent 遇到的问题",
+            "title": "把 Agent 遇到的问题发给开发者"
         }
     },
     "window": {
@@ -205,7 +215,11 @@
             "deleteDraftConfirm": "删除草稿",
             "deleteSentTitle": "从本机删除这条记录？",
             "deleteSentDescription": "只删本机这一行，不影响开发者已收到的反馈。",
-            "deleteSentConfirm": "删除记录"
+            "deleteSentConfirm": "删除记录",
+            "clearIssuesTitle_one": "清空全部 {{count}} 份问题报告？",
+            "clearIssuesTitle_other": "清空全部 {{count}} 份问题报告？",
+            "clearIssuesDescription": "清空后无法恢复。",
+            "clearIssuesConfirm": "全部清空"
         },
         "status": {
             "required": "请填写{{field}}",
@@ -227,6 +241,25 @@
             "saved": "已自动保存",
             "networkDev": "此构建不发送反馈",
             "networkEnv": "已关闭（环境变量）"
+        },
+        "issues": {
+            "listHeading": "问题记录",
+            "promptHeading": "选了自动发送，下面这些和以后的都会发出",
+            "setting": {
+                "auto": "已选择自动发送",
+                "never": "已选择不发送"
+            },
+            "clearAll": "全部清空",
+            "delete": "删除",
+            "deleteOne": "删除这份报告",
+            "redactFailed": "脱敏失败，未保存原文",
+            "emptyTitle": "还没有问题报告",
+            "statuses": {
+                "pending": "待发送",
+                "sent": "已发送",
+                "never": "不发送",
+                "rejected": "被拒"
+            }
         }
     },
     "tools": {
@@ -243,6 +276,16 @@
             "label": "向开发者报告了一个问题",
             "tool": "工具",
             "issue": "简述"
+        }
+    },
+    "issues": {
+        "autoSend": "自动发送",
+        "neverSend": "不发送",
+        "reasons": {
+            "dev": "此构建不发送",
+            "env": "已关闭（环境变量）",
+            "basicOff": "基础统计已关",
+            "noNotice": "还没看过发送说明"
         }
     }
 }

@@ -66,6 +66,15 @@ export function viewOf(report: IssueReport): IssueView {
 
 type Recorded = "recorded" | "duplicate" | "session-limit";
 
+/**
+ * 记下的那一份里调用方看得到的两样（输出 17 的卡片展开内容）：已归类的工具字段与脱敏后的简述；脱敏失败时简述是空串。
+ * 去重时是已有那一份的，不是这次的。
+ */
+export interface RecordedIssue {
+    readonly tool: string;
+    readonly issue: string;
+}
+
 export class IssueService {
     readonly #options: IssueServiceOptions;
 
@@ -78,7 +87,7 @@ export class IssueService {
      * 检查在会话限额之前，所以已满 10 份的会话重复报同一件事不算超限。脱敏失败的不存简述原文，也就没有可比的东西：
      * 它们不去重，各占一份限额。
      */
-    async record(sessionId: string, profile: string, input: {readonly tool: string; readonly issue: string}): Promise<{ok: true} | {ok: false; code: IssueFailure}> {
+    async record(sessionId: string, profile: string, input: {readonly tool: string; readonly issue: string}): Promise<{ok: true; readonly recorded: RecordedIssue} | {ok: false; code: IssueFailure}> {
         const {cell, clock, random, warn} = this.#options;
         const tool = input.tool.trim();
         const issue = input.issue.trim();
@@ -101,13 +110,14 @@ export class IssueService {
             sentEver: false,
             attempt: false,
         };
-        const written = await cell.update((state): {state: IssuesState; result: {outcome: Recorded; dropped: boolean}} => {
+        const written = await cell.update((state): {state: IssuesState; result: {outcome: Recorded; dropped: boolean; kept: IssueReport}} => {
             const live = pruneExpired(state, now);
             const dropped = live !== state;
             const mine = live.reports.filter((existing) => existing.sessionId === sessionId);
-            if (!redactionFailed && mine.some((existing) => !existing.redactionFailed && existing.issue === report.issue)) return {state: live, result: {outcome: "duplicate", dropped}};
-            if (mine.length >= MAX_ISSUES_PER_SESSION) return {state: live, result: {outcome: "session-limit", dropped}};
-            return {state: {...live, reports: [...makeRoom(live.reports), report]}, result: {outcome: "recorded", dropped}};
+            const same = redactionFailed ? undefined : mine.find((existing) => !existing.redactionFailed && existing.issue === report.issue);
+            if (same !== undefined) return {state: live, result: {outcome: "duplicate", dropped, kept: same}};
+            if (mine.length >= MAX_ISSUES_PER_SESSION) return {state: live, result: {outcome: "session-limit", dropped, kept: report}};
+            return {state: {...live, reports: [...makeRoom(live.reports), report]}, result: {outcome: "recorded", dropped, kept: report}};
         });
         if (!written.ok) {
             warn("feedback.issues-unwritable", "an issue report could not be stored", {step: "record", code: written.code, detail: written.detail});
@@ -116,7 +126,7 @@ export class IssueService {
         if (written.result.outcome === "recorded" || written.result.dropped) this.#options.changed();
         if (written.result.outcome === "recorded") this.#options.recorded();
         if (written.result.outcome === "session-limit") return {ok: false, code: "session-limit"};
-        return {ok: true};
+        return {ok: true, recorded: {tool: written.result.kept.tool, issue: written.result.kept.issue}};
     }
 
     /** 全部报告，按记下的先后从新到旧（输出 7）。记录读不出时是空列表。 */

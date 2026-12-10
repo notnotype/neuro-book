@@ -27,10 +27,12 @@ import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/c
 import {windowDesktopKey} from "nbook/shared/host";
 
 import {FEEDBACK_PLUGIN} from "../shared/contracts";
+import {issuesContract} from "../shared/issues";
 import {messagesContract} from "../shared/messages";
 import {feedbackText} from "../shared/text";
 import {setFeedbackDraftOpener} from "./card-context";
 import {windowEnvironment} from "./environment";
+import {remoteIssuesApi} from "./issues";
 import {remoteMessagesApi} from "./session";
 import {createFeedbackWindowHost, OPEN_FEEDBACK_COMMAND} from "./window-host";
 import type {FeedbackOpenRequest} from "./window-host";
@@ -84,6 +86,7 @@ export const openEntry = defineEntry({
         const agent = context.remote.use(agentSessionsContract);
         const host = createFeedbackWindowHost({
             api: remoteMessagesApi(context.remote.use(messagesContract)),
+            issues: remoteIssuesApi(context.remote.use(issuesContract)),
             environment: () => windowEnvironment({desktop: inDesktop, locale: displayLocale(settings)}),
             loadTitles: async () => {
                 const listed = await agent.list({});

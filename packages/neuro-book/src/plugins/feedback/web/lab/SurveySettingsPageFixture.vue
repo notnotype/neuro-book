@@ -3,6 +3,8 @@
  * “问卷”页的 Lab 场景。配置服务来自设置场景的局部宿主（用户层在内存里，页面拿到的是 `nbook.feedback` 自己的配置服务）；宿主读到的
  * 状态、正在取消的问卷与可不可写取场景的 props 层。写失败交给窗口的通知、“参加”“取消发送”改记进事件 tab。场景 id 里有两种要宿主
  * 配合：`invites-off` 开头的把用户层的“邀请我参加问卷”设成关，`write-failed` 让写都失败；`-english` 结尾的用英文界面。
+ * 最上面的发送设置行接内存版的问题报告来源（`memory-issues.ts`）和真实的 `IssuesStore`，点选项走真实的回答；`issue-` 开头的场景定初值：
+ * `issue-auto`、`issue-never` 已回答，`issue-blocked-<原因>` 前提不成立，其余没回答。
  */
 import {Button} from "@notnotype/nb-ui/components";
 import {onBeforeUnmount, ref} from "vue";
@@ -13,12 +15,21 @@ import {createSettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
 
 import {LabFixtureControls, type LabFixtureProps, useLabEventSink, useLabSubject} from "nbook/plugins/lab/web/scene-kit";
 
+import type {IssueBlocked} from "../../shared/issues";
 import SurveySettingsPage from "../components/SurveySettingsPage.vue";
+import {IssuesStore} from "../issues";
+import {createMemoryIssues} from "./memory-issues";
 
 const props = defineProps<LabFixtureProps>();
 const record = useLabEventSink();
 const subject = useLabSubject<typeof SurveySettingsPage>(() => props.input, ["join", "cancel"]);
 const scene = props.scene.replace(/-english$/u, "");
+
+const BLOCKS: Readonly<Record<string, IssueBlocked>> = {"issue-blocked-dev": "dev", "issue-blocked-env": "env", "issue-blocked-basic-off": "basic-off", "issue-blocked-no-notice": "no-notice"};
+const issuesApi = createMemoryIssues({setting: scene === "issue-auto" ? "auto" : scene === "issue-never" ? "never" : null, blocked: BLOCKS[scene] ?? null});
+const issues = new IssuesStore({api: issuesApi, warn: (event, message) => record("warn", {event, message})});
+void issues.start();
+onBeforeUnmount(() => issues.stop());
 
 const {invites} = feedbackSettings.settings;
 const host = createSettingsHost({
@@ -46,7 +57,7 @@ const reportWriteFailure: SettingsPageContext["reportWriteFailure"] = (subject, 
             <Button size="sm" variant="secondary" @click="toggleFailing">{{ failing ? "恢复写入" : "让写入失败" }}</Button>
         </LabFixtureControls>
         <div class="survey-settings-fixture">
-            <SurveySettingsPage v-bind="subject.bindings.value" :settings="settings" :report-write-failure="reportWriteFailure" data-lab-subject />
+            <SurveySettingsPage v-bind="subject.bindings.value" :settings="settings" :report-write-failure="reportWriteFailure" :issue-status="issues.status.value" data-lab-subject @answer-issue-setting="(value) => void issues.answer(value)" />
         </div>
     </div>
 </template>

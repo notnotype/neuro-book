@@ -37,7 +37,7 @@ const detail = computed(() => {
     return summary === "" ? text(note) : `${summary} · ${text(note)}`;
 });
 
-const renderer = computed(() => props.registry.resolveTool(props.step.call.name));
+const renderer = computed(() => props.registry.resolveTool(props.step.call.name, props.step.call.toolId));
 
 /** 单文件改动的增删行；多文件的补丁不在行内显示统计。 */
 const stat = computed(() => {

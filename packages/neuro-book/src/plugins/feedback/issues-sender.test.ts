@@ -796,7 +796,7 @@ describe("验收 3 与输出 7：前提不成立", () => {
         await target.present();
 
         const result = await report(world, "一件事");
-        expect(result).toEqual({text: "已记下。"});
+        expect(result).toMatchObject({text: "已记下。"});
         expect(await statusesOf(world)).toEqual(["pending"]);
         clock.advance(SEND_DELAY_SPAN_MS);
         await quiet();

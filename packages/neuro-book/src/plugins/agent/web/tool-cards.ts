@@ -25,6 +25,12 @@ export interface ToolCards {
     receiver(): ContributionReceiver<AgentToolCardDeclaration, AgentToolCardImplementation>;
 }
 
+/** 失败的调用（出错、参数不合、结果不明；被拒绝执行不算，同 `toolCallPhase`）行尾写的原因：没有原因时空串。 */
+function failureOf(call: ToolCallView): string {
+    const failed = call.status === "error" || call.status === "invalid" || call.status === "unknown";
+    return failed ? (call.error ?? call.result?.text ?? "") : "";
+}
+
 /** `report`：贡献不合、组件加载失败时写诊断，不抛出。 */
 export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-failed", message: string) => void): ToolCards {
     /** 按发布先后；同一个工具只认先到的。 */
@@ -72,13 +78,15 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
         for (const handle of list) {
             if (invalid(handle) !== null) continue;
             const component = componentOf(handle);
+            const {title} = handle.declaration;
             valid.push({
                 id: handle.id,
                 toolIds: [handle.declaration.tool],
                 category: "other",
                 icon: "i-lucide-puzzle",
-                label: "",
-                summary: (call) => call.name,
+                // 给了标题时行上写标题；行尾只在失败时写原因（没有这一句，出错的行看不出错在哪），不再重复工具名。
+                label: title ?? "",
+                summary: title === undefined ? (call) => call.name : failureOf,
                 presentation: handle.declaration.presentation,
                 ...(handle.declaration.presentation === "node" ? {node: component} : {detail: component}),
             });

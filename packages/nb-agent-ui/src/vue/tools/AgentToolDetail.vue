@@ -22,7 +22,7 @@ const emit = defineEmits<{
 
 const {t, text, locale} = useAgentText();
 
-const renderer = computed(() => props.registry.resolveTool(props.call.name));
+const renderer = computed(() => props.registry.resolveTool(props.call.name, props.call.toolId));
 const adapter = computed(() => renderer.value.detail ?? null);
 /**
  * 没有详情组件时画渲染器给的 diff；给不出（null）时与没有适配一样，显示原始数据。参数只给了预览的（`argsPreview`）不画 diff：

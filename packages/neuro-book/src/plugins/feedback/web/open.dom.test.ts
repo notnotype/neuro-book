@@ -325,6 +325,87 @@ describe("草稿提醒（输出 8；issue-reports.md 输出 15）", () => {
     });
 });
 
+describe("问题报告的询问（issue-reports.md 输出 9、10、15）", () => {
+    /** 真实的 `report_issue` 调用记下一份报告：设置没问过、有待发的、窗口合格，服务端就把询问交给这个窗口。 */
+    const report = (opened: Opened, session: string, issue: string): Promise<unknown> => opened.world.callReportTool(session, "nbook.agent.main", {tool: "read", issue});
+
+    it("记下报告：发一条常驻的中性通知，标题问要不要发给开发者，写份数与不带什么，动作“查看”", async () => {
+        const opened = await open();
+        await eligible(opened);
+        await report(opened, "sa", "第一件事");
+        await waitUntil("the inquiry is shown", () => entries(opened).length === 1);
+        const notice = entries(opened)[0]!;
+        expect(notice.tone).toBe("neutral");
+        expect(text.t(notice.title!)).toBe("要把 Agent 遇到的问题发给开发者吗？");
+        expect(text.t(notice.message)).toBe("有 1 份问题报告等你决定，不包含账号、设备或安装标识。");
+        expect(text.t(notice.action!.label)).toBe("查看");
+        expect(opened.notifications.queue.notifications.value.map((item) => item.duration)).toEqual([0]);
+    });
+
+    it("设置在别处回答了：通知被撤回，不回告（不是用户关的）", async () => {
+        const opened = await open();
+        await eligible(opened);
+        await report(opened, "sa", "第一件事");
+        await waitUntil("the inquiry is shown", () => entries(opened).length === 1);
+
+        const other = await opened.world.window("w2");
+        const answered = await other.issues.answerIssueSetting({value: "never"});
+        expect(answered.ok && answered.value.written).toBe(true);
+        await waitUntil("the inquiry is withdrawn", () => entries(opened).length === 0);
+        expect(opened.notifications.queue.notifications.value).toEqual([]);
+        await flushPromises();
+        expect(settledKinds(opened.tap)).toEqual([]);
+    });
+
+    it("点动作“查看”：打开窗口停在“Agent 遇到的问题”页，通知移除，回告一次 inquiry，设置没有被写", async () => {
+        const opened = await open();
+        await mountWindowOverlay(opened);
+        await eligible(opened);
+        await report(opened, "sa", "第一件事");
+        await waitUntil("the inquiry is shown", () => entries(opened).length === 1);
+
+        opened.notifications.center.run(entries(opened)[0]!.id);
+        await waitUntil("the window opens on the issues tab", () => selectedTab() === "issues");
+        expect(entries(opened)).toEqual([]);
+        await waitUntil("the settle is reported", () => settledKinds(opened.tap).length === 1);
+        expect(settledKinds(opened.tap)).toEqual(["inquiry"]);
+        const status = await (await opened.world.window("w2")).issues.status({});
+        expect(status.ok && status.value.setting).toBeNull();
+    });
+
+    it("窗口里的“Agent 遇到的问题”页接真实的服务端：列出记下的报告，窗口开着时新记的也进来；点“删除”服务端那份也没了", async () => {
+        const opened = await open();
+        await mountWindowOverlay(opened);
+        await report(opened, "sa", "第一件事");
+        await opened.commands.execute(OPEN_FEEDBACK_COMMAND, {tab: "issues"}, {source: "user"});
+        await waitUntil("the report is listed", () => document.querySelectorAll("[data-feedback-issue]").length === 1);
+        expect(selectedTab()).toBe("issues");
+        expect($("[data-feedback-issue]")!.textContent).toContain("第一件事");
+
+        await report(opened, "sb", "第二件事");
+        await waitUntil("the new report arrives", () => document.querySelectorAll("[data-feedback-issue]").length === 2);
+
+        $<HTMLButtonElement>("[data-feedback-issue] [data-feedback-issue-delete]")!.click();
+        await waitUntil("the row is removed", () => document.querySelectorAll("[data-feedback-issue]").length === 1);
+        expect((await opened.world.issues())?.reports).toHaveLength(1);
+    });
+
+    it("点关闭：回告一次 inquiry，不写发送设置，报告还在待发", async () => {
+        const opened = await open();
+        await eligible(opened);
+        await report(opened, "sa", "第一件事");
+        await waitUntil("the inquiry is shown", () => entries(opened).length === 1);
+
+        opened.notifications.queue.notifications.value[0]!.onDismiss?.();
+        await waitUntil("the close is reported", () => settledKinds(opened.tap).length === 1);
+        expect(settledKinds(opened.tap)).toEqual(["inquiry"]);
+        const issues = await opened.world.issues();
+        expect(issues?.reports.map((item) => item.status)).toEqual(["pending"]);
+        const status = await (await opened.world.window("w2")).issues.status({});
+        expect(status.ok && status.value.setting).toBeNull();
+    });
+});
+
 describe("问卷邀请的回告", () => {
     const SURVEY = "winter-2026";
     const listed = (): FeedbackState => ({...initialState("2026-11-01"), list: {surveys: [storedSurvey(SURVEY, NOW + 30 * DAY, {title: "冬季调查"})], skewMs: 0}, lastAutoFetchDay: localDate(NOW)});

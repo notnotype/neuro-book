@@ -5,15 +5,22 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import type {ToolCallView} from "@notnotype/nb-agent-ui";
+import {createAgentViewRegistry} from "@notnotype/nb-agent-ui";
+import type {MessageView, ToolCallView} from "@notnotype/nb-agent-ui";
+import {AgentConversationTurn, provideAgentView} from "@notnotype/nb-agent-ui/lab";
+import {builtinContributions} from "@notnotype/nb-agent-ui/vue";
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {defineComponent, h} from "vue";
 
 import {provideDraftIndexApi} from "nbook/plugins/feedback/web/draft-index";
 import {createMemoryMessages, draftSummary} from "nbook/plugins/feedback/web/lab/memory-messages";
 import {feedbackCatalogs} from "nbook/plugins/feedback/web/text";
-import {DRAFT_CARD, DRAFT_CARD_IMPLEMENTATION, draftCardsEntry} from "nbook/plugins/feedback/web/tool-cards";
+import {DRAFT_CARD, DRAFT_CARD_IMPLEMENTATION, draftCardsEntry, ISSUE_LINE, ISSUE_LINE_IMPLEMENTATION} from "nbook/plugins/feedback/web/tool-cards";
+import {FEEDBACK_REPORT_TOOL} from "nbook/plugins/feedback/shared/issues";
 import {FEEDBACK_DRAFT_TOOL} from "nbook/plugins/feedback/shared/messages";
+import {conversationContext} from "nbook/plugins/lab/web/fixtures/nb-agent-ui/data";
+import {labAgentRenderers, labAgentServices, provideLabMarkdown} from "nbook/plugins/lab/web/fixtures/nb-agent-ui/host";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {TOOL_CARDS_POINT} from "../shared/tool-card-point";
@@ -74,5 +81,95 @@ describe("feedback_draft 卡片经 agent.toolCards 登记", () => {
         expect(card.attributes("data-draft-id")).toBe("d-1");
         expect(card.text()).toContain("引用失联");
         expect(wrapper.find("[data-tool-card-failed]").exists()).toBe(false);
+    }, 30_000);
+});
+
+describe("report_issue 的一行经 agent.toolCards 登记", () => {
+    /** 把反馈插件真入口里的声明与加载发布给真实的接收者，交回它登记的项。 */
+    function published() {
+        const reports: string[] = [];
+        const cards = createToolCards((code, message) => reports.push(`${code}: ${message}`));
+        const contribution = draftCardsEntry.contributions?.find((candidate) => candidate.id === ISSUE_LINE);
+        expect(contribution?.capability).toBe(TOOL_CARDS_POINT);
+        cards.receiver().published?.({
+            capability: TOOL_CARDS_POINT,
+            id: ISSUE_LINE,
+            plugin: "nbook.feedback",
+            entry: "draft-cards",
+            generation: 1,
+            kind: "entry",
+            declaration: contribution?.declaration as AgentToolCardDeclaration,
+            published: true,
+            implementation: (): AgentToolCardImplementation => ISSUE_LINE_IMPLEMENTATION,
+        } as unknown as ContributionHandle<AgentToolCardDeclaration, AgentToolCardImplementation>, undefined as never);
+        return {cards, reports};
+    }
+
+    const issueCall = (patch: Partial<ToolCallView> = {}): ToolCallView => ({
+        id: "c2",
+        name: "report_issue",
+        toolId: FEEDBACK_REPORT_TOOL,
+        status: "success",
+        args: {tool: "edit", issue: "调用里写的简述"},
+        result: {text: "已记下。", truncated: false, details: {tool: "edit", issue: "记下的简述 <path>"}},
+        ...patch,
+    });
+
+    /** 用登记项建注册表，摆一轮对话（同 Lab 场景）；行在运行中的一轮里才露出来，所以这一轮是 streaming。 */
+    async function mountTurn(call: ToolCallView) {
+        const {cards, reports} = published();
+        const registry = createAgentViewRegistry([...builtinContributions, {source: "agent.toolCards", tools: cards.entries.value}]);
+        const port = testTextPort("zh-CN", {"nbook.feedback": feedbackCatalogs});
+        const messages: MessageView[] = [
+            {kind: "user", id: "u1", timestamp: 1_000, intent: "normal", blocks: [{kind: "text", text: "修一下转场。"}], contentOmitted: false},
+            {kind: "assistant", id: "a1", timestamp: 2_000, status: "streaming", text: "", thinking: "", model: "deepseek-chat", toolCalls: [call], contentOmitted: false},
+        ];
+        // 对话视图要的两项注入（Markdown 与渲染器）只能在 setup 里给，所以包一层。
+        const turnProps = {messages, ctx: conversationContext({messages, run: {status: "running", phase: ""}, now: 4_000}), services: labAgentServices(), registry, latest: true, first: true, processDisclosure: "live"} as const;
+        const Host = defineComponent({
+            setup: () => {
+                provideLabMarkdown();
+                provideAgentView({renderers: () => labAgentRenderers});
+                return () => h(AgentConversationTurn, turnProps);
+            },
+        });
+        const wrapper = mount(Host, {global: {provide: provideText(port)}, attachTo: document.body});
+        cleanup.push(() => wrapper.unmount());
+        await flushPromises();
+        return {wrapper, cards, reports};
+    }
+
+    const toggle = (wrapper: ReturnType<typeof mount>) => wrapper.get(".nb-collapsible-row button");
+
+    it("接收者按 line 登记；标题来自声明，行上不写工具名", async () => {
+        const {cards, reports} = published();
+        expect(reports).toEqual([]);
+        const [entry] = cards.entries.value;
+        expect(entry?.toolIds).toEqual([FEEDBACK_REPORT_TOOL]);
+        expect(entry?.presentation).toBe("line");
+        expect(entry?.detail).toBeDefined();
+        expect(entry?.node).toBeUndefined();
+        expect(entry?.summary(issueCall())).toBe("");
+        expect(entry?.summary(issueCall({status: "error", error: "这个会话已经记了 10 份。", result: undefined}))).toBe("这个会话已经记了 10 份。");
+    });
+
+    it("一行写“向开发者报告了一个问题”；展开是记下的工具与简述", async () => {
+        const {wrapper, reports} = await mountTurn(issueCall());
+        await vi.waitFor(() => expect(wrapper.text()).toContain("向开发者报告了一个问题"), {timeout: 15_000});
+        expect(wrapper.text()).not.toContain("记下的简述");
+        await toggle(wrapper).trigger("click");
+        await vi.waitFor(() => expect(wrapper.find("[data-feedback-card='issue']").exists()).toBe(true), {timeout: 15_000});
+        expect(wrapper.get("[data-feedback-card='issue'] code").text()).toBe("edit");
+        expect(wrapper.text()).toContain("记下的简述 <path>");
+        expect(reports).toEqual([]);
+    }, 30_000);
+
+    it("失败的调用：行尾写原因，展开不画工具与简述", async () => {
+        const {wrapper} = await mountTurn(issueCall({status: "error", error: "这个会话已经记了 10 份。", result: undefined}));
+        await vi.waitFor(() => expect(wrapper.text()).toContain("向开发者报告了一个问题"), {timeout: 15_000});
+        expect(wrapper.text()).toContain("这个会话已经记了 10 份。");
+        await toggle(wrapper).trigger("click");
+        await flushPromises();
+        expect(wrapper.find("[data-feedback-card='issue']").exists()).toBe(false);
     }, 30_000);
 });

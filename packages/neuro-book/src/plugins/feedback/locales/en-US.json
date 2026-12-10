@@ -23,6 +23,12 @@
         "reminder": {
             "message": "A feedback draft is waiting for your review",
             "review": "Review"
+        },
+        "inquiry": {
+            "title": "Send the issues your agent runs into to the developers?",
+            "message_one": "{{count}} issue report is waiting for your decision. No account, device or install identifiers are included.",
+            "message_other": "{{count}} issue reports are waiting for your decision. No account, device or install identifiers are included.",
+            "view": "View"
         }
     },
     "invite": {
@@ -112,6 +118,10 @@
             "env": "Turned off (environment variable)",
             "stale": "New surveys can't be fetched right now",
             "empty": "No surveys right now"
+        },
+        "issues": {
+            "group": "Agent issues",
+            "title": "Send issues the agent runs into"
         }
     },
     "window": {
@@ -205,7 +215,11 @@
             "deleteDraftConfirm": "Delete draft",
             "deleteSentTitle": "Remove this entry from this device?",
             "deleteSentDescription": "Only this local record is removed. Feedback already received is unchanged.",
-            "deleteSentConfirm": "Remove"
+            "deleteSentConfirm": "Remove",
+            "clearIssuesTitle_one": "Clear this issue report?",
+            "clearIssuesTitle_other": "Clear all {{count}} issue reports?",
+            "clearIssuesDescription": "This cannot be undone.",
+            "clearIssuesConfirm": "Clear all"
         },
         "status": {
             "required": "{{field}} is required",
@@ -227,6 +241,25 @@
             "saved": "Saved",
             "networkDev": "This build does not send feedback",
             "networkEnv": "Turned off (environment variable)"
+        },
+        "issues": {
+            "listHeading": "Reports",
+            "promptHeading": "With automatic sending on, these and future reports will be sent",
+            "setting": {
+                "auto": "Automatic sending is on",
+                "never": "Automatic sending is off"
+            },
+            "clearAll": "Clear all",
+            "delete": "Delete",
+            "deleteOne": "Delete report",
+            "redactFailed": "Redaction failed; text not stored",
+            "emptyTitle": "No issue reports yet",
+            "statuses": {
+                "pending": "Waiting",
+                "sent": "Sent",
+                "never": "Don't send",
+                "rejected": "Rejected"
+            }
         }
     },
     "tools": {
@@ -243,6 +276,16 @@
             "label": "Reported an issue to the developers",
             "tool": "Tool",
             "issue": "Summary"
+        }
+    },
+    "issues": {
+        "autoSend": "Send automatically",
+        "neverSend": "Don't send",
+        "reasons": {
+            "dev": "This build does not send reports",
+            "env": "Turned off (environment variable)",
+            "basicOff": "Basic stats are off",
+            "noNotice": "Sending notice not reviewed yet"
         }
     }
 }

@@ -187,31 +187,27 @@ describe("ReportIssueLine", () => {
         return wrapper;
     };
 
-    it("默认收起一行；展开看到记下的工具与简述（取结果里的那一份）", async () => {
+    it("画记下的工具（等宽）与简述，取结果里的那一份，不取调用参数", () => {
         const wrapper = mountLine(issueCall());
         expect(wrapper.get("[data-feedback-card='issue']").attributes("data-state")).toBe("done");
-        expect(wrapper.text()).toContain("向开发者报告了一个问题");
-        expect(wrapper.text()).not.toContain("记下的简述");
-        await wrapper.get("button").trigger("click");
-        await flushPromises();
+        expect(wrapper.get("code").text()).toBe("edit");
         expect(wrapper.text()).toContain("记下的简述 <path>");
+        expect(wrapper.text()).not.toContain("调用里写的简述");
+        // 行的标题、状态与展开由接收者画（见 agent/web/tool-cards.feedback.dom.test.ts），这里不画。
+        expect(wrapper.text()).not.toContain("向开发者报告了一个问题");
+        expect(wrapper.find("button").exists()).toBe(false);
+    });
+
+    it("还没有结果时取调用参数", () => {
+        const wrapper = mountLine(issueCall({status: "running", result: undefined}));
+        expect(wrapper.get("[data-feedback-card='issue']").attributes("data-state")).toBe("running");
+        expect(wrapper.text()).toContain("调用里写的简述");
         expect(wrapper.get("code").text()).toBe("edit");
     });
 
-    it("还没有结果时展开取调用参数", async () => {
-        const wrapper = mountLine(issueCall({status: "running", result: undefined}));
-        expect(wrapper.get("[data-feedback-card='issue']").attributes("data-state")).toBe("running");
-        await wrapper.get("button").trigger("click");
-        await flushPromises();
-        expect(wrapper.text()).toContain("调用里写的简述");
-    });
-
-    it("失败：整行写失败原因，展开只有原因没有工具与简述", async () => {
+    it("失败的调用什么也不画：原因由对话视图的详情容器画", () => {
         const wrapper = mountLine(issueCall({status: "error", error: "这个会话已经记了 10 份。", result: undefined}));
-        expect(wrapper.get("[data-feedback-card='issue']").attributes("data-state")).toBe("error");
-        expect(wrapper.text()).toContain("这个会话已经记了 10 份。");
-        await wrapper.get("button").trigger("click");
-        await flushPromises();
-        expect(wrapper.find("dl").exists()).toBe(false);
+        expect(wrapper.find("[data-feedback-card='issue']").exists()).toBe(false);
+        expect(wrapper.text()).toBe("");
     });
 });
