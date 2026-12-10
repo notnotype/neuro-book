@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 16 轮：章节编排剩下的窗口</title>
+<title>第 17 轮：因果网编辑视图</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; --group: #f3f0e8; }
 * { box-sizing: border-box; }
@@ -29,73 +29,103 @@ ol.steps { margin: 16px 0 0; padding-left: 1.4em; }
 ol.steps li + li { margin-top: 4px; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 .crop { max-width: 540px; }
+.quad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .quad { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
 <main>
-<h1>第 16 轮：章节编排剩下的窗口</h1>
+<h1>第 17 轮：因果网编辑视图</h1>
 
-<section data-nbdev-question="r16-plotline" data-nbdev-type="confirm" data-nbdev-label="剧情线窗口与侧栏剧情线一区">
-  <h2>剧情线窗口与侧栏的“剧情线”一区这样可以吗？</h2>
-  <p class="rec"><strong>推荐通过：版式照编辑场景窗口，名字与意图当窗头，主支、明暗、状态、颜色放进横带；下面是核心人物与这条线在当前世界线上的场景，点一行就关窗、选中那张卡。侧栏的行照“视角”一区的写法。</strong></p>
+<section data-nbdev-question="r17-net" data-nbdev-type="confirm" data-nbdev-label="因果网的看法：焦点加前后两层">
+  <h2>因果网照这个样子看，可以吗？</h2>
+  <p class="rec"><strong>推荐通过：焦点那一场居中、列出它的拍，左边两层前因、右边两层后果，两层外收成“还有 N 场”；长篇 625 场时一屏也只有十来张卡，看得清。跨层的线从卡片外圈绕过去，不穿过中间的卡片。</strong></p>
   <div class="pair">
     <div class="fig">
-      <h3>编辑“兄妹的心结”，侧栏“剧情线”一区展开</h3>
-      <img class="shot" src="r16/plotline-edit.webp" alt="剧情线窗口：拖动条写“剧情线”；大字“兄妹的心结”，下面一句意图；浅底横带里层级（主线、支线）、明暗（明线、暗线）、状态（进行中、休眠、已收束）、颜色九个色块；下面核心人物“星瑾、星瑕”，场景七行“第 1 场 第 1 章 第一个早上”到“设想 第 7 章 深夜对质”；页脚取消、保存。右边侧栏“剧情线”一区五行：色点、名字，下面一行“支线 · 明线 进行中 7 场”">
+      <h3>焦点“家长会上的旧部下”</h3>
+      <img class="shot" src="r17/focus.webp" alt="因果网：中间放大的焦点卡“家长会上的旧部下”列出四拍，第 4 拍标“未讲”；左边两列前因：被利用又被抛弃、重来的那个晚上，再往左彗的工作室、大灾难、用钱说话，最左端头“还有 3 场更早的前因”；右边两列后果：巡检组重查、一起吃晚饭、校门外的白车，再往右雨夜封锁旧址、深夜对质（设想，虚边），最右端头“还有 2 场后果”；重来的那个晚上卡上一行引用“← 那句话 主线”；顶栏左边世界线与剧情线筛选，中间方向与层数，右边后退、未接因 1、悬尾 2、倒置 1、撤销重做；右下缩放 82%">
     </div>
     <div class="side">
       <div class="fig">
-        <h3>新建：名字空着时描红，“新建”禁用</h3>
-        <img class="shot" src="r16/plotline-new.webp" alt="新建剧情线：名字框描红写着占位“剧情线名称（必填）”，意图占位“这条线要推进什么”，横带同上，核心人物空着，没有场景一段，“新建”按钮灰着">
+        <h3>霜钟录 200 章，焦点第 120 章</h3>
+        <img class="shot" src="r17/long.webp" alt="长篇样本的因果网：焦点“铭文里的第二个名字”，左边三张前因卡各带端头“还有 27 场更早的前因”“还有 3 场”“还有 2 场”，右边后果里有一个待定决策框“陆九在南港怎…”框着两个设想；顶栏未接因 83、悬尾 102、倒置 1">
       </div>
-      <div class="fig">
-        <h3>590 宽</h3>
-        <img class="shot" src="r16/plotline-narrow.webp" alt="590 宽的剧情线窗口：层级、明暗、状态三行分段选择各占满一行，颜色一行九个色块，页脚按钮仍靠右">
+      <div class="fig crop">
+        <h3>590 宽：自动改成上下排</h3>
+        <img class="shot" src="r17/narrow.webp" alt="590 宽的因果网：前因在上、后果在下，焦点卡居中；顶栏方向与层数收进“视图”按钮">
       </div>
-    </div>
-  </div>
-  <table style="margin-top:20px">
-    <tr><th>入口</th><th>做法</th></tr>
-    <tr><td>侧栏“剧情线”一区</td><td>排在“待排”与“视角”之间；区标题右端加号新建；行尾悬停才出现穿线、编辑；休眠与已收束的行淡一档</td></tr>
-    <tr><td>卡片上的剧情线胶囊</td><td>点开的前后场浮层里加“编辑剧情线”</td></tr>
-    <tr><td>改名、改色</td><td>卡片胶囊、穿线下拉、侧栏与编辑场景窗口里的胶囊一起变，能撤销</td></tr>
-  </table>
-</section>
-
-<section data-nbdev-question="r16-others" data-nbdev-type="confirm" data-nbdev-label="视角、待定决策窗口与拍板浮层">
-  <h2>编辑视角、新建待定决策两个窗口与拍板浮层这样改可以吗？</h2>
-  <p class="rec"><strong>推荐通过：两个窗口的拖动条、窗头、标签与页脚和编辑场景窗口同一条左边线（实测四个窗口都是 0 像素差）；视角有五个短属性，放进横带；待定决策只有剧情线、截点两项，不要横带，免得把“问题、候选”隔开。两题都通过，章节编排整块定稿。</strong></p>
-  <div class="stack">
-    <div class="pair" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr)">
-      <div class="fig">
-        <h3>编辑视角“星瑕家里”</h3>
-        <img class="shot" src="r16/pov-window.webp" alt="编辑视角窗口：拖动条写“视角”，大字“星瑕家里”；浅底横带里关联类型（人物、地点、主题）、关联对象“南城公寓”、起始章“前史 · 旧日档案”、退役章“未退役（持续至末尾）”、轨道色八个色块；页脚取消、保存">
-      </div>
-      <div class="fig">
-        <h3>新建待定决策</h3>
-        <img class="shot" src="r16/decision-window.webp" alt="新建待定决策窗口：拖动条写“待定决策”，大字问题“巡检组从哪条线索查到旧魔偶”；剧情线“官方的腐败”与截点“第 8 章前”并排；候选设想两个一样高的输入框，行尾叉号删除，下面“加一项候选”；页脚左边“有未保存的修改”，右边取消、新建">
-      </div>
-    </div>
-    <div class="fig crop">
-      <h3>拍板浮层</h3>
-      <img class="shot" src="r16/resolve-popover.webp" alt="拍板浮层：标题“星瑾怎么认出哥哥”，选择候选两张选项框（自己撞见变身、彗说漏了嘴，各带一句描述），排入章节“第 4 章 · 家长会与旧账”与视角“学校”两个小号下拉，右下取消、拍板">
     </div>
   </div>
   <table style="margin-top:20px">
     <tr><th>行为</th><th>做法</th></tr>
-    <tr><td>新建待定决策</td><td>问题空着描红；问题空着或候选不到两项时“新建”禁用，不写原因</td></tr>
-    <tr><td>拍板</td><td>选一个候选拍板，它转成计划排进所选章节，待定决策从待排里移走</td></tr>
+    <tr><td>焦点</td><td>跟着章节编排的选中走；没选中时“在看”那一章的几场并排在中间，不列拍；点一张卡，卡片带过渡移到新位置；顶栏“后退”回到上一个焦点</td></tr>
+    <tr><td>层数</td><td>顶栏 1、2、3 层，缺省 2；点端头只沿那一支往外长一层</td></tr>
+    <tr><td>确定度</td><td>已发生实底，计划虚边，设想再淡一档；章号是卡片右下的小字</td></tr>
+    <tr><td>世界线</td><td>一次看一条；跨世界线的前因在卡片上写成一行引用，点它切过去并把焦点移到那一场；分叉的那张卡上有入口</td></tr>
+    <tr><td>只看一条剧情线</td><td>顶栏选一条线，其余卡片淡到约三成，不拿掉</td></tr>
+    <tr><td>三张清单</td><td>未接因、悬尾、倒置在顶栏只显示数字，点开列出，点一条焦点移过去</td></tr>
   </table>
 </section>
 
-<section data-nbdev-question="r16-lib" data-nbdev-type="multi" data-nbdev-label="这一轮复盘出的三处组件，选你同意改的" data-nbdev-recommend="object-header,swatch-names,field-center">
-  <h2>这一轮复盘出的三处组件，改吗？</h2>
-  <p class="rec"><strong>推荐三条都改：第一条现在是四个窗口各抄一份；后两条一条读屏念出“oklch(0.58 0.14 40)”，一条要窗口写样式把标签挪正，都是调用方在替组件补。</strong></p>
+<section data-nbdev-question="r17-edit" data-nbdev-type="confirm" data-nbdev-label="因果网里的编辑操作">
+  <h2>接前因、写“为什么”、加设想、合成待定决策这样做，可以吗？</h2>
+  <p class="rec"><strong>推荐通过：都在图上就地做，不另开面板；接错了、成环了当场提示，撤销能退回。改场景内容仍开已定稿的编辑场景窗口。</strong></p>
+  <div class="quad">
+    <div class="fig">
+      <h3>从“便利店”的接点拖到“一起吃晚饭”上接前因</h3>
+      <img class="shot" src="r17/connect-drag.webp" alt="拖线接前因：从便利店卡片右边的接点拉出一条蓝色虚线，拖向下方的一起吃晚饭">
+    </div>
+    <div class="fig">
+      <h3>点一条线：改“为什么”、断开</h3>
+      <img class="shot" src="r17/edge.webp" alt="选中“重来的那个晚上 → 家长会上的旧部下”这条线，浮层标题写这两场，下面“为什么”输入框里是“兄妹刚松动关系，星瑕想靠亲自出席家长会补回缺席”，左下红色“断开前因”，右下“保存”">
+    </div>
+    <div class="fig">
+      <h3>在“巡检组重查”上点加号：由此可能……</h3>
+      <img class="shot" src="r17/idea-inline.webp" alt="巡检组重查后面一层出现一张虚边的新卡，标“由此可能”，输入框里写着“旧部下暗中扣下档案”，一条虚线从巡检组重查连过来">
+    </div>
+    <div class="fig">
+      <h3>勾选两个设想，合成待定决策</h3>
+      <img class="shot" src="r17/merge-bar.webp" alt="魔偶信号失效、深夜对质两张设想卡右上角的方框打了勾，底部浮着一条“已选 2 个设想 合成待定决策 取消”；右上已有的待定决策框“星瑾怎么认出哥哥”框着两个设想，框头有“拍板”">
+    </div>
+  </div>
+  <table style="margin-top:20px">
+    <tr><th>操作</th><th>做法</th></tr>
+    <tr><td>接前因</td><td>悬停卡片露出接点，拖到另一张卡上松手；会成环的不让接，顶上提示“已是它的后果”；倒置的照接，提示已构成倒置</td></tr>
+    <tr><td>“为什么”</td><td>可以不填；连线平时不显示它，有“为什么”的线中点有一个小点，悬停出字</td></tr>
+    <tr><td>由此可能……</td><td>新设想就地写标题，回车确定、Esc 放弃，前因就是这一场</td></tr>
+    <tr><td>合成待定决策</td><td>只有还没进决策的设想能勾；合成时打开已定稿的新建待定决策窗口，候选就是勾的这几场，补上问题即可</td></tr>
+    <tr><td>拍板</td><td>决策框头的“拍板”用原来的浮层；选中的转成计划，没选中的不再显示</td></tr>
+  </table>
+</section>
+
+<section data-nbdev-question="r17-side" data-nbdev-type="confirm" data-nbdev-label="和章节编排并排">
+  <h2>章节编排与因果网并排开着时这样联动，可以吗？</h2>
+  <p class="rec"><strong>推荐通过：一边讲述顺序、一边因果，两边共用一份数据和撤销；在任一边选中一场，另一边跟着选中、焦点移过去。章节编排顶栏的“因果网”按钮在右边打开它，分隔条能拖、能收起。</strong></p>
+  <div class="fig">
+    <img class="shot" src="r17/side.webp" alt="左边章节编排（纵向单轴，第 4 章，选中家长会上的旧部下，底部因果条），右边因果网（上下排，同一场是焦点）；左边顶栏右端有因果网按钮">
+  </div>
+</section>
+
+<section data-nbdev-question="r17-lib" data-nbdev-type="multi" data-nbdev-label="这一轮复盘出的两处组件，选你同意改的" data-nbdev-recommend="splitter-collapse,radio-group">
+  <h2>这一轮复盘出的两处组件，改吗？</h2>
+  <p class="rec"><strong>推荐两条都改：都是调用方要替组件填用不上的东西，或者错了要到运行时才知道。</strong></p>
   <table>
     <tr><th>改动</th><th>现在</th></tr>
-    <tr data-nbdev-option="object-header" data-nbdev-label="浮动窗口提供对象窗口的抬头"><td>FloatingWindow 提供对象窗口的抬头：拖动条（种类小字、右端控件、给关闭按钮让位）、名字一档大字、名字下一句话</td><td>编辑场景、剧情线、视角、待定决策四个窗口都是这套抬头；编辑场景窗口自己写了一份，另外三个共用草稿里抽的一个组件，拖动、让位、左边线都靠约定的 CSS 变量与属性拼出来</td></tr>
-    <tr data-nbdev-option="swatch-names" data-nbdev-label="色块可以带名字"><td>ColorSwatches 的色块可以带名字</td><td>色块只收颜色值，读屏念的是“oklch(0.58 0.14 40)”；色板本来有名字（青黛、松绿、赭石……），传不进去</td></tr>
-    <tr data-nbdev-option="field-center" data-nbdev-label="横排字段里没有文字的控件与标签对齐"><td>Field 横排时，没有文字的控件（色块这类）与标签对齐</td><td>横排按文字基线对齐，色块没有文字，标签比色块中线低 7 像素；剧情线、视角两个窗口各写了一条样式改成居中</td></tr>
+    <tr data-nbdev-option="splitter-collapse" data-nbdev-label="Splitter 收起策略的阈值与恢复尺寸可以不填"><td>nb-layout 的 Splitter：面板的收起策略里，收起、展开两个拖动阈值给缺省值，恢复尺寸缺省取面板的缺省尺寸</td><td>四项都必填。只用按钮开关的面板也得写，章节编排的侧栏与并排宿主各写了一遍 24、24 和缺省尺寸</td></tr>
+    <tr data-nbdev-option="radio-group" data-nbdev-label="DropdownMenu 的单选项在类型上必须写 group"><td>nb-ui 的 DropdownMenu：单选项在类型上必须写 group</td><td>group 不参与渲染，漏写时只在运行时打一条警告；这次世界线菜单漏写，到截图检查才发现</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>下一轮直接改</h2>
+  <table>
+    <tr><th>问题</th><th>改法</th></tr>
+    <tr><td>焦点是“星瑾发现魔偶”时，“重来的那个晚上”被摆在焦点右边，看着像焦点的后果；它其实是待定决策“星瑾怎么认出哥哥”的另一个前因</td><td>和别的场景的“另有前因”一样不进图</td></tr>
+    <tr><td>没有“加前因”的候选列表，只能拖线</td><td>卡片上加“加前因”，从候选里选（按相关度排）；键盘也能用</td></tr>
+    <tr><td>连线浮层里“断开前因”是实心红按钮，比“保存”还重</td><td>改成次要样式</td></tr>
+    <tr><td>长篇里待定决策框的问题被截断</td><td>框头的问题换行显示</td></tr>
+    <tr><td>连线浮层锚在画布里另放的一个隐形元素上</td><td>改用 Popover 已有的 reference，传算出来的连线中点</td></tr>
+    <tr><td>样本里演示倒置的那条前因接成了环（第一个早上与用钱说话互为前因）</td><td>改成不成环的倒置</td></tr>
   </table>
 </section>
 
@@ -103,10 +133,8 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <h2>核过，不是问题</h2>
   <table>
     <tr><th>Gemini 报的</th><th>核实</th></tr>
-    <tr><td>FloatingWindow 不传高度时正文塌成零高</td><td>md 档的高度本来随内容；是窗口里的内层写了 flex 基准 0 才塌，改成按内容后正常，属于写法问题</td></tr>
-    <tr><td>拍板浮层的选项框不随小号变小</td><td>每个候选是标题加一句描述，两行字本来比小号下拉高；组件文档写明选项框不分尺寸</td></tr>
-    <tr><td>IconButton 没有叫 ghost 的变体</td><td>它的 default 就是无框的那一种，只是名字不同；改名要动全部调用方，收益小</td></tr>
-    <tr><td>页脚按钮铺满整行时不显示“有未保存的修改”</td><td>只在 420 像素以下的窄框里这样，组件按手机宽度设计：平时不占那一行，关窗时照样问要不要放弃修改；剧情线窗口在 590 宽时 556 像素，状态照常显示</td></tr>
+    <tr><td>nb-layout 的 layoutMotionMs 只收一个元素</td><td>草稿调用时多传了一个参数，签名本身没问题</td></tr>
+    <tr><td>Popover 锚不到 SVG 连线的中点</td><td>Popover 有 reference，可以传算出来的矩形，草稿没用上（列进上面“直接改”）</td></tr>
   </table>
 </section>
 
@@ -134,8 +162,13 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <tr><td>删除剧情线</td><td>剧情线现在只能新建与修改；删了以后场景上挂的这条线、待定决策的剧情线怎么办没定，也可以不让删、只用“已收束”</td></tr>
     <tr><td>剧情线的颜色</td><td>样本里几条线的颜色不在色板里；新建时取第一个没用过的色板颜色，可能和已有的线几乎一样（新线拿到青黛，“做个好哥哥”也是蓝）</td></tr>
     <tr><td>设定变化的结构</td><td>一条设定变化存成一句“对象：变化”，编辑窗口按第一个冒号拆成两格；对象名里带冒号时拆错。正式模型分成对象与变化两项，对象以后关联世界条目</td></tr>
+    <tr><td>收尾的场景（悬尾的口径）</td><td>悬尾现在只算已发生与计划。主线上“冷战的清晨”是回溯前那条线的自然收尾，也被算成悬尾；要么场景加“收尾”标记，要么挂的剧情线都已收束的不算</td></tr>
+    <tr><td>因果环</td><td>同一世界线里新接的前因会拒绝成环；样本里本来就有环（演示倒置时接错的）。正式模型要定：禁止成环，导入或 Agent 写入的已有环怎么报</td></tr>
+    <tr><td>分叉点只记到章</td><td>霜钟录的“霜钟倒转”线只记了第 118 章分叉，没记哪一场，因果网里的分叉入口挂不到卡片上</td></tr>
+    <tr><td>待定决策的前因记在哪</td><td>“星瑾怎么认出哥哥”的前因记在决策上（重来的那个晚上），两个候选各自又有前因（星瑾发现魔偶）；两处都能记，口径没定</td></tr>
   </table>
 </section>
+
 
 <section>
   <h2>已定</h2>
@@ -155,6 +188,8 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <li>编辑窗口照第 12 轮的自由设计改：标题就是窗头、属性放进铺底贴满窗宽的横带（页脚不铺底）；字段白底细边在主题里试；七条组件改动都要；自由设计这个做法并进 design-review（12-09）</li>
     <li>编辑场景窗口按第 13 轮定，第 14 轮补齐页脚对齐、小号复选框与只读下拉后定稿；nbook 主题的字段改成白底细边（12-09）</li>
     <li>组件清单与先后按第 15 轮：章节编排剩下的窗口先做，因果网编辑其次，总览页与人物分页再后，故事侧栏收尾；Checkbox、Switch 的文字加次要色一档与 Select 只读收掉箭头位置都改（12-09）</li>
+    <li>剧情线窗口、视角与待定决策窗口、拍板浮层按第 16 轮定，章节编排整块定稿；对象窗口的抬头、色块带名字、色块与标签对齐都改进组件库（12-10）</li>
+    <li>因果网编辑视图的注意力排序：以焦点为中心看前后两层，左因右果按层排，两层外收成端头，世界线一次一条，三张清单只显示数字，前因可带一句“为什么”；单独一个标签页，与章节编排并排时选中同步（12-10）</li>
   </ol>
 </section>
 </main>
