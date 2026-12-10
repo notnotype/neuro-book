@@ -20,9 +20,12 @@ import {networkKey} from "nbook/plugins/network/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {statsKey} from "nbook/plugins/stats/shared/contracts";
 import {startupEnvKey, stateRootKey} from "nbook/shared/host";
+import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import {descriptor} from "../plugin";
 import {modelsKey, modelsSettingsContract} from "../shared/contracts";
+import {modelsSettings} from "../shared/settings";
+import {openRouterHeaderAdjuster} from "./attribution";
 import {createIconRoutes, fileIconStore} from "./icons";
 import {loadInstallSecret} from "./secret";
 import {settingsModelsConfig} from "./settings-store";
@@ -52,7 +55,10 @@ export const modelsBackendPlugin: PluginDefinition = {
             const network = context.services.require(networkKey);
             // 服务商自己的代理（null 是跟随应用）经网络出口选路：模型请求、列表、检测、探测与在线目录都走它（docs/specs/network/egress.md）。
             const routeFor = (proxy: ProviderProxy | null) => network.routeFor(proxy ?? undefined);
-            const core = createModelsCore({config: settingsModelsConfig(context.services.require(settingsKey)), credentials, env, ...catalogUrl, routeFor, secret: await loadInstallSecret(join(agentRoot, "identity.key")), icons: fileIconStore(context.services.require(stateRootKey).path), sources: fileSourceStore(context.services.require(stateRootKey).path), record});
+            const settings = context.services.require(settingsKey);
+            // 每次请求现读开关：设置改了从下一次请求起生效。
+            const adjustHeaders = openRouterHeaderAdjuster(() => settings.get(modelsSettings.settings.openRouterAttribution), PRODUCT_VERSION);
+            const core = createModelsCore({config: settingsModelsConfig(settings), credentials, env, ...catalogUrl, routeFor, adjustHeaders, secret: await loadInstallSecret(join(agentRoot, "identity.key")), icons: fileIconStore(context.services.require(stateRootKey).path), sources: fileSourceStore(context.services.require(stateRootKey).path), record});
             // 后登记的先释放：核心先停（取消在途的列表请求、等写入走完），凭据库后关。
             context.scope.register({kind: "models-core", label: `${descriptor.id} core`, value: core, release: (value) => value.close()});
             // 读完来源缓存与在线目录再交出服务：会话一开始解析的引用就能看到列表里的模型。后台拉取不等。

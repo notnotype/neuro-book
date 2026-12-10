@@ -80,6 +80,13 @@ export interface ModelsCoreDeps {
      * `routeFor(null)`。不给时一律直连（docs/specs/network/egress.md）。
      */
     readonly routeFor?: (proxy: ProviderProxy | null) => NetworkRoute;
+    /**
+     * 模型请求发出前整理请求头的最后一次机会（例如向某个聚合服务注明请求来自哪个应用）：参数是这次请求的完整地址、即将发出的
+     * `Headers`（就地增删改）与用户在服务商和模型上配的头（`env:` 已解析、名字小写、模型级盖过服务商级；宿主据此让用户配的值赢）。调用时机见
+     * nb-harness 的 `OmpTarget.adjustHeaders`：在适配器自己加完头之后，所以能改到它加的。只用在模型请求上，列表请求与协议检测不调；
+     * 每次请求现调，所以应用的开关改了从下一次请求起生效；不进凭据身份与解析是否过期的核对（docs/specs/models/service.md 输出 27）。
+     */
+    readonly adjustHeaders?: (url: URL, headers: Headers, configured: Readonly<Record<string, string>>) => void;
     /** 诊断；事件名见各处 `record` 的调用（`models.catalog.*`、`models.sources.*`、`models.credentials.failed` 等）。 */
     readonly record: (level: "info" | "warn", event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
@@ -394,7 +401,12 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
     // 带上列表外、靠配置保留的模型：它们随角色绑定进出，角色变了这家的行也变（输出 7、23）。
     const revisionOf = (provider: ProviderConfig, key: KeyStatus): string => Bun.hash(JSON.stringify([provider, key, sources.rowsVersion(provider), [...sourcesFor(provider).models.values()].filter((model) => model.unlisted === true).map((model) => model.id)])).toString(36);
 
-    const build = (provider: ProviderConfig, row: MemberRow) => buildResolution(targetOf(provider), modelTargetOf(row.id, row.entry, row.source), access, {transport, identityOf: identityOf(provider), stillCurrent: stillCurrentFor(provider, row.id), route: routeOf(provider)});
+    /**
+     * 宿主的请求头整理钩子（`deps.adjustHeaders`）只在这里传给 `buildResolution`，不并进 `targetOf`：`targetOf` 的请求头参与凭据
+     * 身份（`identityOf`）与解析是否过期（`stillCurrentFor`）的核对，钩子的行为随宿主的开关变，并进去会让开关一拨就换了凭据身份、
+     * 作废在用的解析。
+     */
+    const build = (provider: ProviderConfig, row: MemberRow) => buildResolution(targetOf(provider), modelTargetOf(row.id, row.entry, row.source), access, {transport, identityOf: identityOf(provider), stillCurrent: stillCurrentFor(provider, row.id), route: routeOf(provider), ...(deps.adjustHeaders === undefined ? {} : {adjustHeaders: deps.adjustHeaders})});
 
     const keyStatusOf = (provider: ProviderConfig): KeyStatus => {
         if (provider.auth === "none") return {kind: "keyless"};

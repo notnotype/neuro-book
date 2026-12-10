@@ -15,6 +15,7 @@ import {fail, ok} from "@notnotype/nb-runtime/remote";
 import type {RemoteMethodContext} from "@notnotype/nb-runtime/remote";
 import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import type {Static} from "typebox";
 
 import {DEFAULT_ROLES, MODEL_ROLE_IDS} from "../config/shapes";
@@ -25,7 +26,7 @@ import type {FakeOpenAiEndpoint} from "../testing/fake-endpoint";
 import {memoryIconStore, memoryModelsConfig} from "../testing/memory-store";
 import type {MemoryModelsConfig} from "../testing/memory-store";
 import {createModelsCore} from "./core";
-import type {ModelsCore} from "./core";
+import type {ModelsCore, ModelsCoreDeps} from "./core";
 import type {ModelsConfigStore} from "./store";
 
 type Methods = ModelsSettingsContract["methods"];
@@ -58,11 +59,11 @@ afterAll(async () => {
 const custom = (id: string, patch: Partial<ProviderConfig> = {}): ProviderConfig => ({id, uid: `uid-${id}`, template: "blank-openai", name: id, baseUrl: endpoint.baseUrl, api: "openai-completions", auth: "default", followSource: false, excluded: [], models: [{id: "qwen3:8b", enabled: true, contextWindow: 32_000, origin: "manual"}], ...patch});
 const bound = (bindings: Readonly<Record<string, string>>): RolesConfig => ({items: DEFAULT_ROLES.items.map((role) => ({...role, model: bindings[role.id] ?? null}))});
 
-async function start(config: ModelsConfigStore, env: Readonly<Record<string, string>> = {}) {
+async function start(config: ModelsConfigStore, env: Readonly<Record<string, string>> = {}, extra: Partial<ModelsCoreDeps> = {}) {
     sequence += 1;
     const credentials = await openCredentials(join(tmp, `credentials-${String(sequence)}.db`));
     const records: string[] = [];
-    const core = createModelsCore({config, credentials, env, secret: "nb-models-test-secret", icons: memoryIconStore(), record: (_level, event) => void records.push(event)});
+    const core = createModelsCore({config, credentials, env, secret: "nb-models-test-secret", icons: memoryIconStore(), record: (_level, event) => void records.push(event), ...extra});
     opened.push({core, credentials});
     const remote = core.remote(CONSUMER);
     /** 像远程层那样给方法一个调用上下文。 */
@@ -252,5 +253,84 @@ describe("检测（输出 11）", () => {
         const failed = await call("check", {provider: "one", model: "qwen3:8b"});
         expect(failed).toMatchObject({ok: true, value: {ok: false, kind: "auth"}});
         expect(JSON.stringify(failed)).not.toContain(KEY);
+    });
+});
+
+describe("请求头整理钩子（输出 27）", () => {
+    type Adjust = NonNullable<ModelsCoreDeps["adjustHeaders"]>;
+    /** 经真实核心解析一次；`send` 真实发出一次模型请求并交回假端点收到的那一条。适配器自己加头的路径（OpenRouter 模板）在宿主应用的测试里核对。 */
+    async function resolveWith(provider: ProviderConfig, adjustHeaders: Adjust | undefined, env: Readonly<Record<string, string>> = {}) {
+        const {core, call} = await start(memoryModelsConfig({providers: [provider]}), env, adjustHeaders === undefined ? {} : {adjustHeaders});
+        expect(await call("setKey", {provider: "one", value: KEY})).toEqual({ok: true, value: {kind: "stored"}});
+        const resolved = core.service.port().resolve(query({settings: {...CORE, model: "one/qwen3:8b"}}));
+        if (!resolved.ok) throw new Error(`resolve: ${resolved.code}`);
+        const text = {kind: "text" as const, text: "你好", origin: {kind: "fixed" as const, by: "kernel" as const}};
+        const send = async () => {
+            const before = endpoint.seen.length;
+            const response = await resolved.call({purpose: "turn", model: "one/qwen3:8b", params: {}, headers: {}, system: [], messages: [{role: "user", content: [text]}], tools: []}, new AbortController().signal, () => undefined);
+            expect(response.stopReason).toBe("stop");
+            return endpoint.seen.slice(before).find((item) => item.path.endsWith("/chat/completions"))!;
+        };
+        return {core, call, send};
+    }
+
+    it("钩子拿到完整请求地址与即将发出的 Headers，改动照实发出；不给钩子时请求头原样", async () => {
+        const hooked: Array<{url: string; headers: Record<string, string>}> = [];
+        const {send} = await resolveWith(custom("one", {headers: {"X-Mine": "m"}}), (url, headers) => {
+            hooked.push({url: url.href, headers: Object.fromEntries(headers)});
+            headers.delete("x-mine");
+            headers.set("X-Added-By-Host", "1");
+        });
+        const request = await send();
+        expect(hooked.at(-1)!.url).toBe(`${endpoint.baseUrl}/chat/completions`);
+        expect(hooked.at(-1)!.headers).toMatchObject({authorization: `Bearer ${KEY}`, "x-mine": "m"});
+        expect(request.headers["x-added-by-host"]).toBe("1");
+        expect(request.headers["x-mine"]).toBeUndefined();
+
+        const plain = await (await resolveWith(custom("one", {headers: {"X-Mine": "m"}}), undefined)).send();
+        expect(plain.headers["x-mine"]).toBe("m");
+        expect(plain.headers["x-added-by-host"]).toBeUndefined();
+    });
+
+    it("第三个参数是用户在服务商与模型上配的头：env: 已解析、名字小写、模型级盖过服务商级", async () => {
+        const configured: Array<Readonly<Record<string, string>>> = [];
+        const {send} = await resolveWith(
+            custom("one", {headers: {"HTTP-Referer": "https://provider.example", "X-From-Env": "env:HOOK_TEST_VALUE"}, models: [{id: "qwen3:8b", enabled: true, contextWindow: 32_000, origin: "manual", headers: {"X-Title": "My Title", "http-referer": "https://model.example"}}]}),
+            (_url, _headers, given) => void configured.push(given),
+            {HOOK_TEST_VALUE: "from-env"},
+        );
+        await send();
+        expect(configured.at(-1)).toMatchObject({"http-referer": "https://model.example", "x-title": "My Title", "x-from-env": "from-env"});
+        expect(Object.keys(configured.at(-1)!).every((name) => name === name.toLowerCase())).toBe(true);
+    });
+
+    it("每次请求现调：钩子的行为变了，已解析的模型从下一次请求起变化", async () => {
+        let on = true;
+        const {send} = await resolveWith(custom("one"), (_url, headers) => {
+            if (on) headers.set("X-Host-Switch", "on");
+        });
+        expect((await send()).headers["x-host-switch"]).toBe("on");
+        on = false;
+        expect((await send()).headers["x-host-switch"]).toBeUndefined();
+    });
+
+    it("check 经钩子；列表请求与协议检测不经钩子", async () => {
+        const called: string[] = [];
+        const {call} = await resolveWith(custom("one"), (url, headers) => {
+            called.push(url.pathname);
+            headers.set("X-Host-Adjusted", "1");
+        });
+        expect(await call("check", {provider: "one", model: "qwen3:8b"})).toEqual({ok: true, value: {ok: true}});
+        expect(called).toEqual(["/v1/chat/completions"]);
+
+        called.length = 0;
+        const before = endpoint.seen.length;
+        expect(await call("refreshSource", {provider: "one"})).toMatchObject({ok: true});
+        expect(await call("detectApi", {provider: "one", model: "qwen3:8b"})).toMatchObject({ok: true});
+        await waitUntil("列表请求发出", () => endpoint.seen.slice(before).some((item) => item.path.endsWith("/models")));
+        const after = endpoint.seen.slice(before);
+        expect(after.some((item) => item.path.endsWith("/chat/completions"))).toBe(true);
+        expect(after.filter((item) => item.headers["x-host-adjusted"] !== undefined)).toEqual([]);
+        expect(called).toEqual([]);
     });
 });
