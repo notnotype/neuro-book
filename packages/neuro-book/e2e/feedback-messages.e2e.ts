@@ -360,6 +360,24 @@ test("验收 4（输出 11、19）：收件端回 400 invalid_message 时回到�
     await expect.poll(async () => (await world!.ingest.storedMessages()).map((message) => message.body)).toEqual(["改过了的正文。"]);
 });
 
+test("验收 4（输出 19）：标题留空点“下一步”：页脚写“请填写标题”、焦点回到标题，不进清样；补上标题后能进清样", async ({page}) => {
+    world = await startFeedbackWorld(null, {name: "feedback-messages"});
+    await openWorkbench(page, world.url);
+    await openFeedbackFromHelp(page);
+    await composeField(page, "body").fill("只写了正文，标题还空着。");
+    // 焦点先放在正文：点“下一步”之后回到标题，才说明是校验把它拉回去的，不是它本来就在那里。
+    await expect(composeField(page, "body")).toBeFocused();
+    await nextStep(page).click();
+
+    await expect(feedbackStatus(page)).toContainText("请填写标题");
+    await expect(composeField(page, "title")).toBeFocused();
+    await expect(previewSummary(page)).toHaveCount(0);
+
+    await composeField(page, "title").fill("补上的标题");
+    await nextStep(page).click();
+    await expect(previewSummary(page)).toContainText("补上的标题");
+});
+
 test("输出 8（issue-reports 输出 15）：同一窗口里问卷邀请显示着时草稿提醒等着，邀请关掉之后提醒才出现", async ({page, browser}) => {
     // 要问卷邀请：自动取清单的延迟由可推时钟的入口缩短（探针入口的“第一次取随机数固定”被问题报告的发送器抢走，见交回摘要）。
     world = await startFeedbackWorld(browser, {name: "feedback-messages", acknowledged: true, survey: winterSurvey(), clock: true});
