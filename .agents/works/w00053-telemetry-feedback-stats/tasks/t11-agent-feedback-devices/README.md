@@ -49,9 +49,10 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 设计评审第 3 轮（2026-12-09）：第 2 轮选中的库改动（w00063 t24 到 t33，一个分支批量做完）已合进 master 与 `t11/drafts`；t34 暂缓，并进 w00064 t02 的材质对照（读 `--button-surface` 会改掉默认主题下所有次按钮）。Gemini 按两轮决定重画原型（信笺写反馈、清样确认、错误在页脚、已发送顶上“正在发送”、去版本号与编号等），用上 `DescriptionList`、`ListRow`、`ListGroup`、`CodeBlock` 折行、`Field` 隐藏标签、`Textarea` 行高、页脚左侧按钮、`Tabs` 贴边与纯数字计数；新增 `drafts`、`preview-narrow-english` 两个场景，共 26 个。主会话复核：typecheck、Lab 挂载测试、架构测试都过；截图看了写反馈、确认、已发送、问题记录、草稿与 390 英文确认页；Playwright 走写反馈到发送的主路径，没有 pageerror 与控制台报错。评审板 v4 问一题（界面定稿），列了四条直接修与六条库缺口（`CodeBlock` 无记号强调、`ListRow` 行内展开与首行对齐、`Tabs` 无计数页签底线、`Textarea` bare 出错外观、`SettingsRow` 关闭恢复默认、`FloatingWindow` 标题间距为口味不改）。Gemini 报告与截图在本地 `designer/r3/`。
 
+实施计划（2026-12-10）：[plan.md](plan.md) 与 plan/ 下三份（官方站、应用服务端、应用窗口）；界面定稿后补进 `feedback.messages` 输出 17 到 23 与 `feedback.issue-reports` 输出 7、8。设计审查一轮（两位 Sonnet，后端 17 条：阻断 3、重要 11、建议 3；前端 22 条：阻断 1、重要 14、建议 7），处理见 evidences/plan-review-r1-triage.txt，计划已按它改（拆记录、放弃通用 outbox、窗口的异步保存、nb-agent-ui 按工具 id 认等）。待确认清单在 Work 目录的 pending-confirmations.md。
+
 ## 下一步
 
-1. 界面已定稿（第 3 轮 `r3-go`）：把第 3 轮的直接修（已发送记完整时间、退回原因改字不清、术语统一、`SettingsRow` 关恢复默认等）与六条库缺口里要做的开 Task。
-2. 定稿后把界面行为补进 `feedback.messages` 与 `feedback.issue-reports`：已发送记录多存正文前 200 字（卡片高度不变）、发送设置一行不给恢复默认、份数只在满时显示。
-3. 实施分三段：用户从帮助菜单反馈（窗口、`/messages`、后台一页），再 `feedback_draft`，最后 `report_issue`、同意与上传、ADR 与隐私政策。
-4. 实施计划（`implementation-planning`），应用、官方站两边分片。
+1. 开发者确认计划（要点见 plan.md 第 10 节待确认：是否拆三个 Task、两处 Spec 改动、`confirm` 等待 8 秒）；确认后按段开工，S1 先行。
+2. 第 3 轮六条库缺口里要做的在 w00063 开 Task（`CodeBlock` 无记号强调、`ListRow` 行内展开、`Tabs` 无计数底线、`SettingsActionRow` 允许绑定三态值）。
+3. 实施中随晋升把各 Spec 的 planned 去掉，补实现合同与证据。
