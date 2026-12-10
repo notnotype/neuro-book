@@ -195,6 +195,29 @@ describe("入口（输出 1、17、18）", () => {
         expect((await opened.world.drafts())?.drafts).toHaveLength(1);
     });
 
+    it("窗口正在关闭的过渡里来了“审阅”：请求落在同一个会话上，过渡走完时不把会话卸掉，窗口重开在那份草稿上", async () => {
+        const opened = await open();
+        await mountWindowOverlay(opened);
+        const id = await agentDraft(opened, "s1", "过渡里来的草稿");
+        await opened.commands.execute(OPEN_FEEDBACK_COMMAND, {}, {source: "user"});
+        await waitUntil("the window is open", () => bodyField() !== null);
+
+        // 扣住“打开草稿”的回复：请求在关闭过渡走完之后才落下。
+        const held = opened.tap.hold((request) => request.method === "openDraft");
+        $<HTMLElement>("[data-feedback-close]")!.click();
+        const review = opened.commands.execute(OPEN_FEEDBACK_COMMAND, {draftId: id}, {source: "user"});
+        await held.arrived;
+        await waitUntil("the window content is gone", () => windowElement() === null);
+        // `closed` 在内容卸载之后的下一个宏任务才发（nb-ui 的 close-handoff）：让出两次，保证它已经发过、请求才落下。
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        held.release();
+
+        expect((await review).ok).toBe(true);
+        await waitUntil("the window shows the draft", () => titleValue() === "过渡里来的草稿");
+        expect(selectedTab()).toBe("compose");
+    });
+
     it("没有挂浮层的窗口里执行：回 unavailable，服务端不留新草稿；浮层卸载后同样", async () => {
         const opened = await open();
         const refused = await opened.commands.execute(OPEN_FEEDBACK_COMMAND, {}, {source: "user"});
