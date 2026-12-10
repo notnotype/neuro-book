@@ -9,6 +9,7 @@ import {Hono, type Context} from "hono";
 import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, NOVELS_PAGE_PREFIX} from "@notnotype/nb-site-novels-contract";
 
 import {mountAdminRoutes} from "./admin/routes";
+import {mountAuthorsRoutes} from "./authors/routes";
 import {mountOidcRoutes} from "./auth/oidc";
 import {requireNovelsOrigin} from "./auth/session";
 import {createLocalBlobStore, type BlobStore} from "./blobs";
@@ -18,6 +19,7 @@ import type {NovelsConfig} from "./config";
 import {handleUnexpectedError} from "./errors";
 import {mountImportsRoutes} from "./imports/routes";
 import type {NovelsLog} from "./log";
+import {mountMeRoutes} from "./me/routes";
 import {novelsMigrations} from "./migrations";
 import {runNovelsPurge, type NovelsPurgeSummary} from "./purge";
 import {createDualRateLimiter} from "./rate-limit";
@@ -102,6 +104,8 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
         });
     });
     mountWorksRoutes(api, {...sharedAuth, dataDir: init.dataDir, blobs, writeLimiter, clientIp, shutdownSignal: shutdownController.signal});
+    mountMeRoutes(api, {...sharedAuth, writeLimiter, clientIp});
+    mountAuthorsRoutes(api, sharedAuth);
     mountChaptersRoutes(api, {...sharedAuth, writeLimiter, clientIp});
     mountImportsRoutes(api, {...sharedAuth, dataDir: init.dataDir, writeLimiter, clientIp, shutdownSignal: shutdownController.signal});
     mountCommentsRoutes(api, {...sharedAuth, commentLimiter, writeLimiter, clientIp});

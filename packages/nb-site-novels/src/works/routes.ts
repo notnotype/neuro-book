@@ -1,6 +1,6 @@
 /**
  * 作品路由（`site.novels` 输出 2、输出 3、输出 4、输出 5）：
- * - 公开作品列表 `GET /works`（支持 `sort=updated|newest|words`、`tag`、`serialStatus`、`aiDisclosure`、`q`、游标分页）
+ * - 公开作品列表 `GET /works`（支持 `sort=updated|newest|words`、`tag`、`serialStatus`、`aiDisclosure`、`q`、`author`、游标分页）
  * - 继续阅读批量水合 `POST /works/resume`（游客可用）
  * - 我的作品列表 `GET /studio/works`、`GET /me`
  * - 作品 CRUD：`POST /works`、`GET /works/:workId`、`PATCH /works/:workId`、`DELETE /works/:workId`
@@ -32,19 +32,23 @@ import {NovelsFailure, readJsonBody, readLimitedBytes} from "../errors";
 import type {DualRateLimiter} from "../rate-limit";
 import {assertDiskSpaceAvailable} from "../storage";
 import {
-    authorSummaryFromRow,
-    decodeCursor,
+    cursorOffset,
     encodeCursor,
     normalizeSubtitle,
     normalizeSynopsis,
     normalizeTags,
     normalizeThemeColor,
+    normalizeUsernameQuery,
     normalizeWorkTitle,
+    parsePageSize,
     parseTagsJson,
+    queryAuthorProfile,
     queryPublishedReadingOrders,
     queryWorkById,
     serializeWorkDetail,
     serializeWorkSummary,
+    WORK_AUTHOR_COLUMNS,
+    workRowAuthorName,
     type WorkDbRow,
 } from "./helpers";
 
@@ -54,17 +58,6 @@ export interface WorksRoutesDeps extends FirstPartyAuthDeps {
     readonly writeLimiter: DualRateLimiter;
     readonly clientIp: (c: Context) => string | null;
     readonly shutdownSignal?: AbortSignal;
-}
-
-const DEFAULT_PAGE_SIZE = 20;
-const MAX_PAGE_SIZE = 50;
-
-function parsePageSize(raw: string | undefined): number {
-    if (raw === undefined || raw === "") return DEFAULT_PAGE_SIZE;
-    if (!/^\d+$/u.test(raw)) throw new NovelsFailure("bad_request", "invalid limit");
-    const n = Number(raw);
-    if (n < 1 || n > MAX_PAGE_SIZE) throw new NovelsFailure("bad_request", `limit must be 1..${String(MAX_PAGE_SIZE)}`);
-    return n;
 }
 
 export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
@@ -79,6 +72,7 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
                 displayName: user.displayName,
                 role: user.role,
             },
+            author: queryAuthorProfile(deps.db, user.userId),
         });
     });
 
@@ -99,8 +93,9 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
             throw new NovelsFailure("bad_request", "invalid aiDisclosure filter");
         }
         const q = c.req.query("q")?.trim().toLowerCase() ?? "";
-        const cursor = decodeCursor<{offset?: number}>(c.req.query("cursor"));
-        const offset = typeof cursor?.offset === "number" && Number.isInteger(cursor.offset) && cursor.offset >= 0 ? cursor.offset : 0;
+        // 作者过滤按账号用户名精确匹配；用户名不存在时列表为空，与“有这个人但没有公开作品”无法区分
+        const authorUsername = normalizeUsernameQuery(c.req.query("author") ?? "");
+        const offset = cursorOffset(c.req.query("cursor"));
 
         const orderBy =
             sort === "newest"
@@ -119,10 +114,14 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
             where.push(`w.ai_disclosure = ?`);
             params.push(aiDisclosure);
         }
+        if (authorUsername !== "") {
+            where.push(`p.username = ?`);
+            params.push(authorUsername);
+        }
 
         const rows = deps.db
             .query<WorkDbRow, (string | number)[]>(
-                `SELECT w.*, p.username AS author_username, p.display_name AS author_display_name
+                `SELECT w.*, ${WORK_AUTHOR_COLUMNS}
                    FROM works w
                    LEFT JOIN author_profiles p ON p.user_id = w.author_id
                   WHERE ${where.join(" AND ")}
@@ -136,8 +135,8 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
                 if (!tags.includes(tag)) return false;
             }
             if (q !== "") {
-                // 只搜卡面看得到的字段（标题、简介、作者显示名）：副标题和作者用户名卡面不显示，搜到了读者也看不出为什么命中
-                const haystack = `${row.title}\n${row.synopsis}\n${row.author_display_name ?? ""}`.toLowerCase();
+                // 只搜卡面看得到的字段（标题、简介、对外作者名即笔名或显示名）：副标题和作者用户名卡面不显示，搜到了读者也看不出为什么命中
+                const haystack = `${row.title}\n${row.synopsis}\n${workRowAuthorName(row)}`.toLowerCase();
                 if (!haystack.includes(q)) return false;
             }
             return true;
@@ -169,7 +168,7 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
         const workIds = [...wanted.keys()];
         const workRows = deps.db
             .query<WorkDbRow, string[]>(
-                `SELECT w.*, p.username AS author_username, p.display_name AS author_display_name
+                `SELECT w.*, ${WORK_AUTHOR_COLUMNS}
                    FROM works w
                    LEFT JOIN author_profiles p ON p.user_id = w.author_id
                   WHERE w.id IN (${workIds.map(() => "?").join(", ")}) AND w.visibility = 'public' AND w.deleted_at IS NULL`,
@@ -199,7 +198,7 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
             return {
                 workId,
                 title: work.title,
-                authorName: authorSummaryFromRow(work.author_id, work.author_username, work.author_display_name).displayName,
+                authorName: workRowAuthorName(work),
                 themeColor: summary.themeColor,
                 hasCover: summary.hasCover,
                 coverUrl: summary.coverUrl,
@@ -217,12 +216,11 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
         c.header("Cache-Control", "private, no-store");
         const user = await requireUser(c, deps);
         const limit = parsePageSize(c.req.query("limit"));
-        const cursor = decodeCursor<{offset?: number}>(c.req.query("cursor"));
-        const offset = typeof cursor?.offset === "number" && Number.isInteger(cursor.offset) && cursor.offset >= 0 ? cursor.offset : 0;
+        const offset = cursorOffset(c.req.query("cursor"));
 
         const rows = deps.db
             .query<WorkDbRow, [number]>(
-                `SELECT w.*, p.username AS author_username, p.display_name AS author_display_name
+                `SELECT w.*, ${WORK_AUTHOR_COLUMNS}
                    FROM works w
                    LEFT JOIN author_profiles p ON p.user_id = w.author_id
                   WHERE w.author_id = ? AND w.deleted_at IS NULL
