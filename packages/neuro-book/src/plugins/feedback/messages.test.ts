@@ -163,6 +163,19 @@ describe("输出 10、11：确认即定下，记入后移到已发送", () => {
     });
 });
 
+describe("界面失败表：确认时存不下待发", () => {
+    it("待发的记录写不进：回 failed，草稿留着、不发请求，记一条诊断", async () => {
+        const world = await open();
+        const window = await world.window("w");
+        const draft = await writtenDraft(window);
+        await world.corruptOutbox();
+        expect(await confirm(window, draft)).toEqual({outcome: "failed"});
+        expect(ingest.requests).toEqual([]);
+        expect((await world.drafts())?.drafts).toMatchObject([{id: draft.id}]);
+        expect(world.events("feedback.outbox-unwritable")).toHaveLength(1);
+    });
+});
+
 describe("输出 3、6：草稿的新建、保存与归属", () => {
     it("已有一份没编辑过的空白用户草稿时复用；用户的草稿满 20 份新建不了", async () => {
         const world = await open();
