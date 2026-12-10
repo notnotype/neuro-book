@@ -94,7 +94,13 @@
 | `data-studio-slash` | 斜杠块菜单 | 开着时存在 |
 | `data-studio-paper` | 稿面纸 | 专注态宽 760，否则 720（桌面） |
 
-片 3 的 coder 若发现这些名字在实现里要改，改本表（我来改，coder 在摘要里写明）。
+实现后补充（片 3 与修正片的实际情况，e2e 以此为准）：
+
+- `data-studio-load-remote` 与旧名 `data-conflict-reload` 并存，二者都挂在冲突的“载入”按钮上；`data-studio-overwrite-remote` 是“覆盖”。
+- 另有：`data-studio-header`（桌面与手机顶栏根）、`data-studio-dock`（固定工具条的停靠位）、`data-chapter-mark`（目录章行上的状态记号，值 `published`、`unpublished-changes`、`draft`）、`data-studio-save-retry`（保存失败的重试）、`data-studio-rail-dismiss`（状态轨提示的关闭）、`data-studio-paste-notice`、`data-studio-skeleton`、`data-studio-author-note-count`（作者的话计数；`data-studio-note-count` 是私有批注数）、`data-studio-import-chapter`、`data-studio-manage-toc`。
+- `data-studio-word-count` 的文本是带千分位的数字（单位“字”在元素外）。
+- 手机（容器不超过 720 像素）：目录在左抽屉里，`data-studio-new-chapter` 与 `data-studio-import-chapter` 在抽屉底部；视图切换在 `data-studio-view-menu`（书名下拉）里，`data-studio-tabs` 只在桌面；保存与发布在顶栏，版本历史与预览在 `data-studio-more-btn` 里。
+- 旧的 `.ns-topbar`、`[data-studio-tabs]`（手机）已不存在，`e2e/shell.e2e.ts` 约 296 到 315 行要按新顶栏改。
 
 ## 验证
 

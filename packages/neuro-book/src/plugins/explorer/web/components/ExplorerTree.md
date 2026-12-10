@@ -48,6 +48,8 @@ type Props = {
     hideMarkdownExtension?: boolean;
     /** 宿主最近一次提交的结构变化预告（`@notnotype/nb-tree` 的 `MotionNote`），树据此放动画；默认 null。 */
     motion?: MotionNote | null;
+    /** 会话行的相对时间按它算。 */
+    now?: number;
 };
 
 type Emits = {
@@ -66,6 +68,8 @@ type Emits = {
     (event: "drag-cancel"): void;
     /** 拖动中停在收起的目录行中段 600ms：展开它。 */
     (event: "drag-expand", id: string): void;
+    /** 离列表末尾的像素，原样来自共用树；会话视图据此取下一批。 */
+    (event: "end-distance", distance: number): void;
 };
 ```
 

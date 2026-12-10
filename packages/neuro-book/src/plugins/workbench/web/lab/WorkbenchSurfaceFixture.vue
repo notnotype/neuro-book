@@ -76,6 +76,13 @@ const cardGap = ref(0);
 const presented = shallowRef<Readonly<Record<string, GridExtent>>>({});
 const preview = shallowRef<Readonly<Record<string, GridExtent>> | null>(null);
 const maximized = ref<string | null>(null);
+/** 按下着切换动作的面板。 */
+const toggled = ref<ReadonlySet<string>>(new Set());
+function flip(panelId: string): void {
+    const next = new Set(toggled.value);
+    if (!next.delete(panelId)) next.add(panelId);
+    toggled.value = next;
+}
 const focusedPanel = ref<string | null>(null);
 const lastMenu = ref("");
 const surface = ref<InstanceType<typeof WorkbenchSurface> | null>(null);
@@ -294,6 +301,8 @@ function viewHeadOf(panelId: string): PanelViewHead | null {
                     <WorkbenchPanelHead v-bind="headProps(panelId, idPrefix)" v-on="headEvents(panelId)">
                         <template #actions>
                             <IconButton size="xs" icon-class="i-lucide-refresh-cw" aria-label="刷新" :data-view-action="panelId" />
+                            <!-- 切换动作：按下后一直显示（views.md 输出 10）。 -->
+                            <IconButton size="xs" icon-class="i-lucide-list" aria-label="全部" :aria-pressed="toggled.has(panelId)" :data-view-toggle="panelId" @click="flip(panelId)" />
                         </template>
                     </WorkbenchPanelHead>
                 </template>

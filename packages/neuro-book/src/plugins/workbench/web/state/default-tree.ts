@@ -3,7 +3,7 @@
  */
 
 import {GRID_SNAPSHOT_VERSION} from "@notnotype/nb-layout";
-import {barOfRef, barRef, findTreeNode, isContainerAnchor, openPanelAtEdge, panelRef, REGION_ORIENTATION, removeTab, setActiveContainer, setContainerEntries, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
+import {barOfRef, barRef, findTreeNode, isContainerAnchor, openPanelAtEdge, panelRef, REGION_ORIENTATION, removeTab, setActiveContainer, setContainerEntries, setSiblingShares, tabKey, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {GridExtent, GridOrientation} from "@notnotype/nb-layout";
 import type {LayoutBar, LayoutDoc, PanelName, PanelRecord} from "@notnotype/nb-workbench-layout";
 
@@ -41,6 +41,11 @@ const sectionIdBase = (viewId: string): string => `section:${viewId}`;
 const regionBranchBase = (region: PanelName): string => `region:${region}`;
 
 const byOrder = <T extends {readonly order: number; readonly key: string}>(left: T, right: T): number => left.order - right.order || (left.key < right.key ? -1 : left.key > right.key ? 1 : 0);
+
+const weightOf = (catalog: ViewCatalog, viewId: string | null): number => (viewId === null ? 1 : catalog.get(viewId)?.weight ?? 1);
+
+/** 新分节要不要收起：只有一列的区域收得成标题行（底部面板的分节不折叠，ui/workbench-layout.md 输出 11）。 */
+const startsCollapsed = (catalog: ViewCatalog, viewId: string, region: PanelName): boolean => REGION_ORIENTATION[region] === "vertical" && catalog.get(viewId)?.collapsed === true;
 
 /** 目录里的视图按声明该在哪，按视图的 (order, id) 排好：容器里分节的先后（docs/specs/workbench/views.md 输出 13）。 */
 function homesOf(viewIds: ReadonlyArray<string>, catalog: ViewCatalog, containers: ContainerCatalog): ReadonlyArray<{readonly viewId: string; readonly home: ViewHome}> {
@@ -84,13 +89,17 @@ export function defaultLayoutDoc(catalog: ViewCatalog, containers: ContainerCata
         if (plan.length === 0) return leaf(region, size);
         const orientation = REGION_ORIENTATION[region];
         const main = orientation === "vertical" ? "height" : "width";
-        // 一个区域只显示当前容器的分节，所以每个容器的分节各自平分整列。
-        const sections = plan.flatMap((group) => group.views.map((viewId) => {
-            const id = sectionIdBase(viewId);
-            const tab = {kind: "view" as const, viewId};
-            panels[id] = {role: "tool", tabs: [tab], active: tabKey(tab), container: group.container};
-            return leaf(id, {...size, [main]: size[main] / group.views.length});
-        }));
+        // 一个区域只显示当前容器的分节，所以每个容器的分节各自分整列：展开的按权重分完，收起的记下按同一比例展开时的高度。
+        const sections = plan.flatMap((group) => {
+            const expanded = group.views.filter((viewId) => !startsCollapsed(catalog, viewId, region));
+            const whole = (expanded.length > 0 ? expanded : group.views).reduce((sum, viewId) => sum + weightOf(catalog, viewId), 0);
+            return group.views.map((viewId) => {
+                const id = sectionIdBase(viewId);
+                const tab = {kind: "view" as const, viewId};
+                panels[id] = {role: "tool", tabs: [tab], active: tabKey(tab), container: group.container, ...(startsCollapsed(catalog, viewId, region) ? {collapsed: true} : {})};
+                return leaf(id, {...size, [main]: size[main] * weightOf(catalog, viewId) / whole});
+            });
+        });
         return {kind: "branch", id: regionBranchBase(region), orientation, size, children: [leaf(region, size), ...sections]};
     }
 
@@ -150,6 +159,33 @@ function retireReplacedViews(doc: LayoutDoc, catalog: ViewCatalog): LayoutDoc {
 const placementPolicy: PlacementPolicy = (doc, viewId, region) => ({...createLayoutPolicy(), newId: (kind) => freeId(doc, kind === "branch" ? regionBranchBase(region) : sectionIdBase(viewId))});
 
 /**
+ * 新补的分节该占多少（输出 4）。外缘放置总是从前一块取一半，几个视图连着补时比例会跟着先后走样，这里按声明重分同一列里这个容器的分节：
+ * 展开的新分节从前面最后一个展开的分节里按两者的权重分走一份；收起的不占展开分节的比例，记下的是按权重展开时的高度。
+ * 列里的分节按意图的比例分空间，所以别的分节保持放置之前的意图就保住了它们之间的比例。
+ */
+function weighSection(before: LayoutDoc, after: LayoutDoc, added: string, catalog: ViewCatalog): LayoutDoc {
+    const parent = findTreeNode(after.tree.root, added)?.parent;
+    const record = after.panels[added];
+    if (parent === null || parent === undefined || record === undefined) return after;
+    const main = parent.orientation === "vertical" ? "height" : "width";
+    const siblings = parent.children.filter((child) => child.id !== added && before.panels[child.id]?.container === record.container);
+    const donor = siblings.filter((child) => before.panels[child.id]?.collapsed !== true).at(-1) ?? siblings.at(-1);
+    if (donor === undefined) return after;
+    const intentOf = (id: string): number => findTreeNode(before.tree.root, id)?.node.size[main] ?? 0;
+    const viewOf = (panel: PanelRecord | undefined): string | null => (panel?.tabs[0]?.kind === "view" ? panel.tabs[0].viewId : null);
+    const ratio = weightOf(catalog, viewOf(record)) / weightOf(catalog, viewOf(before.panels[donor.id]));
+    const shares = new Map(siblings.map((child) => [child.id, intentOf(child.id)]));
+    if (record.collapsed === true) {
+        shares.set(added, intentOf(donor.id) * ratio);
+    } else {
+        shares.set(donor.id, intentOf(donor.id) / (1 + ratio));
+        shares.set(added, intentOf(donor.id) * ratio / (1 + ratio));
+    }
+    const shared = setSiblingShares(after, [...shares].map(([node, share]) => ({node, share})));
+    return shared.ok ? shared.doc : after;
+}
+
+/**
  * 目录里有、文档里还没有的视图放进它的容器（输出 4）：成为容器最后一个分节。容器已经有成员时加在容器此刻所在的区域；还没有成员时容器放进声明的区域，
  * 入口排在那个区域入口顺序的最后。同时出现的几个之间按 `order`。区域隐藏着就保持隐藏，当前容器也不换；区域原来没有容器时它成为当前容器（`settleContainers`）。
  * 没有改动时返回原对象。
@@ -175,9 +211,11 @@ export function reconcileViews(original: LayoutDoc, catalog: ViewCatalog, contai
         const current = next;
         // 区域只剩锚时，分节挂上去要新建那一列的分支：id 和默认布局里的一样由区域名定。
         const policy = {...createLayoutPolicy(), newId: (kind: "panel" | "branch"): string => freeId(current, kind === "branch" ? regionBranchBase(region) : sectionIdBase(viewId))};
-        const opened = openPanelAtEdge(next, {id: freeId(next, sectionIdBase(viewId)), panel: {role: "tool", tabs: [tab], active: tabKey(tab), container: home.container}, target}, policy);
+        const id = freeId(next, sectionIdBase(viewId));
+        const panel: PanelRecord = {role: "tool", tabs: [tab], active: tabKey(tab), container: home.container, ...(startsCollapsed(catalog, viewId, region) ? {collapsed: true} : {})};
+        const opened = openPanelAtEdge(next, {id, panel, target}, policy);
         if (!opened.ok) continue;
-        next = opened.doc;
+        next = weighSection(current, opened.doc, id, catalog);
         if (!known) arrived.set(region, [...(arrived.get(region) ?? []), home]);
     }
     for (const [region, homes] of arrived) {

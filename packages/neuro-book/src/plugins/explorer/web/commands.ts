@@ -6,8 +6,9 @@
 
 import {Type} from "typebox";
 
-import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
+import type {CommandImplementation, CommandResult, CommandService, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {ADDRESS_PATTERN} from "nbook/plugins/files/shared/contracts";
+import {OPEN_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
 
 import {explorerText} from "../shared/text";
@@ -15,8 +16,14 @@ import type {ActionResult, ExplorerController} from "./controller";
 import {unavailableText} from "./feedback-text";
 import type {ExplorerSession} from "./session";
 import {explorerState} from "./state";
+import {EXPLORER_VIEW_IDS, viewKindOfId} from "./tree/views";
+import type {ViewScope} from "./tree/views";
 
 export const COLLAPSE_ALL_COMMAND = "nbook.files.collapse-all";
+export const TOGGLE_ALL_SESSIONS_COMMAND = "nbook.files.toggle-all-sessions";
+export const NEW_CONVERSATION_COMMAND = "nbook.files.new-conversation";
+export const TOGGLE_SESSION_LOG_COMMAND = "nbook.files.toggle-session-log";
+export const OPEN_CONVERSATION_COMMAND = "nbook.files.open-conversation";
 export const TOGGLE_MANIFESTS_COMMAND = "nbook.files.toggle-manifests";
 export const REFRESH_FILES_COMMAND = "nbook.view.refresh-files";
 export const NEW_FILE_COMMAND = "nbook.files.new-file";
@@ -43,6 +50,8 @@ export const COPY_RELATIVE_PATH_COMMAND = "nbook.files.copy-relative-path";
 
 const CATEGORY = explorerText("commands.category");
 const NO_ARGS = Type.Object({}, {additionalProperties: false});
+/** 视图标题上的动作带实例（`args: "instance"`），命令面板与按键不带：作用于选择所在的视图。 */
+const VIEW_ARGS = Type.Object({viewId: Type.Optional(Type.String()), generation: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false});
 const requires = (...names: ReadonlyArray<keyof typeof explorerState.declarations & string>) => ({requires: names.map((name) => explorerState.key(name))});
 
 /** 作用于选择的命令：参数为空，Agent 不可调用。标题省略，登记时补成约定键 `commands.<命令 id>.title`（`locales/`）。 */
@@ -56,9 +65,9 @@ const onSelection = (description: string, effect: "read" | "write", when: Readon
 });
 
 export const EXPLORER_COMMAND_DECLARATIONS = {
-    [NEW_FILE_COMMAND]: onSelection("Start creating an empty file in the explorer's target folder; the user types the name inline.", "write", ["ready", "canCreate"]),
-    [NEW_FOLDER_COMMAND]: onSelection("Start creating a folder in the explorer's target folder; the user types the name inline.", "write", ["ready", "canCreate"]),
-    [COLLAPSE_ALL_COMMAND]: onSelection("Collapse every folder in this window's explorer except the roots.", "read", ["ready"]),
+    [NEW_FILE_COMMAND]: {...onSelection("Start creating an empty file in the explorer's target folder; the user types the name inline.", "write", ["ready", "canCreate"]), args: VIEW_ARGS},
+    [NEW_FOLDER_COMMAND]: {...onSelection("Start creating a folder in the explorer's target folder; the user types the name inline.", "write", ["ready", "canCreate"]), args: VIEW_ARGS},
+    [COLLAPSE_ALL_COMMAND]: {...onSelection("Collapse every folder in one view of the explorer except the roots.", "read", ["ready"]), args: VIEW_ARGS},
     [TOGGLE_MANIFESTS_COMMAND]: onSelection("Show or hide manifest files (content.xml) in this window's explorer. Only changes the display preference.", "write", ["ready"]),
     [RENAME_COMMAND]: onSelection("Rename the selected file or folder inline; the source identity is frozen when renaming starts.", "write", ["ready", "hasSelection"]),
     [DELETE_COMMAND]: onSelection("Delete the selected files and folders after the user confirms; cannot be undone.", "write", ["ready", "hasSelection"], true),
@@ -78,6 +87,10 @@ export const EXPLORER_COMMAND_DECLARATIONS = {
     [OPEN_TO_SIDE_COMMAND]: onSelection("Open the selected files in the editor group to the right of the active one, splitting right when there is none.", "read", ["ready", "hasSelection"]),
     [COPY_PATH_COMMAND]: onSelection("Copy the absolute paths (on the server machine) of the selected items to the system clipboard, one per line.", "read", ["ready", "hasSelection"]),
     [COPY_RELATIVE_PATH_COMMAND]: onSelection("Copy the paths of the selected items relative to their root to the system clipboard, one per line.", "read", ["ready", "hasSelection"]),
+    [TOGGLE_ALL_SESSIONS_COMMAND]: onSelection("Switch the sessions view between the open conversations and all sessions of this project.", "write", ["ready", "hasConversations"]),
+    [NEW_CONVERSATION_COMMAND]: onSelection("Start a new Agent conversation.", "write", ["ready", "hasConversations"]),
+    [TOGGLE_SESSION_LOG_COMMAND]: onSelection("Show or hide each session's log file in the sessions view.", "write", ["ready"]),
+    [OPEN_CONVERSATION_COMMAND]: onSelection("Open the selected session in the Agent conversation.", "read", ["ready", "hasConversations", "hasSelection"]),
     [REFRESH_FILES_COMMAND]: {
         category: CATEGORY,
         description: "Re-list every loaded folder of the explorer view instance given by viewId and generation.",
@@ -99,26 +112,48 @@ export const EXPLORER_COMMAND_DECLARATIONS = {
 } as const satisfies Readonly<Record<string, WrittenCommandDeclaration>>;
 
 /** 需要界面输入（内联输入或确认框）的命令：视图要挂着且可见。 */
-const NEEDS_VIEW = new Set<string>([NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, RENAME_COMMAND, DELETE_COMMAND, SET_DISPLAY_COMMAND, PASTE_COMMAND]);
+const NEEDS_VIEW = new Set<string>([RENAME_COMMAND, DELETE_COMMAND, SET_DISPLAY_COMMAND, PASTE_COMMAND]);
 
-export function explorerCommands(session: ExplorerSession, text: TextResolver): Record<string, CommandImplementation> {
+export function explorerCommands(session: ExplorerSession, text: TextResolver, commands: Pick<CommandService, "execute">): Record<string, CommandImplementation> {
     const unavailable = (reason: string): CommandResult<unknown> => ({ok: false, code: "unavailable", reason});
+    const stale = (): CommandResult<unknown> => ({ok: false, code: "stale-target", reason: text.t(explorerText("unavailable.staleView"))});
+    /** 需要界面的动作画在哪个视图里：还没在任何视图里选过时是文件视图。 */
+    const shown = (view: ViewScope): boolean => session.view(EXPLORER_VIEW_IDS[view === "all" ? "files" : view])?.visible.value === true;
+    const finish = (result: ActionResult): CommandResult<unknown> => (result.ok ? {ok: true, value: null} : unavailable(unavailableText(text, result.reason)));
     const action = (id: string, run: (controller: ExplorerController) => ActionResult | Promise<ActionResult>): CommandImplementation => ({
         run: async () => {
             const controller = session.controller.value;
             if (controller === null) return unavailable(text.t(explorerText("unavailable.notReady")));
-            if (NEEDS_VIEW.has(id) && session.view.value?.visible.value !== true) return unavailable(text.t(explorerText("unavailable.notVisible")));
-            const result = await run(controller);
-            return result.ok ? {ok: true, value: null} : unavailable(unavailableText(text, result.reason));
+            if (NEEDS_VIEW.has(id) && !shown(controller.selectionView.value)) return unavailable(text.t(explorerText("unavailable.notVisible")));
+            return finish(await run(controller));
         },
+    });
+    /** 标题动作带的实例要还挂着；没带时用 `fallback` 的视图。 */
+    const onView = (run: (controller: ExplorerController, view: ViewScope | undefined) => CommandResult<unknown>): CommandImplementation => ({
+        run: (args) => {
+            const {viewId, generation} = args as {viewId?: string; generation?: number};
+            const controller = session.controller.value;
+            if (controller === null) return unavailable(text.t(explorerText("unavailable.notReady")));
+            if (viewId === undefined) return run(controller, undefined);
+            const kind = viewKindOfId(viewId);
+            if (kind === null || session.view(viewId)?.generation !== generation) return stale();
+            return run(controller, kind);
+        },
+    });
+    const creating = (entry: "file" | "directory"): CommandImplementation => onView((controller, requested) => {
+        const wanted = controller.createView(requested);
+        // 命令面板来的：选择所在的视图收着时落到文件视图。
+        const view = requested === undefined && wanted !== "all" && !shown(wanted) ? "files" : wanted;
+        if (!shown(view)) return unavailable(text.t(explorerText("unavailable.notVisible")));
+        return finish(controller.create(entry, view === "all" ? undefined : view));
     });
     const done: ActionResult = {ok: true};
     return {
-        [NEW_FILE_COMMAND]: action(NEW_FILE_COMMAND, (controller) => controller.create("file")),
-        [NEW_FOLDER_COMMAND]: action(NEW_FOLDER_COMMAND, (controller) => controller.create("directory")),
-        [COLLAPSE_ALL_COMMAND]: action(COLLAPSE_ALL_COMMAND, (controller) => {
-            controller.model.collapseAll();
-            return done;
+        [NEW_FILE_COMMAND]: creating("file"),
+        [NEW_FOLDER_COMMAND]: creating("directory"),
+        [COLLAPSE_ALL_COMMAND]: onView((controller, requested) => {
+            controller.collapseAll(requested ?? controller.selectionView.value);
+            return {ok: true, value: null};
         }),
         [TOGGLE_MANIFESTS_COMMAND]: action(TOGGLE_MANIFESTS_COMMAND, (controller) => {
             session.setShowManifests(!controller.showManifests.value);
@@ -136,6 +171,19 @@ export function explorerCommands(session: ExplorerSession, text: TextResolver): 
         [COPY_COMMAND]: action(COPY_COMMAND, (controller) => controller.copy()),
         [CUT_COMMAND]: action(CUT_COMMAND, (controller) => controller.cut()),
         [PASTE_COMMAND]: action(PASTE_COMMAND, (controller) => controller.paste()),
+        [TOGGLE_ALL_SESSIONS_COMMAND]: action(TOGGLE_ALL_SESSIONS_COMMAND, (controller) => {
+            session.setSessionsView({scope: controller.sessions?.scope() === "all" ? "open" : "all"});
+            return done;
+        }),
+        [NEW_CONVERSATION_COMMAND]: action(NEW_CONVERSATION_COMMAND, () => {
+            session.newConversation();
+            return done;
+        }),
+        [TOGGLE_SESSION_LOG_COMMAND]: action(TOGGLE_SESSION_LOG_COMMAND, (controller) => {
+            session.setSessionsView({showLog: controller.sessions?.showLog() !== true});
+            return done;
+        }),
+        [OPEN_CONVERSATION_COMMAND]: action(OPEN_CONVERSATION_COMMAND, (controller) => controller.openConversation()),
         [CLEAR_CUT_COMMAND]: action(CLEAR_CUT_COMMAND, (controller) => controller.clearCut()),
         [OPEN_SELECTION_COMMAND]: action(OPEN_SELECTION_COMMAND, (controller) => controller.openSelection(false)),
         [OPEN_TO_SIDE_COMMAND]: action(OPEN_TO_SIDE_COMMAND, (controller) => controller.openSelection(true)),
@@ -146,16 +194,20 @@ export function explorerCommands(session: ExplorerSession, text: TextResolver): 
             const focus = controller.selection.value.focus;
             const row = focus === null ? undefined : controller.rows.value.find((candidate) => candidate.id === focus);
             if (row === undefined || row.kind === "edit" || row.kind === "empty" || row.problem?.kind !== "error") return {ok: false, reason: "not-applicable"};
-            controller.model.retry(row.id);
+            controller.retry(row.id);
             return done;
         }),
         [REVEAL_COMMAND]: {
-            run: (args) => {
+            run: async (args) => {
                 const {address, expand} = args as {address: string; expand?: boolean};
                 const controller = session.controller.value;
                 if (controller === null) return unavailable(text.t(explorerText("unavailable.notReady")));
                 controller.reveal(address);
                 if (expand === true) controller.model.expand(address);
+                // 目标所在的视图收着或没打开时打开它，不然用户点了“显示”什么也看不到。打不开（布局还没就绪）时揭示照样做了。
+                const view = controller.selectionView.value;
+                const viewId = EXPLORER_VIEW_IDS[view === "all" ? "files" : view];
+                if (session.view(viewId)?.visible.value !== true) await commands.execute(OPEN_VIEW_COMMAND, {viewId});
                 return {ok: true, value: null};
             },
         },
@@ -163,9 +215,8 @@ export function explorerCommands(session: ExplorerSession, text: TextResolver): 
             run: (args) => {
                 const {viewId, generation} = args as {viewId: string; generation: number};
                 const controller = session.controller.value;
-                const view = session.view.value;
                 if (controller === null) return unavailable(text.t(explorerText("unavailable.notReady")));
-                if (view === null || view.id !== viewId || view.generation !== generation) return {ok: false, code: "stale-target", reason: text.t(explorerText("unavailable.staleView"))};
+                if (session.view(viewId)?.generation !== generation) return stale();
                 controller.model.refresh();
                 return {ok: true, value: null};
             },

@@ -10,7 +10,7 @@ import type {TextResolver} from "nbook/shared/localized-text";
 
 import {explorerText} from "../shared/text";
 import type {ExplorerTextKey} from "../shared/text";
-import {CONVERT_COMMAND, COPY_COMMAND, COPY_PATH_COMMAND, COPY_RELATIVE_PATH_COMMAND, CREATE_CONTENT_COMMAND, CUT_COMMAND, DELETE_COMMAND, DROP_ENTRY_COMMAND, INCLUDE_COMMAND, MOVE_DOWN_COMMAND, MOVE_UP_COMMAND, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, OPEN_SELECTION_COMMAND, OPEN_TO_SIDE_COMMAND, PASTE_COMMAND, RENAME_COMMAND, SET_DISPLAY_COMMAND} from "./commands";
+import {CONVERT_COMMAND, COPY_COMMAND, COPY_PATH_COMMAND, COPY_RELATIVE_PATH_COMMAND, CREATE_CONTENT_COMMAND, CUT_COMMAND, DELETE_COMMAND, DROP_ENTRY_COMMAND, INCLUDE_COMMAND, MOVE_DOWN_COMMAND, MOVE_UP_COMMAND, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, OPEN_CONVERSATION_COMMAND, OPEN_SELECTION_COMMAND, OPEN_TO_SIDE_COMMAND, PASTE_COMMAND, RENAME_COMMAND, SET_DISPLAY_COMMAND} from "./commands";
 import type {Availability} from "./controller";
 import type {Row} from "./tree/rows";
 
@@ -31,6 +31,7 @@ export const MENU_COMMANDS = {
     paste: PASTE_COMMAND,
     open: OPEN_SELECTION_COMMAND,
     openToSide: OPEN_TO_SIDE_COMMAND,
+    openConversation: OPEN_CONVERSATION_COMMAND,
     copyPath: COPY_PATH_COMMAND,
     copyRelativePath: COPY_RELATIVE_PATH_COMMAND,
 } as const;
@@ -61,7 +62,9 @@ export function menuEntries(row: Row, available: Availability, text: TextResolve
         ...(shows.copy ? [item(MENU_COMMANDS.copy, "menu.copy", available.copy, {shortcut: "Ctrl+C"})] : []),
         ...(shows.create ? [paste] : []),
     ];
+    const conversation = row.session === undefined ? [] : [item(MENU_COMMANDS.openConversation, "menu.openConversation", true), separator];
     const entries: MenuEntry[] = [
+        ...conversation,
         ...opening,
         ...(shows.create ? [...create, separator] : []),
         ...(clipboard.length === 0 ? [] : [...clipboard, separator]),

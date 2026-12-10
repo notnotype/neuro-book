@@ -33,6 +33,8 @@ import type {StorageWorld, WorldWindow} from "nbook/plugins/storage/testing/worl
 import {testTextPort} from "nbook/shared/testing/text-port";
 
 import {descriptor} from "./plugin";
+import {Type} from "typebox";
+
 import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, explorerCommands, REFRESH_FILES_COMMAND, RENAME_COMMAND, REVEAL_COMMAND, TOGGLE_MANIFESTS_COMMAND} from "./web/commands";
 import {explorerCatalogs} from "./web/text";
 import {EXPANDED_LIMIT, EXPLORER_RECORDS, explorerStoreFor, limitBranches} from "./web/preferences";
@@ -117,7 +119,7 @@ function registry(session: ExplorerSession): CommandRegistry {
     const commands = createCommandRegistry({contextKeys: contextTable({}), report: (error) => {
         throw error;
     }});
-    const implementations = explorerCommands(session, testTextPort("zh-CN", {[descriptor.id]: explorerCatalogs}));
+    const implementations = explorerCommands(session, testTextPort("zh-CN", {[descriptor.id]: explorerCatalogs}), commands);
     for (const [id, declaration] of Object.entries(EXPLORER_COMMAND_DECLARATIONS)) {
         // `when` 读产品的公开状态，这里的本地命令表没有那些键：只登记声明的其余部分。
         const {when: _when, ...rest} = declaration;
@@ -214,6 +216,18 @@ describe("Spec workbench.files-explorer 新应用的插件、命令与界面：�
         expect(await commands.execute(REVEAL_COMMAND, {address: "bots://lyra/memory/a.md"})).toEqual({ok: true, value: null});
         await listed(at, current, "bots://lyra/memory/a.md");
         await waitUntil("文件被选中", () => controller.selection.value.selected[0] === "bots://lyra/memory/a.md");
+
+        // 目标在 Agent 设定视图里，它没挂着（缺省收起）：揭示时打开它。
+        const opened: unknown[] = [];
+        commands.register({id: "nbook.view.open", source: "nbook.workbench", declaration: {title: "打开视图", description: "打开视图", args: Type.Object({viewId: Type.String()}, {additionalProperties: false}), effect: "write"}, run: (args) => {
+            opened.push(args);
+            return {ok: true, value: null};
+        }});
+        expect(await commands.execute(REVEAL_COMMAND, {address: "bots://lyra"})).toEqual({ok: true, value: null});
+        expect(opened).toEqual([{viewId: "nbook.explorer.agent"}]);
+        // 目标在挂着、看得见的视图里时不动布局。
+        expect(await commands.execute(REVEAL_COMMAND, {address: "project://plain"})).toEqual({ok: true, value: null});
+        expect(opened).toHaveLength(1);
 
         expect(await commands.execute(REVEAL_COMMAND, {address: "bots://../x"})).toMatchObject({ok: false, code: "invalid-args"});
     });

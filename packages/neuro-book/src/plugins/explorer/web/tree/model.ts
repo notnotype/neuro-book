@@ -84,8 +84,8 @@ export interface TreeModel {
     /** 展开一个目录；展开挂载点时连带展开它的重点子目录。 */
     expand(address: string): void;
     collapse(address: string): void;
-    /** 收起除根以外的全部目录。 */
-    collapseAll(): void;
+    /** 收起除根以外的全部目录；给 `within` 时只收它认的那些。 */
+    collapseAll(within?: (address: string) => boolean): void;
     /** 重列全部已加载的目录（用户点“刷新”）；结束了的挂载点订阅重新订阅。 */
     refresh(): void;
     /** 重列一个目录（读取失败后的“重试”）。 */
@@ -94,6 +94,12 @@ export interface TreeModel {
     reconnect(scheme: string): void;
     /** 整体换成一组展开的目录（偏好的重读与放弃）。 */
     setExpanded(addresses: Iterable<string>): void;
+    /**
+     * 这些挂载点直接看得见：展开了就列出、订阅，不要求虚拟根展开，虚拟根的列出里没有它们也不收起（会话视图的会话不受
+     * `sessions://` 根列出的上限限制）。每次整份换掉。
+     */
+    pin(mounts: Iterable<string>): void;
+    isPinned(address: string): boolean;
     dispose(): void;
 }
 
@@ -172,6 +178,8 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
     const expanded = shallowRef<Set<string>>(new Set(options.expanded ?? [rootAddress("project")]));
     const ready = new Set<string>();
     const watches = new Map<string, () => void>();
+    /** 不经虚拟根就看得见的挂载点（`pin`）。 */
+    let pinned: ReadonlySet<string> = new Set();
     /** 结束了、不立即重订的挂载点订阅（键 → 原因）：收起（不再需要）、重试或刷新时清掉，之后再需要时重开。 */
     const ended = new Map<string, string>();
     let seq = 0;
@@ -209,6 +217,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
     /** 目录在树上可见：它与全部祖先都展开、祖先都已列出，所在的根还在。 */
     const visible = (address: string): boolean => {
         if (!expanded.value.has(address)) return false;
+        if (pinned.has(address)) return rootOf(address) !== undefined;
         const parent = parentAddress(address);
         if (parent === null) return rootOf(address) !== undefined;
         return visible(parent) && store.get(parent)?.listing != null;
@@ -288,7 +297,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
     /** 父目录列出后，确认不在了的展开子目录连同后代从展开集合里去掉；没加载到的保留。 */
     const prune = (directory: string, listing: Listing): void => {
         const present = new Set(listing.entries.filter((entry) => entry.kind === "directory").map((entry) => childAddress(directory, entry.name)));
-        const absent = [...expanded.value].filter((address) => parentAddress(address) === directory && !present.has(address) && !isFocus(address));
+        const absent = [...expanded.value].filter((address) => parentAddress(address) === directory && !present.has(address) && !isFocus(address) && !pinned.has(address));
         if (absent.length === 0) return;
         for (const address of [...expanded.value]) if (absent.some((gone) => isWithin(address, gone))) expanded.value.delete(address);
         expandedChanged();
@@ -502,8 +511,8 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
             expandedChanged();
             syncWatches();
         },
-        collapseAll: () => {
-            const kept = new Set([...expanded.value].filter((address) => parentAddress(address) === null));
+        collapseAll: (within) => {
+            const kept = new Set([...expanded.value].filter((address) => parentAddress(address) === null || (within !== undefined && !within(address))));
             if (kept.size === expanded.value.size) return;
             expanded.value = kept;
             options.onExpandedChange?.(kept);
@@ -535,6 +544,11 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
             if (root.kind === "local") watchLocal(scheme as "project" | "user");
             ensureVisible();
         },
+        pin: (mounts) => {
+            pinned = new Set(mounts);
+            ensureVisible();
+        },
+        isPinned: (address) => pinned.has(address),
         setExpanded: (addresses) => {
             expanded.value = new Set(addresses);
             options.onExpandedChange?.(expanded.value);

@@ -945,8 +945,8 @@ test.describe("产品页：右轨的视图段", () => {
         const own = await menu.getByRole("menuitem").allTextContents();
         await page.keyboard.press("Escape");
         await expect(menu).toHaveCount(0);
-        for (const target of ["新容器（侧栏）", "新容器（底部面板）", "资源管理器", "样例甲", "样例乙", "样例丙", "样例戊"]) expect(own, JSON.stringify(own)).not.toContain(target);
-        // 对照：资源管理器的菜单有这些目标（至少侧栏、底部面板的新容器），但没有样例庚。
+        for (const target of ["新容器（侧栏）", "新容器（底部面板）", "项目", "样例甲", "样例乙", "样例丙", "样例戊"]) expect(own, JSON.stringify(own)).not.toContain(target);
+        // 对照：文件视图的菜单有这些目标（至少侧栏、底部面板的新容器），但没有样例庚。
         await tab(page, EXPLORER).click({button: "right"});
         await expect(menu).toBeVisible();
         const other = await menu.getByRole("menuitem").allTextContents();

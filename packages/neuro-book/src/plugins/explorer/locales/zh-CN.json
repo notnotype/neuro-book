@@ -71,6 +71,18 @@
                 },
                 "reveal": {
                     "title": "在资源管理器中显示"
+                },
+                "toggle-all-sessions": {
+                    "title": "查看全部会话"
+                },
+                "new-conversation": {
+                    "title": "新对话"
+                },
+                "toggle-session-log": {
+                    "title": "显示会话日志"
+                },
+                "open-conversation": {
+                    "title": "打开对话"
                 }
             },
             "view": {
@@ -83,7 +95,7 @@
     "views": {
         "nbook": {
             "explorer": {
-                "title": "资源管理器",
+                "title": "文件",
                 "actions": {
                     "nbook": {
                         "files": {
@@ -104,6 +116,61 @@
                             "refresh-files": {
                                 "title": "刷新"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "sessions": {
+            "title": "会话",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "全部收起"
+                        },
+                        "toggle-all-sessions": {
+                            "title": "查看全部会话"
+                        },
+                        "new-conversation": {
+                            "title": "新对话"
+                        },
+                        "toggle-session-log": {
+                            "title": "显示会话日志"
+                        }
+                    }
+                }
+            }
+        },
+        "agent": {
+            "title": "Agent 设定",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "全部收起"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "刷新"
+                        }
+                    }
+                }
+            }
+        },
+        "reference": {
+            "title": "参考资料",
+            "actions": {
+                "nbook": {
+                    "files": {
+                        "collapse-all": {
+                            "title": "全部收起"
+                        }
+                    },
+                    "view": {
+                        "refresh-files": {
+                            "title": "刷新"
                         }
                     }
                 }
@@ -175,6 +242,15 @@
         },
         "showManifests": {
             "reason": "清单文件没有显示"
+        },
+        "hasConversations": {
+            "reason": "Agent 未启用"
+        },
+        "sessionsAll": {
+            "reason": "会话视图列着开着的对话"
+        },
+        "sessionLog": {
+            "reason": "会话日志没有显示"
         }
     },
     "menu": {
@@ -196,7 +272,8 @@
         "setDisplay": "修改展示名与图标",
         "moveUp": "上移",
         "moveDown": "下移",
-        "delete": "删除"
+        "delete": "删除",
+        "openConversation": "打开对话"
     },
     "tree": {
         "label": "文件",
@@ -215,7 +292,8 @@
             "needsPlot": "需要剧情插件",
             "cutMark": "剪切中",
             "readOnly": "只读",
-            "current": "当前对话"
+            "current": "当前对话",
+            "open": "对话开着"
         },
         "newFileName": "新文件的名字",
         "newFolderName": "新文件夹的名字",
@@ -229,7 +307,11 @@
             "beforeInto": "放到 {{name}} 之前（移入 {{target}}）",
             "openSome": "{{label}}（另 {{skipped}} 项不打开）"
         },
-        "dragItems_other": "{{count}} 项"
+        "dragItems_other": "{{count}} 项",
+        "untitledSession": "未命名对话",
+        "temps": "临时文件",
+        "justNow": "刚刚",
+        "loadingSession": "正在加载"
     },
     "view": {
         "openProject": "打开项目",
@@ -349,5 +431,25 @@
         "copyFailed": "没能复制路径",
         "notVisible": "资源管理器没有显示",
         "staleView": "资源管理器视图已重建"
+    },
+    "sessions": {
+        "allSuffix": "（全部）",
+        "search": "搜索会话",
+        "clearSearch": "清除搜索",
+        "newConversation": "新对话",
+        "viewAll": "查看全部",
+        "retry": "重试",
+        "noneOpen": "没有开着的对话",
+        "none": "还没有会话",
+        "noMatch": "没有匹配的会话",
+        "loading": "正在加载会话",
+        "searching": "正在搜索会话",
+        "loadingMore": "正在加载",
+        "loadFailed": "未能加载会话",
+        "searchFailed": "未能完成搜索",
+        "moreFailed": "未能加载更多会话",
+        "progress": "已显示 {{loaded}} / {{total}}",
+        "all": "已显示全部 {{total}} 个会话",
+        "recovered": "已加载"
     }
 }

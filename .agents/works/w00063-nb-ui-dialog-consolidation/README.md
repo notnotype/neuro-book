@@ -18,6 +18,10 @@ nb-ui 的弹窗类组件偏多且有重复：AlertDialog 另起一套外框、�
 
 - （2026-12-10）行内文字链接组件 `Link`（无内边距、继承字号，现在各页面各写一份 `text-decoration` 与 3px 焦点环）：t20 核对时发现，没排期。
 
+- （2026-12-10，w00062 t05 写作台实现时绕开的库缺口，没排期；现象与绕法见 w00062 t05 的 README 与 `plan.md`）
+  - nb-ui：Input、Select、Textarea、ColorSwatches、SegmentedControl 没有 44px 触控档；Drawer 关闭按钮只有 28px，标题与 `#header` 同用会告警；SuggestionMenu 与 AnchoredPopover 没有 `collisionBoundary`，SuggestionMenu 不转发 attrs；Select 的 `w-full` 只有原子宽度类能盖掉；Popover 或 DropdownMenu 的触发器里放 Tooltip 要多包一层 span；`onlyColor` 不收 token。
+  - nb-markdown：编辑器扩展不能单独关掉图片粘贴与贴纸；链接协议白名单没有配置口，站点另写了 `siteLinkGuard`；选区锚点（浮层跟着选区走）没有现成辅助函数，站点自己写了一份。
+
 ## 待确认
 
 自主推进时记的决定：[pending-confirmations.md](pending-confirmations.md)。

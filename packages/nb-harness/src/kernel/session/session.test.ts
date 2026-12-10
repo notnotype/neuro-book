@@ -223,7 +223,7 @@ describe("打开、恢复与只读", () => {
         await closeSession(reopened.value);
     });
 
-    test("打开时 Profile 哈希变了：受理任何指令之前写 profileChanged{code-updated}", async () => {
+    test("打开时 Profile 哈希变了：受理任何指令之前写 profileChanged{code-updated}；它不算会话活动（session 输出 19）", async () => {
         const store = createJsonlStore({root});
         const v1 = defineProfile({id: "test.versioned", version: "1", name: "v", description: "v"});
         const v2 = defineProfile({id: "test.versioned", version: "2", name: "v", description: "v"});
@@ -234,11 +234,19 @@ describe("打开、恢复与只读", () => {
         if (!same.ok) throw new Error(same.code);
         expect((await same.value.log({afterSeq: 0})).events.filter((event) => event.type === "profileChanged")).toHaveLength(1);
         await closeSession(same.value);
-        const updated = await openSession(env(store, v2), "versioned");
+        const activity = async (): Promise<number> => {
+            const entry = await store.entry("versioned");
+            if (!entry.ok) throw new Error(entry.code);
+            return entry.value.lastActivityAt;
+        };
+        const before = await activity();
+        const updated = await openSession({...env(store, v2), clock: createTestClock(before + 60_000)}, "versioned");
         if (!updated.ok) throw new Error(updated.code);
         const changes = (await updated.value.log({afterSeq: 0})).events.filter((event) => event.type === "profileChanged");
         expect(changes.map((event) => (event.data as {reason: string}).reason)).toEqual(["created", "code-updated"]);
         expect((changes[1]!.data as {from: string}).from).toBe((changes[0]!.data as {hash: string}).hash);
+        expect(changes[1]!.at).toBe(before + 60_000);
+        expect(await activity()).toBe(before);
         await closeSession(updated.value);
     });
 

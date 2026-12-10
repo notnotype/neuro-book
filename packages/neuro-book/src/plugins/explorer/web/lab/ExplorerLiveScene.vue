@@ -68,7 +68,8 @@ const registry = createCommandRegistry({
 const session: ExplorerSession = {
     controller,
     store: shallowRef(null),
-    view,
+    // 只有一个视图，问哪个 id 都是它。
+    view: () => view.value,
     problem: computed(() => null),
     prepare: () => undefined,
     attach: (attached) => {
@@ -78,6 +79,9 @@ const session: ExplorerSession = {
         };
     },
     setShowManifests: (show) => controller.value?.setShowManifests(show),
+    // 没有会话视图。
+    setSessionsView: () => undefined,
+    newConversation: () => undefined,
     retryPreferences: async () => undefined,
     discardPreferences: () => undefined,
     dispose: () => {
@@ -95,7 +99,7 @@ controller.value = createExplorerController({
 });
 
 const releases: Release[] = [];
-const implementations = explorerCommands(session, text);
+const implementations = explorerCommands(session, text, registry);
 for (const [id, declaration] of Object.entries(EXPLORER_COMMAND_DECLARATIONS)) {
     const run = implementations[id]?.run;
     if (run === undefined) continue;

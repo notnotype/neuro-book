@@ -5,6 +5,7 @@ import {withExplorerText} from "./explorer-text";
 import type ExplorerTree from "nbook/plugins/explorer/web/components/ExplorerTree.vue";
 import type ExplorerFeedback from "nbook/plugins/explorer/web/components/ExplorerFeedback.vue";
 import type FilesExplorerView from "nbook/plugins/explorer/web/components/FilesExplorerView.vue";
+import type SessionsFrame from "nbook/plugins/explorer/web/components/SessionsFrame.vue";
 
 
 export const fixtures: LabFixture[] = [
@@ -54,6 +55,29 @@ export const fixtures: LabFixture[] = [
             {id: "none", label: "没有提示", input: {props: {notice: null}}},
         ],
         load: async () => withExplorerText(createSubjectFixture<typeof ExplorerFeedback>((await import("nbook/plugins/explorer/web/components/ExplorerFeedback.vue")).default, {events: ["dismiss"], class: "w-full"})),
+    }),
+    defineLabFixture<typeof SessionsFrame>({
+        component: "SessionsFrame",
+        scenes: (() => {
+            const base = {scope: "all" as const, available: true, count: 0, status: "ready" as const, context: "initial" as const, total: 0, hasMore: false, settled: true, query: "", now: 0};
+            const scene = (id: string, label: string, state: Partial<Omit<typeof base, "scope" | "status" | "context">> & {scope?: "open" | "all"; status?: "ready" | "loading" | "failed"; context?: "initial" | "search" | "more"}) => ({id, label, input: {props: {state: {...base, ...state}}}});
+            return [
+                scene("open", "开着的", {scope: "open", count: 2}),
+                scene("open-empty", "开着的：没有对话", {scope: "open"}),
+                scene("no-source", "Agent 未启用", {scope: "open", available: false}),
+                scene("all", "全部：还有下一批", {count: 6, total: 45, hasMore: true}),
+                scene("all-done", "全部：到底", {count: 6, total: 6}),
+                scene("loading", "首批在取", {status: "loading", settled: false}),
+                scene("failed", "首批没取成", {status: "failed", settled: false}),
+                scene("more-loading", "下一批在取", {count: 6, total: 45, hasMore: true, status: "loading", context: "more"}),
+                scene("more-failed", "下一批没取成", {count: 6, total: 45, hasMore: true, status: "failed", context: "more"}),
+                scene("empty", "全部：一个也没有", {}),
+                scene("search", "搜索命中", {count: 1, total: 1, query: "节奏", context: "search"}),
+                scene("search-empty", "搜索没有结果", {query: "没有这个", context: "search"}),
+                scene("more-failed-english", "英文：下一批没取成", {count: 6, total: 45, hasMore: true, status: "failed", context: "more"}),
+            ];
+        })(),
+        load: async () => (await import("./SessionsFrameFixture.vue")).default,
     }),
     defineLabFixture<typeof FilesExplorerView>({
         component: "FilesExplorerView",

@@ -19,7 +19,9 @@ import type {TextResolver} from "nbook/shared/localized-text";
 
 import type {DropAction, DropOver} from "./actions/drop";
 import type {CollisionChoice} from "./actions/paste-plan";
-import type {KeyOutcome} from "./controller";
+import {NEW_CONVERSATION_COMMAND} from "./commands";
+import type {Dialog, ExplorerController, KeyOutcome} from "./controller";
+import type {SessionsViewState} from "./sessions/view-state";
 import {nameErrorText} from "./feedback-text";
 import type {ExplorerContextItemDeclaration} from "../shared/contracts";
 import {menuEntries} from "./menu";
@@ -27,9 +29,15 @@ import type {MenuEntry} from "./menu";
 import type {ExplorerSession} from "./session";
 import {creatingId} from "./tree/rows";
 import type {Row} from "./tree/rows";
+import {EXPLORER_VIEW_IDS} from "./tree/views";
+import type {ExplorerViewKind, ViewScope} from "./tree/views";
 
 export interface ExplorerViewHostOptions {
     readonly session: ExplorerSession;
+    /** 画哪个视图；不给时是不分视图的整棵树（官网的演示、Lab）。 */
+    readonly view?: ExplorerViewKind;
+    /** 树的可访问名称：视图标题。不给时用缺省的。 */
+    readonly label?: () => string;
     readonly commands: Pick<CommandService, "execute" | "get" | "isEnabled">;
     /** 读菜单项的 `when` 与 `toggled`。 */
     readonly state: Pick<PublicStateService, "read">;
@@ -43,6 +51,19 @@ export interface ExplorerViewHostOptions {
     readonly display: ComputedRef<{readonly indentGuides: "none" | "hover" | "always"; readonly hideMarkdownExtension: boolean}>;
     /** 命令执行失败（界面已经可用时不该发生）：记诊断。 */
     readonly report: (id: string, reason: string) => void;
+}
+
+/** 会话视图在树之外要画的东西：搜索框、底栏、空态与失败。 */
+function sessionsState(sessions: NonNullable<ExplorerController["sessions"]>): SessionsViewState {
+    const {list} = sessions;
+    return {scope: sessions.scope(), available: list.available.value, count: list.items.value.length, status: list.status.value, context: list.context.value, total: list.total.value, hasMore: list.hasMore.value, settled: list.settled.value, query: list.query.value, now: list.now.value};
+}
+
+/** 确认框的对象在哪：用来决定它画在哪个视图里。 */
+function dialogAddress(dialog: Dialog): string | undefined {
+    if (dialog.kind === "delete") return dialog.items[0]?.address;
+    if (dialog.kind === "display") return dialog.address;
+    return dialog.kind === "dirty-copy" ? dialog.documents[0] : dialog.source;
 }
 
 /** 贡献项的 key 前缀：与固定动作的命令 id 分开，点了以后按贡献 id 找回菜单项、带上选择执行。 */
@@ -82,6 +103,7 @@ function contributedEntries(row: Row, targets: ReadonlyArray<MenuTarget>, option
 
 export function createExplorerViewHost(view: Component, options: ExplorerViewHostOptions): Component {
     const {session} = options;
+    const scope: ViewScope = options.view ?? "all";
     const execute = (id: string, args: Record<string, unknown> = {}): void => {
         void options.commands.execute(id, args).then((result) => {
             if (!result.ok) options.report(id, `${result.code}：${diagnosticText(result.reason)}`);
@@ -109,25 +131,58 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
             onBeforeUnmount(watch(() => session.controller.value?.showManifests.value, () => {
                 menu.value = null;
             }));
+            /** 这个对象是不是画在本视图里：输入框、确认框、结果与提示按它们的地址分到一个视图，同一时刻只画一份。 */
+            const mine = (address: string | undefined): boolean => scope === "all" || (address !== undefined && session.controller.value?.viewOf(address) === scope);
+            /** 结果区画在发起它的视图里；那个视图收着时画到文件视图：它挡着四个视图的操作，出口要看得见。 */
+            const shows = (address: string | undefined): boolean => {
+                if (scope === "all") return true;
+                const owner = address === undefined ? undefined : session.controller.value?.viewOf(address);
+                if (owner === undefined) return false;
+                return scope === (session.view(EXPLORER_VIEW_IDS[owner])?.visible.value === true ? owner : "files");
+            };
             // 视图卸载：这个实例上的拖动手势随之消失，控制器里的拖动也取消。
-            onBeforeUnmount(() => session.controller.value?.cancelDrag());
+            onBeforeUnmount(() => {
+                if (mine(session.controller.value?.drag.value?.sources[0])) session.controller.value?.cancelDrag();
+            });
             return () => {
                 const controller = session.controller.value;
-                const selection = controller?.selection.value;
-                const editing = controller?.editing.value ?? null;
+                const selection = controller?.selectionIn(scope);
+                const editingNow = controller?.editing.value ?? null;
+                const editing = editingNow !== null && mine(editingNow.mode === "create" ? editingNow.creating.parent : editingNow.address) ? editingNow : null;
+                const dialogNow = controller?.dialog.value ?? null;
+                const dialog = dialogNow !== null && mine(dialogAddress(dialogNow)) ? dialogNow : null;
+                const notice = controller?.notice.value ?? null;
+                const report = controller?.report.value ?? null;
+                const running = controller?.running.value ?? null;
+                const unknown = controller?.unknown.value ?? null;
+                const drag = controller?.drag.value ?? null;
+                const scroll = controller?.scrollRequest.value ?? null;
+                const rows = controller?.rowsOf(scope) ?? [];
                 const opened = menu.value;
-                const menuRow = opened === null || controller === null ? undefined : controller.rows.value.find((row) => row.id === opened.row);
+                const menuRow = opened === null ? undefined : rows.find((row) => row.id === opened.row);
                 const menuItems = opened === null || menuRow === undefined || controller === null ? [] : [...menuEntries(menuRow, controller.available.value, options.text), ...contributedEntries(menuRow, opened.targets, options)];
                 return h(view, {
-                    rows: controller?.rows.value ?? [],
+                    view: options.view ?? null,
+                    sessions: scope === "sessions" && controller?.sessions !== undefined ? sessionsState(controller.sessions) : null,
+                    onSessionSearch: (query: string) => controller?.sessions?.list.setQuery(query),
+                    onSessionRetry: () => controller?.sessions?.list.retry(),
+                    // 别的视图的树也发离底距离，只有会话视图的算数。
+                    onSessionEnd: (distance: number) => {
+                        if (scope === "sessions") controller?.sessions?.list.reachEnd(distance);
+                    },
+                    onNewConversation: () => execute(NEW_CONVERSATION_COMMAND),
+                    onViewAll: () => session.setSessionsView({scope: "all"}),
+                    ...(options.label === undefined ? {} : {label: options.label()}),
+                    rows,
                     selected: selection?.selected ?? [],
                     focus: selection?.focus ?? null,
                     ready: controller !== null,
                     projectTitle: options.projectTitle,
                     indentGuides: options.display.value.indentGuides,
                     hideMarkdownExtension: options.display.value.hideMarkdownExtension,
-                    notice: controller?.notice.value ?? null,
-                    problem: session.problem.value,
+                    notice: notice !== null && mine(notice.address) ? notice : null,
+                    // 偏好记录的问题只在文件视图说一次。
+                    problem: scope === "all" || scope === "files" ? session.problem.value : null,
                     editing: editing === null ? null : {
                         id: editing.mode === "create" ? creatingId(editing.creating.parent) : editing.address,
                         name: editing.name,
@@ -136,22 +191,22 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                     },
                     // 没有一项可做（挂载方案的虚拟根）时不出菜单，不画一个空面板。
                     menu: opened === null || menuItems.length === 0 ? null : {x: opened.x, y: opened.y, entries: menuItems},
-                    dialog: controller?.dialog.value ?? null,
-                    report: controller?.report.value ?? null,
-                    running: controller?.running.value ?? null,
-                    unknown: controller?.unknown.value ?? null,
-                    drag: controller?.drag.value ?? null,
+                    dialog,
+                    report: report !== null && shows(report.items[0]?.address) ? report : null,
+                    running: running !== null && shows(running.address) ? running : null,
+                    unknown: unknown !== null && shows(unknown.items[0]?.address) ? unknown : null,
+                    drag: drag !== null && mine(drag.sources[0]) ? drag : null,
                     motion: controller?.motion.value ?? null,
-                    startDrag: (id: string): boolean => controller?.startDrag(id) ?? false,
+                    startDrag: (id: string): boolean => controller?.startDrag(id, scope) ?? false,
                     previewDrop: (over: DropOver | null): DropAction => controller?.previewDrop(over) ?? {kind: "none"},
-                    focusRequest: controller?.focusRequest.value ?? 0,
-                    scrollRequest: controller?.scrollRequest.value ?? null,
-                    handleKey: (key: TreeKey, page: number): KeyOutcome => controller?.key(key, page) ?? "none",
-                    onRowPress: (id: string, modifiers: Modifiers, part: "twisty" | "row") => controller?.click(id, modifiers, part),
+                    focusRequest: controller?.focusRequestOf(scope) ?? 0,
+                    scrollRequest: scroll !== null && mine(scroll.id) ? scroll : null,
+                    handleKey: (key: TreeKey, page: number): KeyOutcome => controller?.key(key, page, scope) ?? "none",
+                    onRowPress: (id: string, modifiers: Modifiers, part: "twisty" | "row") => controller?.click(id, modifiers, part, scope),
                     onRowActivate: (id: string) => controller?.activate(id),
                     onRowContext: (id: string, x: number, y: number) => {
                         if (controller === null) return;
-                        controller.contextSelect(id);
+                        controller.contextSelect(id, scope);
                         const chosen = new Set(controller.selection.value.selected);
                         lastTargets = controller.rows.value.flatMap((row): MenuTarget[] => (row.kind === "entry" && chosen.has(row.id) ? [{address: row.address, name: row.type === "directory" ? null : row.name}] : []));
                         menu.value = {x, y, row: id, targets: lastTargets};
@@ -160,7 +215,7 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                     onMenuClose: () => {
                         menu.value = null;
                     },
-                    onRetry: (address: string) => controller?.model.retry(address),
+                    onRetry: (address: string) => controller?.retry(address),
                     onReconnect: (scheme: string) => controller?.model.reconnect(scheme),
                     onOpenProject: () => execute(OPEN_PROJECT_COMMAND),
                     onDismissNotice: () => controller?.dismissNotice(),

@@ -210,7 +210,7 @@ const ancestors = (address: string): string[] => {
 /** 把行滚进虚拟列表的可见区中部，返回它的中心坐标；行不在 DOM 里时从头往下一屏一屏找。 */
 async function reveal(page: Page, selector: string): Promise<{x: number; y: number}> {
     return page.evaluate(async (target) => {
-        const tree = document.querySelector<HTMLElement>("[data-tree]");
+        const tree = document.querySelector<HTMLElement>("[data-explorer-view=\"files\"] [data-tree]");
         if (tree === null) throw new Error("没有文件树");
         const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
         const scan = async (): Promise<boolean> => {
@@ -328,14 +328,14 @@ async function openFile(session: Session, address: string): Promise<void> {
  * 会改变展开状态，影响后面的打开。
  */
 async function verifyTree(page: Page): Promise<void> {
-    const active = (): Promise<string | null> => page.locator("[data-tree]").getAttribute("aria-activedescendant");
-    await page.locator("[data-tree]").focus();
+    const active = (): Promise<string | null> => page.locator("[data-explorer-view=\"files\"] [data-tree]").getAttribute("aria-activedescendant");
+    await page.locator("[data-explorer-view=\"files\"] [data-tree]").focus();
     await page.keyboard.press("ArrowDown");
-    await page.waitForFunction(() => Boolean(document.querySelector("[data-tree]")?.getAttribute("aria-activedescendant")));
+    await page.waitForFunction(() => Boolean(document.querySelector("[data-explorer-view=\"files\"] [data-tree]")?.getAttribute("aria-activedescendant")));
     const first = await active();
     await page.keyboard.press("ArrowDown");
     await page.waitForFunction((previous) => {
-        const current = document.querySelector("[data-tree]")?.getAttribute("aria-activedescendant");
+        const current = document.querySelector("[data-explorer-view=\"files\"] [data-tree]")?.getAttribute("aria-activedescendant");
         return Boolean(current) && current !== previous;
     }, first);
 }
@@ -571,7 +571,7 @@ async function main(): Promise<number> {
                     await expand(setup, config.wide.address);
                     // 从头扫到尾，直到整棵树里没有加载中的行：这时的内容高度就是恢复完的目标。
                     const height = await setup.page.evaluate(async () => {
-                        const tree = document.querySelector<HTMLElement>("[data-tree]");
+                        const tree = document.querySelector<HTMLElement>("[data-explorer-view=\"files\"] [data-tree]");
                         if (tree === null) throw new Error("没有文件树");
                         const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
                         for (let pass = 0; pass < 50; pass += 1) {
@@ -778,10 +778,10 @@ async function main(): Promise<number> {
                     let longFrames: {count: number; longest: number} | "unavailable" = {count: 0, longest: 0};
                     for (let round = 0; round < 5; round += 1) {
                         await session.page.evaluate(() => {
-                            const tree = document.querySelector<HTMLElement>("[data-tree]");
+                            const tree = document.querySelector<HTMLElement>("[data-explorer-view=\"files\"] [data-tree]");
                             if (tree !== null) tree.scrollTop = 0;
                         });
-                        const box = await session.page.locator("[data-tree]").boundingBox();
+                        const box = await session.page.locator("[data-explorer-view=\"files\"] [data-tree]").boundingBox();
                         if (box === null) throw new Error("文件树不可见");
                         await session.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
                         const t0 = await now(session.page);
@@ -789,7 +789,7 @@ async function main(): Promise<number> {
                         for (let step = 0; step < 400; step += 1) {
                             await session.page.mouse.wheel(0, 200);
                             const atEnd = await session.page.evaluate(() => {
-                                const tree = document.querySelector<HTMLElement>("[data-tree]");
+                                const tree = document.querySelector<HTMLElement>("[data-explorer-view=\"files\"] [data-tree]");
                                 return tree === null || tree.scrollTop + tree.clientHeight >= tree.scrollHeight - 1;
                             });
                             if (atEnd) break;
@@ -834,7 +834,7 @@ async function main(): Promise<number> {
                         await session.page.locator("[data-editor-group-active] [data-editor-prose]").click();
                         await session.page.keyboard.press("Control+End");
                         await session.page.evaluate(() => {
-                            const tree = document.querySelector<HTMLElement>("[data-tree]");
+                            const tree = document.querySelector<HTMLElement>("[data-explorer-view=\"files\"] [data-tree]");
                             if (tree !== null) tree.scrollTop = 0;
                         });
                         session.sent.length = 0;

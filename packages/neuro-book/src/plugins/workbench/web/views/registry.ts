@@ -12,12 +12,15 @@
  */
 
 import {shallowRef} from "@vue/reactivity";
+import {Value} from "typebox/value";
 import type {Component} from "vue";
 
 import type {ContributionDescriptor, ContributionHandle, ContributionReceiver, EntryState, RevokeReason} from "@notnotype/nb-runtime/plugins";
+import type {Text} from "@notnotype/nb-ui/text";
 
 import {manifestFormat} from "nbook/plugin-platform-profile";
 import type {WindowPluginRetry, WindowPlugins} from "nbook/shared/host";
+import {TextSchema} from "nbook/shared/text";
 
 import type {ViewContainerDeclaration, ViewDeclaration} from "../../shared/views";
 import {VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL} from "../../shared/contracts";
@@ -51,6 +54,8 @@ export interface ViewSource {
     retry(viewId: string): Promise<WindowPluginRetry>;
     /** 标题后的计数（views.md 输出 17），响应式；Lab 的局部实现可以不给。 */
     badge?(viewId: string): number | null;
+    /** 接在标题后的文字（views.md 输出 17），响应式，不加载视图；Lab 的局部实现可以不给。 */
+    titleSuffix?(viewId: string): Text | null;
     /** 实现声明的视图段（views.md 输出 21），响应式，不加载视图；没声明、没交付时是 null。Lab 的局部实现可以不给。 */
     railOf?(viewId: string): ViewRailBounds | null;
 }
@@ -76,8 +81,9 @@ function entryReason(state: EntryState): string {
 export const THIRD_PARTY_VIEW_ORDER = 1000;
 
 function catalogDeclaration(descriptor: ContributionDescriptor<ViewDeclaration>): ViewDeclaration {
-    if (descriptor.declaration.order !== undefined || manifestFormat.isBuiltinId(descriptor.plugin)) return descriptor.declaration;
-    return {...descriptor.declaration, order: THIRD_PARTY_VIEW_ORDER};
+    if (manifestFormat.isBuiltinId(descriptor.plugin)) return descriptor.declaration;
+    const {collapsed: _collapsed, weight: _weight, ...declaration} = descriptor.declaration;
+    return {...declaration, order: declaration.order ?? THIRD_PARTY_VIEW_ORDER};
 }
 
 /**
@@ -95,8 +101,9 @@ export class ViewRegistry implements ViewSource {
     readonly #handles = new Map<string, ViewHandle>();
     readonly #revoked = new Map<string, RevokeReason>();
     readonly #report: (message: string) => void;
-    /** `badge()` 抛过错的句柄：同一个句柄只记一次诊断。 */
+    /** `badge()`、`titleSuffix()` 抛过错的句柄：同一个句柄各记一次诊断。 */
     readonly #badgeReported = new WeakSet<ViewHandle>();
+    readonly #suffixReported = new WeakSet<ViewHandle>();
     /** 交付状态的响应式版本号：句柄或入口状态变了就加一，读交付状态的 computed 因此重算。 */
     readonly #version = shallowRef(0);
     #stopped = false;
@@ -133,16 +140,26 @@ export class ViewRegistry implements ViewSource {
 
     /** 读贡献方的 `badge()`，不加载视图；正整数才交回，抛错按没有计数并记一次诊断。 */
     badge(viewId: string): number | null {
+        const count = this.#readTitlePart(viewId, "badge", this.#badgeReported);
+        return typeof count === "number" && Number.isInteger(count) && count > 0 ? count : null;
+    }
+
+    /** 读贡献方的 `titleSuffix()`，同 `badge()`；形状不是文字时按没有。 */
+    titleSuffix(viewId: string): Text | null {
+        const suffix = this.#readTitlePart(viewId, "titleSuffix", this.#suffixReported);
+        return Value.Check(TextSchema, suffix) ? suffix : null;
+    }
+
+    #readTitlePart(viewId: string, part: "badge" | "titleSuffix", reported: WeakSet<ViewHandle>): unknown {
         void this.#version.value;
         const handle = this.#handles.get(viewId);
         if (handle === undefined || !handle.published || this.#stopped) return null;
         try {
-            const count = handle.implementation().badge?.() ?? null;
-            return typeof count === "number" && Number.isInteger(count) && count > 0 ? count : null;
+            return handle.implementation()[part]?.() ?? null;
         } catch (error) {
-            if (!this.#badgeReported.has(handle)) {
-                this.#badgeReported.add(handle);
-                this.#report(`view ${viewId}: badge() failed: ${error instanceof Error ? error.message : String(error)}`);
+            if (!reported.has(handle)) {
+                reported.add(handle);
+                this.#report(`view ${viewId}: ${part}() failed: ${error instanceof Error ? error.message : String(error)}`);
             }
             return null;
         }

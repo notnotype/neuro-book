@@ -54,7 +54,8 @@ export function createDeskExplorer(options: {
     const session: ExplorerSession = {
         controller,
         store: shallowRef(null),
-        view,
+        // 只有一个视图，问哪个 id 都是它。
+        view: () => view.value,
         problem: computed(() => null),
         prepare: () => undefined,
         attach: (attached) => {
@@ -64,6 +65,9 @@ export function createDeskExplorer(options: {
             };
         },
         setShowManifests: (show) => controller.value?.setShowManifests(show),
+        // 没有会话视图。
+        setSessionsView: () => undefined,
+        newConversation: () => undefined,
         retryPreferences: async () => undefined,
         discardPreferences: () => undefined,
         dispose: () => {
@@ -86,7 +90,7 @@ export function createDeskExplorer(options: {
         if (registered.ok) releases.push(registered.value);
         else options.report(`${id}：${registered.reason}`);
     };
-    const implementations = explorerCommands(session, text);
+    const implementations = explorerCommands(session, text, registry);
     for (const [id, declaration] of Object.entries(EXPLORER_COMMAND_DECLARATIONS)) {
         const run = implementations[id]?.run;
         if (run !== undefined) register(id, "nbook.explorer", declaration, run);
