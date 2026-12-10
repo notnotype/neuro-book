@@ -13,7 +13,7 @@
  * 场景与测试用的钩子：`editElsewhere`（模拟别处改了这份草稿）、`reconnect`（断线重连）、`broken`（所有调用 reject，模拟断开）。
  */
 
-import {FORMAT_VERSION, messageDraftIssue, messageIssues} from "@notnotype/nb-site-feedback-contract";
+import {FORMAT_VERSION, messageDraftIssue} from "@notnotype/nb-site-feedback-contract/constants";
 
 import {DRAFT_LIMITS, EXCERPT_LENGTH, MAX_PENDING_MESSAGES, MAX_USER_DRAFTS} from "../../shared/messages";
 import type {ConfirmOutcome, Draft, DraftPatch, DraftSummary, MessageEnvironment, MessageIndex, OutboxView, PendingMessage, ReturnReason, SentMessage} from "../../shared/messages";
@@ -213,7 +213,6 @@ export class MemoryMessagesApi implements MessagesApi {
         const messageId = this.#nextId("memory-message-");
         const contact = draft.contact.trim();
         const body = {format: FORMAT_VERSION, messageId, category: draft.category, title: draft.title.trim(), body: draft.body.trim(), ...(contact === "" ? {} : {contact}), ...(environment === null ? {} : {environment})};
-        if (messageIssues(body).length > 0) return {outcome: "failed"};
         if (this.#pending.length >= MAX_PENDING_MESSAGES) return {outcome: "full"};
         const item: PendingMessage = {draftId: id, messageId, body: JSON.stringify(body), title: body.title, category: draft.category, origin: draft.origin, sessionId: draft.sessionId, storedAt: this.#now(), sentEver: false, attempt: false, retryAfter: null};
         this.#pending = [...this.#pending, item];
