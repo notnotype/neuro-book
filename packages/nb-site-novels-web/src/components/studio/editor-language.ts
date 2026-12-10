@@ -3,6 +3,7 @@
  *
  * 站点只开服务端净化器接受的方言子集加核心语法，不带 frontmatter；`createMarkdownEditorExtensions` 无条件带图片与贴图的扩展，
  * 裁不掉，所以图片与链接协议在宿主这一层拦（粘贴清洗、链接扩展的 `isAllowedUri`），不去改 nb-markdown。
+ * frontmatter 的输入规则同样裁不掉：语言的 `frontmatter: false` 只管读入，所以由 `restrictLinks` 把那个扩展滤掉。
  */
 
 import {onlyColor} from "@notnotype/nb-markdown-core";
@@ -78,9 +79,13 @@ const siteLinkGuard = Extension.create({
 /**
  * 把语言的扩展组里的链接扩展收紧到站点允许的协议，并加上事务一层的守卫。核心语法的链接扩展还放行引用小块用的 `paragraph://` 之类，
  * 站点没有引用小块。
+ *
+ * 同时去掉 nb-markdown 的 frontmatter 扩展：它的输入规则抢在分割线规则之前把第一块的 `---` 变成文档属性，章节草稿就被写进
+ * frontmatter，作者拿 `---` 当场景分隔时会撞上（输出 26a“不带 frontmatter”）。去掉后 `---` 回到分割线规则。
+ * 站点不用编辑动作 `properties`（它读这个扩展的 storage），所以去掉不会让别处取不到。
  */
 export function restrictLinks(extensions: readonly AnyExtension[]): AnyExtension[] {
-    return [...extensions.map((extension) => (extension.name === "link" ? extension.configure({isAllowedUri: (url: string) => isSiteAllowedHref(url)}) : extension)), siteLinkGuard];
+    return [...extensions.filter((extension) => extension.name !== "frontmatter").map((extension) => (extension.name === "link" ? extension.configure({isAllowedUri: (url: string) => isSiteAllowedHref(url)}) : extension)), siteLinkGuard];
 }
 
 const DROP_TAGS = new Set(["script", "style", "meta", "link", "xml", "iframe", "object", "embed", "noscript", "head", "title"]);

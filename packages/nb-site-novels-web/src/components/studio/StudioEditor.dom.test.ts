@@ -221,6 +221,43 @@ describe("交出稿子之后的回声与离开前的补写（输出 26a、26d）
     });
 });
 
+/** 经 ProseMirror 的 `handleTextInput` 逐字打字：输入规则（`---` 变分割线、frontmatter）只在这条入口上触发，直接改文档触发不了。 */
+function typeText(editor: Editor, text: string): void {
+    const view = editor.view;
+    for (const char of text) {
+        const {from, to} = view.state.selection;
+        const handled = view.someProp("handleTextInput", (handle) => handle(view, from, to, char, () => view.state.tr.insertText(char, from, to)));
+        if (handled !== true) view.dispatch(view.state.tr.insertText(char, from, to));
+    }
+}
+
+describe("不带 frontmatter（输出 26a）", () => {
+    it("第一块空段落里打 ---：成为分割线，写出的稿子没有 frontmatter（作者拿 --- 当场景分隔）", async () => {
+        const opened = open("\n");
+        opened.editor.commands.setTextSelection(1);
+        typeText(opened.editor, "---");
+        expect(opened.editor.state.doc.attrs.frontmatter ?? null).toBeNull();
+        expect(opened.editor.state.doc.firstChild?.type.name).toBe("horizontalRule");
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts).toHaveLength(1);
+        expect(opened.texts[0]).not.toMatch(/^---\n---\n/u);
+        expect(opened.texts[0]).toMatch(/^---\n/u);
+    });
+
+    it("稿子以 ---\\nx\\n--- 开头：读入后不拆成属性，改别处时这三行的字节不变", async () => {
+        const source = "---\nx\n---\n\n正文\n";
+        const opened = open(source);
+        expect(opened.editor.state.doc.attrs.frontmatter ?? null).toBeNull();
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts).toEqual([]);
+        typeBefore(opened.editor, "正文", "新增");
+        expect(opened.flush()).toBe("flushed");
+        expect(opened.texts).toHaveLength(1);
+        expect(opened.texts[0]!.startsWith("---\nx\n---\n")).toBe(true);
+        expect(opened.texts[0]).toContain("新增正文");
+    });
+});
+
 describe("写不出 Markdown（输出 26a）", () => {
     /** 段首是会开启 HTML 块的原样片段：读回会成为别的块，哪一级写法都写不出。 */
     function breakDocument(editor: Editor): void {
