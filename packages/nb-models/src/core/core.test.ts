@@ -15,6 +15,7 @@ import {fail, ok} from "@notnotype/nb-runtime/remote";
 import type {RemoteMethodContext} from "@notnotype/nb-runtime/remote";
 import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import type {Static} from "typebox";
 
 import {DEFAULT_ROLES, MODEL_ROLE_IDS} from "../config/shapes";
@@ -25,7 +26,7 @@ import type {FakeOpenAiEndpoint} from "../testing/fake-endpoint";
 import {memoryIconStore, memoryModelsConfig} from "../testing/memory-store";
 import type {MemoryModelsConfig} from "../testing/memory-store";
 import {createModelsCore} from "./core";
-import type {ModelsCore} from "./core";
+import type {ModelsCore, ModelsCoreDeps} from "./core";
 import type {ModelsConfigStore} from "./store";
 
 type Methods = ModelsSettingsContract["methods"];
@@ -58,11 +59,11 @@ afterAll(async () => {
 const custom = (id: string, patch: Partial<ProviderConfig> = {}): ProviderConfig => ({id, uid: `uid-${id}`, template: "blank-openai", name: id, baseUrl: endpoint.baseUrl, api: "openai-completions", auth: "default", followSource: false, excluded: [], models: [{id: "qwen3:8b", enabled: true, contextWindow: 32_000, origin: "manual"}], ...patch});
 const bound = (bindings: Readonly<Record<string, string>>): RolesConfig => ({items: DEFAULT_ROLES.items.map((role) => ({...role, model: bindings[role.id] ?? null}))});
 
-async function start(config: ModelsConfigStore, env: Readonly<Record<string, string>> = {}) {
+async function start(config: ModelsConfigStore, env: Readonly<Record<string, string>> = {}, extra: Partial<ModelsCoreDeps> = {}) {
     sequence += 1;
     const credentials = await openCredentials(join(tmp, `credentials-${String(sequence)}.db`));
     const records: string[] = [];
-    const core = createModelsCore({config, credentials, env, secret: "nb-models-test-secret", icons: memoryIconStore(), record: (_level, event) => void records.push(event)});
+    const core = createModelsCore({config, credentials, env, secret: "nb-models-test-secret", icons: memoryIconStore(), record: (_level, event) => void records.push(event), ...extra});
     opened.push({core, credentials});
     const remote = core.remote(CONSUMER);
     /** 像远程层那样给方法一个调用上下文。 */
@@ -252,5 +253,62 @@ describe("检测（输出 11）", () => {
         const failed = await call("check", {provider: "one", model: "qwen3:8b"});
         expect(failed).toMatchObject({ok: true, value: {ok: false, kind: "auth"}});
         expect(JSON.stringify(failed)).not.toContain(KEY);
+    });
+});
+
+describe("应用附加请求头（输出 27）", () => {
+    const APP = {"HTTP-Referer": "https://app.example", "X-Title": "Example App"};
+    /** 经真实核心解析、真实发出一次模型请求，交回假端点收到的那一条。 */
+    async function sendOnce(patch: Partial<ProviderConfig>, appHeaders: ModelsCoreDeps["appHeaders"]) {
+        const {core, call} = await start(memoryModelsConfig({providers: [custom("one", patch)]}), {}, appHeaders === undefined ? {} : {appHeaders});
+        expect(await call("setKey", {provider: "one", value: KEY})).toEqual({ok: true, value: {kind: "stored"}});
+        const resolved = core.service.port().resolve(query({settings: {...CORE, model: "one/qwen3:8b"}}));
+        if (!resolved.ok) throw new Error(`resolve: ${resolved.code}`);
+        const text = {kind: "text" as const, text: "你好", origin: {kind: "fixed" as const, by: "kernel" as const}};
+        const before = endpoint.seen.length;
+        const response = await resolved.call({purpose: "turn", model: "one/qwen3:8b", params: {}, headers: {}, system: [], messages: [{role: "user", content: [text]}], tools: []}, new AbortController().signal, () => undefined);
+        expect(response.stopReason).toBe("stop");
+        return {core, call, request: endpoint.seen.slice(before).find((item) => item.path.endsWith("/chat/completions"))!};
+    }
+
+    it("给了 appHeaders：模型请求带上这些头，参数是服务商的生效地址；不给时没有", async () => {
+        const addresses: string[] = [];
+        const {request} = await sendOnce({}, (baseUrl) => {
+            addresses.push(baseUrl);
+            return APP;
+        });
+        expect(request.headers).toMatchObject({"http-referer": "https://app.example", "x-title": "Example App"});
+        expect(addresses.at(-1)).toBe(endpoint.baseUrl);
+        const plain = await sendOnce({}, undefined);
+        expect(plain.request.headers["http-referer"]).toBeUndefined();
+    });
+
+    it("用户在服务商或模型上配了同名头（大小写不同也算同名）：实收的是用户的值，我们的那条不发", async () => {
+        const {request} = await sendOnce({headers: {"http-referer": "https://mine.example"}, models: [{id: "qwen3:8b", enabled: true, contextWindow: 32_000, origin: "manual", headers: {"X-TITLE": "My Title"}}]}, () => APP);
+        expect(request.headers["http-referer"]).toBe("https://mine.example");
+        expect(request.headers["x-title"]).toBe("My Title");
+    });
+
+    it("每次请求现取：开关改了，已解析的模型从下一次请求起变化；列表请求不带", async () => {
+        let attribution: Readonly<Record<string, string>> = APP;
+        const {core, call} = await start(memoryModelsConfig({providers: [custom("one")]}), {}, {appHeaders: () => attribution});
+        await call("setKey", {provider: "one", value: KEY});
+        const resolved = core.service.port().resolve(query({settings: {...CORE, model: "one/qwen3:8b"}}));
+        if (!resolved.ok) throw new Error(`resolve: ${resolved.code}`);
+        const text = {kind: "text" as const, text: "你好", origin: {kind: "fixed" as const, by: "kernel" as const}};
+        const send = async () => {
+            const before = endpoint.seen.length;
+            await resolved.call({purpose: "turn", model: "one/qwen3:8b", params: {}, headers: {}, system: [], messages: [{role: "user", content: [text]}], tools: []}, new AbortController().signal, () => undefined);
+            return endpoint.seen.slice(before).find((item) => item.path.endsWith("/chat/completions"))!;
+        };
+        expect((await send()).headers["x-title"]).toBe("Example App");
+        attribution = {};
+        expect((await send()).headers["x-title"]).toBeUndefined();
+        attribution = APP;
+
+        const before = endpoint.seen.length;
+        expect(await call("refreshSource", {provider: "one"})).toMatchObject({ok: true});
+        await waitUntil("列表请求发出", () => endpoint.seen.slice(before).some((item) => item.path.endsWith("/models")));
+        for (const item of endpoint.seen.slice(before).filter((entry) => entry.path.endsWith("/models"))) expect(item.headers["x-title"]).toBeUndefined();
     });
 });

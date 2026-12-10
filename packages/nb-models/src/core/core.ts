@@ -80,6 +80,12 @@ export interface ModelsCoreDeps {
      * `routeFor(null)`。不给时一律直连（docs/specs/network/egress.md）。
      */
     readonly routeFor?: (proxy: ProviderProxy | null) => NetworkRoute;
+    /**
+     * 应用想让某个地址的服务看到的附加请求头（例如向某个聚合服务注明请求来自哪个应用）：参数是这次请求的服务商生效地址，交回要加的
+     * 头，没有就交回空对象。只加在模型请求上，列表请求、协议检测不带；用户在服务商或模型上配了同名头（不分大小写）时用户的赢，
+     * 这里那一条不发（docs/specs/models/service.md 输出 27）。每次请求现取，所以应用的开关改了从下一次请求起生效。
+     */
+    readonly appHeaders?: (baseUrl: string) => Readonly<Record<string, string>>;
     /** 诊断；事件名见各处 `record` 的调用（`models.catalog.*`、`models.sources.*`、`models.credentials.failed` 等）。 */
     readonly record: (level: "info" | "warn", event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
@@ -394,7 +400,26 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
     // 带上列表外、靠配置保留的模型：它们随角色绑定进出，角色变了这家的行也变（输出 7、23）。
     const revisionOf = (provider: ProviderConfig, key: KeyStatus): string => Bun.hash(JSON.stringify([provider, key, sources.rowsVersion(provider), [...sourcesFor(provider).models.values()].filter((model) => model.unlisted === true).map((model) => model.id)])).toString(36);
 
-    const build = (provider: ProviderConfig, row: MemberRow) => buildResolution(targetOf(provider), modelTargetOf(row.id, row.entry, row.source), access, {transport, identityOf: identityOf(provider), stillCurrent: stillCurrentFor(provider, row.id), route: routeOf(provider)});
+    /**
+     * 解析出能发请求的模型。应用的附加请求头（`deps.appHeaders`）在这里包在 `call` 外面、放进每次请求自己的 `headers`，而不并进
+     * `targetOf`：`targetOf` 的请求头参与凭据身份（`identityOf`）与解析是否过期（`stillCurrentFor`）的核对，附加头随开关变，
+     * 并进去会让开关一拨就换了凭据身份、作废在用的解析。请求自己的头在发出时盖过目标的头（`ompCall`），所以这里先剔掉与用户已配
+     * 的头同名（不分大小写）的，把赢的位置让给用户。
+     */
+    const build = (provider: ProviderConfig, row: MemberRow) => {
+        const target = targetOf(provider);
+        const model = modelTargetOf(row.id, row.entry, row.source);
+        const built = buildResolution(target, model, access, {transport, identityOf: identityOf(provider), stillCurrent: stillCurrentFor(provider, row.id), route: routeOf(provider)});
+        if (!built.ok || deps.appHeaders === undefined) return built;
+        const appHeaders = deps.appHeaders;
+        const {resolution} = built;
+        const call: typeof resolution.call = (request, signal, onDelta, meta) => {
+            const taken = new Set([...Object.keys(requestAuth(target, model, access).headers), ...Object.keys(request.headers)].map((name) => name.toLowerCase()));
+            const added = Object.entries(appHeaders(built.baseUrl)).filter(([name]) => !taken.has(name.toLowerCase()));
+            return resolution.call(added.length === 0 ? request : {...request, headers: {...Object.fromEntries(added), ...request.headers}}, signal, onDelta, meta);
+        };
+        return {...built, resolution: {...resolution, call}};
+    };
 
     const keyStatusOf = (provider: ProviderConfig): KeyStatus => {
         if (provider.auth === "none") return {kind: "keyless"};
