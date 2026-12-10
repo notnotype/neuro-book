@@ -1,10 +1,11 @@
 /**
  * 读者与作者个人数据的合同（w00062 t04）：书架、我的评论、计数、作者笔名与公开主页。
- * 阅读位置与偏好的同步合同在后一片加入，见 t04 `plan.md`。
+ * 阅读位置与偏好的同步合同在文件后半，语义见 t04 `plan.md` 的“同步语义”。
  */
 import {Type, type Static} from "typebox";
 
-import {AI_DISCLOSURES, COMMENT_TARGET_TYPES, SERIAL_STATUSES} from "./constants";
+import {AI_DISCLOSURES, COMMENT_TARGET_TYPES, NOVELS_LIMITS, SERIAL_STATUSES} from "./constants";
+import {ReadingResumeItem} from "./works";
 import {IsoDateTime, LiteralUnion, NonEmptyId, NonNegativeInt, Nullable, PositiveInt, StrictObject} from "./schema";
 
 /**
@@ -99,3 +100,85 @@ export const MeSummaryResponse = StrictObject({
     publicWorkCount: NonNegativeInt,
 });
 export type MeSummaryResponse = Static<typeof MeSummaryResponse>;
+
+/**
+ * 一本书的同步阅读位置。`updatedAt` 是客户端写入这条位置的毫秒时间戳，两端按它取新者；
+ * 晚于服务端当前时间 5 分钟以上的按服务端当前时间记。
+ * 只同步章与段落锚点：`scrollTop`、`pageIndex` 依赖设备版面，不进合同。
+ */
+export const SyncedReadingPosition = StrictObject({
+    workId: NonEmptyId,
+    chapterId: NonEmptyId,
+    paragraphKey: Nullable(NonEmptyId),
+    blockIndex: Nullable(NonNegativeInt),
+    updatedAt: PositiveInt,
+});
+export type SyncedReadingPosition = Static<typeof SyncedReadingPosition>;
+
+export const PushReadingPositionsRequest = StrictObject({
+    items: Type.Array(SyncedReadingPosition, {maxItems: NOVELS_LIMITS.readingPushItemsMax}),
+});
+export type PushReadingPositionsRequest = Static<typeof PushReadingPositionsRequest>;
+
+/**
+ * 逐条结果：`applied` 服务端已采用；`stale` 服务端已有更新的记录或更晚的删除标记，客户端下次同步时会拉到；
+ * `skipped` 作品或章不存在、不是公开的已发布章，服务端不存，客户端不重试。
+ */
+export const PushReadingOutcomeSchema = LiteralUnion(["applied", "stale", "skipped"] as const);
+export const PushReadingPositionsResponse = StrictObject({
+    results: Type.Array(StrictObject({workId: NonEmptyId, outcome: PushReadingOutcomeSchema})),
+});
+export type PushReadingPositionsResponse = Static<typeof PushReadingPositionsResponse>;
+
+/**
+ * 阅读偏好整份文档。键与值的集合由 `nb-reader` 的 `ReaderPrefs` 定义并会随版本增加（例如字体多一档），
+ * 服务端只校验形状与大小、不校验枚举，客户端读回时逐字段回退缺省值。
+ */
+export const ReaderPrefsDoc = Type.Record(
+    Type.String({pattern: "^[A-Za-z][A-Za-z0-9]{0,31}$"}),
+    Type.Union([Type.String({maxLength: 32}), Type.Number(), Type.Boolean()]),
+    {maxProperties: NOVELS_LIMITS.readerPrefsMaxKeys},
+);
+export type ReaderPrefsDoc = Static<typeof ReaderPrefsDoc>;
+
+export const SyncedReaderPrefs = StrictObject({prefs: ReaderPrefsDoc, updatedAt: PositiveInt});
+export type SyncedReaderPrefs = Static<typeof SyncedReaderPrefs>;
+
+export const PushReaderPrefsRequest = SyncedReaderPrefs;
+export type PushReaderPrefsRequest = Static<typeof PushReaderPrefsRequest>;
+
+/** `applied` 服务端已采用；`stale` 服务端那份更新，客户端下次同步时拉到。 */
+export const PushReaderPrefsResponse = StrictObject({outcome: LiteralUnion(["applied", "stale"] as const)});
+export type PushReaderPrefsResponse = Static<typeof PushReaderPrefsResponse>;
+
+/** 软删标记：另一台设备据此删掉本机比它旧的记录。服务端只保留 `readingRemovalRetentionDays` 天。 */
+export const ReadingRemoval = StrictObject({workId: NonEmptyId, removedAt: PositiveInt});
+export type ReadingRemoval = Static<typeof ReadingRemoval>;
+
+/**
+ * 同步拉取：全部有效记录（至多 `readingPositionsMax` 条）、保留期内的删除标记、偏好（没存过为 null）。
+ * 不过滤不可见的作品：这是同步用的原始数据，水合与可见性过滤在历史页接口里做。
+ */
+export const ReadingSyncResponse = StrictObject({
+    serverTime: PositiveInt,
+    positions: Type.Array(SyncedReadingPosition),
+    removals: Type.Array(ReadingRemoval),
+    prefs: Nullable(SyncedReaderPrefs),
+});
+export type ReadingSyncResponse = Static<typeof ReadingSyncResponse>;
+
+/** 历史页的一项：同批量续读的项，加最近阅读时间与段落锚点。 */
+export const ReadingHistoryItem = StrictObject({
+    ...ReadingResumeItem.properties,
+    paragraphKey: Nullable(NonEmptyId),
+    updatedAt: PositiveInt,
+});
+export type ReadingHistoryItem = Static<typeof ReadingHistoryItem>;
+
+/** 按最近阅读时间倒序；不可见的作品与章不出现也不计入 `total`，记录保留。 */
+export const ReadingHistoryResponse = StrictObject({
+    items: Type.Array(ReadingHistoryItem),
+    total: NonNegativeInt,
+    nextCursor: Nullable(Type.String()),
+});
+export type ReadingHistoryResponse = Static<typeof ReadingHistoryResponse>;
