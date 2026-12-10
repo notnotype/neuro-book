@@ -474,6 +474,81 @@ test.describe("窄屏（390 宽）", () => {
     });
 });
 
+test.describe("站点外壳里的入口（输出 15、20）", () => {
+    test("桌面：顶栏有书架图标去 /me/shelf，没有底部标签栏；账号菜单里有“用户中心”与“阅读历史”", async ({page, fake}) => {
+        fake.session = "user";
+        await page.goto("/");
+        await arrived(page, "[data-library-grid]");
+        await expect(page.locator("[data-novels-tabs]")).toBeHidden();
+        await page.locator("[data-novels-shelf]").click();
+        await expect(page).toHaveURL("/me/shelf");
+        await arrived(page, '[data-me-section="shelf"]');
+
+        await page.locator("[data-nb-site-avatar-menu]").click();
+        await page.getByRole("menuitem", {name: "阅读历史"}).click();
+        await expect(page).toHaveURL("/me/history");
+        await arrived(page, '[data-me-section="history"]');
+        await page.locator("[data-nb-site-avatar-menu]").click();
+        await page.getByRole("menuitem", {name: "用户中心", exact: true}).click();
+        await expect(page).toHaveURL("/me/profile");
+    });
+
+    test("游客点顶栏书架图标：到 /me/shelf 后走登录并带回", async ({page}) => {
+        await page.goto("/");
+        await arrived(page, "[data-library-grid]");
+        await page.locator("[data-novels-shelf]").click();
+        await expect(page).toHaveURL(`/auth/login?next=${encodeURIComponent("/me/shelf")}`);
+    });
+});
+
+test.describe("手机底部标签栏（390 宽）", () => {
+    test.use({viewport: {width: 390, height: 844}});
+
+    test("首页、书架、我的三格：当前格带 aria-current，点格换页；顶栏上的书架图标收起；阅读页没有标签栏", async ({page, fake}) => {
+        fake.session = "user";
+        await page.goto("/");
+        await arrived(page, "[data-library-grid]");
+        const tabs = page.locator("[data-novels-tabs]");
+        await expect(tabs).toBeVisible();
+        await expect(page.locator("[data-novels-shelf]")).toBeHidden();
+        await expect(tabs.locator('[data-novels-tab="home"]')).toHaveAttribute("aria-current", "page");
+        // 栏贴着视口底边。
+        const bottom = (await tabs.boundingBox())!;
+        expect(Math.abs(bottom.y + bottom.height - 844), "标签栏贴底").toBeLessThanOrEqual(1);
+
+        await tabs.locator('[data-novels-tab="shelf"]').click();
+        await expect(page).toHaveURL("/me/shelf");
+        await arrived(page, '[data-me-section="shelf"]');
+        await expect(tabs.locator('[data-novels-tab="shelf"]')).toHaveAttribute("aria-current", "page");
+        await expect(tabs.locator("[aria-current]")).toHaveCount(1);
+
+        await tabs.locator('[data-novels-tab="me"]').click();
+        await expect(page).toHaveURL("/me/profile");
+        await arrived(page, '[data-me-section="profile"]');
+        await expect(tabs.locator('[data-novels-tab="me"]')).toHaveAttribute("aria-current", "page");
+        expect(await overflows(page)).toBe(false);
+
+        await tabs.locator('[data-novels-tab="home"]').click();
+        await expect(page).toHaveURL("/");
+
+        await page.goto("/novels/w_1/chapters/c_1");
+        await expect(page.locator("[data-reader-root]")).toBeVisible();
+        await expect(page.locator("[data-novels-tabs]")).toHaveCount(0);
+    });
+
+    test("游客点书架与我的格：直接去登录并带回目标页，不先进 /me；点首页格照常", async ({page, fake}) => {
+        await page.goto("/");
+        await arrived(page, "[data-library-grid]");
+        await page.locator('[data-novels-tab="shelf"]').click();
+        await expect(page).toHaveURL(`/auth/login?next=${encodeURIComponent("/me/shelf")}`);
+        await page.goto("/");
+        await arrived(page, "[data-library-grid]");
+        await page.locator('[data-novels-tab="me"]').click();
+        await expect(page).toHaveURL(`/auth/login?next=${encodeURIComponent("/me/profile")}`);
+        expect(fake.requests.filter((request) => request.includes(`${API}/me/`))).toEqual([]);
+    });
+});
+
 // ---- 跨设备同步（输出 21、24） ----
 
 /** 新开一个浏览器上下文当“另一台设备”：同一份假服务端账号数据，各自的本机存储与会话。 */
