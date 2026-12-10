@@ -2,6 +2,7 @@
 @import "@notnotype/nb-ui/tailwind.css";
 @import "@notnotype/nb-site-shell/tailwind.css";
 @import "@notnotype/nb-reader/tailwind.css";
+@import "@notnotype/nb-markdown/tailwind.css";
 @source "./**/*.vue";
 @source "./**/*.ts";
 @source not "./**/*.test.ts";

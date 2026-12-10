@@ -263,7 +263,15 @@
         "deleteWork": "删除作品",
         "deleteWorkConfirm": "删除作品后将不可公开访问，确认继续？",
         "removedNotice": "本作已被管理员下架，仅可只读查看，不可编辑或改回公开。",
-        "noHiddenComments": "本作目前没有被你隐藏的评论。"
+        "noHiddenComments": "本作目前没有被你隐藏的评论。",
+        "editor": {
+            "ariaLabel": "章节正文",
+            "placeholder": "开始写这一章…",
+            "commentMarker": "私有批注",
+            "bilingualEmpty": "未填译文",
+            "pasteImageIgnored": "站点暂不支持图片，已忽略粘贴",
+            "pasteImageRemoved": "已移除粘贴内容中的图片"
+        }
     },
     "imports": {
         "title": "批量导入章节",

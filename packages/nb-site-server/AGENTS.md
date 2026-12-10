@@ -15,7 +15,7 @@
 | `nb-site-server` | 进程入口 | 四个模块包、四个合同包、`nb-flock`；开发依赖另许 `nb-site-web`、`nb-site-novels-web`（只给镜像构建找前端包的位置，`src/` 不导入） |
 | `nb-site-contract-tests` | 黑盒合同测试，起真实进程、只经 HTTP | 运行时只许四个合同包；开发依赖另许 `nb-site-server`（只找启动命令） |
 | `nb-site-web` | 账号站前端 | 不许模块包与 `nb-site-server`；可用 `nb-site-shell` |
-| `nb-site-novels-web` | 小说站前端 | 运行时工作区依赖只有 `nb-ui`、`nb-site-shell` 与 `nb-site-novels-contract`（只取 `./constants`） |
+| `nb-site-novels-web` | 小说站前端 | 运行时工作区依赖只有 `nb-ui`、`nb-reader`、`nb-markdown`、`nb-markdown-core`、`nb-site-shell` 与 `nb-site-novels-contract`（只取 `./constants`） |
 | `nb-site-shell` | 两个前端共用的外壳零件：品牌、切页过渡、顶栏与分节版式、外观菜单项；文字全由调用方传入 | 只许 `nb-ui`（`vue`、`vue-router` 为对等依赖） |
 
 各包的 devDependencies 都另许测试支持包。第三方通用包不限。合同测试包与两个前端包以外的各行（含外壳包）由本包的 `src/architecture.test.ts` 检查，这三个包与外壳包的导入由它们自己的 `boundary.test.ts` 检查；工作区里别的包要先加进检查里的白名单。官方站以外的使用者：应用包 `neuro-book` 的遥测插件运行时依赖统计合同包（字段、清单版本与写入口路径；窗口一侧只从 `./constants` 子路径取），只在测试里以开发依赖用统计模块包的公开入口 `createTelemetryModule` 起真实写入口（w00053 t07）；改统计合同包时连同应用的遥测测试一起跑。反馈同理：应用的反馈插件（`nbook.feedback`）运行时依赖反馈合同包（窗口一侧只取 `./constants`），测试里以开发依赖用 `createFeedbackModule` 起真实收件端（w00053 t04）。模块包不导入本包：模块导出自己的迁移清单、读配置与建实例的函数，本包用适配器把它们包成进程入口认识的模块。拆成两个进程时只在本包加入口文件，模块包不动。

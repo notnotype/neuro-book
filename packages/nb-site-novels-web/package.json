@@ -18,10 +18,14 @@
         "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc-native --noEmit -p tsconfig.tests.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tests.tsbuildinfo && tsc-native --noEmit -p e2e/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/e2e-tsconfig.tsbuildinfo"
     },
     "dependencies": {
+        "@notnotype/nb-markdown": "workspace:*",
+        "@notnotype/nb-markdown-core": "workspace:*",
         "@notnotype/nb-reader": "workspace:*",
         "@notnotype/nb-site-novels-contract": "workspace:*",
         "@notnotype/nb-site-shell": "workspace:*",
         "@notnotype/nb-ui": "workspace:*",
+        "@tiptap/core": "3.27.3",
+        "@tiptap/pm": "3.27.3",
         "vue": "^3.5.24",
         "vue-router": "^5.1.0"
     },

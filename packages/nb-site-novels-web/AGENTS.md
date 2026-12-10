@@ -13,9 +13,9 @@
 
 ## 依赖边界
 
-运行时依赖里的工作区包只有 nb-ui、`@notnotype/nb-reader`（章节阅读器）、`@notnotype/nb-site-shell` 与 `@notnotype/nb-site-novels-contract`；`src/` 只从合同包的 `./constants` 导入。`tests/boundary.test.ts` 检查导入与清单。
+运行时依赖里的工作区包只有 nb-ui、`@notnotype/nb-reader`（章节阅读器）、`@notnotype/nb-markdown` 与 `@notnotype/nb-markdown-core`（作者写作台的富文本编辑器：方言语言与编解码器、写作字数口径；TipTap 的 `@tiptap/core`、`@tiptap/pm` 是第三方直接依赖）、`@notnotype/nb-site-shell` 与 `@notnotype/nb-site-novels-contract`；`src/` 只从合同包的 `./constants` 导入。`tests/boundary.test.ts` 检查导入与清单。
 
-访客入口的静态导入闭包有体积上限（`tests/build.test.ts`）：页面一律按需加载，只给登录用户的组件也按需加载。
+访客入口的静态导入闭包有体积上限（`tests/build.test.ts`）：页面一律按需加载，只给登录用户的组件也按需加载。编辑器相关文件（`src/components/studio/`）只能从写作台页面这条按需加载的链上进，编辑器块约 730 KB 是一次性的懒加载块（`vite.config.ts` 抬高了 `chunkSizeWarningLimit`，理由写在那里）。
 
 样式只消费 nb-ui 的组件与主题 token（`tests/design-guards.test.ts`）。
 
