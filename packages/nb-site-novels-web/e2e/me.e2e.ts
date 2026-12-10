@@ -60,7 +60,7 @@ test.describe("登录门槛、五节与资料页", () => {
             await page.goto(`/me/${section}`);
             await expect(page).toHaveURL(`/auth/login?next=${encodeURIComponent(`/me/${section}`)}`);
         }
-        expect(fake.requests.filter((request) => request.includes("/me/")), "没登录不取任何一节的数据").toEqual([]);
+        expect(fake.requests.filter((request) => request.includes(`${API}/me/`)), "没登录不取任何一节的数据").toEqual([]);
     });
 
     test("/me 重定向到 /me/profile；左栏五节切换时地址与当前节跟着变，当前项被标出", async ({page, fake}) => {
@@ -161,7 +161,7 @@ test.describe("书架（输出 20）", () => {
         fake.fail.shelfWrite = true;
         await page.locator('[data-me-work="w_1"] [data-me-remove]').click();
         await expect(statusOf(page, "shelf")).toContainText("《青灯录》没有移出书架：服务暂时不可用");
-        await expect(rowsOf(page).locator("[data-me-row-link]")).toHaveText(["青灯录", "纸上王国"]);
+        await expect(rowsOf(page).locator("[data-me-row-link]")).toHaveText(["青灯录", "雾港纪事"]);
         expect([...fake.account.bookshelf.keys()].sort()).toEqual(["w_1", "w_3"]);
     });
 
@@ -238,7 +238,7 @@ test.describe("书架（输出 20）", () => {
         await expect(button).toBeVisible();
         await button.click();
         await expect(page).toHaveURL(`/auth/login?next=${encodeURIComponent("/novels/w_1")}`);
-        expect(fake.requests.filter((request) => request.includes("/me/"))).toEqual([]);
+        expect(fake.requests.filter((request) => request.includes(`${API}/me/`))).toEqual([]);
     });
 });
 

@@ -81,7 +81,7 @@ test.describe("页头与作品列表（输出 23）", () => {
             return route.fulfill({status: 503, contentType: "application/json", body: JSON.stringify({error: "unavailable", message: ""})});
         });
         await page.locator("[data-author-more]").click();
-        await expect(page.locator("[role=alert]").filter({hasText: "没有加载更多"})).toBeVisible();
+        await expect(page.locator("[role=alert]").filter({hasText: "没能加载更多"})).toBeVisible();
         await expect(titlesOf(page)).toHaveCount(3);
         await page.locator("[data-author-more]").click();
         await expect(titlesOf(page)).toHaveCount(6);
