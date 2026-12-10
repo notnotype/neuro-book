@@ -406,9 +406,8 @@ function feedbackRemote(handlers: {
         release: (facade) => {
             const slot = slots.get(facade);
             if (slot === undefined) return;
-            // 槽随窗口清掉；它占着的通知不会再被回告，等着的通知按剩下的窗口重判。
+            // 槽连同它占着的通知随窗口清掉（不会再被回告）；等着的通知按剩下的窗口重判。
             handlers.windows.delete(slot);
-            slot.shown = null;
             void handlers.presence();
         },
     });

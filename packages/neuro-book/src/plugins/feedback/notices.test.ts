@@ -180,15 +180,17 @@ describe("先后（输出 15）", () => {
         expect(target.reminders).toEqual([{draft: id}]);
     });
 
-    it("回告的不是槽上显示的那一类：不清槽", async () => {
+    it("回告的不是槽上显示的那一类：不清槽，邀请仍等着", async () => {
+        await ingest.publish(surveyContent(clock.now() + 60 * DAY));
         const world = await open();
+        clock.advance(10 * MINUTE);
+        await waitUntil("the survey list is fetched", async () => (await world.state())?.list?.surveys.length === 1);
         const target = await listening(world, "target");
+        await agentDraft(world);
         await report(target.window);
-        await agentDraft(world, "甲");
+        expect(target.reminders.length).toBe(1);
         await settle(target.window, "invite");
-        await agentDraft(world, "乙");
-        // 槽还占着提醒，新的提醒按“替换”发给同一个窗口，窗口并没有第二个槽。
-        await waitUntil("the second reminder arrives", () => target.reminders.length === 2);
+        expect(target.invites).toEqual([]);
     });
 
     it("窗口断开：占着的槽随之清掉，等着的通知交给别的窗口", async () => {
