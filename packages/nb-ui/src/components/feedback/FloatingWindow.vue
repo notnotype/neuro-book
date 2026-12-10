@@ -33,6 +33,8 @@ const props = withDefaults(defineProps<{
     open: boolean;
     size?: DialogSize;
     title?: string;
+    /** 对象种类（“场景”“剧情线”）：非空时标题区画成对象窗口的抬头，名字与一句话从 `heading`、`subheading` 插槽放进来（同名 .md 的“对象窗口的抬头”）。 */
+    kind?: string;
     closable?: boolean;
     showHeader?: boolean;
     closeOnEsc?: boolean;
@@ -69,6 +71,7 @@ const props = withDefaults(defineProps<{
     closeLabel?: string;
 } & /* @vue-ignore */ HTMLAttributes>(), {
     title: "",
+    kind: "",
     size: "default",
     closable: false,
     closeOnRequest: true,
@@ -186,6 +189,7 @@ defineExpose({raise, confirmDiscard: close.confirmDiscard});
                     :width-px="pxOf(props.width)"
                     :title="props.title"
                     :title-text="titleText"
+                    :kind="props.kind"
                     :show-header="props.showHeader"
                     :closable="props.closable"
                     :close-text="closeText"
@@ -212,6 +216,8 @@ defineExpose({raise, confirmDiscard: close.confirmDiscard});
                 >
                     <template v-if="$slots.header" #header><slot name="header" /></template>
                     <template #header-extra><slot name="header-extra" /></template>
+                    <template v-if="$slots.heading" #heading><slot name="heading" /></template>
+                    <template v-if="$slots.subheading" #subheading><slot name="subheading" /></template>
                     <slot />
                     <template #status><slot name="status" /></template>
                     <template v-if="$slots['footer-leading']" #footer-leading="leading"><slot name="footer-leading" v-bind="leading" /></template>
