@@ -16,7 +16,7 @@ import type {SashGestureCancelReason as CancelReason, SashGestureSource as Sourc
 
 export {
     AlertDialog, AnchoredPopover, Badge, Banner, Breadcrumb, Button, Checkbox,
-    CheckboxGroup, CodeBlock, Collapsible, CollapsibleCard, CollapsibleRow, ColorSwatches,
+    CheckboxGroup, Chip, CodeBlock, Collapsible, CollapsibleCard, CollapsibleRow, ColorSwatches,
     ContextMenu, CopyButton, CornerBadge, DataTable, DateInput, DescriptionList, DetailDialog, DiffView, Drawer, FloatingWindow, DropdownMenu,
     EmptyState, Field, IconButton, ImagePreviewDialog, InfoTip, Input, Kbd, ListGroup, ListRow,
     Menubar, ModalDialog, Notification, NotificationStack, NumberInput, OverlayScrollbar,
@@ -28,12 +28,12 @@ export {
 
 export type {
     Align, AlertDialogTone, BadgeSize, BadgeTone, BadgeVariant, BannerTone,
-    BreadcrumbItemData, ButtonSize, ButtonVariant, CheckboxOption, CodeBlockLine, DescriptionItem,
-    CollapsibleCardStatus, CollapsibleRowStatus, ColorSwatchesSize, ControlSize, ContextMenuCloseReason, ContextMenuItem, CopyButtonState,
+    BreadcrumbItemData, ButtonSize, ButtonVariant, CheckboxOption, ChipSize, ChipTone, CodeBlockLine, DescriptionItem,
+    CollapsibleCardStatus, CollapsibleRowStatus, ColorSwatchesColor, ColorSwatchesSize, ControlSize, ContextMenuCloseReason, ContextMenuItem, CopyButtonState,
     DateInputSize, DateInputVariant,
     DialogSize, DrawerDirection, FloatingWindowCloseReason, DropdownMenuItemData,
     DropdownMenuItemType, FocusRingStyle, GenericTreeNode, IconButtonSize, IconButtonVariant,
-    InputType, KbdSize, MenubarItemData, MenubarMenuData, ModalDialogCloseReason,
+    InputType, KbdFamily, KbdSize, MenubarItemData, MenubarMenuData, ModalDialogCloseReason,
     NotificationPosition, NotificationTone, NumberInputSize, Orientation, OverlayCloseReason, PopoverReference, ProgressSize, ProgressTone,
     QuickPickCloseReason, QuickPickItem, QuickPickProps, RadioGroupSize, RadioOption,
     ScrollAreaOrientation, ScrollAreaType, SearchSelectOption, SearchSelectSize, SegmentedControlOption,
