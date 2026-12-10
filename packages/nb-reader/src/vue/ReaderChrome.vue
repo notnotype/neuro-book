@@ -84,7 +84,7 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
 </script>
 
 <template>
-    <!-- 手机按钮用 nb-ui 现有最大档（lg）；w00063 t20 的触控档合入后改用它。 -->
+    <!-- 手机按钮用 nb-ui 的触控档（touch，定值 44px）；桌面按钮仍是 sm。 -->
     <!-- 顶栏（桌面常驻可切；手机沉浸悬浮于正文上方） -->
     <header
         class="nbr-topbar"
@@ -99,27 +99,25 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
         :data-bar-visible="String(topVisible)"
     >
         <div class="nbr-topbar__left">
-            <span class="nbr-touch-slot">
-                <IconButton
-                    v-if="isMobile"
-                    icon-class="i-lucide-arrow-left"
-                    size="lg"
-                    :aria-label="t('chrome.back')"
-                    focus-ring="inset"
-                    data-reader-action="back"
-                    @click="emit('back')"
-                />
-                <Button
-                    v-else
-                    variant="ghost"
-                    size="sm"
-                    icon-class="i-lucide-arrow-left"
-                    data-reader-action="back"
-                    @click="emit('back')"
-                >
-                    {{ bookTitle }}
-                </Button>
-            </span>
+            <IconButton
+                v-if="isMobile"
+                icon-class="i-lucide-arrow-left"
+                size="touch"
+                :aria-label="t('chrome.back')"
+                focus-ring="inset"
+                data-reader-action="back"
+                @click="emit('back')"
+            />
+            <Button
+                v-else
+                variant="ghost"
+                size="sm"
+                icon-class="i-lucide-arrow-left"
+                data-reader-action="back"
+                @click="emit('back')"
+            >
+                {{ bookTitle }}
+            </Button>
             <template v-if="!isMobile && chapterTitle">
                 <span class="nbr-topbar__sep" aria-hidden="true">/</span>
                 <span class="nbr-topbar__chapter nbr-truncate" data-reader-topbar-title>{{ chapterTitle }}</span>
@@ -132,20 +130,19 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
 
         <div class="nbr-topbar__right">
             <template v-if="isMobile">
-                <span v-if="showComments" class="nbr-touch-slot">
-                    <Button
-                        variant="ghost"
-                        size="lg"
-                        icon-class="i-lucide-message-square"
-                        :aria-expanded="commentsOpen"
-                        :aria-label="t('chrome.comments')"
-                        focus-ring="inset"
-                        data-reader-action="comments"
-                        @click="emit('toggle-comments')"
-                    >
-                        <span class="nbr-count">{{ commentCount }}</span>
-                    </Button>
-                </span>
+                <Button
+                    v-if="showComments"
+                    variant="ghost"
+                    size="touch"
+                    icon-class="i-lucide-message-square"
+                    :aria-expanded="commentsOpen"
+                    :aria-label="t('chrome.comments')"
+                    focus-ring="inset"
+                    data-reader-action="comments"
+                    @click="emit('toggle-comments')"
+                >
+                    <span class="nbr-count">{{ commentCount }}</span>
+                </Button>
             </template>
 
             <template v-else>
@@ -227,9 +224,8 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
             </template>
         </div>
 
-        <!-- Progress 最细档是 6px，2px 的线靠外框裁切；nb-ui 有了发丝档（w00063 t20）后换掉。 -->
         <div v-if="!isMobile && showScrollProgress" class="nbr-topbar__progress" aria-hidden="true">
-            <Progress size="sm" :model-value="scrollProgress" />
+            <Progress size="xs" :model-value="scrollProgress" />
         </div>
     </header>
 
@@ -250,7 +246,7 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
         <div class="nbr-bottombar__slot" data-bottom-slot="toc">
             <Button
                 variant="ghost"
-                size="lg"
+                size="touch"
                 block
                 focus-ring="inset"
                 :aria-expanded="tocOpen"
@@ -267,7 +263,7 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
         <div class="nbr-bottombar__slot" data-bottom-slot="progress">
             <Button
                 variant="ghost"
-                size="lg"
+                size="touch"
                 block
                 focus-ring="inset"
                 :aria-expanded="progressOpen"
@@ -284,7 +280,7 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
         <div class="nbr-bottombar__slot" data-bottom-slot="theme">
             <Button
                 variant="ghost"
-                size="lg"
+                size="touch"
                 block
                 focus-ring="inset"
                 :aria-label="currentThemeTooltip"
@@ -301,7 +297,7 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
         <div class="nbr-bottombar__slot" data-bottom-slot="settings">
             <Button
                 variant="ghost"
-                size="lg"
+                size="touch"
                 block
                 focus-ring="inset"
                 :aria-expanded="settingsOpen"
@@ -321,7 +317,7 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
                 <span class="nbr-bottom-tooltip-wrap">
                     <Button
                         variant="ghost"
-                        size="lg"
+                        size="touch"
                         block
                         focus-ring="inset"
                         :disabled="listenDisabled"
@@ -379,7 +375,8 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: center;
-    height: calc(56px + env(safe-area-inset-bottom));
+    /* 60 = 上下各 8 的内边距加触控档按钮的 44，不让按钮压到内边距里。 */
+    height: calc(60px + env(safe-area-inset-bottom));
     padding: var(--space-2) env(safe-area-inset-right) calc(var(--space-2) + env(safe-area-inset-bottom)) env(safe-area-inset-left);
     background-color: color-mix(in srgb, var(--page-surface) 92%, transparent);
     backdrop-filter: var(--overlay-blur);
@@ -452,17 +449,6 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
     flex: none;
 }
 
-.nbr-touch-slot {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.nbr-topbar--mobile .nbr-touch-slot {
-    min-width: 44px;
-    min-height: 44px;
-}
-
 .nbr-icon-wrap {
     display: inline-flex;
 }
@@ -477,10 +463,6 @@ const listenLabel = computed(() => (listenDisabled.value ? t("chrome.listenSoonL
 .nbr-topbar__progress {
     position: absolute;
     inset: auto 0 0 0;
-    display: flex;
-    align-items: center;
-    height: 2px;
-    overflow: hidden;
     pointer-events: none;
 }
 

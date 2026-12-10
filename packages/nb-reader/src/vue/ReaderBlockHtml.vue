@@ -98,7 +98,7 @@ onUpdated(enhanceRenderedHtml);
 
 .nb-reader-block-html :deep(strong),
 .nb-reader-block-html :deep(b) {
-    font-weight: var(--weight-medium);
+    font-weight: var(--nb-reader-strong-weight, var(--weight-medium));
     color: var(--text-main);
 }
 

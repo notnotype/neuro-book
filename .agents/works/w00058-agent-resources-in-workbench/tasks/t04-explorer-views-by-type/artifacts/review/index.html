@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 1 轮：侧栏拆成四个视图</title>
+<title>第 2 轮：侧栏拆成四个视图</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -29,7 +29,7 @@ ul.notes { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 1 轮：侧栏“项目”拆成四个视图</h1>
+<h1>第 2 轮：侧栏“项目”拆成四个视图</h1>
 
 <section>
   <h2>现状与已定</h2>
@@ -41,8 +41,35 @@ ul.notes { margin: 0; padding-left: 1.4em; color: var(--muted); }
   <a class="lab" href="http://127.0.0.1:4517/lab?c=ProjectSidebarDraft&amp;s=r1-default&amp;vp=340x900&amp;cw=light" data-nbdev-skip>在 Lab 里打开（能点）</a>
 </section>
 
+<section data-nbdev-question="load-error" data-nbdev-type="single" data-nbdev-recommend="c">
+  <h2><span class="badge" data-nbdev-skip>待定</span>第 2 轮：“全部”加载失败怎么显示？</h2>
+  <p>第 1 轮那版（底部红字“加载更多失败”加灰底按钮）你说不好，这轮三个候选。首次加载失败、搜索失败用同一种画法。空态与四个分区都展开的样子第 1 轮没有异议，照原型做。</p>
+  <p class="rec"><strong>推荐 C：列表多半是本机读取，偶尔失败先自己悄悄重试两次，底栏转圈，大多数时候你看不到失败；仍不行才在底栏出一行弱化字加“重试”（同 B），往上滑一段再滚到底也会重试。不加红字、不多一行、已有的行不动。实现时文字只写“没加载出来”，不写“已重试 2 次”。</strong></p>
+  <div class="cands" style="--cols: 3">
+    <div class="cand" data-nbdev-option="a" data-nbdev-label="A 列表末尾一行">
+      <h3>A 列表末尾一行</h3>
+      <img src="r2/more-a.webp" alt="列表最后一行红字未能加载更多会话，行尾一个警示图标">
+      <img src="r2/initial-a.webp" alt="首次加载失败：列表顶部一行红字未能加载会话">
+      <p>画法同资源管理器里目录读不出来的那一行：危险色字、行尾图标，点整行重试；底栏只写进度。</p>
+    </div>
+    <div class="cand" data-nbdev-option="b" data-nbdev-label="B 底栏安静一行">
+      <h3>B 底栏安静一行</h3>
+      <img src="r2/more-b.webp" alt="底栏：20 / 180 未能加载更多，后面一个文字样式的重试">
+      <img src="r2/initial-b.webp" alt="首次加载失败：居中一句未能加载会话加重试">
+      <p>不加行，底栏的进度后面接一句弱化字与文字样式的“重试”。</p>
+    </div>
+    <div class="cand" data-nbdev-option="c" data-nbdev-label="C 先自动重试，再同 B">
+      <h3>C 先自动重试，再同 B</h3>
+      <img src="r2/more-c.webp" alt="底栏：重试两次后仍失败，弱化字加重试">
+      <img src="r2/search-c.webp" alt="搜索失败：居中一句加重试">
+      <p>失败后间隔变长地自动重试两次，底栏转圈；仍失败才显示，样子同 B。</p>
+    </div>
+  </div>
+  <a class="lab" href="http://127.0.0.1:4517/lab?c=ProjectSidebarDraft&amp;s=r2-more-error-c-backoff&amp;vp=340x900&amp;cw=light" data-nbdev-skip>在 Lab 里看 C 的重试过程</a>
+</section>
+
 <section data-nbdev-question="scope-toggle" data-nbdev-type="single" data-nbdev-recommend="header">
-  <h2><span class="badge" data-nbdev-skip>待定</span>“开着的 / 全部”的切换放哪？</h2>
+  <h2><span class="badge" data-nbdev-skip>已定</span>“开着的 / 全部”的切换放哪？</h2>
   <p class="rec"><strong>推荐 A 标题行按钮：多数时候只看开着的，不必常驻占一行；切到全部时标题写“会话（全部）”，收起分区也看得出。要做的库改动：按下的切换按钮不随鼠标移开隐去（现在分区头的动作一律悬停才显示）。</strong></p>
   <div class="cands">
     <div class="cand" data-nbdev-option="header" data-nbdev-label="A 标题行按钮">
@@ -59,7 +86,7 @@ ul.notes { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </section>
 
 <section data-nbdev-question="all-view" data-nbdev-type="single" data-nbdev-recommend="a">
-  <h2><span class="badge" data-nbdev-skip>待定</span>“全部”里怎么找、怎么加载？</h2>
+  <h2><span class="badge" data-nbdev-skip>已定</span>“全部”里怎么找、怎么加载？</h2>
   <p class="rec"><strong>推荐 A：切到全部多半是为了找旧对话，搜索框直接在顶上；滚到底自动接着加载，底部一行写“已显示 20 / 180”；开着但不是当前的会话行尾一个淡圆点，和“开着的”对得上。</strong></p>
   <div class="cands">
     <div class="cand" data-nbdev-option="a" data-nbdev-label="A 常驻搜索、自动加载、标出开着的">
@@ -77,7 +104,7 @@ ul.notes { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </section>
 
 <section data-nbdev-question="session-tree" data-nbdev-type="single" data-nbdev-recommend="flat">
-  <h2><span class="badge" data-nbdev-skip>待定</span>展开一个会话，下面怎么排？</h2>
+  <h2><span class="badge" data-nbdev-skip>已定</span>展开一个会话，下面怎么排？</h2>
   <p class="rec"><strong>推荐 A 平铺：<code>home</code> 这层改不了名、删不掉，单独占一行一层没有信息；去掉后少一层缩进，展开就是文件。会话行本身就代表 <code>home</code>，在它上面新建落进 <code>home</code>。</strong></p>
   <div class="cands">
     <div class="cand" data-nbdev-option="flat" data-nbdev-label="A home 平铺，末尾临时文件">
@@ -94,7 +121,7 @@ ul.notes { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </section>
 
 <section data-nbdev-question="session-log" data-nbdev-type="single" data-nbdev-recommend="hidden">
-  <h2><span class="badge" data-nbdev-skip>待定</span>会话目录里的 <code>session.jsonl</code> 还显示吗？</h2>
+  <h2><span class="badge" data-nbdev-skip>已定</span>会话目录里的 <code>session.jsonl</code> 还显示吗？</h2>
   <p class="rec"><strong>推荐 A：它是对话的原始记录，写作时用不到，每个会话下挂一行只读的淡字是噪音。会话分区标题行加一个“显示会话日志”开关（同文件视图的“显示清单文件”），排查问题时再打开。</strong></p>
   <div class="cands">
     <div class="cand" data-nbdev-option="hidden" data-nbdev-label="A 缺省藏起，标题行开关">
@@ -109,7 +136,7 @@ ul.notes { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </section>
 
 <section data-nbdev-question="collapsed-title" data-nbdev-type="single" data-nbdev-recommend="clean">
-  <h2><span class="badge" data-nbdev-skip>待定</span>收起的分区标题要不要带补充？</h2>
+  <h2><span class="badge" data-nbdev-skip>已定</span>收起的分区标题要不要带补充？</h2>
   <p class="rec"><strong>推荐 A 只写名字：“（2）”分不清是两个 Bot 还是两个根；只读已经由展开后每个根行尾的锁表达。</strong></p>
   <div class="cands">
     <div class="cand" data-nbdev-option="clean" data-nbdev-label="A 只写名字">
@@ -124,15 +151,6 @@ ul.notes { margin: 0; padding-left: 1.4em; color: var(--muted); }
   </div>
 </section>
 
-<section data-nbdev-question="rest" data-nbdev-type="confirm" data-nbdev-label="其余照原型">
-  <h2><span class="badge" data-nbdev-skip>待定</span>其余照原型做？</h2>
-  <p class="rec"><strong>推荐同意。</strong></p>
-  <div class="pair">
-    <figure class="shot"><img src="r1/empty-open.webp" alt="没有开着的对话：一句话加新对话、查看全部两个按钮" width="300"><figcaption>没有开着的对话：“新对话”“查看全部”</figcaption></figure>
-    <figure class="shot"><img src="r1/error-more.webp" alt="加载下一批失败：底部一行加载更多失败与重试" width="300"><figcaption>下一批加载失败：底部一行带“重试”，已有的行不动</figcaption></figure>
-    <figure class="shot"><img src="r1/all-open.webp" alt="四个分区都展开：Agent 设定里 Profile 笔记与 Bot，参考资料里 Skill、表情带锁" width="300"><figcaption>四个都展开：Agent 设定下是 Profile 笔记与 Bot 两个根，参考资料三个根带锁</figcaption></figure>
-  </div>
-</section>
 
 <section>
   <h2>搭稿时发现、要另外改的（不用答）</h2>

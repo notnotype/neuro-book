@@ -1,0 +1,63 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t05-studio-and-editor",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：作者工作台写作视图的富文本编辑器",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "c746699bd129b5371151d7739e7e8ede3f17f640fbe747082034df2dfbb8200e",
+    "files": [
+        "index.html",
+        "r1/d-conflict.webp",
+        "r1/d-selection-b.webp",
+        "r1/d-slash-b.webp",
+        "r1/d-toolbar-a.webp",
+        "r1/m-mobile-a.webp",
+        "r1/m-mobile-b.webp"
+    ],
+    "questions": [
+        {
+            "id": "toolbar",
+            "type": "single",
+            "label": "格式工具放在固定工具条里，还是选中文字时浮出来？",
+            "options": [
+                {
+                    "value": "fixed",
+                    "label": "A 固定工具条"
+                },
+                {
+                    "value": "floating",
+                    "label": "B 选区浮动加斜杠"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "fixed"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "conflict-flow",
+            "type": "confirm",
+            "label": "按这个画法定稿保存状态与冲突处理",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-10T11:37:30.136Z"
+}

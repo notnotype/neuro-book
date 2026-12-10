@@ -243,12 +243,15 @@ function handleKeydown(event: KeyboardEvent): void {
             ]"
             @click="selectOption(option)"
         >
-            <span
-                v-if="option.iconClass"
-                :class="option.iconClass"
-                class="h-3.5 w-3.5 shrink-0 opacity-90 transition-transform motion-reduce:transition-none [transition-duration:var(--motion-fast)]"
-                aria-hidden="true"
-            />
+            <!-- 前缀：调用方给了 option-prefix 就由它画（色块、头像、图片），否则退回 iconClass 的图标。插槽内容不进可访问名称（名称取 title 或 label），要装饰性写 aria-hidden。 -->
+            <slot name="option-prefix" :option="option" :selected="isSelected(option)">
+                <span
+                    v-if="option.iconClass"
+                    :class="option.iconClass"
+                    class="h-3.5 w-3.5 shrink-0 opacity-90 transition-transform motion-reduce:transition-none [transition-duration:var(--motion-fast)]"
+                    aria-hidden="true"
+                />
+            </slot>
             <span v-if="option.label" class="truncate">{{ option.label }}</span>
             <span
                 v-if="option.count !== undefined"

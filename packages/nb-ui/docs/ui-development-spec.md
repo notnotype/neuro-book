@@ -70,8 +70,8 @@
 
 ## 3. 几何、排版与动效
 
-1. 单行字段默认消费 `.nb-ui-control-h-md` 与 `.nb-ui-control-px`；紧凑档消费 `sm`，大档消费 `lg`。组件模板不得重新写固定高度模拟同一档。
-2. 控件、面板、菜单、胶囊分别消费 `--radius-control`、`--radius-panel`、`--radius-menu`、`--radius-pill`。浮层内角由 `.nb-ui-menu-item` 推导，不独立写 `rounded-*`。
+1. 单行字段默认消费 `.nb-ui-control-h-md` 与 `.nb-ui-control-px`；紧凑档消费 `sm`，大档消费 `lg`。组件模板不得重新写固定高度模拟同一档。手机与触控场景的按钮用 `Button`、`IconButton` 的 `size="touch"`（定值 44px，不随主题密度变），不在调用方覆写高度或加一层 44px 的外壳。
+2. 控件、面板、菜单、胶囊分别消费 `--radius-control`、`--radius-panel`、`--radius-menu`、`--radius-pill`；按钮按尺寸消费 `--radius-button-sm`、`-md`、`-lg`；行内文字链接的焦点环、命中词标亮这类比控件更小的圆角消费 `--radius-inline`，不写 2px、3px 的字面值，也不借 `--space-*` 当圆角。浮层内角由 `.nb-ui-menu-item` 推导，不独立写 `rounded-*`。
 3. 界面文字消费 `--font-ui` 与登记字号；长文内容消费 `--font-display` 和阅读刻度。`--text-2xs` 只用于计数、序号、时间戳和短角标。
 4. 布局使用明确的 grid/flex 轨道、gap、min/max 与 overflow 所有权，状态变化不推动周围内容：
    - 动态文字、图标、加载态和计数不改变固定格式控件的外框尺寸。
@@ -129,6 +129,7 @@
 - 1 到 5 分这类等距刻度也用 `SegmentedControl`，外观取 `keys`（分开的等宽按键）：五项都是短数字，语义仍是单选。
 - `RadioGroup` 在表单里选一个值：选项带说明、名字长或要竖排时用它。选项要画成整块可点的框（问卷作答）时取 `variant="tile"`；`CheckboxGroup` 同样有这个外观。
 - `ToggleGroup` 是一组可以叠加的开关（粗体、斜体），可以同时按下几个，也可以都不按下；不做单选。
+- `Badge` 只读，附在标题或列表项旁（状态、分类、计数）；`Chip` 是用户可以拿掉的一个条件（已选的筛选），整枚是一个按钮、点哪里都移除；`TagInput` 是输入框，标签与输入在同一个框里增删，标签的增删与键盘归输入框管，不用 `Chip` 拼。
 - `Select` 从一列值里选一个，收在下拉框里；`DropdownMenu` 点按钮弹出一列动作，选了就执行，不保留选中值。
 
 贴边的面板按“要不要和主内容同时看”分：

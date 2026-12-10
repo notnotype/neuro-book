@@ -1,0 +1,139 @@
+前端实现审查报告（t11 主动反馈，分支 feat/w00053-t11-active-feedback，范围：前端）
+审查方式：读 diff 与相关上下文；在仓库外用 bun test 写了探针（/tmp/reviews/t11/work-frontend/probe1.test.ts，跑真实 FeedbackSession 加 Lab 内存 API）复现 #8、#9；未跑 e2e 与开发服务；未改被审 worktree。
+
+== 发现清单 ==
+ 1 [重要] 冲突或保存失败时窗口关不掉，冲突时输入框还被 disabled、本地文字取不出 —— session.ts:flush、FeedbackWindow.vue:requestClose、ComposeStep.vue:frozen
+ 8 [重要] 别处改了正在编辑的草稿而用户停在非“写反馈”页时，切页签、打开草稿、新建、关闭全部静默失效且无提示（已复现）—— session.ts:setTab/enter/flush，FeedbackWindow.vue:footerVisible
+ 2 [建议] draftsFull 只在新建成功时清零，删草稿后“写反馈”页仍写“已有 20 份”（#9 已复现）—— session.ts:244/252，ComposeStep.vue:27
+ 3 [建议] 关闭过渡期间来的“审阅”请求可能在过渡结束时被吞掉 —— window-host.ts:run 与 onClosed
+ 4 [建议] stop() 注释说“先冲刷再退订”，实际不冲刷；dispose 会丢未存的字 —— session.ts:199-208，window-host.ts:dispose
+ 5 [建议] tool-cards 的重复判定按 id 字典序而非发布先后，且把无效的对手也算进去；后到者胜出时先到者被静默拿掉 —— agent/web/tool-cards.ts:invalid
+ 6 [建议] 卡片加载失败只画工具名一行，与 Spec“按缺省的画法”不符，且失败结果被缓存不重试；声明多了 `card` 未登记 Spec —— agent/web/tool-cards.ts:Fallback
+ 7 [建议] 弹出被关掉的通知仍留在通知中心，之后在中心点动作会再回告一次 noticeSettled，可能放行第二条常驻通知 —— invite.ts:settled 三处
+ 9 （并入 #2）
+10 [建议] 草稿、已发送、问题记录三页与设置行的动作失败静默（固定检查 5 不过）—— session.ts:#act/deleteDraft，issues.ts，各 Tab
+11 [建议] 列表组件把“没读到”画成“没有”，问题页加载中是空白；Lab 无加载与失败场景（固定检查 10 不过）—— IssuesTab.vue:89，DraftsTab.vue，SentTab.vue
+12 [建议] 联系方式字段下方的说明句归类不合（固定检查 1 不过）—— ComposeStep.vue 的 Field description
+13 [建议] 卡片按钮写成状态词；sendFailed、storageTooLong 缺下一步（固定检查 2 不过）—— FeedbackDraftCard.vue，locales
+14 [建议] 询问页按钮顺序与 Spec、设置页相反；“已选自动发送”加“基础统计已关”并排没说不会发 —— IssuesTab.vue，IssueSettingRow.vue
+15 [建议] harness 适配器产出的 ToolCallView 没带 toolId（只影响 Lab）—— nb-agent-ui/src/harness.ts:161
+
+== 固定检查结果（重点 5） ==
+1 说明文字：不过（#12）。其余新文案的归类：“发给 NeuroBook 官方站，服务器在美国洛杉矶”“删除后无法恢复”“开发者可能已经收到，确定放弃发送？”是约束与后果，常驻可见，合格。
+2 文案：不过（#13）。确认框的按钮（删除草稿、删除记录、全部清空、确认放弃）都不写“确定”，合格。
+3 动效清单：过。九个新 .md 都写了过渡（属性、令牌）或沿用组件的理由；新 vue 里 grep 不到写死时长与 transition-all（只在老的 SurveyResult 里有）。
+4 动效行为：过（从代码看：步骤与页签 out-in 淡变、行增减 4px 仅在列表增删、首次挂载不播、减弱动效去位移）；动效在 Lab 里的实际效果需在 Lab 复核。
+5 反馈：不过（#8 无提示的死状态，#10 失败静默）。“发送”按钮有 loading、停用时状态行写原因，合格。
+6 确认与通知：过。每个确认框防的损失写在描述里；单份删除问题报告不确认是 IssuesTab.md 写明的有意取舍；常规成功不发通知。
+7 分组：需在 Lab 复核（间距令牌与组标题贴近情况看不出像素）。每块至多一个 primary：编辑页“下一步”、预览页“发送”、结果页“完成”，合格。
+8 可点区域：过。xs 按钮是定值 24px；复选框用组件自带的可点标签；“全部清空”用 margin-left:auto 与两个选项隔开。
+9 可达性：需在 Lab 复核（对比度无法从代码算）；状态都有文字，不只靠颜色；窗口页签条在滚动区之外，不会挡住 Tab 到的元素。
+10 四态：不过（#11）。
+6（窄屏英文）：过。窗口的英文窄屏场景有 4 个、问题页 1 个、卡片 3 个、设置页 2 个；联系方式、对照板的标签列宽按语言取（ComposeStep/PreviewStep 的 labelWidth）。
+
+== 论证 ==
+
+#1 [重要] 正确性/可用性：冲突或保存失败时窗口关不掉，冲突时输入框还被停用、本地文字取不出来
+位置：session.ts:310-316（flush 的返回值）、FeedbackWindow.vue:110-112（requestClose）、ComposeStep.vue:25（frozen）、window-host.ts（onClosed 才停会话）
+现象：`requestClose` 只在 `session.flush()` 为真时才 `open=false`。`flush()` 在 `conflict` 为真、`#saveState` 为 failed/too-long、或 `#pending` 还有内容时返回 false。冲突时 `drain` 已把 `#pending` 清空并停写，`edit` 也直接 return，所以冲突一旦出现，点“关闭”、按 Esc 永远是 false，唯一出路是“重新载入”，而它会丢掉本地改动。保存失败（本机服务停了、断线）时每次点关闭都只是重试一次保存、再失败，同样关不掉。同时 ComposeStep 的 `frozen = conflict || submitting` 把标题、正文、联系方式都 `disabled`：被停用的 textarea 不能聚焦、选中复制，用户无法把“别处改过”之前自己写的那段文字复制走再重新载入。
+为什么是问题：窗口里的自动保存是为了“关掉不丢字”（FeedbackWindow.vue 注释），但它把“存不下来”变成“关不掉”；用户在冲突里既不能保留自己的文字，也不能放弃窗口。计划只写了“冲刷失败时留在原处”，没有给出“放弃未保存的改动并关闭”的出口。
+如何核实：读 session.ts:310-316 与 FeedbackWindow.vue:110；FeedbackWindow.dom.test.ts 的“保存失败”用例只覆盖“恢复后能关”，没有任何用例在冲突里点关闭，也没有用例断言冲突时能取回本地文字（从代码推断，未在真实页面里复现）。
+建议改法：冲突时输入框改 `readonly` 而非 `disabled`；关闭在冲刷失败时不拦死——状态行带“放弃未保存的改动并关闭”动作（或第二次点关闭直接关），把拦的理由收窄为“有没存下来的字、且用户还没明确放弃”。补用例：冲突后点关闭、保存失败后选择放弃关闭。
+
+#2 [建议] 正确性：`draftsFull` 只在新建成功时清零，删草稿后“写反馈”页仍显示“草稿已有 20 份”
+位置：session.ts:244、252、259；ComposeStep.vue:27
+现象：`createDraft` 遇到 `full` 时置 `draftsFull = true`，只在下一次新建成功时清回 false。用户随后去“草稿”页删掉几份，`deleteDraft`、`#onDraftRemoved` 都不动这个标志；回到“写反馈”页，`userDraftsFull = draftsFull || 用户草稿数>=20` 仍为真，空态继续写“用户的草稿已有 20 份”，按钮只有“查看草稿”，没有“新建反馈”。要新建得去草稿页点它的新建按钮（若有）或重开窗口。
+为什么是问题：显示与事实不符，且空态没有能产生内容的按钮（固定检查 10：空态要有能产生内容的按钮）。
+如何核实：session.test.ts:246 只断言 full 时标志为真，没有“删掉之后恢复”的断言（从代码推断）。
+建议改法：标志不存，直接由 `drafts` 算（`createDraft` 的 full 只在 drafts 摘要还没到时才需要兜底，可在 `#onDraftRemoved`、`#readIndex` 时重置）；补“满 → 删一份 → 空态回到新建按钮”的用例。
+
+#3 [建议] 竞态：窗口正在关闭的过渡期间来的“审阅”请求，可能在过渡结束时被吞掉
+位置：window-host.ts:run（existing 分支）与 render 里的 onClosed
+现象：`run` 在 `existing !== null` 时 `await apply(existing, request)`（`enter` 要先 flush、再 `openDraft`、`readDraft` 三次远程），之后才 `open.value = true`。而 `onClosed` 不在 `queue` 里：关闭过渡（`open=false` 起约 200ms）在 apply 的等待期间结束时，`onClosed` 里 `open.value` 仍为 false，于是 `session.value = null`、`current.stop()`；apply 随后在已停的会话上收尾，`open.value = true` 但 `session.value` 已是 null，`render` 返回 null：请求没有任何可见结果，而 `openDraft` 已把 Agent 的草稿归了用户。
+为什么是问题：用户点完“关闭”马上点卡片的“审阅”是自然操作；失败是静默的。再点一次才会成功（新建会话路径）。
+如何核实：从代码推断，未复现（需要让 apply 的耗时跨过关闭过渡）。
+建议改法：`onClosed` 里若 `queue` 有未完成的请求就不卸会话（给 `run` 一个“进行中”计数），或让 `run` 在 `apply` 之后检查 `session.value === existing`，不等时当作新会话路径重来。
+
+#4 [建议] 注释与行为不符：`FeedbackSession.stop()` 注释说“先冲刷，再退订”，实际不冲刷
+位置：session.ts:199-208
+现象：注释“窗口关闭：先冲刷，再退订。冲刷不成时…所以窗口关之前应先调 flush 看结果”，方法体只是置 `#stopped`、取消防抖、退订。`#stopped` 为真后 `drain` 循环不再存，`#pending` 里没存的字直接丢。窗口走 `requestClose` 先冲刷所以平时没事，但入口停止时 `dispose()`（window-host.ts 末尾）直接 `stop()`，窗口开着时的改动（距上次输入不到 400ms）会丢，注释没有说这是有意的。
+建议改法：注释改为“不冲刷，调用方负责”，并在 `dispose` 里先 `flush`（入口停止多半伴随页面卸载，则写明这是已知限制）。
+
+#5 [建议] 正确性：`tool-cards.ts` 的重复判定按 id 字典序、不是发布先后，且把无效的对手也算进去；后到者胜出时先到者被静默拿掉
+位置：agent/web/tool-cards.ts:`invalid()` 的 rival 一行（约 :41）、文件头注释第 6 行、`published` 里的诊断
+现象：文件头与 Spec 写“同一个工具有两条贡献：先发布的那条留着，后到的不生效”，实现是 `other.id < handle.id`（id 字典序小的赢）。(a) 先发布的 id 较大、后发布的较小时，后者成为有效项，先者在 `rebuild` 里被静默剔除；`published` 只对“刚发布的这条”算 `invalid`，后者无问题所以不写诊断，先者从此无声消失，Spec 要求的 `tool-card-invalid` 没有。(b) 对手本身若因“不是自己的工具/非内置”而无效，仍被当作对手挡住合法的那条（例如别的内置插件声明了同一个 tool、id 排得更前）。
+如何核实：tool-cards.dom.test.ts 的“同一工具的第二条”用例刚好是 `card` 先、`card2` 后（字典序与发布序一致），反过来的顺序没有用例（从代码推断，可在仓库外副本里把两条发布顺序对调复现）。
+建议改法：重复判定只在“已通过前两项检查”的对手里找，并按 `handles` 的插入序（Map 本就保序）判先后；先者被后者顶掉时也不会发生，因为先到者留着。补反序用例。
+
+#6 [建议] 与 Spec 不一致：卡片组件加载失败时画成只有工具名的一行，而不是“缺省的画法”
+位置：agent/web/tool-cards.ts:Fallback 与文件头注释；Spec contributions.md 输出 28 末句
+现象：Spec 写“加载失败时按缺省的画法画、写诊断 tool-card-failed”；实现换成 `<div data-tool-card-failed>工具名</div>`，注释自称“注册表里没有别的画法可退”。对 `feedback_draft` 这类 `node` 卡片，失败后用户看到一个裸的 `feedback_draft`，摘要、“审阅”按钮都没有。另 `markRaw(defineAsyncComponent(...))` 失败只在第一次加载时处理，之后同一句柄的每个实例都复用这个失败结果、不再重试。
+为什么是问题：偏离 Spec 且信息损失；可以退到 `GENERIC_TOOL_RENDERER` 的画法（注册表给的 `resolveTool(name)` 无 id 时就是它）。同时 Spec 写的 presentation 只有 `node | line`，实现多了 `card`（tool-card-point.ts），未在 Spec 登记。
+建议改法：失败的包装组件直接渲染通用工具行（`registry.resolveTool(call.name)` 无 toolId 的结果）；或改 Spec 写明“只写工具名的一行”，并把 `card` 的存在写进 Spec 输出 28。
+
+#7 [建议] 正确性：被关掉的通知还留在通知中心，之后在中心里点它的动作会再回告一次 `noticeSettled`，可能放行第二条常驻通知
+位置：feedback/web/invite.ts:`action.run` 里的 `settled(...)`（邀请、提醒、询问三处）；backend/notices.ts:`settled`；workbench/web/notifications.ts:`closedByUser`/`guarded`
+现象：弹出的通知被用户关掉时 `closedByUser` 回告一次并从 `closers` 里删掉，但中心里这条仍在、动作仍可点（notifications.ts 头注释：“用户关掉与到时只动队列，中心留着”）。`onClose` 只回告一次，而动作里的 `settled(kind)` 是无条件的。此时若服务端已按先后把同类的新通知（例如草稿提醒 C）交给了这个窗口，用户再去中心点旧提醒 A 的“审阅”，`settled("reminder")` 会让服务端把槽清空（`slot.shown === kind` 时清），C 还显示着却被当作已移除，下一条常驻通知就可能叠上来，破坏“同一窗口至多一条常驻通知”。
+如何核实：读代码推断；invite 的 dom 测试（回告三处各一格）没有“先关弹出、再点中心”的组合。
+建议改法：回告按通知实例只发一次（每条通知一个 `settledOnce` 闭包），动作与 onClose 共用它。
+
+
+#8 [重要] 不变量：别处改了正在编辑的草稿而用户停在“草稿”“已发送”等页签时，整个窗口的页签切换、打开草稿、新建、关闭全部静默失效，且看不到任何原因（#1 的更糟的一面，在真实 FeedbackSession 上复现）
+位置：session.ts:#onDraftChanged、flush、setTab、enter；FeedbackWindow.vue:footerVisible（只在 compose 页签画页脚）
+现象：`conflict` 与当前显示哪个页签无关；`#onDraftChanged`/`#resync` 在“缓冲的那份草稿被别处改了”时置 `conflict=true`。之后所有入口都先 `flush()`，而冲突时 `flush()` 恒为 false：`setTab` 直接 return、`enter` 直接 return、`requestClose` 不关。页脚（含冲突状态行与“重新载入”）只在 `tab === "compose"` 时画（`footerVisible`），所以人在“草稿”页时看不到任何提示：点页签没反应、点草稿行没反应、点“新建反馈”没反应、点 × 与 Esc 没反应。
+复现（仓库外探针 /tmp/reviews/t11/work-frontend/probe1.test.ts，bun test，用真实 FeedbackSession 加 Lab 内存 API）：打开 d1 → `setTab("drafts")` → `api.editElsewhere("d1", ...)`，随后 `setTab("compose")`、`setTab("sent")` 之后 `tab` 仍是 "drafts"；`enter({kind:"draft", id:"d2"})` 之后 buffer 仍是 d1；`flush()` 为 false。输出：conflict true / tab after setTab(compose): drafts / tab after setTab(sent): drafts / buffer after enter d2: d1。
+触发条件：同一份草稿在两个窗口（两个浏览器标签、桌面的两个窗口）里同时打开，或断线重连后服务端版本更高。这是重点 1 里点名的“多窗口同时编辑同一草稿”。唯一出口是刷新页面。
+为什么是问题：窗口陷入没有任何提示的死状态，违反固定检查 5（停用的控件说得出原因）。
+建议改法：冲突只应该挡“继续编辑这份草稿”，不应该挡离开：`flush` 在冲突时把本地没存的改动当作放弃（或先问），`setTab`/`enter`/关闭不再用 `flush()` 的布尔结果拦路，只在“保存失败”这种可重试且确有未存内容时拦；并在非 compose 页签也提供冲突提示（例如页签上的圆点或窗口顶部的状态行）。补用例：冲突发生在 drafts 页时能切页签与关闭。
+
+#9 [建议] 复现确认 #2：`draftsFull` 不随删草稿清零
+位置：session.ts:244、252
+复现：同上探针第二个用例：20 份用户草稿、`createDraft()` 得 `draftsFull=true`，再 `deleteDraft` 两份，`draftsFull` 仍为 true、`drafts` 已是 18。ComposeStep 的空态因此继续写“用户的草稿已有 20 份”，没有“新建反馈”按钮（DraftsTab 的新建按钮能用，窗口里不是死路，所以定建议）。
+
+#10 [建议] 反馈（固定检查 5）：“草稿”“已发送”“Agent 遇到的问题”三页上的动作失败是静默的
+位置：session.ts:deleteDraft、cancelPending、abandonPending、deleteSent、#act；DraftsTab.vue、SentTab.vue 的 `void session.xxx`；issues.ts:remove、clear、answer；IssuesTab.vue:answer/remove/confirmClear；IssueSettingRow 经 settings-page.ts 的 `void issues.answer`
+现象：这些动作失败（远程 reject、`failed`）时只做两件事：写一条诊断、把 `session.disconnected` 置真。`disconnected` 只在“写反馈”页的页脚状态行里画（且要 `buffer !== null`，页脚才可见）；其余三页没有任何状态区。`cancelPending` 回 `not-cancellable` 也无提示。`IssuesStore.answer` 失败返回 false，调用处丢弃返回值：设置页的分段控件由 `status` 受控，按下后选中项不动、也没有任何文字，用户只会觉得控件坏了。设置页其余的行（`SettingsRow`）写失败是经 `reportWriteFailure` 交给设置窗口通知的，这一行没有接。
+为什么是问题：固定检查 5 要求结果进 role="status"/"alert"；失败后用户不知道没删掉、没取消、没写下。
+建议改法：三页各留一条页内状态行（role="alert"），动作失败时写“没能删除，稍后再试”这类带对象与下一步的话；设置页的发送设置失败走 `props.context.reportWriteFailure`。
+未复现（从代码推断）；dom 测试没有“动作失败”用例。
+
+#11 [建议] 四态（固定检查 10）：列表类组件没有“加载中”“读不到”的画法，也没有 Lab 场景
+位置：IssuesTab.vue:89（`reports.length === 0 && store.loaded.value` 才画空态，`store.disconnected` 全组件没人读）；DraftsTab.vue、SentTab.vue（`session.start()` 里 `#readIndex` 失败时 `drafts`/`outbox` 保持空数组，直接画“还没有草稿”“还没有已发送的反馈”）；lab/fixtures.ts 的 FeedbackWindow 场景里没有 loading、读取失败
+现象：Agent 问题页在第一份列表读到之前整页空白（没有“加载中”，也不是空态）；读不到时一直空白，没有失败说明与重试。草稿页、已发送页在窗口与服务端断开、第一次读摘要失败时画出空态，并带着能点的“新建反馈”，等于告诉用户“你没有草稿”，而实际上是没读到。`FeedbackSession.disconnected` 在非“写反馈”页看不到。
+为什么是问题：把“没读到”显示成“没有”，会让用户误以为草稿或报告丢了；Lab 里没有对应场景，设计评审时也看不到。
+建议改法：三页都读 `disconnected`/`loaded`，加载与失败各给一句话（失败带“重试”，调 `session.start()`/`store.refresh()`），并在 Lab 登记 `drafts-failed`、`sent-failed`、`issues-loading`、`issues-failed`（Lab 的内存 API 已有 `broken` 开关可直接用）。
+
+#12 [建议] 说明文字（固定检查 1）：联系方式字段下方的说明句归类不合
+位置：ComposeStep.vue:Field 的 `description`（文案键 window.compose.contactHint）
+现象：“可选。留了之后，开发者可以按它找到并删除这份反馈。”由 `Field` 画在控件正下方（Field.vue:99 的 `description` 是常显的 `<span>`）。按设计语言“四、排版”的三类表：“可选”复述了占位符里已有的“（可选）”，属于复述看得见的文字；“开发者可以按它找到并删除”是补充解释（为什么要这项数据），应放标签旁的说明图标，一两句，不放控件下方。若把它当作“约束与后果”（留了联系方式会让开发者认得出你），那该写的是后果而不是“可选”，且要常驻紧挨控件，现在的写法两类都不干净。
+建议改法：去掉“可选。”，其余改放标签旁的说明图标；或只留占位符里的“可选”。
+
+#13 [建议] 文案（固定检查 2）：卡片上的按钮写成状态词；两条错误文案缺下一步
+位置：FeedbackDraftCard.vue 的 `pending`/`sent` 两个按钮（文案 tools.draftCard.pending=“正在发送”、tools.draftCard.sent=“已发送”）；locales window.status.sendFailed=“发送失败”、window.status.storageTooLong=“内容超出能保存的字数”
+现象：`FeedbackDraftCard` 在 `pending`、`sent` 状态画的是可点的幽灵按钮，但标签是状态词“正在发送”“已发送”，同一个词在 `running-label` 里又当状态用；用户分不清它是状态还是可点的。点下去是打开窗口的“已发送”页。“发送失败”没有说下一步（`saveFailed` 有“稍后再试”，`returnedInvalid` 有“可以修改后再发”）；“内容超出能保存的字数”没说是哪个字段、该删多少（字段超限在点“下一步”时才有名字）。
+建议改法：按钮写动作（“查看发送进度”“查看已发送”），状态词留给 `running-label` 与徽标；`sendFailed` 加“，稍后再发”，`storageTooLong` 写明“内容太长，保存不了，请缩短”。
+
+#14 [建议] 询问页的两个按钮顺序与 Spec、设置页相反
+位置：IssuesTab.vue（先“不发送”后“自动发送”）；IssueSettingRow.vue（先 auto 后 never）；Spec issue-reports.md 输出 9“两个按钮‘自动发送’‘不发送’”
+现象：同一个设置在两个入口按钮顺序相反；Spec 写的是先自动发送。询问页的两项都是 secondary，没有哪个被默认推荐，顺序不一致只会让肌肉记忆出错。
+建议改法：统一成 Spec 的顺序；若有意把“不发送”放前面（更安全的一项），改 Spec 与设置页一起改。
+附：IssuesTab 在“已选择自动发送”且基础统计关着时，现状行并排写“已选择自动发送”“基础统计已关”，没有“所以现在不会发送”，用户看到“已选择自动发送”会以为在发。Spec 输出 7 给的就是这两句，只在文案上可加一句“暂不发送”。
+
+#15 [建议] 一处适配缺口：`createHarnessTranscript`（nb-agent-ui/src/harness.ts:161）产出的 ToolCallView 没有 toolId
+位置：nb-agent-ui/src/harness.ts:161
+现象：kernel-transcript 的四处都补了 `toolId`，conversation-turns、AgentChainBlock、AgentToolStepRow、AgentToolDetail、AgentRawView 等所有 `resolveTool` 调用点也都带了 `call.toolId`（逐个 grep 核对过），只有 harness 适配器的 `toolCalls.push({id, name, status, args})` 没带。它目前只被 Lab（lab/web/fixtures/nb-agent-ui/view.scenes.ts）使用，所以产品里没有影响；若以后产品也走它，插件卡片会静默不出现。另 `subagent-store.ts:45 toolActionOf` 调 `resolveTool(tool)` 不带 id，对插件卡片会落到通用项（卡片只写工具名），目前没有子代理调用插件卡片工具，可不处理。
+建议改法：harness 适配器在能取到工具 id 时补上；或在 `ToolCallView.toolId` 的注释里写明“没有这个字段的适配器画不出插件卡片”。
+
+== 收尾 ==
+有效发现编号：1、2（含 9）、3、4、5、6、7、8、10、11、12、13、14、15（共 14 条；#9 是 #2 的复现记录，不单独计数）。
+严重程度：重要 2 条（#1、#8），建议 12 条，阻断 0 条。
+
+未发现问题的方面（仔细检查后）：
+- 串行保存队列本身（session.ts:#drain）：循环判断与退出之间无 await，保存途中继续输入不丢字，回声（事件先于回复到达、回复后到达）都不误报冲突，探针与 session.test.ts 的用例一致；`#drain` 开头的 `await Promise.resolve()` 防假在途的理由成立。
+- invite.ts 的订阅先后：invited、reminded、inquired、inquiryWithdrawn 四个都订阅成功之后才 reportPresence，订阅失败只记诊断；点动作、点关闭、通知中心移除三处回告各一次（open.dom.test.ts 有用例），`dismiss` 替换旧通知不回告；入口停止时订阅都在 onStop 里释放。唯一的缺口是 #7。
+- nb-agent-ui 的 toolId 透传：kernel-transcript 四处、conversation-turns、AgentChainBlock、AgentToolStepRow、AgentToolDetail、AgentRawView、AgentTurnBlock 的 resolveTool 调用点都带了 call.toolId；registry 的 toolId 冲突检查与解析顺序（先 id、再工具名、再前缀）有测试。仅 #15 两处例外不影响产品。
+- 设置页 IssueSettingRow 的 null/auto/never 与 dev/env/basic-off/no-notice：选项不可用、原因写在行里、没有恢复默认与修改圆点，与 Spec 输出 8 一致（#14 的两点是措辞与顺序）。
+- nb-site-web 的 MessagesPage、ReportsPage、use-latest-result、gone-is-done、format：旧回答丢弃（sequence）、卸载作废、批量删除的筛选在点开那一刻取定、文字一律纯文本显示、自动标已读符合 site.feedback 输出 25；没有发现问题。
+- 新增 dom 与单元测试里没有 mock、spy、假计时器、固定等待；服务端换成 Lab 内存 API（头注释写明对着 backend 写），这是 Spec 与计划认可的替身，但它的“事件同步先于回复”的语义是照实现推的，与真实 RPC 的先后在 #8、#7 这类跨入口场景里没有对过，是测试盲区。
+
+留着的进程：无（只跑了前台的 bun test 探针，已结束）。

@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00062-site-novels-redesign",
+    "taskId": "t05-studio-and-editor",
+    "artifactId": "review",
+    "answerId": "20261210T114131137Z-cb0d947e",
+    "artifactVersion": 1,
+    "contentHash": "c746699bd129b5371151d7739e7e8ede3f17f640fbe747082034df2dfbb8200e",
+    "submittedAt": "2026-12-10T11:41:27.697Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "toolbar": "fixed",
+        "conflict-flow": true
+    },
+    "comments": {},
+    "note": "记得适配移动端。还有就是整个写作界面，特别是这个左侧边栏和 header，这个外壳能再做的好看一点吗？"
+}

@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00058-agent-resources-in-workbench",
+    "taskId": "t04-explorer-views-by-type",
+    "artifactId": "review",
+    "ackId": "20261210T075515611Z-d5eff255",
+    "answers": [
+        "20261210T075454044Z-77e33e52"
+    ],
+    "through": "20261210T075454044Z-77e33e52",
+    "included": [
+        ".agents/works/w00058-agent-resources-in-workbench/tasks/t04-explorer-views-by-type/README.md"
+    ],
+    "ackedAt": "2026-12-10T07:55:15.611Z"
+}

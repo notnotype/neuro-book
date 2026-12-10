@@ -1012,7 +1012,7 @@ watch(
 
 .nid-garbled-mark {
     padding: 0 2px;
-    border-radius: 2px;
+    border-radius: var(--radius-inline);
     background: var(--status-warning-bg);
     color: var(--status-warning);
     border-bottom: 1px solid var(--status-warning);

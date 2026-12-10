@@ -26,7 +26,7 @@ import {
     type WorkVisibility,
 } from "@notnotype/nb-site-novels-contract/constants";
 import {computed, onMounted, ref, watch} from "vue";
-import {useRouter} from "vue-router";
+import {RouterLink, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
 import WorkCover from "../components/WorkCover.vue";
@@ -472,25 +472,28 @@ onMounted(() => {
                                     查看详情
                                 </Button>
                                 <Button
+                                    :as="RouterLink"
+                                    :to="{path: `/studio/works/${encodeURIComponent(work.id)}`, query: {tab: 'toc'}}"
                                     variant="subtle"
                                     size="sm"
-                                    @click="router.push({path: `/studio/works/${encodeURIComponent(work.id)}`, query: {tab: 'toc'}})"
                                 >
                                     目录只读
                                 </Button>
                             </template>
                             <template v-else>
                                 <Button
+                                    :as="RouterLink"
+                                    :to="`/studio/works/${encodeURIComponent(work.id)}`"
                                     variant="secondary"
                                     size="sm"
-                                    @click="router.push(`/studio/works/${encodeURIComponent(work.id)}`)"
                                 >
                                     进入工作台
                                 </Button>
                                 <Button
+                                    :as="RouterLink"
+                                    :to="{path: `/studio/works/${encodeURIComponent(work.id)}`, query: {tab: 'toc'}}"
                                     variant="subtle"
                                     size="sm"
-                                    @click="router.push({path: `/studio/works/${encodeURIComponent(work.id)}`, query: {tab: 'toc'}})"
                                 >
                                     管理目录
                                 </Button>

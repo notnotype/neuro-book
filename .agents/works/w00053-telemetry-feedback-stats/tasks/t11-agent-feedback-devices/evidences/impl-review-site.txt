@@ -1,0 +1,89 @@
+官方站反馈服务端与合同：只读实现审查（w00053 t11，分支 feat/w00053-t11-active-feedback）
+范围：nb-site-feedback、nb-site-feedback-contract、nb-site-contract-tests 的 feedback 测试、neuro-book/src/plugins/feedback/testing/ingest.ts
+说明：审查期间机器负载 47 到 108（8 核），耗时数字只作量级参考；实验都在 /tmp/reviews/t11/work-site 的副本里做，没动被审 worktree。
+
+== 发现清单 ==
+1. [重要] 新增的 4 个改状态的管理路由没有“写入前再问一次身份”的测试；删掉 4 处 recheck，两个相关测试文件 34 条全过。 admin.ts:440,446,482,489；admin.test.ts:121-170
+2. [重要] 批量删除“一个事务、一次删完”的可行性没有被有效验证：测试阈值 5000 毫秒与计划的 1 秒不一致，没开 secure_delete，我这里在负载下直接失败（15 秒）；真实行宽度下 10 万行的 CPU 时间 1.2 到 4.9 秒，同步阻塞整个站点进程。 inbox.ts:283；inbox.test.ts:225-237
+3. [建议] 新增路由在库被别人占写时回 503 unavailable：行为正确（已在真实模块上复现），但没有任何测试。 ingest.ts:guardDb；admin.ts:onError
+4. [建议] 新增的 4 个限流器进 purge 的 sweep 数组没有测试；改回 3 个后 58 条全过。 index.ts:78
+5. [建议] GET reports/summary 按工具分组没有上限：工具名由未登录的上报方在 64 码点内任选，表上限 10 万份，响应与管理页渲染都没有界。 inbox.ts:267-272
+6. [建议] 一份 invalid 的 field 写成批内路径（reports.0.tool）还是报告内路径（tool），Spec 没定；实现选了前者，测试用正则两种都收，等于没人守这个合同。 ingest.ts:报告路由；feedback-issues.test.ts:120-123
+7. [建议] testing/ingest.ts：storedMessages 的文档注释被插到 storedIssues 上面（两条注释叠在一起，storedMessages 没有注释）；issueLimit 与 issuePostLimit 放宽了，messageLimit 与 messagePostLimit 还是缺省 5 与 30。 testing/ingest.ts:59-62,101
+8. [建议] 计划 S1 写“控制字符规则同 feedback.messages”，实现按 protocol 只判长度、控制字符留给应用端；服务端会原样存 NUL、U+202E 之类并交给管理面板。与 Spec 一致，但与计划不一致，应记进待追认或改计划。 message-rules.ts:1-8
+
+有效发现编号：1 2 3 4 5 6 7 8（阻断 0，重要 2，建议 6）
+
+== 论证 ==
+
+--- 1 ---
+类别：测试缺口（安全边界）
+位置：packages/nb-site-feedback/src/admin.ts:440（POST reports/delete）、446（DELETE reports/:reportId）、482（PATCH messages/:messageId）、489（DELETE messages/:messageId）；packages/nb-site-feedback/src/admin.test.ts:121-170（“七个改状态的路由”）。
+现象：Spec site.feedback 实现合同的关键不变量写明“改状态的管理操作在写入前再问一次身份（admin.test.ts）”。admin.test.ts 的 writes() 仍只列旧的七个路由，新增的四个改状态路由没进去。合同测试包的 feedback-admin.test.ts 对新接口只测了 401、403、forbidden_origin（读第一次问身份的结果），文件头也明说“写入前身份被撤销”留给反馈包的 admin.test.ts。
+核实：在 /tmp/reviews/t11/work-site 的副本里，把 admin.ts 报告与反馈一节里的 4 处 `await recheck(c);` 全部删掉，运行 bun test src/admin.test.ts src/inbox-http.test.ts：34 pass、0 fail。也就是说这条不变量在新路由上没有任何用例守着。
+为什么是问题：第一次问身份与写入之间有 await，管理员被撤销的窗口里，删除全部报告（POST reports/delete）这类不可逆操作会放行；Spec 只对旧路由承诺并验证了它，新路由漏了没人发现。
+建议改法：把 writes() 扩成十一个，加“按筛选批量删除报告”“删除一份报告”“改已读”“删除一份反馈”，各自要有东西可写（先用 inbox 记入一份）；快照里加上 feedback_issue、feedback_message 与 feedback_usage 三张表，对照“第二次问是普通用户、匿名、账号模块不可用”都不写。
+
+--- 2 ---
+类别：性能与计划判据（待追认项的前提）
+位置：packages/nb-site-feedback/src/inbox.ts:283-292（removeReports）；packages/nb-site-feedback/src/inbox.test.ts:225-237；pending-confirmations.md 里“十万行实测约 0.95 秒”那一行。
+现象：
+- 计划 S2 写“用 10 万行的库量一次，超过 1 秒就回头改 Spec 为分批”。测试却断言 elapsed < 5000（毫秒），注释说“用时远小于 1 秒的上限”，阈值与注释、与计划都对不上；这条测试在 5 倍宽的阈值下仍可能因负载失败，我在负载 50 左右跑 inbox.test.ts，它失败：elapsed 15155 毫秒，同一次运行里另外 41 条都过。
+- 测试库来自 testing/db.ts，没有 PRAGMA secure_delete = ON；生产在 index.ts:64 开着它（Spec 要求删除后的内容不留在库文件里，secure_delete 是做法的一部分）。所以测的不是生产配置。行也很瘦（简述 1 个字符、环境 {}、bytes 300）。
+- 我用生产的迁移与同一个 createInboxStore 另造了一个更接近真实的量（10 万行、简述 300 字符、完整环境 JSON、3 个二级索引），探针在 /tmp/reviews/t11/work-site/packages/nb-site-feedback/src/probe-bulk.ts：removeReports 的 CPU 时间（process.cpuUsage）为 4862 毫秒（不开 secure_delete）与 1173 毫秒（开）；墙钟 152858 毫秒与 2687 毫秒，墙钟被磁盘与别的会话的负载严重搅乱，不可信，两次 CPU 时间差四倍也说明噪声大。结论只能是：量级在 1 到 5 秒，不是 0.95 秒以内。
+为什么是问题：bun:sqlite 是同步的，这一个事务期间整个站点进程（账号登录、统计写入、同一反馈模块的收件）的事件循环都停着；计划自己定的“超过 1 秒就改成分批”的触发条件在更接近真实的量上看起来已经满足，而“待追认”那一行依据的 0.95 秒来自瘦行、没开 secure_delete、负载 41 下的单次墙钟。
+如何核实：低负载（loadavg 低于 8）下重跑 probe-bulk.ts plain 与 secure 各三遍，看 cpu ms；把 inbox.test.ts 的批量删除用例改成开 secure_delete、行带真实宽度，再看。
+建议改法：（a）先复测；（b）若确实超过 1 秒，按计划改成分批（每批一个事务、批间让出，回累计份数），Spec 输出 22 的“删除在一个事务里完成”与 `total` 差异的写法一并改；（c）无论是否改，测试阈值改回与计划一致的数字，或改成不测墙钟、只测“分批后每批耗时有界”，免得负载下误报；（d）回写 pending-confirmations 那一行的前提。
+
+--- 3 ---
+类别：测试缺口
+位置：packages/nb-site-feedback/src/ingest.ts:guardDb（报告与反馈两条路由）、admin.ts:onError 的 isDbUnavailable 分支。
+现象：Spec site.feedback 输出 13 与 protocol 失败表要求库不可写时交报告与反馈回 503 unavailable、管理接口里改状态的请求回 unavailable，只读照常。新路由里搜 holdWriteLock、unavailable，只有“取不到来源地址”的 503，没有“库被占写”的用例（旧的答卷路由有）。
+核实：我在副本里用第二个连接 BEGIN IMMEDIATE 占住写锁（busy_timeout 0），经真实的 createFeedbackModule 请求：POST /issues、POST /messages 回 503 {"code":"unavailable"}；DELETE reports/:id、POST reports/delete、PATCH messages/:id 回 503 {"error":{"code":"unavailable"}}，日志只出 feedback.db_unavailable，不带来源地址与内部路径。行为正确，只是没有测试守。探针：work-site/packages/nb-site-feedback/src/probe-locked.ts。
+建议改法：在 inbox-http.test.ts 加一条：第二个连接占写锁，五个写入口都回 503；另有一条断言占写时 GET reports、GET messages、GET usage 照常 200。
+
+--- 4 ---
+类别：测试缺口
+位置：packages/nb-site-feedback/src/index.ts:78（limiters 数组，传给 createPurge）。
+现象：计划 S2 明写“四个限流器都要放进 sweep 数组，否则长跑后键数涨到上限”，实现做了，但没有测试。
+核实：副本里把数组改回 [surveysLimiter, postLimiter, submitLimiter]，运行 inbox-http.test.ts、admin.test.ts、store.test.ts：58 pass、0 fail。合同测试包从进程外也看不到内存里的来源数。
+为什么是问题：这是内存里来源数的唯一回收点之外的兜底（take 在窗口变化时也会清，所以没有新请求的空窗期才靠 sweep）；漏了不会立刻出错，只会在长跑后撞 maxSources，属于静默退化。旧的三个限流器同样没有测试，所以是延续的缺口。
+建议改法：createFeedbackModule 的返回值不想暴露的话，把 limiters 组装抽成一个函数返回数组，测它的长度与成员；或在 purge.test 里注入四个带计数的假限流器（sweep 调用次数）。成本低，可不改，写一句已知缺口也行。
+
+--- 5 ---
+类别：边界与性能（无界读取）
+位置：packages/nb-site-feedback/src/inbox.ts:267-272（reportSummary）；admin.ts GET reports/summary；合同 ReportSummary。
+现象：SELECT tool, count(*) ... GROUP BY tool 没有 LIMIT。tool 是未登录上报方在 1 到 64 码点里任选的字符串（服务端只判长度），表的份数上限缺省 10 万，所以汇总至多 10 万项，每项最长约 64 字符加份数，响应可到 8 到 10 MB，面板每次打开页面都要取一遍，再渲染。每来源每小时 60 份，要灌满得很多来源或很长时间，所以不紧急，但是只靠“Agent 工具名是有限集合”这个没写出来的假设。
+建议改法：汇总加 LIMIT（例如 200）并多给一个“其余工具”的合计，或在 Spec 里写明汇总只给前 N 个；也可以记为已知限制。
+
+--- 6 ---
+类别：合同未定
+位置：packages/nb-site-feedback/src/ingest.ts 报告路由（issueReportIssues(report, `reports.${index}`)，field 取 problems[0].path）；packages/nb-site-contract-tests/src/feedback-issues.test.ts:120-123（expectFieldAt 的正则 ^(?:reports\.\d+\.)?path$）。
+现象：protocol 输出 13 只写“带 field，写法同输出 7”，输出 7 的例子（answers.q3、environment.os）是相对请求体的路径，而这里的“请求体”是一批。实现给 reports.0.tool；测试作者发现 Spec 没定，用正则两种都收。应用端 sender 目前只在答卷一侧读 field（sender.ts:96），所以没有人受影响，但“field 的写法”一旦被用来定位控件就会出问题，且两边都不守这条。
+建议改法：在 protocol 输出 13 写死一种（建议相对这一份：tool、environment.os，因为 results 本来就与 reports 一一对应，批内位置是冗余信息；或者写死带前缀，那么 issueReportIssues 的 path 参数就是合同），测试按它收紧成精确匹配。
+
+--- 7 ---
+类别：代码质量
+位置：packages/neuro-book/src/plugins/feedback/testing/ingest.ts:59-62、101。
+现象：（a）“模块库里记下的反馈：……”的文档注释与“模块库里记下的报告：……”叠在一起，都落在 storedIssues 上，storedMessages 没有注释，读的人会以为 storedIssues 返回的是反馈。（b）startTestFeedbackIngest 的配置里 issueLimit、issuePostLimit 放到 100_000，messageLimit、messagePostLimit 留着缺省 5 与 30：应用侧用例在假时钟下同一个来源一小时里交第 6 份反馈就会得 429，而交报告不会；若是有意留给限流用例，用 options.config 覆盖即可，不必让缺省不对称。
+建议改法：补上 storedMessages 的注释；两边的缺省对称地放宽。
+
+--- 8 ---
+类别：与计划不一致（Spec 一致）
+位置：packages/nb-site-feedback-contract/src/message-rules.ts:1-8、issueReportIssues、messageIssues。
+现象：计划 plan/site.md S1 写 rules.ts 的 issueBatchIssues/issueReportIssues/messageIssues 要带“控制字符规则同 feedback.messages 输入”。实现按 protocol 与 messages.md 只在应用端的 messageDraftIssue 判控制字符，服务端只判长度、合格 Unicode，所以 NUL、ANSI 转义、U+202E 之类会原样存进库并交给管理面板（面板按纯文字显示，不会执行，但 U+202E 可以让一行文字在表格里反向显示）。我认为服务端不判是 Spec 的决定（protocol 码点表没有这一条），问题只在计划与实现没对齐、也没有进待追认。
+建议改法：在 pending-confirmations 记一行“服务端不判控制字符，由面板按纯文字显示”，开发者追认；若要加固，在服务端对 tool、issue、title、contact 判 HEADER_CONTROL，正文判 BODY_CONTROL，但那会让应用端以外的发送方与 Spec 的“只判长度”冲突，需要先改 protocol。
+
+== 未发现问题的方面（仔细检查过）==
+- 接收端校验顺序：报告外壳先于收件端已满先于逐份（字段、重发、额度、记入）；反馈字段、重发、已满、额度。表满时重发已记入的反馈得 200、重发已记入的报告得 503，都与 protocol 输出 15、17 一致；合同测试各有一行表驱动用例。
+- 幂等与事务：recordIssues、recordMessage 都在 BEGIN IMMEDIATE 的同步事务里，没有 await，重复编号靠事务内先查加主键兜底；一批内重复编号第二份得 duplicate（inbox.test.ts 有）。
+- 每小时额度逐份“check、记入、commit”，额度 5 时一批 16 份得 5 份 recorded、11 份 deferred；retryAfter 经 advanceClock 验证过足够大，不是摆设。
+- 错误响应：失败体只有 code（与 field），Retry-After 的值（storage_full 3600、429 为窗口剩余）有测试；日志里没有来源地址、请求体片段、路径。echo 的 invalid reportId 最多 64 KiB，不放大。
+- 迁移 0002：与 0001 没有对象冲突，只往前、不含 PRAGMA、ATTACH、VACUUM；播种两行用量，用量表与两张表的 CHECK 约束一致；迁移账本规则（migrate.ts）下，旧版本程序读到更新的迁移只报 unknown_newer 照常运行；migrations.test.ts 核对目录与清单。
+- 删除不留内容：合同测试先断言文件里有、删除加 purge 后没有、没被删的还在（单删与批量删各一条），不是空过的否定断言；两张新表不被 purge 删，备份副本里还在（inbox-http.test.ts 与 operations.test.ts 各一条）。
+- 管理端：权限、来源头、no-store 对新接口每一项有用例；分页、anchor、越界页（我另验了 page=9999999999999999 得空 items，不报错）、重复与多余参数、LIKE 通配符转义都有用例；批量删除没有筛选项回 validation_failed 不删；删除不存在的编号回 404 not_found，与旧的答卷删除一致（Spec 没单独写，面板应把重复删除的 404 当作已完成）。
+- 合同：failure-codes、limits、路径常量与 Spec 逐条对过，invalid_batch、invalid_message、storage_full 都有测试；schema 与规则对齐的表驱动测试覆盖边界；合同测试包起的是真实的 nb-site 进程，没有替身。typecheck（nb-site-feedback）通过，nb-site-feedback-contract 的 132 条测试通过。
+- config：八个变量的名字、缺省、范围、MiB 换算与 Spec 配置表一致，config.test 与 feedback-admin 的 config_invalid 用例覆盖。
+
+各级数量：阻断 0，重要 2，建议 6，共 8 条。
+遗留进程：无（我起的探针都已退出；副本与探针留在 /tmp/reviews/t11/work-site 与 /tmp/reviews/t11/probes）。

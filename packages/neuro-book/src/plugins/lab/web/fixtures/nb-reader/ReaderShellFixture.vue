@@ -9,6 +9,8 @@ import {computed, nextTick, onMounted, ref} from "vue";
 import {createReaderPrefs, DEFAULT_READER_PREFS} from "@notnotype/nb-reader";
 import type {ReaderPrefs, ReaderPrefsStorage} from "@notnotype/nb-reader";
 import {ReaderShell} from "@notnotype/nb-reader/lab";
+// 内置的宋体与楷体字体片；夹具是按需加载的块，字体不进 Lab 的入口。
+import "@notnotype/nb-reader/fonts.css";
 
 import {useLabSubject, type LabFixtureProps} from "../../lab-subject";
 import {SAMPLE_COMMENTS} from "./samples";
@@ -16,8 +18,9 @@ import {SAMPLE_COMMENTS} from "./samples";
 const props = defineProps<LabFixtureProps>();
 const subject = useLabSubject<typeof ReaderShell>(() => props.input, ["back", "select-chapter", "navigate-chapter", "anchor-change", "theme-change", "open-comments", "link-click"]);
 
-/** 场景 id 里的前缀决定偏好：`paged`、`spread` 是阅读方式，`dark` 是主题，其余走缺省（滚动、跟随）。 */
+/** 场景 id 里的前缀决定偏好：`paged`、`spread` 是阅读方式，`dark` 是主题，`font-*` 是字体，其余走缺省（滚动、跟随）。 */
 function scenePrefs(scene: string): Partial<ReaderPrefs> {
+    if (scene === "font-serif" || scene === "font-kai" || scene === "font-sans") return {fontFamily: scene.slice("font-".length) as ReaderPrefs["fontFamily"]};
     if (scene.includes("spread")) return {mode: "paged-spread"};
     if (scene.includes("paged") || scene === "oversized") return {mode: "paged-single"};
     if (scene === "dark") return {theme: "dark"};

@@ -50,7 +50,7 @@ function open(tab: (typeof TABS)[number]): void {
                 <span class="novels-tabs__indicator" aria-hidden="true" />
                 <Button
                     :variant="tab.id === active ? 'subtle' : 'ghost'"
-                    size="sm"
+                    size="touch"
                     block
                     focus-ring="inset"
                     class="novels-tabs__btn"
@@ -111,9 +111,8 @@ function open(tab: (typeof TABS)[number]): void {
 
 .novels-tabs__btn {
     flex-direction: column;
-    height: 46px;
     gap: var(--space-1);
-    padding: var(--space-2) var(--space-1);
+    padding: 0 var(--space-1);
 }
 
 .novels-tabs__cell.is-active .novels-tabs__icon,

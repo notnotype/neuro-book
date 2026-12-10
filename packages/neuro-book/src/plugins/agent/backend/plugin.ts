@@ -203,7 +203,7 @@ export const agentBackendPlugin: PluginDefinition = {
             });
             const settings = context.services.require(settingsKey);
             const shapes = new ProfileShapes((key) => runtime.profiles.resolve(key));
-            runtime.profileAdmin.onCatalogChanged(() => shapes.clear());
+            runtime.profileAdmin.onCatalogChanged(() => shapes.refresh());
             const agentsBinding = (profile: string) => settings.get(agentSettings.settings.profileSettings)[profile]?.agents;
             const subagents = subagentsPrompt({catalog: () => runtime.service.profiles(), binding: agentsBinding}, shapes);
             const subagentToolImplementations = subagentTools({

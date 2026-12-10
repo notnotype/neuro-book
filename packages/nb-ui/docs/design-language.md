@@ -288,7 +288,8 @@ Ant Design / Arco / TDesign 三家的排版规范页也都取不到正文。别�
 | `--control-h-sm`、`-md`、`-lg` | 控件高度三档 | 缺省在 `src/tokens.css`，主题覆盖 |
 | `--menu-item-h`、`--menu-item-font`、`--menu-pad` | 弹出列表一行的高度、字号与外框内边距 | 同上 |
 | `--radius-control` | 输入类控件的圆角 | 同上 |
-| `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg` | `Button`、`IconButton` 按尺寸的圆角（缺省 6、8、10，nbook 三档都是 6） | 同上 |
+| `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg` | `Button`、`IconButton` 按尺寸的圆角（缺省 6、8、10，nbook 三档都是 6；aurora、editorial、macos 不设，沿用缺省，不是各自 `--radius-control` 的函数） | 同上 |
+| `--radius-inline` | 比控件更小的一档：行内文字链接的焦点环收角、命中词标亮、行内小标记（缺省 3，各主题不覆盖） | 同上 |
 | `--radius-panel` | 面板与默认浮层的外圈圆角 | 同上 |
 | `--radius-menu` | 弹出列表的外圈圆角，独立语义档，不随 `--radius-panel` | 同上 |
 | `--radius-dialog`、`--radius-dialog-compact`、`--radius-window` | 对话框、小确认框、浮动窗口的外圈圆角 | 同上 |
@@ -296,7 +297,7 @@ Ant Design / Arco / TDesign 三家的排版规范页也都取不到正文。别�
 
 `Input`、`NumberInput`、`Select` 的默认单行高度消费 `.nb-ui-control-h-md`，
 水平内边距消费 `.nb-ui-control-px`，因此高度随主题。`Button` 的 `sm`、`md`、`lg` 同样取 `--control-h-*`，
-与输入框并排时等高，圆角按尺寸取 `--radius-button-*`，不是胶囊。`IconButton` 的尺寸是定值，
+与输入框并排时等高，圆角按尺寸取 `--radius-button-*`，不是胶囊；`touch` 档（`Button`、`IconButton`）是定值 44px，取 `--radius-button-lg`：44px 是手指的约束，不是密度偏好，不随主题变。`IconButton` 的 `2xs`、`xs`、`lg` 是定值，
 它多放在定宽的竖条与定高的工具条里。这几个静态类在 `src/styles.css` 登记，不依赖 Tailwind 对 arbitrary value 的扫描。
 
 nbook 的窗口圆角取值有出处（macOS 26 窗口圆角的实测，见调研文档）；Apple 自己没公布这个数。面板、气泡与输入框是 10，开发者 2026-11-05 定。

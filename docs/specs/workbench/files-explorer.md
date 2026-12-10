@@ -72,9 +72,9 @@ owners:
 
 本节是新应用里资源管理器的接入方式与细化规则；上文的呈现与操作规则不变。
 
-**插件与视图**：资源管理器是浏览器插件 `nbook.explorer`，只消费 `nbook.files` 的客户端；视图 id `nbook.explorer`，在侧栏，`layout: "fill"`（视图自己滚动）。入口在视图第一次挂上时建一个控制器，它活到入口停止：视图停放、移动、渲染重试只解绑再绑定，树、选择、剪贴板与进行中的操作不随视图实例消失。
+**插件与视图**：资源管理器是浏览器插件 `nbook.explorer`，只消费 `nbook.files` 的客户端与会话来源（“会话视图”）；侧栏里登记四个视图（“四个视图”），都是 `layout: "fill"`（视图自己滚动）。入口在某个视图第一次挂上时建一个控制器，四个视图共用，活到入口停止：视图停放、移动、渲染重试只解绑再绑定，树、选择、剪贴板与进行中的操作不随视图实例消失。
 
-**标题动作**：新建文件、新建文件夹、刷新、全部收起、显示清单文件五个按钮是视图声明的标题动作（[workbench.views](views.md) 输出 10），由外壳画在标题行里；视图自己不画工具栏。“显示清单文件”读公开键 `nbook.explorer/showManifests` 作按下态，“刷新”带本视图实例的 `{viewId, generation}`。
+**标题动作**：各视图的动作见“四个视图”的表，是视图声明的标题动作（[workbench.views](views.md) 输出 10），由外壳画在标题行里；视图自己不画工具栏。三个开关各读一个公开键作按下态：`nbook.explorer/showManifests`、`sessionsAll`、`sessionLog`。新建、刷新与全部收起带本视图实例的 `{viewId, generation}`。
 
 **行的样子**：选中不描边，按树有没有焦点分两种：焦点在树里时用强调色浅底与强调色文字；焦点不在树里（例如在编辑区）时用灰底与普通字色，灰底比悬停深一档。关掉编辑器里的文件不清除选中，焦点在编辑区时那一项是灰底。悬停与选中的底色是圆角块，左右各离视图边 6px。键盘焦点所在的行画 1.5px 的内嵌焦点线，只在树是键盘带来的焦点时画（鼠标点行不画）。展开与收起时新出现的行从上方滑下一行高并淡入、下面的行随之移动，收起反向，时长取主题的 `--motion-move`；子项不盖住相邻行，几处目录同时开合时直接换（[ui.virtual-tree](../ui/virtual-tree.md) 输出 12）；滚动时窗口两端进出的行不动画；系统减少动画时不动。以下几条是 2026-10-14 的修订：
 
@@ -97,6 +97,9 @@ owners:
 |---|---|---|
 | `nbook.files.new-file`、`nbook.files.new-folder` | write | — |
 | `nbook.files.collapse-all` | read | — |
+| `nbook.files.toggle-all-sessions`、`nbook.files.toggle-session-log` | write（只写显示偏好） | — |
+| `nbook.files.new-conversation` | write | — |
+| `nbook.files.open-conversation` | read | — |
 | `nbook.files.toggle-manifests` | write（只写显示偏好） | — |
 | `nbook.files.rename` | write | F2 |
 | `nbook.files.delete` | write，`destructive` | Delete |
@@ -111,10 +114,10 @@ owners:
 | `nbook.files.retry-list` | read | — |
 | `nbook.view.refresh-files`（[命令目录](commands.md#命令目录第二批--外壳与-view-标题)） | read | — |
 
-- 除 `refresh-files` 与 `reveal` 外参数一律为 `{}`，作用于本窗口资源管理器的选择；Agent 暴露一律 `never`。`refresh-files` 由标题动作带本实例的视图 id 与代次调用。`reveal {address, expand?}` 按“打开作品时揭示活动文件”同一套揭示地址，`expand` 时连它自己一起展开；Agent `auto`，不进命令面板，欢迎页的快捷入口用它（[workbench.bookshelf](bookshelf.md) 输出 19）。`address` 可以是任何合法的全局地址（含挂载方案的，例如 `bots://lyra`；路径不带末尾的 `/`），设置窗口“Bot”页用它定位 bot 的目录（[`bots/bots.md`](../bots/bots.md) 输出 18）；地址不在任何根下时同揭示别的找不到的地址。
+- 除 `refresh-files` 与 `reveal` 外作用于本窗口资源管理器的选择；Agent 暴露一律 `never`。`new-file`、`new-folder`、`collapse-all` 收可省略的 `{viewId, generation}`（标题动作带本实例，命令面板与按键不带），其余参数为 `{}`。`refresh-files` 由标题动作带本实例的视图 id 与代次调用。`reveal {address, expand?}` 按“打开作品时揭示活动文件”同一套揭示地址，`expand` 时连它自己一起展开；Agent `auto`，不进命令面板，欢迎页的快捷入口用它（[workbench.bookshelf](bookshelf.md) 输出 19）。`address` 可以是任何合法的全局地址（含挂载方案的，例如 `bots://lyra`；路径不带末尾的 `/`），设置窗口“Bot”页用它定位 bot 的目录（[`bots/bots.md`](../bots/bots.md) 输出 18）；地址不在任何根下时同揭示别的找不到的地址。
 - 树内按键由树在自己的列表元素拥有焦点时处理，执行同一条命令；命令声明里不写键位：宿主的键位分发是全局的，树没有焦点时 Delete 不能删文件，而右键菜单执行命令时焦点在菜单上。内联输入、对话框与编辑器有焦点时树不处理这些键。
-- `when` 读 `nbook.explorer` 的公开布尔键：`ready`（控制器已建、偏好首读完成）、`canCreate`、`hasSelection`、`canPaste`、`canReorder`、`canCreateContent`、`canConvert`、`canEditManifest`。`when` 只说明有没有可作用的选择，执行时再按选择核对，不合格返回 `unavailable` 与原因；从命令面板执行时作用于当前选择，不要求树有焦点。
-- 没有控制器时命令为 `unavailable`（资源管理器尚未打开）；需要界面输入的命令（新建、改名、展示名、带碰撞的粘贴、删除）还要求视图已挂上且可见。内联输入、确认框与展示名浮层（贴在那一行上的小浮层）的状态在控制器里：视图停放或重建后在新的实例里接着显示，提交的仍是发起时冻结的对象。
+- `when` 读 `nbook.explorer` 的公开布尔键：`ready`（控制器已建、偏好首读完成）、`canCreate`、`hasSelection`、`canPaste`、`canReorder`、`canCreateContent`、`canConvert`、`canEditManifest`、`hasConversations`（有会话来源）。`canCreate` 为真表示选择所在的视图建得了，或者能落到文件视图。`when` 只说明有没有可作用的选择，执行时再按选择核对，不合格返回 `unavailable` 与原因；从命令面板执行时作用于当前选择，不要求树有焦点。
+- 没有控制器时命令为 `unavailable`（资源管理器尚未打开）；需要界面输入的命令（新建、改名、展示名、带碰撞的粘贴、删除）还要求它要画在上面的那个视图已挂上且可见。内联输入、确认框与展示名浮层（贴在那一行上的小浮层）的状态在控制器里：视图停放或重建后在新的实例里接着显示，提交的仍是发起时冻结的对象。
 - `open` 以常驻方式打开能打开的选中项（文件与有正文的节点），`open-to-side` 带 `group: "side"`（[workbench.editor](editor.md) 输出 35）；目录行没有这两项。`copy-path` 把选中项在服务端机器上的绝对路径（Files 的 `realPath`）、`copy-relative-path` 把相对所在根的路径写进系统剪贴板，多项按树里的顺序每行一个。`retry-list` 重新列出焦点所在的读取失败的目录。
 - **右键菜单**：先是资源管理器自己的固定动作，按被右键的那一行与此刻的可用性给出；之后是别的插件经贡献点 `explorer.context` 贡献的菜单项（共同规则见 [`workbench.menus`](menus.md)），与固定动作之间画一条分隔线。贡献项的当前文件是这次右键作用的选择（右键已选行时是整个选择、未选行时是这一行，同上面的选择规则），`context: "selection"` 的项执行时收到 `{addresses}`（这些资源的地址，按树里的顺序）。根行只有合法的根级动作，没有贡献项。内置的 `nbook.agent` 贡献“引用到对话”（[`agent.conversation`](../agent/conversation.md) 输出 61）。
 
@@ -150,7 +153,7 @@ owners:
 
 **未保存的文档**：复制、移动、拖动、改名与删除前经编辑器的文档协调服务结算，行为见 [workbench.editor](editor.md) 输出 23–25：复制在冻结源之前三选；移动类取租约、冻结的源身份经 `translate` 换成本窗口保存后的身份；删除确认列出将丢失的修改。编辑器没有加载时直接放行。
 
-**持久化**：记录归 `nbook.explorer`。“显示清单文件”`explorer.preferences`（user/local，`{showManifests}`，缺失为隐藏）；项目树的展开 `explorer.expanded`（project/local，`{paths}`），用户资产树的展开 `explorer.user-expanded`（user/local，同形，没打开项目也保存），挂载方案的展开 `explorer.mounted-expanded`（user/local，`{addresses}`，完整地址，各方案共用一份）；每份最多 2000 条，按分支淘汰（连同记录里的后代）。展开记录里的路径在父目录列出、确认不存在时才删。首读完成前不挂树；首读失败时照常浏览、给“重新读取”，坏记录与不认识的版本不覆盖。保存暂停时视图给“展开与显示偏好未保存”，带重试与放弃（放弃后显示回落到已保存的值）。
+**持久化**：记录归 `nbook.explorer`。“显示清单文件”`explorer.preferences`（user/local，`{showManifests}`，缺失为隐藏）；项目树的展开 `explorer.expanded`（project/local，`{paths}`），用户资产树的展开 `explorer.user-expanded`（user/local，同形，没打开项目也保存），挂载方案的展开 `explorer.mounted-expanded`（user/local，`{addresses}`，完整地址，各方案共用一份）；每份最多 2000 条，按分支淘汰（连同记录里的后代）；会话下的展开只留最近展开的 50 个会话。会话视图的范围与日志开关 `explorer.sessions-view`（user/local，`{scope: "open"|"all", showLog}`，缺失为“开着的”、不显示）。展开记录里的路径在父目录列出、确认不存在时才删。首读完成前不挂树；首读失败时照常浏览、给“重新读取”，坏记录与不认识的版本不覆盖。保存暂停时视图给“展开与显示偏好未保存”，带重试与放弃（放弃后显示回落到已保存的值）。
 
 ### 文档与体验
 
@@ -178,14 +181,41 @@ owners:
 
 方案表与订阅见 [workspace.resources](../workspace/resources.md) 的“浏览器访问已注册的方案”，各方案的内容与权限见 [agent.resources](../agent/resources.md)。
 
-- **组成与顺序**：根分三组，依次是作品（项目根、用户资产根）、Agent（`agent` 组的方案）、参考资料（`reference` 组）；组内按方案表的顺序。组与组之间是一条淡分隔线，没有组标题。第一次打开时只有项目根展开。挂载方案的根标题是中文名（会话、Profile 笔记、临时文件、Skill、表情、文档，bot 的目录 `bots://` 是“Bot”，与编辑器的面包屑同一张表），悬停时看到方案地址（`sessions://`），根行没有菜单；挂载方案里条目的“复制路径”同本地方案，复制服务端上的绝对路径；没有中文名的方案显示方案名。只读的方案（没有声明写）的根行带一个锁。方案集合变了时根随之增减。
+- **组成与顺序**：根属于哪个视图见“四个视图”；视图里按组、组内按方案表的顺序。第一次打开时只有项目根展开。挂载方案的根标题是中文名（会话、Profile 笔记、临时文件、Skill、表情、文档，bot 的目录 `bots://` 是“Bot”，与编辑器的面包屑同一张表），悬停时看到方案地址（`profiles://`），根行没有菜单；挂载方案里条目的“复制路径”同本地方案，复制服务端上的绝对路径；没有中文名的方案显示方案名。只读的方案（没有声明写）的根行带一个锁。方案集合变了时根随之增减。按会话起名的两个方案（`sessions://`、`temps://`）在会话视图里不画根，见“会话视图”。
 - **虚拟根**：展开挂载方案的根列出它的条目（挂载点）。挂载点行显示条目的标题，没有标题时是目录名；空的虚拟根下面一行淡字“没有<根名>”，根行的可访问描述里有同一句。虚拟根本身没有右键菜单，也不收新项。
 - **挂载点**：展开挂载点时连带展开它的重点子目录，重点子目录排在最前；挂载点那一层的其它条目（例如会话的 `session.jsonl`）调淡、只读。挂载点与重点子目录不能改名、删除；挂载点那一层不能新建，重点子目录里可以。
 - **菜单**：右键菜单按结构隐藏做不了的项，而不是点了再报错：挂载点没有改名、删除、新建与复制，重点子目录没有改名、删除，挂载点那一层的其它条目能复制，没有新建、改名、删除这些改动项；只读方案里的条目没有新建、剪切、粘贴、改名与删除。
 - **搬运**：拖放与复制、剪切、粘贴只在同一个挂载点里（本地根各自一个单位）：不跨挂载点、不跨根，不落进挂载点那一层与只读方案，没有落点；粘贴目标在别的单位时粘贴不可用。
 - **订阅**：挂载点展开时订阅它，收起时撤掉订阅；外部写入的文件不必刷新就出现在树上，收起期间的变化在再展开时补上。虚拟根展开、看得见时订阅根的变化，条目变了就重列，收起即撤。挂载点的目录被整个换掉时重新订阅；挂载点的订阅因别的原因结束时，挂载点行显示失败（危险色、行尾错误标记，原因在可访问描述里），它下面不再随外部变化更新，“重试”或“刷新”时重新订阅。根的订阅结束时视图里显示“<根名>已停止同步”与原因，带重新连接。
-- **当前对话**：当前对话的会话在按会话起名的根（会话、临时文件）里排第一、行上一个强调色圆点；按 Profile 起名的根（Profile 笔记）里标出它的 Profile。设置“跟随当前对话”（`nbook.explorer` 的 `followConversation`，缺省开）开着时，当前对话换了会话就展开会话根、这个会话与它的 `home/`，并把它滚进视野；不收起别的目录、不改选择与焦点。拖动、内联输入与对话框开着时不跳，结束后补做最近的那一次（做之前再核对设置与当前会话）。会话不在根的列出里（已归档、后台的）时只展开根。设置关掉后换会话只改排序与标记。
-- **测试可观察的属性**：行 `data-explorer-row="<地址>"`（根是 `sessions://`，挂载点是 `sessions://<id>`），展开控件 `data-explorer-twisty`，展开状态在 `aria-expanded`；根行的组 `data-explorer-group="work|agent|reference"`，每组第一个根（第一组除外）带 `data-explorer-group-start`；只读的根与挂载点那一层调淡的条目带 `data-explorer-readonly`；行名 `data-explorer-label`；空虚拟根的淡字 `data-explorer-empty="<方案>"`；当前对话的行 `data-explorer-current`。
+- **当前对话**：当前对话的会话在会话视图里带强调色圆点（见“会话视图”），按 Profile 起名的根（Profile 笔记）里标出它的 Profile。
+- **测试可观察的属性**：视图根元素 `data-explorer-view="files|sessions|agent|reference"`；行 `data-explorer-row="<地址>"`（根是 `profiles://`，挂载点是 `sessions://<id>`），展开控件 `data-explorer-twisty`，展开状态在 `aria-expanded`；根行的组 `data-explorer-group="work|agent|reference"`；只读的根与挂载点那一层调淡的条目带 `data-explorer-readonly`；行名 `data-explorer-label`；空虚拟根的淡字 `data-explorer-empty="<方案>"`；当前对话的行 `data-explorer-current`。会话视图另有 `data-session-scope="open|all"`，行上 `data-explorer-open`（开着但不是当前）与行内的时间 `data-explorer-meta`，`data-session-search`、`data-session-footer="loading|error|progress|done"`、`data-session-error="initial|search|more"`、`data-session-empty="open|all|search"`、`data-session-action="new|view-all|clear-search|retry"`。
+
+### 四个视图
+
+侧栏容器“项目”里依次是四个视图，各自能收起、拖高度。缺省“文件”与“会话”展开、高度 3 : 2，“Agent 设定”“参考资料”收起（[workbench.views](views.md) 的 `collapsed`、`weight`）。
+
+| 视图 | id | 列什么 | 标题动作 |
+|---|---|---|---|
+| 文件 | `nbook.explorer` | 项目根、用户资产根 | 新建文件、新建文件夹、刷新、全部收起、显示清单文件 |
+| 会话 | `nbook.explorer.sessions` | 见“会话视图” | 查看全部会话（按下即“全部”）、新对话、全部收起、显示会话日志 |
+| Agent 设定 | `nbook.explorer.agent` | `agent` 组里不按会话起名的方案（Profile 笔记、Bot） | 刷新、全部收起 |
+| 参考资料 | `nbook.explorer.reference` | `reference` 组的方案（Skill、表情、文档） | 刷新、全部收起 |
+
+- 方案归哪个视图按它自己报的信息，不按名字：按会话起名的进会话视图，其余按分组。
+- 参考资料不列来源是用户的条目（`origin: "user"`，[workspace.resources](../workspace/resources.md)）：用户自己的 Skill 与表情包只在用户资产里出现，Agent 经 `skills://`、`stickers://` 照旧看到全部。揭示到这类地址时改为揭示 `user://skills/`、`user://stickers/` 下的同一份。
+- 树、剪贴板与进行中的操作四个视图一份。选择也只有一份，记着它在哪个视图：在另一个视图点选、按键或右键就换掉它。方向键、全选与范围选择只在本视图。内联输入、确认框、结果与提示画在它们的对象所在的视图里，只画一份；偏好读写失败的提示只在文件视图。
+- 具名动作作用于选择所在的视图。新建在那里建不了时（例如选着只读的参考资料）落到文件视图。“全部收起”只收本视图的目录。
+- `nbook.files.reveal` 的目标所在的视图收着或没打开时打开它。
+
+### 会话视图
+
+- **来源**：由贡献点 `explorer.conversation-source` 提供（`nbook.agent` 贡献，[agent.conversation](../agent/conversation.md)“开着的对话”）。资源管理器不依赖 Agent：没有来源时视图只有空态，没有“新对话”。
+- **范围**：缺省“开着的”，列开着的对话（按会话去重，当前的排第一）。“全部”列当前作品的会话（不含归档、后台、有归属的与挂在别的会话下的子会话），按自己与子会话里最近的活动排（[agent.sessions](../agent/sessions.md) 输出 34），分节标题写“会话（全部）”。范围与日志开关记在用户层。
+- **行**：顶层是会话行：对话图标、标题（没有时“未命名对话”）、相对时间；当前的带强调色圆点，“全部”里开着但不是当前的带淡色圆点。展开后直接是它 `home/` 里的内容（`home` 自己不成行），有临时文件时接一行“临时文件”（`temps://<id>`），开着“显示会话日志”时最后是调淡、只读的 `session.jsonl`。会话行代表 `home/`：新建、粘贴与移入落进它；会话行不能改名、删除与复制。右键“打开对话”或双击在对话里打开它。展开的会话不受 `sessions://` 根列出上限的限制。
+- **“全部”的加载**：一批 20 个，离底 48 像素内取下一批，内容不够一屏时接着取；底栏写“已显示 X / Y”，到底写“已显示全部 N 个会话”。搜索框常驻顶部，停下 250 毫秒后按标题与说明匹配，命中处浅底标出。会话的内容变了、或视图重新看得见时按已加载的条数从头重取，展开与滚动保留；看不见时不取。
+- **取不到**：首批、下一批、搜索失败时隔 0.6、1.2 秒自动重试两次（这期间照在取显示）；仍失败显示一行弱化字加“重试”（下一批在底栏，其余在列表区居中），不用危险色，已有的行不动。离底超过 72 像素后再滚回底部也重试。失败与恢复各播报一次，不移焦点。
+- **空态**：“开着的”为空写“没有开着的对话”，给“新对话”“查看全部”；“全部”为空写“还没有会话”，给“新对话”；搜索没有结果写“没有匹配的会话”，给“清除搜索”。
+- **跟随当前对话**：设置“跟随当前对话”（`nbook.explorer` 的 `followConversation`，缺省开）开着时，当前对话换了会话：“开着的”里展开它并滚进视野；“全部”里只在它已经加载时滚进视野，不切范围、不多取。不收起别的目录、不改选择与焦点；拖动、内联输入与对话框开着时不跳，结束后补做最近的那一次。
 
 ## 状态与转换
 
@@ -264,14 +294,19 @@ owners:
 28. Given 上一条的树，When 把 `船老大.md` 拖到 `沈屿` 与 `林晓` 之间放下，Then 放下后的一个 `--motion-move` 里 `船老大` 行带着过渡标记从原位置移到新位置；When 收起 `港务局` 后把 `老温.md` 拖到它的中段放下，Then `港务局` 行被标记闪一下；When 拖动中按 Escape，Then 拖影在过渡之后卸载、磁盘不变；When 系统设置减少动态效果，Then 以上都没有过渡标记，结果相同。
 29. Given 资源管理器，When 新建文件与把一项改名成已有的名字，Then 输入框比行矮、没有外扩阴影，原因提示贴在输入框正下方、左右与它对齐；When 点选一项再把焦点移到编辑区，Then 那一行的底色由强调色浅底换成灰底，字色回到普通字色；When 焦点回到树，Then 换回强调色（2026-10-14 修订）。
 30. Given 服务端注册了会话、Profile 笔记、临时文件、Skill、表情、文档几个方案，When 看资源管理器，Then 根依次是项目、用户资产，一条淡分隔线，会话、Profile 笔记、临时文件，一条淡分隔线，Skill、表情、文档；Skill、表情、文档的根行带锁；只有项目根展开。
-31. Given 会话根下有会话 `s1`（有标题）与 `s2`，When 展开会话根，Then 挂载点行显示各自的标题；When 展开 `s1`，Then `home/` 随之展开、排在最前，`session.jsonl` 调淡、只读；When 展开一个没有条目的临时文件根，Then 下面一行淡字。
+31. Given 会话 `s1`（有标题）与 `s2` 开着，When 看会话视图，Then 两个会话行各显示标题；When 展开 `s1`，Then 下面直接是它 `home/` 里的内容、没有 `session.jsonl`；When 展开一个没有条目的挂载方案根，Then 下面一行淡字。
 32. Given 展开了 `s1`，When Agent 或外部程序往它的 `home/` 写一个文件，Then 不刷新就出现在树上；When 收起 `s1`，Then 订阅撤掉、服务端的挂载点空闲关闭；When 收起期间又写了一个文件后再展开，Then 它也在。
 33. Given `s1` 的 `home/` 暂时读不了，When 展开 `s1`，Then 挂载点行显示失败、不再跟踪；When 恢复权限后点重试，Then 重新订阅，之后的外部写入照常出现。
-34. Given 展开的会话、`home/`、`session.jsonl` 与只读方案里的文件，When 分别右键，Then 会话根没有菜单；挂载点没有改名、删除与新建；`home/` 有新建、没有改名与删除；`session.jsonl` 能复制、不能新建与删除；`home/` 里的文件有全部改动项；只读方案的文件能复制、没有改动项。
+34. Given 展开的会话（开着日志开关）与只读方案里的文件，When 分别右键，Then 会话行有“打开对话”与新建、没有改名、删除与复制；`session.jsonl` 能复制、不能新建与删除；`home/` 里的文件有全部改动项；挂载方案的根没有菜单；只读方案的文件能复制、没有改动项。
 35. Given 两个会话的 `home/` 各有文件，When 把一个会话的文件拖到另一个会话的 `home/`、拖到项目根、拖到挂载点那一层或只读方案里，Then 没有落点；When 拖到同一个会话的 `home/` 里的子目录，Then 移进去。
-36. Given 当前对话是会话 `s2`（Profile `写手`），When 看资源管理器，Then 会话根展开到 `s2` 的 `home/`，`s2` 排在会话根第一、带圆点，Profile 笔记根里 `写手` 带圆点，选择不变；When 内联新建中把当前对话换成 `s1`，Then 树不动，取消输入后展开 `s1` 并把它滚进视野、`s2` 的展开仍在；When 关掉“跟随当前对话”再换会话，Then 只改排序与圆点、不展开。
+36. Given 当前对话是会话 `s2`（Profile `写手`），When 看资源管理器，Then 会话视图里 `s2` 排第一、带圆点并展开，Agent 设定的 Profile 笔记根里 `写手` 带圆点，选择不变；When 内联新建中把当前对话换成 `s1`，Then 树不动，取消输入后展开 `s1` 并把它滚进视野、`s2` 的展开仍在；When 关掉“跟随当前对话”再换会话，Then 只改顺序与圆点、不展开。
 37. Given 展开过 `sessions://s1` 与 `sessions://s1/home`，When 刷新，Then 两者按记录恢复展开。
-38. Given 服务端有 bot `lyra`（名字“星璃”），When 看资源管理器，Then Agent 组里临时文件之后是“Bot”根、不带锁；When 展开它，Then 挂载点行写“星璃”；When 展开“星璃”，Then 下面有 `persona.md`、`memory/` 与头像文件，没有调淡的条目，没有 `.created.json`；When 双击 `persona.md` 改一句并保存，Then 磁盘上的 `persona.md` 是新内容；When 右键“星璃”，Then 没有改名与删除；When 右键 `memory/`，Then 有新建、改名与删除；When 对头像文件执行删除，Then 有失败通知、文件还在；When 执行 `nbook.files.reveal {address: "bots://lyra", expand: true}`，Then “Bot”展开、“星璃”被选中并展开，下面有 `persona.md` 与 `memory/`。
+38. Given 服务端有 bot `lyra`（名字“星璃”），When 展开 Agent 设定视图，Then 里面有“Bot”根、不带锁；When 展开它，Then 挂载点行写“星璃”；When 展开“星璃”，Then 下面有 `persona.md`、`memory/` 与头像文件，没有调淡的条目，没有 `.created.json`；When 双击 `persona.md` 改一句并保存，Then 磁盘上的 `persona.md` 是新内容；When 右键“星璃”，Then 没有改名与删除；When 右键 `memory/`，Then 有新建、改名与删除；When 对头像文件执行删除，Then 有失败通知、文件还在；When 执行 `nbook.files.reveal {address: "bots://lyra", expand: true}`，Then “Bot”展开、“星璃”被选中并展开，下面有 `persona.md` 与 `memory/`。
+39. Given 布局记录里只有 `nbook.explorer` 这一节，When 打开作品，Then 侧栏“项目”有文件、会话、Agent 设定、参考资料四节，后两节收起，文件与会话高度约 3 : 2。
+40. Given 在参考资料里选中一个只读文件，When 点文件视图标题的“新建文件”，Then 项目根出现输入框；When 在会话视图里点一行，Then 文件视图里没有选中行；When 焦点在文件视图最后一行按下方向键，Then 焦点不进别的视图。
+41. Given 当前作品有 45 个会话、其中一个开着，When 看会话视图，Then 只有开着的那一个；When 按下“查看全部会话”，Then 标题写“会话（全部）”，滚到底依次加载到 45 个，底栏写“已显示全部 45 个会话”；When 搜索某个标题，Then 只剩命中的、命中处标出。
+42. Given 一个有 `home/` 文件与临时文件的会话，When 展开它，Then 下面是 `home/` 的内容与“临时文件”行，没有 `session.jsonl`；When 打开“显示会话日志”，Then 末尾多一行调淡的 `session.jsonl`；When 右键会话行选“新建文件”，Then 文件建在它的 `home/` 里。
+43. Given “全部”的下一批取不到，When 两次自动重试也失败，Then 底栏一行写“未能加载更多会话”加“重试”，已有的行不动；When 恢复后点“重试”，Then 接着加载。
 
 ## 实现合同
 

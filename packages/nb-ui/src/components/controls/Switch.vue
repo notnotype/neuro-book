@@ -28,6 +28,8 @@ const props = withDefaults(defineProps<{
     labelPosition?: "start" | "end";
     /** 文字的颜色：`main` 正文色；`secondary` 次要色，和旁边的小标签同一档（同 `Checkbox`）。 */
     labelTone?: "main" | "secondary";
+    /** 文字下的一行说明（同 `Checkbox` 的 `description`，同一组样式令牌）；没有 `label` 时不起作用。经 `aria-describedby` 并入开关的描述。 */
+    description?: string;
 } & /* @vue-ignore */ ButtonHTMLAttributes>(), {
     modelValue: undefined,
     defaultValue: false,
@@ -41,6 +43,7 @@ const props = withDefaults(defineProps<{
     label: "",
     labelPosition: "end",
     labelTone: "main",
+    description: "",
 });
 
 const emit = defineEmits<{
@@ -74,6 +77,13 @@ const hasLabel = computed(() => props.label !== "");
  * 调用方给了 `ariaLabel` 时以它为准；在 `Field` 里时字段标签经 `<label for>` 命名，不给 `label` 就不加。
  */
 const textId = `nb-switch-${useId()}`;
+const descriptionId = `nb-switch-desc-${useId()}`;
+const hasDescription = computed(() => hasLabel.value && props.description !== "");
+/** 字段上下文的描述（错误与提示）在前，自己的说明在后。 */
+const describedBy = computed(() => {
+    const ids = [field?.ariaDescribedby.value, hasDescription.value ? descriptionId : undefined].filter(Boolean);
+    return ids.length > 0 ? ids.join(" ") : undefined;
+});
 const switchBindings = computed(() => ({
     ...(hasLabel.value ? {} : attrs),
     modelValue: current.value,
@@ -83,10 +93,13 @@ const switchBindings = computed(() => ({
     id: field?.inputId.value,
     "aria-label": props.ariaLabel,
     "aria-labelledby": hasLabel.value && props.ariaLabel === undefined ? textId : undefined,
-    "aria-describedby": field?.ariaDescribedby.value,
+    "aria-describedby": describedBy.value,
     "aria-invalid": isInvalid.value ? ("true" as const) : undefined,
     "aria-readonly": props.readonly ? (true as const) : undefined,
 }));
+
+/** 文字列（标题加可选的说明）；禁用时整列降透明度。开关在行里竖直居中，两行时就对着整列居中。 */
+const textColumnClass = computed(() => ["inline-flex flex-col", props.disabled ? "opacity-40" : ""]);
 
 const trackClass = computed(() => [
     "nb-ui-focus-ring relative inline-flex shrink-0 items-center rounded-full border border-transparent focus-visible:border-[var(--focus-outline)] transition-colors [transition-duration:var(--motion-base)] [transition-timing-function:var(--ease-layout)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 bg-[color-mix(in_srgb,var(--text-main)_16%,transparent)] data-[state=checked]:bg-[var(--accent-main)]",
@@ -116,11 +129,17 @@ const thumbClass = computed(() => [
         class="inline-flex items-center gap-[var(--space-4)] select-none"
         :class="[props.labelTone === 'secondary' ? 'text-[var(--text-secondary)]' : 'text-[var(--text-main)]', props.size === 'sm' ? 'text-[length:var(--text-xs)]' : 'text-[length:var(--text-sm)]', props.disabled ? 'cursor-not-allowed' : props.readonly ? 'cursor-default' : 'cursor-pointer']"
     >
-        <span v-if="props.labelPosition === 'start'" :id="textId" :class="props.disabled ? 'opacity-40' : ''">{{ props.label }}</span>
+        <span v-if="props.labelPosition === 'start'" :class="textColumnClass">
+            <span :id="textId">{{ props.label }}</span>
+            <span v-if="hasDescription" :id="descriptionId" class="text-xs text-[var(--text-muted)] mt-0.5">{{ props.description }}</span>
+        </span>
         <SwitchRoot v-bind="switchBindings" :class="trackClass" @update:model-value="handleUpdate">
             <SwitchThumb :class="thumbClass" />
         </SwitchRoot>
-        <span v-if="props.labelPosition === 'end'" :id="textId" :class="props.disabled ? 'opacity-40' : ''">{{ props.label }}</span>
+        <span v-if="props.labelPosition === 'end'" :class="textColumnClass">
+            <span :id="textId">{{ props.label }}</span>
+            <span v-if="hasDescription" :id="descriptionId" class="text-xs text-[var(--text-muted)] mt-0.5">{{ props.description }}</span>
+        </span>
     </label>
     <SwitchRoot v-else v-bind="switchBindings" :class="trackClass" @update:model-value="handleUpdate">
         <SwitchThumb :class="thumbClass" />

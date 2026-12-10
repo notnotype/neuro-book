@@ -8,7 +8,7 @@ import {ReaderShell, type ReaderAnchor, type ReaderCommentsScope} from "@notnoty
 import {Button, EmptyState} from "@notnotype/nb-ui/components";
 import {novelsPagePath} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch} from "vue";
-import {useRoute, useRouter} from "vue-router";
+import {RouterLink, useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
 import {readReadingPosition, writeReadingPosition} from "../host/storage";
@@ -27,6 +27,12 @@ const chapterId = computed(() => String(route.params.chapterId ?? ""));
 
 // 与小说站设置页共用 `ctx.readerPrefs`：两处读写同一份偏好。
 const prefsStore = ctx.readerPrefs;
+
+// 内置的宋体与楷体：字体声明有 460 条 @font-face，样式表约 180 KB（gzip），静态引入会让阅读页的路由块等它下载完才渲染。
+// 动态引入后样式表在后台加载，正文先用系统字体，字体片到位后 `document.fonts` 的 `loadingdone` 让阅读器重排。
+// 只在阅读页的块里引入，不进访客入口（`tests/build.test.ts` 的体积上限）；加载失败时一直用系统字体，不打断阅读。
+void import("@notnotype/nb-reader/fonts.css").catch(() => undefined);
+
 const shell = useTemplateRef("shell");
 
 /**
@@ -145,7 +151,7 @@ onBeforeUnmount(() => {
         <div v-if="data.errorMessage.value && data.chapter.value === null" class="nrp-state" data-reader-state="missing">
             <EmptyState icon-class="i-lucide-book-x" :title="data.errorMessage.value" :description="t('reader.missingDescription')">
                 <template #action>
-                    <Button variant="primary" size="sm" @click="router.push(novelsPagePath.work(workId))">
+                    <Button :as="RouterLink" :to="novelsPagePath.work(workId)" variant="primary" size="sm">
                         {{ t("reader.backToWorkDetail") }}
                     </Button>
                 </template>

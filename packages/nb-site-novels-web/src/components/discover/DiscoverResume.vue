@@ -3,7 +3,7 @@ import {Button, DropdownMenu, IconButton, Separator, Skeleton} from "@notnotype/
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {novelsPagePath, NOVELS_LIMITS, type ReadingResumeItem} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, onBeforeUnmount, onMounted, ref} from "vue";
-import {useRouter} from "vue-router";
+import {RouterLink, useRouter} from "vue-router";
 
 import {useAppContext} from "../../app-context";
 import {listReadingPositions, removeReadingPosition, writeReadingPosition, type ReadingPosition} from "../../host/storage";
@@ -64,11 +64,12 @@ const shortChapterText = (row: ResumeRow): string => {
 
 const primaryMeta = computed(() => (primary.value === null ? "" : `${primary.value.item.authorName} · ${ageText(primary.value)}`));
 
-/** nb-ui 的 DropdownMenu 目前只有单行项（w00063 t20 的缺口），书名与章序合成一行，换成两行项时只改这里。 */
+/** 下拉项两行：书名是名称，“章 · 多久以前读的”是说明行。 */
 const otherItems = computed<DropdownMenuItemData[]>(() =>
     others.value.map((row) => ({
         id: row.workId,
-        label: `${row.item.title} · ${shortChapterText(row)}`,
+        label: row.item.title,
+        description: `${shortChapterText(row)} · ${ageText(row)}`,
         iconClass: "i-lucide-book-open",
     })),
 );
@@ -189,7 +190,15 @@ onBeforeUnmount(() => controller?.abort());
                         </Button>
                     </DropdownMenu>
 
-                    <Button variant="primary" size="md" icon-class="i-lucide-book-open" class="dr__cta" data-resume-action="open" @click="open(primary)">
+                    <Button
+                        :as="RouterLink"
+                        :to="novelsPagePath.chapter(primary.workId, primary.item.chapterId)"
+                        variant="primary"
+                        size="md"
+                        icon-class="i-lucide-book-open"
+                        class="dr__cta"
+                        data-resume-action="open"
+                    >
                         {{ t("resume.open") }}
                     </Button>
 

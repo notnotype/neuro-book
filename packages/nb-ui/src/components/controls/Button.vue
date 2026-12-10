@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import type {ButtonHTMLAttributes} from "vue";
+import {computed} from "vue";
+import type {ButtonHTMLAttributes, Component} from "vue";
+import {Primitive} from "reka-ui";
 import {focusRingClass} from "./focus-ring";
 import type {FocusRingStyle} from "./focus-ring";
 import type {ControlSize} from "../shared-types";
 
-export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost" | "accent";
-export type ButtonSize = Extract<ControlSize, "xs" | "sm" | "md" | "lg">;
+export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost" | "accent" | "danger-ghost";
+export type ButtonSize = Extract<ControlSize, "xs" | "sm" | "md" | "lg" | "touch">;
 
 const props = withDefaults(defineProps<{
     variant?: ButtonVariant;
@@ -16,7 +18,10 @@ const props = withDefaults(defineProps<{
     iconClass?: string;
     type?: "button" | "submit" | "reset";
     focusRing?: FocusRingStyle;
-} & /* @vue-ignore */ ButtonHTMLAttributes>(), {
+    /** 渲染成什么元素或组件，缺省 `button`；写 `a` 或 `RouterLink` 得到按钮外观的链接。 */
+    as?: string | Component;
+    // `to` 等链接属性只在类型上收下，运行时经 attribute 透传给根；每一段交叉类型都要带 `@vue-ignore`，否则它们会变成真 prop、不再透传。
+} & /* @vue-ignore */ ButtonHTMLAttributes & /* @vue-ignore */ {to?: unknown; href?: string; target?: string; rel?: string; exactActiveClass?: string}>(), {
     // 缺省是次按钮：一块区域至多一个主按钮，主按钮要写明（设计语言“分组与层次”第 3 条）。
     variant: "secondary",
     size: "md",
@@ -26,7 +31,31 @@ const props = withDefaults(defineProps<{
     iconClass: "",
     type: "button",
     focusRing: "outer",
+    as: "button",
 });
+
+/*
+ * reka 的 Primitive 在类型上只认 `as`、`asChild`，`type`、`disabled`、`aria-*` 这类 attribute 是靠运行时透传给渲染出的元素的；
+ * 按 Component 用它，免得每个 attribute 都要在类型上绕一道。
+ */
+const ElementRoot: Component = Primitive;
+
+/*
+ * 根元素不是原生 button 时（链接）：没有 type 与 disabled 可写，禁用靠 aria-disabled、移出 Tab 顺序与禁点表达；
+ * 库不依赖 router，调用方把 `RouterLink` 传给 `as`，`to`、`href`、`target` 经 attribute 透传。
+ */
+const isNative = computed(() => props.as === "button");
+const inactive = computed(() => props.disabled || props.loading);
+
+/**
+ * 禁用的链接不可点：pointer-events 拦住鼠标，这里再拦键盘与程序触发的 click。
+ * 用捕获阶段并截断同元素上后挂的监听：`RouterLink` 的导航监听挂在同一个 `<a>` 上，不截断它照样跳转。
+ */
+function onInactiveClick(event: MouseEvent): void {
+    if (isNative.value || !inactive.value) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+}
 
 /*
  * 尺寸与材质：
@@ -35,6 +64,10 @@ const props = withDefaults(defineProps<{
  * - Primary/Danger 绑定品牌与状态色 + 柔光底晕
  */
 function sizeClass(): string {
+    // touch 是定值 44px：手指的约束，不是密度偏好，不取主题的控件高度；字号、间距与圆角同 lg。
+    if (props.size === "touch") {
+        return "h-[44px] px-4.5 text-[length:var(--text-md)] gap-2 rounded-[var(--radius-button-lg)]";
+    }
     // xs 是定值 24px，同 IconButton、SegmentedControl 的 xs：放在列表行、分区标题行里的小操作，不随主题的控件高度变。
     if (props.size === "xs") {
         return "h-[24px] px-2 text-[length:var(--text-xs)] gap-1 rounded-[var(--radius-button-sm)]";
@@ -62,6 +95,11 @@ function variantClass(): string {
         // 强调色的文字按钮，同 IconButton 的 accent：列表末尾的“+ 关联未回收伏笔”这类附带操作。禁用时悬停不铺底。
         return "bg-transparent text-[var(--accent-text)] hover:bg-[color-mix(in_srgb,var(--accent-main)_12%,transparent)] hover:text-[var(--accent-main)] active:bg-[color-mix(in_srgb,var(--accent-main)_20%,transparent)] disabled:hover:bg-transparent";
     }
+    if (props.variant === "danger-ghost") {
+        // 透明底的危险操作：评论治理里的“删除”“下架”这类行内操作。字色同 Badge 的 danger，往正文色混一截：
+        // 状态色直接当字色在浅底上不到 4.5:1，混了以后亮暗两态都够。禁用时悬停不铺底。
+        return "bg-transparent text-[color-mix(in_srgb,var(--status-danger)_65%,var(--text-main))] hover:bg-[color-mix(in_srgb,var(--status-danger)_12%,transparent)] active:bg-[color-mix(in_srgb,var(--status-danger)_20%,transparent)] disabled:hover:bg-transparent";
+    }
     if (props.variant === "ghost") {
         return "bg-transparent text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)]";
     }
@@ -70,10 +108,13 @@ function variantClass(): string {
 </script>
 
 <template>
-    <button
-        :type="props.type"
-        :disabled="props.disabled || props.loading"
-        class="inline-flex items-center justify-center font-medium whitespace-nowrap outline-none select-none box-border border border-transparent cursor-pointer transition-[background-color,box-shadow,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.975] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:shadow-none disabled:active:transform-none"
+    <ElementRoot
+        :as="props.as"
+        :type="isNative ? props.type : undefined"
+        :disabled="isNative ? inactive : undefined"
+        :aria-disabled="!isNative && inactive ? 'true' : undefined"
+        :tabindex="!isNative && inactive ? -1 : undefined"
+        class="inline-flex items-center justify-center font-medium whitespace-nowrap no-underline outline-none select-none box-border border border-transparent cursor-pointer transition-[background-color,box-shadow,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.975] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:shadow-none disabled:active:transform-none aria-disabled:pointer-events-none aria-disabled:opacity-40"
         :class="[
             focusRingClass(props.focusRing),
             sizeClass(),
@@ -81,9 +122,10 @@ function variantClass(): string {
             variantClass(),
         ]"
         :aria-busy="props.loading || undefined"
+        @click.capture="onInactiveClick"
     >
         <span v-if="props.loading" class="i-lucide-loader-2 h-[1.15em] w-[1.15em] animate-spin shrink-0"></span>
         <span v-else-if="props.iconClass" :class="props.iconClass" class="h-[1.15em] w-[1.15em] shrink-0" aria-hidden="true"></span>
         <slot />
-    </button>
+    </ElementRoot>
 </template>

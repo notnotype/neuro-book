@@ -15,6 +15,8 @@ defineProps<{
     mutedIcon?: boolean;
     hint?: string;
     submenu?: boolean;
+    description?: string;
+    descriptionId?: string;
 }>();
 
 defineSlots<{
@@ -31,7 +33,12 @@ defineSlots<{
         :class="['nb-ui-menu-item__icon', checked ? 'i-lucide-check' : [icon, mutedIcon && icon ? 'text-[var(--text-secondary)]' : '']]"
         aria-hidden="true"
     ><slot name="lead" /></span>
-    <slot name="label"><span class="nb-ui-menu-item__label">{{ label }}</span></slot>
+    <!-- 有说明时名称与说明叠成一列（`.nb-ui-menu-item__text`），列取名称原来的位置与收缩规则；没有时与原来完全相同。 -->
+    <span v-if="description" class="nb-ui-menu-item__text">
+        <slot name="label"><span class="nb-ui-menu-item__label">{{ label }}</span></slot>
+        <span :id="descriptionId" class="nb-ui-menu-item__desc">{{ description }}</span>
+    </span>
+    <slot v-else name="label"><span class="nb-ui-menu-item__label">{{ label }}</span></slot>
     <span v-if="submenu" class="i-lucide-chevron-right nb-ui-menu-item__chevron" aria-hidden="true"></span>
     <slot v-else name="right"><span v-if="hint" class="nb-ui-menu-item__hint">{{ hint }}</span></slot>
     <slot name="trailing" />

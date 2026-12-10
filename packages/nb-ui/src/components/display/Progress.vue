@@ -7,7 +7,7 @@ import {
 import type {ControlSize} from "../shared-types";
 
 export type ProgressTone = "accent" | "success" | "warning" | "danger";
-export type ProgressSize = Extract<ControlSize, "sm" | "md" | "lg">;
+export type ProgressSize = Extract<ControlSize, "xs" | "sm" | "md" | "lg">;
 
 const props = withDefaults(defineProps<{
     modelValue?: number;
@@ -35,6 +35,7 @@ const toneClass = computed(() => {
 });
 
 const sizeClass = computed(() => {
+    if (props.size === "xs") return "h-[2px]";
     if (props.size === "sm") return "h-1.5";
     if (props.size === "lg") return "h-3.5";
     return "h-2.5";

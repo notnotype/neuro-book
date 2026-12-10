@@ -47,6 +47,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ### 修复
 
+- 应用启动后第一次让 Agent 派子代理常常失败（“没派出去：initial-invalid”）：那一次请求里还没告诉模型子代理要先写什么角色。现在第一次请求就带上。
 - 小浮层在提交或改完后关掉时，焦点回到打开它的按钮上；以前有几处（例如角色改名、条目里的标签）会丢到页面上，接着用键盘得先点一下。
 - 归档父对话后，子代理会话不会单独出现在会话面板、侧栏和首页的最近对话中（[#273](https://github.com/notnotype/neuro-book/issues/273)，[#274](https://github.com/notnotype/neuro-book/pull/274) by [@Danieldexter](https://github.com/Danieldexter)）。
 - 连续打开大型 Agent 上下文或审批预览时，服务会限制预览缓存占用。缓存已满时，新预览返回容量错误，之前打开的预览仍可在五分钟有效期内读取（[#279](https://github.com/notnotype/neuro-book/issues/279)，[#281](https://github.com/notnotype/neuro-book/pull/281) by [@Danieldexter](https://github.com/Danieldexter)）。

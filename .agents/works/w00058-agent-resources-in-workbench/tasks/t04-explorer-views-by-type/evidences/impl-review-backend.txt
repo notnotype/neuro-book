@@ -1,0 +1,86 @@
+# w00058 t04 实现审查：服务端与跨进程部分
+
+审查对象：worktree `.worktree/w00058-t04-review`。路径省略前缀 `packages/neuro-book/src/plugins/`。
+时序实验：`reports/exp/session-list-timing.test.ts`（真实的 `createSessionList`，来源与时钟可控；4 个场景都复现）。
+
+# 指派范围内（服务端、合同、贡献点）
+
+阻断与重要：仔细检查后没有发现。
+
+### 后端 1. 建议｜输入上限｜搜索框不限长度，超过 200 字符时显示成“取失败”
+
+- 位置：`agent/shared/remote.ts` 的 `page.input.query`（`maxLength: SESSION_QUERY_CHARS`）、`explorer/web/components/SessionsFrame.vue:67-79`（`Input` 无长度限制）、`session-list.ts:111-115`。
+- 现象（从代码推断）：粘贴长文本 → 远程层得 `invalid-input` → 当普通失败自动重试两次，停在失败态，点“重试”永远失败。
+- 建议改法：发送前把搜索词截到 200（会话来源的合同里写明上限），或输入框设 `maxlength`。
+
+### 后端 2. 建议｜注释与实现不符｜`conversation-sources.ts` 的 `published` 过滤不会即时生效
+
+- 位置：`explorer/web/conversation-sources.ts:22-26`。
+- 现象：`handle.published` 是普通 getter（`nb-runtime/src/plugins/host.ts:140-142`），不是响应式依赖；`computed` 缓存了结果，只有 `handles` 换了才重算。注释说“入口开始停止到撤回之间不再用它”，实际这段时间仍返回缓存的来源。
+- 为什么是问题：注释给了读者一个不成立的保证。后果小（撤回很快到、`page` 返回失败码）。
+- 建议改法：删掉这句保证与过滤，或在撤回前确实需要时改成不缓存的函数。
+
+### 后端 3. 建议｜测试｜有状态的会话索引没有直接测试
+
+- 位置：`agent/backend/session-catalog.test.ts`（只测 `sessionPage`、`sessionsById` 两个纯函数）、`agent/session-pages.test.ts`。
+- 现象：`SessionCatalog` 的过期重读、读失败保留旧条目、启动扫描失败后首次取用再扫、并发取用，和 `trackedStore`“失败也通知”都没有用例；`sessionsChanged` 的“只有序号、花费在走时不推”和 1 秒限频也没有。计划第 6 节写的“5000 个会话的耗时（真实服务端）”实际只量了纯函数，没含索引读取与 `hasTemps` 的逐条 `lstat`。
+- 建议改法：对 `SessionCatalog` 用内存存储加可注入失败的 `entry`/`list` 补几条；限频用手动时钟走真实远程。
+
+# 消费端（`explorer/web`，不在指派的文件清单里，与前端审查可能重复）
+
+这几条是检查 `page`、`sessionsChanged` 的时序与订阅释放时看到的。
+
+### 消费端 1. 重要｜正确性（时序）｜“全部”里下一批没人再要，列表停在半截
+
+- 位置：`explorer/web/sessions/session-list.ts:146`（`next` 在 `inflight` 时直接返回）、`:168-209`（`refresh` 结束后只处理 `stale`）、`:310-321`（`reachEnd` 只靠事件）；事件来源 `packages/nb-tree/src/vue/VirtualTree.vue:107-108`（只在行数、滚动位置、视口高变化时发）。
+- 现象：两条路径。
+  1. 到底之后（例如 45/45）新增一个会话：`refresh` 按原条数 45 从头取，得到新会话加旧的前 44 条，最旧一条掉出，`hasMore` 变回 true。行数没变、滚动位置没变，`end-distance` 不再发。
+  2. `refresh` 在途时用户滚到底：`reachEnd` 调 `next`，被 `inflight` 丢掉；`refresh` 回来行数不变，同样没有后续事件。Agent 在跑时 `sessionsChanged` 每秒一次，刷新在途是常见状态。
+- 为什么是问题：用户停在底部时继续向下滚不改变 `scrollTop`，要先往上再滚回来才会加载；视图高、内容没溢出时根本滚不动，剩下的会话取不到。底栏停在“已显示 45 / 46”。违反计划 3.6“内容未溢出且还有下一批时接着取”。
+- 如何核实：实验 D 输出 `before 45 after 45 hasMore true total 46 has s44 false`；实验 C 输出 `calls 2 loaded 20 hasMore true`（滚到底的请求没有补发）。VirtualTree 不再发事件这一步是从代码推断。
+- 严重程度的依据：代码阅读加纯逻辑实验（来源与 VirtualTree 都不是真的），没在真实页面复现。
+- 建议改法：`reachEnd` 记下最后一次离底距离；`refresh` 与 `next` 成功收尾时，若 `cursor` 非空且记下的距离不超过 `END_DISTANCE`，直接再调 `next()`。
+
+### 消费端 2. 建议｜正确性（时序）｜自动重试与刷新交错后永远停在“加载中”
+
+- 位置：`explorer/web/sessions/session-list.ts:138-141`（重试计时器）、`:146`、`:191-194`（`refresh` 失败直接返回）、`:320`、`:323`。
+- 现象：下一批失败、正等 0.6/1.2 秒自动重试时收到 `changed` → `refresh` 发请求（`inflight`）；计时器在这期间走完，`next` 被 `inflight` 挡掉且计时器已清；`refresh` 也失败时只复位 `inflight`。结果 `status` 是 `loading`、没有在途请求、没有计时器。
+- 为什么是问题：底栏一直转圈；`reachEnd` 只认 `ready`/`failed`，`retry()` 只认 `failed`，滚动和手动都救不回来，要等下一次 `changed` 或收起再展开视图。触发要求刷新请求比剩余的重试间隔慢（慢失败），窄但无自愈。
+- 如何核实：实验 B，推进时钟 100 秒并调用 `reachEnd(0)`、`retry()` 后仍是 `status loading calls 3`。
+- 建议改法：`refresh` 失败时若 `status === "loading"` 且 `retryTimer === null`，走 `failed()`；或等重试期间的 `changed` 只置 `stale`。
+
+### 消费端 3. 建议｜正确性（时序）｜首批（含搜索首批）在途时的变化通知被丢掉
+
+- 位置：`explorer/web/sessions/session-list.ts:172-175`。
+- 现象：`cursor === undefined` 时 `refresh` 只调 `next()`，而 `next()` 因 `inflight` 直接返回，`stale` 没置位。
+- 为什么是问题：首批结果可能是变化之前算的（改标题、归档、新建）；之后没有别的写入时列表一直是旧的。服务端限频保证“变了会推”，这里把推到的丢了。
+- 如何核实：实验 A，首批在途时新增会话并触发 `changed`，之后 `calls 1`、列表里没有新会话。
+- 建议改法：该分支在 `inflight` 时置 `stale = true`（`next` 成功尾部已经处理 `stale`）。
+
+### 消费端 4. 建议｜资源释放｜收起会话行后，它的“临时文件”目录仍在订阅与列出
+
+- 位置：`explorer/web/controller.ts:364-365`（把每个列着的会话的 `sessions://<id>` 与 `temps://<id>` 都固定）、`explorer/web/tree/model.ts:218-220`（固定的地址只要自己在展开集合里就算可见）、`:509-513`（`collapse` 只删这一个地址）。
+- 现象（从代码推断，未在运行时复现）：展开会话 → 展开“临时文件” → 收起会话。`temps://<id>` 仍在展开集合且被固定，照旧判为可见，订阅与服务端挂载点一直开着；重启后按 `explorer.mounted-expanded` 恢复时，会话行收着也会订阅它。
+- 为什么是问题：违反计划 3.6“订阅与列出只对行集里展开的会话开”、Spec 验收 32 的“收起则订阅撤掉”。另外 `temps://` 的挂载是 `create: true`（`agent/backend/schemes.ts` 的 temps `mount`），看不见的订阅会把已被清掉的临时目录重新建出来，`hasTemps` 随之变真。
+- 建议改法：`temps://<id>` 的可见性要求会话行 `sessions://<id>` 也展开（固定时带上这层依赖），补一个“收起会话后临时目录订阅撤掉”的用例。
+
+# 未发现问题的方面
+
+- 写索引的路径：`LogStore` 里写 `index.json` 的只有 `create`、`open`（重建）、`append`，三个都被 `trackedStore` 包住；工作区里只有 `agent.ts` 建 `createJsonlStore`，内核拿到的是包装后的 `store`。fork 走 `create`，恢复走 `open`，压缩走 `append`。`index-write-failed` 时重读到旧索引，与改之前读盘的结果相同。
+- 并发与迟到读：取用排成一队，读之前先从过期集合摘掉，读途中的新写入会回到集合；`written` 在写完之后才发。共享的排序数组没有消费方原地改（`sessionEntries` 先拷贝再排）。
+- 启动扫描失败：首次取用再扫，扫不成交回存储错误码（与改之前一致）；关系表等不补载是原有行为。
+- `list`：过滤条件与有归属树的算法原样搬移，只多了 id 次级排序。唯一差别是绕过服务端改磁盘（手工删会话目录）要到打开或重启才反映，模块注释已声明单写者前提。
+- 游标与排序：键集游标与排序键一致；排到游标前的由 `sessionsChanged` 触发的从头重取补上；父会话时间因子会话归档而后退时，前端按 id 去重。游标长度（id 至多 128）装得进 400。
+- `sessionsChanged`：服务端先 `channel.accept` 后同步挂监听，基线版本经同一队列取得，订阅建立后的写入推得出；中止时关限频器并退订。客户端 `changed` 在订阅返回前就退订的情况有处理。
+- 合同版本：`nbook.agent/sessions` 只加了新方法与新事件，没刷新的旧窗口不会调用；以前加 `tree`/`treeChanged`、`skillsChanged`、`runSlashCommand` 的提交也没为此升版本。`nbook.files/schemes` 加返回字段已升到 3，使用方都引用同一个合同常量，没有写死旧版本的副本。
+- `origin`：Agent 的读工具对虚拟根只取地址、标题与 `meta`（`nb-harness/src/kit/files/index.ts` 的 `renderVirtual`），嵌套调用的对象只给地址，看不到 `origin`；Skill 与表情的来源类型都恰是三个允许值（类型声明核对，没跑类型检查：重任务槽被占）。
+- `ids` 取任意会话：越过作品、归属、归档的范围是 sessions.md 输出 34 写明的；浏览器本来就能按任意 id 读日志（输出 25“按 id 仍然读得到”），不构成新的权限面。
+- 换手：同一轮渲染里先卸后挂、先挂后卸都保住当前对话；`focusedSession` 与清单出自同一个 `computed`。要注意“同源”只对这两项成立：`focusedProfile` 仍取当前位置的宿主；卸掉当前位置、同一轮里别的位置画出时，到认定之前 `focusedSession` 为空串而 `focusedProfile` 还是旧值（实验 `exp/focus-profile.test.ts` 复现）。只持续一个微任务，不建议为它改。“新旧实例跨两轮渲染交接”没在真实页面验证。
+
+- 订阅结束与失败：`explorer-conversations.ts` 没接 `onEnd`、订阅失败只记诊断，与 `agent/web` 的 `activityChanged`、`skillsChanged` 做法一致；收起再展开视图会重订。
+- `list`/`page` 之外的 `hasTemps` 不单独触发推送：临时目录由工具调用写出，随后的日志事件会推。
+
+# 数量
+
+- 指派范围内：阻断 0，重要 0，建议 3。
+- 消费端：阻断 0，重要 1，建议 3。

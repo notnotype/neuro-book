@@ -8,7 +8,7 @@
 
 ## 布局
 
-开关是固定宽高的 inline-flex 圆角轨道，滑块沿水平方向移动。`sm`、`md`、`lg` 分别为 28×16px、36×20px、44×24px；滑块分别为 12px、16px、20px。给了 `label` 时，根是 `<label>`：文字与开关横排、竖直居中，间距 `--space-4`，文字缺省是主文字色，`labelTone: "secondary"` 时是次要色（`--text-secondary`，和旁边的小标签同一档，同 `Checkbox`），字号跟开关的尺寸：`sm` 是 `--text-xs`（放在紧凑的行里，与旁边的小标签同一档），`md`、`lg` 是 `--text-sm`；`labelPosition` 决定文字在开关前（`start`，例如“暗拍 ◯”放在一行的右端）还是后（`end`，缺省，同 `Checkbox`）。没有 `label` 时只有开关本身。
+开关是固定宽高的 inline-flex 圆角轨道，滑块沿水平方向移动。`sm`、`md`、`lg` 分别为 28×16px、36×20px、44×24px；滑块分别为 12px、16px、20px。给了 `label` 时，根是 `<label>`：文字与开关横排、竖直居中，间距 `--space-4`，文字缺省是主文字色，`labelTone: "secondary"` 时是次要色（`--text-secondary`，和旁边的小标签同一档，同 `Checkbox`），字号跟开关的尺寸：`sm` 是 `--text-xs`（放在紧凑的行里，与旁边的小标签同一档），`md`、`lg` 是 `--text-sm`；`labelPosition` 决定文字在开关前（`start`，例如“暗拍 ◯”放在一行的右端）还是后（`end`，缺省，同 `Checkbox`）。给了 `description` 时文字成两行：标题下紧跟一行说明，字号 `--text-xs`、颜色 `--text-muted`、与标题隔 2px（同 `Checkbox` 的 `description`，两处写法保持一致）；说明可以随父级宽度换行，开关在整块文字旁竖直居中；整行两端对齐（文字推左、开关推右）由调用方给根 `class`（例如 `w-full justify-between`）。没有 `label` 时只有开关本身。
 
 在 `390×844` 窄屏中尺寸保持不变；需要与文字组合时由父级控制间距和换行，开关自身不提供滚动或折行。
 
@@ -17,7 +17,7 @@
 - 点击开关在开启/关闭之间切换；受控模式下通过 `update:modelValue` 请求父组件回写，非受控模式下由上游原语暂存变化。
 - 键盘激活行为、焦点移动与 `role="switch"` 的语义由 Reka Switch 原语负责；组件提供可见焦点环。
 - `disabled` 为真时不可点击或键盘激活，轨道降低透明度。
-- `name` 传给原语用于表单关联；`ariaLabel` 为开关提供可访问名称，没有缺省值：缺省的名称会盖过字段标签。放在 `Field` 里时，开关的 id 取字段上下文的 `inputId`，名字经 `<label for>` 来自字段标签，`aria-describedby` 与出错时的 `aria-invalid` 也来自上下文；不在 `Field` 里时由调用方给 `ariaLabel`，或给 `label`：点文字也切换，开关经 `aria-labelledby` 以这段文字为名字（`ariaLabel` 给了时以它为准）。组件挂载或卸载时不主动转移焦点。禁用时文字一起降透明度、指针是禁止；只读时文字不画成可点。
+- `name` 传给原语用于表单关联；`ariaLabel` 为开关提供可访问名称，没有缺省值：缺省的名称会盖过字段标签。放在 `Field` 里时，开关的 id 取字段上下文的 `inputId`，名字经 `<label for>` 来自字段标签，`aria-describedby` 与出错时的 `aria-invalid` 也来自上下文；不在 `Field` 里时由调用方给 `ariaLabel`，或给 `label`：点文字也切换，开关经 `aria-labelledby` 以这段文字为名字（`ariaLabel` 给了时以它为准）；给了 `description` 时说明经 `aria-describedby` 并入开关的描述，排在 `Field` 上下文的描述之后。组件挂载或卸载时不主动转移焦点。禁用时文字一起降透明度、指针是禁止；只读时文字不画成可点。
 
 ## 数据
 
@@ -47,6 +47,8 @@ type SwitchProps = {
     labelPosition?: "start" | "end";
     /** 文字的颜色：main 主文字色，secondary 次要色；默认 "main"。没有 label 时不起作用 */
     labelTone?: "main" | "secondary";
+    /** 文字下的一行说明；默认空字符串。没有 label 时不起作用 */
+    description?: string;
 };
 
 type SwitchEmits = {
@@ -70,7 +72,7 @@ type SwitchSlots = {};
 
 ## 不支持
 
-- 不支持三态、混合态或内置标签文本。
+- 不支持三态、混合态。说明行只有字符串，不支持插槽、链接或逐段样式（要这些的调用方自己拼，`Checkbox` 也是这样）。
 - 不支持异步切换、请求、持久化或确认流程；`update:modelValue` 只报告用户的布尔值变化。
 - 不支持通过 slot 替换轨道或滑块内容；尺寸和颜色只能使用组件现有 props 与主题。
 

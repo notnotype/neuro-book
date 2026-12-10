@@ -11,7 +11,7 @@ import {novelsPagePath} from "@notnotype/nb-site-novels-contract/constants";
 import {Badge, Button, EmptyState} from "@notnotype/nb-ui/components";
 import type {BadgeTone} from "@notnotype/nb-ui/components";
 import {computed, onMounted, shallowRef} from "vue";
-import {useRouter} from "vue-router";
+import {RouterLink} from "vue-router";
 
 import {useAppContext} from "../../app-context";
 import {useNovelsText} from "../../text";
@@ -25,7 +25,6 @@ const PAGE_SIZE = 20;
 
 const ctx = useAppContext();
 const t = useNovelsText();
-const router = useRouter();
 const summary = useMeSummary();
 
 const list = usePagedList<BookshelfItem>({
@@ -129,7 +128,7 @@ onMounted(() => {
         <template #empty>
             <EmptyState icon-class="i-lucide-bookmark" :title="t('me.shelf.emptyTitle')" :description="t('me.shelf.emptyDesc')" data-me-empty>
                 <template #action>
-                    <Button variant="secondary" data-me-browse @click="router.push('/')">{{ t("me.browse") }}</Button>
+                    <Button :as="RouterLink" to="/" variant="secondary" data-me-browse>{{ t("me.browse") }}</Button>
                 </template>
             </EmptyState>
         </template>
