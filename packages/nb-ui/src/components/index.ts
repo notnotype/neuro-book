@@ -84,7 +84,7 @@ export type {ToggleGroupOption, ToggleGroupSize, ToggleGroupVariant} from "./con
 export type {BadgeSize, BadgeTone, BadgeVariant} from "./display/Badge.vue";
 export type {CodeBlockLine} from "./display/CodeBlock.vue";
 export type {DescriptionItem} from "./display/DescriptionList.vue";
-export type {KbdSize} from "./display/Kbd.vue";
+export type {KbdFamily, KbdSize} from "./display/Kbd.vue";
 export type {ProgressSize, ProgressTone} from "./display/Progress.vue";
 export type {SkeletonShape} from "./display/Skeleton.vue";
 export type {SpinnerSize} from "./display/Spinner.vue";

@@ -8,7 +8,7 @@
 
 ## 布局与交互
 
-进度条横向占满父容器，由全胶囊圆角（`--radius-pill`）的轨道和从左侧增长的实色填充组成，轨道底色是淡淡的 `--text-main`。`size` 改变条高，`tone` 选择强调、成功、警告或危险色。填充比例按 `modelValue / max` 计算并限制在 0% 到 100%；`max` 非正数时用于计算的分母回退到 100。填充比例变化时以位移过渡，时长取 `--motion-move`、曲线取 `--ease-layout`。组件不可点击，不接收焦点。
+进度条横向占满父容器，由全胶囊圆角（`--radius-pill`）的轨道和从左侧增长的实色填充组成，轨道底色是淡淡的 `--text-main`。`size` 改变条高：`xs` 是定值 2px 的发丝线（贴在页面或面板边缘的阅读进度、路由进度用），`sm`、`md`、`lg` 依次为 6px、10px、14px；轨道与填充在所有档位都保持胶囊端头，2px 时就是半径 1px 的圆端。`tone` 选择强调、成功、警告或危险色。填充比例按 `modelValue / max` 计算并限制在 0% 到 100%；`max` 非正数时用于计算的分母回退到 100。填充比例变化时以位移过渡，时长取 `--motion-move`、曲线取 `--ease-layout`。组件不可点击，不接收焦点。
 
 根元素使用 `progressbar` 角色；Reka UI 提供 `aria-valuemin`、`aria-valuemax`、`aria-valuenow` 和默认百分比可访问标签。
 
@@ -16,7 +16,7 @@
 
 ```ts
 type ProgressTone = "accent" | "success" | "warning" | "danger";
-type ProgressSize = "sm" | "md" | "lg";
+type ProgressSize = "xs" | "sm" | "md" | "lg";
 
 type ProgressProps = {
     /** 当前进度值；默认 0。只读显示输入，不由用户改变。 */
@@ -25,7 +25,7 @@ type ProgressProps = {
     max?: number;
     /** 填充色调；默认 "accent"。 */
     tone?: ProgressTone;
-    /** 条高档位；默认 "md"。 */
+    /** 条高档位；默认 "md"。"xs" 是 2px 发丝线。 */
     size?: ProgressSize;
 };
 
