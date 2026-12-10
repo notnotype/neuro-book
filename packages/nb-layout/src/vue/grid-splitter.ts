@@ -73,8 +73,13 @@ function splitterCollapsePolicy(collapse: SplitterCollapseState, defaultSizePx: 
     };
 }
 
+/** 求主轴区间只读这几样：网格分支的面板与独立 `Splitter` 的面板都满足它，两边收起策略的其余字段不同。 */
+type PanelBoundsInput = Pick<SplitterPanelConfig, "minSizePx" | "maxSizePx"> & {
+    collapse?: Pick<SashCollapseState, "collapsed" | "collapsedSize">;
+};
+
 /** 面板的主轴区间：收起时锁在收起尺寸，否则取声明的上下界；面板不存在时不设限。 */
-export function panelBounds(panel: GridBranchPanelConfig | undefined): {low: number; high: number} {
+export function panelBounds(panel: PanelBoundsInput | undefined): {low: number; high: number} {
     if (panel === undefined) {
         return {low: 0, high: Number.MAX_SAFE_INTEGER};
     }
@@ -87,7 +92,7 @@ export function panelBounds(panel: GridBranchPanelConfig | undefined): {low: num
 }
 
 /** 可访问性上限：面板的主轴上限不可能超过容器可用空间；`available` 是调用方量到的可用长度（CSS px）。 */
-export function ariaMax(panel: GridBranchPanelConfig | undefined, available: number): number {
+export function ariaMax(panel: PanelBoundsInput | undefined, available: number): number {
     const {low, high} = panelBounds(panel);
     return Math.round(Math.max(low, Math.min(high, available)));
 }
