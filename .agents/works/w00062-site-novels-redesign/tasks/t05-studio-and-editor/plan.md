@@ -83,8 +83,8 @@
 | `data-studio-status-rail` | 状态轨 | `data-state` 取 `saved`、`dirty`、`saving`、`error`、`conflict`、`unwritable`、`readonly` 之一 |
 | `data-studio-word-count`、`data-studio-limit-badge`、`data-studio-note-count` | 字数、“当前 / 上限”徽标（80% 起才存在）、私有批注数 | 文本为数字 |
 | `data-studio-save-stamp` | 状态轨的保存时刻 | — |
-| `data-studio-save-btn`、`data-studio-publish-btn` | 保存草稿、发布本章按钮 | 禁用时 `disabled` 或 `aria-disabled`（`unwritable`、超限、只读、加载中） |
-| `data-studio-conflict-load`、`data-studio-conflict-overwrite` | 冲突时的“载入”“覆盖” | 仅 `conflict` 状态存在 |
+| `data-studio-save-draft`、`data-studio-publish`（沿用现有页面的名字，不改成 `-btn`） | 保存草稿、发布本章按钮 | 禁用时 `disabled` 或 `aria-disabled`（`unwritable`、超限、只读、加载中） |
+| `data-studio-load-remote`、`data-studio-overwrite-remote`（后者沿用现有名，前者新增） | 冲突时的“载入”“覆盖” | 仅 `conflict` 状态存在 |
 | `data-studio-toggle-tree`、`data-studio-tree`、`data-studio-tree-scroll` | 目录树开关、目录树、目录树滚动区 | 开关 `aria-expanded` |
 | `data-studio-chapter="<章 id>"` | 目录树里的章行 | 当前章 `aria-current="true"` |
 | `data-studio-volume="<卷 id>"` | 目录树里的卷行 | `aria-expanded` |
