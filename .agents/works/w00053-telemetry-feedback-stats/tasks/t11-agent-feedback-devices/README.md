@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t11-agent-feedback-devices
 status: active
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # 主动反馈：Agent 上报 harness 问题与代写反馈、帮助菜单的反馈入口、官方站收件
@@ -53,8 +53,12 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 实施进度（2026-12-10）：S1 合同包、S2 官方站收件与管理接口、S4 应用服务端（草稿与待发的两条记录、`MessageSender`、`MessageService`、远程合同、对账）已在 Work 分支提交（最新 a6f803895）；变异检查：对账、中断尝试按发出过算、Retry-After 都有用例兜底。S3 管理面板与合同测试各由一个子代理在做，回来后审 diff 再合入。下一片 S5 窗口。
 
+实现完成（2026-12-10，Work 分支 `feat/w00053-t11-active-feedback`，未合入 master）：A 用户反馈（S1 到 S6）、B Agent 代写反馈（S7、S8）、C Agent 问题报告（S9 到 S12）三段都做完。验证：typecheck、governance:check 退出码 0；vitest 反馈、设置、agent、Lab 夹具、架构 324 通过；bun 测试反馈与内置 Profile 444 通过；nb-agent-ui 342；nb-site-feedback 93；合同 132；合同测试的反馈文件 158；e2e 应用 25 与官方站 50 通过（M-1、M-2 与最后几个测试提交之前跑的，之后由 dom 测试覆盖，未重跑 e2e）。
+实现审查（三份：后端、官方站、前端，共 31 条）与 Spec 晋升前核对（19 条非 ok）都已处理，报告在 evidences/impl-review-*.txt 与 promotion-check.txt，处理见待确认清单；Spec 晋升草稿见 [evidences/spec-promotion-draft.md](evidences/spec-promotion-draft.md)，没有应用。
+
 ## 下一步
 
-1. 开发者确认计划（要点见 plan.md 第 10 节待确认：是否拆三个 Task、两处 Spec 改动、`confirm` 等待 8 秒）；确认后按段开工，S1 先行。
-2. 第 3 轮六条库缺口里要做的在 w00063 开 Task（`CodeBlock` 无记号强调、`ListRow` 行内展开、`Tabs` 无计数底线、`SettingsActionRow` 允许绑定三态值）。
-3. 实施中随晋升把各 Spec 的 planned 去掉，补实现合同与证据。
+1. 开发者决定是否把 Work 分支合入 master（远端写入类事项，自主推进不做）；合入后按晋升草稿一次提交 Spec 晋升。
+2. 库缺口另开 Task：`SettingsRow` 的“恢复默认”开关；nb-agent-ui 导出 `AgentToolStepRow`；通知中心被移除的回调；标题栏菜单在 `closed` 之后再执行命令；`CollapsibleCard` 窄屏溢出（w00063 t41 已建）。
+3. 是否把 B 与 C 拆成独立 Task 记录：已一起做完，没有必要再拆，记在待确认清单。
+4. 保留 Lab 草稿文件直到评审板链接核对完。
