@@ -169,4 +169,13 @@ describe("导入", () => {
         const result = readPackage(zipSync({"package.json": text(manifest)}));
         expect(result.ok && result.themes.length).toBe(2);
     });
+
+    it("主题声明里有不认识的字段（分叉版的主题）：去掉它们照常导入，认识的字段不合格仍拒绝", () => {
+        const forked = {...good, stageProvider: "x.y", light: {...good.light, glass: {blur: 4}}};
+        const result = readPackage(zipSync({"package.json": text({...identity, contributes: [{capability: "workbench.themes", id: "local.x.a", declaration: forked}]})}));
+        expect(result.ok).toBe(true);
+        if (result.ok) expect(result.themes[0]!.declaration).toEqual(good);
+        const broken = {...forked, light: {...forked.light, loading: {indicator: "spinner"}}};
+        expect(readPackage(zipSync({"package.json": text({...identity, contributes: [{capability: "workbench.themes", id: "local.x.a", declaration: broken}]})})).ok).toBe(false);
+    });
 });

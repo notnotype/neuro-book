@@ -12,7 +12,7 @@ import {createApplication} from "nbook/application";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
-import {BUILTIN_THEME_CONTRIBUTIONS, SceneProviderDeclarationSchema, themesPoint, WORKBENCH_THEMES_POINT} from "./shared/themes";
+import {BUILTIN_THEME_CONTRIBUTIONS, ignoredThemeFields, SceneProviderDeclarationSchema, themesPoint, WORKBENCH_THEMES_POINT} from "./shared/themes";
 import type {ThemeDeclaration} from "./shared/themes";
 import {SWITCH_THEME_COMMAND, themeCommands} from "./web/commands/theme-commands";
 import {ThemeCatalog, themeVars} from "./web/themes";
@@ -76,14 +76,41 @@ describe("workbench.themes", () => {
         ["图标往上走", plain({dark: {icons: {files: "../a.svg"}}})],
         ["图标超过 64 个", plain({dark: {icons: Object.fromEntries(Array.from({length: 65}, (_, index) => [`icon-${String(index)}`, "a.svg"]))}})],
         ["加载页的进度样式不认识", {...plain(), light: {loading: {indicator: "spinner"}}}],
-        ["加载页多余的字段", {...plain(), light: {loading: {scene: true, color: "red"}}}],
         ["加载页的 scene 不是布尔", {...plain(), light: {loading: {scene: "assets/day.webp"}}}],
         ["base 不认识", {...plain(), base: "other"}],
-        ["多余的字段", {...plain(), extra: 1}],
     ])("%s：这一条不接受，别的照常", async (_name, declaration) => {
         const {ids} = await accepted([provider("acme.skin", {"acme.skin.bad": declaration, "acme.skin.good": plain()})]);
         expect(ids).toContain("acme.skin.good");
         expect(ids).not.toContain("acme.skin.bad");
+    });
+
+    // 宽容读取（theme.skins 的“输入与前置条件”）：分叉版的主题多出自家宿主才有的字段时，照常接受，接收者看到的声明里没有它们。
+    it("任何一层不认识的字段被去掉，主题照常接受，接收者拿得到被去掉的字段路径", async () => {
+        const forked = {
+            ...plain({light: {colors: {"--bg-main": "#101820"}, frame: {line: "#334"}}}),
+            stageProvider: "acme.skin.stage",
+            light: {colors: {"--bg-main": "#101820"}, frame: {line: "#334", glow: 2}, glass: {blur: 12, tint: "url(x)"}},
+            dark: {loading: {indicator: "pulse", speed: 3}},
+        };
+        const {ids, list} = await accepted([provider("acme.skin", {"acme.skin.winter": forked})]);
+        expect(ids).toContain("acme.skin.winter");
+        const declaration = list.find((item) => item.id === "acme.skin.winter")!.declaration;
+        expect(declaration).toEqual({title: "x", base: "nbook", light: {colors: {"--bg-main": "#101820"}, frame: {line: "#334"}}, dark: {loading: {indicator: "pulse"}}});
+        expect([...ignoredThemeFields(declaration)].sort()).toEqual(["dark.loading.speed", "light.frame.glow", "light.glass", "stageProvider"]);
+    });
+
+    it("没有不认识的字段时，被去掉的字段为空", async () => {
+        const {list} = await accepted([provider("acme.skin", {"acme.skin.plain": plain()})]);
+        expect(ignoredThemeFields(list.find((item) => item.id === "acme.skin.plain")!.declaration)).toEqual([]);
+    });
+
+    it("认识的字段取值不合格时仍整条拒绝，不因多出别的字段而放过", async () => {
+        const {ids} = await accepted([provider("acme.skin", {
+            "acme.skin.shape": {...plain(), glass: {}, light: {loading: {indicator: "spinner"}}},
+            "acme.skin.remote": {...plain(), glass: {}, light: {frame: {line: "url(https://x)"}}},
+        })]);
+        expect(ids).not.toContain("acme.skin.shape");
+        expect(ids).not.toContain("acme.skin.remote");
     });
 });
 
@@ -163,6 +190,15 @@ describe("主题的取值", () => {
         expect(catalog.effectiveId(["gone", "also-gone"])).toBe("nbook");
         expect(catalog.effectiveId(["gone", undefined])).toBe("nbook");
         expect(reported).toEqual(["gone", "also-gone"]);
+    });
+
+    it("宽容读取去掉过字段的主题：建目录与再发布时报一次被忽略的字段，同一组不重复报", () => {
+        const ignored: Array<[string, string, ReadonlyArray<string>]> = [];
+        const declaration = themesPoint.complete!({id: "acme.skin.winter", plugin: "acme.skin", declaration: {...plain(), light: {glass: {}}}} as never) as ThemeDeclaration;
+        const item = {capability: WORKBENCH_THEMES_POINT, id: "acme.skin.winter", plugin: "acme.skin", location: null, declaration} as unknown as ConstructorParameters<typeof ThemeCatalog>[0][number];
+        const catalog = new ThemeCatalog([item, {...item, id: "acme.skin.plain", declaration: plain()}], () => null, () => undefined, {ignoredFields: (id, plugin, fields) => ignored.push([id, plugin, fields])});
+        catalog.receiver().published!({id: "acme.skin.winter", plugin: "acme.skin", declaration} as never);
+        expect(ignored).toEqual([["acme.skin.winter", "acme.skin", ["light.glass"]]]);
     });
 });
 

@@ -10,7 +10,7 @@ import {Value} from "typebox/value";
 import {manifestFormat} from "nbook/plugin-platform-profile";
 import {sniffStillImageType} from "nbook/shared/image-type";
 
-import {declarationProblem, ThemeDeclarationSchema, WORKBENCH_THEMES_POINT} from "../../../shared/themes";
+import {declarationProblem, knownThemeDeclaration, ThemeDeclarationSchema, WORKBENCH_THEMES_POINT} from "../../../shared/themes";
 import type {ThemeDeclaration} from "../../../shared/themes";
 import type {UserTheme} from "../../../shared/user-themes";
 import {assetRefs, renameAssets} from "./assets";
@@ -163,8 +163,10 @@ export function readPackage(archive: Uint8Array): ImportResult {
         if (!id.startsWith(`${manifest.id}.`)) return {ok: false, reason: `主题 ${id} 的 id 要以插件 id 开头：${manifest.id}.`};
         if (seen.has(id)) return {ok: false, reason: `主题 id 重复：${id}`};
         seen.add(id);
-        if (!Value.Check(ThemeDeclarationSchema, item.declaration)) return {ok: false, reason: `主题 ${id} 的声明不合格`};
-        const written = item.declaration as ThemeDeclaration;
+        // 与插件主题一样宽容读取：不认识的字段（例如分叉版的 `glass`）去掉，不让整个包导入失败。
+        const known = knownThemeDeclaration(item.declaration);
+        if (!Value.Check(ThemeDeclarationSchema, known)) return {ok: false, reason: `主题 ${id} 的声明不合格`};
+        const written = known as ThemeDeclaration;
         const problem = declarationProblem(id, written);
         if (problem !== null) return {ok: false, reason: problem};
         // 素材逐个核对：包里有这个文件，位图是 PNG、JPEG 或 WebP，图标不超过上限（完整的 SVG 检查在上传路由，浏览器只做便宜的）。
