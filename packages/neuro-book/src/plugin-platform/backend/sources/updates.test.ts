@@ -8,6 +8,8 @@ import {createHash} from "node:crypto";
 import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import type {Mirror, SourceFetch} from "@notnotype/nb-plugin-format/fetch";
+import type {PackageInfo} from "@notnotype/nb-plugin-format/package";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -16,10 +18,7 @@ import {marketIndexDocument} from "../../testing/fake-market";
 import {marketsWorld} from "../../testing/markets-world";
 import {publish} from "../../testing/market-packages";
 import {ACME_PROFILE} from "../../testing/profile";
-import type {Mirror} from "../../shared/mirrors";
 import type {Origin} from "../../shared/origin";
-import type {PackageInfo} from "../../shared/package-format";
-import type {SourceFetch} from "./download";
 import type {SourceFailure} from "./failure";
 import {createUpdateChecker, currentUpdate, hasUpdate, hostOfOrigin, isCheckable, openUpdateStore, prepareUpdate, trackingSpec, UPDATE_CONCURRENCY} from "./updates";
 import type {UpdateStore, UpdateTarget} from "./updates";

@@ -10,6 +10,8 @@
 
 import {join} from "node:path";
 
+import {packageFileAt, PackageInvalidError, unpackPackageFile} from "@notnotype/nb-plugin-format/archive";
+import {readMirrors} from "@notnotype/nb-plugin-format/fetch";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
@@ -27,11 +29,9 @@ import {createMarketSearch} from "nbook/plugin-platform/backend/markets/search";
 import type {InstalledPlugin} from "nbook/plugin-platform/backend/markets/search";
 import {pluginInventoryKey} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure} from "nbook/plugin-platform/backend/inventory";
-import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
 import {createUpdateChecker, currentUpdate, openUpdateStore} from "nbook/plugin-platform/backend/sources/updates";
 import type {UpdateTarget} from "nbook/plugin-platform/backend/sources/updates";
 import type {RefreshResultWire} from "nbook/plugin-platform/shared/market-types";
-import {readMirrors} from "nbook/plugin-platform/shared/mirrors";
 import {pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";

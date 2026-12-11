@@ -7,11 +7,11 @@
 import {readFile, rename, rm, writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 
+import {MARKET_INDEX_MAX_BYTES, readMarketplace} from "@notnotype/nb-plugin-format/marketplace";
 import {generateSigningKey, signIndex, SIGNATURE_SUFFIX} from "@notnotype/nb-plugin-format/signature";
 import type {PublicKey, SignatureFile} from "@notnotype/nb-plugin-format/signature";
 
 import {NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
-import {MARKET_INDEX_MAX_BYTES, readMarketplace} from "../src/plugin-platform/shared/marketplace-format";
 
 export const MARKET_KEY_FILE = "nbook-market.key";
 

@@ -6,11 +6,11 @@
  * 文件读不懂时整体不可用，调用方不得覆盖它：市场列表是用户亲手加的，悄悄覆盖等于丢了它们。
  */
 
+import {MARKET_NAME_PATTERN} from "@notnotype/nb-plugin-format/marketplace";
 import {parsePublicKey} from "@notnotype/nb-plugin-format/signature";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
-import {MARKET_NAME_PATTERN} from "../../shared/marketplace-format";
 import type {PlatformProfile} from "../../shared/profile";
 
 export const MARKETS_FILE = "markets.json";

@@ -7,11 +7,10 @@
 import {lstat, readFile} from "node:fs/promises";
 import {join} from "node:path";
 
-import {errno} from "@notnotype/nb-file-lock";
 import {catalogFile, parseCatalog} from "@notnotype/nb-runtime/plugin-manifest";
 import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 
-import {brief} from "./record";
+import {brief, errno} from "./error-text";
 
 /** 一份目录文件的大小上限；正常的目录是几十 KB。 */
 export const CATALOG_LIMIT = 4 * 1024 * 1024;

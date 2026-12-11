@@ -15,6 +15,8 @@ import {join, resolve} from "node:path";
 import {isDeepStrictEqual} from "node:util";
 
 import {errno, holdLock} from "@notnotype/nb-file-lock";
+import {catalogProblemsIn, installedManifest, missingEntries} from "@notnotype/nb-plugin-format/manifest-file";
+import {checkPackageRange, compareVersions, summarizeContributions} from "@notnotype/nb-plugin-format/package";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
@@ -23,10 +25,8 @@ import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {InstallFailureCode, InstallPreview, ManageFailureCode, PendingChange, PluginFailureCode, InventoryList, PluginListEntry, PluginListItem, PluginProblem} from "nbook/plugin-platform/shared/types";
 import type {Origin} from "nbook/plugin-platform/shared/origin";
 import type {PlatformProfile} from "nbook/plugin-platform/shared/profile";
-import {checkPackageRange, summarizeContributions} from "nbook/plugin-platform/shared/package-format";
-import {compareVersions, hostAccepts, hostMismatch} from "nbook/plugin-platform/shared/versions";
+import {hostAccepts, hostMismatch} from "nbook/plugin-platform/shared/versions";
 
-import {catalogProblemsIn} from "./catalogs";
 import {banFor, marketUrlOf} from "./markets/bans";
 import type {BanHit, MarketBans} from "./markets/bans";
 import {collectCopyRange, copyRange} from "./copy";
@@ -35,7 +35,7 @@ import {assertHeld, brief, byId, isLink, LockLost, ownedPath, readRecord, STAGIN
 import type {PluginRecord, RecordEntry} from "./record";
 import {blockedAfter} from "./preview";
 import type {StartupPlugins} from "./startup";
-import {directoryDigest, filesDigest, installedManifest, missingEntries} from "./version-dir";
+import {directoryDigest, filesDigest} from "./version-dir";
 
 export type InventoryFailure<Code extends PluginFailureCode = PluginFailureCode> = {readonly ok: false; readonly code: Code; readonly detail: string; readonly problems?: ReadonlyArray<string>};
 export type InventoryResult<T, Code extends PluginFailureCode = PluginFailureCode> = {readonly ok: true; readonly value: T} | InventoryFailure<Code>;

@@ -12,6 +12,7 @@
 
 import {BrowserRuntimeHost, ConnectionError, createRemoteSession} from "@notnotype/nb-host/web";
 import type {BrowserHost, DiagnosticsConsole, PageLifecycleTarget, RemoteSession, RpcEndpoint} from "@notnotype/nb-host/web";
+import {manifestFormat, NEUROBOOK_PLATFORM} from "@notnotype/nb-plugin-format/neurobook";
 import type {StopResult} from "@notnotype/nb-runtime/application";
 import {createDiagnosticsStore, mechanismObservers, recordingEmergency} from "@notnotype/nb-runtime/diagnostics";
 import type {DiagnosticInput, DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
@@ -25,7 +26,7 @@ import {Value} from "typebox/value";
 
 import {definitionAt} from "nbook/manifest";
 import type {PluginDescriptor} from "nbook/manifest";
-import {manifestFormat, NEUROBOOK_PLATFORM, NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {thirdPartyDefinitionsFor} from "nbook/plugin-platform/shared/definitions";
 import {pluginCatalogUrl, pluginFileUrl} from "nbook/plugin-platform/shared/plugin-files";
 import type {PluginProblem} from "nbook/plugin-platform/shared/types";

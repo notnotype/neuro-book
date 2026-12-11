@@ -7,7 +7,7 @@
  * - **路径与上限检查** `checkPackageRange`：打包与解包对包里的文件名单跑同一套规则（上传文件夹的路径规则与上限），
  *   本地文件夹、上传与插件包三种来源装出来的东西受同一套限制，不会出现“能打出来、装不上”。
  *
- * 模式标记、文件名与扩展名都来自平台档案，这个目录不写应用的名字。本文件不依赖 Node 的文件 API：浏览器一侧也可以读包说明。
+ * 模式标记、文件名与扩展名都由调用方的分发取值（`distribution.ts`）给出，这里不写应用的名字。本文件不依赖 Node 的文件 API：浏览器一侧也可以读包说明。
  */
 
 import {Type} from "typebox";
@@ -15,7 +15,7 @@ import {Value} from "typebox/value";
 import {isPluginId, MAX_HOST_FEATURE_LENGTH, MAX_HOST_FEATURES} from "@notnotype/nb-runtime/plugin-manifest";
 import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 
-import type {PlatformProfile} from "./profile";
+import type {DistributionFormat} from "./distribution";
 import {frameBytes, normalizeUploadPath, UPLOAD_LIMITS, UploadError, UploadPathSet} from "./plugin-upload";
 import type {UploadLimits} from "./plugin-upload";
 import {isCanonicalVersion, npmVersions} from "./versions";
@@ -78,7 +78,7 @@ export interface PackageInfo {
 }
 
 /** 插件包的文件名：`<插件 id>-<版本><扩展名>`。 */
-export function packageFileName(profile: PlatformProfile, id: string, version: string): string {
+export function packageFileName(profile: DistributionFormat, id: string, version: string): string {
     return `${id}-${version}${profile.packageExtension}`;
 }
 
@@ -95,8 +95,8 @@ export const ContributionSummarySchema = Type.Object({
     profiles: Count,
 });
 
-/** 包说明的 TypeBox 定义；模式标记取自平台档案。 */
-export function packageInfoSchema(profile: PlatformProfile) {
+/** 包说明的 TypeBox 定义；模式标记取自分发取值。 */
+export function packageInfoSchema(profile: DistributionFormat) {
     return Type.Object({
         schema: Type.Literal(profile.packageSchema),
         id: NonEmpty,
@@ -122,7 +122,7 @@ export type PackageInfoResult = {readonly ok: true; readonly info: PackageInfo} 
  * 读一份包说明（已解析的 JSON）：结构、id 与版本的写法、兼容范围的写法与包文件名都合格才收。包说明来自网络，这里只认形状，
  * 它说的 sha256 与大小要与包对上由下载方核对。`file` 要与 `<id>-<版本><扩展名>` 一致，免得说明指到别的文件。
  */
-export function parsePackageInfo(profile: PlatformProfile, value: unknown): PackageInfoResult {
+export function parsePackageInfo(profile: DistributionFormat, value: unknown): PackageInfoResult {
     const schema = packageInfoSchema(profile);
     if (!Value.Check(schema, value)) {
         return {ok: false, problems: [...Value.Errors(schema, value)].map((error) => `${error.instancePath === "" ? "/" : error.instancePath}：${error.message}`)};

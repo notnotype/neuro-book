@@ -6,6 +6,8 @@
 
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it} from "bun:test";
 import {createHash} from "node:crypto";
+import {encodeFrameHeader} from "@notnotype/nb-plugin-format/package";
+import type {PackageInfo} from "@notnotype/nb-plugin-format/package";
 import {zipSync} from "fflate";
 import {mkdir, readdir, readFile, realpath, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -32,10 +34,8 @@ import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {FAKE_ATOM_TAGS, FakeGithub} from "nbook/plugin-platform/testing/fake-github";
 import {FakeMarket, marketIndexDocument} from "nbook/plugin-platform/testing/fake-market";
 import {publish} from "nbook/plugin-platform/testing/market-packages";
-import type {PackageInfo} from "nbook/plugin-platform/shared/package-format";
 import {createPluginUploads, pluginUploadsKey} from "nbook/plugin-platform/backend/uploads";
 import type {PluginUploads} from "nbook/plugin-platform/backend/uploads";
-import {encodeFrameHeader} from "nbook/plugin-platform/shared/plugin-upload";
 import {canUpdateWithoutConfirm} from "nbook/plugin-platform/shared/update-reminders";
 import type {InstallPreview} from "nbook/plugin-platform/shared/types";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";

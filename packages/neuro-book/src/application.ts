@@ -4,10 +4,9 @@
  * 却没有类型错误。
  */
 
+import {NEUROBOOK_PLATFORM} from "@notnotype/nb-plugin-format/neurobook";
 import {createApplication as createKernelApplication} from "@notnotype/nb-runtime/application";
 import type {Application, ApplicationManifest, HostContext} from "@notnotype/nb-runtime/application";
-
-import {NEUROBOOK_PLATFORM} from "./plugin-platform-profile";
 
 export function createApplication(host: HostContext, manifest: ApplicationManifest): Application {
     return createKernelApplication(host, {platform: NEUROBOOK_PLATFORM, ...manifest});

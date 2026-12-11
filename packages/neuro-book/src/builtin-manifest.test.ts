@@ -13,11 +13,11 @@
 
 import {describe, expect, it} from "bun:test";
 
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import {definitionOf, descriptorOf} from "@notnotype/nb-runtime/plugin-manifest";
 import type {ContributionPointDefinition, PluginDefinition, PluginDescriptor, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
 import type {RemoteContract} from "@notnotype/nb-runtime/remote";
 
-import {manifestFormat} from "nbook/plugin-platform-profile";
 import {productPlugins} from "nbook/manifest";
 import {projectPluginDefinitions} from "nbook/project/plugins";
 import {serverPluginDefinitions} from "nbook/server/plugins";

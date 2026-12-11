@@ -10,13 +10,14 @@ import {cp, mkdir, readFile, readdir, rm, utimes, writeFile} from "node:fs/promi
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 
+import {unpackPackageFile} from "@notnotype/nb-plugin-format/archive";
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
+import {parsePackageInfo, summarizeContributions} from "@notnotype/nb-plugin-format/package";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {createPluginInventory} from "../src/plugin-platform/backend/inventory";
-import {unpackPackageFile} from "../src/plugin-platform/backend/sources/archive";
 import {NO_INSTALLED_PLUGINS} from "../src/plugin-platform/backend/startup";
-import {parsePackageInfo, summarizeContributions} from "../src/plugin-platform/shared/package-format";
-import {manifestFormat, NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
+import {NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
 import {buildExample} from "./build-examples";
 import {packPlugin, PluginPackError} from "./plugin-package";
 

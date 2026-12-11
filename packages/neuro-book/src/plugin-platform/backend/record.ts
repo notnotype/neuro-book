@@ -13,6 +13,7 @@ import {randomUUID} from "node:crypto";
 import {lstat, mkdir, open, readFile, rename, unlink} from "node:fs/promises";
 import {join, resolve, sep} from "node:path";
 
+import {npmVersions} from "@notnotype/nb-plugin-format/package";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 import {Value} from "typebox/value";
@@ -24,7 +25,6 @@ import {isPluginId} from "@notnotype/nb-runtime/plugin-manifest";
 import {readOrigin} from "nbook/plugin-platform/shared/origin";
 import type {Origin} from "nbook/plugin-platform/shared/origin";
 import type {PlatformProfile} from "nbook/plugin-platform/shared/profile";
-import {npmVersions} from "nbook/plugin-platform/shared/versions";
 
 export const RECORD_FILE = "plugins.json";
 export const STAGING_DIR = ".staging";

@@ -1,26 +1,41 @@
 /**
  * 市场索引的宽容读取（plugin-marketplace 输出 1、验收 2 与 4 的“私网地址被拒”）：坏的条目、版本项、封禁项只丢它自己，顶层坏了整份失败。
- * 用 acme 档案：格式与应用无关。
+ * 用 acme 的取值：格式与应用无关。
  */
 
 import {describe, expect, it} from "bun:test";
 
-import {ACME_PROFILE} from "../testing/profile";
-import {marketIndexDocument, marketVersionItem} from "../testing/fake-market";
 import {MARKET_REASON_MAX, marketVersionInfo, readMarketplace} from "./marketplace-format";
+import {ACME} from "./testing/acme";
 
 const BASE = "https://market.example/index/acme-marketplace.json";
 
 function read(value: unknown, options: {readonly relaxRemote?: boolean} = {}) {
-    return readMarketplace(ACME_PROFILE, value, {baseUrl: BASE, ...options});
+    return readMarketplace(ACME, value, {baseUrl: BASE, ...options});
 }
 
-function index(overrides: Record<string, unknown> = {}) {
-    return marketIndexDocument(ACME_PROFILE, "example-market", overrides);
+/** 一个合格的版本项（索引里的写法：包说明去掉 `file`、加上 `url`）。 */
+function version(id: string, number: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        id,
+        version: number,
+        engines: {acme: "^0.1.0"},
+        contributes: {serverCode: false, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 0},
+        size: 10,
+        sha256: "a".repeat(64),
+        url: `packages/${id}-${number}.zip`,
+        ...overrides,
+    };
 }
 
-function version(id: string, number: string, overrides: Record<string, unknown> = {}) {
-    return marketVersionItem(ACME_PROFILE, id, number, overrides);
+/** 一个合格的索引；`plugins` 缺省是一个插件。 */
+function index(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        schema: ACME.marketSchema,
+        name: "example-market",
+        plugins: [{id: "example.notes", displayName: "Notes", versions: [version("example.notes", "1.0.0")]}],
+        ...overrides,
+    };
 }
 
 function plugin(id: string, versions: unknown[], overrides: Record<string, unknown> = {}) {
@@ -153,18 +168,18 @@ describe("版本项", () => {
     });
 
     it("相对地址指到私网时同样被拒：解析之后再查", () => {
-        const result = readMarketplace(ACME_PROFILE, index({plugins: [plugin("example.a", [version("example.a", "1.0.0", {url: "/a.zip"})])]}), {baseUrl: "https://10.0.0.1/index.json"});
+        const result = readMarketplace(ACME, index({plugins: [plugin("example.a", [version("example.a", "1.0.0", {url: "/a.zip"})])]}), {baseUrl: "https://10.0.0.1/index.json"});
         expect(result.ok && result.index.plugins).toEqual([]);
     });
 
     it("relaxRemote（测试放宽）下回环的 http 地址收", () => {
-        const result = readMarketplace(ACME_PROFILE, index({plugins: [plugin("example.a", [version("example.a", "1.0.0", {url: "/a.zip"})])]}), {baseUrl: "http://127.0.0.1:9/index.json", relaxRemote: true});
+        const result = readMarketplace(ACME, index({plugins: [plugin("example.a", [version("example.a", "1.0.0", {url: "/a.zip"})])]}), {baseUrl: "http://127.0.0.1:9/index.json", relaxRemote: true});
         expect(result.ok && result.index.plugins[0]!.versions[0]!.url).toBe("http://127.0.0.1:9/a.zip");
     });
 
     it("版本项里写的 file 不被采用，还原成包说明时 file 由 id 与版本推出", () => {
         const result = ok(index({plugins: [plugin("example.a", [version("example.a", "1.0.0", {file: "../../evil.zip"})])]}));
-        const info = marketVersionInfo(ACME_PROFILE, result.index.plugins[0]!.versions[0]!);
+        const info = marketVersionInfo(ACME, result.index.plugins[0]!.versions[0]!);
         expect(info).toMatchObject({schema: "acme.plugin-package/v1", file: "example.a-1.0.0.acme.zip", id: "example.a"});
         expect(info).not.toHaveProperty("url");
     });

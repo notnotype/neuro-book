@@ -20,15 +20,14 @@ import {randomUUID} from "node:crypto";
 import {mkdir, open, readFile, rm} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
+import {PackageInvalidError, unpackPackage} from "@notnotype/nb-plugin-format/archive";
+import {readUploadStream, UPLOAD_LIMITS, UploadError} from "@notnotype/nb-plugin-format/package";
+import type {UploadFileSink, UploadLimits} from "@notnotype/nb-plugin-format/package";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {Origin} from "nbook/plugin-platform/shared/origin";
-import {readUploadStream, UPLOAD_LIMITS, UploadError} from "nbook/plugin-platform/shared/plugin-upload";
-import type {UploadFileSink, UploadLimits} from "nbook/plugin-platform/shared/plugin-upload";
-
-import {PackageInvalidError, unpackPackage} from "./sources/archive";
 
 /** 服务端这一侧的失败：同时在接收的上传已满（`upload-busy`）、写盘失败（`upload-failed`）。 */
 export class UploadServerError extends Error {

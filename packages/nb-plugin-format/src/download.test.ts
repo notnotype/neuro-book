@@ -210,6 +210,31 @@ describe("校验与上限", () => {
     });
 });
 
+describe("HEAD", () => {
+    it("只问在不在：应答声明的大小超过上限也不算超限，没有摘要；每一跳都用 HEAD", async () => {
+        const reply = new Response(null, {status: 200, headers: {"content-length": "5000", etag: "\"v1\""}});
+        const {fetch, inits} = script(redirect("https://cdn.example.com/a"), reply);
+        const result = await download("https://example.com/a", options(fetch, {limit: 1000, method: "HEAD", sha256: sha256Of("别的内容")}));
+        expect(result).toMatchObject({ok: true, status: 200, sha256: null, etag: "\"v1\"", url: "https://cdn.example.com/a"});
+        expect(result.ok && result.bytes.length).toBe(0);
+        expect(inits.map((init) => init?.method)).toEqual(["HEAD", "HEAD"]);
+    });
+
+    it("不存在的地址照样是 source-not-found", async () => {
+        const result = await download("https://example.com/a", options(script(new Response(null, {status: 404})).fetch, {method: "HEAD"}));
+        expect(result).toMatchObject({ok: false, code: "source-not-found"});
+    });
+});
+
+describe("注入的 fetch 看到的地址", () => {
+    it("不配镜像时第一跳与重定向交给 fetch 的就是逻辑地址：调用方能在外层按主机放行或改道", async () => {
+        const {fetch, urls} = script(redirect("https://objects.example.net/file"), redirect("/final"), ok("body"));
+        const result = await download("https://GitHub.com:443/o/r/releases.atom", options(fetch));
+        expect(urls).toEqual(["https://github.com/o/r/releases.atom", "https://objects.example.net/file", "https://objects.example.net/final"]);
+        expect(result.ok && result.url).toBe("https://objects.example.net/final");
+    });
+});
+
 describe("状态码", () => {
     it("304 交回空正文与 ETag", async () => {
         const result = await download("https://example.com/a", options(script(new Response(null, {status: 304, headers: {etag: "\"v2\""}})).fetch, {headers: {"If-None-Match": "\"v2\""}}));

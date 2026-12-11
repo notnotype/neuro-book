@@ -7,6 +7,7 @@
  * 本组件只编排：请求、忙与失败的处理、选中与焦点在这里，画法在 `PluginsRail`、`PluginDetail`、`PluginInstallDialog` 与
  * `PluginConfirmDialog`。
  */
+import {frameBytes, UPLOAD_LIMITS} from "@notnotype/nb-plugin-format/package";
 import type {RemoteFailureCode} from "@notnotype/nb-runtime/remote";
 import {AlertDialog, Button, Select, Spinner} from "@notnotype/nb-ui/components";
 import type {SelectOption} from "@notnotype/nb-ui/components";
@@ -14,7 +15,6 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 
 import type {DisplayLocale} from "nbook/shared/localized-text";
-import {frameBytes, UPLOAD_LIMITS} from "nbook/plugin-platform/shared/plugin-upload";
 import {canUpdateWithoutConfirm} from "nbook/plugin-platform/shared/update-reminders";
 import {collectFolder, collectInputFiles, dragHasFiles, readDrop} from "nbook/ui/dropped-folder";
 import type {CollectProblem, CollectResult, DroppedItem} from "nbook/ui/dropped-folder";

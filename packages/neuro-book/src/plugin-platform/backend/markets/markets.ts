@@ -18,15 +18,13 @@ import {mkdir, readFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {errno, replaceLocked} from "@notnotype/nb-file-lock";
+import {addressProblem} from "@notnotype/nb-plugin-format/fetch";
+import type {Mirror, SourceFetch, Trust} from "@notnotype/nb-plugin-format/fetch";
+import type {MarketIndex} from "@notnotype/nb-plugin-format/marketplace";
 import {parsePublicKey, signatureTime} from "@notnotype/nb-plugin-format/signature";
 import type {SignatureFile} from "@notnotype/nb-plugin-format/signature";
 
-import {addressProblem} from "../../shared/address";
-import type {Trust} from "../../shared/address";
-import type {MarketIndex} from "../../shared/marketplace-format";
-import type {Mirror} from "../../shared/mirrors";
 import type {PlatformProfile} from "../../shared/profile";
-import type {SourceFetch} from "../sources/download";
 import {readMarketBans} from "./bans";
 import type {MarketBans} from "./bans";
 import {readCache, readGeneration, removeCache, updateCache} from "./cache";

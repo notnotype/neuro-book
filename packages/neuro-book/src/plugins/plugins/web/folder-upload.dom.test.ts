@@ -3,10 +3,10 @@
  * 的替身（只替换网络，应答是服务端真实的失败体形状）。
  */
 
+import {readUploadStream, UploadError} from "@notnotype/nb-plugin-format/package";
+import type {UploadFileSink} from "@notnotype/nb-plugin-format/package";
 import {describe, expect, it} from "vitest";
 
-import {readUploadStream, UploadError} from "nbook/plugin-platform/shared/plugin-upload";
-import type {UploadFileSink} from "nbook/plugin-platform/shared/plugin-upload";
 import type {CollectedFolder} from "nbook/shared/collected-folder";
 
 import {buildUploadBody, createFolderUploadClient, pathCollision, pluginFolderProblem} from "./folder-upload";

@@ -6,14 +6,13 @@ import {afterAll, beforeAll, describe, expect, it} from "bun:test";
 import {mkdir, readdir, readFile, rm, stat, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {encodeFrameHeader, UploadError} from "@notnotype/nb-plugin-format/package";
+import type {UploadErrorCode} from "@notnotype/nb-plugin-format/package";
 import {zipSync} from "fflate";
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
-
-import {encodeFrameHeader, UploadError} from "nbook/plugin-platform/shared/plugin-upload";
-import type {UploadErrorCode} from "nbook/plugin-platform/shared/plugin-upload";
 
 import {createPluginUploads, UploadServerError} from "./uploads";
 import type {PluginUploadsOptions} from "./uploads";
@@ -290,7 +289,7 @@ describe("个数上限与清理", () => {
         const root = join(tmp, "short-write-root");
         await writeFile(script, `
             import {createPluginUploads} from ${JSON.stringify(join(import.meta.dir, "uploads"))};
-            import {encodeFrameHeader} from ${JSON.stringify(join(import.meta.dir, "..", "shared", "plugin-upload"))};
+            import {encodeFrameHeader} from ${JSON.stringify(Bun.resolveSync("@notnotype/nb-plugin-format/package", import.meta.dir))};
             const content = new Uint8Array(4096).fill(7);
             const header = encodeFrameHeader("data.bin", content.length);
             const bytes = new Uint8Array(header.length + content.length);

@@ -15,10 +15,11 @@
 import {createHash} from "node:crypto";
 
 import type {HostRoute} from "@notnotype/nb-host/server";
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 
 import {descriptorsOf, manifestOfInstalled} from "nbook/plugin-platform/backend/installed";
 import type {InstalledPlugin} from "nbook/plugin-platform/backend/installed";
-import {manifestFormat, NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {pluginsAt} from "nbook/manifest";
 import type {PluginDescriptor} from "nbook/manifest";
 import {BROWSER_PROTOCOL_VERSION} from "nbook/shared/browser-bootstrap";

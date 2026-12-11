@@ -18,6 +18,7 @@ import {join} from "node:path";
 
 import {errno, lockHeld} from "@notnotype/nb-file-lock";
 import type {HeldLock} from "@notnotype/nb-file-lock";
+import {installedManifest, missingEntries} from "@notnotype/nb-plugin-format/manifest-file";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 import {descriptorOf} from "@notnotype/nb-runtime/plugin-manifest";
 import type {PluginDescriptor} from "@notnotype/nb-runtime/plugins";
@@ -32,8 +33,7 @@ import type {MarketBans} from "./markets/bans";
 import type {InstalledPlugin} from "./installed";
 import {assertHeld, brief, byId, isLink, isRecordTemporary, ownedPath, readRecord, STAGING_DIR, withRecordLock, writeRecord} from "./record";
 import type {PluginRecord, RecordEntry} from "./record";
-import {directoryDigest, installedManifest, missingEntries} from "./version-dir";
-
+import {directoryDigest} from "./version-dir";
 
 /** 本次启动时一个第三方插件的情况。 */
 export interface StartupPlugin {

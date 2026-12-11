@@ -4,10 +4,10 @@
  * 不碰网络与文件。导入的 zip 当不可信输入：先量完大小、数量与路径，全部合格才解压，再逐个主题校验；任何一项不合格都不交出任何东西。
  */
 
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import {Unzip, UnzipInflate, UnzipPassThrough, zipSync} from "fflate";
 import {Value} from "typebox/value";
 
-import {manifestFormat} from "nbook/plugin-platform-profile";
 import {sniffStillImageType} from "nbook/shared/image-type";
 
 import {declarationProblem, knownThemeDeclaration, ThemeDeclarationSchema, WORKBENCH_THEMES_POINT} from "../../../shared/themes";

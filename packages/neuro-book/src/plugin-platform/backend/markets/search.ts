@@ -16,8 +16,9 @@
  * 部分版本被封禁而其余可用时照常列出，只是封禁的版本不参选。
  */
 
-import type {ContributionSummary} from "../../shared/package-format";
-import type {MarketPlugin} from "../../shared/marketplace-format";
+import type {MarketPlugin} from "@notnotype/nb-plugin-format/marketplace";
+import type {ContributionSummary} from "@notnotype/nb-plugin-format/package";
+
 import type {Origin} from "../../shared/origin";
 import type {PlatformProfile} from "../../shared/profile";
 import type {MarketSearchItem, MarketSearchOutput} from "../../shared/market-types";

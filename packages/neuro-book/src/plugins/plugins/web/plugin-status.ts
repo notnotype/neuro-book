@@ -5,7 +5,7 @@
  * 纯函数，不碰 Vue；文字经调用方传入的取文字函数，键按源语言目录核对。
  */
 
-import {compareVersions} from "nbook/plugin-platform/shared/versions";
+import {compareVersions} from "@notnotype/nb-plugin-format/package";
 
 import type {Origin, PendingChange, PluginListEntry, SourceFailureCode} from "../shared/contracts";
 import type {PluginsTextKey, usePluginsText} from "./text";

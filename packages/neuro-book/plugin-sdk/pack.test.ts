@@ -11,10 +11,9 @@ import {mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises
 import {dirname, join, relative, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {moduleExports} from "@notnotype/neuro-book-test-support/module-exports";
-
-import {manifestFormat} from "../src/plugin-platform-profile";
 
 import {AUTHOR_PACKAGES} from "./dependencies";
 import {assertOutsideLibraryTypes, buildSdk, clearPreviousSdk} from "./pack";

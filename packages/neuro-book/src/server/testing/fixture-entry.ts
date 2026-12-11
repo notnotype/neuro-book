@@ -27,7 +27,7 @@ import {serverPlugin} from "nbook/server/plugins";
 import {startServer} from "nbook/server/start";
 import type {StateMigration} from "nbook/server/state-migrations/runner";
 import {claimMigratePrepare} from "nbook/server/state-startup";
-import {manifestFormat} from "nbook/plugin-platform-profile";
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import type {DevTask, StartServerOptions} from "nbook/server/start";
 import {remoteProbeDescriptor} from "nbook/shared/testing/remote-probe-contract";
 import {testMenusDescriptor} from "nbook/shared/testing/menus-contract";

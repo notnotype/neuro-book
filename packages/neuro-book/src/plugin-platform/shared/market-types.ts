@@ -3,10 +3,10 @@
  * 搜索结果的一项、失败码的详情。应用的插件页用它们定义自己的远程合同，后端的搜索（`backend/markets/search.ts`）直接产出它们。
  */
 
+import {ContributionSummarySchema} from "@notnotype/nb-plugin-format/package";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
-import {ContributionSummarySchema} from "./package-format";
 import {FailureDetail, PendingChangeSchema} from "./types";
 
 /** 市场源此刻的状态（Spec“状态与转换”）：尚未开放、最新、旧副本、失败。 */

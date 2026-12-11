@@ -5,9 +5,8 @@
  * 系统）与测试（给定的集合）里行为一致。按次序取第一个命中的：本地、GitHub、git、市场，都不是就 `source-invalid`。
  */
 
+import {redactCredentials} from "@notnotype/nb-plugin-format/marketplace";
 import {isPluginId} from "@notnotype/nb-runtime/plugin-manifest";
-
-import {redactCredentials} from "./address";
 
 export type SourceSpec =
     /** `file`：路径以插件包的扩展名结尾（插件包），否则是文件夹。 */

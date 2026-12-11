@@ -3,9 +3,10 @@
  * （包说明里的），不看 Release 或标签的先后。
  */
 
+import {compareVersions} from "@notnotype/nb-plugin-format/package";
 import semver from "semver";
 
-import {compareVersions, hostAccepts, hostMismatch} from "../../shared/versions";
+import {hostAccepts, hostMismatch} from "../../shared/versions";
 import type {HostWindow} from "../../shared/versions";
 
 /** 一个候选版本；`fetch` 是各来源自己的下载计划，选择不看它。 */

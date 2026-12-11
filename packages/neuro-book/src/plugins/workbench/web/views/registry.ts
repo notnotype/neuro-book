@@ -11,6 +11,7 @@
  * 这段时间按已停止呈现（停止开始时内核会记诊断，变化通知随之到达）。
  */
 
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import {shallowRef} from "@vue/reactivity";
 import {Value} from "typebox/value";
 import type {Component} from "vue";
@@ -18,7 +19,6 @@ import type {Component} from "vue";
 import type {ContributionDescriptor, ContributionHandle, ContributionReceiver, EntryState, RevokeReason} from "@notnotype/nb-runtime/plugins";
 import type {Text} from "@notnotype/nb-ui/text";
 
-import {manifestFormat} from "nbook/plugin-platform-profile";
 import type {WindowPluginRetry, WindowPlugins} from "nbook/shared/host";
 import {TextSchema} from "nbook/shared/text";
 
