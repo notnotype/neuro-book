@@ -197,7 +197,7 @@ owners:
 
 ## 边界与兼容
 
-- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。（planned）签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。（planned）远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid` 与 `index-expired`。
+- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。（planned）签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。（planned）远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid` 与 `index-expired`；`nbook.plugins/registry` 升到版本 10，取得与更新的失败码同样加这两个。
 - 远程合同：
   - 新增 `nbook.plugins/markets`（版本 1）：`list`、`add`、`remove`、`setOfficialEnabled`、`refresh`、`browse`、`search`。其中会改东西的方法只允许插件所有者。
   - `nbook.plugins/registry` 升到版本 9：新增 `notices`、`ackNotice` 与事件 `noticesChanged`，列表项加 `banned`。
