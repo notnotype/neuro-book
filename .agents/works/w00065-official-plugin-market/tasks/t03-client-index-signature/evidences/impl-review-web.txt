@@ -1,0 +1,67 @@
+# w00065 t03 前端实现审查（只读）；基准 bac6649d2，HEAD 186cedf5d
+
+## F1 [重要] 公钥写错时，焦点与“出错”标记落在地址栏
+位置：packages/neuro-book/src/plugins/plugins/web/components/PluginMarketPage.vue 的 submitAdd（失败后一律 focusAddInput()）与表单里两个 Input（只有地址栏绑了 :aria-invalid="addError !== ''"）。
+现象：地址正确、公钥写错（public-key-invalid）时，框里写“公钥写法不对…”，光标却跳回地址栏，地址栏被标成出错；公钥栏没有任何出错标记。给了公钥时的 index-signature-invalid 同样如此。
+为什么是问题：用户要改的是公钥，接着打字或粘贴会进地址栏、改坏地址（而且一改输入就清掉错误文字）；读屏把正确的字段念成无效。ui-development-spec 的字段规则是出错的字段输出 aria-invalid。公钥栏是这次新增的，原来“失败就聚焦地址栏”只有一个字段时成立。
+如何核实：读代码（submitAdd 与模板，分支无条件）；组件测试“公钥一栏可选…”只断言错误文字，没有断言 document.activeElement 与 aria-invalid。
+改法：addMarket 失败时连同失败码交回（现在只交回原因字符串）；public-key-invalid（以及填了公钥时的 index-signature-invalid，可选）聚焦公钥栏并只在公钥栏标 aria-invalid，其余照旧；测试补焦点与 aria-invalid 两个断言。
+
+## F2 [建议，但与本次修复同因] 链接形态的 Button、IconButton 仍会丢“与挂载同一毫秒的点击”
+位置：packages/nb-ui/src/components/controls/Button.vue:126、IconButton.vue:112（:onClickCapture="isNative ? undefined : onInactiveClick"）。
+现象：as="a" 或 as=组件时，可用状态下根上仍有两个 Vue 监听（捕获的 onInactiveClick 与冒泡的 onClick）。先执行的捕获监听给事件打时间戳，同一毫秒挂上的冒泡监听被忽略：调用方的 onClick 与链接组件自己的导航监听都不执行。RouterLink 的导航监听不执行时不会 preventDefault，浏览器按 href 整页跳转（这一句是推断）。
+影响面：只有脚本、自动化点击能撞上同一毫秒；仓库里 :as="RouterLink" 的调用方在 nb-site-novels-web（11 处），它们的 e2e 可能偶发整页刷新。
+如何核实：仓库外实验（/tmp/w65rev.mU0qEQ/run.ts，编译真实 Button.vue，happy-dom，冻结 Date.now 后 element.click()）：原生按钮调用方=1；as="a" 调用方=0；RouterLink 式组件 调用方=0、导航=0。IconButton 同一写法，从代码推断。
+为什么是问题：提交说明修的就是这个现象，链接形态没修到；新测试也只覆盖原生按钮；注释只说“原生按钮不挂”，读者会以为问题已解决。
+改法：只在需要拦截时挂：:onClickCapture="!isNative && inactive ? onInactiveClick : undefined"。同一实验里改后三种形态都为 1；“先可用、后禁用”（捕获监听晚挂）仍拦得住（调用方=0、导航=0），因为目标阶段捕获监听先于冒泡监听。两份测试各补一条 as="a" 的同一毫秒用例，Button 另补“可用切到禁用后仍拦住”。
+
+## F3 [建议] 市场行的刷新失败文字被两行截断，新增两个码尤其明显
+位置：locales/zh-CN.json 与 en-US.json 的 stageErrors.index-signature-invalid、index-expired；PluginMarketPage.vue 的 .market-source-row__state-text（232px 栏、line-clamp 2）。
+现象：行上写“刷新失败：{原因}，用的是 {时刻} 的副本”。原因太长时，尾部的“用的是…的副本”与下一步被截掉。
+如何核实：仓库外实验（/tmp/w65rev.mU0qEQ/measure.ts，无头 Chromium、232px、sans-serif、行高 18px）：中文 index-signature-invalid 要 3 行（11、12px），index-expired 12px 要 3 行；英文 index-signature-invalid 要 4 到 5 行、index-expired 3 到 4 行（原有的 index-invalid 英文也要 3 行）。字体与主题不是应用实际的，需在 Lab 复核。全文仍在 title 里，触屏看不到。
+改法：两条原因缩短到一句现象加一个下一步，例如“索引签名校验没通过，可稍后重试”“索引已过期，请检查本机时钟”；较长的处置建议留给 title 或添加框。英文按 232px 两行（约 70 字符减去前后缀）收。
+
+## F4 [建议] public-key-invalid 的文字对常见写错没有帮助
+位置：locales 的 stageErrors.public-key-invalid（“公钥写法不对，应当是 ed25519: 开头的一串” / “should be a string starting with ed25519:”）。
+现象：服务端要求 ^ed25519:([A-Za-z0-9+/]{43}=)$（packages/nb-plugin-format/src/signature.ts:21）。最常见的错是复制不全，开头本来就是 ed25519:，提示等于说“你已经做对了”。组件测试里的 ed25519:abc 就是这种情况。
+为什么是问题：固定检查第 2 条，错误要写清下一步。
+改法：“公钥不完整或写法不对：把市场维护者给的整串粘进来（ed25519: 后接 44 个字符）”，英文同步。
+
+## F5 [建议] 添加框里公钥不对时，index-signature-invalid 的提示不提公钥
+位置：locales 的 stageErrors.index-signature-invalid，经 reasonOf 原样写进添加框（服务端 detail 不显示）。
+现象：给错公钥添加第三方市场时，框里写“稍后重试，仍不行就更新 NeuroBook 或联系市场维护者”。第三方市场的钥是用户自己填的，更新 NeuroBook 无用（公钥表只管官方市场，Spec 输出 19、21），而最可能的原因“公钥填错了”没有提。
+如何核实：读 PluginsPage.vue 的 reasonOf 与两份文案目录；Spec 错误表写第三方市场“联系维护者或重新添加”。
+改法：添加框对这个码另给一句（“签名校验没通过：核对公钥是否抄对，或联系市场维护者”）；与 F1 一起把失败码交给添加框即可分支。
+
+## F6 [建议] “只填了公钥也算有输入”没有测试
+位置：PluginMarketPage.vue 的 hold-change 监听新增了 addKey；PluginMarketPage.dom.test.ts 的外部链接一组。
+现象：data-plugin-market-add-key 只出现在“公钥一栏可选”这一条用例里，没有用例覆盖“只填公钥时外部链接被丢弃”。从 watch 里去掉 addKey 不会有测试失败（从用例检索推断，未做变异），后果是链接覆盖掉用户刚粘的公钥。
+改法：外部链接一组补一条：开添加框、只填公钥、派发链接，断言公钥还在、地址仍空、有忙时通知。
+
+## 其它核对结果（不算发现）
+- 原生按钮的 disabled、loading：改动前 onInactiveClick 对原生按钮本就直接返回，禁点一直靠原生 disabled，行为不变。
+- 链接形态 disabled、loading：捕获监听条件等价（!inactive 才放行），照旧拦点击与导航；实验里切到禁用后调用方=0、导航=0。
+- as 运行中切换：button、a、组件之间切换会换元素类型，监听随新元素重建，跟得上。
+- nb-ui 里同类“同一元素两个 Vue 监听（捕获加冒泡）”的其它位置（只列出，从代码推断、未实验，都要事件与挂载同一毫秒才触发）：feedback/FloatingWindow.vue:210-211（pointerdown.capture raise 与 pointerdown startDrag）；popup/DropdownMenu.vue:163 与 popup/Menubar.vue:139（onKeydownCapture 与 reka 菜单内容自己的 keydown，若落在同一元素）；form/TagInput.vue:239（根上 onKeydownCapture 与透传或 reka 的 keydown）。
+- nb-ui 变更记录与迁移说明：不需要。带捕获监听的写法是 0a11d9aa1（2026-12-10）随 as 加的，还没有任何发布标签包含它，as 本身仍列在 [Unreleased] 的“新增”里，使用方没见过这个缺陷；调用方写法不变。
+- 公钥栏清空：手动打开（openAdd）、外部链接预填、关闭后（onAddClosed，含取消与成功）都清；提交失败保留两栏输入，正确。提交前 trim，空则不传 publicKey，符合“可选”。
+- 没保存输入的保护：:dirty="false" 与 close-on-overlay=false 是原有写法，公钥栏沿用；Esc 或取消直接丢弃，与地址栏一致。添加中 busy 与两栏 disabled。
+- 焦点：打开时地址栏 autofocus、外部链接时“取消”，未变。
+- 版式：错误仍写在固定两行高的槽位（overflow-y: auto），出现与消失不推动页脚；新增一栏只让框常态变高。窄屏英文长错误会在槽内滚动，需在 Lab 复核。
+- 文案两种语言的新键齐全（keyField、keyPlaceholder、三个 stageErrors）；PluginMarketPage.md 与实现一致；isMarketOnlyCode 的两处用法一致。
+- 固定检查：说明文字过（没有新增说明文字）；动效、确认与通知、分组、可点区域、四态不适用或未改；反馈过（role="alert"）；可达性见 F1。
+- 测试：nb-ui Button、IconButton 13 条通过；PluginMarketPage.dom.test.ts 51 条通过（各跑一遍）。没有跑 e2e、构建、开发服务。
+
+## 发现清单
+- F1 重要：公钥写错时焦点与 aria-invalid 落在地址栏。
+- F2 建议：链接形态仍丢同一毫秒的点击（改一行可修，已实验）。
+- F3 建议：市场行刷新失败文字被两行截断。
+- F4 建议：public-key-invalid 文字对复制不全没有帮助。
+- F5 建议：添加框里的签名失败提示不提公钥。
+- F6 建议：只填公钥时的 hold-change 没有测试。
+阻断 0，重要 1，建议 5。
+
+## 补记
+- 更正：F2 定为“重要”。理由：它正是该提交声明要修的现象，链接形态没修到；nb-ui 是共享库、仓库里有 11 处链接形态调用方；改法只有一行且实验验证过。计数改为：阻断 0，重要 2（F1、F2），建议 4（F3 到 F6）。
+- Spec 输出 21 最后一句（外部链接带公钥参数就拒收）：src/plugins/plugins/shared/plugin-link.test.ts:205 已有用例（&key=… 得 bad-params），本次没有单独运行它。
+- 还留着的进程：没有。实验文件在仓库外 /tmp/w65rev.mU0qEQ/。
