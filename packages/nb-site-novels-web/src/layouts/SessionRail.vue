@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 会话异常时的固定提示（要确认条款、账号被封禁、服务暂不可达）。 */
-import {Button} from "@notnotype/nb-ui/components";
+import {Button, Link} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
 import {useAppContext} from "../app-context";
@@ -25,9 +25,9 @@ const visible = computed(() => state.value === "consent_required" || state.value
             <template v-if="state === 'consent_required'">
                 <span>{{ t("session.consentDesc") }}</span>
                 <div class="novels-session-rail__actions">
-                    <a v-if="ctx.meta.value" :href="ctx.meta.value.accountUrl" class="novels-session-rail__link" rel="noopener">
+                    <Link v-if="ctx.meta.value" :href="ctx.meta.value.accountUrl" class="novels-session-rail__link" rel="noopener">
                         {{ t("session.consentAction") }}
-                    </a>
+                    </Link>
                     <Button variant="subtle" size="sm" @click="ctx.refreshSession()">{{ t("common.retry") }}</Button>
                 </div>
             </template>
@@ -80,12 +80,6 @@ const visible = computed(() => state.value === "consent_required" || state.value
 }
 
 .novels-session-rail__link {
-    color: var(--accent-text);
     font-weight: var(--weight-medium);
-    text-decoration: none;
-}
-
-.novels-session-rail__link:hover {
-    text-decoration: underline;
 }
 </style>

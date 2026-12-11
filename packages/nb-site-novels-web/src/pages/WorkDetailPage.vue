@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Badge, Button, Collapsible, CopyButton, EmptyState, SegmentedControl, Separator} from "@notnotype/nb-ui/components";
+import {Badge, Button, Collapsible, CopyButton, EmptyState, Link, SegmentedControl, Separator} from "@notnotype/nb-ui/components";
 import type {BadgeTone, SegmentedControlOption, SegmentedControlValue} from "@notnotype/nb-ui/components";
 import {
     novelsPagePath,
@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
                             </div>
 
                             <div class="nd-byline">
-                                <RouterLink :to="authorPath(work.author.username)" class="nd-author-label nb-ui-focus-ring" data-work-author-link>{{ work.author.displayName }}</RouterLink>
+                                <Link :as="RouterLink" :to="authorPath(work.author.username)" tone="inherit" class="nd-author-label" data-work-author-link>{{ work.author.displayName }}</Link>
                                 <Badge size="sm" variant="outline" tone="neutral" :icon-class="aiIcon(work.aiDisclosure)">
                                     {{ t(`aiDisclosure.${work.aiDisclosure}` as const) }}
                                 </Badge>
@@ -827,15 +827,9 @@ onBeforeUnmount(() => {
 }
 
 .nd-author-label {
-    border-radius: var(--radius-inline);
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     color: var(--text-main);
-    text-decoration: none;
-}
-
-.nd-author-label:hover {
-    text-decoration: underline;
 }
 
 .nd-synopsis {

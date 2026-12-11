@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import {Button, Skeleton} from "@notnotype/nb-ui/components";
+import {Button, Link, Skeleton} from "@notnotype/nb-ui/components";
 import {novelsPagePath, type WorkSummary} from "@notnotype/nb-site-novels-contract/constants";
 import {computed} from "vue";
+import {RouterLink} from "vue-router";
 
 import {authorPath} from "../../author-path";
 import {useNovelsText} from "../../text";
@@ -121,12 +122,12 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
                 <div v-if="showAuthor" class="dc-card__byline">
                     <span class="dc-card__author" data-discover-field="author">
                         <!-- 链接叠在整条链接的伪元素（z-index 1）之上，点作者名去主页、不去作品页；它自己截断，焦点环画在里面免得被截。 -->
-                        <RouterLink :to="authorPath(work.author.username)" class="dc-card__author-link nb-ui-focus-ring-inset" data-discover-author-link>
+                        <Link :as="RouterLink" :to="authorPath(work.author.username)" tone="inherit" focus-ring="inset" class="dc-card__author-link" data-discover-author-link>
                             <template v-for="(segment, index) in authorSegments" :key="index">
                                 <mark v-if="segment.matched" class="dc-mark">{{ segment.text }}</mark>
                                 <template v-else>{{ segment.text }}</template>
                             </template>
-                        </RouterLink>
+                        </Link>
                     </span>
                     <span class="dc-card__ai">
                         <span v-if="aiIcon(work.aiDisclosure)" :class="[aiIcon(work.aiDisclosure), 'dc-card__ai-icon']" aria-hidden="true" />
@@ -347,16 +348,9 @@ function aiIcon(ai: WorkSummary["aiDisclosure"]): string {
     display: inline-block;
     max-width: 100%;
     overflow: hidden;
-    border-radius: var(--radius-inline);
-    color: inherit;
-    text-decoration: none;
     text-overflow: ellipsis;
     vertical-align: top;
     white-space: nowrap;
-}
-
-.dc-card__author-link:hover {
-    text-decoration: underline;
 }
 
 .dc-card__ai {

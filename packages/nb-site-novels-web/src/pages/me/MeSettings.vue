@@ -15,8 +15,9 @@ import type {AuthorProfileResponse} from "@notnotype/nb-site-novels-contract/con
 import {DEFAULT_READER_PREFS, type ReaderPrefs} from "@notnotype/nb-reader";
 import {ReaderSettings} from "@notnotype/nb-reader/vue";
 import {PageHeader, SectionCard} from "@notnotype/nb-site-shell/shell";
-import {Button, EmptyState, Field, Input, Skeleton, Textarea} from "@notnotype/nb-ui/components";
+import {Button, EmptyState, Field, Input, Link, Skeleton, Textarea} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, onMounted, shallowRef, useId} from "vue";
+import {RouterLink} from "vue-router";
 
 import {useAppContext} from "../../app-context";
 import {authorPath} from "../../author-path";
@@ -167,7 +168,7 @@ const resetPrefs = (): void => onPrefs(DEFAULT_READER_PREFS);
                     <div v-if="hasPublicWorks" class="ms__homepage" data-me-homepage>
                         <span class="ms__homepage-label">{{ t("me.settings.homepage") }}</span>
                         <span class="ms__homepage-path" data-me-homepage-path>{{ homepagePath }}</span>
-                        <RouterLink :to="homepagePath" class="ms__homepage-link nb-ui-focus-ring" data-me-homepage-link>{{ t("me.settings.viewHomepage") }}</RouterLink>
+                        <Link :as="RouterLink" :to="homepagePath" class="ms__homepage-link" data-me-homepage-link>{{ t("me.settings.viewHomepage") }}</Link>
                     </div>
                 </form>
                 <template v-if="authorReady" #actions>
@@ -226,14 +227,7 @@ const resetPrefs = (): void => onPrefs(DEFAULT_READER_PREFS);
 }
 
 .ms__homepage-link {
-    border-radius: var(--radius-inline);
-    color: var(--accent-text);
-    text-decoration: none;
     white-space: nowrap;
-}
-
-.ms__homepage-link:hover {
-    text-decoration: underline;
 }
 
 /* 状态槽常驻在操作行末尾：没有文字时不占高，出现文字时在按钮右边，不推动按钮。 */

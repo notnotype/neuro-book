@@ -20,6 +20,7 @@
 ### 新增
 
 - 新组件 `SidePanel`：贴窗口右边的全高非模态面板，不压暗、点外面不关、没有拖动手势；层级令牌加 `sidePanel` 一档。
+- 新组件 `Link`：行内文字链接，字号随所在文字，`tone`、`underline`、`focusRing` 可选；`as` 传 `RouterLink` 得到路由链接，传 `button` 得到链接外观的按钮。导出类型 `LinkTone`、`LinkUnderline`。
 - 新组件 `ImagePreviewDialog`（原图预览，从 nb-agent-ui 搬来）：`minSize` 放大小图，`copyText` 给复制按钮。
 - 新组件 `DataTable`：带工具条与分页的数据表格，首次加载、翻页、空、出错时工具条与页脚的位置不动，只换表格区里的内容。配套新增 `Pagination`（页数多于 7 时固定 7 格）。`Table` 加 `stickyHeader`（表头吸顶）与 `nowrap`，列上可用 `wrap` 例外。
 - 新增 `DescriptionList`（键值清单）、`ListRow`、`ListGroup`（两行条目与带标题的分组）、`Chip`（可移除的小标签，类型 `ChipSize`、`ChipTone`）、`CornerBadge`（叠在按钮右上角、不占位的计数或圆点）。

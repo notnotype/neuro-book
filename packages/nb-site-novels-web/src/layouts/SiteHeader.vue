@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {BrandLockup} from "@notnotype/nb-site-shell/brand";
 import {SiteTopBar} from "@notnotype/nb-site-shell/shell";
-import {Button, IconButton, Input} from "@notnotype/nb-ui/components";
+import {Button, IconButton, Input, Link} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 import {RouterLink, useRoute, useRouter} from "vue-router";
 
@@ -108,9 +108,9 @@ function goLogin(): void {
                     @click="ctx.theme.cycleAppearance()"
                 />
                 <template v-if="ctx.sessionState.value === 'consent_required'">
-                    <a v-if="ctx.meta.value" :href="ctx.meta.value.accountUrl" class="novels-header__consent" rel="noopener">
+                    <Link v-if="ctx.meta.value" :href="ctx.meta.value.accountUrl" class="novels-header__consent" rel="noopener">
                         {{ t("session.consentAction") }}
-                    </a>
+                    </Link>
                     <Button variant="ghost" data-novels-logout @click="logout">{{ t("brand.logout") }}</Button>
                 </template>
                 <Button v-else-if="ctx.sessionState.value === 'unavailable'" variant="subtle" @click="ctx.refreshSession()">
@@ -138,14 +138,8 @@ function goLogin(): void {
 }
 
 .novels-header__consent {
-    color: var(--accent-text);
     font-size: var(--text-xs);
-    text-decoration: none;
     white-space: nowrap;
-}
-
-.novels-header__consent:hover {
-    text-decoration: underline;
 }
 
 .novels-header__muted {

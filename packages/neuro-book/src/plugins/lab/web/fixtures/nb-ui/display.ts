@@ -1,6 +1,6 @@
 /** nb-ui 展示类（`display/`）与导航类（`navigation/`）的场景。 */
 
-import type {Badge, Breadcrumb, Chip, CodeBlock, CornerBadge, DescriptionList, DiffView, EmptyState, Kbd, ListGroup, ListRow, Pagination, Progress, Skeleton, Spinner, Table, Tree} from "@notnotype/nb-ui/components";
+import type {Badge, Breadcrumb, Chip, CodeBlock, CornerBadge, DescriptionList, DiffView, EmptyState, Kbd, Link, ListGroup, ListRow, Pagination, Progress, Skeleton, Spinner, Table, Tree} from "@notnotype/nb-ui/components";
 import {h} from "vue";
 
 import {Button as NbButton, Badge as NbBadge, IconButton as NbIconButton, ListRow as NbListRow} from "@notnotype/nb-ui/components";
@@ -250,6 +250,17 @@ export const displayFixtures: LabFixture[] = [
             {id: "long", label: "很多级", input: {props: {items: ["manuscript", "第二卷", "上部", "雪线", "草稿", "第十七章 雪线（修订三）"].map((label, index, all) => ({label, current: index === all.length - 1}))}}},
         ],
         subject: nbUiSubject("Breadcrumb"),
+    }),
+    defineSubjectFixture<typeof Link>({
+        component: "Link",
+        slotPresets: {default: () => "用户协议"},
+        scenes: [
+            {id: "default", label: "悬停出下划线", input: {props: {href: "#"}, slots: {default: true}}},
+            {id: "always", label: "常带下划线", input: {props: {href: "#", underline: "always"}, slots: {default: true}}},
+            {id: "inherit", label: "字色随所在文字", input: {props: {href: "#", tone: "inherit"}, slots: {default: true}}},
+            {id: "button", label: "按钮形态", input: {props: {as: "button", underline: "always"}, slots: {default: true}}},
+        ],
+        subject: nbUiSubject("Link"),
     }),
     defineSubjectFixture<typeof Pagination>({
         component: "Pagination",
